@@ -3923,3 +3923,15 @@ msgstr "Ganho do clipe (dB)"
 
 msgid "应用片段增益"
 msgstr "Aplicar ganho do clipe"
+
+# --- T-FIX-2005668：punch tooltip / velocity lane label ---
+msgid "Punch-in：{} tick"
+msgstr "Punch-in: {} tick"
+
+# --- T-FIX-2005668：punch tooltip / velocity lane label ---
+msgid "Punch-out：{} tick"
+msgstr "Punch-out: {} tick"
+
+# --- T-FIX-2005668：punch tooltip / velocity lane label ---
+msgid "力度数值"
+msgstr "Velocidade"

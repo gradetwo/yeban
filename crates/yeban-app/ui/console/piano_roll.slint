@@ -978,11 +978,12 @@ export component PianoRoll inherits Rectangle {
         }
 
         // 泳道左侧缺一个语义标签：一排柱子紧贴格子区，4x 帧里读不出"这排是力度"。
-        // 补一个 ASCII `VEL` 小签（⛔ 不新增 @tr 键 —— i18n 基线由另一条线在改）。
+        // T-FIX-2005668 / 审计 259：此前的 ASCII `VEL` 小签是硬编码、八语词表全缺，
+        // 现改走 `@tr` 并补齐八语（`i18n_coverage` ②要求 msgid 全集相等）。
         UiMonoText {
             x: 8px;
             y: 6px;
-            text: "VEL";
+            text: @tr("力度数值");
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
         }

@@ -1462,8 +1462,10 @@ export component TransportHeaderBar inherits Rectangle {
                             color: root.punch-in-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
                         }
                         btn_punch_in_touch := TouchArea { clicked => { root.set-punch-in(); } }
+                        // T-FIX-2005668 / 审计 236：打点后的悬浮提示此前是裸英文
+                        // （`"Punch-in: " + n + " ticks"`），八语下不翻译 ⇒ 走 `@tr` 整句。
                         TooltipBubble { text: root.punch-in-ticks >= 0
-                                ? "Punch-in: " + root.punch-in-ticks + " ticks"
+                                ? @tr("Punch-in：{} tick", root.punch-in-ticks)
                                 : @tr("设置 Punch-in 打点（当前播放头）");
                             is-visible: btn_punch_in_touch.has-hover; }
                     }
@@ -1486,8 +1488,9 @@ export component TransportHeaderBar inherits Rectangle {
                             color: root.punch-out-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
                         }
                         btn_punch_out_touch := TouchArea { clicked => { root.set-punch-out(); } }
+                        // 同上：`"Punch-out: " + n + " ticks"` 换成整句 `@tr`。
                         TooltipBubble { text: root.punch-out-ticks >= 0
-                                ? "Punch-out: " + root.punch-out-ticks + " ticks"
+                                ? @tr("Punch-out：{} tick", root.punch-out-ticks)
                                 : @tr("设置 Punch-out 打点（当前播放头）");
                             is-visible: btn_punch_out_touch.has-hover; }
                     }

@@ -9145,6 +9145,35 @@ impl ViewState {
             .collect()
     }
 
+    /// [`ViewState::automation_lane_write_labels`] 的语言化版本（T-FIX-2005668）：
+    /// 界面写模式按钮与 `@tr("写入模式 {}")` 的实参都取这一份。
+    #[must_use]
+    pub fn automation_lane_write_labels_in(&self, lang: crate::cli::Language) -> Vec<String> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.write_short_in(lang).to_owned())
+            .collect()
+    }
+
+    /// 泳道角标的语言化版本（T-FIX-2005668；与 [`ViewState::automation_lane_badges`] 同序）。
+    #[must_use]
+    pub fn automation_lane_badges_in(&self, lang: crate::cli::Language) -> Vec<String> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.badge_text_in(lang))
+            .collect()
+    }
+
+    /// 泳道无障碍标签的语言化版本（T-FIX-2005668；与
+    /// [`ViewState::automation_lane_labels`] 同序）。
+    #[must_use]
+    pub fn automation_lane_labels_in(&self, lang: crate::cli::Language) -> Vec<String> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.label_in(lang))
+            .collect()
+    }
+
     /// 泳道是否未落地（T-FIX-529：实时侧没有落点 ⇒ 角标含「未落地（仅导出）」标记）。
     ///
     /// 与 [`crate::engine_host::unapplied_automation_lanes`] 同一个谓词 ⇒ 标 `true` 的

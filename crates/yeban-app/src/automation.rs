@@ -90,6 +90,7 @@ use yeban_model::project::{
 };
 
 use crate::bridge::{BridgeError, tick_to_px};
+use crate::cli::Language;
 
 /// 编排视图里第 0 行车道的顶沿 y（逻辑像素）。
 ///
@@ -269,6 +270,9 @@ pub struct AutomationLaneView {
     pub element_id: String,
     /// 模型的原始目标 —— 判据用它重新调用**唯一求值入口**（`automation_value_at`）。
     pub target: AutomationTarget,
+    /// 目标短名的**结构化来源**（T-FIX-2005668）：各语取值由
+    /// [`AutomationTargetDisplay::label_in`] 派生，中文串仍见 `target_label`。
+    pub target_display: AutomationTargetDisplay,
     /// 目标键（`volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` / `macro-{i}`）：
     /// 元素 ID 的第三段，也是"同一轨道上多个目标不撞车"的保证。
     pub target_key: String,
@@ -360,22 +364,65 @@ impl AutomationLaneView {
     /// 只重算**标签**：几何（`band_y` / 折线 / 轴）与求值 tick 无关，不因播放头移动而变。
     #[must_use]
     pub fn label_at_cursor(&self, project: &YebanProjectV1, cursor_tick: u64) -> String {
+        self.label_at_cursor_in(project, cursor_tick, Language::ZhCn)
+    }
+
+    /// [`AutomationLaneView::label_at_cursor`] 的语言化版本（T-FIX-2005668）。
+    #[must_use]
+    pub fn label_at_cursor_in(
+        &self,
+        project: &YebanProjectV1,
+        cursor_tick: u64,
+        lang: Language,
+    ) -> String {
         // 与 [`project_lane`] 同一个求值入口（它已遵守 `read_enabled` / 空泳道两语义）。
         let value = project
             .automation_value_at(&self.target, cursor_tick)
             .ok()
             .flatten();
-        lane_label(&LabelParts {
-            track_name: &self.track_name,
-            target_label: &self.target_label,
-            unit: self.unit,
-            value,
-            static_value: self.static_value,
-            reconciled: self.target_reconciled,
-            read_enabled: self.read_enabled,
-            has_points: !self.points.is_empty(),
-            write_mode: self.write_mode,
-        })
+        self.label_with(value, lang)
+    }
+
+    /// 本泳道目标短名在 `lang` 下的取值（有名字的设备参数 / 宏原样返回）。
+    #[must_use]
+    pub fn target_short_in(&self, lang: Language) -> String {
+        self.target_display.label_in(lang)
+    }
+
+    /// 本泳道写模式短名在 `lang` 下的取值。
+    #[must_use]
+    pub fn write_short_in(&self, lang: Language) -> &'static str {
+        write_label_in(self.write_mode, lang)
+    }
+
+    /// 本泳道角标在 `lang` 下的文本（`读关` / `● 触碰` / 组合 / 空串）。
+    #[must_use]
+    pub fn badge_text_in(&self, lang: Language) -> String {
+        badge_in(self.read_enabled, self.write_mode, lang)
+    }
+
+    /// 本泳道在**投影期**求值点上的完整无障碍标签（`lang` 语）。
+    #[must_use]
+    pub fn label_in(&self, lang: Language) -> String {
+        self.label_with(self.value_at_cursor, lang)
+    }
+
+    /// 用给定的求值值拼完整标签（`label_in` / `label_at_cursor_in` 共用的唯一实现）。
+    fn label_with(&self, value: Option<f32>, lang: Language) -> String {
+        lane_label_in(
+            &LabelParts {
+                track_name: &self.track_name,
+                target_label: &self.target_short_in(lang),
+                unit: self.unit,
+                value,
+                static_value: self.static_value,
+                reconciled: self.target_reconciled,
+                read_enabled: self.read_enabled,
+                has_points: !self.points.is_empty(),
+                write_mode: self.write_mode,
+            },
+            lang,
+        )
     }
 }
 
@@ -389,9 +436,20 @@ pub fn labels_at_cursor(
     lanes: &[AutomationLaneView],
     cursor_tick: u64,
 ) -> Vec<String> {
+    labels_at_cursor_in(project, lanes, cursor_tick, Language::ZhCn)
+}
+
+/// [`labels_at_cursor`] 的语言化版本（T-FIX-2005668）。
+#[must_use]
+pub fn labels_at_cursor_in(
+    project: &YebanProjectV1,
+    lanes: &[AutomationLaneView],
+    cursor_tick: u64,
+    lang: Language,
+) -> Vec<String> {
     lanes
         .iter()
-        .map(|lane| lane.label_at_cursor(project, cursor_tick))
+        .map(|lane| lane.label_at_cursor_in(project, cursor_tick, lang))
         .collect()
 }
 
@@ -476,12 +534,206 @@ pub fn value_text(unit: AutomationUnit, value: f32) -> String {
 /// 所以它们在界面上统一按 **Touch** 显示、按 Touch 语义录制，⛔ 不再显示
 /// “写入 / 锁存”这两个实际行为不存在的第三态。
 #[must_use]
-pub const fn write_label(mode: AutomationWriteMode) -> &'static str {
+pub fn write_label(mode: AutomationWriteMode) -> &'static str {
+    write_label_in(mode, Language::ZhCn)
+}
+
+/// 写模式两态的**九语表**（顺序 = [`Language::ALL`]）。
+///
+/// T-FIX-2005668（审计 236 F1/F2）：`关` / `触碰` 此前是裸中文字面量，界面角标与
+/// 写模式按钮在八语下都显示中文。模型侧动态字符串不进 `.slint` 的 `@tr` 词表
+/// （`docs/app-i18n-notes.md` §1.2 与 `COMMIT_REJECTION_LABELS` 前例），走本表。
+const WRITE_OFF_IN: [&str; 9] = [
+    "关",
+    "Off",
+    "Arrêt",
+    "Apagado",
+    "Desligado",
+    "オフ",
+    "꺼짐",
+    "Выкл.",
+    "Aus",
+];
+/// 见 [`WRITE_OFF_IN`]。
+const WRITE_TOUCH_IN: [&str; 9] = [
+    "触碰",
+    "Touch",
+    "Touche",
+    "Toque",
+    "Toque",
+    "タッチ",
+    "터치",
+    "Касание",
+    "Touch",
+];
+/// 角标里的「读关闭」短标记（九语，顺序 = [`Language::ALL`]）。
+const READ_OFF_IN: [&str; 9] = [
+    "读关",
+    "Read off",
+    "Lecture arrêt",
+    "Lectura apag.",
+    "Leitura deslig.",
+    "読みOFF",
+    "읽기꺼짐",
+    "Чтение выкл.",
+    "Lesen aus",
+];
+
+/// [`Language::ALL`] 里的下标（认不出的语言退回源语言，与 `current_language()` 同款）。
+fn lang_index(lang: Language) -> usize {
+    Language::ALL
+        .iter()
+        .position(|candidate| *candidate == lang)
+        .unwrap_or(0)
+}
+
+/// 写模式短名的九语取值（[`write_label`] 是它的中文项，⛔ 不是第二份真相）。
+#[must_use]
+pub fn write_label_in(mode: AutomationWriteMode, lang: Language) -> &'static str {
+    let index = lang_index(lang);
     match mode {
-        AutomationWriteMode::Off => "关",
+        AutomationWriteMode::Off => WRITE_OFF_IN[index],
         AutomationWriteMode::Touch | AutomationWriteMode::Latch | AutomationWriteMode::Write => {
-            "触碰"
+            WRITE_TOUCH_IN[index]
         }
+    }
+}
+
+/// 目标短名的**结构化来源**（T-FIX-2005668）：
+/// [`target_label`] 的中文串与各语串都由它派生，⛔ 不许再各写一份"参数叫什么"。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutomationTargetDisplay {
+    /// 轨道音量。
+    Volume,
+    /// 轨道声相。
+    Pan,
+    /// 发送增益：发送边的规范身份。
+    Send {
+        /// 发送边身份（`EntityId` 的规范文本）。
+        edge_id: String,
+    },
+    /// 设备参数：槽位 / 参数下标 + 文档里的参数名（有名字就用名字，⛔ 不译用户数据）。
+    DeviceParam {
+        /// 设备槽位下标。
+        slot: usize,
+        /// 参数下标。
+        param: usize,
+        /// 参数名（文档里取，`None` = 该槽位/参数不在文档里）。
+        name: Option<String>,
+    },
+    /// 轨内宏：下标 + 宏名（有名字就用名字，⛔ 不译用户数据）。
+    Macro {
+        /// 宏下标。
+        index: usize,
+        /// 宏名（`None` = 文档里没有该宏）。
+        name: Option<String>,
+    },
+    /// MIDI CC：控制器号（规范只给编号 ⇒ 短名就是编号）。
+    MidiCc {
+        /// 控制器号。
+        controller: u8,
+    },
+}
+
+/// 把模板里的 `{1}` / `{2}` / `{3}` 换成实参（模板只有这三种占位）。
+fn fill(template: &str, args: &[&str]) -> String {
+    let mut text = template.to_owned();
+    for (index, arg) in args.iter().enumerate() {
+        text = text.replace(&format!("{{{}}}", index + 1), arg);
+    }
+    text
+}
+
+/// 目标短名的九语模板（顺序 = [`Language::ALL`]；`{}` 由 [`fill`] 填）。
+const TARGET_VOLUME_IN: [&str; 9] = [
+    "音量",
+    "Volume",
+    "Volume",
+    "Volumen",
+    "Volume",
+    "音量",
+    "음량",
+    "Громкость",
+    "Lautstärke",
+];
+/// 见 [`TARGET_VOLUME_IN`]。
+const TARGET_PAN_IN: [&str; 9] = [
+    "声相",
+    "Pan",
+    "Panoramique",
+    "Panorámica",
+    "Panorâmica",
+    "パン",
+    "팬",
+    "Панорама",
+    "Panorama",
+];
+/// 见 [`TARGET_VOLUME_IN`]。
+const TARGET_SEND_IN: [&str; 9] = [
+    "发送 {1}",
+    "Send {1}",
+    "Envoi {1}",
+    "Envío {1}",
+    "Envio {1}",
+    "送信 {1}",
+    "전송 {1}",
+    "Отправка {1}",
+    "Send {1}",
+];
+/// 见 [`TARGET_VOLUME_IN`]（`{1}` = 槽位，`{2}` = 参数下标）。
+const TARGET_DEVICE_IN: [&str; 9] = [
+    "设备 {1} 参数 {2}",
+    "device {1} param {2}",
+    "appareil {1} paramètre {2}",
+    "dispositivo {1} parámetro {2}",
+    "dispositivo {1} parâmetro {2}",
+    "デバイス {1} パラメータ {2}",
+    "장치 {1} 파라미터 {2}",
+    "устройство {1} параметр {2}",
+    "Gerät {1} Parameter {2}",
+];
+/// 见 [`TARGET_VOLUME_IN`]（`{1}` = 宏下标）。
+const TARGET_MACRO_IN: [&str; 9] = [
+    "宏 {1}",
+    "macro {1}",
+    "macro {1}",
+    "macro {1}",
+    "macro {1}",
+    "マクロ {1}",
+    "매크로 {1}",
+    "макрос {1}",
+    "Makro {1}",
+];
+
+impl AutomationTargetDisplay {
+    /// 该目标的短名（`lang` 语）。
+    #[must_use]
+    pub fn label_in(&self, lang: Language) -> String {
+        let index = lang_index(lang);
+        match self {
+            Self::Volume => TARGET_VOLUME_IN[index].to_owned(),
+            Self::Pan => TARGET_PAN_IN[index].to_owned(),
+            Self::Send { edge_id } => fill(TARGET_SEND_IN[index], &[edge_id]),
+            Self::DeviceParam { slot, param, name } => name.clone().unwrap_or_else(|| {
+                fill(
+                    TARGET_DEVICE_IN[index],
+                    &[&slot.to_string(), &param.to_string()],
+                )
+            }),
+            Self::Macro {
+                index: macro_index,
+                name,
+            } => name
+                .clone()
+                .unwrap_or_else(|| fill(TARGET_MACRO_IN[index], &[&macro_index.to_string()])),
+            Self::MidiCc { controller } => format!("CC {controller}"),
+        }
+    }
+
+    /// 与 [`AutomationLaneView::track_name`] 无关的那一段（中文项）——供 [`target_label`] 复用。
+    #[must_use]
+    fn label_zh(&self) -> String {
+        self.label_in(Language::ZhCn)
     }
 }
 
@@ -507,14 +759,93 @@ struct LabelParts<'a> {
 /// `accessible-value`，`b37f6ad` 起进 `property_of` 清单），但**自动化泳道的元素没有声明
 /// `accessible-value`** ⇒ 投影仍只用 `accessible-label` 传数值（与色标 / 电平文本同款做法）。
 /// 因此"AI/判据能读到自动化"的载体就是这一段文本。
-fn label_state(parts: &LabelParts<'_>) -> String {
+/// 状态段的九语表（[`label_state_in`]）（T-FIX-2005668：无障碍标签里的状态段此前一律中文）。
+/// 顺序 = [`Language::ALL`]，`{1}` = 静态值文本。
+const STATE_TARGET_MISSING_IN: [&str; 9] = [
+    "目标不存在",
+    "target missing",
+    "cible absente",
+    "destino inexistente",
+    "destino inexistente",
+    "対象が存在しません",
+    "대상 없음",
+    "цель не найдена",
+    "Ziel fehlt",
+];
+/// 见 [`STATE_TARGET_MISSING_IN`]。
+const STATE_READ_OFF_ONLY_IN: [&str; 9] = [
+    "读关闭",
+    "read off",
+    "lecture désactivée",
+    "lectura desactivada",
+    "leitura desligada",
+    "読み取りオフ",
+    "읽기 꺼짐",
+    "чтение выключено",
+    "Lesen aus",
+];
+/// 见 [`STATE_TARGET_MISSING_IN`]。
+const STATE_READ_OFF_STATIC_IN: [&str; 9] = [
+    "读关闭（静态 {1}）",
+    "read off (static {1})",
+    "lecture désactivée (statique {1})",
+    "lectura desactivada (estático {1})",
+    "leitura desligada (estático {1})",
+    "読み取りオフ（静的 {1}）",
+    "읽기 꺼짐(정적 {1})",
+    "чтение выключено (статическое {1})",
+    "Lesen aus (statisch {1})",
+];
+/// 见 [`STATE_TARGET_MISSING_IN`]。
+const STATE_NO_POINTS_IN: [&str; 9] = [
+    "无采样点",
+    "no points",
+    "aucun point",
+    "sin puntos",
+    "sem pontos",
+    "サンプル点なし",
+    "샘플 없음",
+    "нет точек",
+    "keine Punkte",
+];
+/// 见 [`STATE_TARGET_MISSING_IN`]。
+const STATE_NO_POINTS_STATIC_IN: [&str; 9] = [
+    "无采样点（静态 {1}）",
+    "no points (static {1})",
+    "aucun point (statique {1})",
+    "sin puntos (estático {1})",
+    "sem pontos (estático {1})",
+    "サンプル点なし（静的 {1}）",
+    "샘플 없음(정적 {1})",
+    "нет точек (статическое {1})",
+    "keine Punkte (statisch {1})",
+];
+/// 见 [`STATE_TARGET_MISSING_IN`]。
+const STATE_NO_VALUE_IN: [&str; 9] = [
+    "无自动化值",
+    "no automation value",
+    "aucune valeur d'automatisation",
+    "sin valor de automatización",
+    "sem valor de automação",
+    "オートメーション値なし",
+    "오토메이션 값 없음",
+    "нет значения автоматизации",
+    "kein Automatisierungswert",
+];
+
+/// [`label_state`] 的语言化实现（唯一实现：中文项也走这里）。
+fn label_state_in(parts: &LabelParts<'_>, lang: Language) -> String {
+    let index = lang_index(lang);
     if !parts.reconciled {
-        return "目标不存在".to_owned();
+        return STATE_TARGET_MISSING_IN[index].to_owned();
     }
     if !parts.read_enabled {
         return match parts.static_value {
-            Some(value) => format!("读关闭（静态 {}）", value_text(parts.unit, value)),
-            None => "读关闭".to_owned(),
+            Some(value) => fill(
+                STATE_READ_OFF_STATIC_IN[index],
+                &[&value_text(parts.unit, value)],
+            ),
+            None => STATE_READ_OFF_ONLY_IN[index].to_owned(),
         };
     }
     if let Some(value) = parts.value {
@@ -522,12 +853,32 @@ fn label_state(parts: &LabelParts<'_>) -> String {
     }
     if !parts.has_points {
         return match parts.static_value {
-            Some(value) => format!("无采样点（静态 {}）", value_text(parts.unit, value)),
-            None => "无采样点".to_owned(),
+            Some(value) => fill(
+                STATE_NO_POINTS_STATIC_IN[index],
+                &[&value_text(parts.unit, value)],
+            ),
+            None => STATE_NO_POINTS_IN[index].to_owned(),
         };
     }
     // 有点、读开 ⇒ 求值入口必然给出 `Some`；走到这里说明文档在两次读之间变了（不可能）。
-    "无自动化值".to_owned()
+    STATE_NO_VALUE_IN[index].to_owned()
+}
+
+/// 泳道角标的九语写法（T-FIX-2005668）：`读关` 标记 + `● {写模式}`，两段独立。
+fn badge_in(read_enabled: bool, write_mode: AutomationWriteMode, lang: Language) -> String {
+    let index = lang_index(lang);
+    let mut badge = String::new();
+    if !read_enabled {
+        badge.push_str(READ_OFF_IN[index]);
+    }
+    if !write_mode.is_off() {
+        if !badge.is_empty() {
+            badge.push_str(" · ");
+        }
+        badge.push_str("● ");
+        badge.push_str(write_label_in(write_mode, lang));
+    }
+    badge
 }
 
 /// 拼标签：`"{轨道} · {目标} 自动化 {状态}"`，录制臂另起一段。
@@ -536,14 +887,48 @@ fn label_state(parts: &LabelParts<'_>) -> String {
 /// 的 `ReadOnly` 只能读控件树。把"录制臂开着"放进 `accessible-label`，于是
 /// "AI 能读到自动化的读/写状态"不需要看截图 —— 与色标携带 `#RRGGBB` 是同一个理由。
 fn lane_label(parts: &LabelParts<'_>) -> String {
-    let mut text = format!(
-        "{} · {} 自动化 {}",
-        parts.track_name,
-        parts.target_label,
-        label_state(parts)
+    lane_label_in(parts, Language::ZhCn)
+}
+
+/// 标签主句与录制臂后缀的九语模板（顺序 = [`Language::ALL`]；
+/// `{1}` = 轨道名、`{2}` = 目标短名、`{3}` = 状态段）。
+const LABEL_TEMPLATE_IN: [&str; 9] = [
+    "{1} · {2} 自动化 {3}",
+    "{1} · {2} automation {3}",
+    "{1} · {2} automatisation {3}",
+    "{1} · {2} automatización {3}",
+    "{1} · {2} automação {3}",
+    "{1} · {2} オートメーション {3}",
+    "{1} · {2} 오토메이션 {3}",
+    "{1} · {2} автоматизация {3}",
+    "{1} · {2} Automatisierung {3}",
+];
+/// 见 [`LABEL_TEMPLATE_IN`]（`{1}` = 写模式短名）。
+const LABEL_ARMED_IN: [&str; 9] = [
+    " · 录制臂 {1}",
+    " · armed {1}",
+    " · armé {1}",
+    " · armado {1}",
+    " · armado {1}",
+    " · 録音アーム {1}",
+    " · 녹음 암 {1}",
+    " · запись включена {1}",
+    " · Aufnahme scharf {1}",
+];
+
+/// [`lane_label`] 的语言化实现（唯一实现：中文项也走这里）。
+fn lane_label_in(parts: &LabelParts<'_>, lang: Language) -> String {
+    let index = lang_index(lang);
+    let state = label_state_in(parts, lang);
+    let mut text = fill(
+        LABEL_TEMPLATE_IN[index],
+        &[parts.track_name, parts.target_label, &state],
     );
     if !parts.write_mode.is_off() {
-        let _ = write!(text, " · 录制臂 {}", write_label(parts.write_mode));
+        text.push_str(&fill(
+            LABEL_ARMED_IN[index],
+            &[write_label_in(parts.write_mode, lang)],
+        ));
     }
     text
 }
@@ -747,33 +1132,51 @@ fn path_commands(samples: &[AutomationVertex]) -> String {
 /// TUI 的泳道清单（`yeban-tui` 的 `App::target_display_name`）都调它，
 /// ⛔ 任何一侧都不许再写一份"设备参数叫什么"的规则（两份必然漂移）。
 pub fn target_label(track: &TrackV3, target: &AutomationTarget) -> String {
-    match target {
-        AutomationTarget::TrackVolume { .. } => "音量".to_owned(),
-        AutomationTarget::TrackPan { .. } => "声相".to_owned(),
-        AutomationTarget::SendGain { edge_id, .. } => {
-            format!("发送 {}", edge_id.to_canonical_string())
+    AutomationTargetDisplay::from_target(track, target).label_zh()
+}
+
+/// 目标短名的九语取值（T-FIX-2005668）。与 [`target_label`] 共用 [`AutomationTargetDisplay`]
+/// 这一份结构化来源；有名字的设备参数 / 宏**原样保留**（用户数据不译）。
+#[must_use]
+pub fn target_label_in(track: &TrackV3, target: &AutomationTarget, lang: Language) -> String {
+    AutomationTargetDisplay::from_target(track, target).label_in(lang)
+}
+
+impl AutomationTargetDisplay {
+    /// 从轨道文档解析目标的显示来源（设备参数 / 宏名字只取名字，永不取值）。
+    #[must_use]
+    pub fn from_target(track: &TrackV3, target: &AutomationTarget) -> Self {
+        match target {
+            AutomationTarget::TrackVolume { .. } => Self::Volume,
+            AutomationTarget::TrackPan { .. } => Self::Pan,
+            AutomationTarget::SendGain { edge_id, .. } => Self::Send {
+                edge_id: edge_id.to_canonical_string(),
+            },
+            AutomationTarget::DeviceParam {
+                slot_index,
+                param_index,
+                ..
+            } => Self::DeviceParam {
+                slot: *slot_index,
+                param: *param_index,
+                name: track
+                    .devices
+                    .get(*slot_index)
+                    .and_then(|device| device.params.get(*param_index))
+                    .map(|param| param.name.clone()),
+            },
+            AutomationTarget::Macro { macro_index, .. } => Self::Macro {
+                index: *macro_index,
+                name: track
+                    .macros
+                    .get(*macro_index)
+                    .map(|macro_| macro_.name.clone()),
+            },
+            AutomationTarget::MidiCc { controller, .. } => Self::MidiCc {
+                controller: *controller,
+            },
         }
-        AutomationTarget::DeviceParam {
-            slot_index,
-            param_index,
-            ..
-        } => track
-            .devices
-            .get(*slot_index)
-            .and_then(|device| device.params.get(*param_index))
-            .map_or_else(
-                || format!("设备 {slot_index} 参数 {param_index}"),
-                |param| param.name.clone(),
-            ),
-        AutomationTarget::Macro { macro_index, .. } => track
-            .macros
-            .get(*macro_index)
-            .map_or_else(|| format!("宏 {macro_index}"), |macro_| macro_.name.clone()),
-        // CC 没有名字可查（规范只给编号）⇒ 用人话短名 + 编号。
-        AutomationTarget::MidiCc { controller, .. } => format!("CC {controller}"),
     }
-    .trim()
-    .to_owned()
 }
 
 /// 投影**一条**泳道。
@@ -813,9 +1216,11 @@ fn project_lane(
         .ok()
         .flatten();
     let static_value = target.static_value(project).ok();
+    let target_display = AutomationTargetDisplay::from_target(track, target);
+    let target_short = target_display.label_zh();
     let parts = LabelParts {
         track_name: &track.name,
-        target_label: &target_label(track, target),
+        target_label: &target_short,
         unit,
         value: value_at_cursor,
         static_value,
@@ -824,17 +1229,7 @@ fn project_lane(
         has_points: !ordered.is_empty(),
         write_mode: lane.write_mode,
     };
-    let mut badge = String::new();
-    if !lane.read_enabled {
-        badge.push_str("读关");
-    }
-    if !lane.write_mode.is_off() {
-        if !badge.is_empty() {
-            badge.push_str(" · ");
-        }
-        badge.push_str("● ");
-        badge.push_str(write_label(lane.write_mode));
-    }
+    let badge = badge_in(lane.read_enabled, lane.write_mode, Language::ZhCn);
     // T-FIX-529：未落地标记与计数同一个谓词（`engine_host::automation_lane_is_unapplied`），
     // 关掉的泳道谓词恒 false ⇒ 不标。
     let unapplied = crate::engine_host::automation_lane_is_unapplied(project, lane);
@@ -844,7 +1239,8 @@ fn project_lane(
         element_id: lane_element_id(track_index, &key),
         target: *target,
         target_key: key,
-        target_label: target_label(track, target),
+        target_display,
+        target_label: target_short.clone(),
         track_index,
         track_id: track.id.to_canonical_string(),
         track_name: track.name.clone(),
@@ -2257,6 +2653,114 @@ mod tests {
         assert!(
             device_at_0.contains("1200.000"),
             "读关泳道必须如实给出静态值: {device_at_0}"
+        );
+    }
+
+    /// T-FIX-2005668：写模式短名 / 目标短名 / 角标 / 状态段的九语闭集表必须逐语非空，
+    /// 且非中文项不得残留中文（⛔ 不许留空译或静默回落）。
+    #[test]
+    fn automation_labels_are_localized_in_every_language() {
+        use crate::cli::Language;
+        fn has_cjk(text: &str) -> bool {
+            text.chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        }
+        for lang in Language::ALL {
+            let off = write_label_in(AutomationWriteMode::Off, lang);
+            let touch = write_label_in(AutomationWriteMode::Touch, lang);
+            assert!(
+                !off.is_empty() && !touch.is_empty(),
+                "{lang:?} 写模式短名为空"
+            );
+            if lang != Language::ZhCn {
+                assert!(!has_cjk(off), "{lang:?} 的 Off 短名残留中文：{off}");
+                assert!(!has_cjk(touch), "{lang:?} 的 Touch 短名残留中文：{touch}");
+            }
+            for display in [
+                AutomationTargetDisplay::Volume,
+                AutomationTargetDisplay::Pan,
+                AutomationTargetDisplay::Send {
+                    edge_id: "01J8EDGE".to_owned(),
+                },
+                AutomationTargetDisplay::DeviceParam {
+                    slot: 0,
+                    param: 1,
+                    name: None,
+                },
+                AutomationTargetDisplay::Macro {
+                    index: 2,
+                    name: None,
+                },
+                AutomationTargetDisplay::MidiCc { controller: 7 },
+            ] {
+                let label = display.label_in(lang);
+                assert!(!label.is_empty(), "{lang:?} 目标短名为空");
+                if lang != Language::ZhCn
+                    && !matches!(display, AutomationTargetDisplay::MidiCc { .. })
+                {
+                    // 日语与中文共用大量汉字词（`送信` 也是汉字词，无假名正常）⇒
+                    // 判据只要求"与中文写法不同"，唯一允许同形的是 `音量`。
+                    if lang == Language::JaJp {
+                        let zh_label = display.label_in(Language::ZhCn);
+                        if label == zh_label {
+                            assert!(
+                                matches!(display, AutomationTargetDisplay::Volume),
+                                "只有音量允许日语与中文同形：{label}"
+                            );
+                        }
+                    } else {
+                        assert!(!has_cjk(&label), "{lang:?} 目标短名残留中文：{label}");
+                    }
+                }
+            }
+            // 角标：读关 + ● {写模式}；两段都在。
+            let badge = badge_in(false, AutomationWriteMode::Touch, lang);
+            assert!(badge.contains("● "), "{lang:?} 角标缺录制臂圆点：{badge}");
+            assert!(badge.contains(touch), "{lang:?} 角标缺写模式短名：{badge}");
+            if lang != Language::ZhCn && lang != Language::JaJp {
+                assert!(!has_cjk(&badge), "{lang:?} 角标残留中文：{badge}");
+            }
+            if lang == Language::JaJp {
+                assert!(
+                    badge.contains("読み") || badge.contains("オフ"),
+                    "日语角标必须用日语写法：{badge}"
+                );
+            }
+            // 状态段：目标不存在 / 读关闭两种分支都按该语取词。
+            let badge_tmp_label = "X".to_owned();
+            let parts = LabelParts {
+                track_name: "Track 1",
+                target_label: &badge_tmp_label,
+                unit: AutomationUnit::Normalized,
+                value: None,
+                static_value: Some(0.5),
+                reconciled: false,
+                read_enabled: true,
+                has_points: true,
+                write_mode: AutomationWriteMode::Off,
+            };
+            let missing = label_state_in(&parts, lang);
+            assert!(!missing.is_empty(), "{lang:?} 状态段为空");
+            if lang != Language::ZhCn && lang != Language::JaJp {
+                assert!(!has_cjk(&missing), "{lang:?} 状态段残留中文：{missing}");
+            }
+        }
+        // 中文项必须与既有口径逐字相同（⛔ 不漂移）。
+        assert_eq!(
+            write_label_in(AutomationWriteMode::Off, Language::ZhCn),
+            "关"
+        );
+        assert_eq!(
+            write_label_in(AutomationWriteMode::Touch, Language::ZhCn),
+            "触碰"
+        );
+        assert_eq!(
+            badge_in(true, AutomationWriteMode::Touch, Language::ZhCn),
+            "● 触碰"
+        );
+        assert_eq!(
+            badge_in(false, AutomationWriteMode::Off, Language::ZhCn),
+            "读关"
         );
     }
 }

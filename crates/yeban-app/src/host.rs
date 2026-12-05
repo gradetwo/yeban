@@ -1281,9 +1281,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.automation_lane_track_indexes(),
         |model| ui.set_automation_lane_track_indexes(model),
     );
+    // T-FIX-2005668：这三组由 Rust 拼出的泳道文案按**当前语言**取值（`current_language()`
+    // 在投影期读取；切语言后它们随下一次重投影更新，见 `apply_language` 的登记）。
+    let automation_lang = current_language();
     write_strings_if_changed(
         ui.get_automation_lane_labels(),
-        &view.automation_lane_labels(),
+        &view.automation_lane_labels_in(automation_lang),
         |model| ui.set_automation_lane_labels(model),
     );
     write_strings_if_changed(
@@ -1298,12 +1301,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     );
     write_strings_if_changed(
         ui.get_automation_lane_badges(),
-        &view.automation_lane_badges(),
+        &view.automation_lane_badges_in(automation_lang),
         |model| ui.set_automation_lane_badges(model),
     );
     write_strings_if_changed(
         ui.get_automation_lane_write_labels(),
-        &view.automation_lane_write_labels(),
+        &view.automation_lane_write_labels_in(automation_lang),
         |model| ui.set_automation_lane_write_labels(model),
     );
     // T-FIX-529：未落地标记（与 `automation_lane_badges` 同序；`.slint` 侧拼
@@ -3508,6 +3511,61 @@ fn publish_recovery_paths(ui: &MainWindow, paths: &[std::path::PathBuf]) {
 ///
 /// 装配期与**运行期换工程**共用这一份实现：⛔ 不写第二套扫描，否则"打开新工程后
 /// 恢复面板仍列旧目录草稿"这类缺口会以另一副面孔回来（T-FIX-2003156）。
+/// 恢复面板的旧版旁挂提示（T-FIX-2005668 / 审计 262）：九语模板，`{1}` = 路径、
+/// `{2}` = 原因。顺序 = [`crate::cli::Language::ALL`]。
+const RECOVERY_NOTICE_AVAILABLE_IN: [&str; 9] = [
+    "发现旧版恢复副本（20 s 旁挂，当前版本不再写出）: {1}，可从本面板恢复",
+    "Legacy recovery copy found (20 s sidecar, no longer written by this version): {1}; it can be recovered from this panel.",
+    "Copie de récupération héritée détectée (sidecar 20 s, plus écrite par cette version) : {1} ; récupérable depuis ce panneau.",
+    "Copia de recuperación heredada detectada (sidecar de 20 s, esta versión ya no la escribe): {1}; se puede recuperar desde este panel.",
+    "Cópia de recuperação herdada detectada (sidecar de 20 s, esta versão não a escreve mais): {1}; pode ser recuperada neste painel.",
+    "旧版の復元コピーを検出（20 秒サイドカー、現行版は書き出しません）：{1} · このパネルから復元できます。",
+    "이전 버전 복구 사본을 찾았습니다(20초 사이드카, 현재 버전은 쓰지 않음): {1} · 이 패널에서 복구할 수 있습니다.",
+    "Найдена копия восстановления прежней версии (сайдкар 20 с, текущая версия его не пишет): {1}; восстановление доступно из этой панели.",
+    "Altbestand-Wiederherstellungskopie gefunden (20-s-Sidecar, von dieser Version nicht mehr geschrieben): {1}; über dieses Panel wiederherstellbar.",
+];
+/// 见 [`RECOVERY_NOTICE_AVAILABLE_IN`]。
+const RECOVERY_NOTICE_INVALID_IN: [&str; 9] = [
+    "发现旧版恢复副本但无法读取: {1}（{2}）· 已保留现场，未自动删除；请手工检查或删除它。",
+    "Legacy recovery copy found but unreadable: {1} ({2}) · Left in place, not deleted automatically; inspect or delete it manually.",
+    "Copie de récupération héritée trouvée mais illisible : {1} ({2}) · Laissée en place, pas de suppression automatique ; inspectez-la ou supprimez-la à la main.",
+    "Copia de recuperación heredada encontrada pero ilegible: {1} ({2}) · Se dejó intacta, sin borrado automático; revísela o bórrela a mano.",
+    "Cópia de recuperação herdada encontrada mas ilegível: {1} ({2}) · Mantida no lugar, sem exclusão automática; inspecione ou exclua manualmente.",
+    "旧版の復元コピーは見つかりましたが読み取れません：{1}（{2}） · そのまま残し、自動削除はしていません。手動で確認または削除してください。",
+    "이전 버전 복구 사본을 찾았지만 읽을 수 없습니다: {1} ({2}) · 그대로 보존했으며 자동 삭제하지 않았습니다. 직접 확인하거나 삭제하세요.",
+    "Копия восстановления прежней версии найдена, но не читается: {1} ({2}) · Оставлена на месте, автоматически не удалялась; проверьте или удалите вручную.",
+    "Altbestand-Wiederherstellungskopie gefunden, aber nicht lesbar: {1} ({2}) · Bleibt liegen, keine automatische Löschung; bitte prüfen oder von Hand löschen.",
+];
+/// 见 [`RECOVERY_NOTICE_AVAILABLE_IN`]。
+const RECOVERY_NOTICE_STALE_IN: [&str; 9] = [
+    "发现已过期的旧版恢复副本但清理失败: {1}（{2}）· 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
+    "Stale legacy recovery copy found and cleanup failed: {1} ({2}) · The main file is newer, this copy will not be used; delete it manually or check directory permissions.",
+    "Copie de récupération héritée périmée détectée, nettoyage échoué : {1} ({2}) · Le fichier principal est plus récent, cette copie ne sera pas utilisée ; supprimez-la à la main ou vérifiez les droits du dossier.",
+    "Copia de recuperación heredada obsoleta detectada y limpieza fallida: {1} ({2}) · El archivo principal es más reciente, esta copia no se usará; bórrela a mano o revise los permisos del directorio.",
+    "Cópia de recuperação herdada obsoleta detectada e limpeza falhou: {1} ({2}) · O arquivo principal é mais recente, esta cópia não será usada; exclua-a manualmente ou verifique as permissões do diretório.",
+    "期限切れの旧版復元コピーを検出しましたが削除に失敗：{1}（{2}） · 本体ファイルが新しいため、このコピーは使いません。手動で削除するか、フォルダの権限を確認してください。",
+    "만료된 이전 버전 복구 사본이 발견되었지만 정리에 실패했습니다: {1} ({2}) · 본 파일이 더 최신이라 이 사본은 사용하지 않습니다. 직접 삭제하거나 폴더 권한을 확인하세요.",
+    "Устаревшая копия восстановления прежней версии найдена, но очистка не удалась: {1} ({2}) · Основной файл новее, эта копия не будет использована; удалите вручную или проверьте права каталога.",
+    "Veraltete Altbestand-Wiederherstellungskopie gefunden, Aufräumen fehlgeschlagen: {1} ({2}) · Die Hauptdatei ist neuer, diese Kopie wird nicht verwendet; bitte von Hand löschen oder die Ordnerrechte prüfen.",
+];
+
+/// 按**当前语言**填一条恢复面板模板（`{1}` 路径、`{2}` 原因）。
+fn fill_recovery_template(
+    template: [&str; 9],
+    args: &[&str],
+    lang: crate::cli::Language,
+) -> String {
+    let index = crate::cli::Language::ALL
+        .iter()
+        .position(|candidate| *candidate == lang)
+        .unwrap_or(0);
+    let mut text = template[index].to_owned();
+    for (position, arg) in args.iter().enumerate() {
+        text = text.replace(&format!("{{{}}}", position + 1), arg);
+    }
+    text
+}
+
 fn publish_recovery_scan(
     ui: &MainWindow,
     project_path: &std::path::Path,
@@ -3570,24 +3628,27 @@ fn publish_recovery_scan(
     // 只进提示，⛔ 不给恢复入口（与 `recovery::startup_notice` 同一条纪律）。
     match crate::recovery::detect(project_path) {
         crate::recovery::RecoveryState::Available { sidecar } => {
-            notices.push(format!(
-                "发现旧版恢复副本（20 s 旁挂，当前版本不再写出）: {}，可从本面板恢复",
-                sidecar.display()
+            notices.push(fill_recovery_template(
+                RECOVERY_NOTICE_AVAILABLE_IN,
+                &[&sidecar.display().to_string()],
+                current_language(),
             ));
             complete.push(sidecar);
         }
         crate::recovery::RecoveryState::Invalid { sidecar, reason } => {
             own_attention = true;
-            notices.push(format!(
-                "发现旧版恢复副本但无法读取: {}（{reason}）· 已保留现场，未自动删除；请手工检查或删除它。",
-                sidecar.display()
+            notices.push(fill_recovery_template(
+                RECOVERY_NOTICE_INVALID_IN,
+                &[&sidecar.display().to_string(), &reason],
+                current_language(),
             ));
         }
         crate::recovery::RecoveryState::Stale { sidecar, reason } => {
             own_attention = true;
-            notices.push(format!(
-                "发现已过期的旧版恢复副本但清理失败: {}（{reason}）· 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
-                sidecar.display()
+            notices.push(fill_recovery_template(
+                RECOVERY_NOTICE_STALE_IN,
+                &[&sidecar.display().to_string(), &reason],
+                current_language(),
             ));
         }
         crate::recovery::RecoveryState::None => {}
@@ -11994,10 +12055,11 @@ impl ProductionLoop {
         let cursor_labels = if !view.automation_lanes.is_empty() && position_changed {
             self.automation_cursor = transport.position_ticks;
             engine.automation_project().map(|project| {
-                crate::automation::labels_at_cursor(
+                crate::automation::labels_at_cursor_in(
                     project,
                     &view.automation_lanes,
                     transport.position_ticks,
+                    current_language(),
                 )
             })
         } else {
@@ -36535,11 +36597,11 @@ enum PunchEdit {
 
 fn edit_punch_markers(ui: &MainWindow, port: &UndoPort, edit: PunchEdit) {
     let Some(project) = port.try_project() else {
-        report_punch_rejection(ui, "没有活跃工程，无法设置 Punch 打点");
+        report_punch_rejection(ui, PunchRejection::NoProject);
         return;
     };
     if ui.get_recording() || ui.get_is_recording() {
-        report_punch_rejection(ui, "录音进行中，不能更改 Punch 打点");
+        report_punch_rejection(ui, PunchRejection::Recording);
         return;
     }
     let old = project.transport;
@@ -36548,7 +36610,7 @@ fn edit_punch_markers(ui: &MainWindow, port: &UndoPort, edit: PunchEdit) {
     let label = match edit {
         PunchEdit::SetIn => {
             if old.punch_out_tick.is_some_and(|out| tick >= out) {
-                report_punch_rejection(ui, "Punch-in 必须早于 Punch-out");
+                report_punch_rejection(ui, PunchRejection::InAfterOut);
                 return;
             }
             new.punch_in_tick = Some(tick);
@@ -36556,11 +36618,11 @@ fn edit_punch_markers(ui: &MainWindow, port: &UndoPort, edit: PunchEdit) {
         }
         PunchEdit::SetOut => {
             let Some(start) = old.punch_in_tick else {
-                report_punch_rejection(ui, "请先设置 Punch-in");
+                report_punch_rejection(ui, PunchRejection::MissingIn);
                 return;
             };
             if tick <= start {
-                report_punch_rejection(ui, "Punch-out 必须晚于 Punch-in");
+                report_punch_rejection(ui, PunchRejection::OutBeforeIn);
                 return;
             }
             new.punch_out_tick = Some(tick);
@@ -36577,7 +36639,102 @@ fn edit_punch_markers(ui: &MainWindow, port: &UndoPort, edit: PunchEdit) {
     }
 }
 
-fn report_punch_rejection(ui: &MainWindow, message: &str) {
+/// Punch 打点被拒的五种情形（T-FIX-2005668 / 审计 254 F4 等）：闭集枚举，
+/// 九语文案由 [`PunchRejection::text_in`] 给出（模型侧动态回执不进 `.slint` 的 `@tr` 词表）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PunchRejection {
+    /// 没有活跃工程。
+    NoProject,
+    /// 录音进行中。
+    Recording,
+    /// Punch-in 晚于（或等于）已有的 Punch-out。
+    InAfterOut,
+    /// 还没有 Punch-in 就先设 Punch-out。
+    MissingIn,
+    /// Punch-out 早于（或等于）已有的 Punch-in。
+    OutBeforeIn,
+}
+
+impl PunchRejection {
+    /// 按当前语言取文案（中文项是源语言原文，⛔ 不是第二份手抄）。
+    fn text_in(self, lang: crate::cli::Language) -> &'static str {
+        let index = crate::cli::Language::ALL
+            .iter()
+            .position(|candidate| *candidate == lang)
+            .unwrap_or(0);
+        match self {
+            Self::NoProject => NO_PROJECT_IN[index],
+            Self::Recording => RECORDING_IN[index],
+            Self::InAfterOut => IN_AFTER_OUT_IN[index],
+            Self::MissingIn => MISSING_IN_IN[index],
+            Self::OutBeforeIn => OUT_BEFORE_IN_IN[index],
+        }
+    }
+}
+
+/// 见 [`PunchRejection`]。
+const NO_PROJECT_IN: [&str; 9] = [
+    "没有活跃工程，无法设置 Punch 打点",
+    "no active project, cannot set Punch markers",
+    "aucun projet actif, impossible de définir les repères Punch",
+    "no hay proyecto activo, no se pueden definir las marcas Punch",
+    "nenhum projeto ativo, não é possível definir as marcas Punch",
+    "アクティブなプロジェクトがありません。Punch マーカーを設定できません",
+    "활성 프로젝트가 없어 Punch 마커를 설정할 수 없습니다",
+    "нет активного проекта, нельзя задать метки Punch",
+    "kein aktives Projekt, Punch-Marker kann nicht gesetzt werden",
+];
+/// 见 [`PunchRejection`]。
+const RECORDING_IN: [&str; 9] = [
+    "录音进行中，不能更改 Punch 打点",
+    "recording in progress, cannot change Punch markers",
+    "enregistrement en cours, impossible de modifier les repères Punch",
+    "grabación en curso, no se pueden cambiar las marcas Punch",
+    "gravação em andamento, não é possível alterar as marcas Punch",
+    "録音中は Punch マーカーを変更できません",
+    "녹음 중에는 Punch 마커를 변경할 수 없습니다",
+    "идёт запись, нельзя изменить метки Punch",
+    "Aufnahme läuft, Punch-Marker kann nicht geändert werden",
+];
+/// 见 [`PunchRejection`]。
+const IN_AFTER_OUT_IN: [&str; 9] = [
+    "Punch-in 必须早于 Punch-out",
+    "Punch-in must be earlier than Punch-out",
+    "Punch-in doit être antérieur à Punch-out",
+    "Punch-in debe ser anterior a Punch-out",
+    "Punch-in deve ser anterior a Punch-out",
+    "Punch-in は Punch-out より前にする必要があります",
+    "Punch-in은 Punch-out보다 앞서야 합니다",
+    "Punch-in должен быть раньше Punch-out",
+    "Punch-in muss vor Punch-out liegen",
+];
+/// 见 [`PunchRejection`]。
+const MISSING_IN_IN: [&str; 9] = [
+    "请先设置 Punch-in",
+    "set Punch-in first",
+    "définissez d'abord Punch-in",
+    "defina Punch-in primero",
+    "defina Punch-in primeiro",
+    "先に Punch-in を設定してください",
+    "먼저 Punch-in을 설정하세요",
+    "сначала задайте Punch-in",
+    "zuerst Punch-in setzen",
+];
+/// 见 [`PunchRejection`]。
+const OUT_BEFORE_IN_IN: [&str; 9] = [
+    "Punch-out 必须晚于 Punch-in",
+    "Punch-out must be later than Punch-in",
+    "Punch-out doit être postérieur à Punch-in",
+    "Punch-out debe ser posterior a Punch-in",
+    "Punch-out deve ser posterior a Punch-in",
+    "Punch-out は Punch-in より後にする必要があります",
+    "Punch-out은 Punch-in보다 뒤여야 합니다",
+    "Punch-out должен быть позже Punch-in",
+    "Punch-out muss nach Punch-in liegen",
+];
+
+fn report_punch_rejection(ui: &MainWindow, rejection: PunchRejection) {
+    let message = rejection.text_in(current_language());
     ui.set_status_selection(message.into());
     ui.set_toast_message(message.into());
     ui.set_toast_is_error(true);
@@ -58341,8 +58498,10 @@ fn missing_sounds_summary_in(
 #[cfg(test)]
 mod rust_ui_i18n_tests {
     use super::{
-        audio_input_error_text_in, audio_input_waiting_text_in, missing_browse_status_in,
-        missing_row_hint_in, missing_sounds_summary_in, relabel_audio_input_level_text,
+        PunchRejection, RECOVERY_NOTICE_AVAILABLE_IN, RECOVERY_NOTICE_INVALID_IN,
+        RECOVERY_NOTICE_STALE_IN, audio_input_error_text_in, audio_input_waiting_text_in,
+        fill_recovery_template, missing_browse_status_in, missing_row_hint_in,
+        missing_sounds_summary_in, relabel_audio_input_level_text,
     };
     use crate::cli::Language::{self, EnUs, ZhCn};
     use crate::missing_sounds::{Kind, MissingSound};
@@ -58425,6 +58584,80 @@ mod rust_ui_i18n_tests {
             Some("输入测试中 · -∞ dBFS")
         );
         assert!(relabel_audio_input_level_text("-12.3 dBFS", EnUs).is_none());
+    }
+    /// T-FIX-2005668：Punch 打点五种拒绝理由的九语闭集（逐语非空、非中文项不残留中文，
+    /// 中文项与源语言原文逐字相同）。
+    #[test]
+    fn punch_rejections_have_nine_languages() {
+        use crate::cli::Language;
+        fn has_cjk(text: &str) -> bool {
+            text.chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        }
+        let cases = [
+            (
+                PunchRejection::NoProject,
+                "没有活跃工程，无法设置 Punch 打点",
+            ),
+            (PunchRejection::Recording, "录音进行中，不能更改 Punch 打点"),
+            (PunchRejection::InAfterOut, "Punch-in 必须早于 Punch-out"),
+            (PunchRejection::MissingIn, "请先设置 Punch-in"),
+            (PunchRejection::OutBeforeIn, "Punch-out 必须晚于 Punch-in"),
+        ];
+        for lang in Language::ALL {
+            for (rejection, zh) in cases {
+                let text = rejection.text_in(lang);
+                assert!(!text.is_empty(), "{lang:?} / {rejection:?} 文案为空");
+                if lang == Language::ZhCn {
+                    assert_eq!(text, zh, "{rejection:?} 中文项必须与源语言原文逐字相同");
+                } else if lang == Language::JaJp {
+                    // 日语译文里汉字（設定 / 自動 …）是正字，不是残留中文 ⇒ 只要求与中文不同。
+                    assert_ne!(text, zh, "{rejection:?} 日语仍是中文原文：{text}");
+                } else {
+                    assert!(!has_cjk(text), "{lang:?} / {rejection:?} 残留中文：{text}");
+                }
+            }
+        }
+    }
+
+    /// T-FIX-2005668：恢复面板三条九语模板逐语非空、占位符全部被替换、
+    /// 非中文项不残留中文。
+    #[test]
+    fn recovery_notices_have_nine_languages() {
+        use crate::cli::Language;
+        fn has_cjk(text: &str) -> bool {
+            text.chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        }
+        let templates = [
+            RECOVERY_NOTICE_AVAILABLE_IN,
+            RECOVERY_NOTICE_INVALID_IN,
+            RECOVERY_NOTICE_STALE_IN,
+        ];
+        for lang in Language::ALL {
+            for template in templates {
+                let index = Language::ALL
+                    .iter()
+                    .position(|candidate| *candidate == lang)
+                    .expect("语言在 ALL 里");
+                let text = fill_recovery_template(template, &["/tmp/a.recover", "disk full"], lang);
+                assert!(!text.is_empty(), "{lang:?} 模板为空");
+                assert!(
+                    !text.contains("{1}") && !text.contains("{2}"),
+                    "{lang:?} 模板占位未替换：{text}"
+                );
+                assert!(
+                    text.contains("/tmp/a.recover"),
+                    "{lang:?} 模板丢了路径：{text}"
+                );
+                if lang != Language::ZhCn && lang != Language::JaJp {
+                    assert!(!has_cjk(template[index]), "{lang:?} 模板残留中文");
+                }
+                if lang == Language::JaJp {
+                    assert_ne!(template[index], template[0], "日语模板仍是中文原文");
+                }
+            }
+        }
     }
 }
 
