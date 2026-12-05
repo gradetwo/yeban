@@ -26211,12 +26211,20 @@ fn sfz_missing_samples_failure(
 /// 与 `audio_clips_skipped` 的警告同形：只在非零时追加，绝不把“导出完成”
 /// 当成没事发生。`builtin_silent_regions` 是 `sample=*silence` 的显式选择，
 /// 从“意外静音”中扣除；但静音区域总数仍如实进 `sfz_silent_regions` 字段。
+///
+/// ⭐ T-FIX-2003040：`missing_sample_paths` 是 `unreadable` 里 NotFound 的**子集**
+/// （见 `SfzDecodeReport` 字段文档），直接相加会把同一个缺文件数两遍（缺 1 报 2）。
+/// 警告改用互斥口径：`missing + not_loaded + (unreadable - unreadable_not_found)`；
+/// 回执各字段仍逐字如实，⛔ 不改字段口径。
 fn sfz_export_warning(counts: SfzExportCounts) -> Option<String> {
     if counts.tracks == 0 {
         return None;
     }
+    let unreadable_not_missing = counts
+        .unreadable_samples
+        .saturating_sub(counts.unreadable_not_found);
     let missing_or_unreadable =
-        counts.missing_samples + counts.not_loaded_samples + counts.unreadable_samples;
+        counts.missing_samples + counts.not_loaded_samples + unreadable_not_missing;
     let unexpected_silent = counts
         .silent_regions
         .saturating_sub(counts.builtin_silent_regions);
@@ -50876,6 +50884,70 @@ mod tests {
         let empty = super::sfz_export_counts(&[]);
         assert!(super::sfz_export_receipt_fields(empty).is_empty());
         assert!(super::sfz_export_warning(empty).is_none());
+    }
+
+    /// ⭐ T-FIX-2003040（红对照）：同一 NotFound 同时进 `missing` 与 `unreadable` 时，
+    /// 警告不得把缺 1 报成 2。修复前直接相加 ⇒ 本判据红。
+    ///
+    /// 口径边界：非 NotFound 的不可读（UnsupportedFormat）仍要计入——否则会从"多数"漏报。
+    #[test]
+    fn sfz_export_warning_does_not_double_count_missing_as_unreadable() {
+        use crate::sfz_load::{SampleReadFailure, SfzDecodeReport, UnreadableSample};
+        use std::path::PathBuf;
+        use yeban_engine::sfz_instrument::NotationShiftSource;
+        use yeban_model::EntityId;
+
+        let report = SfzDecodeReport {
+            path: PathBuf::from("kit.sfz"),
+            bytes: 128,
+            regions: 1,
+            referenced_sample_paths: vec!["kick.wav".to_owned(), "crash.xyz".to_owned()],
+            decoded_samples: 0,
+            missing_sample_paths: vec!["kick.wav".to_owned()],
+            escaped_sample_paths: Vec::new(),
+            not_loaded_sample_paths: Vec::new(),
+            silent_region_count: 0,
+            builtin_silent_region_count: 0,
+            // `unreadable_samples` 是"逐条不可读"的原文行；第 1 条与 missing 同一个文件（NotFound）。
+            unreadable_samples: vec![
+                "kick.wav: 不存在".to_owned(),
+                "crash.xyz: 格式不受支持".to_owned(),
+            ],
+            unreadable_sample_reasons: vec![
+                UnreadableSample {
+                    path: "kick.wav".to_owned(),
+                    reason: SampleReadFailure::NotFound,
+                    detail: "不存在".to_owned(),
+                },
+                UnreadableSample {
+                    path: "crash.xyz".to_owned(),
+                    reason: SampleReadFailure::UnsupportedFormat,
+                    detail: "格式不受支持".to_owned(),
+                },
+            ],
+            plan_bytes: 0,
+            notation: None,
+            notation_shift: 0,
+            notation_source: NotationShiftSource::None,
+            declared_shifts: Vec::new(),
+            key_range: None,
+            unmatched_note_count: 0,
+            unmatched_note_pitches: Vec::new(),
+        };
+        let counts = super::sfz_export_counts(&[(EntityId::new(), report)]);
+        // 回执字段口径不变：两个数仍逐字如实。
+        assert_eq!(counts.missing_samples, 1, "missing 字段不变");
+        assert_eq!(counts.unreadable_samples, 2, "unreadable 字段不变");
+        assert_eq!(counts.unreadable_not_found, 1, "NotFound 子集计数");
+        let warning = super::sfz_export_warning(counts).expect("缺样本必须有警告");
+        assert!(
+            warning.contains("2 个样本缺失/不可读"),
+            "互斥口径：缺 1（NotFound）＋格式不支持 1 = 2，不得把缺 1 报成 2 再加 1: {warning}"
+        );
+        assert!(
+            !warning.contains("3 个样本缺失"),
+            "修复前的直接相加会把同一 NotFound 数两遍: {warning}"
+        );
     }
 
     /// T-FIX-2002189：GUI `load-sfz` 的装载回执必须把装载当刻的样本核对结果
