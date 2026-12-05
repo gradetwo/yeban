@@ -38,8 +38,7 @@ ainda não tem implementação e rejeita o pressionamento — a tecla não está
 
 \section{Teclas comuns por fluxo de trabalho}
 
-As teclas abaixo vêm todas da tabela de política, agrupadas na ordem em que você tende a
-trabalhar.
+As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da camada de interface UI_SHORTCUTS, agrupadas na ordem em que você tende a trabalhar; F4 pertence a estas últimas e não é uma entrada da tabela de política.
 
 \subsection{Projetos e edição}
 
@@ -87,7 +86,7 @@ O modo de acompanhamento não tem atalho: o Catch clássico é o padrão e o Scr
 \begin{description}
   \item[P / F7] Piano Roll; X / F8 console do Mixer; D / F9 rack de dispositivos (D abre a console e muda para o rack; F9 apenas troca a aba); F3 pilha de dispositivos do console.
   \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
-  \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room).
+  \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room; tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[I] Alternar o inspetor esquerdo.
   \item[Cmd/Ctrl+F] Focar o campo de pesquisa do inspetor esquerdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
@@ -194,7 +193,7 @@ Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar 
 
 Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
 
-A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
+A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37061-37067}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 
 \section{Mapeamento de tópicos de ajuda}
 

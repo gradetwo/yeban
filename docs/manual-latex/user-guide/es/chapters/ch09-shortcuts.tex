@@ -38,8 +38,7 @@ rota.
 
 \section{Teclas habituales por flujo de trabajo}
 
-Las teclas siguientes proceden todas de la tabla de política, agrupadas en el orden
-en que sueles trabajar.
+Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las teclas directas de la capa de interfaz UI_SHORTCUTS, agrupadas en el orden en que sueles trabajar; F4 pertenece a estas últimas y no es una entrada de la tabla de política.
 
 \subsection{Proyectos y edición}
 
@@ -87,7 +86,7 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
 \begin{description}
   \item[P / F7] Piano Roll; X / F8 consola del mezclador; D / F9 rack de dispositivos (D abre la consola y cambia al rack; F9 solo cambia de pestaña); F3 pila de dispositivos de la consola.
   \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9).
-  \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room).
+  \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room; tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
   \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda del inspector izquierdo.
   \item[Cmd/Ctrl+Mayús+A] Mostrar carriles de automatización.
@@ -195,7 +194,7 @@ En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Gua
 
 Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo.
 
-La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
+La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37061-37067}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 
 \section{Mapa de temas de ayuda}
 

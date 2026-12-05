@@ -39,7 +39,7 @@ exists in the current version.
 
 \section{Common Keys by Workflow}
 
-The keys below all come from the policy table, grouped in the order you tend to work.
+The keys below come from the policy table SHORTCUTS and the UI-layer direct keys UI_SHORTCUTS, grouped in the order you tend to work; F4 belongs to the latter and is not a policy-table entry.
 
 \subsection{Projects and editing}
 
@@ -76,7 +76,7 @@ Following mode has no shortcut: Classic Catch is the default, Scroll in Play is 
 \begin{description}
   \item[P / F7] Piano roll; X / F8 mixer console; D / F9 device rack (D opens the console and switches to the device rack; F9 only switches the tab and does not reopen a closed console); F3 console device stack.
   \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab device rack (same as F9).
-  \item[F4] Toggle the right-hand Control Room panel.
+  \item[F4] Toggle the right-hand Control Room panel (UI-layer direct key, not a policy-table entry).
   \item[I] Toggle the left inspector.
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
   \item[Cmd/Ctrl+Shift+B] Open the unified browser (sounds/samples/presets/effects).
@@ -183,7 +183,7 @@ In text input without IME composition, Cmd/Ctrl+Shift+S still triggers Save As; 
 
 Next to the metronome button in the transport bar sits a three-part stepper: \texttt{$-$} on the left, a readout in the middle, \texttt{$+$} on the right (accessibility ids \texttt{transport-metronome-volume} plus \texttt{-down} / \texttt{-readout}). The readout spans \textbf{0--100} (percent) with a default of \textbf{100}; each press moves by $\pm$5 and the host clamps out-of-range values once more. The volume is only a project field (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); changes go through the same \texttt{Op::SetTransportConfig} construction point, so they are \textbf{undoable and saved with the project}. It does not swap engines or stop the transport — the engine snapshot multiplies the percentage into the metronome plan.
 
-Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
+Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37061-37067}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
 
 \section{Help Topic Mapping}
 

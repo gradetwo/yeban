@@ -36,7 +36,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 
 \section{ワークフロー別のよく使うキー}
 
-以下のキーはいずれもポリシー表に由来し、作業を進める順にまとめている。
+以下のキーはポリシー表 SHORTCUTS と界面層直達キー UI_SHORTCUTS に由来し、作業を進める順にまとめている。F4 は後者に属し、ポリシー表の項目ではない。
 
 \subsection{プロジェクトと編集}
 
@@ -84,7 +84,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \begin{description}
   \item[P / F7] ピアノロール；X / F8 ミキサーコンソール；D / F9 デバイスラック（D はコンソールを開いてラックに切り替え、F9 はタブだけを切り替える）；F3 コンソール・デバイススタック。
   \item[Alt+S / Shift+Tab] Alt+S デバイススタック（F3 と同じ）；Shift+Tab デバイスラック（F9 と同じ）。
-  \item[F4] 右側のモニタリングコンソール（Control Room）を表示／非表示。
+  \item[F4] 右側のモニタリングコンソール（Control Room）を表示／非表示（界面層直達キー、ポリシー表の項目ではない）。
   \item[I] 左インスペクターの表示切替。
   \item[Cmd/Ctrl+F] 左インスペクターの検索欄にフォーカスする。
   \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
@@ -191,7 +191,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 
 トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{project.rs:424-432}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
 
-カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:35169-35175}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
+カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:37061-37067}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
 
 \section{ヘルプトピック対応表}
 
