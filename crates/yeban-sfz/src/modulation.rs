@@ -82,8 +82,10 @@
 //!    登记语料里 `ampeg_*` 族用到的最大下标是 **131**（`ampeg_attack_oncc131` /
 //!    `ampeg_attack_curvecc131`，MTG sax 族 16 处）⇒ `0..=255` **覆盖全部登记语料**。
 //!    ⚠ 超过 255 是明确 `Err`（⛔ 不钳位）。**扩展 CC 的取值域不是 0..127**
-//!    （135 = unipolar random 0..1、136 = bipolar random -1..1、140/141 = 半音数）——
-//!    `u8` 探针表达不了负值/小数，**本片不声称支持它们的取值语义**（登记为缺口）。
+//!    （135 = unipolar random 0..1、136 = bipolar random -1..1、140/141 = 半音数）。
+//!    ⭐ T-FIX-2006228：本片现在按 CC 号**解释**探针的原始 `u8`（见 [`extended_cc_value`]）：
+//!    0..=127 逐位不变（`f32::from(raw)`），135/136/140/141 走扩展取值；探针的容器
+//!    `&dyn Fn(u8) -> u8` 本身不变 ⇒ 既有 0..=127 调制判据逐位不回退。
 //! 2. **`delta` 域 = `-100..=100`**（[`MIN_MODULATION_DELTA`] / [`MAX_MODULATION_DELTA`]），
 //!    与目标同单位（时间 = 秒、`sustain` = 百分比）。出处是各 opcode 页 Modulation 表的
 //!    Range 列（`ampeg_attackccN` / `ampeg_sustainccN` 都是 `-100 to 100`）。**允许负值**
@@ -1412,6 +1414,33 @@ impl ModTarget {
 /// CC 号上界（**容器界**：既有探针是 `&dyn Fn(u8) -> u8`）。见模块文档裁决 1。
 pub const MAX_MODULATION_CC: u16 = u8::MAX as u16;
 
+/// SFZ 扩展 CC：unipolar random，取值 `0..=1`。
+pub const CC_UNIPOLAR_RANDOM: u8 = 135;
+/// SFZ 扩展 CC：bipolar random，取值 `-1..=1`。
+pub const CC_BIPOLAR_RANDOM: u8 = 136;
+/// ARIA 扩展 CC：半音数（粗调，一格一个半音）。
+pub const CC_SEMITONES_COARSE: u8 = 140;
+/// ARIA 扩展 CC：半音数（细调，一格半个半音）。
+pub const CC_SEMITONES_FINE: u8 = 141;
+
+/// 把探针读回的原始 `u8` 按 CC 号解释成调制量（纯函数，无分配）。
+///
+/// * `0..=127`：`f32::from(raw)` —— **逐位不变**，既有 CC 判据不回退；
+/// * `135`：unipolar random `0..=1`（`raw / 127`）；
+/// * `136`：bipolar random `-1..=1`（`2·raw/127 - 1`）；
+/// * `140`：半音数（粗，`raw` 个半音）；`141`：半音数（细，`raw / 2` 个半音）；
+/// * 其余 `128..=255`：保持 `f32::from(raw)`（容器口径不变，⛔ 不猜语义）。
+#[must_use]
+pub fn extended_cc_value(cc: u8, raw: u8) -> f32 {
+    match cc {
+        CC_UNIPOLAR_RANDOM => f32::from(raw) / 127.0,
+        CC_BIPOLAR_RANDOM => f32::from(raw) * (2.0 / 127.0) - 1.0,
+        CC_SEMITONES_COARSE => f32::from(raw),
+        CC_SEMITONES_FINE => f32::from(raw) / 2.0,
+        _ => f32::from(raw),
+    }
+}
+
 /// `_curveccN` 取值的上界（`ampeg_attackccN` 页 Modulation 表 Range = `0 to 255`）。
 pub const MAX_MODULATION_CURVE_INDEX: u16 = u8::MAX as u16;
 
@@ -2396,7 +2425,10 @@ pub fn cc_value_with_baked_and_vel2(
                 unresolved += 1;
                 continue;
             }
-            value += item.delta * item.curve.value_at(f32::from(probe(item.cc)));
+            value += item.delta
+                * item
+                    .curve
+                    .value_at(extended_cc_value(item.cc, probe(item.cc)));
         }
     }
     if let Some(delta) = vel2 {
@@ -3899,5 +3931,41 @@ mod tests {
             Some(&|_| 127),
         );
         assert_eq!(release, 1.0);
+    }
+    /// T-FIX-2006228：`0..=127` 的探针取值逐位不变（既有调制判据不回退）。
+    #[test]
+    fn extended_cc_value_keeps_standard_cc_bit_identical() {
+        for cc in 0u8..=127 {
+            for raw in [0u8, 1, 63, 64, 126, 127, 255] {
+                assert_eq!(
+                    extended_cc_value(cc, raw).to_bits(),
+                    f32::from(raw).to_bits(),
+                    "标准 CC {cc} / raw {raw} 必须逐位不变"
+                );
+            }
+        }
+        // 128..=255 不在本片语义表内：保持容器口径，不猜。
+        for cc in [128u8, 137, 142, 255] {
+            assert_eq!(extended_cc_value(cc, 64), 64.0);
+        }
+    }
+
+    /// T-FIX-2006228：四种扩展 CC 各有取值判据（随机 / 双极 / 半音粗 / 半音细）。
+    #[test]
+    fn extended_cc_value_maps_four_extended_ccs() {
+        // 135：unipolar random 0..=1
+        assert_eq!(extended_cc_value(135, 0), 0.0);
+        assert_eq!(extended_cc_value(135, 127), 1.0);
+        assert!((extended_cc_value(135, 64) - 64.0 / 127.0).abs() < 1e-7);
+        // 136：bipolar random -1..=1
+        assert_eq!(extended_cc_value(136, 0), -1.0);
+        assert_eq!(extended_cc_value(136, 127), 1.0);
+        assert!((extended_cc_value(136, 64) - (128.0 / 127.0 - 1.0)).abs() < 1e-6);
+        // 140：半音数（粗）
+        assert_eq!(extended_cc_value(140, 12), 12.0);
+        assert_eq!(extended_cc_value(140, 0), 0.0);
+        // 141：半音数（细，半格）
+        assert_eq!(extended_cc_value(141, 12), 6.0);
+        assert_eq!(extended_cc_value(141, 1), 0.5);
     }
 }
