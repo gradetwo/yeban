@@ -275,9 +275,7 @@ expérimentales comme des formats stables.
 
 Le fichier \texttt{.yeban} est lui-même le format de paquet : pistes, clips, notes, chaînes de périphériques
 et matériaux utilisés vivent tous dans un même conteneur, et la sauvegarde est une écriture atomique (voir
-chapitre 2). « Partager un projet » signifie donc généralement remettre ce fichier avec les actifs qu'il
-référence ; le pool d'actifs est adressé par hachage de contenu, donc l'ouvrir sur une autre machine ne le
-rendra pas silencieux.
+chapitre 2). « Partager un projet » signifie donc envoyer ce seul fichier \texttt{.yeban} : les matériaux sont déjà intégrés au conteneur par hachage de contenu, donc l'ouvrir sur une autre machine ne le rendra pas silencieux. Si un actif référencé manque, l'enregistrement refuse d'écrire et liste les hachages manquants.
 
 « Diagnostic $\to$ Exporter le pack de diagnostic du projet » produit un pack de diagnostic, et non l'audio
 de la pièce ; joignez-le quand vous demandez à quelqu'un d'examiner un projet cassé.

@@ -284,9 +284,7 @@ experimental export as a stable format.
 
 The \texttt{.yeban} file is itself the package: tracks, clips, notes, device chains and
 the materials they use all live in one container, and saving is atomic (Chapter 2).
-So "sharing a project" usually means handing over that file with the assets it
-references; the asset pool is addressed by content hash, so opening it elsewhere does
-not turn it silent.
+So "sharing a project" means sending that single \texttt{.yeban} file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Saving refuses to write when a referenced asset is missing and lists the missing hashes.
 
 Diagnostics $\to$ Export Project Diagnostic Bundle produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.

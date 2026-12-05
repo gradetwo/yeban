@@ -240,9 +240,7 @@ Para a troca do dia a dia, prefira MIDI e \texttt{.yeban}; não trate uma export
 
 O arquivo \texttt{.yeban} é ele mesmo o pacote: faixas, clips, notas, cadeias de dispositivos
 e os materiais que eles usam vivem em um contêiner, e salvar é atômico (Capítulo 2).
-Assim, ``compartilhar um projeto'' geralmente significa entregar aquele arquivo com os
-assets que ele referencia; o pool de assets é endereçado por hash de conteúdo, então abri-lo
-em outro lugar não o deixa silencioso.
+Assim, ``compartilhar um projeto'' significa enviar apenas aquele arquivo \texttt{.yeban}: os materiais já estão embutidos no contêiner por hash de conteúdo, então abri-lo em outro lugar não o deixa silencioso. Se faltar um asset referenciado, o salvamento se recusa a gravar e lista os hashes ausentes.
 
 Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto produz um pacote de solução de
 problemas, não o áudio da obra; anexe-o ao pedir que alguém examine um projeto quebrado.

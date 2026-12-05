@@ -247,9 +247,7 @@ Für den alltäglichen Austausch MIDI und \texttt{.yeban} bevorzugen; einen expe
 
 Die \texttt{.yeban}-Datei ist selbst das Paket: Spuren, Clips, Noten, Geräteketten
 und die von ihnen verwendeten Materialien liegen alle in einem Container; das
-Speichern ist atomar (Kapitel 2). „Ein Projekt weitergeben“ bedeutet daher meist,
-diese Datei mit den referenzierten Assets zu übergeben; der Asset-Pool wird per
-Content-Hash adressiert, sodass das Projekt beim Öffnen anderswo nicht stumm wird.
+Speichern ist atomar (Kapitel 2). „Ein Projekt weitergeben“ bedeutet daher, nur diese eine \texttt{.yeban}-Datei zu senden: die Materialien sind per Content-Hash im Container eingebettet, sodass das Projekt beim Öffnen anderswo nicht stumm wird. Fehlt ein referenziertes Asset, verweigert das Speichern den Schreibvorgang und listet die fehlenden Hashes.
 
 Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerdiagnosepaket,
 kein Audio des Werks; hängen Sie es an, wenn Sie jemanden bitten, ein defektes
