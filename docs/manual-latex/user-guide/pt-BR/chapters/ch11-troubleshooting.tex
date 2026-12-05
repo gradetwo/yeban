@@ -60,6 +60,29 @@ de baixa latência e cuida da compensação interna de atraso de plug-ins; para 
 sensíveis à latência, verifique primeiro as configurações de buffer do dispositivo em vez de
 procurar chaves na interface.
 
+Na linha de status «~Saída atual: <dispositivo> $\cdot$ N Hz $\cdot$ M canais $\cdot$ buffer
+...~», o valor em Hz é a taxa que o dispositivo **realmente negociou**, não a do projeto. A
+taxa do projeto é outra coisa: quando as duas diferem e o dispositivo ainda consegue
+reproduzir, a linha ganha «~projeto X Hz, conversão em tempo real~», ou seja, o áudio é
+convertido logo antes da saída. Configurações $\to$ Áudio tem um seletor de taxa: o primeiro
+item, «~Seguir o projeto (X Hz)~», limpa a exceção e pede a taxa do projeto; os demais são as
+taxas padrão informadas pelo dispositivo.
+
+Escolher uma taxa muda apenas a taxa pedida **do lado do dispositivo**, nunca
+\texttt{audio\_config.sample\_rate} do projeto; se o dispositivo não entregar a taxa
+escolhida, o app cai na taxa preferida dele e passa a conversão em tempo real, em vez de se
+recusar a abrir o dispositivo. A linha de leitura diz «~Projeto X $\cdot$ Dispositivo Y~», e
+quando diferem aparece abaixo «~Taxas incompatíveis: projeto X Hz, dispositivo Y Hz conversão
+em tempo real~». Sem dispositivo de saída, ou com menos de duas taxas padrão informadas, o
+seletor não aparece e o painel diz «~Este dispositivo não permite trocar a taxa de
+amostragem~».
+
+Ao escolher outra saída e a nova não abrir, o app reverte três lugares juntos — o item do
+dispositivo no arquivo de configurações, o valor vivo da saída em execução e o índice
+selecionado no painel — e avisa «~Falha ao trocar o dispositivo de saída: ...; revertido para
+o dispositivo anterior~». Uma troca falha nunca deixa o estado pela metade em que as
+configurações dizem A e o áudio de fato sai em B.
+
 \subsection{Padrões seguros}
 
 Serviços de escuta de rede (MCP HTTP) vinculam somente o endereço de loopback

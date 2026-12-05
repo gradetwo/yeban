@@ -52,6 +52,32 @@ device and the Control Room's master-bus reading. Yeban targets low-latency
 determinism and handles internal plug-in delay compensation; for latency-sensitive
 work, check the device buffer settings first rather than hunting for interface switches.
 
+In the status line ``Current output: <device> $\cdot$ N Hz $\cdot$ M channels $\cdot$ buffer
+...'', the Hz value is the sample rate the device **actually negotiated**, not the project
+rate. The project rate is a separate matter: when the two differ and the device can still
+play, the line gains a trailing ``project X Hz, converting in real time'', meaning the audio
+is converted just before output. Settings $\to$ Audio holds a sample-rate selector: the first
+entry, ``Follow project (X Hz)'', clears the override and requests the project rate; the
+other entries are the standard rates the device reports.
+
+Choosing a sample rate only changes the **device-side** requested rate, never the project's
+\texttt{audio\_config.sample\_rate}; if the device cannot deliver the chosen rate, the app
+falls back to the device's preferred rate and switches to real-time conversion instead of
+refusing to open the device. The readout reads ``Project X $\cdot$ Device Y'', and when they
+differ a line below says ``Sample-rate mismatch: project X Hz, device Y Hz, converting in real
+time''. With no output device, or fewer than two reported standard rates, the selector is not
+shown and the panel says ``This device does not support sample-rate switching''.
+
+When you pick a different output device and the new one fails to open, the app rolls three
+places back together — the device entry in the settings file, the live value of the running
+output, and the selected index in the panel — and reports ``Switching output device failed:
+...; reverted to the previous output device''. A failed switch therefore never leaves you in
+the half-state where the settings say A while B is actually playing.
+
+The buffer milliseconds in the status line are a **nominal** value (negotiated buffer frames
+$\div$ sample rate), not a measured round-trip latency; a measured round trip needs a
+loopback measurement.
+
 \subsection{Safe defaults}
 
 Network-listening services (MCP HTTP) bind only the loopback address \texttt{127.0.0.1},

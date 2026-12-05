@@ -58,6 +58,28 @@ und den Master-Bus-Wert des Control Room. Yeban zielt auf niedrige Latenz und
 Determiniertheit und behandelt interne Plug-in-Verzögerungskompensation; bei latenzkritischer
 Arbeit prüfen Sie zuerst die Gerätepuffereinstellungen, statt nach Interface-Schaltern zu suchen.
 
+In der Statuszeile „Aktueller Ausgang: <Gerät> $\cdot$ N Hz $\cdot$ M Kanäle $\cdot$ Puffer
+...`` ist der Hz-Wert die vom Gerät **tatsächlich ausgehandelte** Samplerate, nicht die
+Projekt-Rate. Die Projekt-Rate ist etwas anderes: Weichen beide ab und kann das Gerät noch
+abspielen, hängt die Zeile „Projekt X Hz, Echtzeit-Umrechnung läuft`` an — das Audio wird
+also direkt vor der Ausgabe umgerechnet. Einstellungen $\to$ Audio enthält einen
+Samplerate-Wähler: der erste Eintrag „Projekt folgen (X Hz)`` löscht die Überschreibung und
+fordert die Projekt-Rate an, die übrigen Einträge sind die vom Gerät gemeldeten Standardraten.
+
+Eine Samplerate zu wählen ändert nur die **geräteseitig** angeforderte Rate, nie
+\texttt{audio\_config.sample\_rate} des Projekts; kann das Gerät die gewählte Rate nicht
+liefern, fällt die App auf dessen bevorzugte Rate zurück und schaltet auf Echtzeit-Umrechnung,
+statt das Gerät nicht zu öffnen. Die Ablesezeile lautet „Projekt X $\cdot$ Gerät Y``, und bei
+Abweichung steht darunter „Samplerate passt nicht: Projekt X Hz, Gerät Y Hz, Echtzeit-
+Umrechnung läuft``. Ohne Ausgabegerät oder mit weniger als zwei gemeldeten Standardraten wird
+kein Wähler gezeigt, sondern „Dieses Gerät unterstützt keinen Samplerate-Wechsel``.
+
+Wird ein anderes Ausgabegerät gewählt und das neue öffnet nicht, setzt die App drei Stellen
+gemeinsam zurück — den Geräteeintrag in der Einstellungsdatei, den Live-Wert der laufenden
+Ausgabe und den gewählten Index im Panel — und meldet „Ausgabegerät wechseln fehlgeschlagen:
+...; auf das vorherige Ausgabegerät zurückgefallen``. Ein gescheiterter Wechsel hinterlässt
+also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt.
+
 \subsection{Sichere Standardwerte}
 
 Netzwerk-Lauschdienste (MCP HTTP) binden nur die Loopback-Adresse \texttt{127.0.0.1},

@@ -56,6 +56,35 @@ latence et le déterminisme, et gère en interne la compensation des délais des
 cas sensibles à la latence, vérifiez d'abord les réglages du tampon du périphérique plutôt que de
 chercher des interrupteurs dans l'interface.
 
+Dans la ligne d'état «~Sortie actuelle : <périphérique> $\cdot$ N Hz $\cdot$ M canaux
+$\cdot$ tampon ...~», la valeur en Hz est le taux d'échantillonnage que le périphérique a
+**réellement négocié**, pas le taux du projet. Le taux du projet est autre chose : quand les
+deux diffèrent et que le périphérique peut encore lire, la ligne ajoute «~projet X Hz,
+conversion en temps réel~», ce qui signifie que l'audio est converti juste avant la sortie.
+Réglages $\to$ Audio contient un sélecteur de taux d'échantillonnage : la première entrée,
+«~Suivre le projet (X Hz)~», efface la dérogation et demande le taux du projet ; les autres
+entrées sont les taux standard déclarés par le périphérique.
+
+Choisir un taux ne change que le taux demandé **côté périphérique**, jamais
+\texttt{audio\_config.sample\_rate} du projet ; si le périphérique ne peut pas fournir le
+taux choisi, l'application retombe sur son taux préféré et passe en conversion temps réel au
+lieu de refuser d'ouvrir le périphérique. La ligne de lecture affiche «~Projet X $\cdot$
+Périphérique Y~», et en cas d'écart une ligne en dessous indique «~Taux incohérents : projet X
+Hz, périphérique Y Hz, conversion en temps réel~». Sans périphérique de sortie, ou avec moins
+de deux taux standard déclarés, le sélecteur n'est pas affiché et le panneau indique «~Ce
+périphérique ne permet pas de changer de taux d'échantillonnage~».
+
+Lorsque vous choisissez un autre périphérique de sortie et que le nouveau refuse de s'ouvrir,
+l'application rétablit ensemble trois endroits — l'entrée du périphérique dans le fichier de
+réglages, la valeur vivante de la sortie en cours et l'indice sélectionné dans le panneau — et
+affiche «~Échec du changement de périphérique de sortie : ... ; retour au périphérique
+précédent~». Un échec ne laisse donc jamais l'état bancal où les réglages disent A alors que B
+joue réellement.
+
+Les millisecondes de tampon de la ligne d'état sont une valeur **nominale** (images de tampon
+négociées $\div$ taux d'échantillonnage), pas une latence aller-retour mesurée ; une mesure
+aller-retour demande une mesure en boucle.
+
 \subsection{Valeurs sûres par défaut}
 
 Les services d'écoute réseau (MCP HTTP) ne se lient qu'à l'adresse de loopback \texttt{127.0.0.1},
