@@ -3,7 +3,7 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Traducción: La música es la armonía del cielo y la tierra; el ritual es el orden del cielo y la tierra. Nota: la reverberación y el retardo colocan un sonido en un espacio, y dan a ese espacio un orden.}
 
-Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación añade una cola de sala, placa, sala de conciertos o muelle; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. Yeban actualmente tiene exactamente una reverberación de un clic, Freeverb; la reverberación por convolución y el retardo ping-pong tienen contratos de parámetros completos pero ningún botón manual de instalación en la interfaz. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.
+Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación añade una cola de sala, placa, sala de conciertos o resorte; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. Yeban actualmente tiene exactamente una reverberación de un clic, Freeverb; la reverberación por convolución y el retardo ping-pong tienen contratos de parámetros completos pero ningún botón manual de instalación en la interfaz. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.
 
 \section{Cuatro lecturas de la reverberación}
 
@@ -69,7 +69,7 @@ El orden de la cadena de inserción es fijo: tira de canal → saturación de ci
 Parámetro & Significado & Rango & Valor predeterminado \\
 \hline
 \texttt{reverb\_size} & Longitud de caída (control normalizado heredado) & 0–1 & 0,45 \\
-\texttt{reverb\_kind} & 0 Sala / 1 Placa / 2 Sala de conciertos / 3 Muelle & 0–3 & 0 \\
+\texttt{reverb\_kind} & 0 Sala / 1 Placa / 2 Sala de conciertos / 3 Resorte & 0–3 & 0 \\
 \texttt{reverb\_decay\_s} & Tiempo de reverberación T60 (s); 0 = no fijado, usa el tamaño & 0–10 & 0 \\
 \texttt{reverb\_damp} & Amortiguación de altas frecuencias en la cola & 0–1 & 0,35 \\
 \texttt{reverb\_wet} & Nivel de la ruta húmeda; seco = 1 − húmedo & 0–1 & 0,25 \\
@@ -82,7 +82,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 
 \texttt{reverb\_size} y \texttt{reverb\_decay\_s} no se suman: cuando \texttt{decay\_s > 0}, la realimentación la determina la calibración T60 y \texttt{size} no participa; solo cuando \texttt{decay\_s = 0} se aplica la fórmula heredada de \texttt{size}. Para fijar el tiempo de reverberación en segundos, escribe un \texttt{decay\_s} positivo; no uses \texttt{size} para «completarlo».
 
-\texttt{reverb\_kind} cambia la disposición de las líneas de retardo y la realimentación de pasos todo: Sala, Placa, Sala de conciertos y Muelle comparten la misma topología Freeverb; Muelle es una aproximación por conjunto de parámetros, no un modelo físico de muelle. Cambiar el tipo redispone las líneas de retardo, así que la densidad y el color cambian, pero no se convierte en otro algoritmo.
+\texttt{reverb\_kind} cambia la disposición de las líneas de retardo y la realimentación de pasos todo: Sala, Placa, Sala de conciertos y Resorte comparten la misma topología Freeverb; Resorte es una aproximación por conjunto de parámetros, no un modelo físico de resorte. Cambiar el tipo redispone las líneas de retardo, así que la densidad y el color cambian, pero no se convierte en otro algoritmo.
 
 \texttt{reverb\_damp} solo afecta a las altas frecuencias de la cola: valores mayores hacen la cola más oscura y más corta; no toca el sonido directo. \texttt{reverb\_predelay} retrasa solo la ruta húmeda; el sonido seco se queda donde está. 0,012 s es el predelay predeterminado de 12 ms; 0,1 s son 100 ms. \texttt{reverb\_wet} es el nivel húmedo; el DSP toma el seco como 1 − húmedo. No es un control independiente de seco/húmedo.
 
