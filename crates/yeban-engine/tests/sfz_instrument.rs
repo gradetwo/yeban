@@ -1175,7 +1175,7 @@ fn s9_sizes_are_printed_and_the_runtime_stays_under_200_kib() {
     // 共 6 B —— ⭐ 现值由 `size_of` 现读：见判据 `S85`）。
     let gate_bytes = CC_GATE_CAP * std::mem::size_of::<CcGate>();
     assert!(
-        (5768 + gate_bytes..=5768 + gate_bytes + 200 + 24 + 80 + 176 + 32) // T-FIX-279: fil2_* 七标量 +24（原 200 余量不动）；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod ⇒ 尾段 +72（8→80）；T-FIX-2004937: eq [EqBand;3] +168（80→248）；T-FIX-2005109: pitch-bend 区域字段 +8（248→256）
+        (5768 + gate_bytes..=5768 + gate_bytes + 200 + 24 + 80 + 176 + 32 + 24) // T-FIX-279: fil2_* 七标量 +24（原 200 余量不动）；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod ⇒ 尾段 +72（8→80）；T-FIX-2004937: eq [EqBand;3] +168（80→248）；T-FIX-2005109: pitch-bend 区域字段 +8（248→256）
             .contains(&std::mem::size_of::<PreparedRegion>()),
         "⭐ `#109` 的每区域代价 ＝ `CC_GATE_CAP × size_of::<CcGate>()`（＝ {gate_bytes} B）\
          ＋ 条数 `u8` ＋ 尾部对齐（≤ 8 B）＋ ⭐ **round-robin 的两个 `u32`（8 B）**\
@@ -9388,7 +9388,8 @@ fn s91_the_110_registration_the_bound_and_the_sizes_are_judgeable() {
             + 72
             + 168
             + 8
-            + 32, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168；T-FIX-2005109: pitch-bend 区域字段 +8；T-FIX-2003150: delay 片 +32
+            + 32
+            + 24, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168；T-FIX-2005109: pitch-bend 区域字段 +8；T-FIX-2003150: delay 片 +32；T-FIX-2006224: CC 直触发区域字段 +24
         "⭐ `#113` 的**增量** ＝ `direction: PlayDirection` ＋ 尾部对齐（⛔ 不是 `per-table` 那一份）；\
          ⭐ 现读 `6152 ＋ 16`：后 8 B 是 **round-robin** 的两个 `u32`\
          → ⭐ **`#331` 修订：再加 `off_time: f32` 的 8 B ⇒ `6152 ＋ 16 ＋ 8`。\
@@ -10205,7 +10206,8 @@ fn s98_the_direction_sizes_and_the_zero_allocation_disposition_are_judgeable() {
             + 72
             + 168
             + 8
-            + 32, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168；T-FIX-2005109: pitch-bend 区域字段 +8；T-FIX-2003150: delay 片 +32
+            + 32
+            + 24, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168；T-FIX-2005109: pitch-bend 区域字段 +8；T-FIX-2003150: delay 片 +32；T-FIX-2006224: CC 直触发区域字段 +24
         "⭐ 增量腿：`direction: PlayDirection`（`size_of` ＝ 1）＋ 尾部对齐 ＝ ＋8；\
          ⭐ **round-robin 的两个 `u32`** 再 ＋8 ⇒ 合计 `6152 ＋ 16`\
          → ⭐ **`#331` 修订：`off_time: f32` 再 ＋8 ⇒ `6152 ＋ 16 ＋ 8`（原文式子保留在式子里）**\
