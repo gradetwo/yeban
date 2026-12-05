@@ -210,6 +210,7 @@ fn the_last_strip_controls_and_the_master_are_addressable() {
             "dock-fader",
             "mixer-mute-button",
             "mixer-solo-button",
+            "mixer-arm-button",
             "pan",
         ] {
             let id = format!("track-{index}-{suffix}");

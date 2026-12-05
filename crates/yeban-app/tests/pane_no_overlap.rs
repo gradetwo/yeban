@@ -422,35 +422,43 @@ const MIXER_CONTROLS: &[&str] = &[
     "track-0-automation-badge",
     "track-0-mixer-mute-button",
     "track-0-mixer-solo-button",
+    "track-0-mixer-arm-button",
     "track-1-fader",
     "track-1-pan",
     "track-1-automation-badge",
     "track-1-mixer-mute-button",
     "track-1-mixer-solo-button",
+    "track-1-mixer-arm-button",
     "track-2-fader",
     "track-2-pan",
     "track-2-automation-badge",
     "track-2-mixer-mute-button",
     "track-2-mixer-solo-button",
+    "track-2-mixer-arm-button",
     "track-3-fader",
     "track-3-pan",
     "track-3-automation-badge",
     "track-3-mixer-mute-button",
     "track-3-mixer-solo-button",
+    "track-3-mixer-arm-button",
     "track-4-fader",
     "track-4-pan",
     "track-4-automation-badge",
     "track-4-mixer-mute-button",
     "track-4-mixer-solo-button",
+    "track-4-mixer-arm-button",
     "track-5-fader",
     "track-5-pan",
     "track-5-automation-badge",
     "track-5-mixer-mute-button",
     "track-5-mixer-solo-button",
+    "track-5-mixer-arm-button",
 ];
 
-/// 调音台的 79 个控件：3 个模块入口 ＋ 6 个主控控件 ＋ 4 个素材池控件 ＋ 6 条通道条 × 11
-/// （T-FIX-2005111 给每条通道条加了 `track-{i}-automation-badge` 角标）。
+/// 清单共 42 个控件：4 个素材池 ＋ 2 个主控（`dock-master-mono` / `mixer-master-fader`）
+/// ＋ 6 条通道条 × 6（推子 / 声像 / 自动化角标 / 静音 / 独奏 / 录音准备）。
+/// （T-FIX-2005111 给每条通道条加了 `track-{i}-automation-badge` 角标；
+/// T-FIX-2006050 加了 `track-{i}-mixer-arm-button` 录音准备键。）
 fn mixer_controls() -> Vec<String> {
     MIXER_CONTROLS.iter().map(|id| (*id).to_owned()).collect()
 }
@@ -944,7 +952,7 @@ fn the_piano_roll_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_mixer_console_has_no_two_controls_in_the_same_place() {
-    // ⭐ T-FIX-911：活窗口读数（调音台 73 个控件逐对不相交 ＋ 窄档竖排几何），三档。
+    // ⭐ T-FIX-911：活窗口读数（调音台 42 个控件逐对不相交 ＋ 窄档竖排几何），三档。
     for_each_tier("调音台", |width, height| {
         let (controls, pairs) = check_mixer_console(width, height);
         let expected = MIXER_CONTROLS.len();

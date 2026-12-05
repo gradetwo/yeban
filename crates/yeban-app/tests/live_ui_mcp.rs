@@ -702,10 +702,10 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
     );
 }
 
-/// 判据 7（**活下坞混音条的四项写入能力**）：推子 / 声相 / 静音 / 独奏各走**自己的**语义元素
+/// 判据 7（**活下坞混音条的五项写入能力**）：推子 / 声相 / 静音 / 独奏 / 录音准备各走**自己的**语义元素
 /// 与**自己的**轨道下标，并且各自满足"拖动期只写视图态 ＋ 松手恰一次提交 ＋ `Cmd+Z` 复原"。
 ///
-/// ## 为什么四项用四个不同的轨道下标（序号化 / 多路径探针）
+/// ## 为什么五项用五个不同的轨道下标（序号化 / 多路径探针）
 ///
 /// 上一轮的教训：判据用**固定探针 id** 时，单独破坏某一路径**仍然绿**。
 /// 本判据因此给每一项能力分配一组**互不共享**的 `(语义元素, 轨道下标, 模型字段)`：
@@ -716,6 +716,7 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
 /// | ② | 声相 | `track-1-pan` | 1 | `TrackV3::pan` |
 /// | ③ | 静音 | `track-2-mixer-mute-button` | 2 | `TrackV3::mute` |
 /// | ④ | 独奏 | `track-3-mixer-solo-button` | 3 | `TrackV3::solo` |
+/// | ⑤ | 录音准备 | `track-5-mixer-arm-button` | 5 | `TrackV3::armed` |
 ///
 /// 每一段都额外断言**别的轨道一位没变** ⇒ "写错下标"这一类缺陷会被指名抓到。
 ///
@@ -725,9 +726,9 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
 /// | :--- | :--- | :--- |
 /// | 删掉推子的 `TouchArea`（"下坞混音条回退成无输入面"） | `ui/lower_dock.slint` | ① 段：注入后 `track-volumes[0]` 与注入前逐字相同 ⇒ 红 |
 /// | 把提交从 `release` 挪到 `drag`（"拖动不原子"） | `src/host.rs` 的 `on_mixer_fader_drag` | ① 段：`拖动之后 undoable == 0` 与 `工程字段仍是起点值` 两条同时红 |
-/// | 删掉 `wire_mixer_edit(&window, undo)` | `src/live_surface.rs` | 四段一起红（没有任何 `.slint` 回调被接到端口上） |
+/// | 删掉 `wire_mixer_edit(&window, undo)` | `src/live_surface.rs` | 五段一起红（没有任何 `.slint` 回调被接到端口上） |
 #[test]
-fn the_live_dock_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
+fn the_live_dock_mixer_strip_writes_volume_pan_mute_solo_and_arm_back_into_the_project() {
     use std::rc::Rc;
 
     use serde_json::json;
@@ -740,15 +741,18 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_proje
     let project = demo_project();
     let view = ViewState::from_project(&project).expect("演示投影");
     assert!(view.tracks.len() >= 4, "演示工程至少有 4 条非主总线轨道");
-    // 四项能力各自的起点值（从**投影**读，与界面上的下标同源）。
-    let before: Vec<(f32, f32, bool, bool)> = (0..4)
+    // 五项能力各自的起点值（从**投影**读，与界面上的下标同源）。
+    let before: Vec<(f32, f32, bool, bool)> = (0..5)
         .map(|index| mixer_readings(&project, &view, index))
         .collect();
-    // 起点必须能分辨"改过"与"没改"：四项的起点都不是它们的终值。
+    // 起点必须能分辨"改过"与"没改"：五项的起点都不是它们的终值。
     assert_eq!(before[0].0, -3.2, "0 号轨（鼓）的音量起点是 -3.2 dB");
     assert_eq!(before[1].1, 0.0, "1 号轨（贝斯）的声相起点居中");
     assert!(!before[2].2, "2 号轨（铺底）起点不静音");
     assert!(!before[3].3, "3 号轨（主音）起点不独奏");
+    // ⑤ 录音准备的起点（5 号轨是音频轨，`TrackV3::armed` 起点是 false；T-FIX-2006050）。
+    let before_armed_5 = track_armed(&project, &view, 5);
+    assert!(!before_armed_5, "5 号轨（打击）起点不录音准备");
 
     // 下坞混音条（控制台 Tab 1 → 下坞 mixer 页）必须**可见**，否则它的元素不在运行时树里。
     //
@@ -1044,25 +1048,157 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_proje
     );
     assert_eq!(port.display().undoable, 0);
 
-    // ---- 收尾：四项都复原之后，工程必须逐位回到起点（四条能力互不残留） ----
+    // ================================================================ ⑤ 录音准备（点击开关，T-FIX-2006050）
+    //
+    // 5 号轨是音频轨（演示工程里唯一能 arm 的两条轨之一，另一条是 1 号贝斯），
+    // 因此它的 `armed` 走 `Op::SetTrackArmed` 的真写路径；MIDI 轨上的 arm 是写路径
+    // 前置拒绝（`toggle_track_arm` 对非音频轨直接返回），不在本判据里。
+    assert!(!before_armed_5, "⑤ 起点不录音准备");
+    click_element(&mut plane, 341, "track-5-mixer-arm-button");
+    assert!(
+        track_armed(&port.project(), &view, 5),
+        "⑤ 点击之后工程里的 armed 必须真的是 true（读回来证明）"
+    );
+    assert_eq!(port.display().undoable, 1, "⑤ 一次点击 = 恰一步");
+    assert_eq!(
+        read_property(&mut plane, 345, "track-5-mixer-arm-button", "checked"),
+        json!("true")
+    );
+    for index in [0_usize, 1, 2, 3, 4] {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            before[index],
+            "⑤ 第 {index} 轨不该被 5 号轨的点击波及"
+        );
+        assert!(
+            !track_armed(&port.project(), &view, index),
+            "⑤ 第 {index} 轨的 armed 不该被 5 号轨的点击波及"
+        );
+    }
+    report_line(&format!(
+        "[mixer-⑤arm] `track-5-mixer-arm-button` 点击: armed {} → {} / undoable {} / \
+         `ui/property checked`={:?}",
+        before_armed_5,
+        track_armed(&port.project(), &view, 5),
+        port.display().undoable,
+        read_property(&mut plane, 346, "track-5-mixer-arm-button", "checked")
+    ));
+    assert!(
+        window.invoke_key_action("z".into(), false, false, false, true),
+        "⑤ `Cmd+Z` 必须被 DAW 消费"
+    );
+    assert!(
+        !track_armed(&port.project(), &view, 5),
+        "⑤ `Cmd+Z` 必须把 armed 还原"
+    );
+    assert_eq!(port.display().undoable, 0);
+
+    // ---- 收尾：五项都复原之后，工程必须逐位回到起点（五条能力互不残留） ----
     for (index, expected) in before.iter().enumerate() {
         assert_eq!(
             mixer_readings(&port.project(), &view, index),
             *expected,
-            "第 {index} 轨在四条能力都 `Cmd+Z` 之后必须逐位回到起点"
+            "第 {index} 轨在五条能力都 `Cmd+Z` 之后必须逐位回到起点"
         );
     }
-    // 撤销日志证明"四条能力各自走到了端口"（不是只改了界面属性）。
+    // 撤销日志证明"五条能力各自走到了端口"（不是只改了界面属性）。
     let names: Vec<String> = port
         .records()
         .iter()
         .map(|record| record.action.to_owned())
         .collect();
     report_line(&format!(
-        "[mixer] 四项能力的撤销日志（共 {} 条 undo）: {names:?}；最后 undoable={}",
+        "[mixer] 五项能力的撤销日志（共 {} 条 undo）: {names:?}；最后 undoable={}",
         names.len(),
         port.display().undoable
     ));
+}
+
+/// T-FIX-2006050：混音台 R 键（⑤）的**独立**判据。
+///
+/// 与判据 7 的 ⑤ 段同一组断言，但不依赖 ①–④：判据 7 的 ② 段在活尖端
+/// 5a02a39e 上是既存红（T-FIX-2005111 自动化求值语义——1 号轨的声相泳道在
+/// 播放头处读 -1.0，`track_pans()` / `track_pan_values()` 都取求值后的值，
+/// 而 ② 段的期望还按模型声相 0.0 写；见交付报告 O-02），五项合测在 ② 就停住，
+/// ⑤ 段走不到。本测试只跑 ⑤，让录音准备能力的验证有可绿的判据；判据 7 的
+/// ⑤ 段保留，待 ② 修好后两处互为印证。
+#[test]
+fn the_live_dock_mixer_arm_button_toggles_track_armed() {
+    use std::rc::Rc;
+
+    use serde_json::json;
+    use yeban_app::undo::{UndoPort, UndoSession};
+
+    /// 会话打开时刻（与判据 7 同一个夹具常量）。
+    const MIXER_NOW: u64 = 1_760_000_000_000;
+
+    let project = demo_project();
+    let view = ViewState::from_project(&project).expect("演示投影");
+    assert!(view.tracks.len() >= 6, "演示工程至少有 6 条非主总线轨道");
+    // 5 号轨是音频轨（演示工程里唯一能 arm 的两条轨之一，另一条是 1 号贝斯），
+    // 因此它的 `armed` 走 `Op::SetTrackArmed` 的真写路径。
+    let before_armed_5 = track_armed(&project, &view, 5);
+    assert!(!before_armed_5, "5 号轨（打击）起点不录音准备");
+    let before: Vec<(f32, f32, bool, bool)> = (0..5)
+        .map(|index| mixer_readings(&project, &view, index))
+        .collect();
+
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<判据>", "yeban-app", project.clone(), MIXER_NOW).expect("打开"),
+    ));
+    let live = build_live_ui_with(
+        &project,
+        &LiveWiringOptions {
+            permission: Permission::Interactive,
+            console_tab: 1,
+            save_path: None,
+            engine_quanta: 0,
+            undo: Some(Rc::clone(&port)),
+            proposal_source: yeban_app::proposals::ProposalSource::none(),
+        },
+    )
+    .expect("装配");
+    let window = slint::ComponentHandle::clone_strong(live.ui());
+    let mut plane = live.into_control_plane(Permission::Interactive);
+
+    click_element(&mut plane, 341, "track-5-mixer-arm-button");
+    assert!(
+        track_armed(&port.project(), &view, 5),
+        "点击之后工程里的 armed 必须真的是 true（读回来证明）"
+    );
+    assert_eq!(port.display().undoable, 1, "一次点击 = 恰一步");
+    assert_eq!(
+        read_property(&mut plane, 345, "track-5-mixer-arm-button", "checked"),
+        json!("true")
+    );
+    for index in [0_usize, 1, 2, 3, 4] {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            before[index],
+            "第 {index} 轨不该被 5 号轨的点击波及"
+        );
+        assert!(
+            !track_armed(&port.project(), &view, index),
+            "第 {index} 轨的 armed 不该被 5 号轨的点击波及"
+        );
+    }
+    report_line(&format!(
+        "[mixer-arm-standalone] `track-5-mixer-arm-button` 点击: armed {} → {} / undoable {} / \
+         `ui/property checked`={:?}",
+        before_armed_5,
+        track_armed(&port.project(), &view, 5),
+        port.display().undoable,
+        read_property(&mut plane, 346, "track-5-mixer-arm-button", "checked")
+    ));
+    assert!(
+        window.invoke_key_action("z".into(), false, false, false, true),
+        "`Cmd+Z` 必须被 DAW 消费"
+    );
+    assert!(
+        !track_armed(&port.project(), &view, 5),
+        "`Cmd+Z` 必须把 armed 还原"
+    );
+    assert_eq!(port.display().undoable, 0);
 }
 
 /// 判据 7b（**主控通道条的写入能力**，本切片补的那一格）：主控**音量**与**声相**各自满足
@@ -1363,6 +1499,19 @@ fn mixer_readings(
         .find(|track| track.id.to_canonical_string() == id)
         .unwrap_or_else(|| panic!("工程里必须有身份 {id} 的轨道"));
     (track.volume_db, track.pan, track.mute, track.solo)
+}
+/// 只读第 `index` 条非主总线轨道的 `armed`（录音准备）：与 [`mixer_readings`] 同源
+/// （投影的轨道下标 → 工程身份），因此读数与界面上的 `track-{index}-mixer-arm-button`
+/// 寻址的是**同一条轨道**（T-FIX-2006050；`TrackV3::is_armed` 即 `armed.unwrap_or(false)`，
+/// 读侧不判轨道种类 —— 种类约束属于写路径的前置条件）。
+fn track_armed(project: &YebanProjectV1, view: &ViewState, index: usize) -> bool {
+    let id = view.tracks[index].id.clone();
+    let track = project
+        .tracks
+        .values()
+        .find(|track| track.id.to_canonical_string() == id)
+        .unwrap_or_else(|| panic!("工程里必须有身份 {id} 的轨道"));
+    track.is_armed()
 }
 
 /// **主总线**的 `(volume_db, pan)` —— 按 `master_bus_track_id` 从**模型**读。

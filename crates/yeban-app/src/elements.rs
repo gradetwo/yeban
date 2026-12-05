@@ -2575,6 +2575,13 @@ impl ElementRegistry {
                 false,
             );
             registry.add(
+                &format!("track-{track_index}-mixer-arm-button"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("轨道 {} 录音准备 (调音台)", track.name),
+                false,
+            );
+            registry.add(
                 &format!("track-{track_index}-mixer-color-swatch"),
                 ElementKind::Image,
                 "console/mixer_console.slint",

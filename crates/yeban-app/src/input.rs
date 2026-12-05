@@ -883,7 +883,7 @@ impl MsStep {
 /// 步长"可言；静音 / 独奏是**布尔开关** ⇒ 键盘入口应当是"拨动"（`Toggle`）而不是微调，
 /// 与本动作族不同型（它们的屏读器落点已在控件树里：编曲 `track-{i}-mute-button` /
 /// `track-{i}-solo-button`，调音台 `track-{i}-mixer-mute-button` /
-/// `track-{i}-mixer-solo-button`，见 `crate::elements`；键盘拨动是**另一族**动作
+/// `track-{i}-mixer-solo-button` / `track-{i}-mixer-arm-button`（T-FIX-2006050 补录音准备键），见 `crate::elements`；键盘拨动是**另一族**动作
 /// [`Action::ToggleTrackMute`] / [`Action::ToggleTrackSolo`]，2026-10-31 落地）。
 ///
 /// ⚠ `[UI-NOTE-005]` §3.5 的四条项**只点名音符**（平移 / 1 tick / 半音 / 八度 / 时值 /
