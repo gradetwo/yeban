@@ -23,7 +23,10 @@
 // `tests/gui_export_clipping.rs` 的对照臂就钉在它上面）。
 // 默认值逐字等于 CLI 不给 `--wav-*` 时的口径：
 //   - 采样率 `auto`      ⇒ 跟随工程（`project.sample_rate()`）
-//   - 位深   `24`        ⇒ 24-bit 整数（TPDF 抖动）
+//   - 位深   `24`        ⇒ 24-bit 整数（TPDF 抖动）；打开时由宿主按工程
+//                          `audio_config.bit_depth` 重播（`T-FIX-2006155`），
+//                          用户改过则保留（`bit-depth-auto`，与时长格同款）。
+//   - 声道   `"2"`       ⇒ 立体声；`"1"` ⇒ 单声道（`T-FIX-2006155`）。
 //   - 时长   `""`（空）  ⇒ **打开时由宿主播种**为工程可闻末端（`D-UI-28`）；播不出
 //                          （空工程 / 无端口）⇒ 留空，后端 `export_wav::DEFAULT_WAV_SECONDS`
 //                          （8 秒）那条既有缺省继续生效 ⇒ 与 CLI 的口径逐字节相同。
@@ -118,6 +121,11 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> path: "";
     in-out property <string> sample-rate: "auto";
     in-out property <string> bit-depth: "24";
+    // ⭐ `T-FIX-2006155`：声道二选一（"1" = 单声道 / "2" = 立体声）。与范围三钮
+    // 同款按钮形态（⛔ 不是能填错的文本框）：只有这两个值能进导出参数；缺省 "2"
+    // 逐字等于 `WavExportOptions::default()`。宿主在 `resolve()` 之后赋
+    // `wav_options.channels`（与 `limiter` 同款，`resolve()` 签名不动）。
+    in-out property <string> channels: "2";
     /// T-FIX-2005303：ADM 数据目录。非空 ⇒ 导出 BW64，并读该目录下的
     /// `axml` / `bxml` / `sxml` / `chna` 四个文件；空 ⇒ 普通 WAV 且不写 ADM。
     in-out property <string> adm-dir: "";
@@ -170,9 +178,14 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <bool> has-output: false;
     // `true` = 时长那一格跟随范围自动算出；用户一敲字就变 `false`（显式覆盖）。
     in-out property <bool> seconds-auto: true;
+    // ⭐ `T-FIX-2006155`：`true` = 位深那一格跟随工程 `audio_config.bit_depth`；
+    // 用户一敲字就变 `false`（显式覆盖），与 `seconds-auto` 同款。
+    in-out property <bool> bit-depth-auto: true;
 
     // `select-range` 只上抛目标范围；宿主负责校验、时长播种与读数刷新。
     callback select-range(string);
+    // `select-channels` 只上抛目标声道（"1" / "2"）；宿主负责校验并落属性。
+    callback select-channels(string);
     // 完成结果区的“打开输出目录”后续动作（宿主在 Windows 用资源管理器）。
     callback open-output-directory();
     // ⭐ [PATCH UI-WIRING-01]：把「输出路径」接到**已经存在**的
@@ -264,7 +277,7 @@ export component ExportWavDialog inherits Rectangle {
         Rectangle {
             // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(440px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(496px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -537,6 +550,9 @@ export component ExportWavDialog inherits Rectangle {
                 // 用户一敲键，TextInput 自己的 text 就与 root.bit-depth 脱钩，root 永远停在
                 // 宿主播种的初值 ⇒ 导出恒用初值（8 秒 / 跟随工程的采样率）。
                 text <=> root.bit-depth;
+                // ⭐ `T-FIX-2006155`：用户亲手改位深 ⇒ 关掉"跟随工程位深"的旗标；
+                // 未改（`bit-depth-auto` 仍真）⇒ 打开时按工程 `audio_config.bit_depth` 重播。
+                edited => { root.bit-depth-auto = false; }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -550,6 +566,98 @@ export component ExportWavDialog inherits Rectangle {
                 accepted => { root.run(); } // 同「导出」钮
             }
 
+            // ------------------------------------------------------------ 声道
+            // ⭐ `T-FIX-2006155`：二选一（单声道 / 立体声），与范围三钮同款按钮形态。
+            // 事实源是本组件的 `channels` 属性（宿主只校验 "1" / "2" 并落属性）；
+            // 与范围钮一样不在 Tab 焦点闭环里（`D-UI-20` 残留口径：指针与
+            // `accessible-action-default` 可达，键盘经 Tab 走不到）。
+            UiText {
+                x: Tokens.space-6;
+                y: 192px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("声道（单声道 / 立体声）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 212px;
+                width: 108px;
+                height: 24px;
+                background: root.channels == "1"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.channels == "1" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-channels-mono";
+                accessible-label: @tr("声道：单声道");
+                accessible-action-default => {
+                    root.select-channels("1");
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("单声道");
+                    color: root.channels == "1" ? Tokens.gold-bright : Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        root.select-channels("1");
+                    }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 116px;
+                y: 212px;
+                width: 108px;
+                height: 24px;
+                background: root.channels == "2"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.channels == "2" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-channels-stereo";
+                accessible-label: @tr("声道：立体声");
+                accessible-action-default => {
+                    root.select-channels("2");
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("立体声");
+                    color: root.channels == "2" ? Tokens.gold-bright : Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        root.select-channels("2");
+                    }
+                }
+            }
+
             // ------------------------------------------------------------ 导出范围
             // ⭐ `T-FIX-1138`：三选一的范围事实源全部来自既有 view-state /
             // `ViewState::clip_selection_tick_span`，⛔ 界面不造第二份范围状态。
@@ -557,7 +665,7 @@ export component ExportWavDialog inherits Rectangle {
             // 所以不存在“按钮看不见但静默回落全曲”的缝。
             UiText {
                 x: Tokens.space-6;
-                y: 192px;
+                y: 248px;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("导出范围（选循环 / 选中片段可自动带出时长）");
@@ -568,7 +676,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 212px;
+                y: 268px;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "full"
@@ -606,7 +714,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 116px;
-                y: 212px;
+                y: 268px;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "cycle"
@@ -650,7 +758,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 232px;
-                y: 212px;
+                y: 268px;
                 width: 140px;
                 height: 24px;
                 background: root.range-mode == "selection"
@@ -694,7 +802,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 242px;
+                y: 298px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -717,7 +825,7 @@ export component ExportWavDialog inherits Rectangle {
             // ------------------------------------------------------------ 时长
             UiText {
                 x: Tokens.space-6;
-                y: 264px;
+                y: 320px;
                 // T-FIX-1498: 标题高度 16->20px 容纳两行（与 y184 输入框相接不重叠）。
                 // ⭐ `D-EX-1`：原来这格标题**通栏**（`parent.width - 48px`），因为这一行右边
                 // 什么都没有。第五格（主总线限制器）落在同一行的右半 ⇒ 标题收窄到与它自己的
@@ -738,7 +846,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 284px;
+                y: 340px;
                 width: 200px;
                 height: 24px;
                 // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
@@ -770,7 +878,7 @@ export component ExportWavDialog inherits Rectangle {
             // 弹窗默认关着，整帧不变，`tests/golden/linux/` 的 5 张基准不受影响。
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 264px;
+                y: 320px;
                 width: parent.width - 48px - 216px;
                 // T-FIX-1498: 两行呈现（16->20px），与 y184 的开关不重叠。
                 height: 20px;
@@ -783,7 +891,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-limiter-switch := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 284px;
+                y: 340px;
                 width: 200px;
                 height: 24px;
                 background: root.limiter ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -843,7 +951,7 @@ export component ExportWavDialog inherits Rectangle {
             // 这里只呈现宿主算好的那一行，⛔ 不在这里重算、不写假数字。
             Rectangle {
                 x: Tokens.space-6;
-                y: 316px;
+                y: 372px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -870,7 +978,7 @@ export component ExportWavDialog inherits Rectangle {
             // ⛔ 界面不在这里重算峰值、不拼假路径。
             Rectangle {
                 x: Tokens.space-6;
-                y: 334px;
+                y: 390px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -892,7 +1000,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 356px;
+                y: 412px;
                 width: parent.width - 48px;
                 height: 32px;
                 clip: true;

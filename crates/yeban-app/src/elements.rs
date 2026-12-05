@@ -4049,6 +4049,20 @@ impl ElementRegistry {
                 false,
             );
         }
+        // ⭐ `T-FIX-2006155`：声道二选一（单声道 / 立体声）。与范围三钮同款按钮
+        // 形态；事实源是对话框的 `channels` 属性（"1" / "2"，缺省 "2" 立体声）。
+        for (id, label) in [
+            ("export-wav-channels-mono", "声道：单声道"),
+            ("export-wav-channels-stereo", "声道：立体声"),
+        ] {
+            registry.add(
+                id,
+                ElementKind::Button,
+                "dialogs/export_wav_dialog.slint",
+                label,
+                false,
+            );
+        }
         registry.add(
             "export-wav-range-readout",
             ElementKind::Text,
@@ -4067,7 +4081,7 @@ impl ElementRegistry {
             "export-wav-result",
             ElementKind::Text,
             "dialogs/export_wav_dialog.slint",
-            "导出结果：路径 / 范围 / 真峰值 / LUFS",
+            "导出结果：路径 / 范围 / 真峰值 / LUFS / 参数（采样率 / 位深 / 声道 / 帧数）",
             false,
         );
         registry.add(

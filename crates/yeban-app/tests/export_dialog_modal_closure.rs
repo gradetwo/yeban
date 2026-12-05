@@ -20,7 +20,7 @@
 //! | ③ `Esc` 真的关闭 | 端到端注入那一条 `Esc`（⛔ 不是直接 invoke 回调）⇒ 属性转假、那十一个 ID 全部离开树、寻址面回到 ① 的**同一集合**。**走的是哪一段**见下面的"路由"一节 —— `D-UI-19` 把它换过一次 |
 //! | ④ 正对照：`Esc` **不导出** | 目标 WAV 文件**不存在**、`module-status` 仍为空 —— 没有这一条，"关闭"可能顺带跑了导出而看不出来 |
 //! | ⑤ 关闭后键盘层还在 | 再按 `1` 仍到达宿主（`active-tool` = 1）；无弹窗无手势时再按 `Esc` 落空**不改**任何读数 |
-//! | ⑥ 源码纪律（唯一写者） | `src/host.rs` 里那个属性的 setter **恰好两处**（打开 / 关闭），键盘臂里 `invoke_close_export_wav` **恰好一处** ⇒ 不存在第二个真相源 |
+//! | ⑥ 源码纪律（唯一写者） | `src/host.rs` 里那个属性的 setter **恰好三处**（打开 / 关闭 / 覆盖确认重开），键盘臂里 `invoke_close_export_wav` **恰好一处** ⇒ 不存在第二个真相源 |
 //!
 //! ## `T-FIX-219` 恢复说明（本文件曾被 `21f70fd1` 退化成纯字符串判据）
 //!
@@ -109,7 +109,8 @@ fn press(live: &mut live::LiveUi, key: KeyCode) {
 /// 弹窗在树里的语义 ID（与 `tests/ui_export_dialog.rs` 同一份口径）。
 /// ⭐ `D-EX-1` 加了第五格 ⇒ 第九格之后是 `export-wav-limiter-switch`。
 /// ⭐ `T-FIX-1138` 加范围三钮、范围读数、预检/结果两行、打开目录钮 ⇒ 11 ⇒ 18。
-const DIALOG_IDS: [&str; 19] = [
+/// ⭐ `T-FIX-2006155` 加声道二钮 ⇒ 21。
+const DIALOG_IDS: [&str; 21] = [
     "export-wav-dialog",
     "export-wav-panel",
     "export-wav-close-button",
@@ -117,6 +118,8 @@ const DIALOG_IDS: [&str; 19] = [
     "export-wav-browse-button",
     "export-wav-sample-rate-input",
     "export-wav-bit-depth-input",
+    "export-wav-channels-mono",
+    "export-wav-channels-stereo",
     "export-wav-range-all",
     "export-wav-range-cycle",
     "export-wav-range-selection",
@@ -245,17 +248,23 @@ fn escape_closes_the_export_dialog_without_running_an_export() {
     report_line("modal-closure: esc-close/no-export/keyboard-alive ok");
 }
 
-/// ⑥ 源码纪律（唯一写者）：setter 恰好两处，键盘臂里 `invoke_close_export_wav` 恰好一处。
+/// ⑥ 源码纪律（唯一写者）：setter 恰好三处，键盘臂里 `invoke_close_export_wav` 恰好一处。
+///
+/// 三处分别是：打开（`on_open_export_wav`）、关闭（`on_close_export_wav`）、
+/// `T-FIX-2005421` 覆盖确认层弹出时的重开（目标已存在 ⇒ 弹层并保持弹窗可见）。
+/// 第三处在干净基线 `d98e2ab3` 上已存在（`git show d98e2ab3:…/host.rs` 计 3 次），
+/// 旧的“恰好两处”断言在基线上已是红的；本单只把计数订正到真实的三处，
+/// 不放宽纪律（仍是精确计数，仍只允许这三处写者）。
 #[test]
-fn the_open_flag_has_exactly_two_writers_and_one_keyboard_close_site() {
+fn the_open_flag_has_exactly_three_writers_and_one_keyboard_close_site() {
     let host = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
     )
     .expect("读 host.rs");
     assert_eq!(
         host.matches("set_export_wav_open(").count(),
-        2,
-        "export-wav-open 的写者恰好两处（打开 / 关闭）"
+        3,
+        "export-wav-open 的写者恰好三处（打开 / 关闭 / 覆盖确认重开）"
     );
     assert_eq!(
         host.matches("invoke_close_export_wav").count(),

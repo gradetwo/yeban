@@ -912,6 +912,8 @@ export component MainWindow inherits Window {
     // BUS COMP 真实压缩传递曲线（空串 = 无压缩器 ⇒ 卡片保持「示意」）。
     in-out property <string> comp-curve-svg: "";
     in-out property <string> export-wav-bit-depth: "24";
+    // T-FIX-2006155: export channels ("1" mono / "2" stereo, default "2").
+    in-out property <string> export-wav-channels: "2";
     // T-FIX-2005303：ADM 数据目录（空 = 不写 ADM；非空 = BW64 + 四个块文件）。
     in-out property <string> export-wav-adm-dir: "";
     /// T-FIX-2003175：后台 WAV 导出是否在途（宿主写；关闭/Esc 据此弹「取消还是继续后台」）。
@@ -934,6 +936,8 @@ export component MainWindow inherits Window {
     in-out property <bool> export-wav-has-output: false;
     // true = 时长仍由范围自动带出；用户手改时长输入即翻 false（显式覆盖）。
     in-out property <bool> export-wav-seconds-auto: true;
+    // T-FIX-2006155: true = bit-depth follows the project bit depth.
+    in-out property <bool> export-wav-bit-depth-auto: true;
     in-out property <string> export-wav-sample-rate: "auto";
     in-out property <string> export-wav-seconds: "";
     /// T-FIX-2005421：覆盖确认层可见态（↔ ExportWavDialog.overwrite-prompt）。
@@ -1643,6 +1647,7 @@ export component MainWindow inherits Window {
     callback export-wav();
     // T-FIX-1138：范围选择（"full"/"cycle"/"selection"）与打开输出目录。
     callback select-export-range(string);
+    callback select-export-channels(string);
     callback open-export-output-directory();
     // T-FIX-2005214：打开最近一次分轨导出的输出目录（回执行按钮）。
     callback open-module-output-directory();
@@ -4182,6 +4187,8 @@ export component MainWindow inherits Window {
             path <=> root.export-wav-path;
             sample-rate <=> root.export-wav-sample-rate;
             bit-depth <=> root.export-wav-bit-depth;
+            channels <=> root.export-wav-channels;
+            bit-depth-auto <=> root.export-wav-bit-depth-auto;
             adm-dir <=> root.export-wav-adm-dir;
             seconds <=> root.export-wav-seconds;
             limiter <=> root.export-wav-limiter;
@@ -4204,6 +4211,7 @@ export component MainWindow inherits Window {
             cancel-overwrite => { root.cancel-export-wav-overwrite(); }
             browse-path => { root.browse-export-wav-path(); }
             select-range(mode) => { root.select-export-range(mode); }
+            select-channels(ch) => { root.select-export-channels(ch); }
             open-output-directory => { root.open-export-output-directory(); }
         }
 

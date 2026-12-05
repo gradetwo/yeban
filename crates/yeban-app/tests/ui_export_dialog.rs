@@ -13,12 +13,13 @@
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
 //! | ①（隐藏态） | 装配后对话框**不在**运行时控件树里（`export-wav-open=false`），金帧因此不变；`module-status` 仍为空 |
-//! | ②（可寻址） | `open-export-wav` ⇒ 11 个语义 ID 全部出现在树里、角色与注册表一致、路径由 `ModulePaths` 播种；树里没有注册表之外的 ID |
-//! | ③（选项真的生效） | 采样率 44100 / 位深 16 / 时长 0.5 ⇒ 落盘文件的头 `sample_rate=44100:bits=16:frames=22050`（成功回执在判据里读不到，见恢复说明） |
-//! | ④（非法选项不落盘） | 位深 `cd` ⇒ `outcome=error:error=invalid-options`，目标文件**不存在** |
+//! | ②（可寻址） | `open-export-wav` ⇒ 21 个语义 ID 全部出现在树里、角色与注册表一致、路径由 `ModulePaths` 播种；树里没有注册表之外的 ID |
+//! | ③（选项真的生效） | 采样率 44100 / 位深 16 / 时长 0.5 ⇒ 落盘文件的头 `sample_rate=44100:bits=16:frames=22050`（成功回执在判据里读不到，见恢复说明）；声道 1 ⇒ 单声道、2 ⇒ 立体声（③b，`T-FIX-2006155`） |
+//! | ④（非法选项不落盘） | 位深 `cd` ⇒ `outcome=error:error=invalid-options`，目标文件**不存在**；声道 `3` ⇒ 同样拒绝（④b，`T-FIX-2006155`） |
 //! | ⑤（关闭还原） | `close-export-wav` ⇒ 对话框节点全部消失，ID 集合回到打开前的**同一集合**；用户改过的路径重开时**不被**缺省值覆盖 |
 //! | ⑥（键盘输入真的进根属性） | 审评 2026-10-31（P0-2 跟进）：在路径输入框里**真实敲键盘**（点按聚焦 + 退格清掉旧值 + 逐字输入新路径）⇒ 根属性必须跟着变，导出必须落到**新**路径；单向绑定（修前）下根属性纹丝不动、导出仍落旧路径，判据必红 |
 //! | ⑦（⭐ `D-EX-1` 读数恒发） | 一条**成功**回执里 `limiter` / `limiter_reductions` / `true_peak_dbtp` / `headroom_db` 四条字段**必须在**（`#229` 的旧门把它们拴在"削波"上 ⇒ 不削波那一格连字段名都没有），且值是 `null` 或一个数；`limiter_reductions` 在关着时恒 `0` —— ⚠ 成功回执在 Tier-1 判据里读不到（见恢复说明）：行为一半是"限制器开着导出也能落盘"，源码一半钉回执构造里四字段各恰好一处 |
+//! | ⑨（缺省跟随工程） | 打开即播种：位深格 = 工程 `audio_config.bit_depth`（32f 工程 ⇒ "32f"，产物 32-bit）；缺省文件名由工程 `title` 派生（`T-FIX-2006155`） |
 //! | ⑧（⭐ `D-EX-1` 开关经真实点按可达） | 走 `注入 → Slint 事件源 → TouchArea.clicked → 根属性` 全链路点 `export-wav-limiter-switch`：奇数次为开、偶数次为关，`accessible-checked` 跟着翻 —— ⛔ 不是测试直接 `set_`（那只证"宿主读了属性"，不证"人摸得到控件"）；指针注入只在 `LivePort` 上，本文件为它单开一个测试 |
 //!
 //! ## `T-FIX-219` 恢复说明（本文件曾被 `21f70fd1` 退化成纯字符串判据）
@@ -259,7 +260,8 @@ impl Drop for Scratch {
 /// 这条闭集判据是"UI 加了控件却忘了登记"的第一道防线：`unknown` 那段会在**注册表漏登记**
 /// 时红，`DIALOG_IDS` 少了它则永远不会被发现 —— 所以两处一起加。
 /// ⭐ `T-FIX-1138` 加范围三钮、读数、预检/结果两行、打开目录钮 ⇒ 19。
-const DIALOG_IDS: [(&str, ElementKind); 19] = [
+/// ⭐ `T-FIX-2006155` 加声道二钮 ⇒ 21。
+const DIALOG_IDS: [(&str, ElementKind); 21] = [
     ("export-wav-dialog", ElementKind::Region),
     ("export-wav-panel", ElementKind::Region),
     ("export-wav-close-button", ElementKind::Button),
@@ -267,6 +269,8 @@ const DIALOG_IDS: [(&str, ElementKind); 19] = [
     ("export-wav-browse-button", ElementKind::Button),
     ("export-wav-sample-rate-input", ElementKind::TextInput),
     ("export-wav-bit-depth-input", ElementKind::TextInput),
+    ("export-wav-channels-mono", ElementKind::Button),
+    ("export-wav-channels-stereo", ElementKind::Button),
     ("export-wav-range-all", ElementKind::Button),
     ("export-wav-range-cycle", ElementKind::Button),
     ("export-wav-range-selection", ElementKind::Button),
@@ -408,7 +412,7 @@ fn dialog_hidden_until_opened_and_path_survives_reopen() {
     let mut live = build();
     let ui = live.ui().clone_strong();
 
-    // ① 隐藏态：11 个 id 无一在树里；module-status 为空；路径是空串（没有假播种）。
+    // ① 隐藏态：21 个 id 无一在树里；module-status 为空；路径是空串（没有假播种）。
     assert!(!ui.get_export_wav_open(), "起点：导出弹窗必须关着");
     assert_eq!(
         ui.get_module_status().as_str(),
@@ -428,7 +432,7 @@ fn dialog_hidden_until_opened_and_path_survives_reopen() {
         "起点：路径是空串（缺省只在导出那一刻由 ModulePaths 补）"
     );
 
-    // ② 打开：11 个 id 全部在树里，角色与注册表一致。
+    // ② 打开：21 个 id 全部在树里，角色与注册表一致。
     open_dialog(&ui);
     let opened = snapshot(&mut live);
     for (id, kind) in DIALOG_IDS {
@@ -487,6 +491,9 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     let out_lim = scratch.join("limited.wav");
     let out_bad = scratch.join("bad.wav");
     let out_bad32 = scratch.join("bad-32.wav");
+    let out_mono = scratch.join("mono.wav");
+    let out_stereo = scratch.join("stereo.wav");
+    let out_bad_ch = scratch.join("bad-ch.wav");
     let mut project = yeban_model::samples::filled_project();
     project.audio_config.sample_rate = yeban_model::SampleRate::Hz44100;
     let mut live = build_for_project(project);
@@ -503,6 +510,10 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     }
     press(&mut live, KeyCode::Return);
     let ok = wait_for_wav(&out_ok, Duration::from_secs(60));
+    // 在途旗只在终局回写里清（host.rs T-FIX-1163），文件落盘不等于 worker 已
+    // 终局：不等它 join 就按下一发 Return 会撞 `export-in-progress`。本文件
+    // 其余臂同款：每发导出后 settle 再续。
+    settle_export(&ui);
     assert_eq!(ok.sample_rate, 44100, "采样率 44100 真的进了写出器");
     assert_eq!(ok.bits, 16, "位深 16 真的进了写出器");
     assert_eq!(ok.frames, 22050, "时长 0.5s @44100 ⇒ 22050 帧");
@@ -527,8 +538,35 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     ui.set_export_wav_path(out_lim.to_string_lossy().into_owned().into());
     press(&mut live, KeyCode::Return);
     let limited = wait_for_wav(&out_lim, Duration::from_secs(60));
+    settle_export(&ui);
     assert_eq!(limited.frames, 22050, "限制器开着导出：帧数仍是 22050");
     assert!(ui.get_export_wav_limiter(), "导出后限制器仍开着");
+    // ③b T-FIX-2006155：声道二选一真的进写出器 —— 单声道 ⇒ 头 channels=1，
+    // 立体声 ⇒ 2；帧数与位深与同组选项一致。限制器只支持立体声，先关掉它。
+    press(&mut live, KeyCode::Character('\u{19}'));
+    assert_eq!(ui.get_export_wav_focused_control(), 5, "Backtab 回限制器格");
+    press(&mut live, KeyCode::Space);
+    assert!(!ui.get_export_wav_limiter(), "Space ⇒ 限制器关");
+    tab_once(&mut live, &ui, 6, -1);
+    ui.set_export_wav_channels("1".into());
+    ui.set_export_wav_path(out_mono.to_string_lossy().into_owned().into());
+    press(&mut live, KeyCode::Return);
+    let mono = wait_for_wav(&out_mono, Duration::from_secs(60));
+    settle_export(&ui);
+    assert_eq!(mono.channels, 1, "声道 1 ⇒ 落盘 WAV 必须是单声道");
+    assert_eq!(mono.bits, 16, "单声道导出：位深仍是对话框的 16");
+    assert_eq!(mono.frames, 22050, "单声道导出：帧数仍是 22050");
+    ui.set_export_wav_channels("2".into());
+    ui.set_export_wav_path(out_stereo.to_string_lossy().into_owned().into());
+    press(&mut live, KeyCode::Return);
+    let stereo = wait_for_wav(&out_stereo, Duration::from_secs(60));
+    settle_export(&ui);
+    assert_eq!(stereo.channels, 2, "声道 2 ⇒ 落盘 WAV 必须是立体声");
+    assert_eq!(stereo.frames, 22050, "立体声导出：帧数仍是 22050");
+    report_line(&format!(
+        "ui-export-dialog: channels mono={} stereo={}",
+        mono.channels, stereo.channels
+    ));
     // ④a T-FIX-2003186：位深 `32` 在 GUI 也必须被拒 —— 与 CLI 同一条入口契约，
     //    ⛔ 不能在这里静默当成 `32f`。
     ui.set_export_wav_bit_depth("32".into());
@@ -548,8 +586,15 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
         "位深 32 被拒 ⇒ 一个字节都不许落盘: {}",
         out_bad32.display()
     );
-    settle_export(&ui);
+    // ⛔ 这里不再 settle：立体声 worker 已在 `wait_for_wav(&out_stereo)` 后
+    // settle 过，而 ④a 的拒绝是同步的（`resolve()` 在 UI 线程失败，不 spawn
+    // worker）—— 再 settle 会因无待 join 的 worker 而断言失败。
+    // 下面那发采样率失配导出仍要 settle：失配在 worker 线程的渲染入口才报。
     let mismatched = scratch.join("wrong-rate.wav");
+    // ④a 把位深格留在 "32"（歧义值）：不先把它拨回 "16"，这发 Return 会在
+    // 解析处就以 invalid-options 被拒、根本不 spawn worker，后面的 settle
+    // 便无 worker 可 join——失配臂也就从未真正验过采样率失配。
+    ui.set_export_wav_bit_depth("16".into());
     ui.set_export_wav_sample_rate("48000".into());
     ui.set_export_wav_path(mismatched.to_string_lossy().into_owned().into());
     press(&mut live, KeyCode::Return);
@@ -585,6 +630,23 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     // 一段真实时间尝试写文件；断言的是「文件不存在」这个恒假条件，不能条件等待。
     std::thread::sleep(Duration::from_secs(2));
     assert!(!out_bad.exists(), "非法选项 ⇒ 不落盘");
+    // ④b T-FIX-2006155：声道 3 ⇒ error=invalid-options，目标文件不存在。
+    // 先把位深恢复成合法值，否则解析先死在位深上，测不到声道。
+    ui.set_export_wav_bit_depth("16".into());
+    ui.set_export_wav_channels("3".into());
+    ui.set_export_wav_path(out_bad_ch.to_string_lossy().into_owned().into());
+    press(&mut live, KeyCode::Return);
+    let receipt_ch = ui.get_module_status().to_string();
+    assert!(
+        field_of(&receipt_ch, "error") == "invalid-options",
+        "声道 3 ⇒ error=invalid-options：{receipt_ch}"
+    );
+    assert!(
+        field_of(&receipt_ch, "message").contains("声道只接受"),
+        "拒绝理由必须点明声道闭合集：{receipt_ch}"
+    );
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(!out_bad_ch.exists(), "声道 3 被拒 ⇒ 一个字节都不许落盘");
     press(&mut live, KeyCode::Escape);
     assert!(!ui.get_export_wav_open(), "Esc ⇒ 弹窗关");
     report_line("ui-export-dialog: options/invalid/limiter ok");
@@ -693,4 +755,58 @@ fn contract_success_receipt_fields_declared_once_in_host() {
             "成功回执构造里 {key} 恰好一处（恒发）"
         );
     }
+}
+
+#[test]
+fn defaults_follow_the_project_and_filename_comes_from_the_title() {
+    // ⑨ T-FIX-2006155：缺省跟随工程 —— `filled_project` 是 32-bit 浮点工程，
+    // 标题 "Yeban Model Core Sample"。
+    let _export_guard = EXPORT_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let scratch = Scratch::new();
+    let mut live = build();
+    let ui = live.ui().clone_strong();
+
+    open_dialog(&ui);
+    // 位深格按工程 `audio_config.bit_depth` 播种：32f 工程 ⇒ "32f"。
+    assert_eq!(
+        ui.get_export_wav_bit_depth().as_str(),
+        "32f",
+        "位深缺省必须跟随工程（32f 工程），不能是写死的 24"
+    );
+    // 缺省路径的文件名由工程 title 派生。
+    let seeded = ui.get_export_wav_path().to_string();
+    assert_eq!(
+        std::path::Path::new(&seeded)
+            .file_name()
+            .expect("播种路径必须有文件名")
+            .to_str()
+            .expect("文件名必须是 UTF-8"),
+        "Yeban Model Core Sample.wav",
+        "缺省文件名必须由工程名派生：{seeded}"
+    );
+    // 声道缺省是立体声。
+    assert_eq!(
+        ui.get_export_wav_channels().as_str(),
+        "2",
+        "声道缺省必须是立体声"
+    );
+
+    // 导出 0.5 秒 ⇒ 产物必须是 32-bit / 立体声 / 24000 帧。
+    ui.set_export_wav_seconds("0.5".into());
+    let target = scratch.join("seeded.wav");
+    ui.set_export_wav_path(target.to_string_lossy().into_owned().into());
+    for (control, field) in [(1, -1), (2, 1), (3, 2), (4, 3), (5, -1), (6, -1)] {
+        tab_once(&mut live, &ui, control, field);
+    }
+    press(&mut live, KeyCode::Return);
+    let info = wait_for_wav(&target, Duration::from_secs(60));
+    assert_eq!(info.bits, 32, "跟随工程位深：32f 工程 ⇒ 32-bit 浮点产物");
+    assert_eq!(info.channels, 2, "缺省声道立体声");
+    assert_eq!(info.frames, 24000, "0.5s @48000 ⇒ 24000 帧");
+    report_line(&format!(
+        "ui-export-dialog: defaults bits={} channels={} frames={}",
+        info.bits, info.channels, info.frames
+    ));
 }

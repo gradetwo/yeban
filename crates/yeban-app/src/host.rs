@@ -23618,18 +23618,23 @@ fn audible_end_seconds(port: Option<&Rc<UndoPort>>, _ui: &MainWindow) -> Option<
     crate::export_wav::project_audible_end_seconds(&project)
 }
 
-/// 导出对话框三格文本解析出的覆盖参数（`None` = 用后端缺省）。
+/// 导出对话框选项解析出的覆盖参数（`None` = 用后端缺省）。
+///
+/// 第四元是声道数（`T-FIX-2006155`）：对话框的声道二选一经
+/// [`parse_wav_export_channels_text`] 校验后落在这里。
 type WavExportOverrides = (
     Option<yeban_model::project::SampleRate>,
     Option<yeban_render::dither::BitDepth>,
     Option<f32>,
+    Option<usize>,
 );
 
-/// 把 WAV 导出对话框的三格文本解析成
+/// 把 WAV 导出对话框的选项解析成
 /// [`crate::export_wav::WavExportOptions::resolve`] 的覆盖参数。
 ///
 /// 空串与 `auto` 同义（= 不覆盖）；位深只接受 `16` / `24` / `32f`；采样率走
-/// [`yeban_model::project::SampleRate::from_hz`] 的唯一校验；时长必须是**有限正数**。
+/// [`yeban_model::project::SampleRate::from_hz`] 的唯一校验；时长必须是**有限正数**；
+/// 声道只接受 `1`（单声道）/ `2`（立体声）。
 /// 解析失败返回用户可读的原因（回执 `error=invalid-options`），⛔ 不猜测意图。
 fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, String> {
     let sample_rate_text = ui.get_export_wav_sample_rate();
@@ -23678,7 +23683,97 @@ fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, Strin
         Some(value)
     };
 
-    Ok((sample_rate, bit_depth, seconds))
+    let channels = parse_wav_export_channels_text(ui.get_export_wav_channels().as_str())?;
+
+    Ok((sample_rate, bit_depth, seconds, channels))
+}
+
+/// 声道选项文本 → 声道数：只接受闭合集 `1`（单声道）/ `2`（立体声）。
+///
+/// 空串 = 不覆盖（后端缺省立体声）；其余值响亮拒绝，⛔ 不静默回落立体声
+/// （`render_core` 只支持 1 / 2 声道，>2 本就拒绝；这里把关口提前到对话框，
+/// 选错在落盘之前就看得见）。
+/// [`WavExportOptions::resolve`] 之后由调用方赋值（与 `limiter` 同款）。
+fn parse_wav_export_channels_text(text: &str) -> Result<Option<usize>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text {
+        "1" => Ok(Some(1)),
+        "2" => Ok(Some(2)),
+        _ => Err(format!(
+            "声道只接受 1 / 2：{text}（1 = 单声道，2 = 立体声）"
+        )),
+    }
+}
+
+/// 工程 `audio_config.bit_depth`（模型枚举）→ 对话框位深文本。
+///
+/// 与 [`crate::export_wav::parse_wav_bit_depth_token`] 互为逆映射
+///（"16" / "24" / "32f" 闭合集）。穷尽 `match`，⛔ 不用 `{:?}`（见
+/// `bridge::bit_depth_display` 的同一条纪律）。
+#[must_use]
+pub fn wav_bit_depth_token(bit_depth: yeban_model::project::BitDepth) -> &'static str {
+    match bit_depth {
+        yeban_model::project::BitDepth::Int16 => "16",
+        yeban_model::project::BitDepth::Int24 => "24",
+        yeban_model::project::BitDepth::Float32 => "32f",
+    }
+}
+
+/// 工程名 → 默认导出文件名（`T-FIX-2006155`）。
+///
+/// `title` 经文件名清洗后加 `.wav`；Windows 非法字符（`/ \ : * ? " < > |`）
+/// 与控制字符逐个换成 `-`，首尾空白与尾部 `.` / 空格剥掉（Windows 会静默忽略
+/// 它们，留着只会让"看得见的名字 ≠ 落盘的名字"）。清洗后为空（空标题 / 全是
+/// 非法字符 / 只有点）⇒ 回落 `ui-export.wav`；过长截到 100 字符（留足目录余量）。
+#[must_use]
+pub fn default_export_wav_file_name(title: &str) -> String {
+    let sanitized: String = title
+        .chars()
+        .map(|ch| {
+            if matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || ch.is_control()
+            {
+                '-'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let stem = sanitized.trim().trim_end_matches(['.', ' ']);
+    if stem.is_empty() {
+        return "ui-export.wav".to_owned();
+    }
+    let stem: String = stem.chars().take(100).collect();
+    format!("{stem}.wav")
+}
+
+/// 缺省导出目标（`ModulePaths::export_wav`）→ 按工程名派生文件名的目标。
+///
+/// 只有缺省文件名仍是通用名 `ui-export.wav` 时才派生；其它文件名（用户经环境
+/// 变量 / 显式目标给定的名字）一位不动 —— 派生只改"缺省"，⛔ 不抢"已选"。
+/// `title` 为 `None` 或清洗后仍是 `ui-export.wav` ⇒ 原样返回；派生时只换文件名，
+/// 目录一位不动（环境变量覆盖的目录、工程目录、文档目录三档都不受影响）。
+#[must_use]
+pub fn export_wav_default_target(
+    default: &std::path::Path,
+    title: Option<&str>,
+) -> std::path::PathBuf {
+    if default
+        .file_name()
+        .is_none_or(|name| name != "ui-export.wav")
+    {
+        return default.to_path_buf();
+    }
+    let Some(title) = title else {
+        return default.to_path_buf();
+    };
+    let file_name = default_export_wav_file_name(title);
+    if file_name == "ui-export.wav" {
+        return default.to_path_buf();
+    }
+    default.with_file_name(file_name)
 }
 
 /// 导出范围三选一（与 `export_wav_range_mode` 的字符串一一对应）。
@@ -23868,7 +23963,7 @@ fn readout_for_mode(
 fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) -> u32 {
     parse_wav_export_options(ui)
         .ok()
-        .and_then(|(sample_rate, _, _)| sample_rate)
+        .and_then(|(sample_rate, _, _, _)| sample_rate)
         .unwrap_or_else(|| project.sample_rate())
         .hz()
 }
@@ -26463,6 +26558,11 @@ fn export_failure_measurement(reason: &str, next: &str) -> String {
 
 /// `T-FIX-1138`：完成结果区。路径 / 范围 / 真峰值 / LUFS/LRA 一次写全，
 /// 供界面 `export-wav-result` 的 `word-wrap` 两行显示。
+///
+/// ⭐ `T-FIX-2006155`：第三行补结构化参数（采样率 / 位深 / 声道 / 帧数 / 时长）——
+/// 结构化模块回执里这些字段早就有，但对话框里人眼可见的结果区此前只有路径与
+/// 测量值（Windows 实机验证 102/082 的缺陷四）。前两行逐字不动；SHA256
+/// 口径是 `T-FIX-2005422` 的范围，⛔ 不在这里重复实现。
 fn export_result_line(
     path: &std::path::Path,
     range: &ExportRangeSelection,
@@ -26484,8 +26584,12 @@ fn export_result_line(
         .loudness_range_lu
         .map_or_else(|| "未测出".to_owned(), |value| format!("{value:.1} LU"));
     format!(
-        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}",
-        path.display()
+        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}\n参数：{} Hz · {} bit · {} 声道 · {} 帧（{actual_seconds:.3} 秒）",
+        path.display(),
+        report.sample_rate,
+        report.bits,
+        report.channels,
+        report.frames,
     )
 }
 
@@ -33873,10 +33977,27 @@ pub fn wire_module_actions_with_shared(
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            let default_target = paths.borrow().export_wav.clone();
+            // ⭐ `T-FIX-2006155`：缺省文件名由工程名派生、位深格跟随工程位深 ——
+            // 两处都读同一份当前工程（`port_for_seed` 的权威读数）；无工程 ⇒
+            // 保持既有缺省（`ui-export.wav` / "24"），⛔ 不编假名、假数。
+            let open_project = port_for_seed.as_ref().and_then(|port| port.try_project());
+            let default_target = {
+                let base = paths.borrow().export_wav.clone();
+                export_wav_default_target(
+                    &base,
+                    open_project.as_ref().map(|project| project.title.as_str()),
+                )
+            };
             // T-FIX-919：缺省路径与已填路径都在这里归一化显示；长路径保留扩展
             // 前缀，普通盘符/UNC 还原成用户可读形式。
             seed_export_wav_path(&ui, &default_target);
+            if ui.get_export_wav_bit_depth_auto()
+                && let Some(project) = open_project.as_ref()
+            {
+                ui.set_export_wav_bit_depth(
+                    wav_bit_depth_token(project.audio_config.bit_depth).into(),
+                );
+            }
             // ⭐ `T-FIX-1138`：时长格的“自动/手动”旗标由 `export-wav-seconds-input.edited`
             // 翻转。`auto == true` 或空串 ⇒ 打开时按当前工程可闻末端重播；用户手改过
             // （`false`）⇒ 逐字符保留，⛔ 不在打开时偷偷覆盖。
@@ -34033,6 +34154,28 @@ pub fn wire_module_actions_with_shared(
             }
         });
     }
+    // ------------------------------------------------------------ 声道二选一
+    // ⭐ `T-FIX-2006155`：对话框声道钮只上抛 "1" / "2"；非法值（只能来自
+    // 直接调回调）响亮拒绝、⛔ 不静默回落立体声。合法值直接落属性，导出时
+    // `parse_wav_export_options` 再校验一次（同一条闭合集）。
+    {
+        let weak = ui.as_weak();
+        ui.on_select_export_channels(move |requested: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            match parse_wav_export_channels_text(requested.as_str()) {
+                Ok(Some(channels)) => {
+                    ui.set_export_wav_channels(channels.to_string().into());
+                }
+                Ok(None) => {
+                    ui.set_export_wav_channels("2".into());
+                }
+                Err(reason) => report_notice(&ui, &reason, true),
+            }
+        });
+    }
     {
         let weak = ui.as_weak();
         let last_output = std::sync::Arc::clone(&last_output);
@@ -34117,7 +34260,18 @@ pub fn wire_module_actions_with_shared(
                 return;
             };
             let started = std::time::Instant::now();
-            let default_target = paths.borrow().export_wav.clone();
+            // ⭐ `T-FIX-2006155`：对话框被清空 / 仍是旧版缺省时的回落目标，文件名
+            // 由当前工程名派生（与打开时播种同一条 helper）；无工程 ⇒ `ui-export.wav`。
+            let default_target = {
+                let base = paths.borrow().export_wav.clone();
+                export_wav_default_target(
+                    &base,
+                    port.as_ref()
+                        .and_then(|port| port.try_project())
+                        .map(|project| project.title)
+                        .as_deref(),
+                )
+            };
             // 工程读数来自端口（撤销之后按导出 ⇒ 导出的是撤销之后那一版）。
             // 没有端口时退回**这一次装配**能看到的界面态：没有工程可导出 ⇒ 如实拒绝。
             let Some(port) = port.as_ref() else {
@@ -34197,7 +34351,8 @@ pub fn wire_module_actions_with_shared(
             let target = ensure_wav_extension(target);
             // 三格选项文本 → `WavExportOptions::resolve` 的**唯一**口径。
             // 解析失败 ⇒ `error=invalid-options`，⛔ 不落盘半成品文件。
-            let (sample_rate, bit_depth, seconds) = match parse_wav_export_options(&ui) {
+            let (sample_rate, bit_depth, seconds, channels) =
+                match parse_wav_export_options(&ui) {
                 Ok(options) => options,
                 Err(message) => {
                     let receipt = module_receipt(
@@ -34205,21 +34360,21 @@ pub fn wire_module_actions_with_shared(
                         &module_error_fields_with_next(
                             "invalid-options",
                             &message,
-                            "检查采样率、位深和时长，改成有效值后再导出。",
+                            "检查采样率、位深、声道和时长，改成有效值后再导出。",
                         ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
                     ui.set_export_wav_measurement(
                         export_failure_measurement(
                             &message,
-                            "采样率填 auto 或整数 Hz，位深填 16/24/32f，时长填有限正数秒后重试。",
+                            "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。",
                         )
                         .into(),
                     );
                     ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
                     ui.set_export_wav_result(
                         format!(
-                            "导出失败：{message} · 下一步：检查采样率、位深和时长，改成有效值后再导出。"
+                            "导出失败：{message} · 下一步：检查采样率、位深、声道和时长，改成有效值后再导出。"
                         )
                         .into(),
                     );
@@ -34229,8 +34384,8 @@ pub fn wire_module_actions_with_shared(
                 }
             };
             // ⭐ 与 CLI 的 `--export-wav` **共用唯一解析处**（⛔ 不各写一份缺省）：
-            // 三个选项都给 `None` 时与 CLI 不给 `--wav-*` 的产物**逐字节相同**
-            // （8 秒 / 24-bit / 采样率跟随工程）。
+            // 四个选项都给 `None` 时与 CLI 不给 `--wav-*` 的产物**逐字节相同**
+            // （8 秒 / 24-bit / 立体声 / 采样率跟随工程）。
             // ⭐ `D-EX-1`：母线限制器的 GUI 落点。⛔ 不给 `resolve()` 加形参（GUI 与 CLI
             // 共用的唯一口径不能拆成两份），而是在它**之后**赋值 —— 与 `cli.rs` 的
             // `wav_options.limiter = options.wav_limiter` 逐字同形。
@@ -34279,11 +34434,13 @@ pub fn wire_module_actions_with_shared(
             };
             let frames_override = auto_range_duration.then_some(range.frames);
             // ⭐ 与 CLI 的 `--export-wav` **共用唯一解析处**（⛔ 不各写一份缺省）：
-            // 三个选项都给 `None` 时与 CLI 不给 `--wav-*` 的产物**逐字节相同**
-            // （8 秒 / 24-bit / 采样率跟随工程）。
+            // 四个选项都给 `None` 时与 CLI 不给 `--wav-*` 的产物**逐字节相同**
+            // （8 秒 / 24-bit / 立体声 / 采样率跟随工程）。
             // ⭐ `D-EX-1`：母线限制器的 GUI 落点。⛔ 不给 `resolve()` 加形参（GUI 与 CLI
             // 共用的唯一口径不能拆成两份），而是在它**之后**赋值 —— 与 `cli.rs` 的
             // `wav_options.limiter = options.wav_limiter` 逐字同形。
+            // ⭐ `T-FIX-2006155`：声道同款 —— 对话框二选一在 `resolve()` 之后赋值
+            //（`resolve()` 不取声道参数；`None` ⇒ 后端缺省立体声，与 CLI 一致）。
             let mut wav_options = crate::export_wav::WavExportOptions::resolve(
                 &project,
                 sample_rate,
@@ -34292,6 +34449,7 @@ pub fn wire_module_actions_with_shared(
                 frames_override,
             );
             wav_options.limiter = limiter_requested;
+            wav_options.channels = channels.unwrap_or(2);
             wav_options.container = if adm_dir_requested.is_some() {
                 crate::export_wav::ExportContainer::Bw64
             } else {

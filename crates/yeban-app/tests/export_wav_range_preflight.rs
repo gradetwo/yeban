@@ -278,6 +278,18 @@ fn wav_frames(path: &Path) -> u32 {
     panic!("WAV 没有 data 块: {}", path.display());
 }
 
+/// ⭐ `T-FIX-2006155`：直接导出对照必须用与 GUI 相同的位深 —— GUI 对话框打开时
+/// 按工程 `audio_config.bit_depth` 播种位深格（缺省不再恒为 24），而
+/// `WavExportOptions::resolve` 的 `None` 缺省仍是 24-bit；对照用工程位深，
+/// 否则同选项比较会因位深不同而逐字节失配。
+fn project_bit_depth(project: &YebanProjectV1) -> yeban_render::dither::BitDepth {
+    match project.audio_config.bit_depth {
+        yeban_model::project::BitDepth::Int16 => yeban_render::dither::BitDepth::Int16,
+        yeban_model::project::BitDepth::Int24 => yeban_render::dither::BitDepth::Int24,
+        yeban_model::project::BitDepth::Float32 => yeban_render::dither::BitDepth::Float32,
+    }
+}
+
 fn sha_hex(path: &Path) -> String {
     AssetHash::of_bytes(&std::fs::read(path).expect("读产物"))
         .as_str()
@@ -380,6 +392,7 @@ fn export_range_and_preflight_matrix() {
     hot_loop_preflight_auto_engages_the_limiter();
     selection_range_without_selection_is_loud_and_writes_nothing();
     manual_duration_overrides_the_cycle_length();
+    result_line_shows_structured_parameters();
 }
 
 /// 判据 ①：循环范围自动带出时长、精确帧数、起点，以及完成结果区。
@@ -467,7 +480,13 @@ fn cycle_range_exports_exact_frames_and_shows_the_result() {
     let direct = export_wav_with_sfz_file_and_assets_under_range(
         &project,
         &oracle,
-        WavExportOptions::resolve(&project, None, None, None, Some(expected_frames)),
+        WavExportOptions::resolve(
+            &project,
+            None,
+            Some(project_bit_depth(&project)),
+            None,
+            Some(expected_frames),
+        ),
         None,
         &[],
         None,
@@ -574,7 +593,13 @@ fn selection_range_starts_at_the_selected_clip() {
     let direct = export_wav_with_sfz_file_and_assets_under_range(
         &project,
         &oracle,
-        WavExportOptions::resolve(&project, None, None, None, Some(expected_frames)),
+        WavExportOptions::resolve(
+            &project,
+            None,
+            Some(project_bit_depth(&project)),
+            None,
+            Some(expected_frames),
+        ),
         None,
         &[],
         None,
@@ -616,7 +641,13 @@ fn hot_loop_preflight_auto_engages_the_limiter() {
     let direct = export_wav(
         &project,
         &oracle,
-        WavExportOptions::resolve(&project, None, None, None, Some(expected_frames)),
+        WavExportOptions::resolve(
+            &project,
+            None,
+            Some(project_bit_depth(&project)),
+            None,
+            Some(expected_frames),
+        ),
     )
     .expect("直接导出对照");
     let direct_peak = direct.true_peak_dbtp.expect("削波夹具必须测出真峰值");
@@ -773,5 +804,65 @@ fn manual_duration_overrides_the_cycle_length() {
         "手改 0.750 秒 ⇒ 帧数按唯一 resolve 口径四舍五入"
     );
     report_line("export-wav-range: manual duration override ok");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// 判据 ⑥（`T-FIX-2006155` 缺陷四）：完成结果区必须显示结构化参数 —— 采样率 /
+/// 位深 / 声道 / 帧数（+时长），而不只是路径与测量值。结构化模块回执里这些字段
+/// 早就有；这里钉的是对话框里人眼可见的那一行。
+fn result_line_shows_structured_parameters() {
+    let dir = scratch_dir("result-params");
+    let (project, _, _) = two_clip_project(-6.0);
+    let hz = project.sample_rate().hz();
+    let target = dir.join("result-params.wav");
+    let fixture = build_ui(&project, &target, "result params");
+    let ui = &fixture.ui;
+
+    ui.invoke_open_export_wav();
+    assert!(ui.get_export_wav_open(), "宿主入口必须打开导出弹窗");
+    // 缺省跟随工程：`two_clip_project` 用 `YebanProjectV1::default()` ⇒
+    // `audio_config.bit_depth` 是 Float32 ⇒ 位深格播种为 "32f"。
+    assert_eq!(
+        ui.get_export_wav_bit_depth().as_str(),
+        "32f",
+        "位深格必须按工程播种（Float32 工程 ⇒ 32f）"
+    );
+    // 声道缺省立体声。
+    assert_eq!(
+        ui.get_export_wav_channels().as_str(),
+        "2",
+        "声道缺省必须是立体声"
+    );
+
+    ui.set_export_wav_seconds("0.5".into());
+    ui.set_export_wav_path(target.to_string_lossy().into_owned().into());
+    ui.invoke_export_wav();
+    finish_export(&fixture);
+
+    let receipt = ui.get_module_status().to_string();
+    assert!(ui.get_module_status_succeeded(), "导出必须成功: {receipt}");
+    let result = ui.get_export_wav_result().to_string();
+    assert_zh(&result, "结果：");
+    assert!(
+        result.contains(&format!("{hz} Hz")),
+        "结果区必须显示采样率 {hz} Hz: {result}"
+    );
+    assert!(
+        result.contains("32 bit"),
+        "结果区必须显示位深 32 bit（工程 32f）: {result}"
+    );
+    assert!(
+        result.contains("2 声道"),
+        "结果区必须显示声道 2 声道: {result}"
+    );
+    assert!(
+        result.contains("24000 帧"),
+        "结果区必须显示帧数 24000 帧（0.5s @ {hz} Hz）: {result}"
+    );
+    assert!(
+        result.contains("0.500 秒"),
+        "结果区必须显示时长 0.500 秒: {result}"
+    );
+    report_line("export-wav-range: result params ok");
     std::fs::remove_dir_all(&dir).ok();
 }
