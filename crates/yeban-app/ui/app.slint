@@ -1069,10 +1069,7 @@ export component MainWindow inherits Window {
     // （见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 与判据 `the_op_enum_has_a_macro_mapping_write_path`）。
     in-out property <[string]> macro-mapping-summaries: [];
     in-out property <bool> metronome-on: false;
-    // ⭐ T-FIX-2006051：输入监听开关镜面（唯一写者是宿主 `sync_input_monitor_view`）。
-    in-out property <bool> input-monitor-enabled: false;
-    // 输入监听状态文本（宿主按引擎 `InputMonitorStatus` 译成中文：未开启/待武装/监听中/设备丢失）。
-    in property <string> input-monitor-status: "";
+    // T-FIX-2006051 input-monitor entry reuses the properties declared above.
     // 节拍器音量（0..=100 百分比）：文档 `transport.metronome_volume` 的镜面，
     // 唯一写者是宿主（装配读一次 / 提交后 / 快照发布那一跳校正）。
     in-out property <int> metronome-volume: 100;
