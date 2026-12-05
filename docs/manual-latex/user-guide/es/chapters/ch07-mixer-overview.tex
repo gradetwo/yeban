@@ -202,7 +202,7 @@ Las tres lecturas llevan unidad: INTEGRATED y SHORT-TERM en LUFS, TRUE PEAK en d
 Cada tira de canal y el maestro tienen una barra de nivel cuya altura es \textbf{el pico de ese cuadro convertido en una fracción $0$--$1$}: incluso una sobrecarga solo deja la barra clavada en $1.0$, sin desbordarla. Los colores van en tres tramos (y no con los mismos umbrales):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Tiras de canal: sobrecarga en este cuadro o retenida $\to$ rojo de alerta; si no, barra por encima de $0.8$ $\to$ ámbar de aviso; el resto $\to$ normal (\texttt{lower\_dock.slint:2799}).
+\item Tiras de canal: sobrecarga en este cuadro o retenida $\to$ rojo de alerta; si no, barra por encima de $0.8$ $\to$ ámbar de aviso; el resto $\to$ normal (\texttt{lower\_dock.slint:2849/:2852}).
 \item Barra maestra: sobrecarga $\to$ rojo de alerta; si no, por encima de $0.85$ $\to$ rojo de alerta, por encima de $0.70$ $\to$ ámbar de aviso, el resto $\to$ normal (\texttt{control\_room.slint:378}): el maestro cambia de color antes que las tiras, a propósito.
 \end{itemize}
 

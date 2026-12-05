@@ -199,7 +199,7 @@ Die drei Messwerte tragen Einheiten: INTEGRATED und SHORT-TERM in LUFS, TRUE PEA
 Jeder Kanalzug und der Master haben einen Pegelbalken, dessen Höhe \textbf{die Spitze des jeweiligen Frames als Bruchteil $0$--$1$} ist: Selbst eine Übersteuerung klemmt den Balken nur bei $1.0$ fest, statt ihn zu sprengen. Es gibt drei Farbstufen (mit unterschiedlichen Schwellen):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Kanalzüge: Übersteuerung in diesem Frame oder gespeichert $\to$ Alarmrot; sonst Balken über $0.8$ $\to$ Warnocker; sonst normal (\texttt{lower\_dock.slint:2799}).
+\item Kanalzüge: Übersteuerung in diesem Frame oder gespeichert $\to$ Alarmrot; sonst Balken über $0.8$ $\to$ Warnocker; sonst normal (\texttt{lower\_dock.slint:2849/:2852}).
 \item Master-Balken: Übersteuerung $\to$ Alarmrot; sonst über $0.85$ $\to$ Alarmrot, über $0.70$ $\to$ Warnocker, sonst normal (\texttt{control\_room.slint:378}) — der Master färbt sich bewusst früher als die Kanalzüge.
 \end{itemize}
 

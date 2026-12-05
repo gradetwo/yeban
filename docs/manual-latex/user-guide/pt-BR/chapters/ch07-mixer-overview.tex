@@ -197,7 +197,7 @@ As três leituras trazem unidade: INTEGRATED e SHORT-TERM em LUFS, TRUE PEAK em 
 Cada tira de canal e o master têm uma barra de nível cuja altura é \textbf{o pico daquele quadro convertido em fração $0$--$1$}: mesmo uma sobrecarga apenas deixa a barra travada em $1.0$, sem estourá-la. As cores vêm em três faixas (e não com os mesmos limiares):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Tiras de canal: sobrecarga neste quadro ou retida $\to$ vermelho de alerta; caso contrário, barra acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal (\texttt{lower\_dock.slint:2799}).
+\item Tiras de canal: sobrecarga neste quadro ou retida $\to$ vermelho de alerta; caso contrário, barra acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal (\texttt{lower\_dock.slint:2849/:2852}).
 \item Barra master: sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.85$ $\to$ vermelho de alerta, acima de $0.70$ $\to$ âmbar de aviso, o resto $\to$ normal (\texttt{control\_room.slint:378}) — o master muda de cor antes das tiras, de propósito.
 \end{itemize}
 

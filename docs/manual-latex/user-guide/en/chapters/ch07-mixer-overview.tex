@@ -193,7 +193,7 @@ The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK
 Every channel strip and the master have a meter bar whose height is \textbf{that frame's peak folded to a $0$--$1$ fraction}: even an overload only pins the bar at $1.0$ instead of bursting it. Colours come in three tiers (and they are not the same thresholds):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2799}).
+\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2849/:2852}).
 \item Master bar: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the master turns colour earlier than the strips, deliberately so.
 \end{itemize}
 

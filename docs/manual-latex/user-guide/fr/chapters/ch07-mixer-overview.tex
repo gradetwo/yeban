@@ -180,7 +180,7 @@ Les trois lectures portent leur unité : INTEGRATED et SHORT-TERM en LUFS, TRUE 
 Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est \textbf{le pic de cette trame ramené à une fraction $0$--$1$} : même une surcharge ne fait que plaquer la barre à $1.0$ sans la faire déborder. Les couleurs vont par trois paliers (et les seuils ne sont pas les mêmes) :
 
 \begin{itemize}[leftmargin=1.5em]
-\item Tranches de canal : surcharge sur cette trame ou retenue $\to$ rouge d'alerte ; sinon barre au-dessus de $0.8$ $\to$ ambre d'avertissement ; sinon normal (\texttt{lower\_dock.slint:2799}).
+\item Tranches de canal : surcharge sur cette trame ou retenue $\to$ rouge d'alerte ; sinon barre au-dessus de $0.8$ $\to$ ambre d'avertissement ; sinon normal (\texttt{lower\_dock.slint:2849/:2852}).
 \item Barre master : surcharge $\to$ rouge d'alerte ; sinon au-dessus de $0.85$ $\to$ rouge d'alerte, au-dessus de $0.70$ $\to$ ambre d'avertissement, sinon normal (\texttt{control\_room.slint:378}) — le master change de couleur plus tôt que les tranches, volontairement.
 \end{itemize}
 
