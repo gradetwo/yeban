@@ -84,7 +84,7 @@ La version actuelle offre les étiquettes de touches des voies de hauteur comme 
 
 \subsection{Boîte à rythmes : prise en main rapide et dépannage}
 
-« Édition $\to$ Boîte à rythmes (Drums)… » ouvre la boîte de dialogue de la boîte à rythmes. L'indication de piste cible du panneau précise où le résultat atterrit : si la piste affichée est une piste MIDI, la génération va sur cette piste ; sinon, une nouvelle piste de batterie est créée, sans jamais forcer un clip de batterie dans une piste audio ou dans le bus principal.
+« Édition $\to$ Boîte à rythmes (Drums)… » ouvre la boîte de dialogue de la boîte à rythmes. L'indication de piste cible du panneau précise où le résultat atterrit : l'interface graphique et le TUI créent toujours une nouvelle piste de batterie et y installent le kit de batterie par défaut (BPM du projet conservé) ; ils ne réutilisent jamais la piste MIDI ou mélodique affichée. Seul le MCP avec un \texttt{trackId} explicite atterrit sur une piste existante, de sorte qu'un clip de batterie n'est jamais forcé dans une piste audio ou dans le bus principal.
 
 Cinq entrées et un interrupteur : le style (un choix), la complexité (0--100), l'intensité (0--100), le swing (500--700‰), le nombre de mesures (1--16), la graine de base (par défaut, la graine du projet), ainsi que le remplissage de la dernière mesure. Choisir un style remplit la valeur de swing de ce style dans le champ de swing. Avec la même graine et les mêmes paramètres, deux générations produisent un clip identique octet pour octet.
 

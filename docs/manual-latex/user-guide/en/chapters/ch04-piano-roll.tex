@@ -123,9 +123,10 @@ and can generate a drum clip from style, complexity and seed.
 \subsection{Drum generation: quick start and troubleshooting}
 
 Edit $\to$ Drum Generation (Drums)... opens the drum dialog. The target-track line
-names the destination: if the displayed track is a MIDI track, the pattern lands
-there; otherwise a new drum track is created, so a drum clip is never forced onto
-an audio track or the master bus.
+names the destination: GUI and TUI always create a new drum track and install the
+default drum kit on it (project BPM preserved); they never reuse the current MIDI or
+melodic track. Only MCP with an explicit \texttt{trackId} lands on an existing track,
+so a drum clip is never forced onto an audio track or the master bus.
 
 There are five inputs and one switch: style (choose one), complexity (0--100),
 intensity (0--100), swing (500--700‰), bars (1--16), base seed (defaults to the
