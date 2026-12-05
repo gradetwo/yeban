@@ -38,7 +38,7 @@
 | [./skills/mix-mastering/SKILL.md](./skills/mix-mastering/SKILL.md) | 混音与母带方法论：增益结构、EQ 让位、效果器用法，导出后量化验收与故障排查 |
 | [./skills/sound-design/SKILL.md](./skills/sound-design/SKILL.md) | 声音设计与音色塑造方法论：漂移与拍频、自发重复、参数耦合、分层解剖、可复现随机、空间与宽度、噪声用法，听感验收 |
 
-> 归属说明：`manual/` 是应用内用户手册的源文（章节清单见 [manual/README.md](./manual/README.md)），按用户文档维护；`research/` 是外部格式/竞品研究材料，按参考研究归档。两者都不属于上面“操作手册”的流程约束，也不参与 Normative 效力裁决。
+> 归属说明：`manual/` 是应用内用户手册的源文（章节清单见 [manual/README.md](./manual/README.md)），按用户文档维护；`research/` 是外部格式/竞品研究材料，按参考研究归档。两者都不属于上面“操作手册”的流程约束，也不参与 Normative 效力裁决。 `manual-latex/` 是九语 LaTeX 出版手册的源树（[manual-latex/README.md](./manual-latex/README.md)），供排版出 PDF 用，与应用内手册源文 `manual/` 分工明确、互不冒充；九语同步进度以 [manual-latex/LANGUAGE-SYNC-STATUS.md](./manual-latex/LANGUAGE-SYNC-STATUS.md) 为唯一入口。
 
 ## 4. 判例与账本 —— 规范有缺口或冲突时我们怎么裁的
 
