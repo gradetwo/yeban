@@ -304,6 +304,133 @@ cadeia VST3). O estado dos plugins também tem destino: o instantâneo tirado no
 viaja para o projeto com o vínculo e é restaurado antes de renderizar; instantâneo danificado
 ou restauração falha é falha ruidosa, nunca um render silencioso com o estado padrão.
 
+\subsection{Edição de parâmetros de plug-ins e o contrato de parâmetros}
+
+Os parâmetros de um plug-in não são editados no painel «Plug-ins e ARA»: o painel não tem controles de parâmetros, apenas as entradas de escanear, carregar e vincular (veja o subapartado anterior). Para alterar os parâmetros próprios de um plug-in, abra a janela do editor próprio do plug-in: a entrada disponível nesta versão é a linha de comando \texttt{--open-plugin-editor <caminho do plug-in>} (abre a janela do editor nativo de um plug-in VST3, macOS fase 1).
+
+A listagem, aplicação, salvamento como e desvio de presets não são repetidos aqui: a descrição autorizada está na seção «Biblioteca nativa de presets» do Capítulo 7 («Arquivo $\rightarrow$ Biblioteca nativa de presets...»); esta seção apenas a referencia.
+
+Os nomes, unidades e faixas dos parâmetros de efeitos são regidos por \texttt{crates/yeban-mcp/src/effect\_params.rs} --- o mesmo contrato alimenta também o \texttt{insertDevice} do MCP e os \texttt{recognisedParams}/\texttt{unrecognisedParams} lidos de volta. A tabela abaixo resume esse contrato. Uma faixa é um domínio de limitação, não de rejeição: escrever um valor fora da faixa não é um erro; o motor o limita ao extremo.
+
+\begin{longtable}{@{}p{5.2cm}lp{3.6cm}l@{}}
+\caption{Resumo do contrato de parâmetros de efeitos (conforme \texttt{effect\_params.rs})}\label{tab:ch03-effect-params}\\
+\toprule
+Parâmetro & Unidade & Faixa & Padrão \\
+\midrule
+\endfirsthead
+\toprule
+Parâmetro & Unidade & Faixa & Padrão \\
+\midrule
+\endhead
+\multicolumn{4}{l}{\textbf{Tira de canal}} \\
+\texttt{input\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{output\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{eq\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{filter\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{compressor\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{hpf\_hz} & Hz & $0.0$--$1000.0$ & $0.0$ \\
+\texttt{strip\_width} & --- & $0.0$--$2.0$ & $1.0$ \\
+\texttt{mono\_below\_hz} & Hz & $0.0$--$1000.0$ & $0.0$ \\
+\texttt{ms\_mid\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{ms\_mid\_freq\_hz} & Hz & $100.0$--$12000.0$ & $2000.0$ \\
+\multicolumn{4}{l}{\textbf{EQ}} \\
+\texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
+\texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\multicolumn{4}{l}{\textbf{Filtro passa-baixas}} \\
+\texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Dinâmica (compressor)}} \\
+\texttt{threshold\_db} & dBFS & $-120.0$--$24.0$ & $-12.0$ \\
+\texttt{ratio} & :1 & $1.0$--$1000.0$ & $4.0$ \\
+\texttt{knee\_db} & dB & $0.0$--$24.0$ & $6.0$ \\
+\texttt{detector\_s} & s & $0.0001$--$10.0$ & $0.005$ \\
+\texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
+\texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
+\texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{EQ dinâmico}} \\
+\texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
+\texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
+\texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
+\texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
+\texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
+\multicolumn{4}{l}{\textbf{Reverb (Freeverb)}} \\
+\texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
+\texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
+\texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
+\texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\multicolumn{4}{l}{\textbf{Reverb de convolução}} \\
+\texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
+\texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{conv\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
+\texttt{conv\_ir\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
+\texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
+\texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Delay ping-pong}} \\
+\texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
+\texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
+\texttt{delay\_mix} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_damp} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_ping\_pong} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{delay\_sync\_enabled} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_sync\_num} & --- & $1.0$--$16.0$ & $3.0$ \\
+\texttt{delay\_sync\_den} & --- & $1.0$--$16.0$ & $8.0$ \\
+\texttt{delay\_sync\_dotted} & --- & $0.0$--$1.0$ & $1.0$ \\
+\multicolumn{4}{l}{\textbf{Saturação de fita}} \\
+\texttt{tape\_drive} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{tape\_mix} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{tape\_trim\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{tape\_hf\_hz} & Hz & $2000.0$--$20000.0$ & $20000.0$ \\
+\texttt{tape\_asym} & --- & $0.0$--$0.5$ & $0.0$ \\
+\texttt{tape\_wow\_rate\_hz} & Hz & $0.05$--$2.0$ & $0.5$ \\
+\texttt{tape\_wow\_depth\_ms} & ms & $0.0$--$8.0$ & $0.0$ \\
+\texttt{tape\_flutter\_rate\_hz} & Hz & $2.0$--$15.0$ & $6.0$ \\
+\texttt{tape\_flutter\_depth\_ms} & ms & $0.0$--$2.0$ & $0.0$ \\
+\texttt{tape\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Limitador (lookahead + detecção de pico)}} \\
+\texttt{limiter\_threshold\_db} & dB & $-30.0$--$0.0$ & $-1.0$ \\
+\texttt{limiter\_ceiling\_db} & dB & $-6.0$--$0.0$ & $-0.3$ \\
+\texttt{limiter\_release\_ms} & ms & $10.0$--$1000.0$ & $80.0$ \\
+\texttt{limiter\_lookahead} & frames & $1.0$--$192.0$ & $48.0$ \\
+\texttt{limiter\_true\_peak} & --- & $0.0$--$1.0$ & $1.0$ \\
+\multicolumn{4}{l}{\textbf{Clipper suave}} \\
+\texttt{clipper\_drive\_db} & dB & $0.0$--$24.0$ & $6.0$ \\
+\texttt{clipper\_ceiling\_db} & dB & $-6.0$--$0.0$ & $-1.0$ \\
+\texttt{clipper\_knee\_db} & dB & $0.0$--$6.0$ & $3.0$ \\
+\texttt{clipper\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{clipper\_oversample} & x & $1.0$--$8.0$ & $4.0$ \\
+\multicolumn{4}{l}{\textbf{Atraso de amostras}} \\
+\texttt{sample\_delay\_samples} & samples & $0.0$--$48000.0$ & $0.0$ \\
+\texttt{sample\_delay\_invert} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Modelagem de transientes}} \\
+\texttt{transient\_attack} & --- & $-1.0$--$1.0$ & $0.0$ \\
+\texttt{transient\_sustain} & --- & $-1.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Bit crusher}} \\
+\texttt{crush\_bits} & bit & $4.0$--$16.0$ & $16.0$ \\
+\texttt{crush\_down} & x & $1.0$--$64.0$ & $1.0$ \\
+\texttt{crush\_aa} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Fonte de ruído}} \\
+\texttt{noise\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{noise\_color} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{noise\_crackle\_density} & /s & $0.0$--$240.0$ & $0.0$ \\
+\texttt{noise\_crackle\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\bottomrule
+\end{longtable}
+
+Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está perto o bastante: com uma distância de edição de 2 ou menos em relação a um nome reconhecido (por exemplo \texttt{eq\_low\_gian} contra \texttt{eq\_low\_gain}), a escrita é recusada com a sugestão mais próxima. Um nome desconhecido mais distante (por exemplo \texttt{reverb\_mix}) não passa a valer em silêncio; ele vai parar nos \texttt{unrecognisedParams} lidos de volta.
+
 \subsection{Gestão de SFZ e da biblioteca de samples}
 
 «Ajustes $\to$ Sound Library Manager...» separa o conteúdo instalado dos downloads:

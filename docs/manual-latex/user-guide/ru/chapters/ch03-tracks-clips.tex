@@ -313,6 +313,133 @@ ARA; перед добавлением освободите один.
 рендером; повреждённый снимок или сбой восстановления — громкий отказ, а не тихий рендер
 с состоянием по умолчанию.
 
+\subsection{Редактирование параметров плагинов и контракт параметров}
+
+Параметры плагина не редактируются на панели «Плагины и ARA»: на панели нет элементов управления параметрами, только входы сканирования, загрузки и привязки (см. предыдущий подраздел). Чтобы изменить собственные параметры плагина, откройте собственное окно редактора плагина: доступный в этой сборке вход — командная строка \texttt{--open-plugin-editor <путь к плагину>} (открывает окно нативного редактора плагина VST3, macOS, первый этап).
+
+Перечисление, применение, сохранение под другим именем и обход пресетов здесь не повторяются: авторитетное описание — в разделе «Нативная библиотека пресетов» глава 7 («Файл $\rightarrow$ Нативная библиотека пресетов...»); этот раздел только ссылается на него.
+
+Имена, единицы и диапазоны параметров эффектов определяются файлом \texttt{crates/yeban-mcp/src/effect\_params.rs} --- тот же контракт питает \texttt{insertDevice} MCP и считываемые обратно \texttt{recognisedParams}/\texttt{unrecognisedParams}. Таблица ниже кратко излагает этот контракт. Диапазон — это область ограничения, а не отклонения: запись значения вне диапазона — не ошибка; движок ограничивает его конечной точкой.
+
+\begin{longtable}{@{}p{5.2cm}lp{3.6cm}l@{}}
+\caption{Краткое изложение контракта параметров эффектов (согласно \texttt{effect\_params.rs})}\label{tab:ch03-effect-params}\\
+\toprule
+Параметр & Единица & Диапазон & По умолчанию \\
+\midrule
+\endfirsthead
+\toprule
+Параметр & Единица & Диапазон & По умолчанию \\
+\midrule
+\endhead
+\multicolumn{4}{l}{\textbf{Канальная линейка}} \\
+\texttt{input\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{output\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{eq\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{filter\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{compressor\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{hpf\_hz} & Hz & $0.0$--$1000.0$ & $0.0$ \\
+\texttt{strip\_width} & --- & $0.0$--$2.0$ & $1.0$ \\
+\texttt{mono\_below\_hz} & Hz & $0.0$--$1000.0$ & $0.0$ \\
+\texttt{ms\_mid\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{ms\_mid\_freq\_hz} & Hz & $100.0$--$12000.0$ & $2000.0$ \\
+\multicolumn{4}{l}{\textbf{EQ}} \\
+\texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
+\texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\multicolumn{4}{l}{\textbf{Фильтр нижних частот}} \\
+\texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Динамика (компрессор)}} \\
+\texttt{threshold\_db} & dBFS & $-120.0$--$24.0$ & $-12.0$ \\
+\texttt{ratio} & :1 & $1.0$--$1000.0$ & $4.0$ \\
+\texttt{knee\_db} & dB & $0.0$--$24.0$ & $6.0$ \\
+\texttt{detector\_s} & s & $0.0001$--$10.0$ & $0.005$ \\
+\texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
+\texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
+\texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Динамический EQ}} \\
+\texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
+\texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
+\texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
+\texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
+\texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
+\multicolumn{4}{l}{\textbf{Реверберация (Freeverb)}} \\
+\texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
+\texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
+\texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
+\texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\multicolumn{4}{l}{\textbf{Свёрточная реверберация}} \\
+\texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
+\texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{conv\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
+\texttt{conv\_ir\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
+\texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
+\texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Пинг-понг дилэй}} \\
+\texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
+\texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
+\texttt{delay\_mix} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_damp} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_ping\_pong} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{delay\_sync\_enabled} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_sync\_num} & --- & $1.0$--$16.0$ & $3.0$ \\
+\texttt{delay\_sync\_den} & --- & $1.0$--$16.0$ & $8.0$ \\
+\texttt{delay\_sync\_dotted} & --- & $0.0$--$1.0$ & $1.0$ \\
+\multicolumn{4}{l}{\textbf{Ленточное насыщение}} \\
+\texttt{tape\_drive} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{tape\_mix} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{tape\_trim\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{tape\_hf\_hz} & Hz & $2000.0$--$20000.0$ & $20000.0$ \\
+\texttt{tape\_asym} & --- & $0.0$--$0.5$ & $0.0$ \\
+\texttt{tape\_wow\_rate\_hz} & Hz & $0.05$--$2.0$ & $0.5$ \\
+\texttt{tape\_wow\_depth\_ms} & ms & $0.0$--$8.0$ & $0.0$ \\
+\texttt{tape\_flutter\_rate\_hz} & Hz & $2.0$--$15.0$ & $6.0$ \\
+\texttt{tape\_flutter\_depth\_ms} & ms & $0.0$--$2.0$ & $0.0$ \\
+\texttt{tape\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Лимитер (упреждение + пиковый детектор)}} \\
+\texttt{limiter\_threshold\_db} & dB & $-30.0$--$0.0$ & $-1.0$ \\
+\texttt{limiter\_ceiling\_db} & dB & $-6.0$--$0.0$ & $-0.3$ \\
+\texttt{limiter\_release\_ms} & ms & $10.0$--$1000.0$ & $80.0$ \\
+\texttt{limiter\_lookahead} & frames & $1.0$--$192.0$ & $48.0$ \\
+\texttt{limiter\_true\_peak} & --- & $0.0$--$1.0$ & $1.0$ \\
+\multicolumn{4}{l}{\textbf{Мягкий клиппер}} \\
+\texttt{clipper\_drive\_db} & dB & $0.0$--$24.0$ & $6.0$ \\
+\texttt{clipper\_ceiling\_db} & dB & $-6.0$--$0.0$ & $-1.0$ \\
+\texttt{clipper\_knee\_db} & dB & $0.0$--$6.0$ & $3.0$ \\
+\texttt{clipper\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{clipper\_oversample} & x & $1.0$--$8.0$ & $4.0$ \\
+\multicolumn{4}{l}{\textbf{Задержка в сэмплах}} \\
+\texttt{sample\_delay\_samples} & samples & $0.0$--$48000.0$ & $0.0$ \\
+\texttt{sample\_delay\_invert} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Формирование переходных процессов}} \\
+\texttt{transient\_attack} & --- & $-1.0$--$1.0$ & $0.0$ \\
+\texttt{transient\_sustain} & --- & $-1.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Бит-крашер}} \\
+\texttt{crush\_bits} & bit & $4.0$--$16.0$ & $16.0$ \\
+\texttt{crush\_down} & x & $1.0$--$64.0$ & $1.0$ \\
+\texttt{crush\_aa} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Источник шума}} \\
+\texttt{noise\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{noise\_color} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{noise\_crackle\_density} & /s & $0.0$--$240.0$ & $0.0$ \\
+\texttt{noise\_crackle\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\bottomrule
+\end{longtable}
+
+Неправильно написанное имя параметра громко завершается ошибкой при записи, если оно достаточно близко: при расстоянии редактирования не более 2 до распознанного имени (например, \texttt{eq\_low\_gian} против \texttt{eq\_low\_gain}) запись отклоняется с ближайшим предложением. Более далёкое неизвестное имя (например, \texttt{reverb\_mix}) молча не вступает в силу, а попадает в считываемые обратно \texttt{unrecognisedParams}.
+
 \subsection{Управление SFZ и библиотекой сэмплов}
 
 «Настройки $\to$ Sound Library Manager...» разделяет установленное и доступное для загрузки:

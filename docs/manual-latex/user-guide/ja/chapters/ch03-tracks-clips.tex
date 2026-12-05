@@ -275,6 +275,133 @@ X 利用可能、Y 失敗、Z スキップ（コントローラー／互換ク�
 復元されます。スナップショットの破損や復元の失敗は大きな失敗で、既定状態での無言の描画には
 しません。
 
+\subsection{プラグインパラメータの編集とパラメータ契約}
+
+プラグインのパラメータは「プラグインと ARA」パネルでは編集しません。パネルにはパラメータ用のコントロールはなく、スキャン・読み込み・バインドの入口だけがあります（前節参照）。プラグイン固有のパラメータを変更するには、プラグイン自身のエディタウィンドウを開きます。本バージョンで利用できる入口はコマンドラインの \texttt{--open-plugin-editor <プラグインのパス>} です（VST3 プラグインのネイティブエディタウィンドウを開きます。macOS 第 1 期）。
+
+プリセットの一覧表示・適用・別名保存・バイパスはここでは繰り返しません。正式な説明は第7章「ネイティブプリセットライブラリ」節（「ファイル → ネイティブプリセットライブラリ...」）にあり、本節はそこを参照するだけです。
+
+エフェクトパラメータの名前・単位・値域は \texttt{crates/yeban-mcp/src/effect\_params.rs} に準拠します。同じ契約は MCP の \texttt{insertDevice} と、読み戻される \texttt{recognisedParams}／\texttt{unrecognisedParams} にも使われます。下の表はこの契約の要約です。値域はクランプ域であり、拒否域ではありません。範囲外の値を書き込んでもエラーにはならず、エンジンが端点にクランプします。
+
+\begin{longtable}{@{}p{5.2cm}lp{3.6cm}l@{}}
+\caption{エフェクトパラメータ契約の要約（\texttt{effect\_params.rs} に準拠）}\label{tab:ch03-effect-params}\\
+\toprule
+パラメータ & 単位 & 値域 & 既定値 \\
+\midrule
+\endfirsthead
+\toprule
+パラメータ & 単位 & 値域 & 既定値 \\
+\midrule
+\endhead
+\multicolumn{4}{l}{\textbf{チャンネルストリップ}} \\
+\texttt{input\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{output\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{eq\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{filter\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{compressor\_enabled} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{hpf\_hz} & Hz & $0.0$--$1000.0$ & $0.0$ \\
+\texttt{strip\_width} & --- & $0.0$--$2.0$ & $1.0$ \\
+\texttt{mono\_below\_hz} & Hz & $0.0$--$1000.0$ & $0.0$ \\
+\texttt{ms\_mid\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{ms\_mid\_freq\_hz} & Hz & $100.0$--$12000.0$ & $2000.0$ \\
+\multicolumn{4}{l}{\textbf{EQ}} \\
+\texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
+\texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\multicolumn{4}{l}{\textbf{ローパスフィルター}} \\
+\texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{ダイナミクス（コンプレッサー）}} \\
+\texttt{threshold\_db} & dBFS & $-120.0$--$24.0$ & $-12.0$ \\
+\texttt{ratio} & :1 & $1.0$--$1000.0$ & $4.0$ \\
+\texttt{knee\_db} & dB & $0.0$--$24.0$ & $6.0$ \\
+\texttt{detector\_s} & s & $0.0001$--$10.0$ & $0.005$ \\
+\texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
+\texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
+\texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{ダイナミック EQ}} \\
+\texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
+\texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
+\texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
+\texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
+\texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
+\multicolumn{4}{l}{\textbf{リバーブ（Freeverb）}} \\
+\texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
+\texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
+\texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
+\texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\multicolumn{4}{l}{\textbf{コンボリューションリバーブ}} \\
+\texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
+\texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{conv\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
+\texttt{conv\_ir\_gain\_db} & dB & $-60.0$--$24.0$ & $0.0$ \\
+\texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
+\texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
+\texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{ピンポンディレイ}} \\
+\texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
+\texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
+\texttt{delay\_mix} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_damp} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_ping\_pong} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{delay\_sync\_enabled} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{delay\_sync\_num} & --- & $1.0$--$16.0$ & $3.0$ \\
+\texttt{delay\_sync\_den} & --- & $1.0$--$16.0$ & $8.0$ \\
+\texttt{delay\_sync\_dotted} & --- & $0.0$--$1.0$ & $1.0$ \\
+\multicolumn{4}{l}{\textbf{テープサチュレーション}} \\
+\texttt{tape\_drive} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{tape\_mix} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{tape\_trim\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{tape\_hf\_hz} & Hz & $2000.0$--$20000.0$ & $20000.0$ \\
+\texttt{tape\_asym} & --- & $0.0$--$0.5$ & $0.0$ \\
+\texttt{tape\_wow\_rate\_hz} & Hz & $0.05$--$2.0$ & $0.5$ \\
+\texttt{tape\_wow\_depth\_ms} & ms & $0.0$--$8.0$ & $0.0$ \\
+\texttt{tape\_flutter\_rate\_hz} & Hz & $2.0$--$15.0$ & $6.0$ \\
+\texttt{tape\_flutter\_depth\_ms} & ms & $0.0$--$2.0$ & $0.0$ \\
+\texttt{tape\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{リミッター（ルックアヘッド＋ピーク検出）}} \\
+\texttt{limiter\_threshold\_db} & dB & $-30.0$--$0.0$ & $-1.0$ \\
+\texttt{limiter\_ceiling\_db} & dB & $-6.0$--$0.0$ & $-0.3$ \\
+\texttt{limiter\_release\_ms} & ms & $10.0$--$1000.0$ & $80.0$ \\
+\texttt{limiter\_lookahead} & frames & $1.0$--$192.0$ & $48.0$ \\
+\texttt{limiter\_true\_peak} & --- & $0.0$--$1.0$ & $1.0$ \\
+\multicolumn{4}{l}{\textbf{ソフトクリッパー}} \\
+\texttt{clipper\_drive\_db} & dB & $0.0$--$24.0$ & $6.0$ \\
+\texttt{clipper\_ceiling\_db} & dB & $-6.0$--$0.0$ & $-1.0$ \\
+\texttt{clipper\_knee\_db} & dB & $0.0$--$6.0$ & $3.0$ \\
+\texttt{clipper\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{clipper\_oversample} & x & $1.0$--$8.0$ & $4.0$ \\
+\multicolumn{4}{l}{\textbf{サンプルディレイ}} \\
+\texttt{sample\_delay\_samples} & samples & $0.0$--$48000.0$ & $0.0$ \\
+\texttt{sample\_delay\_invert} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{トランジェントシェイピング}} \\
+\texttt{transient\_attack} & --- & $-1.0$--$1.0$ & $0.0$ \\
+\texttt{transient\_sustain} & --- & $-1.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{ビットクラッシャー}} \\
+\texttt{crush\_bits} & bit & $4.0$--$16.0$ & $16.0$ \\
+\texttt{crush\_down} & x & $1.0$--$64.0$ & $1.0$ \\
+\texttt{crush\_aa} & --- & $0.0$--$1.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{ノイズ源}} \\
+\texttt{noise\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{noise\_color} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{noise\_crackle\_density} & /s & $0.0$--$240.0$ & $0.0$ \\
+\texttt{noise\_crackle\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\bottomrule
+\end{longtable}
+
+パラメータ名の綴り間違いは、十分に近い場合、書き込み時に明示的に失敗します。認識済みの名前との編集距離が 2 以内（たとえば \texttt{eq\_low\_gian} と \texttt{eq\_low\_gain}）の場合、書き込みは最も近い候補とともに拒否されます。もっと離れた未知の名前（たとえば \texttt{reverb\_mix}）は黙って有効になることはなく、読み戻される \texttt{unrecognisedParams} に入ります。
+
 \subsection{SFZ とサンプルライブラリの管理}
 
 「設定 $\to$ サウンドライブラリマネージャー...」で、インストール済みとダウンロード可能を分けて表示します:
