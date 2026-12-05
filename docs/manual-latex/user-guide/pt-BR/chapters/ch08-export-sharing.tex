@@ -56,11 +56,15 @@ A extensão do arquivo de saída define o contêiner: além do WAV, são aceitos
         \texttt{.ogg}, a exportação é recusada em voz alta antes de qualquer byte.
 \end{itemize}
 
+A profundidade de bits é comparada literalmente, então \texttt{32F} ou \texttt{f32} também são recusados; o mesmo erro de digitação falha igual na linha de comando. Uma taxa, profundidade ou duração inutilizável faz a exportação falhar com mensagem e \textbf{nenhum arquivo é gravado} --- nunca um arquivo truncado, nunca uma troca silenciosa para outra profundidade.
+
 MP3 / OGG têm perda: o MP3 aceita apenas as nove taxas
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; um projeto em
 88.2 / 96 / 192 kHz falha sem reamostragem silenciosa; o OGG aceita até 192 kHz.
 A saída com perda não tem semântica de profundidade, dither, BWF ou ADM; a
 profundidade no recibo é só a precisão de entrada do codificador, não um master.
+
+Para esses projetos escolha \texttt{wav} (qualquer taxa do projeto) ou \texttt{ogg} (o Vorbis aceita 1 Hz a 192 kHz).
 
 \subsection{Ler o recibo de exportação}
 

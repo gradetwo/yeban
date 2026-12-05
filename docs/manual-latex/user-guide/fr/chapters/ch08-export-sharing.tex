@@ -51,12 +51,16 @@ L'extension du fichier détermine le conteneur : en plus du WAV, \texttt{.mp3} (
         \texttt{.ogg}, l'export est refusé bruyamment avant tout octet.
 \end{itemize}
 
+La profondeur de bits est comparée littéralement, donc \texttt{32F} ou \texttt{f32} sont aussi refusés ; la même faute échoue à l'identique en ligne de commande. Une fréquence, une profondeur ou une durée inutilisable fait échouer l'export avec un message et \textbf{aucun fichier n'est écrit} : jamais de fichier tronqué, jamais de bascule silencieuse vers une autre profondeur.
+
 MP3 / OGG sont des codecs avec perte : MP3 n'accepte que les neuf taux
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz ; un projet à
 88.2 / 96 / 192 kHz échoue sans rééchantillonnage silencieux ; OGG accepte
 jusqu'à 192 kHz. La sortie avec perte n'a ni profondeur de bits, ni dither, ni
 BWF, ni ADM ; la profondeur du reçu n'est que la précision d'entrée de
 l'encodeur, pas un master.
+
+Pour ces projets, choisissez \texttt{wav} (toute fréquence du projet) ou \texttt{ogg} (Vorbis accepte 1 Hz à 192 kHz).
 
 \subsection{Lire le reçu d'exportation}
 

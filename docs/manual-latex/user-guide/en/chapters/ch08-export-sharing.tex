@@ -51,11 +51,15 @@ The output file suffix selects the container: \texttt{.mp3} (MPEG-1/2 Layer III,
         the export is refused loudly before any byte is written.
 \end{itemize}
 
+Bit depth is compared literally, so \texttt{32F} or \texttt{f32} is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and \textbf{no file is written} --- never a truncated file and never a silent fallback to a different depth.
+
 MP3 / OGG are lossy: MP3 accepts only the nine MPEG rates 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz, so a project at 88.2 / 96 / 192 kHz fails
 instead of being silently resampled; OGG accepts rates up to 192 kHz. Lossy
 output has no bit-depth, dither, BWF or ADM semantics; the receipt's bit depth is
 only the encoder input precision, not a master.
+
+For such projects pick \texttt{wav} (any project rate) or \texttt{ogg} (Vorbis accepts 1 Hz to 192 kHz).
 
 \subsection{Read the export receipt}
 

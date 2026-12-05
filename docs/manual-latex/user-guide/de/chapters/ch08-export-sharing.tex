@@ -56,12 +56,16 @@ Die Dateiendung bestimmt den Container: Neben WAV werden \texttt{.mp3} (MPEG-1/2
         der Export vor dem ersten Byte laut abgelehnt.
 \end{itemize}
 
+Die Bittiefe wird zeichengenau verglichen, deshalb werden auch \texttt{32F} oder \texttt{f32} abgelehnt; derselbe Tippfehler scheitert in der Kommandozeile genauso. Eine unbrauchbare Samplerate, Bittiefe oder Dauer lässt den Export mit einer Meldung scheitern, und es wird \textbf{keine Datei geschrieben} --- weder eine abgeschnittene noch stillschweigend eine andere Tiefe.
+
 MP3 / OGG sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein Projekt mit
 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis
 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder
 ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des
 Encoders, kein Master.
+
+Für solche Projekte \texttt{wav} (jede Projektrate) oder \texttt{ogg} (Vorbis akzeptiert 1 Hz bis 192 kHz) wählen.
 
 \subsection{Die Exportquittung lesen}
 
