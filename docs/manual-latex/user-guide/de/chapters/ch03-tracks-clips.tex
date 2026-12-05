@@ -151,6 +151,20 @@ Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangiera
 
 \screenshot{ch03-clip-matrix}{Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade}
 
+\section{Clip-Loop}
+
+Ein Clip-Loop ist ein Feld, das auf der Platzierung liegt (\texttt{loop\_config}: ein Schalter plus Start- und End-Ticks, relativ zum Platzierungsbeginn). Ist er eingeschaltet und liegt der Bereich strikt innerhalb der Platzierung, wiederholt sich der Inhalt des Bereichs, bis der Rest der Platzierung gefüllt ist; Inhalt vor dem Bereich wird nur einmal gespielt (Auftakt); Noten, die an oder nach dem Bereichsende einsetzen, werden nicht gespielt. Deckt der Bereich die ganze Platzierung ab (Ende gleich oder größer als die Platzierungsdauer), wird nichts zurückgespult und der Clip spielt einmal.
+
+Die Karte »Bereich« im Inspektor bietet unter »Loop-Bereich« drei Eingänge: Der \textbf{Loop-Schalter} schaltet nur um und rät nie einen Bereich — zum Einschalten eines Loops muss bereits ein gültiger Bereich gespeichert sein, sonst meldet der Eingang, dass noch kein gültiger Loop-Bereich existiert, und verweist auf \texttt{:clipedit loop <start> <end>} (nur TUI); \textbf{Erste Hälfte} setzt den Bereich auf \texttt{Range(0, duration/2)} — für einen viertaktigen Clip in 4/4 sind das genau 0--7680 Ticks, und ein Clip kürzer als 2 Ticks wird laut abgelehnt; das \textbf{Schrittweise Start/Ende} verschiebt eine Kante um 960 Ticks pro Klick, und unter 0 Ticks zu gehen wird abgelehnt statt still zu klemmen.
+
+Die drei Eingänge bearbeiten jeweils nur einen Clip: Bei mehreren ausgewählten Clips meldet ein Eingang, man solle »einen einzelnen Clip wählen, um den Loop-Bereich zu bearbeiten«, und tut nichts. Ungültige Bereiche werden ebenso laut gemeldet: Der Start muss kleiner als das Ende sein, und das Ende darf die Platzierungsdauer nicht überschreiten; einen Loop mit ungültigem Bereich einzuschalten wird ebenfalls abgelehnt. Eine Ablehnung nennt immer ihren Grund auf dem Bildschirm; nichts schlägt still fehl.
+
+Clip-Loop und Transport-Loop sind zwei verschiedene Dinge. Der Clip-Loop ist ein Modellfeld: Er reist mit der Projektdatei und dem Undo-Stapel. Der Transport-Loop (Cycle) ist nur Oberflächenzustand (\texttt{cycle\_start/end\_ticks} plus Schalter): Er lässt den Abspielkopf über den Transportbereich wiederholen und wird nie in einen Clip geschrieben. Die Auswahl »aktueller Loop-Bereich« in der Export-Bereichsauswahl meint den Transport-Loop; ist kein Transport-Loop verfügbar, wird der Export-Knopf deaktiviert, statt still auf den ganzen Song zurückzufallen.
+
+Wiederholungen in Wiedergabe und Export werden aus demselben Loop-Expansionsplan gerendert: Noten innerhalb des Bereichs werden bei jedem Durchlauf am Bereichsende geschnitten, und der letzte Durchlauf wird zusätzlich am Platzierungsende geschnitten; Audio wird Durchlauf für Durchlauf gleich erweitert. Was man hört, ist also das, was das exportierte WAV enthält — die Loop-Expansion ist Teil des gerenderten Ergebnisses, kein reiner Wiedergabe-Effekt.
+
+Die Übung am Ende dieses Kapitels nutzt »Erste Hälfte« bereits: Sie setzt den Loop eines viertaktigen Clips auf 0--7680 Ticks.
+
 \subsection{Peak-Normalisierung und Gain-Label des Clips}
 
 Das Kontextmenü eines Clips bietet „Peak normalisieren (-1 dB)“ und „Clip-Verstärkung (dB)“, beides nur für Audioclips. Die Peak-Normalisierung berechnet aus dem gemessenen Peak des Clips (dieselbe Datenquelle wie die gezeichnete Wellenform) eine neue Clip-Verstärkung, sodass der Peak bei -1,0 dBFS landet: Der neue Wert ist die alte Verstärkung plus die dB-Differenz zwischen -1,0 dB und dem Peak (\texttt{new = old + (-1.0 - 20*log10(peak))}). Sie ändert nur die Clip-Verstärkung (der einzige Schreibweg \texttt{Op::SetClipGain}) und berührt die Audiodaten nicht; bei Erfolg meldet der Hinweis Peak und Verstärkungsänderung, zum Beispiel Peak 0,5000, Verstärkung +0,00 → +5,02 dB. Der benachbarte Eintrag „Clip-Verstärkung (dB)“ setzt die Verstärkung direkt aus dem eingegebenen Wert, der endlich sein muss und ein \texttt{dB}-Suffix sowie umgebende Leerzeichen tragen darf.

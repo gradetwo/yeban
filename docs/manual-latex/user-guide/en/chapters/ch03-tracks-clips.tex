@@ -150,6 +150,20 @@ view; F6 returns to the Arrangement view.
 
 \screenshot{ch03-clip-matrix}{The Clip Launch Matrix with cells arranged by track, one cell firing}
 
+\section{Clip Loop}
+
+A clip loop is a field stored on the placement (\texttt{loop\_config}: a switch plus start/end ticks, relative to the placement start). When it is on and the range lies strictly inside the placement, the material inside the range repeats to fill the rest of the placement; material before the range plays once (pickup); notes starting at or after the range end are not played. If the range covers the whole placement (end at or beyond the placement duration), nothing rewinds and the clip plays once.
+
+The inspector's Region card offers three entries under ``Loop Region'': the \textbf{loop switch} only flips the switch and never guesses a range---to turn a loop on you must already have a legal range stored, otherwise the entry reports that no legal loop range exists yet and points you at \texttt{:clipedit loop <start> <end>} (TUI only); \textbf{First half} sets the range to \texttt{Range(0, duration/2)}---for a four-bar clip in 4/4 that is exactly 0--7680 ticks, and a clip shorter than 2 ticks is loudly refused; \textbf{start/end stepping} moves one edge by 960 ticks per click, and stepping below 0 ticks is refused instead of silently clamped.
+
+The three entries edit one clip at a time: with several clips selected, an entry reports ``select a single clip to edit the loop range'' and does nothing. Illegal ranges are reported just as loudly: the start must be smaller than the end, and the end must not exceed the placement duration; turning a loop on with an illegal range is refused too. A refusal always states its reason on screen; nothing fails silently.
+
+A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop (cycle) is only interface state (\texttt{cycle\_start/end\_ticks} plus a switch): it makes the playhead repeat over the transport range and is never written into a clip. The ``current loop range'' choice in the export range picker refers to the transport loop; when no transport loop is available the export button is disabled instead of silently falling back to the full song.
+
+Repeats in playback and in export are rendered from the same loop-expansion plan: notes inside the range are cut at the range end on every pass, and the last pass is cut again at the placement end; audio is expanded pass by pass the same way. What you hear is therefore what the exported WAV contains---the loop expansion is part of the rendered result, not a playback-only effect.
+
+The exercise at the end of this chapter already uses ``First half'': it sets a four-bar clip's loop to 0--7680 ticks.
+
 \subsection{Clip Peak Normalization and the Gain Label}
 
 The clip context menu offers ``Normalize peak (-1 dB)'' and ``Clip gain (dB)'', both audio-only. Peak normalization computes a new clip gain from the clip's measured peak (the same data source as the drawn waveform) so the peak lands at -1.0 dBFS: the new value is the old gain plus the dB difference between -1.0 dB and the peak (\texttt{new = old + (-1.0 - 20*log10(peak))}). It only changes the clip gain (the single write path \texttt{Op::SetClipGain}) and never touches the audio itself; on success the toast reports the peak and the gain change, for example peak 0.5000, gain +0.00 → +5.02 dB. The sibling entry ``Clip gain (dB)'' sets the gain directly from the typed value, which must be a finite number and may carry a \texttt{dB} suffix and surrounding whitespace.

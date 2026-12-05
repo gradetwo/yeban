@@ -151,6 +151,20 @@ cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
 
 \screenshot{ch03-clip-matrix}{La matriz de lanzamiento de clips con las celdas dispuestas por pista, una celda disparando}
 
+\section{Bucle de clip}
+
+El bucle de un clip es un campo guardado en la colocación (\texttt{loop\_config}: un interruptor más los ticks de inicio y fin, relativos al inicio de la colocación). Cuando está activo y el rango queda estrictamente dentro de la colocación, el contenido del rango se repite hasta rellenar el resto de la colocación; el contenido anterior al rango suena una sola vez (anacrusa); las notas que empiezan en el fin del rango o después no suenan. Si el rango cubre toda la colocación (fin igual o mayor que la duración de la colocación), nada retrocede y el clip suena una sola vez.
+
+La tarjeta «Región» del inspector ofrece tres entradas bajo «Región de bucle»: el \textbf{interruptor de bucle} solo conmuta el interruptor y nunca adivina un rango — para activar un bucle debe existir ya un rango válido guardado; de lo contrario la entrada informa de que aún no existe ningún rango de bucle válido y remite a \texttt{:clipedit loop <start> <end>} (solo TUI); \textbf{Primera mitad} fija el rango en \texttt{Range(0, duration/2)} — para un clip de cuatro compases en 4/4 son exactamente 0--7680 ticks, y un clip de menos de 2 ticks se rechaza ruidosamente; el \textbf{paso inicio/fin} mueve un borde 960 ticks por clic, y bajar de 0 ticks se rechaza en lugar de limitarse en silencio.
+
+Las tres entradas editan un solo clip cada vez: con varios clips seleccionados, una entrada informa de que hay que «seleccionar un solo clip para editar la región de bucle» y no hace nada. Los rangos ilegales se informan igual de ruidosamente: el inicio debe ser menor que el fin, y el fin no debe superar la duración de la colocación; activar un bucle con un rango ilegal también se rechaza. Un rechazo siempre muestra su motivo en pantalla; nada falla en silencio.
+
+El bucle de clip y el bucle de transporte son dos cosas distintas. El bucle de clip es un campo del modelo: viaja con el archivo de proyecto y la pila de deshacer. El bucle de transporte (cycle) es solo estado de interfaz (\texttt{cycle\_start/end\_ticks} más un interruptor): hace que el cabezal de reproducción repita sobre el rango de transporte y nunca se escribe en un clip. La opción «región de bucle actual» del selector de rango de exportación se refiere al bucle de transporte; cuando no hay bucle de transporte disponible, el botón de exportación se desactiva en lugar de recaer en silencio sobre toda la canción.
+
+Las repeticiones en reproducción y en exportación se renderizan a partir del mismo plan de expansión de bucle: las notas dentro del rango se cortan al final del rango en cada pasada, y la última pasada se corta de nuevo al final de la colocación; el audio se expande pasada a pasada de la misma manera. Lo que se oye es, por tanto, lo que contiene el WAV exportado — la expansión del bucle forma parte del resultado renderizado, no es un efecto solo de reproducción.
+
+El ejercicio al final de este capítulo ya usa «Primera mitad»: fija el bucle de un clip de cuatro compases en 0--7680 ticks.
+
 \subsection{Normalización de pico del clip y etiqueta de ganancia}
 
 El menú contextual del clip ofrece «Normalizar pico (-1 dB)» y «Ganancia del clip (dB)», solo para clips de audio. La normalización de pico calcula una nueva ganancia del clip a partir del pico medido del clip (la misma fuente de datos que la forma de onda dibujada) para que el pico quede en -1,0 dBFS: el nuevo valor es la ganancia anterior más la diferencia en dB entre -1,0 dB y el pico (\texttt{new = old + (-1.0 - 20*log10(peak))}). Solo cambia la ganancia del clip (la única ruta de escritura, \texttt{Op::SetClipGain}) y nunca toca el audio en sí; si tiene éxito, el aviso informa el pico y el cambio de ganancia, por ejemplo pico 0,5000, ganancia +0,00 → +5,02 dB. La entrada vecina «Ganancia del clip (dB)» fija la ganancia directamente desde el valor escrito, que debe ser un número finito y puede llevar el sufijo \texttt{dB} y espacios en blanco alrededor.

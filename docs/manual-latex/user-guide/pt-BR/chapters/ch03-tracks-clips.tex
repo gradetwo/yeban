@@ -148,6 +148,20 @@ de Arranjo.
 
 \screenshot{ch03-clip-matrix}{A Matriz de Disparo de Clips com as células organizadas por faixa, uma célula disparando}
 
+\section{Loop de clipe}
+
+O loop de um clipe é um campo guardado no posicionamento (\texttt{loop\_config}: um interruptor mais os ticks de início e fim, relativos ao início do posicionamento). Quando está ligado e o intervalo fica estritamente dentro do posicionamento, o conteúdo do intervalo se repete até preencher o restante do posicionamento; o conteúdo anterior ao intervalo toca uma única vez (pickup); notas que começam no fim do intervalo ou depois não tocam. Se o intervalo cobre todo o posicionamento (fim igual ou maior que a duração do posicionamento), nada retrocede e o clipe toca uma única vez.
+
+O cartão «Região» do inspetor oferece três entradas sob «Região de loop»: o \textbf{interruptor de loop} apenas alterna o interruptor e nunca adivinha um intervalo — para ligar um loop é preciso já haver um intervalo válido guardado; caso contrário, a entrada informa que ainda não existe nenhum intervalo de loop válido e aponta para \texttt{:clipedit loop <start> <end>} (somente TUI); \textbf{Primeira metade} define o intervalo como \texttt{Range(0, duration/2)} — para um clipe de quatro compassos em 4/4 são exatamente 0--7680 ticks, e um clipe com menos de 2 ticks é recusado ruidosamente; o \textbf{passo início/fim} move uma borda 960 ticks por clique, e descer abaixo de 0 ticks é recusado em vez de ser limitado em silêncio.
+
+As três entradas editam um único clipe por vez: com vários clipes selecionados, uma entrada informa que é preciso «selecionar um único clipe para editar a região de loop» e não faz nada. Intervalos ilegais são informados com a mesma clareza: o início deve ser menor que o fim, e o fim não deve exceder a duração do posicionamento; ligar um loop com um intervalo ilegal também é recusado. Uma recusa sempre mostra seu motivo na tela; nada falha em silêncio.
+
+O loop de clipe e o loop de transporte são duas coisas diferentes. O loop de clipe é um campo do modelo: viaja com o arquivo de projeto e a pilha de desfazer. O loop de transporte (cycle) é apenas estado de interface (\texttt{cycle\_start/end\_ticks} mais um interruptor): faz o cabeçote de reprodução repetir sobre o intervalo de transporte e nunca é gravado em um clipe. A opção «região de loop atual» no seletor de intervalo de exportação refere-se ao loop de transporte; quando não há loop de transporte disponível, o botão de exportação é desativado em vez de recair silenciosamente sobre a música inteira.
+
+As repetições na reprodução e na exportação são renderizadas a partir do mesmo plano de expansão de loop: as notas dentro do intervalo são cortadas no fim do intervalo em cada passada, e a última passada é cortada novamente no fim do posicionamento; o áudio é expandido passada a passada da mesma forma. O que se ouve é, portanto, o que o WAV exportado contém — a expansão do loop faz parte do resultado renderizado, não é um efeito apenas de reprodução.
+
+O exercício no fim deste capítulo já usa «Primeira metade»: ele define o loop de um clipe de quatro compassos como 0--7680 ticks.
+
 \subsection{Normalização de pico do clipe e rótulo de ganho}
 
 O menu de contexto do clipe oferece «Normalizar pico (-1 dB)» e «Ganho do clipe (dB)», ambos só para clipes de áudio. A normalização de pico calcula um novo ganho de clipe a partir do pico medido do clipe (a mesma fonte de dados da forma de onda desenhada) para que o pico caia em -1,0 dBFS: o novo valor é o ganho anterior mais a diferença em dB entre -1,0 dB e o pico (\texttt{new = old + (-1.0 - 20*log10(peak))}). Ela só muda o ganho do clipe (o único caminho de escrita, \texttt{Op::SetClipGain}) e nunca toca o áudio em si; em caso de sucesso, a notificação informa o pico e a mudança de ganho, por exemplo pico 0,5000, ganho +0,00 → +5,02 dB. A entrada vizinha «Ganho do clipe (dB)» define o ganho diretamente a partir do valor digitado, que deve ser um número finito e pode trazer o sufixo \texttt{dB} e espaços em branco ao redor.
