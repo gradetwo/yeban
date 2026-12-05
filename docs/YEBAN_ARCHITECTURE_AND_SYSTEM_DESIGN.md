@@ -814,6 +814,14 @@ yeban/
 1. **[ARCH-REC-001] 音频录制与前置延迟补偿（口径更正 T-FIX-2005544）**：点击录音 Arm 按钮**只标记待录目标**——提交 `Op::SetTrackArmed`、发布轨 Arm 态并出回执，不打开输入工厂、不建录音环、不启动 PCM 捕获（`host::toggle_track_arm`）。真正打开输入流并建无锁环捕获的是**走带录音键**（`Recorder::start_with_factory(plan.path, plan.options, factory, 预备拍)`）：它建环、后台线程从源拉块、`push_block` → `RecordDrain` → 落盘。Arm 与录音键是两条分开的回调路径；把开流职责放到 Arm 路径是错误理解。录音停止后的物理延迟补偿由录音键那条路径依据实测输入延迟与缓冲大小处理；
 2. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
 
+### 10.1.1 输入监听（input-monitor）引擎模块与两处「默认禁用」的区分
+
+- **模块存在、默认全关**（`crates/yeban-engine/src/input_monitor.rs:117-147`）：`InputMonitorControls` 是跨线程共享的原子开关态（`enabled` / `armed` / `gain` / `device_lost`），与 `mixer::MonitorControls` 同一条镜面纪律——宿主在构造期克隆，控制线程写、实时线程读。`Default` 是**手写**实现（`:134-147`）：`enabled=false`、`armed=false`、`gain=1.0`（unity；以 `f32::to_bits` 存进 `AtomicU32`，零值 0.0 是静音，不能 derive）、`device_lost=false`；未开启时渲染路径与「没有这个模块」逐位相同。
+- **只在「开＋已武装＋未丢设备」时推帧**（`:260-263`）：`InputMonitorRuntime::push` 先 `snapshot()` 一次，`!enabled || !armed || lost` 任一成立即返回 0，一个样本都不推；三者齐备才把帧块无锁推进抽头（零分配、零锁、零日志，红线 7）。
+- **监听声不进导出**（`:25-32`）：抽头在 `process_quantum` 的 `!monitor_bypass` 块里、`band_solo` 之后、`apply_monitor_bus` / `apply_monitor` 之前混入，因此 DIM / MONO / SIDE 与总线 trim 同样作用于监听信号；离线渲染（`EngineHost::render_into`）置 `monitor_bypass`（`crates/yeban-app/src/engine_host.rs:4520-4527`）⇒ 整段被跳过 ⇒ 监听声**不进导出**。
+- **尖端尚无 UI 入口（不得写成已存在的开关）**：`crates/yeban-app/src/engine_host.rs:3702` 的 `set_input_monitor_enabled` 是全仓**唯一**一处该名字的定义，`crates/` 内**没有任何生产调用者**（全仓 `git grep set_input_monitor_enabled` 只命中这一行定义）；`input_monitor_controls()`（`:3623`）与增益写入入口（`:3711`）同样只是待接线的宿主侧 API。所以当前 GUI / CLI / MCP 都没有「开启轨道输入监听」的操作入口，本规范不得声称界面上有该开关。
+- **与 §7.1 的「网络监听服务默认禁用」互不相干**：本文件 §7.1（`:617`）写的 **(OFF by default)** 指 `yeban-mcp` 的 **Streamable HTTP 网络监听**——不加 `--enable-mcp` 就不监听端口，属进程级网络安全基线；本节讲的是**轨道输入信号**混进主总线监听通路（monitor bus）。两者名字里都带「监听」，但对象、开关和默认值互不相关，⛔ 不得互相引用充当对方「已默认关闭」的证据。
+
 ### 10.2 采样率自适应重采样（自研多相 sinc）
 - **[ARCH-DSP-002] 高精多相重采样**：当用户声卡工作在 44.1kHz / 96kHz 而工程设定为 48kHz 时，实时通路以自研 `RateConverter` 多相窗化 sinc（Blackman 窗、逐相位行归一化保证直流精确，相位步长用约分后的 `in_rate / out_rate` 精确有理数累加保证长跑零漂移）在输入输出端自动完成重采样，消除音调失真；该实现的状态与缓冲在打开设备时预分配、推进时只做定长乘加，以满足回调稳态零分配 / 零锁 / 零 I/O 契约（红线 7 / `MUST-GATE-001`），故不引入流式重采样依赖。高精 `rubato` sinc 仅用于离线解码腿 `yeban-decode`，不参与实时通路。
 
