@@ -665,6 +665,8 @@ export component ArrangementViewport inherits Rectangle {
     /// y = Flickable 内容帧，与 `track-ys` 同帧；未归一化）+ 加选标志。
     /// 界面只做坐标帧换算，命中判定在宿主。
     callback clip-marquee-select(length, length, length, length, bool, bool);
+    // T-FIX-2005434：空白画布按下 → 请求主窗口把焦点交回 key-handler。
+    callback request-focus-shortcut-layer();
 
     background: Theme.bg-canvas;
     clip: true;
@@ -1166,6 +1168,9 @@ export component ArrangementViewport inherits Rectangle {
                                         root.cancel-track-rename();
                                     }
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        // T-FIX-2005434：点在空白画布上取回键盘焦点，
+                                        // 否则后续 Ctrl+Z / Ctrl+Y 落不到 key-handler。
+                                        root.request-focus-shortcut-layer();
                                         root.hover-lane-x = self.mouse-x;
                                         root.hover-lane-active = true;
                                         root.ruler-seek(self.mouse-x);

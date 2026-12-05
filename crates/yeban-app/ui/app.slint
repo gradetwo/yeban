@@ -432,6 +432,9 @@ export component MainWindow inherits Window {
     callback track-toggle-arm(int);
     callback track-volume-changed(int, float);
     callback track-add-requested();
+    // T-FIX-2005434：画布点击后把键盘焦点交回快捷键层（key-handler），
+    // 否则指针交互后 Ctrl+Z / Ctrl+Y 到不了宿主。
+    callback request-focus-shortcut-layer();
     // T-FIX-2005342：空态拖放导入（data-transfer 原样上抛宿主从 file_paths 分派）。
     callback drop-files(data-transfer);
     callback clip-trigger(int, int);
@@ -1964,8 +1967,9 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("编辑");
-            MenuItem { title: @tr("撤销上一步 (Cmd/Ctrl+Z)"); activated => { root.command-execute("undo-step"); } }
-            MenuItem { title: @tr("重做 (Cmd/Ctrl+Shift+Z)"); activated => { root.command-execute("redo-step"); } }
+            // T-FIX-2005434：菜单项可用态直接读宿主按撤销栈投影的 undo-can-*，⛔ 不另存历史状态。
+            MenuItem { title: @tr("撤销上一步 (Cmd/Ctrl+Z)"); enabled: root.undo-can-undo; activated => { root.command-execute("undo-step"); } }
+            MenuItem { title: @tr("重做 (Cmd/Ctrl+Shift+Z)"); enabled: root.undo-can-redo; activated => { root.command-execute("redo-step"); } }
             MenuItem { title: @tr("编曲版本时光机 (Undo Tree)..."); activated => { root.command-execute("toggle-undo-tree"); } }
             MenuSeparator {}
             // 片段／音符剪贴板（T-FIX-972）：菜单文案、可用态与实际对象同步。
@@ -3014,6 +3018,7 @@ export component MainWindow inherits Window {
                     toggle-solo(t-id) => { root.track-toggle-solo(t-id); }
                     toggle-arm(t-id) => { root.track-toggle-arm(t-id); }
                     add-track() => { root.track-add-requested(); }
+                    request-focus-shortcut-layer() => { root.focus-shortcut-layer(); }
                     drop-files(data) => { root.drop-files(data); }
                     audition-chord(name) => { root.chord-audition(name); }
                     ruler-seek(pos) => { root.ruler-seek(pos); }
