@@ -54,7 +54,11 @@ DESIGN = [
     # T-FIX-2005451：472 -> 520。T-FIX-2005100 的缓冲档位选择器与 T-FIX-2005295
     # 的输入延迟手填把底部内容推到 y=508（文件内 659 行有同一读数）⇒ 旧 cap 472
     # 会裁掉状态行；小视口仍由 root.height - inset*2 收缩保护，故上调契约上限。
-    ("dialogs/audio_settings_dialog.slint", 560, 520),
+    # T-FIX-2006215：520 -> 604。1e7742be（T-FIX-2005424）的采样率区段（选择器
+    # y=242、读数 y=274、不一致提示 y=292）把状态行及下方整组下推 84px，说明行
+    # 落在 y=508、底边 508+84=592 ⇒ 旧 cap 520 会裁掉说明行 72px；小视口仍由
+    # root.height - inset*2 收缩保护，故上调契约上限。
+    ("dialogs/audio_settings_dialog.slint", 560, 604),
     ("dialogs/humanize_dialog.slint", 560, 460),
     ("dialogs/save_as_template.slint", 560, 400),
     ("dialogs/export_wav_dialog.slint", 560, 440),
