@@ -14,7 +14,7 @@
 
 | 报告条目 | 落点 | 规范 ID | 判据 |
 | :--- | :--- | :--- | :--- |
-| `U-05` 段落卡片只显示、不可点 | `ui/workspace/arrangement_view.slint`（卡片 `accessible-action-default` + 零像素 `TouchArea` → `section-seek(index)`）、`ui/app.slint`（透传）、`src/host.rs`（`wire_section_seek`：查 `view.sections[index].start_tick` → `commit_seek`）、`src/main.rs`（装配一次） | `UI-NOTE-002` `UI-A11Y-003` `UI-TEST-001` `MODEL-ISO-001` | `tests/arrangement_section_seek.rs`：① 真实指针点 `section-{i}-card` ⇒ 引擎位置 == 该段 `start_tick`、日志末尾 `SeekTicks`；② 无障碍默认动作同落点。⚠ 卡片**不选中**、不改工程（定位 = 会话运行态） |
+| `U-05` 段落卡片只显示、不可点（活树：`ui/arrangement.slint`） | 活树卡片 `section-{i}-card` 只显示，带内 `TouchArea` / `clicked` / `accessible-action-default` 计数为 0；`ui/app.slint` 仅声明 `section-seek`，`src/host.rs` 的 `wire_section_seek` 虽已接线但活树无调用者（唯一调用在死文件 `ui/workspace/arrangement_view.slint`）。指针定位走标尺：`ruler-hit` → `ruler-seek` → `src/host.rs::ruler_seek_tick`，吸附到小节线 | `UI-NOTE-002` `UI-A11Y-003` `UI-TEST-001` `MODEL-ISO-001` | 按活树登记：点段落卡片**什么都不做**（不定位、不选中、不改工程）；标尺点击定位且吸附小节边界，小节内起点无法精确到达。`tests/arrangement_section_seek.rs` 卷首已改口「章节卡片已死」，其指针判据改走标尺带 / 直调回调 |
 | `U-07 R1` 线间点击不吸附 | `src/host.rs` `ruler_seek_tick`：`px → tick → bridge::snap_tick(tick, bar_length_ticks) → min(span)` | `UI-NOTE-002` | `tests/arrangement_ruler_seek.rs` ⑦ + 纯函数（吸附 / 平局向更晚） |
 | `U-07 R2` 屏读 / 键盘无"第 N 小节" | `arrangement_view.slint`：标尺 `accessible-role: slider` + `increment/decrement/set-value`；`src/host.rs` `ruler_step_tick` / `ruler_bar_tick` | `UI-A11Y-003` | ⑨ + 纯函数（±1 小节夹紧 / 1 起的第 N 小节 / 非数字零命令） |
 | `U-07 R3` 拖动不定位 | `arrangement_view.slint`：`TouchArea.moved` 与 `down` 落同一条 `ruler-seek` | `UI-NOTE-002` | ⑧（按下 + 移动 + 松手 ⇒ 日志恰加两条） |
@@ -227,7 +227,7 @@ macos / windows）的 `clippy (-D warnings)` 步骤报 4 个
 
 | 报告缺口 | 现状 | 现读出处（符号级） |
 | :--- | :--- | :--- |
-| **U-05** 段落卡片不可点 | **已闭合** | `host::wire_section_seek` 注册 `on_section_seek`（⇒ `commit_seek(.., "section-seek")`），产品路径 `main.rs` 与无头路径 `live_surface.rs` 各调一次 |
+| **U-05** 段落卡片不可点 | **按活树登记（卡片点击未闭合）** | `host::wire_section_seek` 只注册回调、活树无调用者；卡片点击不定位，唯一指针入口是标尺点击（吸附小节边界） |
 | **U-07** 标尺定位三残缺 | **已闭合** | `wire_ruler_seek` 三条臂：`on_ruler_seek`（点击自由定位，`ruler_seek_tick` 带 `bar` 参数）、`on_ruler_seek_bar`（"定位到第 N 小节"，补 R2 键盘/屏读入口）、`ruler_step_tick`（相邻小节步进，补 R3）；R1 的"线间点击"保留自由定位，小节精确导航改由后两条臂承担（既有设计选择，非本票新造） |
 | **U-11** Esc 不关抽屉 | **已闭合** | `host.rs` `Action::Cancel` 臂：`if ui.get_ai_drawer_open() { ui.invoke_toggle_ai_drawer(); return true; }`，注释逐字点名 `U-11`；与走带按钮 / `Cmd/Ctrl+Alt+A` 共用 `toggle-ai-drawer` 单写者 ⇒ 键盘/鼠标/屏读不分叉 |
 | **U-16** 运行时无打开入口 | **已闭合** | `host::wire_open_project` + `PortOpenProject: OpenProjectRuntime`，`input.rs` 的 `Cmd/Ctrl+O => Action::OpenProject` ⇒ `ui.invoke_open_project()`（第 ⑩ 票落地的运行时打开切片） |
@@ -249,7 +249,7 @@ U-09/U-10（抽屉行间键盘移动 / "放弃"快捷键 —— 已登记 `ADR-0
 | **U-13** | **卡人类裁决** | "三个画了但无动作的控件"——这三个控件**该做什么**是产品决策（`ADR-0052` / `HD-72` 未决）⇒ ⛔ 不接线，等裁决 |
 | **§7 混音第 14 条以后通道可达** | **已闭合（本线）** | `line/mixer-horizontal-scroll`（落地 `4c0d3153`）给了通道条的宿主横向偏移 ⇒ 后段通道可滚入视口；判据 `scrolling_to_the_end_clamps_and_reveals_the_last_strip_and_the_panels` 在 run `41250324373` 绿 |
 | **§10 第 8 条以后轨道行可达** | **已闭合（本线）** | `line/arrangement-scroll`（落地 `fec6bd1b`）行区 `Flickable` 纵向滚动；判据 `…reveals_the_last_row` 在 run `41250318956` 绿 |
-| **§10 Intro 以外段落卡片可达** | **已闭合** | `wire_section_seek`（同 §11 U-05）：卡片点击 ⇒ 定位段起点，配合编排行区滚动可达后段卡片 |
+| **§10 Intro 以外段落卡片可达** | **按活树登记（只读可达）** | 段落带只显示；卡片点击不定位；定位走标尺吸附，小节内起点无法精确到达 |
 | **§10 Session / 钢琴卷帘标尺点击** | **口径为「单标尺覆盖」** | 现读：`console/piano_roll.slint` 与 `workspace/session_view.slint` **各自都没有独立标尺** ⇒ 报告那两条"仍未验证"由编曲**唯一标尺**（`wire_ruler_seek`）覆盖，不是漏接线 |
 
 ⇒ 报告**全部**非 MCP UI 项现读完毕：**可复现功能缺口全部已落地**，**余下全部卡人类裁决**（U-09/U-10/U-12/U-13、N-UI-2）或属**非功能措辞**（U-08）。自主可做的 UI 功能切片 = **零**，与集成者在 `handover-latest.md` 记的"自主可做的下一批 = 零"一致。

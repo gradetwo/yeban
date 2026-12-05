@@ -315,6 +315,13 @@ pub struct YebanProjectV1 {
     pub assets: BTreeMap<AssetHash, AssetMetadata>,  // [MODEL-AST-003]
 }
 
+段落（`SectionV3`）随工程持久化，但当前创建、改名与删除只有 MCP 写侧
+（`yeban\_propose\_section` / `yeban\_edit\_notes` → `Op::SetSection` / `Op::RemoveSection`），
+图形界面没有直接入口，只能合并外部提案。段落卡片在编曲区为只读显示，点击不触发定位；
+唯一的指针定位入口是标尺点击（`ruler_seek_tick`，吸附小节边界），小节内起点无法精确到达。
+全曲总览面板中的段落点击是「期望等级」循环（会话态，None → 1 → … → 5 → None），不定位、
+不设循环、不写工程。走带菜单的「跳转到循环起点」把播放头移到循环区间起点。
+
 
 // ... (ProjectMetadata, ProjectAudioConfig, BitDepth, PanLaw, TransportConfig,
 //      TempoPoint, MeterPoint, CurveType, TrackV3, MonitoringMode, TrackKind,
