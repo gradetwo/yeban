@@ -2399,9 +2399,6 @@ msgstr "Painel de macros, {} macros"
 msgid "  ·  工厂"
 msgstr "  ·  Fábrica"
 
-msgid "  ·  用户"
-msgstr "  ·  Usuário"
-
 # --- dialogs/plugin_panel.slint (T-FIX-83, T-FIX-156 rework) ---
 msgid "+ 插件与 ARA…"
 msgstr "+ Plug-in e ARA…"
@@ -2831,9 +2828,6 @@ msgstr "Ignorado"
 msgid "已启用"
 msgstr "Ativo"
 
-
-msgid "小节 / 拍"
-msgstr "Compasso / Tempo"
 
 msgid "调性 / 音阶"
 msgstr "Tonalidade / Escala"

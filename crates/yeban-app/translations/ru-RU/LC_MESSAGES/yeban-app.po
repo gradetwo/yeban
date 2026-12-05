@@ -2399,9 +2399,6 @@ msgstr "Панель макросов, {} макросов"
 msgid "  ·  工厂"
 msgstr "  ·  Заводской"
 
-msgid "  ·  用户"
-msgstr "  ·  Пользовательский"
-
 # --- dialogs/plugin_panel.slint (T-FIX-83, T-FIX-156 rework) ---
 msgid "+ 插件与 ARA…"
 msgstr "+ Плагин и ARA…"
@@ -2831,9 +2828,6 @@ msgstr "Обход"
 msgid "已启用"
 msgstr "Активно"
 
-
-msgid "小节 / 拍"
-msgstr "Такт / Доля"
 
 msgid "调性 / 音阶"
 msgstr "Тональность / Гамма"

@@ -2399,9 +2399,6 @@ msgstr "매크로 패널, 매크로 {}개"
 msgid "  ·  工厂"
 msgstr "  ·  공장"
 
-msgid "  ·  用户"
-msgstr "  ·  사용자"
-
 # --- dialogs/plugin_panel.slint (T-FIX-83, T-FIX-156 rework) ---
 msgid "+ 插件与 ARA…"
 msgstr "+ 플러그인 & ARA…"
@@ -2831,9 +2828,6 @@ msgstr "바이패스됨"
 msgid "已启用"
 msgstr "활성"
 
-
-msgid "小节 / 拍"
-msgstr "마디 / 박"
 
 msgid "调性 / 音阶"
 msgstr "조 / 스케일"

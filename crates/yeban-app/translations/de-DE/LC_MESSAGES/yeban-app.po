@@ -2399,9 +2399,6 @@ msgstr "Makrobereich, {} Makros"
 msgid "  ·  工厂"
 msgstr "  ·  Werks-Preset"
 
-msgid "  ·  用户"
-msgstr "  ·  Benutzer"
-
 # --- dialogs/plugin_panel.slint (T-FIX-83, T-FIX-156 rework) ---
 msgid "+ 插件与 ARA…"
 msgstr "+ Plug-in & ARA…"
@@ -2831,9 +2828,6 @@ msgstr "Umgehung"
 msgid "已启用"
 msgstr "Aktiv"
 
-
-msgid "小节 / 拍"
-msgstr "Takt / Beat"
 
 msgid "调性 / 音阶"
 msgstr "Tonart / Tonleiter"

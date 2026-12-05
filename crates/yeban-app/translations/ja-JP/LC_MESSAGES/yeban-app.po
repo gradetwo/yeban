@@ -2399,9 +2399,6 @@ msgstr "マクロパネル、{} 個のマクロ"
 msgid "  ·  工厂"
 msgstr "  ·  ファクトリ"
 
-msgid "  ·  用户"
-msgstr "  ·  ユーザー"
-
 # --- dialogs/plugin_panel.slint (T-FIX-83, T-FIX-156 rework) ---
 msgid "+ 插件与 ARA…"
 msgstr "+ プラグイン & ARA…"
@@ -2831,9 +2828,6 @@ msgstr "バイパス中"
 msgid "已启用"
 msgstr "有効"
 
-
-msgid "小节 / 拍"
-msgstr "小節 / 拍"
 
 msgid "调性 / 音阶"
 msgstr "調 / スケール"
