@@ -24,6 +24,12 @@ Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est
 
 \screenshot{ch07-mixer-console}{La console de mixage en entier, avec les tranches de console, les faders, mute/solo et le bus principal}
 
+\subsection{Lecture et gestes du panoramique}
+
+La lecture de panoramique affiche toujours \texttt{PAN} suivi d'une valeur : \texttt{PAN C} au centre, \texttt{PAN L50} à 50~\% à gauche, \texttt{PAN R100} à fond à droite. La résolution est de 1~\% et la troncature se fait vers zéro : $-505$ affiche \texttt{L50}. Un écart inférieur à 1~\% affiche quand même sa direction, \texttt{L0} ou \texttt{R0}, sans zone morte.
+
+Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; la lecture de panoramique du master accepte le même glissement et le même double-clic.
+
 \subsection{Chaîne d'appareils : instruments d'abord, effets après}
 
 Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre est celui du flux du signal. L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.

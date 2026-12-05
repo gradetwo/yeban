@@ -30,6 +30,12 @@ Mixer, então mudanças em qualquer um dos lugares concordam.
 
 \screenshot{ch07-mixer-console}{O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus}
 
+\subsection{Leitura e gestos de pan}
+
+A leitura de pan sempre mostra \texttt{PAN} mais um valor: \texttt{PAN C} centralizado, \texttt{PAN L50} 50~\% à esquerda, \texttt{PAN R100} no máximo à direita. Tem resolução de 1~\% e trunca em direção a zero: $-505$ mostra \texttt{L50}. Um desvio abaixo de 1~\% ainda mostra a direção, \texttt{L0} ou \texttt{R0}, sem zona morta.
+
+Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (\texttt{PAN C}); a leitura de pan do master aceita o mesmo arrasto e o mesmo clique duplo.
+
 \subsection{Cadeia de dispositivos: instrumentos primeiro, efeitos depois}
 
 Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem

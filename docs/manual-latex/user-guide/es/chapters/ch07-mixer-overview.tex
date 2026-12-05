@@ -31,6 +31,12 @@ de los dos lados coinciden.
 
 \screenshot{ch07-mixer-console}{La consola del mezclador completa, con las tiras de canal, los faders, silencio/solo y el bus maestro etiquetados}
 
+\subsection{Lectura y gestos de panorama}
+
+La lectura de panorama siempre muestra \texttt{PAN} más un valor: \texttt{PAN C} centrado, \texttt{PAN L50} 50~\% a la izquierda, \texttt{PAN R100} a tope a la derecha. Tiene resolución del 1~\% y trunca hacia cero: $-505$ muestra \texttt{L50}. Un desvío inferior al 1~\% sigue mostrando su dirección, \texttt{L0} o \texttt{R0}, sin zona muerta.
+
+Arrastra horizontalmente sobre la lectura de panorama del canal: 36 px recorren toda la gama de izquierda a derecha; hacia la derecha aumenta y hacia la izquierda disminuye, con topes en los extremos. Haz doble clic en esa zona para centrar la pista (\texttt{PAN C}); la lectura de panorama del master admite el mismo arrastre y doble clic.
+
 \subsection{Cadena de dispositivos: primero los instrumentos, después los efectos}
 
 Cada pista tiene una cadena de dispositivos: primero los instrumentos, después los

@@ -29,6 +29,12 @@ the mixer, so changes in either place agree.
 
 \screenshot{ch07-mixer-console}{The mixer console in full, labelling channel strips, faders, mute/solo and the master bus}
 
+\subsection{Pan readout and gestures}
+
+The pan readout is always \texttt{PAN} plus a value: \texttt{PAN C} centred, \texttt{PAN L50} 50\% left, \texttt{PAN R100} full right. It has 1\% resolution and truncates toward zero: $-505$ reads \texttt{L50}. An offset below 1\% still shows its direction, \texttt{L0} or \texttt{R0}, with no dead zone.
+
+Drag horizontally on the channel-strip pan readout to change pan: 36 px spans full left to full right; dragging right increases and left decreases, clamped at the ends. Double-click that readout area to centre the track (\texttt{PAN C}); the master pan readout supports the same drag and double-click reset.
+
 \subsection{Device chain: instruments first, effects after}
 
 Each track has a device chain: instruments first, effects after, and the order is the
