@@ -5498,6 +5498,20 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "preset-save-scope-track",
+            ElementKind::Button,
+            "dialogs/preset_library.slint",
+            "整轨快照",
+            false,
+        );
+        registry.add(
+            "preset-save-scope-instrument",
+            ElementKind::Button,
+            "dialogs/preset_library.slint",
+            "乐器调优",
+            false,
+        );
+        registry.add(
             "preset-library-list",
             ElementKind::List,
             "dialogs/preset_library.slint",

@@ -30654,7 +30654,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_save = port.clone();
         let generation = std::sync::Arc::clone(&generation);
-        ui.on_preset_save(move |name, scope| {
+        ui.on_preset_save(move |name, _scope| {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
