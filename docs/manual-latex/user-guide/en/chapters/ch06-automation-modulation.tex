@@ -12,8 +12,7 @@
 
 
 
-Automation lets parameters change over time: draw a curve, or record your movements
-while playing back. This chapter covers showing lanes, what the four write modes mean,
+Automation lets parameters change over time: draw a curve, or write a single point while playing back (Touch writes one point on release). This chapter covers showing lanes, what the four write modes mean,
 and the real boundary of modulation in the current build.
 
 \section{Automation Curves and Write Modes}
@@ -103,7 +102,7 @@ An automation lane binds to a specific parameter on a specific track, and the ta
 \subsection{The real LFO boundary}
 
 Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator): one
-shared by all voices, evaluated per block, with selectable waveforms; and it \textbf{is wired into the synthesizer's modulation inputs}, through four device parameters: \texttt{lfo\_wave} (waveform), \texttt{lfo\_rate\_hz} (rate, default 5.0\,Hz), \texttt{lfo\_depth} (depth, default 0.0, i.e.\ off) and \texttt{lfo\_target} (target). There are three targets: \texttt{Pitch} (vibrato, depth in cents, 0--1200), \texttt{Amplitude} (tremolo) and \texttt{Cutoff} (filter wobble); the LFO is active while depth is greater than 0. There is no dedicated LFO knob in the GUI — set these four device parameters instead.
+shared by all voices, evaluated per block, with selectable waveforms; and it \textbf{is wired into the synthesizer's modulation inputs}, through four device parameters: \texttt{lfo\_wave} (waveform), \texttt{lfo\_rate\_hz} (rate, default 5.0\,Hz), \texttt{lfo\_depth} (depth, default 0.0, i.e.\ off) and \texttt{lfo\_target} (target). There are three targets: \texttt{Pitch} (vibrato, depth in cents, 0--1200), \texttt{Amplitude} (tremolo) and \texttt{Cutoff} (filter wobble); the LFO is active while depth is greater than 0. There is no dedicated LFO knob in the GUI, and the device panel cannot reach these \texttt{lfo_*} keys; set them through the project JSON instrument keys or a preset carrying them (see \texttt{crates/yeban-engine/src/synth.rs:447-450}).
 
 \begin{figure}[htbp]
 \centering
@@ -113,15 +112,15 @@ shared by all voices, evaluated per block, with selectable waveforms; and it \te
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: wired via device params};
+  \node[box, below=of c] (e) {LFO: project JSON/preset keys};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Automation flow and the LFO boundary: solid = available path; the LFO is reached through device parameters, not a dedicated knob}
+\caption{Automation flow and the LFO boundary: solid = available path; the LFO is reached through project JSON instrument keys or a preset, not a dedicated knob}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-For that reason this chapter describes vibrato and filter sweep as available through device parameters. There is no dedicated LFO knob in the GUI — to turn modulation on, set the device's \texttt{lfo\_depth} and related parameters; you have not missed a control.
+For that reason this chapter describes vibrato and filter sweep as available through project JSON instrument keys or a preset. There is no dedicated LFO knob in the GUI, and the device panel cannot reach \texttt{lfo_*}; to turn modulation on, set \texttt{lfo\_depth} and related keys in the project JSON or a preset; you have not missed a control.
 
 \section{Help Topic Mapping}
 
@@ -142,10 +141,10 @@ LFO boundary & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO is wired into the synthesizer and controlled through device parameters (\texttt{lfo\_depth} and friends).
+\paragraph{What you will be able to do} Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO is wired into the synthesizer and must be set via project JSON instrument keys or a preset (\texttt{lfo\_depth} and friends).
 
 \begin{exercise}
-Expand an automation lane on a track, select the volume parameter, use Touch mode to nudge the volume while playing and confirm only that touched segment was written; switch back to Off, drag a vertex manually and compare by ear; finally set the device's \texttt{lfo\_depth} above 0 with target Pitch and confirm you get vibrato (there is no dedicated LFO knob in the GUI).
+Expand an automation lane on a track, select the volume parameter, with an existing lane, a write mode other than Off and playback running, use Touch mode to nudge the volume and confirm that a single point is written on release (not a segment); switch back to Off, drag a vertex manually and compare by ear; finally load a preset or project-JSON instrument keys with \texttt{lfo\_depth} above 0 and \texttt{lfo\_target=Pitch} and confirm you get vibrato (there is no dedicated LFO knob in the GUI and the device panel cannot reach \texttt{lfo_*}).
 \end{exercise}
 
 \section*{Further Reading}

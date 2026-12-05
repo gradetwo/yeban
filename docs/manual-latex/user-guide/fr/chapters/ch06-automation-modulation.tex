@@ -12,8 +12,7 @@
 
 
 
-L'automatisation permet de changer les paramètres au fil du temps : dessiner une courbe ou enregistrer vos mouvements
-tout en jouant. Ce chapitre présente les voies, ce que signifient les quatre modes d'écriture,
+L'automatisation permet de changer les paramètres au fil du temps : dessiner une courbe ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes d'écriture,
 et la limite réelle de modulation dans la construction actuelle.
 
 \section{Courbes d'automatisation et modes d'écriture}
@@ -103,32 +102,32 @@ Une voie d'automatisation se lie à un paramètre spécifique sur une piste donn
 \subsection{La vraie limite de LFO}
 
 Le noyau DSP de Yeban implémente un \textbf{LFO global} (oscillateur basse fréquence) : un LFO
-partagé par toutes les voix, évalué par bloc, avec des formes d'onde sélectionnables ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo) et \texttt{Cutoff} (balayage de filtre) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique — réglez ces quatre paramètres d'appareil.
+partagé par toutes les voix, évalué par bloc, avec des formes d'onde sélectionnables ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo) et \texttt{Cutoff} (balayage de filtre) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*} ; réglez-les via les clés d'instrument du JSON de projet ou une préconfiguration qui les contient (voir \texttt{crates/yeban-engine/src/synth.rs:447-450}).
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
-  \node[box] (a) {Pick target};
-  \node[box, right=of a] (b) {Pick write mode};
-  \node[box, right=of b] (c) {Draw / record};
-  \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: connecté via paramètres};
+  \node[box] (a) {Choisir la cible};
+  \node[box, right=of a] (b) {Choisir le mode d'écriture};
+  \node[box, right=of b] (c) {Dessiner / écrire en direct};
+  \node[box, right=of c] (d) {La lecture pilote le paramètre};
+  \node[box, below=of c] (e) {LFO : clés JSON/préréglage};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Débit d'automatisation et limite LFO : solide = chemin disponible ; le LFO passe par les paramètres d'appareil, pas par un bouton dédié}
+\caption{Débit d'automatisation et limite LFO : solide = chemin disponible ; le LFO passe par les clés d'instrument du JSON de projet ou une préconfiguration, pas par un bouton dédié}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
 Pour cette raison, le présent chapitre décrit le vibrato et le balayage des filtres comme disponibles
-par les paramètres d'appareil. Il n'y a pas de bouton LFO dédié dans l'interface graphique — pour activer la modulation, réglez \texttt{lfo\_depth} et les paramètres associés de l'appareil ; vous n'avez manqué aucun contrôle.
+par les clés d'instrument du JSON de projet ou une préconfiguration. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*} ; pour activer la modulation, réglez \texttt{lfo\_depth} et les clés associées dans le JSON ou une préconfiguration ; vous n'avez manqué aucun contrôle.
 
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]
 \centering
-\caption{Sections of this chapter $\to$ in-app help anchors}
+\caption{Sections du chapitre $\to$ thèmes d'aide (hors de l'application)}
 \label{tab:ch06-help}
 \begin{tabular}{ll}
 \hline
@@ -143,10 +142,10 @@ La vraie limite de LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO est connecté au synthétiseur et se règle par les paramètres d'appareil (\texttt{lfo\_depth} et associés).
+\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
 
 \begin{exercise}
-Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, utiliser le mode Touch pour bouder le volume tout en jouant et confirmer seulement que le segment touché a été écrit; revenir à Off, glisser un vertex manuellement et comparer par oreille; enfin régler \texttt{lfo\_depth} au-dessus de 0 avec la cible Pitch sur l'appareil et confirmer que vous obtenez un vibrato (il n'y a pas de bouton LFO dédié dans l'interface).
+Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Off et la lecture en cours, utiliser le mode Touch pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Off, glisser un vertex manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*}).
 \end{exercise}
 
 \section*{Further Reading}

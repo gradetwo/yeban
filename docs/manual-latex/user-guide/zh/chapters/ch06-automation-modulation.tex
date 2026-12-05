@@ -12,7 +12,7 @@
 
 
 
-自动化让参数随时间变化：你可以画一条曲线，也可以边播放边把操作录进去。
+自动化让参数随时间变化：你可以画一条曲线，也可以在播放中写入一个点（Touch 在松手时只写一个点）。
 这一章讲怎么显示泳道、四种写入模式各是什么意思，以及当前版本在调制上的
 真实边界。
 
@@ -109,7 +109,7 @@ Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读�
 5.0\,Hz）、\texttt{lfo\_depth}（深度，默认 0.0，即关闭）、\texttt{lfo\_target}
 （目标）。目标有三种：\texttt{Pitch}（颤音，深度单位为音分，0--1200）、
 \texttt{Amplitude}（震音）、\texttt{Cutoff}（滤波摆动）；深度大于 0 时 LFO
-生效。界面上没有专门的 LFO 旋钮——通过设备参数设置这四项。
+生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*} 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（\texttt{crates/yeban-engine/src/synth.rs:447-450}）。
 
 \begin{figure}[htbp]
 \centering
@@ -119,16 +119,15 @@ Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读�
   \node[box, right=of a] (b) {选写入模式};
   \node[box, right=of b] (c) {画曲线/边播边写};
   \node[box, right=of c] (d) {播放按曲线驱动};
-  \node[box, below=of c] (e) {LFO：已接合成器（设备参数）};
+  \node[box, below=of c] (e) {LFO：已接合成器（工程 JSON/预置键）};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{自动化流程与 LFO 边界：实线为当前可用路径；LFO 通过设备参数接入，没有专用旋钮}
+\caption{自动化流程与 LFO 边界：实线为当前可用路径；LFO 经工程 JSON 设备音色键或预置接入，没有专用旋钮}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-因此，本章把「颤音」「滤波摆动」写成通过设备参数提供的功能；界面上没有专门
-的 LFO 旋钮——要打开调制，设置设备的 \texttt{lfo\_depth} 等参数，不是你漏看了控件。
+因此，本章把「颤音」「滤波摆动」写成经工程 JSON 设备音色键或预置提供的功能；界面上没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}，要打开调制请在工程 JSON 或预置里设置 \texttt{lfo\_depth} 等键，不是你漏看了控件。
 
 \section{帮助主题映射}
 
@@ -149,10 +148,10 @@ LFO 的真实边界 & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{本章学完能做什么} 显示并编辑自动化曲线，说清 Off/Write/Touch/Latch 的区别，并知道 LFO 已接进合成器、通过设备参数（\texttt{lfo\_depth} 等）控制。
+\paragraph{本章学完能做什么} 显示并编辑自动化曲线，说清 Off/Write/Touch/Latch 的区别，并知道 LFO 已接进合成器，须经工程 JSON 设备音色键或预置（\texttt{lfo\_depth} 等）设定。
 
 \begin{exercise}
-在一条轨上展开自动化泳道，选音量参数，用 Touch 模式边播放边推一下音量再松手，确认只写入触碰那一段；改回 Off，手动拖动一个顶点并试听差异；最后把设备的 \texttt{lfo\_depth} 设为大于 0、目标设为 Pitch，确认得到颤音（界面上没有专门的 LFO 旋钮）。
+在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是 Off 且处于播放中，用 Touch 模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回 Off，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（\texttt{lfo\_depth} 大于 0、\texttt{lfo\_target=Pitch}）或携带这些键的预置构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}）。
 \end{exercise}
 
 \section*{延伸阅读}
