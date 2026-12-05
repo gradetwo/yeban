@@ -47,7 +47,9 @@ UI는 VST3만 나열한다: 스캔, 행 상태, 경로, 대상 트랙, 로드 �
 \label{tab:plugin-panel-controls}
 \end{table}
 
-기본 검색 경로는 플랫폼별이다: Linux는 \texttt{\textasciitilde/.vst3}와 \texttt{/usr/lib/vst3}를 쓰고, macOS는 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}와 \texttt{/Library/Audio/Plug-Ins/VST3}를, Windows는 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}를 쓴다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리는 조용히 건너뛴다.
+기본 검색 경로는 플랫폼별이다: Linux는 \texttt{\textasciitilde/.vst3}와 \texttt{/usr/lib/vst3}를 쓰고, macOS는 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}와 \texttt{/Library/Audio/Plug-Ins/VST3}를, Windows는 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}를 쓴다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리가 조용히 건너뛰어지지는 않는다. 상태 표시줄이 하나씩 이름을 밝힌다(아래 참조).
+
+스캔 후 패널 상태 표시줄은 고정된 개수를 보고한다.「N개 클래스 스캔: X개 사용 가능, Y개 실패, Z개 건너뜀(컨트롤러/호환 클래스), W개 비활성화」. 사용 가능에는 비활성화된 행이 포함되지 않는다. 실패는 실제로 인스턴스화할 수 없는 프로세서만 세며, 전체에서 사용 가능·건너뜀·비활성화를 뺀 수이다. 컨트롤러/호환 클래스는 실패가 아니라 건너뜀으로 따로 센다. 비활성화된 행도 실패로 세지 않는다. 건너뜀도 비활성화도 없으면 표시줄은「N개 클래스 스캔: X개 사용 가능, Y개 실패」로 줄어든다. 추가 스캔 디렉터리에 존재하지 않는 경로가 있어도 조용히 삼켜지지 않는다. 상태 표시줄은 개수 뒤에 경로를 하나씩 밝힌다——「M개의 추가 스캔 디렉터리가 존재하지 않아 건너뜀: <경로>」. 이름이 밝혀지는 것은 추가 디렉터리뿐이며, 비어 있는 기본 검색 경로는 밝혀지지 않는다.
 
 주의: 스캔 디렉터리가 곧 로드 가능한 디렉터리는 아니다. 경로 게이트는 \texttt{YEBAN\_VST3\_PATHS} 환경 변수와 플랫폼 기본값에서 루트를 인식한다; 패널에 직접 입력한 추가 디렉터리는 스캔에만 참여하며 그 루트 집합에는 들어가지 않는다. 추가 디렉터리에서 찾은 플러그인을 로드하려면 그 디렉터리를 \texttt{YEBAN\_VST3\_PATHS}에 넣고 재시작하라. 그렇지 않으면 ``스캔됐으나 로드 거부됨''을 보게 된다.
 
@@ -103,6 +105,14 @@ UI는 VST3만 나열한다: 스캔, 행 상태, 경로, 대상 트랙, 로드 �
 \section{ARA는 플러그인 악기가 아니다}
 
 패널 오른쪽은 ARA 세션이다: 플러그인 경로 + wav를 바인딩하고, 세션을 조회하고, 출력을 렌더링한다. 이는 트랙 내 오디오 분석/렌더링을 다루며, ``플러그인을 MIDI 트랙의 악기로 장착''하는 것이 아니다. ARA 세션은 64개로 제한된다; 이 장은 ARA 바인딩/렌더링 단계를 다루지 않고, 패널을 공유하지만 같은 체인이 아니라는 점만 적는다.
+
+\section{VST3 선별 카탈로그}
+
+패널에는「VST3 선별 카탈로그」도 있다. gradetwo/yeban-extras의 plugins/plugins.json과 동기화된 내장 스냅샷으로, 오프라인에서도 볼 수 있다. 무료/오픈소스 플러그인만 실리며, 신시사이저, 샘플러, 드럼 머신, 리버브, 딜레이, EQ, 컴프레서, 디스토션, 모듈레이션, 마스터링의 10개 범주로 나뉜다. 다운로드는 제조사 공식 URL을 통해서만 이루어지며, Yeban 자체는 플러그인 바이너리를 배포하지 않는다. 항목을 골라 다운로드하면 설치 패키지가 데모 캐시 디렉터리 아래의 \texttt{vst3-installers}에 들어간다(Linux 기본값 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}. 캐시 루트는 \texttt{YEBAN\_DEMOS\_CACHE} 또는 \texttt{YEBAN\_DEMOS\_DIR}로 옮길 수 있다). 진행 상황·성공·실패는 모두 카탈로그 상태 표시줄에 나타나며, 실패는 빨간색으로 표시되고 절대 삼켜지지 않는다. 선별 카탈로그는 GUI에만 있으며, MCP와 TUI는 VST3을 다루지 않는다. 다운로드는 설치 패키지를 가져오는 것뿐이다. Yeban 밖에서 설치한 뒤 패널에서 다시 스캔한다.
+
+\section{비활성화와 다시 활성화}
+
+쓰고 싶지 않은 플러그인은 패널에서 비활성화할 수 있다. 선택한 행을 한 번 전환하면 설정의 플러그인 비활성화 목록(\texttt{plugin\_status})에 들어가고, 다음 스캔에서 자동으로 건너뛴다. 비활성화된 행은 사용 가능으로도 실패로도 세지 않으며, 상태 표시줄에서는「비활성화」로 따로 보고된다. 비활성화된 행은 로드할 수 없다. 비활성화에는 두 단계가 있다. 클래스 단위로는 하나의 클래스만 비활성화하고, 모듈 단위(클래스 이름이 비어 있음)로는 패키지 전체를 비활성화하며, 모듈 단위 항목은 같은 경로의 클래스 단위 항목을 먼저 지운다. 비활성화된 행은 플러그인 패키지가 삭제되었거나 경로가 사라져도 합성「비활성화」행으로 목록에 남아, 거기서 다시 활성화할 수 있다. 목록은 최대 512개 항목까지이며, 초과분은 가장 오래된 것부터 버려진다. 설정을 다시 쓰는 데 실패하면 Yeban이 크게 경고하지만, 해당 세션 동안에는 비활성화가 그대로 적용된다.
 
 \section{경계와 위험}
 

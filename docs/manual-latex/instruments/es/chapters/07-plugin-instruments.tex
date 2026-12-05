@@ -63,7 +63,9 @@ Las rutas de búsqueda predeterminadas dependen de la plataforma: Linux usa
 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}
 y \texttt{/Library/Audio/Plug-Ins/VST3}; Windows usa
 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. Los directorios extra
-los proporciona el operador; los directorios inexistentes se omiten en silencio.
+los proporciona el operador; los directorios inexistentes no se omiten en silencio --- la línea de estado nombra cada uno (véase abajo).
+
+Tras un escaneo, la línea de estado del panel informa recuentos fijos: «N clases escaneadas: X utilizables, Y fallidas, Z omitidas (clases controlador/compatibilidad), W desactivadas». Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «N clases escaneadas: X utilizables, Y fallidas». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M directorios extra de escaneo no existen, omitidos: <rutas>»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías.
 
 Advertencia: un directorio de escaneo no es automáticamente un directorio cargable.
 El control de ruta reconoce las raíces de la variable de entorno
@@ -155,6 +157,14 @@ audio en pista, no ``montar un plugin como instrumento en una pista MIDI''. Las
 sesiones ARA están limitadas a 64; este capítulo no cubre los pasos de
 vinculación/renderizado ARA, solo señala que comparte el panel pero no es la misma
 cadena.
+
+\section{Catálogo VST3 seleccionado}
+
+El panel incluye además un «catálogo VST3 seleccionado»: una instantánea integrada, sincronizada con plugins/plugins.json de gradetwo/yeban-extras, consultable sin conexión; solo lista plugins gratuitos o de código abierto, en diez categorías --- sintetizador, sampler, caja de ritmos, reverberación, retardo, ecualizador, compresor, distorsión, modulación, masterización. Las descargas solo van a la URL oficial del fabricante; Yeban no distribuye ningún binario de plugin. Elija una entrada y descargue: el paquete de instalación cae en \texttt{vst3-installers} dentro del directorio de caché de demos (Linux por defecto \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; la raíz de caché se mueve con \texttt{YEBAN\_DEMOS\_CACHE} o \texttt{YEBAN\_DEMOS\_DIR}). El progreso, el éxito y el fallo aparecen todos en la línea de estado del catálogo; los fallos van en rojo, nunca se tragan. El catálogo solo existe en la GUI; MCP y TUI no tocan los VST3. La descarga solo recupera el paquete de instalación --- instálelo fuera de Yeban y vuelva a escanear desde el panel.
+
+\section{Desactivar y volver a activar}
+
+Un plugin que no quiera puede desactivarse desde el panel: cambie la fila seleccionada una vez y la entrada entra en la lista de desactivación de plugins en los ajustes (\texttt{plugin\_status}); el siguiente escaneo la omite automáticamente. Una fila desactivada no cuenta ni como utilizable ni como fallida; la línea de estado la informa por separado como «desactivada», y una fila desactivada no se puede cargar. La desactivación tiene dos niveles: a nivel de clase solo desactiva una clase; a nivel de módulo (nombre de clase vacío) desactiva todo el paquete, y una entrada de módulo borra primero las entradas de clase de la misma ruta. Una fila desactivada permanece en la lista como una fila «desactivada» sintética aunque el paquete del plugin se haya eliminado o su ruta ya no exista, para poder reactivarla desde ahí. La lista admite como máximo 512 entradas; por encima, las más antiguas se descartan primero. Si la escritura de la lista en los ajustes falla, Yeban avisa en voz alta, pero la desactivación sigue valiendo para la sesión en curso.
 
 \section{Límites y riesgos}
 

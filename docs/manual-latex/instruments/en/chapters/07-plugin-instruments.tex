@@ -47,7 +47,9 @@ Load to current track & Validate-load and write a device definition & Usable row
 \label{tab:plugin-panel-controls}
 \end{table}
 
-Default search paths are platform-specific: Linux uses \texttt{\textasciitilde/.vst3} and \texttt{/usr/lib/vst3}; macOS uses \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} and \texttt{/Library/Audio/Plug-Ins/VST3}; Windows uses \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. Extra dirs are operator-supplied; nonexistent dirs are skipped silently.
+Default search paths are platform-specific: Linux uses \texttt{\textasciitilde/.vst3} and \texttt{/usr/lib/vst3}; macOS uses \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} and \texttt{/Library/Audio/Plug-Ins/VST3}; Windows uses \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. Extra dirs are operator-supplied; nonexistent dirs are not skipped silently --- the status line names each one (see below).
+
+After a scan the panel status line reports fixed counts: ``Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled''. Usable excludes disabled rows; failed counts only processors that truly cannot be instantiated, i.e.\ the total minus usable, skipped and disabled; controller/compat classes are listed separately as skipped, not failed; disabled rows are likewise not failed. When there is nothing skipped and nothing disabled the line shortens to ``Scanned N classes: X usable, Y failed''. A nonexistent path in the extra scan dirs is never swallowed silently: the status line names each one after the counts --- ``M extra scan directories do not exist, skipped: <paths>''; only extra dirs are named, empty default search paths are not.
 
 Warning: A scan directory is not automatically a loadable directory. The path gate recognizes roots from the \texttt{YEBAN\_VST3\_PATHS} environment variable plus platform defaults; extra dirs typed in the panel only participate in scanning and are not in that root set. To load a plugin found in an extra dir, put the dir into \texttt{YEBAN\_VST3\_PATHS} and restart; otherwise you will see "scanned but load rejected".
 
@@ -103,6 +105,14 @@ Offline export and full-song preview do execute the plugin: the first non-bypass
 \section{ARA is not a plugin instrument}
 
 The panel's right side is ARA sessions: bind a plugin path + wav, query a session, render output. It handles in-track audio analysis/rendering, not "mount a plugin as an instrument on a MIDI track". ARA sessions are capped at 64; this chapter does not cover ARA binding/rendering steps, only notes that it shares the panel but is not the same chain.
+
+\section{VST3 curated catalog}
+
+The panel also carries a ``VST3 curated catalog'': a built-in snapshot kept in sync with gradetwo/yeban-extras plugins/plugins.json, viewable offline; it lists free/open-source plugins only, in ten categories --- synthesizer, sampler, drum machine, reverb, delay, EQ, compressor, distortion, modulation, mastering. Downloads go only to the vendor's official URL; Yeban itself distributes no plugin binaries. Pick an entry and download: the installer package lands in \texttt{vst3-installers} under the demo cache directory (Linux default \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; the cache root can be moved with \texttt{YEBAN\_DEMOS\_CACHE} or \texttt{YEBAN\_DEMOS\_DIR}). Progress, success and failure all appear in the catalog status line; failures are shown in red, never swallowed. The catalog exists only in the GUI; MCP and TUI do not touch VST3. Downloading only fetches the installer package --- install it outside Yeban, then scan again from the panel.
+
+\section{Disable and re-enable}
+
+A plugin you do not want can be disabled from the panel: toggle the selected row once and the entry goes into the plugin disable list in settings (\texttt{plugin\_status}); the next scan skips it automatically. A disabled row counts as neither usable nor failed; the status line reports it separately as ``disabled'', and a disabled row cannot be loaded. Disabling has two levels: class-level disables one class, module-level (empty class name) disables the whole package, and a module-level entry first clears class-level entries for the same path. A disabled row stays in the list as a synthetic ``disabled'' row even if the plugin package was deleted or its path no longer exists, so you can re-enable it from there. The list holds at most 512 entries; beyond that the oldest are dropped first. If writing the list back to settings fails, Yeban warns loudly, but the disable still applies for the current session.
 
 \section{Boundaries and risks}
 
