@@ -95,11 +95,11 @@ Une note sélectionnée est marquée par une bordure de 2px dans la couleur de s
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
-  \node[box] (a) {Select clip};
-  \node[box, right=of a] (b) {Draw with key 2};
-  \node[box, right=of b] (c) {Drag pitch / length};
-  \node[box, right=of c] (d) {Quantize / humanize};
-  \node[box, right=of d] (e) {Audition};
+  \node[box] (a) {Sélectionner clip};
+  \node[box, right=of a] (b) {Dessiner avec\\la touche 2};
+  \node[box, right=of b] (c) {Glisser\\hauteur / durée};
+  \node[box, right=of c] (d) {Quantifier / humaniser};
+  \node[box, right=of d] (e) {Écouter};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
 \caption{Flux courant dans le rouleau : sélectionner le clip $\to$ dessiner $\to$ modifier la hauteur / la durée $\to$ quantifier $\to$ écouter (Les notes sélectionnées sont marquées par une bordure de 2px dans la couleur de sélection ; voir « Sélectionner et glisser ».)}
