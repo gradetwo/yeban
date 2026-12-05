@@ -2,7 +2,19 @@
 """Check external URLs in docs/manual-latex/ for reachability.
 
 Usage:
-    python3 scripts/gates/check_manual_links.py [--volume arrangement] [--timeout 10] [--workers 16]
+    python3 scripts/gates/check_manual_links.py [--volume arrangement] [--timeout 10] [--workers 16] [--use-env-proxy]
+
+Exit policy: an HTTP status >= 400 is a *content* defect and fails the gate. A
+transport-level failure (DNS, ``Network is unreachable``, TLS handshake timeout,
+``Connection reset``) only means *this box* has no egress to that host, so it is
+reported as ``unknown (no egress)`` and does not fail the gate unless
+``--strict-network`` is passed. Issue 96840: an offline/proxied box previously
+reported 80/80 unknown as red.
+
+Proxy policy: the check ignores ``http_proxy`` / ``https_proxy`` / ``all_proxy``
+from the environment by default, because a machine-local egress proxy turns every
+blocked host into a false "unreachable" (issue 96840: 80/80 false reds on a box
+whose proxy refuses CONNECT). Pass ``--use-env-proxy`` to opt back in.
 """
 
 from __future__ import annotations
@@ -34,13 +46,41 @@ def collect_urls(root: Path, volume: str | None) -> dict[str, list[str]]:
     return url_map
 
 
-def check_url(url: str, timeout: float) -> tuple[str, int, str]:
+def _make_opener(ctx: ssl.SSLContext, use_env_proxy: bool) -> urllib.request.OpenerDirector:
+    """Build an opener; proxy env vars are ignored unless explicitly requested."""
+    handlers: list[urllib.request.BaseHandler] = []
+    if not use_env_proxy:
+        handlers.append(urllib.request.ProxyHandler({}))
+    handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    return urllib.request.build_opener(*handlers)
+
+
+NETWORK_MARKERS = (
+    "Network is unreachable",
+    "handshake operation timed out",
+    "timed out",
+    "Name or service not known",
+    "Temporary failure in name resolution",
+    "Connection reset",
+    "Connection refused",
+    "UNEXPECTED_EOF_WHILE_READING",
+    "EOF occurred in violation of protocol",
+)
+
+
+def is_transport_error(err: str) -> bool:
+    """True when the failure is this box having no egress, not a dead link."""
+    return any(marker in err for marker in NETWORK_MARKERS)
+
+
+def check_url(url: str, timeout: float, use_env_proxy: bool = False) -> tuple[str, int, str]:
     ctx = ssl.create_default_context()
+    opener = _make_opener(ctx, use_env_proxy)
     last_err = ""
     for method in ("HEAD", "GET"):
         req = urllib.request.Request(url, headers={"User-Agent": UA}, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 return url, int(resp.status), ""
         except urllib.error.HTTPError as exc:
             if method == "HEAD" and exc.code in (400, 403, 405, 501):
@@ -61,6 +101,16 @@ def main() -> int:
     parser.add_argument("--volume", default=None, help="Optional volume slug (e.g. arrangement)")
     parser.add_argument("--timeout", type=float, default=10.0, help="Per-request timeout seconds")
     parser.add_argument("--workers", type=int, default=16, help="Concurrent worker count")
+    parser.add_argument(
+        "--use-env-proxy",
+        action="store_true",
+        help="Honour http_proxy/https_proxy from the environment (default: ignore them)",
+    )
+    parser.add_argument(
+        "--strict-network",
+        action="store_true",
+        help="Also fail on transport-level failures (for CI boxes that must have egress)",
+    )
     args = parser.parse_args()
 
     root = Path(args.root)
@@ -71,7 +121,9 @@ def main() -> int:
     url_map = collect_urls(root, args.volume)
     results: list[tuple[str, int, str]] = []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        futs = [pool.submit(check_url, u, args.timeout) for u in sorted(url_map)]
+        futs = [
+            pool.submit(check_url, u, args.timeout, args.use_env_proxy) for u in sorted(url_map)
+        ]
         for fut in as_completed(futs):
             results.append(fut.result())
 
@@ -79,14 +131,33 @@ def main() -> int:
     ok_count = sum(1 for _, code, _ in results if 200 <= code < 400)
     bad = [r for r in results if not (200 <= r[1] < 400)]
 
-    print(f"Checked {len(results)} unique URL(s): {ok_count} OK, {len(bad)} failed.")
+    hard_bad = [r for r in bad if not is_transport_error(r[2])]
+    no_egress = [r for r in bad if is_transport_error(r[2])]
+
+    print(
+        f"Checked {len(results)} unique URL(s): {ok_count} OK, {len(hard_bad)} HTTP-failed, "
+        f"{len(no_egress)} unknown (no egress from this box)."
+    )
     for url, code, err in results:
         status = f"HTTP {code}" if code else f"ERR ({err})"
         refs = ", ".join(url_map[url][:2])
         print(f"  [{status}] {url}  ({refs})")
 
-    if bad:
-        print(f"FAILED: {len(bad)} unreachable URL(s) found.", file=sys.stderr)
+    if no_egress:
+        hosts = sorted({u.split("//", 1)[-1].split("/", 1)[0] for u, _, _ in no_egress})
+        print(
+            f"NOTE: {len(no_egress)} URL(s) could not be reached from this machine "
+            f"(transport error, not HTTP status): {', '.join(hosts)}. "
+            "Run with --use-env-proxy or from a networked box before blaming the docs.",
+            file=sys.stderr,
+        )
+    if hard_bad or (no_egress and args.strict_network):
+        print(
+            f"FAILED: {len(hard_bad)} unreachable URL(s) found"
+            + (f" (+{len(no_egress)} no-egress, --strict-network)" if args.strict_network else "")
+            + ".",
+            file=sys.stderr,
+        )
         return 1
     return 0
 
