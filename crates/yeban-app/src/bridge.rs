@@ -1720,7 +1720,7 @@ pub struct TrackView {
     pub name: String,
     /// 轨道类型（`midi` / `audio` / `aux-return` / `master`），`.slint` 用它选图标位。
     pub kind: &'static str,
-    /// 界面色标（`TrackV3::color`，`None` = 用主题默认）。
+    /// 界面色标（`TrackV3::color`；`None` = 未设色，投影时回退品牌分支 `#2C3A63`，不是当前主题的 line-strong）。
     pub color: Option<String>,
     /// 已解析（或已回退）的色标 RGB —— `.slint` 的 `[color]` 数组由它构造。
     pub color_rgb: RgbColor,

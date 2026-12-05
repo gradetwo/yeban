@@ -2491,12 +2491,12 @@ pub const SET_TRACK_COLOR_TRACK_FIELD: &str = "trackId";
 
 /// 设置音轨色标形态的**色标**字段名（`ops[].color`，**必填**，非空字符串或 `null`）。
 ///
-/// ⚠ **`null` = 清除**（⭐ 回到主题默认色 —— ⭐ 模型的 `None` 是**一等状态**，⭐ 见
+/// ⚠ **`null` = 清除**（⭐ 回退品牌分支 `#2C3A63` —— ⭐ 模型的 `None` 是**一等状态**，⭐ 见
 /// `TrackV3::color` 的文档）。⭐ **缺键 ⛔ 不等于清除**：⭐ 本形态是**单字段设值**、
 /// ⛔ 不是"合并式 patch"（⭐ 后者是 `setScene`／`setSection` 的形状）⇒ ⭐ 缺键**响亮拒绝**。
 /// ⚠ **非空**：⭐ 照 [`SCENE_COLOR_FIELD`] 的既有口径（`read_non_empty_string`，
 /// reason `sceneColorMustBeNonEmptyString`）⇒ 本源用 `trackColorMustBeNonEmptyString`。
-/// ⚠ 模型层**没有**校验色值格式（`parse_hex_color` 在 `yeban-app`、非法即回退默认）⇒
+/// ⚠ 模型层**没有**校验色值格式（`parse_hex_color` 在 `yeban-app`、非法即回退品牌分支 `#2C3A63`）⇒
 /// 本层也⛔ **不自造格式判断**。
 pub const SET_TRACK_COLOR_COLOR_FIELD: &str = "color";
 
@@ -4228,7 +4228,7 @@ pub enum NoteOp {
     /// ⚠ ⭐ **`section` 与 `scene` 的色标 **已有通路****（⭐ 走它们各自的 patch）⇒
     /// ⭐ **只有音轨这一个是缺口**，⛔ 故本单只加这一个形态（⭐ ⛔ 不给另两个加重复通路）。
     ///
-    /// ⚠ **`color` 必填**：⭐ `null` = **清除**（回主题默认色）、⭐ 非空字符串 = 设值
+    /// ⚠ **`color` 必填**：⭐ `null` = **清除**（回退品牌分支 `#2C3A63`）、⭐ 非空字符串 = 设值
     /// ⇒ ⭐ **缺键 ⛔ 不等于清除**（⭐ 本形态是**单字段设值**、⛔ 不是合并式 patch）。
     /// ⚠ **为何安全**：色标是**纯展示注记**、身份是 `trackId`；⭐ `None` 是**一等状态**。
     /// 撤销载荷 `old_color` 由 [`compile`] 从**当前文档**读（`project.tracks[trackId].color`）
@@ -4236,9 +4236,9 @@ pub enum NoteOp {
     SetTrackColor {
         /// 目标音轨。
         track_id: EntityId,
-        /// 修改前的色标（来自当前文档；`None` = 主题默认色）。
+        /// 修改前的色标（来自当前文档；`None` = 未设色；投影时回退品牌分支 `#2C3A63`）。
         old_color: Option<String>,
-        /// 修改后的色标（`None` = 清除 = 回到主题默认色）。
+        /// 修改后的色标（`None` = 清除；回退品牌分支 `#2C3A63`）。
         new_color: Option<String>,
     },
     /// 给一条音轨**绑定采样器**（[`Op::SetTrackSampler`]，寻址到一条音轨）。
@@ -6049,7 +6049,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     None => {
                         return Err(missing(
                             SET_TRACK_COLOR_COLOR_FIELD,
-                            "非空字符串或 null（null 表示清除、回到主题默认色）",
+                            "非空字符串或 null（null 表示清除、回退品牌分支 `#2C3A63`）",
                         ));
                     }
                     Some(Value::Null) => None,

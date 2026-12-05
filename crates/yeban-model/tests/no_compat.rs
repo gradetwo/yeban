@@ -355,7 +355,7 @@ fn tolerated_defaults_are_accepted_when_absent_and_take_declared_values() {
         "domain=None 必须回落到目标的固有值域"
     );
 
-    // 5) `TrackV3::{folder_id, color}`（Option：None = "不折叠" / "用主题默认色"）
+    // 5) `TrackV3::{folder_id, color}`（Option：None = "不折叠" / "不设色，投影时回退品牌分支 #2C3A63"）
     let parsed: TrackV3 = serde_json::from_value(serde_json::json!({
         "id": id(3).to_string(),
         "name": "Lead",
@@ -384,7 +384,7 @@ fn tolerated_defaults_are_accepted_when_absent_and_take_declared_values() {
     .expect("缺 color 必须可读");
     assert_eq!(parsed.color, None);
 
-    // 7) `SceneV3::{tempo, color}`（None = "跟随工程速度" / "用主题默认色"）
+    // 7) `SceneV3::{tempo, color}`（None = "跟随工程速度" / "不设色，投影时回退品牌分支 #2C3A63"）
     let parsed: SceneV3 = serde_json::from_value(serde_json::json!({
         "id": id(80).to_string(),
         "name": "Scene 1"

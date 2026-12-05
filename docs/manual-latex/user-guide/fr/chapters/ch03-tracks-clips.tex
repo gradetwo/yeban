@@ -35,7 +35,9 @@ La préparation à l'enregistrement (Arm) ne concerne que les pistes audio. Dans
 
 La panoramique (pan) n'est pas placée dans l'en-tête de piste de l'arrangement ; la lecture et la surface de glissement de la même piste se trouvent dans la bande de canal du mixer (chapitre 7). Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique ; environ 36 pixels couvrent toute la plage et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
 
-\screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant le bouton Menu de piste, le nom, mute/solo et le volume}
+Le bord gauche de l'en-tête porte aussi une barre de couleur de 3,5 px (5 px lorsque la piste est sélectionnée), dans la couleur de projet de la piste : c'est l'« étiquette de couleur de piste » décrite ci-dessous.
+
+\screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant la barre de couleur au bord gauche, le bouton Menu de piste, le nom, mute/solo et le volume}
 
 
 \subsection{Couleurs de piste}
@@ -45,6 +47,12 @@ La couleur de piste est un repère de couleur enregistré dans le projet pour di
 La couleur provient du champ de couleur de piste du projet, qui est facultatif. La syntaxe valide est un \texttt{\#} facultatif suivi de 3 ou 6 chiffres hexadécimaux (sans distinction de casse) ; les 3 chiffres sont étendus selon les règles CSS. L'interface normalise l'affichage en \texttt{\#RRGGBB}. Si le champ est absent, vide ou invalide (espaces, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} etc.), l'interface revient au gris ardoise neutre \texttt{\#2C3A63} plutôt que de deviner une couleur proche.
 
 La couleur de piste est actuellement une projection en lecture seule : le repère sert uniquement à l'affichage, il n'existe aucun sélecteur de couleur ni aucune commande de modification dans l'interface ; un clic ne change donc pas la couleur.
+
+L'étiquette de couleur est la couleur d'identité de la piste, pas un état d'enregistrement ou de lecture. Elle pilote la barre verticale au bord gauche de l'en-tête (3,5 px, 5 px si la piste est sélectionnée) et sert aux couleurs dérivées : la couleur de base, le texte et le marqueur des clips de la timeline sont dérivés de la couleur de piste par contraste ; une carte de section utilise sa propre couleur pour tout son fond ; chaque scène de la vue Session affiche un carré de 12$\times$12. La couleur de la piste sélectionnée devient aussi l'accent du panneau inférieur.
+
+Dans l'interface de bureau, une valeur illégale ou absente retombe toujours sur le bleu-gris profond de la branche de marque \texttt{\#2C3A63} (branche brand de \texttt{Tokens.line-strong}) ; le line-strong du thème yeban par défaut est \texttt{\#3B3E42}/\texttt{\#525963}, ce n'est pas la même couleur. Le TUI réutilise le même analyseur, mais une valeur absente ou illégale retombe sur sa palette à six emplacements, pas sur \texttt{\#2C3A63}.
+
+Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}.
 
 \section{Créer, déplacer, copier et diviser des clips}
 

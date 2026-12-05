@@ -2091,7 +2091,7 @@ pub struct TrackV3 {
     pub folder_id: Option<EntityId>,
     /// 界面色标。
     ///
-    /// `None` 是**一等状态**（"用主题默认色"），保留 `#[serde(default)]`
+    /// `None` 是**一等状态**（"不设色，投影时回退品牌分支 `#2C3A63`"），保留 `#[serde(default)]`
     /// [ADR-0001 D43 对 `Option<T>` 的豁免]。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,

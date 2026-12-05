@@ -41,7 +41,9 @@ Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von 
 
 Die Panoramaeinstellung sitzt nicht im Arrangement-Spur-Header; Anzeige und Ziehfläche derselben Spur befinden sich im Mischpult-Kanalzug (Kapitel 7). Unter dem Spurnamen zeigt der Kanalzug stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Die Anzeige ist zugleich ein Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann.
 
-\screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
+Am linken Rand des Headers sitzt außerdem ein 3,5 px breiter Farbbalken (5 px bei ausgewählter Spur) in der Projektfarbe der Spur: die unten beschriebene Spur-Farbmarke.
+
+\screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung des Farbbalkens am linken Rand, der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
 
 
 \subsection{Spurfarben}
@@ -51,6 +53,12 @@ Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell 
 Die Farbe stammt aus dem optionalen Spurfarbenfeld des Projekts. Zulässig ist ein optionales \texttt{\#} gefolgt von 3 oder 6 Hexadezimalziffern (Groß-/Kleinschreibung egal); 3 Ziffern werden nach CSS-Regeln erweitert. Die Oberfläche normalisiert die Anzeige auf \texttt{\#RRGGBB}. Fehlt das Feld, ist es leer oder ungültig (Leerzeichen, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} usw.), wird auf das neutrale Schieferblau \texttt{\#2C3A63} zurückgefallen; es wird keine ähnliche Farbe geraten.
 
 Spurfarben sind derzeit eine reine Lese-Projektion: das Farbfeld dient nur der Anzeige, es gibt keinen Farbwähler und keinen Bearbeitungseintrag in der Oberfläche; ein Klick ändert die Farbe nicht.
+
+Die Spur-Farbmarke ist die Identitätsfarbe der Spur, kein Aufnahme- oder Wiedergabestatus. Sie steuert den senkrechten Balken am linken Rand des Spur-Headers (3,5 px, 5 px bei Auswahl) und wird für abgeleitete Anzeigefarben wiederverwendet: Grundfarbe, Text und Marker der Timeline-Clips werden aus der Spurfarbe nach Kontrast abgeleitet; eine Abschnittskarte färbt ihren gesamten Hintergrund mit der Abschnittsfarbe; jede Szene in der Session-Ansicht zeigt ein 12$\times$12-Farbfeld. Die Farbe der ausgewählten Spur wird außerdem zum Akzent der unteren Konsole.
+
+In der Desktop-Oberfläche fällt ein ungültiger oder fehlender Wert immer auf das tiefe Blaugrau des Markenzweigs \texttt{\#2C3A63} zurück (Brand-Zweig von \texttt{Tokens.line-strong}); das line-strong des Standard-Yeban-Themes ist \texttt{\#3B3E42}/\texttt{\#525963} und damit anders. Die TUI nutzt denselben Parser, fällt bei fehlenden oder ungültigen Werten aber auf ihre Sechs-Slot-Palette zurück, nicht auf \texttt{\#2C3A63}.
+
+Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}.
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
 

@@ -1321,10 +1321,10 @@ pub enum Op {
     ///
     /// ⚠ **为何安全**：⭐ `color` 是**纯展示注记**、⛔ 无身份语义（身份是 [`TrackV3::id`]）；
     /// ⚠ 且 [`Option::None`] 是**一等状态**——字段文档逐字写着「`None` 是**一等状态**
-    /// （"用主题默认色"）」⇒ ⭐ 设成 `None` ⛔ 不是"丢失"，⭐ 而是"回到主题默认"。
+    /// （"不设色，投影时回退品牌分支 `#2C3A63`"）」⇒ ⭐ 设成 `None` ⛔ 不是"丢失"，⭐ 而是"回退品牌分支 `#2C3A63`"。
     /// ⭐ 消费者在 `yeban-app` 的 UI 投影（`track_colors()` / `track_color_labels()` /
     /// `track_color_or_default`）⇒ ⭐ **有行为重量**；⚠ 而**非法色值的处理不在模型层**：
-    /// ⭐ `parse_hex_color` 返回 `Option`、非法即**回退默认**（⭐ ⛔ 不报错）⇒ ⭐ **本变体
+    /// ⭐ `parse_hex_color` 返回 `Option`、非法即**回退品牌分支 `#2C3A63`**（⭐ ⛔ 不报错）⇒ ⭐ **本变体
     /// 照 `SectionV3`／`SceneV3` 的既有口径收任意字符串、⛔ 不自造格式校验**。
     ///
     /// ⚠ 本变体只写这一个字段：⛔ 不碰 `id` / `name` / `kind` / `devices` / `macros` /
@@ -1334,9 +1334,9 @@ pub enum Op {
     SetTrackColor {
         /// 目标音轨。
         track_id: EntityId,
-        /// 修改前的色标（`None` = 主题默认色）。
+        /// 修改前的色标（`None` = 未设色；投影时回退品牌分支 `#2C3A63`）。
         old_color: Option<String>,
-        /// 修改后的色标（`None` = 清除 = 回到主题默认色）。
+        /// 修改后的色标（`None` = 清除；回退品牌分支 `#2C3A63`）。
         new_color: Option<String>,
     },
     /// 设置音轨的**采样器绑定**（[`TrackV3::sampler`]，即"这条轨用哪一份采样器定义文件"）。
@@ -5111,7 +5111,7 @@ impl Op {
                 target, new_val, ..
             } => write_param(doc, *target, *new_val),
             // 只写那**一个**色标字段：⛔ 不碰 `id` / `name` / `kind` / 集合 / 混音标量。
-            // ⚠ `new_color: None` = **清除**（回到主题默认色），⛔ 不是"丢失"。
+            // ⚠ `new_color: None` = **清除**（回退品牌分支 `#2C3A63`），⛔ 不是"丢失"。
             Self::SetTrackColor {
                 track_id,
                 new_color,
@@ -6572,7 +6572,7 @@ mod tests {
             // 改名：**唯一的名字通路**（此前只能删轨重建 ⇒ 换 `EntityId`）。
             // 音轨色标：**此前只能在建轨时给**（`AddTrack` 的载荷）⇒ 改色只能删轨重建。
             // ⚠ `old_color: None` 对应夹具的 `TrackV3::default()`（⭐ `color` 默认 `None`
-            // ＝"用主题默认色"，⭐ 是一等状态）；⭐ `new_color: Some(…)` 用#RRGGBB 形态。
+            // ＝"不设色，投影时回退品牌分支 `#2C3A63`"，⭐ 是一等状态）；⭐ `new_color: Some(…)` 用#RRGGBB 形态。
             Op::SetTrackColor {
                 track_id: f.lead,
                 old_color: None,

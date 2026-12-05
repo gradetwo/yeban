@@ -40,7 +40,9 @@ Record-ready (Arm) applies only to audio tracks. In the header, to the right of 
 
 Pan is not placed in the arrangement track header; the same track's pan readout and drag surface live in the mixer channel strip (Chapter 7). Below the track name, the strip always shows a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value). Press on that readout and drag horizontally to change pan; about 36 pixels cover the full range and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
 
-\screenshot{ch03-track-header}{Close-up of a track header labelling the Track Menu button, name, mute/solo and volume}
+The far left edge of the header also carries a 3.5 px color bar (5 px when the track is selected) in the track's project color: this is the track color tag described below.
+
+\screenshot{ch03-track-header}{Close-up of a track header labelling the left-edge color bar, Track Menu button, name, mute/solo and volume}
 
 
 \subsection{Track colors}
@@ -50,6 +52,12 @@ A track color is a swatch saved in the project to tell tracks apart at a glance.
 The color comes from the project's optional track color field. Valid syntax is an optional \texttt{\#} followed by 3 or 6 hexadecimal digits (case-insensitive); 3 digits expand CSS-style. The UI normalizes it to \texttt{\#RRGGBB}. If the field is missing, empty, or invalid (whitespace, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} and the like), the UI falls back to the neutral slate \texttt{\#2C3A63} rather than guessing a close color.
 
 Track color is currently a read-only projection: the swatch is display-only, with no color picker or edit entry in the UI, so clicking it does not change the color.
+
+The track color tag is the track's identity color, not a recording or playback state. It drives the vertical bar at the far left of the track header (3.5 px, 5 px when selected) and is reused for derived display colors: the timeline clip's base, text and marker colors are derived from the track color by contrast; a section card uses the section's own color for its whole background; each scene in the session view shows a 12$\times$12 swatch. The selected track's color also becomes the accent of the bottom console.
+
+On the desktop interface an illegal or missing value always falls back to the brand-branch deep blue-grey \texttt{\#2C3A63} (the brand branch of \texttt{Tokens.line-strong}); the default yeban theme's line-strong is \texttt{\#3B3E42}/\texttt{\#525963}, which is different. The TUI reuses the same parser, but missing or illegal values fall back to its six-slot palette, not \texttt{\#2C3A63}.
+
+To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}.
 
 \section{Create, Move, Copy and Split Clips}
 

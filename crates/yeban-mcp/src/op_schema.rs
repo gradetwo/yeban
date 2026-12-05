@@ -1025,7 +1025,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTrackColor",
-                "写一条音轨的色标（`null` = 清空回主题默认色）",
+                "写一条音轨的色标（`null` = 清除，回退品牌分支 `#2C3A63`）",
                 &["kind", "trackId", "color"],
                 json!({
                     "kind": kind("setTrackColor"),

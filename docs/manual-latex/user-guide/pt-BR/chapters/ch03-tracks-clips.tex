@@ -39,7 +39,9 @@ A preparação para gravar (Arm) vale apenas para faixas de áudio. No cabeçalh
 
 O pan não fica no cabeçalho da faixa no arranjo; a leitura e a superfície de arraste da mesma faixa ficam na tira de canal do mixer (Capítulo 7). Abaixo do nome da faixa, a tira sempre mostra um valor como \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50}: \texttt{C} é o centro, \texttt{L}/\texttt{R} é esquerda/direita, e o número é a porcentagem de afastamento do centro (0--100, calculada a partir do valor de pan do projeto em milésimos). Pressione essa leitura e arraste na horizontal para mudar o pan; cerca de 36 pixels cobrem todo o curso e as extremidades são limitadas. A mudança só é confirmada ao soltar, como uma edição desfazível; um clique duplo na leitura volta a \texttt{C}. A leitura também é um controle deslizante de acessibilidade que pode ser definido diretamente de -100 a 100.
 
-\screenshot{ch03-track-header}{Close-up do cabeçalho de uma faixa rotulando o botão Menu da faixa, o nome, mudo/solo e o volume}
+A borda esquerda do cabeçalho também traz uma barra de cor de 3,5 px (5 px quando a faixa está selecionada), na cor de projeto da faixa: é a "etiqueta de cor da faixa" descrita abaixo.
+
+\screenshot{ch03-track-header}{Close-up do cabeçalho de uma faixa rotulando a barra de cor da borda esquerda, o botão Menu da faixa, o nome, mudo/solo e o volume}
 
 
 \subsection{Cores das faixas}
@@ -49,6 +51,12 @@ A cor da faixa é uma marca de cor salva no projeto para distinguir as faixas ra
 A cor vem do campo de cor da faixa do projeto, que é opcional. A sintaxe válida é um \texttt{\#} opcional seguido de 3 ou 6 dígitos hexadecimais (sem distinção de maiúsculas e minúsculas); 3 dígitos são expandidos conforme as regras CSS. A interface normaliza a exibição para \texttt{\#RRGGBB}. Se o campo estiver ausente, vazio ou inválido (espaços, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} e semelhantes), a interface usa como fallback o cinza ardósia neutro \texttt{\#2C3A63}, sem tentar adivinhar uma cor parecida.
 
 A cor da faixa é atualmente uma projeção somente leitura: a marca serve apenas para exibição, não há seletor de cor nem entrada de edição na interface, portanto clicar nela não altera a cor.
+
+A etiqueta de cor é a cor de identidade da faixa, não um estado de gravação ou reprodução. Ela controla a barra vertical na borda esquerda do cabeçalho (3,5 px, 5 px quando selecionada) e é reutilizada em cores derivadas: a cor de base, o texto e o marcador dos clips da linha do tempo derivam da cor da faixa por contraste; um cartão de seção usa a cor da própria seção em todo o fundo; cada cena na visão de Sessão mostra uma amostra de 12$\times$12. A cor da faixa selecionada também vira o acento do console inferior.
+
+Na interface de desktop, um valor ilegal ou ausente sempre cai no azul-acinzentado profundo do ramo de marca \texttt{\#2C3A63} (ramo brand de \texttt{Tokens.line-strong}); o line-strong do tema yeban padrão é \texttt{\#3B3E42}/\texttt{\#525963}, que é diferente. A TUI reutiliza o mesmo analisador, mas valores ausentes ou ilegais caem na paleta de seis posições, não em \texttt{\#2C3A63}.
+
+Para mudar uma cor, use \texttt{setTrackColor} do MCP (\texttt{null} limpa e cai em \texttt{\#2C3A63}), ou edite \texttt{TrackV3.color} da faixa em \texttt{project.json}.
 
 \section{Criar, mover, copiar e dividir clips}
 
