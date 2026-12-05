@@ -184,7 +184,7 @@ Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est
 \item Barre master : surcharge $\to$ rouge d'alerte ; sinon au-dessus de $0.85$ $\to$ rouge d'alerte, au-dessus de $0.70$ $\to$ ambre d'avertissement, sinon normal (\texttt{control\_room.slint:378}) — le master change de couleur plus tôt que les tranches, volontairement.
 \end{itemize}
 
-\textbf{L'écrêtage} se définit comme « pic au-dessus de $0$ dBFS », évalué à chaque trame ; dès qu'il survient, l'état de surcharge de ce nœud est \textbf{retenu} : le niveau peut redescendre sous zéro, la barre reste rouge (\texttt{meters.rs:105-108} pour la définition, \texttt{:712-720} pour la retenue, \texttt{:746-753} pour l'effacement). Pistes et master \textbf{retiennent séparément} : un master rouge n'implique pas une piste rouge, ni l'inverse.
+\textbf{L'écrêtage} se définit comme « pic au-dessus de $0$ dBFS », évalué à chaque trame ; dès qu'il survient, l'état de surcharge de ce nœud est \textbf{retenu} : le niveau peut redescendre sous zéro, la barre reste rouge (\texttt{meters.rs:105-108} pour la définition, \texttt{:715-723} pour la retenue, \texttt{:747-752} pour l'effacement). Pistes et master \textbf{retiennent séparément} : un master rouge n'implique pas une piste rouge, ni l'inverse.
 
 \textbf{Quand cela s'efface} : (1) un clic sur la barre de niveau master (le \texttt{meter-over-clear} de l'interface) ; (2) \textbf{l'arrêt du transport} — chaque rafraîchissement vérifie si la lecture tourne et efface sinon (\texttt{host.rs:11589-11593}). L'effacement réinitialise aussi les maintiens d'intégré et de crête vraie de la salle de contrôle : la lecture suivante retient de nouveau à partir de cet instant.
 

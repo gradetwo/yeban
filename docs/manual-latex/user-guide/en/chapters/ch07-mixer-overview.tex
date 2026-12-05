@@ -197,7 +197,7 @@ Every channel strip and the master have a meter bar whose height is \textbf{that
 \item Master bar: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the master turns colour earlier than the strips, deliberately so.
 \end{itemize}
 
-\textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs:105-108} defines it, \texttt{:712-720} latches, \texttt{:746-753} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.
+\textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs:105-108} defines it, \texttt{:715-723} latches, \texttt{:747-752} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.
 
 \textbf{When it clears}: (1) clicking the master meter bar (the UI's \texttt{meter-over-clear}); (2) \textbf{the transport stopping} — every refresh checks whether playback is running and clears when it is not (\texttt{host.rs:11589-11593}). Clearing also resets the Control Room's integrated and true-peak holds, so the next playback latches anew from that moment.
 

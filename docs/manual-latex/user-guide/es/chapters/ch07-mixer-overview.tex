@@ -206,7 +206,7 @@ Cada tira de canal y el maestro tienen una barra de nivel cuya altura es \textbf
 \item Barra maestra: sobrecarga $\to$ rojo de alerta; si no, por encima de $0.85$ $\to$ rojo de alerta, por encima de $0.70$ $\to$ ámbar de aviso, el resto $\to$ normal (\texttt{control\_room.slint:378}): el maestro cambia de color antes que las tiras, a propósito.
 \end{itemize}
 
-La \textbf{detección de recorte} es «pico por encima de $0$ dBFS», evaluada por cuadro; cuando ocurre, el estado de sobrecarga de ese nodo se \textbf{retiene}: el nivel puede bajar de cero y la barra sigue roja (\texttt{meters.rs:105-108} lo define, \texttt{:712-720} lo retiene, \texttt{:746-753} lo borra). Pistas y maestro \textbf{retienen por separado}: un maestro rojo no implica una pista roja ni al contrario.
+La \textbf{detección de recorte} es «pico por encima de $0$ dBFS», evaluada por cuadro; cuando ocurre, el estado de sobrecarga de ese nodo se \textbf{retiene}: el nivel puede bajar de cero y la barra sigue roja (\texttt{meters.rs:105-108} lo define, \texttt{:715-723} lo retiene, \texttt{:747-752} lo borra). Pistas y maestro \textbf{retienen por separado}: un maestro rojo no implica una pista roja ni al contrario.
 
 \textbf{Cuándo se borra}: (1) al pulsar la barra de nivel maestra (el \texttt{meter-over-clear} de la interfaz); (2) \textbf{al detener el transporte}: cada refresco comprueba si hay reproducción y borra cuando no la hay (\texttt{host.rs:11589-11593}). El borrado también reinicia las retenciones de integrado y pico real de la sala de control, de modo que la siguiente reproducción vuelve a retener desde ese instante.
 

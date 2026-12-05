@@ -203,7 +203,7 @@ Jeder Kanalzug und der Master haben einen Pegelbalken, dessen Höhe \textbf{die 
 \item Master-Balken: Übersteuerung $\to$ Alarmrot; sonst über $0.85$ $\to$ Alarmrot, über $0.70$ $\to$ Warnocker, sonst normal (\texttt{control\_room.slint:378}) — der Master färbt sich bewusst früher als die Kanalzüge.
 \end{itemize}
 
-\textbf{Übersteuerung} heißt „Spitze über $0$ dBFS'', pro Frame geprüft; sobald sie auftritt, wird der Übersteuerungszustand dieses Knotens \textbf{gespeichert}: Der Pegel darf wieder unter null fallen, der Balken bleibt rot (\texttt{meters.rs:105-108} Definition, \texttt{:712-720} Speicherung, \texttt{:746-753} Löschung). Spuren und Master \textbf{speichern getrennt} — ein roter Master bedeutet keine rote Spur und umgekehrt.
+\textbf{Übersteuerung} heißt „Spitze über $0$ dBFS'', pro Frame geprüft; sobald sie auftritt, wird der Übersteuerungszustand dieses Knotens \textbf{gespeichert}: Der Pegel darf wieder unter null fallen, der Balken bleibt rot (\texttt{meters.rs:105-108} Definition, \texttt{:715-723} Speicherung, \texttt{:747-752} Löschung). Spuren und Master \textbf{speichern getrennt} — ein roter Master bedeutet keine rote Spur und umgekehrt.
 
 \textbf{Wann gelöscht wird}: (1) Klick auf den Master-Pegelbalken (das UI-\texttt{meter-over-clear}); (2) \textbf{Stoppen des Transports} — jede Aktualisierung prüft, ob die Wiedergabe läuft, und löscht sonst (\texttt{host.rs:11589-11593}). Das Löschen setzt auch die Integrated- und True-Peak-Haltewerte des Kontrollraums zurück; die nächste Wiedergabe speichert ab diesem Moment neu.
 
