@@ -51300,7 +51300,7 @@ mod tests {
         assert_eq!(trim_db_from_text("0"), Some((0.0, false)));
         // +12 在 trim 域内合法，但推子会夹到 +6 ⇒ 证明两个值域不同。
         assert_eq!(trim_db_from_text("12"), Some((12.0, false)));
-        assert_eq!(fader_db_from_text("12"), Some(super::FADER_MAX_DB));
+        assert_eq!(fader_db_from_text("12"), Some(crate::bridge::FADER_MAX_DB));
         // 越界：钳到端点并置告警位（⛔ 不静默）。
         assert_eq!(trim_db_from_text("-99"), Some((TRIM_MIN_DB, true)));
         assert_eq!(trim_db_from_text("+99"), Some((TRIM_MAX_DB, true)));
