@@ -47,6 +47,10 @@ und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz
 (\texttt{audio-input-latency-field}) füllen Sie manuell aus; der gespeicherte Wert wird zur
 Kompensation des Aufnahme-Startpunkts verwendet.
 
+\subsection{Grenzen der MIDI-Eingabe}
+
+In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist zusätzlich an das \texttt{midi-input}-Feature gebunden: in einem Standardbau liefert die Hardware-Taste eine strukturierte Meldung ``nicht unterstützt; Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
+
 \subsection{Ausgang und Latenz}
 
 Wenn das projektseitige Meter Pegel zeigt, Sie aber nichts hören, prüfen Sie das System-Ausgabegerät

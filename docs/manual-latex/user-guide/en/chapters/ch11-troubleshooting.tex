@@ -41,6 +41,10 @@ Settings $\to$ Audio... has input-device selection and a live input level (shown
 while the panel is open), so you can confirm a signal arrives before actually
 recording. The recording path uses the project's sample rate (48 kHz by default); after changing devices, the next recording uses the new one.
 
+\subsection{Limits of MIDI input}
+
+In this version MIDI input only supports port selection and live playing; there is no controller mapping or learn mode (MIDI learn / CC mapping / knob learning). Hardware capture is also gated by the \texttt{midi-input} feature: in a default build the hardware-capture button returns a structured ``not supported receipt, while pencil drawing and computer-keyboard entry are always available.
+
 \subsection{Output and latency}
 
 If the project-side meter shows level but you hear nothing, check the system output

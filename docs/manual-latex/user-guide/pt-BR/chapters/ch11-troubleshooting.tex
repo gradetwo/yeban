@@ -48,6 +48,10 @@ nominal, não uma latência de ida e volta medida. O campo de latência de entra
 (\texttt{audio-input-latency-field}) é preenchido manualmente; o valor salvo é usado para
 compensar o ponto de início da gravação.
 
+\subsection{Limites da entrada MIDI}
+
+Nesta versão a entrada MIDI só oferece seleção de porta e execução ao vivo; não há mapeamento de controladores nem modo de aprendizagem (MIDI learn / mapeamento CC / aprendizagem de knobs). A captura por hardware também depende do recurso \texttt{midi-input}: em uma compilação padrão o botão de captura por hardware retorna um aviso estruturado de ``não suportado; o desenho com o lápis e a entrada pelo teclado do computador permanecem sempre disponíveis.
+
 \subsection{Saída e latência}
 
 Se o medidor do lado do projeto mostra nível, mas você não ouve nada, verifique o dispositivo

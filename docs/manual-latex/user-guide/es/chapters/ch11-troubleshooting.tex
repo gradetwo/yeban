@@ -49,6 +49,10 @@ grabación usa el nuevo. Los milisegundos de búfer en la barra de estado provie
 de latencia de entrada (\texttt{audio-input-latency-field}) se rellena manualmente; el valor guardado
 se usa para compensar el punto de inicio de la grabación.
 
+\subsection{Límites de la entrada MIDI}
+
+En esta versión la entrada MIDI solo admite la selección de puerto y la interpretación en directo; no hay asignación de controladores ni modo de aprendizaje (MIDI learn / asignación CC / aprendizaje de perillas). La captura por hardware también está sujeta a la funcionalidad \texttt{midi-input}: en una compilación predeterminada el botón de captura por hardware devuelve un aviso estructurado de ``no compatible; el dibujo con el lápiz y la entrada por teclado del ordenador siguen siempre disponibles.
+
 \subsection{Salida y latencia}
 
 Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el

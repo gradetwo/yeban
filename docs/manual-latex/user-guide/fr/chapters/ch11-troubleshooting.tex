@@ -44,6 +44,10 @@ Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant
 d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet
 (48 kHz par défaut) ; après un changement de périphérique, l'enregistrement suivant utilise le nouveau.
 
+\subsection{Limites de l’entrée MIDI}
+
+Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est en outre conditionnée à la fonctionnalité \texttt{midi-input} : dans une compilation par défaut, le bouton de capture matérielle renvoie un message structuré « non pris en charge » ; le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.
+
 \subsection{Sortie et latence}
 
 Si vous n'entendez rien alors que les niveaux côté projet sont normaux, vérifiez le périphérique
