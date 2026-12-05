@@ -24,7 +24,6 @@ La grabación no se hace desde un panel propio; son tres pasos. Primero elija el
 
 \screenshot{ch05-record-panel}{El diálogo «Ajustes de audio» con selección de dispositivo de entrada y nivel de entrada en vivo (sin interruptor de armado; Arm está en la cabecera de la pista)}
 
-<<<<<<< ours
 \subsection{Cómo leer el medidor de nivel de entrada}
 
 El medidor de escucha se refresca cada 50 ms, y cada lectura es el pico de muestra sobre
@@ -38,10 +37,9 @@ breve puede pasar inadvertida; juzga el recorte por el número de muestras recor
 la reducción sugerida en el informe de exportación. No hay control de ganancia de entrada
 ni en el panel de grabación ni en Ajustes $\to$ Audio...; ajusta la ganancia en la
 ganancia de entrada del canal (primera etapa de la cadena de inserts).
-=======
-\paragraph{Sobre la monitorización de entrada: el motor tiene ruta, la interfaz no tiene entrada}
-El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. Pero hoy \textbf{ninguna entrada de interfaz ni de CLI} escribe esos tres interruptores (\texttt{set\_input\_monitor\_*} está definido en \texttt{engine\_host.rs:3702-3719} y no tiene ninguna llamada en todo el repositorio) y vienen desactivados por defecto, de modo que no se oye monitorización directa. Para confirmar que la entrada lleva señal usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
->>>>>>> theirs
+
+\paragraph{Sobre la monitorización de entrada: el motor tiene ruta, y la barra de monitorización tiene un interruptor}
+El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{host.rs:6875}), y el armado se deriva de las pistas armadas (\texttt{host.rs:6810}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor (T-FIX-2005372). Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
 
 Al abrir Ajustes → Audio..., la app abre un flujo temporal de prueba de
 entrada para la entrada elegida y la lectura muestra primero «Prueba de

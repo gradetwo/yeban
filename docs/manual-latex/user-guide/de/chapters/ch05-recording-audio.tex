@@ -24,7 +24,6 @@ Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten.
 
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
-<<<<<<< ours
 \subsection{Das Eingangspegel-Meter lesen}
 
 Das Abhör-Meter wird alle 50 ms aktualisiert, und jeder Messwert ist die Sample-Spitze
@@ -38,10 +37,9 @@ kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Sa
 die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
 Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
 Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
-=======
-\paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, die Oberfläche keinen Einstieg}
-Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Heute schreibt jedoch \textbf{kein Oberflächen- oder CLI-Einstieg} diese drei Schalter (\texttt{set\_input\_monitor\_*} ist in \texttt{engine\_host.rs:3702-3719} definiert und hat repoweit null Aufrufer), und die Schalter stehen standardmäßig aus — hörbares Monitoring auf den Ausgang gibt es also nicht. Ob am Eingang ein Signal anliegt, zeigt nur das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
->>>>>>> theirs
+
+\paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter}
+Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet: \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) schreibt \texttt{EngineHost::set\_input\_monitor\_enabled} im selben Takt (\texttt{host.rs:6875}), und der Arm-Zustand leitet sich von den scharfen Spuren ab (\texttt{host.rs:6810}); der Schalter steht standardmäßig aus. Ihn einzuschalten öffnet nur die residente Sonde und ihr Pegelmeter — das heißt noch nicht, dass man den Eingang hört; ob der Klang tatsächlich vom Eingangsbus des Motors zu hören ist, liegt auf der Motorseite (T-FIX-2005372). Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
 
 Beim Öffnen des Dialogs Einstellungen → Audio... öffnet die App einen
 temporären Eingangstest-Stream für den gewählten Eingang; die Anzeige zeigt

@@ -24,7 +24,6 @@ A gravação não é feita em um painel próprio; são três passos. Primeiro es
 
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
-<<<<<<< ours
 \subsection{Como ler o medidor de nível de entrada}
 
 O medidor de audição é atualizado a cada 50 ms, e cada leitura é o pico de amostra sobre
@@ -38,10 +37,9 @@ breve pode passar despercebida; julgue o clipping pela contagem de amostras reco
 e pela redução sugerida no relatório de exportação. Não há controle de ganho de entrada
 no painel de gravação nem em Ajustes $\to$ Áudio...; ajuste o ganho no ganho de entrada
 da faixa de canal (primeiro estágio da cadeia de inserts).
-=======
-\paragraph{Sobre a monitoração de entrada: o motor tem caminho, a interface não tem entrada}
-O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. Hoje, porém, \textbf{nenhuma entrada de interface ou de CLI} escreve esses três interruptores (\texttt{set\_input\_monitor\_*} está definido em \texttt{engine\_host.rs:3702-3719} e não tem nenhuma chamada no repositório) e eles vêm desligados por padrão — não há monitoração audível na saída. Para confirmar que a entrada tem sinal, use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
->>>>>>> theirs
+
+\paragraph{Sobre a monitoração de entrada: o motor tem caminho, e a barra de monitoração tem um interruptor}
+O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) escreve \texttt{EngineHost::set\_input\_monitor\_enabled} no mesmo compasso (\texttt{host.rs:6875}), e o armado deriva das faixas armadas (\texttt{host.rs:6810}); o interruptor vem desligado por padrão. Ligá-lo apenas abre a sonda residente e seu medidor de nível — não é o mesmo que ouvir a entrada; se o som é de fato ouvido a partir do barramento de entrada do motor é trabalho do lado do motor (T-FIX-2005372). Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
 
 Ao abrir Ajustes → Áudio..., o app abre um fluxo temporário de teste de
 entrada para a entrada escolhida e a leitura mostra primeiro «Teste de entrada

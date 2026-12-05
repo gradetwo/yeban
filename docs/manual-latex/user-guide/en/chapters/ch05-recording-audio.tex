@@ -28,7 +28,6 @@ transport bar to start recording, and press it again to stop. The recording path
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
 stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File → Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
 
-<<<<<<< ours
 \subsection{Reading the input level meter}
 
 The audition meter refreshes every 50 ms, and each reading is the sample peak over at
@@ -41,10 +40,9 @@ The input meter has no peak hold and no clipping lamp: a brief overload can go u
 judge clipping from the clipped-sample count and suggested trim in the export report.
 There is no input-gain control on the recording panel or in Settings $\to$ Audio...;
 adjust gain at the channel strip's input gain (the first stage of the insert chain).
-=======
-\paragraph{About input monitoring: the engine has a path, the interface has no entry}
-The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. But today \textbf{no interface or CLI entry} writes those three switches (\texttt{set\_input\_monitor\_*} is defined at \texttt{engine\_host.rs:3702-3719} and has zero callers repository-wide), and the switches default to off, so no direct-output monitoring is actually audible. To confirm the input carries a signal, use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
->>>>>>> theirs
+
+\paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
+The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up: \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) writes \texttt{EngineHost::set\_input\_monitor\_enabled} in the same beat (\texttt{host.rs:6875}), and armed is derived from the armed tracks (\texttt{host.rs:6810}); the switch defaults to off. Turning it on only opens the resident probe and its level meter — it is not the same as hearing the input; whether sound is actually heard from the engine input bus is the engine side's job (T-FIX-2005372). To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
 
 When the Settings → Audio... panel opens, the app opens a temporary input test
 stream for the selected input, and the readout first shows “Input test running
