@@ -7,11 +7,12 @@
 // 语义 ID (`[UI-TEST-001]` §12.2): `macro-panel` / `macro-panel-export-only` /
 // `macro-empty-state` / `macro-{i}-row` / `macro-{i}-name` / `macro-{i}-slider` / `macro-{i}-value`。
 //
-// ⚠ 本文件**不**新建 / 删除宏（`Op` 全集里没有 `AddMacro` / `RemoveMacro`），
-// 也**不**编辑映射（`MacroMapping` 没有工具面入口，`Op` 枚举体内无 `mappings` 字样
-// —— 判据 `tests/macro_panel_mappings.rs`）。它只写"位置"这一格，并把每条宏的
-// **级联去向**（`macro-mapping-summaries`：目标显示名 + 带符号 `depth`）只读画出来；
-// 没有映射时画「无映射」，⛔ 不画一条假箭头。
+// ⚠ 本文件**不**新建 / 删除宏（`Op` 全集里没有 `AddMacro` / `RemoveMacro`）。
+// 映射**可以**建立 / 改绑 / 删除（T-FIX-257）：写载体是 `Op::SetMacroMappings`
+// （T-FIX-96 落地），面板只报"打开哪条宏 / 选哪一行 / 点了哪个目标键"，宿主
+// （`host::wire_macro_panel` 的 `macro-mapping-*` 回调）按当时的工程重解析目标并提交。
+// 级联去向那一行（`macro-mapping-summaries`）仍是**摘要**；没有映射时画「无映射」，
+// ⛔ 不画一条假箭头。
 //
 // 默认隐藏：打开开关住在 `app.slint` 的 `macro-panel-open`（默认 false ⇒ 初始帧
 // 不画它，1920 基准截图一位不动）。
@@ -30,10 +31,25 @@ export component MacroPanel inherits Rectangle {
     in property <[string]> macro-value-labels: [];
     /// **级联去向**的一行摘要（`"音量 +6 · 声像 -0.5"`；没有映射 ⇒ 空串）。
     ///
-    /// ⚠ 只读：`MacroMapping` 的写路径 `Op::SetMacroMappings` 已存在（T-FIX-96），
-    /// 但面板编辑入口未接线（`bridge::MACRO_MAPPING_PANEL_NOT_WIRED`）
-    /// ⇒ 本面板暂⛔ 不提供建立 / 改绑 / 删除，只把「这个宏推动谁、推多少」画出来。
+    /// 摘要本身只画不编辑；建立 / 改绑 / 删除在下面的**映射编辑器**里
+    /// （T-FIX-257：写路径 `Op::SetMacroMappings`，宿主 `host::wire_macro_panel` 提交，
+    /// 见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 的现状段）。
     in property <[string]> macro-mapping-summaries: [];
+
+    // ---------------------------------------------------------------- 映射编辑器
+    /// 正在编辑的宏下标（`-1` = 编辑器收起）。由宿主写。
+    in property <int> mapping-edit-macro: -1;
+    /// 选中的映射行（`-1` = 下一次点目标是"新增"）。由宿主写。
+    in property <int> mapping-selected: -1;
+    /// 当前宏的每条映射：目标显示名 / 深度文本（与 `macro-mapping-summaries` 同一套
+    /// 显示口径，⛔ 不另写一份格式化）。由宿主写。
+    in property <[string]> mapping-labels: [];
+    in property <[string]> mapping-depth-labels: [];
+    /// 目标候选：显示名 + 稳定键（点击回传键，宿主重新解析目标）。由宿主写。
+    in property <[string]> mapping-target-labels: [];
+    in property <[string]> mapping-target-keys: [];
+    /// 一行状态文本（已建立 / 已改绑 / 已删除 / 被拒绝）。由宿主写。
+    in property <string> mapping-status: "";
 
     // ---------------------------------------------------------------- 写入面
     /// 滑块按下（参数 = 宏下标 + 滑块面内的归一化位置）。
@@ -42,6 +58,16 @@ export component MacroPanel inherits Rectangle {
     callback macro-drag(int, float);
     /// 滑块收尾（一次手势 = 恰好一次 `Op::SetMacro`，由宿主提交）。
     callback macro-release(int);
+    /// 打开第 i 条宏的映射编辑器。
+    callback macro-mapping-open(int);
+    /// 选中第 i 条映射（下一次点目标 = 改绑）；`-1` = 新增。
+    callback macro-mapping-select(int);
+    /// 删除第 i 条映射。
+    callback macro-mapping-remove(int);
+    /// 点了一个目标候选（参数 = 稳定键；宿主按当时的工程重解析）。
+    callback macro-mapping-target(string);
+    /// 收起映射编辑器。
+    callback macro-mapping-close();
     callback close();
 
     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -270,12 +296,13 @@ export component MacroPanel inherits Rectangle {
             }
         }
 
-        // 级联去向：只读一行（`MacroMapping::target` + `depth`，宿主拼好文案）。
+        // 级联去向：一行摘要（`MacroMapping::target` + `depth`，宿主拼好文案）。
         // 空映射时写「无映射」并用次色 —— 与「有去向」一眼可分，⛔ 不画假箭头。
+        // 右侧的「编辑映射」按钮打开下面的编辑器（T-FIX-257）；摘要本身仍只读。
         UiMonoText {
             x: 0;
             y: 40px;
-            width: parent.width;
+            width: parent.width - 66px;
             height: 14px;
             text: parent.mapping-summary;
             color: parent.has-mapping ? Tokens.gold-deep : Tokens.ink-2;
@@ -284,6 +311,335 @@ export component MacroPanel inherits Rectangle {
             accessible-role: text;
             accessible-id: "macro-" + macro_index + "-mappings";
             accessible-label: parent.mapping-summary;
+        }
+
+        // 「编辑映射」：打开这条宏的映射编辑器（建立 / 改绑 / 删除都在那里）。
+        Rectangle {
+            x: parent.width - 62px;
+            y: 38px;
+            width: 62px;
+            height: 16px;
+            background: Tokens.bg-panel-alt;
+            border-width: 1px;
+            border-color: Tokens.line-strong;
+            border-radius: Tokens.radius-sm;
+            accessible-role: button;
+            accessible-id: "macro-" + macro_index + "-mappings-edit";
+            accessible-label: @tr("编辑映射");
+            accessible-action-default => {
+                root.macro-mapping-open(macro_index);
+            }
+
+            UiMonoText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("编辑映射");
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.macro-mapping-open(macro_index);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 映射编辑器
+    //
+    // 三条手势落在同一张候选表上：
+    //   ① 点「新增」⇒ 选中 -1，下一次点目标 = 在末尾**建立**一条映射；
+    //   ② 点一条已有映射的目标格 ⇒ 选中该行，下一次点目标 = **改绑**到新目标；
+    //   ③ 点「×」⇒ 删掉该行。
+    // 深度由宿主按目标的固有单位种下（同单位改绑保留原深度）；界面不造第二条深度规则。
+    if root.mapping-edit-macro >= 0 : Rectangle {
+        x: Tokens.space-6;
+        y: 48px + 56px * root.macro-names.length;
+        width: parent.width - 32px;
+        height: 484px;
+        background: transparent;
+
+        accessible-role: region;
+        accessible-id: "macro-mapping-editor";
+        accessible-label: @tr("映射编辑");
+
+        UiMonoText {
+            x: 0;
+            y: 0;
+            width: parent.width - 100px;
+            height: 18px;
+            text: @tr("映射编辑");
+            color: Tokens.gold-bright;
+            font-size: Tokens.font-size-sm;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-id: "macro-mapping-editor-title";
+            accessible-label: @tr("映射编辑");
+        }
+
+        // 「新增」：选中 -1，随后点候选目标即建立映射。
+        Rectangle {
+            x: parent.width - 96px;
+            y: 0;
+            width: 48px;
+            height: 18px;
+            background: Tokens.bg-panel-alt;
+            border-width: 1px;
+            border-color: Tokens.line-strong;
+            border-radius: Tokens.radius-sm;
+            accessible-role: button;
+            accessible-id: "macro-mapping-add";
+            accessible-label: @tr("新增映射");
+            accessible-action-default => {
+                root.macro-mapping-select(-1);
+            }
+
+            UiMonoText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("新增");
+                color: Tokens.ink-0;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.macro-mapping-select(-1);
+                }
+            }
+        }
+
+        // 收起编辑器（不提交任何东西）。
+        Rectangle {
+            x: parent.width - 42px;
+            y: 0;
+            width: 42px;
+            height: 18px;
+            background: transparent;
+            border-width: 1px;
+            border-color: Tokens.line-strong;
+            border-radius: Tokens.radius-sm;
+            accessible-role: button;
+            accessible-id: "macro-mapping-close";
+            accessible-label: @tr("关闭映射编辑");
+            accessible-action-default => {
+                root.macro-mapping-close();
+            }
+
+            UiMonoText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "×";
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.macro-mapping-close();
+                }
+            }
+        }
+
+        // 状态行：建立 / 改绑 / 删除 / 被拒绝的一句话（由宿主写）。
+        UiMonoText {
+            x: 0;
+            y: 20px;
+            width: parent.width;
+            height: 14px;
+            text: root.mapping-status;
+            color: Tokens.ink-1;
+            font-size: Tokens.font-size-xs;
+            overflow: elide;
+            accessible-role: text;
+            accessible-id: "macro-mapping-status";
+            accessible-label: @tr("映射编辑状态");
+        }
+
+        // 已有映射：点目标格 = 选中该行（改绑），点「×」= 删除。
+        for mapping_index in 8 : Rectangle {
+            property <bool> has-row: mapping_index < root.mapping-labels.length;
+            property <string> depth-label: self.has-row ? root.mapping-depth-labels[mapping_index] : "";
+
+            x: 0;
+            y: 38px + 22px * mapping_index;
+            width: parent.width;
+            height: 20px;
+            visible: self.has-row;
+            background: root.mapping-selected == mapping_index ? Tokens.bg-panel-alt : transparent;
+
+            Rectangle {
+                property <string> label-text: mapping_index < root.mapping-labels.length
+                    ? root.mapping-labels[mapping_index]
+                    : "";
+
+                x: 0;
+                y: 0;
+                width: parent.width - 76px;
+                height: parent.height;
+                background: transparent;
+                accessible-role: button;
+                accessible-id: "macro-mapping-" + mapping_index + "-target";
+                accessible-label: @tr("改绑映射目标");
+                accessible-action-default => {
+                    root.macro-mapping-select(mapping_index);
+                }
+
+                UiMonoText {
+                    x: 4px;
+                    y: 0;
+                    width: parent.width - 4px;
+                    height: parent.height;
+                    text: parent.label-text;
+                    color: Tokens.ink-0;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.macro-mapping-select(mapping_index);
+                    }
+                }
+            }
+
+            UiMonoText {
+                x: parent.width - 72px;
+                y: 0;
+                width: 40px;
+                height: parent.height;
+                text: parent.depth-label;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-id: "macro-mapping-" + mapping_index + "-depth";
+                accessible-label: @tr("映射深度");
+            }
+
+            Rectangle {
+                x: parent.width - 28px;
+                y: 0;
+                width: 28px;
+                height: parent.height;
+                background: transparent;
+                border-width: 1px;
+                border-color: Tokens.line-strong;
+                border-radius: Tokens.radius-sm;
+                accessible-role: button;
+                accessible-id: "macro-mapping-" + mapping_index + "-remove";
+                accessible-label: @tr("删除映射");
+                accessible-action-default => {
+                    root.macro-mapping-remove(mapping_index);
+                }
+
+                UiMonoText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "×";
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.macro-mapping-remove(mapping_index);
+                    }
+                }
+            }
+        }
+
+        // 目标候选：选中一行时点它 = 改绑；选中 -1 时点它 = 新增。
+        UiMonoText {
+            x: 0;
+            y: 218px;
+            width: parent.width;
+            height: 14px;
+            text: @tr("选择映射目标");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
+            accessible-role: text;
+            accessible-id: "macro-mapping-picker-title";
+            accessible-label: @tr("选择映射目标");
+        }
+
+        UiMonoText {
+            x: 0;
+            y: 236px;
+            width: parent.width;
+            height: 14px;
+            text: @tr("没有可映射的目标");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
+            visible: root.mapping-target-labels.length == 0;
+            accessible-role: text;
+            accessible-id: "macro-mapping-picker-empty";
+            accessible-label: @tr("没有可映射的目标");
+        }
+
+        for target_index in 12 : Rectangle {
+            property <bool> has-choice: target_index < root.mapping-target-labels.length;
+            property <string> choice-label: self.has-choice ? root.mapping-target-labels[target_index] : "";
+
+            x: 0;
+            y: 236px + 20px * target_index;
+            width: parent.width;
+            height: 18px;
+            visible: self.has-choice;
+            background: transparent;
+            accessible-role: button;
+            accessible-id: "macro-mapping-target-" + target_index;
+            accessible-label: @tr("选择映射目标");
+            accessible-action-default => {
+                if (target_index < root.mapping-target-keys.length) {
+                    root.macro-mapping-target(root.mapping-target-keys[target_index]);
+                }
+            }
+
+            UiMonoText {
+                x: 4px;
+                y: 0;
+                width: parent.width - 4px;
+                height: parent.height;
+                text: parent.choice-label;
+                color: Tokens.ink-0;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    if (target_index < root.mapping-target-keys.length) {
+                        root.macro-mapping-target(root.mapping-target-keys[target_index]);
+                    }
+                }
+            }
         }
     }
 }

@@ -1080,10 +1080,19 @@ export component MainWindow inherits Window {
     in-out property <[string]> macro-value-labels: [];
     in-out property <[float]> macro-values: [];
     // ⭐ 宏的**级联去向**摘要（下标 = 模型 `macro_index`，与上面三个数组同索引集）。
-    // 只读呈现：`MacroMapping` 的写路径 `Op::SetMacroMappings` 已存在（T-FIX-96），
-    // 但面板编辑入口未接线 ⇒ 界面暂无建立/改绑/删除入口
-    // （见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 与判据 `the_op_enum_has_a_macro_mapping_write_path`）。
+    // 写路径已接线（T-FIX-257）：面板的映射行提供建立 / 改绑 / 删除，宿主经
+    // `Op::SetMacroMappings` 提交（见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 的现状段）。
     in-out property <[string]> macro-mapping-summaries: [];
+    // ⭐ 映射编辑器（T-FIX-257）：正在编辑的宏下标（-1 = 未打开）、选中的映射行
+    // （-1 = 下一次点目标是"新增"）、当前映射的显示名 / 深度文本、目标候选的
+    // 显示名 / 稳定键，以及一行状态文本。全部由宿主 `refresh_macro_mapping_editor` 写。
+    in-out property <int> macro-mapping-edit-macro: -1;
+    in-out property <int> macro-mapping-selected: -1;
+    in-out property <[string]> macro-mapping-labels: [];
+    in-out property <[string]> macro-mapping-depth-labels: [];
+    in-out property <[string]> macro-mapping-target-labels: [];
+    in-out property <[string]> macro-mapping-target-keys: [];
+    in-out property <string> macro-mapping-status: "";
     in-out property <bool> metronome-on: false;
     // T-FIX-2006051 input-monitor entry reuses the properties declared above.
     // 节拍器音量（0..=100 百分比）：文档 `transport.metronome_volume` 的镜面，
@@ -1684,6 +1693,11 @@ export component MainWindow inherits Window {
     callback lessons-start(string);
     callback macro-drag(int, float);
     callback macro-grab(int, float);
+    callback macro-mapping-close();
+    callback macro-mapping-open(int);
+    callback macro-mapping-remove(int);
+    callback macro-mapping-select(int);
+    callback macro-mapping-target(string);
     callback macro-release(int);
     callback master-device-bypass-toggle(string);
     callback master-device-eq-drag(float);
@@ -5207,9 +5221,21 @@ export component MainWindow inherits Window {
             macro-values: root.macro-values;
             macro-value-labels: root.macro-value-labels;
             macro-mapping-summaries: root.macro-mapping-summaries;
+            mapping-edit-macro: root.macro-mapping-edit-macro;
+            mapping-selected: root.macro-mapping-selected;
+            mapping-labels: root.macro-mapping-labels;
+            mapping-depth-labels: root.macro-mapping-depth-labels;
+            mapping-target-labels: root.macro-mapping-target-labels;
+            mapping-target-keys: root.macro-mapping-target-keys;
+            mapping-status: root.macro-mapping-status;
             macro-grab(i, f) => { root.macro-grab(i, f); }
             macro-drag(i, f) => { root.macro-drag(i, f); }
             macro-release(i) => { root.macro-release(i); }
+            macro-mapping-open(i) => { root.macro-mapping-open(i); }
+            macro-mapping-select(i) => { root.macro-mapping-select(i); }
+            macro-mapping-remove(i) => { root.macro-mapping-remove(i); }
+            macro-mapping-target(key) => { root.macro-mapping-target(key); }
+            macro-mapping-close => { root.macro-mapping-close(); }
             close => { root.macro-panel-open = false; }
         }
 

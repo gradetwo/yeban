@@ -1216,9 +1216,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.macro_value_labels(),
         |model| ui.set_macro_value_labels(model),
     );
-    // ⭐ 级联去向（T-FIX-88 项 1）：与上面三个数组同索引集，只读呈现
-    // （写路径已存在：`Op::SetMacroMappings`，见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED`；
-    // 面板映射编辑入口待后续线接线）。
+    // ⭐ 级联去向（T-FIX-88 项 1）：与上面三个数组同索引集，这一格只是**摘要**。
+    // 写路径已接线（T-FIX-257）：面板的映射行经 `wire_macro_panel` 的
+    // `macro-mapping-*` 回调提交 `Op::SetMacroMappings`（见
+    // `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 的现状段）；编辑器的三组数组由
+    // `refresh_macro_mapping_editor` 单独写，⛔ 不计入 `apply_view` 的写点预算。
     write_strings_if_changed(
         ui.get_macro_mapping_summaries(),
         &view.macro_mapping_summaries(),
@@ -10446,6 +10448,241 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             refresh_undo_window(&ui, &port, true);
         }
     });
+
+    // ---------------------------------------------------------------- ④ 映射编辑（T-FIX-257）
+    // 建立 / 改绑 / 删除的唯一路径：面板只报"打开哪条宏、选哪一行、点了哪个目标键"，
+    // 宿主按**当时**的工程重解析目标，再交 [`yeban_model::Op::SetMacroMappings`]。
+    ui.on_macro_mapping_open({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |macro_index: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if macro_index < 0 {
+                return;
+            }
+            ui.set_macro_mapping_edit_macro(macro_index);
+            ui.set_macro_mapping_selected(-1);
+            ui.set_macro_mapping_status(SharedString::from(""));
+            refresh_macro_mapping_editor(&ui, &port);
+        }
+    });
+    // 选中一行 = "下一次点目标是改绑这一行"；选中 -1 = "下一次点目标是新增"。
+    ui.on_macro_mapping_select({
+        let weak = weak.clone();
+        move |selected: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_macro_mapping_selected(if selected < 0 { -1 } else { selected });
+        }
+    });
+    ui.on_macro_mapping_remove({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |mapping_index: i32| {
+            let Ok(mapping_index) = usize::try_from(mapping_index) else {
+                return;
+            };
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            commit_macro_mapping_edit(
+                &ui,
+                &port,
+                "remove macro mapping",
+                "已删除映射",
+                |current| crate::bridge::remove_macro_mapping(current, mapping_index),
+            );
+        }
+    });
+    ui.on_macro_mapping_target({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |key: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Ok(macro_index) = usize::try_from(ui.get_macro_mapping_edit_macro()) else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Some(track) = display_track(&ui, &project) else {
+                return;
+            };
+            // 目标在投影与点击之间可能已被删掉（设备 / 发送 / 宏）⇒ 按稳定键**重解析**，
+            // 找不到就如实拒绝（⛔ 不拿下标去猜一个"差不多的"目标）。
+            let Some(choice) = crate::bridge::macro_mapping_choices(&project, track, macro_index)
+                .into_iter()
+                .find(|choice| choice.key == key.as_str())
+            else {
+                ui.set_macro_mapping_status(SharedString::from("该映射目标已不存在：工程未改"));
+                refresh_macro_mapping_editor(&ui, &port);
+                return;
+            };
+            let selected = ui.get_macro_mapping_selected();
+            if selected < 0 {
+                commit_macro_mapping_edit(
+                    &ui,
+                    &port,
+                    "add macro mapping",
+                    "已建立映射",
+                    |current| crate::bridge::add_macro_mapping(current, choice.target),
+                );
+            } else {
+                let Ok(index) = usize::try_from(selected) else {
+                    return;
+                };
+                commit_macro_mapping_edit(
+                    &ui,
+                    &port,
+                    "rebind macro mapping",
+                    "已改绑映射",
+                    |current| crate::bridge::rebind_macro_mapping(current, index, choice.target),
+                );
+            }
+        }
+    });
+    ui.on_macro_mapping_close({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            clear_macro_mapping_editor(&ui);
+        }
+    });
+}
+
+/// 清空映射编辑器的三组数组并把编辑器关掉（工程 / 展示轨 / 宏下标失效时的唯一收尾）。
+fn clear_macro_mapping_editor(ui: &MainWindow) {
+    ui.set_macro_mapping_edit_macro(-1);
+    ui.set_macro_mapping_selected(-1);
+    ui.set_macro_mapping_labels(strings(&[]));
+    ui.set_macro_mapping_depth_labels(strings(&[]));
+    ui.set_macro_mapping_target_keys(strings(&[]));
+    ui.set_macro_mapping_target_labels(strings(&[]));
+}
+
+/// 把**当时**的工程投影进映射编辑器（打开 / 每次提交之后都走这一条）。
+///
+/// 唯一事实源仍是 `TrackV3::macros[i].mappings` 与 [`crate::bridge::macro_mapping_choices`]：
+/// 界面只拿到显示文本 / 深度文本 / 目标稳定键，⛔ 不持有目标对象，也⛔ 不改模型。
+fn refresh_macro_mapping_editor(ui: &MainWindow, port: &UndoPort) {
+    let Ok(macro_index) = usize::try_from(ui.get_macro_mapping_edit_macro()) else {
+        clear_macro_mapping_editor(ui);
+        return;
+    };
+    let Some(project) = port.try_project() else {
+        eprintln!("[yeban-app] 映射编辑器没有可投影的工程：权威会话此刻没有活跃工程");
+        clear_macro_mapping_editor(ui);
+        return;
+    };
+    let Some(track) = display_track(ui, &project) else {
+        clear_macro_mapping_editor(ui);
+        return;
+    };
+    let Some(macro_parameter) = track.macros.get(macro_index) else {
+        clear_macro_mapping_editor(ui);
+        return;
+    };
+    let mappings = &macro_parameter.mappings;
+    let choice_rows = crate::bridge::macro_mapping_choices(&project, track, macro_index);
+    ui.set_macro_mapping_labels(strings(
+        &mappings
+            .iter()
+            .map(|mapping| crate::bridge::automation_target_display(&mapping.target))
+            .collect::<Vec<_>>(),
+    ));
+    ui.set_macro_mapping_depth_labels(strings(
+        &mappings
+            .iter()
+            .map(|mapping| crate::bridge::macro_depth_display(mapping.depth))
+            .collect::<Vec<_>>(),
+    ));
+    ui.set_macro_mapping_target_keys(strings(
+        &choice_rows
+            .iter()
+            .map(|choice| choice.key.clone())
+            .collect::<Vec<_>>(),
+    ));
+    ui.set_macro_mapping_target_labels(strings(
+        &choice_rows
+            .iter()
+            .map(|choice| choice.label.clone())
+            .collect::<Vec<_>>(),
+    ));
+    // 删除之后选中行可能越界 ⇒ 收回到"新增"模式。
+    if ui.get_macro_mapping_selected() >= i32::try_from(mappings.len()).unwrap_or(i32::MAX) {
+        ui.set_macro_mapping_selected(-1);
+    }
+}
+
+/// 宏映射编辑的**唯一**提交口：一次手势 = 恰好一次 [`UndoPort::commit_ops`]，
+/// 载荷永远是 [`yeban_model::Op::SetMacroMappings`]（陈旧列表取**提交那一刻**的
+/// 文档现值，⛔ 不拿界面缓存当基线）。
+///
+/// # 参数
+///
+/// - `label`：撤销栈里的标签（`"add macro mapping"` / `"remove macro mapping"` /
+///   `"rebind macro mapping"`）；
+/// - `success`：成功时写进面板状态行的人话；
+/// - `mutation`：拿文档现值算出新列表；`None` = "这一步没有可提交的改动"（重复目标 /
+///   下标失效），此时**不提交**、只写状态行。
+fn commit_macro_mapping_edit<F>(
+    ui: &MainWindow,
+    port: &UndoPort,
+    label: &str,
+    success: &str,
+    mutation: F,
+) where
+    F: FnOnce(
+        &[yeban_model::project::MacroMapping],
+    ) -> Option<Vec<yeban_model::project::MacroMapping>>,
+{
+    let Ok(macro_index) = usize::try_from(ui.get_macro_mapping_edit_macro()) else {
+        return;
+    };
+    let Some(project) = port.try_project() else {
+        return;
+    };
+    let Some(track) = display_track(ui, &project) else {
+        return;
+    };
+    let Some(macro_parameter) = track.macros.get(macro_index) else {
+        clear_macro_mapping_editor(ui);
+        return;
+    };
+    let old_mappings = macro_parameter.mappings.clone();
+    let Some(new_mappings) = mutation(&old_mappings) else {
+        ui.set_macro_mapping_status(SharedString::from(
+            "这一步没有改动：目标已存在、没有变化或下标已失效；工程未改",
+        ));
+        return;
+    };
+    let op = yeban_model::Op::SetMacroMappings {
+        track_id: track.id,
+        macro_index,
+        old_mappings,
+        new_mappings,
+    };
+    if port.commit_ops(now_ms(), label, vec![op]).is_err() {
+        report_rejected(ui, "宏映射");
+        ui.set_macro_mapping_status(SharedString::from("宏映射没有生效：模型拒绝了这次修改"));
+    } else {
+        ui.set_macro_mapping_status(SharedString::from(success));
+    }
+    // 成功与失败都重投影：成功 ⇒ 读新列表；失败 ⇒ 把界面收回文档的实际状态。
+    refresh_undo_window(ui, port, true);
+    refresh_macro_mapping_editor(ui, port);
 }
 
 // ===========================================================================

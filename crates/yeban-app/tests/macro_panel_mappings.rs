@@ -13,7 +13,11 @@
 //!    下舱有 `macro-open-button` 与 `open-macro-panel` 回调；
 //! 4. 写通路**已存在**（T-FIX-96 落地 `Op::SetMacroMappings`）：判据断言 `Op` 枚举体
 //!    含 `SetMacroMappings` 且带 `old`/`new` 陈旧载荷校验 ⇒ 宏映射的建立 / 改绑 /
-//!    删除有了唯一写入载体；面板入口接线前，⛔ 界面不能绕过它直改内存模型。
+//!    删除有了唯一写入载体；⛔ 界面不能绕过它直改内存模型。
+//! 5. 面板入口**已接线**（T-FIX-257）：`ui/dialogs/macro_panel.slint` 的
+//!    `macro-mapping-*` 回调经 `ui/app.slint` 转发到 `host::wire_macro_panel`，
+//!    后者用 `Op::SetMacroMappings` 提交；三个纯函数（建立 / 改绑 / 删除）的
+//!    深度与去重口径由本文件的行为判据钉住。
 
 use std::path::PathBuf;
 
@@ -199,4 +203,183 @@ fn the_op_enum_has_a_macro_mapping_write_path() {
             && !MACRO_MAPPING_PANEL_NOT_WIRED.contains("写路径不存在"),
         "常量必须给用户一句话事实：写路径已存在（T-FIX-96），仅面板入口未接线；实际：{MACRO_MAPPING_PANEL_NOT_WIRED}"
     );
+}
+/// T-FIX-257：面板的映射编辑入口必须真的接在 `Op::SetMacroMappings` 上。
+///
+/// 反向验证（交付回执里实测）：删掉 `ui/app.slint` 里任意一条
+/// `root.macro-mapping-*` 转发行，本判据当场变红。
+#[test]
+fn the_panel_reports_mapping_edit_entries_that_commit_through_the_op() {
+    let panel = read("ui/dialogs/macro_panel.slint");
+    let app = read("ui/app.slint");
+    let host = read("src/host.rs");
+
+    for needle in [
+        "callback macro-mapping-open(int);",
+        "callback macro-mapping-select(int);",
+        "callback macro-mapping-remove(int);",
+        "callback macro-mapping-target(string);",
+        "in property <int> mapping-edit-macro: -1;",
+        "\"macro-\" + macro_index + \"-mappings-edit\"",
+        "accessible-id: \"macro-mapping-editor\";",
+    ] {
+        assert!(
+            panel.contains(needle),
+            "宏面板缺 `{needle}`：映射的建立 / 改绑 / 删除入口没有接线"
+        );
+    }
+
+    for needle in [
+        "root.macro-mapping-open(i)",
+        "root.macro-mapping-select(i)",
+        "root.macro-mapping-remove(i)",
+        "root.macro-mapping-target(key)",
+        "mapping-edit-macro: root.macro-mapping-edit-macro;",
+    ] {
+        assert!(
+            app.contains(needle),
+            "`ui/app.slint` 缺 `{needle}`：面板的映射回调没有转发到 MainWindow"
+        );
+    }
+
+    for needle in [
+        "on_macro_mapping_open",
+        "on_macro_mapping_select",
+        "on_macro_mapping_remove",
+        "on_macro_mapping_target",
+    ] {
+        assert!(
+            host.contains(needle),
+            "宿主没有注册 `{needle}`：面板回调会落到空实现"
+        );
+    }
+
+    let start = host
+        .find("fn commit_macro_mapping_edit")
+        .expect("宿主必须有唯一的宏映射提交口");
+    let body = &host[start..];
+    assert!(
+        body.contains("yeban_model::Op::SetMacroMappings"),
+        "提交口必须经 `Op::SetMacroMappings`（ADR-0031 D1 的唯一写入载体）"
+    );
+    assert!(
+        body.contains("old_mappings") && body.contains("new_mappings"),
+        "提交口必须带陈旧载荷校验的 old/new 列表"
+    );
+}
+
+/// T-FIX-257：三个纯函数（建立 / 改绑 / 删除）的深度与去重口径。
+#[test]
+fn the_mapping_mutations_seed_depth_by_unit_and_keep_it_across_a_rebind() {
+    use yeban_app::bridge::{
+        add_macro_mapping, macro_mapping_choices, rebind_macro_mapping, remove_macro_mapping,
+    };
+    use yeban_model::project::MacroMapping;
+
+    let project = yeban_model::samples::filled_project();
+    let track = project
+        .tracks
+        .values()
+        .find(|track| track.macros.iter().any(|m| m.name == "Brightness"))
+        .expect("规范样本必须有 Brightness 宏");
+    let macro_index = track
+        .macros
+        .iter()
+        .position(|m| m.name == "Brightness")
+        .expect("Brightness 必须在 macros 里");
+
+    let choices = macro_mapping_choices(&project, track, macro_index);
+    assert!(
+        choices.iter().any(|choice| choice.key == "volume"),
+        "候选表必须含「音量」"
+    );
+    assert!(
+        choices.iter().any(|choice| choice.key == "pan"),
+        "候选表必须含「声相」"
+    );
+    assert!(
+        choices.iter().any(|choice| choice.key.starts_with("send-")),
+        "规范样本的 lead 有一条 SendToAux 边 ⇒ 候选表必须含一条发送"
+    );
+    assert!(
+        !choices
+            .iter()
+            .any(|choice| choice.key == format!("macro-{macro_index}")),
+        "正在编辑的宏不能成为它自己的目标（反馈环）"
+    );
+    let mut keys: Vec<&str> = choices.iter().map(|choice| choice.key.as_str()).collect();
+    let unique = keys.len();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(unique, keys.len(), "候选键必须唯一");
+
+    let volume = choices
+        .iter()
+        .find(|choice| choice.key == "volume")
+        .expect("音量候选")
+        .target;
+    let pan = choices
+        .iter()
+        .find(|choice| choice.key == "pan")
+        .expect("声相候选")
+        .target;
+    let send = choices
+        .iter()
+        .find(|choice| choice.key.starts_with("send-"))
+        .expect("发送候选")
+        .target;
+
+    let empty: Vec<MacroMapping> = Vec::new();
+    let one = add_macro_mapping(&empty, volume).expect("建立音量映射");
+    assert_eq!(one.len(), 1);
+    assert!(
+        (one[0].depth - 6.0).abs() < f32::EPSILON,
+        "dB 目标的种子深度必须是 +6，实际 {}",
+        one[0].depth
+    );
+    assert!(
+        add_macro_mapping(&one, volume).is_none(),
+        "同一目标不许建立第二条"
+    );
+
+    let same_unit = rebind_macro_mapping(&one, 0, send).expect("音量 → 发送：同单位改绑");
+    assert!(
+        (same_unit[0].depth - 6.0).abs() < f32::EPSILON,
+        "同单位改绑必须保留原深度，实际 {}",
+        same_unit[0].depth
+    );
+    let cross_unit = rebind_macro_mapping(&one, 0, pan).expect("音量 → 声相：跨单位改绑");
+    assert!(
+        (cross_unit[0].depth - 0.5).abs() < f32::EPSILON,
+        "跨单位改绑必须重新种下新单位的深度，实际 {}",
+        cross_unit[0].depth
+    );
+    assert!(
+        rebind_macro_mapping(&one, 0, volume).is_none(),
+        "目标没变 ⇒ 没有可提交的改动"
+    );
+
+    let two = add_macro_mapping(&one, pan).expect("建立声相映射");
+    assert_eq!(two.len(), 2);
+    assert!(
+        (two[1].depth - 0.5).abs() < f32::EPSILON,
+        "双极目标的种子深度必须是 0.5，实际 {}",
+        two[1].depth
+    );
+    assert!(
+        rebind_macro_mapping(&two, 0, two[1].target).is_none(),
+        "目标已被另一行占用 ⇒ 不许造重复"
+    );
+    assert!(
+        rebind_macro_mapping(&two, 9, choices[0].target).is_none(),
+        "下标失效 ⇒ 没有可提交的改动"
+    );
+
+    let removed = remove_macro_mapping(&two, 0).expect("删除第 0 条");
+    assert_eq!(removed.len(), 1);
+    assert_eq!(
+        removed[0].target, two[1].target,
+        "删除后剩下的必须是原第 1 条"
+    );
+    assert!(remove_macro_mapping(&two, 9).is_none(), "下标失效 ⇒ 不提交");
 }

@@ -3953,3 +3953,36 @@ msgstr "Punch-out：{} tick"
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "ベロシティ"
+
+msgid "编辑映射"
+msgstr "マッピングを編集"
+
+msgid "新增"
+msgstr "新規"
+
+msgid "新增映射"
+msgstr "マッピングを追加"
+
+msgid "关闭映射编辑"
+msgstr "マッピングエディターを閉じる"
+
+msgid "映射编辑状态"
+msgstr "マッピングエディターの状態"
+
+msgid "映射编辑"
+msgstr "マッピングエディター"
+
+msgid "选择映射目标"
+msgstr "マッピング先を選択"
+
+msgid "没有可映射的目标"
+msgstr "マッピング可能な先がありません"
+
+msgid "改绑映射目标"
+msgstr "マッピング先を変更"
+
+msgid "映射深度"
+msgstr "マッピングの深さ"
+
+msgid "删除映射"
+msgstr "マッピングを削除"

@@ -3953,3 +3953,36 @@ msgstr "Punch-out: {} tick"
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "벨로시티"
+
+msgid "编辑映射"
+msgstr "매핑 편집"
+
+msgid "新增"
+msgstr "새로 추가"
+
+msgid "新增映射"
+msgstr "매핑 추가"
+
+msgid "关闭映射编辑"
+msgstr "매핑 편집기 닫기"
+
+msgid "映射编辑状态"
+msgstr "매핑 편집기 상태"
+
+msgid "映射编辑"
+msgstr "매핑 편집기"
+
+msgid "选择映射目标"
+msgstr "매핑 대상 선택"
+
+msgid "没有可映射的目标"
+msgstr "매핑할 대상이 없습니다"
+
+msgid "改绑映射目标"
+msgstr "매핑 대상 다시 연결"
+
+msgid "映射深度"
+msgstr "매핑 깊이"
+
+msgid "删除映射"
+msgstr "매핑 삭제"

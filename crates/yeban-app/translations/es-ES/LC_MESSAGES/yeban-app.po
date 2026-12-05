@@ -3953,3 +3953,36 @@ msgstr "Punch-out: {} tick"
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "Velocidad"
+
+msgid "编辑映射"
+msgstr "Editar asignación"
+
+msgid "新增"
+msgstr "Nuevo"
+
+msgid "新增映射"
+msgstr "Añadir asignación"
+
+msgid "关闭映射编辑"
+msgstr "Cerrar el editor de asignaciones"
+
+msgid "映射编辑状态"
+msgstr "Estado del editor de asignaciones"
+
+msgid "映射编辑"
+msgstr "Editor de asignaciones"
+
+msgid "选择映射目标"
+msgstr "Elegir destino de la asignación"
+
+msgid "没有可映射的目标"
+msgstr "No hay destinos asignables"
+
+msgid "改绑映射目标"
+msgstr "Reasignar el destino de la asignación"
+
+msgid "映射深度"
+msgstr "Profundidad de la asignación"
+
+msgid "删除映射"
+msgstr "Eliminar asignación"

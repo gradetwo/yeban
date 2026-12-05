@@ -2267,10 +2267,9 @@ fn send_gain_display(gain_db: Option<f32>) -> String {
 
 /// 宏的一条**级联去向**（`MacroMapping`）的显示行。
 ///
-/// ⚠ 只读：`MacroMapping` 的写路径已在系统层落地（`Op::SetMacroMappings`，T-FIX-96
-/// 同批，见 [`macro_mapping_panel_not_wired`] 的文档与判据），但宏面板的建立 /
-/// 改绑 / 删除入口尚未接线（待后续线承接），因此这一行仍只呈现
-/// "这个宏会推动谁、推多少"，⛔ 界面上不许绕过 `Op` 直改模型
+/// ⚠ 这一行只是**摘要**（"这个宏会推动谁、推多少"）。建立 / 改绑 / 删除住在宏面板的
+/// 映射编辑器里（T-FIX-257），提交一律经 `Op::SetMacroMappings`（T-FIX-96 落地，
+/// 见 [`macro_mapping_panel_not_wired`] 的现状段）；⛔ 界面不许绕过 `Op` 直改模型
 /// —— 那会造出第二真理源。
 #[derive(Debug, Clone, PartialEq)]
 pub struct MacroMappingView {
@@ -2372,10 +2371,14 @@ pub fn macro_depth_display(depth: f32) -> String {
 /// **写路径已存在**（2026-11-24，T-FIX-96）：`Op::SetMacroMappings`
 /// （`crates/yeban-model/src/ops.rs`，陈旧载荷校验 = `old_mappings` 逐项相等），
 /// MCP 侧经 `yeban_set_macro` 的可选 `mappings` 参数接线。
-/// **面板现状**：宏映射面板仍未接建立 / 改绑 / 删除入口，待后续接线单承接；
-/// 在那之前 GUI 若自己改内存模型，
-/// 就等于绕过 `Op` 这条唯一写入载体（`ADR-0031` D1 的同一条纪律）⇒ 会造出第二真理源。
-pub const MACRO_MAPPING_PANEL_NOT_WIRED: &str = "宏映射编辑入口未接线（写路径已存在：Op::SetMacroMappings，T-FIX-96 已落地；GUI 面板入口待后续线承接；在那之前不许绕过 Op 直改模型）";
+/// **面板现状**（2026-11-26，T-FIX-257）：宏面板的映射行已接**建立 / 改绑 / 删除**
+/// 三个入口（`dialogs/macro_panel.slint` 的 `macro-mapping-*` 回调，
+/// 宿主 `host::wire_macro_panel` 全部经 `Op::SetMacroMappings` 提交）。
+/// 符号名沿用 T-FIX-229 的锚点（ISS-MWTZ18HO 的名实对齐只改了旧名
+/// `MACRO_MAPPING_NO_WRITE_PATH`；本单不改常量名），值描述**当前**事实。
+/// 纪律不变：GUI 若自己改内存模型，就等于绕过 `Op` 这条唯一写入载体
+/// （`ADR-0031` D1）⇒ 会造出第二真理源。
+pub const MACRO_MAPPING_PANEL_NOT_WIRED: &str = "宏映射编辑入口已接线（写路径已存在：Op::SetMacroMappings，T-FIX-96 已落地；T-FIX-257 面板已接建立 / 改绑 / 删除，GUI 一律经 Op 提交，不许绕过 Op 直改模型）";
 
 /// 旧名存档（ISS-MWTZ18HO 名实对齐）：写路径落地（T-FIX-96）后，`NO_WRITE_PATH` 一名
 /// 与常量值/文档都相牾，故随判据名一并改为 [`MACRO_MAPPING_PANEL_NOT_WIRED`]；
@@ -2384,8 +2387,8 @@ pub const MACRO_MAPPING_PANEL_NOT_WIRED: &str = "宏映射编辑入口未接线�
 /// 宏映射写路径状态的文档锚点（让 `grep` 从一个名字找到现状与判据）。
 ///
 /// 本函数不执行任何事；判据见
-/// `crates/yeban-app/tests/macro_panel_mappings.rs`（写路径存在性）与
-/// `crates/yeban-app/src/host.rs` 的映射面板接线（待后续线承接）。
+/// `crates/yeban-app/tests/macro_panel_mappings.rs`（写路径存在性 + 面板入口）与
+/// `crates/yeban-app/src/host.rs` 的映射面板接线（T-FIX-257 已接）。
 /// 旧名 `macro_mapping_writes_are_absent` 同步作废（见 [`MACRO_MAPPING_PANEL_NOT_WIRED`]
 /// 的改名存档）。
 #[must_use]
@@ -2400,6 +2403,191 @@ pub fn macro_mapping_panel_not_wired() -> &'static str {
 #[must_use]
 pub fn macro_value_display(value: f32) -> String {
     format!("{:.0}%", value * 100.0)
+}
+
+/// 宏映射编辑器的固定行数（`.slint` 的 `for ... in 8` 与注册表**同一份**读数）。
+pub const MACRO_MAPPING_EDITOR_ROWS: usize = 8;
+
+/// 目标选择器的固定行数（`.slint` 的 `for ... in 12` 与注册表**同一份**读数）。
+pub const MACRO_MAPPING_CHOICE_ROWS: usize = 12;
+
+/// 目标选择器的一行：稳定键 + 显示名 + 模型目标。
+///
+/// `key` 由 [`crate::automation::target_key`] 给出（与自动化泳道的元素 ID 同一条
+/// 命名口径），界面把它原样回传给宿主；宿主按 `key` 在**当时**的工程上重新解析
+/// 目标 ⇒ 投影与点击之间目标消失（删了设备 / 断了发送）时不会改到别的东西。
+#[derive(Debug, Clone, PartialEq)]
+pub struct MacroTargetChoice {
+    /// 稳定键（`volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` / `macro-{i}`）。
+    pub key: String,
+    /// 界面显示名（`音量` / `声相` / `发送 → 混响` / `EQ · Freq` / `宏 1 · 起音`）。
+    pub label: String,
+    /// 模型目标本体（宿主提交 `Op::SetMacroMappings` 时用它）。
+    pub target: AutomationTarget,
+}
+
+/// 展示轨上可被宏映射的目标（音量 / 声相 / 每条发送 / 每个设备参数 / 其它宏）。
+///
+/// `editing_macro` 自身的宏目标被排除：宏驱动自己是反馈环，模型虽只校验下标存在，
+/// 界面不提供这条入口。
+///
+/// 顺序是确定的（音量 → 声相 → 发送按边身份序 → 设备按槽位/参数序 → 宏按下标序），
+/// 因此同一份工程每次投影出同一张表；`BTreeMap` 的边序保证跨进程稳定。
+#[must_use]
+pub fn macro_mapping_choices(
+    project: &YebanProjectV1,
+    track: &TrackV3,
+    editing_macro: usize,
+) -> Vec<MacroTargetChoice> {
+    let mut choices: Vec<MacroTargetChoice> = Vec::new();
+    let mut push = |target: AutomationTarget, label: String| {
+        choices.push(MacroTargetChoice {
+            key: crate::automation::target_key(&target),
+            label,
+            target,
+        });
+    };
+    push(
+        AutomationTarget::TrackVolume { track_id: track.id },
+        "音量".to_owned(),
+    );
+    push(
+        AutomationTarget::TrackPan { track_id: track.id },
+        "声相".to_owned(),
+    );
+    for edge in project.routing_graph.edges.values() {
+        if edge.kind != RoutingKind::SendToAux || edge.source_node != track.id {
+            continue;
+        }
+        let destination = project.tracks.get(&edge.destination_node).map_or_else(
+            || format!("发送 {}", edge.id.to_canonical_string()),
+            |destination| format!("发送 → {}", destination.name),
+        );
+        push(
+            AutomationTarget::SendGain {
+                track_id: track.id,
+                edge_id: edge.id,
+            },
+            destination,
+        );
+    }
+    for (slot_index, device) in track.devices.iter().enumerate() {
+        let device_name = if device.name.is_empty() {
+            format!("设备 {slot_index}")
+        } else {
+            device.name.clone()
+        };
+        for (param_index, param) in device.params.iter().enumerate() {
+            let param_name = if param.name.is_empty() {
+                format!("参数 {param_index}")
+            } else {
+                param.name.clone()
+            };
+            push(
+                AutomationTarget::DeviceParam {
+                    track_id: track.id,
+                    slot_index,
+                    param_index,
+                },
+                format!("{device_name} · {param_name}"),
+            );
+        }
+    }
+    for (macro_index, macro_parameter) in track.macros.iter().enumerate() {
+        if macro_index == editing_macro {
+            continue;
+        }
+        push(
+            AutomationTarget::Macro {
+                track_id: track.id,
+                macro_index,
+            },
+            format!("宏 {macro_index} · {}", macro_parameter.name),
+        );
+    }
+    choices
+}
+
+/// 新建映射时种下的深度（**界面缺省值**，不是模型事实）。
+///
+/// 单位由目标决定（[`AutomationTarget::nominal_unit`]）⇒ 缺省值按单位给一个
+/// 说得过去的一格：dB 目标 +6 dB、双极（声相）半程 0.5、归一化 / 原生单位 1.0。
+/// 模型只要求 `depth` 有限（[`yeban_model::project::MacroMapping::validate`]），
+/// 这条表是**界面层的种子**，⛔ 不冒充目标的值域。
+#[must_use]
+pub fn macro_mapping_default_depth(target: &AutomationTarget) -> f32 {
+    match target.nominal_unit() {
+        yeban_model::project::AutomationUnit::Decibels => 6.0,
+        yeban_model::project::AutomationUnit::Bipolar => 0.5,
+        yeban_model::project::AutomationUnit::Normalized => 1.0,
+        yeban_model::project::AutomationUnit::Native => 1.0,
+    }
+}
+
+/// 在映射列表末尾**建立**一条到 `target` 的映射。
+///
+/// 同一目标已在列表里 ⇒ `None`（不造重复行；宿主据此给用户一句"该目标已映射"）。
+#[must_use]
+pub fn add_macro_mapping(
+    current: &[yeban_model::project::MacroMapping],
+    target: AutomationTarget,
+) -> Option<Vec<yeban_model::project::MacroMapping>> {
+    if current.iter().any(|mapping| mapping.target == target) {
+        return None;
+    }
+    let mut next = current.to_vec();
+    next.push(yeban_model::project::MacroMapping {
+        depth: macro_mapping_default_depth(&target),
+        target,
+    });
+    Some(next)
+}
+
+/// **删除**第 `index` 条映射；下标失效 ⇒ `None`。
+#[must_use]
+pub fn remove_macro_mapping(
+    current: &[yeban_model::project::MacroMapping],
+    index: usize,
+) -> Option<Vec<yeban_model::project::MacroMapping>> {
+    if index >= current.len() {
+        return None;
+    }
+    let mut next = current.to_vec();
+    next.remove(index);
+    Some(next)
+}
+
+/// 把第 `index` 条映射**改绑**到 `target`。
+///
+/// 深度规则：新旧目标同单位 ⇒ 保留原深度（"同一格刻度上换个去向"）；跨单位 ⇒
+/// 重新种下 [`macro_mapping_default_depth`]（把 `+6 dB` 原样搬到 ±1 的声相上是
+/// 越界值，模型不会拦，界面也不该造）。
+/// 下标失效 / 目标没变 / 目标已被别的行占用 ⇒ `None`。
+#[must_use]
+pub fn rebind_macro_mapping(
+    current: &[yeban_model::project::MacroMapping],
+    index: usize,
+    target: AutomationTarget,
+) -> Option<Vec<yeban_model::project::MacroMapping>> {
+    let mapping = current.get(index)?;
+    if mapping.target == target {
+        return None;
+    }
+    if current
+        .iter()
+        .enumerate()
+        .any(|(other_index, other)| other_index != index && other.target == target)
+    {
+        return None;
+    }
+    let depth = if mapping.target.nominal_unit() == target.nominal_unit() {
+        mapping.depth
+    } else {
+        macro_mapping_default_depth(&target)
+    };
+    let mut next = current.to_vec();
+    next[index] = yeban_model::project::MacroMapping { target, depth };
+    Some(next)
 }
 
 /// 宏面板的投影本体：展示轨的宏逐条变成一行（下标 = 模型里的 `macros` 索引顺序）。

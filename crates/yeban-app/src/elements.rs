@@ -3571,6 +3571,101 @@ impl ElementRegistry {
                 },
                 false,
             );
+            // ⭐ T-FIX-257：每条宏的映射编辑入口（打开下面的编辑器）。
+            registry.add(
+                &format!("macro-{macro_index}-mappings-edit"),
+                ElementKind::Button,
+                "dialogs/macro_panel.slint",
+                "编辑映射",
+                false,
+            );
+        }
+
+        // ⭐ T-FIX-257：映射编辑器（建立 / 改绑 / 删除）。
+        //
+        // 编辑器默认收起（`mapping-edit-macro = -1`），但 .slint 里的模板
+        // **无条件**存在（`if` 与 `for ... in 8 / 12`）⇒ 注册表也**无条件**登记，
+        // 与 `bridge::MACRO_MAPPING_EDITOR_ROWS` / `MACRO_MAPPING_CHOICE_ROWS` 同源。
+        registry.add(
+            "macro-mapping-editor",
+            ElementKind::Region,
+            "dialogs/macro_panel.slint",
+            "映射编辑",
+            false,
+        );
+        registry.add(
+            "macro-mapping-editor-title",
+            ElementKind::Text,
+            "dialogs/macro_panel.slint",
+            "映射编辑",
+            false,
+        );
+        registry.add(
+            "macro-mapping-add",
+            ElementKind::Button,
+            "dialogs/macro_panel.slint",
+            "新增映射",
+            false,
+        );
+        registry.add(
+            "macro-mapping-close",
+            ElementKind::Button,
+            "dialogs/macro_panel.slint",
+            "关闭映射编辑",
+            false,
+        );
+        registry.add(
+            "macro-mapping-status",
+            ElementKind::Text,
+            "dialogs/macro_panel.slint",
+            "映射编辑状态",
+            false,
+        );
+        registry.add(
+            "macro-mapping-picker-title",
+            ElementKind::Text,
+            "dialogs/macro_panel.slint",
+            "选择映射目标",
+            false,
+        );
+        registry.add(
+            "macro-mapping-picker-empty",
+            ElementKind::Text,
+            "dialogs/macro_panel.slint",
+            "没有可映射的目标",
+            false,
+        );
+        for mapping_index in 0..crate::bridge::MACRO_MAPPING_EDITOR_ROWS {
+            registry.add(
+                &format!("macro-mapping-{mapping_index}-target"),
+                ElementKind::Button,
+                "dialogs/macro_panel.slint",
+                "改绑映射目标",
+                false,
+            );
+            registry.add(
+                &format!("macro-mapping-{mapping_index}-depth"),
+                ElementKind::Text,
+                "dialogs/macro_panel.slint",
+                "映射深度",
+                false,
+            );
+            registry.add(
+                &format!("macro-mapping-{mapping_index}-remove"),
+                ElementKind::Button,
+                "dialogs/macro_panel.slint",
+                "删除映射",
+                false,
+            );
+        }
+        for target_index in 0..crate::bridge::MACRO_MAPPING_CHOICE_ROWS {
+            registry.add(
+                &format!("macro-mapping-target-{target_index}"),
+                ElementKind::Button,
+                "dialogs/macro_panel.slint",
+                "选择映射目标",
+                false,
+            );
         }
 
         // ------------------------------------------------------------ 轨 / 路由（⭐ `#160`）

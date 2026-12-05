@@ -3953,3 +3953,36 @@ msgstr "Punch-out: {} tick"
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "Velocidade"
+
+msgid "编辑映射"
+msgstr "Editar mapeamento"
+
+msgid "新增"
+msgstr "Novo"
+
+msgid "新增映射"
+msgstr "Adicionar mapeamento"
+
+msgid "关闭映射编辑"
+msgstr "Fechar o editor de mapeamentos"
+
+msgid "映射编辑状态"
+msgstr "Status do editor de mapeamentos"
+
+msgid "映射编辑"
+msgstr "Editor de mapeamentos"
+
+msgid "选择映射目标"
+msgstr "Escolher destino do mapeamento"
+
+msgid "没有可映射的目标"
+msgstr "Nenhum destino mapeável"
+
+msgid "改绑映射目标"
+msgstr "Reatribuir o destino do mapeamento"
+
+msgid "映射深度"
+msgstr "Profundidade do mapeamento"
+
+msgid "删除映射"
+msgstr "Excluir mapeamento"
