@@ -167,6 +167,44 @@ pub fn lossy_container_for_path(path: &std::path::Path) -> Option<ExportContaine
     }
 }
 
+/// 受支持的导出输出后缀（文件名后缀就是导出格式）。
+///
+/// ⛔ 不在这张表里的后缀**不再**被当作 WAV 悄悄写出（T-FIX-2005746）。
+pub const SUPPORTED_EXPORT_SUFFIXES: [&str; 6] = ["wav", "wave", "rf64", "bw64", "mp3", "ogg"];
+
+/// 渲染前的后缀门：未知后缀 ⇒ 响亮拒绝，且**一个字节都不落**（T-FIX-2005746）。
+///
+/// - 无后缀：沿用调用方给的 [`ExportContainer`]（CLI `--export-wav out` 的历史口径，行为不变）；
+/// - `wav` / `wave` / `rf64` / `bw64` / `mp3` / `ogg`（大小写不敏感）：放行，容器仍按
+///   [`lossy_container_for_path`] 加调用方容器决定（已知后缀行为不变）；
+/// - 其余（`.flac` / `.aiff` / `.m4a` …）：`WavExportError::Write`，报文列出支持后缀。
+///
+/// # Errors
+///
+/// 输出文件名带后缀且该后缀不在 [`SUPPORTED_EXPORT_SUFFIXES`] 里时返回
+/// [`WavExportError::Write`]（拒绝发生在渲染之前）。
+pub fn ensure_export_suffix_supported(path: &std::path::Path) -> Result<(), WavExportError> {
+    let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
+        return Ok(());
+    };
+    let lowered = extension.to_ascii_lowercase();
+    if SUPPORTED_EXPORT_SUFFIXES
+        .iter()
+        .any(|known| *known == lowered)
+    {
+        return Ok(());
+    }
+    let supported = SUPPORTED_EXPORT_SUFFIXES
+        .iter()
+        .map(|known| format!(".{known}"))
+        .collect::<Vec<_>>()
+        .join(" / ");
+    Err(WavExportError::Write(format!(
+        "导出被拒绝：输出文件后缀 `.{extension}` 不受支持；文件名后缀就是导出格式，\
+         支持的后缀：{supported}。请改文件名或改用受支持的后缀 —— 本程序不会把它悄悄按 WAV 写出。"
+    )))
+}
+
 /// 导出参数（秒数／采样率／声道／位深／种子）。
 ///
 /// ⚠ `Eq` 被去掉：新增的 [`Self::loudness`] 字段含 `f32` 读数（与
@@ -1586,6 +1624,9 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
+    // T-FIX-2005746：未知输出后缀在这里就拒绝（渲染、装配音源之前），
+    // ⛔ 不再沿用 `unwrap_or(options.container)` 把 `.flac` 悄悄写成 WAV。
+    ensure_export_suffix_supported(target.path())?;
     // T-FIX-2005429：主静音只管监听，导出走同一份工程但把主总线 mute 清掉。
     // 影子绑定让下文所有 `project` 用法自动落在旁通后的工程上，⛔ 不给渲染另立入口。
     let unmuted = unmute_master_for_export(project);
@@ -1976,6 +2017,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
     adm_dir: Option<&Path>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
+    // T-FIX-2005746：范围/ADM 导出同样先过后缀门（渲染前拒绝未知后缀）。
+    ensure_export_suffix_supported(path)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {
@@ -3793,6 +3836,66 @@ mod tests {
 ///    并有红对照：`.wav` 仍然产出 RIFF（后缀推导没有劫持无损路径）；
 /// 2. ADM 元数据 + 有损后缀在**任何字节落地之前**被拒绝；
 /// 3. `CreateNew` 语义在编码路径上同样成立（已存在的目标不许被覆盖）。
+#[cfg(test)]
+mod export_suffix_gate_tests {
+    use std::fs;
+
+    use yeban_model::EntityId;
+
+    use super::{
+        WavExportOptions, ensure_export_suffix_supported, export_wav, lossy_container_for_path,
+    };
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("yeban-suffix-{tag}-{}", EntityId::new()));
+        fs::create_dir_all(&dir).expect("临时目录");
+        dir
+    }
+
+    /// 未知后缀（`.flac`）在渲染前被拒，报文点名后缀与支持集合，且**一个字节都不落**。
+    #[test]
+    fn an_unknown_suffix_is_refused_before_rendering() {
+        let dir = scratch("flac");
+        let path = dir.join("mix.flac");
+        let project = yeban_model::samples::demo_project();
+        let options = WavExportOptions::resolve(&project, None, None, Some(0.5), None);
+        let result = export_wav(&project, &path, options);
+        let error = result.expect_err("`.flac` 必须响亮拒绝，⛔ 不许按 WAV 写出");
+        let message = error.to_string();
+        assert!(message.contains(".flac"), "报文必须点名后缀：{message}");
+        for known in [".wav", ".mp3", ".ogg"] {
+            assert!(
+                message.contains(known),
+                "报文必须列出支持后缀 {known}：{message}"
+            );
+        }
+        assert!(!path.exists(), "拒绝时不许在目标位置落任何字节");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 已知后缀与无后缀的历史口径不变（红对照：门不许把正常导出挡下来）。
+    #[test]
+    fn known_suffixes_and_extensionless_paths_still_pass_the_gate() {
+        for known in [
+            "/tmp/mix.wav",
+            "/tmp/mix.wave",
+            "/tmp/mix.rf64",
+            "/tmp/mix.bw64",
+            "/tmp/mix.MP3",
+            "/tmp/mix.Ogg",
+            "/tmp/mix",
+        ] {
+            ensure_export_suffix_supported(std::path::Path::new(known))
+                .unwrap_or_else(|error| panic!("{known} 必须放行：{error}"));
+        }
+        assert_eq!(
+            lossy_container_for_path(std::path::Path::new("/tmp/mix.flac")),
+            None,
+            "后缀推导本身不变；拒绝由后缀门负责"
+        );
+    }
+}
+
 #[cfg(test)]
 mod lossy_export_tests {
     use std::fs;
