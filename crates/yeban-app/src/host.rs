@@ -12718,6 +12718,10 @@ fn wire_transport_with_wiring(
             }
         });
     }
+    // ⭐ T-FIX-2006184：顶栏时间码敲入 → 解析为 tick → `commit_seek` 跳转播放头。
+    // 与标尺定位共用引擎 `Rc` 与唯一 SeekTicks 入口；⛔ 不另存播放头镜像。
+    wire_timecode_commit(ui, Rc::clone(&engine), project.clone());
+
     // ⭐ T-FIX-519：停止 / 空格不再捕获“装配那一刻”的 RecordControl。录音键可能在
     // 本函数之后由 `wire_record_at` 重新安装（判据/分步装配），那份控制端口才是
     // 真正在录的；点击时从 `TRANSPORT_RECORD_CONTROL` 现读，避免停在旧录音器上。
@@ -16584,6 +16588,93 @@ pub fn ruler_seek_tick_from_text(
     Some(tick.min(span_ticks))
 }
 
+/// ⭐ T-FIX-2006184：顶栏时间码点击输入的**纯解析入口**。接受四种语法：
+///
+/// - `BBB.BB.TTT`：与 `timecode_for_ticks` 的显示格式互逆（小节 / 拍 1 起、拍内 tick 0 起）；
+/// - `BBB:BB` / `BBB:BB:TTT`：小节:拍 / 小节:拍:拍内 tick（第三段 ≥60 或三位 ⇒ 按 tick 读）；
+/// - `HH:MM:SS`：时:分:秒，按工程 bpm 与 `ticks_per_beat` 换算成 tick；
+/// - 纯数字 `N`：第 N 小节，与 `ruler_seek_tick_from_text` 的旧口径逐位一致。
+///
+/// ⛔ 非法输入（空 / 缺段 / 非数字 / 小节或拍为 0 / 分秒 ≥60 / bpm 非正 / 溢出）
+/// 一律 `None` ⇒ 调用方**响亮拒绝且权威读数一位不动**，不静默当 0。
+#[must_use]
+pub fn timecode_commit_tick_from_text(
+    text: &str,
+    grid: Option<crate::bridge::TimecodeGrid>,
+    bar_length_ticks: u64,
+    span_ticks: u64,
+    bpm: f64,
+) -> Option<u64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let ticks_per_beat = grid.map_or(yeban_model::PPQ, |g| g.ticks_per_beat());
+    let tick = if let Ok(bar_number) = text.parse::<u64>() {
+        ruler_bar_tick(bar_number, bar_length_ticks, span_ticks)
+    } else if text.contains(':') {
+        let parts: Vec<&str> = text.split(':').collect();
+        match parts.len() {
+            2 => {
+                // 小节:拍（拍内 tick 取 0）
+                let bar = parts[0].parse::<u64>().ok()?;
+                let beat = parts[1].parse::<u64>().ok()?;
+                if bar == 0 || beat == 0 {
+                    return None;
+                }
+                let bar_part = (bar - 1).checked_mul(bar_length_ticks)?;
+                let beat_part = (beat - 1).checked_mul(ticks_per_beat)?;
+                bar_part.checked_add(beat_part)?
+            }
+            3 => {
+                let a = parts[0].parse::<u64>().ok()?;
+                let b = parts[1].parse::<u64>().ok()?;
+                let c = parts[2].parse::<u64>().ok()?;
+                // 第三段 ≥60 或三位数字 ⇒ 是拍内 tick（秒数永远 <60）；
+                // 否则按 时:分:秒 读。这样 `001:01:000` 与 `01:00:30` 不撞车。
+                if c >= 60 || parts[2].len() >= 3 {
+                    if a == 0 || b == 0 {
+                        return None;
+                    }
+                    let bar_part = (a - 1).checked_mul(bar_length_ticks)?;
+                    let beat_part = (b - 1).checked_mul(ticks_per_beat)?;
+                    bar_part.checked_add(beat_part)?.checked_add(c)?
+                } else {
+                    if b >= 60 || c >= 60 || !bpm.is_finite() || bpm <= 0.0 {
+                        return None;
+                    }
+                    let seconds = a
+                        .checked_mul(3_600)?
+                        .checked_add(b.checked_mul(60)?)?
+                        .checked_add(c)?;
+                    let ticks = (seconds as f64) * bpm / 60.0 * (ticks_per_beat as f64);
+                    if !ticks.is_finite() {
+                        return None;
+                    }
+                    ticks.round() as u64
+                }
+            }
+            _ => return None,
+        }
+    } else {
+        // 小节.拍.分拍
+        let parts: Vec<&str> = text.split('.').collect();
+        if parts.len() != 3 {
+            return None;
+        }
+        let bar = parts[0].parse::<u64>().ok()?;
+        let beat = parts[1].parse::<u64>().ok()?;
+        let in_beat = parts[2].parse::<u64>().ok()?;
+        if bar == 0 || beat == 0 {
+            return None;
+        }
+        let bar_part = (bar - 1).checked_mul(bar_length_ticks)?;
+        let beat_part = (beat - 1).checked_mul(ticks_per_beat)?;
+        bar_part.checked_add(beat_part)?.checked_add(in_beat)?
+    };
+    Some(tick.min(span_ticks))
+}
+
 /// 投影网格的**右缘** tick（纯函数）：`bar_positions.len()` × 一小节的 tick。
 ///
 /// `bridge` 画的是**第 0..len-1 条**小节线（`bar_positions` 逐项 = `bar × bar_ticks`），
@@ -17026,6 +17117,43 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
             report_rejected(&ui, "速度");
         }
         refresh_undo_window(&ui, &port, true);
+    });
+}
+
+/// ⭐ T-FIX-2006184：顶栏时间码敲入提交。界面只回送文本；本函数负责解析、
+/// 可见回执与 `commit_seek`（唯一的 SeekTicks 入口）。非法输入响亮拒绝并把
+/// 权威 `timecode-text` 重投影回读数，⛔ 不留下一个冒充权威值的草稿。
+pub fn wire_timecode_commit(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    project: Option<Rc<RefCell<YebanProjectV1>>>,
+) {
+    let weak = ui.as_weak();
+    let commit_engine = Rc::clone(&engine);
+    ui.on_timecode_commit(move |text: SharedString| {
+        let Some(ui) = weak.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        // 回车 = 编辑结束 ⇒ 焦点还给快捷键层（与 wire_bpm_commit 同款纪律）。
+        ui.invoke_focus_shortcut_layer();
+        let bar_ticks = u64::try_from(ui.get_roll_grid_bar_ticks().max(0)).unwrap_or(0);
+        let grid = timecode_grid_of(&ui);
+        let bpm = project.as_ref().map_or(f64::NAN, |p| p.borrow().bpm);
+        let tick = timecode_commit_tick_from_text(&text, grid, bar_ticks, u64::MAX, bpm);
+        let Some(tick) = tick else {
+            eprintln!("[yeban-app] 时间码敲入无效（{text:?}）⇒ 未跳转，权威读数保持原值");
+            report_notice(
+                &ui,
+                "时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）",
+                true,
+            );
+            // 权威读数重投影：保证"保留原值"，不靠下一次走带心跳。
+            let reading = commit_engine.borrow().transport();
+            apply_transport(&ui, reading);
+            return;
+        };
+        commit_seek(&ui, &commit_engine, tick, "timecode-commit");
     });
 }
 
@@ -51088,6 +51216,53 @@ mod tests {
         assert_eq!(
             super::ruler_seek_tick_with_scroll(100.0, -50.0, 30, u64::MAX, 3840),
             super::ruler_seek_tick(100.0, 30, u64::MAX, 3840)
+        );
+    }
+
+    /// ⭐ T-FIX-2006184：时间码点击输入解析四语法 + 非法响亮拒绝（响亮 = 返回 None）。
+    #[test]
+    fn timecode_commit_text_accepts_bar_beat_and_hms() {
+        let grid =
+            crate::bridge::TimecodeGrid::from_time_signature(4, 4).expect("4/4 必须有合法网格");
+        // `BBB.BB.TTT`（显示格式互逆）
+        assert_eq!(
+            super::timecode_commit_tick_from_text("002.01.000", Some(grid), 3840, u64::MAX, 120.0),
+            Some(3840)
+        );
+        // `小节:拍`
+        assert_eq!(
+            super::timecode_commit_tick_from_text("2:1", Some(grid), 3840, u64::MAX, 120.0),
+            Some(3840)
+        );
+        // `小节:拍:tick`（第三段三位 ⇒ tick）
+        assert_eq!(
+            super::timecode_commit_tick_from_text("2:1:120", Some(grid), 3840, u64::MAX, 120.0),
+            Some(3960)
+        );
+        // `时:分:秒`：1 秒 @120BPM/960PPQ = 1920 tick
+        assert_eq!(
+            super::timecode_commit_tick_from_text("00:00:01", Some(grid), 3840, u64::MAX, 120.0),
+            Some(1920)
+        );
+        // 纯数字 = 第 N 小节（旧口径不回退）
+        assert_eq!(
+            super::timecode_commit_tick_from_text("2", Some(grid), 3840, u64::MAX, 120.0),
+            Some(3840)
+        );
+        // 非法输入一律 None ⇒ 调用方响亮拒绝且权威读数保持原值。
+        for bad in [
+            "", "0:1", "1:0", "abc", "00:60:00", "00:00:60", "1.2", "1:2:3:4",
+        ] {
+            assert_eq!(
+                super::timecode_commit_tick_from_text(bad, Some(grid), 3840, u64::MAX, 120.0),
+                None,
+                "{bad:?} 必须被拒绝"
+            );
+        }
+        // 右缘夹取
+        assert_eq!(
+            super::timecode_commit_tick_from_text("99:1", Some(grid), 3840, 100, 120.0),
+            Some(100)
         );
     }
 

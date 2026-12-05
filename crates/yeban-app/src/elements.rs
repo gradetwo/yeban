@@ -207,7 +207,8 @@ impl ElementRegistry {
         //   `transport-play-button` / `transport-stop-button` /
         //   `transport-record-button` / `transport-loop-button` /
         //   `transport-metronome-button`（T-FIX-867 恢复的第五颗走带键）与
-        //   `transport-timecode`（只读读数）。
+        //   `transport-timecode`：T-FIX-2006184 起为单击进入编辑态的可交互读数
+        //   （`transport-timecode-readout` 朗读权威读数 / `transport-timecode-field` 真输入框）。
         //
         // ⚠ 剩下 9 条**没有可落的活控件**，因此**没有**改指向（改指 = 登记一个不存在
         // 的节点，比指向死文件更假）。第 10 条 `transport-save-button` 已由 T-FIX-676
@@ -548,12 +549,28 @@ impl ElementRegistry {
             "速度 BPM",
             false,
         );
+        // ⭐ T-FIX-2006184：时间码点击输入。容器按钮承接单击 / 无障碍默认动作，
+        // 读数态 Text 朗读权威读数（动态遮罩），编辑态 TextInput 收草稿。
         registry.add(
             "transport-timecode",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "主时间码：点击编辑输入 (小节:拍 或 时:分:秒)",
+            true,
+        );
+        registry.add(
+            "transport-timecode-readout",
             ElementKind::Text,
             "transport_bar.slint",
-            "主时间码",
+            "主时间码读数",
             true,
+        );
+        registry.add(
+            "transport-timecode-field",
+            ElementKind::TextInput,
+            "transport_bar.slint",
+            "主时间码输入",
+            false,
         );
         // T-FIX-2005575：活顶栏只读分支读数。数据源是会话/提交图谱分支名
         // （宿主 apply_branch_name 写入）；不是 git 分支，也没有切换入口。
@@ -6498,6 +6515,32 @@ mod tests {
         }
     }
 
+    /// ⭐ T-FIX-2006184：时间码由只读读数升级为「点击编辑」后，语义注册表必须
+    /// 同步登记容器按钮 / 朗读读数 / 真输入框三个控件，且可编辑状态不破坏动态遮罩。
+    #[test]
+    fn timecode_edit_controls_are_registered() {
+        let reg = registry();
+        let button = reg
+            .get("transport-timecode")
+            .expect("时间码容器按钮必须登记");
+        assert_eq!(button.kind, ElementKind::Button, "时间码容器必须是 button");
+        assert!(button.dynamic_region, "时间码读数必须仍是动态遮罩区域");
+        let readout = reg
+            .get("transport-timecode-readout")
+            .expect("时间码朗读读数必须登记");
+        assert_eq!(readout.kind, ElementKind::Text, "读数态是只读 text");
+        assert!(readout.dynamic_region, "读数随播放头刷新，必须动态遮罩");
+        let field = reg
+            .get("transport-timecode-field")
+            .expect("时间码真输入框必须登记");
+        assert_eq!(field.kind, ElementKind::TextInput, "编辑态是真 text-input");
+        assert!(!field.dynamic_region, "草稿框不是高频读数，不进动态遮罩");
+        assert!(
+            reg.dynamic_regions().any(|m| m.id == "transport-timecode"),
+            "[UI-MCP-002] 时间码仍须在动态区域清单里"
+        );
+    }
+
     /// 每个元素的 `component` 字段都指向一个**真实存在**的 `.slint` 文件。
     #[test]
     fn component_paths_point_at_real_slint_files() {
@@ -7204,6 +7247,7 @@ mod tests {
             "undo-tree-modal",
             "status-bar",
             "transport-bpm-field",
+            "transport-timecode-field",
             "piano-roll",
         ] {
             assert!(registry.contains(id), "判据清单里的 `{id}` 不在注册表里");

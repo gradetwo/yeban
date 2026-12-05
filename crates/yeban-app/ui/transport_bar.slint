@@ -800,6 +800,13 @@ export component TransportHeaderBar inherits Rectangle {
         root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
         ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
     in-out property <string> timecode-text: "003.02.01";
+    // ⭐ T-FIX-2006184：时间码点击输入编辑态。唯一写者 = 本组件（点击读数置 true，
+    // 回车提交 / Esc 取消置 false）；⛔ 不是工程数据，只是鼠标编辑门。
+    in-out property <bool> timecode-editing: false;
+    // 编辑草稿：进入编辑态时从权威 timecode-text 拷入；回车把草稿原样交给宿主
+    // `host::wire_timecode_commit`（解析 / 校验 / SeekTicks 全在宿主），Esc 作废草稿。
+    // ⛔ 草稿不绑回权威读数 —— 敲一半的非法值不得冒充权威时间码。
+    property <string> timecode-draft: "001.01.000";
     // T-FIX-2005575：会话/提交图谱分支名（宿主 `UndoDisplay::branch_label()` 真值）。
     // 只读展示；无会话时宿主写 `NO_BRANCH_LABEL`（“无分支”）。⛔ 不是 git 分支，
     // 也没有分支切换 API —— 本属性只喂下面的只读 Text，不做可点选控件。
@@ -840,6 +847,17 @@ export component TransportHeaderBar inherits Rectangle {
             root.bpm-editing = true;
             bpm-input.focus();
             bpm-input.select-all();
+        }
+    }
+    // ⭐ T-FIX-2006184：进入时间码编辑态的唯一落点 —— 无障碍默认动作与鼠标单击
+    // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
+    // 要求两处落点逐字相同）。以权威读数起稿，聚焦并全选输入框。
+    public function enter-timecode-edit() {
+        if (!root.timecode-editing) {
+            root.timecode-draft = root.timecode-text;
+            root.timecode-editing = true;
+            timecode-input.focus();
+            timecode-input.select-all();
         }
     }
     // ⭐ T-FIX-2005381：进入拍号编辑态的唯一落点（无障碍默认动作与鼠标单击共用）。
@@ -902,6 +920,9 @@ export component TransportHeaderBar inherits Rectangle {
     // 文本原样交给宿主 `host::wire_bpm_commit`（解析 / 区间校验 / Op::SetTempo
     // 全在宿主），app.slint 把本回调原样转给主窗口的 `bpm-commit`。
     callback bpm-commit(string);
+    // ⭐ T-FIX-2006184：时间码敲入提交（回车 / accepted）。界面只回送文本，
+    // 解析 / 区间校验 / SeekTicks 全在宿主 `host::wire_timecode_commit`。
+    callback timecode-commit(string);
     /// T-FIX-2005381：拍号敲入提交（回车 / accepted）。界面只回送文本，
     /// 解析 / 校验 / Op 构造全在宿主 `host::wire_time_signature_commit`。
     callback time-signature-commit(string);
@@ -1840,20 +1861,68 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                             // 固定宽度 + 左对齐：`001.01.000` → `1000.01.000` 只多一位数，
                             // 但按 preferred-width 布局时整组 HUD 会左右抖一格（F3）。
-                            Text {
-                                // ⭐ T-FIX-122：`transport-timecode` 落到这块只读读数（⛔ 不是可点键：
-                                // 它的 TouchArea 没有 `clicked`，屏读器应读成文本而不是按钮）。
-                                accessible-role: text;
+                            // ⭐ T-FIX-2006184：`transport-timecode` 由只读读数升级为
+                            // 「单击进入编辑态」的可交互读数（与 BPM 同款：无障碍默认动作 +
+                            // TouchArea 共用 enter-timecode-edit）。读数态仍是朗读用的 Text
+                            // （`transport-timecode-readout`），编辑态换成真 TextInput
+                            // （`transport-timecode-field`）；宿主回车时解析并跳转播放头，
+                            // 非法输入响亮拒绝且权威读数一位不动。
+                            Rectangle {
+                                accessible-role: button;
                                 accessible-id: "transport-timecode";
-                                accessible-label: root.record-count-in-visible ? @tr("预备") : @tr("主时间码");
-                                accessible-value: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
-                                text: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
+                                accessible-label: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)");
+                                accessible-action-default => { root.enter-timecode-edit(); }
                                 width: 96px;
-                                horizontal-alignment: left;
-                                font-family: Tokens.font-mono;
-                                font-size: 12px;
-                                color: Theme.accent;
-                                font-weight: 400;
+                                height: 20px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text {
+                                        visible: !root.timecode-editing;
+                                        text: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
+                                        accessible-role: text;
+                                        accessible-id: "transport-timecode-readout";
+                                        accessible-label: root.timecode-text;
+                                        accessible-value: root.timecode-text;
+                                        horizontal-alignment: left;
+                                        font-family: Tokens.font-mono;
+                                        font-size: 12px;
+                                        color: Theme.accent;
+                                        font-weight: 400;
+                                    }
+                                    timecode-input := ImeAwareTextInput {
+                                        visible: root.timecode-editing;
+                                        width: 96px;
+                                        horizontal-alignment: left;
+                                        font-family: Tokens.font-mono;
+                                        font-size: 12px;
+                                        color: Theme.accent;
+                                        single-line: true;
+                                        text <=> root.timecode-draft;
+                                        accessible-role: text-input;
+                                        accessible-id: "transport-timecode-field";
+                                        accessible-label: @tr("主时间码输入");
+                                        accessible-value: root.timecode-draft;
+                                        accepted => {
+                                            root.timecode-commit(root.timecode-draft);
+                                            root.timecode-editing = false;
+                                        }
+                                        key-pressed(event) => {
+                                            if (event.text == Key.Escape) {
+                                                root.timecode-draft = root.timecode-text; // 作废草稿，回退权威读数
+                                                root.timecode-editing = false;
+                                                accept;
+                                            } else {
+                                                reject;
+                                            }
+                                        }
+                                    }
+                                }
+                                timecode_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    // 与无障碍默认动作共用 enter-timecode-edit()。
+                                    clicked => { root.enter-timecode-edit(); }
+                                }
+                                TooltipBubble { text: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"); is-visible: timecode_touch.has-hover; }
                             }
                         }
                         lcd_beat_touch := TouchArea { mouse-cursor: MouseCursor.pointer; }

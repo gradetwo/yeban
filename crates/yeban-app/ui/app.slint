@@ -1556,6 +1556,8 @@ export component MainWindow inherits Window {
     callback automation-lane-drag-release(length, length, length, length);
     callback back-to-arrangement();
     callback bpm-commit(string);
+    // ⭐ T-FIX-2006184：走带栏时间码敲入 → 主窗口 → 宿主 wire_timecode_commit。
+    callback timecode-commit(string);
     callback browse-export-wav-path();
     /// T-FIX-2003175：用户确认「取消导出」；↔ ExportWavDialog.cancel。
     callback cancel-export-wav();
@@ -2704,6 +2706,8 @@ export component MainWindow inherits Window {
                 change-bpm(b) => { root.transport-set-bpm(b); }
                 // T-FIX-2001986：顶栏 BPM 敲入 → 主窗口 bpm-commit → 宿主 wire_bpm_commit
                 bpm-commit(text) => { root.bpm-commit(text); }
+                // ⭐ T-FIX-2006184：顶栏时间码敲入 → 主窗口 → 宿主 wire_timecode_commit
+                timecode-commit(text) => { root.timecode-commit(text); }
                 // T-FIX-2005381：走带栏拍号敲入 → 主窗口 → 宿主 wire_time_signature_commit
                 time-signature-commit(text) => { root.time-signature-commit(text); }
                 change-scale(s) => { root.transport-set-scale(s); }
