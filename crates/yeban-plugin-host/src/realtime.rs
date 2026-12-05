@@ -31,11 +31,19 @@
 
 #![allow(unsafe_code)]
 
+// T-FIX-2005459：这批导入只被 `#[cfg(unix)]` 的隔离子进程 / shm 路径用到；
+// Windows 腿上不门控会被 `-D warnings` 判为 unused import。
+#[cfg(unix)]
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+#[cfg(unix)]
+use std::process::{Child, Command, Stdio};
+// `RealtimeHost::_stdin` 在所有平台都声明（见下），故 `ChildStdin` 不门控。
+use std::process::ChildStdin;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+#[cfg(unix)]
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::error::HostError;
@@ -141,6 +149,8 @@ pub struct RealtimeCounters {
 /// 共享内存映射的拥有者；clone 只共享同一片映射与生命周期。
 struct Mapping {
     ptr: *mut u8,
+    // T-FIX-2005459：只在 Unix 的 `munmap` 里读；Windows 上保留字段会触发 dead_code。
+    #[cfg(unix)]
     bytes: usize,
     path: PathBuf,
     remove_on_drop: bool,
@@ -266,6 +276,7 @@ impl SharedRealtime {
         let shm = Self {
             map: Arc::new(Mapping {
                 ptr,
+                #[cfg(unix)]
                 bytes,
                 path,
                 remove_on_drop: true,
@@ -299,6 +310,7 @@ impl SharedRealtime {
         let shm = Self {
             map: Arc::new(Mapping {
                 ptr,
+                #[cfg(unix)]
                 bytes,
                 path,
                 remove_on_drop: false,
@@ -550,6 +562,7 @@ const fn fault_from_code(code: u32) -> Option<RealtimeFault> {
     }
 }
 
+#[cfg(unix)]
 fn rt_timeout() -> Duration {
     std::env::var(RT_TIMEOUT_ENV)
         .ok()
@@ -953,6 +966,7 @@ enum ProbeMode<'a> {
     },
 }
 
+#[cfg(unix)]
 fn handshake(
     child: &mut Child,
     stdin: &mut ChildStdin,
@@ -988,6 +1002,7 @@ fn handshake(
     }
 }
 
+#[cfg(unix)]
 fn spawn_watchdog(
     mut child: Child,
     shm: SharedRealtime,
