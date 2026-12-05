@@ -3734,6 +3734,10 @@ pub const DEVICE_INSERT_NO_CONTRACT_REASON: &str = "效果器契约里没有这�
 
 /// "删设备"不可用时的**逐字**原因：工程里没有可显示的音轨。
 pub const DEVICE_REMOVE_NO_TRACK_REASON: &str = "没有可显示的音轨，无法删除设备";
+/// ⭐ T-FIX-2005343：通道条插槽行内移除——没有可编辑的展示轨。
+pub const INSERT_REMOVE_NO_TRACK_REASON: &str = "没有可显示的音轨，无法移除插槽";
+/// ⭐ T-FIX-2005343：通道条插槽行内移除——槽位下标已不在设备链里。
+pub const INSERT_REMOVE_OUT_OF_RANGE_REASON: &str = "这个插槽已不在设备链里，无法移除";
 
 /// "删设备"不可用时的**逐字**原因：界面报的设备身份已经不在展示轨的设备链里。
 pub const DEVICE_REMOVE_NOT_FOUND_REASON: &str = "这台设备已不在工程里，无法删除";
@@ -4215,6 +4219,29 @@ pub fn device_remove_ops_on(
         device_id,
         DEVICE_REMOVE_NOT_FOUND_REASON,
     )?])
+}
+
+/// ⭐ T-FIX-2005343：**通道条插槽行内移除**——按槽位下标删一台展示轨设备。
+///
+/// 与 [`device_remove_ops_on`] 的差别**只有寻址单位**：界面上的 INSERTS 行天然按槽位
+/// 排列（0 基），点击时带下标；这里把下标**当场**换成设备身份（`DeviceDefinition::id`），
+/// 再把真正的删除交给同一条 [`remove_device_op_on`] ⇒ ⛔ 没有第二套删除实现。
+/// 下标越界（投影之后链变短）与没有展示轨都**可见拒绝**，工程 Δ0。
+///
+/// # Errors
+///
+/// - 没有展示轨 ⇒ [`INSERT_REMOVE_NO_TRACK_REASON`]；
+/// - 下标超出设备链 ⇒ [`INSERT_REMOVE_OUT_OF_RANGE_REASON`]。
+pub fn insert_remove_ops_on(
+    track: Option<&TrackV3>,
+    slot_index: usize,
+) -> Result<Vec<Op>, &'static str> {
+    let track = track.ok_or(INSERT_REMOVE_NO_TRACK_REASON)?;
+    let device = track
+        .devices
+        .get(slot_index)
+        .ok_or(INSERT_REMOVE_OUT_OF_RANGE_REASON)?;
+    device_remove_ops_on(Some(track), device.id)
 }
 
 /// ⭐ 任务单 `#180`：按**设备身份**删一台**主总线**上的设备。
@@ -11952,6 +11979,74 @@ mod tests {
         );
         // 无轨 / 拒绝路径不产出任何 op（工程 Δ0 的前提）。
         assert!(device_move_ops_on(None, b, 1).is_err());
+    }
+
+    /// T-FIX-2005343：通道条插槽行内移除 —— 按下标 ⇒ 设备身份 ⇒ 一条 `RemoveDevice`。
+    ///
+    /// ① 下标 1 删的是链上第 2 台（⛔ 不是"第一台下标 1"）；② apply 后链少一台、
+    /// 其余顺序不变；③ invert 一次逐字节回到原工程；④ 越界 / 无轨都拒绝且 Δ0。
+    #[test]
+    fn insert_remove_ops_by_slot_index_and_inverse() {
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
+        let mk = |id: EntityId, name: &str| DeviceDefinition {
+            id,
+            name: name.to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: Vec::new(),
+            latency_samples: 0,
+            plugin: None,
+        };
+        let track = TrackV3 {
+            id: EntityId::new(),
+            name: "人声".to_owned(),
+            devices: vec![mk(a, "EQ"), mk(b, "COMP"), mk(c, "VERB")],
+            ..TrackV3::default()
+        };
+
+        // ① 下标 1 = 链上第 2 台（COMP），Op 携带的 slot_index 必须也是 1。
+        let ops = insert_remove_ops_on(Some(&track), 1).expect("移除第 2 个插槽");
+        let Op::RemoveDevice {
+            slot_index,
+            previous_device,
+            ..
+        } = &ops[0]
+        else {
+            panic!("必须恰好一条 RemoveDevice");
+        };
+        assert_eq!(*slot_index, 1);
+        assert_eq!(previous_device.id, b);
+
+        // ② ③ apply / invert：链从 3 台变 2 台，撤销回到 3 台原序。
+        let mut doc = default_project();
+        let tid = track.id;
+        doc.tracks.insert(tid, track.clone());
+        let before = doc.clone();
+        ops[0].apply(&mut doc).expect("apply");
+        assert_eq!(
+            doc.tracks[&tid]
+                .devices
+                .iter()
+                .map(|d| d.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["EQ", "VERB"],
+            "只掉 COMP，其余顺序不变",
+        );
+        let inv = ops[0].invert(&doc).expect("精确求逆");
+        inv.apply(&mut doc).expect("apply inverse");
+        assert_eq!(doc, before, "一次撤销回到原设备链");
+
+        // ④ 越界（投影之后链变短）与无轨都响亮拒绝，且不产出 op。
+        assert_eq!(
+            insert_remove_ops_on(Some(&track), 3).unwrap_err(),
+            INSERT_REMOVE_OUT_OF_RANGE_REASON
+        );
+        assert_eq!(
+            insert_remove_ops_on(None, 0).unwrap_err(),
+            INSERT_REMOVE_NO_TRACK_REASON
+        );
     }
 
     /// T-FIX-1538：选择集并差原语三态 —— 本单验收判据的核心。

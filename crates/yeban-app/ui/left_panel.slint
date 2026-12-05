@@ -362,6 +362,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback bus-fader-changed(float);
     callback load-item(string);
     callback focus-devices();
+    // T-FIX-2005343：通道条插槽行内的移除入口（按槽位下标，宿主按身份现查）。
+    callback insert-remove(int);
     callback track-pan-change(int, float);
     callback track-instrument-change(int, string);
     callback track-instrument-preview(int, string);
@@ -1227,6 +1229,43 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 ins_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.focus-devices(); }
+                                }
+                                // ⭐ T-FIX-2005343：通道条插槽行内的「移除」入口。
+                                // 声明在 `ins_touch` **之后** ⇒ 命中测试在上层，点击先到这里
+                                // （行级 TouchArea 只作"聚焦设备机架"，⛔ 不再吃掉落键）。
+                                // 携带**槽位下标**，宿主再去权威工程里按身份现查；一次点击 =
+                                // 恰好一次 `commit_ops`（一个 `Op::RemoveDevice`，可撤销）。
+                                ins_remove := Rectangle {
+                                    x: parent.width - 20px;
+                                    y: 3px;
+                                    width: 16px;
+                                    height: 16px;
+                                    background: ins_remove_touch.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+                                    border-radius: 3px;
+                                    accessible-role: button;
+                                    accessible-id: "inspector-insert-remove-" + idx;
+                                    accessible-label: @tr("移除设备 {}", ins);
+                                    accessible-action-default => { root.insert-remove(idx); }
+
+                                    Text {
+                                        x: 0;
+                                        y: 0;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "×";
+                                        font-family: Tokens.font-ui;
+                                        font-size: 10px;
+                                        color: Tokens.skin-text-body;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    ins_remove_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => { root.insert-remove(idx); }
+                                    }
+                                    TooltipBubble { text: @tr("移除设备 {}", ins); is-visible: ins_remove_touch.has-hover; tip-offset-x: -40px; tip-offset-y: 22px; }
                                 }
                                 TooltipBubble { text: @tr("效果器插槽： 点击聚焦底栏设备机架"); is-visible: ins_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 24px; }
                             }

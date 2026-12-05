@@ -8730,6 +8730,61 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         }
     });
 
+    // --------------------------------------- ④a2 通道条插槽行内移除（T-FIX-2005343）
+    //
+    // 携带**槽位下标**（0 基，展示轨设备链）：宿主在权威工程里把下标换成设备身份，
+    // 再走与 `device-remove` **同一条** `device_remove_ops_on`（⛔ 没有第二套删除实现）。
+    // 一次点击 = 恰好一次 `commit_ops`（一个 `Op::RemoveDevice`，可撤销）；
+    // 成功有可见回执（"已移除插槽…可撤销"），越界 / 无轨都可见拒绝。
+    ui.on_insert_remove({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |slot_index: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
+                return;
+            };
+            let Ok(index) = usize::try_from(slot_index) else {
+                report_rejected_with_reason(
+                    &ui,
+                    "移除插槽",
+                    crate::bridge::INSERT_REMOVE_OUT_OF_RANGE_REASON,
+                );
+                refresh_undo_window(&ui, &port, true);
+                return;
+            };
+            let track = display_track(&ui, &project);
+            let slot_name = track
+                .and_then(|track| track.devices.get(index))
+                .map(|device| device.name.clone());
+            let ops = match crate::bridge::insert_remove_ops_on(track, index) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    report_rejected_with_reason(&ui, "移除插槽", reason);
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if port.commit_ops(now_ms(), "remove insert", ops).is_err() {
+                report_rejected(&ui, "移除插槽");
+            } else {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）",
+                        slot_name.unwrap_or_else(|| format!("#{}", index + 1))
+                    ),
+                    false,
+                );
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
     // -------------------------------------------- ④b 重排设备链（展示轨）
     //
     // 携带**设备身份** + 方向（`-1` 上移 / `+1` 下移）：宿主按身份在权威工程的展示轨里
