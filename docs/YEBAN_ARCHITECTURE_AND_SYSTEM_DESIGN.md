@@ -432,20 +432,20 @@ pub struct MidiNote {
 
 ### 3.6 节拍器链路：开关、快照、拍栅格与重音、音量、混音位置
 
-- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1631`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:1979`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
-- **快照**：`EngineSnapshot::from_project` 把 `transport.metronome_enabled` 投影成 `Option<MetronomePlan>`（`crates/yeban-engine/src/snapshot.rs:1249`）；`None` = 关（`metronome_enabled = false`，默认）⇒ 实时侧整段咔哒声代码跳过，输出逐位不变；`EngineHost::publish_metronome_override` 可强制一份节拍器计划（预备拍）。
+- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1659`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:2042`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
+- **快照**：`EngineSnapshot::from_project` 把 `transport.metronome_enabled` 投影成 `Option<MetronomePlan>`（`crates/yeban-engine/src/snapshot.rs:1258`）；`None` = 关（`metronome_enabled = false`，默认）⇒ 实时侧整段咔哒声代码跳过，输出逐位不变；`EngineHost::publish_metronome_override` 可强制一份节拍器计划（预备拍）。
 - **拍栅格与重音**：`MetronomePlan::accent_at` 按拍号栅格给重音（`crates/yeban-engine/src/metronome.rs:292`）：小节第一拍强拍、其余拍弱拍（`accent_gain`，`ticks_per_beat` / `beats_per_bar`，重音跟随拍号映射）；`render_quantum` 每量子按当前快照的计划渲染拍点，定位后由下一次 `render_quantum` 用当前计划重对齐，改速度不会让拍点跳一格。
-- **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `METRONOME_VOLUME_MAX`，`crates/yeban-model/src/project.rs:426`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `on_set_metronome_volume`（`crates/yeban-app/src/host.rs:12182`）再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
+- **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `METRONOME_VOLUME_MAX`，`crates/yeban-model/src/project.rs:426`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `on_set_metronome_volume`（`crates/yeban-app/src/host.rs:12381`）再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
 - **混音位置**：咔哒声在实时路径（`crates/yeban-engine/src/rt.rs`，`render_metronome_quantum`）里混入输出块，顺序在主总线插入链（EQ → 混响 → 卷积）之后、主总线推子与 `BusLimiter` 之前：不经过轨道通道条与母线插入链，但受主推子与峰值限制约束；关掉时整段跳过。
 
 ### 3.7 主总线设备链（Master Bus Insert Chain）
 
-- **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint:162-195`）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs:3017 master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `:306-320`，按钮文案 `装 EQ`（`device_rack.slint:1711`）与 `装混响`（`:1747`）。
-- **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs:3490-3497` 的枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `insert_device_op_on`（`bridge.rs:3975`），`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`master_device_insert_ops` `:3953`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
+- **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint:162-195`）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs:3017 master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `crates/yeban-app/ui/console/device_rack.slint:306-320`，按钮文案 `装 EQ`（`device_rack.slint:1711`）与 `装混响`（`:1747`）。
+- **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs:3490-3497` 的枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `insert_device_op_on`（`bridge.rs:3965`），`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`master_device_insert_ops` `:3953`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
 - **不可用原因逐字**：无主总线 ⇒ `MASTER_DEVICE_INSERT_NO_MASTER_REASON`（`bridge.rs:3550`「工程没有主总线，无法给主总线装设备」），删除同源（`:3553`）；界面不出现"空栏 + 禁用按钮但不说为什么"。
 - **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs:40` 下混 → `process_insert_chain` → 复制两路；`:144` 汇流后同序），与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs:172`），不是逐位一致（离线是真立体声插入）。
 - **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`，`rt.rs:3837`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs:178`）。
-- **声学代价（如实登记）**：主总线只要挂着已武装器件（哪怕 `reverb_wet: 0`），母线即下混为单声道再复制回两路 ⇒ 硬声相不再逐位保留（`rt.rs:172` 附近第 4 条），判据 `tests/master_insert.rs` 的 M5。
+- **声学代价（如实登记）**：主总线只要挂着已武装器件（哪怕 `reverb_wet: 0`），母线即下混为单声道再复制回两路 ⇒ 硬声相不再逐位保留（`rt.rs:172` 附近第 4 条），判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5。
 
 ---
 
@@ -538,7 +538,7 @@ pub struct MidiNote {
 
 - **[ARCH-FMT-004] 导出预设只存在于 CLI / MCP 口径**：
   - 导出预设由 `--export-wav` 的三个修饰开关组成：`--loudness-target <lufs>`（$-70$ 到 $0$，偏离超过 $0.5$ LU 响亮失败、不写盘）、`--true-peak-ceiling <dbtp>`（必须 $\le 0$，上限赢时减小增益、不抬响度）、`--mastering-clipper <spec>`（`driveDb` 0--24 / `ceilingDb` $-6$--0 / `kneeDb` 0--6 / `mix` 0--1 / `oversample` 1|2|4|8；必须与 `--loudness-target` 同给，`mix<1` 时可声称的响度受 `reachableIntegratedLufs` 约束）。
-  - **GUI 无导出预设管理器**：界面里的「文件 $	o$ 预制库...」（`ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
+  - **GUI 无导出预设管理器**：界面里的「文件 $	o$ 预制库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
 - **[ARCH-FMT-005] 批量导出是一次性批处理，不是排队任务**：
   - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7479`）。
   - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。
