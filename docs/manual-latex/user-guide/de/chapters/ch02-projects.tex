@@ -197,6 +197,22 @@ der Hinweis „Echtzeit ändert das Tempo nicht“, und die Wiedergabe folgt der
 
 \screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
 
+
+\section{Designs und Erscheinungsbild}
+
+Farben und Textur der Oberfläche wechseln Sie im Menü Einstellungen; die Auswahl gilt sofort, ohne Neustart:
+
+\begin{itemize}
+  \item \textbf{Einstellungen → Design}: acht Laufzeitpaletten; das aktuelle Design ist im Menü angehakt, der Wechsel wirkt sofort und wird in die Einstellungsdatei geschrieben, gilt also auch beim nächsten Start.
+  \item \textbf{Einstellungen → Textur}: Flach / Physisch, zwei Stufen, die nur die Plastizität der Bedienelemente ändern, nicht die Farben; gilt nur für diese Sitzung und wird nie in die Einstellungsdatei geschrieben.
+\end{itemize}
+
+Die acht Designs (Menüname → Startwert): Standard (\texttt{default}), Marke (\texttt{brand}), Tintenanker (\texttt{inkmoor}), Einsamer Rauch (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativ (\texttt{native}). Das Standard-Design ist die Palette \texttt{yeban}; \texttt{--theme yeban} ist ein Alias desselben Designs.
+
+Beim Start wird das Design in dieser Reihenfolge bestimmt: zuerst das Startargument \texttt{--theme}, dann das zuletzt im Menü gewählte Design, zuletzt das Standard-Design. Beachten Sie, dass \texttt{--theme} nur diesen einen Start überschreibt und nicht zurückgeschrieben wird; wer eine Wahl behalten will, wählt sie im Menü. Der Anfangswert der Textur kommt ebenso vom Startargument \texttt{--texture} (\texttt{flat} / \texttt{physical}).
+
+Was es nicht gibt, brauchen Sie nicht zu suchen: keinen Ein-Klick-Schalter Dunkel / Hell — eine helle Palette ist nur registriert, zur Laufzeit kann man nicht zu ihr wechseln — und keine Schriftgrößeneinstellung. Beachten Sie außerdem, dass \texttt{--theme} eine Laufzeitpalette wählt, eine andere Ebene als der zur Bauzeit gewählte Slint-Stil (beim Bauen durch \texttt{SLINT_STYLE} festgelegt); beides ersetzt einander nicht.
+
 \section{Rückgängig ist Versionierung: die Zeitmaschine}
 
 Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ein Commit, und Rückgängig/

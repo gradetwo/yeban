@@ -178,6 +178,22 @@ Open / Restore Project...는 복구에도 쓰입니다. 컨테이너 파일을 �
 
 \screenshot{ch02-new-project-details}{New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시}
 
+
+\section{테마와 외관}
+
+화면 색상과 질감은 설정 메뉴에서 바꿉니다. 선택하면 다시 시작하지 않아도 바로 적용됩니다.
+
+\begin{itemize}
+  \item \textbf{설정 → 테마}：실행 중 팔레트 8종. 현재 테마에는 메뉴 안에 체크 표시가 붙고, 변경은 즉시 적용되며 설정 파일에 저장되어 다음 실행 때도 유지됩니다.
+  \item \textbf{설정 → 질감}：플랫 / 입체 2단계로, 컨트롤의 입체감만 바꾸고 색상은 바꾸지 않습니다. 이번 세션 동안만 적용되며 설정 파일에는 저장되지 않습니다.
+\end{itemize}
+
+8종의 테마(메뉴 이름 → 실행 인수 값): 기본값(\texttt{default}), 브랜드(\texttt{brand}), 먹박(\texttt{inkmoor}), 외로운 연기(\texttt{plume}), Material(\texttt{material}), Fluent(\texttt{fluent}), Cupertino(\texttt{cupertino}), 네이티브(\texttt{native}). 기본 테마는 \texttt{yeban} 팔레트이며, \texttt{--theme yeban}은 같은 테마의 별칭입니다.
+
+시작 시 테마는 다음 우선순위로 정해집니다. 먼저 \texttt{--theme} 실행 인수, 다음으로 메뉴에서 마지막으로 선택한 테마, 마지막으로 기본 테마입니다. \texttt{--theme}은 이번 실행에만 임시로 적용되며 설정에 저장되지 않으니 주의하십시오. 선택을 유지하려면 메뉴에서 선택하십시오. 질감의 초기값도 마찬가지로 실행 인수 \texttt{--texture}(\texttt{flat} / \texttt{physical})에서 주입됩니다.
+
+없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 또 \texttt{--theme}이 선택하는 것은 실행 중 팔레트이며, 빌드 시 \texttt{SLINT_STYLE}로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다.
+
 \section{실행 취소가 곧 버전 관리: Time Machine}
 
 Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집이 커밋이고, 실행 취소/다시

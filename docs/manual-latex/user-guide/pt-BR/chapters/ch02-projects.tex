@@ -185,6 +185,22 @@ De onde pode vir o erro de compasso inválido: a indicação de compasso na aba 
 
 \screenshot{ch02-new-project-details}{A aba Novo projeto mostrando as quatro entradas: andamento, armadura de clave, fórmula de compasso e taxa de amostragem}
 
+
+\section{Temas e aparência}
+
+As cores e a textura da interface mudam no menu Configurações; a escolha se aplica na hora, sem reiniciar:
+
+\begin{itemize}
+  \item \textbf{Configurações → Tema}: oito paletas de execução; o tema atual aparece marcado no menu, a mudança é imediata e é gravada no arquivo de configurações, valendo também no próximo início.
+  \item \textbf{Configurações → Textura}: Plano / Físico, dois níveis que só mudam o relevo dos controles, não as cores; válido apenas para esta sessão, nunca gravado no arquivo de configurações.
+\end{itemize}
+
+Os oito temas (nome do menu → valor de lançamento): Padrão (\texttt{default}), Marca (\texttt{brand}), Amarração de tinta (\texttt{inkmoor}), Fumaça solitária (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). O tema padrão é a paleta \texttt{yeban}; \texttt{--theme yeban} é um alias do mesmo tema.
+
+Na inicialização, o tema é decidido nesta ordem: primeiro o argumento de lançamento \texttt{--theme}, depois o tema escolhido por último no menu e por fim o tema padrão. Note que \texttt{--theme} só substitui o tema para este início e não é gravado; para manter uma escolha, selecione-a no menu. O valor inicial da textura vem igualmente do argumento de lançamento \texttt{--texture} (\texttt{flat} / \texttt{physical}).
+
+O que não existe, não procure: não há interruptor escuro / claro de um clique — uma paleta clara está apenas registrada, não se pode passar para ela em execução — e não há ajuste de tamanho de fonte. Note ainda que \texttt{--theme} escolhe uma paleta de execução, uma camada diferente do estilo Slint escolhido em compilação (fixado na construção por \texttt{SLINT_STYLE}); um não substitui o outro.
+
 \section{Desfazer é versionar: a Time Machine}
 
 O Yeban não tem um recurso separado de ``histórico de versões'': cada edição é um commit, e

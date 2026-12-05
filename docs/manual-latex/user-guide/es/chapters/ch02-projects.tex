@@ -206,6 +206,22 @@ reproducción no sigue el mapa.
 
 \screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 
+
+\section{Temas y apariencia}
+
+Los colores y la textura de la interfaz se cambian desde el menú Ajustes; la elección se aplica de inmediato, sin reiniciar:
+
+\begin{itemize}
+  \item \textbf{Ajustes → Tema}: ocho paletas de ejecución; el tema actual aparece marcado en el menú, el cambio es inmediato y se guarda en el archivo de ajustes, así que se mantiene en el próximo inicio.
+  \item \textbf{Ajustes → Textura}: Plano / Físico, dos niveles que solo cambian el relieve de los controles, no los colores; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.
+\end{itemize}
+
+Los ocho temas (nombre del menú → valor de lanzamiento): Predeterminado (\texttt{default}), Marca (\texttt{brand}), Amarre de tinta (\texttt{inkmoor}), Humo solitario (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). El tema predeterminado es la paleta \texttt{yeban}; \texttt{--theme yeban} es un alias del mismo tema.
+
+Al iniciar, el tema se decide en este orden: primero el argumento de lanzamiento \texttt{--theme}, luego el tema elegido por última vez en el menú y por último el tema predeterminado. Tenga en cuenta que \texttt{--theme} solo sustituye el tema para este inicio y no se guarda; para conservar una elección, selecciónela en el menú. El valor inicial de la textura viene igualmente del argumento de lanzamiento \texttt{--texture} (\texttt{flat} / \texttt{physical}).
+
+Lo que no existe, no lo busque: no hay interruptor oscuro / claro de un clic — una paleta clara solo está registrada, no se puede pasar a ella en ejecución — y no hay ajuste de tamaño de fuente. Tenga en cuenta además que \texttt{--theme} elige una paleta de ejecución, una capa distinta del estilo Slint elegido en compilación (fijado al construir con \texttt{SLINT_STYLE}); uno no sustituye al otro.
+
 \section{Deshacer es versionar: la Time Machine}
 
 Yeban no tiene una función separada de «historial de versiones»: cada edición es un

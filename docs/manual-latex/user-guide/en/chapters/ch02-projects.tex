@@ -194,6 +194,22 @@ tempo'' notice, and playback does not follow the map.
 
 \screenshot{ch02-new-project-details}{The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate}
 
+
+\section{Themes and Appearance}
+
+Yeban's interface colours and texture switch from the Settings menu; a pick applies immediately, no restart needed:
+
+\begin{itemize}
+  \item \textbf{Settings → Theme}: eight runtime palettes; the current theme is ticked in the menu, the change applies at once and is written back to the settings file, so it survives the next launch.
+  \item \textbf{Settings → Texture}: Flat / Physical, two stops that only change how raised the controls look, not the colours; effective for this session only, never written to the settings file.
+\end{itemize}
+
+The eight themes (menu name → launch value): Default (\texttt{default}), Brand (\texttt{brand}), Ink Mooring (\texttt{inkmoor}), Lone Smoke (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Native (\texttt{native}). The default theme is the \texttt{yeban} palette; \texttt{--theme yeban} is an alias for the same theme.
+
+At startup the theme is decided in this order: the \texttt{--theme} launch argument first, then the theme last picked from the menu, and finally the default theme. Note that \texttt{--theme} only overrides this one launch and is not written back to settings; to keep a choice, pick it from the menu. The texture's initial value likewise comes from the \texttt{--texture} launch argument (\texttt{flat} / \texttt{physical}).
+
+What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting. Also note that \texttt{--theme} picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by \texttt{SLINT_STYLE}); the two do not substitute for each other.
+
 \section{Undo Is Versioning: the Time Machine}
 
 Yeban has no separate "version history" feature: every edit is a commit, and undo/

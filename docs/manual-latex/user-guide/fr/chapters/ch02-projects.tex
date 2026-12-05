@@ -157,7 +157,24 @@ Détails de l'enregistrement automatique : le brouillon se trouve dans le même 
 Avant chaque écriture de l'enregistrement automatique, le minuteur franchit cinq portes de saut dans l'ordre ; si l'une d'elles s'applique, le pas est sauté et aucun brouillon n'est écrit, et le motif est consigné dans le reçu de l'enregistrement automatique et dans la barre d'état — ce n'est pas un échec silencieux : (1) porte d'empreinte (\texttt{autosave::draft_needs_write}) — rien n'est écrit quand l'empreinte du projet n'a pas changé ou ne peut pas être calculée ; (2) protection d'enregistrement — aucun brouillon n'est écrit pendant un enregistrement ; (3) saut sans emplacement — sans emplacement actuel du projet (projet sans nom ou session restaurée depuis un brouillon), rien n'est écrit, et le minuteur ne revient jamais au chemin de démarrage ; (4) porte de génération après enregistrement (\texttt{autosave::note_saved}) — chaque enregistrement réussi incrémente la génération et supprime le brouillon, et quand le minuteur voit le changement de génération, il ne fait que relire la base au lieu de réécrire le contenu qui vient d'être enregistré comme brouillon ; (5) porte de récupération en attente (\texttt{autosave::save_draft_unless_recovery_pending}) — quand le panneau de récupération contient un candidat non traité, tout le pas s'efface et les octets du candidat restent intacts.
 
 Ouvrir / restaurer le projet... est également utilisé pour la récupération: après avoir sélectionné un conteneur
+
 fichier, l'application restaure la scène de l'historique DAG et le pool d'actifs enregistré dans elle.
+
+\section{Thèmes et apparence}
+
+Les couleurs et la texture de l'interface se changent depuis le menu Paramètres ; le choix s'applique aussitôt, sans redémarrage :
+
+\begin{itemize}
+  \item \textbf{Paramètres → Thème} : huit palettes d'exécution ; le thème courant est coché dans le menu, le changement est immédiat et il est enregistré dans le fichier de réglages, donc repris au prochain lancement.
+  \item \textbf{Paramètres → Texture} : Plat / Physique, deux réglages qui ne changent que le relief des contrôles, pas les couleurs ; valable pour cette session seulement, jamais enregistré dans le fichier de réglages.
+\end{itemize}
+
+Les huit thèmes (nom du menu → valeur de lancement) : Par défaut (\texttt{default}), Marque (\texttt{brand}), Amarre d'encre (\texttt{inkmoor}), Fumée solitaire (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Natif (\texttt{native}). Le thème par défaut est la palette \texttt{yeban} ; \texttt{--theme yeban} est un alias du même thème.
+
+Au démarrage, le thème est décidé dans cet ordre : l'argument de lancement \texttt{--theme} d'abord, puis le thème choisi en dernier dans le menu, et enfin le thème par défaut. Notez que \texttt{--theme} ne fait que remplacer le thème pour ce lancement et n'est pas enregistré ; pour conserver un choix, sélectionnez-le dans le menu. La valeur initiale de la texture vient de même de l'argument de lancement \texttt{--texture} (\texttt{flat} / \texttt{physical}).
+
+Ce qui n'existe pas, inutile de le chercher : pas de bascule sombre / clair en un clic — une palette claire est seulement enregistrée, on ne peut pas y passer à l'exécution — et pas de réglage de taille de police. Notez aussi que \texttt{--theme} choisit une palette d'exécution, un niveau différent du style Slint choisi à la compilation (fixé à la construction par \texttt{SLINT_STYLE}) ; l'un ne remplace pas l'autre.
+
 
 \section{Paramètres du projet : taux d'échantillonnage, tempo, date de signature}
 
