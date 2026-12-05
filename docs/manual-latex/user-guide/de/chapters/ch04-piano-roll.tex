@@ -165,15 +165,15 @@ Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das
 
 \subsection{Quantisieren und Humanisieren}
 
-Bearbeiten $\to$ Noten quantisieren (1/16)... rastet ausgewählte Noten auf ein
-1/16-Raster ein; Bearbeiten $\to$ Noten humanisieren... öffnet einen Dialog mit
-Zeit-Jitter, Velocity-Jitter, Stärke und Seed, damit mechanische Ergebnisse natürlicher
-klingen. Beide wirken nur auf die aktuelle Auswahl; sind keine Noten ausgewählt, wirken sie
-auf den gesamten Clip, und der Dialog zeigt den Geltungsbereich vor dem Anwenden ausdrücklich an.
+Bearbeiten $\to$ Noten quantisieren (1/16)... öffnet den Quantisieren-Dialog. Im Abschnitt „Quantisieren“ wählen Sie unter „Raster-Notenwert“ 1/1 bis 1/64, schalten „Raster-Modifikator“ zwischen „Gleichmäßig / Punktiert / Triolisch“ um und stellen „Swing (0--100 \%)“ sowie „Stärke (0--100 \%)“ ein. Voreinstellung: 1/16, Gleichmäßig, Swing 0, Stärke 100; Stärke 100 rastet vollständig ein, 0 lässt die Position unverändert. Quantisieren wirkt nur auf die aktuelle Auswahl; ohne ausgewählte Noten auf den ganzen Clip, und der Dialog zeigt vor dem Anwenden „Betrifft den ganzen Clip“ an.
+
+Bearbeiten $\to$ Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip.
+
+Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihrer Liste wählen Sie 1/1 bis 1/64. Ganz oben steht der Schalter „Piano-Roll-Einrasten“ (Ein / Aus), und die benachbarte Schaltfläche „Raster-Modifikator umschalten“ wechselt zwischen „Gleichmäßig / Punktiert / Triolisch“. Bei ausgeschaltetem Einrasten richten Zeichnen, Ziehen, Teilen, Kopieren und Feinverschieben nicht mehr am Raster aus; Quantisieren verwendet weiterhin das im Quantisieren-Dialog gewählte Raster.
 
 \paragraph{Swing} Der Quantisieren-Dialog bietet außerdem ein Swing-Feld (0--100\%). Bei 0\% liegt das Raster gerade; bei 100\% wird die zweite Linie jedes Paares um eine halbe Rasterzelle nach hinten verschoben, dazwischen proportional. Noten rasten auf die nächstgelegene Linie ein (bei Gleichstand die spätere); bereits eingerastete Noten bleiben unverändert.
 
-\screenshot{ch04-humanize-dialog}{Der Humanisieren-Dialog mit Eingaben für Zeit-Jitter, Velocity-Jitter und Stärke}
+\screenshot{ch04-humanize-dialog}{Der Quantisieren- und Humanisieren-Dialog: Der Quantisieren-Bereich enthält Raster-Notenwert, Raster-Modifikator, Swing und Stärke; der Humanisieren-Bereich Timing-Jitter, Anschlagstärke-Jitter und Basis-Seed}
 
 \subsection{Tonleiter- und Akkordwerkzeuge}
 
@@ -222,6 +222,6 @@ Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, dass ein Ziehen nur die Note unter dem Zeiger bewegt, während die Tastatur die ganze Auswahl als Gruppe verschiebt (und ihre Längen ändert); außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.
+\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf dem aktuellen Raster (Voreinstellung 1/16) quantisieren und erklären, dass ein Ziehen nur die Note unter dem Zeiger bewegt, während die Tastatur die ganze Auswahl als Gruppe verschiebt (und ihre Längen ändert); außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.
 
-\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine der ausgewählten Noten und bestätigen Sie, dass sich nur diese Note bewegt und ein einziger Rückgängig-Schritt sie wiederherstellt; drücken Sie dann ←, um die ganze Auswahl um ein Raster nach links zu verschieben, und bestätigen Sie, dass beide Noten gemeinsam wandern und ein Rückgängig-Schritt genügt. Ziehen Sie dann mit dem Auswahlwerkzeug (1) ein Rechteck über eine Gruppe von Noten, um sie auf einmal auszuwählen, und halten Sie Shift gedrückt, während Sie ein zweites Rechteck ziehen, um weitere Noten derselben Auswahl hinzuzufügen.
+\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, öffnen Sie Noten quantisieren, behalten Sie das voreingestellte 1/16-Raster bei und wenden Sie es an und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine der ausgewählten Noten und bestätigen Sie, dass sich nur diese Note bewegt und ein einziger Rückgängig-Schritt sie wiederherstellt; drücken Sie dann ←, um die ganze Auswahl um ein Raster nach links zu verschieben, und bestätigen Sie, dass beide Noten gemeinsam wandern und ein Rückgängig-Schritt genügt. Ziehen Sie dann mit dem Auswahlwerkzeug (1) ein Rechteck über eine Gruppe von Noten, um sie auf einmal auszuwählen, und halten Sie Shift gedrückt, während Sie ein zweites Rechteck ziehen, um weitere Noten derselben Auswahl hinzuzufügen.

@@ -160,15 +160,15 @@ velocidade. Com várias notas selecionadas, arrastar uma barra altera a velocida
 
 \subsection{Quantizar e humanizar}
 
-Editar $\to$ Quantizar notas (Quantizar 1/16)... ajusta as notas selecionadas a uma grade de
-1/16; Editar $\to$ Humanizar notas... abre uma caixa de diálogo com configurações de jitter
-de tempo, jitter de velocidade, intensidade e semente para tornar resultados mecânicos mais
-naturais. Ambas afetam apenas a seleção atual; quando nenhuma nota está selecionada, afetam o
-clip inteiro, e a caixa de diálogo informa o escopo explicitamente antes de aplicar.
+Editar $\to$ Quantizar notas (1/16)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar.
+
+Editar $\to$ Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clipe inteiro quando não há notas selecionadas.
+
+O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista, escolha de 1/1 a 1/64. No topo da lista fica o interruptor «Snap do piano roll» (Ligado / Desligado), e o botão ao lado, «Alternar o caráter da grade», alterna «Regular / Pontuada / Quiáltera». Com o snap desligado, desenhar, arrastar, dividir, copiar e mover com precisão deixam de se alinhar à grade; a quantização continua usando a grade escolhida na caixa de diálogo.
 
 \paragraph{Swing} A caixa de diálogo de quantização também tem um campo Swing (0--100\%). Em 0\%, a grade é reta; em 100\%, a segunda linha de cada par é atrasada em meia divisão, e valores intermediários são proporcionais. As notas encaixam na linha mais próxima (em caso de empate, a mais tardia); notas que já estão na grade não mudam.
 
-\screenshot{ch04-humanize-dialog}{A caixa de diálogo Humanizar mostrando as entradas de jitter de tempo, jitter de velocidade e intensidade}
+\screenshot{ch04-humanize-dialog}{A caixa de diálogo de quantização e humanização: a seção Quantizar tem Valor da grade, Caráter da grade, Swing e Intensidade; a seção Humanizar tem jitter de timing, jitter de velocidade e semente base}
 
 \subsection{Ferramentas de escala e acordes}
 
@@ -212,6 +212,6 @@ Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar que o arrasto só move a nota sob o ponteiro, enquanto o teclado move a seleção inteira (e muda as durações) em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
+\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar na grade atual (1/16 por padrão) e explicar que o arrasto só move a nota sob o ponteiro, enquanto o teclado move a seleção inteira (e muda as durações) em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
 
-\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que só essa nota se move e que um único desfazer a restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.
+\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, abra Quantizar notas, mantenha a grade 1/16 padrão e aplique e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que só essa nota se move e que um único desfazer a restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.

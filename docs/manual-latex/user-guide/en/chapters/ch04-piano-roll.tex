@@ -160,15 +160,15 @@ With several notes selected, drag one velocity bar to change all selected notes 
 
 \subsection{Quantize and humanize}
 
-Edit $\to$ Note Quantize (Quantize 1/16)... snaps selected notes to a 1/16 grid;
-Edit $\to$ Note Humanize... opens a dialog with time jitter, velocity jitter, strength
-and seed settings to make mechanical results feel more natural. Both affect only the
-current selection; when no notes are selected they affect the whole clip instead, and the
-dialog states the scope explicitly before applying.
+Edit $\to$ Quantize Notes (1/16)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The defaults are 1/16, Straight, Swing 0 and Strength 100; Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
+
+Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.
+
+The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.
 
 \paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched.
 
-\screenshot{ch04-humanize-dialog}{The Humanize dialog showing time jitter, velocity jitter and strength inputs}
+\screenshot{ch04-humanize-dialog}{The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed}
 
 \subsection{Scale and chord tools}
 
@@ -241,10 +241,10 @@ Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain that a drag moves only the note under the pointer while the keyboard moves the whole selection (and changes its durations) as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
+\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize on the current grid (1/16 by default), and explain that a drag moves only the note under the pointer while the keyboard moves the whole selection (and changes its durations) as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
 
 \begin{exercise}
-Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming that only that note moves and one undo restores it; then press ← to shift the whole selection one grid left, confirming both notes move together and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
+Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, open Note Quantize, keep the default 1/16 grid and apply, then press Space to audition; finally select two notes and drag one of them, confirming that only that note moves and one undo restores it; then press ← to shift the whole selection one grid left, confirming both notes move together and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
 \end{exercise}
 
 \section*{Further Reading}

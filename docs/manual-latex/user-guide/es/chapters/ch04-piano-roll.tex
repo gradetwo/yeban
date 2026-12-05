@@ -165,16 +165,15 @@ su velocidad. Con varias notas seleccionadas, arrastrar una barra cambia la velo
 
 \subsection{Cuantizar y humanizar}
 
-Editar $\to$ Cuantizar notas (Cuantizar a 1/16)... ajusta las notas seleccionadas a
-una rejilla de 1/16; Editar $\to$ Humanizar notas... abre un diálogo con ajustes de
-variación temporal, variación de velocidad, intensidad y semilla para que los
-resultados mecánicos suenen más naturales. Ambas afectan solo a la selección actual; cuando no
-hay notas seleccionadas afectan a todo el clip, y el diálogo indica el ámbito explícitamente
-antes de aplicar.
+Editar $\to$ Cuantizar notas (1/16)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; la intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»).
+
+Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas.
+
+El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «Snap del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
 
 \paragraph{Swing} El diálogo de cuantización también incluye una entrada Swing (0--100\%). Con 0\% la rejilla es recta; con 100\% la segunda línea de cada par se retrasa media división, y los valores intermedios se escalan proporcionalmente. Las notas se ajustan a la línea más cercana (en caso de empate, la posterior); las que ya están en la rejilla no cambian.
 
-\screenshot{ch04-humanize-dialog}{El diálogo Humanizar mostrando las entradas de variación temporal, variación de velocidad e intensidad}
+\screenshot{ch04-humanize-dialog}{El diálogo de cuantización y humanización: la sección Cuantizar tiene Valor de rejilla, Carácter de rejilla, Swing e Intensidad; Humanizar tiene variación de tiempo, variación de velocidad y semilla base}
 
 \subsection{Herramientas de escala y acordes}
 
@@ -219,6 +218,6 @@ Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar que el arrastre solo mueve la nota bajo el puntero, mientras el teclado mueve toda la selección (y cambia sus duraciones) en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
+\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar con la rejilla actual (1/16 por defecto) y explicar que el arrastre solo mueve la nota bajo el puntero, mientras el teclado mueve toda la selección (y cambia sus duraciones) en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
 
-\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que solo esa nota se mueve y que un solo deshacer la restaura; pulsa luego ← para desplazar toda la selección una cuadrícula a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
+\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, abre Cuantizar notas, mantén la rejilla 1/16 predeterminada y aplica y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que solo esa nota se mueve y que un solo deshacer la restaura; pulsa luego ← para desplazar toda la selección una cuadrícula a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.

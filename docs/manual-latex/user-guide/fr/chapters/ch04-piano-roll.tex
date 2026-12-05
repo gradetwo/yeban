@@ -145,11 +145,15 @@ Dans la piste de vélocité en bas, chaque note a une barre verticale dont la ha
 
 \subsection{Quantification et humanisation}
 
-« Édition $\to$ Quantifier les notes (1/16)… » aligne les notes sélectionnées sur une grille 1/16 ; « Édition $\to$ Humaniser les notes… » ouvre une boîte de dialogue où l'on règle le décalage temporel, le décalage de vélocité, l'intensité et la graine, pour rendre le résultat mécanique de la quantification plus naturel. Les deux ne s'appliquent qu'à la sélection actuelle ; sans note sélectionnée, elles s'appliquent à tout le clip, et la boîte de dialogue l'indique avant d'appliquer (« s'appliquera à tout le clip »).
+« Édition $\to$ Quantifier les notes (1/16)… » ouvre la boîte de dialogue de quantification. Dans la section « Quantification », choisissez une « Valeur de grille » de 1/1 à 1/64, faites passer le « Caractère de grille » entre « Uniforme / Pointé / Triolet » et réglez « Swing (0--100 \%) » et « Intensité (0--100 \%) ». Les valeurs par défaut sont 1/16, Uniforme, Swing 0 et Intensité 100 ; l'intensité 100 aligne complètement sur la grille, 0 laisse la position intacte. La quantification ne s'applique qu'à la sélection actuelle ; sans note sélectionnée, elle s'applique au clip entier, et la boîte de dialogue l'indique avant d'appliquer (« S'applique au clip entier »).
+
+« Édition $\to$ Humaniser les notes… » ouvre la boîte de dialogue d'humanisation avec la variation de timing, la variation de vélocité et la graine de base, pour rendre le résultat mécanique plus naturel. L'intensité n'appartient qu'à la section de quantification, pas aux paramètres d'humanisation. Les deux opérations ne s'appliquent qu'à la sélection actuelle, ou au clip entier sans note sélectionnée.
+
+Le bouton « Valeur de grille » en tête du rouleau affiche la valeur courante ; sa liste permet de choisir de 1/1 à 1/64. Tout en haut se trouve l'interrupteur « Aimantation du piano roll » (Marche / Arrêt), et le bouton voisin « Changer le caractère de grille » fait tourner « Uniforme / Pointé / Triolet ». Quand l'aimantation est désactivée, dessiner, glisser, couper, copier et déplacer finement ne s'alignent plus sur la grille ; la quantification utilise toujours la grille choisie dans sa boîte de dialogue.
 
 \paragraph{Swing} La boîte de dialogue de quantification propose aussi un champ Swing (0--100\%). À 0\%, la grille est droite ; à 100\%, la deuxième ligne de chaque paire est retardée d'une demi-division, les valeurs intermédiaires étant proportionnelles. Les notes s'alignent sur la ligne la plus proche (en cas d'égalité, la plus tardive) ; celles déjà alignées ne bougent pas.
 
-\screenshot{ch04-humanize-dialog}{Boîte de dialogue d'humanisation, avec les entrées de décalage temporel, de décalage de vélocité et d'intensité}
+\screenshot{ch04-humanize-dialog}{Boîte de dialogue de quantification et d'humanisation : la section Quantification contient Valeur de grille, Caractère de grille, Swing et Intensité ; la section Humanisation contient variation de timing, variation de vélocité et graine de base}
 
 \subsection{Outils de gamme et d'accord}
 
@@ -197,10 +201,10 @@ Boîte à rythmes : prise en main et dépannage & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Dessinez une mélodie dans le rouleau, modifiez la vélocité, quantifiez à 1/16, et expliquez que le glisser-déposer ne déplace que la note sous le pointeur, tandis que le clavier déplace toute la sélection (et en modifie les durées) en groupe, et utilisez le rectangle de sélection (avec Shift pour ajouter à une sélection) pour sélectionner plusieurs notes d'un coup.
+\paragraph{Ce que vous pourrez faire} Dessinez une mélodie dans le rouleau, modifiez la vélocité, quantifiez avec la grille courante (1/16 par défaut), et expliquez que le glisser-déposer ne déplace que la note sous le pointeur, tandis que le clavier déplace toute la sélection (et en modifie les durées) en groupe, et utilisez le rectangle de sélection (avec Shift pour ajouter à une sélection) pour sélectionner plusieurs notes d'un coup.
 
 \begin{exercise}
-Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, quantifiez à 1/16 avec « Quantifier les notes », puis appuyez sur Espace pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que seule cette note bouge et qu'une seule annulation suffit à la restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
+Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, ouvrez « Quantifier les notes », gardez la grille 1/16 par défaut et appliquez, puis appuyez sur Espace pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que seule cette note bouge et qu'une seule annulation suffit à la restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
 \end{exercise}
 
 \section*{Further Reading}
