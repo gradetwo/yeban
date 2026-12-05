@@ -342,6 +342,34 @@ Both modes share one attach/detach rule: while stopped or paused the view never 
 Automation lane labels follow the playhead too: each lane's current value is recomputed on every step from the engine reading, and after a seek it follows the engine's actual reading rather than the project start or a stale value.
 
 Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists.
+\section{Track Freeze: What Is Locked and What Still Moves}
+
+A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen,
+and \texttt{true} means frozen. An older project without the key loads as
+\emph{not frozen} (\texttt{TrackV3::is\_frozen()}).
+
+Freezing renders the track offline into a baked audio signal. Playback then reads
+that bake: the track still sounds, but its content is treated as locked.
+
+While a track is frozen, the model rejects \textbf{content changes}: adding,
+deleting, moving or changing the velocity of notes; creating, moving, trimming,
+splitting, merging or deleting clips; routing edges that touch the track; and
+deleting the track itself. The mixer switches \textbf{Mute and Solo} remain
+allowed, as does freezing and unfreezing. A rejected edit names the lock and tells
+you to unfreeze first.
+
+\textbf{Trap in the current interface:} the GUI has no freeze or unfreeze button
+yet. A project containing \texttt{frozen:true} opens normally, but you cannot
+unfreeze it from the interface. Until the GUI entry lands, use the MCP tools
+\texttt{yeban\_unfreeze\_track} to unfreeze and \texttt{yeban\_freeze\_track} to
+freeze; both read the previous state themselves and reject a mismatched call with
+a clear hint.
+
+\textbf{Bake failure:} if the offline bake cannot be produced, no bake is
+injected. The track falls back to its live source instead of becoming silent, and
+the report names the track and the exact reason. A missing bake is therefore a
+visible state, not silent data loss.
+
 
 \section{Help Topic Mapping}
 

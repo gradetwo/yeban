@@ -352,6 +352,36 @@ Beide Modi teilen dieselbe Anhäng-/Ablöse-Regel: bei Stopp oder Pause bewegt s
 Auch die Automationsspur-Beschriftungen folgen dem Abspielkopf: der „aktuelle Wert“ jeder Spur wird bei jedem Schritt aus dem Motorwert neu berechnet und folgt nach einem Positionieren dem tatsächlichen Motorwert — nicht dem Projektanfang und keinem veralteten Wert.
 
 Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \texttt{scroll\_in\_play} (\texttt{false} = klassisches Catch, Vorgabe; \texttt{true} = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert.
+\section{Spur einfrieren: was gesperrt wird, was weiterläuft}
+
+Das Feld \texttt{frozen} einer Spur ist \textbf{dreiwertig}: fehlt es, ist die Spur
+nicht eingefroren; \texttt{true} bedeutet eingefroren. Ein älteres Projekt ohne
+diesen Schlüssel wird beim Laden als \emph{nicht eingefroren} gelesen
+(\texttt{TrackV3::is\_frozen()}).
+
+Beim Einfrieren rendert Yeban die Spur offline in ein gebackenes Audiosignal.
+Die Wiedergabe liest danach diesen Bake; die Spur bleibt hörbar, aber ihr Inhalt
+wird als eingefroren behandelt.
+
+Solange eine Spur eingefroren ist, lehnt das Modell \textbf{Inhaltsänderungen} ab:
+Noten hinzufügen, löschen, verschieben oder in der Velocity ändern; Clips
+anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Kanten,
+die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
+Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst.
+Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
+
+\textbf{Falle in der aktuellen Oberfläche:} Die GUI hat noch keinen Knopf zum
+Ein-/Auftauen. Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen,
+aber in der Oberfläche nicht auftauen. Bis der GUI-Einstieg nachgeliefert ist,
+gehen Sie über die MCP-Werkzeuge \texttt{yeban\_unfreeze\_track} (auftauen) und
+\texttt{yeban\_freeze\_track} (einfrieren); beide lesen den alten Zustand selbst
+und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.
+
+\textbf{Bake-Fehler:} Kann der Offline-Bake nicht erzeugt werden, wird kein Bake
+injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
+geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
+ist also ein sichtbarer Zustand, kein stiller Datenverlust.
+
 
 \section{Zuordnung der Hilfethemen}
 

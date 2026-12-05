@@ -339,6 +339,35 @@ Os dois modos compartilham a mesma regra de engate e desengate: parado ou em pau
 Os rótulos das pistas de automação também seguem a cabeça: o «valor atual» de cada pista é recalculado a cada passo a partir da leitura do motor e, após um posicionamento, segue a leitura real do motor, não o início do projeto nem um valor antigo.
 
 Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface.
+\section{Congelar uma faixa: o que fica bloqueado e o que continua}
+
+O campo \texttt{frozen} de uma faixa é \textbf{de três estados}: ausente significa
+não congelada; \texttt{true} significa congelada. Um projeto antigo sem essa chave
+é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}).
+
+Congelar renderiza a faixa offline em um áudio pré-renderizado (bake). A
+reprodução passa a ler esse bake: a faixa continua soando, mas seu conteúdo é
+tratado como bloqueado.
+
+Enquanto a faixa está congelada, o modelo recusa \textbf{alterações de conteúdo}:
+adicionar, excluir, mover notas ou mudar a velocity; criar, mover, cortar,
+dividir, mesclar ou excluir clipes; arestas de roteamento que toquem a faixa; e
+excluir a própria faixa. Os controles de mixagem \textbf{Mute e Solo} continuam
+permitidos, assim como congelar e descongelar. O erro nomeia o bloqueio e pede
+para descongelar primeiro.
+
+\textbf{Armadilha da interface atual:} a GUI ainda não tem botão para congelar ou
+descongelar. Um projeto com \texttt{frozen:true} abre normalmente, mas não pode
+ser descongelado pela interface. Até a entrada GUI chegar, use as ferramentas MCP
+\texttt{yeban\_unfreeze\_track} para descongelar e \texttt{yeban\_freeze\_track}
+para congelar; ambas leem o estado anterior e recusam uma chamada incoerente com
+uma indicação clara.
+
+\textbf{Falha do bake:} se o bake offline não puder ser produzido, nenhum bake é
+injetado. A faixa volta à fonte ao vivo em vez de ficar muda, e o relatório nomeia
+a faixa e o motivo exato. Um bake ausente é, portanto, um estado visível, não uma
+perda silenciosa de dados.
+
 
 \section{Mapeamento de tópicos de ajuda}
 

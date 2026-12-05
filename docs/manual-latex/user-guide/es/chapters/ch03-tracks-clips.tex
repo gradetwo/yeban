@@ -347,6 +347,35 @@ Ambos modos comparten la misma regla de enganche y desenganche: parado o en paus
 Las etiquetas de los carriles de automatización también siguen la cabeza: el «valor actual» de cada carril se recalcula en cada paso a partir de la lectura del motor y, tras un posicionamiento, sigue la lectura real del motor, no el inicio del proyecto ni un valor obsoleto.
 
 Dónde está el conmutador: esta versión elige el modo con el ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clásico, por defecto; \texttt{true} = Scroll in Play) y lo guarda en el archivo de ajustes. La interfaz actual no ofrece ni conmutador pulsable ni atajo, así que este manual no inventa una ubicación y actualizará este párrafo cuando exista una entrada de interfaz.
+\section{Congelar una pista: qué se bloquea y qué sigue funcionando}
+
+El campo \texttt{frozen} de una pista es \textbf{de tres estados}: si falta, la
+pista no está congelada; \texttt{true} significa congelada. Un proyecto antiguo
+sin esa clave se lee como \emph{no congelada} (\texttt{TrackV3::is\_frozen()}).
+
+Al congelar, Yeban renderiza la pista fuera de línea en una señal de audio
+preparada (bake). La reproducción lee después ese bake: la pista sigue sonando,
+pero su contenido se trata como bloqueado.
+
+Mientras una pista está congelada, el modelo rechaza los \textbf{cambios de
+contenido}: añadir, borrar, mover notas o cambiar su velocity; crear, mover,
+recortar, dividir, fusionar o borrar clips; aristas de routing que toquen la
+pista; y borrar la pista misma. Los interruptores de mezcla \textbf{Mute y Solo}
+siguen permitidos, igual que congelar y descongelar. El error nombra el bloqueo
+y pide descongelar primero.
+
+\textbf{Trampa de la interfaz actual:} la GUI todavía no tiene botón para
+congelar ni descongelar. Un proyecto con \texttt{frozen:true} se abre con
+normalidad, pero no se puede descongelar desde la interfaz. Hasta que llegue la
+entrada GUI, use las herramientas MCP \texttt{yeban\_unfreeze\_track} para
+descongelar y \texttt{yeban\_freeze\_track} para congelar; ambas leen el estado
+anterior y rechazan una llamada incoherente con una indicación clara.
+
+\textbf{Fallo del bake:} si no se puede producir el bake fuera de línea, no se
+inyecta ningún bake. La pista vuelve a su fuente en vivo en lugar de quedar en
+silencio, y el informe nombra la pista y el motivo exacto. Un bake ausente es,
+por tanto, un estado visible, no una pérdida silenciosa de datos.
+
 
 \section{Mapa de temas de ayuda}
 

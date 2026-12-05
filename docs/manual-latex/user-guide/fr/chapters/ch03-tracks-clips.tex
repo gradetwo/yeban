@@ -314,6 +314,35 @@ Les deux modes partagent la même règle d'accroche et de décrochage : à l'arr
 Les étiquettes de voies d'automation suivent aussi la tête de lecture : la « valeur courante » de chaque voie est recalculée à chaque pas depuis la lecture du moteur, et après un positionnement elle suit la valeur réelle du moteur, pas le début du projet ni une valeur périmée.
 
 Où se trouve le commutateur : cette version choisit le mode par le réglage \texttt{scroll\_in\_play} (\texttt{false} = Catch classique, par défaut ; \texttt{true} = Scroll in Play) et l'écrit dans le fichier de réglages. L'interface actuelle n'offre ni commutateur cliquable ni raccourci : ce manuel n'invente pas d'emplacement et mettra ce paragraphe à jour dès qu'une entrée d'interface existera.
+\section{Geler une piste : ce qui est verrouillé et ce qui continue}
+
+Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste
+n'est pas gelée ; \texttt{true} signifie gelée. Un ancien projet sans cette clé
+est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
+
+Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
+lecture lit ensuite ce bake : la piste sonne toujours, mais son contenu est
+traité comme verrouillé.
+
+Tant qu'une piste est gelée, le modèle refuse les \textbf{modifications de
+contenu} : ajouter, supprimer, déplacer des notes ou changer leur vélocité ;
+créer, déplacer, rogner, diviser, fusionner ou supprimer des clips ; les arêtes
+de routing qui touchent la piste ; et la suppression de la piste elle-même. Les
+commandes de mixage \textbf{Mute et Solo} restent autorisées, ainsi que le gel et
+le dégel. L'erreur nomme le verrou et demande de dégeler d'abord.
+
+\textbf{Piège de l'interface actuelle :} la GUI n'a pas encore de bouton pour
+geler ou dégeler. Un projet contenant \texttt{frozen:true} s'ouvre normalement,
+mais ne peut pas être dégelé depuis l'interface. En attendant l'entrée GUI,
+utilisez les outils MCP \texttt{yeban\_unfreeze\_track} pour dégeler et
+\texttt{yeban\_freeze\_track} pour geler ; les deux lisent l'état précédent
+eux-mêmes et refusent un appel incohérent avec une indication claire.
+
+\textbf{Échec du bake :} si le bake hors ligne ne peut pas être produit, aucun
+bake n'est injecté. La piste revient à sa source live au lieu de devenir muette,
+et le rapport nomme la piste et la raison exacte. Un bake absent est donc un état
+visible, pas une perte silencieuse de données.
+
 
 \section{Cartographie des sujets d'aide}
 
