@@ -97,7 +97,7 @@ Clicking export again while a WAV export is in progress is loudly refused: ``A W
 
 \subsection{When to use stems}
 
-File $\to$ Export Stems... renders every track that can produce signal—source-node tracks plus content-bearing bus/group/Aux tracks that reach the master bus—into its own WAV, for mixing
+File $\to$ Export Stems... renders every track that can produce signal—source-node tracks plus content-bearing bus/group tracks (AuxReturn buses are excluded by default and appear only in the skip list; pass includeBuses: true to export them) that reach the master bus—into its own WAV, for mixing
 in another program or for mastering. \textbf{A bus stem is also written for every bus/group
 track that has feeds and can reach the master bus}; its content is that track's actual
 contribution on the master bus (the summed feeds through its own path), not the raw input.
@@ -330,7 +330,7 @@ One work has three exits: something to listen to, something to revise, and somet
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
 Full-mix WAV & One file to listen to and send; most direct for delivery and reference. & No per-track revision; a mixer/mastering engineer must start over. & Common for final delivery and reference; basis is the WAV mixdown’s delivery role. & File → Export Audio (WAV); verify frames, true peak and output path. \\
-Stems & One file per signal-producing track (source-node tracks + content-bearing bus/group/Aux; master bus, empty and no-path tracks are skipped); mixers, mastering and collaborators can revise. & Many files and large size; verify the manifest and skipped counts. & Common for mixing/mastering handoff; basis is the stems workflow. & File → Export Stems; read the receipt and stems-manifest.json. \\
+Stems & One file per signal-producing track (source-node tracks + content-bearing bus/group tracks (AuxReturn skipped by default); master bus, empty and no-path tracks are skipped); mixers, mastering and collaborators can revise. & Many files and large size; verify the manifest and skipped counts. & Common for mixing/mastering handoff; basis is the stems workflow. & File → Export Stems; read the receipt and stems-manifest.json. \\
 Project archive & Keeps the session, routing and device state; revisable and auditable. & Largest and version-sensitive; the recipient needs the same Yeban version. & Common for production archive and handoff; basis is the project archive’s recoverability. & File → Save/Archive Project; deliver with assets and a version note. \\
 \bottomrule
 \end{tabular}

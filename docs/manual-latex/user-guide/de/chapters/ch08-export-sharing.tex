@@ -104,7 +104,7 @@ Ein erneuter Klick auf Exportieren während eines laufenden WAV-Exports wird lau
 
 \subsection{Wann Stems verwenden}
 
-Datei $\to$ Stems exportieren... rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Bus-/Gruppen-/Aux-Spuren, die den Master-Bus erreichen), in eine eigene WAV-
+Datei $\to$ Stems exportieren... rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Bus-/Gruppen-Spuren (AuxReturn-Busse werden standardmäßig nicht exportiert und erscheinen nur in der Skip-Liste; includeBuses: true exportiert sie), die den Master-Bus erreichen), in eine eigene WAV-
 Datei, zum Abmischen in einem anderen Programm oder zum Mastering. \textbf{Für jeden Bus/Gruppen-Bus mit Zuführungen,
 der den Master-Bus erreichen kann, wird zusätzlich ein Bus-Stem geschrieben}: sein Inhalt ist der tatsächliche
 Beitrag dieser Spur am Master-Bus (die Summe der Zuführungen über ihren eigenen Pfad), nicht das Rohsignal.

@@ -97,7 +97,7 @@ Cliquer de nouveau sur exporter pendant un export WAV en cours est refusé haut 
 
 \subsection{Quand utiliser les stems}
 
-« Fichier $\to$ Exporter les stems… » rend chaque piste capable de produire un signal (pistes de nœud source, plus pistes bus/groupe/Aux porteuses de contenu atteignant le bus principal) dans son propre WAV, pour le mixage
+« Fichier $\to$ Exporter les stems… » rend chaque piste capable de produire un signal (pistes de nœud source, plus pistes bus/groupe (les bus AuxReturn sont exclus par défaut et n’apparaissent que dans la liste des ignorés ; passez includeBuses: true pour les exporter) de contenu atteignant le bus principal) dans son propre WAV, pour le mixage
 dans un autre programme ou pour le mastering. \textbf{Un stem de bus est aussi écrit pour chaque bus/groupe
 qui reçoit des entrées et peut atteindre le bus principal} : son contenu est la contribution réelle de cette piste
 sur le bus principal (la somme des entrées via son propre chemin), et non l'entrée brute.
@@ -321,7 +321,7 @@ d'abord ce que votre interlocuteur va faire ensuite, puis choisissez la sortie.
 \textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
 \midrule
 WAV entier & Un seul fichier à écouter et à envoyer ; la livraison et l'écoute les plus directes. & Pas de modification par piste ; le mastering ou le mixage doit repartir de zéro. & Courant pour la livraison finale et l'écoute ; fondement : le statut de livraison du mixdown WAV. & « Fichier → Exporter l'audio (WAV)… » ; vérifier le nombre de trames, le pic réel et l'emplacement de sortie. \\
-Stems & Chaque piste capable de produire un signal dans son propre fichier (nœuds source + bus/groupe/Aux avec contenu ; bus principal, pistes vides et sans chemin ignorés) ; le mixage, le mastering et les collaborateurs peuvent modifier. & Beaucoup de fichiers, volume important ; il faut vérifier le manifest et le compte des ignorés. & Courant pour la passation mixage/mastering ; fondement : le flux de collaboration des stems. & « Fichier → Exporter les stems… » ; lire le reçu et stems-manifest.json. \\
+Stems & Chaque piste capable de produire un signal dans son propre fichier (nœuds source + bus/groupe avec contenu (AuxReturn ignorés par défaut) ; bus principal, pistes vides et sans chemin ignorés) ; le mixage, le mastering et les collaborateurs peuvent modifier. & Beaucoup de fichiers, volume important ; il faut vérifier le manifest et le compte des ignorés. & Courant pour la passation mixage/mastering ; fondement : le flux de collaboration des stems. & « Fichier → Exporter les stems… » ; lire le reçu et stems-manifest.json. \\
 Archivage du projet & Conserve le projet, le routage et l'état des appareils ; on peut revenir en arrière et vérifier. & Volume maximal, sensible à la version ; l'interlocuteur a besoin de la même version de Yeban. & Courant pour l'archivage et la passation de production ; fondement : la récupérabilité de l'archive de projet. & « Fichier → Enregistrer le projet / emballer » ; livrer avec les matériaux et les notes de version. \\
 \bottomrule
 \end{tabular}

@@ -102,7 +102,7 @@ Clicar novamente em exportar enquanto uma exportação WAV está em andamento é
 
 \subsection{Quando usar stems}
 
-Arquivo $\to$ Exportar stems... renderiza cada faixa capaz de produzir sinal (faixas de nó de origem, mais faixas de barramento/grupo/Aux com conteúdo que chegam ao master bus) em seu próprio WAV,
+Arquivo $\to$ Exportar stems... renderiza cada faixa capaz de produzir sinal (faixas de nó de origem, mais faixas de barramento/grupo com conteúdo (os buses AuxReturn não são exportados por padrão e só aparecem na lista de ignorados; includeBuses: true para exportá-los) que chegam ao master bus) em seu próprio WAV,
 para mixar em outro programa ou para masterizar. \textbf{Um stem de bus também é gravado para cada bus/grupo
 com entradas que consegue alcançar o master bus}: seu conteúdo é a contribuição real dessa faixa no master bus
 (a soma das entradas pelo seu próprio caminho), não a entrada bruta. O master bus, faixas vazias e nós que não
