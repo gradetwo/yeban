@@ -226,6 +226,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::LaneChainDeviceLatency { .. }
         // 逐件＋侧链期 4：lane 端点挂在非侧链边上 —— 同款"载荷形状不合法"。
         | ModelError::RoutingLaneEndpointsOnNonSidechain { .. }
+        // T-FIX-2006279：侧链键源是总线 —— 同款"载荷形状不合法"。
+        | ModelError::SidechainSourceIsBus { .. }
         // 多 take 线（T-FIX-637）：空组 / 重复候选 / 候选不是音频 / 下标越界 /
         // comp 区间越界或重叠 —— 都是"载荷形状不合法"，同款处置。
         | ModelError::TakeGroupEmpty { .. }
