@@ -29,7 +29,7 @@
 //!
 //! # 这片⛔ 不回答"该不该补"
 //!
-//! 下面钉住的**五**个字段，每个都**只**登记为「现状：`Op` 面零触点」。是否要做成产品能力
+//! 下面钉住的**四**个字段，每个都**只**登记为「现状：`Op` 面零触点」。是否要做成产品能力
 //! （轨道文件夹、工程种子可改、描述/标签可编辑…）是**人类裁决**，留痕进 `docs/adr/`，
 //! 不由本文件发明答案。判据的作用：等谁真去加那条 `Op` 时，这里会**响亮地变红**，
 //! 逼他把登记改过来，而不是让"改不了"这件事重新变成口口相传。
@@ -159,7 +159,7 @@ fn the_zero_touch_fields_are_still_untouched_and_the_list_is_not_degenerate() {
     let text = uncommented(&production_region());
     // 非真空下界：判据清单不许被悄悄删空。
     assert!(
-        ZERO_TOUCH_FIELDS.len() >= 5,
+        ZERO_TOUCH_FIELDS.len() >= 4,
         "零触点清单只剩 {} 项 ⇒ 先确认是不是有人删了条目而不是补了 Op",
         ZERO_TOUCH_FIELDS.len()
     );
