@@ -97,8 +97,11 @@ Clicking export again while a WAV export is in progress is loudly refused: ``A W
 \subsection{When to use stems}
 
 File $\to$ Export Stems... renders each source-node track into its own WAV, for mixing
-in another program or for mastering. The master bus produces no file but is named in
-the skipped list — that is not a dropped track.
+in another program or for mastering. \textbf{A bus stem is also written for every bus/group
+track that has feeds and can reach the master bus}; its content is that track's actual
+contribution on the master bus (the summed feeds through its own path), not the raw input.
+The master bus, empty tracks and non-source nodes produce no file but are named one by one
+in the skipped list — that is not a dropped track.
 
 Each stem renders that source track's actual contribution to the master bus (including the track's effect chain); this version offers no dry/wet switch, and the MCP \texttt{dryRun} is a read-only simulation preview, unrelated to dry signal.
 

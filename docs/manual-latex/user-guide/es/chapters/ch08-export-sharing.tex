@@ -102,8 +102,11 @@ Hacer clic de nuevo en exportar mientras una exportación WAV está en curso se 
 \subsection{Cuándo usar stems}
 
 Archivo $\to$ Exportar stems... renderiza cada pista de nodo fuente en su propio
-WAV, para mezclar en otro programa o para masterizar. El bus maestro no produce
-ningún archivo, pero aparece en la lista de omitidos — eso no es una pista perdida.
+WAV, para mezclar en otro programa o para masterizar. \textbf{También se escribe un stem de bus para cada bus/grupo
+con entradas que puede alcanzar el bus maestro}: su contenido es la contribución real de esa pista en el bus
+maestro (la suma de las entradas por su propio camino), no la entrada sin procesar.
+El bus maestro, las pistas vacías y los nodos no fuente no producen archivo, pero aparecen uno por uno en la
+lista de omitidos — eso no es una pista perdida.
 
 Cada stem renderiza la contribución real de la pista de origen al bus maestro (incluida su cadena de efectos); esta versión no ofrece selector seco/húmedo, y \texttt{dryRun} en MCP es una vista previa de simulación de solo lectura, sin relación con la señal seca.
 

@@ -97,8 +97,11 @@ Cliquer de nouveau sur exporter pendant un export WAV en cours est refusé haut 
 \subsection{Quand utiliser les stems}
 
 « Fichier $\to$ Exporter les stems… » rend chaque piste de nœud source dans son propre WAV, pour le mixage
-dans un autre programme ou pour le mastering. Le bus principal ne produit pas de fichier, mais il est nommé dans
-la liste des pistes ignorées — ce n'est pas une piste perdue.
+dans un autre programme ou pour le mastering. \textbf{Un stem de bus est aussi écrit pour chaque bus/groupe
+qui reçoit des entrées et peut atteindre le bus principal} : son contenu est la contribution réelle de cette piste
+sur le bus principal (la somme des entrées via son propre chemin), et non l'entrée brute.
+Le bus principal, les pistes vides et les nœuds non-source ne produisent pas de fichier, mais sont nommés un par un
+dans la liste des pistes ignorées — ce n'est pas une piste perdue.
 
 Chaque stem rend la contribution réelle de la piste source au bus principal (y compris sa chaîne d'effets) ; cette version n'offre pas de commutateur dry/wet, et le \texttt{dryRun} du MCP est un aperçu de simulation en lecture seule, sans rapport avec le signal dry.
 
