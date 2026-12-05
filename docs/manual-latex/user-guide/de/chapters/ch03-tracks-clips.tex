@@ -109,6 +109,10 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Clip umbenennen}
+
+Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+
 \subsection{Dichte des Arrangement-Rasters}
 
 Das Arrangement-Raster ist kein fester Pixelmaßstab: Es wechselt die Stufe mit der Taktbreite in Pixeln und dem Zähler der Taktart, und seine Unterteilungen kennen nur drei Werte --- 0, 2 oder 4.

@@ -109,6 +109,10 @@ arrastre sin dejar un estado a medio terminar.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Renombrar un clip}
+
+Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Intro para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+
 \subsection{Densidad de la rejilla del arreglo}
 
 La rejilla del arreglo no es una regla de píxeles fija: cambia de escalón según el ancho de compás en píxeles y el numerador de la indicación de compás, y sus subdivisiones solo toman tres valores: 0, 2 o 4.

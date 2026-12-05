@@ -106,6 +106,10 @@ arraste sem deixar um estado pela metade.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Renomear um clipe}
+
+Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação \texttt{Op::SetClipName} e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo --- o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+
 \subsection{Densidade da grade do arranjo}
 
 A grade do arranjo não é uma régua de pixels fixa: ela muda de degrau conforme a largura do compasso em pixels e o numerador da indicação de compasso, e suas subdivisões assumem apenas três valores --- 0, 2 ou 4.

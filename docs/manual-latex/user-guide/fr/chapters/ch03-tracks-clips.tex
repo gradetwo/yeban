@@ -97,6 +97,10 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Renommer un clip}
+
+Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+
 \subsection{Densité de la grille d'arrangement}
 
 La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cran selon la largeur d'une mesure en pixels et le numérateur de la signature rythmique, et ses subdivisions ne prennent que trois valeurs --- 0, 2 ou 4.

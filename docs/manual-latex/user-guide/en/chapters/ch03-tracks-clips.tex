@@ -113,6 +113,10 @@ leaving a half-finished state.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Rename a clip}
+
+Right-click a clip in the arrangement and choose ``Rename Clip'': an inline text box appears on the clip (the old name is selected, so typing replaces it). Press Enter to confirm; the rename is submitted as a single \texttt{Op::SetClipName}, so one undo step reverts it. Esc or clicking elsewhere cancels without changing anything. An empty name is allowed as the model stands --- the model places no non-empty constraint on clip names, and none is added here; if the name is unchanged, nothing is submitted. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+
 \subsection{Arrangement Grid Density}
 
 The arrangement grid is not a fixed pixel ruler: it changes step with the bar pixel width and the time-signature numerator, and its subdivisions only ever take three values --- 0, 2 or 4.
