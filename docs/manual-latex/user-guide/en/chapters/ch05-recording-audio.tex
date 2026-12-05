@@ -28,6 +28,19 @@ transport bar to start recording, and press it again to stop. The recording path
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
 stopping ends the write rather than quietly carrying on.
 
+\subsection{Reading the input level meter}
+
+The audition meter refreshes every 50 ms, and each reading is the sample peak over at
+most the last 8 blocks of 2048 frames (about 341 ms at 48 kHz), not an instantaneous
+value. The numeric readout is $20\log_{10}(\text{peak})$ with one decimal in dBFS; a
+peak of zero shows as $-∞$ dBFS. The bar is fed by the linear amplitude (0 to 1), not
+by dB, so near full scale it barely appears to move.
+
+The input meter has no peak hold and no clipping lamp: a brief overload can go unseen;
+judge clipping from the clipped-sample count and suggested trim in the export report.
+There is no input-gain control on the recording panel or in Settings $\to$ Audio...;
+adjust gain at the channel strip's input gain (the first stage of the insert chain).
+
 \subsection{Where recordings land}
 
 After a successful stop, the bytes land in the project's asset pool with their real

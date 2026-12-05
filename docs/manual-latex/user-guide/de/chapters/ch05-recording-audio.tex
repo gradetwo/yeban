@@ -24,6 +24,20 @@ Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten.
 
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
+\subsection{Das Eingangspegel-Meter lesen}
+
+Das Abhör-Meter wird alle 50 ms aktualisiert, und jeder Messwert ist die Sample-Spitze
+über höchstens die letzten 8 Blöcke à 2048 Frames (bei 48 kHz rund 341 ms), kein
+Momentanwert. Die Zahlenanzeige ist $20\log_{10}(\text{Spitze})$ mit einer Nachkommastelle
+in dBFS; eine Spitze von null zeigt $-∞$ dBFS. Der Balken wird von der linearen Amplitude
+(0 bis 1) gespeist, nicht von dB, wirkt nahe Vollaussteuerung also kaum bewegt.
+
+Das Eingangsmeter hat weder Peak-Hold noch eine Clipping-Lampe: eine kurze Übersteuerung
+kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Samples und
+die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
+Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
+Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
+
 \subsection{Wo Aufnahmen landen}
 
 Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts mit ihren tatsächlich

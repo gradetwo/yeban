@@ -20,6 +20,21 @@ Ce chapitre explique comment faire entrer le son extérieur dans un projet : enr
 
 Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur « Armement (Arm) [R] » dans l'en-tête de la piste cible. Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce.
 
+\subsection{Lire l'indicateur de niveau d'entrée}
+
+L'indicateur d'écoute se rafraîchit toutes les 50 ms, et chaque lecture est la crête
+d'échantillon sur au plus les 8 derniers blocs de 2048 trames (environ 341 ms à
+48 kHz), pas une valeur instantanée. L'affichage numérique vaut
+$20\log_{10}(\text{crête})$ avec une décimale en dBFS ; une crête nulle affiche
+$-∞$ dBFS. La barre est pilotée par l'amplitude linéaire (0 à 1), pas par des dB :
+près de la pleine échelle, elle semble donc à peine bouger.
+
+L'indicateur d'entrée n'a ni maintien de crête ni voyant d'écrêtage : une surcharge
+brève peut passer inaperçue ; jugez l'écrêtage d'après le nombre d'échantillons
+écrêtés et la réduction suggérée dans le rapport d'export. Il n'y a pas de réglage de
+gain d'entrée sur le panneau d'enregistrement ni dans Réglages $\to$ Audio... ; réglez
+le gain sur le gain d'entrée de la tranche de canal (premier étage de la chaîne d'inserts).
+
 \subsection{Où vont les enregistrements}
 
 Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs du projet avec leurs faits de décodage réels (nombre d'images, fréquence d'échantillonnage, canaux, profondeur de bits) et, quand le câblage est complet, une opération « ajouter un clip » est soumise au projet — le résultat de l'enregistrement apparaît donc directement sur la timeline, et pas seulement comme un fichier WAV sur le disque. Si l'assemblage actuel ne relie pas la face d'écriture de l'enregistrement au projet, l'application se contente d'écrire sur le disque sans prétendre avoir soumis quoi que ce soit ; c'est le comportement existant des formes sans tête ou de diagnostic.

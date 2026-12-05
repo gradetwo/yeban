@@ -24,6 +24,20 @@ A gravação não é feita em um painel próprio; são três passos. Primeiro es
 
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
+\subsection{Como ler o medidor de nível de entrada}
+
+O medidor de audição é atualizado a cada 50 ms, e cada leitura é o pico de amostra sobre
+no máximo os últimos 8 blocos de 2048 quadros (cerca de 341 ms a 48 kHz), não um valor
+instantâneo. A leitura numérica é $20\log_{10}(\text{pico})$ com uma casa decimal em
+dBFS; um pico zero aparece como $-∞$ dBFS. A barra é alimentada pela amplitude linear
+(de 0 a 1), não por dB, então perto do fundo de escala ela quase não parece se mover.
+
+O medidor de entrada não tem retenção de pico nem lâmpada de clipping: uma sobrecarga
+breve pode passar despercebida; julgue o clipping pela contagem de amostras recortadas
+e pela redução sugerida no relatório de exportação. Não há controle de ganho de entrada
+no painel de gravação nem em Ajustes $\to$ Áudio...; ajuste o ganho no ganho de entrada
+da faixa de canal (primeiro estágio da cadeia de inserts).
+
 \subsection{Onde as gravações vão parar}
 
 Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos
