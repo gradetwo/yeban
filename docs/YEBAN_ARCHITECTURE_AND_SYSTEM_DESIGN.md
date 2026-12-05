@@ -96,7 +96,7 @@
 |  [线程 4: cpal 实时音频回调线程 (RT Priority)]                                                           |
 |  - 多生产者无锁 SPSC 队列块边界聚合 (UI 参数、midir MIDI 输入、插件消息)                                  |
 |  - 原子指针交换接入最新 EngineSnapshot；旧快照 move 进退役队列 (由主线程异步回收释放)                       |
-|  - 零 malloc / 零 free / 零系统调用；批量处理 (bulk_push / bulk_pop)；FTZ/DAZ 模式生效                     |
+|  - 零 malloc / 零 free / 零系统调用；批量处理（`read_chunk` 分块读取）；FTZ/DAZ 模式生效                     |
 |                                                                                                          |
 |  [线程 5+: 后台磁盘 I/O、Rayon 离线任务与 CAS 资产管理]                                                   |
 +──────────────────────────────────────────────────────────────────────────────────────────────────────────+
@@ -398,19 +398,19 @@ pub struct MidiNote {
 2. **Windows 平台规范**：
    - 默认采用 WASAPI 后端；输出腿为**自研**实现（`crates/yeban-engine/src/device/wasapi_output.rs`，T-FIX-409），以 `AUDCLNT_SHAREMODE_SHARED` + `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` 做事件驱动缓冲调度，**不引入第三方 `wasapi` crate**；请求独占模式会明确失败（`DeviceError::ExclusiveModeUnsupported`），不假装独占成功；
    - **ASIO 策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目自身以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。然而，为降低 Windows 用户的构建门槛与二进制分发复杂度，**官方默认构建仍首选 WASAPI（自研输出腿）**；ASIO 支持保留为可选编译特性 `--features asio`，用户可在本地自行获取 ASIO SDK 源码后编译；
-   - 调度策略：音频回调首帧调用 Windows 多媒体类计划程序服务（MMCSS：`AvSetMmThreadCharacteristicsW("Pro Audio", &task_index)`）。
+   - 调度策略（规划目标，当前未实现）：音频回调首帧调用 Windows 多媒体类计划程序服务（MMCSS：`AvSetMmThreadCharacteristicsW("Pro Audio", &task_index)`）提升线程优先级；当前 WASAPI 后端未调用该接口，`crates/` 内无该符号与任何线程优先级设置调用。
 3. **macOS 平台规范**：
    - 直连 Apple CoreAudio 低延迟 HAL 驱动，CoreAudio 渲染线程由操作系统内核自动赋予最高实时约束；支持制作人选择在系统"音频 MIDI 设置"中预先构建的硬件聚合设备（Aggregate Device）。
 4. **底层物理时延测量策略**：
    - `cpal` 的 `OutputStreamTimestamp` 仅反映流缓冲区时间戳，无法代表物理声卡回路延迟；
-   - 系统通过底层原生系统 API 实测回路延迟：macOS 查询 CoreAudio `kAudioDevicePropertyLatency` 与 `kAudioStreamPropertyLatency`；Windows 查询 WASAPI `IAudioClient::GetStreamLatency`；Linux 借助 PipeWire/JACK 硬件回环测试。
+   - 回路延迟目前未通过底层原生系统 API 实测：由 `crates/yeban-engine/src/latency.rs` 按缓冲帧数与流时间戳估算（cpal 0.18.2 无显式时延查询 API）；macOS 查询 CoreAudio `kAudioDevicePropertyLatency`、Windows 查询 WASAPI `IAudioClient::GetStreamLatency`、Linux PipeWire/JACK 硬件回环测试三路均为规划目标，仅 `crates/yeban-engine/examples/measure_latency.rs` 的 cpal 示例程序演示了原生 API 测量（非生产代码）。
 
 ### 3.2 零分配音频回调与快照退役回收队列
 
 1. **[ARCH-RT-001] 零堆分配、零阻塞锁与零非必要系统调用**：
    - 预分配声部池（Voice Pool，默认 512 声部，可配置至 1024 声部）；
    - 在音频回调执行的 `process()` 循环内，**严禁执行任何堆内存分配（Zero Malloc）、释放（Zero Free）、互斥锁等待与非必要系统调用**；
-   - 批量数据交换强制使用 `rtrb::Consumer::read_chunk` / `bulk_pop` 与 `rtrb::Producer::write_chunk` / `bulk_push` 接口，配合栈上预分配的定长临时缓冲区（如 `[f32; 128]`）。
+   - 批量数据交换使用 `rtrb::Consumer::read_chunk` 分块读取（快照退役队列出队、`yeban-record` 录音排空），`bulk_pop` / `write_chunk` / `bulk_push` 在生产代码中未被调用（仅见于统计计数器名与测试断言），配合栈上预分配的定长临时缓冲区（如 `[f32; 128]`）。
 2. **[ARCH-RT-002] EngineSnapshot 退役回收队列 (Retire Queue)** ：
    - 音频线程内使用原子指针读取最新的不可变 `Arc<EngineSnapshot>`；
    - 若检测到拓扑版本更新，音频线程将持有的旧快照 **move** 进预先分配的无锁队列 `rtrb::Producer<Arc<EngineSnapshot>>`；
@@ -484,7 +484,7 @@ pub struct MidiNote {
 - **Rayon 工作窃取拓扑**：针对 32 条及以上音轨，系统基于 `RoutingGraph` 的无环有向图拓扑排序，按音轨依赖层级生成并行工作单元，由 Rayon 线程池多核并行渲染各轨乐器合成器、插件效果链及侧链调制；
 - **[ARCH-DET-002] 串行归约确定性铁律 (Serial Reduction)** ：在汇聚到父总线及 Master 母带总线时，所有并行音频缓冲区的加法求和严格按照音轨排序键（基于 `EntityId` 的确定性字典序）执行单线程固定顺序串行累加。此举彻底消除了并行多线程由于浮点加法非结合律 `(a + b) + c != a + (b + c)` 带来的最低有效位（LSB）随机漂移；
 - **[ARCH-DSP-001] 纯 Rust 声学自愈与去爆音 (De-clicking)** ：
-  - **语音偷取 (Voice Stealing) 与切音平滑**：当合成器复音数超限触发语音偷取或音符急停时，分配器对被偷取声部强制施加 5.0ms 升余弦窗（Raised-Cosine Window: $w(t) = \frac{1}{2}(1 - \cos(\pi t / T))$）或五次多项式平滑窗快速淡出，消除波形瞬断引起的直流阶跃与爆音；
+  - **语音偷取 (Voice Stealing) 与切音平滑**：当合成器复音数超限触发语音偷取或音符急停时，分配器对被偷取声部强制施加 3ms 指数淡出（与 §3.2 ARCH-RT-004 一致；`steal_fade_frames_for(48_000) = 144` 帧），消除波形瞬断引起的直流阶跃与爆音；
   - **参数自动化平滑滤波**：所有瞬变自动化事件经过单极点低通滤波（$y[n] = (1 - \alpha) x[n] + \alpha y[n-1]$，时间常数 $\tau \approx 5\text{ms}$），根除阶跃断崖引起的咔嗒杂音；
   - **A/B 试听交叉淡化**：30ms 等功率淡入淡出（Equal-Power Crossfade: $\cos / \sin$ 曲线），自动对齐至最近的节拍网格或零交叉点。
 
