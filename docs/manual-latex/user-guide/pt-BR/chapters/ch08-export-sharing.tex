@@ -19,7 +19,7 @@ não significa que exportou certo.
 
 \subsection{Importação de MIDI}
 
-«Arquivo $\to$ Importar arquivo MIDI...» lê um arquivo SMF. O clipe de destino é o clipe MIDI selecionado ou, se não houver, o primeiro placement da primeira faixa que não seja master. \textbf{Por padrão, o arquivo é dividido por MTrk}: a partir da segunda faixa com notas, cada uma ganha uma faixa, um clipe MIDI, um placement e uma rota para o master. Os canais MIDI não são divididos: vários canais do mesmo MTrk permanecem no mesmo clipe e o valor do canal é preservado nota por nota. A interface e a linha de comando usam esse padrão sem opção de desativá-lo; apenas o MCP pode definir \texttt{splitTracks=false} para reunir todas as notas no clipe de destino. Se o arquivo trouxer tempo, o BPM e o \texttt{tempo\_map} são adotados mesmo em um projeto não vazio e os pontos antigos são removidos. A métrica só é adotada em um projeto vazio. A importação pode ser desfeita e mostra um resumo de perdas.
+«Arquivo $\to$ Importar arquivo MIDI...» lê um arquivo SMF. O clipe de destino é o clipe MIDI selecionado ou, se não houver, o primeiro placement da primeira faixa que não seja master. \textbf{Por padrão, o arquivo é dividido por MTrk}: a partir da segunda faixa com notas, cada uma ganha uma faixa, um clipe MIDI, um placement e uma rota para o master. Os canais MIDI não são divididos: vários canais do mesmo MTrk permanecem no mesmo clipe e o valor do canal é preservado nota por nota. A interface e a linha de comando usam esse padrão sem opção de desativá-lo; apenas o MCP pode definir \texttt{splitTracks=false} para reunir todas as notas no clipe de destino. Se o arquivo trouxer tempo, o BPM e o \texttt{tempo\_map} são adotados mesmo em um projeto não vazio e os pontos antigos são removidos. A métrica só é adotada em um projeto vazio. A importação pode ser desfeita e mostra um resumo de perdas. A importação lê o mesmo caminho de módulo da exportação (padrão \texttt{ui-import.mid}, substituível com \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Para nomear diretamente o arquivo de origem, use \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \section{Exportação WAV}
 
@@ -88,6 +88,35 @@ um aviso em vez de continuar dizendo apenas ``stems complete''. Quando você vir
 A CLI também pode exportar stems: \texttt{yeban-app --open X.yeban --export-stems stems/};
 sem janela, sem sessão MCP, e com a mesma convenção de recibo da GUI.
 
+\section{MIDI, Logic e ALS: troca com outros DAWs}
+
+\subsection{MIDI: exportação SMF padrão}
+
+Arquivo $\to$ Exportar arquivo MIDI... grava o projeto atual como um arquivo MIDI padrão (SMF 1): uma faixa condutora carrega a base de andamento e métrica no tick 0 e também grava os pontos de mudança do \texttt{tempo\_map} e do \texttt{time\_signature\_map} do projeto em ticks $>$ 0. Cada faixa audível com conteúdo MIDI realmente exportável (notas ou CC) ganha um MTrk; as faixas inaudíveis são omitidas por completo, mas mantêm seu slot de canal. Os canais de nota explícitos são preservados nota por nota; apenas as notas sem canal recorrem ao slot da faixa, e as faixas de bateria são forçadas ao canal 9. O PPQ coincide com o do projeto (960). Construções além de notas não têm garantia de caber em SMF; para o projeto completo, continue usando o contêiner \texttt{.yeban}.
+
+Esta entrada da interface não tem seletor de arquivo e segue a convenção de caminho de módulo: um projeto salvo grava em seu diretório de projeto; um projeto não salvo grava em \texttt{Yeban/} dentro do diretório de documentos, com o nome de arquivo \texttt{ui-export.mid}. Pode ser substituído com \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Para um caminho arbitrário, use a CLI \texttt{--export-midi <path>}; sem \texttt{--open}, a CLI exporta o projeto de demonstração.
+
+A importação está descrita no subitem «Importação de MIDI» acima.
+
+\subsection{Exportação experimental de Logic e ALS}
+
+Ambas as rotas existem apenas na CLI e atrás de recursos não padrão. Uma compilação padrão trata o comutador como erro de uso (código de saída 2) e a mensagem nomeia o recurso a ativar. Ambas imprimem a tabela de perdas de mapeamento linha a linha no stdout; não pare em «exportação completa».
+
+\begin{itemize}
+  \item \texttt{--export-logic <dir>}: grava um bundle de projeto do Logic Pro (\texttt{.logicx} é um diretório). Um sufixo \texttt{.logicx} ausente é acrescentado automaticamente; um existente não é duplicado. A saída passou por uma aceitação humana de três faixas no Logic Pro 12.2, mas não a extrapole para qualquer projeto, versão ou conteúdo de plugins.
+  \item \texttt{--export-als <path>}: grava um XML LiveSet compactado com Gzip (\texttt{.als}). A saída é de «estilo Ableton»; o repositório não tem nenhum \texttt{.als} de referência, por isso não se afirma que abra no Live 11/12.
+  \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: importa um projeto do Logic como \texttt{.yeban}; o destino deve ser explícito. Regiões sem evento de placement giram de forma provisória e a tabela de perdas as enumera; não as trate como posicionamento exato.
+\end{itemize}
+
+Para usar esses recursos experimentais, recompile conforme as notas de compilação do repositório. Os três nomes de recurso não padrão são:
+\begin{itemize}
+  \item \texttt{experimental-logic-export}
+  \item \texttt{experimental-als-export}
+  \item \texttt{experimental-logic-import}
+\end{itemize}
+Para a troca do dia a dia, prefira MIDI e \texttt{.yeban}; não trate uma exportação experimental como um formato estável.
+
+
 \section{Empacotamento e arquivamento de projetos}
 
 O arquivo \texttt{.yeban} é ele mesmo o pacote: faixas, clips, notas, cadeias de dispositivos
@@ -98,6 +127,29 @@ em outro lugar não o deixa silencioso.
 
 Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto produz um pacote de solução de
 problemas, não o áudio da obra; anexe-o ao pedir que alguém examine um projeto quebrado.
+
+\section{Comparação de decisões: MIDI, Logic e ALS}
+
+A entrega entre DAWs decide primeiro se envia notas ou uma sessão. MIDI é universal, mas perde áudio e dispositivos; Logic/ALS mantêm a sessão, mas prendem o destinatário a esse DAW e versão.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência do setor e base} & \textbf{Entrada no Yeban} \\
+\midrule
+MIDI & Universal, notas e bateria editáveis; quase qualquer DAW o aceita. & Não carrega áudio, plugins nem estado de dispositivos; phonemes, probability / ratchet e loop\_config não são exportados. & Comum na troca entre DAWs e na colaboração de arranjos; base: o papel universal de intercâmbio do MIDI. & Arquivo $\to$ Exportar MIDI; verifique o mapeamento de faixas e as notas de bateria. \\
+Projeto Logic & Mantém o arranjo e o estado de plugins do Logic; conveniente no ecossistema Apple. & Proprietário e experimental; o destinatário precisa do Logic e as diferenças de versão devem ser verificadas. & Comum na entrega entre usuários de Logic; base: a colaboração com projetos nativos. & CLI experimental --export-logic; a entrada da interface depende desta compilação, e as compilações sem ela devem dizê-lo em voz alta. \\
+ALS & Mantém a sessão e os dispositivos do Ableton Live; conveniente para a colaboração eletrônica. & Proprietário e experimental; fortes dependências de versão e plugins. & Comum na entrega entre usuários de Ableton; base: a colaboração com projetos nativos do Live. & CLI experimental --export-als; a entrada da interface depende desta compilação, e as compilações sem ela devem dizê-lo em voz alta. \\
+\bottomrule
+\end{tabular}
+\caption{MIDI, Logic e ALS}
+\label{tab:ug-interchange-pt-BR}
+\end{table}
+
+\noindent\textbf{Conclusão:} MIDI quando só importam notas e bateria; Logic/ALS quando o arranjo e os dispositivos precisam sobreviver. Ambos são experimentais: confirme primeiro o DAW e a versão do destinatário.
 
 \section{Mapeamento de tópicos de ajuda}
 
@@ -114,6 +166,8 @@ Ler o recibo WAV & \texttt{export-wav-receipt} \\
 Quando usar stems & \texttt{export-stems-purpose} \\
 Confira o recibo, não apenas ``complete'' & \texttt{export-stems-receipt} \\
 Empacotamento e arquivamento de projetos & \texttt{export-project-archive} \\
+Exportação MIDI (SMF) & \texttt{export-midi-import} \\
+Exportação experimental de Logic e ALS & \texttt{export-logic-als} \\
 \hline
 \end{tabular}
 \end{table}

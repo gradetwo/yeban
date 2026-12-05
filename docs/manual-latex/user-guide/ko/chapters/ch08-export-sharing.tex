@@ -18,7 +18,7 @@
 
 \subsection{MIDI 가져오기}
 
-「파일 $\to$ MIDI 파일 가져오기...」는 SMF 파일을 읽습니다. 대상 클립은 선택된 MIDI 클립이며, 없으면 첫 번째 비마스터 트랙의 첫 배치입니다. \textbf{기본값은 MTrk별 분할}로, 음표가 있는 두 번째 트랙부터 각기 새 트랙·MIDI 클립·배치·마스터 라우팅이 만들어집니다. MIDI 채널은 분할하지 않으며 같은 MTrk의 여러 채널은 같은 클립에 들어가고 채널 값은 음표마다 보존됩니다. GUI와 명령줄은 이 기본값을 쓰며 해제 스위치가 없습니다. MCP만 \texttt{splitTracks=false}로 모든 음표를 대상 클립에 합칠 수 있습니다. 템포 정보가 있는 파일을 가져오면 비어 있지 않은 프로젝트에서도 BPM과 \texttt{tempo\_map}이 적용되고 오래된 템포 점은 삭제됩니다. 박자는 빈 프로젝트에서만 적용됩니다. 가져오기는 실행 취소가 가능하며 손실 요약이 표시됩니다.
+「파일 $\to$ MIDI 파일 가져오기...」는 SMF 파일을 읽습니다. 대상 클립은 선택된 MIDI 클립이며, 없으면 첫 번째 비마스터 트랙의 첫 배치입니다. \textbf{기본값은 MTrk별 분할}로, 음표가 있는 두 번째 트랙부터 각기 새 트랙·MIDI 클립·배치·마스터 라우팅이 만들어집니다. MIDI 채널은 분할하지 않으며 같은 MTrk의 여러 채널은 같은 클립에 들어가고 채널 값은 음표마다 보존됩니다. GUI와 명령줄은 이 기본값을 쓰며 해제 스위치가 없습니다. MCP만 \texttt{splitTracks=false}로 모든 음표를 대상 클립에 합칠 수 있습니다. 템포 정보가 있는 파일을 가져오면 비어 있지 않은 프로젝트에서도 BPM과 \texttt{tempo\_map}이 적용되고 오래된 템포 점은 삭제됩니다. 박자는 빈 프로젝트에서만 적용됩니다. 가져오기는 실행 취소가 가능하며 손실 요약이 표시됩니다. 가져오기는 내보내기와 같은 모듈 경로를 읽습니다(기본값 \texttt{ui-import.mid}, \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}로 재정의 가능). 원본 파일을 직접 지정하려면 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}을 사용하십시오.
 
 \section{WAV 내보내기}
 
@@ -83,6 +83,35 @@
 CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --export-stems stems/}를 실행하면
 창을 열거나 MCP 세션을 만들지 않고도 GUI와 동일한 영수증 규약으로 내보내기가 수행된다.
 
+\section{MIDI, Logic, ALS: 다른 DAW와의 교환}
+
+\subsection{MIDI: 표준 SMF 내보내기}
+
+「파일 $\to$ MIDI 파일 내보내기...」는 현재 프로젝트를 표준 MIDI 파일(SMF 1)로 씁니다. 컨덕터 트랙은 tick 0에 템포와 박자 기준을 쓰고, 프로젝트의 \texttt{tempo\_map}과 \texttt{time\_signature\_map}의 tick $>$ 0 변경점도 씁니다. 실제로 내보낼 수 있는 MIDI 콘텐츠(음표 또는 CC)가 있는 가청 트랙마다 하나의 MTrk이 주어지며, 비가청 트랙은 통째로 제외되지만 채널 슬롯은 유지됩니다. 명시된 음표 채널은 음표마다 보존되며, 채널이 지정되지 않은 음표만 트랙 슬롯으로 폴백하고, 드럼 트랙은 채널 9로 강제됩니다. PPQ는 프로젝트와 일치합니다(960). 음표 이외의 구조가 SMF에 들어간다는 보장은 없습니다. 전체 프로젝트가 필요하면 \texttt{.yeban} 컨테이너를 계속 사용하십시오.
+
+이 GUI 진입점에는 파일 선택기가 없으며 모듈 경로 규약을 따릅니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}에 파일 이름 \texttt{ui-export.mid}로 씁니다. \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI \texttt{--export-midi <path>}를 사용하십시오. \texttt{--open}이 없으면 CLI는 데모 프로젝트를 내보냅니다.
+
+가져오기는 위의 「MIDI 가져오기」절을 참조하십시오.
+
+\subsection{실험적인 Logic / ALS 내보내기}
+
+두 경로 모두 CLI에만 있으며 기본값으로 꺼져 있는 기능 뒤에 있습니다. 기본 빌드에서는 스위치를 사용법 오류(종료 코드 2)로 처리하며, 메시지는 활성화해야 할 기능 이름을 알려 줍니다. 둘 다 매핑 손실 표를 stdout에 한 줄씩 출력하므로 “내보내기 완료”에서 멈추지 마십시오.
+
+\begin{itemize}
+  \item \texttt{--export-logic <dir>}: Logic Pro 프로젝트 번들(\texttt{.logicx}는 디렉터리)을 씁니다. \texttt{.logicx} 접미사가 없으면 자동으로 보완하고, 이미 있으면 중복 추가하지 않습니다. 출력은 Logic Pro 12.2에서 3개 트랙의 수동 검수를 통과했지만, 임의의 프로젝트·버전·플러그인 콘텐츠에 외삽하지 마십시오.
+  \item \texttt{--export-als <path>}: Gzip 압축 LiveSet XML(\texttt{.als})을 씁니다. 출력은 “Ableton 스타일”이며, 저장소에 참조 \texttt{.als}가 없으므로 Live 11/12에서 열린다고 주장하지 않습니다.
+  \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: Logic 프로젝트를 \texttt{.yeban}으로 가져옵니다. 대상을 명시해야 합니다. 배치 이벤트가 없는 리전은 잠정적으로 회전되며 손실 표에 나열됩니다. 정확한 배치로 취급하지 마십시오.
+\end{itemize}
+
+이러한 실험적 기능을 사용하려면 저장소의 빌드 설명에 따라 다시 빌드하십시오. 기본값이 아닌 세 기능 이름은 다음과 같습니다.
+\begin{itemize}
+  \item \texttt{experimental-logic-export}
+  \item \texttt{experimental-als-export}
+  \item \texttt{experimental-logic-import}
+\end{itemize}
+일상적인 교환에는 MIDI와 \texttt{.yeban}을 우선 사용하고, 실험적 내보내기를 안정적인 포맷으로 취급하지 마십시오.
+
+
 \section{프로젝트 패키징과 아카이빙}
 
 \texttt{.yeban} 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에
@@ -92,6 +121,29 @@ CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --
 
 「진단 $\to$ 프로젝트 진단 보고서 패키지 내보내기」(Diagnostics $\to$ Export Project Diagnostic Bundle)는
 작품 오디오가 아니라 문제 해결용 번들을 생성한다. 손상된 프로젝트의 점검을 요청할 때 이를 첨부하면 된다.
+
+\section{판단 비교: MIDI, Logic, ALS}
+
+DAW 간 전달에서는 먼저 “음표를 보낼 것인가, 세션을 보낼 것인가”를 정합니다. MIDI는 범용적이지만 오디오와 디바이스를 잃습니다. Logic/ALS는 세션을 유지하지만 받는 쪽을 해당 DAW와 버전에 묶습니다.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{방법} & \textbf{장점} & \textbf{대가 / 제한} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
+\midrule
+MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
+Logic 프로젝트 & Logic 편곡과 플러그인 상태를 유지합니다. Apple 생태계 협업에 편리합니다. & 독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다. & Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
+ALS & Ableton Live 세션과 디바이스를 유지합니다. 일렉트로닉 협업에 편리합니다. & 독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다. & Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. | CLI 실험 기능 --export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
+\bottomrule
+\end{tabular}
+\caption{MIDI, Logic, ALS}
+\label{tab:ug-interchange-ko}
+\end{table}
+
+\noindent\textbf{결론:} 음표와 드럼만 필요하면 MIDI, 편곡과 디바이스를 유지해야 하면 Logic/ALS를 사용하십시오. 둘 다 실험적입니다. 먼저 받는 쪽의 DAW와 버전을 확인하십시오.
 
 \section{도움말 토픽 매핑}
 
@@ -108,6 +160,8 @@ WAV 영수증 읽기 & \texttt{export-wav-receipt} \\
 스템을 사용하는 경우 & \texttt{export-stems-purpose} \\
 단순한 ``완료''가 아니라 영수증 확인하기 & \texttt{export-stems-receipt} \\
 프로젝트 패키징과 아카이빙 & \texttt{export-project-archive} \\
+MIDI 내보내기(표준 SMF) & \texttt{export-midi-import} \\
+실험적인 Logic / ALS 내보내기 & \texttt{export-logic-als} \\
 \hline
 \end{tabular}
 \end{table}

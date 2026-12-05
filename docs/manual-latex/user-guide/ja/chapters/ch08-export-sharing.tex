@@ -18,7 +18,7 @@
 
 \subsection{MIDI の読み込み}
 
-「ファイル $\to$ MIDI ファイルを読み込む...」は SMF ファイルを読み込みます。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の配置です。\textbf{既定では MTrk ごとに分割}され、音符を持つ 2 番目以降のトラックごとに新しいトラック・MIDI クリップ・配置・マスターへのルートが作られます。MIDI チャンネルは分割されず、同じ MTrk 内の複数チャンネルは同じクリップに入り、チャンネル値は音符ごとに保持されます。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。
+「ファイル $\to$ MIDI ファイルを読み込む...」は SMF ファイルを読み込みます。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の配置です。\textbf{既定では MTrk ごとに分割}され、音符を持つ 2 番目以降のトラックごとに新しいトラック・MIDI クリップ・配置・マスターへのルートが作られます。MIDI チャンネルは分割されず、同じ MTrk 内の複数チャンネルは同じクリップに入り、チャンネル値は音符ごとに保持されます。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。 読み込みは書き出しと同じモジュールパスを読みます（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
 
 \section{WAV 書き出し}
 
@@ -84,6 +84,35 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.yeban --export-stems stems/} を実行すれば、
 ウィンドウを開かず MCP セッションも張らずに、GUI と同じレシート規約で出力される。
 
+\section{MIDI、Logic、ALS：他の DAW との交換}
+
+\subsection{MIDI：標準 SMF の書き出し}
+
+「ファイル $\to$ MIDI ファイルを書き出す...」は、現在のプロジェクトを標準 MIDI ファイル（SMF 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの \texttt{tempo\_map} と \texttt{time\_signature\_map} の tick $>$ 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックは ch9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は \texttt{.yeban} コンテナを使い続けてください。
+
+この GUI の入口にはファイル選択ダイアログがなく、モジュールパス規約に従います。保存済みプロジェクトはプロジェクトディレクトリに書き出され、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に、ファイル名 \texttt{ui-export.mid} で書き出されます。\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} で上書きできます。任意のパスを指定するには CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。
+
+読み込みについては上記の「MIDI の読み込み」小節を参照してください。
+
+\subsection{実験的な Logic / ALS 書き出し}
+
+どちらのルートも CLI のみで、既定で無効な機能の背後にあります。既定ビルドではスイッチは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべき機能名を示します。どちらもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
+
+\begin{itemize}
+  \item \texttt{--export-logic <dir>}：Logic Pro プロジェクトバンドル（\texttt{.logicx} はディレクトリ）を書き出します。\texttt{.logicx} サフィックスが欠けていれば自動で補完され、既にあれば重ねて付けません。出力は Logic Pro 12.2 で 3 トラックの人工受け入れを通過しましたが、任意のプロジェクト・バージョン・プラグイン内容に外挿しないでください。
+  \item \texttt{--export-als <path>}：Gzip 圧縮された LiveSet XML（\texttt{.als}）を書き出します。出力は「Ableton 風」で、リポジトリに参照 \texttt{.als} がないため、Live 11/12 で開けるとは主張しません。
+  \item \texttt{--import-logic <bundle> --save-as <out.yeban>}：Logic プロジェクトを \texttt{.yeban} として読み込みます。出力先は明示しなければなりません。配置イベントのないリージョンは仮にローテーションされ、損失表に列挙されます。正確な配置として扱わないでください。
+\end{itemize}
+
+これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。
+\begin{itemize}
+  \item \texttt{experimental-logic-export}
+  \item \texttt{experimental-als-export}
+  \item \texttt{experimental-logic-import}
+\end{itemize}
+日常の交換には MIDI と \texttt{.yeban} を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。
+
+
 \section{プロジェクトのパッケージ化とアーカイブ}
 
 \texttt{.yeban} ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および
@@ -93,6 +122,29 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 
 「診断 $\to$ プロジェクト診断レポートを書き出し」（Diagnostics $\to$ Export Project Diagnostic Bundle）が生成するのは
 トラブルシューティング用のバンドルであり、作品オーディオではない。破損したプロジェクトの調査を依頼する際に添付しよう。
+
+\section{判断比較：MIDI、Logic、ALS}
+
+DAW 間の受け渡しでは、まず「音符を渡すか、セッションを渡すか」を決めます。MIDI は汎用的ですがオーディオとデバイスを失います。Logic/ALS はセッションを保持しますが、受け手をその DAW とバージョンに縛ります。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
+\midrule
+MIDI & 汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。 & オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop\_config は書き出されない。 & DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。 & 「ファイル $\to$ MIDI を書き出し」。トラック対応とドラム音符を確認する。 \\
+Logic プロジェクト & Logic のアレンジとプラグイン状態を保持。Apple エコシステムでの協業に便利。 & 独自フォーマットで実験的。受け手に Logic が必要で、バージョン差を確認すること。 & Logic ユーザー間の受け渡しで一般的。根拠はネイティブプロジェクトでの協業習慣。 & CLI の実験機能 --export-logic。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
+ALS & Ableton Live のセッションとデバイスを保持。電子音楽の協業に便利。 & 独自フォーマットで実験的。バージョンとプラグインへの依存が強い。 & Ableton ユーザー間の受け渡しで一般的。根拠はネイティブ Live プロジェクトでの協業習慣。 & CLI の実験機能 --export-als。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
+\bottomrule
+\end{tabular}
+\caption{MIDI、Logic、ALS}
+\label{tab:ug-interchange-ja}
+\end{table}
+
+\noindent\textbf{結論：}音符とドラムだけでよければ MIDI、アレンジとデバイスを残したければ Logic/ALS。どちらも実験的です。先に受け手の DAW とバージョンを確認してください。
 
 \section{ヘルプトピック対応表}
 
@@ -109,6 +161,8 @@ WAV レシートの読み方 & \texttt{export-wav-receipt} \\
 ステムを使う場面 & \texttt{export-stems-purpose} \\
 「完了」だけでなくレシートを確認する & \texttt{export-stems-receipt} \\
 プロジェクトのパッケージ化とアーカイブ & \texttt{export-project-archive} \\
+MIDI 書き出し（標準 SMF） & \texttt{export-midi-import} \\
+実験的な Logic / ALS 書き出し & \texttt{export-logic-als} \\
 \hline
 \end{tabular}
 \end{table}
