@@ -439,11 +439,11 @@ pub enum ModelError {
     /// `Op::ConnectRouting` 在落盘前就拒绝这种边；UI 候选面同样排除总线，
     /// 渲染挂接则忽略并告警 —— 三层同口径，⛔ 不静默吞掉。
     #[error(
-        "sidechain key source `{source}` is a bus; only audio/MIDI tracks may drive a sidechain"
+        "sidechain key source `{bus}` is a bus; only audio/MIDI tracks may drive a sidechain"
     )]
     SidechainSourceIsBus {
         /// 被当作键源的总线身份。
-        source: EntityId,
+        bus: EntityId,
     },
 
     /// 同一集合中出现了重复身份。

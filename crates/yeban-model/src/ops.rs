@@ -2848,7 +2848,7 @@ impl Op {
                 // ⭐ T-FIX-2006279（审计 431 F-02）：侧链键源只能是音轨。
                 // 经 MCP / 工程文件传入的辅助返回 / 主总线键源在落盘前响亮拒绝，
                 // 错误给出可执行的稳定短语（UI 候选面与渲染挂接同口径）。
-                if edge.kind == RoutingKind::Sidechain
+                if edge.kind == crate::project::RoutingKind::Sidechain
                     && doc.tracks.get(&edge.source_node).is_some_and(|track| {
                         matches!(
                             track.kind,
@@ -2858,7 +2858,7 @@ impl Op {
                     })
                 {
                     return Err(ModelError::SidechainSourceIsBus {
-                        source: edge.source_node,
+                        bus: edge.source_node,
                     });
                 }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
@@ -14922,7 +14922,7 @@ mod tests {
         };
         assert_eq!(
             op.apply(&mut doc),
-            Err(ModelError::SidechainSourceIsBus { source: bus }),
+            Err(ModelError::SidechainSourceIsBus { bus }),
             "来自总线的侧链键源必须响亮拒绝"
         );
         assert!(doc.routing_graph.edges.is_empty(), "拒绝时工程零改动");
