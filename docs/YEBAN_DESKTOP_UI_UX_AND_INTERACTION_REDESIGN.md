@@ -1,6 +1,6 @@
 # 夜半 (Yeban) 专业桌面 DAW UI/UX 布局与交互重构设计规范 (Pure Rust + Slint 极速版)
 
-> **项目信息**：夜半 (Yeban DAW) | 协议：GPLv3（附 CLAP 插件动态加载例外条款） | 仓库：`https://github.com/yeban/yeban`  
+> **项目信息**：夜半 (Yeban DAW) | 协议：GPLv3（附 CLAP 插件动态加载例外条款） | 仓库：`https://github.com/gradetwo/yeban`
 > **规范状态**：Advisory / Reference (建议与参考，**非绑定**；原 Normative UI/UX Specification)  
 > **版本**：`v1.0.0-rev2` (2026-10-04) | 项目研发起步版本：`v0.0.1` | 原规划 v3.0 正式确立为首个正式生产基线 `v1.0.0`  
 > **替代关系**：`Supersedes: GROOVE_V3_WEB_UI_UX_AND_INTERACTION_REDESIGN.md, GROOVE_V3_DESKTOP_UI_UX_AND_INTERACTION_REDESIGN.md (v3.0-rev7 及更早版本)`  
@@ -104,7 +104,7 @@
 
 `[UI-GRID-003]` **保留模式渲染优化 (Retained-Mode Optimization)**：
 1. **局部脏矩形更新**：彻底摒弃全屏无谓重绘，Slint 仅在走带指针移动、VU 电平跳变或用户交互时局部重绘脏矩形区域，静态编辑时 CPU 占用率趋近于 0%；
-2. **硬件渲染管线接入**：底层接入 FemtoVG / Skia / OpenGL 硬件渲染管线，视网膜屏幕（Retina）与 4K 高分屏下实现无缝点对点的高清矢量图元绘制。
+2. **渲染管线接入（实现口径）**：底层默认使用可移植的 `renderer-software`，可选 `renderer-femtovg`；Skia 列为 **PENDING**（见附录第 10 节 D18），初版不启用。视网膜屏幕（Retina）与 4K 高分屏下的高清矢量图元绘制为设计目标，按所选后端能力而定。
 
 ### 1.4 恒定 120 FPS 渲染管线与垂直同步
 
@@ -131,7 +131,7 @@ graph TD
     D <-->|Tab / F5 / F6 视图切换| E
     
     subgraph 走带权统摄
-        F[Back to Arrangement 状态引擎]
+        F[Back to Arrangement 状态引擎 · 未实现设计目标]
         D -->|触发单个临时卡片| F
         F -->|释放独占接管| E
     end
@@ -143,21 +143,21 @@ graph TD
 ### 2.2 快捷切换、双屏联动与焦点冲突消除
 - **`Tab` 键焦点隔离 (MUST)**：当用户焦点位于主工作区画布时，按 `Tab` 键实现 Session 触发矩阵与 Arrangement 时间轴的毫秒级无缝切换；**若焦点位于文本输入框（如音轨重命名、搜索框、时间码数值编辑）内，`Tab` 严格保留标准文本表单焦点轮转语义，严禁触发视图切换**；
 - **免冲突备选快捷键**：系统全局提供 **`F5`**（强制切换至 Session 视图）与 **`F6`**（强制切换至 Arrangement 视图），或备选快捷键 **`Alt + 1`** / **`Alt + 2`**，彻底消除快捷键歧义；
-- **原生多视窗支持**：支持弹出独立的 OS 原生子视窗（如将全通道调音台或第三方插件独立放置在副屏），多窗口在同一进程内共享数据引用，零跨进程 IPC 损耗；
-- **Back to Arrangement (返回编曲按钮)**：在 Session 模式下触发 Clip 产生即兴 Jam 时，线性时间轴对应轨道挂起；顶部 Transport 浮现红色 `Back to Arrangement` 按钮，点击即可让播放权平滑回归时间轴。
+- **原生多视窗支持（未实现，设计目标）**：拟支持弹出独立的 OS 原生子视窗（如将全通道调音台或第三方插件独立放置在副屏），多窗口在同一进程内共享数据引用，零跨进程 IPC 损耗；当前版本不具备该能力。
+- **Back to Arrangement（返回编曲按钮，未实现，设计目标）**：拟在 Session 模式下触发 Clip 产生即兴 Jam 时，让线性时间轴对应轨道挂起，并通过 `Back to Arrangement` 按钮把播放权平滑回归时间轴；当前该按钮实际位于 **Session 视图内**，跨视图播放权回归尚未实现。
 
 ### 2.3 Session View (卡片矩阵与场景触发)
 - **垂直轨道列 (Vertical Track Columns)**：每条轨道纵向排列 Clip 插槽（Slots），点击空白槽双击即创建新 Clip；
 - **Scene Launch 列**：最右侧为场景行（如 `Intro`, `Verse`, `Chorus`, `Drop`），点击一键齐发当前行所有轨道的 Clip；
-- **量化触发 (Launch Quantization)**：支持完整量化选项（`Global`, `None`, `8 Bars`, `4 Bars`, `2 Bars`, `1 Bar`, `1/2 Beat`, `1/4 Beat`, `1/8 Beat`, `1/16 Beat`），在量化边界精准对齐发声。
+- **量化触发 (Launch Quantization)**：当前实现提供 9 个选项（`None`/立即、`1 Bar`、`2 Bars`、`4 Bars`、`8 Bars`、`1/2 Beat`、`1/4 Beat`、`1/8 Beat`、`1/16 Beat`），对应 `crates/yeban-model/src/project.rs` 的 `LaunchQuantization` 九变体；**无 `Global` 选项**，在量化边界精准对齐发声为设计目标。
 
 ---
 
 ## 3. Slint 虚拟化钢琴卷帘交互规范 (Piano Roll UX)
 
-### 3.1 Slint 硬件加速视口裁剪架构与 R-Tree 空间索引
+### 3.1 Slint 视口裁剪架构与二分索引
 
-`[UI-NOTE-001]` **大规模音符视口裁剪架构 (R-Tree Culling Pipeline)**：针对钢琴卷帘的大规模音符图元（100,000+），采用 **Slint 自定义绘图渲染组件结合 Rust 空间索引** 实现恒定 120 FPS 丝滑绘制：
+`[UI-NOTE-001]` **大规模音符视口裁剪架构 (Viewport Culling Pipeline)**：针对钢琴卷帘的大规模音符图元（100,000+），采用 **Slint 自定义绘图渲染组件结合按起点排序的二分裁剪** 实现流畅绘制（恒定 120 FPS 为设计目标）：
 
 ```
 [用户鼠标平移 / 缩放视口]
@@ -166,10 +166,10 @@ graph TD
         ▼
 [Rust 空间裁剪核心 (crates/yeban-app)]
         │
-        │ 2. 调用 R-Tree locate_in_envelope_intersecting 检索相交音符
+        │ 2. 调用 notes_visible_in 按起点有序做二分裁剪，取出可见音符区间
         │ 3. 极速提取可见图元 [x, y, w, h, velocity, color_idx, flags]
         ▼
-[Slint FemtoVG / Skia / OpenGL 硬件绘制回调]
+[Slint renderer-software（默认）/ renderer-femtovg 绘制回调]
         │
         │ 4. 批量执行 GPU 矩形与圆角绘制，耗时 ≤ 2ms
         ▼
@@ -192,20 +192,22 @@ graph TD
 
 `[UI-NOTE-003]` **多工具交互矩阵 (Multi-Tool Interaction Matrix)**：
 
+> 当前实现各工具光标统一为 `pointer`；下表的差异化光标样式为设计目标（未实现）。
+
 | 工具模式 (按键) | 光标样式 | 左键单击 | 左键拖拽 | 双击 / 辅助键 |
 | :--- | :---: | :--- | :--- | :--- |
-| **选择工具 (Select / 1)** | `default` | 选中音符，发声 120ms 试听；点空白处清除选区 | 移动音符位置与音高（按住 Shift 微移，按住 Alt 复制） | 框选（Rubberband）；双击创建默认 1 拍音符 |
-| **铅笔工具 (Pencil / 2)** | `crosshair` | 在吸附网格处画出音符并即时试听发声 | 保持音高，横向拖拽改变音符时值（Duration） | 右键单击直接擦除音符 |
-| **剪刀工具 (Split / 3)** | `col-resize`| 沿网格竖线将穿过的音符切分为两个独立音符 | 沿时间轴连续划过（多轨切片） | - |
-| **力度编辑 (Velocity / 4)**| `ns-resize` | 选中对应音符的底部力度柱 | 纵向拖拽力度线（0~127，颜色随力度冷暖渐变） | 双击恢复默认力度 100 |
-| **橡皮擦 (Eraser / 5)** | `cell` | 单击删除光标下的音符 | 划动拖拽连续批量消除音符 | - |
+| **选择工具 (Select / 1)** | `pointer` | 选中音符，发声 120ms 试听；点空白处清除选区 | 移动音符位置与音高（按住 Shift 微移，按住 Alt 复制） | 框选（Rubberband）；双击创建默认 1 拍音符 |
+| **铅笔工具 (Pencil / 2)** | `pointer` | 在吸附网格处画出音符并即时试听发声 | 保持音高，横向拖拽改变音符时值（Duration） | 右键单击直接擦除音符 |
+| **剪刀工具 (Split / 3)** | `pointer`| 沿网格竖线将穿过的音符切分为两个独立音符 | 沿时间轴连续划过（多轨切片） | - |
+| **力度编辑 (Velocity / 4)**| `pointer` | 选中对应音符的底部力度柱 | 纵向拖拽力度线（0~127，颜色随力度冷暖渐变） | 双击恢复默认力度 100 |
+| **橡皮擦 (Eraser / 5)** | `pointer` | 单击删除光标下的音符 | 划动拖拽连续批量消除音符 | - |
 
 ### 3.4 融入 FL Studio 风格的高阶编曲辅助
 
 `[UI-NOTE-004]` **高阶编曲辅助生态 (Advanced Composition Helpers)**：
-1. **Ghost Notes (幽灵透视音轨，快捷键 `Alt+V`)**：在当前音轨背景以 25% 半透明灰度透视其他任意参考轨（如和弦轨）的音符轮廓；双击任意幽灵音符无缝切换编辑焦点；
-2. **Quick Strum (吉他扫弦拟真器，快捷键 `Alt+S`)**：框选柱式和弦后按下，自动施加 5~25ms 的阶梯微时延与力度动态衰减曲线；
-3. **Stamp Chords (和弦印章库，快捷键 `Alt+C`)**：内置九和弦、十一和弦、挂留和弦词典，单击一次精准印出专业级密集和声；
+1. **Ghost Notes（幽灵透视音轨，快捷键 `Alt+V`；未实现，设计目标）**：在当前音轨背景以 25% 半透明灰度透视其他任意参考轨（如和弦轨）的音符轮廓；双击任意幽灵音符无缝切换编辑焦点；
+2. **Quick Strum（吉他扫弦拟真器，快捷键 `Alt+S`；未实现，设计目标）**：框选柱式和弦后按下，自动施加 5~25ms 的阶梯微时延与力度动态衰减曲线；
+3. **Stamp Chords（和弦印章库，快捷键 `Alt+C`；未实现，设计目标）**：内置九和弦、十一和弦、挂留和弦词典，单击一次精准印出专业级密集和声；
 4. **Slide Notes (原生滑音音符)**：直接绑定 `MidiNote.slide` 字段；发声时不重新触发击弦，而是将正在发声的音符平滑变频滑动至目标音高。
 
 ### 3.5 全键盘音符微调与无鼠标心流
@@ -214,7 +216,7 @@ graph TD
 1. **微调与移动**：方向键 `←` / `→` 沿时间轴以网格步长平移选区音符；按住 `Alt + ←/→` 执行 1 tick 超精细微调；
 2. **音高与八度移调**：方向键 `↑` / `↓` 执行半音移调；按住 `Shift + ↑/↓` 瞬时执行整八度（±12 半音）移调；
 3. **时值延伸**：按住 `Shift + ←/→` 步进缩短或延长选中音符的时值（Duration）；
-4. **即时试听**：按 `Space` 或 `Enter` 触发当前选中音符的即时声学试听发声。
+4. **即时试听（未实现，设计目标）**：当前实现中裸 `Space` = 走带播放/暂停、`Enter` = 回到起点（`crates/yeban-app/src/input.rs:1719/1725`），并不触发选中音符的声学试听。
 
 ---
 
@@ -229,10 +231,10 @@ graph TD
 
 ### 4.2 标尺与循环选区 (True Audio Loop Brace)
 - **时间标尺 (Timeline Ruler)**：上方标注音乐小节（`1.1`, `2.1`），下方标注绝对物理时间（`00:00.000`）；
-- **实时循环选区 (Loop Region)**：快捷键 `Cmd/Ctrl + L` 切换循环。循环点变动即刻通过无锁队列同步至音频引擎，底层以 64 点升余弦微窗消除爆音。
+- **实时循环选区 (Loop Region)**：循环开关为单键 `C`（Logic Pro 口径，`crates/yeban-app/src/input.rs:1378`）；`Cmd/Ctrl + L` 不是循环键。循环点变动即刻通过无锁队列同步至音频引擎，底层以 64 点升余弦微窗消除爆音为设计目标。
 
 ### 4.3 章节卡片层 (Song Form & Section Track)
-- 常驻独立的 **Sections 泳道**。拖拽章节卡片可整段搬迁属于该章节的 Clip，全局速度标记与变拍号标记同步跟随整段位移；跨章节边界的 Clip 在搬迁前自动执行边界裁切。
+- 常驻独立的 **Sections 泳道**（章节卡片拖拽搬迁为**未实现的设计目标**）。当前版本不支持通过拖拽章节卡片整段搬迁 Clip，也不据此同步全局速度/变拍号标记或自动裁切跨章节边界的 Clip。
 
 ---
 
@@ -241,15 +243,15 @@ graph TD
 通过底部控制台 Tab 导轨（`Tab 1: 卷帘 | Tab 2: 调音台 | Tab 3: 设备链`）切换；快捷键 `Cmd/Ctrl + Alt + M` 或双击面板 Tab 标题可全屏最大化当前底部面板。
 
 ### 5.1 交互式 4 段参数均衡器 (Interactive 4-Band Parametric EQ)
-- **实时频谱分析仪 (RTA Spectrum)**：背景以 60 FPS 绘制 20Hz~20kHz FFT 频谱曲线，支持可选的 +4.5dB/oct 粉红噪声听觉平衡斜率补偿；
+- **实时频谱分析仪 (RTA Spectrum)（未实现，设计目标）**：拟以 60 FPS 绘制 20Hz~20kHz FFT 频谱曲线并提供可选的 +4.5dB/oct 粉红噪声听觉平衡斜率补偿；当前 EQ 界面不提供 RTA 读数。
 - 支持在频响曲线上直接鼠标拖拽 4 个滤波器控制点，滚轮调节 Q 值。
 
 ### 5.2 调音台通道条 (Pro Channel Strip & Metering)
-- **真峰值与 RMS 双层彩色 VU 电平表**：主母带总线提供标准的 **LUFS (Momentary / Short-term / Integrated)** 与响度范围（LRA）数值显示；
-- **Solo 与 Solo Safe 语义规范**：
-  - 点击 Solo 按钮：默认执行**独占 Solo（Exclusive Solo）**；
-  - 按住 `Cmd/Ctrl + 点击`：执行**叠加 Solo（Additive Solo）**；
-  - 右键标记 **Solo Safe（安全独奏监听）**：豁免静音（常用于 Aux Return 混响总线）。
+- **真峰值与 RMS 双层彩色 VU 电平表**：主母带总线提供 **LUFS (Momentary / Short-term / Integrated)** 三项读数；响度范围（LRA）只在导出报告中给出，主控条不显示。
+- **Solo 与 Solo Safe 语义规范（实现口径）**：
+  - 点击 Solo 按钮：**逐轨翻转**该轨 Solo 状态，不互斥；多条轨可同时 Solo；
+  - 主控条上的 S 按 Logic Pro 口径**不参与全工程独奏门**，只切换按钮状态；
+  - **Solo Safe（安全独奏监听）存在**：被标记的轨在其它轨 Solo 时仍可监听（常用于 Aux Return 混响总线）。
 
 ### 5.3 商业插件卡片与原生视窗呼出 [v2.0.0]
 - 在设备链插入 VST3 / CLAP 商业插件后，机架卡片顶部提供 **“打开官方原厂界面 ↗”** 按钮；
@@ -328,14 +330,14 @@ stateDiagram-v2
 `[UI-A11Y-003]` **全键盘无障碍与辅助技术集成 (Accessibility Tree & Focus)**：
 1. **焦点路径无陷阱**：全界面焦点流转遵循严密的 Tab 序列，弹窗与模态对话框内自动实现焦点闭环（Focus Trap），关闭时焦点精准复位至触发控件；
 2. **OS 辅助树暴露**：向操作系统无障碍服务暴露标准的 UI 控件树元数据，支持屏幕阅读器（Orca on Linux / VoiceOver on macOS / Narrator on Windows）精确朗读当前音轨名称、推子分贝值、BPM 速度与当前光标所在小节拍号；
-3. **对比度要求 (MUST)**：所有文本与背景的对比度必须满足 **WCAG 2.1 AA 级标准（正常文本 ≥ 4.5:1，大文本 ≥ 3:1）**；高对比度模式目标达到 AAA 级（正常文本 ≥ 7:1）；
+3. **对比度要求 (MUST)**：所有文本与背景的对比度必须满足 **WCAG 2.1 AA 级标准（正常文本 ≥ 4.5:1，大文本 ≥ 3:1）**；高对比度模式当前满足 AA 级；AAA 级（正常文本 ≥ 7:1）尚未实现，为设计目标；
 4. **屏幕阅读器测试用例 (MUST)**：CI 流水线中必须包含至少 3 个屏幕阅读器集成测试用例：① 遍历主界面所有交互控件并断言无障碍名称非空；② 模拟 Tab 焦点轮转并断言焦点顺序符合逻辑阅读顺序；③ 验证模态对话框打开/关闭时焦点正确陷阱与复位。
 
 ### 7.4 色盲友好三向视觉 Diff 与高对比度规范
 
 `[UI-A11Y-004]` **色盲友好与高对比度支持 (Color-Blind Safe & High Contrast)**：
 1. 差异表现严禁仅靠红绿色相，全面引入**纹理与几何形态多维冗余编码**；
-2. 提供经过 WCAG 2.1 AAA 级认证的高对比度模式，保障在强环境光或弱视条件下的清晰可读性。
+2. 提供满足 WCAG 2.1 AA 级的高对比度模式，保障在强环境光或弱视条件下的清晰可读性；AAA 级认证尚未实现（设计目标）。
 
 ---
 
@@ -345,17 +347,18 @@ stateDiagram-v2
 crates/yeban-app/ui/
 ├── app.slint                        # 主窗口容器 (全局网格与多标签导轨)
 ├── transport_bar.slint              # 走带控制条与时间码液晶屏（活树；`transport.slint` 已不在活树中，改动无效）
-├── left_panel.slint                 # 左侧 323 款 SFZ 采样与合成器资源树（活树；`sidebar.slint` 已不在活树中，改动无效）
+├── left_panel.slint                 # 左侧 SFZ 采样与合成器资源树（活树；`sidebar.slint` 已不在活树中，改动无效）
+├── arrangement.slint                # 线性编曲时间轴与轨道包头（活树；`workspace/arrangement_view.slint` 已不在活树中，改动无效）
+├── lower_dock.slint                 # 底部控制台 dock 容器与面板切换
 ├── workspace/
-│   ├── session_view.slint           # Session 触发矩阵与场景一键激发器
-│   └── arrangement.slint            # 线性编曲时间轴与轨道包头（活树；`arrangement_view.slint` 已不在活树中，改动无效）
+│   └── session_view.slint           # Session 触发矩阵与场景一键激发器
 ├── console/
 │   ├── console_tabs.slint           # 底部控制台 Tab 导轨
 │   ├── piano_roll.slint             # 虚拟化 MIDI 钢琴卷帘
 │   ├── mixer_console.slint          # 多轨调音台与 VU 电平表
 │   └── device_rack.slint            # 效果器链与 4 段 EQ 频响曲线
 └── dialogs/
-    ├── undo_tree_modal.slint        # 全屏可视化 DAG 时光机弹窗
+    ├── undo_tree_modal.slint        # 全屏可视化撤销历史弹窗
     └── musical_pr_drawer.slint      # AI 编曲提案审核抽屉
 ```
 
@@ -426,12 +429,10 @@ crates/yeban-app/ui/
 # 下面这行是**本规范点名的原样命令行**：夜半的 CLI 接受它并折算成自研哨兵值 `--headless`
 # （不构造 Slint 组件、不初始化后端、不进事件循环，打印 `headless ok` 后退出 0）。
 # 它证明的是"无显示器环境能跑起来"，**不证明控件树正确** —— 后者由 yeban-ui-test-port 负责。
-# 启动集成测试并在无头模式下运行
-SLINT_BACKEND=headless \
-cargo test -p yeban-app --test headless_ui_test
+# 无头握手自检（仓库没有该名称的集成测试目标；旧引用已删除）
+./target/debug/yeban-app --headless
 
-# 启动带 UI 自动化测试端口的无头实例 (使用 Skia 软件渲染后端)
-SLINT_BACKEND=headless \
+# 启动带 UI 自动化测试端口的无头实例（默认 renderer-software，不使用 Skia）
 YEBAN_UI_TEST_PORT=9315 \
 ./target/debug/yeban-app --headless
 ```
