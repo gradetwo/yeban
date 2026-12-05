@@ -245,13 +245,13 @@
 
 「播放头在哪」与「视图怎么跟着滚」是两层，必须分开看：
 
-- **引擎位置读数（唯一事实源）**：引擎以音频时钟推进，向 UI 发布 `TransportReading::position_ticks`（`host.rs:11412` 注释的口径：RT→UI 镜面 = 音频时钟）。播放头竖线、自动化求值时点（`host.rs:10628` 记录"上一次对齐到的求值 tick"）、`playhead_follows_transport` / `automation_labels_follow_playhead` 两条判据读的都是这个读数。停止/暂停不改它（`Stop` 是暂停语义，`host.rs:11314`）。
-- **视图滚动策略（纯策略层，不碰工程与引擎）**：`ArrangementFollow`（`host.rs:10546`）是一个三字段状态机 —— `engaged`（是否挂上）、`written`（上一次自己写下的偏移，用来识别"用户手动滚过"）、`was_playing`（认播放上升沿用）；外加 `centered`（模式位，`host.rs:10551`）。策略只有两条纯函数：
-  - `follow_scroll`（`host.rs:10471`）= 经典 Catch：视图不动，播放头越过右缘才整页翻，落在左缘（提前量取左缘，`host.rs:10450-10452` 记录了 T-FIX-110 的裁决）；
-  - `follow_scroll_centered`（`host.rs:10507`）= Scroll in Play：播放头钉在可见区中央，新偏移 = 播放头 − 半可视宽，夹到 ≥0；只在偏移真需要变化（差值 > `FOLLOW_SCROLL_EPSILON = 0.5`，`host.rs:10457`）时才 `Some`，避免每跳重写属性（`tests/perf_draw_budget.rs`）。
-- **挂/脱语义**：停止/暂停视图不动；偏移不等于 `written`（容差 0.5 像素）即判用户手动滚开 ⇒ `engaged=false`，直到下次播放上升沿才恢复（`observe`，`host.rs:10540` 文档）。容差存在的理由是 `length` 是 `f32`：自己写回再读出的值必须能对上，否则每一跳都把自己判成"用户滚过"而永久脱开。
-- **模式选择与持久化**：`scroll_in_play` 是设置项（`settings.rs:634/944-945/1687-1688`，写入 `save_scroll_in_play` `settings.rs:1813`），装配时 `host.rs:6735` 恢复、每跳 `host.rs:11589-11599` 按开关选函数。切换命令 `transport-scroll-in-play` / `toggle-scroll-in-play` 在 `host.rs:53840-53849`（切换 + 保存 + toast）。
-- **已知边界（如实登记）**：该切换命令在活尖端**没有界面调用者**（全仓 grep 只有 `host.rs:53840` 一处），`app.slint:1060` 只有 `scroll-in-play` 属性、无控件；因此当前版本只能靠设置项选模式，界面入口缺失属实现缺口，不是文档可绕过的点。九语手册 ch03 已按此口径写"界面尚未提供开关"，不在文档里编造位置。
+- **引擎位置读数（唯一事实源）**：引擎以音频时钟推进，向 UI 发布 `TransportReading::position_ticks`（`host.rs:12062` 注释的口径：RT→UI 镜面 = 音频时钟）。播放头竖线、自动化求值时点（`host.rs:11278` 记录"上一次对齐到的求值 tick"）、`playhead_follows_transport` / `automation_labels_follow_playhead` 两条判据读的都是这个读数。停止/暂停不改它（`Stop` 是暂停语义，`host.rs:11964`）。
+- **视图滚动策略（纯策略层，不碰工程与引擎）**：`ArrangementFollow`（`host.rs:11196`）是一个三字段状态机 —— `engaged`（是否挂上）、`written`（上一次自己写下的偏移，用来识别"用户手动滚过"）、`was_playing`（认播放上升沿用）；外加 `centered`（模式位，`host.rs:10551`）。策略只有两条纯函数：
+  - `follow_scroll`（`host.rs:11121`）= 经典 Catch：视图不动，播放头越过右缘才整页翻，落在左缘（提前量取左缘，`host.rs:11097-11099` 记录了 T-FIX-110 的裁决）；
+  - `follow_scroll_centered`（`host.rs:11157`）= Scroll in Play：播放头钉在可见区中央，新偏移 = 播放头 − 半可视宽，夹到 ≥0；只在偏移真需要变化（差值 > `FOLLOW_SCROLL_EPSILON = 0.5`，`host.rs:11107`）时才 `Some`，避免每跳重写属性（`tests/perf_draw_budget.rs`）。
+- **挂/脱语义**：停止/暂停视图不动；偏移不等于 `written`（容差 0.5 像素）即判用户手动滚开 ⇒ `engaged=false`，直到下次播放上升沿才恢复（`observe`，`host.rs:11227` 文档）。容差存在的理由是 `length` 是 `f32`：自己写回再读出的值必须能对上，否则每一跳都把自己判成"用户滚过"而永久脱开。
+- **模式选择与持久化**：`scroll_in_play` 是设置项（`settings.rs:634/944-945/1687-1688`，写入 `save_scroll_in_play` `settings.rs:1845`），装配时 `host.rs:7239` 恢复、每跳 `host.rs:12242-12252` 按开关选函数。切换命令 `transport-scroll-in-play` / `toggle-scroll-in-play` 在 `host.rs:55740-55749`（切换 + 保存 + toast）。
+- **已知边界（如实登记）**：该切换命令在活尖端**没有界面调用者**（全仓 grep 只有 `host.rs:55740` 一处），`app.slint:1095` 只有 `scroll-in-play` 属性、无控件；因此当前版本只能靠设置项选模式，界面入口缺失属实现缺口，不是文档可绕过的点。九语手册 ch03 已按此口径写"界面尚未提供开关"，不在文档里编造位置。
 
 ---
 
@@ -307,7 +307,7 @@ pub struct AssetHash(pub String); // 音频采样等不可变原始资产 SHA-25
 pub struct ContentHash(pub String); // 提交历史快照树 SHA-256 哈希
 
 /// [MODEL-AST-002] 顶层工程文档 (ProjectDocument) - 唯一权威持久化结构
-#[derive(Serialize, Deserialize, Clone, Debug)] // Default 为手写 impl（见 project.rs:2821-2856）
+#[derive(Serialize, Deserialize, Clone, Debug)] // Default 为手写 impl（见 project.rs:2924-2959）
 pub struct YebanProjectV1 {
     pub schema_version: u32,       // 文档格式主版本（= project.rs 的 SCHEMA_VERSION，现为 1；ADR-0001 D3）
     pub min_reader_version: u32,   // 打开本文档所需的最低读取器版本（= MIN_READER_VERSION，现为 1）
@@ -381,8 +381,8 @@ pub struct MidiNote {
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1052`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
 - **[ARCH-SNAP-002] `grid_ticks == 0` 即不吸附**：`snap_tick` 在网格为 0 时原样返回 `tick`（`bridge.rs:1053-1055`）。所有界面路径都靠"把网格算成 0"来表达关闭吸附，而不是另立一条无吸附分支。
-- **[ARCH-SNAP-003] 编曲吸附跟 `arr-grid-note` 选择器，与卷帘共用同一张音符值表**：编曲层的网格由 `app.slint:1174-1175` 的 `arr-snap-enabled`（缺省 true）与 `arr-grid-note`（缺省 4 = 1/16，0..6 = 1/1..1/64）决定；`host::arr_snap_ticks_from_ui`（`crates/yeban-app/src/host.rs:42356`）按 `arr_grid_note` 走与卷帘同一张表换算，⛔ 不自立精度表；拖动落点走 `host::clip_drag_target_tick_with_grid`（`host.rs:42326`）→ `bridge::snap_tick`。
-- **[ARCH-SNAP-004] 固定 240 tick 的旧换算只留判据与非 UI 调用方**：`host::clip_drag_target_tick`（`host.rs:42349`）保留 `ROLL_SNAP_GRID_TICKS`（240）只为判据与不走界面的调用方；界面拖动一律传 `arr_snap_ticks_from_ui`。因此"编曲永远按 1/16 吸附且无法关闭"已随 `85ede6f38` 过期。
+- **[ARCH-SNAP-003] 编曲吸附跟 `arr-grid-note` 选择器，与卷帘共用同一张音符值表**：编曲层的网格由 `app.slint:1184-1185` 的 `arr-snap-enabled`（缺省 true）与 `arr-grid-note`（缺省 4 = 1/16，0..6 = 1/1..1/64）决定；`host::arr_snap_ticks_from_ui`（`crates/yeban-app/src/host.rs:43064`）按 `arr_grid_note` 走与卷帘同一张表换算，⛔ 不自立精度表；拖动落点走 `host::clip_drag_target_tick_with_grid`（`host.rs:43034`）→ `bridge::snap_tick`。
+- **[ARCH-SNAP-004] 固定 240 tick 的旧换算只留判据与非 UI 调用方**：`host::clip_drag_target_tick`（`host.rs:43057`）保留 `ROLL_SNAP_GRID_TICKS`（240）只为判据与不走界面的调用方；界面拖动一律传 `arr_snap_ticks_from_ui`。因此"编曲永远按 1/16 吸附且无法关闭"已随 `85ede6f38` 过期。
 
 ---
 
@@ -454,20 +454,20 @@ pub struct MidiNote {
 
 ### 3.6 节拍器链路：开关、快照、拍栅格与重音、音量、混音位置
 
-- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1659`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:2042`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
+- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1721`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:2090`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
 - **快照**：`EngineSnapshot::from_project` 把 `transport.metronome_enabled` 投影成 `Option<MetronomePlan>`（`crates/yeban-engine/src/snapshot.rs:1258`）；`None` = 关（`metronome_enabled = false`，默认）⇒ 实时侧整段咔哒声代码跳过，输出逐位不变；`EngineHost::publish_metronome_override` 可强制一份节拍器计划（预备拍）。
 - **拍栅格与重音**：`MetronomePlan::accent_at` 按拍号栅格给重音（`crates/yeban-engine/src/metronome.rs:292`）：小节第一拍强拍、其余拍弱拍（`accent_gain`，`ticks_per_beat` / `beats_per_bar`，重音跟随拍号映射）；`render_quantum` 每量子按当前快照的计划渲染拍点，定位后由下一次 `render_quantum` 用当前计划重对齐，改速度不会让拍点跳一格。
-- **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `METRONOME_VOLUME_MAX`，`crates/yeban-model/src/project.rs:426`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `on_set_metronome_volume`（`crates/yeban-app/src/host.rs:12381`）再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
+- **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `METRONOME_VOLUME_MAX`，`crates/yeban-model/src/project.rs:426`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `on_set_metronome_volume`（`crates/yeban-app/src/host.rs:13063`）再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
 - **混音位置**：咔哒声在实时路径（`crates/yeban-engine/src/rt.rs`，`render_metronome_quantum`）里混入输出块，顺序在主总线插入链（EQ → 混响 → 卷积）之后、主总线推子与 `BusLimiter` 之前：不经过轨道通道条与母线插入链，但受主推子与峰值限制约束；关掉时整段跳过。
 
 ### 3.7 主总线设备链（Master Bus Insert Chain）
 
-- **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint:162-195`）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs:3017 master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `crates/yeban-app/ui/console/device_rack.slint:306-320`，按钮文案 `装 EQ`（`device_rack.slint:1711`）与 `装混响`（`:1747`）。
-- **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs:3490-3497` 的枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `insert_device_op_on`（`bridge.rs:3965`），`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`master_device_insert_ops` `:3953`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
-- **不可用原因逐字**：无主总线 ⇒ `MASTER_DEVICE_INSERT_NO_MASTER_REASON`（`bridge.rs:3550`「工程没有主总线，无法给主总线装设备」），删除同源（`:3553`）；界面不出现"空栏 + 禁用按钮但不说为什么"。
-- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs:40` 下混 → `process_insert_chain` → 复制两路；`:144` 汇流后同序），与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs:172`），不是逐位一致（离线是真立体声插入）。
-- **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`，`rt.rs:3837`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs:178`）。
-- **声学代价（如实登记）**：主总线只要挂着已武装器件（哪怕 `reverb_wet: 0`），母线即下混为单声道再复制回两路 ⇒ 硬声相不再逐位保留（`rt.rs:172` 附近第 4 条），判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5。
+- **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint:162-195`）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs:3037 master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `crates/yeban-app/ui/console/device_rack.slint:306-320`，按钮文案 `装 EQ`（`device_rack.slint:1711`）与 `装混响`（`:1747`）。
+- **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs:3510-3517` 的枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `insert_device_op_on`（`bridge.rs:3985`），`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`master_device_insert_ops` `:3953`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
+- **不可用原因逐字**：无主总线 ⇒ `MASTER_DEVICE_INSERT_NO_MASTER_REASON`（`bridge.rs:3570`「工程没有主总线，无法给主总线装设备」），删除同源（`:3553`）；界面不出现"空栏 + 禁用按钮但不说为什么"。
+- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs:40` 下混 → `process_insert_chain` → 复制两路；`:144` 汇流后同序），与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs:162`），不是逐位一致（离线是真立体声插入）。
+- **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`，`rt.rs:8714`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs:178`）。
+- **声学代价（如实登记）**：主总线只要挂着已武装器件（哪怕 `reverb_wet: 0`），母线即下混为单声道再复制回两路 ⇒ 硬声相不再逐位保留（`rt.rs:162` 附近第 4 条），判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5。
 
 ---
 
@@ -562,7 +562,7 @@ pub struct MidiNote {
   - 导出预设由 `--export-wav` 的三个修饰开关组成：`--loudness-target <lufs>`（$-70$ 到 $0$，偏离超过 $0.5$ LU 响亮失败、不写盘）、`--true-peak-ceiling <dbtp>`（必须 $\le 0$，上限赢时减小增益、不抬响度）、`--mastering-clipper <spec>`（`driveDb` 0--24 / `ceilingDb` $-6$--0 / `kneeDb` 0--6 / `mix` 0--1 / `oversample` 1|2|4|8；必须与 `--loudness-target` 同给，`mix<1` 时可声称的响度受 `reachableIntegratedLufs` 约束）。
   - **GUI 无导出预设管理器**：界面里的「文件 $	o$ 预制库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
 - **[ARCH-FMT-005] 批量导出是一次性批处理，不是排队任务**：
-  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7479`）。
+  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7596`）。
   - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。
   - 每个输出只写自己的路径，未写的输出必须显式报告，不得静默跳过。
 
@@ -876,9 +876,9 @@ yeban/
   - **S1 模型地基（已做）**：`Op::SetTrackFrozen`（`crates/yeban-model/src/ops.rs`，apply 臂）与 `TrackV3.frozen` 字段（`crates/yeban-model/src/project.rs`），落盘 + 可撤销的一等模型状态；
   - **S2 烘焙引擎（已做并接线）**：`crates/yeban-app/src/freeze_bake.rs`，渲染前由 `engine_host.rs` 的 `arm_frozen_tracks_into_snapshot` 按轨烘焙（缓存键 + 摘要校验）并注入渲染快照；
   - **S3 GUI 入口（待做）**：界面上冻结 / 解冻轨道的操作入口——当前 GUI / CLI / TUI 均无冻结入口；
-  - **S4 MCP 冻结 / 解冻工具（已做）**：`crates/yeban-mcp/src/tools.rs` 现有 **8 处** freeze 命中，`yeban_freeze_track`（目录 `:219`、定义 `:3394`）与 `yeban_unfreeze_track`（目录 `:220`、定义 `:3434`）均已注册；分发在 `crates/yeban-mcp/src/domain/mod.rs:3581-3582`，plan 实现为 `plan_freeze_track`（`:6908`）与 `plan_unfreeze_track`（`:6943`）。两条工具都是 `Op::SetTrackFrozen` 的 MCP 出口：`oldFrozen` 由服务端从当前工程读、调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:"alreadyFrozen"`，对未冻结轨解冻 ⇒ `CONFLICT` + `reason:"notFrozen"`；缺省建提案，`autoMerge:true` 可同次合并落工程。
-  - 当前**MCP 已有生产构造路径，GUI / CLI / TUI 仍无入口**：没有任何界面能执行冻结——`SetTrackFrozen` 的构造点不再只存在于 ops apply 臂与 `ops.rs` 的测试夹具，MCP 侧的 `plan_freeze_track` / `plan_unfreeze_track`（`crates/yeban-mcp/src/domain/mod.rs:6908` / `:6943`）已是生产构造路径；界面侧（GUI / CLI / TUI）的入口仍属 S3 待做。
-  > ⚠ **陷阱 F-02**：随工程文件载入的 `frozen: true` 轨道在 GUI 下**无法解冻**——冻结轨只接受混音改动（mute/solo）与 `SetTrackFrozen` 本身（`ops.rs` 冻结门），改动冻结轨内容前须先解冻。**MCP 侧已有 `yeban_unfreeze_track`**（`crates/yeban-mcp/src/tools.rs:3434`）可以解冻；GUI 用户仍然只能走下面的手动方法。手动清除方法：关闭工程后在工程文件里删掉该轨的 `"frozen": true` 键（`None` 即未冻结，落盘默认形状），再重新打开。S3 建设本身不在本文档范围，由管理侧另行裁决。
+  - **S4 MCP 冻结 / 解冻工具（已做）**：`crates/yeban-mcp/src/tools.rs` 现有 **8 处** freeze 命中，`yeban_freeze_track`（目录 `:225`、定义 `:3464`）与 `yeban_unfreeze_track`（目录 `:226`、定义 `:3504`）均已注册；分发在 `crates/yeban-mcp/src/domain/mod.rs:3581-3582`，plan 实现为 `plan_freeze_track`（`:6908`）与 `plan_unfreeze_track`（`:6943`）。两条工具都是 `Op::SetTrackFrozen` 的 MCP 出口：`oldFrozen` 由服务端从当前工程读、调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:"alreadyFrozen"`，对未冻结轨解冻 ⇒ `CONFLICT` + `reason:"notFrozen"`；缺省建提案，`autoMerge:true` 可同次合并落工程。
+  - 当前**MCP 已有生产构造路径，GUI / CLI / TUI 仍无入口**：没有任何界面能执行冻结——`SetTrackFrozen` 的构造点不再只存在于 ops apply 臂与 `ops.rs` 的测试夹具，MCP 侧的 `plan_freeze_track` / `plan_unfreeze_track`（`crates/yeban-mcp/src/domain/mod.rs:6969` / `:6943`）已是生产构造路径；界面侧（GUI / CLI / TUI）的入口仍属 S3 待做。
+  > ⚠ **陷阱 F-02**：随工程文件载入的 `frozen: true` 轨道在 GUI 下**无法解冻**——冻结轨只接受混音改动（mute/solo）与 `SetTrackFrozen` 本身（`ops.rs` 冻结门），改动冻结轨内容前须先解冻。**MCP 侧已有 `yeban_unfreeze_track`**（`crates/yeban-mcp/src/tools.rs:3504`）可以解冻；GUI 用户仍然只能走下面的手动方法。手动清除方法：关闭工程后在工程文件里删掉该轨的 `"frozen": true` 键（`None` 即未冻结，落盘默认形状），再重新打开。S3 建设本身不在本文档范围，由管理侧另行裁决。
 
 ### 10.4 弹性拉伸 (Time-Stretching) 算法
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
