@@ -66,14 +66,26 @@ fn phase2_isolated_rendering_smoke_and_watchdog() {
     let _survived = 1 + 1; // 能走到这里即"宿主进程存活"
 
     // ④ 看门狗：挂死 PROC 在 250ms 内被 kill，报超时且不回退进程内。
+    //
+    // 时序（T-FIX-2006003）：250ms 只能约束**要验的那一条** PROC，⛔ 不能连
+    // load/activate 的握手一起压到 250ms —— 慢机上子进程启动加握手本来就可能
+    // 超过 250ms，先设 env 会让 `load_isolated` 报「隔离子进程超时」，用例死在
+    // `expect("隔离实例")`，根本走不到要验的看门狗。所以：先在**默认 5s** 下完成
+    // load + activate（挂死钩子 `YEBAN_PLUGIN_TEST_HANG_PROC` 只作用于 PROC，
+    // 握手不受它影响），再把单条命令超时收紧到 250ms，最后发 PROC。
     // SAFETY: 同上，顺序设置看门狗测试用 env。
     unsafe {
         std::env::set_var(PROBE_BIN_ENV, probe_bin());
         std::env::set_var("YEBAN_PLUGIN_TEST_HANG_PROC", "1");
-        std::env::set_var("YEBAN_PLUGIN_ISOLATION_TIMEOUT_MS", "250");
+        std::env::remove_var("YEBAN_PLUGIN_ISOLATION_TIMEOUT_MS");
     }
     let mut hung = load_isolated("stub:sine", None).expect("隔离实例");
     hung.activate(48_000.0, 128).expect("激活");
+    // 握手已完成；现在才把「单条命令」超时收紧到 250ms，让挂死的 PROC 撞看门狗。
+    // SAFETY: 同上，顺序设置看门狗测试用 env。
+    unsafe {
+        std::env::set_var("YEBAN_PLUGIN_ISOLATION_TIMEOUT_MS", "250");
+    }
     match hung.process(&[], 128, &mut l, &mut r) {
         Err(HostError::IsolationChildFailed(msg)) => {
             assert!(msg.contains("超时"), "看门狗必须报超时: {msg}");
