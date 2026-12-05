@@ -188,7 +188,7 @@ projet vide; ils sont inscrits dans le nouveau projet:
   \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
   \item \textbf{Signature clé}: il peut être débranché (l'état d'usine d'un projet canonique vide), ou utiliser des pointes/plates de $-7$ to $+7$.
   \item \textbf{Signature temporelle}: numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
-  \item \textbf{Taux d'échantillonnage}: taux d'échantillonnage audio du projet (Hz).
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste de l'onglet « Nouveau Projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient de la signature de temps, et la
@@ -228,6 +228,8 @@ master MCP utilisent la carte pour la conversion tick--frame. Le transport temps
 reste à vitesse constante selon le BPM de base ; ouvrir un projet dont la carte de tempo
 n'est pas vide affiche l'avis « le temps réel ne change pas de tempo », et la lecture ne
 suit pas la carte.
+
+Le taux d'échantillonnage du projet n'est pas celui de l'export. Dans la boîte d'export WAV de la GUI, le champ du taux d'échantillonnage suit le projet tant qu'il est vide ou vaut \texttt{auto} (\texttt{project.sample\_rate()}) ; une valeur en Hz concrète remplace le taux de cet export (avec rééchantillonnage s'il diffère). Ce remplacement ne concerne que cette sortie et n'est jamais réécrit dans le projet, donc le taux audio du projet reste inchangé. L'outil MCP \texttt{yeban\_render\_master} emploie un \texttt{sampleRate} explicite par la même voie.
 
 \screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, signature clé, signature temporelle et taux d'échantillonnage}
 

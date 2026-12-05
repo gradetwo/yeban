@@ -178,7 +178,7 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
   \item \textbf{Tempo (BPM)}: rango aceptado de 20--999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.
   \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$.
   \item \textbf{Indicación de compás}: numerador de 1--32; denominador solo 1, 2, 4, 8, 16 o 32.
-  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto (Hz).
+  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.
 \end{itemize}
 
 Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
@@ -220,6 +220,8 @@ línea y el renderizado master MCP usan el mapa para convertir tick a fotograma.
 transporte en tiempo real sigue a BPM base constante; al abrir un proyecto con un mapa
 de tempo no vacío aparece el aviso «el tiempo real no cambia el tempo» y la
 reproducción no sigue el mapa.
+
+La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale \texttt{auto} (\texttt{project.sample\_rate()}); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP \texttt{yeban\_render\_master} usa un \texttt{sampleRate} explícito por la misma vía.
 
 \screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 

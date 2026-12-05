@@ -169,7 +169,7 @@ empty project; they are written into the new project:
   \item \textbf{Tempo (BPM)}: accepted range 20--999; out-of-range or invalid input is loudly rejected (no new project is created, and the error is written to the receipt), not silently folded back into the legal domain.
   \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$.
   \item \textbf{Time signature}: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.
-  \item \textbf{Sample rate}: the project's audio sample rate; only five enum values are accepted: 44.1 / 48 / 88.2 / 96 / 192 kHz — not an arbitrary Hz value (the new-project dropdown offers exactly these five).
+  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry.
 \end{itemize}
 
 These set the tick-0 baseline: bar length and timecode are computed from the meter;
@@ -208,6 +208,8 @@ adopted from a MIDI import. Offline export and MCP master rendering use the map 
 tick-to-frame conversion. Realtime transport still runs at the constant base BPM;
 opening a project with a non-empty tempo map shows the ``realtime does not change
 tempo'' notice, and playback does not follow the map.
+
+The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to \texttt{auto} (\texttt{project.sample\_rate()}); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project's audio sample rate is unchanged. MCP \texttt{yeban\_render\_master} uses an explicit \texttt{sampleRate} through the same override path.
 
 \screenshot{ch02-new-project-details}{The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate}
 

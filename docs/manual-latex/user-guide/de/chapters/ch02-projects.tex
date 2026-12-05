@@ -171,7 +171,7 @@ leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
   \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden laut abgelehnt (es wird kein neues Projekt erstellt, der Fehler landet im Beleg), nicht still in den zulässigen Bereich zurückgeführt.
   \item \textbf{Tonart (Vorzeichen)}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
-  \item \textbf{Sample-Rate}: die Audio-Sample-Rate des Projekts (Hz).
+  \item \textbf{Sample-Rate}: die Audio-Sample-Rate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Tab „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Sample-Rate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
 \end{itemize}
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart, und das
@@ -211,6 +211,8 @@ oder beim MIDI-Import übernommen werden. Offline-Export und MCP-Master-Renderin
 die Map für die Tick-zu-Frame-Umrechnung. Der Echtzeit-Transport läuft weiterhin mit
 konstantem Basis-BPM; beim Öffnen eines Projekts mit nicht leerer Tempo-map erscheint
 der Hinweis „Echtzeit ändert das Tempo nicht“, und die Wiedergabe folgt der Map nicht.
+
+Die Projektsample-Rate ist nicht die Exportsample-Rate. Im GUI-WAV-Exportdialog folgt das Feld für die Sample-Rate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Sample-Rate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Sample-Rate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
 
 \screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
 
