@@ -43,6 +43,15 @@ Die Panoramaeinstellung sitzt nicht im Arrangement-Spur-Header; Anzeige und Zieh
 
 \screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
 
+
+\subsection{Spurfarben}
+
+Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
+
+Die Farbe stammt aus dem optionalen Spurfarbenfeld des Projekts. Zulässig ist ein optionales \texttt{\#} gefolgt von 3 oder 6 Hexadezimalziffern (Groß-/Kleinschreibung egal); 3 Ziffern werden nach CSS-Regeln erweitert. Die Oberfläche normalisiert die Anzeige auf \texttt{\#RRGGBB}. Fehlt das Feld, ist es leer oder ungültig (Leerzeichen, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} usw.), wird auf das neutrale Schieferblau \texttt{\#2C3A63} zurückgefallen; es wird keine ähnliche Farbe geraten.
+
+Spurfarben sind derzeit eine reine Lese-Projektion: das Farbfeld dient nur der Anzeige, es gibt keinen Farbwähler und keinen Bearbeitungseintrag in der Oberfläche; ein Klick ändert die Farbe nicht.
+
 \section{Clips erstellen, verschieben, kopieren und teilen}
 
 \subsection{Einen Clip erstellen}

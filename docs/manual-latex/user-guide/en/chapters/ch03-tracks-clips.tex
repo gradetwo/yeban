@@ -42,6 +42,15 @@ Pan is not placed in the arrangement track header; the same track's pan readout 
 
 \screenshot{ch03-track-header}{Close-up of a track header labelling the Track Menu button, name, mute/solo and volume}
 
+
+\subsection{Track colors}
+
+A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.
+
+The color comes from the project's optional track color field. Valid syntax is an optional \texttt{\#} followed by 3 or 6 hexadecimal digits (case-insensitive); 3 digits expand CSS-style. The UI normalizes it to \texttt{\#RRGGBB}. If the field is missing, empty, or invalid (whitespace, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} and the like), the UI falls back to the neutral slate \texttt{\#2C3A63} rather than guessing a close color.
+
+Track color is currently a read-only projection: the swatch is display-only, with no color picker or edit entry in the UI, so clicking it does not change the color.
+
 \section{Create, Move, Copy and Split Clips}
 
 \subsection{Create a clip}

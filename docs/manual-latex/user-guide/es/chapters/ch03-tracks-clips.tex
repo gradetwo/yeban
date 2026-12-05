@@ -43,6 +43,15 @@ El panorama no está en la cabecera de pista del arreglo; la lectura y la superf
 
 \screenshot{ch03-track-header}{Primer plano de una cabecera de pista con el botón de menú de pista, el nombre, silencio/solo y volumen etiquetados}
 
+
+\subsection{Colores de pista}
+
+El color de pista es una marca de color guardada en el proyecto para distinguir las pistas de un vistazo. Aparece en dos lugares: la franja vertical a la izquierda de la cabecera de pista en la vista de arreglo (un poco más ancha cuando la pista está seleccionada) y la pequeña muestra de color en cada canal de la consola de mezcla. El color de los clips se deriva del color de pista y no es un ajuste independiente.
+
+El color procede del campo de color de pista del proyecto, que es opcional. La sintaxis válida es un \texttt{\#} opcional seguido de 3 o 6 dígitos hexadecimales (sin distinción de mayúsculas); los 3 dígitos se expanden según las reglas CSS. La interfaz lo normaliza a \texttt{\#RRGGBB}. Si el campo falta, está vacío o es inválido (espacios, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} y similares), se usa como respaldo el gris pizarra neutro \texttt{\#2C3A63}; no se intenta adivinar un color parecido.
+
+El color de pista es actualmente una proyección de solo lectura: la muestra es solo para mostrar, no hay selector de color ni entrada de edición en la interfaz, así que hacer clic no cambia el color.
+
 \section{Crear, mover, copiar y dividir clips}
 
 \subsection{Crear un clip}

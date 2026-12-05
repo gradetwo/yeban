@@ -37,6 +37,15 @@ La panoramique (pan) n'est pas placée dans l'en-tête de piste de l'arrangement
 
 \screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant le bouton Menu de piste, le nom, mute/solo et le volume}
 
+
+\subsection{Couleurs de piste}
+
+La couleur de piste est un repère de couleur enregistré dans le projet pour distinguer les pistes d'un coup d'œil. Elle apparaît à deux endroits : la bande verticale à gauche de l'en-tête de piste dans la vue d'arrangement (un peu plus large lorsque la piste est sélectionnée) et le petit repère de couleur sur chaque tranche de la console de mixage. La couleur des clips est dérivée de la couleur de piste et ne constitue pas un réglage distinct.
+
+La couleur provient du champ de couleur de piste du projet, qui est facultatif. La syntaxe valide est un \texttt{\#} facultatif suivi de 3 ou 6 chiffres hexadécimaux (sans distinction de casse) ; les 3 chiffres sont étendus selon les règles CSS. L'interface normalise l'affichage en \texttt{\#RRGGBB}. Si le champ est absent, vide ou invalide (espaces, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} etc.), l'interface revient au gris ardoise neutre \texttt{\#2C3A63} plutôt que de deviner une couleur proche.
+
+La couleur de piste est actuellement une projection en lecture seule : le repère sert uniquement à l'affichage, il n'existe aucun sélecteur de couleur ni aucune commande de modification dans l'interface ; un clic ne change donc pas la couleur.
+
 \section{Créer, déplacer, copier et diviser des clips}
 
 \subsection{Créer un clip}
