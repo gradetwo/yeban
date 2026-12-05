@@ -107,7 +107,7 @@ Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonh
 das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
 benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
-Rückgängig stellt sie wieder her.
+Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden, und der Eintrag meldet den Grund, wenn die Bedingungen nicht erfüllt sind.
 
 Zusammengeführt wird nicht beliebig: Die Aktion gilt nur für einfache MIDI-Platzierungen
 auf derselben Spur, mindestens zwei an der Zahl, mit strikt aneinanderliegenden Grenzen

@@ -104,7 +104,7 @@ A contagem de tempos é o numerador da indicação do projeto --- 4/4 não está
 Arrastar a borda de um clip muda apenas seu intervalo de tempo, não a altura nem o tempo
 relativo de suas notas (para áudio, muda o intervalo de reprodução). Para unir clips
 adjacentes em uma peça contínua, alinhe primeiro suas fronteiras e depois mescle; os dois
-clips se tornam um, e desfazer os restaura.
+clips se tornam um, e desfazer os restaura. A mesclagem só aceita posicionamentos MIDI simples contíguos na mesma faixa; posicionamentos de áudio e aqueles com loop, mudo, fade, deslocamento ou ponto de início dentro do material não podem ser mesclados, e a entrada informa o motivo quando as condições não são atendidas.
 
 Mesclar não é livre: só vale para colocações MIDI simples, na mesma faixa, no mínimo
 duas, e estritamente encostadas de ponta a ponta (o fim de um clipe é exatamente o

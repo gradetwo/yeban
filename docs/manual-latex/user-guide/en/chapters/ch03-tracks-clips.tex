@@ -107,7 +107,7 @@ The beat count is the project time signature's numerator --- 4/4 is not hard-cod
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of
 its notes (for audio, it changes the playback range). To join adjacent clips into one
 continuous piece, align their boundaries first, then merge; the two clips become one
-and undo restores them.
+and undo restores them. Merge only works on plain MIDI placements that are end-to-end on the same track; audio placements and placements with a loop, mute, fade, nudge, or in-clip start cannot be merged, and the entry reports the reason when the conditions are not met.
 
 Merging is not free-for-all: it only applies to plain MIDI placements that sit on the
 same track, number at least two, and abut strictly end to start (one clip's end tick is

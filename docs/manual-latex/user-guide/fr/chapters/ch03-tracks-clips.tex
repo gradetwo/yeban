@@ -91,7 +91,7 @@ Le nombre de temps est le numérateur de la signature du projet --- 4/4 n'est pa
 
 \section{Étirement, fusion et multi-sélection}
 
-Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière.
+Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière. La fusion ne prend en charge que les placements MIDI simples, bout à bout sur la même piste ; les placements audio et ceux avec boucle, sourdine, fondu, décalage ou point de départ interne au matériau ne peuvent pas être fusionnés, et l'entrée indique la raison lorsque les conditions ne sont pas remplies.
 
 La fusion n'est pas libre : elle ne s'applique qu'à des placements MIDI simples, sur la
 même piste, au nombre d'au moins deux, et strictement bout à bout (la fin d'un clip est
