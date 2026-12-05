@@ -91,6 +91,25 @@ project has no master bus, so devices cannot be loaded on it), and removal says 
 ``devices on the master bus''; there is no blank column with disabled buttons and no
 explanation.
 
+\subsection{Bypass and “Bypass all”}
+
+Every effect can be bypassed on its own. The projection injects the bypass state per
+device and the device card shows it directly: a bypassed card dims as a whole, its
+switch rests in the off position, and the hover tip turns into “Enable Device”. The
+track chain and the master bus chain each keep their own bypass bits and never affect
+each other.
+
+“Bypass all” lives in the device rack and governs the whole chain of the
+\textbf{currently displayed track} (the selected track, or the fallback track when
+nothing is selected): one click bypasses every active device on it, and devices
+already bypassed stay out of the batch. It submits \textbf{one batch} and leaves
+\textbf{one undo node} — a single Cmd/Ctrl+Z restores the entire chain instead of one
+device. On an empty chain, or when everything is already bypassed, the click does not
+succeed silently: the window states the reason and the project stays untouched.
+
+Scope matters: the master bus chain is not part of this button; master devices are
+still toggled one at a time.
+
 \section{Sends, Buses and the Control Room}
 
 \subsection{Sends and aux buses}

@@ -94,6 +94,25 @@ das Projekt hat keinen Hauptbus, also lassen sich dort keine Geräte laden), und
 Löschen sagt dasselbe über Geräte am Hauptbus. Keine leere Spalte mit ausgegrauten
 Schaltflächen ohne Begründung.
 
+\subsection{Bypass und „Alle bypassen“}
+
+Jeder Effekt lässt sich einzeln bypassen. Die Projektion speist den Bypass-Zustand je
+Gerät ein, die Gerätekarte zeigt ihn direkt: eine umgangene Karte wird als Ganzes
+gedimmt, ihr Schalter bleibt in Aus-Stellung, der Tooltip wird „Gerät aktivieren“.
+Spur-Kette und Hauptbus-Kette führen getrennte Bypass-Bits und beeinflussen einander
+nie.
+
+„Alle bypassen“ sitzt im Geräterack und gilt für die ganze Kette der \textbf{angezeigten
+Spur} (der ausgewählten Spur, sonst der Ersatzspur): ein Klick umgeht alle aktiven
+Geräte, bereits umgangene bleiben außen vor. Er übergibt \textbf{einen Stapel} und
+hinterlässt \textbf{genau einen Undo-Knoten} — ein Cmd/Ctrl+Z stellt die ganze Kette
+wieder her, nicht ein Gerät. Bei leerer oder bereits vollständig umgangener Kette
+gelingt der Klick nicht stillschweigend: das Fenster nennt den Grund, das Projekt
+bleibt unverändert.
+
+Der Geltungsbereich zählt: Der Hauptbus gehört nicht zu diesem Knopf; seine Geräte
+werden weiterhin einzeln umgeschaltet.
+
 \section{Sends, Busse und der Kontrollraum}
 
 \subsection{Sends und Aux-Busse}

@@ -96,6 +96,25 @@ botones «Cargar EQ / Cargar reverb» dicen el motivo verbatim («工程没有�
 la eliminación dice lo mismo sobre los dispositivos del bus principal. No hay columna
 vacía con botones deshabilitados sin explicación.
 
+\subsection{Bypass y «Anular todo»}
+
+Cada efecto se puede anular por separado. La proyección inyecta el estado de anulación
+dispositivo a dispositivo y la tarjeta lo muestra directamente: la tarjeta anulada se
+atenúa entera, su interruptor queda en apagado y la ayuda emergente pasa a «Activar
+dispositivo». La cadena de pista y la del bus principal guardan bits propios y nunca se
+afectan entre sí.
+
+«Anular todo» está en el rack de dispositivos y abarca toda la cadena de la
+\textbf{pista mostrada} (la pista seleccionada o, si no hay ninguna, la pista de
+respaldo): un clic anula todos los dispositivos activos y los ya anulados quedan fuera
+del lote. Envía \textbf{un solo lote} y deja \textbf{un único nodo de deshacer}: un
+solo Cmd/Ctrl+Z restaura la cadena entera, no un dispositivo. Con la cadena vacía o ya
+anulada por completo, el clic no se resuelve en silencio: la ventana indica el motivo y
+el proyecto no cambia.
+
+El alcance importa: el bus principal no entra en este botón; sus dispositivos se siguen
+alternando de uno en uno.
+
 \section{Envíos, buses y la sala de control}
 
 \subsection{Envíos y buses auxiliares}

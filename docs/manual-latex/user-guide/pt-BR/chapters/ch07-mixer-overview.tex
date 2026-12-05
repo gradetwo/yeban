@@ -94,6 +94,24 @@ botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没�
 dispositivos nele), e a remoção diz o mesmo sobre dispositivos do barramento principal.
 Não existe coluna vazia com botões desativados e sem explicação.
 
+\subsection{Bypass e «Ignorar tudo»}
+
+Cada efeito pode ser ignorado isoladamente. A projeção injeta o estado de bypass
+dispositivo a dispositivo e o cartão mostra isso direto: o cartão ignorado escurece
+por inteiro, seu interruptor fica na posição desligada e a dica passa a «Ativar
+dispositivo». A cadeia da faixa e a do barramento principal guardam bits próprios e
+nunca se afetam.
+
+«Ignorar tudo» fica no rack de dispositivos e abrange toda a cadeia da \textbf{faixa
+exibida} (a faixa selecionada ou, sem seleção, a faixa de reserva): um clique ignora
+todos os dispositivos ativos, e os já ignorados ficam fora do lote. Ele envia \textbf{um
+único lote} e deixa \textbf{um único nó de desfazer} — um só Cmd/Ctrl+Z restaura a
+cadeia inteira, não um dispositivo. Com a cadeia vazia ou já toda ignorada, o clique
+não dá certo em silêncio: a janela informa o motivo e o projeto não muda.
+
+O alcance importa: o barramento principal não entra nesse botão; seus dispositivos
+continuam sendo alternados um a um.
+
 \section{Sends, buses e a Sala de Controle}
 
 \subsection{Sends e buses auxiliares}

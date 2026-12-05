@@ -81,6 +81,25 @@ impossible d'y charger des appareils), et la
 suppression dit de même pour les appareils du bus principal ; pas de colonne vide avec
 des boutons grisés sans explication.
 
+\subsection{Contournement et « Contourner tout »}
+
+Chaque effet se contourne séparément. La projection injecte l'état de contournement
+appareil par appareil et la carte l'affiche directement : une carte contournée
+s'assombrit, son commutateur reste en position arrêt et l'infobulle devient
+« Activer l'appareil ». La chaîne de piste et celle du bus principal gardent chacune
+leurs propres bits et ne s'affectent jamais.
+
+« Contourner tout » se trouve dans le rack d'appareils et porte sur toute la chaîne de
+la \textbf{piste affichée} (la piste sélectionnée, ou la piste de repli à défaut) : un
+clic contourne tous les appareils actifs, ceux déjà contournés restant hors du lot. Il
+soumet \textbf{un seul lot} et ne laisse \textbf{qu'un nœud d'annulation} — un seul
+Cmd/Ctrl+Z rétablit la chaîne entière, pas un appareil. Sur une chaîne vide ou déjà
+entièrement contournée, le clic n'aboutit pas en silence : la fenêtre en donne la
+raison et le projet reste intact.
+
+Le périmètre compte : le bus principal n'est pas couvert par ce bouton ; ses appareils
+se basculent toujours un par un.
+
 \section{Envois, bus et salle de contrôle}
 
 \subsection{Envois et bus auxiliaires}
