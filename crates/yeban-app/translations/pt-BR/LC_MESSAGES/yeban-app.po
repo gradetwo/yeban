@@ -1021,6 +1021,9 @@ msgstr "Channel strip {}"
 msgid "轨道 {} 声像"
 msgstr "Pan da faixa {}"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "Ganho de entrada (trim) da faixa {}"
+
 msgid "轨道色标 {}"
 msgstr "Marcador de cor da faixa {}"
 

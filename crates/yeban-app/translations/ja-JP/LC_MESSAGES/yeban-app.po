@@ -1021,6 +1021,9 @@ msgstr "チャンネルストリップ{}"
 msgid "轨道 {} 声像"
 msgstr "トラック{}パン"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "トラック{} 入力ゲイン (trim)"
+
 msgid "轨道色标 {}"
 msgstr "トラックカラータグ{}"
 

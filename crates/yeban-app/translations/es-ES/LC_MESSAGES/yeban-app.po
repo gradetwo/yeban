@@ -1021,6 +1021,9 @@ msgstr "Tira de canal {}"
 msgid "轨道 {} 声像"
 msgstr "Panorama de la pista {}"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "Ganancia de entrada (trim) de la pista {}"
+
 msgid "轨道色标 {}"
 msgstr "Etiqueta de color de la pista {}"
 

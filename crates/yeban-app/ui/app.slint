@@ -567,6 +567,9 @@ export component MainWindow inherits Window {
     in-out property <[color]> track-colors: [];
     in-out property <[string]> track-color-labels: [];
     in-out property <[string]> track-volumes: [];
+    // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）读数，与 `track-volumes` 同索引。
+    // ⚠ 与推子不同域：trim `−60…+24 dB`，推子 `−60…+6 dB`。`—` = 该轨没有 trim 参数。
+    in-out property <[string]> track-trim-db: [];
     in-out property <[float]> track-volume-fractions: [];
     in-out property <[string]> track-pans: [];
     // ⭐ T-FIX-2005111：通道条自动化角标（`"READ"` / `"AUTO"` / `""`），与 `track-names` 同索引。
@@ -1719,6 +1722,8 @@ export component MainWindow inherits Window {
     // 键盘步进复用既有 `mixer-fader-a11y-step`（单位 0.1 dB），⛔ 不另开第二条步进路径。
     callback mixer-fader-drag-shift(int, length, bool);
     callback mixer-fader-text(int, string);
+    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口（投影 `input_gain_db`，走 Op/SetParam）。
+    callback mixer-trim-set(int, string);
     callback mixer-fader-grab(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
@@ -3367,6 +3372,8 @@ export component MainWindow inherits Window {
                 master-meter-over: root.master-meter-over;
                 master-meter-over-click => { root.meter-over-clear(); }
                 track-volumes: root.track-volumes;
+                // ⭐ T-FIX-2005675：通道条链首 trim 读数（不同域，⛔ 不复用推子轴）。
+                track-trim-db: root.track-trim-db;
                 // T-FIX-2005121：混音台通道 EQ 的真实投影与写入面。
                 track-eq-rows: root.track-eq-rows;
                 mixer-eq-enable(index) => { root.mixer-eq-enable(index) }
@@ -3505,6 +3512,7 @@ export component MainWindow inherits Window {
                 mixer-fader-drag(idx, y) => { root.mixer-fader-drag(idx, y); }
                 mixer-fader-release(idx) => { root.mixer-fader-release(idx); }
                 mixer-fader-reset(idx) => { root.mixer-fader-reset(idx); }
+                mixer-trim-set(idx, text) => { root.mixer-trim-set(idx, text); }
                 mixer-fader-a11y-step(idx, units) => { root.mixer-fader-a11y-step(idx, units); }
                 mixer-fader-a11y-set-value(idx, value) => { root.mixer-fader-a11y-set-value(idx, value); }
                 mixer-pan-grab(idx, x) => { root.mixer-pan-grab(idx, x); }
@@ -5375,6 +5383,7 @@ export component MainWindow inherits Window {
         if false : console_tabs := ConsoleTabs {
             track-names: root.track-names;
             track-volumes: root.track-volumes;
+            track-trim-db: root.track-trim-db;
             track-volume-fractions: root.track-volume-fractions;
             track-pans: root.track-pans;
             track-pan-values: root.track-pan-values;

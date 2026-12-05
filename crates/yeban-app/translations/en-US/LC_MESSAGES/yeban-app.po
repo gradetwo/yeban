@@ -1021,6 +1021,9 @@ msgstr "Channel Strip {}"
 msgid "轨道 {} 声像"
 msgstr "Track {} Pan"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "Track {} Input Gain (trim)"
+
 msgid "轨道色标 {}"
 msgstr "Track Color Tag {}"
 

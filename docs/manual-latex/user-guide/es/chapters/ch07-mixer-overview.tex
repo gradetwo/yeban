@@ -23,6 +23,9 @@ individuales de cada efecto quedan fuera de alcance.
 
 Pulsa X, o pasa la consola inferior a su pestaña de mezcla (F8 también es una tecla directa). Cada pista tiene una tira de canal. De arriba abajo contiene: el nombre de la pista (borde dorado al seleccionarla), la lectura de panorama (\texttt{PAN C} / \texttt{PAN L50}, arrastrar en horizontal o doble clic para centrar), el color de la pista, la insignia de automatización (\texttt{READ} / \texttt{AUTO}, vacía cuando la pista no tiene carril), silencio M, solo S, el medidor de nivel (pico y RMS con lectura en dBFS tomada de los niveles en vivo del motor), el fader (88 píxeles de alto, arrastrar en vertical, doble clic para 0 dB), la placa de lectura en dB, la ruta del sampler SFZ (campo de texto más SET / CLR) y la anulación de octava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). La cadena de dispositivos completa se edita en el rack de dispositivos inferior (D). Todas las pistas acaban sumando en el bus maestro. El fader no está arriba: queda bajo el medidor, y la ruta SFZ con la octava aún más abajo. La pestaña 1 de la consola y la pestaña de mezcla del dock inferior muestran estas mismas tiras y leen el mismo estado de proyecto.
 
+La tira de canal también tiene una ganancia de entrada (trim, \texttt{input\_gain\_db}) al principio de la cadena: con la consola maximizada, el campo numérico \texttt{IN:} de la tira permite leerla y escribirla. Es la primera etapa, antes de la cadena de inserción, y multiplica la señal por $10^{dB/20}$ antes de los inserts y el fader; el rango es $-60\ldots{}+24$ dB (valor predeterminado 0 dB). Los valores fuera de rango se limitan con una advertencia y el texto no válido (vacío / no numérico / \texttt{NaN}) se rechaza con aviso sin cambiar el proyecto. La escritura usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: una sola operación deshacible. Trim y el fader ($-60\ldots{}+6$ dB) son dominios distintos; \texttt{---} significa que esta pista no tiene etapa de trim, no 0 dB.
+
+
 Mezcla $\to$ Restablecer el fader maestro a 0 dB pone a cero el fader maestro en un
 paso — eso es un atajo para el bus maestro y no toca ningún fader de pista. El
 inspector izquierdo (I) muestra los mismos detalles de la tira de canal de la pista
@@ -78,13 +81,14 @@ Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un cli
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
   \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of a] (t) {Ganancia ent. (trim)};
+  \node[box, right=of t] (b) {Insert 1};
   \node[box, right=of b] (c) {Insert 2};
   \node[box, right=of c] (d) {Volume / pan};
   \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Orden de la señal: instrumento $\to$ inserciones (orden de cadena) $\to$ fader/panorama $\to$ bus maestro}
+\caption{Orden de la señal: instrumento $\to$ ganancia de entrada trim (inicio de cadena) $\to$ inserciones (orden de cadena) $\to$ fader/panorama $\to$ bus maestro}
 \label{fig:ch07-signal-flow}
 \end{figure}
 

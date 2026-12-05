@@ -22,6 +22,9 @@
 
 X를 누르거나 하단 콘솔을 믹서 탭으로 전환합니다(F8도 직접 키입니다). 각 트랙에는 채널 스트립이 하나씩 있고, 위에서 아래로 다음 순서입니다: 트랙 이름(선택 시 금색 테두리), 팬 표시(\texttt{PAN C} / \texttt{PAN L50}, 좌우 드래그 또는 더블클릭으로 중앙), 트랙 색 표시, 자동화 배지(\texttt{READ} / \texttt{AUTO}, 레인이 없으면 빈 문자열), 음소거 M, 솔로 S, 레벨 미터(피크와 RMS의 dBFS 판독, 엔진의 실시간 레벨에서 가져옴), 페이더(높이 88픽셀, 위아래 드래그, 더블클릭으로 0 dB), dB 판독판, SFZ 샘플러 경로(텍스트 입력과 SET / CLR), 옥타브 오버라이드(자동 / $-2$ / $-1$ / 0 / $+1$ / $+2$). 전체 장치 체인은 하단 장치 랙(D)에서 편집합니다. 모든 트랙은 결국 마스터 버스로 합쳐집니다. 페이더는 맨 위가 아니라 레벨 미터 아래에 있고, SFZ 경로와 옥타브 오버라이드는 그 아래에 있습니다. 콘솔 Tab 1과 하단 독의 믹서 탭은 같은 채널 스트립을 보여 주고 같은 프로젝트 상태를 읽습니다.
 
+채널 스트립에는 체인 맨 앞에 입력 게인(trim, \texttt{input\_gain\_db})도 있습니다. 콘솔을 최대화하면 스트립의 \texttt{IN:} 숫자 입력란이 읽고 쓰는 창구가 됩니다. 이는 삽입 체인 앞의 첫 단계로, 신호에 $10^{dB/20}$을 곱한 뒤 인서트와 페이더로 보냅니다. 값 범위는 $-60\ldots{}+24$ dB(기본값 0 dB)입니다. 범위를 벗어난 값은 경고와 함께 제한되고, 잘못된 텍스트(빈 값 / 숫자 아님 / \texttt{NaN})는 소리 내어 거부되며 프로젝트는 바뀌지 않습니다. 쓰기는 \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}을 거치며 한 번의 커밋으로 되돌릴 수 있습니다. trim과 페이더($-60\ldots{}+6$ dB)는 서로 다른 영역입니다. \texttt{---}는 이 트랙에 trim 단계가 없음을 뜻하며 0 dB가 아닙니다.
+
+
 Mix $\to$ Reset Master Fader to 0dB는 마스터 페이더를 한 번에 0dB로 되돌립니다.
 마스터 버스용 지름길이며 어떤 트랙 페이더도 건드리지 않습니다. 왼쪽 인스펙터(I)는
 선택한 트랙의 같은 채널 스트립 정보를 보여 줍니다. 믹서와 같은 상태이므로 어느
@@ -69,13 +72,14 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
   \node[box] (a) {소스 / 악기};
-  \node[box, right=of a] (b) {인서트 1};
+  \node[box, right=of a] (t) {입력 게인 (trim)};
+  \node[box, right=of t] (b) {인서트 1};
   \node[box, right=of b] (c) {인서트 2};
   \node[box, right=of c] (d) {볼륨 / 팬};
   \node[box, right=of d] (e) {마스터 버스};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{신호 순서: 악기 $\to$ 인서트(체인 순서) $\to$ 페이더/팬 $\to$ 마스터 버스}
+\caption{신호 순서: 악기 $\to$ 입력 게인 trim(체인 맨 앞) $\to$ 인서트(체인 순서) $\to$ 페이더/팬 $\to$ 마스터 버스}
 \label{fig:ch07-signal-flow}
 \end{figure}
 

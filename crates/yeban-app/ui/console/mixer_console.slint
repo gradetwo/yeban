@@ -42,6 +42,9 @@ export component MixerConsole inherits Rectangle {
     // ---- 由 src/host.rs 注入的**投影**数据 (默认空 = 没有内联演示数据) ----
     in property <[string]> track-names: [];
     in property <[string]> track-volumes: [];
+    // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）读数，与 `track-volumes` 同索引。
+    // ⚠ 与推子不同域：trim `−60…+24 dB`，推子 `−60…+6 dB`。`—` = 该轨没有 trim 参数。
+    in property <[string]> track-trim-db: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
     in property <[float]> track-pan-values: [];
@@ -125,6 +128,8 @@ export component MixerConsole inherits Rectangle {
     // 落点仍是宿主既有 mixer-fader 增益写入面，⛔ 不新增第二条改增益路径。
     callback mixer-fader-a11y-step(int, int);
     callback mixer-fader-a11y-set-value(int, float);
+    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口（投影 `input_gain_db`，走 Op/SetParam）。
+    callback mixer-trim-set(int, string);
     callback mixer-pan-reset(int);
     // UIA SetValue：声像读回已存在（`accessible-value`，百分比量程 -100..100），
     // 这一格补上写入口。数值换算 / 工程提交全在宿主，⛔ 不新开第二条声像路径。
@@ -748,6 +753,34 @@ export component MixerConsole inherits Rectangle {
                 a11y-label: @tr("轨道 {} 独奏", track_name);
                 clicked => {
                     root.mixer-solo-toggle(track_index);
+                }
+            }
+
+            // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）数值入口。
+            //
+            // 座位：静音/独奏那一行的右侧空档（x 56..90，y 38..54），
+            // ⛔ 不移动 M / S / 仪表 / 推子任何既有几何。
+            // ⚠ 与推子**不同域**：trim `−60…+24 dB`（DSP `MIN_GAIN_DB` /
+            //    `MAX_GAIN_DB`，`channel_strip.rs:135,138`），推子 `−60…+6 dB`。
+            // `—` = 该轨没有 `input_gain_db`（⛔ 不静默当 0 dB）；写入端在宿主
+            // 解析 / 钳位告警 / 响亮拒绝 / `Op::SetParam` 提交，⛔ 不在 Slint 里算术。
+            trim-field := ImeAwareTextInput {
+                x: 56px;
+                y: 38px;
+                width: 34px;
+                height: 16px;
+                text: root.track-trim-db[track_index];
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-id: "track-" + track_index + "-trim";
+                accessible-label: @tr("轨道 {} 输入增益 (trim)", track_name);
+                // 回车 = 提交，落点与宿主 `on_mixer_trim_set` 一处，⛔ 不是第二份实现。
+                accepted => {
+                    root.mixer-trim-set(track_index, self.text);
                 }
             }
 

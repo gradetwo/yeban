@@ -2603,6 +2603,18 @@ impl ElementRegistry {
                 &format!("轨道 {} 声像", track.name),
                 false,
             );
+            // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）数值入口。
+            // 两个 .slint 都声明这一格：`console/mixer_console.slint`（判据块 /
+            // 旧控制台）与 `lower_dock.slint`（活混音台页，把静态 `IN: 0.0 dB`
+            // 占位换成真入口）；与 `track-{i}-channel-strip` 同口径，注册表只收一条。
+            // ⚠ 与 `track-{i}-fader` 不同域：trim `[−60,+24] dB`，推子 `[−60,+6] dB`。
+            registry.add(
+                &format!("track-{track_index}-trim"),
+                ElementKind::TextInput,
+                "console/mixer_console.slint",
+                &format!("轨道 {} 输入增益 (trim)", track.name),
+                false,
+            );
             // 混音台的静音 / 独奏 / 色标用**自己**的语义 ID（`-mixer-` 中缀），
             // 不复用 arrangement 的 `track-{i}-mute-button`：两个视图可能同时可见，
             // 重复 ID 会让运行时控件树构建直接失败（`TreeError::DuplicateId`）。

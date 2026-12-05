@@ -20,6 +20,9 @@ Ce chapitre suit un signal d'une piste vers le bus principal : ce qu'une tranche
 
 Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est aussi un raccourci direct). Chaque piste a une tranche de console. De haut en bas, elle contient : le nom de la piste (bordure dorée quand elle est sélectionnée), la valeur de panoramique (\texttt{PAN C} / \texttt{PAN L50}, glisser latéralement ou double-cliquer pour recentrer), la pastille de couleur de la piste, le badge d'automation (\texttt{READ} / \texttt{AUTO}, vide quand la piste n'a pas de piste d'automation), la sourdine M, le solo S, le vumètre (crête et RMS avec une valeur en dBFS prise sur les niveaux temps réel du moteur), le fader (88 pixels de haut, glisser verticalement, double-cliquer pour 0 dB), la plaque de lecture en dB, le chemin du sampler SFZ (champ texte plus SET / CLR) et la dérogation d'octave (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). La chaîne de périphériques complète s'édite dans le rack de périphériques en bas (D). Toutes les pistes finissent par se sommer dans le bus principal. Le fader n'est pas en haut : il est sous le vumètre, et le chemin SFZ avec la dérogation d'octave encore en dessous. L'onglet 1 de la console et l'onglet de mixage du dock inférieur affichent ces mêmes tranches et lisent le même état de projet.
 
+La tranche a également un gain d'entrée (trim, \texttt{input\_gain\_db}) en tête de chaîne : lorsque la console est maximisée, le champ numérique \texttt{IN:} de la tranche sert à le lire et à l'écrire. C'est le premier étage, avant la chaîne d'inserts, qui multiplie le signal par $10^{dB/20}$ avant les inserts et le fader ; la plage est $-60\ldots{}+24$ dB (valeur par défaut 0 dB). Les valeurs hors plage sont bridées avec un avertissement et le texte invalide (vide / non numérique / \texttt{NaN}) est rejeté bruyamment sans modifier le projet. L'écriture passe par \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} : une seule opération annulable. Le trim et le fader ($-60\ldots{}+6$ dB) sont des domaines distincts ; \texttt{---} signifie que cette piste n'a pas d'étage de trim, et non 0 dB.
+
+
 « Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche les mêmes détails de tranche de console pour la piste sélectionnée ; c'est le même état que la console de mixage, donc les modifications faites d'un côté comme de l'autre sont identiques.
 
 Le badge READ / AUTO d'une tranche de console indique si l'automation est lue :
@@ -62,13 +65,14 @@ Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un cli
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
   \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of a] (t) {Gain entrée (trim)};
+  \node[box, right=of t] (b) {Insert 1};
   \node[box, right=of b] (c) {Insert 2};
   \node[box, right=of c] (d) {Volume / pan};
   \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Ordre du signal : instrument $\to$ inserts (ordre de la chaîne) $\to$ fader/pan $\to$ bus principal}
+\caption{Ordre du signal : instrument $\to$ gain d'entrée trim (tête de chaîne) $\to$ inserts (ordre de la chaîne) $\to$ fader/pan $\to$ bus principal}
 \label{fig:ch07-signal-flow}
 \end{figure}
 

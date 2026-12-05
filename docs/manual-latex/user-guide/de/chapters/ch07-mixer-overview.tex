@@ -22,6 +22,9 @@ man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören ni
 
 Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen (goldener Rahmen bei Auswahl), den Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Farbmarker der Spur, das Automations-Badge (\texttt{READ} / \texttt{AUTO}, leer ohne Automationsspur), Stumm M, Solo S, das Pegelmeter (Spitze und RMS mit dBFS-Anzeige aus den Live-Pegeln der Engine), den Fader (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die dB-Anzeigetafel, den SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader steht nicht oben: er liegt unter dem Pegelmeter, der SFZ-Pfad und die Oktav-Übersteuerung darunter. Konsolen-Tab 1 und der Mixer-Tab im unteren Dock zeigen dieselben Kanalzüge und lesen denselben Projektzustand.
 
+Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole dient das \texttt{IN:}-Zahlenfeld im Kanalzug zum Lesen und Schreiben. Es ist die erste Stufe vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor Inserts und Fader folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
+
+
 Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master-Fader in einem Schritt
 auf null — das ist eine Abkürzung für den Master-Bus und berührt keinen Spur-Fader. Der
 linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
@@ -75,13 +78,14 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
   \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of a] (t) {Eingangsverst. (trim)};
+  \node[box, right=of t] (b) {Insert 1};
   \node[box, right=of b] (c) {Insert 2};
   \node[box, right=of c] (d) {Volume / pan};
   \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Signalreihenfolge: Instrument $\to$ Inserts (Kettenreihenfolge) $\to$ Fader/Panorama $\to$ Master-Bus}
+\caption{Signalreihenfolge: Instrument $\to$ Eingangsverstärkung trim (Kettenanfang) $\to$ Inserts (Kettenreihenfolge) $\to$ Fader/Panorama $\to$ Master-Bus}
 \label{fig:ch07-signal-flow}
 \end{figure}
 

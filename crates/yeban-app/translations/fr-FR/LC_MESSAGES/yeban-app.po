@@ -1021,6 +1021,9 @@ msgstr "Tranche de console {}"
 msgid "轨道 {} 声像"
 msgstr "Pan de la piste {}"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "Gain d'entrée (trim) de la piste {}"
+
 msgid "轨道色标 {}"
 msgstr "Couleur de la piste {}"
 

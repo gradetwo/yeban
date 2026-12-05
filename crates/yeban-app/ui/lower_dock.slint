@@ -215,6 +215,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback track-pan-change(int, float);
     callback track-instrument-change(int, string);
     callback mixer-fader-grab(int, length);
+    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口，原样上抛到 `MainWindow`。
+    callback mixer-trim-set(int, string);
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
@@ -321,6 +323,9 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <bool> dock-instrument-menu-open: false;
     in-out property <int> dock-instrument-target-id: -1;
     in property <[string]> track-volumes: [];
+    // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）读数，与 `track-volumes` 同索引。
+    // ⚠ 与推子不同域：trim `−60…+24 dB`，推子 `−60…+6 dB`；`—` = 该轨没有 trim 参数。
+    in property <[string]> track-trim-db: [];
 
     // ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的四段真实读数。
     // 每条轨一个 `EqTrackData`（与 `tracks` 同索引集），四段在里面按 band 下标：
@@ -2236,12 +2241,25 @@ export component UnifiedLowerDock inherits Rectangle {
                                     spacing: 2px;
                                     alignment: space-between;
 
-                                    Text {
-                                        text: "IN: 0.0 dB";
+                                    // ⭐ T-FIX-2005675：把原来的静态占位 `IN: 0.0 dB` 换成**真入口**。
+                                    // 投影 `input_gain_db`（`track-trim-db`，`—` = 该轨没有 trim），
+                                    // 回车 → `mixer-trim-set` → 宿主 `Op::SetParam(DeviceParam)`。
+                                    // ⚠ 与推子不同域：trim `−60…+24 dB`，推子 `−60…+6 dB`。
+                                    // 解析 / 钳位告警 / 响亮拒绝全在宿主，⛔ 不在 Slint 里算术。
+                                    ImeAwareTextInput {
+                                        width: 52px;
+                                        text: root.track-trim-db.length > tidx ? root.track-trim-db[tidx] : "—";
+                                        single-line: true;
                                         font-family: Tokens.font-mono;
                                         font-size: 8px;
-                                        color: Tokens.skin-text-body;
+                                        color: Tokens.gold;
                                         vertical-alignment: center;
+                                        accessible-role: text-input;
+                                        accessible-id: "track-" + (trk.id - 1) + "-trim";
+                                        accessible-label: @tr("轨道 {} 输入增益 (trim)", trk.name);
+                                        accepted => {
+                                            root.mixer-trim-set(trk.id - 1, self.text);
+                                        }
                                     }
 
                                     Rectangle {

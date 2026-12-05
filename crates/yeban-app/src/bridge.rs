@@ -1801,6 +1801,15 @@ pub struct TrackView {
     /// 的唯一载体，因此这里**不**另造轨道级 EQ 模型字段：界面读它、写它都指向
     /// 同一份设备参数（`Op::SetParam` + `AutomationTarget::DeviceParam`）。
     pub channel_eq: Option<ChannelEqView>,
+    /// 通道条链首 trim（`input_gain_db`，dB）的投影。
+    ///
+    /// ⚠ **与推子不同域**：trim ∈ `[−60, +24] dB`（DSP `MIN_GAIN_DB` /
+    /// `MAX_GAIN_DB`，`channel_strip.rs:135,138`），推子 ∈ `[−60, +6] dB`。
+    /// 这里读的是**设备参数**（`DeviceDefinition.params` 的 `input_gain_db`），
+    /// 与 EQ 同理：⛔ 不另造轨道级模型字段；写一律走
+    /// `Op::SetParam(AutomationTarget::DeviceParam)`。
+    /// `None` = 这条轨没有 `input_gain_db`（界面显示 `—`，⛔ 不静默当 0 dB）。
+    pub channel_trim_db: Option<f32>,
     /// 该轨道在路由图中的主输出目标名（如 `"Master"` / `"Strings Bus"` / `"Unrouted"`）。
     pub bus_name: String,
     /// 是否为 `master_bus_track_id` 指向的主总线。
@@ -7773,6 +7782,23 @@ impl ViewState {
             .collect()
     }
 
+    /// 非主总线轨道的通道条链首 trim 显示文本（`input_gain_db`，`{:.1}` dB）。
+    ///
+    /// `None`（该轨没有 `input_gain_db`）投影成 `—`：⛔ **不**静默当 0 dB，
+    /// 界面据此显示空值，宿主据此**响亮拒绝**写入并写明原因。
+    /// 与 `track_volumes()` 同索引集、同一次注入。
+    #[must_use]
+    pub fn track_trim_db(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .map(|track| {
+                track
+                    .channel_trim_db
+                    .map_or_else(|| "—".to_owned(), |db| format!("{db:.1}"))
+            })
+            .collect()
+    }
+
     /// 非主总线轨道的静音位（进 `accessible-checked`）。
     #[must_use]
     pub fn track_mutes(&self) -> Vec<bool> {
@@ -9744,6 +9770,7 @@ fn track_view(
             .map(|device| device.name.clone())
             .collect(),
         channel_eq: channel_eq_view(track),
+        channel_trim_db: channel_trim_db(track),
         bus_name,
         is_master,
         y,
@@ -10638,6 +10665,33 @@ pub fn channel_eq_param_value(device: &DeviceDefinition, canonical: &str) -> Opt
         crate::effect_params::recognise(&param.name)
             .filter(|(_, spec)| spec.name == canonical)
             .map(|_| param.value)
+    })
+}
+
+/// 一条轨上**第一台**带 `input_gain_db` 的设备（通道条 trim，链首第一级）。
+///
+/// 与 [`channel_eq_device`] 同一条纪律：设备是 `DeviceDefinition.params` 的唯一
+/// 载体，trim 不另造轨道级模型字段。`None` = 这条轨没有暴露 trim 的设备
+/// （界面据此显示 `—`，宿主据此**响亮拒绝**写入）。
+#[must_use]
+pub fn channel_trim_device(track: &TrackV3) -> Option<&DeviceDefinition> {
+    track.devices.iter().find(|device| {
+        device
+            .params
+            .iter()
+            .any(|param| param.name.eq_ignore_ascii_case("input_gain_db"))
+    })
+}
+
+/// 通道条链首 trim 的当前值（dB），无该参数时 `None`（⛔ 不静默回退 0 dB）。
+#[must_use]
+pub fn channel_trim_db(track: &TrackV3) -> Option<f32> {
+    channel_trim_device(track).and_then(|device| {
+        device
+            .params
+            .iter()
+            .find(|param| param.name.eq_ignore_ascii_case("input_gain_db"))
+            .map(|param| param.value)
     })
 }
 

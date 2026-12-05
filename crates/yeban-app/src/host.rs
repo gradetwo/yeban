@@ -797,6 +797,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_strings_if_changed(ui.get_track_volumes(), &view.track_volumes(), |model| {
         ui.set_track_volumes(model)
     });
+    // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）投影。与 `track-volumes`
+    // 同索引集、同一次注入 ⇒ 换工程后读数不会留一份过期副本。
+    // ⚠ 与推子不同域：trim `[−60,+24]` dB，推子 `[−60,+6]` dB。
+    write_strings_if_changed(ui.get_track_trim_db(), &view.track_trim_db(), |model| {
+        ui.set_track_trim_db(model)
+    });
     write_slice_if_changed(
         ui.get_track_volume_fractions(),
         &view.track_volume_fractions(),
@@ -4418,6 +4424,39 @@ pub fn fader_db_from_text(text: &str) -> Option<f32> {
     body.parse::<f32>().ok().and_then(fader_db_from_set_value)
 }
 
+/// 通道条链首 trim（`input_gain_db`）的 dB 域，与 DSP
+/// `MIN_GAIN_DB` / `MAX_GAIN_DB` 逐位对齐（`channel_strip.rs:135,138`）。
+/// ⚠ 与推子 `[−60,+6]`（`FADER_MIN_DB` / `FADER_MAX_DB`）**不同域**。
+pub const TRIM_MIN_DB: f32 = -60.0;
+pub const TRIM_MAX_DB: f32 = 24.0;
+
+/// trim 数值输入文本 → `(落点 dB, 是否钳位)`。
+///
+/// - 接受：可带 `dB` 后缀（大小写不敏感）、前后空白；
+/// - 拒绝：空串 / 非数字 / `NaN` / `±inf` ⇒ `None`，调用方必须**响亮拒绝**
+///   （⛔ 不把 `abc` 当 0 dB）；
+/// - 越界：**钳到端点并置 `was_clamped = true`**，调用方必须告警
+///   （⛔ 不静默接受越界值）。
+#[must_use]
+pub fn trim_db_from_text(text: &str) -> Option<(f32, bool)> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let ascii = trimmed.to_ascii_lowercase();
+    let body = if ascii.ends_with("db") {
+        trimmed.get(..trimmed.len() - 2)?.trim()
+    } else {
+        trimmed
+    };
+    let value = body.parse::<f32>().ok()?;
+    if !value.is_finite() {
+        return None;
+    }
+    let clamped = value.clamp(TRIM_MIN_DB, TRIM_MAX_DB);
+    Some((clamped, clamped != value))
+}
+
 /// 声相：从起点 `pan` 与**横向位移**算新的 `pan`（纯函数，可单独判据）。
 ///
 /// - 口径：`delta_px = current_x − start_x`（向右拖 = 偏右）；
@@ -5212,6 +5251,74 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "mixer: set track volume",
                 "音量输入",
             );
+        }
+    });
+
+    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口（投影 `input_gain_db`）。
+    //
+    // 写路径与 EQ / 设备卡**逐字同一条**：`Op::SetParam` +
+    // `AutomationTarget::DeviceParam`，槽位 / 参数下标由设备身份在权威工程里
+    // 重解析 ⇒ 一条提交、可撤销、⛔ 不另造轨道级模型字段。
+    // 越界**钳位并告警**、非法文本**响亮拒绝且一个字节都不写**（⛔ 不静默）。
+    ui.on_mixer_trim_set({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index, text| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = track_id_at(&ui, index) else {
+                report_rejected(&ui, "输入增益");
+                return;
+            };
+            let Some((value, was_clamped)) = trim_db_from_text(&text) else {
+                report_rejected(&ui, "输入增益");
+                return;
+            };
+            if was_clamped {
+                let reason = format!(
+                    "输入增益超出 {}…{} dB，已钳到 {value:.1} dB",
+                    TRIM_MIN_DB, TRIM_MAX_DB
+                );
+                eprintln!("[yeban-app] WARN: {reason}");
+                report_notice(&ui, &reason, false);
+            }
+            let Some(project) = port.try_project() else {
+                report_rejected(&ui, "输入增益");
+                return;
+            };
+            let Some(track) = project
+                .tracks
+                .values()
+                .find(|track| track.id.to_canonical_string() == track_id)
+            else {
+                report_rejected(&ui, "输入增益");
+                return;
+            };
+            let canonical_id = track.id;
+            let Some((slot_index, param_index, old_val)) =
+                find_device_param_exact(track, "channel strip", "input_gain_db", false)
+            else {
+                // 这条轨没有暴露 trim ⇒ 响亮拒绝（⛔ 不静默当 0 dB 写进去）。
+                report_rejected_with_reason(
+                    &ui,
+                    "输入增益",
+                    "这条轨没有通道条输入增益参数（Channel Strip / input_gain_db）",
+                );
+                return;
+            };
+            drop(project);
+            let op = yeban_model::Op::SetParam {
+                target: yeban_model::project::AutomationTarget::DeviceParam {
+                    track_id: canonical_id,
+                    slot_index,
+                    param_index,
+                },
+                old_val,
+                new_val: value,
+            };
+            aether_commit(&ui, &port, vec![op], "aether: 通道条输入增益");
         }
     });
 
@@ -51158,6 +51265,36 @@ mod tests {
         assert_eq!(fader_db_from_text("dB"), None);
         assert_eq!(fader_db_from_text("NaN"), None);
         assert_eq!(fader_db_from_text("inf"), None);
+    }
+
+    /// ⭐ T-FIX-2005675 红对照判据：通道条 trim 数值入口的解析半边。
+    ///
+    /// 入口（宿主 `on_mixer_trim_set` / `trim_db_from_text`）若被删掉，本测试
+    /// **编译即红**；越界必须钳到 DSP 域端点且 `was_clamped=true`（调用方据此
+    /// 告警），非法文本必须 `None`（调用方据此响亮拒绝、⛔ 不静默当 0 dB）。
+    /// ⚠ trim 域 `[-60,+24]` 与推子域 `[-60,+6]` 不同：`+12` 对 trim 是合法值，
+    /// 对推子会被夹到 `+6`。
+    #[test]
+    fn trim_db_from_text_rejects_clamps_and_is_not_fader_domain() {
+        use super::{TRIM_MAX_DB, TRIM_MIN_DB, fader_db_from_text, trim_db_from_text};
+
+        assert_eq!(trim_db_from_text("-6.0"), Some((-6.0, false)));
+        assert_eq!(trim_db_from_text("+3"), Some((3.0, false)));
+        assert_eq!(trim_db_from_text("  -1.5 dB "), Some((-1.5, false)));
+        assert_eq!(trim_db_from_text("0"), Some((0.0, false)));
+        // +12 在 trim 域内合法，但推子会夹到 +6 ⇒ 证明两个值域不同。
+        assert_eq!(trim_db_from_text("12"), Some((12.0, false)));
+        assert_eq!(fader_db_from_text("12"), Some(super::FADER_MAX_DB));
+        // 越界：钳到端点并置告警位（⛔ 不静默）。
+        assert_eq!(trim_db_from_text("-99"), Some((TRIM_MIN_DB, true)));
+        assert_eq!(trim_db_from_text("+99"), Some((TRIM_MAX_DB, true)));
+        // 非法：响亮拒绝（调用方 report_rejected，工程一个字节都不写）。
+        assert_eq!(trim_db_from_text(""), None);
+        assert_eq!(trim_db_from_text("   "), None);
+        assert_eq!(trim_db_from_text("abc"), None);
+        assert_eq!(trim_db_from_text("dB"), None);
+        assert_eq!(trim_db_from_text("NaN"), None);
+        assert_eq!(trim_db_from_text("inf"), None);
     }
 
     /// 判据（混音台的**纯算术**那一半）：声相位移 → `pan` 的映射、夹紧与退化输入。

@@ -1021,6 +1021,9 @@ msgstr "채널 스트립 {}"
 msgid "轨道 {} 声像"
 msgstr "트랙 {} 팬"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "트랙 {} 입력 게인 (trim)"
+
 msgid "轨道色标 {}"
 msgstr "트랙 색상 태그 {}"
 

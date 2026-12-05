@@ -22,6 +22,9 @@ watch master monitoring and loudness. Individual effect parameters are out of sc
 
 Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name (gold border when selected), the pan reading (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the track colour swatch, the automation badge (\texttt{READ} / \texttt{AUTO}, empty when the track has no lane), mute M, solo S, the level meter (peak and RMS with a dBFS readout taken from the engine's live levels), the fader (88 pixels tall, drag vertically, double-click for 0 dB), the dB readout plate, the SFZ sampler path (a text field plus SET / CLR), and the octave override (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader is not at the top: it sits below the meter, with the SFZ path and octave override below it. Console tab 1 and the mixer tab in the lower dock both show these strips and read the same project state.
 
+The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the \texttt{IN:} numeric field on the strip is its read/write entry. It is the very first stage, before the insert chain, multiplying the signal by $10^{dB/20}$ before inserts and fader; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
+
+
 Mix $\to$ Reset Master Fader to 0dB zeroes the master fader in one step — that is a
 shortcut for the master bus and does not touch any track fader. The left inspector (I)
 shows the same channel-strip details for the selected track; it is the same state as
@@ -72,13 +75,14 @@ Reorder the chain with the ↑/↓ buttons on the device card: one click moves a
 \begin{tikzpicture}[node distance=0.8cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
   \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of a] (t) {Input gain (trim)};
+  \node[box, right=of t] (b) {Insert 1};
   \node[box, right=of b] (c) {Insert 2};
   \node[box, right=of c] (d) {Volume / pan};
   \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Signal order: instrument $\to$ inserts (chain order) $\to$ fader/pan $\to$ master bus}
+\caption{Signal order: instrument $\to$ input gain trim (head of chain) $\to$ inserts (chain order) $\to$ fader/pan $\to$ master bus}
 \label{fig:ch07-signal-flow}
 \end{figure}
 

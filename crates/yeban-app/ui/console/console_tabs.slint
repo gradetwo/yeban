@@ -83,6 +83,8 @@ export component ConsoleTabs inherits Rectangle {
     // 都由 `src/host.rs` 单向注入，`MixerConsole` 只按下标取。
     in property <[string]> track-names: [];
     in property <[string]> track-volumes: [];
+    // ⭐ T-FIX-2005675：通道条链首 trim 读数（与 `track-volumes` 同索引，不同域）。
+    in property <[string]> track-trim-db: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
     in property <[float]> track-pan-values: [];
@@ -232,6 +234,8 @@ export component ConsoleTabs inherits Rectangle {
     // 混音台（Tab 2）的**写入面**透传 —— 本组件不解释它们，只把 `MixerConsole` 的
     // 手势 / 点击原样转给 `MainWindow`（宿主侧唯一实现是 `host::wire_mixer_edit`）。
     callback mixer-fader-grab(int, length);
+    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口，原样上抛到 `MainWindow`。
+    callback mixer-trim-set(int, string);
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
     callback mixer-pan-grab(int, length);
@@ -527,6 +531,7 @@ export component ConsoleTabs inherits Rectangle {
         visible: root.active-tab == 1;
         track-names: root.track-names;
         track-volumes: root.track-volumes;
+        track-trim-db: root.track-trim-db;
         track-volume-fractions: root.track-volume-fractions;
         track-pans: root.track-pans;
         track-pan-values: root.track-pan-values;
@@ -573,6 +578,9 @@ export component ConsoleTabs inherits Rectangle {
         // 写入面：三个手势 + 两个开关，全部原样上抛（`MainWindow` 是唯一落点）。
         mixer-fader-grab(index, y) => {
             root.mixer-fader-grab(index, y);
+        }
+        mixer-trim-set(index, text) => {
+            root.mixer-trim-set(index, text);
         }
         mixer-fader-drag(index, y) => {
             root.mixer-fader-drag(index, y);

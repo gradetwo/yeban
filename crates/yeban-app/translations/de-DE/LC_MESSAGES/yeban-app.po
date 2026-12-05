@@ -1021,6 +1021,9 @@ msgstr "Channel-Strip {}"
 msgid "轨道 {} 声像"
 msgstr "Panorama von Spur {}"
 
+msgid "轨道 {} 输入增益 (trim)"
+msgstr "Eingangsverstärkung (trim) von Spur {}"
+
 msgid "轨道色标 {}"
 msgstr "Farbmarkierung von Spur {}"
 
