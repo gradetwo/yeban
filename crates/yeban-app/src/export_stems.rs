@@ -489,6 +489,7 @@ pub fn export_stems_with_progress_cancellable(
             stems::SkipReason::MasterBusTrack => MASTER_BUS_SKIP_REASON,
             stems::SkipReason::NotASourceNode => "notASourceNode",
             stems::SkipReason::EmptyTrack => "emptyTrack",
+            stems::SkipReason::AuxReturnBus => "auxReturnBus",
         };
         skipped_out.push(SkippedLine {
             track_id: skipped.track_id.to_canonical_string(),
