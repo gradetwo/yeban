@@ -1018,3 +1018,24 @@ fn a_smaller_later_block_reuses_the_larger_buffer() {
     pool.warm_buses(&plan, BLOCK);
     assert_eq!(pool.bus_builds(), big, "大缓冲够用 ⇒ 不缩容");
 }
+
+/// T-FIX-2006227：reverb `param1/param2/param4` 直接改变三个旋钮读数，且优先于
+/// `<control> set_ccN` 缺省；`param3` 无对应旋钮；非 reverb 类型不因 paramN 建 DSP。
+#[test]
+fn reverb_paramn_sets_knobs_and_beats_set_cc_defaults() {
+    let plan = prepare(
+        "<control> set_cc0=10 set_cc1=20 set_cc3=30\n\
+         <effect> bus=fx1 type=reverb param1=0.8 param2=0.4 param4=0.6\n\
+         <region> sample=a.wav lokey=60 hikey=60 effect1=100",
+    );
+    let (size, damp, predelay) = plan.bus_effect(0).expect("fx1").tone();
+    assert!((size.expect("param1 -> size") - 0.8).abs() < 1e-6);
+    assert!((damp.expect("param2 -> damp") - 0.4).abs() < 1e-6);
+    assert!((predelay.expect("param4 -> predelay") - 0.6).abs() < 1e-6);
+
+    let non_reverb = prepare(
+        "<effect> bus=fx1 type=chorus param1=0.9\n\
+         <region> sample=a.wav lokey=60 hikey=60 effect1=100",
+    );
+    assert!(non_reverb.bus_effect(0).is_none(), "非 reverb 不建 DSP");
+}

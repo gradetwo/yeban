@@ -1636,9 +1636,9 @@ impl<'a> Parser<'a> {
 
     /// 把 `<effect>` 段里的一个 opcode 写进当前效果器声明。
     ///
-    /// 只认规范表格里的 `bus` / `type` / `param_offset` / `dsp_order` / `effect1`..=`effect4`
-    /// （名字大小写敏感，与其它 opcode 的读取口径一致）；其余 opcode 与全文件口径一致地被
-    /// 忽略（未知 opcode 不报错）。
+    /// 认规范表格里的 `bus` / `type` / `param_offset` / `dsp_order` / `effect1`..=`effect4`，
+    /// 以及本片建模的 `param1`..=`param4`（名字大小写敏感，与其它 opcode 的读取口径一致）；
+    /// 其余 opcode 与全文件口径一致地被忽略（未知 opcode 不报错）。
     ///
     /// [`ParseLimits::max_opcodes_per_header`] 与 `<curve>` 同口径按**行数**计
     /// （效果器声明不进 `BTreeMap`）。错误定位用**段头行**。
@@ -1674,6 +1674,11 @@ impl<'a> Parser<'a> {
                 self.effect.set_dsp_order(parsed as u8);
             }
             _ => {
+                if let Some(number) = param_number(text) {
+                    let parsed = OpcodeValue::new(text, value, line).as_f32()?;
+                    self.effect.set_param(number, parsed);
+                    return Ok(());
+                }
                 let Some(index) = send_index(text) else {
                     // 非规范 opcode（例如 Rapture 的厂商私有 opcode）：记一条
                     // 按名去重的未知 opcode 告警（「默认不能静默」）。
@@ -2340,6 +2345,20 @@ impl<'a> Parser<'a> {
             cc_defaults,
             self.warnings,
         )
+    }
+}
+
+/// 识别 `param1`..=`param4`，返回 1-based 参数编号；其它名字返回 `None`。
+///
+/// 只接受整整一位数字（`param0` / `param5` / `param10` / `param` 都不是本片支持的 opcode）。
+fn param_number(name: &str) -> Option<u8> {
+    let digits = name.strip_prefix("param")?;
+    let [digit] = digits.as_bytes() else {
+        return None;
+    };
+    match *digit {
+        b'1'..=b'4' => Some(*digit - b'0'),
+        _ => None,
     }
 }
 
@@ -4907,5 +4926,20 @@ mod tests {
             rendered.contains(&format!("`{}…`", "1".repeat(96))),
             "{rendered}"
         );
+    }
+    /// T-FIX-2006227：`param1`..`param4` 在 `<effect>` 段里被建模，不再当未知 opcode 静默忽略。
+    #[test]
+    fn effect_paramn_opcodes_are_modeled() {
+        let instrument = parse_text(
+            "<effect> bus=fx1 type=reverb param1=0.8 param2=0.3 param3=0.1 param4=0.6\n\
+             <region> sample=a.wav",
+            &ParseLimits::default(),
+        )
+        .expect("paramN 必须被建模，不是拒载");
+        let effect = instrument.effects().first().expect("一条效果声明");
+        assert_eq!(effect.param(1), Some(0.8));
+        assert_eq!(effect.param(2), Some(0.3));
+        assert_eq!(effect.param(3), Some(0.1));
+        assert_eq!(effect.param(4), Some(0.6));
     }
 }

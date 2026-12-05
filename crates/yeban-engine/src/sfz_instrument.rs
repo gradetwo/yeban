@@ -6922,11 +6922,12 @@ pub struct BusEffect {
     order: u8,
     /// 器件种类（本片恒 `Reverb`）。
     kind: BusKind,
-    /// `room/size`（`<control> set_cc{offset}`，`0..127` 归一到 `0..1`）；`None` ＝ 缺省。
+    /// `room/size`（`param1` 优先，否则 `<control> set_cc{offset}`，`0..127` 归一到 `0..1`）；
+    /// `None` ＝ 缺省。
     size: Option<f32>,
-    /// `damp`（`set_cc{offset+1}`）；`None` ＝ 缺省。
+    /// `damp`（`param2` 优先，否则 `set_cc{offset+1}`）；`None` ＝ 缺省。
     damp: Option<f32>,
-    /// `predelay`（`set_cc{offset+3}`，归一后乘 `0.1 s`）；`None` ＝ 缺省。
+    /// `predelay`（`param4` 优先，否则 `set_cc{offset+3}`，归一后乘 `0.1 s`）；`None` ＝ 缺省。
     predelay: Option<f32>,
     /// 旋钮基址（`param_offset`，已钳到 `u16`）。运行期 CC 热改要读它。
     offset: u16,
@@ -6945,8 +6946,8 @@ impl BusEffect {
         self.kind
     }
 
-    /// 三个可调参数的读数（`(size, damp, predelay)`，`None` ＝ 该参数没被
-    /// `set_ccN` 配过、用固定缺省）。判据读数，不参与实时路径。
+    /// 三个可调参数的读数（`(size, damp, predelay)`，`None` ＝ 既没给 `paramN`
+    /// 也没被 `set_ccN` 配过、用固定缺省）。判据读数，不参与实时路径。
     #[must_use]
     pub const fn tone(&self) -> BusTone {
         (self.size, self.damp, self.predelay)
@@ -7338,7 +7339,10 @@ impl SfzBudgetOverrun {
 /// 1. 只看 `EffectBus::Fx(n)`、`n ∈ 1..=4`：`main` / `aux*` / `midi` 不建 DSP；
 /// 2. `type` 含 `"reverb"`（大小写不敏感）⇒ 支持，其余跳过（装载期已告警）；
 /// 3. 同一总线多条 ⇒ `dsp_order` 最小者胜，同序取先出现者；
-/// 4. ⛔ 不读 `paramN`（未建模 ⇒ 固定缺省参数）。
+/// 4. reverb 的 `param1` / `param2` / `param4` 分别映射到 size / damp / predelay
+///    （`param3` 无对应旋钮）；⛔ 非 reverb 与其它 bus 不因此建 DSP。
+///    **优先级**：`paramN` 是显式初值，胜过 `<control> set_ccN` 的缺省旋钮；
+///    两者都没给才用固定缺省。运行期 CC 热改仍是活的写入面（`BusBank::tune`）。
 fn bus_effects(instrument: &SfzInstrument) -> Result<[Option<BusEffect>; BUS_COUNT], SfzError> {
     instrument.with_instrument(|parsed| {
         let mut buses: [Option<BusEffect>; BUS_COUNT] = [None; BUS_COUNT];
@@ -7360,7 +7364,14 @@ fn bus_effects(instrument: &SfzInstrument) -> Result<[Option<BusEffect>; BUS_COU
                     .cc_default(offset.saturating_add(slot))
                     .map(|value| f32::from(value) / 127.0)
             };
-            let params = (knob(0), knob(1), knob(3));
+            // ⭐ T-FIX-2006227：`paramN` 与 `set_ccN` 同口径（0..1 归一，predelay 再乘 0.1 s），
+            // 显式 `paramN` 优先；未给才回落到 CC 缺省旋钮，两者都无 ⇒ 固定缺省。
+            let explicit = |number: u8| effect.param(number).map(|value| value.clamp(0.0, 1.0));
+            let params = (
+                explicit(1).or_else(|| knob(0)),
+                explicit(2).or_else(|| knob(1)),
+                explicit(4).or_else(|| knob(3)),
+            );
             match buses[index] {
                 Some(existing) if existing.order <= order => {}
                 _ => {

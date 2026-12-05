@@ -54,6 +54,8 @@ pub const MAX_DSP_ORDER: u8 = 14;
 
 /// `<effect>` 段里发送量 opcode 的条数：`effect1` / `effect2` / `effect3` / `effect4`。
 pub const SEND_COUNT: usize = 4;
+/// `param1`..`param4` 的参数槽数。
+const PARAM_COUNT: usize = 4;
 
 /// `<effect>` 的 `bus` opcode：这条 `<effect>` 把信号送往哪条总线。
 ///
@@ -153,8 +155,9 @@ fn numbered(text: &str, prefix: &str) -> Option<u8> {
 
 /// 一条 `<effect>` 段头定义的效果器总线声明。
 ///
-/// 只承载规范表格给出的那几个 opcode；**不含**任何 DSP、也不含效果器参数
-/// （参数由 ARIA 的 `param_offset` + `set_ccN` 在 `<control>` 段里配置，本 crate 不读）。
+/// 承载规范表格给出的 opcode，以及 ARIA 的 `param1`..`param4`（效果器参数显式初值）。
+/// **不含**任何 DSP：参数如何落到具体器件由消费方（yeban-engine）决定；
+/// `param_offset` + `set_ccN` 仍是运行期热改旋钮的另一条通路。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Effect<'a> {
     bus: EffectBus,
@@ -162,6 +165,8 @@ pub struct Effect<'a> {
     type_name: Option<Cow<'a, str>>,
     param_offset: Option<i64>,
     dsp_order: Option<u8>,
+    /// `param1`..`param4` 的显式初值（下标 0..3，规范外的弧数值不钳位）。
+    params: [Option<f32>; PARAM_COUNT],
     sends: [f32; SEND_COUNT],
 }
 
@@ -191,6 +196,15 @@ impl<'a> Effect<'a> {
     #[must_use]
     pub fn param_offset(&self) -> Option<i64> {
         self.param_offset
+    }
+
+    /// 第 `number` 个效果器参数（`param1`..`param4`，`number` 取 1..=4）；
+    /// 未给出或编号越界为 `None`。⛔ 不替消费方解释参数的物理含义。
+    #[must_use]
+    pub fn param(&self, number: u8) -> Option<f32> {
+        usize::from(number)
+            .checked_sub(1)
+            .and_then(|i| self.params.get(i).copied().flatten())
     }
 
     /// `dsp_order`：Rapture DSP 块的信号流类型（规范范围 `0` 到 `14`）；未给出为 `None`。
@@ -223,6 +237,7 @@ pub(crate) struct EffectBuilder<'a> {
     type_name: Option<Cow<'a, str>>,
     param_offset: Option<i64>,
     dsp_order: Option<u8>,
+    params: [Option<f32>; PARAM_COUNT],
     sends: [Option<f32>; SEND_COUNT],
 }
 
@@ -235,6 +250,7 @@ impl<'a> EffectBuilder<'a> {
             type_name: None,
             param_offset: None,
             dsp_order: None,
+            params: [None; PARAM_COUNT],
             sends: [None; SEND_COUNT],
         }
     }
@@ -260,6 +276,16 @@ impl<'a> EffectBuilder<'a> {
         self.dsp_order = Some(value);
     }
 
+    /// 记录 `paramN`（`number` 取 1..=4，越界忽略：调用方只喂 1..=4）。
+    pub(crate) fn set_param(&mut self, number: u8, value: f32) {
+        if let Some(slot) = usize::from(number)
+            .checked_sub(1)
+            .and_then(|index| self.params.get_mut(index))
+        {
+            *slot = Some(value);
+        }
+    }
+
     /// 记录第 `index` 个发送量（`index >= SEND_COUNT` 时忽略：调用方只喂 1..=4）。
     pub(crate) fn set_send(&mut self, index: usize, value: f32) {
         if let Some(slot) = self.sends.get_mut(index) {
@@ -277,6 +303,7 @@ impl<'a> EffectBuilder<'a> {
             || self.type_name.is_some()
             || self.param_offset.is_some()
             || self.dsp_order.is_some()
+            || self.params.iter().any(Option::is_some)
             || self.sends.iter().any(Option::is_some)
     }
 
@@ -288,6 +315,7 @@ impl<'a> EffectBuilder<'a> {
             type_name: self.type_name,
             param_offset: self.param_offset,
             dsp_order: self.dsp_order,
+            params: self.params,
             sends: self.sends.map(|slot| slot.unwrap_or(0.0)),
         }
     }
@@ -540,5 +568,18 @@ mod tests {
         let effect = builder.build();
         assert_eq!(effect.sends(), &[0.0, 0.0, 0.0, 0.0]);
         assert_eq!(effect.send(SEND_COUNT), None);
+    }
+    /// T-FIX-2006227：`param1`..`param4` 逐槽建模，越界编号返回 `None`。
+    #[test]
+    fn params_are_modeled_per_slot() {
+        let mut builder = EffectBuilder::new();
+        builder.set_param(1, 0.8);
+        builder.set_param(4, 0.6);
+        let effect = builder.build();
+        assert_eq!(effect.param(1), Some(0.8));
+        assert_eq!(effect.param(2), None);
+        assert_eq!(effect.param(4), Some(0.6));
+        assert_eq!(effect.param(0), None, "编号 0 不是合法 paramN");
+        assert_eq!(effect.param(5), None, "编号 5 不是合法 paramN");
     }
 }
