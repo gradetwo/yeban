@@ -3429,6 +3429,15 @@ msgstr "Fade out 1 bar"
 msgid "移除淡入淡出"
 msgstr "Remove fades"
 
+msgid "分轨目标文件已存在"
+msgstr "Stem target files already exist"
+
+msgid "以下分轨文件已存在，确认覆盖？"
+msgstr "The following stem files already exist. Overwrite?"
+
+msgid "确认覆盖"
+msgstr "Overwrite"
+
 msgid "整轨快照"
 msgstr "Whole-track snapshot"
 

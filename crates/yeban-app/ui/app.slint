@@ -290,6 +290,10 @@ export component MainWindow inherits Window {
     in-out property <bool> experimental-als-export-available: false;
     // ⭐ T-FIX-2003176：分轨导出在途态（宿主唯一写入；顶栏据此切 STOP）。
     in-out property <bool> export-stems-exporting: false;
+    in-out property <bool> export-stems-overwrite-prompt: false;
+    in-out property <string> export-stems-overwrite-files: "";
+    callback confirm-export-stems-overwrite();
+    callback cancel-export-stems-overwrite();
     in-out property <bool> experimental-logic-export-available: false;
 
     // Transport & Playback State
@@ -4181,6 +4185,42 @@ export component MainWindow inherits Window {
         // T-FIX-131：`if` 门控改为 `visible:` 门控 —— `if` 内声明的 id 在组件
         // 作用域不可见，focus-* 函数无法引用；`visible: false` 的元素不入运行树、
         // 不画像素（与 `if` 等价），且弹窗为绝对定位，不占布局空间。
+        if root.export-stems-overwrite-prompt : Rectangle {
+            z: 3;
+            accessible-role: region;
+            accessible-id: "export-stems-overwrite-dialog";
+            accessible-label: @tr("分轨目标文件已存在");
+            background: Tokens.mask-black.with-alpha(0.65);
+            Rectangle {
+                width: Math.max(Tokens.modal-inset, Math.min(500px, parent.width - 2 * Tokens.modal-inset));
+                height: 180px;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                background: Tokens.bg-panel; border-radius: Tokens.radius-lg;
+                border-width: 1px; border-color: Tokens.gold;
+                VerticalLayout {
+                    padding: 16px; spacing: 8px;
+                    Text { text: @tr("以下分轨文件已存在，确认覆盖？"); font-size: 12px; }
+                    Text { text: root.export-stems-overwrite-files; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        TouchArea {
+                            accessible-role: button; accessible-id: "export-stems-overwrite-confirm";
+                            accessible-label: @tr("确认覆盖");
+                            width: 90px; height: 28px;
+                            clicked => { root.confirm-export-stems-overwrite(); }
+                            Rectangle { background: Tokens.bg-lane2; Text { text: @tr("确认覆盖"); } }
+                        }
+                        TouchArea {
+                            accessible-role: button; accessible-id: "export-stems-overwrite-cancel";
+                            accessible-label: @tr("取消");
+                            width: 90px; height: 28px;
+                            clicked => { root.cancel-export-stems-overwrite(); }
+                            Rectangle { background: Tokens.bg-lane2; Text { text: @tr("取消"); } }
+                        }
+                    }
+                }
+            }
+        }
         export-wav-dialog := ExportWavDialog {
             visible: root.export-wav-open;
             z: 9600;

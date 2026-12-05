@@ -3429,6 +3429,15 @@ msgstr "Fundido de salida 1 compás"
 msgid "移除淡入淡出"
 msgstr "Quitar fundidos"
 
+msgid "分轨目标文件已存在"
+msgstr "Los archivos de destino de stems ya existen"
+
+msgid "以下分轨文件已存在，确认覆盖？"
+msgstr "Los siguientes archivos de stems ya existen. ¿Sobrescribir?"
+
+msgid "确认覆盖"
+msgstr "Sobrescribir"
+
 msgid "整轨快照"
 msgstr "Instantánea de pista completa"
 

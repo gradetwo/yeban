@@ -16159,6 +16159,29 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     // ⭐ T-FIX-889：「按选区设循环」也要一份投影与撤销端口 —— 必须在这里克隆：
     // `on_clip_select` 的闭包会把 `view` 整个 move 走，后面再 `view.clone()` 编不过。
     let view_for_loop = view.clone();
+    {
+        let weak = ui.as_weak();
+        ui.on_confirm_export_stems_overwrite(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_export_stems_overwrite_prompt(false);
+            if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
+                for path in slot.drain(..) {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+            STEMS_OVERWRITE_CONFIRMED.store(true, std::sync::atomic::Ordering::SeqCst);
+            ui.invoke_command_execute("export-stems".into());
+        });
+        let weak = ui.as_weak();
+        ui.on_cancel_export_stems_overwrite(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_export_stems_overwrite_prompt(false);
+            if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
+                slot.clear();
+            }
+            ui.set_export_stems_exporting(false);
+        });
+    }
     let undo_for_loop = undo.clone();
     let view_for_marquee = view.clone();
     let undo_for_marker = undo.clone();
@@ -26924,6 +26947,11 @@ static STEMS_EXPORT_CANCEL: std::sync::Mutex<
 /// ⭐ T-FIX-2003176：分轨导出专用 worker 句柄。⛔ 不与 WAV 共用一个槽：
 /// `PENDING_EXPORT_WORKER` 只留一个位置，并发导出时会被互相覆盖，退出时
 /// 无法确定 join 的是哪一批。这里单独存，取消/退出都能精确等到本批 worker。
+static STEMS_OVERWRITE_CONFIRMED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static STEMS_OVERWRITE_TARGETS: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
+
 static STEMS_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
     std::sync::Mutex::new(None);
 
@@ -56896,6 +56924,31 @@ pub fn wire_aether_actions(
                     // T-FIX-2005214：GUI 入口先选目标目录（无对话框装配沿用固定目录）。
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
+                        if !STEMS_OVERWRITE_CONFIRMED.load(std::sync::atomic::Ordering::SeqCst) {
+                            let existing = port.try_project().map_or_else(Vec::new, |project| {
+                                crate::export_stems::existing_target_files(
+                                    &project,
+                                    &stems_output_dir(),
+                                )
+                            });
+                            if let crate::export_stems::OverwriteDecision::NeedConfirm(files) =
+                                crate::export_stems::overwrite_decision(&existing, false)
+                            {
+                                if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
+                                    *slot = files.clone();
+                                }
+                                ui.set_export_stems_overwrite_files(
+                                    files
+                                        .iter()
+                                        .map(|p| p.display().to_string())
+                                        .collect::<Vec<_>>()
+                                        .join("\n")
+                                        .into(),
+                                );
+                                ui.set_export_stems_overwrite_prompt(true);
+                                return;
+                            }
+                        }
                         // ⭐ T-FIX-2005080：成功终局的 `module_trace` 要墙钟读数 ——
                         // 入口现取（与 export-wav 臂同款），经工作线程带进回 UI 闭包。
                         let started = std::time::Instant::now();

@@ -3429,6 +3429,15 @@ msgstr "Fondu de sortie 1 mesure"
 msgid "移除淡入淡出"
 msgstr "Supprimer les fondus"
 
+msgid "分轨目标文件已存在"
+msgstr "Les fichiers de destination des stems existent déjà"
+
+msgid "以下分轨文件已存在，确认覆盖？"
+msgstr "Les fichiers de stems suivants existent déjà. Écraser ?"
+
+msgid "确认覆盖"
+msgstr "Écraser"
+
 msgid "整轨快照"
 msgstr "Instantané de piste complète"
 

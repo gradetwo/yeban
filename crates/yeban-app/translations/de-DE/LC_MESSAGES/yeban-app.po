@@ -3429,6 +3429,15 @@ msgstr "1 Takt ausblenden"
 msgid "移除淡入淡出"
 msgstr "Fades entfernen"
 
+msgid "分轨目标文件已存在"
+msgstr "Stem-Zieldateien existieren bereits"
+
+msgid "以下分轨文件已存在，确认覆盖？"
+msgstr "Die folgenden Stem-Dateien existieren bereits. Überschreiben?"
+
+msgid "确认覆盖"
+msgstr "Überschreiben"
+
 msgid "整轨快照"
 msgstr "Gesamter-Track-Snapshot"
 

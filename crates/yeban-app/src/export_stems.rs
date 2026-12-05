@@ -259,6 +259,56 @@ pub enum ExportStemsError {
     Fault(Box<Fault>),
 }
 
+/// T-FIX-2005915：列出本次会写到的既有目标文件（非 master 轨序）。
+#[must_use]
+pub fn existing_target_files(
+    project: &YebanProjectV1,
+    out_dir: &std::path::Path,
+) -> Vec<std::path::PathBuf> {
+    let count = project.tracks.len();
+    project
+        .tracks
+        .values()
+        .filter(|track| track.kind != yeban_model::TrackKind::Master)
+        .enumerate()
+        .map(|(index, track)| {
+            out_dir.join(yeban_mcp::domain::stems::stem_file_name(
+                index + 1,
+                count,
+                &track.name,
+            ))
+        })
+        .filter(|path| path.exists())
+        .collect()
+}
+
+/// T-FIX-2005915：同名覆盖三态判定（纯函数判据）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OverwriteDecision {
+    /// 没有既有目标（或用户已确认）⇒ 直接导出。
+    Proceed,
+    /// 有既有目标且未确认 ⇒ 弹确认框并列出这些文件。
+    NeedConfirm(Vec<std::path::PathBuf>),
+    /// 用户取消 ⇒ 一个文件都不写。
+    Cancel,
+}
+
+/// 决策：既有目标为空或已确认则 Proceed，否则 NeedConfirm。
+#[must_use]
+pub fn overwrite_decision(existing: &[std::path::PathBuf], confirmed: bool) -> OverwriteDecision {
+    if existing.is_empty() || confirmed {
+        OverwriteDecision::Proceed
+    } else {
+        OverwriteDecision::NeedConfirm(existing.to_vec())
+    }
+}
+
+/// T-FIX-2005915：通用写失败人话原因点名文件。
+#[must_use]
+pub fn failure_with_path(reason: &str, path: &std::path::Path) -> String {
+    format!("{reason}（文件：{}）", path.display())
+}
+
 /// 落点冲突的**结构化读点**（T-FIX-2005079）。
 ///
 /// 后端 `stems::collisions_fault` 一直在 `CONFLICT` 的 `data` 里带
@@ -654,5 +704,31 @@ mod tests {
             toast, "[导出] 分轨完成：0 条（跳过 0）→ /tmp/stems-out",
             "零警告时 toast 必须逐字沿用旧文案"
         );
+    }
+}
+
+#[cfg(test)]
+mod overwrite_criteria_tests {
+    use super::*;
+    #[test]
+    fn no_existing_target_proceeds() {
+        assert_eq!(overwrite_decision(&[], false), OverwriteDecision::Proceed);
+    }
+    #[test]
+    fn existing_target_confirm_then_proceed() {
+        let f = vec![std::path::PathBuf::from("out/0001.Lead.wav")];
+        assert_eq!(
+            overwrite_decision(&f, false),
+            OverwriteDecision::NeedConfirm(f.clone())
+        );
+        assert_eq!(overwrite_decision(&f, true), OverwriteDecision::Proceed);
+    }
+    #[test]
+    fn generic_write_failure_names_file() {
+        let m = failure_with_path(
+            "落盘失败：磁盘已满",
+            std::path::Path::new("out/0002.Drums.wav"),
+        );
+        assert!(m.contains("落盘失败：磁盘已满") && m.contains("0002.Drums.wav"));
     }
 }

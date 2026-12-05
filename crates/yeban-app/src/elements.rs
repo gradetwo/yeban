@@ -540,6 +540,28 @@ impl ElementRegistry {
             "导出分轨 (Stems)...",
             false,
         );
+        // ⭐ T-FIX-2005915：分轨同名覆盖确认层三个可寻址落点。
+        registry.add(
+            "export-stems-overwrite-dialog",
+            ElementKind::Region,
+            "app.slint",
+            "分轨目标文件已存在，确认覆盖层",
+            false,
+        );
+        registry.add(
+            "export-stems-overwrite-confirm",
+            ElementKind::Button,
+            "app.slint",
+            "确认覆盖分轨目标文件",
+            false,
+        );
+        registry.add(
+            "export-stems-overwrite-cancel",
+            ElementKind::Button,
+            "app.slint",
+            "取消覆盖分轨目标文件",
+            false,
+        );
         // ⭐ T-FIX-2001986：从 known-absent 升级为在场登记。活顶栏 TEMPO 单击进入
         // 编辑态，`bpm-input` 是真 TextInput（`text <=> bpm-draft`，回车交宿主提交）。
         registry.add(
