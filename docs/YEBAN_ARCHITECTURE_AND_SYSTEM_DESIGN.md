@@ -89,7 +89,7 @@
 |             │ (提交用户编辑 Op)                              │ (提交 AI 生成 Op)                           |
 |             ▼                                              │                                             |
 |  [线程 3: 内嵌活会话 MCP 服务 (yeban-mcp 嵌入模式)] ─────────┘                                             |
-|  - 仅绑定 127.0.0.1 (动态端口或配置端口，默认 9316)                                                         |
+|  - 仅绑定 127.0.0.1 (动态端口 0，绑定后回读）                                                              |
 |  - 启动生成随机 Token 鉴权文件 (~/.yeban/session.token)，提供 Streamable HTTP / WebSocket 传输              |
 |  - AI Agent attach 当前活会话，调用意图工具直接作用于当前工程内存，即刻触发 UI 局部重绘与音频热更新          |
 |                                                                                                          |
@@ -116,7 +116,7 @@
   为杜绝主 DAW 进程与独立 CLI 进程同时写入同一个工程导致文件损坏，工程采用双模锁机制：
   1. **原子创建与排他争用**：创建 `.yeban.lock` 必须使用原子创建标志（Unix `O_CREAT | O_EXCL`，Windows `CREATE_NEW`），杜绝检查与创建之间的竞态条件（TOCTOU）。
   2. **操作系统级建议文件锁**：打开锁文件句柄后，立即施加操作系统文件锁：
-     - Unix 平台：调用 `fcntl(fd, F_SETLK, &fl)`，排他写加 `F_WRLCK`，共享读加 `F_RDLCK`。
+     - Unix 平台：调用 `flock(fd, LOCK_EX | LOCK_NB)`（`std::fs::File::try_lock`），排他写加 `LOCK_EX`，共享读加 `LOCK_SH`。（实现注：规范原要求 `fcntl(F_SETLK)`，实现改用 `flock`——`fcntl` 同进程 fd 不互相冲突，拦不住同进程争用；偏差登记见 `crates/yeban-mcp/src/domain/lock.rs`「与规范的偏差」。）
      - Windows 平台：调用 `LockFileEx`，排他写指定 `LOCKFILE_EXCLUSIVE_LOCK`。
   3. **双模式支持**：
      - `SHARED_READ`：离线分析、批处理导出、多 Agent 并行只读审查允许多个只读锁共存。
@@ -133,9 +133,9 @@
      }
      ```
   5. **心跳与陈旧锁抢占 (Heartbeat & Stale Detection)**：
-     - 持有者每 3 秒刷新一次 `last_heartbeat`。
-     - 尝试开锁进程若检测到锁已存在且 `last_heartbeat` 距当前时间 < 15 秒，且对应 PID 仍处于活跃状态（Unix 发送 `kill(pid, 0)`，Windows 调用 `OpenProcess`），则**强行拒绝打开并报错**。
-     - 若 `last_heartbeat` 超过 15 秒或 PID 已不存在（判定为系统宕机或进程 SIGKILL 遗留陈旧锁），允许 UI 提示制作人接管，或由 CLI 参数 `--force-unlock` 安全夺取锁并记录审计日志。
+     - 持有者每 3 秒刷新一次 `last_heartbeat`；该字段只是写给人看的诊断信息，**不参与任何判定**。
+     - 锁被持有 ⇒ 一律返回 `PROJECT_LOCKED`，无论心跳多陈旧；锁未被持有 ⇒ 一律可接管（残留锁文件自动可接管），无论锁文件里写着多新鲜的心跳。判定依据是操作系统建议锁本身是否被持有（内核在进程死亡时释放 `flock`，故「建议锁被持有」是「持有者活着」的充分证据），不是心跳年龄或 `kill(pid, 0)` 探测。
+     - 不存在基于心跳的抢占，也不存在 `--force-unlock`：接管是隐式的——拿到 `flock` 即接管。`STALE_HEARTBEAT_SECS`（15 秒）只出现在 `PROJECT_LOCKED` 的诊断载荷中，供 UI 提示「持有者可能已卡死」，不改变判定。本收窄登记为 pending P2（见 `crates/yeban-mcp/src/domain/lock.rs`「心跳与陈旧阈值」）。
 
 ### 0.3 UI 表现层与 Rust 音频引擎深度解耦
 
@@ -183,7 +183,7 @@
 ### 1.1 为什么选择 Slint 构筑专业 DAW 界面
 - **[ARCH-UI-001] 保留模式（Retained Mode）与局部脏矩形渲染**：不同于即时模式（Immediate Mode，如 egui）每帧强制全屏重绘导致的巨大 CPU 浪费，Slint 仅在响应式属性（Properties）发生变动时触发受影响区域重绘，静态界面下 CPU 占用接近 0%；
 - **原生机器码直编**：`.slint` 声明式布局直接通过 `slint-build` 静态编译为 Rust 结构体与原生绘制指令，无脚本引擎开销；
-- **硬件加速图形流水线**：底层接入 FemtoVG / Skia / OpenGL 硬件渲染后端，完美支持高刷新率（120 FPS+）显示器与高分屏（Retina / 4K）DPR 缩放。
+- **硬件加速图形流水线**：底层接入 FemtoVG / OpenGL 硬件渲染后端，完美支持高刷新率（120 FPS+）显示器与高分屏（Retina / 4K）DPR 缩放。
 
 ### 1.2 界面主线程与音频管线无锁解耦模型
 
@@ -220,14 +220,14 @@
 为支持 AI Agent 自动化开发、CI/CD 自动化验证与无窗口服务器渲染，系统提供多层次的无头运行与测试集成：
 
 1. **[ARCH-UI-003] 环境与 Feature 配置**：
-   - 编译期按需激活：`--features "ui-test-port,slint/renderer-skia"`（针对 `yeban-app`，避免污染全 workspace）；
+   - 编译期按需激活：`--features "ui-test-port"`（针对 `yeban-app`，避免污染全 workspace）；`slint/renderer-skia` 未启用（见 `crates/yeban-app/Cargo.toml` 注释）；
    - 运行期无头配置：
      ```bash
      SLINT_BACKEND=headless \
-     YEBAN_UI_TEST_PORT=9315 \
      cargo test -p yeban-app --features ui-test-port
      ```
-   - 支持通过 Skia 软件后端在内存离屏 Framebuffer 渲染高保真截图供视觉断言。
+   - UI 测试端口不设固定值：由系统动态分配（端口 0），绑定后回读实际端口；`YEBAN_UI_TEST_PORT` 无实现对应。
+   - 支持通过 Slint SoftwareRenderer（`renderer-software`，无头兜底）在内存离屏 Framebuffer 渲染高保真截图供视觉断言。
 
 2. **[ARCH-UI-004] UI 元素树内省协议与默认安全隔离**：
    - **安全绑定铁律**：UI 内省与事件模拟接口**默认关闭**；启用时**仅绑定 `127.0.0.1` 本地回环地址**，绝对禁止监听 `0.0.0.0`；
@@ -737,7 +737,7 @@ pub struct Commit {
 |       [AI Coding / Composing Agent (如 Antigravity / Claude Code / Cursor)]              |
 |                             │                                   │                       |
 |                             │ 1. 意图编曲与参数操作              │ 3. 视觉审查与事件注入 |
-|                             │ (HTTP JSON-RPC :9316)             │ (HTTP JSON-RPC :9315) |
+|                             │ (JSON-RPC :动态端口)               │ (JSON-RPC :动态端口) |
 |                             ▼                                   ▼                       |
 |              +-----------------------------+     +-----------------------------+        |
 |              |    领域 MCP: yeban-mcp      |     | UI 测试适配: yeban-ui-mcp   |        |
@@ -759,7 +759,7 @@ pub struct Commit {
 #### 双 MCP 自动化自测工作流：
 1. **意图注入 (Step 1)** ：AI Agent 通过 HTTP JSON-RPC 调用内嵌 `yeban-mcp` 的 `yeban_propose_section`，向工程数据核心提交 16 小节钢琴伴奏；
 2. **状态投影与局部重绘 (Step 2)** ：`yeban-model` 变更通知 Slint UI（以 `SLINT_BACKEND=headless` 或自定义离屏平台运行），主界面在内存 Framebuffer 触发局部脏矩形更新；
-3. **视觉布局内省与无头截图 (Step 3)** ：AI Agent 通过 HTTP 访问自研 UI 测试适配层（端口 `9315`），拉取钢琴卷帘的元素树 JSON，核验音符方块的位置与数量；随后调用截图接口获取 Framebuffer PNG 图像；
+3. **视觉布局内省与无头截图 (Step 3)** ：AI Agent 通过 HTTP 访问自研 UI 测试适配层（端口由系统动态分配，绑定后回读），拉取钢琴卷帘的元素树 JSON，核验音符方块的位置与数量；随后调用截图接口获取 Framebuffer PNG 图像；
 4. **自主断言与修复闭环 (Step 4)** ：AI 视觉模型比对截图，若发现音符方块渲染重叠或边框截断，Agent 立即通过修改 Slint 代码或调用 `yeban_edit_notes` 修正，无需物理显示器介入即可在 CI/CD 中完成端到端自测验收。
 
 ---
@@ -783,7 +783,7 @@ yeban/
 │
 └── crates/
     ├── yeban-app/                  # Slint GUI 主程序与桌面窗口宿主 (内嵌 yeban-mcp HTTP 服务)
-    │   ├── Cargo.toml              # features = ["ui-test-port", "slint/renderer-skia"]
+    │   ├── Cargo.toml              # features = ["ui-test-port"]
     │   ├── ui/                     # .slint 声明式矢量界面定义文件 (源码随发布包分发)
     │   │   ├── app.slint           # 主窗口网格与多标签导轨
     │   │   ├── transport_bar.slint # 走带控制器与时间码显示（`transport.slint` 已不在活树中，改动无效）
