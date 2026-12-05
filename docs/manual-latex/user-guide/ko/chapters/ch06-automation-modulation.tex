@@ -66,7 +66,7 @@ Yeban의 모델은 네 가지 오토메이션 쓰기 모드를 정의합니다. 
 \begin{description}
   \item[Off] 기본값입니다. 재생 중에는 아무것도 쓰지 않으며, 파라미터를 손으로 바꿔도 커브는 바뀌지 않습니다.
   \item[Write] 모델에는 이 모드가 있지만, 현재 GUI에서는 Off와 Touch 사이에서만 전환됩니다. 오래된 프로젝트에서 읽어온 Write 모드는 실제 동작이 없으며 Touch로 처리됩니다.
-  \item[Touch] 파라미터를 실제로 만지고 있는 동안에만 씁니다. 손을 떼면 즉시 멈춥니다. 한 번만 살짝 바로잡을 때 좋습니다.
+  \item[Touch] 손을 떼는 순간 재생 헤드 위치에 점 하나(틱, 값)를 씁니다. 이미 있는 레인이 있어야 하고, 쓰기 모드가 Off가 아니어야 하며, 재생 중이어야 합니다. 한 번만 살짝 바로잡을 때 좋습니다.
   \item[Latch] Write와 같습니다. 모델에는 이 모드가 있지만, 현재 GUI에서는 제공되지 않습니다. 오래된 프로젝트에서 읽어온 Latch 모드는 실제 동작이 없으며 Touch로 처리됩니다.
 \end{description}
 
@@ -97,31 +97,31 @@ Off의 예외가 하나 있습니다. 트랙의 볼륨 페이더를 움직이면
 \subsection{실제 LFO 경계}
 
 Yeban의 DSP 코어는 \textbf{글로벌 LFO}(저주파 발진기)를 실제로 구현합니다. 모든
-보이스가 공유하고 블록 단위로 평가되며 파형을 고를 수 있습니다. 그리고 이 LFO는 신시사이저의 모듈레이션 입력에 \textbf{이미 연결되어 있습니다}. 네 가지 디바이스 파라미터로 제어합니다. \texttt{lfo\_wave}(파형), \texttt{lfo\_rate\_hz}(속도, 기본값 5.0\,Hz), \texttt{lfo\_depth}(깊이, 기본값 0.0, 즉 꺼짐), \texttt{lfo\_target}(대상)입니다. 대상은 세 가지입니다. \texttt{Pitch}(비브라토, 깊이 단위는 센트, 0--1200), \texttt{Amplitude}(트레몰로), \texttt{Cutoff}(필터 와블)이며, 깊이가 0보다 큰 동안 LFO가 동작합니다. GUI에는 전용 LFO 노브가 없습니다. 이 네 가지 디바이스 파라미터를 설정하세요.
+보이스가 공유하고 블록 단위로 평가되며 파형을 고를 수 있습니다. 그리고 이 LFO는 신시사이저의 모듈레이션 입력에 \textbf{이미 연결되어 있습니다}. 네 가지 값으로 제어합니다. 디바이스 파라미터 패널로는 이 네 가지 키에 닿을 수 없습니다. \texttt{lfo\_wave}(파형), \texttt{lfo\_rate\_hz}(속도, 기본값 5.0\,Hz), \texttt{lfo\_depth}(깊이, 기본값 0.0, 즉 꺼짐), \texttt{lfo\_target}(대상)입니다. 대상은 세 가지입니다. \texttt{Pitch}(비브라토, 깊이 단위는 센트, 0--1200), \texttt{Amplitude}(트레몰로), \texttt{Cutoff}(필터 와블)이며, 깊이가 0보다 큰 동안 LFO가 동작합니다. GUI에는 전용 LFO 노브가 없습니다. 프로젝트 JSON의 디바이스 음색 키나 이 키들을 담은 프리셋으로 설정하세요.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
-  \node[box] (a) {Pick target};
-  \node[box, right=of a] (b) {Pick write mode};
-  \node[box, right=of b] (c) {Draw / record};
-  \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: 디바이스 파라미터로 연결됨};
+  \node[box] (a) {목표 선택};
+  \node[box, right=of a] (b) {쓰기 모드 선택};
+  \node[box, right=of b] (c) {곡선 그리기/녹음};
+  \node[box, right=of c] (d) {재생이 파라미터 구동};
+  \node[box, below=of c] (e) {LFO: JSON 음색 키로 연결됨};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{오토메이션 흐름과 LFO 경계: 실선은 사용 가능한 경로. LFO는 디바이스 파라미터를 통해 연결되며 전용 노브는 없습니다}
+\caption{오토메이션 흐름과 LFO 경계: 실선은 사용 가능한 경로. LFO는 프로젝트 JSON 음색 키를 통해 연결되며 전용 노브는 없습니다}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-그래서 이 장에서는 비브라토와 필터 스윕을 디바이스 파라미터로 사용 가능한 기능으로 설명합니다. GUI에는 전용 LFO 노브가 없습니다. 모듈레이션을 켜려면 디바이스의 \texttt{lfo\_depth} 등 파라미터를 설정하세요. 컨트롤을 놓친 것이 아닙니다.
+그래서 이 장에서는 비브라토와 필터 스윕을 프로젝트 JSON 음색 키로 사용 가능한 기능으로 설명합니다. GUI에는 전용 LFO 노브가 없으며, 디바이스 파라미터 패널로는 이 키들에 닿을 수 없습니다. 모듈레이션을 켜려면 프로젝트 JSON의 \texttt{lfo\_depth} 등 음색 키나 이 키들을 담은 프리셋을 설정하세요. 컨트롤을 놓친 것이 아닙니다.
 
 \section{도움말 주제 매핑}
 
 \begin{table}[htbp]
 \centering
-\caption{이 장의 절 $\to$ 앱 내 도움말 앵커}
+\caption{이 장의 절 $\to$ 도움말 주제(앱 외부)}
 \label{tab:ch06-help}
 \begin{tabular}{ll}
 \hline
@@ -136,6 +136,6 @@ LFO 경계 & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{이 장을 마친 뒤 할 수 있는 것} 오토메이션 커브를 표시하고 편집할 수 있고, Off/Write/Touch/Latch를 설명할 수 있으며, LFO가 신시사이저에 연결되어 디바이스 파라미터(\texttt{lfo\_depth} 등)로 제어된다는 것을 알게 됩니다.
+\paragraph{이 장을 마친 뒤 할 수 있는 것} 오토메이션 커브를 표시하고 편집할 수 있고, Off/Write/Touch/Latch를 설명할 수 있으며, LFO가 신시사이저에 연결되어 프로젝트 JSON 음색 키(\texttt{lfo\_depth} 등)나 프리셋으로 제어된다는 것을 알게 됩니다.
 
-\paragraph{실습해 보기} 트랙에서 오토메이션 레인을 펼치고 볼륨 파라미터를 고른 뒤, 재생하면서 Touch 모드로 볼륨을 살짝 움직여 만진 구간만 쓰였는지 확인하세요. 다시 Off로 바꾼 뒤 정점을 손으로 드래그하고 귀로 비교하세요. 마지막으로 디바이스의 \texttt{lfo\_depth}를 0보다 크게 하고 대상을 Pitch로 해서 비브라토가 나오는지 확인하세요(GUI에는 전용 LFO 노브가 없습니다).
+\paragraph{실습해 보기} 트랙에서 오토메이션 레인을 펼치고 볼륨 파라미터를 고른 뒤, 재생하면서 Touch 모드로 볼륨을 살짝 움직인 뒤 손을 떼면 점 하나만 쓰이는지 확인하세요(구간이 아니라, 손을 뗀 순간의 점입니다). 레인이 이미 있어야 하고 쓰기 모드가 Off가 아니어야 합니다. 다시 Off로 바꾼 뒤 정점을 손으로 드래그하고 귀로 비교하세요. 마지막으로 프로젝트 JSON의 \texttt{lfo\_depth}를 0보다 크게 하고 대상을 Pitch로 해서 비브라토가 나오는지 확인하세요(GUI에는 전용 LFO 노브가 없으며 디바이스 파라미터 패널로는 이 키에 닿을 수 없습니다).

@@ -72,7 +72,7 @@ curvas que você não pretendia:
 \begin{description}
   \item[Desativado] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
   \item[Escrita] O modelo define este modo, mas a interface só alterna entre Desativado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque.
-  \item[Toque] Escreve apenas enquanto você está tocando fisicamente o parâmetro; soltar para imediatamente. Bom para um único ajuste corretivo.
+  \item[Toque] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desativado e reprodução em andamento. Bom para um único ajuste corretivo.
   \item[Retenção] Como Escrita: o modelo define este modo, mas a interface não o oferece; um modo Retenção lido de um projeto antigo não tem comportamento real e é tratado como Toque.
 \end{description}
 
@@ -103,31 +103,31 @@ Uma pista de automação se vincula a um parâmetro específico em uma faixa esp
 \subsection{O limite real do LFO}
 
 O núcleo DSP do Yeban implementa um \textbf{LFO global} (oscilador de baixa frequência): um
-só compartilhado por todas as vozes, avaliado por bloco, com formas de onda selecionáveis; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro parâmetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo) e \texttt{Cutoff} (varredura de filtro); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI — ajuste esses quatro parâmetros de dispositivo.
+só compartilhado por todas as vozes, avaliado por bloco, com formas de onda selecionáveis; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro valores: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo) e \texttt{Cutoff} (varredura de filtro); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — ajuste-as nas chaves de timbre do dispositivo no JSON do projeto ou em um preset que as contenha.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
-  \node[box] (a) {Pick target};
-  \node[box, right=of a] (b) {Pick write mode};
-  \node[box, right=of b] (c) {Draw / record};
-  \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: conectado via parâmetros};
+  \node[box] (a) {Escolher o alvo};
+  \node[box, right=of a] (b) {Escolher o modo de escrita};
+  \node[box, right=of b] (c) {Desenhar / gravar};
+  \node[box, right=of c] (d) {A reprodução move o parâmetro};
+  \node[box, below=of c] (e) {LFO: conectado via chaves de timbre};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Fluxo de automação e o limite do LFO: sólido = caminho disponível; o LFO é alcançado através dos parâmetros de dispositivo, não por um botão dedicado}
+\caption{Fluxo de automação e o limite do LFO: sólido = caminho disponível; o LFO é alcançado através das chaves de timbre do JSON do projeto, não por um botão dedicado}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-Por isso, este capítulo descreve vibrato e varredura de filtro como recursos disponíveis através dos parâmetros de dispositivo. Não há um botão de LFO dedicado na GUI — para ligar a modulação, ajuste \texttt{lfo\_depth} e os parâmetros associados do dispositivo; você não deixou passar nenhum controle.
+Por isso, este capítulo descreve vibrato e varredura de filtro como recursos disponíveis através das chaves de timbre do JSON do projeto. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — para ligar a modulação, ajuste \texttt{lfo\_depth} e as chaves associadas no JSON do projeto ou em um preset que as contenha; você não deixou passar nenhum controle.
 
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]
 \centering
-\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\caption{Seções deste capítulo $\to$ tópicos de ajuda (fora do aplicativo)}
 \label{tab:ch06-help}
 \begin{tabular}{ll}
 \hline
@@ -142,6 +142,6 @@ Limite do LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desativado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através dos parâmetros de dispositivo (\texttt{lfo\_depth} e associados).
+\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desativado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
 
-\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e confirme que apenas aquele trecho tocado foi escrito; volte para Desativado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} do dispositivo acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI).
+\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e, ao soltar, confirme que apenas um ponto foi escrito (não um trecho), na posição do cabeçote; a pista já deve existir e o modo não pode ser Desativado; volte para Desativado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} no JSON do projeto acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essa chave).
