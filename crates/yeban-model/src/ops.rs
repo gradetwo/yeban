@@ -6472,6 +6472,13 @@ mod tests {
                 old_frozen: false,
                 new_frozen: true,
             },
+            // Fixture tracks are roots (folder_id None), so moving bass under
+            // lead satisfies the precondition and creates no cycle.
+            Op::SetTrackFolder {
+                track_id: f.bass,
+                old_folder: None,
+                new_folder: Some(f.lead),
+            },
             Op::SetTrackDelay {
                 track_id: f.lead,
                 old_delay_samples: 0,
