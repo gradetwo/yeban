@@ -1152,10 +1152,11 @@ impl core::fmt::Display for WavExportError {
             ),
             Self::Cancelled => formatter.write_str("导出已取消（目标文件未改动）"),
             Self::TargetExists { path } => {
+                // 保留 `{}` 占位与参数顺序：翻译只换模板，不换路径落点。
                 write!(
                     formatter,
-                    "导出目标已存在：{}。请更换文件名或路径。",
-                    path.display()
+                    "{}",
+                    crate::trf!("导出目标已存在：{}。请更换文件名或路径。", path.display())
                 )
             }
         }

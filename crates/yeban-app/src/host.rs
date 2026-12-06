@@ -35672,7 +35672,7 @@ pub fn wire_module_actions_with_shared(
                 &["outcome=cancelled".to_owned(), format!("path={target}")],
             );
             apply_module_receipt(&ui, &receipt, true);
-            report_export_success(&ui, "WAV 导出已取消（未写入目标文件）");
+            report_export_success(&ui, &crate::tr!("WAV 导出已取消（未写入目标文件）"));
             ui.set_export_wav_result("".into());
             ui.set_export_wav_preflight("".into());
             module_trace("export-wav", started, &receipt);
@@ -50261,7 +50261,8 @@ pub fn fit_window_to_work_area(ui: &MainWindow) {
 /// 语言才能写对名字；其余界面文案全部走 .slint 侧 `@tr`，不读这个记录。
 static CURRENT_LANGUAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// 当前界面语言（从未调用过 [`apply_language`] 时为默认 zh-CN）。
+/// 当前界面语言（从未调用过 [`apply_language`] 或
+/// [`set_current_language`] 时为默认 zh-CN）。
 #[must_use]
 pub fn current_language() -> crate::cli::Language {
     let index = CURRENT_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed) as usize;
@@ -50269,6 +50270,22 @@ pub fn current_language() -> crate::cli::Language {
         .get(index)
         .copied()
         .unwrap_or(crate::cli::Language::ZhCn)
+}
+
+/// 仅写全局语言记录，不构造窗口、不重标 Slint 属性。
+///
+/// CLI 的 `--export-wav` 等零窗口路径没有 `MainWindow`，但 `WimpExportError`
+/// 的 `Display` 仍要查同一份词表；`main` 在进入 `run_batch` 前用本函数落下
+/// 显式 `--lang` 或系统检测语言。GUI 路径不会走这里，仍由
+/// [`apply_language`] 在窗口建好后统一写入。
+pub fn set_current_language(lang: crate::cli::Language) {
+    CURRENT_LANGUAGE.store(
+        crate::cli::Language::ALL
+            .iter()
+            .position(|candidate| *candidate == lang)
+            .unwrap_or(0) as u8,
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 /// 把 CLI 的质感选择写进界面（`line/ui-skeuo-theme` 一期）：[`apply_theme`] 的

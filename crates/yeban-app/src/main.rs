@@ -294,6 +294,14 @@ fn main() -> ExitCode {
     } else if options.wants_gui() {
         cli::finish(run_gui(&options))
     } else {
+        // CLI 没有 MainWindow，但导出错误仍要按同一份词表出人话；显式 `--lang`
+        // 优先，否则跟系统 locale。GUI 分支不在此处，仍由 `apply_language` 写。
+        let cli_language = if options.lang_given {
+            options.lang
+        } else {
+            yeban_app::settings::detect_system_language()
+        };
+        host::set_current_language(cli_language);
         cli::finish(cli::run_batch(&options))
     }
 }
