@@ -35652,7 +35652,7 @@ pub fn wire_module_actions_with_shared(
                         &module_error_fields_with_next(
                             "invalid-options",
                             &message,
-                            "检查采样率、位深、声道和时长，改成有效值后再导出。",
+                            &crate::tr!("检查采样率、位深、声道和时长，改成有效值后再导出。"),
                         ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
