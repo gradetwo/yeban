@@ -273,6 +273,8 @@ const KNOWN_UNREACHABLE: [(&str, &str); 15] = [
     (
         "RenamePlaybackMarker",
         "T-FIX-2006456：仅由 yeban-app 宿主构造（`host.rs` 的 `Op::RenamePlaybackMarker`，走带栏重命名标记入口写模型、可撤销可落盘）；MCP 工具面无构造点",
+    ),
+    (
         "AddPlaybackMarker",
         "ISS-MXARGO3B-CC9740：仅由 yeban-app 宿主构造（`host.rs:16685` 的 `Op::AddPlaybackMarker`，播放头标记添加回调写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
     ),
