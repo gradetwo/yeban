@@ -51,8 +51,6 @@ As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da c
   \item[Tab] Troca de visualização (somente com foco no canvas); F5 visualização de Sessão, F6 visualização de Arranjo.
   \item[Cmd/Ctrl+K] Abrir a paleta de comandos.
   \item[Alt+1 / Alt+2] Alternar para a visualização de Sessão / Arranjo.
-  \item[Cmd/Ctrl+K] Abrir a paleta de comandos.
-  \item[Alt+1 / Alt+2] Alternar para a visualização de Sessão / Arranjo.
   \item[Z] Ajustar a seleção à janela.
   \item[Shift+Z] Vista geral de toda a música.
 \end{description}
@@ -103,11 +101,11 @@ O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não 
   \item[Cmd/Ctrl+Shift+H] Time Machine.
   \item[Esc] Fechar a paleta de comandos / a sobreposição de hotspot.
   \item[F1/Ctrl+Q] Sem vínculo: não abre a Ajuda nem encerra o aplicativo.
-  \item \texttt{[} Audição cega da linha principal
-  \item \texttt{]} Audição cega do ramo de proposta de IA
+  \item[\texttt{[}] Audição cega da linha principal
+  \item[\texttt{]}] Audição cega do ramo de proposta de IA
 \end{description}
 
-O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.01); durante a contagem regressiva de gravação, continua mostrando números de compasso.pulso.tick; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
+O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, continua mostrando números de compasso.pulso.tick; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
 \subsection{Teclas comuns (37)}
@@ -190,17 +188,17 @@ Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar 
 
 \subsection{Volume do metrônomo e níveis da contagem regressiva}
 
-Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
+Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout} / \texttt{-up}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:473}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
 
-A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
+A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:38205-38211}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 
 \section{Mapeamento de tópicos de ajuda}
 
-\paragraph{A/B blind audition} Audição cega A/B: as teclas [ e ] alternam o mesmo interruptor; pressionar novamente volta à linha principal. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
+\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] alternam o mesmo interruptor; pressionar novamente volta à linha principal. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
 
 \begin{table}[htbp]
 \centering
-\caption{Seções deste capítulo $\to$ tópicos de ajuda (fora do aplicativo)}
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
 \label{tab:ch09-help}
 \begin{tabular}{ll}
 \hline
