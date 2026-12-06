@@ -214,10 +214,10 @@ Le reçu persistant de la GUI est \textbf{une} ligne structurée \texttt{module:
 \centering
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.8cm}]
-  \node[box] (a) {Pick route};
-  \node[box, right=of a] (c) {Render in background};
-  \node[box, right=of c] (d) {Write + manifest};
-  \node[box, right=of d] (e) {Verify via receipt};
+  \node[box] (a) {Choisir la sortie};
+  \node[box, right=of a] (c) {Rendre en arrière-plan};
+  \node[box, right=of c] (d) {Écrire + manifest};
+  \node[box, right=of d] (e) {Vérifier le reçu};
   \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
 \caption{Flux d'exportation : choisir la sortie $\to$ rendre $\to$ écrire $\to$ vérifier}

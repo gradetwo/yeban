@@ -220,10 +220,10 @@ O recibo persistente da GUI é \textbf{uma} linha estruturada \texttt{module:act
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
-  \node[box] (a) {Pick route};
-  \node[box, right=of a] (c) {Render in background};
-  \node[box, right=of c] (d) {Write + manifest};
-  \node[box, right=of d] (e) {Verify via receipt};
+  \node[box] (a) {Escolher rota};
+  \node[box, right=of a] (c) {Render em segundo plano};
+  \node[box, right=of c] (d) {Gravar + manifest};
+  \node[box, right=of d] (e) {Verificar com recibo};
   \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
 \caption{Fluxo de exportação: escolher rota $\to$ renderizar $\to$ gravar $\to$ verificar com o recibo}
