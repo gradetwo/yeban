@@ -1,6 +1,6 @@
 # ADR-0034 — 片段级移调（`transposeClip`）：转调走已有 `MoveNote`，⛔ 不新增 op 变体
 
-- **状态**: **Accepted（集成者依 2026-10-25 人类常设授权裁定；D4 三条仍为待人类裁决的规范缺口）**
+- **状态**: **Accepted（集成者依 2026-10-25 人类常设授权裁定；D4.1、D4.2 仍为待人类裁决的规范缺口；D4.3 的 theory 侧公开面已落地）**
 - **决定者**: 集成者（Agent）
 - **关联**: `MCP-TOOL-006`（`yeban_edit_notes`）、`MODEL-AST-002`（`YebanProjectV1`）、
   `ARCH-DET-001`（L1 确定性）、`ARCH-OPS-001`（领域操作日志）、`ADR-0032`（回执自述提交模型）、
@@ -16,9 +16,9 @@
 
 | 事实 | 证据 |
 | --- | --- |
-| MIDI 移调 op **已存在**：`Op::MoveNote { track_id, clip_id, note_id, delta_tick: i64, delta_pitch: i8 }` | `yeban-model/src/ops.rs:188-199` |
-| 它是全集中**唯一**的相对变换 op（就地改音高、保留 `note_id`、`apply`/`inverse`/前置条件齐备） | `ops.rs:176-187`、`:2882`（apply）、`:2297`（inverse）、`:1343`（前置） |
-| 音域硬校验 `0..=127`，越界拒 | `ops.rs:1221-1228`；MCP 侧 `OUT_OF_RANGE` `notes.rs:8187` |
+| MIDI 移调 op **已存在**：`Op::MoveNote { track_id, clip_id, note_id, delta_tick: i64, delta_pitch: i8 }` | `yeban-model/src/ops.rs:195-206` |
+| 它是全集中两个相对变换 op 之一（另一个是 `Op::MoveDevice`，提交 `721613708`；就地改音高、保留 `note_id`、`apply`/`inverse`/前置条件齐备） | `ops.rs:183-194`、`:3936`（apply）、`:4874`（inverse）、`:2115`（前置） |
+| 音域硬校验 `0..=127`，越界拒 | `ops.rs:1825-1833`；MCP 侧 `OUT_OF_RANGE` `notes.rs:15040-15051` |
 | MCP **已暴露**：`yeban_edit_notes` 的 `ops[].kind:"move"` + `deltaPitch` | `notes.rs:4332-4336`、编译 `:8177-8215`；item schema `op_schema.rs:401-407` |
 | N 条 op **已经**折叠成恰好一条 `Op::Batch`（一步撤销） | `ops.rs:1163`、`domain/mod.rs:1972-1981`（`merge_batch`） |
 | **没有** clip 级"整表替换音符"的 op：唯一写全音符表的是 `Op::AddClip`，且仅创建 | `ops.rs:409`、`notes.rs:10006`；`setClipNotes` / `replaceClip` **未找到** |
@@ -75,12 +75,11 @@
 ### D4 登记，不发明
 
 1. **段级调号**（`SectionV3.key`）= 模型/格式变更，需人类批准（新 ADR）。
-   注：`Op` enum 是 serde **外标签**且 `SCHEMA_VERSION=1`（`project.rs:71`，
-   `check_readable:1789` 只挡"读端过旧"）⇒ 加变体本身向后兼容、不破既有 `.yeban`、
-   无需版本升；`MODEL-AST-007` 的 CAS 是 `AssetHash` 内容寻址（`ids.rs:120`、
-   `project.rs:1702`），与 op 变体格式无关。也就是说"技术上不难"，但它是**规范**问题而非实现问题。
+   注：`Op` enum 是 serde **外标签**且 `SCHEMA_VERSION=1`（`project.rs:71`）⇒ 加变体本身向后兼容、不破既有 `.yeban`、
+   无需版本升；`MODEL-AST-007` 的 CAS 是 `AssetHash` 内容寻址（`ids.rs:124`、
+   `project.rs:2856`），与 op 变体格式无关。也就是说"技术上不难"，但它是**规范**问题而非实现问题。
 2. **调内收拢的转调**（`transposeToKey`，D2）= 需要一套规范映射。
-3. **跨段过渡/共同音写法的 smooth voice-leading** = 需要 `yeban-theory` 侧的公开面，另一票。
+3. **跨段过渡/共同音写法的 smooth voice-leading** = theory 侧公开面已落地（`crates/yeban-theory/src/voice_leading.rs`，`realize` / `realize_three_voices`，`lib.rs:168` / `:215` 公开导出；`yeban-mcp` 的 `section_build.rs:148` 已在消费），剩余的是跨段过渡写法本身的功能票，另一票。
 
 ## 判据（落地时随代码一起提交）
 
@@ -100,5 +99,5 @@
 | 4 | `an_out_of_range_note_rejects_the_whole_batch_without_partial_apply` | D3：`OUT_OF_RANGE` + `data.noteId` 点名，失败前后逐音符读数**完全相同**（⛔ 部分应用） |
 | 5 | `the_payload_names_no_note_and_rejects_every_illegal_shape` | D1/D5：载荷里⛔ 不出现 `noteId`（给了 ⇒ `unknownTransposeClipField` + `supportedFields`）；缺键 / `2.5` ⇒ `INVALID_PARAMETER_RANGE`；`128` ⇒ `OUT_OF_RANGE`；两张发布清单都含本形态 |
 | 6 | `an_empty_midi_clip_expands_to_zero_ops_and_is_not_an_error` | D5：空音符表 ⇒ `compile` 返回 `Ok(vec![])`（合法，⛔ 不是错误码） |
-| 7 | `the_form_is_published_on_both_surfaces` | D1 的发布面：`ops.items.oneOf` 分支封闭（`additionalProperties: false`）、`x-envelope.clipId: "required"`、`required == [kind, deltaPitch]`、`±128` 界、描述写明"整片段 / 每个 / 展开 / 半音" |
+| 7 | `the_form_is_published_on_both_surfaces` | D1 的发布面：`ops.items.oneOf` 分支封闭（`additionalProperties: false`）、`x-envelope.clipId: "required"`、`required == [kind, deltaPitch]`、`-128..=127` 界、描述写明"整片段 / 每个 / 展开 / 半音" |
 
