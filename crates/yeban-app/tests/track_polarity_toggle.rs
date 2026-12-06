@@ -68,8 +68,8 @@ fn toggle_track_polarity_ops_flip_one_track() {
             new_invert,
         } => {
             assert_eq!(*track_id, *id);
-            assert_eq!(*old_invert, false);
-            assert_eq!(*new_invert, true);
+            assert!(!*old_invert);
+            assert!(*new_invert);
         }
         other => panic!("op 形状错误: {other:?}"),
     }
@@ -190,7 +190,7 @@ fn polarity_button_is_wired_from_slint_to_host() {
     );
     assert!(
         elements.contains("track-{track_index}-mixer-polarity-button"),
-        "`elements.rs` 缺少 `track-{track_index}-mixer-polarity-button` 的登记"
+        "`elements.rs` 缺少 `track-{{track_index}}-mixer-polarity-button` 的登记"
     );
     assert!(
         elements.contains("\"lower_dock.slint\""),
@@ -200,7 +200,7 @@ fn polarity_button_is_wired_from_slint_to_host() {
     // ---- ③e 词表：两条新 msgid 必须进 en-US.po（其余 7 语见 i18n_coverage 判据）----
     assert!(
         en_po.contains("msgid \"轨道 {} 极性反转\""),
-        "`en-US.po` 缺少 `msgid \"轨道 {} 极性反转\"`"
+        "`en-US.po` 缺少 `msgid \"轨道 {{}} 极性反转\"`"
     );
     assert!(
         en_po.contains("msgid \"极性反转此轨道\""),
