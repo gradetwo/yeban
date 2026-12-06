@@ -8454,7 +8454,7 @@ instead of guessing:
 
 **The spec's shape is fixed by its neighbours** (`ToolSpec { spec_id, name, summary, scope, side_effect, params, errors }`), and the extension tools each
 declare only error codes inside `ADR-0001 D25`'s union - the criterion
-`tests/contract.rs::extension_tools_only_declare_codes_inside_the_d25_union` enforces that, so the new tool's `errors` list must stay inside those twenty
+`crates/yeban-mcp/src/tools.rs::extension_tools_only_declare_codes_inside_the_d25_union` enforces that, so the new tool's `errors` list must stay inside those twenty
 values.
 
 **What the tool itself must do** (decided in earlier rounds and now implementable): delegate to `yeban_midi::export::export_from_project`, encode with the
