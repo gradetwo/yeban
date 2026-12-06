@@ -127,11 +127,11 @@ fn factory_templates_list_two_starters_and_open_as_copies() {
         );
         let inserts = InsertParams::from_devices(&track.devices, 48_000, project.bpm);
         assert!(
-            inserts.strip().is_some(),
+            !inserts.strip().is_empty(),
             "Channel Strip 参数必须被引擎识别，不能只是 UI 摆设"
         );
         assert!(
-            inserts.reverb().is_some(),
+            !inserts.reverb().is_empty(),
             "Room Reverb 参数必须被引擎识别，不能只是 UI 摆设"
         );
         if name == "鼓机入门" {
