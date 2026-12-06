@@ -468,6 +468,10 @@ fn the_tab_order_candidates_follow_the_visual_order_and_tab_injection_is_safe() 
         id == "sfz-load-report-panel"
             || id.starts_with("sfz-report-line-")
             || id == "inspector-inserts"
+            // `inspector-insert-remove-*` 与 `inspector-inserts` 同属检查器插入表面：
+            // 焦点切换选中轨后，该轨的插槽行与行内移除钮一起出现/收起，是焦点联动瞬态，
+            // 不是被 Tab 打出的结构节点。只放行这一精确前缀，不扩大到任意 inspector。
+            || id.starts_with("inspector-insert-remove-")
             || id.ends_with("-inspector-fader")
     };
     let missing: Vec<&String> = before_ids

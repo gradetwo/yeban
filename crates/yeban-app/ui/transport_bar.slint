@@ -2042,6 +2042,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 accessible-role: button;
                                 accessible-id: "transport-timecode";
                                 accessible-label: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)");
+                                accessible-value: root.timecode-text;
                                 accessible-action-default => { root.enter-timecode-edit(); }
                                 width: 96px;
                                 height: 20px;
