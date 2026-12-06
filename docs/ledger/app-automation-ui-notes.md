@@ -18,7 +18,7 @@
 
 | 缺口 | 症状（实测） |
 | :--- | :--- |
-| 没有投影 | `crates/yeban-app/src/bridge.rs` 的 `ViewState` 里没有任何 `automation_lanes` 字段；`TrackV3::automation_lanes` 在 app 侧**一个引用都没有**（`grep -rn "automation" crates/yeban-app/` 只命中 `automation_lanes: BTreeMap::new()` 这一行夹具初始化） |
+| 没有投影 | `crates/yeban-app/src/bridge.rs` 的 `ViewState` 里没有任何 `automation_lanes` 字段；`TrackV3::automation_lanes` 在 app 侧**一个引用都没有**（`grep -rn "automation" crates/yeban-app/` 与泳道相关的仅命中 `automation_lanes: BTreeMap::new()` 这一行夹具初始化；同命令另有一处无关命中：`elements.rs:19` 的通用 doc 注释） |
 | 没有画 | `ui/workspace/arrangement_view.slint` 里没有 `Path`、没有自动化元素 |
 | AI 读不到 | 控件树里没有"哪条轨的哪个参数现在是多少"的载体 ⇒ "AI 能读到自动化"没有可投影、可截图的证据 |
 
@@ -33,12 +33,12 @@
 | 交付物 | 规范 ID | 本线做了什么 |
 | :--- | :--- | :--- |
 | `crates/yeban-app/src/automation.rs`（**新建**，1651 行） | `[MODEL-AST-001]` `[MODEL-AST-002]` `[MODEL-AST-003]` `[ARCH-DET-001]` `[UI-NOTE-002]` `[UI-TEST-001]` `[MODEL-ISO-001]` | **零 Slint** 的自动化投影层：目标 / 单位 / 值域（含自适应）/ 采样点顶点 / 缓动折线 / `Path` 指令 / 读·写显示态 / 元素 ID / 无障碍标签；9 条本机可跑判据（含 4 处注入的靶子） |
-| `crates/yeban-app/src/bridge.rs` | `[UI-GRID-001]` `[MODEL-AST-002]` | `ViewState::automation_lanes`（权威投影产物）+ 9 个平行数组访问器 + `from_project_with_zoom_and_cursor`（走带位置的接线点）+ `canonical_lines` 的泳道/顶点明细（确定性可比较的字节） |
-| `crates/yeban-app/src/host.rs` | ADR-0001 **D28**（唯一注入点） | 9 个 `ui.set_automation_*` / `set_automation_path_commands`；**没有第二份注入实现** |
-| `crates/yeban-app/ui/workspace/arrangement_view.slint` | `[UI-TEST-001]` `[UI-NOTE-002]` | 自动化曲线层：`Path`（SVG `commands` + 显式 `viewbox` + `fit: ImageFill.fill`）+ 轴文本 + 角标；元素 ID 由三段字面量拼出 |
-| `crates/yeban-app/ui/app.slint` | `[UI-GRID-001]` | `MainWindow` 的 9 个注入属性 + 单向转发给 `ArrangementView` |
+| `crates/yeban-app/src/bridge.rs` | `[UI-GRID-001]` `[MODEL-AST-002]` | `ViewState::automation_lanes`（权威投影产物）+ 11 个核心平行数组访问器（另 3 个 `_in(lang)` 语言变体）+ `from_project_with_zoom_and_cursor`（走带位置的接线点）+ `canonical_lines` 的泳道/顶点明细（确定性可比较的字节） |
+| `crates/yeban-app/src/host.rs` | ADR-0001 **D28**（唯一注入点） | 10 个 `ui.set_automation_lane_*` + `set_automation_path_commands`；**没有第二份注入实现** |
+| `crates/yeban-app/ui/arrangement.slint` | `[UI-TEST-001]` `[UI-NOTE-002]` | 自动化曲线层：`Path`（SVG `commands` + 显式 `viewbox` + `fit: ImageFit.fill`）+ 轴文本 + 角标；元素 ID 由三段字面量拼出（`ui/workspace/arrangement_view.slint` 已不在活树中，见 §3） |
+| `crates/yeban-app/ui/app.slint` | `[UI-GRID-001]` | `MainWindow` 的 10 个 `automation-lane-*` 注入属性（另 `automation-path-commands` 与 `automation-visible` 各 1）+ 单向转发给 `ArrangementView` |
 | `crates/yeban-app/src/elements.rs` | `[UI-TEST-001]` `[UI-MCP-001]` | 每条泳道登记 `track-{i}-automation-{目标键}-lane`（角色 `image`，标签 == 投影标签） |
-| `crates/yeban-app/src/test_port_adapter.rs` | `[UI-TEST-001]` `[UI-MCP-002]` `[MUST-GATE-015]` `[MODEL-AST-002]` | Tier-1 运行时断言：默认视图 + `filled_project` 两侧的泳道数 / 标签 / 值 == 求值入口 / 读关可区分 / 录制臂可读 / 同窗口换工程换泳道 |
+| `crates/yeban-app/src/test_port_adapter.rs` | `[UI-TEST-001]` `[UI-MCP-002]` `[MUST-GATE-015]` `[MODEL-AST-002]` | 原 Tier-1 运行时断言的承载处（已随新 UI 重构移出：现版 :1370 起测试全文 0 处 `lane`，现为走带/aether 契约；泳道覆盖现由 `automation.rs` 9 条纯逻辑判据 + `tests/` 下 18 个自动化相关集成测试文件承担） |
 | `crates/yeban-app/src/lib.rs` | — | `pub mod automation;` |
 | 本文件 | — | 字段表、复用证据、控件树→数值→截图区域、判据与注入、本机 vs CI、未实现项、needs |
 
@@ -55,7 +55,7 @@
 | 模型字段 / 入口 | 投影字段 | `.slint` 属性 | 控件树 / 判据 |
 | :--- | :--- | :--- | :--- |
 | `TrackV3::automation_lanes` 的键 `AutomationTarget` | `target`（原样保留，判据用它重调入口） | — | 元素 ID 的第三段 |
-| —（目标的**唯一**命名口径） | `target_key` = `volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` / `macro-{i}` | `automation-lane-target-keys[i]`（循环驱动数组） | `track-{i}-automation-{target_key}-lane` |
+| —（目标的**唯一**命名口径） | `target_key` = `volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` / `macro-{i}` / `cc-{controller}`（`#341` 新增 `MidiCc`） | `automation-lane-target-keys[i]`（循环驱动数组） | `track-{i}-automation-{target_key}-lane` |
 | —（目标的人类可读短名；设备参数 / 宏取文档里的**名字**，永不取值） | `target_label` | —（只进标签） | `accessible-label` 的中段 |
 | 非主总线轨道在 `tracks` 里的序号（`BTreeMap` 键序） | `track_index` | `automation-lane-track-indexes[i]` | `track-{i}-…` 的 `{i}` |
 | `TrackV3::id` / `name` | `track_id` / `track_name` | —（只进标签） | `accessible-label` 的前缀（`"Lead · 音量 …"`） |
@@ -81,13 +81,13 @@ fraction(value) = (value − min) / (max − min)          # min == max 或非�
 y_offset(value) = (1 − fraction) × band_height          # y 向下：值越大越靠上
 usable          = 56 − 2 × 2                            # 车道高 − 上下内缩（AUTOMATION_BAND_INSET_PX）
 band_height     = usable / 一条轨道上的泳道数
-band_y          = 42 + 56 × track_index + 2 + band_height × band_index
+band_y          = row.y + 2 + band_height × band_index    # row.y 为前缀和行顶沿；默认行高下 row.y = 42 + 56 × track_index
 ```
 
-- `42` / `56` 是 `arrangement_view.slint` 里**已经在用**的车道几何
-  （`y: 42px + 56px * track_index`）。两处各写一份是**已知耦合**，由本机可跑的文本层判据
-  `lane_element_ids_match_the_slint_template` 的最后两条断言对账
-  （口径与 `app-completion` 的音高车道 `14px * lane_index` 完全同源）。
+- `42` / `56` 现为默认布局常量（`TRACK_LANE_TOP_PX` / `TRACK_LANE_HEIGHT_PX`）；行几何由投影一次性算出
+  （`bridge.rs:1356` 注释「`y` 是**前缀和**（不是乘法）」），`.slint` 侧**零行算术**。
+  判据 ⑨ 把 `"42px + 56px *"` 列入**禁止**字面量（`automation.rs:2462`）——旧 `.slint` 乘法形态已不存在，
+  与 `app-completion` 的音高车道 `14px * lane_index` 不再同源。
 - **只钳像素，不钳值**：模型文档明确"`domain` 不是合法值钳位"（它只是显示域），
   因此值域外的采样点 `value` **原样保留**，只有 `y` 被钉进车道带内（判据 ③ 两侧都断言）。
 - 值域外的值必须被钳进带内的**第二个理由**：0 面积 / 亚像素的元素会被上游裁剪语义过滤掉，
@@ -97,16 +97,16 @@ band_y          = 42 + 56 × track_index + 2 + band_height × band_index
 
 ### 2.3 `tick → 像素` **复用了哪一个函数**（附证据）
 
-**复用的是 `crate::bridge::tick_to_px`**（`crates/yeban-app/src/bridge.rs:279`）——
+**复用的是 `crate::bridge::tick_to_px`**（`crates/yeban-app/src/bridge.rs:864`）——
 就是 clips / notes / 段落 / 小节线用的那一个（**没有第二套换算**）：
 
 ```text
 $ grep -n "tick_to_px(" crates/yeban-app/src/*.rs        # 生产调用点（去掉测试与注释）
-crates/yeban-app/src/automation.rs:441:    let x = tick_to_px(tick, ticks_per_pixel)? as f32;   ← 本线唯一调用点
-crates/yeban-app/src/bridge.rs:651:  bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
-crates/yeban-app/src/bridge.rs:1262: let x = as_px(tick_to_px(start_tick, ticks_per_pixel)?);   ← clip_view
-crates/yeban-app/src/bridge.rs:1293: let x = as_px(tick_to_px(start_tick, ticks_per_pixel)?);   ← note_view
-crates/yeban-app/src/bridge.rs:1333: let x = as_px(tick_to_px(section.start_tick, ticks_per_pixel)?);
+crates/yeban-app/src/automation.rs:1013:    let x = tick_to_px(tick, ticks_per_pixel)? as f32;   ← 本线唯一调用点
+crates/yeban-app/src/bridge.rs:7547:  bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
+crates/yeban-app/src/bridge.rs:9870: let x = as_px(tick_to_px(start_tick, ticks_per_pixel)?);   ← note_view
+crates/yeban-app/src/bridge.rs:9906: let x = as_px(tick_to_px(start_tick, ticks_per_pixel)?);   ← clip_view
+crates/yeban-app/src/bridge.rs:10024: let x = as_px(tick_to_px(section.start_tick, ticks_per_pixel)?);
 ```
 
 判据（三处独立证据，全部本机真跑）：
@@ -122,11 +122,12 @@ crates/yeban-app/src/bridge.rs:1333: let x = as_px(tick_to_px(section.start_tick
 （`grep -n "CurveType\|\.ease(" automation.rs` 只命中 `mod tests` 里的夹具与文档注释）——
 因此"app 里另写一份插值"在**类型层面**就无法发生，而不是靠注释承诺。
 
-生产侧只有两个值来源：
+生产侧有三个值来源（均调同一求值入口）：
 
 ```text
-crates/yeban-app/src/automation.rs:508:  if let Ok(Some(value)) = project.automation_value_at(target, tick) { … }   ← 缓动细采样
-crates/yeban-app/src/automation.rs:598:  .automation_value_at(target, cursor_tick)                                     ← "当前值"
+crates/yeban-app/src/automation.rs:1041 起 `sample_vertices`：批量求值 `project.automation_values_at(target, &ease_ticks)`（:1097，T-FIX-51）   ← 缓动细采样
+crates/yeban-app/src/automation.rs:1215（`project_lane` :1192 起）：  .automation_value_at(target, cursor_tick)                                     ← "当前值"
+crates/yeban-app/src/automation.rs:452：  `lane.label_at_cursor_in(project, cursor_tick, lang)`   ← 九语标签（定义 :372，T-FIX-2005668），其本体同样调 `automation_value_at`（:380）
 ```
 
 采样点上的顶点直接用 `points_in_tick_order()` 给出的 `point.value` —— 那是模型文档点名的
@@ -139,14 +140,14 @@ crates/yeban-app/src/automation.rs:598:  .automation_value_at(target, cursor_tic
 
 | 文件 | 改动 | 为什么必须 |
 | :--- | :--- | :--- |
-| `ui/app.slint` | 9 个 `in property`（`automation-lane-target-keys` / `-track-indexes` / `-labels` / `-axis-labels` / `-band-ys` / `-band-heights` / `-read-enabled` / `-badges` / `automation-path-commands`）+ 转发给 `ArrangementView` | 数组必须由 Rust 侧 `ModelRc` 注入；界面里不留第二份数据 |
-| `ui/workspace/arrangement_view.slint` | 见下 | **核心**：曲线、轴文本、角标、元素 ID |
+| `ui/app.slint` | 10 个 `automation-lane-*` + `automation-path-commands` / `automation-visible`（`automation-lane-target-keys` / `-track-indexes` / `-labels` / `-axis-labels` / `-band-ys` / `-band-heights` / `-read-enabled` / `-badges` / `-write-labels` / `-unapplied`）+ 转发给 `ArrangementView` | 数组必须由 Rust 侧 `ModelRc` 注入；界面里不留第二份数据 |
+| `ui/arrangement.slint` | 见下 | **核心**：曲线、轴文本、角标、元素 ID（`ui/workspace/arrangement_view.slint` 已不在活树中，见 F-04 注） |
 
 曲线用 `Path` 的 SVG `commands`（上游语言参考：`commands` 是 `string`，坐标**不带单位**，
 "operate within the imaginary coordinate system of the scalable path"）。三条与"坐标逐位等于
 投影的像素"有关的细节是**查上游源码后写死**的（不是试出来的）：
 
-1. **必须显式给 `viewbox-*` + `fit: ImageFill.fill`**：不写 viewbox 时上游用"命令包围盒"
+1. **必须显式给 `viewbox-*` + `fit: ImageFit.fill`**：不写 viewbox 时上游用"命令包围盒"
    做 scale-to-fit（`Path.width` 的文档："If non-zero, the path will be scaled to fit into the
    specified width"），那会把**纵轴量程**变成"曲线自己撑满整个带"，值域映射当场失效。
    `viewbox-width: parent.width / 1px`（`length / length → float`）让 viewbox 恒等于元素尺寸
@@ -245,6 +246,8 @@ accessible-id: "track-" + root.automation-lane-track-indexes[lane_index]
 
 ### 4.3 CI 侧新增的断言（Tier-1，见 §5.3）
 
+> （2026-12-06 复核：下表断言原由 `test_port_adapter.rs` 承载；新 UI 重构后该文件已不再含泳道断言（`project_projection_reaches_the_control_tree_and_the_pixels`，:1370 起，全文 0 处 `lane`），现为走带/aether 契约。泳道覆盖现由 `automation.rs` 9 条纯逻辑判据 + `tests/` 下 18 个自动化相关集成测试文件（13 个 `automation_*` + 5 个 `*_automation_*`）承担；断言内容本身仍在新承载处。）
+
 | 断言 | 它排除什么 |
 | :--- | :--- |
 | 泳道元素数 == 工程泳道数（默认视图 **3** / `filled_project` **1**） | 排除了"只画了第一条"或"注册了但没进树" |
@@ -289,7 +292,7 @@ CARGO_MANIFEST_DIR="$WT/crates/yeban-app" rustc --edition 2024 --test -D warning
 | ⑦ | `automation::tests::registry_carries_one_element_per_lane` | ⑦ 注册表与控件树双向一致（未登记 0） | 注册表里 `-automation-…-lane` 条目数 == 泳道数；每条的角色 `image`、`component` 正确、标签与投影**逐字相等**、**不是**动态遮罩区；全部属于 `MODEL_DRIVEN_FAMILIES`（负向断言因此覆盖它们） |
 | ⑦b | `elements::tests::slint_accessible_ids_and_registry_cover_each_other`（既有，本线保持绿） | ⑦ 的**文本层**一半 | `.slint` 的 `["track-", "-automation-", "-lane"]` 模板与注册表条目**互相覆盖** |
 | ⑧ | `automation::tests::drawn_values_come_from_the_model_evaluation_entry` | ⑧ 一个已知 tick 的曲线值 == `automation_value_at` 的返回值 | 每个 `points` tick 的胜者 == `lane.value_at`；每个 `samples` 顶点 == `automation_value_at`（逐位）；`tick = 1920` ⇒ `-24.0`（== 入口）；**`SCurve` 的四分之一点** `250 ⇒ 0.15625` 且与线性插值 `0.25` 相差 `> 0.05`；自适应量程下 `y == (1 − 0.15625) × 带高`；`path_commands` 的顶点数与坐标可逐位复原（`{:.2}` 容差 0.0051） |
-| ⑨ | `automation::tests::lane_element_ids_match_the_slint_template` | （判据的载体） | `.slint` 非注释代码里必须含三段字面量组合、`42px + 56px * track_index`、`commands: root.automation-path-commands[lane_index]`、`viewbox-width: parent.width / 1px`、`fit: ImageFill.fill` |
+| ⑨ | `automation::tests::lane_element_ids_match_the_slint_template` | （判据的载体） | `.slint` 非注释代码里必须含三段字面量组合、`commands: root.automation-path-commands[lane_index]`、`viewbox-width: parent.width / 1px`、`fit: ImageFit.fill`；`"42px + 56px *"` 列入**禁止**字面量（不得出现） |
 
 ### 5.2 注入 ▸ 变红 ▸ 还原（4 次，全部本机真跑）
 
@@ -337,6 +340,8 @@ test result: FAILED. 8 passed; 1 failed
 标签是 `鼓 · cutoff 自动化 读关闭（静态 1200.000）`，而 `filled` 的树里只有一条音量泳道）。
 
 > 与 `app-binding` §4.2 的"额外证据"同款：**判据真的能失败**，这次是它抓住了作者自己。
+>
+> （2026-12-06 复核：上述 `:1700` 行为当时锚点；该测试已随新 UI 重构改写，现版 :1370 起全文 0 处 `lane`，两方向断言已无踪影。修法本身的历史记录如上，现状见 F-02。）
 > 本线随后把 CI 的 `test` 腿在本机（真实 Slint 平台 + 暖 target）整跑了一遍：
 > **154 passed / 0 failed**（§6.1 行 5），因此这一次的修复不是"猜着修的"。
 
@@ -380,7 +385,7 @@ CARGO_MANIFEST_DIR=$WT/crates/yeban-app OUT_DIR=<临时目录> ./check ui/app.sl
 的 `viewbox` / `fit` / `commands` 绑定、数组属性转发），因此"改了 `.slint` 却要在 CI
 才发现语法错"（`app-binding` 第 1 轮就是这样丢了一轮）在本机就能拦住。
 **本线用它验证了 4 个候选写法**（`background: transparent`、`length / length → float`、
-`fit: ImageFill.fill`、`accessible-id` 的三段拼接），全部先证再写。
+`fit: ImageFit.fill`、`accessible-id` 的三段拼接），全部先证再写。
 
 **(b) clippy 复用**暖 target：`CARGO_TARGET_DIR` 指向主仓的 `target/` 时，registry 依赖
 （Slint 全家桶）按源码身份复用、只有本工作树的成员 crate 重编 ⇒ 一条
@@ -458,8 +463,8 @@ test result: ok.   9 passed; 0 failed      # tests/real_ui_tier1.rs（Tier-1）
 
 | # | 未实现 | 现状 | 归属 / 阻塞 |
 | :-- | :--- | :--- | :--- |
-| 1 | **写入方向**（拖动采样点 / 铅笔 / 橡皮 / 录制落点） | 只有"模型 → 视图"一个方向；没有任何 UI → 模型的回写入口 | `yeban-model::Op`（`SetAutomationPoint` 等）+ 指针捕获状态机（规范 §6.1），`[UI-NOTE-003]` |
-| 2 | **拖动编辑与吸附** | 曲线是只读的；采样点没有独立的可拖拽元素（只有曲线元素本身） | 同上；960 PPQ 吸附在模型侧 |
+| 1 | **写入方向**（铅笔 / 橡皮 / 录制落点） | 写入方向已落地（T-FIX-1436/1437/1438）：单击改值/新增、Shift+单击新增、Alt+单击删除既有点、拖动既有点，均以 `Op::SetAutomationPoint` 提交（`bridge.rs:11468/:11582/:11599/:11655`）；仍缺"铅笔 / 橡皮 / 录制落点"三项 | `yeban-model::Op`（`SetAutomationPoint` 等）+ 指针捕获状态机（规范 §6.1），`[UI-NOTE-003]` |
+| 2 | **拖动编辑与吸附** | 拖动编辑已落地（T-FIX-1437：既有点拖动，一次手势一条 `SetAutomationPoint`，采样点有独立的可拖拽元素）；吸附在模型侧（960 PPQ） | 同上；960 PPQ 吸附在模型侧 |
 | 3 | **多泳道叠加的"优先级 / 汇总"语义** | 一条轨道多泳道时按**键序等分**成多条带（各自独立画），**没有**"多个目标同时自动化一个参数"的合并语义 | 属模型层（`MacroMapping` / `ARCH-DSP-001` 的平滑），本线不发明 |
 | 4 | **末点之后的保持段** | 只画到最后一个采样点；模型口径是"末点之后保持"，但"画到哪里"属于视口 / 工程长度 | `[UI-NOTE-001]` 视口裁剪 |
 | 5 | **主总线轨道上的泳道** | **有意跳过**（编排视图没有主总线的车道行；主总线是调音台的通道条）。判据没有断言这一条 | 需要主总线车道行（`app-mixer` 那条线）或独立的主总线自动化视图 |
@@ -467,7 +472,7 @@ test result: ok.   9 passed; 0 failed      # tests/real_ui_tier1.rs（Tier-1）
 | 7 | **纵轴的刻度线 / 数值标签** | 只有一条轴**文本**（`dB [-60.0, 12.0]`），没有刻度线 | 视觉层；需要 `[UI-A11Y-004]` 的对比度预算 |
 | 8 | **设备参数的物理单位** | 轴标签对 `DeviceParam` 只给量程（`[200.0, 4000.0]`），没有 `Hz` —— 单位只来自 `lane.unit()`（模型里 `ParameterValue::unit` 是自由文本、不参与 `AutomationUnit`） | 模型层：`AutomationUnit` 要不要带上设备参数的文本单位，是一次 ADR 级取舍 |
 | 9 | **真实播放头** | 静态投影的求值 tick 是常量 `0`；`from_project_with_zoom_and_cursor` 已给出接线点，但**没有**接事件循环 | 走带位置属会话运行态（`[MODEL-ISO-001]` 第二层）+ `yeban-engine` |
-| 10 | **曲线的高亮 / 选中 / 悬停提示** | 无 | 视觉层 + 会话运行态（选中项） |
+| 10 | **曲线的高亮 / 选中** | 悬停提示已有（`arrangement.slint:2754` 起 `TooltipBubble`，文本「单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线」，`is-visible: lane-touch.has-hover`）；高亮 / 选中仍无 | 视觉层 + 会话运行态（选中项） |
 | 11 | **`clippy` 在干净 target 上的读数** | 本机复用主仓暖 target（§6.2b） | CI 的 `rust (yeban-app)` 腿 |
 
 ---
@@ -508,12 +513,12 @@ test result: ok.   9 passed; 0 failed      # tests/real_ui_tier1.rs（Tier-1）
 ## 10. 修改文件清单（本线，8 个文件）
 
 ```text
-crates/yeban-app/src/automation.rs                  | 1467 ++++++++++++++  (新建)
+crates/yeban-app/src/automation.rs                  | 1651 ++++++++++++++  (新建)
 crates/yeban-app/src/bridge.rs                      |  304 +++-
 crates/yeban-app/src/elements.rs                    |   19 +
 crates/yeban-app/src/host.rs                        |   11 +
 crates/yeban-app/src/lib.rs                         |    1 +
-crates/yeban-app/src/test_port_adapter.rs           |  200 ++-
+crates/yeban-app/src/test_port_adapter.rs           |  208 ++-
 crates/yeban-app/ui/app.slint                       |   26 +
 crates/yeban-app/ui/workspace/arrangement_view.slint|  101 ++
 docs/ledger/app-automation-ui-notes.md              | 本文件
@@ -529,12 +534,12 @@ docs/ledger/app-automation-ui-notes.md              | 本文件
 回填一条容易误读的沿革。2026-12-02 的合入轮次把 T-FIX-714 判为 needs_rework（"改动未以改形方式进入 main"），
 复核结论是**改动确实进了 main，只是后来被有意反转**，不要再按 714 原样重贴：
 
-| 阶段 | 事实 | 锚点（`ui/arrangement.slint` @ `b7afe0e`） |
+| 阶段 | 事实 | 锚点（`ui/arrangement.slint` @ `b14d4435`，2026-12-06 复核重锚；原 @ `b7afe0e`） |
 | --- | --- | --- |
-| T-FIX-714 落地 | 泳道自身拥有覆盖**整条带**的 `TouchArea`，带内单击上报 `automation-lane-click`；空白车道手势里的重复上报被删 | `lane-touch := TouchArea`（`:2331`）、调用点（`:2451`）、714 自己的注释（`:2244`） |
-| T-FIX-968 反转命中层级 | 泳道命中面**只对未被片段覆盖的热区生效**；片段拖动面后声明 ⇒ 命中顺序更高，片段本体点击优先选中 | `:2314` 的 968 注释；判据 `tests/lane_click_layer_guard.rs:148` / `:168` |
-| T-FIX-975 转交 | 落在片段上的按下不再被泳道吞掉，改为转交给片段拖动；未命中才走泳道手势 | `clip-ulid-at` 回调注释（`:556`） |
-| 修饰键语义 | Ctrl 切曲线（715）、Alt 删既有点（1436）、既有点拖动（1437）、Shift 明确新建（1438） | `:196`–`:201`、`:2430` 起 |
+| T-FIX-714 落地 | 泳道自身拥有覆盖**整条带**的 `TouchArea`，带内单击上报 `automation-lane-click`；空白车道手势里的重复上报被删 | `lane-touch := TouchArea`（`:2586`）、调用点（`:2723`）、714 自己的注释（`:2499`） |
+| T-FIX-968 反转命中层级 | 泳道命中面**只对未被片段覆盖的热区生效**；片段拖动面后声明 ⇒ 命中顺序更高，片段本体点击优先选中 | `:2523` / `:2569` 的 968 注释；判据 `tests/lane_click_layer_guard.rs:148` / `:168` |
+| T-FIX-975 转交 | 落在片段上的按下不再被泳道吞掉，改为转交给片段拖动；未命中才走泳道手势 | `clip-ulid-at` 回调注释（`:662`） |
+| 修饰键语义 | Ctrl 切曲线（715）、Alt 删既有点（1436）、既有点拖动（1437）、Shift 明确新建（1438） | 回调注释 `:250`–`:257`、手势实现 `:2597` 起 |
 
 因此：若再提"片段覆盖区也产生自动化点"，那是与现行验收（片段本体单击必须选中且不加点）对撞的**新产品裁决**，
 必须先改 `lane_click_layer_guard` 的活窗口判据再动 `arrangement.slint`；把 714 的补丁重贴上去只会让那条验收变红。
