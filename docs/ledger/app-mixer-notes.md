@@ -157,6 +157,7 @@
 | `tracks[*].pan` | `pan_millis` + `pan_display`（`C/L50/R30`） | `track-pans[i]` | `MixerConsole` 里的 `PAN …` 文本（非语义 ID，见 §7 未实现项） |
 | `tracks[*].mute` / `solo` | `mute` / `solo` | `track-mutes[i]` / `track-solos[i]` | `track-{i}-mixer-mute-button` / `-solo-button` 的 `accessible-checked`（运行时树**不投影** checked，见 §7） |
 | `tracks[*].color` | `color_rgb`（已在投影层解析 + 回退） | `track-colors[i]`（`[color]`） | `track-{i}-mixer-color-swatch` 的 `accessible-label == "轨道色标 {#RRGGBB}"` |
+| `tracks[*].tune_offset_cents` | （无混音台投影：不进 `TrackView`，无对应控件） | — | —；写通路只有 MCP `setTrackTune`／`Op::SetTrackTune`，引擎快照取 `unwrap_or(0.0)`（`snapshot.rs:257`），专题见 `docs/ledger/track-tune-notes.md` |
 | `master_bus_track_id` 指向的那条 | `ViewState::master` | `master-name` / `master-volume-display` / `master-volume-fraction` / `master-pan` / `master-mute` / `master-solo` / `master-color` / `master-color-label` | `mixer-master-strip` / `mixer-master-fader` / `mixer-master-mute-button` / `mixer-master-solo-button` / `mixer-master-color-swatch` |
 | **`MeterFrame::peak`**（引擎，线性幅度） | `ChannelMeter::peak_dbfs`（`dbfs_clamped(SILENCE_FLOOR_DBFS)`）→ `peak_label`（`{:.1}`） | `track-meter-peaks[i]` | `track-{i}-meter` 的 `accessible-label` 里 `"峰值 {label} "`；`accessible-value == "{label} dBFS"` |
 | **`MeterFrame::rms_smoothed`** | `ChannelMeter::rms_dbfs` → `rms_label` | `track-meter-rmss[i]` | 同一个 `accessible-label` 里的 `"RMS {label} dBFS"` |

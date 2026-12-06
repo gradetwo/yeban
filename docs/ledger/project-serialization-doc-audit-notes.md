@@ -1,5 +1,5 @@
-> **时效声明**：本文是基线 `495f9102` 时点的历史快照，**不是当前规范**。当前尖端 `5a02a39e` 的实测为顶层 29 键（含 flatten）、Track 22 字段，
-> 且 `tracks.*` 漏的 3 字段已补进 `schemas/project.schema.json`；架构文档伪代码亦已同步。请以当前实现与契约为准。
+> **时效声明**：本文是基线 `495f9102` 时点的历史快照，**不是当前规范**。活尖端 `190ebe9c` 实测：顶层具名 29 字段（`unknown_fields` 为 flatten 兜底，不计具名）、schema 28 属性、Track 22 字段，
+> 且 `tracks.*` 漏的 3 字段已补进 `schemas/project.schema.json`；架构文档伪代码同步（删顶层 `pan_law` 行）落地于 `ae7262aea`，而非 `5a02a39e` 时点。请以当前实现与契约为准。
 
 # 工程文件（`.yeban`）序列化字段 ⇔ docs 一致性审计
 
@@ -20,20 +20,20 @@
 
 | 核对项 | 代码事实 | 契约事实 | 结论 |
 | :-- | :-- | :-- | :-- |
-| 顶层字段集合 | `YebanProjectV1` 25 个 `pub` 字段（`project.rs:2157-2287`） | `properties` 25 个键 | **完全一致，无多无少** |
+| 顶层字段集合 | `YebanProjectV1` 29 个具名字段（30 个 `pub`，其一为 `unknown_fields` `#[serde(flatten)]` 兜底，不计具名；`project.rs:2731-2899`） | `properties` 28 个键 | **差 1 项**：`markers` 仅在代码，不在 schema；其余 28 项逐名对应 |
 | 顶层必需性 | 无 `#[serde(default)]` 的 20 个 | 根 `required` 20 键 | **一一对应** |
-| 顶层可选性 | 有 `serde(default)` 的 5 个：`author`／`key_signature`／`track_order`／`embedded_samples`／`lyrics` | 根 `properties - required` 恰为同 5 个 | **一一对应** |
+| 顶层可选性 | 有 `serde(default)` 的 9 个具名字段：`author`／`license`／`attribution`／`key_signature`／`markers`／`track_order`／`take_groups`／`embedded_samples`／`lyrics` | 根 `properties - required` 为 8 个（同名单去 `markers`） | **代码 9 个、schema 8 个**：`markers` 不在 schema，见上行 |
 | `audio_config` | 4 字段（`sample_rate`/`block_size`/`bit_depth`/`pan_law`）全必需 | `required` 4，无 `default` | **一致** |
 | `metadata` | `description`/`tags` 有 `serde(default)`；两个时间戳必需 | `required` 仅两个时间戳 | **一致** |
-| `transport` | 3 字段全必需 | `required` 3 | **一致** |
+| `transport` | 代码 9 字段：3 必需（`metronome_enabled`／`count_in_bars`／`launch_quantization`）+ 6 默认（`metronome_volume`／`punch_in_tick`／`punch_out_tick`／`cycle_start_tick`／`cycle_end_tick`／`playhead_ticks`；`project.rs:465-523`） | `properties` 6 个，`required` 3（与代码 3 必需同名） | **差 3 项**：schema 未声明 `metronome_volume`／`cycle_start_tick`／`cycle_end_tick`（同类 schema 覆盖缺口，本单只刷新数值，不另修 schema） |
 | `routing_graph` | `nodes`/`edges` 全必需 | `required` 2 | **一致** |
-| `sections[*]` / `scenes[*]` | 各仅 `color`（`scenes` 另加 `tempo`）为 `Option` + skip | 二者均不在 `required` | **一致** |
+| `sections[*]` / `scenes[*]` | `sections` 仅 `color` 为 `Option` + skip；`scenes` 三项可选：`color`／`tempo`／`slots`（`SceneV3`，`project.rs:2358-2385`） | 二者均不在顶层 `required`；`scenes` schema required 仅 `id`／`name` | **一致** |
 | `clip_pool[*]` | `id`/`name`/`content` 全必需 | `required` 3 | **一致** |
 | `assets[*]` | `frames`/`sample_rate` 为 `Option` + skip，其余 5 个必需 | `required` 5，二者不在其中 | **一致** |
 | `automation_lanes[*]` | `target`/`points`/`read_enabled`/`write_mode` 全必需 | `required` 4 | **一致** |
 | 版本兼容语义 | `schema_version > READER_SCHEMA_VERSION` ⇒ `SchemaVersionTooNew`；`min_reader_version > READER` ⇒ `ReaderTooOld`；**无迁移路径**（`project.rs:2369-2386`） | — | 与 `docs/ledger/model-no-compat-notes.md` §⑥ 一致 |
-| 常量取值 | `SCHEMA_VERSION=1`、`READER_SCHEMA_VERSION=1`、`MIN_READER_VERSION=1`、`writer_version=env!("CARGO_PKG_VERSION")`（包版本 `0.0.1`） | — | 与 §⑥"版本只用于拒绝"一致 |
-| 零触点冻结集 | 产品区去注释后 `.metadata`/`.rng_seed`/`.audio_config`/`.folder_id`/`.solo_safe` 命中 **0/0/0/0/0**；探针 `.routing_graph` 13、`.macros` 6、`.master_bus_track_id` 2 | — | 与 `tests/field_write_reachability.rs` 的 5 元冻结集、下界 12/5/1 一致（**不降**） |
+| 常量取值 | `SCHEMA_VERSION=1`、`READER_SCHEMA_VERSION=1`、`MIN_READER_VERSION=1`、`writer_version=match option_env!("YEBAN_BUILD_VERSION")`（有构建注入时为 `0.0.1+g<12 位提交短 SHA>`，无 build script 时回退 `env!("CARGO_PKG_VERSION")` 即包版本 `0.0.1`；`project.rs:89-92`） | — | 与 §⑥"版本只用于拒绝"一致 |
+| 零触点冻结集 | 产品区去注释后 `.rng_seed`/`.audio_config`/`.playhead_ticks` 命中 **0/0/0**；探针 `.routing_graph` 12、`.macros` 5、`.master_bus_track_id` 1 | — | 与 `tests/field_write_reachability.rs` 的 3 元冻结集（`ZERO_TOUCH_FIELDS`）、下界 12/5/1 一致（**不降**）；`metadata`（T-FIX-2005986）、`solo_safe`（pack66）、`folder_id`（T-FIX-2005608）均已因补写者而移出 |
 
 ---
 
@@ -46,7 +46,7 @@
 - **为什么不报错**：该对象未设 `additionalProperties: false`，多出的键合法通过 ⇒ 不会误拒，但 **schema 是"字段清单"唯一机器可读来源**，按 schema 生成的 SDK／校验器／文档会漏掉这三个字段；`delay_samples` 与 `invert_polarity` 还各有消费者（引擎快照、混音面），漏记会被读成"字段不存在"。
 - **issue 规格**：`schema: 补齐 tracks[*] 的 delay_samples / invert_polarity / tune_offset_cents`
   - 范围：只改 `schemas/project.schema.json`（三处 `type` 分别 `integer` / `boolean` / `number`，均**不进** `required`，`description` 写明"缺键=无延时/不反转/无偏移"）。
-  - 验收：① `python3 scripts/validate_schemas.py` 绿；② `cargo test -p yeban-model --test schema_ratchet` 9 条判据仍绿（三者都是可选，不得被收进 `required`，否则写入器输出会被判非法）；③ `git diff` 只碰 `schemas/`。
+  - 验收：① `python3 scripts/gates/validate_schemas.py` 绿；② `cargo test -p yeban-model --test schema_ratchet` 9 条判据仍绿（三者都是可选，不得被收进 `required`，否则写入器输出会被判非法）；③ `git diff` 只碰 `schemas/`。
   - 禁改：`crates/**`（本线不改代码）。
 
 ### F2（高）`tune_offset_cents`：有写通路、有消费者，全部 197 份 docs **0 提及**

@@ -14,8 +14,8 @@
 （`schemas/project.schema.json`）与**实现本身**（serde 反序列化行为），
 **一个 `required` 名都不手抄** —— 契约改动一次，判据当场重判一次。
 
-对着**最终形态**（`main` 已合并契约收紧，`schemas/project.schema.json` sha256
-`6e8546a187ada7ea15bb572fcc1621d24e79916d9c4709361a614c74cb12fcff`，根 `required` **20 键**）
+对着**当前 main**（`schemas/project.schema.json` 的指纹与根 `required` 键数**随 main 变动**，以命令为准：
+`sha256sum schemas/project.schema.json`；根 `required` 键数见 `python3 -c "import json;print(len(json.load(open('schemas/project.schema.json'))['required']))"` —— 活尖端实测根 `required` **20 键**）
 实测：**9/9 绿**，覆盖 **134 条 `required` 路径**（其中必达 91 条）、**5 个 `oneOf` 组**、
 §5.4 的 18 项豁免 **18/18 被契约声明、0 项被 `required`**、
 **「实现要求但契约没要求」= 0 条**（判据 ⑥ 现在是硬等式，没有过渡豁免）。

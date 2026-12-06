@@ -39,6 +39,7 @@ helper 调用 `ops.rs:3043` `doc.insert_track(...)`／局部绑定后赋值 `Set
 | 工程头 | `setTitle`／`setAuthor`／`setTempo`／`setTempoPoint`／`setTimeSignature`／`setTimeSignaturePoint`／`setKeySignature`／`setTransportConfig` | `audio_config`、`rng_seed`、`metadata.description`、`metadata.tags` |
 | 轨道（混音三开关族） | `setTrackMute`／`setTrackSolo` | `solo_safe`（同族第三档） |
 | 轨道（增益族） | 走自动化泳道 `AutomationTarget::TrackVolume`/`TrackPan`（`ops.rs:3388`/`:3392` 实写） | ⛔ 无"一次性设音量"的 kind（只有自动化目标这条形态） |
+| 轨道（调律偏移） | `setTrackTune`（写 `tune_offset_cents`，±100 音分；`0.0` 归一化为 `None`） | —（`tune_offset_cents` 为 `Option`，缺键即无偏移；专题见 `docs/ledger/track-tune-notes.md`） |
 
 ⇒ 本票的四个问题**不是**"整套工程属性都不可写"，而是**四个具体的同族不对称**。
 
