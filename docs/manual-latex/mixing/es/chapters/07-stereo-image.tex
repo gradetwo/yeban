@@ -86,9 +86,9 @@ En el centro exacto Yeban no usa el centro de la curva. Usa la identidad:
 $\texttt{pan}=0$ o no finito $\Rightarrow (1.0,1.0)$; en caso contrario \texttt{pan\_gains}.
 \end{center}
 
-Así, una pista que lee \texttt{C} multiplica ambos lados por uno, y la monitorización y la exportación coinciden bit a bit. En cuanto el panorama sale del centro, cae sobre la curva seleccionada. Para la ley predeterminada de $-3$ dB, $\mathrm{pan}=\pm\epsilon$ da aproximadamente $0,7071$ en cada lado, $3,01$ dB por debajo del centro; el salto es de $6,02$ dB para la ley lineal, de unos $4,50$ dB para $-4,5$ dB, y de $6,02$ dB para $-6$ dB. Este es el contrato existente de Yeban, no una errata: el centro debe alinearse con el caso «panorama intacto» sin conexión, y el precio es un salto audible entre el centro exacto y un panorama diminuto distinto de cero.
+Solo con $\texttt{pan}=0$ exacto — la lectura es entonces \texttt{C} — una pista multiplica ambos lados por uno, y la monitorización y la exportación coinciden bit a bit. En cuanto el panorama sale del centro, cae sobre la curva seleccionada. Para la ley predeterminada de $-3$ dB, $\mathrm{pan}=\pm\epsilon$ da aproximadamente $0,7071$ en cada lado, $3,01$ dB por debajo del centro; el salto es de $6,02$ dB para la ley lineal, de unos $4,50$ dB para $-4,5$ dB, y de $6,02$ dB para $-6$ dB. Este es el contrato existente de Yeban, no una errata: el centro debe alinearse con el caso «panorama intacto» sin conexión, y el precio es un salto audible entre el centro exacto y un panorama diminuto distinto de cero.
 
-La lectura de la interfaz se redondea a milésimas, así que un panorama muy pequeño distinto de cero puede mostrar \texttt{C} mientras el procesamiento ya sigue la curva. No infieras «identidad» a partir de una \texttt{C} mostrada; para restablecer exactamente, escribe el valor de vuelta a $0$.
+La lectura muestra \texttt{C} solo con $0$ exacto: ya $\pm5$ milésimas se leen como \texttt{L0} o \texttt{R0} — el procesamiento sigue entonces la curva, aunque el valor parezca un $0\,\%$. Para restablecer exactamente, escribe el valor de vuelta a $0$; solo entonces la lectura es \texttt{C} y el procesamiento es identidad.
 
 \subsection{Pistas, buses y automatización}
 
@@ -168,7 +168,7 @@ Parámetro SFZ & Significado & Rango & Valor predeterminado \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-El orden es \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} y \texttt{position} solo se aplican a muestras estéreo; la voz de una muestra mono no entra en la ruta de canales divididos y los valores no se aplican. La combinación predeterminada (\texttt{width=100}, \texttt{position=0}) hace un cortocircuito bit a bit y no realiza trabajo en coma flotante. Los tres se limitan a $-100$--$100$ en el momento de la carga; los valores fuera de rango elevan una advertencia \texttt{ClampedStaticValue}.
+El orden es \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} y \texttt{position} solo se aplican a muestras estéreo; la voz de una muestra mono no entra en la ruta de canales divididos y los valores no se aplican. La combinación predeterminada (\texttt{width=100}, \texttt{position=0}) hace un cortocircuito bit a bit y no realiza trabajo en coma flotante. Los tres se limitan a $-100$--$100$ en el momento de la carga; los valores fuera de rango elevan una advertencia \texttt{ClampedStaticValue}. Con \texttt{width=0}, ambos canales caen en $(L+R)\cdot\sqrt{2}/2$ — mono sumado con una compensación de suma de $+3$ dB incorporada, a diferencia de la anchura $0$ de la tira de canal, que conserva solo el mid $0,5(L+R)$.
 
 Yeban puede leer archivos de muestras mono y estéreo, pero la interfaz no tiene editor de imagen de región SFZ; estos valores existen solo en el archivo SFZ. La versión actual \textbf{no ofrece} un editor gráfico para el \texttt{pan}/\texttt{width}/\texttt{position} de región.
 
@@ -243,7 +243,7 @@ Error & Comportamiento real \\
 \begin{exercise}
 \begin{enumerate}
   \item Mueve el panorama de una pista de \texttt{C} a \texttt{L50} y luego a \texttt{R50}; vuelve a la mezcla completa después de cada movimiento y escucha el centro y los lados.
-  \item Escribe el panorama de vuelta a un verdadero $0$ y confirma que la pantalla lee \texttt{C}. No infieras el procesamiento de identidad a partir de una pantalla «C».
+  \item Escribe el panorama de vuelta a un verdadero $0$ y confirma que la pantalla lee \texttt{C}. Y al revés: si la pantalla lee \texttt{L0} o \texttt{R0}, el procesamiento ya ha salido del centro, aunque parezca un $0\,\%$.
   \item Comprueba la pista con MONO/SIDE de la sala de control; anota lo que se pierde en mono, y no uses el nivel de monitorización como nivel de exportación.
 \end{enumerate}
 \end{exercise}

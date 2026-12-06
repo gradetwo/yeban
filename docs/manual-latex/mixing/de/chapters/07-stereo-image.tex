@@ -86,9 +86,9 @@ Genau in der Mitte nutzt Yeban nicht die Kurvenmitte, sondern die Identität:
 $\texttt{pan}=0$ oder nicht endlich $\Rightarrow (1.0,1.0)$; sonst \texttt{pan\_gains}.
 \end{center}
 
-Eine Spur mit Anzeige \texttt{C} multipliziert also beide Seiten mit eins, und Abhöre und Export stimmen bitgenau überein. Sobald Pan die Mitte verlässt, fällt es auf die gewählte Kurve. Beim Vorgabegesetz von $-3$ dB ergibt $\mathrm{pan}=\pm\epsilon$ etwa $0.7071$ auf jeder Seite, $3.01$ dB unter der Mitte; der Sprung beträgt $6.02$ dB beim linearen Gesetz, etwa $4.50$ dB bei $-4.5$ dB und $6.02$ dB bei $-6$ dB. Das ist Yebans bestehender Vertrag, kein Tippfehler: Die Mitte muss mit dem Offline-Fall „Pan unberührt“ übereinstimmen, und der Preis ist ein hörbarer Sprung zwischen exakter Mitte und einem winzigen Pan ungleich null.
+Nur bei exaktem $\texttt{pan}=0$ — die Anzeige lautet dann \texttt{C} — multipliziert eine Spur beide Seiten mit eins, und Abhöre und Export stimmen bitgenau überein. Sobald Pan die Mitte verlässt, fällt es auf die gewählte Kurve. Beim Vorgabegesetz von $-3$ dB ergibt $\mathrm{pan}=\pm\epsilon$ etwa $0.7071$ auf jeder Seite, $3.01$ dB unter der Mitte; der Sprung beträgt $6.02$ dB beim linearen Gesetz, etwa $4.50$ dB bei $-4.5$ dB und $6.02$ dB bei $-6$ dB. Das ist Yebans bestehender Vertrag, kein Tippfehler: Die Mitte muss mit dem Offline-Fall „Pan unberührt“ übereinstimmen, und der Preis ist ein hörbarer Sprung zwischen exakter Mitte und einem winzigen Pan ungleich null.
 
-Die UI-Anzeige rundet auf Tausendstel, daher kann ein sehr kleines Pan ungleich null als \texttt{C} erscheinen, während die Verarbeitung bereits der Kurve folgt. Schließen Sie nicht von einem angezeigten \texttt{C} auf „Identität“; um exakt zurückzusetzen, schreiben Sie den Wert auf $0$ zurück.
+Die Anzeige zeigt \texttt{C} nur bei exaktem $0$: Schon $\pm5$ Tausendstel lesen sich als \texttt{L0} bzw. \texttt{R0} — die Verarbeitung folgt dann bereits der Kurve, auch wenn der Wert nach $0\,\%$ aussieht. Um exakt zurückzusetzen, schreiben Sie den Wert auf $0$ zurück; erst dann zeigt die Anzeige \texttt{C} und die Verarbeitung ist Identität.
 
 \subsection{Spuren, Busse und Automation}
 
@@ -168,7 +168,7 @@ SFZ-Parameter & Bedeutung & Bereich & Vorgabe \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-Die Reihenfolge ist \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} und \texttt{position} gelten nur für Stereosamples; die Stimme eines Monosamples tritt nicht in den Split-Channel-Pfad ein, und die Werte werden nicht angewendet. Die Vorgabekombination (\texttt{width=100}, \texttt{position=0}) schließt bitgenau kurz und leistet keine Gleitkommaarbeit. Alle drei werden beim Laden auf $-100$--$100$ geklemmt; Werte außerhalb lösen eine \texttt{ClampedStaticValue}-Warnung aus.
+Die Reihenfolge ist \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} und \texttt{position} gelten nur für Stereosamples; die Stimme eines Monosamples tritt nicht in den Split-Channel-Pfad ein, und die Werte werden nicht angewendet. Die Vorgabekombination (\texttt{width=100}, \texttt{position=0}) schließt bitgenau kurz und leistet keine Gleitkommaarbeit. Alle drei werden beim Laden auf $-100$--$100$ geklemmt; Werte außerhalb lösen eine \texttt{ClampedStaticValue}-Warnung aus. Bei \texttt{width=0} landen beide Kanäle auf $(L+R)\cdot\sqrt{2}/2$ — summiertes Mono mit eingebauter $+3$ dB-Summenkompensation, anders als die Kanalzug-Breite $0$, die nur das Mid $0.5(L+R)$ behält.
 
 Yeban kann Mono- und Stereosample-Dateien lesen, aber die UI hat keinen SFZ-Region-Image-Editor; diese Werte existieren nur in der SFZ-Datei. Die aktuelle Version \textbf{bietet nicht} einen grafischen Editor für Region-\texttt{pan}/\texttt{width}/\texttt{position}.
 
@@ -243,7 +243,7 @@ Fehler & Tatsächliches Verhalten \\
 \begin{exercise}
 \begin{enumerate}
   \item Das Pan einer Spur von \texttt{C} auf \texttt{L50} und dann auf \texttt{R50} bewegen; nach jeder Bewegung in den vollen Mix zurückkehren und Mitte sowie Seiten hören.
-  \item Das Pan auf eine echte $0$ zurückschreiben und bestätigen, dass die Anzeige \texttt{C} zeigt. Schließen Sie nicht von einer „C“-Anzeige auf Identitätsverarbeitung.
+  \item Das Pan auf eine echte $0$ zurückschreiben und bestätigen, dass die Anzeige \texttt{C} zeigt. Umgekehrt: Zeigt die Anzeige \texttt{L0} oder \texttt{R0}, hat die Verarbeitung die Mitte bereits verlassen, auch wenn es nach $0\,\%$ aussieht.
   \item Die Spur mit MONO/SIDE im Control Room prüfen; notieren, was in Mono verloren geht, und den Abhörpegel nicht als Exportpegel verwenden.
 \end{enumerate}
 \end{exercise}
