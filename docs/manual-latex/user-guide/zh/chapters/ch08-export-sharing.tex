@@ -230,9 +230,14 @@ channel 逐条保留，只有未指定 channel 的音符回退到轨槽位，鼓
 PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；需要完整工程时
 继续用 \texttt{.yeban} 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。
 
-GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存工程优先写工程目录，
-未保存工程写文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}；
-可用 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} 覆盖。要指定任意路径，走命令行
+GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
+字母、数字、空格、\texttt{-}、\texttt{\_}，其余字符折成 \texttt{-}，空标题回落到
+\texttt{yeban}，截到 64 个字符），默认扩展名 \texttt{.mid}，用户删掉后缀时自动补上；
+取消则一位不写，状态行也不改。无头或装配期已定路径（NoPicker）才回落到模块路径
+约定：环境变量 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} 最高优先，其次是工程目录，
+新建未保存工程落文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}。目标
+文件已存在时，对话框装配会先问一次原生覆盖确认；NoPicker 装配按拒绝覆盖处理，
+与命令行 \texttt{--export-midi} 同一策略。要明确指定任意路径，走命令行
 \texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。
 
 导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
@@ -256,9 +261,14 @@ MIDI 片段、摆放并接到主总线；同一 MTrk 的不同 MIDI 通道仍进
 
 \subsection{实验性的 Logic 与 ALS 导出}
 
-这两条都只有命令行出口，且都在非默认特性后面；默认构建里给开关会被当作
-用法错误（退出码 2），错误信息会点名要启用的特性。它们都会把映射损失表
-逐条打到 stdout，不要只看「导出完成」。
+这两条都有 GUI 入口：编译了对应特性的构建里，「文件」菜单会出现「导出 Ableton
+Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落盘沿用模块路径
+（环境变量 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR}
+最高优先，其次是工程目录，新建未保存工程落文档目录下的 \texttt{Yeban/}），GUI
+不放保存框。两条也都有命令行出口，且都在非默认特性后面：未编译特性的构建里菜单项
+根本不实例化（看不到也点不到），命令面板或脚本绕过菜单时动作层仍会以「此版本不支持
+该导出」拒绝；命令行里给开关会被当作用法错误（退出码 2），错误信息会点名要启用的
+特性。它们都会把映射损失表逐条打到 stdout，不要只看「导出完成」。
 
 \begin{itemize}
   \item \texttt{--export-logic <dir>}：写出 Logic Pro 工程 bundle
