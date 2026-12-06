@@ -125,7 +125,7 @@ None of the three replaces the others: the staff is best for fixed pitch and mul
 
 \section{Translating a score into the piano roll}
 
-Yeban currently has no built-in staff view and no usable MusicXML import entry; reading still happens on paper or in an external score, then you copy pitch, duration, and velocity into the piano roll by hand. The translation order is:
+Yeban currently has no built-in staff view, but MusicXML import is available: from the command line with \texttt{--import-musicxml <file>} or in the GUI via the File menu, \texttt{Import MusicXML File...}; imported notes land on the first empty non-master track. Without a MusicXML file, reading still happens on paper or in an external score, then you copy pitch, duration, and velocity into the piano roll by hand. The translation order is:
 
 \begin{enumerate}
   \item Read the clef first to fix what each line means; then the key signature to remember which notes are raised or lowered; then the time signature to know beats per bar.
@@ -137,7 +137,7 @@ Yeban currently has no built-in staff view and no usable MusicXML import entry; 
 
 \screenshot{piano-roll-staff-mapping}{Staff note names mapped to piano-roll rows}{Staff note names mapped to piano-roll rows}
 
-\textbf{Scope note:} Yeban has no staff, jianpu, or TAB display, no automatic score recognition, and no MusicXML import entry; the piano roll shows pitch rows, durations, and velocity only, not clefs, key signatures, dynamics, or slurs. You must do the translation yourself; the app will not decide whether a note should be raised by the key signature, and it will not turn staccato into short notes automatically.
+\textbf{Scope note:} Yeban has no staff, jianpu, or TAB display and no automatic score recognition, but MusicXML import is available (command line or File menu); the piano roll shows pitch rows, durations, and velocity only, not clefs, key signatures, dynamics, or slurs. You must do the translation yourself; the app will not decide whether a note should be raised by the key signature, and it will not turn staccato into short notes automatically.
 
 \section{Notation and piano roll in real songs}
 

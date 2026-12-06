@@ -126,7 +126,7 @@ Nenhuma das três substitui as outras: a pauta é melhor para altura fixa e vár
 
 \section{Traduzindo uma partitura para o Piano Roll}
 
-O Yeban atualmente não tem visualização de pauta embutida nem entrada utilizável de importação de MusicXML; a leitura ainda acontece no papel ou numa partitura externa, e depois você copia altura, duração e velocidade para o Piano Roll à mão. A ordem da tradução é:
+O Yeban atualmente não tem visualização de pauta embutida, mas a importação de MusicXML está disponível: pela linha de comando com \texttt{--import-musicxml <arquivo>} ou na interface pelo menu Arquivo, \texttt{Importar arquivo MusicXML...}; as notas importadas vão para a primeira faixa vazia que não é a master. Sem um arquivo MusicXML, a leitura ainda acontece no papel ou numa partitura externa, e depois você copia altura, duração e velocidade para o Piano Roll à mão. A ordem da tradução é:
 
 \begin{enumerate}
   \item Leia primeiro a clave para fixar o que cada linha significa; depois a armadura de clave, para lembrar quais notas são elevadas ou abaixadas; depois a fórmula de compasso, para saber as batidas por compasso.
@@ -138,7 +138,7 @@ O Yeban atualmente não tem visualização de pauta embutida nem entrada utiliz�
 
 \screenshot{piano-roll-staff-mapping}{Nomes de notas da pauta mapeados para fileiras do Piano Roll}{Nomes de notas da pauta mapeados para fileiras do Piano Roll}
 
-\textbf{Nota de escopo:} o Yeban não tem exibição de pauta, jianpu ou TAB, nem reconhecimento automático de partituras, nem entrada de importação de MusicXML; o Piano Roll mostra apenas fileiras de altura, durações e velocidade, não claves, armaduras de clave, dinâmicas ou ligaduras. Você precisa fazer a tradução sozinho; o aplicativo não vai decidir se uma nota deve ser elevada pela armadura de clave, e não vai transformar staccato em notas curtas automaticamente.
+\textbf{Nota de escopo:} o Yeban não tem exibição de pauta, jianpu ou TAB, nem reconhecimento automático de partituras, mas a importação de MusicXML está disponível (linha de comando ou menu Arquivo); o Piano Roll mostra apenas fileiras de altura, durações e velocidade, não claves, armaduras de clave, dinâmicas ou ligaduras. Você precisa fazer a tradução sozinho; o aplicativo não vai decidir se uma nota deve ser elevada pela armadura de clave, e não vai transformar staccato em notas curtas automaticamente.
 
 \section{Notação e Piano Roll em músicas reais}
 

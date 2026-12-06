@@ -126,7 +126,7 @@ Keine der drei ersetzt die anderen: Das Notensystem ist am besten für feste Ton
 
 \section{Eine Partitur in die Piano-Rolle übertragen}
 
-Yeban hat derzeit keine eingebaute Notenansicht und keinen nutzbaren MusicXML-Import; das Lesen geschieht weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
+Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist verfügbar: über die Befehlszeile mit \texttt{--import-musicxml <Datei>} oder in der GUI über das Datei-Menü, \texttt{MusicXML-Datei importieren...}; die importierten Noten landen auf der ersten leeren Spur, die nicht der Master ist. Ohne eine MusicXML-Datei geschieht das Lesen weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
 
 \begin{enumerate}
   \item Lesen Sie zuerst den Schlüssel, um festzulegen, was jede Linie bedeutet; dann das Tonartvorzeichen, um sich zu merken, welche Noten erhöht oder erniedrigt sind; dann die Taktart, um die Schläge pro Takt zu kennen.
@@ -138,7 +138,7 @@ Yeban hat derzeit keine eingebaute Notenansicht und keinen nutzbaren MusicXML-Im
 
 \screenshot{piano-roll-staff-mapping}{Notennamen des Notensystems, abgebildet auf Zeilen der Piano-Rolle}{Notennamen des Notensystems, abgebildet auf Zeilen der Piano-Rolle}
 
-\textbf{Hinweis zum Umfang:} Yeban hat keine Anzeige für Notensystem, Jianpu oder TAB, keine automatische Partiturerkennung und keinen MusicXML-Import; die Piano-Rolle zeigt nur Tonhöhenzeilen, Dauern und Anschlagstärke, keine Schlüssel, Tonartvorzeichen, Dynamik oder Bindebögen. Sie müssen die Übertragung selbst vornehmen; die App entscheidet nicht, ob eine Note durch das Tonartvorzeichen erhöht werden soll, und sie verwandelt Staccato nicht automatisch in kurze Noten.
+\textbf{Hinweis zum Umfang:} Yeban hat keine Anzeige für Notensystem, Jianpu oder TAB und keine automatische Partiturerkennung, aber der MusicXML-Import ist verfügbar (Befehlszeile oder Datei-Menü); die Piano-Rolle zeigt nur Tonhöhenzeilen, Dauern und Anschlagstärke, keine Schlüssel, Tonartvorzeichen, Dynamik oder Bindebögen. Sie müssen die Übertragung selbst vornehmen; die App entscheidet nicht, ob eine Note durch das Tonartvorzeichen erhöht werden soll, und sie verwandelt Staccato nicht automatisch in kurze Noten.
 
 \section{Notation und Piano-Rolle in echten Liedern}
 
