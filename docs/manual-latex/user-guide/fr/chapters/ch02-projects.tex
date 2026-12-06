@@ -179,21 +179,21 @@ Au démarrage, le thème est décidé dans cet ordre : l'argument de lancement \
 Ce qui n'existe pas, inutile de le chercher : pas de bascule sombre / clair en un clic — une palette claire est seulement enregistrée, on ne peut pas y passer à l'exécution — et pas de réglage de taille de police. Notez aussi que \texttt{--theme} choisit une palette d'exécution, un niveau différent du style Slint choisi à la compilation (fixé à la construction par \texttt{SLINT_STYLE}) ; l'un ne remplace pas l'autre.
 
 
-\section{Paramètres du projet : taux d'échantillonnage, tempo, date de signature}
+\section{Paramètres du projet : taux d'échantillonnage, tempo, signature temporelle}
 
 Sur l'onglet ``Nouveau Projet'' du sélecteur de démarrage, vous pouvez définir quelques bases pour le
 projet vide; ils sont inscrits dans le nouveau projet:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
-  \item \textbf{Signature clé}: il peut être débranché (l'état d'usine d'un projet canonique vide), ou utiliser des pointes/plates de $-7$ to $+7$.
+  \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$.
   \item \textbf{Signature temporelle}: numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste de l'onglet « Nouveau Projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient de la signature de temps, et la
 grille de timecode depuis la signature du projet. Lorsqu'une signature temporelle est invalide,
-l'application rapporte littéralement la raison (par exemple\ ``拍号非法，无法计算片段长度'', texte de l'interface en chinois) au lieu de remplacer discrètement un défaut.
+l'application rapporte littéralement la raison (par exemple\ ``Signature temporelle invalide, impossible de calculer la longueur du clip'', localisé selon la langue de l'interface (le journal garde l'original chinois)) au lieu de remplacer discrètement un défaut.
 
 Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). La conversion du timecode dépend de la projection TimecodeGrid : lorsque la signature temporelle est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4.
 
@@ -227,7 +227,7 @@ n'est pas vide affiche l'avis « La lecture en temps réel utilise encore un BPM
 
 Le taux d'échantillonnage du projet n'est pas celui de l'export. Dans la boîte d'export WAV de la GUI, le champ du taux d'échantillonnage suit le projet tant qu'il est vide ou vaut \texttt{auto} (\texttt{project.sample\_rate()}) ; une valeur en Hz concrète remplace le taux de cet export (avec rééchantillonnage s'il diffère). Ce remplacement ne concerne que cette sortie et n'est jamais réécrit dans le projet, donc le taux audio du projet reste inchangé. L'outil MCP \texttt{yeban\_render\_master} emploie un \texttt{sampleRate} explicite par la même voie.
 
-\screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, signature clé, signature temporelle et taux d'échantillonnage}
+\screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, armature, signature temporelle et taux d'échantillonnage}
 
 \section{Annuler, c'est versionner : la machine à remonter le temps}
 

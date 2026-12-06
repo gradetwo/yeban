@@ -380,7 +380,15 @@ pub struct MidiNote {
 - **[ARCH-QUANT-004] 已贴格与微时值**：只有吸附后起点发生变化的音符才产生 `Op::SetNoteTiming`；已经在网格上的音符不产生起点 op（不制造空撤销步）。微时值按同一强度缩放：`(1000 - strength) / 1000`，100% 时清为 `None`；只有缩放结果变化时才追加 `Op::SetNoteExpression`。同一颗音符的两条 op 固定为起点在前、微时值在后，整批经一次 `commit_ops` 提交，因此一步撤销。对话框另有 `clear-micro-timing-button`（`clear_micro_timing_ops_for`）：只对作用域内 `micro_timing_ticks != None` 的音符产 `SetNoteExpression(new_micro_timing_ticks=None)`，已是 `None` 的不产 op；空展开不提交，一次提交仍是一步撤销。
 - **[ARCH-QUANT-005] 作用范围与空展开**：`selected_note_ids` 非空时只处理与片段音符的交集；为空时作用于整片段（与人性化同一口径）。空展开不提交：无音符时明示“选中的片段里没有音符”；强度为 0 时提示“量化未改动：强度为 0”；全部已在网格上时提示“量化完成：已对齐，无变化”。
 
-### 2.4 吸附口径（Snap）
+### 2.4 时间基准：恒定 BPM、tempo_map 与 time_signature_map 的生效范围
+
+- **[ARCH-TIME-001] 三份时间事实**：工程同时持有 `bpm`（基准 BPM，tick 0）、`tempo_map`（tick → BPM 的变更点表）与 `time_signature_map`（tick → 拍号的变更点表，派生 `BarGrid`）。写入口不同：`bpm` 走新建面板与走带栏；`tempo_map` 只能由 MCP `setTempoPoint` 写入或随 MIDI 导入采纳（界面没有速度图编辑器）；`time_signature_map` 由 MCP `setTimeSignaturePoint` 或导入写入，顶层拍号另有走带栏与 `setTimeSignature` 两个入口。
+- **[ARCH-TIME-002] 实时走带恒用基准 BPM**：引擎与走带栏读数都用 `bpm`，`bpm_display` 直接格式化 `project.bpm`（`crates/yeban-app/src/bridge.rs:7555`）。含非空 `tempo_map` 的工程打开时提示条「实时不变速」即由此而来——实时播放不会随速度图变化，这是已知边界而非缺陷。
+- **[ARCH-TIME-003] 离线与导出按速度图换算**：离线渲染、MCP 母带渲染与 SMF 导出的 conductor 轨按 `tempo_map` / `time_signature_map` 写变更点，帧换算同样按表走（`crates/yeban-engine/src/snapshot.rs:1126-1128`；`#339` / `T-FIX-1439` / `T-FIX-1442`）。**听感与导出结果因此可能不同**：实时听的是恒定 BPM，导出得到的是变速结果。
+- **[ARCH-TIME-004] 小节线与走带时间码共用逐小节网格，总览仍用顶层拍号**：小节线由 `BarGrid`（`time_signature_map`）逐段算出（`bridge.rs:7262`），走带时间码也把同一个 `BarGrid` 传给 `timecode_at_with_grid`（`bridge.rs:7697-7701`），所以拍号变更后两者在变更点起一起切换到新拍号。全曲总览的音符拍轴仍只按顶层 `project.time_signature`，非空映射时显示「拍号缺口」提示；这是两套不同用途的口径，不是可互相校验的同一把尺子。
+- **[ARCH-TIME-005] 张力与收敛方向**：`tempo_map` / `time_signature_map` 已进模型与 SMF 导出，但实时引擎尚未消费 `tempo_map`；若将来让实时走带也变速，`ARCH-TIME-002` 的提示条与本节表述需同步撤除。
+
+### 2.5 吸附口径（Snap）
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1052`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
 - **[ARCH-SNAP-002] `grid_ticks == 0` 即不吸附**：`snap_tick` 在网格为 0 时原样返回 `tick`（`bridge.rs:1053-1055`）。所有界面路径都靠"把网格算成 0"来表达关闭吸附，而不是另立一条无吸附分支。

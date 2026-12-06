@@ -184,7 +184,7 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
 indicación de compás, y la rejilla de código de tiempo, de la indicación de compás
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
-del motivo literalmente (p.\ ej.\ «拍号非法，无法计算片段长度», texto de la interfaz en chino) en lugar de sustituir un valor por defecto en
+del motivo literalmente (p.\ ej.\ «indicación de compás no válida, no se puede calcular la longitud del clip», localizado al idioma de la interfaz (el registro conserva el original chino)) en lugar de sustituir un valor por defecto en
 silencio.
 
 El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.

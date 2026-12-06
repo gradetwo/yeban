@@ -176,7 +176,7 @@ projeto vazio; eles são gravados no novo projeto:
 
 Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso, e a
 grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é
-inválida, o aplicativo informa o motivo literalmente (por exemplo, ``拍号非法，无法计算片段长度'', texto da interface em chinês) em vez de substituir silenciosamente por um padrão.
+inválida, o aplicativo informa o motivo literalmente (por exemplo, ``Fórmula de compasso inválida, não é possível calcular o comprimento do clipe'', localizado no idioma da interface (o log mantém o original em chinês)) em vez de substituir silenciosamente por um padrão.
 
 O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4.
 
@@ -197,6 +197,10 @@ pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra o av
 As leituras de timecode têm largura fixa: 3 dígitos para o compasso (a partir de 1), 2 para o tempo (a partir de 1) e 3 para o tick dentro do tempo (a partir de 0), separados por pontos --- «001.02.240» significa compasso 1, tempo 2, tick 240. Um número de compasso com mais de três dígitos é escrito por inteiro, sem truncamento.
 
 De onde pode vir o erro de compasso inválido: a indicação de compasso na aba Novo projeto é um passo a passo --- o numerador fica limitado a 1--32 e o denominador só percorre 1, 2, 4, 8, 16 e 32 ---, então «invalid time signature, cannot compute clip length» não pode ser disparada pelo próprio fluxo de criação. Ela vem de arquivos de projeto editados à mão, gravações via API externa ou criação de clips, isto é, de entradas que não são o formulário de criação.
+
+\subsection{Mapa de andamento e o limite do tempo real}
+
+O valor de andamento da aba Novo projeto é apenas o BPM base (tick 0). O projeto também guarda um mapa de andamento (\texttt{tempo\_map}): o tick 0 usa o BPM base e um ponto em tick $>0$ passa a usar o BPM daquele ponto. A interface atual não tem editor de mapa de andamento; o mapa só pode ser gravado pela chamada MCP \texttt{setTempoPoint} ou adotado numa importação MIDI. A exportação offline e a renderização de master via MCP convertem quadros pelo mapa. Já o transporte em tempo real continua constante no BPM base: abrir um projeto com mapa de andamento não vazio mostra o aviso «o tempo real não muda de andamento» e a velocidade ouvida não segue o mapa。
 
 A taxa de amostragem do projeto não é a taxa de exportação. No diálogo de exportação WAV da GUI, o campo de taxa de amostragem segue o projeto enquanto estiver vazio ou com \texttt{auto} (\texttt{project.sample\_rate()}); um valor em Hz concreto substitui a taxa dessa exportação (com reamostragem se diferir). A substituição afeta apenas essa saída e nunca é gravada de volta no projeto, então a taxa de áudio do projeto não muda. A ferramenta MCP \texttt{yeban\_render\_master} usa um \texttt{sampleRate} explícito pelo mesmo caminho.
 
