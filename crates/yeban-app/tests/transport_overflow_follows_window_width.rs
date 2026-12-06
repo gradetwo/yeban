@@ -44,6 +44,74 @@ fn runtime_tree(window: &MainWindow) -> ControlTree {
     ControlTree::from_json(&json).expect("JSON 必须能被同一套校验读回")
 }
 
+/// T-FIX-2006664：播放标记动作组已移出节拍器按钮，宽档与溢出档都必须有入口。
+const MARKER_ACTION_IDS: &[&str] = &[
+    "marker-add",
+    "marker-jump-prev",
+    "marker-jump-next",
+    "marker-delete",
+    "marker-rename",
+    "marker-list-button",
+];
+
+fn assert_marker_actions_are_reachable(tree: &ControlTree, label: &str) {
+    for id in MARKER_ACTION_IDS {
+        assert!(
+            tree.contains(id),
+            "[T-FIX-2006664 {label}] 标记动作 `{id}` 必须在控件树里（宽档常显、\
+             溢出档保留等价入口）"
+        );
+    }
+}
+
+fn node_bounds(tree: &ControlTree, id: &str) -> (i32, i32, u32, u32) {
+    let node = tree
+        .find_by_id(id)
+        .unwrap_or_else(|| panic!("[T-FIX-2006664] 控件树里找不到 `{id}`"));
+    let b = node.bounds.expect("运行时节点必须有包围盒");
+    (b.x, b.y, b.width, b.height)
+}
+
+fn intersects(a: (i32, i32, u32, u32), b: (i32, i32, u32, u32)) -> bool {
+    let (ax, ay, aw, ah) = (
+        i64::from(a.0),
+        i64::from(a.1),
+        i64::from(a.2),
+        i64::from(a.3),
+    );
+    let (bx, by, bw, bh) = (
+        i64::from(b.0),
+        i64::from(b.1),
+        i64::from(b.2),
+        i64::from(b.3),
+    );
+    ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
+}
+
+/// T-FIX-2006664 的核心几何判据：标记键不再压住节拍器按钮与音量三键。
+fn assert_marker_actions_clear_metronome(tree: &ControlTree, label: &str) {
+    let neighbours = [
+        "transport-metronome-button",
+        "transport-metronome-volume-down",
+        "transport-metronome-volume-readout",
+        "transport-metronome-volume-up",
+    ];
+    for marker in MARKER_ACTION_IDS {
+        let marker_bounds = node_bounds(tree, marker);
+        for neighbour in neighbours {
+            if !tree.contains(neighbour) {
+                continue; // 溢出档节拍器与其音量按设计离场。
+            }
+            let neighbour_bounds = node_bounds(tree, neighbour);
+            assert!(
+                !intersects(marker_bounds, neighbour_bounds),
+                "[T-FIX-2006664 {label}] `{marker}` {marker_bounds:?} 不得与 `{neighbour}` \
+                 {neighbour_bounds:?} 相交"
+            );
+        }
+    }
+}
+
 /// 一次布局后的完整读数：(overflow, hide-brand, hide-tips, hide-cmd, ⋯ 钮在场)。
 fn observe(port: &LivePort<MainWindow>, label: &str) -> (bool, bool, bool, bool, bool) {
     port.window().capture().expect("必须能重绘一帧");
@@ -56,6 +124,8 @@ fn observe(port: &LivePort<MainWindow>, label: &str) -> (bool, bool, bool, bool,
         ui.get_transport_hide_cmd(),
         tree.contains("transport-overflow-button"),
     );
+    assert_marker_actions_are_reachable(&tree, label);
+    assert_marker_actions_clear_metronome(&tree, label);
     let window = port.window().size();
     report_line(&format!(
         "[F1/F2 {label}] 窗口 {}×{} ⇒ overflow={} hide-brand={} hide-tips={} \

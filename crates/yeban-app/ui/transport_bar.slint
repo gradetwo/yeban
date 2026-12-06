@@ -1790,6 +1790,11 @@ export component TransportHeaderBar inherits Rectangle {
                                 : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
                             is-visible: btn_metronome_touch.has-hover;
                         }
+                    }
+
+                    // T-FIX-2006664：播放标记动作组独立于节拍器按钮，独占自己的布局位。
+                    // 旧形态嵌在 32px 节拍器按钮内部，五个 22/30px 键压进音量控件；
+                    // 移出后正常宽度与溢出档都直接可达（不随节拍器一起离场）。
                     // T-FIX-2005379：播放标记点：加 / 上一个 / 下一个 / 删。
                     HorizontalLayout {
                         spacing: 2px;
@@ -1963,7 +1968,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
                         }
-                    }
                     }
 
                     // 宽档：节拍器音量紧挨开关，− / 百分比 / + 三键步进。
