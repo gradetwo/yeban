@@ -123,6 +123,27 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 
 Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
 
+\subsection{Menu contextuel du clip dans l'arrangement}
+
+Faites un clic droit sur un clip dans l'arrangement pour ouvrir son menu contextuel : le clic droit sélectionne d'abord ce clip, et toutes les actions du menu s'appliquent à lui. Le menu ne répond qu'au bouton droit de la souris --- il n'existe aucun moyen de l'ouvrir au clavier ; cliquer n'importe où en dehors du menu le ferme. De haut en bas, le menu propose :
+
+\begin{itemize}
+  \item \textbf{Renommer le clip} : voir la sous-section précédente ; le renommage est soumis en une seule opération \texttt{Op::SetClipName}.
+  \item \textbf{Diviser à la tête de lecture} : divise le clip en deux à la tête de lecture ; la tête de lecture doit se trouver dans le clip, sinon l'entrée refuse bruyamment.
+  \item \textbf{Rogner le début jusqu'à la tête de lecture} : déplace le début du clip jusqu'à la tête de lecture.
+  \item \textbf{Rogner la fin jusqu'à la tête de lecture} : déplace la fin du clip jusqu'à la tête de lecture.
+  \item \textbf{Fondu d'entrée 1 temps} : règle le fondu d'entrée sur 1 temps (960 ticks) et laisse le fondu de sortie inchangé.
+  \item \textbf{Fondu de sortie 1 temps} : règle le fondu de sortie sur 1 temps (960 ticks) et laisse le fondu d'entrée inchangé.
+  \item \textbf{Fondu d'entrée 1 mesure} : règle le fondu d'entrée sur 1 mesure, convertie selon le chiffrage actuel ; si la grille de mesure est indisponible, l'entrée refuse bruyamment.
+  \item \textbf{Fondu de sortie 1 mesure} : règle le fondu de sortie sur 1 mesure, convertie selon le chiffrage actuel ; si la grille de mesure est indisponible, l'entrée refuse bruyamment.
+  \item \textbf{Supprimer les fondus} : supprime les fondus des deux extrémités à la fois.
+  \item \textbf{Normaliser le pic (-1 dB)} et \textbf{Gain du clip (dB)} : voir la sous-section « Normalisation de crête du clip et étiquette de gain » ; réservés aux clips audio. « Gain du clip (dB) » est un champ numérique : saisissez une valeur puis appuyez sur « Appliquer le gain du clip » pour la soumettre ; une valeur invalide est refusée bruyamment.
+\end{itemize}
+
+Les fondus sont réservés aux clips audio : utiliser une entrée de fondu sur un clip MIDI est refusé bruyamment. Un fondu d'un seul côté ne change que ce côté, et si la valeur cible est égale à la valeur actuelle, rien n'est soumis. Diviser, rogner et fondre passent tous par la pile d'annulation et s'annulent en une seule étape.
+
+Le muet du clip ne figure pas dans ce menu : le muet ne se bascule qu'avec \texttt{Cmd/Ctrl+M}, voir la section « Muet du clip ».
+
 \subsection{Densité de la grille d'arrangement}
 
 La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cran selon la largeur d'une mesure en pixels et le numérateur de la signature rythmique, et ses subdivisions ne prennent que trois valeurs --- 0, 2 ou 4.
@@ -201,7 +222,7 @@ en dB, puis convertit en gain linéaire. L'étiquette de la timeline affiche le 
 Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Sélectionnez le clip et appuyez sur \texttt{Cmd+M} (\texttt{Ctrl+M} sous Windows/Linux) pour basculer le muet, ou utilisez la même commande du menu contextuel du clip.
+\item Sélectionnez le clip et appuyez sur \texttt{Cmd+M} (\texttt{Ctrl+M} sous Windows/Linux) pour basculer le muet.
 \item Un clip muet est dessiné avec un \textbf{fond enfoncé} et le nom de l'en-tête reçoit l'étiquette \texttt{(Muet)} ; l'annulation retire les deux.
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}

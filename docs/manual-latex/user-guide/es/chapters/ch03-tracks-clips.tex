@@ -135,6 +135,27 @@ arrastre sin dejar un estado a medio terminar.
 
 Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Intro para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
 
+\subsection{Menú contextual del clip en el arreglo}
+
+Haz clic derecho en un clip en el arreglo para abrir su menú contextual: el clic derecho primero selecciona ese clip, y todas las acciones del menú se aplican a él. El menú solo responde al botón derecho del ratón --- no hay forma de abrirlo con el teclado; hacer clic en cualquier punto fuera del menú lo cierra. De arriba abajo, el menú ofrece:
+
+\begin{itemize}
+  \item \textbf{Renombrar clip}: véase el apartado anterior; el cambio se envía como una única operación \texttt{Op::SetClipName}.
+  \item \textbf{Dividir en el cabezal}: divide el clip en dos en el cabezal; el cabezal debe estar dentro del clip, de lo contrario la entrada rechaza en voz alta.
+  \item \textbf{Recortar inicio al cabezal}: mueve el inicio del clip al cabezal.
+  \item \textbf{Recortar fin al cabezal}: mueve el fin del clip al cabezal.
+  \item \textbf{Fundido de entrada 1 pulso}: fija el fundido de entrada en 1 pulso (960 ticks) y deja el fundido de salida sin cambios.
+  \item \textbf{Fundido de salida 1 pulso}: fija el fundido de salida en 1 pulso (960 ticks) y deja el fundido de entrada sin cambios.
+  \item \textbf{Fundido de entrada 1 compás}: fija el fundido de entrada en 1 compás, convertido según el compás actual; si la rejilla de compás no está disponible, la entrada rechaza en voz alta.
+  \item \textbf{Fundido de salida 1 compás}: fija el fundido de salida en 1 compás, convertido según el compás actual; si la rejilla de compás no está disponible, la entrada rechaza en voz alta.
+  \item \textbf{Quitar fundidos}: quita los fundidos de ambos extremos a la vez.
+  \item \textbf{Normalizar pico (-1 dB)} y \textbf{Ganancia del clip (dB)}: véase el apartado «Normalización de pico del clip y etiqueta de ganancia»; solo para clips de audio. «Ganancia del clip (dB)» es un campo numérico: escribe un valor y pulsa «Aplicar ganancia del clip» para enviarlo; un valor no válido se rechaza en voz alta.
+\end{itemize}
+
+Los fundidos solo existen para clips de audio: usar una entrada de fundido en un clip MIDI se rechaza en voz alta. Un fundido de un solo lado solo cambia ese lado, y si el valor objetivo es igual al actual no se envía nada. Dividir, recortar y fundir van todos a la pila de deshacer y se deshacen en un solo paso.
+
+Silenciar el clip no está en este menú: el silencio solo se alterna con \texttt{Cmd/Ctrl+M}, véase el apartado «Silenciar un clip».
+
 \subsection{Densidad de la rejilla del arreglo}
 
 La rejilla del arreglo no es una regla de píxeles fija: cambia de escalón según el ancho de compás en píxeles y el numerador de la indicación de compás, y sus subdivisiones solo toman tres valores: 0, 2 o 4.
@@ -224,7 +245,7 @@ convierte a ganancia lineal. La etiqueta de la línea de tiempo muestra la ganan
 Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Selecciona el clip y pulsa \texttt{Cmd+M} (\texttt{Ctrl+M} en Windows/Linux) para alternar el silencio, o usa el mismo comando del menú contextual del clip.
+\item Selecciona el clip y pulsa \texttt{Cmd+M} (\texttt{Ctrl+M} en Windows/Linux) para alternar el silencio.
 \item El clip silenciado se dibuja con el \textbf{fondo hundido} y el nombre de la cabecera lleva la etiqueta \texttt{(Silenciado)}; deshacer elimina ambos.
 \item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
 \end{itemize}

@@ -137,6 +137,27 @@ leaving a half-finished state.
 
 Right-click a clip in the arrangement and choose ``Rename Clip'': an inline text box appears on the clip (the old name is selected, so typing replaces it). Press Enter to confirm; the rename is submitted as a single \texttt{Op::SetClipName}, so one undo step reverts it. Esc or clicking elsewhere cancels without changing anything. An empty name is allowed as the model stands --- the model places no non-empty constraint on clip names, and none is added here; if the name is unchanged, nothing is submitted. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
 
+\subsection{Clip Context Menu in the Arrangement}
+
+Right-click a clip in the arrangement to open its context menu: the right-click first selects that clip, and every menu action applies to it. The menu only responds to the mouse right button --- there is no keyboard trigger; clicking anywhere outside the menu closes it. From top to bottom, the menu offers:
+
+\begin{itemize}
+  \item \textbf{Rename Clip}: see the previous subsection; the rename is submitted as a single \texttt{Op::SetClipName}.
+  \item \textbf{Split at playhead}: splits the clip in two at the playhead; the playhead must lie inside the clip, otherwise the entry refuses loudly.
+  \item \textbf{Trim start to playhead}: moves the clip start to the playhead.
+  \item \textbf{Trim end to playhead}: moves the clip end to the playhead.
+  \item \textbf{Fade in 1 beat}: sets the fade-in to 1 beat (960 ticks) and leaves the fade-out unchanged.
+  \item \textbf{Fade out 1 beat}: sets the fade-out to 1 beat (960 ticks) and leaves the fade-in unchanged.
+  \item \textbf{Fade in 1 bar}: sets the fade-in to 1 bar, converted from the current time signature; if the meter grid is unavailable the entry refuses loudly.
+  \item \textbf{Fade out 1 bar}: sets the fade-out to 1 bar, converted from the current time signature; if the meter grid is unavailable the entry refuses loudly.
+  \item \textbf{Remove fades}: clears the fades on both ends at once.
+  \item \textbf{Normalize peak (-1 dB)} and \textbf{Clip gain (dB)}: see the ``Clip Peak Normalization and the Gain Label'' subsection; audio clips only. ``Clip gain (dB)'' is a numeric field: type a value and press ``Apply clip gain'' to submit it; an invalid value is refused loudly.
+\end{itemize}
+
+Fades are audio-only: using a fade entry on a MIDI clip is refused loudly. A one-sided fade changes only that side, and if the target equals the current value nothing is submitted. Split, trim and fade are all submitted to the undo stack and revert in one step.
+
+Clip mute is not in this menu: mute is toggled only with \texttt{Cmd/Ctrl+M}, see the ``Clip Mute'' section.
+
 \subsection{Arrangement Grid Density}
 
 The arrangement grid is not a fixed pixel ruler: it changes step with the bar pixel width and the time-signature numerator, and its subdivisions only ever take three values --- 0, 2 or 4.
@@ -224,7 +245,7 @@ clip shows Muted, and a MIDI clip shows no dB value at all.
 Clip mute acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Select a clip and press \texttt{Cmd+M} (\texttt{Ctrl+M} on Windows/Linux) to toggle mute, or use the same command in the clip context menu.
+\item Select a clip and press \texttt{Cmd+M} (\texttt{Ctrl+M} on Windows/Linux) to toggle mute.
 \item A muted clip is drawn with a \textbf{sunken background}, and the name in the clip header gets a \texttt{(Muted)} label; undo removes both.
 \item Clip mute is a project field (\texttt{ClipPlacement::muted}) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.
 \end{itemize}

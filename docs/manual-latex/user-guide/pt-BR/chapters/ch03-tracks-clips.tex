@@ -132,6 +132,27 @@ arraste sem deixar um estado pela metade.
 
 Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação \texttt{Op::SetClipName} e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo --- o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
 
+\subsection{Menu de contexto do clipe no arranjo}
+
+Clique com o botão direito em um clipe no arranjo para abrir seu menu de contexto: o clique com o botão direito primeiro seleciona esse clipe, e todas as ações do menu se aplicam a ele. O menu só responde ao botão direito do mouse --- não há como abri-lo pelo teclado; clicar em qualquer lugar fora do menu o fecha. De cima para baixo, o menu oferece:
+
+\begin{itemize}
+  \item \textbf{Renomear clipe}: ver a subseção anterior; a renomeação é enviada como uma única operação \texttt{Op::SetClipName}.
+  \item \textbf{Dividir no cabeçote de reprodução}: divide o clipe em dois no cabeçote; o cabeçote precisa estar dentro do clipe, caso contrário a entrada recusa em voz alta.
+  \item \textbf{Aparar início até ao cabeçote}: move o início do clipe até o cabeçote.
+  \item \textbf{Aparar fim até ao cabeçote}: move o fim do clipe até o cabeçote.
+  \item \textbf{Fade in de 1 tempo}: define o fade in em 1 tempo (960 ticks) e deixa o fade out sem alteração.
+  \item \textbf{Fade out de 1 tempo}: define o fade out em 1 tempo (960 ticks) e deixa o fade in sem alteração.
+  \item \textbf{Fade in de 1 compasso}: define o fade in em 1 compasso, convertido conforme o compasso atual; se a grade de compasso não estiver disponível, a entrada recusa em voz alta.
+  \item \textbf{Fade out de 1 compasso}: define o fade out em 1 compasso, convertido conforme o compasso atual; se a grade de compasso não estiver disponível, a entrada recusa em voz alta.
+  \item \textbf{Remover fades}: remove os fades das duas extremidades de uma só vez.
+  \item \textbf{Normalizar pico (-1 dB)} e \textbf{Ganho do clipe (dB)}: ver a subseção «Normalização de pico do clipe e rótulo de ganho»; só para clipes de áudio. «Ganho do clipe (dB)» é um campo numérico: digite um valor e pressione «Aplicar ganho do clipe» para enviá-lo; um valor inválido é recusado em voz alta.
+\end{itemize}
+
+Os fades só existem para clipes de áudio: usar uma entrada de fade em um clipe MIDI é recusado em voz alta. Um fade de um só lado só muda esse lado, e se o valor alvo for igual ao atual nada é enviado. Dividir, aparar e aplicar fades vão todos para a pilha de desfazer e se desfazem em um só passo.
+
+O mudo do clipe não está neste menu: o mudo só é alternado com \texttt{Cmd/Ctrl+M}, ver a seção «Mudo do clipe».
+
 \subsection{Densidade da grade do arranjo}
 
 A grade do arranjo não é uma régua de pixels fixa: ela muda de degrau conforme a largura do compasso em pixels e o numerador da indicação de compasso, e suas subdivisões assumem apenas três valores --- 0, 2 ou 4.
@@ -221,7 +242,7 @@ para ganho linear. O rótulo na linha do tempo mostra o ganho real (por exemplo
 O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clipe silencia apenas o clipe selecionado.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Selecione o clipe e pressione \texttt{Cmd+M} (\texttt{Ctrl+M} no Windows/Linux) para alternar o mudo, ou use o mesmo comando no menu de contexto do clipe.
+\item Selecione o clipe e pressione \texttt{Cmd+M} (\texttt{Ctrl+M} no Windows/Linux) para alternar o mudo.
 \item O clipe em mudo é desenhado com \textbf{fundo rebaixado}, e o nome no cabeçalho recebe o rótulo \texttt{(Mudo)}; desfazer remove os dois.
 \item O mudo do clipe é um campo do projeto (\texttt{ClipPlacement::muted}) e acompanha o arquivo do projeto e a pilha de desfazer; não altera o conteúdo do clipe, nem o nível, nem os envios.
 \end{itemize}

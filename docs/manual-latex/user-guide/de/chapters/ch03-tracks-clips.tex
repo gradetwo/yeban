@@ -135,6 +135,27 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 
 Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
 
+\subsection{Kontextmenü des Clips im Arrangement}
+
+Ein Rechtsklick auf einen Clip im Arrangement öffnet dessen Kontextmenü: Der Rechtsklick wählt zuerst den Clip aus, und alle Menüaktionen wirken auf diesen Clip. Das Menü reagiert nur auf die rechte Maustaste --- es gibt keinen Tastaturweg; ein Klick an eine beliebige Stelle außerhalb des Menüs schließt es. Von oben nach unten enthält das Menü:
+
+\begin{itemize}
+  \item \textbf{Clip umbenennen}: siehe den vorangehenden Abschnitt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben.
+  \item \textbf{Am Abspielkopf teilen}: teilt den Clip am Abspielkopf in zwei Teile; der Abspielkopf muss innerhalb des Clips liegen, sonst verweigert der Eintrag laut.
+  \item \textbf{Anfang am Abspielkopf trimmen}: verschiebt den Clip-Anfang an den Abspielkopf.
+  \item \textbf{Ende am Abspielkopf trimmen}: verschiebt das Clip-Ende an den Abspielkopf.
+  \item \textbf{1 Schlag einblenden}: setzt das Einblenden auf 1 Schlag (960 Ticks) und lässt das Ausblenden unverändert.
+  \item \textbf{1 Schlag ausblenden}: setzt das Ausblenden auf 1 Schlag (960 Ticks) und lässt das Einblenden unverändert.
+  \item \textbf{1 Takt einblenden}: setzt das Einblenden auf 1 Takt, umgerechnet aus der aktuellen Taktart; ist das Taktraster nicht verfügbar, verweigert der Eintrag laut.
+  \item \textbf{1 Takt ausblenden}: setzt das Ausblenden auf 1 Takt, umgerechnet aus der aktuellen Taktart; ist das Taktraster nicht verfügbar, verweigert der Eintrag laut.
+  \item \textbf{Fades entfernen}: entfernt die Fades an beiden Enden zugleich.
+  \item \textbf{Peak normalisieren (-1 dB)} und \textbf{Clip-Verstärkung (dB)}: siehe den Abschnitt „Peak-Normalisierung und Gain-Label des Clips"; nur für Audioclips. „Clip-Verstärkung (dB)" ist ein Zahlenfeld: Wert eingeben und „Clip-Verstärkung anwenden" drücken, um ihn zu übergeben; ein ungültiger Wert wird laut verweigert.
+\end{itemize}
+
+Fades gibt es nur für Audioclips: Ein Fade-Eintrag auf einem MIDI-Clip wird laut verweigert. Ein einseitiger Fade ändert nur diese Seite, und wenn der Zielwert dem aktuellen Wert entspricht, wird nichts übergeben. Teilen, Trimmen und Fades landen alle im Rückgängig-Stapel und sind in einem Schritt rückgängig.
+
+Die Clip-Stummschaltung steht nicht in diesem Menü: Stumm wird nur mit \texttt{Cmd/Ctrl+M} umgeschaltet, siehe den Abschnitt „Clip-Stummschaltung".
+
 \subsection{Dichte des Arrangement-Rasters}
 
 Das Arrangement-Raster ist kein fester Pixelmaßstab: Es wechselt die Stufe mit der Taktbreite in Pixeln und dem Zähler der Taktart, und seine Unterteilungen kennen nur drei Werte --- 0, 2 oder 4.
@@ -224,7 +245,7 @@ und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (
 Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Clip auswählen und \texttt{Cmd+M} (\texttt{Ctrl+M} unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen; derselbe Befehl steht im Kontextmenü des Clips.
+\item Clip auswählen und \texttt{Cmd+M} (\texttt{Ctrl+M} unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen.
 \item Ein stummer Clip wird mit \textbf{abgesenktem Hintergrund} gezeichnet, hinter dem Namen im Clip-Kopf steht \texttt{(Stumm)}; Rückgängig entfernt beides.
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
