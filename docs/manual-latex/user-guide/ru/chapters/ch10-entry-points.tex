@@ -80,14 +80,12 @@ MCP имеет две формы, разделяющие один реестр \
 доменную реализацию:
 
 \begin{description}
-  \item[Форма A (библиотечная форма)] Размещается внутри процесса \texttt{yeban-app} для ИИ-агента, работающего с запущенной DAW; транспорт — петлевой HTTP (\textbf{только} \texttt{127.0.0.1}) или прямые внутрипроцессные вызовы.
+  \item[Форма A (библиотечная форма)] Размещается внутри процесса \texttt{yeban-app} для ИИ-агента, работающего с запущенной DAW; транспорт — петлевой HTTP (\textbf{только} \texttt{127.0.0.1}).
   \item[Форма B (бинарная форма)] Отдельный бинарник \texttt{yeban-mcp} через stdio для пакетной работы без GUI.
 \end{description}
 
 Сетевое прослушивание привязывается только к петлевому адресу, никогда к
-\texttt{0.0.0.0} — красная линия безопасности. Собственная возможность
-\texttt{mcp-http} в \texttt{yeban-mcp} никогда не входит в его набор по умолчанию;
-только хост может включить её перенаправлением.
+\texttt{0.0.0.0} — красная линия безопасности. Собственная возможность \texttt{mcp-http} в \texttt{yeban-mcp} никогда не входит в его набор по умолчанию: чтобы её открыть, нужно явно собрать с \texttt{--features mcp-http}, а затем передать \texttt{--enable-mcp-http} при запуске — у бинарника есть собственный ключ; форма A при монтировании через \texttt{yeban-app} также управляется ключом хоста.
 
 \screenshot{ch10-mcp-modes}{Две формы MCP: внутриприложенческий монтаж через петлевой HTTP и отдельный бинарник через stdio}
 
@@ -95,11 +93,11 @@ MCP имеет две формы, разделяющие один реестр \
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
-  \node[box] (a) {One TOOLS registry};
-  \node[box, below left=of a] (b) {Form A: in-app mount};
-  \node[box, below right=of a] (c) {Form B: standalone binary};
-  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
-  \node[box, below=of c] (e) {stdio batch};
+  \node[box] (a) {Один реестр TOOLS};
+  \node[box, below left=of a] (b) {Форма A: монтаж в приложении};
+  \node[box, below right=of a] (c) {Форма B: отдельный бинарник};
+  \node[box, below=of b] (d) {Петлевой HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {пакетная обработка stdio};
   \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
 \end{tikzpicture}
 \caption{Обе формы MCP разделяют один реестр; сетевое прослушивание привязано только к петлевому адресу}
@@ -116,8 +114,9 @@ MCP имеет две формы, разделяющие один реестр \
 
 Инструменты пения SVS (\texttt{synthesize_singing} / \texttt{svs_job}) — это MCP-клиент внешней
 службы Lingren SVS, а не провайдер, внедряемый хостом: MCP-сервер отправляет
-партитуру и опрашивает задание через HTTP. При неудачной отправке сообщается
-\texttt{IO_ERROR}, а не контракт \texttt{providerUnavailable}; успех не имитируется.
+партитуру и опрашивает задание через HTTP. При неудачной отправке сообщается \texttt{IO_ERROR}, а не контракт \texttt{providerUnavailable}; успех не имитируется.
+
+В этом разделе рассматриваются только две формы доменного MCP (\texttt{yeban-mcp}); плоскость управления интерфейсом (\texttt{yeban-ui-mcp}) — отдельная плоскость управления, отвечающая за просмотр интерфейса и, только в тестовом режиме, за управление им, и в этот раздел не входит.
 
 \section{Связь с темами справки}
 

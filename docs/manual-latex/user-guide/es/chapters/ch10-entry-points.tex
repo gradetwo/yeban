@@ -83,14 +83,12 @@ MCP tiene dos formas que comparten un único registro \texttt{TOOLS} y la misma
 implementación de dominio:
 
 \begin{description}
-  \item[Forma A (forma de biblioteca)] Alojada en proceso por \texttt{yeban-app}, para un agente de IA que trabaja en un DAW en ejecución; el transporte es HTTP de loopback (\textbf{solo} \texttt{127.0.0.1}) o llamadas directas en proceso.
+  \item[Forma A (forma de biblioteca)] Alojada en proceso por \texttt{yeban-app}, para un agente de IA que trabaja en un DAW en ejecución; el transporte es HTTP de loopback (\textbf{solo} \texttt{127.0.0.1}).
   \item[Forma B (forma binaria)] Un binario independiente \texttt{yeban-mcp} sobre stdio para trabajo por lotes sin interfaz gráfica.
 \end{description}
 
 La escucha de red se vincula solo a la dirección de loopback, nunca a
-\texttt{0.0.0.0} — una línea roja de seguridad. El \texttt{mcp-http} propio de
-\texttt{yeban-mcp} nunca está en sus características por defecto; solo el host puede
-habilitarlo por reenvío.
+\texttt{0.0.0.0} — una línea roja de seguridad. El \texttt{mcp-http} propio de \texttt{yeban-mcp} nunca está en sus características por defecto: para abrirlo hay que compilarlo explícitamente con \texttt{--features mcp-http} y luego pasar \texttt{--enable-mcp-http} en tiempo de ejecución — el binario trae su propio interruptor; la forma A queda igualmente controlada por el interruptor del host cuando la monta \texttt{yeban-app}.
 
 \screenshot{ch10-mcp-modes}{Las dos formas de MCP: montaje en la aplicación sobre HTTP de loopback, binario independiente sobre stdio}
 
@@ -98,11 +96,11 @@ habilitarlo por reenvío.
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
-  \node[box] (a) {One TOOLS registry};
-  \node[box, below left=of a] (b) {Form A: in-app mount};
-  \node[box, below right=of a] (c) {Form B: standalone binary};
-  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
-  \node[box, below=of c] (e) {stdio batch};
+  \node[box] (a) {Un registro TOOLS};
+  \node[box, below left=of a] (b) {Forma A: montaje en la aplicación};
+  \node[box, below right=of a] (c) {Forma B: binario independiente};
+  \node[box, below=of b] (d) {HTTP de loopback 127.0.0.1};
+  \node[box, below=of c] (e) {stdio por lotes};
   \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
 \end{tikzpicture}
 \caption{Ambas formas de MCP comparten un registro; la escucha de red se vincula solo a loopback}
@@ -121,6 +119,8 @@ Las herramientas de canto SVS (\texttt{synthesize_singing} / \texttt{svs_job}) s
 servicio externo Lingren SVS, no un proveedor inyectado por el host: el servidor MCP
 envía una partitura y consulta el trabajo por HTTP. Un envío fallido informa
 \texttt{IO_ERROR}, no el contrato \texttt{providerUnavailable}; no se finge éxito.
+
+Esta sección trata solo de las dos formas del MCP de dominio (\texttt{yeban-mcp}); el plano de control de la IU (\texttt{yeban-ui-mcp}) es otro plano de control, para ver la interfaz y, solo en modo de prueba, operarla, y queda fuera del alcance de esta sección.
 
 \section{Mapa de temas de ayuda}
 

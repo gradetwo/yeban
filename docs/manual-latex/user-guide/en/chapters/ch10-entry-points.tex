@@ -78,13 +78,12 @@ MCP has two forms sharing a single \texttt{TOOLS} registry and the same domain
 implementation:
 
 \begin{description}
-  \item[Form A (library form)] Hosted in-process by \texttt{yeban-app}, for an AI agent working on a running DAW; transport is loopback HTTP (\textbf{only} \texttt{127.0.0.1}) or direct in-process calls.
+  \item[Form A (library form)] Hosted in-process by \texttt{yeban-app}, for an AI agent working on a running DAW; transport is loopback HTTP (\textbf{only} \texttt{127.0.0.1}).
   \item[Form B (binary form)] A standalone \texttt{yeban-mcp} binary over stdio for batch work without a GUI.
 \end{description}
 
 Network listening binds only the loopback address, never \texttt{0.0.0.0} — a safety
-red line. \texttt{yeban-mcp}'s own \texttt{mcp-http} is never in its default features;
-only the host can forward-enable it.
+red line. \texttt{yeban-mcp}'s own \texttt{mcp-http} is never in its default features: to open it, build explicitly with \texttt{--features mcp-http} and then pass \texttt{--enable-mcp-http} at runtime — the binary carries its own switch; form A is likewise controlled by the host switch when mounted by \texttt{yeban-app}.
 
 \screenshot{ch10-mcp-modes}{The two MCP forms: in-app mount over loopback HTTP, standalone binary over stdio}
 
@@ -115,6 +114,8 @@ The SVS singing tools (\texttt{synthesize_singing} / \texttt{svs_job}) are an MC
 an external Lingren SVS service, not a provider injected by the host: the MCP
 server submits a score and polls the job over HTTP. A failed submission reports
 \texttt{IO_ERROR}, not the \texttt{providerUnavailable} contract; no success is faked.
+
+This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); the UI control plane (\texttt{yeban-ui-mcp}) is a separate control plane for viewing the UI and, in test mode only, operating it, and is out of scope here.
 
 \section{Help Topic Mapping}
 

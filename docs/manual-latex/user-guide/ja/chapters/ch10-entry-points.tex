@@ -76,13 +76,12 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと同一のドメイン実装を共有している。
 
 \begin{description}
-  \item[形態 A（ライブラリ形態）] \texttt{yeban-app} のプロセス内でホストされ、実行中の DAW 上で作業する AI エージェント向け。トランスポートはループバック HTTP（\textbf{必ず} \texttt{127.0.0.1} のみ）またはプロセス内直接呼び出し。
+  \item[形態 A（ライブラリ形態）] \texttt{yeban-app} のプロセス内でホストされ、実行中の DAW 上で作業する AI エージェント向け。トランスポートはループバック HTTP（\textbf{必ず} \texttt{127.0.0.1} のみ）。
   \item[形態 B（バイナリ形態）] GUI なしのバッチ処理向けに、標準入出力（stdio）越しに動作するスタンドアロンの \texttt{yeban-mcp} バイナリ。
 \end{description}
 
 ネットワーク待受はループバックアドレスのみにバインドし、\texttt{0.0.0.0} には決してバインドしない——これは
-安全上のレッドラインである。\texttt{yeban-mcp} 自身の \texttt{mcp-http} はデフォルト feature に含まれることはなく、
-ホスト側から明示的にフォワード有効化するしかない。
+安全上のレッドラインである。\texttt{yeban-mcp} 自身の \texttt{mcp-http} はデフォルト feature に含まれることはない。開くには \texttt{--features mcp-http} で明示的にビルドしたうえで、実行時に \texttt{--enable-mcp-http} を指定する——バイナリ自体がこのスイッチを持っている。形態 A も \texttt{yeban-app} にマウントされる際は同様にホスト側のスイッチで制御される。
 
 \screenshot{ch10-mcp-modes}{MCP の2つの形態：ループバック HTTP 越しのアプリ内マウントと、stdio 越しのスタンドアロンバイナリ}
 
@@ -111,6 +110,8 @@ SVS 歌声ツール（\texttt{synthesize_singing} / \texttt{svs_job}）は外部
 MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を
 送信し HTTP でジョブを問い合わせる。送信失敗は \texttt{providerUnavailable} ではなく
 \texttt{IO_ERROR} を報告し、成功を装うことはない。
+
+本節では領域 MCP（\texttt{yeban-mcp}）の2形態のみを扱う。UI 制御面（\texttt{yeban-ui-mcp}）は別の制御面であり、画面の閲覧とテストモード限定での画面操作を担うため、本節の範囲外である。
 
 \section{ヘルプトピック対応表}
 

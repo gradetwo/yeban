@@ -73,12 +73,11 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实现：
 
 \begin{description}
-  \item[形态 A（库形态）] 由 \texttt{yeban-app} 进程内托管，AI agent 在正在运行的 DAW 上工作；传输为环回 HTTP（\textbf{仅} \texttt{127.0.0.1}）或进程内直调。
+  \item[形态 A（库形态）] 由 \texttt{yeban-app} 进程内托管，AI agent 在正在运行的 DAW 上工作；传输为环回 HTTP（\textbf{仅} \texttt{127.0.0.1}）。
   \item[形态 B（二进制形态）] 独立 \texttt{yeban-mcp} 二进制走 stdio 批处理，无 GUI 环境也能用。
 \end{description}
 
-网络监听只绑环回地址，不绑 \texttt{0.0.0.0}——这是安全红线。\texttt{yeban-mcp}
-自身的 \texttt{mcp-http} 绝不进它的默认 feature，只能由宿主显式转发打开。
+网络监听只绑环回地址，不绑 \texttt{0.0.0.0}——这是安全红线。\texttt{yeban-mcp} 自身的 \texttt{mcp-http} 绝不进它的默认 feature：要开必须先用 \texttt{--features mcp-http} 显式构建，运行时再给 \texttt{--enable-mcp-http} 开关——二进制自带这个开关；形态 A 由 \texttt{yeban-app} 挂载时同样受宿主开关控制。
 
 \screenshot{ch10-mcp-modes}{MCP 两形态示意：GUI 进程内挂载走环回 HTTP，独立二进制走 stdio}
 
@@ -106,6 +105,8 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 SVS 歌唱工具（\texttt{synthesize_singing} / \texttt{svs_job}）是外部 Lingren SVS 服务的 MCP 客户端，
 不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报
 \texttt{IO_ERROR}，而不是 \texttt{providerUnavailable} 契约；不会假装成功。
+
+本节只讲领域 MCP（\texttt{yeban-mcp}）的两形态；UI 控制面（\texttt{yeban-ui-mcp}）是另一控制面，负责看界面与测试模式下的界面操作，不属本节范围。
 
 \section{帮助主题映射}
 

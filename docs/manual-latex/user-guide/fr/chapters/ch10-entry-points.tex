@@ -78,13 +78,12 @@ MCP a deux formulaires partageant un seul \texttt{TOOLS} registre et le même do
 mise en œuvre:
 
 \begin{description}
-  \item[Form A (library form)] En cours de préparation par \texttt{yeban-app}, pour un agent AI travaillant sur un DAW en cours d'exécution; le transport est loopback HTTP (\textbf{seulement} \texttt{127.0.0.1}) ou des appels directs en cours de traitement.
+  \item[Form A (library form)] En cours de préparation par \texttt{yeban-app}, pour un agent AI travaillant sur un DAW en cours d'exécution; le transport est loopback HTTP (\textbf{seulement} \texttt{127.0.0.1}).
   \item[Form B (binary form)] Une seule \texttt{yeban-mcp} binaire sur stdio pour le travail en lot sans interface graphique.
 \end{description}
 
 L'écoute réseau ne relie que l'adresse loopback, jamais \texttt{0.0.0.0} — une sécurité
-ligne rouge. \texttt{yeban-mcp}propres \texttt{mcp-http} n'est jamais dans ses fonctionnalités par défaut;
-Seul l'hôte peut l'activer.
+ligne rouge. Le \texttt{mcp-http} propre de \texttt{yeban-mcp} n'est jamais dans ses fonctionnalités par défaut : pour l'ouvrir, il faut le compiler explicitement avec \texttt{--features mcp-http} puis passer \texttt{--enable-mcp-http} au lancement — le binaire possède son propre commutateur ; la forme A est également contrôlée par le commutateur de l'hôte quand elle est montée par \texttt{yeban-app}.
 
 \screenshot{ch10-mcp-modes}{Les deux formulaires MCP : montage in-app sur loopback HTTP, binaire autonome sur stdio}
 
@@ -92,11 +91,11 @@ Seul l'hôte peut l'activer.
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
-  \node[box] (a) {One TOOLS registry};
-  \node[box, below left=of a] (b) {Form A: in-app mount};
-  \node[box, below right=of a] (c) {Form B: standalone binary};
-  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
-  \node[box, below=of c] (e) {stdio batch};
+  \node[box] (a) {Un registre TOOLS};
+  \node[box, below left=of a] (b) {Forme A : montage in-app};
+  \node[box, below right=of a] (c) {Forme B : binaire autonome};
+  \node[box, below=of b] (d) {HTTP loopback 127.0.0.1};
+  \node[box, below=of c] (e) {lots par stdio};
   \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
 \end{tikzpicture}
 \caption{Les deux formulaires MCP partagent un registre; l'écoute réseau ne relie que le loopback}
@@ -115,6 +114,8 @@ Les outils de chant SVS (\texttt{synthesize_singing} / \texttt{svs_job}) sont un
 Lingren SVS externe, et non un fournisseur injecté par l'hôte : le serveur MCP soumet
 une partition et interroge le travail via HTTP. Un échec de soumission signale
 \texttt{IO_ERROR}, pas le contrat \texttt{providerUnavailable} ; aucun succès n'est simulé.
+
+Cette section ne traite que des deux formulaires du MCP de domaine (\texttt{yeban-mcp}) ; le plan de contrôle de l'interface (\texttt{yeban-ui-mcp}) est un autre plan de contrôle, chargé de voir l'interface et, en mode test uniquement, de l'opérer ; il est hors du champ de cette section.
 
 \section{Cartographie des sujets d'aide}
 

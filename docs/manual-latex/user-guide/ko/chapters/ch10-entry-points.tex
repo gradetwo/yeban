@@ -59,11 +59,11 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
 MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 공유하는 두 가지 형태로 제공된다.
 
 \begin{description}
-  \item[형태 A (라이브러리 형태)] 실행 중인 DAW에서 작업하는 AI 에이전트를 위해 \texttt{yeban-app} 프로세스 내부에 호스팅된다. 전송 계층은 루프백 HTTP(\textbf{오직} \texttt{127.0.0.1}만 허용) 또는 프로세스 내 직접 호출이다.
+  \item[형태 A (라이브러리 형태)] 실행 중인 DAW에서 작업하는 AI 에이전트를 위해 \texttt{yeban-app} 프로세스 내부에 호스팅된다. 전송 계층은 루프백 HTTP(\textbf{오직} \texttt{127.0.0.1}만 허용)이다.
   \item[형태 B (바이너리 형태)] GUI 없이 배치 작업을 수행하기 위해 stdio 위에서 동작하는 독립 실행형 \texttt{yeban-mcp} 바이너리다.
 \end{description}
 
-네트워크 수신 대기는 안전 마지노선으로서 오직 루프백 주소에만 바인딩하며, 절대 \texttt{0.0.0.0}에 바인딩하지 않는다. \texttt{yeban-mcp} 자체의 \texttt{mcp-http}는 기본 피처에 절대 포함되지 않으며, 호스트만 이를 전달하여 활성화할 수 있다.
+네트워크 수신 대기는 안전 마지노선으로서 오직 루프백 주소에만 바인딩하며, 절대 \texttt{0.0.0.0}에 바인딩하지 않는다. \texttt{yeban-mcp} 자체의 \texttt{mcp-http}는 기본 피처에 절대 포함되지 않는다. 열려면 \texttt{--features mcp-http}로 명시적으로 빌드한 뒤 실행 시 \texttt{--enable-mcp-http}을 지정해야 한다. 바이너리 자체가 이 스위치를 가지고 있으며, 형태 A도 \texttt{yeban-app}에 마운트될 때 마찬가지로 호스트 스위치로 제어된다.
 
 \screenshot{ch10-mcp-modes}{두 가지 MCP 형태: 루프백 HTTP를 통한 앱 내부 마운트와 stdio를 통한 독립 실행형 바이너리}
 
@@ -71,11 +71,11 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
-  \node[box] (a) {One TOOLS registry};
-  \node[box, below left=of a] (b) {Form A: in-app mount};
-  \node[box, below right=of a] (c) {Form B: standalone binary};
-  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
-  \node[box, below=of c] (e) {stdio batch};
+  \node[box] (a) {하나의 TOOLS 레지스트리};
+  \node[box, below left=of a] (b) {형태 A: 앱 내부 마운트};
+  \node[box, below right=of a] (c) {형태 B: 독립 실행형 바이너리};
+  \node[box, below=of b] (d) {루프백 HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {stdio 배치};
   \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
 \end{tikzpicture}
 \caption{두 MCP 형태는 하나의 레지스트리를 공유하며, 네트워크 수신 대기는 루프백에만 바인딩된다}
@@ -87,6 +87,8 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 도구 개수는 반드시 \texttt{crates/yeban-mcp/src/tools.rs}의 세 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형에서 실시간으로 읽어야 한다. 문서에 적힌 숫자는 반복해서 낡았으며 이전 매뉴얼끼리도 서로 숫자가 다르다. 따라서 이 장에서는 의도적으로 구체적인 숫자를 적지 않는다.
 
 SVS 보컬 합성 도구(\texttt{synthesize_singing} / \texttt{svs_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO_ERROR}를 보고하며, 성공한 척하지 않는다.
+
+이 절은 도메인 MCP(\texttt{yeban-mcp})의 두 가지 형태만을 다룬다. UI 제어면(\texttt{yeban-ui-mcp})은 화면을 보고 테스트 모드에서만 화면을 조작하는 별도의 제어면으로, 이 절의 범위 밖이다.
 
 \section{도움말 토픽 매핑}
 
