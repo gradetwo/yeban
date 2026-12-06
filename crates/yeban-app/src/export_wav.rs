@@ -2059,6 +2059,16 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         }
     }
     let mut options = options;
+    // Range export shares the non-range export sample-rate contract: the
+    // engine advances at the project rate, so a mismatched request is
+    // refused before rendering instead of writing a mislabelled file.
+    let project_rate = project.sample_rate().hz();
+    if options.sample_rate != project_rate {
+        return Err(WavExportError::SampleRateMismatch {
+            requested: options.sample_rate,
+            project: project_rate,
+        });
+    }
     let mut attempt = render_wav_attempt(
         project,
         options,

@@ -24306,7 +24306,6 @@ type WavExportOverrides = (
 /// GUI 现在有显式的 WAV / BW64 格式选择（⛔ 不再由 ADM 目录是否为空隐式推断）。
 /// 两者必须一致：BW64 需要 ADM 目录里的四个块文件，WAV 不得带 ADM 目录；
 /// 任何非法组合都响亮拒绝并给可执行提示，⛔ 不静默选一个容器。
-#[must_use]
 pub fn export_format_requires_bw64(format: &str, adm_dir: Option<&str>) -> Result<bool, String> {
     let has_adm = adm_dir.is_some_and(|dir| !dir.trim().is_empty());
     match format.trim().to_ascii_lowercase().as_str() {
