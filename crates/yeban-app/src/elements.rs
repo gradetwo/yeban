@@ -618,7 +618,15 @@ impl ElementRegistry {
             "transport-tempo-value",
             ElementKind::Text,
             "transport_bar.slint",
-            "走带 TEMPO 读数",
+            "走带 TEMPO 读数（两位小数）",
+            false,
+        );
+        // T-FIX-2006460：同一 BPM 控件的整数读数（宿主 `bpm-val`，四舍五入）。
+        registry.add(
+            "transport-bpm-integer",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "走带 TEMPO 整数读数",
             false,
         );
         // ⭐ T-FIX-433：批 1 的 18 个 transport_bar 键（与 LOOP 同款三件套）。

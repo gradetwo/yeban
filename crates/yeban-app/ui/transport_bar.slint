@@ -2014,13 +2014,32 @@ export component TransportHeaderBar inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             spacing: 0px;
-                            Text {
-                                text: @tr("速度");
-                                font-family: Tokens.font-mono;
-                                font-size: 8.5px;
-                                letter-spacing: 0.4px;
-                                color: Tokens.skin-text-dim;
-                                font-weight: 400;
+                            // T-FIX-2006460：整数 BPM 读数与两位小数读数同屏。整数取
+                            // 宿主投影的 authoritative `bpm-val`（四舍五入），小数仍由
+                            // `transport-tempo-value` 显示 `bpm-display`，两者互不改写。
+                            HorizontalLayout {
+                                height: 10px;
+                                spacing: 3px;
+                                Text {
+                                    text: @tr("速度");
+                                    font-family: Tokens.font-mono;
+                                    font-size: 8.5px;
+                                    letter-spacing: 0.4px;
+                                    color: Tokens.skin-text-dim;
+                                    font-weight: 400;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: @tr("{}", root.bpm-val);
+                                    accessible-role: text;
+                                    accessible-id: "transport-bpm-integer";
+                                    accessible-label: @tr("{}", root.bpm-val);
+                                    font-family: Tokens.font-mono;
+                                    font-size: 9px;
+                                    color: Theme.track-drum;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
                             }
                             // 读数态（非编辑）：可见时显示权威 `{:.2}` 读数。
                             Text {
