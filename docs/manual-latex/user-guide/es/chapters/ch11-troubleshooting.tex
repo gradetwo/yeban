@@ -29,7 +29,7 @@ de cada uno:
   \item \textbf{Fader y panorama}: ¿el fader de pista o el fader maestro están del todo abajo? Mezcla $\to$ Restablecer el fader maestro a 0 dB restaura el maestro en un paso.
   \item \textbf{Cadena de dispositivos}: ¿se cargó el instrumento? ¿Hay un efecto en bypass? Los dispositivos en bypass no son lo mismo que los dispositivos eliminados.
   \item \textbf{Clip y fundidos}: ¿hay realmente un clip bajo el cabezal de reproducción? ¿Se recortó hasta el silencio, o sus fundidos de entrada/salida se lo están tragando entero?
-  \item \textbf{¿Están los materiales?}: una muestra que falta significa dos cosas distintas: una muestra externa SFZ que falta se registra como diagnóstico MissingSample, la región afectada queda en silencio y se cuenta mientras el resto suena con normalidad, y guardar no se ve afectado; un recurso de audio incrustado que falta hace que guardar falle de forma ruidosa (SaveError::MissingAsset), sin escribir ni un solo byte. Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar usa un marcador de posición bajo el directorio de salida, lo que rompe las muestras guardadas solo junto al archivo del proyecto.
+  \item \textbf{¿Están los materiales?}: una muestra que falta significa dos cosas distintas: una muestra externa SFZ que falta se registra como diagnóstico MissingSample, la región afectada queda en silencio y se cuenta mientras el resto suena con normalidad, y guardar no se ve afectado; un recurso de audio incrustado que falta hace que guardar falle de forma ruidosa (SaveError::MissingAsset), sin escribir ni un solo byte. Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar no tiene directorio de proyecto, así que las rutas SFZ relativas se resuelven contra la raíz de la biblioteca de muestras, luego la raíz del repositorio y por último el directorio de trabajo — las muestras guardadas solo junto al archivo del proyecto se encuentran únicamente después de guardar el proyecto.
   \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
 \end{enumerate}
 
@@ -51,7 +51,7 @@ se usa para compensar el punto de inicio de la grabación.
 
 \subsection{Límites de la entrada MIDI}
 
-En esta versión la entrada MIDI solo admite la selección de puerto y la interpretación en directo; no hay asignación de controladores ni modo de aprendizaje (MIDI learn / asignación CC / aprendizaje de perillas). La captura por hardware también está sujeta a la funcionalidad \texttt{midi-input}: en una compilación predeterminada el botón de captura por hardware devuelve un aviso estructurado de ``no compatible; el dibujo con el lápiz y la entrada por teclado del ordenador siguen siempre disponibles.
+En esta versión la entrada MIDI solo admite la selección de puerto y la interpretación en directo; no hay asignación de controladores ni modo de aprendizaje (MIDI learn / asignación CC / aprendizaje de perillas). La captura por hardware está sujeta a la funcionalidad \texttt{midi-input}, pero esa funcionalidad forma parte de la compilación predeterminada (la entrada MIDI está activa por defecto desde el 2026-12-03), así que el botón de captura funciona tal cual: registra eventos del puerto físico y escribe las notas emparejadas en la primera pista que no sea la maestra --- la misma ruta que \texttt{--midi-in} más \texttt{--midi-in-write-notes} de la CLI. Solo una compilación con \texttt{midi-input} desactivado (\texttt{--no-default-features}) responde con un aviso estructurado de «funcionalidad no habilitada», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca una operación desconocida, nunca un pánico. El dibujo con el lápiz y la entrada por teclado del ordenador siguen siempre disponibles.
 
 \subsection{Salida y latencia}
 
@@ -148,6 +148,10 @@ veredicto no leído cuenta como pendiente, nunca como «aprobado». Tampoco trat
 «éxito» general como prueba de que las afirmaciones objetivo se ejecutaron realmente
 — confirma que el trabajo se ejecutó (duración distinta de cero) y que su registro
 contiene líneas de resultado de pruebas.
+
+\section{Desconexión de dispositivos y reconexión automática}
+
+El vigilante del endpoint sondea a 1 Hz: cuando cambia la salida predeterminada del sistema, se desconecta un dispositivo o el flujo se detiene, confirma durante varios pulsos (cambio de predeterminado / dispositivo ausente 2 pulsos, desconocido 3, detenido 2) antes de mostrar «reconectando…» o «cambiando salida…» en la línea de estado. Las reconexiones fallidas retroceden 1 → 2 → 4 … segundos, con tope de 30 s, con un aviso de que editar y exportar no se ven afectados. Que vuelva a sonar depende del propio endpoint: en Windows, un endpoint bloqueado por COM puede reintentar indefinidamente --- no es corrupción del proyecto; editar, renderizar y exportar siguen funcionando. Tras cambiar de dispositivo, la siguiente grabación usa la nueva entrada.
 
 \section{Mapa de temas de ayuda}
 

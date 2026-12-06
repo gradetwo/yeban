@@ -27,7 +27,7 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
   \item \textbf{Fader und Pan}: Steht der Spurfader oder Master-Fader ganz unten? Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master in einem Schritt wieder her.
   \item \textbf{Gerätekette}: Wurde das Instrument geladen? Ist ein Effekt umgangen? Umgangene Geräte sind nicht dasselbe wie gelöschte.
   \item \textbf{Clip und Fades}: Liegt unter dem Playhead tatsächlich ein Clip? Wurde er bis zur Stille gekürzt, oder verschlucken sein Ein-/Ausblenden das Ganze?
-  \item \textbf{Materialien vorhanden?}: Ein fehlendes Sample bedeutet zweierlei: Ein fehlendes externes SFZ-Sample wird als MissingSample-Diagnose aufgezeichnet, die betroffene Region bleibt stumm und wird gezählt, während der Rest normal klingt, und das Speichern ist nicht betroffen; ein fehlendes eingebettetes Audio-Asset lässt das Speichern laut fehlschlagen (SaveError::MissingAsset), ohne ein einziges Byte zu schreiben. Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt einen Platzhalter unter dem Ausgabeverzeichnis, was Samples bricht, die nur neben der Projektdatei liegen.
+  \item \textbf{Materialien vorhanden?}: Ein fehlendes Sample bedeutet zweierlei: Ein fehlendes externes SFZ-Sample wird als MissingSample-Diagnose aufgezeichnet, die betroffene Region bleibt stumm und wird gezählt, während der Rest normal klingt, und das Speichern ist nicht betroffen; ein fehlendes eingebettetes Audio-Asset lässt das Speichern laut fehlschlagen (SaveError::MissingAsset), ohne ein einziges Byte zu schreiben. Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt hat gar kein Projektverzeichnis, sodass relative SFZ-Pfade gegen die Sample-Bibliothekswurzel, dann die Repository-Wurzel und zuletzt das Arbeitsverzeichnis aufgelöst werden — Samples, die nur neben der Projektdatei liegen, werden erst nach dem Speichern gefunden.
   \item \textbf{Control Room}: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.
 \end{enumerate}
 
@@ -49,7 +49,7 @@ Kompensation des Aufnahme-Startpunkts verwendet.
 
 \subsection{Grenzen der MIDI-Eingabe}
 
-In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist zusätzlich an das \texttt{midi-input}-Feature gebunden: in einem Standardbau liefert die Hardware-Taste eine strukturierte Meldung ``nicht unterstützt; Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
+In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur --- derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
 
 \subsection{Ausgang und Latenz}
 
@@ -139,6 +139,10 @@ Ein lokales Grün ist nur eine Referenz; das endgültige Urteil gehört der CI. 
 zählt als ausstehend, niemals als „bestanden“. Vermeiden Sie auch, ein Gesamt-„success“ als Beweis dafür zu nehmen,
 dass die Zielassertions tatsächlich liefen — bestätigen Sie, dass der Job ausgeführt wurde (Dauer ungleich null)
 und sein Log Testresultat-Zeilen enthält.
+
+\section{Gerätegetrennt und automatische Wiederverbindung}
+
+Die Endpunktüberwachung fragt mit 1 Hz ab: Ändert sich das Standard-Ausgabegerät des Systems, wird ein Gerät abgezogen oder stockt der Strom, bestätigt sie das über mehrere Schläge (Standardwechsel / Gerät weg 2 Schläge, unbekannt 3, stockend 2), bevor die Statuszeile „verbinde neu …“ oder „schalte Ausgabe um …“ zeigt. Fehlgeschlagene Wiederverbindungen weichen 1 → 2 → 4 … Sekunden zurück, gedeckelt auf 30 s, mit dem Hinweis, dass Bearbeiten und Export unberührt bleiben. Ob wieder Ton kommt, hängt vom Endpunkt selbst ab: Unter Windows kann ein durch COM blockierter Endpunkt endlos weiter verbinden --- das ist keine Projektbeschädigung; Bearbeiten, Rendern und Export funktionieren weiter. Nach einem Gerätewechsel nutzt die nächste Aufnahme den neuen Eingang.
 
 \section{Zuordnung zu Hilfethemen}
 

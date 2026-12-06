@@ -26,7 +26,7 @@
   \item \textbf{推子与声像}：该轨音量与主总线推子是否被拉到底？「混音 $\to$ 主控总线推子归 0dB」可一键复位主控。
   \item \textbf{设备链}：乐器是否加载成功？效果器是否被旁通（Bypass）？旁通的台数不等于删掉的台数。
   \item \textbf{片段与淡化}：播放头下是否真有片段？片段是否被裁到只剩静音区？首尾淡入淡出是否把整段压没了？
-  \item \textbf{素材是否到位}：样本缺失要分两种情形：SFZ 外部样本缺失会登记 MissingSample，缺失区域出静音并计数、其余照常发声，保存不受影响；音频片段引用的内嵌资产缺失时保存直接失败（SaveError::MissingAsset），一个字节都不写。检查资产池里有没有用到的音频；相对 SFZ 路径依赖工程目录，工程从文件打开时用真实目录，新建未保存时用输出目录下的占位路径——后者会让「只放在工程旁」的样本解析失败。
+  \item \textbf{素材是否到位}：样本缺失要分两种情形：SFZ 外部样本缺失会登记 MissingSample，缺失区域出静音并计数、其余照常发声，保存不受影响；音频片段引用的内嵌资产缺失时保存直接失败（SaveError::MissingAsset），一个字节都不写。检查资产池里有没有用到的音频；相对 SFZ 路径依赖工程目录，工程从文件打开时用真实目录，新建未保存时根本没有工程目录，此时相对 SFZ 路径依次按采样库根、仓库根、工作目录解析——「只放在工程旁」的样本要等工程保存后才找得到。
   \item \textbf{监听控制室}：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。
 \end{enumerate}
 
@@ -41,7 +41,7 @@
 
 \subsection{MIDI 输入的边界}
 
-本版本 MIDI 输入仅支持选择端口与实时弹奏，没有控制器映射 / 学习模式（MIDI learn / CC 映射 / 旋钮学习）。硬件采集还受 \texttt{midi-input} feature 门控：默认构建里点硬件采集按钮会给出结构化「不支持」提示，而手绘与电脑键盘录入始终可用。
+本版本 MIDI 输入仅支持选择端口与实时弹奏，没有控制器映射 / 学习模式（MIDI learn / CC 映射 / 旋钮学习）。硬件采集受 \texttt{midi-input} feature 门控，但这个 feature 在默认构建里就开着（2026-12-03 起 MIDI 输入默认启用），所以硬件采集按钮开箱可用：它采集物理端口事件，把配对出的音符写进第一条非主总线轨道，与 CLI 的 \texttt{--midi-in} 加 \texttt{--midi-in-write-notes} 是同一条路径。只有把 \texttt{midi-input} 关掉的构建（\texttt{--no-default-features}）才会给出结构化的「feature 未启用」提示并指名 \texttt{cargo build -p yeban-app --features midi-input}\u2014\u2014不是未知操作，也不会 panic。手绘与电脑键盘录入始终可用。
 
 \subsection{输出与延迟}
 

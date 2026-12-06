@@ -29,7 +29,7 @@ Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant
   \item \textbf{Fader et panoramique} : le fader de piste ou le fader master est-il tout en bas ? « Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action.
   \item \textbf{Chaîne de périphériques} : l'instrument est-il chargé ? Un effet est-il contourné ? Un périphérique contourné n'est pas un périphérique supprimé.
   \item \textbf{Clips et fondus} : y a-t-il un clip sous la tête de jeu ? A-t-il été rogné jusqu'à ne plus contenir que du silence, ou ses fondus d'entrée et de sortie avalent-ils tout le segment ?
-  \item \textbf{Les matériaux sont-ils en place ?} : un échantillon manquant recouvre deux cas : un échantillon externe SFZ manquant est consigné comme diagnostic MissingSample, la région concernée reste silencieuse et est comptée tandis que le reste sonne normalement, et l'enregistrement n'est pas affecté ; un actif audio intégré manquant fait échouer l'enregistrement bruyamment (SaveError::MissingAsset), sans écrire un seul octet. Vérifiez dans le pool d'actifs si l'audio utilisé s'y trouve ; les chemins SFZ relatifs dépendent du répertoire du projet — un projet ouvert depuis un fichier utilise le répertoire réel, tandis qu'un nouveau projet non enregistré utilise un chemin de substitution sous le répertoire de sortie, qui fait échouer la résolution des échantillons conservés uniquement à côté du fichier du projet.
+  \item \textbf{Les matériaux sont-ils en place ?} : un échantillon manquant recouvre deux cas : un échantillon externe SFZ manquant est consigné comme diagnostic MissingSample, la région concernée reste silencieuse et est comptée tandis que le reste sonne normalement, et l'enregistrement n'est pas affecté ; un actif audio intégré manquant fait échouer l'enregistrement bruyamment (SaveError::MissingAsset), sans écrire un seul octet. Vérifiez dans le pool d'actifs si l'audio utilisé s'y trouve ; les chemins SFZ relatifs dépendent du répertoire du projet — un projet ouvert depuis un fichier utilise le répertoire réel, tandis qu'un nouveau projet non enregistré n'a pas du tout de répertoire de projet : les chemins SFZ relatifs sont alors résolus par rapport à la racine de la bibliothèque d'échantillons, puis à la racine du dépôt, puis au répertoire de travail — les échantillons rangés uniquement à côté du fichier du projet ne sont trouvés qu'une fois le projet enregistré.
   \item \textbf{Régie d'écoute} : la régie d'écoute affiche-t-elle un niveau ? S'il y a du niveau mais que vous n'entendez rien, le problème est dans le périphérique de sortie ; s'il n'y a pas de niveau, le problème est du côté du projet.
 \end{enumerate}
 
@@ -46,7 +46,7 @@ d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échanti
 
 \subsection{Limites de l’entrée MIDI}
 
-Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est en outre conditionnée à la fonctionnalité \texttt{midi-input} : dans une compilation par défaut, le bouton de capture matérielle renvoie un message structuré « non pris en charge » ; le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.
+Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est conditionnée à la fonctionnalité \texttt{midi-input}, mais cette fonctionnalité fait partie de la compilation par défaut (l’entrée MIDI est active par défaut depuis le 2026-12-03) : le bouton de capture fonctionne donc sans réglage, il enregistre les événements du port physique et écrit les notes appariées dans la première piste non maîtresse --- le même chemin que \texttt{--midi-in} plus \texttt{--midi-in-write-notes} de la CLI. Seule une compilation où \texttt{midi-input} est désactivé (\texttt{--no-default-features}) renvoie un message structuré « fonctionnalité non activée », qui indique \texttt{cargo build -p yeban-app --features midi-input} ; jamais une opération inconnue, jamais un panic. Le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.
 
 \subsection{Sortie et latence}
 
@@ -148,6 +148,10 @@ Un feu vert local n'est qu'une référence ; le verdict final appartient à la C
 compte comme en attente, jamais comme « passé ». Évitez aussi de prendre un « succès » global pour la
 preuve que les assertions de la cible ont vraiment été exécutées — confirmez que le travail a bien
 été exécuté (durée non nulle) et que son journal contient des lignes de résultats de tests.
+
+\section{Déconnexion d’appareil et reconnexion automatique}
+
+La surveillance de l’extrémité interroge à 1 Hz : lorsque la sortie système par défaut change, qu’un appareil est débranché ou que le flux se bloque, elle confirme sur plusieurs battements (changement de défaut / appareil absent 2 battements, inconnu 3, bloqué 2) avant d’afficher « reconnexion… » ou « changement de sortie… » dans la ligne d’état. Les reconnexions échouées reculent de 1 → 2 → 4 … secondes, plafonnées à 30 s, avec un avis indiquant que l’édition et l’export ne sont pas affectés. Le retour du son dépend de l’extrémité elle-même : sous Windows, une extrémité bloquée par COM peut se reconnecter sans fin --- ce n’est pas une corruption du projet ; édition, rendu et export continuent de fonctionner. Après un changement d’appareil, le prochain enregistrement utilise la nouvelle entrée.
 
 \section{Cartographie des sujets d'aide}
 

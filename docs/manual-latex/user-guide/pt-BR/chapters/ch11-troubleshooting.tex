@@ -28,7 +28,7 @@ Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após c
   \item \textbf{Fader e pan}: o fader da faixa ou o master fader estão todo para baixo? Mixagem $\to$ Redefinir master fader para 0dB restaura o master em um passo.
   \item \textbf{Cadeia de dispositivos}: o instrumento carregou? Algum efeito está com bypass? Dispositivos com bypass não são o mesmo que dispositivos excluídos.
   \item \textbf{Clip e fades}: há de fato um clip sob o playhead? Ele foi cortado até o silêncio, ou seus fade-in/fade-out estão engolindo tudo?
-  \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSample, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo usa um espaço reservado no diretório de saída, o que quebra samples mantidos apenas ao lado do arquivo do projeto.
+  \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSample, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo não tem diretório de projeto algum, então caminhos SFZ relativos são resolvidos contra a raiz da biblioteca de samples, depois a raiz do repositório e por fim o diretório de trabalho — samples guardados apenas ao lado do arquivo do projeto só são encontrados depois de salvar o projeto.
   \item \textbf{Sala de Controle}: o medidor do master bus mostra nível? Nível presente, mas nada ouvido aponta para o dispositivo de saída; nenhum nível aponta para o lado do projeto.
 \end{enumerate}
 
@@ -50,7 +50,7 @@ compensar o ponto de início da gravação.
 
 \subsection{Limites da entrada MIDI}
 
-Nesta versão a entrada MIDI só oferece seleção de porta e execução ao vivo; não há mapeamento de controladores nem modo de aprendizagem (MIDI learn / mapeamento CC / aprendizagem de knobs). A captura por hardware também depende do recurso \texttt{midi-input}: em uma compilação padrão o botão de captura por hardware retorna um aviso estruturado de ``não suportado; o desenho com o lápis e a entrada pelo teclado do computador permanecem sempre disponíveis.
+Nesta versão a entrada MIDI só oferece seleção de porta e execução ao vivo; não há mapeamento de controladores nem modo de aprendizagem (MIDI learn / mapeamento CC / aprendizagem de knobs). A captura por hardware depende do recurso \texttt{midi-input}, mas esse recurso faz parte da compilação padrão (a entrada MIDI está ativa por padrão desde 2026-12-03), então o botão de captura funciona de imediato: ele registra eventos da porta física e grava as notas emparelhadas na primeira trilha que não seja a mestra --- o mesmo caminho de \texttt{--midi-in} mais \texttt{--midi-in-write-notes} da CLI. Somente uma compilação com \texttt{midi-input} desligado (\texttt{--no-default-features}) devolve um aviso estruturado de «recurso não habilitado», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca uma operação desconhecida, nunca um panic. O desenho com o lápis e a entrada pelo teclado do computador permanecem sempre disponíveis.
 
 \subsection{Saída e latência}
 
@@ -143,6 +143,10 @@ Um verde local é apenas referência; o veredito final pertence ao CI. Um veredi
 conta como pendente, nunca como ``aprovado''. Também evite tratar um ``success'' geral como
 prova de que as asserções-alvo realmente foram executadas — confirme que o job executou
 (duração diferente de zero) e que seu log contém linhas de resultado de teste.
+
+\section{Desconexão de dispositivo e reconexão automática}
+
+O watchdog do endpoint consulta a 1 Hz: quando a saída padrão do sistema muda, um dispositivo é desconectado ou o fluxo trava, ele confirma ao longo de várias batidas (mudança de padrão / dispositivo ausente 2 batidas, desconhecido 3, travado 2) antes de mostrar «reconectando…» ou «trocando saída…» na linha de status. Reconexões que falham recuam de 1 → 2 → 4 … segundos, com teto de 30 s, e um aviso de que editar e exportar não são afetados. Se o som volta depende do próprio endpoint: no Windows, um endpoint bloqueado por COM pode tentar reconectar para sempre --- isso não é corrupção do projeto; edição, renderização e exportação continuam funcionando. Depois de trocar de dispositivo, a próxima gravação usa a nova entrada.
 
 \section{Mapeamento de tópicos de ajuda}
 
