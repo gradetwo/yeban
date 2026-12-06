@@ -43,7 +43,7 @@
 
 \subsection{MIDI 输入的边界}
 
-本版本 MIDI 输入仅支持选择端口与实时弹奏，没有控制器映射 / 学习模式（MIDI learn / CC 映射 / 旋钮学习）。硬件采集受 \texttt{midi-input} feature 门控，但这个 feature 在默认构建里就开着（2026-12-03 起 MIDI 输入默认启用），所以硬件采集按钮开箱可用：它采集物理端口事件，把配对出的音符写进第一条非主总线轨道，与 CLI 的 \texttt{--midi-in} 加 \texttt{--midi-in-write-notes} 是同一条路径。只有把 \texttt{midi-input} 关掉的构建（\texttt{--no-default-features}）才会给出结构化的「feature 未启用」提示并指名 \texttt{cargo build -p yeban-app --features midi-input}\u2014\u2014不是未知操作，也不会 panic。手绘与电脑键盘录入始终可用。
+本版本 MIDI 输入仅支持选择端口与实时弹奏，没有控制器映射 / 学习模式（MIDI learn / CC 映射 / 旋钮学习）。硬件采集受 \texttt{midi-input} feature 门控，但这个 feature 在默认构建里就开着（2026-12-03 起 MIDI 输入默认启用），所以硬件采集按钮开箱可用：它采集物理端口事件，把配对出的音符写进第一条带 MIDI 片段的非主总线轨道；没有这样的轨道时响亮拒绝，与 CLI 的 \texttt{--midi-in} 加 \texttt{--midi-in-write-notes} 是同一条路径。只有把 \texttt{midi-input} 关掉的构建（\texttt{--no-default-features}）才会给出结构化的「feature 未启用」提示并指名 \texttt{cargo build -p yeban-app --features midi-input}\u2014\u2014不是未知操作，也不会 panic。手绘与电脑键盘录入始终可用。
 
 \subsection{MIDI 无信号}
 
@@ -65,8 +65,7 @@
 改选采样率只改**设备侧**的请求率，不改工程的 \texttt{audio\_config.sample\_rate}；设备
 给不出所选率时回落到设备首选率并转入实时转换，而不是拒绝打开设备。面板读数行写作「工程
 X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz，设备 Y Hz，正在实时转换」；
-没有输出设备、或设备报告的标准率不足 2 个时，不显示选择器，改写「此设备不支持切换采样
-率」。
+没有输出设备时，不显示选择器，面板写「无输出设备，无法切换采样率」；设备在、但报告的标准率不足 2 个时，不显示选择器，面板写「此设备不支持切换采样率」。
 
 改选输出设备时，若新设备打不开，应用会把三处一起退回原状：设置文件里的设备项、正在运行
 的输出活值、面板里的选中下标，并给出「切换输出设备失败：…；已回退到原输出设备」。所以
@@ -82,7 +81,7 @@ X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz�
 三处一起回滚到原输出设备，并弹出「切换输出设备失败：…；已回退到原输出设备」，不把暂时不在
 场的设备留成下次启动的坏默认值。缓冲毫秒是缓冲帧数除以采样率得到的名义值，不是实测往返延迟。
 
-音频设置里没有采样率切换：采样率由输出设备协商决定，换设备就跟着变。
+改选采样率只改设备侧的请求率，不改工程的 	exttt{audio\_config.sample\_rate}。
 
 \subsection{安全默认}
 
@@ -97,7 +96,7 @@ X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz�
   \item \textbf{先分清「备份」是什么}：Yeban 不自动生成 \texttt{.bak}。唯一的自动救援副本是工程同目录下的 \texttt{<name>.yeban.autosave} 草稿（同一个主名、把最后一个扩展名换成 \texttt{yeban.autosave}；只有一份，默认每 60 秒覆盖一次，不是多版本历史）；旧版还可能留下只读的 \texttt{<name>.yeban.recover} 旁挂。真正的备份要你自己做：把 \texttt{.yeban} 复制到别的目录或磁盘，或用「另存为」写一份副本，或依赖系统快照。恢复时用「文件 $\to$ 打开 / 恢复工程...」选中那份副本；打开它只是切换会话，不会自动合并当前工程，要保留两者就另存为新名字。
   \item \textbf{读懂「打不开」的提示}：打开失败时应用不改动当前工程，显示「打开 \texttt{<path>} 失败（当前工程一位没动）: \texttt{<原因>}」。原因会区分：文件读不出；文件超过 \texttt{.yeban} 上限；缺资产（给出首个哈希、缺失数量和引用位置）；预制引用校验失败；ZIP 容器被拒绝（截断、CRC、不支持的压缩法、ZIP64、炸弹、路径穿越、缺条目、非法 \texttt{project.json}）；根本不是 \texttt{.yeban} 容器；工程由更新版本写入（显示所需与当前支持版本，要求升级，不强行改写）。这段明细目前固定为中文，不随界面语言切换；把整行记下来，再导出诊断包。读失败先查路径和权限，缺资产先补回资产池，预制失败先补回预制库，容器拒绝或不是容器时不要覆盖原文件、先试备份并导出诊断包，版本过新先升级。
   \item \textbf{用正确入口}：「文件 $\to$ 打开 / 恢复工程...」或命令行 \texttt{yeban-app --open <路径>}；启动工程选择器左栏导航里的「\textbf{最近打开}」（分类，不是标签页）也能回到上次的工作。
-  \item \textbf{资产是否同行}：工程按内容哈希引用资产池里的素材；只拷了 \texttt{.yeban} 而丢了引用素材时，工程能开但相关轨会无声，不是整个工程打不开。
+  \item \textbf{资产是否同行}：工程按内容哈希引用资产池里的素材；只拷了 \texttt{.yeban} 而丢了引用素材时，工程打不开：界面会报出首个缺失资产（首个哈希、数量、引用位置），打开直接失败（MissingAsset）——须先补回资产池再打开。
   \item \textbf{导出诊断包}：「诊断 $\to$ 导出工程诊断报告包」产出的是排障用的诊断包（不是作品音频）。找人帮忙时附上它，比只描述现象有用得多。
   \item \textbf{如实记录错误}：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。
 \end{enumerate}
@@ -143,6 +142,7 @@ X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz�
 设备与驱动 & \texttt{troubleshoot-devices} \\
 工程打不开 & \texttt{troubleshoot-project-open} \\
 性能与内存门槛 & \texttt{troubleshoot-performance} \\
+设备断开与自动重连 & \textit{无应用内帮助主题} \\
 最小验证集与 CI 判决 & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}

@@ -48,7 +48,7 @@ d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échanti
 
 \subsection{Limites de l’entrée MIDI}
 
-Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est conditionnée à la fonctionnalité \texttt{midi-input}, mais cette fonctionnalité fait partie de la compilation par défaut (l’entrée MIDI est active par défaut depuis le 2026-12-03) : le bouton de capture fonctionne donc sans réglage, il enregistre les événements du port physique et écrit les notes appariées dans la première piste non maîtresse --- le même chemin que \texttt{--midi-in} plus \texttt{--midi-in-write-notes} de la CLI. Seule une compilation où \texttt{midi-input} est désactivé (\texttt{--no-default-features}) renvoie un message structuré « fonctionnalité non activée », qui indique \texttt{cargo build -p yeban-app --features midi-input} ; jamais une opération inconnue, jamais un panic. Le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.
+Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est conditionnée à la fonctionnalité \texttt{midi-input}, mais cette fonctionnalité fait partie de la compilation par défaut (l’entrée MIDI est active par défaut depuis le 2026-12-03) : le bouton de capture fonctionne donc sans réglage, il enregistre les événements du port physique et écrit les notes appariées dans la première piste non maîtresse contenant un clip MIDI ; s'il n'y en a aucune, l'application refuse bruyamment (pas de destination MIDI) --- le même chemin que \texttt{--midi-in} plus \texttt{--midi-in-write-notes} de la CLI. Seule une compilation où \texttt{midi-input} est désactivé (\texttt{--no-default-features}) renvoie un message structuré « fonctionnalité non activée », qui indique \texttt{cargo build -p yeban-app --features midi-input} ; jamais une opération inconnue, jamais un panic. Le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.
 
 \subsection{Pas de signal MIDI}
 
@@ -78,9 +78,7 @@ Choisir un taux ne change que le taux demandé **côté périphérique**, jamais
 taux choisi, l'application retombe sur son taux préféré et passe en conversion temps réel au
 lieu de refuser d'ouvrir le périphérique. La ligne de lecture affiche «~Projet X $\cdot$
 Périphérique Y~», et en cas d'écart une ligne en dessous indique «~Taux incohérents : projet X
-Hz, périphérique Y Hz, conversion en temps réel~». Sans périphérique de sortie, ou avec moins
-de deux taux standard déclarés, le sélecteur n'est pas affiché et le panneau indique «~Ce
-périphérique ne permet pas de changer de taux d'échantillonnage~».
+Hz, périphérique Y Hz, conversion en temps réel~». Sans périphérique de sortie, le sélecteur n'est pas affiché et le panneau indique «~Aucun périphérique de sortie : impossible de changer de taux d'échantillonnage~» ; avec un périphérique mais moins de deux taux standard déclarés, le sélecteur n'est pas affiché et le panneau indique «~Ce périphérique ne permet pas de changer de taux d'échantillonnage~».
 
 Lorsque vous choisissez un autre périphérique de sortie et que le nouveau refuse de s'ouvrir,
 l'application rétablit ensemble trois endroits — l'entrée du périphérique dans le fichier de
@@ -106,7 +104,7 @@ sortie : … ; retour à la sortie précédente » : un appareil simplement abse
 jamais un mauvais choix par défaut au prochain démarrage. Les millisecondes de tampon sont une
 valeur nominale (nombre de trames divisé par le taux), pas une latence aller-retour mesurée.
 
-Les réglages audio n'offrent aucun commutateur de fréquence d'échantillonnage : elle est décidée par la négociation avec la carte de sortie et suit l'appareil.
+Choisir un taux ne change que le taux demandé côté périphérique, jamais 	exttt{audio\_config.sample\_rate} du projet.
 
 \subsection{Valeurs sûres par défaut}
 
@@ -122,7 +120,7 @@ ne changez pas l'adresse de liaison.
   \item \textbf{D'abord, ce qu'est une sauvegarde} : Yeban ne crée pas de fichier \texttt{.bak}. La seule copie de secours automatique est le brouillon \texttt{<name>.yeban.autosave} dans le même répertoire que le projet (même nom de base, dernière extension remplacée par \texttt{yeban.autosave} ; un seul fichier, réécrit toutes les 60 secondes par défaut, pas un historique multiversion) ; une ancienne version peut aussi laisser un fichier annexe \texttt{<name>.yeban.recover} en lecture seule. Une vraie sauvegarde est celle que vous faites : copiez le fichier \texttt{.yeban} dans un autre dossier ou disque, utilisez « Enregistrer sous » pour écrire une copie séparée, ou appuyez-vous sur un instantané système. Pour restaurer, utilisez « Fichier $\to$ Ouvrir / restaurer le projet... » et choisissez cette copie ; l'ouverture change seulement de session et ne fusionne pas avec le projet courant — enregistrez sous un nouveau nom si vous voulez garder les deux.
   \item \textbf{Lire le message « ne s'ouvre pas »} : en cas d'échec, l'application laisse le projet courant intact et affiche une ligne équivalente à « Échec de l'ouverture de \texttt{<path>} (projet courant intact) : \texttt{<raison>} ». La raison distingue : fichier illisible ; fichier au-delà de la limite \texttt{.yeban} ; actifs manquants (premier hash, nombre, références) ; échec de validation d'une référence de préréglage ; conteneur ZIP refusé (troncature, CRC, compression non prise en charge, ZIP64, bombe, traversée de chemin, entrée manquante, \texttt{project.json} invalide) ; ce n'est pas un conteneur \texttt{.yeban} ; projet écrit par une version plus récente (versions requise/supportée affichées, mise à niveau demandée, fichier non réécrit). Ce texte détaillé est actuellement en chinois quelle que soit la langue de l'interface ; copiez la ligne entière et joignez le paquet de diagnostic. Pour une lecture impossible, vérifiez chemin et permissions ; pour des actifs manquants, restaurez le pool ; pour un préréglage manquant, restaurez la bibliothèque ; en cas de conteneur refusé ou de fichier qui n'est pas un conteneur, ne réécrivez pas l'original, essayez une sauvegarde et joignez le diagnostic ; pour une version plus récente, mettez à niveau.
   \item \textbf{Utilisez la bonne entrée} : « Fichier $\to$ Ouvrir / restaurer le projet... » ou \texttt{yeban-app --open <chemin>} ; la catégorie « Récemment ouverts » dans la navigation de gauche du sélecteur de démarrage (une catégorie, pas un onglet) vous ramène aussi à votre travail précédent.
-  \item \textbf{Les actifs suivent-ils ?} : le projet référence les matériaux du pool par hachage de contenu. Si vous n'avez copié que le fichier \texttt{.yeban} et perdu les matériaux référencés, le projet s'ouvre mais les pistes concernées sont silencieuses — ce n'est pas un projet qui refuse de s'ouvrir.
+  \item \textbf{Les actifs suivent-ils ?} : le projet référence les matériaux du pool par hachage de contenu. Si vous n'avez copié que le fichier \texttt{.yeban} et perdu les matériaux référencés, le projet refuse de s'ouvrir : l'interface signale le premier actif manquant (premier hachage, nombre, références) et l'ouverture échoue (MissingAsset) — restaurez d'abord le pool d'actifs, puis rouvrez le projet.
   \item \textbf{Exportez un paquet de diagnostic} : « Diagnostic $\to$ Exporter le pack de diagnostic du projet » produit un paquet de diagnostic (pas l'audio du morceau). Le joindre quand vous demandez de l'aide est bien plus utile qu'une vague description du phénomène.
   \item \textbf{Consignez fidèlement les erreurs} : si l'application donne un code d'erreur ou une liste d'éléments manquants, notez le texte original ; ne remplacez pas une mesure réelle par « ça a l'air d'être le même problème que la dernière fois ».
 \end{enumerate}
@@ -173,6 +171,7 @@ Pas de son & \texttt{troubleshoot-silence} \\
 Périphériques et pilotes & \texttt{troubleshoot-devices} \\
 Un projet ne s'ouvre pas & \texttt{troubleshoot-project-open} \\
 Performances et seuils de mémoire & \texttt{troubleshoot-performance} \\
+Déconnexion d'appareil et reconnexion automatique & \textit{aucun sujet dans l'application} \\
 Vérification minimale et verdict de la CI & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}

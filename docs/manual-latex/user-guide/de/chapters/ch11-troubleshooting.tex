@@ -51,7 +51,7 @@ Kompensation des Aufnahme-Startpunkts verwendet.
 
 \subsection{Grenzen der MIDI-Eingabe}
 
-In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur --- derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
+In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur mit einem MIDI-Clip; gibt es keine solche Spur, verweigert die App lautstark --- derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
 
 \subsection{Kein MIDI-Signal}
 
@@ -79,8 +79,7 @@ Eine Samplerate zu wählen ändert nur die **geräteseitig** angeforderte Rate, 
 liefern, fällt die App auf dessen bevorzugte Rate zurück und schaltet auf Echtzeit-Umrechnung,
 statt das Gerät nicht zu öffnen. Die Ablesezeile lautet „Projekt X $\cdot$ Gerät Y``, und bei
 Abweichung steht darunter „Samplerate passt nicht: Projekt X Hz, Gerät Y Hz, Echtzeit-
-Umrechnung läuft``. Ohne Ausgabegerät oder mit weniger als zwei gemeldeten Standardraten wird
-kein Wähler gezeigt, sondern „Dieses Gerät unterstützt keinen Samplerate-Wechsel``.
+Umrechnung läuft``. Ohne Ausgabegerät wird kein Wähler gezeigt, sondern „Kein Ausgabegerät: Samplerate-Wechsel nicht möglich``; mit Gerät, aber weniger als zwei gemeldeten Standardraten wird kein Wähler gezeigt, sondern „Dieses Gerät unterstützt keinen Samplerate-Wechsel``.
 
 Wird ein anderes Ausgabegerät gewählt und das neue öffnet nicht, setzt die App drei Stellen
 gemeinsam zurück — den Geräteeintrag in der Einstellungsdatei, den Live-Wert der laufenden
@@ -99,7 +98,7 @@ und den Anzeigeindex gemeinsam auf das vorherige Ausgabegerät zurück und zeigt
 „Wechsel des Ausgabegeräts fehlgeschlagen: …; auf das vorherige Ausgabegerät zurückgesetzt“ —
 ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
 
-In den Audioeinstellungen gibt es keinen Samplerate-Umschalter: Die Rate wird beim Aushandeln mit dem Ausgabegerät festgelegt und folgt dem Gerät.
+Eine Samplerate zu wählen ändert nur die geräteseitig angeforderte Rate, nie 	exttt{audio\_config.sample\_rate} des Projekts.
 
 \subsection{Sichere Standardwerte}
 
@@ -115,7 +114,7 @@ die Bind-Adresse.
   \item \textbf{Zuerst: Was ist eine Sicherung?}: Yeban erzeugt keine \texttt{.bak}-Datei. Die einzige automatische Rettungskopie ist der Entwurf \texttt{<name>.yeban.autosave} im selben Verzeichnis wie das Projekt (gleicher Basisname, letzte Erweiterung durch \texttt{yeban.autosave} ersetzt; genau eine Datei, standardmäßig alle 60 Sekunden überschrieben, keine Versionshistorie); eine Altinstallation kann außerdem eine schreibgeschützte \texttt{<name>.yeban.recover}-Begleitdatei hinterlassen. Eine echte Sicherung erstellen Sie selbst: Kopieren Sie die \texttt{.yeban}-Datei in einen anderen Ordner oder auf ein anderes Laufwerk, nutzen Sie „Speichern unter“ für eine separate Kopie oder ein Systemabbild. Zum Wiederherstellen wählen Sie „Datei $\to$ Projekt öffnen / wiederherstellen...“ und diese Kopie; das Öffnen wechselt nur die Sitzung und führt nicht mit dem aktuellen Projekt zusammen — speichern Sie unter neuem Namen, wenn Sie beides behalten wollen.
   \item \textbf{Die „lässt sich nicht öffnen“-Meldung lesen}: Bei einem Fehlschlag bleibt das aktuelle Projekt unangetastet; die App zeigt eine Zeile entsprechend „Öffnen von \texttt{<path>} fehlgeschlagen (aktuelles Projekt unverändert): \texttt{<Grund>}“. Der Grund unterscheidet: Datei nicht lesbar; Datei über dem \texttt{.yeban}-Limit; fehlende Assets (erster Hash, Anzahl, Referenzen); fehlgeschlagene Preset-Referenzprüfung; ZIP-Container abgelehnt (Abschneiden, CRC, nicht unterstützte Kompression, ZIP64, Bombe, Pfad-Traversal, fehlender Eintrag, ungültige \texttt{project.json}); keine \texttt{.yeban}-Datei; von einer neueren Version geschrieben (erforderliche/unterstützte Version, Upgrade nötig, Datei nicht umgeschrieben). Dieser Detailtext ist derzeit unabhängig von der UI-Sprache Chinesisch; kopieren Sie die ganze Zeile und legen Sie das Diagnosepaket bei. Bei Leseproblemen Pfad und Rechte prüfen; fehlende Assets im Pool wiederherstellen; fehlende Presets in der Bibliothek wiederherstellen; bei abgelehntem Container oder Nicht-Container die Originaldatei nicht überschreiben, Sicherung versuchen und Diagnose beilegen; bei neuerer Version aktualisieren.
   \item \textbf{Den richtigen Einstieg nutzen}: Datei $\to$ Projekt öffnen / wiederherstellen..., oder \texttt{yeban-app --open <path>}; der Tab „Zuletzt geöffnet“ der Startauswahl bringt Sie ebenfalls zur früheren Arbeit zurück.
-  \item \textbf{Sind die Assets daneben?}: Das Projekt referenziert Asset-Pool-Materialien über den Inhalts-Hash. Wenn Sie nur die \texttt{.yeban}-Datei kopiert und referenzierte Materialien verloren haben, öffnet sich das Projekt, aber diese Spuren sind stumm — das ist nicht „lässt sich nicht öffnen“.
+  \item \textbf{Sind die Assets daneben?}: Das Projekt referenziert Asset-Pool-Materialien über den Inhalts-Hash. Wenn Sie nur die \texttt{.yeban}-Datei kopiert und referenzierte Materialien verloren haben, lässt sich das Projekt nicht öffnen: Die Oberfläche meldet den ersten fehlenden Asset (erster Hash, Anzahl, Referenzen) und das Öffnen schlägt fehl (MissingAsset) — stellen Sie zuerst den Asset-Pool wieder her und öffnen Sie dann das Projekt erneut.
   \item \textbf{Ein Diagnosepaket exportieren}: Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerbehebungspaket (kein Kunst-Audio). Es beizufügen ist viel nützlicher als eine vage Beschreibung, wenn Sie um Hilfe bitten.
   \item \textbf{Fehler wörtlich festhalten}: Wenn die App einen Fehlercode oder eine Fehlliste meldet, notieren Sie den Originaltext; ersetzen Sie keine Messung durch „es sieht aus wie das gleiche Problem wie letztes Mal“.
 \end{enumerate}
@@ -164,6 +163,7 @@ Kein Ton & \texttt{troubleshoot-silence} \\
 Geräte und Treiber & \texttt{troubleshoot-devices} \\
 Ein Projekt lässt sich nicht öffnen & \texttt{troubleshoot-project-open} \\
 Leistungs- und Speicherschwellen & \texttt{troubleshoot-performance} \\
+Gerätegetrennt und automatische Wiederverbindung & \textit{kein Hilfethema in der App} \\
 Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}
