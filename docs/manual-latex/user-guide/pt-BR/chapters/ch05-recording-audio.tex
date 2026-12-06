@@ -120,7 +120,7 @@ deixe o metrônomo ligado.
 
 \subsection{Entrada MIDI por hardware}
 
-Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos e escreve as notas emparelhadas na primeira trilha que não é o bus principal.
+Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
 
 A linha de status da caixa indica o estado atual, e a lista de portas marca o dispositivo conectado com uma marca de seleção. «Atualizar dispositivos» enumera as portas novamente; se o dispositivo conectado desaparecer, ou seu nome deixar de ser único, o aplicativo o desconecta e pede para escolher outro. Os eventos ao vivo vão para a trilha MIDI selecionada no momento. Se a compilação foi feita sem o recurso \texttt{midi-input}, abrir a caixa mostra o erro de recurso desativado em vez da lista de portas.
 
@@ -128,8 +128,8 @@ Entrada em linha de comando: \texttt{--midi-in} abre uma porta de entrada MIDI f
 
 \begin{itemize}
   \item Partitura: \texttt{--midi-in-write-notes} converte cada nota em uma operação «adicionar nota», marcada como entrada MIDI, em um único envio $\Rightarrow$ pode ser desfeita e fica no histórico de envios; a exportação e o salvar como do mesmo comando as veem.
-  \item Som: \texttt{--midi-in-render} empurra os mesmos eventos pelo anel de eventos do motor e renderiza um WAV de 24 bits offline, sem precisar escrever o projeto antes. As duas opções podem ser dadas juntas, e as linhas do relatório descrevem cada resultado.
-  \item Trilha de destino: \texttt{--midi-in-track} escolhe a trilha por número ou por subcadeia do nome (as mesmas regras da seleção de porta); por padrão, a primeira trilha que não é o bus principal.
+  \item Som: \texttt{--midi-in-render <path>} empurra os mesmos eventos pelo anel de eventos do motor e renderiza um WAV de 24 bits offline, sem precisar escrever o projeto antes. As duas opções podem ser dadas juntas, e as linhas do relatório descrevem cada resultado.
+  \item Trilha de destino: \texttt{--midi-in-track} escolhe a trilha por número ou por subcadeia do nome (as mesmas regras da seleção de porta); o padrão depende do caminho: para escrever notas, a primeira trilha que não é o bus principal e contém um clip MIDI — sem ela, a escrita é recusada com um aviso explícito; apenas para renderizar, a primeira trilha que não é o bus principal, sem exigir clip MIDI.
   \item Pré-requisito de build: a compilação padrão do \texttt{yeban-app} inclui o recurso \texttt{midi-input}; somente uma compilação própria que remova os recursos padrão com \texttt{--no-default-features} devolve o erro estruturado e explica como recompilar.
 \end{itemize}
 
@@ -180,7 +180,7 @@ As entradas de fade são fixas: cada clip de áudio tem uma alça de 8 px em cad
 
 Clique com o botão direito no clip: «Fade in de 1 tempo», «Fade out de 1 tempo», «Fade in de 1 compasso», «Fade out de 1 compasso» definem esse lado pela métrica atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
 
-Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade no cartão de clip do inspetor avança 120 ticks por toque (uma semínima em 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), enquanto um clique na alça de fade coloca em 24 ticks (valor absoluto). Os dois caminhos não são intercambiáveis e a interface não oferece conversão.
+Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade no cartão de clip do inspetor avança 120 ticks por toque (1/8 de tempo em 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), enquanto um clique na alça de fade coloca em 24 ticks (valor absoluto). Os dois caminhos não são intercambiáveis e a interface não oferece conversão.
 
 A interface desenha apenas a alça: não há curva de fade separada nem leitura de duração — no clip vê-se a alça, as barras de pico da forma de onda e a linha de referência de 0 dB. Confirme que o fade atua ouvindo e pelos números do inspetor à direita. Fade-in/fade-out aplicam-se apenas a clips de áudio; clips MIDI não renderizam fades nem aceitam valores de fade. Fade-in mais fade-out não pode exceder a duração do clip; no limite, novos cliques não aumentam o valor, e uma escrita fora do intervalo é rejeitada de forma explícita.
 
