@@ -51,3 +51,30 @@ dsp 合流表 137 拼写 vs 自动化名单 133 拼写，差额恰为采样延�
   dsp 137 经 11 张 `SPELLINGS` 表求和交叉核对一致。
 - 字段数：`APPLIED` 81 经判据 `:3857`（81 个字段各一条）交叉核对；
   dsp 83 = 11 个 `ALL` 表字段数之和。
+
+## 现读（2026-12-06，基线 b14d4435）
+
+> 来源：T-FIX-2006649（审计 T-AUDIT-20261206-119）。
+> 本条目只记录 2026-12-06 在基线 `b14d443548aed0de9d101bf9cca8681e0dfb6722`
+> （main 尖端）上的实测读数。**历史条目一律不改写**——上方 2026-11-29
+> 条目原封不动，本条目只登记"现读是多少、旧数错在哪"。
+
+| 表 | 拼写 | 字段/条目 | 核对位置 |
+| --- | --- | --- | --- |
+| `APPLIED_DEVICE_PARAM_NAMES`（自动化落点名单） | **143** | **86 字段** | `crates/yeban-render/src/automation.rs:1097`（名单本体 `:1097–:1258`）；模块注释 `:42` 与判据 `:3864` 均已写 143/86，一致 |
+| dsp 合流表（`DeviceParamField` 各族 `SPELLINGS` 之和） | **143** | **86 字段** | `crates/yeban-dsp/src/device_param.rs`（11 张 `SPELLINGS` 表，11 个 `ALL` 表；`DeviceParamField::from_name` `:1708`，已串联采样延迟族 `:1720`） |
+| `effect_params`（MCP 效果器参数表） | **147** | **89 条目名 + 58 别名** | `crates/yeban-mcp/src/effect_params.rs:1064`（`EFFECT_GROUPS`，15 组 89 条目）；`recognised_names()` `:1108`（条目名 + 别名 = 147） |
+
+## 本次现读与 2026-11-29 条目的差额（不是误差）
+
+- 自动化名单 133/81 → **143/86**：通道条拼写 61 → 67，加采样延迟 4 拼写 / 2 字段（`sample_delay_samples` / `sample_delay` / `sample_delay_invert` / `sample_delay_polarity_invert`）。判据求和式现为 `67 + 9 + 8 + 15 + 20 + 5 + 5 + 2 + 3 + 5 + 4 = 143`（`automation.rs:3864`）。
+- dsp 合流表 137/83 → **143/86**：与自动化名单**已一致**。2026-11-29 条目所记"两张表差 4 拼写"（T-FIX-1574 审计 F1，`from_name` 未串联采样延迟族）已消除：`DeviceParamField::from_name`（`device_param.rs:1720`）现已串联 `SampleDelayField::from_name`。2026-11-29 条目预测的"合入后 137/83"已被后续新增超越，现读以实测为准。
+- `recognised_names()` 141 → **147**：条目名 86 → 89，别名 55 → 58（`effect_params.rs:1108` 实测；89 名与 58 别名无重叠）。
+- 旧 `FROZEN_COUNTS = (61, 9, 12, 20)` 元组**已不存在**：`crates/yeban-engine/tests/device_param_spellings_pinned.rs` 全文 0 命中，`crates/` 全仓 0 命中。现行棘轮以命名常量为准：`FROZEN_STRIP = 67`（同文件 `:40`，strip 手写臂数）与 `FROZEN_CONV_TOTAL = 12`（同文件 `:41`，卷积 8 标量 + 4 IR 形状）；`:60` 仍是 `fn apply_arm_names`。
+- `IR_SHAPE_NAMES` 仍为 **4 键**（`conv_ir_decay_s` / `conv_ir_decay` / `conv_ir_seed` / `conv_ir_stereo`），现行行号 `device_param_spellings_pinned.rs:32`（2026-11-29 条目所引 `:43` 已漂移）。
+
+## 核对方法（本次）
+
+- 全部数字由 `check_t2006649.py` 对开工活尖端 `b14d4435` 机械实测产出（正则提取引号内名字去重后计数，`ALL`/`SPELLINGS` 表逐表求和），非人工目测，未手抄审计数字。
+- `APPLIED` 143 经判据 `:3864` 的求和式交叉核对一致；dsp 143 经 11 张 `SPELLINGS` 表求和交叉核对一致；字段 86 经 11 个 `ALL` 表求和交叉核对一致（通道条 35、混响 6、卷积 4、延迟 9、采样延迟 2、磁带 10、限制器 5、削波 5、瞬态 2、碾碎 3、噪声 5）。
+- `recognised_names()` 147 = 89 条目名 + 58 别名（`EFFECT_GROUPS` 15 组：通道条 10、EQ 10、滤波 3、动态 7、动态 EQ 5、混响 6、卷积 7、延迟 9、磁带 10、限制器 5、削波 5、采样延迟 2、瞬态 2、碾碎 3、噪声 5）。
