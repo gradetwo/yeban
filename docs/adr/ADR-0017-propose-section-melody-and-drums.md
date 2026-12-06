@@ -8,8 +8,7 @@
   `crates/yeban-theory/src/melody.rs`（`melody_over_chords` / `MelodyConstraints`）、
   `crates/yeban-theory/src/genre.rs`（`GenreRule::drum_pattern` / `GenreRule::rhythm_grid`）；
   `crates/yeban-mcp/src/domain/ids.rs`（`deterministic_id`）；
-  `MODEL-AST-001`（960 PPQ 整数网格）、`ARCH-DET-*`（声学确定性契约）、
-  `WALL ③` / `WALL ④`（`creation_acceptance.rs` 旋律与鼓点生成缺口）
+  `MODEL-AST-001`（960 PPQ 整数网格）、`ARCH-DET-*`（声学确定性契约）
 - **日期**: 2026-10-27
 
 ## 背景
@@ -19,10 +18,12 @@
 或 `Bass / Tenor / Alto / Soprano`）。
 
 然而，一首完整的现代音乐段落（Intro / Verse / Chorus / Drop）不仅包含和声声位连接，
-还需要节奏骨架（鼓组）与旋律线条（主音/副旋律）。在 `crates/yeban-mcp/tests/creation_acceptance.rs`
-的墙清单中明确记录了两大创作痛点：
-- **WALL ③**：旋律自动生成（`melody_over_chords`）未接进任何 MCP 工具，AI 只能手写旋律音符或调用低阶 `yeban_edit_notes`；
-- **WALL ④**：鼓组自动生成（`styled_drum_pattern`）未接进任何 MCP 工具，AI 只能手写鼓点。
+还需要节奏骨架（鼓组）与旋律线条（主音/副旋律）。落地前，两项生成能力尚未接进任何 MCP 工具：
+- 旋律自动生成（`melody_over_chords`）未接进任何 MCP 工具，AI 只能手写旋律音符或调用低阶 `yeban_edit_notes`；
+- 鼓组自动生成（`styled_drum_pattern`）未接进任何 MCP 工具，AI 只能手写鼓点。
+
+> ⚠ 这两项缺口从未记入 `crates/yeban-mcp/tests/creation_acceptance.rs` 的墙清单；
+> 现行 WALL ③ 是设备链 CRUD、WALL ④ 是段落 CRUD，与本 ADR 无关。
 
 在 `yeban-theory` 中，两项生成能力早已完整实现且全部为确定性纯函数：
 1. `GenreRule::drum_pattern(bars, onsets_per_bar)` / `swung_styled_drum_pattern`：依据流派拍号、摇摆比例与鼓组风格生成网格击点，并映射到通用 MIDI（GM）鼓键（底鼓 36、军鼓 38、踩镲 42、吊镲 51）；
@@ -45,7 +46,7 @@
      - `DrumVoice::HiHat` -> MIDI pitch 42
      - `DrumVoice::Ride` -> MIDI pitch 51
    - 时值固定为 120 ticks（1/32 音符），力度按 `accent` 分级（重音 112，普通 96）；
-   - 该音轨通过 `Op::AddRoutingEdge` 直连主总线（`master_bus_track_id`），保证整图为 DAG。
+   - 该音轨通过 `Op::AddRoutingNode`（把声部放进 `routing_graph.nodes`）与 `Op::ConnectRouting`（`RoutingKind::TrackToBus`）直连主总线（`master_bus_track_id`），保证整图为 DAG。
 
 2. **`includeMelody`**（`boolean`，缺省 `false`）：
    - 当为 `true` 时，在段落中自动追加一条旋律主音乐轨 `"{section_name} · Melody"`；
@@ -54,7 +55,7 @@
 
    > ⚠ **本条音域/跳进已过期（2026-12-06，审计 T-AUDIT-20261206-044 F-02）。** 现行缺省为 48..=84、最大跳进 12 半音（ADR-0038/ADR-0039），见「后续状态」。
    - 时值与起点与网格 onset 严格对齐，力度按 `chord_tone` 分级（和弦音 112，经过音 96）；
-   - 该音轨通过 `Op::AddRoutingEdge` 直连主总线，保证整图为 DAG。
+   - 该音轨通过 `Op::AddRoutingNode`（把声部放进 `routing_graph.nodes`）与 `Op::ConnectRouting`（`RoutingKind::TrackToBus`）直连主总线，保证整图为 DAG。
 
 ### D2 兼容性契约（逐字节向后兼容）
 
@@ -70,11 +71,11 @@
 - 旋律音符身份：`deterministic_id(&format!("theory-melody:{section_id}:{note_index}"))`；
 - 音轨与摆放身份遵循既有的 `deterministic_id(&format!("part:{section_id}:{index}:{part_name}"))` 体系；
 - 路由边身份为 `deterministic_id(&format!("edge:{section_id}:{index}:{part_name}:{bus}"))`；
-- 施加后通过 `detect_cycle` 校验全局路由图无环。
+- 施加前通过 `detect_cycle` 校验既有工程路由图无环，施加后对克隆体调用 `simulated.validate()` 校验（模型层 `RoutingCycle`）。
 
 ### D4 错误处理契约
 
-- 理论生成中的任何错误（走向无法展开、节奏网格非法、和弦音生成失败等）统一捕获并映射为 `BuildCode::InvalidParameterRange`（MCP 错误码 `INVALID_PARAMETER_RANGE`）；
+- 理论生成中的任何错误（走向无法展开、节奏网格非法、和弦音生成失败等）统一捕获并映射为 `BuildCode::InvalidParameterRange`（MCP 错误码 `INVALID_PARAMETER_RANGE`），但 `preset_parts` / `genre_voice_count` 的流派音阶与走向解析失败例外：该分支有意映射为 `BuildCode::Conflict`（流派的和声材料推不出可命名的声部数）；
 - 错误负载中附带 `theoryStep`（如 `"GenreRule::drum_pattern"` 或 `"melody_over_chords"`）与 `theoryError` 详细说明，严禁泄漏未经处理的底层 `TheoryError`。
 
 ## 后续状态（2026-12-06，审计 T-AUDIT-20261206-044 F-02）

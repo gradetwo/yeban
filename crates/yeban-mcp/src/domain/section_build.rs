@@ -2793,7 +2793,7 @@ pub fn plan(
 /// `options.include_drums` / `options.include_melody`（`ADR-0017`）在两条材料源上
 /// 都可取 `true`：它们把 `"· Drums"` / `"· Melody"` 两条声部追加在和声声部之后；
 /// 缺省（`None` / `false`）与既有行为逐字节相同。`'project'` 源上旋律另需显式
-/// `scale`（音阶无法从工程材料判出）；鼓在两源都不读和声材料，⛔ 受此限。
+/// `scale`（音阶无法从工程材料判出）；鼓在两源都不读和声材料，不受此限。
 ///
 /// `options.onsets_per_bar`（`ADR-0036` D2/D4）：鼓组与旋律的**每小节**音头数。
 /// `None` = 从该流派的拍号导出（[`grid_onsets_per_bar`]，4/4 ⇒ 16 ⇒ 逐字节相同）；
