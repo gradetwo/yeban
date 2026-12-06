@@ -2,6 +2,8 @@
 
 感谢您对 **夜半 (Yeban) / Yeban DAW** 开源项目的关注与支持！本项目致力于基于 Slint + 纯 Rust 构建下一代专业级开源数字音频工作站。
 
+参与本项目前，请先阅读[行为准则](CODE_OF_CONDUCT.md)；所有贡献者与维护者都应遵守。
+
 ---
 
 ## 1. 许可证与贡献者协议 (Developer Certificate of Origin - DCO)
