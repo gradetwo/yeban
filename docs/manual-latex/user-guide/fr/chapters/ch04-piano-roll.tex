@@ -169,6 +169,17 @@ La génération est validée comme une modification annulable. Si la piste cible
 
 \paragraph{Grille de pas de la batterie} Un clip de batterie existant peut aussi être édité directement avec Édition $\to$ Grille de pas batterie (Pattern)... : une ligne est une voie de batterie (une touche GM), une page est une mesure $\times$ 16 pas de seizième, et « Longueur du motif (mesures, 1--16) » ne change que la fenêtre de placement/lecture. Elle ne supprime pas les notes du pool de clips, et raccourcir puis rallonger la fenêtre les restitue. Ce n'est pas le même champ que « Nombre de mesures » dans la boîte de génération, qui décide de la longueur du clip généré. Voir le chapitre batterie du volume instruments.
 
+\section{Opérations courantes}
+
+Cette section regroupe quatre opérations quotidiennes, détaillées dans les
+sections indiquées ci-dessous.
+\begin{itemize}
+  \item Zoom et défilement : la molette simple déplace la fenêtre de hauteurs, \texttt{Shift+molette} fait défiler le temps latéralement, \texttt{Alt+molette} zoome horizontalement ; les boutons de zoom horizontal, \texttt{Alt+molette} et les raccourcis \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} partagent une même entrée de zoom. Voir « Zoom et défilement ».
+  \item Transposition : avec des notes sélectionnées, \texttt{↑}/\texttt{↓} déplacent toute la sélection d'un demi-ton, \texttt{Shift+↑}/\texttt{Shift+↓} d'une octave ; au bord de l'ambitus, le groupe est bloqué ensemble et conserve sa forme. Voir « Sélectionner et glisser ».
+  \item Vélocité : faites glisser une barre de vélocité dans la piste de vélocité en bas pour changer la vélocité ; avec plusieurs notes sélectionnées, glisser une barre modifie toute la sélection. Un double-clic sur une barre restaure la vélocité par défaut 100 ; le champ numérique accepte une valeur exacte de 0 à 127. Voir « Vélocité ».
+  \item Copier un clip : de retour dans l'arrangement, sélectionnez un clip et appuyez sur \texttt{Cmd/Ctrl+D} pour le copier dans l'emplacement suivant, juste après l'original ; la copie est un nouveau clip indépendant, donc modifier une copie ne touche jamais les autres. Avec une sélection de notes dans le rouleau, \texttt{Cmd/Ctrl+D} copie les notes sélectionnées une grille plus loin.
+\end{itemize}
+
 \section{Édition par pas et aide aux accords}
 
 L'« édition par pas » désigne ici l'écriture de notes pas à pas, à intervalle fixe : placez une note dans chaque cellule cible avec l'outil de dessin, puis utilisez la quantification pour aligner le timing. Ce n'est pas une fonction de génération de mélodie entière en un clic.

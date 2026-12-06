@@ -205,6 +205,17 @@ again; you do not need to delete the clip by hand.
 
 \paragraph{Drum step grid} An existing drum clip can also be edited directly with Edit $\to$ Drum Step Grid (Pattern)... : one row is one drum lane (one GM key), one page is one bar $\times$ 16 sixteenth steps, and "Pattern length (bars, 1--16)" only changes the placement/playback window. It does not delete notes from the clip pool, and shortening then lengthening the window restores them. This is not the same field as "Bars" in the Drum Generation dialog, which decides how long the generated clip is. See the drum chapter of the instruments volume.
 
+\section{Common Operations}
+
+This section gathers four everyday operations that are described in detail in
+the sections named below.
+\begin{itemize}
+  \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Alt+wheel} zooms horizontally; the horizontal zoom buttons, \texttt{Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
+  \item Transpose: with notes selected, \texttt{↑}/\texttt{↓} move the whole selection one semitone, \texttt{Shift+↑}/\texttt{Shift+↓} one octave; at the pitch-range edge the group is clamped together and keeps its shape. See ``Select and drag''.
+  \item Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0--127 value. See ``Velocity''.
+  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead.
+\end{itemize}
+
 \section{Step Editing and Chord Assistance}
 
 "Step editing" here means writing notes one fixed step at a time: place a note in each
