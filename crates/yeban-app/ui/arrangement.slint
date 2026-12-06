@@ -547,9 +547,9 @@ export component ArrangementViewport inherits Rectangle {
         root.clip-context-clip-ulid = clip-ulid;
         root.clip-context-label = clip-label;
         root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        // T-FIX-2005067 / T-FIX-2005576：菜单从 1 项长到 11 项（高 386px），
-        // 夹紧必须与弹窗实际高度同源，否则底部「应用片段增益」会被顶出画布。
-        root.clip-context-menu-y = Math.min(root.height - 386px, Math.max(0px, local-y));
+        // T-FIX-2005067 / T-FIX-2005576 / T-FIX-2006644：菜单从 1 项长到 15 个控件
+        // （高 476px），夹紧必须与弹窗实际高度同源，否则底部「应用片段增益」会被顶出画布。
+        root.clip-context-menu-y = Math.min(root.height - 476px, Math.max(0px, local-y));
         root.clip-context-open = true;
     }
     function close-clip-context-menu() {
@@ -4641,7 +4641,7 @@ export component ArrangementViewport inherits Rectangle {
             x: root.clip-context-menu-x;
             y: root.clip-context-menu-y;
             width: 250px;
-            height: 386px;
+            height: 476px;
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -4661,6 +4661,23 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-clip-context-split";
                     label: @tr("切分于播放头");
                     activate => { root.execute-action("clip-split-playhead"); }
+                }
+                // T-FIX-2006644（WIN-114 裁决）：与编辑菜单 / 键盘共用同一条
+                // 删除 / 复制 / 合并实现，拒绝理由逐条上 toast，不静默。
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-delete";
+                    label: @tr("删除片段");
+                    activate => { root.execute-action("clip-delete"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-copy";
+                    label: @tr("复制片段");
+                    activate => { root.execute-action("clip-copy"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-merge";
+                    label: @tr("合并相邻片段");
+                    activate => { root.execute-action("merge-clips"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-trim-start";

@@ -12,12 +12,13 @@ mod live;
 use live::{LiveControlPlane, LiveWiringOptions, build_live_ui_with};
 use serde_json::json;
 use slint::Model as _;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use yeban_app::undo::{UiAction, UndoPort, UndoSession};
 use yeban_app::waveform_cache;
-use yeban_model::project::ClipContent;
+use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig};
 use yeban_model::samples::filled_project;
-use yeban_model::{AssetHash, EntityId, YebanProjectV1};
+use yeban_model::{AssetHash, EntityId, MidiNote, YebanProjectV1};
 use yeban_ui_mcp::live::request_line;
 use yeban_ui_mcp::methods::{
     METHOD_DISPATCH_KEY_PRESS, METHOD_DISPATCH_POINTER_DOWN, METHOD_DISPATCH_POINTER_UP,
@@ -165,6 +166,77 @@ fn project_with_audio_bytes(bytes: &[u8]) -> (YebanProjectV1, String) {
     };
     *asset = hash;
     (project, placement_id.to_string())
+}
+
+/// 在 Lead 轨从 0 起放两条首尾相接的 plain MIDI 摆放（合并菜单判据夹具）。
+fn add_adjacent_midi_fixture(project: &mut YebanProjectV1) -> (String, String) {
+    let track_id = project
+        .tracks
+        .iter()
+        .find_map(|(id, track)| (track.name == "Lead").then_some(*id))
+        .expect("filled_project 必须有 Lead 轨");
+    // Lead 原有 loop 片段不参与本判据；清空后从 0 起放两条首尾相接的 plain MIDI。
+    project.track_mut(&track_id).expect("Lead 轨").clips.clear();
+    let left_clip_id = EntityId::new();
+    let right_clip_id = EntityId::new();
+    let left_id = EntityId::new();
+    let right_id = EntityId::new();
+
+    let mut left_notes = BTreeMap::new();
+    let note = MidiNote::new(EntityId::new(), 0, 60, 480);
+    left_notes.insert(note.id, note);
+    let mut right_notes = BTreeMap::new();
+    let note = MidiNote::new(EntityId::new(), 0, 64, 480);
+    right_notes.insert(note.id, note);
+
+    project.clip_pool.insert(
+        left_clip_id,
+        ClipPoolEntry {
+            id: left_clip_id,
+            name: "Merge Left".to_owned(),
+            content: ClipContent::Midi { notes: left_notes },
+        },
+    );
+    project.clip_pool.insert(
+        right_clip_id,
+        ClipPoolEntry {
+            id: right_clip_id,
+            name: "Merge Right".to_owned(),
+            content: ClipContent::Midi { notes: right_notes },
+        },
+    );
+    let plain = |id, clip_id, start_tick| ClipPlacement {
+        id,
+        clip_id,
+        start_tick,
+        duration_ticks: 960,
+        loop_config: LoopConfig::default(),
+        muted: false,
+        offset_samples: None,
+        fade_in_ticks: None,
+        fade_out_ticks: None,
+        source_start_samples: None,
+    };
+    project
+        .track_mut(&track_id)
+        .expect("Lead 轨")
+        .clips
+        .insert(left_id, plain(left_id, left_clip_id, 0));
+    project
+        .track_mut(&track_id)
+        .expect("Lead 轨")
+        .clips
+        .insert(right_id, plain(right_id, right_clip_id, 960));
+    (left_id.to_string(), right_id.to_string())
+}
+
+fn placement_exists(port: &Rc<UndoPort>, placement_ulid: &str) -> bool {
+    port.project().tracks.values().any(|track| {
+        track
+            .clips
+            .keys()
+            .any(|id| id.to_string() == placement_ulid)
+    })
 }
 
 /// 摆放身份 → 当前 `clip_gain_db`（音频片段）。
@@ -442,6 +514,9 @@ fn clip_context_menu_exposes_normalize_and_gain_at_one_to_one() {
     let (window, _port, mut plane) = assemble();
     let (_, clip_id, _) = right_click_first_clip(&mut plane, 1, &window);
     for id in [
+        "arrangement-clip-context-delete",
+        "arrangement-clip-context-copy",
+        "arrangement-clip-context-merge",
         "arrangement-clip-context-normalize-peak",
         "arrangement-clip-gain-input",
         "arrangement-clip-context-gain-apply",
@@ -598,4 +673,94 @@ fn clip_numeric_gain_entry_writes_and_rejects_non_finite() {
     );
     assert_eq!(clip_gain(&port, &placement), old, "非法输入不得写工程");
     assert_eq!(port.display().undoable, 0, "非法输入不得产生提交");
+}
+
+/// T-FIX-2006644：菜单「删除片段」走既有删除构造点与撤销链。
+#[test]
+fn clip_context_delete_removes_placement_and_undo_restores() {
+    let (window, port, mut plane) = assemble();
+    let (_, clip_id, _) = right_click_first_clip(&mut plane, 1, &window);
+    assert!(placement_exists(&port, &clip_id), "夹具片段必须在");
+
+    find_by_accessible_id(&window, "arrangement-clip-context-delete")
+        .expect("删除项可寻址")
+        .invoke_accessible_default_action();
+    assert!(!placement_exists(&port, &clip_id), "删除后摆放必须消失");
+    assert!(
+        window.get_toast_message().contains("已删除"),
+        "删除必须有可见回执: {}",
+        window.get_toast_message()
+    );
+    assert_eq!(port.display().undoable, 1, "删除必须是一步可撤销提交");
+
+    let _ = port.perform(UiAction::Undo);
+    assert!(placement_exists(&port, &clip_id), "撤销必须恢复被删摆放");
+}
+
+/// T-FIX-2006644：菜单「复制片段」写进程内片段剪贴板，贴回得到一份新摆放。
+#[test]
+fn clip_context_copy_puts_the_clip_on_the_clipboard() {
+    let (window, port, mut plane) = assemble();
+    let (_, clip_id, _) = right_click_first_clip(&mut plane, 1, &window);
+    let before: usize = port
+        .project()
+        .tracks
+        .values()
+        .map(|track| track.clips.len())
+        .sum();
+
+    find_by_accessible_id(&window, "arrangement-clip-context-copy")
+        .expect("复制项可寻址")
+        .invoke_accessible_default_action();
+    assert!(window.get_clipboard_has_clip(), "复制后片段剪贴板必须就绪");
+    assert!(
+        window.get_toast_message().contains("已复制片段"),
+        "复制必须有可见回执: {}",
+        window.get_toast_message()
+    );
+    assert!(placement_exists(&port, &clip_id), "复制不得改动原摆放");
+
+    let project = port.project();
+    assert!(
+        yeban_app::host::clipboard_paste(&window, &port, &project),
+        "复制后必须能贴回"
+    );
+    let after: usize = port
+        .project()
+        .tracks
+        .values()
+        .map(|track| track.clips.len())
+        .sum();
+    assert_eq!(after, before + 1, "贴回必须新增一份摆放");
+}
+
+/// T-FIX-2006644：菜单「合并相邻片段」落到既有多选合并构造点，一步撤销还原两条。
+#[test]
+fn clip_context_merge_merges_adjacent_clips_and_undo_restores() {
+    let mut project = filled_project();
+    let (left, right) = add_adjacent_midi_fixture(&mut project);
+    let (window, port, mut plane) = assemble_project(project);
+    right_click_clip(&mut plane, 1, &window, &left);
+    window.set_selected_clip_ulids(slint::ModelRc::new(slint::VecModel::from(vec![
+        left.clone().into(),
+        right.clone().into(),
+    ])));
+
+    find_by_accessible_id(&window, "arrangement-clip-context-merge")
+        .expect("合并项可寻址")
+        .invoke_accessible_default_action();
+    assert!(!placement_exists(&port, &left), "合并后左摆放必须消失");
+    assert!(!placement_exists(&port, &right), "合并后右摆放必须消失");
+    assert!(
+        port.project()
+            .clip_pool
+            .values()
+            .any(|entry| entry.name.ends_with("(Merged)")),
+        "合并必须产出 Merge 片段"
+    );
+    assert_eq!(port.display().undoable, 1, "合并必须是一步可撤销提交");
+
+    let _ = port.perform(UiAction::Undo);
+    assert!(placement_exists(&port, &left), "撤销必须恢复左摆放");
+    assert!(placement_exists(&port, &right), "撤销必须恢复右摆放");
 }

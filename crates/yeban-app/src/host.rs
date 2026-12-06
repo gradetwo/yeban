@@ -58141,6 +58141,20 @@ pub fn wire_aether_actions(
                     // ⭐ T-FIX-636：片段右键菜单（编曲区片段上右键）的 split / trim /
                     // fade 入口 —— 与键盘 `Cmd+T` / 检查器同一批 op 构造函数，
                     // 拒绝理由逐条上 toast（默认不能静默）。
+                    // T-FIX-2006644（WIN-114 裁决）：片段右键菜单的删除 / 复制 / 合并。
+                    // 删除与 `Delete` 键同一构造点、同一撤销链；复制与 `Ctrl+C` 同一
+                    // 进程内剪贴板与同一条可见回执；合并复用编辑菜单「合并相邻片段」。
+                    "clip-delete" => {
+                        if let Some(project) = port.try_project() {
+                            delete_selected_clip_placement(&ui, &port, &project);
+                        }
+                    }
+                    "clip-copy" => {
+                        if let Some(project) = port.try_project() {
+                            let ok = clipboard_copy_selected(&ui, &project);
+                            report_clipboard(&ui, ClipboardVerb::Copy, ok);
+                        }
+                    }
                     "clip-split-playhead" => clip_menu_split(&ui, &port),
                     "clip-trim-start-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::Start),
                     "clip-trim-end-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::End),

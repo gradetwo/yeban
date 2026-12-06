@@ -6093,10 +6093,24 @@ impl ElementRegistry {
         // T-FIX-636：编曲区片段右键菜单（split / trim / fade）。与轨道头右键菜单同族：
         // 默认不显示（只在片段右键按下时弹出）；每一项都落到**已存在**的 op 构造函数
         // （切分 / 修剪 / 淡值），拒绝理由逐条上 toast。
+        // T-FIX-2006644：同一菜单补删除 / 复制 / 合并，分别落到既有删除构造点、
+        // 进程内片段剪贴板与 `Op::MergeClipPlacements` 的 GUI 构造点。
         for (id, label) in [
             (
                 "arrangement-clip-context-split",
                 "编曲片段右键菜单：切分于播放头",
+            ),
+            (
+                "arrangement-clip-context-delete",
+                "编曲片段右键菜单：删除片段",
+            ),
+            (
+                "arrangement-clip-context-copy",
+                "编曲片段右键菜单：复制片段",
+            ),
+            (
+                "arrangement-clip-context-merge",
+                "编曲片段右键菜单：合并相邻片段",
             ),
             (
                 "arrangement-clip-context-trim-start",
