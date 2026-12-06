@@ -247,15 +247,15 @@ pressionar desfazer de novo apenas informa com honestidade que não resta histó
 desfazer.
 
 As versões das ramos anônimas não são desenhadas na máquina do tempo, então também não são
-clicáveis — para continuar a partir de uma delas é preciso primeiro mudar para o ramo que a
-contém. Só os nós desenhados são versões para as quais se pode voltar com um clique.
+clicáveis — as versões de um ramo não ativo são atualmente inalcançáveis: a troca de ramo não
+está conectada, então não é possível continuar a partir de uma delas. Só os nós desenhados são versões para as quais se pode voltar com um clique.
 
 Se você editar depois de desfazer, a edição abre um novo ramo: as versões que você tinha desfeito no ramo antigo não são mais alcançáveis — nem com refazer, nem clicando na Time Machine; o painel só desenha a cadeia de primeiros pais do ramo ativo.
 
 
 O rótulo de um nó é a mensagem do commit, e não um número de versão, uma data ou um índice; commits com mensagem idêntica ou vazia são indistinguíveis no grafo. Ao reabrir um projeto, o cursor volta para a cabeça da branch ativa: um estado desfeito mas ainda não refeito antes de fechar não pode ser refeito depois de reabrir. Um projeto novo começa com o histórico vazio, e abrir outro projeto troca para o grafo próprio daquele projeto; não existe nenhuma ação de «limpar histórico». O «reverter não conectado» do painel não contradiz o «clique em um nó para devolver o projeto a esse estado» do manual: clicar em um nó apenas move o cursor --- os commits antigos continuam refazíveis ---, enquanto «reverter» no painel significa enviar uma ação de reverter ou de troca de branch, que não está conectada. O limite de 10.000 passos por ação de desfazer ou refazer só afeta o parâmetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} via MCP; a GUI não consegue alcançá-lo (saltos de nó de no máximo 6 passos, teclado de um em um).
 
-Quando não há nada para desfazer ou refazer, os botões continuam clicáveis; ao pressioná-los, aparece um recibo de recusa em vez de não fazer nada em silêncio ou ficarem desabilitados.
+Quando não há nada para desfazer ou refazer, os botões de desfazer um passo / refazer um passo do pop-up da Máquina do Tempo continuam clicáveis; ao pressioná-los, aparece um recibo de recusa em vez de não fazer nada em silêncio ou ficarem desabilitados. Já os botões Desfazer / Refazer da barra de transporte ficam escuros e não podem ser clicados.
 
 \screenshot{ch02-undo-tree}{O grafo da Árvore de desfazer com um nó histórico selecionado e destacado}
 

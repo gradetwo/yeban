@@ -255,8 +255,8 @@ the current branch head, where each operation appears once; pressing undo again 
 root only reports honestly that there is no history left to undo.
 
 Versions on anonymous branches are not drawn in the Time Machine, so they cannot be
-clicked either — to continue from such a version you must switch to the branch that holds
-it. Only the drawn nodes are versions you can click back to.
+clicked either — versions on a non-active branch are currently unreachable: branch
+switching is not wired, so you cannot continue from such a version. Only the drawn nodes are versions you can click back to.
 
 If you edit after undoing, the edit forks a new branch: the versions you had undone on the old branch are no longer reachable — neither by redo nor by clicking them in the Time Machine; the panel only draws the active branch's first-parent chain.
 

@@ -40,7 +40,7 @@
 //! 文件名命中固定清单 ⇒ 这条是**官方 demo**：卡片从固定清单取标题、
 //! 从同名旁挂 `<stem>.meta.json` 取作者 / 轨道数 / BPM / 小节 /
 //! 时长 / 曲风等展示字段，**⛔ 不读整包**，也不受
-//! [`DEMO_METADATA_MAX_BYTES`] 约束（官方 demo 23–269 MB，清单阶段
+//! [`DEMO_METADATA_MAX_BYTES`] 约束（官方 demo 40–269 MB，清单阶段
 //! 只读 `project.json`，见 [`read_demo_project`]）。
 //! 不在固定清单里的 `.yeban` 是用户手工放入的文件：同样只流式读
 //! `project.json`，`project.json` 条目超过 [`DEMO_METADATA_MAX_BYTES`]
@@ -1125,7 +1125,7 @@ fn parse_central_entry(central: &[u8], at: usize) -> Option<CentralEntry> {
 /// （作者 / 轨道数 / BPM / 小节 / 时长 / 曲风 / 专辑页字段）。
 ///
 /// 与 [`load_demo_entry`] 的差别只有"元数据从哪来"：官方 demo 是
-/// 23–269 MB 的整包，清单阶段不读整包（见 [`DEMO_METADATA_MAX_BYTES`] 的
+/// 40–269 MB 的整包，清单阶段不读整包（见 [`DEMO_METADATA_MAX_BYTES`] 的
 /// 文档）。旁挂缺字段 ⇒ 留空/0，⛔ 不从文件名或封面猜内容。
 fn load_official_demo_entry(
     path: &Path,
