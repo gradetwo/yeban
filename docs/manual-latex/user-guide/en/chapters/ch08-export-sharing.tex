@@ -25,7 +25,7 @@ offers:
 
 \begin{itemize}
   \item \textbf{Output path}: browse with Cmd/Ctrl+O.
-  \item \textbf{Sample rate}: cannot be specified; always the project's (shown as \texttt{auto}).
+  \item \textbf{Sample rate}: \texttt{auto} (the project's rate), or a fixed rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A fixed rate must match the project's rate; a different rate is refused with an error, never silently resampled.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, following the current project's bit depth (24 when no project is open).
   \item \textbf{Duration}: in seconds.
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
@@ -34,7 +34,7 @@ offers:
   \item \textbf{ADM data directory}: empty by default, which writes plain WAV; a filled directory writes BW64 carrying the ADM blocks.
 \end{itemize}
 
-The output file suffix selects the container: \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0) are supported in addition to WAV. There is no format selector in the dialog; type the suffix manually in the path field, because browsing only produces \texttt{.wav}. Bit depth and TPDF dither, and the 88.2/96/192 kHz sample-rate options, apply to WAV only; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+The output file suffix selects the container: \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0) are supported in addition to WAV. There is no format selector in the dialog; type the suffix manually in the path field, because browsing only produces \texttt{.wav}. Bit depth and TPDF dither apply to WAV only. The 88.2/96/192 kHz sample-rate options apply to WAV and OGG, and 44.1/48 kHz work for all three formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
 
