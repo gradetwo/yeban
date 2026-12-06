@@ -116,16 +116,18 @@ arrastre sin dejar un estado a medio terminar.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+\begin{tikzpicture}[node distance=0.15cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
   \node[box] (a) {Create};
   \node[box, right=of a] (b) {Place / resize};
   \node[box, right=of b] (c) {Duplicate (Cmd/Ctrl+D)};
-  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of c] (cc) {Fijar la región de bucle\\ (inspector)};
+  \node[box, right=of cc] (d) {Split at playhead};
   \node[box, right=of d] (e) {Write notes in roll};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
+  \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Flujo habitual de clips: crear $\to$ colocar $\to$ copiar $\to$ dividir $\to$ escribir notas}
+\caption{Flujo habitual de clips: crear $\to$ colocar $\to$ copiar $\to$ definir la región de bucle $\to$ dividir $\to$ escribir notas}
 \label{fig:ch03-clip-flow}
 \end{figure}
 

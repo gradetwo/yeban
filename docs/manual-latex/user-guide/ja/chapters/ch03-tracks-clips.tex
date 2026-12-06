@@ -100,16 +100,18 @@
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+\begin{tikzpicture}[node distance=0.15cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
   \node[box] (a) {作成};
   \node[box, right=of a] (b) {配置／サイズ変更};
   \node[box, right=of b] (c) {コピーしてループ};
-  \node[box, right=of c] (d) {再生ヘッドで分割};
+  \node[box, right=of c] (cc) {ループ区間を設定\\（インスペクター）};
+  \node[box, right=of cc] (d) {再生ヘッドで分割};
   \node[box, right=of d] (e) {ロールでノートを書く};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
+  \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{クリップの一般的な流れ：作成 $\to$ 配置 $\to$ コピー $\to$ 分割 $\to$ ノートを書く}
+\caption{クリップの一般的な流れ：作成 $\to$ 配置 $\to$ コピー $\to$ ループ区間を設定 $\to$ 分割 $\to$ ノートを書く}
 \label{fig:ch03-clip-flow}
 \end{figure}
 

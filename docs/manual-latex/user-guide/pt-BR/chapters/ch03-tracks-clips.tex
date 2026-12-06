@@ -113,16 +113,18 @@ arraste sem deixar um estado pela metade.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+\begin{tikzpicture}[node distance=0.15cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
   \node[box] (a) {Create};
   \node[box, right=of a] (b) {Place / resize};
   \node[box, right=of b] (c) {Duplicate (Cmd/Ctrl+D)};
-  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of c] (cc) {Definir a região de loop\\ (inspetor)};
+  \node[box, right=of cc] (d) {Split at playhead};
   \node[box, right=of d] (e) {Write notes in roll};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
+  \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Fluxo comum de clips: criar $\to$ colocar $\to$ copiar $\to$ dividir $\to$ escrever notas}
+\caption{Fluxo comum de clips: criar $\to$ colocar $\to$ copiar $\to$ definir a região de loop $\to$ dividir $\to$ escrever notas}
 \label{fig:ch03-clip-flow}
 \end{figure}
 

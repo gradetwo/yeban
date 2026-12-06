@@ -10,13 +10,13 @@
 
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
-| user-guide | 25 | 20 | 5 |
+| user-guide | 26 | 22 | 4 |
 | instruments | 15 | 14 | 1 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 21 | 2 |
 
-总计：83 个图名；75 张实图入库；8 项不可达并逐项登记。所有入库图按 SHA-256 去重，75 个哈希两两不同。
+总计：84 个图名；77 张实图入库；7 项不可达并逐项登记。所有入库图按 SHA-256 去重，77 个哈希两两不同。
 
 本表**尺寸与哈希均为入库物现读值**：尺寸取 PNG IHDR，哈希取 `sha256sum` 前 16 位；
 采集阶段的原始尺寸（1920×1080 / 1200×410）不再作为入库尺寸登记，二者不混列。
@@ -41,10 +41,12 @@
 | `ch04-humanize-dialog` | 560×315 | `3c221fd18a99a17b…` |
 | `ch04-roll-overview` | 560×315 | `1796ee19d865e963…` |
 | `ch05-audio-clip-edges` | 560×315 | `82e94c88e50d4d73…` |
+| `ch05-asset-pool` | 560×315 | `e814470cc7439e8b…` |
 | `ch05-record-panel` | 560×315 | `c2cbca2f169f9d09…` |
 | `ch06-automation-lanes` | 560×315 | `76c4c1f136c972be…` |
 | `ch07-control-room` | 560×315 | `1597bb4b1881407c…` |
 | `ch07-mixer-console` | 560×315 | `8725d284e8375d1e…` |
+| `ch07-sends` | 560×315 | `6b3bff841b4bf133…` |
 | `ch08-export-wav-dialog` | 560×315 | `fbff715197f46418…` |
 | `ch09-shortcuts-panel` | 560×315 | `32ba1ead6dd6e421…` |
 
@@ -125,8 +127,7 @@
 
 ## 不可达项
 
-- `user-guide/ch05-asset-pool` — done：资产池面板活界面重拍（T-FIX-2005129）
-- `user-guide/ch07-sends` — done：发送面板活界面重拍（T-FIX-2005129）
+- `user-guide/main-window-overview` — blocked（待拍）：主窗口全景图由 T-FIX-2006452 拍摄单跟踪；原六语 `ch01-sample` 引用已随活尖端移除
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
 - `user-guide/ch10-mcp-modes` — blocked：产品内无 MCP 模式面板
 - `user-guide/ch11-silence-checklist` — done（已拍）：帮助 → 静音排查清单真实界面（nightly g435244e），四项检查与汇总可见；560×315；SHA-256 `ba93ea5be99b8405…`

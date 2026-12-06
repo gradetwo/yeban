@@ -1,11 +1,12 @@
 # 夜半用户手册 — 全册截图清单
 
-共 25 张（按章序、按图名去重；中英两版共用同一组图名）。
+共 26 张（按章序、按图名去重；中英两版共用同一组图名）。
 
 | 章 | 图名 | 说明（中文） |
 | :--- | :--- | :--- |
 | ch01-quickstart | `ch01-onboarding-tour` | 首次启动自动弹出的新手引导卡片，停留在「走带栏」一步 |
 | ch01-quickstart | `ch01-main-window` | 内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台 |
+| ch01-sample | `main-window-overview` | 主窗口全景总览，标注菜单栏、走带栏、编曲区、检查器与底部控制台（原六语引用，活尖端已移除该章） |
 | ch01-quickstart | `ch01-first-clip` | 空工程里第一条轨道上放好一个片段，播放头停在片段中部 |
 | ch01-quickstart | `ch01-export-dialog` | 导出对话框与导出后的回执/toast 提示 |
 | ch02-projects | `ch02-file-menu` | 文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为五项 |
@@ -19,6 +20,7 @@
 | ch04-piano-roll | `ch04-humanize-dialog` | 人性化对话框，显示时间抖动、力度抖动与强度输入 |
 | ch05-recording-audio | `ch05-audio-clip-edges` | 一个音频片段，标出左右可拖边缘与淡化手柄 |
 | ch05-recording-audio | `ch05-asset-pool` | 资产池面板，列出工程内音频资产与内容哈希 |
+| ch05-recording-audio | `ch05-record-panel` | 「设置 $\to$ 音频」对话框，含输入设备选择与实时输入电平（无 Arm 开关；Arm 在轨道头） |
 | ch06-automation-modulation | `ch06-automation-lanes` | 编曲区展开的自动化泳道，显示一条带顶点的参数曲线 |
 | ch07-mixer-overview | `ch07-mixer-console` | 混音控制台全景，标出通道条、推子、静音/独奏与主总线 |
 | ch07-mixer-overview | `ch07-sends` | 通道条上的发送区，显示目标总线、增益与创建/移除入口 |

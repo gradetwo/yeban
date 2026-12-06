@@ -104,16 +104,18 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+\begin{tikzpicture}[node distance=0.15cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
   \node[box] (a) {Créer};
   \node[box, right=of a] (b) {Placer / étirer};
   \node[box, right=of b] (c) {Copier en boucle};
-  \node[box, right=of c] (d) {Couper à la tête de lecture};
+  \node[box, right=of c] (cc) {Définir la zone de boucle\\ (inspecteur)};
+  \node[box, right=of cc] (d) {Couper à la tête de lecture};
   \node[box, right=of d] (e) {Écrire des notes};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
+  \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Chaîne d'opérations courantes sur les clips : créer $\to$ placer $\to$ copier $\to$ couper $\to$ écrire des notes}
+\caption{Chaîne d'opérations courantes sur les clips : créer $\to$ placer $\to$ copier $\to$ définir la boucle $\to$ couper $\to$ écrire des notes}
 \label{fig:ch03-clip-flow}
 \end{figure}
 

@@ -20,6 +20,8 @@ Ce chapitre explique comment faire entrer le son extérieur dans un projet : enr
 
 Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur le bouton « Armement (Arm) » dans l'en-tête de la piste cible (le bouton affiche R quand la piste est armée ; R est la touche d'enregistrement, pas un raccourci d'armement). Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. Il n'existe actuellement aucun interrupteur de monitoring d'entrée : l'armement ne change que l'état d'armement et n'active pas le monitoring ; le « Niveau d'entrée » n'est qu'un affichage de niveau, pas du monitoring. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce. Il n'y a pas de menu « Enregistrer en WAV en temps réel » : seul « Fichier → Générer un WAV de tonalité de test… » existe, et il produit un son de test à 440 Hz, pas l'entrée du microphone.
 
+\screenshot{ch05-record-panel}{La boîte de dialogue « Réglages $\to$ Audio » avec sélection du périphérique d'entrée et vu-mètre d'entrée en direct (pas d'interrupteur Arm ; Arm est dans l'en-tête de piste)}
+
 \subsection{Lire l'indicateur de niveau d'entrée}
 
 L'indicateur d'écoute se rafraîchit toutes les 50 ms, et chaque lecture est la crête
