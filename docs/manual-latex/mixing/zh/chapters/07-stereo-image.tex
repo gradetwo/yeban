@@ -54,7 +54,7 @@ SFZ 区域 & 区域里的 \texttt{pan}、\texttt{width}、\texttt{position} & �
 
 \section{轨道声相与四种衰减律}
 
-轨道声相的有效域是 $-1$–$+1$，$-1$ 全左、$0$ 居中、$+1$ 全右。界面把千分位整数换成 \texttt{C}、\texttt{L50}、\texttt{R50} 这样的读数：居中显示 \texttt{C}，负值是 \texttt{L} 加整数百分比，正值是 \texttt{R} 加整数百分比。混音台推子旁的声相格、检查器与编排轨共用同一个值。
+轨道声相的有效域是 $-1$–$+1$，$-1$ 全左、$0$ 居中、$+1$ 全右。界面先把声相量化为千分位整数，再换成 \texttt{C}、\texttt{L50}、\texttt{R50} 这样的读数：只有该整数恰为 $0$ 时才显示 \texttt{C}；任何非零的千分位整数都保留方向，负值是 \texttt{L} 加整数百分比（$-5$ 显示 \texttt{L0}），正值是 \texttt{R} 加整数百分比（$+5$ 显示 \texttt{R0}），不因百分比舍入成 $0\%$ 就写成 \texttt{C}。混音台推子旁的声相格、检查器与编排轨共用同一个值。
 
 声相不是简单地把左声道乘一个数、右声道乘另一个数；它按工程级 \texttt{audio\_config.pan\_law} 选一条衰减律。夜半有四种：
 
@@ -86,9 +86,9 @@ SFZ 区域 & 区域里的 \texttt{pan}、\texttt{width}、\texttt{position} & �
 $\texttt{pan}=0$ 或非有限 $\Rightarrow (1.0,1.0)$；否则走 \texttt{pan\_gains}。
 \end{center}
 
-也就是说，轨道读数为 \texttt{C} 时，左右都不乘任何增益，监听与导出逐位一致；一旦离开中心，就落到所选律的曲线上。对默认的 $-3$ dB 律，$\mathrm{pan}=\pm\epsilon$ 的左右各约 $0.7071$，比中心低 $3.01$ dB；线性律的这个台阶是 $6.02$ dB，$-4.5$ dB 律约 $4.50$ dB，$-6$ dB 律约 $6.02$ dB。这是夜半的既有口径，不是笔误：中心必须与离线导出的“未动过声相”逐位对齐，代价就是中心与极小非零值之间有一个听得出的台阶。
+也就是说，当底层声相精确为 $0.0$ 时，界面显示 \texttt{C}，左右都不乘任何增益，监听与导出逐位一致；一旦离开中心，就落到所选律的曲线上。对默认的 $-3$ dB 律，$\mathrm{pan}=\pm\epsilon$ 的左右各约 $0.7071$，比中心低 $3.01$ dB；线性律的这个台阶是 $6.02$ dB，$-4.5$ dB 律约 $4.50$ dB，$-6$ dB 律约 $6.02$ dB。这是夜半的既有口径，不是笔误：中心必须与离线导出的“未动过声相”逐位对齐，代价就是中心与极小非零值之间有一个听得出的台阶。
 
-界面读数按千分之一四舍五入，所以极小的非零声相可能显示成 \texttt{C}，处理却已经走了曲线。不要用“显示 C”反推“处理一定恒等”；要精确复位，把值真正写回 $0$。
+界面先把声相量化为千分位整数；只有该整数恰为 $0$ 才显示 \texttt{C}，$-1$–$-9$ 显示 \texttt{L0}、$+1$–$+9$ 显示 \texttt{R0}，处理已经离开中心并走所选衰减律。显示 \texttt{C} 对应显示精度上的中心；要让处理真正走恒等，必须把底层声相写回 $0.0$，不要靠 \texttt{L0}/\texttt{R0} 猜“接近居中”。
 
 \subsection{轨道、总线与自动化}
 
@@ -168,7 +168,7 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。
+顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。当前版本的 SFZ 样本在摊平期是单声道 PCM，这条分声道宽度/位置通路尚未接线，因此上式是器件契约，当前 SFZ 区域听不到该补偿。
 
 夜半能读单声道与双声道样本文件，但界面没有 SFZ 区域声像编辑器；这些值只写在 SFZ 文件里。当前版本\textbf{尚未提供}图形化的区域 \texttt{pan}/\texttt{width}/\texttt{position} 编辑。
 
@@ -243,7 +243,7 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 \begin{exercise}
 \begin{enumerate}
   \item 把一条轨的声相从 \texttt{C} 移到 \texttt{L50}，再移到 \texttt{R50}；在每次移动后回到全混，听中心与两侧的变化。
-  \item 把声相写回真正的 $0$，确认界面显示 \texttt{C}；不要用“显示 C”推断处理一定恒等。
+  \item 把底层声相写回真正的 $0.0$，确认界面显示 \texttt{C}；若显示 \texttt{L0} 或 \texttt{R0}，说明值非零、处理已走曲线，不要把它当成居中。
   \item 用控制室 MONO/SIDE 检查这条轨；记录单声道下损失了什么，不要用监听电平判断导出。
 \end{enumerate}
 \end{exercise}

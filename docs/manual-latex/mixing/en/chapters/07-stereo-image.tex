@@ -54,7 +54,7 @@ Track pan moves the whole track left or right; channel-strip width spreads or co
 
 \section{Track pan and the four pan laws}
 
-Track pan is bounded to $-1$--$+1$: $-1$ is hard left, $0$ centre, $+1$ hard right. The UI converts the thousandths integer into readings such as \texttt{C}, \texttt{L50} and \texttt{R50}: centre shows \texttt{C}, negative values show \texttt{L} plus an integer percentage, positive values \texttt{R} plus a percentage. The mixer strip's pan cell, the inspector and the arrangement share one value.
+Track pan is bounded to $-1$--$+1$: $-1$ is hard left, $0$ centre, $+1$ hard right. The UI quantizes pan to an integer thousandth and then converts it into readings such as \texttt{C}, \texttt{L50} and \texttt{R50}: \texttt{C} appears only when that integer is exactly $0$; every non-zero quantized value keeps its direction, with negative values showing \texttt{L} plus an integer percentage ($-5$ shows \texttt{L0}) and positive values \texttt{R} plus a percentage ($+5$ shows \texttt{R0}), never \texttt{C} merely because the percentage rounds to $0\%$. The mixer strip's pan cell, the inspector and the arrangement share one value.
 
 Pan is not a simple left/right gain pair. It follows the project-level \texttt{audio\_config.pan\_law}. Yeban has four laws:
 
@@ -86,9 +86,9 @@ At dead centre Yeban does not use the curve centre. It uses identity:
 $\texttt{pan}=0$ or non-finite $\Rightarrow (1.0,1.0)$; otherwise \texttt{pan\_gains}.
 \end{center}
 
-So a track reading \texttt{C} multiplies both sides by one, and monitoring and export agree bit-for-bit. As soon as pan leaves centre it falls onto the selected curve. For the default $-3$ dB law, $\mathrm{pan}=\pm\epsilon$ gives about $0.7071$ on each side, $3.01$ dB below centre; the step is $6.02$ dB for the linear law, about $4.50$ dB for $-4.5$ dB, and $6.02$ dB for $-6$ dB. This is Yeban's existing contract, not a typo: centre must align with the offline ``pan untouched'' case, and the price is an audible step between exact centre and a tiny non-zero pan.
+So when the underlying pan is exactly $0.0$ (the \texttt{C} readout), both sides multiply by one, and monitoring and export agree bit-for-bit. As soon as pan leaves centre it falls onto the selected curve. For the default $-3$ dB law, $\mathrm{pan}=\pm\epsilon$ gives about $0.7071$ on each side, $3.01$ dB below centre; the step is $6.02$ dB for the linear law, about $4.50$ dB for $-4.5$ dB, and $6.02$ dB for $-6$ dB. This is Yeban's existing contract, not a typo: centre must align with the offline ``pan untouched'' case, and the price is an audible step between exact centre and a tiny non-zero pan.
 
-The UI reading rounds to thousandths, so a very small non-zero pan may display \texttt{C} while processing already follows the curve. Do not infer ``identity'' from a displayed \texttt{C}; to reset exactly, write the value back to $0$.
+The UI quantizes pan to an integer thousandth; only a value of $0$ displays \texttt{C}. Values $-1$ to $-9$ display \texttt{L0} and $+1$ to $+9$ display \texttt{R0}, and processing has already left centre onto the selected law. A \texttt{C} readout is centre at display precision; for DSP identity, write the underlying pan back to $0.0$, and do not treat \texttt{L0}/\texttt{R0} as ``almost centred''.
 
 \subsection{Tracks, buses and automation}
 
@@ -168,7 +168,7 @@ SFZ parameter & Meaning & Range & Default \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-The order is \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} and \texttt{position} apply only to stereo samples; a mono sample's voice does not enter the split-channel path and the values are not applied. The default combination (\texttt{width=100}, \texttt{position=0}) short-circuits bit-for-bit and performs no floating-point work. All three are clamped to $-100$--$100$ at load time; out-of-range values raise a \texttt{ClampedStaticValue} warning.
+The order is \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} and \texttt{position} apply only to stereo samples; a mono sample's voice does not enter the split-channel path and the values are not applied. The default combination (\texttt{width=100}, \texttt{position=0}) short-circuits bit-for-bit and performs no floating-point work. All three are clamped to $-100$--$100$ at load time; out-of-range values raise a \texttt{ClampedStaticValue} warning. At \texttt{width=0}, the stereo-width stage sends both channels to $(L+R)\cdot\sqrt2/2$: summed mono with built-in $+3$ dB sum compensation, unlike channel-strip width $0$, which keeps only the mid $0.5(L+R)$. In the current version, however, SFZ samples are flattened to mono PCM and this stereo width/position path is not wired, so the formula is the device contract, not currently audible for SFZ regions.
 
 Yeban can read mono and stereo sample files, but the UI has no SFZ region image editor; these values exist only in the SFZ file. The current version does \textbf{not provide} a graphical editor for region \texttt{pan}/\texttt{width}/\texttt{position}.
 
@@ -243,7 +243,7 @@ Mistake & Actual behaviour \\
 \begin{exercise}
 \begin{enumerate}
   \item Move a track's pan from \texttt{C} to \texttt{L50}, then to \texttt{R50}; return to the full mix after each move and listen to the center and sides.
-  \item Write the pan back to a true $0$ and confirm the display reads \texttt{C}. Do not infer identity processing from a ``C'' display.
+  \item Write the underlying pan back to a true $0.0$ and confirm the display reads \texttt{C}; if it reads \texttt{L0} or \texttt{R0}, the value is non-zero and processing has already left centre, so do not treat it as centred.
   \item Check the track with control-room MONO/SIDE; record what is lost in mono, and do not use the monitoring level as the export level.
 \end{enumerate}
 \end{exercise}

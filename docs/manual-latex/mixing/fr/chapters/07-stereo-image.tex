@@ -54,7 +54,7 @@ La pane de voie déplace la piste entière à gauche ou à droite; la largeur de
 
 \section{Piste et les quatre lois du panoramique}
 
-La piste est limitée à $-1$--$+1$: $-1$ est à gauche, $0$ centre, $+1$ à droite. L'interface utilisateur convertit les millièmes entiers en lectures telles que \texttt{C}, \texttt{L50} et \texttt{R50}: le centre affiche \texttt{C}, les valeurs négatives indiquent \texttt{L} plus un pourcentage entier, les valeurs positives \texttt{R} plus un pourcentage. La cellule de la plaquette, l'inspecteur et l'arrangement partagent une valeur.
+La piste est limitée à $-1$--$+1$: $-1$ est à gauche, $0$ centre, $+1$ à droite. L'interface quantifie le pan en millièmes entiers, puis le convertit en lectures telles que \texttt{C}, \texttt{L50} et \texttt{R50} : \texttt{C} n'apparaît que lorsque cet entier vaut exactement $0$ ; toute valeur quantifiée non nulle garde sa direction, les valeurs négatives affichant \texttt{L} plus un pourcentage entier ($-5$ affiche \texttt{L0}) et les valeurs positives \texttt{R} plus un pourcentage ($+5$ affiche \texttt{R0}), jamais \texttt{C} simplement parce que le pourcentage arrondit à $0\,\%$. La cellule de la plaquette, l'inspecteur et l'arrangement partagent une valeur.
 
 Pan n'est pas une simple paire de gains gauche/droite. Il suit le niveau de projet \texttt{audio\_config.pan\_law}. Yeban a quatre lois :
 
@@ -86,9 +86,9 @@ Au centre mort, Yeban n'utilise pas le centre de courbe. Il utilise l'identité:
 $\texttt{pan}=0$ ou $\Rightarrow (1.0,1.0)$ non fini; sinon \texttt{pan\_gains}.
 \end{center}
 
-Ainsi, une piste de lecture \texttt{C} multiplie les deux côtés par un, et le contrôle et l'exportation conviennent bit-for-bit. Dès que la poêle quitte le centre, elle tombe sur la courbe sélectionnée. Pour la loi par défaut $-3$ dB, $\mathrm{pan}=\pm\epsilon$ donne environ $0.7071$ de chaque côté, $3.01$ dB au centre; l'étape est $6.02$ dB pour la loi linéaire, environ $4.50$ dB pour $-4.5$ dB, et $6.02$ dB pour $-6$ dB. C'est le contrat existant d'Yeban, pas une typo : le centre doit s'aligner sur le cas hors ligne «pan intouched», et le prix est une étape audible entre le centre exact et un minuscule non zéro.
+Ainsi, lorsque le pan sous-jacent vaut exactement $0.0$ (lecture \texttt{C}), les deux côtés sont multipliés par un, et le contrôle et l'exportation conviennent bit-for-bit. Dès que la poêle quitte le centre, elle tombe sur la courbe sélectionnée. Pour la loi par défaut $-3$ dB, $\mathrm{pan}=\pm\epsilon$ donne environ $0.7071$ de chaque côté, $3.01$ dB au centre; l'étape est $6.02$ dB pour la loi linéaire, environ $4.50$ dB pour $-4.5$ dB, et $6.02$ dB pour $-6$ dB. C'est le contrat existant d'Yeban, pas une typo : le centre doit s'aligner sur le cas hors ligne «pan intouched», et le prix est une étape audible entre le centre exact et un minuscule non zéro.
 
-La lecture de l'interface utilisateur tourne à la millième, de sorte qu'une très petite boîte non zéro peut afficher \texttt{C} tout en traitant suit déjà la courbe. Ne pas déduire ``identity'' d'un \texttt{C} affiché; pour réinitialiser exactement, écrivez la valeur à $0$.
+L'interface quantifie le pan en millièmes entiers ; seule la valeur $0$ affiche \texttt{C}. Les valeurs $-1$ à $-9$ affichent \texttt{L0} et $+1$ à $+9$ affichent \texttt{R0}, et le traitement a déjà quitté le centre pour suivre la loi choisie. Un \texttt{C} correspond au centre à la précision d'affichage ; pour obtenir l'identité DSP, réécrivez le pan sous-jacent à $0.0$ et ne traitez pas \texttt{L0}/\texttt{R0} comme « presque centré ».
 
 \subsection{Stracs, bus et automatisation}
 
@@ -168,7 +168,7 @@ SFZ parameter & Meaning & Range & Default \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-La commande est \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} et \texttt{position} ne s'appliquent qu'aux échantillons stéréo; la voix d'un seul échantillon ne pénètre pas le chemin de canaux séparés et les valeurs ne sont pas appliquées. La combinaison par défaut (\texttt{width=100}, \texttt{position=0}) court-circuite bit-for-bit et ne réalise aucun travail en point flottant. Les trois sont serrés à $-100$--$100$ au moment de la charge; les valeurs hors gamme soulèvent un avertissement \texttt{ClampedStaticValue}.
+La commande est \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} et \texttt{position} ne s'appliquent qu'aux échantillons stéréo; la voix d'un seul échantillon ne pénètre pas le chemin de canaux séparés et les valeurs ne sont pas appliquées. La combinaison par défaut (\texttt{width=100}, \texttt{position=0}) court-circuite bit-for-bit et ne réalise aucun travail en point flottant. Les trois sont serrés à $-100$--$100$ au moment de la charge; les valeurs hors gamme soulèvent un avertissement \texttt{ClampedStaticValue}. À \texttt{width=0}, l'étage de largeur stéréo envoie les deux canaux à $(L+R)\cdot\sqrt2/2$ : mono sommé avec compensation de somme $+3$ dB intégrée, contrairement à la largeur $0$ de la bande de canal, qui ne garde que le mid $0.5(L+R)$. Toutefois, dans la version actuelle, les échantillons SFZ sont aplatis en PCM mono et ce chemin largeur/position stéréo n'est pas câblé : la formule est le contrat du périphérique, pas un effet audible aujourd'hui pour les régions SFZ.
 
 Yeban peut lire des fichiers d'échantillons mono et stéréo, mais l'interface utilisateur n'a pas d'éditeur d'image de région SFZ; ces valeurs n'existent que dans le fichier SFZ. La version actuelle fait \textbf{ne pas fournir} un éditeur graphique pour la région \texttt{pan}/\texttt{width}/\texttt{position}.
 
@@ -243,7 +243,7 @@ Mistake & Actual behaviour \\
 \begin{exercise}
 \begin{enumerate}
 \item Déplacez le panneau d'une piste de \texttt{C} à \texttt{L50}, puis à \texttt{R50}; retournez au mix complet après chaque mouvement et écoutez le centre et les côtés.
-\item Rédigez la boîte de dialogue à un vrai $0$ et confirmez que l'affichage lit \texttt{C}. Ne pas déduire le traitement d'identité à partir d'un affichage « C ».
+\item Réécrivez le pan sous-jacent à une vraie valeur $0.0$ et confirmez que l'affichage indique \texttt{C} ; s'il indique \texttt{L0} ou \texttt{R0}, la valeur est non nulle et le traitement a déjà quitté le centre : ne la traitez pas comme centrée.
 \item Vérifiez la piste avec MONO/SIDE de la salle de contrôle; enregistrez ce qui est perdu en mono et n'utilisez pas le niveau de surveillance comme niveau d'exportation.
 \end{enumerate}
 \end{exercise}
