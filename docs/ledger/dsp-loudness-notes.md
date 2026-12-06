@@ -10,8 +10,9 @@
   **D32**（跨架构位精确按运算类别分策）、**D43**（1.0.0 之前直接推翻，不留兼容）、
   **D19**（feature 切分）；[`human-decisions.md`](human-decisions.md) 的
   **`HD-26`**（真峰值提到 8×/16×）与 **`HD-27`**（补齐 LUFS 门限/窗口 + 其它采样率）
-- **零新增依赖**：`crates/yeban-dsp/Cargo.toml` 的 `[dependencies]` 仍然是空的；
-  根 `Cargo.toml` / `Cargo.lock` **一行未动**（`git diff --stat` 只有两个 `.rs` 与一个 `tests/*.rs`）。
+- **依赖（2026-10-05 本线完成时：零新增）**：当时 `crates/yeban-dsp/Cargo.toml` 的 `[dependencies]` 是空的，
+  根 `Cargo.toml` / `Cargo.lock` 在本线提交 `0e074bf` 中**一行未动**（该提交改了三个 `.rs`：`lib.rs`（+2/−2，模块地图表述）、`loudness.rs`、`meter.rs`，与一个 `tests/*.rs`）。
+  **现行事实（2026-12-07，活尖端 `ead98f00`）**：`[dependencies]` 已有 4 项——`signalsmith-stretch`（2026-10-05，`59811e3`，ARCH-DSP-004 / HD-44=A）、`libm`（2026-10-09，`6ce0ec8`，ARCH-DET-001 纯 Rust libm）、`realfft`（2026-11-08，`4daedb2`，总览图 STFT）、`rayon`（2026-11-12，`f9fd446`，总览图并行）；`Cargo.lock` 已包含四者，`docs/ledger/dependency-licenses.md` 已随之再生成。
   两个功能都只用 `std` 的 `f32`/`f64` 算术 + **离线预计算的字面量表**。
 
 > 本文件回答：**真峰值从 4× 提到 8× 到底改善了多少（同一夹具的读数是几）**、
@@ -429,7 +430,7 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
    `loudness_lufs` 只是把同一表达式抽成了 `lufs_of`（**逐位等价**，判据全绿）。
 3. `yeban-engine/src/level.rs`（**不是本线的文件**）一行未改，`pub use` 的名单不变；
    本机跑 `yeban-engine --no-default-features --all-targets` 全绿（§9）。
-4. **被显式改写的判据（只有这两条，均已在代码注释里写明理由）**：
+4. **被显式改写的判据（只有这三条，均已在代码注释里写明理由）**：
 
 | 旧判据 | 新判据 | 为什么必须改写 |
 | :--- | :--- | :--- |
@@ -468,7 +469,9 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 | `crates/yeban-dsp/src/meter.rs` | 28 | 搬迁 14 + 真峰值 11 + 其余（数值卫生/弹道/冻结表） |
 | `crates/yeban-dsp/src/loudness.rs` | 21 | 上一线 9（其中 2 条被显式改写）+ 本线 12 |
 | `crates/yeban-dsp/tests/loudness_true_peak.rs` | 3 | **只走公开面**的端到端口径 |
-| `yeban-dsp` 合计 | **157 单测 + 3 集成 + 4 文档测** | `run-gates.sh crate yeban-dsp` 真跑 |
+| `yeban-dsp` 合计 | **157 单测 + 3 集成 + 4 文档测**（2026-10-05，本线完成时） | `run-gates.sh crate yeban-dsp` 真跑 |
+
+> **活尖端实测（2026-12-07，`ead98f00`，`cargo test -p yeban-dsp --no-fail-fast` 真跑，aarch64 大服务器；口径：`cargo test` 各目标 `test result` 行）**：单测（lib）**630 passed / 0 failed**；集成测 **288 passed / 5 failed / 3 ignored**（32 个集成目标）；文档测 **5 passed / 0 failed**。按文件计 `#[test]` 属性个数（静态计数，口径与“判据条数”不同）：`meter.rs` 31、`loudness.rs` 22、`tests/loudness_true_peak.rs` 3。5 项失败均为活尖端既存（`audio_clip_transform.rs` 未登记进两处审计表，与本线无关，见 §9.1 注记）。
 
 ### 7.2 判据 → 变红方式（本线新增 23 条 + 端到端 3 条；其中 3 条是对既有判据的显式改写）
 
@@ -520,7 +523,7 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 | 3 | `SHELF_96K` + `HIGH_PASS_96K` 换成 48 kHz 的系数 | **3 FAILED**：`derived_coefficients_reproduce_the_itu_48k_table`、`minus_twenty_dbfs_997hz_...`、`k_weighting_is_rate_consistent_...` | `96000 Hz 的 shelf[0]: 内置 1.53512485958697 ≠ 推导 1.5597142289757966`；`96000 Hz 的无门限读数 -20.64968 偏离 −20.0`；`96000 Hz 的宽带读数是 -18.537706, 与 48 kHz 的 -17.715538 相差过大` |
 
 **还原判据**：注入后 `cp` 回快照；`grep -rn "INJECT" crates/` = 0 命中；
-重跑 `cargo-local.sh test -p yeban-dsp` = **157 + 3 + 4 全绿**；
+重跑 `cargo-local.sh test -p yeban-dsp` = **157 + 3 + 4 全绿**（2026-10-05，本线完成时；活尖端实测见 §9.1 注记）；
 `clippy --all-targets -D warnings` 0 告警。
 
 > **诚实交代**：注入 2 之所以红了 7 条（比"门限语义"的三条多），是因为
@@ -537,13 +540,15 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 
 | 命令 | 结果 |
 | :--- | :--- |
-| `bash scripts/dev/cargo-local.sh test -p yeban-dsp` | ✅ **157 passed** + 集成 **3 passed** + 文档测 **4 passed**（`INJECT` 清空后重跑确认） |
+| `bash scripts/dev/cargo-local.sh test -p yeban-dsp` | ✅ **157 passed** + 集成 **3 passed** + 文档测 **4 passed**（2026-10-05 本机实测，`INJECT` 清空后重跑确认） |
 | `bash scripts/dev/cargo-local.sh clippy -p yeban-dsp --all-targets -- -D warnings` | ✅ 0 告警 |
 | `bash scripts/dev/cargo-local.sh fmt --all --check` | ✅ |
 | `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --all-targets` | ✅ **全绿**：101 单测 + 6 个集成/契约目标（`limiter_contract` 7、`mix_render` 6、`steal_fade` 4、`synth_filter` 7、`synth_render` 9，外加 `meter_rt_contract` / `rt_zero_alloc` / `synth_rt_zero_alloc` 三个 `harness=false` 目标）；电平/真峰值经 engine 的 `pub use` 路径仍然可用 |
-| `bash scripts/gates/run-gates.sh crate yeban-dsp` | ✅ 通过（**真编译真跑**：`clippy[yeban-dsp] ok` + `test[yeban-dsp]` 157+3+4，**不是 SKIP**） |
+| `bash scripts/gates/run-gates.sh crate yeban-dsp` | ✅ 通过（2026-10-05：**真编译真跑**：`clippy[yeban-dsp] ok` + `test[yeban-dsp]` 157+3+4，**不是 SKIP**） |
 | `bash scripts/gates/run-gates.sh light` | ✅ fmt + 13 条守卫 + 文档门禁 + 许可清单（见 §9.3） |
 | **4 条**注入 → 变红 → 还原 | ✅ 见 §8 |
+
+> **活尖端实测（2026-12-07，`ead98f00`）**：`cargo test -p yeban-dsp --no-fail-fast` 真跑（aarch64 大服务器，新鲜 target）：单测（lib）**630 passed / 0 failed**；集成测 **288 passed / 5 failed / 3 ignored**（32 个集成目标）；文档测 **5 passed / 0 failed**。5 项失败均为活尖端既存、与本线无关：`assertion_bounds_audit` 的 `every_file_that_contains_all_is_registered`（`src/audio_clip_transform.rs` 含 `.all(` 却未登记进 SOURCES），`r77_hard_assertion_audit` 的 `the_count_register_matches_the_recount` / `the_hard_assertion_table_matches_the_committed_evidence` / `the_integer_count_categories_match_the_committed_evidence` / `the_src_match_site_census_matches_the_committed_evidence`（同源：`audio_clip_transform.rs` 未登记进硬断言 census 表）；本单只改台账，不碰代码与测试。
 
 ### 9.2 交给 CI 的（本机未跑）
 
@@ -583,11 +588,12 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 - `meter.rs` 的电平口径与 `loudness.rs` 的框架**来自本仓库**（同一作者、同一
   GPL-3.0-only 许可，见 `dsp-level-notes.md`），不是第三方代码；
 - **真峰值 8×/16× 核表是本线按 §2.1 的公式生成的**（Kaiser 窗 sinc + 逐相位归一化 +
-  相位 0 强制 δ），生成脚本与逐项复现记录见 §2.1；未引入任何新依赖；
+  相位 0 强制 δ），生成脚本与逐项复现记录见 §2.1；本线未引入任何新依赖（2026-10-05 当时）；
 - **五个采样率的 K 加权系数按 §4.1 的解析原型推导**，推导口径写在代码注释与
   §4.1/§4.6 里；48 kHz 一档与 BS.1770-4 正文的表 1/表 2 一致（1–2 ulp of f64）；
-- 未引入任何新依赖（`crates/yeban-dsp/Cargo.toml` 的 `[dependencies]` 仍为空），
-  `Cargo.lock` 与 `docs/ledger/dependency-licenses.md` **不需要改动**；
+- 本线未引入任何新依赖（2026-10-05 当时：`crates/yeban-dsp/Cargo.toml` 的 `[dependencies]` 为空），
+  当时 `Cargo.lock` 与 `docs/ledger/dependency-licenses.md` **不需要改动**；
+  **现行事实（2026-12-07，活尖端 `ead98f00`）**：`[dependencies]` 已有 `signalsmith-stretch`、`libm`、`realfft`、`rayon` 4 项（见 §1 注记），`Cargo.lock` 已包含四者，`docs/ledger/dependency-licenses.md` 已随之再生成（最新“739 -> 741”）。
 - 因此**不新增** `THIRD_PARTY_LICENSES.md` 条目、不触发 `deny.toml` 白名单。
 
 ---
@@ -598,9 +604,10 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 | :--- | :--- | :--- |
 | [`crates/yeban-dsp/src/meter.rs`](../../crates/yeban-dsp/src/meter.rs) | 改写 | 真峰值 4× → 8×（+16× 可选）：核表替换、API 形状、11 条判据 |
 | [`crates/yeban-dsp/src/loudness.rs`](../../crates/yeban-dsp/src/loudness.rs) | 改写 + 新增 | 五档 K 加权系数与推导记录、192 kHz 标定增益、`GatedLoudness`（门限积分 + 瞬时/短时）、12 条判据、2 条判据显式改写 |
+| [`crates/yeban-dsp/src/lib.rs`](../../crates/yeban-dsp/src/lib.rs) | 改写 | 模块地图表述：`meter` 4×→8×/16× 真峰值、`loudness` 五档 K 加权 + 门限积分 LUFS（+2/−2） |
 | [`crates/yeban-dsp/tests/loudness_true_peak.rs`](../../crates/yeban-dsp/tests/loudness_true_peak.rs) | **新增** | 公开面端到端口径（3 条） |
 | `docs/ledger/dsp-loudness-notes.md` | **新增** | 本台账 |
-| `crates/yeban-dsp/Cargo.toml` | **未改** | 零新增依赖 |
+| `crates/yeban-dsp/Cargo.toml` | **未改（本线当时）** | 本线零新增依赖；现行已改（后线新增 4 依赖，见 §1 注记） |
 | `Cargo.toml` / `Cargo.lock` / `.github/**` / `scripts/**` / `deny.toml` / `docs/adr/**` / 其它 `crates/**` | **未改** | 纪律要求（本线不碰共享文件与别人的地盘） |
 
 净行数（`git show --numstat HEAD`，代码提交 `0e074bf`）：
