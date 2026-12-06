@@ -122,7 +122,7 @@ Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Kli
 
 \subsection{Hardware-MIDI-Eingang}
 
-GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist.
+GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat; gibt es keine solche Spur, wird die Aufnahme lautstark abgelehnt (es wird weder eine Spur noch ein Clip automatisch angelegt).
 
 Die Statuszeile des Dialogs zeigt den aktuellen Zustand, und die Portliste markiert das verbundene Gerät mit einem Häkchen. „Geräte aktualisieren“ zählt die Ports neu auf; verschwindet das verbundene Gerät, oder ist sein Name nicht mehr eindeutig, trennt die Anwendung die Verbindung und bittet um eine neue Auswahl. Live-Ereignisse gehen an die aktuell ausgewählte MIDI-Spur. Wurde der Build ohne das \texttt{midi-input}-Feature erstellt, zeigt das Öffnen des Dialogs stattdessen den Fehler für das deaktivierte Feature.
 
@@ -130,8 +130,8 @@ CLI-Einstieg: \texttt{--midi-in} öffnet einen physikalischen MIDI-Eingangsport,
 
 \begin{itemize}
   \item Partitur: \texttt{--midi-in-write-notes} macht aus jeder Note eine „Noten hinzufügen“-Operation, markiert als MIDI-Eingang, in einem einzigen Commit $\Rightarrow$ rückgängig zu machen und im Commit-Verlauf; Exporte und „Speichern unter“ im selben Befehl sehen sie.
-  \item Klang: \texttt{--midi-in-render} schiebt dieselben Ereignisse durch den Ereignisring der Engine und rendert offline ein 24-Bit-WAV; das Projekt muss vorher nicht geschrieben werden. Beide Schalter können zusammen angegeben werden, und die Berichtszeile beschreibt jedes Ergebnis.
-  \item Zielspur: \texttt{--midi-in-track} wählt nach Index oder Namens-Teilstring (dieselben Regeln wie die Portauswahl); Standard ist die erste Spur, die kein Master-Bus ist.
+  \item Klang: \texttt{--midi-in-render <path>} schiebt dieselben Ereignisse durch den Ereignisring der Engine und rendert offline ein 24-Bit-WAV; das Projekt muss vorher nicht geschrieben werden. Beide Schalter können zusammen angegeben werden, und die Berichtszeile beschreibt jedes Ergebnis.
+  \item Zielspur: \texttt{--midi-in-track} wählt nach Index oder Namens-Teilstring (dieselben Regeln wie die Portauswahl); der Standard hängt vom Zweig ab: Beim Schreiben von Noten ist es die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat (ohne eine solche Spur wird lautstark abgelehnt); nur beim Rendern ist es die erste Spur, die kein Master-Bus ist (ohne MIDI-Clip-Anforderung).
   \item Build-Voraussetzung: Der Standard-Build von \texttt{yeban-app} enthält das \texttt{midi-input}-Feature; nur ein selbst gebauter Build, der die Standard-Features mit \texttt{--no-default-features} entfernt, meldet den strukturierten Fehler und erklärt, wie man neu baut.
 \end{itemize}
 
@@ -184,7 +184,7 @@ Rechtsklick auf den Clip: „Einblenden 1 Schlag“, „Ausblenden 1 Schlag“, 
 
 Ein-/Ausblendungen werden an Audioclips bearbeitet: an der linken und rechten Kante jedes Clips sitzt nahe der oberen Ecke ein 8 px breiter Fade-Griff. Ein Klick setzt diese Seite auf 24 Ticks (absoluter Wert, keine Addition); Ziehen passt sie kontinuierlich an.
 
-Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der Clip-Karte im Inspektor rückt pro Druck um 120 Ticks vor (eine Viertelnote bei 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), während ein Klick auf den Fade-Griff auf 24 Ticks setzt (absoluter Wert). Die beiden Wege sind nicht austauschbar, und die Oberfläche bietet keine Umrechnung.
+Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der Clip-Karte im Inspektor rückt pro Druck um 120 Ticks vor (eine Achtelnote bei 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), während ein Klick auf den Fade-Griff auf 24 Ticks setzt (absoluter Wert). Die beiden Wege sind nicht austauschbar, und die Oberfläche bietet keine Umrechnung.
 
 Die Oberfläche zeichnet nur den Griff: keine eigene Fade-Kurve und keine Daueranzeige — auf dem Clip sieht man den Griff, die Wellenform-Spitzenbalken und die 0-dB-Referenzlinie. Ob ein Fade wirkt, prüft man am Gehör und an den Werten im Inspektor rechts. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.
 
