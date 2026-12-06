@@ -21,9 +21,9 @@ fora do escopo.
 
 \subsection{Abrir o console do Mixer}
 
-Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa (borda dourada quando selecionada), a leitura de pan (\texttt{PAN C} / \texttt{PAN L50}, arraste na horizontal ou clique duas vezes para centralizar), o marcador de cor da faixa, o selo de automação (\texttt{READ} / \texttt{AUTO}, vazio quando a faixa não tem pista), mudo M, solo S, o medidor de nível (pico e RMS com leitura em dBFS tirada dos níveis ao vivo do motor), o fader (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa de leitura em dB, o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader não fica no topo: ele fica abaixo do medidor, e o caminho SFZ com a oitava fica abaixo dele. A aba 1 do console e a aba de mixagem do dock inferior mostram esses mesmos strips e leem o mesmo estado de projeto.
+Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa (borda dourada quando selecionada), a leitura de pan (\texttt{PAN C} / \texttt{PAN L50}, arraste na horizontal ou clique duas vezes para centralizar), o marcador de cor da faixa, o selo de automação (\texttt{READ} / \texttt{AUTO}, vazio quando a faixa não tem pista), mudo M, solo S, o medidor de nível (pico e RMS com leitura em dBFS tirada dos níveis ao vivo do motor), o fader (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa de leitura em dB, o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader não fica no topo: ele fica abaixo do medidor, e o caminho SFZ com a oitava fica abaixo dele. A aba 2 do console — a aba de mixagem do dock inferior — mostra esses mesmos strips e lê o mesmo estado de projeto.
 
-O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db}) no início da cadeia: com o console maximizado, o campo numérico \texttt{IN:} na faixa é a entrada de leitura e escrita. É o primeiro estágio, antes da cadeia de inserção, multiplicando o sinal por $10^{dB/20}$ antes dos inserts e do fader; a faixa é $-60\ldots{}+24$ dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / \texttt{NaN}) é rejeitado em voz alta sem alterar o projeto. A escrita usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: um único commit, desfazível. Trim e o fader ($-60\ldots{}+6$ dB) são domínios diferentes; \texttt{---} significa que esta faixa não tem estágio de trim, não 0 dB.
+O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db}) no início da cadeia: com o console maximizado, o campo numérico \texttt{IN:} na faixa é a entrada de leitura e escrita. É o primeiro estágio, depois do fader e antes da cadeia de inserção, multiplicando o sinal por $10^{dB/20}$ antes dos inserts; a faixa é $-60\ldots{}+24$ dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / \texttt{NaN}) é rejeitado em voz alta sem alterar o projeto. A escrita usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: um único commit, desfazível. Trim e o fader ($-60\ldots{}+6$ dB) são domínios diferentes; \texttt{---} significa que esta faixa não tem estágio de trim, não 0 dB.
 
 
 Mixagem $\to$ Redefinir o fader master para 0 dB zera o master fader em um passo — isso é um
@@ -32,8 +32,7 @@ os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado 
 Mixer, então mudanças em qualquer um dos lugares concordam.
 
 O selo READ / AUTO de uma tira de canal informa se a automação está sendo lida:
-READ significa que a faixa tem uma lane de volume ou de pan e a leitura está ligada,
-então a posição do fader e a leitura em dB vêm do valor de automação na cabeça de
+READ significa que alguma lane de automação da faixa tem a leitura ligada (read_enabled), então a posição do fader e a leitura em dB vêm do valor de automação na cabeça de
 reprodução; AUTO significa que existe lane mas a leitura está desligada, e a leitura
 continua sendo o valor estático do projeto; sem selo, a faixa ainda não tem lane. O
 selo apenas informa o estado e não altera nenhum parâmetro.
@@ -123,11 +122,7 @@ controle \texttt{eq\_low\_gain} arrastável, cuja faixa vem do contrato do efeit
 programa não inventa uma segunda faixa.
 
 A ordem interna é fixa: EQ $\to$ reverb $\to$ convolução, a mesma cadeia de inserção
-usada pela exportação e pelo render offline. O custo precisa ser dito: enquanto o
-barramento principal carrega uma unidade armada, o barramento deixa de preservar as
-diferenças esquerda/direita (é reduzido a mono e copiado de volta para dois canais), de
-modo que material com pan rígido muda um pouco. Quando não precisar de processamento de
-barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
+usada pela exportação e pelo render offline. O barramento principal preserva as diferenças esquerda/direita: mesmo com uma unidade armada, ele não é reduzido a mono, de modo que material com pan rígido não muda. Quando não precisar de processamento de barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
 
 Quando o projeto não tem barramento principal, esta coluna não finge: o título e os
 botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没有主总线，无法给

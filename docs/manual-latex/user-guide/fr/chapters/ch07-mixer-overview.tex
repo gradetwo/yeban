@@ -18,16 +18,15 @@ Ce chapitre suit un signal d'une piste vers le bus principal : ce qu'une tranche
 
 \subsection{Ouvrir la console de mixage}
 
-Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est aussi un raccourci direct). Chaque piste a une tranche de console. De haut en bas, elle contient : le nom de la piste (bordure dorée quand elle est sélectionnée), la valeur de panoramique (\texttt{PAN C} / \texttt{PAN L50}, glisser latéralement ou double-cliquer pour recentrer), la pastille de couleur de la piste, le badge d'automation (\texttt{READ} / \texttt{AUTO}, vide quand la piste n'a pas de piste d'automation), la sourdine M, le solo S, le vumètre (crête et RMS avec une valeur en dBFS prise sur les niveaux temps réel du moteur), le fader (88 pixels de haut, glisser verticalement, double-cliquer pour 0 dB), la plaque de lecture en dB, le chemin du sampler SFZ (champ texte plus SET / CLR) et la dérogation d'octave (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). La chaîne de périphériques complète s'édite dans le rack de périphériques en bas (D). Toutes les pistes finissent par se sommer dans le bus principal. Le fader n'est pas en haut : il est sous le vumètre, et le chemin SFZ avec la dérogation d'octave encore en dessous. L'onglet 1 de la console et l'onglet de mixage du dock inférieur affichent ces mêmes tranches et lisent le même état de projet.
+Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est aussi un raccourci direct). Chaque piste a une tranche de console. De haut en bas, elle contient : le nom de la piste (bordure dorée quand elle est sélectionnée), la valeur de panoramique (\texttt{PAN C} / \texttt{PAN L50}, glisser latéralement ou double-cliquer pour recentrer), la pastille de couleur de la piste, le badge d'automation (\texttt{READ} / \texttt{AUTO}, vide quand la piste n'a pas de piste d'automation), la sourdine M, le solo S, le vumètre (crête et RMS avec une valeur en dBFS prise sur les niveaux temps réel du moteur), le fader (88 pixels de haut, glisser verticalement, double-cliquer pour 0 dB), la plaque de lecture en dB, le chemin du sampler SFZ (champ texte plus SET / CLR) et la dérogation d'octave (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). La chaîne de périphériques complète s'édite dans le rack de périphériques en bas (D). Toutes les pistes finissent par se sommer dans le bus principal. Le fader n'est pas en haut : il est sous le vumètre, et le chemin SFZ avec la dérogation d'octave encore en dessous. L'onglet 2 de la console — l'onglet de mixage du dock inférieur — affiche ces mêmes tranches et lit le même état de projet.
 
-La tranche a également un gain d'entrée (trim, \texttt{input\_gain\_db}) en tête de chaîne : lorsque la console est maximisée, le champ numérique \texttt{IN:} de la tranche sert à le lire et à l'écrire. C'est le premier étage, avant la chaîne d'inserts, qui multiplie le signal par $10^{dB/20}$ avant les inserts et le fader ; la plage est $-60\ldots{}+24$ dB (valeur par défaut 0 dB). Les valeurs hors plage sont bridées avec un avertissement et le texte invalide (vide / non numérique / \texttt{NaN}) est rejeté bruyamment sans modifier le projet. L'écriture passe par \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} : une seule opération annulable. Le trim et le fader ($-60\ldots{}+6$ dB) sont des domaines distincts ; \texttt{---} signifie que cette piste n'a pas d'étage de trim, et non 0 dB.
+La tranche a également un gain d'entrée (trim, \texttt{input\_gain\_db}) en tête de chaîne : lorsque la console est maximisée, le champ numérique \texttt{IN:} de la tranche sert à le lire et à l'écrire. C'est le premier étage, après le fader et avant la chaîne d'inserts, qui multiplie le signal par $10^{dB/20}$ avant les inserts ; la plage est $-60\ldots{}+24$ dB (valeur par défaut 0 dB). Les valeurs hors plage sont bridées avec un avertissement et le texte invalide (vide / non numérique / \texttt{NaN}) est rejeté bruyamment sans modifier le projet. L'écriture passe par \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} : une seule opération annulable. Le trim et le fader ($-60\ldots{}+6$ dB) sont des domaines distincts ; \texttt{---} signifie que cette piste n'a pas d'étage de trim, et non 0 dB.
 
 
 « Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche les mêmes détails de tranche de console pour la piste sélectionnée ; c'est le même état que la console de mixage, donc les modifications faites d'un côté comme de l'autre sont identiques.
 
 Le badge READ / AUTO d'une tranche de console indique si l'automation est lue :
-READ signifie que la piste possède une lane de volume ou de panoramique et que la
-lecture est active — la position du fader et la valeur en dB viennent alors du
+READ signifie qu'au moins une lane d'automation de la piste a sa lecture activée (read_enabled) — la position du fader et la valeur en dB viennent alors du
 résultat d'automatisation à la tête de lecture ; AUTO signifie qu'une lane existe
 mais que la lecture est coupée, la valeur affichée restant celle du projet ; pas de
 badge signifie qu'aucune lane n'existe encore. Le badge ne fait que rapporter l'état
@@ -111,11 +110,7 @@ curseur \texttt{eq\_low\_gain} déplaçable, dont la plage vient du contrat d'ef
 programme n'en invente pas une seconde.
 
 L'ordre interne est fixe : EQ $\to$ réverbération $\to$ convolution, la même chaîne
-d'insertion que l'export et le rendu hors ligne. Le coût mérite d'être dit : tant que le
-bus principal porte un appareil armé, le bus ne conserve plus les différences
-gauche/droite (il est ramené en mono puis recopié sur deux canaux) ; le matériel
-fortement panoramiqué change donc légèrement. Quand le traitement de bus n'est pas
-nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
+d'insertion que l'export et le rendu hors ligne. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
 
 Sans bus principal dans le projet, cette colonne ne fait pas semblant : le titre et les
 boutons « Charger un EQ / Charger une réverbération » énoncent la raison mot pour mot
@@ -143,7 +138,7 @@ raison et le projet reste intact.
 Le périmètre compte : le bus principal n'est pas couvert par ce bouton ; ses appareils
 se basculent toujours un par un.
 
-\section{Envois, bus et salle de contrôle}
+\section{Envois, bus et régie d'écoute}
 
 \subsection{Envois et bus auxiliaires}
 
@@ -185,13 +180,13 @@ La tranche du bus principal dans la console de mixage (X) : faites glisser le fa
 
 La bande d'envois se trouve dans l'onglet « Rack d'appareils » en bas (F9) : une ligne par envoi, avec le bus de destination ($\to$ nom de destination), un fader de gain et un bouton de suppression ($\times$) ; la zone de création comporte un sélecteur de destination et le bouton « Nouvel envoi », et le panneau indique le motif quand les conditions de création ne sont pas remplies.
 
-\subsection{Salle de contrôle}
+\subsection{Régie d'écoute}
 
-« Mixage $\to$ Afficher / Masquer la salle de contrôle (Control Room) » (raccourci F4) ouvre une zone de monitoring principal indépendante : on y lit le niveau du bus principal et les mesures de sonie. Pour régler le volume global, utilisez le fader master (dock-master-fader) de la console de mixage inférieure — la salle de contrôle elle-même n'a pas de fader continu, seulement un bouton de réinitialisation. Elle est distincte de la console de mixage inférieure : la première régit « ce que vous entendez globalement », la seconde « comment chaque piste est équilibrée ».
+« Mixage $\to$ Afficher / Masquer la régie d'écoute (Control Room) » (raccourci F4) ouvre une zone de monitoring principal indépendante : on y lit le niveau du bus principal et les mesures de sonie. Pour régler le volume global, utilisez le fader master (dock-master-fader) de la console de mixage inférieure — la régie d'écoute elle-même n'a pas de fader continu, seulement un bouton de réinitialisation. Elle est distincte de la console de mixage inférieure : la première régit « ce que vous entendez globalement », la seconde « comment chaque piste est équilibrée ».
 
-Les trois lectures portent leur unité : INTEGRATED et SHORT-TERM en LUFS, TRUE PEAK en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel.
+Les trois lectures portent leur unité : Intégré et Court terme en LUFS, Vrai pic en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel.
 
-\screenshot{ch07-control-room}{Le panneau de la salle de contrôle, avec le niveau du bus principal et les mesures de sonie}
+\screenshot{ch07-control-room}{Le panneau de la régie d'écoute, avec le niveau du bus principal et les mesures de sonie}
 
 \subsection{Vu-mètres et indication d'écrêtage}
 
@@ -204,7 +199,7 @@ Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est
 
 \textbf{L'écrêtage} se définit comme « pic au-dessus de $0$ dBFS », évalué à chaque trame ; dès qu'il survient, l'état de surcharge de ce nœud est \textbf{retenu} : le niveau peut redescendre sous zéro, la barre reste rouge (\texttt{meters.rs:105-108} pour la définition, \texttt{:715-723} pour la retenue, \texttt{:747-752} pour l'effacement). Pistes et master \textbf{retiennent séparément} : un master rouge n'implique pas une piste rouge, ni l'inverse.
 
-\textbf{Quand cela s'efface} : (1) un clic sur la barre de niveau master (le \texttt{meter-over-clear} de l'interface) ; (2) \textbf{l'arrêt du transport} — chaque rafraîchissement vérifie si la lecture tourne et efface sinon (\texttt{host.rs:11589-11593}). L'effacement réinitialise aussi les maintiens d'intégré et de crête vraie de la salle de contrôle : la lecture suivante retient de nouveau à partir de cet instant.
+\textbf{Quand cela s'efface} : (1) un clic sur la barre de niveau master (le \texttt{meter-over-clear} de l'interface) ; (2) \textbf{l'arrêt du transport} — chaque rafraîchissement vérifie si la lecture tourne et efface sinon (\texttt{host.rs:11589-11593}). L'effacement réinitialise aussi les maintiens d'intégré et de crête vraie de la régie d'écoute : la lecture suivante retient de nouveau à partir de cet instant.
 
 \subsection{Muet et solo du bus master}
 
@@ -223,7 +218,7 @@ Ces trois étapes ne sont qu'un point de départ, pas une règle figée : la cha
 \begin{enumerate}[leftmargin=1.5em]
 \item Équilibrez d'abord le volume des pistes à peu près avec leurs faders (\texttt{volume\_db}), puis utilisez l'EQ pour corriger les conflits de fréquences (voir la section « Tranches de console et chaînes d'insertion »).
 \item Placez les effets spatiaux sur un bus auxiliaire partagé par plusieurs pistes : chargez une réverbération sur la chaîne d'appareils de la piste de bus auxiliaire et envoyez le signal de chaque piste vers elle (voir la section « Envois et bus auxiliaires »). Cela économise les ressources et unifie la sensation d'espace.
-\item Terminez en vérifiant les mesures de sonie de la salle de contrôle (F4), puis avec le fader master (voir la section « Salle de contrôle »).
+\item Terminez en vérifiant les mesures de sonie de la régie d'écoute (F4), puis avec le fader master (voir la section « Régie d'écoute »).
 \end{enumerate}
 
 \section{Tableau récapitulatif des paramètres d'appareils}
@@ -305,7 +300,7 @@ Section & Help topic \\
 Ouvrir la console de mixage / Tranche de console & \texttt{mixer-channel-strip} \\
 Chaîne d'appareils : instruments d'abord, effets après & \texttt{mixer-insert-chain} \\
 Envois et bus auxiliaires & \texttt{mixer-sends-buses} \\
-Salle de contrôle & \texttt{mixer-control-room} \\
+Régie d'écoute & \texttt{mixer-control-room} \\
 Division du travail avec le manuel de mixage & \texttt{mixer-manual-division} \\
 \hline
 \end{tabular}
@@ -314,7 +309,7 @@ Division du travail avec le manuel de mixage & \texttt{mixer-manual-division} \\
 \paragraph{Ce que vous pourrez faire} Trouver les tranches de console et la chaîne d'appareils, expliquer l'ordre d'un signal, créer un bus auxiliaire avec un envoi, et savoir où se trouve le monitoring principal.
 
 \begin{exercise}
-Appuyez sur X pour ouvrir la console de mixage, insérez l'égaliseur paramétrique sur une piste et contournez-le une fois depuis le rack d'appareils ; créez une piste de bus auxiliaire, ajoutez un envoi depuis la piste d'origine et réduisez son gain ; appuyez sur F4 pour ouvrir la salle de contrôle et lire le niveau du bus principal ; enfin, remettez le fader master à 0 dB et confirmez que les faders de piste n'ont pas bougé.
+Appuyez sur X pour ouvrir la console de mixage, insérez l'égaliseur paramétrique sur une piste et contournez-le une fois depuis le rack d'appareils ; créez une piste de bus auxiliaire, ajoutez un envoi depuis la piste d'origine et réduisez son gain ; appuyez sur F4 pour ouvrir la régie d'écoute et lire le niveau du bus principal ; enfin, remettez le fader master à 0 dB et confirmez que les faders de piste n'ont pas bougé.
 \end{exercise}
 
 \section*{Lectures complémentaires}

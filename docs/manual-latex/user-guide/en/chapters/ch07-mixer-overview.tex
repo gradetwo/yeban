@@ -20,9 +20,9 @@ watch master monitoring and loudness. The most-used effect parameters are summar
 
 \subsection{Open the mixer console}
 
-Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name (gold border when selected), the pan reading (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the track colour swatch, the automation badge (\texttt{READ} / \texttt{AUTO}, empty when the track has no lane), mute M, solo S, the level meter (peak and RMS with a dBFS readout taken from the engine's live levels), the fader (88 pixels tall, drag vertically, double-click for 0 dB), the dB readout plate, the SFZ sampler path (a text field plus SET / CLR), and the octave override (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader is not at the top: it sits below the meter, with the SFZ path and octave override below it. Console tab 1 and the mixer tab in the lower dock both show these strips and read the same project state.
+Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name (gold border when selected), the pan reading (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the track colour swatch, the automation badge (\texttt{READ} / \texttt{AUTO}, empty when the track has no lane), mute M, solo S, the level meter (peak and RMS with a dBFS readout taken from the engine's live levels), the fader (88 pixels tall, drag vertically, double-click for 0 dB), the dB readout plate, the SFZ sampler path (a text field plus SET / CLR), and the octave override (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader is not at the top: it sits below the meter, with the SFZ path and octave override below it. Console tab 2 — the mixer tab in the lower dock — shows these strips and reads the same project state.
 
-The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the \texttt{IN:} numeric field on the strip is its read/write entry. It is the very first stage, before the insert chain, multiplying the signal by $10^{dB/20}$ before inserts and fader; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
+The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the \texttt{IN:} numeric field on the strip is its read/write entry. It is the very first stage, after the fader and before the insert chain, multiplying the signal by $10^{dB/20}$ before the inserts; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
 
 
 Mix $\to$ Reset Master Fader to 0 dB zeroes the master fader in one step — that is a
@@ -31,7 +31,7 @@ shows the same channel-strip details for the selected track; it is the same stat
 the mixer, so changes in either place agree.
 
 The READ / AUTO badge on a channel strip reports whether automation is being read:
-READ means the track has a volume or pan lane and reading is on, so the fader
+READ means any automation lane on the track has reading enabled (read_enabled), so the fader
 position and dB readout come from the automation value at the playhead; AUTO means a
 lane exists but reading is off, so the readout is still the project's static value;
 no badge means the track has no lane yet. The badge only reports state and changes
@@ -119,11 +119,7 @@ draggable \texttt{eq\_low\_gain} slider whose range comes from the effect contra
 this program does not invent a second range.
 
 The in-chain order is fixed: EQ $\to$ reverb $\to$ convolution, the same insert chain
-used by export and offline rendering. The cost is worth stating: as long as the master
-bus carries an armed device, the bus no longer keeps left/right differences (it is
-downmixed to mono and copied back to two channels), so hard panned material changes
-slightly. When you do not need master processing, bypass or remove the units instead of
-leaving them at all-zero settings.
+used by export and offline rendering. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.
 
 When the project has no master bus, this column does not pretend: the title and the
 ``Load EQ / Load Reverb'' buttons state the reason verbatim (``工程没有主总线，无法给主总线装设备'' — the

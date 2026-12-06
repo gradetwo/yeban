@@ -21,9 +21,9 @@ individuales de cada efecto quedan fuera de alcance.
 
 \subsection{Abrir la consola del mezclador}
 
-Pulsa X, o pasa la consola inferior a su pestaña de mezcla (F8 también es una tecla directa). Cada pista tiene una tira de canal. De arriba abajo contiene: el nombre de la pista (borde dorado al seleccionarla), la lectura de panorama (\texttt{PAN C} / \texttt{PAN L50}, arrastrar en horizontal o doble clic para centrar), el color de la pista, la insignia de automatización (\texttt{READ} / \texttt{AUTO}, vacía cuando la pista no tiene carril), silencio M, solo S, el medidor de nivel (pico y RMS con lectura en dBFS tomada de los niveles en vivo del motor), el fader (88 píxeles de alto, arrastrar en vertical, doble clic para 0 dB), la placa de lectura en dB, la ruta del sampler SFZ (campo de texto más SET / CLR) y la anulación de octava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). La cadena de dispositivos completa se edita en el rack de dispositivos inferior (D). Todas las pistas acaban sumando en el bus maestro. El fader no está arriba: queda bajo el medidor, y la ruta SFZ con la octava aún más abajo. La pestaña 1 de la consola y la pestaña de mezcla del dock inferior muestran estas mismas tiras y leen el mismo estado de proyecto.
+Pulsa X, o pasa la consola inferior a su pestaña de mezcla (F8 también es una tecla directa). Cada pista tiene una tira de canal. De arriba abajo contiene: el nombre de la pista (borde dorado al seleccionarla), la lectura de panorama (\texttt{PAN C} / \texttt{PAN L50}, arrastrar en horizontal o doble clic para centrar), el color de la pista, la insignia de automatización (\texttt{READ} / \texttt{AUTO}, vacía cuando la pista no tiene carril), silencio M, solo S, el medidor de nivel (pico y RMS con lectura en dBFS tomada de los niveles en vivo del motor), el fader (88 píxeles de alto, arrastrar en vertical, doble clic para 0 dB), la placa de lectura en dB, la ruta del sampler SFZ (campo de texto más SET / CLR) y la anulación de octava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). La cadena de dispositivos completa se edita en el rack de dispositivos inferior (D). Todas las pistas acaban sumando en el bus maestro. El fader no está arriba: queda bajo el medidor, y la ruta SFZ con la octava aún más abajo. La pestaña 2 de la consola — la pestaña de mezcla del dock inferior — muestra estas mismas tiras y lee el mismo estado de proyecto.
 
-La tira de canal también tiene una ganancia de entrada (trim, \texttt{input\_gain\_db}) al principio de la cadena: con la consola maximizada, el campo numérico \texttt{IN:} de la tira permite leerla y escribirla. Es la primera etapa, antes de la cadena de inserción, y multiplica la señal por $10^{dB/20}$ antes de los inserts y el fader; el rango es $-60\ldots{}+24$ dB (valor predeterminado 0 dB). Los valores fuera de rango se limitan con una advertencia y el texto no válido (vacío / no numérico / \texttt{NaN}) se rechaza con aviso sin cambiar el proyecto. La escritura usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: una sola operación deshacible. Trim y el fader ($-60\ldots{}+6$ dB) son dominios distintos; \texttt{---} significa que esta pista no tiene etapa de trim, no 0 dB.
+La tira de canal también tiene una ganancia de entrada (trim, \texttt{input\_gain\_db}) al principio de la cadena: con la consola maximizada, el campo numérico \texttt{IN:} de la tira permite leerla y escribirla. Es la primera etapa, después del fader y antes de la cadena de inserción, y multiplica la señal por $10^{dB/20}$ antes de los inserts; el rango es $-60\ldots{}+24$ dB (valor predeterminado 0 dB). Los valores fuera de rango se limitan con una advertencia y el texto no válido (vacío / no numérico / \texttt{NaN}) se rechaza con aviso sin cambiar el proyecto. La escritura usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: una sola operación deshacible. Trim y el fader ($-60\ldots{}+6$ dB) son dominios distintos; \texttt{---} significa que esta pista no tiene etapa de trim, no 0 dB.
 
 
 Mezcla $\to$ Restablecer el fader maestro a 0 dB pone a cero el fader maestro en un
@@ -33,8 +33,7 @@ seleccionada; es el mismo estado que el mezclador, así que los cambios en cualq
 de los dos lados coinciden.
 
 La insignia READ / AUTO de una tira de canal indica si se está leyendo la
-automatización: READ significa que la pista tiene una lane de volumen o de panorama y
-la lectura está activa, así que la posición del fader y la lectura en dB vienen del
+automatización: READ significa que alguna lane de automatización de la pista tiene la lectura activada (read_enabled), así que la posición del fader y la lectura en dB vienen del
 valor de automatización en la cabeza de reproducción; AUTO significa que hay lane
 pero la lectura está apagada, y la lectura sigue siendo el valor estático del
 proyecto; sin insignia, la pista aún no tiene lane. La insignia solo informa del
@@ -127,11 +126,7 @@ de EQ es un deslizador \texttt{eq\_low\_gain} arrastrable cuyo rango viene del c
 del efecto; el programa no inventa un segundo rango.
 
 El orden interno es fijo: EQ $\to$ reverb $\to$ convolución, la misma cadena de inserción
-que usan la exportación y el renderizado offline. El coste conviene decirlo: mientras el
-bus principal lleve una unidad armada, el bus ya no conserva las diferencias
-izquierda/derecha (se baja a mono y se copia de vuelta a dos canales), así que el material
-muy paneado cambia ligeramente. Si no hace falta procesar el bus, bypassa o elimina las
-unidades en lugar de dejarlas a cero.
+que usan la exportación y el renderizado offline. El bus principal conserva las diferencias izquierda/derecha: aunque lleve una unidad armada, no se baja a mono, así que el material muy paneado no cambia. Si no hace falta procesar el bus, bypassa o elimina las unidades en lugar de dejarlas a cero.
 
 Cuando el proyecto no tiene bus principal, esta columna no disimula: el título y los
 botones «Cargar EQ / Cargar reverb» dicen el motivo verbatim («工程没有主总线，无法给主总线

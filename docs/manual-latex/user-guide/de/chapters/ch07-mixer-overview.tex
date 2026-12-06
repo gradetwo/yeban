@@ -20,9 +20,9 @@ man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören ni
 
 \subsection{Das Mischpult öffnen}
 
-Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen (goldener Rahmen bei Auswahl), den Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Farbmarker der Spur, das Automations-Badge (\texttt{READ} / \texttt{AUTO}, leer ohne Automationsspur), Stumm M, Solo S, das Pegelmeter (Spitze und RMS mit dBFS-Anzeige aus den Live-Pegeln der Engine), den Fader (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die dB-Anzeigetafel, den SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader steht nicht oben: er liegt unter dem Pegelmeter, der SFZ-Pfad und die Oktav-Übersteuerung darunter. Konsolen-Tab 1 und der Mixer-Tab im unteren Dock zeigen dieselben Kanalzüge und lesen denselben Projektzustand.
+Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen (goldener Rahmen bei Auswahl), den Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Farbmarker der Spur, das Automations-Badge (\texttt{READ} / \texttt{AUTO}, leer ohne Automationsspur), Stumm M, Solo S, das Pegelmeter (Spitze und RMS mit dBFS-Anzeige aus den Live-Pegeln der Engine), den Fader (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die dB-Anzeigetafel, den SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader steht nicht oben: er liegt unter dem Pegelmeter, der SFZ-Pfad und die Oktav-Übersteuerung darunter. Konsolen-Tab 2 — der Mixer-Tab im unteren Dock — zeigt dieselben Kanalzüge und liest denselben Projektzustand.
 
-Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole dient das \texttt{IN:}-Zahlenfeld im Kanalzug zum Lesen und Schreiben. Es ist die erste Stufe vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor Inserts und Fader folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
+Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole dient das \texttt{IN:}-Zahlenfeld im Kanalzug zum Lesen und Schreiben. Es ist die erste Stufe nach dem Fader und vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor die Inserts folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
 
 
 Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master-Fader in einem Schritt
@@ -30,8 +30,7 @@ auf null — das ist eine Abkürzung für den Master-Bus und berührt keinen Spu
 linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
 derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen übereinstimmen.
 
-Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ
-bedeutet, die Spur hat eine Lautstärke- oder Panorama-Lane und das Lesen ist an —
+Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automations-Lane der Spur das Lesen eingeschaltet hat (read_enabled) —
 Faderposition und dB-Anzeige stammen dann vom Automationswert an der Abspielposition;
 AUTO bedeutet, eine Lane existiert, das Lesen ist aber aus, die Anzeige bleibt der
 statische Projektwert; kein Abzeichen bedeutet, die Spur hat noch keine Lane. Das
@@ -124,11 +123,7 @@ Griff also nie auf der Nachbareinheit landen. Die EQ-Zelle ist ein ziehbarer
 Programm erfindet keinen zweiten.
 
 Die Reihenfolge in der Kette ist fest: EQ $\to$ Reverb $\to$ Faltung – dieselbe
-Insert-Kette wie bei Export und Offline-Rendering. Der Preis gehört dazu: Solange der
-Hauptbus eine scharfe Einheit trägt, bewahrt der Bus keine Links/Rechts-Unterschiede
-mehr (er wird nach Mono heruntergemischt und auf zwei Kanäle zurückkopiert), hart
-gepanntes Material klingt also etwas anders. Wer keine Busbearbeitung braucht, sollte
-die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
+Insert-Kette wie bei Export und Offline-Rendering. Der Hauptbus bewahrt Links/Rechts-Unterschiede: Auch mit einer scharfen Einheit wird er nicht auf Mono heruntergemischt, hart gepanntes Material klingt also unverändert. Wer keine Busbearbeitung braucht, sollte die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
 
 Hat das Projekt keinen Hauptbus, tut diese Spalte nicht so: Titel und die Schaltflächen
 „EQ laden / Reverb laden“ nennen den Grund verbatim („工程没有主总线，无法给主总线装设备“ –
