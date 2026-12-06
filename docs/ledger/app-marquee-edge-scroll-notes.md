@@ -14,7 +14,7 @@
   纵向直接写 `arr_tracks_flickable.content-y`（`interactive:false` 下手写），左右/上下各带钳位，每帧 `step = 24px`。
 - 推进期间若 `marquee-active`，每帧重报 `clip-marquee-select(...)`，因此**新滚入视口的片段当场进选区**。
 - 命中：`marquee-x1` 保持"指针所在视口帧"，终点换算时现读 `root.scroll-x`，⛔ 不再手抄滚动增量（会双计）。
-- 覆盖**两处**框选状态机：空白车道（`:2253` 起）与自动化泳道（`:2424` 起）。
+- 覆盖**两处**框选状态机：空白车道（`:2615` 起，`lane-blank-touch`）与自动化泳道（`:2747` 起，`lane-touch`）。
 
 判据：`crates/yeban-app/tests/clip_marquee_edge_scroll.rs`（三条结构判据：两处状态机都检测四边、
 单 Timer 推两轴并重报选区、松手/cancel 清零），`clip_marquee_selection` 继续看守既有框选语义。
@@ -47,9 +47,9 @@
 2. 或者 859 的测量仍然成立 ⇒ 第一个 Timer tick 推进滚动后框选即被 cancel 掉
    （`cancel` 分支会把 `marquee-pressed` 清零，Timer 随之停），表现为"滚一格就断"。
 
-本环境做过一次 headless 探针尝试（`logs/probe_incomplete.log`，⛔ 结论不计入）：
+本环境做过一次 headless 探针尝试（`logs/probe_incomplete.log`——当时工作节点的一次性探针产物，**未入库**，⛔ 结论不计入）：
 裸 `LivePort` 里未接 `arrangement-scroll-to` 的宿主链路，`scroll-x` 恒为 0、松手选区为空，
-无法区分"没触发"与"触发了但被钳位"，故**该探针不足以定性**，已作为 INCOMPLETE 留在证据里。
+无法区分"没触发"与"触发了但被钳位"，故**该探针不足以定性**，已作为 INCOMPLETE 登记在案（该日志未入库，无法复核）。
 定性需要：接了完整 host 接线的 Tier-1 活窗口，或 CI/GUI 节点跑"拖到右缘并保持 ≥300ms"。
 
 若确认是情况 2，修法有两条（都需要单独立单，因为都会改行为）：
