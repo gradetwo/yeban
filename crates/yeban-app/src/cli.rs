@@ -1846,21 +1846,25 @@ pub struct Options {
     /// （与 `--import-midi` 同一条）⇒ 可以撤销、进提交史，并且同一命令里的
     /// 导出 / `--save-as` 都能看到这些音符。
     pub midi_in_write_notes: bool,
-    /// `--midi-in-render <path.wav>`：⭐ 把**写完音符之后**的工程**离线渲染**成 24-bit WAV
-    /// （声音有反应）。**必须**与 [`Self::midi_in_write_notes`] 一起给。
+    /// `--midi-in-render <path.wav>`：⭐ 把同一批事件推进 `EngineEvent` 环并**离线渲染**成
+    /// 24-bit WAV（声音有反应）。可单独给；与 [`Self::midi_in_write_notes`] 同给时，
+    /// **先经环渲染，再把音符写进工程**。
     ///
     /// ⛔ 不新建第二条音频路径：走的就是 `--export-wav` 那条
     /// （`SynthEngine::arm_from_snapshot` + `render_track` ＋ 同一个量化实现）。
     ///
-    /// ⚠ 为什么不是"把事件推进 `EngineEvent` 环再渲染"：那条路今天不通 —— 引擎的出队闭包
-    /// 只认 `SetParam` / `Transport`，`NoteOn` / `NoteOff` **没有消费者**（实测 4/4 事件进环
-    /// ⇒ 全静音）。断点登记与证据在 [`crate::midi_notes`] 的模块文档里。
+    /// ⚠ 顺序是**声音先、谱面后**：若先把音符写进工程，同一批 `NoteOn` 会被环与快照
+    /// 各触发一次（双触发）；先渲染未写这批音符的工程 ⇒ 每条音符只触发一次。
     pub midi_in_render: Option<PathBuf>,
-    /// `--midi-in-track <序号|名字子串>`：音符写进哪条音轨 / 事件发往哪条音轨。
+    /// `--midi-in-track <序号|名字子串>`：显式选择要写音符 / 要渲染的音轨。
     ///
     /// ⭐ 规则与 `--midi-in` 的端口选择**同一套**：全十进制 ⇒ 按**序号**（非 master 音轨的
     /// 身份序）；否则按**名字子串**（大小写敏感）；命中 0 个 ⇒ 列出可用音轨；
-    /// 命中 >1 个 ⇒ 列出候选（⛔ 不猜）。缺省 = **第一条非 master 音轨**。
+    /// 命中 >1 个 ⇒ 列出候选（⛔ 不猜）。
+    ///
+    /// ⚠ 两条腿的缺省不同：写音符走 `crate::import_midi::destination`，缺省是**第一条带
+    /// MIDI 片段摆放的非 master 音轨**，没有这种轨道 ⇒ 响亮拒绝（不自动建轨/建片段）；
+    /// 仅渲染走 `crate::midi_notes::default_track`，缺省是**第一条非 master 音轨**，不要求 MIDI 片段。
     pub midi_in_track: Option<String>,
     /// `--export-midi <path>`：当前工程导出成标准 MIDI 文件（SMF 1）[ADR-0001 **D47**]。
     pub export_midi: Option<PathBuf>,
