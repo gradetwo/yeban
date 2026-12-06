@@ -183,7 +183,7 @@
 ### 1.1 为什么选择 Slint 构筑专业 DAW 界面
 - **[ARCH-UI-001] 保留模式（Retained Mode）与局部脏矩形渲染**：不同于即时模式（Immediate Mode，如 egui）每帧强制全屏重绘导致的巨大 CPU 浪费，Slint 仅在响应式属性（Properties）发生变动时触发受影响区域重绘，静态界面下 CPU 占用接近 0%；
 - **原生机器码直编**：`.slint` 声明式布局直接通过 `slint-build` 静态编译为 Rust 结构体与原生绘制指令，无脚本引擎开销；
-- **硬件加速图形流水线**：底层接入 FemtoVG / OpenGL 硬件渲染后端，完美支持高刷新率（120 FPS+）显示器与高分屏（Retina / 4K）DPR 缩放。
+- **硬件加速图形流水线**：底层接入 FemtoVG / OpenGL 硬件渲染后端，完美支持高刷新率显示器与高分屏（Retina / 4K）DPR 缩放（120 FPS+ 为 `[UI-GRID-004]` 的目标值，非实测读数）。
 
 ### 1.2 界面主线程与音频管线无锁解耦模型
 
@@ -236,10 +236,10 @@
    - **元素树审查**：AI Agent 可通过 JSON-RPC 查询控件树（Widget Tree），提取坐标、尺寸、可见性及自定义绑定状态（如推子电平、音符方块包围盒）。
 
 3. **[ARCH-UI-005] CI/CD 原生 Rust 自动化测试 (`i-slint-backend-testing`)**：
-   - 官方测试后端 `i-slint-backend-testing` 提供 Rust 原生 API `slint::testing::init_integration_test_backend()`；
+   - 官方测试后端 `i-slint-backend-testing` 提供 Rust 原生入口 `i_slint_backend_testing::init_no_event_loop()`（无事件循环）与 `i_slint_backend_testing::init_integration_test_with_mock_time()`（带事件循环）；`slint::testing::init_integration_test_backend()` 在上游 1.18.1 中不存在（连 `slint::testing` 这个路径都没有）；
    - **⚠️ 关键使用约束**：该 crate 为 Slint 内部 crate，不遵循 semver 版本约定。Cargo.toml 中必须使用精确版本匹配 `i-slint-backend-testing = "=x.y.z"`，且版本号必须与 `slint` crate 完全一致；
    - **Testing Backend 行为边界**：默认不渲染像素，文本以固定字号测量。因此该后端**仅适用于组件属性断言与逻辑测试**，不适用于视觉回归截图（视觉回归必须走 Tier 1 软件光栅化方案）；
-   - 单元测试与 CI 流水线通过 `slint::testing::send_mouse_click()` 与 `slint::testing::send_keyboard_char()` 在内存中直接分发事件，断言组件属性同步，零物理显示器依赖，零网络中间协议，极度稳定快速。
+   - 单元测试与 CI 流水线通过自研 `yeban-ui-test-port` 的 `dispatch_pointer_down/move/up` 与 `dispatch_key_press`（走平台事件 `window().dispatch(...)`）在内存中直接分发事件，断言组件属性同步，零物理显示器依赖，零网络中间协议，极度稳定快速。`slint::testing::send_mouse_click()` 与 `slint::testing::send_keyboard_char()` 在上游 1.18.1 中不存在。
 
 ### 1.4 播放头两层分离：引擎位置读数 vs 视图滚动策略
 
@@ -260,7 +260,7 @@
 ### 2.1 三层状态物理隔离原则
 
 - **[MODEL-ISO-001] 三层状态物理隔离**：
-  1. **`ProjectDocument`（持久化文档层）** ：包含音乐作品完整乐理 AST、轨道、片段、设备参数、路由关系与提交历史。完整保存于本地 `.yeban`工程容器文件中。
+  1. **`YebanProjectV1`（持久化文档层）** ：包含音乐作品完整乐理 AST、轨道、片段、设备参数、路由关系与提交历史。完整保存于本地 `.yeban`工程容器文件中。
   2. **`SessionRuntimeState`（挥发性运行时状态层）** ：包含当前播放头 Tick、isPlaying、任务进度、插件进程 PID、视窗打开状态等。**严禁持久化存入 Commit**。
   3. **`LocalMachineConfig`（本机配置层）** ：包含本机声卡物理端口绑定、外部编辑器绝对路径、云端 API Token。敏感凭据存入系统安全密钥链（OS Keychain），工程内仅存引用指针。
 
@@ -277,24 +277,24 @@ pub const PPQ: u64 = 960;
 
 /// [MODEL-AST-001] 全局实体统一使用有序 ULID 包装类型 (128-bit，天然时间序，Copy/Ord，类型安全)
 /// 序列化为 26 字符标准 Crockford Base32 编码 (去除 I, L, O, U 消除混淆，大小写不敏感，保证 Git Diff 与日志唯一确定性)
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(transparent)]
+/// 序列化为手写 impl（与 #[serde(transparent)] 等价的语义：单字符串字段），反序列化接受大小写混写并规范化为大写
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntityId(pub ulid::Ulid);
 
 impl EntityId {
     pub fn new() -> Self {
-        Self(ulid::Ulid::new())
+        Self(ulid::Ulid::generate())
     }
 
-    pub fn to_crockford_base32(&self) -> String {
+    pub fn to_canonical_string(&self) -> String {
         self.0.to_string()
     }
 }
 
-// [MODEL-AST-001 补充] EntityId 应派生 Default trait 以便于测试构造
+// [MODEL-AST-001 补充] EntityId 手写 Default：返回 nil ULID（全 0），以便于测试构造空身份
 impl Default for EntityId {
     fn default() -> Self {
-        Self(ulid::Ulid::new())
+        Self(ulid::Ulid::nil())
     }
 }
 
@@ -332,6 +332,7 @@ pub struct YebanProjectV1 {
     // markers / unknown_fields。markers 空表时不写出（skip_serializing_if）；
     // unknown_fields 以 #[serde(flatten)] 展平回写，不以独立键出现。
     // pan_law 位于 audio_config 内，顶层无此字段。
+    // 另有 unknown_fields（#[serde(flatten)]）：落盘时未识别的顶层键原样收进此处，非空时写出。
 }
 
 段落（`SectionV3`）随工程持久化，但当前创建、改名与删除只有 MCP 写侧
@@ -343,13 +344,11 @@ pub struct YebanProjectV1 {
 
 
 // ... (ProjectMetadata, ProjectAudioConfig, BitDepth, PanLaw, TransportConfig,
-//      TempoPoint, MeterPoint, CurveType, TrackV3, MonitoringMode, TrackKind,
-//      SectionV3, SceneV3, LaunchQuantization, FollowAction, FollowActionTarget,
-//      TakeLane, MacroParameter, MacroMapping, AutomationLane, AutomationTarget,
-//      AutomationPoint, DeviceDefinition, DeviceKind, PluginInstanceRef,
-//      PluginFormat, InstrumentDefinition, InstrumentKind, ClipPoolEntry,
-//      LoopConfig, ClipContent, ClipPlacement, RoutingGraph, RoutingEdge,
-//      RoutingKind 保持不变)
+//      CurveType, TrackV3, TrackKind, SectionV3, SceneV3,
+//      LaunchQuantization, MacroParameter, MacroMapping, AutomationLane,
+//      AutomationTarget, AutomationPoint, DeviceDefinition, DeviceKind,
+//      ClipPoolEntry, LoopConfig, ClipContent, ClipPlacement, RoutingGraph,
+//      RoutingEdge, RoutingKind 保持不变)
 
 /// [MODEL-AST-005] 表现力 MIDI 音符结构 (含合法范围校验)
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -359,6 +358,7 @@ pub struct MidiNote {
     pub duration_ticks: u64,
     pub pitch: u8,               // 范围校验：0..=127 (MIDI 标准半音)
     pub velocity: u8,            // 范围校验：0..=127 (MIDI 击弦力度)
+    pub channel: Option<u8>,     // MIDI 通道 0..=15；None 表示遵循所属轨道默认通道
     pub probability: Option<f32>,// 范围校验：0.0..=1.0 (结合 rng_seed + note.id 确定性计算)
                                  // None 表示 100% 触发，Some(0.0) 表示永不触发
     pub ratchet: Option<u8>,     // 细分连音触发次数：1..=16
@@ -369,8 +369,7 @@ pub struct MidiNote {
     pub phonemes: Vec<String>,
 }
 
-// ... (SlideConfig, AudioClipData, WarpConfig, WarpMode, TransientMarker,
-//      AssetMetadata, AiGenerationMetadata, ContinuousControllerEvent 保持不变)
+// ... (SlideConfig, AssetMetadata 保持不变)
 ```
 
 ### 2.3 钢琴卷帘量化规范 (Quantize)
@@ -401,8 +400,8 @@ pub struct MidiNote {
    - 调度策略：依靠 Linux 系统级 `rlimits`（配置 `/etc/security/limits.d/audio.conf` 赋予 `rtprio 99`、`memlock unlimited`）或接入 `RTKit` (RealtimeKit DBus 服务) 确保实时线程不被抢占。
 2. **Windows 平台规范**：
    - 默认采用 WASAPI 后端；输出腿为**自研**实现（`crates/yeban-engine/src/device/wasapi_output.rs`，T-FIX-409），以 `AUDCLNT_SHAREMODE_SHARED` + `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` 做事件驱动缓冲调度，**不引入第三方 `wasapi` crate**；请求独占模式会明确失败（`DeviceError::ExclusiveModeUnsupported`），不假装独占成功；
-   - **ASIO 策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目自身以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。然而，为降低 Windows 用户的构建门槛与二进制分发复杂度，**官方默认构建仍首选 WASAPI（自研输出腿）**；ASIO 支持目前**未实现**：工作区没有任何 `Cargo.toml` 定义 `asio` feature，`--features asio` 无法编译；如需 ASIO，须先引入 ASIO SDK 并新增该 feature；
-   - 调度策略（规划目标，当前未实现）：音频回调首帧调用 Windows 多媒体类计划程序服务（MMCSS：`AvSetMmThreadCharacteristicsW("Pro Audio", &task_index)`）提升线程优先级；当前 WASAPI 后端未调用该接口，`crates/` 内无该符号与任何线程优先级设置调用。
+   - **ASIO 策略（修订）** ：**ASIO 不在仓库内定义**：全仓无任何 `asio` feature 定义，也无 `--features asio` 构建路径。按仓库红线（`AGENTS.md` §2.6：asio 永不定义），ASIO SDK 头文件与专有代码永不引入；如需 ASIO 支持，须先由管理侧裁决红线本身，本规范不预设该路径。Windows 音频输出以自研 WASAPI 腿为准；
+   - 调度策略（规划目标，当前未实现）：音频回调首帧调用 Windows 多媒体类计划程序服务（MMCSS：`AvSetMmThreadCharacteristicsW("Pro Audio", &task_index)`）提升线程优先级；当前 WASAPI 后端未调用该接口，`crates/` 内无该符号。但线程优先级设置调用并非全无：`crates/yeban-engine/src/rt_priority.rs` 在 Linux 走 `libc::sched_setscheduler`、macOS 走 Mach `thread_policy_set`，只是都不在 Windows/MMCSS 路径上。
 3. **macOS 平台规范**：
    - 直连 Apple CoreAudio 低延迟 HAL 驱动，CoreAudio 渲染线程由操作系统内核自动赋予最高实时约束；支持制作人选择在系统"音频 MIDI 设置"中预先构建的硬件聚合设备（Aggregate Device）。
 4. **底层物理时延测量策略**：
@@ -412,7 +411,7 @@ pub struct MidiNote {
 ### 3.2 零分配音频回调与快照退役回收队列
 
 1. **[ARCH-RT-001] 零堆分配、零阻塞锁与零非必要系统调用**：
-   - 预分配声部池（Voice Pool）：引擎每轨定长 16 声部槽位（`SFZ_VOICES_PER_TRACK = 16`，`crates/yeban-engine/src/sfz_instrument.rs:10006`）；512 / 1024（`DEFAULT_VOICE_CAPACITY` / `MAX_VOICE_CAPACITY`，`crates/yeban-sfz/src/voice_pool.rs:31/:33`）是 `yeban-sfz` 自身 `VoicePool` 的容量，引擎不使用该池；
+   - 预分配声部池：实时声部池按轨定长 —— 合成器每槽 16 声部（`PolySynth` 的 `VOICES_PER_SLOT = 16`）、SFZ 池每轨 16 声部（`SFZ_VOICES_PER_TRACK = 16`）。⚠ 512/1024 这组数字属于 `yeban-sfz` 的 `VoicePool`（`DEFAULT_VOICE_CAPACITY = 512` / `MAX_VOICE_CAPACITY = 1024`），该池不被引擎使用，不得当作音频回调声部池的容量；
    - 在音频回调执行的 `process()` 循环内，**严禁执行任何堆内存分配（Zero Malloc）、释放（Zero Free）、互斥锁等待与非必要系统调用**；
    - 批量数据交换使用 `rtrb::Consumer::read_chunk` 分块读取（快照退役队列出队、`yeban-record` 录音排空），`bulk_pop` / `write_chunk` / `bulk_push` 在生产代码中未被调用（仅见于统计计数器名与测试断言），配合栈上预分配的定长临时缓冲区（如 `[f32; 128]`）。
 2. **[ARCH-RT-002] EngineSnapshot 退役回收队列 (Retire Queue)** ：
@@ -422,7 +421,7 @@ pub struct MidiNote {
 3. **[ARCH-RT-003] CPU 浮点模式统一 (FTZ / DAZ)** ：
    - 音频线程启动时统一显式开启 Flush-To-Zero (FTZ) 与 Denormals-Are-Zero (DAZ) 模式（x86 设置 MXCSR 寄存器 bits 15 与 6；ARM64 设置 FPCR 寄存器 FZ 位），彻底根除微弱次正规数引起的 CPU 计算指令周期暴增 100 倍与跨架构浮点不一致。
 4. **[ARCH-RT-004] 声部窃取策略 (Voice Stealing Protocol)** ：
-   - 当单轨并发音符超过 16 声部槽位上限时，激活确定性声部窃取算法：优先窃取处于 Release 阶段尾部、振幅能量最低（<-60dBFS）或最早被触发的声音；
+   - 当多音轨音符并发超过声部池上限时，激活确定性声部窃取算法：按三段键（是否正在淡出、触发序号、槽位下标）取最小者窃取（`SfzVoicePool::select_victim`，与 `PolySynth` 同形）；无“-60dBFS 能量最低”比较项，也无“Release 阶段尾部”显式判据（淡出态是键的第一段：正在淡出的声部优先被换）；
    - 窃取瞬间对被终止声部强制应用 3ms 快速指数衰减微淡出包络，彻底杜绝爆音。
 
 ### 3.3 升余弦平滑与等功率交叉淡化规范
@@ -449,11 +448,13 @@ pub struct MidiNote {
 | 处理阶段 | 采样点数 | 物理时延 (毫秒) | 硬件与算法职责 |
 | :--- | :---: | :---: | :--- |
 | **物理声卡输入缓冲** | 64 | **1.33 ms** | ADC 模拟转数字并写入 DMA 环形缓冲 |
-| **内部 DSP 拓扑调度** | - | **1.00 ms** | 声部合成、通道条 EQ/压缩与 PDC 延迟线插入计算 |
+| **内部 DSP 拓扑调度** | - | **1.00 ms** | 声部合成、通道条 EQ/压缩与 PDC 延迟线插入计算（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
 | **物理声卡输出缓冲** | 64 | **1.33 ms** | DAC 数字转模拟硬件流水线缓冲 |
-| **系统驱动与总线余量** | - | **1.84 ms** | 操作系统底层音频管线与驱动调度冗余 |
+| **系统驱动与总线余量** | - | **1.84 ms** | 操作系统底层音频管线与驱动调度冗余（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
 | **端到端回路总时延** | **-** | **5.50 ms** | **专业乐手即兴演奏与录音监听可接受标准** |
 
+> **锚点说明**：总量 5.50ms 与两行 64 帧缓冲有代码锚点（`TARGET_ROUNDTRIP_MS = 5.5`，`crates/yeban-engine/src/latency.rs` 的 64 帧换算判据）；中间两行（1.00ms / 1.84ms）是未钉住的预算分解数字，仅作设计目标，不可当作实测值引用。
+>
 > **备选方案**：若在低功耗笔记本或 USB 声卡上实测总时延超过 6ms，系统提供自动降级建议：将缓冲提升至 128 采样点，此时输入+输出缓冲合计为 5.33ms，总时延约为 8ms，但 XRun 风险显著降低。用户可在设置中切换。
 
 ### 3.6 节拍器链路：开关、快照、拍栅格与重音、音量、混音位置
