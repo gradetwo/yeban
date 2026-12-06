@@ -12,6 +12,17 @@ Checks:
 5. User-guide chapter epigraph coverage: every zh/en chapter has exactly one
    \\classquote, and the citation ledger has a row for that chapter whose
    Chinese quote matches the rendered zh/en call.
+6. Screenshot reference completeness (T-FIX-2006656, audit 128 O-01): per
+   user-guide chapter, the expected figure set is the union of the names
+   registered for that chapter in screenshot-list.md and the names actually
+   referenced by any of the nine languages; every language that has the
+   chapter must reference every expected figure whose file exists in
+   figures/ (a missing reference fails loudly, naming language, chapter and
+   figure). A figure file that exists but is referenced by no language
+   fails loudly as an orphan. A referenced figure whose file is missing is
+   reported separately under the existing unreachable-placeholder caliber
+   (build-time MISSING SCREENSHOT warning) and never counted as a missing
+   reference.
 """
 
 from __future__ import annotations
@@ -23,8 +34,11 @@ import sys
 from pathlib import Path
 
 VOLUMES = ("user-guide", "instruments", "music-theory", "arrangement", "mixing")
+LANGUAGES = ("zh", "en", "fr", "de", "es", "ja", "ko", "pt-BR", "ru")
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".svg", ".pdf"}
 CLASSQUOTE_RE = re.compile(r"\\classquote\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}(?:\[([^\]]*)\])?")
+SCREENSHOT_RE = re.compile(r"\\screenshot\{([^{}]+)\}")
+SCREENSHOT_LIST_ROW_RE = re.compile(r"^\|\s*(ch\d+-[a-z0-9-]+)\s*\|\s*`([^`]+)`\s*\|")
 
 
 def count_screenshots(root: Path) -> tuple[int, int]:
@@ -44,6 +58,143 @@ def count_screenshots(root: Path) -> tuple[int, int]:
         if p.is_file() and p.suffix.lower() in IMG_EXTS and p.name != "main.pdf"
     )
     return placeholders, real_imgs
+
+
+def parse_screenshot_list(path: Path) -> dict[str, set[str]]:
+    """Parse screenshot-list.md into {chapter stem: {figure names}}."""
+    registered: dict[str, set[str]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = SCREENSHOT_LIST_ROW_RE.match(line)
+        if m:
+            registered.setdefault(m.group(1), set()).add(m.group(2))
+    return registered
+
+
+def check_screenshot_reference_completeness(root: Path) -> list[str]:
+    """Reference-completeness guard for user-guide screenshots (audit 128 O-01).
+
+    Expected figure set per chapter = names registered for that chapter in
+    screenshot-list.md UNION names actually referenced by any of the nine
+    languages, restricted to figures whose file exists in figures/ (a
+    figure with no file cannot be rendered by referencing it; its absence
+    is reported separately under the unreachable-placeholder caliber, never
+    as a missing reference). Returns failure strings; unreachable/stale
+    findings are printed loudly but do not fail this check.
+    """
+    failures: list[str] = []
+    ug = root / "user-guide"
+    registry_path = ug / "screenshot-list.md"
+    if not registry_path.is_file():
+        return [f"Missing screenshot registry: {registry_path}"]
+    registered = parse_screenshot_list(registry_path)
+
+    figures_dir = ug / "figures"
+    on_disk: set[str] = set()
+    if figures_dir.is_dir():
+        on_disk = {
+            p.stem
+            for p in figures_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in IMG_EXTS
+        }
+
+    referenced: dict[str, dict[str, set[str]]] = {}
+    chapters: set[str] = set()
+    for lang in LANGUAGES:
+        ch_dir = ug / lang / "chapters"
+        if not ch_dir.is_dir():
+            continue
+        for tex in sorted(ch_dir.glob("ch*.tex")):
+            if tex.name == "ch01-sample.tex":
+                continue
+            chapters.add(tex.stem)
+            referenced.setdefault(tex.stem, {})[lang] = set(
+                SCREENSHOT_RE.findall(tex.read_text(encoding="utf-8"))
+            )
+
+    expected: dict[str, set[str]] = {}
+    for ch in chapters | set(registered):
+        names = registered.get(ch, set()) | set().union(
+            *[referenced.get(ch, {}).get(lang, set()) for lang in LANGUAGES]
+        )
+        expected[ch] = {n for n in names if n in on_disk}
+
+    missing_refs = 0
+    for ch in sorted(chapters):
+        for lang in LANGUAGES:
+            have = referenced.get(ch, {}).get(lang)
+            if have is None:
+                continue  # language has no such chapter file; a missing
+                # chapter is a build BLOCKED, not this guard's business.
+            for name in sorted(expected[ch] - have):
+                sources = []
+                if name in registered.get(ch, set()):
+                    sources.append("registered in screenshot-list.md")
+                by = sorted(
+                    l for l in LANGUAGES if name in referenced.get(ch, {}).get(l, set())
+                )
+                if by:
+                    sources.append("referenced by " + ", ".join(by))
+                failures.append(
+                    f"user-guide/{lang}/chapters/{ch}.tex: missing screenshot "
+                    f"reference '{name}' (chapter {ch}; "
+                    f"expected from {'; '.join(sources)})"
+                )
+                missing_refs += 1
+
+    all_referenced: set[str] = set()
+    for per_lang in referenced.values():
+        for names in per_lang.values():
+            all_referenced |= names
+
+    orphan = sorted(on_disk - all_referenced)
+    for name in orphan:
+        failures.append(
+            f"user-guide/figures/{name}: figure file exists but is not "
+            f"referenced by any language chapter"
+        )
+
+    # Referenced but file missing: existing unreachable-placeholder caliber.
+    # Loud, separate, and never a missing-reference failure.
+    unreachable: dict[str, tuple[list[str], list[str]]] = {}
+    for name in sorted(all_referenced - on_disk):
+        chs = sorted(
+            ch
+            for ch in referenced
+            if any(name in referenced[ch].get(lang, set()) for lang in LANGUAGES)
+        )
+        langs = sorted(
+            {lang for ch in chs for lang in referenced[ch] if name in referenced[ch][lang]}
+        )
+        unreachable[name] = (chs, langs)
+    for name, (chs, langs) in sorted(unreachable.items()):
+        print(
+            f"[screenshots] unreachable: '{name}' referenced in "
+            f"{', '.join(chs)} by {', '.join(langs)} but figures/{name} "
+            f"is missing (placeholder at build)"
+        )
+
+    # Registry drift: registered names that can never be satisfied.
+    for ch in sorted(set(registered) - chapters):
+        for name in sorted(registered[ch]):
+            print(
+                f"[screenshots] stale registry: '{name}' registered under "
+                f"{ch} but no {ch} chapter exists in any language"
+            )
+    for ch in sorted(chapters):
+        for name in sorted(registered.get(ch, set()) - all_referenced - on_disk):
+            print(
+                f"[screenshots] stale registry: '{name}' registered under "
+                f"{ch} but neither referenced by any language nor present "
+                f"in figures/"
+            )
+
+    print(
+        f"[screenshots] reference-completeness: chapters={len(chapters)}, "
+        f"expected_figures={sum(len(v) for v in expected.values())}, "
+        f"missing_refs={missing_refs}, orphan_files={len(orphan)}, "
+        f"unreachable={len(unreachable)}"
+    )
+    return failures
 
 
 def check_user_guide_epigraphs(root: Path) -> list[str]:
@@ -89,6 +240,7 @@ def main() -> int:
     parser.add_argument("--root", default="docs/manual-latex", help="Manual LaTeX root")
     parser.add_argument("--strict-screenshots", action="store_true", help="Fail if real images < screenshots")
     parser.add_argument("--strict-help-map", action="store_true", help="Fail if any volume lacks HELP-MAP.tsv")
+    parser.add_argument("--screenshot-check-only", action="store_true", help="Run only the screenshot checks (counts + reference completeness) and exit on their result")
     parser.add_argument("--check-links", action="store_true", help="Also run check_manual_links.py if present")
     args = parser.parse_args()
 
@@ -98,6 +250,22 @@ def main() -> int:
         return 2
 
     failures: list[str] = []
+
+    if args.screenshot_check_only:
+        # Screenshot checks only: placeholder counts + reference completeness.
+        placeholders, real_imgs = count_screenshots(root)
+        print(f"[screenshots] call_sites={placeholders}, real_image_files={real_imgs}")
+        if args.strict_screenshots and real_imgs == 0 and placeholders > 0:
+            failures.append(f"Screenshots missing: {placeholders} placeholders with 0 real images")
+        ref_failures = check_screenshot_reference_completeness(root)
+        print(f"[screenshots] reference-completeness failures={len(ref_failures)}")
+        failures.extend(ref_failures)
+        if failures:
+            for f in failures:
+                print(f"FAIL: {f}", file=sys.stderr)
+            return 1
+        print("PASS: screenshot checks completed.")
+        return 0
 
     # 1. Glossary parity
     gzh = (root / "common/glossary-zh.tex").read_text(encoding="utf-8").splitlines()
@@ -111,6 +279,11 @@ def main() -> int:
     print(f"[screenshots] call_sites={placeholders}, real_image_files={real_imgs}")
     if args.strict_screenshots and real_imgs == 0 and placeholders > 0:
         failures.append(f"Screenshots missing: {placeholders} placeholders with 0 real images")
+
+    # 6. Screenshot reference completeness (audit 128 O-01)
+    ref_failures = check_screenshot_reference_completeness(root)
+    print(f"[screenshots] reference-completeness failures={len(ref_failures)}")
+    failures.extend(ref_failures)
 
     # 3. HELP-MAP.tsv coverage
     missing_hm: list[str] = []
