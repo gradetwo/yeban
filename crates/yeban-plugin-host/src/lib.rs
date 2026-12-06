@@ -31,7 +31,9 @@
 //! 执行插件，实时播放尚不执行（见 `yeban-app::plugin_panel::PLUGIN_REGISTRATION_NOTE`）。
 //!
 //! 设计要点：
-//! - 零新增第三方依赖：只用 std＋手写 FFI（`dlopen`／`LoadLibrary`＋COM 虚表）。
+//! - 不新增第三方包：只用 std＋手写 FFI（`dlopen`／`LoadLibrary`＋COM 虚表）；
+//!   macOS GUI 桥接只加 `objc2`／`objc2-app-kit`／`objc2-foundation` 三条直接边，
+//!   三个包已在 `Cargo.lock`（`Cargo.toml:29-40`）。
 //! - `unsafe` 只活在本 crate 内（FFI 边界），且每处附 `SAFETY` 注释；
 //!   调用方（`yeban-render` 等）只见安全 API。
 //! - 渲染层不直接依赖 VST3 细节：它只见 [`PluginInstance`] trait；
