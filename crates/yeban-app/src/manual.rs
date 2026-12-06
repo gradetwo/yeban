@@ -2960,6 +2960,24 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
         chapter: None,
         entry: None,
     },
+    HelpAnchor {
+        anchor: "instrument-path-comparison",
+        status: HelpTopicStatus::External,
+        chapter: None,
+        entry: None,
+    },
+    HelpAnchor {
+        anchor: "synth-path-comparison",
+        status: HelpTopicStatus::External,
+        chapter: None,
+        entry: None,
+    },
+    HelpAnchor {
+        anchor: "sfz-sample-path-comparison",
+        status: HelpTopicStatus::External,
+        chapter: None,
+        entry: None,
+    },
 ];
 
 /// 精确匹配查注册表；表外锚点返回 `None`（未覆盖，不做任何猜测）。

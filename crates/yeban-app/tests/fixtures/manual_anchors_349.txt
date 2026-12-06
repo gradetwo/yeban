@@ -461,3 +461,6 @@ music-theory-seventh-chords
 music-theory-voice-leading-chords
 plugins-ara-panel
 sfz-sample-library
+instrument-path-comparison
+synth-path-comparison
+sfz-sample-path-comparison

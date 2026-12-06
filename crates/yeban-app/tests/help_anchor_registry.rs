@@ -248,7 +248,7 @@ fn missing_and_external_anchors_are_never_covered() {
 }
 
 #[test]
-fn all_463_manual_section_anchors_are_registered_without_duplicates_or_dangling() {
+fn all_466_manual_section_anchors_are_registered_without_duplicates_or_dangling() {
     let expected: BTreeSet<&str> = include_str!("fixtures/manual_anchors_349.txt")
         .lines()
         .map(str::trim)
@@ -256,8 +256,8 @@ fn all_463_manual_section_anchors_are_registered_without_duplicates_or_dangling(
         .collect();
     assert_eq!(
         expected.len(),
-        463,
-        "权威清单 463 个主题（462 External + onboarding Present）：T-FIX-2003049 补 113 锚点"
+        466,
+        "权威清单 466 个主题（465 External + onboarding Present）：T-FIX-2003049 补 113 锚点，T-FIX-2008421 补 instruments 三锚点"
     );
     for anchor in &expected {
         assert!(
@@ -272,14 +272,14 @@ fn all_463_manual_section_anchors_are_registered_without_duplicates_or_dangling(
         .collect();
     assert_eq!(
         external_rows.len(),
-        462,
-        "463 条中 onboarding 由 Present 行承载"
+        465,
+        "466 条中 onboarding 由 Present 行承载"
     );
     let mut registered: BTreeSet<&str> = external_rows.into_iter().collect();
     registered.insert("getting-started-onboarding");
     assert_eq!(
         registered, expected,
-        "External 集合必须与权威清单 463 完全一致"
+        "External 集合必须与权威清单 466 完全一致"
     );
     for row in manual::HELP_ANCHORS {
         if row.status == HelpTopicStatus::External {
