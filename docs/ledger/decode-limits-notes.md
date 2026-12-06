@@ -96,15 +96,15 @@
 | 路径 | 峰值（份数 × PCM） | 说明 |
 | :--- | :--- | :--- |
 | `decode_bytes` / `decode_path` | ×1 | 只累积一份交织 `f32` |
-| `import_path` / `import_bytes` | ×1 + 容器字节 | 为了 SHA-256 摘要，输入容器整份驻留（`AssetHash::of_bytes` 要求完整字节） |
+| `import_path` / `import_bytes` | ×1 | 容器摘要由 `hash_reader` 固定缓冲流式读，输入容器不再整份驻留 |
 | 重采样（`*_with_budget`） | ×2 | 输入资产 + 输出缓冲（上采样还会放大输出长度） |
-| `DecodedAsset::pcm_hash` | ×2 | 现有实现 `Vec::with_capacity(32 + len*4)` 再逐样本填充，等于**再复制一整份** |
+| `DecodedAsset::pcm_hash` | ×1 | 按分块喂哈希（`:274`），不再复制整份样本字节 |
 
-⇒ 最坏情形（3 h 96 kHz 立体声 WAV，`import_path` + 重采样）峰值 ≈ 容器(8.29 GB) +
-资产(8.29 GB) + 输出(8.29 GB) ≈ 25 GB。**默认值不按峰值推导**（那需要知道调用方
+⇒ 最坏情形（3 h 96 kHz 立体声 WAV，`import_path` + 重采样）峰值 ≈ 资产(8.29 GB) +
+输出(8.29 GB) ≈ 16.6 GB；容器已改为流式摘要，不再额外驻留整份。**默认值不按峰值推导**（那需要知道调用方
 是否要哈希、是否要重采样、机器有多少内存）；调用方应当用
 "`PcmBudget::for_layout(...)` 给的基准 × 自己的峰值因子"来定。
-把峰值压到 O(块) 需要流式化（见 §7 `needs`）。
+把峰值压到 O(块) 仍需流式 / 分块解码（见 §8 `needs`）。
 
 ---
 
@@ -122,6 +122,12 @@
 | 错误分类（上游可见） | `DecodeError::Budget` → MCP `RENDER_FAILED` + `data.decodeError = "budget"` | **不变**（未新增/删除 `DecodeError` 变体，`decode_error_class` 的穷尽 match 不需要改） |
 | 默认值可判据复算 | ✗（只是一个常数） | ✓（`pcm_bytes_for` 是唯一换算函数，判据用同一条公式复算等价时长 3 h / 45 min / 6 h） |
 | 上游源码形状 | `decode_bytes(bytes, &DecodeOptions::default())`、`resample_interleaved(&s, ch, a, b)` | **签名不变**（4 参/2 参入口保留为"默认预算入口"）；新增 `*_with_budget` 显式入口 |
+
+**ARA 会话子预算（独立口径）**：`crates/yeban-decode/src/limits.rs` 另有
+`ARA_SESSION_MAX_PCM_BYTES = 256 * 1024 * 1024` 与
+`ARA_SESSION_MAX_INPUT_BYTES = ARA_SESSION_MAX_PCM_BYTES + CONTAINER_OVERHEAD_BYTES`，
+是 ARA 单会话的**后续独立子预算**，与本文的全局 `PcmBudget` 默认值脱钩。这里**没有**恢复
+旧的全局 `MAX_PCM_BYTES` / `MAX_INPUT_BYTES` 常量。
 
 ---
 
@@ -156,7 +162,7 @@
 
 ---
 
-## 5. 判据清单（C48–C58）
+## 5. 判据清单（C48–C72）
 
 | # | 判据 | 钉住什么 | 执行位置 |
 | :--- | :--- | :--- | :--- |
@@ -280,20 +286,20 @@ CI 专属的集成判据（C56–C72）与注入 ①/③ **共享同一个** `ch
 | 类型 | 条目 | 说明 |
 | :--- | :--- | :--- |
 | `needs` | **流式 / 分块解码** | 本线选择的是"可配置上限"而不是"改流式"，因为 `DecodedAsset` 是**整份不可变资产**（`Arc` 后给实时线程只读），把它改成流式意味着实时侧的消费契约（`yeban-engine` 的资产指针交换）与 `yeban-mcp` 的渲染路径一起改 —— 超出 `crates/yeban-decode/**` 的地盘，且会破坏 [红线 7] 的"实时线程只读已就绪资产"边界。接口草图：`DecodeSession::next_chunk(&mut self, frames) -> Result<Option<ChunkRef>>` + `AssetSink`；峰值内存目标 O(chunk)。**判据口径**：以"峰值分配与文件长度无关"作为接受标准（例如按 `try_reserve` 调用次数/最大单次请求量的计数判据），本线**没有**做出这条证据，因此不声称流式。 |
-| `needs` | **增量 / 流式 SHA-256** | `AssetHash::of_bytes` 要求完整字节，因此 `import_path` 必须把容器整份读进内存（§2.3 峰值 ×1 + 容器）；`DecodedAsset::pcm_hash` 现在还会**再复制一整份**样本字节。建议在 `yeban-model` 侧提供 `AssetHasher`（`update`/`finalize`），本 crate 就能把两条路径都压到 O(块)。属跨 crate 变更，登记为 needs。 |
-| `needs` | **`docs/ledger/human-decisions.md` 的 `HD-24` 行自相矛盾** | 该行"裁决"列写 **B**（提高上限或改流式），但结论列写"**保持 2 GiB，超限返回 `IO_ERROR`**"，与 `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md`（"裁决：提高上限或改为流式，列为待实现项"）和 `docs/DEVELOPMENT_LEDGER.md`（"排队"）冲突。本线**未改**该共享文档（不在本线地盘），请集成者/人类把结论列就地改写成"B：已由 `PcmBudget` 落地"。另注：`IO_ERROR` 与实现也不符 —— 预算失败走 `DecodeError::Budget` → MCP `RENDER_FAILED` + `decodeError="budget"`（`IO_ERROR` 只留给真正的 I/O 失败）。 |
+| 已关闭 | **增量 / 流式 SHA-256** | 已由 `ccee870`（`pcm_hash` 分块喂哈希）与 `ab42c82`（`import_path` 容器固定缓冲流式摘要）落地；两条路径不再复制/驻留整份，未新增 `AssetHasher` 公开面。 |
+| 已关闭 | **`HD-24` 行口径** | `docs/ledger/human-decisions.md` 的 `HD-24` 行已裁决并落地（2026-10-04 追认 / 2026-10-05 `line/decode-limits`），现记 **B：提高上限、改为 `PcmBudget`**；不再存在“保持 2 GiB / `IO_ERROR`”的旧结论冲突。预算失败仍走 `DecodeError::Budget` → MCP `RENDER_FAILED` + `decodeError="budget"`。 |
 | `needs` | **ARCH-SEC-003 的口径解耦需要在规范侧落字** | 规范 §5.3 的"单个解压条目 ≤ 2 GB"约束的是**容器层**（`yeban-model` 归档解包，Zip-Slip/炸弹那一族），解码侧的读缓冲是**另一个信任上下文**（用户直接导入的文件）。本线把解码侧改成"PCM 预算 + 1 MiB"并写明区别；规范正文的修订属人类职责（Agent 不擅改 `docs/YEBAN_*.md`）。 |
 | `needs` | **预算的"峰值因子"应由应用层提供** | 本 crate 只给单份 PCM 预算（§2.3）；`yeban-app` / `yeban-services` 若能提供"可用内存 → 预算"的设置项（含用户覆盖），本线的 `for_layout` 就是它的换算函数。**不**在 crate 内探测内存（破坏 [ARCH-DET-001]，见 §1.4）。 |
 | `pending` | **跨架构确定性对账（[ARCH-DET-001] L2）** | 继承 `decode-core` 的 pending：需要双 runner 比对最大样本差。本线的预算判定是纯整数运算（无超越函数），因此与 D32 的"超越函数类"无关。 |
 | `pending` | **基准（`BASELINE-*`）** | 本线未加基准；默认预算变大后"大素材的解码/重采样吞吐"没有打点。 |
 | `pending` | **OGG/Vorbis 与 ADPCM 的字节级夹具** | 继承 `decode-core` 的 pending，与本线无关。 |
-| 已关闭 | `HD-24` 的"上限形态"问题 | 本线给出定性 + 可配置实现 + 默认值依据 + 判据 + 注入；`HD-24` 在实现侧可以结案（文档侧见上面 needs）。 |
+| 已关闭 | `HD-24` 的"上限形态"问题 | 本线给出定性 + 可配置实现 + 默认值依据 + 判据 + 注入；`HD-24` 在实现侧可以结案；文档侧口径见上表已关闭条目。 |
 
-> ⚠️ **2026-10-08 更正注（上面的 `needs`「增量 / 流式 SHA-256」点名的两条路径**都已落地**；原句保留不改写）**
-> 该 `needs` 只说对一个"缺口"，而两条路径都已经改成**流式**（不新增 `AssetHasher` 的公开面）：
-> - **① `pcm_hash`**：由 `ccee870`（`perf(decode): stream the PCM digest instead of copying the whole asset [ARCH-DET-001]`）落地。复核：`crates/yeban-decode/src/asset.rs:258` 的 `pcm_hash(&self) -> AssetHash` 现在按分块喂哈希（`:274` 的 `hasher.update(&staging[..filled])`）；只有头部字段（通道数 / 采样率 / 帧数）在分块之前喂入。
-> - **② `import_path` 的容器摘要**：由 `ab42c82`（`perf(decode): stream the CAS digest of import_path instead of buffering the container [MODEL-AST-007]`）落地。复核：`crates/yeban-decode/src/asset.rs:333` 的 `fn hash_reader<R: Read>(mut reader: R) -> DecodeResult<AssetHash>` 用固定缓冲循环读（`:341` 的 `hasher.update(&buffer[..filled])`），因此容器**不再整份进内存**；判据 `crates/yeban-decode/tests/import_streaming.rs`（172 行，`ab42c82` 新增）从"真实文件"一侧复算同一摘要。
-> ⇒ 该 `needs` 的验收标准（"两条路径都压到 O(块)"）**已满足**；本表里剩下的流式相关条目只有「流式 / 分块解码」（峰值目标与文件长度无关）。
+> ⚠️ **2026-10-08 落地复核（原「增量 / 流式 SHA-256」needs 的两条路径均已完成，上表已关闭该条）**
+> 两条路径都已改成**流式**（不新增 `AssetHasher` 的公开面）：
+> - **① `pcm_hash`**：由 `ccee870`（`perf(decode): stream the PCM digest instead of copying the whole asset [ARCH-DET-001]`）落地。复核：`crates/yeban-decode/src/asset.rs:258` 的 `pcm_hash(&self) -> AssetHash` 现在按分块喂哈希（`:274` 的 `hasher.update(&staging[..filled])`）；只有头部字段（通道数 / 采样率 / 帧数）在分块之前喂入。上表 `pcm_hash` 行已按此改为单份。
+> - **② `import_path` 的容器摘要**：由 `ab42c82`（`perf(decode): stream the CAS digest of import_path instead of buffering the container [MODEL-AST-007]`）落地。复核：`crates/yeban-decode/src/asset.rs:341` 的 `fn hash_reader<R: Read>(mut reader: R) -> DecodeResult<(AssetHash, u64)>` 用固定缓冲循环读（`:351` 的 `hasher.update(&buffer[..filled])`），因此容器**不再整份进内存**；判据 `crates/yeban-decode/tests/import_streaming.rs`（172 行，`ab42c82` 新增）从"真实文件"一侧复算同一摘要。
+> ⇒ 原 `needs` 的验收标准（"两条路径都压到 O(块)"）**已满足**；本表里剩下的流式相关条目只有「流式 / 分块解码」（峰值目标与文件长度无关）。
 
 ---
 
@@ -312,7 +318,7 @@ CI 专属的集成判据（C56–C72）与注入 ①/③ **共享同一个** `ch
 | [`crates/yeban-decode/tests/pcm_budget.rs`](../../crates/yeban-decode/tests/pcm_budget.rs) | +238 / −0 | **新增**：8 条集成判据（含上游签名核对） |
 
 **第 2 个提交（本文件）**：[`docs/ledger/decode-limits-notes.md`](decode-limits-notes.md)，
-313 行，只改 `docs/ledger/**`（按 L23/L26 与代码提交分开推送）。
+只改 `docs/ledger/**`（按 L23/L26 与代码提交分开推送）；本文不在此处自报精确行数，行数以 `wc -l` 为准。
 
 **没有**改根 `Cargo.toml` / `Cargo.lock`（**零新增依赖**：`Cargo.toml` 的
 `[dependencies]` 一个字都没动）、`.github/**`、`scripts/**`、`deny.toml`、`docs/adr/**`、
