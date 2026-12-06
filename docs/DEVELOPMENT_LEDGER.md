@@ -55,8 +55,7 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | thiserror | 2.0.21 | |
 | sha2 | 0.11.0 | |
 | proptest | 1.11.0 | 关掉默认 `fork`/`timeout` |
-| criterion / iai-callgrind | 0.8.2 / 0.16.1 | |
-| zip / flate2 / hound / midly / midir / notify / rstar / signalsmith-stretch | 8.6.0 / 1.1.10 / 3.5.1 / 0.5.3 / 0.11.0 / 8.2.0 / 0.13.0 / 0.1.3 | 未引用，未进 `Cargo.lock` |
+| zip / flate2 / hound / midly / midir / signalsmith-stretch | 8.6.0 / 1.1.10 / 3.5.1 / 0.5.3 / 0.11.0 / 0.1.3 | 原登记的 `criterion`（0.8.2）/ `iai-callgrind`（0.16.1）/ `notify`（8.2.0）/ `rstar`（0.13.0）已由 `T-FIX-2006627` 作为无引用 workspace 依赖声明从根 `Cargo.toml` 删除，不再为现行 workspace 声明 |
 
 **cargo-deny 配置格式核验**：2026-10-05 对照官方 `checks/advisories/cfg` 与 `checks/licenses/cfg`，
 确认 `[advisories] vulnerability`、`[licenses] unlicensed` 等字段在当前 0.20.x **已移除，保留即报错**，
