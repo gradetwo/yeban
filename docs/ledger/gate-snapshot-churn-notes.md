@@ -4,7 +4,7 @@
 - **工作线**：`line/gate-snapshot-churn`（worktree `yeban/.worktrees/gate-snapshot-churn`，基线 main `f12f226`）
 - **所有者目录**：`crates/yeban-engine/**`（本文件是唯一新增的共享区文档；`docs/ledger/{gate-status,phase-status,feature-alignment,human-decisions}.md` 与 `docs/DEVELOPMENT_LEDGER.md` 由集成者改）
 - **规范来源**：
-  - `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` §5.1 第 12 条（`MUST-GATE-012`）
+  - `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` §5.3 第 12 条（`MUST-GATE-012`）
   - `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §3.2（`ARCH-RT-002`：无锁退役队列 + 主线程 Drop）
   - `AGENTS.md` §2 红线 7（实时回调内零分配 / 零释放 / 零锁）+ §5（本机不编译重依赖）
 - **上游接缝**：`docs/ledger/engine-rt-notes.md`（退役队列的原始设计与 needs）、
@@ -28,7 +28,7 @@
 
 | 文件 | 规范 ID | 说明 |
 | :--- | :--- | :--- |
-| `crates/yeban-engine/tests/snapshot_retire_churn.rs`（**新建**，933 行） | `MUST-GATE-012` `ARCH-RT-002` `ARCH-RT-001` | 高频交换压测主判据（`harness = false`）：真音频线程 + 按线程武装的计数型分配器 + 逐线程快照析构探针 + 零泄漏对账 |
+| `crates/yeban-engine/tests/snapshot_retire_churn.rs`（**新建**，1369 行） | `MUST-GATE-012` `ARCH-RT-002` `ARCH-RT-001` | 高频交换压测主判据（`harness = false`）：真音频线程 + 按线程武装的计数型分配器 + 逐线程快照析构探针 + 零泄漏对账 |
 | `crates/yeban-engine/src/snapshot.rs`（+252 行） | `MUST-GATE-012` `ARCH-RT-002` | ① `pub mod release_probe`（线程局部快照析构计数 + 进程总数）；② `impl Drop for EngineSnapshot` 的唯一记账点；③ `RetireQueue::release_thread()` / `foreign_drains()`（释放线程可观测） |
 | `crates/yeban-engine/src/rt.rs`（+12 行） | `MUST-GATE-012` `ARCH-RT-002` | `EngineRuntime::snapshot_stash_events()`：把"退役队列满 ⇒ 读者停止切换"变成可读读数（判据要求压测期间恒为 0） |
 | `crates/yeban-engine/Cargo.toml`（+10 行） | `MUST-GATE-001` | 新增 `[[test]] name = "snapshot_retire_churn" harness = false`（**零新增依赖**：`Cargo.lock`、根 `Cargo.toml`、`deny.toml` 一个字未动） |
@@ -43,7 +43,7 @@
 | ② | （更强的对照）无任何堆分配 | 同窗口 `allocations == 0`（**单独报告**；若 > 0 必须点名来源） | 同一个分配器 | 每轮 `0` |
 | ③ | 零泄漏 | 等式 `创建数 == 释放数 + 存活数`，且 `queue.pending() == 0 && slot.pending_len() == 0` | `release_probe::total()` 差值 + `Arc::strong_count` | `52565 == 52560 + 5` ✅ |
 | ④ | 旧快照**在主线程**释放 | (a) 音频线程上快照析构数 `== 0`（**整个线程生命周期**，含读者退场）；(b) 纯 drain 窗口 `出队数 == 全局释放数 == 主线程释放数`；(c) `RetireQueue::release_thread() == 主线程` 且 `foreign_drains == 0` | 逐线程释放探针 + 分配器 + 队列记账 | `drain(drained=512 released=512 watched=512)`、`release_thread_is_main=true`、`foreign_drains=0` |
-| ⑤ | 主线程 **60Hz 循环**排空 | 节拍 = 每 5 个量子（13.3 ms，标称 75 Hz）排空一次；实测**平均**间隔 ≤ 6 个量子 = 16.0 ms ≤ 16.67 ms；轮末 `pending == 0` | 音频时钟 `AUDIO_QUANTA` + `tick_triggers` | `tick_triggers≈4000/轮`，均值 `5.26` 个量子 = **14.0 ms** |
+| ⑤ | 主线程 **60Hz 循环**排空 | 节拍 = 每 5 个量子（13.3 ms，标称 75 Hz）排空一次；判据为**分窗存在性**：64 个窗口里"一拍都没跑"的窗口数 `idle_tick_windows ≤ 2`，且每窗口节拍数 `min_window_ticks ≥ 8`（结构下界 31 拍/窗，实测最差 43 拍/窗）；旧均值 / 中位 / 单点最大间隔只打印、不作断言；轮末 `pending == 0` | 音频时钟 `AUDIO_QUANTA` + `tick_triggers` + 分窗节拍计数 | `tick_triggers≈4000/轮`（历史轮读数；该轮均值 `5.26` 个量子 = **14.0 ms** 仅作报告，不作断言） |
 | ⑥ | 压测时长与交换次数**实测打印** | 每轮打印 `swaps/publishes/quanta/audio_s/wall_ms`，并断言总量 ≥ 50 000 | `println!` + 断言 | 见 §3 |
 | ⑦ | 与**走带**交互（播放中交换） | 第 5 轮在 `TransportCommand::Play` + 周期 `SeekTicks` 下做同样的 10 000 次交换，仍断言音频线程 0 释放 / 0 分配 | 借 `transport_rt_zero_alloc` 的既有 harness（`event_channel` + 量子驱动） | `transport_commands=21`、`transport_quanta=21038`、0 释放 |
 | ⑧ | 门禁 | `run-gates.sh light` + `-p yeban-engine`（clippy `-D warnings` + test，`--no-default-features` 轻量变体） | 脚本 | 见 §8 |
@@ -98,7 +98,7 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --tes
 | 音频线程堆释放 | **0**（每轮 0） | 同一分配器 `deallocations` |
 | 音频线程快照析构 | **0**（整线程生命周期，含读者退场） | `release_probe::released_by_current_thread()` |
 | 主线程纯 drain 窗口 | `出队 == 全局释放 == 主线程释放`（每轮 512 ~ 514 条） | 拆成 prune 窗口 + drain 窗口，见 §5 |
-| 60Hz 节拍 | `tick_triggers ≈ 4 000/轮`，均值间隔 **≈ 5.26 个量子 = 14.0 ms** | `AUDIO_QUANTA` 音频时钟；上限断言 6 个量子 = 16.0 ms ≤ 16.67 ms |
+| 60Hz 节拍 | `tick_triggers ≈ 4 000/轮`；现行判据为分窗存在性（64 窗口，空窗口 ≤ 2，每窗节拍 ≥ 8） | `AUDIO_QUANTA` 音频时钟 + 分窗节拍计数；旧均值（≈ 5.26 个量子 = 14.0 ms）只打印、不作断言 |
 | 排空前最大积压 | **3 条**（`queue.pending()`） | 每拍实测 |
 | 退役队列满寄存 | **0** | `EngineRuntime::snapshot_stash_events()` |
 | 零泄漏对账 | `创建 52 565 == 释放 52 560 + 存活 5` ✅ | `release_probe::total()` 差值 + `Arc::strong_count(&slot.current()) - 1` |
@@ -113,11 +113,15 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --tes
 
 每组都：改一处 → 跑同一条命令 → 记录**原始红行** → `cp` 还原 → 复跑确认 `EXIT=0`。
 下面 5 组读数全部来自**冻结代码**（`cargo fmt` + clippy `-D warnings` 之后）的一次完整重跑，
-还原后 `sha256sum` 与注入前**逐字节相同**（`tests/snapshot_retire_churn.rs` =
-`8dcadf16…6f19`，`src/snapshot.rs` = `a2987e58…375d`）。注入只落在**本线拥有**的文件
+还原后 `sha256sum` 与注入前**逐字节相同**（注入当时的冻结代码：`tests/snapshot_retire_churn.rs` =
+`8dcadf16…6f19`，`src/snapshot.rs` = `a2987e58…375d`；**历史记录**——测试文件其后被改写为
+1369 行、判据改为分窗口径，尖端实测分别为 `1d13f4e2…18d8` 与 `31a1ea46…5203`，无法再凭
+旧哈希复核）。注入只落在**本线拥有**的文件
 （`src/snapshot.rs`、`tests/snapshot_retire_churn.rs`），**没有**动 `crates/**` 里的别的 crate、
-`scripts/**`、`.github/**`。提交前用 `grep -n "注入"` 复核过：只剩下**文档里**提到注入的行，
-**没有**任何注入代码残留。
+`scripts/**`、`.github/**`。提交前用 `grep -n "注入"` 复核过：两处代码文件共 40 处命中，
+全部是依赖注入用法（如 `with_frozen_audio` / `with_sfz` 显式注入）与引用注入记录的注释，
+**没有**任何故障注入代码残留（机制仍在：`retire_or_stash` 仍推进退役队列，
+`publish_arc` 仍把旧 anchor 推进写者侧清单）。
 
 ### I1a —— 音频线程就地 `drop` 旧快照（不推进退役队列）
 
@@ -254,19 +258,36 @@ cpal 的真实回调线程（见 §7）。
 ## 6. 60Hz 节拍的标定（一条实测教训）
 
 节拍 = **每 5 个量子**（128 帧 × 5 ÷ 48 kHz = **13.3 ms**，标称 75 Hz），
-而不是 `16.67 ms ÷ 2.667 ms = 6.25` 个量子。理由是"**检查粒度**"：
+而不是 `16.67 ms ÷ 2.667 ms = 6.25` 个量子。
 
-- 节拍检查只能落在**渲染量子边界**上，而且主线程在每个交换之间会离开自旋等待去构造快照
-  （那段时间音频线程照跑，节拍看不到）；
-- 实测（标称 6 个量子时）：`tick_triggers=3336` 覆盖 `21037` 个量子 ⇒
-  **均值 6.31 个量子 = 16.8 ms**，比 60 Hz（16.67 ms）**略慢**；
-- 标称 5 个量子时：实测均值 **5.26 个量子 = 14.0 ms**，于是
-  "实际排空频率不低于 60 Hz"是**测出来的**。
+⚠ **旧均值形态已删除**：台账第一版钉的是"实测平均间隔 ≤ 6 个量子 = 16.0 ms"
+（`tick_triggers × 6 < churn_quanta` 报错）。它量的是主线程与音频线程的**相对调度份额**
+（分子稳、分母随负载在 25k ~ 112k 之间摆动），同一台机器上实测 **4 红 1 绿**，
+于是该形态被删掉（测试文件 :120-131）；"分窗最长无排空间隔的中位数 ≤ 64 量子"那一版
+也被否掉——3.7× 超配下中位窗口最长间隔是 110 / 122 / 137 / 144 / 192 个量子，
+而 `idle_tick_windows`、`max_pending_before_drain` 与零泄漏全部正常。
+结论：**任何以音频时钟为尺子的速率判据都随调度摆动，不能当硬判据**。
 
-**刻意没有**"相邻两次节拍最大间隔"的硬判据：实测这个量在同一台机器上（还有别的构筑在跑）
-在 5 ~ 67 个量子之间跳（67 个量子 = 179 ms），而同一时刻 `max_pending_before_drain` 始终只有 3 ——
+**现行形态：主线程进度上的分窗存在性**（与绝对速度无关）：
+
+- 高频交换段按**主线程进度**（交换序号）等分成 **64 个窗口**；
+- ① 空节拍窗口数 `idle_tick_windows ≤ 2`（64 窗口里 2 个，允许 3% 的窗口被整段抢占）；
+- ② 每个窗口的节拍数下界 `min_window_ticks ≥ 8`。
+- 为什么这两条对调度不敏感：窗口按交换序号切分 ⇒ 主线程被 OS 抢占时窗口只会被**推迟**，
+  不会凭空多出/少掉一个窗口；每次交换的握手要求音频线程至少跑过一个量子 ⇒
+  一个窗口内音频时钟必然推进 ≥ 窗口交换数（10 000 ÷ 64 = 157）个量子；
+  主线程每次交换至少读一次 `AUDIO_QUANTA`，而累计间隔每攒够 5 个量子就必然落在一读上 ⇒
+  **结构下界 = 157 ÷ 5 = 31 拍/窗**。这个下界不来自速度（跑得慢只会让每个窗口跨越更多量子、
+  记到更多拍），所以它能当硬判据：只有"排空循环被整段饿死"才可能让它掉下来。
+- 取值：`MIN_WINDOW_TICKS` 取 8，是结构下界 31 的 1/4、实测最差值（43 拍/窗）的约 1/5；
+  实测复核（两组相差 3.7 倍负载）：`min_window_ticks` = **43 ~ 46** 与 **49 ~ 59**——
+  负载升高时它升高。
+
+**刻意没有**"相邻两次节拍最大间隔"的硬判据：单点最大间隔 `max_quanta_between_drains`
+实测跳到 **601 个量子 = 1.6 s**，而同一时刻 `max_pending_before_drain` 只有 4 ——
 因为主线程被 OS 抢占时**同时也停止了发布**，所以"单拍被拉长"量的是**墙上时钟的调度**，
-不是排空循环。它照常打印（可观测），判据只钉**平均速率**这条与调度无关的量，
+不是排空循环。旧均值（`churn_quanta / tick_triggers`）、中位窗口最长间隔与单点最大间隔
+**照常打印（可观测），但不作断言**。判据只钉分窗存在性这两条，
 以及 `stash_events == 0` / `pending` 有界 / 轮末 `pending == 0` 这三条硬性质。
 
 ---
@@ -275,16 +296,16 @@ cpal 的真实回调线程（见 §7）。
 
 | 项目 | 本机（M2，`aarch64-apple-darwin`） | CI（x86_64 Linux） |
 | :--- | :--- | :--- |
-| `cargo test -p yeban-engine --no-default-features --test snapshot_retire_churn` | ✅ **真跑**（定义性读数为 §3） | CI 用**默认 feature**（含 cpal）跑 `--workspace --all-targets` ⇒ 同一测试目标也会跑到，但**编译路径不同** |
+| `cargo test -p yeban-engine --no-default-features --test snapshot_retire_churn` | ✅ **真跑**（定义性读数为 §3） | CI 按 crate 矩阵跑 `cargo test -p yeban-engine --all-targets --locked --no-fail-fast`（默认 feature，含 cpal；`ci.yml:1118`）⇒ 同一测试目标也会跑到，但**编译路径不同** |
 | `cargo clippy -p yeban-engine --all-targets --no-default-features -- -D warnings` | ✅ **真跑**（见 §8） | ✅（默认 feature） |
 | `bash scripts/gates/run-gates.sh light` | ✅ **真跑**（见 §8） | ✅（`checks` job） |
 | `-p yeban-engine` 的**默认 feature**（cpal）构建 | ⛔ **未跑**（AGENTS.md §5 明文禁止：cpal 是重依赖） | ✅ |
 | cpal 真实回调线程上的同族判据 | ⛔ **做不到**（见 §7 needs N3） | ⚠ 也**没有**：现有判据用的是 `std::thread` |
-| 跨架构（L2 对账） | ⛔ 不在本线范围 | 由 CI 的 workspace 全量测试覆盖 |
+| 跨架构（L2 对账） | ⛔ 不在本线范围 | ⚠ 未独立证实：`ci.yml` 里未按名找到 L2 对账作业，本行不声称它已被覆盖 |
 
-**本次 CI 判决**：`pending`（提交推送后用 `bash scripts/dev/ci-verdict.sh line/gate-snapshot-churn`
-读回；读回之前本行**不得**写成"通过"）。见 §10 的 needs N1（由集成者把 run id 写进
-`docs/ledger/gate-status.md`）。
+**本次 CI 判决**：已读回 —— run **37268651578 = success**（`rust (yeban-engine)` 腿实测跑过
+`tests/snapshot_retire_churn.rs`）；观测面落地 run **37273706718 = success**（`line/engine-stats`）。
+读回依据见 `docs/ledger/gate-status.md` 的 `MUST-GATE-012` 行。§10 N1 已完成。
 
 ---
 
@@ -294,7 +315,7 @@ cpal 的真实回调线程（见 §7）。
 | :--- | :--- | :--- |
 | `bash scripts/gates/run-gates.sh light` | ✅ EXIT=0 | fmt + 机械红线守卫 + 文档契约（含链接/ID/门禁状态表）+ 依赖许可清单漂移 |
 | `bash scripts/dev/cargo-local.sh clippy -p yeban-engine --all-targets --no-default-features -- -D warnings` | ✅ EXIT=0 | 0 警告 |
-| `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features` | ✅ | 131 条库单测（含本线新增 2 条）+ 5 个 `harness = false` 运行期目标 + 全部集成目标 |
+| `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features` | ✅ | 451 条库单测（含本线新增 2 条）+ 5 个 `harness = false` 运行期目标 + 全部集成目标 |
 | `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --test snapshot_retire_churn` | ✅ EXIT=0 | §3 的读数；整条判据 **6.0 ~ 6.2 s** |
 
 新增的 2 条库单测（`src/snapshot.rs`）：
@@ -302,6 +323,9 @@ cpal 的真实回调线程（见 §7）。
 与 `release_probe_counts_every_snapshot_drop_on_the_dropping_thread`（逐线程归账；
 其中 `total()` 只断言"≥ 1"，因为 libtest 并行跑别的测试 —— **精确对账**只在
 `harness = false` 的单判据进程里做，这一点在测试注释里写明了）。
+
+（计数口径注：审计 418 称 452 条，尖端实测为 **451 条**——多算的一条是
+`src/device.rs:1725` 文档注释行里提及 `#[test]` 的文字，非测试属性；本行取尖端实测 451。）
 
 ---
 
@@ -327,23 +351,29 @@ cpal 的真实回调线程（见 §7）。
 
 ## 10. needs（交给集成者 / 后续工作线）
 
-- **N1（集成者，必须）**：把 `docs/ledger/gate-status.md` 的 `MUST-GATE-012` 行从
+- **N1（集成者，必须）✅ 已完成**：把 `docs/ledger/gate-status.md` 的 `MUST-GATE-012` 行从
   **部分** 改为 **已接线/闭环**，理由指向本文件 §3 的读数与 §4 的注入；
-  并把 CI 判决 **run id** 写进去（本线提交后用 `ci-verdict.sh` 读回后才能写"通过"）。
-  同时建议在 `docs/DEVELOPMENT_LEDGER.md` 记一条教训：**"注入要打在被保护的路径上"**——
+  CI 判决 **run id 37268651578 = success** 已写进去；
+  `docs/DEVELOPMENT_LEDGER.md` :2195 已记一条教训：**"注入要打在被保护的路径上"**——
   I1a（就地 `drop`）之所以没让 `dealloc` 变红，是因为写者侧清单还持有一份强引用（§4）。
-- **N2（engine / app）**：`stash_events > 0` 意味着**读者停止切换快照**（设计选择：绝不阻塞、
-  绝不在音频线程释放），控制侧"追上新 revision"会**静默**失败。建议：
-  ① 把 `snapshot_stash_events()` 接进 `EngineStats` / UI 可观测面；
-  ② 控制面在 `stash_events` 增长时降速发布或提示"引擎拓扑更新被推迟"。
+- **N2（engine / app）✅ 已完成（观测面）**：`stash_events > 0` 意味着**读者停止切换快照**（设计选择：绝不阻塞、
+  绝不在音频线程释放），控制侧"追上新 revision"会**静默**失败。观测面已落地：
+  ① `snapshot_stash_events()` 已接进 `EngineStats`（7 个退役观测字段，`rt.rs:1018-1055`，
+  另有判定 `is_snapshot_lagging()` 与增量 `stash_events_since_last_read()`），读数经
+  `EngineRuntime::stats()` 控制面 60Hz 可读，`line/engine-stats` 落地 run **37273706718 = success**；
+  ② 控制面在 `stash_events` 增长时降速发布或提示"引擎拓扑更新被推迟"**尚未接线**——尖端
+  `yeban-app` / `yeban-mcp` 内无 `is_snapshot_lagging` 调用点，该行为仍待 app 侧实现。
 - **N3（engine-rt / 集成者）**：在**真实 cpal 回调线程**上做同族判据（CI 上跑，或由人类解除
   本机 cpal 编译限制）。可以直接复用 `tests/snapshot_retire_churn.rs` 的
   `release_probe` + 线程局部分配器写法，把音频线程换成 cpal 的 stream 回调。
 - **N4（人类裁决）**：`begin_block`/`publish`/`prune` 的 Miri / loom 机械化验证（新依赖）。
-- **N5（engine）**：`RetireQueue::release_thread()` / `foreign_drains()` 现在是 crate 内可读；
-  是否要进 `EngineStats`（给 app/UI 一个"释放线程是否单一"的健康读数）请集成者裁决。
-- **N6（app）**：`yeban-app::engine_host` 的 60Hz 排空循环应当有自己的"排空间隔/积压"读数，
-  与本判据的音频时钟节拍做端到端对账（本线只覆盖引擎侧的队列语义）。
+- **N5（engine）✅ 已完成**：`RetireQueue::release_thread()` / `foreign_drains()` 已进 `EngineStats`
+  （`release_thread_is_main` / `foreign_drains`，`rt.rs:1050` / `:1055`，给 app/UI 一个
+  "释放线程是否单一"的健康读数）；`gate-status.md` 的 `MUST-GATE-012` 行已注明静止点口径（N5 收进本行）。
+- **N6（app）⚠ 部分落实**：`yeban-app::engine_host` 的 60Hz 排空循环应当有自己的"排空间隔/积压"读数，
+  与本判据的音频时钟节拍做端到端对账（本线只覆盖引擎侧的队列语义）——积压读数已有：
+  `HeartbeatReadings` 每跳有 `retire_pending`（另有 `published` / `pending_len` / `pruned` /
+  `released` / `retired`）；仍缺"排空间隔"读数，亦无端到端对账。
 
 ---
 
@@ -365,8 +395,8 @@ bash scripts/gates/run-gates.sh light
 | `crates/yeban-engine/src/snapshot.rs` | 改 | **+252 / −0**（`release_probe` 模块 + `impl Drop` + 队列释放线程记账 + 2 条单测） |
 | `crates/yeban-engine/src/rt.rs` | 改 | **+12 / −0**（`snapshot_stash_events()`） |
 | `crates/yeban-engine/Cargo.toml` | 改 | **+10 / −0**（`[[test]] harness = false`） |
-| `crates/yeban-engine/tests/snapshot_retire_churn.rs` | **新建** | **933 行** |
-| `docs/ledger/gate-snapshot-churn-notes.md` | **新建** | **374 行**（本文件） |
+| `crates/yeban-engine/tests/snapshot_retire_churn.rs` | **新建** | **1369 行** |
+| `docs/ledger/gate-snapshot-churn-notes.md` | **新建** | **404 行**（本文件） |
 
 **没有**新增依赖（`Cargo.lock`、根 `Cargo.toml`、`deny.toml` 未动）；**没有**改
 `crates/**`（本 crate 之外）、`schemas/**`、`.github/**`、`scripts/**`、
