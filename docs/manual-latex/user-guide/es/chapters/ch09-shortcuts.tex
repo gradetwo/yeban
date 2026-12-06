@@ -84,7 +84,7 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
 \subsection{Consola inferior y paneles}
 
 \begin{description}
-  \item[P / F7] Piano Roll; X / F8 consola del mezclador; D / F9 rack de dispositivos (D abre la consola y cambia al rack; F9 solo cambia de pestaña); F3 pila de dispositivos de la consola.
+  \item[P / F7] Piano Roll (P solo cambia de pestaña; F7 abre la consola y cambia al Piano Roll); X / F8 consola del mezclador; D / F9 rack de dispositivos (D abre la consola y cambia al rack; F9 solo cambia de pestaña); F3 pila de dispositivos de la consola.
   \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9).
   \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room; tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
@@ -107,15 +107,15 @@ El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no es
   \item \texttt{]} Audición de la rama de propuesta de IA
 \end{description}
 
-El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.01); durante la cuenta atrás de grabación muestra «预备» (preparado); esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock).
+El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.01); durante la cuenta atrás de grabación sigue mostrando números de compás.pulso.tick; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
-\subsection{Teclas comunes (35)}
+\subsection{Teclas comunes (37)}
 
 La tabla complementa las teclas ya citadas en este capítulo; la lista completa está en la referencia in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{35 teclas comunes añadidas a este capítulo}\label{tab:ch09-common-35}\\
+\caption{37 teclas comunes añadidas a este capítulo}\label{tab:ch09-common-35}\\
 \toprule
 Tecla & Acción \\
 \midrule
@@ -158,7 +158,6 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+K} & Abrir la paleta de comandos \\
 \texttt{Alt+1} & Cambiar a la vista Session \\
 \texttt{Alt+2} & Cambiar a la vista de arreglo \\
-\texttt{Cmd/Ctrl+Alt+D} & Activar/desactivar la cuenta previa (count-in) \\
 \texttt{Cmd/Ctrl+M} & Silenciar el clip seleccionado \\
 \texttt{M} & Silenciar la pista seleccionada \\
 \texttt{S} & Poner en solo la pista seleccionada \\
@@ -194,11 +193,11 @@ En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Gua
 
 Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo.
 
-La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37061-37067}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
+La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 
 \section{Mapa de temas de ayuda}
 
-\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] conmutan el mismo interruptor; volver a pulsarlas regresa a la línea principal. La propuesta predeterminada es el último estado guardado. Significado de los avisos: «sin propuesta» indica que no hay rama de comparación; «igual al estado guardado» indica que el lado de la propuesta no presenta diferencias audibles; «aún no hay punto de guardado» indica que primero debe guardar el proyecto.
+\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] conmutan el mismo interruptor; volver a pulsarlas regresa a la línea principal. La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
 
 \begin{table}[htbp]
 \centering

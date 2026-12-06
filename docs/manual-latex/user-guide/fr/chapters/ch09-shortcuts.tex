@@ -73,7 +73,7 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, Scro
 \subsection{Console inférieure et panneaux}
 
 \begin{description}
-  \item[P / F7] Piano roll ; X / F8 Console de mixage ; D / F9 rack d’appareils (D ouvre la console et bascule sur le rack ; F9 ne fait que changer d’onglet et ne rouvre pas une console fermée); F3 pile de périphériques de la console.
+  \item[P / F7] Piano roll (P ne fait que changer d'onglet ; F7 ouvre la console et bascule sur le piano roll) ; X / F8 Console de mixage ; D / F9 rack d’appareils (D ouvre la console et bascule sur le rack ; F9 ne fait que changer d’onglet et ne rouvre pas une console fermée); F3 pile de périphériques de la console.
   \item[Alt+S / Shift+Tab] Alt+S : pile de périphériques (même action que F3) ; Maj+Tab : rack de périphériques (même action que F9).
   \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room ; touche directe de la couche interface, pas une entrée du tableau des stratégies).
   \item[I] Afficher / masquer l'inspecteur de gauche.
@@ -88,7 +88,7 @@ Le champ de recherche de la colonne de gauche ne fait que filtrer l'affichage, s
 
 \begin{description}
   \item[R] Enregistrement en marche / arrêt.
-Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.01) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
+Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.01) ; pendant le compte à rebours d'enregistrement, il continue d'afficher des chiffres mesure.temps.tick ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
 
   \item[Cmd/Ctrl+Shift+H] Machine à remonter le temps.
   \item[Esc] Fermer la palette de commandes / la vue des zones actives.
@@ -179,11 +179,11 @@ En saisie de texte sans composition IME, Cmd/Ctrl+Shift+S déclenche encore « E
 
 À côté du bouton de métronome dans la barre de transport se trouve un sélecteur à trois parties : \texttt{$-$} à gauche, la valeur au centre, \texttt{$+$} à droite (ids d'accessibilité \texttt{transport-metronome-volume} avec \texttt{-down} / \texttt{-readout}). La valeur va de \textbf{0--100} (pour cent) avec \textbf{100} par défaut ; chaque appui bouge de $\pm$5 et l'hôte borne à nouveau les valeurs hors plage. Le volume n'est qu'un champ du projet (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}) ; les changements passent par le même point de construction \texttt{Op::SetTransportConfig}, donc ils sont \textbf{annulables et enregistrés avec le projet}. Il ne change pas de moteur et n'arrête pas le transport : l'instantané du moteur multiplie le pourcentage dans le plan du métronome.
 
-Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37061-37067} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
+Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
 
 \section{Cartographie des sujets d'aide}
 
-\paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] actionnent le même interrupteur ; appuyer à nouveau revient à la ligne principale. La proposition par défaut est le dernier état enregistré. Sens des messages : « aucune proposition » signifie qu'il n'y a pas de branche de comparaison ; « identique à l'état enregistré » signifie que le côté proposition n'apporte aucune différence audible ; « aucun point de sauvegarde » signifie qu'il faut d'abord enregistrer le projet.
+\paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] actionnent le même interrupteur ; appuyer à nouveau revient à la ligne principale. La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».
 
 \begin{table}[htbp]
 \centering

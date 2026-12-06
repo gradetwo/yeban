@@ -82,7 +82,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \subsection{下部コンソールとパネル}
 
 \begin{description}
-  \item[P / F7] ピアノロール；X / F8 ミキサーコンソール；D / F9 デバイスラック（D はコンソールを開いてラックに切り替え、F9 はタブだけを切り替える）；F3 コンソール・デバイススタック。
+  \item[P / F7] ピアノロール（P はタブだけを切り替え、F7 はコンソールを開いてピアノロールに切り替える）；X / F8 ミキサーコンソール；D / F9 デバイスラック（D はコンソールを開いてラックに切り替え、F9 はタブだけを切り替える）；F3 コンソール・デバイススタック。
   \item[Alt+S / Shift+Tab] Alt+S デバイススタック（F3 と同じ）；Shift+Tab デバイスラック（F9 と同じ）。
   \item[F4] 右側のモニタリングコンソール（Control Room）を表示／非表示（界面層直達キー、ポリシー表の項目ではない）。
   \item[I] 左インスペクターの表示切替。
@@ -105,15 +105,15 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item \texttt{]} AI 提案ブランチをブラインド試聴
 \end{description}
 
-タイムコードは読み取り専用表示で、小節.拍.ティック形式（例：003.02.01）です。録音カウントダウン中は「预备」（準備中）と表示されます。本バージョンには外部タイムコード同期（MTC/SMPTE/Ableton Link/MIDI Clock）はありません。
+タイムコードは読み取り専用表示で、小節.拍.ティック形式（例：003.02.01）です。録音カウントダウン中も小節.拍.ティックの数字が表示されます。本バージョンには外部タイムコード同期（MTC/SMPTE/Ableton Link/MIDI Clock）はありません。
 
 \clearpage
-\subsection{よく使うキー（35）}
+\subsection{よく使うキー（37）}
 
 本表はこの章で既に説明したキーを補うものです。完全な一覧はアプリ内リファレンスを参照してください。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{この章に追加した常用 35 キー}\label{tab:ch09-common-35}\\
+\caption{この章に追加した常用 37 キー}\label{tab:ch09-common-35}\\
 \toprule
 キー & 動作 \\
 \midrule
@@ -156,7 +156,6 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \texttt{Cmd/Ctrl+K} & コマンドパレットを開く \\
 \texttt{Alt+1} & セッション表示に切り替え \\
 \texttt{Alt+2} & アレンジ表示に切り替え \\
-\texttt{Cmd/Ctrl+Alt+D} & カウントイン（プリカウント）のオン／オフ \\
 \texttt{Cmd/Ctrl+M} & 選択中のクリップをミュートする \\
 \texttt{M} & 選択中のトラックをミュートする。 \\
 \texttt{S} & 選択中のトラックをソロにする。 \\
@@ -191,11 +190,11 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 
 トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{project.rs:424-432}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
 
-カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:37061-37067}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
+カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:37502-37508}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
 
 \section{ヘルプトピック対応表}
 
-\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は同じスイッチを切り替えます。もう一度押すとメインラインに戻ります。既定の提案は最後に保存した状態です。メッセージの意味：「提案なし」は比較ブランチがないこと、「保存状態と同じ」は提案側に聴覚的な差がないこと、「保存点がまだない」は先にプロジェクトを保存する必要があることを示します。
+\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は同じスイッチを切り替えます。もう一度押すとメインラインに戻ります。既定の提案は最後に保存した状態です。メッセージ原文（Toast 逐語、中国語）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 
 \begin{table}[htbp]
 \centering

@@ -70,7 +70,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \subsection{底部控制台与面板}
 
 \begin{description}
-  \item[P / F7] 钢琴卷帘；X / F8 混音控制台；D / F9 设备机架（D 会打开控制台并切到设备机架，F9 只切页签，不重开已关闭的控制台）；F3 控制台设备堆叠。
+  \item[P / F7] 钢琴卷帘（P 只切页签，F7 打开控制台并切到钢琴卷帘）；X / F8 混音控制台；D / F9 设备机架（D 会打开控制台并切到设备机架，F9 只切页签，不重开已关闭的控制台）；F3 控制台设备堆叠。
   \item[Alt+S / Shift+Tab] Alt+S 设备堆叠（与 F3 同动作）；Shift+Tab 设备机架（与 F9 同动作）。
   \item[F4] 显隐右侧监听控制室（Control Room；界面层直达键，不在策略表内）。
   \item[I] 显隐左侧检查器。
@@ -85,7 +85,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \begin{description}
   \item[R] 录制开 / 关。
-时间码为只读显示，格式为小节.拍.分拍（如 003.02.01）；录音倒计时期间显示「预备」；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link/MIDI Clock）。
+时间码为只读显示，格式为小节.拍.分拍（如 003.02.01）；录音倒计时期间仍显示小节.拍.分拍数字；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link/MIDI Clock）。
 
   \item[Cmd/Ctrl+Shift+H] 时光机。
   \item[Esc] 关闭命令面板 / 热区透视。
@@ -174,11 +174,11 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs:424-432}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。
 
-预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs:37061-37067} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
+预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs:37502-37508} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
 
 \section{帮助主题映射}
 
-\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是同一个开关，再按一次回到主线。默认提案为上次保存的状态。提示含义：「没有提案」表示没有对比分支；「与保存状态相同」表示提案侧没有可听差异；「还没有保存点」表示需要先保存工程。
+\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是同一个开关，再按一次回到主线。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 
 \begin{table}[htbp]
 \centering
