@@ -18,8 +18,17 @@
 
 出处：`crates/yeban-mcp/src/domain/sfz.rs::resolve_sample_path`；
 app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`。
+路径安全判定统一收口在共享函数 `crates/yeban-sfz/src/instrument.rs::resolve_sample_under_roots`
+（:2060），库根由同文件的 `library_root_for_sfz`（:1874）算出；两处 wrapper 先算基准
+（SFZ 父目录、库根）并归一分隔符，再把安全判定交给该共享函数。
 
-1. **解析顺序**：先归一路径分隔符，再判绝对／相对（见规则 2、3）。
+1. **解析顺序**：先归一路径分隔符，再判绝对／相对（见规则 2、3），再过共享沙箱函数
+   `crates/yeban-sfz/src/instrument.rs::resolve_sample_under_roots`（:2060）的三步：① 盘符检查
+   （`C:/…` → `SampleAbsolutePath`，`C:foo` → `SampleEscape`，:2080-2089）；② 词法沙箱检查
+   （把 `..` 归一后仍须落在库根内，否则 `SampleEscape`，不存在的绝对路径报
+   `SampleAbsolutePath`，:2110-2123）；③ 规范化复核（`canonicalize` 后仍须落在库根内，缺文件时
+   复核最近已存在祖先，符号链接逃逸亦报 `SampleEscape`，:2125-2156）。库根由同文件的
+   `library_root_for_sfz`（:1874）算出。绝对路径在此步只判是否落在库根内，不拼 SFZ 目录（见规则 3）。
 2. **`\` 是路径分隔符，不是转义**。SFZ 的 `opcode=value` 值里没有转义语法：
    解析器只去掉一层成对双引号（`crates/yeban-sfz/src/parser.rs::unquote`），其余字节原样进
    `Region::sample`。因此 `sample=arco\c4.wav` 里的 `\` 按 `/` 处理
@@ -30,7 +39,11 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
    这类盘符相对路径不在此列）；UNC `\\server\share\x` 归一后以 `/` 开头，同样原样。
    绝对路径**不拼** SFZ 目录。
 4. **相对路径相对 SFZ 文件所在目录**（SFZ 惯例）：`sfz_path.parent().join(sample)`；
-   SFZ 路径没有父目录时退回原样相对路径。
+   SFZ 路径没有父目录时退回原样相对路径。拼出的候选还要过库根约束：库根由
+   `library_root_for_sfz`（`crates/yeban-sfz/src/instrument.rs:1874-1895`）提升到最近
+   `Programs/` 祖先的父目录（没有 `Programs` 祖先时即 SFZ 父目录），词法归一后落在
+   库根外的候选一律拒绝（`resolve_sample_under_roots`，同文件 :2110-2123）。库内 `..`
+   是例外：`../Samples/…` 这类在库根内消解的相对路径照常用，不算逃逸。
 5. **`default_path` 在路径解析之前拼**：播放／读取用的是 `Region::sample_path()`
    （`crates/yeban-sfz/src/instrument.rs::sample_path`）——把 `<control> default_path=`
    前缀拼到 `sample` 前面（前缀末尾没有 `/` 时补一个）；`sample` 以 `/` 开头时不拼；
@@ -59,7 +72,8 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
    `IncludeEmptyPath`；含 NUL ⇒ `IncludeInvalidPath`；Windows 盘符绝对路径与
    `/` 开头的绝对路径 ⇒ `IncludeAbsolutePath`；先把 `\` 归一成 `/`，任一路径组件
    是 `..` ⇒ `IncludeEscape`；扩展名只认 `.sfz` / `.sfzh` / `.txt`（大小写不敏感），
-   其余 ⇒ `IncludeUnsupportedExtension`。全部错误都带行号与路径，响亮失败。
+   其余 ⇒ `IncludeUnsupportedExtension`。除空路径（`IncludeEmptyPath`，只有行号，
+   `crates/yeban-sfz/src/error.rs:70-73`）外，全部错误都带行号与路径，响亮失败。
 9. **规范化检查**（`canonical_at`）：候选路径 `fs::canonicalize` 后仍必须位于
    沙箱根之内（这条同时挡住**符号链接逃逸**）⇒ 越界是 `IncludeEscape`；
    目标不存在 ⇒ `IncludeNotFound`；不是文件 ⇒ `IncludeNotAFile`。
@@ -67,10 +81,11 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
    （`EntryDirectory` / `ProgramsDirectory`）；装载报告据此打印
    `include 回退：… 命中 /abs/path（Programs 基准）`。
 10. **两档错误口径**：`IncludeResolver::resolve` 是**严格档**——缺失的 include 就是
-    错误；`resolve_lossy` / `resolve_text_lossy` 是**容错档**——两个候选都不存在、
+    错误；`resolve_lossy` / `resolve_text_lossy` 是**容错档**——全部候选都不存在、
     glob 无匹配只记一条 `IncludeIssue`（`NotFound` / `NoMatch`）并继续展开其余部分；
-    每条 `IncludeIssue` 的 `tried` 带**两个候选的绝对路径**，`Display` 把请求路径与
-    两个候选一并写出。成环（`IncludeCycle`）、超深度（`IncludeDepthExceeded`）、
+    每条 `IncludeIssue` 的 `tried` 带**全部已试候选的绝对路径**（`crates/yeban-sfz/src/parser.rs:2727` 的
+    `candidate_paths`，由 `candidate_roots` :2718 生成）：有 `Programs/` 回退时两个候选，无回退时只有
+    入口目录一个候选；`Display` 把请求路径与已试候选一并写出。成环（`IncludeCycle`）、超深度（`IncludeDepthExceeded`）、
     超文件数、非 UTF-8、沙箱逃逸仍然是错误。**装载路径走容错档**（MCP 侧经
     `resolve_include_sources`，缺失项逐条进装载回执的 `includeIssues`
     数组与 `includeIssueCount` 计数，不让整台乐器因一条坏 include 不可加载）。
@@ -143,6 +158,12 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
       （`sample_roots::library_root`）＋ 剥掉 `assets/samples/` 前缀后的相对路径
       （与 app 及下载脚本 `--dest` 同一条规则）；③ 仓库根
       （`sample_roots::repo_root`）＋ 原串；④ 原串本身（相对进程 cwd）。
+    app 变体口径差（`crates/yeban-app/src/sfz_load.rs::resolve_sampler_path` :2382，与本规则
+    同为四档候选）：绝对路径 app 原样返回、不查存在性（缺文件由后续 `Read` 错误兜住），MCP 侧
+    先 `is_file` 判一次、失败即报 `samplerUnreadable`；cwd 档 app 的候选是 `cwd.join(raw)`（绝对），
+    MCP 侧把原样相对路径作为候选与返回值；二者解析到同一个文件。app 侧相对路径另先做历史
+    demo 路径精确重定向（`legacy_sfz_redirect`，sfz_load.rs:2390-2392）。两处口径差已在
+    `crates/yeban-mcp/src/domain/render.rs:7076-7083` 如实登记。
 20. **绑定串的存入改写**：经 `yeban_edit_notes` 的 `setTrackSampler` 绑定时，
     落在采样库根之下的绝对路径会被改写成 `assets/samples/` ＋ 库根下相对部分
     存入工程（换机器仍可经规则 19 的第②档解析回原文件）；其余形式原样留痕，
