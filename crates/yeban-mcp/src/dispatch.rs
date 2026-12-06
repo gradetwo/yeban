@@ -50,9 +50,12 @@
 //! 语义由调用方再次携带同一 key 保证）。主存储仍是 `BTreeMap`，快照字典序不变。
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
+use crate::dispatch_timing::{DispatchTiming, TimingPersistError, ToolTimingRow, args_summary};
 use crate::domain::{self, Domain};
 use crate::jsonrpc::{self, ErrorObject, Id, Request, Response};
 use crate::security::{
@@ -204,6 +207,14 @@ pub struct Dispatcher {
     idempotency_evicted: u64,
     handled: u64,
     replayed: u64,
+    /// 逐工具分发计时总账（T-FIX-2006632：只记耗时，不改行为）。
+    timing: DispatchTiming,
+    /// 进入 [`Self::handle`] 的请求数（`handle_line` 的鉴权/解析失败不计入）。
+    dispatch_calls: u64,
+    /// 进入 [`Self::handle`] 的请求累计分发耗时。
+    dispatch_total: Duration,
+    /// 进入 [`Self::handle`] 的请求最大单次分发耗时。
+    dispatch_max: Duration,
     domain: Domain,
 }
 
@@ -221,6 +232,10 @@ impl Dispatcher {
             idempotency_evicted: 0,
             handled: 0,
             replayed: 0,
+            timing: DispatchTiming::new(),
+            dispatch_calls: 0,
+            dispatch_total: Duration::ZERO,
+            dispatch_max: Duration::ZERO,
             domain: Domain::new(),
         }
     }
@@ -265,6 +280,57 @@ impl Dispatcher {
     #[must_use]
     pub const fn replayed(&self) -> u64 {
         self.replayed
+    }
+
+    /// 逐工具分发计时总账（只读）。
+    #[must_use]
+    pub const fn timing(&self) -> &DispatchTiming {
+        &self.timing
+    }
+
+    /// 全部台账行（按工具名字典序）。
+    #[must_use]
+    pub fn timing_snapshot(&self) -> Vec<ToolTimingRow> {
+        self.timing.snapshot()
+    }
+
+    /// 进入 [`Self::handle`] 的请求数。
+    #[must_use]
+    pub const fn dispatch_calls(&self) -> u64 {
+        self.dispatch_calls
+    }
+
+    /// 进入 [`Self::handle`] 的请求累计分发耗时。
+    #[must_use]
+    pub const fn dispatch_total(&self) -> Duration {
+        self.dispatch_total
+    }
+
+    /// 进入 [`Self::handle`] 的请求最大单次分发耗时。
+    #[must_use]
+    pub const fn dispatch_max(&self) -> Duration {
+        self.dispatch_max
+    }
+
+    /// 把计时统计随会话落盘到 `~/.yeban/dispatch-timing.json`。
+    ///
+    /// 无样本时不写盘，返回 `Ok(None)`；写盘成功返回 `Ok(Some(path))`。
+    /// 落盘失败返回错误（调用方须响亮处理，不得静默丢弃统计）。
+    ///
+    /// # Errors
+    ///
+    /// 会话目录解析不到，或序列化/写盘失败。
+    pub fn persist_timing_stats(&self) -> Result<Option<PathBuf>, TimingPersistError> {
+        if self.timing.total_calls() == 0 {
+            return Ok(None);
+        }
+        let Some(path) = crate::dispatch_timing::default_stats_path() else {
+            return Err(TimingPersistError::Format(
+                "无法解析会话目录，计时统计未落盘".to_owned(),
+            ));
+        };
+        self.timing.save(&path)?;
+        Ok(Some(path))
     }
 
     /// 幂等缓存里的键（`<工具名>:<idempotencyKey>`，见 [`scoped_idempotency_key`]），
@@ -357,6 +423,21 @@ impl Dispatcher {
         authorization: Option<&str>,
         request: &Request,
     ) -> Outcome {
+        // T-FIX-2006632：dispatch 调用路径统一计时（请求进入分发到响应组装为止；
+        // 传输层把响应行写出到 stdio/HTTP 的时间在库外，不计入）。
+        let started = Instant::now();
+        let outcome = self.handle_inner(channel, authorization, request);
+        self.note_dispatch_elapsed(started.elapsed());
+        outcome
+    }
+
+    /// [`Self::handle`] 的管线本体（计时包装在外层）。
+    fn handle_inner(
+        &mut self,
+        channel: Channel,
+        authorization: Option<&str>,
+        request: &Request,
+    ) -> Outcome {
         self.handled += 1;
         let context =
             AuthContext::from_headers(channel, authorization, self.granted.clone(), self.mode);
@@ -373,6 +454,13 @@ impl Dispatcher {
             http_status,
             response: Some(response),
         }
+    }
+
+    /// 记一次分发耗时（整体计数，不按工具拆分；逐工具样本见 [`Self::timing`]）。
+    fn note_dispatch_elapsed(&mut self, elapsed: Duration) {
+        self.dispatch_calls += 1;
+        self.dispatch_total += elapsed;
+        self.dispatch_max = self.dispatch_max.max(elapsed);
     }
 
     /// 处理一行 JSON 文本（stdio 与 HTTP body 共用的入口）。
@@ -549,6 +637,28 @@ impl Dispatcher {
                 return (http_status_for(&error), Err(error));
             }
         };
+        // T-FIX-2006632：工具可归属的分发路径统一计时（scope 检查 → 执行 →
+        // 响应组装）；鉴权/解析失败无工具可归属，计入整体分发计数，不进逐工具样本。
+        let started = Instant::now();
+        let outcome = self.evaluate_tool_call_inner(context, request, &call);
+        if let Some(event) = self.timing.record(
+            call.tool.name,
+            call.tool.category,
+            started.elapsed(),
+            args_summary(request.params.as_ref()),
+        ) {
+            eprintln!("{}", event.loud_line());
+        }
+        outcome
+    }
+
+    /// `tools/call` 管线的第 4–7 步（scope 检查 → dryRun 短路 → 幂等去重 → 执行）。
+    fn evaluate_tool_call_inner(
+        &mut self,
+        context: &AuthContext<'_>,
+        request: &Request,
+        call: &ToolCall,
+    ) -> (u16, Result<Value, ErrorObject>) {
         // 4. scope 检查 (authorize 会先做 ui:inject 的生产硬禁)。
         if let Err(denial) = authorize(&self.expected_token, context, call.tool.scope) {
             return denied(&denial);
@@ -558,17 +668,17 @@ impl Dispatcher {
         // `domain::preview` 拿到的是 `&Domain`（共享引用）—— "dryRun 不改状态"
         // 因此是借用检查器保证的, 不靠自觉。运行期判据在 `tests/tools_e2e.rs`。
         if call.is_dry_run() {
-            return match dry_run_result(&self.domain, &call) {
+            return match dry_run_result(&self.domain, call) {
                 Ok(result) => (
                     200,
                     Ok(wrap_mcp_call_result(
-                        crate::recovery::enrich_tool_value(result, &call, &self.domain),
+                        crate::recovery::enrich_tool_value(result, call, &self.domain),
                         call.tool.name,
                     )),
                 ),
                 Err(error) => (
                     http_status_for(&error),
-                    Err(crate::recovery::enrich_impl_error(error, &call)),
+                    Err(crate::recovery::enrich_impl_error(error, call)),
                 ),
             };
         }
@@ -576,7 +686,7 @@ impl Dispatcher {
         //    键**带工具名**（[`scoped_idempotency_key`]）：只按调用方给的 key 去重，
         //    会让两个不同工具用同一个 key 时互相命中 —— 第二个工具**不执行**却收到
         //    第一个工具的结果。
-        if let Some(key) = scoped_idempotency_key(&call)
+        if let Some(key) = scoped_idempotency_key(call)
             && let Some(cached) = self.idempotency.get(&key)
         {
             self.replayed += 1;
@@ -592,18 +702,18 @@ impl Dispatcher {
         // 在**这里**做，而不是在管线出口：幂等缓存存的是本步的产物，重放时
         // 原样嵌回 `response.result` 并被判据要求与首次**逐字节相同**——
         // 出口处再包会让首次（已包）与重放内层（未包）对不上。
-        let payload = match domain::execute(&mut self.domain, &call) {
+        let payload = match domain::execute(&mut self.domain, call) {
             Ok(value) => Ok(wrap_mcp_call_result(
-                crate::recovery::enrich_tool_value(value, &call, &self.domain),
+                crate::recovery::enrich_tool_value(value, call, &self.domain),
                 call.tool.name,
             )),
-            Err(error) => Err(crate::recovery::enrich_impl_error(error, &call)),
+            Err(error) => Err(crate::recovery::enrich_impl_error(error, call)),
         };
         let status = match &payload {
             Ok(_) => 200,
             Err(error) => http_status_for(error),
         };
-        if let Some(key) = scoped_idempotency_key(&call) {
+        if let Some(key) = scoped_idempotency_key(call) {
             let response = match &payload {
                 Ok(result) => Response::success(request.response_id(), result.clone()),
                 Err(error) => Response::failure(request.response_id(), error.clone()),
@@ -2398,6 +2508,39 @@ mod tests {
             dispatcher.idempotency_keys(),
             vec!["a", "c", "d"],
             "被命中的 a 必须存活，淘汰没被用的 b"
+        );
+    }
+
+    /// T-FIX-2006632：一次 `tools/call` 在分发层记一个逐工具样本；
+    /// `tools/list` 不产生工具行；整体分发计数同步 +1。
+    #[test]
+    fn dispatch_records_tool_timing() {
+        let mut dispatcher = dispatcher();
+        let auth = bearer(&dispatcher);
+        let request =
+            Request::parse(&call("yeban_list_presets", serde_json::json!({}))).expect("解析");
+        let outcome = dispatcher.handle(Channel::Http, Some(&auth), &request);
+        assert_eq!(outcome.http_status, 200);
+        assert_eq!(dispatcher.dispatch_calls(), 1);
+        let rows = dispatcher.timing_snapshot();
+        assert_eq!(rows.len(), 1, "一次 tools/call 只记一行台账");
+        let row = &rows[0];
+        assert_eq!(row.tool, "yeban_list_presets");
+        assert_eq!(row.category, "query");
+        assert_eq!(row.n, 1);
+        assert_eq!(row.p50_ms, row.p95_ms);
+        assert_eq!(row.p95_ms, row.p99_ms);
+        assert_eq!(row.p99_ms, row.max_ms);
+        assert!(row.max_ms >= 0.0);
+        let list =
+            Request::parse(r#"{"jsonrpc":"2.0","id":9,"method":"tools/list"}"#).expect("解析");
+        let outcome = dispatcher.handle(Channel::Http, Some(&auth), &list);
+        assert_eq!(outcome.http_status, 200);
+        assert_eq!(dispatcher.dispatch_calls(), 2);
+        assert_eq!(
+            dispatcher.timing_snapshot().len(),
+            1,
+            "tools/list 不产生工具行"
         );
     }
 }

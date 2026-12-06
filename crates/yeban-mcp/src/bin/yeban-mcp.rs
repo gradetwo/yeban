@@ -32,6 +32,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use yeban_mcp::dispatch::Dispatcher;
+use yeban_mcp::dispatch_timing::ledger_line;
 use yeban_mcp::security::{BearerToken, RunMode, ScopeSet, TokenFile};
 use yeban_mcp::transport::{self, HttpStartup};
 
@@ -236,6 +237,32 @@ fn execute(config: &Config) -> Result<(), Failure> {
                 mode.as_str(),
                 token_file.path().display()
             );
+            // T-FIX-2006632：统计随会话落盘（stdio 批处理结束时写一次；
+            // 无调用不写盘；落盘失败响亮报错但不改变批处理退出码——
+            // 统计丢失不是批处理失败，但绝不能静默）。
+            match dispatcher.persist_timing_stats() {
+                Ok(Some(path)) => {
+                    let timing = dispatcher.timing();
+                    eprintln!(
+                        "yeban-mcp: dispatch timing: {} calls, {} tools, {} over-budget, persisted to {}",
+                        timing.total_calls(),
+                        dispatcher.timing_snapshot().len(),
+                        timing.over_budget_events(),
+                        path.display(),
+                    );
+                    for row in dispatcher.timing_snapshot() {
+                        if row.verdict == "over" {
+                            eprintln!("{}", ledger_line(&row));
+                        }
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!(
+                        "yeban-mcp: dispatch timing persist FAILED: {error}（统计仅留内存，未落盘）"
+                    );
+                }
+            }
             Ok(())
         }
     }

@@ -134,6 +134,7 @@
 #![deny(unsafe_code)]
 
 pub mod dispatch;
+pub mod dispatch_timing;
 pub mod domain;
 pub mod effect_params;
 pub mod jsonrpc;
@@ -150,6 +151,7 @@ pub mod transport;
 pub mod undo_session;
 
 pub use dispatch::{Dispatcher, Outcome};
+pub use dispatch_timing::{DispatchTiming, ToolCategory};
 pub use domain::Domain;
 pub use jsonrpc::{Request, Response};
 pub use security::{AuthContext, BearerToken, RunMode, Scope, ScopeSet, TokenFile};
