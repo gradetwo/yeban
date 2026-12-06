@@ -815,6 +815,8 @@ export component TransportHeaderBar inherits Rectangle {
     //    根 → 走带栏单向（app.slint 绑 `root.cycle-range-readout`）；唯一写者是
     //    宿主的「按选区设循环」落点，栏内只读展示（语言无关的纯数字）。
     in property <string> cycle-range-readout: "—";
+    // T-FIX-2006392：读数盒宽（宿按字形长度算，保证五位 tick 不裁字）。
+    in property <length> cycle-range-readout-width: 48px;
     in-out property <int> bpm-val: 124;
     in-out property <string> bpm-display: "124.00";
     // ⭐ T-FIX-2001986：顶栏 BPM 编辑态。唯一写者 = 本组件（点击读数置 true，
@@ -1697,6 +1699,10 @@ export component TransportHeaderBar inherits Rectangle {
                     // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
                     //    与时间码读数同款：只读文本节点（⛔ 不是可点键），屏读器读成文本。
                     Rectangle {
+                        // T-FIX-2006392：旧宽度只有 `min-width: 48px`，五位 tick 的
+                        // “480 - 4320” 在窄档被裁成“480 - 4”。宽度改由宿按文本长度
+                        // 写入 `cycle-range-readout-width`，读数与 `accessible-value` 同源同长。
+                        min-width: root.cycle-range-readout-width;
                         height: 24px;
                         accessible-role: text;
                         accessible-id: "transport-loop-range-readout";
@@ -1705,9 +1711,8 @@ export component TransportHeaderBar inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             spacing: 0px;
-                            Text {
+                            loop_range_text := Text {
                                 text: root.cycle-range-readout;
-                                min-width: 48px;
                                 horizontal-alignment: left;
                                 font-family: Tokens.font-mono;
                                 font-size: 12px;

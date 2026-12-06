@@ -114,6 +114,12 @@ export component ArrangementViewport inherits Rectangle {
     }
     in-out property <length> cycle-start-px: 0px;
     in-out property <length> cycle-end-px: 0px;
+    // T-FIX-2006392：循环带起点/终点的拖动手势。视图只报「哪一端 + 指针绝对 x」，
+    // 像素→tick、夹紧与持久化全部在宿主（⛔ 界面不自己改 tick）。
+    callback cycle-range-grab(string, length);
+    callback cycle-range-move(length);
+    callback cycle-range-release(length);
+    callback cycle-range-cancel();
     in-out property <bool> show-chord-track: false; // 默认收缩折叠和弦轨，给予主工作区更充裕的高度空间
     in-out property <length> headers-width: 216px; // 支持拖拽调整大小 [min: 170px, max: 300px]
     // ⭐ 轨道行几何 / 内容高 / 横向滚动：全部来自宿主投影（track-ys / track-heights /
@@ -1194,6 +1200,76 @@ export component ArrangementViewport inherits Rectangle {
                                 text: root.hover-time-text;
                                 is-visible: ruler-touch.has-hover;
                                 tip-offset-y: 26px;
+                            }
+
+                            // T-FIX-2006392：循环带两端的拖动握把。必须画在
+                            // `ruler-touch` **之后**（Slint 只把指针事件给最上层），
+                            // 否则整片标尺会吞掉按下。握把随 band 端点移动，因此把
+                            // 「元素绝对 x + 局部 mouse-x」上报：拖动期元素跟着走，
+                            // 这两个分量互补，指针坐标不会自我叠加。
+                            if root.is-looping && root.cycle-end-px > root.cycle-start-px : Rectangle {
+                                x: root.cycle-start-px - root.scroll-x - 5px;
+                                y: 0px;
+                                width: 10px;
+                                height: 24px;
+                                background: start_grip.has-hover || start_grip.pressed
+                                    ? Theme.accent.with-alpha(0.28) : transparent;
+                                border-radius: 2px;
+                                start_grip := TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: MouseCursor.ew-resize;
+                                    property <bool> dragging: false;
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.down
+                                            && event.button == PointerEventButton.left {
+                                            self.dragging = true;
+                                            root.cycle-range-grab("start", self.absolute-position.x + self.mouse-x);
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
+                                            root.cycle-range-move(self.absolute-position.x + self.mouse-x);
+                                        } else if event.kind == PointerEventKind.up {
+                                            if self.dragging {
+                                                root.cycle-range-release(self.absolute-position.x + self.mouse-x);
+                                            }
+                                            self.dragging = false;
+                                        } else {
+                                            if self.dragging { root.cycle-range-cancel(); }
+                                            self.dragging = false;
+                                        }
+                                    }
+                                }
+                            }
+                            if root.is-looping && root.cycle-end-px > root.cycle-start-px : Rectangle {
+                                x: root.cycle-end-px - root.scroll-x - 5px;
+                                y: 0px;
+                                width: 10px;
+                                height: 24px;
+                                background: end_grip.has-hover || end_grip.pressed
+                                    ? Theme.accent.with-alpha(0.28) : transparent;
+                                border-radius: 2px;
+                                end_grip := TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: MouseCursor.ew-resize;
+                                    property <bool> dragging: false;
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.down
+                                            && event.button == PointerEventButton.left {
+                                            self.dragging = true;
+                                            root.cycle-range-grab("end", self.absolute-position.x + self.mouse-x);
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
+                                            root.cycle-range-move(self.absolute-position.x + self.mouse-x);
+                                        } else if event.kind == PointerEventKind.up {
+                                            if self.dragging {
+                                                root.cycle-range-release(self.absolute-position.x + self.mouse-x);
+                                            }
+                                            self.dragging = false;
+                                        } else {
+                                            if self.dragging { root.cycle-range-cancel(); }
+                                            self.dragging = false;
+                                        }
+                                    }
+                                }
                             }
 
                             // ⭐ 可见缩放控件：横向 / 纵向各一对（与滚轮、快捷键同一条宿主入口

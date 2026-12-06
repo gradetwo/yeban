@@ -16563,6 +16563,131 @@ pub fn loop_range_is_valid(start: u64, end: u64) -> bool {
     end > start
 }
 
+/// T-FIX-2006392：循环带拖动的端点身份。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CycleRangeEdge {
+    Start,
+    End,
+}
+
+fn cycle_range_edge(raw: &str) -> Option<CycleRangeEdge> {
+    match raw {
+        "start" => Some(CycleRangeEdge::Start),
+        "end" => Some(CycleRangeEdge::End),
+        _ => None,
+    }
+}
+
+/// 循环带拖动的一次手势现场：只记按下时的端点与指针，不在视图里存 tick 草稿。
+#[derive(Clone, Copy, Debug)]
+struct CycleRangeDrag {
+    edge: CycleRangeEdge,
+    origin_x: f32,
+    origin_start: u64,
+    origin_end: u64,
+    span: u64,
+    warned_clamp: bool,
+}
+
+/// 像素位移 ⇒ tick 位移（纯函数）。非有限值按 0 处理；饱和到 `i64` 范围，
+/// 越界由 [`cycle_range_drag_ticks`] 夹紧，⛔ 不回绕。
+#[must_use]
+fn cycle_drag_delta_ticks(delta_px: f32, ticks_per_pixel: u64) -> i64 {
+    if !delta_px.is_finite() {
+        return 0;
+    }
+    let value = f64::from(delta_px) * (ticks_per_pixel.max(1) as f64);
+    value.round() as i64
+}
+
+/// 按拖动的端点把 tick 移位并夹在合法区间内（纯函数）。
+///
+/// - 起点：`[0, end - 1]`；
+/// - 终点：`[start + 1, span]`；
+/// - 原区间 `end <= start` 或 `span` 不足以容纳 1 tick ⇒ 原样返回。
+///
+/// 返回值第三项 = 是否发生过夹紧（调用方据此给一次可见提示）。
+#[must_use]
+fn cycle_range_drag_ticks(
+    origin_start: u64,
+    origin_end: u64,
+    edge: CycleRangeEdge,
+    delta_ticks: i64,
+    span: u64,
+) -> (u64, u64, bool) {
+    if !loop_range_is_valid(origin_start, origin_end) {
+        return (origin_start, origin_end, false);
+    }
+    let delta = i128::from(delta_ticks);
+    match edge {
+        CycleRangeEdge::Start => {
+            let max_start = origin_end.saturating_sub(1);
+            let raw = i128::from(origin_start) + delta;
+            let target = raw.clamp(0, i128::from(max_start)) as u64;
+            (target, origin_end, i128::from(target) != raw)
+        }
+        CycleRangeEdge::End => {
+            let min_end = origin_start.saturating_add(1);
+            if min_end > span {
+                return (origin_start, origin_end, false);
+            }
+            let raw = i128::from(origin_end) + delta;
+            let target = raw.clamp(i128::from(min_end), i128::from(span)) as u64;
+            (origin_start, target, i128::from(target) != raw)
+        }
+    }
+}
+
+/// 投影网格右缘；拍号图无效时返回 `None`（拖动不落一个假上限）。
+fn view_cycle_span(state: &ViewState) -> Option<u64> {
+    if state.has_meter_changes {
+        state
+            .bar_grid
+            .as_ref()
+            .map(|grid| ruler_span_ticks_grid(state.bar_positions.len(), grid))
+    } else {
+        Some(ruler_span_ticks(
+            state.bar_positions.len(),
+            state.bar_length_ticks,
+        ))
+    }
+}
+
+/// 读数盒宽：12px 等宽字体单字符约 7.2px，按 8px 留余量，最小 48px
+/// （未设时是“—”；五位 tick 的 `"480 - 4320"` 需要 92px，⛔ 不再被 48px 裁字）。
+fn cycle_range_readout_width(text: &str) -> f32 {
+    (text.chars().count() as f32 * 8.0 + 12.0).max(48.0)
+}
+
+/// 把一组 tick 写进界面（起点/终点/开关/读数/读数宽一次完成；不碰工程）。
+fn apply_cycle_ticks(ui: &MainWindow, start: u64, end: u64) {
+    ui.set_cycle_start_ticks(i32::try_from(start).unwrap_or(i32::MAX));
+    ui.set_cycle_end_ticks(i32::try_from(end).unwrap_or(i32::MAX));
+    ui.set_cycle_enabled(true);
+    sync_aether_display(ui);
+    let readout = format!("{start} - {end}");
+    ui.set_cycle_range_readout_width(cycle_range_readout_width(&readout));
+    ui.set_cycle_range_readout(readout.into());
+}
+
+/// cycle 区间随工程持久化（与界面镜像同源的一次提交）。
+fn persist_cycle_range(
+    ui: &MainWindow,
+    port: Option<&UndoPort>,
+    start: u64,
+    end: u64,
+    source: &str,
+) {
+    if let Some(port) = port
+        && let Some(old) = port.try_project().map(|project| project.transport)
+    {
+        let mut new = old;
+        new.cycle_start_tick = Some(start);
+        new.cycle_end_tick = Some(end);
+        commit_transport_config(ui, port, source, old, new);
+    }
+}
+
 /// 「按选区设循环」的落点：把选中剪辑的 tick 跨度写进 `cycle-start/end-ticks`。
 ///
 /// 成功时：写两个 tick 属性、开 `cycle-enabled`（带必须可见 ⇒ 开关必须开，
@@ -16599,20 +16724,9 @@ fn apply_loop_range_from_selection(ui: &MainWindow, view: &ViewState, port: Opti
         );
         return;
     }
-    ui.set_cycle_start_ticks(i32::try_from(start).unwrap_or(i32::MAX));
-    ui.set_cycle_end_ticks(i32::try_from(end).unwrap_or(i32::MAX));
-    ui.set_cycle_enabled(true);
-    sync_aether_display(ui);
-    ui.set_cycle_range_readout(format!("{start} - {end}").into());
+    apply_cycle_ticks(ui, start, end);
     // T-FIX-2005379：cycle 区间随工程持久化（与 UI 镜像同源的一次提交）。
-    if let Some(port) = port
-        && let Some(old) = port.try_project().map(|project| project.transport)
-    {
-        let mut new = old;
-        new.cycle_start_tick = Some(start);
-        new.cycle_end_tick = Some(end);
-        commit_transport_config(ui, port, "set cycle range", old, new);
-    }
+    persist_cycle_range(ui, port, start, end, "set cycle range");
     report_notice(
         ui,
         &format!("[循环区间] 已按选区设置循环区间：{start} - {end} ticks。"),
@@ -16669,6 +16783,11 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         });
     }
     let undo_for_loop = undo.clone();
+    // T-FIX-2006392：循环带端点拖动。手势现场只活在这一次按下→松手之间；
+    // 拖动期写界面（band/读数实时跟手），松手才落一次 transport 提交。
+    let cycle_drag = Rc::new(RefCell::new(None::<CycleRangeDrag>));
+    let view_for_cycle = view.clone();
+    let undo_for_cycle = undo.clone();
     let view_for_marquee = view.clone();
     let undo_for_marker = undo.clone();
     ui.on_marker_add({
@@ -16927,6 +17046,126 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let snapshot = view_for_loop.borrow().clone();
             let state = fresh.as_ref().unwrap_or(&snapshot);
             apply_loop_range_from_selection(&ui, state, undo_for_loop.as_deref());
+        }
+    });
+    // T-FIX-2006392：编曲循环带端点拖动（起点 / 终点）。视图只报“哪一端 + 指针
+    // 绝对 x”，这里统一做像素→tick、夹紧、实时写界面与松手持久化。
+    ui.on_cycle_range_grab({
+        let weak = ui.as_weak();
+        let drag_state = Rc::clone(&cycle_drag);
+        let view = Rc::clone(&view_for_cycle);
+        move |edge: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if !x.is_finite() {
+                return;
+            }
+            let Some(edge) = cycle_range_edge(edge.as_str()) else {
+                return;
+            };
+            let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+            let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+            if !loop_range_is_valid(start, end) {
+                return;
+            }
+            let Some(span) = view_cycle_span(&view.borrow()) else {
+                report_notice(
+                    &ui,
+                    "拍号图无效，无法拖动循环区间；请先修复拍号设置。",
+                    true,
+                );
+                return;
+            };
+            *drag_state.borrow_mut() = Some(CycleRangeDrag {
+                edge,
+                origin_x: x,
+                origin_start: start,
+                origin_end: end,
+                span,
+                warned_clamp: false,
+            });
+        }
+    });
+    ui.on_cycle_range_move({
+        let weak = ui.as_weak();
+        let drag_state = Rc::clone(&cycle_drag);
+        move |x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(mut drag) = *drag_state.borrow() else {
+                return;
+            };
+            if !x.is_finite() {
+                return;
+            }
+            let delta = cycle_drag_delta_ticks(x - drag.origin_x, roll_ticks_per_pixel(&ui));
+            let (start, end, clamped) = cycle_range_drag_ticks(
+                drag.origin_start,
+                drag.origin_end,
+                drag.edge,
+                delta,
+                drag.span,
+            );
+            apply_cycle_ticks(&ui, start, end);
+            if clamped && !drag.warned_clamp {
+                drag.warned_clamp = true;
+                *drag_state.borrow_mut() = Some(drag);
+                report_notice(
+                    &ui,
+                    "循环区间至少保留 1 tick：已把端点夹在合法边界内。",
+                    true,
+                );
+            }
+        }
+    });
+    ui.on_cycle_range_release({
+        let weak = ui.as_weak();
+        let drag_state = Rc::clone(&cycle_drag);
+        let port = undo_for_cycle.clone();
+        move |x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(drag) = drag_state.borrow_mut().take() else {
+                return;
+            };
+            if !x.is_finite() {
+                apply_cycle_ticks(&ui, drag.origin_start, drag.origin_end);
+                return;
+            }
+            let delta = cycle_drag_delta_ticks(x - drag.origin_x, roll_ticks_per_pixel(&ui));
+            let (start, end, _) = cycle_range_drag_ticks(
+                drag.origin_start,
+                drag.origin_end,
+                drag.edge,
+                delta,
+                drag.span,
+            );
+            if start == drag.origin_start && end == drag.origin_end {
+                // 只点了一下握把、没有位移：⛔ 不造一笔空提交，界面保持原样。
+                apply_cycle_ticks(&ui, drag.origin_start, drag.origin_end);
+                return;
+            }
+            apply_cycle_ticks(&ui, start, end);
+            persist_cycle_range(&ui, port.as_deref(), start, end, "drag cycle range");
+        }
+    });
+    ui.on_cycle_range_cancel({
+        let weak = ui.as_weak();
+        let drag_state = Rc::clone(&cycle_drag);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if let Some(drag) = drag_state.borrow_mut().take() {
+                apply_cycle_ticks(&ui, drag.origin_start, drag.origin_end);
+            }
         }
     });
 }
@@ -44175,6 +44414,7 @@ fn reset_session_view_state_for_project_switch(ui: &MainWindow) {
     ui.set_cycle_start_ticks(0);
     ui.set_cycle_end_ticks(0);
     ui.set_cycle_range_readout("—".into());
+    ui.set_cycle_range_readout_width(48.0);
     // 选中片段 / 音符：新工程的身份空间与旧工程无关，旧身份必须消失。
     ui.set_selected_clip_ulid("".into());
     ui.set_selected_clip_ulids(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
@@ -49804,6 +50044,60 @@ mod tests {
         );
         assert!(!super::loop_range_is_valid(1920, 1920), "零长片段非法");
         assert!(!super::loop_range_is_valid(3840, 0), "倒置区间非法");
+    }
+
+    /// ⭐ T-FIX-2006392：拖动端点只改被拖的那一端，并把区间夹在
+    /// `[0, end-1]` / `[start+1, span]`；夹紧时第三项必须响亮标记。
+    #[test]
+    fn cycle_range_drag_clamps_each_edge_without_crossing() {
+        use super::{CycleRangeEdge, cycle_range_drag_ticks};
+
+        // 起点向左越界 ⇒ 夹到 0，终点不动，并标记夹紧。
+        assert_eq!(
+            cycle_range_drag_ticks(480, 4320, CycleRangeEdge::Start, -600, 4800),
+            (0, 4320, true)
+        );
+        // 起点向右越过终点 ⇒ 最多停在 end-1（区间至少 1 tick）。
+        assert_eq!(
+            cycle_range_drag_ticks(480, 4320, CycleRangeEdge::Start, 5000, 4800),
+            (4319, 4320, true)
+        );
+        // 终点向右越过网格右缘 ⇒ 夹到 span。
+        assert_eq!(
+            cycle_range_drag_ticks(480, 4320, CycleRangeEdge::End, 5000, 4800),
+            (480, 4800, true)
+        );
+        // 终点向左越过起点 ⇒ 最多停在 start+1。
+        assert_eq!(
+            cycle_range_drag_ticks(480, 4320, CycleRangeEdge::End, -5000, 4800),
+            (480, 481, true)
+        );
+        // 合法位移不标记夹紧。
+        assert_eq!(
+            cycle_range_drag_ticks(480, 4320, CycleRangeEdge::End, 240, 4800),
+            (480, 4560, false)
+        );
+        // 原区间非法 ⇒ 原样返回，不写假区间。
+        assert_eq!(
+            cycle_range_drag_ticks(4320, 4320, CycleRangeEdge::End, 240, 4800),
+            (4320, 4320, false)
+        );
+        // 已顶到 span 仍继续向右拖：结果不变，但越界仍要标记（给一次可见提示）。
+        assert_eq!(
+            cycle_range_drag_ticks(0, 1, CycleRangeEdge::End, 240, 1),
+            (0, 1, true)
+        );
+    }
+
+    /// 像素位移按当前缩放换算成 tick；非有限值不产生位移。
+    #[test]
+    fn cycle_drag_delta_rounds_pixels_to_ticks() {
+        use super::cycle_drag_delta_ticks;
+        assert_eq!(cycle_drag_delta_ticks(10.0, 30), 300);
+        assert_eq!(cycle_drag_delta_ticks(1.6, 30), 48);
+        assert_eq!(cycle_drag_delta_ticks(-2.5, 30), -75);
+        assert_eq!(cycle_drag_delta_ticks(f32::NAN, 30), 0);
+        assert_eq!(cycle_drag_delta_ticks(f32::INFINITY, 30), 0);
     }
 
     // -------------------------------------------------------------------

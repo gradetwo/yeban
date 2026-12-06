@@ -50,7 +50,7 @@ use yeban_app::ui::MainWindow;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_ui_test_port::inspect::find_by_accessible_id;
 use yeban_ui_test_port::render::{LivePort, golden_evidence, report_line};
-use yeban_ui_test_port::{Permission, Size};
+use yeban_ui_test_port::{Permission, Size, UiTestPort as _};
 
 /// 提交时间戳（固定值 ⇒ 判据确定性）。
 const NOW_MS: u64 = 1_700_000_000_000;
@@ -220,4 +220,120 @@ fn set_loop_from_selection_writes_cycle_range_and_shows_band() {
         ui.get_cycle_range_readout().as_str(),
         probe.summary()
     ));
+}
+
+/// ⭐ T-FIX-2006392：循环带端点拖动与读数完整显示。
+///
+/// 一个活窗口里走宿主回调（与握把 `pointer-event` 同一落点）：
+/// - 起点右拖 10px ⇒ `start += 10 × tpp`，终点不动，读数与 band 同步；
+/// - 终点右拖到网格外 ⇒ 夹到投影右缘，⛔ 不写越过网格的假区间；
+/// - 起点右拖越过终点 ⇒ 夹在 `end - 1`，并给一次可见提示。
+///
+/// 同时抓控件树量读数包围盒：`"0 - 4320"` 这类五位 tick 不得再被 48px 裁成
+/// `"0 - 4"`（旧宽度只写了 `min-width: 48px`）。
+#[test]
+fn cycle_band_drag_moves_edges_and_keeps_full_readout() {
+    let project = demo_project();
+    let view = ViewState::from_project(&project).expect("演示工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 平台 + 主窗口");
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open("<loop-region-drag>", "yeban-app", project.clone(), NOW_MS)
+            .expect("打开"),
+    ));
+    let live_view = Rc::new(RefCell::new(view.clone()));
+    host::wire_clip_scope(port.ui(), Rc::clone(&live_view), Some(Rc::clone(&undo)));
+
+    {
+        let ui = port.ui();
+        ui.set_cycle_start_ticks(0);
+        ui.set_cycle_end_ticks(4320);
+        ui.set_cycle_enabled(true);
+        host::sync_aether_display(ui);
+        ui.set_cycle_range_readout("0 - 4320".into());
+        ui.set_cycle_range_readout_width(92.0);
+        assert!(band_visible(ui), "前提：0..4320 是真实区间，带必须可见");
+    }
+
+    // 读数宽度：按字形算，不再固定 48px。五位 tick 的文本必须撑开读数盒。
+    let png_bytes = port.capture_png().expect("必须能截取活窗口帧");
+    let tree = port.refresh_tree(None).expect("必须能抓控件树");
+    let dir = yeban_ui_test_port::render::artifact_dir();
+    std::fs::create_dir_all(&dir).expect("evidence dir");
+    std::fs::write(dir.join("t2006392-loop-band.png"), &png_bytes).expect("write screenshot");
+    std::fs::write(dir.join("t2006392-loop-band.json"), tree.dump_json()).expect("write tree");
+    let readout = tree
+        .find_by_id(LOOP_READOUT)
+        .expect("控件树里必须有循环区间读数");
+    let bounds = readout.bounds.expect("读数必须有几何包围盒");
+    assert!(
+        bounds.width > 60,
+        "“0 - 4320” 读数宽必须超过 60px（旧 48px 会裁成“0 - 4”），实得 {}px",
+        bounds.width
+    );
+
+    let ui = port.ui();
+    let tpp = ui.get_roll_ticks_per_pixel().max(1) as f32;
+
+    // 起点右拖 10px：只改起点，终点不动。
+    ui.invoke_cycle_range_grab("start".into(), 100.0);
+    ui.invoke_cycle_range_move(100.0 + 10.0);
+    ui.invoke_cycle_range_release(100.0 + 10.0);
+    let want_start = 10 * ui.get_roll_ticks_per_pixel().max(1);
+    assert_eq!(
+        ui.get_cycle_start_ticks(),
+        want_start,
+        "起点应右移 10 个像素对应的 tick"
+    );
+    assert_eq!(ui.get_cycle_end_ticks(), 4320, "拖起点不得改终点");
+    let dragged_readout = format!("{want_start} - 4320");
+    assert_eq!(
+        ui.get_cycle_range_readout().as_str(),
+        dragged_readout,
+        "拖动后读数必须跟手且完整"
+    );
+    assert_eq!(
+        ui.get_cycle_range_readout_width(),
+        (dragged_readout.chars().count() as f32 * 8.0 + 12.0).max(48.0),
+        "宿主必须按拖动后的文本长度同步读数盒宽（⛔ 不是固定 48px）"
+    );
+
+    // 终点向右拖出网格：夹到投影右缘（投影来自同一份 ViewState）。
+    let span = {
+        let view = live_view.borrow();
+        host::ruler_span_ticks(view.bar_positions.len(), view.bar_length_ticks)
+    };
+    let drag_to = 100.0 + 10.0 + (span as f32 / tpp) + 500.0;
+    ui.invoke_cycle_range_grab("end".into(), 200.0);
+    ui.invoke_cycle_range_move(drag_to);
+    ui.invoke_cycle_range_release(drag_to);
+    assert_eq!(
+        ui.get_cycle_end_ticks(),
+        i32::try_from(span).unwrap(),
+        "终点必须夹在投影右缘，不许越过网格"
+    );
+    assert_eq!(
+        ui.get_cycle_range_readout().as_str(),
+        format!("{want_start} - {span}"),
+        "夹紧后读数仍必须完整"
+    );
+
+    // 起点再向右拖过终点：夹在 end-1，并留下可见提示（⛔ 不静默写假区间）。
+    ui.set_toast_message("".into());
+    let end = span;
+    ui.invoke_cycle_range_grab("start".into(), 300.0);
+    ui.invoke_cycle_range_move(300.0 + ((end as f32 / tpp) + 200.0));
+    ui.invoke_cycle_range_release(300.0 + ((end as f32 / tpp) + 200.0));
+    assert_eq!(
+        ui.get_cycle_start_ticks(),
+        i32::try_from(end - 1).unwrap(),
+        "起点越过终点时必须停在 end-1"
+    );
+    assert!(
+        !ui.get_toast_message().is_empty(),
+        "夹紧必须给出可见提示，不许静默"
+    );
 }

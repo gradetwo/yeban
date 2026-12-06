@@ -814,6 +814,8 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设置时 `"—"`）。
     //    唯一写者是宿主的「按选区设循环」落点；走带栏只读展示（语言无关的纯数字）。
     in-out property <string> cycle-range-readout: "—";
+    // T-FIX-2006392：读数盒宽由宿主按文本长度写；走带栏只读。
+    in-out property <length> cycle-range-readout-width: 48px;
     in-out property <[bool]> device-bypassed: [];
     in-out property <bool> device-eq-available: false;
     in-out property <string> device-eq-device-id: "";
@@ -1601,6 +1603,11 @@ export component MainWindow inherits Window {
     callback clip-trim-grab(string, string, length) -> bool;
     callback clip-trim-move(string, length);
     callback clip-trim-release(string, length);
+    // T-FIX-2006392：编曲循环带端点拖动（视图只报边与指针，落点在 host）。
+    callback cycle-range-grab(string, length);
+    callback cycle-range-move(length);
+    callback cycle-range-release(length);
+    callback cycle-range-cancel();
     callback clip-trim-cancel();
     // ⭐ T-FIX-975：自动化泳道命中片段的查询（内容帧 x + 行空间 y → 片段 ULID）。
     callback clip-ulid-at(length, length) -> string;
@@ -2649,6 +2656,7 @@ export component MainWindow inherits Window {
                 is-looping: root.is-looping;
                 // ⭐ T-FIX-889：循环区间只读读数（根 → 走带栏单向）。
                 cycle-range-readout: root.cycle-range-readout;
+                cycle-range-readout-width: root.cycle-range-readout-width;
                 metronome-on: root.metronome-on;
                 metronome-volume: root.metronome-volume;
                 timecode-text: root.timecode-text;
@@ -3129,6 +3137,10 @@ export component MainWindow inherits Window {
                     clip-trim-grab(clip-ulid, edge, x) => { return root.clip-trim-grab(clip-ulid, edge, x); }
                     clip-trim-move(clip-ulid, x) => { root.clip-trim-move(clip-ulid, x); }
                     clip-trim-release(clip-ulid, x) => { root.clip-trim-release(clip-ulid, x); }
+                    cycle-range-grab(edge, x) => { root.cycle-range-grab(edge, x); }
+                    cycle-range-move(x) => { root.cycle-range-move(x); }
+                    cycle-range-release(x) => { root.cycle-range-release(x); }
+                    cycle-range-cancel() => { root.cycle-range-cancel(); }
                     clip-trim-cancel() => { root.clip-trim-cancel(); }
                     clip-ulid-at(x, y) => { return root.clip-ulid-at(x, y); }
                     // ⭐ T-FIX-232：轨道头手势（高度 / 重排）转发到根回调（宿主已接线）。
