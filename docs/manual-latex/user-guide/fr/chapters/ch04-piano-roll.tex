@@ -18,7 +18,7 @@ Le rouleau de piano est l'endroit où l'on écrit les notes MIDI : l'axe horizon
 
 \subsection{Ouvrir le rouleau}
 
-P ne change d'onglet que si la console inférieure est déjà ouverte : si elle est fermée, P ne l'ouvre pas ; F7 ouvre la console inférieure puis passe au rouleau de piano.Sélectionnez un clip sur une piste de synthétiseur MIDI et le rouleau affiche les notes de ce clip.
+P ne change d'onglet que si la console inférieure est déjà ouverte : si elle est fermée, P ne l'ouvre pas ; F7 ouvre la console inférieure puis passe au rouleau de piano. Sélectionnez un clip sur une piste de synthétiseur MIDI et le rouleau affiche les notes de ce clip.
 
 \subsection{Lire les deux dimensions}
 
@@ -32,7 +32,7 @@ L'axe horizontal est le temps (en ticks, converti en mesures et en temps selon l
 horizontalement, dézoomer et zoomer verticalement, et « Ajuster ». L'horizontal change la densité de la
 ligne de temps, le vertical la hauteur des pistes, et Ajuster élargit la vue à tout le morceau. Les
 raccourcis sont \texttt{Cmd/Ctrl+=} et \texttt{Cmd/Ctrl+-} en horizontal, \texttt{Cmd/Ctrl+$\downarrow$}
-et \texttt{Cmd/Ctrl+$\uparrow$} en vertical, et \texttt{Shift+Z} pour Ajuster. L'interface actuelle comporte deux curseurs de zoom déplaçables : l'horizontal règle la densité de la ligne de temps, le vertical la hauteur des pistes.Les deux axes ont
+et \texttt{Cmd/Ctrl+$\uparrow$} en vertical, et \texttt{Shift+Z} pour Ajuster. L'interface actuelle comporte deux curseurs de zoom déplaçables : l'horizontal règle la densité de la ligne de temps, le vertical la hauteur des pistes. Les deux axes ont
 une barre de défilement déplaçable : l'horizontale en bas, la verticale à droite. La molette défile
 verticalement, \texttt{Shift+molette} fait défiler la ligne de temps latéralement,
 \texttt{Alt+molette} zoome verticalement et \texttt{Shift+Alt+molette} zoome horizontalement.
@@ -74,7 +74,7 @@ contredisent jamais.
 
 La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de dessin} ; cliquez sur le rouleau et une note apparaît à cet endroit. Une note nouvellement dessinée dure 1 temps par défaut. La position dépend du clic : horizontalement le temps, verticalement la voie de hauteur correspondant à la coordonnée y. Une fois dessinée, faites glisser la note avec l'outil de sélection (1) pour changer son temps ou sa hauteur, ou avec l'outil crayon (2) pour changer sa durée.
 
-\paragraph{Cinq outils (touches numériques 1–5)}Le rouleau a cinq outils, commutés avec les touches numériques 1–5 :
+\paragraph{Cinq outils (touches numériques 1–5)} Le rouleau a cinq outils, commutés avec les touches numériques 1–5 :
 \begin{itemize}
   \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection.
   \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée.
@@ -89,7 +89,7 @@ Cliquer sur une note la sélectionne. Un glisser n'agit que sur la note sous le 
 
 Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour tracer un rectangle de sélection : au relâcher, toutes les notes dont le cadre touche le rectangle sont sélectionnées. Sans Shift, le rectangle remplace la sélection actuelle ; en maintenant Shift pendant le glisser, les notes encadrées s'ajoutent à la sélection existante — les notes déjà sélectionnées restent sélectionnées. Le rectangle peut être étendu jusque dans la piste de vélocité en bas, mais seules les notes de la fenêtre de hauteurs visible sont prises en compte ; les hauteurs hors de la fenêtre ne sont jamais sélectionnées, même si le rectangle les recouvre. Cliquer dans le vide sans glisser efface toujours la sélection.
 
-Une note sélectionnée est marquée par une bordure de 2px dans la couleur de sélection, qui varie selon le thème ; son remplissage ne change pas et reflète toujours la vélocité. Maj/Cmd+clic sur une note l'ajoute à la sélection ou l'en retire ; Cmd/Ctrl+A sélectionne toutes les notes de la portée du piano roll courant — uniquement les notes de la fenêtre de hauteurs visible.
+Une note sélectionnée est marquée par une bordure de 2px dans la couleur de sélection, qui varie selon le thème ; son remplissage ne change pas et reflète toujours la vélocité. Maj/Cmd/Ctrl+clic sur une note l'ajoute à la sélection ou l'en retire ; Cmd/Ctrl+A sélectionne toutes les notes de la portée du piano roll courant — uniquement les notes de la fenêtre de hauteurs visible.
 
 \begin{figure}[htbp]
 \centering
@@ -161,13 +161,13 @@ La version actuelle offre les étiquettes de touches des voies de hauteur comme 
 
 « Édition $\to$ Boîte à rythmes (Drums)… » ouvre la boîte de dialogue de la boîte à rythmes. L'indication de piste cible du panneau précise où le résultat atterrit : l'interface graphique et le TUI créent toujours une nouvelle piste de batterie et y installent le kit de batterie par défaut (BPM du projet conservé) ; ils ne réutilisent jamais la piste MIDI ou mélodique affichée. Seul le MCP avec un \texttt{trackId} explicite atterrit sur une piste existante, de sorte qu'un clip de batterie n'est jamais forcé dans une piste audio ou dans le bus principal.
 
-Cinq entrées et un interrupteur : le style (un choix), la complexité (0--100), l'intensité (0--100), le swing (500--700‰), le nombre de mesures (1--16), la graine de base (par défaut, la graine du projet), ainsi que le remplissage de la dernière mesure. Choisir un style remplit la valeur de swing de ce style dans le champ de swing. Avec la même graine et les mêmes paramètres, deux générations produisent un clip identique octet pour octet.
+Un choix de style, cinq entrées et un interrupteur : le style (un choix), la complexité (0--100), l'intensité (0--100), le swing (500--700‰), le nombre de mesures (1--16), la graine de base (par défaut, la graine du projet), ainsi que le remplissage de la dernière mesure. Choisir un style remplit la valeur de swing de ce style dans le champ de swing. Avec la même graine et les mêmes paramètres, deux générations produisent un clip identique octet pour octet.
 
 La génération est validée comme une modification annulable. Si la piste cible a déjà une source sonore (échantillonneur ou chaîne de périphériques), votre kit de batterie n'est pas remplacé ; s'il y a déjà des effets du même type ou des pistes d'automation, ils ne sont pas écrasés non plus — vos réglages ont la priorité.
 
 \paragraph{Dépannage de la boîte à rythmes} Si un paramètre est hors limites, la boîte de dialogue ne se ferme pas et la ligne d'erreur nomme le champ concerné ; sans session d'annulation, le message est « Pas de session d'annulation, génération impossible ». Si aucun son ne sort après la génération, suivez la liste de contrôle du chapitre 11 : la piste est-elle en sourdine, la source sonore est-elle vraiment chargée, la bibliothèque d'échantillons est-elle complète, le bus principal est-il compressé au maximum. Pour recommencer avec un autre style, changez la graine ou les paramètres et générez de nouveau ; pas besoin de supprimer le clip à la main.
 
-\paragraph{Grille de pas de la batterie} Un clip de batterie existant peut aussi être édité directement avec Édition $\to$ Grille de pas (Pattern)... : une ligne est une voie de batterie (une touche GM), une page est une mesure $\times$ 16 pas de seizième, et « Longueur du motif (mesures, 1--16) » ne change que la fenêtre de placement/lecture. Elle ne supprime pas les notes du pool de clips, et raccourcir puis rallonger la fenêtre les restitue. Ce n'est pas le même champ que « Nombre de mesures » dans la boîte de génération, qui décide de la longueur du clip généré. Voir le chapitre batterie du volume instruments.
+\paragraph{Grille de pas de la batterie} Un clip de batterie existant peut aussi être édité directement avec Édition $\to$ Grille de pas batterie (Pattern)... : une ligne est une voie de batterie (une touche GM), une page est une mesure $\times$ 16 pas de seizième, et « Longueur du motif (mesures, 1--16) » ne change que la fenêtre de placement/lecture. Elle ne supprime pas les notes du pool de clips, et raccourcir puis rallonger la fenêtre les restitue. Ce n'est pas le même champ que « Nombre de mesures » dans la boîte de génération, qui décide de la longueur du clip généré. Voir le chapitre batterie du volume instruments.
 
 \section{Édition par pas et aide aux accords}
 
@@ -175,9 +175,9 @@ L'« édition par pas » désigne ici l'écriture de notes pas à pas, à interv
 
 Pour les accords, l'approche disponible consiste à dessiner plusieurs hauteurs empilées au même moment dans le rouleau, puis à vérifier à l'oreille ; la génération automatique de progressions d'accords est hors du champ de ce chapitre, et une capacité non fournie ne doit pas être présentée comme disponible.
 
-\section{Démarrage rapide de la machine à tambours}
+\section{Démarrage rapide de la boîte à rythmes}
 
-Éditer $\to$ Génération de tambours (Drums)... ouvre la boîte : choisissez un style, réglez complexité/intensité/swing/mesures/graine et générez un motif MIDI modifiable. L'interface graphique et le TUI créent toujours une nouvelle piste de batterie (BPM du projet conservé), ils n'utilisent pas la piste MIDI courante ; seul MCP avec un \texttt{trackId} explicite cible une piste existante. La boîte liste 26 styles d'usine à gauche, avec une rangée de boutons de rôle de boucle en dessous. La génération est une modification annulable et n'écrase pas les instruments ou effets existants. Voir le livre des instruments, chapitre 6.
+Édition $\to$ Boîte à rythmes (Drums)... ouvre la boîte : choisissez un style, réglez complexité/intensité/swing/mesures/graine et générez un motif MIDI modifiable. L'interface graphique et le TUI créent toujours une nouvelle piste de batterie (BPM du projet conservé), ils n'utilisent pas la piste MIDI courante ; seul MCP avec un \texttt{trackId} explicite cible une piste existante. La boîte liste 26 styles d'usine à gauche, avec une rangée de boutons de rôle de boucle en dessous. La génération est une modification annulable et n'écrase pas les instruments ou effets existants. Voir le livre des instruments, chapitre 6.
 
 \section{Cartographie des sujets d'aide}
 
@@ -207,7 +207,7 @@ Boîte à rythmes : prise en main et dépannage & \texttt{drum-generation} \\
 Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, ouvrez « Quantifier les notes », gardez la grille 1/16 par défaut et appliquez, puis appuyez sur Espace pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que seule cette note bouge et qu'une seule annulation suffit à la restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
 \end{exercise}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/} — Page officielle de Logic Pro : comparez l'organisation du rouleau, de la quantification et de l'édition de batterie, pour compléter le contexte produit de l'édition MIDI.
 \end{itemize}
