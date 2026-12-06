@@ -1700,7 +1700,7 @@ fn json_f32(value: Option<f32>) -> Value {
 ///
 /// ## 为什么走 `warnings[]` 而不是 `unsupported`
 ///
-/// `unsupported` / `KNOWN_UNSUPPORTED_KEYS`（`#221`/`#223`，现 12 项）的口径是
+/// `unsupported` / `KNOWN_UNSUPPORTED_KEYS`（`#221`/`#223`，现 10 项）的口径是
 /// "**我们会静默少做什么**"（第 324 条：清单必须逐项可触发）。削波不是"少做了什么"
 /// —— 渲染把工程里的一切都算对了，**结果本身**就是过载的。把它塞进
 /// `KNOWN_UNSUPPORTED_KEYS` 会让那份清单的含义漂移（"不支持削波"？说不通），
