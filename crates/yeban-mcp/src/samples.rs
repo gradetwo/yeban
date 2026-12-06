@@ -629,7 +629,7 @@ pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
     let replay = replay_response_sample();
     check_replayed_response_instance(RESPONSE_REPLAYED_FILE, &replay)?;
     written.push(write_json(out_dir, RESPONSE_REPLAYED_FILE, &replay)?);
-    // 十份 ToolCall **契约实例** (每个工具一份规范 ToolCall)。
+    // 每个注册工具一份规范 ToolCall **契约实例**。
     for spec in &TOOLS {
         let file = call_file(spec.name);
         let sample = call_sample(spec);
