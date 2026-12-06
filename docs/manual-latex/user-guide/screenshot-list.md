@@ -1,6 +1,6 @@
 # 夜半用户手册 — 全册截图清单
 
-共 26 项登记，按章序、按图名去重，九语共用同一组图名（`figures/` 实测已入库 23 张，未入库 3 项：`main-window-overview`、`ch08-stems-toast`、`ch10-mcp-modes`）。
+共 26 项登记，按章序、按图名去重，九语共用同一组图名（`figures/` 实测已入库 24 张，未入库 2 项：`main-window-overview`、`ch08-stems-toast`）。
 
 | 章 | 图名 | 说明（中文） |
 | :--- | :--- | :--- |
