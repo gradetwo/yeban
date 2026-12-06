@@ -1982,7 +1982,7 @@ export component MainWindow inherits Window {
     // T-FIX-2006456：播放标记重命名入口（参数是用户敲完的新名）。
     callback marker-rename(string);
     // T-FIX-2006457：播放标记跳转列表（宿主按工程标记投影喂入；点击行跳转播放头）。
-    in property <[MarkerListItem]> marker-list;
+    in property <[MarkerListItem]> marker-list: [];
     callback marker-jump-to(string);
     // 节拍器音量绝对目标值（0..=100）：走带栏步进 → 宿主 `set-metronome-volume` 臂，
     // 由宿主夹紧并提交 `Op::SetTransportConfig`（与开关同一个走带配置事实源）。

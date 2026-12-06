@@ -1868,25 +1868,27 @@ export component TransportHeaderBar inherits Rectangle {
                                 } else {
                                     reject;
                         // T-FIX-2006457：播放标记跳转列表按钮 + 弹出列表。
-                        Rectangle {
+                        marker-list-touch := TouchArea {
                             width: 56px; height: 24px;
                             accessible-role: button;
                             accessible-id: "marker-list-button";
                             accessible-label: @tr("标记列表");
-                            border-radius: 3px;
-                            background: Tokens.bg-lane2;
-                            Text {
-                                text: @tr("标记列表");
-                                font-size: 10px;
-                                color: Tokens.skin-text-body;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            marker-list-touch := TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
-                                clicked => { marker-list-popup.show(); }
-                            }
+                            mouse-cursor: MouseCursor.pointer;
                             accessible-action-default => { marker-list-popup.show(); }
+                            clicked => { marker-list-popup.show(); }
+                            Rectangle {
+                                width: parent.width; height: parent.height;
+                                border-radius: 3px;
+                                background: Tokens.bg-lane2;
+                                Text {
+                                    width: parent.width; height: parent.height;
+                                    text: @tr("标记列表");
+                                    font-size: 10px;
+                                    color: Tokens.skin-text-body;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
 
                             marker-list-popup := PopupWindow {
                                 x: parent.width - self.width;
@@ -1921,36 +1923,36 @@ export component TransportHeaderBar inherits Rectangle {
                                                 color: Tokens.skin-text-dim;
                                                 vertical-alignment: center;
                                             }
-                                            for item[index] in root.marker-list : marker-row := Rectangle {
+                                            for item[index] in root.marker-list : marker-row-touch := TouchArea {
                                                 height: 27px;
                                                 accessible-role: button;
                                                 accessible-id: "marker-list-row-" + item.id;
                                                 accessible-label: item.display;
-                                                background: marker-row-touch.has-hover ? Tokens.bg-lane2 : transparent;
-
-                                                HorizontalLayout {
-                                                    padding-left: 8px;
-                                                    padding-right: 8px;
-                                                    spacing: 8px;
-                                                    Text {
-                                                        text: item.display;
-                                                        font-size: 12px;
-                                                        color: Tokens.skin-text-body;
-                                                        vertical-alignment: center;
-                                                        overflow: elide;
-                                                    }
-                                                }
-
-                                                marker-row-touch := TouchArea {
-                                                    mouse-cursor: MouseCursor.pointer;
-                                                    clicked => {
-                                                        root.marker-jump-to(item.id);
-                                                        marker-list-popup.close();
-                                                    }
-                                                }
+                                                mouse-cursor: MouseCursor.pointer;
                                                 accessible-action-default => {
                                                     root.marker-jump-to(item.id);
                                                     marker-list-popup.close();
+                                                }
+                                                clicked => {
+                                                    root.marker-jump-to(item.id);
+                                                    marker-list-popup.close();
+                                                }
+                                                Rectangle {
+                                                    width: parent.width; height: parent.height;
+                                                    background: marker-row-touch.has-hover ? Tokens.bg-lane2 : transparent;
+                                                    HorizontalLayout {
+                                                        width: parent.width; height: parent.height;
+                                                        padding-left: 8px;
+                                                        padding-right: 8px;
+                                                        spacing: 8px;
+                                                        Text {
+                                                            text: item.display;
+                                                            font-size: 12px;
+                                                            color: Tokens.skin-text-body;
+                                                            vertical-alignment: center;
+                                                            overflow: elide;
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
