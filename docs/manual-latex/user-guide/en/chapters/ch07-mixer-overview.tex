@@ -55,6 +55,18 @@ The pan readout is always \texttt{PAN} plus a value: \texttt{PAN C} centred, \te
 
 Drag horizontally on the channel-strip pan readout to change pan: 36 px spans full left to full right; dragging right increases and left decreases, clamped at the ends. Double-click that readout area to centre the track (\texttt{PAN C}); the master pan readout supports the same drag and double-click reset.
 
+\subsection{Mute / solo and the master strip}
+
+Solo follows one rule: when any track is soloed, every track that is neither soloed nor
+\texttt{solo\_safe} goes silent. \texttt{solo\_safe} is a track attribute that can only
+be carried by the project file: neither the UI nor MCP offers a switch for it, and
+\texttt{SetTrackSolo} does not carry it. A track with \texttt{solo\_safe} stays audible
+while other tracks are soloed (for example a reverb return).
+
+The master strip also has M and S buttons; one click is one undoable mute / solo toggle.
+Master mute silences the whole bus; master solo only toggles the master bus's own solo
+flag. It does not count towards \texttt{any\_solo} and does not silence the other tracks.
+
 \subsection{Device chain: instruments first, effects after}
 
 Each track has a device chain: instruments first, effects after, and the order is the

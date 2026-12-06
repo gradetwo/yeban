@@ -52,6 +52,19 @@ La lecture de panoramique affiche toujours \texttt{PAN} suivi d'une valeur : \te
 
 Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; la lecture de panoramique du master accepte le même glissement et le même double-clic.
 
+\subsection{Sourdine / solo et la tranche master}
+
+Le solo suit une règle : dès qu'une piste est en solo, toute piste qui n'est ni en solo ni
+\texttt{solo\_safe} devient silencieuse. \texttt{solo\_safe} est un attribut de piste que
+seul le fichier de projet peut porter : ni l'interface ni MCP n'offrent d'interrupteur pour
+lui, et \texttt{SetTrackSolo} ne le transporte pas. Une piste avec \texttt{solo\_safe} reste
+audible pendant que d'autres pistes sont en solo (par exemple un retour de réverbération).
+
+La tranche master possède aussi des boutons M et S ; un clic est une bascule de sourdine /
+solo annulable. La sourdine master coupe tout le bus ; le solo master ne change que la
+marque de solo du bus master. Il ne compte pas dans \texttt{any\_solo} et ne rend pas les
+autres pistes muettes.
+
 \subsection{Chaîne d'appareils : instruments d'abord, effets après}
 
 Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre est celui du flux du signal. L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.

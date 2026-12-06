@@ -56,6 +56,19 @@ Die Panoramaanzeige steht immer aus \texttt{PAN} plus Wert: \texttt{PAN C} mitti
 
 Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); die Master-Panoramaanzeige unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
 
+\subsection{Stumm / Solo und der Master-Kanalzug}
+
+Solo folgt einer Regel: Sobald eine Spur solo geschaltet ist, verstummt jede Spur, die
+weder solo noch \texttt{solo\_safe} ist. \texttt{solo\_safe} ist ein Spurattribut, das
+nur die Projektdatei tragen kann: Weder die Oberfläche noch MCP bieten dafür einen
+Schalter, und \texttt{SetTrackSolo} trägt es nicht. Eine Spur mit \texttt{solo\_safe}
+bleibt hörbar, während andere Spuren solo geschaltet sind (zum Beispiel ein Reverb-Return).
+
+Auch der Master-Kanalzug hat M- und S-Tasten; ein Klick ist ein rückgängig zu machender
+Stumm-/Solo-Wechsel. Master-Stumm schaltet den ganzen Bus stumm; Master-Solo schaltet nur
+die eigene Solo-Markierung des Master-Busses um. Er zählt nicht zu \texttt{any\_solo} und
+macht die anderen Spuren nicht stumm.
+
 \subsection{Gerätekette: erst Instrumente, dann Effekte}
 
 Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Reihenfolge ist

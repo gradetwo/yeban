@@ -56,6 +56,19 @@ A leitura de pan sempre mostra \texttt{PAN} mais um valor: \texttt{PAN C} centra
 
 Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (\texttt{PAN C}); a leitura de pan do master aceita o mesmo arrasto e o mesmo clique duplo.
 
+\subsection{Mudo / solo e a tira mestre}
+
+O solo segue uma regra: quando uma faixa está em solo, toda faixa que não está em solo nem
+tem \texttt{solo\_safe} fica em silêncio. \texttt{solo\_safe} é um atributo de faixa que
+só o arquivo do projeto pode carregar: nem a interface nem o MCP oferecem um interruptor
+para ele, e \texttt{SetTrackSolo} não o transporta. Uma faixa com \texttt{solo\_safe}
+continua audível enquanto outras faixas estão em solo (por exemplo, um retorno de reverb).
+
+A tira mestre também tem botões M e S; um clique é uma alternância de mudo / solo que pode
+ser desfeita. O mudo mestre silencia todo o bus; o solo mestre apenas alterna a marca de
+solo do próprio bus mestre. Ele não conta para \texttt{any\_solo} e não silencia as outras
+faixas.
+
 \subsection{Cadeia de dispositivos: instrumentos primeiro, efeitos depois}
 
 Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem

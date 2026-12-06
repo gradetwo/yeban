@@ -59,6 +59,19 @@ La lectura de panorama siempre muestra \texttt{PAN} más un valor: \texttt{PAN C
 
 Arrastra horizontalmente sobre la lectura de panorama del canal: 36 px recorren toda la gama de izquierda a derecha; hacia la derecha aumenta y hacia la izquierda disminuye, con topes en los extremos. Haz doble clic en esa zona para centrar la pista (\texttt{PAN C}); la lectura de panorama del master admite el mismo arrastre y doble clic.
 
+\subsection{Silencio / solo y la tira maestra}
+
+El solo sigue una regla: cuando una pista está en solo, toda pista que no esté en solo ni
+tenga \texttt{solo\_safe} queda en silencio. \texttt{solo\_safe} es un atributo de pista
+que solo puede llevar el archivo del proyecto: ni la interfaz ni MCP ofrecen un interruptor
+para él, y \texttt{SetTrackSolo} no lo transporta. Una pista con \texttt{solo\_safe} sigue
+sonando mientras otras pistas están en solo (por ejemplo, un retorno de reverberación).
+
+La tira maestra también tiene botones M y S; un clic es un cambio de silencio / solo que se
+puede deshacer. El silencio maestro enmudece todo el bus; el solo maestro solo cambia la
+marca de solo del bus maestro. No cuenta para \texttt{any\_solo} y no silencia las demás
+pistas.
+
 \subsection{Cadena de dispositivos: primero los instrumentos, después los efectos}
 
 Cada pista tiene una cadena de dispositivos: primero los instrumentos, después los
