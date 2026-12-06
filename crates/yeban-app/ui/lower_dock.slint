@@ -40,9 +40,14 @@ export component UnifiedLowerDock inherits Rectangle {
     // 通道条电平柱按下标取；master 两柱取主总线读数（控制面已按 60Hz 镜像到
     // `master-meter-l/r`）。缺数据时取 0（= 下限），不画假值。
     in property <[float]> track-meter-levels: [];
+    // T-FIX-2012544：逐轨 / 主控电平表的 dBFS 文本（与 `track-meter-levels`
+    // 同一帧的 `MeterSnapshot`）。UIA ProgressBar 的 `Name` / `Value` 直接读它，
+    // 不再让实时树只能看到没有单位、也无法朗读的柱高。
+    in property <[string]> track-meter-peaks: [];
     in property <[bool]> track-meter-overs: [];
     in property <float> master-meter-l: 0.0;
     in property <float> master-meter-r: 0.0;
+    in property <string> master-meter-peak: "--";
     in property <bool> master-meter-over: false;
     callback master-meter-over-click();
     in-out property <int> selected-track-id: 1;
@@ -2876,6 +2881,18 @@ export component UnifiedLowerDock inherits Rectangle {
                                     border-width: 1px;
                                     border-color: Tokens.skin-chip;
                                     clip: true;
+                                    // T-FIX-2012544：实时树里的逐轨 ProgressBar。注册表里的
+                                    // `track-{i}-meter` 原先只存在于死掉的 `ConsoleTabs` /
+                                    // `mixer_console.slint`（`app.slint` 中 `if false`），
+                                    // 生产下坞这里没有语义节点 ⇒ Windows UIA 只能看到空树。
+                                    // 值取同一帧的峰值文本；无读数 / stale 时明确给 `--`，⛔ 不编造 0。
+                                    accessible-role: progress-indicator;
+                                    accessible-id: "track-" + (trk.id - 1) + "-meter";
+                                    accessible-label: @tr("轨道 {} 电平表 峰值 {} dBFS", trk.name, root.track-meter-peaks.length > tidx ? root.track-meter-peaks[tidx] : "--");
+                                    accessible-value-minimum: -120;
+                                    accessible-value-maximum: 0;
+                                    accessible-value-step: 0.1;
+                                    accessible-value: (root.track-meter-peaks.length > tidx ? root.track-meter-peaks[tidx] : "--") + " dBFS";
 
                                     Rectangle {
                                         // ⭐ 真实电平：`track-meter-levels[tidx]`（引擎 SPSC）。
@@ -3687,6 +3704,17 @@ export component UnifiedLowerDock inherits Rectangle {
                                 Rectangle {
                                     width: 10px;
                                     height: 88px;
+                                    // T-FIX-2012544：实时主控 ProgressBar。此前 `mixer-master-meter`
+                                    // 只在 `if false` 的旧 ConsoleTabs 里；生产下坞只有可点击的
+                                    // 过载清锁按钮，没有可朗读的电平节点。Parent 承载 ProgressBar，
+                                    // 子 TouchArea 的按钮语义保留（两者是不同 ItemRc）。
+                                    accessible-role: progress-indicator;
+                                    accessible-id: "mixer-master-meter";
+                                    accessible-label: @tr("主控电平表 峰值 {} dBFS", root.master-meter-peak);
+                                    accessible-value-minimum: -120;
+                                    accessible-value-maximum: 0;
+                                    accessible-value-step: 0.1;
+                                    accessible-value: root.master-meter-peak + " dBFS";
                                     // ⭐ T-FIX-521：点一下电平条 = 清过载锁存（"锁存到清零/点击"）。
                                     meter_over_touch := TouchArea {
                                         accessible-role: button;

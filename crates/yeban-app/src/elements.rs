@@ -2574,7 +2574,10 @@ impl ElementRegistry {
             registry.add(
                 &format!("track-{track_index}-meter"),
                 ElementKind::ProgressIndicator,
-                "console/mixer_console.slint",
+                // T-FIX-2012544：语义节点必须指向**生产下坞**。旧指针
+                // `console/mixer_console.slint` 已随 `ConsoleTabs` 进入 `if false` 死路径，
+                // 注册表再漂亮也不会进实时 UIA 树。
+                "lower_dock.slint",
                 &format!("轨道 {} 电平表", track.name),
                 true,
             );
@@ -2768,7 +2771,8 @@ impl ElementRegistry {
         registry.add(
             "mixer-master-meter",
             ElementKind::ProgressIndicator,
-            "console/mixer_console.slint",
+            // T-FIX-2012544：同 `track-{i}-meter`，指针必须是活的下坞。
+            "lower_dock.slint",
             "主控电平表",
             true,
         );
@@ -8004,7 +8008,10 @@ mod tests {
     }
 
     /// 判据（文本层）：**生产下坞**（`UnifiedLowerDock`）的混音台通道条与主控电平
-    /// 必须消费引擎电平数组，不许再读投影层的占位字段 `TrackData.meter_peak`。
+    /// 必须消费引擎电平数组，不许再读投影层的占位字段 `TrackData.meter_peak`；
+    /// 并且逐轨 / 主控电平表必须在**活文件**里声明 UIA `progress-indicator` 语义与
+    /// dBFS 文本（T-FIX-2012544：旧 `ConsoleTabs` 是 `if false`，其 `a11y-id`
+    /// 再完整也不会进实时树）。
     ///
     /// ## 为什么这条判据必须存在
     ///
@@ -8028,6 +8035,14 @@ mod tests {
             "root.master-meter-l",
             "root.master-meter-r",
             "in property <[float]> track-meter-levels",
+            // T-FIX-2012544：实时树语义节点与 dBFS 文本必须长在生产下坞里。
+            "accessible-id: \"track-\" + (trk.id - 1) + \"-meter\"",
+            "accessible-id: \"mixer-master-meter\"",
+            "accessible-role: progress-indicator;",
+            "root.track-meter-peaks[tidx]",
+            "root.master-meter-peak",
+            "in property <[string]> track-meter-peaks",
+            "in property <string> master-meter-peak",
         ] {
             assert!(
                 dock.contains(required),
@@ -8050,6 +8065,8 @@ mod tests {
             "track-meter-levels: root.track-meter-levels;",
             "master-meter-l: root.master-meter-l;",
             "master-meter-r: root.master-meter-r;",
+            "track-meter-peaks: root.track-meter-peaks;",
+            "master-meter-peak: root.master-meter-peak;",
         ] {
             assert!(
                 app.contains(required),

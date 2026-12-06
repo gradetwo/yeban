@@ -3423,6 +3423,10 @@ export component MainWindow inherits Window {
                 // ⛔ 不再让下坞读 `TrackData.meter_peak` 那个永不更新的占位字段。
                 track-meter-levels: root.track-meter-levels;
                 track-meter-overs: root.track-meter-overs;
+                // T-FIX-2012544：实时电平表的 dBFS 文本与柱高同帧透传；下坞的
+                // `track-{i}-meter` / `mixer-master-meter` 用它们做 UIA ProgressBar 的值。
+                track-meter-peaks: root.track-meter-peaks;
+                master-meter-peak: root.master-meter-peak;
                 master-meter-l: root.master-meter-l;
                 master-meter-r: root.master-meter-r;
                 master-meter-over: root.master-meter-over;
