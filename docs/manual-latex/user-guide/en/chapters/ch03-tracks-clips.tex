@@ -27,6 +27,8 @@ The Track menu offers three creation entries:
   \item \textbf{New Aux Bus Track}: receives sends from other tracks for summing and group processing.
 \end{itemize}
 
+The model also has a built-in master bus track (\texttt{TrackKind::Master}); it is not offered as a creation entry and cannot be created from the menu.
+
 Delete Selected Track removes the selected track from the menu.
 
 \subsection{The track header}
@@ -74,11 +76,11 @@ To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, fall
 
 \subsection{Track Grouping and Folding}
 
-Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation exists only for tree folding in the interface; it changes no audio signal — mute, solo, volume, routing and clips are all unaffected by the parent-child relation (\texttt{crates/yeban-model/src/project.rs:1988}).
+Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation is a \textbf{display parent-child relation} only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (\texttt{crates/yeban-model/src/project.rs:1988}).
 
-The display parent lives in the track's \texttt{folder\_id} field (\texttt{project.rs:2100}); \texttt{None} means the track is not folded into any folder, i.e. it is a root track. Setting or clearing the parent uses the model operation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): it writes only the \texttt{folder\_id} field and touches no audio-semantics field (\texttt{ops.rs:5222}). Each track has at most one parent, so the parent-child relations always form a forest.
+The display parent lives in the track's \texttt{folder\_id} field (\texttt{project.rs:2100}); \texttt{None} means the track is not folded into any folder, i.e. it is a root track. Setting or clearing the parent uses the model operation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): it writes only the \texttt{folder\_id} field and touches no audio-semantics field (\texttt{ops.rs:5233}). Each track has at most one parent, so the parent-child relations always form a forest.
 
-An illegal parent is rejected loudly and never saved silently: a missing parent reports \texttt{TrackNotFound}; a parent that is the track itself reports \texttt{FolderCycle}; walking up the parent chain back to the track itself (an indirect cycle) reports the same \texttt{FolderCycle} (precondition at \texttt{ops.rs:3129}; dangling check at \texttt{project.rs:3131}, cycle check at \texttt{:3223}).
+An illegal parent is rejected loudly and never saved silently: a missing parent reports \texttt{TrackNotFound}; a parent that is the track itself reports \texttt{FolderCycle}; walking up the parent chain back to the track itself (an indirect cycle) reports the same \texttt{FolderCycle} (precondition at \texttt{ops.rs:3135}; dangling check at \texttt{project.rs:3131}, cycle check at \texttt{:3223}).
 
 The current version has no interface entry for setting a parent: no grouping menu, button or fold arrow, and the MCP tool surface has no form for it either; the entry and the fold-arrow behaviour will be documented once T-FIX-2005609 lands. This section documents only the model behaviour that has already landed.
 
@@ -88,15 +90,16 @@ Recolouring goes through MCP only: the colour is written by the \texttt{setTrack
 
 Track type is shown by a text badge and a colour strip only: the track header carries a type swatch (MIDI gold, AUD deep gold, AUX accent) with a \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge on top (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); there is no separate icon glyph.
 
-Section, scene and master swatches share the same rule (display only, same colour-string syntax): the section swatch sits on the section bar in the arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), the scene swatch on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs:3054}, \texttt{:3104}); the interface cannot change them.
+Section, scene and master swatches share the same rule (display only, same colour-string syntax): the section swatch sits on the section bar in the arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), the scene swatch on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs:3054}, \texttt{:3104}); the interface cannot change them.
 
 \subsection{Create a clip}
 
 Once a clip is created on a track it appears on the timeline. Its content depends on
 the track type: notes on a MIDI track (written in the piano roll, Chapter 4), audio
 material on an audio track. An empty MIDI clip defaults to four bars, its tick length
-derived from the project's time signature; if the time signature is invalid the app
-reports ``拍号非法，无法计算片段长度'' (Chinese UI text) instead of inventing
+derived from the project's time signature; if the time signature is invalid the display
+layer localizes the reason to the current UI language---in English it reads
+\texttt{invalid time signature, cannot compute clip length}---instead of inventing
 a length.
 
 \subsection{Waveform display and zoom for audio clips}
@@ -135,7 +138,7 @@ leaving a half-finished state.
 
 \subsection{Rename a clip}
 
-Right-click a clip in the arrangement and choose ``Rename Clip'': an inline text box appears on the clip (the old name is selected, so typing replaces it). Press Enter to confirm; the rename is submitted as a single \texttt{Op::SetClipName}, so one undo step reverts it. Esc or clicking elsewhere cancels without changing anything. An empty name is allowed as the model stands --- the model places no non-empty constraint on clip names, and none is added here; if the name is unchanged, nothing is submitted. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+Right-click a clip in the arrangement and choose ``Rename Clip'': an inline text box appears on the clip (the old name is selected, so typing replaces it). Press Enter to confirm; the rename is submitted as a single \texttt{Op::SetClipName}, so one undo step reverts it. Esc or clicking elsewhere cancels without changing anything. An empty name is allowed as the model stands --- the model places no non-empty constraint on clip names, and none is added here; if the name is unchanged, nothing is submitted. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6048})
 
 \subsection{Clip Context Menu in the Arrangement}
 
@@ -231,9 +234,11 @@ At the right end of the timeline clip block (to the right of the title) the gain
 
 Clip gain only means something for audio clips: MIDI clips have no such parameter, and a
 gain request aimed at a MIDI clip is rejected outright rather than silently treated as
-0 dB. The write entry point is the MCP tool \texttt{yeban\_edit\_notes}: put one op of the
-form \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} into the proposal's
-\texttt{ops}; the value only reaches the project when the proposal is merged.
+0 dB. There are two write entries, both ultimately through \texttt{Op::SetClipGain}: the GUI's
+clip context menu item ``Clip gain (dB)'' (the audio-only entry described above), and the MCP
+tool \texttt{yeban\_edit\_notes}. With MCP, put one op of the form
+\texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} into the proposal's
+\texttt{ops}; that value only reaches the project when the proposal is merged.
 
 The value is in dB and only has to be finite: there is no dB floor or ceiling (no ±12 dB
 clamping). Playback adds clip gain and track volume in dB and then converts to linear
@@ -250,7 +255,7 @@ Clip mute acts on \textbf{one clip only}. It is a different thing from track mut
 \item Clip mute is a project field (\texttt{ClipPlacement::muted}) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.
 \end{itemize}
 
-Developer note: \texttt{clip-mutes} is a \textbf{read-only projection} (\texttt{host.rs:948-953}: the only writer is \texttt{host::apply\_view}, the UI never writes it, same family as \texttt{track-mutes}); the \texttt{old\_muted} of \texttt{SetClipPlacementMuted} is taken \textbf{value by value} from the current document (\texttt{host.rs:43352-43370}); if the model rejects the op, the app gives up instead of retrying.
+Developer note: \texttt{clip-mutes} is a \textbf{read-only projection} (\texttt{host.rs:953-960}: the only writer is \texttt{host::apply\_view}, the UI never writes it, same family as \texttt{track-mutes}); the \texttt{old\_muted} of \texttt{SetClipPlacementMuted} is taken \textbf{value by value} from the current document (\texttt{host.rs:45835-45849}); if the model rejects the op, the app gives up instead of retrying.
 
 \subsection{Row-level scene launch and slots}
 
@@ -360,9 +365,9 @@ you only find out when you actually load on that track.
 
 Three more rules govern plugin hosting in offline renders. Effects are not
 "first only": every non-bypassed external effect with a plugin binding on a track runs in
-device-table order, unbound effects land in the not-executed receipt, and **bypassed**
+device-table order, unbound effects land in the not-executed receipt, and \textbf{bypassed}
 devices stay out of the receipt — bypass is an explicit choice, not a hosting failure. The
-GUI full-chain receipt and the MCP legacy receipt are **named separately**: the GUI uses
+GUI full-chain receipt and the MCP legacy receipt are \textbf{named separately}: the GUI uses
 \texttt{unhosted\_external\_devices\_for\_chain}, so a second effect is no longer
 misreported as not executed, while the MCP \texttt{unhosted\_external\_devices} keeps its
 "second bound device, first wins" meaning (MCP does not host the VST3 chain). Plugin state
@@ -593,10 +598,6 @@ injected. The track falls back to its live source instead of becoming silent, an
 the report names the track and the exact reason. A missing bake is therefore a
 visible state, not silent data loss.
 
-
-\section{Track Grouping and Collapsing}
-
-Track grouping changes only the **display parent-child relation** (\texttt{TrackV3.folder\_id}); it has zero audio semantics and never touches mute, solo, volume, routing or clips. The model layer sets or clears a parent with \texttt{Op::SetTrackFolder}; the parent must exist and must not be the track itself, and a missing parent or a cycle is rejected before persisting as \texttt{TrackNotFound} or \texttt{FolderCycle} respectively. The GUI entry is not implemented yet (its path will be documented once T-FIX-2005609 lands).
 
 \section{Help Topic Mapping}
 
