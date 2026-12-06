@@ -2324,7 +2324,9 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
 /// （`quantize` 按它选抖动器，`format_of` 按缓冲反推容器字段 ⇒ 两者不可能不一致），
 /// 容器字段的合法性由 `write_plain_wav` 的 `check_match` 兜底。
 ///
-/// 返回 `(文件字节数, 位深)`：字节数取自**落盘后的 `metadata`**（⛔ 不是推算值）。
+/// 返回 `(文件字节数, 位深, 持久化警告)`：字节数取自**落盘后的 `metadata`**（⛔ 不是推算值）；
+/// 警告是落盘层原样透传的 `Durability::Warning` 文案（`None` = 完全落盘），
+/// ⛔ 调用方不得静默丢弃（T-FIX-2008422：此前这里以下划线忽略它）。
 ///
 /// # Errors
 ///
@@ -2337,8 +2339,8 @@ pub fn write_interleaved_wav(
     sample_rate: u32,
     seed: u64,
     bit_depth: BitDepth,
-) -> Result<(u64, u16), WavExportError> {
-    let (bytes, bits, _durability_warning) = write_interleaved_wav_with_durability(
+) -> Result<(u64, u16, Option<String>), WavExportError> {
+    let (bytes, bits, durability_warning) = write_interleaved_wav_with_durability(
         path,
         samples,
         channels,
@@ -2346,7 +2348,7 @@ pub fn write_interleaved_wav(
         seed,
         bit_depth,
     )?;
-    Ok((bytes, bits))
+    Ok((bytes, bits, durability_warning))
 }
 
 /// 从 GUI/CLI 给的 ADM 目录读出四个块（文件名就是块名，负载为原始字节）。
@@ -3939,7 +3941,8 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("临时目录");
         let legacy = dir.join("legacy.wav");
         let durable = dir.join("durable.wav");
-        let (legacy_bytes, legacy_bits) =
+        // T-FIX-2008422：`write_interleaved_wav` 现也返回警告（与新路径同一份实现）。
+        let (legacy_bytes, legacy_bits, legacy_warning) =
             write_interleaved_wav(&legacy, &samples, 1, 48_000, 42, BitDepth::Int16)
                 .expect("旧路径必须成功");
         let (bytes, bits, warning) = write_interleaved_wav_with_durability(
@@ -3952,10 +3955,57 @@ mod tests {
         )
         .expect("新路径必须成功");
         assert_eq!(warning, None, "干净路径不得凭空报持久化警告");
+        assert_eq!(legacy_warning, None, "旧路径干净时也不得凭空报持久化警告");
         assert_eq!((bytes, bits), (legacy_bytes, legacy_bits));
         assert_eq!(
             std::fs::read(&legacy).expect("旧文件"),
             std::fs::read(&durable).expect("新文件"),
+            "两条路径必须逐字节相同"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-2008422（红对照）：`write_interleaved_wav` 不得再静默丢弃持久化警告 ——
+    /// 它返回的警告必须与 `write_interleaved_wav_with_durability` 同输入下的警告逐值相同。
+    /// 干净路径两者都是 `None`（警告值本身由落盘层决定：`Durability::Warning` 只在
+    /// rename 成功、刷目录失败时出现，单元测试里无法确定性造出 `Some`——无注入缝）；
+    /// 本判据钉住“透传相等”而非“出现 `Some`”，`Some` 路径的可见性由 GUI 回执判据
+    /// `wav_export_success_receipt_surfaces_durability_warning`（host.rs）覆盖。
+    /// 修前（旧二元组签名）本测试无法编译 ⇒ 红。
+    #[test]
+    fn write_interleaved_wav_returns_the_durability_warning() {
+        let samples: Vec<f32> = (0..512).map(|i| (i as f32 / 512.0) - 0.5).collect();
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-2008422-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |value| value.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).expect("临时目录");
+        let plain = dir.join("plain.wav");
+        let durable = dir.join("durable.wav");
+        let (plain_bytes, plain_bits, plain_warning) =
+            write_interleaved_wav(&plain, &samples, 1, 48_000, 42, BitDepth::Int16)
+                .expect("write_interleaved_wav 必须成功");
+        let (bytes, bits, warning) = write_interleaved_wav_with_durability(
+            &durable,
+            &samples,
+            1,
+            48_000,
+            42,
+            BitDepth::Int16,
+        )
+        .expect("新路径必须成功");
+        assert_eq!(
+            plain_warning, warning,
+            "write_interleaved_wav 必须原样透传持久化警告，⛔ 不得静默丢弃"
+        );
+        assert_eq!(warning, None, "干净路径不得凭空报持久化警告");
+        assert_eq!((plain_bytes, plain_bits), (bytes, bits));
+        assert_eq!(
+            std::fs::read(&plain).expect("plain 文件"),
+            std::fs::read(&durable).expect("durable 文件"),
             "两条路径必须逐字节相同"
         );
         std::fs::remove_dir_all(&dir).ok();

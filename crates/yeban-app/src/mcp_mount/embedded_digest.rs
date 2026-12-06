@@ -1378,6 +1378,8 @@ struct SamplerByteReading {
     notes_looping: u64,
     notes_using_file_sample: u64,
     regions_with_envelope: u64,
+    /// CLI 腿落盘的持久化警告（T-FIX-2008422；`None` = 完全落盘）。
+    cli_durability_warning: Option<String>,
 }
 
 impl SamplerByteReading {
@@ -1449,6 +1451,11 @@ impl SamplerByteReading {
         );
         println!("### [{}] CLI label: {}", self.tag, self.cli_label);
         println!("### [{}] unsupported: {:?}", self.tag, self.unsupported);
+        println!(
+            "### [{}] CLI 导出持久化警告: {}",
+            self.tag,
+            self.cli_durability_warning.as_deref().unwrap_or("<无>"),
+        );
     }
 }
 
@@ -1472,7 +1479,7 @@ fn measure_sampler(tag: &str, project: &YebanProjectV1, scratch: &Scratch) -> Sa
         .to_owned();
     // CLI 自己的导出文件（plain WAV；与 MCP 的 BWF 容器**不是**同一种字节）。
     let cli_path = scratch.join(&format!("{tag}.cli.wav"));
-    let _ = write_interleaved_wav(
+    let (_, _, cli_durability_warning) = write_interleaved_wav(
         &cli_path,
         &cli.samples,
         2,
@@ -1527,6 +1534,7 @@ fn measure_sampler(tag: &str, project: &YebanProjectV1, scratch: &Scratch) -> Sa
         regions_with_envelope: sampler["regionsWithEnvelope"]
             .as_u64()
             .expect("regionsWithEnvelope"),
+        cli_durability_warning,
     };
     reading.print();
     reading
@@ -1749,7 +1757,7 @@ fn measure_sampler_no_sampler(
         .as_str()
         .to_owned();
     let cli_path = scratch.join(&format!("{tag}.cli.wav"));
-    let _ = write_interleaved_wav(
+    let (_, _, cli_durability_warning) = write_interleaved_wav(
         &cli_path,
         &cli.samples,
         2,
@@ -1806,6 +1814,7 @@ fn measure_sampler_no_sampler(
         notes_looping: 0,
         notes_using_file_sample: 0,
         regions_with_envelope: 0,
+        cli_durability_warning,
     };
     reading.print();
     reading

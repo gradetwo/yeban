@@ -686,6 +686,9 @@ pub struct OfflineRenderReport {
     pub poly_notes_triggered: u64,
     /// 落盘字节数（`None` = 只渲染没落盘）。
     pub bytes: Option<u64>,
+    /// 持久化警告（T-FIX-2008422）：落盘时 rename 成功、目录项刷盘失败的文案；
+    /// `None` = 完全落盘或没落盘。调用方（CLI）必须把它带进回执行，⛔ 不得静默丢弃。
+    pub durability_warning: Option<String>,
 }
 
 impl OfflineRenderReport {
@@ -701,7 +704,7 @@ impl OfflineRenderReport {
         format!(
             "midi-render: path={target} live-notes={} frames={} channels={} sample_rate={} \
              events={}/{} poly-notes-triggered={} nonzero-samples={} peak={:.6} bytes={} \
-             source=engine(EngineEvent 环 + process_quantum){silence}",
+             source=engine(EngineEvent 环 + process_quantum){silence} durability-warning={}",
             self.notes,
             self.frames,
             self.channels,
@@ -713,6 +716,7 @@ impl OfflineRenderReport {
             self.peak,
             self.bytes
                 .map_or_else(|| "<未落盘>".to_owned(), |bytes| bytes.to_string()),
+            self.durability_warning.as_deref().unwrap_or("<无>"),
         )
     }
 }
@@ -827,6 +831,7 @@ pub fn render_engine_offline(
             peak,
             poly_notes_triggered: after.saturating_sub(before),
             bytes: None,
+            durability_warning: None,
         },
     ))
 }
@@ -852,7 +857,7 @@ pub fn render_to_wav(
 ) -> Result<OfflineRenderReport, MidiNoteError> {
     let (samples, mut report) =
         render_engine_offline(host, schedule, frames, channels, sample_rate, bpm_millis)?;
-    let (bytes, _bits) = crate::export_wav::write_interleaved_wav(
+    let (bytes, _bits, durability_warning) = crate::export_wav::write_interleaved_wav(
         path,
         &samples,
         channels.max(1),
@@ -864,6 +869,7 @@ pub fn render_to_wav(
     )
     .map_err(MidiNoteError::Wav)?;
     report.bytes = Some(bytes);
+    report.durability_warning = durability_warning;
     Ok(report)
 }
 

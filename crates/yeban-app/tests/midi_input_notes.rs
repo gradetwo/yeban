@@ -311,7 +311,7 @@ fn the_ring_events_make_the_engine_sound_and_differ_from_the_no_event_render() {
 
     // ---- 产物层：两档 WAV 逐字节不同 ----
     let baseline_wav = dir.join("baseline.wav");
-    let (baseline_bytes, _) = write_interleaved_wav(
+    let (baseline_bytes, _, _) = write_interleaved_wav(
         &baseline_wav,
         &baseline,
         channels,

@@ -54,7 +54,10 @@ use crate::keymap::{Mode, Pane, ViMachine, ViMotion, ViOutcome, to_logical};
 use crate::sound::{SoundPanel, SoundRow};
 
 /// 一次导出 WAV 的证据读数（回执与测试用）。
-#[derive(Debug, Clone, Copy, PartialEq)]
+///
+/// T-FIX-2008422：`durability_warning` 是 `String`，故不再派生 `Copy`；
+/// `export_wav` 把回执 `clone()` 一份进 `last_export`。
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExportReceipt {
     /// 落盘字节数。
     pub bytes: u64,
@@ -69,6 +72,9 @@ pub struct ExportReceipt {
     /// 测量发生在 [`App::export_wav`] 的渲染之后、量化写盘之前，读的就是这次导出的
     /// 同一份样本；⛔ 不修改样本、⛔ 不施加增益或限幅。
     pub measurement: Option<WavMeasurement>,
+    /// 持久化警告（T-FIX-2008422）：落盘时 rename 成功、目录项刷盘失败的文案；
+    /// `None` = 完全落盘。导出成功行之外另打一条警示行，⛔ 不得静默丢弃。
+    pub durability_warning: Option<String>,
 }
 
 impl ExportReceipt {
@@ -7175,7 +7181,7 @@ impl App {
         }
         let (sample_rate, options, output) = self.render_for_export()?;
         let measurement = measure_master_samples(&output.samples, 2, sample_rate);
-        let (bytes, bits) = yeban_app::export_wav::write_interleaved_wav(
+        let (bytes, bits, durability_warning) = yeban_app::export_wav::write_interleaved_wav(
             path,
             &output.samples,
             2,
@@ -7190,8 +7196,9 @@ impl App {
             sample_rate,
             bits,
             measurement,
+            durability_warning,
         };
-        self.last_export = Some(receipt);
+        self.last_export = Some(receipt.clone());
         self.log_line(format!(
             "已导出 {}（{} 字节，{:.2} 秒）",
             path.display(),
@@ -7199,6 +7206,9 @@ impl App {
             receipt.frames as f64 / f64::from(receipt.sample_rate)
         ));
         self.log_line(receipt.measurement_line());
+        if let Some(warning) = &receipt.durability_warning {
+            self.log_line(format!("⚠ 持久化警告：{warning}"));
+        }
         Ok(receipt)
     }
 
