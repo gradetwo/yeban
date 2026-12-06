@@ -198,8 +198,7 @@ Un proyecto usa la indicación de compás superior en el tick 0; los puntos de
 de compás y el código de tiempo leen \texttt{BarGrid} por tramos: tras un cambio de 4/4
 a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
 punto. El indicador superior y la etiqueta de compás del piano roll siguen mostrando solo
-el valor superior; la interfaz actual no tiene editor de cambios de compás: la escritura
-llega por la llamada MCP \texttt{setTimeSignaturePoint} o una importación MIDI / Logic.
+el valor superior; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
@@ -218,8 +217,7 @@ de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
 \texttt{setTempoPoint} o adoptarse en una importación MIDI. La exportación fuera de
 línea y el renderizado master MCP usan el mapa para convertir tick a fotograma. El
 transporte en tiempo real sigue a BPM base constante; al abrir un proyecto con un mapa
-de tempo no vacío aparece el aviso «el tiempo real no cambia el tempo» y la
-reproducción no sigue el mapa.
+de tempo no vacío aparece el aviso «La reproducción en tiempo real sigue usando BPM constante (el reloj de transporte aún no consume tempo_map); los cambios de tempo solo se aplican a la exportación sin conexión.»
 
 La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale \texttt{auto} (\texttt{project.sample\_rate()}); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP \texttt{yeban\_render\_master} usa un \texttt{sampleRate} explícito por la misma vía.
 

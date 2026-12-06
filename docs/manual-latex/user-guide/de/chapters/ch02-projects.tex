@@ -189,9 +189,7 @@ Ein Projekt verwendet die oberste Taktart bei Tick 0; Punkte in
 \texttt{time\_signature\_map} bei Tick $>0$ ändern die Taktart ab diesem Tick. Taktlinien
 und Timecode lesen \texttt{BarGrid} abschnittsweise; nach einem Wechsel von 4/4 zu 3/4
 folgen Taktlänge und Timecode ab diesem Punkt der neuen Taktart. Die obere Taktart-Anzeige
-und das Taktart-Label im Piano Roll zeigen weiterhin nur den obersten Wert; die aktuelle
-GUI hat keinen Editor für Taktartänderungen --- geschrieben wird über den MCP-Aufruf
-\texttt{setTimeSignaturePoint} oder einen MIDI-/Logic-Import. Eine Taktartänderung ändert
+und das Taktart-Label im Piano Roll zeigen weiterhin nur den obersten Wert; Taktartänderungen lassen sich auf vier Wegen schreiben: über die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken --- die oberste Taktart ändert sich mit, und der Änderungspunkt liegt direkt hinter der nächsten Taktlinie nach dem Takt des Abspielkopfs), über die MCP-Aufrufe \texttt{setTimeSignature} (oberste Taktart) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte), über einen MIDI-Import (Taktartpunkte werden nur in ein leeres Projekt übernommen; ein nicht leeres Projekt verwirft sie vollständig) und über einen Logic-Import. Eine Taktartänderung ändert
 weder Audiodauer noch Clip-Länge und verschiebt keine vorhandenen Noten oder Clips. Die
 Noten-Taktachse der Gesamtübersicht verwendet weiterhin die oberste Taktart; bei nicht
 leerer Map erscheint ein Hinweis zur Taktart-Lücke. Das ist eine registrierte Einschränkung,
@@ -209,8 +207,7 @@ ein Punkt bei Tick $>0$ ändert das Tempo ab diesem Tick. Die aktuelle GUI hat k
 Tempo-map-Editor; die Map kann nur über den MCP-Aufruf \texttt{setTempoPoint} geschrieben
 oder beim MIDI-Import übernommen werden. Offline-Export und MCP-Master-Rendering nutzen
 die Map für die Tick-zu-Frame-Umrechnung. Der Echtzeit-Transport läuft weiterhin mit
-konstantem Basis-BPM; beim Öffnen eines Projekts mit nicht leerer Tempo-map erscheint
-der Hinweis „Echtzeit ändert das Tempo nicht“, und die Wiedergabe folgt der Map nicht.
+konstantem Basis-BPM; beim Öffnen eines Projekts mit nicht leerer Tempo-map erscheint der Hinweis „Die Echtzeit-Wiedergabe nutzt weiterhin konstantes BPM (die Transport-Uhr verarbeitet tempo_map noch nicht); Tempoänderungen wirken derzeit nur beim Offline-Export.“
 
 Die Projektsample-Rate ist nicht die Exportsample-Rate. Im GUI-WAV-Exportdialog folgt das Feld für die Sample-Rate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Sample-Rate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Sample-Rate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
 
