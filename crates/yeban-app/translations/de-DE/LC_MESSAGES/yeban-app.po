@@ -1032,6 +1032,12 @@ msgstr "Spur {} stummschalten"
 
 msgid "轨道 {} 独奏"
 msgstr "Spur {} solo schalten"
+msgid "轨道 {} 极性反转"
+msgstr "Spur {} Polarität umkehren"
+
+msgid "极性反转此轨道"
+msgstr "Polarität dieser Spur umkehren"
+
 
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Pegel von Spur {} — Spitze {} RMS {} dBFS"

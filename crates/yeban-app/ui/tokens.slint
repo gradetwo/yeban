@@ -1513,6 +1513,8 @@ export struct TrackData {
     soloed: bool,
     // T-FIX-2005645：独奏安全（`TrackV3::solo_safe`）——与 `soloed` 分开显示。
     solo_safe: bool,
+    // T-FIX-2012329：极性反转（`TrackV3::invert_polarity`）——与 `muted` 分开显示。
+    polarity_inverted: bool,
     armed: bool,
     insert1: string,
     insert2: string,

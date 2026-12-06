@@ -4747,6 +4747,7 @@ fn mixer_track_state(port: &UndoPort, track_id: &str) -> Option<MixerTrackState>
             mute: track.mute,
             solo: track.solo,
             solo_safe: track.solo_safe,
+            invert_polarity: track.invert_polarity.unwrap_or(false),
         })
 }
 
@@ -4763,6 +4764,8 @@ struct MixerTrackState {
     solo: bool,
     /// `TrackV3::solo_safe`（T-FIX-2005645）。
     solo_safe: bool,
+    /// `TrackV3::invert_polarity`（T-FIX-2012329；`None` 解出 `false`）。
+    invert_polarity: bool,
 }
 
 /// **开始**一次混音手势：把记录写进宿主，最后写"进行中"标志。
@@ -5982,6 +5985,8 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_mixer_switch(ui, port, &weak, MixerSwitch::Mute);
     wire_mixer_switch(ui, port, &weak, MixerSwitch::Solo);
     wire_track_solo_safe(ui, port, &weak);
+    // T-FIX-2012329：Ø 极性反转（与 M/S 同一条提交路径，见 wire_mixer_polarity_toggle）。
+    wire_mixer_polarity_toggle(ui, port, &weak);
     // ⭐ 主控通道条的同一对开关：目标不是下标而是**主总线身份**（见函数文档）。
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Mute);
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
@@ -8205,6 +8210,48 @@ fn wire_track_solo_safe(ui: &MainWindow, port: &Rc<UndoPort>, weak: &slint::Weak
             .is_err()
         {
             report_rejected(&ui, "独奏安全");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
+}
+
+/// Ø 极性反转（T-FIX-2012329）：与 [`wire_track_solo_safe`] 同一条提交路径：
+/// 下标 → 轨身份 → 读工程现值 → [`toggle_track_polarity_ops_for`] 恰好一条
+/// `Op::SetTrackPolarity` → `commit_ops` → 重投影。可撤销、可落盘；⛔ 不写
+/// `mute` / `solo`，也⛔ 不碰其它轨。失败经 [`report_rejected`] 响亮回报。
+/// 引擎实时 / 离线两路在 `TrackV3::invert_polarity` 翻转时自动跟进（模型字段
+/// 已在 `PhaseBank` / 渲染快照里接通，本单不改引擎）。
+fn wire_mixer_polarity_toggle(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    weak: &slint::Weak<MainWindow>,
+) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    ui.on_mixer_polarity_toggle(move |index: i32| {
+        let Some(ui) = weak.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "极性反转");
+            return;
+        };
+        let Some(project) = port.try_project() else {
+            report_rejected(&ui, "极性反转");
+            return;
+        };
+        let ops = toggle_track_polarity_ops_for(&project, &track_id);
+        if ops.is_empty() {
+            report_rejected(&ui, "极性反转");
+            return;
+        }
+        if port
+            .commit_ops(now_ms(), "toggle track polarity", ops)
+            .is_err()
+        {
+            report_rejected(&ui, "极性反转");
             return;
         }
         refresh_undo_window(&ui, &port, true);
@@ -41693,6 +41740,35 @@ pub fn toggle_track_switch_ops_for(
     vec![op]
 }
 
+/// Ø：把**一轨**的极性反转拨到反面 ⇒ **一条** `Op::SetTrackPolarity`（T-FIX-2012329）。
+///
+/// 与 [`toggle_track_switch_ops_for`] 同一分工：宿主臂只负责"提交 + 重投影"，`Op` 的
+/// 形状与"什么时候什么都不提交"在这里一次决定（纯函数、可单独判据）。
+///
+/// ## 两条都是决定
+///
+/// 1. **拨动 = 读现值取反**：`None` 解出 `false`（与 `mixer_track_state` 同一口径），
+///    与 [`wire_mixer_polarity_toggle`] 的鼠标入口**同一条** `Op`；
+/// 2. **身份解析不出 / 不在工程里 ⇒ 空**（陈旧选中态不猜"大概是第一条轨"）。
+#[must_use]
+pub fn toggle_track_polarity_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    track_id_str: &str,
+) -> Vec<yeban_model::ops::Op> {
+    let Ok(track_id) = track_id_str.parse::<yeban_model::EntityId>() else {
+        return Vec::new();
+    };
+    let Some(track) = project.tracks.get(&track_id) else {
+        return Vec::new();
+    };
+    let old_invert = track.invert_polarity.unwrap_or(false);
+    vec![yeban_model::Op::SetTrackPolarity {
+        track_id,
+        old_invert,
+        new_invert: !old_invert,
+    }]
+}
+
 /// `[UI-NOTE-005]` §3.5 项 1–2：一档**步长 + 方向** ⇒ `(delta_tick, delta_pitch)`（唯一换算）。
 ///
 /// 幅度的事实源只有这一处：`Grid` 取调用方给的当前卷帘网格（缺省包装器用
@@ -55356,6 +55432,15 @@ pub fn wire_ui_only_fallbacks(ui: &MainWindow) {
             }
         }
     });
+    // T-FIX-2012329：Ø 极性反转的无端口兜底（只翻界面行，不碰工程与引擎）。
+    ui.on_mixer_polarity_toggle({
+        let w = weak.clone();
+        move |index: i32| {
+            if let Some(ui) = w.upgrade() {
+                flip_track_polarity(&ui, index);
+            }
+        }
+    });
     wire_track_arm(ui);
 }
 
@@ -55397,6 +55482,33 @@ fn flip_track_switch(ui: &MainWindow, index: i32, mute: bool) {
     } else {
         ui.set_track_solos(booleans(&switches));
     }
+    update_toast(ui, msg);
+}
+
+/// 兜底层的极性反转翻转（T-FIX-2012329）：只翻 `tracks` 行的 `polarity_inverted`，
+/// 极性没有平行开关数组（与 M/S 不同），只发一条 toast。
+fn flip_track_polarity(ui: &MainWindow, index: i32) {
+    let Ok(idx) = usize::try_from(index) else {
+        return;
+    };
+    let tracks = ui.get_tracks();
+    let mut vec: Vec<TrackData> = (0..tracks.row_count())
+        .filter_map(|i| tracks.row_data(i))
+        .collect();
+    let Some(t) = vec.get_mut(idx) else {
+        return;
+    };
+    t.polarity_inverted = !t.polarity_inverted;
+    let msg = format!(
+        "轨道 [{}] 极性反转: {}",
+        t.name,
+        if t.polarity_inverted {
+            "开启"
+        } else {
+            "关闭"
+        }
+    );
+    ui.set_tracks(ModelRc::new(VecModel::from(vec)));
     update_toast(ui, msg);
 }
 
@@ -55467,6 +55579,16 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         move |id: i32| {
             if let Some(ui) = w.upgrade() {
                 ui.invoke_mixer_mute_toggle(id - 1);
+            }
+        }
+    });
+
+    // T-FIX-2012329：通道条 Ø（1 起轨号 → 0 起下标，与 M/S 同一条转发）。
+    ui.on_track_toggle_polarity({
+        let w = weak.clone();
+        move |id: i32| {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_mixer_polarity_toggle(id - 1);
             }
         }
     });
@@ -59872,6 +59994,8 @@ fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
                 soloed: trk.solo,
                 // T-FIX-2005645：独奏安全来自模型投影，与 solo 分列两个字段。
                 solo_safe: trk.solo_safe,
+                // T-FIX-2012329：极性反转来自模型投影（`TrackV3::invert_polarity`）。
+                polarity_inverted: trk.invert_polarity,
                 // ⭐ T-FIX-2005076：待录来自**模型投影**（`TrackV3::is_armed`），
                 // ⛔ 不再是写死的 `false` —— 那一行让 R 键永远不红，正是本单的现场。
                 armed: trk.armed,

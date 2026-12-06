@@ -1032,6 +1032,12 @@ msgstr "トラック{}ミュート"
 
 msgid "轨道 {} 独奏"
 msgstr "トラック{}ソロ"
+msgid "轨道 {} 极性反转"
+msgstr "トラック{}極性反転"
+
+msgid "极性反转此轨道"
+msgstr "このトラックの極性を反転"
+
 
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "トラック{}メーター ピーク{} RMS {} dBFS"

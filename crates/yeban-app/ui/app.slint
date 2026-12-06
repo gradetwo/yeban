@@ -438,6 +438,8 @@ export component MainWindow inherits Window {
     callback track-toggle-solo(int);
     // T-FIX-2005645：独奏安全切换（与独奏分开；走 Op::SetTrackSoloSafe）。
     callback track-solo-safe-toggle(int);
+    // T-FIX-2012329：通道条 Ø 极性反转（走 Op::SetTrackPolarity）。
+    callback track-toggle-polarity(int);
     callback track-toggle-arm(int);
     callback track-volume-changed(int, float);
     callback track-add-requested();
@@ -1768,6 +1770,8 @@ export component MainWindow inherits Window {
     callback mixer-master-pan-a11y-set-value(float);
     callback mixer-master-solo-toggle();
     callback mixer-mute-toggle(int);
+    // T-FIX-2012329：通道条 Ø 极性反转（下标版；与 mixer-mute-toggle 同族）。
+    callback mixer-polarity-toggle(int);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-grab(int, length);
     callback mixer-pan-release(int);
@@ -3557,6 +3561,7 @@ export component MainWindow inherits Window {
                 toggle-track-mute(t-id) => { root.track-toggle-mute(t-id); }
                 toggle-track-solo(t-id) => { root.track-toggle-solo(t-id); }
                 toggle-track-arm(t-id) => { root.track-toggle-arm(t-id); }
+                toggle-track-polarity(t-id) => { root.track-toggle-polarity(t-id); }
                 track-volume-change(t-id, vol) => { root.track-volume-changed(t-id, vol); }
                 track-pan-change(t-id, p) => { root.track-pan-changed(t-id, p); }
                 track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }

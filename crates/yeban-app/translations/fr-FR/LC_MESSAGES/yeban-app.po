@@ -1032,6 +1032,12 @@ msgstr "Muet de la piste {}"
 
 msgid "轨道 {} 独奏"
 msgstr "Solo de la piste {}"
+msgid "轨道 {} 极性反转"
+msgstr "Inversion de polarité de la piste {}"
+
+msgid "极性反转此轨道"
+msgstr "Inverser la polarité de cette piste"
+
 
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Mesureur de la piste {} — crête {} RMS {} dBFS"

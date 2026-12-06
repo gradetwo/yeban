@@ -1732,6 +1732,8 @@ pub struct TrackView {
     pub solo: bool,
     /// 独奏安全（`TrackV3::solo_safe`）。
     pub solo_safe: bool,
+    /// 极性反转（`TrackV3::invert_polarity`，T-FIX-2012329；`None` = 不反转）。
+    pub invert_polarity: bool,
     /// T-FIX-2005608：显示父级（`TrackV3::folder_id` 的规范文本）。
     /// ⚠ 纯树状折叠语义，零音频信号含义；`None` = 根轨。
     pub folder_id: Option<String>,
@@ -9731,6 +9733,7 @@ fn track_view(
         mute: track.mute,
         solo: track.solo,
         solo_safe: track.solo_safe,
+        invert_polarity: track.invert_polarity.unwrap_or(false),
         folder_id: track.folder_id.map(|id| id.to_canonical_string()),
         folder_depth: {
             let mut depth = 0_usize;

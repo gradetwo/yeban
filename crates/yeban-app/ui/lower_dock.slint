@@ -211,6 +211,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback toggle-track-mute(int);
     callback toggle-track-solo(int);
     callback toggle-track-arm(int);
+    // T-FIX-2012329：通道条 Ø 极性反转（`TrackV3::invert_polarity`，走 Op::SetTrackPolarity）。
+    callback toggle-track-polarity(int);
     callback track-volume-change(int, float);
     callback track-pan-change(int, float);
     callback track-instrument-change(int, string);
@@ -2265,20 +2267,41 @@ export component UnifiedLowerDock inherits Rectangle {
                                         }
                                     }
 
+                                    // ⭐ T-FIX-2012329：Ø 从纯静态 `Text` 接通 DSP：点按 →
+                                    // `toggle-track-polarity` → 宿主 `Op::SetTrackPolarity`
+                                    // （`TrackV3::invert_polarity`，引擎实时 / 离线两路翻转波形）。
+                                    // 开启态 = 反色底 + 金色字（与 M/S 的开启态同一条视觉语言）。
                                     Rectangle {
                                         width: 14px;
                                         height: 12px;
                                         border-radius: 1.5px;
-                                        background: Tokens.bg-panel;
+                                        background: polarity_touch.has-hover ? Tokens.line : (trk.polarity_inverted ? Tokens.gold : Tokens.bg-panel);
+                                        border-width: trk.polarity_inverted ? 1px : 0px;
+                                        border-color: Tokens.gold;
                                         Text {
                                             text: "Ø";
                                             font-family: Tokens.font-mono;
                                             font-size: 9px;
                                             font-weight: 400;
-                                            color: Tokens.skin-text-body;
+                                            color: trk.polarity_inverted ? Tokens.gold : Tokens.skin-text-body;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
+                                        polarity_touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            accessible-role: button;
+                                            accessible-id: "track-" + (trk.id - 1) + "-mixer-polarity-button";
+                                            accessible-label: @tr("轨道 {} 极性反转", trk.name);
+                                            accessible-checkable: true;
+                                            accessible-checked: trk.polarity_inverted;
+                                            accessible-action-default => {
+                                                root.toggle-track-polarity(trk.id);
+                                            }
+                                            clicked => {
+                                                root.toggle-track-polarity(trk.id);
+                                            }
+                                        }
+                                        polarity_tip := TooltipBubble { text: @tr("极性反转此轨道"); is-visible: polarity_touch.has-hover; tip-offset-y: -22px; }
                                     }
                                 }
                             }

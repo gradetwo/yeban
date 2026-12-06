@@ -2675,6 +2675,15 @@ impl ElementRegistry {
                 &format!("轨道 {} 录音准备 (调音台)", track.name),
                 false,
             );
+            // T-FIX-2012329：通道条 Ø 极性反转（只在 `lower_dock.slint` 活着，
+            // 与 M/S 同族但**不同名**：`track-{i}-mixer-polarity-button`）。
+            registry.add(
+                &format!("track-{track_index}-mixer-polarity-button"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("轨道 {} 极性反转 (调音台)", track.name),
+                false,
+            );
             registry.add(
                 &format!("track-{track_index}-mixer-color-swatch"),
                 ElementKind::Image,

@@ -1032,6 +1032,12 @@ msgstr "트랙 {} 음소거"
 
 msgid "轨道 {} 独奏"
 msgstr "트랙 {} 솔로"
+msgid "轨道 {} 极性反转"
+msgstr "트랙 {} 극성 반전"
+
+msgid "极性反转此轨道"
+msgstr "이 트랙의 극성 반전"
+
 
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "트랙 {} 미터 — 피크 {} RMS {} dBFS"

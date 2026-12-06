@@ -1032,6 +1032,12 @@ msgstr "Track {} Mute"
 
 msgid "轨道 {} 独奏"
 msgstr "Track {} Solo"
+msgid "轨道 {} 极性反转"
+msgstr "Track {} Polarity Invert"
+
+msgid "极性反转此轨道"
+msgstr "Invert polarity of this track"
+
 
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Track {} Meter — Peak {} RMS {} dBFS"

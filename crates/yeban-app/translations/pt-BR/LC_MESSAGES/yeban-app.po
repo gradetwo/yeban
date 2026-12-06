@@ -1032,6 +1032,12 @@ msgstr "Mudo da faixa {}"
 
 msgid "轨道 {} 独奏"
 msgstr "Solo da faixa {}"
+msgid "轨道 {} 极性反转"
+msgstr "Inversão de polaridade da faixa {}"
+
+msgid "极性反转此轨道"
+msgstr "Inverter a polaridade desta faixa"
+
 
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Medidor da faixa {} — pico {} RMS {} dBFS"
