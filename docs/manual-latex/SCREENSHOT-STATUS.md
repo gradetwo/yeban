@@ -10,13 +10,13 @@
 
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
-| user-guide | 26 | 23 | 3 |
+| user-guide | 26 | 24 | 2 |
 | instruments | 15 | 14 | 1 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 21 | 2 |
 
-总计：84 个图名；78 张实图入库；6 项不可达并逐项登记。所有入库图按 SHA-256 去重，78 个哈希两两不同。
+总计：84 个图名；79 张实图入库；5 项不可达并逐项登记。所有入库图按 SHA-256 去重，79 个哈希两两不同。
 
 ## 纯 TikZ 章（无截图需求，不计入上表）
 
@@ -54,6 +54,7 @@
 | `ch07-mixer-console` | 560×315 | `8725d284e8375d1e…` |
 | `ch07-sends` | 560×315 | `6b3bff841b4bf133…` |
 | `ch08-export-wav-dialog` | 560×315 | `fbff715197f46418…` |
+| `ch08-stems-toast` | 560×315 | `b651180c156c2e5d…` |
 | `ch09-shortcuts-panel` | 560×315 | `32ba1ead6dd6e421…` |
 | `ch10-mcp-modes` | 560×315 | `564b41ddf8c45c7d…` |
 
@@ -135,7 +136,7 @@
 ## 不可达项
 
 - `user-guide/main-window-overview` — blocked（待拍）：主窗口全景图由 T-FIX-2006452 拍摄单跟踪；原六语 `ch01-sample` 引用已随活尖端移除
-- `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
+- `user-guide/ch08-stems-toast` — done（已拍）：Nightly gead98f0（BUILD-INFO source `ead98f00`）真实分轨导出完成浮条「[导出] 分轨完成：3 条（跳过 6）→ …」；560×315；SHA-256 `b651180c156c2e5d…`
 - `user-guide/ch11-silence-checklist` — done（已拍）：帮助 → 静音排查清单真实界面（nightly g435244e），四项检查与汇总可见；560×315；SHA-256 `ba93ea5be99b8405…`
 - `instruments/sfz-load-report` — blocked（待重拍）：`module-receipt-line` 已加「详情」展开面板（T-FIX-2005131），显示 regions 数量、样本来源、缺失样本/include 清单与 probe 帧数/能量；数据只解析已有 `module-status`，截图待管理侧另派重拍
 - `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
@@ -148,3 +149,5 @@
 > 2026-12-02 T-FIX-2004297：ch03 的「多选三片段」截图九语章节引用已全部移除（仍未拍到，未用假图），该图不再计入需求；需求 26→25、总计 84→83、阻塞 6→5 / 10→9。
 
 > 2026-12-03 T-FIX-2005134：`instruments/device-rack-plugin-instrument` 已用真实 VST3 乐器拍到——TAL-NoiseMaker（官方 5.0.6，`https://tal-software.com/downloads/plugins/install_TAL-NoiseMaker.zip`，VST3 64bit，装进标准根 `C:\Program Files\Common Files\VST3`）。装到示例工程「铺底」轨后按 F9 打开设备机架拍摄：设备卡只显示插件名 `TAL-NoiseMaker` 与 `延迟 0 采样`（外置插件无参数行，无旋钮）。原始帧 1920×1080，入库按既有口径缩为 560×315。本单同时补了设备卡延迟投影与两处装载缺陷（v1/v2 类名别名匹配、`getState` 的 `kNotImplemented` 属合法缺省），否则该图在 main 尖端无法拍出。
+
+> 2026-12-07 T-FIX-2006450：`user-guide/ch08-stems-toast` 已用活尖端 Nightly `gead98f0`（BUILD-INFO source `ead98f00`）在 Windows 真机重拍。真实执行「文件 → 导出分轨 (Stems)...」并完成导出，浮条逐字为「[导出] 分轨完成：3 条（跳过 6）→ …」，输出目录同屏；入库 560×315，SHA-256 `b651180c156c2e5d…`。该图与既有 24 张 PNG 哈希逐一不同；九语 `ch08-export-sharing.tex` 引用均可解析。用户指南阻塞 3→2、总计 6→5。
