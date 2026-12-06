@@ -378,9 +378,9 @@ D:\a\yeban\yeban\crates\yeban-mcp\..\..\crates\yeban-mcp\src\undo_session.rs:634
 | 编号 | 事项 | 为什么不在本线 | 类型 |
 | :--- | :--- | :--- | :--- |
 | needs-1 | `feature-alignment.md` 需要点名 `yeban_undo` / `yeban_redo` | 该文件在本线的**禁改清单**里（集成者独占）。而 `scripts/gates/check_feature_alignment.py` 的判据 1 要求 schema 里的每个工具名都出现在该表里 ⇒ 本线的 `light`（以及 CI 的 checks job）会因此红 | 跨线耦合（**本线唯一的红**） |
-| needs-2 | `history.dag` 的公开编解码面 | `yeban-app` 没有 `serde_json` 依赖（零新增依赖），而 `history.dag` = `serde_json::to_vec(CommitGraph)`。⇒ UI 侧目前**不能**从容器恢复提交图谱（只能用模型对象）。建议把 `yeban-mcp/src/domain/store.rs::decode_history_dag` 那套口径提到 `yeban-model`（或给 app 加一条依赖边，走 D51） | 需要裁决 |
+| needs-2 | `history.dag` 的公开编解码面 | ✅ **已解决（2026-12-04 销账）**：`decode_history_dag` 已提到 `yeban-model`（`crates/yeban-model/src/commit.rs:1333`）；UI 经 `yeban_model::decode_history_dag` 从容器恢复提交图谱（`crates/yeban-app/src/open.rs:830`、`undo.rs:317`）。app 的 `serde_json` 依赖（`Cargo.toml:188`）只为 `#[path]` 共享的 `.yeban.lock`，未新增包 | 已解决 |
 | needs-3 | OS 键事件源 | `undo::perform_key` 已经把"策略表 → 动作 → 工程回退"整条链做完并可判据化，但本进程**还没有**把键盘事件喂进 `input.rs` 的事件源（Slint 不暴露物理扫描码；`[UI-A11Y-001]` 要求扫描码绑定） | 既有缺口（非本线引入） |
-| 未实现 | 生产侧"编辑入口" | 本线只接撤销；`UndoPort::commit_ops` 已就绪，但没有产生 `Op` 的交互 ⇒ 生产会话初始撤销深度为 0（界面显示"无历史可撤"） | 已登记（对齐表同族） |
+| 未实现 | 生产侧"编辑入口" | ✅ **已实现（2026-12-04 销账；2026-12-06 贴合 `435244ee` 重核行号）**：`UndoPort::commit_ops` / `commit_ops_with_origin` 已由真实 UI/CLI 交互调用，例如 `host.rs:2524`（移轨）、`:2866`（改名轨）、`:2961`（改名片段）、`:6051`（混音通道 EQ 插入）、`host.rs:4941` / `:5011` / `:5073`（混音台复位 / 推子 / 声像），`cli.rs:7525`（`--track-sampler`），`engine_host.rs:4867`、`apply_ops.rs:341`。真实编辑后撤销深度不再恒为 0；"无历史可撤"只是全新工程的初始态 | 已实现 |
 | 未实现 | 时光机 **DAG 图形** | 6 个节点仍是硬编码示意；真实版本树要画匿名分支/合并（`ARCH-OPS-002`）。本线接线的是"状态行 + 撤销一步按钮" | 已登记 |
 | 未实现 | 多步撤销的 UI 交互（点节点回滚） | 需要"节点 ↔ 撤销步数"的映射与选择语义（含分叉/合并），本线只做了 `UndoMany(steps)` 这一层动作与判据 | 已登记 |
 | 未实现 | redo 栈容量策略 | 本线**不需要** redo 栈：重做 = 把游标往回一格的 op 按正向 `Op::apply` 再打一次（游标本身就是栈指针）。容量/裁剪策略在"无限撤销历史"那一层，本线不引入 | 有意不做 |
