@@ -20,8 +20,8 @@
 //!
 //! | 守卫 | 性质 | 对应判据 | 注入（本机真做过） |
 //! | :--- | :--- | :--- | :--- |
-//! | [`scan_write_paths`] | 两个**写类**扩展工具的 `apply` 必须经过**唯一**提交入口 `undo_session::commit`，且不得直接改权威工程 | ① "写要落 `Op`、可逆" | 把 `commit` 换成 `op.apply(&mut active.project)` ⇒ 红 |
-//! | [`scan_direct_edit_origins`] | 两个写类扩展工具提交的 `CommitRequest.origin` 必须是 `OpOrigin::McpEdit{agent_name: AGENT_NAME}`，且生产区不得再借 `AutomationRecord` / `Import` | ① "来源标签如实" | 把一处 `origin` 退回 `AutomationRecord` ⇒ 红 |
+//! | [`scan_write_paths`] | 四个**写类**扩展工具的 `apply` 必须经过**唯一**提交入口 `undo_session::commit`，且不得直接改权威工程 | ① "写要落 `Op`、可逆" | 把 `commit` 换成 `op.apply(&mut active.project)` ⇒ 红 |
+//! | [`scan_direct_edit_origins`] | 四个写类扩展工具提交的 `CommitRequest.origin` 必须是 `OpOrigin::McpEdit{agent_name: AGENT_NAME}`，且生产区不得再借 `AutomationRecord` / `Import` | ① "来源标签如实" | 把一处 `origin` 退回 `AutomationRecord` ⇒ 红 |
 //! | [`scan_dry_run_entry_points`] | 每个扩展工具的**计划入口只拿共享引用**（`&Domain` / `&YebanProjectV1`） | ② "`dryRun` 结构上改不了状态" | 把 `&Domain` 改成 `&mut Domain` ⇒ 红 |
 //! | [`scan_error_code_vocabulary`] | 实现写出的错误码集合 **==** 契约 enum（`ADR-0001` **D25** 的 20 值联集） | ③ "只用既有错误码，不发明新码" | 把一条 `as_str` 换成新码 ⇒ 红 |
 //!
@@ -29,8 +29,13 @@
 
 use std::collections::BTreeSet;
 
-/// 写类扩展工具的含义：这两个文件里的 `apply` 一定会改权威工程。
-pub const WRITE_PATH_FILES: [&str; 2] = ["domain/automation.rs", "domain/import_audio.rs"];
+/// 写类扩展工具的含义：这四个文件里的 `apply` 一定会改权威工程。
+pub const WRITE_PATH_FILES: [&str; 4] = [
+    "domain/automation.rs",
+    "domain/import_audio.rs",
+    "domain/import_midi.rs",
+    "domain/import_musicxml.rs",
+];
 
 /// **唯一**的提交入口（`undo_session::commit` 是"改工程 + 写 Op 日志"的原子动作）。
 pub const COMMIT_ENTRY: &str = "undo_session::commit(";
@@ -98,7 +103,7 @@ pub fn path_ends_with(path: &str, suffix: &str) -> bool {
     path.replace('\\', "/").ends_with(suffix)
 }
 
-/// 守卫 ①：两个写类扩展工具必须**经过唯一提交入口**，且不得直接改权威工程。
+/// 守卫 ①：四个写类扩展工具必须**经过唯一提交入口**，且不得直接改权威工程。
 ///
 /// 返回违规清单（空 = 干净）；文件缺失也算违规（"找不到那个文件"不能当成"没问题"）。
 #[must_use]
@@ -139,7 +144,7 @@ pub fn scan_write_paths(sources: &[(String, String)]) -> Vec<String> {
     violations
 }
 
-/// 守卫 ④：两个**写类**扩展工具提交的 `CommitRequest.origin` 必须是 `McpEdit`。
+/// 守卫 ④：四个**写类**扩展工具提交的 `CommitRequest.origin` 必须是 `McpEdit`。
 ///
 /// 为什么单列一条：**来源标签不准**是这一族的原始缺陷 —— MCP 的直接编辑一度借用
 /// "自动化录制落盘"（`AutomationRecord`）与"外部导入"（`Import`），于是审计看到的
@@ -641,6 +646,14 @@ mod tests {
                 "crates/yeban-mcp/src/domain/import_audio.rs",
                 "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
             ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
         ]);
         assert_eq!(scan_write_paths(&clean), Vec::<String>::new());
 
@@ -688,6 +701,16 @@ mod tests {
                 "fn apply() {\n    let request = CommitRequest {\n        \
                  origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
             ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
         ]);
         assert_eq!(scan_direct_edit_origins(&clean), Vec::<String>::new());
 
@@ -732,6 +755,14 @@ mod tests {
             ),
             (
                 "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    let request = CommitRequest { now_ms };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply() {\n    let request = CommitRequest { now_ms };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
                 "fn apply() {\n    let request = CommitRequest { now_ms };\n}\n",
             ),
         ]);
@@ -871,5 +902,123 @@ mod tests {
             "crates/yeban-app/src/domain/mod.rs",
             "yeban-mcp/src/domain/mod.rs"
         ));
+    }
+
+    /// 新覆盖（T-FIX-2013992，审计 443 O-02）：`import_midi` / `import_musicxml`
+    /// 也是直接编辑点 —— 守卫 ① 必须同样盯住它们。
+    #[test]
+    fn the_write_path_guard_covers_the_two_new_import_tools() {
+        let clean = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+        ]);
+        assert_eq!(scan_write_paths(&clean), Vec::<String>::new());
+
+        // 注入：import_midi 的提交换成"只改内存不落 Op" ⇒ 守卫 ① 必须红，
+        // 且违规必须点名 import_midi（而不是只报"缺文件"之类）。
+        let injected = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply(write: &Op) {\n    write.op.apply(&mut active.project).expect(\"x\");\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+        ]);
+        let found = scan_write_paths(&injected);
+        assert!(
+            found.iter().any(|line| line.contains("import_midi")),
+            "注入必须被点名到 import_midi: {found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("apply(&mut active.project)")),
+            "注入必须被'直接改权威工程'那条抓住: {found:?}"
+        );
+    }
+
+    /// 新覆盖（T-FIX-2013992，审计 443 O-02）：守卫 ④ 同样盯住两处新增的直接编辑点。
+    #[test]
+    fn the_direct_edit_guard_covers_the_two_new_import_tools() {
+        let clean = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+        ]);
+        assert_eq!(scan_direct_edit_origins(&clean), Vec::<String>::new());
+
+        // 注入：import_musicxml 的来源标签退回被借用的变体 ⇒ 守卫 ④ 必须红。
+        let injected = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::Import,\n    };\n}\n",
+            ),
+        ]);
+        let found = scan_direct_edit_origins(&injected);
+        assert!(
+            found.iter().any(|line| line.contains("import_musicxml")),
+            "注入必须被点名到 import_musicxml: {found:?}"
+        );
+        assert!(
+            found.iter().any(|line| line.contains("OpOrigin::Import")),
+            "注入必须被'仍在借'那条抓住: {found:?}"
+        );
     }
 }

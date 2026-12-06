@@ -486,7 +486,7 @@ fn variable_path_comparisons_are_normalized() {
     //    这几条会**先红**。
     let greens: [(&str, &str); 4] = [
         (
-            "① const 数组的集合成员判定（extension_audit.rs:484）",
+            "① const 数组的集合成员判定（extension_audit.rs:489）",
             "const CRATE_ROOT_FILES: [&str; 3] = [\"lib.rs\", \"main.rs\", \"mod.rs\"];\nif CRATE_ROOT_FILES.contains(&file_name) || !file_name.ends_with(\".rs\") {\n",
         ),
         (

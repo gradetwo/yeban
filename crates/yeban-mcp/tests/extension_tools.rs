@@ -1623,6 +1623,18 @@ fn direct_edit_origins_in_production_sources_are_the_mcp_edit_variant() {
         (
             "crates/yeban-mcp/src/domain/import_audio.rs".to_owned(),
             "fn apply() {\n    let request = CommitRequest {\n        \
+             origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n"
+                .to_owned(),
+        ),
+        (
+            "crates/yeban-mcp/src/domain/import_midi.rs".to_owned(),
+            "fn apply() {\n    let request = CommitRequest {\n        \
+             origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n"
+                .to_owned(),
+        ),
+        (
+            "crates/yeban-mcp/src/domain/import_musicxml.rs".to_owned(),
+            "fn apply() {\n    let request = CommitRequest {\n        \
              origin: OpOrigin::Import,\n    };\n}\n"
                 .to_owned(),
         ),
