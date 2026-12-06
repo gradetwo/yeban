@@ -1,5 +1,6 @@
 //! 实机单 #122：WAV 导出回执的 `digest` 必须是导出文件**字节**的 SHA256，
 //! 且口径如实登记。红对照见 logs/red-contrast.log。
+// @ui-declaration-guard: WAV 回执口径（digest 必须来自导出文件字节）的声明面判据；运行时导出由同文件 wav_export_digest_is_the_exported_file_sha256 覆盖，声明判据以 contract_ 命名。
 
 use sha2::Digest;
 use yeban_app::export_wav::{WavExportOptions, export_wav};
@@ -48,7 +49,7 @@ fn wav_export_digest_is_the_exported_file_sha256() {
 }
 
 #[test]
-fn digest_fallback_is_honestly_labelled() {
+fn contract_digest_fallback_is_honestly_labelled() {
     let src = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/export_wav.rs"));
     assert!(
         src.contains("pub digest_kind: &'static str,"),
