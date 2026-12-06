@@ -202,6 +202,67 @@ AUX リターントラックを先に作る必要はありません。プロジ�
 \item 覚え方：マスターのミュート＝モニターをゼロにする（書き出しには効かない）、マスターのソロ＝ランプが変わるだけで、誰が鳴るかは変わらない。
 \end{itemize}
 
+\section{実用的なミックス手順}
+
+短時間で再現性のあるミックスを行うには、次の 3 段階で十分です。芸術的な判断を
+置き換えるものではありませんが、レベルとエフェクトの順序を保ち、信号の流れを
+不必要にねじ曲げません。
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{まずレベルを大まかに揃え、それから EQ。} 各トラックのフェーダーを
+  ほぼ同じ音量に合わせてから、楽器間の周波数衝突を EQ で解消します。音量が
+  大きすぎるトラックに EQ をかけても、レベルは直りません。
+\item \textbf{空間系エフェクトは AUX バスに置く。} リバーブなどの空間効果は
+  トラックごとに個別挿入せず、共有の AUX バスに載せます。リソースを節約でき、
+  すべての音に同じ空間を与えられます。
+\item \textbf{最後にコントロールルームで仕上げる。} ラウドネス値（INTEGRATED、
+  SHORT-TERM、TRUE PEAK）を確認し、全体音量はマスターフェーダーで調整します。
+  全トラックのフェーダーを動かして調整するのではありません。
+\end{enumerate}
+
+\section{デバイスパラメータ一覧}
+
+以下の表はミックスでよく触るパラメータだけで、デバイス登録の全体ではありません。
+名前はエンジンとオートメーション側が認識する正規名です（大文字小文字は区別しません）。
+単位・範囲・既定値は \texttt{crates/yeban-mcp/src/effect\_params.rs} から転記して
+います。範囲外の値はエンジンが端点にクランプし、エラーにはしません。編集経路で
+拒否されるのは \texttt{volume\_db}（フェーダー）と \texttt{pan} だけで、
+それぞれ \texttt{GainOutOfRange} と \texttt{PanOutOfRange} を返します。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{よく使うデバイスパラメータと範囲}
+\begin{tabular}{p{2.6cm}p{4.9cm}p{1.3cm}p{3.1cm}p{1.5cm}}
+\hline
+デバイス／段 & パラメータ（正規名） & 単位 & 範囲 & 既定値 \\
+\hline
+チャンネルストリップ & \texttt{input\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
+チャンネルストリップ & \texttt{output\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
+チャンネルストリップ & \texttt{hpf\_hz} & Hz & 0 \dots{} 1000 & 0 \\
+チャンネルストリップ & \texttt{strip\_width} & -- & 0 \dots{} 2 & 1 \\
+EQ & \texttt{eq\_low\_gain} & dB & -18 \dots{} +18 & 0 \\
+EQ & \texttt{eq\_mid\_gain} & dB & -18 \dots{} +18 & 0 \\
+EQ & \texttt{eq\_high\_gain} & dB & -18 \dots{} +18 & 0 \\
+ダイナミクス & \texttt{threshold\_db} & dBFS & -120 \dots{} +24 & -12 \\
+ダイナミクス & \texttt{ratio} & :1 & 1 \dots{} 1000 & 4 \\
+ダイナミクス & \texttt{attack\_s} & s & 0.0001 \dots{} 10 & 0.01 \\
+ダイナミクス & \texttt{release\_s} & s & 0.0001 \dots{} 10 & 0.1 \\
+ダイナミクス & \texttt{makeup\_db} & dB & -24 \dots{} +24 & 0 \\
+リバーブ & \texttt{reverb\_wet} & -- & 0 \dots{} 1 & 0.25 \\
+リバーブ & \texttt{reverb\_size} & -- & 0 \dots{} 1 & 0.45 \\
+リバーブ & \texttt{reverb\_decay\_s} & s & 0 \dots{} 10 & 0 \\
+リバーブ & \texttt{reverb\_damp} & -- & 0 \dots{} 1 & 0.35 \\
+リバーブ & \texttt{reverb\_predelay} & s & 0 \dots{} 0.1 & 0.012 \\
+\hline
+\end{tabular}
+\end{table}
+
+\texttt{reverb\_decay\_s = 0} は T60 未設定を意味し、減衰長は
+\texttt{reverb\_size} に従います。リバーブ湿声の正規名は
+\texttt{reverb\_wet} で、\texttt{reverb\_mix} ではありません。デバイス別の
+完全な一覧は \texttt{crates/yeban-mcp/src/effect\_params.rs} にあります。
+
 \section{ネイティブプリセットライブラリ}
 
 「ファイル → ネイティブプリセットライブラリ...」で独立したプリセットパネルを開きます。パネルでは

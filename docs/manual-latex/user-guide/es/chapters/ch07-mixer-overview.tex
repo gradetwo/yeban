@@ -233,6 +233,70 @@ La tira de canal maestra también tiene botones de silencio (\texttt{dock-master
 \item Regla práctica: silencio maestro = monitorización a cero (sin efecto en la exportación); solo maestro = cambia la luz, no quién suena.
 \end{itemize}
 
+\section{Orden práctico de mezcla}
+
+Para una pasada de mezcla rápida y reproducible bastan tres pasos. No sustituyen
+decisiones artísticas, pero mantienen el orden de niveles y efectos sin torcer
+innecesariamente el flujo de señal.
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{Iguale primero los niveles; después ecualice.} Lleve los faders de
+  pista a niveles aproximadamente comparables y solo entonces use el EQ para
+  resolver conflictos de frecuencia entre instrumentos. Un EQ sobre una pista
+  demasiado alta no corrige el nivel.
+\item \textbf{Ponga los efectos espaciales en buses auxiliares.} La reverb y
+  efectos de espacio similares van en un bus auxiliar compartido, no como una
+  instancia por pista. Ahorra recursos y da a todas las voces el mismo espacio.
+\item \textbf{Cierre en la sala de control.} Al final, revise las lecturas de
+  sonoridad (INTEGRATED, SHORT-TERM, TRUE PEAK) y ajuste el volumen general con el
+  fader master, no moviendo todos los faders de pista.
+\end{enumerate}
+
+\section{Parámetros de dispositivo de un vistazo}
+
+La tabla siguiente solo recoge los parámetros que más se tocan al mezclar, no el
+registro completo de dispositivos. Los nombres son los canónicos que entienden el
+motor y los carriles de automatización (no distinguen mayúsculas de minúsculas);
+unidad, rango y valor predeterminado se copian de
+\texttt{crates/yeban-mcp/src/effect\_params.rs}. El motor recorta al extremo los
+valores fuera de rango, sin error. Solo \texttt{volume\_db} (fader) y \texttt{pan}
+se rechazan en la ruta de edición con \texttt{GainOutOfRange} y
+\texttt{PanOutOfRange}, respectivamente.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Parámetros de dispositivo frecuentes y sus rangos}
+\begin{tabular}{p{2.5cm}p{4.9cm}p{1.3cm}p{3.1cm}p{1.5cm}}
+\hline
+Dispositivo / etapa & Parámetro (canónico) & Unidad & Rango & Predeterminado \\
+\hline
+Tira de canal & \texttt{input\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
+Tira de canal & \texttt{output\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
+Tira de canal & \texttt{hpf\_hz} & Hz & 0 \dots{} 1000 & 0 \\
+Tira de canal & \texttt{strip\_width} & -- & 0 \dots{} 2 & 1 \\
+EQ & \texttt{eq\_low\_gain} & dB & -18 \dots{} +18 & 0 \\
+EQ & \texttt{eq\_mid\_gain} & dB & -18 \dots{} +18 & 0 \\
+EQ & \texttt{eq\_high\_gain} & dB & -18 \dots{} +18 & 0 \\
+Dinámica & \texttt{threshold\_db} & dBFS & -120 \dots{} +24 & -12 \\
+Dinámica & \texttt{ratio} & :1 & 1 \dots{} 1000 & 4 \\
+Dinámica & \texttt{attack\_s} & s & 0.0001 \dots{} 10 & 0.01 \\
+Dinámica & \texttt{release\_s} & s & 0.0001 \dots{} 10 & 0.1 \\
+Dinámica & \texttt{makeup\_db} & dB & -24 \dots{} +24 & 0 \\
+Reverb & \texttt{reverb\_wet} & -- & 0 \dots{} 1 & 0.25 \\
+Reverb & \texttt{reverb\_size} & -- & 0 \dots{} 1 & 0.45 \\
+Reverb & \texttt{reverb\_decay\_s} & s & 0 \dots{} 10 & 0 \\
+Reverb & \texttt{reverb\_damp} & -- & 0 \dots{} 1 & 0.35 \\
+Reverb & \texttt{reverb\_predelay} & s & 0 \dots{} 0.1 & 0.012 \\
+\hline
+\end{tabular}
+\end{table}
+
+\texttt{reverb\_decay\_s = 0} significa que T60 no está fijado y la duración de
+caída sigue \texttt{reverb\_size}. El nombre canónico para la mezcla húmeda de
+reverb es \texttt{reverb\_wet}, no \texttt{reverb\_mix}. La lista completa por
+dispositivo está en \texttt{crates/yeban-mcp/src/effect\_params.rs}.
+
 \section{Biblioteca nativa de presets}
 
 «Archivo $\rightarrow$ Biblioteca nativa de presets...» abre un panel de presets independiente. El

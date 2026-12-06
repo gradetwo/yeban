@@ -230,6 +230,70 @@ Auch der Master-Kanalzug hat Stumm- (\texttt{dock-master-mute}) und Solo-Schalte
 \item Merksatz: Master-Stumm = Abhöre auf null (ohne Wirkung auf den Export); Master-Solo = nur die Lampe ändert sich, nicht wer zu hören ist.
 \end{itemize}
 
+\section{Praktische Mischreihenfolge}
+
+Für einen schnellen, reproduzierbaren Mischdurchgang reichen drei Schritte. Sie
+ersetzen keine künstlerische Entscheidung, halten aber den Pegel- und Effektaufbau
+in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{Pegel grob angleichen, dann EQ.} Ziehen Sie zuerst die Spur-Fader auf
+  ungefähr vergleichbare Lautstärke; erst danach setzen Sie den EQ ein, um
+  Frequenzkonflikte zwischen den Instrumenten zu lösen. Ein EQ auf einer viel zu
+  lauten Spur repariert den Pegel nicht.
+\item \textbf{Räumliche Effekte auf Aux-Busse legen.} Hall und ähnliche Raumwirkung
+  gehören auf einen gemeinsam genutzten Aux-Bus, nicht als Einzelinstanz auf jede
+  Spur. Das spart Ressourcen und gibt allen Stimmen denselben Raum.
+\item \textbf{Im Kontrollraum abschließen.} Prüfen Sie zuletzt die Lautheitswerte
+  (INTEGRATED, SHORT-TERM, TRUE PEAK) und korrigieren Sie die Gesamtlautstärke am
+  Master-Fader -- nicht durch Verschieben aller Spur-Fader.
+\end{enumerate}
+
+\section{Geräteparameter auf einen Blick}
+
+Die folgende Tabelle nennt nur die beim Mischen häufigsten Parameter, nicht die
+vollständige Geräteregistrierung. Die Namen sind die kanonischen Namen, die Engine
+und Automationsspuren verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
+Bereich und Standardwert sind aus \texttt{crates/yeban-mcp/src/effect\_params.rs}
+übernommen. Werte außerhalb des Bereichs werden von der Engine auf den Endpunkt
+geklemmt, ohne Fehler zu melden. Nur \texttt{volume\_db} (Fader) und \texttt{pan}
+weist der Bearbeitungsweg mit \texttt{GainOutOfRange} beziehungsweise
+\texttt{PanOutOfRange} zurück.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Häufige Geräteparameter und ihre Wertebereiche}
+\begin{tabular}{p{2.5cm}p{4.9cm}p{1.3cm}p{3.1cm}p{1.5cm}}
+\hline
+Gerät / Stufe & Parameter (normativ) & Einheit & Bereich & Standard \\
+\hline
+Kanalzug & \texttt{input\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
+Kanalzug & \texttt{output\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
+Kanalzug & \texttt{hpf\_hz} & Hz & 0 \dots{} 1000 & 0 \\
+Kanalzug & \texttt{strip\_width} & -- & 0 \dots{} 2 & 1 \\
+EQ & \texttt{eq\_low\_gain} & dB & -18 \dots{} +18 & 0 \\
+EQ & \texttt{eq\_mid\_gain} & dB & -18 \dots{} +18 & 0 \\
+EQ & \texttt{eq\_high\_gain} & dB & -18 \dots{} +18 & 0 \\
+Dynamik & \texttt{threshold\_db} & dBFS & -120 \dots{} +24 & -12 \\
+Dynamik & \texttt{ratio} & :1 & 1 \dots{} 1000 & 4 \\
+Dynamik & \texttt{attack\_s} & s & 0.0001 \dots{} 10 & 0.01 \\
+Dynamik & \texttt{release\_s} & s & 0.0001 \dots{} 10 & 0.1 \\
+Dynamik & \texttt{makeup\_db} & dB & -24 \dots{} +24 & 0 \\
+Hall & \texttt{reverb\_wet} & -- & 0 \dots{} 1 & 0.25 \\
+Hall & \texttt{reverb\_size} & -- & 0 \dots{} 1 & 0.45 \\
+Hall & \texttt{reverb\_decay\_s} & s & 0 \dots{} 10 & 0 \\
+Hall & \texttt{reverb\_damp} & -- & 0 \dots{} 1 & 0.35 \\
+Hall & \texttt{reverb\_predelay} & s & 0 \dots{} 0.1 & 0.012 \\
+\hline
+\end{tabular}
+\end{table}
+
+\texttt{reverb\_decay\_s = 0} bedeutet: T60 ist nicht gesetzt, die Abklinglänge
+folgt \texttt{reverb\_size}. Der normierte Name für die Hall-Feuchte ist
+\texttt{reverb\_wet}, nicht \texttt{reverb\_mix}. Eine vollständige, nach Gerät
+gegliederte Liste steht in \texttt{crates/yeban-mcp/src/effect\_params.rs}.
+
 \section{Native Preset-Bibliothek}
 
 „Datei $\rightarrow$ Native Preset-Bibliothek...“ öffnet ein eigenständiges Preset-Panel. Das Panel
