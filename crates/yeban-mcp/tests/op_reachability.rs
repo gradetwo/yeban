@@ -229,7 +229,7 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// `yeban-app` 宿主构造（轨道头独奏安全开关，`crates/yeban-app/src/host.rs` 的
 /// `Op::SetTrackSoloSafe`，可撤销可落盘，T-FIX-2005645），MCP 工具面**没有**构造点。
 /// 工具面要覆盖它需另加 MCP 工具（不在本支范围）。
-const KNOWN_UNREACHABLE: [(&str, &str); 15] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 17] = [
     (
         "SetPluginBinding",
         "T-FIX-1134：Op 变体已补（DeviceDefinition.plugin 可逆写入），MCP 写入口待插件面板接预设时接线；当前无生产写入口，如实登记为工具面不可达（⛔ 不伪造 kind）",
@@ -289,6 +289,14 @@ const KNOWN_UNREACHABLE: [(&str, &str); 15] = [
     (
         "SetTrackSoloSafe",
         "ISS-MXARGO3B-CC9740：仅由 yeban-app 宿主构造（`host.rs:8147` 的 `Op::SetTrackSoloSafe`，轨道头 SS 独奏安全开关写模型、可撤销可落盘，T-FIX-2005645）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "SetDescription",
+        "T-FIX-2006506：仅由 yeban-app 宿主构造（`host.rs` 的 `Op::SetDescription`，工程信息对话框写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "SetTags",
+        "T-FIX-2006506：仅由 yeban-app 宿主构造（`host.rs` 的 `Op::SetTags`，工程信息对话框写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在
