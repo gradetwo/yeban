@@ -76,7 +76,7 @@ Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine 
 
 Die Anzeige-Elternspur steht im Feld \texttt{folder\_id} der Spur (\texttt{project.rs:2100}); \texttt{None} bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1485}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs:5342}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.
 
-Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs:3188}; Prüfung hängender Verweise in \texttt{project.rs:3131}, Zyklusprüfung in \texttt{:3223}).
+Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs:3188}; Prüfung hängender Verweise in \texttt{project.rs:3131}, Zyklusprüfung in \texttt{:3226}, Definition \texttt{folder\_cycle\_path} in \texttt{:3353}).
 
 Die aktuelle Version hat keinen Oberflächeneinstieg zum Setzen einer Elternspur: kein Gruppierungsmenü, keine Schaltfläche, keinen Klapp-Pfeil, und auch die MCP-Werkzeugfläche hat keine Form dafür; Einstieg und Klapp-Pfeil-Verhalten werden dokumentiert, sobald T-FIX-2005609 landet. Dieser Abschnitt beschreibt nur das bereits gelandete Modellverhalten.
 
@@ -181,15 +181,16 @@ Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonh
 das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
 benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
-Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden, und der Eintrag meldet den Grund, wenn die Bedingungen nicht erfüllt sind.
+Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
 
 Zusammengeführt wird nicht beliebig: Die Aktion gilt nur für einfache MIDI-Platzierungen
 auf derselben Spur, mindestens zwei an der Zahl, mit strikt aneinanderliegenden Grenzen
 (das Ende des einen Clips ist genau der Anfang des nächsten). Jede Platzierung mit Loop,
 Mute, Ein-/Ausblendungen, Sample-Offset oder einem Startpunkt innerhalb des Materials
 wird abgelehnt, und Audioclips lassen sich gar nicht zusammenführen. Sind die
-Bedingungen nicht erfüllt, passiert nichts – es wird auch nicht stillschweigend zu einer
-"ungefähren" Zusammenführung abgeschwächt.
+Bedingungen nicht erfüllt, erscheint die allgemeine Ablehnung (siehe oben) statt
+einer stillen Nichtreaktion; stillschweigend zu einer "ungefähren" Zusammenführung wird
+nicht abgeschwächt.
 
 Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze
 Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und
@@ -198,10 +199,12 @@ berührt keine nicht ausgewählten Clips.
 \section{Clip-Parameter und die Clip-Launch-Matrix}
 
 Das Auswählen eines Clips zeigt seine Identität (Name, besitzende Spur) und bearbeitbare
-Parameter im Inspektor-/Clip-Parameterbereich. Drücken Sie Tab, um die \textbf{Clip-Launch-Matrix}
-(Session-Ansicht) zu öffnen: Die Oberfläche wird zu einem Raster aus Clips; klicken Sie
-auf eine Zelle, um diesen Clip zu starten — geeignet für Live-Starts und improvisierte
-Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangieransicht zurück.
+Parameter im Inspektor-/Clip-Parameterbereich. Die Session-Ansicht ist ein Raster aus
+Clips (die \textbf{Clip-Launch-Matrix}): Klicken Sie auf eine Zelle, um diesen Clip zu
+starten — geeignet für Live-Starts und improvisierte Arrangements. Tab schaltet nur
+dann zwischen Arrangement- und Session-Ansicht um, wenn der Hauptarbeitsbereich
+(Canvas) den Fokus hat; liegt der Fokus anderswo (etwa im Inspektor), tut Tab
+nichts. F5 öffnet die Session-Ansicht direkt, F6 kehrt zur Arrangieransicht zurück.
 
 \screenshot{ch03-clip-matrix}{Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade}
 
@@ -211,7 +214,7 @@ Ein Clip-Loop ist ein Feld, das auf der Platzierung liegt (\texttt{loop\_config}
 
 Die Karte »Bereich« im Inspektor bietet unter »Loop-Bereich« drei Eingänge: Der \textbf{Loop-Schalter} schaltet nur um und rät nie einen Bereich — zum Einschalten eines Loops muss bereits ein gültiger Bereich gespeichert sein, sonst meldet der Eingang, dass noch kein gültiger Loop-Bereich existiert, und verweist auf \texttt{:clipedit loop <start> <end>} (nur TUI); \textbf{Erste Hälfte} setzt den Bereich auf \texttt{Range(0, duration/2)} — für einen viertaktigen Clip in 4/4 sind das genau 0--7680 Ticks, und ein Clip kürzer als 2 Ticks wird laut abgelehnt; das \textbf{Schrittweise Start/Ende} verschiebt eine Kante um 960 Ticks pro Klick, und unter 0 Ticks zu gehen wird abgelehnt statt still zu klemmen.
 
-Die drei Eingänge bearbeiten jeweils nur einen Clip: Bei mehreren ausgewählten Clips meldet ein Eingang, man solle »einen einzelnen Clip wählen, um den Loop-Bereich zu bearbeiten«, und tut nichts. Ungültige Bereiche werden ebenso laut gemeldet: Der Start muss kleiner als das Ende sein, und das Ende darf die Platzierungsdauer nicht überschreiten; einen Loop mit ungültigem Bereich einzuschalten wird ebenfalls abgelehnt. Eine Ablehnung nennt immer ihren Grund auf dem Bildschirm; nichts schlägt still fehl.
+Die drei Eingänge bearbeiten jeweils nur einen Clip: Bei mehreren ausgewählten Clips erscheint die Loop-Karte im Inspektor gar nicht — der Inspektor zeigt stattdessen die Mehrfachauswahl-Zusammenfassung („多选 / 已选 N 个片段 · 逐条轨名与位置见编曲区“); die Eingänge lassen sich dann nicht betätigen und tun nichts. Eine solche Meldung existiert in der Oberfläche nicht; eine dennoch ausgelöste Eingabe meldet „请选择一个片段编辑循环区间“. Ungültige Bereiche werden ebenso laut gemeldet: Der Start muss kleiner als das Ende sein, und das Ende darf die Platzierungsdauer nicht überschreiten; einen Loop mit ungültigem Bereich einzuschalten wird ebenfalls abgelehnt. Eine Ablehnung nennt immer ihren Grund auf dem Bildschirm; nichts schlägt still fehl.
 
 Clip-Loop und Transport-Loop sind zwei verschiedene Dinge. Der Clip-Loop ist ein Modellfeld: Er reist mit der Projektdatei und dem Undo-Stapel. Der Transport-Loop (Cycle) ist nur Oberflächenzustand (\texttt{cycle\_start/end\_ticks} plus Schalter): Er lässt den Abspielkopf über den Transportbereich wiederholen und wird nie in einen Clip geschrieben. Die Auswahl »aktueller Loop-Bereich« in der Export-Bereichsauswahl meint den Transport-Loop; ist kein Transport-Loop verfügbar, wird die Option »aktueller Loop-Bereich« in der Bereichsauswahl ausgegraut (nicht verfügbar), statt still auf den ganzen Song zurückzufallen. Der Export-Knopf wird aus diesem Grund nie deaktiviert.
 
@@ -250,7 +253,7 @@ Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht d
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 
-Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:948-953}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:46453-46468}); lehnt das Modell ab, wird nicht wiederholt.
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:958-959}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:46453-46468}); lehnt das Modell ab, wird nicht wiederholt.
 
 \subsection{Clips stummschalten}
 
@@ -304,11 +307,13 @@ nicht dazu.
 
 Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.
 
-Wird die Gruppe abgelehnt, nennt die Statuszeile den Grund: „Gruppenziehen abgelehnt:
-ein Mitglied würde den Spurenbereich verlassen (alle Clips bleiben an Ort und Stelle)“
-bzw. „Gruppenziehen abgelehnt: ein Mitglied würde den Timeline-Anfang überschreiten
-(Abstände innerhalb der Gruppe bleiben erhalten)“; der Statustext lautet „Gruppe nicht
-bewegt“ und erscheint im Fehlerstil, nicht als stumme Nichtreaktion. Ohne Zeilen-Geometrie
+Wird die Gruppe abgelehnt, nennt die Statuszeile den Grund (chinesischer UI-Text, ohne
+deutsche Übersetzung): „整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）“ (ein
+Mitglied würde den Spurenbereich verlassen; alle Clips bleiben an Ort und Stelle) bzw.
+„整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）“ (ein Mitglied würde den
+Timeline-Anfang überschreiten; die Abstände innerhalb der Gruppe bleiben erhalten); der
+Statustext lautet „整组未移动“ (Gruppe nicht bewegt) und erscheint im Fehlerstil, nicht
+als stumme Nichtreaktion. Der Hinweis erscheint nur, wenn die Gruppe abgelehnt wurde. Ohne Zeilen-Geometrie
 wird der Zeilenversatz auf 0 gesetzt (nur horizontales Klemmen) und derselbe Hinweis
 erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedsspuren alle lesen lassen müssen: Fehlt auch nur ein einziger Zeilenindex, wird der vertikale Versatz auf null gesetzt.
 
@@ -361,8 +366,8 @@ die Zählung eingeht.
 
 \textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.
-Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht
-beendet…“; die Anfrage wird weder eingereiht noch stillschweigend verworfen.
+Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „扫描尚未结束…“ (chinesischer
+UI-Text, ohne deutsche Übersetzung); die Anfrage wird weder eingereiht noch stillschweigend verworfen.
 
 \textbf{Wie ein unbrauchbares Plugin aussieht}: das Laden einer Zeile
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
@@ -560,9 +565,10 @@ Mixer-Kanalzug bindet mit SET und löst mit CLR. Der Menüeintrag liest den Modu
 sind das Pfadfeld im Mixer und seine Schaltfläche zum Durchsuchen direkter.
 
 Fehlen von einem SFZ referenzierte Samples, \textbf{verweigert der Ladeingang das
-Laden}: der Bericht sagt „SFZ-Samples unvollständig: N Dateien fehlen (die ersten 8
-werden genannt)“ und bietet „Sample-Bibliothek herunterladen / sample=-Pfade
-korrigieren / anderes Instrument wählen“; ein halbes Instrument wird nie an eine Spur
+Laden}: der Bericht sagt „装不了：{name} 缺样本（{total} 个文件：{paths}……）——
+点右侧“下载采样库”补齐后重试“ (chinesischer UI-Text, ohne deutsche Übersetzung;
+die ersten 8 fehlenden Dateien werden namentlich genannt) und bietet als einzigen
+nächsten Schritt den Download der Sample-Bibliothek über die Schaltfläche rechts an; ein halbes Instrument wird nie an eine Spur
 gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden spielt eine
 440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
 den echten Klang.
@@ -604,12 +610,12 @@ die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
 Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst.
 Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
 
-\textbf{Falle in der aktuellen Oberfläche:} Die GUI hat noch keinen Knopf zum
-Ein-/Auftauen. Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen,
-aber in der Oberfläche nicht auftauen. Bis der GUI-Einstieg nachgeliefert ist,
-gehen Sie über die MCP-Werkzeuge \texttt{yeban\_unfreeze\_track} (auftauen) und
-\texttt{yeban\_freeze\_track} (einfrieren); beide lesen den alten Zustand selbst
-und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.
+\textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
+Schaltfläche „FRZ“ in der Transportleiste (sowie der Menüeintrag „冻结/解冻当前轨“ im
+Datei-Menü). Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen und in der
+Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
+\texttt{yeban\_unfreeze\_track} (auftauen) und \texttt{yeban\_freeze\_track} (einfrieren);
+beide lesen den alten Zustand selbst und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.
 
 \textbf{Bake-Fehler:} Kann der Offline-Bake nicht erzeugt werden, wird kein Bake
 injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
@@ -641,4 +647,4 @@ SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
 
 \paragraph{Was Sie danach können} Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, wie das spurübergreifende Ziehen funktioniert.
 
-\paragraph{Praktische Übung} Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn mit Cmd/Ctrl+D, öffnen Sie „Bereich" im linken Inspektor und klicken Sie in der Karte „Loop-Bereich" auf „Erste Hälfte" (0–7680 Ticks); der Loop ist aktiv und der Bereich wird angezeigt; teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; drücken Sie Tab für die Session-Ansicht und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.
+\paragraph{Praktische Übung} Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn mit Cmd/Ctrl+D, öffnen Sie „Bereich" im linken Inspektor und klicken Sie in der Karte „Loop-Bereich" auf „Erste Hälfte" (0–7680 Ticks); der Loop ist aktiv und der Bereich wird angezeigt; teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; öffnen Sie die Session-Ansicht mit F5 (oder drücken Sie Tab, während der Canvas den Fokus hat) und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.
