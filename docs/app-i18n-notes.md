@@ -31,7 +31,7 @@ i18n：单一词表按中文原文精确匹配、默认中文、其余八语显�
 > ⚠ 死文件提示（T-FIX-230，2026-12-06 复核订正）：上表中的 `ui/module_actions.slint`（16）、`ui/sidebar.slint`（13）、
 > `ui/transport.slint`（18）、`ui/workspace/arrangement_view.slint`（25）**均已不在活树中**（从未被 `app.slint` import），
 > 这些 `@tr` 串不进入任何活界面。清单与替换表见 `docs/DEAD-SLINT-FILES.md`（死文件 4 个，与该清单一致）。
-> 注意：`ui/workspace/song_overview_panel.slint`（30）**不是**死文件——`app.slint:16` 已 import 并在 `:3890` 实例化
+> 注意：`ui/workspace/song_overview_panel.slint`（30）**不是**死文件——`app.slint:17` 已 import 并在 `:3944` 实例化
 > `SongOverviewPanel`，属活树。其余未 import 文件的 `@tr` msgid 仍在八份 `.po` 内，bundled 词表按 `.po` 全量编译，
 > 故死文件 `@tr` 串仍在运行时语言包里（只是永不渲染），不得再断言死文件 @tr 不进运行时语言包。`ui/sidebar.slint` 已删除（T-FIX-218）。
 
@@ -42,8 +42,11 @@ i18n：单一词表按中文原文精确匹配、默认中文、其余八语显�
   改造时合并为带 `{}` 占位符的整句 `@tr("声像: {} (…)", value)`，译文按整句写；
 - Slint 插值串：3 条（`"更换轨道 #\{…} 音色 / 插入"` 类），改 `@tr("… #{} …", id)`；
 - 复数形（`|` 分隔）：0 条，本期不需要 plural 词条；
-- 与逻辑耦合的展示串：如走带栏调式名 `"C Minor (自然小调)"` 被 `==` 比较并参与循环切换——
-  属性值保持中文原文作规范值，只在显示点做 `@tr` 映射，逻辑比较不动（详见 §5）。
+- 与逻辑耦合的展示串：属性值保持中文原文作规范值，只在显示点做 `@tr` 映射，逻辑比较不动（详见 §5）。
+  【历史注（2026-12-07，T-FIX-2012549）】旧例「走带栏调式名 `"C Minor (自然小调)"` 被 `==` 比较并参与循环切换」
+  已成历史：活尖端（7068f180）已无该三连候选硬编码，界面不再由 `"C Minor → D Dorian → F Major"` 写死循环
+  （`startup_chooser.rs:2262`）；调号显示现为九语闭集投影 `key_signature_label(key, lang)`
+  （`startup_chooser.rs:2281`，根音查表 + 大/小调词逐语），循环改走 `next_key_choice` 步进表。
 
 ### 1.2 Rust 侧（crates/yeban-app/src/**/*.rs）
 
@@ -112,7 +115,7 @@ tooltip 串同步变英文；像素差 zh→en = 2764 px；切回 `""` 后属性
 
 > 【历史说明（2026-12-06 复核）】以下双入口描述为 2026-11-17 日间定案，当晚 Wang
 > 口径变更已撤销走带栏入口；**当前入口只剩系统主菜单「设置 → 语言」一处**
-> （见本节末追加段，锚点 `transport_bar.slint:3043` 与 `app.slint`「设置」菜单）。
+> （见本节末追加段，锚点 `transport_bar.slint:3250-3253` 与 `app.slint`「设置」菜单）。
 > 以下「入口有两处」「双入口」等现在时表述均为该日间定案的历史记录。
 
 - 入口曾有两处（2026-11-17 日间定案），同调一个 `MainWindow.select-language(string)` 回调（入参为
@@ -185,9 +188,12 @@ tooltip 串同步变英文；像素差 zh→en = 2764 px；切回 `""` 后属性
 
 1. 扫 `ui/**/*.slint`（词法级，剔注释）：任何含中文的字符串字面量若不是 `@tr(...)`
    的直接实参（或在白名单内），判红并列出文件:行与原文；
-2. 词表完整性：源码中 `@tr` 的全部 msgid 集合必须与**八个目标语言**词表的
-   msgid 集合逐一**相等**（漏译、孤儿词条、空译都红）；另逐语做删词条变异：
-   每语删 `选区 无` 一条，判据必须当场点名该条（变异可抽样，全量对账在判据本体）；
+2. 词表完整性：源码中 `@tr` 与 Rust 侧 `tr!` / `trf!` / `etr!` 的全部 msgid
+   集合必须与**八个目标语言**词表的 msgid 集合逐一**相等**（漏译、孤儿词条、
+   空译都红；Rust 侧两条兜底常量 `i18n::MODULE_ERROR_FALLBACK_MSGID` /
+   `MODULE_ERROR_NEXT_FALLBACK_MSGID` 按值登记，见 `i18n_coverage.rs`）；
+   另逐语做删词条变异：每语删 `选区 无` 一条，判据必须当场点名该条
+   （变异可抽样，全量对账在判据本体）；
 3. 变异验证：随手加一条假硬编码中文串 ⇒ ① 红；删掉 ⇒ 绿（实施时实测并记回执）。
 
 宿主闭集显示标签（十二处：本节原列四处——总览曲风档名、状态栏选区/音频配置两格、
@@ -212,7 +218,7 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
 
 > 【历史注（2026-12-06 复核）】line/ui-skeuo-theme 已合入主线
 > （`1e8448e2f Merge branch 'line/ui-skeuo-palette' into main`）；走带栏 Group L
-> 已整段撤销（`transport_bar.slint:3043`）。本节的将来 rebase 预测已成历史，不再适用；
+> 已整段撤销（`transport_bar.slint:3250-3253`）。本节的将来 rebase 预测已成历史，不再适用；
 > 预测原文保留作记录。
 
 - `ui/transport_bar.slint`：skeuo 在右岛末尾加了 Group L 质感开关；本线在其前/后加
@@ -222,11 +228,17 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   同一行同时被改的点（既有材质又有文案的 Text）会零星冲突；
 - `crates/yeban-app/translations/` 与 `tests/i18n_coverage.rs` 为本线独有，无冲突。
 
+## 8. 编号说明（2026-12-07，T-FIX-2012549）
+
+- 本文件无 §8：节号自 §7 直接跳至 §9，属历史缺号，非有意留空；本单不重排
+  后续节号（§9–§24 均已被正文多处引用），仅在此登记缺号，以免后人误以为
+  §8 内容丢失。
+
 ## 9. 完工状态（2026-11-17，实施后补记）
 
 - 路由结果：666 处 `@tr` 调用点（去注释后计数）、565 条唯一 msgid；八份目标词表的 msgid
-  集合与源码精确相等且无空译（判据 ② 机械保证）。**当前计数（2026-12-06，pack67
-  435244ee 实测）：八份目标词表各 1318 条非头 msgid（grep `^msgid ` 含头 1319 条），
+  集合与源码精确相等且无空译（判据 ② 机械保证）。**当前计数（2026-12-07，活尖端
+  7068f180 实测）：八份目标词表各 1380 条非头 msgid（grep `^msgid ` 含头 1381 条），
   八份 msgid 集合逐一相等、零空译。本节及 §1.1/§10/§12/§21/§22 的 585/565/593/842/878
   条均为各自补记时点的历史快照。**计数沿革：原 571 条；
   2026-11-17 rebase 到 main c58c70369 时，ui-header-cleanup 删除的六条
@@ -271,18 +283,19 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   ko-KR、ru-RU、de-DE，共九语八份目标词表，各 565 条、零空译（判据 ②
   八语对账＋逐语删 `选区 无` 变异点名）。
 - 词表翻译：七份新词表各由一轮翻译写成（msgid 集与 en-US 逐条对齐、
-  占位符 `{}`/`%s` 两侧一致；与英文相同者逐语 7–48 条（2026-12-06，
-  活尖端 b14d44354、1318 条基数实测：fr-FR 39、es-ES 35、pt-BR 35、
-  ja-JP 7、ko-KR 10、ru-RU 9、de-DE 48；测法：逐条比对各语 msgstr 与
-  en-US 同 msgid 的 msgstr 是否逐字符相等；其中 6 条为全语一致的技术
-  标识符 apply / maxLagMs / OTCP keyRoot / mode / scale / tuningHz，
-  其余均为行业借词或同形词，如 Piano Roll / Reverb / Preset / Clip /
-  Transport，无懒复制；旧文 17–21 条为 565 条基数时的快照）。
+  占位符 `{}`/`%s` 两侧一致；与英文相同者逐语 8–49 条（2026-12-07，
+  活尖端 7068f180、1380 条基数实测：fr-FR 41、es-ES 36、pt-BR 36、
+  ja-JP 8、ko-KR 11、ru-RU 10、de-DE 49；测法：逐条比对各语 msgstr 与
+  en-US 同 msgid 的 msgstr 是否逐字符相等；其中 3 条为全语一致的技术
+  标识符 apply / maxLagMs / OTCP keyRoot——mode / scale / tuningHz
+  从未进词表（八份 `.po` 内零命中），不计入；其余均为行业借词或同形词，
+  如 Piano Roll / Reverb / Preset / Clip / Transport，无懒复制；旧文
+  17–21 条为 565 条基数时的快照，39/35/35/7/10/9/48 为 1318 条基数时的快照）。
 - 宿主闭集九语化：`Language` 九变体（规范名、别名、自称名、bundled
   selector）；状态栏选区格（空选区九串、前缀九串、重标九语互认）与
   音频配置格（后缀九串，含日语 `目標` 与中文 `目标` 简繁同义不同形）；
-  总览曲风档名九语表与重标。九语单测看守（host.rs 三条、
-  song_overview.rs 两条）。
+  总览曲风档名九语表与重标。九语单测看守（2026-12-07，活尖端 7068f180
+  实测：host.rs 十五条、song_overview.rs 两条）。
 - 切换入口（2026-11-17 日间状态，已成历史：当晚 Group L 已撤销，当前入口只剩主菜单
   「设置 → 语言」，见 §3 追加段）：Group L 两态开关改为九语弹出菜单（按钮显示自称名，菜单
   9 项 × 32px，当前项打勾）；主菜单新增「设置」菜单列九语（当前项标
@@ -295,7 +308,7 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   `GetUserPreferredUILanguages`，失败退 `GetUserDefaultLocaleName`，
   其它平台读 `LC_ALL` / `LC_MESSAGES` / `LANG`，自动检测赢下时写一次
   `language`，见 §3）。
-- 证据帧：`examples/i18n_shots.rs` 出六帧（zh / en / fr / ja / ru /
+- 证据帧：`crates/yeban-app/examples/i18n_shots.rs` 出六帧（zh / en / fr / ja / ru /
   zh-back，1600×900），fr/ja/ru 三帧须全对应语言无中文残留（含状态
   栏两格），往返切回 zh 逐像素无损；取证运行的设置写回指到输出目录
   临时文件。
@@ -373,15 +386,20 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   常驻模块状态条与浮动 toast：toast 部分属瞬时提示可排除，状态条部分
   是常驻显示，按 §4 收尾补记裁定须译。
 - 修法：警告改为结构化记账（`settings::SettingsWarning` 枚举：写回失败
-  七种事项闭集 `SaveFailureSubject` / 无法读取 / 损坏 / 加锁失败），
+  十种事项闭集 `SaveFailureSubject`（Language / Theme / RecentProjects /
+  DebugOutput / AudioDevices / FollowMode / SmartDownload / WindowLayout /
+  HelpStateFold / PluginStatus）/ 无法读取 / 损坏 / 加锁失败），
   展示时 `host::report_pending_settings_warnings` 按
   `host::current_language()` 渲染（`message_in`）；记录时语言未知
   （启动期 `load_from` 在 `apply_language` 之前跑），记录时拼串是错的。
   九语模板表住在 `src/settings.rs` 内，由该文件单测逐语看守（中文态与
   299 原文逐字相同、英文态三场景逐条钉死、九语全覆盖无中文模板残片）。
-- 不走 `@tr`/`.po` 的理由：`@tr` 是 Slint 编译期宏，Rust 代码调不了；
-  `.po` 里加一条没有 `@tr` 调用点的词条会被 `i18n_coverage` 词表精确
-  相等判据当孤儿条打红。形态与 §9 的状态栏两格先例完全一致。
+- 不走 `@tr`/`.po` 的理由（2026-12-07 订正）：旧理由「Rust 代码调不了
+  `@tr`」已过期——`crates/yeban-app/src/i18n.rs` 已有 Rust 侧 `tr!` /
+  `trf!` / `etr!`（T-FIX-2003067），读同一份 `.po` 词表；`i18n_coverage`
+  判据 ② 也已把 Rust 侧 msgid 纳入对账（见 §5）。本节仍用九语模板表，是
+  既有实现形态（结构化变体闭集 + 逐语单测看守），并非 Rust 侧无词表可用。
+  形态与 §9 的状态栏两格先例完全一致。
 - stderr 行仍是日志/诊断，按 §1.2 不译，固定中文渲染。
 - 仍按 §4 排除（本期不译）：语言切换后、下一条提示到来之前，已显示在
   状态条里的旧警告不重标（带路径/错误原文的自由形态无法可靠反解析回
@@ -437,7 +455,7 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   判断。
 - **补记（2026-12-06，T-FIX-2006683）**：`host::DoctorRunStatus` 已由本节的三变体扩至五变体——
   新增 `Cancelling`（用户点了取消、正在等下一个检查点停下，T-FIX-628）与
-  `Refused`（执行层守卫拒绝，T-FIX-618），锚点 `src/host.rs:28713-28725`；九语模板表随之扩充，
+  `Refused`（执行层守卫拒绝，T-FIX-618），锚点 `src/host.rs:29359-29371`；九语模板表随之扩充，
   由单测逐语看守。
 
 ## 16. SFZ Doctor 拒绝回调与记录损坏提示 i18n 补记（T-FIX-455，2026-11-26）
@@ -513,13 +531,15 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   文件单测逐语看守（中文态与旧实现逐字相同、英文态逐条钉死、九语全覆盖
   无中文模板残片）。新增两变体闭集：`MissingSoundsOpenStatus`（还没下载 /
   工程原本用的，包名与轨名按 §4 口径不译，原样进占位）与
-  `MissingSoundsNotice`（不在内置清单 / 都换好了 / 包里没找到能直接用的
-  .sfz / 已自动换上 / 已换上一件；多件换上名单按语言惯用分隔符连接，
+  `MissingSoundsNotice` 七变体（NotInCatalog 不在内置清单 / AllSwapped
+  都换好了 / NoUsableSfz 包里没找到能直接用的 .sfz / Swapped 已自动换上
+  多件 / SwappedOne 已换上一件 / ReasonsCopied 复制原因成功 /
+  ReasonsCopyFailed 复制原因失败；多件换上名单按语言惯用分隔符连接，
   中/日用「、」，其余用 ", "，与 §16 同款）。五处通知均走 `report_notice`
   （提示条 + 模块回执行），调用点只换文案来源，不动通道与错误级。
 - 不走 `@tr`/`.po` 的理由与 §13 相同（issue 正文建议的「新增 msgid 同步
-  进八份词表」不适用：Rust 侧调不了 Slint 编译期宏 `@tr`，无调用点的 .po
-  词条会被 i18n_coverage 判据 ② 当孤儿条打红）。
+  进八份词表」不适用：本节沿用九语模板表既有形态；旧理由「Rust 侧调不了
+  Slint 编译期宏 `@tr`」已过期，见 §13）。
 - 仍按 §4 排除（本期不译）：语言切换后、下一条提示到来之前，已显示在
   状态行 / 提示条里的旧文案不重标（文案在触发动作时已按当时语言拼好；
   与 §13 的旧警告同理）。
@@ -550,9 +570,8 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   `missing_row_hint_and_summary_have_nine_language_paths` 逐语看守。
 - 计数口径与 §15 同款（英/法/西/葡/俄/德用「标签：数量」形态避单复数错）；
   轨名、文件名主干、候选名/路径属用户内容与路径原文，按 §4 口径不译。
-- 不走 `@tr`/`.po` 的理由与 §13 相同：Rust 侧调不了 Slint 编译期宏 `@tr`，
-  无调用点的 .po 词条会被 `i18n_coverage` 判据 ② 当孤儿条打红；九语模板表
-  即全部词表，由单测逐语看守。
+- 不走 `@tr`/`.po` 的理由与 §13 相同：九语模板表即全部词表，由单测逐语看守
+  （旧理由「Rust 侧调不了 Slint 编译期宏 `@tr`」已过期，见 §13）。
 - 仍按 §4 排除（本期不译）：语言切换后、下一条提示到来之前，已显示在面板
   里的旧摘要与旧提示不重标（文案在上一次重播动作时已按当时语言拼好）。
 - 如实登记的残余（不在本单范围）：逐条缺样本理由列
