@@ -178,7 +178,7 @@ Elas orientam conversões posteriores: a duração do compasso vem da fórmula d
 grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é
 inválida, o aplicativo informa o motivo literalmente (por exemplo, ``拍号非法，无法计算片段长度'', texto da interface em chinês) em vez de substituir silenciosamente por um padrão.
 
-O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.01); durante a contagem regressiva de gravação, mostra «预备» (preparando); esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4.
+O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4.
 
 Depois de abrir um projeto, há duas formas de alterar a fórmula de compasso: a leitura da fórmula de compasso na barra de transporte (clique para editar, digite numerador/denominador, por exemplo 3/4; as linhas de compasso se reordenam conforme a nova fórmula enquanto os clips existentes mantêm seus ticks) e via MCP: `setTimeSignature` (fórmula de compasso de nível superior) e `setTimeSignaturePoint` (um ponto do mapa de fórmula de compasso).
 
