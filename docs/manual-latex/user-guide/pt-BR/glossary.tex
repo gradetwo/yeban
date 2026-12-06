@@ -1,5 +1,5 @@
 % Yeban User Guide — Glossary (Brazilian Portuguese)
-% Translated from en/glossary.tex; 62 entries in the same order.
+% Translated from en/glossary.tex; 72 entries (62 mirrored from en plus 14 added by T-FIX-2006647).
 
 \section*{Glossário}
 \addcontentsline{toc}{section}{Glossário}
@@ -7,22 +7,29 @@
 \begin{description}
   \item[projeto] O trabalho do usuário, armazenado como um contêiner .yeban com faixas, clipes, notas, cadeias de dispositivos e ativos. 工程.
   \item[pool de ativos] A coleção de amostras/materiais incorporada em um projeto, endereçada por hash de conteúdo. 资产池.
-  \item[hash de ativo] A identidade SHA-256 de um ativo no pool. 资产哈希.
+  \item[hash de conteúdo] A identidade SHA-256 de um ativo no pool. 资产哈希.
   \item[faixa] Uma linha/caminho na área de arranjo, contendo clipes e uma cadeia de dispositivos. 轨道.
-  \item[barramento master] A faixa especial para a qual todas as faixas convergem; não gera arquivo na exportação de stems, mas é nomeada na lista de ignorados. 主总线.
+  \item[master bus] A faixa especial para a qual todas as faixas convergem; não gera arquivo na exportação de stems, mas é nomeada na lista de ignorados. 主总线.
   \item[clipe] Um segmento de notas MIDI ou áudio na linha do tempo. 片段.
   \item[piano roll] Um editor de notas MIDI com tempo no eixo horizontal e altura no eixo vertical. 钢琴卷帘.
   \item[nota] Um evento MIDI com altura, velocidade e tempo de início/fim. 音符.
+  \item[MIDI] O padrão para representar e trocar eventos de notas e controladores entre instrumentos e software. MIDI.
   \item[velocidade] O valor de intensidade de uma nota. 力度.
   \item[quantização] Ajustar o tempo das notas à grade. 量化.
-  \item[edição por passo] Inserir notas um passo fixo por vez. 步进编辑.
+  \item[grade] A régua de tempo no piano roll e na área de arranjo, referência da quantização e do snap. 网格.
+  \item[snap] O recurso que atrai notas e clipes arrastados para a grade. 吸附.
+  \item[edição por passos] Inserir notas um passo fixo por vez. 步进编辑.
   \item[cabeça de reprodução] O cursor de tempo que marca a posição atual de reprodução/edição. 播放头.
   \item[barra de transporte] A barra superior com reproduzir/pausar, parar, voltar ao início, ciclo, metrônomo e tempo. 走带栏.
-  \item[ciclo] Reprodução repetida de um intervalo selecionado; tecla C. 循环.
+  \item[timecode] A exibição de posição somente-leitura no formato compasso.batida.tick, mostrada no LCD da barra de transporte. 时间码.
+  \item[ciclo / loop] Reprodução repetida de um intervalo selecionado; tecla C. 循环.
   \item[metrônomo / contagem] Uma referência de batida dada antes da gravação. 节拍器与预备拍.
   \item[andamento] Velocidade de reprodução expressa em BPM. 速度.
+  \item[taxa de amostragem] O número de amostras de áudio por segundo (Hz); uma configuração de áudio do projeto. 采样率.
   \item[fórmula de compasso] Batidas por compasso e o valor da batida. 拍号.
   \item[compasso] Uma unidade de tempo definida pela fórmula de compasso. 小节.
+  \item[batida] Uma unidade de tempo dentro do compasso; o timecode é compasso.batida.tick. 拍.
+  \item[tick] A menor unidade de tempo; o timecode é compasso.batida.tick. tick.
   \item[área de arranjo] A área de trabalho central com faixas como linhas e tempo como colunas. 编曲区.
   \item[workspace] Um dos quatro layouts — Visão geral, Execução ao vivo, Arranjo linear e Console de mixagem — alternável com as teclas 1--4. 工作区.
   \item[inspetor] Painel superior esquerdo que mostra a channel strip e os parâmetros da faixa selecionada; I alterna. 检查器.
@@ -30,38 +37,41 @@
   \item[cadeia de dispositivos] A sequência de instrumentos e efeitos em uma faixa; editada no rack de dispositivos (F9). 设备链.
   \item[instrumento] Um dispositivo que gera som, como sintetizador, sampler ou instrumento plugin. 乐器.
   \item[efeito] Um dispositivo que transforma o som existente, como filtro, reverb ou compressor. 效果器.
-  \item[sintetizador] Um motor de som construído com osciladores, filtros, envoltórios, LFOs e módulos semelhantes. 合成器.
+  \item[sintetizador] Um motor de som construído com osciladores, filtros, envelopes, LFOs e módulos semelhantes. 合成器.
   \item[oscilador] Um módulo de sintetizador que gera uma forma de onda básica. 振荡器.
   \item[filtro] Um módulo de sintetizador que modela o espectro. 滤波器.
-  \item[envoltório] Uma curva de parâmetro ao longo do tempo, por exemplo um envoltório de amplitude. 包络.
+  \item[envelope] Uma curva de parâmetro ao longo do tempo, por exemplo um envelope de amplitude. 包络.
   \item[LFO] Um oscilador de baixa frequência usado para vibrato, varredura de filtro e outras modulações periódicas. 低频振荡器.
-  \item[matriz de modulação] Uma tabela de roteamento que conecta fontes de modulação a parâmetros de destino. 调制矩阵.
   \item[preset] Uma combinação de parâmetros de dispositivo salva e recarregável. 预设.
   \item[SFZ] Um formato de descrição de instrumento amostrado; o Yeban pode carregar arquivos SFZ. SFZ.
-  \item[JSFX / ysfx] Um formato de efeito de áudio em script; a GUI do Yeban pode injetar um arquivo .jsfx para o ysfx renderizar. JSFX.
   \item[plugin] Um módulo de instrumento ou efeito externo. 插件.
+  \item[ARA] O protocolo de extensão para plugins de áudio trocarem áudio e dados de notas com o host. ARA.
   \item[console de mixagem] Uma aba inferior com uma channel strip por faixa; aberta com X / F8. 混音控制台.
   \item[channel strip] Os controles de volume, pan, inserts e sends de um caminho no mixer. 通道条.
   \item[cadeia de inserts] Efeitos colocados em série no caminho de sinal de um canal. 插入链.
   \item[envio] Uma cópia do sinal de um caminho roteada para um barramento. 发送.
   \item[barramento] Um caminho que recebe e soma vários envios. 总线.
   \item[sala de controle] Um painel direito com monitoração master e leituras de loudness; F4 alterna. 监听控制室.
+  \item[loudness] O volume percebido; exibido na sala de controle. 响度.
   \item[mudo / solo] Interruptores no cabeçalho da faixa: silenciar a faixa / ouvir apenas a faixa. 静音 / 独奏.
   \item[automação] Uma curva de parâmetro ao longo do tempo gravada e reproduzida; Cmd/Ctrl+Shift+A mostra a faixa. 自动化.
-  \item[matriz de lançamento de clipes] Uma visão Session que dispara clipes a partir de uma grade; Tab / F5 alterna. Clip 激发矩阵.
+  \item[pista] Uma linha de automação ou do piano roll; distinta de faixa, a linha da área de arranjo. 泳道.
+  \item[matriz de disparo de clips] Uma visão Session que dispara clipes a partir de uma grade; Tab / F5 alterna. Clip 激发矩阵.
+  \item[cena] Uma linha da matriz de disparo de clips; um conjunto de clipes disparados juntos. 场景.
+  \item[slot] Uma célula da matriz de disparo de clips, no cruzamento de uma cena com uma faixa. 槽位.
   \item[Máquina do Tempo] Um painel que desenha a cadeia de commits de desfazer como grafo e retorna a qualquer versão. 时光机.
   \item[DAG de histórico] O grafo direcionado acíclico formado por cada commit de edição. 提交图谱.
-  \item[log de operações] O log somente-anexação do Yeban com cada edição. 操作日志.
+  \item[snapshot] Um estado capturado (de faixa, mesa ou motor) em um momento, usado para restauração. 快照.
   \item[fade-in / fade-out] Uma mudança gradual de ganho no início/fim de um clipe. 淡入 / 淡出.
   \item[crossfade] Uma transição de ganho na sobreposição de dois clipes adjacentes. 交叉淡化.
   \item[stems] Arquivos de áudio exportados um por faixa. 分轨.
   \item[exportação WAV] Exportar a mixagem de todo o projeto como um arquivo WAV. WAV 导出.
-  \item[arquivamento de projeto] Empacotar um projeto com os materiais necessários. 工程打包.
+  \item[importação] Carregar arquivos de áudio ou MIDI em um projeto. 导入.
+  \item[arquivo de projeto] Empacotar um projeto com os materiais necessários. 工程打包.
   \item[modelo] Uma estrutura de projeto reutilizável usada em Novo a partir de Modelo ou Salvar como Modelo. 模板.
   \item[projetos recentes] A lista registrada localmente de projetos abertos recentemente. 最近工程.
   \item[MissingSample] Uma amostra referenciada por SFZ mas ausente do pool de ativos; é registrada e a faixa é ignorada enquanto a gravação continua. 缺失样本.
   \item[recibo] A saída de resumo medido produzida após uma operação, por exemplo um recibo de exportação de stems. 回执.
-  \item[critério de teste] Um item de verificação automatizado e assertável. 判据.
   \item[TUI] O ponto de entrada da interface de usuário de terminal. TUI.
   \item[CLI] O ponto de entrada de linha de comando, por exemplo yeban-app --open X.yeban --export-stems stems/. CLI.
   \item[MCP] O ponto de entrada Model Context Protocol que expõe o conjunto de ferramentas yeban_* do Yeban. MCP.
