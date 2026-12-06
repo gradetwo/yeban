@@ -70,9 +70,9 @@ curves you did not mean to:
 
 \begin{description}
   \item[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.
-  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch.
+  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch. Write and Latch are in the same state --- both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back --- but they are different modes.
   \item[Touch] Writes only while you are physically touching the parameter; releasing stops immediately. Good for a single corrective nudge.
-  \item[Latch] Like Write: the model defines this mode, but the UI does not offer it; a Latch mode read back from an old project has no real behavior and is treated as Touch.
+  \item[Latch] Same state as Write, not the same behavior: the model defines this mode, but the UI does not offer it; a Latch mode read back from an old project has no real behavior and is treated as Touch. (In the model the two differ: Write writes whenever the parameter changes during playback, while Latch keeps writing until explicitly stopped.)
 \end{description}
 
 \begin{table}[htbp]
@@ -99,7 +99,7 @@ One exception to Off: moving a track's volume fader still shifts the whole read-
 
 An automation lane binds to a specific parameter on a specific track, and the target is fixed when the lane is created — there is no target picker in the lane: the first lane for a parameter appears when its first vertex is committed (for example by calling \texttt{yeban\_edit\_automation} with the target); dragging a fader while playing (Touch recording) does not create a lane. Device parameters (e.g.\ on an insert effect) can also be automation targets; insert the device, then create a lane for its parameter the same way. An existing lane's target cannot be changed in the UI — to automate another parameter, create a lane for that parameter. Parameter changes and automation writes share one commit path, so undo restores them step by step — you will not get a curve change that the project failed to record.
 
-Scope of device parameters: this means built-in devices only (channel strip, EQ, compressor, reverb, etc.); external VST3/CLAP plug-in parameters have no automation address in the model and can never be targets. Only EQ low-shelf gain has a recording gesture; every other device parameter can receive automation points only through MCP.
+Scope of device parameters: this means built-in devices only (channel strip, EQ, compressor, reverb, etc.); external VST3/CLAP plug-in parameters have no automation address in the model and can never be targets. Only EQ low-shelf gain has a recording gesture; once a lane exists for a device parameter, lane gestures in the UI can edit its points --- only the first point of a non-EQ device parameter must be written through MCP.
 Export is not unconditional either: it applies only when the target has an export landing; sidechain or missing send edges and unknown parameter names have no export landing and do not apply even in export.
 
 \subsection{The real LFO boundary}

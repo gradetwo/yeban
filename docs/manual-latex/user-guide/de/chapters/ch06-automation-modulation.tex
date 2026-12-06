@@ -71,9 +71,9 @@ von Kurven, die Sie nicht wollten:
 
 \begin{description}
   \item[Off] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
-  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Off und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt.
+  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Off und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt. Write und Latch haben denselben Zustand — beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt — aber es sind verschiedene Modi.
   \item[Touch] Schreibt nur, solange Sie den Parameter physisch berühren; das Loslassen stoppt sofort. Gut für einen einzelnen Korrekturimpuls.
-  \item[Latch] Wie Write: Das Modell definiert diesen Modus, aber die GUI bietet ihn nicht an; ein aus einem alten Projekt gelesener Latch-Modus hat kein reales Verhalten und wird als Touch behandelt.
+  \item[Latch] Gleicher Zustand wie Write, nicht gleiches Verhalten: Das Modell definiert diesen Modus, aber die GUI bietet ihn nicht an; ein aus einem alten Projekt gelesener Latch-Modus hat kein reales Verhalten und wird als Touch behandelt. (Im Modell unterscheiden sich die beiden: Write schreibt, sobald sich der Parameter während der Wiedergabe ändert, während Latch weiterschreibt, bis es explizit gestoppt wird.)
 \end{description}
 
 \begin{table}[htbp]
@@ -100,7 +100,7 @@ Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt 
 
 Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur, und das Ziel steht bei der Erstellung der Spur fest — in der Spur gibt es keine Zielauswahl: Die erste Spur für einen Parameter entsteht, wenn ihr erster Scheitelpunkt übernommen wird (zum Beispiel durch den Aufruf von \texttt{yeban\_edit\_automation} mit dem Ziel); das Ziehen eines Faders während der Wiedergabe (Touch-Aufnahme) erstellt keine Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls Automatisierungsziele sein; fügen Sie das Gerät ein und erstellen Sie eine Spur für seinen Parameter auf die gleiche Weise. Das Ziel einer vorhandenen Spur lässt sich in der GUI nicht ändern — um einen anderen Parameter zu automatisieren, erstellen Sie eine Spur für diesen Parameter. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
 
-Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; alle anderen Geräteparameter lassen sich nur über MCP mit Automationspunkten versehen.
+Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; sobald eine Spur für einen Geräteparameter existiert, können Spur-Gesten in der GUI deren Punkte bearbeiten — nur der erste Punkt eines Nicht-EQ-Geräteparameters muss über MCP geschrieben werden.
 Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Landung hat; Sidechain- oder fehlende Send-Kanten und unbekannte Parameternamen haben keine Export-Landung und gelten auch im Export nicht.
 
 \subsection{Die tatsächliche LFO-Grenze}

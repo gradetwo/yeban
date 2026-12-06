@@ -69,9 +69,9 @@ vous ne vouliez pas :
 
 \begin{description}
   \item[Off] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
-  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Off $\leftrightarrow$ Touch ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch.
+  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Off $\leftrightarrow$ Touch ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. Write et Latch partagent le même état — les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touch à la relecture — mais ce sont deux modes différents.
   \item[Touch] Écrit seulement pendant que vous touchez physiquement le paramètre; la libération s'arrête immédiatement. Bon pour un seul coup correct.
-  \item[Latch] Comme Write : le modèle définit ce mode, mais l'interface ne le propose pas ; un mode Latch relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch.
+  \item[Latch] Même état que Write, pas le même comportement : le modèle définit ce mode, mais l'interface ne le propose pas ; un mode Latch relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. (Dans le modèle, les deux diffèrent : Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite.)
 \end{description}
 
 \begin{table}[htbp]
@@ -98,7 +98,7 @@ Une exception à Off : déplacer le fader de volume d'une piste décale quand m�
 
 Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée, et la cible est fixée dès la création de la voie — il n'y a pas de sélecteur de cible dans la voie : la première voie d'un paramètre apparaît quand son premier sommet est validé (par exemple en appelant \texttt{yeban\_edit\_automation} avec la cible) ; glisser un fader pendant la lecture (enregistrement Touch) ne crée pas de voie. Paramètres de l'appareil (par exemple\ sur un effet d'insertion) peut également être des cibles d'automatisation ; insérer l'appareil, puis créer une voie pour son paramètre de la même façon. La cible d'une voie existante ne peut pas être changée dans l'interface — pour automatiser un autre paramètre, créez une voie pour ce paramètre. Les changements de paramètres et l'automatisation écrit partager un chemin de commit, donc annuler restaure pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
 
-Portée des paramètres d'appareil : il s'agit uniquement des appareils intégrés (channel strip, EQ, compresseur, reverb, etc.) ; les paramètres des plug-ins externes VST3/CLAP n'ont pas d'adresse d'automatisation dans le modèle et ne peuvent jamais être des cibles. Seul le gain de l'étage bas de l'EQ dispose d'un geste d'enregistrement ; tous les autres paramètres d'appareil ne peuvent recevoir des points que via MCP.
+Portée des paramètres d'appareil : il s'agit uniquement des appareils intégrés (channel strip, EQ, compresseur, reverb, etc.) ; les paramètres des plug-ins externes VST3/CLAP n'ont pas d'adresse d'automatisation dans le modèle et ne peuvent jamais être des cibles. Seul le gain de l'étage bas de l'EQ dispose d'un geste d'enregistrement ; une fois qu'une piste existe pour un paramètre d'appareil, les gestes de piste dans l'interface peuvent modifier ses points — seul le premier point d'un paramètre d'appareil autre que l'EQ doit être écrit via MCP.
 L'exportation non plus n'est pas inconditionnelle : elle ne s'applique que si la cible a un point de chute à l'export ; les envois sidechain ou inexistants et les noms de paramètres inconnus n'ont pas de point de chute et ne s'appliquent pas non plus à l'export.
 
 \subsection{La vraie limite de LFO}

@@ -71,9 +71,9 @@ curvas que você não pretendia:
 
 \begin{description}
   \item[Desativado] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
-  \item[Escrita] O modelo define este modo, mas a interface só alterna entre Desativado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque.
+  \item[Escrita] O modelo define este modo, mas a interface só alterna entre Desativado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque. Escrita e Retenção estão no mesmo estado — ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos — mas são modos distintos.
   \item[Toque] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desativado e reprodução em andamento. Bom para um único ajuste corretivo.
-  \item[Retenção] Como Escrita: o modelo define este modo, mas a interface não o oferece; um modo Retenção lido de um projeto antigo não tem comportamento real e é tratado como Toque.
+  \item[Retenção] Mesmo estado que Escrita, não o mesmo comportamento: o modelo define este modo, mas a interface não o oferece; um modo Retenção lido de um projeto antigo não tem comportamento real e é tratado como Toque. (No modelo, os dois diferem: Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente.)
 \end{description}
 
 \begin{table}[htbp]
@@ -100,7 +100,7 @@ Uma exceção a Desativado: mover o fader de volume de uma faixa continua desloc
 
 Uma pista de automação se vincula a um parâmetro específico em uma faixa específica, e o alvo fica fixado quando a pista é criada — não há um seletor de alvo na pista: a primeira pista de um parâmetro aparece quando seu primeiro vértice é confirmado (por exemplo, chamando \texttt{yeban\_edit\_automation} com o alvo); arrastar um fader durante a reprodução (gravação por Toque) não cria uma pista. Os parâmetros de dispositivo (por exemplo, em um efeito de insert) também podem ser alvos de automação; insira o dispositivo e crie uma pista para seu parâmetro da mesma maneira. O alvo de uma pista existente não pode ser mudado na interface — para automatizar outro parâmetro, crie uma pista para esse parâmetro. Mudanças de parâmetro e gravações de automação compartilham um único caminho de commit, então desfazer as restaura passo a passo — você não terá uma mudança de curva que o projeto não conseguiu registrar.
 
-Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; os demais parâmetros de dispositivo só podem receber pontos via MCP.
+Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; uma vez que exista uma pista para um parâmetro de dispositivo, os gestos de pista na interface podem editar seus pontos — apenas o primeiro ponto de um parâmetro de dispositivo que não seja do EQ precisa ser escrito via MCP.
 A exportação também não é incondicional: só se aplica quando o alvo tem um pouso de exportação; arestas de envio sidechain ou inexistentes e nomes de parâmetro desconhecidos não têm pouso e também não se aplicam na exportação.
 
 \subsection{O limite real do LFO}

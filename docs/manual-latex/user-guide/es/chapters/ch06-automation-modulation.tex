@@ -74,9 +74,9 @@ evita grabar curvas que no querías:
 
 \begin{description}
   \item[Desactivado] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
-  \item[Escritura] El modelo define este modo, pero la interfaz solo alterna entre Desactivado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque.
+  \item[Escritura] El modelo define este modo, pero la interfaz solo alterna entre Desactivado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. Escritura y Retención comparten el mismo estado — ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos — pero son modos distintos.
   \item[Toque] Escribe solo mientras tocas físicamente el parámetro; al soltarlo se detiene de inmediato. Bueno para un único retoque correctivo.
-  \item[Retención] Como Escritura: el modelo define este modo, pero la interfaz no lo ofrece; un modo Retención leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque.
+  \item[Retención] Mismo estado que Escritura, no el mismo comportamiento: el modelo define este modo, pero la interfaz no lo ofrece; un modo Retención leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. (En el modelo, ambos difieren: Escritura escribe cada vez que el parámetro cambia durante la reproducción, mientras que Retención sigue escribiendo hasta que se detiene explícitamente.)
 \end{description}
 
 \begin{table}[htbp]
@@ -103,7 +103,7 @@ Una excepción a Desactivado: mover el fader de volumen de una pista sigue despl
 
 Un carril de automatización se vincula a un parámetro concreto en una pista concreta, y el objetivo queda fijado cuando se crea el carril — no hay un selector de objetivo en el carril: el primer carril de un parámetro aparece cuando se confirma su primer vértice (por ejemplo, llamando a \texttt{yeban\_edit\_automation} con el objetivo); arrastrar un fader mientras se reproduce (grabación por Toque) no crea un carril. Los parámetros de dispositivo (p.\ ej.\ en un efecto de inserción) también pueden ser objetivos de automatización; inserta el dispositivo y crea un carril para su parámetro de la misma manera. El objetivo de un carril existente no puede cambiarse en la interfaz — para automatizar otro parámetro, crea un carril para ese parámetro. Los cambios de parámetro y las escrituras de automatización comparten una misma ruta de confirmación, así que deshacer los restaura paso a paso — no obtendrás un cambio de curva que el proyecto no haya registrado.
 
-Alcance de los parámetros de dispositivo: aquí solo se incluyen dispositivos integrados (channel strip, EQ, compresor, reverb, etc.); los parámetros de plugins externos VST3/CLAP no tienen dirección de automatización en el modelo y nunca pueden ser objetivos. Solo la ganancia de estante bajo del EQ tiene gesto de grabación; el resto de parámetros de dispositivo solo pueden recibir puntos por MCP.
+Alcance de los parámetros de dispositivo: aquí solo se incluyen dispositivos integrados (channel strip, EQ, compresor, reverb, etc.); los parámetros de plugins externos VST3/CLAP no tienen dirección de automatización en el modelo y nunca pueden ser objetivos. Solo la ganancia de estante bajo del EQ tiene gesto de grabación; una vez que existe un carril para un parámetro de dispositivo, los gestos de carril en la interfaz pueden editar sus puntos — solo el primer punto de un parámetro de dispositivo que no sea del EQ debe escribirse por MCP.
 La exportación tampoco es incondicional: solo se aplica si el objetivo tiene un aterrizaje de exportación; las aristas de envío sidechain o inexistentes y los nombres de parámetro desconocidos no tienen aterrizaje y tampoco se aplican al exportar.
 
 \subsection{El límite real del LFO}
