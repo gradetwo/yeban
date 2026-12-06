@@ -90,9 +90,9 @@ The current version has no interface entry for setting a parent: no grouping men
 
 Recolouring goes through MCP only: the colour is written by the \texttt{setTrackColor} form inside \texttt{ops[]} of \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.
 
-Track type is shown by a text badge and a colour strip only: the track header carries a type swatch (MIDI gold, AUD deep gold, AUX accent) with a \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge on top (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); there is no separate icon glyph.
+The track header shows no type colour strip and no \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge: track type is told apart by the track's content and by the new-track menu entry. There is no separate icon glyph either.
 
-Section, scene and master swatches share the same rule (display only, same colour-string syntax): the section swatch sits on the section bar in the arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), the scene swatch on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs:3054}, \texttt{:3104}); the interface cannot change them.
+Scene and master swatches share the same rule (display only, same colour-string syntax): the scene swatch sits on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs:3054}, \texttt{:3104}); the interface cannot change them.
 
 \subsection{Create a clip}
 
@@ -253,7 +253,7 @@ Clip mute acts on \textbf{one clip only}. It is a different thing from track mut
 
 \begin{itemize}[leftmargin=1.5em]
 \item Select a clip and press \texttt{Cmd+M} (\texttt{Ctrl+M} on Windows/Linux) to toggle mute.
-\item A muted clip is drawn with a \textbf{sunken background}, and the name in the clip header gets a \texttt{(Muted)} label; undo removes both.
+\item The clip header shows no mute mark: no mute suffix on the name and no mute-specific background. The only visible sign of a muted clip is the gain label, which reads \texttt{Muted} (it hides automatically when the block is narrower than 110 px).
 \item Clip mute is a project field (\texttt{ClipPlacement::muted}) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.
 \end{itemize}
 
@@ -305,11 +305,10 @@ interface cannot read track row geometry, the gesture degrades to horizontal-onl
 movement with no track change. To move a group onto another track, first select the
 clips into the same selection, then drag one of them vertically.
 
-When the group is refused, the status bar names the reason: if a member would leave the
-track range it reads "Group drag refused: a member would leave the track range (all clips
-kept in place)"; if a member would cross the timeline start it reads "Group drag refused:
-a member would cross the timeline start (group spacing kept)", with the status text
-"Group not moved" in the failure style rather than a silent no-op. When row geometry is
+When the group is refused, the status bar names the reason in Chinese (the UI text is Chinese): if a member would leave the
+track range it reads "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）"; if a member would cross the timeline start it reads
+"整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）", with the status text
+"整组未移动" in the failure style rather than a silent no-op. When row geometry is
 unavailable the row offset is clamped to 0 (horizontal clamping only) and the same
 receipt path applies. The criterion is that the row indices of the member tracks must all be readable: if even one member track's row index is unreadable, the vertical offset is zeroed.
 
@@ -329,10 +328,7 @@ panel puts VST3 on the left and ARA on the right:
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted.
-  \item \textbf{Real-time limit}: the panel states: "Registration only: this plugin
-        is not executed during live playback; offline export and full-song preview run
-        the loaded plugin chain (one instrument + all effects per track)." Do not read
-        "loaded" as "already processing your live performance".
+  \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance".
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
         click Query to see analysis status, regions, head/tail and note count. Set
