@@ -15,6 +15,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+#[cfg(unix)]
 use std::time::Duration;
 
 use yeban_app::bridge::ViewState;
