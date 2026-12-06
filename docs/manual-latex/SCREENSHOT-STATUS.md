@@ -43,7 +43,7 @@
 | `ch02-template-dialog` | 560×315 | `90f014ae8ad73d35…` |
 | `ch02-undo-tree` | 560×315 | `e3ea171b36f471a5…` |
 | `ch03-clip-matrix` | 560×315 | `e3d2303d4bbfda93…` |
-| `ch03-track-header` | 560×191 | `13f0fbb7a3ffdd75…` |
+| `ch03-track-header` | 560×315 | `6E2D84912C4E022C…` |
 | `ch04-humanize-dialog` | 560×315 | `3c221fd18a99a17b…` |
 | `ch04-roll-overview` | 560×315 | `1796ee19d865e963…` |
 | `ch05-audio-clip-edges` | 560×315 | `82e94c88e50d4d73…` |
