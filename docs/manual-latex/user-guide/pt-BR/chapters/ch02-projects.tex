@@ -189,9 +189,7 @@ O projeto usa a fórmula de compasso superior no tick 0; pontos em
 linhas de compasso e o timecode leem \texttt{BarGrid} por trechos: depois de uma
 mudança de 4/4 para 3/4, a duração do compasso e o timecode seguem a nova fórmula
 a partir desse ponto. O indicador superior e o rótulo de compasso no piano roll
-continuam mostrando apenas o valor superior; a interface atual não tem editor de
-mudanças de compasso --- a escrita vem da chamada MCP \texttt{setTimeSignaturePoint}
-ou de uma importação MIDI / Logic. A mudança de compasso não altera a duração de
+continuam mostrando apenas o valor superior; mudanças de compasso podem ser gravadas de quatro formas: pela leitura de compasso na barra de transporte (clique para editar --- a fórmula de compasso superior muda junto, e o ponto de mudança cai logo após a próxima linha de compasso seguinte ao compasso do cursor de reprodução), pelas chamadas MCP \texttt{setTimeSignature} (fórmula superior) e \texttt{setTimeSignaturePoint} (ponto no mapa), pela importação MIDI (os pontos de compasso são adotados apenas em um projeto vazio; em um projeto não vazio são descartados por inteiro) e pela importação Logic. A mudança de compasso não altera a duração de
 áudio nem a duração dos clipes, e não move notas ou clipes existentes. O eixo de
 pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra o aviso
 ``lacuna de compasso''. É uma limitação registrada, não uma falha.
