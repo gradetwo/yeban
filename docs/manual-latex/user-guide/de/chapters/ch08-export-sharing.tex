@@ -19,9 +19,9 @@ bedeutet nicht, dass der Export korrekt war.
 
 \subsection{MIDI-Import}
 
-„Datei $\to$ MIDI-Datei importieren..." liest eine SMF-Datei. Zielclip ist der ausgewählte MIDI-Clip, sonst der erste Placement der ersten Nicht-Master-Spur. \textbf{Standardmäßig wird nach MTrk aufgeteilt}: ab der zweiten Spur mit Noten entstehen jeweils eine neue Spur, ein MIDI-Clip, ein Placement und eine Route zum Master. MIDI-Kanäle werden nicht aufgeteilt; mehrere Kanäle eines MTrk landen im selben Clip und der Kanalwert wird pro Note gespeichert. Oberfläche und Kommandozeile nutzen diesen Standard ohne Schalter; nur MCP kann mit \texttt{splitTracks=false} alle Noten in den Zielclip zusammenführen. Enthält die Datei Tempoinformationen, werden BPM und \texttt{tempo\_map} auch in einem nicht leeren Projekt übernommen und alte Tempo-Punkte entfernt; die Taktart wird nur in einem leeren Projekt übernommen. Der Import ist rückgängig zu machen und zeigt eine Verlustzusammenfassung. Der Import liest denselben Modulpfad wie der Export (Standard \texttt{ui-import.mid}, überschreibbar mit \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Um die Quelldatei direkt zu benennen: \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
+„Datei $\to$ MIDI-Datei importieren..." liest eine SMF-Datei. Zielclip ist der ausgewählte MIDI-Clip, sonst der erste Placement der ersten Nicht-Master-Spur. Die Aufteilung hängt von der Quelldatei ab: Ein \textbf{einzelner MTrk mit mehreren Kanälen} wird nach Kanal in getrennte Spuren aufgeteilt, und die neuen Spurnamen tragen die Kanalnummer (Channel 1, Channel 2, ...). Eine Datei mit \textbf{mehreren MTrk} wird nicht nach Kanal aufgeteilt; jede erhält eine Spur, und jede Note behält ihren Kanalwert. Oberfläche und Kommandozeile nutzen diesen Standard ohne Schalter; nur MCP kann mit \texttt{splitTracks=false} alle Noten in den Zielclip zusammenführen. Enthält die Datei Tempoinformationen, werden BPM und \texttt{tempo\_map} auch in einem nicht leeren Projekt übernommen und alte Tempo-Punkte entfernt; die Taktart wird nur in einem leeren Projekt übernommen. Der Import ist rückgängig zu machen und zeigt eine Verlustzusammenfassung. Der Import liest denselben Modulpfad wie der Export (Standard \texttt{ui-import.mid}, überschreibbar mit \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Um die Quelldatei direkt zu benennen: \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
-\section{Audioexport (WAV / MP3 / OGG)}
+\section{Audioexport (WAV / BW64 / MP3 / OGG)}
 
 \subsection{Den Gesamtmix exportieren}
 
@@ -36,17 +36,18 @@ Der Dialog bietet:
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
 \end{itemize}
 
-Die Dateiendung bestimmt den Container: Neben WAV werden \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4.0) unterstützt. Im Dialog gibt es keine Formatauswahl; die Endung muss im Pfadfeld manuell eingegeben werden, da die Dateiauswahl nur \texttt{.wav} erzeugt. Bitteufe und TPDF-Dither sowie die Optionen 88.2/96/192 kHz gelten nur für WAV; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+Der Dialog bietet eine explizite Auswahl WAV / BW64. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Die Dateiendung wählt weiterhin \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4.0); nur die Endung ändern wählt BW64 nicht. Bittiefe und TPDF-Dither gelten nur für WAV. Die Optionen 88.2/96/192 kHz gelten für WAV und OGG; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter}
 
 \subsection{Format, Bittiefe und Dither}
 
 \begin{itemize}
-  \item \textbf{Format/Container}: kein Format-Dropdown. Ein Zielpfad auf
-        \texttt{.mp3} / \texttt{.ogg} wählt per Suffix den entsprechenden verlustbehafteten
-        Codec; alle anderen Pfade sind verlustfrei: leeres ADM-Verzeichnis = WAV,
-        gefüllt = BW64 (nur die Endung ändern wählt BW64 nicht).
+  \item \textbf{Format/Container}: explizite Auswahl WAV / BW64. WAV verlangt ein
+        leeres ADM-Verzeichnis, BW64 ein gefülltes, und jede Abweichung wird vor
+        dem Schreiben abgelehnt. Ein Zielpfad auf \texttt{.mp3} / \texttt{.ogg}
+        wählt per Suffix den verlustbehafteten Codec; nur die Endung ändern wählt
+        BW64 nicht.
   \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, Standard
         \texttt{24}. Ein blankes \texttt{32} wird abgelehnt: 32 Bit hat hier nur den
         Float-Container, \texttt{32f} ist die eindeutige Schreibweise.
@@ -58,8 +59,9 @@ Die Dateiendung bestimmt den Container: Neben WAV werden \texttt{.mp3} (MPEG-1/2
 
 Die Bittiefe wird zeichengenau verglichen, deshalb werden auch \texttt{32F} oder \texttt{f32} abgelehnt; derselbe Tippfehler scheitert in der Kommandozeile genauso. Eine unbrauchbare Samplerate, Bittiefe oder Dauer lässt den Export mit einer Meldung scheitern, und es wird \textbf{keine Datei geschrieben} --- weder eine abgeschnittene noch stillschweigend eine andere Tiefe.
 
-MP3 / OGG sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
-8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein Projekt mit
+Bittiefe und Dither gelten nur für WAV; 88.2/96/192 kHz gelten für WAV und
+OGG. MP3 / OGG sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
+8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein MP3-Export mit
 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis
 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder
 ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des
@@ -76,7 +78,7 @@ In der grafischen Oberfläche führt ein Klick auf Exportieren bei einer bereits
   \item Klick auf „Abbrechen“: Es passiert nichts — kein Rendering, kein Schreiben, die Zieldatei bleibt genau wie sie war; der Receipt vermerkt eine Zeile \texttt{outcome=cancelled}, und ein Toast meldet, dass der WAV-Export abgebrochen wurde und die Zieldatei nicht geschrieben wurde.
 \end{itemize}
 
-Die Bestätigung ist einmalig: Ein erneuter Export auf dasselbe Ziel fragt erneut, und wer den Pfad ändert, während die Ebene offen ist, wird für das neue Ziel erneut gefragt. Die Kommandozeile \texttt{--export-wav} hat keinen Überschreiben-Schalter: Ein vorhandenes Ziel scheitert direkt mit einem Fehler, der einen anderen Dateinamen oder Pfad verlangt (der Fehlertext ist in jeder Sprache Chinesisch), und es wird nichts geschrieben. Zu Stems siehe den Stems-Abschnitt dieses Kapitels: Eine bereits vorhandene Zieldatei lehnt den ganzen Stapel ab — kein Umbenennen, kein Überschreiben. Kein Exportpfad hängt je automatisch eine laufende Nummer an — wer die alte Datei behalten will, wählt vorher einen anderen Namen oder Pfad.
+Die Bestätigung ist einmalig: Ein erneuter Export auf dasselbe Ziel fragt erneut, und wer den Pfad ändert, während die Ebene offen ist, wird für das neue Ziel erneut gefragt. Die Kommandozeile \texttt{--export-wav} hat keinen Überschreiben-Schalter: Ein vorhandenes Ziel scheitert direkt mit einem Fehler, der einen anderen Dateinamen oder Pfad verlangt (der Fehlertext ist in jeder Sprache Chinesisch), und es wird nichts geschrieben. Zu Stems siehe den Stems-Abschnitt dieses Kapitels: MCP und CLI lehnen den ganzen Stapel ab, sobald eine Zieldatei existiert; die GUI im Standardverzeichnis fragt zuerst nach Überschreiben und löscht nach Bestätigung die vorhandenen Dateien, bevor sie fortfährt; wählt man in der GUI ein anderes Verzeichnis, entfällt diese Vorprüfung und das Backend lehnt den ganzen Stapel ab. Kein Weg benennt um. Kein Exportpfad hängt je automatisch eine laufende Nummer an — wer die alte Datei behalten will, wählt vorher einen anderen Namen oder Pfad.
 
 \subsection{Die Exportquittung lesen}
 
@@ -169,8 +171,11 @@ Alle Stems und das Manifest werden flach in ein einziges Ausgabeverzeichnis gesc
 ohne Unterverzeichnisse. Das Verzeichnis wird beim Schreibbeginn angelegt, falls es noch
 nicht existiert; Planung und \texttt{dryRun} legen es nie an. Existiert der Pfad bereits,
 ist aber eine Datei, wird der Export laut abgelehnt, statt in die Datei zu schreiben.
-Existiert eine Zieldatei bereits, wird der gesamte Stapel abgelehnt — nichts wird
-umbenannt oder überschrieben, und es bleibt kein Teilstapel zurück. Unter Windows wird
+Existiert eine Zieldatei bereits: MCP und CLI lehnen den gesamten Stapel vor dem
+Rendern ab; die GUI im Standardverzeichnis fragt nach Überschreiben und löscht nach
+Bestätigung die vorhandenen Dateien; bei einem in der GUI gewählten anderen Verzeichnis
+entfällt die Vorprüfung und das Backend lehnt den ganzen Stapel ab. Nichts wird
+umbenannt, und es bleibt kein Teilstapel zurück. Unter Windows wird
 der vollständige Ausgabepfad vor jedem Rendern gegen das klassische
 \texttt{MAX\_PATH}-Limit (259 UTF-16-Einheiten) vorgeprüft, sodass ein langes
 Ausgabeverzeichnis sofort fehlschlägt, statt erst bei der $k$-ten Datei.
@@ -273,7 +278,7 @@ Für den alltäglichen Austausch MIDI und \texttt{.yeban} bevorzugen; einen expe
 
 Zu Beginn eines Stem-Exports erscheint zuerst eine Zeile: „Stem-Export läuft…“; mit jedem fertigen Stem aktualisiert sie sich zu „Stem-Export fertig/gesamt · Trackname“, sodass jederzeit zu sehen ist, wie viele fertig sind und welcher Track gerade fertig wurde.
 
-Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu STOP („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
+Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu Stopp („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
 
 Ein erneutes Auslösen während eines laufenden Exports wird laut abgelehnt: „Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.“
 

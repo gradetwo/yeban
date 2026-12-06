@@ -19,9 +19,9 @@ palabra «completo» por sí sola no significa que se exportara bien.
 
 \subsection{Importación de MIDI}
 
-«Archivo $\to$ Importar archivo MIDI...» lee un archivo SMF. El clip de destino es el clip MIDI seleccionado o, si no hay ninguno, el primer placement de la primera pista que no sea master. \textbf{Por defecto se divide por MTrk}: a partir de la segunda pista con notas, cada una crea una pista, un clip MIDI, un placement y una ruta al máster nueva. Los canales MIDI no se dividen: varios canales de un mismo MTrk siguen en el mismo clip y el canal se conserva nota por nota. La interfaz y la línea de órdenes usan este valor sin opción para desactivarlo; solo MCP puede poner \texttt{splitTracks=false} para juntar todas las notas en el clip de destino. Si el archivo trae tempo, el BPM y el \texttt{tempo\_map} se adoptan incluso en un proyecto no vacío y se eliminan los puntos antiguos; la métrica solo se adopta en un proyecto vacío. La importación se puede deshacer y muestra un resumen de pérdidas. La importación lee la misma ruta de módulo que la exportación (por defecto \texttt{ui-import.mid}, sustituible con \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Para nombrar directamente el archivo de origen, usa \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
+«Archivo $\to$ Importar archivo MIDI...» lee un archivo SMF. El clip de destino es el clip MIDI seleccionado o, si no hay ninguno, el primer placement de la primera pista que no sea master. La división depende de la forma del archivo: un \textbf{único MTrk con varios canales} se divide por canal en pistas separadas, y los nombres de las pistas nuevas llevan el número de canal (Channel 1, Channel 2, ...). Un archivo con \textbf{varios MTrk} no se divide por canal; cada uno recibe una pista y cada nota conserva su valor de canal. La interfaz y la línea de órdenes usan este valor sin opción para desactivarlo; solo MCP puede poner \texttt{splitTracks=false} para juntar todas las notas en el clip de destino. Si el archivo trae tempo, el BPM y el \texttt{tempo\_map} se adoptan incluso en un proyecto no vacío y se eliminan los puntos antiguos; la métrica solo se adopta en un proyecto vacío. La importación se puede deshacer y muestra un resumen de pérdidas. La importación lee la misma ruta de módulo que la exportación (por defecto \texttt{ui-import.mid}, sustituible con \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Para nombrar directamente el archivo de origen, usa \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
-\section{Exportación de audio (WAV / MP3 / OGG)}
+\section{Exportación de audio (WAV / BW64 / MP3 / OGG)}
 
 \subsection{Exportar la mezcla completa}
 
@@ -36,17 +36,18 @@ diálogo ofrece:
   \item \textbf{Limitador de bus}: desactivado por defecto; cuando está activado, el renderizado aplica limitación de picos en el bus para evitar el recorte.
 \end{itemize}
 
-La extensión del archivo determina el contenedor: además de WAV se admiten \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4.0). El diálogo no tiene selector de formato; escriba la extensión manualmente en el campo de ruta, porque el explorador solo produce \texttt{.wav}. La profundidad de bits y el dithering TPDF, así como las opciones de frecuencia 88.2/96/192 kHz, solo se aplican a WAV; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+El diálogo ofrece una selección explícita WAV / BW64. El formato debe coincidir con el directorio ADM: WAV con directorio ADM relleno se rechaza, y BW64 sin directorio ADM también; ambos fallan ruidosamente antes de escribir ningún byte. La extensión sigue eligiendo \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4.0); cambiar solo el sufijo no elige BW64. La profundidad de bits y el dithering TPDF se aplican solo a WAV. Las opciones 88.2/96/192 kHz son válidas para WAV y OGG; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados}
 
 \subsection{Formato, profundidad de bits y dither}
 
 \begin{itemize}
-  \item \textbf{Formato/contenedor}: sin lista desplegable. Una ruta que termina en
-        \texttt{.mp3} / \texttt{.ogg} elige por sufijo el códec con pérdida; las demás
-        rutas son sin pérdida: directorio ADM vacío = WAV, relleno = BW64 (cambiar
-        solo el sufijo no elige BW64).
+  \item \textbf{Formato/contenedor}: selección explícita WAV / BW64. WAV exige un
+        directorio ADM vacío, BW64 exige uno relleno, y cualquier incoherencia se
+        rechaza antes de escribir. Una ruta que termina en \texttt{.mp3} /
+        \texttt{.ogg} elige por sufijo el códec con pérdida; cambiar solo el sufijo
+        no elige BW64.
   \item \textbf{Profundidad de bits}: \texttt{16} / \texttt{24} / \texttt{32f},
         por defecto \texttt{24}. Un \texttt{32} solo se rechaza: 32 bits aquí solo
         tiene contenedor flotante, \texttt{32f} es la grafía inequívoca.
@@ -58,11 +59,13 @@ La extensión del archivo determina el contenedor: además de WAV se admiten \te
 
 La profundidad de bits se compara carácter a carácter, así que \texttt{32F} o \texttt{f32} también se rechazan; la misma errata falla igual en la línea de comandos. Una frecuencia, profundidad o duración inservible hace que la exportación falle con un mensaje y \textbf{no se escribe ningún archivo}: nunca un archivo truncado ni un cambio silencioso a otra profundidad.
 
-MP3 / OGG son códecs con pérdida: MP3 solo acepta las nueve tasas
-8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; un proyecto a
-88.2 / 96 / 192 kHz falla sin remuestreo silencioso; OGG acepta hasta 192 kHz.
-La salida con pérdida no tiene semántica de profundidad, dither, BWF ni ADM; la
-profundidad del recibo es solo la precisión de entrada del codificador, no un máster.
+La profundidad de bits y el dither son solo para WAV; 88.2/96/192 kHz son
+válidas para WAV y OGG. MP3 / OGG son códecs con pérdida: MP3 solo acepta las
+nueve tasas 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; una
+exportación MP3 a 88.2 / 96 / 192 kHz falla sin remuestreo silencioso; OGG
+acepta hasta 192 kHz. La salida con pérdida no tiene semántica de profundidad,
+dither, BWF ni ADM; la profundidad del recibo es solo la precisión de entrada
+del codificador, no un máster.
 
 Para esos proyectos elige \texttt{wav} (cualquier frecuencia del proyecto) u \texttt{ogg} (Vorbis acepta de 1 Hz a 192 kHz).
 
@@ -75,7 +78,7 @@ En la interfaz gráfica, al pulsar Exportar con un archivo del mismo nombre ya e
   \item Pulsar «Cancelar»: no pasa nada — ni renderizado ni escritura, el archivo de destino queda exactamente como estaba; el recibo anota una línea \texttt{outcome=cancelled} y un aviso dice que la exportación WAV se canceló y el archivo de destino no se escribió.
 \end{itemize}
 
-La confirmación es de un solo uso: exportar de nuevo al mismo destino vuelve a preguntar, y cambiar la ruta con la capa abierta hace que el nuevo destino vuelva a preguntar. La línea de comandos \texttt{--export-wav} no tiene interruptor de sobrescritura: un destino existente falla directamente con un error que pide otro nombre de archivo o ruta (el texto del error es chino en todos los idiomas) y no se escribe nada. Para los stems, véase la sección de stems de este capítulo: un archivo de destino existente rechaza todo el lote — sin renombrar ni sobrescribir. Ninguna vía de exportación añade jamás un número de serie automático: para conservar el archivo viejo, elige antes otro nombre o ruta.
+La confirmación es de un solo uso: exportar de nuevo al mismo destino vuelve a preguntar, y cambiar la ruta con la capa abierta hace que el nuevo destino vuelva a preguntar. La línea de comandos \texttt{--export-wav} no tiene interruptor de sobrescritura: un destino existente falla directamente con un error que pide otro nombre de archivo o ruta (el texto del error es chino en todos los idiomas) y no se escribe nada. Para los stems, la vía importa: MCP y la CLI rechazan todo el lote en cuanto existe un archivo de destino; la GUI, en el directorio predeterminado, pide primero confirmación de sobrescritura y, tras confirmar, borra los archivos existentes y continúa; si eliges otro directorio en la GUI, se omite esa comprobación previa y el backend rechaza todo el lote. Ninguna vía renombra. Ninguna vía de exportación añade jamás un número de serie automático: para conservar el archivo viejo, elige antes otro nombre o ruta.
 
 \subsection{Leer el recibo de exportación}
 
@@ -167,8 +170,11 @@ Todos los stems y el manifiesto se escriben en plano en un único directorio de 
 sin subdirectorios. El directorio se crea cuando empieza la escritura si aún no existe;
 la planificación y \texttt{dryRun} nunca lo crean. Si la ruta ya existe pero es un archivo,
 la exportación se rechaza en voz alta en lugar de escribir dentro de él. Si algún archivo
-de destino ya existe, se rechaza todo el lote: nada se renombra ni se sobrescribe, y no
-queda ningún lote parcial. En Windows, la ruta de salida completa se comprueba antes de
+de destino ya existe: MCP y la CLI rechazan todo el lote antes del renderizado; la GUI,
+en el directorio predeterminado, pide confirmación de sobrescritura y, tras confirmar,
+borra los archivos existentes y continúa; si eliges otro directorio en la GUI, se omite
+esa comprobación previa y el backend rechaza todo el lote. Nada se renombra, y no queda
+ningún lote parcial. En Windows, la ruta de salida completa se comprueba antes de
 cualquier renderizado contra el límite clásico de \texttt{MAX\_PATH} (259 unidades UTF-16),
 así que un directorio de salida largo falla de inmediato en lugar de fallar en el archivo
 $k$-ésimo.
