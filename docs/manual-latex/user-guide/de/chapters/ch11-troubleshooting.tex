@@ -51,7 +51,7 @@ Kompensation des Aufnahme-Startpunkts verwendet.
 
 \subsection{Grenzen der MIDI-Eingabe}
 
-In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur mit einem MIDI-Clip; gibt es keine solche Spur, verweigert die App lautstark --- derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
+In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur mit einem MIDI-Clip; gibt es keine solche Spur, verweigert die App lautstark; derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
 
 \subsection{Kein MIDI-Signal}
 
@@ -85,20 +85,7 @@ Wird ein anderes Ausgabegerät gewählt und das neue öffnet nicht, setzt die Ap
 gemeinsam zurück — den Geräteeintrag in der Einstellungsdatei, den Live-Wert der laufenden
 Ausgabe und den gewählten Index im Panel — und meldet „Ausgabegerät wechseln fehlgeschlagen:
 ...; auf das vorherige Ausgabegerät zurückgefallen``. Ein gescheiterter Wechsel hinterlässt
-also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt.
-
-In der Statuszeile „Aktuelle Ausgabe: Gerät · Hz · Kanäle · Puffer …“ ist der Hz-Wert die
-vom Gerät ausgehandelte Rate und kann von der Projekt-Sample-Rate abweichen. Der
-Sample-Rate-Wähler in den Audio-Einstellungen beginnt mit „Projekt folgen (Projekt-Rate)“ und
-listet danach die vom Gerät unterstützten Standardraten; gibt es kein Ausgabegerät, zeigt das Panel „Kein Ausgabegerät: Samplerate-Wechsel nicht möglich“ statt des Wählers; unterstützt das Gerät weniger als zwei,
-zeigt das Panel „Dieses Gerät unterstützt keinen Sample-Rate-Wechsel“ statt des Wählers, und
-bei Abweichung zwischen Projekt und Gerät erscheint ein eigener Hinweis. Scheitert der Wechsel
-des Ausgabegeräts, rollt die Anwendung Einstellungsdatei, den Live-Wert der Produktionsschleife
-und den Anzeigeindex gemeinsam auf das vorherige Ausgabegerät zurück und zeigt den Toast
-„Wechsel des Ausgabegeräts fehlgeschlagen: …; auf das vorherige Ausgabegerät zurückgesetzt“ —
-ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
-
-Eine Samplerate zu wählen ändert nur die geräteseitig angeforderte Rate, nie 	exttt{audio\_config.sample\_rate} des Projekts.
+also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt; ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
 
 \subsection{Sichere Standardwerte}
 
@@ -146,13 +133,13 @@ und sein Log Testresultat-Zeilen enthält.
 
 \section{Gerätegetrennt und automatische Wiederverbindung}
 
-Die Endpunktüberwachung fragt mit 1 Hz ab: Ändert sich das Standard-Ausgabegerät des Systems, wird ein Gerät abgezogen oder stockt der Strom, bestätigt sie das über mehrere Schläge (Standardwechsel / Gerät weg 2 Schläge, unbekannt 3, stockend 2), bevor die Statuszeile „verbinde neu …“ oder „schalte Ausgabe um …“ zeigt. Fehlgeschlagene Wiederverbindungen weichen 1 → 2 → 4 … Sekunden zurück, gedeckelt auf 30 s, mit dem Hinweis, dass Bearbeiten und Export unberührt bleiben. Ob wieder Ton kommt, hängt vom Endpunkt selbst ab: Unter Windows kann ein durch COM blockierter Endpunkt endlos weiter verbinden --- das ist keine Projektbeschädigung; Bearbeiten, Rendern und Export funktionieren weiter. Nach einem Gerätewechsel nutzt die nächste Aufnahme den neuen Eingang.
+Die Endpunktüberwachung fragt mit 1 Hz ab: Ändert sich das Standard-Ausgabegerät des Systems, wird ein Gerät abgezogen oder stockt der Strom, bestätigt sie das über mehrere Schläge (Standardwechsel / Gerät weg 2 Schläge, unbekannt 3, stockend 2), bevor die Statuszeile „verbinde neu …“ oder „schalte Ausgabe um …“ zeigt. Fehlgeschlagene Wiederverbindungen weichen 1, 2, 4 … Sekunden zurück, gedeckelt auf 30 s, mit dem Hinweis, dass Bearbeiten und Export unberührt bleiben. Ob wieder Ton kommt, hängt vom Endpunkt selbst ab: Unter Windows kann ein durch COM blockierter Endpunkt endlos weiter verbinden; das ist keine Projektbeschädigung; Bearbeiten, Rendern und Export funktionieren weiter. Nach einem Gerätewechsel nutzt die nächste Aufnahme den neuen Eingang.
 
 \section{Zuordnung zu Hilfethemen}
 
 \begin{table}[htbp]
 \centering
-\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen (außerhalb der App)}
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen in der App}
 \label{tab:ch11-help}
 \begin{tabular}{ll}
 \hline
@@ -174,5 +161,5 @@ Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 
 \section*{Weiterführende Literatur}
 \begin{itemize}
-  \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity-FAQ: Fragen und Antworten zur Fehlerbehebung bei Stille, Geräten und Formaten, die eine allgemeine Prüfreihenfolge für Audiofehler ergänzen.
+  \item \url{https://manual.audacityteam.org/man/faq.html}: Audacity-FAQ: Fragen und Antworten zur Fehlerbehebung bei Stille, Geräten und Formaten, die eine allgemeine Prüfreihenfolge für Audiofehler ergänzen.
 \end{itemize}
