@@ -1,15 +1,21 @@
 # ADR-0053 — 界面上的「导出分轨」入口⛔ 接不了：它唯一诚实的落点 `yeban_mcp::domain::stems` 在**默认发行构建里不存在**（MUST-GATE-009 的第一道开关把它连同整张依赖图一起关掉），而"再做一份分轨实现"是第二个真相源
 
-- **状态**: **Superseded（2026-11-19）** —— 本票登记的**阻塞前提已被解除**：GUI 入口经 `ADR-0076` **B5** 走
-  `crate::export_stems::export_stems`（与 CLI / MCP **同一份**后端）落地，**不再**复用 `yeban_mcp::domain::stems`，
-  因此 `MUST-GATE-009` 那道发行开关**不再挡住它**；⚠ 且 `in-process-mcp` 自 2026-11-12 起**默认开**
-  （`crates/yeban-app/Cargo.toml` 的 `default = ["in-process-mcp"]`）⇒ 本票原文所说的「`yeban_mcp::domain::stems`
-  在默认发行构建里不存在」这一**前提本身**也已不成立。
+- **状态**: **Superseded（2026-11-19；复核头订正 2026-12-07）** —— 本票登记的**阻塞前提已被解除**：GUI 入口经
+  `ADR-0076` **B5** 落地，走 `crate::export_stems::export_stems_with_progress_cancellable`；该函数仍**直接复用**
+  `yeban_mcp::domain::stems`，并继续受 `in-process-mcp` 特性门控。解除阻塞的唯一原因是 `ADR-0072`（2026-11-12）
+  把 `in-process-mcp` 改为默认开：`crates/yeban-app/Cargo.toml` 的
+  `default = ["in-process-mcp", "midi-input"]`（`midi-input` 的默认开见 `ADR-0006`）。
+  `.github/workflows/release.yml` 的默认档断言已按 `ADR-0072` 反转：默认档 `yeban-mcp` 命中必须 ≥1，
+  `--no-default-features` 命中必须为 0；旧文所引 `[ "$DEFAULT_MCP" = "0" ]` 是历史记录，不再是现行判据。
   原文以下各节按**历史记录**保留（⛔ 不改写），本票不再需要人类在 D1/D2/D3/D5 之间裁决。
 - **决定者**: 待人类裁决（集成者提出） ⇒ **已被 `ADR-0076` B5 的事实落地取代（2026-11-19）**
-- **复核（2026-11-19）**: `crates/yeban-app/ui/app.slint` 的菜单项「导出分轨 (Stems)...」→ `command-execute("export-stems")`；
-  `crates/yeban-app/src/host.rs` 的 `"export-stems"` 臂（建目录 → `port.try_project()` → 工作线程调
-  `crate::export_stems::export_stems`）；后端 `crates/yeban-app/src/export_stems.rs` 的 `pub fn export_stems`。
+- **复核（2026-11-19；复核头订正 2026-12-07）**: UI **两个入口**均经 `command-execute("export-stems")`：
+  `crates/yeban-app/ui/app.slint` 的菜单项「导出分轨 (Stems)...」，以及 `crates/yeban-app/ui/transport_bar.slint`
+  的传输栏 **STEM** 按钮（导出中同一按钮变为「停止」并走取消）；覆写冲突时 `ui/app.slint` 打开
+  `export-stems-overwrite-dialog`，确认/取消回调分别接 `confirm-export-stems-overwrite` /
+  `cancel-export-stems-overwrite`。`crates/yeban-app/src/host.rs` 的 `"export-stems"` 臂（建目录 →
+  `port.try_project()` → 工作线程调 `crate::export_stems::export_stems_with_progress_cancellable`）；
+  后端 `crates/yeban-app/src/export_stems.rs` 的同名函数再调 `yeban_mcp::domain::stems`。
   ⭐ 复核口径：**符号**（⛔ 行号）—— 行号会随重构腐烂，本节刻意不写行号。
 - **关联**: `ADR-0030`（分轨导出的**工具面**裁决，本票⛔ 推翻它、只补它没写的那一半——**界面**入口）、
   `ADR-0001` **D47**（导出的唯一出口＝ CLI/离线语义）、**D51**（工作区**内部**依赖边可以新增，但生成物必须机械重生成、
