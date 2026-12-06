@@ -1,0 +1,808 @@
+{
+  "schema_version": 1,
+  "task": "T-FIX-2006634",
+  "base_sha": "1ea67b3d8b99ff322711b699980f6a43ef084ffa",
+  "generated_by": "scripts/generate_latency_ledger.py --data docs/ledger/latency-ledger-measurements.json --out docs/ledger/latency-ledger.md",
+  "probe": {
+    "binary": "/home/wangda/work/yeban-t2006634/target/debug/yeban-mcp",
+    "profile": "debug (dev, unoptimized + debuginfo)",
+    "commit": "1ea67b3d8b99ff322711b699980f6a43ef084ffa",
+    "host": "wangda big server (aarch64, 96 cores, 219 GiB)",
+    "home_scratch": "/tmp/yeban-probe-home-dzl491qq",
+    "note": "Wall-clock per tools/call round-trip (dispatch + execution, excludes stdio transport write-out). Percentiles computed by the ledger generator with nearest-rank; n<5 rows are labelled indicative, not statistical.",
+    "n_calls": 32
+  },
+  "budgets": {
+    "query": {
+      "p95_ms": 100,
+      "p99_ms": 250,
+      "source": "T-FIX-2006632 预算口径（已验收；dispatch_timing.rs 尚未合入活尖端，本尖端无该文件，预算以其 REPORT.md 为准）"
+    },
+    "edit": {
+      "p95_ms": 250,
+      "p99_ms": 500,
+      "source": "T-FIX-2006632 预算口径（同上）"
+    },
+    "long_task": {
+      "p95_ms": 100,
+      "p99_ms": null,
+      "source": "T-FIX-2006632 预算口径（启动调用 p95 100ms；p99 无，记 none）"
+    }
+  },
+  "target_rule": "目标 p95 = min(基线 p95 下降 30%, 预算 p95)，取更严者；预算内工具的目标同样按此式（即基线 p95 下降 30%）；无基线或无预算的项记缺数据，待测量/定预算后按此口径定目标。",
+  "mcp_tools": [
+    {
+      "name": "compare_song_snapshots",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "get_song_overview",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "svs_job",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "synthesize_singing",
+      "category": "LongTask",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_apply_preset",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_ara_bind",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_ara_query",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_ara_render",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_ara_unbind",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_auto_align_tracks",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_close_project",
+      "category": "Edit",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            104.238
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_correct_pitch",
+      "category": "LongTask",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_correct_pitch_job",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_correct_pitch_notes",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_edit_automation",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_edit_notes",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_export_als",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_export_diagnostics",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_export_logic",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_export_midi",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_export_musicxml",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_export_stems",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_freeze_track",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_generate_drum_pattern",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_import_audio",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_import_midi",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_import_musicxml",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_launch_scene",
+      "category": "LongTask",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_list_instruments",
+      "category": "Query",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            0.309,
+            0.171,
+            0.167,
+            0.166,
+            0.164
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_list_presets",
+      "category": "Query",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            17876.46,
+            17755.83,
+            17785.148,
+            17735.7,
+            17741.452
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_list_proposals",
+      "category": "Query",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            0.245,
+            0.161,
+            0.149,
+            0.147,
+            0.144
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_load_plugin",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_load_sfz",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_merge_proposal",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_midi_input_probe",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_move_track",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_open_project",
+      "category": "Edit",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            171.448
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_preset_bypass",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_propose_section",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_query_engine_state",
+      "category": "Query",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            0.774,
+            0.278,
+            0.267,
+            0.253,
+            0.251
+          ],
+          "note": "错误路径样本（NO_ACTIVE_PROJECT）"
+        }
+      ]
+    },
+    {
+      "name": "yeban_query_project",
+      "category": "Query",
+      "sample_groups": [
+        {
+          "condition": "no-project",
+          "samples_ms": [
+            0.292,
+            0.258,
+            0.255
+          ],
+          "note": "错误路径样本（无工程打开）"
+        },
+        {
+          "condition": "with-project",
+          "samples_ms": [
+            7.115,
+            2.727,
+            2.718
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_record_wav",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_redo",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_reject_proposal",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_render_master",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_render_master_start",
+      "category": "LongTask",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_render_master_status",
+      "category": "Query",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_render_sfz_wav",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_save_preset",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_save_project",
+      "category": "Edit",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            6.459
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "name": "yeban_scan_plugins",
+      "category": "Query",
+      "sample_groups": [
+        {
+          "condition": "default",
+          "samples_ms": [
+            0.751
+          ],
+          "note": "错误路径样本（INVALID_PARAMETER_RANGE）"
+        }
+      ],
+      "note": "唯一一次调用返回错误 INVALID_PARAMETER_RANGE（临时 HOME 下无插件路径），无有效耗时样本，记缺数据"
+    },
+    {
+      "name": "yeban_set_macro",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_undo",
+      "category": "Edit",
+      "sample_groups": []
+    },
+    {
+      "name": "yeban_unfreeze_track",
+      "category": "Edit",
+      "sample_groups": []
+    }
+  ],
+  "protocol": [
+    {
+      "name": "initialize",
+      "samples_ms": [
+        7.861
+      ],
+      "note": "协议握手，非工具；无工具类别预算"
+    },
+    {
+      "name": "tools/list",
+      "samples_ms": [
+        106.299
+      ],
+      "note": "协议枚举，非工具；按查询类预算口径对照（仅供参考）"
+    }
+  ],
+  "callers": [
+    {
+      "op": "打开工程",
+      "verdict": "分路径",
+      "conclusion": "常规打开同步于主线程；启动期打开异步（后台线程 + 进度）",
+      "evidence": [
+        "host.rs:19203 open_runtime 定义，函数体内无 thread::spawn，同步于调用线程",
+        "host.rs:4056/21430/21824 open_runtime 调用方（wire_autosave_and_recovery / wire_new_project / wire_project_templates）",
+        "main.rs:1394 run_gui 调用 open_runtime",
+        "live_surface.rs:1223/1600 PortOpenProject 调 open::open_project_file",
+        "host.rs:20595 begin_startup_open；host.rs:20627/21073 thread::spawn 运行 open_project_document_file_stepwise，带 OpenLoadPhase 进度回调"
+      ]
+    },
+    {
+      "op": "保存工程",
+      "verdict": "同步",
+      "conclusion": "主线程内联执行，无后台线程",
+      "evidence": [
+        "host.rs:18474 on_save_project 回调内联执行保存链，无 spawn",
+        "save_action.rs:341 dispatch_save 定义，无 thread::spawn",
+        "live_surface.rs:1004 save_now 定义；live_surface.rs:1106 内联调 save_project_file/save_archive_file"
+      ]
+    },
+    {
+      "op": "WAV 导出",
+      "verdict": "异步",
+      "conclusion": "导出工作线程执行，主线程不阻塞",
+      "evidence": [
+        "host.rs:35780 thread::spawn（wire_module_actions_with_shared 内导出动作）",
+        "host.rs:58386 export_worker spawn",
+        "host.rs:27743 PENDING_EXPORT_WORKER；host.rs:27755 WAV_EXPORT_CANCEL",
+        "host.rs:35765/35824/36149 取消槽位设置；2s 进度 ticker（spawn_wav_progress_ticker）"
+      ]
+    },
+    {
+      "op": "SFZ 装载",
+      "verdict": "异步",
+      "conclusion": "invoke 立即返回 pending，重入拒绝 busy",
+      "evidence": [
+        "host.rs:28051 SFZ_LOAD_SLOT 静态槽位",
+        "host.rs:28072 wait_for_pending_load_sfz；host.rs:28085 drain_pending_load_sfz",
+        "host.rs:36865 ui.on_load_sfz",
+        "gui_sfz_load_async.rs 测试文档：invoke 立即返回 outcome=pending，重入拒绝 code=busy"
+      ]
+    },
+    {
+      "op": "渲染",
+      "verdict": "同步于调用线程；UI 渲染经导出工作线程异步执行",
+      "conclusion": "渲染本身不自带线程；UI 侧唯一生产路径在导出工作线程内",
+      "evidence": [
+        "export_wav.rs:1742 render_project_f32_with_assets_under_cancellable（导出工作线程内）",
+        "sound_library.rs:2153 render_project_f32（预制可听探针，调用线程内同步）",
+        "host.rs/live_surface.rs 无 on_render/render_master 独立 UI 入口"
+      ]
+    },
+    {
+      "op": "冻结烘焙",
+      "verdict": "同步",
+      "conclusion": "主线程内联执行（publish/reload 路径），存在 UI 阻塞风险",
+      "evidence": [
+        "engine_host.rs:2078 bake_frozen_track 在 arm_frozen_tracks_into_snapshot 内",
+        "engine_host.rs:2189 reload 内联调 arm_frozen_tracks_into_snapshot",
+        "engine_host.rs:2562 publish_project 内联调 arm_frozen_tracks_into_snapshot",
+        "publish 由 60Hz 心跳在 UI 线程驱动（EngineHost::heartbeat）"
+      ]
+    },
+    {
+      "op": "插件目录下载",
+      "verdict": "异步",
+      "conclusion": "工作线程执行，带进度回调",
+      "evidence": [
+        "host.rs:33336 thread::spawn 包裹 download_installer",
+        "host.rs:33338 vst3_catalog::download_installer，进度回调（received/total）"
+      ]
+    },
+    {
+      "op": "demo 下载",
+      "verdict": "异步",
+      "conclusion": "工作线程执行，带 CancelFlag 与进度事件",
+      "evidence": [
+        "host.rs:23339 thread::spawn 包裹 download_to",
+        "host.rs:23340 demo_download::download_to，CancelFlag + 进度事件回调"
+      ]
+    },
+    {
+      "op": "插件扫描",
+      "verdict": "异步",
+      "conclusion": "工作线程执行，取消在下一件库边界收尾",
+      "evidence": [
+        "host.rs:61550 thread::spawn 包裹 plugin_panel::scan",
+        "host.rs:61551 plugin_panel::scan",
+        "host.rs:28908 cancel_installed_scan：置取消令牌，工作线程在下一件库边界收尾"
+      ]
+    }
+  ],
+  "hotspots": [
+    {
+      "id": "H-01",
+      "title": "主线程克隆/拷贝热点",
+      "kind": "静态计数（非耗时实测）",
+      "evidence": "host.rs clone=874 / to_vec=8 / collect=151 / lock=112；engine_host.rs clone=38；live_surface.rs clone=42",
+      "root_cause": "主线程同步重活 / 重复计算"
+    },
+    {
+      "id": "H-02",
+      "title": "投影全量重算",
+      "kind": "静态计数（非耗时实测）",
+      "evidence": "ViewState::from_project 155 处真实调用点；EngineSnapshot::from_project 23 调用方；refresh_undo_window 148 调用方，reproject 时调 apply_view（host.rs:49318）",
+      "root_cause": "投影全量重算（无增量/脏区口径证据）"
+    },
+    {
+      "id": "H-03",
+      "title": "list_presets 逐调用重复解析",
+      "kind": "实测",
+      "evidence": "MCP 探针：yeban_list_presets 首调用 17876.460ms，热调用 4 次 17755.830/17785.148/17735.700/17741.452ms，逐调用恒约 17.7s（非首调预热）；strace 单次调用：readlinkat 515,236 次（81.35%，2.25s）+ statx 84,168 次（13.72%，0.38s），系统调用合计 2.76s；剩余约 15s 为进程内 CPU 工作，无 perf，未做归因（待定位）",
+      "root_cause": "重复计算 + IO 等待（逐调用、逐预制、逐样本重复解析，无缓存）"
+    },
+    {
+      "id": "H-04",
+      "title": "锁站点（结构性）",
+      "kind": "静态结构（锁等待未实测）",
+      "evidence": "host.rs 9 处 Mutex/RwLock 静态：PENDING_EXPORT_WORKER 27743、WAV_EXPORT_CANCEL 27755、STEMS_EXPORT_CANCEL 27806、STEMS_OVERWRITE_TARGETS 27815、STEMS_EXPORT_WORKER 27818、STEMS_CONFLICT_DIR 27825、SFZ_LOAD_SLOT 28051、PRESET_LIST_HOOK 31841",
+      "root_cause": "锁竞争（面小；竞争等待无实测数据）"
+    },
+    {
+      "id": "H-05",
+      "title": "心跳重活（结构性）",
+      "kind": "静态结构（未实测）",
+      "evidence": "EngineHost::heartbeat 60Hz 在 UI/主线程做 publish + prune + drain",
+      "root_cause": "心跳重活堆积（结构性风险，未实测）"
+    },
+    {
+      "id": "H-06",
+      "title": "打开/保存/SFZ 期分配拷贝",
+      "kind": "静态计数（非耗时实测）",
+      "evidence": "open.rs clone=21/to_vec=14；save.rs clone=22/to_vec=18；sfz_load.rs clone=31/collect=21",
+      "root_cause": "内存分配风暴（静态计数；分配量未实测）"
+    }
+  ],
+  "ui_ops": [
+    {
+      "op": "打开工程",
+      "async_status": "分路径：常规打开同步（主线程）；启动期打开异步（后台线程 + 进度）",
+      "first_feedback": "启动期打开：OpenLoadPhase 进度回调；常规打开：同步完成即反馈，无中间进度",
+      "progress_interval": "缺数据（进度回调间隔未测量）",
+      "cancel": "缺数据（未见取消口径）",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-02、H-06",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "保存工程",
+      "async_status": "同步（主线程内联）",
+      "first_feedback": "同步完成即反馈，无中间进度",
+      "progress_interval": "不适用（同步短操作）",
+      "cancel": "不适用（同步操作不可取消）",
+      "clean_state": "不适用",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-06",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "播放",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-05（结构性）",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "停止",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-05（结构性）",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "拖动片段",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-02",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "拖动音符",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-02",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "缩放",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-02",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "滚动",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-02",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "切换面板",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "无",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "打开对话框",
+      "async_status": "缺数据",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "无",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "导出",
+      "async_status": "异步（导出工作线程，host.rs:35780/58386）",
+      "first_feedback": "进度 ticker 每 2s（spawn_wav_progress_ticker，设计值）",
+      "progress_interval": "2s（设计值；上界未实测）",
+      "cancel": "有取消口径（WAV_EXPORT_CANCEL host.rs:27755）；取消生效时间缺数据",
+      "clean_state": "缺数据（取消后状态未验证）",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-01、H-02",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "冻结",
+      "async_status": "同步（主线程；publish/reload 路径内联，存在 UI 阻塞风险）",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "缺数据（未见取消口径）",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-02、H-05",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "装载 SFZ",
+      "async_status": "异步（SFZ_LOAD_SLOT；invoke 立即返回 pending，重入拒绝 busy）",
+      "first_feedback": "invoke 立即返回 pending",
+      "progress_interval": "缺数据（加载中进度未测量）",
+      "cancel": "重入拒绝 busy（非取消口径）；取消生效时间缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "H-06",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "扫描插件",
+      "async_status": "异步（工作线程 host.rs:61550）",
+      "first_feedback": "逐库进度回调（set_installed_progress）",
+      "progress_interval": "缺数据（逐库边界，非固定时间间隔）",
+      "cancel": "有（cancel_installed_scan host.rs:28908；工作线程在下一件库边界收尾）；取消生效时间缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（MCP 侧仅错误样本，无有效样本）",
+      "hotspot": "H-01",
+      "target": "缺数据（待测量后按口径定）"
+    },
+    {
+      "op": "下载 demo",
+      "async_status": "异步（工作线程 host.rs:23339；CancelFlag + 进度事件）",
+      "first_feedback": "进度事件回调 |received, total|；首次延迟缺数据",
+      "progress_interval": "缺数据",
+      "cancel": "有（CancelFlag）；取消生效时间缺数据",
+      "clean_state": "缺数据",
+      "budget": "缺数据（UI 操作预算未定义）",
+      "baseline": "缺数据（UI 侧未测量）",
+      "hotspot": "IO 阻塞类（网络下载；未实测）",
+      "target": "缺数据（待测量后按口径定）"
+    }
+  ],
+  "long_ops": [
+    {
+      "op": "导出（WAV）",
+      "async_status": "异步（工作线程）",
+      "first_feedback": "进度 ticker 每 2s（设计值）",
+      "progress_interval": "2s（设计值；上界未实测）",
+      "cancel_effective": "缺数据（取消口径存在，生效时间未实测）",
+      "clean_state": "缺数据（取消后状态未验证）"
+    },
+    {
+      "op": "冻结烘焙",
+      "async_status": "同步（主线程；publish/reload 内联）",
+      "first_feedback": "缺数据",
+      "progress_interval": "缺数据",
+      "cancel_effective": "缺数据（未见取消口径）",
+      "clean_state": "缺数据"
+    },
+    {
+      "op": "装载 SFZ",
+      "async_status": "异步（后台槽位；invoke 立即返回 pending）",
+      "first_feedback": "invoke 立即返回 pending",
+      "progress_interval": "缺数据",
+      "cancel_effective": "缺数据（重入拒绝 busy，非取消口径）",
+      "clean_state": "缺数据"
+    },
+    {
+      "op": "扫描插件",
+      "async_status": "异步（工作线程）",
+      "first_feedback": "逐库进度回调",
+      "progress_interval": "缺数据（逐库边界，非固定时间间隔）",
+      "cancel_effective": "缺数据（取消在下一件库边界收尾，生效时间未实测）",
+      "clean_state": "缺数据"
+    },
+    {
+      "op": "下载 demo",
+      "async_status": "异步（工作线程）",
+      "first_feedback": "进度事件回调；首次延迟缺数据",
+      "progress_interval": "缺数据",
+      "cancel_effective": "缺数据（CancelFlag 存在，生效时间未实测）",
+      "clean_state": "缺数据"
+    },
+    {
+      "op": "插件目录下载",
+      "async_status": "异步（工作线程）",
+      "first_feedback": "进度回调（received/total）；首次延迟缺数据",
+      "progress_interval": "缺数据",
+      "cancel_effective": "缺数据",
+      "clean_state": "缺数据"
+    },
+    {
+      "op": "打开工程（启动期）",
+      "async_status": "异步（后台线程 stepwise + 进度）",
+      "first_feedback": "OpenLoadPhase 进度回调",
+      "progress_interval": "缺数据",
+      "cancel_effective": "缺数据（未见取消口径）",
+      "clean_state": "缺数据"
+    },
+    {
+      "op": "渲染（经导出路径）",
+      "async_status": "异步（随导出工作线程）",
+      "first_feedback": "随导出进度 ticker（2s 设计值）",
+      "progress_interval": "2s（设计值；上界未实测）",
+      "cancel_effective": "缺数据（随导出取消口径，生效时间未实测）",
+      "clean_state": "缺数据"
+    }
+  ]
+}
