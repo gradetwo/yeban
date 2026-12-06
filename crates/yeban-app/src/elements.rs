@@ -6540,7 +6540,7 @@ pub const SLINT_MANIFEST: [&str; 56] = [
     // `elements::tests` 判据在尖端上正是这样红的（见 `slint_manifest_matches_adr_0001_d2`
     // 与 `slint_accessible_ids_and_registry_cover_each_other`）。
     "dialogs/preset_library.slint",
-        "dialogs/project_info_dialog.slint",
+    "dialogs/project_info_dialog.slint",
     "dialogs/rename_project_dialog.slint",
     // 插件与 ARA 面板（T-FIX-83）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/plugin_panel.slint",
