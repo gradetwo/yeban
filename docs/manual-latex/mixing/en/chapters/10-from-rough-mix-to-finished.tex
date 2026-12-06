@@ -82,7 +82,7 @@ Master meter & Peak/RMS in dBFS; LUFS is a BS.1770 momentary reading (K-weighted
 \label{tab:walk-controls}
 \end{table}
 
-Gain staging is not ``make every track equally loud''. The channel strip has separate input and output gain, both $-60$ to $+24$ dB; today neither has a GUI slider, so they are written through MCP or the project JSON. The visible fader is another level control. Pulling a fader down does not repair clipping in the source, and pushing it up does not give the device chain more headroom. Look at the track peak meter first, then decide whether to replace the source, change the channel-strip gain, or move the fader.
+Gain staging is not ``make every track equally loud''. The channel strip has separate input and output gain, both $-60$ to $+24$ dB. Input gain has a numeric trim entry in the mixer console; output gain still has no GUI control and is written through MCP or the project JSON. The visible fader is another level control. Pulling a fader down does not repair clipping in the source, and pushing it up does not give the device chain more headroom. Look at the track peak meter first, then decide whether to replace the source, change the channel-strip gain, or move the fader.
 
 In a 24-bit project there is no need to push every track to $0$ dBFS. Let kick, bass and lead vocal peak roughly in the $-9$ to $-3$ dBFS region, and leave about $-6$ dB on the master before bus processing. Then EQ boosts, compressor makeup and reverb wet level are less likely to hit the ceiling immediately. These are starting points, not automatic normalization; Yeban does not decide ``loud enough'' for you.
 
@@ -94,9 +94,9 @@ The listening test for rough balance: in verse 1, every word of the lead vocal i
 
 The first EQ rule is ``cut before boost''. Yeban's EQ device has four bands: low shelf, mid peak, second mid peak and high shelf. The ranges are low-shelf gain $-18$ to $+18$ dB and low-shelf corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz and $Q$ $0.3$ to $6$; second-mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz and $Q$ $0.3$ to $6$; high-shelf gain $-18$ to $+18$ dB and corner $1000$ to $16000$ Hz. The defaults are all $0$ dB, with low shelf at $200$ Hz, mid at $1000$ Hz with $Q=0.9$, second mid at $3000$ Hz with $Q=0.9$, and high shelf at $4000$ Hz.
 
-The GUI, however, exposes only one low-shelf gain slider. After inserting an EQ, the device rack lets you drag \texttt{eq\_low\_gain}; the low-shelf corner stays at the default $200$ Hz. Mid, high, frequency and $Q$ have no GUI controls and must be written through MCP or the project JSON. Do not read ``insert EQ'' as ``all four bands are adjustable in the GUI''; there are no four knobs and no frequency readout.
+The mixer channel EQ panel, opened from the console, adjusts all four bands: each band takes gain and frequency, and the two mid peaks also take $Q$. The device rack is different: after inserting an EQ device, it exposes only one low-shelf gain slider (\texttt{eq\_low\_gain}); the low-shelf corner stays at the default $200$ Hz and the other bands have no device-rack controls. Do not read ``insert EQ'' as ``all four bands are adjustable in the device rack''; the four-band panel lives in the mixer console, not the rack.
 
-So the GUI-only EQ pass has to stay narrow: use $1$ to $3$ dB of low-shelf gain and judge whether the low end becomes clearer or just muddier. If the target is the $80$ to $120$ Hz bass low end, the GUI's $200$ Hz shelf is not the same move; either change \texttt{eq\_low\_freq} through MCP or accept that this GUI version cannot do it. For narrow problems such as harshness, sibilance or nasality, start with a $1$ to $2$ dB mid-peak cut and $Q=0.9$; do not use a broad low shelf to crush them.
+So the GUI-only EQ pass has to stay narrow: use $1$ to $3$ dB of low-shelf gain and judge whether the low end becomes clearer or just muddier. If the target is the $80$ to $120$ Hz bass low end, the device rack's $200$ Hz shelf is not the same move; use the channel EQ panel to move the corner, or change \texttt{eq\_low\_freq} through MCP. For narrow problems such as harshness, sibilance or nasality, start with a $1$ to $2$ dB mid-peak cut and $Q=0.9$; do not use a broad low shelf to crush them.
 
 \screenshot{walkthrough-eq-low}{Device rack EQ panel showing only the low-shelf gain slider; frequency and mid/high bands are not visible}
 
@@ -107,7 +107,7 @@ So the GUI-only EQ pass has to stay narrow: use $1$ to $3$ dB of low-shelf gain 
 \hline
 Device & Key parameters and ranges & Defaults & GUI reach \\
 \hline
-EQ & Low gain $-18$ to $+18$ dB, low corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; high gain $-18$ to $+18$ dB, corner $1000$ to $16000$ Hz & All gains $0$; low $200$ Hz; mid $1000$ Hz, $Q=0.9$; high $4000$ Hz & Only low-shelf gain; frequency, mid and high go through MCP/JSON \\
+EQ & Low gain $-18$ to $+18$ dB, low corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; high gain $-18$ to $+18$ dB, corner $1000$ to $16000$ Hz & All gains $0$; low $200$ Hz; mid $1000$ Hz, $Q=0.9$; high $4000$ Hz & Channel EQ panel: all four bands (gain/frequency, $Q$ on the mids); device rack: only low-shelf gain, the rest go through MCP/JSON \\
 Compressor & Threshold $-120$ to $+24$ dBFS, ratio $1$ to $1000$, knee $0$ to $24$ dB, detector $0.0001$ to $10$ s, attack $0.0001$ to $10$ s, release $0.0001$ to $10$ s, makeup $-24$ to $+24$ dB & Threshold $-12$, ratio $4$, knee $6$ dB, detector $5$ ms, attack $10$ ms, release $100$ ms, makeup $0$ & Track menu can insert; device rack only cycles ratio $2/4/8/20$; other parameters go through MCP/JSON \\
 \hline
 \end{tabular}
@@ -145,7 +145,7 @@ Do not stack lead-vocal and guitar space on the same track: use a short reverb f
 
 \section{Automation}
 
-Automation should lock in differences between sections, not draw every beat. Yeban's automation targets are volume, pan, send gain, device parameters, macros and MIDI CC. Today the GUI can only click an existing lane to add or edit points; it cannot create or delete a lane, drag a point, change the curve, or switch read/write mode. When no lane exists, create it through MCP or the project JSON first; do not keep clicking an empty arrangement and expect a lane to appear.
+Automation should lock in differences between sections, not draw every beat. Yeban's automation targets are volume, pan, send gain, device parameters, macros and MIDI CC. On an existing lane the GUI can click to add or edit points, drag a point, change the curve and delete a point. It still cannot create or delete a lane, or switch read/write mode. When no lane exists, create it through MCP or the project JSON first; do not keep clicking an empty arrangement and expect a lane to appear.
 
 The volume lane's nominal vertical axis is $-60$ to $+12$ dB, while the visible fader itself is $-60$ to $+6$ dB. These are not the same range. Use $+1$ to $+3$ dB for normal section lifts; do not write $+12$ into automation and then ask why the sound is wrong. Set the track's static fader near the target first, then check whether the automation points are absolute dB. Read is enabled by default; turn it off and playback and export fall back to the static value.
 
@@ -188,9 +188,12 @@ There are two limiters at export time and they must be kept apart. The device-ch
 Control & Default & Notes \\
 \hline
 Output path & Empty = host default & Type it or use ``Browse...''; filling the field does not export \\
+ADM data directory & Empty = no ADM, plain WAV & Filling it exports BW64 and reads axml/bxml/sxml/chna from that directory \\
 Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
 Bit depth & \texttt{24} & 16/24 integers use TPDF dither; 32f float passes through without dither \\
-Duration & Project audible end & Clearing it falls back to 8 seconds; it is not ``selected clip'' \\
+Channels & 2 (stereo) & 1 is mono; the host validates the choice \\
+Export range & Full (whole song) & Cycle and Selection need a loop or a selected clip; without one the export refuses loudly instead of falling back to the full song \\
+Duration & Project audible end & With range ``Full'' the export covers the whole song; with ``Selection'' it covers the selected clip(s). Clearing the field falls back to 8 seconds only when the project has no audible end (an empty project) \\
 Bus limiter & Off & This export only; fixed parameters, not loudness normalization \\
 \hline
 \end{tabular}
@@ -198,9 +201,9 @@ Bus limiter & Off & This export only; fixed parameters, not loudness normalizati
 \label{tab:walk-export-controls}
 \end{table}
 
-\screenshot{walkthrough-export}{WAV export dialog with the five controls and the post-export measurement line in one view}
+\screenshot{walkthrough-export}{WAV export dialog with the eight controls and the post-export measurement line in one view}
 
-After export the dialog writes ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. All three values come from the same master measurement; if a value cannot be measured it says ``not measured'', and you must not read it as $0$. True peak uses $16\times$ oversampling, integrated loudness is gated, and LRA is the range of short-term loudness. They are not the control-room master meter's BS.1770 momentary LUFS (K-weighted, 400 ms sliding window; not gated integrated loudness, no 3 s short-term window). For a streaming target of $-14$ LUFS or EBU R128 $-23$ LUFS, the GUI has no loudness-target field; use the CLI/MCP path. Both presets carry a $-1$ dBTP ceiling, use a $0.5$ LU tolerance, and accept only $44.1/48/88.2/96$ kHz; other sample rates fail instead of silently falling back to $48$ kHz.
+After export the dialog writes ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. All three values come from the same master measurement; if a value cannot be measured it says ``not measured'', and you must not read it as $0$. True peak uses $16\times$ oversampling, integrated loudness is gated, and LRA is the range of short-term loudness. They are not the mixer master meter's BS.1770 momentary LUFS (K-weighted, 400 ms sliding window). The control-room loudness card is a separate display and shows integrated loudness, 3 s short-term loudness and true peak. For a streaming target of $-14$ LUFS or EBU R128 $-23$ LUFS, the GUI has no loudness-target field; use the CLI/MCP path. Both presets carry a $-1$ dBTP ceiling, use a $0.5$ LU tolerance, and accept only $44.1/48/88.2/96/192$ kHz; other sample rates fail instead of silently falling back to $48$ kHz.
 
 \section{Pre-export check}
 
@@ -218,7 +221,7 @@ Walk the list below before export. None of the steps requires listening to the w
 3 & Master bus & Fader at $0$ dB; no unintended device left on in the insert chain \\
 4 & Headroom & Master peak around $-6$ to $-3$ dBFS before export; not pinned at $0$ \\
 5 & Format & Sample rate matches the project; 24-bit for delivery, 32f for intermediate \\
-6 & Duration & Default is the project's audible end; clearing it gives 8 seconds, so do not clear it by accident \\
+6 & Duration & Default is the project's audible end; clearing it gives 8 seconds only when the project has no audible end, so do not clear it by accident \\
 7 & Limiter & Use it only as a safety net; if on, remember it is fixed-parameter \\
 8 & Measurement & Read true peak, integrated loudness and LRA; ``not measured'' is not 0 \\
 \hline
@@ -242,11 +245,11 @@ Common misreading & What is actually true \\
 ``The master LUFS is the delivery integrated loudness'' & The master LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not gated integrated loudness \\
 ``Compressor GR 0.0 dB means no compression'' & That GR is a fixed string, not a live gain-reduction meter; use bypass A/B \\
 ``Limiter row $-0.1$ dBTP is the real limiter'' & That row is a static placeholder and appears even without a limiter; do not treat it as a measurement \\
-``EQ is one knob'' & The GUI exposes only low-shelf gain; frequency, mid and high go through MCP/JSON \\
+``EQ is one knob'' & The channel EQ panel adjusts all four bands; only the device-rack EQ exposes a single low-shelf gain slider \\
 ``Insert reverb means size and wet are adjustable'' & The GUI inserts and bypasses only; parameters go through MCP/JSON \\
 ``The default shared reverb is fine'' & Default wet $0.25$ sends $75\%$ dry again, causing double dry; a shared return needs wet near $1.0$ \\
 ``Sends have pre/post'' & A send edge has gain only; there is no pre/post switch \\
-``The GUI can create automation lanes'' & It can only click existing lanes; create/delete, drag points and curves go through MCP/JSON \\
+``The GUI can create automation lanes'' & It can drag points, change curves and delete points on existing lanes, but cannot create or delete a lane; lane creation and read/write switching go through MCP/JSON \\
 ``The export limiter is loudness normalization'' & It is a fixed-parameter safety net; loudness targets exist only in CLI/MCP \\
 ``True peak guarantees no clipping'' & $16\times$ true peak has inherent under-read; leave margin, do not treat it as a mathematical guarantee \\
 \hline
@@ -303,7 +306,7 @@ Shot name & UI state & Steps \\
 \texttt{walkthrough-eq-low} & Device rack EQ panel showing only the low-shelf gain slider & Select lead vocal, insert EQ, drag low-shelf gain, capture \\
 \texttt{walkthrough-\allowbreak compressor} & Compressor row showing threshold, ratio and the GR string & Insert Compressor from Track menu, click the row to cycle ratio, capture \\
 \texttt{walkthrough-\allowbreak automation} & Arrangement volume lane with section points; lead vocal and chorus boundary visible & Press Cmd/Ctrl+Shift+A, click the lane to add or edit points, capture \\
-\texttt{walkthrough-export} & WAV export dialog with five controls and the post-export measurement line & File menu, export WAV, export once, capture \\
+\texttt{walkthrough-export} & WAV export dialog with eight controls and the post-export measurement line & File menu, export WAV, export once, capture \\
 \hline
 \end{tabular}
 \caption{Screenshot list for this chapter}
