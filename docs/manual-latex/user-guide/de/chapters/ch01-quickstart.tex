@@ -61,15 +61,15 @@ Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
 \label{fig:ch01-flow}
 \end{figure}
 
-\subsection{Erster Start und die Einführungstour}
+\subsection{Erster Start und die Geführte Tour}
 
-Beim ersten Start öffnet die Anwendung automatisch die Einführungstour (nur wenn der
+Beim ersten Start öffnet die Anwendung automatisch die Geführte Tour (nur wenn der
 gespeicherte Zustand es verlangt: Sie öffnet sich nicht erneut, sobald sie mit ``Nicht mehr
 anzeigen'' geschlossen oder abgeschlossen wurde). Die Tour führt durch die Willkommensseite,
 die Transportleiste, den Arrangierbereich, die Piano-Rolle und das Mischpult und endet
 beim Inspektor und der Klangbibliothek. Jeder Schritt navigiert die Benutzeroberfläche zu
 dem Bereich, den er beschreibt. Um sie erneut zu sehen, wählen Sie Hilfe $\to$
-Einführungstour.
+Geführte Tour.
 
 \screenshot{ch01-onboarding-tour}{Die Einführungskarte beim ersten Start, angehalten beim Schritt ``Transportleiste''}
 
@@ -80,9 +80,9 @@ Einführungstour.
 Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose,
 Einstellungen und Hilfe. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
 \texttt{001.01.000}, Zyklus-Umschalter (C) und Metronom sowie die Tempoanzeige (BPM). Die BPM-Anzeige lässt sich per Klick bearbeiten; die Tap-Eingabe gibt es nur im Start-Auswahldialog. Der Count-in lässt sich über die Count-in-Taste in der Transportleiste (0/1/2 Takte)
-oder über das Menü Transport (Cmd/Ctrl+Alt+D) umschalten; während der Aufnahme wird hier nur
-die verbleibende Zeit angezeigt. Neben dem Metronom-Schalter sitzt die Metronom-Lautstärke ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5, Bereich 0--100, Vorgabe 100); bei schmaler Transportleiste wandert sie in das „\ldots“-Popup. Rechts davon befindet sich der Arbeitsbereich-Umschalter: Übersicht, Live-Start,
-Lineares Arrangement und Mischpult. Der Arbeitsbereich-Umschalter hat keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge (1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer).
+oder über das Menü Transport (Cmd/Ctrl+Alt+D) umschalten; während des Count-ins wird hier nur
+die verbleibende Zeit angezeigt. Neben dem Metronom-Schalter sitzt die Metronom-Lautstärke ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5, Bereich 0--100, Vorgabe 100); bei schmaler Transportleiste wandert sie in das „\ldots“-Popup. Rechts davon befindet sich der Arbeitsbereich-Umschalter: Standard-Arbeitsbereich, Live-Performance-Modus (Clip-Flow),
+Linearer Arrangement-Modus (Timeline-Flow) und Mix- \& Mastering-Modus (Mischpult-Flow). Der Arbeitsbereich-Umschalter hat keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge (1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer).
 
 Der LCD-Zeitcode lautet BBB.BB.TTT: Takt (3 Stellen), Schlag (2 Stellen), Unterteilung/Tick (3 Stellen), jeweils mit Nullen aufgefüllt; Takt und Schlag beginnen bei 1, der Tick bei 0.
 
@@ -96,12 +96,11 @@ Jede Spur ist eine Zeile: links befindet sich der Spur-Header (Name, Stumm/Solo,
 rechts davon liegen die Clips auf der Zeitleiste. Clips lassen sich ziehen, an ihren Rändern
 in der Größe ändern, kopieren (Cmd/Ctrl+C / Cmd/Ctrl+V), ausschneiden (Cmd/Ctrl+X) und löschen.
 Darüber befinden sich das Taktlineal und Abschnittsmarkierungen; darunter können Sie die
-Akkordspur und die Automationsspuren aufklappen. Drücken Sie Tab, um die Clip-Launch-Matrix
-(Session-Ansicht) zu öffnen und Clips aus ihrem Raster zu starten.
+Akkordspur und die Automationsspuren aufklappen. Tab wechselt die Ansicht (nur wenn der Hauptarbeitsbereich fokussiert ist); F5 öffnet die Session-Ansicht (Clip-Launch-Matrix), um Clips aus ihrem Raster zu starten.
 
 Abschnitte lassen sich derzeit nur über MCP-Vorschläge erstellen, umbenennen und löschen (yeban\_propose\_section / yeban\_edit\_notes); die Oberfläche bietet keinen direkten Eintrag und kann nur einen Vorschlag im Vorschlags-Drawer übernehmen. Abschnittskarten dienen nur der Anzeige: Ein Klick darauf positioniert nicht; nutzen Sie das Taktlineal, das auf Taktgrenzen einrastet. Der Menüpunkt Zum Loop-Anfang springen im Transport-Menü setzt den Abspielkopf an den Anfang des Loop-Bereichs.
 
-Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} ihn stumm (die Arrangement-Ansicht markiert ihn mit "(stumm)"); das ist unabhängig von Spur-Stumm/Solo, siehe Kapitel 3.
+Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} ihn stumm (der Clip-Header dunkelt dabei ab: seine Hintergrundfarbe sinkt von \texttt{bg-raised} auf \texttt{bg-void}); das ist unabhängig von Spur-Stumm/Solo, siehe Kapitel 3.
 
 \subsection{Links: Inspektor und Klangbibliothek}
 
@@ -114,15 +113,15 @@ sammelt.
 \subsection{Untere Konsole und Ränder}
 
 Die untere Konsole hat vier Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8),
-Geräte-Rack (F9) und Konsole-Geräte-Stapel (F3); Cmd/Ctrl+Alt+M maximiert die Konsole bzw.
-stellt sie wieder her. Rechts können Sie den Kontrollraum (F4)
+Geräte-Rack (F9) und Geräte-Stapel (F3); Cmd/Ctrl+Alt+M maximiert die Konsole bzw.
+stellt sie wieder her. Rechts können Sie den Control Room (F4)
 öffnen, der Master-Abhöre und Lautheitswerte zeigt. Die Statusleiste unten zeigt
-Auswahlinformationen, Live-Akkorderkennung, Tastenkürzel-Hinweise und die
+Auswahlinformationen, Akkordzelle (derzeit immer „(none)“), Tastenkürzel-Hinweise und die
 Audiokonfiguration des Projekts (Samplerate / Bittiefe) --- also die Vorgabe des Projekts,
 nicht das ausgehandelte Geräteergebnis; echter Gerätename und Aushandlung stehen in den
 Einstellungen auf der Seite Audio;
-darunter befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement
-fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·C4–E4·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von C4 bis E4, auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen.
+darüber befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement
+fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–64·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 64 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen.
 
 \begin{table}[htbp]
 \centering
@@ -159,8 +158,8 @@ Container enthält Spuren, Clips, Noten, Geräteketten und die Assets, die sie v
 
 Datei $\to$ Neues leeres Projekt erzeugt ein Projekt, das nur den Master-Bus enthält. Wenn Sie
 die Anwendung ohne Angabe eines Projekts starten, erscheint zuerst die Start-Projektauswahl;
-das Demo-Projekt ist eine ihrer Kategorien — wählen Sie sie, um ein Demo-Projekt
-(Schlagzeug, Bass, Pad, Lead, Streicher, Percussion) zu öffnen, damit Sie sich zuerst umsehen können; es ist nicht Ihre
+das Demo-Projekt ist eine ihrer Kategorien — wählen Sie eines der 8 herunterladbaren
+offiziellen Demo-Projekte, um es als unbenannte Kopie zu öffnen und sich zuerst umzusehen; es ist nicht Ihre
 Arbeitsdatei, sodass das Bearbeiten nichts von Ihnen verlieren kann.
 
 \subsection{Spur erstellen, Clip platzieren, abspielen}
@@ -199,7 +198,7 @@ Ein Clip lässt sich auch \textbf{einzeln stummschalten}: auswählen und \texttt
 Abschnitt & Hilfethema \\
 \hline
 Installation und erster Start & \texttt{getting-started-install} \\
-Einführungstour & \texttt{getting-started-onboarding} \\
+Geführte Tour & \texttt{getting-started-onboarding} \\
 Menüleiste und Transportleiste & \texttt{interface-transport} \\
 Arrangierbereich & \texttt{interface-arrangement} \\
 Inspektor und Klangbibliothek & \texttt{interface-inspector-library} \\
