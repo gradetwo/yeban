@@ -23,13 +23,15 @@ Work through these in order, changing only one thing per step and listening afte
 
 \begin{enumerate}
   \item \textbf{Transport and playhead}: is playback actually running? Press Space and watch the playhead advance; Shift+Space behaves like Space.
-  \item \textbf{Mute / solo}: are Mute or Solo engaged on the track header or in the mixer? If another track is soloed, the current one is silent by design.
+  \item \textbf{Mute / solo}: are Mute or Solo engaged on the track header or in the mixer? If another track is soloed, the current one is silent by design. Master-bus solo does not take part in solo gating: soloing only the master bus does not mute the other tracks (the master bus has no source of its own and, following the Logic Pro convention, is not counted in any_solo); to hear one track alone, solo that track.
   \item \textbf{Fader and pan}: is the track fader or master fader all the way down? Mix $\to$ Reset Master Fader to 0dB restores the master in one step.
   \item \textbf{Device chain}: did the instrument load? Is an effect bypassed? Bypassed devices are not the same as deleted ones.
   \item \textbf{Clip and fades}: is there actually a clip under the playhead? Was it trimmed down to silence, or are its fade-in/fade-out swallowing the whole thing?
   \item \textbf{Materials present?}: a missing sample means two different things: a missing SFZ external sample is recorded as a MissingSample diagnostic, the affected region stays silent and is counted while the rest still sounds, and saving is unaffected; a missing embedded audio asset makes saving fail loudly with SaveError::MissingAsset, not a single byte written. Check the asset pool for the audio it uses; relative SFZ paths depend on the project directory — a project opened from file uses the real directory, while an unsaved new project has no project directory at all, so relative SFZ paths fall back to the sample library root, then the repository root, then the working directory — samples kept only next to the project file are found only after the project is saved.
   \item \textbf{Control Room}: does the master-bus meter show a level? Level present but nothing heard points to the output device; no level points to the project side.
 \end{enumerate}
+
+\textbf{Export silent / export failed}: if playback sounds fine but the exported file is silent or the export fails, check in order: is a track (or the master bus) soloed or muted, cutting the sound off? Is the stem-export audition state normal? Does the output path exist, and is the format the right one? Do not confuse this with the diagnostic bundle: the bundle is a diagnostic file for asking for help (see the ``A Project Will Not Open'' section); this is about the exported artwork audio itself.
 
 \screenshot{ch11-silence-checklist}{The silence checklist as presented in the help panel}
 
@@ -44,6 +46,10 @@ recording. The recording path uses the project's sample rate (48 kHz by default)
 \subsection{Limits of MIDI input}
 
 In this version MIDI input only supports port selection and live playing; there is no controller mapping or learn mode (MIDI learn / CC mapping / knob learning). Hardware capture is gated by the \texttt{midi-input} feature, but that feature is part of the default build (MIDI input has been on by default since 2026-12-03), so the capture button works out of the box: it records events from the physical port and writes the paired notes into the first non-master track --- the same path as the CLI's \texttt{--midi-in} plus \texttt{--midi-in-write-notes}. Only a build with \texttt{midi-input} switched off (\texttt{--no-default-features}) answers with a structured ``feature not enabled'' notice that names \texttt{cargo build -p yeban-app --features midi-input}; never an unknown operation, never a panic. Pencil drawing and computer-keyboard entry are always available.
+
+\subsection{MIDI no signal}
+
+If you play and get no MIDI signal, check three things in order: is the device connected (visible under Settings $\to$ Audio...)? Is the right port selected (MIDI Input... menu; the app remembers your last choice)? Is the MIDI track armed with monitoring on? If all three check out and there is still no signal, first confirm this is not a boundaries issue: this version does not support controller mapping or learn mode (see the previous subsection) — that is a feature boundary, not a fault.
 
 \subsection{Output and latency}
 

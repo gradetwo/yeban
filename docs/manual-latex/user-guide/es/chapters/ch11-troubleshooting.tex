@@ -25,13 +25,15 @@ de cada uno:
 
 \begin{enumerate}
   \item \textbf{Transporte y cabezal de reproducción}: ¿la reproducción está realmente en marcha? Pulsa Espacio y observa cómo avanza el cabezal de reproducción; Mayús+Espacio igual que Espacio.
-  \item \textbf{Silencio / solo}: ¿están activados Silencio o Solo en la cabecera de pista o en el mezclador? Si otra pista está en solo, la actual está en silencio por diseño.
+  \item \textbf{Silencio / solo}: ¿están activados Silencio o Solo en la cabecera de pista o en el mezclador? Si otra pista está en solo, la actual está en silencio por diseño. El solo del bus maestro no participa en la compuerta de solo: poner en solo solo el bus maestro no silencia las demás pistas (el bus maestro no tiene fuente propia y, según la convención de Logic Pro, no se cuenta en any_solo); para escuchar una pista sola, active el solo de esa pista.
   \item \textbf{Fader y panorama}: ¿el fader de pista o el fader maestro están del todo abajo? Mezcla $\to$ Restablecer el fader maestro a 0 dB restaura el maestro en un paso.
   \item \textbf{Cadena de dispositivos}: ¿se cargó el instrumento? ¿Hay un efecto en bypass? Los dispositivos en bypass no son lo mismo que los dispositivos eliminados.
   \item \textbf{Clip y fundidos}: ¿hay realmente un clip bajo el cabezal de reproducción? ¿Se recortó hasta el silencio, o sus fundidos de entrada/salida se lo están tragando entero?
   \item \textbf{¿Están los materiales?}: una muestra que falta significa dos cosas distintas: una muestra externa SFZ que falta se registra como diagnóstico MissingSample, la región afectada queda en silencio y se cuenta mientras el resto suena con normalidad, y guardar no se ve afectado; un recurso de audio incrustado que falta hace que guardar falle de forma ruidosa (SaveError::MissingAsset), sin escribir ni un solo byte. Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar no tiene directorio de proyecto, así que las rutas SFZ relativas se resuelven contra la raíz de la biblioteca de muestras, luego la raíz del repositorio y por último el directorio de trabajo — las muestras guardadas solo junto al archivo del proyecto se encuentran únicamente después de guardar el proyecto.
   \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
 \end{enumerate}
+
+\textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: ¿hay alguna pista (o el bus maestro) en solo o en silencio que corte el sonido? ¿Es normal el estado de escucha de la exportación de stems? ¿Existe la ruta de salida y es correcto el formato? No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
 
 \screenshot{ch11-silence-checklist}{La lista de comprobación de silencio tal como se presenta en el panel de ayuda}
 
@@ -52,6 +54,10 @@ se usa para compensar el punto de inicio de la grabación.
 \subsection{Límites de la entrada MIDI}
 
 En esta versión la entrada MIDI solo admite la selección de puerto y la interpretación en directo; no hay asignación de controladores ni modo de aprendizaje (MIDI learn / asignación CC / aprendizaje de perillas). La captura por hardware está sujeta a la funcionalidad \texttt{midi-input}, pero esa funcionalidad forma parte de la compilación predeterminada (la entrada MIDI está activa por defecto desde el 2026-12-03), así que el botón de captura funciona tal cual: registra eventos del puerto físico y escribe las notas emparejadas en la primera pista que no sea la maestra --- la misma ruta que \texttt{--midi-in} más \texttt{--midi-in-write-notes} de la CLI. Solo una compilación con \texttt{midi-input} desactivado (\texttt{--no-default-features}) responde con un aviso estructurado de «funcionalidad no habilitada», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca una operación desconocida, nunca un pánico. El dibujo con el lápiz y la entrada por teclado del ordenador siguen siempre disponibles.
+
+\subsection{Sin señal MIDI}
+
+Si toca y no llega señal MIDI, compruebe tres cosas en orden: ¿está conectado el dispositivo (visible en Ajustes $\to$ Audio...)? ¿Está seleccionado el puerto correcto (menú «Entrada MIDI...»; la aplicación recuerda su última elección)? ¿Está armada la pista MIDI con la monitorización activada? Si las tres cosas están bien y sigue sin haber señal, confirme primero que no es un problema de límites: esta versión no admite asignación de controladores ni modo de aprendizaje (véase la subsección anterior); eso es un límite de la función, no un fallo.
 
 \subsection{Salida y latencia}
 
@@ -175,3 +181,8 @@ Verificación mínima y veredicto de CI & \texttt{troubleshoot-verification} \\
 \paragraph{Qué sabrás hacer} Recorrer síntoma a síntoma los fallos de silencio, dispositivo y apertura de proyecto, conocer el umbral de 8 GB y el conjunto mínimo de verificación, y entender que el veredicto de CI es definitivo.
 
 \paragraph{Ejercicio práctico} Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como \texttt{not\_run}.
+
+\section*{Lecturas adicionales}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/man/faq.html}——Preguntas frecuentes de Audacity: preguntas y respuestas de solución de problemas sobre silencio, dispositivos y formatos que añaden un orden general de comprobación de fallos de audio.
+\end{itemize}

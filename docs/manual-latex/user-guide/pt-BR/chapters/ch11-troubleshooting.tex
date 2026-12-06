@@ -24,13 +24,15 @@ Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após c
 
 \begin{enumerate}
   \item \textbf{Transporte e playhead}: a reprodução está de fato em andamento? Pressione Espaço e observe o playhead avançar; Shift+Espaço igual a Espaço.
-  \item \textbf{Mudo / solo}: Mudo ou Solo estão ativados no cabeçalho da faixa ou no Mixer? Se outra faixa estiver com solo, a atual fica silenciosa por projeto.
+  \item \textbf{Mudo / solo}: Mudo ou Solo estão ativados no cabeçalho da faixa ou no Mixer? Se outra faixa estiver com solo, a atual fica silenciosa por projeto. O solo do barramento mestre não participa da comporta de solo: colocar em solo apenas o barramento mestre não silencia as outras faixas (o barramento mestre não tem fonte própria e, pela convenção do Logic Pro, não é contado em any_solo); para ouvir uma faixa sozinha, ative o solo dessa faixa.
   \item \textbf{Fader e pan}: o fader da faixa ou o master fader estão todo para baixo? Mixagem $\to$ Redefinir master fader para 0dB restaura o master em um passo.
   \item \textbf{Cadeia de dispositivos}: o instrumento carregou? Algum efeito está com bypass? Dispositivos com bypass não são o mesmo que dispositivos excluídos.
   \item \textbf{Clip e fades}: há de fato um clip sob o playhead? Ele foi cortado até o silêncio, ou seus fade-in/fade-out estão engolindo tudo?
   \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSample, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo não tem diretório de projeto algum, então caminhos SFZ relativos são resolvidos contra a raiz da biblioteca de samples, depois a raiz do repositório e por fim o diretório de trabalho — samples guardados apenas ao lado do arquivo do projeto só são encontrados depois de salvar o projeto.
   \item \textbf{Sala de Controle}: o medidor do master bus mostra nível? Nível presente, mas nada ouvido aponta para o dispositivo de saída; nenhum nível aponta para o lado do projeto.
 \end{enumerate}
+
+\textbf{Exportação silenciosa / exportação com falha}: se a reprodução soa bem, mas o arquivo exportado está silencioso ou a exportação falha, verifique em ordem: alguma faixa (ou o barramento mestre) está em solo ou em mudo, cortando o som? O estado de audição da exportação de stems está normal? O caminho de saída existe e o formato está correto? Não confunda isto com o pacote de diagnóstico: o pacote é um arquivo de diagnóstico para pedir ajuda (veja a seção «Um projeto não abre»); aqui se trata do áudio exportado em si.
 
 \screenshot{ch11-silence-checklist}{A lista de verificação de silêncio conforme apresentada no painel de ajuda}
 
@@ -51,6 +53,10 @@ compensar o ponto de início da gravação.
 \subsection{Limites da entrada MIDI}
 
 Nesta versão a entrada MIDI só oferece seleção de porta e execução ao vivo; não há mapeamento de controladores nem modo de aprendizagem (MIDI learn / mapeamento CC / aprendizagem de knobs). A captura por hardware depende do recurso \texttt{midi-input}, mas esse recurso faz parte da compilação padrão (a entrada MIDI está ativa por padrão desde 2026-12-03), então o botão de captura funciona de imediato: ele registra eventos da porta física e grava as notas emparelhadas na primeira trilha que não seja a mestra --- o mesmo caminho de \texttt{--midi-in} mais \texttt{--midi-in-write-notes} da CLI. Somente uma compilação com \texttt{midi-input} desligado (\texttt{--no-default-features}) devolve um aviso estruturado de «recurso não habilitado», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca uma operação desconhecida, nunca um panic. O desenho com o lápis e a entrada pelo teclado do computador permanecem sempre disponíveis.
+
+\subsection{Sem sinal MIDI}
+
+Se você tocar e não houver sinal MIDI, verifique três coisas em ordem: o dispositivo está conectado (visível em Configurações $\to$ Áudio...)? A porta correta está selecionada (menu «Entrada MIDI...»; o aplicativo lembra sua última escolha)? A faixa MIDI está armada com o monitoramento ativado? Se as três estiverem certas e ainda não houver sinal, confirme primeiro que não é uma questão de limites: esta versão não oferece mapeamento de controladores nem modo de aprendizagem (veja a subseção anterior); isso é um limite do recurso, não uma falha.
 
 \subsection{Saída e latência}
 
@@ -170,3 +176,8 @@ Verificação mínima e veredito do CI & \texttt{troubleshoot-verification} \\
 \paragraph{O que você será capaz de fazer} Percorrer falhas de silêncio, dispositivo e abertura de projeto sintoma por sintoma, conhecer o limiar de 8 GB e o conjunto mínimo de verificação, e entender que o veredito do CI é final.
 
 \paragraph{Exercício prático} Reproduza o ``sem som'': silencie uma faixa e depois remova o mudo, alterne o bypass de um efeito e depois restaure-o, ouvindo após cada passo e nomeando qual passo restaurou o som; depois exporte um pacote de diagnóstico e confirme que é um arquivo de diagnóstico, não a obra; por fim, execute o conjunto mínimo de verificação em um ambiente de pouca memória e registre os itens não executáveis honestamente como \texttt{not\_run}.
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/man/faq.html}——FAQ do Audacity: perguntas e respostas de solução de problemas sobre silêncio, dispositivos e formatos que acrescentam uma ordem geral de verificação de falhas de áudio.
+\end{itemize}

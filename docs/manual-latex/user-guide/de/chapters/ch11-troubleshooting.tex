@@ -23,13 +23,15 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
 
 \begin{enumerate}
   \item \textbf{Transport und Playhead}: Läuft die Wiedergabe tatsächlich? Drücken Sie Space und beobachten Sie, ob der Playhead vorrückt; Shift+Space wie Leertaste.
-  \item \textbf{Stumm / Solo}: Sind Stumm oder Solo am Spurkopf oder im Mixer aktiv? Wenn eine andere Spur solo geschaltet ist, ist die aktuelle absichtlich stumm.
+  \item \textbf{Stumm / Solo}: Sind Stumm oder Solo am Spurkopf oder im Mixer aktiv? Wenn eine andere Spur solo geschaltet ist, ist die aktuelle absichtlich stumm. Masterbus-Solo nimmt nicht an der Solo-Steuerung teil: Solo nur auf dem Masterbus schaltet die anderen Spuren nicht stumm (der Masterbus hat keine eigene Quelle und wird nach Logic-Pro-Konvention nicht in any_solo gezählt); um eine Spur allein zu hören, Solo auf dieser Spur drücken.
   \item \textbf{Fader und Pan}: Steht der Spurfader oder Master-Fader ganz unten? Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master in einem Schritt wieder her.
   \item \textbf{Gerätekette}: Wurde das Instrument geladen? Ist ein Effekt umgangen? Umgangene Geräte sind nicht dasselbe wie gelöschte.
   \item \textbf{Clip und Fades}: Liegt unter dem Playhead tatsächlich ein Clip? Wurde er bis zur Stille gekürzt, oder verschlucken sein Ein-/Ausblenden das Ganze?
   \item \textbf{Materialien vorhanden?}: Ein fehlendes Sample bedeutet zweierlei: Ein fehlendes externes SFZ-Sample wird als MissingSample-Diagnose aufgezeichnet, die betroffene Region bleibt stumm und wird gezählt, während der Rest normal klingt, und das Speichern ist nicht betroffen; ein fehlendes eingebettetes Audio-Asset lässt das Speichern laut fehlschlagen (SaveError::MissingAsset), ohne ein einziges Byte zu schreiben. Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt hat gar kein Projektverzeichnis, sodass relative SFZ-Pfade gegen die Sample-Bibliothekswurzel, dann die Repository-Wurzel und zuletzt das Arbeitsverzeichnis aufgelöst werden — Samples, die nur neben der Projektdatei liegen, werden erst nach dem Speichern gefunden.
   \item \textbf{Control Room}: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.
 \end{enumerate}
+
+\textbf{Export still / Export fehlgeschlagen}: Wenn die Wiedergabe klingt, die exportierte Datei aber still ist oder der Export fehlschlägt, prüfen Sie in dieser Reihenfolge: Ist eine Spur (oder der Masterbus) solo oder stumm geschaltet und schneidet so den Ton ab? Ist der Abhörzustand beim Stem-Export normal? Existiert der Ausgabepfad, und ist das Format das richtige? Verwechseln Sie dies nicht mit dem Diagnosepaket: Das Paket ist eine Diagnosedatei, um Hilfe zu bitten (siehe Abschnitt „Ein Projekt lässt sich nicht öffnen"); hier geht es um die exportierte Audioaufnahme selbst.
 
 \screenshot{ch11-silence-checklist}{Die Stille-Checkliste, wie sie im Hilfe-Panel dargestellt wird}
 
@@ -50,6 +52,10 @@ Kompensation des Aufnahme-Startpunkts verwendet.
 \subsection{Grenzen der MIDI-Eingabe}
 
 In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live Spielen; es gibt keine Controller-Zuordnung und keinen Lernmodus (MIDI learn / CC-Zuordnung / Knopf-Lernen). Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur --- derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
+
+\subsection{Kein MIDI-Signal}
+
+Wenn Sie spielen und kein MIDI-Signal ankommt, prüfen Sie drei Dinge in dieser Reihenfolge: Ist das Gerät angeschlossen (sichtbar unter Einstellungen $\to$ Audio...)? Ist der richtige Port gewählt (Menü „MIDI-Eingabe..."; die App merkt sich Ihre letzte Wahl)? Ist die MIDI-Spur scharf geschaltet und das Monitoring eingeschaltet? Wenn alle drei Punkte stimmen und trotzdem kein Signal ankommt, stellen Sie zuerst sicher, dass es kein Grenzen-Problem ist: Diese Version unterstützt keine Controller-Zuordnung und keinen Lernmodus (siehe vorherigen Abschnitt) — das ist eine Funktionsgrenze, kein Fehler.
 
 \subsection{Ausgang und Latenz}
 
@@ -166,3 +172,8 @@ Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 \paragraph{Was Sie danach können} Stille-, Geräte- und Projektöffnungsfehler Symptom für Symptom durcharbeiten, die 8-GB-Schwelle und den minimalen Verifikationssatz kennen und verstehen, dass das CI-Urteil endgültig ist.
 
 \paragraph{Praktische Übung} Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als \texttt{not\_run} fest.
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity-FAQ: Fragen und Antworten zur Fehlerbehebung bei Stille, Geräten und Formaten, die eine allgemeine Prüfreihenfolge für Audiofehler ergänzen.
+\end{itemize}

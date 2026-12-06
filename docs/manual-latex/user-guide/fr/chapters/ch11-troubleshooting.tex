@@ -25,13 +25,15 @@ Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant
 
 \begin{enumerate}
   \item \textbf{Transport et tête de jeu} : la lecture est-elle réellement en cours ? Appuyez sur Espace et regardez si la tête de jeu avance ; Maj + Espace agit comme Espace.
-  \item \textbf{La sourdine / le solo} : la sourdine ou le solo sont-ils activés sur l'en-tête de piste ou dans la console de mixage ? Si une autre piste est en solo, la piste actuelle est silencieuse par conception.
+  \item \textbf{La sourdine / le solo} : la sourdine ou le solo sont-ils activés sur l'en-tête de piste ou dans la console de mixage ? Si une autre piste est en solo, la piste actuelle est silencieuse par conception. Le solo du bus master ne participe pas à la gestion du solo : mettre en solo uniquement le bus master ne rend pas les autres pistes muettes (le bus master n'a pas de source propre et, selon la convention de Logic Pro, n'est pas compté dans any_solo) ; pour écouter une piste seule, activez le solo de cette piste.
   \item \textbf{Fader et panoramique} : le fader de piste ou le fader master est-il tout en bas ? « Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action.
   \item \textbf{Chaîne de périphériques} : l'instrument est-il chargé ? Un effet est-il contourné ? Un périphérique contourné n'est pas un périphérique supprimé.
   \item \textbf{Clips et fondus} : y a-t-il un clip sous la tête de jeu ? A-t-il été rogné jusqu'à ne plus contenir que du silence, ou ses fondus d'entrée et de sortie avalent-ils tout le segment ?
   \item \textbf{Les matériaux sont-ils en place ?} : un échantillon manquant recouvre deux cas : un échantillon externe SFZ manquant est consigné comme diagnostic MissingSample, la région concernée reste silencieuse et est comptée tandis que le reste sonne normalement, et l'enregistrement n'est pas affecté ; un actif audio intégré manquant fait échouer l'enregistrement bruyamment (SaveError::MissingAsset), sans écrire un seul octet. Vérifiez dans le pool d'actifs si l'audio utilisé s'y trouve ; les chemins SFZ relatifs dépendent du répertoire du projet — un projet ouvert depuis un fichier utilise le répertoire réel, tandis qu'un nouveau projet non enregistré n'a pas du tout de répertoire de projet : les chemins SFZ relatifs sont alors résolus par rapport à la racine de la bibliothèque d'échantillons, puis à la racine du dépôt, puis au répertoire de travail — les échantillons rangés uniquement à côté du fichier du projet ne sont trouvés qu'une fois le projet enregistré.
   \item \textbf{Régie d'écoute} : la régie d'écoute affiche-t-elle un niveau ? S'il y a du niveau mais que vous n'entendez rien, le problème est dans le périphérique de sortie ; s'il n'y a pas de niveau, le problème est du côté du projet.
 \end{enumerate}
+
+\textbf{Export silencieux / export échoué}: si la lecture sonne bien mais que le fichier exporté est silencieux ou que l'export échoue, vérifiez dans l'ordre : une piste (ou le bus master) est-elle en solo ou en sourdine, coupant ainsi le son ? L'état d'écoute de l'export de stems est-il normal ? Le chemin de sortie existe-t-il et le format est-il le bon ? Ne confondez pas ceci avec le paquet de diagnostic : le paquet est un fichier de diagnostic pour demander de l'aide (voir la section « Un projet ne s'ouvre pas ») ; il s'agit ici de l'audio exporté lui-même.
 
 \screenshot{ch11-silence-checklist}{La liste de contrôle du silence telle qu'elle apparaît dans le panneau d'aide}
 
@@ -47,6 +49,10 @@ d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échanti
 \subsection{Limites de l’entrée MIDI}
 
 Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est conditionnée à la fonctionnalité \texttt{midi-input}, mais cette fonctionnalité fait partie de la compilation par défaut (l’entrée MIDI est active par défaut depuis le 2026-12-03) : le bouton de capture fonctionne donc sans réglage, il enregistre les événements du port physique et écrit les notes appariées dans la première piste non maîtresse --- le même chemin que \texttt{--midi-in} plus \texttt{--midi-in-write-notes} de la CLI. Seule une compilation où \texttt{midi-input} est désactivé (\texttt{--no-default-features}) renvoie un message structuré « fonctionnalité non activée », qui indique \texttt{cargo build -p yeban-app --features midi-input} ; jamais une opération inconnue, jamais un panic. Le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.
+
+\subsection{Pas de signal MIDI}
+
+Si vous jouez sans obtenir de signal MIDI, vérifiez trois choses dans l'ordre : le périphérique est-il branché (visible sous Réglages $\to$ Audio...) ? Le bon port est-il sélectionné (menu « Entrée MIDI... » ; l'application se souvient de votre dernier choix) ? La piste MIDI est-elle armée avec le monitoring activé ? Si les trois points sont bons et qu'il n'y a toujours pas de signal, vérifiez d'abord qu'il ne s'agit pas d'une question de limites : cette version ne prend en charge ni l'affectation de contrôleurs ni le mode apprentissage (voir la sous-section précédente) — c'est une limite de la fonction, pas une panne.
 
 \subsection{Sortie et latence}
 
