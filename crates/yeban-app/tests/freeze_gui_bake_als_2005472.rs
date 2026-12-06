@@ -1,8 +1,9 @@
+// @ui-declaration-guard: 本文件三项均为声明面判据（冻结入口接线、烘焙写盘调用与 ALS 导出接线的源码声明），无活窗口行为判据；声明判据以 declares_ 命名。
 //! T-FIX-2005472 判据：轨道冻结审计 5 项 FAIL 的修复。
 //!
 //! | 判据 | 证的事 |
 //! | :-- | :-- |
-//! | [`freeze_gui_entry_is_visible_and_addressable`] | F-01：默认面有可寻址冻结按钮 + 菜单项 + command-execute 臂 + 注册表 + 九语词表 |
+//! | [`declares_freeze_gui_entry_is_visible_and_addressable`] | F-01：默认面有可寻址冻结按钮 + 菜单项 + command-execute 臂 + 注册表 + 九语词表 |
 //! | [`bake_writes_a_real_wav_file`] | F-04：烘焙产物字节真的写盘，失败响亮报错 |
 //! | [`gui_als_export_goes_through_bake`] | F-05：GUI 的 ALS 导出与 CLI 共用烘焙助手并注入 sidecar |
 //!
@@ -25,7 +26,7 @@ fn has_all(text: &str, needles: &[&str], label: &str) {
 }
 
 #[test]
-fn freeze_gui_entry_is_visible_and_addressable() {
+fn declares_freeze_gui_entry_is_visible_and_addressable() {
     has_all(
         TRANSPORT,
         &[
