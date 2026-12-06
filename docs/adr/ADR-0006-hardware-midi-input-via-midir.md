@@ -3,7 +3,7 @@
 - **状态**: ⭐ **`Accepted`**（⭐ 人类负责人 **2026-10-11 批准**）—— ⭐ 裁决逐字见文末「人类裁决」节。⚠ 原状态为 `Proposed`（⭐ 依 `AGENTS.md` §5.7：Agent ⛔ 不得私自引入依赖，也不得擅自改写 Normative 文档 ⇒ 本裁决**待人类批准**后方可落地；⭐ 批准前**不得**改 `Cargo.toml`／`Cargo.lock`）
 - **日期**: 2026-10-11
 - **依据**: `AGENTS.md` §2 红线 2（依赖许可）、红线 6（发行特性）、红线 7（实时音频）、红线 8（`forbid(unsafe_code)`）；§5.7（规范缺口与冲突）；`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md`（录音与外部协同族 `ARCH-REC-*`／`ARCH-EXT-*`）；`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` **RSK-22**；`deny.toml` `[licenses].allow`；`docs/ledger/dependency-licenses.md`
-- **背景**: ⭐ 四个模块的接入已完成（① SFZ ② 导出音频 ③ MIDI 输入 ④ 录音，⭐ 均有 CLI 入口 ＋ 真读数 ＋ 台账 R307–R314）⚠ **但 ③ 只做到"**无新依赖的那一层**"**：⭐ 现状是**从 `.mid` 文件读入并把每个 op 标为 `OpOrigin::MidiInput`**（⭐ 可脚本化、⭐ 可判据化）⇒ ⭐ **⛔ 尚未接硬件**。⭐ 而 `RSK-22` 点名：⭐ 「操作系统定时器精度不足导致物理 MIDI 输入时钟抖动」⇒ ⭐ 手段 = **硬件时间戳（`midir` 原始时间戳）换算至最近 960 PPQ Tick**，⭐ 验收线 = **「MIDI 录音音符时序抖动 > 5 Ticks」为不可接受**。⭐ 本 ADR 把"是否引入 `midir`、⭐ 引到哪、⭐ 怎么保证红线"一次写清，⭐ ⛔ 避免工作线各自发明。
+- **背景**: ⭐ 四个模块的接入已完成（① SFZ ② 导出音频 ③ MIDI 输入 ④ 录音，⭐ 均有 CLI 入口 ＋ 真读数；现行落地锚点见 `docs/ledger/feature-alignment.md` 与 `docs/ledger/phase-status.md`）⚠ **但 ③ 只做到"**无新依赖的那一层**"**：⭐ 现状是**从 `.mid` 文件读入并把每个 op 标为 `OpOrigin::MidiInput`**（⭐ 可脚本化、⭐ 可判据化）⇒ ⭐ **⛔ 尚未接硬件**。⭐ 而 `RSK-22` 点名：⭐ 「操作系统定时器精度不足导致物理 MIDI 输入时钟抖动」⇒ ⭐ 手段 = **硬件时间戳（`midir` 原始时间戳）换算至最近 960 PPQ Tick**，⭐ 验收线 = **「MIDI 录音音符时序抖动 > 5 Ticks」为不可接受**。⭐ 本 ADR 把"是否引入 `midir`、⭐ 引到哪、⭐ 怎么保证红线"一次写清，⭐ ⛔ 避免工作线各自发明。
 
 ---
 
@@ -13,7 +13,7 @@
 | :-- | :--- | :--- | :--- |
 | D1 | 是否引入硬件 MIDI 输入库 | **引入 `midir`（钉 `0.11.1`）**，⭐ 写进根 `Cargo.toml` 的 `[workspace.dependencies]`，⭐ 成员一律 `midir.workspace = true` | 许可证 **MIT** ⇒ 已在 `deny.toml` `allow` 内 ✓（⭐ 许可证、版本、依赖树见"实测事实"节）。**代价**：新增一条平台 FFI 边界依赖 ⇒ 增加 CI 编译面与审计面 |
 | D2 | 宿主 crate（⭐ 放哪） | **新建 `crates/yeban-midi-io`**（⭐ 或经批准后并入既有 `yeban-midi`），⭐ ⛔ **不得放进 `yeban-model`／`yeban-dsp`／`yeban-theory`／`yeban-render`**（红线 8 的 `forbid(unsafe_code)` 面） | 红线 3 禁的是 GUI 依赖（`midir` ⛔ 不是 GUI）；⭐ 红线 8 允许 `unsafe` **仅**出现在"已审计的底层驱动与 FFI 边界" ⇒ ⭐ **独立 crate 才能把审计面收在一处** |
-| D3 | 实时安全（红线 7） | ⭐ **`midir` 回调 = OS 的 MIDI 线程（⭐ 不是我们的音频线程）**，⭐ 但**同样按红线 7 对待**：⭐ 回调内 **⛔ 零分配、⛔ 零 I/O、⛔ 不加锁** ⇒ ⭐ **只把定长事件写进构造期预分配的无锁 SPSC 环**，⭐ 由**控制侧**线程消费 | ⭐ 本仓**已有**该范式：⭐ `crates/yeban-engine/src/ring.rs` 的 `event_channel(capacity)`（⭐ 建在 `rtrb` 上）与 `crates/yeban-engine/src/record.rs` 的 `record_channel(...)`（⭐ 近期刚修过"环满留半帧"⇒ **整帧原子**）⇒ ⭐ **复用，⛔ 不另造** |
+| D3 | 实时安全（红线 7） | ⭐ **`midir` 回调 = OS 的 MIDI 线程（⭐ 不是我们的音频线程）**，⭐ 但**同样按红线 7 对待**：⭐ 回调内 **⛔ 零分配、⛔ 零 I/O、⛔ 不加锁** ⇒ ⭐ **只把定长事件写进构造期预分配的无锁 SPSC 环**，⭐ 由**控制侧**线程消费 | ⭐ 本仓**已有**该范式：⭐ `crates/yeban-engine/src/ring.rs` 的 `event_channel(capacity)`（⭐ 建在 `rtrb` 上）与 `crates/yeban-record/src/lib.rs` 的 `record_channel(...)`（`crates/yeban-record/src/lib.rs:61`，整帧原子；原住 `yeban-engine`，提交 `f90a7609` 下移成独立轻量 crate，`yeban-engine` 保留 `pub use` 再导出）⇒ ⭐ **复用，⛔ 不另造** |
 | D4 | 时间戳 → Tick 的口径 | ⭐ **必须用 `midir` 的原始时间戳**（⭐ ⛔ 不启用 `avoid_timestamping`），⭐ 换算到 **960 PPQ**；⭐ **换算基准（⭐ 会话起点）必须显式定义并记录**，⭐ ⛔ 不得隐式用"收到回调的时刻" | `RSK-22` 的手段与验收线（**抖动 > 5 Ticks 不可接受**）。⚠ **本 ADR 不规定换算实现的细节**（⭐ 属实现期），⭐ 但**要求实现时给出可判定的抖动读数** |
 | D5 | 发行特性门（红线 6） | ⭐ 新增 feature（⭐ 建议 `midi-input`）⭐ **⛔ 不得进 default**；⭐ **release 默认构建不得启用** | 与 `mcp-http`／`ui-mcp`／`asio`／`experimental-*` 同族对待（红线 6 逐字列出这些 ⇒ 精神一致） |
 | D6 | 平台后端 | ⭐ 跟随 `midir` 默认：⭐ **macOS `coremidi`／Linux `alsa`／Windows `windows`+`parking_lot`**；⭐ ⛔ **不启用 `jack` feature**（⭐ 会让 `jack-sys` 进树 ＋ 需系统 JACK） | ⭐ `jack` 属**可选** ⇒ ⭐ 不开即不进树（⭐ 见"实测事实"节） |

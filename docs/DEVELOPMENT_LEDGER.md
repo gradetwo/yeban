@@ -18310,3 +18310,12 @@ helper 里 ⇒ 必须不认（防假绿）。两条臂在旧实现上都会失�
   `sfz_decoded_formats` 的过期 unsupported 判据（三条基线键 ＋ 已退役四键）——
   均已就地补上（`98fd43f1` / `acd55642` / `c6729977`），未放宽任何判据。
 - 本行是"未读判决 = pending"纪律下，**所有已合流工作**的整树全量绿读数。
+
+### 24.8 补登：`T-FIX-2005101`（`midi-input` 移入 `yeban-app` 默认特性，2026-12-03 落地 / 2026-12-06 补登）
+
+- **依据**：`ADR-0006`（2026-10-11 负责人裁决第 2 项追加义务：「产品和模块全部完整后要改为默认开」，且要求该次改动单独登记留痕）。
+- **提交**：`6fd559ede`（`feat(app): enable MIDI input by default`，`T-FIX-2005101`，2026-12-03）。
+- **现行事实**：
+  - `crates/yeban-app/Cargo.toml:336`：`default = ["in-process-mcp", "midi-input"]`，`yeban-app` 默认构建已包含物理 MIDI 输入（`--midi-in` 与设置面板）；`--no-default-features` 仍可整组关闭；
+  - `crates/yeban-midi-io/Cargo.toml` 与独立 `crates/yeban-mcp/Cargo.toml:24` 仍保持 `default = []`，仅 `yeban-app` 默认特性变化；
+  - 关联文档同步（`T-FIX-2010415`，审计 `T-AUDIT-20261206-305`）：`docs/adr/README.md:22`、`docs/adr/ADR-0006-hardware-midi-input-via-midir.md`、`docs/ledger/human-decisions.md`（`HD-68`）已按上述现行事实统一订正。
