@@ -723,6 +723,10 @@ export component MainWindow inherits Window {
     in property <[string]> midi-input-port-labels: [];
     in property <string> midi-input-active-port: "";
     in property <string> midi-input-settings-status: "";
+    // MIDI learn (T-FIX-2012511): binding display strings + armed target
+    // (-1 = not armed, 0 = volume, 1 = pan).
+    in property <[string]> midi-learn-bindings: [];
+    in property <int> midi-learn-armed: -1;
     public function focus-midi-input-settings() { midi-input-settings.focus-controls(); }
     in-out property <[string]> asset-pool-details: [];
     in-out property <[string]> asset-pool-kinds: [];
@@ -1798,6 +1802,8 @@ export component MainWindow inherits Window {
     callback refresh-midi-input-ports();
     callback select-midi-input-port(int);
     callback disable-midi-input();
+    callback start-midi-learn(int);
+    callback delete-midi-learn-binding(int);
     callback open-drum-gen();
     // 插件与 ARA（T-FIX-83）：扫描 / 选中 / 装载 / ARA 绑定 / 查询 / 渲染。
     // 三个 drain 是后台线程回主线程的排空 ping（扫描、渲染与插件装载各自一条）；
@@ -4401,10 +4407,14 @@ export component MainWindow inherits Window {
             ports: root.midi-input-port-labels;
             active-port: root.midi-input-active-port;
             status: root.midi-input-settings-status;
+            learn-bindings: root.midi-learn-bindings;
+            learn-armed: root.midi-learn-armed;
             close => { root.close-midi-input-settings(); }
             refresh => { root.refresh-midi-input-ports(); }
             pick(index) => { root.select-midi-input-port(index); }
             disable => { root.disable-midi-input(); }
+            learn-start(index) => { root.start-midi-learn(index); }
+            learn-delete(index) => { root.delete-midi-learn-binding(index); }
         }
 
         // OTCP 音高校正（Hub #711）

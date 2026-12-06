@@ -628,6 +628,12 @@ pub struct Settings {
     pub audio_input_device: Option<String>,
     /// Selected physical MIDI port on this machine. None disables GUI MIDI input.
     pub midi_input_device: Option<String>,
+    /// MIDI learn bindings on this machine (T-FIX-2012511, gap MIO-G04):
+    /// controller number → target kind (selected-track volume / pan).
+    /// Machine-local, never enters the project file; empty = never bound.
+    /// A target is a *kind*, not a track id, so bindings stay valid across
+    /// projects. Parse/save are per-item tolerant (see `parse_bindings`).
+    pub midi_learn_bindings: Vec<crate::midi_learn::MidiLearnBinding>,
     /// T-FIX-157：编曲视图的跟随模式。`false`（默认）= Logic 经典 Catch
     /// （播放头贴左缘、越界整页跳）；`true` = Scroll in Play（播放头钉中央、
     /// 视图逐跳平滑滚动）。键缺失与 `false` 同义（默认行为不变）。
@@ -945,6 +951,9 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         audio_output_device: parse_audio_device_name(&value, "audio_output_device"),
         audio_input_device: parse_audio_device_name(&value, "audio_input_device"),
         midi_input_device: parse_audio_device_name(&value, "midi_input_device"),
+        // T-FIX-2012511：键缺失 / 不是数组 / 逐项损坏 ⇒ 空表（逐项容错，
+        // 见 `midi_learn::parse_bindings`；坏条目不连累整张表）。
+        midi_learn_bindings: crate::midi_learn::parse_bindings(&value),
         // T-FIX-157：键缺失 / 非布尔 ⇒ 默认经典 Catch（行为不变）。
         scroll_in_play: value
             .get("scroll_in_play")
@@ -1702,6 +1711,13 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             serde_json::Value::String(name.clone()),
         );
     }
+    // T-FIX-2012511：空表不落键（缺键 = 从未绑过，与 `plugin_status` 同款）。
+    if !settings.midi_learn_bindings.is_empty() {
+        object.insert(
+            "midi_learn_bindings".to_owned(),
+            crate::midi_learn::bindings_to_json(&settings.midi_learn_bindings),
+        );
+    }
     if settings.scroll_in_play {
         object.insert("scroll_in_play".to_owned(), serde_json::json!(true));
     }
@@ -2450,6 +2466,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             midi_input_device: None,
+            midi_learn_bindings: Vec::new(),
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
@@ -2524,6 +2541,46 @@ mod tests {
         let parsed = parse_plugin_status(&raw);
         assert_eq!(parsed.len(), 1, "只保留路径非空且 disabled=true 的条目");
         assert_eq!(parsed[0].path, "/ok2.vst3");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // T-FIX-2012511：绑定表存取往返（重启后绑定保留的持久化面）。
+    #[test]
+    fn midi_learn_bindings_roundtrip() {
+        use crate::midi_learn::{LearnTarget, MidiLearnBinding};
+        let dir = test_dir("midi-learn-bindings");
+        let path = dir.join("settings.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建测试目录");
+        let settings = Settings {
+            midi_learn_bindings: vec![
+                MidiLearnBinding {
+                    controller: 7,
+                    target: LearnTarget::SelectedTrackVolume,
+                },
+                MidiLearnBinding {
+                    controller: 10,
+                    target: LearnTarget::SelectedTrackPan,
+                },
+            ],
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("写设置必须成功");
+        let text = std::fs::read_to_string(&path).expect("读设置");
+        assert!(
+            text.contains("\"midi_learn_bindings\""),
+            "绑定表必须落 midi_learn_bindings 键: {text}"
+        );
+        assert_eq!(load_from(&path), settings, "绑定表必须原样读回");
+        // 空表不落键（缺键 = 从未绑过）。
+        let empty = Settings::default();
+        save_to(&path, &empty).expect("写空设置必须成功");
+        let text = std::fs::read_to_string(&path).expect("读空设置");
+        assert!(
+            !text.contains("midi_learn_bindings"),
+            "空表不得落键: {text}"
+        );
+        assert!(load_from(&path).midi_learn_bindings.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3113,6 +3170,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             midi_input_device: None,
+            midi_learn_bindings: Vec::new(),
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
@@ -3362,6 +3420,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             midi_input_device: None,
+            midi_learn_bindings: Vec::new(),
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),

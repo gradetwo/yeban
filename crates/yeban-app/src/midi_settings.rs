@@ -39,6 +39,7 @@ pub use enabled::{MidiInputSettings, wire};
 mod enabled {
     use super::{MainWindow, wire_close};
     use std::cell::RefCell;
+    use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
@@ -47,16 +48,25 @@ mod enabled {
     use yeban_midi_io::input::{
         MidiEvent, MidiInputSession, enumerate_input_ports, open_input_by_name,
     };
-    use yeban_model::{EntityId, project::TrackKind};
+    use yeban_model::project::{AutomationTarget, TrackKind};
+    use yeban_model::{EntityId, Op, OpOrigin};
 
     use crate::engine_host::EngineHost;
-    use crate::host::{report_notice, selected_track_entity};
-    use crate::midi_live::{LiveEventSource, PUMP_CHUNK, pump_once_with};
+    use crate::host::{now_ms, report_notice, selected_track_entity};
+    use crate::midi_learn::{
+        BindOutcome, LearnTarget, MAX_BINDINGS, MidiLearnBinding, MidiLearnTable, cc_value_to_param,
+    };
+    use crate::midi_live::{LiveEventSource, NoteAction, PUMP_CHUNK, note_action, pump_once_with};
     use crate::undo::UndoPort;
 
     const INPUT_CAPACITY: usize = 1_024;
     const PORT_CHECK_INTERVAL: Duration = Duration::from_secs(1);
     const DISABLED: &str = "MIDI 输入已停用";
+    /// Drive throttle (T-FIX-2012511): one commit per controller per 100 ms,
+    /// so one knob sweep does not spam the undo stack. The trailing value is
+    /// flushed by [`LearnRuntime::flush_pending_drives`] at the end of the
+    /// tick, so the final knob position always lands.
+    const DRIVE_THROTTLE: Duration = Duration::from_millis(100);
 
     impl LiveEventSource for MidiInputSession {
         fn pop(&mut self) -> Option<MidiEvent> {
@@ -103,6 +113,305 @@ mod enabled {
 
     type SavePort = Box<dyn Fn(Option<&str>) -> std::io::Result<()>>;
 
+    type LearnSave = Box<dyn Fn(&[MidiLearnBinding]) -> std::io::Result<()>>;
+
+    /// Runtime state for MIDI learn (T-FIX-2012511, gap MIO-G04). Kept in one
+    /// field so the pump closure in [`MidiInputSettings::tick`] can borrow it
+    /// disjointly from `self.active` / `self.held`.
+    struct LearnRuntime {
+        /// Binding table: controller → target kind.
+        table: MidiLearnTable,
+        /// Persist the binding table (settings.json, machine-local).
+        save: LearnSave,
+        /// Target the next CC will bind to; `None` = not learning.
+        armed: Option<LearnTarget>,
+        /// Unknown controllers already reported once this session.
+        reported_unknown: HashSet<u8>,
+        /// Last drive commit per controller: (when, value). Throttle gate.
+        drive_throttle: HashMap<u8, (Instant, f32)>,
+        /// Latest throttled value per controller, flushed at tick end.
+        pending_drive: HashMap<u8, (LearnTarget, f32)>,
+        /// "No selected track" drive warning already sent (once per episode).
+        drive_no_track_warned: bool,
+        /// Drive commit failure already reported (once until a commit succeeds).
+        drive_failed_warned: bool,
+    }
+
+    impl LearnRuntime {
+        fn new(save: LearnSave, bindings: Vec<MidiLearnBinding>) -> Self {
+            Self {
+                table: MidiLearnTable::from_bindings(bindings),
+                save,
+                armed: None,
+                reported_unknown: HashSet::new(),
+                drive_throttle: HashMap::new(),
+                pending_drive: HashMap::new(),
+                drive_no_track_warned: false,
+                drive_failed_warned: false,
+            }
+        }
+
+        /// Sync the learn section of the dialog (bindings list + armed target).
+        fn refresh_ui(&self, ui: &MainWindow) {
+            ui.set_midi_learn_bindings(ModelRc::new(VecModel::from(
+                self.table
+                    .display_strings()
+                    .into_iter()
+                    .map(Into::into)
+                    .collect::<Vec<_>>(),
+            )));
+            ui.set_midi_learn_armed(self.armed.map_or(-1, LearnTarget::index));
+        }
+
+        /// Arm learn for a target (dialog button). Arming the same target
+        /// again cancels.
+        fn arm(&mut self, ui: &MainWindow, target: LearnTarget) {
+            if self.armed == Some(target) {
+                self.cancel(ui);
+                return;
+            }
+            self.armed = Some(target);
+            ui.set_midi_input_settings_status(
+                format!(
+                    "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）",
+                    target.label()
+                )
+                .into(),
+            );
+            self.refresh_ui(ui);
+        }
+
+        /// Cancel an armed learn (dialog button / re-arm toggle).
+        fn cancel(&mut self, ui: &MainWindow) {
+            if self.armed.take().is_some() {
+                ui.set_midi_input_settings_status("MIDI 学习已取消".into());
+                self.refresh_ui(ui);
+            }
+        }
+
+        /// Persist the binding table; loud on failure.
+        fn persist(&self, ui: &MainWindow) {
+            if let Err(error) = (self.save)(self.table.bindings()) {
+                MidiInputSettings::fail(ui, &format!("保存 MIDI 学习绑定失败：{error}"));
+            }
+        }
+
+        /// Delete the binding shown at `index` in the dialog list.
+        fn delete_binding(&mut self, ui: &MainWindow, index: i32) {
+            let Some(controller) = usize::try_from(index)
+                .ok()
+                .and_then(|index| self.table.bindings().get(index))
+                .map(|binding| binding.controller)
+            else {
+                return;
+            };
+            if self.table.remove(controller) {
+                self.persist(ui);
+                ui.set_midi_input_settings_status(format!("已删除 CC {controller} 的绑定").into());
+                self.refresh_ui(ui);
+            }
+        }
+
+        /// Handle one CC from the pump (publish path) or the no-track
+        /// discard path. Returns true when a learn/drive message was put on
+        /// the status line, so callers do not overwrite it with a generic
+        /// warning in the same tick.
+        fn handle_cc(
+            &mut self,
+            ui: &MainWindow,
+            port: &UndoPort,
+            controller: u8,
+            value: u8,
+        ) -> bool {
+            if let Some(target) = self.armed {
+                return self.capture_cc(ui, controller, target);
+            }
+            match self.table.lookup(controller) {
+                Some(target) => self.drive_cc(ui, port, controller, value, target),
+                None => {
+                    if self.reported_unknown.insert(controller) {
+                        let message = format!(
+                            "收到未绑定的 CC {controller}（可在 MIDI 学习中绑定到选中轨参数）"
+                        );
+                        ui.set_midi_input_settings_status(message.clone().into());
+                        report_notice(ui, &message, false);
+                        return true;
+                    }
+                    false
+                }
+            }
+        }
+
+        /// Bind the first CC seen while armed. A conflict stays armed so the
+        /// user can turn a different knob.
+        fn capture_cc(&mut self, ui: &MainWindow, controller: u8, target: LearnTarget) -> bool {
+            match self.table.bind(controller, target) {
+                BindOutcome::Bound => {
+                    self.persist(ui);
+                    self.armed = None;
+                    let message = format!("已绑定：CC {controller} → {}", target.label());
+                    ui.set_midi_input_settings_status(message.clone().into());
+                    report_notice(ui, &message, false);
+                    self.refresh_ui(ui);
+                    true
+                }
+                BindOutcome::AlreadyBound => {
+                    self.armed = None;
+                    let message =
+                        format!("CC {controller} 已绑定到{}，无需重复绑定", target.label());
+                    ui.set_midi_input_settings_status(message.into());
+                    self.refresh_ui(ui);
+                    true
+                }
+                BindOutcome::Conflict { existing } => {
+                    let message = format!(
+                        "CC {controller} 已绑定到{}，与{}冲突；请转另一个控制器",
+                        existing.label(),
+                        target.label()
+                    );
+                    ui.set_midi_input_settings_status(message.clone().into());
+                    report_notice(ui, &message, true);
+                    self.refresh_ui(ui);
+                    true
+                }
+                BindOutcome::TableFull => {
+                    let message = format!(
+                        "MIDI 学习绑定已满（{} 条），请先删除一条再绑定",
+                        MAX_BINDINGS
+                    );
+                    ui.set_midi_input_settings_status(message.clone().into());
+                    report_notice(ui, &message, true);
+                    true
+                }
+            }
+        }
+
+        /// Drive a bound target from a CC value. Throttled to one commit per
+        /// controller per [`DRIVE_THROTTLE`]; the trailing value is kept in
+        /// `pending_drive` and flushed at the end of the tick.
+        fn drive_cc(
+            &mut self,
+            ui: &MainWindow,
+            port: &UndoPort,
+            controller: u8,
+            value: u8,
+            target: LearnTarget,
+        ) -> bool {
+            if selected_track_entity(ui).is_none() {
+                if !self.drive_no_track_warned {
+                    let message = "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数";
+                    ui.set_midi_input_settings_status(message.into());
+                    report_notice(ui, message, true);
+                    self.drive_no_track_warned = true;
+                    return true;
+                }
+                return false;
+            }
+            self.drive_no_track_warned = false;
+            let new_val = cc_value_to_param(value, target);
+            if let Some((_, last)) = self.drive_throttle.get(&controller)
+                && *last == new_val
+            {
+                self.pending_drive.remove(&controller);
+                return false;
+            }
+            if self
+                .drive_throttle
+                .get(&controller)
+                .is_some_and(|(at, _)| at.elapsed() < DRIVE_THROTTLE)
+            {
+                self.pending_drive.insert(controller, (target, new_val));
+                return false;
+            }
+            self.commit_drive(ui, port, controller, target, new_val)
+        }
+
+        /// Commit one drive step: resolve the target, read the current value
+        /// for `old_val`, and submit `Op::SetParam` with origin
+        /// [`OpOrigin::MidiInput`]. Returns true when a failure message was
+        /// put on the status line.
+        ///
+        /// [`OpOrigin::MidiInput`]: yeban_model::OpOrigin::MidiInput
+        fn commit_drive(
+            &mut self,
+            ui: &MainWindow,
+            port: &UndoPort,
+            controller: u8,
+            target: LearnTarget,
+            new_val: f32,
+        ) -> bool {
+            let Some(track) = selected_track_entity(ui) else {
+                return false;
+            };
+            let automation_target = match target {
+                LearnTarget::SelectedTrackVolume => {
+                    AutomationTarget::TrackVolume { track_id: track }
+                }
+                LearnTarget::SelectedTrackPan => AutomationTarget::TrackPan { track_id: track },
+            };
+            let Some(old_val) = port
+                .with_project(|project| {
+                    project.tracks.get(&track).map(|row| match target {
+                        LearnTarget::SelectedTrackVolume => row.volume_db,
+                        LearnTarget::SelectedTrackPan => row.pan,
+                    })
+                })
+                .flatten()
+            else {
+                return false;
+            };
+            if old_val == new_val {
+                return false;
+            }
+            let op = Op::SetParam {
+                target: automation_target,
+                old_val,
+                new_val,
+            };
+            let message = format!("MIDI 学习：CC {controller} → {}", target.label());
+            match port.commit_ops_with_origin(now_ms(), OpOrigin::MidiInput, &message, vec![op]) {
+                Ok(_) => {
+                    self.drive_throttle
+                        .insert(controller, (Instant::now(), new_val));
+                    self.pending_drive.remove(&controller);
+                    self.drive_failed_warned = false;
+                    false
+                }
+                Err(error) => {
+                    if !self.drive_failed_warned {
+                        let message = format!("MIDI 学习驱动失败：{error}");
+                        ui.set_midi_input_settings_status(message.clone().into());
+                        report_notice(ui, &message, true);
+                        self.drive_failed_warned = true;
+                        return true;
+                    }
+                    false
+                }
+            }
+        }
+
+        /// Flush trailing drive values whose throttle window has expired, so
+        /// the final knob position always lands after the user stops turning.
+        fn flush_pending_drives(&mut self, ui: &MainWindow, port: &UndoPort) {
+            if self.pending_drive.is_empty() {
+                return;
+            }
+            let ready: Vec<(u8, LearnTarget, f32)> = self
+                .pending_drive
+                .iter()
+                .filter(|(controller, _)| {
+                    self.drive_throttle
+                        .get(controller)
+                        .is_none_or(|(at, _)| at.elapsed() >= DRIVE_THROTTLE)
+                })
+                .map(|(controller, (target, value))| (*controller, *target, *value))
+                .collect();
+            for (controller, target, value) in ready {
+                self.commit_drive(ui, port, controller, target, value);
+            }
+        }
+    }
+
     /// Owns the selected MIDI connection and notes currently held by that connection.
     pub struct MidiInputSettings {
         backend: Ports,
@@ -117,10 +426,17 @@ mod enabled {
         reported_loss: bool,
         dropped: u64,
         unsupported: u64,
+        /// MIDI learn runtime (T-FIX-2012511): binding table + capture/drive.
+        learn: LearnRuntime,
     }
 
     impl MidiInputSettings {
-        fn new(backend: Ports, save: SavePort) -> Self {
+        fn new(
+            backend: Ports,
+            save: SavePort,
+            learn_save: LearnSave,
+            learn_bindings: Vec<MidiLearnBinding>,
+        ) -> Self {
             Self {
                 backend,
                 save,
@@ -134,6 +450,7 @@ mod enabled {
                 reported_loss: false,
                 dropped: 0,
                 unsupported: 0,
+                learn: LearnRuntime::new(learn_save, learn_bindings),
             }
         }
 
@@ -300,12 +617,29 @@ mod enabled {
                 return;
             };
             let Some(track) = selected else {
-                let discarded = (0..PUMP_CHUNK)
-                    .take_while(|_| active.source.pop().is_some())
-                    .count();
+                // No MIDI route: CCs still feed learn/drive (T-FIX-2012511) —
+                // binding a controller does not need a MIDI track, and driving
+                // resolves the selected track (any kind) on its own. Only
+                // non-CC events count as discarded.
+                let mut learn_reported = false;
+                let mut discarded = 0;
+                for _ in 0..PUMP_CHUNK {
+                    let Some(event) = active.source.pop() else {
+                        break;
+                    };
+                    if let NoteAction::ControlChange { controller, value } = note_action(event) {
+                        if self.learn.handle_cc(ui, port, controller, value) {
+                            learn_reported = true;
+                        }
+                    } else {
+                        discarded += 1;
+                    }
+                }
                 let dropped = active.source.dropped_events();
                 let unsupported = active.source.unsupported_messages();
-                if discarded != 0 || dropped != self.dropped || unsupported != self.unsupported {
+                let counts_changed =
+                    discarded != 0 || dropped != self.dropped || unsupported != self.unsupported;
+                if counts_changed && !learn_reported {
                     let message = format!(
                         "没有可用的 MIDI 音轨或引擎（已忽略 {discarded}，不支持 {}，输入队列丢弃 {}）",
                         unsupported.saturating_sub(self.unsupported),
@@ -316,9 +650,10 @@ mod enabled {
                         report_notice(ui, &message, true);
                         self.warned_target = true;
                     }
-                    self.dropped = dropped;
-                    self.unsupported = unsupported;
                 }
+                self.dropped = dropped;
+                self.unsupported = unsupported;
+                self.learn.flush_pending_drives(ui, port);
                 return;
             };
             if std::mem::take(&mut self.warned_target) {
@@ -327,6 +662,13 @@ mod enabled {
                 );
             }
             let report = pump_once_with(active.source.as_mut(), track, |batch| {
+                // MIDI learn observes every CC in the batch, whether or not
+                // the engine accepts it (T-FIX-2012511).
+                for event in batch {
+                    if let EngineEvent::ControlChange { controller, value } = event {
+                        self.learn.handle_cc(ui, port, *controller, *value);
+                    }
+                }
                 let accepted = engine.send_engine_events(batch);
                 for event in &batch[..accepted] {
                     match event {
@@ -357,6 +699,8 @@ mod enabled {
                     self.reported_loss = true;
                 }
             }
+            // Trailing drive values land here (T-FIX-2012511).
+            self.learn.flush_pending_drives(ui, port);
         }
     }
 
@@ -364,16 +708,25 @@ mod enabled {
         ui: &MainWindow,
         backend: Ports,
         save: SavePort,
+        learn_save: LearnSave,
+        learn_bindings: Vec<MidiLearnBinding>,
     ) -> Rc<RefCell<MidiInputSettings>> {
         wire_close(ui);
         ui.set_midi_input_available(true);
         ui.set_midi_input_settings_status(DISABLED.into());
-        let state = Rc::new(RefCell::new(MidiInputSettings::new(backend, save)));
+        let state = Rc::new(RefCell::new(MidiInputSettings::new(
+            backend,
+            save,
+            learn_save,
+            learn_bindings,
+        )));
         let weak = ui.as_weak();
         let open_state = Rc::clone(&state);
         ui.on_open_midi_input_settings(move || {
             if let Some(ui) = weak.upgrade() {
-                open_state.borrow_mut().refresh(&ui);
+                let mut state = open_state.borrow_mut();
+                state.refresh(&ui);
+                state.learn.refresh_ui(&ui);
                 ui.set_midi_input_settings_open(true);
                 ui.invoke_focus_midi_input_settings();
             }
@@ -403,11 +756,30 @@ mod enabled {
                 }
             }
         });
+        // MIDI learn (T-FIX-2012511): arm / cancel / delete.
+        let weak = ui.as_weak();
+        let learn_state = Rc::clone(&state);
+        ui.on_start_midi_learn(move |index| {
+            if let Some(ui) = weak.upgrade()
+                && let Some(target) = LearnTarget::from_index(index)
+            {
+                learn_state.borrow_mut().learn.arm(&ui, target);
+            }
+        });
+        let weak = ui.as_weak();
+        let delete_state = Rc::clone(&state);
+        ui.on_delete_midi_learn_binding(move |index| {
+            if let Some(ui) = weak.upgrade() {
+                delete_state.borrow_mut().learn.delete_binding(&ui, index);
+            }
+        });
         state
     }
 
-    /// Wire Settings and restore the user's previously selected device.
+    /// Wire Settings and restore the user's previously selected device and
+    /// MIDI learn bindings.
     pub fn wire(ui: &MainWindow) -> Rc<RefCell<MidiInputSettings>> {
+        let stored = crate::settings::load();
         let state = wire_with(
             ui,
             Ports::system(),
@@ -417,8 +789,15 @@ mod enabled {
                 })
                 .map(|_| ())
             }),
+            Box::new(|bindings| {
+                crate::settings::update(|settings| {
+                    settings.midi_learn_bindings = bindings.to_vec();
+                })
+                .map(|_| ())
+            }),
+            stored.midi_learn_bindings.clone(),
         );
-        if let Some(name) = crate::settings::load().midi_input_device {
+        if let Some(name) = stored.midi_input_device {
             state.borrow_mut().connect(ui, &name, false);
         }
         state
@@ -489,6 +868,8 @@ mod enabled {
             let receiver = RefCell::new(Some(receiver));
             let persisted = Rc::new(RefCell::new(None));
             let saved = Rc::clone(&persisted);
+            let saved_learn = Rc::new(RefCell::new(Vec::new()));
+            let learn_saved = Rc::clone(&saved_learn);
             let state = wire_with(
                 &ui,
                 Ports {
@@ -504,6 +885,11 @@ mod enabled {
                     *saved.borrow_mut() = port.map(str::to_owned);
                     Ok(())
                 }),
+                Box::new(move |bindings| {
+                    *learn_saved.borrow_mut() = bindings.to_vec();
+                    Ok(())
+                }),
+                Vec::new(),
             );
 
             ui.invoke_open_midi_input_settings();
@@ -515,6 +901,8 @@ mod enabled {
                 "midi-input-refresh",
                 "midi-input-disable",
                 "midi-input-settings-close",
+                "midi-learn-volume",
+                "midi-learn-pan",
             ] {
                 assert!(registry.get(id).is_some(), "register {id}");
                 assert!(find_by_accessible_id(&ui, id).is_some(), "render {id}");
@@ -579,6 +967,198 @@ mod enabled {
             state.borrow_mut().tick(&ui, &port, &engine);
             assert!(!state.borrow().held[60], "disabling releases held notes");
             assert!(persisted.borrow().is_none());
+        }
+
+        // T-FIX-2012511：MIDI learn 最小绑定面——学习捕获、冲突、未知 CC、
+        // 驱动选中轨音量 / 声相、持久化回调。
+        #[test]
+        fn midi_learn_binds_and_drives_selected_track() {
+            use crate::midi_learn::LearnTarget;
+            use yeban_model::OpOrigin;
+            let _renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let mut project = yeban_model::samples::filled_project();
+            for entry in project.clip_pool.values_mut() {
+                if let ClipContent::Midi { notes } = &mut entry.content {
+                    notes.clear();
+                }
+            }
+            let track = project
+                .tracks
+                .iter()
+                .find(|(_, row)| row.kind == TrackKind::Midi)
+                .map(|(id, _)| *id)
+                .expect("fixture MIDI track");
+            let port = UndoPort::new(
+                UndoSession::open("MIDI Learn fixture", "test", project.clone(), 1)
+                    .expect("fixture project"),
+            );
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+            ui.show().expect("show window");
+            ui.set_selected_track_id(track.to_canonical_string().into());
+
+            let (mut sender, receiver) = yeban_midi_io::input::event_channel(16);
+            let receiver = RefCell::new(Some(receiver));
+            let saved_learn = Rc::new(RefCell::new(Vec::new()));
+            let learn_saved = Rc::clone(&saved_learn);
+            let state = wire_with(
+                &ui,
+                Ports {
+                    list: Box::new(|| Ok(vec!["Fixture Controller".to_owned()])),
+                    open: Box::new(move |name| {
+                        assert_eq!(name, "Fixture Controller");
+                        Ok(Box::new(
+                            receiver.borrow_mut().take().expect("only one open"),
+                        ))
+                    }),
+                },
+                Box::new(|_| Ok(())),
+                Box::new(move |bindings| {
+                    *learn_saved.borrow_mut() = bindings.to_vec();
+                    Ok(())
+                }),
+                Vec::new(),
+            );
+
+            ui.invoke_open_midi_input_settings();
+            assert!(ui.get_midi_input_settings_open());
+            find_by_accessible_id(&ui, "midi-input-port-0")
+                .expect("device row")
+                .invoke_accessible_default_action();
+            assert_eq!(
+                ui.get_midi_input_active_port().as_str(),
+                "Fixture Controller"
+            );
+
+            let engine = RefCell::new(EngineHost::new());
+            engine
+                .borrow_mut()
+                .reload(&project, 0)
+                .expect("load engine");
+            let mut block = vec![0.0; EngineHost::quantum_frames() * 2];
+            engine.borrow_mut().render_into(&mut block, 2, 1);
+
+            let volume_db = || {
+                port.with_project(|project| project.tracks.get(&track).map(|row| row.volume_db))
+                    .flatten()
+                    .expect("fixture track")
+            };
+            let pan = || {
+                port.with_project(|project| project.tracks.get(&track).map(|row| row.pan))
+                    .flatten()
+                    .expect("fixture track")
+            };
+            let initial_volume = volume_db();
+            let initial_pan = pan();
+
+            // 学习捕获：武装音量后第一个 CC 绑定成功并持久化。
+            state
+                .borrow_mut()
+                .learn
+                .arm(&ui, LearnTarget::SelectedTrackVolume);
+            assert_eq!(ui.get_midi_learn_armed(), 0);
+            sender.handle_message(2, &[0xB0, 20, 100]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert_eq!(
+                state.borrow().learn.table.lookup(20),
+                Some(LearnTarget::SelectedTrackVolume)
+            );
+            assert_eq!(saved_learn.borrow().len(), 1, "绑定必须持久化");
+            assert_eq!(saved_learn.borrow()[0].controller, 20);
+            assert_eq!(ui.get_midi_learn_armed(), -1, "绑定成功后解除武装");
+            assert!(
+                ui.get_midi_input_settings_status().contains("已绑定"),
+                "捕获成功要响亮回报：{}",
+                ui.get_midi_input_settings_status()
+            );
+
+            // 驱动：同一 CC 再次到货，驱动选中轨音量。期望值是硬编码的
+            // ADR-0015 D2 映射（40·log10(100/127) ≈ -4.15 dB），不从被测
+            // 函数现算——否则一次映射回归测不出来（阴性对照教训）。
+            sender.handle_message(2, &[0xB0, 20, 100]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert!(
+                (volume_db() - (-4.15)).abs() < 0.01,
+                "CC 20 值 100 应把音量驱动到约 -4.15 dB，实际 {}",
+                volume_db()
+            );
+            assert_ne!(volume_db(), initial_volume);
+            assert_eq!(
+                port.last_commit_origin(),
+                Some(OpOrigin::MidiInput),
+                "驱动提交必须标 MidiInput 来源"
+            );
+
+            // 冲突：同一 CC 武装声相学习，到货后保持原绑定、保持武装。
+            state
+                .borrow_mut()
+                .learn
+                .arm(&ui, LearnTarget::SelectedTrackPan);
+            sender.handle_message(2, &[0xB0, 20, 64]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert_eq!(
+                state.borrow().learn.table.lookup(20),
+                Some(LearnTarget::SelectedTrackVolume),
+                "冲突不得覆盖原绑定"
+            );
+            assert_eq!(
+                state.borrow().learn.armed,
+                Some(LearnTarget::SelectedTrackPan),
+                "冲突后保持武装，可转另一个控制器"
+            );
+            assert!(
+                ui.get_midi_input_settings_status().contains("冲突"),
+                "冲突要响亮回报：{}",
+                ui.get_midi_input_settings_status()
+            );
+
+            // 未知 CC：取消武装后，未绑 CC 只报一次。
+            state.borrow_mut().learn.cancel(&ui);
+            sender.handle_message(2, &[0xB0, 21, 90]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert!(
+                ui.get_midi_input_settings_status().contains("未绑定"),
+                "未知 CC 要响亮回报：{}",
+                ui.get_midi_input_settings_status()
+            );
+            assert_eq!(state.borrow().learn.reported_unknown.len(), 1);
+            sender.handle_message(2, &[0xB0, 21, 91]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert_eq!(
+                state.borrow().learn.reported_unknown.len(),
+                1,
+                "同一未知 CC 每会话只报一次"
+            );
+
+            // 声相：学习 CC 22 到声相，驱动到极右。
+            state
+                .borrow_mut()
+                .learn
+                .arm(&ui, LearnTarget::SelectedTrackPan);
+            sender.handle_message(2, &[0xB0, 22, 64]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert_eq!(
+                state.borrow().learn.table.lookup(22),
+                Some(LearnTarget::SelectedTrackPan)
+            );
+            sender.handle_message(2, &[0xB0, 22, 127]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert!(
+                (pan() - 1.0).abs() < 1e-6,
+                "CC 22 值 127 应把声相驱动到 +1，实际 {}",
+                pan()
+            );
+            assert_ne!(pan(), initial_pan);
+
+            // 删除绑定：删后该 CC 变回未知，不再驱动。
+            let volume_before_delete = volume_db();
+            state.borrow_mut().learn.delete_binding(&ui, 0);
+            assert_eq!(state.borrow().learn.table.lookup(20), None);
+            sender.handle_message(2, &[0xB0, 20, 127]);
+            state.borrow_mut().tick(&ui, &port, &engine);
+            assert_eq!(volume_db(), volume_before_delete, "删除后不再驱动");
         }
     }
 }

@@ -4199,6 +4199,9 @@ impl ElementRegistry {
             ),
             ("midi-input-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-input-disable", ElementKind::Button, "停用 MIDI 输入"),
+            ("midi-learn-title", ElementKind::Text, "MIDI 学习"),
+            ("midi-learn-volume", ElementKind::Button, "学习选中轨音量"),
+            ("midi-learn-pan", ElementKind::Button, "学习选中轨声相"),
             (
                 "midi-input-settings-close",
                 ElementKind::Button,
@@ -7161,6 +7164,8 @@ mod tests {
         ("preset-delete-", ""),
         // MIDI device rows come from the machine, outside the project view.
         ("midi-input-port-", ""),
+        // MIDI learn binding rows come from the machine-local settings file.
+        ("midi-learn-binding-", ""),
         // 左栏预设行的试听 / 选择按钮（`preset-preview-` / `preset-pick-` + preset-id）：
         // 行来自宿主按预设库投影喂入，干净夹具今天 0 行；有预设行后同一模板即实例化，
         // 两键均有 role + accessible-action-default，不是漏登记。

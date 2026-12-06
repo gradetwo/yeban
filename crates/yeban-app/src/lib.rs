@@ -179,6 +179,10 @@ pub mod migrate_groove;
 #[cfg(feature = "midi-input")]
 pub mod midi_live;
 pub mod midi_notes;
+// ⭐ **MIDI learn 最小绑定面**（T-FIX-2012511，缺口 MIO-G04）：CC ⇒ 选中轨
+// 音量 / 声相的绑定表 + 映射 + 持久化形状（纯逻辑，不依赖 midi-input
+// feature，供 `settings.rs` 与 `midi_settings.rs` 共用）。
+pub mod midi_learn;
 pub mod midi_settings;
 pub mod open;
 // ⭐ `[ARCH-REC-001]` 的最后一段：**真设备输入源** ＋ 可注入的工厂缝（任务单 `#88`）。
