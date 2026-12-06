@@ -28,7 +28,7 @@ The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the
 Mix $\to$ Reset Master Fader to 0 dB zeroes the master fader in one step — that is a
 shortcut for the master bus and does not touch any track fader. The left inspector (I) gives a summary of the selected track instead of the mixer's full strip: an SFZ load report, the region and track groups, and a condensed channel view (inserts, EQ thumbnail, pan, fader and meter). It reads the same project state, so the values shown agree with the mixer.
 
-No badge on a channel strip reports automation reading. Each automation lane in the arrangement carries a corner mark instead (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``\texttt{●} Touch'' (or the armed mode). The mark only reports state and changes no parameter. While reading is enabled, the fader position and dB readout come from the automation value at the playhead; while it is off, the readout is still the project's static value.
+No badge on a channel strip reports automation reading. Each automation lane in the arrangement carries a corner mark instead (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``$\bullet$ Touch'' (or the armed mode). The mark only reports state and changes no parameter. While reading is enabled, the fader position and dB readout come from the automation value at the playhead; while it is off, the readout is still the project's static value.
 
 For "tweak while listening" to actually land in the project, check the write mode
 first: it defaults to Off (not recording), and in that state a parameter change
