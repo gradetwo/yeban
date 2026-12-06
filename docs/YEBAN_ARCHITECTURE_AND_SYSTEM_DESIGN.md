@@ -516,7 +516,7 @@ pub struct MidiNote {
   夜半 (Yeban) 摒弃不严谨的"绝对跨架构 100% Bit-Exact"口号，确立分级声学确定性工程契约：
 
   - **L1 级确定性（同平台同编译器位级一致，Bit-Exact）** ：
-    - 条件：相同操作系统与 CPU 架构、锁定 Rust 编译器版本、固定基准指令集（如 `target-cpu=x86-64-v3` 或 Apple Silicon）、统一启用纯 Rust `libm` 数学库、禁用编译器硬件 FMA 融合乘加展开（`-C target-feature=-fma` 或显式严格算子顺序）、固定统一处理块大小（128 采样点）、使用固定种子 PRNG（实际为 `yeban\_dsp::noise::Rng` 的 xorshift32；根 `Cargo.toml:55` 已注明 `rand\_xoshiro` 没有任何成员引用）；
+    - 条件：相同操作系统与 CPU 架构、锁定 Rust 编译器版本、固定基准指令集（如 `target-cpu=x86-64-v3` 或 Apple Silicon）、统一启用纯 Rust `libm` 数学库、禁用编译器硬件 FMA 融合乘加展开（`-C target-feature=-fma` 或显式严格算子顺序）、固定统一处理块大小（128 采样点）、使用固定种子 PRNG（实际为 `yeban_dsp::noise::Rng` 的 xorshift32；根 `Cargo.toml:55` 已注明 `rand_xoshiro` 没有任何成员引用）；
     - 保证：离线母带渲染器与实时录音渲染达成立体声 24-bit / 32-bit Float PCM 样本 **100.000% 位级哈希全同 (Bit-Exact)** ，杜绝任何偶发随机性。
   - **L2 级确定性（跨平台/跨 CPU 架构确定性）** ：
     - 条件：x86_64 与 AArch64 跨架构场景下；
@@ -527,7 +527,7 @@ pub struct MidiNote {
     1. 启用模拟硬件非线性漂移与热噪声模拟算法（Analog Drift / Tape Hiss）；
     2. 使用内部未固定 PRNG 种子的第三方专有 CLAP/VST3 效果器或乐器；
     3. 人性化颤音抖动（Humanize Jitter）在未锁定固定种子的情况。
-    当工程包含上述非确定性源时，系统在工程元数据与 UI 状态栏明示 `DeterminismStatus: DegradedToL2` 或 `NonDeterministic`。
+    当工程包含上述非确定性源时，**未实现**：仓库内无 `DeterminismStatus` / `DegradedToL2` / `NonDeterministic` 的代码实现（全仓检索仅本文一处命中），工程元数据与 UI 状态栏目前不显示该状态；上述三类非确定性源仅作为排除项登记，不触发任何状态显示。
 
 ### 5.2 广播级 RF64 / BW64 自研写入器
 
@@ -574,9 +574,10 @@ pub struct MidiNote {
 
 - **[ARCH-FMT-004] 导出预设只存在于 CLI / MCP 口径**：
   - 导出预设由 `--export-wav` 的三个修饰开关组成：`--loudness-target <lufs>`（$-70$ 到 $0$，偏离超过 $0.5$ LU 响亮失败、不写盘）、`--true-peak-ceiling <dbtp>`（必须 $\le 0$，上限赢时减小增益、不抬响度）、`--mastering-clipper <spec>`（`driveDb` 0--24 / `ceilingDb` $-6$--0 / `kneeDb` 0--6 / `mix` 0--1 / `oversample` 1|2|4|8；必须与 `--loudness-target` 同给，`mix<1` 时可声称的响度受 `reachableIntegratedLufs` 约束）。
-  - **GUI 无导出预设管理器**：界面里的「文件 $	o$ 预制库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
+  - MCP 口径由 `yeban_render_master`（MCP-TOOL-008，`crates/yeban-mcp/src/tools.rs:1649`）承载：同一渲染路径接受 `targetLufs` / `masteringClipper` 参数（缺省均为 `null`，唯一会改增益的是显式 `targetLufs`），响应带 `data.truePeakDbtp` 等实测读数。
+  - **GUI 无导出预设管理器**：界面里的「文件 $\to$ 预制库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
 - **[ARCH-FMT-005] 批量导出是一次性批处理，不是排队任务**：
-  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7596`）。
+  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7606`）。
   - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。
   - 每个输出只写自己的路径，未写的输出必须显式报告，不得静默跳过。
 
