@@ -187,7 +187,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback roll-zoom-step(int, bool);
     callback roll-zoom-reset();
 
-    in-out property <int> roll-tool: 1; // 1: Select, 2: Pencil, 3: Split, 4: Erase
+    in-out property <int> roll-tool: 1; // 1: Select, 2: Pencil, 3: Split, 4: Velocity, 5: Erase
     in-out property <string> roll-snap: "1/16";
     in-out property <bool> show-velocity: true;
     in-out property <int> selected-note-id: 1;

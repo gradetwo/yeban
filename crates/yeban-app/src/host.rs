@@ -39658,6 +39658,10 @@ fn apply_action(
         // 2=设备机架 / 3=设备堆叠，见 `app.slint` 的 `changed console-tab`）。
         // 重复按同一键不再"跳走"，符合 Logic / Live 的习惯。
         //
+        // T-FIX-2006901（审计 150 F-02）：`P` 原先只写 tab 0，下琴台收起时按 P
+        // **屏幕无变化**。现在与 `X` 同款语义：卷帘正显示 ⇒ 收起；否则切 tab 0
+        // 并展开。两个属性各写自己那一层，⛔ 不新造真相源。
+        //
         // T-FIX-2005328（返工真机读数 T-WIN-VAL-20261203-18）：注册表把这一格叫
         // `ToggleMixer`，而旧臂只写 `console_tab = 1` ⇒ 混音台已开着时再按 X
         // **什么都不发生**（幂等落到自己的页），与 "Toggle" 语义不符。
@@ -39674,7 +39678,12 @@ fn apply_action(
             true
         }
         Action::ToggleEditor => {
-            ui.set_console_tab(0);
+            if ui.get_show_lower_dock() && ui.get_console_tab() == 0 {
+                ui.set_show_lower_dock(false);
+            } else {
+                ui.set_console_tab(0);
+                ui.set_show_lower_dock(true);
+            }
             true
         }
         // `Cmd/Ctrl+K`：命令面板的键盘入口（T-FIX-1164 / T-FIX-2002032）。
