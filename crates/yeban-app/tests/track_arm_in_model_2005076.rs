@@ -424,3 +424,121 @@ fn a_recording_lands_on_the_armed_track_not_the_selected_one() {
         "① 通道必须压过②（选中轨）：录音要落在 arm 的那条，而不是刚选中的那条"
     );
 }
+
+// ==================== 判据 ⑤ 非音频轨 Arm 响亮拒绝（T-FIX-2012140） ====================
+//
+// 审计 T-AUDIT-20261206-234 观察三：修前 `toggle_track_arm` 对非音频轨直接
+// `return`，用户点了 MIDI/Aux 轨的 Arm 却得不到任何可见反馈。
+//
+// 修后：非音频轨给可见回执（`report_rejected_with_reason`），不改 armed 状态，
+// 不提交 `SetTrackArmed`（撤销步不前进）；混音条路径乐观翻转的行格翻回模型值。
+//
+// 夹具 `filled_project()` 自带一条 MIDI 轨（lead）、一条音频轨（bass）、一条
+// AuxReturn 轨。主总线不在 `display_track_ids()` 里（project.rs:3523），行号
+// 永远指不到它 ⇒ 不在本判据的行覆盖内；种类门 `kind != Audio` 本身覆盖它。
+
+/// 拒绝回执的判据标记（`report_rejected_with_reason` 的 reason 原样透传）。
+const REJECT_MARKER: &str = "仅音频轨支持录音准备";
+
+fn track_id_of_kind(project: &YebanProjectV1, kind: TrackKind) -> EntityId {
+    project
+        .tracks
+        .values()
+        .find(|track| track.kind == kind)
+        .map(|track| track.id)
+        .unwrap_or_else(|| panic!("夹具必须有一条 {kind:?} 轨"))
+}
+
+#[test]
+fn arming_a_non_audio_track_is_rejected_loudly_and_changes_nothing() {
+    let base = fixture_project();
+    let midi_id = track_id_of_kind(&base, TrackKind::Midi);
+    let aux_id = track_id_of_kind(&base, TrackKind::AuxReturn);
+    let audio_id = track_id_of_kind(&base, TrackKind::Audio);
+    let (_tier1, ui, port) = assemble(base.clone());
+    wire_record(&ui, &port, &base);
+    host::wire_track_arm(&ui);
+    let midi_index = row_index(&base, midi_id);
+    let aux_index = row_index(&base, aux_id);
+    let audio_index = row_index(&base, audio_id);
+
+    assert_eq!(
+        port.project().tracks[&midi_id].armed,
+        None,
+        "前置：MIDI 轨未待录"
+    );
+    assert_eq!(
+        port.project().tracks[&aux_id].armed,
+        None,
+        "前置：Aux 轨未待录"
+    );
+    assert_eq!(port.display().undoable, 0, "前置：无撤销步");
+    assert!(!ui.get_show_floating_toast(), "前置：没有提示条");
+
+    // —— 编排行路径：MIDI 轨点 Arm ⇒ 拒绝有回执、模型与行都不变、无撤销步 ——
+    ui.invoke_track_arm_toggle(midi_index);
+    assert_eq!(
+        port.project().tracks[&midi_id].armed,
+        None,
+        "MIDI 轨点 Arm 不得写模型"
+    );
+    assert!(!row_of(&ui, midi_index).armed, "MIDI 轨行上不得翻红");
+    assert_eq!(
+        port.display().undoable,
+        0,
+        "拒绝不得产生撤销步（没有提交 `SetTrackArmed`）"
+    );
+    let toast = ui.get_toast_message().to_string();
+    assert!(
+        ui.get_show_floating_toast() && toast.contains(REJECT_MARKER),
+        "拒绝必须给可见回执（实测 toast={toast:?}）"
+    );
+
+    // —— Aux 轨同样拒绝 ——
+    ui.invoke_track_arm_toggle(aux_index);
+    assert_eq!(
+        port.project().tracks[&aux_id].armed,
+        None,
+        "Aux 轨点 Arm 不得写模型"
+    );
+    assert!(!row_of(&ui, aux_index).armed, "Aux 轨行上不得翻红");
+    assert_eq!(port.display().undoable, 0, "Aux 拒绝也不得产生撤销步");
+    let toast = ui.get_toast_message().to_string();
+    assert!(
+        toast.contains(REJECT_MARKER),
+        "Aux 拒绝也要给可见回执（实测 toast={toast:?}）"
+    );
+
+    // —— 混音条路径：先乐观翻转行、再进 `toggle_track_arm` ⇒ 行必须被翻回去 ——
+    // （没有翻回代码时这一段就失败：行会停在 armed=true 的假态。）
+    ui.invoke_track_toggle_arm(midi_index + 1);
+    assert!(
+        !row_of(&ui, midi_index).armed,
+        "混音条点 MIDI 轨 Arm 后行必须翻回未待录（不得留假态）"
+    );
+    assert_eq!(
+        port.project().tracks[&midi_id].armed,
+        None,
+        "混音条路径同样不得写模型"
+    );
+    let toast = ui.get_toast_message().to_string();
+    assert!(
+        toast.contains(REJECT_MARKER),
+        "混音条路径的拒绝也要给可见回执（实测 toast={toast:?}）"
+    );
+
+    // —— 对照组：音频轨仍可切换 ——
+    ui.invoke_track_arm_toggle(audio_index);
+    assert_eq!(
+        port.project().tracks[&audio_id].armed,
+        Some(true),
+        "音频轨点 Arm 仍须写进模型"
+    );
+    assert!(row_of(&ui, audio_index).armed, "音频轨行上须翻红");
+    assert_eq!(port.display().undoable, 1, "音频轨切换仍是一步撤销");
+    let toast = ui.get_toast_message().to_string();
+    assert!(
+        toast.contains(ARM_MARKER),
+        "音频轨切换仍须给置位回执（实测 toast={toast:?}）"
+    );
+}

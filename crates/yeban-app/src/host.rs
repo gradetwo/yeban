@@ -15409,8 +15409,11 @@ impl RecordControl {
     ///    而且界面根本不读它（R 键读的是行上的 `armed`），这正是"点击无高亮"的成因。
     /// 2. **必须给回执**：`report_notice` 推「Audio 1 录音就绪」/「Audio 1 已取消录音准备」；
     ///    提交被拒（模型侧前置条件不成立）⇒ `report_rejected` 响亮报错，⛔ 不静默。
-    /// 3. **非音频轨与非法行号一律不动**（种类以工程为准）：落点解析只认音频轨，
-    ///    让 MIDI/Aux/Master 进待录集合只会制造"看着待录、录音却落不下去"的假态。
+    /// 3. **非音频轨响亮拒绝**（T-FIX-2012140，审计 234 观察三）：种类以工程为准；
+    ///    非音频轨不再静默返回 —— 给可见回执（`report_rejected_with_reason`），
+    ///    并把混音条乐观翻转的行格翻回模型值；非法行号仍静默返回（没有可命名的目标）。
+    ///    落点解析只认音频轨，让 MIDI/Aux/Master 进待录集合只会制造"看着待录、
+    ///    录音却落不下去"的假态。
     ///
     /// ## 为什么还留着 `track_arms` 这个缓存
     ///
@@ -15439,6 +15442,17 @@ impl RecordControl {
             return;
         };
         if kind != yeban_model::TrackKind::Audio {
+            // ⭐ T-FIX-2012140：非音频轨不再静默返回 —— 混音条的 Arm 按钮在调用
+            // 本函数之前已经把行上的 `armed` 乐观翻转过（`on_track_toggle_arm`），
+            // 这里先把那一格翻回模型值，再给可见回执；否则界面会显示一条
+            // "看着待录、模型却没待录"的假态。编排行路径（`on_track_arm_toggle`）
+            // 没有乐观翻转，这一步是无操作。⛔ 不改 armed 状态、不提交 `SetTrackArmed`。
+            let rows = ui.get_tracks();
+            if let Some(mut row) = rows.row_data(index) {
+                row.armed = was_armed;
+                rows.set_row_data(index, row);
+            }
+            report_rejected_with_reason(ui, "录音准备", "仅音频轨支持录音准备");
             return;
         }
         if let Some(port) = self.undo.as_ref() {

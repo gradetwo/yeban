@@ -1052,7 +1052,8 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_solo_and_arm_back_into_the_p
     //
     // 5 号轨是音频轨（演示工程里唯一能 arm 的两条轨之一，另一条是 1 号贝斯），
     // 因此它的 `armed` 走 `Op::SetTrackArmed` 的真写路径；MIDI 轨上的 arm 是写路径
-    // 前置拒绝（`toggle_track_arm` 对非音频轨直接返回），不在本判据里。
+    // 前置拒绝（`toggle_track_arm` 对非音频轨给可见回执后返回，T-FIX-2012140），
+    // 不在本判据里。
     assert!(!before_armed_5, "⑤ 起点不录音准备");
     click_element(&mut plane, 341, "track-5-mixer-arm-button");
     assert!(
