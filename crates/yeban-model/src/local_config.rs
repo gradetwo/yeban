@@ -35,7 +35,7 @@
 //!
 //! - **没有** `Serialize` / `Deserialize`（`compile_fail` doc-test 常驻，见该类型文档）；
 //! - `Debug` 输出被打码（[`SecretMaterial`] 的 `Debug` 实现只打印长度）；
-//! - `Drop` 时对缓冲区做**best-effort 清零**（安全代码，无 `unsafe`）。
+//! - `Drop` 时由 `zeroize::Zeroizing<Vec<u8>>` 对堆缓冲清零（安全代码，无 `unsafe`）。
 //!
 //! 真实 OS Keychain 后端已由 T-FIX-2005300 接入（关闭 notes N1）：
 //! `keyring-core` + 各平台原生 store（macOS Keychain / Windows Credential Manager /
@@ -58,6 +58,7 @@ use keyring_core::{Entry as KeyringEntry, Error as KeyringError};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 /// 本机配置目录名（相对用户主目录）。
 pub const LOCAL_CONFIG_DIR_NAME: &str = ".yeban";
@@ -290,7 +291,8 @@ impl<'de> Deserialize<'de> for SecretRef {
 /// ```
 pub struct SecretMaterial {
     /// 密钥字节。除 [`SecretMaterial::expose`] 外没有任何出口。
-    bytes: Vec<u8>,
+    /// `Zeroizing` 在 `Drop` 时调用 `Zeroize::zeroize`，不是 `fill(0)` 的 best-effort。
+    bytes: Zeroizing<Vec<u8>>,
 }
 
 impl SecretMaterial {
@@ -298,7 +300,7 @@ impl SecretMaterial {
     #[must_use]
     pub fn from_bytes(bytes: impl Into<Vec<u8>>) -> Self {
         Self {
-            bytes: bytes.into(),
+            bytes: Zeroizing::new(bytes.into()),
         }
     }
 
@@ -311,7 +313,7 @@ impl SecretMaterial {
     /// 借出密钥字节 —— 名字刻意叫 `expose`：每次调用都应该是一次**审计点**。
     #[must_use]
     pub fn expose(&self) -> &[u8] {
-        &self.bytes
+        self.bytes.as_slice()
     }
 
     /// 密钥长度（字节）。
@@ -331,17 +333,6 @@ impl fmt::Debug for SecretMaterial {
     /// **打码**：`Debug` 是最容易被顺手打进日志 / 断言消息的通道，所以它不能泄密。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "SecretMaterial(<redacted {} bytes>)", self.bytes.len())
-    }
-}
-
-impl Drop for SecretMaterial {
-    /// best-effort 清零（安全代码，无 `unsafe`）：降低密钥在释放后仍留在堆页里的窗口。
-    ///
-    /// 诚实边界：这**不是**密码学意义上的擦除保证（编译器优化、swap、换页都可能留下副本）。
-    /// 真正的保证需要 `zeroize` 之类依赖 —— 那要人类裁决，本线不引入。
-    fn drop(&mut self) {
-        // `slice::fill` 是安全代码里最直接的整段覆写；诚实边界见方法文档。
-        self.bytes.fill(0);
     }
 }
 

@@ -27,6 +27,8 @@ yeban-dsp.workspace = true
 # T-FIX-2005300: OS native keychain backends (`local_config::KeyringSecretStore`).
 # `keyring-core` on all targets; each platform store only links on its own target.
 keyring-core.workspace = true
+# T-FIX-2013522: `SecretMaterial` uses `Zeroizing<Vec<u8>>` for Drop-time zeroization.
+zeroize.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store.workspace = true

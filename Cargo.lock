@@ -7561,6 +7561,7 @@ dependencies = [
  "windows-native-keyring-store",
  "yeban-dsp",
  "zbus-secret-service-keyring-store",
+ "zeroize",
 ]
 
 [[package]]

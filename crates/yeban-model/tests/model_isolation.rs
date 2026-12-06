@@ -1296,44 +1296,53 @@ fn a_shorter_save_leaves_no_stale_tail() {
     LocalMachineConfig::load_from(&path).expect("留下的字节必须还能读回来");
 }
 
-/// `SecretMaterial::drop` 的 best-effort 清零必须还在。
+/// `SecretMaterial` 的 Drop 清零必须由 `zeroize::Zeroizing` 承担，而不是源码里的 `fill(0)`。
 ///
-/// 为什么用源码扫描而不是运行时断言：清零的观察面是"释放后的堆页"，而本 crate
-/// `forbid(unsafe_code)`，安全代码读不到已释放内存 ⇒ 没有运行时判据。既有的
-/// `secret_material_never_reaches_disk` 只钉住**不落盘**，`Debug` 打码由另一条
-/// 判据钉住。实测：删掉 `Drop` 里的 `self.bytes.fill(0);` 时全仓判据保持全绿。
+/// 为什么还需要运行时判据：`Zeroizing<T>` 的 Drop 保证是外部 crate 的行为，单靠源码
+/// 字符串扫描只能证明"用了它"，不能证明它真的调用 `Zeroize::zeroize`。这里用一个
+/// 计数探针 `Spy` 包进 `Zeroizing`，作用域结束时必须观察到 `zeroize()` 被调用。
 ///
-/// 扫描器自身有牙：同一手法（`include_str!` + 定点取块）在
-/// `session_state_has_no_serde_surface` 里已有正/负对照的先例。
+/// 为什么不能直接对 `SecretMaterial` 做运行时读堆：清零的观察面是"释放后的堆页"，
+/// 本 crate `forbid(unsafe_code)`，安全代码读不到已释放内存。因此用
+/// "字段类型扫描 + `Zeroizing` 行为探针" 两条合起来钉住 Drop 语义；
+/// `secret_material_never_reaches_disk` 继续钉住不落盘，`Debug` 打码由另一条判据钉住。
 #[test]
 fn secret_material_is_wiped_on_drop() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     const LOCAL_SRC: &str = include_str!("../src/local_config.rs");
 
-    /// 从源码里取出 `impl Drop for SecretMaterial` 的函数体文本。
-    fn drop_body(source: &str) -> String {
-        let start = source
-            .find("impl Drop for SecretMaterial")
-            .expect("SecretMaterial 必须实现 Drop");
-        let end = source[start..].find("\n}").expect("Drop 实现必须有结尾") + start;
-        source[start..end].to_owned()
-    }
+    assert!(
+        LOCAL_SRC.contains("use zeroize::Zeroizing;"),
+        "SecretMaterial 必须引入 zeroize::Zeroizing"
+    );
+    assert!(
+        LOCAL_SRC.contains("bytes: Zeroizing<Vec<u8>>"),
+        "SecretMaterial.bytes 必须改为 Zeroizing<Vec<u8>>"
+    );
+    assert!(
+        !LOCAL_SRC.contains("impl Drop for SecretMaterial"),
+        "不得保留手写 Drop（清零由 Zeroizing 负责）"
+    );
+    assert!(
+        !LOCAL_SRC.contains("self.bytes.fill(0);"),
+        "不得回退到 best-effort fill(0)"
+    );
 
-    let body = drop_body(LOCAL_SRC);
+    // `Zeroizing<T>` 的 Drop 必须真的调用 `Zeroize::zeroize`。
+    static ZEROIZED: AtomicBool = AtomicBool::new(false);
+    struct Spy;
+    impl zeroize::Zeroize for Spy {
+        fn zeroize(&mut self) {
+            ZEROIZED.store(true, Ordering::SeqCst);
+        }
+    }
+    {
+        let _spy = zeroize::Zeroizing::new(Spy);
+    }
     assert!(
-        body.contains("fn drop(&mut self)"),
-        "取到的块不是 Drop 实现体: {body}"
-    );
-    assert!(
-        body.contains("self.bytes.fill(0);"),
-        "SecretMaterial::drop 的 best-effort 清零不见了: {body}"
-    );
-    // 扫描器自身有牙：同一手法在"清零被删掉"的合成输入上必须给出不同的结论
-    // （否则本判据可能只是在扫描器恒真上通过）。
-    let withered = LOCAL_SRC.replace("self.bytes.fill(0);", "");
-    assert_ne!(withered, LOCAL_SRC, "合成输入必须真的被改动过");
-    assert!(
-        !drop_body(&withered).contains("self.bytes.fill(0);"),
-        "扫描器对'清零被删掉'的输入必须报否"
+        ZEROIZED.load(Ordering::SeqCst),
+        "Zeroizing::drop 没有调用 Zeroize::zeroize"
     );
 }
 
@@ -1957,14 +1966,20 @@ fn crate_keeps_forbid_unsafe_and_zero_gui_deps() {
     assert!(MANIFEST.contains("serde"));
     assert!(MANIFEST.contains("[dependencies]"));
     // T-FIX-2005300：人类裁决已下——OS 原生密钥链后端由本单接入（notes N1 关闭）。
-    // 清单里**只许**出现裁决过的 keyring 族依赖；`zeroize`（N2，密码学擦除）与
-    // 直接引 `security-framework`、以及 `keyring` 门面 crate 仍未裁决，继续禁。
-    for forbidden in ["security-framework", "zeroize", "keyring.workspace"] {
+    // T-FIX-2013522：N2（`zeroize` 密码学擦除）已由管理侧裁决，本单引入并替换
+    // `SecretMaterial` 的 best-effort `fill(0)`；`security-framework` 与 `keyring`
+    // 门面 crate 仍未裁决，继续禁。
+    for forbidden in ["security-framework", "keyring.workspace"] {
         assert!(
             !MANIFEST.contains(forbidden),
-            "本机配置层不得引入 `{forbidden}`（仍需人类裁决）"
+            "本机配置层不得引入 `{forbidden}`（仍未裁决）"
         );
     }
+    // 对照：裁决过的 `zeroize` 必须在场（否则"没命中"是空转）。
+    assert!(
+        MANIFEST.contains("zeroize"),
+        "T-FIX-2013522 裁决的 zeroize 依赖必须在清单里"
+    );
     // 对照：裁决过的 keyring 族依赖必须在场（否则"没命中"是空转）。
     for keychain in [
         "keyring-core",
