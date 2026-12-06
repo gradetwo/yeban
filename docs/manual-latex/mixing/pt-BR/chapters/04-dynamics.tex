@@ -96,8 +96,7 @@ material que apenas cruza o limiar, não deixá-lo mais alto.
 
 \section{Onde o compressor realmente fica no Yeban}
 
-Clique em "Inserir Compressor" no rack de dispositivos para adicionar o
-compressor embutido de joelho suave à faixa atual. A leitura do compressor
+Não há botão "Inserir Compressor" no rack de dispositivos. Adicione o compressor embutido de joelho suave à faixa atual pelo menu Faixa ("Inserir compressor na faixa atual"), pelo painel esquerdo ("+ Inserir compressor") ou por um slot de efeito ("Slot de efeito • Inserir compressor"). A leitura do compressor
 no rack mostra limiar, taxa e GR; o botão ao lado alterna a taxa:
 \textbf{2:1 → 4:1 → 8:1 → 20:1}. Se a taxa atual não estiver nessa lista,
 o próximo clique começa em 2:1.
@@ -109,7 +108,7 @@ o próximo clique começa em 2:1.
 \hline
 Elemento da interface & Comportamento real & Limite \\
 \hline
-"Inserir Compressor" & Insere o grupo de dinâmica com os padrões do contrato & Várias unidades podem ser inseridas em uma faixa \\
+"Inserir compressor na faixa atual" (menu Faixa) & Insere o grupo de dinâmica com os padrões do contrato & Várias unidades podem ser inseridas em uma faixa \\
 Leitura do compressor & Mostra limiar/taxa do primeiro dispositivo com \texttt{ratio} & Recorre a valores de espaço reservado quando nenhum é encontrado \\
 Botão de ciclo de taxa & Muda apenas o \texttt{ratio} daquele dispositivo & Apenas os quatro valores 2/4/8/20 \\
 Leitura de GR & Sempre mostra 0.0 dB & Não é um medidor de redução de ganho ao vivo \\
@@ -129,6 +128,12 @@ compressão acontece pelo ouvido, pelos medidores e pela dinâmica geral;
 não trate a curva como um medidor ao vivo.
 
 \screenshot{device-rack-compressor}{A faixa atual tem um Compressor inserido; o rack de dispositivos mostra a leitura do compressor e o botão de ciclo de Taxa, com a curva do compressor visível.}
+
+\section{Sidechain: deixando outra faixa controlar o compressor}
+
+Normalmente, o compressor escuta a faixa em que está inserido. Com sidechain, seu detector escuta outra faixa: a redução de ganho continua se aplicando ao sinal próprio da faixa destino, mas o momento em que o ganho se move segue a faixa chave. O áudio chave nunca entra na mixagem da faixa destino.
+
+Escolha a chave no rack de dispositivos: a linha "Fonte de sidechain: nenhuma (clique para trocar)" avança para a próxima faixa elegível a cada clique. O mesmo vínculo pode ser feito com MCP \texttt{connectRouting} usando o tipo de aresta \texttt{Sidechain}. A chave precisa ser uma faixa: buses e o bus mestre não podem ser fontes de chave, e o bus mestre não pode receber sidechain. A versão 1 permite uma chave por destino. A chave é retirada da saída renderizada da faixa fonte, depois de sua cadeia de inserção (pós-fader para faixas); quando o compressor destino está desligado, a chave é ignorada.
 
 \section{Estado do limitador, do gate e do expansor}
 

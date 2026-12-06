@@ -72,7 +72,7 @@ La formule à flexion molle se superpose quadratiquement à l'intérieur de $W/2
 
 \section{Où le compresseur vit réellement dans Yeban}
 
-Cliquez sur "Insert Compresseur" dans le support de l'appareil pour ajouter le compresseur à genou souple intégré à la piste actuelle. La lecture du compresseur du rack montre le seuil, le rapport et le GR; le bouton à côté de celui-ci fait cycler le rapport: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Si le ratio actuel n'est pas dans cette liste, le clic suivant commence à 2:1.
+Il n'y a pas de bouton « Insérer un compresseur » dans le rack. Ajoutez le compresseur à genou souple intégré à la piste actuelle depuis le menu Piste (« Insérer un compresseur sur la piste actuelle »), depuis le panneau gauche (« + Insérer un compresseur ») ou depuis un slot d'effet (« Slot d'effet • Insérer un compresseur »). La lecture du compresseur du rack montre le seuil, le rapport et le GR; le bouton à côté de celui-ci fait cycler le rapport: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Si le ratio actuel n'est pas dans cette liste, le clic suivant commence à 2:1.
 
 \begin{table}[htbp]
 \centering
@@ -81,7 +81,7 @@ Cliquez sur "Insert Compresseur" dans le support de l'appareil pour ajouter le c
 \hline
 UI element & Actual behavior & Boundary \\
 \hline
-"Insert Compressor" & Inserts the dynamics group with contract defaults & Multiple units can be inserted on one track \\
+"Insérer un compresseur sur la piste actuelle" (menu Piste) & Inserts the dynamics group with contract defaults & Multiple units can be inserted on one track \\
 Compressor readout & Shows threshold/ratio of the first device with \texttt{ratio} & Falls back to placeholder values when none is found \\
 Ratio cycle button & Changes only that device's \texttt{ratio} & Only the four values 2/4/8/20 \\
 GR readout & Always shows 0.0 dB & Not a live gain-reduction meter \\
@@ -96,6 +96,12 @@ Threshold/\allowbreak knee/\allowbreak detector/\allowbreak attack/\allowbreak r
 Les deux erreurs les plus faciles sont "GR 0.0 dB" et la "courbe mesurée". La chaîne GR est fixée par la projection et ne signifie pas qu'il n'y a pas de réduction; la courbe utilise la formule de knee dure $y=T+(x-T)/R$, tandis que l'appareil exécute la formule de knee souple en trois parties. Juger si la compression se produit par l'oreille, les compteurs et la dynamique globale; ne pas traiter la courbe comme un compteur vivant.
 
 \screenshot{device-rack-compressor}{La piste actuelle est dotée d'un compresseur inséré; le rack de l'appareil affiche la lecture du compresseur et le bouton de cycle Ratio, avec la courbe du compresseur visible.}
+
+\section{Sidechain : laisser une autre piste piloter le compresseur}
+
+Normalement, le compresseur écoute la piste sur laquelle il est inséré. Avec le sidechain, son détecteur écoute une autre piste : la réduction de gain s'applique toujours au signal propre de la piste de destination, mais le moment où le gain bouge suit la piste clé. L'audio clé n'entre jamais dans le mix de la piste de destination.
+
+Choisissez la clé dans le rack : la ligne « Source sidechain : aucune (cliquer pour changer) » passe à la piste éligible suivante à chaque clic. Le même lien peut être créé avec MCP \texttt{connectRouting} en utilisant le type d'arête \texttt{Sidechain}. La clé doit être une piste : les bus et le bus master ne peuvent pas être des sources de clé, et le bus master lui-même ne peut pas être sidechainé. La version 1 autorise une clé par destination. La clé est prélevée sur la sortie rendue de la piste source, après sa chaîne d'inserts (post-fader pour les pistes) ; quand le compresseur de destination est éteint, la clé est ignorée.
 
 \section{Situation du limiteur, de la porte et de l'extenseur}
 
@@ -118,7 +124,7 @@ La compression ne se résume pas à « combien compresser ». Avec les mêmes pa
 \midrule
 Un seul compresseur en série & Peu de réglages, comportement prévisible ; convient pour stabiliser d'abord la dynamique globale. & Risque d'aplatir transitoires et détails ensemble ; effet de pompage marqué en cas de forte compression. & Courant pour le contrôle de base des voix et des pistes rythmiques ; fondé sur la pratique établie de la compression en série comme contrôleur principal. & Insérer un Compressor sur la piste actuelle, en ne touchant d'abord que le seuil et le ratio. \\
 Plusieurs compresseurs en série & Chaque appareil n'en fait qu'un peu, l'ensemble est plus lisse ; pics et parties soutenues peuvent être traités séparément. & Les paramètres s'influencent mutuellement, diagnostic difficile ; une chaîne trop longue accumule latence et coloration. & Courant pour les bus et le mastering : plusieurs compressions légères en cascade plutôt qu'une seule forte ; fondé sur le contrôle dynamique progressif du traitement de bus. & Insérer plusieurs Compressor sur la même piste, chacun ne prenant en charge qu'un seul objectif. \\
-Compression parallèle & Préserve transitoires et détails tout en ajoutant de la densité à l'ensemble ; convient aux voix et aux batteries. & Nécessite de dupliquer la piste ou d'utiliser un retour auxiliaire pour le mélange dry/wet ; phase, niveau et latence à vérifier. & Courante dans le traitement des voix et des batteries en pop moderne et en rock ; fondée sur la pratique établie de la compression parallèle. & Dupliquer la piste ou passer par un retour auxiliaire pour le mélange dry/wet ; il n'existe pas de bouton dédié à la compression parallèle. \\
+Compression parallèle & Préserve transitoires et détails tout en ajoutant de la densité à l'ensemble ; convient aux voix et aux batteries. & Nécessite un retour auxiliaire pour le mélange dry/wet ; phase, niveau et latence à vérifier. & Courante dans le traitement des voix et des batteries en pop moderne et en rock ; fondée sur la pratique établie de la compression parallèle. & Passer par un retour auxiliaire pour le mélange dry/wet ; il n'existe pas de bouton dédié à la compression parallèle, ni de commande de duplication de piste. \\
 \bottomrule
 \end{tabular}
 \caption{Compression en série et compression parallèle}

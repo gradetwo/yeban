@@ -72,7 +72,7 @@ The soft-knee formula interpolates quadratically within $W/2$ above and below th
 
 \section{Where the compressor actually lives in Yeban}
 
-Click "Insert Compressor" in the device rack to add the built-in soft-knee compressor to the current track. The rack's compressor readout shows threshold, ratio, and GR; the button beside it cycles the ratio: \textbf{2:1 → 4:1 → 8:1 → 20:1}. If the current ratio is not in that list, the next click starts at 2:1.
+There is no "Insert Compressor" button in the device rack. Add the built-in soft-knee compressor to the current track from the Track menu ("Insert Compressor on Current Track"), from the left panel ("+ Insert Compressor"), or from an effect slot ("Effect Slot • Insert Compressor"). The rack's compressor readout shows threshold, ratio, and GR; the button beside it cycles the ratio: \textbf{2:1 → 4:1 → 8:1 → 20:1}. If the current ratio is not in that list, the next click starts at 2:1.
 
 \begin{table}[htbp]
 \centering
@@ -81,7 +81,7 @@ Click "Insert Compressor" in the device rack to add the built-in soft-knee compr
 \hline
 UI element & Actual behavior & Boundary \\
 \hline
-"Insert Compressor" & Inserts the dynamics group with contract defaults & Multiple units can be inserted on one track \\
+"Insert Compressor on Current Track" (Track menu) & Inserts the dynamics group with contract defaults & Multiple units can be inserted on one track \\
 Compressor readout & Shows threshold/ratio of the first device with \texttt{ratio} & Falls back to placeholder values when none is found \\
 Ratio cycle button & Changes only that device's \texttt{ratio} & Only the four values 2/4/8/20 \\
 GR readout & Always shows 0.0 dB & Not a live gain-reduction meter \\
@@ -96,6 +96,12 @@ Threshold/\allowbreak knee/\allowbreak detector/\allowbreak attack/\allowbreak r
 The two easiest misreads are "GR 0.0 dB" and the "measured curve". The GR string is fixed by the projection and does not mean there is no reduction; the curve uses the hard-knee formula $y=T+(x-T)/R$, while the device runs the three-part soft-knee formula. Judge whether compression happens by ear, meters, and the overall dynamics; do not treat the curve as a live meter.
 
 \screenshot{device-rack-compressor}{The current track has a Compressor inserted; the device rack shows the compressor readout and Ratio cycle button, with the compressor curve visible.}
+
+\section{Sidechain: letting another track drive the compressor}
+
+A compressor normally listens to the track it sits on. With sidechain, its detector listens to a different track instead: the gain reduction still applies to the destination track's own signal, but when that gain moves follows the key track. The key audio never enters the destination's mix.
+
+Choose the key in the device rack: the "Sidechain Key: None (Click to Switch)" row cycles through the eligible tracks each time you click it. The same link can be made with MCP \texttt{connectRouting} using edge kind \texttt{Sidechain}. The key must be a track: buses and the master bus cannot be key sources, and the master bus itself cannot be sidechained. Version 1 allows one key per destination. The key is tapped from the source track's rendered output, after its insert chain (post-fader for tracks); when the destination compressor is off, the key is ignored.
 
 \section{Status of limiter, gate, and expander}
 
@@ -118,7 +124,7 @@ Compression is not only “how much”. With the same settings, serial and paral
 \midrule
 Single serial compressor & Few settings, predictable behaviour; good for stabilising overall dynamics first. & Can flatten transients and detail; heavy settings pump. & Common for basic vocal and rhythm control; basis is serial compression as the standard primary controller. & One Compressor on the track; start with threshold and ratio only. \\
 Multiple serial stages & Each stage does a little; the sum is smoother, and peaks and sustain can be handled separately. & Parameters interact and are harder to debug; a long chain accumulates latency and colour. & Common on buses and masters: several gentle stages instead of one heavy stage; basis is progressive bus dynamics. & Multiple Compressors on one track; give each stage one job. \\
-Parallel compression & Keeps transients and detail while adding density; useful on vocals and drums. & Needs a duplicated track or auxiliary return for the dry/wet blend; check phase, level and latency. & Common in modern pop and rock vocal/drum processing; basis is standard parallel-compression practice. & Duplicate a track or use an auxiliary return for the blend; there is no dedicated parallel-compression button. \\
+Parallel compression & Keeps transients and detail while adding density; useful on vocals and drums. & Needs an auxiliary return for the dry/wet blend; check phase, level and latency. & Common in modern pop and rock vocal/drum processing; basis is standard parallel-compression practice. & Send to an auxiliary return for the blend; there is no dedicated parallel-compression button and no duplicate-track command. \\
 \bottomrule
 \end{tabular}
 \caption{Serial and parallel compression}

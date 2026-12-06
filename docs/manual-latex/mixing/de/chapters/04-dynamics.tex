@@ -72,7 +72,7 @@ Die Soft-Knee-Formel interpoliert quadratisch innerhalb von $W/2$ oberhalb und u
 
 \section{Wo der Kompressor in Yeban tatsächlich sitzt}
 
-Klicken Sie im Geräterack auf „Kompressor einfügen“, um den eingebauten Soft-Knee-Kompressor auf die aktuelle Spur zu legen. Die Kompressor-Anzeige im Rack zeigt Threshold, Ratio und GR; die Schaltfläche daneben schaltet das Ratio weiter: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Steht das aktuelle Ratio nicht in dieser Liste, beginnt der nächste Klick bei 2:1.
+Im Geräterack gibt es keine Schaltfläche „Kompressor einfügen“. Legen Sie den eingebauten Soft-Knee-Kompressor über das Spur-Menü („Kompressor auf der aktuellen Spur einfügen“), über die linke Leiste („+ Kompressor einfügen“) oder über einen Effektslot („Effektslot • Kompressor einfügen“) auf die aktuelle Spur. Die Kompressor-Anzeige im Rack zeigt Threshold, Ratio und GR; die Schaltfläche daneben schaltet das Ratio weiter: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Steht das aktuelle Ratio nicht in dieser Liste, beginnt der nächste Klick bei 2:1.
 
 \begin{table}[htbp]
 \centering
@@ -81,7 +81,7 @@ Klicken Sie im Geräterack auf „Kompressor einfügen“, um den eingebauten So
 \hline
 UI-Element & Tatsächliches Verhalten & Grenze \\
 \hline
-„Kompressor einfügen“ & Fügt die Dynamikgruppe mit den Vertragsstandards ein & Mehrere Einheiten können auf einer Spur liegen \\
+„Kompressor auf der aktuellen Spur einfügen“ (Spur-Menü) & Fügt die Dynamikgruppe mit den Vertragsstandards ein & Mehrere Einheiten können auf einer Spur liegen \\
 Kompressor-Anzeige & Zeigt Threshold/Ratio des ersten Geräts mit \texttt{ratio} & Fällt auf Platzhalterwerte zurück, wenn keines gefunden wird \\
 Ratio-Schaltfläche & Ändert nur das \texttt{ratio} dieses Geräts & Nur die vier Werte 2/4/8/20 \\
 GR-Anzeige & Zeigt immer 0,0 dB & Kein Live-Meter für Gain Reduction \\
@@ -96,6 +96,12 @@ Knöpfe für Threshold, Knee, Detektor, Attack, Release, Makeup & Der Vertrag ke
 Die zwei häufigsten Fehldeutungen sind „GR 0,0 dB“ und die „gemessene Kurve“. Die GR-Zeichenkette ist durch die Projektion fest vorgegeben und bedeutet nicht, dass keine Reduktion stattfindet; die Kurve nutzt die Hard-Knee-Formel $y=T+(x-T)/R$, während das Gerät die dreiteilige Soft-Knee-Formel rechnet. Ob komprimiert wird, beurteilt man mit Ohr, Metern und der Gesamtdynamik; die Kurve ist kein Live-Meter.
 
 \screenshot{device-rack-compressor}{Auf der aktuellen Spur ist ein Kompressor eingefügt; das Geräterack zeigt Kompressor-Anzeige und Ratio-Schaltfläche, die Kompressor-Kurve ist sichtbar.}
+
+\section{Sidechain: Eine andere Spur steuert den Kompressor}
+
+Normalerweise hört der Kompressor auf die Spur, auf der er sitzt. Mit Sidechain hört sein Detektor stattdessen auf eine andere Spur: Die Gain-Reduktion wirkt weiterhin auf das eigene Signal der Zielspur, aber wann sich die Verstärkung bewegt, folgt der Key-Spur. Das Key-Audio gelangt nie in den Mix der Zielspur.
+
+Wählen Sie den Key im Geräterack: Die Zeile „Sidechain-Quelle: Keine (Klicken zum Wechseln)“ schaltet bei jedem Klick zur nächsten geeigneten Spur weiter. Dieselbe Verbindung lässt sich mit MCP \texttt{connectRouting} und Kantentyp \texttt{Sidechain} herstellen. Der Key muss eine Spur sein: Busse und der Master-Bus können keine Key-Quellen sein, und der Master-Bus selbst kann kein Sidechain-Ziel sein. Version 1 erlaubt einen Key pro Ziel. Der Key wird aus dem gerenderten Ausgangssignal der Quellspur abgegriffen, nach ihrer Insert-Kette (für Spuren post-Fader); wenn der Ziel-Kompressor ausgeschaltet ist, wird der Key ignoriert.
 
 \section{Stand von Limiter, Gate und Expander}
 

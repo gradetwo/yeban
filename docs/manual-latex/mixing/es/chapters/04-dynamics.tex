@@ -72,7 +72,7 @@ La fórmula de rodilla suave interpola cuadráticamente dentro de $W/2$ por enci
 
 \section{Dónde vive realmente el compresor en Yeban}
 
-Haz clic en «Insertar compresor» en el rack de dispositivos para añadir el compresor integrado de rodilla suave a la pista actual. La lectura del compresor en el rack muestra el umbral, la relación y la GR; el botón que hay al lado recorre la relación: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Si la relación actual no está en esa lista, el siguiente clic empieza en 2:1.
+No hay ningún botón «Insertar compresor» en el rack de dispositivos. Añade el compresor integrado de rodilla suave a la pista actual desde el menú Pista («Insertar compresor en la pista actual»), desde el panel izquierdo («+ Insertar compresor») o desde un slot de efecto («Slot de efecto • Insertar compresor»). La lectura del compresor en el rack muestra el umbral, la relación y la GR; el botón que hay al lado recorre la relación: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Si la relación actual no está en esa lista, el siguiente clic empieza en 2:1.
 
 \begin{table}[htbp]
 \centering
@@ -81,7 +81,7 @@ Haz clic en «Insertar compresor» en el rack de dispositivos para añadir el co
 \hline
 Elemento de la interfaz & Comportamiento real & Límite \\
 \hline
-«Insertar compresor» & Inserta el grupo de dinámica con los valores predeterminados del contrato & Se pueden insertar varias unidades en una pista \\
+«Insertar compresor en la pista actual» (menú Pista) & Inserta el grupo de dinámica con los valores predeterminados del contrato & Se pueden insertar varias unidades en una pista \\
 Lectura del compresor & Muestra el umbral/la relación del primer dispositivo con \texttt{ratio} & Recurre a valores de marcador cuando no se encuentra ninguno \\
 Botón de ciclo de relación & Cambia solo la \texttt{ratio} de ese dispositivo & Solo los cuatro valores 2/4/8/20 \\
 Lectura de GR & Siempre muestra 0,0 dB & No es un medidor de reducción de ganancia en vivo \\
@@ -96,6 +96,12 @@ Mandos de umbral/\allowbreak rodilla/\allowbreak detector/\allowbreak ataque/\al
 Las dos lecturas erróneas más fáciles son «GR 0,0 dB» y la «curva medida». La cadena de GR está fijada por la proyección y no significa que no haya reducción; la curva usa la fórmula de rodilla dura $y=T+(x-T)/R$, mientras que el dispositivo ejecuta la fórmula de rodilla suave de tres partes. Juzga si la compresión ocurre por el oído, los medidores y la dinámica general; no trates la curva como un medidor en vivo.
 
 \screenshot{device-rack-compressor}{La pista actual tiene un compresor insertado; el rack de dispositivos muestra la lectura del compresor y el botón de ciclo de relación, con la curva del compresor visible.}
+
+\section{Sidechain: que otra pista controle el compresor}
+
+Normalmente, el compresor escucha la pista en la que está insertado. Con sidechain, su detector escucha otra pista: la reducción de ganancia sigue aplicándose a la señal propia de la pista destino, pero el momento en que se mueve la ganancia sigue a la pista clave. El audio clave nunca entra en la mezcla de la pista destino.
+
+Elige la clave en el rack de dispositivos: la fila «Fuente de sidechain: ninguna (clic para cambiar)» avanza a la siguiente pista elegible con cada clic. El mismo enlace puede hacerse con MCP \texttt{connectRouting} usando el tipo de arista \texttt{Sidechain}. La clave debe ser una pista: los buses y el bus maestro no pueden ser fuentes de clave, y el bus maestro no puede recibir sidechain. La versión 1 permite una clave por destino. La clave se toma de la salida renderizada de la pista fuente, después de su cadena de inserción (post-fader para pistas); cuando el compresor destino está apagado, la clave se ignora.
 
 \section{Estado del limitador, la puerta y el expansor}
 
