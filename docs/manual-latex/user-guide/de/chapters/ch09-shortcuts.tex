@@ -84,6 +84,7 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll i
   \item[P / F7] Piano-Rolle (P wechselt nur den Tab; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole; D / F9 Geräte-Rack (D öffnet die Konsole und wechselt zum Rack; F9 wechselt nur den Tab); F3 Konsole-Geräte-Stapel.
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
   \item[F4] Rechte Monitoring-Konsole (Control Room) ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
+  \item[T] Schwebende Funktionshinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
   \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
@@ -104,7 +105,7 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
   \item \texttt{]} Blindabhörung des KI-Vorschlagszweigs
 \end{description}
 
-Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.01); während des Aufnahme-Count-ins zeigt er weiterhin Takt.Schlag.Tick-Zahlen; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock).
+Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins zeigt er weiterhin Takt.Schlag.Tick-Zahlen, die verbleibende Vorzählzeit erscheint separat in Sekunden (eine Nachkommastelle); diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
 \subsection{Häufige Tasten (37)}
@@ -187,7 +188,7 @@ Bei Texteingabe ohne IME-Komposition löst Cmd/Ctrl+Shift+S weiterhin „Speiche
 
 \subsection{Metronom-Lautstärke und Count-in-Stufen}
 
-Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan.
+Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:473}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan.
 
 Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
 
