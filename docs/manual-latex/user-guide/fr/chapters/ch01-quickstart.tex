@@ -198,7 +198,7 @@ en cours d'écriture ne peut pas laisser un fichier à moitié écrit.
 
 L'exportation du mix complet en WAV se fait depuis l'entrée d'exportation du menu
 Fichier. L'exportation par stems restitue chaque piste capable de produire un signal (pistes de nœud source, plus pistes bus/groupe (les bus AuxReturn sont exclus par défaut et n’apparaissent que dans la liste des ignorés ; passez includeBuses: true pour les exporter) de contenu atteignant le bus principal) dans un WAV
-32 bits flottant, dans un répertoire de sortie fixe, et produit un index
+32 bits flottant (l'interface graphique ouvre d'abord un sélecteur de dossier ; le répertoire de sortie fixe ne sert que d'emplacement initial du sélecteur et de repli en mode sans tête), et produit un index
 \texttt{stems-manifest.json} ainsi qu'un reçu d'exportation. Le bus principal, les pistes vides et les pistes sans chemin ne produisent aucun fichier, mais sont nommés dans la liste des éléments ignorés (\texttt{skippedTracks}) — ce n'est pas une piste perdue.
 
 \screenshot{ch01-export-dialog}{La boîte de dialogue d'exportation et le reçu / la notification toast qui suit l'exportation}
