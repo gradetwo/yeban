@@ -6,7 +6,7 @@
 - **所有者目录**：`crates/yeban-engine/**`（本台账是唯一新增的文档文件）
 - **落地范围**：新增 `crates/yeban-engine/src/level.rs`；改写 `src/meter.rs` 的生产/消费侧；
   改写 `src/rt.rs` 的 `render_block`；新增 `crates/yeban-engine/tests/meter_rt_contract.rs`
-- **规范来源**：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` 的 `ARCH-UI-002`（第 188 行原文）、
+- **规范来源**：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` 的 `ARCH-UI-002`、
   `ARCH-RT-001`、`ARCH-DET-001/002`、`ARCH-TOP-002`；
   `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` 的 `ROAD-M2-007`、`ROAD-M2-008`；
   `MUST-GATE-001`（实时回调零分配）
@@ -27,7 +27,9 @@
 
 1. **真实口径**：峰值、峰值保持（20 dB/s 指数释放）、块 RMS、平滑 RMS（τ=300 ms 一阶低通）、
    dBFS 换算、`NaN`/`±∞` 钳位全部实现在零依赖的 `src/level.rs`，每节点状态由
-   `meter::MeterBank` 在实时线程上以定长数组持有；
+   `meter::MeterBank` 在实时线程上以定长数组持有；（2026-12-06 订正：实现已随 MN1
+   上移至 `yeban_dsp::meter`，`src/level.rs` 现为纯 `pub use` 再导出；口径本身未变，
+   见 §1 与文末 MN1 追加节。）
 2. **真的逐轨 + 母线**：每轨先在 `track_scratch`（复用的 `[f32; 128]`）里渲染，测**单声道、
    声相之前**的电平，再汇入立体声母线块；母线单独测**立体声联动**电平；
 3. **口径修正**：主总线本身也是 `TrackV3`、通常就在 `tracks()` 里。旧代码会把母线
@@ -59,15 +61,22 @@
   `NaN` 钳位、母线立体声联动、每量子一次批量发布），而"喂进去的信号"目前是占位静音。
   正弦/单调/`NaN` 三类判据打在 `level.rs` 与 `MeterBank::measure` 上 ——
   后者就是 `render_block` 每轨调用的**同一个函数**（不是另写一份"测试专用"实现）。
+  （2026-12-06 订正："喂进去的信号目前是占位静音"已失效——`line/engine-sound` 已把
+  `render_block` 换成真实合成，见文末第 7 轮追加节；只有无音符的工程仍是静音。
+  判据本身仍打在同一函数上。）
 - 母线汇流 `sum_into_bus` 目前是**等增益写两声道**（mono → L/R 各 +x），
   **不是**声相定律。真正的等功率声相、发送/辅助汇流、PDC 对齐属于混音台切片。
+  （2026-12-06 订正：本条已失效——现行 rt 路径已有等功率声相（`rt.rs:1580`
+  `blend_equal_power`）、发送（`armed_sends`）、mute/solo 折入增益（`rt.rs:4378`）
+  与 PDC 对齐（`PDC_SLOTS = 64` 延迟线）；见 §7 第 4 条订正。）
 
 ---
 
 ## 1. 电平口径（判据要钉住的就是这张表）
 
-全部实现在 `crates/yeban-engine/src/level.rs`（**零依赖**：不引用 cpal/rtrb/yeban-model，
-也不引用本 crate 其它模块 ⇒ 可用 `rustc --test` 单独跑，见 §5.1）。
+口径实现现住在 `yeban_dsp::meter`（MN1 已关闭，见文末追加节）；
+`crates/yeban-engine/src/level.rs` 现为纯 `pub use` 再导出，不再是零依赖单文件实现，
+`rustc --test` 单独跑该文件的做法随之上移前已失效（§5.1 该行是 2026-10-05 历史快照）。
 
 | 量 | 定义 | 单位 / 备注 |
 | :--- | :--- | :--- |
@@ -178,9 +187,10 @@ A/B 交叉淡化）无关**，本线不做任何音频 DSP。
 
 ## 4. 判据清单（每条都写清"怎么变红"）
 
-单元判据在 `src/level.rs`（14 条）/`src/meter.rs`（12 条）/`src/rt.rs`（11 条）；
-运行期判据在 `tests/meter_rt_contract.rs`（`harness = false`，7 个场景）与既有的
-`tests/rt_zero_alloc.rs`。
+单元判据在 `src/level.rs`（18 条）/`src/meter.rs`（27 条）/`src/rt.rs`（77 条）；
+运行期判据在 `tests/meter_rt_contract.rs`（`harness = false`，11 个场景）与既有的
+`tests/rt_zero_alloc.rs`。（2026-12-06 在活尖端 435fa77a 实测：`grep -A1 '#[test]'`
+后数 `fn ` 行；场景数为 `meter_rt_contract.rs` 表头 S1–S11。）
 
 | # | 判据 | 测试名（文件） | 注入什么会变红 |
 | :-: | :--- | :--- | :--- |
@@ -214,6 +224,12 @@ A/B 交叉淡化）无关**，本线不做任何音频 DSP。
 ## 5. 本机真跑 vs 交给 CI（严格区分）
 
 ### 5.1 本机（M2，Apple Silicon）**真的跑过**的
+
+> ⚠ **2026-12-06 订正：下表是 2026-10-05 的历史快照，不是当前计数。** 其后
+> `level.rs`/`meter.rs`/`rt.rs` 的 `#[test]` 数已变为 18/27/77（见 §4，现行读数），
+> `meter_rt_contract.rs` 场景 7→11，`harness = false` 目标 2→5；`rustc --test level.rs`
+> 单跑一行随 MN1 上移已不再适用（`level.rs` 现为纯 `pub use` 再导出）。
+> 历史读数保留不改写，当前计数以 §4 为准。
 
 | 命令 | 结果 | 说明 |
 | :--- | :--- | :--- |
@@ -294,19 +310,29 @@ test result: ok. 84 passed; 0 failed           ← 默认 feature(含 device 的
 
 ## 7. 未实现项（**不要误读为已做**）
 
-1. **UI 侧消费**（混音台通道条、Slint Property 更新、60Hz 定时器接线）不在本线地盘：
-   `MeterBoard` 已经能"只取最新"，但**没有任何 UI 在消费它**；
+1. **UI 侧消费**（混音台通道条、Slint Property 更新、60Hz 定时器接线）**已落地**
+   （`line/app-mixer`）：混音台通道条已消费 `MeterBoard`（控件树 `track-{i}-meter`
+   的 label 带 dBFS 值 + 柱高几何 + 遮罩生效证据），`crates/yeban-app/src/meters.rs`
+   的 `MeterSnapshot::snapshot(view, board: &MeterBoard, …)` 按 60 Hz 心跳拼出快照；
+   见文末 `line/app-mixer` 追加节与 §8 MN5 收口；
 2. **多声道独立电平**：母线是立体声联动（L/R 合并成一个读数），
    声道各自的电平、以及 >2 声道的口径都没有；
-3. **真正的超采样峰值表 / 真峰值（true-peak）**：现在测的是样本峰值，
-   没有 4× 过采样，因此**会漏掉采样点之间的过冲**（intersample peak）；
-   `LUFS`/`ITU-R BS.1770` 的响度计量也未实现
-   （2026-11-26 T-FIX-523：主总线**实时**响度已接线——`GatedLoudness` 的
-   瞬时/短时读数随 `MeterFrame` 发布，`MeterSnapshot::master_lufs` 改读帧；
-   4× 真峰值与离线门限积分仍未接线）；
-4. **母线汇流不是混音**：`sum_into_bus` 等增益写两声道，没有 pan law、发送/辅助增益、
-   mute/solo 应用、PDC 对齐（这些是混音台切片）；
-5. **轨道渲染仍是占位静音**：`render_track_into` 是唯一接入点，等待声部合成切片；
+3. **真峰值 / 响度计量**：**已落地**——4× 真峰值检测器与 LUFS 最小子集已由
+   `line/dsp-level` 接入（见文末 MN1 追加节）；实时 `MeterFrame` 已含 `true_peak` /
+   `momentary_lufs` / `short_term_lufs`（`meter.rs:132-137`，主总线帧由 `GatedLoudness`
+   流式产出，`meter.rs:766-775`），离线母带/导出路径用 `TruePeakDetector` 与
+   `GatedLoudness::integrated_stereo_at`（`crates/yeban-render/src/mastering.rs:1029-1037`）；
+   K 加权五档采样率 44.1/48/88.2/96/192 kHz（`yeban-dsp/src/loudness.rs:91-92`）。
+   （2026-11-26 T-FIX-523 的补注"4× 真峰值与离线门限积分仍未接线"已失效，见本次订正。）
+   残留局限：4× 在 0.4·fs 欠读 0.44 dB（见 MN1 追加节转记）；
+4. **母线汇流**：**已接线**——现行 rt 路径已有等功率声相（`rt.rs:1580`
+   `blend_equal_power`，增益经 `armed_pan_gains` 武装，`rt.rs:4268`）、发送
+   （`armed_sends`/`armed_send_gain`，`rt.rs:1768-1777`）、mute/solo 折入增益
+   （`rt.rs:4378`，`mute ⇒ 0.0`）与 PDC 对齐（`PDC_SLOTS = 64` 延迟线，
+   `rt.rs:295-330`）。`sum_into_bus` 等增益写两声道的旧口径已失效；
+5. **轨道渲染**：**已接线**——`line/engine-sound` 已把 `render_block` 从占位静音换成
+   真实合成（CI run 37243099566 绿）；"占位静音"表述自第 7 轮起失效，见文末第 7 轮
+   追加节；只有无音符的工程仍是静音；
 6. **峰值保持的"钉住时间"未做**：只有指数释放，没有"保持 N ms 再释放"的 UI 观感层；
 7. **`NaN` 钳位没有计数上报**：钳掉了多少样本不可观测（只在 `MeterFrame::is_sane` 上体现）；
 8. **`dropped` 没有接到 UI 告警**：`MeterPublisher::dropped` 只在发布侧可读，
@@ -319,18 +345,20 @@ test result: ok. 84 passed; 0 failed           ← 默认 feature(含 device 的
 
 | ID | 内容 | 归属 |
 | :--- | :--- | :--- |
-| MN1 | **把纯计算上移到 `yeban-dsp`**：`level.rs` 的 `LevelDetector`/`dbfs`/`dbfs_clamped`/`sanitize_sample`/`supersedes`/`LevelReading` 是零依赖纯计算，符合 [ARCH-DSP-*] 的归属。本线按要求**只做最小实现并留在 `yeban-engine` 内部**（不改别的 crate）。上移后 `yeban-engine` 改为依赖 `yeban-dsp`，`src/level.rs` 退化为 re-export（或直接删除）。 | `yeban-dsp` 线 + 集成者 |
-| MN2 | **`docs/ledger/gate-status.md` 的证据行需要补**：`MUST-GATE-001` 现在只写 `tests/rt_zero_alloc.rs`；本线新增 `crates/yeban-engine/tests/meter_rt_contract.rs`（同一个分配器、但跑"带真实电平的量子"）。状态**不变**（仍为"部分"：零锁等待与零阻塞 I/O 的运行期断言仍缺），但证据应并列两个文件。 | 集成者（本线不改共享台账） |
+| MN1 | **把纯计算上移到 `yeban-dsp`**：`level.rs` 的 `LevelDetector`/`dbfs`/`dbfs_clamped`/`sanitize_sample`/`supersedes`/`LevelReading` 是零依赖纯计算，符合 [ARCH-DSP-*] 的归属。本线按要求**只做最小实现并留在 `yeban-engine` 内部**（不改别的 crate）。上移后 `yeban-engine` 改为依赖 `yeban-dsp`，`src/level.rs` 退化为 re-export（或直接删除）。**2026-12-06 收口：已关闭**——上移已由 `line/dsp-level` 完成（见文末追加节），`src/level.rs` 现为纯 `pub use`，调用方改动量为 0。 | `yeban-dsp` 线 + 集成者 |
+| MN2 | **`docs/ledger/gate-status.md` 的证据行需要补**：`MUST-GATE-001` 现在只写 `tests/rt_zero_alloc.rs`；本线新增 `crates/yeban-engine/tests/meter_rt_contract.rs`（同一个分配器、但跑"带真实电平的量子"）。**2026-12-06 收口：已接线**——`gate-status.md` 的 MUST-GATE-001 行现为**已接线 38/38**（`[MUST-GATE-001] 判据汇总: 38 / 38 通过`），`meter_rt_contract.rs` 的证据已并列在内；"仍为'部分'"的旧结论已失效。 | 集成者（本线不改共享台账） |
 | MN3 | **是否把有损 SPSC 换成"每节点单槽最新值"（seqlock/原子快照）**：现在的语义是"队列满丢**最新**帧 + UI 用 quantum 判断新鲜度"。若产品要求"UI 永远显示最新"，单槽方案更直接；代价是偏离 [ARCH-UI-002] 的 SPSC 措辞。**本线没有改架构**，只把丢失变成可观测。 | 人类/架构裁决（可能触发 ADR） |
-| MN4 | **真峰值/响度计量的口径**：若要做 4× 过采样真峰值或 LUFS，需要确定算法与容差（并决定是否引入依赖）。 | 人类/架构裁决 |
-| MN5 | **UI 消费切片**（`MeterBoard` → Slint Property、60Hz 定时器、`drain_latest` vs `tick` 的取舍）。 | `yeban-app` 线 |
+| MN4 | **真峰值/响度计量的口径**：**2026-12-06 收口：已落地**——4× 真峰值检测器与 LUFS 最小子集已由 `line/dsp-level` 接入（见文末追加节）；K 加权五档采样率 44.1/48/88.2/96/192 kHz（`yeban-dsp/src/loudness.rs:91-92`）；跨架构 1 ULP 差异已升级为 ADR-0001 D32。残留：4× 在 0.4·fs 欠读 0.44 dB。 | 人类/架构裁决 |
+| MN5 | **UI 消费切片**：**2026-12-06 收口：已完成**——`line/app-mixer` 已把混音台通道条接到 `MeterBoard`（见文末追加节），`MeterSnapshot::snapshot(view, board: &MeterBoard, …)` 按 60 Hz 心跳拼出快照。 | `yeban-app` 线 |
 
 ## 9. CI 改动需求
 
 **没有。** 本线**没有**往 `.github/workflows/ci.yml` 加任何步骤（那是集成者的文件）。
 新增的 `[[test]] name = "meter_rt_contract", harness = false` 会由既有的
 `cargo test --all-targets`（per-crate 腿与 workspace 腿各一处）自动构建并执行 ——
-与 `rt_zero_alloc` 完全同一条路径（`ci.yml` 第 196 / 255 行）。
+与 `rt_zero_alloc` 完全同一条路径（per-crate 腿的 `test` 步骤
+`cargo test -p <crate> --all-targets` 与 workspace 腿的 `test --workspace (doctests)`
+步骤 `cargo test --workspace --doc`；步骤名作锚，行号易漂移不再手抄）。
 
 ## 10. 复用来源（Reuse provenance）
 
@@ -355,7 +383,9 @@ test result: ok. 84 passed; 0 failed           ← 默认 feature(含 device 的
 - 该线另外新增了 4× 真峰值与 LUFS 最小子集，并在 CI 上被**自己写的逐位判据**抓到 1 ULP 的跨架构差异
   （`f32::log10` 不保证正确舍入）⇒ 已升级为 **ADR-0001 D32**（按运算类别分策）。
 - 仍未做（转记）：峰值保持"钉住时间"（须独立类型，不得改 `LevelDetector` 否则破坏逐位契约）、
-  多声道独立电平、UI 侧消费、真峰值倍数（4× 在 0.4·fs 欠读 0.44 dB）、其它采样率的 K 加权系数。
+  多声道独立电平、真峰值倍数（4× 在 0.4·fs 欠读 0.44 dB）。（2026-12-06 订正：本行原列的
+  "UI 侧消费"与"其它采样率的 K 加权系数"已落地——前者由 `line/app-mixer` 完成，后者五档
+  44.1/48/88.2/96/192 kHz 在 `loudness.rs:91-92`；见 §7/§8 收口。）
 
 ---
 
@@ -367,7 +397,7 @@ test result: ok. 84 passed; 0 failed           ← 默认 feature(含 device 的
   ⇒ **峰值保持按 10 dB/s 衰减（契约要求 20 dB/s）**。它没有改别的 crate，而是作为 needs 上报。
 - **已修**（集成者，`crates/yeban-engine/src/rt.rs`）：弹道改用 `sample_rate / DEFAULT_BLOCK_FRAMES`，
   并把"武装进去的那个数"暴露为 `EngineStats::quanta_per_second`（`Option<f32>`）——
-  因为这个错**无法从音频内容观察**（引擎当前渲染占位静音），只能从"武装了什么"上钉住。
+  因为这个错**无法从音频内容观察**（当时引擎渲染仍是占位静音；自第 7 轮起已换成真实合成），只能从"武装了什么"上钉住。
 - **判据**：`rt::tests::meter_ballistics_follow_the_processing_quantum`（声明 256 与 128 两种设备缓冲，
   都断言 `Some(375.0)`）；注入回旧口径 ⇒ 立刻红（实测）。
 - 语义澄清（值得记住）：**设备缓冲（`BufferSize::Fixed`，来自 `audio_config.block_size`）
