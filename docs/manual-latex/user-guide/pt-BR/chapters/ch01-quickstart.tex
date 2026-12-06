@@ -83,12 +83,12 @@ Quando o projeto tem mapas de andamento ou fórmula de compasso, o timecode do t
 além da exibição de andamento (BPM) com edição por clique (clique na leitura, digite um valor e pressione Enter para confirmar); o tap tempo não fica na barra de transporte, e sim no seletor inicial. A contagem de entrada é alternada pelo botão de contagem de entrada na barra de
 transporte (0/1/2 compassos) ou pelo menu ``Transporte''
 (Cmd/Ctrl+Alt+D); durante a gravação, aqui só é mostrado o tempo restante. Ao lado do interruptor do metrônomo fica o volume do metrônomo (botão $-$, leitura em porcentagem, botão $+$, passo 5, faixa 0--100, padrão 100); com a barra estreita ele vai para o menu «\ldots». À direita fica o seletor de
-espaço de trabalho: Visão geral, Lançamento ao vivo, Arranjo linear e Mixer Console.
+espaço de trabalho: Workspace padrão, Lançamento ao vivo, Arranjo linear e Mixer Console.
 O seletor de áreas de trabalho não tem atalho numérico; as teclas 1--5 trocam as ferramentas do piano roll (1 Seleção, 2 Lápis, 3 Tesoura, 4 Velocidade, 5 Borracha).
 
 Imediatamente à direita do andamento fica a leitura de \textbf{fórmula de compasso} (padrão do projeto: \texttt{4/4}): clique na leitura para editar, digite ``numerador/denominador'' (por exemplo \texttt{3/4}) e confirme com Enter, ou cancele com Esc; o numerador vai de 1 a 32 e o denominador aceita apenas 1, 2, 4, 8, 16 ou 32. Ao confirmar, as linhas de compasso são recalculadas para a nova fórmula, enquanto os ticks absolutos dos clipes existentes não mudam nem são movidos; entradas fora desses limites não são confirmadas.
 
-\screenshot{ch01-main-window}{A janela principal com o projeto de demonstração interno aberto, rotulando a barra de menus, a barra de transporte, a área de arranjo, o inspetor e o console inferior}
+\screenshot{ch01-main-window}{A janela principal com um projeto de demonstração aberto, rotulando a barra de menus, a barra de transporte, a área de arranjo, o inspetor e o console inferior}
 
 \subsection{Centro: a área de arranjo}
 
@@ -112,11 +112,11 @@ inserir efeitos) ficam no menu de contexto do cabeçalho da faixa.
 
 \subsection{Console inferior e bordas}
 
-A console inferior tem quatro abas: Piano Roll (P / F7), console do Mixer (X / F8), rack de
-dispositivos (F9) e pilha de dispositivos (F3); Cmd/Ctrl+Alt+M maximiza/restaura o console.
+A console inferior tem cinco abas: Piano Roll (P / F7), console do Mixer (X / F8), rack de dispositivos (D / F9),
+pilha de dispositivos (F3) e gráfico de roteamento (menu Exibir, sem atalho próprio); Cmd/Ctrl+Alt+M maximiza/restaura o console.
 À direita é possível abrir a Sala de Controle (F4),
 mostrando a monitoração do master e as leituras de loudness. A barra de status na parte
-inferior mostra informações da seleção, reconhecimento de acordes em tempo real, dicas de
+inferior mostra informações da seleção, a célula de acordes (sem leitura no momento, exibe “(none)”), dicas de
 atalhos e a configuração de áudio do projeto (taxa de amostragem / profundidade de bits)
 --- o que o projeto pede, não o que o dispositivo negociou; o nome real do dispositivo e o
 resultado negociado ficam em Configurações, página Áudio; abaixo dela fica o painel de visão geral da
@@ -157,9 +157,8 @@ contêiner guarda faixas, clips, notas, cadeias de dispositivos e os assets que 
 
 Arquivo $\to$ Novo projeto vazio oferece um projeto apenas com o master bus. Se você
 executar sem especificar um projeto, o seletor de projeto inicial aparece primeiro;
-o projeto de demonstração é uma de suas categorias — selecione-a para abrir um projeto
-de demonstração (bateria, baixo, pad, lead, cordas, percussão) para você explorar primeiro; ele não é o seu arquivo de
-trabalho, então editá-lo não pode fazer você perder nada seu.
+a demonstração é uma de suas categorias — selecione-a para abrir uma das 8 músicas oficiais disponíveis para baixar ou um demo local em arquivo, para você explorar primeiro;
+ela não é o seu arquivo de trabalho, então editá-la não pode fazer você perder nada seu.
 
 \subsection{Crie uma faixa, coloque um clip, reproduza}
 
