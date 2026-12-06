@@ -722,7 +722,7 @@ pub struct Commit {
 
 ### 7.2 完整意图工具集规范 (yeban-mcp 核心工具)
 
-所有意图工具对应 JSON Schema 统一定义于 `schemas/mcp-tools.schema.json`。绝大多数工具声明 `dryRun: bool`（只读模拟校验）与 `idempotencyKey: String`（幂等重放校验），但**不是一律**：`DocumentedToolArguments` 分支下 `yeban_propose_section`、`yeban_edit_notes`、`yeban_render_master` 三者两者皆无（其余 54 个均声明两者）；实现侧的 `RegisteredToolArguments` 为这三个工具也给了两字段，调用方以 schema 声明为准，⛔ 不假定一定可用。三个例外在下表对应行原样登记，不改写其参数概要：
+所有意图工具对应 JSON Schema 统一定义于 `schemas/mcp-tools.schema.json`。绝大多数工具声明 `dryRun: bool`（只读模拟校验）与 `idempotencyKey: String`（幂等重放校验），但**不是一律**：`DocumentedToolArguments` 分支下 `yeban_propose_section`、`yeban_edit_notes`、`yeban_render_master` 三者两者皆无（其余 54 个均声明两者）；实现侧的 `RegisteredToolArguments` 为这三个工具也给了两字段，调用方以 schema 声明为准，⛔ 不假定一定可用。三个例外在下表对应行原样登记，不改写其参数概要。登记口径：下表参数概要只列工具特有实参，共用的 `dryRun` / `idempotencyKey` 由 `ToolCall.properties` 一次声明，不逐行重复；005 行所列 `dryRun` 与 006 行所列 `idempotencyKey` 方向相反——两者皆为注册侧（`RegisteredToolArguments`）字段，文档化分支（`DocumentedToolArguments`）下三者两者皆无，调用方以 schema 声明为准，不假定一定可用；007 行原漏 `includeOps`，注册侧确有该字段，已补入该行。
 
 | 规范 ID | 工具名称 | 输入参数概要 | 领域语义与副作用 | 幂等性与错误码 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -732,7 +732,7 @@ pub struct Commit {
 | **[MCP-TOOL-004]** | `yeban_query_project` | `limit: u32, offset: u32, fields: Vec<String>` | 分页拉取工程稀疏视图，防止海量音符撑爆 Agent 上下文 | 幂等只读；`INVALID_FIELD_SELECTOR` |
 | **[MCP-TOOL-005]** | `yeban_propose_section` | `sectionName: string, stylePreset: string (enum), bars: integer, scale?: string, materialSource?: string, progression?: string, includeDrums?: boolean, includeMelody?: boolean, drumDensity?: string, voiceSubdivision?: integer, voiceSubdivisions?: object, onsetsPerBar?: integer, velocityMin?: integer, velocityMax?: integer, melodyLower?: integer, melodyUpper?: integer, melodyMaxLeap?: integer, melodySeed?: integer, harmonySeed?: integer, harmonyMaxVoiceJump?: integer, swingPermille?: integer, drumBackbeat?: integer, drumStyle?: string, beatGrouping?: array (integer), materialClipIds?: array (string), partTracks?: array (string), autoMerge?: boolean, mergeCommitMessage?: string, dryRun?: boolean` | 在隔离分支 `ai/proposal-{ulid}` 创建章节配器骨架与声部连接 | 幂等；`STYLE_NOT_FOUND`, `CYCLE_DETECTED` |
 | **[MCP-TOOL-006]** | `yeban_edit_notes` | `trackId?: string, clipId?: string, ops: array (NoteOp), create?: boolean, clipName?: string, trackName?: string, trackIndex?: integer, placement?: object, idempotencyKey?: string, autoMerge?: boolean, mergeCommitMessage?: string` | 在指定片段执行音符增删改，自动进行音域与发声数合法性校验 | 幂等；`CLIP_NOT_FOUND`, `OUT_OF_RANGE`, `CONFLICT` |
-| **[MCP-TOOL-007]** | `yeban_set_macro` | `trackId?: string, trackName?: string, trackIndex?: integer, macroIndex: integer, value: number, mappings?: array, autoMerge?: boolean, mergeCommitMessage?: string` | 调节乐器宏旋钮，触发级联平滑自动化展开 | 幂等；`TRACK_NOT_FOUND`, `INDEX_OUT_OF_BOUNDS` |
+| **[MCP-TOOL-007]** | `yeban_set_macro` | `trackId?: string, trackName?: string, trackIndex?: integer, macroIndex: integer, value: number, mappings?: array, autoMerge?: boolean, mergeCommitMessage?: string, includeOps?: boolean` | 调节乐器宏旋钮，触发级联平滑自动化展开 | 幂等；`TRACK_NOT_FOUND`, `INDEX_OUT_OF_BOUNDS` |
 | **[MCP-TOOL-008]** | `yeban_render_master` | `format: string (enum: wav \| rf64 \| bw64 \| mp3 \| ogg), sampleRate?: integer, normalize?: boolean, targetLufs?: number (−70…0), masteringClipper?: object, path?: string, frames?: integer, durationSeconds?: number, startTick?: integer, endTick?: integer, contributions?: boolean, threads?: integer, maxSampleFiles?: integer, maxSampleFrames?: integer, adm?: object` | 触发 `yeban-render` 多核并行导出广播级 WAV 并返回哈希与路径 | 幂等；`RENDER_FAILED`, `BUSY` |
 | **[MCP-TOOL-009]** | `yeban_merge_proposal` | `proposalId: EntityId, commitMessage: String` | 将审查通过的 AI 提案分支以原子 `Op::Batch` 合并至主分支并广播重绘 | 幂等；`NO_ACTIVE_PROJECT`, `PROPOSAL_NOT_FOUND`, `CONFLICT` |
 | **[MCP-TOOL-010]** | `yeban_reject_proposal` | `proposalId: EntityId, reason: String` | 拒绝并归档指定提案分支，释放无用内存快照 | 幂等；`NO_ACTIVE_PROJECT`, `PROPOSAL_NOT_FOUND` |
@@ -846,18 +846,31 @@ yeban/
     ├── yeban-diagnostics/           # [业务服务] 运行时诊断与健康报告
     ├── yeban-tui/                   # [业务服务] 终端界面与无头操作入口
     ├── yeban-otcp/                  # [业务服务] 开放时间码协议（OTCP）实现
-    ├── yeban-ui-mcp/                # [业务服务] UI 侧 MCP 方法层（14 个 ui/* 方法）
+    ├── yeban-ui-mcp/                # [业务服务] UI 侧 MCP 方法层（18 个 ui/* 方法）
     ├── yeban-ui-test-port/          # [业务服务] 无头 UI 测试适配层（端口 9315）
     ├── yeban-decode/               # [引擎核心] 基于 symphonia 的全格式解码与 rubato 重采样 (零 GUI 依赖)
     ├── yeban-render/               # [引擎核心] Rayon 多核并行离线母带渲染器与 RF64/MIDI 导出 (零 GUI 依赖)
     ├── yeban-mcp/                  # [业务服务] 兼具库 (供 yeban-app 内嵌) 与独立二进制 (stdio 批处理) (零 GUI 依赖)
     ├── yeban-services/             # [v1.1.0 规划；FileWatcher / ReloadPrompt 已实现，未接线] 外部协同服务（热重载提示已实现；RX 联动/MLS 校准未实现）
-    ├── yeban-plugin-host/          # [v2.0.0 崩溃隔离宿主] 跨进程独立崩溃隔离商业插件宿主 (clack + POSIX shm)
+    ├── yeban-plugin-host/          # [v2.0.0 崩溃隔离宿主] 跨进程独立崩溃隔离商业插件宿主（手写 FFI，未用 clack）
     │   ├── Cargo.toml
     │   └── src/
-    │       ├── lib.rs              # 宿主进程间通信中枢
-    │       ├── shm_bridge.rs       # POSIX shm 环形音频帧交换
-    │       └── sandbox_worker.rs   # 独立子进程插件加载与崩溃看门狗
+    │       ├── lib.rs               # 宿主入口与模块导出（VST3 进程内宿主一期＋效果器宿主）
+    │       ├── ara.rs               # ARA2 宿主（Phase B 原型，手写 Rust FFI）
+    │       ├── clap.rs              # CLAP 宿主：扫描、实例化、状态/延迟扩展与 process 调用
+    │       ├── dylib.rs             # 最小动态库加载器（std＋平台 dlopen／LoadLibraryW）
+    │       ├── editor.rs            # VST3 插件 GUI 编辑器一期桥接
+    │       ├── error.rs             # 宿主错误（手写 Display）
+    │       ├── host.rs              # 宿主入口：扫描、加载与类选择
+    │       ├── isolated.rs          # 渲染期插件进程外隔离（phase 2）
+    │       ├── probe.rs             # 子进程探测器（插件崩溃隔离）
+    │       ├── realtime.rs          # VST3 实时隔离宿主（临时目录文件映射共享内存环）
+    │       ├── stub.rs              # 进程内测试桩（stub:sine 乐器／stub:gain 效果器）
+    │       ├── types.rs             # 宿主公共类型：接口标识、事件、参数、描述符、状态容器与实例 trait
+    │       ├── vst3.rs              # VST3 宿主：COM 虚表、宿主侧对象、模块加载与实例
+    │       └── bin/
+    │           ├── plugin_probe.rs  # 子进程探测器二进制（yeban-plugin-probe）
+    │           ├── editor_smoke.rs  # 真机 GUI 编辑器冒烟（yeban-editor-smoke）
     └── yeban-vst/                  # [v2.0.0 反向插件] 基于 nih-plug 将 yeban-dsp 反向打包为 VST3/CLAP 插件
 ```
 
@@ -875,7 +888,7 @@ yeban/
   - 目标是把第三方专有插件的段错误（SIGSEGV）、空指针异常或内存泄漏限制在独立 worker，避免拖垮 DAW 宿主主进程；
   - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)**，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
 - **插件格式支持策略（规划）**：
-  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:50` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1239` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
+  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:52` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1244` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
   - VST3：规划用 std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
 - **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。当前实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，但**未接入实时播放引擎/GUI**，上述时延不是已验收读数；
 - **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
