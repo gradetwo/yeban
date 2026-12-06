@@ -1,6 +1,6 @@
 # 夜半用户手册 — 全册截图清单
 
-共 26 张（按章序、按图名去重；中英两版共用同一组图名）。
+共 26 张（按章序、按图名去重；九语共用同一组图名）。
 
 | 章 | 图名 | 说明（中文） |
 | :--- | :--- | :--- |
@@ -11,7 +11,7 @@
 | ch01-quickstart | `ch01-export-dialog` | 导出对话框与导出后的回执/toast 提示 |
 | ch02-projects | `ch02-file-menu` | 文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为五项 |
 | ch02-projects | `ch02-startup-chooser` | 启动工程选择器，四个分类标签与「新建工程」一栏 |
-| ch02-projects | `ch02-template-dialog` | 另存为模板对话框，显示命名输入、提示行与同名确认态 |
+| ch02-projects | `ch02-template-dialog` | 另存为模板对话框，显示曲风、子曲风、模板名三段输入、提示行与同名确认态 |
 | ch02-projects | `ch02-new-project-details` | 新建工程一栏，显示速度、调号、拍号、采样率四个输入 |
 | ch02-projects | `ch02-undo-tree` | 编曲版本时光机图谱（线性第一父链，最多 6 个节点），选中某个已画出的历史节点并高亮 |
 | ch03-tracks-clips | `ch03-track-header` | 轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量 |
@@ -23,7 +23,7 @@
 | ch05-recording-audio | `ch05-record-panel` | 「设置 $\to$ 音频」对话框，含输入设备选择与实时输入电平（无 Arm 开关；Arm 在轨道头） |
 | ch06-automation-modulation | `ch06-automation-lanes` | 编曲区展开的自动化泳道，显示一条带顶点的参数曲线 |
 | ch07-mixer-overview | `ch07-mixer-console` | 混音控制台全景，标出通道条、推子、静音/独奏与主总线 |
-| ch07-mixer-overview | `ch07-sends` | 通道条上的发送区，显示目标总线、增益与创建/移除入口 |
+| ch07-mixer-overview | `ch07-sends` | 下坞设备机架的「发送」页签，显示目标总线、增益与创建/移除入口 |
 | ch07-mixer-overview | `ch07-control-room` | 监听控制室面板，显示主总线电平与响度读数 |
 | ch08-export-sharing | `ch08-export-wav-dialog` | 导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关 |
 | ch08-export-sharing | `ch08-stems-toast` | 分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录 |

@@ -18,6 +18,12 @@
 
 总计：84 个图名；77 张实图入库；7 项不可达并逐项登记。所有入库图按 SHA-256 去重，77 个哈希两两不同。
 
+## 纯 TikZ 章（无截图需求，不计入上表）
+
+- `instruments/09-iconic-instruments.tex`：纯 TikZ 章，正文无 `\screenshot`，不产生截图需求。
+- `music-theory/ch10-blues-pentatonic-modal.tex`、`ch11-advanced-harmony.tex`、`ch12-rhythm-phrase-form.tex`：纯 TikZ 章，正文无 `\screenshot`。
+- `arrangement/ch11-genres.tex` 与 `ch12-edm.tex`、`ch12-film.tex`、`ch12-folk.tex`、`ch12-guofeng.tex`、`ch12-hiphop.tex`、`ch12-jazz.tex`、`ch12-pop.tex`、`ch12-rock.tex`：纯 TikZ 章，正文无 `\screenshot`。
+
 本表**尺寸与哈希均为入库物现读值**：尺寸取 PNG IHDR，哈希取 `sha256sum` 前 16 位；
 采集阶段的原始尺寸（1920×1080 / 1200×410）不再作为入库尺寸登记，二者不混列。
 

@@ -1,8 +1,7 @@
 # T-DOC-003 Music Theory — screenshot inventory
 
 Management captures the real UI shots and replaces the placeholders under
-`music-theory/figures/` using the same names. Nine chapters, nine unique
-screenshot names per language; no duplicate names across chapters.
+`music-theory/figures/` using the same names. Twelve chapters: chapters 1--9 carry nine unique screenshot names per language; chapters 10--12 are pure TikZ chapters with no screenshot placeholders.
 
 | Name | Chapter | Chinese caption | English caption |
 |---|---|---|---|
@@ -23,4 +22,5 @@ Notes:
   by that command.
 - `piano-roll-staff-mapping` is the CH09 cross-reference image requested by
   Management; it must show a staff note name next to the matching piano-roll row.
+- Chapters 10--12 (`ch10-blues-pentatonic-modal.tex`, `ch11-advanced-harmony.tex`, `ch12-rhythm-phrase-form.tex`) are pure TikZ chapters and contain no `\screenshot`; they are outside this inventory.
 - No screenshot names overlap with the other four volumes at this baseline.
