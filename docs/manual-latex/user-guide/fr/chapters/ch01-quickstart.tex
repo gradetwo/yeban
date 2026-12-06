@@ -84,6 +84,7 @@ tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus es
 dans la barre de menus système et n'occupe pas de place dans la fenêtre) :
 lecture / pause (Espace), arrêt, retour à \texttt{001.01.000}, bascule de la
 Le code temporel de l'afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
+Lorsque le projet comporte des cartes de tempo ou de signature temporelle, le timecode du transport est produit par le formateur de grille du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
 lecture en boucle (C), métronome et décompte, ainsi que l'affichage du tempo (BPM),
 modifiable par clic (cliquer sur l'affichage, saisir une valeur, valider avec
 Entrée). Le tap tempo n'est pas dans la barre de transport : il se trouve dans

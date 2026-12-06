@@ -85,6 +85,7 @@ die verbleibende Zeit angezeigt. Neben dem Metronom-Schalter sitzt die Metronom-
 Linearer Arrangement-Modus (Timeline-Flow) und Mix- \& Mastering-Modus (Mischpult-Flow). Der Arbeitsbereich-Umschalter hat keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge (1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer).
 
 Der LCD-Zeitcode lautet BBB.BB.TTT: Takt (3 Stellen), Schlag (2 Stellen), Unterteilung/Tick (3 Stellen), jeweils mit Nullen aufgefüllt; Takt und Schlag beginnen bei 1, der Tick bei 0.
+Enthält das Projekt Tempo- oder Taktart-Zuordnungen, wird der Transport-Timecode vom Projekt-Rasterformatterierer (\texttt{grid.timecode\_at}) erzeugt und nicht nach der festen Formel oben; die feste Formel gilt nur ohne Raster.
 
 Direkt rechts neben dem Tempo steht die \textbf{Taktart}-Anzeige (Projektvorgabe \texttt{4/4}): Anklicken öffnet die Eingabe, „Zähler/Nenner“ (z.\,B.\ \texttt{3/4}) eintippen und mit Enter bestätigen oder mit Esc abbrechen; der Zähler liegt bei 1--32, der Nenner ist einer von 1, 2, 4, 8, 16, 32. Nach dem Bestätigen werden die Taktstriche auf die neue Taktart umgelegt, die absoluten Ticks bestehender Clips bleiben unverändert und werden nicht verschoben; Eingaben außerhalb dieser Grenzen werden nicht übernommen.
 

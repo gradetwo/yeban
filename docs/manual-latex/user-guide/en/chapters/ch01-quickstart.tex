@@ -80,6 +80,7 @@ Windows the menu bar lives in the system menu bar and takes no space inside the 
 has play/pause (Space), stop, return to
 \texttt{001.01.000}, cycle toggle (C) and metronome, plus the tempo (BPM)
 The LCD timecode is BBB.BB.TTT: bar (3 digits), beat (2 digits), tick within the beat (3 digits), each zero-padded; bar and beat start at 1, the tick at 0.
+When the project carries tempo or time-signature maps, the transport timecode is formatted by the project grid formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
 display with click-to-edit (click the readout, type a value, press Enter to commit). Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in can be cycled by clicking the count-in button in the transport bar
 (0/1/2 bars) or from the Transport menu (Cmd/Ctrl+Alt+D); while recording, only the
 remaining seconds are shown here. Next to the metronome switch sits the metronome volume control (a $-$ button, a percentage readout and a $+$ button, step 5, range 0--100, default 100); on a narrow transport bar it moves into the ``\ldots'' popup.
