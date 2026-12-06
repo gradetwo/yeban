@@ -4156,6 +4156,48 @@ mod tests {
         simulated.validate().expect("施加后必须合法");
     }
 
+    /// T-FIX-2008803（审计 300 O-06）：`ADR-0016` D3 的逐字节重复调用判据。
+    ///
+    /// 同一工程、同一组参数连续调用**理论生成路径**两次：两次 `Ops` 序列必须
+    /// 逐字节相同；把各自整批施加到同一份工程后，工程内容哈希也必须相同。
+    /// 本判据一旦遇到时间种子、随机声部连接或非确定序容器就会变红。
+    #[test]
+    fn theory_path_repeated_calls_are_byte_identical_and_hash_identical() {
+        use yeban_model::ContentHash;
+
+        let project = filled_project();
+        let options = PlanOptions {
+            material_source: Some("theory"),
+            include_drums: Some(true),
+            include_melody: Some(true),
+            ..PlanOptions::default()
+        };
+        let first = plan_with_options(&project, "Chorus", "synthwave", 8, Some("C major"), options)
+            .expect("第一次理论路径规划");
+        let second =
+            plan_with_options(&project, "Chorus", "synthwave", 8, Some("C major"), options)
+                .expect("第二次理论路径规划");
+
+        assert!(!first.ops.is_empty(), "理论路径必须真的产出 Ops");
+        let first_ops = serde_json::to_vec(&first.ops).expect("序列化第一次 Ops");
+        let second_ops = serde_json::to_vec(&second.ops).expect("序列化第二次 Ops");
+        assert_eq!(
+            first_ops, second_ops,
+            "同一工程与同一参数重复调用理论路径，Ops 序列必须逐字节相同"
+        );
+
+        let first_project = applied(&first, &project);
+        let second_project = applied(&second, &project);
+        let first_json = serde_json::to_vec(&first_project).expect("序列化第一次提交后工程");
+        let second_json = serde_json::to_vec(&second_project).expect("序列化第二次提交后工程");
+        let first_hash = ContentHash::of_bytes(&first_json);
+        let second_hash = ContentHash::of_bytes(&second_json);
+        assert_eq!(
+            first_hash, second_hash,
+            "同一 Ops 施加后，工程内容哈希必须相同"
+        );
+    }
+
     /// 判据 ① + ②：骨架（段落 / 片段 / 摆放）与声部连接（节点 / 边）**真的**多出来。
     #[test]
     fn skeleton_and_voice_routing_really_exist_after_applying() {
