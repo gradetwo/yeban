@@ -4248,3 +4248,13 @@ msgstr "Aucun appareil de sortie ; impossible de changer le taux d'échantillonn
 msgid "此设备不支持切换采样率"
 msgstr "Cet appareil ne permet pas de changer le taux d'échantillonnage"
 
+
+msgid "自适应"
+msgstr "adaptatif"
+
+msgid "退化"
+msgstr "dégénéré"
+
+msgid "已修改自动化点（tick={}，值 {} → {}）"
+msgstr "Point d’automatisation modifié (tick={}, valeur {} → {})"
+

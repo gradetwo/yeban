@@ -4248,3 +4248,13 @@ msgstr "Sem dispositivo de saída; não é possível trocar a taxa de amostragem
 msgid "此设备不支持切换采样率"
 msgstr "Este dispositivo não suporta troca da taxa de amostragem"
 
+
+msgid "自适应"
+msgstr "adaptativo"
+
+msgid "退化"
+msgstr "degenerado"
+
+msgid "已修改自动化点（tick={}，值 {} → {}）"
+msgstr "Ponto de automação alterado (tick={}, valor {} → {})"
+

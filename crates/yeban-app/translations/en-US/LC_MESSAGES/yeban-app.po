@@ -4248,3 +4248,13 @@ msgstr "No output device; the sample rate cannot be switched"
 msgid "此设备不支持切换采样率"
 msgstr "This device does not support switching the sample rate"
 
+
+msgid "自适应"
+msgstr "adaptive"
+
+msgid "退化"
+msgstr "degenerate"
+
+msgid "已修改自动化点（tick={}，值 {} → {}）"
+msgstr "Automation point changed (tick={}, value {} → {})"
+

@@ -3072,9 +3072,7 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                 } else if let Some((tick, old_value, new_value)) = modified {
                     report_notice(
                         &ui,
-                        &format!(
-                            "已修改自动化点（tick={tick}，值 {old_value:.2} → {new_value:.2}）"
-                        ),
+                        &automation_point_notice(tick, old_value, new_value),
                         false,
                     );
                 }
@@ -25999,6 +25997,46 @@ fn open_output_directory(directory: &std::path::Path) -> std::io::Result<()> {
             .spawn()?;
     }
     Ok(())
+}
+
+/// 切语言时重标轴标签后缀：只替换 [`AutomationDomainState`] 的两个状态词，
+/// 量程与单位不动；认不出后缀（固定值域）保持原样。
+fn relabel_automation_axis_label(text: &str, previous: Language, next: Language) -> Option<String> {
+    use crate::automation::AutomationDomainState;
+    for state in [
+        AutomationDomainState::Adaptive,
+        AutomationDomainState::Degenerate,
+    ] {
+        let old_suffix = state.axis_suffix_in(previous);
+        if let Some(prefix) = text.strip_suffix(old_suffix.as_str()) {
+            return Some(format!("{prefix}{}", state.axis_suffix_in(next)));
+        }
+    }
+    None
+}
+
+/// 自动化点编辑成功的回执；模板走 `i18n` 词表，值格式在调用点固定为两位小数。
+fn automation_point_notice(tick: u64, old_value: f32, new_value: f32) -> String {
+    crate::trf!(
+        "已修改自动化点（tick={}，值 {} → {}）",
+        tick,
+        format!("{old_value:.2}"),
+        format!("{new_value:.2}")
+    )
+}
+
+/// 指定语言的同一回执（判据用；运行路径走 [`automation_point_notice`]）。
+#[cfg(test)]
+fn automation_point_notice_in(lang: Language, tick: u64, old_value: f32, new_value: f32) -> String {
+    let template = crate::i18n::tr_in(lang, "已修改自动化点（tick={}，值 {} → {}）");
+    crate::i18n::render(
+        &template,
+        &[
+            tick.to_string(),
+            format!("{old_value:.2}"),
+            format!("{new_value:.2}"),
+        ],
+    )
 }
 
 /// 写一条**模块级**提示（成功/错误共用状态栏；`error = true` 时同时把成功位清零）。
@@ -49812,6 +49850,7 @@ pub fn apply_theme_and_save(ui: &MainWindow, theme: crate::cli::Theme) {
 /// **系统 locale** 自动选语言；负责人定案默认 zh-CN，启动路径必须用算出的
 /// 语言覆盖自动选择，否则英文系统上首帧会是英文。
 pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
+    let previous = current_language();
     let selected = slint::select_bundled_translation(lang.bundled_selector());
     if selected.is_ok() {
         CURRENT_LANGUAGE.store(
@@ -49823,6 +49862,19 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         );
         ui.set_language_code(lang.name().into());
         ui.set_language_name(lang.self_name().into());
+        // 轴标签是投影期写进 `ViewState` 的字符串，不会随 `@tr` 重求值；切语言时
+        // 按**同一份** `axis_suffix_in` 词表替换后缀，量程与单位保持原位。
+        let axis_labels = ui.get_automation_lane_axis_labels();
+        let relabeled_axes: Vec<String> = axis_labels
+            .iter()
+            .map(|text| {
+                relabel_automation_axis_label(text.as_str(), previous, lang)
+                    .unwrap_or_else(|| text.to_string())
+            })
+            .collect();
+        write_strings_if_changed(axis_labels, &relabeled_axes, |model| {
+            ui.set_automation_lane_axis_labels(model)
+        });
         // 宿主写入的闭集显示标签有三处：总览面板的曲风档名（写点在
         // song_overview::apply_song_overview，它按 current_language() 取名字）
         // 与状态栏的选区 / 音频配置两格（写点在 publish_status_bar，同样按
@@ -65922,5 +65974,71 @@ mod piano_step_pitch_tests {
         assert!(export_format_requires_bw64("wav", Some("C:/adm")).is_err());
         assert!(export_format_requires_bw64("bw64", None).is_err());
         assert!(export_format_requires_bw64("rf64", None).is_err());
+    }
+}
+
+#[cfg(test)]
+mod automation_axis_relabel_tests {
+    use super::*;
+
+    /// T-FIX-2008063：启动/切语言时轴标签必须从上一语言的后缀换成新语言。
+    #[test]
+    fn axis_label_suffix_relabels_without_touching_range() {
+        assert_eq!(
+            relabel_automation_axis_label(
+                "dB [-60.0, 12.0] 自适应",
+                Language::ZhCn,
+                Language::EnUs
+            )
+            .as_deref(),
+            Some("dB [-60.0, 12.0] adaptive")
+        );
+        assert_eq!(
+            relabel_automation_axis_label(
+                "dB [-60.0, 12.0] adaptive",
+                Language::EnUs,
+                Language::DeDe
+            )
+            .as_deref(),
+            Some("dB [-60.0, 12.0] adaptiv")
+        );
+        assert_eq!(
+            relabel_automation_axis_label("dB [-60.0, 12.0] 退化", Language::ZhCn, Language::JaJp)
+                .as_deref(),
+            Some("dB [-60.0, 12.0] 縮退")
+        );
+        assert_eq!(
+            relabel_automation_axis_label("dB [-60.0, 12.0]", Language::ZhCn, Language::EnUs),
+            None
+        );
+    }
+}
+
+#[cfg(test)]
+mod automation_point_notice_i18n_tests {
+    use super::*;
+
+    /// T-FIX-2008063 红对照：自动化点回执必须按目标语言取词表，不得回落中文。
+    #[test]
+    fn automation_point_notice_is_localized_in_all_target_languages() {
+        assert_eq!(
+            automation_point_notice_in(Language::EnUs, 120, 200.0, 202.5),
+            "Automation point changed (tick=120, value 200.00 → 202.50)"
+        );
+        assert_eq!(
+            automation_point_notice_in(Language::DeDe, 120, 200.0, 202.5),
+            "Automatisierungspunkt geändert (tick=120, Wert 200.00 → 202.50)"
+        );
+        for lang in Language::ALL
+            .into_iter()
+            .filter(|lang| *lang != Language::ZhCn)
+        {
+            assert_ne!(
+                automation_point_notice_in(lang, 120, 200.0, 202.5),
+                "已修改自动化点（tick=120，值 200.00 → 202.50）",
+                "{} 的回执回落成了中文",
+                lang.name()
+            );
+        }
     }
 }

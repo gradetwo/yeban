@@ -4248,3 +4248,13 @@ msgstr "Sin dispositivo de salida; no se puede cambiar la frecuencia de muestreo
 msgid "此设备不支持切换采样率"
 msgstr "Este dispositivo no permite cambiar la frecuencia de muestreo"
 
+
+msgid "自适应"
+msgstr "adaptativo"
+
+msgid "退化"
+msgstr "degenerado"
+
+msgid "已修改自动化点（tick={}，值 {} → {}）"
+msgstr "Punto de automatización modificado (tick={}, valor {} → {})"
+

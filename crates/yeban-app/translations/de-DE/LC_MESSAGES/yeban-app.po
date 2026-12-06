@@ -4248,3 +4248,13 @@ msgstr "Kein Ausgabegerät; die Samplerate lässt sich nicht wechseln"
 msgid "此设备不支持切换采样率"
 msgstr "Dieses Gerät unterstützt keinen Samplerate-Wechsel"
 
+
+msgid "自适应"
+msgstr "adaptiv"
+
+msgid "退化"
+msgstr "degeneriert"
+
+msgid "已修改自动化点（tick={}，值 {} → {}）"
+msgstr "Automatisierungspunkt geändert (tick={}, Wert {} → {})"
+

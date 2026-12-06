@@ -148,12 +148,25 @@ pub enum AutomationDomainState {
 
 impl AutomationDomainState {
     /// 轴标签后缀；`Fixed` 不写后缀（保持既有 `dB [-60.0, 12.0]` 形态）。
+    ///
+    /// 两种状态词都走 `i18n` 词表；前置空格留在拼接处，避免让译者在 msgid
+    /// 里维护不可见字符。
     #[must_use]
-    pub const fn axis_suffix(self) -> &'static str {
+    pub fn axis_suffix(self) -> String {
         match self {
-            Self::Fixed => "",
-            Self::Adaptive => " 自适应",
-            Self::Degenerate => " 退化",
+            Self::Fixed => String::new(),
+            Self::Adaptive => format!(" {}", crate::tr!("自适应")),
+            Self::Degenerate => format!(" {}", crate::tr!("退化")),
+        }
+    }
+
+    /// 指定语言的轴后缀（界面切语言时重标用；运行路径走 [`Self::axis_suffix`]）。
+    #[must_use]
+    pub(crate) fn axis_suffix_in(self, lang: Language) -> String {
+        match self {
+            Self::Fixed => String::new(),
+            Self::Adaptive => format!(" {}", crate::i18n::tr_in(lang, "自适应")),
+            Self::Degenerate => format!(" {}", crate::i18n::tr_in(lang, "退化")),
         }
     }
 }
@@ -2762,5 +2775,52 @@ mod tests {
             badge_in(false, AutomationWriteMode::Off, Language::ZhCn),
             "读关"
         );
+    }
+}
+
+#[cfg(test)]
+mod axis_suffix_i18n_tests {
+    use super::*;
+
+    /// T-FIX-2008063 红对照：轴后缀必须按目标语言取词表，不得回落中文。
+    #[test]
+    fn axis_suffix_is_localized_in_all_target_languages() {
+        assert_eq!(
+            AutomationDomainState::Adaptive.axis_suffix_in(Language::EnUs),
+            " adaptive"
+        );
+        assert_eq!(
+            AutomationDomainState::Degenerate.axis_suffix_in(Language::EnUs),
+            " degenerate"
+        );
+        assert_eq!(
+            AutomationDomainState::Adaptive.axis_suffix_in(Language::DeDe),
+            " adaptiv"
+        );
+        assert_eq!(
+            AutomationDomainState::Degenerate.axis_suffix_in(Language::DeDe),
+            " degeneriert"
+        );
+        assert_eq!(
+            AutomationDomainState::Fixed.axis_suffix_in(Language::EnUs),
+            ""
+        );
+        for lang in Language::ALL
+            .into_iter()
+            .filter(|lang| *lang != Language::ZhCn)
+        {
+            assert_ne!(
+                AutomationDomainState::Adaptive.axis_suffix_in(lang),
+                " 自适应",
+                "{} 的自适应后缀回落成了中文",
+                lang.name()
+            );
+            assert_ne!(
+                AutomationDomainState::Degenerate.axis_suffix_in(lang),
+                " 退化",
+                "{} 的退化后缀回落成了中文",
+                lang.name()
+            );
+        }
     }
 }
