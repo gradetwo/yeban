@@ -18,7 +18,7 @@
 > - `v1.0.0-rev2` (2026-10-04)：**外部事实核验与规范补强 (Factual Verification & Specification Hardening)**。
 >   1. **Slint 上游能力核验补强**：补充 `i-slint-backend-testing` 内部 crate 属性（不遵循 semver，版本必须与 Slint 精确匹配），修正 Testing Backend 「不渲染像素」的实际行为，明确自研兜底的必要性；
 >   2. **VST3 SDK 许可状态更新**：确认 Steinberg 已于 2025-10-20 将 VST3 SDK 3.8.0 切换为 MIT 许可，GPLv3 与专有双许可已终止；锁定最低依赖版本为 3.8.0+；
->   3. **ASIO SDK 许可状态修正**：ASIO SDK 现已提供 GPLv3 开源选项（与专有许可并存），但 GPLv3 版本对闭源分发不适用；夜半项目自身以 GPLv3 发布，可合规使用 ASIO GPLv3 版本，但为降低 Windows 用户构建门槛，仍默认首选 WASAPI（自研输出腿）；
+>   3. **ASIO SDK 许可状态修正**（**已被 `AGENTS.md` §2.6 取代，不再作为现行政策**）：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 GPLv3 开源选项（与专有许可并存）；但仓库红线规定 `asio` 永不定义、ASIO SDK 头文件与专有代码永不引入，Windows 音频输出默认首选 WASAPI（自研输出腿）；
 >   4. **nih-plug 维护状态风险标记**：`nih-plug` 当前处于 **maintenance mode**，`yeban-vst` 模块须评估社区 fork 或备选方案（详见风险登记册）；
 >   5. **DeepFilterNet 许可类型确认**：确认为 **MIT/Apache-2.0 双许可**，非单一 MIT；
 >   6. **数据模型补强**：`MidiNote` 增加 `Option<f32>` 概率字段说明与范围校验，`EntityId` 补充 `Default` trait 派生建议，`YebanProjectV1` 增加 `Default` 构造约束；
@@ -173,7 +173,7 @@
 4. **实时声学绝对安全 (MUST)**：音频回调线程内严禁执行任何 `malloc`/`free` 堆分配、互斥锁（Mutex）、文件读写、日志输出、动态派发开销与非必要系统调用。主线程与音频线程间唯一通信渠道为无锁 SPSC 环形队列，旧快照通过退役回收队列延迟到主线程释放。
 5. **意图驱动人机协同 (SHOULD)**：通过原生 `yeban-mcp` 向 AI 暴露乐理与曲式编排意图工具，所有 AI 产出均隔离于独立分支，经人类制作人审核后方可合并。
 6. **开源合规声明 (MUST)**：本项目整体采用 GPLv3 许可证。UI 层依赖的 Slint 框架采用 GPLv3/商业双授权模式。基于本项目 fork 并希望以非 GPLv3 兼容许可证分发的第三方，须自行向 SixtyFPS GmbH 获取 Slint 商业许可。本项目不提供 Slint 商业许可的任何担保或转授。加载专有 CLAP 插件遵循本项目根目录 `LICENSE` 中的 GPLv3 §7 附加许可例外条款。
-7. **默认安全 (Safe-by-default) 哲学 (MUST)**：核心 crate 一律强制声明 `#![forbid(unsafe_code)]`。unsafe 仅允许存在于操作系统硬件音频驱动（cpal/ASIO FFI）、POSIX 共享内存操作与沙盒进程边界，所有 unsafe 代码块必须配有详细的 Safety 不变量前置条件与 Miri / ASAN 自动化测试守卫。
+7. **默认安全 (Safe-by-default) 哲学 (MUST)**：核心 crate 一律强制声明 `#![forbid(unsafe_code)]`。unsafe 仅允许存在于操作系统硬件音频驱动（cpal 后端 FFI）、POSIX 共享内存操作与沙盒进程边界，所有 unsafe 代码块必须配有详细的 Safety 不变量前置条件与 Miri / ASAN 自动化测试守卫。
 8. **安全默认网络策略 (Safe-by-default Networking, MUST)**：所有网络服务（MCP、UI 审查端口）在发布构建中默认禁用。测试与开发模式下强制仅绑定 `127.0.0.1` 本地回环地址，采用随机端口分配与高熵 Bearer Token 强鉴权，严禁在未经用户明确授权的情况下监听外部网络。
 
 ---
