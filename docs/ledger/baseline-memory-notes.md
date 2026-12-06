@@ -1,3 +1,11 @@
+> **⚠ 历史归因快照 —— 本文件以下全部读数、计数与“未落地”结论均为 2026-10-05（提交 `5e66f39e8`，工作线 `line/baseline-memory`，main `ddd637c`）的历史快照，不得当作现行口径读。**
+>
+> 现行状态：`docs/ledger/gate-status.md:39`（`BASELINE-002` 已接线）。
+> 后继账本：`docs/ledger/baseline-empty-sample-notes.md`（`--project-sample empty`）、
+> `docs/ledger/baseline-headless-idle-notes.md`（`--headless-idle` 真取样对象）；
+> 测量定义：`docs/adr/ADR-0056-baseline-002-measurement-definition.md`（Accepted）。
+> G1–G6 与 needs 1–5 的落地对照见 §0；§6/§10 两表另有逐行“后继状态”列。
+>
 # baseline-memory 工作线账本（`BASELINE-002` 常驻内存基线 —— **带数字的归因**）
 
 > 分支 `line/baseline-memory`，工作树 `.worktrees/baseline-memory`（main `ddd637c`），
@@ -8,21 +16,42 @@
 > `docs/DEVELOPMENT_LEDGER.md`、`README*.md`、法务文件、
 > `docs/ledger/{gate-status,phase-status,feature-alignment,human-decisions}.md`。
 >
-> 规范原文（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:354` **逐字**）：
+> 规范原文（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:357` **逐字**，2026-12-06 复核）：
 >
-> > | **[BASELINE-002]** | **常驻内存基线** | 空工程空闲内存占用 | 操作系统内存工作集（Working Set）统计 | **≤ 35 MB** | Phase 0 |
+> > | **[BASELINE-002]** | **常驻内存基线** | 空工程空闲内存占用 | 测量定义见 ADR-0056：release 官方缺省构建（不启用 `mcp-http` / `ui-mcp` / `experimental-*`）+ `--project-sample empty` + `--headless-idle`（真 MainWindow，一帧光栅化见证）+ `ru_maxrss` 峰值（`scripts/gates/measure_rss.py`）；判定硬件见 ADR-0002（待 HD-49/HD-58，托管读数只作量级证据） | **≤ 35 MB** | Phase 0 |
 >
-> `gate-status.md:42` 现记 **部分**。本轮**使命**（集成者第 2 轮收窄）：
+> `docs/ledger/gate-status.md:39` 现记 **已接线**（2026-12-06 复核；本文件写作时为 :42 / 部分）。本轮**使命**（集成者第 2 轮收窄）：
 > 不要求优化，只交**带数字的归因表** —— 说清"哪个子系统占多少 MB、每项凭什么这么说"，
 > 以及"规范所指的对象当前**没有**被覆盖到的部分"。
+
+---
+
+## 0. 后继落地对照（2026-12-06，活尖端 `435fa77a`）
+
+> 本节是 2026-12-06 在活尖端 `435fa77a94a39624514fa30c37782b97061e0060` 的复核对照，非 2026-10-05 原文。
+> §6/§10 两表另有逐行“后继状态”列，与本节一致。
+
+| 原缺口 / needs | 后继状态 | 证据 |
+| :--- | :--- | :--- |
+| G1 真窗口无读数 | 已落地 | `--headless-idle` 真构造 `MainWindow`（第 91 轮；`gate-status.md:39`） |
+| G2 长命空闲无读数 | 已落地 | `--headless-idle --idle-seconds N`（1/2/6/6 s 空闲读数，第 91 轮） |
+| G3 仪器读不到长命进程 | 已落地（换形） | 超时现打印 BENCH 行（`verdict=truncated`，`measure_rss.py:98-109`）+ `--settle-seconds`（`:62`）；长命空闲改由 `--headless-idle --idle-seconds N` 实现 |
+| G4 无空工程取样 | 已落地 | `--project-sample empty`（第 86 轮；`cli.rs:868-871`） |
+| G5 无 release 列 | 已落地 | CI release 读数 run `37293151145`；参考机 release 25.91 MB（第 104 轮） |
+| G6 CI 从未取数 | 已落地 | 手动档 `bench` 现跑 `measure_baseline_002.sh`（run `37293151145` = success） |
+| needs-1 长命采样路径 | 已落地（换形） | 同 G3 |
+| needs-2 `--project-sample empty` | 已落地 | 第 86 轮 |
+| needs-3 真窗口空闲模式 | 已落地 | 第 91 轮 `--headless-idle` |
+| needs-4 `gate=bench` CI dispatch | 已落地 | 第 93 轮，run `37293151145` |
+| needs-5 “≤35 MB 是否可达”无结论 | 已回答 | 参考机 release 25.91 MB ≤ 35 MB（第 104 轮）；政策 2026-10-11 保持门限，理由已达标 |
 
 ---
 
 ## 1. 先给结论（三句话）
 
 1. **现行 ① 判据的读数（`yeban-app --headless`）在本机 debug 下是 11.30–11.34 MB，稳在 35 MB 以内 —— 但它量的不是规范的对象。**
-   `crates/yeban-app/src/main.rs:97-101` 走 `cli::run_batch`，**一个 Slint 对象都不构造**
-   （该文件 23-55 行的模块文档自己写明了这一点，`cli.rs:87` 的边界行还会把它打到 stdout）。
+   `crates/yeban-app/src/main.rs:297` 走 `cli::run_batch`，**一个 Slint 对象都不构造**
+   （该文件开头的模块文档自己写明了这一点，`cli.rs:99-102` 的边界行还会把它打到 stdout）。
 2. **规范的对象一旦真的被构造出来，在本机 debug 下就已经超过 35 MB：**
    仅仅"建一个真实 `MainWindow`（软件平台、不渲染）"就把同一个进程从 **11.14 MB** 抬到 **55.97 MB**
    （`ru_maxrss` 口径），`footprint` 的可归属部分为 **34 MB**；再加"运行时控件树遍历 + 一帧
@@ -56,12 +85,12 @@ python3 scripts/gates/measure_rss.py --label <标签> --timeout <秒> -- <被测
 | 读数**随机体变化**（不空转） | 同一仪器读 4 个不同机体 | `1.05 / 11.33 / 55.97 / 157.03` | 见 §7 注入 J3；若读数函数返回常数，这条梯度必不成立 |
 | **`ru_maxrss` 是高水位，不是"最后一次"** | 先被测量一个分配 70 MiB 的子进程，再被测量 `/bin/echo` | `after BIG child: 82.30 MB` → `after TINY child: 82.30 MB` | 同一个宿主 python 进程里，第二条读数会**粘住**第一条的高水位 ⇒ "一条命令一个进程"是**承重设计**，不是风格 |
 
-### 2.2 复跑全部读数（本机 M2，逐条可复现）
+### 2.2 复跑全部读数（2026-10-05 历史命令快照，作者本机 M2）
 
 ```bash
-cd /Users/crow/work/music/yeban/.worktrees/baseline-memory
-APP=/Users/crow/work/music/yeban/target/debug/yeban-app
-BIN=/Users/crow/work/music/yeban/target/debug/deps/real_ui_tier1-b906813f78cac220
+cd <baseline-memory 工作树>
+APP=<baseline-memory 工作树>/target/debug/yeban-app
+BIN=<baseline-memory 工作树>/target/debug/deps/real_ui_tier1-b906813f78cac220
 
 # ① 基线（规范 ① 的现行判据；此二进制由主仓已有的 debug 缓存产出，见 §2.3）
 python3 scripts/gates/measure_rss.py --label app-headless --timeout 100 -- $APP --headless
@@ -69,7 +98,7 @@ python3 scripts/gates/measure_rss.py --label app-headless --timeout 100 -- $APP 
 python3 scripts/gates/measure_rss.py --label app-version  --timeout 100 -- $APP --version
 # ③ 模型层参照
 python3 scripts/gates/measure_rss.py --label model-empty  --timeout 100 -- \
-  /Users/crow/work/music/yeban/target/debug/deps/yeban_model-51cb3c826a088766 \
+  <baseline-memory 工作树>/target/debug/deps/yeban_model-51cb3c826a088766 \
   --exact samples::tests::default_project_sample_is_legal
 # ④ 真实窗口（同一条二进制内的消融；无窗口 vs 有窗口 vs 窗口+一帧）
 python3 scripts/gates/measure_rss.py --label win-none --timeout 100 -- $BIN --exact criteria::every_registry_role_is_a_slint_accessible_role
@@ -77,11 +106,13 @@ python3 scripts/gates/measure_rss.py --label win-one  --timeout 100 -- $BIN --ex
 python3 scripts/gates/measure_rss.py --label win-frame --timeout 100 -- $BIN --exact criteria::runtime_control_tree_cross_check_against_the_registry
 ```
 
+> 上条命令块为 2026-10-05 历史命令快照：路径已改为占位；二进制名后的哈希后缀（`real_ui_tier1-b906813f78cac220`、`yeban_model-51cb3c826a088766`）是当次构建的产物名，不可复跑。复跑现行读数见 `scripts/gates/measure_baseline_002.sh`。
+
 ### 2.3 本机编译纪律与其代价（**必须和读数一起读**）
 
 `yeban-app` 含 Slint ⇒ 本机**不做**首次全量构建、不用 `--workspace`。本轮**一次编译都没有发起**：
 
-- 所有 app / 模型侧读数都来自**主仓已有的 debug 缓存**（`/Users/crow/work/music/yeban/target/debug/`），
+- 所有 app / 模型侧读数都来自**主仓已有的 debug 缓存**（`<baseline-memory 工作树>/target/debug/`，2026-10-05 作者本机），
   该缓存的 HEAD 与本工作树**同一个 commit**（`ddd637c`，工作树 `git status` 干净 ⇒ 源码逐字节相同）。
 - 因此**本轮所有 app 读数都是 debug**。这不是缺陷，反而让结论更稳：**debug 是上界**
   （无优化、无 `debug-assertions=off`、符号表最大）。
@@ -109,7 +140,7 @@ BENCH baseline=002 label=repro-3 peak_rss_mb=11.33 target_mb=35.0 child_exit=0 v
 | `/bin/echo hi` | 1.05 | within-target | 仪器地板（证明仪器不加料） |
 | 模型层测试二进制 `--list` | 2.56 | within-target | 模型 crate 的进程地板 |
 | `yeban-model --exact samples::tests::default_project_sample_is_legal`（**空工程**样本） | 3.06 | within-target | `BASELINE-002` 的模型侧下界 |
-| `yeban-model --exact samples::tests::export_all_writes_four_byte_stable_samples`（default + filled 全导出） | 4.70 | within-target | 模型侧参照 |
+| `yeban-model --exact samples::tests::export_all_writes_five_byte_stable_samples`（default + filled 全导出） | 4.70 | within-target | 模型侧参照 |
 | **`yeban-model` 全套判据（107 条，全绿）** | **7.72** | within-target | 整个模型层的峰值上界 |
 | `yeban-app --version`（不加载工程） | 8.53 | within-target | app 进程地板（含静态链接 Slint/cpal 的 dyld 绑定） |
 | `yeban-app --headless`（**规范 ① 现行判据**） | **11.33** | within-target | `BASELINE-002` ① |
@@ -123,7 +154,7 @@ app 侧的"演示工程 + 投影 + 报告"整块是 **11.33 − 8.53 = 2.80 MB**
 
 ## 4. 逐项归因表（**核心产物**）
 
-**测法**：在**同一条二进制**（`target/debug/deps/real_ui_tier1-b906813f78cac220`，工作线 HEAD 的
+**测法**：在**同一条二进制**（`target/debug/deps/real_ui_tier1-b906813f78cac220`，判据源码在 `crates/yeban-app/src/test_port_adapter.rs`，`tests/real_ui_tier1.rs` 仅以 `#[path]` 原样装载；二进制名后的哈希是当次构建产物名，工作线 HEAD 的
 `cargo test -p yeban-app --all-targets` 产物）内，用 `--exact` 逐条跑不同判据 ——
 **进程地板与测试框架开销在行间相互抵消**，于是每一行的差值可以归给"这条判据多构造了什么"。
 所有行 `child_exit=0`（判据本身通过；见 §7 判据 ⑤）。
@@ -155,7 +186,7 @@ app 侧的"演示工程 + 投影 + 报告"整块是 **11.33 − 8.53 = 2.80 MB**
 3. 规范 ① 的对象 = **第 2–3 行**（窗口本体 + 引擎），在 debug 下 **≥55.97 MB**，
    已经 **超 35 MB 目标约 1.6 倍**。这才是"需要工程优化"的量级；
    而台账此前引用的 **73.25 MB 是"故意分配 ~73 MB"的注入对照，不是 app 的读数**
-   （`git log -1 --format=%B 448f865` 与 `docs/DEVELOPMENT_LEDGER.md:1519` 逐字如此）。
+   （`git log -1 --format=%B 448f865` 与 `docs/DEVELOPMENT_LEDGER.md:1612` 逐字如此）。
 
 ---
 
@@ -190,18 +221,18 @@ app 侧的"演示工程 + 投影 + 报告"整块是 **11.33 − 8.53 = 2.80 MB**
 
 ---
 
-## 6. 覆盖缺口清单（规范对象**没有**被覆盖到的部分）
+## 6. 覆盖缺口清单（2026-10-05 快照：规范对象**没有**被覆盖到的部分）
 
-| # | 缺口 | 证据（当场跑过） | 可行动的具体项 | 归属 |
-| ---: | :--- | :--- | :--- | :--- |
-| G1 | **窗口本体完全没被读数覆盖**：`--headless` 不构造任何 Slint 对象 | `crates/yeban-app/src/main.rs:97-101` + 运行输出里的边界行；§4 的 `+44.83 MB` 差值 | 需要一个**不依赖显示器、可控时长**的真窗口模式，见 needs-3 | app 侧（我） |
-| G2 | **"空闲"没被覆盖**：现行命令是**短命**进程（跑完就退），规范要的是**长命进程的空闲值** | `docs/ledger/gate-status.md:42` 自己记的第 ② 条"仍差" | 同上 | app 侧（我） |
-| G3 | **现有仪器读不到长命进程**：超时即 `kill` 且**不打印 BENCH 行** | `measure_rss.py --label long-lived-idle --timeout 3 -- /bin/sleep 30` ⇒ `[measure_rss] 超时 3.0s…`、`instrument_exit=3`、**零条 BENCH 行** | needs-1 | 脚本（集成者） |
-| G4 | **"空工程"没被覆盖**：`--project-sample` 只有 `default`（=`bridge::demo_project()`，6 轨）与 `filled`；`default` **不是空工程** | `crates/yeban-app/src/cli.rs:203-231`；运行输出 `project-counts: tracks-all=7` | needs-2 | app 侧（我） |
-| G5 | **release 列不存在** | 本机 release 需首次全量构建 Slint（纪律禁止）⇒ 见 §8 | needs-4 | CI（集成者） |
-| G6 | **CI 上从未取过 ① 的读数** | run `37228045430` 的 bench 日志里 `BASELINE-002` 出现 **0** 次；27 次 `gates-manual` 里 bench 有 **26** 次 `skipped` | needs-4 | CI（集成者） |
-| G7 | **README/文档里 `--headless` 被当作"UI 已自检"的读法** | 边界行 `cli.rs:87` 已经自己声明"未构造 MainWindow…" ⇒ 这条**不是**缺口，是**已声明**；列出以免有人把它当 ① 的达标记 | — | — |
-| G8 | **噪声/宿主干扰** | §7 判据 ④ 的 600 MB 并发 hog 实测：读数 `11.34` vs 无 hog `11.30–11.33` ⇒ **不受影响**（`RUSAGE_CHILDREN` 只看自己 `wait()` 过的子进程） | — | — |
+| # | 缺口 | 证据（当场跑过） | 可行动的具体项 | 归属 | 后继状态（2026-12-06） |
+| ---: | :--- | :--- | :--- | :--- | :--- |
+| G1 | **窗口本体完全没被读数覆盖**：`--headless` 不构造任何 Slint 对象 | `crates/yeban-app/src/main.rs:297` + 运行输出里的边界行；§4 的 `+44.83 MB` 差值 | 需要一个**不依赖显示器、可控时长**的真窗口模式，见 needs-3 | app 侧（我） | 已落地：第 91 轮 `--headless-idle` 真构造 `MainWindow` |
+| G2 | **"空闲"没被覆盖**：现行命令是**短命**进程（跑完就退），规范要的是**长命进程的空闲值** | `docs/ledger/gate-status.md:39` 自己记的第 ② 条"仍差"（2026-10-05） | 同上 | app 侧（我） | 已落地：第 91 轮 `--headless-idle --idle-seconds N`（1/2/6/6 s 空闲读数） |
+| G3 | **现有仪器读不到长命进程**：超时即 `kill` 且**不打印 BENCH 行** | `measure_rss.py --label long-lived-idle --timeout 3 -- /bin/sleep 30` ⇒ `[measure_rss] 超时 3.0s…`、`instrument_exit=3`、**零条 BENCH 行**（2026-10-05） | needs-1 | 脚本（集成者） | 已落地（换形）：超时现打印 BENCH 行（`verdict=truncated`）+ `--settle-seconds`；长命空闲改由 `--headless-idle --idle-seconds N` 实现 |
+| G4 | **"空工程"没被覆盖**：`--project-sample` 只有 `default`（=`bridge::demo_project()`，6 轨）与 `filled`；`default` **不是空工程** | `crates/yeban-app/src/cli.rs:868-871`；运行输出 `project-counts: tracks-all=7` | needs-2 | app 侧（我） | 已落地：第 86 轮 `--project-sample empty`（0 轨） |
+| G5 | **release 列不存在** | 本机 release 需首次全量构建 Slint（纪律禁止）⇒ 见 §8 | needs-4 | CI（集成者） | 已落地：CI release 读数 run `37293151145`；参考机 release 25.91 MB（第 104 轮） |
+| G6 | **CI 上从未取过 ① 的读数** | run `37228045430` 的 bench 日志里 `BASELINE-002` 出现 **0** 次；27 次 `gates-manual` 里 bench 有 **26** 次 `skipped` | needs-4 | CI（集成者） | 已落地：手动档 `bench` 现跑 `measure_baseline_002.sh`（run `37293151145` = success） |
+| G7 | **README/文档里 `--headless` 被当作"UI 已自检"的读法** | 边界行 `cli.rs:99-102` 已经自己声明"未构造 MainWindow…" ⇒ 这条**不是**缺口，是**已声明**；列出以免有人把它当 ① 的达标记 | — | — | 无变化：仍非缺口 |
+| G8 | **噪声/宿主干扰** | §7 判据 ④ 的 600 MB 并发 hog 实测：读数 `11.34` vs 无 hog `11.30–11.33` ⇒ **不受影响**（`RUSAGE_CHILDREN` 只看自己 `wait()` 过的子进程） | — | — | 无变化：仍不受影响 |
 
 ---
 
@@ -219,8 +250,8 @@ app 侧的"演示工程 + 投影 + 报告"整块是 **11.33 − 8.53 = 2.80 MB**
 | ③ | 测法可复跑（同量级 + 差异被记录） | ① 的三次重复 | 极差 **0.03 MB（0.27%）** | **绿** |
 | ④ | 无关进程/宿主噪声被排除 | 起一个常驻 ~600 MB 的无关进程，再跑 ① | `peak_rss_mb=11.34`（与无 hog 的 11.30–11.33 同量级） | **绿**；并额外证明 `ru_maxrss` **只看自己 wait 过的子进程** |
 | ⑤ | 优化/测量不改变行为（既有 Tier-1 与契约判据全绿） | `run-gates.sh light` + Tier-1 全套 + 模型全套 | light `门禁通过 (mode=light)` exit 0；`15 passed; 0 failed`；`107 passed; 0 failed`（三条 `child_exit=0`） | **绿**（本轮**零生产代码改动**，故为恒等变换） |
-| ⑥ | 读数在**默认 feature** 与 **CI** 上可得 | 本机：读得到（debug，见 §2.3）；release：**本机不可得** | 见 §8 | **半绿**：默认 feature 可得（debug）；**release + CI 列 = SKIP + needs-4** |
-| ⑦ | 内存增长不是"延迟到下一次分配才发生"（空转 N 秒不攀升） | 需要**长命**进程 + 不等待的采样 | 现有仪器**读不到长命进程**（G3：exit 3、无 BENCH 行） | **SKIP（如实）**：仪器与 app 侧都缺一环 ⇒ needs-1 + needs-3 |
+| ⑥ | 读数在**默认 feature** 与 **CI** 上可得 | 本机：读得到（debug，见 §2.3）；release：**本机不可得** | 见 §8 | **半绿**（2026-10-05）：默认 feature 可得（debug）；**release + CI 列 = SKIP + needs-4**（后继：CI 列已落地，run `37293151145`；参考机 release 25.91 MB，第 104 轮；本机 release 仍不可得） |
+| ⑦ | 内存增长不是"延迟到下一次分配才发生"（空转 N 秒不攀升） | 需要**长命**进程 + 不等待的采样 | 现有仪器**读不到长命进程**（G3：exit 3、无 BENCH 行；2026-10-05） | **SKIP（如实，2026-10-05）**：仪器与 app 侧都缺一环 ⇒ needs-1 + needs-3（后继：`--headless-idle --idle-seconds N` 已落地，1/2/6/6 s 空闲读数 34.48/34.34/34.14/34.27 MB，极差 0.34 MB，第 91 轮） |
 | ⑧ | 门禁：`run-gates.sh light` | `bash scripts/gates/run-gates.sh light` | `门禁通过 (mode=light)`，exit **0** | **绿** |
 
 **每条读数都带"被测量命令的原始退出码"**：`measure_rss.py` 把子进程退出码**透传**
@@ -243,7 +274,7 @@ app 侧的"演示工程 + 投影 + 报告"整块是 **11.33 − 8.53 = 2.80 MB**
 
 ---
 
-## 8. 本机 vs CI（**严格区分，不许互相冒充**）
+## 8. 本机 vs CI（2026-10-05 快照；**严格区分，不许互相冒充**）
 
 | 维度 | 本机（Apple M2，macOS） | CI（ubuntu-latest） |
 | :--- | :--- | :--- |
@@ -252,6 +283,8 @@ app 侧的"演示工程 + 投影 + 报告"整块是 **11.33 − 8.53 = 2.80 MB**
 | 真窗口读数 | **55.97–57.88 MB**（`ru_maxrss`）/ 34 MB（`footprint`），debug | **不存在** |
 | 能否给出"≤35 MB"判决 | **不能**（还不是规范对象；且只有 debug） | **不能**（从未取过） |
 | 平台噪声 | 已排除（判据 ④） | 托管 runner 绝对值只作数量级（`measure_rss.py` 文件头已声明） |
+
+> **后继（2026-12-06）**：上表“不存在”/“从未取过”三格均为 2026-10-05 快照。现行：手动档 `bench` 跑 `scripts/gates/measure_baseline_002.sh`（run `37293151145` = success）；CI release 空工程 `--headless-idle` = **20.50 MB**；参考机 release 空工程 `--headless-idle` = **25.91 MB**（第 104 轮，门限 ≤35 MB）。
 
 **"达标判定要在规范指定的参考机上复跑"这句话，到目前为止一次都没有被执行过** ——
 既不在本机（对象不可得），也不在 CI（那一步从未 dispatch）。这不是推卸，是**可复核的事实**：
@@ -270,7 +303,7 @@ $ git log -1 --format='%h %ad %s' --date=iso 448f865
 
 ---
 
-## 9. 结论：`BASELINE-002` 应记 **部分**（不是达标），凭什么
+## 9. 结论（2026-10-05 快照）：`BASELINE-002` 应记 **部分**（不是达标），凭什么
 
 **记"部分"的三条理由，每条都有上面的实测支撑：**
 
@@ -289,17 +322,19 @@ $ git log -1 --format='%h %ad %s' --date=iso 448f865
 ② app 侧出现一个能构造真窗口并可空转 N 秒的路径（needs-3），于是 ⑦ 与"空闲"同时可得；
 ③ 用同一台参考机给出 **window-only** 读数 ≤35 MB。
 
+> **后继（2026-12-06）**：①②③ 三项现已齐备——① CI `bench` 判决 run `37293151145` = success；② `--headless-idle --idle-seconds N` 已落地（第 91 轮）；③ 参考机 release `window-only`（真 `MainWindow` + 一帧光栅化后空闲）读数 **25.91 MB ≤ 35 MB**（第 104 轮）。本节三条理由与“应记部分”结论均为 2026-10-05 快照，现行状态见 `gate-status.md:39`。
+
 ---
 
-## 10. needs（交给集成者，**每条都带证据与归属**）
+## 10. needs（2026-10-05 快照，交给集成者，**每条都带证据与归属**）
 
-| # | needs | 证据 | 归属 |
-| ---: | :--- | :--- | :--- |
-| 1 | `measure_rss.py` **读不到长命进程**：超时即 `kill`，且**不打印 BENCH 行**（`return 3` 早于打印）。规范要的是"空闲常驻"，需要一条"**采样而不等待**"的路径（新增 `--sample-seconds`：`SIGKILL` 之后**仍然打印** BENCH 行；或允许外部采样） | `measure_rss.py:78-82` + 实测 `--timeout 3 -- /bin/sleep 30` ⇒ exit 3、零 BENCH 行 | 脚本（集成者） |
-| 2 | `--project-sample` 缺 `empty`。规范字面是"空工程"，而 `default` 是 `bridge::demo_project()`（6 轨） | `cli.rs:203-231`；实测 `tracks-all=7`；模型侧空工程样本实测 3.06 MB / 数据 ≈0.5 MB | app 侧（我，**需授权**） |
-| 3 | 缺一个**不依赖显示器、可控时长**的真窗口空闲模式（`--headless-idle --idle-seconds N`）。**零新增依赖**：`yeban-app` 已启用 `slint` 的 `renderer-software`，`slint::platform::software_renderer::MinimalSoftwareWindow` 直接可用；仓内已有同款实现可参照（`crates/yeban-ui-test-port/src/render.rs:129-180`），**唯一注入点**仍是 `host::build_main_window`（D28） | `slint-1.18.1/lib.rs:485-492` 的 `pub mod software_renderer`；`crates/yeban-app/Cargo.toml` 已列 `renderer-software` | app 侧（我，**需授权**） |
-| 4 | **需要一次 `gate=bench` 的 CI dispatch**：这是 release 列的唯一来源，也是 §8 那张表里三个"不存在"的唯一解 | 27 个 run 里 bench 有 26 次 `skipped`；唯一跑过的 37228045430 早于 `448f865` | CI（集成者） |
-| 5 | **结论级**：**"≤35 MB 在当前架构下是否可达"本轮无法结论。** 能说的只有：debug 下**真窗口常驻 ≥55.97 MB**（`ru_maxrss`）/ **34 MB**（`footprint` 可归属部分）⇒ **debug 已超**；release 未知。若 release 仍 >35 MB，第一抓手是 §5 的窗口本体（Malloc Small 25 MB / 9 region）与组件树规模，而不是模型层（全模型套 7.72 MB） | §3.2 / §4 / §5 | 下一轮 |
+| # | needs | 证据 | 归属 | 后继状态（2026-12-06） |
+| ---: | :--- | :--- | :--- | :--- |
+| 1 | `measure_rss.py` **读不到长命进程**：超时即 `kill`，且**不打印 BENCH 行**（`return 3` 早于打印）。规范要的是"空闲常驻"，需要一条"**采样而不等待**"的路径（新增 `--sample-seconds`：`SIGKILL` 之后**仍然打印** BENCH 行；或允许外部采样） | `measure_rss.py:78-82` + 实测 `--timeout 3 -- /bin/sleep 30` ⇒ exit 3、零 BENCH 行（2026-10-05） | 脚本（集成者） | 已落地（换形）：超时现打印 BENCH 行（`verdict=truncated`，`measure_rss.py:98-109`）+ `--settle-seconds`（`:62`）；`--sample-seconds` 未新增，长命空闲改由 `--headless-idle --idle-seconds N` 实现 |
+| 2 | `--project-sample` 缺 `empty`。规范字面是"空工程"，而 `default` 是 `bridge::demo_project()`（6 轨） | `cli.rs:868-871`；实测 `tracks-all=7`；模型侧空工程样本实测 3.06 MB / 数据 ≈0.5 MB | app 侧（我，**需授权**） | 已落地：第 86 轮 `--project-sample empty` |
+| 3 | 缺一个**不依赖显示器、可控时长**的真窗口空闲模式（`--headless-idle --idle-seconds N`）。**零新增依赖**：`yeban-app` 已启用 `slint` 的 `renderer-software`，`slint::platform::software_renderer::MinimalSoftwareWindow` 直接可用；仓内已有同款实现可参照（`crates/yeban-ui-test-port/src/render.rs:129-180`），**唯一注入点**仍是 `host::build_main_window`（D28） | `slint-1.18.1/lib.rs:485-492` 的 `pub mod software_renderer`；`crates/yeban-app/Cargo.toml` 已列 `renderer-software` | app 侧（我，**需授权**） | 已落地：第 91 轮 `--headless-idle` |
+| 4 | **需要一次 `gate=bench` 的 CI dispatch**：这是 release 列的唯一来源，也是 §8 那张表里三个"不存在"的唯一解 | 27 个 run 里 bench 有 26 次 `skipped`；唯一跑过的 37228045430 早于 `448f865` | CI（集成者） | 已落地：第 93 轮，run `37293151145` = success |
+| 5 | **结论级**：**"≤35 MB 在当前架构下是否可达"本轮无法结论。** 能说的只有：debug 下**真窗口常驻 ≥55.97 MB**（`ru_maxrss`）/ **34 MB**（`footprint` 可归属部分）⇒ **debug 已超**；release 未知。若 release 仍 >35 MB，第一抓手是 §5 的窗口本体（Malloc Small 25 MB / 9 region）与组件树规模，而不是模型层（全模型套 7.72 MB） | §3.2 / §4 / §5 | 下一轮 | 已回答：参考机 release 25.91 MB ≤ 35 MB（第 104 轮）；政策 2026-10-11 保持门限，理由已达标 |
 
 ---
 
