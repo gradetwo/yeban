@@ -28,11 +28,11 @@
 ## 3. 夜半现状（唯一事实源，逐条 `file:line`）
 | 能力 | 现状 | 位置 |
 | --- | --- | --- |
-| 工程级速度 | `bpm` + `tempo_map: BTreeMap<u64, f64>`（tick>0 的变速点）+ `time_signature` / `time_signature_map` | `crates/yeban-model/src/project.rs:2755-2761`；`tempo()` 在 `:2903-2905` |
+| 工程级速度 | `bpm` + `tempo_map: BTreeMap<u64, f64>`（tick>0 的变速点）+ `time_signature` / `time_signature_map` | `crates/yeban-model/src/project.rs:2761-2767`（`bpm` `:2761`、`tempo_map` `:2763`）；`tempo()` 在 `:3007-3009` |
 | 速度图投影 | `TempoMap`：`new` / `constant` / `bpm_at_tick` / `frames_at_tick` / `frames_between_ticks` / `ticks_for_frames_from` / `micros_at_tick` / `ticks_at_micros`；空表逐位委托旧换算 | `crates/yeban-model/src/time_math.rs:102-454`，注释 `:92-100` |
-| 离线渲染/导出的消费面 | 引擎快照、合成器 tick→帧、音频片段、离线渲染、Logic 导出已消费速度图；**实时走带没有消费** | `crates/yeban-engine/src/snapshot.rs:1132-1149`、`synth.rs:4293-4303`、`audio_clip.rs:479-484`；`crates/yeban-app/src/render_core.rs:835-840`、`crates/yeban-render/src/engine_source.rs:231-234`、`crates/yeban-render/src/logic.rs:1638-1640/5006-5049`；实时边界 `crates/yeban-app/src/engine_host.rs:281-289` |
-| 写入通道 | `Op::SetTempoPoint`；MCP 的 `setTempoPoint` 形态；MIDI 导入会写 `tempo_map` | `crates/yeban-model/src/ops.rs:1234-1241/3184-3211/5159-5169`；`crates/yeban-mcp/src/domain/notes.rs:2263`；schema `schemas/mcp-tools.schema.json:8266-8298`；`crates/yeban-mcp/src/domain/import_midi.rs:393` |
-| 界面 | 只有**单一 bpm 输入**与启动页 **tap tempo**，**没有速度图编辑器** | `crates/yeban-app/ui/app.slint:312/718` |
+| 离线渲染/导出的消费面 | 引擎快照、合成器 tick→帧、音频片段、离线渲染、Logic 导出已消费速度图；**实时走带没有消费** | `crates/yeban-engine/src/snapshot.rs:1132-1149`、`synth.rs` `TickTimebase` `:4339-4357`、`audio_clip.rs:479-484`；`crates/yeban-app/src/render_core.rs:844-849`、`crates/yeban-render/src/engine_source.rs:231-234`、`crates/yeban-render/src/logic.rs:1638-1640/5006-5049`；实时边界 `crates/yeban-app/src/engine_host.rs:281-289` |
+| 写入通道 | `Op::SetTempoPoint`；MCP 的 `setTempoPoint` 形态；MIDI 导入会写 `tempo_map` | `crates/yeban-model/src/ops.rs` 变体 `SetTempoPoint` `:1257-1264`、`Op::precondition` 校验臂 `:3332-3359`、`Op::commit` 应用臂 `:5420-5430`；`crates/yeban-mcp/src/domain/notes.rs:2263`；schema `schemas/mcp-tools.schema.json:8565-8597`（`"const": "setTempoPoint"` 在 `:8579`）；`crates/yeban-mcp/src/domain/import_midi.rs:393` |
+| 界面 | 只有**单一 bpm 输入**与启动页 **tap tempo**，**没有速度图编辑器** | `crates/yeban-app/ui/app.slint` `bpm-val` `:320`、`startup-tap-tempo` 回调 `:1967`（启动页调用点 `:5008`） |
 | **音频测速** | **完全没有**（`grep -iE "beat.?detect|beatgrid|detect_bpm|tempo_detect"` = 0 命中） | 全仓 |
 
 ⇒ 缺口被精确界定为：**"音频 → beat/beat-grid → `SetTempoPoint` 序列"** 这一跳。**不是**播放层缺能力，也不是模型缺容器。
