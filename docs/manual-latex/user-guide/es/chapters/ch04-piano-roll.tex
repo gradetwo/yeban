@@ -21,13 +21,11 @@ velocidad y cuantizar, además de los límites actuales del arrastre de notas.
 \subsection{Abrir el rollo}
 \label{sec:ch04-open}
 
-P solo cambia de pestaña si la consola inferior ya está abierta: si está cerrada, P no la abre; F7 abre la consola inferior y luego pasa al Piano Roll.Selecciona un clip en una pista de sintetizador
-MIDI y el rollo muestra las notas de ese clip.
+P y F7 solo cambian a la pestaña Piano Roll: si la consola inferior está cerrada, ninguno de los dos la abre. Para abrir el rollo, haz doble clic en un clip de una pista de sintetizador MIDI, o abre primero la consola inferior y luego pulsa P o F7. Selecciona un clip en una pista de sintetizador MIDI y el rollo muestra las notas de ese clip.
 
 \subsection{Leer las dos dimensiones}
 
-El eje horizontal es el tiempo (en ticks, convertidos a compases/pulsos a partir de
-la indicación de compás del proyecto); el eje vertical es la altura, dispuesta en
+El eje horizontal es el tiempo (en ticks, convertidos a compases/pulsos según la rejilla de compases (\texttt{BarGrid}) del segmento actual: tras un cambio de compás vale la indicación nueva, y la lectura superior solo muestra la indicación del nivel superior); el eje vertical es la altura, dispuesta en
 carriles de altura de agudo a grave, con etiquetas de tecla a la izquierda (p.\
 ej.\ C4, Eb5) como referencia. Una lectura en la parte superior muestra el rango de
 alturas visible en ese momento. Abajo está el carril de velocidad, donde la velocidad
@@ -55,8 +53,7 @@ vista predeterminada y, a diferencia de los demás botones, no tiene atajo. El r
 de dieciséis semitonos anclada en C4 y que llega a Eb5; la ventana recorre todo el ámbito MIDI y el
 número de filas visibles depende de la altura del panel, así que no está fijado en dieciséis filas. El
 roll no tiene barras de desplazamiento visibles: \texttt{Shift+rueda} o el gesto horizontal del trackpad
-desplazan el tiempo, la rueda normal mueve la ventana de alturas, arrastrar sobre un carril vacío
-desplaza en horizontal y los botones de octava mueven la ventana doce semitonos.
+desplazan el tiempo, la rueda normal mueve la ventana de alturas; con la herramienta de selección (1), arrastrar sobre un carril vacío traza un rectángulo de selección, y con otra herramienta, o sin entrar en el modo de selección, arrastrar sobre un carril vacío desplaza en horizontal, y los botones de octava mueven la ventana doce semitonos.
 
 \subsection{El cabezal de reproducción sigue al motor}
 
@@ -99,7 +96,7 @@ o con la herramienta lápiz (2) para cambiar la duración.
 \subsection{Seleccionar y arrastrar}
 \label{sec:ch04-note-drag}
 
-Hacer clic en una nota la selecciona. Arrastrar solo afecta a la nota bajo el puntero: con varias notas seleccionadas, arrastrar una con la herramienta de selección (1) mueve solo esa y las demás se quedan; con el lápiz (2) solo cambia su duración. Para mover toda la selección se usa el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer.
+Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer.
 
 Con la herramienta de selección (1), pulsa y arrastra sobre un espacio vacío para
 trazar un rectángulo de selección: al soltar, quedan seleccionadas todas las notas
@@ -152,7 +149,7 @@ Con el ajuste apagado ya no se redondea: el lápiz y el arrastre toman el tick
 derivado del píxel del puntero, y el paso de rejilla de las flechas pasa a 0 (use
 Alt+←/→, el paso en ticks, para seguir moviendo notas).
 
-La cuantización no lee este interruptor: «Editar $\to$ Cuantizar notas (Cuantizar)...» no nombra ningún valor fijo, y la rejilla elegida en el
+La cuantización no lee este interruptor: «Editar $\to$ Cuantizar notas (Quantize)...» no nombra ningún valor fijo, y la rejilla elegida en el
 diálogo es la misma lectura que la rejilla actual del rollo; las notas se alinean
 a ella aunque el ajuste esté apagado.
 
@@ -181,18 +178,18 @@ El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual;
 La versión actual ofrece etiquetas de tecla en los carriles de altura como
 referencias de altura; si existen herramientas independientes de generación de
 escalas o acordes depende de la compilación que uses — no des por sentada una entrada
-que no esté presente. Editar $\to$ Generación de batería (Batería)... sí existe y
+que no esté presente. Editar $\to$ Caja de ritmos (Drums)... sí existe y
 puede generar un clip de batería a partir de estilo, complejidad y semilla.
 
 \subsection{Generación de batería: inicio rápido y resolución de problemas}
 
-«Edición $\to$ Generar batería (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
+«Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
 
 Cinco entradas y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (500--700‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
 
 La generación se envía como una edición deshacible. Si la pista destino ya tiene una fuente sonora (muestreador o cadena de dispositivos), su kit no se sustituye; tampoco se sobrescriben los efectos de la misma familia ni las pistas de automatización existentes: los ajustes del usuario tienen prioridad.
 
-\paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «Sin sesión de deshacer, no se puede generar». Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo 11: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
+\paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo 11: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
 
 \section{Edición por pasos y ayuda con acordes}
 
@@ -206,11 +203,11 @@ acordes queda fuera del alcance de este capítulo y no se describe como disponib
 
 \section{Inicio rápido de la máquina de tambores}
 
-El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Archivo $\to$ Rejilla de pasos de la caja de ritmos (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la longitud del patrón (1..=16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Seguenciación por pasos del capítulo de batería del manual de instrumentos.
+El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la longitud del patrón (1..=16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Seguenciación por pasos del capítulo de batería del manual de instrumentos.
 
 
 
-Archivo $\to$ Generación de batería (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería, le instalan allí el kit de batería predeterminado (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
+Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería, le instalan allí el kit de batería predeterminado (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
 
 \section{Resumen: acciones frecuentes}
 
@@ -250,10 +247,16 @@ Seleccionar y arrastrar (arrastrar una nota / grupo con el teclado) & \texttt{ro
 Carril de velocidad & \texttt{roll-velocity-lane} \\
 Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
 Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
+Generación de batería: inicio rápido y resolución de problemas & \texttt{drum-generation} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar con la rejilla actual (1/16 por defecto) y explicar que el arrastre solo mueve la nota bajo el puntero, mientras el teclado mueve toda la selección (y cambia sus duraciones) en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
+\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar con la rejilla actual (1/16 por defecto) y explicar que arrastrar una nota seleccionada mueve todo el grupo (y el lápiz cambia sus duraciones en grupo), y que el teclado también mueve toda la selección en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
 
-\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, abre Cuantizar notas, mantén la rejilla 1/16 predeterminada y aplica y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que solo esa nota se mueve y que un solo deshacer la restaura; pulsa luego ← para desplazar toda la selección una cuadrícula a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
+\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, abre Cuantizar notas, mantén la rejilla 1/16 predeterminada y aplica y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que las dos notas se mueven juntas y que un solo deshacer las restaura; pulsa luego ← para desplazar toda la selección una cuadrícula a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
+
+\section*{Lecturas complementarias}
+\begin{itemize}
+  \item \url{https://www.apple.com/logic-pro/}——Página oficial de Logic Pro: para contrastar cómo se organizan el piano roll, la cuantización y la edición de batería, y completar el contexto de producto de la edición MIDI.
+\end{itemize}
