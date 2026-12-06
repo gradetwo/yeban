@@ -162,6 +162,10 @@ da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecion
 confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
 
 \subsection{Cortar e aplicar fade}
+
+Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
+tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum.
+
 \subsection{O que um fade realmente é}
 
 Um fade não é uma curva de envelope de ganho desenhada livremente: cada clipe de áudio
@@ -171,24 +175,17 @@ redesenhá-la. Quando as janelas de dois clipes adjacentes se sobrepõem, a rend
 completa o crossfade nessa mesma curva. Um fade muda apenas o ganho de reprodução e nunca
 os bytes originais do pool de assets.
 
-
-Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
-tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum. Um
-fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade automático na sobreposição de dois clips adjacentes remove uma emenda abrupta somente quando pelo menos um clip da mesma faixa já tem fade-in ou fade-out explícito; caso contrário, a sobreposição é somada diretamente.
+Um fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade automático na sobreposição de dois clips adjacentes remove uma emenda abrupta somente quando pelo menos um clip da mesma faixa já tem fade-in ou fade-out explícito; caso contrário, a sobreposição é somada diretamente.
 
 As entradas de fade são fixas: cada clip de áudio tem uma alça de 8 px em cada extremidade, acima da borda de corte. Um clique sem arrastar define esse lado em exatamente 24 ticks (valor absoluto novo, não um incremento; se já está em 24, clicar de novo não faz nada); arrastar na horizontal muda o valor continuamente por pixel e confirma uma vez ao soltar. O valor para no limite (um lado $\leq$ duração do clip; fade-in + fade-out $\leq$ duração).
 
 Clique com o botão direito no clip: «Fade in 1 tempo», «Fade out 1 tempo», «Fade in 1 compasso», «Fade out 1 compasso» definem esse lado pela métrica atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
-
-Os fades são editados em clips de áudio: há uma alça de 8 px perto do canto superior nas bordas esquerda e direita de cada clip. Um clique define esse lado em 24 ticks (valor absoluto, não um incremento); arrastar ajusta continuamente.
 
 Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade no cartão de clip do inspetor avança 120 ticks por toque (uma semínima em 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), enquanto um clique na alça de fade coloca em 24 ticks (valor absoluto). Os dois caminhos não são intercambiáveis e a interface não oferece conversão.
 
 A interface desenha apenas a alça: não há curva de fade separada nem leitura de duração — no clip vê-se a alça, as barras de pico da forma de onda e a linha de referência de 0 dB. Confirme que o fade atua ouvindo e pelos números do inspetor à direita. Fade-in/fade-out aplicam-se apenas a clips de áudio; clips MIDI não renderizam fades nem aceitam valores de fade. Fade-in mais fade-out não pode exceder a duração do clip; no limite, novos cliques não aumentam o valor, e uma escrita fora do intervalo é rejeitada de forma explícita.
 
 Os crossfades usam uma curva fixa de potência igual: o fade-in sobe como $\sqrt{t}$ e o fade-out desce como $\sqrt{1-t}$; as potências das duas fontes sempre somam 1 na sobreposição. Não é um fade linear, então o ponto médio não perde nível.
-
-Os fades alteram apenas a envolvente de ganho, nunca os bytes originais no pool de ativos.
 
 \screenshot{ch05-audio-clip-edges}{Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas}
 
