@@ -93,13 +93,12 @@ The transport bar has three punch buttons: \texttt{IN}, \texttt{OUT} and Clear (
 \texttt{IN} records the current playhead as the punch-in point, \texttt{OUT} records it
 as the punch-out point; Clear removes both markers at once (it only appears once a
 marker is set). The markers are part of the project's transport configuration and are
-saved with the project.
+saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.
 
 Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
 interval trimming or old-clip replacement and recording does not stop by itself. OUT
-cannot be set before IN, and IN must be earlier than an existing OUT; a rejected press
-is explained in the status bar and an error toast.
+cannot be set before IN. Two-way constraints: \textbf{R1} — when setting OUT, OUT must be later than an existing IN, otherwise the press is refused; \textbf{R2} — when setting IN, IN must be earlier than an existing OUT, otherwise the press is refused. A rejected press is explained in the status bar and an error toast.
 
 Markers cannot be changed while recording: once the record button is pressed, IN, OUT
 and Clear are all refused. At record start, audio before punch-in is not captured; when

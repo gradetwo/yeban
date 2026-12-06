@@ -89,14 +89,12 @@ Die Transportleiste hat drei Punch-Tasten: \texttt{IN}, \texttt{OUT} und Lösche
 \texttt{IN} setzt den Punch-in an der Abspielposition, \texttt{OUT} den Punch-out;
 Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
 gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
-mit ihm gespeichert.
+mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel 3, Abschnitt „Clip-Loop“.
 
 Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
 und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
 weder zugeschnitten noch ein alter Clip ersetzt, und die Aufnahme stoppt nicht von
-selbst. OUT lässt sich nicht vor IN setzen, und IN muss vor einem bereits gesetzten
-OUT liegen; ein abgewiesener Tastendruck wird in der Statusleiste und mit einer
-Fehlermeldung erklärt.
+selbst. OUT lässt sich nicht vor IN setzen. Zwei Richtungen: \textbf{R1} — beim Setzen von OUT muss OUT nach einem bereits gesetzten IN liegen, sonst wird der Tastendruck abgelehnt; \textbf{R2} — beim Setzen von IN muss IN vor einem bereits gesetzten OUT liegen, sonst wird der Tastendruck abgelehnt. Ein abgewiesener Tastendruck wird in der Statusleiste und mit einer Fehlermeldung erklärt.
 
 Während der Aufnahme lassen sich die Marken nicht ändern: Sobald die Aufnahmetaste
 gedrückt ist, werden IN, OUT und Löschen abgelehnt. Beim Aufnahmestart wird Audio vor

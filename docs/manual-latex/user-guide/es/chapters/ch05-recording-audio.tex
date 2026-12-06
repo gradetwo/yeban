@@ -90,14 +90,12 @@ La barra de transporte tiene tres botones de punch: \texttt{IN}, \texttt{OUT} y 
 (×). \texttt{IN} marca la posición actual del cursor como punto de entrada
 (punch-in), \texttt{OUT} como punto de salida (punch-out); Borrar quita ambas marcas
 a la vez (solo aparece cuando hay alguna marca). Las marcas forman parte de la
-configuración de transporte del proyecto y se guardan con él.
+configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: es estado de la interfaz, se pierde al cerrar el proyecto y no se guarda con él; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo 3, sección «Bucle de clip».
 
 Reglas del intervalo: solo hay intervalo de punch cuando IN y OUT están marcados y OUT
 es posterior a IN. Solo IN no define un intervalo de sustitución: al depositar no se
 recorta el intervalo ni se sustituyen clips antiguos, y la grabación no se detiene
-sola. No se puede marcar OUT antes que IN, e IN debe ser anterior a un OUT ya
-marcado; una pulsación rechazada se explica en la barra de estado y con un aviso de
-error.
+sola. No se puede marcar OUT antes que IN. Restricciones en ambos sentidos: \textbf{R1} — al marcar OUT, OUT debe ser posterior a un IN ya marcado; en caso contrario, la pulsación se rechaza; \textbf{R2} — al marcar IN, IN debe ser anterior a un OUT ya marcado; en caso contrario, la pulsación se rechaza. Una pulsación rechazada se explica en la barra de estado y con un aviso de error.
 
 Las marcas no se pueden cambiar durante la grabación: una vez pulsado el botón de
 grabación, IN, OUT y Borrar se rechazan. Al empezar, el audio anterior al punch-in no

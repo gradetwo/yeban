@@ -83,14 +83,12 @@ La barre de transport porte trois boutons de punch : \texttt{IN}, \texttt{OUT} e
 Effacer (×). \texttt{IN} place le point d'entrée (punch-in) sur la tête de lecture,
 \texttt{OUT} y place le point de sortie (punch-out) ; Effacer retire les deux points
 d'un coup (il n'apparaît que lorsqu'un point est posé). Les points font partie de la
-configuration de transport du projet et sont enregistrés avec lui.
+configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c'est un état de l'interface, perdu à la fermeture du projet, et elle n'est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre 3, section « Boucle du clip ».
 
 Règles d'intervalle : un intervalle de punch n'existe que si IN et OUT sont tous les
 deux posés et si OUT est après IN. IN seul ne définit pas d'intervalle de remplacement
 — la dépose ne rogne rien, ne remplace aucun ancien clip et l'enregistrement ne
-s'arrête pas tout seul. On ne peut pas poser OUT avant IN, et IN doit être avant un
-OUT déjà posé ; un appui refusé est expliqué dans la barre d'état et par une
-notification d'erreur.
+s'arrête pas tout seul. On ne peut pas poser OUT avant IN. Contraintes dans les deux sens : \textbf{R1} — en posant OUT, OUT doit être après un IN déjà posé, sinon l'appui est refusé ; \textbf{R2} — en posant IN, IN doit être avant un OUT déjà posé, sinon l'appui est refusé. Un appui refusé est expliqué dans la barre d'état et par une notification d'erreur.
 
 On ne peut pas modifier les points pendant l'enregistrement : une fois le bouton
 d'enregistrement enfoncé, IN, OUT et Effacer sont tous refusés. Au démarrage, l'audio

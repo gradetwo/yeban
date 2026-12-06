@@ -89,13 +89,12 @@ A barra de transporte tem três botões de punch: \texttt{IN}, \texttt{OUT} e Li
 \texttt{IN} marca a posição atual de reprodução como ponto de entrada (punch-in),
 \texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez
 (só aparece quando há alguma marca). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele.
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no capítulo 3, seção «Loop de clipe».
 
 Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
 corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha.
-Não dá para marcar OUT antes de IN, e IN precisa ser anterior a um OUT já marcado; um
-toque rejeitado é explicado na barra de status e por um aviso de erro.
+Não dá para marcar OUT antes de IN. Restrições nos dois sentidos: \textbf{R1} — ao marcar OUT, OUT precisa ser posterior a um IN já marcado; caso contrário, o toque é recusado; \textbf{R2} — ao marcar IN, IN precisa ser anterior a um OUT já marcado; caso contrário, o toque é recusado. Um toque rejeitado é explicado na barra de status e por um aviso de erro.
 
 As marcas não podem ser alteradas durante a gravação: depois do botão de gravação
 pressionado, IN, OUT e Limpar são todos recusados. Ao começar, o áudio anterior ao
