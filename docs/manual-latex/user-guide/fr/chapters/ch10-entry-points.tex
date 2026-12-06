@@ -1,4 +1,4 @@
-% Yeban User Guide — Chapter 10: Terminal and Automation Entry Points (English)
+% Yeban User Guide — Chapter 10: Terminal and Automation Entry Points (français)
 % T-DOC-001 chapter-by-chapter delivery, written ahead of the CH10 task.
 % Sources: README.md, docs/README.md, docs/tool-availability.md,
 % presence of crates/yeban-tui, cli.rs switches. Tool counts are never hand-copied.
@@ -14,16 +14,16 @@
 
 Le même projet peut être exécuté par trois points d'entrée : l'interface graphique de bureau,
 terminal TUI et la ligne de commande CLI, plus une surface d'outil MCP pour les agents d'IA. Ils
-partager un modèle de projet et backend, donc ils font le même travail avec différents
+partagent un modèle de projet et backend, donc ils font le même travail avec différents
 styles d'interaction. Ce chapitre donne une section chacun et indique quand utiliser lequel.
 
 \section{TUI}
 
 Yeban fournit un point d'entrée d'interface utilisateur terminal (TUI), avec source dans
 \texttt{crates/yeban-tui}. Il sert les configurations sans un bureau graphique, ou les utilisateurs qui
-préfèrent travailler dans un terminal, sans ouvrir une fenêtre; les panneaux et les touches en fait
-les offres sont documentées par l'aide propre de ce point d'entrée, non-copié à la main ici où ils
-Ça pourrait être une impasse.
+préfèrent travailler dans un terminal, sans ouvrir une fenêtre ; les panneaux et les touches qu'il offre
+réellement sont documentés par l'aide propre de ce point d'entrée, et non recopiés à la main ici, où ils
+pourraient devenir obsolètes.
 
 On le lance avec \texttt{yeban-tui [projet.yeban]} (sans argument, le projet de démonstration s'ouvre) ; \texttt{yeban-tui --help} affiche l'usage et un résumé des touches, et la table complète des touches figure dans le README du crate. La TUI partage l'hôte moteur, la lecture/écriture de projets et la table de politique de raccourcis avec l'interface graphique ; seule la couche de présentation diffère.
 
@@ -33,12 +33,12 @@ On le lance avec \texttt{yeban-tui [projet.yeban]} (sans argument, le projet de 
 \label{tab:ch10-entry-compare}
 \begin{tabular}{ll}
 \hline
-Entry & Best for \\
+Point d'entrée & Idéal pour \\
 \hline
-Desktop GUI & Everyday arranging, notes, mixing, visual feedback \\
-TUI & Terminal environments, no graphical desktop, remote shells \\
-CLI & Batch work, scripts, export, CI \\
-MCP & AI agents editing and querying through tool calls \\
+Interface graphique de bureau & Arrangements quotidiens, notes, mixage, retour visuel \\
+TUI & Environnements de terminal, pas de bureau graphique, shells distants \\
+CLI & Travail par lots, scripts, export, CI \\
+MCP & Agents IA éditant et interrogeant par appels d'outils \\
 \hline
 \end{tabular}
 \end{table}
@@ -53,16 +53,16 @@ chapitre est un guide, pas un remplacement. Entrées communes:
 \begin{description}
   \item[\texttt{--open <path>}] Ouvrir directement un projet donné (GUI ou lot).
   \item[\texttt{--export-wav}] Exporter le mélange complet; couple avec \texttt{--loudness-target} et \texttt{--true-peak-ceiling} pour la maîtrise. Une cible manquée de plus de 0,5 LU échoue bruyamment et n'écrit aucun fichier ; lorsque le plafond de crête réelle limite le gain, ne pas atteindre la cible est attendu et l'export réussit avec un reçu indiquant \texttt{bound=TruePeakCeiling} — jamais une dégradation silencieuse.
-  \item[\texttt{--export-stems <dir>}] Exporter les tiges avec le même moteur que l'outil MCP; les commutateurs de sélection des pistes peuvent limiter les pistes nommées.
+  \item[\texttt{--export-stems <dir>}] Exporter les tiges avec le même moteur que l'outil MCP; les commutateurs de sélection des pistes (--stems-track-ids, liste d'ULID de pistes) peuvent limiter l'export aux pistes indiquées.
   \item[\texttt{--apply-ops}] Commit un fichier d'opérations d'édition en un seul lot.
   \item[\texttt{--export-song-overview}] Exporter l'ensemble de la chanson (ordre des colonnes selon l'implémentation : tension, densité de notes, bandes de fréquence, avec un résumé d'anomalie).
-  \item[\texttt{--print-shortcuts}] Imprimer la table de politique de raccourci (le résultat évalué de la même table de politique de raccourci que l'aide de l'interface graphique $\to$ Raccourcis).
+  \item[\texttt{--print-shortcuts}] Imprimer la table de politique de raccourci (même source que « Aide $\to$ Raccourcis » dans l'interface graphique).
   \item[\texttt{--headless}] Exécuter sur une machine sans affichage.
 \end{description}
 
 \subsection{Connaître les portes des caractéristiques}
 
-Certains commutateurs sont équipés de fonctions de construction. Dans une construction par défaut, le MCP
+Certains commutateurs sont soumis à des portes de fonctionnalités de compilation. Dans une construction par défaut, le MCP
 \texttt{in-process-mcp} est sur — mais "compilé dans" n'est pas "écoute": à l'exécution vous
 besoin \texttt{--enable-mcp-http} ou la variable environnementale
 \texttt{YEBAN\_MCP\_HTTP=1}. Avec \texttt{--no-default-features}, appeler une barrière
@@ -78,7 +78,7 @@ MCP a deux formulaires partageant un seul \texttt{TOOLS} registre et le même do
 mise en œuvre:
 
 \begin{description}
-  \item[Form A (library form)] En cours de préparation par \texttt{yeban-app}, pour un agent AI travaillant sur un DAW en cours d'exécution; le transport est loopback HTTP (\textbf{seulement} \texttt{127.0.0.1}).
+  \item[Form A (library form)] Hébergée en processus par \texttt{yeban-app}, pour un agent AI travaillant sur un DAW en cours d'exécution; le transport est loopback HTTP (\textbf{seulement} \texttt{127.0.0.1}).
   \item[Form B (binary form)] Une seule \texttt{yeban-mcp} binaire sur stdio pour le travail en lot sans interface graphique.
 \end{description}
 
@@ -125,7 +125,7 @@ Cette section ne traite que des deux formulaires du MCP de domaine (\texttt{yeba
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
-Section & Help topic \\
+Section & Sujet d'aide \\
 \hline
 TUI & \texttt{entry-tui} \\
 CLI : aide d'abord / commutateurs courants & \texttt{entry-cli-switches} \\
@@ -139,10 +139,10 @@ MCP : nombre d'outils et fournisseurs & \texttt{entry-mcp-tools} \\
 \paragraph{Ce que vous pourrez faire} Choisissez la bonne entrée pour la situation, connaissez les commutateurs CLI communs et les portes de fonction, et expliquez que les deux formulaires MCP partagent un registre tandis que l'écoute réseau ne relie que loopback.
 
 \begin{exercise}
-Utilisation \texttt{yeban-app --help} pour trouver le slot-export exact, l'exportation provient à la fois de l'interface graphique et de la CLI pour le même projet et comparer les recettes; exécuter \texttt{yeban-app --print-shortcuts} contre le panel de l'IGU; enfin confirmer que sans \texttt{--enable-mcp-http} le port HTTP de MCP n'écoute pas.
+Utilisez \texttt{yeban-app --help} pour trouver le commutateur exact d'export de stems, exportez les stems depuis l'interface graphique et la CLI pour le même projet et comparez les reçus ; exécutez \texttt{yeban-app --print-shortcuts} et comparez avec le panneau de l'interface graphique ; enfin, confirmez que sans \texttt{--enable-mcp-http}, le port HTTP de MCP n'écoute pas.
 \end{exercise}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://clig.dev/} — Command Line Interface Guidelines : principes généraux de conception des interfaces en ligne de commande, pour compléter la lecture des commutateurs CLI, des codes de sortie et des textes d'aide.
 \end{itemize}
