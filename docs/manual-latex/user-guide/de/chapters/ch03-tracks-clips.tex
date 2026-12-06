@@ -121,12 +121,12 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 \centering
 \begin{tikzpicture}[node distance=0.15cm, >=stealth,
     box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
-  \node[box] (a) {Create};
-  \node[box, right=of a] (b) {Place / resize};
-  \node[box, right=of b] (c) {Duplicate (Cmd/Ctrl+D)};
+  \node[box] (a) {Erstellen};
+  \node[box, right=of a] (b) {Platzieren / Größe ändern};
+  \node[box, right=of b] (c) {Duplizieren\\ (Cmd/Ctrl+D)};
   \node[box, right=of c] (cc) {Loop-Bereich setzen\\ (Inspektor)};
-  \node[box, right=of cc] (d) {Split at playhead};
-  \node[box, right=of d] (e) {Write notes in roll};
+  \node[box, right=of cc] (d) {Am Abspielkopf teilen};
+  \node[box, right=of d] (e) {Noten im Roll schreiben};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
   \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
@@ -256,7 +256,7 @@ Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht d
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 
-Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:958-959}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:46453-46468}); lehnt das Modell ab, wird nicht wiederholt.
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:958-959}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:46750-46795}); lehnt das Modell ab, wird nicht wiederholt.
 
 \subsection{Clips stummschalten}
 
@@ -651,3 +651,8 @@ SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
 \paragraph{Was Sie danach können} Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, wie das spurübergreifende Ziehen funktioniert.
 
 \paragraph{Praktische Übung} Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn mit Cmd/Ctrl+D, öffnen Sie „Bereich" im linken Inspektor und klicken Sie in der Karte „Loop-Bereich" auf „Erste Hälfte" (0–7680 Ticks); der Loop ist aktiv und der Bereich wird angezeigt; teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; öffnen Sie die Session-Ansicht mit F5 (oder drücken Sie Tab, während der Canvas den Fokus hat) und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——SFZ-Opcode-Referenz: Hier schlagen Sie die Bedeutung von Region-, Loop- und Filterparametern nach, wenn Sie ein eigenes Sample-Instrument schreiben.
+\end{itemize}

@@ -120,12 +120,12 @@ arrastre sin dejar un estado a medio terminar.
 \centering
 \begin{tikzpicture}[node distance=0.15cm, >=stealth,
     box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
-  \node[box] (a) {Create};
-  \node[box, right=of a] (b) {Place / resize};
-  \node[box, right=of b] (c) {Duplicate (Cmd/Ctrl+D)};
+  \node[box] (a) {Crear};
+  \node[box, right=of a] (b) {Colocar / redimensionar};
+  \node[box, right=of b] (c) {Duplicar\\ (Cmd/Ctrl+D)};
   \node[box, right=of c] (cc) {Fijar la región de bucle\\ (inspector)};
-  \node[box, right=of cc] (d) {Split at playhead};
-  \node[box, right=of d] (e) {Write notes in roll};
+  \node[box, right=of cc] (d) {Dividir en el cursor};
+  \node[box, right=of d] (e) {Escribir notas en el roll};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
   \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
@@ -252,7 +252,7 @@ Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenci
 \item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
 \end{itemize}
 
-Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:46453-46468}); si el modelo rechaza, no se reintenta.
+Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:46750-46795}); si el modelo rechaza, no se reintenta.
 
 \subsection{Lanzamiento de escena por fila y ranuras}
 
@@ -630,3 +630,8 @@ SFZ y biblioteca de samples & \texttt{sfz-sample-library} \\
 \paragraph{Qué sabrás hacer} Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber cómo funciona el arrastre entre pistas.
 
 \paragraph{Ejercicio práctico} Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo con Cmd/Ctrl+D, abre «Región» en el inspector izquierdo y pulsa «Primera mitad» en la tarjeta «Región de bucle» (0–7680 ticks); el bucle queda activo y se muestra el rango; divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.
+
+\section*{Lecturas adicionales}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——Referencia de opcodes SFZ: consulte el significado real de los parámetros de región, bucle y filtro al escribir un instrumento de samples propio.
+\end{itemize}

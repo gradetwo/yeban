@@ -115,7 +115,7 @@
     box/.style={draw, rounded corners, align=center, minimum width=1.45cm, minimum height=1.0cm}]
   \node[box] (a) {建片段};
   \node[box, right=of a] (b) {放/拉伸};
-  \node[box, right=of b] (c) {原位复制/Duplicate\\（Cmd/Ctrl+D）};
+  \node[box, right=of b] (c) {复制到后方/Duplicate\\（Cmd/Ctrl+D）};
   \node[box, right=of c] (cc) {设循环区间\\（检查器）};
   \node[box, right=of cc] (d) {播放头切分};
   \node[box, right=of d] (e) {进入卷帘写音符};
@@ -236,7 +236,7 @@ F6 回到 Arrangement（线性编曲）视图。
 \item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
 \end{itemize}
 
-开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:948-953}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:43352-43370}），模型拒绝即放弃、不重试。
+开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:948-953}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:46750-46795}），模型拒绝即放弃、不重试。
 
 \subsection{整行场景启动与槽位}
 
@@ -564,7 +564,7 @@ SFZ 与采样库管理 & \texttt{sfz-sample-library} \\
 \paragraph{本章学完能做什么} 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并会用跨轨拖动换轨（含多选整组换轨与越界回退）。
 
 \begin{exercise}
-新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 原位复制，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0--7680 tick（\texttt{:clipedit loop 0 7680} 仅 TUI 可用，桌面 GUI 无此命令）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲视图。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。
+新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 复制到后方，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0--7680 tick（\texttt{:clipedit loop 0 7680} 仅 TUI 可用，桌面 GUI 无此命令）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲视图。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。
 \end{exercise}
 
 \section*{延伸阅读}

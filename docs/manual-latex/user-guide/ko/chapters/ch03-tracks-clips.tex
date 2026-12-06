@@ -118,7 +118,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙�
     box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
   \node[box] (a) {만들기};
   \node[box, right=of a] (b) {배치 / 크기 조절};
-  \node[box, right=of b] (c) {제자리 복사/Duplicate\\ (Cmd/Ctrl+D)};
+  \node[box, right=of b] (c) {바로 뒤에 복제/Duplicate\\ (Cmd/Ctrl+D)};
   \node[box, right=of c] (cc) {루프 구간 설정\\ (인스펙터)};
   \node[box, right=of cc] (d) {재생 헤드에서 분할};
   \node[box, right=of d] (e) {롤에서 노트 작성};
@@ -244,7 +244,7 @@ MIDI 클립에 대한 게인 설정 요청은 명시적으로 거부되며 조�
 \item 클립 음소거는 프로젝트 필드(\texttt{ClipPlacement::muted})이며 프로젝트 파일과 실행 취소 스택을 따라 저장됩니다. 클립 내용, 레벨, 센드는 바뀌지 않습니다.
 \end{itemize}
 
-개발자 주석: \texttt{clip-mutes}는 \textbf{읽기 전용 투영}입니다(\texttt{host.rs:948-953}: 유일한 기록자는 \texttt{host::apply\_view}이고 UI는 쓰지 않습니다. \texttt{track-mutes}와 같은 계열). \texttt{SetClipPlacementMuted}의 \texttt{old\_muted}는 현재 문서에서 \textbf{값마다} 읽습니다(\texttt{host.rs:46583-46598}). 모델이 거부하면 재시도하지 않습니다.
+개발자 주석: \texttt{clip-mutes}는 \textbf{읽기 전용 투영}입니다(\texttt{host.rs:948-953}: 유일한 기록자는 \texttt{host::apply\_view}이고 UI는 쓰지 않습니다. \texttt{track-mutes}와 같은 계열). \texttt{SetClipPlacementMuted}의 \texttt{old\_muted}는 현재 문서에서 \textbf{값마다} 읽습니다(\texttt{host.rs:46750-46795}). 모델이 거부하면 재시도하지 않습니다.
 
 \subsection{행 단위 장면 실행과 슬롯}
 
@@ -595,3 +595,8 @@ SFZ 및 샘플 라이브러리 관리 & \texttt{sfz-sample-library} \\
 \paragraph{이 장을 마치면} 세 가지 트랙 유형을 만들고, 클립을 배치하고 자르며, 실행 매트릭스에서 클립을 실행하고, 트랙 간 드래그로 트랙을 바꿀 수 있음을 알게 된다.
 
 \paragraph{실습} MIDI 신스 트랙과 오디오 트랙을 만든다. 4마디 MIDI 클립을 만들고 Cmd/Ctrl+D로 복사한 다음 왼쪽 인스펙터의 「영역」을 열고 「루프 구간」 카드에서 「앞 절반」을 누릅니다(0–7680 틱). 루프가 켜지고 구간이 표시됩니다. Cmd/Ctrl+T로 재생 헤드에서 분할한다. Tab을 눌러 Session 보기에서 셀을 실행하고, F6으로 Arrangement로 돌아와 클립이 그대로 남아 있는지 확인한다.
+
+\section*{더 읽을거리}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——SFZ opcode 참고서: 직접 샘플 악기를 작성할 때 리전, 루프, 필터 파라미터의 실제 의미를 확인하십시오.
+\end{itemize}

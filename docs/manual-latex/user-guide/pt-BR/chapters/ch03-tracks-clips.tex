@@ -117,12 +117,12 @@ arraste sem deixar um estado pela metade.
 \centering
 \begin{tikzpicture}[node distance=0.15cm, >=stealth,
     box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
-  \node[box] (a) {Create};
-  \node[box, right=of a] (b) {Place / resize};
-  \node[box, right=of b] (c) {Duplicate (Cmd/Ctrl+D)};
+  \node[box] (a) {Criar};
+  \node[box, right=of a] (b) {Posicionar / redimensionar};
+  \node[box, right=of b] (c) {Duplicar\\ (Cmd/Ctrl+D)};
   \node[box, right=of c] (cc) {Definir a região de loop\\ (inspetor)};
-  \node[box, right=of cc] (d) {Split at playhead};
-  \node[box, right=of d] (e) {Write notes in roll};
+  \node[box, right=of cc] (d) {Dividir no cursor};
+  \node[box, right=of d] (e) {Escrever notas no roll};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
   \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
@@ -624,3 +624,8 @@ SFZ e biblioteca de samples & \texttt{sfz-sample-library} \\
 \paragraph{O que você será capaz de fazer} Criar os três tipos de faixa, dispor e cortar clips, disparar clips a partir da Matriz de Disparo e saber como funciona o arraste entre faixas.
 
 \paragraph{Exercício prático} Crie uma faixa de sintetizador MIDI e uma faixa de áudio; crie um clip MIDI de quatro compassos, copie-o com Cmd/Ctrl+D, abra «Região» no inspetor esquerdo e clique em «Primeira metade» no cartão «Região de loop» (0–7680 ticks); o loop fica ativo e a região é exibida; divida-o no playhead com Cmd/Ctrl+T; pressione Tab para a visualização de Sessão e dispare uma célula; pressione F6 para voltar ao Arranjo e verifique se os clips ainda estão lá.
+
+\section*{Leitura adicional}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——Referência de opcodes SFZ: consulte o significado real dos parâmetros de região, loop e filtro ao escrever um instrumento de samples próprio.
+\end{itemize}

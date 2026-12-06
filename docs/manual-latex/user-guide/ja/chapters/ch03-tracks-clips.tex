@@ -104,7 +104,7 @@
     box/.style={draw, rounded corners, align=center, text width=1.8cm, minimum width=1.35cm, minimum height=0.8cm}]
   \node[box] (a) {作成};
   \node[box, right=of a] (b) {配置／サイズ変更};
-  \node[box, right=of b] (c) {その場でコピー/Duplicate\\（Cmd/Ctrl+D）};
+  \node[box, right=of b] (c) {直後に複製/Duplicate\\（Cmd/Ctrl+D）};
   \node[box, right=of c] (cc) {ループ区間を設定\\（インスペクター）};
   \node[box, right=of cc] (d) {再生ヘッドで分割};
   \node[box, right=of d] (e) {ロールでノートを書く};
@@ -225,7 +225,7 @@ dB 値を表示しません。
 \item クリップのミュートはプロジェクトのフィールド（\texttt{ClipPlacement::muted}）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。
 \end{itemize}
 
-開発者向け注記：\texttt{clip-mutes} は\textbf{読み取り専用の投影}です（\texttt{host.rs:948-953}：書き込みは \texttt{host::apply\_view} のみ、UI は書きません。\texttt{track-mutes} と同じ系列）。\texttt{SetClipPlacementMuted} の \texttt{old\_muted} は現在のドキュメントから\textbf{値ごとに}読みます（\texttt{host.rs:46453-46468}）。モデルが拒否した場合は再試行しません。
+開発者向け注記：\texttt{clip-mutes} は\textbf{読み取り専用の投影}です（\texttt{host.rs:948-953}：書き込みは \texttt{host::apply\_view} のみ、UI は書きません。\texttt{track-mutes} と同じ系列）。\texttt{SetClipPlacementMuted} の \texttt{old\_muted} は現在のドキュメントから\textbf{値ごとに}読みます（\texttt{host.rs:46750-46795}）。モデルが拒否した場合は再試行しません。
 
 \subsection{行単位のシーン起動とスロット}
 
@@ -586,3 +586,8 @@ SFZ とサンプルライブラリの管理 & \texttt{sfz-sample-library} \\
 \paragraph{この章でできるようになること} 3つのトラック種別を作成し、クリップを配置・切断し、ローンチマトリクスからクリップを発動させ、トラック間のドラッグでトラックを変更できることを把握できます。
 
 \paragraph{実践課題} MIDI シンセトラックとオーディオトラックを1つずつ作成します。4小節の MIDI クリップを作り、Cmd/Ctrl+D でコピーし、左インスペクターの「領域」を開いて「ループ区間」カードの「前半」を押します（0–7680 ティック）。ループが有効になり範囲が表示されます。Cmd/Ctrl+T で再生ヘッド位置を切ります。Tab でセッションビューに入りセルを発動させます。最後に F6 でアレンジビューへ戻り、クリップが残っていることを確認します。
+
+\section*{さらに読む}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——SFZ の opcode リファレンス。独自のサンプル楽器を書くとき、リージョン・ループ・フィルター各パラメータの実際の意味を確認できます。
+\end{itemize}
