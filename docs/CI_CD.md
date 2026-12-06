@@ -9,12 +9,12 @@
 
 | 文件 | 触发 | 用途 |
 | :--- | :--- | :--- |
-| `.github/workflows/ci.yml` | **自动**：`push` 到 `main` / `line/**`；`pull_request` 到 `main`；另加 `workflow_dispatch` | 主门禁：计划 → 格式/红线/schema → MCP stdio 端到端复跑（`e2e`，条件同 windows/macos 的 `contains(crates,'yeban-mcp')`）→ 受影响 crate 的 clippy+test → 锁文件 → cargo-deny |
+| `.github/workflows/ci.yml` | **自动**：`push` 到 `main` / `line/**`；`pull_request` 到 `main`；另加 `workflow_dispatch` | 主门禁：计划 → 格式/红线/schema → MCP stdio 端到端复跑（`e2e`，仅 `contains(crates,'yeban-mcp')`）→ 受影响 crate 的 clippy+test → 锁文件 → cargo-deny；`windows` / `macos` 另含分支前置与八个 crate（mcp/model/dsp/render/decode/app/sfz/engine） |
 | `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁）；另加 **自动**：每日 03:17 UTC（`cron: '17 3 * * *'`）定时跑 `inventory` 档 | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`fuzz`、`arm`、`windows`、`determinism`、`pending`、`goldens`、`fps`（共 10 档） |
-| `.github/workflows/nightly.yml` | **自动**：`push` 到 `main`（`paths-ignore: **/*.md`）；另加 `workflow_dispatch` | 每日打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
+| `.github/workflows/nightly.yml` | **自动**：`push` 到 `main` 且非纯文档变更（`paths-ignore: **/*.md`）；另加 `workflow_dispatch`；**无定时 schedule** | `main` 变更后打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
 | `.github/workflows/release.yml` | **自动**：`push` 标签 `v*` / `v[0-9]*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ 默认自动公开发布（tag push 时 `DRAFT=false`；`workflow_dispatch` 的 `draft` 缺省也是 `false`），只有显式勾选 `draft` 才先建 draft Release、由负责人复核后手动 publish |
-| `.github/workflows/docs-manual.yml` | **自动**：`push` / `pull_request` 命中 `docs/manual-latex/**`、`scripts/gates/check_manual_*.py` 或本文件自身；另加 `workflow_dispatch`（可选 `check_links`，默认开） | 手册门禁：XeLaTeX 编 5 卷 × 8 语 = 40 个构建目标（缺字须为 0）→ 手册质量门禁（外链可达、术语表、截图、帮助映射） |
-| `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website`；另加 `workflow_dispatch`（可选 ref） | 官网 `yeban.wangda.today`：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers |
+| `.github/workflows/docs-manual.yml` | **自动**：`push` / `pull_request` 命中 `docs/manual-latex/**`、`scripts/gates/check_manual_*.py` 或本文件自身；另加 `workflow_dispatch`（可选 `check_links`，默认开） | 手册门禁：XeLaTeX 编 5 卷 × 8 语 = 40 个构建目标（8 语是当前默认发布子集；fr 源码存在但默认 LANGS 未含 fr；缺字须为 0）→ 手册质量门禁（外链可达、术语表；截图/帮助映射默认只报告，`--strict-screenshots` / `--strict-help-map` 才阻断） |
+| `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website`；另加 `workflow_dispatch`（可选 ref） | 官网 `yeban.wangda.today`（`website` 分支）：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers；`main` 上的同名文件只有 `check` 与 `deploy`，`visual` job 只在 `website` 分支那份里 |
 
 ### 为什么自动档只跑这些
 
@@ -31,7 +31,7 @@
 #   gate = inventory      只渲染门禁清单表（最快，用来确认哪些还没接线）
 #   gate = all-features   全 feature 组合 clippy（能拦住 feature 门后的编译错误）
 #   gate = bench          基准目标编译 + 运行（若有）
-#   gate = determinism    L1/L2 对账 —— 目前 PENDING，会输出阻断项说明
+#   gate = determinism    仍是占位 job，未真正执行 L1/L2；MUST-GATE-002/003 已在 gate-status.md 记为已接线
 ```
 
 定时档无需人手派发：`gates-manual.yml` 配了 `schedule`（`cron: '17 3 * * *'`），每天 03:17 UTC 自动触发一次；该触发**只跑 `inventory` 档**（`if: inputs.gate == 'inventory' || github.event_name == 'schedule'`），用来把「记得派发门禁清单」变成机器的事。`all-features` / `bench` / `determinism` 等重档仍需人手在 `workflow_dispatch` 里选择，`schedule` 不会跑到它们。
@@ -67,7 +67,7 @@ GH_TOKEN=... scripts/dev/ci-verdict.sh --logs <run-id>   # 拉失败 job 的原�
 
 两个辅助手段保证"没有 token 也能定位问题"：
 
-1. 每个自动档 job 在 `failure()` 时把最后 80 行构建输出写进 **job summary**；
+1. **部分**自动档 job 在 `failure()` 时把日志尾部写进 **job summary**，且行数不一（现为 80/120/100/100；rust-workspace 等并没有这一步）；
 2. `scripts/gates/run-gates.sh` 与 `cargo-local.sh` 都在本机就能复现同一族检查，重依赖部分除外。
 
 ### 要**具体判据名**时怎么把日志拉回来（实测 2026-10-30，`gh run view --log-failed` 只给 1 行的解法）
@@ -120,7 +120,8 @@ fontconfig，缺了它会在"编译依赖"时直接红 —— 那不是代码错
 sudo apt-get install -y --no-install-recommends \
   pkg-config libfontconfig1-dev libfreetype-dev \
   libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev libgl1-mesa-dev \
-  libasound2-dev fonts-noto-cjk
+  libasound2-dev clang libclang-dev \
+  fonts-noto-cjk
 ```
 
 - `libasound2-dev`：`yeban-engine` 经 `cpal` 链接 ALSA。
@@ -134,7 +135,7 @@ sudo apt-get install -y --no-install-recommends \
 | 现象 | 原因 | 处置 |
 | :--- | :--- | :--- |
 | `cargo deny` 报 `BSL-1.0` 被拒 | `clipboard-win` / `error-code`（← `arboard` ← winit/slint 剪贴板，Windows 目标） | BSL-1.0 是 OSI + FSF 认证的宽松许可、GPLv3 兼容，已加入 `deny.toml` 白名单并注明来源链路 |
-| 依赖包数量从 62 跳到 ~579 | Slint + winit + fontique 的传递依赖 | 许可清单重新生成（`scripts/gates/license_inventory.py`），`--check` 会在漂移时变红 |
+| 依赖包数量从 62 增至当前 `Cargo.lock` 的 **772** 个包（历史读数 ~579，已过期；以 `grep -c '^\[\[package\]\]' Cargo.lock` 实时计数为准） | Slint + winit + fontique 的传递依赖 | 许可清单重新生成（`scripts/gates/license_inventory.py`），`--check` 会在漂移时变红 |
 
 ## 3.3 跨语言契约对账（`checks` 腿）
 
@@ -158,13 +159,13 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
 
 `--repo-assets` 是另一件事：它读**仓库自己的** `assets/**/manifest.json`，校验结构并**逐项重算 SHA-256
 与 `size_bytes` 和磁盘对账**。此前这些清单**从未被任何门禁读过**（红线 9 的"登记"没有机械保护）。
-`optional: true` 的条目（例如 18MB 的 ONNX 权重）在文件缺失时不算错，但会打印"未随仓库分发"的条数。
+`optional: true` 的条目（例如 0.22 MB / 230444 B 的 ONNX 权重）在文件缺失时不算错，但会打印"未随仓库分发"的条数。
 
 ## 3.4 无头 UI 截图与基准读数（artifact / job summary）
 
 - `rust` 矩阵腿与 `rust (workspace 全量)` 腿都会上传 `target/ui-test-port/` 作为 artifact
   （`ui-screenshots-*`，保留 30 天）。**没有它，"界面被渲染器看过"只能停在"断言通过"这一层。**
-- 手动档 `bench` 会跑 `cargo run --release -p yeban-render --example bench_render`，
+- 手动档 `bench` 会跑 `cargo run --release -p yeban-render --locked --example bench_render -- 32 30`，
   把 `BENCH …` 行写进 job summary。**托管 runner 的读数只能给数量级**，
   不能用来判定 `BASELINE-001` 的"≥100× 实时"是否达标；DoD 4 的"衰退 ≤3%"需要**可比固定硬件**，
   在本 CI 上**不可判定**（记为 pending）。不要把读数读成"通过"。
@@ -180,8 +181,7 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
   20 条机械红线守卫（HashMap / GUI 依赖 / `0.0.0.0` / 大文件 / ASIO / 通配版本 / workspace 继承 / 工具缓存不入库 / workflow YAML 合法…）、
   JSON Schema 契约（含 `.meta.` 约定与承重根）、**资产清单 + 逐项 SHA-256 对账**、工具链漂移断言、
   无头 UI 截图 artifact、`BASELINE-001` 的数量级测量入口、**发布隐私门**（`release.yml` 打包后扫 `dist/` 归档：绝对路径/家目录/私钥/key/token，命中即不发）。
-- **PENDING（21 条里只剩 2 条）**：`BASELINE-003`（界面渲染**绘制成本**，**已量到正式读数、读数
-  未达标**）与 `BASELINE-006`（AI 交互效率的 token 口径**待人类裁决**）。
+- **PENDING（21 条里只剩 2 条）**：`BASELINE-003`（界面渲染**绘制成本**）与 `BASELINE-006`（AI 交互效率的 token 口径）。两条的 PENDING 原因按 `docs/ledger/gate-status.md` 行内政策/`HD-48` 逐项读，不在本文件写死旧阈值。
   **2026-10-07 更正**：本清单原把实时回调零分配（`MUST-GATE-001/012`）、L1 bit-exact（002）、
   L2 跨架构（003）、Zip-Slip 与解压炸弹（006/007）、`.yeban.lock` 并发（008）、MCP 默认安全（009）、
   10,000 步撤销守恒（010）、cargo-fuzz（011）、采样指纹（014）、Golden 图来源（015），以及
@@ -190,16 +190,21 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
   故按该表改正。清单里剩余的两条都不构成开发阻塞。
   **2026-10-07 再更正（`HD-59` 口径裁决之后）**：上段把 `BASELINE-003` 的 PENDING 原因写成"托管
   runner 不是规范指定的参考硬件 / 有意挂起"**已过期**；同段"全部已是 `已接线`"也**不覆盖**它 ——
-  `BASELINE-003` 与 `BASELINE-006` 至今仍是 PENDING。负责人当日批准 **`HD-59`**：正式口径 =
-  **绘制回调耗时（不含呈现）p99 ≤ 2 ms**（取规格 `[UI-NOTE-001]` 步骤 ④ 自己的预算），**墙钟帧周期
-  降级为环境读数**；参考机 6 次实测 p99 **2.440 / 2.441 / 2.504 / 2.551 / 2.956 / 3.049 ms** ⇒
-  `BASELINE-003` 仍 **PENDING**，理由是**已量到正式读数、读数未达标**。它**不再**是"有意挂起"、
-  **不再**是"缺固定刷新率硬件"、**也不再**是"在等一台机器"。权威行见 `docs/ledger/gate-status.md`
-  的 `BASELINE-003` 行与 §C 第 1 条。
+  `BASELINE-003` 与 `BASELINE-006` 至今仍是 PENDING。`BASELINE-003` 的正式口径曾为**绘制回调耗时
+  （不含呈现）p99 ≤ 2 ms**（取规格 `[UI-NOTE-001]` 步骤 ④ 自己的预算），参考机 6 次实测 p99
+  **2.440 / 2.441 / 2.504 / 2.551 / 2.956 / 3.049 ms**；`docs/ledger/gate-status.md` 行内 **2026-10-11
+  政策落地**已把标准更新到实测水平并标注为**环境读数**（托管 runner 判不了本门禁）。⇒ 旧 2 ms 只是
+  **历史口径**，不得再写成当前唯一门限/唯一 PENDING 理由；台账行首状态仍记 PENDING，具体判定以该行
+  的 2026-10-11 政策为准。权威行见 `docs/ledger/gate-status.md` 的 `BASELINE-003` 行与 §C。
 
-PENDING 的原因现只剩两类：**被验证的功能还没实现 / 口径未裁**（`BASELINE-006` 的 tokenizer），
-或**正式口径已量到、读数未达标**（`BASELINE-003` —— 它**不再**是"有意挂起"，也**不再**是"缺参考硬件"）。
-在条件具备之前，这些门禁明确"不通过"，而不是用一个永远绿的假 job 冒充通过。
+PENDING 的原因按台账逐项读：`BASELINE-006` 的 JSON 半已低于 4 KB，Token 半按 **`HD-48`** 用
+`bytes/4` 显式近似、**不再等第三方 tokenizer**；但因近似值不能声称"Token 中位数 ≤600 已达标"，它仍记
+PENDING。`BASELINE-003` 按 `docs/ledger/gate-status.md` 行内 **2026-10-11 政策**记为环境读数/PENDING，
+**不再以"2 ms 正式门限未达标"作唯一表述**。在条件具备之前，这些门禁明确"不通过"，而不是用一个永远绿的假 job 冒充通过。
+
+> **残余（响亮登记）**：`docs/ledger/gate-status.md` §C 第 1 条仍写着 `BASELINE-003` 的 `p99 ≤ 2 ms`、以及
+> `BASELINE-006` "需要人类裁决用哪个 tokenizer"，与该行行内 2026-10-11 政策及 `HD-48` 相冲突。本单按任务要求订正
+> `docs/CI_CD.md`，**不静默改写台账政策**；§C 旧句需另行订正。
 
 ## 读判决时最容易骗过自己的四个坑（实测，都是本项目踩过的）
 
@@ -225,7 +230,7 @@ PENDING 的原因现只剩两类：**被验证的功能还没实现 / 口径未�
 - `line/engine-mirror-race` 的 `37281806141` 轮：**`rust (yeban-app)`**（同轮 `rust (yeban-engine)` 已 success）。
 
 **判定**：**不是"慢"，是 post-job 清理被孤儿进程挡住** —— 某个测试**派生的子进程仍持有 stdout/stderr**，
-Actions 的清理会一直等它 ⇒ 作业既不成功也不失败，判决要等**作业超时**（`rust` 作业 `timeout-minutes: 60`）。
+Actions 的清理会一直等它 ⇒ 作业既不成功也不失败，判决要等**作业超时**（`rust` 作业 `timeout-minutes: 90`）。
 （同一现象在日志里还会表现为 `Cleaning up orphan processes`。）
 
 **处置（按序）**：
