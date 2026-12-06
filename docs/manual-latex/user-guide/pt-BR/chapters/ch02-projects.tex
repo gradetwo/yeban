@@ -46,7 +46,7 @@ Também é possível abrir diretamente pela linha de comando: \texttt{yeban-app 
 Quando você executa sem especificar um projeto, aparece o seletor de projeto inicial.
 Ele agrupa os pontos de entrada em \textbf{Projetos recentes}, \textbf{Projetos de
 demonstração}, \textbf{Modelos de fábrica}, \textbf{Modelos do usuário} e uma entrada de
-projeto vazio deixada na aba ``Novo projeto''. Uma demonstração precisa ser baixada primeiro (40--269 MB); depois de baixada, abre automaticamente e permite explorar sem tocar
+projeto vazio deixada na aba ``Novo projeto''. Uma demonstração precisa ser baixada primeiro (40--269 MB): uma demonstração ainda não baixada pede confirmação em uma caixa de diálogo de download antes de iniciar; depois de baixada, abre automaticamente e permite explorar sem tocar
 no seu trabalho; um projeto recente devolve você a onde parou.
 
 \screenshot{ch02-startup-chooser}{O seletor de projeto inicial com suas quatro abas de categorias e a aba ``Novo projeto''}
@@ -180,7 +180,7 @@ inválida, o aplicativo informa o motivo literalmente (por exemplo, ``Fórmula d
 
 O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4.
 
-Depois de abrir um projeto, há duas formas de alterar a fórmula de compasso: a leitura da fórmula de compasso na barra de transporte (clique para editar, digite numerador/denominador, por exemplo 3/4; as linhas de compasso se reordenam conforme a nova fórmula enquanto os clips existentes mantêm seus ticks) e via MCP: `setTimeSignature` (fórmula de compasso de nível superior) e `setTimeSignaturePoint` (um ponto do mapa de fórmula de compasso).
+Depois de abrir um projeto, há duas formas de alterar a fórmula de compasso: a leitura da fórmula de compasso na barra de transporte (clique para editar, digite numerador/denominador, por exemplo 3/4; as linhas de compasso se reordenam conforme a nova fórmula enquanto os clips existentes mantêm seus ticks) e via MCP: \texttt{setTimeSignature} (fórmula de compasso de nível superior) e \texttt{setTimeSignaturePoint} (um ponto do mapa de fórmula de compasso).
 
 \subsection{Mudanças de fórmula de compasso e limite do panorama}
 

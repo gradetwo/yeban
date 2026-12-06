@@ -47,7 +47,7 @@ Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en \textbf{Proyectos recientes},
 \textbf{Proyectos de demostración}, \textbf{Plantillas de fábrica},
 \textbf{Plantillas de usuario}, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40--269 MB); una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
+pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40--269 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.
 
 \screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»}
@@ -189,7 +189,7 @@ silencio.
 
 El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.
 
-Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: `setTimeSignature` (indicación de compás de nivel superior) y `setTimeSignaturePoint` (un punto del mapa de indicación de compás).
+Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: \texttt{setTimeSignature} (indicación de compás de nivel superior) y \texttt{setTimeSignaturePoint} (un punto del mapa de indicación de compás).
 
 \subsection{Cambios de compás y límite del panorama general}
 

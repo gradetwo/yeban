@@ -45,7 +45,7 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 When you launch without specifying a project, the startup project chooser appears.
 It groups entry points into \textbf{Recent Projects}, \textbf{Demo Projects},
 \textbf{Factory Templates}, \textbf{User Templates}, and an empty-project entry left
-on the ``New Project'' tab. A demo must be downloaded first (40--269 MB); once downloaded it opens automatically and lets you look around without touching your work;
+on the ``New Project'' tab. A demo must be downloaded first (40--269 MB) — an undownloaded demo asks for confirmation in a download dialog before downloading; once downloaded it opens automatically and lets you look around without touching your work;
 a recent project returns you to where you left off.
 
 \screenshot{ch02-startup-chooser}{The startup project chooser with its four category tabs and the ``New Project'' tab}
@@ -179,7 +179,7 @@ the app reports the reason literally (e.g.\ ``invalid time signature, cannot com
 
 The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows ``预备'' (getting ready); this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.
 
-After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: `setTimeSignature` (top-level time signature) and `setTimeSignaturePoint` (a point in the time-signature map).
+After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: \texttt{setTimeSignature} (top-level time signature) and \texttt{setTimeSignaturePoint} (a point in the time-signature map).
 
 \subsection{Time-signature changes and the overview boundary}
 

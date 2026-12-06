@@ -45,7 +45,7 @@ Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open 
 Wenn Sie ohne angegebenes Projekt starten, erscheint die Start-Projektauswahl.
 Sie gruppiert Einstiegspunkte in \textbf{Zuletzt geöffnete Projekte}, \textbf{Demo-Projekte},
 \textbf{Projektvorlagen}, \textbf{Meine Vorlagen} und einen Eintrag für ein leeres Projekt
-im Tab „Neues Projekt“. Eine Demo muss zuerst heruntergeladen werden (40--269 MB); nach dem Herunterladen öffnet sie sich automatisch und lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
+im Tab „Neues Projekt“. Eine Demo muss zuerst heruntergeladen werden (40--269 MB) — eine noch nicht heruntergeladene Demo erfordert zunächst die Bestätigung im Download-Dialog; nach dem Herunterladen öffnet sie sich automatisch und lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
 ein zuletzt geöffnetes Projekt bringt Sie dorthin zurück, wo Sie aufgehört haben.
 
 \screenshot{ch02-startup-chooser}{Die Start-Projektauswahl mit ihren vier Kategorie-Tabs und dem Tab „Neues Projekt“}
@@ -181,7 +181,7 @@ einen Standardwert einzusetzen.
 
 Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins zeigt er „预备“ (Bereit); diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock). Die Timecode-Umrechnung hängt von der TimecodeGrid-Projektion ab: Bei ungültiger Taktart oder fehlender Projektion fällt der Timecode auf Tick-Text zurück und erfindet niemals eine 4/4-Anzeige.
 
-Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: `setTimeSignature` (Taktart auf oberster Ebene) und `setTimeSignaturePoint` (ein Punkt in der Taktartkarte).
+Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: \texttt{setTimeSignature} (Taktart auf oberster Ebene) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte).
 
 \subsection{Taktartänderungen und die Grenze der Gesamtübersicht}
 
