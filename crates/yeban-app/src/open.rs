@@ -1002,6 +1002,23 @@ const COMPAT_WRAPPER_IN: [&str; 9] = [
     "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der migrierte Inhalt wird beim nächsten Speichern mitgeschrieben.",
 ];
 
+/// GUI 打开失败的**外层包装句**（`{1}` = 路径，`{2}` = `describe_open_error_in` 的正文）。
+///
+/// 三处 GUI 拼装（`host.rs` 的同步打开、启动选择器后台读、常规后台打开）共用
+/// 本表；中文模板与旧输出逐字相同：
+/// `打开 \`{path}\` 失败（当前工程一位没动）: {error}`。CLI 诊断与 `Display` 不动。
+const OPEN_FAILED_WRAPPER_IN: [&str; 9] = [
+    "打开 `{1}` 失败（当前工程一位没动）: {2}",
+    "Failed to open `{1}` (the current project was not changed at all): {2}",
+    "Échec de l’ouverture de « {1} » (le projet actuel n’a pas été modifié du tout) : {2}",
+    "No se pudo abrir `{1}` (el proyecto actual no se ha modificado en absoluto): {2}",
+    "Falha ao abrir `{1}` (o projeto atual não foi alterado de forma alguma): {2}",
+    "`{1}` を開けませんでした（現在のプロジェクトはまったく変更されていません）：{2}",
+    "`{1}`을(를) 열지 못했습니다(현재 프로젝트는 전혀 변경되지 않았습니다): {2}",
+    "Не удалось открыть `{1}` (текущий проект не изменён ни на байт): {2}",
+    "`{1}` konnte nicht geöffnet werden (das aktuelle Projekt wurde überhaupt nicht verändert): {2}",
+];
+
 /// 打开失败的错误按当前界面语言写给用户看（T-FIX-2006677）。
 ///
 /// 只有“工程版本过新”两档走九语模板；其余错误原样返回 [`fmt::Display`] 文本
@@ -1026,6 +1043,17 @@ pub fn describe_open_error_in(error: &OpenError, lang: Language) -> String {
             &[&required, &supported, UPGRADE_URL],
         ),
     }
+}
+
+/// GUI 打开失败的完整消息：本地化包装句 + 本地化正文（T-FIX-2006886）。
+///
+/// 包装句与正文**同语言**；中文与旧版逐字一致。`Display` 与 CLI 诊断口径不动。
+#[must_use]
+pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -> String {
+    let index = language_index(lang);
+    let path = path.display().to_string();
+    let detail = describe_open_error_in(error, lang);
+    fill(OPEN_FAILED_WRAPPER_IN[index], &[&path, &detail])
 }
 
 /// 打开旧版工程时**必须可见**的版本 / 迁移说明（T-FIX-2003921）。
@@ -1952,6 +1980,58 @@ mod tests {
         assert!(
             notice.contains("下次保存会把迁移后的内容一并写出"),
             "{notice}"
+        );
+    }
+
+    /// T-FIX-2006886：中文包装句与旧版逐字一致（`Display` 与 CLI 诊断不动）。
+    #[test]
+    fn open_failure_wrapper_zh_matches_legacy_verbatim() {
+        let error = OpenError::Container(ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::SchemaTooNew,
+            required: READER_SCHEMA_VERSION + 1,
+            supported: READER_SCHEMA_VERSION,
+            detail: "probe".to_owned(),
+        });
+        let path = std::path::Path::new("demo.yeban");
+        assert_eq!(
+            super::open_failure_message_in(path, &error, crate::cli::Language::ZhCn),
+            format!("打开 `demo.yeban` 失败（当前工程一位没动）: {}", error),
+            "中文包装句必须与旧版逐字一致"
+        );
+    }
+
+    /// T-FIX-2006886：九语下包装句与正文同语言；非中文不残留中文包装句。
+    #[test]
+    fn open_failure_wrapper_is_localized_in_all_nine_languages() {
+        use crate::cli::Language;
+        let error = OpenError::Container(ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::ReaderTooOld,
+            required: READER_SCHEMA_VERSION + 1,
+            supported: READER_SCHEMA_VERSION,
+            detail: "probe".to_owned(),
+        });
+        let path = std::path::Path::new("demo.yeban");
+        for lang in Language::ALL {
+            let text = super::open_failure_message_in(path, &error, lang);
+            assert!(text.contains("demo.yeban"), "{lang:?}: {text}");
+            assert!(
+                text.contains(&(READER_SCHEMA_VERSION + 1).to_string())
+                    && text.contains(&READER_SCHEMA_VERSION.to_string()),
+                "{lang:?} 正文必须带两侧版本；实际: {text}"
+            );
+            if lang != Language::ZhCn && lang != Language::JaJp {
+                assert!(
+                    !text.contains("当前工程一位没动"),
+                    "{lang:?} 包装句不得残留中文；实际: {text}"
+                );
+            }
+        }
+        assert_eq!(
+            super::open_failure_message_in(path, &error, Language::EnUs),
+            format!(
+                "Failed to open `demo.yeban` (the current project was not changed at all): {}",
+                super::describe_open_error_in(&error, Language::EnUs)
+            )
         );
     }
 

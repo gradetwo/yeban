@@ -19342,13 +19342,7 @@ impl OpenProjectRuntime for PortOpenProject {
                 ..Default::default()
             },
         )
-        .map_err(|error| {
-            format!(
-                "打开 `{}` 失败（当前工程一位没动）: {}",
-                path.display(),
-                crate::open::describe_open_error_in(&error, current_language())
-            )
-        })?;
+        .map_err(|error| crate::open::open_failure_message_in(path, &error, current_language()))?;
         // ② 起的固定动作与「从归档打开」共用同一段（见下面那个方法）。
         // ⭐ T-FIX-310：`label` 只用于**显示 / 会话名 / 错误串**；真实路径以
         // `&Path` 走完读盘、`project_dir` 与 `after`（保存落点），⛔ 不再经过
@@ -19793,8 +19787,10 @@ pub enum OpenProjectLoadOutcome {
     /// 一个 `String` / 零字节 —— 直接装会触发 `clippy::large_enum_variant`
     ///（大变体拖着整个枚举变大）。`Box` 之后枚举只剩一个指针宽。
     Loaded(Box<crate::open::OpenedProject>),
-    /// 打开失败：给用户看的完整原因（**非空**，与 `open_runtime` 同步版的口径
-    /// 逐字相同 —— `"打开 \`{path}\` 失败（当前工程一位没动）: {error}"`）。
+    /// 打开失败：给用户看的完整原因（**非空**）。三处 GUI 拼装统一走
+    /// [`crate::open::open_failure_message_in`]，包装句与正文都按
+    /// [`current_language()`] 渲染；中文与旧串
+    /// `"打开 \`{path}\` 失败（当前工程一位没动）: {error}"` 逐字相同。
     Failed(String),
     /// 用户在加载中途点了取消：⛔ 不是失败（当前工程一位不动）。
     Cancelled,
@@ -20764,19 +20760,18 @@ fn begin_startup_open(
             worker_state.cancel_flag(),
             &mut on_phase,
         );
-        let outcome = if worker_state.cancel_requested() {
-            OpenProjectLoadOutcome::Cancelled
-        } else {
-            match loaded {
-                Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
-                Ok(None) => OpenProjectLoadOutcome::Cancelled,
-                Err(error) => OpenProjectLoadOutcome::Failed(format!(
-                    "打开 `{}` 失败（当前工程一位没动）: {}",
-                    path.display(),
-                    crate::open::describe_open_error_in(&error, current_language())
-                )),
-            }
-        };
+        let outcome =
+            if worker_state.cancel_requested() {
+                OpenProjectLoadOutcome::Cancelled
+            } else {
+                match loaded {
+                    Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
+                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                    Err(error) => OpenProjectLoadOutcome::Failed(
+                        crate::open::open_failure_message_in(&path, &error, current_language()),
+                    ),
+                }
+            };
         worker_state.finish(outcome);
         let _ = worker_weak.upgrade_in_event_loop(|ui| {
             ui.invoke_startup_open_drain_requested();
@@ -21215,19 +21210,18 @@ fn begin_open_project(
         // 取消竞态的最后一扇窗：工作线程在交回前再检查一次 —— 若用户恰在
         // 读完的同一刻点了取消，`Cancelled` 压倒 `Loaded`（⛔ 不把用户不要
         // 的工程换进来）；失败也一样（取消的意思是"别换了"，失败的原因已不重要）。
-        let outcome = if worker_state.cancel_requested() {
-            OpenProjectLoadOutcome::Cancelled
-        } else {
-            match loaded {
-                Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
-                Ok(None) => OpenProjectLoadOutcome::Cancelled,
-                Err(error) => OpenProjectLoadOutcome::Failed(format!(
-                    "打开 `{}` 失败（当前工程一位没动）: {}",
-                    path.display(),
-                    crate::open::describe_open_error_in(&error, current_language())
-                )),
-            }
-        };
+        let outcome =
+            if worker_state.cancel_requested() {
+                OpenProjectLoadOutcome::Cancelled
+            } else {
+                match loaded {
+                    Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
+                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                    Err(error) => OpenProjectLoadOutcome::Failed(
+                        crate::open::open_failure_message_in(&path, &error, current_language()),
+                    ),
+                }
+            };
         worker_state.finish(outcome);
         let _ = worker_weak.upgrade_in_event_loop(|ui| {
             ui.invoke_open_project_drain_requested();
