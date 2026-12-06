@@ -21,7 +21,7 @@
 | 集成者 | 按 **ADR-0001 D25** 在 main 修好契约（错误码联集 20 值 + 根 `oneOf($ref ToolCall, $ref ToolResponse)`），并把 mcp 样本导出接进 `ci.yml` |
 | 第 2 轮 | rebase 到 main；**判据从"钉住缺口"升级成"实现集合 == 契约集合"**；新增"故意违法样本必须让契约变红"的**承重**判据；CI run `37225665357` 全绿 |
 | 集成者 | 承重的根立刻暴露一个**类型错误**：我把"注册表快照/错误码清单"当成了契约实例去对账。集成者按 `5319041` 引入 **`.meta.` 约定**（文档样本跳过对账 + "每个前缀至少一份真实例"守卫）并做了最小改名 |
-| 第 3 轮（本轮） | 以 main 为准：**撤回"把目录样本包成 `ToolResponse`"这个处置**（清单本来就不是实例），改用 `.meta.` + 两道自己的守卫；补一份**真实管线产出**的 `ToolResponse` 实例（覆盖根 `oneOf` 的第二个分支）；112 条判据全绿 |
+| 第 3 轮（本轮） | 以 main 为准：**撤回"把目录样本包成 `ToolResponse`"这个处置**（清单本来就不是实例），改用 `.meta.` + 两道自己的守卫；补一份**真实管线产出**的 `ToolResponse` 实例（覆盖根 `oneOf` 的第二个分支）；112 条判据全绿（第 3 轮当时快照；现行判据数见 §4.5 现读，2026-12-06） |
 
 ---
 
@@ -29,7 +29,7 @@
 
 | 文件 | 规范 ID | 说明 |
 | :--- | :--- | :--- |
-| `src/tools.rs` | `MCP-TOOL-001..010`、`ROAD-M4-003` | 十个 `yeban_*` 工具的 `const` 注册表（规范顺序）+ 参数 schema + 副作用分级 + 错误码目录（联集 20 + 实现级 1）+ `ToolCall`/`ToolResponse` |
+| `src/tools.rs` | `MCP-TOOL-001..010`、`ROAD-M4-003` | 54 个 `yeban_*` 工具的 `const` 注册表（10 个文档化 + 44 个扩展；`TOOL_COUNT = 54`，`tools.rs:129`，schema enum 亦 54；2026-12-06 现读）+ 参数 schema + 副作用分级 + 错误码目录（联集 20 + 实现级 1）+ `ToolCall`/`ToolResponse` |
 | `src/security.rs` | `ARCH-SEC-002`、`MUST-GATE-009` | 256-bit token 生成、`~/.yeban/session.token` 的 `0600` 读写与**权限校验**、六级 scope、`ui:inject` 生产硬禁、`authenticate`/`authorize` 唯一判定入口 |
 | `src/jsonrpc.rs` | `MCP-TOOL-001..010` | JSON-RPC 2.0 最小实现，手写 `Serialize`（`id` 回显、`result`/`error` 恰好其一、notification 不回复） |
 | `src/dispatch.rs` | `MCP-TOOL-001..010` | 解析 → 鉴权（**先于解析**）→ scope → 工具分发 → `dryRun` 短路 → `BTreeMap` 幂等去重 |
@@ -37,7 +37,7 @@
 | `src/transport/http.rs` | `ARCH-SEC-002`、`MUST-GATE-009`、`ROAD-M4-001` | `TcpListener::bind(127.0.0.1:0)` + 线程手写最小 HTTP/1.1（`POST` only、`Content-Length` 必填、超长拒绝、Bearer 校验） |
 | `src/transport/mod.rs` | `MUST-GATE-009` | 两道开关的纯函数判定（编译期 feature + 运行期显式开关） |
 | `src/bin/yeban-mcp.rs` | `ROAD-M4-002` | 双形态 CLI：stdio 批处理 / `--print-token` / `--enable-mcp-http`；退出码 0/1/2 |
-| `src/samples.rs` + `examples/export_mcp_samples.rs` | `MUST-GATE-010`、`TEST-SPEC-005` | 13 份样本导出（**非测试**入口，与 `yeban-model` 同一做法）：11 份**契约实例**（10 × `ToolCall` + 1 份真实管线产出的 `ToolResponse`）+ 2 份 `.meta.` **文档样本** |
+| `src/samples.rs` + `examples/export_mcp_samples.rs` | `MUST-GATE-010`、`TEST-SPEC-005` | 58 份样本导出（**非测试**入口，与 `yeban-model` 同一做法）：56 份**契约实例**（54 × `ToolCall` + 2 份真实管线产出的响应实例：`ToolResponse` dry-run 与 `ReplayedToolResponse`）+ 2 份 `.meta.` **文档样本**（2026-12-06 现读 `samples.rs:613-639 export_all`） |
 | `tests/contract.rs` | `MCP-TOOL-001..010`、`MUST-GATE-010` | 直接读 `schemas/mcp-tools.schema.json` 的**承重**判据（集合相等 + 根 `oneOf` + 故意违法样本必红） |
 | `src/lib.rs` | — | 模块地图 + 默认安全模型 + 契约对账现状 + 实现状态 |
 
@@ -125,12 +125,16 @@ CI 默认档位不传 `--all-features`（见 `.github/workflows/ci.yml` 的 `rus
 - 契约没有给 `idempotencyKey` 任何 `minLength`；把空串当成"必须去重"会让所有
   老客户端莫名其妙命中同一条缓存。因此空串 = 未提供，**且这条选择有判据与文档**
   （`empty_idempotency_key_is_treated_as_absent`）。
-- **缓存没有条目数上限**（2026-10-29 现读）：只有**键长**有界（`tools.rs:436-439`
-  的 `max_len: Some(256)`），`BTreeMap` 无淘汰/容量判断，且它挂在 `Dispatcher` 上
-  ⇒ `yeban_open_project`／`yeban_close_project` **都不清**它，条目数随**不同键**的调用
-  线性增长（每条持一整份首次响应载荷）。是否设上限**不是本模块能决定的**：
-  拒绝要改闭合错误码、静默淘汰会让"同键不重复施加副作用"失效
-  ⇒ 三条路线已登记为 [`ADR-0048`](../adr/ADR-0048-idempotency-cache-size-bound.md)（Proposed）。
+- **缓存有条目数与字节数双重上限**（T-FIX-25 / #24.4；2026-12-06 现读）：
+  `MAX_IDEMPOTENCY_ENTRIES = 1024` 与 `MAX_IDEMPOTENCY_BYTES = 32 MiB`
+  （`dispatch.rs:102, 107`）；超限时按 `seq` 淘汰最久未用条目，直至两条约束都满足，
+  淘汰留痕于 `idempotency_evicted`（`dispatch.rs:364-371`），不算静默丢弃；
+  被淘汰的 key 下次调用会重新执行（幂等语义由调用方再次携带同一 key 保证）。
+  键长仍有界（`max_len: Some(256)`，现位于 `tools.rs:571`）；缓存仍挂在 `Dispatcher` 上，
+  `yeban_open_project`／`yeban_close_project` **都不清**它。
+  ⚠ 脱节提示：上限口径已落地，但 [`ADR-0048`](../adr/ADR-0048-idempotency-cache-size-bound.md)
+  文件自身仍标 `Proposed`（`ADR-0048:3`），文档与实现脱节，待人类裁决 ADR-0048 的状态
+  （本单只改本台账，不动 ADR 文件）。
 - **失败也进缓存**（契约描述"第二次 `tools/call` 不执行工具, 直接返回首次结果的缓存"，
   ⛔ 排除失败）：判据 `failed_calls_are_cached_and_replay_without_reexecution`
   （无活跃工程 ⇒ 带内 `NO_ACTIVE_PROJECT`，第二次必须 `replayed:true` 且主体逐字节相同）。
@@ -144,7 +148,7 @@ CI 默认档位不传 `--all-features`（见 `.github/workflows/ci.yml` 的 `rus
   `domain::execute`（副作用不发生），却收到第一个工具的结果（只多一层 `replayed: true`）。
   这正是 R142 的"静默永不生效"，而且比"什么都不做"更坏：调用方看到的是**成功**。
 - **修复**：`scoped_idempotency_key(call)` 产出 `<工具名>:<key>`；查/写共用它。
-  工具名来自 25 个固定注册名 ⇒ `:` 分隔无歧义；同工具同键的重放语义**逐字节不变**。
+  工具名来自 54 个固定注册名（`TOOL_COUNT = 54`，2026-12-06 现读）⇒ `:` 分隔无歧义；同工具同键的重放语义**逐字节不变**。
 - **判据**：`idempotency_keys_are_scoped_per_tool`（两个只读工具共用 `shared` 键：
   第二条不得带 `replayed`、缓存两条、同工具再调才命中）；既有两条用例的键断言同步改成带前缀。
 - **契约文档**：`schemas/mcp-tools.schema.json` 的 `idempotencyKey` 描述与 `tools.rs`
@@ -197,11 +201,11 @@ CI 默认档位不传 `--all-features`（见 `.github/workflows/ci.yml` 的 `rus
 ### M13 —— `.meta.` 是命名约定而不是 schema 能力 ⇒ 本 crate 自己补两道守卫
 
 谁都能把一份**本该对账的实例**改名成 `.meta.` 来逃逸。集成者的脚本守卫挡得住
-**整段逃逸**（每个前缀至少一份实例），挡不住 **部分逃逸**（11 份实例里混 1 份 meta）。
+**整段逃逸**（每个前缀至少一份实例），挡不住 **部分逃逸**（56 份实例里混 1 份 meta）。
 因此本 crate 承担更硬的那一半（`tests/contract.rs`）：
 
 1. `exported_instance_set_is_exactly_the_tool_set`：非 meta 的实例文件名集合必须**穷举且一一对应**
-   —— `{mcp-tools.call.<tool>.json}`（10）**∪** `{mcp-tools.response.dry-run.json}`（1）；
+   —— `{mcp-tools.call.<tool>.json}`（54）**∪** `{mcp-tools.response.dry-run.json}`、`{mcp-tools.response.replayed.json}`（2）；
    少一份、多一份、把一份改名成 `.meta.`、或者删掉那份 `ToolResponse` 实例，四种都会红。
    文档样本集合也同样穷举（只允许那两份）。
 2. `check_document_sample`（`samples.rs`）：文档样本顶层**不许**出现 `name` / `arguments` /
@@ -274,12 +278,12 @@ REJECT | 两个形状都像 (oneOf 必须恰好一个)
 用 `oneOf` 根去校验它们属于用错类型（第 2 轮我试图把它们包成 `ToolResponse` 来绕开，
 那是**错误的处置** —— 见 M12）。正解是集成者在 `5319041` 引入的 `.meta.` 约定。
 
-现在样本目录的分工（13 份）：
+现在样本目录的分工（58 份，2026-12-06 现读 `samples.rs:613-639 export_all`）：
 
 | 类别 | 文件 | 对账 |
 | :--- | :--- | :--- |
-| 契约实例 | `mcp-tools.call.<tool>.json` ×10（`ToolCall`） | 必须通过根 `oneOf` |
-| 契约实例 | `mcp-tools.response.dry-run.json`（**真实管线**产出的 `ToolResponse`） | 必须通过根 `oneOf` |
+| 契约实例 | `mcp-tools.call.<tool>.json` ×54（`ToolCall`） | 必须通过根 `oneOf` |
+| 契约实例 | `mcp-tools.response.dry-run.json`（**真实管线**产出的 `ToolResponse`）、`mcp-tools.response.replayed.json`（**真实管线**产出的 `ReplayedToolResponse`） | 必须通过根 `oneOf` |
 | 文档样本 | `mcp-tools.registry.meta.json`、`mcp-tools.error-codes.meta.json` | 显式 `[skip]` |
 
 **三道判据把这件事钉住**：
@@ -287,7 +291,7 @@ REJECT | 两个形状都像 (oneOf 必须恰好一个)
 1. `contract_root_is_one_of_tool_call_and_tool_response` —— 结构事实（根只有 `oneOf`，
    两个分支分别 `$ref` 到 `ToolCall` / `ToolResponse`）；
 2. `contract_rejects_a_deliberately_invalid_sample` —— **真跑** `validate_schemas.py --samples-dir`：
-   11 份合法实例必须全过；混进 `{"anything":[1,2,3]}` 或未知工具名必须变红；
+   56 份合法实例必须全过（54 × `ToolCall` + 2 份响应实例；2026-12-06 现读）；混进 `{"anything":[1,2,3]}` 或未知工具名必须变红；
    **并且实测出**"把违法实例改名成 `.meta.` 之后脚本会跳过它"这个缺口（有意保留，
    由第 3 条判据接住）；
 3. `exported_instance_set_is_exactly_the_tool_set` —— 双射守卫（见 M13）。
@@ -333,11 +337,11 @@ bash scripts/gates/run-gates.sh crate yeban-mcp      # exit 0, "门禁通过 (mo
 | 步骤 | 结果 |
 | :--- | :--- |
 | `cargo fmt --all --check` | ok |
-| 机械红线守卫 13 条（G01..G13） | 全部 ok（含 G04 / G05） |
+| 机械红线守卫 20 条（G01..G15、G17..G21，无 G16；2026-12-06 现读 `policy_check.py --list` 计 20 行） | 全部 ok（含 G04 / G05；第 3 轮当时 13 条） |
 | 文档链接与 README 双语契约 | 通过（38 个文件，6 条**保护文件**警告不阻断，与本次改动无关） |
 | 依赖许可清单漂移检查 | 与依赖图一致 |
 | `clippy -p yeban-mcp --all-targets -- -D warnings` | 零告警 |
-| `cargo test -p yeban-mcp` | **96 + 14 = 110 条判据全绿** |
+| `cargo test -p yeban-mcp` | **2259 条判据（lib 1036 + 集成测试 1223；2026-12-06 现读 `grep -rn '^[[:space:]]*#\[test\]'`；第 3 轮当时 96 + 14 = 110）** |
 
 另外单独跑过（feature 组合）：
 
@@ -348,6 +352,8 @@ bash scripts/dev/cargo-local.sh fmt --all --check                               
 ```
 
 ### 4.2 跨语言契约对账（Python `jsonschema` 4.24.0 / Draft 2020-12）—— **现在真的在判定**
+
+> ⚠ 本节输出为第 3 轮实测记录（当时 13 份样本 / 10 个工具）；现行样本 58 份、工具 54 个（见 §1 现读，2026-12-06）。
 
 ```bash
 bash scripts/dev/cargo-local.sh run -p yeban-mcp --example export_mcp_samples -- --out target/schema-samples
@@ -372,6 +378,8 @@ CI 侧：集成者已在 `ci.yml` 的 `checks` job 里接上
 `checks` 腿**装了 jsonschema**，因此这条对账在 CI 上是真跑（run `37225665357` 的原始日志见 §7）。
 
 ### 4.3 二进制形态实跑（stdio + 环回 HTTP）
+
+> ⚠ 本节输出为第 1–3 轮实测记录（当时注册表 10 个工具：`tools/list` 长度 10，`yeban_query_project` 曾报 501 `NOT_IMPLEMENTED`）；现行工具总数 54，十个文档化工具均已接线（见 §5 P1），以现读为准。
 
 stdio（`printf` 五行喂进去）：
 
@@ -425,7 +433,9 @@ G/H/I 是**第 2/3 轮新增**的三条：它们钉住的正是"契约变成承�
 （实现与契约枚举漂移、样本形状不再匹配根 `oneOf`、以及用 `.meta.` 逃逸对账）。
 H 的注入内容随本轮处置的改变而更新（现在是"把文档样本包成 `ToolResponse`"）。
 
-### 4.5 判据清单（按主题，共 112 条）
+### 4.5 判据清单（按主题，第 3 轮快照）
+
+> ⚠ 本表为第 3 轮快照（当时表头 112 条，表内行数合计 103，两者原样不一致）；现行判据总数 **2259 条**（lib 1036 + 集成测试 1223，2026-12-06 现读 `grep -rn '^[[:space:]]*#\[test\]'`），分主题数未逐项重测。
 
 | 主题 | 条数 | 代表判据 |
 | :--- | ---: | :--- |
@@ -452,18 +462,18 @@ H 的注入内容随本轮处置的改变而更新（现在是"把文档样本�
 
 | # | 项 | 性质 |
 | :--- | :--- | :--- |
-| P1 | 十个工具的**领域实现**尚未接线，一律返回 `-32005 NOT_IMPLEMENTED` | 已知缺口；分发/鉴权/dryRun/幂等/传输是真实现 |
+| P1 | ~~十个工具的**领域实现**尚未接线，一律返回 `-32005 NOT_IMPLEMENTED`~~ | **已关闭**（2026-12-06 现读）：10 个文档化工具与 44 个扩展工具均已接入真实领域管线（`domain/` 46 个模块文件；分发经 `domain::execute`，`dispatch.rs:705`）；`NOT_IMPLEMENTED` 仅剩个别能力一半未接线时的回退（`domain/error.rs:132 not_wired`） |
 | P2 | 冷启动 **≤ 20ms**（`docs/.../§7.1` 给形态 B 定的目标） | **已实测（2026-11-22，debug）**：`scripts/gates/measure_mcp_cold_start.py target/debug/yeban-mcp --runs 60` 得 p50 3.32ms / p95 4.91ms / p99 5.58ms / max 5.99ms（页面缓存已热；first_run 378.76ms 单列）。判据：p95 ≥ 20ms 退出 1。release 与真冷盘仍未测 |
 | P3 | ~~CI 未接 mcp 样本导出~~ | **已由集成者关闭**（`ci.yml` 的 `checks` job 已接线） |
-| P4 | ~~错误码契约冲突（13 个码没有家）~~ | **已由 ADR-0001 D25 关闭**（联集 20 值）；D25 标为 `Proposed`，**待人类追认** |
+| P4 | ~~错误码契约冲突（13 个码没有家）~~ | **已由 ADR-0001 D25 关闭**（联集 20 值）；D25 已追认（`ADR-0001` 全部裁决 `Accepted`，`docs/adr/README.md:17`，2026-12-06 现读） |
 | P5 | ~~schema 根不引用 `definitions`~~ | **已由 ADR-0001 D25 关闭**（根改成 `oneOf`），判据已升级成承重形态 |
 | P6 | `.yeban.lock` 排他锁（`ARCH-SEC-001`）完全没实现 | 属于 `yeban-model` / `yeban-app` 的所有者；本线只在错误码里留了 `PROJECT_LOCKED` |
-| P7 | 形态 A 的"内嵌进 `yeban-app` 进程"只做出了**能力**（库 + 环回 HTTP 服务），**没有**接线到 `yeban-app` | 需要 app 侧工作线；本线不改其它 crate |
+| P7 | ~~形态 A 的"内嵌进 `yeban-app` 进程"只做出了**能力**（库 + 环回 HTTP 服务），**没有**接线到 `yeban-app`~~ | **已关闭**（2026-12-06 现读）：`mcp_mount.rs` 已落地，`in-process-mcp` 已进 `yeban-app` 默认特性（`Cargo.toml:336` `default = ["in-process-mcp", "midi-input"]`，ADR-0072） |
 | P8 | `docs/ledger/dependency-licenses.md` 被本线重新生成 | 共享文件，多线并行时**冲突热点**；集成者合并时以再生成结果为准 |
 | P9 | 非 Unix 平台只有"明确 `UnsupportedPlatform`"，没有 ACL 实现 | 规范要求"Windows ACL 仅限当前用户"；本线在非 Unix 上是**明确拒绝**而非静默放过 |
 | P10 | D25 保留的 4 个 schema 原有码（`ROUTING_CYCLE_DETECTED` / `ENTITY_NOT_FOUND` / `INVALID_PARAMETER_RANGE` / `PERMISSION_DENIED`）**是否全都留着**由人类一并裁决 | ADR 原文已写明；本线按 D25 现状实现，并把这 4 个钉成实测常量 |
 | P11 | `contract_rejects_a_deliberately_invalid_sample` 在缺 `jsonschema` 的环境里是**响亮的 SKIP** | CI 的 `rust` 腿没有 jsonschema；真跑在 `checks` 腿（已接线） |
-| P12 | `.meta.` 约定的**部分逃逸**（11 份实例里混 1 份 meta）脚本侧看不见 | 已由本 crate 的双射判据接住并有注入判据（M-9/I）；这条记在这里是因为"守卫在哪一侧"必须写清楚，而不是因为它没被挡 |
+| P12 | `.meta.` 约定的**部分逃逸**（56 份实例里混 1 份 meta）脚本侧看不见 | 已由本 crate 的双射判据接住并有注入判据（M-9/I）；这条记在这里是因为"守卫在哪一侧"必须写清楚，而不是因为它没被挡 |
 
 ---
 
@@ -475,7 +485,7 @@ H 的注入内容随本轮处置的改变而更新（现在是"把文档样本�
 > 处置纠正回来：清单/快照不是契约实例（改用集成者的 `.meta.` 约定，而不是把它们伪装成
 > `ToolResponse`），并补了一份真实管线产出的 `ToolResponse` 实例让根 `oneOf` 的两个分支
 > 都被覆盖。`.meta.` 的**部分逃逸**缺口由本 crate 的双射判据接住，且有注入判据证明它不空转。
-> 仍然需要人类追认的只剩 D25 里的两处取舍：联集 20 值这个扩法，以及 4 个 schema 原有码是否全部保留。
+> D25 已由人类追认（`ADR-0001` 全部裁决 `Accepted`，`docs/adr/README.md:17`，2026-12-06 现读）：联集 20 值这个扩法，以及 4 个 schema 原有码是否全部保留，这两处取舍随 D25 一并定稿。
 
 ---
 
