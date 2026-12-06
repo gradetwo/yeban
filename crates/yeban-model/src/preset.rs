@@ -723,8 +723,44 @@ fn library_platform() -> LibraryPlatform {
     return LibraryPlatform::Linux;
 }
 
+/// 按**目标平台**判断路径是否绝对，而非宿主 `Path` 语义。
+///
+/// `resolve_library_root` 接收的是模拟平台的路径（单测注入、跨平台工程）：
+/// 宿主 `Path::is_absolute()` 按编译宿主的规则判断 —— Windows 宿主上
+/// `/mnt/xdg` 没有盘符、`is_absolute()` 为假，于是 Linux 分支的绝对 XDG
+/// 被误拒并回落默认路径（CI run 47652310816 windows 腿红，见
+/// `library_root_is_platform_specific`）。
+///
+/// 目标平台规则：Linux/macOS 看前导 `/`；Windows 看盘符（`C:\…` 或
+/// `C:/…`）、UNC（`\\server\share\…`）与根目录形态（`/…` 或 `\…`）。
+/// 根目录形态也算绝对：它有根、永不退化为当前目录，符合本函数「只采信
+/// 绝对路径、拒绝相对路径」的安全意图；测试的模拟 APPDATA 用前导斜杠书写，
+/// 任一宿主上都应被采信。盘符相对写法（`C:foo`）、裸盘符（`C:`）、相对
+/// 路径与空串一律拒绝。
+fn is_absolute_for_platform(platform: LibraryPlatform, value: &str) -> bool {
+    match platform {
+        LibraryPlatform::MacOs | LibraryPlatform::Linux => value.starts_with('/'),
+        LibraryPlatform::Windows => {
+            let bytes = value.as_bytes();
+            // 盘符绝对路径：`C:\…` 或 `C:/…`；`C:foo` 是盘符相对写法，不算。
+            if bytes.len() >= 3
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && (bytes[2] == b'\\' || bytes[2] == b'/')
+            {
+                return true;
+            }
+            // UNC（`\\server\share\…` 或 `//server/share/…`）与根目录形态
+            // （`/…` 或 `\…`）：首字符是斜杠即有根。
+            bytes.first() == Some(&b'\\') || bytes.first() == Some(&b'/')
+        }
+    }
+}
+
 /// 纯函数：按平台解析用户库**根**（不读进程环境，三平台判据可直接注入）。
 /// XDG_DATA_HOME / APPDATA 只有绝对路径才采信，否则回落到主目录下的规范位置。
+/// 绝对性按目标平台规则判断（见 [`is_absolute_for_platform`]），不用宿主
+/// `Path::is_absolute()` —— 宿主语义会把模拟平台的绝对路径误判为相对。
 fn resolve_library_root(
     platform: LibraryPlatform,
     home: &Path,
@@ -735,14 +771,14 @@ fn resolve_library_root(
         LibraryPlatform::MacOs => home.join("Music").join("Audio Music Apps"),
         LibraryPlatform::Linux => {
             let base = xdg_data_home
-                .filter(|value| Path::new(value).is_absolute())
+                .filter(|value| is_absolute_for_platform(LibraryPlatform::Linux, value))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".local").join("share"));
             base.join("yeban")
         }
         LibraryPlatform::Windows => {
             let base = appdata
-                .filter(|value| Path::new(value).is_absolute())
+                .filter(|value| is_absolute_for_platform(LibraryPlatform::Windows, value))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join("AppData").join("Roaming"));
             base.join("yeban")
@@ -1051,7 +1087,8 @@ mod home_dir_tests {
     use std::path::Path;
 
     use super::{
-        HomePlatform, LibraryPlatform, library_subdir, resolve_home_dir, resolve_library_root,
+        HomePlatform, LibraryPlatform, is_absolute_for_platform, library_subdir, resolve_home_dir,
+        resolve_library_root,
     };
 
     /// 三平台用户库根判据（ISS-MX1ZU9N5-0E7A7E）：cfg 分支逐个断言。
@@ -1088,6 +1125,60 @@ mod home_dir_tests {
             ),
             Path::new("/custom/appdata/yeban")
         );
+    }
+
+    /// 目标平台绝对性判据（T-FIX-2012379）：与宿主无关，Windows 规则在
+    /// Linux 宿主上也可直接执行验证。
+    #[test]
+    fn platform_absoluteness_follows_target_rules() {
+        // Linux/macOS：前导 `/` 即绝对；盘符写法不是 Linux 绝对路径。
+        assert!(is_absolute_for_platform(LibraryPlatform::Linux, "/mnt/xdg"));
+        assert!(is_absolute_for_platform(LibraryPlatform::Linux, "/"));
+        assert!(!is_absolute_for_platform(
+            LibraryPlatform::Linux,
+            "relative"
+        ));
+        assert!(!is_absolute_for_platform(LibraryPlatform::Linux, ""));
+        assert!(!is_absolute_for_platform(LibraryPlatform::Linux, r"C:\x"));
+        assert!(is_absolute_for_platform(LibraryPlatform::MacOs, "/Users/x"));
+        assert!(!is_absolute_for_platform(
+            LibraryPlatform::MacOs,
+            "relative"
+        ));
+        // Windows：盘符、UNC、根目录形态都算绝对；盘符相对与相对路径不算。
+        assert!(is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            r"C:\Users\Test\AppData\Roaming"
+        ));
+        assert!(is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            "C:/Users/Test"
+        ));
+        assert!(is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            r"\\server\share\yeban"
+        ));
+        assert!(is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            "//server/share/yeban"
+        ));
+        // 测试模拟值用前导斜杠书写：Windows 宿主上 `Path::is_absolute()`
+        // 会误判为假，目标平台规则下必须采信。
+        assert!(is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            "/custom/appdata"
+        ));
+        assert!(is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            r"\custom\appdata"
+        ));
+        assert!(!is_absolute_for_platform(
+            LibraryPlatform::Windows,
+            "relative"
+        ));
+        assert!(!is_absolute_for_platform(LibraryPlatform::Windows, "C:foo"));
+        assert!(!is_absolute_for_platform(LibraryPlatform::Windows, "C:"));
+        assert!(!is_absolute_for_platform(LibraryPlatform::Windows, ""));
     }
 
     /// 预制/模板子目录按平台分流，且与库根同源。
