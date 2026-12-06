@@ -134,7 +134,7 @@ fn live_control_plane_reads_the_project_backed_window_end_to_end() {
     assert_eq!(
         probe.node.label,
         format!("轨道 {lead_name}"),
-        "`accessible-label` 必须由工程里的轨道名拼出（`arrangement_view.slint` 的 `\"轨道 \" + track_name`）"
+        "`accessible-label` 必须由工程里的轨道名拼出（`arrangement.slint` 的 `\"轨道 \" + track_name`）"
     );
     assert!(
         probe.node.visible == Some(true),
