@@ -36,7 +36,7 @@ SetNotePitchBendPoint {
     track_id: EntityId,
     clip_id: EntityId,
     note_id: EntityId,
-    tick: u64,               // 与 pitch_bend_curve 的键同一坐标系（音符局部/绝对同形）
+    tick: u64,               // 与 pitch_bend_curve 的键同一坐标系（绝对 tick）
     old_cents: Option<i16>,  // None = 该 tick 原先没有点
     new_cents: Option<i16>,  // None = 删除该 tick 的点
 }
@@ -84,10 +84,11 @@ SetNotePitchBendPoint {
 - `Op::SetNotePitchBendPoint` 自带 `old_cents` 撤销载荷，`yeban_undo` 一次即逐字节复原；
 - 提案仍是"`yeban_edit_notes` 提案 + `yeban_merge_proposal`"模型，与同族音符级 op 一致。
 
-### D4 机械读数同步（本次一并改钉）
+### D4 机械读数同步（本次一并改钉；以下读数为落地时点 2026-10-27 快照）
 
-- `schemas/ops.schema.json`：`SetNotePitchBendPoint` 分支（`gen-ops-schema-branches.py`
-  生成，`--check` 进 CI）；
+- `schemas/ops.schema.json`：`SetNotePitchBendPoint` 分支（`scripts/dev/gen-ops-schema-branches.py`
+  生成，`--check` 仅本地复验、未进 CI；契约与枚举一致由 `crates/yeban-model/src/ops.rs` 的
+  `op_variants_match_ops_schema_exactly` 与 `every_op_variant_is_declared_in_the_contract` 守住）；
 - `domain/notes.rs`：`OP_KINDS` 46 → 47、`ENVELOPE_CLIP_KINDS` 8 → 9、
   `NOTE_LEVEL_KINDS` 7 → 8；解析表 46 → 47 行、编译表 47 → 48 行（kind → `Op` 变体仍**单射**）；
 - `tests/op_reachability.rs`：`EXPECTED_SITES` 54 → 55；
@@ -95,8 +96,9 @@ SetNotePitchBendPoint {
   ⇒ reason 159 → 161、规范行 720 → 728、摘要重钉
   `c5056c369e24f34a11ab7349d5af96f4a552f6431c1ebe9a8b18353c6635514d`
   （由判据自己报出后照抄），站点普查 219/216/208 → 221/218/210。
-  `unknownSetPitchBendPointField` **不进**黄金表：它作为参数传给 `reject_unknown_keys`，
-  扫描器按动态站点处理（与 `unknownSetTempoPointField` 同待遇）。
+  `unknownSetPitchBendPointField` **已进**黄金表（与 `unknownSetTempoPointField` 同待遇）：
+  它作为参数传给 `reject_unknown_keys`，由调用点实参传播进 `GOLDEN_REASONS`
+  （`crates/yeban-mcp/tests/fault_vocabulary.rs` 的 `PROPAGATED_REASON_SITES`），不再按动态站点处理。
 
 ## 代价
 
