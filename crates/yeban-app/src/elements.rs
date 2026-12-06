@@ -4276,6 +4276,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "export-wav-progress",
+            ElementKind::Text,
+            "dialogs/export_wav_dialog.slint",
+            "WAV 导出百分比（导出中且总量已知时显示 N%，否则不创建该节点）",
+            false,
+        );
+        registry.add(
             "export-wav-run-button",
             ElementKind::Button,
             "dialogs/export_wav_dialog.slint",

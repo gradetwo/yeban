@@ -70,6 +70,7 @@ fn gui_export_writes_adm_chunks_and_reports_them() {
         false,
         None,
         Some(&adm_dir),
+        None,
     )
     .expect("BW64 + ADM 导出");
     assert_eq!(execution.report.container, "BW64");
@@ -110,6 +111,7 @@ fn gui_export_without_adm_says_not_written() {
         None,
         0,
         false,
+        None,
         None,
         None,
     )

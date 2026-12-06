@@ -929,6 +929,8 @@ export component MainWindow inherits Window {
     in-out property <string> export-wav-format: "wav";
     /// T-FIX-2003175：后台 WAV 导出是否在途（宿主写；关闭/Esc 据此弹「取消还是继续后台」）。
     in-out property <bool> export-wav-exporting: false;
+    /// ⭐ T-FIX-2006354：WAV 导出百分比（宿主写；-1 = 未知/无导出，0..100 = 百分比）。
+    in-out property <int> export-wav-progress: -1;
     in-out property <int> export-wav-focused-control: export-wav-dialog.focused-control;
     in-out property <int> export-wav-focused-field: export-wav-dialog.focused-field;
     in-out property <bool> export-wav-limiter: false;
@@ -4276,6 +4278,7 @@ export component MainWindow inherits Window {
             limiter <=> root.export-wav-limiter;
             measurement <=> root.export-wav-measurement;
             exporting <=> root.export-wav-exporting;
+            progress <=> root.export-wav-progress;
             range-mode <=> root.export-wav-range-mode;
             cycle-range-available <=> root.export-wav-cycle-range-available;
             selection-range-available <=> root.export-wav-selection-range-available;

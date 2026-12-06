@@ -1858,6 +1858,20 @@ impl RenderPlan {
         &mut self,
         sources: BTreeMap<EntityId, Box<dyn AudioSource>>,
     ) -> Result<RenderOutput, RenderError> {
+        self.execute_with_progress(sources, None)
+    }
+
+    /// 与 [`Self::execute`] 相同，但每完成一块（单线程）或一批（并行）后调用
+    /// `progress(processed_frames, total_frames)` 上报已处理量。
+    ///
+    /// 契约：`progress` 为 `Some` 时先报一次 `(0, total)`，随后每块/每批报一次，
+    /// 末次恰为 `(total, total)`（`total > 0` 时）；`processed` 单调不减且恒
+    /// `<= total`。`None` 时行为与 [`Self::execute`] 逐位相同。
+    pub fn execute_with_progress(
+        &mut self,
+        sources: BTreeMap<EntityId, Box<dyn AudioSource>>,
+        progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+    ) -> Result<RenderOutput, RenderError> {
         let channels = self.options.channels;
         let block_size = self.options.block_size;
         let total_frames = self.options.frames;
@@ -1978,6 +1992,9 @@ impl RenderPlan {
         // `frames * channels` 的可表示性由 `compile` 的 `checked_mul` 定下 (那一步不过就
         // 拿不到这个计划), 因此这里的乘法不会溢出 —— 不需要第二遍检查。
         let mut samples = vec![0.0f32; (total_frames as usize) * channels];
+        if let Some(progress) = progress {
+            progress(0, total_frames);
+        }
 
         let has_parallel_layer = self
             .layers
@@ -2031,6 +2048,12 @@ impl RenderPlan {
                 let master = &states[master_slot].buffer[..width];
                 let offset = (block_index as usize) * block_size * channels;
                 samples[offset..offset + width].copy_from_slice(master);
+                if let Some(progress) = progress {
+                    progress(
+                        ((block_index + 1) * block_size as u64).min(total_frames),
+                        total_frames,
+                    );
+                }
             }
         } else {
             // 粗粒度宏块调度：把每层最多 64 块（8192 帧 @ 128 帧块）合批到一次 Rayon 派发，
@@ -2163,6 +2186,12 @@ impl RenderPlan {
                             .copy_from_slice(&master_buf[src_offset..src_offset + width]);
                     }
                     chunk_start += chunk_len as u64;
+                    if let Some(progress) = progress {
+                        progress(
+                            (chunk_start * block_size as u64).min(total_frames),
+                            total_frames,
+                        );
+                    }
                 }
                 Ok(())
             })?;
@@ -2965,6 +2994,52 @@ mod tests {
             matches!(plan.execute(empty), Err(RenderError::MissingSource(_))),
             "空源表必须报 MissingSource, 不许沿用上一次的源"
         );
+    }
+
+    /// 判据（T-FIX-2006354）：`execute_with_progress` 逐块上报已处理量。
+    ///
+    /// 384 帧 @ 128 帧块、单线程 ⇒ 先报 `(0, 384)`，随后每块报一次，末次恰为
+    /// `(384, 384)`；`processed` 单调不减、`total` 恒定；无回调的 `execute`
+    /// 产物逐位相同（回调只读计数，不改渲染字节）。
+    #[test]
+    fn execute_with_progress_reports_per_block() {
+        let (routing, master, sources) = star_graph(1);
+        let options = RenderOptions::l1(384, 1, 48_000, 0).with_threads(1);
+        let calls: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64)>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let calls_for_callback = std::sync::Arc::clone(&calls);
+        let mut plan = RenderPlan::compile(&routing, master, options).expect("编译");
+        let output = plan
+            .execute_with_progress(
+                synthetic_sources(&sources, options.seed),
+                Some(&move |processed, total| {
+                    calls_for_callback
+                        .lock()
+                        .expect("回调记录锁")
+                        .push((processed, total));
+                }),
+            )
+            .expect("渲染");
+        let calls = calls.lock().expect("回调记录锁");
+        assert!(!calls.is_empty(), "必须至少上报一次");
+        assert_eq!(calls[0], (0, 384), "首次上报为 (0, total)");
+        assert_eq!(
+            *calls.last().expect("末次"),
+            (384, 384),
+            "末次恰为 (total, total)"
+        );
+        assert!(calls.iter().all(|(_, total)| *total == 384), "total 恒定");
+        assert!(
+            calls.windows(2).all(|pair| pair[0].0 <= pair[1].0),
+            "processed 单调不减，实得 {calls:?}"
+        );
+        // 块数：384 帧 @ 128 帧块 = 3 块 ⇒ 1 次初始 + 3 次块上报。
+        assert_eq!(calls.len(), 4, "上报次数 = 1 + 块数，实得 {calls:?}");
+        let mut plain = RenderPlan::compile(&routing, master, options).expect("编译");
+        let reference = plain
+            .execute(synthetic_sources(&sources, options.seed))
+            .expect("渲染");
+        assert_eq!(output.samples, reference.samples, "回调不改变渲染字节");
     }
 
     /// 判据: 源表被拒绝之后, 计划里**不许残留**任何已装载的源。

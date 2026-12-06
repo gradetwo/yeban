@@ -1459,6 +1459,68 @@ pub(crate) fn track_notes_in_frames(
     notes
 }
 
+/// WAV 导出百分比（纯函数；T-FIX-2006354）。
+///
+/// `total` 为 `None` 或 0 时返回 `None` —— 总量未知/为零时**不伪造**百分比，
+/// 调用方响亮回退到秒表/stage。否则 `(processed * 100 / total).min(100)`，
+/// 钳制 0..100；对固定 `total`，输入单调 ⇒ 输出单调。
+#[must_use]
+pub fn wav_export_percent(processed: u64, total: Option<u64>) -> Option<u8> {
+    let total = total.filter(|total| *total > 0)?;
+    let percent = (u128::from(processed) * 100 / u128::from(total)).min(100);
+    Some(u8::try_from(percent).unwrap_or(100))
+}
+
+/// WAV 导出渲染进度共享状态（T-FIX-2006354）。
+///
+/// 渲染管线每完成一块上报 `(processed, total)`；本结构以**高水位**保存两者
+/// （`report` 用 `fetch_max`），因此自动限制器二次渲染时第二遍的低起点读数
+/// 不会把显示拉回，百分比单调不回退。`total == 0`（尚未上报）时 `percent()` 为
+/// `None`，调用方回退到秒表/stage。
+#[derive(Debug, Default)]
+pub struct WavRenderProgress {
+    processed: std::sync::atomic::AtomicU64,
+    total: std::sync::atomic::AtomicU64,
+}
+
+impl WavRenderProgress {
+    /// 新建一个零进度（总量未知）。
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 记录一次上报（高水位：只升不降）。
+    pub fn report(&self, processed: u64, total: u64) {
+        self.processed
+            .fetch_max(processed, std::sync::atomic::Ordering::SeqCst);
+        self.total
+            .fetch_max(total, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 当前百分比；总量未知/为零时为 `None`。
+    #[must_use]
+    pub fn percent(&self) -> Option<u8> {
+        let total = self.total.load(std::sync::atomic::Ordering::SeqCst);
+        wav_export_percent(
+            self.processed.load(std::sync::atomic::Ordering::SeqCst),
+            if total == 0 { None } else { Some(total) },
+        )
+    }
+
+    /// 已处理帧数的高水位。
+    #[must_use]
+    pub fn processed(&self) -> u64 {
+        self.processed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 总帧数的高水位；0 表示尚未上报。
+    #[must_use]
+    pub fn total(&self) -> u64 {
+        self.total.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
 fn wav_export_cancelled(cancel: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>) -> bool {
     cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
 }
@@ -1857,6 +1919,10 @@ struct WavRenderAttempt {
 }
 
 /// 渲染一段区间并量出预检读数；⛔ 不写盘。
+///
+/// `progress` 为 `Some` 时把逐块已处理量报进共享状态（T-FIX-2006354）；
+/// `None` ⇒ 不上报，旧行为。
+#[allow(clippy::too_many_arguments)]
 fn render_wav_attempt(
     project: &YebanProjectV1,
     options: WavExportOptions,
@@ -1868,11 +1934,21 @@ fn render_wav_attempt(
     project_dir: Option<&Path>,
     start_frame: u64,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    progress: Option<&WavRenderProgress>,
 ) -> Result<WavRenderAttempt, WavExportError> {
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
     // ⭐ 与现有导出**同一条**渲染路径；`start_frame` 是区间起点（绝对帧）。
+    // ⭐ T-FIX-2006354：逐块进度回调（`None` ⇒ 不上报，旧行为）。
+    let progress_callback;
+    let progress_callback_ref: Option<&(dyn Fn(u64, u64) + Send + Sync)> = match progress {
+        Some(sink) => {
+            progress_callback = move |processed: u64, total: u64| sink.report(processed, total);
+            Some(&progress_callback)
+        }
+        None => None,
+    };
     let mut rendered = crate::render_core::render_project_f32_with_plans_under_cancellable(
         project,
         options,
@@ -1882,6 +1958,7 @@ fn render_wav_attempt(
         project_dir,
         start_frame,
         cancel.clone(),
+        progress_callback_ref,
     )?;
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
@@ -2013,6 +2090,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
         auto_limiter_if_hot,
         cancel,
         None,
+        None,
     )
 }
 
@@ -2038,6 +2116,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
     auto_limiter_if_hot: bool,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     adm_dir: Option<&Path>,
+    progress: Option<&WavRenderProgress>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
     // T-FIX-2005746：范围/ADM 导出同样先过后缀门（渲染前拒绝未知后缀）。
@@ -2077,6 +2156,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         project_dir,
         start_frame,
         cancel.clone(),
+        progress,
     )?;
     let preflight_true_peak_dbfs = attempt.true_peak_dbfs;
     let mut auto_limiter_engaged = false;
@@ -2094,6 +2174,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
             project_dir,
             start_frame,
             cancel.clone(),
+            progress,
         )?;
         auto_limiter_engaged = true;
     }
@@ -2566,6 +2647,52 @@ fn write_bw64_to_target(
 
 #[cfg(test)]
 mod tests {
+    // ⭐ T-FIX-2006354：百分比纯函数判据（C1）。
+    #[test]
+    fn wav_export_percent_edges_and_clamp() {
+        // 总量未知/为零 ⇒ 不伪造百分比。
+        assert_eq!(wav_export_percent(0, None), None);
+        assert_eq!(wav_export_percent(50, None), None);
+        assert_eq!(wav_export_percent(0, Some(0)), None);
+        assert_eq!(wav_export_percent(50, Some(0)), None);
+        // 边界与钳制。
+        assert_eq!(wav_export_percent(0, Some(100)), Some(0));
+        assert_eq!(wav_export_percent(50, Some(100)), Some(50));
+        assert_eq!(wav_export_percent(99, Some(100)), Some(99));
+        assert_eq!(wav_export_percent(100, Some(100)), Some(100));
+        assert_eq!(wav_export_percent(150, Some(100)), Some(100));
+        assert_eq!(wav_export_percent(u64::MAX, Some(1)), Some(100));
+        // 对固定 total，输入单调 ⇒ 输出单调。
+        let mut previous = 0u8;
+        for processed in (0..=1000).step_by(7) {
+            let percent = wav_export_percent(processed, Some(1000)).expect("总量已知");
+            assert!(percent >= previous, "单调不回退：{processed} → {percent}");
+            previous = percent;
+        }
+    }
+
+    // ⭐ T-FIX-2006354：高水位状态判据（C2/C6）。
+    #[test]
+    fn wav_render_progress_high_water_and_unknown_total() {
+        let progress = WavRenderProgress::new();
+        // 尚未上报 ⇒ 总量未知 ⇒ 百分比为 None（回退到秒表/stage）。
+        assert_eq!(progress.percent(), None);
+        assert_eq!(progress.processed(), 0);
+        assert_eq!(progress.total(), 0);
+        progress.report(50, 100);
+        assert_eq!(progress.percent(), Some(50));
+        // 后报低值不回退（模拟自动限制器二次渲染的低起点）。
+        progress.report(10, 100);
+        assert_eq!(progress.percent(), Some(50));
+        assert_eq!(progress.processed(), 50);
+        progress.report(100, 100);
+        assert_eq!(progress.percent(), Some(100));
+        // 第二遍总量取 max，不缩水。
+        progress.report(0, 80);
+        assert_eq!(progress.total(), 100);
+        assert_eq!(progress.percent(), Some(100));
+    }
+
     #[test]
     fn a_non_project_wav_sample_rate_is_rejected_instead_of_time_stretched() {
         let dir = std::env::temp_dir().join(format!("yeban-wav-rate-{}", EntityId::new()));

@@ -25912,6 +25912,7 @@ fn spawn_wav_progress_ticker(
     weak: slint::Weak<MainWindow>,
     target: std::path::PathBuf,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    progress: std::sync::Arc<crate::export_wav::WavRenderProgress>,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         // ⭐ T-FIX-2005386：取消/终局必须**即时**收手，⛔ 不能让一次 2s 的 sleep
@@ -25935,14 +25936,21 @@ fn spawn_wav_progress_ticker(
             elapsed += 2;
             let target = target.clone();
             let lang = current_language();
-            let line = format!(
-                "{} · {}",
-                wav_progress_elapsed_message(lang).replace("{}", &elapsed.to_string()),
-                target.display()
-            );
+            // ⭐ T-FIX-2006354：百分比与秒表同行显示；总量未知时只写秒表行（旧形），不伪造百分比。
+            let percent = progress.percent();
+            let elapsed_line =
+                wav_progress_elapsed_message(lang).replace("{}", &elapsed.to_string());
+            let line = match percent {
+                Some(percent) => format!("{elapsed_line} · {percent}% · {}", target.display()),
+                None => format!("{elapsed_line} · {}", target.display()),
+            };
+            let receipt = wav_progress_receipt(&target, percent);
+            let percent_for_ui = percent.map_or(-1, i32::from);
             if weak
                 .upgrade_in_event_loop(move |ui| {
                     ui.set_module_status_text(line.into());
+                    ui.set_module_status(receipt.into());
+                    ui.set_export_wav_progress(percent_for_ui);
                 })
                 .is_err()
             {
@@ -25978,22 +25986,32 @@ pub fn wav_export_in_progress_message(lang: crate::cli::Language) -> &'static st
     }
 }
 
+/// WAV 导出在途结构化回执（T-FIX-2006354）。
+///
+/// `percent` 为 `Some` 时追加 `percent=N` 字段；`None`（总量未知）时不写该字段，
+/// 调用方回退到秒表/stage。判据用 `contains("stage=rendering")` 子串断言，追加字段不破坏。
+#[must_use]
+pub fn wav_progress_receipt(target: &std::path::Path, percent: Option<u8>) -> String {
+    let mut fields = vec![
+        "outcome=in-progress".to_owned(),
+        "stage=rendering".to_owned(),
+        format!("path={}", target.display()),
+    ];
+    if let Some(percent) = percent {
+        fields.push(format!("percent={percent}"));
+    }
+    module_receipt("export-wav", &fields)
+}
+
 /// WAV 导出的**在途**写点（T-FIX-1163，与 [`report_stems_progress`] 同款口径）。
 ///
 /// 在 `std::thread::spawn` **之前**同步调用：结构化回执写
-/// `module:action=export-wav:outcome=in-progress:stage=rendering:path=…`
-/// （阶段 + 目标都在里面，判据据此读），可见人话行写「正在导出 WAV… · 目标路径」。
+/// `module:action=export-wav:outcome=in-progress:stage=rendering:path=…:percent=0`
+/// （阶段 + 目标 + 初始百分比都在里面，判据据此读），可见人话行写「正在导出 WAV… · 目标路径」。
 /// `module-status-succeeded` 取 `true`（中性显示，⛔ 不是错误档）；终局写点仍是
 /// [`apply_module_receipt_with_clipping_warning`]（成功 / 失败都覆盖这一行）。
 pub fn report_wav_progress(ui: &MainWindow, target: &std::path::Path) {
-    let receipt = module_receipt(
-        "export-wav",
-        &[
-            "outcome=in-progress".to_owned(),
-            "stage=rendering".to_owned(),
-            format!("path={}", target.display()),
-        ],
-    );
+    let receipt = wav_progress_receipt(target, Some(0));
     ui.set_module_status(receipt.into());
     ui.set_module_status_text(
         format!(
@@ -34781,6 +34799,7 @@ pub fn wire_module_actions_with_shared(
             } else {
                 // 竞态：worker 刚结束、终局回写还没到。清 UI 态并如实告知，不报错误。
                 ui.set_export_wav_exporting(false);
+                ui.set_export_wav_progress(-1);
                 ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
                 ui.set_toast_is_error(false);
                 ui.set_show_floating_toast(true);
@@ -35247,6 +35266,11 @@ pub fn wire_module_actions_with_shared(
             }
             report_wav_progress(&ui, &target);
             ui.set_export_wav_exporting(true);
+            // ⭐ T-FIX-2006354：逐块百分比进度共享状态（worker 渲染 + ticker 各持一份）；
+            // spawn 时即置 0（总量已知且 > 0 时），总量为 0 时置 -1（未知）。
+            let wav_progress =
+                std::sync::Arc::new(crate::export_wav::WavRenderProgress::new());
+            ui.set_export_wav_progress(if wav_options.frames > 0 { 0 } else { -1 });
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                 *slot = Some(std::sync::Arc::clone(&cancel));
@@ -35272,6 +35296,7 @@ pub fn wire_module_actions_with_shared(
                     weak2.clone(),
                     target.clone(),
                     std::sync::Arc::clone(&progress_stop),
+                    std::sync::Arc::clone(&wav_progress),
                 );
                 let result =
                     crate::export_wav::export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
@@ -35289,6 +35314,7 @@ pub fn wire_module_actions_with_shared(
                         auto_limiter_if_hot,
                         Some(worker_cancel),
                         adm_dir_requested.as_deref(),
+                        Some(wav_progress.as_ref()),
                     );
                 // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
                 progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -35301,8 +35327,10 @@ pub fn wire_module_actions_with_shared(
                 let scheduled = weak2.upgrade_in_event_loop(move |ui| {
                     // T-FIX-1163：终局回写一到就清在途标志（第二次点击从此不再被拒）。
                     // T-FIX-2003175：同时清取消令牌与 UI 的「导出中」态。
+                    // ⭐ T-FIX-2006354：同时把百分比复位为 -1（未知），不留过期百分比。
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
                     ui.set_export_wav_exporting(false);
+                    ui.set_export_wav_progress(-1);
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }

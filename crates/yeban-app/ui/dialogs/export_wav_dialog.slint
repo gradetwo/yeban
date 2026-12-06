@@ -150,6 +150,8 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> measurement: "";
     /// T-FIX-2003175：后台导出在途 ⇒ 关闭/Esc **不**直接关窗，先问「取消还是继续后台」。
     in-out property <bool> exporting: false;
+    /// ⭐ T-FIX-2006354：WAV 导出百分比（宿主写；-1 = 未知/无导出，0..100 = 百分比）。
+    in-out property <int> progress: -1;
     /// 关闭确认层（仅本文件内部使用；关掉即回到设置面板）。
     property <bool> close-prompt: false;
     /// ⭐ T-FIX-2006614：哪个选择器的清单正展开：0 = 都没展开 / 1 = 采样率 / 2 = 位深。
@@ -1210,6 +1212,33 @@ export component ExportWavDialog inherits Rectangle {
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
+                }
+            }
+
+            // ------------------------------------------------------------ 导出百分比
+            // ⭐ T-FIX-2006354：导出中且百分比已知时在按钮行中间显示「N%」（数字 + %，
+            // 语言无关）；未知/无导出时不创建该节点。落点在运行按钮与打开目录按钮之间，
+            // 不与任何既有行重叠。
+            if root.exporting && root.progress >= 0 : Rectangle {
+                x: 200px;
+                y: parent.height - 56px;
+                width: parent.width - 400px;
+                height: 32px;
+                clip: true;
+                accessible-role: text;
+                accessible-id: "export-wav-progress";
+                accessible-label: "WAV export progress percent";
+                accessible-value: "{root.progress}%";
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "{root.progress}%";
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
 

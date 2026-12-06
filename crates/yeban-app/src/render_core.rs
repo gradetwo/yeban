@@ -640,6 +640,8 @@ pub(crate) fn render_project_f32_with_assets_under_cancellable(
         project_dir,
         0,
         cancel,
+        // T-FIX-2006354: CLI/非 GUI 入口，无进度接收方 ⇒ None（旧行为）。
+        None,
     )
 }
 
@@ -704,6 +706,7 @@ pub fn render_project_f32_with_plans_under(
         project_dir,
         start_frame,
         None,
+        None,
     )
 }
 
@@ -723,6 +726,7 @@ pub(crate) fn render_project_f32_with_plans_under_cancellable(
     project_dir: Option<&Path>,
     start_frame: u64,
     cancel: Option<Arc<AtomicBool>>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
 ) -> Result<RenderProjectOutput, WavExportError> {
     render_project_f32_with_plans_under_impl(
         project,
@@ -733,6 +737,7 @@ pub(crate) fn render_project_f32_with_plans_under_cancellable(
         project_dir,
         start_frame,
         cancel,
+        progress,
     )
 }
 
@@ -764,6 +769,8 @@ fn render_project_f32_with_plans_under_impl(
     // ⭐ B-1（app 侧补齐）：区间渲染起点（绝对帧）；语义见函数文档。
     start_frame: u64,
     cancel: Option<Arc<AtomicBool>>,
+    // ⭐ T-FIX-2006354：逐块进度回调（`Some` 时每块上报已处理帧数；`None` ⇒ 旧行为）。
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
 ) -> Result<RenderProjectOutput, WavExportError> {
     // ⭐ `#168`：唯一的解析上下文（工程目录 ⇒ 仓库根 ⇒ cwd）。
     let sfz_roots = match project_dir {
@@ -1672,10 +1679,12 @@ fn render_project_f32_with_plans_under_impl(
     }
 
     // ---- 3. 执行（全部在内存里）----
-    let mut output = plan.execute(tapped).map_err(|error| match error {
-        RenderError::Cancelled => WavExportError::Cancelled,
-        other => WavExportError::Render(other.to_string()),
-    })?;
+    let mut output = plan
+        .execute_with_progress(tapped, progress)
+        .map_err(|error| match error {
+            RenderError::Cancelled => WavExportError::Cancelled,
+            other => WavExportError::Render(other.to_string()),
+        })?;
 
     if cancel
         .as_ref()

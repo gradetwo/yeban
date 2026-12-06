@@ -91,7 +91,7 @@ Each output in a batch writes to its own destination; nothing is written "on the
 
 \subsection{While exporting: elapsed seconds and cancel}
 
-When a WAV export starts, one line appears: ``Exporting WAV… · target path''. While rendering, a ticker refreshes it every 2 seconds to ``Exporting WAV… (N s elapsed) · target path'', so you can see the export is still moving. Note: there is no percentage progress — the interface only knows whether an export is running; do not expect a progress bar or a percent.
+When a WAV export starts, one line appears: ``Exporting WAV… · target path''. While rendering, a ticker refreshes it every 2 seconds to ``Exporting WAV… (N s elapsed) · target path'', so you can see the export is still moving. Note: the export also shows percentage progress (processed frames ÷ total frames, 0–100%, monotonically non-decreasing); when the total is unknown, only the elapsed seconds are shown — no percent is fabricated.
 
 While a WAV export is running, pressing Esc or closing the dialog does not close the window directly — a confirmation layer appears with two choices: ``Cancel Export and Close'' and ``Continue in Background and Close Settings''. Choosing ``Cancel Export and Close'' shows ``正在取消 WAV 导出…'' (``Cancelling the WAV export…''); cancelling only sets a flag, the worker stops at the next checkpoint, the temporary file is deleted, and no finished WAV is left behind. If the export has already finished, the message is ``WAV 导出已经结束，没有可取消的任务'' (``The WAV export has already ended; there is nothing to cancel''). Note: these two cancel prompts are currently shown in Chinese regardless of the interface language.
 
