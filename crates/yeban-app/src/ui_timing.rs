@@ -1,0 +1,1104 @@
+//! T-FIX-2006630：UI 计时核心（延迟治理第一期）。
+//!
+//! 本模块只做**测量**：帧呈现与绘制回调耗时、16 ms 主线程心跳耗时、主线程长任务
+//! 分级、按 operation 的 `p50/p95/p99/max` 聚合，以及一条从主线程写、后台线程读的
+//! **SPSC 无锁环形缓冲**。它不改变执行路径、不改变界面结果、不向音频线程加锁。
+//!
+//! ## 采样点
+//! - [`TimingScope`]：主线程任务入口的统一 RAII 计时。`Drop` 时记录一次样本；
+//!   超过 8 ms / 50 ms / 200 ms 分别记为事件 / 卡顿 / 缺陷，并写进统一延迟日志。
+//! - [`install_frame_probe`]：把 Slint 的 `BeforeRendering` → `AfterRendering` 区间
+//!   作为**绘制回调耗时**；`AfterRendering` 的时刻作为**呈现时刻**（后备缓冲送显前，
+//!   这是渲染路径能观测到的最后一点），两帧呈现时刻之差作为帧间隔。
+//! - [`AudioTimingProbe`]：音频回调只做原子计数（块数、最近块时间、最大块间隔），
+//!   **零分配、零阻塞、零锁**；后台线程只读这些原子值。
+//!
+//! ## 环形缓冲
+//! [`SampleRing`] 的每个槽位由一组原子字段 + 一个发布序号组成：主线程写槽位字段，
+//! 最后 `Release` 发布序号；后台线程 `Acquire` 读序号并二次校验。环形满时写者用
+//! `fetch_max` 推进读头、覆盖最旧样本，**写者永不阻塞、永不分配**。
+//!
+//! ## 日志
+//! 默认写到 `$XDG_DATA_HOME/yeban/ui-latency.log`（缺省 `$HOME/.local/share/...`），
+//! 可用 `YEBAN_UI_LATENCY_LOG` 覆盖；`YEBAN_UI_TIMING=0` 关闭采样。日志每行沿用
+//! [`crate::ui_latency::LatencyLogRecord`] 的 JSONL 结构；每秒另写一行按 operation
+//! 聚合的分位摘要。
+//!
+//! 采样本身的开销也会被测：单次发布超过 [`SAMPLING_OVERHEAD_BUDGET_US`] 连续出现
+//! 3 次后，把帧采样步长降到 4 并**响亮**打印一次告警；心跳与长任务样本不受降采样
+//! 影响（它们是低频且必须完整的事件）。
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crate::ui_latency::{
+    LATENCY_LOG_SCHEMA, LatencyDefectKind, LatencyLogRecord, LatencyRecordKind, monotonic_us,
+};
+
+/// 单次采样发布的开销预算（微秒）。超过则降采样率。
+pub const SAMPLING_OVERHEAD_BUDGET_US: u64 = 100;
+/// 一帧的预算（微秒）：16 ms ≈ 62.5 Hz。
+pub const FRAME_BUDGET_US: u64 = 16_000;
+/// 既有绘制回调 p99 门限（微秒）：2 ms。本模块只测量并沿用该口径，不改门限。
+pub const PAINT_P99_BUDGET_US: u64 = 2_000;
+/// 16 ms 心跳自身的预算（微秒）：4 ms。
+pub const HEARTBEAT_BUDGET_US: u64 = 4_000;
+/// 主线程「事件」阈值（微秒）：8 ms。
+pub const LONG_TASK_EVENT_US: u64 = 8_000;
+/// 主线程「卡顿」阈值（微秒）：50 ms。
+pub const LONG_TASK_JANK_US: u64 = 50_000;
+/// 主线程「缺陷」阈值（微秒）：200 ms。
+pub const LONG_TASK_DEFECT_US: u64 = 200_000;
+
+const RING_CAPACITY: usize = 8_192;
+const MAX_OPERATIONS: usize = 64;
+const SUMMARY_INTERVAL: Duration = Duration::from_secs(1);
+const FLUSH_INTERVAL: Duration = Duration::from_millis(5);
+const AGGREGATE_WINDOW: usize = 4_096;
+
+/// 一次长任务的分级。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LongTaskLevel {
+    /// 低于 8 ms，不构成事件。
+    None,
+    /// >= 8 ms 且 < 50 ms。
+    Event,
+    /// >= 50 ms 且 < 200 ms。
+    Jank,
+    /// >= 200 ms。
+    Defect,
+}
+
+impl LongTaskLevel {
+    /// 分级短名，用于日志 `detail`。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Event => "event",
+            Self::Jank => "jank",
+            Self::Defect => "defect",
+        }
+    }
+}
+
+/// 按 8 / 50 / 200 ms 分级；边界值归入更高一档。
+#[must_use]
+pub const fn classify_long_task(duration_us: u64) -> LongTaskLevel {
+    if duration_us >= LONG_TASK_DEFECT_US {
+        LongTaskLevel::Defect
+    } else if duration_us >= LONG_TASK_JANK_US {
+        LongTaskLevel::Jank
+    } else if duration_us >= LONG_TASK_EVENT_US {
+        LongTaskLevel::Event
+    } else {
+        LongTaskLevel::None
+    }
+}
+
+/// 一次 operation 的分位统计（微秒，最近秩法）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LatencyStats {
+    /// 样本数。
+    pub count: usize,
+    /// 50 分位。
+    pub p50_us: u64,
+    /// 95 分位。
+    pub p95_us: u64,
+    /// 99 分位。
+    pub p99_us: u64,
+    /// 最大值。
+    pub max_us: u64,
+    /// 超过 8 ms 的样本数。
+    pub over_event: usize,
+    /// 超过 50 ms 的样本数。
+    pub over_jank: usize,
+    /// 超过 200 ms 的样本数。
+    pub over_defect: usize,
+}
+
+impl LatencyStats {
+    /// 空统计。
+    pub const EMPTY: Self = Self {
+        count: 0,
+        p50_us: 0,
+        p95_us: 0,
+        p99_us: 0,
+        max_us: 0,
+        over_event: 0,
+        over_jank: 0,
+        over_defect: 0,
+    };
+
+    /// 对一组微秒样本求分位；空集返回 [`Self::EMPTY`]。
+    #[must_use]
+    pub fn from_samples(samples: &[u64]) -> Self {
+        if samples.is_empty() {
+            return Self::EMPTY;
+        }
+        let mut sorted = samples.to_vec();
+        sorted.sort_unstable();
+        Self {
+            count: sorted.len(),
+            p50_us: percentile(&sorted, 50),
+            p95_us: percentile(&sorted, 95),
+            p99_us: percentile(&sorted, 99),
+            max_us: *sorted.last().unwrap_or(&0),
+            over_event: sorted.iter().filter(|&&v| v >= LONG_TASK_EVENT_US).count(),
+            over_jank: sorted.iter().filter(|&&v| v >= LONG_TASK_JANK_US).count(),
+            over_defect: sorted.iter().filter(|&&v| v >= LONG_TASK_DEFECT_US).count(),
+        }
+    }
+}
+
+/// 最近秩法分位：`ceil(p/100 * n)` 对应的升序下标。
+#[must_use]
+fn percentile(sorted: &[u64], p: u8) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let rank = (u64::from(p) * sorted.len() as u64).div_ceil(100);
+    let index = usize::try_from(rank.saturating_sub(1)).unwrap_or(0);
+    sorted[index.min(sorted.len() - 1)]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+enum SampleKind {
+    FramePaint = 1,
+    FramePresent = 2,
+    Heartbeat = 3,
+    MainTask = 4,
+    AudioBlock = 5,
+}
+
+impl SampleKind {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::FramePaint => "frame_paint",
+            Self::FramePresent => "frame_present",
+            Self::Heartbeat => "heartbeat",
+            Self::MainTask => "main_task",
+            Self::AudioBlock => "audio_block",
+        }
+    }
+
+    const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::FramePaint),
+            2 => Some(Self::FramePresent),
+            3 => Some(Self::Heartbeat),
+            4 => Some(Self::MainTask),
+            5 => Some(Self::AudioBlock),
+            _ => None,
+        }
+    }
+
+    const fn record_kind(self) -> LatencyRecordKind {
+        match self {
+            Self::FramePaint | Self::FramePresent => LatencyRecordKind::Frame,
+            Self::Heartbeat => LatencyRecordKind::Heartbeat,
+            Self::MainTask => LatencyRecordKind::MainTask,
+            Self::AudioBlock => LatencyRecordKind::AudioBlock,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+enum DefectCode {
+    None = 0,
+    FrameBudgetExceeded = 1,
+    HeartbeatBudgetExceeded = 2,
+    SamplingOverheadExceeded = 3,
+    LongTaskEvent = 4,
+    LongTaskJank = 5,
+    LongTaskDefect = 6,
+}
+
+impl DefectCode {
+    const fn to_kind(self) -> Option<LatencyDefectKind> {
+        match self {
+            Self::None => None,
+            Self::FrameBudgetExceeded => Some(LatencyDefectKind::FrameBudgetExceeded),
+            Self::HeartbeatBudgetExceeded => Some(LatencyDefectKind::HeartbeatBudgetExceeded),
+            Self::SamplingOverheadExceeded => Some(LatencyDefectKind::SamplingOverheadExceeded),
+            Self::LongTaskEvent => Some(LatencyDefectKind::LongTaskEvent),
+            Self::LongTaskJank => Some(LatencyDefectKind::LongTaskJank),
+            Self::LongTaskDefect => Some(LatencyDefectKind::LongTaskDefect),
+        }
+    }
+
+    const fn from_kind(kind: Option<LatencyDefectKind>) -> Self {
+        match kind {
+            None => Self::None,
+            Some(LatencyDefectKind::FrameBudgetExceeded) => Self::FrameBudgetExceeded,
+            Some(LatencyDefectKind::HeartbeatBudgetExceeded) => Self::HeartbeatBudgetExceeded,
+            Some(LatencyDefectKind::SamplingOverheadExceeded) => Self::SamplingOverheadExceeded,
+            Some(LatencyDefectKind::LongTaskEvent) => Self::LongTaskEvent,
+            Some(LatencyDefectKind::LongTaskJank) => Self::LongTaskJank,
+            Some(LatencyDefectKind::LongTaskDefect) => Self::LongTaskDefect,
+            Some(_) => Self::None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Sample {
+    operation: u8,
+    kind: u8,
+    timestamp_us: u64,
+    duration_us: u64,
+    budget_us: u64,
+    over_budget: bool,
+    defect: u8,
+}
+
+struct Slot {
+    sequence: AtomicU64,
+    operation: AtomicU8,
+    kind: AtomicU8,
+    timestamp_us: AtomicU64,
+    duration_us: AtomicU64,
+    budget_us: AtomicU64,
+    over_budget: AtomicBool,
+    defect: AtomicU8,
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Self {
+            sequence: AtomicU64::new(0),
+            operation: AtomicU8::new(0),
+            kind: AtomicU8::new(0),
+            timestamp_us: AtomicU64::new(0),
+            duration_us: AtomicU64::new(0),
+            budget_us: AtomicU64::new(0),
+            over_budget: AtomicBool::new(false),
+            defect: AtomicU8::new(0),
+        }
+    }
+}
+
+/// 主线程写、后台线程读的单生产者单消费者环形缓冲。
+struct SampleRing {
+    slots: Box<[Slot]>,
+    head: AtomicU64,
+    tail: AtomicU64,
+}
+
+impl SampleRing {
+    fn new(capacity: usize) -> Self {
+        let capacity = capacity.max(1);
+        Self {
+            slots: (0..capacity).map(|_| Slot::default()).collect(),
+            head: AtomicU64::new(0),
+            tail: AtomicU64::new(0),
+        }
+    }
+
+    fn push(&self, sample: Sample) {
+        let capacity = self.slots.len() as u64;
+        let tail = self.tail.load(Ordering::Relaxed);
+        let head = self.head.load(Ordering::Acquire);
+        if tail.wrapping_sub(head) >= capacity {
+            // 覆盖最旧样本：推进读头到「tail - capacity + 1」。fetch_max 不阻塞，
+            // 也不会把读头推回去（后台线程可能已经读得更远）。
+            self.head.fetch_max(
+                tail.wrapping_add(1).saturating_sub(capacity),
+                Ordering::AcqRel,
+            );
+        }
+        let slot = &self.slots[(tail as usize) % self.slots.len()];
+        slot.operation.store(sample.operation, Ordering::Relaxed);
+        slot.kind.store(sample.kind, Ordering::Relaxed);
+        slot.timestamp_us
+            .store(sample.timestamp_us, Ordering::Relaxed);
+        slot.duration_us
+            .store(sample.duration_us, Ordering::Relaxed);
+        slot.budget_us.store(sample.budget_us, Ordering::Relaxed);
+        slot.over_budget
+            .store(sample.over_budget, Ordering::Relaxed);
+        slot.defect.store(sample.defect, Ordering::Relaxed);
+        // 发布序号是唯一 Release：读者看到新序号时，上面的字段都已可见。
+        slot.sequence.store(tail.wrapping_add(1), Ordering::Release);
+        self.tail.store(tail.wrapping_add(1), Ordering::Release);
+    }
+
+    fn drain_into(&self, out: &mut Vec<Sample>) {
+        let capacity = self.slots.len() as u64;
+        let mut head = self.head.load(Ordering::Acquire);
+        let tail = self.tail.load(Ordering::Acquire);
+        if head == tail {
+            self.head.store(tail, Ordering::Release);
+            return;
+        }
+        if tail.wrapping_sub(head) > capacity {
+            head = tail.wrapping_sub(capacity);
+        }
+        while head < tail {
+            let slot = &self.slots[(head as usize) % self.slots.len()];
+            let before = slot.sequence.load(Ordering::Acquire);
+            if before == head.wrapping_add(1) {
+                let sample = Sample {
+                    operation: slot.operation.load(Ordering::Relaxed),
+                    kind: slot.kind.load(Ordering::Relaxed),
+                    timestamp_us: slot.timestamp_us.load(Ordering::Relaxed),
+                    duration_us: slot.duration_us.load(Ordering::Relaxed),
+                    budget_us: slot.budget_us.load(Ordering::Relaxed),
+                    over_budget: slot.over_budget.load(Ordering::Relaxed),
+                    defect: slot.defect.load(Ordering::Relaxed),
+                };
+                let after = slot.sequence.load(Ordering::Acquire);
+                // 写者可能在读取期间绕回覆盖本槽；序号变了就丢弃这一条，绝不读半条。
+                if before == after && after == head.wrapping_add(1) {
+                    out.push(sample);
+                }
+            }
+            head = head.wrapping_add(1);
+        }
+        self.head.store(tail, Ordering::Release);
+    }
+}
+
+static OPERATION_HASHES: [AtomicU64; MAX_OPERATIONS] =
+    [const { AtomicU64::new(0) }; MAX_OPERATIONS];
+static OPERATION_NAMES: OnceLock<Mutex<[Option<&'static str>; MAX_OPERATIONS]>> = OnceLock::new();
+
+fn operation_table() -> &'static Mutex<[Option<&'static str>; MAX_OPERATIONS]> {
+    OPERATION_NAMES.get_or_init(|| {
+        let mut table: [Option<&'static str>; MAX_OPERATIONS] = [None; MAX_OPERATIONS];
+        table[0] = Some("other");
+        Mutex::new(table)
+    })
+}
+
+fn lock_table() -> std::sync::MutexGuard<'static, [Option<&'static str>; MAX_OPERATIONS]> {
+    operation_table()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn operation_hash(name: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in name.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash | 1
+}
+
+fn intern_operation(name: &'static str) -> u8 {
+    let hash = operation_hash(name);
+    for (index, slot_hash) in OPERATION_HASHES.iter().enumerate().skip(1) {
+        let current = slot_hash.load(Ordering::Relaxed);
+        if current == hash {
+            return u8::try_from(index).unwrap_or(0);
+        }
+        if current == 0
+            && slot_hash
+                .compare_exchange(0, hash, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            lock_table()[index] = Some(name);
+            return u8::try_from(index).unwrap_or(0);
+        }
+    }
+    0
+}
+
+fn operation_name(index: u8) -> &'static str {
+    let index = usize::from(index);
+    lock_table()
+        .get(index)
+        .copied()
+        .flatten()
+        .unwrap_or("other")
+}
+
+fn escape_json(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// UI 计时核心的全局句柄。
+pub struct TimingCore {
+    ring: Arc<SampleRing>,
+    enabled: bool,
+    frame_stride: AtomicU64,
+    frame_sequence: AtomicU64,
+    overhead_hits: AtomicU64,
+    overhead_warned: AtomicBool,
+    log_path: PathBuf,
+}
+
+impl TimingCore {
+    fn new() -> Self {
+        let enabled = std::env::var("YEBAN_UI_TIMING")
+            .map(|value| !matches!(value.as_str(), "0" | "off" | "false" | "no"))
+            .unwrap_or(true);
+        // 预先登记热路径会用到的 operation 名，避免第一次采样在渲染回调里拿互斥锁。
+        for name in [
+            "frame.paint",
+            "frame.present",
+            "heartbeat",
+            "main_task",
+            "audio.block",
+            "timing.overhead",
+        ] {
+            let _ = intern_operation(name);
+        }
+        Self {
+            ring: Arc::new(SampleRing::new(RING_CAPACITY)),
+            enabled,
+            frame_stride: AtomicU64::new(1),
+            frame_sequence: AtomicU64::new(0),
+            overhead_hits: AtomicU64::new(0),
+            overhead_warned: AtomicBool::new(false),
+            log_path: default_log_path(),
+        }
+    }
+
+    /// 采样是否开启（`YEBAN_UI_TIMING=0/off/false/no` 关闭）。
+    #[must_use]
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// 当前日志路径。
+    #[must_use]
+    pub fn log_path(&self) -> &std::path::Path {
+        &self.log_path
+    }
+
+    /// 当前帧采样步长（1 表示逐帧）。
+    #[must_use]
+    pub fn frame_stride(&self) -> u64 {
+        self.frame_stride.load(Ordering::Relaxed)
+    }
+
+    fn push_sample(
+        &self,
+        operation: &'static str,
+        kind: SampleKind,
+        duration_us: u64,
+        timestamp_us: u64,
+        budget_us: Option<u64>,
+        defect: Option<LatencyDefectKind>,
+    ) {
+        if !self.enabled {
+            return;
+        }
+        self.ring.push(Sample {
+            operation: intern_operation(operation),
+            kind: kind as u8,
+            timestamp_us,
+            duration_us,
+            budget_us: budget_us.unwrap_or(0),
+            over_budget: defect.is_some(),
+            defect: DefectCode::from_kind(defect) as u8,
+        });
+    }
+
+    /// 记录一帧：绘制回调耗时 + 呈现时刻 + 距上一帧的间隔（第一帧无间隔）。
+    ///
+    /// 帧步长只在这里判定一次，保证同一帧的 `frame.paint` 与 `frame.present` 同进同出。
+    pub fn record_frame(
+        &self,
+        paint_us: u64,
+        timestamp_us: u64,
+        interval_us: Option<u64>,
+        frame_index: u64,
+    ) {
+        if !self.enabled || !self.frame_selected() {
+            return;
+        }
+        let paint_defect =
+            (paint_us > FRAME_BUDGET_US).then_some(LatencyDefectKind::FrameBudgetExceeded);
+        if paint_defect.is_some() {
+            eprintln!(
+                "[ui-timing] frame paint {paint_us}us > {FRAME_BUDGET_US}us (frame={frame_index})"
+            );
+        }
+        self.push_sample(
+            "frame.paint",
+            SampleKind::FramePaint,
+            paint_us,
+            timestamp_us,
+            Some(FRAME_BUDGET_US),
+            paint_defect,
+        );
+        let interval_defect = interval_us
+            .filter(|value| *value > FRAME_BUDGET_US)
+            .map(|_| LatencyDefectKind::FrameBudgetExceeded);
+        self.push_sample(
+            "frame.present",
+            SampleKind::FramePresent,
+            interval_us.unwrap_or(0),
+            timestamp_us,
+            Some(FRAME_BUDGET_US),
+            interval_defect,
+        );
+    }
+
+    fn frame_selected(&self) -> bool {
+        let stride = self.frame_stride.load(Ordering::Relaxed).max(1);
+        if stride == 1 {
+            return true;
+        }
+        let sequence = self.frame_sequence.fetch_add(1, Ordering::Relaxed);
+        sequence.is_multiple_of(stride)
+    }
+
+    /// 心跳闭包的完整一跳（含早退路径，由 RAII 保证一定记录）。
+    pub fn record_heartbeat(&self, duration_us: u64) {
+        if !self.enabled {
+            return;
+        }
+        let level = classify_long_task(duration_us);
+        let defect = match level {
+            LongTaskLevel::Defect => Some(LatencyDefectKind::LongTaskDefect),
+            LongTaskLevel::Jank => Some(LatencyDefectKind::LongTaskJank),
+            LongTaskLevel::Event => Some(LatencyDefectKind::LongTaskEvent),
+            LongTaskLevel::None if duration_us > HEARTBEAT_BUDGET_US => {
+                Some(LatencyDefectKind::HeartbeatBudgetExceeded)
+            }
+            LongTaskLevel::None => None,
+        };
+        if level != LongTaskLevel::None {
+            eprintln!("[ui-timing] heartbeat {duration_us}us ({})", level.as_str());
+        }
+        self.push_sample(
+            "heartbeat",
+            SampleKind::Heartbeat,
+            duration_us,
+            monotonic_us(),
+            Some(HEARTBEAT_BUDGET_US),
+            defect,
+        );
+    }
+
+    /// 主线程任务耗时；超过 8 / 50 / 200 ms 时按级别写缺陷并打印告警。
+    pub fn record_main_task(&self, operation: &'static str, duration_us: u64) {
+        if !self.enabled {
+            return;
+        }
+        let level = classify_long_task(duration_us);
+        let defect = match level {
+            LongTaskLevel::None => None,
+            LongTaskLevel::Event => Some(LatencyDefectKind::LongTaskEvent),
+            LongTaskLevel::Jank => Some(LatencyDefectKind::LongTaskJank),
+            LongTaskLevel::Defect => Some(LatencyDefectKind::LongTaskDefect),
+        };
+        if defect.is_some() {
+            eprintln!(
+                "[ui-timing] long task {operation} {duration_us}us ({})",
+                level.as_str()
+            );
+        }
+        self.push_sample(
+            operation,
+            SampleKind::MainTask,
+            duration_us,
+            monotonic_us(),
+            Some(LONG_TASK_EVENT_US),
+            defect,
+        );
+    }
+
+    /// 采样自身开销；连续超预算 3 次后把帧步长升到 4，并只告警一次。
+    pub fn note_sampling_overhead(&self, overhead_us: u64) {
+        if !self.enabled || overhead_us <= SAMPLING_OVERHEAD_BUDGET_US {
+            return;
+        }
+        let hits = self.overhead_hits.fetch_add(1, Ordering::Relaxed) + 1;
+        if hits >= 3 && !self.overhead_warned.swap(true, Ordering::AcqRel) {
+            self.frame_stride.store(4, Ordering::Release);
+            eprintln!(
+                "[ui-timing] sampling overhead {overhead_us}us > {SAMPLING_OVERHEAD_BUDGET_US}us; frame stride -> 4"
+            );
+            self.push_sample(
+                "timing.overhead",
+                SampleKind::MainTask,
+                overhead_us,
+                monotonic_us(),
+                Some(SAMPLING_OVERHEAD_BUDGET_US),
+                Some(LatencyDefectKind::SamplingOverheadExceeded),
+            );
+        }
+    }
+}
+
+static GLOBAL_CORE: OnceLock<TimingCore> = OnceLock::new();
+
+/// 进程级 UI 计时核心（首次调用时创建，采样默认开启）。
+#[must_use]
+pub fn global() -> &'static TimingCore {
+    GLOBAL_CORE.get_or_init(TimingCore::new)
+}
+
+fn default_log_path() -> PathBuf {
+    if let Ok(path) = std::env::var("YEBAN_UI_LATENCY_LOG")
+        && !path.is_empty()
+    {
+        return PathBuf::from(path);
+    }
+    let base = std::env::var("XDG_DATA_HOME")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .filter(|value| !value.is_empty())
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("yeban").join("ui-latency.log")
+}
+
+static FLUSHER_STARTED: OnceLock<()> = OnceLock::new();
+static FLUSHER_STOP: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+
+/// 后台落盘线程的守卫：主程序退出时 `Drop` 置停止位并 join，保证尾部样本落盘。
+#[derive(Default)]
+pub struct TimingGuard {
+    stop: Option<Arc<AtomicBool>>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl Drop for TimingGuard {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            stop.store(true, Ordering::Release);
+        }
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+/// 启动进程级计时核心的后台落盘线程；重复调用是幂等的。
+#[must_use]
+pub fn install_global() -> TimingGuard {
+    let core = global();
+    if !core.enabled() {
+        return TimingGuard::default();
+    }
+    if FLUSHER_STARTED.get().is_some() {
+        return TimingGuard::default();
+    }
+    let stop = FLUSHER_STOP
+        .get_or_init(|| Arc::new(AtomicBool::new(false)))
+        .clone();
+    let ring = Arc::clone(&core.ring);
+    let path = core.log_path.clone();
+    let thread_stop = Arc::clone(&stop);
+    let join = std::thread::Builder::new()
+        .name("yeban-ui-timing".to_owned())
+        .spawn(move || flusher_loop(&ring, &path, &thread_stop))
+        .ok();
+    let _ = FLUSHER_STARTED.set(());
+    TimingGuard {
+        stop: Some(stop),
+        join,
+    }
+}
+
+fn flusher_loop(ring: &SampleRing, path: &std::path::Path, stop: &AtomicBool) {
+    let mut file = open_log(path);
+    if file.is_none() {
+        eprintln!(
+            "[ui-timing] cannot open latency log {}; samples will only be aggregated in memory",
+            path.display()
+        );
+    }
+    let mut aggregated: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
+    let mut last_summary = Instant::now();
+    let mut samples = Vec::with_capacity(256);
+    loop {
+        samples.clear();
+        ring.drain_into(&mut samples);
+        for sample in samples.drain(..) {
+            let Some(kind) = SampleKind::from_code(sample.kind) else {
+                continue;
+            };
+            let name = operation_name(sample.operation);
+            let defect = DefectCode::from_u8(sample.defect).and_then(DefectCode::to_kind);
+            let record = LatencyLogRecord {
+                schema: LATENCY_LOG_SCHEMA,
+                kind: kind.record_kind(),
+                operation: name.to_owned(),
+                timestamp_us: sample.timestamp_us,
+                duration_us: sample.duration_us,
+                budget_us: (sample.budget_us != 0).then_some(sample.budget_us),
+                over_budget: sample.over_budget,
+                defect,
+                detail: format!(
+                    "kind={} frame_stride={}",
+                    kind.as_str(),
+                    global().frame_stride()
+                ),
+            };
+            if let Some(file) = file.as_mut() {
+                let _ = writeln!(file, "{}", record.to_jsonl());
+            }
+            let bucket = aggregated.entry(sample.operation).or_default();
+            bucket.push(sample.duration_us);
+            if bucket.len() > AGGREGATE_WINDOW {
+                let cut = bucket.len() - AGGREGATE_WINDOW;
+                bucket.drain(..cut);
+            }
+        }
+        if last_summary.elapsed() >= SUMMARY_INTERVAL {
+            last_summary = Instant::now();
+            if let Some(file) = file.as_mut() {
+                write_summaries(file, &aggregated);
+            }
+        }
+        if stop.load(Ordering::Acquire) {
+            // 最后再抽一次，把退出前刚写入的尾部样本落盘。
+            samples.clear();
+            ring.drain_into(&mut samples);
+            for sample in samples.drain(..) {
+                let Some(kind) = SampleKind::from_code(sample.kind) else {
+                    continue;
+                };
+                let name = operation_name(sample.operation);
+                let defect = DefectCode::from_u8(sample.defect).and_then(DefectCode::to_kind);
+                let record = LatencyLogRecord {
+                    schema: LATENCY_LOG_SCHEMA,
+                    kind: kind.record_kind(),
+                    operation: name.to_owned(),
+                    timestamp_us: sample.timestamp_us,
+                    duration_us: sample.duration_us,
+                    budget_us: (sample.budget_us != 0).then_some(sample.budget_us),
+                    over_budget: sample.over_budget,
+                    defect,
+                    detail: "flush_on_exit".to_owned(),
+                };
+                if let Some(file) = file.as_mut() {
+                    let _ = writeln!(file, "{}", record.to_jsonl());
+                }
+            }
+            if let Some(file) = file.as_mut() {
+                write_summaries(file, &aggregated);
+                let _ = file.flush();
+            }
+            return;
+        }
+        std::thread::sleep(FLUSH_INTERVAL);
+    }
+}
+
+fn open_log(path: &std::path::Path) -> Option<std::fs::File> {
+    if let Some(parent) = path.parent()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(
+            "[ui-timing] cannot create log directory {}: {error}",
+            parent.display()
+        );
+        return None;
+    }
+    OpenOptions::new().create(true).append(true).open(path).ok()
+}
+
+fn write_summaries(file: &mut std::fs::File, aggregated: &BTreeMap<u8, Vec<u64>>) {
+    for (operation, samples) in aggregated {
+        if samples.is_empty() {
+            continue;
+        }
+        let stats = LatencyStats::from_samples(samples);
+        let line = format!(
+            "{{\"schema\":\"yeban.ui.latency.summary.v1\",\"operation\":\"{}\",\"count\":{},\"p50_us\":{},\"p95_us\":{},\"p99_us\":{},\"max_us\":{},\"over_8ms\":{},\"over_50ms\":{},\"over_200ms\":{}}}",
+            escape_json(operation_name(*operation)),
+            stats.count,
+            stats.p50_us,
+            stats.p95_us,
+            stats.p99_us,
+            stats.max_us,
+            stats.over_event,
+            stats.over_jank,
+            stats.over_defect,
+        );
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+impl DefectCode {
+    const fn from_u8(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::None),
+            1 => Some(Self::FrameBudgetExceeded),
+            2 => Some(Self::HeartbeatBudgetExceeded),
+            3 => Some(Self::SamplingOverheadExceeded),
+            4 => Some(Self::LongTaskEvent),
+            5 => Some(Self::LongTaskJank),
+            6 => Some(Self::LongTaskDefect),
+            _ => None,
+        }
+    }
+}
+
+/// 主线程任务入口的 RAII 计时器。`Drop` 记录一次 [`TimingCore::record_main_task`]。
+pub struct TimingScope {
+    operation: &'static str,
+    started: Instant,
+    finished: bool,
+}
+
+impl TimingScope {
+    /// 对任意主线程 operation 开始计时。
+    #[must_use]
+    pub fn new(operation: &'static str) -> Self {
+        Self {
+            operation,
+            started: Instant::now(),
+            finished: false,
+        }
+    }
+
+    /// 16 ms 心跳一跳；预算 4 ms，超过 8/50/200 ms 仍按长任务分级。
+    #[must_use]
+    pub fn heartbeat() -> Self {
+        Self::new("heartbeat")
+    }
+
+    /// 结束计时并立即落一条样本；重复调用只记一次。
+    pub fn finish(mut self) -> u64 {
+        let duration_us = duration_us(self.started);
+        self.finished = true;
+        global().record_main_task(self.operation, duration_us);
+        duration_us
+    }
+}
+
+impl Drop for TimingScope {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        let duration_us = duration_us(self.started);
+        if self.operation == "heartbeat" {
+            global().record_heartbeat(duration_us);
+        } else {
+            global().record_main_task(self.operation, duration_us);
+        }
+    }
+}
+
+fn duration_us(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX)
+}
+
+/// 在作用域内测一次主线程操作，返回结果与耗时（微秒）。
+pub fn measure<T>(operation: &'static str, f: impl FnOnce() -> T) -> (T, u64) {
+    let scope = TimingScope::new(operation);
+    let value = f();
+    let elapsed = scope.finish();
+    (value, elapsed)
+}
+
+/// 音频回调可用的只读原子探针：零分配、零阻塞、零锁。
+#[derive(Default)]
+pub struct AudioTimingProbe {
+    blocks: AtomicU64,
+    last_block_us: AtomicU64,
+    max_gap_us: AtomicU64,
+}
+
+impl AudioTimingProbe {
+    /// 音频回调入口调用一次；只做原子读改写。
+    pub fn record_block(&self) {
+        let now = mono_us();
+        let previous = self.last_block_us.swap(now, Ordering::Relaxed);
+        if previous != 0 {
+            let gap = now.saturating_sub(previous);
+            let mut current = self.max_gap_us.load(Ordering::Relaxed);
+            while gap > current {
+                match self.max_gap_us.compare_exchange_weak(
+                    current,
+                    gap,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => break,
+                    Err(actual) => current = actual,
+                }
+            }
+        }
+        self.blocks.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 后台线程读取 `(块数, 最近块时刻, 最大块间隔)`；不阻塞音频回调。
+    #[must_use]
+    pub fn snapshot(&self) -> (u64, u64, u64) {
+        (
+            self.blocks.load(Ordering::Relaxed),
+            self.last_block_us.load(Ordering::Relaxed),
+            self.max_gap_us.load(Ordering::Relaxed),
+        )
+    }
+}
+
+static AUDIO_PROBE: AudioTimingProbe = AudioTimingProbe {
+    blocks: AtomicU64::new(0),
+    last_block_us: AtomicU64::new(0),
+    max_gap_us: AtomicU64::new(0),
+};
+
+/// 进程级音频探针。
+#[must_use]
+pub fn audio_probe() -> &'static AudioTimingProbe {
+    &AUDIO_PROBE
+}
+
+fn mono_us() -> u64 {
+    monotonic_us()
+}
+
+/// 帧探针：只持有一个 `Instant` 与上一帧时刻，不分配。
+#[derive(Default)]
+struct FrameProbe {
+    paint_started: Option<Instant>,
+    last_present: Option<Instant>,
+    frame_index: u64,
+}
+
+impl FrameProbe {
+    fn observe(&mut self, state: slint::RenderingState) {
+        match state {
+            slint::RenderingState::BeforeRendering => {
+                self.paint_started = Some(Instant::now());
+            }
+            slint::RenderingState::AfterRendering => {
+                let Some(started) = self.paint_started.take() else {
+                    return;
+                };
+                self.frame_index = self.frame_index.wrapping_add(1);
+                let paint_us = duration_us(started);
+                let now = Instant::now();
+                let interval_us = self.last_present.map(duration_us);
+                let timestamp_us = mono_us();
+                let core = global();
+                // 采样自身开销只测发布这一小段，不把整帧算进去。
+                let overhead_start = Instant::now();
+                core.record_frame(paint_us, timestamp_us, interval_us, self.frame_index);
+                let overhead_us = duration_us(overhead_start);
+                core.note_sampling_overhead(overhead_us);
+                self.last_present = Some(now);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 在窗口上装 Slint 渲染通知器，采集绘制回调耗时与呈现时刻。
+///
+/// 装不上（后端不支持或已有通知器）返回错误；调用方可以选择打印后继续运行。
+pub fn install_frame_probe(window: &slint::Window) -> Result<(), String> {
+    let probe = Rc::new(RefCell::new(FrameProbe::default()));
+    window
+        .set_rendering_notifier(move |state, _graphics_api| {
+            if let Ok(mut probe) = probe.try_borrow_mut() {
+                probe.observe(state);
+            }
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(operation: u8, duration_us: u64) -> Sample {
+        Sample {
+            operation,
+            kind: SampleKind::MainTask as u8,
+            timestamp_us: 1,
+            duration_us,
+            budget_us: 0,
+            over_budget: false,
+            defect: 0,
+        }
+    }
+
+    #[test]
+    fn ring_overwrites_oldest_without_blocking_writer() {
+        let ring = SampleRing::new(4);
+        for value in 0..7 {
+            ring.push(sample(1, value));
+        }
+        let mut out = Vec::new();
+        ring.drain_into(&mut out);
+        assert_eq!(out.len(), 4, "环形满后只保留容量内的最新样本");
+        assert_eq!(
+            out.iter()
+                .map(|sample| sample.duration_us)
+                .collect::<Vec<_>>(),
+            vec![3, 4, 5, 6]
+        );
+    }
+
+    #[test]
+    fn percentiles_use_nearest_rank() {
+        let stats = LatencyStats::from_samples(&[1, 2, 3, 4, 5]);
+        assert_eq!(stats.count, 5);
+        assert_eq!(stats.p50_us, 3);
+        assert_eq!(stats.p95_us, 5);
+        assert_eq!(stats.p99_us, 5);
+        assert_eq!(stats.max_us, 5);
+        assert_eq!(LatencyStats::from_samples(&[]), LatencyStats::EMPTY);
+    }
+
+    #[test]
+    fn long_task_threshold_boundaries_are_inclusive() {
+        assert_eq!(classify_long_task(7_999), LongTaskLevel::None);
+        assert_eq!(classify_long_task(8_000), LongTaskLevel::Event);
+        assert_eq!(classify_long_task(49_999), LongTaskLevel::Event);
+        assert_eq!(classify_long_task(50_000), LongTaskLevel::Jank);
+        assert_eq!(classify_long_task(199_999), LongTaskLevel::Jank);
+        assert_eq!(classify_long_task(200_000), LongTaskLevel::Defect);
+    }
+
+    #[test]
+    fn long_task_stats_count_each_level() {
+        let stats = LatencyStats::from_samples(&[7_999, 8_000, 50_000, 200_000]);
+        assert_eq!(stats.over_event, 3);
+        assert_eq!(stats.over_jank, 2);
+        assert_eq!(stats.over_defect, 1);
+    }
+
+    #[test]
+    fn operation_interning_is_stable() {
+        assert_eq!(
+            intern_operation("frame.paint"),
+            intern_operation("frame.paint")
+        );
+        assert_ne!(
+            intern_operation("frame.paint"),
+            intern_operation("frame.present")
+        );
+        assert_eq!(operation_name(0), "other");
+    }
+}

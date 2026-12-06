@@ -70,6 +70,14 @@ pub enum LatencyRecordKind {
     PhaseChange,
     /// 取消四时刻汇总记录。
     CancelFourPoint,
+    /// 帧绘制 / 呈现间隔样本。
+    Frame,
+    /// 16 ms 主线程心跳样本。
+    Heartbeat,
+    /// 主线程长任务样本（含 8 / 50 / 200 ms 分级）。
+    MainTask,
+    /// 音频回调的只读原子计数样本。
+    AudioBlock,
     /// 超预算或时钟异常触发的缺陷事件（绝不静默丢弃）。
     Defect,
 }
@@ -83,6 +91,10 @@ impl LatencyRecordKind {
             Self::ProgressRefresh => "progress_refresh",
             Self::PhaseChange => "phase_change",
             Self::CancelFourPoint => "cancel_four_point",
+            Self::Frame => "frame",
+            Self::Heartbeat => "heartbeat",
+            Self::MainTask => "main_task",
+            Self::AudioBlock => "audio_block",
             Self::Defect => "defect",
         }
     }
@@ -113,6 +125,18 @@ pub enum LatencyDefectKind {
     CancelIncompleteTimestamp,
     /// 采样时间戳倒挂（后时刻早于前时刻）。
     ClockInversion,
+    /// 一帧绘制或呈现间隔超过 16 ms。
+    FrameBudgetExceeded,
+    /// 16 ms 心跳自身超过 4 ms。
+    HeartbeatBudgetExceeded,
+    /// 计时采样自身开销连续超预算，已降采样率。
+    SamplingOverheadExceeded,
+    /// 主线程任务超过 8 ms。
+    LongTaskEvent,
+    /// 主线程任务超过 50 ms。
+    LongTaskJank,
+    /// 主线程任务超过 200 ms。
+    LongTaskDefect,
 }
 
 impl LatencyDefectKind {
@@ -131,6 +155,12 @@ impl LatencyDefectKind {
             Self::CancelCleanupExceeded => "cancel_cleanup_exceeded",
             Self::CancelIncompleteTimestamp => "cancel_incomplete_timestamp",
             Self::ClockInversion => "clock_inversion",
+            Self::FrameBudgetExceeded => "frame_budget_exceeded",
+            Self::HeartbeatBudgetExceeded => "heartbeat_budget_exceeded",
+            Self::SamplingOverheadExceeded => "sampling_overhead_exceeded",
+            Self::LongTaskEvent => "long_task_event",
+            Self::LongTaskJank => "long_task_jank",
+            Self::LongTaskDefect => "long_task_defect",
         }
     }
 }

@@ -386,6 +386,15 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         }
     };
 
+    // ⭐ T-FIX-2006630：UI 计时核心。后台落盘线程活到事件循环结束；渲染通知器
+    // **必须在 `run()` 之前**装，首帧才可观测。装不上只告警，不改变启动结果。
+    let _timing_guard = yeban_app::ui_timing::install_global();
+    if let Err(error) =
+        yeban_app::ui_timing::install_frame_probe(slint::ComponentHandle::window(&ui))
+    {
+        eprintln!("[ui-timing] frame probe unavailable: {error}");
+    }
+
     // 主题（`--theme`）：**唯一**的写入口是 `host::apply_theme`，与 `apply_view` 同款
     // 单向注入。放在 `run()` 之前 —— 窗口一旦进了事件循环，任何"换主题"就只是重绘。
     //
@@ -867,6 +876,9 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(HEARTBEAT_PERIOD_MS),
             move || {
+                // ⭐ T-FIX-2006630：心跳起止。RAII 作用域覆盖下面所有早退分支；
+                // 记录的是「一跳」的总耗时，不是单个子步骤。
+                let _heartbeat_scope = yeban_app::ui_timing::TimingScope::heartbeat();
                 // T-FIX-2005132：MCP 状态面板的**实时**那一格。读取传输层原子计数，
                 // 值没变就不碰 Slint 属性；停播降频的早退之前先跑，状态不会因为
                 // 空闲省电而停止更新。
