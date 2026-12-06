@@ -224,7 +224,7 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// （`TrackV3::frozen` 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻
 /// 工具是 S4）。工具面要覆盖它需 S4 另加 MCP 工具（不在本支范围）；S4 落地时把它
 /// 移进上面的 `EXPECTED_SITES`。
-const KNOWN_UNREACHABLE: [(&str, &str); 11] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 15] = [
     (
         "SetPluginBinding",
         "T-FIX-1134：Op 变体已补（DeviceDefinition.plugin 可逆写入），MCP 写入口待插件面板接预设时接线；当前无生产写入口，如实登记为工具面不可达（⛔ 不伪造 kind）",
@@ -268,6 +268,20 @@ const KNOWN_UNREACHABLE: [(&str, &str); 11] = [
     (
         "RenamePlaybackMarker",
         "T-FIX-2006456：仅由 yeban-app 宿主构造（`host.rs` 的 `Op::RenamePlaybackMarker`，走带栏重命名标记入口写模型、可撤销可落盘）；MCP 工具面无构造点",
+        "AddPlaybackMarker",
+        "ISS-MXARGO3B-CC9740：仅由 yeban-app 宿主构造（`host.rs:16685` 的 `Op::AddPlaybackMarker`，播放头标记添加回调写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "DeletePlaybackMarker",
+        "ISS-MXARGO3B-CC9740：仅由 yeban-app 宿主构造（`host.rs:16747` 的 `Op::DeletePlaybackMarker`，播放头标记删除回调写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "SetTrackFolder",
+        "ISS-MXARGO3B-CC9740：模型层已定义（`Op` 变体在位，应用/前置/逆应用分支俱全），尚无任何生产构造点（仅模型与应用测试里构造）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "SetTrackSoloSafe",
+        "ISS-MXARGO3B-CC9740：仅由 yeban-app 宿主构造（`host.rs:8147` 的 `Op::SetTrackSoloSafe`，轨道头 SS 独奏安全开关写模型、可撤销可落盘，T-FIX-2005645）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在
