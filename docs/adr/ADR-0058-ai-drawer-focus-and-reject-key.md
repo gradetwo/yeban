@@ -28,7 +28,7 @@ Normative 两份文档（架构 / 路线图）**没有**规定：抽屉里的提
 | 4 | 采纳**已有**键位：`Shift+Enter` → `Action::AcceptAiSuggestion`；宿主臂只 `invoke` 抽屉的 `accept()` 回调，且带两个前置（`musical_pr_open ∧ musical_pr_resolve_available`），缺一 ⇒ **返回 false（不消费）** | `input.rs` 第 ⑤ 步、`host.rs` 的 `apply_action` |
 | 5 | 放弃**只有**可点入口 `musical-pr-reject-button`；`host.rs` 的注释逐字写着"拒绝只有可点等价物"。落点 `resolve_proposal(Reject { id: selected })` 与 `wire_proposal_drawer` 的 `on_reject_ai_proposal` 已是同一条 | `host.rs` 的 `wire_proposal_drawer` |
 | 6 | 抽屉的**移动目标已存在**：行 ID `musical-pr-proposal-{i}-item`、输入 `selected-proposal-id`、回调 `select-proposal(string)`；"点一行 = **只**写那一行的身份再重注入"（不合并） | `musical_pr_drawer.slint` / `host.rs` |
-| 7 | 裸 `Esc` = `Action::Cancel`，其顺序是「导出弹窗 → **抽屉开着就收起**（`U-11`，2026-10-31 落地）→ 取消在手拖动」—— 一个键今天已担两义 | `input.rs` 第 ⑥ 步、`host.rs` 的 `Action::Cancel` 臂 |
+| 7 | 裸 `Esc` = `Action::Cancel`，其顺序是「时光机 → 导出设置弹窗 → 总览面板全屏 → AI 提案抽屉 → 宏面板 → 取消在手拖动（`cancel_track_height_drag` / `mixer-cancel-gesture` / `cancel_note_drag` / `cancel_velocity_drag` / `cancel_clip_drag` / `cancel_clip_trim` / `cancel_clip_fade_drag` / `cancel_track_reorder`，8 个调用合取）→ 未命中时放行给焦点系统」—— 一个键今天已担三义（收起面板 / 取消拖动 / 放行），其中「抽屉开着就收起」是 `U-11`（2026-10-31 落地） | `input.rs` 第 ⑥ 步、`host.rs` 的 `Action::Cancel` 臂 |
 | 8 | 裸 `[` / `]` 已经是抽屉语义（`AuditionMain` / `AuditionProposal`）⇒ "提案"这件事在**裸键区**已有先例 | `input.rs` 第 ⑥ 步 |
 | 9 | 报告的复现状态：本轮抽屉行数为 **0** ⇒ `U-09` / `U-10` **均未被行为复现**，两条都是"代码事实仍立 / 文档自承仍立"（§4.1 / §4.2） | `~/zimmer-ui-mode-report.md` §4 |
 
@@ -56,7 +56,7 @@ Normative 两份文档（架构 / 路线图）**没有**规定：抽屉里的提
 | **D1** | `Shift+Backspace` → `Action::RejectAiSuggestion`，宿主臂照 `AcceptAiSuggestion` 的形状（同两个前置 ⇒ 不满足就 `return false`，⛔ 不吞键），落点 `invoke_reject_ai_proposal()` | 与裸 `Backspace` = `DeleteSelection` 只差一个 `Shift`，而这两件事**作用域不同**（前者写工程的删音符、后者只翻记录：领域侧 `apply_reject` **绝不**删除那条提案）⇒ 相邻键位会被读成同一族，误触代价不对称 |
 | **D2** ⭐ | `Shift+Delete` → 同上 | 同 D1 的"相邻键位"代价（裸 `Delete` 也是 `DeleteSelection`）。选它而非 D1 的理由：**macOS 键盘的 `Delete` 键就是 Backspace**，`Shift+Delete` 在两个平台上是同一颗物理键的同一个修饰；而 PC 全尺寸键盘上 `Shift+Backspace` 与 `Shift+Delete` 会分裂成两个动作位 |
 | **D3** | `Alt+Backspace`（第 ④ 步里 Backspace 放行） | 与 macOS 的 `Option+Delete`（删一词）文本编辑习惯撞 —— 虽然文本框在第 ② 步就整块放行、实际不冲突，但读起来像"抢了编辑键" |
-| **D4** | 让裸 `Esc` 兼"放弃" | ⛔ 不推荐：事实 7 —— `Esc` 今天已担两义（收起弹窗 / 收起抽屉 / 取消拖动），再加一义会把刚落的 `U-11` 反过来重定义；"收起"与"放弃提案"是两种结果（后者翻记录、留痕），一键两义正是报告 §4.2 点名"没有规范裁决"的那处 |
+| **D4** | 让裸 `Esc` 兼"放弃" | ⛔ 不推荐：事实 7 —— `Esc` 今天已担三义（收起五处面板：时光机 / 导出设置弹窗 / 总览面板全屏 / AI 提案抽屉 / 宏面板；取消在手拖动；未命中时放行），再加一义会把刚落的 `U-11` 反过来重定义；"收起"与"放弃提案"是两种结果（后者翻记录、留痕），一键多义正是报告 §4.2 点名"没有规范裁决"的那处 |
 | **D5** | 不修，维持"只有 `musical-pr-reject-button`" | 事实 5 的不对称继续存在：采纳有键、放弃没有 —— 键盘-only 用户能合、不能弃（只能收起抽屉，语义不同） |
 
 ### 批准后怎么落（两票共同）
