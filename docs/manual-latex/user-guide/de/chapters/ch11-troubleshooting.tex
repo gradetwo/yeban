@@ -116,7 +116,7 @@ die Bind-Adresse.
   \item \textbf{Den richtigen Einstieg nutzen}: Datei $\to$ Projekt öffnen / wiederherstellen..., oder \texttt{yeban-app --open <path>}; der Tab „Zuletzt geöffnet“ der Startauswahl bringt Sie ebenfalls zur früheren Arbeit zurück.
   \item \textbf{Sind die Assets daneben?}: Das Projekt referenziert Asset-Pool-Materialien über den Inhalts-Hash. Wenn Sie nur die \texttt{.yeban}-Datei kopiert und referenzierte Materialien verloren haben, lässt sich das Projekt nicht öffnen: Die Oberfläche meldet den ersten fehlenden Asset (erster Hash, Anzahl, Referenzen) und das Öffnen schlägt fehl (MissingAsset) — stellen Sie zuerst den Asset-Pool wieder her und öffnen Sie dann das Projekt erneut.
   \item \textbf{Ein Diagnosepaket exportieren}: Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerbehebungspaket (kein Kunst-Audio). Es beizufügen ist viel nützlicher als eine vage Beschreibung, wenn Sie um Hilfe bitten.
-  \item \textbf{Fehler wörtlich festhalten}: Wenn die App einen Fehlercode oder eine Fehlliste meldet, notieren Sie den Originaltext; ersetzen Sie keine Messung durch „es sieht aus wie das gleiche Problem wie letztes Mal“.
+  \item \textbf{Fehler wörtlich festhalten}: Wenn die App einen Fehlercode oder eine Fehlliste meldet, notieren Sie den Originaltext; ersetzen Sie keine Messung durch „es sieht aus wie das gleiche Problem wie letztes Mal“. Fehlercodes sind in der Codetabelle in Abschnitt 7.2.1 des Architekturdokuments (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}) nachzuschlagen (Bedeutung, Auslöser und Behandlungsvorschlag je Code; maßgebliche Liste: \texttt{ErrorCode::ALL}).
 \end{enumerate}
 
 \section{Leistungs- und Speicherschwellen}

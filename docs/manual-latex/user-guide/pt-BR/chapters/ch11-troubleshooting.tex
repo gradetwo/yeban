@@ -118,7 +118,7 @@ chave de tempo de execução — não mude o endereço de vinculação.
   \item \textbf{Use a entrada certa}: Arquivo $\to$ Abrir / Restaurar projeto... ou \texttt{yeban-app --open <path>}; a aba Projetos recentes do seletor inicial também devolve você ao trabalho anterior.
   \item \textbf{Os assets estão ao lado dele?}: o projeto referencia materiais do pool de assets por hash de conteúdo. Se você copiou apenas o arquivo \texttt{.yeban} e perdeu os materiais referenciados, o projeto não abre: a interface informa o primeiro asset ausente (primeiro hash, quantidade, referências) e a abertura falha (MissingAsset) — restaure primeiro o pool de assets e reabra o projeto.
   \item \textbf{Exporte um pacote de diagnóstico}: Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto produz um pacote de solução de problemas (não o áudio da obra). Anexá-lo é muito mais útil do que uma descrição vaga ao pedir ajuda.
-  \item \textbf{Registre os erros literalmente}: se o aplicativo informar um código de erro ou uma lista ausente, anote o texto original; não substitua ``parece o mesmo problema da última vez'' por uma medição.
+  \item \textbf{Registre os erros literalmente}: se o aplicativo informar um código de erro ou uma lista ausente, anote o texto original; não substitua ``parece o mesmo problema da última vez'' por uma medição. Para ler um código de erro, consulte a tabela por código da seção 7.2.1 do documento de arquitetura (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}; significado, condição e sugestão por código; lista de referência: \texttt{ErrorCode::ALL}).
 \end{enumerate}
 
 \section{Desempenho e limites de memória}

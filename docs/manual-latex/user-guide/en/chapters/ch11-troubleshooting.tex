@@ -116,7 +116,7 @@ the bind address.
   \item \textbf{Use the right entry}: File $\to$ Open / Restore Project..., or \texttt{yeban-app --open <path>}; the startup chooser's \textbf{Recent} entry also returns you to prior work — it is a navigation category in the chooser's left rail, not a tab.
   \item \textbf{Are the assets alongside it?}: the project references asset-pool materials by content hash. If you copied only the \texttt{.yeban} file and lost referenced materials, the project will not open: the interface reports the first missing asset (first hash, count, references) and opening fails (MissingAsset) — restore the asset pool first, then reopen the project.
   \item \textbf{Export a diagnostic bundle}: Diagnostics $\to$ Export Project Diagnostic Bundle produces a troubleshooting bundle (not artwork audio). Attaching it is far more useful than a vague description when asking for help.
-  \item \textbf{Record errors verbatim}: if the app reports an error code or a missing list, note the original text; do not substitute "it looks like the same problem as last time" for a measurement.
+  \item \textbf{Record errors verbatim}: if the app reports an error code or a missing list, note the original text; do not substitute "it looks like the same problem as last time" for a measurement. Read an error code against the per-code table in section 7.2.1 of the architecture document (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}), which lists each code's meaning, trigger, and suggested handling (authoritative list: \texttt{ErrorCode::ALL}).
 \end{enumerate}
 
 \section{Performance and Memory Thresholds}

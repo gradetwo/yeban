@@ -731,6 +731,34 @@ pub struct Commit {
 
 > `yeban_render_master` 的响度口径（实现常量现读）：`targetLufs` 域 `TARGET_LUFS_RANGE = [-70, 0]`（`crates/yeban-mcp/src/domain/render.rs:740`），不给 ⇒ `verdict = "noTarget"`、只报实测读数、**没有施加级**；判定容差固定 `0.5 LU`（`tolerance_lu`），不开放为参数。`truePeakCeilingDbtp` **不是输入参数**：本工具没有上限参数，上限恒为 `mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP = -1.0`（`crates/yeban-render/src/mastering.rs:158`），只在给了 `targetLufs` 时作为施加级的真峰值上限生效，并在 `data.request.truePeakCeilingDbtp` 与响度块里如实回显；调用方传该键 ⇒ 未知参数拒绝。`masteringClipper` 必须与 `targetLufs` 同给，缺省为 `ClipperParams::DEFAULT`。越域一律按参数范围错误拒绝，不夹紧。
 
+#### 7.2.1 错误码逐码含义表 (`ErrorCode::ALL`, 21 码)
+
+权威来源是 `crates/yeban-mcp/src/tools.rs` 的 `ErrorCode::ALL`（:325，共 21 码；`SCHEMA_CONTRACT` 联集 20 值，见 tools.rs:350）；下表「含义」一栏直接搬各变体的中文注释（tools.rs:275-323），「处理建议」一栏为本文档新增。`NOT_IMPLEMENTED` 是实现级错误码，不在任何契约 enum 里：`dispatch` 对“尚未接线”走 JSON-RPC `-32005`，绝不伪造契约 `ToolResponse.error.code`。
+
+| 错误码 | 含义 | 触发条件 | 处理建议 |
+| :--- | :--- | :--- | :--- |
+| `PROJECT_LOCKED` | `.yeban.lock` 已被其他进程独占 | 另一进程已打开同一工程并持有写锁 | 确认另一进程是否仍在运行；等它关闭，或以只读方式打开；不要删除锁文件 |
+| `FILE_NOT_FOUND` | 目标工程文件不存在 | `path` 指向不存在的文件 | 核对路径拼写与目录；用 `sample` 或 `create` 新建 |
+| `IO_ERROR` | 落盘 / 读盘失败 | 读写容器时底层 I/O 出错 | 检查磁盘与权限，按错误文本定位；重试前先备份 |
+| `DISK_FULL` | 磁盘写满 | 写入时磁盘空间耗尽 | 清理磁盘空间后重试；不要在空间不足时强制保存 |
+| `NO_ACTIVE_PROJECT` | 当前没有活跃工程 | 未打开任何工程就调用需工程的工具 | 先用 `yeban_open_project` 打开或新建工程 |
+| `INVALID_FIELD_SELECTOR` | 稀疏视图的字段选择器非法 | `fields` 含未知字段名 | 对照 schema 的字段名改写选择器 |
+| `STYLE_NOT_FOUND` | 风格预设不存在 | `stylePreset` 名字不在预设库 | 核对预设名，改用已登记的预设 |
+| `CYCLE_DETECTED` | 声部连接产生环路 | 新建连接使声部图成环 | 断开成环的一条连接后重试 |
+| `CLIP_NOT_FOUND` | 片段不存在 | `clipId` 不在指定音轨 | 核对 `clipId`；先 `query` 确认片段存在 |
+| `OUT_OF_RANGE` | 音域 / 发声数越界 | 音符超出音域或发声数上限 | 把音符移回合法音域，或减少同时发声数 |
+| `TRACK_NOT_FOUND` | 音轨不存在 | `trackId` 不在工程中 | 核对 `trackId`；先 `query` 确认音轨存在 |
+| `INDEX_OUT_OF_BOUNDS` | 宏索引越界 | `macroIndex` 超出该轨宏个数 | 核对宏序号；先 `query` 该轨宏列表 |
+| `RENDER_FAILED` | 离线渲染失败 | 渲染链路出错（见回执 `reason`） | 按 `reason` 定位；先小范围试渲染 |
+| `BUSY` | 引擎正忙（已有渲染在跑） | 已有渲染在跑时又触发渲染 | 等当前渲染完成后再试；不要并发渲染 |
+| `PROPOSAL_NOT_FOUND` | 提案分支不存在 | `proposalId` 不在提案列表 | 核对 `proposalId`；先 `list_proposals` 确认 |
+| `CONFLICT` | 合并冲突 | 合并时目标已变，或目标路径已存在，或重复冻结／解冻未冻结轨 | 读 `reason` 字段，按其指定的冲突处理（取最新、改名、解冻后重试） |
+| `ROUTING_CYCLE_DETECTED` | schema 里对 `CYCLE_DETECTED` 的另一种写法（同名异形） | 与 `CYCLE_DETECTED` 同义，schema 侧的写法 | 按 `CYCLE_DETECTED` 处理 |
+| `ENTITY_NOT_FOUND` | schema 的通用“实体不存在” | 引用的实体不存在（通用） | 核对实体 id；先 `query` 确认 |
+| `INVALID_PARAMETER_RANGE` | schema 的通用“参数越界” | 参数超出合法范围 | 按参数域改写后重试 |
+| `PERMISSION_DENIED` | schema 的通用“权限不足”（运行期权限，不是 token/scope） | 运行期权限不足 | 检查运行期权限配置；不要与 token/scope 混淆 |
+| `NOT_IMPLEMENTED` | 分发链路已就绪，领域实现尚未接线 | 调用了尚未接线的能力 | 等实现接线；不要把 JSON-RPC `-32005` 当作契约错误码处理 |
+
 ### 7.3 双 MCP 自动化开发与自测闭环 (Dual MCP Architecture)
 
 - **[MCP-DUAL-001] 双 MCP 自测闭环**：
