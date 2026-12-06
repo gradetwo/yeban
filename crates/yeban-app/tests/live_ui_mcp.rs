@@ -53,13 +53,6 @@ use live::{
 #[cfg(feature = "in-process-mcp")]
 use live::{AuthoritySync, build_live_ui_from_authority};
 
-// 判据 17 的**同案差分像素**（`ADR-0005` S1）与横向缩放的**像素 A/B**：
-// 帧差分读数在默认构建里也被用到（`ui_zoom_shortcuts_...`），因此 `Rect` / `Rgb8Image`
-// 与 [`frame_diff`] **不再** cfg —— 只被 non-default feature 用到的那几个助手
-// （`diff_pixels_outside` / `projected_lane_stack_box` / 容差常量）继续 cfg，否则默认构建
-// 里它们是 dead_code（`-D warnings`）。
-use yeban_ui_test_port::{Rect, Rgb8Image};
-
 use yeban_app::elements::is_model_driven_family;
 use yeban_app::scene::TRACK_NAMES;
 use yeban_ui_mcp::live::{ProbeOptions, family_member_count};
@@ -511,136 +504,6 @@ fn db_of_value(value: &str) -> Option<f32> {
 fn dbfs_value(label: &str) -> Option<f32> {
     let peak = label.split("峰值 ").nth(1)?;
     peak.split_whitespace().next()?.parse::<f32>().ok()
-}
-
-/// 一帧像素的 FNV-1a 指纹（与 `ui/screenshot` 的指纹同算法）。
-fn frame_fingerprint(image: &yeban_ui_test_port::Rgb8Image) -> String {
-    let (_bytes, evidence) =
-        encode_with_evidence(image, DEFAULT_MAX_PNG_BYTES).expect("Tier-1 帧必须非零且非全黑");
-    format!("{:016x}", evidence.fingerprint)
-}
-
-// ---------------------------------------------------------------------------
-// 判据 17 的**同案差分像素**（`ADR-0005` S1）：同一次运行的两帧对比，**不碰 golden**
-// ---------------------------------------------------------------------------
-
-/// 差分包围盒允许的**命名容差**（逻辑像素）。
-///
-/// 它吸收两处不可避免的取整：① 画布 → 窗口的 y 平移由投影 `band_y` 的取整标定；
-/// ② 字形边缘的抗锯齿会落到相邻像素。**它不允许大到"什么都容得下"** ——
-/// 上界由 [`LANE_DIFF_TOLERANCE_MAX_PX`] 与判据 `the_lane_diff_tolerance_stays_bounded`
-/// 钉住（把这里放大到全屏必须让那条判据变红）。
-#[cfg(feature = "in-process-mcp")]
-const LANE_DIFF_TOLERANCE_PX: i32 = 2;
-
-/// 容差的**上界**：判据钉住它，防止"把容差放大到全屏"把断言变成空转。
-#[cfg(feature = "in-process-mcp")]
-const LANE_DIFF_TOLERANCE_MAX_PX: i32 = 4;
-
-/// 两帧的**差异像素**读数（逐像素比较 RGB 三字节；相等即逐字节相同）。
-struct FrameDiff {
-    /// 差异像素数。
-    count: u64,
-    /// 差异像素的整数包围盒（含边界；单位 = 像素）。
-    bbox: Rect,
-}
-
-/// 逐像素比较两帧；**逐字节相同** ⇒ `None`（"界面一位没动"）。
-fn frame_diff(before: &Rgb8Image, after: &Rgb8Image) -> Option<FrameDiff> {
-    assert_eq!(
-        (before.width(), before.height()),
-        (after.width(), after.height()),
-        "两帧必须同尺寸（视口由装配时的 `DemoScene` 定下，重投影不改它）"
-    );
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (u32::MAX, u32::MAX, 0_u32, 0_u32);
-    let mut count = 0_u64;
-    for y in 0..before.height() {
-        for x in 0..before.width() {
-            if before.pixel(x, y) != after.pixel(x, y) {
-                count += 1;
-                min_x = min_x.min(x);
-                min_y = min_y.min(y);
-                max_x = max_x.max(x);
-                max_y = max_y.max(y);
-            }
-        }
-    }
-    (count > 0).then(|| FrameDiff {
-        count,
-        // 边界含两端 ⇒ 宽高 +1（`Rect::right()`/`bottom()` 是**不含**的右/下界）。
-        bbox: Rect::new(
-            min_x as i32,
-            min_y as i32,
-            max_x - min_x + 1,
-            max_y - min_y + 1,
-        ),
-    })
-}
-
-/// 落在 `area` **之外**的差异像素数。`0` = "期望区域外逐字节相同"。
-#[cfg(feature = "in-process-mcp")]
-fn diff_pixels_outside(before: &Rgb8Image, after: &Rgb8Image, area: Rect) -> u64 {
-    let mut outside = 0_u64;
-    for y in 0..before.height() {
-        for x in 0..before.width() {
-            let inside = (x as i32) >= area.x
-                && (x as i32) < area.right()
-                && (y as i32) >= area.y
-                && (y as i32) < area.bottom();
-            if !inside && before.pixel(x, y) != after.pixel(x, y) {
-                outside += 1;
-            }
-        }
-    }
-    outside
-}
-
-/// 被改轨道上**泳道带栈**在窗口像素里的期望区域。
-///
-/// **几何来源是投影**：`ViewState::automation_lanes` 的 `band_y` / `band_height`
-/// （`ADR-0001` `D28` 的整数口径，`automation.rs:750-753` 的等分）。画布 → 窗口的 y
-/// 平移由 `anchor` 标定：起点那一条泳道在 `ui/tree` 里的真实几何（`anchor.y`）减去它的
-/// 投影 `band_y` —— 这不是猜，`D28` 的**唯一**注入点把同一份 `band_y` 写进这**一个**
-/// 窗口，因此平移是一个常量。x 范围直接取该泳道的窗口几何（所有泳道共用同一条 x 带）。
-///
-/// 为什么是"带**栈**"而不是"新泳道那一条带"：见判据 17 的步 5b（加一条泳道会重新等分
-/// 整条带栈，**既有**泳道的带高也会变）。
-#[cfg(feature = "in-process-mcp")]
-fn projected_lane_stack_box(
-    views: [&ViewState; 2],
-    track_index: usize,
-    anchor_band_y: f32,
-    anchor_bounds: Rect,
-    tolerance: i32,
-) -> Rect {
-    let origin_y = anchor_bounds.y - anchor_band_y.round() as i32;
-    let mut bands: Vec<(i32, i32)> = Vec::new();
-    for view in views {
-        for lane in view
-            .automation_lanes
-            .iter()
-            .filter(|lane| lane.track_index == track_index)
-        {
-            let y0 = origin_y + lane.band_y.round() as i32;
-            bands.push((y0, y0 + lane.band_height.round() as i32));
-        }
-    }
-    let top = bands
-        .iter()
-        .map(|(y0, _)| *y0)
-        .min()
-        .expect("该轨道至少一条泳道");
-    let bottom = bands
-        .iter()
-        .map(|(_, y1)| *y1)
-        .max()
-        .expect("该轨道至少一条泳道");
-    Rect::new(
-        anchor_bounds.x - tolerance,
-        top - tolerance,
-        anchor_bounds.width + 2 * tolerance as u32,
-        (bottom - top) as u32 + 2 * tolerance as u32,
-    )
 }
 
 /// 工程里的**非主总线**轨道身份（`BTreeMap` 升序 = 视图顺序）。
@@ -2548,53 +2411,6 @@ fn an_mcp_mutation_reaches_the_live_ui_projection_through_the_single_authority()
 }
 
 // ---------------------------------------------------------------------------
-// 判据 17b：差分**容差**的上界（`ADR-0005` S1 的"容差本身要被判据钉住"）
-// ---------------------------------------------------------------------------
-
-/// 把 [`LANE_DIFF_TOLERANCE_PX`] 放大（例如放到全屏）就必须在这里变红；把上界
-/// [`LANE_DIFF_TOLERANCE_MAX_PX`] 也放大去迁就它，同样在这里变红。
-///
-/// 两条断言都走**局部绑定**而不是直接比较两个常量字面量：`clippy::assertions_on_constants`
-/// 会把后者当成"恒真的断言"而拒绝（`-D warnings`）。
-#[cfg(feature = "in-process-mcp")]
-#[test]
-fn the_lane_diff_tolerance_stays_bounded() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
-    );
-    assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
-    );
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
-    assert!(
-        aether_app.contains("> arrangement-view:"),
-        "新 UI 契约面必须声明 > arrangement-view:"
-    );
-    assert!(
-        aether_host.contains("set_arrangement_view"),
-        "宿主接线层必须注册 set_arrangement_view"
-    );
-}
-
-// ---------------------------------------------------------------------------
 // 判据 18 / 19（`ROAD-M4-008` 选项 (a) **第二片**）：GUI 的写入口落到唯一可变权威上
 // ---------------------------------------------------------------------------
 
@@ -3407,7 +3223,7 @@ fn backspace_deletes_the_selection_through_the_event_source_and_one_undo_restore
 /// | 副本位置 | `(start_tick, pitch, id)` 三元组, 从 `port.project()` 读 | tick / 半音 / 身份 |
 /// | 键是否被消费 | `invoke_key_action` 的**返回值**（`true` = `accept`） | 布尔 |
 /// | 提交数 | `port.display().commit_count`（`CommitGraph` 的模型读数） | 次 |
-/// | 画面变化 | [`frame_diff`] 的差异**像素数** + 包围盒（逐像素比 RGB） | 像素 |
+/// | 画面变化 | 帧差分的差异**像素数** + 包围盒（逐像素比 RGB；当前元素树契约不再提供该读数） | 像素 |
 ///
 /// ## 算术（全部整数；期望值在这里手算, **不引用被测函数**）
 ///
@@ -4671,7 +4487,7 @@ fn select_ulids(window: &yeban_app::ui::MainWindow, ids: &[String]) {
 /// | 选区跨度 | [`model_span_of`]（**模型**侧 oracle） | tick |
 /// | 内容末端 | [`model_content_end`]（**模型**侧 oracle） | tick |
 /// | 视口宽 | `slint::Window::size().width`（与 `apply_view` / 裁剪同一个读数） | 逻辑像素 |
-/// | 画面变化 | [`frame_diff`] 的差异**像素数** + 包围盒（逐像素比 RGB） | 像素 |
+/// | 画面变化 | 帧差分的差异**像素数** + 包围盒（逐像素比 RGB；当前元素树契约不再提供该读数） | 像素 |
 ///
 /// ## 算术（全部整数、**向上取整**；期望值在这里手算，不引用被测函数）
 ///
