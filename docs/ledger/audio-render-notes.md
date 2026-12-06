@@ -30,7 +30,7 @@
 | [`crates/yeban-mcp/src/domain/render.rs`](../../crates/yeban-mcp/src/domain/render.rs) | 资产解析（**哈希复核 → 解码 → 延迟裁剪 → 重采样**）、`AudioClipSource` / `TrackSource`、响应 `data.audio` 段、错误映射 | `MCP-TOOL-008`、`ARCH-DSP-002`、`ARCH-PDC-001`、`ARCH-TOP-002` |
 | [`crates/yeban-mcp/src/domain/mod.rs`](../../crates/yeban-mcp/src/domain/mod.rs) | `pub mod render_clip_math`；`impl render::AssetStore for Domain`（会话 CAS 池的只读投影，**唯一来源**）；`plan_render_master` 把资产池交给渲染层 | `ARCH-SEC-003` |
 | [`crates/yeban-mcp/Cargo.toml`](../../crates/yeban-mcp/Cargo.toml) | 新增依赖边 `yeban-decode.workspace = true`（**复用根清单已登记的条目**，未改根 `Cargo.toml`） | `ADR-0001` D21 |
-| [`crates/yeban-mcp/tests/render_audio_clips.rs`](../../crates/yeban-mcp/tests/render_audio_clips.rs) **(新增)** | **13 条端到端判据**（样本对应、落位、门控、重采样、确定性+钉死哈希、缺资产、哈希不符、声明但无字节、坏资产不 panic、`dryRun`、幂等、PDC） | `MCP-TOOL-008`、`MUST-GATE-002` |
+| [`crates/yeban-mcp/tests/render_audio_clips.rs`](../../crates/yeban-mcp/tests/render_audio_clips.rs) **(新增)** | **46 条端到端判据**（原始 13 条：样本对应、落位、门控、重采样、确定性+钉死哈希、缺资产、哈希不符、声明但无字节、坏资产不 panic、`dryRun`、幂等、PDC；其后新增 33 条，见 §6.1） | `MCP-TOOL-008`、`MUST-GATE-002` |
 | [`crates/yeban-mcp/verify/render_pure.rs`](../../crates/yeban-mcp/verify/render_pure.rs) | 本机零依赖脚手架：新增 [`render_clip_math`] 的 6 条**独立参考实现对账**（整数有理数版落位、显式布局表、显式裁剪参考、贪心嗅探充要性…） | — |
 | [`crates/yeban-mcp/verify/audio_pins.py`](../../crates/yeban-mcp/verify/audio_pins.py) **(非 cargo 目标；由 CI `checks` 作业执行并断言)** | **独立 Python 复算**三个钉死摘要（SHA-256 over 位型 / xorshift32+TPDF / RIFF 头布局），证明判据里的常量是**被推导出来的**；脚本只依赖标准库，与 `PINNED_*` 不一致即退出非零（`§21`） | `ARCH-DET-001` |
 | [`crates/yeban-mcp/tests/render_master.rs`](../../crates/yeban-mcp/tests/render_master.rs) | 判据 7 改写：采样率不一致从"`RENDER_FAILED` + `unwired`"改成"成功 + 报告重采样口径" | `MCP-TOOL-008` |
@@ -104,8 +104,9 @@
 
 本线**没有**新增任何延迟字段，也**没有**第二张延迟表：
 
-- 模型层没有 per-asset 延迟字段（`AssetMetadata` 只有 `hash`/`original_path`/`byte_len`/
-  `media_kind`/`license`），因此"资产自带 `latency_samples`"这一情形在当前模型里**不存在**；
+- 模型层没有 per-asset 延迟字段（`AssetMetadata` 除 `hash`/`original_path`/`byte_len`/
+  `media_kind`/`license` 外另有 `frames`（解码后帧数，T-FIX-742，供 `source_start_samples`
+  越界判定）与 `sample_rate`（素材采样率）；两者均无延迟语义），因此"资产自带 `latency_samples`"这一情形在当前模型里**不存在**；
 - 音频片段的全部延迟贡献 = **它所在音轨的设备链累加**，即
   [`yeban_render::render::track_latencies`] 那一张表 —— 与 MIDI 片段走的是同一次调用、
   同一张 `BTreeMap`，响应里的 `latencySource` 仍是
@@ -135,9 +136,9 @@
 | :--- | :--- | :--- |
 | 容器/编解码 | WAV（PCM 8/16/24/32-bit 与 f32、ADPCM）、FLAC、Ogg-Vorbis —— 即 `yeban-decode` 启用的全部 feature | Matroska / AIFF / CAF / ISO-MP4 / MP3 / AAC / ALAC（feature 未启用）；任何解码器认领不了的字节流 |
 | 声道 | 1（复制到立体声母线）、2（恒等）、`asset == 母线`（恒等，理论上） | **>2 声道**（不做静默丢声道的降混，直接拒绝：`reason = "assetChannelLayout"`） |
-| 采样率 | `SampleRate::ALL` 的 5 个率（44.1/48/88.2/96/192 kHz）互转，以及素材的任意率 → 渲染率 | 素材率或目标率 = 0、超出 `limits::MAX_SAMPLE_RATE`（768 kHz）—— 这两种在 `yeban-decode` 层就被拒 |
+| 采样率 | `SampleRate::ALL` 的 5 个率（44.1/48/88.2/96/192 kHz）互转，以及素材的任意率 → 渲染率 | 素材率或目标率 = 0、超出 `limits::DEFAULT_MAX_SAMPLE_RATE`（768 kHz）—— 这两种在 `yeban-decode` 层就被拒 |
 | 素材字节 | 会话 CAS 池里的字节，**且** SHA-256 与工程声明的哈希一致 | 池里没有字节但索引里有 ⇒ 登记 `audioClips` + 静音（`Domain::open_in_memory` 注入会话的形态）；索引里也没有 ⇒ `assetMissing` |
-| 摆放语义 | `start_tick`（tick→帧）、`duration_ticks`、`muted`、片段 `gain_db`、音轨 `volume_db`/`pan`/`mute`/`solo`/`solo_safe`、`offset_samples`（±4800 采样，手动相位对齐）、`fade_in_ticks`/`fade_out_ticks`（T-FIX-374 等功率端点包络；同轨至少一条显式 fade 时，部分重叠自动等功率交叉淡化） | `loop_config` 的重复（登记 `clipLoopRepetition`，与 MIDI 同一条）；`fade_in_ticks + fade_out_ticks > duration_ticks`（模型校验拒绝）；包含式重叠不做 ducking（T-FIX-437 保留双方显式窗口，外层不因内层整段淡出） |
+| 摆放语义 | `start_tick`（tick→帧）、`duration_ticks`、`muted`、片段 `gain_db`、音轨 `volume_db`/`pan`/`mute`/`solo`/`solo_safe`、`offset_samples`（±4800 采样，手动相位对齐）、`fade_in_ticks`/`fade_out_ticks`（T-FIX-374 等功率端点包络；同轨至少一条显式 fade 时，部分重叠自动等功率交叉淡化）、`loop_config` 的重复（按 `ClipPlacement::loop_repeat` 在渲染层展开，#241） | `fade_in_ticks + fade_out_ticks > duration_ticks`（模型校验拒绝）；包含式重叠不做 ducking（T-FIX-437 保留双方显式窗口，外层不因内层整段淡出） |
 | 延迟 | 音轨设备链的 `latency_samples` → PDC（与 MIDI 同表） | 资产自带的延迟字段（模型里不存在）；编码器延迟裁剪由本线做，`yeban-decode` 不做 |
 
 ### 3.5 摆放 fade 与自动交叉淡化（T-FIX-374）
@@ -231,7 +232,7 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 
 `deviceChainDsp`、`externalPlugins`、`automationLanes`、`clipLoopRepetition`、
 `noteProbability`、`noteRatchet`、`noteSlide`、`notePitchBend`、`noteLyrics`、
-`busTrackClips`、`sidechainRouting`、`masterPan`、`sfzSampler` —— ⚠ **这是当时的快照**（其中 `clipLoopRepetition`／`noteProbability`／`noteRatchet`／`masterPan`／`sfzSampler` 后已退役），当时与 `mcp-render-notes.md`
+`busTrackClips`、`sidechainRouting`、`masterPan`、`sfzSampler` —— ⚠ **这是当时的快照**（其中 `clipLoopRepetition`／`noteProbability`／`noteRatchet`／`masterPan`／`sfzSampler`／`noteSlide`（#311b）／`notePitchBend`（#311b）后已退役），当时与 `mcp-render-notes.md`
 §2 完全一致。**唯一的变化**是 `audioClips` 的语义被收窄：它现在**只**在
 "工程声明了资产、会话池里没有字节"时出现（见 §3.2 最后两行）。
 
@@ -288,7 +289,7 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 | `payloadBytes` / `headerBytes` / `bytes` | 288 000 / 694 / 288 694 |
 | `masterDigest`（浮点母带位型 SHA-256） | `c600d4f011f6e223d41363cfc8763b13f1c55ba426f0a95b895c0461c8f3a213` |
 | 24-bit **负载** SHA-256 | `1c6747217c02b1c93c3d24673568be2dc5ea58c5644552fb4fd5ca7a92775f31` |
-| 整份 RIFF 文件 SHA-256 | `6d290a90a091128c1842c6a7ce10f044773dafdcfc919b534f441f42d7522c37` |
+| 整份 RIFF 文件 SHA-256 | `07d5e34c5af6cba4855281ae0b0eb36ecd083ddabd46da68bd8f290b49f45704` |
 | 片段落位误差 | **0 帧**（判据 2：起点恰好第 24 000 帧、终点恰好第 24 239 帧） |
 | 样本对应最大偏差 | ≤ 2 LSB（`2/2²³ ≈ 2.38e-7`；容差理由见判据 1 的文档注释） |
 | PDC 实测样本偏移 | **48 帧**（`L_max = 48`，判据 13 逐帧读三个电平台阶） |
@@ -296,6 +297,8 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 
 三个常量都是**独立推导**的：`verify/audio_pins.py` 用 Python 按源码口径重写了一遍
 （xorshift32 + TPDF + 24-bit 取整 + RIFF/`bext` 布局），跑出来的值与判据里的常量逐字节相同。
+（2026-12-06 pack71 复核：`audio_pins.py` 再跑三摘要全过，`headerBytes = 694` /
+`bytes = 288694` 不变；#214/#255 两次重钉只改了整份文件 SHA，见上表。）
 
 ### 5.2 端到端夹具的其它读数
 
@@ -315,7 +318,7 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 
 ## 6. 判据清单
 
-### 6.1 端到端（[`crates/yeban-mcp/tests/render_audio_clips.rs`](../../crates/yeban-mcp/tests/render_audio_clips.rs)，**13 条**）
+### 6.1 端到端（[`crates/yeban-mcp/tests/render_audio_clips.rs`](../../crates/yeban-mcp/tests/render_audio_clips.rs)，**46 条**；下表为原始 13 条，其后新增 33 条列于表后）
 
 | # | 判据 | 钉住的可观测量 |
 | :--- | :--- | :--- |
@@ -332,6 +335,14 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 | 11 | `dry_run_renders_the_audio_clip_without_writing_anything` | 目录条目不变 + 预览的实测数字 |
 | 12 | `the_same_idempotency_key_does_not_render_the_audio_clip_twice` | `replayed` + `mtime` + 删产物不重建 |
 | 13 | `pdc_shifts_the_audio_clip_branch_by_exactly_the_device_latency` | 三个电平台阶 ⇒ 偏移**恰好 48 帧** + `latencySource` |
+
+其后新增 33 条（均在同一文件，2026-12-06 pack71 复核时共 46 条 `#[test]`），按主题分组：
+
+- **循环 / 偏移 / fade**：`an_audio_loop_is_expanded_into_n_repetitions`、`a_one_tick_fade_out_renders_its_last_frame_at_zero`、`source_start_samples_skips_the_asset_prefix_without_moving_the_clip`、`clip_offset_moves_the_first_audible_frame_by_exactly_the_offset`、`a_clip_fade_ramps_the_master_envelope_and_follows_the_sample_offset`、`a_second_placement_with_source_start_continues_inside_the_material`；
+- **send / pan / 设备参数 ramp**：`a_send_gain_ramp_is_strictly_monotonic_and_reported_applied`、`send_gain_identity_paths_are_byte_identical_to_no_lane`、`a_send_gain_lane_does_not_resurrect_a_muted_source`、`send_gain_applies_while_device_param_and_macro_stay_unsupported`、`a_track_pan_ramp_moves_left_to_right_and_matches_the_cli_digest`、`a_device_param_ramp_lowers_the_master_and_matches_the_cli_digest`、`a_device_param_lane_on_an_unhandled_name_does_not_land_but_registers_device_chain_dsp`、`names_outside_the_insert_chain_do_not_land_but_are_never_silent`、`an_automated_reverb_wet_lane_really_lands_and_is_not_silent`、`an_automated_compressor_threshold_really_lands_and_flat_is_byte_identical`、`an_explicitly_disabled_compressor_is_reported_applied_but_the_master_is_unchanged`；
+- **压缩器各字段**：`each_compressor_field_moves_the_mcp_master_in_the_same_direction_as_the_app_export`、`a_flat_lane_for_every_compressor_field_is_byte_identical_in_the_mcp_master`、`the_seven_mcp_cases_are_the_compressor_fields_minus_threshold`、`each_compressor_lane_lands_strictly_between_its_static_endpoints_in_the_mcp_master`、`each_compressor_lane_endpoint_is_byte_identical_to_the_same_static_value_in_the_mcp_master`、`a_lane_that_switches_a_statically_disabled_compressor_on_keeps_the_mcp_detector_before_the_pan`；
+- **插件状态保存**：`a_hosted_effect_passes_audio_through_and_leaves_the_receipt`、`a_second_unhosted_effect_still_registers_unsupported`、`a_saved_plugin_state_is_restored_before_offline_render`、`a_corrupt_saved_plugin_state_fails_the_render_loudly`、`a_broken_effect_binding_fails_the_render_loudly`、`an_opentune_effect_passes_audio_through_and_leaves_the_receipt`；
+- **MCP 入口 / 保存重开 / 多声道 / 导入**：`the_mcp_tools_alone_place_and_render_an_audio_clip_from_zero`、`a_placed_audio_clip_survives_save_close_reopen_with_its_assets_index`、`a_multichannel_asset_is_refused_instead_of_silently_downmixed`、`an_add_track_audio_track_renders_after_import_without_manual_routing`。
 
 ### 6.2 纯逻辑（本机 `rustc --test`，`render_clip_math.rs` 的 7 条 + 脚手架的 6 条对账）
 
@@ -488,7 +499,7 @@ Running unittests src/lib.rs (yeban_render) -> 与全量腿一起绿（真 rayon
 **不变，如实说**：本线没有产出任何性能读数（没有 `criterion`，不做吞吐声明）。
 `MUST-GATE-002`（同平台 bit-exact）仍是**部分**：本线新增的三个**钉死常量**是
 "同平台 + 同一实现"的位级判据，且由独立 Python 实现复算过；但"跨机器/跨架构 SHA-256 全同"
-这条门禁仍不存在（`MUST-GATE-003` 依然 PENDING，`HD-36` 的 ARM 腿未接）。
+这条门禁已由 `HD-36` 接线（run `37244030287` = success，见 `gate-status.md`）；本线仍不作跨架构位级承诺（见 §4.2）。
 按 `D32`，**含重采样的链路本来就不该承诺跨架构逐位** —— 本线的承诺边界写在 §4.2。
 
 ---
@@ -513,8 +524,8 @@ Running unittests src/lib.rs (yeban_render) -> 与全量腿一起绿（真 rayon
 | :--- | :--- | :--- |
 | P | `mcp-render-notes.md` 的 `needs-1`（音频片段渲染） | **本轮关闭** |
 | P | `mcp-render-notes.md` 的 `needs-2`（重采样接线） | **本轮关闭**（`RENDER_FAILED` 换成真重采样） |
-| P | `HD-36` 的 ARM 腿（跨架构读数） | 仍 pending（本线不作跨架构位级承诺，见 §4.2） |
-| P | 音频片段的 `loop_config` 重复展开 | 与 MIDI 同一条 `clipLoopRepetition`，仍 pending |
+| P | `HD-36` 的 ARM 腿（跨架构读数） | **已关闭**（run `37244030287` = success，`MUST-GATE-003` 转“已接线”；本线仍不作跨架构位级承诺，见 §4.2） |
+| P | 音频片段的 `loop_config` 重复展开 | **已关闭**（#241：在渲染层按 `ClipPlacement::loop_repeat` 展开，`clipLoopRepetition` 已退役；判据 `an_audio_loop_is_expanded_into_n_repetitions`） |
 | P | 音频片段的自动化（`automationLanes` 对片段增益的驱动） | 仍 pending（自动化曲线整体未求值） |
 
 ### TODO(hoist)
