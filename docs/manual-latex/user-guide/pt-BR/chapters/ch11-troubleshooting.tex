@@ -28,7 +28,7 @@ Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após c
   \item \textbf{Fader e pan}: o fader da faixa ou o master fader estão todo para baixo? Mixagem $\to$ Redefinir o fader master para 0 dB restaura o master em um passo.
   \item \textbf{Cadeia de dispositivos}: o instrumento carregou? Algum efeito está com bypass? Dispositivos com bypass não são o mesmo que dispositivos excluídos.
   \item \textbf{Clip e fades}: há de fato um clip sob o playhead? Ele foi cortado até o silêncio, ou seus fade-in/fade-out estão engolindo tudo?
-  \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSample, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo não tem diretório de projeto algum, então caminhos SFZ relativos são resolvidos contra a raiz da biblioteca de samples, depois a raiz do repositório e por fim o diretório de trabalho — samples guardados apenas ao lado do arquivo do projeto só são encontrados depois de salvar o projeto.
+  \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSamples, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo não tem diretório de projeto algum, então caminhos SFZ relativos são resolvidos contra a raiz da biblioteca de samples, depois a raiz do repositório e por fim o diretório de trabalho — samples guardados apenas ao lado do arquivo do projeto só são encontrados depois de salvar o projeto.
   \item \textbf{Sala de Controle}: o medidor do master bus mostra nível? Nível presente, mas nada ouvido aponta para o dispositivo de saída; nenhum nível aponta para o lado do projeto.
 \end{enumerate}
 
@@ -127,8 +127,7 @@ chave de tempo de execução — não mude o endereço de vinculação.
 
 O alvo de teste do aplicativo é pesado: medido em uma máquina de 4 GB, o \texttt{cargo test -p yeban-app}
 é encerrado pelo kernel (SIGKILL do rustc) em cerca de 35 minutos, sem produzir resultados; mover
-o mesmo tipo de asserções para um crate mais leve (\texttt{yeban-model}) compilou em cerca de
-1m39s e executou em cerca de 1s. O limiar prático para verificação no lado do aplicativo é de
+o mesmo tipo de asserções para um crate mais leve (\texttt{yeban-model}) compilou e executou. O limiar prático para verificação no lado do aplicativo é de
 pelo menos 8 GB; abaixo disso, o trabalho no lado do aplicativo só pode ser de alterações
 estáticas — não afirme que os testes foram executados.
 
