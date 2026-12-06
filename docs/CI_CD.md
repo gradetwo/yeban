@@ -325,7 +325,7 @@ GitHub 的报错是
 于是**整块输出只进 job summary**，`gh run view --log` 只回显脚本体。实测撞到过两次：`pending` 档（列 PENDING 清单的那一步）
 与 `inventory` 档（渲染门禁表的那一步）—— **它们的全部产物都在 summary 里**，日志里读不到任何东西。
 
-**判据（已并入 G13，守卫数仍是 14）**: **总是运行**的步骤若 `run` 里含 `GITHUB_STEP_SUMMARY` 却**不含 `tee`** ⇒ 报警。
+**判据（已并入 G13，守卫数见 `scripts/guards/policy_check.py` 注册表）**: **总是运行**的步骤若 `run` 里含 `GITHUB_STEP_SUMMARY` 却**不含 `tee`** ⇒ 报警。
 `if: failure()` 守卫的"失败摘要"步骤**豁免** —— 它们抄的是失败步骤**自己日志里已有**的内容。
 
 **修法**: 先 `} 2>&1 | tee "$LOG"`，再把**同一份字节** `cat` 进 summary（summary 内容不变，日志从此可读）。
