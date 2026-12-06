@@ -394,7 +394,7 @@ flowchart TD
 15. **[MUST-GATE-015] 视觉回归 Golden 图产出方式验证**：CI 中增加断言，Golden 图必须由 Tier 1 软件光栅化方案（`SoftwareRenderer` + Framebuffer 捕获）产出，禁止使用 `i-slint-backend-testing`（该后端不渲染像素）；Golden 图尺寸非零且非全黑。
 
 #### 二、基准性能达标线 (Baseline Targets) —— 性能退化报警与回归防护
-- 涵盖 `[BASELINE-001]` 至 `[BASELINE-006]` 核心性能基准，CI 检测到超过 5% 衰退即行阻断。
+- 涵盖 `[BASELINE-001]` 至 `[BASELINE-006]` 核心性能基准；目前没有任何 `criterion` 基准用例，也不存在 5% 衰退阻断阈值，现行 3% 阈值（DoD 4）在托管 runner 上不可判定，bench 门禁只给数量级测量（见 ARCH §4.2）。
 
 #### 三、专项/手工/CI自动化测试 (Specialized & Automated Tests) —— 持续验证与专项覆盖
 1. **[TEST-SPEC-001]** `proptest` 状态树随机操作逆向幂等性测试；
@@ -417,7 +417,7 @@ AI Agent 必须执行八重自动化质量保障防线：
 3. **确定性声学回归 CI (Determinism CI Pipeline)** ：
    - 每次代码提交自动构建并渲染基准乐句，执行二进制 SHA-256 校验与相位抵消分析（残差 ≤ -120 dBFS）。
 4. **全平台 Bare-metal 性能回归基准**：
-   - 在固定硬件频率的自动化 Runner 上定期运行渲染吞吐与 Slint 视口帧率打点，若指标衰退超过 5% 立即阻断主分支合入。
+   - 在固定硬件频率的自动化 Runner 上定期运行渲染吞吐与 Slint 视口帧率打点；目前不存在 5% 衰退阻断阈值，现行 3% 阈值在托管 runner 上不可判定（见 ARCH §4.2）。
 5. **开源合规审计自动化 (`cargo-deny`)** ：
    - 集成 `cargo-deny` 自动化扫描全依赖树，配置 MIT / Apache-2.0 / GPL-3.0 / MPL-2.0 许可证白名单；针对 `crates/yeban-vst` 拆分独立 Cargo features（`vst3` 与 `clap`），并在 `deny.toml` 中精细化配置排除规则，确保宿主与内核合规。
 6. **基于 `i-slint-backend-testing` 的无窗口交互单元测试**：

@@ -494,15 +494,15 @@ pub struct MidiNote {
 ## 4. 离线/无头渲染管线与声学自愈 (Rayon & De-clicking)
 
 ### 4.1 多核并行离线母带渲染器 (`crates/yeban-render`)
-- **Rayon 工作窃取拓扑**：针对 32 条及以上音轨，系统基于 `RoutingGraph` 的无环有向图拓扑排序，按音轨依赖层级生成并行工作单元，由 Rayon 线程池多核并行渲染各轨乐器合成器、插件效果链及侧链调制；
+- **Rayon 工作窃取拓扑**：系统基于 `RoutingGraph` 的无环有向图拓扑排序，按音轨依赖层级生成并行工作单元，由 Rayon 线程池多核并行渲染各轨乐器合成器、插件效果链及侧链调制；并行粒度按层内节点数决定——只要某一层内节点数大于 1（且线程数大于 1）就走并行路径（`crates/yeban-render/src/render.rs:2000-2008` 的 `has_parallel_layer`），32 轨只是基准工程的规模，不是并行阈值；
 - **[ARCH-DET-002] 串行归约确定性铁律 (Serial Reduction)** ：在汇聚到父总线及 Master 母带总线时，所有并行音频缓冲区的加法求和严格按照音轨排序键（基于 `EntityId` 的确定性字典序）执行单线程固定顺序串行累加。此举彻底消除了并行多线程由于浮点加法非结合律 `(a + b) + c != a + (b + c)` 带来的最低有效位（LSB）随机漂移；
 - **[ARCH-DSP-001] 纯 Rust 声学自愈与去爆音 (De-clicking)** ：
   - **语音偷取 (Voice Stealing) 与切音平滑**：当合成器复音数超限触发语音偷取或音符急停时，分配器对被偷取声部强制施加 3ms 指数淡出（与 §3.2 ARCH-RT-004 一致；`steal_fade_frames_for(48_000) = 144` 帧），消除波形瞬断引起的直流阶跃与爆音；
   - **参数自动化平滑滤波**：所有瞬变自动化事件经过单极点低通滤波（$y[n] = (1 - \alpha) x[n] + \alpha y[n-1]$，时间常数 $\tau \approx 5\text{ms}$），根除阶跃断崖引起的咔嗒杂音；
-  - **A/B 试听交叉淡化**：30ms 等功率淡入淡出（Equal-Power Crossfade: $\cos / \sin$ 曲线），自动对齐至最近的节拍网格或零交叉点。
+  - **A/B 试听交叉淡化**：30ms 等功率淡入淡出（Equal-Power Crossfade: $\cos / \sin$ 曲线），自动对齐至下一拍边界，至少提前一个 preroll（2048 采样点预滚缓冲，覆盖 30 ms 淡化；`crates/yeban-engine/src/mixer.rs:638-700` 的 `crossfade_gains` 与 `audition_preroll_frames`）。
 
 ### 4.2 性能基准达标指标
-- **基准渲染速度目标**：32 轨基准合成参考工程 A 在基准硬件（Apple M2 Pro 12-core / AMD Ryzen 7 7840HS 8-core/16-thread）上的离线母带渲染导出速度目标达成 **≥ 100× 真实时间**（180 秒整曲立体声导出 ≤ 1.8 秒完成）；
+- **基准渲染速度目标**：32 轨基准合成参考工程 A 在基准硬件（Apple M2 Pro 12-core / AMD Ryzen 7 7840HS 8-core/16-thread）上的离线母带渲染导出速度目标为 **≥ 100× 真实时间**（30 秒音频 ≤ 0.3 秒完成）；首个读数（托管 runner，run 37228045430：单线程 106.3×、Rayon 自动 135.9×）只算数量级证据，不算达标（`docs/DEVELOPMENT_LEDGER.md:871`）；参考硬件复跑已在第 104 轮完成（MacBook Pro M2 Max：单线程 231.6×、Rayon 自动 102.0×，in target），`BASELINE-001` 在 `docs/ledger/gate-status.md:38` 记为已接线；达标口径须写明线程模式（第 110 轮 32 轨 auto 曾实测 89.7× 低于门限，第 122 轮 auto 默认改为 1 线程后复测 234.8×/267.7×，均高于门限）。
 - **CI 性能回归门禁（2026-12-06 订正）**：`bench` 门禁**目前没有任何 `criterion` 基准**，只验证 bench 目标可编译、给出数量级测量（`.github/workflows/gates-manual.yml:278`）；`iai-callgrind` 只有依赖与工具链层面的接入，**不存在 5% 衰减阈值，也没有阻断合并的逻辑**。`criterion 0.8.2` 在 `Cargo.toml:84` 声明，但仓库内无 `benches/`、无 `criterion_group`。
 > 旧表述「离线渲染性能衰减超过 5% 即阻断 CI 合并」已删除。
 
