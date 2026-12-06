@@ -41,7 +41,7 @@ use support::{NoteSpec, note_project, render, render_with};
 use yeban_dsp::delay::Delay;
 use yeban_dsp::oversample::OS_TAPS;
 use yeban_dsp::tape::TapeSaturation;
-use yeban_engine::insert::{DelayParams, InsertParams, TapeParams};
+use yeban_engine::insert::{DelayParams, TapeParams};
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, ParameterValue, YebanProjectV1};
 
 /// 判据用的栅格：120 BPM / 48 kHz / 960 PPQ ⇒ 1 tick = 25 样本（见 `support` 模块文档）。
@@ -271,7 +271,7 @@ fn recognised_tape_is_armed_into_the_realtime_path() {
         yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("夹具快照");
     let projected = snapshot
         .insert_params(&track)
-        .and_then(InsertParams::saturation)
+        .and_then(|p| p.saturation().first().copied())
         .expect("命中的效果器设备必须投影出磁带参数");
 
     let mut captured: Option<TapeParams> = None;
@@ -363,7 +363,7 @@ fn recognised_delay_is_armed_into_the_realtime_path() {
         yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("夹具快照");
     let projected = snapshot
         .insert_params(&track)
-        .and_then(InsertParams::delay)
+        .and_then(|p| p.delay().first().copied())
         .expect("命中的效果器设备必须投影出延迟参数");
 
     let mut captured: Option<DelayParams> = None;
@@ -448,7 +448,7 @@ fn realtime_output_matches_the_dsp_device_run_on_the_dry_signal() {
     let projected_tape = yeban_engine::snapshot::EngineSnapshot::from_project(&tape, 1)
         .expect("夹具快照")
         .insert_params(&track)
-        .and_then(InsertParams::saturation)
+        .and_then(|p| p.saturation().first().copied())
         .expect("磁带投影");
     let taped = render(&tape, QUANTA);
     let tape_ref = tape_reference(&bare.left, projected_tape);
@@ -468,7 +468,7 @@ fn realtime_output_matches_the_dsp_device_run_on_the_dry_signal() {
     let projected_delay = yeban_engine::snapshot::EngineSnapshot::from_project(&delay, 1)
         .expect("夹具快照")
         .insert_params(&track)
-        .and_then(InsertParams::delay)
+        .and_then(|p| p.delay().first().copied())
         .expect("延迟投影");
     let delayed = render(&delay, QUANTA);
     let delay_ref = delay_reference(&bare.left, projected_delay);
@@ -488,7 +488,7 @@ fn realtime_output_matches_the_dsp_device_run_on_the_dry_signal() {
     let projected_plain = yeban_engine::snapshot::EngineSnapshot::from_project(&delay_plain, 1)
         .expect("夹具快照")
         .insert_params(&track)
-        .and_then(InsertParams::delay)
+        .and_then(|p| p.delay().first().copied())
         .expect("延迟投影");
     let delayed_plain = render(&delay_plain, QUANTA);
     let plain_ref = delay_reference(&bare.left, projected_plain);

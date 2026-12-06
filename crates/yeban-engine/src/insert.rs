@@ -474,35 +474,36 @@ use yeban_mix as projection;
 /// `crates/yeban-engine/tests/drums_instrument.rs` 的 D2）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct InsertParams {
-    /// 本轨的通道条参数：`None` = 本轨**没有**通道条（实时侧那段跳过）。
-    strip: Option<ChannelStripParams>,
-    /// 本轨的磁带饱和参数：`None` = 本轨**没有**磁带饱和（离线链那段跳过；
+    /// 本轨的通道条参数（按设备链顺序；空 = 本轨**没有**通道条，实时侧那段跳过）。
+    /// 多台同族设备逐台串联执行（T-FIX-2006378；旧口径"只取第一台"已废止）。
+    strip: Vec<ChannelStripParams>,
+    /// 本轨的磁带饱和参数（按设备链顺序；空 = 本轨**没有**磁带饱和，离线链那段跳过；
     /// 实时池接线见 ADR-0062 后续项）。
-    saturation: Option<TapeParams>,
-    /// 本轨的混响参数：`None` = 本轨**没有**混响（实时侧那段跳过）。
+    saturation: Vec<TapeParams>,
+    /// 本轨的混响参数（按设备链顺序；空 = 本轨**没有**混响，实时侧那段跳过）。
     ///
     /// ⚠ 与通道条不同，这里**没有**"级开关"：`ReverbParams` 的五个字段全参与处理，
     /// 未出现的字段取 `ReverbParams::default()`（模块文档 §8.2）。
-    reverb: Option<ReverbParams>,
-    /// 本轨的**卷积混响计划**：`None` = 本轨**没有**卷积混响（实时侧那段跳过）。
+    reverb: Vec<ReverbParams>,
+    /// 本轨的**卷积混响计划**（按设备链顺序；空 = 本轨**没有**卷积混响，实时侧那段跳过）。
     ///
     /// ⚠ 与前两件不同，这里装的**不只是参数**：它带着一份**已经在构造期合成好**的 IR
     /// （见 [`ConvolutionPlan`] 与模块文档 §9.1／§9.2）。这是模型层放不下 IR 的直接后果。
-    convolution: Option<ConvolutionPlan>,
-    /// 本轨的**乒乓延迟参数**：`None` = 本轨**没有**延迟（实时侧那段跳过）。
+    convolution: Vec<ConvolutionPlan>,
+    /// 本轨的**乒乓延迟参数**（按设备链顺序；空 = 本轨**没有**延迟，实时侧那段跳过）。
     ///
     /// ⚠ 与卷积不同，这里装的是**已经换算好**的器件参数（音符同步在构造期按工程
     /// `bpm` 换算成秒数并钳到器件上限，见 [`delay_params_from_stage`]）：快照里存的
-    /// 就是音频线程将要用的那一份数。`mix = 0` 的链仍投影为 `Some`（与 render 同口径），
+    /// 就是音频线程将要用的那一份数。`mix = 0` 的链仍投影为一台（与 render 同口径），
     /// 运行态按钳制后 mix 门决定建不建器件。
-    delay: Option<DelayParams>,
-    /// 本轨的**采样延迟参数**：`None` = 本轨**没有**采样延迟（实时侧那段跳过）。
+    delay: Vec<DelayParams>,
+    /// 本轨的**采样延迟参数**（按设备链顺序；空 = 本轨**没有**采样延迟，实时侧那段跳过）。
     ///
     /// 手动相位对齐第一层。位置是链的**最前**（通道条之前）：它只是把整段信号在时间上
     /// 平移，放在任何音色处理之前才与\"对齐波峰波谷\"的语义相符。`delay_samples = 0`
-    /// 且 `invert = false` 的链仍投影为 `Some`（与乒乓延迟同口径），运行态按恒等门
+    /// 且 `invert = false` 的链仍投影为一台（与乒乓延迟同口径），运行态按恒等门
     /// 决定建不建器件。
-    sample_delay: Option<SampleDelayParams>,
+    sample_delay: Vec<SampleDelayParams>,
 }
 
 // [T-FIX-1546] ConvolutionPlan / IR 合成 / 卷积白名单已下移 yeban_mix。
@@ -532,20 +533,21 @@ impl InsertParams {
     #[must_use]
     pub const fn empty() -> Self {
         Self {
-            strip: None,
-            saturation: None,
-            reverb: None,
-            convolution: None,
-            delay: None,
-            sample_delay: None,
+            strip: Vec::new(),
+            saturation: Vec::new(),
+            reverb: Vec::new(),
+            convolution: Vec::new(),
+            delay: Vec::new(),
+            sample_delay: Vec::new(),
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
     ///
-    /// 六件器件**各自独立**取来源：通道条取第一个含通道条参数名的设备，磁带饱和取第一个含
-    /// 饱和参数名的设备，混响取第一个含混响参数名的设备，卷积混响取第一个含 `conv_` 参数名的设备，延迟取第一个含
-    /// `delay_` 参数名的设备，采样延迟取第一个含 `sample_delay_` 参数名的设备（同一台设备可以同时是六者的来源）。这与"第一条含已识别参数的设备是唯一来源"是同一个口径 —— 已识别的
-    /// 名字集合变大了，但每一件的**首个**来源仍然是首个（先命中者不被后来的覆盖）。
+    /// 六件器件**各自独立**取来源：通道条取全部含通道条参数名的设备，磁带饱和取全部含
+    /// 饱和参数名的设备，混响取全部含混响参数名的设备，卷积混响取全部含 `conv_` 参数名的设备，延迟取全部含
+    /// `delay_` 参数名的设备，采样延迟取全部含 `sample_delay_` 参数名的设备（同一台设备可以同时是六者的来源）。
+    /// 每件的参数按设备链顺序串联执行（T-FIX-2006378：旧口径"每件只取第一个"已废止——它会让后一台
+    /// 同族设备静默零贡献，见 WIN-VAL-128）。旁路的设备不进入投影；删除中间设备后前后级仍按顺序串联。
     ///
     /// `sample_rate` 只在卷积混响那一支用到（IR 的帧数 = 采样率 ÷ 10，
     /// 见 [`convolution_ir_frames`]）：**构造期**把 IR 合成出来，是模型层放不下样本数组
@@ -566,64 +568,63 @@ impl InsertParams {
         }
     }
 
-    /// 本轨的**通道条参数**；`None` = 整段跳过。
+    /// 本轨的**通道条参数**（按设备链顺序；空 = 整段跳过）。
     #[must_use]
-    pub const fn strip(&self) -> Option<ChannelStripParams> {
-        self.strip
+    pub fn strip(&self) -> &[ChannelStripParams] {
+        &self.strip
     }
 
-    /// 本轨的**混响参数**；`None` = 整段跳过。
+    /// 本轨的**混响参数**（按设备链顺序；空 = 整段跳过）。
     ///
     /// 存在的理由与 [`Self::strip`] 相同：把"投影出来的那个数"变成可读的，
     /// 判据就不必从音频输出反推。**只**被音频线程用来调 `Reverb::set_params`。
     #[must_use]
-    pub const fn reverb(&self) -> Option<ReverbParams> {
-        self.reverb
+    pub fn reverb(&self) -> &[ReverbParams] {
+        &self.reverb
     }
 
-    /// 本轨的**磁带饱和参数**；`None` = 整段跳过。
+    /// 本轨的**磁带饱和参数**（按设备链顺序；空 = 整段跳过）。
     ///
     /// 存在的理由与 [`Self::strip`] 相同：把"投影出来的那个数"变成可读的，
     /// 判据就不必从音频输出反推。离线链用它调 `TapeSaturation::set_params`；
     /// 实时池接线见 ADR-0062 后续项（T-FIX-2005298 已落地：`rt.rs` 的磁带饱和池
     /// 与武装表；实时侧不补偿 31 帧过采样延迟，见 `crate::rt` 模块文档）。
     #[must_use]
-    pub const fn saturation(&self) -> Option<TapeParams> {
-        self.saturation
+    pub fn saturation(&self) -> &[TapeParams] {
+        &self.saturation
     }
 
-    /// 本轨的**卷积混响计划**；`None` = 整段跳过。
+    /// 本轨的**卷积混响计划**（按设备链顺序；空 = 整段跳过）。
     ///
-    /// ⚠ 与前两件的 `strip()` / `reverb()` 有一个形状差别：这里返回的是**借用**
-    /// （计划里有 `Vec<f32>`，不是 `Copy`）。理由与 [`ConvolutionPlan`] 的文档同一句：
-    /// 器件的 IR 入口收的是**已经就绪的 `&[f32]`**。
+    /// ⚠ 与前几件一样，这里返回的是**借用**（计划里有 `Vec<f32>`，不是 `Copy`）。
+    /// 理由与 [`ConvolutionPlan`] 的文档同一句：器件的 IR 入口收的是**已经就绪的 `&[f32]`**。
     ///
     /// **只**被音频线程用来做两件事：长度不变的 `ConvolutionReverb::set_impulse_response`
     /// 与 `ConvolutionReverb::set_params`。
     #[must_use]
-    pub const fn convolution(&self) -> Option<&ConvolutionPlan> {
-        self.convolution.as_ref()
+    pub fn convolution(&self) -> &[ConvolutionPlan] {
+        &self.convolution
     }
 
-    /// 本轨的**乒乓延迟参数**；`None` = 整段跳过。
+    /// 本轨的**乒乓延迟参数**（按设备链顺序；空 = 整段跳过）。
     ///
     /// 存在的理由与 [`Self::strip`] 相同：把"投影出来的那个数"变成可读的，
     /// 判据就不必从音频输出反推。离线链用它调 `Delay::configure` 后的每块
     /// `process` 参数；实时运行态接线见 ADR-0061 的已知缺口（T-FIX-2005298
     /// 已落地：`rt.rs` 的延迟池与武装表，采样率守卫与混响 §8.5 同款）。
     #[must_use]
-    pub const fn delay(&self) -> Option<DelayParams> {
-        self.delay
+    pub fn delay(&self) -> &[DelayParams] {
+        &self.delay
     }
 
-    /// 本轨的**采样延迟参数**；`None` = 整段跳过。
+    /// 本轨的**采样延迟参数**（按设备链顺序；空 = 整段跳过）。
     ///
     /// 存在的理由与 [`Self::strip`] 相同：把"投影出来的那个数"变成可读的，
     /// 判据就不必从音频输出反推。**只**被音频线程（武装期 `set_params`）与离线链
     /// 用来调 `SampleDelay`。
     #[must_use]
-    pub const fn sample_delay(&self) -> Option<SampleDelayParams> {
-        self.sample_delay
+    pub fn sample_delay(&self) -> &[SampleDelayParams] {
+        &self.sample_delay
     }
 
     /// 本轨通道条的**动态级**参数（`ChannelStripParams::compressor` 的直读）。
@@ -633,20 +634,20 @@ impl InsertParams {
     /// 只开动态级的通道条 ⇒ 这里的读数是那条既有路径的**权威**参数。
     #[must_use]
     pub fn compressor(&self) -> Option<CompressorParams> {
-        self.strip.map(|strip| strip.compressor)
+        self.strip.first().map(|strip| strip.compressor)
     }
 
     /// 本链是否为空（没有任何激活的器件）。
     ///
     /// 快照只收录**非空**的链 ⇒ "不在表里"与"表里是空链"在实时侧同解。
     #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.strip.is_none()
-            && self.saturation.is_none()
-            && self.reverb.is_none()
-            && self.convolution.is_none()
-            && self.delay.is_none()
-            && self.sample_delay.is_none()
+    pub fn is_empty(&self) -> bool {
+        self.strip.is_empty()
+            && self.saturation.is_empty()
+            && self.reverb.is_empty()
+            && self.convolution.is_empty()
+            && self.delay.is_empty()
+            && self.sample_delay.is_empty()
     }
 }
 
@@ -756,7 +757,7 @@ mod tests {
         assert_eq!(params.attack_s.to_bits(), default.attack_s.to_bits());
         assert_eq!(params.makeup_db.to_bits(), default.makeup_db.to_bits());
         // 只有动态参数的设备 ⇒ EQ 与滤波级**不执行**（模块文档 §4.1）。
-        let strip = insert.strip().expect("必须武装通道条");
+        let strip = insert.strip().first().copied().expect("必须武装通道条");
         assert!(!strip.eq_enabled, "没写 EQ 旋钮 ⇒ EQ 级不许启用");
         assert!(!strip.filter_enabled, "没写滤波旋钮 ⇒ 滤波级不许启用");
         assert!(strip.compressor_enabled, "写了动态参数 ⇒ 动态级启用");
@@ -805,6 +806,8 @@ mod tests {
             ],
         )])
         .strip()
+        .first()
+        .copied()
         .expect("第二中频段名字是已识别参数");
         assert!(strip.eq_enabled);
         assert_eq!(strip.eq.mid2_gain.to_bits(), (-4.0f32).to_bits());
@@ -824,6 +827,8 @@ mod tests {
             &[("eq_low_gain", 6.0)],
         )])
         .strip()
+        .first()
+        .copied()
         .expect("EQ 旋钮是已识别参数");
         assert!(eq_only.eq_enabled);
         assert!(!eq_only.filter_enabled);
@@ -840,6 +845,8 @@ mod tests {
             &[("cutoff_hz", 800.0), ("resonance", 0.4)],
         )])
         .strip()
+        .first()
+        .copied()
         .expect("滤波旋钮是已识别参数");
         assert!(!filter_only.eq_enabled);
         assert!(filter_only.filter_enabled);
@@ -853,6 +860,8 @@ mod tests {
             &[("eq_high_gain", -12.0), ("threshold_db", -24.0)],
         )])
         .strip()
+        .first()
+        .copied()
         .expect("两类旋钮都是已识别参数");
         assert!(both.eq_enabled);
         assert!(!both.filter_enabled);
@@ -866,6 +875,8 @@ mod tests {
             &[("eq_enabled", 1.0)],
         )])
         .strip()
+        .first()
+        .copied()
         .expect("开关名也是已识别参数");
         assert!(forced.eq_enabled);
         assert!(!forced.filter_enabled);
@@ -945,11 +956,11 @@ mod tests {
     /// 与 `reverb_width`（单声道插入点没有作用面）。把任一个收下 ⇒ 本判据变红。
     #[test]
     fn devices_without_recognised_reverb_params_do_not_arm_a_reverb() {
-        assert!(from_devices(&[]).reverb().is_none());
+        assert!(from_devices(&[]).reverb().is_empty());
         assert!(
             from_devices(&[device(DeviceKind::InternalEffect, false, &[])])
                 .reverb()
-                .is_none()
+                .is_empty()
         );
         // ⛔ `reverb_mix` 与 `reverb_width` 都不认（模块文档 §8.1）。
         assert!(
@@ -969,7 +980,7 @@ mod tests {
                 &[("reverb_size", 0.8)]
             )])
             .reverb()
-            .is_none()
+            .is_empty()
         );
         // 旁通的效果器就是旁通：不许"取默认参数偷偷接回来"。
         assert!(
@@ -979,7 +990,7 @@ mod tests {
                 &[("reverb_size", 0.8)]
             )])
             .reverb()
-            .is_none()
+            .is_empty()
         );
     }
 
@@ -998,7 +1009,7 @@ mod tests {
                 ("reverb_wet", 0.6),
             ],
         )]);
-        let params = insert.reverb().expect("必须武装混响");
+        let params = insert.reverb().first().copied().expect("必须武装混响");
         assert_eq!(params.size.to_bits(), 0.9f32.to_bits(), "名字大小写不敏感");
         assert_eq!(params.damp.to_bits(), 0.1f32.to_bits());
         assert_eq!(params.mix.to_bits(), 0.6f32.to_bits());
@@ -1007,7 +1018,7 @@ mod tests {
         assert_eq!(params.width.to_bits(), default.width.to_bits());
         assert_eq!(params.predelay.to_bits(), default.predelay.to_bits());
         // 混响**没有**级开关：这台设备不产生通道条（一个通道条旋钮都没写）。
-        assert!(insert.strip().is_none(), "混响旋钮不许顺带启用通道条");
+        assert!(insert.strip().is_empty(), "混响旋钮不许顺带启用通道条");
 
         // 写一个**恰好等于默认值**的旋钮 ⇒ 仍然是一台混响（`seen` 的口径）。
         let defaulted = from_devices(&[device(
@@ -1016,7 +1027,7 @@ mod tests {
             &[("reverb_size", default.size)],
         )]);
         assert!(
-            defaulted.reverb().is_some(),
+            !defaulted.reverb().is_empty(),
             "写了一个等于默认值的旋钮仍然说明这是一台混响"
         );
     }
@@ -1031,8 +1042,8 @@ mod tests {
             false,
             &[("threshold_db", -20.0), ("reverb_size", 0.7)],
         )]);
-        assert!(both.strip().is_some(), "同一台设备要能同时出通道条");
-        assert!(both.reverb().is_some(), "同一台设备要能同时出混响");
+        assert!(!both.strip().is_empty(), "同一台设备要能同时出通道条");
+        assert!(!both.reverb().is_empty(), "同一台设备要能同时出混响");
         assert!(!both.is_empty());
 
         // 两台设备各出一件：先出现的那一台是各自的首个来源。
@@ -1040,10 +1051,16 @@ mod tests {
             device(DeviceKind::InternalEffect, false, &[("reverb_size", 0.7)]),
             device(DeviceKind::InternalEffect, false, &[("ratio", 4.0)]),
         ]);
-        assert!(split.strip().is_some(), "后一台设备要能补上通道条");
-        assert!(split.reverb().is_some(), "前一台设备要能补上混响");
+        assert!(!split.strip().is_empty(), "后一台设备要能补上通道条");
+        assert!(!split.reverb().is_empty(), "前一台设备要能补上混响");
         assert_eq!(
-            split.reverb().expect("混响").size.to_bits(),
+            split
+                .reverb()
+                .first()
+                .copied()
+                .expect("混响")
+                .size
+                .to_bits(),
             0.7f32.to_bits()
         );
 
@@ -1053,7 +1070,13 @@ mod tests {
             device(DeviceKind::InternalEffect, false, &[("reverb_size", 0.2)]),
         ]);
         assert_eq!(
-            ordered.reverb().expect("混响").size.to_bits(),
+            ordered
+                .reverb()
+                .first()
+                .copied()
+                .expect("混响")
+                .size
+                .to_bits(),
             0.7f32.to_bits(),
             "首个来源不被后来的覆盖"
         );
@@ -1103,11 +1126,11 @@ mod tests {
     /// 那条既有判据）占用。把任一个收进 [`ConvProjection::apply`] ⇒ 本判据变红。
     #[test]
     fn devices_without_recognised_convolution_params_do_not_arm_a_convolution_reverb() {
-        assert!(from_devices(&[]).convolution().is_none());
+        assert!(from_devices(&[]).convolution().is_empty());
         assert!(
             from_devices(&[device(DeviceKind::InternalEffect, false, &[])])
                 .convolution()
-                .is_none()
+                .is_empty()
         );
         // 别处已占用的名字：`reverb_*`（§8 的 Freeverb）与 `filter_cutoff_hz`（§4.3 的拒绝）。
         // ⚠ `conv_ir_seed` **不在**这一组里 —— 它是本器件认的名字（见下面第二条判据）。
@@ -1123,7 +1146,7 @@ mod tests {
                 ]
             )])
             .convolution()
-            .is_none(),
+            .is_empty(),
             "只有 `conv_` 前缀的名字才让一台设备变成卷积混响"
         );
         // 内置乐器（音源）不是插入器件 —— 同一个名字也不认。
@@ -1134,7 +1157,7 @@ mod tests {
                 &[("conv_wet", 0.5)]
             )])
             .convolution()
-            .is_none()
+            .is_empty()
         );
         // 旁通的效果器就是旁通：不许"取默认参数偷偷接回来"。
         assert!(
@@ -1144,7 +1167,7 @@ mod tests {
                 &[("conv_wet", 0.5)]
             )])
             .convolution()
-            .is_none()
+            .is_empty()
         );
     }
 
@@ -1162,7 +1185,7 @@ mod tests {
                 ("conv_ir_gain_db", -6.0),
             ],
         )]);
-        let plan = insert.convolution().expect("必须武装卷积混响");
+        let plan = insert.convolution().first().expect("必须武装卷积混响");
         let params = plan.params();
         assert_eq!(params.wet.to_bits(), 0.6f32.to_bits(), "名字大小写不敏感");
         assert_eq!(params.dry.to_bits(), 0.4f32.to_bits());
@@ -1173,9 +1196,9 @@ mod tests {
         assert_eq!(plan.ir_frames(), 4_800, "IR 帧数 = 采样率 ÷ 10");
         assert!(default.wet != params.wet, "上面那几条断言确实改到了东西");
         // 这台设备不产生通道条，也不产生 Freeverb 混响。
-        assert!(insert.strip().is_none(), "`conv_` 旋钮不许顺带启用通道条");
+        assert!(insert.strip().is_empty(), "`conv_` 旋钮不许顺带启用通道条");
         assert!(
-            insert.reverb().is_none(),
+            insert.reverb().is_empty(),
             "`conv_` 旋钮不许顺带启用 Freeverb 混响"
         );
 
@@ -1186,7 +1209,7 @@ mod tests {
             &[("conv_wet", default.wet)],
         )]);
         assert!(
-            defaulted.convolution().is_some(),
+            !defaulted.convolution().is_empty(),
             "写了一个等于默认值的旋钮仍然说明这是一台卷积混响"
         );
     }
@@ -1260,7 +1283,7 @@ mod tests {
             false,
             &[("conv_wet", 0.5)],
         )]);
-        let plan = plan_holder.convolution().expect("必须武装卷积混响");
+        let plan = plan_holder.convolution().first().expect("必须武装卷积混响");
         assert_eq!(plan.ir_frames(), convolution_ir_frames(TEST_SR));
         assert_eq!(plan.ir().len(), plan.silence().len(), "四条通路必须等长");
         assert!(
@@ -1283,6 +1306,7 @@ mod tests {
         let plan = |params: &[(&str, f32)]| {
             from_devices(&[device(DeviceKind::InternalEffect, false, params)])
                 .convolution()
+                .first()
                 .expect("`conv_` 名字出现过 ⇒ 必须武装")
                 .ir_hash()
         };
@@ -1309,7 +1333,10 @@ mod tests {
     fn the_stereo_switch_hands_a_second_ir_to_the_plan() {
         let plan = |params: &[(&str, f32)]| {
             let owned = from_devices(&[device(DeviceKind::InternalEffect, false, params)]);
-            let plan = owned.convolution().expect("`conv_` 名字出现过 ⇒ 必须武装");
+            let plan = owned
+                .convolution()
+                .first()
+                .expect("`conv_` 名字出现过 ⇒ 必须武装");
             (
                 plan.ir().to_vec(),
                 plan.ir_r().map(<[f32]>::to_vec),
@@ -1351,7 +1378,10 @@ mod tests {
             false,
             &[("conv_ir_decay_s", f32::NAN), ("conv_ir_seed", f32::NAN)],
         )]);
-        let plan = nan.convolution().expect("`conv_` 名字出现过 ⇒ 必须武装");
+        let plan = nan
+            .convolution()
+            .first()
+            .expect("`conv_` 名字出现过 ⇒ 必须武装");
         // ⭐ **R114／R125（本判据的实缺口）**：空 IR 是**缺陷**（器件没产出）⇒
         // 先钉**集合非空**，否则下面的 `all(..)` 在空 IR 上**恒真**、什么也没测。
         assert!(
@@ -1370,7 +1400,7 @@ mod tests {
             false,
             &[("conv_ir_decay_s", 1e30)],
         )]);
-        let huge_ir = huge.convolution().expect("必须武装").ir().to_vec();
+        let huge_ir = huge.convolution().first().expect("必须武装").ir().to_vec();
         assert!(
             !huge_ir.is_empty(),
             "夹具前提：极大衰减的 IR 必须非空（空 IR 会让 all(..) 恒真）"
@@ -1383,7 +1413,12 @@ mod tests {
             false,
             &[("conv_ir_seed", -123.0)],
         )]);
-        let negative_ir = negative.convolution().expect("必须武装").ir().to_vec();
+        let negative_ir = negative
+            .convolution()
+            .first()
+            .expect("必须武装")
+            .ir()
+            .to_vec();
         assert!(
             !negative_ir.is_empty(),
             "夹具前提：负种子的 IR 必须非空（空 IR 会让 all(..) 恒真）"
@@ -1405,14 +1440,14 @@ mod tests {
                 ("conv_wet", 0.5),
             ],
         )]);
-        assert!(all_four.strip().is_some(), "同一台设备要能同时出通道条");
+        assert!(!all_four.strip().is_empty(), "同一台设备要能同时出通道条");
         assert!(
-            all_four.saturation().is_some(),
+            !all_four.saturation().is_empty(),
             "同一台设备要能同时出磁带饱和"
         );
-        assert!(all_four.reverb().is_some(), "同一台设备要能同时出混响");
+        assert!(!all_four.reverb().is_empty(), "同一台设备要能同时出混响");
         assert!(
-            all_four.convolution().is_some(),
+            !all_four.convolution().is_empty(),
             "同一台设备要能同时出卷积混响"
         );
         assert!(!all_four.is_empty());
@@ -1425,6 +1460,7 @@ mod tests {
         assert_eq!(
             ordered
                 .convolution()
+                .first()
                 .expect("卷积混响")
                 .params()
                 .wet
@@ -1437,7 +1473,13 @@ mod tests {
             device(DeviceKind::InternalEffect, false, &[("tape_mix", 0.2)]),
         ]);
         assert_eq!(
-            ordered_tape.saturation().expect("磁带饱和").mix.to_bits(),
+            ordered_tape
+                .saturation()
+                .first()
+                .copied()
+                .expect("磁带饱和")
+                .mix
+                .to_bits(),
             0.7f32.to_bits(),
             "首个来源不被后来的覆盖"
         );
@@ -1451,7 +1493,11 @@ mod tests {
             false,
             &[("saturation_drive", 0.6), ("saturation_trim_db", -3.0)],
         )]);
-        let params = aliased.saturation().expect("别名必须认出饱和来源");
+        let params = aliased
+            .saturation()
+            .first()
+            .copied()
+            .expect("别名必须认出饱和来源");
         assert_eq!(params.drive.to_bits(), 0.6f32.to_bits());
         assert_eq!(params.trim_db.to_bits(), (-3.0f32).to_bits());
         assert_eq!(
@@ -1465,11 +1511,11 @@ mod tests {
             &[("mix", 0.9), ("drive", 0.5)],
         )]);
         assert!(
-            bare.saturation().is_none(),
+            bare.saturation().is_empty(),
             "裸 mix/drive 不得武装饱和（那是通道条的名字）"
         );
         assert!(
-            bare.strip().is_some(),
+            !bare.strip().is_empty(),
             "裸 drive 仍武装通道条（歧义消解：饱和只认带前缀的拼写）"
         );
     }
@@ -1518,11 +1564,11 @@ mod tests {
     ///（功能缺省即乒乓）；别名与规范名同值。
     #[test]
     fn delay_names_project_to_delay_params() {
-        assert!(from_devices(&[]).delay().is_none());
+        assert!(from_devices(&[]).delay().is_empty());
         assert!(
             from_devices(&[device(DeviceKind::InternalEffect, false, &[])])
                 .delay()
-                .is_none()
+                .is_empty()
         );
         let params = from_devices(&[device(
             DeviceKind::InternalEffect,
@@ -1536,6 +1582,8 @@ mod tests {
             ],
         )])
         .delay()
+        .first()
+        .copied()
         .expect("延迟名字必须被识别");
         assert_eq!(params.time_s, 0.5);
         assert_eq!(params.feedback, 0.4);
@@ -1550,6 +1598,8 @@ mod tests {
             &[("delay_time_s", 0.5)],
         )])
         .delay()
+        .first()
+        .copied()
         .expect("单写时间也必须识别");
         assert_eq!(only_time.mix, 0.0, "舞台缺省 mix = 0（级缺省关闭）");
         assert!(only_time.ping_pong, "舞台缺省 ping_pong = true");
@@ -1566,6 +1616,8 @@ mod tests {
             let params =
                 from_devices(&[device(DeviceKind::InternalEffect, false, &[(alias, 1.0)])])
                     .delay()
+                    .first()
+                    .copied()
                     .unwrap_or_else(|| panic!("别名 {alias} 必须被识别"));
             match alias {
                 "delay_time" => assert_eq!(params.time_s, 1.0),
@@ -1597,6 +1649,8 @@ mod tests {
         );
         let params = InsertParams::from_devices(&[synced], TEST_SR, 84.0)
             .delay()
+            .first()
+            .copied()
             .expect("同步设备应被识别");
         assert_eq!(params.time_s, 2.0, "84 BPM 附点二分 2.1429 s ⇒ 钳到 2.0 s");
 
@@ -1604,6 +1658,8 @@ mod tests {
         assert_eq!(
             InsertParams::from_devices(&[plain], TEST_SR, 84.0)
                 .delay()
+                .first()
+                .copied()
                 .expect("普通设备")
                 .time_s,
             0.3
@@ -1623,6 +1679,8 @@ mod tests {
         assert_eq!(
             InsertParams::from_devices(&[bad_bpm], TEST_SR, f64::NAN)
                 .delay()
+                .first()
+                .copied()
                 .expect("坏 bpm 设备仍被识别")
                 .time_s,
             0.3,
@@ -1638,7 +1696,7 @@ mod tests {
             false,
             &[("delay_mix", 0.0)],
         )]);
-        assert!(insert.delay().is_some());
+        assert!(!insert.delay().is_empty());
         assert!(!insert.is_empty());
     }
 
@@ -1646,30 +1704,38 @@ mod tests {
     #[test]
     fn delay_bypassed_and_non_internal_effect_ignored() {
         let bypassed = device(DeviceKind::InternalEffect, true, &[("delay_time_s", 0.5)]);
-        assert!(from_devices(&[bypassed]).delay().is_none());
+        assert!(from_devices(&[bypassed]).delay().is_empty());
         let external = device(DeviceKind::ExternalEffect, false, &[("delay_time_s", 0.5)]);
-        assert!(from_devices(&[external]).delay().is_none());
+        assert!(from_devices(&[external]).delay().is_empty());
 
         let only_delay = from_devices(&[device(
             DeviceKind::InternalEffect,
             false,
             &[("delay_mix", 0.5)],
         )]);
-        assert!(only_delay.strip().is_none());
-        assert!(only_delay.reverb().is_none());
-        assert!(only_delay.convolution().is_none());
-        assert!(only_delay.delay().is_some());
+        assert!(only_delay.strip().is_empty());
+        assert!(only_delay.reverb().is_empty());
+        assert!(only_delay.convolution().is_empty());
+        assert!(!only_delay.delay().is_empty());
     }
 
-    /// 延迟来源规则：首个含延迟名字的设备胜；同一台可兼四族来源。
+    /// 延迟来源规则：全部含延迟名字的设备按链序收集、逐台串联；同一台可兼四族来源。
+    ///
+    /// （T-FIX-2006378：旧口径"首个含延迟名字的设备胜"已废止——它会让后一台
+    /// 同族设备静默零贡献。）
     #[test]
-    fn delay_first_source_wins() {
+    fn delay_projection_collects_every_source_in_chain_order() {
         let first = device(DeviceKind::InternalEffect, false, &[("delay_time_s", 0.5)]);
         let second = device(DeviceKind::InternalEffect, false, &[("delay_mix", 0.9)]);
         let insert = from_devices(&[first, second]);
-        let params = insert.delay().expect("延迟应被识别");
-        assert_eq!(params.time_s, 0.5);
-        assert_eq!(params.mix, 0.0, "首个来源胜：第二台的 mix 不覆盖缺省");
+        assert_eq!(insert.delay().len(), 2, "两台延迟设备都要收集");
+        assert_eq!(insert.delay()[0].time_s, 0.5);
+        assert_eq!(
+            insert.delay()[0].mix,
+            0.0,
+            "首台自己的 mix 缺省，不被后者覆盖"
+        );
+        assert_eq!(insert.delay()[1].mix, 0.9, "第二台的 mix 保留在自己的槽位");
 
         let both = device(
             DeviceKind::InternalEffect,
@@ -1682,16 +1748,18 @@ mod tests {
             ],
         );
         let insert = from_devices(&[both]);
-        assert!(insert.strip().is_some());
-        assert!(insert.reverb().is_some());
-        assert!(insert.convolution().is_some());
-        assert!(insert.delay().is_some());
+        assert!(!insert.strip().is_empty());
+        assert!(!insert.reverb().is_empty());
+        assert!(!insert.convolution().is_empty());
+        assert!(!insert.delay().is_empty());
     }
 
-    /// 判据：采样延迟投影——首个含 `sample_delay_` 参数名的设备是唯一来源；
-    /// 小数采样四舍五入；旁通设备不算来源；无已识别参数 ⇒ `None`。
+    /// 判据：采样延迟投影——全部含 `sample_delay_` 参数名的设备按链序收集；
+    /// 小数采样四舍五入；旁通设备不算来源；无已识别参数 ⇒ 空。
+    ///
+    /// （T-FIX-2006378：旧口径"首个含 `sample_delay_` 参数名的设备是唯一来源"已废止。）
     #[test]
-    fn sample_delay_projection_takes_first_recognised_device() {
+    fn sample_delay_projection_collects_every_recognised_device() {
         let first = device(
             DeviceKind::InternalEffect,
             false,
@@ -1706,37 +1774,47 @@ mod tests {
             &[("sample_delay_samples", 480.0)],
         );
         let insert = from_devices(&[first, second]);
+        assert_eq!(insert.sample_delay().len(), 2, "两台采样延迟设备都要收集");
         assert_eq!(
-            insert.sample_delay(),
-            Some(SampleDelayParams {
+            insert.sample_delay()[0],
+            SampleDelayParams {
                 delay_samples: 240,
                 invert: true,
-            }),
-            "小数采样四舍五入；首个来源不被后来者覆盖"
+            },
+            "小数采样四舍五入；首台保留在自己的槽位"
+        );
+        assert_eq!(
+            insert.sample_delay()[1],
+            SampleDelayParams {
+                delay_samples: 480,
+                invert: false,
+            },
+            "第二台保留在自己的槽位"
         );
         // 别名 `sample_delay` 同样认；旁通设备不算来源。
         let aliased = device(DeviceKind::InternalEffect, false, &[("sample_delay", 48.0)]);
         assert_eq!(
             from_devices(&[aliased]).sample_delay(),
-            Some(SampleDelayParams {
+            [SampleDelayParams {
                 delay_samples: 48,
                 invert: false,
-            })
+            }]
+            .as_slice()
         );
         let bypassed = device(
             DeviceKind::InternalEffect,
             true,
             &[("sample_delay_samples", 48.0)],
         );
-        assert_eq!(from_devices(&[bypassed]).sample_delay(), None);
+        assert!(from_devices(&[bypassed]).sample_delay().is_empty());
         // `sample_delay_ms` 不是拼写：毫秒不是本层的单位。
         let ms_only = device(
             DeviceKind::InternalEffect,
             false,
             &[("sample_delay_ms", 5.0)],
         );
-        assert_eq!(from_devices(&[ms_only]).sample_delay(), None);
-        assert!(from_devices(&[]).sample_delay().is_none());
+        assert!(from_devices(&[ms_only]).sample_delay().is_empty());
+        assert!(from_devices(&[]).sample_delay().is_empty());
     }
 
     /// 判据：**engine 侧没有第二份延迟实现**（源码级机械检查，与前四件同款）。

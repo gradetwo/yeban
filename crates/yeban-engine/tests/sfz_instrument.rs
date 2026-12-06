@@ -296,7 +296,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 // T-FIX-2005372: 输入监听片再 +32 B ⇒ 52_784 B（EngineRuntime 新增 input_monitor: Arc<InputMonitorControls> 8 B ＋ input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，8 B 落进既有对齐填充；字段探针实测：Arc<InputMonitorControls> 8 B、Option<RecordReceiver> 32 B）。
 // T-FIX-2005449: 交接片再 +128 B ⇒ 57_488 B（EngineRuntime 新增 input_monitor_handover: Option<InputMonitorHandoverConsumer> 24 B ＋ input_monitor_retire: Option<InputMonitorRetireProducer> 24 B ＋ input_monitor_staged / input_monitor_pending_retire: Option<RecordReceiver> 各 32 B ＋ input_monitor_handover_stats 24 B；字段本体 136 B，8 B 落进既有对齐填充；字段探针实测）。
 // T-FIX-2006223: 右声道键抽头池再 +16 B ⇒ 57_504 B（key_taps_r: Box<[[f32; 128]; 16]> 瘦指针 8 B ＋ 布局对齐填充 8 B，实测；堆上 8192 B 不计入值尺寸）。红线 204800 不变，余量 147296 B。⚠ 基线 94c8ba102 实测已是 57_360 B（旧钉在基线上已红）：相对 2005372 交货时的 52_784 B，+4,576 B 来自其间合入 —— T-FIX-2005298 +4,560 B（归因见 rt_new_boxed.rs）与 T-FIX-2005372 的字段在新基线上 +48 B（其自有基线上为 +32 B，对齐填充随基线不同）；本单未动那些字段。
-const ENGINE_RUNTIME_BYTES: usize = 57_504;
+// T-FIX-2006378: EngineRuntime 现读 57_536 B = 57_504 + 32 B（新增 3 个响亮计数器 insert_strip_capacity_drops / insert_sample_delay_capacity_drops / insert_lane_multi_device_drops，各 u64 8 B ＝ 24 B，布局对齐填充 8 B；实测）。红线 204800 不变，余量 147264 B。
+const ENGINE_RUNTIME_BYTES: usize = 57_536;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [

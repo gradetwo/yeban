@@ -238,7 +238,7 @@ fn recognised_channel_strip_is_armed_into_the_realtime_path() {
         yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("夹具快照");
     let projected = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::strip)
+        .and_then(|p| p.strip().first().copied())
         .expect("命中的效果器设备必须投影出通道条参数");
 
     let mut captured: Option<yeban_engine::insert::ChannelStripParams> = None;
@@ -644,12 +644,13 @@ fn engine_channel_strip_is_literally_the_dsp_channel_strip() {
     );
 }
 
-/// C14：设备链顺序 —— 第一个**含已识别参数名**的效果器是唯一来源。
+/// C14：设备链顺序 —— 每个**含已识别参数名**的效果器都是来源，按链序串联。
 ///
-/// 更早的无关效果器不参与；更晚的效果器不覆盖。
+/// 更早的无关效果器不参与；更晚的效果器不覆盖前者，各台参数独立。
+/// （T-FIX-2006378：旧口径"第一个是唯一来源"已废止——它会让后一台同族设备静默零贡献。）
 /// 同时断言 `support::two_track_project` 的两轨夹具下**两条轨各占一个槽位**。
 #[test]
-fn the_first_recognised_effect_in_the_chain_is_the_only_strip_source() {
+fn every_recognised_effect_in_the_chain_is_a_strip_source_in_chain_order() {
     let fixture = note_project(&NOTES);
     let track = fixture.track;
     let mut project = fixture.project.clone();
@@ -659,22 +660,25 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_strip_source() {
         vec![
             // 第一条：一个已识别名字都没有 ⇒ 不是来源。
             effect(&[("mix", 0.5)]),
-            // 第二条：命中 ⇒ 唯一来源。
+            // 第二条：命中 ⇒ 第一台来源。
             effect(&[("eq_low_gain", 5.0), ("threshold", -20.0)]),
-            // 第三条：不得覆盖第二条。
-            effect(&[("eq_low_gain", -24.0), ("threshold_db", -60.0)]),
+            // 第三条：同样命中 ⇒ 第二台来源，不覆盖第二条。
+            // （EQ 增益钳在 ±18 dB，用 -12 dB 保证原值保留；-24 dB 会被净化到 -18 dB。）
+            effect(&[("eq_low_gain", -12.0), ("threshold_db", -60.0)]),
         ],
     );
 
     let snapshot = yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("快照");
-    let params = snapshot
+    let strip = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::strip)
-        .expect("第二条设备必须命中");
+        .map(|p| p.strip().to_vec())
+        .expect("链必须有 strip 投影");
+    assert_eq!(strip.len(), 2, "两台已识别设备都要投影进链");
+    let params = strip[0];
     assert_eq!(
         params.eq.low_gain.to_bits(),
         5.0f32.to_bits(),
-        "第二条是唯一来源"
+        "第二条是第一台来源"
     );
     assert_eq!(
         params.compressor.threshold_db.to_bits(),
@@ -684,15 +688,26 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_strip_source() {
     assert!(params.eq_enabled, "写了 EQ 旋钮 ⇒ EQ 级启用");
     assert!(params.compressor_enabled, "写了动态旋钮 ⇒ 动态级启用");
     assert!(!params.filter_enabled, "没写滤波旋钮 ⇒ 滤波级不启用");
+    // 第三条独立保留自己的参数。
+    assert_eq!(
+        strip[1].eq.low_gain.to_bits(),
+        (-12.0f32).to_bits(),
+        "第三条是第二台来源，不覆盖第二条"
+    );
+    assert_eq!(
+        strip[1].compressor.threshold_db.to_bits(),
+        (-60.0f32).to_bits(),
+        "第三条的 threshold_db 独立保留"
+    );
 
-    // 行为层：同一条链只武装一台器件。
+    // 行为层：同一条链两台 strip 设备 ⇒ 武装两个槽位（每台一槽，按链序）。
     let mut slots = usize::MAX;
     let _ = render_with(&project, 2, 1, |quantum, rig| {
         if quantum == 1 {
             slots = rig.runtime.armed_insert_slot_count();
         }
     });
-    assert_eq!(slots, 1, "一条链只允许武装一台插入器件");
+    assert_eq!(slots, 2, "一条链两台 strip 设备 ⇒ 两个槽位");
 
     // 两轨夹具：两条轨都挂器件 ⇒ 两个槽位（**两张器件同时存在**的判据）。
     let (mut two_track, first, second) = support::two_track_project(&NOTES, &NOTES);

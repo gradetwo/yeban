@@ -16,7 +16,7 @@
 //!
 //! # 边界
 //!
-//! - 本 crate 只做**构造期投影**：名字 → 字段、首个来源选择、IR 合成、参数集。
+//! - 本 crate 只做**构造期投影**：名字 → 字段、逐台串联投影、IR 合成、参数集。
 //!   全部是控制线程上的纯函数，⛔ 不碰音频线程、不碰运行态。
 //! - **运行态与离线调度留在各自 crate**：`yeban-engine` 的快照/池、
 //!   `yeban-render` 的 `force_*` 强制实例化与 `RenderPlan`。
@@ -184,17 +184,17 @@ impl ConvolutionPlan {
 /// ⛔ 不再各自写一份 `from_devices`。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct InsertProjection {
-    pub strip: Option<ChannelStripParams>,
-    pub saturation: Option<TapeParams>,
-    pub reverb: Option<ReverbParams>,
-    pub convolution: Option<ConvolutionPlan>,
-    pub delay: Option<DelayParams>,
-    pub sample_delay: Option<SampleDelayParams>,
-    pub limiter: Option<LimiterParams>,
-    pub clipper: Option<ClipperParams>,
-    pub transient: Option<TransientParams>,
-    pub crusher: Option<CrushParams>,
-    pub noise: Option<NoiseParams>,
+    pub strip: Vec<ChannelStripParams>,
+    pub saturation: Vec<TapeParams>,
+    pub reverb: Vec<ReverbParams>,
+    pub convolution: Vec<ConvolutionPlan>,
+    pub delay: Vec<DelayParams>,
+    pub sample_delay: Vec<SampleDelayParams>,
+    pub limiter: Vec<LimiterParams>,
+    pub clipper: Vec<ClipperParams>,
+    pub transient: Vec<TransientParams>,
+    pub crusher: Vec<CrushParams>,
+    pub noise: Vec<NoiseParams>,
 }
 
 impl InsertProjection {
@@ -202,17 +202,17 @@ impl InsertProjection {
     #[must_use]
     pub const fn empty() -> Self {
         Self {
-            strip: None,
-            saturation: None,
-            reverb: None,
-            convolution: None,
-            delay: None,
-            sample_delay: None,
-            limiter: None,
-            clipper: None,
-            transient: None,
-            crusher: None,
-            noise: None,
+            strip: Vec::new(),
+            saturation: Vec::new(),
+            reverb: Vec::new(),
+            convolution: Vec::new(),
+            delay: Vec::new(),
+            sample_delay: Vec::new(),
+            limiter: Vec::new(),
+            clipper: Vec::new(),
+            transient: Vec::new(),
+            crusher: Vec::new(),
+            noise: Vec::new(),
         }
     }
 
@@ -220,7 +220,8 @@ impl InsertProjection {
     ///
     /// 规则（与历史两侧逐条一致）：
     /// 1. 只看**非旁通**的 [`DeviceKind::InternalEffect`]；
-    /// 2. 每件器件各自取**第一个**含该件已识别参数名的设备（先命中者不被覆盖）；
+    /// 2. 每件器件按设备链顺序取**全部**含该件已识别参数名的设备，逐台串联执行
+    ///    （[T-FIX-2006378]；旧口径“只取第一个”已废止，见 WIN-VAL-128）；
     /// 3. 未出现的字段保持 dsp 器件默认值；
     /// 4. 同名参数**后者胜**；参数名大小写不敏感；
     /// 5. 没写旋钮的级不执行（`eq_enabled` 等显式写值优先）；
@@ -228,94 +229,86 @@ impl InsertProjection {
     ///    音符同步换算（同步关或 `bpm` 非法时保留写值）。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
-        let strip = strip_source_index(devices).and_then(|i| strip_of(&devices[i]));
-        let mut saturation = None;
-        let mut reverb = None;
-        let mut convolution = None;
-        let mut delay = None;
-        let mut sample_delay = None;
-        let mut limiter = None;
-        let mut clipper = None;
-        let mut transient = None;
-        let mut crusher = None;
-        let mut noise = None;
+        // [T-FIX-2006378] 每族按设备链顺序取全部来源设备，逐台串联执行；
+        // 旧口径“每族只取第一台”会静默丢弃后续同族设备（WIN-VAL-128）。
+        let mut strip = Vec::new();
+        let mut saturation = Vec::new();
+        let mut reverb = Vec::new();
+        let mut convolution = Vec::new();
+        let mut delay = Vec::new();
+        let mut sample_delay = Vec::new();
+        let mut limiter = Vec::new();
+        let mut clipper = Vec::new();
+        let mut transient = Vec::new();
+        let mut crusher = Vec::new();
+        let mut noise = Vec::new();
         for device in devices {
             if device.bypassed || device.kind != DeviceKind::InternalEffect {
                 continue;
             }
-            if saturation.is_none() {
-                saturation = tape_of(device);
+            if let Some(params) = strip_of(device) {
+                strip.push(params.sanitised());
             }
-            if reverb.is_none() {
-                reverb = reverb_of(device);
+            if let Some(params) = tape_of(device) {
+                saturation.push(params);
             }
-            if convolution.is_none() {
-                convolution = convolution_of(device, sample_rate);
+            if let Some(params) = reverb_of(device) {
+                reverb.push(params);
             }
-            if delay.is_none() {
-                delay = delay_of(device, bpm);
+            if let Some(params) = convolution_of(device, sample_rate) {
+                convolution.push(params);
             }
-            if sample_delay.is_none() {
-                sample_delay = sample_delay_of(device);
+            if let Some(params) = delay_of(device, bpm) {
+                delay.push(params);
             }
-            if limiter.is_none() {
-                limiter = limiter_of(device);
+            if let Some(params) = sample_delay_of(device) {
+                sample_delay.push(params);
             }
-            if clipper.is_none() {
-                clipper = clipper_of(device);
+            if let Some(params) = limiter_of(device) {
+                limiter.push(params.sanitised());
             }
-            if transient.is_none() {
-                transient = transient_of(device);
+            if let Some(params) = clipper_of(device) {
+                clipper.push(params.sanitised());
             }
-            if crusher.is_none() {
-                crusher = crusher_of(device);
+            if let Some(params) = transient_of(device) {
+                transient.push(params.sanitised());
             }
-            if noise.is_none() {
-                noise = noise_of(device);
+            if let Some(params) = crusher_of(device) {
+                crusher.push(params.sanitised());
             }
-            if saturation.is_some()
-                && reverb.is_some()
-                && convolution.is_some()
-                && delay.is_some()
-                && sample_delay.is_some()
-                && limiter.is_some()
-                && clipper.is_some()
-                && transient.is_some()
-                && crusher.is_some()
-                && noise.is_some()
-            {
-                break;
+            if let Some(params) = noise_of(device) {
+                noise.push(params.sanitised());
             }
         }
         Self {
-            strip: strip.map(ChannelStripParams::sanitised),
+            strip,
             saturation,
             reverb,
             convolution,
             delay,
             sample_delay,
-            limiter: limiter.map(LimiterParams::sanitised),
-            clipper: clipper.map(ClipperParams::sanitised),
-            transient: transient.map(TransientParams::sanitised),
-            crusher: crusher.map(CrushParams::sanitised),
-            noise: noise.map(NoiseParams::sanitised),
+            limiter,
+            clipper,
+            transient,
+            crusher,
+            noise,
         }
     }
 
     /// 本链是否为空（没有任何器件）。
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.strip.is_none()
-            && self.saturation.is_none()
-            && self.reverb.is_none()
-            && self.convolution.is_none()
-            && self.delay.is_none()
-            && self.sample_delay.is_none()
-            && self.limiter.is_none()
-            && self.clipper.is_none()
-            && self.transient.is_none()
-            && self.crusher.is_none()
-            && self.noise.is_none()
+        self.strip.is_empty()
+            && self.saturation.is_empty()
+            && self.reverb.is_empty()
+            && self.convolution.is_empty()
+            && self.delay.is_empty()
+            && self.sample_delay.is_empty()
+            && self.limiter.is_empty()
+            && self.clipper.is_empty()
+            && self.transient.is_empty()
+            && self.crusher.is_empty()
+            && self.noise.is_empty()
     }
 }
 

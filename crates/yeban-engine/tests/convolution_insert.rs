@@ -253,7 +253,7 @@ fn recognised_convolution_is_armed_into_the_realtime_path() {
         yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("夹具快照");
     let plan = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::convolution)
+        .and_then(|p| p.convolution().first())
         .expect("命中的效果器设备必须投影出卷积混响计划");
     let projected = plan.params();
     let projected_hash = plan.ir_hash();
@@ -611,7 +611,7 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_convolution_source() {
     let snapshot = yeban_engine::snapshot::EngineSnapshot::from_project(&ordered, 1).expect("快照");
     let first = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::convolution)
+        .and_then(|p| p.convolution().first())
         .expect("第二个设备必须命中");
     let later = {
         let mut only_later = fixture.project.clone();
@@ -624,7 +624,7 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_convolution_source() {
             yeban_engine::snapshot::EngineSnapshot::from_project(&only_later, 1).expect("快照");
         snapshot
             .insert_params(&track)
-            .and_then(yeban_engine::insert::InsertParams::convolution)
+            .and_then(|p| p.convolution().first())
             .expect("第三个设备也能命中")
             .ir_hash()
     };
@@ -654,10 +654,10 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_convolution_source() {
     let snapshot =
         yeban_engine::snapshot::EngineSnapshot::from_project(&others_only, 1).expect("快照");
     let insert = snapshot.insert_params(&track).expect("通道条必须命中");
-    assert!(insert.strip().is_some(), "通道条必须命中");
-    assert!(insert.reverb().is_some(), "Freeverb 混响必须命中");
+    assert!(!insert.strip().is_empty(), "通道条必须命中");
+    assert!(!insert.reverb().is_empty(), "Freeverb 混响必须命中");
     assert!(
-        insert.convolution().is_none(),
+        insert.convolution().is_empty(),
         "只有别的器件的参数不许产生卷积混响"
     );
 }

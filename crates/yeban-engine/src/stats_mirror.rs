@@ -179,11 +179,15 @@ pub struct EngineStatsMirror {
     insert_current_reduction_db_bits: AtomicU32,
     insert_detector_level_db: AtomicU64,
     insert_strip_frames: AtomicU64,
+    /// 通道条池轨槽容量丢弃数（与 `rt.rs` 的 `EngineStats::insert_strip_capacity_drops` 同源）。
+    insert_strip_capacity_drops: AtomicU64,
     insert_reverb_frames: AtomicU64,
     insert_reverb_rate_rejects: AtomicU64,
     insert_reverb_capacity_drops: AtomicU64,
     insert_sample_delay_frames: AtomicU64,
     insert_sample_delay_capacity_rejects: AtomicU64,
+    /// 采样延迟池轨槽容量丢弃数（与 `rt.rs` 的 `EngineStats::insert_sample_delay_capacity_drops` 同源）。
+    insert_sample_delay_capacity_drops: AtomicU64,
     insert_convolution_frames: AtomicU64,
     insert_convolution_rejects: AtomicU64,
     insert_convolution_capacity_drops: AtomicU64,
@@ -206,6 +210,8 @@ pub struct EngineStatsMirror {
     lane_key_edges_unevaluated: AtomicU64,
     /// ⭐ 期 5：lane 容量丢弃数（与 `EngineStats::lane_group_capacity_drops` 同源）。
     lane_group_capacity_drops: AtomicU64,
+    /// lane 组链多设备丢弃数（与 `rt.rs` 的 `EngineStats::insert_lane_multi_device_drops` 同源）。
+    insert_lane_multi_device_drops: AtomicU64,
     /// ⭐ 期 5：lane 掐尾组回退数（与 `EngineStats::lane_choke_fallbacks` 同源）。
     lane_choke_fallbacks: AtomicU64,
     /// ⭐ 期 5：lane 处理型总线回退数（与 `EngineStats::lane_bus_fallbacks` 同源）。
@@ -299,11 +305,13 @@ impl EngineStatsMirror {
             // `Option<f32>` 打包：`0` = 缺失（= 引擎的冷值 `None`）。
             insert_detector_level_db: AtomicU64::new(0),
             insert_strip_frames: AtomicU64::new(0),
+            insert_strip_capacity_drops: AtomicU64::new(0),
             insert_reverb_frames: AtomicU64::new(0),
             insert_reverb_rate_rejects: AtomicU64::new(0),
             insert_reverb_capacity_drops: AtomicU64::new(0),
             insert_sample_delay_frames: AtomicU64::new(0),
             insert_sample_delay_capacity_rejects: AtomicU64::new(0),
+            insert_sample_delay_capacity_drops: AtomicU64::new(0),
             insert_convolution_frames: AtomicU64::new(0),
             insert_convolution_rejects: AtomicU64::new(0),
             insert_convolution_capacity_drops: AtomicU64::new(0),
@@ -317,6 +325,7 @@ impl EngineStatsMirror {
             lane_key_edges_evaluated: AtomicU64::new(0),
             lane_key_edges_unevaluated: AtomicU64::new(0),
             lane_group_capacity_drops: AtomicU64::new(0),
+            insert_lane_multi_device_drops: AtomicU64::new(0),
             lane_choke_fallbacks: AtomicU64::new(0),
             lane_bus_fallbacks: AtomicU64::new(0),
             lane_insert_frames: AtomicU64::new(0),
@@ -433,6 +442,8 @@ impl EngineStatsMirror {
         );
         self.insert_strip_frames
             .store(stats.insert_strip_frames, Ordering::Relaxed);
+        self.insert_strip_capacity_drops
+            .store(stats.insert_strip_capacity_drops, Ordering::Relaxed);
         self.insert_reverb_frames
             .store(stats.insert_reverb_frames, Ordering::Relaxed);
         self.insert_reverb_rate_rejects
@@ -445,6 +456,8 @@ impl EngineStatsMirror {
             stats.insert_sample_delay_capacity_rejects,
             Ordering::Relaxed,
         );
+        self.insert_sample_delay_capacity_drops
+            .store(stats.insert_sample_delay_capacity_drops, Ordering::Relaxed);
         self.insert_convolution_frames
             .store(stats.insert_convolution_frames, Ordering::Relaxed);
         self.insert_convolution_rejects
@@ -471,6 +484,8 @@ impl EngineStatsMirror {
             .store(stats.lane_key_edges_unevaluated, Ordering::Relaxed);
         self.lane_group_capacity_drops
             .store(stats.lane_group_capacity_drops, Ordering::Relaxed);
+        self.insert_lane_multi_device_drops
+            .store(stats.insert_lane_multi_device_drops, Ordering::Relaxed);
         self.lane_choke_fallbacks
             .store(stats.lane_choke_fallbacks, Ordering::Relaxed);
         self.lane_bus_fallbacks
@@ -613,12 +628,16 @@ impl EngineStatsMirror {
                 self.insert_detector_level_db.load(Ordering::Relaxed),
             ),
             insert_strip_frames: self.insert_strip_frames.load(Ordering::Relaxed),
+            insert_strip_capacity_drops: self.insert_strip_capacity_drops.load(Ordering::Relaxed),
             insert_reverb_frames: self.insert_reverb_frames.load(Ordering::Relaxed),
             insert_reverb_rate_rejects: self.insert_reverb_rate_rejects.load(Ordering::Relaxed),
             insert_reverb_capacity_drops: self.insert_reverb_capacity_drops.load(Ordering::Relaxed),
             insert_sample_delay_frames: self.insert_sample_delay_frames.load(Ordering::Relaxed),
             insert_sample_delay_capacity_rejects: self
                 .insert_sample_delay_capacity_rejects
+                .load(Ordering::Relaxed),
+            insert_sample_delay_capacity_drops: self
+                .insert_sample_delay_capacity_drops
                 .load(Ordering::Relaxed),
             insert_convolution_frames: self.insert_convolution_frames.load(Ordering::Relaxed),
             insert_convolution_rejects: self.insert_convolution_rejects.load(Ordering::Relaxed),
@@ -635,6 +654,9 @@ impl EngineStatsMirror {
             lane_key_edges_evaluated: self.lane_key_edges_evaluated.load(Ordering::Relaxed),
             lane_key_edges_unevaluated: self.lane_key_edges_unevaluated.load(Ordering::Relaxed),
             lane_group_capacity_drops: self.lane_group_capacity_drops.load(Ordering::Relaxed),
+            insert_lane_multi_device_drops: self
+                .insert_lane_multi_device_drops
+                .load(Ordering::Relaxed),
             lane_choke_fallbacks: self.lane_choke_fallbacks.load(Ordering::Relaxed),
             lane_bus_fallbacks: self.lane_bus_fallbacks.load(Ordering::Relaxed),
             lane_insert_frames: self.lane_insert_frames.load(Ordering::Relaxed),
@@ -751,11 +773,13 @@ mod tests {
             insert_current_reduction_db: 3.25,
             insert_detector_level_db: Some(-33.75),
             insert_strip_frames: 19,
+            insert_strip_capacity_drops: 23,
             insert_reverb_frames: 20,
             insert_reverb_rate_rejects: 21,
             insert_reverb_capacity_drops: 22,
             insert_sample_delay_frames: 55,
             insert_sample_delay_capacity_rejects: 56,
+            insert_sample_delay_capacity_drops: 58,
             insert_tape_frames: 73,
             insert_tape_capacity_drops: 74,
             insert_delay_frames: 75,
@@ -769,6 +793,7 @@ mod tests {
             lane_key_edges_evaluated: 64,
             lane_key_edges_unevaluated: 65,
             lane_group_capacity_drops: 66,
+            insert_lane_multi_device_drops: 70,
             lane_choke_fallbacks: 67,
             lane_bus_fallbacks: 69,
             lane_insert_frames: 68,

@@ -642,6 +642,13 @@ pub struct EngineStats {
     /// 而一个**只有 EQ／滤波**的通道条不产生任何压缩量 ⇒ 没有这条读数，
     /// "EQ 级真的接在轨上"就只能从音频输出反推。全部轨都没有插入器件时**恒为 0**。
     pub insert_strip_frames: u64,
+    /// ⭐ **通道条池轨槽容量丢弃数**：本修订里因 [`PDC_SLOTS`] 条轨槽已满而
+    /// **未武装**的通道条设备数（主总线保留的额外一格不算）。
+    ///
+    /// 与 [`Self::insert_reverb_capacity_drops`] 同族：旧行为是静默 `continue`，
+    /// 现在是计数。T-FIX-2006378 起同一轨可有多台通道条设备 ⇒ 每台各占一格，
+    /// 总台数超过池容量时多出的设备计入此处（⛔ 不静默）。
+    pub insert_strip_capacity_drops: u64,
     /// **每轨插入器件的混响级**累计处理过的帧数（[`crate::insert`]；0 = 从未处理）。
     ///
     /// 口径：读数由引擎在**真的调用了** [`Reverb::process`] 的那一条分支上累加
@@ -676,6 +683,12 @@ pub struct EngineStats {
     /// 采样延迟设备，但引擎拒绝在回调里重建延迟线 ⇒ 那一份快照里该轨的采样延迟不工作。
     /// 它是\"容量不足不静默\"的机械形式：宁可少一个器件，也不做出听不出来的错。
     pub insert_sample_delay_capacity_rejects: u64,
+    /// ⭐ **采样延迟池轨槽容量丢弃数**：本修订里因 [`PDC_SLOTS`] 条轨槽已满而
+    /// **未武装**的采样延迟设备数（主总线保留的额外一格不算）。
+    ///
+    /// 与 [`Self::insert_reverb_capacity_drops`] 同族。T-FIX-2006378 起同一轨可有
+    /// 多台采样延迟设备 ⇒ 每台各占一格，总台数超过池容量时多出的设备计入此处。
+    pub insert_sample_delay_capacity_drops: u64,
     /// **每轨插入器件的卷积混响级**累计处理过的帧数（[`crate::insert`]；0 = 从未处理）。
     ///
     /// 口径：读数由引擎在**真的调用了** [`ConvolutionReverb::process`] 的那一条分支上累加
@@ -790,6 +803,11 @@ pub struct EngineStats {
     /// 装不下而**整轨回退单路渲染**的累计次数（按修订 × 轨计）。
     /// 大于 0 ⇒ 有轨的逐件处理在实时侧没有生效（离线仍生效），⛔ 不静默。
     pub lane_group_capacity_drops: u64,
+    /// ⭐ **lane 组链多设备丢弃数**（T-FIX-2006378）：lane 组链的统一槽每族只装
+    /// 一台设备；同一组链里同一族出现第二台及以上设备时，多出的设备**不武装**、
+    /// 计入此处（⛔ 不静默）。轨链与离线链已逐台串联执行；lane 组链的多设备
+    /// 串联是已知局限（见 T-FIX-2006378 报告），待后续任务补齐。
+    pub insert_lane_multi_device_drops: u64,
     /// ⭐ **SFZ 扼流组跨组回退数**（期 5）：轨的 SFZ 扼流组被 lane 切分跨组
     /// （同一扼流组的键落在两个组、或一组与余量里）⇒ 整轨回退单路渲染的
     /// 累计次数（按修订 × 轨计）。回退保住扼流语义（组间独立声部池会让
@@ -1897,10 +1915,12 @@ fn process_insert_chain(
     //
     // **默认口径**：本轨没有采样延迟（`armed_sample_delays` 里查不到武装项）
     // ⇒ 整段跳过；恒等参数根本不进武装表 ⇒ 器件的状态**不推进**。
-    if let Some(index) = share.armed_sample_delays[..*share.armed_sample_delay_slots]
-        .iter()
-        .position(|(id, armed)| *armed && id == &track)
-    {
+    // T-FIX-2006378：同一轨可武装多台同族设备；
+    // 按槽序（= 设备链顺序）逐台串联执行。
+    for index in 0..*share.armed_sample_delay_slots {
+        if !share.armed_sample_delays[index].1 || share.armed_sample_delays[index].0 != track {
+            continue;
+        }
         let device = &mut share.sample_delay_pool[index];
         if stereo {
             // ⭐ stage 14：左右各走自己那条线、一个游标只推进一次。
@@ -1925,11 +1945,15 @@ fn process_insert_chain(
     //
     // 停住时喂的是静音：各级状态是**时间状态**（滤波器的积分器、压缩器的增益
     // 弹道），喂静音让它们按各自的时间常数回到初值 —— 与 PDC/"停住也喂静音"同一条纪律。
-    if let Some(index) = share.armed_strips[..*share.armed_insert_slots]
-        .iter()
-        .position(|(id, _)| id == &track)
-        && let (_, Some(strip)) = &mut share.armed_strips[index]
-    {
+    // T-FIX-2006378：同一轨可武装多台同族设备；
+    // 按槽序（= 设备链顺序）逐台串联执行。
+    for index in 0..*share.armed_insert_slots {
+        if share.armed_strips[index].0 != track {
+            continue;
+        }
+        let (_, Some(strip)) = &mut share.armed_strips[index] else {
+            continue;
+        };
         let before_reductions = strip.gain_reduction_count();
         let before_frames = strip.processed_frames();
         // 键模式（侧链 v1）：路由表给了键源槽位、且本量子该槽位已写满抽头时，
@@ -2010,10 +2034,12 @@ fn process_insert_chain(
     // `TapeSaturation::is_active()`（`drive ≤ 0` 或 `mix ≤ 0`）为假时同样跳过 ⇒ 这两种情形下
     // 器件的状态**不推进**（与离线“不建器件”同口径：器件的 `process` 本身不检查
     // `is_active`，调用点必须守门，否则零驱动也会跑过采样往返、改掉信号）。
-    if let Some(index) = share.armed_tapes[..*share.armed_tape_slots]
-        .iter()
-        .position(|(id, armed)| *armed && id == &track)
-    {
+    // T-FIX-2006378：同一轨可武装多台同族设备；
+    // 按槽序（= 设备链顺序）逐台串联执行。
+    for index in 0..*share.armed_tape_slots {
+        if !share.armed_tapes[index].1 || share.armed_tapes[index].0 != track {
+            continue;
+        }
         let tape = &mut share.tape_pool[index];
         if tape.is_active() && stereo {
             let (left, right) = (
@@ -2056,10 +2082,12 @@ fn process_insert_chain(
     // **默认口径**：本轨没有混响（`armed_reverbs` 里查不到武装项）⇒ 整段跳过；
     // `Reverb::is_active()`（`mix ≤ 1e-4`）为假时同样跳过 ⇒ 这两种情形下器件的状态
     // **不推进**（与器件自己的早返回守卫同口径）。
-    if let Some(index) = share.armed_reverbs[..*share.armed_reverb_slots]
-        .iter()
-        .position(|(id, armed)| *armed && id == &track)
-    {
+    // T-FIX-2006378：同一轨可武装多台同族设备；
+    // 按槽序（= 设备链顺序）逐台串联执行。
+    for index in 0..*share.armed_reverb_slots {
+        if !share.armed_reverbs[index].1 || share.armed_reverbs[index].0 != track {
+            continue;
+        }
         let reverb = &mut share.reverb_pool[index];
         if reverb.is_active() && stereo {
             // ⭐ stage 12：混响的立体声入口 —— 左右各走自己的信号，⛔ 不再"复制成双声道再下混"。
@@ -2097,10 +2125,12 @@ fn process_insert_chain(
     //
     // ⚠ 它是 [ADR-0001 D32] 的**超越函数类**（旋转因子表由宿主 libm 的
     // `f32::cos`/`f32::sin` 在构造期算出）⇒ 本票不声称跨架构逐位相同。
-    if let Some(index) = share.armed_convs[..*share.armed_conv_slots]
-        .iter()
-        .position(|(id, armed)| *armed && id == &track)
-    {
+    // T-FIX-2006378：同一轨可武装多台同族设备；
+    // 按槽序（= 设备链顺序）逐台串联执行。
+    for index in 0..*share.armed_conv_slots {
+        if !share.armed_convs[index].1 || share.armed_convs[index].0 != track {
+            continue;
+        }
         let conv = &mut share.conv_pool[index];
         if conv.is_active() && stereo {
             // ⭐ stage 13：交织成 L/R 后交给卷积的立体声块接口，**原样读回**两条缓冲
@@ -2146,10 +2176,12 @@ fn process_insert_chain(
     // 状态仍推进，调用点必须守门）。
     // 参数从 `armed_delay_params` 读（`Delay` 没有 `set_params`／`params()`，
     // `process` 每块收参）。
-    if let Some(index) = share.armed_delays[..*share.armed_delay_slots]
-        .iter()
-        .position(|(id, armed)| *armed && id == &track)
-    {
+    // T-FIX-2006378：同一轨可武装多台同族设备；
+    // 按槽序（= 设备链顺序）逐台串联执行。
+    for index in 0..*share.armed_delay_slots {
+        if !share.armed_delays[index].1 || share.armed_delays[index].0 != track {
+            continue;
+        }
         let params = share.armed_delay_params[index];
         if DelayField::Mix.sanitise(params.mix) != 0.0 && stereo {
             let (left, right) = (
@@ -4601,6 +4633,9 @@ pub struct EngineRuntime {
     insert_detector_level_db: Option<f32>,
     /// 累计被**插入器件**处理过的帧数（与 [`EngineStats::insert_strip_frames`] 同源）。
     insert_strip_frames: u64,
+    /// 因通道条池轨槽容量已满而未武装的设备数
+    /// （与 [`EngineStats::insert_strip_capacity_drops`] 同源）。
+    insert_strip_capacity_drops: u64,
     /// 累计被**插入器件的混响级**处理过的帧数（与 [`EngineStats::insert_reverb_frames`] 同源）。
     insert_reverb_frames: u64,
     /// 因混响延迟线的采样率不匹配而未武装的修订次数
@@ -4615,6 +4650,9 @@ pub struct EngineRuntime {
     /// 因采样延迟量超过池容量而未武装的设备次数
     /// （与 [`EngineStats::insert_sample_delay_capacity_rejects`] 同源）。
     insert_sample_delay_capacity_rejects: u64,
+    /// 因采样延迟池轨槽容量已满而未武装的设备数
+    /// （与 [`EngineStats::insert_sample_delay_capacity_drops`] 同源）。
+    insert_sample_delay_capacity_drops: u64,
     /// 累计被**插入器件的卷积混响级**处理过的帧数
     /// （与 [`EngineStats::insert_convolution_frames`] 同源）。
     insert_convolution_frames: u64,
@@ -4713,6 +4751,8 @@ pub struct EngineRuntime {
     lane_key_edges_unevaluated: u64,
     /// 见 [`EngineStats::lane_group_capacity_drops`]。
     lane_group_capacity_drops: u64,
+    /// 见 [`EngineStats::insert_lane_multi_device_drops`]。
+    insert_lane_multi_device_drops: u64,
     /// 见 [`EngineStats::lane_choke_fallbacks`]。
     lane_choke_fallbacks: u64,
     /// 见 [`EngineStats::lane_bus_fallbacks`]。
@@ -5017,7 +5057,7 @@ impl EngineRuntime {
             .current()
             .inserts()
             .values()
-            .filter_map(|insert| insert.sample_delay())
+            .flat_map(|insert| insert.sample_delay())
             .map(|params| params.delay_samples)
             // ⭐ 期 5：lane 组链的采样延迟与轨链共用同一条容量线（构造期按
             // 轨+组的最大延迟定，武装期守卫同口径）。
@@ -5026,7 +5066,7 @@ impl EngineRuntime {
                     .lane_chains()
                     .values()
                     .flatten()
-                    .filter_map(|group| group.insert().sample_delay())
+                    .flat_map(|group| group.insert().sample_delay())
                     .map(|params| params.delay_samples),
             )
             .max()
@@ -5422,11 +5462,13 @@ impl EngineRuntime {
             // 的检波器电平（0 dBFS）⇒ 不能用它表示"从没有过读数"。
             put!(insert_detector_level_db, None);
             put!(insert_strip_frames, 0);
+            put!(insert_strip_capacity_drops, 0);
             put!(insert_reverb_frames, 0);
             put!(insert_reverb_rate_rejects, 0);
             put!(insert_reverb_capacity_drops, 0);
             put!(insert_sample_delay_frames, 0);
             put!(insert_sample_delay_capacity_rejects, 0);
+            put!(insert_sample_delay_capacity_drops, 0);
             put!(insert_convolution_frames, 0);
             put!(insert_convolution_rejects, 0);
             put!(insert_convolution_capacity_drops, 0);
@@ -5498,6 +5540,7 @@ impl EngineRuntime {
             put!(lane_key_edges_evaluated, 0);
             put!(lane_key_edges_unevaluated, 0);
             put!(lane_group_capacity_drops, 0);
+            put!(insert_lane_multi_device_drops, 0);
             put!(lane_choke_fallbacks, 0);
             put!(lane_bus_fallbacks, 0);
             put!(lane_group_drops_seen, 0);
@@ -6269,11 +6312,13 @@ impl EngineRuntime {
             insert_current_reduction_db: self.insert_current_reduction_db,
             insert_detector_level_db: self.insert_detector_level_db,
             insert_strip_frames: self.insert_strip_frames,
+            insert_strip_capacity_drops: self.insert_strip_capacity_drops,
             insert_reverb_frames: self.insert_reverb_frames,
             insert_reverb_rate_rejects: self.insert_reverb_rate_rejects,
             insert_reverb_capacity_drops: self.insert_reverb_capacity_drops,
             insert_sample_delay_frames: self.insert_sample_delay_frames,
             insert_sample_delay_capacity_rejects: self.insert_sample_delay_capacity_rejects,
+            insert_sample_delay_capacity_drops: self.insert_sample_delay_capacity_drops,
             insert_convolution_frames: self.insert_convolution_frames,
             insert_convolution_rejects: self.insert_convolution_rejects,
             insert_convolution_capacity_drops: self.insert_convolution_capacity_drops,
@@ -6289,6 +6334,7 @@ impl EngineRuntime {
             lane_key_edges_evaluated: self.lane_key_edges_evaluated,
             lane_key_edges_unevaluated: self.lane_key_edges_unevaluated,
             lane_group_capacity_drops: self.lane_group_capacity_drops,
+            insert_lane_multi_device_drops: self.insert_lane_multi_device_drops,
             lane_choke_fallbacks: self.lane_choke_fallbacks,
             lane_bus_fallbacks: self.lane_bus_fallbacks,
             lane_insert_frames: self.lane_insert_frames,
@@ -7074,6 +7120,7 @@ impl EngineRuntime {
             insert_current_reduction_db,
             insert_detector_level_db,
             insert_strip_frames,
+            insert_strip_capacity_drops,
             reverb_pool,
             armed_reverbs,
             armed_reverb_slots,
@@ -7097,6 +7144,7 @@ impl EngineRuntime {
             sample_delay_capacity,
             insert_sample_delay_frames,
             insert_sample_delay_capacity_rejects,
+            insert_sample_delay_capacity_drops,
             conv_pool,
             armed_convs,
             armed_conv_slots,
@@ -7142,6 +7190,7 @@ impl EngineRuntime {
             lane_key_edges_evaluated,
             lane_key_edges_unevaluated,
             lane_group_capacity_drops,
+            insert_lane_multi_device_drops,
             lane_choke_fallbacks,
             lane_bus_fallbacks,
             lane_group_drops_seen,
@@ -7941,32 +7990,33 @@ impl EngineRuntime {
                 // `[..armed_insert_slots]` 仍然是**紧凑前缀**；主总线占的是多出来的
                 // 第 17 格（[`INSERT_SLOTS`]），⛔ 不挤掉任何一条轨的槽位。
                 for (id, insert) in master_last(current) {
-                    // ⚠ 守卫按**表长**判（`PDC_SLOTS` 条轨 ＋ master 那一格 = `INSERT_SLOTS`）。
-                    // 写成 `MAX_TRACK_SLOTS`（声部池的上限）会在两数不一致时直接越界写
-                    // `armed_strips[INSERT_SLOTS]` —— 这正是"两件事共用一条上限"的代价。
-                    if *armed_insert_slots >= PDC_SLOTS && *id != master {
-                        continue;
-                    }
-                    let Some(params) = insert.strip() else {
-                        continue;
-                    };
-                    let slot = *armed_insert_slots;
-                    let sample_rate = current.sample_rate() as f32;
-                    match &mut armed_strips[slot] {
-                        // 同一条轨仍占同一个槽位 ⇒ 只换参数 + 校准采样率：
-                        // **各级的状态保留**（重建通道条会把滤波器的积分器与压缩器的
-                        // 增益弹道跳回初值，那是一次听得见的阶跃）。轨→槽位的分配由
-                        // `BTreeMap` 的确定性迭代顺序决定 [MODEL-AST-003]。
-                        (existing, Some(strip)) if *existing == *id => {
-                            strip.set_params(params);
-                            strip.set_sample_rate(sample_rate);
+                    // T-FIX-2006378：同一轨可有多台同族设备 ⇒ 每台各占一格，
+                    // 按设备链顺序连续武装；逐样本路径按槽序逐台串联执行。
+                    for params in insert.strip().iter().copied() {
+                        if *armed_insert_slots >= PDC_SLOTS && *id != master {
+                            // ⚠ 不静默：容量外仍要响亮登记（逐台计数）。
+                            *insert_strip_capacity_drops =
+                                insert_strip_capacity_drops.wrapping_add(1);
+                            continue;
                         }
-                        // 新占用该槽位 ⇒ 建一个新的器件（各级状态从初值起）。
-                        entry => {
-                            *entry = (*id, Some(ChannelStrip::new(params, sample_rate)));
+                        let slot = *armed_insert_slots;
+                        let sample_rate = current.sample_rate() as f32;
+                        match &mut armed_strips[slot] {
+                            // 同一条轨仍占同一个槽位 ⇒ 只换参数 + 校准采样率：
+                            // **各级的状态保留**（重建通道条会把滤波器的积分器与压缩器的
+                            // 增益弹道跳回初值，那是一次听得见的阶跃）。轨→槽位的分配由
+                            // `BTreeMap` 的确定性迭代顺序决定 [MODEL-AST-003]。
+                            (existing, Some(strip)) if *existing == *id => {
+                                strip.set_params(params);
+                                strip.set_sample_rate(sample_rate);
+                            }
+                            // 新占用该槽位 ⇒ 建一个新的器件（各级状态从初值起）。
+                            entry => {
+                                *entry = (*id, Some(ChannelStrip::new(params, sample_rate)));
+                            }
                         }
+                        *armed_insert_slots += 1;
                     }
-                    *armed_insert_slots += 1;
                 }
 
                 // --- 2c''') 每轨插入器件的**混响级**：与通道条同一个槽位表形状 ---
@@ -7986,33 +8036,34 @@ impl EngineRuntime {
                 if current.sample_rate() == *armed_reverb_sample_rate {
                     // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
                     for (id, insert) in master_last(current) {
-                        if *armed_reverb_slots >= PDC_SLOTS && *id != master {
-                            // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
-                            // 由快照的 `insert_capacity_drops()` 装载回执给出）。
-                            *insert_reverb_capacity_drops =
-                                insert_reverb_capacity_drops.wrapping_add(1);
-                            continue;
+                        // T-FIX-2006378：同一轨可有多台同族设备 ⇒ 每台各占一格，
+                        // 按设备链顺序连续武装；逐样本路径按槽序逐台串联执行。
+                        for params in insert.reverb().iter().copied() {
+                            if *armed_reverb_slots >= PDC_SLOTS && *id != master {
+                                // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
+                                // 由快照的 `insert_capacity_drops()` 装载回执给出）。
+                                *insert_reverb_capacity_drops =
+                                    insert_reverb_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
+                            let slot = *armed_reverb_slots;
+                            let sample_rate = current.sample_rate() as f32;
+                            let (existing, was_armed) = armed_reverbs[slot];
+                            if existing == *id && was_armed {
+                                // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
+                                // （重建会把延迟线清空 ⇒ 一次听得见的尾巴切断）。
+                                reverb_pool[slot].set_params(params);
+                            } else {
+                                // 新占用该槽位：**不重建**（重建会 `Drop` 旧延迟线 = 回调内
+                                // 释放），改为按**同一采样率**重新初始化 = 状态复位。
+                                // 采样率与武装时逐位相同 ⇒ `setup` 走 `fill(0.0)` 分支，
+                                // **零分配**（这正是守卫存在的理由）。
+                                reverb_pool[slot].set_sample_rate(sample_rate);
+                                reverb_pool[slot].set_params(params);
+                                armed_reverbs[slot] = (*id, true);
+                            }
+                            *armed_reverb_slots += 1;
                         }
-                        let Some(params) = insert.reverb() else {
-                            continue;
-                        };
-                        let slot = *armed_reverb_slots;
-                        let sample_rate = current.sample_rate() as f32;
-                        let (existing, was_armed) = armed_reverbs[slot];
-                        if existing == *id && was_armed {
-                            // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
-                            // （重建会把延迟线清空 ⇒ 一次听得见的尾巴切断）。
-                            reverb_pool[slot].set_params(params);
-                        } else {
-                            // 新占用该槽位：**不重建**（重建会 `Drop` 旧延迟线 = 回调内
-                            // 释放），改为按**同一采样率**重新初始化 = 状态复位。
-                            // 采样率与武装时逐位相同 ⇒ `setup` 走 `fill(0.0)` 分支，
-                            // **零分配**（这正是守卫存在的理由）。
-                            reverb_pool[slot].set_sample_rate(sample_rate);
-                            reverb_pool[slot].set_params(params);
-                            armed_reverbs[slot] = (*id, true);
-                        }
-                        *armed_reverb_slots += 1;
                     }
                 } else {
                     *insert_reverb_rate_rejects = insert_reverb_rate_rejects.wrapping_add(1);
@@ -8037,68 +8088,69 @@ impl EngineRuntime {
                 if current.sample_rate() == *armed_conv_sample_rate {
                     // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
                     for (id, insert) in master_last(current) {
-                        if *armed_conv_slots >= PDC_SLOTS && *id != master {
-                            // ⛔ 不静默：与混响同族的容量丢弃计数 ＋ 快照装载回执。
-                            *insert_convolution_capacity_drops =
-                                insert_convolution_capacity_drops.wrapping_add(1);
-                            continue;
-                        }
-                        let Some(plan) = insert.convolution() else {
-                            continue;
-                        };
-                        // IR 的长度在**构造期**由同一个 `convolution_ir_frames` 决定，
-                        // 而采样率已在这一支的门口比对过 ⇒ 长度**必然**相等。把它写成
-                        // 显式守卫仍然值得：长度相等正是"零分配"的全部前提，一旦将来
-                        // 有人让长度变成旋钮，这条 `continue` 就是唯一的拦截点。
-                        let slot = *armed_conv_slots;
-                        if plan.ir_frames()
-                            != crate::insert::convolution_ir_frames(*armed_conv_sample_rate)
-                        {
-                            *insert_convolution_rejects =
-                                insert_convolution_rejects.wrapping_add(1);
-                            continue;
-                        }
-                        let (existing, was_armed) = armed_convs[slot];
-                        if existing == *id
-                            && was_armed
-                            && armed_conv_ir_hashes[slot] == plan.ir_hash()
-                        {
-                            // 同一条轨、同一条 IR ⇒ **只**换参数：频域延迟线与重叠相加尾
-                            // （时间状态）保留 ⇒ 输出逐位不变（判据 V4 的第二半）。
-                            conv_pool[slot].set_params(plan.params());
-                        } else {
-                            // 立体声开：四通路喂（左 IR，零，零，右 IR）；关：双单声道（与修前逐位相同）。
-                            // 实时插入本身是单声道下混（`#158`），立体声 IR 在监听里听不出，
-                            // 但计划必须如实带两条 IR，否则离线与实时对同一工程的回答会分叉。
-                            let right = plan.ir_r().unwrap_or_else(|| plan.ir());
-                            let accepted = conv_pool[slot].set_impulse_response(
-                                plan.ir(),
-                                plan.silence(),
-                                plan.silence(),
-                                right,
-                            );
-                            if accepted != plan.ir_frames() {
-                                // 器件拒绝（非有限样本 / 频谱溢出）⇒ 整台已回到未配置直通。
-                                // 构造期合成的 IR 不可能走到这里（有限、峰值归一化），
-                                // 这条是器件的唯一拦截点留下的安全网，并**计数**而不是静默。
+                        // T-FIX-2006378：同一轨可有多台同族设备 ⇒ 每台各占一格，
+                        // 按设备链顺序连续武装；逐样本路径按槽序逐台串联执行。
+                        for plan in insert.convolution() {
+                            if *armed_conv_slots >= PDC_SLOTS && *id != master {
+                                // ⛔ 不静默：与混响同族的容量丢弃计数 ＋ 快照装载回执。
+                                *insert_convolution_capacity_drops =
+                                    insert_convolution_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
+                            // IR 的长度在**构造期**由同一个 `convolution_ir_frames` 决定，
+                            // 而采样率已在这一支的门口比对过 ⇒ 长度**必然**相等。把它写成
+                            // 显式守卫仍然值得：长度相等正是"零分配"的全部前提，一旦将来
+                            // 有人让长度变成旋钮，这条 `continue` 就是唯一的拦截点。
+                            let slot = *armed_conv_slots;
+                            if plan.ir_frames()
+                                != crate::insert::convolution_ir_frames(*armed_conv_sample_rate)
+                            {
                                 *insert_convolution_rejects =
                                     insert_convolution_rejects.wrapping_add(1);
                                 continue;
                             }
-                            conv_pool[slot].set_params(plan.params());
-                            armed_convs[slot] = (*id, true);
-                            armed_conv_ir_hashes[slot] = plan.ir_hash();
+                            let (existing, was_armed) = armed_convs[slot];
+                            if existing == *id
+                                && was_armed
+                                && armed_conv_ir_hashes[slot] == plan.ir_hash()
+                            {
+                                // 同一条轨、同一条 IR ⇒ **只**换参数：频域延迟线与重叠相加尾
+                                // （时间状态）保留 ⇒ 输出逐位不变（判据 V4 的第二半）。
+                                conv_pool[slot].set_params(plan.params());
+                            } else {
+                                // 立体声开：四通路喂（左 IR，零，零，右 IR）；关：双单声道（与修前逐位相同）。
+                                // 实时插入本身是单声道下混（`#158`），立体声 IR 在监听里听不出，
+                                // 但计划必须如实带两条 IR，否则离线与实时对同一工程的回答会分叉。
+                                let right = plan.ir_r().unwrap_or_else(|| plan.ir());
+                                let accepted = conv_pool[slot].set_impulse_response(
+                                    plan.ir(),
+                                    plan.silence(),
+                                    plan.silence(),
+                                    right,
+                                );
+                                if accepted != plan.ir_frames() {
+                                    // 器件拒绝（非有限样本 / 频谱溢出）⇒ 整台已回到未配置直通。
+                                    // 构造期合成的 IR 不可能走到这里（有限、峰值归一化），
+                                    // 这条是器件的唯一拦截点留下的安全网，并**计数**而不是静默。
+                                    *insert_convolution_rejects =
+                                        insert_convolution_rejects.wrapping_add(1);
+                                    continue;
+                                }
+                                conv_pool[slot].set_params(plan.params());
+                                armed_convs[slot] = (*id, true);
+                                armed_conv_ir_hashes[slot] = plan.ir_hash();
+                            }
+                            *armed_conv_slots += 1;
                         }
-                        *armed_conv_slots += 1;
                     }
                 } else {
                     // 这一份快照里**可能**有卷积混响设备（也可能没有）⇒ 只有真的有
                     // 才计数：读数要回答"有几个设备因此没工作"，不是"换过几次采样率"。
                     let unarmed = current
                         .inserts()
-                        .iter()
-                        .filter(|(_, insert)| insert.convolution().is_some())
-                        .count() as u64;
+                        .values()
+                        .map(|insert| insert.convolution().len())
+                        .sum::<usize>() as u64;
                     *insert_convolution_rejects = insert_convolution_rejects.wrapping_add(unarmed);
                 }
 
@@ -8122,34 +8174,38 @@ impl EngineRuntime {
                 *armed_sample_delay_slots = 0;
                 // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
                 for (id, insert) in master_last(current) {
-                    if *armed_sample_delay_slots >= PDC_SLOTS && *id != master {
-                        continue;
+                    // T-FIX-2006378：同一轨可有多台同族设备 ⇒ 每台各占一格，
+                    // 按设备链顺序连续武装；逐样本路径按槽序逐台串联执行。
+                    for params in insert.sample_delay().iter().copied() {
+                        if *armed_sample_delay_slots >= PDC_SLOTS && *id != master {
+                            // ⚠ 不静默：容量外仍要响亮登记（逐台计数）。
+                            *insert_sample_delay_capacity_drops =
+                                insert_sample_delay_capacity_drops.wrapping_add(1);
+                            continue;
+                        }
+                        if params.is_identity() {
+                            continue;
+                        }
+                        if params.delay_samples > *sample_delay_capacity {
+                            *insert_sample_delay_capacity_rejects =
+                                insert_sample_delay_capacity_rejects.wrapping_add(1);
+                            continue;
+                        }
+                        let slot = *armed_sample_delay_slots;
+                        let (existing, was_armed) = armed_sample_delays[slot];
+                        if existing == *id && was_armed {
+                            // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
+                            // （重建会把延迟线清空 ⇒ 一次听得见的对齐跳变）。
+                            sample_delay_pool[slot].set_params(params);
+                        } else {
+                            // 新占用该槽位：延迟线里可能还留着上一条轨的陈旧样本 ⇒
+                            // 先 `reset`（填零，零分配）再武装，否则第一块会吐出别人的尾巴。
+                            sample_delay_pool[slot].reset();
+                            sample_delay_pool[slot].set_params(params);
+                            armed_sample_delays[slot] = (*id, true);
+                        }
+                        *armed_sample_delay_slots += 1;
                     }
-                    let Some(params) = insert.sample_delay() else {
-                        continue;
-                    };
-                    if params.is_identity() {
-                        continue;
-                    }
-                    if params.delay_samples > *sample_delay_capacity {
-                        *insert_sample_delay_capacity_rejects =
-                            insert_sample_delay_capacity_rejects.wrapping_add(1);
-                        continue;
-                    }
-                    let slot = *armed_sample_delay_slots;
-                    let (existing, was_armed) = armed_sample_delays[slot];
-                    if existing == *id && was_armed {
-                        // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
-                        // （重建会把延迟线清空 ⇒ 一次听得见的对齐跳变）。
-                        sample_delay_pool[slot].set_params(params);
-                    } else {
-                        // 新占用该槽位：延迟线里可能还留着上一条轨的陈旧样本 ⇒
-                        // 先 `reset`（填零，零分配）再武装，否则第一块会吐出别人的尾巴。
-                        sample_delay_pool[slot].reset();
-                        sample_delay_pool[slot].set_params(params);
-                        armed_sample_delays[slot] = (*id, true);
-                    }
-                    *armed_sample_delay_slots += 1;
                 }
 
                 // --- 2c'''''-tape) 每轨插入器件的**磁带饱和级**：与混响同一个槽位表形状 ---
@@ -8164,33 +8220,35 @@ impl EngineRuntime {
                 *armed_tape_slots = 0;
                 // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
                 for (id, insert) in master_last(current) {
-                    if *armed_tape_slots >= PDC_SLOTS && *id != master {
-                        // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
-                        // 由快照的 `insert_capacity_drops()` 装载回执给出）。
-                        *insert_tape_capacity_drops = insert_tape_capacity_drops.wrapping_add(1);
-                        continue;
-                    }
-                    let Some(params) = insert.saturation() else {
-                        continue;
-                    };
-                    let slot = *armed_tape_slots;
-                    let (existing, was_armed) = armed_tapes[slot];
-                    if existing == *id && was_armed {
-                        // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
-                        // （重建会把延迟线清空 ⇒ 一次听得见的饱和尾巴切断）。
-                        // 采样率变了 ⇒ `configure`（零分配）再设参：旧延迟线内容
-                        // 本来就是错采样率的，复位是正确行为。
-                        if tape_rate_changed {
-                            tape_pool[slot].configure(current.sample_rate() as f32);
+                    // T-FIX-2006378：同一轨可有多台同族设备 ⇒ 每台各占一格，
+                    // 按设备链顺序连续武装；逐样本路径按槽序逐台串联执行。
+                    for params in insert.saturation().iter().copied() {
+                        if *armed_tape_slots >= PDC_SLOTS && *id != master {
+                            // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
+                            // 由快照的 `insert_capacity_drops()` 装载回执给出）。
+                            *insert_tape_capacity_drops =
+                                insert_tape_capacity_drops.wrapping_add(1);
+                            continue;
                         }
-                        tape_pool[slot].set_params(params);
-                    } else {
-                        // 新占用该槽位：`configure`（零分配）+ 设参。
-                        tape_pool[slot].configure(current.sample_rate() as f32);
-                        tape_pool[slot].set_params(params);
-                        armed_tapes[slot] = (*id, true);
+                        let slot = *armed_tape_slots;
+                        let (existing, was_armed) = armed_tapes[slot];
+                        if existing == *id && was_armed {
+                            // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
+                            // （重建会把延迟线清空 ⇒ 一次听得见的饱和尾巴切断）。
+                            // 采样率变了 ⇒ `configure`（零分配）再设参：旧延迟线内容
+                            // 本来就是错采样率的，复位是正确行为。
+                            if tape_rate_changed {
+                                tape_pool[slot].configure(current.sample_rate() as f32);
+                            }
+                            tape_pool[slot].set_params(params);
+                        } else {
+                            // 新占用该槽位：`configure`（零分配）+ 设参。
+                            tape_pool[slot].configure(current.sample_rate() as f32);
+                            tape_pool[slot].set_params(params);
+                            armed_tapes[slot] = (*id, true);
+                        }
+                        *armed_tape_slots += 1;
                     }
-                    *armed_tape_slots += 1;
                 }
                 *armed_tape_sample_rate = current.sample_rate();
 
@@ -8212,30 +8270,31 @@ impl EngineRuntime {
                 if current.sample_rate() == *armed_delay_sample_rate {
                     // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
                     for (id, insert) in master_last(current) {
-                        if *armed_delay_slots >= PDC_SLOTS && *id != master {
-                            // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
-                            // 由快照的 `insert_capacity_drops()` 装载回执给出）。
-                            *insert_delay_capacity_drops =
-                                insert_delay_capacity_drops.wrapping_add(1);
-                            continue;
+                        // T-FIX-2006378：同一轨可有多台同族设备 ⇒ 每台各占一格，
+                        // 按设备链顺序连续武装；逐样本路径按槽序逐台串联执行。
+                        for params in insert.delay().iter().copied() {
+                            if *armed_delay_slots >= PDC_SLOTS && *id != master {
+                                // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
+                                // 由快照的 `insert_capacity_drops()` 装载回执给出）。
+                                *insert_delay_capacity_drops =
+                                    insert_delay_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
+                            let slot = *armed_delay_slots;
+                            let (existing, was_armed) = armed_delays[slot];
+                            if existing == *id && was_armed {
+                                // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
+                                // （重建会把延迟线清空 ⇒ 一次听得见的回声切断）。
+                                armed_delay_params[slot] = params;
+                            } else {
+                                // 新占用该槽位：延迟线里可能还留着上一条轨的陈旧回声 ⇒
+                                // 先 `reset`（填零，零分配）再武装，否则第一块会吐出别人的尾巴。
+                                delay_pool[slot].reset();
+                                armed_delay_params[slot] = params;
+                                armed_delays[slot] = (*id, true);
+                            }
+                            *armed_delay_slots += 1;
                         }
-                        let Some(params) = insert.delay() else {
-                            continue;
-                        };
-                        let slot = *armed_delay_slots;
-                        let (existing, was_armed) = armed_delays[slot];
-                        if existing == *id && was_armed {
-                            // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
-                            // （重建会把延迟线清空 ⇒ 一次听得见的回声切断）。
-                            armed_delay_params[slot] = params;
-                        } else {
-                            // 新占用该槽位：延迟线里可能还留着上一条轨的陈旧回声 ⇒
-                            // 先 `reset`（填零，零分配）再武装，否则第一块会吐出别人的尾巴。
-                            delay_pool[slot].reset();
-                            armed_delay_params[slot] = params;
-                            armed_delays[slot] = (*id, true);
-                        }
-                        *armed_delay_slots += 1;
                     }
                 } else {
                     *insert_delay_rate_rejects = insert_delay_rate_rejects.wrapping_add(1);
@@ -8268,7 +8327,7 @@ impl EngineRuntime {
                             .lane_chains()
                             .values()
                             .flatten()
-                            .any(|group| group.insert().reverb().is_some())
+                            .any(|group| !group.insert().reverb().is_empty())
                     {
                         *insert_reverb_rate_rejects = insert_reverb_rate_rejects.wrapping_add(1);
                     }
@@ -8278,8 +8337,8 @@ impl EngineRuntime {
                             .lane_chains()
                             .values()
                             .flatten()
-                            .filter(|group| group.insert().convolution().is_some())
-                            .count() as u64;
+                            .map(|group| group.insert().convolution().len())
+                            .sum::<usize>() as u64;
                         *insert_convolution_rejects =
                             insert_convolution_rejects.wrapping_add(unarmed);
                     }
@@ -8291,8 +8350,8 @@ impl EngineRuntime {
                             .lane_chains()
                             .values()
                             .flatten()
-                            .filter(|group| group.insert().delay().is_some())
-                            .count() as u64;
+                            .map(|group| group.insert().delay().len())
+                            .sum::<usize>() as u64;
                         *insert_delay_rate_rejects =
                             insert_delay_rate_rejects.wrapping_add(unarmed);
                     }
@@ -8301,6 +8360,24 @@ impl EngineRuntime {
                             let insert = group.insert();
                             if insert.is_empty() {
                                 continue;
+                            }
+                            // T-FIX-2006378：lane 组链的统一槽每族只装一台设备；
+                            // 同一组链里同一族出现第二台及以上设备时，多出的设备不武装、
+                            // 响亮计入 `insert_lane_multi_device_drops`（⛔ 不静默）。
+                            // 轨链与离线链已逐台串联执行；lane 组链的多设备串联是
+                            // 已知局限，待后续任务补齐。
+                            for n in [
+                                insert.strip().len(),
+                                insert.reverb().len(),
+                                insert.convolution().len(),
+                                insert.sample_delay().len(),
+                                insert.saturation().len(),
+                                insert.delay().len(),
+                            ] {
+                                if n > 1 {
+                                    *insert_lane_multi_device_drops =
+                                        insert_lane_multi_device_drops.wrapping_add((n - 1) as u64);
+                                }
                             }
                             if *armed_lane_slots >= LANE_INSERT_SLOTS {
                                 // 统一槽耗尽：本组链不就位 ⇒ 整轨判定按
@@ -8313,8 +8390,8 @@ impl EngineRuntime {
                             // 身份与武装位（每槽每修订至多写一次）。
                             let same_identity = armed_lane_strips[slot].0 == *track
                                 && armed_lane_strips[slot].1 == first_key;
-                            // ① 通道条（轨链同款：同身份只换参数保状态）。
-                            match insert.strip() {
+                            // ① 通道条（轨链同款：同身份只换参数保状态；lane 只取首台，见上）。
+                            match insert.strip().first().copied() {
                                 Some(params) => match &mut armed_lane_strips[slot] {
                                     (_, _, Some(strip)) if same_identity => {
                                         strip.set_params(params);
@@ -8334,9 +8411,9 @@ impl EngineRuntime {
                                     armed_lane_strips[slot] = (*track, first_key, None);
                                 }
                             }
-                            // ② 混响级（整级守卫在上面；同身份只换参数）。
+                            // ② 混响级（整级守卫在上面；同身份只换参数；lane 只取首台，见上）。
                             if lane_reverb_rate_ok {
-                                if let Some(params) = insert.reverb() {
+                                if let Some(params) = insert.reverb().first().copied() {
                                     if same_identity && armed_lane_reverbs[slot] {
                                         lane_reverb_pool[slot].set_params(params);
                                     } else {
@@ -8353,9 +8430,9 @@ impl EngineRuntime {
                                 // 下被误用，正是守卫要防的事）。
                                 armed_lane_reverbs[slot] = false;
                             }
-                            // ③ 卷积级（IR 长度守卫 + 哈希复用，与轨链同款）。
+                            // ③ 卷积级（IR 长度守卫 + 哈希复用，与轨链同款；lane 只取首台，见上）。
                             if lane_conv_rate_ok {
-                                match insert.convolution() {
+                                match insert.convolution().first() {
                                     Some(plan)
                                         if plan.ir_frames()
                                             == crate::insert::convolution_ir_frames(
@@ -8401,8 +8478,8 @@ impl EngineRuntime {
                                 // 的理由：⛔ 不留上一修订的旧武装位）。
                                 armed_lane_convs[slot] = false;
                             }
-                            // ④ 采样延迟级（恒等不武装；超容量拒绝，轨链同款）。
-                            match insert.sample_delay() {
+                            // ④ 采样延迟级（恒等不武装；超容量拒绝，轨链同款；lane 只取首台，见上）。
+                            match insert.sample_delay().first().copied() {
                                 Some(params) if !params.is_identity() => {
                                     if params.delay_samples > *sample_delay_capacity {
                                         *insert_sample_delay_capacity_rejects =
@@ -8420,8 +8497,8 @@ impl EngineRuntime {
                                     armed_lane_sample_delays[slot] = false;
                                 }
                             }
-                            // ⑤ 磁带饱和级（同身份只换参数；采样率变了 `configure`，轨链同款）。
-                            match insert.saturation() {
+                            // ⑤ 磁带饱和级（同身份只换参数；采样率变了 `configure`，轨链同款；lane 只取首台，见上）。
+                            match insert.saturation().first().copied() {
                                 Some(params) => {
                                     if same_identity && armed_lane_tapes[slot] {
                                         if tape_rate_changed {
@@ -8438,9 +8515,9 @@ impl EngineRuntime {
                                     armed_lane_tapes[slot] = false;
                                 }
                             }
-                            // ⑥ 乒乓延迟级（整级采样率守卫在上面；同身份只换参数保状态）。
+                            // ⑥ 乒乓延迟级（整级采样率守卫在上面；同身份只换参数保状态；lane 只取首台，见上）。
                             if lane_delay_rate_ok {
-                                match insert.delay() {
+                                match insert.delay().first().copied() {
                                     Some(params) => {
                                         if same_identity && armed_lane_delays[slot] {
                                             armed_lane_delay_params[slot] = params;

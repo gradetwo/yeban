@@ -632,8 +632,9 @@ fn b5_sizes_stay_under_the_192_kib_red_line() {
     // T-FIX-2005372: EngineRuntime 现读 57_360 B = 57_312 + 48 B（输入监听片字段本体 40 B，叠加后对齐填充 +8 B，实测 +48 B；红线 204800 不变，余量 147440 B）。
     // T-FIX-2005449: EngineRuntime 现读 57_488 B = 57_360 + 128 B（交接片字段本体 136 B：交接消费端 24 + 退役生产端 24 + 暂存／待退 Option<RecordReceiver> 各 32 + 统计 24；8 B 落进既有对齐填充；字段探针实测；红线 204800 不变，余量 147312 B）。
     // T-FIX-2006223: EngineRuntime 现读 57_504 B = 57_488 + 16 B（右声道键抽头池 key_taps_r: Box<[[f32; 128]; 16]> 瘦指针 8 B ＋ 布局对齐填充 8 B，实测；堆上 8192 B 不计入值尺寸）。红线 204800 不变，余量 147296 B。
+    // T-FIX-2006378: EngineRuntime 现读 57_536 B = 57_504 + 32 B（新增 3 个响亮计数器 insert_strip_capacity_drops / insert_sample_delay_capacity_drops / insert_lane_multi_device_drops，各 u64 8 B ＝ 24 B，布局对齐填充 8 B；实测）。红线 204800 不变，余量 147264 B。
     assert_eq!(
-        runtime, 57_504,
+        runtime, 57_536,
         "**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648，`P6` 之后为 45680**：声部池、插入池、混响池、\
          卷积池、声相表、键抽头表全部改成**构造期堆分配**（`Box<[_]>`）⇒ 结构体本身\
          只剩瘦指针，「每槽一格」的表不再随容量把它撑大；分配次数与回调内零分配\
@@ -655,8 +656,9 @@ fn b5_sizes_stay_under_the_192_kib_red_line() {
         "SfzVoicePool 必须是 1712 B ＋ round-robin 的 512 B ＋ `#341` held_notes `Option<u32>` 的 8 B ＋ portamento 池级四字段 8 B ＋ 弯音旁表四数组 320 B ＋ 滤波片 filters 数组（16 × `VoiceFilter` 88 B）1408 B ＋ 包络族片 eg_states 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）512 B ＋ filters 随 `VoiceFilter` 88 → 96 B 增 128 B ＋ LFO 片 lfo_states 数组（16 槽 × 12 B 的 `LfoVoiceState`）192 B ＝ 4800 B → ⭐ 立体声样本通路片修订：filters_r 数组（16 槽 × 96 B）＋1536 B ＝ 8200 B → ⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304 ⇒ 10504 B（链上未逐项列出的后续片 1864 B 在内）** → ⭐ T-FIX-278 增益型滤波片（＋128，本判据钉值当时未跟进）＋ T-FIX-282 循环次数片（loop_wraps / pending_loop_wraps 两张表 ＋128）⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（count_plays / pending_count_plays / count_restart / pending_count_restart 四张表 ＋256）⇒ 11032 B ＋ ⭐ 释放族片（`release_occurrence` 512 B ＋ `key_on_frame` 1024 B ＋ `key_velocity` 128 B ＋ `sustained` 128 B ＋ `sample_rate`/`pedal_down` 8 B ＝ 1800 B）＋ 逐槽状态表后续增长 1400 B（filters/eg/lfo/fade/pitch_shape/note_start 各表现读合计）⇒ **17176 B**"
     );
     // T-FIX-2005367: PreparedRegion 现读 6_664 B（b33ada06c 实时弯音片：bend_up_cents/bend_down_cents 两 i32；bisect + 字段探针实测，归因见本判据注释）。
+    // T-FIX-2006378: PreparedRegion 现读 6_688 B = 6_664 + 24 B——**基线漂移，非本单改动**：干净 pack66 红对照（/home/wangda/work/yeban-t2006378-red）同读 6_688 B，本单未动 sfz_instrument.rs 及其字段类型；钉值滞后于 sfz 侧合入（region delay / fil_type / effect reverb 片）。红线 204800 不变。
     assert_eq!(
-        region, 6_664,
+        region, 6_688,
         "PreparedRegion 必须仍是 6160 B ＋ round-robin 的 8 B ＋ #331 off_time f32 的 8 B ＋ 随机轮替 lorand/hirand 两个 f32 的 8 B ＋ 键盘跟踪 amp_keytrack/amp_keycenter 两字段的 8 B ＋ 滤波片滤波六字段的 24 B ＋ 包络族片 ampeg_delay/ampeg_start 两 f32 与 fileg_eg/pitcheg_eg 两 u16 下标的 32 B ＝ 6248 B ＋ 本片 offset_random 的 u32 与 amp_random 的 f32 再 ＋8 ＝ 6256 B ＋ 声像族建模补全片 position/width 两 f32 再 ＋8（本链未逐项列出的释放掩码片 40 B 与 stage 19 片 8 B 在内）＝ 6312 B ＋ ⭐ **`ADR-0077` D5 的四路发送 `effect_sends: [f32; 4]` ＋16 B ＝ 6328 B → ⭐ T-FIX-278 增益型滤波片（＋8，本判据钉值当时未跟进）＋ T-FIX-282 循环次数片（loop_count u32 ＋ loop_crossfade_frames u32 ＋8）⇒ 6344 B ＋ ⭐ T-FIX-645 `count` 片（count: Option<u32> ＋8，含布局对齐）⇒ 6352 B ＋ ⭐ 释放族片区域字段 ＋24 B ＋ 本单前合入片累计 ＋80 B（polyphony ＋8、AMPEG_MOD_CAP 20→21 ＋72）⇒ 6456 B ＋ ⭐ 本单 T-FIX-2004937 EQ eq: [EqBand; 3] ＋168 B ⇒ **6624 B** ＋ ⭐ **实时弯音片（提交 b33ada06c，任务单 #136）＋8 B ⇒ 6632 B**：`PreparedRegion` 新增 `bend_up_cents: i32` 与 `bend_down_cents: i32`（各 4 B，8 B 对齐后 ＋8 B；bisect + 字段探针实测）"
     );
     assert!(runtime < 204_800, "EngineRuntime 必须 < 200 KiB");

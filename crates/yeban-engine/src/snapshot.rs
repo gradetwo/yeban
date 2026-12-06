@@ -559,7 +559,8 @@ impl LaneGroupParams {
         let insert = InsertParams::from_devices(&chain.devices, sample_rate, bpm);
         let key_armed = insert
             .strip()
-            .is_some_and(|params| params.compressor_enabled);
+            .iter()
+            .any(|params| params.compressor_enabled);
         Self {
             keys: chain.keys.clone(),
             insert,
@@ -1872,7 +1873,7 @@ impl EngineSnapshot {
             if *id == self.master {
                 continue;
             }
-            if insert.reverb().is_some() {
+            for _ in insert.reverb() {
                 reverb_slot += 1;
                 if reverb_slot > capacity {
                     drops.push(InsertCapacityDrop {
@@ -1884,7 +1885,7 @@ impl EngineSnapshot {
                     });
                 }
             }
-            if insert.convolution().is_some() {
+            for _ in insert.convolution() {
                 convolution_slot += 1;
                 if convolution_slot > capacity {
                     drops.push(InsertCapacityDrop {

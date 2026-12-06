@@ -214,21 +214,21 @@ pub use yeban_mix::convolution_ir_frames;
 /// 可以同时是四者或其中之一的来源。`None` 表示"本轨没有这一件" ⇒ 运行态整级跳过。
 #[derive(Clone, Debug, PartialEq)]
 pub struct InsertChain {
-    /// 通道条参数（增益 / EQ / 滤波 / 压缩）；`None` = 没有通道条来源。
+    /// 通道条参数（增益 / EQ / 滤波 / 压缩）；空 = 没有通道条来源。
     ///
     /// ⚠ 投影**如实**保留引擎给出的 `compressor_enabled`；`#303` 起运行态**照它执行**
     /// （之前是无条件关掉）。是否真的执行某一级由 [`Self::is_empty`] 与运行态共同决定。
-    strip: Option<ChannelStripParams>,
-    /// 磁带饱和参数；`None` = 本轨没有磁带饱和。
-    saturation: Option<TapeParams>,
-    /// Freeverb 参数；`None` = 本轨没有混响。
-    reverb: Option<ReverbParams>,
-    /// 卷积混响计划；`None` = 本轨没有卷积混响。
-    convolution: Option<ConvolutionPlan>,
+    strip: Vec<ChannelStripParams>,
+    /// 磁带饱和参数；空 = 本轨没有磁带饱和。
+    saturation: Vec<TapeParams>,
+    /// Freeverb 参数；空 = 本轨没有混响。
+    reverb: Vec<ReverbParams>,
+    /// 卷积混响计划；空 = 本轨没有卷积混响。
+    convolution: Vec<ConvolutionPlan>,
     /// 乒乓延迟参数（音符同步已在投影期按工程 `bpm` 换算成 `time_s`）；
-    /// `None` = 本轨没有延迟。
-    delay: Option<DelayParams>,
-    /// 采样延迟参数（手动相位对齐第一层）；`None` = 本轨没有采样延迟。
+    /// 空 = 本轨没有延迟。
+    delay: Vec<DelayParams>,
+    /// 采样延迟参数（手动相位对齐第一层）；空 = 本轨没有采样延迟。
     ///
     /// 位置是链的**最前**（通道条之前）：它只是把整段信号在时间上平移，
     /// 放在任何音色处理之前才与"对齐波峰波谷"的语义相符。`delay_samples = 0`
@@ -236,8 +236,8 @@ pub struct InsertChain {
     /// 运行态按恒等门决定建不建器件；一条非恒等采样延迟泳道经
     /// [`Self::force_sample_delay`] 强制建器件（与 `#293` 同理），
     /// 否则恒等静态链丢掉器件会让泳道"报 applied 却静默无效"。
-    sample_delay: Option<SampleDelayParams>,
-    /// 插入式限制器参数；`None` = 本轨没有限制器。
+    sample_delay: Vec<SampleDelayParams>,
+    /// 插入式限制器参数；空 = 本轨没有限制器。
     ///
     /// ⚠ 它的前瞻延迟（[`LimiterParams::latency_frames`]）**不走模型声明**：
     /// 渲染计划在离线累加处按参数推导后加进本节点的 `latency`
@@ -245,24 +245,24 @@ pub struct InsertChain {
     /// 前移一个前瞻长度。与它同族的离线推导还有磁带饱和与软削波的过采样
     /// 往返延迟（[`tape_latency_frames`] / [`clipper_latency_frames`]，
     /// 裁决见 ADR-0078）；⛔ 它**不是**本链唯一会引入延迟的器件。
-    limiter: Option<LimiterParams>,
-    /// 软削波器参数；`None` = 本轨没有削波器（C-1）。
+    limiter: Vec<LimiterParams>,
+    /// 软削波器参数；空 = 本轨没有削波器（C-1）。
     ///
     /// 链上位置在磁带饱和**之后**、限制器**之前**（母带链 Strip → Tape →
     /// Clipper → Limiter 的同一顺序）：削波降 crest，限制器只兜底真峰值。
-    clipper: Option<ClipperParams>,
-    /// 瞬态塑形参数；`None` = 本轨没有瞬态塑形（D3 接线）。
+    clipper: Vec<ClipperParams>,
+    /// 瞬态塑形参数；空 = 本轨没有瞬态塑形（D3 接线）。
     ///
     /// 链上位置在通道条**之后**、磁带**之前**（见模块头 §5）。
-    transient: Option<TransientParams>,
-    /// 比特碾碎参数；`None` = 本轨没有比特碾碎（D4 接线）。
+    transient: Vec<TransientParams>,
+    /// 比特碾碎参数；空 = 本轨没有比特碾碎（D4 接线）。
     ///
     /// 链上位置在磁带**之后**、削波器**之前**（见模块头 §5）。
-    crusher: Option<CrushParams>,
-    /// 噪声源参数；`None` = 本轨没有噪声源（D5 新器件）。
+    crusher: Vec<CrushParams>,
+    /// 噪声源参数；空 = 本轨没有噪声源（D5 新器件）。
     ///
     /// 链上位置在采样延迟**之后**、通道条**之前**（链头，见模块头 §6）。
-    noise: Option<NoiseParams>,
+    noise: Vec<NoiseParams>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
     ///
     /// `true` = 本轨有**非恒等**的 `DeviceParam` 泳道 ⇒ 即使投影结果是"全恒等"
@@ -315,17 +315,17 @@ impl InsertChain {
     #[must_use]
     pub const fn empty() -> Self {
         Self {
-            strip: None,
-            saturation: None,
-            reverb: None,
-            convolution: None,
-            delay: None,
-            sample_delay: None,
-            limiter: None,
-            clipper: None,
-            transient: None,
-            crusher: None,
-            noise: None,
+            strip: Vec::new(),
+            saturation: Vec::new(),
+            reverb: Vec::new(),
+            convolution: Vec::new(),
+            delay: Vec::new(),
+            sample_delay: Vec::new(),
+            limiter: Vec::new(),
+            clipper: Vec::new(),
+            transient: Vec::new(),
+            crusher: Vec::new(),
+            noise: Vec::new(),
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -345,7 +345,8 @@ impl InsertChain {
     /// 规则与引擎 `InsertParams::from_devices` 逐条一致：
     ///
     /// 1. 只看**非旁通**的 [`DeviceKind::InternalEffect`]；
-    /// 2. 十件各自取**第一个**含该件已识别参数名的设备（先命中者不被后来者覆盖）；
+    /// 2. 十一件各自取**全部**含该件已识别参数名的设备，按设备链顺序串联执行
+    ///    （T-FIX-2006378：旧口径"每件只取第一个"已废止——它会让后一台同族设备静默零贡献）；
     /// 3. 未出现的字段保持 `yeban-dsp` 的默认值；
     /// 4. 同名参数**后者胜**；参数名大小写不敏感；
     /// 5. 没写旋钮的级不执行（`eq_enabled` 等开关写过的优先）。
@@ -463,10 +464,10 @@ impl InsertChain {
         self.force_limiter
     }
 
-    /// 本链的插入式限制器参数（读数用）。
+    /// 本链的插入式限制器参数（读数用；按设备链顺序）。
     #[must_use]
-    pub const fn limiter(&self) -> Option<LimiterParams> {
-        self.limiter
+    pub fn limiter(&self) -> &[LimiterParams] {
+        &self.limiter
     }
 
     /// 置"强制实例化削波器"位（与 `#293` 同理）。见 [`Self::force_clipper`]。
@@ -482,10 +483,10 @@ impl InsertChain {
         self.force_clipper
     }
 
-    /// 本链的软削波器参数（读数用）。
+    /// 本链的软削波器参数（读数用；按设备链顺序）。
     #[must_use]
-    pub const fn clipper(&self) -> Option<ClipperParams> {
-        self.clipper
+    pub fn clipper(&self) -> &[ClipperParams] {
+        &self.clipper
     }
 
     /// 置"强制实例化瞬态塑形"位（与 `#293` 同理）。见 [`Self::force_transient`]。
@@ -501,10 +502,10 @@ impl InsertChain {
         self.force_transient
     }
 
-    /// 本链的瞬态塑形参数（读数用；已 sanitised）。
+    /// 本链的瞬态塑形参数（读数用；已 sanitised；按设备链顺序）。
     #[must_use]
-    pub const fn transient(&self) -> Option<TransientParams> {
-        self.transient
+    pub fn transient(&self) -> &[TransientParams] {
+        &self.transient
     }
 
     /// 置"强制实例化比特碾碎"位（与 `#293` 同理）。见 [`Self::force_crusher`]。
@@ -520,10 +521,10 @@ impl InsertChain {
         self.force_crusher
     }
 
-    /// 本链的比特碾碎参数（读数用；已 sanitised）。
+    /// 本链的比特碾碎参数（读数用；已 sanitised；按设备链顺序）。
     #[must_use]
-    pub const fn crusher(&self) -> Option<CrushParams> {
-        self.crusher
+    pub fn crusher(&self) -> &[CrushParams] {
+        &self.crusher
     }
 
     /// 置"强制实例化噪声源"位（与 `#293` 同理）。见 [`Self::force_noise`]。
@@ -539,10 +540,10 @@ impl InsertChain {
         self.force_noise
     }
 
-    /// 本链的噪声源参数（读数用；已 sanitised）。
+    /// 本链的噪声源参数（读数用；已 sanitised；按设备链顺序）。
     #[must_use]
-    pub const fn noise(&self) -> Option<NoiseParams> {
-        self.noise
+    pub fn noise(&self) -> &[NoiseParams] {
+        &self.noise
     }
 
     /// 置"强制实例化采样延迟"位（与 `#293` 同理）。见 [`Self::force_sample_delay`]。
@@ -564,17 +565,17 @@ impl InsertChain {
     /// 反过来说，`compressor_enabled: 0` 且增益/EQ/滤波全关仍是空链（逐位不退化）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.effective_strip().is_none()
-            && self.saturation.is_none()
-            && self.reverb.is_none()
-            && self.convolution.is_none()
-            && self.delay.is_none()
-            && self.sample_delay.is_none()
-            && self.limiter.is_none()
-            && self.clipper.is_none()
-            && self.transient.is_none()
-            && self.crusher.is_none()
-            && self.noise.is_none()
+        self.effective_strip().is_empty()
+            && self.saturation.is_empty()
+            && self.reverb.is_empty()
+            && self.convolution.is_empty()
+            && self.delay.is_empty()
+            && self.sample_delay.is_empty()
+            && self.limiter.is_empty()
+            && self.clipper.is_empty()
+            && self.transient.is_empty()
+            && self.crusher.is_empty()
+            && self.noise.is_empty()
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。
@@ -591,16 +592,17 @@ impl InsertChain {
     #[must_use]
     pub fn compresses_statically(&self) -> bool {
         self.effective_strip()
-            .is_some_and(|params| params.compressor_enabled)
+            .iter()
+            .any(|params| params.compressor_enabled)
     }
 
-    /// 投影出来的通道条参数（判据用：把"将要交给器件的那个数"变成可读的）。
+    /// 投影出来的通道条参数（判据用：把"将要交给器件的那个数"变成可读的；按设备链顺序）。
     ///
     /// ⚠ 这里保留投影的**原样**（包括 `compressor_enabled`）；`#303` 起运行态照它执行
     /// （之前是无条件关掉）。
     #[must_use]
-    pub const fn strip(&self) -> Option<ChannelStripParams> {
-        self.strip
+    pub fn strip(&self) -> &[ChannelStripParams] {
+        &self.strip
     }
 
     /// 实际会交给运行态的通道条参数：`compressor_enabled` **照投影执行**，
@@ -620,16 +622,27 @@ impl InsertChain {
     /// 例外：[`Self::force_strip`] 为真时**恒返回 `Some`** —— 那是"有设备参数泳道要改
     /// 这台器件"的编译期声明（任务单 `#266`），此时"全恒等参数"不是"没有器件"，
     /// 而是"器件此刻是恒等、等泳道来改它"。
-    fn effective_strip(&self) -> Option<ChannelStripParams> {
-        let params = match self.strip {
-            Some(params) => params,
-            None if self.force_strip => forced_identity_strip(),
-            None => return None,
-        };
-        if self.force_strip {
-            return Some(params);
+    /// 实际会交给运行态的通道条参数**列表**（按设备链顺序；已滤掉全恒等者）。
+    ///
+    /// `force_strip` 为真且投影为空时返回一台恒等器件（见 [`Self::effective_strip`] 的
+    /// 单台版说明）；否则只保留非恒等者 —— 一台全恒等通道条不建级（逐位不退化）。
+    fn effective_strip(&self) -> Vec<ChannelStripParams> {
+        if self.force_strip && self.strip.is_empty() {
+            return vec![forced_identity_strip()];
         }
-        Some(params).filter(|params| !Self::strip_is_transparent(params))
+        let mut out: Vec<ChannelStripParams> = self
+            .strip
+            .iter()
+            .copied()
+            .filter(|params| !Self::strip_is_transparent(params))
+            .collect();
+        if self.force_strip && out.is_empty() {
+            // 全部恒等但有泳道要改 ⇒ 仍需一台器件当落点（取首台原样，不过滤）。
+            if let Some(first) = self.strip.first().copied() {
+                out.push(first);
+            }
+        }
+        out
     }
 
     /// 一台通道条**是否完全透明**（＝跑与不跑逐位相同 ⇒ 可以不建级）。
@@ -651,43 +664,43 @@ impl InsertChain {
             && params.ms_mid_gain_db == 0.0
     }
 
-    /// 投影出来的 EQ 参数（判据用；EQ 级未启用时为 `None`）。
+    /// 投影出来的 EQ 参数（判据用；取首台启用了 EQ 级的通道条；都没有时为 `None`）。
     #[must_use]
-    pub const fn eq(&self) -> Option<EqParams> {
-        match self.strip {
-            Some(params) if params.eq_enabled => Some(params.eq),
-            _ => None,
-        }
+    pub fn eq(&self) -> Option<EqParams> {
+        self.strip
+            .iter()
+            .find(|params| params.eq_enabled)
+            .map(|params| params.eq)
     }
 
-    /// 投影出来的磁带饱和参数（判据用；未 sanitised，器件 `set_params` 再钳制）。
+    /// 投影出来的磁带饱和参数（判据用；未 sanitised，器件 `set_params` 再钳制；按设备链顺序）。
     #[must_use]
-    pub const fn saturation(&self) -> Option<TapeParams> {
-        self.saturation
+    pub fn saturation(&self) -> &[TapeParams] {
+        &self.saturation
     }
 
-    /// 投影出来的混响参数（判据用）。
+    /// 投影出来的混响参数（判据用；按设备链顺序）。
     #[must_use]
-    pub const fn reverb(&self) -> Option<ReverbParams> {
-        self.reverb
+    pub fn reverb(&self) -> &[ReverbParams] {
+        &self.reverb
     }
 
-    /// 投影出来的卷积计划（判据用）。
+    /// 投影出来的卷积计划（判据用；按设备链顺序）。
     #[must_use]
-    pub const fn convolution(&self) -> Option<&ConvolutionPlan> {
-        self.convolution.as_ref()
+    pub fn convolution(&self) -> &[ConvolutionPlan] {
+        &self.convolution
     }
 
-    /// 投影出来的延迟参数（判据用；音符同步已按工程 `bpm` 换算）。
+    /// 投影出来的延迟参数（判据用；音符同步已按工程 `bpm` 换算；按设备链顺序）。
     #[must_use]
-    pub const fn delay(&self) -> Option<DelayParams> {
-        self.delay
+    pub fn delay(&self) -> &[DelayParams] {
+        &self.delay
     }
 
-    /// 投影出来的采样延迟参数（判据用；手动相位对齐第一层）。
+    /// 投影出来的采样延迟参数（判据用；手动相位对齐第一层；按设备链顺序）。
     #[must_use]
-    pub const fn sample_delay(&self) -> Option<SampleDelayParams> {
-        self.sample_delay
+    pub fn sample_delay(&self) -> &[SampleDelayParams] {
+        &self.sample_delay
     }
 }
 
@@ -1165,17 +1178,23 @@ pub fn limiter_source_params(track: &TrackV3) -> Option<LimiterParams> {
     limiter_of(&track.devices[slot])
 }
 
-/// 本轨限制器引入的**上报延迟**（帧）。
+/// 本轨限制器引入的**上报延迟**（帧）——**全部**限制器设备的前瞻之和。
 ///
 /// 渲染计划（[`crate::render::track_latencies`]）要用它，才能让 PDC 把这一轨的
-/// 前瞻延迟补回去。`None` = 本轨没有限制器 ⇒ 0 帧。
+/// 前瞻延迟补回去。没有限制器 ⇒ 0 帧。
 ///
-/// ⚠ 判决点**只有** [`limiter_source_slot`] 一处：与"器件真的会被建出来"同一条规则。
-/// 拿整条设备链里任意一台 limiter 设备的 `lookahead` 当延迟，会在"来源设备被旁通、
-/// 后面还有一台"的情形下多报。
+/// T-FIX-2006378：多台限制器逐台串联执行，每台的前瞻都要补 ⇒ 求和（旧口径只读
+/// 首台来源设备，会让第二台起的前瞻漏报）。旁通设备不计入（`limiter_of` 只看
+/// 非旁通设备，与"器件真的会被建出来"同一条规则）。
 #[must_use]
 pub fn limiter_latency_frames(track: &TrackV3) -> u32 {
-    limiter_source_params(track).map_or(0, LimiterParams::latency_frames)
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .filter_map(limiter_of)
+        .map(LimiterParams::latency_frames)
+        .fold(0u32, u32::saturating_add)
 }
 
 /// 本轨磁带饱和引入的**离线推导延迟**（帧）[ADR-0078]。
@@ -1198,17 +1217,25 @@ pub fn limiter_latency_frames(track: &TrackV3) -> u32 {
 /// 静态读数内 —— 与 [`limiter_latency_frames`] 只读静态参数同一条边界。
 #[must_use]
 pub fn tape_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
-    let Some(params) = saturation_source_params(track) else {
-        return 0;
-    };
-    let mut state = TapeSaturation::new();
-    state.configure(sample_rate as f32);
-    state.set_params(params);
-    if !state.is_active() {
-        return 0;
+    // T-FIX-2006378：多台磁带逐台串联执行，每台武装的过采样往返都要补 ⇒ 求和
+    // （旧口径只读首台来源设备）。不武装的设备不建级 ⇒ 不计入。
+    let mut total = 0u32;
+    for params in track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .filter_map(tape_of)
+    {
+        let mut state = TapeSaturation::new();
+        state.configure(sample_rate as f32);
+        state.set_params(params);
+        if !state.is_active() {
+            continue;
+        }
+        let frames = state.latency_samples() + state.modulation_latency_samples();
+        total = total.saturating_add(u32::try_from(frames).unwrap_or(u32::MAX));
     }
-    let frames = state.latency_samples() + state.modulation_latency_samples();
-    u32::try_from(frames).unwrap_or(u32::MAX)
+    total
 }
 
 /// 本轨软削波引入的**离线推导延迟**（帧）[ADR-0078]。
@@ -1226,11 +1253,8 @@ pub fn tape_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
 /// 实测（48 kHz，冲激响应质心）：1 倍 = 0、2 倍 = 31.000、4 倍 = 46.500、
 /// 8 倍 = 54.25。PDC 表是整帧 ⇒ 就近取整（半值向上）：31 / 47 / 54；
 /// 4 倍档残余的半帧在帧网格之下，不可再补。
-#[must_use]
-pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
-    let Some(params) = clipper_source_params(track) else {
-        return 0;
-    };
+/// 单台削波器的过采样往返延迟（帧；恒等或 0 级 ⇒ 0）。
+fn clipper_latency_frames_for(params: ClipperParams) -> u32 {
     let params = params.sanitised();
     if params.is_identity() {
         return 0;
@@ -1243,6 +1267,24 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
     let denom = 1u32 << stages;
     let numerator = 2 * OS_LATENCY as u32 * (denom - 1);
     (numerator + denom / 2) / denom
+}
+
+/// 本轨软削波引入的**离线推导延迟**（帧）——**全部**削波设备的过采样往返之和。
+///
+/// 与 tape_latency_frames 同一裁决：过采样往返延迟只在离线累加处推导，
+/// ⛔ 不写模型声明。T-FIX-2006378：多台削波逐台串联执行，每台的往返都要补 ⇒
+/// 求和（旧口径只读首台来源设备）。恒等参数不建级 ⇒ 不计入。
+#[must_use]
+pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
+    // T-FIX-2006378：多台削波逐台串联执行，每台的过采样往返都要补 ⇒ 求和
+    // （旧口径只读首台来源设备）。恒等参数不建级 ⇒ 不计入。
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .filter_map(clipper_of)
+        .map(clipper_latency_frames_for)
+        .fold(0u32, u32::saturating_add)
 }
 
 /// 单台设备 → 削波器参数（`None` = 一个已识别的削波器名字都没有）。
@@ -1571,46 +1613,46 @@ pub fn sample_delay_source_params(track: &TrackV3) -> Option<SampleDelayParams> 
 /// 因此 [`Self::reset`] 必须在每次 `execute` 开始时调用（复位契约）。
 pub(crate) struct InsertRuntime {
     /// 通道条状态（输入增益 → EQ → 低通 → **动态** → 输出增益；动态级自 `#303` 起执行）。
-    strip: Option<ChannelStrip>,
+    strip: Vec<ChannelStrip>,
     /// 磁带饱和状态；`None` = 不动（`drive = 0` 或 `mix = 0` 或没有）。
-    saturation: Option<TapeSaturation>,
+    saturation: Vec<TapeSaturation>,
     /// Freeverb 状态；`None` = 不动（`mix = 0` 或没有）。
-    reverb: Option<Reverb>,
+    reverb: Vec<Reverb>,
     /// 卷积混响状态；`None` = 不动（`wet = 0` 或没有）。
-    convolution: Option<ConvolutionReverb>,
+    convolution: Vec<ConvolutionReverb>,
     /// 乒乓延迟状态；`None` = 不动（静态 `delay_mix` 钳制后为 0 且未强制）。
-    delay: Option<Delay>,
+    delay: Vec<Delay>,
     /// 延迟当前参数（块边界自动化改这一份；`process` 按钳制后 `mix` 门控，
     /// 见 [`Self::process`] 的 `-0.0` 注记）。
-    delay_params: DelayParams,
+    delay_params: Vec<DelayParams>,
     /// 采样延迟状态（手动相位对齐第一层）；`None` = 不动（恒等参数）。
     ///
     /// 位置是链的**最前**（通道条之前）：`process` / `process_with_key` 都在
     /// 去交错之后、通道条之前先过它。
-    sample_delay: Option<SampleDelay>,
+    sample_delay: Vec<SampleDelay>,
     /// 采样延迟当前参数（块边界自动化改这一份；`process` 每块读它）。
-    sample_delay_params: SampleDelayParams,
+    sample_delay_params: Vec<SampleDelayParams>,
     /// 插入式限制器状态；`None` = 本轨没有限制器。
-    limiter: Option<InsertLimiter>,
+    limiter: Vec<InsertLimiter>,
     /// 限制器当前参数（块边界自动化改这一份，再 `configure` 成器件配置）。
-    limiter_params: LimiterParams,
+    limiter_params: Vec<LimiterParams>,
     /// 软削波器状态；`None` = 不动（`clipper_mix` 钳制后为 0 且未强制）。
-    clipper: Option<Clipper>,
+    clipper: Vec<Clipper>,
     /// 削波器当前参数（块边界自动化改这一份，再 `set_params`）。
-    clipper_params: ClipperParams,
+    clipper_params: Vec<ClipperParams>,
     /// 瞬态塑形状态；`None` = 不动（参数恒等且未强制，或本轨没有塑形）。
-    transient: Option<TransientShaper>,
+    transient: Vec<TransientShaper>,
     /// 瞬态塑形当前参数（块边界自动化改这一份；器件按块读它）。
-    transient_params: TransientParams,
+    transient_params: Vec<TransientParams>,
     /// 比特碾碎状态；`None` = 本轨没有碾碎。
-    crusher: Option<BitCrusher>,
+    crusher: Vec<BitCrusher>,
     /// 比特碾碎当前参数（块边界自动化改这一份；器件按块读它）。
-    crusher_params: CrushParams,
+    crusher_params: Vec<CrushParams>,
     /// 噪声源状态；`None` = 不动（参数恒等且未强制，或本轨没有噪声源）。
-    noise: Option<NoiseSource>,
+    noise: Vec<NoiseSource>,
     /// 噪声源当前参数（块边界自动化改这一份；器件按块读它，种子变化
     /// 在块头重播种）。
-    noise_params: NoiseParams,
+    noise_params: Vec<NoiseParams>,
     /// 采样率：只为把限制器的 dB/ms 参数换算成器件域（构造期一次，之后复用）。
     sample_rate: f32,
     /// 左声道去交错缓冲。
@@ -1648,7 +1690,7 @@ pub(crate) struct StripMeter {
 impl InsertRuntime {
     /// 通道条的动态级读数；`None` = 本题没有通道条运行态。
     pub(crate) fn strip_meter(&self) -> Option<StripMeter> {
-        let strip = self.strip.as_ref()?;
+        let strip = self.strip.first()?;
         Some(StripMeter {
             strip_frames: strip.processed_frames(),
             gain_reductions: strip.gain_reduction_count(),
@@ -1663,123 +1705,193 @@ impl InsertRuntime {
     /// **只在控制路径调用**（允许分配：卷积核与混响延迟线在这里建起来）。
     pub(crate) fn new(chain: &InsertChain, sample_rate: u32, block_size: usize) -> Self {
         let sample_rate_f32 = sample_rate as f32;
+        // T-FIX-2006378：每族按设备链顺序建**全部**器件（旧口径只取第一台已废止）。
+        // 带 `*_params` 的族（延迟 / 采样延迟 / 限制器 / 削波 / 瞬态 / 碾碎 / 噪声）
+        // 状态与参数**同进同出**（只建出状态才推参数），长度恒相等；自动化仍只改
+        // 实例 0（见 `apply_device_params`）。
         let strip = chain
             .effective_strip()
-            .map(|params| ChannelStrip::new(params, sample_rate_f32));
-        let saturation = chain.saturation.and_then(|params| {
-            let mut state = TapeSaturation::new();
-            state.configure(sample_rate_f32);
-            state.set_params(params);
-            // ⭐ `ADR-0062`：与 Freeverb 同一条缝（静态 `tape_mix: 0`）。
-            if state.is_active() || chain.is_forced_saturation() {
-                Some(state)
-            } else {
-                None
-            }
-        });
-        let reverb = chain.reverb.and_then(|params| {
-            let mut state = Reverb::new();
-            state.set_sample_rate(sample_rate_f32);
-            state.set_params(params);
-            // ⭐ `#293`：静态 `reverb_wet: 0` 时器件 `is_active()` 为假，但一条
-            // 非恒等泳道会在块边界把它拉起来 ⇒ 强制位为真时必须保留这个实例，
-            // 否则“报 applied、却静默无效”。
-            if state.is_active() || chain.is_forced_reverb() {
-                Some(state)
-            } else {
-                None
-            }
-        });
-        let convolution = chain.convolution.as_ref().and_then(|plan| {
-            let mut state = ConvolutionReverb::new();
-            state.set_sample_rate(sample_rate_f32);
-            let ir = plan.ir();
-            let silence = vec![0.0f32; ir.len()];
-            // 立体声开：四通路喂（左 IR，零，零，右 IR）；关：双单声道（与修前逐位相同）。
-            let frames = match plan.ir_r() {
-                Some(right) => state.set_impulse_response(ir, &silence, &silence, right),
-                None => state.set_impulse_response(ir, &silence, &silence, ir),
-            };
-            if frames == 0 {
-                return None;
-            }
-            state.set_params(plan.params());
-            // ⭐ `#293`：与 Freeverb 同一条缝（静态 `conv_wet: 0`）。
-            if state.is_active() || chain.is_forced_convolution() {
-                Some(state)
-            } else {
-                None
-            }
-        });
+            .into_iter()
+            .map(|params| ChannelStrip::new(params, sample_rate_f32))
+            .collect::<Vec<_>>();
+        let saturation = chain
+            .saturation
+            .iter()
+            .filter_map(|&params| {
+                let mut state = TapeSaturation::new();
+                state.configure(sample_rate_f32);
+                state.set_params(params);
+                // ⭐ `ADR-0062`：与 Freeverb 同一条缝（静态 `tape_mix: 0`）。
+                if state.is_active() || chain.is_forced_saturation() {
+                    Some(state)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        let reverb = chain
+            .reverb
+            .iter()
+            .filter_map(|&params| {
+                let mut state = Reverb::new();
+                state.set_sample_rate(sample_rate_f32);
+                state.set_params(params);
+                // ⭐ `#293`：静态 `reverb_wet: 0` 时器件 `is_active()` 为假，但一条
+                // 非恒等泳道会在块边界把它拉起来 ⇒ 强制位为真时必须保留这个实例，
+                // 否则“报 applied、却静默无效”。
+                if state.is_active() || chain.is_forced_reverb() {
+                    Some(state)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        let convolution = chain
+            .convolution
+            .iter()
+            .filter_map(|plan| {
+                let mut state = ConvolutionReverb::new();
+                state.set_sample_rate(sample_rate_f32);
+                let ir = plan.ir();
+                let silence = vec![0.0f32; ir.len()];
+                // 立体声开：四通路喂（左 IR，零，零，右 IR）；关：双单声道（与修前逐位相同）。
+                let frames = match plan.ir_r() {
+                    Some(right) => state.set_impulse_response(ir, &silence, &silence, right),
+                    None => state.set_impulse_response(ir, &silence, &silence, ir),
+                };
+                if frames == 0 {
+                    return None;
+                }
+                state.set_params(plan.params());
+                // ⭐ `#293`：与 Freeverb 同一条缝（静态 `conv_wet: 0`）。
+                if state.is_active() || chain.is_forced_convolution() {
+                    Some(state)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
         // 乒乓延迟：建级门是钳制后 `mix != 0`（与 `#293` 同一条缝：静态
         // `delay_mix: 0` 时不建器件，强制位为真时保留实例供块边界拉起）。
         // 门用钳制值（非有限 ⇒ 0 ⇒ 不建），不用原始值：`NaN != 0.0` 为真，
         // 拿原始值当门会把一台恒 0 的器件建出来。
-        let delay_params = chain.delay.unwrap_or_default();
-        let delay = chain.delay.and_then(|_| {
+        let mut delay = Vec::new();
+        let mut delay_params = Vec::new();
+        let delay_source: Vec<DelayParams> = if chain.delay.is_empty() && chain.is_forced_delay() {
+            vec![DelayParams::default()]
+        } else {
+            chain.delay.clone()
+        };
+        for params in delay_source {
             let mut state = Delay::new();
             state.configure(sample_rate_f32);
-            if DelayField::Mix.sanitise(delay_params.mix) != 0.0 || chain.is_forced_delay() {
-                Some(state)
-            } else {
-                None
+            if DelayField::Mix.sanitise(params.mix) != 0.0 || chain.is_forced_delay() {
+                delay.push(state);
+                delay_params.push(params);
             }
-        });
-        let limiter_params = chain.limiter.unwrap_or_default();
-        let limiter = chain
-            .limiter
-            .map(|params| InsertLimiter::with_config(params.config(sample_rate_f32)));
+        }
+        let mut limiter = Vec::new();
+        let mut limiter_params = Vec::new();
+        let limiter_source: Vec<LimiterParams> =
+            if chain.limiter.is_empty() && chain.is_forced_limiter() {
+                vec![LimiterParams::default()]
+            } else {
+                chain.limiter.clone()
+            };
+        for params in limiter_source {
+            limiter.push(InsertLimiter::with_config(params.config(sample_rate_f32)));
+            limiter_params.push(params);
+        }
         // 采样延迟：建级门是**非恒等**（零延迟且不反转 ⇒ 直通，不建器件）。
         // 强制位为真时保留实例供块边界拉起（与瞬态/噪声同理）：延迟线容量在
         // 构造期按满上限配好，迟建会让拉起前的块少算延迟。
         // 容量 = 满上限（离线侧不省缓冲：块与块之间没有武装期重建，`configure`
         // 一次建满 `MAX + 1` 帧；`process` 按参数钳制到 `容量 − 1`）。
-        let clipper_params = chain.clipper.unwrap_or_default();
-        let clipper = chain.clipper.and_then(|params| {
+        let mut clipper = Vec::new();
+        let mut clipper_params = Vec::new();
+        let clipper_source: Vec<ClipperParams> =
+            if chain.clipper.is_empty() && chain.is_forced_clipper() {
+                vec![ClipperParams::default()]
+            } else {
+                chain.clipper.clone()
+            };
+        for params in clipper_source {
             let mut state = Clipper::new();
             state.configure(sample_rate_f32);
             state.set_params(params);
             if state.is_active() || chain.is_forced_clipper() {
-                Some(state)
-            } else {
-                None
+                clipper.push(state);
+                clipper_params.push(params);
             }
-        });
-        let sample_delay_params = chain.sample_delay.unwrap_or_default();
-        let sample_delay = chain.sample_delay.and_then(|_| {
-            if sample_delay_params.is_identity() && !chain.is_forced_sample_delay() {
-                return None;
+        }
+        let mut sample_delay = Vec::new();
+        let mut sample_delay_params = Vec::new();
+        let sample_delay_source: Vec<SampleDelayParams> =
+            if chain.sample_delay.is_empty() && chain.is_forced_sample_delay() {
+                vec![SampleDelayParams::default()]
+            } else {
+                chain.sample_delay.clone()
+            };
+        for params in sample_delay_source {
+            if params.is_identity() && !chain.is_forced_sample_delay() {
+                continue;
             }
             let mut state = SampleDelay::new();
             state.configure(sample_rate_f32);
-            state.set_params(sample_delay_params);
-            Some(state)
-        });
+            state.set_params(params);
+            sample_delay.push(state);
+            sample_delay_params.push(params);
+        }
         // 瞬态塑形：建级门是**非恒等**（两量皆 0 是逐位恒等 ⇒ 整级跳过、
         // 状态不推进，与恒等同解）；强制位为真时保留实例供块边界拉起，
         // 且包络状态从第一块起推进（迟建会让拉起后的塑形量不对）。
-        let transient_params = chain.transient.unwrap_or_default();
-        let transient = chain.transient.and_then(|_| {
-            if transient_params.is_identity() && !chain.is_forced_transient() {
-                return None;
+        let mut transient = Vec::new();
+        let mut transient_params = Vec::new();
+        let transient_source: Vec<TransientParams> =
+            if chain.transient.is_empty() && chain.is_forced_transient() {
+                vec![TransientParams::default()]
+            } else {
+                chain.transient.clone()
+            };
+        for params in transient_source {
+            if params.is_identity() && !chain.is_forced_transient() {
+                continue;
             }
-            Some(TransientShaper::new())
-        });
+            transient.push(TransientShaper::new());
+            transient_params.push(params);
+        }
         // 比特碾碎：缺省参数不是逐位恒等（16 bit 量化真实改低位）⇒
         // 没有恒等门，投影为 `Some` 即建（与限制器同款）。
-        let crusher_params = chain.crusher.unwrap_or_default();
-        let crusher = chain.crusher.map(|_| BitCrusher::new());
+        let mut crusher = Vec::new();
+        let mut crusher_params = Vec::new();
+        let crusher_source: Vec<CrushParams> =
+            if chain.crusher.is_empty() && chain.is_forced_crusher() {
+                vec![CrushParams::default()]
+            } else {
+                chain.crusher.clone()
+            };
+        for params in crusher_source {
+            crusher.push(BitCrusher::new());
+            crusher_params.push(params);
+        }
         // 噪声源：建级门是**非恒等**（底噪关且爆裂声关是逐位恒等 ⇒ 整级
         // 跳过、随机流不推进，与恒等同解）；强制位为真时保留实例供块边界
         // 拉起，且随机流从第一块起按种子推进（迟建会让拉起后的排布与
         // 从头建器件的渲染不一致）。实例按投影种子构造。
-        let noise_params = chain.noise.unwrap_or_default();
-        let noise = chain.noise.and_then(|_| {
-            if noise_params.is_identity() && !chain.is_forced_noise() {
-                return None;
+        let mut noise = Vec::new();
+        let mut noise_params = Vec::new();
+        let noise_source: Vec<NoiseParams> = if chain.noise.is_empty() && chain.is_forced_noise() {
+            vec![NoiseParams::default()]
+        } else {
+            chain.noise.clone()
+        };
+        for params in noise_source {
+            if params.is_identity() && !chain.is_forced_noise() {
+                continue;
             }
-            Some(NoiseSource::new(noise_params))
-        });
+            noise.push(NoiseSource::new(params));
+            noise_params.push(params);
+        }
         Self {
             strip,
             saturation,
@@ -1811,37 +1923,37 @@ impl InsertRuntime {
 
     /// 复位全部器件的时间状态（下一次 `execute` 与"刚编译"逐位等价）。
     pub(crate) fn reset(&mut self) {
-        if let Some(strip) = &mut self.strip {
+        for strip in &mut self.strip {
             strip.reset();
         }
-        if let Some(saturation) = &mut self.saturation {
+        for saturation in &mut self.saturation {
             saturation.reset();
         }
-        if let Some(reverb) = &mut self.reverb {
+        for reverb in &mut self.reverb {
             reverb.reset();
         }
-        if let Some(convolution) = &mut self.convolution {
+        for convolution in &mut self.convolution {
             convolution.reset();
         }
-        if let Some(delay) = &mut self.delay {
+        for delay in &mut self.delay {
             delay.reset();
         }
-        if let Some(sample_delay) = &mut self.sample_delay {
+        for sample_delay in &mut self.sample_delay {
             sample_delay.reset();
         }
-        if let Some(limiter) = &mut self.limiter {
+        for limiter in &mut self.limiter {
             limiter.reset();
         }
-        if let Some(clipper) = &mut self.clipper {
+        for clipper in &mut self.clipper {
             clipper.reset();
         }
-        if let Some(transient) = &mut self.transient {
+        for transient in &mut self.transient {
             transient.reset();
         }
-        if let Some(crusher) = &mut self.crusher {
+        for crusher in &mut self.crusher {
             crusher.reset();
         }
-        if let Some(noise) = &mut self.noise {
+        for noise in &mut self.noise {
             noise.reset();
         }
     }
@@ -1863,28 +1975,29 @@ impl InsertRuntime {
     pub(crate) fn apply_device_params(&mut self, field: DeviceParamField, value: f32) {
         match field {
             DeviceParamField::Strip(field) => {
-                if let Some(strip) = &mut self.strip {
+                // T-FIX-2006378：自动化仍只落实例 0（首台设备；`strip_source_index` 同口径）。
+                if let Some(strip) = self.strip.first_mut() {
                     let mut params = strip.params();
                     field.store(&mut params, value);
                     strip.set_params(params);
                 }
             }
             DeviceParamField::Tape(field) => {
-                if let Some(saturation) = &mut self.saturation {
+                if let Some(saturation) = self.saturation.first_mut() {
                     let mut params = saturation.params();
                     field.store(&mut params, value);
                     saturation.set_params(params);
                 }
             }
             DeviceParamField::Reverb(field) => {
-                if let Some(reverb) = &mut self.reverb {
+                if let Some(reverb) = self.reverb.first_mut() {
                     let mut params = reverb.params();
                     field.store(&mut params, value);
                     reverb.set_params(params);
                 }
             }
             DeviceParamField::Convolution(field) => {
-                if let Some(convolution) = &mut self.convolution {
+                if let Some(convolution) = self.convolution.first_mut() {
                     let mut params = convolution.params();
                     field.store(&mut params, value);
                     convolution.set_params(params);
@@ -1894,60 +2007,62 @@ impl InsertRuntime {
             // `configure` 不清状态（增益不会被块边界拉回 1.0），因此没有复位爆音。
             // ⚠ 前瞻若在块边界被改，真实延迟变了而上报值没变 —— 见 `LimiterField` 的文档。
             DeviceParamField::Limiter(field) => {
-                if self.limiter.is_some() {
-                    field.store(&mut self.limiter_params, value);
-                    let config = self.limiter_params.config(self.sample_rate);
-                    if let Some(limiter) = &mut self.limiter {
-                        limiter.configure(config);
-                    }
+                if let (Some(params), Some(limiter)) =
+                    (self.limiter_params.first_mut(), self.limiter.first_mut())
+                {
+                    field.store(params, value);
+                    let config = params.config(self.sample_rate);
+                    limiter.configure(config);
                 }
             }
             // 削波器：五字段落进参数结构，再 `set_params`（不清状态）。
             DeviceParamField::Clipper(field) => {
-                if let Some(clipper) = &mut self.clipper {
-                    field.store(&mut self.clipper_params, value);
-                    clipper.set_params(self.clipper_params);
+                if let (Some(params), Some(clipper)) =
+                    (self.clipper_params.first_mut(), self.clipper.first_mut())
+                {
+                    field.store(params, value);
+                    clipper.set_params(*params);
                 }
             }
             // 瞬态塑形 / 比特碾碎：器件不持有参数（按块读运行态这一份），
             // 块边界只改参数结构，`process` 下一块自然读到（与延迟同款）。
             DeviceParamField::Transient(field) => {
-                if self.transient.is_some() {
-                    field.store(&mut self.transient_params, value);
+                if let Some(params) = self.transient_params.first_mut() {
+                    field.store(params, value);
                 }
             }
             DeviceParamField::Crusher(field) => {
-                if self.crusher.is_some() {
-                    field.store(&mut self.crusher_params, value);
+                if let Some(params) = self.crusher_params.first_mut() {
+                    field.store(params, value);
                 }
             }
             // 噪声源：与瞬态/碾碎同款（器件按块读运行态这一份）；种子
             // 字段的变化由器件在下一块块头重播种（`process_in_place`
             // 的种子口径），不在这里动状态。
             DeviceParamField::Noise(field) => {
-                if self.noise.is_some() {
-                    field.store(&mut self.noise_params, value);
+                if let Some(params) = self.noise_params.first_mut() {
+                    field.store(params, value);
                 }
             }
             // 采样延迟：与瞬态/碾碎/噪声同款（器件按块读运行态这一份）。
             // `SampleDelay::process` 每块按参数读延迟线（容量构造期已按
             // 满上限配好），块边界改参数不需要重建器件。
             DeviceParamField::SampleDelay(field) => {
-                if self.sample_delay.is_some() {
-                    field.store(&mut self.sample_delay_params, value);
+                if let Some(params) = self.sample_delay_params.first_mut() {
+                    field.store(params, value);
                 }
             }
             // 延迟的 5 个器件字段直接写进运行参数（`Delay::process` 每块读它）；
             // 同步四字段是**投影期输入**，块边界没有 `bpm` 可重算 ⇒ 这里不改
             // `time_s`（同步泳道仍报 applied、仍强制建器件，见 ADR-0061）。
             DeviceParamField::Delay(field) => {
-                if self.delay.is_some() {
+                if let Some(params) = self.delay_params.first_mut() {
                     match field {
-                        DelayField::TimeS => self.delay_params.time_s = value,
-                        DelayField::Feedback => self.delay_params.feedback = value,
-                        DelayField::Mix => self.delay_params.mix = value,
-                        DelayField::Damp => self.delay_params.damp = value,
-                        DelayField::PingPong => self.delay_params.ping_pong = value != 0.0,
+                        DelayField::TimeS => params.time_s = value,
+                        DelayField::Feedback => params.feedback = value,
+                        DelayField::Mix => params.mix = value,
+                        DelayField::Damp => params.damp = value,
+                        DelayField::PingPong => params.ping_pong = value != 0.0,
                         DelayField::SyncEnabled
                         | DelayField::SyncNum
                         | DelayField::SyncDen
@@ -2002,37 +2117,33 @@ impl InsertRuntime {
         }
         // ⓪ 采样延迟是链的**最前**一级（通道条之前）：纯时间平移，放在任何
         // 音色处理之前才与"对齐波峰波谷"的语义相符。
-        if let Some(sample_delay) = sample_delay {
-            sample_delay.process(
-                *sample_delay_params,
-                &mut left[..frames],
-                &mut right[..frames],
-            );
+        for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
+            sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
         }
         // 噪声源在采样延迟之后、通道条之前（模块头 §6）：链头加性源，
         // 底噪与爆裂声与节目一起被后续全部级处理。
-        if let Some(noise) = noise {
+        for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
             noise.process_in_place(
                 &mut left[..frames],
                 &mut right[..frames],
-                *noise_params,
+                *params,
                 *sample_rate,
             );
         }
-        if let Some(strip) = strip {
+        for strip in strip {
             strip.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
         // 瞬态塑形在通道条之后、磁带之前（模块头 §5）：包络跟随器看磁带
         // 柔化前的信号。
-        if let Some(transient) = transient {
+        for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
             transient.process_in_place(
                 &mut left[..frames],
                 &mut right[..frames],
-                *transient_params,
+                *params,
                 *sample_rate,
             );
         }
-        if let Some(saturation) = saturation {
+        for saturation in saturation {
             saturation.process(
                 &mut left[..frames],
                 &mut right[..frames],
@@ -2042,22 +2153,22 @@ impl InsertRuntime {
         }
         // 比特碾碎在磁带之后、削波器之前（模块头 §5）：介质退化级，
         // 削波与限制器仍在其后兜底峰值。
-        if let Some(crusher) = crusher {
+        for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
             crusher.process_in_place(
                 &mut left[..frames],
                 &mut right[..frames],
-                *crusher_params,
+                *params,
                 *sample_rate,
             );
         }
         // 削波器在磁带之后、限制器之前（C-1 母带链序）：先削 crest，限制器兜底。
-        if let Some(clipper) = clipper {
+        for clipper in clipper {
             clipper.process(&mut left[..frames], &mut right[..frames]);
         }
-        if let Some(reverb) = reverb {
+        for reverb in reverb {
             reverb.process(&mut left[..frames], &mut right[..frames]);
         }
-        if let Some(convolution) = convolution {
+        for convolution in convolution {
             for frame in 0..frames {
                 buffer[2 * frame] = left[frame];
                 buffer[2 * frame + 1] = right[frame];
@@ -2068,14 +2179,14 @@ impl InsertRuntime {
                 right[frame] = buffer[2 * frame + 1];
             }
         }
-        if let Some(delay) = delay
-            && DelayField::Mix.sanitise(delay_params.mix) != 0.0
-        {
-            delay.process(*delay_params, &mut left[..frames], &mut right[..frames]);
+        for (delay, params) in delay.iter_mut().zip(delay_params.iter()) {
+            if DelayField::Mix.sanitise(params.mix) != 0.0 {
+                delay.process(*params, &mut left[..frames], &mut right[..frames]);
+            }
         }
         // 限制器是链上**最后**一级：它要看到全部前级处理之后的峰值。
         // 它永远执行（没有 `mix` 概念），因此不走"按参数门控"的那条路。
-        if let Some(limiter) = limiter {
+        for limiter in limiter {
             limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
         for frame in 0..frames {
@@ -2132,23 +2243,19 @@ impl InsertRuntime {
             key_right[frame] = key[2 * frame + 1] * key_gain;
         }
         // ⓪ 采样延迟是链的**最前**一级（与 `process` 同一位；键信号不延时）。
-        if let Some(sample_delay) = sample_delay {
-            sample_delay.process(
-                *sample_delay_params,
-                &mut left[..frames],
-                &mut right[..frames],
-            );
+        for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
+            sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
         }
         // 噪声源与 `process` 同位（键只喂通道条检波器，噪声不读键）。
-        if let Some(noise) = noise {
+        for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
             noise.process_in_place(
                 &mut left[..frames],
                 &mut right[..frames],
-                *noise_params,
+                *params,
                 *sample_rate,
             );
         }
-        if let Some(strip) = strip {
+        for strip in strip {
             strip.process_stereo_with_key(
                 &mut left[..frames],
                 &mut right[..frames],
@@ -2158,15 +2265,15 @@ impl InsertRuntime {
         }
         // 瞬态塑形与比特碾碎读节目、不读键（键只喂通道条检波器），
         // 位置与 `process` 同序（模块头 §5）。
-        if let Some(transient) = transient {
+        for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
             transient.process_in_place(
                 &mut left[..frames],
                 &mut right[..frames],
-                *transient_params,
+                *params,
                 *sample_rate,
             );
         }
-        if let Some(saturation) = saturation {
+        for saturation in saturation {
             saturation.process(
                 &mut left[..frames],
                 &mut right[..frames],
@@ -2174,22 +2281,22 @@ impl InsertRuntime {
                 &mut tape_scratch[..OS_TAPS - 1 + 2 * frames],
             );
         }
-        if let Some(crusher) = crusher {
+        for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
             crusher.process_in_place(
                 &mut left[..frames],
                 &mut right[..frames],
-                *crusher_params,
+                *params,
                 *sample_rate,
             );
         }
         // 削波器在磁带之后、限制器之前（C-1 母带链序，与 `process` 同一位）。
-        if let Some(clipper) = clipper {
+        for clipper in clipper {
             clipper.process(&mut left[..frames], &mut right[..frames]);
         }
-        if let Some(reverb) = reverb {
+        for reverb in reverb {
             reverb.process(&mut left[..frames], &mut right[..frames]);
         }
-        if let Some(convolution) = convolution {
+        for convolution in convolution {
             for frame in 0..frames {
                 buffer[2 * frame] = left[frame];
                 buffer[2 * frame + 1] = right[frame];
@@ -2200,13 +2307,13 @@ impl InsertRuntime {
                 right[frame] = buffer[2 * frame + 1];
             }
         }
-        if let Some(delay) = delay
-            && DelayField::Mix.sanitise(delay_params.mix) != 0.0
-        {
-            delay.process(*delay_params, &mut left[..frames], &mut right[..frames]);
+        for (delay, params) in delay.iter_mut().zip(delay_params.iter()) {
+            if DelayField::Mix.sanitise(params.mix) != 0.0 {
+                delay.process(*params, &mut left[..frames], &mut right[..frames]);
+            }
         }
         // 键模式同样落在限制器上（它读节目、不读键 —— 键只喂检波器）。
-        if let Some(limiter) = limiter {
+        for limiter in limiter {
             limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
         for frame in 0..frames {
@@ -2794,11 +2901,11 @@ mod tests {
     #[test]
     fn forced_reverb_keeps_a_wet_zero_instance_alive() {
         let chain = InsertChain::from_devices(&[device(&[("reverb_wet", 0.0)])], 48_000, 120.0);
-        assert!(chain.reverb().is_some(), "静态投影认得 `reverb_wet`");
+        assert!(!chain.reverb().is_empty(), "静态投影认得 `reverb_wet`");
         assert!(!chain.is_empty(), "链本身非空");
         let quiet = InsertRuntime::new(&chain, 48_000, 128);
         assert!(
-            quiet.reverb.is_none(),
+            quiet.reverb.is_empty(),
             "没有强制位 ⇒ 静态 `wet = 0` 仍整级跳过（既有口径）"
         );
 
@@ -2806,13 +2913,13 @@ mod tests {
         assert!(forced.is_forced_reverb());
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
         assert!(
-            runtime.reverb.is_some(),
+            !runtime.reverb.is_empty(),
             "强制位 ⇒ 运行态必须有器件，否则泳道静默无效"
         );
 
         // 真的能改：从 0 拉到 1 之后器件是 active 的。
         runtime.apply_device_params(DeviceParamField::Reverb(ReverbField::Wet), 1.0);
-        let reverb = runtime.reverb.as_ref().expect("器件");
+        let reverb = runtime.reverb.first().expect("器件");
         assert_eq!(reverb.params().mix.to_bits(), 1.0f32.to_bits());
         assert!(reverb.is_active());
     }
@@ -2821,16 +2928,16 @@ mod tests {
     #[test]
     fn forced_convolution_keeps_a_wet_zero_instance_alive() {
         let chain = InsertChain::from_devices(&[device(&[("conv_wet", 0.0)])], 48_000, 120.0);
-        assert!(chain.convolution().is_some());
+        assert!(!chain.convolution().is_empty());
         let quiet = InsertRuntime::new(&chain, 48_000, 128);
-        assert!(quiet.convolution.is_none(), "静态 `wet = 0` 整级跳过");
+        assert!(quiet.convolution.is_empty(), "静态 `wet = 0` 整级跳过");
 
         let forced = chain.with_forced_convolution(true);
         assert!(forced.is_forced_convolution());
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
-        assert!(runtime.convolution.is_some(), "强制位 ⇒ 运行态必须有器件");
+        assert!(!runtime.convolution.is_empty(), "强制位 ⇒ 运行态必须有器件");
         runtime.apply_device_params(DeviceParamField::Convolution(ConvolutionField::Wet), 1.0);
-        let convolution = runtime.convolution.as_ref().expect("器件");
+        let convolution = runtime.convolution.first().expect("器件");
         assert_eq!(convolution.params().wet.to_bits(), 1.0f32.to_bits());
         assert!(convolution.is_active());
     }
@@ -2840,7 +2947,7 @@ mod tests {
     #[test]
     fn a_forced_strip_without_a_source_uses_the_identity_params() {
         let chain = InsertChain::empty().with_forced_strip(true);
-        assert_eq!(chain.effective_strip(), Some(forced_identity_strip()));
+        assert_eq!(chain.effective_strip(), vec![forced_identity_strip()]);
         let params = forced_identity_strip();
         assert!(!params.eq_enabled && !params.filter_enabled && !params.compressor_enabled);
         assert_eq!(params.input_gain_db.to_bits(), 0.0f32.to_bits());
@@ -2873,10 +2980,12 @@ mod tests {
             let chain = InsertChain::from_devices(&[device(params)], 48_000, 120.0);
             let projected = chain
                 .effective_strip()
+                .into_iter()
+                .next()
                 .unwrap_or_else(|| panic!("`{label}` 单独出现时必须算「有器件」"));
             let runtime = InsertRuntime::new(&chain, 48_000, 128);
             assert!(
-                runtime.strip.is_some(),
+                !runtime.strip.is_empty(),
                 "`{label}` 单独出现 ⇒ 运行态必须建出通道条（否则该级静默空转）"
             );
             // 同时确认"其余各级仍在旁通位"：只有被写的那一级是活的。
@@ -2886,11 +2995,11 @@ mod tests {
         }
         // 反例 1：什么都没写 ⇒ 不建级（既有口径，⛔ 不为修这条把恒等判据拆掉）。
         let empty = InsertChain::from_devices(&[device(&[])], 48_000, 120.0);
-        assert!(empty.effective_strip().is_none());
-        assert!(InsertRuntime::new(&empty, 48_000, 128).strip.is_none());
+        assert!(empty.effective_strip().is_empty());
+        assert!(InsertRuntime::new(&empty, 48_000, 128).strip.is_empty());
         // 反例 2：写了但落在旁通位（`deq` 只给频率、`mono` 给 0）⇒ 仍不建级。
         let inert = InsertChain::from_devices(&[device(&[("deq_freq", 4_800.0)])], 48_000, 120.0);
-        assert!(inert.effective_strip().is_none());
+        assert!(inert.effective_strip().is_empty());
     }
 
     /// 延迟字段的钳制表（与 `Delay::process` 的入口钳制同一组界）。
@@ -2978,11 +3087,11 @@ mod tests {
             48_000,
             120.0,
         );
-        let params = chain.delay().expect("延迟应被识别");
+        let params = chain.delay().first().expect("延迟应被识别");
         assert_eq!(params.time_s, 0.01);
         assert!(params.ping_pong);
         let mut runtime = InsertRuntime::new(&chain, 48_000, 128);
-        assert!(runtime.delay.is_some());
+        assert!(!runtime.delay.is_empty());
         // 128 帧一块喂 10 块；脉冲在全局第 0 帧（左右同 1.0）。
         let mut blocks: Vec<Vec<f32>> = Vec::new();
         for block in 0..10 {
@@ -3009,15 +3118,15 @@ mod tests {
     #[test]
     fn delay_mix_zero_skips_bit_exact() {
         let chain = InsertChain::from_devices(&[device(&[("delay_mix", 0.0)])], 48_000, 120.0);
-        assert!(chain.delay().is_some(), "静态投影认得 `delay_mix`");
+        assert!(!chain.delay().is_empty(), "静态投影认得 `delay_mix`");
         assert!(!chain.is_empty(), "链本身非空");
         let quiet = InsertRuntime::new(&chain, 48_000, 128);
-        assert!(quiet.delay.is_none(), "静态 `mix = 0` ⇒ 不建器件");
+        assert!(quiet.delay.is_empty(), "静态 `mix = 0` ⇒ 不建器件");
 
         let forced = chain.with_forced_delay(true);
         assert!(forced.is_forced_delay());
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
-        assert!(runtime.delay.is_some(), "强制位 ⇒ 运行态必须有器件");
+        assert!(!runtime.delay.is_empty(), "强制位 ⇒ 运行态必须有器件");
         let mut buffer = vec![0.0f32; 256];
         buffer[0] = -0.0;
         buffer[1] = 0.5;
@@ -3038,7 +3147,15 @@ mod tests {
         let forced = chain.with_forced_delay(true);
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::Mix), 1.0);
-        assert_eq!(runtime.delay_params.mix.to_bits(), 1.0f32.to_bits());
+        assert_eq!(
+            runtime
+                .delay_params
+                .first()
+                .expect("延迟参数")
+                .mix
+                .to_bits(),
+            1.0f32.to_bits()
+        );
     }
 
     /// `#293` 同款缝：强制位让恒等静态参数（0 采样、不反转）的采样延迟器件活着，
@@ -3051,12 +3168,22 @@ mod tests {
         let forced = chain.with_forced_sample_delay(true);
         assert!(forced.is_forced_sample_delay());
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
-        assert!(runtime.sample_delay.is_some(), "强制位必须让恒等链也建器件");
+        assert!(
+            !runtime.sample_delay.is_empty(),
+            "强制位必须让恒等链也建器件"
+        );
         runtime.apply_device_params(
             DeviceParamField::SampleDelay(SampleDelayField::Samples),
             4.0,
         );
-        assert_eq!(runtime.sample_delay_params.delay_samples, 4);
+        assert_eq!(
+            runtime
+                .sample_delay_params
+                .first()
+                .expect("采样延迟参数")
+                .delay_samples,
+            4
+        );
         // 块边界拉起后，脉冲真的延时 4 采样。
         let mut buffer = vec![0.0f32; 2 * 128];
         buffer[0] = 1.0;
@@ -3069,19 +3196,25 @@ mod tests {
         let chain =
             InsertChain::from_devices(&[device(&[("sample_delay_samples", 0.0)])], 48_000, 120.0);
         let mut runtime = InsertRuntime::new(&chain, 48_000, 128);
-        assert!(runtime.sample_delay.is_none(), "不强制时恒等链不建器件");
+        assert!(runtime.sample_delay.is_empty(), "不强制时恒等链不建器件");
         runtime.apply_device_params(
             DeviceParamField::SampleDelay(SampleDelayField::Samples),
             4.0,
         );
-        assert_eq!(runtime.sample_delay_params.delay_samples, 0);
+        // T-FIX-2006378：未建器件时参数表为空（旧口径单值字段恒为缺省 0）——
+        // 块边界的值无落点，等价于"参数保持 0"。
+        assert!(
+            runtime.sample_delay_params.is_empty(),
+            "不强制时恒等链不建器件，块边界的值无落点"
+        );
     }
 
-    /// 判据：采样延迟投影——首个含 `sample_delay_` 参数名的设备是唯一来源；
-    /// 小数采样四舍五入；旁通设备不算来源；无已识别参数 ⇒ `None`；
-    /// 含采样延迟的链不是空链（与引擎 `InsertParams::is_empty` 同口径）。
+    /// 判据：采样延迟投影——**全部**含 `sample_delay_` 参数名的设备按链序串联
+    /// （T-FIX-2006378：旧口径"首个来源胜"已废止）；小数采样四舍五入；旁通设备
+    /// 不算来源；无已识别参数 ⇒ 空；含采样延迟的链不是空链
+    /// （与引擎 `InsertParams::is_empty` 同口径）。
     #[test]
-    fn sample_delay_projection_takes_first_recognised_device() {
+    fn sample_delay_projection_collects_every_recognised_device() {
         let first = device(&[
             ("sample_delay_samples", 240.4),
             ("sample_delay_invert", 1.0),
@@ -3090,38 +3223,46 @@ mod tests {
         let chain = InsertChain::from_devices(&[first, second], 48_000, 120.0);
         assert_eq!(
             chain.sample_delay(),
-            Some(SampleDelayParams {
-                delay_samples: 240,
-                invert: true,
-            }),
-            "小数采样四舍五入；首个来源不被后来者覆盖"
+            &[
+                SampleDelayParams {
+                    delay_samples: 240,
+                    invert: true,
+                },
+                SampleDelayParams {
+                    delay_samples: 480,
+                    invert: false,
+                },
+            ],
+            "小数采样四舍五入；两台按链序都收"
         );
         assert!(!chain.is_empty(), "含采样延迟的链不是空链");
         // 别名 `sample_delay` 同样认；旁通设备不算来源。
         let aliased = device(&[("sample_delay", 48.0)]);
         assert_eq!(
             InsertChain::from_devices(&[aliased], 48_000, 120.0).sample_delay(),
-            Some(SampleDelayParams {
+            &[SampleDelayParams {
                 delay_samples: 48,
                 invert: false,
-            })
+            }]
         );
         let mut bypassed = device(&[("sample_delay_samples", 48.0)]);
         bypassed.bypassed = true;
-        assert_eq!(
-            InsertChain::from_devices(&[bypassed], 48_000, 120.0).sample_delay(),
-            None
+        assert!(
+            InsertChain::from_devices(&[bypassed], 48_000, 120.0)
+                .sample_delay()
+                .is_empty()
         );
         // `sample_delay_ms` 不是拼写：毫秒不是本层的单位。
         let ms_only = device(&[("sample_delay_ms", 5.0)]);
-        assert_eq!(
-            InsertChain::from_devices(&[ms_only], 48_000, 120.0).sample_delay(),
-            None
+        assert!(
+            InsertChain::from_devices(&[ms_only], 48_000, 120.0)
+                .sample_delay()
+                .is_empty()
         );
         assert!(
             InsertChain::from_devices(&[], 48_000, 120.0)
                 .sample_delay()
-                .is_none()
+                .is_empty()
         );
     }
 
@@ -3210,15 +3351,19 @@ mod tests {
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::Mix), 0.9);
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::Damp), 0.2);
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::PingPong), 1.0);
-        assert_eq!(runtime.delay_params.time_s, 0.7);
-        assert_eq!(runtime.delay_params.feedback, 0.6);
-        assert_eq!(runtime.delay_params.mix, 0.9);
-        assert_eq!(runtime.delay_params.damp, 0.2);
-        assert!(runtime.delay_params.ping_pong);
+        assert_eq!(runtime.delay_params.first().expect("延迟参数").time_s, 0.7);
+        assert_eq!(
+            runtime.delay_params.first().expect("延迟参数").feedback,
+            0.6
+        );
+        assert_eq!(runtime.delay_params.first().expect("延迟参数").mix, 0.9);
+        assert_eq!(runtime.delay_params.first().expect("延迟参数").damp, 0.2);
+        assert!(runtime.delay_params.first().expect("延迟参数").ping_pong);
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::SyncNum), 1.0);
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::SyncDen), 2.0);
         assert_eq!(
-            runtime.delay_params.time_s, 0.7,
+            runtime.delay_params.first().expect("延迟参数").time_s,
+            0.7,
             "同步字段块边界不重算 `time_s`（见 ADR-0061）"
         );
     }
@@ -3245,30 +3390,34 @@ mod tests {
         assert!(delay_of(&unknown, 120.0).is_none(), "未知名字不是延迟来源");
     }
 
-    /// 延迟来源规则：首个含延迟名字的设备胜；旁通设备跳过；同一台可兼多族来源。
+    /// 延迟来源规则：**全部**含延迟名字的设备按链序串联；旁通设备跳过；
+    /// 同一台可兼多族来源（T-FIX-2006378：旧口径"首个来源胜"已废止）。
     #[test]
-    fn delay_first_source_wins_and_bypassed_ignored() {
+    fn delay_projection_collects_every_source_in_chain_order() {
         let first = device(&[("delay_time_s", 0.5)]);
         let second = device(&[("delay_mix", 0.9)]);
         let chain = InsertChain::from_devices(&[first, second], 48_000, 120.0);
-        let params = chain.delay().expect("延迟应被识别");
+        assert_eq!(chain.delay().len(), 2, "两台延迟都收");
+        let params = chain.delay().first().expect("延迟应被识别");
         assert_eq!(params.time_s, 0.5);
         assert_eq!(
             params.mix, 0.0,
-            "首个来源胜：第二台的 `delay_mix` 不覆盖舞台缺省（mix = 0）"
+            "第一台的缺省 mix = 0 不被第二台覆盖（各台参数独立）"
         );
+        assert_eq!(chain.delay()[1].mix, 0.9, "第二台的 mix 独立保留");
 
         let mut bypassed = device(&[("delay_time_s", 0.5)]);
         bypassed.bypassed = true;
         let second_again = device(&[("delay_mix", 0.9)]);
         let chain = InsertChain::from_devices(&[bypassed, second_again], 48_000, 120.0);
-        let params = chain.delay().expect("旁通跳过后第二台成来源");
+        assert_eq!(chain.delay().len(), 1, "旁通跳过后只剩第二台");
+        let params = chain.delay().first().expect("旁通跳过后第二台成来源");
         assert_eq!(params.mix, 0.9);
 
         let both = device(&[("conv_wet", 1.0), ("delay_mix", 0.5)]);
         let chain = InsertChain::from_devices(&[both], 48_000, 120.0);
-        assert!(chain.convolution().is_some(), "同一台可兼卷积来源");
-        assert!(chain.delay().is_some(), "同一台可兼延迟来源");
+        assert!(!chain.convolution().is_empty(), "同一台可兼卷积来源");
+        assert!(!chain.delay().is_empty(), "同一台可兼延迟来源");
     }
     /// ⭐ `ADR-0062`：磁带饱和字段的钳制镜像必须与**真实器件**逐位一致。
     #[test]
@@ -3306,7 +3455,7 @@ mod tests {
     fn tape_names_project_and_source_slot_agrees() {
         let dev = device(&[("tape_drive", 0.5), ("saturation_mix", 0.7)]);
         let chain = InsertChain::from_devices(&[dev], 48_000, 120.0);
-        let params = chain.saturation().expect("饱和投影");
+        let params = chain.saturation().first().expect("饱和投影");
         assert_eq!(params.drive.to_bits(), 0.5f32.to_bits());
         assert_eq!(params.mix.to_bits(), 0.7f32.to_bits());
         assert!(!chain.is_empty(), "含饱和的链非空");
@@ -3334,11 +3483,11 @@ mod tests {
             48_000,
             120.0,
         );
-        assert!(chain.saturation().is_some(), "静态投影认得饱和名字");
+        assert!(!chain.saturation().is_empty(), "静态投影认得饱和名字");
         assert!(!chain.is_empty(), "链本身非空");
         let quiet = InsertRuntime::new(&chain, 48_000, 128);
         assert!(
-            quiet.saturation.is_none(),
+            quiet.saturation.is_empty(),
             "没有强制位 ⇒ 静态 `mix = 0` 仍整级跳过（既有口径）"
         );
 
@@ -3346,13 +3495,13 @@ mod tests {
         assert!(forced.is_forced_saturation());
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
         assert!(
-            runtime.saturation.is_some(),
+            !runtime.saturation.is_empty(),
             "强制位 ⇒ 运行态必须有器件，否则泳道静默无效"
         );
 
         // 真的能改：从 0 拉到 1 之后器件是 active 的。
         runtime.apply_device_params(DeviceParamField::Tape(TapeField::Mix), 1.0);
-        let saturation = runtime.saturation.as_ref().expect("器件");
+        let saturation = runtime.saturation.first().expect("器件");
         assert_eq!(saturation.params().mix.to_bits(), 1.0f32.to_bits());
         assert!(saturation.is_active());
     }
@@ -3367,7 +3516,7 @@ mod tests {
             120.0,
         );
         let mut runtime = InsertRuntime::new(&chain, 48_000, 512);
-        assert!(runtime.saturation.is_some());
+        assert!(!runtime.saturation.is_empty());
         let mut buffer = vec![0.0; 2 * 512];
         for frame in 0..512 {
             buffer[2 * frame] = 0.9;
@@ -3388,7 +3537,7 @@ mod tests {
             120.0,
         );
         let mut quiet = InsertRuntime::new(&quiet_chain, 48_000, 512);
-        assert!(quiet.saturation.is_none(), "mix = 0 ⇒ 不建器件");
+        assert!(quiet.saturation.is_empty(), "mix = 0 ⇒ 不建器件");
         let mut passthrough = vec![0.0; 2 * 512];
         for frame in 0..512 {
             passthrough[2 * frame] = 0.9;
@@ -3490,12 +3639,12 @@ mod tests {
             48_000,
             120.0,
         );
-        assert!(chain.saturation().is_some(), "tape 级投影必须在");
-        assert!(chain.clipper().is_some(), "clipper 级投影必须在");
-        assert!(chain.limiter().is_some(), "limiter 级投影必须在");
+        assert!(!chain.saturation().is_empty(), "tape 级投影必须在");
+        assert!(!chain.clipper().is_empty(), "clipper 级投影必须在");
+        assert!(!chain.limiter().is_empty(), "limiter 级投影必须在");
         let mut runtime = InsertRuntime::new(&chain, 48_000, 512);
-        assert!(runtime.clipper.is_some());
-        assert!(runtime.limiter.is_some());
+        assert!(!runtime.clipper.is_empty());
+        assert!(!runtime.limiter.is_empty());
         let mut buffer = vec![0.0; 2 * 512];
         for frame in 0..512 {
             buffer[2 * frame] = 0.9;
@@ -3520,40 +3669,53 @@ mod tests {
             120.0,
         );
         let quiet = InsertRuntime::new(&quiet_chain, 48_000, 512);
-        assert!(quiet.clipper.is_none(), "mix = 0 ⇒ 不建器件");
+        assert!(quiet.clipper.is_empty(), "mix = 0 ⇒ 不建器件");
     }
 
     /// D3/D4 接线：瞬态与碾碎的名字进链、首来源胜、旁通跳过、来源槽一致；
     /// 裸 `attack` 是通道条的起振时间，⛔ 不是瞬态来源。
     #[test]
-    fn transient_and_crusher_first_source_wins_and_bypassed_ignored() {
+    fn transient_and_crusher_projection_collects_every_source_in_chain_order() {
         let first = device(&[("transient_attack", 0.45)]);
         let second = device(&[("transient_sustain", -0.3)]);
         let chain = InsertChain::from_devices(&[first, second], 48_000, 120.0);
-        let params = chain.transient().expect("瞬态应被识别");
+        assert_eq!(chain.transient().len(), 2, "两台瞬态都收");
+        let params = chain.transient().first().expect("瞬态应被识别");
         assert_eq!(params.attack_amt.to_bits(), 0.45f32.to_bits());
         assert_eq!(
             params.sustain_amt.to_bits(),
             0.0f32.to_bits(),
-            "首个来源胜：第二台的 `transient_sustain` 不覆盖缺省"
+            "第一台的缺省 sustain 不被第二台覆盖（各台参数独立）"
+        );
+        assert_eq!(
+            chain.transient()[1].sustain_amt.to_bits(),
+            (-0.3f32).to_bits(),
+            "第二台的 sustain 独立保留"
         );
 
         let mut bypassed = device(&[("transient_attack", 0.45)]);
         bypassed.bypassed = true;
         let second_again = device(&[("transient_sustain", -0.3)]);
         let chain = InsertChain::from_devices(&[bypassed, second_again], 48_000, 120.0);
-        let params = chain.transient().expect("旁通跳过后第二台成来源");
+        assert_eq!(chain.transient().len(), 1, "旁通跳过后只剩第二台");
+        let params = chain.transient().first().expect("旁通跳过后第二台成来源");
         assert_eq!(params.sustain_amt.to_bits(), (-0.3f32).to_bits());
 
         let first = device(&[("crush_bits", 10.0)]);
         let second = device(&[("crush_down", 4.0)]);
         let chain = InsertChain::from_devices(&[first, second], 48_000, 120.0);
-        let params = chain.crusher().expect("碾碎应被识别");
+        assert_eq!(chain.crusher().len(), 2, "两台碾碎都收");
+        let params = chain.crusher().first().expect("碾碎应被识别");
         assert_eq!(params.bits.to_bits(), 10.0f32.to_bits());
         assert_eq!(
             params.down.to_bits(),
             1.0f32.to_bits(),
-            "首个来源胜：第二台的 `crush_down` 不覆盖缺省"
+            "第一台的缺省 down 不被第二台覆盖（各台参数独立）"
+        );
+        assert_eq!(
+            chain.crusher()[1].down.to_bits(),
+            4.0f32.to_bits(),
+            "第二台的 down 独立保留"
         );
 
         // 来源槽与参数同口径。
@@ -3583,23 +3745,30 @@ mod tests {
     /// D5 新器件：噪声的名字进链、首来源胜、旁通跳过、来源槽一致；
     /// 裸 `level` / `seed` 不是噪声来源（撞名防线）。
     #[test]
-    fn noise_first_source_wins_and_bypassed_ignored() {
+    fn noise_projection_collects_every_source_in_chain_order() {
         let first = device(&[("noise_level", 0.035)]);
         let second = device(&[("noise_seed", 7.0)]);
         let chain = InsertChain::from_devices(&[first, second], 48_000, 120.0);
-        let params = chain.noise().expect("噪声应被识别");
+        assert_eq!(chain.noise().len(), 2, "两台噪声都收");
+        let params = chain.noise().first().expect("噪声应被识别");
         assert_eq!(params.level.to_bits(), 0.035f32.to_bits());
         assert_eq!(
             params.seed.to_bits(),
             0.0f32.to_bits(),
-            "首个来源胜：第二台的 `noise_seed` 不覆盖缺省"
+            "第一台的缺省 seed 不被第二台覆盖（各台参数独立）"
+        );
+        assert_eq!(
+            chain.noise()[1].seed.to_bits(),
+            7.0f32.to_bits(),
+            "第二台的 seed 独立保留"
         );
 
         let mut bypassed = device(&[("noise_level", 0.035)]);
         bypassed.bypassed = true;
         let second_again = device(&[("noise_seed", 7.0)]);
         let chain = InsertChain::from_devices(&[bypassed, second_again], 48_000, 120.0);
-        let params = chain.noise().expect("旁通跳过后第二台成来源");
+        assert_eq!(chain.noise().len(), 1, "旁通跳过后只剩第二台");
+        let params = chain.noise().first().expect("旁通跳过后第二台成来源");
         assert_eq!(params.seed.to_bits(), 7.0f32.to_bits());
 
         let track = yeban_model::TrackV3 {
@@ -3634,7 +3803,7 @@ mod tests {
             120.0,
         );
         let mut runtime = InsertRuntime::new(&chain, 48_000, 512);
-        assert!(runtime.transient.is_some(), "非恒等瞬态必须建台");
+        assert!(!runtime.transient.is_empty(), "非恒等瞬态必须建台");
         let mut buffer = vec![0.0; 2 * 512];
         for frame in 0..512 {
             let v = 0.8 * (1.0 - (frame % 128) as f32 / 128.0);
@@ -3654,9 +3823,9 @@ mod tests {
             48_000,
             120.0,
         );
-        assert!(neutral.transient().is_some(), "静态投影认得瞬态名字");
+        assert!(!neutral.transient().is_empty(), "静态投影认得瞬态名字");
         let quiet = InsertRuntime::new(&neutral, 48_000, 512);
-        assert!(quiet.transient.is_none(), "(0,0) 恒等 ⇒ 不建器件");
+        assert!(quiet.transient.is_empty(), "(0,0) 恒等 ⇒ 不建器件");
         let mut passthrough = input.clone();
         let mut quiet = quiet;
         quiet.process(&mut passthrough);
@@ -3666,12 +3835,12 @@ mod tests {
         let forced = neutral.with_forced_transient(true);
         assert!(forced.is_forced_transient());
         let runtime = InsertRuntime::new(&forced, 48_000, 512);
-        assert!(runtime.transient.is_some(), "强制位 ⇒ 运行态必须有器件");
+        assert!(!runtime.transient.is_empty(), "强制位 ⇒ 运行态必须有器件");
 
         // 碾碎无恒等门：只写 crush_bits = 16（余缺省）也建台且改样本。
         let chain = InsertChain::from_devices(&[device(&[("crush_bits", 16.0)])], 48_000, 120.0);
         let mut runtime = InsertRuntime::new(&chain, 48_000, 512);
-        assert!(runtime.crusher.is_some(), "碾碎缺省也建台（无恒等门）");
+        assert!(!runtime.crusher.is_empty(), "碾碎缺省也建台（无恒等门）");
         let mut sine = vec![0.0; 2 * 512];
         for frame in 0..512 {
             let v = 0.5 * (std::f32::consts::TAU * 440.0 * frame as f32 / 48_000.0).sin();

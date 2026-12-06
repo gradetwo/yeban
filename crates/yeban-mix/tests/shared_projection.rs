@@ -45,7 +45,7 @@ fn strip_projection_preserves_gain_eq_filter_and_the_stage_switches() {
         ("cutoff_hz", 800.0),
         ("resonance", 0.4),
     ]);
-    let strip = p.strip.expect("通道条应被识别");
+    let strip = p.strip.first().expect("通道条应被识别");
     assert_eq!(strip.input_gain_db, 3.0);
     assert_eq!(strip.output_gain_db, -2.0);
     assert_eq!(strip.eq.low_gain, 12.0);
@@ -56,7 +56,7 @@ fn strip_projection_preserves_gain_eq_filter_and_the_stage_switches() {
 }
 
 #[test]
-fn saturation_reverb_and_delay_each_take_the_first_source() {
+fn saturation_reverb_and_delay_collect_every_source_in_chain_order() {
     let p = InsertProjection::from_devices(
         &[
             effect(&[
@@ -69,16 +69,22 @@ fn saturation_reverb_and_delay_each_take_the_first_source() {
         SR,
         BPM,
     );
-    // 每件器件只取首个来源设备的拼写；后来的同名族不覆盖。
-    assert_eq!(p.saturation.expect("饱和").drive, 0.3);
-    assert_eq!(p.reverb.expect("混响").size, 0.8);
-    assert_eq!(p.delay.expect("延迟").time_s, 0.25);
+    // [T-FIX-2006378] 每族按链顺序取全部来源设备，逐台串联执行；旧口径“只取首个”已废止。
+    assert_eq!(p.saturation.len(), 2);
+    assert_eq!(p.saturation[0].drive, 0.3);
+    assert_eq!(p.saturation[1].mix, 0.5);
+    assert_eq!(p.reverb.len(), 2);
+    assert_eq!(p.reverb[0].size, 0.8);
+    assert_eq!(p.reverb[1].mix, 0.9); // reverb_wet 拼写映射到 mix 字段
+    assert_eq!(p.delay.len(), 2);
+    assert_eq!(p.delay[0].time_s, 0.25);
+    assert_eq!(p.delay[1].mix, 0.6);
 }
 
 #[test]
 fn convolution_plan_carries_a_bit_exact_ir_and_runtime_helpers() {
     let p = project(&[("conv_wet", 1.0), ("conv_ir_seed", 7.0)]);
-    let plan = p.convolution.expect("卷积应被识别");
+    let plan = p.convolution.first().expect("卷积应被识别");
     assert_eq!(plan.ir().len(), convolution_ir_frames(SR));
     assert_eq!(plan.params().wet, 1.0);
     assert_eq!(plan.ir_r(), None, "缺省双单声道");
@@ -98,12 +104,12 @@ fn sample_delay_and_render_only_devices_are_projected() {
         ("crush_bits", 8.0),
         ("noise_level", 0.3),
     ]);
-    assert!(p.sample_delay.is_some(), "采样延迟应被识别");
-    assert!(p.limiter.is_some(), "限制器应被识别");
-    assert!(p.clipper.is_some(), "削波器应被识别");
-    assert!(p.transient.is_some(), "瞬态应被识别");
-    assert!(p.crusher.is_some(), "碾碎应被识别");
-    assert!(p.noise.is_some(), "噪声应被识别");
+    assert!(!p.sample_delay.is_empty(), "采样延迟应被识别");
+    assert!(!p.limiter.is_empty(), "限制器应被识别");
+    assert!(!p.clipper.is_empty(), "削波器应被识别");
+    assert!(!p.transient.is_empty(), "瞬态应被识别");
+    assert!(!p.crusher.is_empty(), "碾碎应被识别");
+    assert!(!p.noise.is_empty(), "噪声应被识别");
 }
 
 #[test]
@@ -119,13 +125,13 @@ fn whitelist_is_read_from_the_shared_spelling_tables() {
     // 直接遍历共享实现的拼写表：每个 strip / delay 拼写都必须被投影认下。
     for &(name, _) in StripField::SPELLINGS {
         assert!(
-            project(&[(name, 0.5)]).strip.is_some(),
+            !project(&[(name, 0.5)]).strip.is_empty(),
             "`{name}` 必须被共享 strip 投影认下"
         );
     }
     for &(name, _) in DelayField::SPELLINGS {
         assert!(
-            project(&[(name, 0.5)]).delay.is_some(),
+            !project(&[(name, 0.5)]).delay.is_empty(),
             "`{name}` 必须被共享 delay 投影认下"
         );
     }

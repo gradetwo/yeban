@@ -406,11 +406,12 @@ fn engine_compressor_is_literally_the_dsp_compressor() {
     );
 }
 
-/// C7：设备链顺序 —— 第一个**含已识别参数名**的效果器是唯一来源。
+/// C7：设备链顺序 —— 每个**含已识别参数名**的效果器都是来源，按链序串联。
 ///
-/// 更早的无关效果器不参与；更晚的效果器不覆盖。
+/// 更早的无关效果器不参与；更晚的效果器不覆盖前者，各台参数独立。
+/// （T-FIX-2006378：旧口径"第一个是唯一来源"已废止——它会让后一台同族设备静默零贡献。）
 #[test]
-fn the_first_recognised_effect_in_the_chain_is_the_only_source() {
+fn every_recognised_effect_in_the_chain_is_a_compressor_source_in_chain_order() {
     let fixture = note_project(&NOTES);
     let track = fixture.track;
     let mut project = fixture.project.clone();
@@ -420,31 +421,48 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_source() {
         vec![
             // 第一条：一个已识别名字都没有 ⇒ 不是来源。
             compressor_device(&[("mix", 0.5)]),
-            // 第二条：命中 ⇒ 唯一来源。
+            // 第二条：命中 ⇒ 第一台来源。
             compressor_device(&[("ratio", 3.0), ("threshold", -20.0)]),
-            // 第三条：不得覆盖第二条。
+            // 第三条：同样命中 ⇒ 第二台来源，不覆盖第二条。
             compressor_device(&[("ratio", 99.0), ("threshold_db", -60.0)]),
         ],
     );
 
     let snapshot = yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("快照");
-    let params = snapshot
+    let strip = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::compressor)
-        .expect("第二条设备必须命中");
-    assert_eq!(params.ratio.to_bits(), 3.0f32.to_bits(), "第二条是唯一来源");
+        .map(|p| p.strip().to_vec())
+        .expect("链必须有 strip 投影");
+    assert_eq!(strip.len(), 2, "两台已识别设备都要投影进链");
+    let params = strip[0].compressor;
+    assert_eq!(
+        params.ratio.to_bits(),
+        3.0f32.to_bits(),
+        "第二条是第一台来源"
+    );
     assert_eq!(
         params.threshold_db.to_bits(),
         (-20.0f32).to_bits(),
         "别名 `threshold` 必须与 `threshold_db` 同解"
     );
+    // 第三条独立保留自己的参数。
+    assert_eq!(
+        strip[1].compressor.ratio.to_bits(),
+        99.0f32.to_bits(),
+        "第三条是第二台来源，不覆盖第二条"
+    );
+    assert_eq!(
+        strip[1].compressor.threshold_db.to_bits(),
+        (-60.0f32).to_bits(),
+        "第三条的 threshold_db 独立保留"
+    );
 
-    // 行为层：同一条链只武装一台器件（`armed_insert_slot_count` 是权威读数）。
+    // 行为层：同一条链两台压缩器 ⇒ 武装两个槽位（每台一槽，按链序；`armed_insert_slot_count` 是权威读数）。
     let mut slots = usize::MAX;
     let _ = render_with(&project, 2, 1, |quantum, rig| {
         if quantum == 1 {
             slots = rig.runtime.armed_insert_slot_count();
         }
     });
-    assert_eq!(slots, 1, "一条链只允许武装一台压缩器");
+    assert_eq!(slots, 2, "一条链两台压缩器 ⇒ 两个槽位");
 }

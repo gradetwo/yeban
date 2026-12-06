@@ -401,7 +401,7 @@ fn the_stereo_convolution_switch_decorrelates_the_aux_return() {
         SR,
         BPM,
     );
-    let mono_plan = mono_chain.convolution().expect("卷积应被识别");
+    let mono_plan = mono_chain.convolution().first().expect("卷积应被识别");
     assert!(mono_plan.ir_r().is_none(), "缺省关 ⇒ 没有右 IR");
     let stereo_chain = InsertChain::from_devices(
         &[effect(&[
@@ -412,7 +412,7 @@ fn the_stereo_convolution_switch_decorrelates_the_aux_return() {
         SR,
         BPM,
     );
-    let stereo_plan = stereo_chain.convolution().expect("卷积应被识别");
+    let stereo_plan = stereo_chain.convolution().first().expect("卷积应被识别");
     let right = stereo_plan.ir_r().expect("开关开 ⇒ 必须有右 IR");
     assert_eq!(
         stereo_plan.ir(),
@@ -722,7 +722,7 @@ fn the_projection_recognises_only_the_documented_names() {
         SR,
         BPM,
     );
-    let params = reverb.reverb().expect("混响应被识别");
+    let params = reverb.reverb().first().expect("混响应被识别");
     assert_eq!(params.size, 0.8);
     assert_eq!(params.mix, 1.0);
 
@@ -731,7 +731,7 @@ fn the_projection_recognises_only_the_documented_names() {
         SR,
         BPM,
     );
-    let plan = convolution.convolution().expect("卷积应被识别");
+    let plan = convolution.convolution().first().expect("卷积应被识别");
     assert_eq!(plan.ir().len(), 4_800, "48 kHz ⇒ IR = 采样率 ÷ 10");
     assert_eq!(plan.params().wet, 1.0);
 
@@ -758,7 +758,7 @@ fn the_strip_projection_mirrors_the_engine_whitelist() {
         SR,
         BPM,
     );
-    let params = chain.strip().expect("通道条应被识别");
+    let params = chain.strip().first().expect("通道条应被识别");
     assert_eq!(
         params.input_gain_db, 3.0,
         "`trim_db` 是 `input_gain_db` 的别名"
@@ -782,7 +782,10 @@ fn the_strip_projection_mirrors_the_engine_whitelist() {
 
     // ⭐ `#303`：只有压缩参数 ⇒ **非空链**（压缩级自本单起真的执行）。
     let compressor_only = InsertChain::from_devices(&[effect(&[("threshold_db", -30.0)])], SR, BPM);
-    assert!(compressor_only.strip().is_some(), "压缩仍是通道条的一部分");
+    assert!(
+        !compressor_only.strip().is_empty(),
+        "压缩仍是通道条的一部分"
+    );
     assert!(
         !compressor_only.is_empty(),
         "压缩级已接通（#303）⇒ 只有压缩参数的链必须挂运行态"
@@ -810,7 +813,7 @@ fn strip_names_are_the_engine_whitelist() {
     // 直接遍历共享实现的 61 个通道条拼写（含压缩 14 拼写）。
     for &(name, _) in StripField::SPELLINGS {
         let chain = InsertChain::from_devices(&[effect(&[(name, 0.5)])], SR, BPM);
-        assert!(chain.strip().is_some(), "`{name}` 必须被通道条投影认下");
+        assert!(!chain.strip().is_empty(), "`{name}` 必须被通道条投影认下");
         assert!(
             !track_has_unhandled_dsp(&track(vec![effect(&[(name, 0.5)])])),
             "`{name}` 已被消费，不该再登记 `deviceChainDsp`"
@@ -838,7 +841,7 @@ fn strip_names_are_the_engine_whitelist() {
     for &name in COMPRESSOR_NAMES {
         let devices = [effect(&[(name, -20.0)])];
         let chain = InsertChain::from_devices(&devices, SR, BPM);
-        assert!(chain.strip().is_some(), "`{name}` 仍是引擎认的通道条名字");
+        assert!(!chain.strip().is_empty(), "`{name}` 仍是引擎认的通道条名字");
         assert!(
             chain.compresses_statically(),
             "`{name}` 单独出现 ⇒ 压缩级必须执行（#303）"
@@ -1203,9 +1206,9 @@ fn a_forced_strip_exists_even_when_the_projection_is_the_identity() {
     let chain = forced.get(&track_id).expect("强制实例化必须留下一条链");
     assert!(chain.is_forced_strip());
     assert!(!chain.is_empty(), "有器件可改 ⇒ 不是空链");
-    // 投影原样仍是 `None`（⛔ 本单不改引擎镜像）；强制位让**运行态**用 DEFAULT
+    // 投影原样仍为空（⛔ 本单不改引擎镜像）；强制位让**运行态**用 DEFAULT
     // 参数（三级全关、增益 0 dB）实例化一台恒等通道条 —— 泳道随后在块边界改它。
-    assert!(chain.strip().is_none());
+    assert!(chain.strip().is_empty());
     assert_eq!(
         strip_source_slot(&tracks[&track_id]),
         None,
@@ -1231,7 +1234,7 @@ fn strip_source_lookup_matches_the_projection_source() {
     let projected = strip_source_params(&tracks[&track_id]).expect("槽位 1 是来源");
     assert_eq!(projected.output_gain_db.to_bits(), (-6.0f32).to_bits());
     let chain = project_inserts(&tracks, SR, BPM);
-    let raw = chain[&track_id].strip().expect("投影出通道条");
+    let raw = chain[&track_id].strip().first().expect("投影出通道条");
     assert_eq!(
         raw.output_gain_db.to_bits(),
         projected.output_gain_db.to_bits()
@@ -2052,7 +2055,7 @@ fn delay_names_are_the_projection_whitelist() {
     // 直接遍历共享实现的 15 个延迟拼写（⛔ 不再冻结副本）。
     for &(name, _) in DelayField::SPELLINGS {
         let chain = InsertChain::from_devices(&[effect(&[(name, 0.5)])], SR, BPM);
-        assert!(chain.delay().is_some(), "`{name}` 必须被延迟投影认下");
+        assert!(!chain.delay().is_empty(), "`{name}` 必须被延迟投影认下");
         assert!(
             !track_has_unhandled_dsp(&track(vec![effect(&[(name, 0.5)])])),
             "`{name}` 已被消费，不该再登记 `deviceChainDsp`"
@@ -2060,7 +2063,7 @@ fn delay_names_are_the_projection_whitelist() {
     }
     // 未知名字不是延迟来源。
     let unknown = InsertChain::from_devices(&[effect(&[("delay_foo", 0.5)])], SR, BPM);
-    assert!(unknown.delay().is_none());
+    assert!(unknown.delay().is_empty());
 }
 
 /// `project_inserts` 的 bpm 透传：同一台同步设备在 84 BPM 与 120 BPM 下
@@ -2081,10 +2084,10 @@ fn delay_projection_uses_the_project_bpm() {
     );
     let at_84 = project_inserts(&tracks, SR, 84.0);
     let chain_84 = at_84.get(&track_id).expect("84 BPM 应有插入链");
-    assert_eq!(chain_84.delay().expect("延迟").time_s, 2.0);
+    assert_eq!(chain_84.delay().first().expect("延迟").time_s, 2.0);
     let at_120 = project_inserts(&tracks, SR, 120.0);
     let chain_120 = at_120.get(&track_id).expect("120 BPM 应有插入链");
-    assert_eq!(chain_120.delay().expect("延迟").time_s, 1.5);
+    assert_eq!(chain_120.delay().first().expect("延迟").time_s, 1.5);
 }
 
 /// 判据：第二台带通道条名字的设备必须被标记 —— 名字受支持 ≠ 被采纳。
@@ -2175,7 +2178,10 @@ fn the_dynamic_eq_q_and_ratio_survive_the_projection() {
         SR,
         BPM,
     );
-    let strip = chain.strip().expect("五个 deq 字段都识别 ⇒ 必有通道条");
+    let strip = chain
+        .strip()
+        .first()
+        .expect("五个 deq 字段都识别 ⇒ 必有通道条");
     assert_eq!(strip.dyn_eq.freq_hz, 4800.0);
     assert_eq!(strip.dyn_eq.max_cut_db, 4.0);
     assert_eq!(strip.dyn_eq.q, 3.5, "`deq_q` 必须落到 DynEqParams::q");
@@ -2194,7 +2200,7 @@ fn the_dynamic_eq_q_and_ratio_survive_the_projection() {
         SR,
         BPM,
     );
-    let strip = alias.strip().expect("别名同样识别");
+    let strip = alias.strip().first().expect("别名同样识别");
     assert_eq!(strip.dyn_eq.q, 2.0);
     assert_eq!(strip.dyn_eq.ratio, 2.0);
 }
@@ -2211,7 +2217,7 @@ fn the_ms_mid_fields_survive_the_projection() {
         SR,
         BPM,
     );
-    let strip = chain.strip().expect("三个字段都识别");
+    let strip = chain.strip().first().expect("三个字段都识别");
     assert_eq!(strip.ms_mid_gain_db, 2.5);
     assert_eq!(strip.ms_mid_freq_hz, 3200.0);
     assert_eq!(strip.mono_below_hz, 180.0);
@@ -2222,7 +2228,68 @@ fn the_ms_mid_fields_survive_the_projection() {
         SR,
         BPM,
     );
-    let strip = alias.strip().expect("别名同样识别");
+    let strip = alias.strip().first().expect("别名同样识别");
     assert_eq!(strip.ms_mid_gain_db, -1.5);
     assert_eq!(strip.ms_mid_freq_hz, 4000.0);
+}
+
+/// T-FIX-2006378 定向测试（红前绿后）：两台 strip-family 设备串联（压缩器 → EQ），
+/// 第二台必须真的执行 —— 参数变化、旁路、删除都要改变输出。
+///
+/// 场景复现 WIN-VAL-128 链 B 的机理（压缩器 → EQ(+18 dB 低架) → 混响）：旧口径
+/// 每族只取第一台，第二台 EQ 静默零贡献，EQ 启用/旁路/删除三者导出逐位相同。
+/// 修后：第二台按链序串联执行。
+///
+/// 本测试只走公开渲染路径（`project_inserts` + `render`），因此在干净尖端也能编译；
+/// 红对照 = 干净 pack66 树 + 仅本测试 ⇒ 断言失败（四档逐位相同）；修后绿。
+///
+/// ⚠ "三者互不逐位相同" 的三者是**基线 / 改参 / 旁路（=删除）**：旁路与删除在语义上
+/// 都等于"第二台不贡献"，因此旁路输出与删除输出**逐位相同**（这是正确语义，本测试
+/// 显式断言），三者指基线（EQ +18）、改参（EQ −18）、旁路（无 EQ）三档。
+#[test]
+fn two_strip_devices_in_series_each_contribute_to_the_output() {
+    let master = node(0xFF);
+    let track_node = node(1);
+    let routing = graph(
+        &[master, track_node],
+        &[(track_node, master, RoutingKind::TrackToBus)],
+    );
+    let frames = 24_000; // 0.5 s
+    let mono = burst(80.0, frames, frames, 0.1);
+
+    // 设备 1：压缩器（阈值 −30 dB、比 4）；设备 2：EQ 低架 +18 dB @120 Hz。
+    let compressor = [("threshold_db", -30.0), ("ratio", 4.0)];
+    let eq_plus = [("eq_low_gain", 18.0), ("eq_low_freq", 120.0)];
+    let eq_minus = [("eq_low_gain", -18.0), ("eq_low_freq", 120.0)];
+
+    // 渲染四档：基线 / 改参 / 旁路 / 删除。
+    let render_with = |devices: Vec<DeviceDefinition>| {
+        let mut tracks = BTreeMap::new();
+        tracks.insert(track_node, track(devices));
+        let inserts = project_inserts(&tracks, SR, BPM);
+        render(&routing, master, &inserts, frames, mono.clone(), track_node)
+    };
+    let base = render_with(vec![effect(&compressor), effect(&eq_plus)]);
+    let changed = render_with(vec![effect(&compressor), effect(&eq_minus)]);
+    let mut bypassed_eq = effect(&eq_plus);
+    bypassed_eq.bypassed = true;
+    let bypassed = render_with(vec![effect(&compressor), bypassed_eq]);
+    let deleted = render_with(vec![effect(&compressor)]);
+
+    // 逐位比较（to_bits：-0.0 与 +0.0 也算不同）。
+    let bits = |samples: &[f32]| samples.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    let base_bits = bits(&base.samples);
+    let changed_bits = bits(&changed.samples);
+    let bypassed_bits = bits(&bypassed.samples);
+    let deleted_bits = bits(&deleted.samples);
+    println!("T-FIX-2006378 读数: 基线/改参/旁路/删除 四档样本逐位比较（帧数 {frames}）");
+    assert_ne!(base_bits, changed_bits, "第二台参数变化必须改变输出");
+    assert_ne!(base_bits, bypassed_bits, "旁路第二台必须改变输出");
+    assert_ne!(base_bits, deleted_bits, "删除第二台必须改变输出");
+    assert_eq!(
+        bypassed_bits, deleted_bits,
+        "旁路 = 删除（第二台不贡献），这是正确语义"
+    );
+    // 三者（基线 / 改参 / 旁路）互不逐位相同。
+    assert_ne!(changed_bits, bypassed_bits, "改参与旁路输出互不相同");
 }

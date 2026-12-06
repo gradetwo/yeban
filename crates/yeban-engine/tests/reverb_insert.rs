@@ -220,7 +220,7 @@ fn recognised_reverb_is_armed_into_the_realtime_path() {
         yeban_engine::snapshot::EngineSnapshot::from_project(&project, 1).expect("夹具快照");
     let projected = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::reverb)
+        .and_then(|p| p.reverb().first().copied())
         .expect("命中的效果器设备必须投影出混响参数");
 
     let mut captured: Option<yeban_engine::insert::ReverbParams> = None;
@@ -495,7 +495,7 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_reverb_source() {
     let snapshot = yeban_engine::snapshot::EngineSnapshot::from_project(&ordered, 1).expect("快照");
     let params = snapshot
         .insert_params(&track)
-        .and_then(yeban_engine::insert::InsertParams::reverb)
+        .and_then(|p| p.reverb().first().copied())
         .expect("第二个设备必须命中");
     assert_eq!(
         params.size.to_bits(),
@@ -520,9 +520,9 @@ fn the_first_recognised_effect_in_the_chain_is_the_only_reverb_source() {
     let snapshot =
         yeban_engine::snapshot::EngineSnapshot::from_project(&strip_only, 1).expect("快照");
     let insert = snapshot.insert_params(&track).expect("通道条必须命中");
-    assert!(insert.strip().is_some(), "通道条必须命中");
+    assert!(!insert.strip().is_empty(), "通道条必须命中");
     assert!(
-        insert.reverb().is_none(),
+        insert.reverb().is_empty(),
         "只有通道条参数的设备不许产生混响"
     );
 }
