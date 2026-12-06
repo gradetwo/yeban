@@ -5,8 +5,8 @@
 - **关联**: 审计 `G5`（`/tmp/yeban-issues-20261027/GAPS.md`）；spec `MCP-TOOL-006`
   （`yeban_edit_notes`）；`ARCH-DET-001`（确定性读数）；
   `crates/yeban-engine/src/synth.rs`（`CONSUMED_INSTRUMENT_PARAMS` /
-  `is_consumed_instrument_param`）、`crates/yeban-engine/src/drums.rs`
-  （`consumes_drum_param`）、`crates/yeban-render/src/inserts.rs`
+  `is_consumed_instrument_param`）、`crates/yeban-model/src/drums.rs`
+  （`consumes_drum_param`；T-FIX-846 下移，引擎 `pub use` 再导出）、`crates/yeban-render/src/inserts.rs`
   （`track_has_unhandled_dsp`）、`crates/yeban-mcp/src/domain/render.rs`
   （`deviceChainDsp` 注册点）、`crates/yeban-mcp/src/tools.rs`（工具摘要）
 - **日期**: 2026-10-27
@@ -17,7 +17,7 @@
 
 审计 `G5` 的原始诉求是"工具面选不了音色"。实测（origin/main `36843ca9`）证明**引擎
 早已消费**乐器参数：自 `#268` 起 `EngineSnapshot::from_project` → `ToneParams::from_devices`
-（`synth.rs:510` 一带）逐条读 `cutoff_hz`/`cutoff`、`resonance`/`res`、`drive`、
+（`synth.rs:902` 一带）逐条读 `cutoff_hz`/`cutoff`、`resonance`/`res`、`drive`、
 `osc1_wave`/`osc2_wave`（值为 `ENGINE_WAVE_RECIPES` 下标：0=hollow / 1=organ / 2=vocal /
 3=metallic / 4=glass）、`osc1_level`/`osc2_level`、`osc1_detune_cents`/`osc2_detune_cents`；
 鼓组支路另有 5 个 `*_note` 与 kit 旋钮（`DrumKitParams::from_devices`）。
@@ -34,12 +34,12 @@
 ## 裁决
 
 1. **D1 — 注册口径 = 引擎是否真的消费，不再按 DeviceKind 粗判。**
-   `track_has_unhandled_dsp` 改为逐 kind 判定：
+   `track_has_unhandled_dsp` 改为逐 `DeviceKind` 判定：
    - `InternalEffect`：旧规则原样（空参数、或任一名字不在离线效果白名单 ⇒ 未处理）；
    - `InternalInstrument`：任一参数名（小写后）不落在
      `yeban_engine::synth::is_consumed_instrument_param` ⇒ 未处理；**空参数 = 已处理**
      （默认音色是引擎真的给出的东西）；
-   - `ExternalInstrument` / `ExternalEffect`：照旧**一律**未处理（离线渲染没有插件宿主）。
+   - `ExternalInstrument` / `ExternalEffect`：**宿主例外**（ADR-0069 first-source 口径，T-FIX-417）：首个非旁通、带绑定的外部乐器 / 外部效果器（`hosted_external_device_indices` 给出的那台）本次真的被宿主并消费 ⇒ **不算**未处理；第二台及未绑定/未宿主的仍如实登记。lane 链没有宿主外部器件的执行路径，链内外部器件一律算未处理。
 2. **D2 — ⛔ 不手抄第二张表。** `is_consumed_instrument_param` 的旋律支路读
    `CONSUMED_INSTRUMENT_PARAMS`（`ToneParams::from_devices` 实际读取的名字清单），
    鼓支路**复用** `note_slot` / `apply_kit_knob` 这两个 `from_devices` 内部自己的
