@@ -51,8 +51,6 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
   \item[Tab] Cambio de vista (solo con foco en el lienzo); F5 vista de sesión, F6 vista de arreglo.
   \item[Cmd/Ctrl+K] Abrir la paleta de comandos.
   \item[Alt+1 / Alt+2] Cambiar a la vista de sesión / arreglo.
-  \item[Cmd/Ctrl+K] Abrir la paleta de comandos.
-  \item[Alt+1 / Alt+2] Cambiar a la vista de sesión / arreglo.
   \item[Z] Ajustar la selección a la ventana.
   \item[Shift+Z] Vista general de toda la canción.
 \end{description}
@@ -84,12 +82,12 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
 \subsection{Consola inferior y paneles}
 
 \begin{description}
-  \item[P / F7] Piano Roll (P solo cambia de pestaña; F7 abre la consola y cambia al Piano Roll); X / F8 consola del mezclador; D / F9 rack de dispositivos (D abre la consola y cambia al rack; F9 solo cambia de pestaña); F3 pila de dispositivos de la consola.
+  \item[P / F7] Piano Roll (P y F7 solo cambian de pestaña, sin abrir la consola); X / F8 consola del mezclador; D / F9 rack de dispositivos (D abre la consola y cambia al rack; F9 solo cambia de pestaña); F3 pila de dispositivos de la consola.
   \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9).
   \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room; tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
   \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda del inspector izquierdo.
-  \item[Cmd/Ctrl+Shift+A] Mostrar carriles de automatización (Mayús en teclados en español).
+  \item[Cmd/Ctrl+Shift+A] Mostrar carriles de automatización.
   \item[Cmd/Ctrl+Mayús+B] Abrir el navegador unificado (sonidos/muestras/presets/efectos).
   \item[P / E] Conmutar la vista del editor (P y E realizan la misma acción).
 \end{description}
@@ -107,15 +105,15 @@ El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no es
   \item \texttt{]} Audición de la rama de propuesta de IA
 \end{description}
 
-El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.01); durante la cuenta atrás de grabación sigue mostrando números de compás.pulso.tick; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock).
+El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación sigue mostrando números de compás.pulso.tick; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
 \subsection{Teclas comunes (37)}
 
-La tabla complementa las teclas ya citadas en este capítulo; la lista completa está en la referencia in-app.
+La tabla reúne 37 teclas comunes; 15 de ellas ya se citaron en la sección por flujo de trabajo y 22 aparecen aquí por primera vez. La lista completa está en la referencia in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{37 teclas comunes añadidas a este capítulo}\label{tab:ch09-common-35}\\
+\caption{37 teclas comunes de este capítulo}\label{tab:ch09-common-37}\\
 \toprule
 Tecla & Acción \\
 \midrule
@@ -168,9 +166,7 @@ Tecla & Acción \\
 
 En la entrada de texto y en el modo de composición IME, todas las teclas excepto
 F5/F6 son absorbidas por el método de entrada y no disparan las acciones anteriores
-— deliberadamente, para que teclear no dispare atajos. La tabla de política tiene
-columnas separadas que explican «foco en el lienzo» frente a «entrada de texto +
-composición IME».
+— deliberadamente, para que teclear no dispare atajos. La tabla de política no tiene columnas que expliquen «foco en el lienzo» frente a «entrada de texto + composición IME»: ShortcutRow solo tiene etiqueta, acción, tecla, modificadores y estado de implementación; es el analizador de entrada quien decide según el foco y el estado de composición IME (input.rs).
 
 En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Guardar como»; es la segunda excepción.
 
@@ -191,9 +187,9 @@ En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Gua
 
 \subsection{Volumen del metrónomo y niveles de cuenta atrás}
 
-Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo.
+Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout} / \texttt{-up}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:473}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo.
 
-La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
+La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:38205-38211}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 
 \section{Mapa de temas de ayuda}
 
