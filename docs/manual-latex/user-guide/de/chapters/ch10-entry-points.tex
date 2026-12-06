@@ -12,8 +12,8 @@
 
 
 
-Dasselbe Projekt lässt sich über drei Einstiegspunkte bedienen: die Desktop-GUI, eine
-Terminal-TUI und die Kommandozeilen-CLI, dazu eine MCP-Werkzeugfläche für KI-Agenten. Sie
+Dasselbe Projekt lässt sich über vier Einstiegspunkte bedienen: die Desktop-GUI, eine
+Terminal-TUI, die Kommandozeilen-CLI und eine MCP-Werkzeugfläche für KI-Agenten. Sie
 teilen ein Projektmodell und ein Backend, erledigen also dieselbe Arbeit mit unterschiedlichen
 Interaktionsstilen. Dieses Kapitel gibt jedem einen Abschnitt und sagt, wann welcher passt.
 
@@ -65,7 +65,7 @@ Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
 Einige Schalter sind durch Build-Features geschützt. In einem Standard-Build ist das MCP-bezogene
 \texttt{in-process-mcp} an — aber „eingebaut“ ist nicht „lauschend“: Zur Laufzeit brauchen Sie
 weiterhin \texttt{--enable-mcp-http} oder die Umgebungsvariable
-\texttt{YEBAN\_MCP\_HTTP=1}. Mit \texttt{--no-default-features} liefert der Aufruf eines geschützten
+\texttt{YEBAN_MCP_HTTP=1}. Mit \texttt{--no-default-features} liefert der Aufruf eines geschützten
 Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals ein stilles Ignorieren.
 Experimentelle Exporte wie \texttt{--export-als} und \texttt{--export-logic} sind standardmäßig aus
 und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steuerungsebene nutzt \texttt{--enable-ui-mcp-http} (Namensraum \texttt{ui/*}, Endpunkt \texttt{/ui-mcp}) — ein anderer Schalter als das \texttt{--enable-mcp-http} des Domänen-MCP (\texttt{yeban_*}, \texttt{/mcp}).
@@ -121,7 +121,7 @@ Dieser Abschnitt behandelt nur die zwei Formen des Domänen-MCP (\texttt{yeban-m
 
 \begin{table}[htbp]
 \centering
-\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen (außerhalb der App)}
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen}
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
@@ -142,5 +142,5 @@ MCP: Werkzeugzahlen und Provider & \texttt{entry-mcp-tools} \\
 
 \section*{Weiterführende Literatur}
 \begin{itemize}
-  \item \url{https://clig.dev/}——Command Line Interface Guidelines: allgemeine Gestaltungsprinzipien für Befehlszeilenschnittstellen, die das Lesen von CLI-Schaltern, Exit-Codes und Hilfetexten ergänzen.
+  \item \url{https://clig.dev/}—Command Line Interface Guidelines: allgemeine Gestaltungsprinzipien für Befehlszeilenschnittstellen, die das Lesen von CLI-Schaltern, Exit-Codes und Hilfetexten ergänzen.
 \end{itemize}

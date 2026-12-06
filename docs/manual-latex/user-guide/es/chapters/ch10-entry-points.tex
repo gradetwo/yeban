@@ -12,9 +12,9 @@
 
 
 
-El mismo proyecto se puede operar a través de tres puntos de entrada: la interfaz
-gráfica de escritorio, una TUI de terminal y la CLI de línea de comandos, además de
-una superficie de herramientas MCP para agentes de IA. Comparten un mismo modelo de
+El mismo proyecto se puede operar a través de cuatro puntos de entrada: la interfaz
+gráfica de escritorio, una TUI de terminal, la CLI de línea de comandos y una
+superficie de herramientas MCP para agentes de IA. Comparten un mismo modelo de
 proyecto y un mismo backend, así que hacen el mismo trabajo con estilos de
 interacción distintos. Este capítulo dedica una sección a cada uno y dice cuándo usar
 cada cual.
@@ -69,7 +69,7 @@ Algunos interruptores están condicionados por características de compilación.
 compilación por defecto, el \texttt{in-process-mcp} relacionado con MCP está
 activado — pero «compilado dentro» no es «escuchando»: en tiempo de ejecución
 todavía necesitas \texttt{--enable-mcp-http} o la variable de entorno
-\texttt{YEBAN\_MCP\_HTTP=1}. Con \texttt{--no-default-features}, llamar a un
+\texttt{YEBAN_MCP_HTTP=1}. Con \texttt{--no-default-features}, llamar a un
 interruptor condicionado produce un error de uso que nombra la característica
 (código de salida 2), nunca una omisión silenciosa. Las exportaciones
 experimentales como \texttt{--export-als} y \texttt{--export-logic} están
@@ -126,7 +126,7 @@ Esta sección trata solo de las dos formas del MCP de dominio (\texttt{yeban-mcp
 
 \begin{table}[htbp]
 \centering
-\caption{Secciones de este capítulo $\to$ temas de ayuda (fuera de la aplicación)}
+\caption{Secciones de este capítulo $\to$ temas de ayuda}
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
@@ -147,5 +147,5 @@ MCP: recuentos de herramientas y proveedores & \texttt{entry-mcp-tools} \\
 
 \section*{Lecturas adicionales}
 \begin{itemize}
-  \item \url{https://clig.dev/}——Command Line Interface Guidelines: principios generales de diseño de interfaces de línea de comandos que complementan la lectura de interruptores, códigos de salida y textos de ayuda.
+  \item \url{https://clig.dev/}—Command Line Interface Guidelines: principios generales de diseño de interfaces de línea de comandos que complementan la lectura de interruptores, códigos de salida y textos de ayuda.
 \end{itemize}

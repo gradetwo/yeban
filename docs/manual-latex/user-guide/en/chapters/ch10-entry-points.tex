@@ -12,8 +12,8 @@
 
 
 
-The same project can be operated through three entry points: the desktop GUI, a
-terminal TUI and the command line CLI, plus an MCP tool surface for AI agents. They
+The same project can be operated through four entry points: the desktop GUI, a
+terminal TUI, the command line CLI, and an MCP tool surface for AI agents. They
 share one project model and backend, so they do the same work with different
 interaction styles. This chapter gives one section each and says when to use which.
 
@@ -25,7 +25,7 @@ prefer working in a terminal, without opening a window; the panels and keys it a
 offers are documented by that entry point's own help, not hand-copied here where they
 could go stale.
 
-Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo project); \texttt{yeban-tui --help} prints usage and a key summary, and the full keymap table lives in the crate's README. The TUI shares the engine host, project read/write and shortcut policy table with the GUI; only the presentation layer differs.
+Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo project); \texttt{yeban-tui --write-demo <path>} writes the demo project (with assets) as a \texttt{.yeban} file and exits; \texttt{yeban-tui --help} prints usage and a key summary, and the full keymap table lives in the crate's README. The TUI shares the engine host, project read/write and shortcut policy table with the GUI; only the presentation layer differs.
 
 \begin{table}[htbp]
 \centering
@@ -56,7 +56,7 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{--export-stems <dir>}] Export stems with the same backend as the MCP tool; track-selection switches can limit it to named tracks.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
   \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary).
-  \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Shortcuts).
+  \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Keyboard Shortcuts).
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
 
@@ -65,7 +65,7 @@ chapter is a guide, not a replacement. Common entries:
 Some switches are gated by build features. In a default build the MCP-related
 \texttt{in-process-mcp} is on — but "compiled in" is not "listening": at runtime you
 still need \texttt{--enable-mcp-http} or the environment variable
-\texttt{YEBAN\_MCP\_HTTP=1}. With \texttt{--no-default-features}, calling a gated
+\texttt{YEBAN_MCP_HTTP=1}. With \texttt{--no-default-features}, calling a gated
 switch yields a usage error naming the feature (exit code 2), never a silent ignore.
 Experimental exports such as \texttt{--export-als} and \texttt{--export-logic} are off
 by default and only compile when requested. There is a separate third gate: the UI control plane uses \texttt{--enable-ui-mcp-http} (the \texttt{ui/*} namespace, \texttt{/ui-mcp} endpoint), a different switch from the domain MCP's \texttt{--enable-mcp-http} (\texttt{yeban_*}, \texttt{/mcp}).
@@ -121,7 +121,7 @@ This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); t
 
 \begin{table}[htbp]
 \centering
-\caption{Sections of this chapter $\to$ help topics (outside the app)}
+\caption{Sections of this chapter $\to$ help topics}
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
@@ -144,5 +144,5 @@ Use \texttt{yeban-app --help} to find the exact stem-export switch, export stems
 
 \section*{Further Reading}
 \begin{itemize}
-  \item \url{https://clig.dev/}——Command Line Interface Guidelines: general CLI design principles that help you read switches, exit codes and help text.
+  \item \url{https://clig.dev/}—Command Line Interface Guidelines: general CLI design principles that help you read switches, exit codes and help text.
 \end{itemize}
