@@ -77,16 +77,21 @@ swung_styled_drum_pattern(self.meter_value(), bars, onsets_per_bar,
   （与 `ADR-0041` D2 的"界复用 theory 公开面"同一条理由，只是这里公开的是**函数**而⛔ 常量对）。
   `u8::try_from` 挡 `>255`，`1..=felt` 挡 `0` 与超拍数 ⇒ 一条表达式覆盖三种越界，载荷同形状
   （`field` + `value` + `range: [1, felt]`）。
-- **D3 — 消费校验取 `ADR-0041` D3 那一支**：`materialSource:"theory"` **且** `includeDrums:true`，
-  两个报文分别点名 `materialSource` / `includeDrums`，⛔ 与旋律/和声那两支折成同一个 `is_some()`。
-- **D4 — `DrumRulers` 加**第 5 个字段 `backbeat: Option<Backbeat>`（`ADR-0041` D4 的那个结构），
-  ⛔ 再走"加第 9 个位置参数"——`density`/`onsets_per_bar`/`ladder`/`swing`/`backbeat` 里
-  现在**有三对**同类型的整数，命名实参是唯一能让"传错顺序"编译失败的形状。
-- **D5 — 接线只换那一个实参，并保持**"两键都不给 ⇒ 走 `rule.drum_pattern`"这一支：
-  `(swing, backbeat) = (None, None)` 时**原样**调用薄封装（缺省兼容是**结构**保证）；
-  任一为 `Some` 时走 `swung_styled_drum_pattern(..., swing.or(rule.swing_permille()?), None,
-  backbeat.unwrap_or(default_backbeat(meter)), style)` —— `or` 那两支分别等于薄封装内部读的东西，
-  因此"只给一个键"不会顺带改掉另一根轴。`Ok(None)` 兜底分支取**同一对**解算值，⛔ 分叉。
+- **D3 — 消费校验只要求 `includeDrums:true`**：`'project'` 与 `'theory'` 两条材料源都会在段落末尾
+  生成并消费鼓轨，因此本键在两条源同口径被消费；`includeDrums:false` 时的报文只点名
+  `includeDrums`，⛔ 再要求 `materialSource:"theory"`，也⛔ 与旋律/和声那两支折成同一个 `is_some()`。
+- **D4 — `DrumRulers` 现有 7 个字段**：`density` / `onsets_per_bar` / `ladder` / `swing` /
+  `backbeat` / `style` / `grouping`；其中 `backbeat: Option<u64>`（第 5 个字段，**原始读数**，
+  ⛔ `Option<Backbeat>`：上界随拍号移动，转换在消费点由 `backbeat_bound` 完成）。
+  ⛔ 再走“加第 7 个位置参数”——`swing`/`backbeat` 两个 `Option<整数>` 与 `density`/`onsets`
+  同形可换，命名实参是唯一能让“传错顺序”编译失败的形状。
+- **D5 — 接线只换对应实参，并保持**“四把鼓线标尺都不给 ⇒ 走 `rule.drum_pattern`”这一支：
+  `(swing, backbeat, style, grouping) = (None, None, None, None)` 时**原样**调用薄封装
+  （缺省兼容是**结构**保证）；任一为 `Some` 时走
+  `swung_styled_drum_pattern(..., swing.or(rule.swing_permille()?), grouping,
+  backbeat.unwrap_or(default_backbeat(meter)), style.unwrap_or(rule.drum_style))`
+  —— `or` 那几支分别等于薄封装内部读的东西，因此“只给一个键”不会顺带改掉另一根轴。
+  `Ok(None)` 兜底分支取**同一组**解算值，⛔ 分叉。
 - **D6 — 可行性判定⛔ 上移**："该落点在此拍号/格位下产不产得出鼓点"仍由 theory 决定并经既有
   `theory_grid_invalid(..., "swung_styled_drum_pattern", ...)` 原样转发（⛔ 抄表）；
   本层只判 D2 那条形状（读数 4 要求本层先拒，否则报文不点名本键）。
@@ -99,7 +104,8 @@ swung_styled_drum_pattern(self.meter_value(), bars, onsets_per_bar,
   **调用方**那一侧；"哪些流派本该打 1、哪些打 2"是数据裁决，⛔ 本票发明。
 - `N2` **`DrumVoice` 级的开关**（关掉军鼓／只留踩镲）：本键⛔ 能表达"不打"（读数 5）。
 - `N3` **军鼓的音色与力度**：GM 键 38 与 `accent` 判据不变，本票⛔ 碰（实测只改落点与条数）。
-- `N4` **`grouping`（复合拍拍内分组）**：仍是 `ADR-0041` 的 `N3`，与本票是另一根轴。
+- `N4` **`grouping`（复合拍拍内分组）**：已由 `ADR-0046` 兑现（`beatGrouping` 已开放并作为第 7 个
+  鼓线标尺参与薄封装分支）；保留为历史登记，**不再是本票的非范围**。
 
 ## 判据（`crates/yeban-mcp/tests/section_drum_backbeat.rs`，6 条）
 
@@ -111,8 +117,8 @@ swung_styled_drum_pattern(self.meter_value(), bars, onsets_per_bar,
 3. 越界（`0` / `5` / `256` / `100000`）⇒ `INVALID_PARAMETER_RANGE`，载荷点名 `field:"drumBackbeat"`
    + `value` + `range:[1,4]`（`4` = 现读 `felt_beats_per_bar(synthwave 的 4/4)`），⛔ `reason` 键；
    两个端点 `1`/`4` 必须放行（读数 4：本层先拒，⛔ 让 theory 的 `Ok(None)` 变成"拍号推不出鼓组型"）。
-4. 耦合：脱离 `materialSource:"theory"` ⇒ 拒且 `hint` 点名 `materialSource`；`includeDrums:false`
-   ⇒ 拒且 `hint` 点名 `includeDrums`；⚠ **反钉**：`includeMelody:false` 时必须放行。
+4. 耦合：`includeDrums:false` ⇒ 拒且 `hint` 点名 `includeDrums`；⚠ **反钉**：`materialSource:"project"`
+   与 `includeMelody:false` 都必须放行（`'project'` 与 `'theory'` 两条材料源都生成并消费鼓轨）。
 5. 拍号移动那一支（读数 2）：另一拍号的夹具（3/4 或 6/8 那条流派）上，同一个值的**合法性**与
    `range` 载荷随 `felt_beats_per_bar` 移动 ⇒ 钉住"本层⛔ 抄表、界来自 theory 函数"。
 6. 两个声明面（`tools.rs` 的 `param` 与 schema 的 property）同源：类型 `integer`、`minimum = 1`；

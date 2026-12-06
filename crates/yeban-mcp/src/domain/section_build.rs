@@ -1324,7 +1324,7 @@ pub struct PlanOptions<'a> {
     /// **13 条**登记 `FourOnTheFloor`（`disco`/`house`/`techno`/`trance` 那一支）⇒ 契约里⛔ 写 `default`（D5）。
     /// 界 = theory 公开的 `DrumStyle::ALL` × `name()`（现读两项），⛔ 本层另立一份字符串表（D2）。
     /// ⚠ 消费点是**鼓轨**（`swung_styled_drum_pattern` 的 `style` 实参）⇒ 耦合口径与
-    /// `swing_permille` / `drum_density` / `drum_backbeat` **同一支**（要 theory 材料源且鼓轨在场，D3）。
+    /// `swing_permille` / `drum_density` / `drum_backbeat` **同一支**（只要求鼓轨在场：`includeDrums:true`；`'project'` 与 `'theory'` 两源同口径，D3）。
     /// ⚠ 本键**只动底鼓**：实测可测的 518 组里，**非底鼓**击点的 `(音色, 起点, 时值, 力度)` 表
     /// 两档**逐条相同**（与 `drum_backbeat` 会同时加/筛军鼓是**不同**的形状）。
     pub drum_style: Option<&'a str>,
@@ -1337,7 +1337,7 @@ pub struct PlanOptions<'a> {
     /// ⚠ 合法性由 theory 的 [`BeatGrouping::new`] **判**（本层只做 `u8` 的类型面转换 ⇒
     /// ⛔ 在本层重算"总和 == 拍数"那条规则，D2）。
     /// ⚠ 消费点是**鼓轨**（`swung_styled_drum_pattern` 的 `grouping` 实参）⇒ 耦合口径与
-    /// `swing_permille` / `drum_backbeat` / `drum_style` **同一支**（要 theory 材料源且鼓轨在场，D3）。
+    /// `swing_permille` / `drum_backbeat` / `drum_style` **同一支**（只要求鼓轨在场：`includeDrums:true`；`'project'` 与 `'theory'` 两源同口径，D3）。
     /// ⚠ 本键改的是**底鼓与吊镲的落点、以及重音读数**（`weight` 取 `metric_weight_in` 与
     /// `metric_weight_grouped` 的较大者 ⇒ 力度档跟着变），⛔ 改网格：踩镲条数与起点逐条不变（D6）。
     pub beat_grouping: Option<&'a [u64]>,
@@ -2400,7 +2400,7 @@ fn theory_contents(
 ///
 /// ⭐ `ADR-0043` D5：`backbeat` 取**同一形状**的一支 —— 给了就换那一个实参，没给就传
 /// `default_backbeat(meter)`（薄封装内部传的正是它）⇒ 只给一把标尺⛔ 顺带改掉另一根轴。
-/// 标尺从 [`DrumRulers`] 取（D4：⛔ 再加第 6 个位置参数，那两个 `Option<整数>` 会同形可换）。
+/// 标尺从 [`DrumRulers`] 取（D4：⛔ 再加第 7 个位置参数，那几把 `Option<整数>` 会同形可换）。
 fn theory_drum_pattern(
     rule: &'static GenreRule,
     bars: u32,
@@ -2495,7 +2495,7 @@ fn theory_drum_pattern(
     })
 }
 
-/// 鼓轨消费的**六把标尺**：筛点档、网格密度、力度两档、摇摆比例、军鼓落点与底鼓口径。
+/// 鼓轨消费的**七把标尺**：筛点档、网格密度、力度两档、摇摆比例、军鼓落点、底鼓口径与拍内分组。
 ///
 /// ⭐ `ADR-0041` D4：与 [`MelodyRulers`] 同一条理由 —— `drum_contents` 加上摇摆就是
 /// 第 8 个参数，而 `clippy::too_many_arguments` 在本仓是**承重信号**（`G8f` 第一批
@@ -2504,7 +2504,7 @@ fn theory_drum_pattern(
 /// （`(u8, u8)` 的力度档，以及 `u64`/`u32`/`u16` 的三个整数），把它们写成**命名字段**
 /// 后，"把切分当密度传"这类调错顺序在编译期就完蛋。
 /// ⭐ `ADR-0043` D4：`backbeat` 是第 5 个字段 —— 它与 `swing` 同为 `Option<整数>`，
-/// [`theory_drum_pattern`] 也因此改收整个 `DrumRulers`（⛔ 给它加第 6 个位置参数）。
+/// [`theory_drum_pattern`] 也因此改收整个 `DrumRulers`（⛔ 给它加第 7 个位置参数）。
 #[derive(Clone, Copy, Debug)]
 struct DrumRulers<'a> {
     /// 筛点档（`normal` / `sparse`）—— [`DrumDensity::parse`] 的结果（`ADR-0028`）。
@@ -2882,7 +2882,7 @@ pub fn plan_with_options(
         ));
     }
     // ⭐ `ADR-0043` D3：`drumBackbeat` 的消费点与 `swingPermille` **同一个**（[`theory_drum_pattern`]）
-    // ⇒ 耦合口径取同一支（要 theory 材料源 **且** 鼓轨在场）。⚠ 形状界⛔ 判在这里 ——
+    // ⇒ 耦合口径取同一支（只要求鼓轨在场：`includeDrums:true`；`'project'` 与 `'theory'` 两源同口径）。⚠ 形状界⛔ 判在这里 ——
     // 它的上界是**该拍号的拍数**，只有拿到 `rule.meter_value()` 才判得（D2，落在消费点里）。
     if options.drum_backbeat.is_some() && !include_drums {
         return Err(BuildFault::domain_with_data(
@@ -2893,7 +2893,7 @@ pub fn plan_with_options(
     }
     // ⭐ `ADR-0044` D2/D3：`drumStyle` 的形状界 = theory 公开的 `DrumStyle::ALL`（⛔ 随拍号移动）
     // ⇒ 判在这里；消费点与 `swingPermille`/`drumBackbeat` **同一个**（[`theory_drum_pattern`]）
-    // ⇒ 耦合口径取同一支（要 theory 材料源 **且** 鼓轨在场）。
+    // ⇒ 耦合口径取同一支（只要求鼓轨在场：`includeDrums:true`；`'project'` 与 `'theory'` 两源同口径）。
     let drum_style = drum_style_choice(options.drum_style)?;
     if options.drum_style.is_some() && !include_drums {
         return Err(BuildFault::domain_with_data(
@@ -2905,7 +2905,7 @@ pub fn plan_with_options(
     // ⭐ `ADR-0046` D2/D3：`beatGrouping` 的形状界**随拍号移动**（总和 == 该拍号的拍数）
     // ⇒ 判在消费点（[`theory_drum_pattern`]，拿到 `rule.meter_value()` 之后）；
     // 消费点与 `swingPermille`/`drumBackbeat`/`drumStyle` **同一个** ⇒ 耦合口径取同一支
-    // （要 theory 材料源 **且** 鼓轨在场）。
+    // （只要求鼓轨在场：`includeDrums:true`；`'project'` 与 `'theory'` 两源同口径）。
     if options.beat_grouping.is_some() && !include_drums {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
