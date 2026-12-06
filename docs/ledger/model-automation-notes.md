@@ -17,7 +17,19 @@
 | `line/engine-sound` | 音符调度里没有自动化求值 ⇒ 参数只能取静态值，曲线无处可查 |
 | 界面侧 | `TrackV3::automation_lanes` 有采样点，但没有"读开关 / 写模式 / 取值域 / 唯一求值入口" ⇒ 画不出、也点不动 |
 
-`yeban-model` 里**已经有**（本线不重造，只补齐）：`AutomationTarget`（5 变体）、`AutomationPoint`
+> ## ⚠ 上表前两行是**当时的**症状快照（历史原样；审计 439 E-03 订正）
+>
+> - `line/mcp-render`：`yeban-render` 现已调用 `YebanProjectV1::automation_value_at` 求值
+>   （`crates/yeban-render/src/automation.rs:433/895/1849`）；`render.rs` 的 `automationLanes`
+>   不再是"恒为 `unsupported`"——它现在只是**残差桶**，仅登记仍有可求值点、但这次渲染没有落点的泳道
+>   （`crates/yeban-mcp/src/domain/render.rs:54`）；`KNOWN_UNSUPPORTED_KEYS` 仍列该键（同文件 `:942`），
+>   但语义已收窄为残差桶，见 §5。
+> - `line/engine-sound`：引擎现已在走带/渲染路径调 `automation_value_at`
+>   （`crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`），并在
+>   `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`、在
+>   `crates/yeban-engine/src/synth.rs:1440` 调 `CurveType::ease`（经 `SlideSpan::cents_at`），见 §5。
+
+`yeban-model` 里**已经有**（本线不重造，只补齐）：`AutomationTarget`（**6 变体**；`MidiCc` 是本线之后新增，见 §1.1）、`AutomationPoint`
 （`id/tick/value/curve`）、`AutomationLane`（`target` + `points: BTreeMap<EntityId, AutomationPoint>`）、
 `TrackV3::automation_lanes: BTreeMap<AutomationTarget, AutomationLane>`（`BTreeMap`，红线 4）；
 `CurveType` 四变体也已存在（与 `MidiNote.slide` 复用）。
@@ -29,17 +41,21 @@
 > 本线落地时把 `read_enabled` / `write_mode` / `domain` 写成"**为了旧工程可读**"的 `#[serde(default)]`；
 > **D43 明确 1.0.0 之前没有兼容需求** ⇒ 前两者已改为**必需**（缺失即报错），
 > `domain` 因为是 `Option<T>`（语义上天然可选）保留 default。详见 `docs/ledger/model-no-compat-notes.md`。
-> 此外，本节引用的"**107+28+50+16 全绿**"是**当时的**读数；模型侧后来新增了判据
-> （`no_compat` 8 条），现行读数是 **107+28+50+16+8**。
+> 此外，本节引用的"**107+28+50+16 全绿**"是**当时的**读数；该计数快照现已过时（审计 439 I-01）。
+> 现行读数（活尖端 `166422bd`，`#[test]` 属性 grep 计数，排除整行注释）：lib **396**、
+> automation **40**、container_adversarial **61**、container_roundtrip **31**、`no_compat` **9**。
+> 判据清单见 §6（40 条；旧 ⑤a/⑤b 已由 D43 严格性判据替代，见 §6 与 §7 注入 3 的订正注）。
 >
 > 以下表格保留为**当时的记录**（历史原样）。
 
-1. 泳道的**读/写模式**与**取值域覆盖**（新字段，全部 `#[serde(default)]` + 默认值不落盘）；
+1. 泳道的**读/写模式**与**取值域覆盖**（新字段；⚠ **历史口径已改**：本线落地时三者确为 `#[serde(default)]`，
+   但 ADR-0001 **D43** 之后 `read_enabled` / `write_mode` / `points` 已改为**必需**（缺字段即报错），
+   只有 `domain`（`Option<T>`）保留 default；详见 §1.2 与 §6 的 ⑤ 节）；
 2. **唯一的求值入口**（`YebanProjectV1::automation_value_at` / `AutomationLane::value_at`）与
    **唯一的曲线口径**（`CurveType::ease`）；
 3. 两个 `Op` 变体 `SetAutomationLane` / `RemoveAutomationLane`（真逆，逐字节）；
 4. 目标的**对账**（`AutomationTarget::validate_against`）与**静态值**（`AutomationTarget::static_value`）；
-5. 28 条判据（`crates/yeban-model/tests/automation.rs`）+ 3 次注入取证。
+5. **40 条**判据（`crates/yeban-model/tests/automation.rs`，见 §6；本线当时 28 条，此后新增 14 条、旧 ⑤a/⑤b 被 2 条 D43 严格性判据替代）+ 3 次注入取证。
 
 ---
 
@@ -54,16 +70,23 @@
 | `SendGain` | `track_id`, `edge_id` | `Decibels` | `[-60.0, +12.0] dB` | 规范 §2.2（D3 前身"扩展 `AutomationTarget` 覆盖发送增益"）；`None` = 单位增益 |
 | `DeviceParam` | `track_id`, `slot_index`, `param_index` | `Native` | **`None`（不可知）** | `ParameterValue` 只有自由文本 `unit`，模型没有任何参数区间声明 ⇒ 诚实返回"不可知" |
 | `Macro` | `track_id`, `macro_index` | `Normalized` | `[0.0, 1.0]` | 规范明文宏值 `0.0..=1.0`（`ModelError::MacroValueOutOfRange`） |
+| `MidiCc` | `track_id`, `controller`, `channel: Option<u8>` | `Native` | `[0.0, 127.0]` | ⚠ **本线之后新增**（`#341`；`crates/yeban-model/src/project.rs:738`，`nominal_unit`/`nominal_domain` 见 `crates/yeban-model/src/automation.rs:85/101`）：控制器原始 7 位值 `0..=127`，不是归一化值；`channel: None` = 旧文档缺省，导出沿用本轨通道（T-FIX-2003178）；越界 `controller > 127` 由消费侧裁定（渲染层整条忽略，MCP 写入入口按参数域拒绝） |
 
 ### 1.2 泳道（本线扩展）
 
 | 字段 | 类型 | serde | 默认值 | 单位 / 语义 | 来源 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `target` | `AutomationTarget` | 必填 | — | 同时是**泳道身份**（`BTreeMap` 键，必须与键一致，否则 `AutomationLaneTargetMismatch`） | 既有（规范 §2.2 类型清单） |
-| `points` | `BTreeMap<EntityId, AutomationPoint>` | `default` | `{}` | 键 = 点身份，必须与 `point.id` 一致（否则 `EntityKeyMismatch`） | 既有（`MODEL-AST-003`） |
-| `read_enabled` | `bool` | `default = true`，`skip_serializing_if = is_true` | `true` | **读**：走带/离线渲染是否应用本泳道 | 本线裁决（规范未定义，见 §4） |
-| `write_mode` | `AutomationWriteMode` | `default`，`skip_serializing_if = is_off` | `Off` | **写**：录制时如何写入（`Off/Write/Touch/Latch`） | 本线裁决（规范未定义，见 §4） |
+| `points` | `BTreeMap<EntityId, AutomationPoint>` | ⚠ **必填**（D43 之后；本线当时为 `default`） | —（空泳道的确定编码是 `{}`，由写入器写出；缺键 = 文件被截断） | 键 = 点身份，必须与 `point.id` 一致（否则 `EntityKeyMismatch`） | 既有（`MODEL-AST-003`） |
+| `read_enabled` | `bool` | ⚠ **必填**（D43 之后；本线当时为 `default = true`，`skip_serializing_if = is_true`） | —（`true`/`false` 都是完整表达，总是落盘） | **读**：走带/离线渲染是否应用本泳道 | 本线裁决（规范未定义，见 §4）；D43 订正见 §0 注 |
+| `write_mode` | `AutomationWriteMode` | ⚠ **必填**（D43 之后；本线当时为 `default`，`skip_serializing_if = is_off`） | —（`Off` 是一个选择，不是可省略的空值，总是落盘） | **写**：录制时如何写入（`Off/Write/Touch/Latch`） | 本线裁决（规范未定义，见 §4）；D43 订正见 §0 注 |
 | `domain` | `Option<AutomationValueDomain>` | `default`，`skip_serializing_if = Option::is_none` | `None` | 取值域**覆盖**；`None` ⇒ 用目标的固有取值域 | 本线裁决（规范未定义，见 §4） |
+
+> ⚠ 本表 `points` / `read_enabled` / `write_mode` 三行的"可缺省"口径是**本线当时的历史口径**（审计 439 E-01）：
+> D43 之后三者均为**必填**（`crates/yeban-model/src/project.rs:1031` 的 `AutomationLane` 上三者均无
+> `#[serde(default)]`；`domain` 保留 default，见同文件注释"字段的必需性 [ADR-0001 D43]"）。
+> 缺字段的旧文档现被拒绝，判据见 §6 的 ⑤ 节（`lane_missing_read_enabled_write_mode_or_points_is_rejected`，
+> `crates/yeban-model/tests/automation.rs:928`）。
 
 ### 1.3 取值域与单位（本线新增类型）
 
@@ -211,7 +234,7 @@ let u: f32 = curve.ease(t);
 | A2 | 泳道身份 = `AutomationTarget`（不加 `id`） | 若下游需要"跨重新寻址保持选中"，要加 `id` 并补一条与 `target` 一致性的判据 |
 | A3 | 边界为**保持**（不外推）；采样点之间为**分段插值**（不是阶梯）；`Step` 不进 `CurveType` | 若界面要"阶梯"绘制，那是**渲染选项**，不该进持久化形状 |
 | A4 | 推子类固有取值域取 `[-60, +12] dB`；设备参数固有取值域为 `None`（不可知） | 区间数字是工程约定（规范无）；设备参数的值域需要**设备描述符**补字段（另一条线的地盘） |
-| A5 | 新增 `read_enabled` / `write_mode` / `domain`；默认 `true / Off / None`，且默认值不落盘 | 若人类给出别的字段名/默认值，旧文档不受影响（都是新增可选字段） |
+| A5 | 新增 `read_enabled` / `write_mode` / `domain`；默认 `true / Off / None`，且默认值不落盘（⚠ **历史口径已改**：D43 之后 `read_enabled` / `write_mode` 已改为**必填**、总是落盘，只有 `domain` 仍是"默认 `None` 且不落盘"；`points` 同样改为必填。见 §0 注与 §1.2） | 若人类给出别的字段名/默认值，旧文档不受影响（都是新增可选字段）（⚠ 该推论随 D43 失效：缺字段的旧文档现被拒绝，见 §6 的 ⑤ 节） |
 | A6 | 隐式泳道不变量（§3）：`SetAutomationLane`/`RemoveAutomationLane` 拒绝隐式形状 | 若允许显式创建空默认泳道，`SetAutomationPoint`/`RemoveAutomationPoint` 的自动建/收就不再与其互逆（判据 ③c 会红） |
 | A7 | `Op` 全集从 **27** 扩到 **29**（`SetAutomationLane` / `RemoveAutomationLane`） | 与 **D12/D27 同一族**：需要人类追认并回写规范 §6.1（见 §6 needs） |
 
@@ -240,14 +263,19 @@ contract ∩ PENDING_CONTRACT_OPS == ∅        // 契约补齐后必须清空�
 `枚举里多出来的变体必须**恰好**是 PENDING_CONTRACT_OPS; 若契约已补齐, 请把该清单清空`。
 契约补上这两个分支后，**必须同时**把该常量清成空数组，否则判据会红（这正是棘轮的作用）。
 
+> ⚠ 现行状态（审计 439 E-03）：该清单**已清空**——`crates/yeban-model/src/ops.rs:9075` 现为
+> `const PENDING_CONTRACT_OPS: [&str; 0] = [];`，且 `schemas/ops.schema.json` 的 `op.oneOf`
+> 已含 `SetAutomationLane` / `RemoveAutomationLane` 两个分支。上面"从 2 个改成 1 个"的实测与
+> "契约补上后必须清空"是**当时的**棘轮验证记录（历史原样），不是现行欠账；§9 N1 与 §10 的对应行同步订正。
+
 ---
 
 ## 5. 下游接入点（渲染 / 引擎 / 界面 各一句"该调什么"）
 
 | 下游 | 该调什么 | 不该做什么 |
 | :--- | :--- | :--- |
-| **渲染**（`yeban-mcp/domain/render.rs`、`yeban-render`、离线母带） | 每轨每个被自动化的目标：`project.automation_value_at(&target, tick)?`，`None` 时退回 `target.static_value(&project)?`；随后该把 `automationLanes` 从 `unsupported` 矩阵里移出（**这就是那条线的接入动作**） | 不要自己按 `points` 手写插值；不要跳过 `read_enabled`；不要用 `points.values().next()` 当"当前值" |
-| **引擎**（`yeban-engine` 的音符调度/参数平滑） | 先把 `lane.points_in_tick_order()` 排一次序并缓存成 tick 索引（`RSK-31`：>10 万点），每个处理量子只按当前 tick 调一次求值口径并沿用 `CurveType::ease` 的语义；对结果做 `ARCH-DSP-001` 的 5 ms 单极点平滑 | 不要在 RT 回调里调用 `AutomationLane::value_at`（它是 O(n log n) 的模型层实现，为"唯一口径"而不是性能）；不要在回调里分配（红线 7） |
+| **渲染**（`yeban-mcp/domain/render.rs`、`yeban-render`、离线母带） | 每轨每个被自动化的目标：`project.automation_value_at(&target, tick)?`，`None` 时退回 `target.static_value(&project)?`；随后该把 `automationLanes` 从 `unsupported` 矩阵里移出（**这就是那条线的接入动作**）（⚠ **已落地**，审计 439 E-03：`yeban-render` 现已调 `automation_value_at`，见 `crates/yeban-render/src/automation.rs:433/895/1849`；`render.rs` 的 `automationLanes` 已收窄为**残差桶**——仅登记仍有可求值点、但这次渲染没有落点的泳道，同文件 `:54`；`KNOWN_UNSUPPORTED_KEYS` 仍列该键，同文件 `:942`） | 不要自己按 `points` 手写插值；不要跳过 `read_enabled`；不要用 `points.values().next()` 当"当前值" |
+| **引擎**（`yeban-engine` 的音符调度/参数平滑） | 先把 `lane.points_in_tick_order()` 排一次序并缓存成 tick 索引（`RSK-31`：>10 万点），每个处理量子只按当前 tick 调一次求值口径并沿用 `CurveType::ease` 的语义；对结果做 `ARCH-DSP-001` 的 5 ms 单极点平滑（⚠ **调用面已落地**，审计 439 E-04：引擎现已在 `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`，在 `crates/yeban-engine/src/synth.rs:1440` 经 `SlideSpan::cents_at` 调 `CurveType::ease`；走带侧调 `automation_value_at` 见 `crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`） | 不要在 RT 回调里调用 `AutomationLane::value_at`（它是 O(n log n) 的模型层实现，为"唯一口径"而不是性能）；不要在回调里分配（红线 7） |
 | **界面** | `lane.unit()` 画轴标签、`lane.effective_domain()` 定纵轴量程（`None` ⇒ 用曲线最值自适应）、`lane.points_in_tick_order()` 画折线（相邻两点之间按左端点的 `lane.points[i].curve` 采样 `ease`）、`lane.read_enabled`/`lane.write_mode` 画开关与录制臂 | 不要把 `domain` 当成"合法值钳位"（它只是取值域/显示域）；不要另写一份曲线公式（D28：两份必然漂移） |
 
 **接口清单**（`yeban_model` 公开面，本线新增/明确）：
@@ -270,7 +298,10 @@ NOMINAL_GAIN_MIN_DB / NOMINAL_GAIN_MAX_DB
 
 ---
 
-## 6. 判据清单（`crates/yeban-model/tests/automation.rs`，28 条）
+## 6. 判据清单（`crates/yeban-model/tests/automation.rs`，**40 条**；活尖端 `166422bd`，`#[test]` 计数）
+
+> ⚠ 本节原列 28 条（本线当时）；此后新增 14 条、旧 ⑤a/⑤b 被 2 条 D43 严格性判据替代，
+> 现行共 40 条（审计 439 E-01/E-04）。新增判据见本节末"本线之后新增"小节；§7 注入 3 的订正注同步说明 ⑤ 节的替换。
 
 | # | 判据 | 覆盖 |
 | :--- | :--- | :--- |
@@ -289,8 +320,8 @@ NOMINAL_GAIN_MIN_DB / NOMINAL_GAIN_MAX_DB
 | ③c | `implicit_lane_lifecycle_is_exactly_reversible` | 隐式建/收 + 属性泳道保留 |
 | ④a | `serde_round_trip_of_the_full_shape` | 文档级往返 + 两次序列化逐字节 |
 | ④b | `value_domain_and_write_mode_json_shape_is_stable` | 取值域排序/默认值不落盘/非法输入被拒 |
-| ⑤a | `legacy_lane_json_reads_with_defaults_and_reserializes_byte_identically` | 旧泳道 JSON 可读 + 默认值 + 再导出不变 |
-| ⑤b | `legacy_project_document_without_the_new_fields_is_still_readable` | 整个旧工程可读/可校验/可求值 |
+| ⑤a | ~~`legacy_lane_json_reads_with_defaults_and_reserializes_byte_identically`~~ → **`lane_missing_read_enabled_write_mode_or_points_is_rejected`**（`automation.rs:928`） | ⚠ **已替换**（D43，审计 439 E-01）：旧泳道 JSON 缺 `read_enabled`/`write_mode`/`points` 之一即被拒，错误逐字段点名；显式写全两个必需开关的泳道往返后逐字节不变。旧判据名**已不存在**（文件内 grep 零命中）。测试文件内本节注释现为"⑤ [ADR-0001 D43] 反序列化严格性（取代旧的'旧工程兼容'判据）"。 |
+| ⑤b | ~~`legacy_project_document_without_the_new_fields_is_still_readable`~~ → **`project_document_with_a_legacy_shaped_lane_is_rejected`**（`automation.rs:998`） | ⚠ **已替换**（D43，审计 439 E-01）：整个旧形状工程文档现被拒绝。旧判据名**已不存在**（文件内 grep 零命中）。 |
 | ⑥a | `evaluation_is_bitwise_deterministic_across_repeated_calls` | 逐位确定性 |
 | ⑥b | `evaluation_and_serialization_are_independent_of_insertion_order` | 与插入序无关 |
 | ⑦a | `nominal_units_are_derived_from_the_target` | 单位派生表 |
@@ -306,11 +337,46 @@ NOMINAL_GAIN_MIN_DB / NOMINAL_GAIN_MAX_DB
 `cargo test -p yeban-model` 全绿：**107**（lib）+ **28**（automation）+ **50**（container_adversarial）
 + **16**（container_roundtrip）。
 
+> ⚠ 上行是**当时的**读数（历史原样；审计 439 I-01）。现行读数（活尖端 `166422bd`，`#[test]` 属性
+> grep 计数，排除整行注释）：lib **396**、automation **40**、container_adversarial **61**、
+> container_roundtrip **31**、`no_compat` **9**。文首 §0 注同步更新。
+
+### 本线之后新增的判据（14 条，`crates/yeban-model/tests/automation.rs`）
+
+| # | 判据 | 行 | 覆盖 |
+| :--- | :--- | :--- | :--- |
+| ②g（新增） | `extreme_finite_point_values_never_make_evaluation_non_finite` | `:419` | 极值点求值永不非有限 |
+| ②h（新增） | `points_are_ordered_by_tick_even_when_the_ids_run_the_other_way` | `:536` | tick 序与 id 序反向时仍按 tick 排 |
+| ②i（新增） | `timeline_extremes_hold_the_boundary_value_without_panicking` | `:576` | 时间线极值处保持边界值且不 panic |
+| ④c（新增） | `lane_arrays_serialize_in_target_key_order` | `:810` | 泳道数组按目标键序序列化 |
+| ⑤a（替代） | `lane_missing_read_enabled_write_mode_or_points_is_rejected` | `:928` | D43：缺必需字段即被拒（替代旧 ⑤a，见上表） |
+| ⑤b（替代） | `project_document_with_a_legacy_shaped_lane_is_rejected` | `:998` | D43：旧形状工程文档被拒（替代旧 ⑤b，见上表） |
+| ⑦f（新增） | `automation_target_index_boundary_is_exclusive_at_length` | `:1185` | 目标下标边界在长度处排他 |
+| ⑨a（新增） | `a_lane_filed_under_a_foreign_track_is_rejected` | `:1539` | 泳道挂在非所属音轨下被拒 |
+| ⑨b（新增） | `a_lane_moved_into_another_tracks_json_array_is_rejected` | `:1580` | 泳道被挪进另一轨的 JSON 数组被拒 |
+| ⑨c（新增） | `every_lane_of_a_valid_sample_is_reachable_through_its_own_target` | `:1648` | 有效样本的每条泳道都经自身目标可达 |
+| ⑨d（新增） | `a_device_removal_legally_leaves_a_dangling_target_that_validate_still_accepts` | `:1688` | 删设备后合法残留的悬空目标仍被 `validate` 接受 |
+| —（新增） | `every_automation_unit_symbol_is_pinned_by_arm_number` | `:1740` | 每个自动化单位符号由 ARM 号钉住 |
+| —（新增） | `batch_values_are_bit_identical_to_single_point_evaluation` | `:1798` | 批量求值与逐点求值逐位相同（T-FIX-51） |
+| —（新增） | `batch_evaluation_grows_logarithmically_not_linearly_with_the_point_count` | `:1845` | 批量求值随点数对数增长而非线性（T-FIX-51） |
+
+> 编号说明：②g/②h/②i、④c、⑦f、⑨a–⑨d 的字母是**本文件的补编**（测试文件内只以 ①–⑨ 节注释分组，
+> 未给这些新增判据编字母）；行号为活尖端 `166422bd` 的实测行号。
+
 ## 6.1 规范样本与**契约**的对账（本机真跑，跨实现）
 
 `crates/yeban-model/src/samples.rs` 的 `filled_project()` 现在**显式**给出新形状（`write_mode: "Touch"`、
 `domain: {"min":-60.0,"max":12.0}`；`read_enabled` 是默认值 `true` ⇒ 不落盘）。用导出的样本对
 `schemas/project.schema.json` 做 **Rust serde ↔ Python jsonschema** 的独立对账：
+
+> ⚠ 上段两处口径已变（审计 439 I-01；与 §7 注入 3 的订正注交叉引用）：
+> - `read_enabled` **现已显式落盘**：`samples.rs:269-274` 的注释写明"D43 之后 `read_enabled` /
+>   `write_mode` / `points` 是**必需**的"，样本字面量显式写出 `read_enabled: true`，且该字段无
+>   `skip_serializing_if` ⇒ 导出的 JSON 含 `"read_enabled": true`。"是默认值 ⇒ 不落盘"是**当时的**口径。
+> - `schemas/project.schema.json` **现已描述 `automation_lanes`**（同文件 `:332` 与 `:817`），
+>   "它没有描述 `automation_lanes`"是**当时的**口径；"本线在 `schemas/**` 上零改动"仍是当时的事实，
+>   但其依据（schema 未描述该字段）已不存在。
+> - 下面的导出片段与对账命令输出是**当时的实测**（历史原样）。
 
 ```text
 $ cargo run -p yeban-model --example export_schema_samples -- --out /tmp/schema-samples
@@ -335,6 +401,10 @@ $ python3 scripts/gates/validate_schemas.py --samples-dir /tmp/schema-samples
 没有 `additionalProperties: false`），因此本线在 `schemas/**` 上**零改动**是有依据的，而不是"跳过了"。
 
 ## 7. 注入 ▸ 变红 ▸ 还原（3 次，本机真跑原始记录）
+
+> ⚠ 本节三则注入记录与各"还原 ⇒ `28 passed`"输出都是**当时的实测**（历史原样；当时文件为 28 条判据）。
+> 现行文件为 **40 条**（见 §6），"28 passed"的读数不再复现为当前值，但作为历史记录保留。
+> 其中**注入 3 的前提已被 D43 翻转**，见该节末的订正注（与 §6.1 交叉引用）。
 
 > 纪律：注入后**逐条**看是哪些判据变红、红的理由是否**指向被改坏的那件事**；随后**原样还原**并复跑全绿。
 
@@ -395,6 +465,19 @@ FAILED: value_domain_and_write_mode_json_shape_is_stable
 
 还原：`cp /tmp/inj_project.rs.bak src/project.rs` ⇒ `28 passed; 0 failed`。
 
+> ⚠ 注入 3 的订正注（审计 439 E-01/I-01；与 §6.1 交叉引用）：
+> - 该注入的前提（"删掉三个新字段的 `#[serde(default)]` 会让旧判据变红"）已被 **D43 翻转**：
+>   `read_enabled` / `write_mode` / `points` 的 `#[serde(default)]` 在现行代码里**本来就不存在**
+>   （`crates/yeban-model/src/project.rs:1031`；只有 `domain` 保留 default），删 default 不再是"注入"，
+>   而是**已落地的现行状态**。
+> - 该注入红掉的三个判据里，⑤a/⑤b **已不存在**（见 §6 上表；由
+>   `lane_missing_read_enabled_write_mode_or_points_is_rejected`（`automation.rs:928`）与
+>   `project_document_with_a_legacy_shaped_lane_is_rejected`（`automation.rs:998`）替代）；
+>   `value_domain_and_write_mode_json_shape_is_stable`（④b）仍在（`automation.rs:852`），但其"默认值不落盘"
+>   的断言现只对 `domain` 成立（`read_enabled`/`write_mode` 总是落盘）。
+> - 因此本节注入 3 的记录**只作为历史取证保留**，不得再按原文复现为"回归注入"；对应的现行严格性由 §6 的
+>   ⑤ 节两条 D43 判据覆盖。§6.1 的样本口径（`read_enabled` 显式落盘）与此同步。
+
 ### 附加（契约棘轮）：把 `PENDING_CONTRACT_OPS` 少写一个
 
 ```text
@@ -413,12 +496,12 @@ FAILED: every_op_variant_is_declared_in_the_contract / op_variants_match_ops_sch
 | 项 | 本机（Apple M2，`scripts/dev/cargo-local.sh`） | CI |
 | :--- | :--- | :--- |
 | `cargo clippy -p yeban-model --all-targets -- -D warnings` | **真跑，绿** | 跑 |
-| `cargo test -p yeban-model` | **真跑，绿**（107 + 28 + 50 + 16） | 跑 |
+| `cargo test -p yeban-model` | **真跑，绿**（107 + 28 + 50 + 16）（⚠ **当时的**读数，历史原样；现行见 §0 注：lib 396 / automation 40 / container_adversarial 61 / container_roundtrip 31 / `no_compat` 9） | 跑 |
 | `run-gates.sh crate yeban-model` | **真跑，绿**（fmt + 13 条守卫 + 文档 + 许可清单 + clippy + test） | — |
 | `run-gates.sh light` | **真跑，绿**（许可清单 679 行与依赖图一致、`Cargo.lock` 未变） | 跑 |
 | 规范样本 ↔ 契约对账（`export_schema_samples` + `validate_schemas.py --samples-dir`） | **真跑，绿**（4 份样本全过；见 §6.1） | 跑 |
 | `MUST-GATE-010` 的 10,000 步属性测试 | 只跑本机默认 **256** 步（`YEBAN_PROPTEST_CASES` 可控） | 跑 **10,000** 步 |
-| 跨架构 L2 确定性对账（`MUST-GATE-003`） | **不跑**（本机纪律；D7/D32 记 PENDING） | ARM/x86 腿 |
+| 跨架构 L2 确定性对账（`MUST-GATE-003`） | **不跑**（本机纪律；D7/D32 记 PENDING）（⚠ **当时的**分工记录；ARM 腿此后**已落地**——`MUST-GATE-003` 经 HD-36 转"已接线"，run `37244030287` success；见 §10） | ARM/x86 腿 |
 | 其它 crate 的编译（`yeban-mcp` / `yeban-app` / `yeban-store`） | **不跑**（重依赖，本机纪律） | 跑（本线只碰 `yeban-model`；已 grep 确认下游无 `Op` 穷举 match、无 `AutomationLane` 结构体字面量） |
 | 判决 | **不算数** | `scripts/dev/ci-verdict.sh line/model-automation` |
 
@@ -437,7 +520,7 @@ FAILED: every_op_variant_is_declared_in_the_contract / op_variants_match_ops_sch
 | :--- | :--- |
 | 本线 run | `37244333377`（`line/model-automation`，sha `2a94a5f`），失败 job `rust (yeban-app)` |
 | main 自己的 run | `37244018311`（`main`，sha `fb7f80d6`），失败 job `rust (workspace 全量)` |
-| 两条 run 的失败判据 | `crates/yeban-app/tests/live_ui_mcp.rs:892` `admin_reload_engine_rebuilds_and_resets_the_meter_tap` |
+| 两条 run 的失败判据 | `crates/yeban-app/tests/live_ui_mcp.rs:2050` `admin_reload_engine_rebuilds_and_resets_the_meter_tap`（⚠ 行号已漂移：当时为 `:892`，活尖端 `166422bd` 实测为 `:2050`；审计 439 E-03） |
 | 两条 run 的断言文本 | `引擎换代之后旧读数必须作废（电平回到下限）`，`left: "轨道 鼓 电平表 峰值 -6.0 RMS -23.4 dBFS"`，`right: … -120.0 …`（**逐字相同**） |
 | 与本源的关系 | `git merge-base --is-ancestor 2a94a5f origin/main` ⇒ **否**（`origin/main = fb7f80d`，本线提交不在其中） |
 
@@ -469,21 +552,21 @@ FAILED: every_op_variant_is_declared_in_the_contract / op_variants_match_ops_sch
 
 | # | 需要谁 | 具体动作 | 不做会怎样 |
 | :--- | :--- | :--- | :--- |
-| N1 | **集成者 + 契约线** | 把 `SetAutomationLane` / `RemoveAutomationLane` 加进 `schemas/ops.schema.json` 的 `op.oneOf`（27 → 29 个分支，每个分支照现有格式 `required: [<名>]` + `properties`），并**同时**把 `crates/yeban-model/src/ops.rs` 里的 `PENDING_CONTRACT_OPS` 清成 `[]`（⚠ **2026-10-08 注**：本行是**那一轮**的待办记录，**已由本线自己完成**；27 → 29 是当时的增量，全集此后到 **31**（混音切片：`SetTrackMute` / `SetTrackSolo`）。按 dated record 纪律**只加注、不改写**） | 契约缺两个分支；判据里的显式欠账会一直挂着（`run-gates.sh` 会提醒"若契约已补齐, 请把该清单清空"） |
-| N2 | **人类** | 追认 §4.2 的 A1–A7（尤其 **A7：`Op` 全集 27 → 29**），按 D12/D27 的方式回写规范 §6.1；并在 `docs/ledger/human-decisions.md` 里补一行 `HD-42`（本线**不得**改该文件） | 与 `HD-01`/`HD-12` 同族：规范正文与实际 `Op` 全集继续分叉，下一条线仍会以为"只有 27 个" |
+| N1 | **集成者 + 契约线** | 把 `SetAutomationLane` / `RemoveAutomationLane` 加进 `schemas/ops.schema.json` 的 `op.oneOf`（27 → 29 个分支，每个分支照现有格式 `required: [<名>]` + `properties`），并**同时**把 `crates/yeban-model/src/ops.rs` 里的 `PENDING_CONTRACT_OPS` 清成 `[]`（⚠ **2026-10-08 注**：本行是**那一轮**的待办记录，**已由本线自己完成**；27 → 29 是当时的增量，全集此后到 **31**（混音切片：`SetTrackMute` / `SetTrackSolo`）。按 dated record 纪律**只加注、不改写**）（⚠ **活尖端复核**，审计 439 E-03：`schemas/ops.schema.json` 已含两分支，`PENDING_CONTRACT_OPS` 现为 `[&str; 0]`（`ops.rs:9075`）；本项**已关闭**，见 §4.4 与 §10） | 契约缺两个分支；判据里的显式欠账会一直挂着（`run-gates.sh` 会提醒"若契约已补齐, 请把该清单清空"） |
+| N2 | **人类** | 追认 §4.2 的 A1–A7（尤其 **A7：`Op` 全集 27 → 29**），按 D12/D27 的方式回写规范 §6.1；并在 `docs/ledger/human-decisions.md` 里补一行 `HD-42`（本线**不得**改该文件）（⚠ **已裁决**，审计 439 E-03：`HD-42` 行已在 `human-decisions.md:94`，**已裁决 2026-10-04**（A 执行：枚举 + 契约 + 样本对账三者一致，模型侧有棘轮）；本项**已关闭**，见 §10） | 与 `HD-01`/`HD-12` 同族：规范正文与实际 `Op` 全集继续分叉，下一条线仍会以为"只有 27 个" |
 | N3 | **人类 / 规范线** | 若要求 `Exponential`/`Logarithmic` 是**真** `exp`/`log`，需修订规范给出公式（并接受 D32 的 ulp 预算）；否则把 §4.2 A1 的四项多项式写进规范正文 | 公式只活在代码注释与判据里 |
 | N4 | **设备/插件线** | `ParameterValue` 需要一个"合法区间 + 量纲"字段，`AutomationTarget::DeviceParam::nominal_domain()` 才能从 `None` 变成真值；在此之前界面必须按曲线最值自适应 | 设备参数泳道的纵轴刻度只能自适应 |
 | N5 | **`yeban-mcp` 线** | 本线**没有**新增 `ModelError` 变体（刻意复用 `TrackNotFound` / `RoutingEdgeNotFound` / `DeviceSlotOutOfRange` / `ParamIndexOutOfRange` / `MacroIndexOutOfRange` / `OpStateMismatch` / `NonFiniteValue`）⇒ `code_for_model` **无需改动**。若将来要一条"区间反了/缺字段"的专用码，需要新增变体**并同步**它的穷举 match | 目前无反了区间这种状态（类型不变量），无需动作 |
-| N6 | **`line/mcp-render`** | 接 `automation_value_at` 后，把 `render.rs` 的 `automationLanes` 从 `unsupported` 移出（该注释的前提"没有求值"已被本线消除） | 能力矩阵会继续谎报"不支持" |
-| N7 | **`yeban-app` / `yeban-engine` 线的所有者（集成者指派）** | 修 `crates/yeban-app/tests/live_ui_mcp.rs:892` 的 `admin_reload_engine_rebuilds_and_resets_the_meter_tap`：真实合成接上后，"换代后电平必须回到下限"的前提已不成立（**main 上就以 `left: -6.0 dBFS` 逐字红着**，run `37244018311`）。要么改断言为"新引擎的真实读数取代注入帧"，要么修 `ui/reload_engine` 的读数作废语义 | **所有**工作线的 CI 判决都会带着这个红点，合入判断会被污染 |
+| N6 | **`line/mcp-render`** | 接 `automation_value_at` 后，把 `render.rs` 的 `automationLanes` 从 `unsupported` 移出（该注释的前提"没有求值"已被本线消除）（⚠ **已落地**，审计 439 E-03：`yeban-render` 现已调 `automation_value_at`，见 `crates/yeban-render/src/automation.rs:433/895/1849`；`automationLanes` 已收窄为残差桶，见 §0 注与 §5；本项**已关闭**） | 能力矩阵会继续谎报"不支持" |
+| N7 | **`yeban-app` / `yeban-engine` 线的所有者（集成者指派）** | 修 `crates/yeban-app/tests/live_ui_mcp.rs:2050` 的 `admin_reload_engine_rebuilds_and_resets_the_meter_tap`（⚠ 行号已漂移：当时为 `:892`，活尖端 `166422bd` 实测为 `:2050`；审计 439 E-03）：真实合成接上后，"换代后电平必须回到下限"的前提已不成立（**main 上就以 `left: -6.0 dBFS` 逐字红着**，run `37244018311`）。要么改断言为"新引擎的真实读数取代注入帧"，要么修 `ui/reload_engine` 的读数作废语义 | **所有**工作线的 CI 判决都会带着这个红点，合入判断会被污染 |
 
 ## 10. pending / TODO(hoist)
 
 | 项 | 说明 |
 | :--- | :--- |
-| `PENDING_CONTRACT_OPS`（`crates/yeban-model/src/ops.rs`） | 已知欠账（N1）；它是**机器校验**的，不会腐烂 |
+| ~~`PENDING_CONTRACT_OPS`（`crates/yeban-model/src/ops.rs`）~~ → **已清空**（审计 439 E-03） | ~~已知欠账（N1）；它是**机器校验**的，不会腐烂~~ → 现为 `[&str; 0]`（`ops.rs:9075`），契约已含两分支；本项**已关闭**（见 §4.4、§9 N1） |
 | `TODO(hoist)`：`AutomationLane::value_at` 是 O(n log n) | 热路径需要 tick 索引 —— 已给 `points_in_tick_order()`，索引实现属于**引擎线**（并受 `RSK-31` 的 Ramer-Douglas-Peucker / 16 采样点约束） |
 | `TODO(hoist)`：`ARCH-DSP-001` 的 5 ms 单极点平滑 | 模型层**不做**平滑（模型不该有时间常数），由引擎/DSP 在自动化值之后施加 |
-| `PENDING`：跨架构逐位 | 本机只有单架构读数；按 D7/D32 记 PENDING，等 `MUST-GATE-003` 的 ARM 腿 |
-| `PENDING`：`HD-42` 行 | 本线不得改 `docs/ledger/human-decisions.md`（见 N2） |
-| `PENDING`：CI 判决 | 代码提交 `2a94a5f` 的 run `37244333377` = **failure**，唯一红点是 main 上逐字复现的预存在红（§8.2 / N7）；本线不把它算作通过，也不擅自改别人的 crate。文档提交 `21566c9` 的 run `37244665346` = success 但**六条 rust 腿被 `plan` 跳过**（§8.3）⇒ 不构成代码验证 |
+| ~~`PENDING`：跨架构逐位~~ → **已接线**（审计 439 E-03） | ~~本机只有单架构读数；按 D7/D32 记 PENDING，等 `MUST-GATE-003` 的 ARM 腿~~ → ARM 腿**已落地**：`MUST-GATE-003` 经 HD-36 转"已接线"（run `37244030287` success，见 `docs/DEVELOPMENT_LEDGER.md` HD-36 行）；`arm` 门禁档现为 `.github/workflows/gates-manual.yml` 的 `arm-compare` job。本项**已关闭**。 |
+| ~~`PENDING`：`HD-42` 行~~ → **已裁决**（审计 439 E-03） | ~~本线不得改 `docs/ledger/human-decisions.md`（见 N2）~~ → `HD-42` 已在 `human-decisions.md:94`，**已裁决 2026-10-04**；本项**已关闭**（见 §9 N2）。 |
+| `PENDING`：CI 判决（⚠ **历史记录**：指代码提交 `2a94a5f` 的那一轮判决，不是现行状态） | 代码提交 `2a94a5f` 的 run `37244333377` = **failure**，唯一红点是 main 上逐字复现的预存在红（§8.2 / N7）；本线不把它算作通过，也不擅自改别人的 crate。文档提交 `21566c9` 的 run `37244665346` = success 但**六条 rust 腿被 `plan` 跳过**（§8.3）⇒ 不构成代码验证 |
