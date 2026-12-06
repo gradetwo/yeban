@@ -602,6 +602,9 @@ jobs:
           install -m 0755 target/release/yeban-plugin-probe "stage/$NAME/yeban-plugin-probe"
           # GPLv3 再分发: 许可原文随包。缺了它宁可不发 (LICENSE 是红线 1 保护文件, 只读不动)。
           install -m 0644 LICENSE "stage/$NAME/LICENSE"
+          install -m 0644 LEGAL.md "stage/$NAME/LEGAL.md"
+          test ! -f THIRD_PARTY_LICENSES.md || install -m 0644 THIRD_PARTY_LICENSES.md "stage/$NAME/THIRD_PARTY_LICENSES.md"
+          install -m 0644 Cargo.lock "stage/$NAME/Cargo.lock"
           # T-FIX-852 / T-FIX-1979：发行包形态（无源码树）必须自带内置音源清单，
           # 否则安装版「音源管理」下载列表恒空。与 nightly.yml 同口径。
           mkdir -p "stage/$NAME/assets/samples"

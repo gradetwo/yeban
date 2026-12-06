@@ -702,7 +702,7 @@ Additional permission under GNU GPL version 3 section 7:
 2. Slint 授权与第三方闭源 Fork 声明 (Slint & Proprietary Fork Notice):
    本程序用户界面层依赖 Slint GUI 框架（由 SixtyFPS GmbH 提供 GPLv3 与商业双授权）。
    任何第三方如基于本项目进行 Fork 并希望以闭源或专有形式分发衍生作品，必须同时满足：
-   a. 获得夜半 (Yeban) 代码版权持有人的单独商业授权（夜半目前不提供任何自有代码的商业闭源授权，仅以 GPL-3.0-or-later 发布）；
+   a. 获得夜半 (Yeban) 代码版权持有人的单独商业授权（夜半目前不提供任何自有代码的商业闭源授权，仅以 GPL-3.0-only 发布）；
    b. 如继续使用 Slint 且不愿遵循 GPLv3，须自行向 SixtyFPS GmbH 获取 Slint 商业许可。
    仅获得 Slint 商业许可绝不自动构成闭源分发夜半 (Yeban) 代码的权利。
 

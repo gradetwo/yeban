@@ -2,7 +2,7 @@
 
 > **项目名称**：夜半 (Yeban) / Yeban DAW  
 > **开源许可证**：GNU General Public License v3.0 (GPLv3) 带 GPLv3 §7 附加许可条款  
-> **适用版本**：`v1.0.0-rev1` (2026-10-04) | 项目研发起步版本：`v0.0.1` | 原规划 v3.0 正式确立为首个正式生产基线 `v1.0.0`  
+> **适用版本**：`v1.0.0-rev2` (2026-10-04) | 项目研发起步版本：`v0.0.1` | 原规划 v3.0 正式确立为首个正式生产基线 `v1.0.0`
 > **源码托管**：GitHub (公开开源项目)
 
 ---
@@ -13,7 +13,7 @@
    “夜半 (Yeban)”（以及曾用代号 Groove Lab）是一个独立的开源纯 Rust 数字音频工作站项目，与 **Ableton AG**（Ableton Live 商标持有者）、**Bitwig GmbH**（Bitwig Studio 商标持有者）、**Apple Inc.**（Logic Pro 商标持有者）、**Cockos Incorporated**（REAPER 商标持有者）、**Image-Line Software NV**（FL Studio 商标持有者）、**PreSonus Audio Electronics, Inc.**（Studio One 商标持有者）、**Roland Corporation**（TR-808, TR-909 商标持有者）、**Solid State Logic**（SSL 商标持有者）以及 **Steinberg Media Technologies GmbH**（VST / ASIO 商标持有者）**无任何官方关联、赞助、从属或背书关系**。
 
 2. **商标权利归属**：  
-   设计与技术文档中出现的所有第三方产品名称、商标、服务标记及注册商标（包括但不限于 Ableton Live, Bitwig Studio, Logic Pro, REAPER, FL Studio, Studio One, VST, ASIO 等）均为其各自法定所有者的财产。在本文档中引用上述名称仅用于技术对比、接口兼容性描述与架构设计借鉴，不构成任何商业混淆或侵犯意图。详细商标指引参见 [`TRADEMARK.md`](file:///home/crow/work/agy/review/TRADEMARK.md)。
+   设计与技术文档中出现的所有第三方产品名称、商标、服务标记及注册商标（包括但不限于 Ableton Live, Bitwig Studio, Logic Pro, REAPER, FL Studio, Studio One, VST, ASIO 等）均为其各自法定所有者的财产。在本文档中引用上述名称仅用于技术对比、接口兼容性描述与架构设计借鉴，不构成任何商业混淆或侵犯意图。详细商标指引参见 [`TRADEMARK.md`](TRADEMARK.md)。
 
 ---
 
@@ -22,7 +22,7 @@
 本项目用户界面层采用 **Slint GUI 框架**（由 SixtyFPS GmbH 开发维护）：
 
 1. **夜半 (Yeban) 自身开源合规性**：  
-   夜半 (Yeban) 项目整体采用 GPL-3.0-or-later 许可证开源分发，完全符合 Slint 的 GPLv3 开源授权条件，属于合法合规的开源链接。
+   夜半 (Yeban) 项目整体采用 GPL-3.0-only 许可证开源分发，完全符合 Slint 的 GPLv3 开源授权条件，属于合法合规的开源链接。
 
 2. **第三方 Fork 与商业闭源分发限制 (严正声明)**：  
    夜半 (Yeban) 以 GPLv3 发布。任何第三方主体若希望对本项目进行 Fork 并闭源分发衍生作品，**必须同时满足以下两项法律前提**：
@@ -36,7 +36,7 @@
 
 ### 3.1 CLAP 格式与 GPLv3 §7 附加许可
 
-夜半 (Yeban) 在项目根目录 [`LICENSE`](file:///home/crow/work/agy/review/LICENSE) 中依法授予了基于 GPLv3 第 7 条的附加许可：
+夜半 (Yeban) 在项目根目录 [`LICENSE`](LICENSE) 中依法授予了基于 GPLv3 第 7 条的附加许可：
 
 ```text
 Additional permission under GNU GPL version 3 section 7:
@@ -59,9 +59,8 @@ plugins loaded at runtime remain subject to their respective authors' licenses.
 
 ### 3.2 VST3 格式状态与证据链
 
-- **许可状态**：Steinberg Media Technologies GmbH 已于 2025 年 10 月将 VST3 SDK（自版本 3.8.0 起）切换为 **MIT 许可证**（来源：Steinberg 开发者官方公告及 GitHub `steinbergmedia/vst3sdk` 仓库发布记录）；
-- **工程锁定与降级**：夜半 (Yeban) 锁定最低依赖为 VST3 SDK 3.8.0+。为防范潜在法务风险，VST3 宿主加载能力在官方发行二进制中**默认关闭**，作为 `experimental-vst3` 特性仅供用户在本地环境按需编译；
-- **ASIO 专有驱动隔离**：Steinberg ASIO SDK 采用专有不可再分发许可证，**严禁将 ASIO 头文件或源码纳入夜半 Git 仓库**。Windows 平台默认首选开源免驱的 WASAPI 独占模式；ASIO 支持作为独立动态加载模块，仅限持有合法 SDK 的用户本地编译。
+- **现状**：VST3 宿主通过手写 FFI 实现，不依赖 `vst3-sys`，也不锁定 VST3 SDK 3.8.0+；宿主随 GUI 构建编译，不存在 `experimental-vst3` 特性开关。
+- **ASIO**：当前不支持 ASIO；**严禁将 ASIO 头文件或源码纳入夜半 Git 仓库**。Windows 音频默认使用 WASAPI 共享模式；WASAPI 独占模式当前不受支持，`RequireExclusive` 返回 `ExclusiveModeUnsupported`。
 
 ---
 
@@ -75,12 +74,13 @@ plugins loaded at runtime remain subject to their respective authors' licenses.
 
 ## 5. 采样资产、字体与 AI 模型知识产权规范 (Assets & AI Models)
 
-1. **原声乐器采样素材 (323 款)**：
+1. **原声乐器采样素材（登记 30 款，规范目标 323 款，293 款未登记）**：
+   - 分发形态为登记式（registry-only），仓库不随包分发任何采样字节；
    - 随附的原声乐器音色库严格限于 CC0 1.0 (Public Domain)、CC-BY 4.0 或 MIT/Apache-2.0 授权；
-   - 详尽清单、作者署名及对应源码哈希见 [`assets/samples/ATTRIBUTION.md`](file:///home/crow/work/agy/review/assets/samples/ATTRIBUTION.md) 与 [`assets/manifest.json`](file:///home/crow/work/agy/review/assets/manifest.json)；
+   - 许可范围按清单白名单执行，含 CC-BY-3.0 一项；详尽清单、作者署名及对应源码哈希见 [`assets/samples/ATTRIBUTION.md`](assets/samples/ATTRIBUTION.md) 与 [`assets/manifest.json`](assets/manifest.json)；
    - 严禁任何未经授权的商业 Kontakt 音色库切片或商业采样包混入。
 2. **字体与图标资产**：
-   - 界面字体仅使用开源字体（SIL Open Font License 1.1 或 Apache-2.0），清单见 [`assets/fonts/LICENSES.md`](file:///home/crow/work/agy/review/assets/fonts/LICENSES.md)；
+   - 界面字体仅使用开源字体（SIL Open Font License 1.1 或 Apache-2.0），清单见 [`assets/fonts/LICENSES.md`](assets/fonts/LICENSES.md)；
    - UI 矢量图标采用 MIT 或 CC0 许可。
 3. **AI 模型权重与检查点 (Checkpoints)**：
    - 软件代码许可不等于模型权重许可。官方发行包**不默认打包大体积专有神经模型权重**；
@@ -94,4 +94,4 @@ plugins loaded at runtime remain subject to their respective authors' licenses.
 为规避部分商业应用商店（如 Apple Mac App Store）中 DRM 条款与 GPLv3 “禁止施加额外限制”条款之间的潜在法务冲突：
 - 夜半 (Yeban) 初期**不通过 Apple App Store 进行分发**；
 - 官方优先通过 GitHub Releases、官方主页、Flathub、Homebrew Cask、WinGet、AUR 及 itch.io 进行原生桌面分发；
-- 所有分发包均完整附带 `LICENSE`、`LEGAL.md`、`THIRD_PARTY_LICENSES.md`、`Cargo.lock` 及离线构建指南。
+- 所有分发包均完整附带 `LICENSE`、`LEGAL.md`、`THIRD_PARTY_LICENSES.md` 与 `Cargo.lock`。仓库当前没有独立的离线构建指南，因此分发包不附带该文件。
