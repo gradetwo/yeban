@@ -808,7 +808,7 @@ export component TransportHeaderBar inherits Rectangle {
     private property <string> launch-quantization-label:
         root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
         ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
-    in-out property <string> timecode-text: "003.02.01";
+    in-out property <string> timecode-text: "003.02.001";
     // ⭐ T-FIX-2006184：时间码点击输入编辑态。唯一写者 = 本组件（点击读数置 true，
     // 回车提交 / Esc 取消置 false）；⛔ 不是工程数据，只是鼠标编辑门。
     in-out property <bool> timecode-editing: false;
