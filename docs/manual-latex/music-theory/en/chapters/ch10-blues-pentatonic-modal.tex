@@ -9,7 +9,7 @@
   \item Write major/minor pentatonic and blues scales, and explain why ``blue notes'' make the sound dirty but alive.
   \item Build a playable 12-bar blues progression and know where I--IV--V fall bar by bar.
   \item Identify the characteristic tone of Dorian, Lydian, Mixolydian and Phrygian, and choose a chord bed that does not fight it.
-  \item In Yeban, lay a pentatonic/blues riff and an eight-bar modal vamp that stands without functional V--I.
+  \item In Yeban, lay a pentatonic/blues riff and a four-bar modal vamp that stands without functional V--I.
 \end{itemize}
 
 \section{Pentatonic is not ``a major scale with two notes removed''}
@@ -77,7 +77,7 @@ Whole form & all dominant sevenths & replace some I7 with i7 or I6 to soften \\
 \end{tabular}
 \end{center}
 
-In Yeban: create 12 bars, place C7, F7 and G7 at the bar positions above; write the melody in C minor blues, landing C, E, G, B\(\flat\) on strong beats and putting E\(\flat\)/G\(\flat\) on weak beats. If it sounds too loose, remove \(\flat\)5 first and keep only \(\flat\)3 and \(\flat\)7.
+In Yeban: create 12 bars and place C7, F7 and G7 on the chord reference track at the bar positions above; write the melody in C minor blues, landing C, E, G, B\(\flat\) on strong beats and putting E\(\flat\)/G\(\flat\) on weak beats. If it sounds too loose, remove \(\flat\)5 first and keep only \(\flat\)3 and \(\flat\)7.
 
 \section{Modal writing: find the characteristic tone, then the chord bed}
 
@@ -87,7 +87,7 @@ The seven church modes are not seven scale names but seven ``tonic plus characte
 \small
 \begin{tabular}{clll}
 \toprule
-Mode & Characteristic tone & Interval from tonic & Writing note \\
+Mode & Characteristic tone & Character & Writing note \\
 \midrule
 Dorian & major sixth & bright minor & usually i--IV; avoid strong V7 \\
 Lydian & augmented fourth & floating, less grounded & I--II; little V \\
@@ -106,7 +106,7 @@ The key difference from functional writing: functional harmony pins ``home'' wit
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat6, 347/Locrian/{\flat2, \flat5}, 39/Ionian/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
@@ -134,7 +134,7 @@ The key difference from functional writing: functional harmony pins ``home'' wit
   \item Write a four-bar Dorian vamp using only i and IV, with no V7.\\
   \emph{Sample:} Dm7--G--Dm7--G; G is IV in D Dorian, and the characteristic B (major sixth) can be heard against Dm7.
   \item Harmonise the C major pentatonic line C--D--E--G--A with C, F and G in two orders; say which is smoother.\\
-  \emph{Answer:} C--F--G keeps A farther from F; moving G earlier increases semitone friction around A.
+  \emph{Answer:} Both orders are consonant: A is the third of F, the ninth over G, and a major sixth over C. No semitone neighbour of A (A♭ or B♭) occurs in any of the three chords, so there is no semitone friction in either order. Which order sounds smoother is decided by the bass line, the voice leading, and where each melody note falls against its chord.
   \item Why avoid a strong V7 in a modal passage?\\
   \emph{Answer:} Its leading tone pulls the centre back into major/minor functional harmony and breaks the floating centre held by the tonic bed.
   \item Build 12 bars in Yeban: bars 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7; write two phrases in C blues and mark where the blue notes fall.\\

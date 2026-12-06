@@ -9,7 +9,7 @@
 \item Écrire des échelles pentatoniques et blues majeures/mineurs, et expliquer pourquoi les ``notes bleues'' rendent le son sale mais vivant.
 \item Construisez une progression de blues de 12 barres jouables et sachez où I--IV--V barre de chute par barre.
 \item Identifier le ton caractéristique de Dorian, Lydien, Mixolydien et Phrygien, et choisir un lit d'accord qui ne le combat pas.
-\item À Yeban, posez un riff pentatonique/bleus et un modal à huit barres qui se tient sans V--I fonctionnel.
+\item À Yeban, posez un riff pentatonique/bleus et un modal à quatre barres qui se tient sans V--I fonctionnel.
 \end{itemize}
 
 \section{Pentatonique n'est pas ``une échelle majeure avec deux notes enlevées''}
@@ -77,7 +77,7 @@ Whole form & all dominant sevenths & replace some I7 with i7 or I6 to soften \\
 \end{tabular}
 \end{center}
 
-Dans Yeban : créer 12 barres, placer C7, F7 et G7 aux positions de barre ci-dessus ; écrire la mélodie en bleu mineur C, atterrissant C, E, G, B\(\flat\) sur des battements forts et mettre E\(\flat\)/G\(\flat\) sur des battements faibles. Si elle sonne trop lâche, retirez d'abord \(\flat\)5 et ne conservez que \(\flat\)3 et \(\flat\)7.
+Dans Yeban : créer 12 barres, placer C7, F7 et G7 sur la piste de référence des accords, aux positions de barre ci-dessus ; écrire la mélodie en bleu mineur C, atterrissant C, E, G, B\(\flat\) sur des battements forts et mettre E\(\flat\)/G\(\flat\) sur des battements faibles. Si elle sonne trop lâche, retirez d'abord \(\flat\)5 et ne conservez que \(\flat\)3 et \(\flat\)7.
 
 \section{Ecriture de la musique: trouvez le ton caractéristique, puis le lit d'accord}
 
@@ -87,7 +87,7 @@ Les sept modes d'église ne sont pas sept noms d'échelle mais sept contrats d'�
 \small
 \begin{tabular}{clll}
 \toprule
-Mode & Characteristic tone & Interval from tonic & Writing note \\
+Mode & Characteristic tone & Caractère & Writing note \\
 \midrule
 Dorian & major sixth & bright minor & usually i--IV; avoid strong V7 \\
 Lydian & augmented fourth & floating, less grounded & I--II; little V \\
@@ -106,7 +106,7 @@ La différence clé avec l'écriture fonctionnelle: pins d'harmonie fonctionnell
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat6, 347/Locrian/{\flat2, \flat5}, 39/Ionian/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
@@ -134,7 +134,7 @@ La différence clé avec l'écriture fonctionnelle: pins d'harmonie fonctionnell
 \item Écrire un vampire Dorian à quatre barres en utilisant uniquement i et IV, sans V7.\\
 \emph{Échantillon:} Dm7--G--Dm7--G; G est IV en D Dorian, et la caractéristique B (sixième majeure) peut être entendue contre Dm7.
 \item Harmoniser la ligne pentatonique principale C--D--E--G--A avec C, F et G en deux ordres; dire qui est plus lisse.\\
-\emph{answer:} C--F--G maintient A plus loin de F; le déplacement G plus tôt augmente la friction semitonale autour de A.
+\emph{answer:} Les deux ordres sont consonants : A est la tierce de F, la neuvième sur G et une sixte majeure sur C. Aucun voisin de demi-ton de A (La♭ ou Si♭) n'apparaît dans aucun des trois accords, donc il n'y a aucune friction de demi-ton dans l'un ou l'autre ordre. Ce qui sonne le plus lisse est décidé par la ligne de basse, la conduite des voix et la place de chaque note de la mélodie sur son accord.
 \item Pourquoi éviter un V7 fort dans un passage modal ?\\
 \emph{answer:} Sa tonalité de tête ramène le centre dans une harmonie fonctionnelle majeure/minoritaire et brise le centre flottant tenu par le lit tonique.
 \item Construisez 12 barres en Yeban : barres 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7 ; écrivez deux phrases en bleu C et marquez où les notes bleues tombent.\\

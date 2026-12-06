@@ -9,7 +9,7 @@
   \item Dur-/Moll-Pentatonik und Blues-Tonleitern schreiben und erklären, warum „Blue Notes“ den Klang schmutzig, aber lebendig machen.
   \item Eine spielbare zwölftaktige Bluesfolge bauen und wissen, wo I--IV--V Takt für Takt liegen.
   \item Den Charakterton von Dorisch, Lydisch, Mixolydisch und Phrygisch erkennen und ein Akkordfundament wählen, das nicht gegen ihn arbeitet.
-  \item In Yeban ein pentatonisches/bluesiges Riff und einen achtaktigen modalen Vamp anlegen, der ohne funktionale V--I auskommt.
+  \item In Yeban ein pentatonisches/bluesiges Riff und einen viertaktigen modalen Vamp anlegen, der ohne funktionale V--I auskommt.
 \end{itemize}
 
 \section{Pentatonik ist nicht „eine Dur-Tonleiter ohne zwei Töne“}
@@ -77,7 +77,7 @@ Gesamtform & alle Dominantseptakkorde & einige I7 durch i7 oder I6 ersetzen, um 
 \end{tabular}
 \end{center}
 
-In Yeban: 12 Takte anlegen, C7, F7 und G7 an den oben genannten Taktpositionen setzen; die Melodie in C-Moll-Blues schreiben, auf starken Zählzeiten C, E, G, B\(\flat\) landen und E\(\flat\)/G\(\flat\) auf schwache Zählzeiten legen. Wenn es zu locker klingt, nehmen Sie zuerst \(\flat\)5 heraus und behalten Sie nur \(\flat\)3 und \(\flat\)7.
+In Yeban: 12 Takte anlegen, C7, F7 und G7 auf der Akkord-Referenzspur an den oben genannten Taktpositionen setzen; die Melodie in C-Moll-Blues schreiben, auf starken Zählzeiten C, E, G, B\(\flat\) landen und E\(\flat\)/G\(\flat\) auf schwache Zählzeiten legen. Wenn es zu locker klingt, nehmen Sie zuerst \(\flat\)5 heraus und behalten Sie nur \(\flat\)3 und \(\flat\)7.
 
 \section{Modales Schreiben: zuerst den Charakterton finden, dann das Akkordfundament}
 
@@ -88,7 +88,7 @@ Die sieben Kirchentonarten sind keine sieben Tonleiternamen, sondern sieben Hör
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{p{0.19\linewidth}p{0.18\linewidth}p{0.24\linewidth}p{0.31\linewidth}}
 \toprule
-Kirchentonart & Charakterton & Intervall zur Tonika & Schreibhinweis \\
+Kirchentonart & Charakterton & Charakter & Schreibhinweis \\
 \midrule
 Dorisch & große Sexte & helles Moll & meist i--IV; starken V7 meiden \\
 Lydisch & übermäßige Quarte & schwebend, weniger verankert & I--II; wenig V \\
@@ -107,7 +107,7 @@ Der entscheidende Unterschied zum funktionalen Schreiben: Funktionsharmonik fixi
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorisch/6, 141/Lydisch/\sharp4, 193/Mixolydisch/\flat7, 244/Phrygisch/\flat2, 296/Äolisch/\flat3, 347/Lokrisch/\flat5, 39/Ionisch/7} {
+  \foreach \a/\m/\t in {90/Dorisch/6, 141/Lydisch/\sharp4, 193/Mixolydisch/\flat7, 244/Phrygisch/\flat2, 296/Äolisch/\flat6, 347/Lokrisch/{\flat2, \flat5}, 39/Ionisch/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
@@ -135,7 +135,7 @@ Der entscheidende Unterschied zum funktionalen Schreiben: Funktionsharmonik fixi
   \item Schreiben Sie einen viertaktigen Dorisch-Vamp nur mit i und IV, ohne V7.\\
   \emph{Beispiel:} Dm7--G--Dm7--G; G ist IV in D-Dorisch, und das charakteristische B (große Sexte) ist gegen Dm7 hörbar.
   \item Harmonisieren Sie die C-Dur-pentatonische Linie C--D--E--G--A mit C, F und G in zwei Reihenfolgen; sagen Sie, welche geschmeidiger ist.\\
-  \emph{Antwort:} C--F--G hält A weiter von F entfernt; ein früheres G erhöht die Halbtonreibung um A.
+  \emph{Antwort:} Beide Reihenfolgen sind konsonant: A ist die Terz von F, die None über G und eine große Sexte über C. Kein Halbtonnachbar von A (A♭ oder B♭) kommt in einem der drei Akkorde vor, also gibt es in keiner Reihenfolge Halbtonreibung. Welche Reihenfolge geschmeidiger klingt, entscheiden Bassführung, Stimmführung und die Lage jeder Melodienote zum jeweiligen Akkord.
   \item Warum vermeidet man in einer modalen Passage einen starken V7?\\
   \emph{Antwort:} Sein Leitton zieht das Zentrum zurück in die funktionale Dur-/Moll-Harmonik und bricht das schwebende Zentrum, das vom Tonika-Fundament gehalten wird.
   \item Bauen Sie in Yeban 12 Takte: Takte 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7; schreiben Sie zwei Phrasen in C-Blues und markieren Sie, wo die Blue Notes liegen.\\

@@ -9,7 +9,7 @@
   \item 写出大调/小调五声音阶与蓝调音阶，并说清“蓝音”为什么会让听感变“脏而活”。
   \item 用十二小节蓝调骨架写一段可演奏的进行，知道 I--IV--V 各自在第几小节出现。
   \item 分辨多利亚、利底亚、混合利底亚、弗里几亚的“特征音”，并为每种调式选一个不打架的和弦底。
-  \item 在夜半里用五声/蓝调音阶铺一条 riff，再用调式 vamp 做八小节，不靠功能进行也能站住。
+  \item 在夜半里用五声/蓝调音阶铺一条 riff，再用调式 vamp 做四小节，不靠功能进行也能站住。
 \end{itemize}
 
 \section{五声不是“少两个音的大调”}
@@ -77,7 +77,7 @@
 \end{tabular}
 \end{center}
 
-在夜半里做：新建 12 小节，按上面的小节位置放 C7、F7、G7；旋律用 C 小调蓝调音阶，强拍落 C、E、G、B\(\flat\)，E\(\flat\)/G\(\flat\) 放弱拍。若听感太“散”，先把 \(\flat\)5 去掉，只留 \(\flat\)3 与 \(\flat\)7。
+在夜半里做：新建 12 小节，在和弦参考轨上按上面的小节位置放 C7、F7、G7；旋律用 C 小调蓝调音阶，强拍落 C、E、G、B\(\flat\)，E\(\flat\)/G\(\flat\) 放弱拍。若听感太“散”，先把 \(\flat\)5 去掉，只留 \(\flat\)3 与 \(\flat\)7。
 
 \section{调式写作：先找特征音，再选和弦底}
 
@@ -87,7 +87,7 @@
 \small
 \begin{tabular}{clll}
 \toprule
-调式 & 特征音 & 与主音 & 写作提示 \\
+调式 & 特征音 & 性格 & 写作提示 \\
 \midrule
 多利亚 Dorian & 大六度 & 明亮的小调 & 常配 i--IV，避免强 V7 \\
 利底亚 Lydian & 增四度 & 漂浮、少落地 & 配 I--II，少用 V \\
@@ -106,7 +106,7 @@
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat6, 347/Locrian/{\flat2, \flat5}, 39/Ionian/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
@@ -134,7 +134,7 @@
   \item 写一个 4 小节 Dorian vamp，要求只用 i 与 IV，不出现 V7。\\
   \emph{答案示例：}Dm7--G--Dm7--G；D 多利亚的 G 是 IV，特征音 B（大六度）在 Dm7 的伴奏里可被听见。
   \item 把 C 大调五声旋律 C--D--E--G--A 配成 C、F、G 三个和弦的两个版本，说明哪一版更协和。\\
-  \emph{答案：}C--F--G 版本在 F 小节里 A 与 F 的间隔较远；若把 G 小节提前，A 与 G 的半音邻接会增加摩擦。
+  \emph{答案：}两版均协和：A 是 F 的三音、G 的九音、C 的大六度；A 的半音邻音（降 A、降 B）不在 C、F、G 任一和弦中，因此两个顺序都不存在半音摩擦。哪一版更顺滑，应看低音进行、声部连接与旋律音落在和弦上的位置。
   \item 调式段落里为什么少用强 V7？\\
   \emph{答案：}V7 的导音会把中心拉回大小调的功能体系，破坏调式靠主音底维持的“漂浮”中心。
   \item 在夜半里建 12 小节：第 1--4 小节 C7，第 5--6 小节 F7，第 7--8 小节 C7，第 9--12 小节 G7--F7--C7--G7；用 C 蓝调音阶写两句，标出蓝音所在拍位。\\

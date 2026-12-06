@@ -9,7 +9,7 @@
   \item Escribir escalas pentatónicas mayores/menores y de blues, y explicar por qué las «notas blue» hacen que el sonido sea sucio pero vivo.
   \item Construir una progresión de blues de 12 compases interpretable y saber dónde caen I--IV--V compás a compás.
   \item Identificar el tono característico de dórico, lidio, mixolidio y frigio, y elegir un colchón de acordes que no luche contra él.
-  \item En Yeban, disponer un riff pentatónico/de blues y un vamp modal de ocho compases que se sostenga sin V--I funcional.
+  \item En Yeban, disponer un riff pentatónico/de blues y un vamp modal de cuatro compases que se sostenga sin V--I funcional.
 \end{itemize}
 
 \section{La pentatónica no es «una escala mayor a la que le faltan dos notas»}
@@ -77,7 +77,7 @@ Forma completa & todas séptimas de dominante & sustituir algunas I7 por i7 o I6
 \end{tabular}
 \end{center}
 
-En Yeban: crea 12 compases, coloca C7, F7 y G7 en las posiciones de compás anteriores; escribe la melodía en blues menor de do, aterrizando C, E, G, B\(\flat\) en los tiempos fuertes y poniendo E\(\flat\)/G\(\flat\) en los tiempos débiles. Si suena demasiado suelto, quita primero \(\flat\)5 y conserva solo \(\flat\)3 y \(\flat\)7.
+En Yeban: crea 12 compases, coloca C7, F7 y G7 en la pista de referencia de acordes, en las posiciones de compás anteriores; escribe la melodía en blues menor de do, aterrizando C, E, G, B\(\flat\) en los tiempos fuertes y poniendo E\(\flat\)/G\(\flat\) en los tiempos débiles. Si suena demasiado suelto, quita primero \(\flat\)5 y conserva solo \(\flat\)3 y \(\flat\)7.
 
 \section{Escritura modal: encuentra el tono característico y luego el colchón de acordes}
 
@@ -87,7 +87,7 @@ Los siete modos eclesiásticos no son siete nombres de escala, sino siete «cont
 \small
 \begin{tabular}{clll}
 \toprule
-Modo & Tono característico & Intervalo desde la tónica & Nota de escritura \\
+Modo & Tono característico & Carácter & Nota de escritura \\
 \midrule
 Dórico & sexta mayor & menor brillante & normalmente i--IV; evitar V7 fuerte \\
 Lidio & cuarta aumentada & flotante, menos enraizado & I--II; poco V \\
@@ -106,7 +106,7 @@ La diferencia clave respecto a la escritura funcional: la armonía funcional fij
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat6, 347/Locrian/{\flat2, \flat5}, 39/Ionian/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
@@ -134,7 +134,7 @@ La diferencia clave respecto a la escritura funcional: la armonía funcional fij
   \item Escribe un vamp dórico de cuatro compases usando solo i y IV, sin V7.\\
   \emph{Ejemplo:} Dm7--G--Dm7--G; G es IV en re dórico, y la B característica (sexta mayor) puede oírse contra Dm7.
   \item Armoniza la línea pentatónica mayor de do C--D--E--G--A con C, F y G en dos órdenes; di cuál es más suave.\\
-  \emph{Respuesta:} C--F--G mantiene A más lejos de F; mover G antes aumenta la fricción de semitono alrededor de A.
+  \emph{Respuesta:} Los dos órdenes son consonantes: A es la tercera de F, la novena sobre G y una sexta mayor sobre C. Ningún vecino de semitono de A (La♭ o Si♭) aparece en ninguno de los tres acordes, así que no hay fricción de semitono en ningún orden. Cuál suena más suave lo deciden la línea del bajo, la conducción de voces y dónde cae cada nota de la melodía sobre su acorde.
   \item ¿Por qué evitar un V7 fuerte en un pasaje modal?\\
   \emph{Respuesta:} Su nota sensible devuelve el centro a la armonía funcional mayor/menor y rompe el centro flotante sostenido por el colchón de tónica.
   \item Construye 12 compases en Yeban: compases 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7; escribe dos frases en blues de do y marca dónde caen las notas blue.\\
