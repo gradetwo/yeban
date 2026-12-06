@@ -5,6 +5,9 @@
 > **锁定标准**：符合 GPL-3.0-only 兼容性与 `deny.toml` 白名单规范
 > **机器清单**：[`docs/ledger/dependency-licenses.md`](docs/ledger/dependency-licenses.md) 由
 > `scripts/gates/license_inventory.py` 从真实依赖图生成，CI 用 `--check` 防止漂移
+> **2026-12-06 复核（AUDIT-533）**：`slint` / `rtrb` / `rubato` / `midly` 四行的许可证与归属
+> 按 crates.io 元数据（`slint 1.18.1`、`rtrb 0.4.0`、`rubato 5.0.1`、`midly 0.5.3`）订正，
+> 与 `NOTICE.md` 同口径。
 
 ---
 
@@ -13,18 +16,19 @@
 > 版本列 = 根 `Cargo.toml` 的 `[workspace.dependencies]` 实际声明值。
 > "已引入" 指当前有成员 crate 真正引用（会被编译/进 `Cargo.lock`）；"已登记" 指仅登记待用。
 > 全量（含传递依赖）见机器清单。
+> 分发口径与 `NOTICE.md` 同口径：默认随构建分发（本表无标注）、**可选**（按需下载，如 Basic Pitch 权重）、**外置**（不随仓库分发，如 DeepFilterNet sidecar）。
 
 | 组件名称 (Crate) | 声明版本 | SPDX 许可证标识 | 引入范围与使用方式 | 状态 | 风险等级 | 合规动作与处置措施 |
 | :--- | :---: | :--- | :--- | :---: | :---: | :--- |
-| **`slint`** | `1.18.1` | `GPL-3.0-only` / `Commercial` | `yeban-app` GUI 界面宿主 | 已登记 | 中 | 夜半自身以 GPLv3 开源发布，符合 Slint GPLv3 授权条款；第三方闭源 fork 须自行取得 Slint 商业许可（见 `LEGAL.md`）。 |
-| **`slint-build`** | `1.18.1` | `GPL-3.0-only` / `Commercial` | 编译期 `.slint` DSL 转译 | 已登记 | 极低 | 仅 build-dependency，不进入运行时分发物。 |
-| **`i-slint-backend-testing`** | `=1.18.1`（精确） | `GPL-3.0-only` / `Commercial` | 仅属性断言（**不渲染像素**） | 已登记 | 中 | 内部 crate 不遵循 semver，必须与 `slint` **精确同版本**；`MUST-GATE-015` 禁止用它产出 Golden 图。 |
+| **`slint`** | `1.18.1` | `GPL-3.0-only` / `LicenseRef-Slint-Royalty-free-2.0` / `LicenseRef-Slint-Software-3.0` | `yeban-app` GUI 界面宿主 | 已登记 | 中 | 夜半自身以 GPLv3 开源发布，符合 Slint GPLv3 授权条款；另有两档商业向许可（Royalty-free 2.0 / Software 3.0），第三方闭源 fork 须自行选择并遵守对应档位（见 `LEGAL.md`）。 |
+| **`slint-build`** | `1.18.1` | `GPL-3.0-only` / `LicenseRef-Slint-Royalty-free-2.0` / `LicenseRef-Slint-Software-3.0` | 编译期 `.slint` DSL 转译 | 已登记 | 极低 | 仅 build-dependency，不进入运行时分发物。 |
+| **`i-slint-backend-testing`** | `=1.18.1`（精确） | `GPL-3.0-only` / `LicenseRef-Slint-Royalty-free-2.0` / `LicenseRef-Slint-Software-3.0` | 仅属性断言（**不渲染像素**） | 已登记 | 中 | 内部 crate 不遵循 semver，必须与 `slint` **精确同版本**；`MUST-GATE-015` 禁止用它产出 Golden 图。 |
 | **`cpal`** | `0.18.2` | `Apache-2.0` | `yeban-engine` 跨平台声卡直驱 | 已登记 | 极低 | 关闭默认的专有 ASIO 编译特性，Windows 默认 WASAPI 独占。 |
-| **`rtrb`** | `0.4.0` | `MIT` OR `Apache-2.0` | UI 与实时音频线程无锁 SPSC 通信 | 已登记 | 极低 | 宽松双协议，保留版权与许可文本。 |
+| **`rtrb`** | `0.4.0` | `MIT` OR `Apache-2.0` | UI 与实时音频线程无锁 SPSC 通信 | 已登记 | 极低 | 作者 Stjepan Glavina / Matthias Geier；宽松双协议，保留版权与许可文本。 |
 | **`symphonia`** | `0.6.1` | `MPL-2.0` | `yeban-decode` 全格式解封装/解码 | 已登记 | 低 | 以独立 crate 引用、不修改内部源码，满足 MPL-2.0 的文件级隔离与源码声明要求。 |
-| **`rubato`** | `5.0.1` | `MIT` | 高精度多相采样率重采样 | 已登记 | 极低 | 宽松 MIT，保留声明。 |
+| **`rubato`** | `5.0.1` | `MIT` OR `Apache-2.0` | 高精度多相采样率重采样 | 已登记 | 极低 | 宽松双协议（MIT / Apache-2.0），保留声明。 |
 | **`hound`** | `3.5.1` | `Apache-2.0` | 标准 PCM WAV 读写 | 已登记 | 极低 | 宽松许可，保留声明。 |
-| **`midly`** | `0.5.3` | `MIT` OR `Apache-2.0` | 零堆分配 SMF 0/1 解析/序列化 | 已登记 | 极低 | 宽松双协议，保留声明。 |
+| **`midly`** | `0.5.3` | `Unlicense` | 零堆分配 SMF 0/1 解析/序列化 | 已登记 | 极低 | 作者 negamartin；公有领域奉献（Unlicense），保留声明；`deny.toml` 白名单已登记该许可。 |
 | **`midir`** | `0.11.0` | `MIT` | 物理 MIDI 输入（[v1.1.0] 起） | 已登记 | 极低 | 宽松 MIT，保留声明。 |
 | **`raz`**/**`rayon`** | `1.12.0` | `MIT` OR `Apache-2.0` | `yeban-render` 离线母带多核并行 | 已登记 | 极低 | 宽松双协议，保留声明。 |
 | **`signalsmith-stretch`** | `0.1.3` | `MIT` | 瞬态保持时间弹性拉伸 | 已登记 | 极低 | 唯一合法的拉伸算法，**显式替代**存在商业/GPL 双轨限制的 Rubber Band（`deny.toml` 中已 `deny` Rubber Band）。 |
@@ -54,8 +58,8 @@
 | **界面英文字体 (Inter)** | `assets/fonts/Inter-*` | `OFL-1.1` | 计划 | 保留 SIL Open Font License 1.1 完整文本与保留字体名称声明。 |
 | **界面等宽字体 (JetBrains Mono)** | `assets/fonts/JetBrainsMono-*` | `OFL-1.1` | 计划 | 同上。 |
 | **界面矢量图标 (Lucide)** | `crates/yeban-app/ui/icons/*` | `ISC`（MIT 兼容） | 计划 | 保留 Lucide 版权声明。 |
-| **AI 模型权重 (Basic Pitch)** | `assets/models/basic_pitch.onnx` | `Apache-2.0` | 可选 | Spotify 官方开源权重；清单见 `assets/models/MANIFEST.json`。 |
-| **AI 模型权重 (DeepFilterNet)** | 外置 Sidecar 路径 | `MIT` / `Apache-2.0` | 否 | 主仓库不随附大体积权重，由用户本地按需下载。 |
+| **AI 模型权重 (Basic Pitch)** | `assets/models/basic_pitch.onnx` | `Apache-2.0` | 可选（按需下载） | Spotify 官方开源权重；清单见 `assets/models/MANIFEST.json`。 |
+| **AI 模型权重 (DeepFilterNet)** | 外置 Sidecar 路径 | `MIT` / `Apache-2.0` | 否（外置） | 外置 sidecar：主仓库不随附大体积权重，由用户本地按需下载与运行。 |
 | **历史项目采样清单** | `groove/public/samples/manifest.json`（**未采用**） | 含 `CC-BY-NC-SA` | **严禁** | 该清单主动接受非商业限制许可，**与 GPLv3 不兼容**，不得移植；夜半只允许 CC0/CC-BY/CC-BY-SA/公有领域/OFL。见 `docs/ledger/legacy-reuse-audit.md` §5。 |
 | **专有格式 (NKI / EXS24 / RVC)** | 无 | **N/A** | **严禁** | 从主线仓库彻底剔除，不收录、不分发任何相关解析器或模型。 |
 | **Steinberg ASIO SDK** | 无 | `Steinberg Proprietary` | **严禁** | 严禁包含专有头文件（`MUST-GATE-013` 机械扫描）；Windows 默认 WASAPI 独占。 |
