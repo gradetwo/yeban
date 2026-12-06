@@ -66,6 +66,17 @@ profundidad del recibo es solo la precisión de entrada del codificador, no un m
 
 Para esos proyectos elige \texttt{wav} (cualquier frecuencia del proyecto) u \texttt{ogg} (Vorbis acepta de 1 Hz a 192 kHz).
 
+\subsection{Qué pasa si el destino ya existe}
+
+En la interfaz gráfica, al pulsar Exportar con un archivo del mismo nombre ya en la ruta de salida, el programa no lo sobrescribe directamente ni lo renombra en silencio: primero aparece una capa de confirmación. Su título es «El archivo de destino ya existe», muestra la ruta completa resuelta del destino y pregunta «¿Sobrescribirlo con esta exportación?». La capa aparece antes de que empiece el renderizado: hasta confirmar, no se escribe ni un byte.
+
+\begin{itemize}
+  \item Pulsar «Sobrescribir y exportar»: la confirmación solo vale para esta exportación y este destino; la exportación se reanuda, renderiza el audio a un archivo temporal en el mismo directorio y solo cuando está escrito y sincronizado lo renombra sobre el destino (publicación atómica): el archivo viejo solo se sustituye en ese momento.
+  \item Pulsar «Cancelar»: no pasa nada — ni renderizado ni escritura, el archivo de destino queda exactamente como estaba; el recibo anota una línea \texttt{outcome=cancelled} y un aviso dice que la exportación WAV se canceló y el archivo de destino no se escribió.
+\end{itemize}
+
+La confirmación es de un solo uso: exportar de nuevo al mismo destino vuelve a preguntar, y cambiar la ruta con la capa abierta hace que el nuevo destino vuelva a preguntar. La línea de comandos \texttt{--export-wav} no tiene interruptor de sobrescritura: un destino existente falla directamente con un error que pide otro nombre de archivo o ruta (el texto del error es chino en todos los idiomas) y no se escribe nada. Para los stems, véase la sección de stems de este capítulo: un archivo de destino existente rechaza todo el lote — sin renombrar ni sobrescribir. Ninguna vía de exportación añade jamás un número de serie automático: para conservar el archivo viejo, elige antes otro nombre o ruta.
+
 \subsection{Leer el recibo de exportación}
 
 El recibo de exportación da lecturas medidas: recuento de tramas, pico verdadero y

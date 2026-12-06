@@ -66,6 +66,17 @@ profundidade no recibo é só a precisão de entrada do codificador, não um mas
 
 Para esses projetos escolha \texttt{wav} (qualquer taxa do projeto) ou \texttt{ogg} (o Vorbis aceita 1 Hz a 192 kHz).
 
+\subsection{O que acontece quando o destino já existe}
+
+Na interface gráfica, ao clicar em Exportar com um arquivo de mesmo nome já no caminho de saída, o programa não o sobrescreve diretamente nem o renomeia em silêncio: primeiro surge uma camada de confirmação. Seu título é «O arquivo de destino já existe», ela mostra o caminho completo resolvido do destino e pergunta «Sobrescrevê-lo com esta exportação?». A camada aparece antes do início da renderização: até confirmar, nenhum byte é escrito.
+
+\begin{itemize}
+  \item Clicar em «Sobrescrever e exportar»: a confirmação só vale para esta exportação e este destino; a exportação recomeça, renderiza o áudio para um arquivo temporário no mesmo diretório e só depois de escrito e sincronizado o renomeia sobre o destino (publicação atômica) — o arquivo antigo só é substituído nesse momento.
+  \item Clicar em «Cancelar»: nada acontece — nem renderização nem escrita, o arquivo de destino fica exatamente como estava; o recibo registra uma linha \texttt{outcome=cancelled} e um aviso diz que a exportação WAV foi cancelada e o arquivo de destino não foi escrito.
+\end{itemize}
+
+A confirmação é de uso único: exportar novamente para o mesmo destino pergunta de novo, e mudar o caminho com a camada aberta faz o novo destino perguntar de novo. A linha de comando \texttt{--export-wav} não tem interruptor de sobrescrita: um destino existente falha diretamente com um erro pedindo outro nome de arquivo ou caminho (o texto do erro é chinês em todos os idiomas) e nada é escrito. Para stems, veja a seção de stems deste capítulo: um arquivo de destino existente rejeita todo o lote — sem renomear nem sobrescrever. Nenhuma via de exportação acrescenta jamais um número de série automático: para manter o arquivo antigo, escolha antes outro nome ou caminho.
+
 \subsection{Ler o recibo de exportação}
 
 O recibo de exportação traz leituras medidas: contagem de frames, true peak e o trabalho

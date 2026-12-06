@@ -61,6 +61,17 @@ only the encoder input precision, not a master.
 
 For such projects pick \texttt{wav} (any project rate) or \texttt{ogg} (Vorbis accepts 1 Hz to 192 kHz).
 
+\subsection{What happens when the target already exists}
+
+In the graphical interface, clicking Export when a file with the same name already sits at the output path does not overwrite it directly, and never silently renames it — a confirmation layer pops up first. Its title is ``Target file already exists'', it shows the resolved full target path, and asks ``Overwrite it with this export?'' The layer appears before any rendering starts: nothing is written until you confirm.
+
+\begin{itemize}
+  \item Click ``Overwrite and Export'': the confirmation is good for this export and this target only; the export re-enters, renders the audio to a temporary file in the same directory, and only once it is written and flushed does it rename over the target (atomic publish) — the old file is replaced only at that moment.
+  \item Click ``Cancel'': nothing happens — no render, no write, the target file is left exactly as it was; the receipt records one \texttt{outcome=cancelled} line, with a toast saying the WAV export was cancelled and the target file was not written.
+\end{itemize}
+
+Confirmation is one-shot: exporting to the same target again asks again, and changing the path while the layer is open makes the new target ask again. The command line \texttt{--export-wav} has no overwrite switch: an existing target fails outright with a target-already-exists error asking for a different file name or path (the error text is Chinese in every locale), and nothing is written. For stems, see the stems section of this chapter: an existing target file rejects the whole batch — no renaming, no overwriting. No export path ever auto-renames with a serial number — to keep the old file, pick a different name or path first.
+
 \subsection{Read the export receipt}
 
 The export receipt gives measured readings: frame count, true peak and the limiter's

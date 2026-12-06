@@ -67,6 +67,17 @@ Encoders, kein Master.
 
 Für solche Projekte \texttt{wav} (jede Projektrate) oder \texttt{ogg} (Vorbis akzeptiert 1 Hz bis 192 kHz) wählen.
 
+\subsection{Was passiert, wenn das Ziel bereits existiert}
+
+In der grafischen Oberfläche führt ein Klick auf Exportieren bei einer bereits vorhandenen Datei am Zielpfad weder zu einem direkten Überschreiben noch zu einem stillen Umbenennen — zuerst erscheint eine Bestätigungsebene. Ihr Titel lautet „Die Zieldatei existiert bereits“, sie zeigt den aufgelösten vollständigen Zielpfad und fragt „Mit diesem Export überschreiben?“ Die Ebene erscheint vor Beginn des Renderings: Bis zur Bestätigung wird kein einziges Byte geschrieben.
+
+\begin{itemize}
+  \item Klick auf „Überschreiben und exportieren“: Die Bestätigung gilt nur für diesen Export und dieses eine Ziel; der Export läuft erneut, rendert den Ton in eine temporäre Datei im selben Verzeichnis und benennt sie erst nach dem Schreiben und Synchronisieren über das Ziel um (atomare Veröffentlichung) — die alte Datei wird erst in diesem Moment ersetzt.
+  \item Klick auf „Abbrechen“: Es passiert nichts — kein Rendering, kein Schreiben, die Zieldatei bleibt genau wie sie war; der Receipt vermerkt eine Zeile \texttt{outcome=cancelled}, und ein Toast meldet, dass der WAV-Export abgebrochen wurde und die Zieldatei nicht geschrieben wurde.
+\end{itemize}
+
+Die Bestätigung ist einmalig: Ein erneuter Export auf dasselbe Ziel fragt erneut, und wer den Pfad ändert, während die Ebene offen ist, wird für das neue Ziel erneut gefragt. Die Kommandozeile \texttt{--export-wav} hat keinen Überschreiben-Schalter: Ein vorhandenes Ziel scheitert direkt mit einem Fehler, der einen anderen Dateinamen oder Pfad verlangt (der Fehlertext ist in jeder Sprache Chinesisch), und es wird nichts geschrieben. Zu Stems siehe den Stems-Abschnitt dieses Kapitels: Eine bereits vorhandene Zieldatei lehnt den ganzen Stapel ab — kein Umbenennen, kein Überschreiben. Kein Exportpfad hängt je automatisch eine laufende Nummer an — wer die alte Datei behalten will, wählt vorher einen anderen Namen oder Pfad.
+
 \subsection{Die Exportquittung lesen}
 
 Die Exportquittung liefert gemessene Werte: Frame-Anzahl, True Peak und die

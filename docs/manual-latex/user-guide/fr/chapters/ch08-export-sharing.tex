@@ -62,6 +62,17 @@ l'encodeur, pas un master.
 
 Pour ces projets, choisissez \texttt{wav} (toute fréquence du projet) ou \texttt{ogg} (Vorbis accepte 1 Hz à 192 kHz).
 
+\subsection{Que se passe-t-il si la cible existe déjà}
+
+Dans l'interface graphique, cliquer sur Exporter alors qu'un fichier du même nom existe déjà au chemin de sortie n'écrase pas directement le fichier et ne le renomme jamais en silence : une couche de confirmation apparaît d'abord. Son titre est « Le fichier cible existe déjà », elle affiche le chemin cible complet résolu et demande « L'écraser avec cet export ? » La couche apparaît avant le début du rendu : rien n'est écrit tant que vous n'avez pas confirmé.
+
+\begin{itemize}
+  \item Cliquer sur « Écraser et exporter » : la confirmation ne vaut que pour cet export et cette cible ; l'export reprend, rend le son dans un fichier temporaire du même répertoire, puis ne le renomme sur la cible qu'une fois écrit et synchronisé (publication atomique) — l'ancien fichier n'est remplacé qu'à ce moment-là.
+  \item Cliquer sur « Annuler » : il ne se passe rien — ni rendu ni écriture, le fichier cible reste exactement tel quel ; le reçu note une ligne \texttt{outcome=cancelled} et un toast indique que l'export WAV a été annulé et que le fichier cible n'a pas été écrit.
+\end{itemize}
+
+La confirmation est à usage unique : exporter à nouveau vers la même cible redemande, et changer le chemin pendant que la couche est ouverte fait redemander pour la nouvelle cible. La ligne de commande \texttt{--export-wav} n'a pas d'option d'écrasement : une cible existante échoue directement avec une erreur demandant un autre nom de fichier ou chemin (le texte de l'erreur est en chinois dans toutes les langues) et rien n'est écrit. Pour les stems, voir la section des stems de ce chapitre : un fichier cible existant rejette tout le lot — ni renommage ni écrasement. Aucune voie d'export n'ajoute jamais de numéro de série automatique : pour garder l'ancien fichier, choisissez d'abord un autre nom ou chemin.
+
 \subsection{Lire le reçu d'exportation}
 
 Le reçu d'exportation donne des valeurs mesurées : nombre de trames, pic réel et charge de travail du limiteur,
