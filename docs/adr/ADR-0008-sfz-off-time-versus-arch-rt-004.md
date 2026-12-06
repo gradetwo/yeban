@@ -1,11 +1,12 @@
 # ADR-0008 — SFZ `off_time`（6 ms 淡出）与 `ARCH-RT-004`（3 ms 窃取淡出）的冲突
 
-- **状态**: **Proposed（待人类裁决）**
+- **状态**: **后续状态已记录（2026-12-07，见「后续状态」）**：建议 C 已撤销；任务单 #331 已按 A+D 形状落地；`ARCH-RT-004` 的 3 ms（窃取路）与 `off_time`（`off_by` 独占组路／`off_mode=time` 路）两条路已澄清。本 ADR 其余裁决仍待人类裁决（⛔ 未虚构裁决记录）。
 - **决定者**: 集成者（Agent）提出；口径归负责人
 - **关联**: `ARCH-RT-004`（Normative —— 窃取淡出 3 ms）；SFZ v2 的 `off_mode=time` / `off_time` / `off_shape` / `off_curve`；
-  `crates/yeban-sfz/src/instrument.rs`（`:215` 缺省常量、`:315-319`/`:331` 的 `OffMode::Time` 契约、`:485-497` `Region::off_time`）；
-  `crates/yeban-engine/src/sfz_instrument.rs`（`:259-262`/`:391`/`:1046-1049` 的书面偏离）；
-  `docs/ledger/sfz-core-notes.md:117-121` 与 §6.4（本条冲突的既有登记）
+  `crates/yeban-sfz/src/instrument.rs`（`OFF_TIME_DEFAULT_SECONDS` `:567`、`:871-878` 的 `OffMode::Time` 契约、`:1174` `Region::off_time`、`:2434` `effective_off_time()`；`error.rs:308-320` 的 `InvalidDuration`）；
+  `crates/yeban-engine/src/sfz_instrument.rs`（模块头 `#331` 修订段 `:278-294`、`PreparedRegion::off_time` `:5371`、摊平 `:8536`、`stop_off_by_victims` 的 `OffMode::Time` 分支 `:11615`）；
+  `docs/ledger/sfz-core-notes.md:497`（`sfz-needs-6`，含 `#331` 修订段）与第 3 条 `:127-142`（含 T-FIX-2006385 修订段）
+  （行号以开工活尖端 7068f180 实测为准；2026-10-16 成文时的旧行号已漂移，不再作现行锚点）
 - **日期**: 2026-10-16
 
 ## 背景（这是一次规范与规范的冲突，不是实现缺口）
@@ -81,5 +82,9 @@ SFZ 的 `off_time` 管的是**`off_by` 独占组路 / `off_mode=time` 路**（�
 4. **`off_mode=time` 不再按 `normal` 处理**：`time` 现在铺一段 `off_time` 长的独立淡出，不动 `end_sample`、不动 `AmpegRun` 的 release 段（规范"independent of the sample release time"）。
 5. **与 `ARCH-RT-004` 仍不冲突**：3 ms 管窃取路（池满抢占），`off_time` 管 `off_by` 独占组路／`off_mode=time` 路，两条路不同（模块头同段已澄清）。
 6. 另：`off_shape`／`off_curve` 在 stage 29 之后也已求值（五族进 `FadeRamp`，模块头同段）；本 ADR"事实 4"的"曲线部分要动解析面"已过期。
+
+7. **事实 3 已过期**：`R843` 已修正"延迟"措辞（台账 `sfz-core-notes.md:497` ③㈡："旧措辞把 `off_time` 写成'延迟'"，现行表述为"一段长度 ＝ `off_time` 的淡出"）；活尖端 `sfz_instrument.rs` 的"延迟"共 31 处，只指 `delay`／`delay_ccN`（区域起播延迟）与 `ampeg_delay`（包络延迟段），无一处把 `off_time` 写成"延迟"；事实 3 引用的四处（台账字节数表、模块头 `off_mode` 作用面说明、表格行、pan 小节）在活尖端均已无"延迟"表述。事实 3 原文保留作留痕（⛔ 不是现行状态）。
+8. **选项 A 的代价前提已证伪**：任务单 `#331` 用 `PreparedRegion::off_time`（摊平期，`f32`）＋ 池级 `FadeRamp` 落地，未动 `SfzVoice`（仍 40 B，判据 `tests/sfz_instrument.rs` 10 处 `assert_eq!(voice, 40, …)`）；`trigger_note` 未引入 `position` 参数（签名仍为 `plan`／`note`／`velocity`／`end_sample`／`track_gain`／`cc`）。选项 A"需 per-voice 淡出状态 ⇒ ＋8 B，或改 `trigger_note` 签名引入绝对帧"的代价前提已失效；选项表（A／B／C／D）保留为历史，代价分析不再作现行依据。
+9. **事实 1 的 `error.rs` 旧锚点映射**：事实 1 写的 `error.rs:279-289`（`off_time` 负值 ⇒ `Err`）现行锚点为 `error.rs:308-320`（`InvalidDuration`："目前只有 `off_time`……只额外要求非负"）。事实 1 其余行号为 2026-10-16 成文时行号，已漂移；现行锚点见本 ADR 头部「关联」。
 
 上面"事实 2"与"建议 C"的原文保留作留痕（⛔ 不是现行实现／现行建议）；台账 `docs/ledger/sfz-core-notes.md` 第 3 条的 `off_time` 表述已同步订正（T-FIX-2006385）。
