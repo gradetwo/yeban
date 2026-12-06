@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>空间效果</h1>
 <blockquote class="classquote"><p>乐者，天地之和也；礼者，天地之序也。</p><cite>《礼记·乐记》</cite><p class="gloss">简注：音乐像天地的和合，礼像天地的秩序；混响与延迟给声音一个空间，也给空间一套秩序。</p></blockquote>
 <p>空间效果回答的是“这个声音在什么空间里”：混响给声音加一层房间、板、厅或弹簧的尾巴，延迟给声音加可数的回声。它们既能放在一条轨的插入链里，也能做成发送—辅助返回的共享空间。夜半目前真正能一键装上的只有 Freeverb 混响；卷积混响和乒乓延迟有完整的参数契约，但界面没有手工安装入口。本章按“原理 + 夜半现状”写，不把契约里的参数说成已经存在的旋钮。</p>
@@ -25,7 +26,7 @@
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">源轨</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">EQ → Reverb → Conv → Delay</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">总线</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">源轨</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">发送增益</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Aux 返回<br>Reverb</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">总线</span></div></figure>
 <p>插入式把效果器直接接在轨的插入链里：整条轨都经过它，湿干比由效果器自己的 wet 决定。它适合“这条轨就要这个空间”，例如人声、军鼓、吉他；缺点是每一轨都要各自占一份混响，而且效果器在轨的插入链里，后续再改轨的增益会连带改湿声。</p>
 <p>发送式从源轨取一份信号送到辅助返回轨（Aux Return），返回轨自己装混响，处理完再回总线。多条轨可以共用同一个返回轨，发送增益就是“每轨送多少进去”。它适合鼓组、和声组、整段乐器的统一空间；缺点是返回轨的混响参数是共享的，单轨不能要不同的房间。</p>
-<p>夜半的界面两条路都开了：选中的轨上可以“装混响”，主总线上也可以“装混响”；发送条里可以“新建发送”，目的地是工程里第一条辅助返回轨，发送增益范围 −60…+12 dB。设备机架的“+ 辅助返回”可以建返回轨。发送进返回轨后，还会经过返回轨自己的插入链——所以返回轨上装什么，送进来的信号就吃什么。</p>
+<p>夜半的界面两条路都开了：选中的轨上可以“装混响”，主总线上也可以“装混响”；发送条里可以“新建发送”，目的地可在工程的辅助返回轨中择一（默认第一条），发送增益范围 −60…+12 dB。设备机架的“+ 辅助返回”可以建返回轨。发送进返回轨后，还会经过返回轨自己的插入链——所以返回轨上装什么，送进来的信号就吃什么。</p>
 <h2>夜半真正提供的三种空间器件</h2>
 <table><caption>夜半的空间器件与真实入口</caption><thead><tr><th>器件</th><th>DSP</th><th>界面可达性</th></tr></thead><tbody><tr><td>Freeverb 混响</td><td>8 梳状 + 4 全通/声道，单声道输入取中值，湿路立体声展宽</td><td>“装混响”一键装到选中轨；主总线也有“装混响”。参数只读显示，无旋钮</td></tr><tr><td>卷积混响</td><td>按衰减时间与种子合成 IR，再做卷积；不是加载外部 IR 文件</td><td>无“装卷积”按钮；只能经工程/MCP 的通用插设备写入，设备卡可显示已识别参数</td></tr><tr><td>乒乓延迟</td><td>左右交替回声，反馈上限 0.95，链尾、卷积之后</td><td>无手工“装延迟”按钮；鼓机工厂风格会按风格自动追加一台，或经 MCP 写入</td></tr></tbody></table>
 <p>插入链的顺序是固定的：通道条 → 磁带饱和 → Freeverb → 卷积混响 → 乒乓延迟。也就是说，延迟永远在混响之后；混响和卷积都吃通道条与磁带处理过的信号。这个顺序不是建议，是器件投影的实际顺序。</p>
@@ -45,7 +46,7 @@
 <h2>怎么在夜半调一个空间</h2>
 <ol><li>先决定插入还是发送。单轨要一个独立空间，选轨后点“装混响”；整组鼓、整组合唱要共享空间，先点“+ 辅助返回”建返回轨，在返回轨上装混响，再在源轨点“新建发送”。</li><li>插入式先设 <code>reverb_wet</code>，让原声和尾巴的比例合理；发送式先设发送增益，再在返回轨上设混响的 wet。两种方式的“湿干比”落点不同，不要拿一个数去套另一个。</li><li>再设 <code>reverb_predelay</code>：短预延迟让尾巴紧贴原声，长预延迟让原声先出来；它只推湿路，不会把整条轨往后挪。</li><li>衰减优先用 <code>reverb_decay_s</code> 按秒写；如果只想快速试听，再用 <code>reverb_size</code> 拉长短。两者不要同时当“叠加”用。</li><li>最后用 <code>reverb_damp</code> 压高频。尾巴亮而硬时加大 damp；尾巴闷而短时减小 damp，不要用 wet 去补亮度。</li></ol>
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。" loading="lazy"><figcaption>设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。</figcaption></figure>
-<figure class="fig-placeholder" data-missing-screenshot="send-aux-reverb"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。</figcaption><p class="fig-reason">暂无实机截图：辅助混响发送条尚未接入活界面（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
+<figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。" loading="lazy"><figcaption>源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。</figcaption></figure>
 <h2>决策对比：插入式空间与发送式空间</h2>
 <p>混响和延迟可以装在轨里，也可以做成共享返回。前者买“独立”，后者买“统一”。先问这条轨是需要自己的房间，还是需要和一组人待在同一个房间。</p>
 <table><caption>插入式与发送式空间</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>插入式空间</td><td>每条轨独立控制，湿干比直接；适合主唱、军鼓等“这条轨就要这个空间”。</td><td>每轨各占一台混响；多条轨空间不统一，改增益会连带改湿声。</td><td>常见于单轨特色空间；依据是插入式效果作为轨道专属处理的通行做法。</td><td>选轨后点“装混响”，在轨的插入链里设 wet。</td></tr><tr><td>发送式空间</td><td>多条轨共用一台返回，空间统一、成本低；发送增益可逐轨调。</td><td>返回参数共享，单轨不能要不同房间；要多一层路由与增益检查。</td><td>常见于鼓组、和声组和整段乐器；依据是发送—辅助返回的共享空间实践。</td><td>“+ 辅助返回”建返回轨，在返回轨装混响，源轨“新建发送”。</td></tr><tr><td>插入 + 发送混合</td><td>主唱可有独立空间，鼓组与伴唱共享另一空间；层次最灵活。</td><td>路由最复杂，容易重复计算湿声；需要逐轨核对发送与插入。</td><td>常见于密集制作：关键轨插入、群体轨发送；依据是商业混音的混合空间布局。</td><td>两种入口同时用；先定共享空间，再给关键轨补独立空间。</td></tr></tbody></table>
@@ -55,7 +56,7 @@
 <h2>名曲拆解与混音师实战 Tip</h2>
 <p><strong>参考名曲：Adele《Hello》</strong>。主歌人声近距离、空间克制，进入副歌后混响瞬间撑开大厅纵深，情绪随之放大，而咬字依然清楚不发糊。</p>
 <aside class="note"><p><strong>Manny Marroquin / Serban Ghenea 实战思路</strong>（出处：<em>Sound On Sound</em> 混音师公开访谈）：混响之所以容易把混音弄脏，往往不是湿声太多，而是混响尾音里的低频与刺耳高频堆叠在一起；在混响返回轨前后用 EQ 切掉多余低频与尖锐高频（所谓“Abbey Road 混响滤波”思路），空间立刻干净。<br>
-<strong>夜半落地</strong>：把人声发送到独立辅助轨的 Freeverb 或卷积混响，在该辅助轨串接夜半三段塑形 EQ 衰减低频与过亮高频，再调发送量。</p></aside>
+<strong>夜半落地</strong>：把人声发送到独立辅助轨的 Freeverb 或卷积混响，在该辅助轨串接夜半四段塑形 EQ 衰减低频与过亮高频，再调发送量。</p></aside>
 <h2>练习</h2>
 <aside class="note"><ol><li>选一条人声，分别用插入式混响与辅助返回发送做同一空间；保持干声不变，比较两种湿声的融合度。</li><li>把 <code>reverb_predelay</code> 从 0 改到 0.03 s（有工程/MCP 写入入口时），听直达声与尾巴的分离；不要假装设备卡上有旋钮。</li><li>在密集段落缩短 <code>reverb_decay_s</code> 或降低 <code>reverb_wet</code>，比较“空间变小”和“只是变轻”的差别。</li></ol></aside>
 <h2>帮助主题映射</h2>
@@ -66,5 +67,5 @@
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="05-space-effects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="05-space-effects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dépannage — Guide de l&#x27;utilisateur Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Guide de l&#x27;utilisateur Yeban</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Démarrage rapide</a></li><li><a href="ch02-projects.html">Projets</a></li><li><a href="ch03-tracks-clips.html">Pistes et clips</a></li><li><a href="ch04-piano-roll.html">Le rouleau de piano</a></li><li><a href="ch05-recording-audio.html">Enregistrement et édition audio</a></li><li><a href="ch06-automation-modulation.html">Automatisation et modulation</a></li><li><a href="ch07-mixer-overview.html">Aperçu de la console de mixage</a></li><li><a href="ch08-export-sharing.html">Exportation et partage</a></li><li><a href="ch09-shortcuts.html">Raccourcis et référence des commandes</a></li><li><a href="ch10-entry-points.html">Points d&amp;#x27;entrée des terminaux et de l&amp;#x27;automatisation</a></li><li class="is-current"><a href="ch11-troubleshooting.html" aria-current="page">Dépannage</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Guide de l&#x27;utilisateur Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Dépannage</h1>
+<blockquote class="classquote"><p>人谁无过？过而能改，善莫大焉。</p><cite>Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)</cite><p class="gloss">Traduction: Qui parmi nous n&#x27;a aucun défaut? Les erreurs ne sont pas la fin : suivez les indices, corrigez la cause, et le projet avance.</p></blockquote>
+<p>Ce chapitre est organisé par symptôme : d&#x27;abord ce que vous voyez, puis ce qu&#x27;il faut
+exclure, un élément à la fois. Chaque section va de la cause la plus probable et la plus
+facile à vérifier vers les niveaux du projet et du périphérique ; ne changez qu&#x27;une chose
+à la fois et écoutez après chaque changement. Une règle de conduite : Yeban consigne les
+faits essentiels dans les reçus et la barre de statut — ne concluez pas sur la seule
+impression que « ça a l&#x27;air normal ».</p>
+<h2>Pas de son</h2>
+<p>Travaillez dans l&#x27;ordre, en ne changeant qu&#x27;une chose par étape et en écoutant après chaque étape :</p>
+<ol><li><strong>Transport et tête de jeu</strong> : la lecture est-elle réellement en cours ? Appuyez sur Espace et regardez si la tête de jeu avance ; Maj + Espace agit comme Espace.</li><li><strong>La sourdine / le solo</strong> : la sourdine ou le solo sont-ils activés sur l&#x27;en-tête de piste ou dans la console de mixage ? Si une autre piste est en solo, la piste actuelle est silencieuse par conception. Le solo du bus master ne participe pas à la gestion du solo : mettre en solo uniquement le bus master ne rend pas les autres pistes muettes (le bus master n&#x27;a pas de source propre et, selon la convention de Logic Pro, n&#x27;est pas compté dans any_solo) ; pour écouter une piste seule, activez le solo de cette piste.</li><li><strong>Fader et panoramique</strong> : le fader de piste ou le fader master est-il tout en bas ? « Mixage <span class="math-inline">→</span> Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action.</li><li><strong>Chaîne de périphériques</strong> : l&#x27;instrument est-il chargé ? Un effet est-il contourné ? Un périphérique contourné n&#x27;est pas un périphérique supprimé.</li><li><strong>Clips et fondus</strong> : y a-t-il un clip sous la tête de jeu ? A-t-il été rogné jusqu&#x27;à ne plus contenir que du silence, ou ses fondus d&#x27;entrée et de sortie avalent-ils tout le segment ?</li><li><strong>Les matériaux sont-ils en place ?</strong> : un échantillon manquant recouvre deux cas : un échantillon externe SFZ manquant est consigné comme diagnostic MissingSample, la région concernée reste silencieuse et est comptée tandis que le reste sonne normalement, et l&#x27;enregistrement n&#x27;est pas affecté ; un actif audio intégré manquant fait échouer l&#x27;enregistrement bruyamment (SaveError::MissingAsset), sans écrire un seul octet. Vérifiez dans le pool d&#x27;actifs si l&#x27;audio utilisé s&#x27;y trouve ; les chemins SFZ relatifs dépendent du répertoire du projet — un projet ouvert depuis un fichier utilise le répertoire réel, tandis qu&#x27;un nouveau projet non enregistré n&#x27;a pas du tout de répertoire de projet : les chemins SFZ relatifs sont alors résolus par rapport à la racine de la bibliothèque d&#x27;échantillons, puis à la racine du dépôt, puis au répertoire de travail — les échantillons rangés uniquement à côté du fichier du projet ne sont trouvés qu&#x27;une fois le projet enregistré.</li><li><strong>Régie d&#x27;écoute</strong> : la régie d&#x27;écoute affiche-t-elle un niveau ? S&#x27;il y a du niveau mais que vous n&#x27;entendez rien, le problème est dans le périphérique de sortie ; s&#x27;il n&#x27;y a pas de niveau, le problème est du côté du projet.</li></ol>
+<p><strong>Export silencieux / export échoué</strong>: si la lecture sonne bien mais que le fichier exporté est silencieux ou que l&#x27;export échoue, vérifiez dans l&#x27;ordre : une piste (ou le bus master) est-elle en solo ou en sourdine, coupant ainsi le son ? L&#x27;état d&#x27;écoute de l&#x27;export de stems est-il normal ? Le chemin de sortie existe-t-il et le format est-il le bon ? Ne confondez pas ceci avec le paquet de diagnostic : le paquet est un fichier de diagnostic pour demander de l&#x27;aide (voir la section « Un projet ne s&#x27;ouvre pas ») ; il s&#x27;agit ici de l&#x27;audio exporté lui-même.</p>
+<figure class="manual-fig"><img src="figures/ch11-silence-checklist.png" alt="La liste de contrôle du silence telle qu&amp;#x27;elle apparaît dans le panneau d&amp;#x27;aide" loading="lazy"><figcaption>La liste de contrôle du silence telle qu&#x27;elle apparaît dans le panneau d&#x27;aide</figcaption></figure>
+<h2>Périphériques et pilotes</h2>
+<h3>Périphérique d&#x27;entrée et niveau</h3>
+<p>« Paramètres <span class="math-inline">→</span> Audio... » propose le choix du périphérique d&#x27;entrée et le « Niveau d&#x27;entrée »
+(affiché en temps réel pendant que le panneau est ouvert) : vérifiez que le signal arrive avant
+d&#x27;enregistrer. Le chemin d&#x27;enregistrement utilise la même fréquence d&#x27;échantillonnage que le projet
+(48 kHz par défaut) ; après un changement de périphérique, l&#x27;enregistrement suivant utilise le nouveau.</p>
+<h3>Limites de l’entrée MIDI</h3>
+<p>Dans cette version, l’entrée MIDI ne prend en charge que la sélection du port et le jeu en direct ; il n’y a ni affectation de contrôleurs ni mode apprentissage (MIDI learn / affectation CC / apprentissage de potentiomètres). La capture matérielle est conditionnée à la fonctionnalité <code>midi-input</code>, mais cette fonctionnalité fait partie de la compilation par défaut (l’entrée MIDI est active par défaut depuis le 2026-12-03) : le bouton de capture fonctionne donc sans réglage, il enregistre les événements du port physique et écrit les notes appariées dans la première piste non maîtresse contenant un clip MIDI ; s&#x27;il n&#x27;y en a aucune, l&#x27;application refuse bruyamment (pas de destination MIDI) — le même chemin que <code>--midi-in</code> plus <code>--midi-in-write-notes</code> de la CLI. Seule une compilation où <code>midi-input</code> est désactivé (<code>--no-default-features</code>) renvoie un message structuré « fonctionnalité non activée », qui indique <code>cargo build -p yeban-app --features midi-input</code> ; jamais une opération inconnue, jamais un panic. Le dessin au crayon et la saisie au clavier de l’ordinateur restent toujours disponibles.</p>
+<h3>Pas de signal MIDI</h3>
+<p>Si vous jouez sans obtenir de signal MIDI, vérifiez trois choses dans l&#x27;ordre : le périphérique est-il branché (visible sous Réglages <span class="math-inline">→</span> Audio...) ? Le bon port est-il sélectionné (menu « Entrée MIDI... » ; l&#x27;application se souvient de votre dernier choix) ? La piste MIDI est-elle armée avec le monitoring activé ? Si les trois points sont bons et qu&#x27;il n&#x27;y a toujours pas de signal, vérifiez d&#x27;abord qu&#x27;il ne s&#x27;agit pas d&#x27;une question de limites : cette version ne prend en charge ni l&#x27;affectation de contrôleurs ni le mode apprentissage (voir la sous-section précédente) — c&#x27;est une limite de la fonction, pas une panne.</p>
+<h3>Sortie et latence</h3>
+<p>Lors d&#x27;un changement de périphérique de sortie dans Réglages <span class="math-inline">→</span> Audio..., le sélecteur reste synchronisé avec l&#x27;appareil réellement ouvert : en cas de réussite il pointe sur le vrai périphérique (pas forcément la ligne « Par défaut du système » cliquée) et en cas d&#x27;échec le réglage enregistré, l&#x27;appareil actif et le sélecteur reculent ensemble, afin qu&#x27;une entrée déconnectée comme « No Such Device ... (non connecté) » ne reste pas sélectionnée. Refresh relit l&#x27;appareil actif et réaligne le sélecteur ; l&#x27;édition et l&#x27;export continuent de fonctionner dans les deux cas.</p>
+<p>Si vous n&#x27;entendez rien alors que les niveaux côté projet sont normaux, vérifiez le périphérique
+de sortie système et la lecture du bus principal dans la régie d&#x27;écoute. Yeban vise une faible
+latence et le déterminisme, et gère en interne la compensation des délais des plug-ins ; pour les
+cas sensibles à la latence, vérifiez d&#x27;abord les réglages du tampon du périphérique plutôt que de
+chercher des interrupteurs dans l&#x27;interface.</p>
+<p>Dans la ligne d&#x27;état « Sortie actuelle : &lt;périphérique&gt; <span class="math-inline">·</span> N Hz <span class="math-inline">·</span> M canaux
+<span class="math-inline">·</span> tampon ... », la valeur en Hz est le taux d&#x27;échantillonnage que le périphérique a
+**réellement négocié**, pas le taux du projet. Le taux du projet est autre chose : quand les
+deux diffèrent et que le périphérique peut encore lire, la ligne ajoute « projet X Hz,
+conversion en temps réel », ce qui signifie que l&#x27;audio est converti juste avant la sortie.
+Réglages <span class="math-inline">→</span> Audio contient un sélecteur de taux d&#x27;échantillonnage : la première entrée,
+« Suivre le projet (X Hz) », efface la dérogation et demande le taux du projet ; les autres
+entrées sont les taux standard déclarés par le périphérique.</p>
+<p>Choisir un taux ne change que le taux demandé **côté périphérique**, jamais
+<code>audio_config.sample_rate</code> du projet ; si le périphérique ne peut pas fournir le
+taux choisi, l&#x27;application retombe sur son taux préféré et passe en conversion temps réel au
+lieu de refuser d&#x27;ouvrir le périphérique. La ligne de lecture affiche « Projet X <span class="math-inline">·</span>
+Périphérique Y », et en cas d&#x27;écart une ligne en dessous indique « Taux incohérents : projet X
+Hz, périphérique Y Hz, conversion en temps réel ». Sans périphérique de sortie, le sélecteur n&#x27;est pas affiché et le panneau indique « Aucun périphérique de sortie : impossible de changer de taux d&#x27;échantillonnage » ; avec un périphérique mais moins de deux taux standard déclarés, le sélecteur n&#x27;est pas affiché et le panneau indique « Ce périphérique ne permet pas de changer de taux d&#x27;échantillonnage ».</p>
+<p>Lorsque vous choisissez un autre périphérique de sortie et que le nouveau refuse de s&#x27;ouvrir,
+l&#x27;application rétablit ensemble trois endroits — l&#x27;entrée du périphérique dans le fichier de
+réglages, la valeur vivante de la sortie en cours et l&#x27;indice sélectionné dans le panneau — et
+affiche « Échec du changement de périphérique de sortie : ... ; retour au périphérique
+précédent ». Un échec ne laisse donc jamais l&#x27;état bancal où les réglages disent A alors que B
+joue réellement.</p>
+<p>Les millisecondes de tampon de la ligne d&#x27;état sont une valeur **nominale** (images de tampon
+négociées <span class="math-inline">÷</span> taux d&#x27;échantillonnage), pas une latence aller-retour mesurée ; une mesure
+aller-retour demande une mesure en boucle.</p>
+<p>Dans la ligne d’état « Sortie actuelle : appareil · taux Hz · canaux · tampon … », le taux
+en Hz est la valeur négociée par l’appareil, qui peut différer du taux du projet. Le sélecteur
+de taux d’échantillonnage des réglages audio commence par « Suivre le projet (taux du projet) »
+puis liste les taux standard pris en charge par l’appareil ; si l’appareil en prend en charge
+moins de deux, le panneau affiche « Cet appareil ne prend pas en charge le changement de taux
+d’échantillonnage » au lieu du sélecteur, et en cas d’écart entre projet et appareil le panneau
+l’indique séparément. Si le changement de périphérique de sortie échoue, l’application ramène
+ensemble le fichier de réglages, la valeur vive utilisée par la boucle de production et l’index
+à l’écran vers l’ancienne sortie, et affiche le toast « Échec du changement de périphérique de
+sortie : … ; retour à la sortie précédente » : un appareil simplement absent ne devient donc
+jamais un mauvais choix par défaut au prochain démarrage. Les millisecondes de tampon sont une
+valeur nominale (nombre de trames divisé par le taux), pas une latence aller-retour mesurée.</p>
+<p>Choisir un taux ne change que le taux demandé côté périphérique, jamais extttaudio_config.sample_rate du projet.</p>
+<h3>Valeurs sûres par défaut</h3>
+<p>Les services d&#x27;écoute réseau (MCP HTTP) ne se lient qu&#x27;à l&#x27;adresse de loopback <code>127.0.0.1</code>,
+jamais à <code>0.0.0.0</code> ; la build par défaut n&#x27;écoute rien du tout, sauf si vous passez explicitement
+<code>--enable-mcp-http</code> ou définissez <code>YEBAN_MCP_HTTP=1</code>. Si vous pensez que « MCP ne se
+connecte pas » et que vous êtes tenté d&#x27;ouvrir l&#x27;écoute, vérifiez d&#x27;abord ce commutateur d&#x27;exécution —
+ne changez pas l&#x27;adresse de liaison.</p>
+<h2>Un projet ne s&#x27;ouvre pas</h2>
+<ol><li><strong>D&#x27;abord, ce qu&#x27;est une sauvegarde</strong> : Yeban ne crée pas de fichier <code>.bak</code>. La seule copie de secours automatique est le brouillon <code>&lt;name&gt;.yeban.autosave</code> dans le même répertoire que le projet (même nom de base, dernière extension remplacée par <code>yeban.autosave</code> ; un seul fichier, réécrit toutes les 60 secondes par défaut, pas un historique multiversion) ; une ancienne version peut aussi laisser un fichier annexe <code>&lt;name&gt;.yeban.recover</code> en lecture seule. Une vraie sauvegarde est celle que vous faites : copiez le fichier <code>.yeban</code> dans un autre dossier ou disque, utilisez « Enregistrer sous » pour écrire une copie séparée, ou appuyez-vous sur un instantané système. Pour restaurer, utilisez « Fichier <span class="math-inline">→</span> Ouvrir / restaurer le projet... » et choisissez cette copie ; l&#x27;ouverture change seulement de session et ne fusionne pas avec le projet courant — enregistrez sous un nouveau nom si vous voulez garder les deux.</li><li><strong>Lire le message « ne s&#x27;ouvre pas »</strong> : en cas d&#x27;échec, l&#x27;application laisse le projet courant intact et affiche une ligne équivalente à « Échec de l&#x27;ouverture de <code>&lt;path&gt;</code> (projet courant intact) : <code>&lt;raison&gt;</code> ». La raison distingue : fichier illisible ; fichier au-delà de la limite <code>.yeban</code> ; actifs manquants (premier hash, nombre, références) ; échec de validation d&#x27;une référence de préréglage ; conteneur ZIP refusé (troncature, CRC, compression non prise en charge, ZIP64, bombe, traversée de chemin, entrée manquante, <code>project.json</code> invalide) ; ce n&#x27;est pas un conteneur <code>.yeban</code> ; projet écrit par une version plus récente (versions requise/supportée affichées, mise à niveau demandée, fichier non réécrit). Ce texte détaillé est actuellement en chinois quelle que soit la langue de l&#x27;interface ; copiez la ligne entière et joignez le paquet de diagnostic. Pour une lecture impossible, vérifiez chemin et permissions ; pour des actifs manquants, restaurez le pool ; pour un préréglage manquant, restaurez la bibliothèque ; en cas de conteneur refusé ou de fichier qui n&#x27;est pas un conteneur, ne réécrivez pas l&#x27;original, essayez une sauvegarde et joignez le diagnostic ; pour une version plus récente, mettez à niveau.</li><li><strong>Utilisez la bonne entrée</strong> : « Fichier <span class="math-inline">→</span> Ouvrir / restaurer le projet... » ou <code>yeban-app --open &lt;chemin&gt;</code> ; la catégorie « Récemment ouverts » dans la navigation de gauche du sélecteur de démarrage (une catégorie, pas un onglet) vous ramène aussi à votre travail précédent.</li><li><strong>Les actifs suivent-ils ?</strong> : le projet référence les matériaux du pool par hachage de contenu. Si vous n&#x27;avez copié que le fichier <code>.yeban</code> et perdu les matériaux référencés, le projet refuse de s&#x27;ouvrir : l&#x27;interface signale le premier actif manquant (premier hachage, nombre, références) et l&#x27;ouverture échoue (MissingAsset) — restaurez d&#x27;abord le pool d&#x27;actifs, puis rouvrez le projet.</li><li><strong>Exportez un paquet de diagnostic</strong> : « Diagnostic <span class="math-inline">→</span> Exporter le pack de diagnostic du projet » produit un paquet de diagnostic (pas l&#x27;audio du morceau). Le joindre quand vous demandez de l&#x27;aide est bien plus utile qu&#x27;une vague description du phénomène.</li><li><strong>Consignez fidèlement les erreurs</strong> : si l&#x27;application donne un code d&#x27;erreur ou une liste d&#x27;éléments manquants, notez le texte original ; ne remplacez pas une mesure réelle par « ça a l&#x27;air d&#x27;être le même problème que la dernière fois ». Pour lire un code d&#x27;erreur, consultez le tableau par code de la section 7.2.1 du document d&#x27;architecture (<code>YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code> ; signification, déclencheur et conduite à tenir par code ; liste de référence : <code>ErrorCode::ALL</code>).</li></ol>
+<h2>Performances et seuils de mémoire</h2>
+<h3>Connaître le seuil</h3>
+<p>La cible de test de l&#x27;application est lourde : sur une machine de 8 Go, la build et les tests de
+<code>yeban-app</code> ont déjà été observés en manque de mémoire (consigné dans
+<code>docs/ledger/T-FIX-940-piano-roll-ui-sim.md</code>) ; la vérification côté application demande donc
+en pratique au moins 8 Go de mémoire. En dessous, les tickets côté application ne peuvent être que
+des modifications statiques — ne prétendez pas avoir exécuté les tests. Les durées exactes et la
+mémoire de pointe varient selon la machine et la version de la chaîne d&#x27;outils ; ce chapitre ne fige
+donc plus ce genre de chiffres.</p>
+<h3>L&#x27;ensemble minimal de vérifications quand les ressources sont limitées</h3>
+<p>Quand la mémoire est insuffisante, adoptez le plus petit ensemble de vérifications que vous pouvez
+réellement mener à bien : <code>cargo fmt --check</code>, <code>cargo check --all-targets</code> et le clippy
+de la crate cible ; consignez honnêtement ce qui n&#x27;a pas pu tourner dans le reçu sous la forme
+<code>not_run</code> en indiquant la raison, et laissez la CI le relancer sur une machine plus puissante.
+Pour alléger la build, utilisez <code>cargo build --profile release-small -p yeban-app</code> ; sur une
+machine sans écran, ajoutez <code>--headless</code>.</p>
+<h3>Seul le verdict de la CI compte.</h3>
+<p>Un feu vert local n&#x27;est qu&#x27;une référence ; le verdict final appartient à la CI. Un verdict non lu
+compte comme en attente, jamais comme « passé ». Évitez aussi de prendre un « succès » global pour la
+preuve que les assertions de la cible ont vraiment été exécutées — confirmez que le travail a bien
+été exécuté (durée non nulle) et que son journal contient des lignes de résultats de tests.</p>
+<h2>Déconnexion d’appareil et reconnexion automatique</h2>
+<p>La surveillance de l’extrémité interroge à 1 Hz : lorsque la sortie système par défaut change, qu’un appareil est débranché ou que le flux se bloque, elle confirme sur plusieurs battements (changement de défaut / appareil absent 2 battements, inconnu 3, bloqué 2) avant d’afficher « reconnexion… » ou « changement de sortie… » dans la ligne d’état. Les reconnexions échouées reculent de 1 → 2 → 4 … secondes, plafonnées à 30 s, avec un avis indiquant que l’édition et l’export ne sont pas affectés. Le retour du son dépend de l’extrémité elle-même : sous Windows, une extrémité bloquée par COM peut se reconnecter sans fin — ce n’est pas une corruption du projet ; édition, rendu et export continuent de fonctionner. Après un changement d’appareil, le prochain enregistrement utilise la nouvelle entrée.</p>
+<h2>Cartographie des sujets d&#x27;aide</h2>
+<table><caption>Sections de ce chapitre <span class="math-inline">→</span> sujets d&#x27;aide (hors application)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Pas de son</td><td><code>troubleshoot-silence</code></td></tr><tr><td>Périphériques et pilotes</td><td><code>troubleshoot-devices</code></td></tr><tr><td>Un projet ne s&#x27;ouvre pas</td><td><code>troubleshoot-project-open</code></td></tr><tr><td>Performances et seuils de mémoire</td><td><code>troubleshoot-performance</code></td></tr><tr><td>Déconnexion d&#x27;appareil et reconnexion automatique</td><td><em>aucun sujet dans l&#x27;application</em></td></tr><tr><td>Vérification minimale et verdict de la CI</td><td><code>troubleshoot-verification</code></td></tr></tbody></table>
+<p><strong>Ce que vous pourrez faire</strong> Éliminez les problèmes symptôme par symptôme — absence de son, périphériques, projet qui ne s&#x27;ouvre pas —, connaissez le seuil de mémoire de 8 Go et l&#x27;ensemble minimal de vérifications quand les ressources sont insuffisantes, et comprenez que le verdict de la CI est définitif.</p>
+<aside class="note"><p>Reproduisez une « absence de son » : mettez une piste en sourdine puis retirez la sourdine,
+contournez puis restaurez un effet, écoutez après chaque étape et dites quelle étape a
+rétabli le son ; exportez ensuite un paquet de diagnostic et confirmez qu&#x27;il s&#x27;agit d&#x27;un
+fichier de diagnostic et non de l&#x27;audio du morceau ; enfin, exécutez l&#x27;ensemble minimal
+de vérifications dans un environnement à faible mémoire et consignez honnêtement les
+éléments impossibles à exécuter comme <code>not_run</code>.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://manual.audacityteam.org/man/faq.html">https://manual.audacityteam.org/man/faq.html</a> — FAQ d&#x27;Audacity : questions-réponses de dépannage sur l&#x27;absence de son, les périphériques et les formats, qui complètent l&#x27;ordre de vérification général des pannes audio.</li></ul>
+<nav class="manual-pager"><a href="ch10-entry-points.html">← Points d&amp;#x27;entrée des terminaux et de l&amp;#x27;automatisation</a><span></span></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="ch11-troubleshooting.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

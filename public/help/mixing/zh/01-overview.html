@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>混音总览</h1>
 <blockquote class="classquote"><p>五色相宣，八音协畅。</p><cite>《文心雕龙·情采》</cite><p class="gloss">混音是部件之间的关系：每个声音从别的声音那里得到轮廓，而不是靠独奏逞强。</p></blockquote>
 <p>混音不是把每一轨都调大，而是让听众在整首歌里听清该听的东西：主唱、节奏、
@@ -37,6 +38,7 @@
 <p>监听控制室（F4，或“混音 → 显隐 监听控制室”）是独立的主控监听区。它显示主总线的
 积分响度、短时响度与峰值读数，并提供 DIM（−20 dB）、MONO、SIDE（S=L−R）等试听开关。这些开关只改变
 监听方式，不动任何一条轨道的推子；主总线推子仍是工程状态，改动会被保存。</p>
+<p>扬声器矩阵另提供 A/B 两组监听：A 是近场全频立体声，路径逐位不动；B 是小振膜单声道参考，先做等幅下混 <span class="math-inline">m=(L+R)/2</span>，再乘 B 路增益。B 路在 DIM/MONO/SIDE 之前下混，因此始终左右相等；切到 B 只改监听，不进出导出文件。</p>
 <figure class="manual-fig"><img src="figures/mixer-console.png" alt="混音控制台打开，至少三条轨有通道条，主总线推子与电平可见。" loading="lazy"><figcaption>混音控制台打开，至少三条轨有通道条，主总线推子与电平可见。</figcaption></figure>
 <figure class="manual-fig"><img src="figures/control-room.png" alt="监听控制室展开，积分/短时 LUFS 与峰值 dBTP 读数可见。" loading="lazy"><figcaption>监听控制室展开，积分/短时 LUFS 与峰值 dBTP 读数可见。</figcaption></figure>
 <p>监听环境本身也会骗人。用耳机混音容易把低频做得过重，用客厅音箱混音容易把
@@ -70,5 +72,5 @@
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="01-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="01-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Primeros pasos</h1>
 <blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">Traducción: “Sin acumular pequeños pasos, no se puede llegar a mil li.” Este capítulo te lleva de la instalación a tu primera exportación, paso a paso: primero haz que suene, afina después.</p></blockquote>
 <p>Yeban es una estación de trabajo de audio digital de código abierto: un motor de
@@ -56,10 +57,14 @@ Ayuda <span class="math-inline">→</span> Visita guiada.</p>
 <p>La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
 Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superior, tiene
 reproducir/pausa (Espacio), detener, volver a <code>001.01.000</code>, conmutador de
-ciclo (C), metrónomo y cuenta de entrada, además de la pantalla de tempo (BPM) y la
-entrada por pulsación (tap). A su derecha está el selector de espacio de trabajo:
-Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador,
-asignados a las teclas numéricas 1–4.</p>
+El código de tiempo de la LCD es BBB.BB.TTT: compás (3 cifras), pulso (2 cifras) y tick dentro del pulso (3 cifras), cada uno rellenado con ceros; compás y pulso empiezan en 1, el tick en 0.
+ciclo (C) y metrónomo, además de la pantalla de tempo (BPM) y la
+entrada por pulsación (tap). La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
+transporte (0/1/2 compases) o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); al grabar, aquí solo se muestra el
+tiempo restante. Junto al interruptor del metrónomo está el volumen del metrónomo (botón <span class="math-inline">-</span>, lectura en porcentaje, botón <span class="math-inline">+</span>, paso 5, rango 0–100, valor por defecto 100); con la barra estrecha pasa al menú «…». A su derecha está el selector de espacio de trabajo:
+Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador.
+El selector de áreas de trabajo no tiene atajo numérico; las teclas 1–5 solas cambian de herramienta en el piano roll (1 Selección, 2 Lápiz, 3 Tijeras, 4 Velocidad, 5 Borrador).</p>
+<p>Justo a la derecha del tempo está la lectura de <strong>indicación de compás</strong> (valor por omisión del proyecto: <code>4/4</code>): haz clic para editar, escribe «numerador/denominador» (por ejemplo <code>3/4</code>) y confirma con Intro, o cancela con Esc; el numerador va de 1 a 32 y el denominador solo admite 1, 2, 4, 8, 16 o 32. Al confirmar, las líneas de compás se recalculan con la nueva indicación, mientras que los ticks absolutos de los clips existentes no cambian ni se mueven; una entrada fuera de esos límites no se confirma.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados" loading="lazy"><figcaption>La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados</figcaption></figure>
 <h3>Centro: el área de arreglo</h3>
 <p>Cada pista es una fila: la parte izquierda es la cabecera de la pista (nombre,
@@ -69,6 +74,8 @@ Cmd/Ctrl+V), cortar (Cmd/Ctrl+X) y eliminar. Arriba están la regla de compases 
 marcadores de sección; debajo puedes expandir el carril de acordes y los carriles de
 automatización. Pulsa Tab para abrir la matriz de lanzamiento de clips (vista de
 sesión) y disparar clips desde su cuadrícula.</p>
+<p>Las secciones solo se pueden crear, renombrar y eliminar mediante propuestas MCP (yeban_propose_section / yeban_edit_notes); la interfaz no tiene entrada directa y solo puede combinar una propuesta desde el cajón de propuestas. Las tarjetas de sección son solo informativas: hacer clic no desplaza el cursor; use la regla de compases, que se ajusta a los límites de compás. La opción Ir al inicio del bucle del menú Transport lleva el cursor al inicio del rango de bucle.</p>
+<p>Con un clip seleccionado, <code>Cmd/Ctrl+M</code> lo silencia (el arreglo lo marca con &quot;(silenciado)&quot;); es independiente del silencio/solo de pista, ver capítulo 3.</p>
 <h3>Izquierda: inspector y biblioteca de sonidos</h3>
 <p>El panel superior izquierdo es el inspector de canal, que muestra la tira de canal
 de la pista seleccionada y los parámetros de dispositivo; I lo conmuta. El panel
@@ -85,16 +92,17 @@ reconocimiento de acordes en vivo, sugerencias de atajos y la configuración de 
 del proyecto (frecuencia de muestreo / profundidad de bits) — lo que pide el proyecto,
 no lo que negoció el dispositivo; el nombre real del dispositivo y el resultado negociado
 están en Ajustes, página Audio; debajo está el panel de resumen de la canción. Al pasar el cursor sobre un
-control aparece un tooltip; T los conmuta.</p>
-<table><caption>Teclas usadas en este capítulo (etiquetas canónicas; Cmd+ en macOS, Ctrl+ en el resto)</caption><thead><tr><th>Tecla</th><th>Acción</th></tr></thead><tbody><tr><td>Espacio</td><td>Reproducir / pausar</td></tr><tr><td>Mayús+Espacio</td><td>Reanudar desde el cursor</td></tr><tr><td>C</td><td>Conmutador de reproducción en ciclo</td></tr><tr><td>Intro</td><td>Volver al inicio</td></tr><tr><td>Tab / F5</td><td>Cambio de vista / vista de sesión</td></tr><tr><td>F6</td><td>Vista de arreglo</td></tr><tr><td>P / F7</td><td>Piano Roll</td></tr><tr><td>X / F8</td><td>Consola del mezclador</td></tr><tr><td>F9</td><td>Rack de dispositivos</td></tr><tr><td>I</td><td>Conmutar el inspector izquierdo</td></tr><tr><td>Cmd/Ctrl+S</td><td>Guardar proyecto</td></tr><tr><td>Cmd/Ctrl+Mayús+S</td><td>Guardar como</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Mayús+Z</td><td>Deshacer / rehacer</td></tr><tr><td>Cmd/Ctrl+T</td><td>Dividir el clip seleccionado en el cabezal de reproducción</td></tr></tbody></table>
+control aparece un tooltip; T los conmuta. Con notas seleccionadas, la celda de selección se lee «Selección número·altura[–altura]·pista inicio – fin»; por ejemplo, «Selección 3·C4–E4·Piano 001.01.000 – 002.01.000» significa 3 notas seleccionadas, alturas de C4 a E4, en la pista Piano, desde el timecode 001.01.000 hasta el 002.01.000; un nombre de pista de más de 16 caracteres se trunca con puntos suspensivos.</p>
+<table><caption>Teclas usadas en este capítulo (etiquetas canónicas; Cmd+ en macOS, Cmd/Ctrl+ en el resto)</caption><thead><tr><th>Tecla</th><th>Acción</th></tr></thead><tbody><tr><td>Espacio</td><td>Reproducir / pausar</td></tr><tr><td>Mayús+Espacio</td><td>Igual que Espacio (reproducir / pausar); la reanudación desde el cursor no está implementada por separado</td></tr><tr><td>C</td><td>Conmutador de reproducción en ciclo</td></tr><tr><td>Intro</td><td>Volver al inicio</td></tr><tr><td>Tab / F5</td><td>Cambio de vista / vista de sesión</td></tr><tr><td>F6</td><td>Vista de arreglo</td></tr><tr><td>P / F7</td><td>Piano Roll</td></tr><tr><td>X / F8</td><td>Consola del mezclador</td></tr><tr><td>F9</td><td>Rack de dispositivos</td></tr><tr><td>I</td><td>Conmutar el inspector izquierdo</td></tr><tr><td>Cmd/Ctrl+S</td><td>Guardar proyecto</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Guardar como</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Deshacer / rehacer</td></tr><tr><td>Cmd/Ctrl+T</td><td>Dividir el clip seleccionado en el cabezal de reproducción</td></tr></tbody></table>
 <h2>Tu primer proyecto</h2>
 <h3>Empezar vacío, o recorrer primero la demostración</h3>
 <p>Un proyecto usa la extensión <code>.yeban</code> y es el único formato de proyecto: un
 contenedor guarda pistas, clips, notas, cadenas de dispositivos y los recursos que
 usan.</p>
 <p>Archivo <span class="math-inline">→</span> Nuevo proyecto vacío te da un proyecto con solo el bus maestro. Si
-arrancas sin especificar un proyecto, la aplicación abre un proyecto de demostración
-(batería, bajo, pad, lead, cuerdas, percusión) para que puedas mirar antes; no es tu
+arrancas sin especificar un proyecto, aparece primero el selector de proyectos al
+arrancar; el proyecto de demostración es una de sus categorías — elígela para abrir un
+proyecto de demostración (batería, bajo, pad, lead, cuerdas, percusión) para que puedas mirar antes; no es tu
 archivo de trabajo, así que editarlo no puede hacerte perder nada tuyo.</p>
 <h3>Crear una pista, colocar un clip, reproducir</h3>
 <p>En un proyecto vacío, crea una pista de audio desde el menú de pista; elige un preset
@@ -106,22 +114,23 @@ dividirlo en el cabezal de reproducción, selecciónalo y pulsa Cmd/Ctrl+T.</p>
 <figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="Un clip colocado en la pista 1 de un proyecto vacío, con el cabezal de reproducción en medio del clip" loading="lazy"><figcaption>Un clip colocado en la pista 1 de un proyecto vacío, con el cabezal de reproducción en medio del clip</figcaption></figure>
 <h3>Guardar y exportar</h3>
 <p>Archivo <span class="math-inline">→</span> Guardar proyecto (Cmd/Ctrl+S) escribe de nuevo en el archivo original;
-Archivo <span class="math-inline">→</span> Guardar como (Cmd/Ctrl+Mayús+S) cambia el nombre o la ubicación.
+Archivo <span class="math-inline">→</span> Guardar como (Cmd/Ctrl+Shift+S) cambia el nombre o la ubicación.
 Guardar es atómico, así que un corte de corriente a mitad de escritura no puede dejar
 un archivo a medio escribir.</p>
 <p>La exportación WAV de la mezcla completa está en el menú Archivo. La exportación de
-stems renderiza cada pista de nodo fuente en un WAV Float de 32 bits en un directorio
-de salida fijo, y produce un índice <code>stems-manifest.json</code> además de un recibo
-de exportación de una línea. El bus maestro no produce ningún archivo, pero aparece
-en la lista de omitidos — eso no es una pista perdida.</p>
+stems renderiza cada pista capaz de producir señal (pistas de nodo fuente, más pistas de bus/grupo con contenido (los buses AuxReturn se omiten por defecto y solo aparecen en la lista de omitidos; includeBuses: true los exporta) que llegan al bus maestro) en un WAV Float de 32 bits (la interfaz gráfica abre primero un selector de carpetas; el directorio de salida fijo solo sirve como ubicación inicial del selector y respaldo en modo sin cabeza), y produce un índice <code>stems-manifest.json</code> además de un recibo
+de exportación de una línea. El bus maestro, las pistas vacías y las pistas sin ruta no producen ningún archivo, pero aparecen en la lista de omitidos (<code>skippedTracks</code>) — eso no es una pista perdida.</p>
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="El diálogo de exportación y el recibo/mensaje resultante" loading="lazy"><figcaption>El diálogo de exportación y el recibo/mensaje resultante</figcaption></figure>
+<p>Un clip también se puede <strong>silenciar por separado</strong>: selecciónalo y pulsa <code>Cmd+M</code> (<code>Ctrl+M</code> en Windows/Linux) para silenciar solo ese clip sin tocar la pista. Véase <em>Silenciar un clip</em> en el capítulo 3.</p>
 <h2>Mapa de temas de ayuda</h2>
-<table><caption>Secciones de este capítulo <span class="math-inline">→</span> anclas de ayuda en la aplicación</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Instalación y primer arranque</td><td><code>getting-started-install</code></td></tr><tr><td>Visita guiada</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Barra de menús y barra de transporte</td><td><code>interface-transport</code></td></tr><tr><td>Área de arreglo</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspector y biblioteca de sonidos</td><td><code>interface-inspector-library</code></td></tr><tr><td>Consola inferior y bordes</td><td><code>interface-console</code></td></tr><tr><td>Proyecto nuevo / proyecto de demostración</td><td><code>project-new-demo</code></td></tr><tr><td>Pista, clip y reproducción</td><td><code>project-first-arrange</code></td></tr><tr><td>Guardar y exportar</td><td><code>project-save-export</code></td></tr></tbody></table>
+<table><caption>Secciones de este capítulo <span class="math-inline">→</span> temas de ayuda (la mayoría fuera de la aplicación)</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Instalación y primer arranque</td><td><code>getting-started-install</code></td></tr><tr><td>Visita guiada</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Barra de menús y barra de transporte</td><td><code>interface-transport</code></td></tr><tr><td>Área de arreglo</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspector y biblioteca de sonidos</td><td><code>interface-inspector-library</code></td></tr><tr><td>Consola inferior y bordes</td><td><code>interface-console</code></td></tr><tr><td>Proyecto nuevo / proyecto de demostración</td><td><code>project-new-demo</code></td></tr><tr><td>Pista, clip y reproducción</td><td><code>project-first-arrange</code></td></tr><tr><td>Guardar y exportar</td><td><code>project-save-export</code></td></tr></tbody></table>
 <p><strong>Qué sabrás hacer</strong> Completar todo el flujo — instalar, arrancar, crear una pista, colocar un clip, reproducir y exportar — y nombrar las cinco áreas principales de la interfaz.</p>
-<p><strong>Ejercicio práctico</strong> Crea un proyecto vacío, coloca un clip de audio de demostración en la pista 1; pulsa Espacio para reproducir y C para repetir dos compases en bucle; guarda con Cmd/Ctrl+S; exporta un WAV de la mezcla completa y un conjunto de stems; por último, vuelve a abrirlo con Archivo <span class="math-inline">→</span> Abrir / Restaurar y comprueba que el clip sigue ahí.</p>
+<p><strong>El ajuste en una frase</strong> 
+El arreglo y el piano roll tienen cada uno su interruptor de ajuste y su precisión de rejilla: con el ajuste activo, un arrastre se redondea a la rejilla elegida (1/1 a 1/64, siete pasos, por omisión 1/16); desactivado, el arrastre es libre y sin redondeo; el ajuste desactivado también anula el desplazamiento «una rejilla» con las flechas.</p>
+<p><strong>Ejercicio práctico</strong> Crea un proyecto vacío, importa un archivo de audio (o genera un tono de prueba WAV) y coloca ese clip en la pista 1; selecciona el clip y pulsa «Establecer bucle desde la selección» en la barra de transporte para fijar el intervalo (la barra muestra la lectura del intervalo); el intervalo predeterminado es 0..0, así que pulsar C solo no produce bucle; después pulsa Espacio para reproducir y C para activar o desactivar el bucle; guarda con Cmd/Ctrl+S; exporta un WAV de la mezcla completa y un conjunto de stems; por último, vuelve a abrirlo con Archivo <span class="math-inline">→</span> Abrir / Restaurar y comprueba que el clip sigue ahí.</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">Proyectos →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="es";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="es";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

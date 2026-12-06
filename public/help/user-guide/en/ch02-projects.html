@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Projects</h1>
 <blockquote class="classquote"><p>九层之台，起于累土。</p><cite>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</cite><p class="gloss">A project begins as an empty container with its first track: set the frame first, then add content.</p></blockquote>
 <p>[“A nine-story terrace begins with a basket of earth.”]</p>
@@ -22,16 +23,18 @@
 a project, plus Yeban&#x27;s distinctive &quot;undo is versioning&quot; model. By the end you should
 be able to save work confidently, find it again, and return to any past state.</p>
 <h2>Create, Open and Save</h2>
-<h3>Five entries in the File menu</h3>
-<p>The File menu has five project-related items:</p>
-<ul><li><strong>New Empty Project</strong>: a project with only the master bus.</li><li><strong>New from Template...</strong>: opens the template chooser to start from a factory or user template.</li><li><strong>Open / Restore Project...</strong>: pick a <code>.yeban</code> file in the file dialog.</li><li><strong>Save Project (Cmd/Ctrl+S)</strong>: write the current project back to its file.</li><li><strong>Save As (Cmd/Ctrl+Shift+S)</strong>: save under a different name or location.</li></ul>
+<h3>Seven entries in the File menu</h3>
+<p>The File menu has seven project-related items:</p>
+<ul><li><strong>New Empty Project</strong>: a project with only the master bus.</li><li><strong>New from Template...</strong>: opens the template chooser to start from a factory or user template.</li><li><strong>Open / Restore Project...</strong>: pick a <code>.yeban</code> file in the file dialog.</li><li><strong>Save Project (Cmd/Ctrl+S)</strong>: write the current project back to its file.</li><li><strong>Save As (Cmd/Ctrl+Shift+S)</strong>: save under a different name or location.</li><li><strong>Save as Template...</strong>: save the current project as a user template.</li><li><strong>Rename Project...</strong>: change the current project&#x27;s name.</li></ul>
 <p>You can also open directly from the command line: <code>yeban-app --open &lt;path&gt;</code>.</p>
 <figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="The File menu expanded, labelling New Empty Project, New from Template, Open/Restore, Save and Save As" loading="lazy"><figcaption>The File menu expanded, labelling New Empty Project, New from Template, Open/Restore, Save and Save As</figcaption></figure>
+<h3>Rename the Project</h3>
+<p>“Rename Project...” in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save. Author, license and project description currently have no GUI editing entry.</p>
 <h3>The startup project chooser</h3>
 <p>When you launch without specifying a project, the startup project chooser appears.
 It groups entry points into <strong>Recent Projects</strong>, <strong>Demo Projects</strong>,
 <strong>Factory Templates</strong>, <strong>User Templates</strong>, and an empty-project entry left
-on the “New Project” tab. A demo lets you look around without touching your work;
+on the “New Project” tab. A demo must be downloaded first (40–269 MB); once downloaded it opens automatically and lets you look around without touching your work;
 a recent project returns you to where you left off.</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="The startup project chooser with its four category tabs and the “New Project” tab" loading="lazy"><figcaption>The startup project chooser with its four category tabs and the “New Project” tab</figcaption></figure>
 <h3>Saving is atomic</h3>
@@ -39,6 +42,19 @@ a recent project returns you to where you left off.</p>
 target only once it is complete. A power cut mid-write cannot leave a half-written
 project — you get either the new version or the previous one.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">New / from template</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Edit project</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Save (atomic)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Recent / reopen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Return via Time Machine</span></div><figcaption>Project lifecycle: new/from template <span class="math-inline">→</span> edit <span class="math-inline">→</span> save <span class="math-inline">→</span> reopen; you can return to an older version at any time</figcaption></figure>
+<p>The status-bar save cell mirrors the on-disk state. With a target path it shows “Opened: &lt;path&gt;”; here <code>save-succeeded=true</code> only means the cell is not in a failure state, not that the content has been written. Without a target path it shows “Unsaved (the project has not been saved to disk yet)” with <code>save-succeeded=false</code>, and the cell is drawn in red. When a recovered draft is opened after a crash, the recovered content takes the current head as its save point, so it is not mistaken for unsaved changes merely because it came from disk. After edits with unsaved changes, the same cell shows “Unsaved changes (not written to disk yet)” in red; undoing or redoing back to the save point returns it to “Saved: &lt;path&gt;”. Red only means “not written to disk yet”, not an error.</p>
+<h3>Format Version and Compatibility</h3>
+<p>Every project file records three version numbers: <code>schema_version</code> (the
+document format, currently 1), <code>min_reader_version</code> (the oldest reader
+allowed to open it), and <code>writer_version</code> (the build that wrote it). A
+project written in a newer format, or one that demands a newer reader, is refused
+with a prompt to upgrade Yeban; the program never rewrites such a file with an
+older version. A format version of 0, or a counterfeit older number, is refused as
+well. A file in the current format but written by another build opens normally,
+with no field migration, and the interface shows a legacy-project compatibility
+notice. If an automatic back-fill or migration happens while opening, the notice
+states how many items were involved and whether the file was rewritten; the file
+itself stays unchanged until the next save. Download upgrades from the official releases page: <code>https://github.com/gradetwo/yeban/releases</code>; the upgrade prompt carries the same address. Opening works in two layers: the container layer first checks the ZIP structure and entries — the version-header probe (which reads only the version header and decodes no assets) is the pre-check entry used by the template list and refuses too-new or too-old files up front; after the file is fully read and deserialized, the document layer re-checks the same three version rules with <code>check_readable</code>, then <code>validate</code> re-checks the model invariants. Both layers share the same version constants; a container-layer refusal reports a container verdict, a document-layer refusal reports a version error, and a too-new file gets the upgrade prompt with the download address from either layer.</p>
 <h2>Project Files and the Asset Pool</h2>
 <p>A project uses the <code>.yeban</code> extension and is the only project format. One
 container holds tracks, clips, notes, device chains, and the materials the project
@@ -52,45 +68,99 @@ the CLI and MCP behaviour (see Chapter 8).</p>
 <h3>New from template</h3>
 <p>File <span class="math-inline">→</span> New from Template... opens the template chooser, listing two kinds:
 <strong>factory templates</strong> (shipped with the app) and <strong>user templates</strong> (ones
-you saved). Selecting one creates a new project from that skeleton. When the list is
-long, the chooser reports the number of hidden rows rather than silently dropping
-entries.</p>
+you saved). Selecting one creates a new project from that skeleton. The chooser
+groups entries by source, then style, then sub-style, and offers a search field
+that filters as you type. Every entry is listed — nothing is folded away; a long
+list scrolls instead of dropping entries.</p>
 <h3>Save as template</h3>
-<p>File <span class="math-inline">→</span> Save As Template... opens a dialog: enter a name, then confirm to write
-into the user template directory. If a template with that name already exists, the
-app does not overwrite it directly — it stops and asks for confirmation; cancelling
-writes nothing. The user template directory is created on first use; if it is
-unavailable, the dialog shows the error rather than failing silently.</p>
-<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="The Save As Template dialog showing the name field, hint line and same-name confirmation state" loading="lazy"><figcaption>The Save As Template dialog showing the name field, hint line and same-name confirmation state</figcaption></figure>
+<p>File <span class="math-inline">→</span> Save As Template... opens a dialog with three fields to fill: Style
+(top-level category), Sub-style (second-level category), and Template name. The
+three together form the template&#x27;s path under the user template directory, so two
+templates only conflict when all three match. If a template with the same
+three-part path already exists, the first click does not write anything: the
+dialog stays open and the button changes to “Overwrite Existing Template”;
+clicking it again replaces the old template atomically. Editing any of the three
+fields cancels the overwrite state at once (that is already a different path).
+The user template directory is created on first use; if it is unavailable, the
+dialog shows the error rather than failing silently. A saved template is a clean
+starting point: it keeps only the assets the current project actually references
+and drops the undo history (and any unmerged proposals), so a project created
+from it starts with an empty undo stack.</p>
+<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="The Save As Template dialog showing the three fields, hint line and same-name confirmation state" loading="lazy"><figcaption>The Save As Template dialog showing the three fields, hint line and same-name confirmation state</figcaption></figure>
 <h2>Recent Projects and Recovery</h2>
 <p>Every successful open records the path in Recent Projects. You find it under the
-“Recent Projects” tab of the startup chooser and open it with one click; the list
-also offers a removal entry for records you no longer need. Recent projects, language
+“Recent Projects” tab of the startup chooser: a single click only selects it — double-click, Enter, or the footer “Open” button opens it; the list
+offers no per-record removal entry. Recent projects, language
 and layout share one local settings store, so changing language or layout does not
 push recent projects out.</p>
+<p>Auto-save details: the draft sits in the same directory as the project; its name is the project name with the final extension replaced by <code>yeban.autosave</code> (<code>song.yeban</code> <span class="math-inline">→</span> <code>song.yeban.autosave</code>), there is exactly one file, overwritten each time, no <code>.bak</code> is created, and it is not a multi-version history. Drafts are written every 60 seconds by default; the interval can be changed with the <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code> environment variable (alias <code>YEBAN_AUTOSAVE_INTERVAL</code>), valid range 5–3600 seconds, out-of-range values clamped to the nearest end and unparsable values falling back to 60 seconds. When you reopen a project, the app scans the project directory and sorts what it finds: corrupt drafts are quarantined aside (<code>&lt;name&gt;.yeban.autosave.corrupt</code>, numbered when the name is taken); stale drafts (the real project has since been updated) are deleted; leftover temporary files from this project are deleted only after a triple check (this project&#x27;s filename prefix, a plausible id shape, and a modification time at least 60 seconds old); temporary files that cannot be confirmed and files belonging to other projects are only reported, never deleted, and never become recovery candidates; a draft byte-identical to the saved project is skipped outright and never listed; a readable, non-expired legacy <code>.recover</code> sidecar is also listed as a candidate; an unreadable one is kept and only reported; an expired one (the real project has since been updated) is deleted if possible — deletion is attempted first and succeeds silently, while only a failed deletion is kept and reported as expired-and-cleanup-failed. The recovery prompt also opens when there are only notices and no recoverable drafts. In the panel, each draft has its own “Restore draft” button; accepting opens it as a new session, leaves the original project untouched, and deletes the consumed draft at once; “Discard and quarantine draft” is a single button that quarantines every listed candidate at once (it does not delete them), and a candidate whose quarantine fails stays in place and keeps blocking auto-save. A session opened from a draft has no official project location, so auto-save pauses until you save it as a real project; quitting normally or saving successfully deletes the draft. There is only one draft per project (<code>&lt;name&gt;.yeban.autosave</code>); each 60-second write overwrites the same file; there is no rolling multi-version backup.
+Before each auto-save tick writes, it passes five skip gates in order; if any one holds, the tick is skipped and no draft is written, and the reason is written into the auto-save receipt and the status bar — it is not a silent failure: (1) fingerprint gate (<code>autosave::draft_needs_write</code>) — nothing is written when the project fingerprint has not changed or cannot be computed; (2) recording guard — no draft is written while recording; (3) no-target skip — with no current project location (an unnamed project, or a session restored from a draft) nothing is written, and the timer never falls back to the start-up path; (4) post-save generation gate (<code>autosave::note_saved</code>) — every successful save bumps the generation and deletes the draft, and when the timer sees the generation change it only re-reads the baseline instead of writing the just-saved content as a draft again; (5) pending-recovery gate (<code>autosave::save_draft_unless_recovery_pending</code>) — when the recovery panel holds an unhandled candidate, the whole tick gives way and the candidate&#x27;s bytes are left untouched.</p>
 <p>Open / Restore Project... is also used for recovery: after you select a container
 file, the app restores the scene from the history DAG and asset pool recorded in it.</p>
 <h2>Project Settings: Sample Rate, Tempo, Time Signature</h2>
 <p>On the “New Project” tab of the startup chooser you can set a few basics for the
 empty project; they are written into the new project:</p>
-<ul><li><strong>Tempo (BPM)</strong>: accepted range 20–999; out-of-range or invalid input is folded back into the legal domain.</li><li><strong>Key signature</strong>: it can be unset (the factory state of a canonical empty project), or use sharps/flats from <span class="math-inline">-7</span> to <span class="math-inline">+7</span>.</li><li><strong>Time signature</strong>: numerator 1–32; denominator only 1, 2, 4, 8, 16 or 32.</li><li><strong>Sample rate</strong>: the project&#x27;s audio sample rate (Hz).</li></ul>
-<p>These drive later conversions: bar length comes from the time signature, and the
-timecode grid from the project&#x27;s time signature. When a time signature is invalid,
-the app reports the reason literally (e.g. “invalid time signature, cannot compute
-clip length”) instead of quietly substituting a default.</p>
+<ul><li><strong>Tempo (BPM)</strong>: accepted range 20–999; out-of-range or invalid input is loudly rejected (no new project is created, and the error is written to the receipt), not silently folded back into the legal domain.</li><li><strong>Key signature</strong>: it can be unset (the factory state of a canonical empty project), or use sharps/flats from <span class="math-inline">-7</span> to <span class="math-inline">+7</span>.</li><li><strong>Time signature</strong>: numerator 1–32; denominator only 1, 2, 4, 8, 16 or 32.</li><li><strong>Sample rate</strong>: the project&#x27;s audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry.</li></ul>
+<p>These set the tick-0 baseline: bar length and timecode are computed from the meter;
+after a meter change, <code>BarGrid</code> takes the meter of each segment (see below).
+When a time signature is invalid,
+the app reports the reason literally (e.g. “拍号非法，无法计算片段长度”, Chinese UI text) instead of quietly substituting a default.</p>
+<p>The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.01); during the record count-in it shows “预备” (getting ready); this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.</p>
+<p>After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: `setTimeSignature` (top-level time signature) and `setTimeSignaturePoint` (a point in the time-signature map).</p>
+<h3>Time-signature changes and the overview boundary</h3>
+<p>A project uses the top-level time signature at tick 0; points in
+<code>time_signature_map</code> at tick <span class="math-inline">&gt;0</span> change the meter from that tick onward.
+Bar lines and timecode read <code>BarGrid</code> segment by segment, so after a 4/4 to
+3/4 change, bar length and timecode follow the new meter from that point. The
+top-bar meter readout and the piano-roll meter label still show only the top-level
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit — the top-level meter changes with it, and the change point lands just after the next bar line following the playhead&#x27;s bar), the MCP <code>setTimeSignature</code> (top-level meter) and <code>setTimeSignaturePoint</code> (a map point) calls, a MIDI import (meter points are adopted only into an empty project; a non-empty project drops them wholesale), and a Logic import. Meter changes do not
+alter audio duration or clip length, and do not move existing notes or clips. The
+song overview&#x27;s note beat axis still uses the top-level meter; a non-empty map
+shows a notice about the meter gap. This is a registered limitation, not a failure.</p>
+<p>Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots — “001.02.240” means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.</p>
+<p>Where the invalid-meter error can come from: the meter in the New Project tab is a stepper — the numerator is clamped to 1–32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 — so “invalid time signature, cannot compute clip length” cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e. inputs that are not the new-project form.</p>
+<h3>Tempo map and the realtime boundary</h3>
+<p>The Tempo value on the New Project tab is only the base BPM (tick 0). A project also
+stores a tempo map (<code>tempo_map</code>): tick 0 uses the base BPM, and a point at
+tick <span class="math-inline">&gt;0</span> changes the tempo from that tick onward. The current GUI has no tempo-map
+editor; the map can only be written through the MCP <code>setTempoPoint</code> call or
+adopted from a MIDI import. Offline export and MCP master rendering use the map for
+tick-to-frame conversion. Realtime transport still runs at the constant base BPM;
+opening a project with a non-empty tempo map shows the notice “Realtime playback still uses constant BPM (the transport clock does not consume tempo_map yet); tempo changes currently apply only to offline export.”</p>
+<p>The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to <code>auto</code> (<code>project.sample_rate()</code>); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project&#x27;s audio sample rate is unchanged. MCP <code>yeban_render_master</code> uses an explicit <code>sampleRate</code> through the same override path.</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate" loading="lazy"><figcaption>The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate</figcaption></figure>
+<h2>Themes and Appearance</h2>
+<p>Yeban&#x27;s interface colours and texture switch from the Settings menu; a pick applies immediately, no restart needed:</p>
+<ul><li><strong>Settings → Theme</strong>: eight runtime palettes; the current theme is ticked in the menu, the change applies at once and is written back to the settings file, so it survives the next launch.</li><li><strong>Settings → Texture</strong>: Flat / Physical, two stops that only change how raised the controls look, not the colours; effective for this session only, never written to the settings file.</li></ul>
+<p>The eight themes (menu name → launch value): Default (<code>default</code>), Brand (<code>brand</code>), Ink Mooring (<code>inkmoor</code>), Lone Smoke (<code>plume</code>), Material (<code>material</code>), Fluent (<code>fluent</code>), Cupertino (<code>cupertino</code>), Native (<code>native</code>). The default theme is the <code>yeban</code> palette; <code>--theme yeban</code> is an alias for the same theme.</p>
+<p>At startup the theme is decided in this order: the <code>--theme</code> launch argument first, then the theme last picked from the menu, and finally the default theme. Note that <code>--theme</code> only overrides this one launch and is not written back to settings; to keep a choice, pick it from the menu. The texture&#x27;s initial value likewise comes from the <code>--texture</code> launch argument (<code>flat</code> / <code>physical</code>).</p>
+<p>What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting. Also note that <code>--theme</code> picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by <code>SLINT_STYLE</code>); the two do not substitute for each other.</p>
 <h2>Undo Is Versioning: the Time Machine</h2>
 <p>Yeban has no separate &quot;version history&quot; feature: every edit is a commit, and undo/
 redo merely move along that commit chain.</p>
-<ul><li><strong>Undo</strong>: Cmd/Ctrl+Z; <strong>Redo</strong>: Cmd/Ctrl+Shift+Z.</li><li><strong>Time Machine (Undo Tree)</strong>: Edit <span class="math-inline">→</span> Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.</li></ul>
-<p>The Time Machine draws the whole commit chain as a graph: click any version node to
+<ul><li><strong>Undo</strong>: Cmd/Ctrl+Z; <strong>Redo</strong>: Cmd/Ctrl+Shift+Z (Ctrl+Y also redoes on Windows/Linux).</li><li><strong>Arrangement Time Machine (Undo Tree)</strong>: Edit <span class="math-inline">→</span> Arrangement Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.</li></ul>
+<p>When there is nothing to undo or nothing to redo, the <strong>Undo</strong> and <strong>Redo</strong> buttons in the transport bar dim and cannot be clicked: the enabled state uses the theme accent colour and the disabled state the dim token (<code>skin-text-dim</code>); the buttons&#x27; accessibility default action is gated as well, so a screen reader will not fire it while the button is disabled. The state is not guessed by the UI: after every commit the host writes the two booleans “can undo” and “can redo” from the undo stack reading, and the buttons only follow those readings. The screen-reader labels are “Undo (Cmd/Ctrl+Z) and “Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y).</p>
+<p>The Time Machine draws only the first-parent chain of the current branch (a linear undo history), at most 6 nodes: click any drawn version node to
 return the project to that state. If there are too many older versions to fit, the
-panel reports how many were not drawn rather than pretending all are shown. The
-history DAG is saved with the project, so it is still there next time you open it.</p>
+panel reports how many were not drawn rather than pretending all are shown. The branch view is not wired up (<code>commitModel: none</code>) — do not expect to switch branches or commit here. The history graph is saved with the project; by default it keeps at most <strong>1024 commits</strong> (<code>DEFAULT_MAX_COMMITS</code>) and prunes the oldest on each append, so old versions are not preserved forever.</p>
+<p>Every 256 commits also records a snapshot placeholder reference (<code>SNAPSHOT_INTERVAL</code>): it is only a deterministic digest of the ops, carries no snapshot payload, and there is no restore-from-snapshot path — deep undo still replays ops one by one along the first parent.</p>
+<p>Continuing to edit after undoing derives an <strong>anonymous branch</strong> from the version you
+returned to (named <code>anon-&lt;commit ULID&gt;</code>): the old branch head stays where it is as a
+read-only island, and the undone operations are preserved for good rather than thrown away.
+Undo therefore only moves the cursor back; it never deletes history.</p>
+<p>The same operation cannot be undone twice: undo walks back along the first-parent chain of
+the current branch head, where each operation appears once; pressing undo again at the
+root only reports honestly that there is no history left to undo.</p>
+<p>Versions on anonymous branches are not drawn in the Time Machine, so they cannot be
+clicked either — to continue from such a version you must switch to the branch that holds
+it. Only the drawn nodes are versions you can click back to.</p>
+<p>If you edit after undoing, the edit forks a new branch: the versions you had undone on the old branch are no longer reachable — neither by redo nor by clicking them in the Time Machine; the panel only draws the active branch&#x27;s first-parent chain.</p>
+<p>A node&#x27;s label is the commit message — not a version number, a date, or an index; commits with identical or empty messages are indistinguishable on the graph. Reopening a project puts the cursor back at the head of the active branch: a state undone but not yet redone before closing cannot be redone after reopening. A new project starts with an empty history, and opening another project swaps in that project&#x27;s own graph; there is no “clear history” action. The panel&#x27;s “rollback not wired” does not contradict the manual&#x27;s “click a node to return to that version”: clicking a node only moves the cursor — older commits stay redoable — while “rollback” in the panel means submitting a rollback or branch-switch action, which is not wired. The 10,000-step cap on a single undo or redo applies only to the MCP <code>yeban_undo</code>/<code>yeban_redo</code> <code>steps</code> parameter; the GUI cannot reach it (node jumps are at most 6 steps, keyboard moves one step at a time).</p>
+<p>When there is nothing to undo or redo, the <strong>Undo</strong> and <strong>Redo</strong> buttons in the transport bar dim and cannot be clicked.</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="The Undo Tree graph with a historical node selected and highlighted" loading="lazy"><figcaption>The Undo Tree graph with a historical node selected and highlighted</figcaption></figure>
 <h2>Help Topic Mapping</h2>
-<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Five entries in the File menu</td><td><code>project-file-menu</code></td></tr><tr><td>Startup project chooser</td><td><code>project-startup-chooser</code></td></tr><tr><td>Saving is atomic</td><td><code>project-atomic-save</code></td></tr><tr><td>Project files and asset pool</td><td><code>project-container-assets</code></td></tr><tr><td>New from template</td><td><code>project-template-new</code></td></tr><tr><td>Save as template</td><td><code>project-template-save</code></td></tr><tr><td>Recent projects and recovery</td><td><code>project-recent-recovery</code></td></tr><tr><td>Project settings</td><td><code>project-settings</code></td></tr><tr><td>Undo is versioning: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
-<p><strong>What you will be able to do</strong> Create, open, save and reuse a project, return to any historical version with the Time Machine, and explain what a <code>.yeban</code> container holds.</p>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (outside the app)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Seven entries in the File menu</td><td><code>project-file-menu</code></td></tr><tr><td>Startup project chooser</td><td><code>project-startup-chooser</code></td></tr><tr><td>Saving is atomic</td><td><code>project-atomic-save</code></td></tr><tr><td>Project files and asset pool</td><td><code>project-container-assets</code></td></tr><tr><td>New from template</td><td><code>project-template-new</code></td></tr><tr><td>Save as template</td><td><code>project-template-save</code></td></tr><tr><td>Recent projects and recovery</td><td><code>project-recent-recovery</code></td></tr><tr><td>Project settings</td><td><code>project-settings</code></td></tr><tr><td>Undo is versioning: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Create, open, save and reuse a project, return to any reachable historical version with the Time Machine, and explain what a <code>.yeban</code> container holds.</p>
 <aside class="note"><p>Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent Projects in the startup chooser and verify the settings survived.</p></aside>
 <h2>Further Reading</h2>
 <ul><li><a href="https://www.ableton.com/en/live/">https://www.ableton.com/en/live/</a>——Ableton Live official page: see how another DAW organizes projects, sessions and versions, adding a comparative view of project structure.</li></ul>
@@ -98,5 +168,5 @@ history DAG is saved with the project, so it is still there next time you open i
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="en";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="en";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

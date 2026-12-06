@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>게인 구조</h1>
 <blockquote class="classquote"><p>齐之以味，济其不及，以泄其过。</p><cite>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</cite><p class="gloss">맛을 고르게 맞추어 부족한 것은 보태고 넘치는 것은 덜어 낸다. 참고: 게인 스테이징은 각 단계가 과부하 없이 충분하도록 만드는 일이다.</p></blockquote>
 <p>게인 구조는 각 단계에서 신호가 얼마나 커야 하는지를 다룬다. 페이더와는 같지
@@ -39,15 +40,13 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 <p>믹서 콘솔(X / F8)의 각 채널 스트립에는 다음 컨트롤과 표시값이 있다. 범위와
 기본값은 <code>TrackV3</code>와 페이더 매핑 코드에서 오며, 인터페이스는 소수 한
 자리로 손실 표시한다.</p>
-<table><caption>Yeban 채널 스트립 컨트롤과 표시값</caption><thead><tr><th>컨트롤/표시값</th><th>범위와 기본값</th><th>동작</th></tr></thead><tbody><tr><td>트랙 페이더 <code>volume_db</code></td><td>−60.0 +6.0 dB; 기본 0.0 dB</td><td>선형 페이더 이동; 0 dB는 이동 범위의 약 90.9% 지점; 더블 클릭 시 0 dB로 재설정</td></tr><tr><td>팬 <code>pan</code></td><td>−1.0 +1.0; 기본 0.0</td><td>좌우로 드래그; 더블 클릭 시 중앙</td></tr><tr><td>뮤트 / 솔로</td><td>불리언; 기본 false</td><td>오디션 도구이며 콘텐츠를 삭제하지 않음</td></tr><tr><td>트랙 미터</td><td>정규화 0.0–1.0</td><td>엔진 <code>MeterFrame</code>에서 오며, 0.8을 넘으면 경고 색으로 바뀜</td></tr><tr><td>마스터 미터</td><td>왼쪽/오른쪽, 각각 0.0–1.0</td><td>60 Hz로 마스터 프레임에서 미러링</td></tr><tr><td>모니터링 라우드니스</td><td>통합/단기 LUFS, 피크 dBTP</td><td>컨트롤 룸에 표시; EBU R128 라벨</td></tr><tr><td><code>IN: 0.0dB</code> / <code>Ø</code></td><td>믹서가 최대화될 때 표시</td><td>현재 정적 표시; 편집 가능한 입력 게인이나 극성 반전 동작은 연결되지 않음</td></tr></tbody></table>
+<table><caption>Yeban 채널 스트립 컨트롤과 표시값</caption><thead><tr><th>컨트롤/표시값</th><th>범위와 기본값</th><th>동작</th></tr></thead><tbody><tr><td>트랙 페이더 <code>volume_db</code></td><td>−60.0 +6.0 dB; 기본 0.0 dB</td><td>선형 페이더 이동; 0 dB는 이동 범위의 약 90.9% 지점; 더블 클릭 시 0 dB로 재설정</td></tr><tr><td>팬 <code>pan</code></td><td>−1.0 +1.0; 기본 0.0</td><td>좌우로 드래그; 더블 클릭 시 중앙</td></tr><tr><td>뮤트 / 솔로</td><td>불리언; 기본 false</td><td>오디션 도구이며 콘텐츠를 삭제하지 않음</td></tr><tr><td>트랙 미터</td><td>정규화 0.0–1.0</td><td>엔진 extttMeterFrame에서 오며, 하단 독 스트립에서는 0.8을 넘으면 경고 색으로 바뀜(뷰별 임계값은 아래 참조)</td></tr><tr><td>마스터 미터</td><td>왼쪽/오른쪽, 각각 0.0–1.0</td><td>60 Hz로 마스터 프레임에서 미러링</td></tr><tr><td>모니터링 라우드니스</td><td>통합/단기 LUFS, 피크 dBTP</td><td>컨트롤 룸에 표시; EBU R128 라벨</td></tr><tr><td><code>IN: 0.0dB</code> / <code>Ø</code></td><td>믹서가 최대화될 때 표시</td><td>현재 정적 표시; 편집 가능한 입력 게인이나 극성 반전 동작은 연결되지 않음</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/mixer-channel-strip.png" alt="믹서 콘솔이 최대화되고 한 채널 스트립이 완전히 보임: 이름, IN/Ø, 페이더 dB, 팬, 미터." loading="lazy"><figcaption>믹서 콘솔이 최대화되고 한 채널 스트립이 완전히 보임: 이름, IN/Ø, 페이더 dB, 팬, 미터.</figcaption></figure>
 <p>페이더 위치와 dB는 지수 관계가 아니며, 이동은 −60.0 +6.0 dB에 선형으로
 매핑된다. 0 dB에서 페이더를 조금 내리면 dB는 아주 조금 바뀌고, 이동 범위의
 바닥 근처에서만 −60 dB에 이른다. 캡 높이만 보지 말고 숫자를 읽으라.</p>
 <p>트랙 미터는 dBFS 숫자가 아니라 정규화된 값이다. 신호가 있는지, 과열되는지
-보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다. 0.8을 넘으면
-미터가 경고 색으로 바뀌며, 이는 “꼭대기에 가깝다”는 뜻이지 “이미
-클리핑 중”은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.</p>
+보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다——컨트롤 룸에 표시되는 정확한 수치는 마스터 버스에 한한다(통합/단기 LUFS와 피크 dBTP). 트랙 단위의 정확한 피크/RMS는 접근성 속성에서만 볼 수 있다. 경고 색 임계값은 뷰마다 다르다. 하단 독 스트립에서는 0.8을 넘으면 경고 색으로 바뀌고, 어레인지먼트 트랙 행에서는 0.6 이상이면 중간 대역, 0.8 이상이면 상단 대역이 된다. 믹서의 extttLedMeter는 구간별로 색을 칠한다(녹색 &lt;0.65, 황색 &lt;0.85, 적색 ≥0.85. 플랫 모드는 고정 주입 색으로 임계값 전환이 없다). 컨트롤 룸에서는 0.70 이상이 경고 색, 0.85 이상이 알림 색이다. 경고 색은 “꼭대기에 가깝다”는 뜻이지 “이미 클리핑 중”은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.</p>
 <h2>게인 구조의 세 원칙</h2>
 <ol><li>게인 먼저, 페이더 나중: 장치 체인에서 합리적인 작업 레벨을 정한
  뒤 페이더로 균형을 맞춘다. 체인이 이미 클리핑 중이라면 페이더를 내리는
@@ -90,5 +89,5 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="02-gain-structure.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="02-gain-structure.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

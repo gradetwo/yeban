@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>The Piano Roll</h1>
 <blockquote class="classquote"><p>声依永，律和声。</p><cite>The Book of Documents, &quot;Canon of Shun&quot;</cite><p class="gloss">The piano roll is where a sustained idea becomes editable pitch and time; draw what you mean to hear.</p></blockquote>
 <p>[The voice follows sustained utterance; the pitch-pipes tune the voice.]</p>
@@ -23,48 +24,104 @@ vertically. This chapter covers opening it, drawing notes, editing velocity and
 quantizing, plus the current limits of note dragging.</p>
 <h2>Open and Navigate the View</h2>
 <h3>Open the roll</h3>
-<p>Press P, or switch to the piano roll — the first bottom-console tab; F7 is the direct
-key for that tab. Select a clip on a MIDI synth track and the roll shows the notes in
+<p>P only switches tabs while the bottom console is already open: if it is closed, P does not open it; F7 opens the bottom console and then switches to the piano roll.Select a clip on a MIDI synth track and the roll shows the notes in
 that clip.</p>
 <h3>Read the two dimensions</h3>
-<p>The horizontal axis is time (in ticks, converted to bars/beats from the project&#x27;s time
-signature); the vertical axis is pitch, arranged as pitch lanes from high to low, with
+<p>The horizontal axis is time (in ticks, converted to bars/beats by the current segment&#x27;s
+meter through <code>BarGrid</code>; after a meter change the new meter applies, while the top
+readout still shows only the top-level meter); the vertical axis is pitch, arranged as pitch lanes from high to low, with
 key labels on the left (e.g. C4, Eb5) as references. A readout at the top shows the
 currently visible pitch range. At the bottom is the velocity lane, where each note&#x27;s
 velocity appears as a vertical bar.</p>
 <figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane" loading="lazy"><figcaption>The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane</figcaption></figure>
-<h3>Zoom and framing</h3>
-<p>Cmd/Ctrl+Up/Down zooms tracks vertically; Cmd/Ctrl+=/– zooms the timeline
-horizontally. The roll has a &quot;framing&quot; notion: you can frame the current clip, the
-current track or all content. Pitches outside the visible window are not drawn —
-change the framing to see them.</p>
+<h3>Zoom and scrolling</h3>
+<p><strong>In the arrangement</strong> The right end of the ruler row carries five buttons: horizontal zoom
+out and in, vertical zoom out and in, and Fit. Horizontal zoom changes how dense the timeline is,
+vertical zoom changes track height, and Fit widens the view to the whole song. The shortcuts are
+<code>Cmd/Ctrl+=</code> and <code>Cmd/Ctrl+-</code> for horizontal, <code>Cmd/Ctrl+STASH0</code> and
+<code>Cmd/Ctrl+STASH1</code> for vertical, and <code>Shift+Z</code> for Fit. The current interface has two draggable zoom sliders: the horizontal one sets how tight the timeline is, the vertical one sets track height.Both axes have a draggable
+scroll bar: horizontal at the bottom, vertical on the right. A plain wheel scrolls vertically,
+<code>Shift+wheel</code> scrolls the timeline sideways, <code>Alt+wheel</code> zooms vertically and
+<code>Shift+Alt+wheel</code> zooms horizontally.</p>
+<p><strong>In the piano roll</strong> The right end of the roll ruler has five buttons: horizontal zoom out
+and in, vertical zoom out and in, and a <code>1:1</code> reset. Vertical zoom here changes the row height
+of the pitch lanes (<code>1.0</code> to <code>2.0</code>, steps of <code>0.25</code>); it does not change the
+height of arrangement tracks. Reset returns both axes to the default framing and, unlike the other
+buttons, has no keyboard shortcut. The roll shows a sixteen-semitone window anchored at C4 and
+reaching Eb5; the window moves through the MIDI range and the number of visible rows follows the
+panel height, so it is not fixed at sixteen rows. The roll has no visible scroll bars:
+<code>Shift+wheel</code> or a trackpad&#x27;s horizontal gesture scrolls time, a plain wheel moves the pitch
+window, dragging an empty lane scrolls sideways, and the octave buttons shift the window by twelve
+semitones.</p>
+<h3>The playhead follows the engine</h3>
+<p>The playhead is the vertical line under the roll&#x27;s time ruler. Its position is
+not an animation computed by the interface: the host writes it from the engine
+reading (window property <code>playhead-ticks</code>), and the interface only divides
+that tick by the ticks-per-pixel value and subtracts the scroll offset to obtain
+the on-screen x. It advances with the engine during playback; when transport is
+stopped it stays where the engine is and never drifts with the pointer. To move
+it, click the ruler or set a timecode (the screen reader writes the value): the
+request goes to the engine as a positioning, and the display still shows the
+engine&#x27;s answer. A click on the roll ruler lands on the nearest bar line,
+computed from the meter map, so it also holds after time-signature changes. Notes
+and the playhead use the same integer division and the same scroll reading, which
+is why they line up.
+The timecode the screen reader reads and the position of the line come from
+the same engine reading, so the number and the line never disagree.</p>
 <h2>Note Entry, Selection and Movement</h2>
 <h3>Draw notes</h3>
 <p>The onboarding tour puts it plainly: <strong>number key 2 is the draw tool</strong>; click on
-the roll and a note lands there. The drop position comes from the click: horizontal
-for time, vertical resolved from the y coordinate into a pitch lane. Once drawn, drag
-the note to change time or pitch, or drag its right edge to change length.</p>
+the roll and a note lands there. A newly drawn note lasts 1 beat by default. The drop
+position comes from the click: horizontal for time, vertical resolved from the y
+coordinate into a pitch lane. Once drawn, drag the note with the select tool (1) to
+change time or pitch, or with the pencil tool (2) to change duration.</p>
+<p><strong>Five tools (number keys 1–5)</strong> The roll has five tools, switched with number keys 1–5:</p>
+<ul><li>1 Select: click to select a note, drag to move it; click empty space to clear the selection.</li><li>2 Pencil: click to write a note; drag an existing note to change its duration.</li><li>3 Knife: click to split one note into two at that point.</li><li>4 Velocity: click a note&#x27;s velocity bar, then drag up or down in the velocity lane below to change velocity.</li><li>5 Eraser: click a note to delete it; sweep across a run of notes to delete them in one batch, in a single commit.</li></ul>
 <h3>Select and drag</h3>
-<p>Clicking a note selects it. With several notes selected, dragging any one of them
-moves the whole group by the same offset; dragging a note&#x27;s right edge changes the
-duration of the whole group — every note gets the same tick increment, each clamped
-to its own minimum duration, so the group keeps its spacing. A group operation is
-committed once and undone in one step. If you press a note outside the selection,
-only that note moves. To edit several notes together, first select them into the
-same selection, then drag one of them.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Select clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Draw with key 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Drag pitch / length</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Quantize / humanize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span></div><figcaption>Common roll flow: select clip <span class="math-inline">→</span> draw <span class="math-inline">→</span> edit pitch/length <span class="math-inline">→</span> quantize <span class="math-inline">→</span> audition</figcaption></figure>
+<p>Clicking a note selects it. A drag only acts on the note under the pointer: with several notes selected, dragging one of them with the select tool (1) moves only that note and the rest stay put; dragging one with the pencil tool (2) changes only its duration. To move the whole selection, use the keyboard: <code>←</code>/<code>→</code> shift the selection one grid left/right, <code>Alt+←</code>/<code>Alt+→</code> one tick, <code>↑</code>/<code>↓</code> one semitone up/down and <code>Shift+↑</code>/<code>Shift+↓</code> one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; <code>Shift+←</code>/<code>Shift+→</code> shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.</p>
+<p>With the select tool (1), press and drag on empty space to draw a rectangular
+marquee: on release, every note whose box the rectangle touches is selected.
+Without Shift the marquee replaces the current selection; holding Shift while
+dragging adds the boxed notes to the existing selection — notes already selected
+stay selected. The rectangle may be dragged down into the velocity lane, but only
+notes inside the currently visible pitch window are hit; pitches outside the window
+are never selected even if the rectangle covers them. Clicking empty space without
+dragging still clears the selection.</p>
+<p>A selected note is marked by a 2px border in the selection colour, which varies with the theme; its fill stays the same, still shaded by velocity. Shift/Cmd+clicking a note toggles it in or out of the selection; Cmd/Ctrl+A selects all notes in the current piano-roll scope — only the notes inside the currently visible pitch window.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Select clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Draw with key 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Drag pitch / length</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Quantize / humanize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span></div><figcaption>Common roll flow: select clip <span class="math-inline">→</span> draw <span class="math-inline">→</span> edit pitch/length <span class="math-inline">→</span> quantize <span class="math-inline">→</span> audition (Selected notes are marked by a 2px selection-colour border — see “Select and drag”.)</figcaption></figure>
+<h3>Snapping and the grid</h3>
+<p>Three controls in the roll header decide where an edit lands: the grid value
+button (it shows the current value, for example <code>1/16</code>, and opens the list
+from 1/1 down to 1/64), the modifier button (Straight, Dotted, Triplet) and the
+Piano Roll Snap toggle (on/off). All values are computed at 960 PPQ: in the
+default 4/4, a straight 1/16 grid is 240 ticks, a dotted grid 1.5<span class="math-inline">×</span> that and
+a triplet grid 2/3. The status line at the foot of the roll reads
+“Snap 1/16 <span class="math-inline">·</span> PPQ 960 <span class="math-inline">·</span> pitch range”, and reads <code>OFF</code> once
+snapping is switched off.
+960 PPQ is the precision of the coordinate system: the snap step always
+follows the current grid value, and 240 ticks is merely the value of the
+default 1/16 step, not a fixed step.</p>
+<p>With snapping on, the pencil&#x27;s drop point, note dragging and duration changes,
+the scissors&#x27; cut point, duplication and grid-step nudging with the arrow keys
+all round to the nearest grid line; a point exactly between two lines goes to the
+later one. While dragging, the note jumps from grid line to grid line as a
+preview and is committed once on release; if the movement does not cross a grid
+line, nothing changes on release. With snapping off nothing is rounded any more:
+the pencil and dragging use the tick derived from the pointer pixel, and the grid
+step of the arrow keys becomes 0 (use Alt+←/→, the tick step, to move notes again).</p>
+<p>Quantize does not read this toggle: “Edit <span class="math-inline">→</span> Quantize Notes (Quantize)...” names no fixed grid, and the grid chosen in the dialog is the
+same reading as the roll&#x27;s current grid; notes are pulled onto it even when
+snapping is off.</p>
 <h2>Velocity, Quantize and Scale Tools</h2>
 <h3>Velocity</h3>
 <p>In the bottom velocity lane each note has a vertical bar whose height is its velocity.
-You can edit a note&#x27;s velocity directly there; the roll previews the value while
-dragging.</p>
+With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer&#x27;s position directly sets the absolute velocity, 0–127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height — the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0–127 values too.</p>
 <h3>Quantize and humanize</h3>
-<p>Edit <span class="math-inline">→</span> Note Quantize (Quantize 1/16)... snaps selected notes to a 1/16 grid;
-Edit <span class="math-inline">→</span> Note Humanize... opens a dialog with time jitter, velocity jitter, strength
-and seed settings to make mechanical results feel more natural. Both affect only the
-current selection; when no notes are selected they affect the whole clip instead, and the
-dialog states the scope explicitly before applying.</p>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="The Humanize dialog showing time jitter, velocity jitter and strength inputs" loading="lazy"><figcaption>The Humanize dialog showing time jitter, velocity jitter and strength inputs</figcaption></figure>
+<p>Edit <span class="math-inline">→</span> Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a “Grid note value” from 1/1 to 1/64, switch “Grid feel” between “Straight / Dotted / Triplet”, and set “Swing (0–100%)” and “Strength (0–100%)”. The defaults are 1/16, Straight, Swing 0 and Strength 100; Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states “Applies to the whole clip” before applying.</p>
+<p>Edit <span class="math-inline">→</span> Humanize Notes... opens the Humanize dialog with “Timing Jitter (Ticks)”, “Velocity Jitter (±n)” and “Base Seed (Default: Project Seed)” to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.</p>
+<p>The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.</p>
+<p><strong>Swing</strong> The quantize dialog also has a Swing input (0–100%). At 0% every grid line is straight; at 100% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched.</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed" loading="lazy"><figcaption>The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed</figcaption></figure>
 <h3>Scale and chord tools</h3>
 <p>The current version offers key labels on the pitch lanes as pitch references; whether
 standalone scale/chord generation tools exist depends on the build you use — do not
@@ -72,9 +129,10 @@ assume an entry that is not present. Edit <span class="math-inline">→</span> D
 and can generate a drum clip from style, complexity and seed.</p>
 <h3>Drum generation: quick start and troubleshooting</h3>
 <p>Edit <span class="math-inline">→</span> Drum Generation (Drums)... opens the drum dialog. The target-track line
-names the destination: if the displayed track is a MIDI track, the pattern lands
-there; otherwise a new drum track is created, so a drum clip is never forced onto
-an audio track or the master bus.</p>
+names the destination: GUI and TUI always create a new drum track and install the
+default drum kit on it (project BPM preserved); they never reuse the current MIDI or
+melodic track. Only MCP with an explicit <code>trackId</code> lands on an existing track,
+so a drum clip is never forced onto an audio track or the master bus.</p>
 <p>There are five inputs and one switch: style (choose one), complexity (0–100),
 intensity (0–100), swing (500–700‰), bars (1–16), base seed (defaults to the
 project seed), and last-bar fill. Choosing a style seeds its fixed swing value into
@@ -91,6 +149,11 @@ use the no-sound checklist in Chapter 11: check mute, whether the instrument is
 really loaded, whether the sample library is complete, and whether the master bus
 is pulled down. To try another feel, change the seed or parameters and generate
 again; you do not need to delete the clip by hand.</p>
+<p><strong>Drum step grid</strong> An existing drum clip can also be edited directly with Edit <span class="math-inline">→</span> Drum Step Grid (Pattern)... : one row is one drum lane (one GM key), one page is one bar <span class="math-inline">×</span> 16 sixteenth steps, and &quot;Pattern length (bars, 1–16)&quot; only changes the placement/playback window. It does not delete notes from the clip pool, and shortening then lengthening the window restores them. This is not the same field as &quot;Bars&quot; in the Drum Generation dialog, which decides how long the generated clip is. See the drum chapter of the instruments volume.</p>
+<h2>Common Operations</h2>
+<p>This section gathers four everyday operations that are described in detail in
+the sections named below.</p>
+<ul><li>Zoom and scrolling: a plain wheel moves the pitch window, <code>Shift+wheel</code> scrolls time sideways, <code>Alt+wheel</code> zooms horizontally; the horizontal zoom buttons, <code>Alt+wheel</code> and the <code>Cmd/Ctrl+=</code> / <code>Cmd/Ctrl+-</code> shortcuts share one zoom entry. See “Zoom and scrolling”.</li><li>Transpose: with notes selected, <code>↑</code>/<code>↓</code> move the whole selection one semitone, <code>Shift+↑</code>/<code>Shift+↓</code> one octave; at the pitch-range edge the group is clamped together and keeps its shape. See “Select and drag”.</li><li>Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0–127 value. See “Velocity”.</li><li>Copy a clip: back in the arrangement, select a clip and press <code>Cmd/Ctrl+D</code> to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, <code>Cmd/Ctrl+D</code> copies the selected notes one grid to the right instead.</li></ul>
 <h2>Step Editing and Chord Assistance</h2>
 <p>&quot;Step editing&quot; here means writing notes one fixed step at a time: place a note in each
 target cell with the draw tool, then use quantize to tidy timing. It is not a
@@ -98,15 +161,17 @@ one-click melody generator.</p>
 <p>For chords, the available approach is to draw several pitches stacked at the same
 moment and verify by ear; automatic chord-progression generation is outside this
 chapter&#x27;s scope and is not described as available.</p>
+<h2>Drum Machine Quick Start</h2>
+<p>Edit <span class="math-inline">→</span> Drum Generation (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit <code>trackId</code> uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.</p>
 <h2>Help Topic Mapping</h2>
-<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Open roll / two dimensions</td><td><code>roll-open-view</code></td></tr><tr><td>Zoom and framing</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Draw notes and selection</td><td><code>roll-note-entry</code></td></tr><tr><td>Select and drag (group move / group resize)</td><td><code>roll-note-drag</code></td></tr><tr><td>Velocity lane</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantize and humanize</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Scale tools / step editing</td><td><code>roll-scale-step</code></td></tr><tr><td>Drum generation: quick start and troubleshooting</td><td><code>drum-generation</code></td></tr></tbody></table>
-<p><strong>What you will be able to do</strong> Draw a melody, edit velocity, quantize to 1/16, and explain how a multi-note selection moves and changes duration as a group.</p>
-<aside class="note"><p>Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming the whole group moves and one undo restores it.</p></aside>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (outside the app)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Open roll / two dimensions</td><td><code>roll-open-view</code></td></tr><tr><td>Zoom and scrolling</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Draw notes and selection</td><td><code>roll-note-entry</code></td></tr><tr><td>Select and drag (drag one note / keyboard moves the group)</td><td><code>roll-note-drag</code></td></tr><tr><td>Velocity lane</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantize and humanize</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Scale tools / step editing</td><td><code>roll-scale-step</code></td></tr><tr><td>Drum generation: quick start and troubleshooting</td><td><code>drum-generation</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Draw a melody, edit velocity, quantize on the current grid (1/16 by default), and explain that a drag moves only the note under the pointer while the keyboard moves the whole selection (and changes its durations) as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.</p>
+<aside class="note"><p>Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, open Note Quantize, keep the default 1/16 grid and apply, then press Space to audition; finally select two notes and drag one of them, confirming that only that note moves and one undo restores it; then press ← to shift the whole selection one grid left, confirming both notes move together and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.</p></aside>
 <h2>Further Reading</h2>
 <ul><li><a href="https://www.apple.com/logic-pro/">https://www.apple.com/logic-pro/</a>——Logic Pro official page: compare how piano-roll, quantize and drum editing are organized, adding product context for MIDI editing.</li></ul>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← Tracks and Clips</a><a href="ch05-recording-audio.html">Recording and Audio Editing →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="en";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="en";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>믹서 개요</h1>
 <blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>Book of Documents, “Canon of Shun” (《尚书·舜典》)</cite><p class="gloss">번역: “여덟 소리가 조화를 이루어 서로의 자리를 빼앗지 않게 하라.” 믹싱은 트랙들이 서로를 가리지 않고 공존하게 합니다. 개별 소리보다 전체가 중요합니다.</p></blockquote>
 <p>이 장은 트랙에서 마스터 버스까지 신호를 따라갑니다. 채널 스트립이 무엇을 담는지,
@@ -22,38 +23,126 @@
 라우드니스를 어디서 보는지 다룹니다. 개별 효과 파라미터는 범위 밖입니다.</p>
 <h2>채널 스트립과 인서트 체인</h2>
 <h3>믹서 콘솔 열기</h3>
-<p>X를 누르거나 하단 독에서 믹서 콘솔로 전환합니다(F8도 직접 키입니다). 각 트랙에는
-채널 스트립이 하나씩 있습니다. 맨 위에 볼륨 페이더, 이어서 팬, 음소거/솔로, 그
-트랙의 장치 체인으로 들어가는 입구가 있습니다. 모든 트랙은 결국 마스터 버스로
-합쳐집니다.</p>
-<p>Mix <span class="math-inline">→</span> Reset Master Fader to 0dB는 마스터 페이더를 한 번에 0dB로 되돌립니다.
+<p>X를 누르거나 하단 콘솔을 믹서 탭으로 전환합니다(F8도 직접 키입니다). 각 트랙에는 채널 스트립이 하나씩 있고, 위에서 아래로 다음 순서입니다: 트랙 이름(선택 시 금색 테두리), 팬 표시(<code>PAN C</code> / <code>PAN L50</code>, 좌우 드래그 또는 더블클릭으로 중앙), 트랙 색 표시, 자동화 배지(<code>READ</code> / <code>AUTO</code>, 레인이 없으면 빈 문자열), 음소거 M, 솔로 S, 레벨 미터(피크와 RMS의 dBFS 판독, 엔진의 실시간 레벨에서 가져옴), 페이더(높이 88픽셀, 위아래 드래그, 더블클릭으로 0 dB), dB 판독판, SFZ 샘플러 경로(텍스트 입력과 SET / CLR), 옥타브 오버라이드(자동 / <span class="math-inline">-2</span> / <span class="math-inline">-1</span> / 0 / <span class="math-inline">+1</span> / <span class="math-inline">+2</span>). 전체 장치 체인은 하단 장치 랙(D)에서 편집합니다. 모든 트랙은 결국 마스터 버스로 합쳐집니다. 페이더는 맨 위가 아니라 레벨 미터 아래에 있고, SFZ 경로와 옥타브 오버라이드는 그 아래에 있습니다. 콘솔 Tab 1과 하단 독의 믹서 탭은 같은 채널 스트립을 보여 주고 같은 프로젝트 상태를 읽습니다.</p>
+<p>채널 스트립에는 체인 맨 앞에 입력 게인(trim, <code>input_gain_db</code>)도 있습니다. 콘솔을 최대화하면 스트립의 <code>IN:</code> 숫자 입력란이 읽고 쓰는 창구가 됩니다. 이는 삽입 체인 앞의 첫 단계로, 신호에 <span class="math-inline">10<sup>dB/20</sup></span>을 곱한 뒤 인서트와 페이더로 보냅니다. 값 범위는 <span class="math-inline">-60…+24</span> dB(기본값 0 dB)입니다. 범위를 벗어난 값은 경고와 함께 제한되고, 잘못된 텍스트(빈 값 / 숫자 아님 / <code>NaN</code>)는 소리 내어 거부되며 프로젝트는 바뀌지 않습니다. 쓰기는 <code>Op::SetParam</code> + <code>AutomationTarget::DeviceParam</code>을 거치며 한 번의 커밋으로 되돌릴 수 있습니다. trim과 페이더(<span class="math-inline">-60…+6</span> dB)는 서로 다른 영역입니다. <code>---</code>는 이 트랙에 trim 단계가 없음을 뜻하며 0 dB가 아닙니다.</p>
+<p>Mix <span class="math-inline">→</span> 마스터 버스 페이더 0 dB로 재설정은 마스터 페이더를 한 번에 0 dB로 되돌립니다.
 마스터 버스용 지름길이며 어떤 트랙 페이더도 건드리지 않습니다. 왼쪽 인스펙터(I)는
 선택한 트랙의 같은 채널 스트립 정보를 보여 줍니다. 믹서와 같은 상태이므로 어느
 쪽에서 바꿔도 서로 일치합니다.</p>
+<p>채널 스트립의 READ / AUTO 배지는 오토메이션을 읽고 있는지를 알려 줍니다. READ는
+볼륨이나 팬 레인이 있고 읽기가 켜진 상태로, 페이더 위치와 dB 표시가 재생 헤드
+위치의 오토메이션 값이 됩니다. AUTO는 레인은 있지만 읽기가 꺼져 있어 표시가
+프로젝트의 정적 값 그대로입니다. 배지가 없으면 아직 레인이 없습니다. 배지는 상태만
+알리며 어떤 파라미터도 바꾸지 않습니다.</p>
+<p>「들으면서 조절한 것」이 실제로 프로젝트에 남으려면 먼저 쓰기 모드를 봐야 합니다.
+기본값은 Off(기록 안 함)이며, 이 상태에서 재생 중 파라미터를 바꾸면 정적 값 변경,
+즉 평범한 편집일 뿐 시간에 따른 곡선으로 기록되지 않습니다. 각 레인의 라벨 계층에는
+쓰기 모드 버튼이 있고(접근성 id는 <code>track-0-automation-volume-write-mode</code>
+형태), 한 번 누를 때마다 Off와 Touch가 번갈아 바뀝니다. Touch는 해당 파라미터를
+손으로 잡고 있는 동안만 기록하고 놓으면 멈춥니다. 모델에는 Write / Latch도 있지만
+이 버전에는 대응하는 기록 동작이 없어, 오래된 프로젝트에서 그 값을 가진 레인은
+Touch로 표시되고 다시 누르면 Off로 돌아갑니다.</p>
 <figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="믹서 콘솔 전체. 채널 스트립, 페이더, 음소거/솔로, 마스터 버스를 표시" loading="lazy"><figcaption>믹서 콘솔 전체. 채널 스트립, 페이더, 음소거/솔로, 마스터 버스를 표시</figcaption></figure>
+<h3>팬 표시와 제스처</h3>
+<p>팬 표시는 항상 <code>PAN</code>과 값으로 표시됩니다. 가운데는 <code>PAN C</code>, 왼쪽 50 %는 <code>PAN L50</code>, 오른쪽 끝은 <code>PAN R100</code>입니다. 해상도는 1 %이며 0 방향으로 절삭합니다(<span class="math-inline">-505</span>는 <code>L50</code>). 1 % 미만의 오프셋도 <code>L0</code> 또는 <code>R0</code>처럼 방향을 표시하며 데드존이 없습니다.</p>
+<p>채널 스트립의 팬 표시를 가로로 드래그하여 팬을 바꿉니다. 36px가 왼쪽 끝에서 오른쪽 끝까지의 전체 범위이며, 오른쪽으로 드래그하면 증가하고 왼쪽으로 드래그하면 감소하며 양 끝에서 클램프됩니다. 이 표시 영역을 더블 클릭하면 트랙이 가운데(<code>PAN C</code>)로 돌아갑니다. 마스터 팬 표시도 같은 드래그와 더블 클릭 복귀를 지원합니다.</p>
 <h3>장치 체인: 악기가 먼저, 효과가 다음</h3>
 <p>각 트랙에는 장치 체인이 있습니다. 악기가 먼저, 효과가 다음이며 그 순서가 곧 신호
-흐름 순서입니다. 하단 Device Rack 탭(F9)에서 장치를 추가/제거하고 바이패스를
-전환합니다. 바이패스는 장치별이며 장치 삭제와 다릅니다.</p>
+흐름 순서입니다. 하단 Device Rack 탭(F9)에서 바이패스를 전환하고 장치 카드의 삭제 버튼으로
+제거합니다. 바이패스는 장치별이며 장치 삭제와 다릅니다. 하단 독 바의 EQ·리버브 버튼으로도 장치를 삽입합니다(포커스된 트랙에 적용). 장치 카드 자체에는 삽입 입구가 없습니다.</p>
 <p>Track 메뉴에서는 세 가지 흔한 장치를 현재 트랙에 바로 삽입할 수 있습니다:
 Parametric EQ(주파수 형태 다듬기), Spatial Reverb(공간감), Dynamic
 Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 파라미터는 자동화할 수
 있습니다. 편곡 영역에서 자동화 레인을 펼치고(Cmd/Ctrl+Shift+A) 파라미터의 시간에 따른 변화를
 기록하면 프로젝트와 함께 저장되고 내보내기에 적용됩니다(6장).</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">소스 / 악기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">인서트 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">인서트 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">볼륨 / 팬</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">마스터 버스</span></div><figcaption>신호 순서: 악기 <span class="math-inline">→</span> 인서트(체인 순서) <span class="math-inline">→</span> 페이더/팬 <span class="math-inline">→</span> 마스터 버스</figcaption></figure>
+<p>장치 카드의 ↑/↓ 버튼으로 체인 순서를 바꿉니다. 클릭 한 번은 장치 하나만 옮기고 한 단계 되돌이 가능한 작업으로 기록되므로, 되돌리기 한 번이면 이전 순서로 복원됩니다. 이동은 행 번호가 아니라 장치 식별자로 대상이 정해집니다. 장치가 이미 맨 앞이나 맨 뒤에 있으면 해당 버튼이 흐려지고, 클릭하면 “장치가 이미 이 끝에 있어 더 이동할 수 없습니다”라는 거부가 표시되며 체인은 그대로입니다. 마스터 버스 장치 체인도 같은 버튼으로 같은 방식으로 재배열할 수 있습니다.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">소스/악기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">페이더</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">입력 게인 (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">인서트 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">인서트 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">레벨 미터</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">팬</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">마스터 버스</span></div><figcaption>실제 신호 순서: 악기 <span class="math-inline">→</span> 페이더(<code>volume_db</code>, 인서트 앞) <span class="math-inline">→</span> 입력 게인(trim, 체인 선두) 및 인서트(체인 순) <span class="math-inline">→</span> 레벨 미터(인서트 뒤, 팬 앞) <span class="math-inline">→</span> 팬 <span class="math-inline">→</span> 마스터 버스</figcaption></figure>
+<p>그림의 페이더는 <code>volume_db</code>(트랙 볼륨)이며 범위는 <span class="math-inline">-60</span> <span class="math-inline">+6</span> dB입니다. 인서트 체인 앞에서 신호에 곱해지므로 페이더를 움직이면 컴프레서가 보는 레벨도 달라집니다. <code>output_gain_db</code>는 다릅니다. 채널 스트립 마지막 단의 출력 게인이며 범위는 <span class="math-inline">-60</span> <span class="math-inline">+24</span> dB이고, 화면에는 읽기 값도 조작기도 없으며 자동화나 MCP만 쓸 수 있습니다. 둘을 같은 페이더로 보지 마세요.</p>
+<h3>마스터 버스 장치 체인</h3>
+<p>콘솔의 장치 랙(F9)은 두 단으로 나뉩니다. 위 단은 선택한 트랙을 따르고, 아래 단은
+항상 마스터 버스이며 제목이 「主总线 Master · 设备链」로 표시됩니다(투영이 그대로
+돌려주는 문자열이라 UI 언어와 무관하게 중국어). 트랙 장치 체인과는 별개인 두 번째
+체인으로, 여기서 장치를 넣고 빼는 일은 마스터 버스에만 적용되고 어떤 트랙에도
+영향을 주지 않습니다.</p>
+<p>마스터 버스에 올릴 수 있는 내장 이펙트는 두 가지입니다. 「EQ 불러오기」와
+「리버브 불러오기」 버튼(4밴드 성형 EQ와 삽입형 Freeverb)이며, 새 장치는 항상 체인
+끝에 추가됩니다. 유닛마다 개별 바이패스·위아래 이동·삭제가 가능하고, 이 버튼들은
+행 번호가 아니라 장치 신원을 기준으로 대상을 찾습니다. 그래서 체인에 넣고 빼는
+동안 제스처가 옆 유닛으로 튀지 않습니다. EQ 칸은 <code>eq_low_gain</code>을 직접 끌 수
+있는 슬라이더이고 값 범위는 이펙트 계약에서 오며, 프로그램이 두 번째 범위를 만들지
+않습니다.</p>
+<p>체인 내부 순서는 EQ <span class="math-inline">→</span> 리버브 <span class="math-inline">→</span> 컨볼루션으로 고정이며, 내보내기와 오프라인
+렌더링이 쓰는 것과 같은 삽입 체인입니다. 대가는 분명히 적습니다. 마스터 버스에
+동작 중인 장치가 하나라도 있으면 버스는 좌우 차이를 유지하지 않습니다(모노로
+내린 뒤 두 채널로 복사) 그래서 하드 팬 소리가 조금 달라집니다. 마스터 처리 싫어
+필요 없을 때는 전부 0으로 남기는 대신 바이패스하거나 삭제하는 편이 낫습니다.</p>
+<p>프로젝트에 마스터 버스가 없으면 이 칸은 꾸며 대지 않습니다. 제목과 「EQ 불러오기 /
+리버브 불러오기」 버튼이 이유를 그대로 적습니다(「工程没有主总线，无法给主总线装设备」
+— 마스터 버스가 없어 장치를 올릴 수 없습니다). 삭제도 같은 방식으로 이유를 적습니다.
+&quot;빈 칸 + 비활성 버튼인데 이유 없음&quot;은 나오지 않습니다.</p>
+<h3>바이패스와 「모두 바이패스」</h3>
+<p>효과는 하나씩 바이패스할 수 있습니다. 바이패스 상태는 투영이 장치마다 주입하고
+장치 카드에 그대로 보입니다. 바이패스된 카드는 전체가 어두워지고 스위치는 꺼진
+자리에 머물며, 마우스를 올리면 「디바이스 활성화」로 바뀝니다. 트랙 체인과 마스터
+버스 체인은 각자의 바이패스 상태를 가지며 서로 영향을 주지 않습니다.</p>
+<p>「모두 바이패스」는 장치 랙에 있고 <strong>표시 중인 트랙</strong>(선택된 트랙, 없으면 대체
+트랙)의 체인 전체를 대상으로 합니다. 한 번 누르면 활성 장치가 모두 바이패스되고,
+이미 바이패스된 장치는 이번 묶음에서 빠집니다. 제출되는 것은 <strong>하나의
+배치</strong>이고 되돌리기 노드도 <strong>하나</strong>입니다. Cmd/Ctrl+Z 한 번이면 체인 전체가
+복원되지, 한 대만 돌아오지 않습니다. 체인이 비었거나 이미 전부 바이패스된
+경우에는 조용히 성공하지 않습니다. 창이 이유를 밝히고 프로젝트는 그대로 둡니다.</p>
+<p>범위에 주의하십시오. 이 버튼은 마스터 버스를 포함하지 않습니다. 마스터 버스
+장치는 계속 하나씩 전환합니다.</p>
 <h2>센드, 버스, Control Room</h2>
 <h3>센드와 보조 버스</h3>
 <p>센드는 한 경로의 신호 사본을 다른 경로로 보냅니다. 보조 버스 트랙(Track <span class="math-inline">→</span> New
 Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다. 센드는 인터페이스에서
 만들고 지우며 게인을 조정할 수 있습니다. 생성 조건이 맞지 않으면 인터페이스는 조용히
 실패하지 않고 이유를 밝힙니다.</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch07-sends"><div class="fig-placeholder-title">[PDF판 그림]</div><figcaption>채널 스트립의 센드 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시</figcaption><p class="fig-reason">Screenshot unavailable: SND A/B sends are placeholder controls and full aux-send strips are not yet wired in the live UI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<p>보조 버스는 <strong>한 단계로 고정</strong>되어 있습니다. 센드는 MIDI/오디오 트랙에서 보조 버스 트랙으로만 보낼 수 있고(<code>bridge.rs:2804-2806</code>), 보조 버스 트랙의 출력은 마스터 버스로만 갈 수 있습니다(<code>bridge.rs:2808-2810</code>, 그 외에는 <code>ROUTE_BUS_OUTPUT_DEST_REASON</code>). 따라서 <strong>버스에서 버스로 보내는 센드는 지원하지 않습니다</strong>. 한 보조 버스의 결과를 다른 보조 버스로 보내려면 인서트 효과를 거치거나 트랙을 하나 더 만드십시오. 이 사유 문자열이 화면이 거부할 때 그대로 보여 주는 문구입니다.</p>
+<p>센드 게인의 범위는 <strong>STASH060 … +12 dB</strong>입니다(<code>automation.rs:61-64</code>의 <code>NOMINAL_GAIN_MIN_DB</code> / <code>NOMINAL_GAIN_MAX_DB</code>). 트랙 볼륨과 같은 고유 범위를 공유하지만(둘 다 페이더 계열 대상), 화면 눈금과 정규화의 출처는 다르므로 페이더 위치로 센드 게인을 추정하지 마십시오.</p>
+<p>보조 버스 트랙이 없어도 센드는 한 단계로 만들 수 있습니다. 「새 보내기」를 누르면 호스트가 같은 오퍼레이션 묶음 안에서 먼저 보조 리턴 트랙을 만들고 그다음 이 센드를 연결합니다(한 번의 클릭, 한 번의 실행 취소이며 「트랙을 만든 뒤 연결」의 두 단계가 아닙니다). 보조 버스가 이미 있으면 선택기에서 대상만 고르면 됩니다(<code>lower_dock.slint:76-77</code> <code>send-create-onestep</code>, <code>host.rs:9885-9900</code> 이 <code>send_create_ops_for</code> 를 호출합니다).</p>
+<p>센드와 버스 연결은 라우팅 그래프에서도 편집할 수 있습니다. 하부 독 센드 영역의 그래프(<code>routing_graph.slint</code>, 콜백은 <code>host::wire_routing_graph</code> 경유)는 각 트랙에서 보조 버스와 마스터 버스로 가는 연결을 그립니다. 확인·끊기·다시 연결이 가능하며 이런 변경도 실행 취소에 들어갑니다.</p>
+<figure class="manual-fig"><img src="figures/ch07-sends.png" alt="하부 독의 &amp;#x27;장치&amp;#x27; 탭 안의 센드／트랙 라우팅 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시" loading="lazy"><figcaption>하부 독의 &#x27;장치&#x27; 탭 안의 센드／트랙 라우팅 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시</figcaption></figure>
+<p>보조 리턴 트랙을 먼저 만들 필요는 없습니다. 프로젝트에 보조 리턴 트랙이 하나도 없으면 버튼이 &#x27;새 센드(보조 리턴 자동 생성)&#x27;로 바뀝니다(<code>lower_dock.slint:1339</code>). 한 번 클릭하면 호스트가 같은 작업 묶음 안에서 보조 리턴 트랙을 먼저 만들고 그다음 센드를 만듭니다(<code>bridge.rs:3342-3395</code>, <code>host.rs:9888</code>). 되돌리기도 한 번의 작업입니다.</p>
+<p>하부 독에는 &#x27;라우팅 그래프&#x27; 탭도 있습니다. 전체 라우팅을 노드와 간선으로 보여 주며(<code>routing_graph.slint</code>), 간선을 끊거나 다른 대상으로 다시 연결(대상을 클릭하면 즉시 제출)하거나, 표시 중인 트랙에 새 연결(출력 또는 센드)을 추가할 수 있습니다. 잘못된 연결은 제출 시 모델이 거부하고 사유를 상태 줄에 표시합니다. 사이드체인 간선은 여기에서 다시 연결할 수 없습니다.</p>
+<h3>사이드체인 키 소스: 다른 트랙으로 컴프레서를 구동하기</h3>
+<p>장치 랙(D)에 표시되는 트랙 카드에는 현재 키 소스를 보여 주는 사이드체인 키 소스 행이 있습니다(없음은 미연결). 이 행을 클릭하면 키 소스가 순환합니다. 없음 → 다른 트랙을 차례로 → 없음. 마스터 버스는 키 소스도, 목적 트랙도 될 수 없습니다. 선택된 트랙이 없으면 이 행은 사용할 수 없습니다. 클릭 한 번이 취소 가능한 한 단계입니다.</p>
+<p>사이드체인은 키 입력이지 오디오 연결이 아닙니다. 키 신호가 목적 트랙의 믹스에 들어가는 일은 없으며, 목적 트랙 컴프레서의 검파기를 구동할 뿐입니다. 키 신호가 클수록 컴프레서는 더 깊이 압축하지만, 키 신호 자체는 목적 트랙에서 들리지 않습니다.</p>
+<p>키가 실제로 동작하려면 목적 트랙에 활성화된 컴프레서가 있어야 합니다. 컴프레서가 없거나 활성화되지 않았으면 사이드체인 엣지는 선언만 될 뿐 평가되지 않으며, 렌더링 결과는 바뀌지 않습니다. 목적 트랙마다 사이드체인 엣지는 최대 한 개입니다(다시 클릭하면 기존 엣지가 교체됩니다). 키 탭 지점은 키 소스 트랙의 인서트 체인 뒤, 팬 앞입니다. 페이더가 어느 쪽인지는 노드 종류에 따라 다릅니다. 소스가 있는 트랙에서는 페이더가 이미 상류에서 샘플에 곱해져 있으므로 탭은 페이더 뒤입니다. 소스 트랙의 페이더는 검파기에 영향을 주고, 팬은 주지 않습니다. 버스 노드만 페이더가 탭 뒤(페이더 앞)에 있지만, 버스는 키 소스가 될 수 없고 v1에서는 평가하지 않습니다. 키 소스가 될 수 있는 것은 트랙뿐입니다. 버스는 키 소스가 될 수 없으며, 다른 수단으로 연결하더라도 v1에서는 평가하지 않습니다.</p>
+<p>참고: 이미 사이드체인 엣지와 활성화된 컴프레서가 있는 오래된 프로젝트는 키 입력이 연결되면 실제로 덕킹되므로 내보내기 결과가 바뀝니다. 사이드체인 엣지가 없는 프로젝트에는 영향이 없습니다.</p>
+<h3>라우팅 그래프</h3>
+<p>하단 도크의 &quot;라우팅 그래프&quot; 탭(또는 &quot;보기 <span class="math-inline">→</span> 라우팅 그래프&quot;)에는 현재 프로젝트의 노드와 연결이 나열됩니다. 각 연결에는 &quot;연결 끊기&quot;와 &quot;대상 변경&quot;이 있고, 연결 끊기는 즉시 적용됩니다. 사이드체인 연결에는 &quot;대상 변경&quot;이 없습니다. &quot;대상 변경&quot;을 누른 뒤 대상 버튼을 누르면 즉시 적용되며, 동시에 한 연결만 변경 상태에 있을 수 있습니다. 변경은 한 번의 실행 취소 단계로, 이전 연결을 제거하고 같은 종류와 같은 게인의 새 연결을 추가합니다.</p>
+<p>새 연결은 소스 트랙을 선택한 뒤 대상에서 &quot;출력으로 설정&quot; 또는 &quot;센드 추가&quot;를 누릅니다. 오디오/MIDI 트랙은 버스나 마스터로 출력할 수 있고, 보조 리턴은 마스터로만 출력할 수 있습니다. 센드는 오디오/MIDI 트랙을 보조 리턴에 연결하고, 버스는 마스터로만 출력합니다. 자기 루프, 같은 소스/대상/종류의 중복, 순환은 거부되며 사이드체인 대상은 여기서 변경하지 않습니다. 거부 이유는 상태 줄에 표시되며 조용히 실패하지 않습니다.</p>
+<h3>마스터 버스와 보조 버스 컨트롤</h3>
+<p>믹서 콘솔(X) 안의 마스터 스트립: 마스터 페이더를 위아래로 드래그해 전체 볼륨을 조정합니다. 더블클릭하면 0 dB로 돌아가며, 이는 Mix <span class="math-inline">→</span> 마스터 버스 페이더 0 dB로 재설정과 같은 커밋입니다. 옆의 팬 노브는 좌우로 드래그하며, 더블클릭하면 중앙으로 돌아갑니다. 미터는 읽기 전용입니다. 보조 버스 트랙은 Track <span class="math-inline">→</span> + New Aux Bus Track에서 만듭니다. 보조 버스 트랙이 아직 없을 때는 센드 스트립의 New Send 버튼이 New send (auto-create aux return)로 바뀌어 트랙 생성과 센드 연결을 한 번에 수행합니다.</p>
+<p>센드 스트립은 하단 Device Rack 탭(F9)에 있습니다. 센드마다 한 행씩 표시되며, 대상 버스(<span class="math-inline">→</span> 대상 이름), 게인 페이더, 삭제 버튼(<span class="math-inline">×</span>)이 있습니다. 만들기 영역에는 대상 선택기와 New Send 버튼이 있으며, 생성 조건이 맞지 않으면 패널에 이유가 표시됩니다.</p>
 <h3>Control Room</h3>
 <p>Mix <span class="math-inline">→</span> Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터링 영역을
-엽니다. 마스터 버스 레벨과 라우드니스 수치를 보여 주며, 어떤 트랙 페이더도 건드리지
-않고 전체 볼륨을 정할 수 있습니다. 하단 믹서 콘솔과 다릅니다. 전자는 “전체적으로
+엽니다. 마스터 버스 레벨과 라우드니스 수치를 보여 줍니다. 전체 볼륨을 정하려면 하단 믹서 콘솔의 마스터 페이더(dock-master-fader)를 사용하십시오. Control Room 자체에는 연속 페이더가 없고 리셋 버튼만 있습니다. 하단 믹서 콘솔과 다릅니다. 전자는 “전체적으로
 무엇이 들리는가”, 후자는 “각 트랙이 어떻게 균형 잡히는가”를 맡습니다.</p>
+<p>세 가지 표시에는 단위가 붙습니다. INTEGRATED와 SHORT-TERM은 LUFS, TRUE PEAK는 dBTP이며 숫자 자체에 단위가 포함됩니다. 측정값이 없거나 데이터가 오래되면 <code>--</code>가 표시됩니다. 마스터 레벨 미터는 과부하를 최상단 빨간색으로 래치합니다. 레벨이 내려가도 빨간색이 유지되며, 마스터 미터를 클릭하거나 재생을 중지해야 지워집니다. 지울 때 적분값과 트루 피크 유지도 함께 초기화됩니다.</p>
 <figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="마스터 버스 레벨과 라우드니스 수치를 보여 주는 Control Room 패널" loading="lazy"><figcaption>마스터 버스 레벨과 라우드니스 수치를 보여 주는 Control Room 패널</figcaption></figure>
+<h3>레벨 미터와 클리핑 표시</h3>
+<p>모든 채널 스트립과 마스터에는 레벨 바가 있고, 그 높이는 <strong>해당 프레임의 피크를 STASH0–STASH1 비율로 바꾼 값</strong>입니다. 과부하라도 바는 <span class="math-inline">1.0</span>에서 멈출 뿐 넘치지 않습니다. 색은 세 단계이며 임계값은 서로 다릅니다.</p>
+<ul><li>채널 스트립: 이번 프레임 또는 유지 중인 과부하 <span class="math-inline">→</span> 경고 빨강. 아니면 바가 <span class="math-inline">0.8</span> 초과 <span class="math-inline">→</span> 주의 앰버. 나머지 <span class="math-inline">→</span> 정상(<code>lower_dock.slint:2849/:2852</code>).</li><li>마스터 바: 과부하 <span class="math-inline">→</span> 경고 빨강. 아니면 <span class="math-inline">0.85</span> 초과 <span class="math-inline">→</span> 경고 빨강, <span class="math-inline">0.70</span> 초과 <span class="math-inline">→</span> 주의 앰버, 나머지 <span class="math-inline">→</span> 정상(<code>control_room.slint:378</code>). 마스터가 스트립보다 먼저 색이 바뀌는 것은 의도된 비대칭입니다. (아키텍처 앵커 ARCH-METER-001, <code>docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code> 10.7절 참조.)</li></ul>
+<p><strong>클리핑 판정</strong>은 「피크가 <span class="math-inline">0</span> dBFS 초과」이며 프레임마다 계산합니다. 발생하면 그 노드의 과부하 상태가 <strong>유지</strong>되어 레벨이 0 아래로 내려가도 바는 빨간색으로 남습니다(정의 <code>meters.rs:105-108</code>, 유지 <code>:715-723</code>, 해제 <code>:747-752</code>). 트랙과 마스터는 <strong>각각 독립적으로 유지</strong>되므로 마스터가 빨강이라고 트랙도 빨강인 것은 아니고 그 반대도 마찬가지입니다.</p>
+<p><strong>해제 시점</strong>: ① 마스터 레벨 바를 클릭할 때(UI의 <code>meter-over-clear</code>). ② <strong>트랜스포트가 멈출 때</strong> — 갱신마다 재생 중인지 확인하고 아니면 해제합니다(<code>host.rs:11589-11593</code>). 해제는 컨트롤 룸의 적분값과 트루 피크 유지도 초기화하므로 다음 재생은 그 시점부터 다시 유지합니다.</p>
+<h3>마스터 버스 음소거와 솔로</h3>
+<p>마스터 채널 스트립에도 음소거(<code>dock-master-mute</code>)와 솔로(<code>dock-master-solo</code>) 버튼이 있지만, 둘의 동작은 대칭이 아닙니다. 여기서 분명히 적습니다.</p>
+<ul><li><strong>마스터 음소거</strong>: 음소거하면 마스터 게인이 <code>0.0</code>이 됩니다(<code>snapshot.rs:1296-1302</code>)——라이브 모니터링만 무음이 됩니다. 모니터는 무음이지만 미터는 실제 신호를 계속 표시합니다. 내보내기는 마스터 음소거를 자동으로 우회합니다(<code>export_wav.rs:1604</code> <code>unmute_master_for_export</code>) 따라서 내보낸 파일에는 영향이 없습니다.</li><li><strong>마스터 솔로</strong>: 버튼 상태는 바뀌지만 Logic Pro 기준으로 마스터는 <strong>프로젝트 전체 STASH0 스캔에서 제외</strong>됩니다(<code>host.rs:4221-4226</code>: 호출부는 <code>any_solo_excluding_master</code>를 써야 합니다). 따라서 마스터 솔로를 눌러도 다른 트랙이 <strong>무음이 되지 않으며</strong>, 「다른 트랙이 솔로 중」 경고도 뜨지 않아야 합니다.</li><li>요약: 마스터 음소거 = 모니터링을 0으로(내보내기에는 영향 없음), 마스터 솔로 = 램프만 바뀌고 누가 들리는지는 그대로.</li></ul>
+<h2>네이티브 프리셋 라이브러리</h2>
+<p>「파일 → 네이티브 프리셋 라이브러리...」를 열면 독립된 프리셋 패널이 열립니다. 패널에서는 네 가지를
+할 수 있습니다. 프리셋 목록 보기(팩토리 프리셋과 사용자 라이브러리를 나란히 표시), 현재 트랙에 적용,
+현재 트랙을 프리셋으로 저장, 현재 트랙의 프리셋 바이패스입니다. 적용하기 전에 현재 트랙의 스냅샷을
+먼저 찍습니다. 바이패스는 현재 트랙에만 작용하며 프리셋이 가져온 장치를 끄고, 되돌릴 수 있습니다.
+삭제하지는 않습니다.</p>
+<p>팩토리 프리셋 여섯 개가 기본 제공됩니다. Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room입니다. 설치 패키지에 샘플 라이브러리가 없으면
+패널에서 다운로드를 안내합니다. 다운로드가 끝나면 패널을 다시 열면 여섯 개의 팩토리 프리셋을 다시
+미리 듣고 적용할 수 있습니다.</p>
+<p>저장한 프리셋은 사용자 프리셋 라이브러리에 기록되며 프로젝트 컨테이너에는 기록되지 않습니다. 다른
+프로젝트를 열어도 같은 사용자 라이브러리를 그대로 쓸 수 있습니다. 이 버전에는 즐겨찾기가 없습니다.</p>
+<p>행은 호스트가 <code>list_presets_json(&quot;all&quot;, None)</code> 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 <code>id</code> 를 올려 보내고, MCP <code>yeban_apply_preset</code> 와 같은 <code>build_apply_ops</code> 를 거쳐 <code>commit_ops</code> 로 확정하므로 <strong>되돌릴 수 있습니다</strong>. 성공은 「`&lt;X&gt;&#x27; 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(<code>host.rs:31816-31821</code>, <code>host.rs:32060-32065</code>). <strong>건너뜀은 실패가 아닙니다</strong> — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 목록은 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점으로 바뀝니다. 패널은 그대로 열리고, 행이 있는 척하지 않습니다. 패널의 접근성 ID는 <code>preset-library-dialog</code> 입니다.</p>
 <h2>믹싱 매뉴얼과의 역할 분담</h2>
 <p>이 장은 개요일 뿐입니다. 컨트롤이 어디 있는지, 신호가 대략 어떻게 흐르는지, 센드와
 버스가 어떻게 연결되는지를 다룹니다. 각 효과의 파라미터, 값 범위, 전형적인 용도는
@@ -63,10 +152,10 @@ Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다
 <h2>도움말 항목 매핑</h2>
 <table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>믹서 열기 / 채널 스트립</td><td><code>mixer-channel-strip</code></td></tr><tr><td>인서트 체인 순서</td><td><code>mixer-insert-chain</code></td></tr><tr><td>센드와 보조 버스</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Control Room</td><td><code>mixer-control-room</code></td></tr><tr><td>믹싱 매뉴얼과의 분담</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
 <p><strong>할 수 있게 되는 것</strong> 채널 스트립과 장치 체인을 찾고, 신호 순서를 설명하고, 센드로 보조 버스를 만들고, 마스터 모니터링이 어디 있는지 알게 됩니다.</p>
-<p><strong>직접 해 보는 연습</strong> X로 믹서를 열고 한 트랙에 Parametric EQ를 삽입한 뒤 장치 랙에서 한 번 바이패스/복원합니다. 보조 버스 트랙을 만들고 원래 트랙에서 센드를 추가해 게인을 낮춥니다. F4로 Control Room을 열어 마스터 버스 레벨을 읽습니다. 마지막으로 마스터 페이더를 0dB로 되돌리고 트랙 페이더가 움직이지 않았는지 확인합니다.</p>
+<p><strong>직접 해 보는 연습</strong> X로 믹서를 열고 한 트랙에 Parametric EQ를 삽입한 뒤 장치 랙에서 한 번 바이패스/복원합니다. 보조 버스 트랙을 만들고 원래 트랙에서 센드를 추가해 게인을 낮춥니다. F4로 Control Room을 열어 마스터 버스 레벨을 읽습니다. 마지막으로 마스터 페이더를 0 dB로 되돌리고 트랙 페이더가 움직이지 않았는지 확인합니다.</p>
 <nav class="manual-pager"><a href="ch06-automation-modulation.html">← 오토메이션과 모듈레이션</a><a href="ch08-export-sharing.html">내보내기와 공유 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

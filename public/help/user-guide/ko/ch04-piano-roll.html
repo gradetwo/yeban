@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>피아노 롤</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">번역: “모든 음악은 사람의 마음에서 생겨난다.” 노트가 롤 위에 놓이기 전에 먼저 표현할 감정이 있으며, 기법과 규칙은 들리는 소리를 위해 존재한다.</p></blockquote>
 <p>피아노 롤은 MIDI 노트를 쓰는 곳이다: 시간은 가로로, 음높이는 세로로 흐른다. 이
@@ -22,7 +23,7 @@
 한계를 다룬다.</p>
 <h2>보기 열기와 탐색</h2>
 <h3>롤 열기</h3>
-<p>P를 누르거나 피아노 롤로 전환한다. 피아노 롤은 하단 콘솔의 첫 번째 탭이며, F7은
+<p>P는 하단 콘솔이 이미 열려 있을 때만 탭을 전환한다. 콘솔이 닫혀 있으면 P는 콘솔을 열지 않는다. F7이 하단 콘솔을 연 뒤 피아노 롤로 전환한다. 피아노 롤은 하단 콘솔의 첫 번째 탭이며, F7은
 이 탭의 직접 단축키다. MIDI 신스 트랙에서 클립을 선택하면 롤에 그 클립의 노트가
 표시된다.</p>
 <h3>두 축 읽기</h3>
@@ -32,52 +33,107 @@
 보여 준다. 맨 아래에는 벨로시티 레인이 있으며, 각 노트의 벨로시티가 세로 막대로
 나타난다.</p>
 <figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="피아노 롤 전체: 시간 눈금자, 건반 레이블이 있는 음높이 레인, 벨로시티 레인을 표시" loading="lazy"><figcaption>피아노 롤 전체: 시간 눈금자, 건반 레이블이 있는 음높이 레인, 벨로시티 레인을 표시</figcaption></figure>
-<h3>확대/축소와 프레이밍</h3>
-<p>Cmd/Ctrl+위/아래는 트랙 높이를 세로로 확대/축소하고, Cmd/Ctrl+=/–는 타임라인을
-가로로 확대/축소한다. 롤에는 “프레이밍” 개념이 있다: 현재 클립, 현재 트랙 또는
-전체 콘텐츠를 프레임할 수 있다. 보이는 창 밖의 음높이는 그리지 않으므로, 프레이밍을
-바꾸어 확인한다.</p>
+<h3>확대/축소와 스크롤</h3>
+<p><strong>어레인지 영역</strong> 눈금자 줄의 오른쪽 끝에 다섯 개의 버튼이 있다: 가로 축소/확대, 세로
+축소/확대, 그리고 「전체 맞춤」. 가로는 타임라인 밀도를, 세로는 트랙 높이를 바꾸며, 전체 맞춤은
+곡 전체가 보이도록 시야를 넓힌다. 단축키는 가로가 <code>Cmd/Ctrl+=</code>와 <code>Cmd/Ctrl+-</code>,
+세로가 <code>Cmd/Ctrl+STASH0</code>와 <code>Cmd/Ctrl+STASH1</code>, 전체 보기가
+<code>Shift+Z</code>다. 현재 화면에는 끌 수 있는 확대/축소 슬라이더가 두 개 있다. 가로 슬라이더는 타임라인 간격을, 세로 슬라이더는 트랙 높이를 정한다. 두 축 모두 끌 수 있는 스크롤 막대가 있고, 가로는 아래, 세로는 오른쪽에 있다. 휠은 세로
+스크롤, <code>Shift+휠</code>은 타임라인 가로 스크롤, <code>Alt+휠</code>은 세로 확대/축소,
+<code>Shift+Alt+휠</code>은 가로 확대/축소다.</p>
+<p><strong>피아노 롤</strong> 롤 눈금자 오른쪽 끝에도 다섯 개의 버튼이 있다: 가로 축소/확대, 세로
+축소/축소, 그리고 <code>1:1</code> 리셋. 여기서 세로 확대/축소는 음높이 레인의 행 높이를 바꾸는
+것이며(<code>1.0</code> <code>2.0</code>, <code>0.25</code> 단위), 어레인지 트랙 높이는 바꾸지 않는다. 리셋은
+두 축을 기본 시야로 되돌리며 다른 버튼과 달리 단축키가 없다. 롤은 C4를 기준으로 Eb5까지 이어지는
+열여섯 반음 창을 보여 주고, 이 창은 MIDI 전역을 오르내릴 수 있으며 보이는 행 수는 패널 높이에
+따라 달라져 열여섯 행으로 고정되지 않는다. 롤에는 보이는 스크롤 막대가 없다: <code>Shift+휠</code>
+이나 트랙패드 가로 제스처로 시간을 스크롤하고, 보통 휠은 음높이 창을 옮기며, 빈 레인을 끌면
+가로로 스크롤되고, 옥타브 버튼은 창을 열두 반음씩 옮긴다.</p>
+<h3>재생 헤드는 엔진 읽값을 따른다</h3>
+<p>재생 헤드는 롤의 시간 눈금 아래에 있는 세로선입니다. 그 위치는 UI가 계산하는
+애니메이션이 아니라, 호스트가 엔진 읽값(창 속성 <code>playhead-ticks</code>)으로
+써 넣고 UI는 그 틱을 픽셀당 틱 수로 나눈 뒤 스크롤 양을 빼서 화면 x를 구할
+뿐입니다. 재생 중에는 엔진과 함께 나아가고, 멈춰 있으면 엔진이 있는 자리에
+머물며 포인터를 따라 흔들리지 않습니다. 옮기려면 눈금을 클릭하거나 타임코드를
+설정합니다(스크린 리더가 값을 씁니다). 두 요청 모두 엔진으로 가는 위치 지정
+요청이고, 표시는 계속 엔진의 응답을 보여 줍니다. 롤 눈금을 클릭하면 박자
+맵으로 계산한 가장 가까운 마디선에 떨어지며, 박자를 바꾼 뒤에도 같습니다.
+노트와 재생 헤드는 같은 정수 나눗셈과 같은 스크롤 읽값을 공유하므로 서로
+맞습니다.
+스크린 리더가 읽는 타임코드와 세로선의 위치는 같은 엔진 읽값에서 오므로 숫자와 선이 어긋나지 않습니다.</p>
 <h2>노트 입력, 선택, 이동</h2>
 <h3>노트 그리기</h3>
 <p>온보딩 둘러보기에서 분명히 말한다: <strong>숫자 키 2가 드로우 도구</strong>다. 롤을
-클릭하면 그 위치에 노트가 놓인다. 놓이는 위치는 클릭에서 결정된다: 가로는 시간,
-세로는 y 좌표에서 음높이 레인으로 해석된다. 그린 뒤 노트를 드래그해 시간이나
-음높이를 바꾸고, 오른쪽 가장자리를 드래그해 길이를 바꾼다.</p>
+클릭하면 그 위치에 노트가 놓인다. 새로 그린 노트의 길이는 기본적으로 1박이다.
+놓이는 위치는 클릭에서 결정된다: 가로는 시간, 세로는 y 좌표에서 음높이 레인으로
+해석된다. 그린 뒤 선택 도구(1)로 노트를 드래그해 시간이나 음높이를 바꾸고,
+연필 도구(2)로 드래그해 길이를 바꾼다.</p>
+<p><strong>다섯 가지 도구(숫자 키 1–5)</strong> 롤에는 다섯 가지 도구가 있으며, 숫자 키 1–5로 전환한다:</p>
+<ul><li>1 선택: 클릭해 노트를 선택하고, 드래그해 이동한다. 빈곳을 클릭하면 선택이 해제된다.</li><li>2 연필: 클릭해 노트를 쓴다. 기존 노트를 드래그해 길이를 바꾼다.</li><li>3 나이프: 클릭한 위치에서 노트 하나를 둘로 자른다.</li><li>4 벨로시티: 노트의 벨로시티 막대를 클릭한 뒤 아래 벨로시티 레인에서 위아래로 드래그해 벨로시티를 바꾼다.</li><li>5 지우개: 노트를 클릭해 삭제한다. 여러 노트를 쓸어 넘기면 한 번에 일괄 삭제되며, 한 번의 확정으로 끝난다.</li></ul>
 <h3>선택과 드래그</h3>
-<p>노트를 클릭하면 선택된다. 현재 버전에서 포인터 드래그는 포인터 아래의 노트에만
-작용한다. 여러 노트가 선택되어 있어도 하나를 드래그하면 나머지는 제자리에 남는다.
-따라서 “그룹 드래그”와 “그룹 길이 변경”은 아직 동작하지 않는다. 노트를 하나씩
-움직이거나, 해당 기능이 공식적으로 제공될 때까지 기다려야 한다. 예반은 구현되지
-않은 작업을 성공으로 꾸미지 않는다.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">클립 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">키 2로 그리기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">음높이 / 길이 드래그</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">퀀타이즈 / 휴머나이즈</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">미리 듣기</span></div><figcaption>일반적인 롤 흐름: 클립 선택 <span class="math-inline">→</span> 그리기 <span class="math-inline">→</span> 음높이/길이 편집 <span class="math-inline">→</span> 퀀타이즈 <span class="math-inline">→</span> 미리 듣기</figcaption></figure>
+<p>노트를 클릭하면 선택된다. 드래그는 포인터 아래의 그 노트 하나에만 작용한다. 여러 노트를 선택한 상태에서 선택 도구(1)로 그중 하나를 드래그해도 움직이는 것은 그 노트뿐이고 나머지는 제자리에 있다. 연필 도구(2)로 드래그해도 그 노트의 길이만 바뀐다. 선택 전체를 움직이려면 키보드를 쓴다. <code>←</code>/<code>→</code>는 한 그리드, <code>Alt+←</code>/<code>Alt+→</code>는 1틱, <code>↑</code>/<code>↓</code>는 반음, <code>Shift+↑</code>/<code>Shift+↓</code>는 한 옥타브만큼 옮긴다. 선택은 하나의 공통 변위로 움직이고, 경계에서는 그룹 전체가 함께 클램프되어 상대 모양이 유지된다. <code>Shift+←</code>/<code>Shift+→</code>는 선택된 각 노트의 길이를 한 그리드씩 줄이거나 늘리며, 각 노트는 최소 길이에서 멈춘다. 키 한 번이 한 번의 커밋과 한 단계의 실행 취소다.</p>
+<p>선택 도구(1)로 빈곳을 누르고 드래그하면 선택 사각형(러버 밴드)을 그을 수 있다.
+놓으면 사각형에 닿은 노트가 모두 선택된다. Shift를 누르지 않고 그으면 사각형이
+현재 선택을 대체하고, Shift를 누른 채 그으면 사각형 안의 노트가 기존 선택에
+추가된다. 이미 선택된 노트는 그대로 남는다. 사각형은 아래 벨로시티 레인까지
+늘릴 수 있지만, 현재 보이는 음높이 창 안의 노트만 대상이 되며, 창 밖의 음높이는
+사각형에 가려져도 선택되지 않는다. 드래그하지 않고 빈곳을 클릭하면 기존처럼
+선택이 해제된다.</p>
+<p>선택된 노트는 테마에 따라 달라지는 선택 색상의 2px 테두리로 표시되며, 채우기는 그대로 벨로시티 색상을 유지한다. Shift/Cmd+클릭으로 노트 하나를 선택에 추가하거나 제거할 수 있다. Cmd/Ctrl+A는 현재 피아노 롤 범위의 노트를 모두 선택한다. 현재 보이는 음높이 창 안의 노트만 대상이다.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">클립 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">키 2로 그리기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">음높이 / 길이 드래그</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">퀀타이즈 / 휴머나이즈</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">미리 듣기</span></div><figcaption>일반적인 롤 흐름: 클립 선택 <span class="math-inline">→</span> 그리기 <span class="math-inline">→</span> 음높이/길이 편집 <span class="math-inline">→</span> 퀀타이즈 <span class="math-inline">→</span> 미리 듣기 (선택된 노트는 선택 색상의 2px 테두리로 표시된다. “선택과 드래그” 참조.)</figcaption></figure>
+<h3>스냅과 그리드</h3>
+<p>롤 상단의 세 컨트롤이 편집이 어디에 놓일지를 정합니다. 그리드 값 버튼(현재 값을
+표시하며 예를 들어 <code>1/16</code>, 1/1부터 1/64까지 목록을 엽니다), 모디파이어
+버튼(균등·점음표·셋잇단), 그리고 “피아노 롤 스냅” 스위치(켜기/끄기)입니다.
+계산은 960 PPQ 기준이며, 기본 4/4에서 균등 1/16 그리드는 240틱이고 점음표는
+1.5배, 셋잇단은 2/3입니다. 롤 아래 상태 줄은 “스냅 1/16 <span class="math-inline">·</span> PPQ 960 <span class="math-inline">·</span>
+음역”으로 표시하고, 스냅을 끄면 <code>OFF</code>로 바뀝니다.
+960 PPQ는 좌표계의 정밀도이고, 스냅 보폭은 항상 현재 그리드 값을 따릅니다. 240틱은 기본 1/16 보폭의 값일 뿐 고정 보폭이 아닙니다.</p>
+<p>스냅이 켜져 있으면 연필의 낙점, 노트 드래그와 길이 변경, 칼의 절단점, 복제,
+화살표 키의 그리드 단위 이동이 모두 가장 가까운 그리드 선으로 반올림됩니다. 두
+선의 정중앙이면 더 늦은 선을 택합니다. 드래그 중에는 노트가 그리드 선 단위로
+튀어 가며 미리보기로 따라오고, 놓을 때 한 번의 확정으로 반영됩니다. 이동이 한
+그리드를 넘지 않으면 놓아도 아무것도 바뀌지 않습니다. 스냅을 끄면 반올림이
+없어져 연필과 드래그는 포인터 픽셀에서 환산한 틱을 그대로 쓰고, 화살표 키의
+“그리드” 보폭은 0이 됩니다(Alt+←/→의 틱 보폭으로 움직여야 합니다).</p>
+<p>퀀타이즈는 이 스위치를 읽지 않습니다. “편집 <span class="math-inline">→</span> 노트 퀀타이즈 (Quantize)...”에는 고정값이 없고, 대화상자에서 고르는 그리드는 롤의 현재 그리드와
+같은 읽값입니다. 스냅이 꺼져 있어도 노트는 그 그리드로 정렬됩니다.</p>
 <h2>벨로시티, 퀀타이즈, 스케일 도구</h2>
 <h3>벨로시티</h3>
 <p>맨 아래 벨로시티 레인에서 각 노트는 높이가 벨로시티인 세로 막대를 갖는다. 여기서
-노트의 벨로시티를 직접 편집할 수 있으며, 드래그하는 동안 롤이 값을 미리 보여 준다.</p>
+여러 노트를 선택한 상태에서 막대 하나를 드래그하면 선택된 모든 노트의 벨로시티가 한 번에 변경됩니다(한 번의 실행 취소). 드래그하는 동안 롤이 막대 높이를 실시간으로 미리 보여 줍니다. 막대를 더블클릭하면 기본 벨로시티 100으로 되돌립니다. 새로 그린 노트의 기본값도 100입니다. 숫자 입력란으로 정확한 값을 지정할 수 있습니다. 벨로시티 레인에서는 포인터 위치가 0–127의 절대 벨로시티를 직접 결정합니다. 레인을 벗어나 드래그하면 끝점에 고정됩니다(위 127, 아래 0). 드래그하는 동안에는 막대 높이만 미리 보여 주고, 프로젝트에는 놓는 순간에만 기록됩니다. 숫자 입력란과 접근성(a11y) 진입점에서도 0–127의 정확한 값을 지정할 수 있습니다.</p>
 <h3>퀀타이즈와 휴머나이즈</h3>
-<p><strong>편집</strong> <span class="math-inline">→</span> <strong>노트 퀀타이즈 (1/16)</strong>...은 선택한 노트를 1/16
-그리드에 맞춘다. <strong>편집</strong> <span class="math-inline">→</span> <strong>노트 휴머나이즈</strong>...는 타임 지터,
-벨로시티 지터, 강도, 시드 설정이 있는 대화상자를 열어 기계적인 결과를 더 자연스럽게
-만든다. 둘 다 현재 선택에만 적용되지만, 선택된 노트가 없으면 클립 전체에 적용되며 대화상자에 적용 범위가 명시된다.</p>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="휴머나이즈 대화상자: 타임 지터, 벨로시티 지터, 강도 입력" loading="lazy"><figcaption>휴머나이즈 대화상자: 타임 지터, 벨로시티 지터, 강도 입력</figcaption></figure>
+<p><strong>편집</strong> <span class="math-inline">→</span> <strong>노트 퀀타이즈 (Quantize)</strong>...는 퀀타이즈 대화상자를 엽니다. 대화상자의 퀀타이즈 구역에서 「그리드 음표 값」을 1/1–1/64 중에서 고르고, 「그리드 변형」을 「균등 / 점음표 / 셋잇단」으로 바꾸며, 「스윙 (0–100%)」과 「강도 (0–100%)」를 설정합니다. 기본값은 1/16, 균등, 스윙 0, 강도 100이며, 강도 100은 완전히 그리드에 맞추고 0은 위치를 그대로 둡니다. 퀀타이즈는 현재 선택에만 적용되고, 선택한 노트가 없으면 클립 전체에 적용되며 대화상자가 적용 전에 「전체 클립에 적용」을 명시합니다.</p>
+<p><strong>편집</strong> <span class="math-inline">→</span> <strong>노트 휴머나이즈</strong>...는 타이밍 지터량 (tick), 벨로시티 지터량 (±n), 기본 시드를 설정하는 휴머나이즈 대화상자를 열어 기계적인 결과를 더 자연스럽게 만듭니다. 강도는 퀀타이즈 구역에만 있는 값이며 휴머나이즈에는 없습니다. 두 작업 모두 현재 선택에만 적용되고, 선택이 없으면 클립 전체에 적용됩니다.</p>
+<p>롤 상단의 그리드 음표 값 버튼은 현재 값을 보여 주며, 목록에서 1/1–1/64를 고를 수 있습니다. 목록 맨 위에는 「피아노 롤 스냅」 켜짐 / 꺼짐 스위치가 있고, 옆의 「그리드 변형 전환」 버튼이 「균등 / 점음표 / 셋잇단」을 차례로 바꿉니다. 스냅이 꺼져 있으면 그리기, 드래그, 분할, 복사, 미세 이동이 그리드에 맞지 않으며, 퀀타이즈는 대화상자에서 고른 그리드를 계속 사용합니다.</p>
+<p><strong>스윙</strong> 퀀타이즈 대화상자에는 스윙 입력(0–100%)도 있다. 0%는 스트레이트이고, 100%에서는 각 쌍의 두 번째 그리드 선이 반 그리드만큼 뒤로 밀리며, 중간 값은 비례해 밀린다. 노트는 가장 가까운 선에 스냅되고(거리가 같으면 뒤쪽 선), 이미 그리드 위에 있는 노트는 바뀌지 않는다.</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="퀀타이즈와 휴머나이즈 대화상자: 퀀타이즈 구역에는 그리드 음표 값, 그리드 변형, 스윙, 강도가 있고, 휴머나이즈 구역에는 타이밍 지터, 벨로시티 지터, 기본 시드가 있다" loading="lazy"><figcaption>퀀타이즈와 휴머나이즈 대화상자: 퀀타이즈 구역에는 그리드 음표 값, 그리드 변형, 스윙, 강도가 있고, 휴머나이즈 구역에는 타이밍 지터, 벨로시티 지터, 기본 시드가 있다</figcaption></figure>
 <h3>스케일과 코드 도구</h3>
 <p>현재 버전은 음높이 레인에 건반 레이블을 음높이 기준으로 제공한다. 독립적인
 스케일/코드 생성 도구가 있는지는 사용하는 빌드에 따라 다르므로, 없는 항목을 있다고
 가정하지 말아야 한다. <strong>편집</strong> <span class="math-inline">→</span> <strong>드럼 머신 생성 (Drums)</strong>...은 실제로
 있으며, 스타일, 복잡도, 시드로 드럼 클립을 생성할 수 있다.</p>
+<h3>드럼 생성: 빠른 시작과 문제 해결</h3>
+<p>「편집 <span class="math-inline">→</span> 드럼 생성 (Drums)...」이 드럼 대화상자를 엽니다. 패널의 대상 트랙 표시가 착지 위치를 알려 줍니다: GUI와 TUI는 항상 새 드럼 트랙을 만들고 그 위에 기본 드럼 키트를 설치합니다(프로젝트 BPM 유지); 현재 MIDI 또는 멜로디 트랙을 재사용하지 않습니다. MCP에서 명시적으로 <code>trackId</code>를 준 경우에만 기존 트랙에 놓이므로, 드럼 클립이 오디오 트랙이나 마스터 버스에 억지로 들어가지 않습니다.</p>
+<p>다섯 입력과 한 스위치: 스타일(하나 선택), 복잡도(0–100), 강도(0–100), 스윙(500–700‰), 마디 수(1–16), 기본 시드(기본은 프로젝트 시드), 그리고 마지막 마디 필. 스타일을 고르면 그 스타일의 고정 스윙 값이 스윙 칸에 채워집니다. 같은 시드와 같은 매개변수면 두 번째 실행도 바이트 단위로 동일한 클립이 나옵니다.</p>
+<p>생성은 실행 취소 가능한 편집으로 커밋됩니다. 대상 트랙에 이미 음원(샘플러 또는 장치 체인)이 있어도 여러분의 키트는 교체되지 않으며, 같은 계열 이펙트나 자동화 레인도 덮어쓰이지 않습니다 — 사용자 설정이 우선합니다.</p>
+<p><strong>드럼 생성 문제 해결</strong> 값이 범위를 벗어나도 대화상자가 닫히지 않고 오류 줄이 해당 칸을 지목합니다. 실행 취소 세션이 없으면 「실행 취소 세션이 없어 생성할 수 없습니다」라고 보고합니다. 생성 후 소리가 나지 않으면 11장의 무음 점검 목록을 따르세요: 트랙이 음소거인지, 음원이 실제로 로드됐는지, 샘플 라이브러리가 완전한지, 마스터 버스가 끝까지 내려가 있는지. 다른 느낌으로 다시 하려면 시드나 매개변수를 바꿔 다시 생성하면 되며, 클립을 직접 지울 필요는 없습니다.</p>
 <h2>스텝 편집과 코드 지원</h2>
 <p>“스텝 편집”은 고정된 한 스텝씩 노트를 쓰는 것을 뜻한다: 드로우 도구로 각 대상
 셀에 노트를 놓은 뒤 퀀타이즈로 타이밍을 정리한다. 원클릭 멜로디 생성기는 아니다.</p>
 <p>코드는 같은 시점에 여러 음높이를 쌓아 그리고 귀로 확인하는 방식이 현재 제공되는
 접근이다. 자동 코드 진행 생성은 이 장의 범위를 벗어나며, 제공되는 기능으로
 설명하지 않는다.</p>
+<h2>드럼 머신 빠른 시작</h2>
+<p>생성된 드럼 pattern은 <code>편집 STASH0 드럼 머신 스텝 그리드 (Pattern)...</code>에서 16스텝 그리드로 편집할 수 있습니다. 한 줄은 한 드럼 레인(GM 키), 한 페이지는 한 마디 <span class="math-inline">×</span> 16 스텝이며, pattern 길이(1..=16)는 재생 창만 바꾸고 노트는 지우지 않습니다(줄였다 늘리면 복원). 자세한 내용은 악기 편 「드럼 머신」의 스텝 시퀀싱 절을 참조하십시오.</p>
+<p>편집 <span class="math-inline">→</span> 드럼 생성 (Drums)...에서 대화상자가 열립니다. 스타일을 고르고 복잡도/강도/스윙/마디/시드를 설정해 편집 가능한 MIDI 드럼 패턴을 만듭니다. GUI/TUI는 항상 새 드럼 트랙을 만들고 그 트랙에 기본 드럼 키트를 설치하며(프로젝트 BPM 유지), 현재 MIDI 트랙이나 멜로디 트랙을 재사용하지 않습니다. MCP가 명시적 <code>trackId</code>를 줄 때만 기존 트랙에 배치됩니다. 대화상자 왼쪽에는 26개 공장 스타일과 그 아래 루프 역할 버튼이 있습니다. 생성은 실행 취소 가능한 편집이며 기존 악기나 이펙트를 덮어쓰지 않습니다. 자세한 내용은 악기 편 6장을 참고하세요.</p>
 <h2>도움말 항목 매핑</h2>
-<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 항목</th></tr></thead><tbody><tr><td>롤 열기 / 두 축</td><td><code>roll-open-view</code></td></tr><tr><td>확대/축소와 프레이밍</td><td><code>roll-zoom-framing</code></td></tr><tr><td>노트 그리기와 선택</td><td><code>roll-note-entry</code></td></tr><tr><td>선택과 드래그(단일 노트 제한)</td><td><code>roll-note-drag</code></td></tr><tr><td>벨로시티 레인</td><td><code>roll-velocity-lane</code></td></tr><tr><td>퀀타이즈와 휴머나이즈</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>스케일 도구 / 스텝 편집</td><td><code>roll-scale-step</code></td></tr></tbody></table>
-<p><strong>이 장을 마치면</strong> 멜로디를 그리고 벨로시티를 편집하고 1/16로 퀀타이즈하며, 현재 드래그가 한 노트에만 적용된다는 점을 설명할 수 있게 된다.</p>
-<p><strong>실습</strong> MIDI 트랙 클립에서 롤을 열고 숫자 키 2로 1마디 C 메이저 스케일을 그린다. 벨로시티 레인에서 첫 노트를 더 강하게 만들고, 노트 퀀타이즈로 1/16에 맞춘 뒤 Space를 눌러 미리 듣는다. 마지막으로 노트 하나를 드래그하고 나머지 노트가 제자리에 있는지 확인한다.</p>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 항목</th></tr></thead><tbody><tr><td>롤 열기 / 두 축</td><td><code>roll-open-view</code></td></tr><tr><td>확대/축소와 스크롤</td><td><code>roll-zoom-framing</code></td></tr><tr><td>노트 그리기와 선택</td><td><code>roll-note-entry</code></td></tr><tr><td>선택과 드래그(노트 하나 드래그 / 키보드로 그룹)</td><td><code>roll-note-drag</code></td></tr><tr><td>벨로시티 레인</td><td><code>roll-velocity-lane</code></td></tr><tr><td>퀀타이즈와 휴머나이즈</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>스케일 도구 / 스텝 편집</td><td><code>roll-scale-step</code></td></tr></tbody></table>
+<p><strong>이 장을 마치면</strong> 멜로디를 그리고 벨로시티를 편집하고 현재 그리드(기본 1/16)로 퀀타이즈하며, 드래그는 포인터 아래 한 노트만 옮기고, 선택 전체의 이동(과 길이 변경)은 키보드로 한다는 점을 설명할 수 있고, 선택 사각형(Shift로 추가)으로 여러 노트를 한 번에 선택할 수 있게 된다.</p>
+<p><strong>실습</strong> MIDI 트랙 클립에서 롤을 열고 숫자 키 2로 1마디 C 메이저 스케일을 그린다. 벨로시티 레인에서 첫 노트를 더 강하게 만들고, 노트 퀀타이즈로 현재 그리드(기본 1/16)에 맞춘 뒤 Space를 눌러 미리 듣는다. 마지막으로 선택한 노트 중 하나를 드래그하고 그룹 전체가 함께 움직이며 한 번의 실행 취소로 되돌아가는지 확인한다. 이어서 선택 도구(1)로 노트 무리 위에 사각형을 그어 한 번에 선택하고, Shift를 누른 채 두 번째 사각형을 그어 같은 선택에 노트를 더 추가한다.</p>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← 트랙과 클립</a><a href="ch05-recording-audio.html">녹음과 오디오 편집 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -14,52 +14,151 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Export and Sharing</h1>
 <blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)</cite><p class="gloss">Export and sharing hand the work to others; the more you share, the more you gain.</p></blockquote>
 <p>[“The more one gives to others, the more one has; the more one shares, the more one gains.”]</p>
 <p>Once a piece is finished it needs to leave Yeban: for mixing elsewhere, for mastering,
 or simply as a playable file. This chapter covers what each export route produces and
 how to verify the result — the word &quot;complete&quot; alone does not mean it exported right.</p>
-<h2>WAV Export</h2>
+<h2>Audio Export (WAV / MP3 / OGG)</h2>
 <h3>Export the full mix</h3>
 <p>File <span class="math-inline">→</span> Export Audio (WAV)... mixes the whole piece into one WAV file. The dialog
 offers:</p>
-<ul><li><strong>Output path</strong>: browse with Ctrl+O.</li><li><strong>Sample rate</strong>: can be specified; defaults to the project&#x27;s (shown as <code>auto</code>).</li><li><strong>Bit depth</strong>: 24 by default.</li><li><strong>Duration</strong>: in seconds.</li><li><strong>Bus limiter</strong>: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.</li></ul>
+<ul><li><strong>Output path</strong>: browse with Cmd/Ctrl+O.</li><li><strong>Sample rate</strong>: cannot be specified; always the project&#x27;s (shown as <code>auto</code>).</li><li><strong>Bit depth</strong>: <code>16</code> / <code>24</code> / <code>32f</code>, 24 by default.</li><li><strong>Duration</strong>: in seconds.</li><li><strong>Bus limiter</strong>: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.</li></ul>
+<p>The output file suffix selects the container: <code>.mp3</code> (MPEG-1/2 Layer III, CBR 192 kbps) and <code>.ogg</code> (Ogg Vorbis, quality 4.0) are supported in addition to WAV. There is no format selector in the dialog; type the suffix manually in the path field, because browsing only produces <code>.wav</code>. Bit depth and TPDF dither, and the 88.2/96/192 kHz sample-rate options, apply to WAV only; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP <code>yeban_render_master</code> accepts five formats: <code>wav</code>, <code>rf64</code>, <code>bw64</code>, <code>mp3</code>, <code>ogg</code>.</p>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle" loading="lazy"><figcaption>The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle</figcaption></figure>
+<h3>Format, bit depth and dither</h3>
+<ul><li><strong>Format/container</strong>: no format drop-down. An output path ending in
+ <code>.mp3</code> / <code>.ogg</code> selects that lossy codec by suffix; every other
+ path is lossless: an empty ADM data directory writes WAV, a filled one writes
+ BW64 (changing the suffix alone does not select BW64).</li><li><strong>Bit depth</strong>: <code>16</code> / <code>24</code> / <code>32f</code>, default
+ <code>24</code>. A bare <code>32</code> is rejected: 32-bit has only a floating-point
+ container here, so <code>32f</code> is the unambiguous spelling.</li><li><strong>Dither</strong>: 16/24-bit integer output always gets TPDF dither, with no
+ off switch; <code>32f</code> passes through untouched.</li><li><strong>ADM</strong>: BW64 only; with a <code>.mp3</code> / <code>.ogg</code> target suffix
+ the export is refused loudly before any byte is written.</li></ul>
+<p>Bit depth is compared literally, so <code>32F</code> or <code>f32</code> is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and <strong>no file is written</strong> — never a truncated file and never a silent fallback to a different depth.</p>
+<p>MP3 / OGG are lossy: MP3 accepts only the nine MPEG rates 8 / 11.025 / 12 / 16 /
+22.05 / 24 / 32 / 44.1 / 48 kHz, so a project at 88.2 / 96 / 192 kHz fails
+instead of being silently resampled; OGG accepts rates up to 192 kHz. Lossy
+output has no bit-depth, dither, BWF or ADM semantics; the receipt&#x27;s bit depth is
+only the encoder input precision, not a master.</p>
+<p>For such projects pick <code>wav</code> (any project rate) or <code>ogg</code> (Vorbis accepts 1 Hz to 192 kHz).</p>
 <h3>Read the export receipt</h3>
 <p>The export receipt gives measured readings: frame count, true peak and the limiter&#x27;s
 workload, plus the output location. These numbers come from the actual render, not
 from copying back the input fields; whether the limiter was on and whether clipping
-occurred should be read from the receipt, not guessed.</p>
+occurred should be read from the receipt, not guessed.
+Note: true-peak and limiter readings appear only in the GUI receipt; the CLI `exported-wav:` line has neither.</p>
+<h2>Export Presets and Batch Export</h2>
+<p>Export presets live only on the command line: the graphical interface has no export preset manager and no place to save a reusable &quot;loudness + mastering&quot; set; “File <span class="math-inline">→</span> Preset Library…” in the interface manages instrument and effect presets, not export.</p>
+<h3>Loudness target, true-peak ceiling and mastering clipper</h3>
+<p>Giving <code>--export-wav</code> these three switches is the export preset (same definition as MCP <code>render_master</code>):</p>
+<ul><li><code>--loudness-target &lt;lufs&gt;</code>: loudness normalisation target, <span class="math-inline">-70</span> to <span class="math-inline">0</span>; gain is applied after rendering to reach it, and a miss beyond <span class="math-inline">0.5</span> LU fails loudly without writing a file; leave it out and nothing is normalised.</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>: true-peak ceiling, must be <span class="math-inline">≤ 0</span>; when the ceiling wins, gain is reduced (missing the target is expected and reported honestly). With the ceiling alone, only the ceiling is enforced and loudness is never raised.</li><li><code>--mastering-clipper &lt;spec&gt;</code>: mastering clipper stage, comma-separated <code>driveDb</code> (0–24), <code>ceilingDb</code> (<span class="math-inline">-6</span>–0), <code>kneeDb</code> (0–6), <code>mix</code> (0–1), <code>oversample</code> (1/2/4/8); omitted keys take defaults (drive 6, ceiling <span class="math-inline">-1</span>, knee 3, mix 1, x4). Below <code>mix</code> 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; the report&#x27;s <code>reachableIntegratedLufs</code> gives the reachable ceiling for the current parameters. This switch must be given together with <code>--loudness-target</code> (the clipper stage sits before the loudness gain).</li></ul>
+<h3>Batch export: several outputs in one invocation</h3>
+<p>The batch path accepts several action switches in one invocation (for example <code>--export-wav</code> together with <code>--export-midi</code>): the process runs every request in order, prints one report line per output and exits without starting the interface. Colliding destinations are rejected during argument validation, so a later output never overwrites an earlier one — <code>--export-wav</code> sharing a destination with another output, or <code>--export-midi</code> sharing a path with <code>--save-as</code>, is a usage error. In a batch the order &quot;MIDI first, save the project after&quot; is fixed, which is exactly why those two must never point at the same path.</p>
+<p>Each output in a batch writes to its own destination; nothing is written &quot;on the side&quot;, and every report line states what was actually written. Anything not written is reported explicitly rather than silently skipped.</p>
+<h3>While exporting: elapsed seconds and cancel</h3>
+<p>When a WAV export starts, one line appears: “Exporting WAV… · target path”. While rendering, a ticker refreshes it every 2 seconds to “Exporting WAV… (N s elapsed) · target path”, so you can see the export is still moving. Note: the export also shows percentage progress (processed frames ÷ total frames, 0–100</p>
+<p>While a WAV export is running, pressing Esc or closing the dialog does not close the window directly — a confirmation layer appears with two choices: “Cancel Export and Close” and “Continue in Background and Close Settings”. Choosing “Cancel Export and Close” shows “正在取消 WAV 导出…” (“Cancelling the WAV export…”); cancelling only sets a flag, the worker stops at the next checkpoint, the temporary file is deleted, and no finished WAV is left behind. If the export has already finished, the message is “WAV 导出已经结束，没有可取消的任务” (“The WAV export has already ended; there is nothing to cancel”). Note: these two cancel prompts are currently shown in Chinese regardless of the interface language.</p>
+<p>Clicking export again while a WAV export is in progress is loudly refused: “A WAV export is already in progress. Wait for it to finish before exporting again.” Wait for this one to finish first.</p>
 <h2>Stem Export</h2>
 <h3>When to use stems</h3>
-<p>File <span class="math-inline">→</span> Export Stems... renders each source-node track into its own WAV, for mixing
-in another program or for mastering. The master bus produces no file but is named in
-the skipped list — that is not a dropped track.</p>
+<p>File <span class="math-inline">→</span> Export Stems... renders every track that can produce signal—source-node tracks plus content-bearing bus/group tracks (AuxReturn buses are excluded by default and appear only in the skip list; pass includeBuses: true to export them) that reach the master bus—into its own WAV, for mixing
+in another program or for mastering. <strong>A bus stem is also written for every bus/group
+track that has feeds and can reach the master bus</strong>; its content is that track&#x27;s actual
+contribution on the master bus (the summed feeds through its own path), not the raw input.
+The master bus, empty tracks and non-source nodes produce no file but are named one by one
+in the skipped list (<code>skippedTracks</code>) — that is not a dropped track.</p>
+<p>Each stem renders that source track&#x27;s actual contribution to the master bus (including the track&#x27;s effect chain); this version offers no dry/wet switch, and the MCP <code>dryRun</code> is a read-only simulation preview, unrelated to dry signal.</p>
 <p>Export runs on a background thread so the interface stays responsive; when it finishes
 the status message reports how many stems were written, how many skipped and where.
 Each stem is a 32-bit Float WAV at the project&#x27;s sample rate, with a numbered filename
 prefix; a <code>stems-manifest.json</code> index in the output directory records each
 file&#x27;s track identity, name, byte count and hash.</p>
 <figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[Figure in PDF]</div><figcaption>The stem-export completion message showing written count, skipped count and output directory</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>File names: exact naming rules</h3>
+<p>Stem files are named <code>&lt;index&gt;.&lt;track-name&gt;.wav</code> — for example,
+<code>0001.Drums.wav</code>. The rules are fixed, so the same project always
+produces the same names:</p>
+<ul><li><strong>Index</strong>: the project&#x27;s non-master track order (<code>globalTrackOrder</code>),
+ starting at 0001. The index is at least 4 digits wide and widens with the
+ track count (a project with 10,000 tracks or more uses 5 digits).</li><li><strong>Gaps are normal</strong>: tracks filtered out by <code>trackIds</code> or skipped
+ do not renumber the rest, so file numbers can be non-consecutive
+ (<code>0001</code>, <code>0003</code>, …). The receipt and the manifest report
+ the missing numbers as <code>stemIndexGaps</code>; a gap is not a missing file.</li><li><strong>Cleaning</strong>: track names keep Unicode letters and digits plus
+ <code>.</code>, <code>_</code> and <code>-</code>; every other character becomes
+ <code>_</code> one by one. Leading and trailing <code>.</code> and <code>_</code>
+ are stripped, an empty result falls back to <code>track</code>, and the whole
+ file name is capped at 255 bytes (cut at a character boundary).</li><li><strong>The file name is not a stable ID</strong>: the same track keeps the same
+ name only as long as its position in the project does not change. Scripts
+ that match stems to tracks should use the manifest&#x27;s <code>trackId</code>,
+ not the file name.</li></ul>
+<h3>Output directory: where the files land</h3>
+<p>All stems and the manifest are written flat into one output directory, with no
+subdirectories. The directory is created when writing starts if it does not exist
+yet; planning and <code>dryRun</code> never create it. If the path already exists but
+is a file, the export is rejected loudly instead of writing into it. If any target
+file already exists, the whole batch is rejected — nothing is renamed or
+overwritten, and no partial batch is left behind. On Windows, the full output path
+is pre-checked against the classic <code>MAX_PATH</code> limit (259 UTF-16 units) before
+any rendering starts, so a long output directory fails fast instead of failing on
+the <span class="math-inline">k</span>-th file.</p>
+<h3>What is in a stem: effects scope</h3>
+<p>There is no dry/wet switch for stems: every stem is rendered by cloning the
+project, leaving only the target track audible, and reusing the master renderer.
+That means a stem contains the track&#x27;s own device chain (its inserts are in the
+file), but the master-bus inserts are not — a stem is not the mastered mix, and it
+is not a dry signal either. Do not confuse this with <code>dryRun</code>: that is only
+a preview run that renders in memory and writes nothing to disk.</p>
+<p>One exception is reported per track in the receipt as <code>stripWarning</code>: the
+channel-strip rule only recognises the first device on each track that carries a
+channel-strip name, so the channel-strip parameters of other devices on the same
+track have no offline path and are ignored. The warning names the affected device
+and its ignored parameters; merge the parameters into the track&#x27;s first device, or
+reorder the devices, and re-export.</p>
+<h3>GUI output directory: picker and fixed fallback</h3>
+<p>In the GUI, File <span class="math-inline">→</span> Export Stems... first asks for a folder: a folder picker
+opens at the fixed default directory below, and you may pick another folder.
+Cancelling the picker cancels the export silently — nothing is written and no
+error is reported. Stems have no format, bit-depth or sample-rate options dialog
+(unlike the full-mix WAV export); the only parameters live on the CLI/MCP path
+(<code>--export-stems</code>, <code>--stems-track-ids</code>, <code>trackIds</code>,
+<code>dryRun</code>).</p>
+<p>When no folder picker is available (headless builds and MCP-driven runs), the
+export falls back to a fixed directory:</p>
+<ul><li>Windows with a <code>USERPROFILE</code> set:
+ <code>%USERPROFILE%\textbackslash Documents\textbackslash Yeban\textbackslash stems</code>.</li><li>Everywhere else, including macOS and Linux: the system temporary directory&#x27;s
+ <code>yeban-stems</code> folder. Files there can be removed by system cleanup, so
+ move stems you want to keep.</li></ul>
 <h3>Check the receipt, not just &quot;complete&quot;</h3>
-<p>The stem receipt starts with a <code>exported-stems:</code> summary line, followed by one
-line per stem and per skipped track. Beyond the track-level &quot;skipped&quot; count, look at
+<p>The stem receipt is a set of structured fields (outcome/dir/stems/skipped/bytes/manifest and audio-clip counts…), and the human line reads “Stem export complete · N stems (M skipped) → output directory”; the <code>exported-stems:</code> prefix appears only in the command-line receipt, not in the GUI receipt. Beyond the track-level &quot;skipped&quot; count, look at
 the <strong>audio-clip</strong> dimension: rendered/skipped clip counts. If every audio clip in
 a stem was skipped, the message should downgrade to a warning rather than still saying
 merely “stems complete”. When you see “complete”, cross-checking the clip counts
-in the receipt is a good habit.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick route</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Set options</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Render in background</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Verify via receipt</span></div><figcaption>Export flow: route <span class="math-inline">→</span> options <span class="math-inline">→</span> render <span class="math-inline">→</span> write <span class="math-inline">→</span> verify</figcaption></figure>
+in the receipt is a good habit. Each <code>stem:</code> line in the receipt also carries <code>path=</code>, <code>fileName=</code> and <code>bytes=</code>, so you can check the files on disk without opening the manifest; the manifest additionally holds each stem&#x27;s <code>sha256</code> and the total <code>bytesTotal</code> — the two records complement each other.</p>
+<p>The persistent GUI receipt is <strong>one</strong> structured line <code>module:action=export-stems:outcome=ok:...</code> carrying <code>dir</code>, <code>stems</code>, <code>skipped</code>, <code>bytes</code>, <code>renders</code>, <code>manifest</code>, <code>audio_clips_rendered</code>/<code>audio_clips_skipped</code> and <code>stem_index_rule</code> (optionally <code>skipped_master</code>, <code>stem_index_gaps</code>, <code>missing</code>). It names no track individually: the per-track <code>skippedTracks</code> list exists only in MCP/CLI receipts, the GUI reports counts only.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick route</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Render in background</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Verify via receipt</span></div><figcaption>Export flow: route <span class="math-inline">→</span> render <span class="math-inline">→</span> write <span class="math-inline">→</span> verify</figcaption></figure>
 <p>The CLI can export stems too: <code>yeban-app --open X.yeban --export-stems stems/</code>;
-no window, no MCP session, and the same receipt convention as the GUI.</p>
+no window and no MCP session. Its receipt is the <code>exported-stems:</code> line plus one <code>stem:</code> and one <code>stem-skipped:</code> line per track (CLI/MCP only; the GUI uses the structured <code>module:action=export-stems</code>... line).</p>
+<h3>While exporting: progress and cancel</h3>
+<p>When a stem export starts, one line appears first: “Exporting stems…”; as each stem finishes, the line refreshes to “Exporting stems done/total · track name”, so you always see how many are done and which track just finished.</p>
+<p>While a stem export is running, the export button in the transport bar turns into STOP (“Cancel stem export”). Clicking it cancels: “Cancelling stem export… (finished stems will be kept)” appears. Cancelling only takes effect at the next checkpoint; stems already written in full are kept, the manifest records <code>cancelled:true</code> and the missing-track list <code>missingTracks</code>, and the final line reads “Stem export cancelled · N completed, M missing · output directory”. If no export is running, pressing stop reports “The stem export has already ended; there is nothing to cancel.”</p>
+<p>Triggering another export while one is in progress is loudly refused: “A stem export is already in progress. Wait for it to finish or cancel it first.”</p>
+<p>Cancelling is available only in the GUI; the command line and MCP take the no-cancel path, with unchanged behaviour.</p>
 <h2>MIDI, Logic and ALS: exchanging with other DAWs</h2>
 <h3>MIDI: standard SMF in and out</h3>
 <p>File <span class="math-inline">→</span> Export MIDI File... writes the current project as a Standard MIDI File
-(SMF 1): a conductor track carries tempo and time signature at tick 0, every track
-with MIDI gets one MTrk, channels start at 0 in export order, and the PPQ matches
-the project (960). Constructs beyond notes are not guaranteed to fit into SMF; keep
-using the <code>.yeban</code> container when you need the whole project.</p>
+(SMF 1): a conductor track carries the tempo and time-signature baseline at
+tick 0 and also writes the project&#x27;s <code>tempo_map</code> and
+<code>time_signature_map</code> change points at tick <span class="math-inline">&gt;</span> 0. Each audible track that
+actually contains exportable MIDI content (notes or CC) gets one MTrk; inaudible tracks are omitted entirely
+but keep their channel slot. Explicit note channels are preserved per note; only
+notes without a channel fall back to the track slot, and drum tracks are forced
+to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
+guaranteed to fit into SMF; keep using the <code>.yeban</code> container when you
+need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track&#x27;s largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project&#x27;s key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.</p>
 <p>This GUI entry has no file picker and follows the module-path convention: a saved
 project writes into its project directory; an unsaved project writes to
 <code>Yeban/</code> under the documents directory, with the file name
@@ -67,13 +166,30 @@ project writes into its project directory; an unsaved project writes to
 <code>YEBAN_UI_EXPORT_MIDI_PATH</code>. For an arbitrary path use the CLI
 <code>--export-midi &lt;path&gt;</code>; without <code>--open</code> the CLI exports the demo
 project.</p>
-<p>On import, File <span class="math-inline">→</span> Import MIDI File... reads the same module path (default
-<code>ui-import.mid</code>, overridable with
-<code>YEBAN_UI_IMPORT_MIDI_PATH</code>) and puts every note into <strong>one</strong>
-target clip: the selected MIDI clip first, otherwise the first non-master track
-and its first placement. It does not split by channel or by file track. Import is
-an undoable edit and the UI shows a loss summary. To name the source file
-directly, use
+<p>On import, File <span class="math-inline">→</span> Import MIDI File... first opens a native file picker
+(<code>.mid</code>/<code>.midi</code>); cancelling writes nothing. The module path
+(default <code>ui-import.mid</code>, overridable with
+<code>YEBAN_UI_IMPORT_MIDI_PATH</code>) is only the headless/test (NoPicker)
+fallback. The target clip is the selected MIDI clip first, otherwise the first
+<strong>MIDI placement</strong> of the first non-master track that has one (audio
+placements are skipped). A target track with no placement at all first gets an
+empty MIDI clip and placement sized for the imported span; only a project with
+no non-master track at all (a truly empty project) gets a new MIDI track, clip
+and route. When every non-master track has placements but none is MIDI, the
+import refuses loudly instead of quietly adding a track. <strong>By default the
+file is split by MTrk</strong>: from the second track with notes onward, each one gets a
+new track, MIDI clip, placement and a route to master. MIDI channels are not
+split; different channels inside one MTrk still land in the same clip and the
+channel value is kept per note. The GUI and CLI both use this default and offer
+no switch to turn it off; only MCP&#x27;s <code>yeban_import_midi</code> can set
+<code>splitTracks=false</code> to merge every note into the target clip. Import is
+an undoable edit and the UI shows a loss summary.
+Note that importing a file with tempo information adopts the file BPM and
+<code>tempo_map</code> even into a non-empty project: tick 0 writes <code>bpm</code>,
+ticks <span class="math-inline">&gt;</span> 0 write change points, and old tempo points absent from the file are
+removed. Existing notes keep their absolute ticks, but their audible timing
+follows the new tempo. Time signature is different and is adopted only into an
+empty project. To name the source file directly, use
 <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>.</p>
 <h3>Experimental Logic and ALS export</h3>
 <p>Both routes exist only in the CLI and behind non-default features. A default build
@@ -98,14 +214,12 @@ experimental export as a stable format.</p>
 <h2>Project Packaging and Archiving</h2>
 <p>The <code>.yeban</code> file is itself the package: tracks, clips, notes, device chains and
 the materials they use all live in one container, and saving is atomic (Chapter 2).
-So &quot;sharing a project&quot; usually means handing over that file with the assets it
-references; the asset pool is addressed by content hash, so opening it elsewhere does
-not turn it silent.</p>
+So &quot;sharing a project&quot; means sending that single <code>.yeban</code> file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Saving refuses to write when a referenced asset is missing and lists the missing hashes.</p>
 <p>Diagnostics <span class="math-inline">→</span> Export Project Diagnostic Bundle produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.</p>
 <h2>Decision comparison: full-mix WAV, stems and project archive</h2>
 <p>One work has three exits: something to listen to, something to revise, and something that restores the session. Ask what the recipient will do next, then choose the exit.</p>
-<table><caption>Full mix, stems and project archive</caption><thead><tr><th><strong>Approach</strong></th><th><strong>Upside</strong></th><th><strong>Cost / limit</strong></th><th><strong>Industry preference and basis</strong></th><th><strong>Yeban entry</strong></th></tr></thead><tbody><tr><td>Full-mix WAV</td><td>One file to listen to and send; most direct for delivery and reference.</td><td>No per-track revision; a mixer/mastering engineer must start over.</td><td>Common for final delivery and reference; basis is the WAV mixdown’s delivery role.</td><td>File → Export Audio (WAV); verify frames, true peak and output path.</td></tr><tr><td>Stems</td><td>One file per source-node track; mixers, mastering and collaborators can revise.</td><td>Many files and large size; verify the manifest and skipped counts.</td><td>Common for mixing/mastering handoff; basis is the stems workflow.</td><td>File → Export Stems; read the receipt and stems-manifest.json.</td></tr><tr><td>Project archive</td><td>Keeps the session, routing and device state; revisable and auditable.</td><td>Largest and version-sensitive; the recipient needs the same Yeban version.</td><td>Common for production archive and handoff; basis is the project archive’s recoverability.</td><td>File → Save/Archive Project; deliver with assets and a version note.</td></tr></tbody></table>
+<table><caption>Full mix, stems and project archive</caption><thead><tr><th><strong>Approach</strong></th><th><strong>Upside</strong></th><th><strong>Cost / limit</strong></th><th><strong>Industry preference and basis</strong></th><th><strong>Yeban entry</strong></th></tr></thead><tbody><tr><td>Full-mix WAV</td><td>One file to listen to and send; most direct for delivery and reference.</td><td>No per-track revision; a mixer/mastering engineer must start over.</td><td>Common for final delivery and reference; basis is the WAV mixdown’s delivery role.</td><td>File → Export Audio (WAV); verify frames, true peak and output path.</td></tr><tr><td>Stems</td><td>One file per signal-producing track (source-node tracks + content-bearing bus/group tracks (AuxReturn skipped by default); master bus, empty and no-path tracks are skipped); mixers, mastering and collaborators can revise.</td><td>Many files and large size; verify the manifest and skipped counts.</td><td>Common for mixing/mastering handoff; basis is the stems workflow.</td><td>File → Export Stems; read the receipt and stems-manifest.json.</td></tr><tr><td>Project archive</td><td>Keeps the session, routing and device state; revisable and auditable.</td><td>Largest and version-sensitive; the recipient needs the same Yeban version.</td><td>Common for production archive and handoff; basis is the project archive’s recoverability.</td><td>File → Save/Archive Project; deliver with assets and a version note.</td></tr></tbody></table>
 <p><strong>Takeaway:</strong> WAV for listening/release, stems for mixing/mastering, project archive for revision/archive; do not send one WAV and ask someone to “fix one track”.</p>
 <h2>Decision comparison: audio only, project plus audio, or add a manifest</h2>
 <p>Delivery is not just sending files; it decides whether the recipient can reproduce the work. Audio only is lightest, project plus audio is revisable, and a manifest makes it auditable.</p>
@@ -113,10 +227,10 @@ not artwork audio; attach it when asking someone to look at a broken project.</p
 <p><strong>Takeaway:</strong> audio only for client listening, project plus audio for production handoff, add a manifest and version note for long-term archive.</p>
 <h2>Decision comparison: MIDI, Logic and ALS</h2>
 <p>Cross-DAW delivery first decides whether to send notes or a session. MIDI is universal but loses audio and devices; Logic/ALS keep the session but lock the recipient into that DAW and version.</p>
-<table><caption>MIDI, Logic and ALS</caption><thead><tr><th><strong>Approach</strong></th><th><strong>Upside</strong></th><th><strong>Cost / limit</strong></th><th><strong>Industry preference and basis</strong></th><th><strong>Yeban entry</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>Universal, editable notes and drums; almost any DAW accepts it.</td><td>Carries no audio, plug-ins or device state; performance detail is lost.</td><td>Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role.</td><td>File → Export MIDI; verify track mapping and drum notes.</td></tr><tr><td>Logic project</td><td>Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem.</td><td>Proprietary and experimental; the recipient needs Logic and version differences must be checked.</td><td>Common for handoff between Logic users; basis is native-project collaboration.</td><td>CLI experimental –export-logic; GUI entry depends on this build, and unavailable builds must say so loudly.</td></tr><tr><td>ALS</td><td>Keeps Ableton Live session and devices; convenient for electronic collaboration.</td><td>Proprietary and experimental; strong version and plug-in dependencies.</td><td>Common for handoff between Ableton users; basis is native Live project collaboration.</td><td>CLI experimental –export-als; GUI entry depends on this build, and unavailable builds must say so loudly.</td></tr></tbody></table>
+<table><caption>MIDI, Logic and ALS</caption><thead><tr><th><strong>Approach</strong></th><th><strong>Upside</strong></th><th><strong>Cost / limit</strong></th><th><strong>Industry preference and basis</strong></th><th><strong>Yeban entry</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>Universal, editable notes and drums; almost any DAW accepts it.</td><td>Carries no audio, plug-ins or device state; phonemes, probability / ratchet and loop_config are not exported.</td><td>Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role.</td><td>File → Export MIDI; verify track mapping and drum notes.</td></tr><tr><td>Logic project</td><td>Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem.</td><td>Proprietary and experimental; the recipient needs Logic and version differences must be checked.</td><td>Common for handoff between Logic users; basis is native-project collaboration.</td><td>CLI experimental –export-logic; GUI entry depends on this build, and unavailable builds must say so loudly.</td></tr><tr><td>ALS</td><td>Keeps Ableton Live session and devices; convenient for electronic collaboration.</td><td>Proprietary and experimental; strong version and plug-in dependencies.</td><td>Common for handoff between Ableton users; basis is native Live project collaboration.</td><td>CLI experimental –export-als; GUI entry depends on this build, and unavailable builds must say so loudly.</td></tr></tbody></table>
 <p><strong>Takeaway:</strong> MIDI when only notes and drums matter, Logic/ALS when arranging and devices must survive. Both are experimental: confirm the recipient’s DAW and version first.</p>
 <h2>Help Topic Mapping</h2>
-<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Full mix / dialog options</td><td><code>export-wav-dialog</code></td></tr><tr><td>Read the WAV receipt</td><td><code>export-wav-receipt</code></td></tr><tr><td>When to use stems</td><td><code>export-stems-purpose</code></td></tr><tr><td>Check the receipt, not just “complete”</td><td><code>export-stems-receipt</code></td></tr><tr><td>Project packaging and archiving</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI: standard SMF in and out</td><td><code>export-midi-import</code></td></tr><tr><td>Experimental Logic and ALS export</td><td><code>export-logic-als</code></td></tr></tbody></table>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (outside the app)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Full mix / dialog options</td><td><code>export-wav-dialog</code></td></tr><tr><td>Read the WAV receipt</td><td><code>export-wav-receipt</code></td></tr><tr><td>When to use stems</td><td><code>export-stems-purpose</code></td></tr><tr><td>Check the receipt, not just “complete”</td><td><code>export-stems-receipt</code></td></tr><tr><td>Project packaging and archiving</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI: standard SMF in and out</td><td><code>export-midi-import</code></td></tr><tr><td>Experimental Logic and ALS export</td><td><code>export-logic-als</code></td></tr></tbody></table>
 <p><strong>What you will be able to do</strong> Pick the right export route, set dialog options, verify output with the receipt (including clip counts), and know that a diagnostic bundle is not the piece.</p>
 <aside class="note"><p>Export a full-mix WAV with the limiter on and read the frame count and true peak in the receipt; then export stems, check file names and byte counts against <code>stems-manifest.json</code>, and find the rendered/skipped audio-clip counts in the receipt; finally export stems for the same project from the CLI and compare the audio samples from both routes.</p></aside>
 <h2>Further Reading</h2>
@@ -125,5 +239,5 @@ not artwork audio; attach it when asking someone to look at a broken project.</p
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="en";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="en";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

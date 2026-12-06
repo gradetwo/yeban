@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instruments et pistes — Instruments et synthétiseurs de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Instruments et synthétiseurs de Yeban</div><ol class="manual-sidebar-list"><li class="is-current"><a href="01-overview.html" aria-current="page">Instruments et pistes</a></li><li><a href="02-synth-basics.html">Bases du synthétiseur</a></li><li><a href="03-factory-voices.html">Voix de synthèse intégrées</a></li><li><a href="04-sampling-sfz.html">Échantillonnage et SFZ</a></li><li><a href="05-physical-modeling.html">Instruments de modélisation physique</a></li><li><a href="06-drum-machine.html">Boîte à rythmes</a></li><li><a href="07-plugin-instruments.html">Instruments plugins</a></li><li><a href="08-sound-design-exercises.html">Exercices de conception sonore</a></li><li><a href="09-iconic-instruments.html">Un guide d&amp;#x27;oreille illustré pour instruments iconiques</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments et synthétiseurs de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Instruments et pistes</h1>
+<blockquote class="classquote"><p>工欲善其事，必先利其器。</p><cite>《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)</cite><p class="gloss">Traduction : Pour bien faire un travail, aiguisez d&#x27;abord vos outils. Remarque : découvrez comment les pistes, instruments et sources sonores se connectent avant d&#x27;atteindre un autre préréglage.</p></blockquote>
+<p>Ce chapitre explique comment les pistes, les instruments et les sources sonores se rapportent à Yeban,
+et comment les presets de synthétiseur d&#x27;usine sont nommés et chargés. Il décrit seulement
+comportement qui existe dans le code en direct et peut être observé dans l&#x27;application ou
+dans les données du projet.</p>
+<h2>Trois chemins de signal</h2>
+<p>Les pistes Yeban se divisent en trois groupes par source sonore. Une piste de synthétiseur MIDI
+produit du son à travers un instrument. Une piste audio lit des clips audio et a
+pas d&#x27;instrument. Les voies auxiliaires et principales ne transportent que des summings, des effets et des
+les faders; ils n&#x27;hébergent pas les instruments. Après l&#x27;instrument, signal d&#x27;une piste
+passe ses effets d&#x27;insertion, de fader et de poêle avant qu&#x27;il n&#x27;atteigne un bus.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI synth track</span><span class="diagram-chip">Instrument<br>synth / SFZ / drums</span><span class="diagram-chip">Insert effects<br>EQ / Reverb / Compressor</span><span class="diagram-chip">Aux bus / Master</span><span class="diagram-chip">Audio track</span><span class="diagram-chip">Audio clip</span></div></figure>
+<p>Une piste a au plus une source de son. Si une piste contient une boîte à rythmes,
+SFZ, et configuration en polysynth en même temps, les expéditions du moteur dans le
+ordre « drums d&#x27;abord, puis SFZ, puis poly synth » ; les sources supprimées ne
+Sonne ensemble. C&#x27;est un verdict moteur, pas un interrupteur dans l&#x27;interface.</p>
+<h2>Pistes et instruments</h2>
+<p>Quand une piste de synthétiseur MIDI est créée, l&#x27;application installe la valeur par défaut
+Yeban PolySynth et s&#x27;assure que la voie a une route vers le bus principal.
+Les voies audio, auxiliaires et master bus ne reçoivent jamais d&#x27;instrument.</p>
+<p>Il y a deux points d&#x27;entrée pour modifier un instrument :</p>
+<ul><li>Le bas device rack (F9) : inspecter le périphérique de la piste actuelle
+et remplacer ou ajouter des instruments et des effets.</li><li>La gauche sound library: préréglages de synthétiseur d&#x27;usine et
+SFZ bibliothèques d&#x27;instruments; le préréglage sélectionné devient le morceau courant
+de l&#x27;énergie.</li></ul>
+<p>Modifier un preset écrit que les paramètres de périphérique de preset vers la piste
+Appareil de mesure. Les notes et clips existants ne sont pas perdus lorsque le timbre change.
+Si une piste n&#x27;a pas d&#x27;instrument utilisable, l&#x27;application installe le synth par défaut
+avant la lecture ou l&#x27;édition.</p>
+<figure class="manual-fig"><img src="figures/instrument-picker.png" alt="Instrument entrée et ligne prédéfinie dans le rack de l&amp;#x27;appareil" loading="lazy"><figcaption>Instrument entrée et ligne prédéfinie dans le rack de l&#x27;appareil</figcaption></figure>
+<h2>Six préréglages de synthétiseur d&#x27;usine</h2>
+<p>Les préréglages de synthétiseur en usine utilisent le préfixe <code>synth:</code>. L&#x27;interface donne
+le même nom d&#x27;affichage différent prédéfini dans différents panneaux : la bibliothèque de gauche
+utilise une description de timbre, tandis que le rack et l&#x27;arrangement de l&#x27;appareil utilisent
+«type d&#x27;instrument + timbre». Le nom du moteur dans le tableau ci-dessous est le canonique
+nom utilisé dans les données du projet et du côté moteur; l&#x27;utiliser lors de l&#x27;écriture des scripts,
+debugger un projet, ou comparer les exportations.</p>
+<table><caption>IDs, interface labels, and engine names of the six factory synth presets</caption><thead><tr><th>Preset ID</th><th>Left library label</th><th>Rack/arrangement label</th><th>Engine name</th></tr></thead><tbody><tr><td><code>synth:hollow</code></td><td>Hollow Pad</td><td>Hollow Lead</td><td>Hollow Lead</td></tr><tr><td><code>synth:organ</code></td><td>Warm Organ</td><td>Warm Organ</td><td>Warm Organ</td></tr><tr><td><code>synth:vocal</code></td><td>Vocal Lead</td><td>Choir Pad</td><td>Choir Pad</td></tr><tr><td><code>synth:metallic</code></td><td>Metallic Pluck</td><td>FM Bell</td><td>FM Bell</td></tr><tr><td><code>synth:glass</code></td><td>Glass Bell</td><td>Glass Pluck</td><td>Glass Pluck</td></tr><tr><td><code>synth:bass</code></td><td>Neuro Bass</td><td>Sub Bass</td><td>Sub Bass</td></tr></tbody></table>
+<p>Différentes étiquettes dans différents panels sont des formulations historiques de l&#x27;assurance-chômage, pas différentes
+Des timbres. Pour déterminer quel préréglage une piste utilise réellement, inspecter l&#x27;appareil
+les paramètres ou l&#x27;ID prédéfini dans les données du projet, pas l&#x27;étiquette d&#x27;un seul panneau.</p>
+<h2>Enregistrer et charger les préréglages</h2>
+<p>L&#x27;entrée “Native Preset Library” dans le menu Fichier liste les noms d&#x27;usine
+presets et presets de bibliothèque utilisateur. Il peut appliquer un préréglage sur la piste actuelle et
+Enregistrer la piste actuelle comme un préréglage. Les préréglages ont deux champs d&#x27;application:</p>
+<ul><li>Instrument preset (instrument): stocke l&#x27;identité de l&#x27;instrument et
+paramètres de l&#x27;instrument; l&#x27;appliquer à une autre piste remplace l&#x27;instrument.</li><li>Track snapshot (track): stocke la chaîne de périphériques, envoie, fader,
+pan, mute/solo et macros; il n&#x27;exige pas d&#x27;instrument portable.</li></ul>
+<p>Le bouton d&#x27;interface “Enregistrer la piste actuelle comme préréglé” utilise le préréglage de l&#x27;instrument
+chemin. Elle exige que la voie actuelle soit liée à une SFZ enregistrée en usine
+de l&#x27;énergie. Les pistes de synthés et les pistes audio intégrées n&#x27;ont pas d&#x27;instrument portable
+l&#x27;identité et sont rejetés avec la raison indiquée dans le panneau préréglé. Pour garder une
+l&#x27;ensemble de la configuration de la piste de synth intégrée comme modèle, utilisez un instantané de piste
+(<code>scope: &quot;track&quot;</code> dans les données du projet) ou “Enregistrer comme modèle”, non pas un
+l&#x27;instrument est préréglé.</p>
+<p>Les six préréglages de synthés d&#x27;usine sont des combinaisons de paramètres de timbres intégrés,
+pas de préréglages d&#x27;instruments dans la bibliothèque utilisateur. Ils ne sont pas apparus dans le résultat de
+“Enregistrer la piste actuelle comme préréglage”, et ils ne dépendent pas des fichiers de bibliothèque utilisateur.</p>
+<h2>Comparaison décisionnelle : échantillonnage, synthèse et modélisation physique</h2>
+<p>Ce ne sont pas trois générations qui se remplacent, mais trois réponses à la question
+« d&#x27;où vient le son » : un enregistrement, un système de paramètres ou une règle de
+vibration. Décidez si vous avez besoin de réalisme, de liberté de conception ou
+d&#x27;expression continue.</p>
+<table><caption>Échantillonnage, synthèse et modélisation physique</caption><thead><tr><th><strong>Approche</strong></th><th><strong>Atout</strong></th><th><strong>Coût / limite</strong></th><th><strong>Préférence industrielle et fondement</strong></th><th><strong>Entrée dans Yeban</strong></th></tr></thead><tbody><tr><td>Instrument échantillonné</td><td>Conserve le timbre et les détails de jeu d&#x27;un instrument réel ; voie la plus directe vers un rendu réaliste.</td><td>Matériau figé et fichiers volumineux ; façonnage limité au-delà des zones et de la vélocité, et l&#x27;édition reste bornée par l&#x27;enregistrement.</td><td>Courant en pop, au cinéma et dans le jeu lorsqu&#x27;il faut un réalisme acoustique ; fondement : la domination de l&#x27;échantillonnage pour un timbre réaliste.</td><td>Piste audio ou instrument SFZ ; chargement par zone, note de base et couche de vélocité.</td></tr><tr><td>Synthétiseur</td><td>Le timbre se conçoit de zéro et s&#x27;automatise ; empreinte légère et variations étendues.</td><td>Pas naturellement réaliste ; exige un jugement de conception sonore et devient vite un empilement de préréglages.</td><td>Courant en électronique, en pop et en création sonore originale ; fondement : le synthétiseur comme principal outil de conception.</td><td>Poly synthé intégré et préréglages d&#x27;usine ; réglage dans le rack d&#x27;appareils et les pages de paramètres.</td></tr><tr><td>Modélisation physique</td><td>La hauteur, l&#x27;articulation et la résonance varient continûment ; expressive et compacte.</td><td>Difficile à concevoir et moins immédiatement réaliste ; peu de timbres de référence.</td><td>Courant dans les instruments virtuels spécialisés et les sons de niche ; fondement : le rôle de la modélisation physique dans les instruments expressifs.</td><td>Ce volume explique l&#x27;écoute et la logique des paramètres ; aucun moteur de modélisation intégré n&#x27;est revendiqué.</td></tr></tbody></table>
+<p><strong>À retenir :</strong> l&#x27;échantillonnage pour le réalisme, la synthèse pour une
+conception originale, la modélisation pour l&#x27;expression continue ; les projets réels les
+mélangent au lieu de demander à une seule voie de tout faire.</p>
+<h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
+<table><caption>Help-topic mapping for Chapter 1</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>Three signal paths</td><td><code>instrument-signal-flow</code></td></tr><tr><td>Tracks and instruments</td><td><code>track-instrument-routing</code></td></tr><tr><td>Six factory synthesizer presets</td><td><code>factory-synth-presets</code></td></tr><tr><td>Saving and loading presets</td><td><code>preset-save-load</code></td></tr></tbody></table>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Techniques Sound On Sound: remplissez les détails techniques derrière la programmation de synthèse, d&#x27;échantillonnage et de tambour que ce chapitre introduit seulement.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha instrument guide: travailler en arrière de la construction acoustique et de la production sonore aux couches de la source de la piste–instrument.</li></ul>
+<nav class="manual-pager"><span></span><a href="02-synth-basics.html">Bases du synthétiseur →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="01-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>轨道与片段</h1>
 <blockquote class="classquote"><p>壹引其纲，万目皆张。</p><cite>《吕氏春秋·用民》</cite><p class="gloss">按功能给轨道和片段命名；主分组一清，每一次编辑都有了位置。</p></blockquote>
 <p>编曲区是夜半的主工作区：一条轨道一行，片段摆在右边的时间轴上。这一章讲怎么
@@ -22,28 +23,72 @@
 <h2>轨道类型与轨道头</h2>
 <h3>三种轨道</h3>
 <p>「轨道」菜单提供三类新建入口：</p>
-<ul><li><strong>新建 MIDI 合成器轨（Cmd/Ctrl+N）</strong>：用内置合成器或插件乐器发声，里面放 MIDI 片段。</li><li><strong>新建音频轨</strong>：放录音或导入的音频片段。</li><li><strong>新建辅助总线轨</strong>：接收其他轨的发送，用于汇总与分组处理。</li></ul>
+<ul><li><strong>新建 MIDI 合成器轨（Cmd/Ctrl+Shift+N）</strong>：用内置合成器或插件乐器发声，里面放 MIDI 片段。</li><li><strong>新建音频轨</strong>：放录音或导入的音频片段。</li><li><strong>新建辅助总线轨</strong>：接收其他轨的发送，用于汇总与分组处理。</li></ul>
 <p>「删除当前选中轨道」从菜单移除选中的轨。</p>
 <h3>轨道头</h3>
 <p>每条轨左边是轨道头：名称、静音 / 独奏开关、音量，以及最前面的「轨道菜单」
-按钮（汇集本轨的操作）。静音让该轨不出声，独奏则只听这一轨；两者都可以在
-混音控制台里同样操作（见第 7 章）。</p>
-<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="轨道头特写，标出轨道菜单按钮、名称、静音/独奏与音量" loading="lazy"><figcaption>轨道头特写，标出轨道菜单按钮、名称、静音/独奏与音量</figcaption></figure>
+按钮（汇集本轨的操作）。静音让该轨不出声。独奏不等于“只听这一轨”：只要有任一轨独奏，所有既未独奏、也未开启“独奏安全”（轨道头的 SS 开关）的轨道都会静音。SS 可切换本轨的独奏安全——别的轨独奏时本轨继续发声；MIDI 导入也可能自动为本轨打开它，届时点一下 SS 即可关闭。多轨可同时独奏且全部出声，静音优先于独奏。静音与独奏都能在混音控制台里同样操作（见第 7 章）。</p>
+<p>录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，未准备时空白，点一下变红并显示 <code>R</code>，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 <code>R</code> 是走带栏的录音键（起录/停录），不是这个按钮。</p>
+<p>声像不在编曲轨道头里：同一轨的声像读数与拖动面在混音台通道条（第 7 章）。通道条的名称下方常显 <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> 一类读数，<code>C</code> 是居中，<code>L</code>/<code>R</code> 是左/右，数字是偏离中心的百分比（0–100，由工程的千分位声像值换算）。在这行读数上按住并左右拖动即可改声像，约 36 像素走完整量程，到端点会夹住；松手才作为一次可撤销的编辑提交，双击读数回到 <code>C</code>。读数同时是无障碍滑块，可直接设 -100 到 100。</p>
+<p>轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。</p>
+<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量" loading="lazy"><figcaption>轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量</figcaption></figure>
+<h3>轨道高度</h3>
+<p>每条轨道的行高可以单独调：先给某条轨设一个基准高度（每轨覆盖），再叠加一个全局百分比，最后夹紧到 44–320 像素。公式是 <code>clamp(基准 × 百分比 / 100, 44, 320)</code>：覆盖在前、百分比乘在后、夹紧在最后，三者只在这一个公式里算一次。</p>
+<p>每轨覆盖按轨道的身份（EntityId）寻址，不是按轨道在列表里的下标：增删轨道不会让高度静默错配到别的轨道上。没有覆盖的轨用默认基准 56 像素，全局百分比默认 100%。</p>
+<p>退化值 0 不是一个高度：设 0 会被视图侧拒绝（相当于删掉该轨的覆盖），行高永远不会算出 0。</p>
+<p>轨道高度是会话态：只存在当前进程里，重启应用后每轨覆盖与全局乘子全部丢失，回到默认值（基准 56 像素、百分比 100%）；它不进工程文件，保存工程也不会带走。</p>
+<h3>轨道颜色</h3>
+<p>轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲视图轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。</p>
+<p>颜色取自工程的轨道色字段（可为空）。合法写法是可选的 <code>#</code> 加 3 位或 6 位十六进制数字，大小写不限，3 位按 CSS 规则展开成 6 位；界面显示时统一规范为 <code>#RRGGBB</code>。字段缺失、留空或写法非法（含空白、<code>#RRGGBBAA</code>、<code>rgb(...)</code> 等）时，回退到中性石板色 <code>#2C3A63</code>，不会猜测相近颜色。</p>
+<p>轨道色目前是只读投影：色标只用于显示，界面没有拾色器或改色入口，点击色标不会改色。</p>
+<p>轨道色标是轨道的身份色，不是录音或播放状态。它决定编曲区轨道头左缘的竖条（3.5px，选中时 5px），并派生出其它显示色：时间线片段的底色、文字与标记由轨道色按对比度派生；段落卡的整张背景用段落自己的颜色；会话视图里每个场景显示 12<span class="math-inline">×</span>12 的色块。选中轨道的颜色还会作为底部控制台的强调色。</p>
+<p>桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 <code>#2C3A63</code>（<code>Tokens.line-strong</code> 的 brand 分支）；默认 yeban 主题的 line-strong 是 <code>#3B3E42</code>/<code>#525963</code>，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 <code>#2C3A63</code>。</p>
+<p>改色用 MCP 的 <code>setTrackColor</code>（<code>null</code> 清除，清除后回退 <code>#2C3A63</code>），或直接编辑 <code>project.json</code> 中对应轨道的 <code>TrackV3.color</code>。</p>
+<h3>轨道分组与折叠</h3>
+<p>每条轨道都有一个显示父级（<code>folder_id</code>）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（<code>crates/yeban-model/src/project.rs:1988</code>）。</p>
+<p>显示父级存在轨道的 <code>folder_id</code> 字段里（<code>project.rs:2100</code>），<code>None</code> 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 <code>SetTrackFolder</code>（<code>crates/yeban-model/src/ops.rs:1462</code>）：它只写 <code>folder_id</code> 这一个字段，不碰任何音频语义字段（<code>ops.rs:5222</code>）。每条轨道至多一个父级，父子关系始终是一片森林。</p>
+<p>非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 <code>TrackNotFound</code>；父级就是自身时报 <code>FolderCycle</code>；沿父链上行回到自身（间接成环）时同样报 <code>FolderCycle</code>（<code>ops.rs:3129</code> 前置条件；<code>project.rs:3131</code> 悬空检查、<code>:3223</code> 判环）。</p>
+<p>当前版本还没有设置父级的界面入口：没有分组菜单、按钮或折叠箭头，MCP 工具面也没有对应的形态；入口与折叠箭头行为待 T-FIX-2005609 落地后补写。本节只写已经落地的模型行为。</p>
 <h2>片段的创建、移动、复制与分割</h2>
+<p>改色只能经 MCP：颜色由 <code>yeban_edit_notes</code> 的 <code>ops[]</code> 里 <code>kind</code> 为 <code>setTrackColor</code> 的形态写入（<code>crates/yeban-mcp/src/domain/notes.rs:4224</code>），<code>color</code> 必填，<code>null</code> 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。</p>
+<p>轨道类型只用文字徽标与色带表示：轨道头左侧是类型色块（MIDI 金、AUD 深金、AUX 强调色），旁边叠 <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> 徽标（<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>、<code>:883</code>），没有另配图标字形。</p>
+<p>场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（<code>section-{i}-color-swatch</code>，<code>arrangement_view.slint:559</code>），场景色标在 Session 视图的场景行（<code>scene-{i}-color-swatch</code>，<code>crates/yeban-app/ui/workspace/session_view.slint:267</code>），主控色标在混音台主控条（<code>mixer-master-color-swatch</code>，<code>crates/yeban-app/ui/console/mixer_console.slint:1217</code>）；写入同样只经 MCP（<code>setSection</code> / <code>setScene</code> 载荷的 <code>color</code> 字段，<code>notes.rs:3054</code>、<code>:3104</code>），界面不可改。</p>
 <h3>创建片段</h3>
 <p>在一条轨上建立片段后，它出现在时间轴上。片段的内容取决于轨道类型：MIDI 轨上
 是音符（到钢琴卷帘里写，见第 4 章）；音频轨上是音频素材。空 MIDI 片段的长度
 由工程拍号算出（默认 4 小节），拍号非法时应用会报出「拍号非法，无法计算片段
 长度」，不会悄悄造一个长度。</p>
+<h3>音频片段的波形显示与缩放</h3>
+<p>音频片段在编曲区里画的是真实峰值柱：每根柱子的高度是该时间段内采样绝对值的最大值（<span class="math-inline">|sample|</span>），中间那条横线是 0 dB 基线。资产尚未分析、资产不在会话池或解码失败时，片段里不画假波形，只留 0 dB 基线并标「波形待分析 · 示意」——它不是静音的意思；片段太窄（不到 88 px）时连这句标注也不显示，以免半截文字误导。</p>
+<p>波形柱数按片段的像素宽度取：约每 3 px 一根，夹在 8 到 200 根之间；横向缩放改变的是柱数与取样区间，不改变资产内容。单份资产只保留一份 1024 柱的包络，显示时再按需降采样；柱数封顶 200，放大后柱子变宽、不会继续细分，也没有 1:1 的细节级。</p>
 <h3>移动、拉伸与剪贴</h3>
-<ul><li><strong>移动</strong>：拖动片段改位置；拖左右边缘改长度。</li><li><strong>复制 / 粘贴 / 剪切</strong>：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X，与菜单「编辑」组一致。</li><li><strong>分割</strong>：选中片段后按 Cmd/Ctrl+T，在播放头处切开。</li></ul>
+<ul><li><strong>移动</strong>：拖动片段改位置；拖左右边缘改长度。</li><li><strong>复制 / 粘贴 / 剪切</strong>：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X，与菜单「编辑」组一致。粘贴落到当前选中轨的播放头处：最早那份落在播放头上，其余按来源起点之差顺延、相对偏移原样保留；粘贴前先选中目标轨并把播放头挪到落点；主总线不接收粘贴。</li><li><strong>分割</strong>：选中片段后按 Cmd/Ctrl+T，在播放头处切开。</li></ul>
 <p>拖动过程有预览：应用会显示片段将要落到的位置，松手才真正写入工程；拖动中可以
 取消，不会留下半途状态。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">建片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">放/拉伸</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">复制成循环</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放头切分</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">进入卷帘写音符</span></div><figcaption>片段的常用操作链：建片段 <span class="math-inline">→</span> 摆放 <span class="math-inline">→</span> 复制 <span class="math-inline">→</span> 切分 <span class="math-inline">→</span> 写音符</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">建片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">放/拉伸</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">原位复制/Duplicate<br>（Cmd/Ctrl+D）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">设循环区间<br>（检查器）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放头切分</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">进入卷帘写音符</span></div><figcaption>片段操作链：建片段 <span class="math-inline">→</span> 摆放 <span class="math-inline">→</span> 复制 <span class="math-inline">→</span> 设循环 <span class="math-inline">→</span> 切分 <span class="math-inline">→</span> 写音符</figcaption></figure>
+<h3>重命名片段</h3>
+<p>在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 <code>Op::SetClipName</code> 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（<code>crates/yeban-app/src/host.rs:2918</code>，<code>crates/yeban-app/src/elements.rs:6041</code>、<code>:6048</code>）</p>
+<h3>编曲区片段右键菜单</h3>
+<p>在编曲区对片段点鼠标右键，就会弹出片段右键菜单：右键按下时先选中该片段，菜单里的动作都按这个片段执行。菜单只认鼠标右键，没有键盘触发路径；点到菜单外任意处即关闭。菜单从上到下依次是：</p>
+<ul><li><strong>重命名片段</strong>：见上一小节，改名以一条 <code>Op::SetClipName</code> 提交。</li><li><strong>切分于播放头</strong>：在播放头处把片段切成两段；播放头必须落在片段内部，否则入口会响亮拒绝。</li><li><strong>修剪起点至播放头</strong>：把片段起点移到播放头处。</li><li><strong>修剪终点至播放头</strong>：把片段终点移到播放头处。</li><li><strong>淡入 1 拍</strong>：把淡入设为 1 拍（960 tick），另一侧的淡出保持不变。</li><li><strong>淡出 1 拍</strong>：把淡出设为 1 拍（960 tick），另一侧的淡入保持不变。</li><li><strong>淡入 1 小节</strong>：把淡入设为 1 小节，按当前拍号换算；拍号网格不可用时响亮拒绝。</li><li><strong>淡出 1 小节</strong>：把淡出设为 1 小节，按当前拍号换算；拍号网格不可用时响亮拒绝。</li><li><strong>移除淡入淡出</strong>：同时清掉两端的淡入淡出。</li><li><strong>峰值归一化（-1 dB）</strong>与<strong>片段增益（dB）</strong>：见「片段峰值归一化与增益标签」一节；只对音频片段有效。「片段增益（dB）」是数值输入框，输完按「应用片段增益」提交，非法输入会被响亮拒绝。</li></ul>
+<p>淡入淡出只对音频片段有效：对 MIDI 片段用淡化菜单会被响亮拒绝；单侧淡化只改本侧，目标值与现值相同则不提交任何操作。切分、修剪与淡化都提交进撤销栈，一步可撤销。</p>
+<p>片段静音不在这个菜单里：静音只用 <code>Cmd/Ctrl+M</code> 切换，见「片段静音」一节。</p>
+<h3>编曲网格的密度档位</h3>
+<p>编曲区的网格不是固定像素刻度，而是随「小节像素宽」与「拍号分子」自动换档；细分只有 0／2／4 三档。</p>
+<ul><li>小节编号：编号步长从 1 起逐档翻倍，直到「步长 <span class="math-inline">×</span> 小节宽」不小于 96 px；小节线单位同样从 1 起翻倍，直到「单位 <span class="math-inline">×</span> 小节宽」不小于 15 px。</li><li>拍刻度：只在小节线单位为 1、且每拍宽不小于 8 px 时出现；车道里的拍线还要每拍不小于 24 px。</li><li>细分：每拍够 32 px 画每拍 4 份（16 分），够 16 px 画每拍 2 份（8 分），再窄就不画。</li></ul>
+<p>拍数取工程拍号的分子，不写死 4/4；小节宽还读不到时（例如冷启动后的第一帧）退回最保守的一档：步长与单位都是 1、不画拍刻度、不画细分。</p>
+<h3>剪辑拖动的吸附：开关与网格</h3>
+<p>编曲区的工具行上有自己的一对控件：吸附开关（<code>arr-snap-enabled</code>，缺省开，按钮文字是「吸附」）与网格精度（<code>arr-grid-note</code>，0..6 对应 1/1..1/64，缺省 4 即 1/16，点一下逐档循环）。</p>
+<p>拖动片段时落点就按这对控件算：开关开 <span class="math-inline">⇒</span> 目标 tick 取到由<em>与卷帘同一张</em>音符值表换算出的网格上（<code>arr_snap_ticks_from_ui</code>）；开关关 <span class="math-inline">⇒</span> 网格为 0，<code>snap_tick</code> 原样返回，落点直接用指针像素换算出的 tick，片段跟着指针自由移动。</p>
+<p>因此「永远按 1/16 吸附、关不掉」是过时说法——那是旧实现；固定的 240 tick 换算今天只留给判据与非界面调用方，界面路径一律走这对控件。</p>
 <h2>拉伸、合并与多选编辑</h2>
 <p>把片段边缘拉长或缩短只改变它的时间范围，不改变内部音符的音高与相对时序（音频
 片段则改变播放区间）。需要把相邻片段接成一段连续内容时，先对齐边界再合并；
-合并后原来的两个片段变成一个，撤销可以还原。</p>
+合并后原来的两个片段变成一个，撤销可以还原。 合并只支持同一轨上首尾相接的普通 MIDI 片段；音频片段与带循环、静音、淡入淡出、微移或素材内起点的片段不能合并，不满足条件时入口会报出原因。</p>
+<p>合并不是任选两条就能合：只对<strong>同一轨</strong>上、<strong>至少两条</strong>、边界<strong>严格首尾
+相接</strong>（前一条的终点正好等于后一条的起点）的<strong>纯 MIDI</strong> 摆放生效。带循环、静音、
+淡入淡出、微移偏移或素材内起点的摆放一律拒绝，音频片段也不能合并。条件不满足时
+合并不执行，不会悄悄降级成&quot;近似合并&quot;。</p>
 <p>多选时（按住选择多个片段），复制、剪切、删除等编辑作用于整组；如果一组片段
 只被部分选中，操作范围以选区为准，不会波及未选中的片段。</p>
 <h2>片段参数与 Clip 激发矩阵</h2>
@@ -52,12 +97,59 @@
 点一个格子就触发对应片段，适合现场激发与即兴编排。F5 同样切到 Session 视图，
 F6 回到 Arrangement（线性编曲）视图。</p>
 <figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="Clip 激发矩阵，格子按轨排列，其中一格正在触发" loading="lazy"><figcaption>Clip 激发矩阵，格子按轨排列，其中一格正在触发</figcaption></figure>
+<h2>片段循环</h2>
+<p>片段循环是写在摆放上的字段（<code>loop_config</code>：开关 + 起终 tick，相对于摆放起点）。开启且区间严格落在摆放内部时，区间内的内容会重复铺满摆放的剩余部分；区间之前的内容只播一遍（前奏）；起音落在区间终点及之后的音符不播。区间覆盖整个摆放（终点大于等于摆放时值）时不会回卷，等于只播一遍。</p>
+<p>检查器「区域」卡里的「循环区间」有三个入口：<strong>循环开关</strong>只翻转开关，不猜区间——想打开循环必须先存好合法区间，否则入口会报「还没有合法循环区间」并提示先用 <code>:clipedit loop &lt;start&gt; &lt;end&gt;</code>（仅 TUI 可用）；<strong>前一半</strong>把区间设为 <code>Range(0, duration/2)</code>，4/4 下 4 小节片段正好是 0–7680 tick，时值不足 2 tick 的片段会被响亮拒绝；<strong>起终步进</strong>每次移动 960 tick，步到 0 以下会被拒绝，不会静默钳位。</p>
+<p>三个入口一次只编辑一个片段：选中多个片段时入口会报「请选择一个片段编辑循环区间」并且什么都不做。非法区间同样响亮报错：起点必须小于终点，终点不得超出摆放时值；用非法区间开循环也会被拒绝。拒绝时界面会把原因报出来，不会静默失败。</p>
+<p>片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）只是界面状态（<code>cycle_start/end_ticks</code> + 开关），它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时导出按钮会被禁用，不会静默回落到全曲。</p>
+<p>播放与导出里的重复按同一份循环展开计划渲染：区间内的音符每遍都按区间末端裁断，最后一遍再裁到摆放末端；音频同样按遍展开。因此听到的重复与导出的 WAV 一致——循环展开是渲染结果的一部分，不是只在播放时才有的效果。</p>
+<p>本章末尾的练习已经用过「前一半」：把 4 小节片段的循环设为 0–7680 tick。</p>
+<h3>片段峰值归一化与增益标签</h3>
+<p>片段右键菜单里有「峰值归一化（-1 dB）」与「片段增益（dB）」两项，只对音频片段有效。峰值归一化按片段的实测峰值（与波形绘制同一数据源）算出新片段增益，让峰值落到 -1.0 dBFS：新值等于原增益加上 -1.0 dB 与峰值的 dB 差（<code>new = old + (-1.0 - 20*log10(peak))</code>）。它只改片段增益（同一条写路径 <code>Op::SetClipGain</code>），不改音频本体；成功后提示会报出峰值与增益变化，例如峰值 0.5000、增益 +0.00 → +5.02 dB。同菜单的「片段增益（dB）」则直接按输入数值设定增益，输入须是有限数值，可带 <code>dB</code> 后缀与首尾空白。</p>
+<p>以下情况入口会响亮拒绝（提示报出原因），不会悄悄跳过：没有打开的工程；选中的是 MIDI 片段；片段内容已不在内容池；波形尚未测出（峰值缓存为空，资产缺失或未分析）；峰值是 0（静默源）或不是有限正数；增益数值解析失败；撤销提交失败。</p>
+<p>编曲时间线上的片段块右端（标题右侧）显示增益标签：读数就是片段的真实增益 <code>ClipContent::Audio.gain_db</code>，格式如 <code>-1.5dB</code>、<code>0dB</code>；静音片段显示 <code>Muted</code>，MIDI 片段不显示 dB 值。片段块宽度不足 110 px 时标签自动隐藏，优先完整显示标题。</p>
+<h3>片段增益</h3>
+<p>片段增益只对音频片段有意义：MIDI 片段没有这个参数，对 MIDI 片段发设置增益的请求
+会被明确拒绝，不会静默当成 0 dB。写入入口是 MCP 的 <code>yeban_edit_notes</code>：
+在提案的 <code>ops</code> 里放一条 <code>{&quot;kind&quot;: &quot;setClipGain&quot;, &quot;clipId&quot;: ..., &quot;gainDb&quot;: ...}</code>，
+提案合并后才落到工程。</p>
+<p>取值是 dB，只要求有限数，没有 dB 上下限（不做 ±12 dB 之类的夹取）；播放时按
+「片段增益 + 轨道音量」在 dB 上相加后换成线性增益。时间线标签显示片段的真实增益
+（例如 <code>-1.5dB</code>）；静音片段显示 Muted，MIDI 片段不显示 dB 值。</p>
+<h2>片段静音</h2>
+<p>片段静音只作用于<strong>单个片段</strong>，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。</p>
+<ul><li>选中片段后按 <code>Cmd+M</code>（Windows/Linux 为 <code>Ctrl+M</code>）切换静音。</li><li>静音片段在编曲区以<strong>沉底背景</strong>标识，包头名称后追加<code>（静音）</code>标签；撤销后两者同时消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>
+<p>开发者注：<code>clip-mutes</code> 是<strong>只读投影</strong>（<code>host.rs:948-953</code>：唯一写者是 <code>host::apply_view</code>，界面只读不写，与 <code>track-mutes</code> 同族口径）；<code>SetClipPlacementMuted</code> 的 <code>old_muted</code> <strong>逐值</strong>取自当前文档（<code>host.rs:43352-43370</code>），模型拒绝即放弃、不重试。</p>
+<h3>整行场景启动与槽位</h3>
+<p>Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵右侧，每个场景一行一个
+场景按钮。点该按钮就是启动整个场景：宿主按顶栏「启动量化」档计算生效点（不量化＝
+立即；其余档到下一拍内边界、小节线或 2/4/8 小节线），停住时到量化点起播，正在播放
+时只排队到下一个边界。到点后应用该场景自己的速度覆盖；没有覆盖时跟随工程速度。
+当前场景以按钮高亮和列头读数标出。</p>
+<p>当前版本的一次整行启动只执行「速度覆盖＋当前场景读数」这一条引擎语义，不会自动
+激发该场景行里的所有槽位，也不会停止其它场景里已经在响的片段；要听某一格里的片段，
+仍要点那一格逐格激发。当前场景只是会话读数，不写进工程文件、不进撤销栈；重开工程
+后清空。</p>
+<p>每一格代表一个（场景，轨道）槽位。槽位是否占用只由工程里 <code>SceneV3</code> 的
+<code>slots</code> 引用决定：键是轨道身份，值是该轨上一条已有摆放的身份；格子显示摆放
+所指向的片段名，没有引用则显示「空插槽」。槽位只保存引用，不复制片段；片段的时间、
+长度、静音与 take 组仍只有摆放这一份事实。工程校验要求轨道存在、摆放属于该轨道、
+片段池条目存在。当前界面没有拖拽装载槽位的入口。</p>
+<p>点占用格会发出逐格片段激发请求；空格只把原因写进矩阵下方状态行，不送引擎。请求要
+真正送到引擎，还需要引擎已接上、第二分支已挂、当前没有盲听或另一格正在激发、片段
+时值非零且投影成功；事件环满也会在状态行响亮说明，不会假装成功。</p>
+<p>Session 不保存、也不调用混音台快照；工程只保存场景名、速度覆盖、色标与槽位引用，
+混音台状态不在其中。</p>
 <h2>跨轨拖动与换轨</h2>
 <p>片段拖动不只改变横向位置：把片段纵向拖到另一条轨上即完成换轨。多选片段时整组
 一起换轨——整组按同一位移移动并保持组内间距；只要有一个成员会越出轨道范围，
 整组就不换轨并给出可见回执，不会出现一条换轨、一条不动的情况。若界面读不到
 轨道行几何，则退化为纯横向移动，不做换轨。需要整组搬到别的轨时，先把要动的
 片段选进同一选区，再纵向拖动其中一条即可。</p>
+<p>整组被拒时状态栏给出具体原因：成员会越出轨道范围时为「整组拖动被拒：有成员会越出
+轨道范围（已保持原轨原位）」；因越过时间轴起点被拒时为「整组拖动被拒：有成员会越过
+时间轴起点（已保持组内间距）」。同一处状态文本写「整组未移动」并以失败样式显示，
+不是静默无反应。行几何读不到时行位移归 0（只保留横向夹紧），同样走这条回执路径。判据是成员轨道的行索引必须全部读得出：只要有一条成员轨道的行索引读不到，纵向位移就归零。</p>
 <h2>插件、SFZ 与采样库</h2>
 <h3>VST3 与 ARA：扫描、装载、绑定</h3>
 <p>插件入口在混音控制台的设备机架：本地操作行的「插件」按钮，或空设备链上的
@@ -66,34 +158,103 @@ F6 回到 Arrangement（线性编曲）视图。</p>
  点「扫描」。应用同时读取本机标准 VST3 位置；坏模块不会中断整次扫描，
  而是以红色「失败」行留在列表里，并给出失败原因。</li><li><strong>装载</strong>：选中一条「可用」行，点「装载到当前轨」。装载会做验证
  加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。</li><li><strong>实时播放的限制</strong>：面板会明示「仅登记：实时播放不执行该插件；
- 离线导出与整曲预览执行首台已装载的插件」。不要把「装载成功」理解成
+ 离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」。不要把「装载成功」理解成
  实时演奏已经经过该插件。</li><li><strong>ARA</strong>：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
  需要时勾选静音，点「绑定」；选中会话可「查询」分析状态、区域与
  头尾/音符数；填输出路径与块大小后「渲染」成 WAV，进度与结果都在面板里。</li></ol>
 <p>本版 VST3 的扫描与装载入口只在 GUI 的「插件与 ARA」面板，命令行没有对应的
 插件开关。ARA 会话最多同时保留 64 条，超过要先解绑。</p>
+<p>列表上方的状态行把一次扫描折成四段计数：「扫描 N 个类：X 可用，Y 失败，Z 跳过
+（控制器／兼容类），W 已禁用」。跳过与已禁用两段默认省略；只要出现被禁用插件，两段就一起写出（跳过数可能为
+0）；额外扫描目录里不存在的路径会被逐条点名，不会悄悄忽略。</p>
+<p><strong>禁用与启用</strong>：每条「可用」行都有「禁用」开关。禁用后该插件转为
+「已禁用」，不再算可用、也不能装载；在已禁用的行上点「启用」，会立刻重扫一次，
+让它重新参与可用统计。</p>
+<p><strong>重扫</strong>：面板没有单独的「重新扫描」按钮——改完目录后再点「扫描」就是重扫。
+上一次扫描还没结束时再点，会被拒绝并提示「扫描尚未结束…」，既不排队，也不
+悄悄丢掉这次请求。</p>
+<p><strong>失效插件的样子</strong>：装载一行「失败」或「已禁用」的记录会被拒绝，红色行写
+「插件不可用，拒绝装载: …」，不会拿别的插件顶替。打开工程时不会提示插件缺失，
+只有在那条轨上真的去装载时才会暴露。</p>
+<p>离线渲染的插件装配还有三条口径。效果器不是「只取首台」：每轨**全部**非旁通、带插件绑定的
+外置效果器按设备表顺序串联执行，未绑定的效果器进未执行收据，而**旁通**的设备不进收据——
+旁通是显式选择，不算装配失败。GUI 全链的未执行收据与 MCP 的旧收据**分开命名**：GUI 用
+<code>unhosted_external_devices_for_chain</code>，第二台效果器不再被误报成未执行；MCP 的
+<code>unhosted_external_devices</code> 仍是「第二台绑定设备、首台胜出」的语义（MCP 不接
+VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随绑定写进工程，渲染前恢复；状态
+损坏或恢复失败会响亮失败，不会按默认状态硬渲染。</p>
+<h3>插件参数编辑与参数契约</h3>
+<p>插件参数不在「插件与 ARA」面板里改：面板上没有参数控件，只有扫描、装载与绑定的入口（见上一小节）。要改某个插件自己的参数，打开插件自带的编辑器窗口：本版可用的入口是命令行 <code>--open-plugin-editor &lt;插件路径&gt;</code>（打开 VST3 插件的原生编辑器窗口，macOS 一期）。</p>
+<p>预置的列出、应用、另存与旁通不在本节重复：权威说明在第 7 章「原生预制库」一节（「文件 → 原生预制库...」），本节只引用它。</p>
+<p>效果器参数的名、单位与值域以 <code>crates/yeban-mcp/src/effect_params.rs</code> 为准——同一份契约也用于 MCP 的 <code>insertDevice</code> 与读回的 <code>recognisedParams</code>／<code>unrecognisedParams</code>。下表是这份契约的摘要。值域是钳制域，不是拒绝域：写进一个越界值不会报错，引擎会把它钳到端点。</p>
+<table><caption>效果器参数契约摘要（以 <code>effect_params.rs</code> 为准）</caption><thead><tr><th>为准）</th></tr></thead><tbody><tr><td>参数名</td><td>单位</td><td>值域</td><td>默认值</td></tr><tr><td>参数名</td><td>单位</td><td>值域</td><td>默认值</td></tr><tr><td><strong>通道条</strong></td></tr><tr><td><code>input_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>output_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>filter_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>compressor_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>hpf_hz</code></td><td>Hz</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>strip_width</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>mono_below_hz</code></td><td>Hz</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>ms_mid_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>ms_mid_freq_hz</code></td><td>Hz</td><td><span class="math-inline">100.0</span>–<span class="math-inline">12000.0</span></td><td><span class="math-inline">2000.0</span></td></tr><tr><td><strong>EQ</strong></td></tr><tr><td><code>eq_low_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_low_freq</code></td><td>Hz</td><td><span class="math-inline">20.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">200.0</span></td></tr><tr><td><code>eq_mid_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_mid_freq</code></td><td>Hz</td><td><span class="math-inline">200.0</span>–<span class="math-inline">8000.0</span></td><td><span class="math-inline">1000.0</span></td></tr><tr><td><code>eq_mid_q</code></td><td>Q</td><td><span class="math-inline">0.3</span>–<span class="math-inline">6.0</span></td><td><span class="math-inline">0.9</span></td></tr><tr><td><code>eq_mid2_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_mid2_freq</code></td><td>Hz</td><td><span class="math-inline">200.0</span>–<span class="math-inline">8000.0</span></td><td><span class="math-inline">3000.0</span></td></tr><tr><td><code>eq_mid2_q</code></td><td>Q</td><td><span class="math-inline">0.3</span>–<span class="math-inline">6.0</span></td><td><span class="math-inline">0.9</span></td></tr><tr><td><code>eq_high_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_high_freq</code></td><td>Hz</td><td><span class="math-inline">1000.0</span>–<span class="math-inline">16000.0</span></td><td><span class="math-inline">4000.0</span></td></tr><tr><td><strong>低通滤波</strong></td></tr><tr><td><code>cutoff_hz</code></td><td>Hz</td><td><span class="math-inline">20.0</span>–<span class="math-inline">20000.0</span></td><td><span class="math-inline">20000.0</span></td></tr><tr><td><code>resonance</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>drive</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>动态（压缩）</strong></td></tr><tr><td><code>threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-120.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">-12.0</span></td></tr><tr><td><code>ratio</code></td><td>:1</td><td><span class="math-inline">1.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">4.0</span></td></tr><tr><td><code>knee_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">6.0</span></td></tr><tr><td><code>detector_s</code></td><td>s</td><td><span class="math-inline">0.0001</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.005</span></td></tr><tr><td><code>attack_s</code></td><td>s</td><td><span class="math-inline">0.0001</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.01</span></td></tr><tr><td><code>release_s</code></td><td>s</td><td><span class="math-inline">0.0001</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.1</span></td></tr><tr><td><code>makeup_db</code></td><td>dB</td><td><span class="math-inline">-24.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>动态 EQ</strong></td></tr><tr><td><code>deq_freq</code></td><td>Hz</td><td><span class="math-inline">80.0</span>–<span class="math-inline">12000.0</span></td><td><span class="math-inline">300.0</span></td></tr><tr><td><code>deq_threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-24.0</span></td></tr><tr><td><code>deq_cut_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>deq_q</code></td><td>Q</td><td><span class="math-inline">0.3</span>–<span class="math-inline">8.0</span></td><td><span class="math-inline">0.9</span></td></tr><tr><td><code>deq_ratio</code></td><td>—</td><td><span class="math-inline">1.0</span>–<span class="math-inline">20.0</span></td><td><span class="math-inline">4.0</span></td></tr><tr><td><strong>混响（Freeverb）</strong></td></tr><tr><td><code>reverb_size</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.45</span></td></tr><tr><td><code>reverb_kind</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">3.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>reverb_decay_s</code></td><td>s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>reverb_damp</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td><code>reverb_wet</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td><code>reverb_predelay</code></td><td>s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.1</span></td><td><span class="math-inline">0.012</span></td></tr><tr><td><strong>卷积混响</strong></td></tr><tr><td><code>conv_predelay_s</code></td><td>s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.1</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>conv_dry</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>conv_wet</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td><code>conv_ir_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>conv_ir_decay_s</code></td><td>s</td><td><span class="math-inline">0.005</span>–<span class="math-inline">5.0</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td><code>conv_ir_seed</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">4294967295.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>conv_ir_stereo</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>乒乓延迟</strong></td></tr><tr><td><code>delay_time_s</code></td><td>s</td><td><span class="math-inline">0.001</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">0.3</span></td></tr><tr><td><code>delay_feedback</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.95</span></td><td><span class="math-inline">0.3</span></td></tr><tr><td><code>delay_mix</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>delay_damp</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>delay_ping_pong</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>delay_sync_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>delay_sync_num</code></td><td>—</td><td><span class="math-inline">1.0</span>–<span class="math-inline">16.0</span></td><td><span class="math-inline">3.0</span></td></tr><tr><td><code>delay_sync_den</code></td><td>—</td><td><span class="math-inline">1.0</span>–<span class="math-inline">16.0</span></td><td><span class="math-inline">8.0</span></td></tr><tr><td><code>delay_sync_dotted</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><strong>磁带饱和</strong></td></tr><tr><td><code>tape_drive</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_mix</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_trim_db</code></td><td>dB</td><td><span class="math-inline">-24.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_hf_hz</code></td><td>Hz</td><td><span class="math-inline">2000.0</span>–<span class="math-inline">20000.0</span></td><td><span class="math-inline">20000.0</span></td></tr><tr><td><code>tape_asym</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.5</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_wow_rate_hz</code></td><td>Hz</td><td><span class="math-inline">0.05</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">0.5</span></td></tr><tr><td><code>tape_wow_depth_ms</code></td><td>ms</td><td><span class="math-inline">0.0</span>–<span class="math-inline">8.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_flutter_rate_hz</code></td><td>Hz</td><td><span class="math-inline">2.0</span>–<span class="math-inline">15.0</span></td><td><span class="math-inline">6.0</span></td></tr><tr><td><code>tape_flutter_depth_ms</code></td><td>ms</td><td><span class="math-inline">0.0</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_seed</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">16777215.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>限制器（前瞻 + 峰值检测）</strong></td></tr><tr><td><code>limiter_threshold_db</code></td><td>dB</td><td><span class="math-inline">-30.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-1.0</span></td></tr><tr><td><code>limiter_ceiling_db</code></td><td>dB</td><td><span class="math-inline">-6.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-0.3</span></td></tr><tr><td><code>limiter_release_ms</code></td><td>ms</td><td><span class="math-inline">10.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">80.0</span></td></tr><tr><td><code>limiter_lookahead</code></td><td>frames</td><td><span class="math-inline">1.0</span>–<span class="math-inline">192.0</span></td><td><span class="math-inline">48.0</span></td></tr><tr><td><code>limiter_true_peak</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><strong>软削波器</strong></td></tr><tr><td><code>clipper_drive_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">6.0</span></td></tr><tr><td><code>clipper_ceiling_db</code></td><td>dB</td><td><span class="math-inline">-6.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-1.0</span></td></tr><tr><td><code>clipper_knee_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">6.0</span></td><td><span class="math-inline">3.0</span></td></tr><tr><td><code>clipper_mix</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>clipper_oversample</code></td><td>x</td><td><span class="math-inline">1.0</span>–<span class="math-inline">8.0</span></td><td><span class="math-inline">4.0</span></td></tr><tr><td><strong>采样延迟</strong></td></tr><tr><td><code>sample_delay_samples</code></td><td>samples</td><td><span class="math-inline">0.0</span>–<span class="math-inline">48000.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>sample_delay_invert</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>瞬态塑形</strong></td></tr><tr><td><code>transient_attack</code></td><td>—</td><td><span class="math-inline">-1.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>transient_sustain</code></td><td>—</td><td><span class="math-inline">-1.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>比特碾碎</strong></td></tr><tr><td><code>crush_bits</code></td><td>bit</td><td><span class="math-inline">4.0</span>–<span class="math-inline">16.0</span></td><td><span class="math-inline">16.0</span></td></tr><tr><td><code>crush_down</code></td><td>x</td><td><span class="math-inline">1.0</span>–<span class="math-inline">64.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>crush_aa</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>噪声源</strong></td></tr><tr><td><code>noise_level</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>noise_color</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>noise_crackle_density</code></td><td>/s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">240.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>noise_crackle_level</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>noise_seed</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">16777215.0</span></td><td><span class="math-inline">0.0</span></td></tr></tbody></table>
+<p>写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 <code>eq_low_gian</code> 与 <code>eq_low_gain</code>），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 <code>reverb_mix</code>）不会静默生效，会进读回的 <code>unrecognisedParams</code>。</p>
 <h3>SFZ 与采样库管理</h3>
 <p>「设置 <span class="math-inline">→</span> 音源管理...」打开音源管理器，已安装与可下载分开列出：</p>
-<ul><li><strong>下载</strong>：可下载区显示版本、大小与说明；下载有进度，失败可重试，
- 校验通过后才安装。已安装项可一键「用到当前轨」。</li><li><strong>删除</strong>：内置库只显示「内置」标记，不能删除；可删除的用户库走
- 两步确认，不会点一下就没了。</li><li><strong>SFZ Doctor</strong>：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
+<ul><li><strong>下载与校验</strong>：可下载区显示版本、大小与说明；下载先落库根下
+ 的 <code>.incoming</code> 临时区，成功后才整体改名进库。目录条目带
+ SHA-256 时先做硬校验，不符就拒装、已装内容一位不动；没有上游摘要的
+ 内置条目只做结构校验（zip 可解、无路径逃逸、总量上限），装完再按
+ 登记的文件数与总字节对账，对不上整包回滚，状态行明确写「未校验」。
+ 已安装项可一键「用到当前轨」。</li><li><strong>下载控制</strong>：可暂停、继续或取消。暂停会保留 <code>.part</code> 断点；
+ 继续用 HTTP Range 从断点接着下；取消会删掉断点。传输中断若属于可恢复
+ 失败，会留下「可续传」状态，重试从断点继续；只有取消或确定不可用的失败
+ 才清断点。</li><li><strong>内置音源（工厂采样库）</strong>：列表来自
+ <code>assets/samples/manifest.json</code>，不依赖远端目录；每条给出
+ GitHub 归档直链。发布包有 SHA-256 就硬校验；commit 归档没有上游
+ 摘要，只做结构校验，并在落位后按文件数/总字节对账。非 zip 归档
+ （如 <code>.tar.xz</code>）标为「需手动下载」。</li><li><strong>删除</strong>：内置 id 不可删；用户库走两步确认，确认后递归删除
+ 库根下的整个目录，采样字节一并移除，不能撤销。若工程里有轨正在
+ 用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
+ 可重新下载；删除后后台重扫。</li><li><strong>SFZ Doctor</strong>：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
  检查并尝试自动修复，拒绝体检的记录会保留，之后不再反复提示。</li></ul>
 <p>单个 SFZ 还有两条入口：「文件 <span class="math-inline">→</span> 装载 SFZ 音色库...」会装载一份 SFZ，
 报告区域数并探测一个音符；混音台通道条的 SFZ 路径框可填路径后 SET 绑定，
 或用 CLR 解绑。前一条菜单入口读模块路径（默认工程目录下的
-<code>ui-instrument.sfz</code>，可用 <code>YEBAN_UI_LOAD_SFZ_PATH</code> 覆盖）；
-要挑任意文件，走混音台的路径框与浏览按钮更直接。</p>
-<p>SFZ 引用的样本缺失时，对应区域按静音渲染，不会让整个工程打不开；先查
-样本是否随音色一起拷贝，再用 SFZ Doctor 体检。</p>
+<code>ui-instrument.sfz</code>，可用 <code>YEBAN_UI_LOAD_SFZ_PATH</code> 覆盖；没有
+工程落点时退回文档目录 <code>Yeban/ui-instrument.sfz</code>）。要挑任意文件，走
+混音台的路径框与浏览按钮更直接。</p>
+<p>SFZ 引用的样本缺失时，装载入口会<strong>拒绝装载</strong>：回执写「SFZ 样本不全：缺 N 个
+文件（前 5 个逐条点名）」，并给出下一步「下载采样库 / 修正 sample= 路径 / 更换
+音源」；半残音色不会挂到轨上，也不会让整个工程打不开。装载前的探测试音用的是
+440 Hz 内存正弦，只回答「这个音符会不会发声」，不代表真实音色。</p>
+<p><strong>已挂载音色的缺样本回退</strong>：音色挂到轨上之后才发现缺样本时，不会再让整份工程打不开。引擎把缺样本的区域标成「无样本」哨兵：该区域<strong>逐区域静音</strong>并计入 <code>silentRegionCount</code>，其它区域照常发声（不拿别的样本顶替、不广播到第一个样本）。装载/绑定回执逐条列出缺失样本名与可判别理由，分四类：<code>not_found</code>（文件不存在）、<code>unsupported</code>（格式不受支持——解码器认不出容器或本构建未启用该编解码器）、<code>escape</code>（路径逃逸出采样库沙箱，<code>sample=</code> 越过 instrument 根）、<code>other</code>（文件在但读取/解析失败：截断／字段非法／坏帧／I/O）。每条都带读取器原文，不退回成一句「读不到」。</p>
+<h2>播放头与视图跟随</h2>
+<p>播放头的位置由引擎读数决定，视图怎么跟是另一层策略：引擎每帧发布 <code>transport.position_ticks</code>（音频时钟），编曲区只按这个读数画竖线、并按策略滚动。两层分开的好处是——停止、暂停、定位与手动滚动都不会改动引擎的播放位置，它们只是让视图重新对齐。</p>
+<p>编曲区有两种跟随模式：</p>
+<ul><li>经典 Catch（缺省）：视图平时不动，播放头走到可见区右缘时整页翻一次，播放头回到左缘继续往右走；翻页是&quot;跳&quot;，不是连续滚动。</li><li>Scroll in Play（播放头居中）：播放头钉在可见区中央，视图每一跳随播放平滑滚动；靠近工程起点时偏移夹到 0，播放头不会跑到时间轴左侧。</li></ul>
+<p>两种模式共用同一套挂/脱语义：停止或暂停时视图不会自己动；你一旦手动滚开（视图偏移不再等于本轮自己写下的值，判定容差 0.5 像素），跟进立即脱开，不与你抢视图；下一次重新开始播放时跟进恢复。定位（拖动或跳转播放头）之后，视图按当前模式重新对齐。</p>
+<p>自动化泳道的标签也跟随播放头：每条泳道的&quot;当前值&quot;按引擎读数逐跳重算，定位之后跟到引擎的实际读数，而不是工程起点或上一次的陈旧值。</p>
+<p>开关位置：本版用设置项 <code>scroll_in_play</code>（<code>false</code> = 经典 Catch，缺省；<code>true</code> = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。</p>
+<h2>轨道冻结：哪些编辑被锁住，哪些仍然可用</h2>
+<p>轨道的 <code>frozen</code> 字段是<strong>三态</strong>：缺键表示未冻结，<code>true</code>
+表示已冻结。旧工程没有这个键时，载入后按<em>未冻结</em>读取
+（<code>TrackV3::is_frozen()</code>）。</p>
+<p>冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
+轨道仍然发声，但内容按已冻结处理。</p>
+<p>轨道处于冻结状态时，模型会拒绝<strong>内容改动</strong>：增删、移动音符或改力度；
+新建、移动、裁切、分割、合并或删除片段；触及该轨的路由边；以及删除轨道本身。
+混音台的<strong>静音与独奏</strong>仍然放行，冻结/解冻操作本身也放行。被拒绝时，
+错误会点名锁定原因，并提示先解冻。</p>
+<p><strong>当前界面的陷阱：</strong>GUI 还没有冻结/解冻按钮。含
+<code>frozen:true</code> 的工程可以正常打开，但无法从界面解冻。GUI 入口补齐前，
+请用 MCP 工具 <code>yeban_unfreeze_track</code> 解冻、用
+<code>yeban_freeze_track</code> 冻结；两者都会自行读取旧状态，调用不匹配时
+给出明确提示并拒绝。</p>
+<p><strong>烘焙失败：</strong>离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
+声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
+不是静默的数据丢失。</p>
+<h2>轨道分组与折叠</h2>
+<p>轨道分组只改**显示父子关系**（<code>TrackV3.folder_id</code>），不改音频行为：不碰静音、独奏、音量、路由与剪辑。模型层用 <code>Op::SetTrackFolder</code> 设置或清除父级；父级必须存在且不能是自身，缺失父级与成环在落盘前分别以 <code>TrackNotFound</code>、<code>FolderCycle</code> 拒绝。图形界面入口尚未落地（待 T-FIX-2005609 完成后补写本节入口路径）。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>三种轨道 / 轨道头</td><td><code>tracks-types-header</code></td></tr><tr><td>创建片段</td><td><code>clips-create</code></td></tr><tr><td>移动、拉伸与剪贴</td><td><code>clips-move-resize</code></td></tr><tr><td>拉伸、合并与多选编辑</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>片段参数与 Clip 激发矩阵</td><td><code>clips-launch-matrix</code></td></tr><tr><td>跨轨拖动与换轨</td><td><code>clips-cross-track</code></td></tr><tr><td>插件与 ARA：扫描、装载、绑定</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ 与采样库管理</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>三种轨道 / 轨道头</td><td><code>tracks-types-header</code></td></tr><tr><td>创建片段</td><td><code>clips-create</code></td></tr><tr><td>移动、拉伸与剪贴</td><td><code>clips-move-resize</code></td></tr><tr><td>拉伸、合并与多选编辑</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>片段参数与 Clip 激发矩阵</td><td><code>clips-launch-matrix</code></td></tr><tr><td>跨轨拖动与换轨</td><td><code>clips-cross-track</code></td></tr><tr><td>插件与 ARA：扫描、装载、绑定</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ 与采样库管理</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并会用跨轨拖动换轨（含多选整组换轨与越界回退）。</p>
-<aside class="note"><p>新建一条 MIDI 合成器轨和一条音频轨；建一个 4 小节的 MIDI 片段，复制成两小节循环，用 Cmd/Ctrl+T 在播放头切一刀；按 Tab 进 Session 视图点格子触发；最后按 F6 回到编曲视图核对片段还在。</p></aside>
+<aside class="note"><p>新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 原位复制，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0–7680 tick（<code>:clipedit loop 0 7680</code> 仅 TUI 可用，桌面 GUI 无此命令）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲视图。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://sfzformat.com/opcodes/">https://sfzformat.com/opcodes/</a>——SFZ 格式的 opcode 参考：写自定义采样乐器时查区域、循环与滤波参数的实际含义。</li></ul>
 <nav class="manual-pager"><a href="ch02-projects.html">← 工程</a><a href="ch04-piano-roll.html">钢琴卷帘 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch03-tracks-clips.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch03-tracks-clips.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

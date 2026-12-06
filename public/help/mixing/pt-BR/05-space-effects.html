@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Efeitos de Espaço</h1>
 <blockquote class="classquote"><p>乐者，天地之和也；礼者，天地之序也。</p><cite>《礼记·乐记》 / The Book of Rites, &quot;Yue Ji&quot; (Record of Music)</cite><p class="gloss">Tradução: A música é a harmonia do céu e da terra; o ritual é a ordem do céu e da terra. Nota: o reverb e o delay colocam um som em um espaço e dão ordem a esse espaço.</p></blockquote>
 <p>Um efeito de espaço responde “em que sala está este som”: o reverb
@@ -58,7 +59,7 @@ o reverb do retorno é compartilhado, então uma faixa não pode pedir uma
 sala diferente.</p>
 <p>O Yeban expõe os dois caminhos: uma faixa selecionada pode “instalar
 reverb”, e o master bus também pode “instalar reverb”; a faixa de send
-pode “criar send”, cujo destino é o primeiro retorno auxiliar do projeto,
+pode “criar send”, cujo destino pode ser escolhido entre os retornos auxiliares do projeto (por padrão, o primeiro),
 com ganho de send de −60 a +12 dB. O botão “+ Retorno Aux” do rack de
 dispositivos cria uma faixa de retorno. Um send entra no retorno e depois
 passa pela própria cadeia de inserts do retorno — o que estiver instalado
@@ -136,7 +137,7 @@ limitado a 2,0 s. <code>delay_sync_dotted = 1</code> multiplica o tempo por
  dura, aumente o amortecimento; se estiver opaca e curta, diminua o
  amortecimento; não use o wet para dar brilho.</li></ol>
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="Uma faixa está selecionada no rack de dispositivos; o cartão do dispositivo mostra um Reverb e leituras de parâmetros reconhecidos; a faixa de send abaixo não tem botões de reverb." loading="lazy"><figcaption>Uma faixa está selecionada no rack de dispositivos; o cartão do dispositivo mostra um Reverb e leituras de parâmetros reconhecidos; a faixa de send abaixo não tem botões de reverb.</figcaption></figure>
-<figure class="fig-placeholder" data-missing-screenshot="send-aux-reverb"><div class="fig-placeholder-title">[Figura no PDF]</div><figcaption>A faixa de send da faixa de origem mostra uma linha &quot;Send → Aux&quot; e um controle deslizante de ganho; a faixa de retorno auxiliar tem um Reverb instalado.</figcaption><p class="fig-reason">Screenshot unavailable: aux reverb send strips are not yet wired into the live UI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="A faixa de send da faixa de origem mostra uma linha &amp;quot;Send → Aux&amp;quot; e um controle deslizante de ganho; a faixa de retorno auxiliar tem um Reverb instalado." loading="lazy"><figcaption>A faixa de send da faixa de origem mostra uma linha &quot;Send → Aux&quot; e um controle deslizante de ganho; a faixa de retorno auxiliar tem um Reverb instalado.</figcaption></figure>
 <h2>Erros comuns</h2>
 <ul><li><strong>Usar STASH0 como nome do parâmetro.</strong> O motor
  não o reconhece; a grafia correta é <code>reverb_wet</code>. Um nome
@@ -166,7 +167,7 @@ wet — vem do acúmulo de graves e de agudos ásperos dentro da cauda do
 reverb. Filtrar o retorno do reverb (a clássica curva de EQ de reverb
 “Abbey Road”) mantém o espaço limpo.<br>
 <strong>No Yeban</strong>: Envie o vocal para uma faixa auxiliar dedicada com
-Freeverb ou reverb por convolução, e depois insira o EQ de 3 bandas do
+Freeverb ou reverb por convolução, e depois insira o EQ de 4 bandas do
 Yeban naquele retorno para aparar os graves e os agudos quebradiços.</p></aside>
 <h2>Exercício</h2>
 <aside class="note"><ol><li>Escolha um vocal e faça o mesmo espaço uma vez com um reverb em insert e outra vez por um send de retorno auxiliar; mantenha o sinal seco inalterado e compare como o sinal molhado se mistura.</li><li>Mude <code>reverb_predelay</code> de 0 para 0,03 s quando houver um caminho de escrita por projeto/MCP disponível; ouça a separação entre o som direto e a cauda. Não finja que existe um botão no cartão do dispositivo.</li><li>Em uma seção densa, encurte <code>reverb_decay_s</code> ou baixe <code>reverb_wet</code>; compare “espaço menor” com “só mais baixo”.</li></ol></aside>
@@ -178,5 +179,5 @@ Yeban naquele retorno para aparar os graves e os agudos quebradiços.</p></aside
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="pt-BR";var FILE="05-space-effects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="pt-BR";var FILE="05-space-effects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

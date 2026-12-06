@@ -14,37 +14,81 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>录音与音频编辑</h1>
 <blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>《礼记·乐记》</cite><p class="gloss">录音是把当下的触动变成可编辑的声，后续剪辑与处理都为还原那份真切。</p></blockquote>
 <p>这一章讲怎么把外部声音弄进工程：录音、导入、把音频片段摆到轨道上，以及
 最基础的裁剪与淡化。录音与导入的素材都会进入工程资产池，随工程一起走。</p>
-<h2>录音流程与输入监测</h2>
-<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="录音面板，显示就绪开关、输入设备选择与电平监测" loading="lazy"><figcaption>录音面板，显示就绪开关、输入设备选择与电平监测</figcaption></figure>
+<h2>录音流程与输入电平确认</h2>
 <h3>开始录音</h3>
 <p>夜半没有单独的录音界面，录音分三步走：先到「设置 <span class="math-inline">→</span> 音频...」选输入设备，
 看「输入电平」（面板打开期间实时显示）确认信号进来；再在目标轨的轨道头上点
-「录音准备 (Arm) [R]」；最后按走带栏的录音键（）开始录音，再按一次停录。
+「录音准备 (Arm)」按钮（armed 时按钮显示 R；R 是录音键，不是 Arm 的快捷键）；最后按走带栏的录音键（）开始录音，再按一次停录。当前没有输入监听开关：Arm 只改待录状态，不启用监听；「输入电平」只是电平表显示，不是监听。
 录音路径使用与工程一致的采样率（工程缺省 48 kHz）。
-按键走带同样受录音状态影响：停录会结束写入，而不是继续偷偷录下去。</p>
+按键走带同样受录音状态影响：停录会结束写入，而不是继续偷偷录下去。没有「实时录成 WAV」这样的菜单，只有「文件 → 生成测试音 WAV...」，它产生 440 Hz 测试音，不是麦克风输入。</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="「设置 → 音频」对话框，含输入设备选择与实时输入电平（无 Arm 开关；Arm 在轨道头）" loading="lazy"><figcaption>「设置 <span class="math-inline">→</span> 音频」对话框，含输入设备选择与实时输入电平（无 Arm 开关；Arm 在轨道头）</figcaption></figure>
+<h3>输入电平表怎么读</h3>
+<p>试听电平每 50 ms 刷新一次，每次读数取最近最多 8 块、每块 2048 帧的样本峰值（48 kHz
+下约 341 ms 的窗口），不是瞬时值。数字读数是 <span class="math-inline">20log<sub>10</sub>(<span class="math-text">峰值</span>)</span>，保留一位
+小数、单位为 dBFS；峰值为 0 时显示 <span class="math-inline">-∞</span> dBFS。条形吃的是线性幅度（0 到 1），不是
+dB，所以接近满刻度时看起来变化很小。</p>
+<p>输入电平表没有峰值保持，也没有削波指示灯：一次短促的过载可能看不到，要判断削波
+请看导出报告里的削波样本数与建议减量。录音面板和「设置 <span class="math-inline">→</span> 音频...」里都没有
+输入增益控件，增益要到通道条的输入增益（插入链最前一格）里调。</p>
+<p><strong>关于输入监听：引擎有通路，监听条上有开关</strong> 
+引擎里确实有一条输入监听通路：抽头只在「监听开 + 已武装 + 未丢设备」时推帧，混入监听级（受 DIM / MONO / SIDE 与总线 trim 影响），离线渲染走 <code>monitor_bypass</code> 整段跳过，所以监听的声<strong>不会进导出</strong>。输入监听条上的开关已经接线：<code>wire_input_monitor</code>（<code>host.rs:6844</code>）在同一拍写 <code>EngineHost::set_input_monitor_enabled</code>（<code>host.rs:6875</code>），armed 由已武装轨派生（<code>host.rs:6810</code>）；开关默认关闭。开关打开只打开常驻探针与电平——不等于「已听到」，输入声是不是真的从引擎输入总线听到，是引擎侧（T-FIX-2005372）的事。想确认输入有没有信号，可以看监听条常驻电平（面板关着也继续），也可以用「设置 <span class="math-inline">→</span> 音频」面板里的输入电平表：它<strong>只计量、不发声</strong>，而且只在面板打开期间存在（面板关掉就没有后台监听，临时输入流随之拆除）。</p>
+<p>刚打开「设置 → 音频...」面板时，应用会按当前输入选择打开一条临时输入测试流，读数行先显示「输入测试中 · -∞ dBFS」：-∞
+表示尚未读到峰值，不是无信号；读到第一个峰值后才显示数字。若输入打不开，电平表停在
+0，读数行显示「输入不可用：」加设备报错原文（原文保留不改写）。没有独立的输入测试按钮：测试随面板打开自动进行，要确认信号只看面板里的实时电平表。</p>
 <h3>录音落地</h3>
 <p>停录成功后，录到的字节会按真实解码事实（帧数、采样率、声道、位深）落进
 工程资产池，并在接线完整时向工程提交一次「加片段」操作——于是录音结果
 直接出现在时间轴上，而不只是磁盘上的 WAV 文件。若当前装配没有把录音写入面
 接进工程，应用只落盘、不假装提交过；这是无头或诊断形态的既有行为。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选输入设备</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + 试听电平</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">录音 / 停录</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">字节进资产池</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">片段上时间轴</span></div><figcaption>录音链路：设备 <span class="math-inline">→</span> 监测 <span class="math-inline">→</span> 录/停 <span class="math-inline">→</span> 资产池 <span class="math-inline">→</span> 时间轴</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选输入设备</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + 电平表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">录音 / 停录</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">字节进资产池</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">片段上时间轴</span></div><figcaption>录音链路：设备 <span class="math-inline">→</span> 输入电平确认 <span class="math-inline">→</span> 录/停 <span class="math-inline">→</span> 资产池 <span class="math-inline">→</span> 时间轴</figcaption></figure>
+<h3>多轨同时录音</h3>
+<p>可以同时把多条音频轨置于待录状态：逐条点各轨轨道头上的「录音准备 (Arm)」按钮即可，Arm 一轨不会取消其他轨的待录状态；只有音频轨可以待录，MIDI 轨、辅助总线与主总线点 Arm 会被直接拒绝。</p>
+<p>一次录音只产生一份 take：只用一个输入流、同一台输入设备，同一份 take 落到全部待录轨，各轨得到的不是各自独立的输入，而是同一段音频；各轨的片段共享同一个素材编号与同一起点。</p>
+<p>落点按以下优先级决定，第一条命中的胜出：待录的音频轨；选中的音频轨；工程里恰好只有一条音频轨；否则响亮拒绝，不会悄悄落到第一条轨上。拒绝有三种情形：工程里没有音频轨；有多条音频轨但既无待录也无选中；任一待录轨在落点区间已有未静音的片段——此时整次落地都会被拒绝，不做半批提交。打点规则与多轨可以叠加，打点区间内的旧片段替换按每条待录轨各自执行。</p>
+<h3>打点录音（Punch-in / Punch-out）</h3>
+<p>走带条上有三个打点按钮：<code>IN</code>、<code>OUT</code> 和清除（×）。<code>IN</code> 把当前播放头
+记为 Punch-in，<code>OUT</code> 把当前播放头记为 Punch-out；清除同时去掉两个打点
+（只有设了打点时才出现）。打点是工程走带配置的一部分，随工程保存。</p>
+<p>区间规则：只有 IN 和 OUT 都设好、且 OUT 晚于 IN 时才构成一段合法的 punch 区间。
+只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录。设 OUT 之前
+必须先设 IN；IN 必须早于已有的 OUT，否则操作会被拒绝，状态栏与错误提示会说明原因。</p>
+<p>录音进行中不能改打点：按下录音键之后再点 IN、OUT 或清除都会被拒绝。起录时
+punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；落盘时 take 被裁剪成
+[IN, OUT)，区间内整条旧片段由同一次提交替换（一步撤销可恢复），区间外的音频不进
+摆放。若录音没有覆盖整个区间，落盘会被拒绝，而不是只落一部分。</p>
+<p>punch 区间只在走带条上可见（显示 IN/OUT 的 tick 值）；标尺与编曲区不画 punch 区间底色带。</p>
+<h3>节拍器、预备拍与录音</h3>
+<p>预备拍的咔哒声就是节拍器的咔哒声：同一个声音、同一个音量，由走带栏的节拍器音量控件
+（<span class="math-inline">-</span> 按钮、百分比读数、<span class="math-inline">+</span> 按钮，步长 5，范围 0–100，缺省 100；走带栏变窄时收进「…」弹层）决定。
+预备拍<strong>只在录音前</strong>数小节，普通播放不数——它是录音的起录垫拍。
+也正因如此，节拍器开关关着时，把预备拍设成 1/2 小节再按录音，仍会响 1/2 小节咔哒声：
+宿主为垫拍强制发布节拍器计划，起录后恢复到起录前的状态。录音时想让每一拍都有咔哒声，就保持节拍器开启。</p>
+<h3>段落带怎么读</h3>
+<p>编曲区顶部、标尺上方有一条段落带（高 18 像素）：它只画曲式段落，不画音频。工程里
+登记了段落时，每段按自己的小节范围占据一段色块，色标取自工程里该段落的颜色，
+名字以 11 像素字排在自己的块里；名字放不下就省略号截断，不会溢出到相邻段落。
+段落带跟着编曲区一起横向滚动，和标尺、网格用同一条滚动位置。</p>
+<p>工程里一个段落都没有时，这条带子的高度是 0，整个编曲区的布局与没有它时完全一致。
+段落带只是标记：它不改变播放、录音或吸附，录音落点仍由 punch 区间与选中轨决定
+（见上一小节）。</p>
 <h3>硬件 MIDI 输入</h3>
-<p>这一项只有命令行入口，界面里没有菜单项或按钮：<code>--midi-in</code> 打开一个物理 MIDI
-输入端口，采一段固定时长（<code>--midi-in-seconds</code>，默认 3 秒、上限 600 秒，到点
-必然退出），再把事件落到谱面或声音。</p>
-<ul><li>谱面：<code>--midi-in-write-notes</code> 把每个音符写成一次「加音符」操作，来源标记
- 为 MIDI 输入，一次提交 <span class="math-inline">⇒</span> 可撤销、进提交史；同一条命令里的导出与另存为
- 看得到它们。</li><li>声音：<code>--midi-in-render</code> 把同一批事件推进引擎事件环并离线渲染 24-bit WAV，
- 不需要先写工程；两个开关可以同时给，报告行分别说明各自结果。</li><li>目标音轨：<code>--midi-in-track</code> 按序号或名字子串选轨（规则与端口选择同一套），
- 缺省为第一条非主总线音轨。</li><li>构建前提：默认构建不带 <code>midi-input</code> 特性；未开特性时该开关给出结构化错误
- 并说明如何重编。</li></ul>
-<p>它不是走带同步录制：采集由开关起停，不读走带位置、不走预备拍，也不产生音频片段；
-事件先缓存、到采集结束才处理（「采一段、处理一次」，不是实时监听）。</p>
+<p>界面入口：「设置 <span class="math-inline">→</span> MIDI 输入...」打开「MIDI 输入设置」对话框，可刷新并选择一个
+物理 MIDI 输入端口；选中即连接，设备名会记住并在下次启动时恢复，选「停用 MIDI 输入」
+断开。连接期间事件在到达时送入引擎，可直接听到；模块栏的「MIDI 输入（硬件）」按钮
+另做一次默认 3 秒的采集，把配对出的音符写进第一条非主总线音轨。</p>
+<p>平台后端：物理 MIDI 输入由 <code>midir</code> 库提供。Windows 上用 midir 默认的 Windows
+后端，macOS 上用 CoreMIDI，Linux 上用 ALSA；设备须先被操作系统看到，才能出现在端口
+列表里。</p>
+<p>命令行的 <code>--midi-in</code> 是固定窗口批采，不是走带同步录制：采集由开关起停，不读
+走带位置、不走预备拍，也不产生音频片段；事件先缓存、到采集结束才处理（「采一段、
+处理一次」）。它与上方的界面实时连接是两条入口。</p>
+<p>构建前提：<code>yeban-app</code> 的默认构建包含 <code>midi-input</code> 特性；只有自行构建且用 <code>--no-default-features</code> 去掉默认特性的二进制文件才会给出结构化错误并说明如何重新构建。</p>
 <h2>音频片段的裁剪、淡入淡出与交叉淡化</h2>
 <h3>导入与摆放</h3>
 <p>「文件 <span class="math-inline">→</span> 导入音频文件...」把音频读进工程；「轨道 <span class="math-inline">→</span> 将最新导入音频
@@ -52,12 +96,20 @@
 选中轨决定，所以摆放前先确认播放头位置和选中轨，避免片段落到错误的轨或
 位置。</p>
 <h3>裁剪与淡化</h3>
-<p>片段放好后，拖左右边缘可以改变它的时间范围：裁掉头部空白或尾部多余部分，
-就是最常用的音频修整。淡入让片段开头从安静渐强，淡出让结尾渐弱；相邻两个
-片段在重叠区间上做交叉淡化，可以让衔接不出现突变。</p>
-<p>这些操作的具体入口（片段参数区、右键菜单或编辑菜单）以当前版本界面为准；
-不同版本可能有差异，未出现的控件不要当作已提供。淡化只改变增益包络，不
-改动资产池里的原始字节。</p>
+<p>片段放好后，拖左右边缘可以改变它的时间范围：裁掉头部空白或尾部多余部分，</p>
+<h3>淡化的实际形态</h3>
+<p>淡化不是一个可以随意画点的增益包络曲线：每个音频片段只有淡入、淡出两个窗口，长度
+分别由淡入/淡出时长（以 tick 记）决定，曲线固定为等功率曲线，界面上没有改曲线形状
+的控件。相邻两个片段的窗口重叠时，渲染侧按同一条等功率曲线完成交叉淡化。淡化只
+改变播放时的增益，不改动资产池里的原始字节。</p>
+<p>就是最常用的音频修整。淡入让片段开头从安静渐强，淡出让结尾渐弱；只有同一轨上至少一个摆放已显式设置淡入或淡出时，相邻两个片段的重叠区才自动做交叉淡化；否则重叠只是硬叠加。</p>
+<p>淡化入口是固定的：音频片段左右两端各有 8 px 手柄，位于裁剪边缘上方。手柄不拖动、直接单击 = 该侧淡值设为恰好 24 tick（绝对新值，不是加 24；已经是 24 时再点无动作）；按住横向拖动则按像素连续改值，松手一次提交；到上限后不再增长（单侧不超过片段时值，淡入 + 淡出不超过时值）。</p>
+<p>在片段上右键，选“淡入 1 拍 / 淡出 1 拍 / 淡入 1 小节 / 淡出 1 小节”会按当前拍号设置对应一侧并保留另一侧，“移除淡入淡出”把两端清零。淡化只作用于音频片段；MIDI 片段会明确拒绝，不是假开关。</p>
+<p>淡化在音频片段上操作：片段左右边缘靠近上角处各有一个 8 px 宽的淡化手柄；单击一次把该侧设为 24 tick（绝对新值，不是累加），拖动则连续调整。</p>
+<p>两条步进并不相同：检查器片段卡上的淡入/淡出步进按钮一次走 120 tick（480 PPQ 下的 1/4 拍，<code>CLIP_FADE_STEP_TICKS</code>），片段淡化手柄单击一次是 24 tick（绝对值）。两条路径不通用，界面也不提供换算。</p>
+<p>界面只画手柄本身：不画独立的淡化曲线，也不显示淡化时长读数——片段上能看到的是手柄、波形峰值柱与 0 dB 基准线。淡化是否生效，请以听感和右侧检查器的数值确认。淡入/淡出只对音频片段生效；MIDI 片段不参与渲染，也不会接受淡值。淡入与淡出之和不得超过片段长度；达到上限后继续点不再增加，越界写入会被明确拒绝。</p>
+<p>交叉淡化固定为等功率曲线：淡入按 <span class="math-inline">√(t)</span> 升、淡出按 <span class="math-inline">√(1-t)</span> 降，两条素材在重叠区的功率和恒为 1；不是线性淡化，重叠中点不会掉电平。</p>
+<p>淡化只改变增益包络，不改动资产池里的原始字节。</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="一个音频片段，标出左右可拖边缘与淡化手柄" loading="lazy"><figcaption>一个音频片段，标出左右可拖边缘与淡化手柄</figcaption></figure>
 <h3>不要被「完成」提示误导</h3>
 <p>导出分轨时，量的是实际渲染与跳过情况；如果某条分轨里的音频片段全被跳过，
@@ -67,16 +119,16 @@
 <p>录音与导入得到的音频字节都进工程资产池，按内容哈希寻址。它的直接好处是
 工程自带素材：拷走 <code>.yeban</code> 文件，用到的声音会随容器同行，换机器打开
 不会变成无声。</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>资产池面板，列出工程内音频资产与内容哈希</figcaption><p class="fig-reason">暂无实机截图：资产池面板位于隐藏的旧版 MixerConsole 分支内（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
+<figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="资产池面板，列出工程内音频资产与内容哈希" loading="lazy"><figcaption>资产池面板，列出工程内音频资产与内容哈希</figcaption></figure>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>开始录音 / 输入监测</td><td><code>record-panel-input</code></td></tr><tr><td>录音落地</td><td><code>record-landing</code></td></tr><tr><td>导入与摆放</td><td><code>audio-import-place</code></td></tr><tr><td>裁剪与淡化</td><td><code>audio-trim-fade</code></td></tr><tr><td>不要被「完成」提示误导</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>素材池与音频资产管理</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用内章节或应用外主题）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>开始录音 / 输入监测</td><td><code>03-tracks-clips</code></td></tr><tr><td>录音落地</td><td><code>record-landing</code></td></tr><tr><td>导入与摆放</td><td><code>audio-import-place</code></td></tr><tr><td>裁剪与淡化</td><td><code>audio-trim-fade</code></td></tr><tr><td>不要被「完成」提示误导</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>素材池与音频资产管理</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 完成一次录音并让片段落到目标轨上，导入音频、裁掉首尾、加淡入淡出，并通过回执核对导出结果。</p>
-<aside class="note"><p>新建一条音频轨，把播放头放到 001.01.000；先在「设置 <span class="math-inline">→</span> 音频...」确认输入设备与输入电平，给该轨点「录音准备 (Arm) [R]」，再按走带栏录音键录两小节、再按一次停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。</p></aside>
+<aside class="note"><p>新建一条音频轨，把播放头放到 001.01.000；先在「设置 <span class="math-inline">→</span> 音频...」确认输入设备与输入电平，给该轨点「录音准备 (Arm)」按钮（armed 时按钮显示 R；R 是录音键，不是 Arm 的快捷键），再按走带栏录音键录两小节、再按一次停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://manual.audacityteam.org/">https://manual.audacityteam.org/</a>——Audacity 手册：录音、裁剪、淡入淡出与音频格式的入门说明，补足音频编辑的基础操作。</li></ul>
 <nav class="manual-pager"><a href="ch04-piano-roll.html">← 钢琴卷帘</a><a href="ch06-automation-modulation.html">自动化与调制 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

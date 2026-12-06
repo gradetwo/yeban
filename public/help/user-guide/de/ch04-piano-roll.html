@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Die Piano-Rolle</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Übersetzung: „Alle Musik entsteht im menschlichen Herzen.“ Bevor eine Note auf der Rolle landet, gibt es ein Gefühl auszudrücken; Technik und Regeln dienen dem, was man hört.</p></blockquote>
 <p>Die Piano-Rolle ist der Ort, an dem MIDI-Noten geschrieben werden: Die Zeit läuft
@@ -23,8 +24,7 @@ von Noten, das Bearbeiten der Velocity und das Quantisieren sowie die aktuellen
 Grenzen beim Ziehen von Noten.</p>
 <h2>Ansicht öffnen und navigieren</h2>
 <h3>Die Rolle öffnen</h3>
-<p>Drücken Sie P oder wechseln Sie zur Piano-Rolle — dem ersten Tab der unteren Konsole;
-F7 ist die direkte Taste für diesen Tab. Wählen Sie einen Clip auf einer MIDI-Synth-Spur,
+<p>P schaltet nur den Tab um, wenn die untere Konsole bereits offen ist: ist sie geschlossen, öffnet P sie nicht; F7 öffnet die untere Konsole und wechselt dann zur Piano-Rolle.Wählen Sie einen Clip auf einer MIDI-Synth-Spur,
 und die Rolle zeigt die Noten dieses Clips.</p>
 <h3>Die zwei Dimensionen lesen</h3>
 <p>Die waagerechte Achse ist die Zeit (in Ticks, aus der Taktart des Projekts in Takte und
@@ -33,44 +33,112 @@ Tonhöhenbahnen von hoch nach tief, mit Tastenbezeichnungen links (z. B. C4, E
 Orientierung. Eine Anzeige oben zeigt den aktuell sichtbaren Tonhöhenbereich. Unten
 liegt die Velocity-Bahn, in der die Velocity jeder Note als senkrechter Balken erscheint.</p>
 <figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="Die vollständige Piano-Rolle mit beschriftetem Taktlineal, Tonhöhenbahnen mit Tastenbezeichnungen und Velocity-Bahn" loading="lazy"><figcaption>Die vollständige Piano-Rolle mit beschriftetem Taktlineal, Tonhöhenbahnen mit Tastenbezeichnungen und Velocity-Bahn</figcaption></figure>
-<h3>Zoomen und Framing</h3>
-<p>Cmd/Strg+Pfeil oben/unten zoomt die Spuren senkrecht; Cmd/Strg+=/– zoomt die Timeline
-waagerecht. Die Rolle kennt ein „Framing“: Sie können den aktuellen Clip, die aktuelle
-Spur oder alle Inhalte einrahmen. Tonhöhen außerhalb des sichtbaren Fensters werden nicht
-gezeichnet — ändern Sie das Framing, um sie zu sehen.</p>
+<h3>Zoomen und Scrollen</h3>
+<p><strong>Im Arrangement</strong> Am rechten Ende der Linealleiste sitzen fünf Schaltflächen: horizontal
+verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie „Einpassen“. Horizontal ändert
+die Dichte der Zeitleiste, vertikal die Spurenhöhe, Einpassen weitet die Ansicht auf das ganze Stück.
+Die Tastenkürzel sind <code>Cmd/Ctrl+=</code> und <code>Cmd/Ctrl+-</code> für horizontal,
+<code>Cmd/Ctrl+STASH0</code> und <code>Cmd/Ctrl+STASH1</code> für vertikal und <code>Shift+Z</code> fürs
+Einpassen. Die aktuelle Oberfläche hat zwei ziehbare Zoom-Regler: der horizontale bestimmt die Dichte der Zeitachse, der vertikale die Spurenhöhe.Beide Achsen haben einen ziehbaren Scrollbalken: horizontal unten, vertikal rechts.
+Das Rad scrollt vertikal, <code>Shift+Rad</code> scrollt die Zeitleiste seitwärts, <code>Alt+Rad</code> zoomt
+vertikal und <code>Shift+Alt+Rad</code> zoomt horizontal.</p>
+<p><strong>Im Klavierrolleneditor</strong> Am rechten Ende der Rollenlinealleiste liegen fünf Schaltflächen:
+horizontal verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie ein
+<code>1:1</code>-Zurücksetzen. Das vertikale Zoomen ändert hier die Zeilenhöhe der Tonhöhenspuren
+(<code>1,0</code> bis <code>2,0</code>, Schritte von <code>0,25</code>); die Spurenhöhe im Arrangement bleibt
+unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht und hat, anders als die übrigen
+Schaltflächen, kein Tastenkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
+das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
+nach der Panelhöhe — sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
+Rolle nicht: <code>Shift+Rad</code> oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad
+verschiebt das Tonhöhenfenster, Ziehen auf einer leeren Spur scrollt seitwärts, und die
+Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.</p>
+<h3>Der Abspielkopf folgt der Engine</h3>
+<p>Der Abspielkopf ist die senkrechte Linie unter dem Zeitlineal der Rolle. Seine
+Position ist keine von der Oberfläche berechnete Animation: der Host schreibt sie
+aus dem Messwert der Engine (Fenster-Eigenschaft <code>playhead-ticks</code>), und die
+Oberfläche teilt diesen Tick nur durch die Ticks pro Pixel und zieht den
+Scroll-Versatz ab, um die x-Position auf dem Bildschirm zu erhalten. Beim Abspielen
+wandert er mit der Engine; im Stillstand bleibt er dort, wo die Engine steht, und
+driftet nie mit dem Zeiger. Um ihn zu versetzen, klicken Sie ins Lineal oder setzen
+einen Timecode (die Sprachausgabe schreibt den Wert); beides geht als
+Positionierungsanfrage an die Engine, und die Anzeige zeigt weiterhin deren Antwort.
+Ein Klick ins Rollenlineal landet auf der nächsten Taktstrichlinie, berechnet aus
+der Taktkarte; das gilt auch nach Taktartwechseln. Noten und Abspielkopf teilen
+dieselbe Ganzzahldivision und denselben Scroll-Messwert, deshalb liegen sie
+aufeinander. Der von der Sprachausgabe gelesene Timecode und die Position der Linie
+stammen aus demselben Engine-Messwert; Zahl und Linie widersprechen sich nie.</p>
 <h2>Noteneingabe, Auswahl und Bewegung</h2>
 <h3>Noten zeichnen</h3>
 <p>Die Einführung sagt es klar: <strong>Zifferntaste 2 ist das Zeichenwerkzeug</strong>; klicken Sie
-auf die Rolle, und dort landet eine Note. Die Ablageposition ergibt sich aus dem Klick:
-waagerecht für die Zeit, senkrecht aus der y-Koordinate in eine Tonhöhenbahn aufgelöst.
-Nach dem Zeichnen ziehen Sie die Note, um Zeit oder Tonhöhe zu ändern, oder ziehen an
-ihrer rechten Kante, um die Länge zu ändern.</p>
+auf die Rolle, und dort landet eine Note. Eine neu gezeichnete Note dauert standardmäßig
+1 Schlag. Die Ablageposition ergibt sich aus dem Klick: waagerecht für die Zeit, senkrecht
+aus der y-Koordinate in eine Tonhöhenbahn aufgelöst. Nach dem Zeichnen ziehen Sie die Note
+mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Bleistiftwerkzeug
+(2), um die Länge zu ändern.</p>
+<p><strong>Fünf Werkzeuge (Zifferntasten 1–5)</strong> Die Rolle hat fünf Werkzeuge, umgeschaltet mit den Zifferntasten 1–5:</p>
+<ul><li>1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl.</li><li>2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge.</li><li>3 Schere: Klicken teilt eine Note an dieser Stelle in zwei.</li><li>4 Velocity: Auf den Velocity-Balken einer Note klicken, dann in der Velocity-Bahn darunter nach oben oder unten ziehen, um die Velocity zu ändern.</li><li>5 Radierer: Klicken auf eine Note löscht sie; über eine Reihe von Noten wischen löscht sie auf einmal, in einem einzigen Commit.</li></ul>
 <h3>Auswählen und ziehen</h3>
-<p>Ein Klick auf eine Note wählt sie aus. In der aktuellen Version wirkt das Ziehen mit dem
-Zeiger nur auf die Note unter dem Zeiger — selbst wenn mehrere ausgewählt sind, bleiben
-die anderen beim Ziehen einer Note, wo sie sind. „Gruppenziehen“ und „Gruppendauer
-ändern“ funktionieren also noch nicht; verschieben Sie Noten einzeln oder warten Sie, bis
-die Fähigkeit offiziell landet. Yeban verkleidet eine nicht implementierte Operation
-nicht als Erfolg.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Clip wählen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Mit Taste 2 zeichnen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Tonhöhe / Länge ziehen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Quantisieren / humanisieren</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Anhören</span></div><figcaption>Üblicher Ablauf in der Rolle: Clip wählen <span class="math-inline">→</span> zeichnen <span class="math-inline">→</span> Tonhöhe/Länge bearbeiten <span class="math-inline">→</span> quantisieren <span class="math-inline">→</span> anhören</figcaption></figure>
+<p>Ein Klick auf eine Note wählt sie aus. Ein Ziehen wirkt nur auf die Note unter dem Zeiger: Sind mehrere Noten ausgewählt, verschiebt das Ziehen einer von ihnen mit dem Auswahlwerkzeug (1) nur diese eine, die übrigen bleiben stehen; mit dem Bleistiftwerkzeug (2) ändert sich nur ihre Länge. Für die ganze Auswahl nimmt man die Tastatur: <code>←</code>/<code>→</code> verschieben die Auswahl um ein Raster, <code>Alt+←</code>/<code>Alt+→</code> um einen Tick, <code>↑</code>/<code>↓</code> um einen Halbton und <code>Shift+↑</code>/<code>Shift+↓</code> um eine Oktave. Die Auswahl bewegt sich um einen gemeinsamen Versatz und wird an den Rändern als ganze Gruppe begrenzt, damit ihre relative Form erhalten bleibt; <code>Shift+←</code>/<code>Shift+→</code> verkürzen bzw. verlängern jede ausgewählte Note um ein Raster, jede auf ihre Mindestlänge begrenzt. Ein Tastendruck = ein Commit und ein Rückgängig-Schritt.</p>
+<p>Mit dem Auswahlwerkzeug (1) auf eine leere Stelle drücken und ziehen, um ein
+Auswahlrechteck aufzuziehen: Beim Loslassen werden alle Noten ausgewählt, deren
+Rahmen das Rechteck berührt. Ohne Shift ersetzt das Rechteck die aktuelle Auswahl;
+mit gedrückter Shift-Taste während des Ziehens werden die eingerahmten Noten zur
+bestehenden Auswahl hinzugefügt — bereits ausgewählte Noten bleiben ausgewählt.
+Das Rechteck darf bis in die Velocity-Bahn unten gezogen werden, aber nur Noten im
+aktuell sichtbaren Tonhöhenfenster werden erfasst; Tonhöhen außerhalb des Fensters
+werden nie ausgewählt, auch wenn das Rechteck sie überdeckt. Ein Klick in den leeren
+Raum ohne Ziehen leert weiterhin die Auswahl.</p>
+<p>Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd+Klicken auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — nur die Noten innerhalb des sichtbaren Tonhöhenfensters.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Clip wählen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Mit Taste 2 zeichnen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Tonhöhe / Länge ziehen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Quantisieren / humanisieren</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Anhören</span></div><figcaption>Üblicher Ablauf in der Rolle: Clip wählen <span class="math-inline">→</span> zeichnen <span class="math-inline">→</span> Tonhöhe/Länge bearbeiten <span class="math-inline">→</span> quantisieren <span class="math-inline">→</span> anhören (Ausgewählte Noten sind an einem 2px-Rahmen in der Auswahlfarbe zu erkennen — siehe „Auswählen und ziehen“.)</figcaption></figure>
+<h3>Einrasten und Raster</h3>
+<p>Drei Bedienelemente im Kopf der Rolle bestimmen, wo eine Bearbeitung landet: die
+Rasterwert-Schaltfläche (sie zeigt den aktuellen Wert, etwa <code>1/16</code>, und
+öffnet die Liste von 1/1 bis 1/64), die Modifikator-Schaltfläche (Gleichmäßig,
+Punktiert, Triolisch) und der Schalter „Piano-Roll-Einrasten“ (an/aus). Gerechnet
+wird in 960 PPQ: im Standard-4/4 ist ein gleichmäßiges 1/16-Raster 240 Ticks wert,
+ein punktiertes 1,5-mal so viel, ein triolisches 2/3. Die Statuszeile unten in der
+Rolle zeigt „Einrasten 1/16 <span class="math-inline">·</span> PPQ 960 <span class="math-inline">·</span> Tonhöhenbereich“ und liest
+<code>OFF</code>, sobald das Einrasten aus ist.
+960 PPQ ist die Genauigkeit des Koordinatensystems: die Einraststufe folgt
+immer dem aktuellen Rasterwert, und 240 Ticks ist nur der Wert der
+vorgegebenen 1/16-Stufe, keine feste Stufe.</p>
+<p>Mit eingeschaltetem Einrasten runden der Ablagepunkt des Stifts, das Ziehen und
+Ändern der Notenlänge, der Schnittpunkt der Schere, das Duplizieren und das
+Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; genau zwischen
+zwei Linien gewinnt die spätere. Während des Ziehens springt die Note als Vorschau
+von Rasterlinie zu Rasterlinie und wird erst beim Loslassen in einem Schritt
+festgeschrieben; überschreitet die Bewegung keine Linie, ändert das Loslassen
+nichts. Bei ausgeschaltetem Einrasten wird nicht mehr gerundet: Stift und Ziehen
+nehmen den Tick aus dem Zeigerpixel, und die Rasterstufe der Pfeiltasten wird 0
+(mit Alt+←/→, der Tick-Stufe, lassen sich Noten weiter bewegen).</p>
+<p>Das Quantisieren liest diesen Schalter nicht: „Noten quantisieren (Quantize)...“ nennt keinen festen Wert, und das im Dialog gewählte Raster ist
+derselbe Messwert wie das aktuelle Rollenraster; Noten werden auch bei
+ausgeschaltetem Einrasten darauf gezogen.</p>
 <h2>Velocity, Quantisieren und Tonleiter-Werkzeuge</h2>
 <h3>Velocity</h3>
 <p>In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höhe ihre
-Velocity ist (die Anschlagstärke). Dort können Sie die Velocity einer Note direkt
-bearbeiten; die Rolle zeigt den Wert beim Ziehen als Vorschau.</p>
+Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das Ziehen einer Velocity-Bar die Velocity aller ausgewählten Noten auf einmal (ein Schritt Rückgängig); die Rolle zeigt die Balkenhöhen in Echtzeit als Vorschau. Doppelklick auf eine Bar stellt die Standard-Velocity 100 wieder her; neu gezeichnete Noten beginnen ebenfalls bei 100. Ein numerisches Velocity-Feld erlaubt die Eingabe eines genauen Werts. In der Velocity-Bahn bestimmt die Zeigerposition direkt die absolute Velocity, 0–127: Ziehen über die Bahn hinaus wird an den Endpunkten geklemmt (oben 127, unten 0); während des Ziehens zeigt die Rolle nur eine Vorschau der Balkenhöhe — erst beim Loslassen wird das Projekt geschrieben. Das numerische Velocity-Feld und der barrierefreie (a11y) Zugang akzeptieren ebenfalls exakte Werte von 0–127.</p>
 <h3>Quantisieren und Humanisieren</h3>
-<p>Bearbeiten <span class="math-inline">→</span> Noten quantisieren (1/16)... rastet ausgewählte Noten auf ein
-1/16-Raster ein; Bearbeiten <span class="math-inline">→</span> Noten humanisieren... öffnet einen Dialog mit
-Zeit-Jitter, Velocity-Jitter, Stärke und Seed, damit mechanische Ergebnisse natürlicher
-klingen. Beide wirken nur auf die aktuelle Auswahl; sind keine Noten ausgewählt, wirken sie
-auf den gesamten Clip, und der Dialog zeigt den Geltungsbereich vor dem Anwenden ausdrücklich an.</p>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="Der Humanisieren-Dialog mit Eingaben für Zeit-Jitter, Velocity-Jitter und Stärke" loading="lazy"><figcaption>Der Humanisieren-Dialog mit Eingaben für Zeit-Jitter, Velocity-Jitter und Stärke</figcaption></figure>
+<p>Bearbeiten <span class="math-inline">→</span> Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialog. Im Abschnitt „Quantisieren“ wählen Sie unter „Raster-Notenwert“ 1/1 bis 1/64, schalten „Raster-Modifikator“ zwischen „Gleichmäßig / Punktiert / Triolisch“ um und stellen „Swing (0–100 %)“ sowie „Stärke (0–100 %)“ ein. Voreinstellung: 1/16, Gleichmäßig, Swing 0, Stärke 100; Stärke 100 rastet vollständig ein, 0 lässt die Position unverändert. Quantisieren wirkt nur auf die aktuelle Auswahl; ohne ausgewählte Noten auf den ganzen Clip, und der Dialog zeigt vor dem Anwenden „Betrifft den ganzen Clip“ an.</p>
+<p>Bearbeiten <span class="math-inline">→</span> Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip.</p>
+<p>Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihrer Liste wählen Sie 1/1 bis 1/64. Ganz oben steht der Schalter „Piano-Roll-Einrasten“ (Ein / Aus), und die benachbarte Schaltfläche „Raster-Modifikator umschalten“ wechselt zwischen „Gleichmäßig / Punktiert / Triolisch“. Bei ausgeschaltetem Einrasten richten Zeichnen, Ziehen, Teilen, Kopieren und Feinverschieben nicht mehr am Raster aus; Quantisieren verwendet weiterhin das im Quantisieren-Dialog gewählte Raster.</p>
+<p><strong>Swing</strong> Der Quantisieren-Dialog bietet außerdem ein Swing-Feld (0–100%). Bei 0% liegt das Raster gerade; bei 100% wird die zweite Linie jedes Paares um eine halbe Rasterzelle nach hinten verschoben, dazwischen proportional. Noten rasten auf die nächstgelegene Linie ein (bei Gleichstand die spätere); bereits eingerastete Noten bleiben unverändert.</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="Der Quantisieren- und Humanisieren-Dialog: Der Quantisieren-Bereich enthält Raster-Notenwert, Raster-Modifikator, Swing und Stärke; der Humanisieren-Bereich Timing-Jitter, Anschlagstärke-Jitter und Basis-Seed" loading="lazy"><figcaption>Der Quantisieren- und Humanisieren-Dialog: Der Quantisieren-Bereich enthält Raster-Notenwert, Raster-Modifikator, Swing und Stärke; der Humanisieren-Bereich Timing-Jitter, Anschlagstärke-Jitter und Basis-Seed</figcaption></figure>
 <h3>Tonleiter- und Akkordwerkzeuge</h3>
 <p>Die aktuelle Version bietet Tastenbezeichnungen auf den Tonhöhenbahnen als
 Tonhöhenreferenz; ob eigenständige Tonleiter-/Akkordgeneratoren existieren, hängt vom
 verwendeten Build ab — nehmen Sie keinen Eintrag an, der nicht vorhanden ist.
 Bearbeiten <span class="math-inline">→</span> Drum Machine (Drums)... gibt es und kann aus Stil, Komplexität und Seed
-einen Drum-Clip erzeugen.</p>
+einen Drum-Clip erzeugen. GUI und TUI legen dabei immer eine neue Drum-Spur an und
+installieren dort das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktuell
+angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizitem
+<code>trackId</code> nutzt eine bestehende Spur.</p>
+<h3>Trommelgenerierung: Schnellstart und Fehlerbehebung</h3>
+<p>„Bearbeiten <span class="math-inline">→</span> Trommel generieren (Drums)...\&quot; öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter <code>trackId</code> landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.</p>
+<p>Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0–100), Intensität (0–100), Swing (500–700‰), Takte (1–16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.</p>
+<p>Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zielspur bereits eine Klangquelle (Sampler oder Gerätekette), wird Ihr Kit nicht ersetzt; vorhandene Effekte derselben Familie oder Automationsspuren bleiben ebenfalls unangetastet — Benutzereinstellungen haben Vorrang.</p>
+<p><strong>Fehlerbehebung Trommelgenerierung</strong> Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „Keine Rückgängig-Session, Generierung nicht möglich\&quot;. Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel 11: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.</p>
 <h2>Schritt-Editing und Akkordhilfe</h2>
 <p>„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
 schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
@@ -79,13 +147,16 @@ das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegene
 übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
 Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
 verfügbar beschrieben.</p>
+<h2>Drum-Machine-Schnellstart</h2>
+<p>Das generierte Drum-Pattern lässt sich über <code>Datei STASH0 Drum-Step-Raster (Pattern)...</code> im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt <span class="math-inline">×</span> 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.</p>
+<p>Bearbeiten <span class="math-inline">→</span> Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter <code>trackId</code> nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.</p>
 <h2>Zuordnung der Hilfethemen</h2>
-<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfe-Anker in der App</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Rolle öffnen / zwei Dimensionen</td><td><code>roll-open-view</code></td></tr><tr><td>Zoomen und Framing</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Noten zeichnen und Auswahl</td><td><code>roll-note-entry</code></td></tr><tr><td>Auswählen und ziehen (Einzelnoten-Grenze)</td><td><code>roll-note-drag</code></td></tr><tr><td>Velocity-Bahn</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantisieren und Humanisieren</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Tonleiterwerkzeuge / Schritt-Editing</td><td><code>roll-scale-step</code></td></tr></tbody></table>
-<p><strong>Was Sie können werden</strong> Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, dass das Ziehen derzeit nur eine einzelne Note bewegt.</p>
-<p><strong>Praktische Übung</strong> Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine Note und bestätigen Sie, dass die anderen stehen bleiben.</p>
+<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfe-Anker in der App</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Rolle öffnen / zwei Dimensionen</td><td><code>roll-open-view</code></td></tr><tr><td>Zoomen und Scrollen</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Noten zeichnen und Auswahl</td><td><code>roll-note-entry</code></td></tr><tr><td>Auswählen und ziehen (eine Note ziehen / Gruppe per Tastatur)</td><td><code>roll-note-drag</code></td></tr><tr><td>Velocity-Bahn</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantisieren und Humanisieren</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Tonleiterwerkzeuge / Schritt-Editing</td><td><code>roll-scale-step</code></td></tr></tbody></table>
+<p><strong>Was Sie können werden</strong> Eine Melodie zeichnen, die Velocity bearbeiten, auf dem aktuellen Raster (Voreinstellung 1/16) quantisieren und erklären, dass ein Ziehen nur die Note unter dem Zeiger bewegt, während die Tastatur die ganze Auswahl als Gruppe verschiebt (und ihre Längen ändert); außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.</p>
+<p><strong>Praktische Übung</strong> Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, öffnen Sie Noten quantisieren, behalten Sie das voreingestellte 1/16-Raster bei und wenden Sie es an und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine der ausgewählten Noten und bestätigen Sie, dass sich nur diese Note bewegt und ein einziger Rückgängig-Schritt sie wiederherstellt; drücken Sie dann ←, um die ganze Auswahl um ein Raster nach links zu verschieben, und bestätigen Sie, dass beide Noten gemeinsam wandern und ein Rückgängig-Schritt genügt. Ziehen Sie dann mit dem Auswahlwerkzeug (1) ein Rechteck über eine Gruppe von Noten, um sie auf einmal auszuwählen, und halten Sie Shift gedrückt, während Sie ein zweites Rechteck ziehen, um weitere Noten derselben Auswahl hinzuzufügen.</p>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← Spuren und Clips</a><a href="ch05-recording-audio.html">Aufnahme und Audiobearbeitung →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="de";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="de";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

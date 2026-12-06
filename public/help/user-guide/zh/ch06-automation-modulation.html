@@ -14,50 +14,66 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>自动化与调制</h1>
 <blockquote class="classquote"><p>明者因时而变，知者随事而制。</p><cite>《盐铁论·论儒》</cite><p class="gloss">自动化是把变化写进时间；一个静态设置回答不了歌曲此刻在做什么。</p></blockquote>
-<p>自动化让参数随时间变化：你可以画一条曲线，也可以边播放边把操作录进去。
+<p>自动化让参数随时间变化：你可以画一条曲线，也可以在播放中写入一个点（Touch 在松手时只写一个点）。
 这一章讲怎么显示泳道、四种写入模式各是什么意思，以及当前版本在调制上的
 真实边界。</p>
 <h2>自动化曲线与写入模式</h2>
 <h3>显示泳道</h3>
 <p>用「视图」里的自动化开关（Cmd/Ctrl+Shift+A）显示自动化泳道。
-每条非主总线的轨可以有自己的泳道，按目标参数排列；泳道里是一条折线，顶点
+每条非主总线的轨可以有自己的泳道，按目标参数排列；泳道里是一条由顶点组成的曲线，顶点
 按时间顺序连接，横轴与编曲区的时间对齐，因此可以直接对照片段位置来读曲线。</p>
 <figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="编曲区展开的自动化泳道，显示一条带顶点的参数曲线" loading="lazy"><figcaption>编曲区展开的自动化泳道，显示一条带顶点的参数曲线</figcaption></figure>
 <h3>画曲线与改顶点</h3>
-<p>泳道里的折线由若干顶点组成。添加顶点即在某个时间点给参数定一个值，两个
-顶点之间按折线插值。拖动顶点可以改变它的时间或数值；删除顶点则让曲线在
-相邻两点之间重新连起来。曲线随工程保存，播放时按这条曲线驱动参数，导出时
-同样生效。</p>
+<p>泳道里的曲线由若干顶点按时间顺序组成。相邻两点之间由一段曲线连接，每段曲线的形状是四种之一——线性（直线）、指数、对数或 S 形（缓入缓出），新建的点默认为线性。添加顶点即在某个时间点给参数定一个值。拖动顶点可以改变它的时间或数值；删除顶点则让曲线在
+相邻两点之间重新连起来。曲线随工程保存；导出时只对在导出落点表里有落点的目标生效。播放时，只有已落地的泳道（读开关打开、目标已接入实时引擎）才按这条曲线驱动参数；未落地的泳道会标为「未落地（仅导出）」，播放时不驱动参数。 Macro 与 MIDI CC 目标的自动化泳道在实时播放中读开时标为「未落地（仅导出）」，只影响导出，不驱动实时参数；读关时显示「读关」角标，不标「未落地」。</p>
+<p>播放时，泳道的当前值标签随播放头逐跳更新，读数取播放头所在 tick 的自动化值。</p>
+<p>在泳道上操作顶点时，按键决定动作；命中既有顶点按 8 像素容差判定：</p>
+<table><caption>泳道上的手势</caption><thead><tr><th>手势</th><th>动作</th></tr></thead><tbody><tr><td>单击顶点</td><td>原位改该点的值（同一 tick，曲线不变），并写一条改值回执；点在空白处则新增一个点（直线插值）</td></tr><tr><td>拖动顶点</td><td>一次改动该点的时间与值，松手时一次提交，撤销回到原点</td></tr><tr><td>Shift+单击</td><td>无条件新增一个点，即使点在既有顶点附近也不改其值</td></tr><tr><td>Alt+单击</td><td>删除容差内最近的顶点；附近没有顶点时什么也不做</td></tr><tr><td>Ctrl+单击</td><td>循环切换该点的曲线：直线 <span class="math-inline">→</span> 指数 <span class="math-inline">→</span> 对数 <span class="math-inline">→</span> S 形 <span class="math-inline">→</span> 直线（只改曲线）</td></tr></tbody></table>
+<p>顶点没有可见标记：曲线是一条 1.5 px 描边的路径，顶点只是拐点，没有圆点或手柄；命中仍按
+8 像素容差，点按要凭位置。回执也不对称：只有单击改值成功会写 tick 与「旧值 <span class="math-inline">→</span> 新值」，
+拖动、删点、切曲线成功时不写回执，仅失败提示。泳道头的轴标签是「单位 + 量程」，固定值域无
+后缀，自适应用「自适应」、退化用「退化」后缀，例如 <code>dB [-60.0, 12.0]</code>。</p>
+<p>在空白处按下并拖动不是顶点的手势，而是开始框选片段。</p>
 <h3>四种写入模式</h3>
 <p>夜半的模型定义了四种自动化写入模式，理解它们能避免「录了一堆没用的曲线」：</p>
-<dl><dt>Off（不录制）</dt><dd><p>默认值。播放时不写入任何自动化；手动改参数不会改动曲线。</p></dd><dt>Write（写到底）</dt><dd><p>走带时只要参数被改动就持续写入，直到你显式停止。</p></dd><dt>Touch（触碰写入）</dt><dd><p>只在你正手动触碰该参数时写入，松手即停。适合「推一下再放开」的修正。</p></dd><dt>Latch（锁存写入）</dt><dd><p>一旦开始触碰就持续写入，松手也不停，直到显式停止。适合把一段推子动作整段锁进工程。</p></dd></dl>
-<table><caption>四种写入模式对照</caption><thead><tr><th>模式</th><th>松手后的行为</th></tr></thead><tbody><tr><td>Off</td><td>不写入</td></tr><tr><td>Write</td><td>持续写（需显式停止）</td></tr><tr><td>Touch</td><td>立即停</td></tr><tr><td>Latch</td><td>继续写（需显式停止）</td></tr></tbody></table>
+<dl><dt>Off（不录制）</dt><dd><p>默认值。播放时不写入任何自动化；手动改参数不会改动曲线。</p></dd><dt>Write（写到底）</dt><dd><p>模型里有这个模式，但当前界面只在 Off 与 Touch 之间循环；旧工程里读出的 Write 没有真实行为，按 Touch 处理。</p></dd><dt>Touch（触碰写入）</dt><dd><p>只在你正手动触碰该参数时写入，松手即停。适合「推一下再放开」的修正。</p></dd><dt>Latch（锁存写入）</dt><dd><p>与 Write 相同：模型里有这个模式，但当前界面不提供；旧工程里读出的 Latch 没有真实行为，按 Touch 处理。</p></dd></dl>
+<table><caption>四种写入模式对照</caption><thead><tr><th>模式</th><th>松手后的行为</th></tr></thead><tbody><tr><td>Off</td><td>不写入</td></tr><tr><td>Write</td><td>无真实行为（按 Touch 处理）</td></tr><tr><td>Touch</td><td>立即停</td></tr><tr><td>Latch</td><td>无真实行为（按 Touch 处理）</td></tr></tbody></table>
+<p>Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。</p>
 <h2>参数绑定与 LFO</h2>
 <h3>参数绑定</h3>
-<p>自动化泳道绑定的是具体轨道上的具体参数：选择目标参数后就在这条泳道上画。
-设备参数（如插入效果的参数）也可以成为自动化目标；把设备链插好后，在泳道
-的目标里选对应参数即可。参数改动与自动化写入共用同一条提交路径，因此撤销
-可以逐步还原，不会出现「曲线改了但工程没记」的情况。</p>
+<p>自动化泳道绑定的是具体轨道上的具体参数，目标在泳道创建时就已固定，泳道里
+没有挑选目标的入口：首条泳道是在某个参数的第一个点被提交时随之创建的
+（例如用 <code>yeban_edit_automation</code> 指定目标提交第一个点）；边播放边
+推推子（Touch 录制）不会创建泳道。设备参数（如插入效果的参数）也可以成为
+自动化目标；把设备链插好后，用同样的方式为该参数创建泳道。已有泳道的目标
+不能在界面上更改，想自动化另一个参数，需要为那个参数另建一条泳道。参数改动
+与自动化写入共用同一条提交路径，因此撤销可以逐步还原，不会出现「曲线改了
+但工程没记」的情况。</p>
+<p>设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数在模型里没有自动化地址，永远不能成为目标。可录制手势也只有 EQ 低架增益；其余设备参数只能在 MCP 写入自动化点。
+导出也不是无条件：只有目标在导出落点表里有落点时才生效；侧链或查不到的发送边、未知参数名等没有导出落点，导出里也不生效。</p>
 <h3>LFO 的真实边界</h3>
 <p>夜半的 DSP 核心里确实实现了一个<strong>全局 LFO</strong>（低频振荡器）：所有声部共用
-一份，按块求值，波形可选。但要特别注意：目前它<strong>还没有接进合成器的
-调制入口</strong>——也就是说，不要指望在界面上打开一个 LFO 旋钮就得到颤音或滤波
-摆动；这些调制路径仍在演进中。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选自动化目标</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">选写入模式</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">画曲线/边播边写</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放按曲线驱动</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO：DSP 已有，未接合成器</span></div><figcaption>自动化流程与 LFO 边界：实线为当前可用路径，虚线为尚未接入调制的路径</figcaption></figure>
-<p>因此，本章不把「颤音」「滤波摆动」写成已提供的功能；如果你在界面上找不到
-对应控件，那就是它还没接上，不是你漏看了。</p>
+一份，按块求值，波形可选；它<strong>已经接进合成器的调制入口</strong>，通过四个设备
+参数控制：<code>lfo_wave</code>（波形）、<code>lfo_rate_hz</code>（速率，默认
+5.0 Hz）、<code>lfo_depth</code>（深度，默认 0.0，即关闭）、<code>lfo_target</code>
+（目标）。目标有三种：<code>Pitch</code>（颤音，深度单位为音分，0–1200）、
+<code>Amplitude</code>（震音）、<code>Cutoff</code>（滤波摆动）；深度大于 0 时 LFO
+生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code> 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（<code>crates/yeban-engine/src/synth.rs:447-450</code>）。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选自动化目标</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">选写入模式</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">画曲线/边播边写</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放按曲线驱动</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO：已接合成器（工程 JSON/预置键）</span></div><figcaption>自动化流程与 LFO 边界：实线为当前可用路径；LFO 经工程 JSON 设备音色键或预置接入，没有专用旋钮</figcaption></figure>
+<p>因此，本章把「颤音」「滤波摆动」写成经工程 JSON 设备音色键或预置提供的功能；界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code>，要打开调制请在工程 JSON 或预置里设置 <code>lfo_depth</code> 等键，不是你漏看了控件。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>显示泳道</td><td><code>automation-show-lanes</code></td></tr><tr><td>画曲线与改顶点</td><td><code>automation-edit-curve</code></td></tr><tr><td>四种写入模式</td><td><code>automation-write-modes</code></td></tr><tr><td>参数绑定</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO 的真实边界</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table>
-<p><strong>本章学完能做什么</strong> 显示并编辑自动化曲线，说清 Off/Write/Touch/Latch 的区别，并知道 LFO 目前只有 DSP 核心实现、尚未接入合成器。</p>
-<aside class="note"><p>在一条轨上展开自动化泳道，选音量参数，用 Touch 模式边播放边推一下音量再松手，确认只写入触碰那一段；改回 Off，手动拖动一个顶点并试听差异；最后找一找界面上有没有 LFO 颤音控件，确认它当前尚未提供。</p></aside>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>显示泳道</td><td><code>automation-show-lanes</code></td></tr><tr><td>画曲线与改顶点</td><td><code>automation-edit-curve</code></td></tr><tr><td>四种写入模式</td><td><code>automation-write-modes</code></td></tr><tr><td>参数绑定</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO 的真实边界</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table>
+<p><strong>本章学完能做什么</strong> 显示并编辑自动化曲线，说清 Off/Write/Touch/Latch 的区别，并知道 LFO 已接进合成器，须经工程 JSON 设备音色键或预置（<code>lfo_depth</code> 等）设定。</p>
+<aside class="note"><p>在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是 Off 且处于播放中，用 Touch 模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回 Off，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（<code>lfo_depth</code> 大于 0、<code>lfo_target=Pitch</code>）或携带这些键的预置构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code>）。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.izotope.com/en/learn">https://www.izotope.com/en/learn</a>——iZotope 学习库：读自动化、动态与混音处理的案例，理解「何时动、动多少」。</li></ul>
 <nav class="manual-pager"><a href="ch05-recording-audio.html">← 录音与音频编辑</a><a href="ch07-mixer-overview.html">混音台概览 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch06-automation-modulation.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch06-automation-modulation.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voix de synthèse intégrées — Instruments et synthétiseurs de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Instruments et synthétiseurs de Yeban</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">Instruments et pistes</a></li><li><a href="02-synth-basics.html">Bases du synthétiseur</a></li><li class="is-current"><a href="03-factory-voices.html" aria-current="page">Voix de synthèse intégrées</a></li><li><a href="04-sampling-sfz.html">Échantillonnage et SFZ</a></li><li><a href="05-physical-modeling.html">Instruments de modélisation physique</a></li><li><a href="06-drum-machine.html">Boîte à rythmes</a></li><li><a href="07-plugin-instruments.html">Instruments plugins</a></li><li><a href="08-sound-design-exercises.html">Exercices de conception sonore</a></li><li><a href="09-iconic-instruments.html">Un guide d&amp;#x27;oreille illustré pour instruments iconiques</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments et synthétiseurs de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Voix de synthèse intégrées</h1>
+<blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Traduction: Le rituel n&#x27;est pas seulement du jade et de la soie; la musique n&#x27;est pas seulement des cloches et des tambours. Note : le nom d&#x27;un préréglage d&#x27;usine n&#x27;est qu&#x27;un point d&#x27;entrée — enregistrer, envelopper et placer décide de son travail dans la chanson.</p></blockquote>
+<p>Le polysynthétiseur intégré d&#x27;Yéban a six préréglages d&#x27;usine. Ils partagent un moteur : deux
+les branches oscillatrices, un passage inférieur à quatre pôles et un RAD; le seul
+différence est les neuf valeurs de paramètre. Ce chapitre passe par chaque préréglage
+avec ses paramètres, son utilisation typique et ses limites, donc un nom prédéfini ne se trompe pas
+pour un moteur de synthèse séparé.</p>
+<h2>La base commune des six préréglages</h2>
+<p>Les six utilisent le préfixe <code>synth:</code> et sont rejoints depuis la bibliothèque de son de gauche
+et le rack de l&#x27;appareil inférieur. Le même preset a des étiquettes légèrement différentes dans le
+gauche de la bibliothèque et l&#x27;arrangement; utiliser l&#x27;ID prédéfini et le nom du moteur comme source
+de vérité.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Aucun des six ne contient de matrice de modulation, de DAM, de DAM ou de DAM réglable.
+les étapes séparées de l&#x27;enveloppe. Il n&#x27;y a que neuf paramètres :</p>
+<ul><li>Filtre  : <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Deux branches oscillatrices: <code>osc1_wave</code>, <code>osc2_wave</code>,
+ <code>osc1_level</code>, <code>osc1_detune_cents</code>,
+ <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
+<p>L&#x27;indice de la table des vagues est fixe : 0 = creux, 1 = orgue, 2 = vocal, 3 = métallique,
+4 = verre. Un niveau de branche de 0 contourne cette branche bit-exactly; detune est dans
+centimes avec une plage de l&#x27;appareil de ±4800. Le dispositif serre la coupure entre 20 Hz et
+0,45 fois la fréquence de l&#x27;échantillon; la résonance et le lecteur sont 0–1.</p>
+<h2>Tableaux paramétriques pour les six préréglages</h2>
+<table><caption>Filter parameters of the six factory presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>Oscillator parameters of the six factory presets; detune in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="L&amp;#x27;entrée prédéfinie dans le rack de périphérique inférieur est ouverte, les six préréglages de synthés sont visibles, et la piste actuelle est une piste de synthé MIDI." loading="lazy"><figcaption>L&#x27;entrée prédéfinie dans le rack de périphérique inférieur est ouverte, les six préréglages de synthés sont visibles, et la piste actuelle est une piste de synthé MIDI.</figcaption></figure>
+<h3>DX7 et Rhodes: les voix d&#x27;usine ne viennent pas de nulle part</h3>
+<p>Les six presets n&#x27;ont pas obtenu leur nom par accident. Les vrais instruments et les synthés sont derrière eux; savoir d&#x27;où ils viennent empêche un nom préréglé d&#x27;être confondu avec une spécification moteur.</p>
+<p><strong>Le Yamaha DX7 (1983)</strong> a utilisé la synthèse FM numérique: six opérateurs, trente-deux algorithmes, et des rapports de fréquence plus de retour entre opérateurs pour faire du verre, des cloches et du piano électrique. Son préréglage E Piano 1 a permis d&#x27;intégrer le piano électrique numérique dans une grande partie de la production pop et a pris part au marché Rhodes avec lui. La Bell FM de ce chapitre emprunte l&#x27;association «FM», mais le moteur intégré de Yeban n&#x27;est pas FM : il s&#x27;agit d&#x27;une table à deux oscillateurs plus un passe-bas à quatre pôles, sans rapport transporteur/modulateur, profondeur FM ou enveloppe opérateur. Ce que vous pouvez faire est d&#x27;utiliser des branches métalliques/verre, une coupure de 4200 Hz et un petit lecteur pour créer une impression « verre/bell », et non pour simuler la table d&#x27;algorithme DX7.</p>
+<p><strong>Le Fender Rhodes (produit en masse à partir de 1965)</strong> a utilisé des dents et des pick-up électromagnétiques pour transformer une frappe en une cloche transitoire et une longue queue. Son attrait est le grain à l&#x27;attaque et la queue, et non les mots &quot;piano électrique&quot;. L&#x27;enveloppe de ce chapitre est fixée à 5 ms / 80 ms / 0,7 / 50 ms, donc il ne peut pas faire la queue Rhodes; pour l&#x27;approcher, utiliser une voix courte comme Glass Pluck et donner la queue à l&#x27;arrangement, réverbération ou effets ultérieurs. Ne prétendez pas que c&#x27;est un Rhodes échantillonné.</p>
+<p><strong>Le Hammond et Warm Organ</strong> suivent la même règle : les tirants, la roue phonique et l&#x27;enceinte rotative de Hammond sont un système électromécanique complet ; Warm Organ est un orgue ondulatoire plus une détune, pas un orgue de tirant. Pour une voix réelle Hammond, utilisez un échantillon autorisé ou un instrument tiers.</p>
+<p>Les préréglages d&#x27;usine sont des &quot;coordonnées d&#x27;écoute&quot;, et non des &quot;certificats de réplication historique&quot;. Demandez d&#x27;abord à quel point la scène doit être épaisse, brillante et longue, puis choisissez un préréglage et les paramètres à changer; le nom vous aide à trouver une direction, il ne fait pas le jugement pour vous.</p>
+<h2>Hollow Lead</h2>
+<p>Hollow Lead est la valeur par défaut historique : la première branche utilise la table creuse à
+0.90 et −4 cents dentune; la deuxième branche utilise également des creux au niveau 0.35
+et +5 cents; coupure 2400 Hz, résonance 0,20, entraînement 0.</p>
+<p><strong>Usage</strong>: lignes de plomb souples et phrases mélodiques courtes, ou une couche à l&#x27;intérieur d&#x27;un lit.
+Deux branches de la même table, légèrement déjouées, sons plus épais qu&#x27;une branche
+sans se transformer en un instrument différent.</p>
+<p><strong>Limites</strong> : c&#x27;est une voix synthétisée, pas un lit d&#x27;accord complet; remplir
+l&#x27;harmonie a encore besoin de plusieurs pistes ou arrangements. Il n&#x27;a pas de ADSR réglable;
+attaque, désintégration, maintien et libération sont fixés à 5 ms / 80 ms / 0,7 / 50 ms.</p>
+<h2>Warm Organ</h2>
+<p>Warm Organ utilise la table d&#x27;orgue sur les deux branches: le premier au niveau 0.80 et
+−5 cents; le second au niveau 0,60 et +6 cents; coupure de 1800 Hz, résonance 0,15,
+lecteur 0.10.</p>
+<p><strong>Usage</strong> : tonalités soutenues, pads d&#x27;accords et passages qui ont besoin d&#x27;un
+un pas stable. Les deux branches d&#x27;organes sont ouvertes et déjouées pour l&#x27;épaisseur; entraînement 0,10
+ajoute un peu de contenu harmonique sans changer la sonorité globale.</p>
+<p><strong>Limites</strong>: il n&#x27;a pas de tirant, haut-parleur rotatif ou clé de percussion
+contrôle; «Organ» décrit une direction de timbre. Ces effets doivent être séparés
+effets, pas un contrôle caché dans ce preset.</p>
+<h2>Choir Pad</h2>
+<p>Choir Pad utilise la voix sur la première branche au niveau 0,85 et −8 cents; creux sur le
+2ème au niveau 0,55 et +8 centimes; coupure 2200 Hz, résonance 0,25, entraînement 0.</p>
+<p><strong>Usage</strong> : lits de couleur vocale, sections ambiantes et arrière-plans harmoniques.
+La table vocale fournit la couleur principale tandis que la branche creuse ajoute le corps;
+la détune plus large empêche les deux branches de s&#x27;aligner exactement.</p>
+<p><strong>Limites</strong>: vocal est une table d&#x27;onde de synthèse, pas un choeur échantillonné, et là
+n&#x27;est pas un contrôle de forme, de lyrique ou de phonème. Les étiquettes “Lead Vocal / Pad de choeur”
+décrire un timbre, pas un synthétiseur. Pour les voix réelles, utilisez la piste audio
+matériel.</p>
+<h2>FM Bell</h2>
+<p>FM Bell utilise des matériaux métalliques sur la première branche au niveau 0,85 et −3 cents; le verre sur le
+seconde au niveau 0,50 et +11 centimes; coupure 4200 Hz, résonance 0,30, entraînement 0,15.</p>
+<p><strong>Usage</strong> : phrases et accents courts, brillants, métalliques et en forme de cloche. Deux hauts
+tables, une coupure élevée, et un petit disque produisent un passage lumineux et dur.</p>
+<p><strong>Limites</strong>: le “FM” dans le nom n&#x27;est que le nom prédéfini; le synthé intégré de Yeban
+n&#x27;est pas un moteur FM. C&#x27;est un synthé à deux oscillateurs avec un filtre passe-bas
+à quatre pôles, sans rapport transporteur/modulateur, profondeur FM, ou enveloppe opérateur
+- Les contrôles. N&#x27;appliquez pas ici un diagramme de paramètres de synthé FM.</p>
+<h2>Glass Pluck</h2>
+<p>La pince en verre utilise du verre sur les deux branches: la première au niveau 0,85 et −4 cents;
+seconde au niveau 0,45 et +4 centimes; coupure 3600 Hz, résonance 0,20, entraînement 0.</p>
+<p><strong>Usage</strong> : sons courts, glacés, pointus et ornements lumineux. Les
+légère détachance entre deux branches de la même table empêche la pince de sonner
+mince.</p>
+<p><strong>Limites</strong>: il n&#x27;a pas de pourriture séparée de la pince, d&#x27;amortissement de la chaîne ou de la note
+contrôle de l&#x27;enveloppe; l&#x27;enveloppe est toujours l&#x27;ADSR fixe. Pour une durée plus courte ou plus longue
+la queue, l&#x27;arrangement d&#x27;utilisation, la durée de la note ou les effets ultérieurs; il n&#x27;y a pas de perte de la peau
+contrôle dans ce préréglage.</p>
+<h2>Sub Bass</h2>
+<p>Sous Bass utilise creux sur la première branche au niveau 0.95 et 0 cents; organe sur le
+seconde au niveau 0,35 et −5 centimes; coupure 420 Hz, résonance 0,35, entraînement 0,25.</p>
+<p><strong>Usage</strong>: fondation de bas de gamme, sous-basse et sections qui ont besoin d&#x27;un fond lourd.
+Le passe-bas 420 Hz enlève les hauts et laisse l&#x27;extrémité basse; la branche de l&#x27;organe
+ajoute un peu de corps bas-mid.</p>
+<p><strong>Limites</strong>: il n&#x27;a pas de sous-oscillateur, de commutateur octave ou de glissement séparé
+contrôle; l&#x27;extrémité inférieure provient de la coupure basse et des deux niveaux de branche. Pour plus
+lignes de basse complexes, résoudre dans l&#x27;arrangement MIDI et effets plutôt que d&#x27;attendre
+un préréglage pour couvrir la conception de la basse entière.</p>
+<h2>Choix et limites de sauvegarde des préréglages</h2>
+<p>Les six préréglages d&#x27;usine sont des combinaisons de paramètres du synthé intégré, non
+préréglages d&#x27;instruments dans la bibliothèque utilisateur. Une piste de synthé intégrée n&#x27;a pas de portable
+identité de l&#x27;instrument et ne peut pas être sauvegardé comme un instrument prédéfini par “Save
+La piste actuelle est preset”. Pour conserver une configuration de piste entière, utilisez un instantané de piste ou
+« Enregistrer comme modèle ». Le chapitre 1 couvrait cette limite; ce chapitre ne se répète pas
+- En détail.</p>
+<h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
+<table><caption>Help-topic mapping for Chapter 3</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>The common base of the six presets</td><td><code>voice-common-base</code></td></tr><tr><td>Parameter tables for the six presets</td><td><code>voice-parameter-tables</code></td></tr><tr><td>Hollow Lead</td><td><code>voice-hollow-lead</code></td></tr><tr><td>Warm Organ</td><td><code>voice-warm-organ</code></td></tr><tr><td>Choir Pad</td><td><code>voice-choir-pad</code></td></tr><tr><td>FM Bell</td><td><code>voice-fm-bell</code></td></tr><tr><td>Glass Pluck</td><td><code>voice-glass-pluck</code></td></tr><tr><td>Sub Bass</td><td><code>voice-sub-bass</code></td></tr><tr><td>Preset selection and saving boundaries</td><td><code>voice-preset-boundary</code></td></tr></tbody></table>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Revues Sound On Sound : lire les revues de synthés comparables et former le nom – timbre – cartographie d&#x27;utilisation.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha instrument guide: comparer la production sonore et synthétisée, et ne pas traiter un nom prédéfini comme une garantie de qualité.</li></ul>
+<nav class="manual-pager"><a href="02-synth-basics.html">← Bases du synthétiseur</a><a href="04-sampling-sfz.html">Échantillonnage et SFZ →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="03-factory-voices.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

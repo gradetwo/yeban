@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>오토메이션과 모듈레이션</h1>
 <blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</cite><p class="gloss">길이 막히면 변하고, 변하면 통하고, 통하면 오래간다. 오토메이션은 파라미터가 시간에 따라 변하게 한다. 변화가 있으면 소리는 살아 있다.</p></blockquote>
 <p>오토메이션은 파라미터가 시간에 따라 변하게 합니다. 커브를 그리거나, 재생하면서
@@ -25,43 +26,45 @@
 <p>보기 메뉴의 오토메이션 스위치 (Cmd/Ctrl+Shift+A)를 사용해 오토메이션
 레인을 표시하세요. 마스터가 아닌 트랙마다
 대상 파라미터별로 레인을 가질 수 있습니다. 레인에는 정점을 시간 순서대로 이은
-폴리라인이 들어 있고, 가로축은 어레인지 타임라인과 일치하므로 클립 위치에 맞춰
+곡선이 들어 있고, 가로축은 어레인지 타임라인과 일치하므로 클립 위치에 맞춰
 커브를 바로 읽을 수 있습니다.</p>
 <figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="어레인지 영역에 펼쳐진 오토메이션 레인. 정점이 있는 파라미터 커브가 보인다." loading="lazy"><figcaption>어레인지 영역에 펼쳐진 오토메이션 레인. 정점이 있는 파라미터 커브가 보인다.</figcaption></figure>
 <h3>커브 그리고 편집하기</h3>
-<p>레인의 폴리라인은 정점들로 이루어집니다. 정점을 추가하면 해당 시점의 파라미터
-값이 정해지고, 이웃한 정점 사이는 보간됩니다. 정점을 드래그하면 시간이나 값을
-바꿀 수 있고, 정점을 삭제하면 커브가 빈틈을 가로질러 다시 이어집니다. 커브는
-프로젝트와 함께 저장되고, 재생 중에 파라미터를 움직이며, 익스포트에도 적용됩니다.</p>
+<p>레인의 곡선은 정점을 시간 순으로 담습니다. 이웃한 정점은 커브 구간으로 이어지며, 구간의 모양은 네 가지 중 하나입니다——직선, 지수, 로그, 또는 S자(부드럽게 들어갔다 나오는 모양)이며, 새 정점은 직선으로 시작합니다. 정점을 추가하면 해당 시점의 파라미터 값이 정해집니다. 정점을 드래그하면 시간이나 값을
+바꿀 수 있고, 정점을 삭제하면 커브가 빈틈을 가로질러 다시 이어집니다. 커브는 프로젝트와 함께 저장되고, 익스포트에서는 익스포트 착지점이 있는 대상에만 적용됩니다. 재생 중에 커브가 파라미터를 움직이는 것은 적용된 레인(읽기가 켜져 있고 대상이 실시간 엔진에 연결된 경우)에 한합니다. 적용되지 않은 레인은 「미적용(익스포트 전용)」으로 표시되며 재생 중에 파라미터를 움직이지 않습니다. Macro 또는 MIDI CC를 대상으로 하는 자동화 레인은 실시간 재생 중에 읽기가 켜져 있을 때 「미적용(익스포트 전용)」으로 표시됩니다. 익스포트에만 영향을 미치고 실시간으로 파라미터를 움직이지 않습니다. 읽기가 꺼져 있을 때는 대신 「읽기꺼짐」 배지가 표시되고 「미적용」으로 표시되지 않습니다.</p>
+<p>재생 중 레인의 현재 값 레이블은 재생 헤드를 따라가며 틱마다 업데이트됩니다. 표시되는 값은 재생 헤드가 있는 틱에서의 자동화 값입니다.</p>
+<p>레인에서는 수정 키가 동작을 정합니다. 기존 정점에 닿는지는 8픽셀 허용 오차로 판단합니다.</p>
+<table><caption>레인에서의 제스처</caption><thead><tr><th>제스처</th><th>동작</th></tr></thead><tbody><tr><td>정점 클릭</td><td>그 정점의 값을 제자리에서 바꿉니다(같은 틱, 커브는 그대로). 값 변경 영수증을 쓰고, 빈곳을 클릭하면 새 정점을 추가합니다(선형)</td></tr><tr><td>정점 드래그</td><td>그 정점의 시간과 값을 한 번에 바꾸고, 손을 뗄 때 한 번만 확정합니다. 실행 취소하면 원래 정점으로 돌아갑니다</td></tr><tr><td>Shift+클릭</td><td>기존 정점 근처라도 그 값을 건드리지 않고 무조건 새 정점을 추가합니다</td></tr><tr><td>Alt+클릭</td><td>허용 오차 안에서 가장 가까운 정점을 삭제합니다. 근처에 정점이 없으면 아무 일도 일어나지 않습니다</td></tr><tr><td>Ctrl+클릭</td><td>그 정점의 커브를 순환하며 바꿉니다. 선형 <span class="math-inline">→</span> 지수 <span class="math-inline">→</span> 로그 <span class="math-inline">→</span> S자 <span class="math-inline">→</span> 선형(커브만)</td></tr></tbody></table>
+<p>정점에는 눈에 보이는 표시가 없다. 커브는 1.5 px 선으로 그린 하나의 패스이고, 정점은 꺾이는
+점일 뿐이며 점도 핸들도 없다. 히트 테스트는 여전히 8픽셀이므로 모양이 아니라 위치를 겨냥해
+누른다. 피드백도 비대칭이라, 클릭으로 값을 바꿀 때만 틱과 &quot;이전 <span class="math-inline">→</span> 새&quot;가 적히고 드래그,
+삭제, 커브 전환의 성공 시에는 아무것도 적히지 않으며 실패할 때만 알린다. 레인 머리의 축
+라벨은 &quot;단위 + 범위&quot;이고, 고정 범위는 접미사가 없으며 적응·퇴화 범위는 &quot;自适应&quot;와 &quot;退化&quot;를
+붙인다. 예: <code>dB [-60.0, 12.0]</code>.</p>
+<p>빈곳을 누르고 드래그하는 것은 정점 제스처가 아니라 클립 마퀴 선택의 시작입니다.</p>
 <h3>네 가지 쓰기 모드</h3>
 <p>Yeban의 모델은 네 가지 오토메이션 쓰기 모드를 정의합니다. 이를 알면 의도하지
 않은 커브를 녹음하는 일을 피할 수 있습니다.</p>
-<dl><dt>Off</dt><dd><p>기본값입니다. 재생 중에는 아무것도 쓰지 않으며, 파라미터를 손으로 바꿔도 커브는 바뀌지 않습니다.</p></dd><dt>Write</dt><dd><p>재생 중에 파라미터를 바꾸면, 명시적으로 멈출 때까지 계속 씁니다.</p></dd><dt>Touch</dt><dd><p>파라미터를 실제로 만지고 있는 동안에만 씁니다. 손을 떼면 즉시 멈춥니다. 한 번만 살짝 바로잡을 때 좋습니다.</p></dd><dt>Latch</dt><dd><p>한 번 만지면 손을 뗀 뒤에도 명시적으로 멈출 때까지 계속 씁니다. 페이더 움직임 전체를 고정할 때 좋습니다.</p></dd></dl>
-<table><caption>쓰기 모드 비교</caption><thead><tr><th>모드</th><th>놓은 뒤</th></tr></thead><tbody><tr><td>Off</td><td>쓰지 않음</td></tr><tr><td>Write</td><td>계속 씁니다(명시적으로 멈출 때까지)</td></tr><tr><td>Touch</td><td>즉시 멈춤</td></tr><tr><td>Latch</td><td>계속 씁니다(명시적으로 멈출 때까지)</td></tr></tbody></table>
+<dl><dt>Off</dt><dd><p>기본값입니다. 재생 중에는 아무것도 쓰지 않으며, 파라미터를 손으로 바꿔도 커브는 바뀌지 않습니다.</p></dd><dt>Write</dt><dd><p>모델에는 이 모드가 있지만, 현재 GUI에서는 Off와 Touch 사이에서만 전환됩니다. 오래된 프로젝트에서 읽어온 Write 모드는 실제 동작이 없으며 Touch로 처리됩니다.</p></dd><dt>Touch</dt><dd><p>손을 떼는 순간 재생 헤드 위치에 점 하나(틱, 값)를 씁니다. 이미 있는 레인이 있어야 하고, 쓰기 모드가 Off가 아니어야 하며, 재생 중이어야 합니다. 한 번만 살짝 바로잡을 때 좋습니다.</p></dd><dt>Latch</dt><dd><p>Write와 같습니다. 모델에는 이 모드가 있지만, 현재 GUI에서는 제공되지 않습니다. 오래된 프로젝트에서 읽어온 Latch 모드는 실제 동작이 없으며 Touch로 처리됩니다.</p></dd></dl>
+<table><caption>쓰기 모드 비교</caption><thead><tr><th>모드</th><th>놓은 뒤</th></tr></thead><tbody><tr><td>Off</td><td>쓰지 않음</td></tr><tr><td>Write</td><td>실제 동작 없음(Touch로 처리)</td></tr><tr><td>Touch</td><td>즉시 멈춤</td></tr><tr><td>Latch</td><td>실제 동작 없음(Touch로 처리)</td></tr></tbody></table>
+<p>Off의 예외가 하나 있습니다. 트랙의 볼륨 페이더를 움직이면 읽기 활성화된 볼륨 커브 전체가 같은 양만큼 평행 이동합니다——모든 정점이 페이더 변화량만큼 dB 단위로 움직이며, 페이더 움직임과 같은 실행 취소 단계로 확정됩니다——커브 모양이 유지되고 소리가 튀지 않습니다. 이것은 녹음이 아니라, 페이더와 커브가 보조를 맞추는 동작입니다.</p>
 <h2>파라미터 바인딩과 LFO</h2>
 <h3>파라미터 바인딩하기</h3>
-<p>오토메이션 레인은 특정 트랙의 특정 파라미터에 바인딩됩니다. 대상을 고른 뒤 그
-레인에 그리세요. 디바이스 파라미터(예: 인서트 이펙트의 파라미터)도 오토메이션
-대상이 될 수 있습니다. 디바이스를 삽입한 뒤 레인의 대상 목록에서 해당 파라미터를
-고르세요. 파라미터 변경과 오토메이션 쓰기는 하나의 커밋 경로를 공유하므로, 실행
-취소가 단계별로 되돌립니다. 프로젝트가 기록하지 못한 커브 변경이 생기지 않습니다.</p>
+<p>오토메이션 레인은 특정 트랙의 특정 파라미터에 바인딩됩니다. 대상은 레인이 만들어질 때 고정되며, 레인 안에 대상을 고르는 입구는 없습니다. 어떤 파라미터의 첫 레인은 그 첫 정점이 확정될 때 나타납니다(예를 들어 대상을 지정해 <code>yeban_edit_automation</code>을 호출해 첫 정점을 확정하는 경우). 재생 중에 페이더를 움직이는 것(Touch 녹음)으로는 레인이 만들어지지 않습니다. 디바이스 파라미터(예: 인서트 이펙트의 파라미터)도 오토메이션 대상이 될 수 있습니다. 디바이스를 삽입한 뒤 같은 방법으로 해당 파라미터의 레인을 만드세요. 이미 있는 레인의 대상은 GUI에서 바꿀 수 없습니다. 다른 파라미터를 자동화하려면 그 파라미터의 레인을 새로 만드세요. 파라미터 변경과 오토메이션 쓰기는 하나의 커밋 경로를 공유하므로, 실행 취소가 단계별로 되돌립니다. 프로젝트가 기록하지 못한 커브 변경이 생기지 않습니다.</p>
+<p>장치 매개변수의 범위: 여기서는 내장 장치(채널 스트립, EQ, 컴프레서, 리버브 등)만 뜻합니다. 외부 VST3/CLAP 플러그인 매개변수는 모델에 자동화 주소가 없어 결코 대상이 될 수 없습니다. 녹음 제스처가 있는 것은 EQ 로우셸프 게인뿐이며, 다른 장치 매개변수는 MCP로만 자동화 포인트를 쓸 수 있습니다.
+내보내기도 무조건이 아닙니다. 대상에 내보내기 착지점이 있을 때만 적용되며, 사이드체인 또는 존재하지 않는 센드 엣지, 알 수 없는 매개변수 이름은 착지점이 없어 내보내기에서도 적용되지 않습니다.</p>
 <h3>실제 LFO 경계</h3>
 <p>Yeban의 DSP 코어는 <strong>글로벌 LFO</strong>(저주파 발진기)를 실제로 구현합니다. 모든
-보이스가 공유하고 블록 단위로 평가되며 파형을 고를 수 있습니다. 하지만 주의하세요.
-이 LFO는 신시사이저의 모듈레이션 입력에 <strong>아직 연결되지 않았습니다</strong>.
-GUI에서 LFO 노브를 돌려 비브라토나 필터 스윕이 나오기를 기대하지 마세요. 그
-모듈레이션 경로는 아직 발전 중입니다.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick target</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Pick write mode</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Draw / record</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Playback drives param</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO: in DSP, not wired to synth</span></div><figcaption>오토메이션 흐름과 LFO 경계: 실선은 사용 가능한 경로, 점선은 아직 연결되지 않은 모듈레이션</figcaption></figure>
-<p>그래서 이 장에서는 비브라토나 필터 스윕을 사용 가능한 기능으로 설명하지 않습니다.
-GUI에서 해당 컨트롤을 찾을 수 없다면 아직 연결되지 않은 것입니다. 놓친 것이
-아닙니다.</p>
+보이스가 공유하고 블록 단위로 평가되며 파형을 고를 수 있습니다. 그리고 이 LFO는 신시사이저의 모듈레이션 입력에 <strong>이미 연결되어 있습니다</strong>. 네 가지 값으로 제어합니다. 디바이스 파라미터 패널로는 이 네 가지 키에 닿을 수 없습니다. <code>lfo_wave</code>(파형), <code>lfo_rate_hz</code>(속도, 기본값 5.0 Hz), <code>lfo_depth</code>(깊이, 기본값 0.0, 즉 꺼짐), <code>lfo_target</code>(대상)입니다. 대상은 세 가지입니다. <code>Pitch</code>(비브라토, 깊이 단위는 센트, 0–1200), <code>Amplitude</code>(트레몰로), <code>Cutoff</code>(필터 와블)이며, 깊이가 0보다 큰 동안 LFO가 동작합니다. GUI에는 전용 LFO 노브가 없습니다. 프로젝트 JSON의 디바이스 음색 키나 이 키들을 담은 프리셋으로 설정하세요.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">목표 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">쓰기 모드 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">곡선 그리기/녹음</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">재생이 파라미터 구동</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO: JSON 음색 키로 연결됨</span></div><figcaption>오토메이션 흐름과 LFO 경계: 실선은 사용 가능한 경로. LFO는 프로젝트 JSON 음색 키를 통해 연결되며 전용 노브는 없습니다</figcaption></figure>
+<p>그래서 이 장에서는 비브라토와 필터 스윕을 프로젝트 JSON 음색 키로 사용 가능한 기능으로 설명합니다. GUI에는 전용 LFO 노브가 없으며, 디바이스 파라미터 패널로는 이 키들에 닿을 수 없습니다. 모듈레이션을 켜려면 프로젝트 JSON의 <code>lfo_depth</code> 등 음색 키나 이 키들을 담은 프리셋을 설정하세요. 컨트롤을 놓친 것이 아닙니다.</p>
 <h2>도움말 주제 매핑</h2>
-<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 주제</th></tr></thead><tbody><tr><td>레인 표시하기</td><td><code>automation-show-lanes</code></td></tr><tr><td>커브 그리고 편집하기</td><td><code>automation-edit-curve</code></td></tr><tr><td>쓰기 모드</td><td><code>automation-write-modes</code></td></tr><tr><td>파라미터 바인딩하기</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO 경계</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table>
-<p><strong>이 장을 마친 뒤 할 수 있는 것</strong> 오토메이션 커브를 표시하고 편집할 수 있고, Off/Write/Touch/Latch를 설명할 수 있으며, LFO가 DSP 코어에는 있지만 신시사이저에는 아직 연결되지 않았다는 것을 알게 됩니다.</p>
-<p><strong>실습해 보기</strong> 트랙에서 오토메이션 레인을 펼치고 볼륨 파라미터를 고른 뒤, 재생하면서 Touch 모드로 볼륨을 살짝 움직여 만진 구간만 쓰였는지 확인하세요. 다시 Off로 바꾼 뒤 정점을 손으로 드래그하고 귀로 비교하세요. 마지막으로 LFO 비브라토 컨트롤을 찾아보고 현재는 제공되지 않는다는 것을 확인하세요.</p>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 도움말 주제(앱 외부)</caption><thead><tr><th>절</th><th>도움말 주제</th></tr></thead><tbody><tr><td>레인 표시하기</td><td><code>automation-show-lanes</code></td></tr><tr><td>커브 그리고 편집하기</td><td><code>automation-edit-curve</code></td></tr><tr><td>쓰기 모드</td><td><code>automation-write-modes</code></td></tr><tr><td>파라미터 바인딩하기</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO 경계</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table>
+<p><strong>이 장을 마친 뒤 할 수 있는 것</strong> 오토메이션 커브를 표시하고 편집할 수 있고, Off/Write/Touch/Latch를 설명할 수 있으며, LFO가 신시사이저에 연결되어 프로젝트 JSON 음색 키(<code>lfo_depth</code> 등)나 프리셋으로 제어된다는 것을 알게 됩니다.</p>
+<p><strong>실습해 보기</strong> 트랙에서 오토메이션 레인을 펼치고 볼륨 파라미터를 고른 뒤, 재생하면서 Touch 모드로 볼륨을 살짝 움직인 뒤 손을 떼면 점 하나만 쓰이는지 확인하세요(구간이 아니라, 손을 뗀 순간의 점입니다). 레인이 이미 있어야 하고 쓰기 모드가 Off가 아니어야 합니다. 다시 Off로 바꾼 뒤 정점을 손으로 드래그하고 귀로 비교하세요. 마지막으로 프로젝트 JSON의 <code>lfo_depth</code>를 0보다 크게 하고 대상을 Pitch로 해서 비브라토가 나오는지 확인하세요(GUI에는 전용 LFO 노브가 없으며 디바이스 파라미터 패널로는 이 키에 닿을 수 없습니다).</p>
 <nav class="manual-pager"><a href="ch05-recording-audio.html">← 녹음과 오디오 편집</a><a href="ch07-mixer-overview.html">믹서 개요 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="ch06-automation-modulation.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="ch06-automation-modulation.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

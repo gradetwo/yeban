@@ -14,23 +14,44 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Recording and Audio Editing</h1>
 <blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Recording turns a moment of touching into editable sound; editing and processing serve to keep it true.</p></blockquote>
 <p>[“Moved by things, the heart takes form in sound.”]</p>
 <p>This chapter covers getting outside sound into a project: recording, importing,
 placing audio clips on tracks, and basic trimming and fading. Recorded and imported
 material goes into the project&#x27;s asset pool and travels with it.</p>
-<h2>Recording Flow and Input Monitoring</h2>
-<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The recording panel showing the arm toggle, input device selector, and level monitoring" loading="lazy"><figcaption>The recording panel showing the arm toggle, input device selector, and level monitoring</figcaption></figure>
+<h2>Recording Flow and Input Level Checks</h2>
 <h3>Start recording</h3>
 <p>Recording is not done from a separate panel; it takes three steps. First pick the
 input device in Settings <span class="math-inline">→</span> Audio... and watch the input level (shown live while
 the panel is open) to confirm a signal is coming in. Then arm the target track with
-the Arm [R] button in its track header. Finally press the record button () in the
-transport bar to start recording, and press it again to stop. The recording path uses
+the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button () in the
+transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project&#x27;s sample rate (48 kHz by default). Transport keys are recording-aware:
-stopping ends the write rather than quietly carrying on.</p>
+stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File → Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The Settings → Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)" loading="lazy"><figcaption>The Settings <span class="math-inline">→</span> Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)</figcaption></figure>
+<h3>Reading the input level meter</h3>
+<p>The audition meter refreshes every 50 ms, and each reading is the sample peak over at
+most the last 8 blocks of 2048 frames (about 341 ms at 48 kHz), not an instantaneous
+value. The numeric readout is <span class="math-inline">20log<sub>10</sub>(<span class="math-text">peak</span>)</span> with one decimal in dBFS; a
+peak of zero shows as <span class="math-inline">-∞</span> dBFS. The bar is fed by the linear amplitude (0 to 1), not
+by dB, so near full scale it barely appears to move.</p>
+<p>The input meter has no peak hold and no clipping lamp: a brief overload can go unseen;
+judge clipping from the clipped-sample count and suggested trim in the export report.
+There is no input-gain control on the recording panel or in Settings <span class="math-inline">→</span> Audio...;
+adjust gain at the channel strip&#x27;s input gain (the first stage of the insert chain).</p>
+<p><strong>About input monitoring: the engine has a path, and the monitor bar has a switch</strong> 
+The engine does contain an input-monitor path: the tap pushes frames only when “monitor on + armed + device present”, mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under <code>monitor_bypass</code> — so monitored sound <strong>never reaches the export</strong>. The switch on the input monitor bar is wired up: <code>wire_input_monitor</code> (<code>host.rs:6844</code>) writes <code>EngineHost::set_input_monitor_enabled</code> in the same beat (<code>host.rs:6875</code>), and armed is derived from the armed tracks (<code>host.rs:6810</code>); the switch defaults to off. Turning it on only opens the resident probe and its level meter — it is not the same as hearing the input; whether sound is actually heard from the engine input bus is the engine side&#x27;s job (T-FIX-2005372). To confirm the input carries a signal, watch the monitor bar&#x27;s resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings <span class="math-inline">→</span> Audio: it <strong>meters only, it does not sound</strong>, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).</p>
+<p>When the Settings → Audio... panel opens, the app opens a temporary input test
+stream for the selected input, and the readout first shows “Input test running
+· -∞ dBFS”: -∞ means no peak has been read yet, not that there is no signal;
+the numeric readout appears once the first peak is read. If the input cannot
+be opened, the meter stays at 0 and the readout shows “Input unavailable: ”
+followed by the device&#x27;s own error text, kept verbatim. There is no separate
+input-test button: the test runs automatically when the panel opens, so check
+a signal on the panel&#x27;s live meter.</p>
 <h3>Where recordings land</h3>
 <p>After a successful stop, the bytes land in the project&#x27;s asset pool with their real
 decoded facts (frames, sample rate, channels, bit depth) and, when the wiring is
@@ -38,23 +59,68 @@ complete, an “add clip” operation is committed to the project — so the rec
 appears on the timeline, not only as a WAV on disk. If the current assembly does not
 wire the recording write face into the project, the app only writes to disk and does
 not pretend a commit happened; that is existing headless/diagnostic behaviour.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + monitor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Recording path: input <span class="math-inline">→</span> monitor <span class="math-inline">→</span> record <span class="math-inline">→</span> assets <span class="math-inline">→</span> timeline</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + check level</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Recording path: input <span class="math-inline">→</span> level check <span class="math-inline">→</span> record <span class="math-inline">→</span> assets <span class="math-inline">→</span> timeline</figcaption></figure>
+<h3>Simultaneous multi-track recording</h3>
+<p>You can arm several audio tracks at once: click the Arm button in each track&#x27;s header, one by one — arming one track does not disarm the others. Only audio tracks can be armed; arming a MIDI track, an aux bus, or the master bus is refused outright.</p>
+<p>One recording produces a single take: there is only one input stream from a single input device, and the same take lands on every armed track — the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.</p>
+<p>The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval — then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track.</p>
+<h3>Punch-in / Punch-out recording</h3>
+<p>The transport bar has three punch buttons: <code>IN</code>, <code>OUT</code> and Clear (×).
+<code>IN</code> records the current playhead as the punch-in point, <code>OUT</code> records it
+as the punch-out point; Clear removes both markers at once (it only appears once a
+marker is set). The markers are part of the project&#x27;s transport configuration and are
+saved with the project.</p>
+<p>Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
+later than IN. IN alone does not define a replacement interval — landing does no
+interval trimming or old-clip replacement and recording does not stop by itself. OUT
+cannot be set before IN, and IN must be earlier than an existing OUT; a rejected press
+is explained in the status bar and an error toast.</p>
+<p>Markers cannot be changed while recording: once the record button is pressed, IN, OUT
+and Clear are all refused. At record start, audio before punch-in is not captured; when
+punch-out is reached the pass finishes by itself; at landing the take is trimmed to
+[IN, OUT), old clips fully inside the interval are replaced by the same commit (one
+undo step restores them), and audio outside the interval is not placed. If the
+recording does not cover the whole interval, landing is refused rather than placing a
+partial take.</p>
+<p>The punch interval is only visible on the transport bar (it shows the IN/OUT tick
+values); the ruler and arrangement view draw no punch band.</p>
+<h3>Metronome, count-in and recording</h3>
+<p>The count-in clicks are metronome clicks: the same sound at the same volume, set by the
+metronome volume control in the transport bar (<span class="math-inline">-</span> button, percentage readout, <span class="math-inline">+</span> button,
+step 5, range 0–100, default 100; on a narrow bar it folds into the “…” popup).
+The count-in counts bars only <strong>before</strong> recording; normal playback never counts, because it
+is the pre-roll of a take. That is also why the clicks still sound when the metronome switch is off:
+starting a recording with a 1- or 2-bar count-in plays exactly that many clicks (the host forces a
+metronome plan for the pre-roll and restores the pre-recording state when the take starts).
+To have a click on every beat while recording, leave the metronome switch on.</p>
+<h3>Reading the section band</h3>
+<p>Above the arrangement and just above the ruler sits the section band (18 pixels high):
+it draws only structural sections, never audio. For each section registered in the
+project, one coloured block spans that section&#x27;s bar range, tinted with the colour the
+project stores for it, with the name set in 11-pixel type inside the block; a name that
+does not fit is elided with an ellipsis instead of spilling into the next section. The
+band scrolls horizontally with the arrangement, sharing the scroll position of the ruler
+and the grid.</p>
+<p>When the project holds no section at all, the band&#x27;s height is 0 and the arrangement
+layout is exactly the same as without it. The band is only a marker: it changes nothing
+about playback, recording or snapping, and a recording still lands according to the
+punch interval and the selected track (see the previous subsection).</p>
 <h3>Hardware MIDI input</h3>
-<p>This one has a command-line entry only — no menu item or button in the interface.
-<code>--midi-in</code> opens a physical MIDI input port, captures for a fixed window
-(<code>--midi-in-seconds</code>, 3 seconds by default, 600 at most; the command always
-exits when the window ends), then lands the events either on the score or on sound.</p>
-<ul><li>Score: <code>--midi-in-write-notes</code> turns each note into one “add note”
- operation tagged as MIDI input, committed once <span class="math-inline">⇒</span> undoable and in the
- commit history; exports and save-as in the same command see them.</li><li>Sound: <code>--midi-in-render</code> pushes the same events through the engine event
- ring and renders a 24-bit WAV offline; it does not need the project written
- first. Both switches can be given together and the report line states each outcome.</li><li>Target track: <code>--midi-in-track</code> selects by index or name substring (same
- rules as the port selector); the default is the first non-master track.</li><li>Build prerequisite: the default build has no <code>midi-input</code> feature; without
- it the switch reports a structured error and says how to rebuild.</li></ul>
-<p>It is not transport-synchronised recording: capture starts and stops with the switch, it
-does not read the transport position, does not use the count-in and produces no audio
-clip; events are buffered and processed when capture ends (“capture once, process
-once”, not live monitoring).</p>
+<p>GUI entry: Settings <span class="math-inline">→</span> MIDI Input... opens the MIDI Input Settings dialog, where you
+can refresh and select a physical MIDI input port. Selecting a port connects immediately;
+the device name is remembered and restored on the next launch. Disable MIDI Input
+disconnects it. While connected, events are sent to the engine as they arrive and can be
+heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
+3-second capture and writes the paired notes to the first non-master track.</p>
+<p>Platform backends: physical MIDI input is provided by the <code>midir</code> library. On
+Windows it uses midir&#x27;s default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
+device must be visible to the operating system before it can appear in the port list.</p>
+<p>The CLI <code>--midi-in</code> path is a fixed-window batch capture, not transport-synchronised
+recording: capture starts and stops with the switch, it does not read the transport
+position, does not use the count-in and produces no audio clip; events are buffered and
+processed when capture ends (“capture once, process once”). It is a separate entry from
+the live GUI connection described above.</p>
+<p>Build prerequisite: the default <code>yeban-app</code> build includes the <code>midi-input</code> feature; only a self-built binary that removes the default features with <code>--no-default-features</code> reports the structured error and explains how to rebuild.</p>
 <h2>Audio Clip Trim, Fade In/Out and Crossfade</h2>
 <h3>Import and place</h3>
 <p>File <span class="math-inline">→</span> Import Audio File... reads audio into the project; Track <span class="math-inline">→</span> Place Latest
@@ -62,13 +128,23 @@ Imported Audio on Current Audio Track puts it on the current audio track&#x27;s 
 The landing point follows the playhead and the selected track, so check both before
 placing to avoid putting material on the wrong track or at the wrong position.</p>
 <h3>Trim and fade</h3>
+<h3>What a fade actually is</h3>
+<p>A fade is not a gain-envelope curve you can freely draw: each audio clip has exactly two
+windows, fade-in and fade-out, whose lengths come from the fade-in/fade-out durations in
+ticks; the curve is fixed to equal power, and the interface offers no control to reshape
+it. When the windows of two adjacent clips overlap, the renderer completes the crossfade
+on the same equal-power curve. A fade changes only playback gain and never touches the
+original bytes in the asset pool.</p>
 <p>Once placed, dragging a clip&#x27;s left or right edge changes its time span: trimming
 leading silence or trailing excess is the most common audio cleanup. A fade-in brings
-the head up from silence; a fade-out lets the tail die away; a crossfade across the
-overlap of two adjacent clips removes an abrupt seam.</p>
-<p>The exact entry points for these operations (clip parameter area, context menu or
-Edit menu) depend on the build you use; do not assume a control that is not present.
-Fades change only the gain envelope, never the original bytes in the asset pool.</p>
+the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.</p>
+<p>Fade entry points are fixed: each audio clip has an 8 px handle at its left and right end, above the trim edge. A click without dragging sets that side to exactly 24 ticks (a new absolute value, not an increment; clicking again when it is already 24 does nothing); a horizontal drag changes it continuously by pixels and commits once on release. The value stops at the cap (one side <span class="math-inline">≤</span> clip duration; fade-in + fade-out <span class="math-inline">≤</span> duration).</p>
+<p>Right-click the clip and choose Fade In 1 Beat / Fade Out 1 Beat / Fade In 1 Bar / Fade Out 1 Bar; each sets that side from the current meter and keeps the other side, while Remove Fades clears both. Fades apply to audio clips only; a MIDI clip is refused explicitly, not given a fake switch.</p>
+<p>Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip&#x27;s left and right edge. A single click sets that side to 24 ticks (an absolute value, not an increment); dragging adjusts it continuously.</p>
+<p>Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (a quarter note at 480 PPQ, <code>CLIP_FADE_STEP_TICKS</code>), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.</p>
+<p>The UI draws only the handle itself: there is no separate fade curve and no fade-length readout — what the clip shows is the handle, the waveform peak bars and the 0 dB reference line. Confirm that a fade took effect by listening and by the values in the inspector on the right. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.</p>
+<p>Crossfades use a fixed equal-power curve: fade-in rises as <span class="math-inline">√(t)</span>, fade-out falls as <span class="math-inline">√(1-t)</span>, so the two sources&#x27; powers always sum to 1 across the overlap; this is not a linear fade, and the midpoint does not dip in level.</p>
+<p>Fades change only the gain envelope, never the original bytes in the asset pool.</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="An audio clip with draggable left/right edges and fade handles labelled" loading="lazy"><figcaption>An audio clip with draggable left/right edges and fade handles labelled</figcaption></figure>
 <h3>Don&#x27;t be misled by a &quot;complete&quot; message</h3>
 <p>Stem export measures what was actually rendered and skipped. If every audio clip in a
@@ -80,16 +156,16 @@ message rather than still saying merely “stems complete”. Even when you see
 content hash. The direct benefit is a self-contained project: copy the <code>.yeban</code>
 file and the sounds it uses travel with the container, so opening it on another
 machine does not turn it silent.</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[Figure in PDF]</div><figcaption>The asset pool panel listing a project&#x27;s audio assets and content hashes</figcaption><p class="fig-reason">Screenshot unavailable: the asset pool panel currently resides in the hidden legacy MixerConsole branch (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="The asset pool panel listing a project&amp;#x27;s audio assets and content hashes" loading="lazy"><figcaption>The asset pool panel listing a project&#x27;s audio assets and content hashes</figcaption></figure>
 <h2>Help Topic Mapping</h2>
-<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Start recording / input monitoring</td><td><code>record-panel-input</code></td></tr><tr><td>Where recordings land</td><td><code>record-landing</code></td></tr><tr><td>Import and place</td><td><code>audio-import-place</code></td></tr><tr><td>Trim and fade</td><td><code>audio-trim-fade</code></td></tr><tr><td>Don&#x27;t be misled by “complete”</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset pool and audio assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (in-app chapter or external theme)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Start recording / input monitoring</td><td><code>03-tracks-clips</code></td></tr><tr><td>Where recordings land</td><td><code>record-landing</code></td></tr><tr><td>Import and place</td><td><code>audio-import-place</code></td></tr><tr><td>Trim and fade</td><td><code>audio-trim-fade</code></td></tr><tr><td>Don&#x27;t be misled by “complete”</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset pool and audio assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>What you will be able to do</strong> Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.</p>
-<aside class="note"><p>Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings <span class="math-inline">→</span> Audio..., arm the track with its Arm [R] button, then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.</p></aside>
+<aside class="note"><p>Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings <span class="math-inline">→</span> Audio..., arm the track with its Arm button (showing R while armed), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.</p></aside>
 <h2>Further Reading</h2>
 <ul><li><a href="https://manual.audacityteam.org/">https://manual.audacityteam.org/</a>——Audacity manual: introductory material on recording, trimming, fades and audio formats that fills in the basics of audio editing.</li></ul>
 <nav class="manual-pager"><a href="ch04-piano-roll.html">← The Piano Roll</a><a href="ch06-automation-modulation.html">Automation and Modulation →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="en";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="en";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Начало работы</h1>
 <blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">Перевод: «Без накопления малых шагов нельзя достичь тысячи ли». Эта глава ведёт вас от установки до первого экспорта, шаг за шагом: сначала звук, потом детали.</p></blockquote>
 <p>Yeban — это открытая цифровая аудиорабочая станция: чисто Rust-овый,
@@ -53,10 +54,14 @@ cargo build --release -p yeban-app</code></pre>
 <h3>Меню и полоса транспорта</h3>
 <p>Строка меню содержит девять групп: Файл, Правка, Дорожка, Транспорт, Микширование,
 Вид, Диагностика, Настройки и Справка. Полоса транспорта вверху содержит воспроизведение/паузу
-(Space), стоп, возврат на <code>001.01.000</code>, переключатель цикла (C), метроном и
-вступительные удары, а также отображение темпа (BPM) и ввод по нажатиям. Справа —
-переключатель рабочих областей: Обзор, Живой запуск, Линейная аранжировка и Микшер,
-привязанный к клавишам 1–4.</p>
+(Space), стоп, возврат на <code>001.01.000</code>, переключатель цикла (C) и метроном,
+Таймкод на дисплее имеет вид BBB.BB.TTT: такт (3 цифры), доля (2 цифры) и дробь доли (3 цифры), каждая с дополнением нулями; такт и доля начинаются с 1, дробь — с 0.
+а также отображение темпа (BPM) и ввод по нажатиям. Вступительные удары переключаются кнопкой в полосе транспорта
+(0/1/2 такта) или в меню «Транспорт» (Cmd/Ctrl+Alt+D); при записи здесь
+показывается только оставшееся время. Рядом с переключателем метронома расположена громкость метронома (кнопка <span class="math-inline">-</span>, процентный индикатор, кнопка <span class="math-inline">+</span>, шаг 5, диапазон 0–100, по умолчанию 100); при узкой полосе транспорта она уходит в меню «…». Справа —
+переключатель рабочих областей: Обзор, Живой запуск, Линейная аранжировка и Микшер.
+Переключатель рабочих областей не имеет цифровых привязок; голые клавиши 1–5 переключают инструменты пиано-ролла (1 Выбор, 2 Карандаш, 3 Ножницы, 4 Скорость, 5 Ластик).</p>
+<p>Сразу справа от темпа находится показание <strong>размера такта</strong> (значение проекта по умолчанию: <code>4/4</code>): щёлкните по нему, чтобы войти в режим правки, введите «числитель/знаменатель» (например, <code>3/4</code>) и подтвердите Enter, а Esc отменит ввод; числитель — от 1 до 32, знаменатель — только 1, 2, 4, 8, 16 или 32. После подтверждения тактовые черты перестраиваются под новый размер, а абсолютные тики существующих клипов не меняются и не сдвигаются; ввод вне этих границ не подтверждается.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="Главное окно с открытым встроенным демо-проектом: подписаны строка меню, полоса транспорта, область аранжировки, инспектор и нижняя консоль" loading="lazy"><figcaption>Главное окно с открытым встроенным демо-проектом: подписаны строка меню, полоса транспорта, область аранжировки, инспектор и нижняя консоль</figcaption></figure>
 <h3>Центр: область аранжировки</h3>
 <p>Каждая дорожка — это строка: слева заголовок дорожки (имя, mute/solo, громкость),
@@ -65,6 +70,7 @@ cargo build --release -p yeban-app</code></pre>
 Сверху — линейка тактов и маркеры разделов; снизу можно раскрыть дорожку аккордов и
 дорожки автоматизации. Нажмите Tab, чтобы открыть матрицу запуска клипов (режим Session)
 и запускать клипы из её сетки.</p>
+<p>Разделы сейчас можно создавать, переименовывать и удалять только через предложения MCP (yeban_propose_section / yeban_edit_notes); в графическом интерфейсе прямого входа нет, доступно только объединение уже созданного предложения в панели предложений. Карточки разделов служат только для отображения: щелчок по ним не перемещает головку воспроизведения; используйте линейку тактов, которая привязывается к границам тактов. Пункт Перейти к началу цикла меню Транспорт перемещает головку в начало диапазона цикла.</p>
 <h3>Слева: инспектор и библиотека звуков</h3>
 <p>Верхняя левая панель — инспектор канала, показывающий канал выбранной дорожки и
 параметры устройств; он переключается клавишей I. Нижняя левая панель — библиотека
@@ -80,15 +86,16 @@ cargo build --release -p yeban-app</code></pre>
 это параметры проекта, а не результат согласования с устройством; реальное имя устройства
 и результат согласования находятся в настройках на странице «Аудио»; ниже находится панель
 обзора песни.
-Наведение на элемент управления показывает подсказку; клавиша T переключает их.</p>
-<table><caption>Клавиши, используемые в этой главе (канонические обозначения; Cmd+ на macOS, Ctrl+ в остальных случаях)</caption><thead><tr><th>Клавиша</th><th>Действие</th></tr></thead><tbody><tr><td>Space</td><td>Воспроизведение / пауза</td></tr><tr><td>Shift+Space</td><td>Продолжить с курсора</td></tr><tr><td>C</td><td>Переключатель циклического воспроизведения</td></tr><tr><td>Enter</td><td>Вернуться к началу</td></tr><tr><td>Tab / F5</td><td>Переключение вида / режим Session</td></tr><tr><td>F6</td><td>Вид аранжировки</td></tr><tr><td>P / F7</td><td>Пиано-ролл</td></tr><tr><td>X / F8</td><td>Микшер</td></tr><tr><td>F9</td><td>Рэк устройств</td></tr><tr><td>I</td><td>Показать/скрыть левый инспектор</td></tr><tr><td>Cmd/Ctrl+S</td><td>Сохранить проект</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Сохранить как</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Отменить / вернуть</td></tr><tr><td>Cmd/Ctrl+T</td><td>Разделить выбранный клип на позиции воспроизведения</td></tr></tbody></table>
+Наведение на элемент управления показывает подсказку; клавиша T переключает их. Когда ноты выделены, ячейка выделения читается как «Выделение число·высота[–высота]·трек начало – конец»; например, «Выделение 3·C4–E4·Фортепиано 001.01.000 – 002.01.000» означает: выделено 3 ноты, высоты от C4 до E4, трек Фортепиано, таймкод с 001.01.000 по 002.01.000; имя трека длиннее 16 символов обрезается с многоточием.</p>
+<table><caption>Клавиши, используемые в этой главе (канонические обозначения; Cmd+ на macOS, Cmd/Ctrl+ в остальных случаях)</caption><thead><tr><th>Клавиша</th><th>Действие</th></tr></thead><tbody><tr><td>Space</td><td>Воспроизведение / пауза</td></tr><tr><td>Shift+Space</td><td>То же, что Space (воспроизведение / пауза); продолжение с курсора отдельно не реализовано</td></tr><tr><td>C</td><td>Переключатель циклического воспроизведения</td></tr><tr><td>Enter</td><td>Вернуться к началу</td></tr><tr><td>Tab / F5</td><td>Переключение вида / режим Session</td></tr><tr><td>F6</td><td>Вид аранжировки</td></tr><tr><td>P / F7</td><td>Пиано-ролл</td></tr><tr><td>X / F8</td><td>Микшер</td></tr><tr><td>F9</td><td>Рэк устройств</td></tr><tr><td>I</td><td>Показать/скрыть левый инспектор</td></tr><tr><td>Cmd/Ctrl+S</td><td>Сохранить проект</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Сохранить как</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Отменить / вернуть</td></tr><tr><td>Cmd/Ctrl+T</td><td>Разделить выбранный клип на позиции воспроизведения</td></tr></tbody></table>
 <h2>Ваш первый проект</h2>
 <h3>Начать пустым или сначала осмотреть демо</h3>
 <p>Проект использует расширение <code>.yeban</code> и является единственным форматом
 проекта: один контейнер хранит дорожки, клипы, ноты, цепочки устройств и используемые
 ими ассеты.</p>
 <p>Файл <span class="math-inline">→</span> Новый пустой проект даёт проект только с мастер-шиной. Если запуститься без
-указания проекта, приложение откроет демо-проект (ударные, бас, педаль, соло, струнные,
+указания проекта, сначала появится начальный выбор проекта; демо-проект — одна из его
+категорий, выберите её, чтобы открыть демо-проект (ударные, бас, педаль, соло, струнные,
 перкуссия), чтобы вы сначала всё осмотрели; это не ваш рабочий файл, поэтому правки
 ничего из вашего не потеряют.</p>
 <h3>Создать дорожку, разместить клип, воспроизвести</h3>
@@ -103,18 +110,20 @@ cargo build --release -p yeban-app</code></pre>
 <p>Файл <span class="math-inline">→</span> Сохранить проект (Cmd/Ctrl+S) записывает обратно в исходный файл;
 Файл <span class="math-inline">→</span> Сохранить как (Cmd/Ctrl+Shift+S) меняет имя или расположение. Сохранение
 атомарно, поэтому отключение питания во время записи не оставит полузаписанный файл.</p>
-<p>Экспорт полного микса в WAV находится в меню Файл. Экспорт стемов рендерит каждую
-дорожку-источник в 32-битный WAV с плавающей точкой в фиксированном каталоге вывода и
+<p>Экспорт полного микса в WAV находится в меню Файл. Экспорт стемов рендерит каждую дорожку, способную дать сигнал (дорожки-источники, а также шинные/групповые дорожки (шины AuxReturn по умолчанию не экспортируются и попадают только в список пропущенных; includeBuses: true экспортирует их) с содержимым, достигающие мастер-шины), в 32-битный WAV с плавающей точкой (в графическом интерфейсе сначала открывается диалог выбора папки; фиксированный каталог вывода используется лишь как начальный путь диалога и запасной вариант для безголового режима) и
 создаёт индекс <code>stems-manifest.json</code> вместе с однострочным отчётом экспорта.
-Мастер-шина не создаёт файл, но указана в списке пропущенных — это не потерянная дорожка.</p>
+Мастер-шина, пустые дорожки и дорожки без пути не создают файл, но каждая указана в списке пропущенных (<code>skippedTracks</code>) — это не потерянная дорожка.</p>
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="Диалог экспорта и возникшее сообщение-уведомление с отчётом" loading="lazy"><figcaption>Диалог экспорта и возникшее сообщение-уведомление с отчётом</figcaption></figure>
+<p>Клип можно и <strong>заглушить отдельно</strong>: выберите его и нажмите <code>Cmd+M</code> (<code>Ctrl+M</code> в Windows/Linux) — заглохнет только этот клип, дорожка не изменится. См. <em>Заглушение клипа</em> в главе 3.</p>
 <h2>Соответствие разделов справке</h2>
-<table><caption>Разделы этой главы <span class="math-inline">→</span> якоря справки в приложении</caption><thead><tr><th>Раздел</th><th>Тема справки</th></tr></thead><tbody><tr><td>Установка и первый запуск</td><td><code>getting-started-install</code></td></tr><tr><td>Вводный тур</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Меню и полоса транспорта</td><td><code>interface-transport</code></td></tr><tr><td>Область аранжировки</td><td><code>interface-arrangement</code></td></tr><tr><td>Инспектор и библиотека звуков</td><td><code>interface-inspector-library</code></td></tr><tr><td>Нижняя консоль и края</td><td><code>interface-console</code></td></tr><tr><td>Новый проект / демо-проект</td><td><code>project-new-demo</code></td></tr><tr><td>Дорожка, клип и воспроизведение</td><td><code>project-first-arrange</code></td></tr><tr><td>Сохранение и экспорт</td><td><code>project-save-export</code></td></tr></tbody></table>
+<table><caption>Разделы этой главы <span class="math-inline">→</span> темы справки (в основном вне приложения)</caption><thead><tr><th>Раздел</th><th>Тема справки</th></tr></thead><tbody><tr><td>Установка и первый запуск</td><td><code>getting-started-install</code></td></tr><tr><td>Вводный тур</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Меню и полоса транспорта</td><td><code>interface-transport</code></td></tr><tr><td>Область аранжировки</td><td><code>interface-arrangement</code></td></tr><tr><td>Инспектор и библиотека звуков</td><td><code>interface-inspector-library</code></td></tr><tr><td>Нижняя консоль и края</td><td><code>interface-console</code></td></tr><tr><td>Новый проект / демо-проект</td><td><code>project-new-demo</code></td></tr><tr><td>Дорожка, клип и воспроизведение</td><td><code>project-first-arrange</code></td></tr><tr><td>Сохранение и экспорт</td><td><code>project-save-export</code></td></tr></tbody></table>
 <p><strong>Что вы сможете делать</strong> Пройти весь путь — установить, запустить, создать дорожку, разместить клип, воспроизвести и экспортировать — и назвать пять основных областей интерфейса.</p>
-<p><strong>Практическое упражнение</strong> Создайте пустой проект, поместите один демо-аудиоклип на дорожку 1; нажмите Space для воспроизведения и C для зацикливания двух тактов; сохраните через Cmd/Ctrl+S; экспортируйте полный микс в WAV и набор стемов; наконец откройте снова через Файл <span class="math-inline">→</span> Открыть / Восстановить и убедитесь, что клип на месте.</p>
+<p><strong>Привязка в двух словах</strong> 
+В аранжировке и в пиано-ролле есть свой переключатель привязки и своя точность сетки: при включённой привязке перетаскивание округляется на выбранную сетку (1/1–1/64, семь ступеней, по умолчанию 1/16); при выключенной — движется свободно и без округления; выключенная привязка отключает и сдвиг «на одну сетку» стрелками.</p>
+<p><strong>Практическое упражнение</strong> Создайте пустой проект, импортируйте аудиофайл (или создайте тестовый тон WAV) и поместите этот клип на дорожку 1; выберите клип, нажмите «Задать цикл по выделению» в транспортной панели, чтобы задать диапазон (панель показывает чтение диапазона); по умолчанию диапазон 0..0, поэтому одного C недостаточно для цикла; затем нажмите Space для воспроизведения и C для включения/выключения цикла; сохраните через Cmd/Ctrl+S; экспортируйте полный микс в WAV и набор стемов; наконец откройте снова через Файл <span class="math-inline">→</span> Открыть / Восстановить и убедитесь, что клип на месте.</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">Проекты →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ru";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ru";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

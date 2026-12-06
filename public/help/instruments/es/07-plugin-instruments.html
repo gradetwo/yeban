@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Instrumentos plugin</h1>
 <blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>《诗经·小雅·鹤鸣》 / The Book of Songs, &quot;Minor Odes, He Ming&quot;</cite><p class="gloss">Traducción: Las piedras de otra colina pueden pulir el jade. Nota: los instrumentos plugin de terceros traen fuentes de sonido externas — pero primero comprende los límites del escaneo, la carga y el renderizado sin conexión.</p></blockquote>
 <p>Un instrumento plugin trae una fuente de sonido de terceros a Yeban: escaneas VST3
@@ -40,7 +41,8 @@ abren el mismo panel “Plugins y ARA”.</p>
 <code>~/Library/Audio/Plug-Ins/VST3</code>
 y <code>/Library/Audio/Plug-Ins/VST3</code>; Windows usa
 <code>%COMMONPROGRAMFILES%/VST3</code>. Los directorios extra
-los proporciona el operador; los directorios inexistentes se omiten en silencio.</p>
+los proporciona el operador; los directorios inexistentes no se omiten en silencio — la línea de estado nombra cada uno (véase abajo).</p>
+<p>Tras un escaneo, la línea de estado del panel informa recuentos fijos: «N clases escaneadas: X utilizables, Y fallidas, Z omitidas (clases controlador/compatibilidad), W desactivadas». Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «N clases escaneadas: X utilizables, Y fallidas». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos — «M directorios extra de escaneo no existen, omitidos: &lt;rutas&gt;»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías.</p>
 <p>Advertencia: un directorio de escaneo no es automáticamente un directorio cargable.
 El control de ruta reconoce las raíces de la variable de entorno
 <code>YEBAN_VST3_PATHS</code> más los valores predeterminados de la plataforma; los
@@ -89,7 +91,7 @@ explícita, sin recurrir a una fuente integrada.</p>
 <h2>Uso del panel</h2>
 <figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="El panel “Plugins y ARA” está abierto; la lista VST3 de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta." loading="lazy"><figcaption>El panel “Plugins y ARA” está abierto; la lista VST3 de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “Pista de destino: &amp;lt;nombre&amp;gt;”, el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”." loading="lazy"><figcaption>El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “Pista de destino: &lt;nombre&gt;”, el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”.</figcaption></figure>
-<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[Figura en el PDF]</div><figcaption>La tarjeta de dispositivo de la pista actual en el rack de dispositivos muestra el nombre del instrumento plugin y la lectura de latencia; no hay panel de parámetros del plugin.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-fig"><img src="figures/device-rack-plugin-instrument.png" alt="La tarjeta de dispositivo de la pista actual en el rack de dispositivos muestra el nombre del instrumento plugin y la lectura de latencia; no hay panel de parámetros del plugin." loading="lazy"><figcaption>La tarjeta de dispositivo de la pista actual en el rack de dispositivos muestra el nombre del instrumento plugin y la lectura de latencia; no hay panel de parámetros del plugin.</figcaption></figure>
 <h2>ARA no es un instrumento plugin</h2>
 <p>El lado derecho del panel son sesiones ARA: vincular una ruta de plugin + wav,
 consultar una sesión, renderizar la salida. Gestiona el análisis/renderizado de
@@ -97,14 +99,22 @@ audio en pista, no “montar un plugin como instrumento en una pista MIDI”. La
 sesiones ARA están limitadas a 64; este capítulo no cubre los pasos de
 vinculación/renderizado ARA, solo señala que comparte el panel pero no es la misma
 cadena.</p>
+<h2>Catálogo VST3 seleccionado</h2>
+<p>El panel incluye además un «catálogo VST3 seleccionado»: una instantánea integrada, sincronizada con plugins/plugins.json de gradetwo/yeban-extras, consultable sin conexión; solo lista plugins gratuitos o de código abierto, en diez categorías — sintetizador, sampler, caja de ritmos, reverberación, retardo, ecualizador, compresor, distorsión, modulación, masterización. Las descargas solo van a la URL oficial del fabricante; Yeban no distribuye ningún binario de plugin. Elija una entrada y descargue: el paquete de instalación cae en <code>vst3-installers</code> dentro del directorio de caché de demos (Linux por defecto <code>~/.local/share/yeban/demos/vst3-installers</code>, macOS <code>~/Library/Application Support/dev.yeban.app/demos/vst3-installers</code>, Windows <code>%APPDATA%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers</code>; la raíz de caché se mueve con <code>YEBAN_DEMOS_CACHE</code> o <code>YEBAN_DEMOS_DIR</code>). El progreso, el éxito y el fallo aparecen todos en la línea de estado del catálogo; los fallos van en rojo, nunca se tragan. El catálogo solo existe en la GUI; MCP y TUI no tocan los VST3. La descarga solo recupera el paquete de instalación — instálelo fuera de Yeban y vuelva a escanear desde el panel.</p>
+<h2>Desactivar y volver a activar</h2>
+<p>Un plugin que no quiera puede desactivarse desde el panel: cambie la fila seleccionada una vez y la entrada entra en la lista de desactivación de plugins en los ajustes (<code>plugin_status</code>); el siguiente escaneo la omite automáticamente. Una fila desactivada no cuenta ni como utilizable ni como fallida; la línea de estado la informa por separado como «desactivada», y una fila desactivada no se puede cargar. La desactivación tiene dos niveles: a nivel de clase solo desactiva una clase; a nivel de módulo (nombre de clase vacío) desactiva todo el paquete, y una entrada de módulo borra primero las entradas de clase de la misma ruta. Una fila desactivada permanece en la lista como una fila «desactivada» sintética aunque el paquete del plugin se haya eliminado o su ruta ya no exista, para poder reactivarla desde ahí. La lista admite como máximo 512 entradas; por encima, las más antiguas se descartan primero. Si la escritura de la lista en los ajustes falla, Yeban avisa en voz alta, pero la desactivación sigue valiendo para la sesión en curso.</p>
 <h2>Límites y riesgos</h2>
 <ul><li><strong>Sin ejecución en tiempo real.</strong> Los plugins solo se ejecutan en la
  exportación sin conexión/la vista previa de toda la canción; la monitorización
  en tiempo real reproduce una fuente integrada, posiblemente el polisintetizador
- predeterminado.</li><li><strong>Sin editor de plugin residente.</strong> El panel solo escanea, carga y toma
+ predeterminado.</li><li><strong>Sin editor de plugin residente (dentro de la GUI).</strong> El panel solo escanea, carga y toma
  instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
  asignación de parámetros. No puedes “abrir el plugin y ajustarlo” después de
- cargarlo.</li><li><strong>Estado capturado solo en la carga.</strong> Los cambios internos del plugin
+ cargarlo. En macOS, la línea de comandos puede abrir un editor modal con
+ <code>--open-plugin-editor &lt;ruta del plugin&gt;</code> (la GUI VST3 real del plugin;
+ solo macOS en la primera fase); en otras plataformas la opción falla ruidosamente.
+ La ventana de un plugin solo cambia de tamaño cuando el plugin lo pide y el host
+ lo acepta; no puedes redimensionarla a mano.</li><li><strong>Estado capturado solo en la carga.</strong> Los cambios internos del plugin
  posteriores a la carga no se reescriben automáticamente; recarga o espera a un
  editor posterior.</li><li><strong>Sin aislamiento de fallos entre procesos.</strong> La fase 1 es un host en
  proceso; el aislamiento entre procesos/memoria compartida/watchdog de la
@@ -127,5 +137,5 @@ cadena.</p>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="es";var FILE="07-plugin-instruments.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="es";var FILE="07-plugin-instruments.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

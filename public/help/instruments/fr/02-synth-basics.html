@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bases du synthétiseur — Instruments et synthétiseurs de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Instruments et synthétiseurs de Yeban</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">Instruments et pistes</a></li><li class="is-current"><a href="02-synth-basics.html" aria-current="page">Bases du synthétiseur</a></li><li><a href="03-factory-voices.html">Voix de synthèse intégrées</a></li><li><a href="04-sampling-sfz.html">Échantillonnage et SFZ</a></li><li><a href="05-physical-modeling.html">Instruments de modélisation physique</a></li><li><a href="06-drum-machine.html">Boîte à rythmes</a></li><li><a href="07-plugin-instruments.html">Instruments plugins</a></li><li><a href="08-sound-design-exercises.html">Exercices de conception sonore</a></li><li><a href="09-iconic-instruments.html">Un guide d&amp;#x27;oreille illustré pour instruments iconiques</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments et synthétiseurs de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Bases du synthétiseur</h1>
+<blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Traduction: Ni trop rapide ni trop lent — la main la trouve et l&#x27;esprit suit. Note : les paramètres synthés n&#x27;ont pas de valeur correcte unique ; équilibrez ce que vous entendez avec ce que vous ressentez.</p></blockquote>
+<p>Ce chapitre explique la chaîne de signal du polysynthétiste intégré, ses neuf
+les paramètres réalisables, et les valeurs exactes des six préréglages d&#x27;usine. Les
+les noms de paramètres, les plages et les valeurs par défaut proviennent de la projection de l&#x27;appareil du moteur;
+code; les valeurs sont reproduites sans aucun traitement au-delà de l&#x27;arrondi.</p>
+<h2>Chaîne de signal</h2>
+<p>Le synthé intégré utilise une piscine vocale de taille fixe par piste, tenant au plus 16
+Des voix qui sonnent. Chaque voix a deux branches oscillatrices, une échelle à quatre pôles
+filtre passe-bas, et enveloppe d&#x27;amplitude. Les deux branches tirent de la même cinq
+Tables d&#x27;ondes: <code>hollow</code>, <code>organ</code>, <code>vocal</code>,
+<code>metallic</code> et <code>glass</code>. Chaque branche a son propre niveau et sa propre détune;
+les branches sont mélangées avant le passage inférieur et l&#x27;enveloppe.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>fixed ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
+<p>Le filtre est un passe-bas à quatre pôles. Le dispositif serre la coupure à entre
+20 Hz et 0,45 fois la vitesse de prélèvement; la résonance et le lecteur sont des valeurs de bouton 0 à 1.
+Au niveau de la commande 0, le stade de distorsion est contourné de façon exacte par bit; à 1 il est de +36 dB de
+avant la course, répartie uniformément en dB entre les deux. La sortie est auto-compensée, donc
+le fait de tourner le lecteur change l&#x27;harmonique plutôt que la sonorité globale.</p>
+<p>L&#x27;enveloppe d&#x27;amplitude est une ADSR fixe: attaque de 5 ms, désintégration de 80 ms, maintien de 0,7,
+et 50 ms de relâchement. L&#x27;interface actuelle n&#x27;expose aucun bouton ADSR réglable, et non
+LFO, matrice de modulation ou commandes séparées au niveau de l&#x27;enveloppe. Ne pas appliquer de contrôle
+les noms d&#x27;autres synthétiseurs ici. Si ces derniers sont câblés plus tard, trouvez le
+projection de paramètres correspondante dans le code d&#x27;abord, puis étendre ce chapitre.</p>
+<h2>Les neuf paramètres projectables</h2>
+<p>Le synthé intégré lit les noms de paramètres de la chaîne de périphériques de manière insensible. Les
+tableau liste les neuf paramètres, leurs plages de valeurs valides et les valeurs par défaut. «Absent» et
+“écrit comme 0” sont différents: un <code>osc2_level</code> absent signifie la seconde
+branche est désactivée, et un 0 explicite signifie également désactivé; un <code>cutoff_hz</code> absent
+contourne le filtre entier, tandis qu&#x27;un 0 explicite est serré à 20 Hz par l&#x27;appareil.</p>
+<table><caption>The nine parameters of the built-in poly synth</caption><thead><tr><th>Parameter</th><th>Meaning</th><th>Valid range</th><th>Default when absent</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (alias <code>cutoff</code>)</td><td>Low-pass cutoff</td><td>20 Hz–0.45×sample rate</td><td>Filter bypassed</td></tr><tr><td><code>resonance</code> (alias <code>res</code>)</td><td>Low-pass resonance</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Filter drive/distortion</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>First-branch wavetable</td><td>0–4 (rounded)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Second-branch wavetable</td><td>0–4 (rounded)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>First-branch level</td><td>0–1</td><td>1.0 (full)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>First-branch detune</td><td>±4800 cents</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Second-branch level</td><td>0–1</td><td>0.0 (off)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Second-branch detune</td><td>±4800 cents</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Synth neuf paramètres et lecture de la carte de périphérique" loading="lazy"><figcaption>Synth neuf paramètres et lecture de la carte de périphérique</figcaption></figure>
+<p>La cartographie de l&#x27;indice de table d&#x27;onde est fixe: 0 = <code>hollow</code>, 1 = <code>organ</code>,
+2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>. Autres
+valeurs négatives sont traitées comme 0; les entiers supérieurs à 4 sont serrés par l&#x27;appareil à
+la dernière table, pas transformée en silence. Quand un niveau de branche est 0, cette branche
+n&#x27;exécute aucun échantillon du tout; c&#x27;est un contournement bit-exact, pas un multipli par zéro.</p>
+<h2>Valeurs paramétriques des six préréglages d&#x27;usine</h2>
+<p>Les deux tableaux ci-dessous donnent les neuf paramètres de chaque préréglage. Il n&#x27;y a pas de
+Colonne “enveloppe” ou “LFO” parce que les préréglages actuels ne contiennent pas de tels éléments
+paramètres.</p>
+<table><caption>Filter parameters of the factory presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>Oscillator parameters of the factory presets; detune is in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Les tableaux tab:preset-filter et tab:preset-osc donnent chaque préréglage
+caractère directement : Hollow Lead est une branche creuse de 90%-niveau plus un niveau bas
+deuxième branche de la même table, adaptée à une tête molle; Warm Organ ouvre les deux
+branches d&#x27;orgue et utilise détune pour l&#x27;épaisseur de l&#x27;orgue; Choir Pad utilise vocal comme
+la branche principale et creuse comme la branche auxiliaire, et son caractère de pad vient
+de la table vocale combinée avec une coupure inférieure; FM Bell et Glass Pluck les deux
+utiliser des tables métalliques/verres à coupe haute, l&#x27;ancienne plus brillante et l&#x27;autre
+plus court; Sub Bass repousse la coupure à 420 Hz et ne garde que l&#x27;extrémité basse.</p>
+<h3>Trois synthés repères : trois caractères de synthèse soustractive</h3>
+<p>Une table de paramètres vous indique ce qui est maintenant; elle ne vous dit pas pourquoi le jouer de cette façon. Trois instruments dans l&#x27;histoire de la carte de synthèse soustractive sur les trois mouvements de ce chapitre: le Minimoog transforme “moins” en poids, le Juno transforme “pens” en largeur, et le TB-303 transforme “une ligne” en rainure.</p>
+<p><strong>Le Minimoog (1970)</strong> a emballé le module Moog de taille pièce dans un instrument portable : trois oscillateurs, un passe-bas d&#x27;échelle et aucun préréglage rappelable. Sa leçon n&#x27;est pas « plus de paramètres sont meilleurs », mais « chaque branche a besoin d&#x27;un emploi ». Ce chapitre ne comporte que deux branches, ce qui est exactement l&#x27;exercice : laissez <code>osc1</code> établir la ligne, puis utilisez le niveau de <code>osc2</code> et détachez pour l&#x27;épaisseur ; laissez la troisième couche s&#x27;arranger au lieu de la forcer à en faire un seul patch. La sous-basse d&#x27;Yeban, avec un passe-bas de 420 Hz et une branche d&#x27;orgue, est une autre façon d&#x27;écrire «moins».</p>
+<p><strong>Le Juno-60/Juno-106 (1982/1984)</strong> a utilisé des DCO et des chorus pour transformer le « mince » en « large ». Son choeur n&#x27;ajoute pas un véritable troisième oscillateur ; il module le temps et le placement stéréo. Ce chapitre n&#x27;a pas d&#x27;effet chorus, donc vous ne pouvez utiliser que de petites détachables entre deux branches de la même table, par exemple <span class="math-inline">pm5</span> à <span class="math-inline">pm9</span> centimes, et laisser le reste de la largeur aux effets ultérieurs. Ne prétendez pas que cela correspond au choeur Juno; c&#x27;est une approximation avec les paramètres disponibles, et non une réplique.</p>
+<p><strong>Le TB-303 (1981)</strong> a été conçu comme un instrument de basse mono-oscillateur-plus-filtre pour les bassistes, mais la piste de danse en a transformé en une avance acide. Elle nous rappelle que la résonance et la coupure ne sont pas des décorations : elles changent la perception et la rainure du pas. Poussez <code>resonance</code> de 0,2 à 0,5 et les harmoniques autour de la coupure sont soulignées, de sorte que le centre de gravité mélodique se déplace; ce n&#x27;est pas du volume, et <code>drive</code> ne doit pas être utilisé pour compenser. Yeban n&#x27;a pas de contrôle de glisse ou d&#x27;accent 303 ; ce que vous pouvez pratiquer est le jugement de « une ligne plus un filtre ».</p>
+<p>La leçon courante : faire une ligne claire d&#x27;abord, puis ajouter la seconde ; écouter la phase et se détacher avant de parler de l&#x27;épaisseur. Les paramètres sont les mains; l&#x27;écoute est l&#x27;oreille. Ne laissez pas un nom prédéfini vous écouter.</p>
+<h2>Comparaison décisionnelle : soustractif, FM et table d&#x27;ondes</h2>
+<p>Un synthétiseur ne se résume pas à « tourner un bouton ». Le chemin de synthèse détermine
+les harmoniques et les mouvements disponibles. Décidez si vous cherchez un timbre classique,
+métallique ou une texture numérique évolutive.</p>
+<table><caption>Soustractif, FM et table d&#x27;ondes</caption><thead><tr><th><strong>Approche</strong></th><th><strong>Atout</strong></th><th><strong>Coût / limite</strong></th><th><strong>Préférence industrielle et fondement</strong></th><th><strong>Entrée dans Yeban</strong></th></tr></thead><tbody><tr><td>Soustractif</td><td>Structure intuitive : oscillateur, filtre, enveloppe ; facile à régler et à enseigner.</td><td>Le filtre borne le timbre ; les harmoniques complexes demandent un empilement.</td><td>Courant dans les synthés classiques et la pop/électronique ; fondement : la synthèse soustractive comme chemin fondateur.</td><td>Le synthé Yeban intégré suit ce chemin ; six préréglages d&#x27;usine partagent un seul moteur.</td></tr><tr><td>FM</td><td>Quelques opérateurs produisent efficacement des bandes latérales métalliques, de cloche et complexes.</td><td>Les relations entre paramètres sont peu intuitives ; un changement de rapport modifie le caractère et la cible précise est difficile à atteindre.</td><td>Courant dans les pianos électriques, les cloches et les timbres numériques ; fondement : la place standard de la FM dans la synthèse numérique.</td><td>Aucun moteur FM intégré ; s&#x27;en servir comme connaissance de choix et remplacer par des échantillons ou une autre source.</td></tr><tr><td>Table d&#x27;ondes</td><td>Balaye différentes formes d&#x27;onde dans le temps pour des textures numériques évolutives.</td><td>Dépend des banques de tables d&#x27;ondes ; une mauvaise conception devient un effet de balayage.</td><td>Courant dans l&#x27;électronique moderne et l&#x27;audio de jeu ; fondement : le rôle des tables d&#x27;ondes dans un timbre numérique dynamique.</td><td>Aucun moteur de table d&#x27;ondes intégré ; utiliser des échantillons ou un plug-in externe si nécessaire.</td></tr></tbody></table>
+<p><strong>À retenir :</strong> Yeban s&#x27;appuie aujourd&#x27;hui sur le chemin soustractif ; la FM et
+la table d&#x27;ondes sont des connaissances de choix, pas des moteurs intégrés.</p>
+<h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
+<table><caption>Help-topic mapping for Chapter 2</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>Signal chain</td><td><code>synth-signal-chain</code></td></tr><tr><td>Nine projectable parameters</td><td><code>synth-parameters</code></td></tr><tr><td>Parameter values of the six factory presets</td><td><code>synth-factory-presets</code></td></tr></tbody></table>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Techniques Sound On Sound : comparez les oscillateurs, les filtres et les enveloppes avec les tutoriels de travail et les exemples d&#x27;écoute réels.</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton blog: lire les pannes de patchs synthétisés et les flux de travail des producteurs, et remplir le jugement musical derrière les paramètres.</li></ul>
+<nav class="manual-pager"><a href="01-overview.html">← Instruments et pistes</a><a href="03-factory-voices.html">Voix de synthèse intégrées →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="02-synth-basics.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

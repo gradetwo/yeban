@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Getting Started</h1>
 <blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">This chapter takes you from installation to your first export, one step at a time: make sound first, refine later.</p></blockquote>
 <p>[“Without accumulating small steps, one cannot reach a thousand li.”]</p>
@@ -54,10 +55,15 @@ Onboarding Tour.</p>
 Settings and Help. The transport bar sits at the top of the window content (on macOS and
 Windows the menu bar lives in the system menu bar and takes no space inside the window) and
 has play/pause (Space), stop, return to
-<code>001.01.000</code>, cycle toggle (C), metronome and count-in, plus the tempo (BPM)
-display and tap input. On its right is the workspace switcher: Default Workspace, Live Performance Mode
+<code>001.01.000</code>, cycle toggle (C) and metronome, plus the tempo (BPM)
+The LCD timecode is BBB.BB.TTT: bar (3 digits), beat (2 digits), tick within the beat (3 digits), each zero-padded; bar and beat start at 1, the tick at 0.
+display with click-to-edit (click the readout, type a value, press Enter to commit). Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in can be cycled by clicking the count-in button in the transport bar
+(0/1/2 bars) or from the Transport menu (Cmd/Ctrl+Alt+D); while recording, only the
+remaining seconds are shown here. Next to the metronome switch sits the metronome volume control (a <span class="math-inline">-</span> button, a percentage readout and a <span class="math-inline">+</span> button, step 5, range 0–100, default 100); on a narrow transport bar it moves into the “…” popup.
+On its right is the workspace switcher: Default Workspace, Live Performance Mode
 (Clip Flow), Linear Arrangement Mode (Timeline Flow) and Mix &amp; Master Mode (Console
-Flow), mapped to number keys 1–4.</p>
+Flow). The workspace switcher has no number-key binding; bare number keys 1–5 switch piano-roll tools (1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser).</p>
+<p>Immediately to the right of the tempo is the <strong>time signature</strong> readout (project default <code>4/4</code>): click it to edit, type “numerator/denominator” (for example <code>3/4</code>) and press Enter to commit, or Esc to cancel; the numerator must be 1–32 and the denominator one of 1, 2, 4, 8, 16, 32. Committing reflows the bar lines to the new signature, while existing clips keep their absolute ticks and are never moved; input outside those ranges is not committed.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console" loading="lazy"><figcaption>The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console</figcaption></figure>
 <h3>Centre: the arrangement area</h3>
 <p>Each track is a row: the left part is the track header (name, mute/solo, volume), and
@@ -65,6 +71,7 @@ clips sit on the timeline to its right. Clips can be dragged, resized by their e
 copied (Cmd/Ctrl+C / Cmd/Ctrl+V), cut (Cmd/Ctrl+X) and deleted. Above are the bar ruler
 and section markers; below you can expand the chord track and automation lanes. Press
 Tab to open the Clip Launch Matrix (Session view) and fire clips from its grid.</p>
+<p>Sections can currently be created, renamed and deleted only through MCP proposals (yeban_propose_section / yeban_edit_notes); the GUI has no direct entry and can only merge a proposal from the proposal drawer. Section cards are display-only: clicking one does not seek; use the bar ruler to position the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range.</p>
 <h3>Left: inspector and sound library</h3>
 <p>The upper-left pane is the channel inspector, showing the selected track&#x27;s channel
 strip and device parameters; I toggles it. The lower-left pane is the sound library,
@@ -77,17 +84,20 @@ On the right you can open the Control Room (F4),
 showing master monitoring and loudness readings. The status bar at the bottom shows
 selection info, live chord recognition, shortcut hints and the project audio
 configuration (sample rate / bit depth) — what the project asks for, not what the
-device negotiated; the real device name and the negotiated result are on the Audio
-page of the Settings panel. Below
-it is the song-overview panel. Hovering over a control shows a tooltip; T toggles them.</p>
-<table><caption>Keys used in this chapter (canonical labels; Cmd+ on macOS, Ctrl+ elsewhere)</caption><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>Play / pause</td></tr><tr><td>Shift+Space</td><td>Resume from cursor</td></tr><tr><td>C</td><td>Cycle playback toggle</td></tr><tr><td>Enter</td><td>Return to start</td></tr><tr><td>Tab / F5</td><td>View switch / Session view</td></tr><tr><td>F6</td><td>Arrangement view</td></tr><tr><td>P / F7</td><td>Piano roll</td></tr><tr><td>X / F8</td><td>Mixer console</td></tr><tr><td>F9</td><td>Device rack</td></tr><tr><td>I</td><td>Toggle left inspector</td></tr><tr><td>Cmd/Ctrl+S</td><td>Save project</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Save as</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Undo / redo</td></tr><tr><td>Cmd/Ctrl+T</td><td>Split selected clip at playhead</td></tr></tbody></table>
+device negotiated; the real name and negotiated result of the OUTPUT device are on the Audio page of the Settings panel; the input side shows only the device name and live level, not a negotiated result. Below
+it is the song-overview panel. Hovering over a control shows a tooltip; T toggles them. When notes are selected, the selection cell reads “Selection count·pitch[–pitch]·track start – end” — for example, “Selection 3·C4–E4·Piano 001.01.000 – 002.01.000” means 3 notes selected, pitches C4 to E4, on the Piano track, from timecode 001.01.000 to 002.01.000; a track name longer than 16 characters is truncated with an ellipsis. When the project has a non-empty <code>time_signature_map</code>, the overview carries a
+“meter gap” notice: the note beat axis still uses the top-level meter and bar
+membership after a change is not recomputed with the new meter. This is a registered
+limitation, not a failure.</p>
+<table><caption>Keys used in this chapter (canonical labels; Cmd+ on macOS, Cmd/Ctrl+ elsewhere)</caption><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>Play / pause</td></tr><tr><td>Shift+Space</td><td>Same as Space (play / pause); resume from cursor is not independently implemented</td></tr><tr><td>C</td><td>Cycle playback toggle</td></tr><tr><td>Enter</td><td>Return to start</td></tr><tr><td>Tab / F5</td><td>View switch / Session view</td></tr><tr><td>F6</td><td>Arrangement view</td></tr><tr><td>P / F7</td><td>Piano roll</td></tr><tr><td>X / F8</td><td>Mixer console</td></tr><tr><td>F9</td><td>Device rack</td></tr><tr><td>I</td><td>Toggle left inspector</td></tr><tr><td>Cmd/Ctrl+S</td><td>Save project</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Save as</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Undo / redo</td></tr><tr><td>Cmd/Ctrl+T</td><td>Split selected clip at playhead</td></tr></tbody></table>
 <h2>Your First Project</h2>
 <h3>Start empty, or tour the demo first</h3>
 <p>A project uses the <code>.yeban</code> extension and is the only project format: one
 container holds tracks, clips, notes, device chains and the assets they use.</p>
 <p>File <span class="math-inline">→</span> New Empty Project gives you a project with only the master bus. If you
-launch without specifying a project, the app opens a demo project (drums, bass, pad,
-lead, strings, percussion) so you can look around first; it is not your work file, so
+launch without specifying a project, the startup project chooser appears first;
+the demo project is one of its categories — pick it to open a demo project (drums,
+bass, pad, lead, strings, percussion) so you can look around first; it is not your work file, so
 editing it cannot lose anything of yours.</p>
 <h3>Create a track, place a clip, play</h3>
 <p>In an empty project, create an audio track from the Track Menu; pick a preset or SFZ
@@ -100,20 +110,21 @@ it at the playhead, select it and press Cmd/Ctrl+T.</p>
 <p>File <span class="math-inline">→</span> Save Project (Cmd/Ctrl+S) writes back to the original file;
 File <span class="math-inline">→</span> Save As (Cmd/Ctrl+Shift+S) changes the name or location. Saving is atomic,
 so a power cut mid-write cannot leave a half-written file.</p>
-<p>Full-mix WAV export lives in the File menu. Stem export renders each source-node track
-into a 32-bit Float WAV in a fixed output directory, and produces a
-<code>stems-manifest.json</code> index plus a one-line export receipt. The master bus
-produces no file but is named in the skipped list — that is not a dropped track.</p>
+<p>Full-mix WAV export lives in the File menu. Stem export renders every track that can produce signal—source-node tracks plus content-bearing bus/group tracks (AuxReturn buses are excluded by default and appear only in the skip list; pass includeBuses: true to export them) that reach the master bus—into a 32-bit Float WAV: the GUI opens a folder picker first to choose the destination (the fixed output directory only serves as the picker&#x27;s initial location and the headless/CLI fallback when no directory is passed), and produces a
+<code>stems-manifest.json</code> index plus a one-line export receipt. The master bus, empty tracks and tracks with no path produce no file but are named in the skipped list (<code>skippedTracks</code>) — that is not a dropped track.</p>
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="The export dialog and the resulting receipt/toast message" loading="lazy"><figcaption>The export dialog and the resulting receipt/toast message</figcaption></figure>
+<p>A clip can also be <strong>muted on its own</strong>: select it and press <code>Cmd+M</code> (<code>Ctrl+M</code> on Windows/Linux) to silence just that clip without touching the track. See <em>Clip Mute</em> in Chapter 3.</p>
 <h2>Help Topic Mapping</h2>
-<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Installation and first launch</td><td><code>getting-started-install</code></td></tr><tr><td>Onboarding tour</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Menu bar and transport bar</td><td><code>interface-transport</code></td></tr><tr><td>Arrangement area</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspector and sound library</td><td><code>interface-inspector-library</code></td></tr><tr><td>Bottom console and edges</td><td><code>interface-console</code></td></tr><tr><td>New project / demo project</td><td><code>project-new-demo</code></td></tr><tr><td>Track, clip and playback</td><td><code>project-first-arrange</code></td></tr><tr><td>Save and export</td><td><code>project-save-export</code></td></tr></tbody></table>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (mostly outside the app)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Installation and first launch</td><td><code>getting-started-install</code></td></tr><tr><td>Onboarding tour</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Menu bar and transport bar</td><td><code>interface-transport</code></td></tr><tr><td>Arrangement area</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspector and sound library</td><td><code>interface-inspector-library</code></td></tr><tr><td>Bottom console and edges</td><td><code>interface-console</code></td></tr><tr><td>New project / demo project</td><td><code>project-new-demo</code></td></tr><tr><td>Track, clip and playback</td><td><code>project-first-arrange</code></td></tr><tr><td>Save and export</td><td><code>project-save-export</code></td></tr></tbody></table>
+<p><strong>Snapping in one breath</strong> 
+The arrangement area and the piano roll each have a snap switch plus a grid precision: with snapping on, a drag rounds to the chosen grid (1/1 to 1/64, seven steps, default 1/16); with it off the drag is free and unrounded; snapping off also disables the “one grid” arrow-key nudge.</p>
 <p><strong>What you will be able to do</strong> Complete the whole flow — install, launch, create a track, place a clip, play back and export — and name the five main interface areas.</p>
-<aside class="note"><p>Create an empty project, place one demo audio clip on track 1; press Space to play and C to loop two bars; save with Cmd/Ctrl+S; export a full-mix WAV and a stem set; finally reopen via File <span class="math-inline">→</span> Open / Restore and verify the clip is still there.</p></aside>
+<aside class="note"><p>Create an empty project, import an audio file (or generate a test-tone WAV), then place that clip on track 1; select the clip, click Set Loop From Selection in the transport bar to set its range (the bar shows the range readout); the default range is 0..0, so pressing C alone does not loop — then press Space to play and C to toggle looping; save with Cmd/Ctrl+S; export a full-mix WAV and a stem set; finally reopen via File <span class="math-inline">→</span> Open / Restore and verify the clip is still there.</p></aside>
 <h2>Further Reading</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound Techniques: background on tracking, monitoring and exporting that helps you decide what to listen for at each step.</li></ul>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">Projects →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="en";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="en";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

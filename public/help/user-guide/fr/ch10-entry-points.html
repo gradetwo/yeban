@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Points d&amp;#x27;entrée des terminaux et de l&amp;#x27;automatisation — Guide de l&#x27;utilisateur Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Guide de l&#x27;utilisateur Yeban</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Démarrage rapide</a></li><li><a href="ch02-projects.html">Projets</a></li><li><a href="ch03-tracks-clips.html">Pistes et clips</a></li><li><a href="ch04-piano-roll.html">Le rouleau de piano</a></li><li><a href="ch05-recording-audio.html">Enregistrement et édition audio</a></li><li><a href="ch06-automation-modulation.html">Automatisation et modulation</a></li><li><a href="ch07-mixer-overview.html">Aperçu de la console de mixage</a></li><li><a href="ch08-export-sharing.html">Exportation et partage</a></li><li><a href="ch09-shortcuts.html">Raccourcis et référence des commandes</a></li><li class="is-current"><a href="ch10-entry-points.html" aria-current="page">Points d&amp;#x27;entrée des terminaux et de l&amp;#x27;automatisation</a></li><li><a href="ch11-troubleshooting.html">Dépannage</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Guide de l&#x27;utilisateur Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Points d&#x27;entrée des terminaux et de l&#x27;automatisation</h1>
+<blockquote class="classquote"><p>天下同归而殊涂，一致而百虑。</p><cite>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</cite><p class="gloss">Traduction: Tout sous le ciel revient à une extrémité bien que les routes diffèrent; tous atteignent un but bien que les pensées sont nombreuses.</p></blockquote>
+<p>Le même projet peut être exécuté par trois points d&#x27;entrée : l&#x27;interface graphique de bureau,
+terminal TUI et la ligne de commande CLI, plus une surface d&#x27;outil MCP pour les agents d&#x27;IA. Ils
+partager un modèle de projet et backend, donc ils font le même travail avec différents
+styles d&#x27;interaction. Ce chapitre donne une section chacun et indique quand utiliser lequel.</p>
+<h2>TUI</h2>
+<p>Yeban fournit un point d&#x27;entrée d&#x27;interface utilisateur terminal (TUI), avec source dans
+<code>crates/yeban-tui</code>. Il sert les configurations sans un bureau graphique, ou les utilisateurs qui
+préfèrent travailler dans un terminal, sans ouvrir une fenêtre; les panneaux et les touches en fait
+les offres sont documentées par l&#x27;aide propre de ce point d&#x27;entrée, non-copié à la main ici où ils
+Ça pourrait être une impasse.</p>
+<p>On le lance avec <code>yeban-tui [projet.yeban]</code> (sans argument, le projet de démonstration s&#x27;ouvre) ; <code>yeban-tui --help</code> affiche l&#x27;usage et un résumé des touches, et la table complète des touches figure dans le README du crate. La TUI partage l&#x27;hôte moteur, la lecture/écriture de projets et la table de politique de raccourcis avec l&#x27;interface graphique ; seule la couche de présentation diffère.</p>
+<table><caption>À quoi convient chaque point d&#x27;entrée</caption><thead><tr><th>Entry</th><th>Best for</th></tr></thead><tbody><tr><td>Desktop GUI</td><td>Everyday arranging, notes, mixing, visual feedback</td></tr><tr><td>TUI</td><td>Terminal environments, no graphical desktop, remote shells</td></tr><tr><td>CLI</td><td>Batch work, scripts, export, CI</td></tr><tr><td>MCP</td><td>AI agents editing and querying through tool calls</td></tr></tbody></table>
+<h2>CLI</h2>
+<h3>Lisez l&#x27;aide d&#x27;abord</h3>
+<p>La liste complète des commutateurs et les codes de sortie proviennent de <code>yeban-app --help</code>; cette
+chapitre est un guide, pas un remplacement. Entrées communes:</p>
+<dl><dt><code>--open &lt;path&gt;</code></dt><dd><p>Ouvrir directement un projet donné (GUI ou lot).</p></dd><dt><code>--export-wav</code></dt><dd><p>Exporter le mélange complet; couple avec <code>--loudness-target</code> et <code>--true-peak-ceiling</code> pour la maîtrise. Une cible manquée de plus de 0,5 LU échoue bruyamment et n&#x27;écrit aucun fichier ; lorsque le plafond de crête réelle limite le gain, ne pas atteindre la cible est attendu et l&#x27;export réussit avec un reçu indiquant <code>bound=TruePeakCeiling</code> — jamais une dégradation silencieuse.</p></dd><dt><code>--export-stems &lt;dir&gt;</code></dt><dd><p>Exporter les tiges avec le même moteur que l&#x27;outil MCP; les commutateurs de sélection des pistes peuvent limiter les pistes nommées.</p></dd><dt><code>--apply-ops</code></dt><dd><p>Commit un fichier d&#x27;opérations d&#x27;édition en un seul lot.</p></dd><dt><code>--export-song-overview</code></dt><dd><p>Exporter l&#x27;ensemble de la chanson (ordre des colonnes selon l&#x27;implémentation : tension, densité de notes, bandes de fréquence, avec un résumé d&#x27;anomalie).</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>Imprimer la table de politique de raccourci (le résultat évalué de la même table de politique de raccourci que l&#x27;aide de l&#x27;interface graphique <span class="math-inline">→</span> Raccourcis).</p></dd><dt><code>--headless</code></dt><dd><p>Exécuter sur une machine sans affichage.</p></dd></dl>
+<h3>Connaître les portes des caractéristiques</h3>
+<p>Certains commutateurs sont équipés de fonctions de construction. Dans une construction par défaut, le MCP
+<code>in-process-mcp</code> est sur — mais &quot;compilé dans&quot; n&#x27;est pas &quot;écoute&quot;: à l&#x27;exécution vous
+besoin <code>--enable-mcp-http</code> ou la variable environnementale
+<code>YEBAN_MCP_HTTP=1</code>. Avec <code>--no-default-features</code>, appeler une barrière
+switch produit une erreur d&#x27;utilisation nommant la fonction (code de sortie 2), jamais un silence ignorer.
+Exportations expérimentales telles que <code>--export-als</code> et <code>--export-logic</code> sont éteints
+par défaut et compiler uniquement sur demande. Il existe une troisième porte distincte : le plan de contrôle de l&#x27;interface utilise <code>--enable-ui-mcp-http</code> (espace de noms <code>ui/*</code>, point de terminaison <code>/ui-mcp</code>), un commutateur différent du <code>--enable-mcp-http</code> du MCP de domaine (<code>yeban_*</code>, <code>/mcp</code>).</p>
+<h2>MCP</h2>
+<h3>Deux formulaires, un registre</h3>
+<p>MCP a deux formulaires partageant un seul <code>TOOLS</code> registre et le même domaine
+mise en œuvre:</p>
+<dl><dt>Form A (library form)</dt><dd><p>En cours de préparation par <code>yeban-app</code>, pour un agent AI travaillant sur un DAW en cours d&#x27;exécution; le transport est loopback HTTP (<strong>seulement</strong> <code>127.0.0.1</code>).</p></dd><dt>Form B (binary form)</dt><dd><p>Une seule <code>yeban-mcp</code> binaire sur stdio pour le travail en lot sans interface graphique.</p></dd></dl>
+<p>L&#x27;écoute réseau ne relie que l&#x27;adresse loopback, jamais <code>0.0.0.0</code> — une sécurité
+ligne rouge. Le <code>mcp-http</code> propre de <code>yeban-mcp</code> n&#x27;est jamais dans ses fonctionnalités par défaut : pour l&#x27;ouvrir, il faut le compiler explicitement avec <code>--features mcp-http</code> puis passer <code>--enable-mcp-http</code> au lancement — le binaire possède son propre commutateur ; la forme A est également contrôlée par le commutateur de l&#x27;hôte quand elle est montée par <code>yeban-app</code>.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch10-mcp-modes"><div class="fig-placeholder-title">[Figure dans le PDF]</div><figcaption>Les deux formulaires MCP : montage in-app sur loopback HTTP, binaire autonome sur stdio</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated MCP mode panel in the GUI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Un registre TOOLS</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Forme A : montage in-app</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Forme B : binaire autonome</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">HTTP loopback 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">lots par stdio</span></div><figcaption>Les deux formulaires MCP partagent un registre; l&#x27;écoute réseau ne relie que le loopback</figcaption></figure>
+<h3>Ne faites pas confiance au nombre d&#x27;outils copiés à la main</h3>
+<p>Le nombre d&#x27;outils doit être lu en direct à partir des trois constantes suivantes:
+crates/yeban-mcp/src/tools.rs et l&#x27;enum en
+schemas/mcp-tools.schema.json: nombres dans la documentation sont restés inexistants
+plusieurs fois et les vieux manuels ne sont pas d&#x27;accord. Ce chapitre donne délibérément
+Pas de numéro concret.</p>
+<p>Les outils de chant SVS (<code>synthesize_singing</code> / <code>svs_job</code>) sont un client MCP d&#x27;un service
+Lingren SVS externe, et non un fournisseur injecté par l&#x27;hôte : le serveur MCP soumet
+une partition et interroge le travail via HTTP. Un échec de soumission signale
+<code>IO_ERROR</code>, pas le contrat <code>providerUnavailable</code> ; aucun succès n&#x27;est simulé.</p>
+<p>Cette section ne traite que des deux formulaires du MCP de domaine (<code>yeban-mcp</code>) ; le plan de contrôle de l&#x27;interface (<code>yeban-ui-mcp</code>) est un autre plan de contrôle, chargé de voir l&#x27;interface et, en mode test uniquement, de l&#x27;opérer ; il est hors du champ de cette section.</p>
+<h2>Cartographie des sujets d&#x27;aide</h2>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (outside the app)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI : aide d&#x27;abord / commutateurs courants</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI : portes des fonctionnalités</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP : deux formulaires</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP : nombre d&#x27;outils et fournisseurs</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
+<p><strong>Ce que vous pourrez faire</strong> Choisissez la bonne entrée pour la situation, connaissez les commutateurs CLI communs et les portes de fonction, et expliquez que les deux formulaires MCP partagent un registre tandis que l&#x27;écoute réseau ne relie que loopback.</p>
+<aside class="note"><p>Utilisation <code>yeban-app --help</code> pour trouver le slot-export exact, l&#x27;exportation provient à la fois de l&#x27;interface graphique et de la CLI pour le même projet et comparer les recettes; exécuter <code>yeban-app --print-shortcuts</code> contre le panel de l&#x27;IGU; enfin confirmer que sans <code>--enable-mcp-http</code> le port HTTP de MCP n&#x27;écoute pas.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://clig.dev/">https://clig.dev/</a> — Command Line Interface Guidelines : principes généraux de conception des interfaces en ligne de commande, pour compléter la lecture des commutateurs CLI, des codes de sortie et des textes d&#x27;aide.</li></ul>
+<nav class="manual-pager"><a href="ch09-shortcuts.html">← Raccourcis et référence des commandes</a><a href="ch11-troubleshooting.html">Dépannage →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="ch10-entry-points.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

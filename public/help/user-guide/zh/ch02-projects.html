@@ -14,28 +14,40 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>工程</h1>
 <blockquote class="classquote"><p>九层之台，起于累土。</p><cite>《道德经·第六十四章》</cite><p class="gloss">一个工程从空白容器和第一条轨道开始，先立骨架，再添内容。</p></blockquote>
 <p>这一章讲工程的整个生命周期：怎么建、怎么开、怎么存、怎么复用，以及夜半
 「撤销就是版本」的独特模型。读完之后，你应该能放心地把一段工作存下来、
 找回来，并回到任意一个过去的状态。</p>
 <h2>新建、打开与保存</h2>
-<h3>文件菜单里的五个入口</h3>
-<p>「文件」菜单与工程直接相关的五项：</p>
-<ul><li><strong>新建空白工程</strong>：得到一个只有主总线的空工程。</li><li><strong>从模板新建...</strong>：打开模板选择器，从工厂模板或你自己的模板起步。</li><li><strong>打开 / 恢复工程...</strong>：在文件对话框里选一个 <code>.yeban</code> 文件。</li><li><strong>保存工程（Cmd/Ctrl+S）</strong>：把当前工程写回原文件。</li><li><strong>另存为（Cmd/Ctrl+Shift+S）</strong>：换一个文件名或位置保存。</li></ul>
+<h3>文件菜单里的七个入口</h3>
+<p>「文件」菜单与工程直接相关的七项：</p>
+<ul><li><strong>新建空白工程</strong>：得到一个只有主总线的空工程。</li><li><strong>从模板新建...</strong>：打开模板选择器，从工厂模板或你自己的模板起步。</li><li><strong>打开 / 恢复工程...</strong>：在文件对话框里选一个 <code>.yeban</code> 文件。</li><li><strong>保存工程（Cmd/Ctrl+S）</strong>：把当前工程写回原文件。</li><li><strong>另存为（Cmd/Ctrl+Shift+S）</strong>：换一个文件名或位置保存。</li><li><strong>另存为模板...</strong>：把当前工程存为用户模板。</li><li><strong>重命名工程...</strong>：给当前工程改名。</li></ul>
 <p>命令行也可以直接打开：<code>yeban-app --open &lt;路径&gt;</code>。</p>
-<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为五项" loading="lazy"><figcaption>文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为五项</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项" loading="lazy"><figcaption>文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项</figcaption></figure>
+<h3>重命名工程</h3>
+<p>「文件」菜单中的「重命名工程...」打开重命名对话框，输入框里已填好当前工程标题。改好后按 Enter 确认、Esc 取消；标题留空时对话框会报错并不关闭，旧标题保留。确认后只改工程标题这项元数据，不改磁盘文件名；改动可撤销（Cmd/Ctrl+Z），随下一次保存写进工程文件。作者、许可证与工程描述目前没有图形界面的编辑入口。</p>
 <h3>启动工程选择器</h3>
 <p>不指定工程启动时，会出现启动工程选择器。它把入口分成几类：<strong>最近工程</strong>、
 <strong>演示工程</strong>、<strong>工厂模板</strong>、<strong>用户模板</strong>，以及停在「新建工程」一栏
-的空白工程入口。选演示工程可以先逛一圈界面而不动你的作品；选最近工程则直接
+的空白工程入口。选演示工程要先下载（40–269 MB），下载完才自动打开、逛一圈而不动你的作品；选最近工程则直接
 回到上次的工作。</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="启动工程选择器，四个分类标签与「新建工程」一栏" loading="lazy"><figcaption>启动工程选择器，四个分类标签与「新建工程」一栏</figcaption></figure>
 <h3>保存是原子的</h3>
 <p>保存采用原子写入：先把内容写到临时位置，确认完整后再替换目标文件。写一半
 断电不会留下半个工程文件——要么是新版本，要么还是上一版。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">新建 / 从模板</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">编辑工程</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">保存（原子写入）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">最近工程 / 再次打开</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">时光机回到旧版</span></div><figcaption>工程生命周期：新建/从模板 <span class="math-inline">→</span> 编辑 <span class="math-inline">→</span> 保存 <span class="math-inline">→</span> 再打开；编辑中可随时回到旧版</figcaption></figure>
+<p>状态栏的保存格直接反映磁盘状态。工程有落点时显示「已打开：路径」，此时 <code>save-succeeded=true</code> 只表示这一格不是失败态，并不代表内容已经写入磁盘；工程没有落点时显示「未保存（当前工程尚未保存到磁盘）」，且 <code>save-succeeded=false</code>，保存格用红字醒目提示。从崩溃恢复打开草稿时，恢复出来的内容以当前 head 作为保存点，不会因为「刚从磁盘恢复」而被误判成未保存改动。编辑后若有未保存改动，同一格用红字显示「有未保存改动（尚未写盘）」；撤销/重做回到保存点时翻回「已保存：路径」。红字只表示「尚未写盘」，不是错误。</p>
+<h3>格式版本与兼容性</h3>
+<p>每个工程文件都记录三个版本号：<code>schema_version</code>（文档格式版本，当前为 1）、
+<code>min_reader_version</code>（打开它所需的最低读取器版本）、<code>writer_version</code>
+（写入它的构建）。由更新的格式版本写入、或要求更高读取器的工程不会被打开，界面会
+提示升级 Yeban；本程序不会用旧版本强行改写这类文件。格式版本为 0 或伪造的旧版本
+同样被拒绝。格式为当前版本、但由其他构建写入的工程照常打开，不做字段迁移，界面会
+显示旧版工程兼容提示。若打开时发生了自动补登或迁移，提示会写明条数与文件是否已被
+改写；文件本体在下次保存前保持不变。升级请到官方发布页下载：<code>https://github.com/gradetwo/yeban/releases</code>，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 <code>check_readable</code> 再按同一三条规则复核版本，随后 <code>validate</code> 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。</p>
 <h2>工程文件与资产池</h2>
 <p>工程文件的扩展名是 <code>.yeban</code>，它是唯一的工程格式。一个 <code>.yeban</code>
 容器里装着：轨道、片段、音符、设备链，以及工程用到的素材（放在资产池里，
@@ -46,41 +58,72 @@
 <table><caption>工程里几样东西各放在哪</caption><thead><tr><th>内容</th><th>在工程中的位置</th></tr></thead><tbody><tr><td>轨道 / 片段 / 音符</td><td>工程的编曲数据</td></tr><tr><td>设备链</td><td>每条轨的设备序列</td></tr><tr><td>提交图谱（history DAG）</td><td>撤销链，随工程一起保存</td></tr><tr><td>所用素材</td><td>资产池，按内容哈希寻址</td></tr><tr><td>工程设置</td><td>速度 / 调号 / 拍号 / 采样率</td></tr></tbody></table>
 <h2>模板：新建、另存为与工厂目录</h2>
 <h3>从模板新建</h3>
-<p>「文件 <span class="math-inline">→</span> 从模板新建...」打开模板选择器，列出两类模板：<strong>工厂模板</strong>
-（随应用提供）与<strong>用户模板</strong>（你自己保存的）。选中一项即以其为骨架建出新
-工程。列表很长时，选择器会提示被折叠的行数，不会悄悄丢掉条目。</p>
+<p>「文件 <span class="math-inline">→</span> 从模板新建...」打开模板选择器，列出两类模板：<strong>工厂模板</strong>（随应用提供）与<strong>用户模板</strong>（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供搜索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。</p>
 <h3>另存为模板</h3>
-<p>「文件 <span class="math-inline">→</span> 另存为模板...」打开保存对话框：先填名字，确认后写入用户模板目录。
-如果同名模板已存在，应用不会直接覆盖，而是停下来问你是否确认覆盖；取消则
-什么也不写。用户模板目录在第一次使用时创建；目录不可用时，对话框会显示
-错误原因，而不是静默失败。</p>
-<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="另存为模板对话框，显示命名输入、提示行与同名确认态" loading="lazy"><figcaption>另存为模板对话框，显示命名输入、提示行与同名确认态</figcaption></figure>
+<p>「文件 <span class="math-inline">→</span> 另存为模板...」打开保存对话框：要填三段——曲风（一级分类）、子曲风（二级分类）、模板名；三段合起来就是模板在用户模板目录下的路径，只有三段全相同时才算同名冲突。如果同名模板已存在，第一次点「存为模板」不会写盘：对话框留在原地，按钮变成「覆盖已有模板」，再点一次才原子替换旧模板；改动三段中任意一格，覆盖状态立即作废（那已经是另一条路径）。用户模板目录在第一次使用时创建；目录不可用时，对话框会显示错误原因，而不是静默失败。存成的模板是一份干净的起点：只保留当前工程实际引用的素材，剥离撤销历史（和未合并的提案），从它新建的工程撤销栈从空开始。</p>
+<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="另存为模板对话框，显示三段输入、提示行与同名确认态" loading="lazy"><figcaption>另存为模板对话框，显示三段输入、提示行与同名确认态</figcaption></figure>
 <h2>最近工程与恢复</h2>
 <p>每次成功打开工程，路径都会被记进「最近工程」。它可以从启动工程选择器的
-「最近工程」分类里找到并一键打开；列表里也提供移除入口，把不再需要的记录
-删掉。最近工程、语言与布局共用同一份本机设置存储，所以改语言或界面布局
+「最近工程」分类里找到：单击只选中，双击或按 Enter／点页脚「打开」才打开；列表里没有单条移除入口。最近工程、语言与布局共用同一份本机设置存储，所以改语言或界面布局
 不会把最近工程挤掉。</p>
+<p>自动保存的细节：草稿与正式工程同目录，文件名是正式工程名把最后一个扩展名换成 <code>yeban.autosave</code>（如 <code>song.yeban</code> 对应 <code>song.yeban.autosave</code>），只有这一份、每次覆盖，不生成 <code>.bak</code>，也不是多版本历史。默认每 60 秒写一次草稿，间隔可用环境变量 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code>（别名 <code>YEBAN_AUTOSAVE_INTERVAL</code>）改，合法范围 5–3600 秒，越界钳到端点、非法值回落 60 秒。重开工程时应用扫描工程目录并分类处置：残缺草稿隔离改名（<code>&lt;name&gt;.yeban.autosave.corrupt</code>，重名时依次编号）；过期草稿（正式工程已更新）删除；本工程残留的临时文件只在三重确认（本工程文件名前缀、编号形态、修改时间超过 60 秒）后删除；不能确认的临时文件与别家工程的文件只报告、不删除、不进恢复候选；与正式工程字节一致的草稿直接跳过，不进恢复清单；旧版 <code>.recover</code> 旁挂可读且未过期时列为候选；读不出时保留现场、只报告；已过期（正式工程已更新）时先尝试删除，删除成功就静默消失，删除失败才保留并报告「过期且清理失败」。恢复面板只有提示、没有可恢复草稿时也会打开。面板里每份草稿各有一个「恢复草稿」按钮，接受后作为新会话打开，原工程不动，被接受的草稿随即删除；「放弃草稿并隔离」只有一个按钮，按一次就把面板列出的全部候选一次隔离（不是删除），隔离失败的候选留在原位并继续挡住自动保存。恢复打开的会话没有正式工程落点，自动保存会暂停，直到你把它保存为正式工程；正常退出或保存成功时草稿会被删除。草稿每份工程只有当前一份（<code>&lt;name&gt;.yeban.autosave</code>），每 60 秒覆盖同一份，不保留多版本滚动备份。
+自动保存每跳写盘前依次过五道跳过门，任一成立即跳过本跳、不写草稿，跳过原因写进自动保存回执与状态栏，不是静默失败：（1）指纹门（<code>autosave::draft_needs_write</code>）——工程指纹未变或算不出时不写；（2）录音保护——录音中不写草稿；（3）无落点跳过——未命名工程或从草稿恢复出的会话没有当前工程落点时不写，绝不回落到装配期旧路径；（4）保存后代际门（<code>autosave::note_saved</code>）——每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿；（5）恢复候选让路门（<code>autosave::save_draft_unless_recovery_pending</code>）——恢复面板有未决候选时整跳让路，候选字节原样保留。</p>
 <p>「打开 / 恢复工程...」除了打开正常保存的工程，也用于恢复场景：选中容器文件
 后，应用按其中记录的提交图谱与资产池还原现场。</p>
 <h2>工程设置：采样率、速度、拍号</h2>
 <p>在启动工程选择器的「新建工程」一栏，可以给空白工程设定几项基础参数，它们
 会写进新工程：</p>
-<ul><li><strong>速度（BPM）</strong>：可填范围内为 20–999；越界或非法输入会被收回到合法域。</li><li><strong>调号</strong>：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span>。</li><li><strong>拍号</strong>：分子 1–32；分母只接受 1、2、4、8、16、32。</li><li><strong>采样率</strong>：工程的音频采样率（Hz）。</li></ul>
-<p>这几项决定后续换算：小节长度由拍号算出，时间码由工程拍号推出；拍号非法时
-应用会如实报出原因（例如「拍号非法，无法计算片段长度」），而不是悄悄用
-一个默认值顶上。</p>
+<ul><li><strong>速度（BPM）</strong>：可填范围内为 20–999；越界或非法输入会被响亮拒绝（新工程不创建，错误写进回执），不会静默收回到合法域。</li><li><strong>调号</strong>：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span>。</li><li><strong>拍号</strong>：分子 1–32；分母只接受 1、2、4、8、16、32。</li><li><strong>采样率</strong>：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。新建工程的下拉只列这五档，缺省选中 48 kHz；采样率只能在新建工程时选定，已有工程没有切换入口。</li></ul>
+<p>这几项给 tick 0 定基准：小节长度与时间码按拍号算；工程发生变拍后，由
+<code>BarGrid</code> 逐段取该段拍号（见下）。拍号非法时应用会如实报出原因（例如
+「拍号非法，无法计算片段长度」），而不是悄悄用一个默认值顶上。</p>
+<h3>拍号变化（time signature map）与总览边界</h3>
+<p>工程在 tick 0 用顶层拍号，tick <span class="math-inline">&gt;0</span> 的 <code>time_signature_map</code> 点从该 tick 起
+改拍号。小节线与时间码逐段读 <code>BarGrid</code>，所以 4/4 转 3/4 后，变化点之后的小节
+长度与时间码按新拍号算。但顶部拍号读数与钢琴卷帘的拍号标签只显示顶层值；变拍有四条写入路：走带栏拍号读数点击编辑（顶层拍号随之改动，变拍点落在播放头所在小节的下一条小节线之后）、MCP 的 <code>setTimeSignature</code>（改顶层拍号）与 <code>setTimeSignaturePoint</code>（改拍号映射点）、MIDI 导入（只在空工程里采纳拍号点，非空工程整类丢弃）与 Logic 导入。
+变拍不改音频时值与片段长度，也不移动已有音符或片段。全曲总览的音符拍轴仍按顶层
+拍号，遇到非空映射会显示一条关于拍号变化的提示；这是已登记的限制，不是故障。</p>
+<p>时间码为只读显示，格式为小节.拍.分拍（如 003.02.01）；录音倒计时期间显示「预备」；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link/MIDI Clock）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。</p>
+<p>打开工程后改拍号有两条路径：走带栏的拍号读数（点击可编辑，输入分子/分母，如 3/4；改后小节线按新拍号重排，已有片段的 tick 不变）与 MCP 的 `setTimeSignature`（改顶层拍号）与 `setTimeSignaturePoint`（改拍号映射点）。</p>
+<p>时间码读数是定宽的：小节 3 位（从 1 起）、拍 2 位（从 1 起）、拍内 tick 3 位（从 0 起），用点分隔——「001.02.240」表示第 1 小节第 2 拍第 240 tick。小节号超过 3 位时照实写满，不截断。</p>
+<p>拍号报错的来源要说清：新建工程面板里的拍号是步进器，分子被钳在 1–32，分母只在 1、2、4、8、16、32 六档之间切换，所以「拍号非法，无法计算片段长度」不会被新建流程本身触发；它来自手改工程文件、外部 API 写入或片段创建等非新建输入路径。</p>
+<h3>速度图（tempo map）与实时边界</h3>
+<p>新建页的「速度」只是基准 BPM（tick 0）。工程还保存一张速度图（<code>tempo_map</code>）：
+tick 0 用基准 BPM，tick <span class="math-inline">&gt;0</span> 的点从该 tick 起改用该点的 BPM。当前界面没有速度图
+编辑器；速度图只能由 MCP 的 <code>setTempoPoint</code> 写入，或随 MIDI 导入采纳。
+离线导出与 MCP 母带渲染按速度图换算帧；实时走带仍按基准 BPM 恒定，打开含非空
+速度图的工程会显示一条提示：「实时播放仍按恒定 BPM（本版本尚未让走带时钟消费 tempo_map）；变速目前只在离线导出生效。」</p>
+<p>工程采样率不等于导出采样率。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 <code>auto</code> 时跟随工程（<code>project.sample_rate()</code>），填具体 Hz 则覆盖本次导出的采样率（不一致时重采样）；该覆盖只影响本次输出，不写回工程，也不改变工程的音频采样率。MCP 的 <code>yeban_render_master</code> 用显式 <code>sampleRate</code> 走同一条覆盖口径。</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="新建工程一栏，显示速度、调号、拍号、采样率四个输入" loading="lazy"><figcaption>新建工程一栏，显示速度、调号、拍号、采样率四个输入</figcaption></figure>
+<h2>主题与外观</h2>
+<p>夜半的界面配色与质感在「设置」菜单里切换，点选即刻生效，不用重启：</p>
+<ul><li><strong>设置 → 主题</strong>：八支运行期调色板；当前主题在菜单里带勾标出，切换立即换色，并写回设置文件，下次启动沿用。</li><li><strong>设置 → 质感</strong>：扁平 / 实体两档，只改控件的立体观感，不改配色；本次会话内生效，不写设置文件。</li></ul>
+<p>八支主题（菜单名 → 启动参数取值）：默认（<code>default</code>）、品牌（<code>brand</code>）、墨泊（<code>inkmoor</code>）、孤烟（<code>plume</code>）、Material（<code>material</code>）、Fluent（<code>fluent</code>）、Cupertino（<code>cupertino</code>）、原生（<code>native</code>）。其中默认主题就是 <code>yeban</code> 那套配色，<code>--theme yeban</code> 是同一支主题的别名。</p>
+<p>启动时的主题按这个顺序决定：<code>--theme</code> 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 <code>--theme</code> 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 <code>--texture</code>（<code>flat</code> / <code>physical</code>）注入。</p>
+<p>没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 <code>--theme</code> 选的是运行期调色板，和 Slint 编译期风格（构建时由 <code>SLINT_STYLE</code> 定）是两层东西，互不代替。</p>
 <h2>撤销即版本：时光机</h2>
 <p>夜半没有单独的「历史版本」功能：每一次编辑都是一次提交，撤销与重做只是在
 这条提交链上移动。</p>
-<ul><li><strong>撤销</strong>：Cmd/Ctrl+Z；<strong>重做</strong>：Cmd/Ctrl+Shift+Z。</li><li><strong>编曲版本时光机（Undo Tree）</strong>：「编辑 <span class="math-inline">→</span> 编曲版本时光机 (Undo Tree)...」；Cmd/Ctrl+Shift+H 也可打开。</li></ul>
-<p>时光机把整条提交链画成图谱：点任意一个版本节点，工程就回到那一版。如果
+<ul><li><strong>撤销</strong>：Cmd/Ctrl+Z；<strong>重做</strong>：Cmd/Ctrl+Shift+Z（Windows/Linux 下 Ctrl+Y 亦为重做）。</li><li><strong>编曲版本时光机（Undo Tree）</strong>：「编辑 <span class="math-inline">→</span> 编曲版本时光机 (Undo Tree)...」；Cmd/Ctrl+Shift+H 也可打开。</li></ul>
+<p>没有可撤销或可重做的步骤时，走带栏上的<strong>撤销</strong>/<strong>重做</strong>按钮会变暗并且不可点击：可用态文字取主题强调色，禁用态取暗色（<code>skin-text-dim</code>）；按钮的无障碍默认动作同时被门控，读屏在禁用态不会替用户触发它。可用态不是界面自己猜的——每次提交后宿主从撤销栈的读数写入「可撤销」「可重做」两个布尔量，按钮只跟这两个读数走。 两枚按钮的读屏标签分别是「撤销上一步 (Cmd/Ctrl+Z)」与「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」。</p>
+<p>时光机只画当前分支的第一父链（线性撤销历史），最多 6 个节点：点任意一个已画出的版本节点，工程就回到那一版；匿名分支上的版本不会画出来。如果
 更早的版本太多、画布放不下，面板会如实报出没有画出的数量，而不是假装都
-画了。提交图谱随工程一起保存，所以下次打开还能接着看。</p>
+画了。分支视图尚未接线（<code>commitModel: none</code>），不要以为能在这里切换分支或提交。提交图谱随工程一起保存；图谱默认最多保留 <strong>1024 个提交</strong>（<code>DEFAULT_MAX_COMMITS</code>），每次写入后裁剪最老提交，所以旧版本并非永久保全。</p>
+<p>每 256 个提交还会记一个快照占位引用（<code>SNAPSHOT_INTERVAL</code>）：它只是 ops 的确定性摘要，不含快照载荷，也没有「从快照恢复」的路径——深撤销仍沿第一父链逐条重放 ops。</p>
+<p>撤销之后再继续编辑，会从你回到的那一版派生一条<strong>匿名分支</strong>（名字形如
+<code>anon-&lt;提交 ULID&gt;</code>）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作
+永久保全，不会被丢掉。因此「撤销」只是把游标往回挪，不是删除历史。</p>
+<p>同一条操作不能被撤销两次：撤销从当前分支头的第一父链往回走，一条操作只出现一次；
+撤到头再按撤销，只会如实报告没有可撤销的历史。</p>
+<p>匿名分支上的版本不会画在时光机里，也就点不到——想在那一版继续，只能先切回它所在的
+分支。时光机里的节点才是可点回退的版本。</p>
+<p>撤销之后再编辑会另开一条分支：之前被撤销掉的版本就不再可达——既不能重做回去，也不能在时光机里点到；时光机只画当前活跃分支的第一父链。</p>
+<p>节点上的标签是提交消息，不是版本号、日期或序号；消息相同或为空的提交在图上无法区分。重开工程后游标回到活跃分支的头：重开前已撤销、尚未重做的状态，重开后无法重做。新建工程的历史从空图谱开始，打开另一工程就换成该工程自己的图谱；不存在「清空历史」这一动作。面板说的「回滚未接线」与手册说的「点节点回到那一版」并不矛盾：点节点只是移动游标，旧提交仍可重做；面板的「回滚」是指提交一次回滚或分支切换动作，尚未接线。单次撤销或重做的步数上限是 10,000，只影响 MCP 的 <code>yeban_undo</code>/<code>yeban_redo</code> 的 <code>steps</code> 参数；图形界面触不到这个上限（节点跳转最多 6 步，键盘一次一步）。</p>
+<p>没有历史可撤或可重做时，走带栏上的<strong>撤销</strong>/<strong>重做</strong>按钮会变暗并且不可点击。</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="编曲版本时光机图谱，选中某个历史节点并高亮" loading="lazy"><figcaption>编曲版本时光机图谱，选中某个历史节点并高亮</figcaption></figure>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>文件菜单里的五个入口</td><td><code>project-file-menu</code></td></tr><tr><td>启动工程选择器</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存是原子的</td><td><code>project-atomic-save</code></td></tr><tr><td>工程文件与资产池</td><td><code>project-container-assets</code></td></tr><tr><td>从模板新建</td><td><code>project-template-new</code></td></tr><tr><td>另存为模板</td><td><code>project-template-save</code></td></tr><tr><td>最近工程与恢复</td><td><code>project-recent-recovery</code></td></tr><tr><td>工程设置</td><td><code>project-settings</code></td></tr><tr><td>撤销即版本：时光机</td><td><code>project-undo-tree</code></td></tr></tbody></table>
-<p><strong>本章学完能做什么</strong> 独立完成工程的建、开、存、复用，并能用时光机回到任意历史版本；说清 <code>.yeban</code> 容器里装了什么。</p>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>文件菜单里的五个入口</td><td><code>project-file-menu</code></td></tr><tr><td>启动工程选择器</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存是原子的</td><td><code>project-atomic-save</code></td></tr><tr><td>工程文件与资产池</td><td><code>project-container-assets</code></td></tr><tr><td>从模板新建</td><td><code>project-template-new</code></td></tr><tr><td>另存为模板</td><td><code>project-template-save</code></td></tr><tr><td>最近工程与恢复</td><td><code>project-recent-recovery</code></td></tr><tr><td>工程设置</td><td><code>project-settings</code></td></tr><tr><td>撤销即版本：时光机</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<p><strong>本章学完能做什么</strong> 独立完成工程的建、开、存、复用，并能用时光机回到当前分支第一父链上已画出的历史节点；说清 <code>.yeban</code> 容器里装了什么。</p>
 <aside class="note"><p>用「从模板新建」建一个工程，改速度到 96 BPM、拍号 3/4；保存后另存为模板；故意做几次编辑，用 Cmd/Ctrl+Z 撤销再用时光机跳回最早的版本；最后关闭应用，从启动选择器的「最近工程」重新打开，核对设置还在。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.ableton.com/en/live/">https://www.ableton.com/en/live/</a>——Ableton Live 官方页面：看另一种 DAW 如何组织工程、会话与版本，补足工程结构的比较视角。</li></ul>
@@ -88,5 +131,5 @@
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

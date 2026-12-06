@@ -14,55 +14,137 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>混音台概览</h1>
 <blockquote class="classquote"><p>声不过五，五声之变，不可胜听也。</p><cite>《孙子兵法·势篇》</cite><p class="gloss">混音台把几条轨的变化组织成无穷的听感；它不是轨数的排行榜。</p></blockquote>
 <p>这一章把信号从一条轨走到主总线的过程串起来：通道条上有什么、插入链按什么
-顺序生效、发送与总线怎么接，以及在哪看主控监听与响度。更细的效果器参数
-不在这里展开。</p>
+顺序生效、发送与总线怎么接，以及在哪看主控监听与响度。最常用的效果器参数见本章后面的汇总表；完整注册表见第 3 章。</p>
 <h2>通道条与插入链</h2>
 <h3>打开混音控制台</h3>
-<p>按 X，或从底部控制台切到混音控制台（F8 也是直达键）。每条轨一个通道条，
-最上面的推子是这条轨的音量，旁边有声像、静音 / 独奏，以及这条轨的设备链
-入口。所有轨道最终汇入主总线（Master）。</p>
-<p>「混音 <span class="math-inline">→</span> 主控总线推子归 0dB」把主控推子一键归零——那是主总线的快捷
+<p>按 X，或从底部控制台切到调音台 Tab（F8 也是直达键）。每条轨一个通道条，纵向从上到下依次是：轨名（选中时描金边）、声像读数（<code>PAN C</code> / <code>PAN L50</code>，左右拖或双击归中）、轨道色标、自动化角标（<code>READ</code> / <code>AUTO</code>，空串表示没有泳道）、静音 M、独奏 S、电平表（峰值与 RMS 的 dBFS 读数，取自引擎实时电平）、推子（88 像素高，上下拖、双击归 0 dB）、dB 读数牌、SFZ 采样器路径（文本输入加 SET / CLR）、八度覆盖（自动／<span class="math-inline">-2</span>／<span class="math-inline">-1</span>／0／<span class="math-inline">+1</span>／<span class="math-inline">+2</span> 六档循环）。完整的设备链在底部设备机架（D）里编辑。所有轨道最终汇入主总线（Master）。推子不在最上面：它在电平表之下，SFZ 路径与八度覆盖再往下。控制台 Tab 1 与下坞的混音 Tab 都显示这组通道条，读的是同一份工程状态。</p>
+<p>通道条链首还有输入增益（trim，<code>input_gain_db</code>）：控制台最大化时，通道条的 <code>IN:</code> 数值框就是它的读写入口。它位于插入链之前、是链上第一级，先把信号乘 <span class="math-inline">10<sup>dB/20</sup></span> 再进入插序效果与推子；值域 <span class="math-inline">-60…+24</span> dB（默认 0 dB）。超出值域会钳到端点并给出告警，非法文本（空 / 非数字 / <code>NaN</code>）会被响亮拒绝且工程不变。写入走 <code>Op::SetParam</code> + <code>AutomationTarget::DeviceParam</code>，一次提交、可撤销。注意：trim 与推子（<span class="math-inline">-60…+6</span> dB）不是同一值域；<code>—</code> 表示这条轨没有这一级，不能当作 0 dB。</p>
+<p>「混音 <span class="math-inline">→</span> 主控推子归 0 dB」把主控推子一键归零——那是主总线的快捷
 入口，不动任何一条轨道的推子。左侧检查器（I）显示的是同一条轨的通道条细节，
 与混音台是同一份状态，改哪边都一样。</p>
+<p>通道条上那个 READ / AUTO 角标说的是自动化读没读：READ = 这条轨有音量或
+声相泳道、且读是开的，此时推子位置与 dB 读数取的是播放头处的自动化求值
+结果；AUTO = 有泳道但读是关的，推子读数仍是工程里的静态值；没有角标 = 这条
+轨还没建泳道。角标只报状态，不改任何参数。</p>
+<p>要让「边听边拧」真的被记进工程，得先看写模式：写模式默认是 Off（不录制），
+这时播放中改参数只是改静态值——一次普通编辑，不会记成随时间变化的曲线。
+每条泳道的标签层有一个写模式按钮（无障碍 id 形如
+<code>track-0-automation-volume-write-mode</code>），点一次在 Off 与 Touch 之间
+切换；Touch 只在该参数正被手动触碰时写入，松手即停。模型里另有 Write /
+Latch 两个值，本版本没有对应的录制行为：旧工程里带着这两个值的泳道按 Touch
+显示，再点一次就回到 Off。</p>
 <figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="混音控制台全景，标出通道条、推子、静音/独奏与主总线" loading="lazy"><figcaption>混音控制台全景，标出通道条、推子、静音/独奏与主总线</figcaption></figure>
+<h3>声相读数与手势</h3>
+<p>声相读数始终显示为 <code>PAN</code> 加一个值：居中 <code>PAN C</code>，左 50% <code>PAN L50</code>，右满 <code>PAN R100</code>。读数为 1% 分辨率并向零截断：<span class="math-inline">-505</span> 显示 <code>L50</code>；不足 1% 的偏移仍显示方向，例如 <code>L0</code> / <code>R0</code>，不设死区。</p>
+<p>在通道条声相读数上横向拖动可改声相：36 像素走完左满到右满，向右拖增、向左拖减，越界夹到两端。双击该读数区域把当前轨声相归中（<code>PAN C</code>）；主控声相读数同样支持拖动和双击归中。</p>
 <h3>设备链：乐器在前，效果在后</h3>
 <p>每条轨有一条设备链：乐器在前，效果器在后，顺序就是信号流顺序。底部「设备
-机架」页签（F9）里可以增删设备、开关旁通（Bypass）；旁通是逐台设备的开关，
-关掉一台不等于把它删掉。</p>
+机架」页签（F9）里逐台设备可以开关旁通（Bypass）、按设备卡上的删除按钮删除；旁通是逐台设备的开关，
+关掉一台不等于把它删掉。 下坞轨道条上的「EQ」「混响」按钮同样插入设备（作用于当前聚焦轨）；设备卡本身没有插入入口。</p>
 <p>「轨道」菜单可以直接给当前轨插入三台常用设备：参量均衡 EQ（修频段）、
 空间混响 Reverb（加空间感）、动态压缩 Compressor（压动态、让声音更靠前）。
 设备参数可以录自动化：在编曲区展开自动化泳道（Cmd/Ctrl+Shift+A），参数随时间变化会被记进
 工程、导出时一并生效（见第 6 章）。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">音源 / 乐器</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入效果 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入效果 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">音量 / 声像</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">主总线</span></div><figcaption>一路信号的顺序：乐器 <span class="math-inline">→</span> 插入效果（按链顺序）<span class="math-inline">→</span> 推子/声像 <span class="math-inline">→</span> 主总线</figcaption></figure>
+<p>重排链序用设备卡上的「↑」「↓」按钮：一次点击只动一台，记成一步可撤销操作，撤销一次即回到原序。移动按设备身份定位，与设备当前排在第几行无关。设备已在链首或链尾时，对应按钮变淡，点击会收到「设备已在这一端，无法再移动」的拒绝、链不动。主总线设备链是同一套按钮，也能这样重排。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">音源/乐器</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">推子</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">输入增益 (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">电平表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">声像</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">主总线</span></div><figcaption>真实顺序：乐器 <span class="math-inline">→</span> 推子（<code>volume_db</code>，插入链之前） <span class="math-inline">→</span> 输入增益（trim，链头）与插入效果（按链顺序） <span class="math-inline">→</span> 电平表（插入之后、声像之前） <span class="math-inline">→</span> 声像 <span class="math-inline">→</span> 主总线</figcaption></figure>
+<p>图中推子指 <code>volume_db</code>（轨道音量），量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+6</span> dB；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。<code>output_gain_db</code> 是另一回事：它是通道条末级的输出增益，量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+24</span> dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。</p>
+<h3>主总线设备链</h3>
+<p>混音控制台的「设备机架」（F9）分两段：上段跟着选中轨走，下段固定是主总线，
+标题写「主总线 Master · 设备链」（这句是投影给的逐字文本，不随界面语言变）。这是与轨道设备链相互独立的第二条链，增删只
+作用于主总线，不会波及任何音轨。</p>
+<p>能给主总线装的只有两台内置效果：按钮「装 EQ」与「装混响」（四段塑形 EQ 与插入式
+Freeverb），新设备一律追加到链尾。每台可以单独旁通、上下移动、删除；这些按钮按
+设备身份定位，不按行号——链内增删不会让手势打到隔壁那一台。EQ 那一格是可直接拖的
+<code>eq_low_gain</code> 滑块，值域来自效果器契约，本程序不另造一套。</p>
+<p>链内顺序固定为 EQ <span class="math-inline">→</span> 混响 <span class="math-inline">→</span> 卷积，与导出、离线渲染走同一条插入链。代价要
+说清：主总线只要挂着已武装的器件，母线就不再保留左右差异（先下混成单声道再复制回
+两路），硬声相的差别会变小——所以不需要主总线处理时，把器件旁通或删掉，比留着
+全零参数更干净。</p>
+<p>工程里没有主总线时这一栏不装样子：标题与「装 EQ / 装混响」按钮直接写出逐字原因
+「工程没有主总线，无法给主总线装设备」，删除设备时是「工程没有主总线，无法删除主总线
+上的设备」；不出现&quot;空白栏 + 禁用按钮但不说为什么&quot;。</p>
+<h3>旁通与「全部旁通」</h3>
+<p>每台效果都能单独旁通。旁通态由投影逐台注入，设备卡上直接看得出来：被旁通的
+那张卡整块变暗、开关停在关位、悬停提示变成「启用设备」。轨链与主总线链各有
+一份旁通位，互不牵连。</p>
+<p>「全部旁通」在设备机架里，管的是<strong>当前展示轨</strong>（选中轨；没有选中时用
+兜底轨）的整条链：一次点击把链上所有生效中的设备旁通掉，已经旁通的设备不进
+这一批。它提交<strong>一条批次</strong>、只留<strong>一个撤销节点</strong>——按一次
+Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经全部旁通时，这一下
+不会静默成功：界面写明原因，工程不动。</p>
+<p>范围要说清：主总线链不在这个按钮里，主总线的设备仍逐台切换旁通。</p>
 <h2>发送、总线与监听控制室</h2>
 <h3>发送与辅助总线</h3>
 <p>发送（Send）把一路信号的一份副本送往另一条路径；辅助总线轨（「轨道 <span class="math-inline">→</span>
 新建辅助总线轨」）用来接收这些发送，做汇总或分组处理。发送可以从界面创建与
 移除，增益可调；当创建条件不满足时，界面会给出原因，而不是静默失败。</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch07-sends"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>通道条上的发送区，显示目标总线、增益与创建/移除入口</figcaption><p class="fig-reason">暂无实机截图：SND A/B 发送条当前为硬编码占位，完整发送条尚未接入产品界面（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
+<p>辅助总线是<strong>固定一级</strong>的：发送只允许从 MIDI/音频轨送往辅助总线轨（<code>bridge.rs:2804-2806</code>），辅助总线轨的输出只能落到主总线（<code>bridge.rs:2808-2810</code>，否则报 <code>ROUTE_BUS_OUTPUT_DEST_REASON</code>）。因此<strong>不支持总线再送总线</strong>——想把一条辅助总线的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。</p>
+<p>发送增益的取值域是 <strong>STASH060 … +12 dB</strong>（<code>automation.rs:61-64</code> 的 <code>NOMINAL_GAIN_MIN_DB</code> / <code>NOMINAL_GAIN_MAX_DB</code>）。它与音轨音量共用同一固有域（两者都算&quot;推子类目标&quot;），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。</p>
+<p>没有辅助总线轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是&quot;先建轨再连边&quot;的两步；已有辅助总线轨时，在目的地选择器里直接选中即可（<code>lower_dock.slint:76-77</code> 的 <code>send-create-onestep</code>、<code>host.rs:9885-9900</code> 调 <code>send_create_ops_for</code>）。</p>
+<p>发送与总线的连接也能在路由图上操作：下坞发送区的路由图（<code>routing_graph.slint</code>，回调经 <code>host::wire_routing_graph</code> 接到宿主）画出每条轨到辅助总线、到主总线的连接，可查看、断开、改线；这些改动同样走撤销。</p>
+<figure class="manual-fig"><img src="figures/ch07-sends.png" alt="下坞「设备机架」页签内的发送与轨路由区，显示目标总线、增益与创建/移除入口" loading="lazy"><figcaption>下坞「设备机架」页签内的发送与轨路由区，显示目标总线、增益与创建/移除入口</figcaption></figure>
+<p>还没有辅助返回轨时也不用先建：工程里一条辅助返回轨都没有时，「新建发送」按钮会改写成「新建发送（自动建辅助返回）」（<code>lower_dock.slint:1339</code>）。点一次，宿主在同一批操作里先建一条辅助返回轨、再建这条发送（<code>bridge.rs:3342-3395</code>、<code>host.rs:9888</code>），撤销也是一步。</p>
+<p>下坞还有一个「路由图」页签：以节点与连线展示整条路由（<code>routing_graph.slint</code>），可以断开一条边、把一条边改到新目标（点目的地立即提交），或为当前轨新建一条连接（输出或发送）。非法连线在提交时被模型拒绝，原因写在状态行里；侧链边不能在这里改目标。</p>
+<h3>侧链键源：用另一条轨驱动压缩器</h3>
+<p>设备机架（D）里展示轨的卡片上有一行「侧链键源」，显示当前键源（「无」表示未接）。点击该行循环切换键源：无 → 其他轨 → …… → 无；主总线既不能当键源，也不能当目的轨；没有选中轨时该行不可用。每点一次是一步可撤销的操作。</p>
+<p>侧链是一路键输入，不是音频连接：键源的信号不进目的轨的混音，只驱动目的轨压缩器的检波器——键信号大时压缩器压得更深，键信号本身在目的轨里听不到。</p>
+<p>要让键真正生效，目的轨上必须有一台处于启用状态的压缩器；没有压缩器、或压缩器未启用时，侧链边只登记、不求值，渲染结果不变。每条目的轨至多一条侧链边（再点一次就换掉旧边）。键的抽头点在键源轨的插入链之后、声相之前。推子在哪一侧要看节点种类：有音源的轨，推子已在源侧乘进样本，所以抽头读到的是推子后信号——键源轨的推子会影响检波器，声相不会；只有总线节点的推子位于抽头之后（即推子前），但总线当不了键源，v1 也不求值。键源只能是轨：总线不能当键源，即使经其他途径连上，v1 也不会求值。</p>
+<p>注意：已有侧链边且压缩器已启用的旧工程，键输入接通后会真的压下去，导出结果会变；没有侧链边的工程不受影响。</p>
+<h3>路由图</h3>
+<p>下坞的“路由图”选项卡（也可用“视图 <span class="math-inline">→</span> 路由图”）列出当前工程的节点与连线。每条连线一行，提供“断开”和“改目标”；断开立即提交。侧链边不提供“改目标”。点“改目标”后再点一个目标按钮，立即提交；同一时间最多一条边处于改目标状态。改线是一次撤销：先断旧边，再接一条同类型、同增益的新边。</p>
+<p>新建连接先选中源轨，再在目标上点“设为输出”或“添加发送”：音频/MIDI 轨可输出到总线或主输出，辅助返回轨只能输出到主输出；发送只能把音频/MIDI 轨接到辅助返回轨；总线只能输出到主输出。自环、同源同目标同类型的重复边、以及成环的连线都会被拒绝；侧链边不在此改目标。被拒绝的原因写在状态行，不会静默失败。</p>
+<h3>主总线与辅助总线控件</h3>
+<p>混音控制台（X）里的主总线条：主总线推子上下拖动调总音量，双击回到 0 dB，与「混音 <span class="math-inline">→</span> 主控推子归 0 dB」同一条提交；旁边的声像旋钮左右拖动，双击回到中央；电平表只读。辅助总线轨从「轨道 <span class="math-inline">→</span> + 新建辅助总线轨」创建；还没有辅助总线轨时，发送条上的「新建发送」按钮会变成「新建发送（自动建辅助返回）」，一步同时建轨并接好发送。</p>
+<p>发送条在底部「设备机架」页签（F9）里：每条发送一行，显示目标总线（<span class="math-inline">→</span> 目标名）、增益推子与删除按钮（<span class="math-inline">×</span>）；创建区有目标选择器与「新建发送」按钮，创建条件不满足时面板会写明原因。</p>
 <h3>监听控制室</h3>
 <p>「混音 <span class="math-inline">→</span> 显隐 监听控制室 (Control Room)」（快捷键 F4）打开独立的主控
-监听区：看主总线的电平与响度读数，调总音量时不碰任何一条轨道的推子。它和
+监听区：看主总线的电平与响度读数；调总音量用底部混音台的 master 推子（dock-master-fader）——控制室没有连续推子，只有一个归零按钮。它和
 底部的混音控制台是两回事：前者管「你听到的总输出」，后者管「每条轨怎么平衡」。</p>
+<p>三项读数的单位：积分（INTEGRATED）和短期（SHORT-TERM）是 LUFS，真峰值（TRUE PEAK）是 dBTP；数值本身已经带单位。未测出或数据过期时显示 <code>--</code>。主总线电平柱过载后会锁存顶格红：电平回落仍保持红色，点击主控电平条或停止走带才清零；清零同时重置积分与真峰值保持。</p>
 <figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="监听控制室面板，显示主总线电平与响度读数" loading="lazy"><figcaption>监听控制室面板，显示主总线电平与响度读数</figcaption></figure>
+<h3>电平表与削波指示</h3>
+<p>每条通道条与主控各有一根电平柱，柱高是**每帧的峰值折成 <span class="math-inline">0</span>–<span class="math-inline">1</span> 的比例**：过载也只会顶格到 <span class="math-inline">1.0</span>，不会撑破柱子。配色分三档（不是同一套阈值）：</p>
+<ul><li>通道条：本帧或历史锁存的过载 <span class="math-inline">→</span> 告警红；否则柱高 <span class="math-inline">&gt; 0.8</span> <span class="math-inline">→</span> 警示金；其余 <span class="math-inline">→</span> 正常（<code>lower_dock.slint:2849/:2852</code>）。</li><li>主控柱：过载 <span class="math-inline">→</span> 告警红；否则柱高 <span class="math-inline">&gt; 0.85</span> <span class="math-inline">→</span> 告警红、<span class="math-inline">&gt; 0.70</span> <span class="math-inline">→</span> 警示金、其余 <span class="math-inline">→</span> 正常（<code>control_room.slint:378</code>）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 <code>docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code> 第 10.7 节。）</li></ul>
+<p><strong>削波的判定</strong>是「峰值 <span class="math-inline">&gt; 0</span> dBFS」，每帧算一次；命中后该节点的过载态<strong>锁存</strong>：电平回落到 0 以下，柱子仍然红（<code>meters.rs:105-108</code> 定义、<code>:715-723</code> 锁存、<code>:747-752</code> 清零）。轨道与主总线<strong>各自独立锁存</strong>，主控红不代表某条轨红，反之亦然。</p>
+<p><strong>什么时候清零</strong>：（1）点击主控电平条（界面的 <code>meter-over-clear</code>）；（2）<strong>走带停止</strong>——每次刷新都会检查「是否在播放」，停了就清（<code>host.rs:11589-11593</code>）。清零同时重置控制室的积分与真峰值保持，下一次播放从当下重新锁存。</p>
+<h3>主总线静音与独奏</h3>
+<p>主总线通道条上同样有静音（<code>dock-master-mute</code>）与独奏（<code>dock-master-solo</code>）两个按钮，但两者的行为不对称，必须写清楚：</p>
+<ul><li><strong>主总线静音</strong>：静音后主总线增益折成 <code>0.0</code>（<code>snapshot.rs:1296-1302</code>）——只静音实时监听：听到静音，但电平表仍显示真实信号；导出自动旁通主总线静音（<code>export_wav.rs:1604</code> <code>unmute_master_for_export</code>），导出的文件不受影响。</li><li><strong>主总线独奏</strong>：按钮状态照常切换，但按 Logic Pro 口径<strong>不参与全工程 STASH0 扫描</strong>（<code>host.rs:4221-4226</code>：必须走 <code>any_solo_excluding_master</code>）。因此按下主总线独奏<strong>不会</strong>让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。</li><li>判读口诀：主总线静音 = 监听归零（不影响导出）；主总线独奏 = 只换灯，不改谁出声。</li></ul>
+<h2>一个实用的混音顺序</h2>
+<p>下面三步只是个起点，不是死规矩：设备链随时可以按「设备链」一节的办法重排。</p>
+<ol><li>先用推子（<code>volume_db</code>）把每条轨的音量大致拉平，再上 EQ 修频段冲突（见「通道条与插入链」一节）；</li><li>混响这类空间效果优先放在辅助总线上多轨共用：在辅助总线轨的设备链上挂一台混响，各轨用发送把信号送过去（见「发送与辅助总线」一节）；省资源，也统一空间感；</li><li>最后看监听控制室的响度读数（F4），用主控推子收尾（见「监听控制室」一节）。</li></ol>
+<h2>设备参数汇总表</h2>
+<p>下面只列混音时最常调的参数，不是完整设备注册表；完整注册表见第 3 章的效果器参数契约表（表 tab:ch03-effect-params）。参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围是钳制域，不是拒绝域——写进越界值不会报错，引擎会把它钳到端点。数值以 <code>crates/yeban-mcp/src/effect_params.rs</code> 为准。</p>
+<table><caption>混音常用设备参数汇总（以 <code>effect_params.rs</code> 为准）</caption><thead><tr><th>为准）</th></tr></thead><tbody><tr><td>设备 / 级</td><td>用途</td><td>参数（规范名）</td><td>单位</td><td>范围</td><td>缺省</td></tr><tr><td>设备 / 级</td><td>用途</td><td>参数（规范名）</td><td>单位</td><td>范围</td><td>缺省</td></tr><tr><td><strong>通道条</strong></td></tr><tr><td>通道条</td><td>输入增益（trim，链首第一级；GUI 可编辑）</td><td><code>input_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>通道条</td><td>输出增益（通道条末级，非推子）</td><td><code>output_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>通道条</td><td>低切转折频率（0 = 旁通；1–19 Hz 钳到 20 Hz）</td><td><code>hpf_hz</code></td><td>Hz</td><td><span class="math-inline">0…1000</span></td><td><span class="math-inline">0</span>（0 = 旁通）</td></tr><tr><td>通道条</td><td>立体声宽度</td><td><code>strip_width</code></td><td>—</td><td><span class="math-inline">0…2</span></td><td><span class="math-inline">1</span></td></tr><tr><td><strong>EQ</strong></td></tr><tr><td>EQ</td><td>低频增益</td><td><code>eq_low_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>中频增益</td><td><code>eq_mid_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>高频增益</td><td><code>eq_high_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>压缩</strong></td></tr><tr><td>压缩</td><td>阈值</td><td><code>threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-120…+24</span></td><td><span class="math-inline">-12</span></td></tr><tr><td>压缩</td><td>比率</td><td><code>ratio</code></td><td>:1</td><td><span class="math-inline">1…1000</span></td><td><span class="math-inline">4</span></td></tr><tr><td>压缩</td><td>起振</td><td><code>attack_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.01</span></td></tr><tr><td>压缩</td><td>释放</td><td><code>release_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.1</span></td></tr><tr><td>压缩</td><td>补偿增益</td><td><code>makeup_db</code></td><td>dB</td><td><span class="math-inline">-24…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>混响</strong></td></tr><tr><td>混响</td><td>湿声</td><td><code>reverb_wet</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td>混响</td><td>尺寸</td><td><code>reverb_size</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.45</span></td></tr><tr><td>混响</td><td>衰减时间 T60</td><td><code>reverb_decay_s</code></td><td>s</td><td><span class="math-inline">0…10</span></td><td><span class="math-inline">0</span>（0 = 按尺寸）</td></tr><tr><td>混响</td><td>高频阻尼</td><td><code>reverb_damp</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td>混响</td><td>预延迟</td><td><code>reverb_predelay</code></td><td>s</td><td><span class="math-inline">0…0.1</span></td><td><span class="math-inline">0.012</span></td></tr></tbody></table>
+<p>EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 <code>reverb_wet</code>，不是 <code>reverb_mix</code>；压缩阈值的规范名是 <code>threshold_db</code>，不是 <code>compressor_threshold</code>。自动化或 MCP 里请用规范名。</p>
+<h2>原生预制库</h2>
+<p>「文件 → 原生预制库...」打开独立的预制面板。面板做四件事：列出预制（工厂预制与用户库同列）、
+应用到当前轨、把当前轨另存为预制、旁通当前轨的预制。应用前会先拍当前轨的快照；旁通只作用于
+当前轨，关掉预制带来的设备，可以恢复，不会删掉它们。</p>
+<p>出厂自带六个工厂预制：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
+本面板，六个工厂预制会恢复为可试听、可应用。</p>
+<p>另存的预制写进用户预制库，不写进工程容器；换一个工程打开，同一份用户库照样可用。
+本版本没有收藏夹。</p>
+<p>列表由宿主从 <code>list_presets_json(&quot;all&quot;, None)</code> 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 <code>id</code> 上抛，走与 MCP 的 <code>yeban_apply_preset</code> 同一份 <code>build_apply_ops</code>，再经 <code>commit_ops</code> 提交，因此<strong>可撤销</strong>。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（<code>host.rs:31816-31821</code>, <code>host.rs:32060-32065</code>）。<strong>跳过不是失败</strong> —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 <code>preset-library-dialog</code>。</p>
 <h2>与混音手册的分工</h2>
 <p>本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。
-具体效果器的每个参数、取值范围与典型用法，属于另一册《混音与效果》手册；
+效果器的完整参数注册表见第 3 章；典型用法属于另一册《混音与效果》手册，
 那里会逐项对着代码里的真实参数名写。两册口径一致：本章说「在哪里」，分册说
 「怎么调」。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>打开混音控制台 / 通道条</td><td><code>mixer-channel-strip</code></td></tr><tr><td>设备链：乐器在前效果在后</td><td><code>mixer-insert-chain</code></td></tr><tr><td>发送与辅助总线</td><td><code>mixer-sends-buses</code></td></tr><tr><td>监听控制室</td><td><code>mixer-control-room</code></td></tr><tr><td>与混音手册的分工</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>打开混音控制台 / 通道条</td><td><code>mixer-channel-strip</code></td></tr><tr><td>设备链：乐器在前效果在后</td><td><code>mixer-insert-chain</code></td></tr><tr><td>发送与辅助总线</td><td><code>mixer-sends-buses</code></td></tr><tr><td>监听控制室</td><td><code>mixer-control-room</code></td></tr><tr><td>与混音手册的分工</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 找到通道条与设备链，说清一路信号的顺序，建一条辅助总线并接一个发送，知道主控监听在哪看。</p>
-<aside class="note"><p>按 X 打开混音控制台，给一条轨插入参量均衡 EQ 并在设备机架里旁通/恢复一次；新建一条辅助总线轨，从原轨创建一个发送并调低增益；按 F4 打开监听控制室看主总线读数；最后把主控推子一键归 0dB，确认各轨推子没被改动。</p></aside>
+<aside class="note"><p>按 X 打开混音控制台，给一条轨插入参量均衡 EQ 并在设备机架里旁通/恢复一次；新建一条辅助总线轨，从原轨创建一个发送并调低增益；按 F4 打开监听控制室看主总线读数；最后把主控推子一键归 0 dB，确认各轨推子没被改动。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.waves.com/learn">https://www.waves.com/learn</a>——Waves 学习库：混音总线、发送与通道条的处理思路，补足控制台之外的判断框架。</li></ul>
 <nav class="manual-pager"><a href="ch06-automation-modulation.html">← 自动化与调制</a><a href="ch08-export-sharing.html">导出与分享 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

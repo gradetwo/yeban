@@ -14,35 +14,131 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>ミキサー概要</h1>
 <blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>『書経』「舜典」（《尚书·舜典》）</cite><p class="gloss">訳：「八つの音を調和させ、互いの順序を乱さないようにせよ。」ミキシングは各トラックを互いに覆い隠さず共存させます。全体の響きが、どれか一つの音より大切です。</p></blockquote>
 <p>この章では、信号がトラックからマスターバスへ至る道筋をたどります。チャンネルストリップの内容、インサートが効く順序、センドとバスの配線、そしてマスターモニタリングとラウドネスをどこで見るか、です。個々のエフェクトのパラメータ は対象外です。</p>
 <h2>チャンネルストリップとインサートチェーン</h2>
 <h3>ミキサーコンソールを開く</h3>
-<p>X を押すか、下部ドックでミキサーコンソールへ切り替えます（F8 も直达キーです）。各トラックに1つのチャンネルストリップがあり、最上部にそのトラックの音量フェーダー、パン、ミュート／ソロ、そしてそのトラックのデバイスチェーンへの入口があります。すべてのトラックは最終的にマスターバスへ集まります。</p>
-<p>「ミックス <span class="math-inline">→</span> マスターバスフェーダーを0dBへ」はマスターフェーダーをワンステップでゼロにします。これはマスターバス専用のショートカットで、どのトラックのフェーダーにも触れません。左のインスペクター（I）は選択中のトラックについて同じチャンネルストリップの詳細を表示します。ミキサーと同じ状態なので、どちらで変更しても一致します。</p>
+<p>X を押すか、下部コンソールをミキサータブに切り替えます（F8 も直达キーです）。各トラックに1つのチャンネルストリップがあり、上から下へ次の順に並びます：トラック名（選択時は金の枠）、パン読み出し（<code>PAN C</code> / <code>PAN L50</code>、左右ドラッグまたはダブルクリックで中央へ）、トラック色標、オートメーション角標（<code>READ</code> / <code>AUTO</code>、レーンがなければ空）、ミュート M、ソロ S、レベルメーター（ピークと RMS の dBFS 読み出し、エンジンのリアルタイム电平から取得）、フェーダー（高さ 88 ピクセル、上下ドラッグ、ダブルクリックで 0 dB）、dB 読み出し板、SFZ サンプラーパス（テキスト入力と SET / CLR）、オクターブ上書き（自動／<span class="math-inline">-2</span>／<span class="math-inline">-1</span>／0／<span class="math-inline">+1</span>／<span class="math-inline">+2</span>）。完全なデバイスチェーンは下部のデバイスラック（D）で編集します。すべてのトラックは最終的にマスターバスへ合流します。フェーダーは最上部ではなく、レベルメーターの下にあり、SFZ パスとオクターブ上書きはさらにその下です。コンソールの Tab 1 と下部ドックのミキサータブは同じチャンネルストリップを表示し、同じプロジェクト状態を読みます。</p>
+<p>チャンネルストリップにはチェーン先頭に入力ゲイン（trim、<code>input_gain_db</code>）もあります。コンソールを最大化すると、ストリップの <code>IN:</code> 数値欄が読み書きの入口になります。これは挿入チェーンより前の最初の段で、信号に <span class="math-inline">10<sup>dB/20</sup></span> を掛けてからインサートとフェーダーへ送ります。値域は <span class="math-inline">-60…+24</span> dB（既定 0 dB）です。範囲外は警告付きでクランプされ、不正なテキスト（空 / 数値でない / <code>NaN</code>）は大声で拒否されプロジェクトは変わりません。書き込みは <code>Op::SetParam</code> + <code>AutomationTarget::DeviceParam</code> 経由で、一回のコミットで取り消せます。trim とフェーダー（<span class="math-inline">-60…+6</span> dB）は異なる域です。<code>---</code> はこのトラックに trim 段がないことを示し、0 dB ではありません。</p>
+<p>「ミックス <span class="math-inline">→</span> マスターバスフェーダーを0 dBへ」はマスターフェーダーをワンステップでゼロにします。これはマスターバス専用のショートカットで、どのトラックのフェーダーにも触れません。左のインスペクター（I）は選択中のトラックについて同じチャンネルストリップの詳細を表示します。ミキサーと同じ状態なので、どちらで変更しても一致します。</p>
+<p>チャンネルストリップの READ / AUTO 角標は、オートメーションを読んでいるかどうかを
+示します。READ は音量またはパンのレーンがあり、読み取りが有効な状態で、フェーダー
+位置と dB 表示は再生ヘッド位置のオートメーション値になります。AUTO はレーンはある
+が読み取りが切られており、表示はプロジェクトの静的値のままです。角標がない場合は
+まだレーンがありません。角標は状態を示すだけで、どのパラメーターも変えません。</p>
+<p>「聴きながら操作する」を本当にプロジェクトへ記録するには、まず書き込みモードを
+確認してください。既定は Off（記録しない）で、この状態では再生中の変更は静的値の
+変更、つまり普通の編集であり、時間に沿ったカーブにはなりません。各レーンのラベル
+層には書き込みモードのボタンがあり（アクセシビリティ id は
+<code>track-0-automation-volume-write-mode</code> の形）、1 回押すごとに Off と Touch が
+切り替わります。Touch はそのパラメーターを手で触っている間だけ書き込み、離すと
+止まります。モデルには Write / Latch もありますが、このバージョンには対応する
+記録動作がなく、古いプロジェクトでこれらの値を持つレーンは Touch として表示され、
+もう一度押すと Off に戻ります。</p>
 <figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="ミキサーコンソールの全体像。チャンネルストリップ、フェーダー、ミュート／ソロ、マスターバスにラベルを付けた図" loading="lazy"><figcaption>ミキサーコンソールの全体像。チャンネルストリップ、フェーダー、ミュート／ソロ、マスターバスにラベルを付けた図</figcaption></figure>
+<h3>パン表示と操作ジェスチャ</h3>
+<p>パン表示は常に <code>PAN</code> と値で示します。中央は <code>PAN C</code>、左 50 % は <code>PAN L50</code>、右いっぱいは <code>PAN R100</code> です。分解能は 1 % で、ゼロ方向へ切り捨てます（<span class="math-inline">-505</span> は <code>L50</code>）。1 % 未満のずれでも <code>L0</code> や <code>R0</code> のように方向を表示し、デッドゾーンはありません。</p>
+<p>チャンネルストリップのパン表示を横にドラッグして変更します。36 px で左端から右端までを覆い、右へドラッグすると増加、左へドラッグすると減少し、端でクランプされます。この表示領域をダブルクリックするとトラックが中央（<code>PAN C</code>）に戻ります。マスターのパン表示も同じドラッグとダブルクリックによる復帰に対応します。</p>
 <h3>デバイスチェーン：楽器が先、エフェクトが後</h3>
-<p>各トラックにはデバイスチェーンがあり、楽器が先、エフェクトが後で、その順序が信号の流れ順です。下部の「デバイスラック」タブ（F9）でデバイスの追加／削除とバイパスの切替ができます。バイパスはデバイスごとの切り替えで、削除とは異なります。</p>
+<p>各トラックにはデバイスチェーンがあり、楽器が先、エフェクトが後で、その順序が信号の流れ順です。下部の「デバイスラック」タブ（F9）でバイパスの切替とデバイスカードの削除ボタンによる削除ができます。バイパスはデバイスごとの切り替えで、削除とは異なります。 下部ドックのバーにある EQ／リバーブのボタンからもデバイスを挿入できます（フォーカス中のトラックが対象）。デバイスカード自体には挿入口はありません。</p>
 <p>「トラック」メニューは3つの一般的なデバイスを現在のトラックへ直接挿入できます。パラメトリック EQ（周波数帯の整え）、リバーブ（空間感の付与）、コンプレッサー（ダイナミクスを抑え、音を前に出す）です。デバイスのパラメータ はオートメーション化できます。アレンジエリアでオートメーションレーンを展開し（Cmd/Ctrl+Shift+A）、パラメータの時間変化をプロジェクトに記録し、書き出し時に適用します（第6章）。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">音源／楽器</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">インサート1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">インサート2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">音量／パン</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">マスターバス</span></div><figcaption>信号の順序：楽器 <span class="math-inline">→</span> インサート（チェーン順） <span class="math-inline">→</span> フェーダー／パン <span class="math-inline">→</span> マスターバス</figcaption></figure>
+<p>デバイスカードの ↑/↓ ボタンでチェーンを並べ替えます。1 回のクリックは 1 台だけを動かし、取り消し 1 回分として記録されるため、元に戻すと直前の順序に戻ります。移動は行番号ではなくデバイスの識別子で対象を決めます。デバイスがすでに先頭または末尾にある場合、対応するボタンは淡色になり、クリックすると「デバイスはすでにこの端にあり、これ以上移動できません」という拒否が表示され、チェーンは変わりません。マスターバスのデバイスチェーンも同じボタンで同様に並べ替えられます。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">音源/楽器</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">フェーダー</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">入力ゲイン (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">インサート 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">インサート 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">レベルメーター</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">パン</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">マスターバス</span></div><figcaption>実際の信号順：音源 <span class="math-inline">→</span> フェーダー（<code>volume_db</code>、インサート前） <span class="math-inline">→</span> 入力ゲイン（trim、チェーン先頭）とインサート（チェーン順） <span class="math-inline">→</span> レベルメーター（インサート後・パン前） <span class="math-inline">→</span> パン <span class="math-inline">→</span> マスターバス</figcaption></figure>
+<p>図のフェーダーは <code>volume_db</code>（トラック音量）で、範囲は <span class="math-inline">-60</span>〜<span class="math-inline">+6</span> dB です。インサートチェーンの前に信号へ乗算されるため、動かすとコンプレッサーが見るレベルも変わります。<code>output_gain_db</code> は別物で、チャンネルストリップ最終段の出力ゲイン、範囲は <span class="math-inline">-60</span>〜<span class="math-inline">+24</span> dB、画面に読み出しも操作子もなく、自動化または MCP だけが書き込めます。両者を同じフェーダーと見なさないでください。</p>
+<h3>マスターバスのデバイスチェーン</h3>
+<p>ミキサーコンソールの「デバイスラック」（F9）は二段構成です。上段は選択中のトラック、
+下段は常にマスターバスで、見出しは「主总线 Master · 设备链」（投影がそのまま返す
+文字列で、UI 言語にかかわらず中国語）。これはトラックのデバイスチェーンとは別の、
+独立した二本目のチェーンです。ここでの追加・削除はマスターバスにだけ効き、どの
+トラックにも及びません。</p>
+<p>マスターバスに載せられる内蔵エフェクトは二つだけです。「EQを読み込み」と
+「リバーブを読み込み」（四帯域の整形 EQ と挿入型 Freeverb）。新しいデバイスは常に
+チェーンの末尾に追加されます。各ユニットは個別にバイパス・上下移動・削除ができ、
+これらのボタンは行番号ではなくデバイス ID で対象を指すので、増減のたびに隣の
+ユニットへ操作がずれることはありません。EQ の欄は <code>eq_low_gain</code> を直接
+ドラッグできるスライダーで、値域はエフェクト契約から取り、プログラム側で別の値域を
+作ることはしません。</p>
+<p>チェーン内の順序は EQ <span class="math-inline">→</span> リバーブ <span class="math-inline">→</span> 畳み込みで固定です。書き出しとオフライン
+レンダリングが使うのと同じ挿入チェーンです。代償も明記します。マスターバスに有効な
+デバイスが載っている間、バスは左右差を保たなくなります（モノラルに下混ぜして二chへ
+戻すため、ハードパンの音は少し変わります）。マスターバス処理が不要なときは、全ゼロの
+まま残すより、バイパスするか削除したほうが素直です。</p>
+<p>プロジェクトにマスターバスが無い場合、この欄は取り繕いません。見出しと「EQを読み込み／
+リバーブを読み込み」ボタンは理由をそのまま出します（「工程没有主总线，无法给主总线装
+设备」＝ マスターバスが無いのでデバイスを載せられません）。削除時の理由も同様です。
+「空欄＋無効ボタンで理由なし」にはなりません。</p>
+<h3>バイパスと「すべてバイパス」</h3>
+<p>エフェクトは 1 台ずつバイパスできます。バイパス状態は投影が 1 台ずつ注入し、
+デバイスカードにそのまま出ます。バイパス中のカードは全体が暗くなり、スイッチは
+オフ位置のまま、ホバー表示は「デバイスを有効化」に変わります。トラックのチェーンと
+マスターバスのチェーンはそれぞれ別のバイパス状態を持ち、互いに影響しません。</p>
+<p>「すべてバイパス」はデバイスラックにあり、<strong>表示中のトラック</strong>（選択中の
+トラック、未選択なら代替トラック）のチェーン全体を対象にします。1 回のクリックで
+有効なデバイスをすべてバイパスし、すでにバイパス済みのデバイスは対象から外れます。
+送られるのは<strong>1 つのバッチ</strong>で、undo ノードも<strong>1 つ</strong>だけ——Cmd/Ctrl+Z を
+1 回押せばチェーン全体が戻り、1 台だけ戻ることはありません。チェーンが空、または
+すべてバイパス済みのときは黙って成功しません。ウィンドウが理由を示し、プロジェクトは
+変化しません。</p>
+<p>範囲に注意してください。このボタンはマスターバスを含みません。マスターバスの
+デバイスは従来どおり 1 台ずつ切り替えます。</p>
 <h2>センド、バス、コントロールルーム</h2>
 <h3>センドと AUX バス</h3>
 <p>センドは、ある経路の信号のコピーを別の経路へ送ります。AUX バストラック（「トラック <span class="math-inline">→</span> 新規 AUX バストラック」）はそのセンドを受け、合算やグループ処理に使います。センドは画面上で作成・削除でき、ゲインも調整できます。作成条件を満たさない場合、画面は黙って失敗するのではなく理由を表示します。</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch07-sends"><div class="fig-placeholder-title">[PDF版の図]</div><figcaption>チャンネルストリップのセンド領域。送り先バス、ゲイン、作成／削除の項目を表示</figcaption><p class="fig-reason">Screenshot unavailable: SND A/B sends are placeholder controls and full aux-send strips are not yet wired in the live UI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<p>AUX バスは<strong>一段固定</strong>です。センドは MIDI／オーディオトラックから AUX バストラックへしか送れず（<code>bridge.rs:2804-2806</code>）、AUX バストラックの出力はマスターバスにしか到達できません（<code>bridge.rs:2808-2810</code>、それ以外は <code>ROUTE_BUS_OUTPUT_DEST_REASON</code>）。したがって<strong>バスからバスへのセンドはできません</strong>。ある AUX バスの結果を別の AUX バスへ送りたい場合は、インサートエフェクトを経由するか、トラックを追加してください。この理由文は、画面が拒否したときにそのまま表示される文言です。</p>
+<p>センドゲインの範囲は <strong>STASH060 … +12 dB</strong> です（<code>automation.rs:61-64</code> の <code>NOMINAL_GAIN_MIN_DB</code> / <code>NOMINAL_GAIN_MAX_DB</code>）。トラック音量と同じ固有の範囲（どちらもフェーダー系のターゲット）ですが、画面上の目盛りと正規化の出どころは別なので、フェーダーの位置からセンドゲインを推測しないでください。</p>
+<p>補助バストラックが無くてもセンドは 1 ステップで作成できます。「新規センド」を押すだけで、ホストは同じオペレーションのバッチ内でまず補助リターントラックを作り、そのあとこのセンドを接続します（1 クリック、1 回の取り消し、つまり「トラックを作ってから接続」の 2 ステップではありません）。補助バスが既にある場合は、セレクターで宛先を選ぶだけです（<code>lower_dock.slint:76-77</code> の <code>send-create-onestep</code>、<code>host.rs:9885-9900</code> が <code>send_create_ops_for</code> を呼びます）。</p>
+<p>センドとバスの接続はルーティンググラフからも編集できます。下部ドックのセンド領域のグラフ（<code>routing_graph.slint</code>、コールバックは <code>host::wire_routing_graph</code> 経由）は、各トラックから補助バスやマスターバスへの接続を描きます。表示・切断・再接続ができ、これらの変更も取り消しの対象です。</p>
+<figure class="manual-fig"><img src="figures/ch07-sends.png" alt="下ドックの「デバイス」タブ内のセンド／トラックルーティング領域。送り先バス、ゲイン、作成／削除の項目を表示" loading="lazy"><figcaption>下ドックの「デバイス」タブ内のセンド／トラックルーティング領域。送り先バス、ゲイン、作成／削除の項目を表示</figcaption></figure>
+<p>AUX リターントラックを先に作る必要はありません。プロジェクトに AUX リターントラックが一つもない場合、ボタンは「新規センド（補助リターン自動作成）」に変わります（<code>lower_dock.slint:1339</code>）。一度クリックすると、ホストは同じ操作バッチの中で先に AUX リターントラックを作り、次にセンドを作成します（<code>bridge.rs:3342-3395</code>、<code>host.rs:9888</code>）。取り消しも一度の操作です。</p>
+<p>下ドックには「ルーティンググラフ」タブもあります。ルーティング全体をノードと接続線で表示し（<code>routing_graph.slint</code>）、接続線の切断、別ターゲットへの張り替え（送り先をクリックすると即座に送信）、表示中トラックへの新規接続（出力またはセンド）ができます。無効な接続は送信時にモデルが却下し、理由をステータス行に表示します。サイドチェーンの接続線はここでは張り替えできません。</p>
+<h3>サイドチェーンキー：別トラックでコンプレッサーを駆動する</h3>
+<p>デバイスラック（D）の表示トラックのカードには「サイドチェーンキー」の行があり、現在のキーソースを表示します（「なし」は未接続）。この行をクリックするとキーソースが切り替わります：なし → 他のトラックを順に → なし。マスターバスはキーソースにも目的トラックにもなれません。トラックが選択されていないとき、この行は利用できません。クリック 1 回が 1 回の取り消し可能な操作です。</p>
+<p>サイドチェーンはキー入力であり、オーディオ接続ではありません。キー信号が目的トラックのミックスに入ることはなく、目的トラックのコンプレッサーの検波器を駆動するだけです。キー信号が大きいほどコンプレッサーは深く圧縮しますが、キー信号そのものは目的トラックでは聞こえません。</p>
+<p>キーを実際に効かせるには、目的トラックに有効なコンプレッサーが必要です。コンプレッサーがない場合や、コンプレッサーが有効でない場合、サイドチェーンの辺は宣言されるだけで評価されず、レンダリング結果は変わりません。目的トラックごとにサイドチェーンの辺は最大 1 本です（もう一度クリックすると古い辺が置き換わります）。キーのタップ点はキーソースのトラックのインサートチェーンの後、パンの前です。フェーダーがどちら側かはノードの種類で変わります。音源を持つトラックではフェーダーがすでに上流でサンプルに掛かっているため、タップはフェーダー後になります。ソースのトラックのフェーダーは検波器に影響し、パンは影響しません。フェーダーがタップの後ろ（フェーダー前）になるのはバスノードだけですが、バスはキーソースになれず、v1 では評価されません。キーソースになれるのはトラックだけです。バスはキーソースになれず、他の手段で接続しても v1 では評価されません。</p>
+<p>注意：すでにサイドチェーンの辺があり、コンプレッサーが有効な古いプロジェクトは、キー入力が接続されると実際にダッキングするようになり、エクスポート結果が変わります。サイドチェーンの辺がないプロジェクトには影響ありません。</p>
+<h3>ルーティンググラフ</h3>
+<p>下部ドックの「ルーティンググラフ」タブ（「表示 <span class="math-inline">→</span> ルーティンググラフ」でも可）には、現在のプロジェクトのノードと接続が並びます。各接続には「切断」と「接続先を変更」があり、切断は即時確定です。サイドチェーン接続には「接続先を変更」はありません。「接続先を変更」を押してから接続先ボタンを押すと即時確定し、変更中の接続は同時に 1 本だけです。変更は 1 回の取り消しで、古い接続を外し、同じ種類・同じゲインの新しい接続を入れます。</p>
+<p>接続の新規作成では、先にソーストラックを選び、接続先の「出力に設定」または「センドを追加」を押します。オーディオ/MIDI トラックはバスまたはマスターへ出力でき、AUX リターンはマスターへのみ出力できます。センドはオーディオ/MIDI トラックを AUX リターンへつなぎ、バスはマスターへのみ出力できます。自己ループ、同じソース・接続先・種類の重複、循環は拒否され、サイドチェーンの接続先はここでは変更しません。拒否理由はステータス行に表示され、黙って失敗することはありません。</p>
+<h3>マスターバスと AUX バスのコントロール</h3>
+<p>ミキサーコンソール（X）内のマスターストリップ：マスターフェーダーを上下にドラッグして全体の音量を調整します。ダブルクリックで 0 dB へ戻ります。これは「ミックス <span class="math-inline">→</span> マスターバスフェーダーを0 dBへ」と同じコミットです。隣のパンつまみは左右にドラッグし、ダブルクリックで中央へ戻ります。メーターは読み取り専用です。AUX バストラックは「トラック <span class="math-inline">→</span> + 新規AUXバストラック」から作成します。AUX バストラックがまだない場合、センドストリップの「新規センド」ボタンは「新規センド（補助リターン自動作成）」になり、トラック作成とセンド接続を一度に行います。</p>
+<p>センドストリップは下部の「デバイスラック」タブ（F9）にあります。センドごとに1行あり、送り先バス（<span class="math-inline">→</span> 送り先名）、ゲインフェーダー、削除ボタン（<span class="math-inline">×</span>）が表示されます。作成エリアには送り先セレクターと「新規センド」ボタンがあり、作成条件を満たさない場合はパネルに理由が表示されます。</p>
 <h3>コントロールルーム</h3>
-<p>「ミックス <span class="math-inline">→</span> コントロールルームの表示／非表示」（ショートカット F4）は、独立したマスターモニタリング領域を開きます。マスターバスのレベルとラウドネスの表示値を表示し、どのトラックのフェーダーにも触れずに全体の音量を設定できます。これは下部のミキサーコンソールとは異なります。前者が「全体として何が聴こえるか」を司り、後者が「各トラックがどう釣り合っているか」を司ります。</p>
+<p>「ミックス <span class="math-inline">→</span> コントロールルームの表示／非表示」（ショートカット F4）は、独立したマスターモニタリング領域を開きます。マスターバスのレベルとラウドネスの表示値を表示します。全体の音量を設定するには、下部のミキサーコンソールのマスターフェーダー（dock-master-fader）を使ってください。コントロールルーム自体に連続フェーダーはなく、リセットボタンだけがあります。これは下部のミキサーコンソールとは異なります。前者が「全体として何が聴こえるか」を司り、後者が「各トラックがどう釣り合っているか」を司ります。</p>
+<p>3 つの表示には単位が付きます。INTEGRATED と SHORT-TERM は LUFS、TRUE PEAK は dBTP で、数値自体に単位が含まれます。未測定またはデータが古い場合は <code>--</code> と表示されます。マスターのレベルメーターは過載を最上段の赤でラッチします。レベルが下がっても赤のまま残り、マスターメーターをクリックするか再生を停止するまで消えません。消去時には積分値とトゥルーピークの保持もリセットされます。</p>
 <figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="マスターバスのレベルとラウドネス表示値を表示するコントロールルームパネル" loading="lazy"><figcaption>マスターバスのレベルとラウドネス表示値を表示するコントロールルームパネル</figcaption></figure>
+<h3>レベルメーターとクリップ表示</h3>
+<p>各チャンネルストリップとマスターにはレベルバーがあり、その高さは<strong>そのフレームのピークを STASH0–STASH1 の比率にしたもの</strong>です。過大入力でもバーは <span class="math-inline">1.0</span> で頭打ちになり、あふれません。色は三段階で、しかも同じしきい値ではありません。</p>
+<ul><li>チャンネルストリップ：このフレームまたは保持中の過大入力 <span class="math-inline">→</span> 警告の赤。そうでなければバーが <span class="math-inline">0.8</span> 超 <span class="math-inline">→</span> 注意の琥珀色。それ以外 <span class="math-inline">→</span> 通常（<code>lower_dock.slint:2849/:2852</code>）。</li><li>マスターバー：過大入力 <span class="math-inline">→</span> 警告の赤。そうでなければ <span class="math-inline">0.85</span> 超 <span class="math-inline">→</span> 警告の赤、<span class="math-inline">0.70</span> 超 <span class="math-inline">→</span> 注意の琥珀色、それ以外 <span class="math-inline">→</span> 通常（<code>control_room.slint:378</code>）。マスターがストリップより早く色を変えるのは意図的な非対称です。（アーキテクチャのアンカー ARCH-METER-001、<code>docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code> 10.7 節参照。）</li></ul>
+<p><strong>クリップの判定</strong>は「ピークが <span class="math-inline">0</span> dBFS 超」で、フレームごとに評価します。発生するとそのノードの過大入力状態は<strong>保持</strong>され、レベルが 0 未満に戻ってもバーは赤のままです（定義 <code>meters.rs:105-108</code>、保持 <code>:715-723</code>、解除 <code>:747-752</code>）。トラックとマスターは<strong>それぞれ独立に保持</strong>するので、マスターが赤でもトラックが赤とは限らず、その逆も同じです。</p>
+<p><strong>解除されるのは</strong>：1) マスターのレベルバーをクリックしたとき（UI の <code>meter-over-clear</code>）。2) <strong>走帯が停止したとき</strong>。更新のたびに再生中かどうかを見て、停止していれば解除します（<code>host.rs:11589-11593</code>）。解除はコントロールルームの積分値とトゥルーピーク保持もリセットするため、次の再生はその時点から保持し直します。</p>
+<h3>マスターバスのミュートとソロ</h3>
+<p>マスターのチャンネルストリップにもミュート（<code>dock-master-mute</code>）とソロ（<code>dock-master-solo</code>）のボタンがありますが、両者の振る舞いは対称ではありません。ここで明示します。</p>
+<ul><li><strong>マスターのミュート</strong>：ミュートするとマスターゲインが <code>0.0</code> になります（<code>snapshot.rs:1296-1302</code>）——ライブモニターだけが無音になります。モニターは無音ですが、メーターは本当の信号を表示し続けます。書き出しはマスターのミュートを自動的にバイパスします（<code>export_wav.rs:1604</code> <code>unmute_master_for_export</code>）ので、書き出したファイルには影響しません。</li><li><strong>マスターのソロ</strong>：ボタンの状態は切り替わりますが、Logic Pro の口径どおりマスターは<strong>プロジェクト全体の STASH0 走査から除外</strong>されます（<code>host.rs:4221-4226</code>：呼び出し側は <code>any_solo_excluding_master</code> を使うこと）。したがってマスターのソロを押しても他のトラックは<strong>無音になりません</strong>し、「他のトラックがソロ中」の警告も出してはいけません。</li><li>覚え方：マスターのミュート＝モニターをゼロにする（書き出しには効かない）、マスターのソロ＝ランプが変わるだけで、誰が鳴るかは変わらない。</li></ul>
+<h2>ネイティブプリセットライブラリ</h2>
+<p>「ファイル → ネイティブプリセットライブラリ...」で独立したプリセットパネルを開きます。パネルでは
+四つのことができます：プリセットの一覧表示（ファクトリープリセットとユーザーライブラリを並べて
+表示）、現在のトラックへの適用、現在のトラックをプリセットとして保存、現在のトラックのプリセット
+のバイパスです。適用する前に現在のトラックのスナップショットを撮ります。バイパスは現在のトラック
+だけに作用し、プリセットが持ち込んだデバイスをオフにします。元に戻すことができ、削除はしません。</p>
+<p>ファクトリープリセットは六つ付属しています：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。インストールパッケージにサンプルライブラリ
+が含まれていない場合、パネルからダウンロードできます。ダウンロードが終わったらパネルを開き直すと、
+六つのファクトリープリセットが再び試聴・適用できるようになります。</p>
+<p>保存したプリセットはユーザープリセットライブラリに書き込まれ、プロジェクトコンテナには書き込まれ
+ません。別のプロジェクトを開いても、同じユーザーライブラリが使えます。このバージョンにお気に入りは
+ありません。</p>
+<p>行はホストが <code>list_presets_json(&quot;all&quot;, None)</code> から投影します。画面は描くだけで、ディスクを走査したりファイル名を解釈したりしません。各行の「適用」が <code>id</code> を上へ渡し、MCP の <code>yeban_apply_preset</code> と同じ <code>build_apply_ops</code> を通し、<code>commit_ops</code> で確定するため<strong>取り消せます</strong>。成功は「`&lt;X&gt;&#x27; を track-... に適用しました」。飛ばしたものがあれば「送りをスキップ：a, b」「マクロをスキップ：N 個」が続きます（<code>host.rs:31816-31821</code>, <code>host.rs:32060-32065</code>）。<strong>スキップは失敗ではありません</strong>。そのトラックに対応する送りやマクロが無かっただけで、残りは適用済みです。サンプルライブラリが無いとき、一覧は構造化された「サンプルライブラリが見つかりません」表示とワンクリックのダウンロード入口に置き換わります。パネル自体は開き、行があるふりはしません。パネルのアクセシビリティ ID は <code>preset-library-dialog</code> です。</p>
 <h2>ミキシング手引書との役割分担</h2>
 <p>この章は概要だけです。コントロールがどこにあるか、信号がおおよそどう流れるか、センドとバスがどう配線されるか、です。各エフェクトのパラメータ、範囲、典型的な使い方は別冊の「ミキシングとエフェクト」手引書に属し、そこではコード内の実際のパラメータ名を照合して説明されています。両者は方針で一致しています。この章が「どこにあるか」を述べ、あの巻が「どう調整するか」を述べます。</p>
 <h2>ヘルプトピックの対応</h2>
 <table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ミキサー／チャンネルストリップを開く</td><td><code>mixer-channel-strip</code></td></tr><tr><td>インサートチェーンの順序</td><td><code>mixer-insert-chain</code></td></tr><tr><td>センドと AUX バス</td><td><code>mixer-sends-buses</code></td></tr><tr><td>コントロールルーム</td><td><code>mixer-control-room</code></td></tr><tr><td>ミキシング手引書との分担</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
 <p><strong>この章でできるようになること</strong> チャンネルストリップとデバイスチェーンを見つけ、信号の順序を説明し、センド付きの AUX バスを作成し、マスターモニタリングの場所を把握できます。</p>
-<p><strong>実践課題</strong> X を押してミキサーを開き、あるトラックにパラメトリック EQ を挿入し、デバイスラックから一度バイパスして復帰させます。AUX バストラックを作成し、元のトラックからセンドを追加してそのゲインを下げます。F4 でコントロールルームを開きマスターバスのレベルを読みます。最後にマスターフェーダーを 0dB に戻し、トラックのフェーダーが動いていないことを確認します。</p>
+<p><strong>実践課題</strong> X を押してミキサーを開き、あるトラックにパラメトリック EQ を挿入し、デバイスラックから一度バイパスして復帰させます。AUX バストラックを作成し、元のトラックからセンドを追加してそのゲインを下げます。F4 でコントロールルームを開きマスターバスのレベルを読みます。最後にマスターフェーダーを 0 dB に戻し、トラックのフェーダーが動いていないことを確認します。</p>
 <nav class="manual-pager"><a href="ch06-automation-modulation.html">← オートメーションと変調</a><a href="ch08-export-sharing.html">書き出しと共有 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ja";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ja";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

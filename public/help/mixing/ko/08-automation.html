@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>자동화 믹싱</h1>
 <blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》 / The Book of Changes, &quot;Xi Ci II&quot;</cite><p class="gloss">고갈되면 변하고, 변하면 통하며, 통하면 오래간다. 참고: 자동화는 곡 시간에 따라 페이더와 파라미터를 바꾸는 것이지 정적 스위치가 아니다.</p></blockquote>
 <p>정적 믹싱은 “곡 전체에서 페이더가 어디에 있어야 하는가”에 답한다. 자동화는
@@ -45,15 +46,29 @@
 <em>보기 STASH0 자동화 레인 표시/숨기기</em>로 전환한다. 메뉴 라벨은
 “(Cmd/Ctrl+Shift+A)”이며 실제 바인딩과 일치한다; 맨 <code>A</code>를
 눌러도 전환되지 않는다.</p>
-<table><caption>자동화 레인의 표시 방식</caption><thead><tr><th>UI 요소</th><th>사실</th></tr></thead><tbody><tr><td>레인 라벨</td><td>볼륨은 “Volume”, 팬은 “Pan”, 센드는 “Send &lt;라우팅 엣지 ID&gt;”, 장치 파라미터는 파라미터 이름, 매크로는 매크로 이름, MIDI CC는 “CC &lt;번호&gt;”를 표시</td></tr><tr><td>읽기/쓰기 배지</td><td>읽기 꺼짐은 “Read off”; <code>Off</code>가 아닌 쓰기 모드는 “<span class="math-inline">bullet</span> Write/Touch/Latch”; 둘 다 함께 나타날 수 있음</td></tr><tr><td>커브 색</td><td>읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음</td></tr><tr><td>마스터 버스</td><td>마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음</td></tr><tr><td>빈 레인</td><td>포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림</td></tr></tbody></table>
+<table><caption>자동화 레인의 표시 방식</caption><thead><tr><th>UI 요소</th><th>사실</th></tr></thead><tbody><tr><td>레인 라벨</td><td>界面固定显示中文：“音量”／“声相”／“发送 &lt;边 ID&gt;”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC &lt;号&gt;”</td></tr><tr><td>읽기/쓰기 배지</td><td>界面固定显示中文：读关闭显示“读关”；写模式非 <code>Off</code> 时显示“<span class="math-inline">bullet</span> 关/触碰”</td></tr><tr><td>커브 색</td><td>읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음</td></tr><tr><td>마스터 버스</td><td>마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음</td></tr><tr><td>빈 레인</td><td>포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림</td></tr></tbody></table>
+<p>선언된 이름이 없으면 장치 파라미터 레인은 <code>장치 {슬롯} 파라미터 {인덱스}</code>, 매크로 레인은 <code>매크로 {인덱스}</code>로 대체됩니다. 숫자는 슬롯·파라미터·매크로 인덱스이며 사용자가 붙인 이름이 아닙니다.</p>
 <figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함" loading="lazy"><figcaption>여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함</figcaption></figure>
 <p>레인 밴드를 클릭하면 그 위치에 포인트를 추가하거나 편집한다: 가로 위치는
 틱이 되고, 세로 위치는 레인의 유효 표시 범위 안 값이 되며, 새 포인트는
 기본적으로 선형이다. 기존 포인트가 클릭 지점 8픽셀 안에 있으면 그 값이
 갱신되고 원래 커브와 정체성이 보존된다; 같은 틱에 두 번째 포인트를 만들지
-않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인 생성,
-포인트 드래그, 포인트 삭제, 커브 모양 변경은 할 수 없다.</p>
-<table><caption>자동화 포인트의 UI 편집 진입점</caption><thead><tr><th>동작</th><th>진입점</th><th>경계</th></tr></thead><tbody><tr><td>표시/숨기기</td><td><code>Cmd/Ctrl+Shift+A</code>; 보기 메뉴</td><td>기본으로 보임; “선택 트랙만” 필터 없음</td></tr><tr><td>포인트 추가/편집</td><td>레인 밴드 안 클릭</td><td>기존 레인만; 8픽셀 안이면 같은 포인트; 새 포인트는 선형</td></tr><tr><td>포인트 삭제</td><td>UI 진입점 없음</td><td>MCP <code>removeAutomationPoint</code> 사용</td></tr><tr><td>커브 변경</td><td>UI 진입점 없음</td><td>MCP로 포인트의 <code>curve</code>를 쓰거나 프로젝트 JSON 편집</td></tr><tr><td>레인 생성</td><td>UI 진입점 없음</td><td>첫 포인트를 쓰거나(MCP <code>yeban_edit_automation</code>) 프로젝트 JSON 편집</td></tr><tr><td>읽기/쓰기 플래그</td><td>UI 진입점 없음</td><td>배지는 표시 전용; MCP <code>setAutomationLane</code>로 속성 변경</td></tr></tbody></table>
+않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인을 만들 수는 없다. 맞은 포인트는 드래그도 할 수 있다. 드래그 중에는 확정되지 않고, 놓을 때 한 번만 새 틱과 값을 쓰고 커브는 그대로 둔다. Alt+클릭은 맞은 포인트를 삭제한다. Ctrl+클릭은 그 포인트의 커브만 바꾼다(선형 → 지수 → 로그 → S 커브 순환). 틱과 값은 바뀌지 않는다.</p>
+<p>같은 자리를 Shift+클릭하면 &quot;명시적 추가&quot; 경로를 탄다. 클릭이 기존 포인트의 8픽셀 허용 범위 안에
+들어가든 아니든 새 포인트를 만들고, 기존 포인트의 값은 그대로 남긴다. 이미 맞춰 둔 포인트 옆에
+하나 더 두고 싶을 때 쓰는 경로다.</p>
+<p>정점에는 눈에 보이는 표시가 없다. 커브 전체가 1.5 px 선으로 그린 하나의 패스이고, 정점은 그
+패스가 꺾이는 점일 뿐이다. 점도, 드래그 핸들도 없다. 여기에 포인트가 있는지는 그 위치에서
+커브가 꺾이는지로만 읽을 수 있다. 히트 테스트는 여전히 8픽셀 허용 범위를 쓰므로 모양이 아니라
+위치를 겨냥해 누른다.</p>
+<p>피드백은 비대칭이다. 클릭으로 값을 바꾸면 상태 표시줄과 떠 있는 토스트에 틱과 &quot;이전 값 <span class="math-inline">→</span>
+새 값&quot;이 적힌다. 반면 드래그, 삭제, 커브 전환이 성공하면 아무것도 적지 않고, 실패(포인트가 허용
+범위 밖, 레인 숨김, 커밋 거부)일 때만 알린다.</p>
+<p>레인 머리의 축 라벨은 &quot;단위 + 범위&quot;다. 고정 범위는 접미사가 없고, 커브의 최대·최소에서 정해지는
+적응 범위는 UI 원문 &quot; 自适应&quot;를, 퇴화 범위는 &quot; 退化&quot;를 붙인다. 예:
+<code>dB [-60.0, 12.0]</code>, <code>[200.0, 4000.0]</code> 自适应. 범위는 세로축 환산과 축 텍스트에만
+영향을 주며 쓰기 클램프가 아니다.</p>
+<table><caption>자동화 포인트의 UI 편집 진입점</caption><thead><tr><th>동작</th><th>진입점</th><th>경계</th></tr></thead><tbody><tr><td>표시/숨기기</td><td><code>Cmd/Ctrl+Shift+A</code>; 보기 메뉴</td><td>기본으로 보임; “선택 트랙만” 필터 없음</td></tr><tr><td>포인트 추가/편집</td><td>레인 밴드 안 클릭</td><td>기존 레인만; 8픽셀 안이면 같은 포인트; 새 포인트는 선형</td></tr><tr><td>포인트 삭제</td><td>맞은 포인트를 Alt+클릭(8픽셀 허용)</td><td>MCP <code>removeAutomationPoint</code>도 사용 가능</td></tr><tr><td>Shift+클릭</td><td>포인트 명시적 추가</td><td>기존 포인트의 8픽셀 허용 범위 안이어도 새 포인트를 만들고, 기존 포인트 값은 그대로 둔다</td></tr><tr><td>커브 변경</td><td>맞은 포인트를 Ctrl+클릭해 커브를 순환</td><td>선형 → 지수 → 로그 → S 커브 → 선형 순환; MCP <code>curve</code>나 프로젝트 JSON으로도 가능</td></tr><tr><td>레인 생성</td><td>UI 진입점 없음</td><td>첫 포인트를 쓰거나(MCP <code>yeban_edit_automation</code>) 프로젝트 JSON 편집</td></tr><tr><td>읽기/쓰기 플래그</td><td>레인마다 “쓰기 모드” 버튼이 하나 있어 <code>Off</code>와 <code>Touch</code> 사이를 전환; 읽기 스위치의 UI 진입점은 없음</td><td>읽기 스위치와 쓰기 모드 속성은 MCP <code>setAutomationLane</code>로 변경</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="레인 밴드 안 클릭으로 추가한 포인트; 커브와 읽기/쓰기 배지가 보임" loading="lazy"><figcaption>레인 밴드 안 클릭으로 추가한 포인트; 커브와 읽기/쓰기 배지가 보임</figcaption></figure>
 <h2>포인트, 커브, 평가</h2>
 <p>Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록을 쓴다. 흔한
@@ -71,9 +86,8 @@
 재생과 내보내기는 정적 값으로 돌아간다. 커브는 남지만 더 이상 적용되지 않는다.
 쓰기는 기본 <code>Off</code>다. 녹음 버튼이 아니라 문서에 저장되는 게이트다.</p>
 <table><caption>네 쓰기 모드의 설계 의미와 현재 구현; <code>Off</code>가 아닌 세 모드는 아직 분리되지 않음</caption><thead><tr><th>쓰기 모드</th><th>설계된 의미</th><th>현재 구현</th></tr></thead><tbody><tr><td><code>Off</code></td><td>녹음하지 않음</td><td>게이트 닫힘; 어떤 제스처도 포인트를 쓰지 않음</td></tr><tr><td><code>Write</code></td><td>재생 중 파라미터가 바뀔 때마다 씀</td><td>볼륨/팬/EQ 저역 게인 제스처를 놓을 때 포인트 하나만 씀; “재생 중 쓰기” 없음</td></tr><tr><td><code>Touch</code></td><td>컨트롤을 만지는 동안만 쓰고 놓으면 멈춤</td><td><code>Write</code>와 같은 릴리스 경로; 추가 분기 없음</td></tr><tr><td><code>Latch</code></td><td>명시적으로 멈출 때까지 계속 씀</td><td><code>Write</code>와 같은 릴리스 경로; “멈출 때까지 래치” 없음</td></tr></tbody></table>
-<p>현재 UI는 읽기/쓰기 상태를 배지로만 칠한다. 스위치, 녹음 암, 모드 선택기가
-없다. <code>readEnabled</code>, <code>writeMode</code> 또는 명시적 <code>domain</code>을
-바꾸려면 MCP <code>yeban_edit_notes</code>에서 <code>ops</code>에
+<p>이전 프로젝트의 레인이 <code>Write</code> 또는 <code>Latch</code>를 저장하고 있으면 쓰기 모드 버튼은 첫 클릭에서 <code>Touch</code>로 처리하고, 한 번 더 클릭하면 <code>Off</code>로 돌아갑니다.</p>
+<p>현재 UI는 읽기 상태를 배지로만 칠한다. 읽기 스위치도 녹음 암도 없다. 쓰기 모드에는 진입점이 있다. 레인마다 “쓰기 모드” 버튼이 하나 있어 <code>Off</code>와 <code>Touch</code> 사이를 전환한다(배지는 “● Touch”만 표시한다). <code>readEnabled</code>, <code>writeMode</code> 또는 명시적 <code>domain</code>을 바꾸려면 MCP <code>yeban_edit_notes</code>에서 <code>ops</code>에
 <code>kind: &quot;setAutomationLane&quot;</code>을 넣는다; 레인
 전체를 제거하려면 같은 모양에 <code>remove: true</code>를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 “포인트 없음, 읽기 켜짐, Off, 오버라이드 없음”이라는
@@ -126,9 +140,9 @@ UI의 센드 행은 엣지 ID를 보여주지 않으며 레인 라벨이 “Send
 <table><caption>센드 게인 자동화 예; 값은 절대 dB</caption><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-6</span> dB</td><td>정적 센드와 맞춤</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">-6</span> dB</td><td>후렴 시작까지 유지</td></tr><tr><td>17,280</td><td>5.5</td><td><span class="math-inline">-3</span> dB</td><td>짧은 푸시</td></tr><tr><td>19,200</td><td>6</td><td><span class="math-inline">-6</span> dB</td><td>정적 센드로 복귀</td></tr><tr><td>30,720</td><td>9 (끝)</td><td><span class="math-inline">-6</span> dB</td><td>유지</td></tr></tbody></table>
 <p>센드 게인 슬라이더는 <code>SendGain</code> 포인트를 쓰지 않는다; 위 커브는 레인
 클릭이나 MCP로 놓아야 한다. 라이브 결과는 엣지가 실제로 오디오를 나르는지에
-달려 있다. 라이브 적용이 있는 엣지는 모니터링에 적용되고, 없거나 사이드체인
-전용이거나 버스에서 오거나 렌더 불가능한 트랙에서 오는 엣지는 오프라인
-내보내기에만 적용된다.</p>
+달려 있다. 라이브 적용이 있는 엣지는 모니터링에 적용된다. 사이드체인 또는 없는
+엣지는 모니터링과 내보내기 어디에도 적용되지 않는다. 버스 또는 렌더 불가능한
+트랙에서 오는 엣지는 오프라인 내보내기에만 적용된다.</p>
 <h3>이펙트</h3>
 <p><code>DeviceParam</code>은 “장치 슬롯 N의 파라미터 인덱스 M”을 주소 지정한다.
 값은 파라미터의 네이티브 단위이며 모델은 일반 범위를 선언하지 않는다. 세로축은
@@ -151,14 +165,14 @@ EQ 저역 셸프 게인만 드래그 가능한 파라미터 자동화 진입점�
 <ol><li>정적 값을 먼저 설정한다: 페이더, 팬, 센드 양, 장치 파라미터가 “자동화 없음” 기준선이다.</li><li>레인을 만들려면 MCP로 첫 포인트를 써서 레인을 존재하게 한 뒤, <code>setAutomationLane</code>로 읽기/쓰기와 표시 도메인을 정한다.</li><li>어레인지먼트 보기에서 <code>Cmd/Ctrl+Shift+A</code>로 레인이 보이는지 확인하고, 포인트를 클릭하거나 MCP로 일괄 작성한다.</li><li>녹음하려면 레인의 <code>writeMode</code>가 <code>Off</code>가 아닌지 확인하고 재생을 시작한 뒤 페이더/팬/EQ 저역 셸프를 드래그하고 놓아 포인트 하나를 쓴다.</li><li><code>yeban_edit_automation</code>에 <code>ticks</code>를 넣어 다시 읽고, <code>source</code>가 <code>automation</code>인지 <code>static</code>인지 확인한다.</li><li>내보내기 전에 읽기 스위치가 켜져 있는지 확인한다; 꺼진 레인은 내보내기에도 적용되지 않는다.</li></ol>
 <p>라이브 모니터링과 오프라인 내보내기는 같은 적용 지점을 갖지 않는다. 둘을
 분리해 두라:</p>
-<table><caption>모니터링과 내보내기에서 자동화가 적용되는 곳</caption><thead><tr><th>대상</th><th>라이브 모니터링</th><th>오프라인 내보내기</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>적용</td><td>적용</td></tr><tr><td><code>TrackPan</code></td><td>적용</td><td>적용</td></tr><tr><td><code>SendGain</code></td><td>엣지가 오디오를 나를 때 적용</td><td>적용; 라이브 적용이 없는 엣지는 내보내기에만 적용</td></tr><tr><td><code>DeviceParam</code></td><td>채널 스트립 소스의 <code>output_gain_db</code>만 적용</td><td>인서트 체인 스칼라 파라미터 적용; 알 수 없는 이름은 적용 안 됨</td></tr><tr><td><code>Macro</code></td><td>적용 안 됨</td><td>적용 안 됨</td></tr><tr><td><code>MidiCc</code></td><td>적용 안 됨</td><td>적용</td></tr></tbody></table>
+<table><caption>모니터링과 내보내기에서 자동화가 적용되는 곳</caption><thead><tr><th>대상</th><th>라이브 모니터링</th><th>오프라인 내보내기</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>적용</td><td>적용</td></tr><tr><td><code>TrackPan</code></td><td>적용</td><td>적용</td></tr><tr><td><code>SendGain</code></td><td>엣지가 오디오를 나를 때 적용</td><td>사이드체인 또는 없는 엣지는 적용 안 됨; 버스 또는 렌더 불가능 소스 엣지는 내보내기에만 적용</td></tr><tr><td><code>DeviceParam</code></td><td>채널 스트립 소스의 <code>output_gain_db</code>만 적용</td><td>인서트 체인 스칼라 파라미터 적용; 알 수 없는 이름은 적용 안 됨</td></tr><tr><td><code>Macro</code></td><td>적용 안 됨</td><td>조건을 만족하면 적용: 매크로가 있고, 매핑이 1개 이상이며, 모든 매핑 대상이 적용될 때</td></tr><tr><td><code>MidiCc</code></td><td>적용 안 됨</td><td>적용</td></tr></tbody></table>
 <p>이는 “모니터링 중 EQ 저역 셸프를 돌리고 포인트를 녹음했다”가 “EQ 변화를
 들었다”는 뜻이 아니라는 것이다. EQ 저역 셸프는 <code>DeviceParam</code>이며
 라이브 경로에 그 자리가 없다. 포인트는 프로젝트에 기록되지만 모니터링은
 그것을 실행하지 않고 내보내기는 실행한다. 이 커브를 모니터링만으로 판단하지
 말고 적어도 한 번 렌더해 확인하라.</p>
 <h2>아직 제공되지 않는 것과 경계</h2>
-<table><caption>자동화 믹싱의 현재 경계</caption><thead><tr><th>요청</th><th>Yeban의 현재 상태</th></tr></thead><tbody><tr><td>UI에서 레인 생성/삭제</td><td>포인트를 쓰거나 프로젝트를 편집하는 방법뿐; “자동화 대상 추가” 메뉴 없음</td></tr><tr><td>포인트 드래그, 영역 선택, 일괄 삭제</td><td>없음; 클릭은 포인트 하나 추가/편집만</td></tr><tr><td>포인트 커브 변경</td><td>없음; 클릭은 커브를 보존하고 새 포인트는 선형</td></tr><tr><td>읽기/쓰기 스위치와 모드 선택기</td><td>없음; 배지는 읽기 전용이며 속성은 MCP로 변경</td></tr><tr><td><code>Write</code>/<code>Touch</code>/<code>Latch</code> 분리</td><td>없음; <code>Off</code>가 아닌 세 모드 모두 릴리스 시 포인트 하나를 씀</td></tr><tr><td>연속 페이더 녹음</td><td>없음; 릴리스 하나가 포인트 하나를 씀</td></tr><tr><td>센드 게인 슬라이더 녹음</td><td>없음; 슬라이더는 정적 라우팅 게인만 바꿈</td></tr><tr><td>매크로/MIDI CC 녹음</td><td>없음</td></tr><tr><td>섹션 수준 자동화 컨테이너</td><td>없음; 커브는 트랙의 틱 축에 살고 섹션과 함께 움직이지 않음</td></tr><tr><td>마스터 버스 레인 시각화</td><td>어레인지먼트가 마스터 버스 레인을 그리지 않음</td></tr><tr><td>안정적인 장치 파라미터 정체성</td><td>없음; 레인은 슬롯 인덱스를 저장하며 체인이 바뀌면 드리프트할 수 있음</td></tr><tr><td>포인트 솎아내기/단순화</td><td>없음; 저장된 모든 포인트를 유지</td></tr></tbody></table>
+<table><caption>자동화 믹싱의 현재 경계</caption><thead><tr><th>요청</th><th>Yeban의 현재 상태</th></tr></thead><tbody><tr><td>UI에서 레인 생성/삭제</td><td>포인트를 쓰거나 프로젝트를 편집하는 방법뿐; “자동화 대상 추가” 메뉴 없음</td></tr><tr><td>포인트 드래그</td><td>있음; 맞은 포인트를 드래그하면 놓을 때 새 틱과 값을 한 번만 쓰고, 드래그 중 라이브 미리보기는 없음</td></tr><tr><td>포인트 영역 선택</td><td>없음; 빈 밴드를 드래그하면 클립만 영역 선택하고 포인트는 선택하지 않음</td></tr><tr><td>일괄 삭제</td><td>없음; Alt+클릭으로 한 번에 하나씩 삭제</td></tr><tr><td>포인트 커브 변경</td><td>있음; Ctrl+클릭으로 커브를 순환; 클릭은 커브를 보존하고 새 포인트는 선형</td></tr><tr><td>읽기/쓰기 스위치와 모드 선택기</td><td>쓰기 모드 버튼: 있음(레인마다 하나, <code>Off</code>↔<code>Touch</code>); 읽기 스위치: 없음; 배지는 읽기 전용이며 읽기 속성은 MCP로 변경</td></tr><tr><td><code>Write</code>/<code>Touch</code>/<code>Latch</code> 분리</td><td>없음; <code>Off</code>가 아닌 세 모드 모두 릴리스 시 포인트 하나를 씀</td></tr><tr><td>연속 페이더 녹음</td><td>없음; 릴리스 하나가 포인트 하나를 씀</td></tr><tr><td>센드 게인 슬라이더 녹음</td><td>없음; 슬라이더는 정적 라우팅 게인만 바꿈</td></tr><tr><td>매크로/MIDI CC 녹음</td><td>없음</td></tr><tr><td>섹션 수준 자동화 컨테이너</td><td>없음; 커브는 트랙의 틱 축에 살고 섹션과 함께 움직이지 않음</td></tr><tr><td>마스터 버스 레인 시각화</td><td>어레인지먼트가 마스터 버스 레인을 그리지 않음</td></tr><tr><td>안정적인 장치 파라미터 정체성</td><td>없음; 레인은 슬롯 인덱스를 저장하며 체인이 바뀌면 드리프트할 수 있음</td></tr><tr><td>포인트 솎아내기/단순화</td><td>없음; 저장된 모든 포인트를 유지</td></tr></tbody></table>
 <h2>레퍼런스 트랙과 믹싱 엔지니어 팁</h2>
 <p><strong>레퍼런스 트랙: Adele, “Rolling in the Deep”.</strong> 이 곡의 극적 상승의
 상당 부분은 섹션별 레벨과 앰비언스 자동화에서 온다: 친밀한 1절 이야기를 위해
@@ -175,5 +189,5 @@ EQ 저역 셸프 게인만 드래그 가능한 파라미터 자동화 진입점�
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="08-automation.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="08-automation.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

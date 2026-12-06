@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>프로젝트</h1>
 <blockquote class="classquote"><p>九层之台，起于累土。</p><cite>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</cite><p class="gloss">번역: “아홉 층 누대도 한 삼태기 흙에서 시작된다.” 프로젝트도 빈 컨테이너와 첫 트랙에서 시작됩니다. 먼저 틀을 세우고, 그다음 내용을 채우십시오.</p></blockquote>
 <p>이 장은 프로젝트의 생애 전체를 다룹니다. 프로젝트를 만들고, 열고, 저장하고,
@@ -22,16 +23,18 @@
 마치면 작업을 자신 있게 저장하고, 다시 찾고, 과거의 어떤 상태로도 돌아갈 수 있게
 됩니다.</p>
 <h2>만들기, 열기, 저장하기</h2>
-<h3>File 메뉴의 다섯 항목</h3>
-<p>File 메뉴에는 프로젝트와 관련된 항목이 다섯 개 있습니다:</p>
-<ul><li><strong>New Empty Project</strong>: 마스터 버스만 있는 프로젝트.</li><li><strong>New from Template...</strong>: 템플릿 선택기를 열어 공장 또는 사용자 템플릿에서 시작합니다.</li><li><strong>Open / Restore Project...</strong>: 파일 대화 상자에서 <code>.yeban</code> 파일을 고릅니다.</li><li><strong>Save Project (Cmd/Ctrl+S)</strong>: 현재 프로젝트를 파일에 다시 씁니다.</li><li><strong>Save As (Cmd/Ctrl+Shift+S)</strong>: 다른 이름이나 위치로 저장합니다.</li></ul>
+<h3>File 메뉴의 일곱 항목</h3>
+<p>File 메뉴에는 프로젝트와 관련된 항목이 일곱 개 있습니다:</p>
+<ul><li><strong>New Empty Project</strong>: 마스터 버스만 있는 프로젝트.</li><li><strong>New from Template...</strong>: 템플릿 선택기를 열어 공장 또는 사용자 템플릿에서 시작합니다.</li><li><strong>Open / Restore Project...</strong>: 파일 대화 상자에서 <code>.yeban</code> 파일을 고릅니다.</li><li><strong>Save Project (Cmd/Ctrl+S)</strong>: 현재 프로젝트를 파일에 다시 씁니다.</li><li><strong>Save As (Cmd/Ctrl+Shift+S)</strong>: 다른 이름이나 위치로 저장합니다.</li><li><strong>템플릿으로 저장...</strong>: 현재 프로젝트를 사용자 템플릿으로 저장합니다.</li><li><strong>프로젝트 이름 변경...</strong>: 현재 프로젝트의 이름을 바꿉니다.</li></ul>
 <p>명령줄에서 바로 열 수도 있습니다: <code>yeban-app --open &lt;path&gt;</code>.</p>
 <figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="File 메뉴를 펼친 모습. New Empty Project, New from Template, Open/Restore, Save, Save As를 표시" loading="lazy"><figcaption>File 메뉴를 펼친 모습. New Empty Project, New from Template, Open/Restore, Save, Save As를 표시</figcaption></figure>
+<h3>프로젝트 이름 바꾸기</h3>
+<p>File 메뉴의 「프로젝트 이름 바꾸기...」를 열면 현재 프로젝트 제목이 이미 입력된 이름 바꾸기 대화상자가 열립니다. 편집한 뒤 Enter를 눌러 확인하거나 Esc를 눌러 취소합니다. 제목이 비어 있으면 오류가 표시되고 대화상자가 열린 채로 유지되며 이전 제목이 유지됩니다. 확인하면 프로젝트 제목 메타데이터만 바뀌고 디스크의 파일 이름은 바뀌지 않습니다. 이 변경은 실행 취소가 가능하며(Cmd/Ctrl+Z) 다음 저장 때 프로젝트 파일에 기록됩니다. 작성자, 라이선스, 프로젝트 설명은 현재 그래픽 인터페이스에서 편집할 수 있는 진입점이 없습니다.</p>
 <h3>시작 프로젝트 선택기</h3>
 <p>프로젝트를 지정하지 않고 실행하면 시작 프로젝트 선택기가 나타납니다. 이 선택기는
 진입점을 <strong>Recent Projects</strong>, <strong>Demo Projects</strong>, <strong>Factory
 Templates</strong>, <strong>User Templates</strong>로 묶고, “New Project” 탭에 빈 프로젝트
-항목을 둡니다. 데모는 작업물을 건드리지 않고 둘러볼 수 있게 하고, 최근 프로젝트는
+항목을 둡니다. 데모는 먼저 내려받아야 합니다(40–269 MB). 내려받으면 자동으로 열려 작업물을 건드리지 않고 둘러볼 수 있게 하고, 최근 프로젝트는
 떠난 자리로 데려다줍니다.</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="네 개 범주 탭과 “New Project” 탭이 있는 시작 프로젝트 선택기" loading="lazy"><figcaption>네 개 범주 탭과 “New Project” 탭이 있는 시작 프로젝트 선택기</figcaption></figure>
 <h3>저장은 원자적입니다</h3>
@@ -39,6 +42,18 @@ Templates</strong>, <strong>User Templates</strong>로 묶고, “New Project”
 교체합니다. 쓰는 도중 전원이 끊겨도 반쯤 쓰인 프로젝트가 남지 않습니다. 새 버전을
 얻거나 이전 버전을 얻을 뿐입니다.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">새로 만들기 / 템플릿</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">프로젝트 편집</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">저장(원자적)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">최근 / 다시 열기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Time Machine으로 복귀</span></div><figcaption>프로젝트 생애: 새로 만들기/템플릿 <span class="math-inline">→</span> 편집 <span class="math-inline">→</span> 저장 <span class="math-inline">→</span> 다시 열기. 언제든 이전 버전으로 돌아갈 수 있습니다</figcaption></figure>
+<p>상태 표시줄의 저장 셀은 디스크 상태를 그대로 반영합니다. 저장 경로가 있으면 「열림: &lt;경로&gt;」를 표시하며, 이때 <code>save-succeeded=true</code>는 이 셀이 실패 상태가 아니라는 뜻일 뿐 내용이 기록되었다는 뜻은 아닙니다. 저장 경로가 없으면 「저장 안 됨(현재 프로젝트가 아직 디스크에 저장되지 않음)」을 표시하고 <code>save-succeeded=false</code>가 되며, 셀은 빨간 글자로 강조됩니다. 크래시 후 복구한 초안을 열면 복구된 내용은 현재 head를 저장 지점으로 삼으므로, 「방금 디스크에서 복구했다」는 이유만으로 저장되지 않은 변경으로 오판되지 않습니다. 편집 후 저장되지 않은 변경이 있으면 같은 셀이 빨간 글자로 「저장되지 않은 변경이 있습니다(아직 쓰지 않았습니다)」를 표시하고, 실행 취소/다시 실행으로 저장 지점까지 돌아가면 「저장됨: &lt;경로&gt;」로 돌아갑니다. 빨간 글자는 「아직 쓰지 않았다」는 뜻일 뿐, 오류가 아닙니다.</p>
+<h3>포맷 버전과 호환성</h3>
+<p>모든 프로젝트 파일은 세 가지 버전 번호를 기록한다. <code>schema_version</code> 은
+문서 포맷 버전(현재 1), <code>min_reader_version</code> 은 이 파일을 열 수 있는
+가장 오래된 리더, <code>writer_version</code> 은 이 파일을 쓴 빌드이다. 더 새로운
+포맷으로 쓰였거나 더 새로운 리더를 요구하는 프로젝트는 열리지 않고 Yeban 업그레이드를
+안내하는 메시지가 표시된다. 본 프로그램은 그런 파일을 구버전으로 강제로 다시 쓰지
+않는다. 포맷 버전이 0이거나 위조된 옛 번호인 파일도 마찬가지로 거부된다. 현재
+포맷이지만 다른 빌드가 쓴 파일은 정상적으로 열리며 필드 이관은 하지 않고, 화면에는
+구버전 프로젝트 호환 안내가 표시된다. 열 때 자동 보충이나 이관이 일어났다면 그
+안내에 항목 수와 파일이 다시 쓰였는지가 적힌다. 파일 자체는 다음 저장 전까지
+그대로 남는다. 업그레이드는 공식 릴리스 페이지에서 다운로드하세요: <code>https://github.com/gradetwo/yeban/releases</code>. 업그레이드 안내에 들어 있는 주소도 같은 주소입니다. 열기는 두 단계로 이루어집니다. 먼저 컨테이너 계층이 ZIP 구조와 항목을 검증합니다. 버전 헤더 프로브(버전 헤더만 읽고 애셋은 디코딩하지 않음)는 템플릿 목록의 사전 확인 입구로, 너무 새 파일이나 너무 오래된 파일을 미리 거부합니다. 파일을 끝까지 읽고 역직렬화한 뒤 문서 계층이 같은 세 가지 버전 규칙을 <code>check_readable</code> 로 다시 확인하고, 이어서 <code>validate</code> 가 모델 불변 조건을 다시 확인합니다. 두 계층은 같은 버전 상수를 공유합니다. 컨테이너 계층의 거부는 컨테이너 판정을, 문서 계층의 거부는 버전 오류를 보고하며, 너무 새 파일에는 어느 계층에서든 업그레이드 안내와 다운로드 주소가 함께 나옵니다.</p>
 <h2>프로젝트 파일과 자산 풀</h2>
 <p>프로젝트는 <code>.yeban</code> 확장자를 쓰며 유일한 프로젝트 형식입니다. 하나의
 컨테이너가 트랙, 클립, 노트, 장치 체인과 프로젝트가 쓰는 재료(자산 풀에 내용
@@ -52,46 +67,88 @@ Templates</strong>, <strong>User Templates</strong>로 묶고, “New Project”
 <h3>템플릿에서 새로 만들기</h3>
 <p>File <span class="math-inline">→</span> New from Template...는 템플릿 선택기를 엽니다. 두 종류를 나열합니다:
 <strong>공장 템플릿</strong>(앱과 함께 제공)과 <strong>사용자 템플릿</strong>(직접 저장한 것).
-하나를 고르면 그 골격으로 새 프로젝트가 만들어집니다. 목록이 길면 선택기는 항목을
-조용히 버리지 않고 숨겨진 행 수를 알려 줍니다.</p>
+하나를 고르면 그 골격으로 새 프로젝트가 만들어집니다. 선택기는 출처, 스타일, 하위 스타일
+순으로 항목을 그룹화하고, 입력하면서 필터링되는 검색 필드를 제공합니다. 모든 항목이
+나열됩니다 — 접히지 않으며, 목록이 길면 항목을 버리는 대신 스크롤됩니다.</p>
 <h3>템플릿으로 저장</h3>
-<p>File <span class="math-inline">→</span> Save As Template...는 대화 상자를 엽니다. 이름을 입력하고 확인하면
-사용자 템플릿 디렉터리에 씁니다. 같은 이름의 템플릿이 이미 있으면 앱은 그것을 곧바로
-덮어쓰지 않고 멈춰 확인을 요청합니다. 취소하면 아무것도 쓰지 않습니다. 사용자
-템플릿 디렉터리는 처음 쓸 때 만들어지며, 쓸 수 없으면 대화 상자가 조용히 실패하지
-않고 오류를 보여 줍니다.</p>
-<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="Save As Template 대화 상자. 이름 입력란, 힌트 줄, 같은 이름 확인 상태를 표시" loading="lazy"><figcaption>Save As Template 대화 상자. 이름 입력란, 힌트 줄, 같은 이름 확인 상태를 표시</figcaption></figure>
+<p>File <span class="math-inline">→</span> Save As Template...는 대화 상자를 엽니다. 스타일(최상위 범주), 하위 스타일(2단계 범주),
+템플릿 이름의 세 필드를 채워야 합니다. 세 필드를 합친 것이 사용자 템플릿 디렉터리 안의 템플릿
+경로가 되므로, 세 필드가 모두 일치할 때만 이름 충돌이 일어납니다. 같은 세 부분 경로를 가진
+템플릿이 이미 있으면 첫 번째 클릭은 아무것도 쓰지 않습니다. 대화 상자는 열린 채로 있고 버튼이
+「기존 템플릿 덮어쓰기」로 바뀌며, 다시 클릭하면 이전 템플릿이 원자적으로 교체됩니다. 세 필드 중
+하나라도 바꾸면 덮어쓰기 상태가 즉시 무효가 됩니다(이미 다른 경로이기 때문입니다). 사용자
+템플릿 디렉터리는 처음 쓸 때 만들어지며, 쓸 수 없으면 대화 상자가 조용히 실패하지 않고 오류를
+보여 줍니다. 저장된 템플릿은 깨끗한 출발점입니다. 현재 프로젝트가 실제로 참조하는 에셋만 남기고
+실행 취소 기록(과 병합되지 않은 제안)을 버리므로, 이 템플릿에서 만든 프로젝트는 비어 있는 실행
+취소 스택에서 시작합니다.</p>
+<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="Save As Template 대화 상자. 세 입력란, 힌트 줄, 같은 이름 확인 상태를 표시" loading="lazy"><figcaption>Save As Template 대화 상자. 세 입력란, 힌트 줄, 같은 이름 확인 상태를 표시</figcaption></figure>
 <h2>최근 프로젝트와 복구</h2>
 <p>성공적으로 열 때마다 경로가 Recent Projects에 기록됩니다. 시작 선택기의 “Recent
-Projects” 탭에서 찾아 한 번의 클릭으로 열며, 목록에는 더 이상 필요 없는 기록을
-지우는 항목도 있습니다. 최근 프로젝트, 언어, 레이아웃은 하나의 로컬 설정 저장소를
+Projects” 탭에서 찾습니다. 한 번의 클릭은 선택만 하며, 열려면 더블클릭이나 Enter 또는 하단의 “열기” 단추를 써야 합니다. 목록에는
+기록별 삭제 항목이 없습니다. 최근 프로젝트, 언어, 레이아웃은 하나의 로컬 설정 저장소를
 공유하므로 언어나 레이아웃을 바꿔도 최근 프로젝트가 밀려나지 않습니다.</p>
+<p>자동 저장 세부 사항: 초안은 기본적으로 60초마다 작성되며, 간격은 환경 변수 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code>(별칭 <code>YEBAN_AUTOSAVE_INTERVAL</code>)로 바꿀 수 있고, 유효 범위는 5–3600초입니다. 범위를 벗어난 값은 가장 가까운 끝으로 고정되고, 파싱할 수 없는 값은 60초로 되돌아갑니다. 프로젝트를 다시 열면 앱이 프로젝트 디렉터리를 스캔하여 찾은 항목을 분류합니다. 손상된 초안은 격리용으로 이름을 바꿉니다(<code>&lt;name&gt;.yeban.autosave.corrupt</code>, 이름이 겹치면 순서대로 번호 부여). 오래된 초안(실제 프로젝트가 그 후 업데이트된 경우)은 삭제됩니다. 이 프로젝트의 남은 임시 파일은 삼중 확인(이 프로젝트의 파일 이름 접두사, 타당한 식별자 형태, 60초 이상 된 수정 시간) 후에만 삭제됩니다. 확인할 수 없는 임시 파일과 다른 프로젝트의 파일은 보고만 할 뿐 삭제하지 않으며 복구 후보가 되지도 않습니다. 저장된 프로젝트와 바이트 단위로 동일한 초안은 건너뛰고 목록에 올리지 않습니다. 읽을 수 있는 기존 <code>.recover</code> 부속 파일도 후보로 목록에 오르지만, 읽을 수 없는 파일은 보고만 하고 삭제하지 않습니다. 만료된 파일은 그 자리에서 삭제를 시도하고, 삭제에 실패했을 때만 남겨 두고 보고합니다. 복구 프롬프트는 알림만 있고 복구 가능한 초안이 없을 때도 열립니다. 패널에서 각 초안마다 전용 “초안 복원” 버튼이 있습니다. 수락하면 새 세션으로 열고, 원본 프로젝트는 그대로 두며, 소비한 초안은 즉시 삭제합니다. “초안 버리고 격리”는 나열된 후보를 한 번에 모두 격리하는(삭제하지 않는) 단일 버튼이며, 격리에 실패한 후보는 제자리에 남아 자동 저장을 계속 차단합니다. 초안은 공식 프로젝트와 같은 디렉터리에 있으며, 이름은 같고 확장자만 <code>.yeban.autosave</code>로 바뀝니다. 이전 상태로 되돌리려면 Time Machine을 사용하십시오. 초안은 프로젝트당 현재 한 개뿐입니다(<code>&lt;name&gt;.yeban.autosave</code>). 60초마다 같은 파일을 덮어쓰며, 여러 세대를 보관하는 롤링 백업은 없습니다.
+자동 저장은 매번 쓰기 전에 다섯 개의 건너뜀 문을 순서대로 통과합니다. 어느 하나라도 해당하면 해당 회차는 건너뛰고 초안을 쓰지 않으며, 이유는 자동 저장 영수증과 상태 표시줄에 기록됩니다. 조용한 실패가 아닙니다. (1) 지문 문(<code>autosave::draft_needs_write</code>) — 프로젝트 지문이 바뀌지 않았거나 계산할 수 없을 때는 쓰지 않습니다. (2) 녹음 보호 — 녹음 중에는 초안을 쓰지 않습니다. (3) 낙점 없음 건너뜀 — 현재 프로젝트 낙점이 없을 때(무제 프로젝트 또는 초안에서 복원한 세션)는 쓰지 않으며, 타이머가 시작 경로로 되돌아가는 일은 결코 없습니다. (4) 저장 후 세대 문(<code>autosave::note_saved</code>) — 저장이 성공할 때마다 세대가 올라가고 초안이 삭제되며, 타이머가 세대 변화를 보면 방금 저장한 내용을 초안으로 다시 쓰는 대신 기준만 다시 읽습니다. (5) 복구 후보 양보 문(<code>autosave::save_draft_unless_recovery_pending</code>) — 복구 패널에 미처리 후보가 있으면 해당 회차 전체가 양보하고 후보의 바이트는 그대로 남습니다.</p>
 <p>Open / Restore Project...는 복구에도 쓰입니다. 컨테이너 파일을 고르면 앱이 그 안에
 기록된 기록 DAG와 자산 풀에서 장면을 복원합니다.</p>
 <h2>프로젝트 설정: 샘플 레이트, 템포, 박자</h2>
 <p>시작 선택기의 “New Project” 탭에서 빈 프로젝트의 몇 가지 기본값을 정할 수 있고,
 이 값들은 새 프로젝트에 기록됩니다:</p>
-<ul><li><strong>템포(BPM)</strong>: 허용 범위 20–999. 범위를 벗어나거나 잘못된 입력은 합법 영역으로 되돌립니다.</li><li><strong>조표</strong>: 설정하지 않거나(정규 빈 프로젝트의 공장 상태), <span class="math-inline">-7</span>에서 <span class="math-inline">+7</span>까지의 올림/내림표를 쓸 수 있습니다.</li><li><strong>박자</strong>: 분자 1–32, 분모는 1, 2, 4, 8, 16, 32만 가능합니다.</li><li><strong>샘플 레이트</strong>: 프로젝트의 오디오 샘플 레이트(Hz).</li></ul>
+<ul><li><strong>템포(BPM)</strong>: 허용 범위 20–999. 범위를 벗어나거나 잘못된 입력은 명시적으로 거부됩니다(새 프로젝트가 만들어지지 않고 오류가 영수증에 기록됩니다). 합법 영역으로 조용히 되돌려지지 않습니다.</li><li><strong>조표</strong>: 설정하지 않거나(정규 빈 프로젝트의 공장 상태), <span class="math-inline">-7</span>에서 <span class="math-inline">+7</span>까지의 올림/내림표를 쓸 수 있습니다.</li><li><strong>박자</strong>: 분자 1–32, 분모는 1, 2, 4, 8, 16, 32만 가능합니다.</li><li><strong>샘플 레이트</strong>: 프로젝트의 오디오 샘플 레이트이며, 고정된 다섯 단계 44.1 / 48 / 88.2 / 96 / 192 kHz만 허용하고 임의의 Hz 값은 받지 않습니다. “New Project” 드롭다운에는 이 다섯 값만 나열되고 기본 선택은 48 kHz입니다. 샘플 레이트는 프로젝트를 새로 만들 때만 고를 수 있으며, 기존 프로젝트에는 바꾸는 진입점이 없습니다.</li></ul>
 <p>이 값들은 이후 변환을 이끕니다. 마디 길이는 박자에서 나오고, 타임코드 격자는
 프로젝트 박자에서 나옵니다. 박자가 잘못되면 앱은 기본값을 조용히 대입하지 않고
-이유를 그대로 알립니다(예: “invalid time signature, cannot compute clip length”).</p>
+이유를 그대로 알립니다(예: “拍号非法，无法计算片段长度” — 중국어 UI 텍스트).</p>
+<p>타임코드는 읽기 전용 표시로, 마디.박자.틱 형식(예: 003.02.01)입니다. 녹음 카운트다운 중에는 「预备」(준비 중)이 표시됩니다. 이 버전에는 외부 타임코드 동기화(MTC/SMPTE/Ableton Link/MIDI Clock)가 없습니다. 타임코드 변환은 TimecodeGrid 투영에 의존합니다. 박자가 잘못되었거나 투영이 없으면 타임코드는 tick 텍스트로 되돌아가고, 4/4 읽기를 꾸며내지 않습니다.</p>
+<p>프로젝트를 연 뒤 박자를 변경하는 방법은 두 가지입니다. 트랜스포트 바의 박자 표시(클릭하여 편집하고 분자/분모를 입력합니다. 예: 3/4. 변경하면 마디선이 새 박자에 맞게 재배열되고 기존 클립의 tick은 그대로 유지됩니다)와 MCP의 `setTimeSignature`(최상위 박자)와 `setTimeSignaturePoint`(박자 맵의 한 지점)입니다.</p>
+<h3>박자 변경과 전체 개요의 한계</h3>
+<p>프로젝트는 tick 0에서 최상위 박자를 쓰고, tick <span class="math-inline">&gt;0</span>의 <code>time_signature_map</code>
+지점부터 박자를 바꿉니다. 마디선과 타임코드는 구간마다 <code>BarGrid</code>를 읽으므로
+4/4에서 3/4로 바뀌는 지점 이후에는 마디 길이와 타임코드도 새 박자를 따릅니다. 다만 상단
+박자 표시와 피아노 롤의 박자 라벨은 최상위 값만 보여 주며, 현재 GUI에는 박자 변경
+편집기가 없습니다. 쓰기는 MCP <code>setTimeSignaturePoint</code> 또는 MIDI / Logic
+가져오기로만 됩니다. 박자 변경은 오디오 길이나 클립 길이를 바꾸지 않고 기존 노트나
+클립도 이동하지 않습니다. 전체 개요의 노트 박 축은 계속 최상위 박자를 쓰므로 비어 있지
+않은 map에서는 “박자 누락” 안내가 표시됩니다. 이는 등록된 제한이지 오류가 아닙니다.</p>
+<p>타임코드 표시는 고정 폭입니다. 마디는 3자리(1부터), 박은 2자리(1부터), 박 안 tick은 3자리(0부터)이며 점으로 구분합니다. 「001.02.240」은 1마디 2박의 240 tick입니다. 마디 번호가 3자리를 넘으면 자르지 않고 그대로 씁니다.</p>
+<p>박자 오류의 출처: 새 프로젝트 탭의 박자는 스테퍼라서 분자는 1–32로, 분모는 1, 2, 4, 8, 16, 32 여섯 단계로만 움직입니다. 그래서 「invalid time signature, cannot compute clip length」는 새 프로젝트 흐름 자체에서는 나오지 않습니다. 손으로 고친 프로젝트 파일, 외부 API 쓰기, 클립 생성처럼 새 프로젝트 폼이 아닌 입력에서 나옵니다.</p>
+<p>프로젝트 샘플 레이트는 내보내기 샘플 레이트와 다릅니다. GUI WAV 내보내기 대화상자에서 샘플 레이트 입력란이 비어 있거나 <code>auto</code> 이면 프로젝트를 따르고(<code>project.sample_rate()</code>), 구체적인 Hz 값을 넣으면 그 내보내기의 샘플 레이트만 덮어씁니다(다르면 리샘플링). 이 덮어쓰기는 그 출력에만 적용되고 프로젝트에 다시 기록되지 않으므로 프로젝트의 오디오 샘플 레이트는 바뀌지 않습니다. MCP <code>yeban_render_master</code> 도 명시적 <code>sampleRate</code> 로 같은 경로를 씁니다.</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시" loading="lazy"><figcaption>New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시</figcaption></figure>
+<h2>테마와 외관</h2>
+<p>화면 색상과 질감은 설정 메뉴에서 바꿉니다. 선택하면 다시 시작하지 않아도 바로 적용됩니다.</p>
+<ul><li><strong>설정 → 테마</strong>：실행 중 팔레트 8종. 현재 테마에는 메뉴 안에 체크 표시가 붙고, 변경은 즉시 적용되며 설정 파일에 저장되어 다음 실행 때도 유지됩니다.</li><li><strong>설정 → 질감</strong>：플랫 / 입체 2단계로, 컨트롤의 입체감만 바꾸고 색상은 바꾸지 않습니다. 이번 세션 동안만 적용되며 설정 파일에는 저장되지 않습니다.</li></ul>
+<p>8종의 테마(메뉴 이름 → 실행 인수 값): 기본값(<code>default</code>), 브랜드(<code>brand</code>), 먹박(<code>inkmoor</code>), 외로운 연기(<code>plume</code>), Material(<code>material</code>), Fluent(<code>fluent</code>), Cupertino(<code>cupertino</code>), 네이티브(<code>native</code>). 기본 테마는 <code>yeban</code> 팔레트이며, <code>--theme yeban</code>은 같은 테마의 별칭입니다.</p>
+<p>시작 시 테마는 다음 우선순위로 정해집니다. 먼저 <code>--theme</code> 실행 인수, 다음으로 메뉴에서 마지막으로 선택한 테마, 마지막으로 기본 테마입니다. <code>--theme</code>은 이번 실행에만 임시로 적용되며 설정에 저장되지 않으니 주의하십시오. 선택을 유지하려면 메뉴에서 선택하십시오. 질감의 초기값도 마찬가지로 실행 인수 <code>--texture</code>(<code>flat</code> / <code>physical</code>)에서 주입됩니다.</p>
+<p>없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 또 <code>--theme</code>이 선택하는 것은 실행 중 팔레트이며, 빌드 시 <code>SLINT_STYLE</code>로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다.</p>
 <h2>실행 취소가 곧 버전 관리: Time Machine</h2>
 <p>Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집이 커밋이고, 실행 취소/다시
 실행은 그 커밋 체인을 따라 이동할 뿐입니다.</p>
-<ul><li><strong>실행 취소</strong>: Cmd/Ctrl+Z, <strong>다시 실행</strong>: Cmd/Ctrl+Shift+Z.</li><li><strong>Time Machine(Undo Tree)</strong>: Edit <span class="math-inline">→</span> Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H로도 열립니다.</li></ul>
-<p>Time Machine은 전체 커밋 체인을 그래프로 그립니다. 아무 버전 노드나 클릭하면
-프로젝트가 그 상태로 돌아갑니다. 오래된 버전이 너무 많아 다 그릴 수 없으면 패널은
-모두 보인 척하지 않고 그리지 못한 개수를 알려 줍니다. 기록 DAG는 프로젝트와 함께
-저장되므로 다음에 열어도 그대로 있습니다.</p>
+<ul><li><strong>실행 취소</strong>: Cmd/Ctrl+Z, <strong>다시 실행</strong>: Cmd/Ctrl+Shift+Z (Windows/Linux에서는 Ctrl+Y도 다시 실행).</li><li><strong>편곡 버전 타임머신 (Undo Tree)</strong>: 편집 <span class="math-inline">→</span> 편곡 버전 타임머신 (Undo Tree)...; Cmd/Ctrl+Shift+H로도 열립니다.</li></ul>
+<p>되돌릴 작업도 다시 실행할 작업도 없으면 트랜스포트 바의 <strong>실행 취소</strong>／<strong>다시 실행</strong> 버튼이 흐리게 표시되고 클릭할 수 없습니다. 활성 상태는 테마 강조색, 비활성 상태는 흐린 토큰(<code>skin-text-dim</code>)을 씁니다. 접근성 기본 동작도 함께 막히므로 비활성 상태에서 스크린 리더가 버튼을 눌러 버리는 일은 없습니다. 상태는 UI가 짐작하는 것이 아니라, 커밋이 있을 때마다 호스트가 실행 취소 스택의 읽기값에서 “실행 취소 가능”·“다시 실행 가능” 두 불리언을 기록하고 버튼은 그 값만 따릅니다. 두 버튼의 화면 읽기 프로그램 이름표는 “실행 취소 (Cmd/Ctrl+Z)”와 “다시 실행 (Cmd/Ctrl+Shift+Z / Ctrl+Y)”이다.</p>
+<p>Time Machine은 현재 브랜치의 first-parent 체인(선형 실행 취소 기록)만 그리며, 최대 6개 노드입니다. 그려진 버전 노드를 클릭하면
+프로젝트가 그 상태로 돌아갑니다. 익명 브랜치의 버전은 그려지지 않습니다. 오래된 버전이 너무 많아 다 그릴 수 없으면 패널은
+모두 보인 척하지 않고 그리지 못한 개수를 알려 줍니다. 브랜치 보기는 연결되지 않았습니다(<code>commitModel: none</code>). 여기서 브랜치를 전환하거나 커밋할 수 없습니다. 기록 그래프는 프로젝트와 함께 저장되지만 기본적으로 최대 <strong>1024개 커밋</strong>(<code>DEFAULT_MAX_COMMITS</code>)만 유지하고 쓸 때마다 가장 오래된 것을 정리하므로 오래된 버전이 영구 보존되지는 않습니다.</p>
+<p>256개 커밋마다 스냅샷 자리표시자 참조도 기록합니다(<code>SNAPSHOT_INTERVAL</code>). 이는 ops의 결정적 요약일 뿐이며 스냅샷 페이로드도, 스냅샷에서 복원하는 경로도 없습니다. 깊은 실행 취소는 여전히 첫 번째 부모를 따라 ops를 하나씩 재생합니다.</p>
+<p>실행 취소 뒤에 계속 편집하면 돌아간 버전에서 <strong>익명 브랜치</strong>(이름은
+<code>anon-&lt;커밋 ULID&gt;</code>)가 파생됩니다. 원래 브랜치 머리는 그 자리에 읽기 전용 섬으로
+남고, 취소된 작업들은 버려지지 않고 영구히 보존됩니다. 즉 실행 취소는 커서만 되돌릴 뿐
+히스토리를 삭제하지 않습니다.</p>
+<p>같은 작업을 두 번 취소할 수는 없습니다. 실행 취소는 현재 브랜치 머리의 첫 번째 부모
+체인을 거슬러 올라가며, 각 작업은 그곳에 한 번만 나타납니다. 루트까지 간 뒤 다시 실행
+취소를 누르면 취소할 히스토리가 남아 있지 않다고 그대로 알려 줍니다.</p>
+<p>익명 브랜치의 버전은 타임머신에 그려지지 않으므로 클릭할 수도 없습니다. 그 버전에서
+이어서 작업하려면 그것을 담은 브랜치로 먼저 전환해야 합니다. 클릭해 돌아갈 수 있는
+버전은 그려진 노드뿐입니다.</p>
+<p>실행 취소한 뒤에 편집하면 새 분기가 열립니다. 이전 분기에서 실행 취소한 버전에는 더 이상 도달할 수 없습니다. 다시 실행으로도, Time Machine에서 클릭해서도 돌아갈 수 없습니다. Time Machine은 활성 분기의 첫 번째 부모 체인만 그립니다.</p>
+<p>노드의 레이블은 커밋 메시지이며, 버전 번호나 날짜, 일련번호가 아닙니다. 메시지가 같거나 비어 있는 커밋은 그래프에서 구분할 수 없습니다. 프로젝트를 다시 열면 커서가 활성 브랜치의 head로 돌아갑니다. 닫기 전에 실행 취소하고 다시 실행하지 않은 상태는 다시 연 뒤에는 다시 실행할 수 없습니다. 새 프로젝트는 빈 기록에서 시작하고, 다른 프로젝트를 열면 그 프로젝트 자신의 그래프로 바뀝니다. “기록 지우기” 동작은 없습니다. 패널의 “롤백 미연결”과 매뉴얼의 “노드를 클릭하면 그 버전으로 돌아간다”는 모순되지 않습니다. 노드를 클릭하면 커서만 이동할 뿐 오래된 커밋도 다시 실행할 수 있고, 패널의 “롤백”은 롤백이나 브랜치 전환 동작을 제출하는 것으로, 연결되어 있지 않습니다. 한 번의 실행 취소/다시 실행에 대한 10,000단계 상한은 MCP <code>yeban_undo</code>/<code>yeban_redo</code>의 <code>steps</code> 매개변수에만 영향을 줍니다. GUI에서는 도달할 수 없습니다(노드 점프는 최대 6단계, 키보드는 한 번에 한 단계).</p>
+<p>취소하거나 다시 실행할 기록이 없어도 버튼은 계속 누를 수 있습니다. 누르면 조용히 아무 일도 하지 않거나 비활성화되는 대신 거부 영수증이 표시됩니다.</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="과거 노드를 선택해 강조한 Undo Tree 그래프" loading="lazy"><figcaption>과거 노드를 선택해 강조한 Undo Tree 그래프</figcaption></figure>
 <h2>도움말 항목 매핑</h2>
-<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>File 메뉴의 다섯 항목</td><td><code>project-file-menu</code></td></tr><tr><td>시작 프로젝트 선택기</td><td><code>project-startup-chooser</code></td></tr><tr><td>저장은 원자적입니다</td><td><code>project-atomic-save</code></td></tr><tr><td>프로젝트 파일과 자산 풀</td><td><code>project-container-assets</code></td></tr><tr><td>템플릿에서 새로 만들기</td><td><code>project-template-new</code></td></tr><tr><td>템플릿으로 저장</td><td><code>project-template-save</code></td></tr><tr><td>최근 프로젝트와 복구</td><td><code>project-recent-recovery</code></td></tr><tr><td>프로젝트 설정</td><td><code>project-settings</code></td></tr><tr><td>실행 취소가 곧 버전 관리: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>File 메뉴의 일곱 항목</td><td><code>project-file-menu</code></td></tr><tr><td>시작 프로젝트 선택기</td><td><code>project-startup-chooser</code></td></tr><tr><td>저장은 원자적입니다</td><td><code>project-atomic-save</code></td></tr><tr><td>프로젝트 파일과 자산 풀</td><td><code>project-container-assets</code></td></tr><tr><td>템플릿에서 새로 만들기</td><td><code>project-template-new</code></td></tr><tr><td>템플릿으로 저장</td><td><code>project-template-save</code></td></tr><tr><td>최근 프로젝트와 복구</td><td><code>project-recent-recovery</code></td></tr><tr><td>프로젝트 설정</td><td><code>project-settings</code></td></tr><tr><td>실행 취소가 곧 버전 관리: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
 <p><strong>할 수 있게 되는 것</strong> 프로젝트를 만들고, 열고, 저장하고, 재사용하며, Time Machine으로 어떤 과거 버전으로도 돌아가고, <code>.yeban</code> 컨테이너가 무엇을 담는지 설명할 수 있습니다.</p>
 <p><strong>직접 해 보는 연습</strong> 템플릿에서 프로젝트를 만들고 템포를 96 BPM, 박자를 3/4로 설정합니다. 저장한 뒤 템플릿으로도 저장합니다. 여러 번 편집하고 Cmd/Ctrl+Z로 실행 취소하며 Time Machine으로 가장 이른 버전까지 돌아갑니다. 마지막으로 종료한 뒤 시작 선택기의 Recent Projects에서 다시 열어 설정이 살아 있는지 확인합니다.</p>
 <nav class="manual-pager"><a href="ch01-quickstart.html">← 시작하기</a><a href="ch03-tracks-clips.html">트랙과 클립 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

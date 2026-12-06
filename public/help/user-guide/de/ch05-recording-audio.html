@@ -14,19 +14,39 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Aufnahme und Audiobearbeitung</h1>
 <blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Übersetzung: „Vom Äußeren bewegt, nimmt das Herz Gestalt im Klang an.“ Die Aufnahme verwandelt einen berührenden Augenblick in bearbeitbaren Klang; Bearbeitung und Verarbeitung dienen dazu, ihn wahr zu halten.</p></blockquote>
 <p>Dieses Kapitel behandelt, wie Klang von außen in ein Projekt gelangt: Aufnahme, Import,
 Platzieren von Audioclips auf Spuren sowie grundlegendes Kürzen und Ein-/Ausblenden. Aufgenommenes und importiertes
 Material geht in den Asset-Pool des Projekts über und reist mit ihm.</p>
-<h2>Aufnahmefluss und Eingangsmonitoring</h2>
-<h3>Aufnahmefenster öffnen</h3>
-<p>Datei <span class="math-inline">→</span> In Echtzeit als WAV aufnehmen... öffnet das Aufnahmefenster. Es hat einen Arm-Schalter,
-eine Eingangsgerät-Auswahl und einen Eingangstest; der Aufnahmepfad verwendet die Sample-Rate des Projekts
-(standardmäßig 48 kHz). Transporttasten kennen die Aufnahme: Stopp beendet das Schreiben,
-statt still weiterzulaufen.</p>
-<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="Das Aufnahmefenster mit Arm-Schalter, Eingangsgerät-Auswahl und Pegelüberwachung" loading="lazy"><figcaption>Das Aufnahmefenster mit Arm-Schalter, Eingangsgerät-Auswahl und Pegelüberwachung</figcaption></figure>
+<h2>Aufnahmefluss und Eingangspegel-Kontrolle</h2>
+<h3>Aufnahme starten</h3>
+<p>Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen <span class="math-inline">→</span> Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]&quot; scharf. Zum Schluss drücken Sie die Aufnahmetaste () in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen&quot; existiert nicht — es gibt nur „生成测试音 WAV&quot; (Testton, kein Mikrofon). Stopp beendet das Schreiben.</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="Das Dialogfeld „Audio-Einstellungen&amp;quot; mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)" loading="lazy"><figcaption>Das Dialogfeld „Audio-Einstellungen&quot; mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)</figcaption></figure>
+<h3>Das Eingangspegel-Meter lesen</h3>
+<p>Das Abhör-Meter wird alle 50 ms aktualisiert, und jeder Messwert ist die Sample-Spitze
+über höchstens die letzten 8 Blöcke à 2048 Frames (bei 48 kHz rund 341 ms), kein
+Momentanwert. Die Zahlenanzeige ist <span class="math-inline">20log<sub>10</sub>(<span class="math-text">Spitze</span>)</span> mit einer Nachkommastelle
+in dBFS; eine Spitze von null zeigt <span class="math-inline">-∞</span> dBFS. Der Balken wird von der linearen Amplitude
+(0 bis 1) gespeist, nicht von dB, wirkt nahe Vollaussteuerung also kaum bewegt.</p>
+<p>Das Eingangsmeter hat weder Peak-Hold noch eine Clipping-Lampe: eine kurze Übersteuerung
+kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Samples und
+die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
+Einstellungen <span class="math-inline">→</span> Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
+Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).</p>
+<p><strong>Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter</strong> 
+Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über <code>monitor_bypass</code> — überwachter Klang <strong>landet also nie im Export</strong>. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet: <code>wire_input_monitor</code> (<code>host.rs:6844</code>) schreibt <code>EngineHost::set_input_monitor_enabled</code> im selben Takt (<code>host.rs:6875</code>), und der Arm-Zustand leitet sich von den scharfen Spuren ab (<code>host.rs:6810</code>); der Schalter steht standardmäßig aus. Ihn einzuschalten öffnet nur die residente Sonde und ihr Pegelmeter — das heißt noch nicht, dass man den Eingang hört; ob der Klang tatsächlich vom Eingangsbus des Motors zu hören ist, liegt auf der Motorseite (T-FIX-2005372). Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen <span class="math-inline">→</span> Audio: Es <strong>misst nur und klingt nicht</strong> und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).</p>
+<p>Beim Öffnen des Dialogs Einstellungen → Audio... öffnet die App einen
+temporären Eingangstest-Stream für den gewählten Eingang; die Anzeige zeigt
+zunächst „Eingangstest läuft · -∞ dBFS“: -∞ heißt, dass noch kein Spitzenwert
+gelesen wurde, nicht dass kein Signal anliegt; die Zahlenanzeige erscheint,
+sobald der erste Spitzenwert gelesen ist. Lässt sich der Eingang nicht öffnen,
+bleibt das Meter auf 0 und die Anzeige zeigt „Eingang nicht verfügbar: “
+gefolgt vom Wortlaut des Gerätefehlers, unverändert übernommen. Es gibt keinen
+eigenen Eingangstest-Knopf: Der Test läuft beim Öffnen des Dialogs
+automatisch; prüfen Sie ein Signal am Live-Meter des Dialogs.</p>
 <h3>Wo Aufnahmen landen</h3>
 <p>Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts mit ihren tatsächlich
 dekodierten Fakten (Frames, Sample-Rate, Kanäle, Bittiefe) und, wenn die Verdrahtung vollständig ist,
@@ -34,21 +54,84 @@ wird eine Operation „Clip hinzufügen“ im Projekt festgeschrieben — die Au
 erscheint also auf der Timeline, nicht nur als WAV auf der Festplatte. Wenn die aktuelle Assembly die
 Aufnahme-Schreibfläche nicht in das Projekt verdrahtet, schreibt die App nur auf die Festplatte und
 tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diagnoseverhalten.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + monitor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Aufnahmepfad: Eingang wählen <span class="math-inline">→</span> Arm/Monitor <span class="math-inline">→</span> aufnehmen/stoppen <span class="math-inline">→</span> Asset-Pool <span class="math-inline">→</span> Timeline-Clip</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + Pegel prüfen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Aufnahmepfad: Eingang wählen <span class="math-inline">→</span> Arm/Pegel prüfen <span class="math-inline">→</span> aufnehmen/stoppen <span class="math-inline">→</span> Asset-Pool <span class="math-inline">→</span> Timeline-Clip</figcaption></figure>
+<h3>Gleichzeitige Mehrspuraufnahme</h3>
+<p>Mehrere Audiospuren können gleichzeitig scharf geschaltet werden: Klicken Sie dazu nacheinander auf „Aufnahmebereitschaft (Arm)“ im Spurkopf jeder Spur — das Scharfschalten einer Spur hebt die Bereitschaft der anderen nicht auf. Nur Audiospuren können scharf geschaltet werden; MIDI-Spuren, Aux-Busse und der Master-Bus werden beim Scharfschalten direkt abgelehnt.</p>
+<p>Eine Aufnahme erzeugt nur einen Take: Es gibt nur einen Eingangsstrom von einem einzigen Eingangsgerät, und derselbe Take landet auf allen scharf geschalteten Spuren — die Spuren erhalten keine unabhängigen Eingänge, sondern dasselbe Audio. Die Clips auf den Spuren teilen sich eine Asset-Kennung und denselben Start-Tick.</p>
+<p>Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer gewinnt: scharf geschaltete Audiospuren; die ausgewählte Audiospur; das Projekt hat genau eine Audiospur; andernfalls wird die Aufnahme lautstark abgelehnt und landet niemals stillschweigend auf der ersten Spur. Es gibt drei Ablehnungsfälle: Das Projekt hat keine Audiospur; es gibt mehrere Audiospuren, aber keine ist scharf geschaltet und keine ausgewählt; eine scharf geschaltete Spur hat bereits einen nicht stummgeschalteten Clip im Landungsintervall — dann wird die gesamte Landung abgelehnt, ohne Teil-Commit. Punch-Regeln lassen sich mit Mehrspur kombinieren: Das Ersetzen alter Clips innerhalb des Punch-Intervalls wird pro scharf geschalteter Spur angewendet.</p>
+<h3>Punch-Aufnahme (Punch-in / Punch-out)</h3>
+<p>Die Transportleiste hat drei Punch-Tasten: <code>IN</code>, <code>OUT</code> und Löschen (×).
+<code>IN</code> setzt den Punch-in an der Abspielposition, <code>OUT</code> den Punch-out;
+Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
+gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
+mit ihm gespeichert.</p>
+<p>Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
+und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
+weder zugeschnitten noch ein alter Clip ersetzt, und die Aufnahme stoppt nicht von
+selbst. OUT lässt sich nicht vor IN setzen, und IN muss vor einem bereits gesetzten
+OUT liegen; ein abgewiesener Tastendruck wird in der Statusleiste und mit einer
+Fehlermeldung erklärt.</p>
+<p>Während der Aufnahme lassen sich die Marken nicht ändern: Sobald die Aufnahmetaste
+gedrückt ist, werden IN, OUT und Löschen abgelehnt. Beim Aufnahmestart wird Audio vor
+dem Punch-in nicht aufgenommen; am Punch-out endet der Durchgang von selbst; beim
+Ablegen wird der Take auf [IN, OUT) zugeschnitten, alte Clips, die vollständig im
+Intervall liegen, werden mit derselben Aktion ersetzt (ein Schritt zum
+Rückgängigmachen stellt sie wieder her), und Audio außerhalb des Intervalls wird nicht
+abgelegt. Deckt die Aufnahme nicht das ganze Intervall ab, wird das Ablegen
+verweigert, statt einen Teil-Take abzulegen.</p>
+<p>Das Punch-Intervall ist nur auf der Transportleiste sichtbar (sie zeigt die Tick-Werte
+von IN und OUT); Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.</p>
+<h3>Metronom, Count-in und Aufnahme</h3>
+<p>Die Count-in-Klicks sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die
+Metronom-Lautstärke der Transportleiste (<span class="math-inline">-</span>-Taste, Prozentanzeige, <span class="math-inline">+</span>-Taste, Schrittweite 5,
+Bereich 0–100, Vorgabe 100; bei schmaler Leiste im „…“-Popup). Der Count-in zählt Takte nur
+<strong>vor</strong> der Aufnahme; die normale Wiedergabe zählt nie, weil er der Vorlauf einer Aufnahme ist.
+Deshalb klickt er auch bei ausgeschaltetem Metronom: Ein Start mit 1 oder 2 Takten Count-in spielt genau
+diese Klicks (der Host erzwingt dafür einen Metronom-Plan und stellt den Zustand vor der Aufnahme beim
+Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an.</p>
+<h3>Hardware-MIDI-Eingang</h3>
+<p>GUI-Einstieg: Einstellungen <span class="math-inline">→</span> MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist.</p>
+<p>Die Statuszeile des Dialogs zeigt den aktuellen Zustand, und die Portliste markiert das verbundene Gerät mit einem Häkchen. „Geräte aktualisieren“ zählt die Ports neu auf; verschwindet das verbundene Gerät, oder ist sein Name nicht mehr eindeutig, trennt die Anwendung die Verbindung und bittet um eine neue Auswahl. Live-Ereignisse gehen an die aktuell ausgewählte MIDI-Spur. Wurde der Build ohne das <code>midi-input</code>-Feature erstellt, zeigt das Öffnen des Dialogs stattdessen den Fehler für das deaktivierte Feature.</p>
+<p>CLI-Einstieg: <code>--midi-in</code> öffnet einen physikalischen MIDI-Eingangsport, nimmt ein festes Zeitfenster auf (<code>--midi-in-seconds</code>, standardmäßig 3 Sekunden, höchstens 600; der Befehl beendet sich immer, wenn das Fenster endet) und legt die Ereignisse danach auf der Partitur oder im Klang ab.</p>
+<ul><li>Partitur: <code>--midi-in-write-notes</code> macht aus jeder Note eine „Noten hinzufügen“-Operation, markiert als MIDI-Eingang, in einem einzigen Commit <span class="math-inline">⇒</span> rückgängig zu machen und im Commit-Verlauf; Exporte und „Speichern unter“ im selben Befehl sehen sie.</li><li>Klang: <code>--midi-in-render</code> schiebt dieselben Ereignisse durch den Ereignisring der Engine und rendert offline ein 24-Bit-WAV; das Projekt muss vorher nicht geschrieben werden. Beide Schalter können zusammen angegeben werden, und die Berichtszeile beschreibt jedes Ergebnis.</li><li>Zielspur: <code>--midi-in-track</code> wählt nach Index oder Namens-Teilstring (dieselben Regeln wie die Portauswahl); Standard ist die erste Spur, die kein Master-Bus ist.</li><li>Build-Voraussetzung: Der Standard-Build von <code>yeban-app</code> enthält das <code>midi-input</code>-Feature; nur ein selbst gebauter Build, der die Standard-Features mit <code>--no-default-features</code> entfernt, meldet den strukturierten Fehler und erklärt, wie man neu baut.</li></ul>
+<p>Plattform-Backends: Der physikalische MIDI-Eingang wird von der Bibliothek <code>midir</code> bereitgestellt. Unter Windows nutzt sie midirs Standard-Windows-Backend, unter macOS CoreMIDI, unter Linux ALSA; ein Gerät muss für das Betriebssystem sichtbar sein, bevor es in der Portliste erscheinen kann.</p>
+<p>Der CLI-Pfad <code>--midi-in</code> ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Count-in und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.</p>
 <h2>Audioclip kürzen, Ein-/Ausblenden und Überblenden</h2>
+<h3>Die Abschnittsleiste lesen</h3>
+<p>Über dem Arrangement und direkt über dem Lineal verläuft die Abschnittsleiste (18 Pixel
+hoch): Sie zeichnet nur Formabschnitte, niemals Audio. Für jeden im Projekt eingetragenen
+Abschnitt deckt ein farbiger Block seinen Taktbereich ab, eingefärbt mit der im Projekt
+gespeicherten Farbe, und der Name steht in 11-Pixel-Schrift im Block; ein zu langer Name
+wird mit Auslassungspunkten gekürzt, statt in den Nachbarabschnitt zu laufen. Die Leiste
+scrollt horizontal mit dem Arrangement und teilt sich die Scrollposition mit Lineal und
+Raster.</p>
+<p>Enthält das Projekt keinen einzigen Abschnitt, ist die Höhe der Leiste 0 und das Layout
+des Arrangements ist genau dasselbe wie ohne sie. Die Leiste ist nur eine Markierung: Sie
+ändert nichts an Wiedergabe, Aufnahme oder Einrasten, und eine Aufnahme landet weiterhin
+nach Punch-Intervall und ausgewählter Spur (siehe vorigen Unterabschnitt).</p>
 <h3>Importieren und platzieren</h3>
 <p>Datei <span class="math-inline">→</span> Audiodatei importieren... liest Audio in das Projekt ein; Spur <span class="math-inline">→</span> Neuestes importiertes
 Audio auf die aktuelle Audiospur legen setzt es auf die Timeline der aktuellen Audiospur.
 Der Landepunkt folgt dem Playhead und der ausgewählten Spur, prüfen Sie also beides vor
 dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen.</p>
 <h3>Kürzen und Ein-/Ausblenden</h3>
+<h3>Was ein Fade tatsächlich ist</h3>
+<p>Ein Fade ist keine frei zeichenbare Gain-Hüllkurve: jeder Audioclip hat genau zwei
+Fenster, Ein- und Ausblenden, deren Länge aus den Fade-Dauern in Ticks folgt; die Kurve
+ist fest auf gleiche Leistung gelegt, und die Oberfläche bietet keine Möglichkeit, sie
+umzuzeichnen. Überlappen sich die Fenster zweier benachbarter Clips, führt das Rendering
+die Überblendung auf derselben Kurve aus. Ein Fade ändert nur die Wiedergangsverstärkung
+und nie die Originalbytes im Asset-Pool.</p>
 <p>Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
 Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
-den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine Überblendung über
-die Überlappung zweier benachbarter Clips entfernt eine abrupte Naht.</p>
-<p>Die genauen Einstiegspunkte für diese Operationen (Clip-Parameterbereich, Kontextmenü oder
-Bearbeiten-Menü) hängen von der verwendeten Build ab; setzen Sie kein Bedienelement voraus, das nicht vorhanden ist.
-Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Asset-Pool.</p>
+den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine automatische Überblendung über die Überlappung zweier benachbarter Clips entsteht nur, wenn mindestens ein Clip auf derselben Spur bereits ein explizites Ein- oder Ausblenden hat; sonst wird die Überlappung hart summiert.</p>
+<p>Die Fade-Einstiege sind fest: Jeder Audioclip hat am linken und rechten Ende einen 8-px-Griff oberhalb der Trim-Kante. Ein Klick ohne Ziehen setzt diese Seite auf genau 24 Ticks (neuer absoluter Wert, kein Zuwachs; steht sie schon auf 24, bewirkt ein weiterer Klick nichts); horizontales Ziehen ändert den Wert pixelweise und übernimmt beim Loslassen einmal. Der Wert stoppt an der Obergrenze (eine Seite <span class="math-inline">≤</span> Clipdauer; Einblenden + Ausblenden <span class="math-inline">≤</span> Dauer).</p>
+<p>Rechtsklick auf den Clip: „Einblenden 1 Schlag“, „Ausblenden 1 Schlag“, „Einblenden 1 Takt“, „Ausblenden 1 Takt“ setzen diese Seite nach dem aktuellen Metrum und behalten die andere; „Fades entfernen“ setzt beide auf null. Fades gelten nur für Audioclips; ein MIDI-Clip wird ausdrücklich abgelehnt, kein Scheinschalter.</p>
+<p>Ein-/Ausblendungen werden an Audioclips bearbeitet: an der linken und rechten Kante jedes Clips sitzt nahe der oberen Ecke ein 8 px breiter Fade-Griff. Ein Klick setzt diese Seite auf 24 Ticks (absoluter Wert, keine Addition); Ziehen passt sie kontinuierlich an.</p>
+<p>Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der Clip-Karte im Inspektor rückt pro Druck um 120 Ticks vor (eine Viertelnote bei 480 PPQ, <code>CLIP_FADE_STEP_TICKS</code>), während ein Klick auf den Fade-Griff auf 24 Ticks setzt (absoluter Wert). Die beiden Wege sind nicht austauschbar, und die Oberfläche bietet keine Umrechnung.</p>
+<p>Die Oberfläche zeichnet nur den Griff: keine eigene Fade-Kurve und keine Daueranzeige — auf dem Clip sieht man den Griff, die Wellenform-Spitzenbalken und die 0-dB-Referenzlinie. Ob ein Fade wirkt, prüft man am Gehör und an den Werten im Inspektor rechts. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.</p>
+<p>Crossfades verwenden eine feste Equal-Power-Kurve: Einblenden steigt mit <span class="math-inline">√(t)</span>, Ausblenden fällt mit <span class="math-inline">√(1-t)</span>; die Leistungen der beiden Quellen summieren sich über die Überlappung stets zu 1. Es ist kein linearer Fade, die Mitte fällt also nicht im Pegel ab.</p>
+<p>Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Asset-Pool.</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="Ein Audioclip mit ziehbaren linken/rechten Kanten und beschrifteten Fade-Griffen" loading="lazy"><figcaption>Ein Audioclip mit ziehbaren linken/rechten Kanten und beschrifteten Fade-Griffen</figcaption></figure>
 <h3>Lassen Sie sich nicht von einer „vollständig“-Meldung täuschen</h3>
 <p>Der Stem-Export misst, was tatsächlich gerendert und was übersprungen wurde. Wenn jeder Audioclip in einem
@@ -60,14 +143,14 @@ Meldung herabstufen, statt weiterhin nur „Stems vollständig“ zu sagen. Selb
 den Inhalts-Hash. Der direkte Vorteil ist ein selbstständiges Projekt: Kopieren Sie die <code>.yeban</code>-Datei,
 und die verwendeten Klänge reisen mit dem Container, sodass das Öffnen auf einem anderen
 Rechner nicht stumm wird.</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[Abbildung im PDF]</div><figcaption>Das Asset-Pool-Panel mit den Audio-Assets und Inhalts-Hashes eines Projekts</figcaption><p class="fig-reason">Screenshot unavailable: the asset pool panel currently resides in the hidden legacy MixerConsole branch (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="Das Asset-Pool-Panel mit den Audio-Assets und Inhalts-Hashes eines Projekts" loading="lazy"><figcaption>Das Asset-Pool-Panel mit den Audio-Assets und Inhalts-Hashes eines Projekts</figcaption></figure>
 <h2>Zuordnung zu Hilfethemen</h2>
-<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfeanker in der App</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Aufnahmefenster / Eingangsmonitoring</td><td><code>record-panel-input</code></td></tr><tr><td>Wo Aufnahmen landen</td><td><code>record-landing</code></td></tr><tr><td>Importieren und platzieren</td><td><code>audio-import-place</code></td></tr><tr><td>Kürzen und Ein-/Ausblenden</td><td><code>audio-trim-fade</code></td></tr><tr><td>Lassen Sie sich nicht von „vollständig“ täuschen</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset-Pool und Audio-Assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfeanker in der App</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Aufnahmefenster / Eingangsmonitoring</td><td><code>03-tracks-clips</code></td></tr><tr><td>Wo Aufnahmen landen</td><td><code>record-landing</code></td></tr><tr><td>Importieren und platzieren</td><td><code>audio-import-place</code></td></tr><tr><td>Kürzen und Ein-/Ausblenden</td><td><code>audio-trim-fade</code></td></tr><tr><td>Lassen Sie sich nicht von „vollständig“ täuschen</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset-Pool und Audio-Assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>Was Sie danach können</strong> Aufnehmen und einen Clip auf der gewünschten Spur landen, Audio importieren und kürzen, Ein-/Ausblendungen hinzufügen und einen Export gegen die Abrechnung prüfen.</p>
-<p><strong>Praktische Übung</strong> Erstellen Sie eine Audiospur und setzen Sie den Playhead auf 001.01.000; nehmen Sie mit „In Echtzeit als WAV aufnehmen...“ zwei Takte auf und stoppen Sie, und prüfen Sie, ob der Clip auf der Timeline erscheint; kürzen Sie die führende Stille und fügen Sie ein Ausblenden hinzu; importieren Sie eine weitere Datei und platzieren Sie sie mit „Neuestes importiertes Audio...“ auf einer zweiten Spur; exportieren Sie schließlich Stems und vergleichen Sie die Clip-Zählungen in der Abrechnung.</p>
+<p><strong>Praktische Übung</strong> Erstellen Sie eine Audiospur und setzen Sie den Playhead auf 001.01.000; bestätigen Sie zuerst Eingabegerät und Eingangspegel in „Einstellungen <span class="math-inline">→</span> Audio...“, schalten Sie die Spur mit ihrem Arm-Schalter scharf (die Schaltfläche zeigt im aktivierten Zustand ein „R“), nehmen Sie dann mit der Aufnahmetaste () der Transportleiste zwei Takte auf und drücken Sie sie erneut zum Stoppen, und prüfen Sie, ob der Clip auf der Timeline erscheint; kürzen Sie die führende Stille und fügen Sie ein Ausblenden hinzu; importieren Sie eine weitere Datei und platzieren Sie sie mit „Neuestes importiertes Audio...“ auf einer zweiten Spur; exportieren Sie schließlich Stems und vergleichen Sie die Clip-Zählungen in der Abrechnung.</p>
 <nav class="manual-pager"><a href="ch04-piano-roll.html">← Die Piano-Rolle</a><a href="ch06-automation-modulation.html">Automation und Modulation →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="de";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="de";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Modulação e Coloração</h1>
 <blockquote class="classquote"><p>木直中绳，輮以为轮，其曲中规。</p><cite>《荀子·劝学》 / Xunzi, &quot;Encouraging Learning&quot; (Quan Xue)</cite><p class="gloss">Tradução: A madeira reta, posta contra a régua, torna-se uma roda, e sua curva corresponde ao compasso. Nota: a modulação e a coloração remodelam deliberadamente tempo, fase, altura ou harmônicos.</p></blockquote>
 <p>“Modulação” faz o tempo, a fase ou a altura se moverem devagar;
@@ -66,12 +67,17 @@ são wow e flutter do transporte: modulam o sinal inteiro (seco incluído),
 e não um delay modulado só do molhado, estilo chorus. Sua fase e deriva
 são funções puras de <code>(seed, frame)</code>, então a mesma semente
 renderiza bit a bit igual. O estágio de fita tem 31 amostras de latência
-de ida e volta de oversampling, reportadas ao dispositivo e incluídas no
-PDC.</p>
+de ida e volta de oversampling, derivadas pelo renderizador offline da latência informada pelo próprio estágio de fita e incluídas no PDC; não são gravadas na declaração de latência do dispositivo do modelo (ADR-0078).</p>
 <p>Aviso: o channel strip também tem <code>filter_drive</code>; isso é drive de
-filtro, não saturação de fita, e não se aplica a faixas de sampler. Para
-saturar uma faixa de sampler, use o estágio de fita; não trate
-<code>filter_drive</code> como “saturação de sampler”.</p>
+filtro (um estágio de filtro do channel strip), não saturação de fita. Ele
+se aplica a todas as faixas, faixas de sampler incluídas, porque
+<code>StripField::Drive</code> cai na cadeia de inserts de cada faixa. O que
+não chega a faixas de sampler é a projeção de <code>drive</code> da voz do
+sintetizador (<code>ToneParams::from_devices</code>), que alimenta só as
+vozes do sintetizador. Para saturar uma faixa de sampler, o estágio de
+fita continua sendo a primeira escolha — uma recomendação, não porque o
+channel strip seja ineficaz ali; não trate <code>filter_drive</code> como
+“saturação de sampler”.</p>
 <h2>Soft clipping e bit crushing</h2>
 <p>O soft clipper é uma não linearidade estática: linear abaixo do joelho,
 assintótico a um teto acima dele. Não é um pedal de distorção; não tem
@@ -100,8 +106,15 @@ projetado, ele muda a saída; não o trate como “transparente por padrão”.<
  crackle, reproduzível por semente; é “ruído de meio” lofi, não
  modulação.
 - <strong>Drive de filtro</strong>: o <code>filter_drive</code> do channel strip,
- drive antes do filtro; aplica-se apenas a faixas que não são de sampler
- e faz parte do estágio de filtro.</p>
+ drive antes do filtro; faz parte do estágio de filtro e se aplica a
+ todas as faixas, faixas de sampler incluídas. O parâmetro do channel
+ strip (<code>StripField::Drive</code>) cai na cadeia de inserts de cada
+ faixa, por isso a faixa de sampler também é colorida de verdade. Só a
+ projeção de <code>drive</code> da voz do sintetizador
+ (<code>ToneParams::from_devices</code>) não chega a faixas de sampler.
+ Para saturar uma faixa de sampler, o <code>tape_drive</code> em nível de
+ cadeia continua sendo a primeira escolha — uma recomendação, não porque
+ o channel strip seja ineficaz ali.</p>
 <p>Nenhum deles tem botão manual de “instalação”; são escritos pelo
 projeto/MCP, ou instalados automaticamente por estilos de bateria de
 fábrica em faixas geradas. O cartão do dispositivo pode mostrar um
@@ -139,8 +152,10 @@ capítulo não conta plug-ins de terceiros como embutidos.</p>
  terceiros ou produção externa.</li><li><strong>Tratar soft clipping como um pedal de distorção.</strong> Não tem
  controle de tom nem modelo de gabinete; é apenas clipping de joelho
  suave.</li><li><strong>Tratar o STASH0 do channel strip como
- saturação de sampler.</strong> Não se aplica a faixas de sampler; use a
- fita para a saturação de sampler.</li><li><strong>Tratar wow/flutter de fita como chorus.</strong> Modula o sinal
+ saturação de sampler.</strong> Ele se aplica, sim, a faixas de sampler
+ (pela cadeia de inserts); a fita é apenas a primeira escolha
+ para saturação musical, e o <code>drive</code> da voz do
+ sintetizador é o que as faixas de sampler nunca leem.</li><li><strong>Tratar wow/flutter de fita como chorus.</strong> Modula o sinal
  inteiro (seco incluído), não um delay modulado só do molhado.</li><li><strong>Tratar o padrão do crusher como transparente.</strong> 16 bit /
  1 / 0 ainda muda os bits baixos; se o dispositivo for projetado, a
  saída muda.</li><li><strong>Julgar a coloração pela monitoração em tempo real.</strong> O motor
@@ -158,5 +173,5 @@ capítulo não conta plug-ins de terceiros como embutidos.</p>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="pt-BR";var FILE="06-modulation-coloration.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="pt-BR";var FILE="06-modulation-coloration.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

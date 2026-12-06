@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>快速上手</h1>
 <blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>《荀子·劝学》</cite><p class="gloss">本章从安装走到第一次导出，正是一步一步跑通最短路径，先做出声，再谈细节。</p></blockquote>
 <p>夜半（Yeban）是一款开源数字音频工作站：纯 Rust 实时音频引擎之上是一套 Slint
@@ -47,34 +48,39 @@ cargo build --release -p yeban-app</code></pre>
 <h3>菜单栏与走带栏</h3>
 <p>顶部菜单栏共九组：文件、编辑、轨道、走带、混音、视图、诊断、设置、帮助。走带栏在
 窗口内容的最上方（macOS/Windows 的菜单栏在系统菜单栏，不占窗内位置）：播放 / 暂停（空格）、停止、归零到 <code>001.01.000</code>、循环开关
-（C）、节拍器与预备拍，以及速度（BPM）显示与敲入。走带栏右侧是工作区切换：
-默认工作区、现场演出模式 (Clip 流)、线性编曲模式 (时间轴流)、混音母带模式 (混音控制台流)，数字键 1–4 对应。</p>
+走带 LCD 的时间码为 BBB.BB.TTT：小节 3 位、拍 2 位、拍内 tick 3 位，各位补零；小节与拍从 1 起，tick 从 0 起。
+（C）、节拍器，以及速度（BPM）显示与点击编辑（点读数输入数值、回车提交）。点按测速（tap tempo）在启动选择器，不在走带栏。预备拍可点走带栏的「预备」按钮循环 0/1/2 小节，也可用「走带」菜单
+（Cmd/Ctrl+Alt+D）切换；录音时此处回显剩余秒数。 节拍器开关旁有节拍器音量控件（− 按钮、百分比读数、+ 按钮，步长 5，范围 0–100，缺省 100）；走带栏变窄时它收进「…」弹层。走带栏右侧是工作区切换：
+默认工作区、现场演出模式 (Clip 流)、线性编曲模式 (时间轴流)、混音母带模式 (混音控制台流)；这些工作区没有数字键绑定，裸数字键 1–5 是钢琴卷帘工具切换（1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦）。</p>
+<p>紧挨速度右侧是<strong>拍号</strong>读数（工程缺省 <code>4/4</code>）：点读数即进入编辑，输入「分子/分母」（如 <code>3/4</code>）回车提交、Esc 取消；分子 1–32，分母只接受 1、2、4、8、16、32。改后小节线按新拍号重排，已有片段的绝对 tick 不变、不会自动搬移；超出上述范围的输入不提交。</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台" loading="lazy"><figcaption>内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台</figcaption></figure>
 <h3>中部：编曲区</h3>
 <p>一条轨道一行：左边是轨道头（名称、静音 / 独奏、音量），右边时间轴上摆着片段。
 片段可以拖动、拉边缘改长度、复制（Cmd/Ctrl+C / Cmd/Ctrl+V）、剪切
 （Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨与自动化泳道。
 按 Tab 打开 Clip 激发矩阵（Session 视图），按格子触发片段。</p>
+<p>段落目前只能经 MCP 提案创建、改名与删除（<code>yeban_propose_section</code> / <code>yeban_edit_notes</code>）；图形界面没有直接入口，只能在提案抽屉里合并已生成的提案。段落卡片只用于显示，点它不会跳转；定位请用小节标尺点击（吸附到小节线）。「走带」菜单的「跳转到循环起点」可把播放头移到循环区间起点。</p>
 <h3>左侧：检查器与音色库</h3>
 <p>左栏上半是通道检查器，显示当前选中轨的通道条与设备参数，按 I 显隐；下半是
 音色库，浏览预置音色与 SFZ 音色库。轨道头工具行最前面是「轨道菜单」按钮，
 汇集本轨的操作。</p>
 <h3>底部控制台与边缘</h3>
-<p>底部控制台有四个页签：钢琴卷帘（P / F7）、混音控制台（X / F8）、设备机架
-（F9）、设备堆叠（F3）；Cmd/Ctrl+Alt+M 把控制台最大化 / 还原。右侧可打开监听
+<p>底部控制台有五个页签：钢琴卷帘（P / F7）、混音控制台（X / F8）、设备机架
+（F9）、设备堆叠（F3）、路由图（无专用快捷键；菜单「视图 <span class="math-inline">→</span> 路由图」）；Cmd/Ctrl+Alt+M 把控制台最大化 / 还原。右侧可打开监听
 控制室（F4 显隐），显示主控监听与
 响度读数。最下方状态栏给出选区信息、实时和弦识别、快捷键提示与工程音频配置
-（采样率 / 位深）——这里显示的是工程设定，不是声卡协商回来的读数；真实设备名与
-协商结果在设置面板的音频页查看；
+（采样率 / 位深）——这里显示的是工程设定，不是声卡协商回来的读数；输出设备的真实名称与协商结果在设置面板的音频页查看；输入侧只有设备名与实时电平，没有协商结果读数；
 再往下是全曲总览面板，用一张图看全曲能量与结构。把鼠标停在控件上会出现悬浮
-提示，按 T 整体开关。</p>
-<table><caption>第一章涉及的键位（规范写法；macOS 为 Cmd+，其余为 Ctrl+）</caption><thead><tr><th>键位</th><th>作用</th></tr></thead><tbody><tr><td>Space</td><td>播放 / 暂停</td></tr><tr><td>Shift+Space</td><td>从光标处续播</td></tr><tr><td>C</td><td>循环播放开关</td></tr><tr><td>Enter</td><td>回到起点</td></tr><tr><td>Tab / F5</td><td>视图切换 / Session 视图</td></tr><tr><td>F6</td><td>Arrangement 视图</td></tr><tr><td>P / F7</td><td>钢琴卷帘</td></tr><tr><td>X / F8</td><td>混音控制台</td></tr><tr><td>F9</td><td>设备机架</td></tr><tr><td>I</td><td>显隐左侧检查器</td></tr><tr><td>Cmd/Ctrl+S</td><td>保存工程</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>另存为</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>撤销 / 重做</td></tr><tr><td>Cmd/Ctrl+T</td><td>在播放头处切分选中的剪辑</td></tr></tbody></table>
+提示，按 T 整体开关。 选中音符时，选区格读作「选区 颗数·音高[–音高]·轨名 起点 – 终点」，例如「选区 3·C4–E4·钢琴 001.01.000 – 002.01.000」表示选中 3 颗音符、音高从 C4 到 E4、所在轨为钢琴、起止时间码为 001.01.000 到 002.01.000；轨名超过 16 字时截断并加省略号。 工程含非空 <code>time_signature_map</code> 时，总览会带
+「拍号缺口」提示：音符拍轴仍按顶层拍号，变化点后的小节归属不按新拍号重算；
+这是已登记的限制，不是故障。</p>
+<table><caption>第一章涉及的键位（规范写法；macOS 为 Cmd+，其余为 Cmd/Ctrl+）</caption><thead><tr><th>键位</th><th>作用</th></tr></thead><tbody><tr><td>Space</td><td>播放 / 暂停</td></tr><tr><td>Shift+Space</td><td>与 Space 同效（播放 / 暂停）；从光标处续播未独立实现</td></tr><tr><td>C</td><td>循环播放开关</td></tr><tr><td>Enter</td><td>回到起点</td></tr><tr><td>Tab / F5</td><td>视图切换 / Session 视图</td></tr><tr><td>F6</td><td>Arrangement 视图</td></tr><tr><td>P / F7</td><td>钢琴卷帘</td></tr><tr><td>X / F8</td><td>混音控制台</td></tr><tr><td>F9</td><td>设备机架</td></tr><tr><td>I</td><td>显隐左侧检查器</td></tr><tr><td>Cmd/Ctrl+S</td><td>保存工程</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>另存为</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>撤销 / 重做</td></tr><tr><td>Cmd/Ctrl+T</td><td>在播放头处切分选中的剪辑</td></tr></tbody></table>
 <h2>第一个工程</h2>
 <h3>新建，或先用演示工程逛一圈</h3>
 <p>工程文件的扩展名是 <code>.yeban</code>，它是唯一的工程格式：一个容器里装着轨道、
 片段、音符、设备链与所用素材。</p>
-<p>「文件 <span class="math-inline">→</span> 新建空白工程」得到一个只有主总线的空工程。如果启动时不指定工程，
-应用会打开一个演示工程（鼓、贝斯、铺底、主音、弦乐、打击乐），方便先逛界面；
+<p>「文件 <span class="math-inline">→</span> 新建空白工程」得到一个只有主总线的空工程。如果启动时不指定工程，会先出现启动工程选择器；
+演示工程是其中的一个分类，选中后打开一个演示工程（鼓、贝斯、铺底、主音、弦乐、打击乐），方便先逛界面；
 它不是你的作品文件，随便改不会弄丢任何东西。</p>
 <h3>建轨、放片段、播放</h3>
 <p>在空工程里，用轨道菜单新建一条音轨；打开音色库挑一个预置音色或 SFZ 音色，
@@ -86,19 +92,22 @@ cargo build --release -p yeban-app</code></pre>
 <p>「文件 <span class="math-inline">→</span> 保存工程（Cmd/Ctrl+S）」把当前工程写回原文件；
 「文件 <span class="math-inline">→</span> 另存为（Cmd/Ctrl+Shift+S）」换名字或位置。保存是原子写入，
 写一半断电也不会留下半个文件。</p>
-<p>导出整轨 WAV 用「文件」菜单里的导出入口；分轨导出（Stems）会把每条源节点轨
-弹成一个 32-bit Float WAV，写进固定输出目录，并给出一份 <code>stems-manifest.json</code>
-索引与一行导出回执。主总线不出文件，但会在跳过清单里点名——这不是丢轨。</p>
+<p>导出整轨 WAV 用「文件」菜单里的导出入口；分轨导出（Stems）会把每条能出信号的轨（源节点轨，以及有内容且能到达主总线的总线/分组轨（AuxReturn 总线缺省不导、只进跳过清单；传 includeBuses: true 才导））
+弹成一个 32-bit Float WAV：图形界面下会先弹出文件夹选择器让你指定目标目录（固定输出目录只作选择器的默认初始位置，以及无头/命令行未指定目录时的回退路径），并给出一份 <code>stems-manifest.json</code>
+索引与一行导出回执。主总线、空轨和无通路轨不出文件，但都会在跳过清单（<code>skippedTracks</code>）里点名——这不是丢轨。</p>
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="导出对话框与导出后的回执/toast 提示" loading="lazy"><figcaption>导出对话框与导出后的回执/toast 提示</figcaption></figure>
+<p>片段也可以<strong>单独静音</strong>：选中片段后按 <code>Cmd+M</code>（Windows/Linux 为 <code>Ctrl+M</code>），只静掉该片段而不动整轨。详见第 3 章「片段静音」。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>安装与首次启动</td><td><code>getting-started-install</code></td></tr><tr><td>首次启动与新手引导</td><td><code>getting-started-onboarding</code></td></tr><tr><td>菜单栏与走带栏</td><td><code>interface-transport</code></td></tr><tr><td>中部：编曲区</td><td><code>interface-arrangement</code></td></tr><tr><td>左侧：检查器与音色库</td><td><code>interface-inspector-library</code></td></tr><tr><td>底部控制台与边缘</td><td><code>interface-console</code></td></tr><tr><td>新建，或先用演示工程</td><td><code>project-new-demo</code></td></tr><tr><td>建轨、放片段、播放</td><td><code>project-first-arrange</code></td></tr><tr><td>保存与导出</td><td><code>project-save-export</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（多数在应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>安装与首次启动</td><td><code>getting-started-install</code></td></tr><tr><td>首次启动与新手引导</td><td><code>getting-started-onboarding</code></td></tr><tr><td>菜单栏与走带栏</td><td><code>interface-transport</code></td></tr><tr><td>中部：编曲区</td><td><code>interface-arrangement</code></td></tr><tr><td>左侧：检查器与音色库</td><td><code>interface-inspector-library</code></td></tr><tr><td>底部控制台与边缘</td><td><code>interface-console</code></td></tr><tr><td>新建，或先用演示工程</td><td><code>project-new-demo</code></td></tr><tr><td>建轨、放片段、播放</td><td><code>project-first-arrange</code></td></tr><tr><td>保存与导出</td><td><code>project-save-export</code></td></tr></tbody></table>
+<p><strong>吸附入门</strong> 
+编曲区和钢琴卷帘各有一套「吸附开关 + 网格精度」：开关开时拖动按所选网格（1/1 到 1/64 共七档，缺省 1/16）取整，关时自由拖动、不取整；吸附关掉时，靠方向键「走一个网格」也会跟着失效。</p>
 <p><strong>本章学完能做什么</strong> 独立走通「安装 <span class="math-inline">→</span> 启动 <span class="math-inline">→</span> 建轨 <span class="math-inline">→</span> 放片段 <span class="math-inline">→</span> 播放 <span class="math-inline">→</span> 导出」全流程，并能说出界面五个主要区域各管什么。</p>
-<aside class="note"><p>新建一个空工程，在轨道 1 放一段演示音频片段；按空格播放并用 C 循环两小节；用 Cmd/Ctrl+S 保存；导出整轨 WAV 与分轨各一次；最后用「文件 <span class="math-inline">→</span> 打开 / 恢复工程」重新打开，核对片段还在。</p></aside>
+<aside class="note"><p>新建一个空工程，先导入一段音频（或用「生成测试音」生成测试 WAV），再把它放到轨道 1；选中片段，点走带栏「按选区设循环」把该片段范围设为循环区间（栏内显示区间读数）；默认区间为 0..0，直接按 C 不会循环，再按空格播放并用 C 开关循环；用 Cmd/Ctrl+S 保存；导出整轨 WAV 与分轨各一次；最后用「文件 <span class="math-inline">→</span> 打开 / 恢复工程」重新打开，核对片段还在。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：按完整制作流程补足建轨、监听与导出的背景，帮助判断每一步该听什么。</li></ul>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">工程 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch01-quickstart.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

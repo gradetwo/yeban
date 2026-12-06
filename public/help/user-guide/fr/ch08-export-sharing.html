@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exportation et partage — Guide de l&#x27;utilisateur Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Guide de l&#x27;utilisateur Yeban</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Démarrage rapide</a></li><li><a href="ch02-projects.html">Projets</a></li><li><a href="ch03-tracks-clips.html">Pistes et clips</a></li><li><a href="ch04-piano-roll.html">Le rouleau de piano</a></li><li><a href="ch05-recording-audio.html">Enregistrement et édition audio</a></li><li><a href="ch06-automation-modulation.html">Automatisation et modulation</a></li><li><a href="ch07-mixer-overview.html">Aperçu de la console de mixage</a></li><li class="is-current"><a href="ch08-export-sharing.html" aria-current="page">Exportation et partage</a></li><li><a href="ch09-shortcuts.html">Raccourcis et référence des commandes</a></li><li><a href="ch10-entry-points.html">Points d&amp;#x27;entrée des terminaux et de l&amp;#x27;automatisation</a></li><li><a href="ch11-troubleshooting.html">Dépannage</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Guide de l&#x27;utilisateur Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Exportation et partage</h1>
+<blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)</cite><p class="gloss">Plus on donne aux autres, plus on a; plus on partage, plus on gagne.</p></blockquote>
+<p>Une fois la pièce terminée, elle doit quitter Yeban : pour être mixée ailleurs, pour le mastering,
+ou simplement comme un fichier à écouter. Ce chapitre porte sur ce que chaque route d&#x27;exportation produit et
+sur la façon de vérifier le résultat — le seul mot « terminé » ne signifie pas que l&#x27;exportation est correcte.</p>
+<h2>Export audio (WAV / MP3 / OGG)</h2>
+<h3>Exporter le mixage complet</h3>
+<p>« Fichier <span class="math-inline">→</span> Exporter l&#x27;audio (WAV)… » mélange toute la pièce dans un fichier WAV. La boîte de dialogue
+permet de régler :</p>
+<ul><li><strong>Chemin de sortie</strong> : peut être choisi avec Cmd/Ctrl+O.</li><li><strong>Fréquence d&#x27;échantillonnage</strong> : ne peut pas être spécifiée ; elle suit toujours le projet (l&#x27;interface affiche <code>auto</code>).</li><li><strong>Profondeur de bits</strong> : <code>16</code> / <code>24</code> / <code>32f</code>, 24 bits par défaut.</li><li><strong>Durée d&#x27;exportation</strong> : en secondes.</li><li><strong>Limiteur master</strong> : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l&#x27;écrêtage.</li></ul>
+<p>L&#x27;extension du fichier détermine le conteneur : en plus du WAV, <code>.mp3</code> (MPEG-1/2 Layer III, CBR 192 kbps) et <code>.ogg</code> (Ogg Vorbis, qualité 4.0) sont pris en charge. Aucun sélecteur de format dans la boîte de dialogue ; saisissez l&#x27;extension manuellement dans le champ du chemin, car la navigation ne produit que du <code>.wav</code>. La profondeur de bits et le dithering TPDF, ainsi que les options de fréquence 88.2/96/192 kHz, ne s&#x27;appliquent qu&#x27;au WAV ; MP3 n&#x27;accepte que les neuf fréquences MPEG et n&#x27;est jamais rééchantillonné. MCP <code>yeban_render_master</code> accepte cinq formats : <code>wav</code>, <code>rf64</code>, <code>bw64</code>, <code>mp3</code>, <code>ogg</code>.</p>
+<figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="Boîte de dialogue Exporter l&amp;#x27;audio (WAV), avec le chemin, la fréquence d&amp;#x27;échantillonnage, la profondeur de bits, la durée et le limiteur" loading="lazy"><figcaption>Boîte de dialogue Exporter l&#x27;audio (WAV), avec le chemin, la fréquence d&#x27;échantillonnage, la profondeur de bits, la durée et le limiteur</figcaption></figure>
+<h3>Format, profondeur de bits et dither</h3>
+<ul><li><strong>Format/conteneur</strong> : pas de liste déroulante. Un chemin se terminant
+ par <code>.mp3</code> / <code>.ogg</code> choisit le codec avec perte correspondant ;
+ tout autre chemin est sans perte : répertoire ADM vide = WAV, rempli = BW64
+ (changer le suffixe seul ne choisit pas BW64).</li><li><strong>Profondeur de bits</strong> : <code>16</code> / <code>24</code> / <code>32f</code>,
+ par défaut <code>24</code>. Un <code>32</code> seul est refusé : le 32 bits n&#x27;a ici que
+ le conteneur flottant, donc <code>32f</code> est l&#x27;écriture non ambiguë.</li><li><strong>Dither</strong> : la sortie entière 16/24 bits reçoit toujours un dither
+ TPDF, sans interrupteur ; <code>32f</code> passe tel quel.</li><li><strong>ADM</strong> : uniquement dans BW64 ; avec une cible <code>.mp3</code> /
+ <code>.ogg</code>, l&#x27;export est refusé bruyamment avant tout octet.</li></ul>
+<p>La profondeur de bits est comparée littéralement, donc <code>32F</code> ou <code>f32</code> sont aussi refusés ; la même faute échoue à l&#x27;identique en ligne de commande. Une fréquence, une profondeur ou une durée inutilisable fait échouer l&#x27;export avec un message et <strong>aucun fichier n&#x27;est écrit</strong> : jamais de fichier tronqué, jamais de bascule silencieuse vers une autre profondeur.</p>
+<p>MP3 / OGG sont des codecs avec perte : MP3 n&#x27;accepte que les neuf taux
+8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz ; un projet à
+88.2 / 96 / 192 kHz échoue sans rééchantillonnage silencieux ; OGG accepte
+jusqu&#x27;à 192 kHz. La sortie avec perte n&#x27;a ni profondeur de bits, ni dither, ni
+BWF, ni ADM ; la profondeur du reçu n&#x27;est que la précision d&#x27;entrée de
+l&#x27;encodeur, pas un master.</p>
+<p>Pour ces projets, choisissez <code>wav</code> (toute fréquence du projet) ou <code>ogg</code> (Vorbis accepte 1 Hz à 192 kHz).</p>
+<h3>Lire le reçu d&#x27;exportation</h3>
+<p>Le reçu d&#x27;exportation donne des valeurs mesurées : nombre de trames, pic réel et charge de travail du limiteur,
+ainsi que l&#x27;emplacement de sortie. Ces chiffres proviennent du rendu réel, et non des champs de saisie recopiés ;
+que le limiteur soit activé ou non, qu&#x27;il y ait eu écrêtage ou non, c&#x27;est le reçu qu&#x27;il faut lire, et non deviner.
+Note : les lectures de pic réel et de limiteur ne figurent que dans le reçu de l&#x27;interface graphique ; la ligne `exported-wav:` de la CLI ne les contient pas.</p>
+<h2>Préréglages d&#x27;export et export par lots</h2>
+<p>Les préréglages d&#x27;export n&#x27;existent qu&#x27;en ligne de commande : l&#x27;interface graphique n&#x27;a pas de gestionnaire de préréglages d&#x27;export, ni d&#x27;endroit où enregistrer un jeu « loudness + mastering » réutilisable ; « Fichier <span class="math-inline">→</span> Bibliothèque de préréglages… » gère les préréglages d&#x27;instruments et d&#x27;effets, pas l&#x27;export.</p>
+<h3>Cible de loudness, plafond de crête réelle et clipper de mastering</h3>
+<p>Passer ces trois commutateurs à <code>--export-wav</code> revient à appliquer un préréglage d&#x27;export (même définition que <code>render_master</code> côté MCP) :</p>
+<ul><li><code>--loudness-target &lt;lufs&gt;</code> : cible de normalisation de loudness, de <span class="math-inline">-70</span> à <span class="math-inline">0</span> ; un gain est appliqué après le rendu pour l&#x27;atteindre, et un écart supérieur à <span class="math-inline">0,5</span> LU échoue bruyamment sans écrire de fichier ; sans ce commutateur, aucune normalisation.</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code> : plafond de crête réelle, obligatoirement <span class="math-inline">≤ 0</span> ; quand le plafond l&#x27;emporte, le gain est réduit (manquer la cible est alors attendu et rapporté honnêtement). Donné seul, il ne fait que plafonner, sans jamais remonter la loudness.</li><li><code>--mastering-clipper &lt;spec&gt;</code> : étage de clipper de mastering, sous-clés séparées par des virgules <code>driveDb</code> (0–24), <code>ceilingDb</code> (<span class="math-inline">-6</span>–0), <code>kneeDb</code> (0–6), <code>mix</code> (0–1), <code>oversample</code> (1/2/4/8) ; les sous-clés omises prennent les valeurs par défaut (drive 6, ceiling <span class="math-inline">-1</span>, knee 3, mix 1, x4). Avec un <code>mix</code> inférieur à 1, une partie du signal sec contourne le clipper : la cible de loudness peut être physiquement hors d&#x27;atteinte, et <code>reachableIntegratedLufs</code> dans le rapport donne le plafond atteignable pour ces paramètres. Ce commutateur doit être donné avec <code>--loudness-target</code> (l&#x27;étage de clipper précède le gain de loudness).</li></ul>
+<h3>Export par lots : plusieurs sorties en un appel</h3>
+<p>Le chemin par lots accepte plusieurs commutateurs d&#x27;action dans un même appel (par exemple <code>--export-wav</code> avec <code>--export-midi</code>) : le processus exécute toutes les demandes dans l&#x27;ordre, imprime une ligne de rapport par sortie puis quitte sans ouvrir l&#x27;interface. Les destinations en conflit sont refusées dès la validation des arguments, de sorte qu&#x27;une sortie ultérieure n&#x27;écrase jamais une précédente — <code>--export-wav</code> partageant une destination avec une autre sortie, ou <code>--export-midi</code> partageant un chemin avec <code>--save-as</code>, sont des erreurs d&#x27;usage. Dans un lot, l&#x27;ordre « MIDI d&#x27;abord, enregistrement du projet ensuite » est fixe : c&#x27;est précisément pourquoi ces deux sorties ne doivent jamais viser le même chemin.</p>
+<p>Chaque sortie d&#x27;un lot écrit à sa propre destination ; rien n&#x27;est écrit « au passage », et chaque ligne de rapport dit ce qui a réellement été écrit. Ce qui n&#x27;a pas été écrit est signalé explicitement, jamais sauté en silence.</p>
+<h3>Pendant l&#x27;exportation : secondes écoulées et annulation</h3>
+<p>Au démarrage d&#x27;un export WAV, une ligne apparaît : « Export WAV en cours… · chemin cible ». Pendant le rendu, un minuteur la rafraîchit toutes les 2 secondes en « Export WAV en cours… (N s écoulées) · chemin cible », pour montrer que l&#x27;export avance toujours. Remarque : l&#x27;export affiche aussi la progression en pourcentage (images traitées ÷ images totales, 0–100</p>
+<p>Pendant un export WAV, appuyer sur Échap ou fermer la boîte de dialogue ne ferme pas directement la fenêtre — une couche de confirmation apparaît d&#x27;abord, avec deux choix : « Annuler l&#x27;export et fermer » et « Continuer en arrière-plan et fermer les Réglages ». « Annuler l&#x27;export et fermer » affiche « 正在取消 WAV 导出… » (« Annulation de l&#x27;export WAV… ») ; l&#x27;annulation ne fait que poser un drapeau, le travailleur s&#x27;arrête au point de contrôle suivant, le fichier temporaire est supprimé et aucun WAV terminé n&#x27;est laissé. Si l&#x27;export est déjà terminé, le message est « WAV 导出已经结束，没有可取消的任务 » (« L&#x27;export WAV est déjà terminé ; rien à annuler »). Remarque : ces deux messages d&#x27;annulation s&#x27;affichent actuellement en chinois, quelle que soit la langue de l&#x27;interface.</p>
+<p>Cliquer de nouveau sur exporter pendant un export WAV en cours est refusé haut et fort : « Un export WAV est déjà en cours. Attendez sa fin avant d&#x27;en relancer un. » Attendez d&#x27;abord la fin de celui-ci.</p>
+<h2>Exportation des Stems</h2>
+<h3>Quand utiliser les stems</h3>
+<p>« Fichier <span class="math-inline">→</span> Exporter les stems… » rend chaque piste capable de produire un signal (pistes de nœud source, plus pistes bus/groupe (les bus AuxReturn sont exclus par défaut et n’apparaissent que dans la liste des ignorés ; passez includeBuses: true pour les exporter) de contenu atteignant le bus principal) dans son propre WAV, pour le mixage
+dans un autre programme ou pour le mastering. <strong>Un stem de bus est aussi écrit pour chaque bus/groupe
+qui reçoit des entrées et peut atteindre le bus principal</strong> : son contenu est la contribution réelle de cette piste
+sur le bus principal (la somme des entrées via son propre chemin), et non l&#x27;entrée brute.
+Le bus principal, les pistes vides et les nœuds non-source ne produisent pas de fichier, mais sont nommés un par un
+dans la liste des pistes ignorées (<code>skippedTracks</code>) — ce n&#x27;est pas une piste perdue.</p>
+<p>Chaque stem rend la contribution réelle de la piste source au bus principal (y compris sa chaîne d&#x27;effets) ; cette version n&#x27;offre pas de commutateur dry/wet, et le <code>dryRun</code> du MCP est un aperçu de simulation en lecture seule, sans rapport avec le signal dry.</p>
+<p>L&#x27;exportation s&#x27;exécute sur un thread d&#x27;arrière-plan, donc l&#x27;interface reste réactive ; une fois terminée,
+le message d&#x27;état indique combien de stems ont été exportés, combien ont été ignorés, et le répertoire de sortie.
+Chaque stem est un WAV 32 bits flottant à la fréquence d&#x27;échantillonnage du projet, avec un préfixe numérique
+dans le nom de fichier ; un index <code>stems-manifest.json</code> est écrit dans le répertoire de sortie,
+consignant pour chaque fichier l&#x27;identité de la piste, le nom de fichier, le nombre d&#x27;octets et le hachage.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[Figure dans le PDF]</div><figcaption>Message d&#x27;état à la fin de l&#x27;exportation des stems, indiquant le nombre exporté, le nombre ignoré et le répertoire de sortie</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>Noms de fichiers : règles de nommage exactes</h3>
+<p>Les fichiers de stems se nomment <code>&lt;index&gt;.&lt;nom-de-piste&gt;.wav</code> — par exemple
+<code>0001.Drums.wav</code>. Les règles sont fixes, donc le même projet produit toujours
+les mêmes noms :</p>
+<ul><li><strong>Index</strong> : l&#x27;ordre des pistes non master du projet (<code>globalTrackOrder</code>),
+ à partir de 0001. L&#x27;index fait au moins 4 chiffres et s&#x27;élargit avec le nombre de
+ pistes (5 chiffres à partir de 10 000 pistes).</li><li><strong>Les trous sont normaux</strong> : les pistes filtrées par <code>trackIds</code> ou ignorées
+ ne renumérotent pas les autres, donc les numéros de fichiers peuvent ne pas se suivre
+ (<code>0001</code>, <code>0003</code>, …). Le reçu et le manifeste signalent les numéros
+ manquants sous <code>stemIndexGaps</code> ; un trou n&#x27;est pas un fichier manquant.</li><li><strong>Nettoyage</strong> : les noms de pistes conservent les lettres et chiffres Unicode ainsi
+ que <code>.</code>, <code>_</code> et <code>-</code> ; tout autre caractère devient <code>_</code> un
+ par un. Les <code>.</code> et <code>_</code> en début et fin de nom sont retirés, un résultat vide
+ retombe sur <code>track</code>, et le nom de fichier complet est plafonné à 255 octets
+ (coupé à une frontière de caractère).</li><li><strong>Le nom de fichier n&#x27;est pas un ID stable</strong> : une même piste ne garde son nom que
+ tant que sa position dans le projet ne change pas. Les scripts qui associent des stems à
+ des pistes doivent utiliser le <code>trackId</code> du manifeste, pas le nom de fichier.</li></ul>
+<h3>Répertoire de sortie : où atterrissent les fichiers</h3>
+<p>Tous les stems et le manifeste sont écrits à plat dans un seul répertoire de sortie, sans
+sous-répertoires. Le répertoire est créé au début de l&#x27;écriture s&#x27;il n&#x27;existe pas encore ;
+la planification et <code>dryRun</code> ne le créent jamais. Si le chemin existe déjà mais qu&#x27;il
+s&#x27;agit d&#x27;un fichier, l&#x27;exportation est rejetée bruyamment au lieu d&#x27;écrire dedans. Si un
+fichier cible existe déjà, tout le lot est rejeté — rien n&#x27;est renommé ni écrasé, et aucun
+lot partiel n&#x27;est laissé derrière. Sous Windows, le chemin de sortie complet est vérifié
+avant tout rendu par rapport à la limite classique <code>MAX_PATH</code> (259 unités UTF-16),
+donc un long répertoire de sortie échoue immédiatement au lieu d&#x27;échouer au <span class="math-inline">k</span>-ième fichier.</p>
+<h3>Ce que contient un stem : portée des effets</h3>
+<p>Il n&#x27;y a pas de commutateur dry/wet pour les stems : chaque stem est rendu en clonant le
+projet, en ne laissant audible que la piste cible, et en réutilisant le moteur de rendu
+master. Un stem contient donc la chaîne d&#x27;appareils propre à la piste (ses inserts sont
+dans le fichier), mais pas les inserts du bus master — un stem n&#x27;est ni le mixage
+masterisé ni un signal sec. Ne confondez pas cela avec <code>dryRun</code> : ce n&#x27;est qu&#x27;une
+exécution d&#x27;aperçu qui rend en mémoire et n&#x27;écrit pas un seul octet sur disque.</p>
+<p>Une exception est signalée par piste dans le reçu sous <code>stripWarning</code> : la règle
+de channel strip ne reconnaît que le premier appareil de chaque piste qui porte un nom de
+channel strip, donc les paramètres de channel strip des autres appareils de la même piste
+n&#x27;ont pas de chemin hors ligne et sont ignorés. L&#x27;avertissement nomme l&#x27;appareil concerné
+et ses paramètres ignorés ; fusionnez les paramètres dans le premier appareil de la piste,
+ou réordonnez les appareils, puis exportez à nouveau.</p>
+<h3>Répertoire de sortie de l&#x27;interface : sélecteur et repli fixe</h3>
+<p>Dans l&#x27;interface, Fichier <span class="math-inline">→</span> Exporter les stems… demande d&#x27;abord un dossier : un
+sélecteur de dossier s&#x27;ouvre dans le répertoire fixe par défaut ci-dessous, et vous pouvez
+choisir un autre dossier. Annuler le sélecteur annule l&#x27;exportation silencieusement — rien
+n&#x27;est écrit et aucune erreur n&#x27;est signalée. Les stems n&#x27;ont pas de boîte de dialogue
+d&#x27;options de format, de profondeur de bits ou de fréquence d&#x27;échantillonnage (contrairement
+à l&#x27;exportation WAV du mixage complet) ; les seuls paramètres vivent sur le chemin CLI/MCP
+(<code>--export-stems</code>, <code>--stems-track-ids</code>, <code>trackIds</code>, <code>dryRun</code>).</p>
+<p>Quand aucun sélecteur de dossier n&#x27;est disponible (versions headless et exécutions pilotées
+par MCP), l&#x27;exportation retombe sur un répertoire fixe :</p>
+<ul><li>Windows avec <code>USERPROFILE</code> défini :
+ <code>%USERPROFILE%\textbackslash Documents\textbackslash Yeban\textbackslash stems</code>.</li><li>Partout ailleurs, y compris macOS et Linux : le dossier <code>yeban-stems</code> du
+ répertoire temporaire du système. Les fichiers qui s&#x27;y trouvent peuvent être supprimés
+ par le nettoyage du système — déplacez à temps les stems que vous voulez garder.</li></ul>
+<h3>Vérifier le reçu, pas seulement « terminé »</h3>
+<p>Le reçu des stems est un ensemble de champs structurés (outcome/dir/stems/skipped/bytes/manifest et comptes de clips audio…) ; la ligne lisible dit « Export des stems terminé · N stems (M ignorés) → répertoire de sortie ». Le préfixe <code>exported-stems:</code> n&#x27;apparaît que dans le reçu de la ligne de commande, pas dans celui de l&#x27;interface. Au-delà du nombre de pistes ignorées, regardez aussi le compte des <strong>clips audio</strong> rendus ou
+ignorés : si tous les clips audio d&#x27;un stem ont été ignorés, le message devrait être rétrogradé en avertissement
+plutôt que de continuer à dire simplement « stems terminés ». Quand vous voyez « terminé », il est prudent de
+vérifier le compte des clips dans le reçu. Chaque ligne <code>stem:</code> du reçu porte aussi <code>path=</code>, <code>fileName=</code> et <code>bytes=</code> : on peut donc vérifier les fichiers sur disque sans ouvrir le manifest ; le manifest ajoute le <code>sha256</code> de chaque stem et le total <code>bytesTotal</code> — les deux preuves se complètent.</p>
+<p>Le reçu persistant de la GUI est <strong>une</strong> ligne structurée <code>module:action=export-stems:outcome=ok:...</code> portant <code>dir</code>, <code>stems</code>, <code>skipped</code>, <code>bytes</code>, <code>renders</code>, <code>manifest</code>, <code>audio_clips_rendered</code>/<code>audio_clips_skipped</code> et <code>stem_index_rule</code> (au besoin <code>skipped_master</code>, <code>stem_index_gaps</code>, <code>missing</code>). Elle ne nomme aucune piste : la liste par piste <code>skippedTracks</code> n&#x27;existe que dans les reçus MCP/CLI, la GUI ne donne que des comptes.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick route</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Render in background</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Verify via receipt</span></div><figcaption>Flux d&#x27;exportation : choisir la sortie <span class="math-inline">→</span> rendre <span class="math-inline">→</span> écrire <span class="math-inline">→</span> vérifier</figcaption></figure>
+<p>La CLI peut aussi exporter des stems : <code>yeban-app --open X.yeban --export-stems stems/</code> ;
+pas de fenêtre, pas de session MCP. Son reçu est la ligne <code>exported-stems:</code> plus une ligne <code>stem:</code> et une <code>stem-skipped:</code> par piste (CLI/MCP seulement ; la GUI utilise la ligne structurée <code>module:action=export-stems</code>...).</p>
+<h3>Pendant l&#x27;exportation : progression et annulation</h3>
+<p>Au démarrage d&#x27;un export de stems, une ligne apparaît d&#x27;abord : « Export des stems en cours… » ; à chaque stem terminé, elle se rafraîchit en « Export des stems terminés/total · nom de piste », pour voir en permanence combien sont faits et quelle piste vient de se terminer.</p>
+<p>Pendant un export de stems, le bouton d&#x27;export de la barre de transport devient STOP (« Annuler l&#x27;export des stems »). Un clic dessus annule : « Annulation de l&#x27;export des stems… (les stems terminés seront conservés) » apparaît. L&#x27;annulation ne prend effet qu&#x27;au point de contrôle suivant ; les stems déjà écrits en entier sont conservés, le manifest consigne <code>cancelled:true</code> et la liste des pistes manquantes <code>missingTracks</code>, et la ligne finale dit « Export des stems annulé · N terminés, M manquants · répertoire de sortie ». Si aucun export n&#x27;est en cours, appuyer sur stop indique : « L&#x27;export des stems est déjà terminé ; rien à annuler. »</p>
+<p>Relancer un export pendant qu&#x27;un autre est en cours est refusé haut et fort : « Un export de stems est déjà en cours. Attendez la fin ou annulez-le d&#x27;abord. »</p>
+<p>L&#x27;annulation n&#x27;existe que dans l&#x27;interface ; la ligne de commande et MCP prennent le chemin sans annulation, au comportement inchangé.</p>
+<h2>MIDI, Logic et ALS : échanger avec d&#x27;autres DAW</h2>
+<h3>MIDI : entrées et sorties SMF standard</h3>
+<p>« Fichier <span class="math-inline">→</span> Exporter un fichier MIDI… » écrit le projet courant dans un fichier MIDI standard (SMF 1) :
+la piste conductor écrit le tempo et la signature rythmique de référence au tick 0, puis les points de
+changement de <code>tempo_map</code> et de <code>time_signature_map</code> du projet aux ticks <span class="math-inline">&gt;</span> 0 ; chaque
+piste audible contenant réellement du contenu MIDI exportable (notes ou CC) donne une piste MTrk, les pistes inaudibles ne sont pas
+exportées mais conservent leur emplacement de canal ; les canaux explicites sont conservés note par note,
+seules les notes sans canal retombent sur l&#x27;emplacement de la piste, et les pistes de batterie sont forcées
+sur le canal 9 ; le PPQ est celui du projet (960). Les constructions autres que les notes ne sont pas
+garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur <code>.yeban</code>. Les glissés (slide) sont repliés dans la courbe de pitch bend (porteuse standard E0) ; lorsque la plus grande déviation d&#x27;une piste dépasse ±2 demi-tons, l&#x27;encodeur écrit la sensibilité de pitch bend RPN (CC 101/100/6/38) au tick 0 du canal et convertit toutes les déviations selon la nouvelle plage, plafonnée à 24 demi-tons. L&#x27;export écrit aussi l&#x27;armure (la tonalité du projet), le titre (le titre du projet, comme nom de la piste conductor) et le copyright (l&#x27;auteur du projet, en FF 02) ; les chaînes vides ne sont pas écrites.</p>
+<p>Cette entrée de l&#x27;interface n&#x27;a pas de boîte de sélection de fichier : le fichier est écrit selon la
+convention de chemin du module — pour un projet déjà enregistré, dans le répertoire du projet ; pour un
+projet non enregistré, dans <code>Yeban/</code> sous le répertoire Documents, sous le nom <code>ui-export.mid</code> ;
+on peut le remplacer par <code>YEBAN_UI_EXPORT_MIDI_PATH</code>. Pour spécifier un chemin quelconque,
+utilisez la ligne de commande <code>--export-midi &lt;chemin&gt;</code> ; sans <code>--open</code> en ligne de commande,
+c&#x27;est le projet de démonstration qui est exporté.</p>
+<p>Côté import, « Fichier <span class="math-inline">→</span> Importer un fichier MIDI… » ouvre d’abord un sélecteur de fichier natif
+(<code>.mid</code>/<code>.midi</code>) ; une annulation n’écrit rien. Le chemin de module (par défaut
+<code>ui-import.mid</code>, remplaçable par <code>YEBAN_UI_IMPORT_MIDI_PATH</code>) ne sert que de repli
+sans interface / de test (NoPicker). Le clip cible est d’abord le clip MIDI sélectionné, sinon le premier
+placement <strong>MIDI</strong> de la première piste non principale qui en possède un (les placements audio sont
+ignorés). Une piste cible sans aucun placement reçoit d’abord un clip MIDI vide et un placement à la
+mesure du contenu ; seul un projet sans aucune piste non principale (projet vraiment vide) reçoit une
+nouvelle piste MIDI, un clip et un routage. Si toutes les pistes non principales ont des placements mais
+aucun MIDI, l’import refuse bruyamment au lieu d’ajouter une piste en silence.
+<strong>Par défaut, le fichier est séparé par MTrk</strong> : à partir de la deuxième piste contenant des notes,
+chacune reçoit une nouvelle piste, un clip MIDI, un placement et un routage vers le master. Les canaux MIDI
+ne sont pas séparés : plusieurs canaux d’un même MTrk restent dans le même clip et la valeur du canal est
+conservée note par note. L’interface graphique et la ligne de commande utilisent ce réglage par défaut sans
+offrir d’interrupteur ; seul le MCP <code>yeban_import_midi</code> peut poser
+<code>splitTracks=false</code> pour fusionner toutes les notes dans le clip cible. L’import est une modification
+annulable, et l’interface affiche un résumé des pertes.
+Attention : importer un fichier avec des informations de tempo adopte le BPM et la
+<code>tempo_map</code> du fichier même dans un projet non vide : le tick 0 écrit <code>bpm</code>, les ticks <span class="math-inline">&gt;</span> 0
+écrivent des points de changement, et les anciens points absents du fichier sont supprimés. Les notes
+existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. La signature
+rythmique, elle, n’est adoptée que dans un projet vide. Pour spécifier directement le fichier source,
+utilisez <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>.</p>
+<h3>Exportations expérimentales vers Logic et ALS</h3>
+<p>Ces deux exportations n&#x27;existent qu&#x27;en ligne de commande, et toutes deux se trouvent derrière des
+fonctionnalités non activées par défaut ; dans une compilation par défaut, passer ces options est considéré
+comme une erreur d&#x27;usage (code de sortie 2), et le message d&#x27;erreur nomme la fonctionnalité à activer.
+Toutes deux écrivent le tableau des pertes de correspondance ligne par ligne sur stdout ; ne vous contentez
+pas de « export terminé ».</p>
+<ul><li><code>--export-logic &lt;répertoire&gt;</code> : écrit un bundle de projet Logic Pro (<code>.logicx</code> est un
+ répertoire). Si le chemin n&#x27;a pas le suffixe <code>.logicx</code>, il est ajouté automatiquement ; s&#x27;il
+ l&#x27;a déjà, il n&#x27;est pas doublé. Le produit a été vérifié manuellement sur 3 pistes dans Logic Pro 12.2,
+ mais ne l&#x27;extrapolez pas à n&#x27;importe quel projet, n&#x27;importe quelle version ou n&#x27;importe quel contenu
+ de plug-in.</li><li><code>--export-als &lt;chemin&gt;</code> : écrit un XML LiveSet compressé en Gzip (<code>.als</code>). Le produit
+ est « de style Ableton » ; le dépôt ne contient pas de <code>.als</code> de référence, donc on ne
+ prétend pas qu&#x27;il puisse être ouvert par Live 11/12.</li><li><code>--import-logic &lt;bundle&gt; --save-as &lt;sortie.yeban&gt;</code> : importe un projet Logic en
+ <code>.yeban</code>, en spécifiant explicitement la destination. Les régions sans événement de placement
+ sont placées par rotation provisional, et le tableau des pertes les énumère ; ne considérez pas ces
+ régions comme positionnées avec précision.</li></ul>
+<p>Pour utiliser ces fonctionnalités expérimentales, recompilez selon les instructions de compilation du dépôt.
+Les trois noms de fonctionnalités non activées par défaut sont :</p>
+<ul><li><code>experimental-logic-export</code></li><li><code>experimental-als-export</code></li><li><code>experimental-logic-import</code></li></ul>
+<p>Pour les échanges quotidiens, privilégiez MIDI et <code>.yeban</code> ; ne traitez pas les exportations
+expérimentales comme des formats stables.</p>
+<h2>Emballage et archivage des projets</h2>
+<p>Le fichier <code>.yeban</code> est lui-même le format de paquet : pistes, clips, notes, chaînes de périphériques
+et matériaux utilisés vivent tous dans un même conteneur, et la sauvegarde est une écriture atomique (voir
+chapitre 2). « Partager un projet » signifie donc envoyer ce seul fichier <code>.yeban</code> : les matériaux sont déjà intégrés au conteneur par hachage de contenu, donc l&#x27;ouvrir sur une autre machine ne le rendra pas silencieux. Si un actif référencé manque, l&#x27;enregistrement refuse d&#x27;écrire et liste les hachages manquants.</p>
+<p>« Diagnostic <span class="math-inline">→</span> Exporter le pack de diagnostic du projet » produit un pack de diagnostic, et non l&#x27;audio
+de la pièce ; joignez-le quand vous demandez à quelqu&#x27;un d&#x27;examiner un projet cassé.</p>
+<h2>Comparaison : WAV entier, Stems et archivage du projet</h2>
+<p>Une même pièce a trois sorties : une à écouter, un ensemble à modifier, une pour revenir sur place. Demandez
+d&#x27;abord ce que votre interlocuteur va faire ensuite, puis choisissez la sortie.</p>
+<table><caption>WAV entier, Stems et archivage du projet</caption><thead><tr><th><strong>Approche</strong></th><th><strong>Avantages</strong></th><th><strong>Coûts / limites</strong></th><th><strong>Préférence du métier et justification</strong></th><th><strong>Entrée dans Yeban</strong></th></tr></thead><tbody><tr><td>WAV entier</td><td>Un seul fichier à écouter et à envoyer ; la livraison et l&#x27;écoute les plus directes.</td><td>Pas de modification par piste ; le mastering ou le mixage doit repartir de zéro.</td><td>Courant pour la livraison finale et l&#x27;écoute ; fondement : le statut de livraison du mixdown WAV.</td><td>« Fichier → Exporter l&#x27;audio (WAV)… » ; vérifier le nombre de trames, le pic réel et l&#x27;emplacement de sortie.</td></tr><tr><td>Stems</td><td>Chaque piste capable de produire un signal dans son propre fichier (nœuds source + bus/groupe avec contenu (AuxReturn ignorés par défaut) ; bus principal, pistes vides et sans chemin ignorés) ; le mixage, le mastering et les collaborateurs peuvent modifier.</td><td>Beaucoup de fichiers, volume important ; il faut vérifier le manifest et le compte des ignorés.</td><td>Courant pour la passation mixage/mastering ; fondement : le flux de collaboration des stems.</td><td>« Fichier → Exporter les stems… » ; lire le reçu et stems-manifest.json.</td></tr><tr><td>Archivage du projet</td><td>Conserve le projet, le routage et l&#x27;état des appareils ; on peut revenir en arrière et vérifier.</td><td>Volume maximal, sensible à la version ; l&#x27;interlocuteur a besoin de la même version de Yeban.</td><td>Courant pour l&#x27;archivage et la passation de production ; fondement : la récupérabilité de l&#x27;archive de projet.</td><td>« Fichier → Enregistrer le projet / emballer » ; livrer avec les matériaux et les notes de version.</td></tr></tbody></table>
+<p><strong>Conclusion :</strong> pour l&#x27;écoute ou la diffusion, livrez un WAV ; pour le mixage ou le mastering,
+livrez des Stems ; pour les retouches ou l&#x27;archivage, livrez le projet. Ne livrez pas un seul WAV en demandant
+à votre interlocuteur de « modifier une piste ».</p>
+<h2>Comparaison : audio seul, projet + audio, plus manifest</h2>
+<p>« Livrer » ne consiste pas seulement à envoyer des fichiers ; il faut aussi décider si votre interlocuteur
+peut reproduire le résultat. L&#x27;audio seul est le plus léger, le projet plus l&#x27;audio est modifiable, et
+l&#x27;ajout d&#x27;un manifest permet l&#x27;audit.</p>
+<table><caption>Audio seul, projet + audio, plus manifest</caption><thead><tr><th><strong>Approche</strong></th><th><strong>Avantages</strong></th><th><strong>Coûts / limites</strong></th><th><strong>Préférence du métier et justification</strong></th><th><strong>Entrée dans Yeban</strong></th></tr></thead><tbody><tr><td>Audio rendu seul</td><td>Le plus petit, le plus universel ; n&#x27;importe quel appareil peut l&#x27;écouter.</td><td>Perte de l&#x27;éditabilité ; l&#x27;interlocuteur ne peut que déduire à partir du produit fini.</td><td>Courant pour la diffusion et l&#x27;écoute par le client ; fondement : l&#x27;universalité de la livraison audio rendue.</td><td>Exporter WAV/Stems ; joindre un reçu et un numéro de version.</td></tr><tr><td>Projet + audio</td><td>À écouter et à modifier ; convient à la passation de production et à l&#x27;archivage.</td><td>Volume important, dépendance à la version ; il faut préciser les chemins des matériaux et les plug-ins.</td><td>Courant pour les sociétés de production et les projets collaboratifs ; fondement : la pratique de passation session + audio.</td><td>Enregistrer le projet et exporter WAV/Stems ; emballer les matériaux et les notes.</td></tr><tr><td>Projet + audio + manifest</td><td>Auditable et reproductible ; convient à l&#x27;archivage à long terme et à la collaboration à plusieurs.</td><td>Coût de maintenance le plus élevé ; le manifest et les fichiers doivent être mis à jour ensemble.</td><td>Courant pour l&#x27;archivage professionnel et la livraison ; fondement : la valeur d&#x27;audit du manifest de livraison.</td><td>Livrer ensemble le projet, l&#x27;audio, stems-manifest.json et les notes de version.</td></tr></tbody></table>
+<p><strong>Conclusion :</strong> pour l&#x27;écoute par le client, livrez seulement l&#x27;audio ; pour la passation de
+production, livrez le projet plus l&#x27;audio ; pour l&#x27;archivage à long terme, ajoutez le manifest et les notes
+de version.</p>
+<h2>Comparaison : MIDI, Logic et ALS</h2>
+<p>Pour livrer d&#x27;une DAW à l&#x27;autre, décidez d&#x27;abord si vous livrez « des notes » ou « un projet ». MIDI est le
+plus universel mais perd l&#x27;audio et les appareils ; Logic et ALS conservent le projet mais enferment votre
+interlocuteur dans la DAW et la version correspondantes.</p>
+<table><caption>MIDI, Logic et ALS</caption><thead><tr><th><strong>Approche</strong></th><th><strong>Avantages</strong></th><th><strong>Coûts / limites</strong></th><th><strong>Préférence du métier et justification</strong></th><th><strong>Entrée dans Yeban</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>Universel, notes et rythmes modifiables ; presque toutes les DAW peuvent le recevoir.</td><td>Ne transporte ni audio, ni plug-ins, ni état des appareils ; phonemes, probability / ratchet et loop_config ne sont pas exportés.</td><td>Courant pour l&#x27;échange entre DAW et la collaboration d&#x27;arrangement ; fondement : le statut d&#x27;échange universel de MIDI.</td><td>« Fichier → Exporter MIDI » ; vérifier la correspondance des pistes et les rythmes.</td></tr><tr><td>Projet Logic</td><td>Conserve l&#x27;arrangement et l&#x27;état des plug-ins de Logic ; collaboration facile dans l&#x27;écosystème Apple.</td><td>Format propriétaire, fonctionnalité expérimentale ; l&#x27;interlocuteur a besoin de Logic, et les différences de version doivent être vérifiées.</td><td>Courant pour la passation entre utilisateurs de Logic ; fondement : l&#x27;habitude de collaboration sur les projets natifs de DAW.</td><td>Fonctionnalité expérimentale CLI –export-logic ; l&#x27;entrée GUI suit cette version et, si elle n&#x27;est pas compilée, l&#x27;application l&#x27;indique sans ambiguïté.</td></tr><tr><td>ALS</td><td>Conserve la session et les appareils d&#x27;Ableton Live ; collaboration facile en électronique.</td><td>Format propriétaire, fonctionnalité expérimentale ; forte dépendance à la version et aux plug-ins.</td><td>Courant pour les utilisateurs d&#x27;Ableton ; fondement : l&#x27;habitude de collaboration sur les projets natifs de Live.</td><td>Fonctionnalité expérimentale CLI –export-als ; l&#x27;entrée GUI suit cette version et, si elle n&#x27;est pas compilée, l&#x27;application l&#x27;indique sans ambiguïté.</td></tr></tbody></table>
+<p><strong>Conclusion :</strong> si vous n&#x27;avez besoin que des notes et des rythmes, livrez du MIDI ; si vous
+voulez conserver l&#x27;arrangement et les appareils, livrez du Logic ou de l&#x27;ALS. Les deux sont des
+fonctionnalités expérimentales : confirmez d&#x27;abord la DAW et la version de votre interlocuteur.</p>
+<h2>Cartographie des sujets d&#x27;aide</h2>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Exportation du mixage complet / options de la boîte de dialogue</td><td><code>export-wav-dialog</code></td></tr><tr><td>Lire le reçu WAV</td><td><code>export-wav-receipt</code></td></tr><tr><td>Quand utiliser les stems</td><td><code>export-stems-purpose</code></td></tr><tr><td>Vérifier le reçu, pas seulement « terminé »</td><td><code>export-stems-receipt</code></td></tr><tr><td>Emballage et archivage du projet</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI : entrées et sorties SMF standard</td><td><code>export-midi-import</code></td></tr><tr><td>Exportations expérimentales vers Logic et ALS</td><td><code>export-logic-als</code></td></tr></tbody></table>
+<p><strong>Ce que vous pourrez faire</strong> Choisissez la bonne méthode d&#x27;exportation selon l&#x27;usage, réglez les
+paramètres de la boîte de dialogue, vérifiez le produit avec le reçu (y compris le compte des clips), et
+sachez qu&#x27;un pack de diagnostic n&#x27;est pas la pièce.</p>
+<aside class="note"><p>Exportez d&#x27;abord un WAV du mixage complet avec le limiteur activé, et lisez dans le reçu le nombre de trames
+et le pic réel ; exportez ensuite les stems, vérifiez les noms de fichiers et les nombres d&#x27;octets par rapport
+à <code>stems-manifest.json</code>, et trouvez dans le reçu le compte des clips audio rendus ou ignorés ; enfin,
+exportez une fois les stems pour le même projet depuis la ligne de commande et comparez les échantillons audio
+des deux routes.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound, rubrique Techniques : lecture de fond sur la livraison, le mastering et la conversion de formats, pour compléter l&#x27;ordre des vérifications avant l&#x27;exportation.</li></ul>
+<nav class="manual-pager"><a href="ch07-mixer-overview.html">← Aperçu de la console de mixage</a><a href="ch09-shortcuts.html">Raccourcis et référence des commandes →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

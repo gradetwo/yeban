@@ -14,42 +14,106 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>ピアノロール</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。</p><cite>『礼記』「楽記」（『礼记·乐记』）</cite><p class="gloss">訳：「すべての音は人の心から生まれる。」ノートがロールに置かれる前に、表すべき想いがあります。技術と規則は、聴こえるものに仕えるためのものです。</p></blockquote>
 <p>ピアノロールは MIDI ノートを書く場所です。時間が横軸、音程が縦軸です。この章では、ロールの開き方、ノートの描画、ベロシティの編集とクオンタイズ、そしてノートドラッグの現在の限界を扱います。</p>
 <h2>ビューのオープンとナビゲーション</h2>
 <h3>ロールを開く</h3>
-<p>P を押すか、ピアノロール（下部コンソールの最初のタブ）へ切り替えます。F7 がそのタブの直达キーです。MIDI シンセトラック上のクリップを選択すると、ロールにそのクリップのノートが表示されます。</p>
+<p>P は下部コンソールが既に開いているときだけタブを切り替えます。閉じている場合、P はコンソールを開きません。F7 が下部コンソールを開いてからピアノロールへ切り替えます。MIDI シンセトラック上のクリップを選択すると、ロールにそのクリップのノートが表示されます。</p>
 <h3>2つの軸を読む</h3>
 <p>横軸は時間（ティック単位で、プロジェクトの拍子から小節／拍へ換算）です。縦軸は音程で、高いものから低いものへ音程レーンとして並び、左にキー表記（例：C4、Eb5）が目印として付きます。上部の表示は現在見えている音程範囲を示します。下部はベロシティレーンで、各ノートのベロシティが縦棒として現れます。</p>
 <figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="ピアノロールの全体像。時間ルーラー、キー表記付きの音程レーン、ベロシティレーンにラベルを付けた図" loading="lazy"><figcaption>ピアノロールの全体像。時間ルーラー、キー表記付きの音程レーン、ベロシティレーンにラベルを付けた図</figcaption></figure>
-<h3>ズームと枠取り</h3>
-<p>Cmd/Ctrl+Up/Down はトラックを縦にズームし、Cmd/Ctrl+=/– はタイムラインを横にズームします。ロールには「枠取り」の概念があり、現在のクリップ、現在のトラック、あるいは全内容を枠で囲めます。可視ウィンドウ外の音程は描画されません。見たい場合は枠取りを変更してください。</p>
+<h3>ズームとスクロール</h3>
+<p><strong>アレンジ領域</strong> ルーラー行の右端に五つのボタンがある：横方向の縮小／拡大、縦方向の
+縮小／拡大、そして「全体に合わせる」。横方向はタイムラインの密度、縦方向はトラックの高さを変え、
+「全体に合わせる」は一曲全体が入るように表示を広げる。ショートカットは横が <code>Cmd/Ctrl+=</code>
+と <code>Cmd/Ctrl+-</code>、縦が <code>Cmd/Ctrl+STASH0</code> と <code>Cmd/Ctrl+STASH1</code>、
+全体表示が <code>Shift+Z</code>。現在の画面にはドラッグできるズームスライダーが二本ある。横はタイムラインの詰まり具合、縦はトラックの高さを決める。両軸にドラッグできるスクロールバーがあり、横は下部、縦は右側にある。
+ホイールは縦スクロール、<code>Shift+ホイール</code> はタイムラインの横スクロール、
+<code>Alt+ホイール</code> は縦ズーム、<code>Shift+Alt+ホイール</code> は横ズームになる。</p>
+<p><strong>ピアノロール</strong> ロールのルーラー右端にも五つのボタンがある：横方向の縮小／拡大、
+縦方向の縮小／拡大、そして <code>1:1</code> のリセット。ここでの縦ズームは音高レーンの行の高さを
+変えるもので（<code>1.0</code>〜<code>2.0</code>、刻み <code>0.25</code>）、アレンジのトラック高は変えない。
+リセットは両軸を既定の表示に戻し、他のボタンと違いキーボードショートカットはない。ロールは
+C4 を基準に Eb5 まで届く十六半音の音高ウィンドウを表示し、このウィンドウは MIDI 全域を上下に
+移動でき、見える行数はパネルの高さに応じて変わるので十六行固定ではない。ロールには見える
+スクロールバーが無い：<code>Shift+ホイール</code> かトラックパッドの横操作で時間をスクロールし、
+通常のホイールで音高ウィンドウを動かし、空のレーンをドラッグすると横スクロールし、オクターブ
+ボタンは十二半音ずつウィンドウを移す。</p>
+<h3>再生ヘッドはエンジンの読み値に従う</h3>
+<p>再生ヘッドはロールのタイムルーラー下にある縦線です。その位置は UI が計算する
+アニメーションではなく、ホストがエンジンの読み値（ウィンドウプロパティ
+<code>playhead-ticks</code>）から書き込み、UI はそのティックを 1 ピクセルあたりの
+ティック数で割り、スクロール量を引いて画面上の x を求めるだけです。再生中は
+エンジンとともに進み、停止中はエンジンのいる位置に留まり、ポインターで動くこ
+とはありません。動かすにはルーラーをクリックするかタイムコードを設定します
+（スクリーンリーダーが値を書き込みます）。どちらもエンジンへの位置指定要求と
+して送られ、表示はエンジンの応答をそのまま映します。ロールのルーラーをクリッ
+クすると、拍子マップから求めた最も近い小節線に落ちます。拍子を切り替えた後も
+同じです。ノートと再生ヘッドは同じ整数除算と同じスクロール量を共有するため、
+位置が揃います。
+スクリーンリーダーが読むタイムコードと縦線の位置は同じエンジン読み値から来るので、数字と線が食い違うことはありません。</p>
 <h2>ノートの入力・選択・移動</h2>
 <h3>ノートを描く</h3>
-<p>ガイドツアーが明示するとおり、<strong>数字キー 2 が描画ツール</strong>です。ロールをクリックするとノートが置かれます。落下位置はクリックから決まり、横が時間、縦は y 座標から音程レーンへ解決されます。描いた後、ノートをドラッグして時刻や音程を変更し、右端をドラッグして長さを変えられます。</p>
+<p>ガイドツアーが明示するとおり、<strong>数字キー 2 が描画ツール</strong>です。ロールをクリックするとノートが置かれます。新しく描いたノートの長さは既定で 1 拍です。落下位置はクリックから決まり、横が時間、縦は y 座標から音程レーンへ解決されます。描いた後、選択ツール（1）でノートをドラッグして時刻や音程を変更し、鉛筆ツール（2）でドラッグして長さを変えられます。</p>
+<p><strong>5 つのツール（数字キー 1–5）</strong> ロールには 5 つのツールがあり、数字キー 1–5 で切り替えます：</p>
+<ul><li>1 選択：クリックでノートを選択し、ドラッグで移動します。空白をクリックすると選択を解除します。</li><li>2 鉛筆：クリックでノートを書き込みます。既存のノートをドラッグして長さを変えます。</li><li>3 ナイフ：クリックした位置でノートを 2 つに切ります。</li><li>4 ベロシティ：ノートのベロシティバーをクリックし、下のベロシティレーンで上下にドラッグしてベロシティを変えます。</li><li>5 消しゴム：ノートをクリックして削除します。複数のノートをなぞると一括で削除でき、1 回の確定で完了します。</li></ul>
 <h3>選択とドラッグ</h3>
-<p>ノートをクリックすると選択されます。現在のバージョンでは、ポインタのドラッグはポインタ下のノートにだけ働きます。複数を選択していても、1つをドラッグしても他はそのままです。したがって「グループドラッグ」と「グループの長さ変更」はまだ機能しません。ノートは1つずつ動かすか、機能が正式に提供されるまで待ってください。Yeban は未実装の操作を成功として見せかけません。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">クリップを選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">キー2で描画</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">音程／長さをドラッグ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">クオンタイズ／ヒューマナイズ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">試聴</span></div><figcaption>ロールの一般的な流れ：クリップ選択 <span class="math-inline">→</span> 描画 <span class="math-inline">→</span> 音程／長さの編集 <span class="math-inline">→</span> クオンタイズ <span class="math-inline">→</span> 試聴</figcaption></figure>
+<p>ノートをクリックすると選択されます。ドラッグが動かすのはポインター下の 1 つだけです。複数選択した状態で選択ツール（1）でそのうち 1 つをドラッグしても、動くのはそのノートだけで他はそのままです。鉛筆ツール（2）でドラッグしても、そのノートの長さだけが変わります。選択全体を動かすのはキーボードです。<code>←</code>/<code>→</code> で 1 グリッド、<code>Alt+←</code>/<code>Alt+→</code> で 1 ティック、<code>↑</code>/<code>↓</code> で半音、<code>Shift+↑</code>/<code>Shift+↓</code> で 1 オクターブ動きます。選択は共通の 1 つの変位で動き、端ではグループ全体がまとめてクランプされて相対的な形が保たれます。<code>Shift+←</code>/<code>Shift+→</code> は選択中の各ノートの長さを 1 グリッドずつ短く／長くし、各ノートは最小長で止まります。1 回のキー操作が 1 回の確定と 1 回の取り消しになります。</p>
+<p>選択ツール（1）で空白部分を押してドラッグすると、選択矩形（ラバーバンド）を引けます。離すと、矩形に触れたノートがすべて選択されます。Shift を押さずに引くと矩形が現在の選択を置き換え、Shift を押しながら引くと、矩形内のノートが既存の選択に追加されます。すでに選択されているノートはそのまま残ります。矩形は下のベロシティレーンまで伸ばせますが、現在表示されている音程ウィンドウ内のノートだけが対象となり、ウィンドウ外の音程は矩形に覆われていても選択されません。空白をドラッグせずにクリックすると、従来どおり選択が解除されます。</p>
+<p>選択されたノートは、テーマによって変わる選択色の 2px の枠で示されます。塗りは変わらず、ベロシティによる色分けのままです。Shift/Cmd+クリックで 1 つのノートを選択に追加したり外したりできます。Cmd/Ctrl+A は現在のピアノロール範囲のノートをすべて選択します。対象は現在表示されている音程ウィンドウ内のノートだけです。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">クリップを選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">キー2で描画</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">音程／長さをドラッグ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">クオンタイズ／ヒューマナイズ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">試聴</span></div><figcaption>ロールの一般的な流れ：クリップ選択 <span class="math-inline">→</span> 描画 <span class="math-inline">→</span> 音程／長さの編集 <span class="math-inline">→</span> クオンタイズ <span class="math-inline">→</span> 試聴（選択されたノートは選択色の 2px の枠で示されます。「選択とドラッグ」参照）</figcaption></figure>
+<h3>吸着とグリッド</h3>
+<p>ロール上部の 3 つのコントロールが編集の落ち着き先を決めます。グリッド値
+ボタン（現在値を表示し、例えば <code>1/16</code>、1/1 から 1/64 までの一覧を開き
+ます）、修飾ボタン（均等・付点・三連符）、そして「ピアノロール吸着」スイッチ
+（オン／オフ）です。計算は 960 PPQ で、既定の 4/4 では均等な 1/16 グリッドが
+240 ティック、付点はその 1.5 倍、三連符は 2/3 です。ロール下部のステータス行
+は「スナップ 1/16 <span class="math-inline">·</span> PPQ 960 <span class="math-inline">·</span> 音域」と表示し、吸着を切ると
+<code>OFF</code> になります。
+960 PPQ は座標系の精度であり、吸着の刻みは常に現在のグリッド値に従います。240 ティックは既定の 1/16 刻みの値にすぎず、固定の刻みではありません。</p>
+<p>吸着がオンのとき、鉛筆の落点、ノートのドラッグと長さ変更、ナイフの切点、
+複製、矢印キーのグリッド刻みの移動は、いずれも最も近いグリッド線に丸められ
+ます。ちょうど 2 本の線の中間にある場合は遅い方の線を取ります。ドラッグ中は
+ノートがグリッド線ごとに跳ぶプレビューで追従し、離したときに 1 回の確定とし
+て反映されます。移動が 1 グリッドを越えなければ、離しても何も変わりません。
+吸着を切ると丸めは行われず、鉛筆とドラッグはポインターのピクセルから換算した
+ティックをそのまま使い、矢印キーの「グリッド」刻みは 0 になります（動かすには
+Alt+←/→ のティック刻みを使ってください）。</p>
+<p>クオンタイズはこのスイッチを読みません。「編集 <span class="math-inline">→</span> ノートをクオンタイズ (Quantize)...」に固定値はなく、ダイアログで選ぶグリッドはロールの現在
+のグリッドと同じ読み値です。吸着が切れていてもノートはそのグリッドへ揃えられ
+ます。</p>
 <h2>ベロシティ、クオンタイズ、音階ツール</h2>
 <h3>ベロシティ</h3>
-<p>下部のベロシティレーンでは、各ノートの高さがそのベロシティを表す縦棒になっています。そこでノートのベロシティを直接編集でき、ドラッグ中に値がプレビューされます。</p>
+<p>下部のベロシティレーンでは、各ノートの高さがそのベロシティを表す縦棒になっています。複数のノートを選択した状態で1本のベロシティ棒をドラッグすると、選択中のすべてのノートのベロシティが一度に変更されます（1回の取り消し）。ドラッグ中は棒の高さがリアルタイムでプレビューされます。棒をダブルクリックすると既定のベロシティ 100 に戻ります。新しく描いたノートも既定値は 100 です。数値入力欄で正確な値を指定できます。ベロシティレーンでは、ポインターの位置が 0–127 の絶対ベロシティを直接決めます。レーンをはみ出してドラッグすると端点にクランプされます（上は 127、下は 0）。ドラッグ中は棒の高さのプレビューのみで、プロジェクトへの書き込みは離したときだけ行われます。数値入力欄とアクセシビリティ（a11y）入口でも 0–127 の正確な値を指定できます。</p>
 <h3>クオンタイズとヒューマナイズ</h3>
-<p>「編集 <span class="math-inline">→</span> ノートをクオンタイズ (1/16)...」は選択中のノートを 1/16 グリッドへスナップします。「編集 <span class="math-inline">→</span> ノートをヒューマナイズ...」は、時間の揺らぎ、ベロシティの揺らぎ、強さ、シードを設定するダイアログを開き、機械的な結果を自然に聞かせます。どちらも選択中のノートにだけ効きますが、選択中のノートがない場合はクリップ全体に効き、ダイアログに適用範囲が明示されます。</p>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="時間の揺らぎ、ベロシティの揺らぎ、強さの入力を表示するヒューマナイズダイアログ" loading="lazy"><figcaption>時間の揺らぎ、ベロシティの揺らぎ、強さの入力を表示するヒューマナイズダイアログ</figcaption></figure>
+<p>「編集 <span class="math-inline">→</span> ノートをクオンタイズ (Quantize)…」はクオンタイズのダイアログを開きます。ダイアログの「クオンタイズ」区で「グリッド音符値」を 1/1～1/64 から選び、「グリッド修飾」を「均等 / 付点 / 三連符」で切り替え、「スウィング（0–100%）」と「強度（0–100%）」を設定します。既定は 1/16・均等・スウィング 0・強度 100 で、強度 100 は完全にグリッドへ合わせ、0 は位置を変えません。クオンタイズは現在の選択だけに作用し、ノートを選択していない場合はクリップ全体に作用します。適用前にダイアログが「クリップ全体に適用」と明示します。</p>
+<p>「編集 <span class="math-inline">→</span> ノートをヒューマナイズ…」は、タイミングジッター量（tick）、ベロシティジッター量（±n）、ベースシードを設定するヒューマナイズのダイアログを開き、機械的な結果を自然に聞かせます。強度はクオンタイズ区だけのパラメータで、ヒューマナイズにはありません。どちらも現在の選択だけに作用し、選択がない場合はクリップ全体に作用します。</p>
+<p>ロール上部のグリッド音符値ボタンは現在の値を表示し、一覧から 1/1～1/64 を選べます。一覧の先頭に「ピアノロール吸着」のオン / オフがあり、隣の「グリッド修飾を切り替え」ボタンが「均等 / 付点 / 三連符」を循環します。吸着オフでは、描画・ドラッグ・分割・コピー・微移動がグリッドに揃わなくなり、クオンタイズはダイアログで選んだグリッドを引き続き使います。</p>
+<p><strong>スウィング</strong> クオンタイズダイアログにはスウィング入力（0–100%）もあります。0% はストレートで、100% では各ペアの2本目のラインが半グリッド分だけ後ろへずれ、中間値は比例してずれます。ノートは最も近いラインにスナップし（等距離なら後ろのライン）、すでにグリッド上のノートは変更されません。</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="クオンタイズとヒューマナイズのダイアログ：クオンタイズ区にはグリッド音符値、グリッド修飾、スウィング、強度があり、ヒューマナイズ区にはタイミングジッター、ベロシティジッター、ベースシードがある" loading="lazy"><figcaption>クオンタイズとヒューマナイズのダイアログ：クオンタイズ区にはグリッド音符値、グリッド修飾、スウィング、強度があり、ヒューマナイズ区にはタイミングジッター、ベロシティジッター、ベースシードがある</figcaption></figure>
 <h3>音階と和弦のツール</h3>
 <p>現在のバージョンは、音程の目印として音程レーンにキー表記を提供します。独立した音階／和弦生成ツールが存在するかは使用するビルド次第です。存在しない項目を想定しないでください。「編集 <span class="math-inline">→</span> ドラムマシン生成 (Drums)...」は実際に存在し、スタイル、複雑さ、シードからドラムクリップを生成できます。</p>
+<h3>ドラム生成：クイックスタートとトラブルシューティング</h3>
+<p>「編集 <span class="math-inline">→</span> ドラム生成 (Drums)...」でドラムダイアログが開きます。パネルの目標トラック表示が落ち先を示します：GUI と TUI は常に新しいドラムトラックを作成し、そこに既定のドラムキットを装着します（プロジェクト BPM は保持）；現在の MIDI／メロディトラックを再利用することはありません。MCP で明示的に <code>trackId</code> を指定した場合のみ既存トラックに落ちるため、ドラムクリップがオーディオトラックやマスターバスに押し込められることはありません。</p>
+<p>五つの入力と一つのスイッチ：スタイル（一つ選択）、複雑さ（0–100）、強度（0–100）、スイング（500–700‰）、小節数（1–16）、基本シード（既定はプロジェクトのシード）、そして最終小節のフィル。スタイルを選ぶとそのスタイルの固定スイング値がスイング欄に入ります。同じシードと同じパラメータなら二度目もバイト単位で同一のクリップが生成されます。</p>
+<p>生成は取り消し可能な編集としてコミットされます。目標トラックに既に音源（サンプラーまたはデバイスチェーン）があっても、あなたのキットは置き換えられません；同系統のエフェクトやオートメーションレーンも上書きされず、ユーザー設定が優先されます。</p>
+<p><strong>ドラム生成のトラブルシューティング</strong> 範囲外の値でもダイアログは閉じず、エラー行が該当欄を名指しします。取り消しセッションがなければ「取り消しセッションがなく生成できません」と報告します。生成後に音が出ない場合は、第 11 章の無音チェックリストに従ってください：トラックがミュートになっていないか、音源が本当にロードされているか、サンプルライブラリが完全か、マスターバスが下限まで下げられていないか。別のノリでやり直すには、シードやパラメータを変えて再度生成すればよく、クリップを手で消す必要はありません。</p>
 <h2>ステップ編集と和弦サポート</h2>
 <p>ここでの「ステップ編集」とは、固定のステップずつノートを書くことです。描画ツールで各対象セルにノートを置き、クオンタイズでタイミングを整えます。ワンクリックのメロディ生成ではありません。</p>
 <p>和弦については、同じ時刻に複数の音程を重ねて描き、耳で確認する方法が利用できます。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。</p>
+<h2>ドラムマシン quick start</h2>
+<p>生成されたドラムパターンは<code>ファイル STASH0 ドラムステップグリッド (Pattern)...</code>で16ステップグリッド編集できます。1行=ドラムレーン（GMキー）、1ページ=1小節<span class="math-inline">×</span>16ステップ。パターン長（1..=16）は再生ウィンドウだけを変え、ノートは削除しません（短縮→延長で復元）。詳細は楽器編「ドラムマシン」のステップシーケンシング節を参照してください。</p>
+<p>「編集 <span class="math-inline">→</span> ドラムマシン生成 (Drums)...」でダイアログが開きます。スタイルを選び、複雑さ/強度/スウィング/小節数/シードを設定して、編集可能な MIDI ドラムパターンを生成します。GUI/TUI は常に新しいドラムトラックを作成し、そこに既定のドラムキットを載せます（プロジェクト BPM を保持）。現在の MIDI トラックやメロディトラックを再利用することはありません。MCP が明示的に <code>trackId</code> を渡した場合のみ既存トラックに落ちます。ダイアログ左列には 26 種類のファクトリースタイル、その下にフレーズ役割ボタンがあります。生成は取り消し可能な編集であり、既存の音源やエフェクトを上書きしません。詳細は楽器編第 6 章を参照。</p>
 <h2>ヘルプトピックの対応</h2>
-<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ロールを開く／2つの軸</td><td><code>roll-open-view</code></td></tr><tr><td>ズームと枠取り</td><td><code>roll-zoom-framing</code></td></tr><tr><td>ノートの描画と選択</td><td><code>roll-note-entry</code></td></tr><tr><td>選択とドラッグ（単一ノートの制限）</td><td><code>roll-note-drag</code></td></tr><tr><td>ベロシティレーン</td><td><code>roll-velocity-lane</code></td></tr><tr><td>クオンタイズとヒューマナイズ</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>音階ツール／ステップ編集</td><td><code>roll-scale-step</code></td></tr></tbody></table>
-<p><strong>この章でできるようになること</strong> メロディを描き、ベロシティを編集し、1/16 へクオンタイズし、ドラッグが現在1つのノートにだけ効くことを説明できます。</p>
-<p><strong>実践課題</strong> MIDI トラックのクリップでロールを開き、数字キー 2 で1小節の C メジャースケールを描きます。ベロシティレーンで最初のノートを強くし、「ノートをクオンタイズ」で 1/16 に整え、Space で試聴します。最後に1つのノートをドラッグし、他が動かないことを確認します。</p>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ロールを開く／2つの軸</td><td><code>roll-open-view</code></td></tr><tr><td>ズームとスクロール</td><td><code>roll-zoom-framing</code></td></tr><tr><td>ノートの描画と選択</td><td><code>roll-note-entry</code></td></tr><tr><td>選択とドラッグ（1 ノートのドラッグ／キーボードでグループ）</td><td><code>roll-note-drag</code></td></tr><tr><td>ベロシティレーン</td><td><code>roll-velocity-lane</code></td></tr><tr><td>クオンタイズとヒューマナイズ</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>音階ツール／ステップ編集</td><td><code>roll-scale-step</code></td></tr></tbody></table>
+<p><strong>この章でできるようになること</strong> メロディを描き、ベロシティを編集し、現在のグリッド（既定 1/16）でクオンタイズし、ドラッグはポインター下の 1 つだけを動かし、選択全体の移動（と長さの変更）はキーボードで行うことを説明でき、選択矩形（Shift で追加）で複数のノートを一度に選択できます。</p>
+<p><strong>実践課題</strong> MIDI トラックのクリップでロールを開き、数字キー 2 で1小節の C メジャースケールを描きます。ベロシティレーンで最初のノートを強くし、「ノートをクオンタイズ」を開いて既定の 1/16 グリッドのまま適用し、Space で試聴します。最後に選択したノートのうち1つをドラッグし、グループ全体が一緒に動き、1回の取り消しで元に戻ることを確認します。さらに選択ツール（1）でノートのまとまりの上に矩形を引いて一度に選択し、Shift を押しながらもう1つの矩形を引いて、同じ選択範囲にノートを追加します。</p>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← トラックとクリップ</a><a href="ch05-recording-audio.html">録音とオーディオ編集 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ja";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ja";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Proyectos</h1>
 <blockquote class="classquote"><p>九层之台，起于累土。</p><cite>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</cite><p class="gloss">Traducción: “Una terraza de nueve pisos empieza con una cesta de tierra.” Un proyecto empieza como un contenedor vacío con su primera pista: fija primero el marco y luego añade contenido.</p></blockquote>
 <p>Este capítulo cubre todo el ciclo de vida del proyecto: cómo crear, abrir, guardar y
@@ -22,17 +23,19 @@ reutilizar un proyecto, además del modelo distintivo de Yeban en el que «desha
 versionar». Al terminar deberías poder guardar tu trabajo con confianza, encontrarlo
 de nuevo y volver a cualquier estado pasado.</p>
 <h2>Crear, abrir y guardar</h2>
-<h3>Cinco entradas en el menú Archivo</h3>
-<p>El menú Archivo tiene cinco elementos relacionados con el proyecto:</p>
-<ul><li><strong>Nuevo proyecto vacío</strong>: un proyecto con solo el bus maestro.</li><li><strong>Nuevo desde plantilla...</strong>: abre el selector de plantillas para empezar desde una plantilla de fábrica o de usuario.</li><li><strong>Abrir / Restaurar proyecto...</strong>: elige un archivo <code>.yeban</code> en el diálogo de archivos.</li><li><strong>Guardar proyecto (Cmd/Ctrl+S)</strong>: escribe el proyecto actual de nuevo en su archivo.</li><li><strong>Guardar como (Cmd/Ctrl+Mayús+S)</strong>: guarda con otro nombre o en otra ubicación.</li></ul>
+<h3>Siete entradas en el menú Archivo</h3>
+<p>El menú Archivo tiene siete elementos relacionados con el proyecto:</p>
+<ul><li><strong>Nuevo proyecto vacío</strong>: un proyecto con solo el bus maestro.</li><li><strong>Nuevo desde plantilla...</strong>: abre el selector de plantillas para empezar desde una plantilla de fábrica o de usuario.</li><li><strong>Abrir / Restaurar proyecto...</strong>: elige un archivo <code>.yeban</code> en el diálogo de archivos.</li><li><strong>Guardar proyecto (Cmd/Ctrl+S)</strong>: escribe el proyecto actual de nuevo en su archivo.</li><li><strong>Guardar como (Cmd/Ctrl+Mayús+S)</strong>: guarda con otro nombre o en otra ubicación.</li><li><strong>Guardar como plantilla...</strong>: guarda el proyecto actual como plantilla de usuario.</li><li><strong>Renombrar proyecto...</strong>: cambia el nombre del proyecto actual.</li></ul>
 <p>También puedes abrir directamente desde la línea de comandos: <code>yeban-app --open &lt;path&gt;</code>.</p>
 <figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="El menú Archivo desplegado, con Nuevo proyecto vacío, Nuevo desde plantilla, Abrir/Restaurar, Guardar y Guardar como etiquetados" loading="lazy"><figcaption>El menú Archivo desplegado, con Nuevo proyecto vacío, Nuevo desde plantilla, Abrir/Restaurar, Guardar y Guardar como etiquetados</figcaption></figure>
+<h3>Renombrar el proyecto</h3>
+<p>«Renombrar proyecto...» en el menú Archivo abre el diálogo de cambio de nombre con el título actual del proyecto ya rellenado. Edítelo y pulse Intro para confirmar o Esc para cancelar; un título vacío muestra un error y el diálogo permanece abierto, conservando el título anterior. La confirmación solo cambia el título del proyecto en los metadatos, no el nombre del archivo en el disco; el cambio se puede deshacer (Cmd/Ctrl+Z) y se escribe en el archivo del proyecto en el próximo guardado. El autor, la licencia y la descripción del proyecto no tienen actualmente ninguna entrada de edición en la interfaz gráfica.</p>
 <h3>El selector de proyectos al arrancar</h3>
 <p>Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en <strong>Proyectos recientes</strong>,
 <strong>Proyectos de demostración</strong>, <strong>Plantillas de fábrica</strong>,
 <strong>Plantillas de usuario</strong>, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración te permite mirar sin tocar tu trabajo;
+pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40–269 MB); una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»" loading="lazy"><figcaption>El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»</figcaption></figure>
 <h3>Guardar es atómico</h3>
@@ -41,6 +44,20 @@ sustituye al destino solo cuando está completo. Un corte de corriente a mitad d
 escritura no puede dejar un proyecto a medio escribir — obtienes o bien la versión
 nueva o bien la anterior.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">New / from template</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Edit project</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Save (atomic)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Recent / reopen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Return via Time Machine</span></div><figcaption>Ciclo de vida del proyecto: nuevo/desde plantilla <span class="math-inline">→</span> editar <span class="math-inline">→</span> guardar <span class="math-inline">→</span> reabrir; puedes volver a una versión anterior en cualquier momento</figcaption></figure>
+<p>La celda de guardado de la barra de estado refleja el estado en disco. Con una ruta de destino muestra «Abierto: &lt;ruta&gt;»; aquí <code>save-succeeded=true</code> solo indica que la celda no está en estado de fallo, no que el contenido se haya escrito. Sin ruta de destino muestra «Sin guardar (el proyecto aún no se ha guardado en disco)» con <code>save-succeeded=false</code>, y la celda se dibuja en rojo. Al abrir un borrador recuperado tras un fallo, el contenido recuperado toma el head actual como punto de guardado, por lo que no se confunde con cambios sin guardar solo porque vino del disco. Tras ediciones con cambios sin guardar, la misma celda muestra en rojo «Cambios sin guardar (aún no escritos)»; deshacer/rehacer hasta el punto de guardado la devuelve a «Guardado: &lt;ruta&gt;». El rojo solo significa «aún no escrito», no es un error.</p>
+<h3>Versión del formato y compatibilidad</h3>
+<p>Cada archivo de proyecto registra tres números de versión: <code>schema_version</code>
+(la versión del formato del documento, actualmente 1), <code>min_reader_version</code>
+(el lector más antiguo autorizado a abrirlo) y <code>writer_version</code> (la
+compilación que lo escribió). Un proyecto escrito con un formato más nuevo, o que
+exige un lector más nuevo, se rechaza con un aviso para actualizar Yeban; el
+programa nunca reescribe ese archivo con una versión anterior. Una versión de
+formato 0 o un número antiguo falsificado también se rechazan. Un archivo del
+formato actual pero escrito por otra compilación se abre con normalidad, sin
+migración de campos, y la interfaz muestra un aviso de compatibilidad de proyecto
+antiguo. Si al abrir se produjo un relleno o una migración automática, el aviso
+indica cuántos elementos y si el archivo ya fue reescrito; el archivo en sí no
+cambia hasta el siguiente guardado. Descargue las actualizaciones desde la página oficial de versiones: <code>https://github.com/gradetwo/yeban/releases</code>; el aviso de actualización lleva la misma dirección. La apertura funciona en dos capas: la capa de contenedor comprueba primero la estructura ZIP y las entradas — la sonda de cabecera de versión (que solo lee la cabecera de versión y no decodifica assets) es la entrada de precomprobación que usa la lista de plantillas y rechaza de antemano los archivos demasiado nuevos o demasiado viejos; una vez leído y deserializado el archivo por completo, la capa de documento vuelve a comprobar las mismas tres reglas de versión con <code>check_readable</code> y después <code>validate</code> vuelve a comprobar los invariantes del modelo. Ambas capas comparten las mismas constantes de versión; un rechazo de la capa de contenedor informa un veredicto de contenedor, un rechazo de la capa de documento informa un error de versión, y un archivo demasiado nuevo recibe el aviso de actualización con la dirección de descarga en ambos casos.</p>
 <h2>Archivos de proyecto y el banco de recursos</h2>
 <p>Un proyecto usa la extensión <code>.yeban</code> y es el único formato de proyecto. Un
 contenedor guarda pistas, clips, notas, cadenas de dispositivos y los materiales que
@@ -57,53 +74,111 @@ capítulo 8).</p>
 <p>Archivo <span class="math-inline">→</span> Nuevo desde plantilla... abre el selector de plantillas, que lista dos
 tipos: <strong>plantillas de fábrica</strong> (incluidas con la aplicación) y
 <strong>plantillas de usuario</strong> (las que guardaste). Al seleccionar una se crea un
-proyecto nuevo a partir de ese esqueleto. Cuando la lista es larga, el selector
-informa del número de filas ocultas en lugar de descartar entradas en silencio.</p>
+proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
+luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
+mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
+se desplaza en lugar de descartar entradas.</p>
 <h3>Guardar como plantilla</h3>
-<p>Archivo <span class="math-inline">→</span> Guardar como plantilla... abre un diálogo: introduce un nombre y
-confirma para escribir en el directorio de plantillas de usuario. Si ya existe una
-plantilla con ese nombre, la aplicación no la sobrescribe directamente — se detiene
-y pide confirmación; cancelar no escribe nada. El directorio de plantillas de usuario
-se crea en el primer uso; si no está disponible, el diálogo muestra el error en lugar
-de fallar en silencio.</p>
-<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="El diálogo Guardar como plantilla mostrando el campo de nombre, la línea de sugerencia y el estado de confirmación por mismo nombre" loading="lazy"><figcaption>El diálogo Guardar como plantilla mostrando el campo de nombre, la línea de sugerencia y el estado de confirmación por mismo nombre</figcaption></figure>
+<p>Archivo <span class="math-inline">→</span> Guardar como plantilla... abre un diálogo con tres campos a rellenar:
+Estilo (categoría de primer nivel), Subestilo (categoría de segundo nivel) y Nombre
+de la plantilla. Los tres juntos forman la ruta de la plantilla en el directorio de
+plantillas de usuario, así que dos plantillas solo entran en conflicto cuando
+coinciden los tres. Si ya existe una plantilla con la misma ruta en tres partes, el
+primer clic no escribe nada: el diálogo permanece abierto y el botón cambia a
+«Sobrescribir plantilla existente»; un segundo clic reemplaza la plantilla antigua
+de forma atómica. Cambiar cualquiera de los tres campos cancela el estado de
+sobrescritura de inmediato (eso ya es otra ruta). El directorio de plantillas de
+usuario se crea en el primer uso; si no está disponible, el diálogo muestra el error
+en lugar de fallar en silencio. Una plantilla guardada es un punto de partida limpio:
+conserva solo los recursos a los que el proyecto actual hace referencia y descarta el
+historial de deshacer (y las propuestas sin fusionar), de modo que un proyecto creado
+a partir de ella empieza con la pila de deshacer vacía.</p>
+<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre" loading="lazy"><figcaption>El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre</figcaption></figure>
 <h2>Proyectos recientes y recuperación</h2>
 <p>Cada apertura correcta registra la ruta en Proyectos recientes. La encuentras en la
-pestaña «Proyectos recientes» del selector de arranque y la abres con un clic; la
-lista también ofrece una entrada para eliminar registros que ya no necesitas. Los
+pestaña «Proyectos recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
+lista no ofrece ninguna entrada para eliminar registros individuales. Los
 proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
 ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.</p>
+<p>Detalles del autoguardado: los borradores se escriben cada 60 segundos por defecto; el intervalo puede cambiarse con la variable de entorno <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code> (alias <code>YEBAN_AUTOSAVE_INTERVAL</code>), rango válido de 5 a 3600 segundos, los valores fuera de rango se limitan al extremo más cercano y los valores no analizables vuelven a 60 segundos. Al reabrir un proyecto, la aplicación examina el directorio del proyecto y clasifica lo que encuentra: los borradores corruptos se ponen en cuarentena con otro nombre (<code>&lt;name&gt;.yeban.autosave.corrupt</code>, numerados en caso de conflicto); los borradores obsoletos (el proyecto real se actualizó desde entonces) se eliminan; los archivos temporales sobrantes de este proyecto solo se eliminan tras una triple comprobación (prefijo del nombre de archivo de este proyecto, forma de identificador plausible y fecha de modificación de al menos 60 segundos); los archivos temporales que no se pueden confirmar y los archivos de otros proyectos solo se informan, nunca se eliminan y nunca se convierten en candidatos a recuperación; un borrador idéntico byte a byte al proyecto guardado se omite y nunca se lista; un archivo adjunto <code>.recover</code> heredado y legible también se lista como candidato, mientras que uno ilegible solo se informa, nunca se elimina; uno caducado se elimina en el acto, y solo se conserva e informa si la eliminación falla. El aviso de recuperación también se abre cuando solo hay notificaciones y ningún borrador recuperable. En el panel, cada borrador tiene su propio botón «Restaurar borrador»; aceptarlo lo abre como una nueva sesión, deja intacto el proyecto original y elimina el borrador consumido al momento; «Descartar borrador y poner en cuarentena» es un único botón que pone en cuarentena todos los candidatos listados a la vez (no los elimina), y un candidato cuya cuarentena falla se queda en su lugar y sigue bloqueando el autoguardado. El borrador vive en el mismo directorio que el proyecto oficial, con el mismo nombre y la extensión cambiada a <code>.yeban.autosave</code>; para volver a un estado anterior, use Time Machine. Solo hay un borrador por proyecto (<code>&lt;name&gt;.yeban.autosave</code>); cada escritura cada 60 segundos sobrescribe el mismo archivo; no hay copia de seguridad rotativa de varias versiones.
+Antes de cada escritura del autoguardado, el temporizador pasa cinco puertas de omisión en orden; si se cumple cualquiera, se omite el paso y no se escribe ningún borrador, y el motivo se registra en el recibo del autoguardado y en la barra de estado — no es un fallo silencioso: (1) puerta de huella (<code>autosave::draft_needs_write</code>) — no se escribe nada cuando la huella del proyecto no ha cambiado o no se puede calcular; (2) protección de grabación — no se escribe ningún borrador mientras se graba; (3) omisión sin destino — sin ubicación actual del proyecto (proyecto sin nombre o sesión restaurada desde un borrador) no se escribe nada, y el temporizador nunca retrocede a la ruta de inicio; (4) puerta de generación tras guardar (<code>autosave::note_saved</code>) — cada guardado correcto incrementa la generación y elimina el borrador, y cuando el temporizador ve el cambio de generación solo vuelve a leer la base en lugar de escribir de nuevo el contenido recién guardado como borrador; (5) puerta de recuperación pendiente (<code>autosave::save_draft_unless_recovery_pending</code>) — cuando el panel de recuperación tiene un candidato sin atender, todo el paso cede y los bytes del candidato quedan intactos.</p>
 <p>Abrir / Restaurar proyecto... también sirve para recuperar: después de seleccionar
 un archivo contenedor, la aplicación restaura la escena a partir del DAG de
 historial y del banco de recursos registrados en él.</p>
 <h2>Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás</h2>
 <p>En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
 básicos para el proyecto vacío; se escriben en el proyecto nuevo:</p>
-<ul><li><strong>Tempo (BPM)</strong>: rango aceptado de 20–999; una entrada fuera de rango o no válida se repliega al dominio legal.</li><li><strong>Armadura</strong>: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de <span class="math-inline">-7</span> a <span class="math-inline">+7</span>.</li><li><strong>Indicación de compás</strong>: numerador de 1–32; denominador solo 1, 2, 4, 8, 16 o 32.</li><li><strong>Frecuencia de muestreo</strong>: la frecuencia de muestreo de audio del proyecto (Hz).</li></ul>
+<ul><li><strong>Tempo (BPM)</strong>: rango aceptado de 20–999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.</li><li><strong>Armadura</strong>: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de <span class="math-inline">-7</span> a <span class="math-inline">+7</span>.</li><li><strong>Indicación de compás</strong>: numerador de 1–32; denominador solo 1, 2, 4, 8, 16 o 32.</li><li><strong>Frecuencia de muestreo</strong>: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.</li></ul>
 <p>Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
 indicación de compás, y la rejilla de código de tiempo, de la indicación de compás
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
-del motivo literalmente (p. ej. «indicación de compás no válida, no se puede
-calcular la longitud del clip») en lugar de sustituir un valor por defecto en
+del motivo literalmente (p. ej. «拍号非法，无法计算片段长度», texto de la interfaz en chino) en lugar de sustituir un valor por defecto en
 silencio.</p>
+<p>El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.01); durante la cuenta atrás de grabación muestra «预备» (preparado); esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.</p>
+<p>Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: `setTimeSignature` (indicación de compás de nivel superior) y `setTimeSignaturePoint` (un punto del mapa de indicación de compás).</p>
+<h3>Cambios de compás y límite del panorama general</h3>
+<p>Un proyecto usa la indicación de compás superior en el tick 0; los puntos de
+<code>time_signature_map</code> en tick <span class="math-inline">&gt;0</span> cambian el compás desde ese tick. Las líneas
+de compás y el código de tiempo leen <code>BarGrid</code> por tramos: tras un cambio de 4/4
+a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
+punto. El indicador superior y la etiqueta de compás del piano roll siguen mostrando solo
+el valor superior; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar — la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP <code>setTimeSignature</code> (indicación superior) y <code>setTimeSignaturePoint</code> (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
+El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
+mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
+compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
+registrada, no un fallo.</p>
+<p>Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos — «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.</p>
+<p>De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso — el numerador está limitado a 1–32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 —, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.</p>
+<h3>Mapa de tempo y límite en tiempo real</h3>
+<p>El valor Tempo de la pestaña Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
+también guarda un mapa de tempo (<code>tempo_map</code>): el tick 0 usa el BPM base y un
+punto en tick <span class="math-inline">&gt;0</span> cambia el tempo desde ese tick. La interfaz actual no tiene editor
+de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
+<code>setTempoPoint</code> o adoptarse en una importación MIDI. La exportación fuera de
+línea y el renderizado master MCP usan el mapa para convertir tick a fotograma. El
+transporte en tiempo real sigue a BPM base constante; al abrir un proyecto con un mapa
+de tempo no vacío aparece el aviso «La reproducción en tiempo real sigue usando BPM constante (el reloj de transporte aún no consume tempo_map); los cambios de tempo solo se aplican a la exportación sin conexión.»</p>
+<p>La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale <code>auto</code> (<code>project.sample_rate()</code>); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP <code>yeban_render_master</code> usa un <code>sampleRate</code> explícito por la misma vía.</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo" loading="lazy"><figcaption>La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo</figcaption></figure>
+<h2>Temas y apariencia</h2>
+<p>Los colores y la textura de la interfaz se cambian desde el menú Ajustes; la elección se aplica de inmediato, sin reiniciar:</p>
+<ul><li><strong>Ajustes → Tema</strong>: ocho paletas de ejecución; el tema actual aparece marcado en el menú, el cambio es inmediato y se guarda en el archivo de ajustes, así que se mantiene en el próximo inicio.</li><li><strong>Ajustes → Textura</strong>: Plano / Físico, dos niveles que solo cambian el relieve de los controles, no los colores; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.</li></ul>
+<p>Los ocho temas (nombre del menú → valor de lanzamiento): Predeterminado (<code>default</code>), Marca (<code>brand</code>), Amarre de tinta (<code>inkmoor</code>), Humo solitario (<code>plume</code>), Material (<code>material</code>), Fluent (<code>fluent</code>), Cupertino (<code>cupertino</code>), Nativo (<code>native</code>). El tema predeterminado es la paleta <code>yeban</code>; <code>--theme yeban</code> es un alias del mismo tema.</p>
+<p>Al iniciar, el tema se decide en este orden: primero el argumento de lanzamiento <code>--theme</code>, luego el tema elegido por última vez en el menú y por último el tema predeterminado. Tenga en cuenta que <code>--theme</code> solo sustituye el tema para este inicio y no se guarda; para conservar una elección, selecciónela en el menú. El valor inicial de la textura viene igualmente del argumento de lanzamiento <code>--texture</code> (<code>flat</code> / <code>physical</code>).</p>
+<p>Lo que no existe, no lo busque: no hay interruptor oscuro / claro de un clic — una paleta clara solo está registrada, no se puede pasar a ella en ejecución — y no hay ajuste de tamaño de fuente. Tenga en cuenta además que <code>--theme</code> elige una paleta de ejecución, una capa distinta del estilo Slint elegido en compilación (fijado al construir con <code>SLINT_STYLE</code>); uno no sustituye al otro.</p>
 <h2>Deshacer es versionar: la Time Machine</h2>
 <p>Yeban no tiene una función separada de «historial de versiones»: cada edición es un
 commit, y deshacer/rehacer solo se mueve por esa cadena de commits.</p>
-<ul><li><strong>Deshacer</strong>: Cmd/Ctrl+Z; <strong>Rehacer</strong>: Cmd/Ctrl+Mayús+Z.</li><li><strong>Time Machine (árbol de deshacer)</strong>: Editar <span class="math-inline">→</span> Time Machine (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.</li></ul>
-<p>La Time Machine dibuja toda la cadena de commits como un grafo: haz clic en
-cualquier nodo de versión para devolver el proyecto a ese estado. Si hay demasiadas
+<ul><li><strong>Deshacer</strong>: Cmd/Ctrl+Z; <strong>Rehacer</strong>: Cmd/Ctrl+Mayús+Z (en Windows/Linux, Ctrl+Y también rehace).</li><li><strong>Máquina del tiempo de versiones (árbol de deshacer)</strong>: Editar <span class="math-inline">→</span> Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.</li></ul>
+<p>Cuando no hay nada que deshacer ni nada que rehacer, los botones <strong>Deshacer</strong> y <strong>Rehacer</strong> de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (<code>skin-text-dim</code>); la acción predeterminada de accesibilidad también queda bloqueada, así que el lector de pantalla no la dispara mientras el botón está desactivado. El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores. Las etiquetas de lector de pantalla son “Deshacer (Cmd/Ctrl+Z)” y “Rehacer (Cmd/Ctrl+Mayús+Z / Ctrl+Y)”.</p>
+<p>La Time Machine dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
+cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas
 versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
-de fingir que se muestran todas. El DAG de historial se guarda con el proyecto, así
-que sigue ahí la próxima vez que lo abras.</p>
+de fingir que se muestran todas. La vista de ramas no está conectada (<code>commitModel: none</code>): aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo <strong>1024 commits</strong> (<code>DEFAULT_MAX_COMMITS</code>) y poda los más antiguos en cada escritura; por tanto, las versiones antiguas no se conservan para siempre.</p>
+<p>Cada 256 commits se registra además una referencia de instantánea de marcador (<code>SNAPSHOT_INTERVAL</code>): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre.</p>
+<p>Seguir editando después de deshacer deriva una <strong>rama anónima</strong> desde la versión a la que
+volviste (llamada <code>anon-&lt;ULID de commit&gt;</code>): la cabeza de rama anterior se queda donde
+está como una isla de solo lectura, y las operaciones deshechas se conservan para siempre en
+lugar de tirarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
+historial.</p>
+<p>Una misma operación no se puede deshacer dos veces: deshacer recorre la cadena de primeros
+padres de la cabeza de rama actual, donde cada operación aparece una sola vez; al llegar a la
+raíz, volver a pulsar deshacer informa con honestidad de que ya no queda historial que
+deshacer.</p>
+<p>Las versiones de las ramas anónimas no se dibujan en la máquina del tiempo, así que tampoco
+se pueden pulsar — para seguir desde una de ellas hay que cambiar primero a la rama que la
+contiene. Solo los nodos dibujados son versiones a las que se puede volver con un clic.</p>
+<p>Si editas después de deshacer, la edición abre una rama nueva: las versiones que habías deshecho en la rama anterior ya no son alcanzables — ni con rehacer ni haciendo clic en la Time Machine; el panel solo dibuja la cadena de primeros padres de la rama activa.</p>
+<p>La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, el cursor vuelve a la cabeza de la rama activa: un estado deshecho pero aún no rehecho antes de cerrar no se puede rehacer tras reabrir. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor — los commits antiguos siguen siendo rehacibles —, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. El límite de 10.000 pasos por acción de deshacer o rehacer solo afecta al parámetro <code>steps</code> de <code>yeban_undo</code>/<code>yeban_redo</code> por MCP; la GUI no puede alcanzarlo (los saltos de nodo son de 6 pasos como máximo, el teclado avanza de uno en uno).</p>
+<p>Cuando no hay nada que deshacer o rehacer, los botones <strong>Deshacer</strong> y <strong>Rehacer</strong> de la barra de transporte se atenúan y no se pueden pulsar.</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado" loading="lazy"><figcaption>El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado</figcaption></figure>
 <h2>Mapa de temas de ayuda</h2>
-<table><caption>Secciones de este capítulo <span class="math-inline">→</span> anclas de ayuda en la aplicación</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Cinco entradas en el menú Archivo</td><td><code>project-file-menu</code></td></tr><tr><td>Selector de proyectos al arrancar</td><td><code>project-startup-chooser</code></td></tr><tr><td>Guardar es atómico</td><td><code>project-atomic-save</code></td></tr><tr><td>Archivos de proyecto y banco de recursos</td><td><code>project-container-assets</code></td></tr><tr><td>Nuevo desde plantilla</td><td><code>project-template-new</code></td></tr><tr><td>Guardar como plantilla</td><td><code>project-template-save</code></td></tr><tr><td>Proyectos recientes y recuperación</td><td><code>project-recent-recovery</code></td></tr><tr><td>Ajustes del proyecto</td><td><code>project-settings</code></td></tr><tr><td>Deshacer es versionar: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<table><caption>Secciones de este capítulo <span class="math-inline">→</span> anclas de ayuda en la aplicación</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Siete entradas en el menú Archivo</td><td><code>project-file-menu</code></td></tr><tr><td>Selector de proyectos al arrancar</td><td><code>project-startup-chooser</code></td></tr><tr><td>Guardar es atómico</td><td><code>project-atomic-save</code></td></tr><tr><td>Archivos de proyecto y banco de recursos</td><td><code>project-container-assets</code></td></tr><tr><td>Nuevo desde plantilla</td><td><code>project-template-new</code></td></tr><tr><td>Guardar como plantilla</td><td><code>project-template-save</code></td></tr><tr><td>Proyectos recientes y recuperación</td><td><code>project-recent-recovery</code></td></tr><tr><td>Ajustes del proyecto</td><td><code>project-settings</code></td></tr><tr><td>Deshacer es versionar: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
 <p><strong>Qué sabrás hacer</strong> Crear, abrir, guardar y reutilizar un proyecto, volver a cualquier versión histórica con la Time Machine y explicar qué guarda un contenedor <code>.yeban</code>.</p>
 <p><strong>Ejercicio práctico</strong> Crea un proyecto desde una plantilla, fija el tempo en 96 BPM y la indicación de compás en 3/4; guárdalo y luego guárdalo como plantilla; haz varias ediciones, deshaz con Cmd/Ctrl+Z y salta a la versión más antigua con la Time Machine; por último sal, vuelve a abrirlo desde Proyectos recientes en el selector de arranque y comprueba que los ajustes sobrevivieron.</p>
 <nav class="manual-pager"><a href="ch01-quickstart.html">← Primeros pasos</a><a href="ch03-tracks-clips.html">Pistas y clips →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="es";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="es";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

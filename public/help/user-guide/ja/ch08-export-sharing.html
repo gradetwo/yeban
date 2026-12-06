@@ -14,55 +14,170 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>書き出しと共有</h1>
 <blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>『老子』道徳経 第81章（《道德经·第八十一章》）</cite><p class="gloss">訳：「人のために尽くせば己はいよいよ豊かになり、人に与えれば己はいよいよ多くを得る。」書き出しと共有は作品を他者の手へと渡す。分かち合うほど、得るものも多くなる。</p></blockquote>
 <p>楽曲が完成したら、Yeban の外へと送り出す必要がある。別の環境でのミキシングやマスタリングのため、
 あるいは単に再生可能なファイルとして残すためである。本章では各書き出しルートが何を出力し、その結果を
 どのように検証するかを解説する——「完了」という表示だけでは、正しく書き出されたとは限らないからである。</p>
-<h2>WAV 書き出し</h2>
+<h2>オーディオ書き出し（WAV / MP3 / OGG）</h2>
 <h3>フルミックスを書き出す</h3>
 <p>「ファイル <span class="math-inline">→</span> オーディオを書き出し (WAV)…」（File <span class="math-inline">→</span> Export Audio (WAV)...）は、楽曲全体を1つの
 WAV ファイルにミックスダウンする。ダイアログでは以下の項目を設定できる。</p>
-<ul><li><strong>出力パス</strong>：Ctrl+O で参照・選択できる。</li><li><strong>サンプルレート</strong>：任意の値を指定可能。既定ではプロジェクトの設定に従う（<code>auto</code> と表示）。</li><li><strong>ビット深度</strong>：既定では 24 ビット。</li><li><strong>長さ（書き出し長さ）</strong>：秒単位で指定。</li><li><strong>マスターリミッター</strong>：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。</li></ul>
+<ul><li><strong>出力パス</strong>：Cmd/Ctrl+O で参照・選択できる。</li><li><strong>サンプルレート</strong>：指定不可。常にプロジェクトの設定に従う（<code>auto</code> と表示）。</li><li><strong>ビット深度</strong>：<code>16</code> / <code>24</code> / <code>32f</code>。自動位深モードではプロジェクト設定（<code>project.audio_config.bit_depth</code>）に従い、アクティブなプロジェクトがない場合のみ <code>24</code> を維持する。</li><li><strong>長さ（書き出し長さ）</strong>：秒単位で指定。</li><li><strong>書き出し範囲</strong>：全曲・ループ区間・選択クリップから選択（既定は全曲）。</li><li><strong>形式（WAV / BW64）</strong>：可逆出力のコンテナ形式を WAV と BW64 から明示的に選択する。</li><li><strong>ADM データディレクトリ</strong>：BW64 書き出し時に <code>axml</code>/<code>bxml</code>/<code>sxml</code>/<code>chna</code> を含むディレクトリを指定する（WAV 選択時は空にする）。</li><li><strong>マスターリミッター</strong>：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。</li></ul>
+<p>出力ファイルの拡張子がコンテナを決めます。WAV に加えて <code>.mp3</code>（MPEG-1/2 Layer III、CBR 192 kbps）と <code>.ogg</code>（Ogg Vorbis、quality 4.0）に対応します。ダイアログに形式選択はありません。参照ボタンでは <code>.wav</code> しか選べないため、パス欄に拡張子を手入力してください。ビット深度と TPDF ディザ、および 88.2/96/192 kHz のサンプリングレート選択は WAV 専用です。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の <code>yeban_render_master</code> は <code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code> の 5 形式に対応します。</p>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示" loading="lazy"><figcaption>「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示</figcaption></figure>
+<h3>形式・ビット深度・ディザ</h3>
+<ul><li><strong>形式／コンテナ</strong>: 出力パスが <code>.mp3</code> / <code>.ogg</code> で終わる場合は
+ サフィックスで対応する非可逆コーデックを選びます。可逆出力ではダイアログで
+ <strong>WAV / BW64</strong> を明示的に選択し、ADM データディレクトリとの整合性が必須です：
+ <strong>BW64</strong> を選んだ場合は ADM データディレクトリ（<code>axml</code>/<code>bxml</code>/<code>sxml</code>/<code>chna</code>）
+ の指定が必須であり、<strong>WAV</strong> を選んだ場合は ADM データディレクトリを空にする必要があります。
+ 不整合な組み合わせは 1 バイトも書かずに明確に拒否されます。</li><li><strong>ビット深度</strong>: <code>16</code> / <code>24</code> / <code>32f</code>。自動位深では
+ プロジェクトのビット深度（<code>project.audio_config.bit_depth</code>）に従い、
+ プロジェクト未読込時のみ <code>24</code> になります。裸の <code>32</code> は拒否されます。
+ ここでは 32 ビットは浮動小数点コンテナだけなので、<code>32f</code> が曖昧でない表記です。</li><li><strong>ディザ</strong>: 16/24 ビット整数出力には常に TPDF ディザが付き、
+ オフスイッチはありません。<code>32f</code> はそのまま通します。</li><li><strong>ADM</strong>: BW64 専用です。出力サフィックスが <code>.mp3</code> / <code>.ogg</code>
+ の場合、または形式が WAV のまま ADM ディレクトリが指定されている場合は、
+ 1 バイトも書く前に明確に拒否します。</li></ul>
+<p>ビット深度は文字列として厳密に比較されるため、<code>32F</code> や <code>f32</code> も拒否され、コマンドラインでも同じ誤りは同じ理由で失敗する。サンプルレート・ビット深度・長さのいずれかが使えない場合、書き出しはメッセージを出して失敗し、<strong>ファイルは書かれない</strong>。途中まで書かれたファイルも、黙って別のビット深度に変えることもない。</p>
+<p>MP3 / OGG は非可逆です：MP3 は 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 /
+44.1 / 48 kHz の九種のみを受け付け、88.2 / 96 / 192 kHz のプロジェクトは
+無音のリサンプリングをせずエラーになります。OGG は 192 kHz まで受け付けます。
+非可逆出力にはビット深度・ディザ・BWF・ADM の意味はなく、レシートのビット
+深度はエンコーダ入力の精度であってマスターではありません。</p>
+<p>そのようなプロジェクトでは <code>wav</code>（任意のプロジェクトレート）か <code>ogg</code>（Vorbis は 1 Hz〜192 kHz）を選ぶ。</p>
 <h3>書き出しレシートを読み解く</h3>
 <p>書き出しレシート（受領証）には実測値が記載される。フレーム数、真のピーク（True Peak）、リミッターの作動量、
 そして出力先パスである。これらの数値は入力欄の値を転記したものではなく、実際のレンダリングから計測されたものである。
-リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。</p>
+リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。
+注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の <code>exported-wav:</code> 行にはない。</p>
+<h2>書き出しプリセットとバッチ書き出し</h2>
+<p>書き出しプリセットはコマンドラインにしかありません。グラフィック界面には書き出しプリセットの管理画面も、「ラウドネス + マスタリング」を再利用できる保存先もありません。界面の「ファイル <span class="math-inline">→</span> プリセットライブラリ…」は音色とエフェクトのプリセットを扱うもので、書き出し用ではありません。</p>
+<h3>ラウドネス目標・トゥルーピーク上限・マスタリングクリッパー</h3>
+<p><code>--export-wav</code> にこの三つのスイッチを付けることが書き出しプリセットです（MCP の <code>yeban_render_master</code> と同じ定義）。</p>
+<ul><li><code>--loudness-target &lt;lufs&gt;</code>：ラウドネス正規化の目標、<span class="math-inline">-70</span> から <span class="math-inline">0</span>。レンダリング後にゲインを掛けて目標に合わせ、<span class="math-inline">0,5</span> LU を超えて外れたらファイルを書かずに明確に失敗します。指定しなければ正規化しません。</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>：トゥルーピーク上限、<span class="math-inline">≤ 0</span> が必須。上限が勝つ場合はゲインを下げます（目標未達は想定内で、そのまま報告します）。上限だけを与えた場合は上限だけを掛け、ラウドネスは上げません。</li><li><code>--mastering-clipper &lt;spec&gt;</code>：マスタリングクリッパー段。カンマ区切りの <code>driveDb</code>（0–24）、<code>ceilingDb</code>（<span class="math-inline">-6</span>–0）、<code>kneeDb</code>（0–6）、<code>mix</code>（0–1）、<code>oversample</code>（1/2/4/8）。省略したキーは既定値（drive 6、ceiling <span class="math-inline">-1</span>、knee 3、mix 1、x4）。<code>mix</code> が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、レポートの <code>reachableIntegratedLufs</code> がそのパラメータでの到達上限を示します。このスイッチは <code>--loudness-target</code> と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。</li></ul>
+<h3>バッチ書き出し：一度の呼び出しで複数の出力</h3>
+<p>バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば <code>--export-wav</code> と <code>--export-midi</code> を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。同じ出力先の衝突は引数検査の段階で拒否されるので、後ろの出力が前の出力を上書きすることはありません。<code>--export-wav</code> が別の出力と同じ出力先を指す場合や、<code>--export-midi</code> が <code>--save-as</code> と同じパスを指す場合は用法エラーです。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。</p>
+<p>バッチの各出力はそれぞれ自分の出力先に書き、どれも「ついで」に書かれるものではありません。レポート行は実際に書いたものを出力ごとに示し、書かなかったものは明示的に報告され、黙って飛ばされることはありません。</p>
+<h3>書き出し中：経過秒数とキャンセル</h3>
+<p>WAV 書き出しの開始時には「WAV を書き出し中… · 出力先パス」という一行が表示される。レンダリング中はタイマーが 2 秒ごとに「WAV を書き出し中…（経過 N 秒）· 出力先パス」へと更新するので、書き出しが進んでいることが分かる。なお、書き出し中はパーセント表示の進捗も出る（処理済みフレーム ÷ 総フレーム、0–100</p>
+<p>WAV 書き出し中に Esc を押したりダイアログを閉じたりしても、ウィンドウは直接閉じない——まず確認層が現れ、「エクスポートをキャンセルして閉じる」と「バックグラウンドで続行して設定を閉じる」の 2 つの選択肢が示される。「エクスポートをキャンセルして閉じる」を選ぶと「正在取消 WAV 导出…」（「WAV 書き出しをキャンセル中…」）が表示される。キャンセルはフラグを立てるだけで、ワーカーは次のチェックポイントで停止し、一時ファイルは削除され、完成した WAV は残らない。書き出しがすでに終了している場合のメッセージは「WAV 导出已经结束，没有可取消的任务」（「WAV 書き出しはすでに終了しています。キャンセルするものはありません」）である。注意：この 2 つのキャンセル表示は、現在インターフェースの言語にかかわらず中国語で表示される。</p>
+<p>WAV 書き出し中に再度書き出しをクリックすると、はっきりと拒否される：「WAV の書き出しが進行中です。完了してからもう一度実行してください。」まず今回の書き出しが完了するのを待つこと。</p>
 <h2>ステム書き出し</h2>
 <h3>ステムを使う場面</h3>
 <p>「ファイル <span class="math-inline">→</span> ステムを書き出し…」（File <span class="math-inline">→</span> Export Stems...）は、別のプログラムでのミキシングや
-マスタリングのために、各ソースノード・トラックを個別の WAV ファイルへとレンダリングする。マスターバスからは
-ファイルは生成されないが、スキップ一覧に名前が記載される——これはトラックの欠落ではない。</p>
+マスタリングのために、信号を出せる各トラック（ソースノード・トラックに加え、内容がありマスターバスに到達するバス／グループ・トラック（AuxReturn バスは既定では書き出されず、スキップ一覧にのみ載ります。includeBuses: true で書き出します））を個別の WAV ファイルへとレンダリングする。<strong>入力を持ち
+マスターバスへ到達できるバス／グループ・トラックには、バス・ステムも書き出される</strong>：内容はそのトラックが
+マスターバス上で実際に寄与している信号（入力の合計がそのトラック自身の経路を通ったもの）であり、
+加工前の入力そのものではない。マスターバス、空のトラック、ソース以外のノードはファイルを生成しないが、
+スキップ一覧（<code>skippedTracks</code>）に一件ずつ名前が記載される——これはトラックの欠落ではない。</p>
+<p>各ステムは、そのソース・トラックがマスターバスへ実際に寄与する内容（トラックのエフェクトチェーンを含む）をレンダリングする。本バージョンにドライ／ウェット切替はなく、MCP の <code>dryRun</code> は読み取り専用のシミュレーション・プレビューであり、ドライ信号とは無関係である。</p>
 <p>書き出しはバックグラウンドスレッドで実行されるため、インターフェースの応答性は維持される。完了すると、
 ステータスメッセージに書き出されたステム数、スキップされた数、および出力先が報告される。各ステムは
 プロジェクトのサンプルレートによる 32-bit Float WAV であり、ファイル名には連番のプレフィックスが付く。
 また出力ディレクトリの <code>stems-manifest.json</code> インデックスには、各ファイルのトラック ID、名前、
 バイト数、およびハッシュが記録される。</p>
 <figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[PDF版の図]</div><figcaption>ステム書き出し完了メッセージ：書き出し数、スキップ数、出力ディレクトリを表示</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>ファイル名：正確な命名規則</h3>
+<p>ステムファイルの名前は <code>&lt;番号&gt;.&lt;トラック名&gt;.wav</code> という形式です。例：
+<code>0001.Drums.wav</code>。規則は固定されているため、同じプロジェクトからは常に
+同じファイル名が生成されます。</p>
+<ul><li><strong>番号</strong>：プロジェクト内の非マスタートラックの順序（<code>globalTrackOrder</code>）で、
+ 0001 から始まります。番号は最低 4 桁で、トラック数に応じて桁数が広がります
+ （10,000 トラック以上では 5 桁）。</li><li><strong>欠番は正常です</strong>：<code>trackIds</code> で絞り込まれたトラックやスキップされた
+ トラックがあっても、残りの番号は振り直されません。そのためファイル番号が
+ 飛び飛びになることがあります（<code>0001</code>、<code>0003</code>、……）。レシートと
+ manifest には、欠けている番号が <code>stemIndexGaps</code> として報告されます。
+ 欠番はファイルの欠落ではありません。</li><li><strong>洗浄</strong>：トラック名は Unicode の文字・数字と <code>.</code>、<code>_</code>、
+ <code>-</code> だけを残し、それ以外の文字は 1 文字ずつ <code>_</code> に置き換えられます。
+ 先頭と末尾の <code>.</code> と <code>_</code> は取り除かれ、結果が空の場合は
+ <code>track</code> にフォールバックし、ファイル名全体は 255 バイトが上限です
+ （文字境界で切り詰められます）。</li><li><strong>ファイル名は安定した ID ではありません</strong>：同じトラックでも、プロジェクト内
+ での位置が変わらなければ同じ名前が維持されます。ステムとトラックを対応づける
+ スクリプトは、ファイル名ではなく manifest の <code>trackId</code> を使ってください。</li></ul>
+<h3>出力ディレクトリ：ファイルの落とし場所</h3>
+<p>すべてのステムと manifest は、サブディレクトリを作らず 1 つの出力ディレクトリに
+平らに書き出されます。ディレクトリが存在しない場合は書き込み開始時に作成されます。
+計画フェーズや <code>dryRun</code> では作成されません。パスが存在するのにディレクトリで
+ない場合は、書き込みを試みるのではなく、はっきりと拒否されます。書き込み先の
+ファイルが 1 つでも既に存在する場合は、バッチ全体が拒否されます。リネームや上書きは
+行われず、部分的なバッチが残ることもありません。Windows では、完全な出力パスが
+レンダリング開始前に従来の <code>MAX_PATH</code> 上限（259 UTF-16 単位）に対して
+事前チェックされるため、出力ディレクトリが長すぎる場合は <span class="math-inline">k</span> 番目のファイルで
+失敗するのではなく、即座に失敗します。</p>
+<h3>ステムの中身：エフェクトの範囲</h3>
+<p>ステムにドライ／ウェット切り替えはありません。各ステムは、プロジェクトをクローンし、
+対象トラックだけを可聴にして、マスターレンダラーを再利用してレンダリングされます。
+つまりステムには、そのトラック自身のデバイスチェーンが含まれます（トラック内の
+インサートエフェクトはファイルに入ります）が、マスターバスのインサートは含まれません。
+ステムはマスタリング済みのミックスでもドライ信号でもありません。これを
+<code>dryRun</code> と混同しないでください。<code>dryRun</code> は単なるプレビュー実行で、
+メモリ内でレンダリングし、ディスクには 1 バイトも書き込みません。</p>
+<p>例外は、レシートにトラックごとに <code>stripWarning</code> として報告されます。
+チャンネルストリップ規則が認識するのは、各トラックでチャンネルストリップ名を
+持つ最初のデバイスだけです。そのため、同じトラック上の他のデバイスのチャンネル
+ストリップパラメーターにはオフラインの実行経路がなく、無視されます。警告には、
+影響を受けるデバイスと無視されたパラメーターが明記されます。パラメーターをその
+トラックの最初のデバイスに統合するか、デバイスの順序を変更してから、再度
+書き出してください。</p>
+<h3>GUI の出力ディレクトリ：選択ダイアログと固定のフォールバック</h3>
+<p>GUI では、「ファイル <span class="math-inline">→</span> ステムを書き出し…」を選ぶと、まずフォルダーを尋ねられます。
+フォルダー選択ダイアログが下記の固定の既定ディレクトリで開き、別のフォルダーを
+選ぶこともできます。ダイアログをキャンセルすると、書き出しは静かに中止されます。
+何も書き込まれず、エラーも報告されません。ステムには、フルミックス WAV 書き出しの
+ようなフォーマット／ビット深度／サンプルレートのオプションダイアログはありません。
+パラメーターは CLI／MCP パスにだけ存在します（<code>--export-stems</code>、
+<code>--stems-track-ids</code>、<code>trackIds</code>、<code>dryRun</code>）。</p>
+<p>フォルダー選択ダイアログが利用できない場合（ヘッドレスビルドや MCP 駆動の実行）、
+書き出しは固定ディレクトリにフォールバックします。</p>
+<ul><li><code>USERPROFILE</code> が設定された Windows：
+ <code>%USERPROFILE%\textbackslash Documents\textbackslash Yeban\textbackslash stems</code>。</li><li>それ以外の場合（macOS や Linux を含む）：システムの一時ディレクトリ内の
+ <code>yeban-stems</code> フォルダー。システムのクリーンアップで削除されることが
+ あるため、残しておきたいステムは早めに移動してください。</li></ul>
 <h3>「完了」だけでなくレシートを確認する</h3>
-<p>ステムのレシートは <code>exported-stems:</code> というサマリー行で始まり、その後に各ステムと各スキップトラックが
-1行ずつ続く。トラック単位の「スキップ」数だけでなく、<strong>オーディオクリップ</strong>単位のレンダリング数／スキップ数にも
+<p>ステムのレシートは構造化フィールドの集合（outcome/dir/stems/skipped/bytes/manifest とオーディオクリップ数……）であり、人間向けの行は「ステム書き出し完了 · N 件（スキップ M 件） → 出力ディレクトリ」と読める。<code>exported-stems:</code> という接頭辞はコマンドラインのレシートにのみ現れ、GUI のレシートには使われない。トラック単位の「スキップ」数だけでなく、<strong>オーディオクリップ</strong>単位のレンダリング数／スキップ数にも
 注目してほしい。あるステム内のオーディオクリップがすべてスキップされた場合、メッセージは単なる「ステム完了」ではなく
-警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">ルート選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">オプション設定</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">背景でレンダー</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">書込 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">レシートで検証</span></div><figcaption>書き出しフロー：ルート選択 <span class="math-inline">→</span> オプション設定 <span class="math-inline">→</span> レンダリング <span class="math-inline">→</span> 書き込み <span class="math-inline">→</span> レシートによる検証</figcaption></figure>
+警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。レシートの各 <code>stem:</code> 行には <code>path=</code>・<code>fileName=</code>・<code>bytes=</code> も含まれており、manifest を開かなくても書き出されたファイルを直接照合できる。manifest にはさらに各ステムの <code>sha256</code> と合計 <code>bytesTotal</code> が含まれ、両方の証拠が互いに補完し合う。</p>
+<p>GUI の常駐レシートは<strong>1 行</strong>の構造化行 <code>module:action=export-stems:outcome=ok:...</code> で、<code>dir</code>、<code>stems</code>、<code>skipped</code>、<code>bytes</code>、<code>renders</code>、<code>manifest</code>、<code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>、<code>stem_index_rule</code>（必要に応じ <code>skipped_master</code>、<code>stem_index_gaps</code>、<code>missing</code>）を持つ。トラックを個別に列挙しない。<code>skippedTracks</code> のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">ルート選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">背景でレンダー</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">書込 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">レシートで検証</span></div><figcaption>書き出しフロー：ルート選択 <span class="math-inline">→</span> レンダリング <span class="math-inline">→</span> 書き込み <span class="math-inline">→</span> レシートによる検証</figcaption></figure>
 <p>CLI からも同様にステムを書き出せる。<code>yeban-app --open X.yeban --export-stems stems/</code> を実行すれば、
-ウィンドウを開かず MCP セッションも張らずに、GUI と同じレシート規約で出力される。</p>
+ウィンドウも MCP セッションも不要。CLI のレシートは <code>exported-stems:</code> 行と、トラックごとの <code>stem:</code>／<code>stem-skipped:</code> 行（CLI/MCP のみ。GUI は構造化された <code>module:action=export-stems</code>... 行）。</p>
+<h3>書き出し中：進捗とキャンセル</h3>
+<p>ステム書き出しの開始時にはまず「ステムを書き出し中…」という一行が表示され、ステムが 1 つ完了するごとに「ステム書き出し中 完了/総数 · トラック名」へと更新されるので、いくつ完了したか、どのトラックがちょうど完了したかが常に見える。</p>
+<p>ステム書き出し中は、トランスポートバーの書き出しボタンがその場で STOP（「ステム書き出しをキャンセル」）に変わる。クリックするとキャンセルされる。「ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）」が表示される。キャンセルは次のチェックポイントで有効になり、すでに完全に書き込まれたステムは保持され、manifest には <code>cancelled:true</code> と未完了トラック一覧 <code>missingTracks</code> が記録され、最終行は「ステム書き出しをキャンセルしました · 完了 N 件、未完了 M 件 · 出力ディレクトリ」と読める。書き出しが実行中でない場合に停止を押すと、「ステム書き出しはすでに終了しています。キャンセルする処理はありません。」と表示される。</p>
+<p>書き出し中に再度書き出しを開始すると、はっきりと拒否される：「ステム書き出しは実行中です。完了を待つか、先にキャンセルしてください。」</p>
+<p>キャンセルは GUI でのみ利用可能で、コマンドラインと MCP はキャンセルなしの経路を通り、動作は変わらない。</p>
+<h2>MIDI、Logic、ALS：他の DAW との交換</h2>
+<h3>MIDI：標準 SMF の書き出し</h3>
+<p>「ファイル <span class="math-inline">→</span> MIDI ファイルを書き出す...」は、現在のプロジェクトを標準 MIDI ファイル（SMF 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの <code>tempo_map</code> と <code>time_signature_map</code> の tick <span class="math-inline">&gt;</span> 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックは ch9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は <code>.yeban</code> コンテナを使い続けてください。スライドはピッチベンド曲線に折り込まれます（標準 E0 キャリア）。トラックの最大ベンドが ±2 半音を超える場合、エンコーダはそのチャンネルの tick 0 に RPN ピッチベンド感度（CC 101/100/6/38）を書き、すべてのベンドを新しい範囲に換算します（上限 24 半音）。書き出しは調号（プロジェクトの調）、タイトル（プロジェクトのタイトルをコンダクタートラック名として）、著作権表示（プロジェクトの著者名を FF 02 として）も書き込みます。空文字列は書きません。</p>
+<p>この GUI の入口は先にネイティブの保存ダイアログを開きます。推奨名はプロジェクトタイトルに <code>.mid</code> を付けたもので、ダイアログで名前の変更と保存先の変更ができます。キャンセルすると何も書き込みません。拡張子を消した場合は <code>.mid</code> を補います。保存先ファイルがすでに存在する場合はネイティブの上書き確認ダイアログが 1 回表示され、許可したときだけ上書きします。拒否した場合や <code>NoPicker</code>（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（<code>NoPicker</code>、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の <code>Yeban/</code> に <code>ui-export.mid</code> として書き出され、<code>YEBAN_UI_EXPORT_MIDI_PATH</code> でそのフォールバックを上書きできます。任意のパスには引き続き CLI の <code>--export-midi &lt;path&gt;</code> を使います。<code>--open</code> を付けない場合、CLI はデモプロジェクトを書き出します。</p>
+<h3>MIDI の読み込み</h3>
+<p>「ファイル <span class="math-inline">→</span> MIDI ファイルを読み込む...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（<code>.mid</code>/<code>.midi</code>）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（<code>NoPicker</code>、ヘッドレス）だけがモジュールパス規約（既定は <code>ui-import.mid</code>、<code>YEBAN_UI_IMPORT_MIDI_PATH</code> で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の配置です。<strong>既定では MTrk ごとに分割</strong>され、音符を持つ 2 番目以降のトラックごとに新しいトラック・MIDI クリップ・配置・マスターへのルートが作られます。MIDI チャンネルは分割されず、同じ MTrk 内の複数チャンネルは同じクリップに入り、チャンネル値は音符ごとに保持されます。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP だけが <code>splitTracks=false</code> を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と <code>tempo_map</code> が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code> を使います。</p>
+<h3>実験的な Logic / ALS 書き出し</h3>
+<p>どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は <code>--export-logic &lt;dir&gt;</code> と <code>--export-als &lt;path&gt;</code> のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（<code>experimental-logic-export</code> / <code>experimental-als-export</code>）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで <code>yeban_export_logic</code>（<code>experimental-logic-export</code>）と <code>yeban_export_als</code>（<code>experimental-als-export</code>）のツールが利用できます。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。</p>
+<ul><li><code>--export-logic &lt;dir&gt;</code>：Logic Pro プロジェクトバンドル（<code>.logicx</code> はディレクトリ）を書き出します。<code>.logicx</code> サフィックスが欠けていれば自動で補完され、既にあれば重ねて付けません。出力は Logic Pro 12.2 で 3 トラックの人工受け入れを通過しましたが、任意のプロジェクト・バージョン・プラグイン内容に外挿しないでください。</li><li><code>--export-als &lt;path&gt;</code>：Gzip 圧縮された LiveSet XML（<code>.als</code>）を書き出します。出力は「Ableton 風」で、リポジトリに参照 <code>.als</code> がないため、Live 11/12 で開けるとは主張しません。</li><li><code>--import-logic &lt;bundle&gt; --save-as &lt;out.yeban&gt;</code>：Logic プロジェクトを <code>.yeban</code> として読み込みます。出力先は明示しなければなりません。配置イベントのないリージョンは仮にローテーションされ、損失表に列挙されます。正確な配置として扱わないでください。</li></ul>
+<p>これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。</p>
+<ul><li><code>experimental-logic-export</code></li><li><code>experimental-als-export</code></li><li><code>experimental-logic-import</code></li></ul>
+<p>日常の交換には MIDI と <code>.yeban</code> を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。</p>
 <h2>プロジェクトのパッケージ化とアーカイブ</h2>
 <p><code>.yeban</code> ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および
 使用される素材はすべて1つのコンテナ内に収められ、保存はアトミックに行われる（第2章参照）。したがって
-「プロジェクトを共有する」とは、通常そのファイルと参照アセットを渡すことを意味する。アセットプールは
-コンテンツハッシュでアドレス指定されるため、別の環境で開いても無音になることはない。</p>
+「プロジェクトを共有する」とは、その <code>.yeban</code> ファイル1つを渡すことを意味する。素材はコンテンツハッシュでコンテナ内に埋め込まれているため、別の環境で開いても無音になることはない。参照先の素材が欠けている場合、保存は書き込みを拒否し、欠けているハッシュを列挙する。</p>
 <p>「診断 <span class="math-inline">→</span> プロジェクト診断レポートを書き出し」（Diagnostics <span class="math-inline">→</span> Export Project Diagnostic Bundle）が生成するのは
 トラブルシューティング用のバンドルであり、作品オーディオではない。破損したプロジェクトの調査を依頼する際に添付しよう。</p>
+<h2>判断比較：MIDI、Logic、ALS</h2>
+<p>DAW 間の受け渡しでは、まず「音符を渡すか、セッションを渡すか」を決めます。MIDI は汎用的ですがオーディオとデバイスを失います。Logic/ALS はセッションを保持しますが、受け手をその DAW とバージョンに縛ります。</p>
+<table><caption>MIDI、Logic、ALS</caption><thead><tr><th><strong>手法</strong></th><th><strong>利点</strong></th><th><strong>代償・制限</strong></th><th><strong>業界の慣行と根拠</strong></th><th><strong>Yeban での入口</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。</td><td>オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop_config は書き出されない。</td><td>DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。</td><td>「ファイル <span class="math-inline">→</span> MIDI を書き出し」。トラック対応とドラム音符を確認する。</td></tr><tr><td>Logic プロジェクト</td><td>Logic のアレンジとプラグイン状態を保持。Apple エコシステムでの協業に便利。</td><td>独自フォーマットで実験的。受け手に Logic が必要で、バージョン差を確認すること。</td><td>Logic ユーザー間の受け渡しで一般的。根拠はネイティブプロジェクトでの協業習慣。</td><td>CLI の実験機能 –export-logic。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。</td></tr><tr><td>ALS</td><td>Ableton Live のセッションとデバイスを保持。電子音楽の協業に便利。</td><td>独自フォーマットで実験的。バージョンとプラグインへの依存が強い。</td><td>Ableton ユーザー間の受け渡しで一般的。根拠はネイティブ Live プロジェクトでの協業習慣。</td><td>CLI の実験機能 –export-als。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。</td></tr></tbody></table>
+<p><strong>結論：</strong>音符とドラムだけでよければ MIDI、アレンジとデバイスを残したければ Logic/ALS。どちらも実験的です。先に受け手の DAW とバージョンを確認してください。</p>
 <h2>ヘルプトピック対応表</h2>
-<table><caption>本章の節 <span class="math-inline">→</span> アプリ内ヘルプアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>フルミックス／ダイアログ設定</td><td><code>export-wav-dialog</code></td></tr><tr><td>WAV レシートの読み方</td><td><code>export-wav-receipt</code></td></tr><tr><td>ステムを使う場面</td><td><code>export-stems-purpose</code></td></tr><tr><td>「完了」だけでなくレシートを確認する</td><td><code>export-stems-receipt</code></td></tr><tr><td>プロジェクトのパッケージ化とアーカイブ</td><td><code>export-project-archive</code></td></tr></tbody></table>
+<table><caption>本章の節 <span class="math-inline">→</span> アプリ内ヘルプアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>フルミックス／ダイアログ設定</td><td><code>export-wav-dialog</code></td></tr><tr><td>WAV レシートの読み方</td><td><code>export-wav-receipt</code></td></tr><tr><td>ステムを使う場面</td><td><code>export-stems-purpose</code></td></tr><tr><td>「完了」だけでなくレシートを確認する</td><td><code>export-stems-receipt</code></td></tr><tr><td>プロジェクトのパッケージ化とアーカイブ</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI 書き出し（標準 SMF）</td><td><code>export-midi-import</code></td></tr><tr><td>実験的な Logic / ALS 書き出し</td><td><code>export-logic-als</code></td></tr></tbody></table>
 <p><strong>本章でできるようになること</strong> 適切な書き出しルートを選び、ダイアログのオプションを設定し、レシート（クリップ数を含む）で出力を検証し、診断バンドルが作品オーディオではないことを理解できる。</p>
 <p><strong>ハンズオン演習</strong> リミッターをオンにしてフルミックス WAV を書き出し、レシートでフレーム数と真のピークを読み取ろう。次にステムを書き出して <code>stems-manifest.json</code> とファイル名・バイト数を照合し、レシートからオーディオクリップのレンダリング数／スキップ数を確認しよう。最後に同じプロジェクトを CLI からステム書き出しし、両ルートのオーディオサンプルを比較してみよう。</p>
 <nav class="manual-pager"><a href="ch07-mixer-overview.html">← ミキサー概要</a><a href="ch09-shortcuts.html">ショートカットとコマンドリファレンス →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ja";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ja";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

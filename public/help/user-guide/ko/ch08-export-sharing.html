@@ -14,54 +14,160 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>내보내기와 공유</h1>
 <blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>노자, 『도덕경』 제81장 (《道德经·第八十一章》)</cite><p class="gloss">번역: “남을 위할수록 자신은 더욱 풍요로워지고, 남에게 베풀수록 자신은 더욱 많아진다.” 내보내기와 공유는 작품을 다른 이의 손에 건네는 일이다. 많이 나눌수록 얻는 것도 많아진다.</p></blockquote>
 <p>곡이 완성되면 Yeban 밖으로 내보내야 한다. 다른 환경에서 믹싱하거나 마스터링하기 위해서일 수도 있고,
 단순히 재생 가능한 파일로 남기기 위해서일 수도 있다. 이 장에서는 각 내보내기 경로가 무엇을 생성하고
 그 결과를 어떻게 검증하는지 다룬다. 단순히 “완료”라는 단어만으로는 올바르게 내보내졌다고 단정할 수 없기 때문이다.</p>
-<h2>WAV 내보내기</h2>
+<h3>MIDI 가져오기</h3>
+<p>「파일 <span class="math-inline">→</span> MIDI 파일 가져오기...」는 SMF 파일을 읽습니다. 대상 클립은 선택된 MIDI 클립이며, 없으면 첫 번째 비마스터 트랙의 첫 배치입니다. <strong>기본값은 MTrk별 분할</strong>로, 음표가 있는 두 번째 트랙부터 각기 새 트랙·MIDI 클립·배치·마스터 라우팅이 만들어집니다. MIDI 채널은 분할하지 않으며 같은 MTrk의 여러 채널은 같은 클립에 들어가고 채널 값은 음표마다 보존됩니다. GUI와 명령줄은 이 기본값을 쓰며 해제 스위치가 없습니다. MCP만 <code>splitTracks=false</code>로 모든 음표를 대상 클립에 합칠 수 있습니다. 템포 정보가 있는 파일을 가져오면 비어 있지 않은 프로젝트에서도 BPM과 <code>tempo_map</code>이 적용되고 오래된 템포 점은 삭제됩니다. 박자는 빈 프로젝트에서만 적용됩니다. 가져오기는 실행 취소가 가능하며 손실 요약이 표시됩니다. 가져오기는 내보내기와 같은 모듈 경로를 읽습니다(기본값 <code>ui-import.mid</code>, <code>YEBAN_UI_IMPORT_MIDI_PATH</code>로 재정의 가능). 원본 파일을 직접 지정하려면 <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>을 사용하십시오.</p>
+<h2>오디오 내보내기 (WAV / MP3 / OGG)</h2>
 <h3>전체 믹스 내보내기</h3>
 <p>「파일 <span class="math-inline">→</span> 오디오 내보내기 (WAV)...」(File <span class="math-inline">→</span> Export Audio (WAV)...)는 곡 전체를 하나의 WAV 파일로
 믹스다운한다. 대화상자에서는 다음 옵션을 설정할 수 있다.</p>
-<ul><li><strong>출력 경로</strong>: Ctrl+O로 찾아볼 수 있다.</li><li><strong>샘플 레이트</strong>: 직접 지정할 수 있으며, 기본값은 프로젝트를 따른다(<code>auto</code>로 표시).</li><li><strong>비트 뎁스</strong>: 기본값은 24비트이다.</li><li><strong>길이(내보내기 길이)</strong>: 초 단위로 지정한다.</li><li><strong>마스터 리미터</strong>: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.</li></ul>
+<ul><li><strong>출력 경로</strong>: Cmd/Ctrl+O로 찾아볼 수 있다.</li><li><strong>샘플 레이트</strong>: 직접 지정할 수 없으며, 항상 프로젝트를 따른다(<code>auto</code>로 표시).</li><li><strong>비트 뎁스</strong>: <code>16</code> / <code>24</code> / <code>32f</code>, 기본값은 24비트이다.</li><li><strong>길이(내보내기 길이)</strong>: 초 단위로 지정한다.</li><li><strong>마스터 리미터</strong>: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.</li></ul>
+<p>출력 파일 확장자가 컨테이너를 결정합니다. WAV 외에 <code>.mp3</code>(MPEG-1/2 Layer III, CBR 192 kbps)과 <code>.ogg</code>(Ogg Vorbis, quality 4.0)를 지원합니다. 대화상자에는 형식 선택기가 없습니다. 찾아보기에서는 <code>.wav</code>만 생성하므로 경로 입력란에 확장자를 직접 입력해야 합니다. 비트 깊이와 TPDF 디더, 그리고 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV에만 적용됩니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP <code>yeban_render_master</code>는 <code>wav</code>, <code>rf64</code>, <code>bw64</code>, <code>mp3</code>, <code>ogg</code> 다섯 형식을 지원합니다.</p>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자" loading="lazy"><figcaption>출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자</figcaption></figure>
+<h3>형식, 비트 깊이 및 디더</h3>
+<ul><li><strong>형식/컨테이너</strong>: 형식 드롭다운이 없습니다. 출력 경로가
+ <code>.mp3</code> / <code>.ogg</code>로 끝나면 접미사로 해당 손실 코덱을 선택합니다.
+ 그 밖의 경로는 무손실입니다: ADM 데이터 디렉터리가 비어 있으면 WAV, 채워져
+ 있으면 BW64(확장자만 바꿔서 BW64를 고르는 것이 아닙니다).</li><li><strong>비트 깊이</strong>: <code>16</code> / <code>24</code> / <code>32f</code>, 기본
+ <code>24</code>. 맨 <code>32</code>는 거부됩니다. 여기서 32비트는 부동소수점
+ 컨테이너뿐이므로 <code>32f</code>가 모호하지 않은 표기입니다.</li><li><strong>디더</strong>: 16/24비트 정수 출력에는 항상 TPDF 디더가 붙고 끄는
+ 스위치는 없습니다. <code>32f</code>는 그대로 통과합니다.</li><li><strong>ADM</strong>: BW64에만 씁니다. 대상 접미사가 <code>.mp3</code> /
+ <code>.ogg</code>이면 바이트를 쓰기 전에 크게 거부합니다.</li></ul>
+<p>비트 깊이는 문자열 그대로 비교하므로 <code>32F</code>나 <code>f32</code>도 거부되며, 명령줄에서도 같은 오타는 같은 이유로 실패한다. 샘플 레이트·비트 깊이·길이 중 하나라도 쓸 수 없으면 내보내기는 메시지를 내고 실패하며 <strong>파일을 쓰지 않는다</strong>. 잘린 파일도, 조용히 다른 깊이로 바꾼 결과도 남지 않는다.</p>
+<p>MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 /
+44.1 / 48 kHz 아홉 가지 샘플 레이트만 받으며, 88.2 / 96 / 192 kHz 프로젝트는
+조용한 리샘플링 없이 오류가 납니다. OGG는 192 kHz까지 받습니다. 손실
+출력에는 비트 깊이·디더·BWF·ADM 의미가 없고, 영수증의 비트 깊이는 인코더
+입력 정밀도일 뿐 마스터가 아닙니다.</p>
+<p>이런 프로젝트에서는 <code>wav</code>(모든 프로젝트 레이트) 또는 <code>ogg</code>(Vorbis는 1 Hz 192 kHz)를 고른다.</p>
 <h3>내보내기 영수증 읽기</h3>
 <p>내보내기 영수증(receipt)은 실측값을 제공한다. 프레임 수, 트루 피크(true peak), 리미터의 작동량, 그리고
 출력 위치가 여기에 포함된다. 이 수치들은 입력 필드를 그대로 복사한 것이 아니라 실제 렌더링에서 측정된 값이다.
-리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.</p>
+리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.
+참고: 트루 피크와 리미터 수치는 GUI 영수증에만 있으며, CLI의 `exported-wav:` 행에는 없다.</p>
+<h2>내보내기 프리셋과 일괄 내보내기</h2>
+<p>내보내기 프리셋은 명령줄에만 있습니다. 그래픽 인터페이스에는 내보내기 프리셋 관리자도, &quot;라우드니스 + 마스터링&quot; 조합을 재사용할 저장 위치도 없습니다. 인터페이스의 &quot;파일 <span class="math-inline">→</span> 프리셋 라이브러리…&quot;는 음색과 효과 프리셋을 다루며, 내보내기용이 아닙니다.</p>
+<h3>라우드니스 목표, 트루 피크 상한, 마스터링 클리퍼</h3>
+<p><code>--export-wav</code>에 이 세 스위치를 주는 것이 곧 내보내기 프리셋입니다(MCP <code>render_master</code>와 같은 정의).</p>
+<ul><li><code>--loudness-target &lt;lufs&gt;</code>: 라우드니스 정규화 목표, <span class="math-inline">-70</span>에서 <span class="math-inline">0</span>. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, <span class="math-inline">0,5</span> LU를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 주지 않으면 정규화하지 않습니다.</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>: 트루 피크 상한, 반드시 <span class="math-inline">≤ 0</span>. 상한이 이기면 게인이 줄어듭니다(목표 미달은 예상된 결과이며 그대로 보고합니다). 상한만 주면 상한만 적용하고 라우드니스를 올리지 않습니다.</li><li><code>--mastering-clipper &lt;spec&gt;</code>: 마스터링 클리퍼 단, 쉼표로 구분한 <code>driveDb</code>(0–24), <code>ceilingDb</code>(<span class="math-inline">-6</span>–0), <code>kneeDb</code>(0–6), <code>mix</code>(0–1), <code>oversample</code>(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling <span class="math-inline">-1</span>, knee 3, mix 1, x4)을 씁니다. <code>mix</code>가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 <code>reachableIntegratedLufs</code>가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 <code>--loudness-target</code>과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다).</li></ul>
+<h3>일괄 내보내기: 한 번의 호출로 여러 출력</h3>
+<p>배치 경로는 한 번의 호출에 여러 동작 스위치를 받습니다(예: <code>--export-wav</code>와 <code>--export-midi</code>를 함께). 프로세스는 요청을 순서대로 모두 실행하고 출력마다 보고 줄을 찍은 뒤 종료하며, 인터페이스를 띄우지 않습니다. 같은 출력 위치의 충돌은 인자 검사 단계에서 거부되므로 뒤의 출력이 앞의 출력을 덮어쓰지 않습니다. <code>--export-wav</code>가 다른 출력과 같은 위치를 쓰거나 <code>--export-midi</code>가 <code>--save-as</code>와 같은 경로를 쓰면 사용법 오류입니다. 배치에서 &quot;먼저 MIDI, 다음에 프로젝트 저장&quot; 순서는 고정이므로 이 둘은 절대 같은 경로를 가리켜서는 안 됩니다.</p>
+<p>배치의 각 출력은 자기 위치에만 쓰고, 어느 것도 &quot;덤으로&quot; 쓰이지 않습니다. 보고 줄은 실제로 쓴 것을 출력별로 밝히고, 쓰지 않은 것은 명시적으로 보고하며 조용히 건너뛰지 않습니다.</p>
+<h3>내보내는 중: 경과 초와 취소</h3>
+<p>WAV 내보내기가 시작되면「WAV 내보내는 중… · 대상 경로」라는 한 줄이 나타난다. 렌더링 중에는 타이머가 2초마다「WAV 내보내는 중… (N초 경과) · 대상 경로」로 새로고침하므로 내보내기가 진행 중임을 알 수 있다. 참고: 내보내기 중에는 백분율 진행률도 표시된다(처리된 프레임 ÷ 전체 프레임, 0–100</p>
+<p>WAV 내보내기가 진행 중일 때 Esc를 누르거나 대화상자를 닫아도 창이 바로 닫히지 않는다 — 먼저 확인 계층이 나타나「내보내기 취소하고 닫기」와「백그라운드에서 계속하고 설정 닫기」중 하나를 선택하게 한다.「내보내기 취소하고 닫기」를 선택하면「正在取消 WAV 导出…」(「WAV 내보내기를 취소하는 중…」)이 표시된다. 취소는 플래그만 설정할 뿐이며, 워커는 다음 검사점에서 멈추고 임시 파일은 삭제되며 완성된 WAV는 남지 않는다. 내보내기가 이미 끝난 경우 메시지는「WAV 导出已经结束，没有可取消的任务」(「WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다」)이다. 참고: 이 두 취소 메시지는 현재 인터페이스 언어와 관계없이 중국어로 표시된다.</p>
+<p>WAV 내보내기가 진행 중일 때 다시 내보내기를 클릭하면 크게 거부된다: 「WAV 내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.」 먼저 이번 내보내기가 끝나기를 기다릴 것.</p>
 <h2>스템 내보내기</h2>
 <h3>스템을 사용하는 경우</h3>
 <p>「파일 <span class="math-inline">→</span> 스템 내보내기...」(File <span class="math-inline">→</span> Export Stems...)는 다른 프로그램에서 믹싱하거나 마스터링할 수 있도록
-각 소스 노드 트랙을 개별 WAV 파일로 렌더링한다. 마스터 버스는 파일을 생성하지 않지만 건너뛴 목록(skipped list)에
+신호를 낼 수 있는 각 트랙(소스 노드 트랙과, 콘텐츠가 있고 마스터 버스에 도달하는 버스/그룹 트랙(AuxReturn 버스는 기본적으로 내보내지 않고 건너뜀 목록에만 표시되며, includeBuses: true이면 내보냅니다))을 개별 WAV 파일로 렌더링한다. <strong>입력이 있고 마스터 버스에 도달할 수 있는 버스/그룹 트랙에는
+버스 스템도 함께 기록된다</strong>: 그 내용은 해당 트랙이 마스터 버스에 실제로 기여하는 신호(입력 합계가 자기 경로를 거친 것)이며,
+가공 전 입력이 아니다. 마스터 버스, 빈 트랙, 소스가 아닌 노드는 파일을 만들지 않지만 건너뛴 목록(<code>skippedTracks</code>)에 하나씩
 이름이 표시된다. 이는 트랙이 누락된 것이 아니다.</p>
+<p>각 스템은 해당 소스 트랙이 마스터 버스에 실제로 기여하는 내용(트랙의 이펙트 체인 포함)을 렌더링한다. 이 버전에는 드라이/웻 전환 옵션이 없으며, MCP의 <code>dryRun</code>은 읽기 전용 시뮬레이션 미리보기로, 드라이 신호와는 무관하다.</p>
 <p>내보내기는 백그라운드 스레드에서 실행되므로 인터페이스의 반응성이 유지된다. 작업이 끝나면 상태 메시지에
 기록된 스템 수, 건너뛴 수, 출력 위치가 보고된다. 각 스템은 프로젝트의 샘플 레이트를 따르는 32-bit Float WAV이며,
 파일 이름 앞에 번호 접두사가 붙는다. 출력 디렉터리의 <code>stems-manifest.json</code> 색인에는 각 파일의 트랙 ID,
 이름, 바이트 수, 해시가 기록된다.</p>
 <figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[PDF판 그림]</div><figcaption>기록된 스템 수, 건너뛴 수, 출력 디렉터리를 보여주는 스템 내보내기 완료 메시지</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>파일 이름: 정확한 명명 규칙</h3>
+<p>스템 파일 이름은 <code>&lt;번호&gt;.&lt;트랙 이름&gt;.wav</code> 형식입니다. 예를 들면
+<code>0001.Drums.wav</code>입니다. 규칙은 고정되어 있으므로 같은 프로젝트에서는 항상
+같은 파일 이름이 생성됩니다.</p>
+<ul><li><strong>번호</strong>: 프로젝트 내 비마스터 트랙 순서(<code>globalTrackOrder</code>)이며,
+ 0001부터 시작합니다. 번호는 최소 4자리이고 트랙 수에 따라 자릿수가 늘어납니다
+ (트랙이 10,000개 이상이면 5자리).</li><li><strong>빠진 번호는 정상입니다</strong>: <code>trackIds</code>로 걸러지거나 건너뛴 트랙이
+ 있어도 나머지 번호는 다시 매겨지지 않으므로, 파일 번호가 이어지지 않을 수
+ 있습니다(<code>0001</code>, <code>0003</code>, …). 영수증과 매니페스트에는 빠진
+ 번호가 <code>stemIndexGaps</code>로 보고됩니다. 빠진 번호는 파일이 누락된 것이
+ 아닙니다.</li><li><strong>정리</strong>: 트랙 이름은 유니코드 문자와 숫자, 그리고 <code>.</code>、<code>_</code>、
+ <code>-</code>만 유지하고, 그 밖의 문자는 한 글자씩 <code>_</code>로 바뀝니다. 앞뒤의
+ <code>.</code>와 <code>_</code>는 제거되고, 결과가 비면 <code>track</code>으로 대체되며,
+ 파일 이름 전체는 255바이트까지로 제한됩니다(문자 경계에서 자릅니다).</li><li><strong>파일 이름은 안정적인 ID가 아닙니다</strong>: 같은 트랙이라도 프로젝트 안에서의
+ 위치가 바뀌지 않을 때만 같은 이름을 유지합니다. 스템과 트랙을 대응시키는
+ 스크립트는 파일 이름이 아니라 매니페스트의 <code>trackId</code>를 사용해야 합니다.</li></ul>
+<h3>출력 디렉터리: 파일이 저장되는 위치</h3>
+<p>모든 스템과 매니페스트는 하위 디렉터리 없이 하나의 출력 디렉터리에 평평하게
+기록됩니다. 디렉터리가 없으면 쓰기가 시작될 때 만들어집니다. 계획 단계나
+<code>dryRun</code>에서는 만들어지지 않습니다. 경로가 이미 존재하는데 디렉터리가
+아니면, 그 안에 쓰려고 하지 않고 분명하게 거부됩니다. 대상 파일 중 하나라도 이미
+존재하면 전체 배치가 거부됩니다. 이름을 바꾸거나 덮어쓰지 않으며, 부분적인 배치도
+남지 않습니다. Windows에서는 전체 출력 경로가 렌더링 시작 전에 기존
+<code>MAX_PATH</code> 제한(259 UTF-16 단위)에 대해 사전 검사되므로, 출력 디렉터리가
+너무 길면 <span class="math-inline">k</span>번째 파일에서 실패하는 것이 아니라 즉시 실패합니다.</p>
+<h3>스템에 들어 있는 것: 이펙트 범위</h3>
+<p>스템에는 드라이/웻 전환이 없습니다. 각 스템은 프로젝트를 복제하고 대상 트랙만
+들리게 한 뒤 마스터 렌더러를 재사용하여 렌더링됩니다. 즉 스템에는 해당 트랙
+자신의 디바이스 체인이 포함되며(트랙 내 인서트 이펙트는 파일에 들어갑니다),
+마스터 버스 인서트는 포함되지 않습니다. 스템은 마스터링된 믹스도 드라이 신호도
+아닙니다. 이것을 <code>dryRun</code>과 혼동하지 마십시오. <code>dryRun</code>은 메모리에
+렌더링하는 미리보기 실행일 뿐이며 디스크에 1바이트도 쓰지 않습니다.</p>
+<p>예외는 영수증에 트랙별로 <code>stripWarning</code>으로 보고됩니다. 채널 스트립 규칙이
+인식하는 것은 각 트랙에서 채널 스트립 이름을 가진 첫 번째 디바이스뿐이므로, 같은
+트랙의 다른 디바이스에 있는 채널 스트립 파라미터는 오프라인 실행 경로가 없어
+무시됩니다. 경고에는 영향을 받는 디바이스와 무시된 파라미터가 명시됩니다.
+파라미터를 해당 트랙의 첫 번째 디바이스에 합치거나 디바이스 순서를 바꾼 뒤 다시
+내보내십시오.</p>
+<h3>GUI 출력 디렉터리: 선택기와 고정 폴백</h3>
+<p>GUI에서 파일 <span class="math-inline">→</span> 스템 내보내기...를 선택하면 먼저 폴더를 묻습니다. 폴더 선택기가
+아래의 고정 기본 디렉터리에서 열리며, 다른 폴더를 선택할 수도 있습니다. 선택기를
+취소하면 내보내기가 조용히 취소됩니다. 아무것도 기록되지 않고 오류도 보고되지
+않습니다. 스템에는 전체 믹스 WAV 내보내기와 같은 포맷/비트 깊이/샘플 레이트 옵션
+대화상자가 없습니다. 파라미터는 CLI/MCP 경로에만 있습니다(<code>--export-stems</code>,
+<code>--stems-track-ids</code>, <code>trackIds</code>, <code>dryRun</code>).</p>
+<p>폴더 선택기를 사용할 수 없을 때(헤드리스 빌드 및 MCP로 구동되는 실행) 내보내기는
+고정 디렉터리로 폴백합니다.</p>
+<ul><li><code>USERPROFILE</code>이 설정된 Windows:
+ <code>%USERPROFILE%\textbackslash Documents\textbackslash Yeban\textbackslash stems</code>.</li><li>그 외 모든 경우(macOS 및 Linux 포함): 시스템 임시 디렉터리 안의
+ <code>yeban-stems</code> 폴더. 시스템 정리 과정에서 삭제될 수 있으므로
+ 보관하려는 스템은 미리 옮겨 두십시오.</li></ul>
 <h3>단순한 “완료”가 아니라 영수증을 확인하기</h3>
-<p>스템 영수증은 <code>exported-stems:</code> 요약 줄로 시작하며, 그 뒤에 각 스템과 건너뛴 트랙이 한 줄씩 이어진다.
+<p>스템 영수증은 구조화된 필드 집합(outcome/dir/stems/skipped/bytes/manifest 및 오디오 클립 수……)이며, 사람이 읽는 줄은「스템 내보내기 완료 · N개 (건너뜀 M개) → 출력 디렉터리」이다. <code>exported-stems:</code> 접두사는 명령줄 영수증에만 나타나며 GUI 영수증에는 쓰이지 않는다.
 트랙 단위의 “건너뜀” 횟수뿐만 아니라 <strong>오디오 클립</strong> 차원의 렌더링/건너뜀 횟수도 확인해야 한다.
 어떤 스템 안의 오디오 클립이 모두 건너뛰어졌다면, 메시지는 단순히 “스템 완료”라고만 표시하는 대신 경고로
-격하되어야 한다. “완료”가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">경로 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">옵션 설정</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">백그라운드 렌더</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">기록 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">영수증으로 검증</span></div><figcaption>내보내기 흐름: 경로 선택 <span class="math-inline">→</span> 옵션 설정 <span class="math-inline">→</span> 렌더링 <span class="math-inline">→</span> 기록 <span class="math-inline">→</span> 영수증으로 검증</figcaption></figure>
+격하되어야 한다. “완료”가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다. 영수증의 각 <code>stem:</code> 줄에는 <code>path=</code>, <code>fileName=</code>, <code>bytes=</code>도 들어 있어 manifest를 열지 않고도 디스크에 기록된 파일을 바로 확인할 수 있다. manifest에는 각 스템의 <code>sha256</code>과 전체 <code>bytesTotal</code>이 추가로 들어 있어 두 증거가 서로 보완한다.</p>
+<p>GUI 상주 영수증은 <strong>한 줄</strong>의 구조화 줄 <code>module:action=export-stems:outcome=ok:...</code>이며 <code>dir</code>, <code>stems</code>, <code>skipped</code>, <code>bytes</code>, <code>renders</code>, <code>manifest</code>, <code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>, <code>stem_index_rule</code>(필요 시 <code>skipped_master</code>, <code>stem_index_gaps</code>, <code>missing</code>)을 담는다. 트랙을 개별로 나열하지 않는다. <code>skippedTracks</code> 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">경로 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">백그라운드 렌더</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">기록 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">영수증으로 검증</span></div><figcaption>내보내기 흐름: 경로 선택 <span class="math-inline">→</span> 렌더링 <span class="math-inline">→</span> 기록 <span class="math-inline">→</span> 영수증으로 검증</figcaption></figure>
 <p>CLI에서도 스템을 내보낼 수 있다. <code>yeban-app --open X.yeban --export-stems stems/</code>를 실행하면
-창을 열거나 MCP 세션을 만들지 않고도 GUI와 동일한 영수증 규약으로 내보내기가 수행된다.</p>
+창도 MCP 세션도 필요 없다. CLI 영수증은 <code>exported-stems:</code> 줄과 트랙별 <code>stem:</code>/<code>stem-skipped:</code> 줄(CLI/MCP 전용, GUI는 구조화된 <code>module:action=export-stems</code>... 줄).</p>
+<h2>MIDI, Logic, ALS: 다른 DAW와의 교환</h2>
+<h3>MIDI: 표준 SMF 내보내기</h3>
+<p>「파일 <span class="math-inline">→</span> MIDI 파일 내보내기...」는 현재 프로젝트를 표준 MIDI 파일(SMF 1)로 씁니다. 컨덕터 트랙은 tick 0에 템포와 박자 기준을 쓰고, 프로젝트의 <code>tempo_map</code>과 <code>time_signature_map</code>의 tick <span class="math-inline">&gt;</span> 0 변경점도 씁니다. 실제로 내보낼 수 있는 MIDI 콘텐츠(음표 또는 CC)가 있는 가청 트랙마다 하나의 MTrk이 주어지며, 비가청 트랙은 통째로 제외되지만 채널 슬롯은 유지됩니다. 명시된 음표 채널은 음표마다 보존되며, 채널이 지정되지 않은 음표만 트랙 슬롯으로 폴백하고, 드럼 트랙은 채널 9로 강제됩니다. PPQ는 프로젝트와 일치합니다(960). 음표 이외의 구조가 SMF에 들어간다는 보장은 없습니다. 전체 프로젝트가 필요하면 <code>.yeban</code> 컨테이너를 계속 사용하십시오. 슬라이드는 피치 벤드 곡선에 접어 들어갑니다(표준 E0 캐리어). 트랙의 최대 벤드가 ±2반음을 초과하면 인코더는 해당 채널의 tick 0에 RPN 피치 벤드 감도(CC 101/100/6/38)를 쓰고 모든 벤드를 새 범위로 환산합니다(상한 24반음). 내보내기는 조표(프로젝트의 조), 제목(프로젝트 제목을 컨덕터 트랙 이름으로), 저작권 표시(프로젝트 저자명을 FF 02로)도 씁니다. 빈 문자열은 쓰지 않습니다.</p>
+<p>이 GUI 진입점에는 파일 선택기가 없으며 모듈 경로 규약을 따릅니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 <code>Yeban/</code>에 파일 이름 <code>ui-export.mid</code>로 씁니다. <code>YEBAN_UI_EXPORT_MIDI_PATH</code>로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI <code>--export-midi &lt;path&gt;</code>를 사용하십시오. <code>--open</code>이 없으면 CLI는 데모 프로젝트를 내보냅니다.</p>
+<p>가져오기는 위의 「MIDI 가져오기」절을 참조하십시오.</p>
+<h3>실험적인 Logic / ALS 내보내기</h3>
+<p>두 경로 모두 CLI에만 있으며 기본값으로 꺼져 있는 기능 뒤에 있습니다. 기본 빌드에서는 스위치를 사용법 오류(종료 코드 2)로 처리하며, 메시지는 활성화해야 할 기능 이름을 알려 줍니다. 둘 다 매핑 손실 표를 stdout에 한 줄씩 출력하므로 “내보내기 완료”에서 멈추지 마십시오.</p>
+<ul><li><code>--export-logic &lt;dir&gt;</code>: Logic Pro 프로젝트 번들(<code>.logicx</code>는 디렉터리)을 씁니다. <code>.logicx</code> 접미사가 없으면 자동으로 보완하고, 이미 있으면 중복 추가하지 않습니다. 출력은 Logic Pro 12.2에서 3개 트랙의 수동 검수를 통과했지만, 임의의 프로젝트·버전·플러그인 콘텐츠에 외삽하지 마십시오.</li><li><code>--export-als &lt;path&gt;</code>: Gzip 압축 LiveSet XML(<code>.als</code>)을 씁니다. 출력은 “Ableton 스타일”이며, 저장소에 참조 <code>.als</code>가 없으므로 Live 11/12에서 열린다고 주장하지 않습니다.</li><li><code>--import-logic &lt;bundle&gt; --save-as &lt;out.yeban&gt;</code>: Logic 프로젝트를 <code>.yeban</code>으로 가져옵니다. 대상을 명시해야 합니다. 배치 이벤트가 없는 리전은 잠정적으로 회전되며 손실 표에 나열됩니다. 정확한 배치로 취급하지 마십시오.</li></ul>
+<p>이러한 실험적 기능을 사용하려면 저장소의 빌드 설명에 따라 다시 빌드하십시오. 기본값이 아닌 세 기능 이름은 다음과 같습니다.</p>
+<ul><li><code>experimental-logic-export</code></li><li><code>experimental-als-export</code></li><li><code>experimental-logic-import</code></li></ul>
+<p>일상적인 교환에는 MIDI와 <code>.yeban</code>을 우선 사용하고, 실험적 내보내기를 안정적인 포맷으로 취급하지 마십시오.</p>
+<h3>내보내는 중: 진행률과 취소</h3>
+<p>스템 내보내기가 시작되면 먼저「스템을 내보내는 중…」이라는 한 줄이 나타나고, 스템이 하나씩 완료될 때마다「스템 내보내기 완료/전체 · 트랙 이름」으로 새로고침되므로 몇 개가 완료되었고 어느 트랙이 방금 완료되었는지 항상 볼 수 있다.</p>
+<p>스템 내보내기가 진행 중일 때는 트랜스포트 바의 내보내기 버튼이 그 자리에서 STOP(「스템 내보내기 취소」)으로 바뀐다. 클릭하면 취소된다.「스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)」이 표시된다. 취소는 다음 검사점에서만 효력을 발휘하며, 이미 완전히 기록된 스템은 유지되고 manifest에는 <code>cancelled:true</code>와 누락된 트랙 목록 <code>missingTracks</code>가 기록되며, 최종 줄은「스템 내보내기가 취소되었습니다 · 완료 N개, 누락 M개 · 출력 디렉터리」라고 읽힌다. 실행 중인 내보내기가 없을 때 중지를 누르면「스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.」라고 표시된다.</p>
+<p>내보내기가 진행 중일 때 다시 내보내기를 시작하면 크게 거부된다: 「스템 내보내기가 이미 진행 중입니다. 완료될 때까지 기다리거나 먼저 취소하세요.」</p>
+<p>취소는 GUI에서만 사용할 수 있으며, 명령줄과 MCP는 취소 없는 경로를 사용하고 동작은 바뀌지 않는다.</p>
 <h2>프로젝트 패키징과 아카이빙</h2>
 <p><code>.yeban</code> 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에
-담기며, 저장은 원자적으로 이루어진다(제2장 참조). 따라서 “프로젝트를 공유한다”는 것은 보통 이 파일과
-그가 참조하는 에셋을 함께 건네는 것을 뜻한다. 에셋 풀은 콘텐츠 해시로 주소가 지정되므로 다른 환경에서 열어도
-무음으로 변하지 않는다.</p>
+담기며, 저장은 원자적으로 이루어진다(제2장 참조). 따라서 “프로젝트를 공유한다”는 것은 이 <code>.yeban</code> 파일 하나만 건네는 것을 뜻한다. 소재는 콘텐츠 해시로 컨테이너에 내장되어 있으므로 다른 환경에서 열어도 무음으로 변하지 않는다. 참조된 에셋이 없으면 저장은 쓰기를 거부하고 누락된 해시를 나열한다.</p>
 <p>「진단 <span class="math-inline">→</span> 프로젝트 진단 보고서 패키지 내보내기」(Diagnostics <span class="math-inline">→</span> Export Project Diagnostic Bundle)는
 작품 오디오가 아니라 문제 해결용 번들을 생성한다. 손상된 프로젝트의 점검을 요청할 때 이를 첨부하면 된다.</p>
+<h2>판단 비교: MIDI, Logic, ALS</h2>
+<p>DAW 간 전달에서는 먼저 “음표를 보낼 것인가, 세션을 보낼 것인가”를 정합니다. MIDI는 범용적이지만 오디오와 디바이스를 잃습니다. Logic/ALS는 세션을 유지하지만 받는 쪽을 해당 DAW와 버전에 묶습니다.</p>
+<table><caption>MIDI, Logic, ALS</caption><thead><tr><th><strong>방법</strong></th><th><strong>장점</strong></th><th><strong>대가 / 제한</strong></th><th><strong>업계 선호와 근거</strong></th><th><strong>Yeban 진입점</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다.</td><td>오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop_config는 내보내지지 않습니다.</td><td>DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다.</td><td>파일 <span class="math-inline">→</span> MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오.</td></tr><tr><td>Logic 프로젝트</td><td>Logic 편곡과 플러그인 상태를 유지합니다. Apple 생태계 협업에 편리합니다.</td><td>독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다.</td><td>Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다.</td><td>CLI 실험 기능 –export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다.</td></tr><tr><td>ALS</td><td>Ableton Live 세션과 디바이스를 유지합니다. 일렉트로닉 협업에 편리합니다.</td><td>독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다.</td><td>Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. | CLI 실험 기능 –export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다.</td></tr></tbody></table>
+<p><strong>결론:</strong> 음표와 드럼만 필요하면 MIDI, 편곡과 디바이스를 유지해야 하면 Logic/ALS를 사용하십시오. 둘 다 실험적입니다. 먼저 받는 쪽의 DAW와 버전을 확인하십시오.</p>
 <h2>도움말 토픽 매핑</h2>
-<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>전체 믹스 / 대화상자 옵션</td><td><code>export-wav-dialog</code></td></tr><tr><td>WAV 영수증 읽기</td><td><code>export-wav-receipt</code></td></tr><tr><td>스템을 사용하는 경우</td><td><code>export-stems-purpose</code></td></tr><tr><td>단순한 “완료”가 아니라 영수증 확인하기</td><td><code>export-stems-receipt</code></td></tr><tr><td>프로젝트 패키징과 아카이빙</td><td><code>export-project-archive</code></td></tr></tbody></table>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>전체 믹스 / 대화상자 옵션</td><td><code>export-wav-dialog</code></td></tr><tr><td>WAV 영수증 읽기</td><td><code>export-wav-receipt</code></td></tr><tr><td>스템을 사용하는 경우</td><td><code>export-stems-purpose</code></td></tr><tr><td>단순한 “완료”가 아니라 영수증 확인하기</td><td><code>export-stems-receipt</code></td></tr><tr><td>프로젝트 패키징과 아카이빙</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI 내보내기(표준 SMF)</td><td><code>export-midi-import</code></td></tr><tr><td>실험적인 Logic / ALS 내보내기</td><td><code>export-logic-als</code></td></tr></tbody></table>
 <p><strong>이 장을 마치면 할 수 있는 것</strong> 알맞은 내보내기 경로를 선택하고, 대화상자 옵션을 설정하며, 영수증(클립 수 포함)으로 출력을 검증하고, 진단 번들이 작품 오디오가 아님을 이해할 수 있다.</p>
 <p><strong>실습 과제</strong> 리미터를 켠 상태로 전체 믹스 WAV를 내보내고 영수증에서 프레임 수와 트루 피크를 읽어 보자. 이어서 스템을 내보낸 뒤 <code>stems-manifest.json</code>과 파일 이름 및 바이트 수를 대조하고, 영수증에서 렌더링/건너뜀 오디오 클립 수를 찾아보자. 마지막으로 같은 프로젝트를 CLI에서 스템으로 내보내고 두 경로의 오디오 샘플을 비교해 보자.</p>
 <nav class="manual-pager"><a href="ch07-mixer-overview.html">← 믹서 개요</a><a href="ch09-shortcuts.html">단축키 및 명령 레퍼런스 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="ch08-export-sharing.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

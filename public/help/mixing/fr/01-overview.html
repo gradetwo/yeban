@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aperçu du mélange — Manuel du mixage Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Manuel du mixage Yeban</div><ol class="manual-sidebar-list"><li class="is-current"><a href="01-overview.html" aria-current="page">Aperçu du mélange</a></li><li><a href="02-gain-structure.html">Structure de gain</a></li><li><a href="03-eq.html">Égalisation (EQ)</a></li><li><a href="04-dynamics.html">Processus de dynamisme</a></li><li><a href="05-space-effects.html">Effets de l&amp;#x27;espace</a></li><li><a href="06-modulation-coloration.html">Modulation et coloration</a></li><li><a href="07-stereo-image.html">Stereo Image et Panning</a></li><li><a href="08-automation.html">Mélange d&amp;#x27;automation</a></li><li><a href="09-bus-mastering.html">Introduction aux bus et Mastering</a></li><li><a href="10-from-rough-mix-to-finished.html">Pratique : du mixage brut au produit fini</a></li><li><a href="11-advanced-workflow.html">Advanced Mixing Lab</a></li><li><a href="12-hiphop-rap-mixing.html">Hip-Hop et le mélange de rap</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Manuel du mixage Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Aperçu du mélange</h1>
+<blockquote class="classquote"><p>五色相宣，八音协畅。</p><cite>《文心雕龙·情采》 / Wen Xin Diao Long, &quot;Qing Cai&quot; (Emotion and Literary Expression)</cite><p class="gloss">Traduction : Les cinq couleurs se font valoir mutuellement, les huit sons s&#x27;accordent en harmonie. Note : le mélange est une relation entre les parties : chaque son tient son contour des autres sons, au lieu de s&#x27;imposer en solo.</p></blockquote>
+<p>Le mélange ne consiste pas à rendre chaque piste plus forte. Il s&#x27;agit de laisser l&#x27;auditeur
+entendre ce qui compte à chaque instant : la voix principale, le rythme, les graves et l&#x27;espace, chacun à
+sa place. Ce chapitre présente la chaîne de signal de Yeban, les points d&#x27;entrée de l&#x27;écoute et un
+ordre de mélange pratique. Les paramètres et les effets pris un par un sont traités dans les chapitres suivants.</p>
+<h2>Objectifs du mélange</h2>
+<p>Un mélange doit satisfaire trois choses à la fois :</p>
+<ul><li>Intelligibilité : la voix principale et la mélodie principale sont claires et ne sont
+pas couvertes par la batterie, la basse ou la réverbération.</li><li>Équilibre : pas de trou ni d&#x27;accumulation évidents dans les graves, les médiums ou les aigus ;
+l&#x27;ensemble ne repose pas sur une seule piste.</li><li>Contrôle : il reste de la marge du fort au faible, du silence au son ; une fois exporté,
+le morceau ne sature ni ne s&#x27;effondre sur différents appareils de lecture.</li></ul>
+<p>« Beau » est un jugement esthétique. « Intelligible, équilibré, contrôlé »
+sont des objectifs d&#x27;ingénierie que l&#x27;on peut vérifier un par un. Satisfaites d&#x27;abord ces derniers,
+puis parlez de style.</p>
+<h2>La chaîne de signal de Yeban</h2>
+<p>Dans Yeban, chaque piste traverse d&#x27;abord sa propre chaîne de périphériques, puis son fader et son panoramique,
+avant de rejoindre un bus auxiliaire ou le bus principal. Le bus principal envoie ensuite le signal final
+à la salle de contrôle. L&#x27;ordre de la chaîne de périphériques est l&#x27;ordre du flux de signal : l&#x27;instrument
+d&#x27;abord, les effets ensuite.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Track device chains<br>instrument / effects</span><span class="diagram-chip">Channel strip<br>fader + pan</span><span class="diagram-chip">Aux bus<br>shared effects</span><span class="diagram-chip">Master bus</span><span class="diagram-chip">Control room<br>level / loudness</span></div></figure>
+<p>La console de mixage (X / F8) affiche chaque piste comme une tranche de console : fader, panoramique,
+mute/solo, et l&#x27;entrée de la chaîne de périphériques de cette piste. L&#x27;inspecteur de gauche (I)
+affiche les détails de la tranche de console de la même piste ; c&#x27;est le même état que le mélangeur,
+donc une modification d&#x27;un côté apparaît de l&#x27;autre. Toutes les pistes aboutissent finalement au
+bus principal.</p>
+<h2>Écoute : fiez-vous d&#x27;abord aux mesures, puis à vos oreilles</h2>
+<p>La salle de contrôle (F4, ou « Mélange → Afficher/Masquer la salle de contrôle ») est une
+zone d&#x27;écoute principale indépendante. Elle affiche la sonie intégrée, la sonie à court terme et la
+crête vraie du bus principal, et propose les commutateurs d&#x27;écoute DIM (<span class="math-inline">-20</span> dB), MONO et SIDE
+(<span class="math-inline">S=L-R</span>). Ces commutateurs ne changent que la façon d&#x27;écouter ; ils ne déplacent
+aucun fader de piste. Le fader du bus principal reste un état du projet, et ses modifications
+sont enregistrées.</p>
+<p>La matrice de haut-parleurs propose aussi deux bus d&#x27;écoute : A, la paire stéréo plein spectre de proximité, garde son trajet stéréo inchangé au bit près ; B, la référence mono à petite membrane, applique d&#x27;abord le mélange d&#x27;amplitude égale <span class="math-inline">m=(L+R)/2</span>, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l&#x27;écoute et n&#x27;entre jamais dans le fichier exporté.</p>
+<figure class="manual-fig"><img src="figures/mixer-console.png" alt="La console de mixage est ouverte avec au moins trois tranches de console ; le fader du bus principal et le niveau sont visibles." loading="lazy"><figcaption>La console de mixage est ouverte avec au moins trois tranches de console ; le fader du bus principal et le niveau sont visibles.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/control-room.png" alt="La salle de contrôle est déployée et les lectures de sonie intégrée / à court terme (LUFS) et de crête vraie (dBTP) sont visibles." loading="lazy"><figcaption>La salle de contrôle est déployée et les lectures de sonie intégrée / à court terme (LUFS) et de crête vraie (dBTP) sont visibles.</figcaption></figure>
+<p>L&#x27;environnement d&#x27;écoute lui-même peut tromper. Mélanger au casque tend à rendre les
+graves trop lourdes ; mélanger sur des enceintes de salon tend à rendre les aigus trop
+brillants. Vérifiez au moins deux fois : une fois sur vos moniteurs habituels, une fois avec un autre
+casque ou à un autre volume. Un équilibre qui tient dans les deux cas a plus de chances
+d&#x27;être réel.</p>
+<h2>Pistes de référence</h2>
+<p>Une piste de référence ne sert pas à copier la mélodie. Elle sert à calibrer le niveau, la brillance
+et la largeur que ce morceau devrait avoir. La méthode :</p>
+<ol><li>Importez la référence dans la piscine de médias avec « Fichier → Importer un fichier audio... ».</li><li>Placez-la sur une piste audio séparée ; ne l&#x27;empilez pas sur la même piste que
+votre propre matériel.</li><li>Contournez les effets de cette piste de référence pour que la référence soit lue aussi
+près que possible de son état source.</li><li>Lisez la sonie intégrée et la crête vraie de la référence dans la salle de contrôle et
+notez l&#x27;ordre de grandeur. Revenez à votre projet et comparez des passages semblables
+(refrain contre refrain), et non le morceau entier contre un passage.</li></ol>
+<p>N&#x27;utilisez la référence que pour des comparaisons A/B ; elle ne doit pas entrer dans l&#x27;exportation finale. Mettez
+la piste de référence en sourdine ou supprimez-la avant d&#x27;exporter, pour qu&#x27;elle ne soit pas rendue avec le morceau.</p>
+<h2>Un ordre de mélange pratique</h2>
+<p>L&#x27;ordre ci-dessous n&#x27;est pas obligatoire, mais il évite le retravail qui vient d&#x27;ajouter
+la réverbération d&#x27;abord et de découvrir que tous les niveaux sont faux :</p>
+<ol><li>Équilibre grossier : mettez chaque fader de piste à une position de départ raisonnable,
+sans écrêtage ni distorsion ; passez chaque piste en solo pour confirmer qu&#x27;aucune piste n&#x27;est mise
+en sourdine ou en solo par erreur et qu&#x27;aucun clip ne manque.</li><li>Structure de gain : donnez à chaque piste un niveau de travail raisonnable dans sa
+propre chaîne de périphériques, puis utilisez les faders pour l&#x27;équilibre relatif. Le fader décide
+« qui est le plus fort », et non « qui corrige la distorsion ».</li><li>EQ : corrigez le masquage et les résonances avant de travailler le timbre. Traitez généralement
+d&#x27;abord les conflits de graves et le masquage des médiums ; laissez le réglage fin des aigus pour
+la fin.</li><li>Dynamique : ajoutez la compression, la limitation ou le gate selon les besoins. Demandez-vous quel
+problème vous résolvez avant de choisir un effet ; ne l&#x27;ajoutez pas parce qu&#x27;il
+est disponible.</li><li>Espace : préférez la réverbération et le retard partagés sur les bus auxiliaires quand plusieurs
+pistes partagent un espace ; n&#x27;utilisez l&#x27;espace en insertion que pour les effets proches et locaux.</li><li>Automatisation : écrivez les changements de section en section du volume, du panoramique, des sends
+et des paramètres d&#x27;effet. Ne changez pas brusquement de valeur à la main aux frontières
+de section.</li><li>Bus et finition : vérifiez la sonie et la crête dans la salle de contrôle, faites le
+traitement de bus et les vérifications avant exportation, puis écoutez le fichier exporté,
+et pas seulement les compteurs dans le projet.</li></ol>
+<p>Chaque étape résout une classe de problèmes. Si une étape aggrave les choses, annulez-la avant
+de décider s&#x27;il faut essayer une autre méthode ; n&#x27;empilez pas plus d&#x27;effets sur une
+étape non résolue.</p>
+<h2>Exercices</h2>
+<aside class="note"><ol><li>Prenez une section de 8 mesures et suivez l&#x27;ordre « équilibre grossier → structure de gain → EQ → dynamique → espace → automatisation → bus et finition » ; notez une décision par étape.</li><li>Utilisez le même passage de référence dans la salle de contrôle en écoute normale, DIM, MONO et SIDE ; écrivez au moins trois différences. Ne jugez pas votre niveau d&#x27;après la sonie de la référence.</li><li>Écrivez l&#x27;ordre des sept étapes de ce parcours dans une note de projet ; si une étape a été sautée, écrivez pourquoi. Ne la laissez pas vide.</li></ol></aside>
+<h2>Correspondance des rubriques d&#x27;aide pour ce chapitre</h2>
+<table><caption>Correspondance des rubriques d&#x27;aide pour le chapitre 1</caption><thead><tr><th>Section du chapitre</th><th>Ancre d&#x27;aide</th></tr></thead><tbody><tr><td>Objectifs du mélange</td><td><code>mixing-goals</code></td></tr><tr><td>La chaîne de signal de Yeban</td><td><code>mixing-signal-flow</code></td></tr><tr><td>Écoute : fiez-vous d&#x27;abord aux mesures, puis à vos oreilles</td><td><code>mixing-monitoring</code></td></tr><tr><td>Pistes de référence</td><td><code>mixing-reference-track</code></td></tr><tr><td>Un ordre de mélange pratique</td><td><code>mixing-workflow</code></td></tr></tbody></table>
+<h2>Lectures complémentaires</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Techniques Sound On Sound : complétez le jugement d&#x27;ensemble de ce chapitre par thème (mélange, mastering, écoute).</li><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn : utilisez des exemples visuels de fréquence et de dynamique pour prendre l&#x27;habitude d&#x27;entendre le problème avant de toucher un réglage.</li></ul>
+<nav class="manual-pager"><span></span><a href="02-gain-structure.html">Structure de gain →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="01-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enregistrement et édition audio — Guide de l&#x27;utilisateur Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Chapitres</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Guide de l&#x27;utilisateur Yeban</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Démarrage rapide</a></li><li><a href="ch02-projects.html">Projets</a></li><li><a href="ch03-tracks-clips.html">Pistes et clips</a></li><li><a href="ch04-piano-roll.html">Le rouleau de piano</a></li><li class="is-current"><a href="ch05-recording-audio.html" aria-current="page">Enregistrement et édition audio</a></li><li><a href="ch06-automation-modulation.html">Automatisation et modulation</a></li><li><a href="ch07-mixer-overview.html">Aperçu de la console de mixage</a></li><li><a href="ch08-export-sharing.html">Exportation et partage</a></li><li><a href="ch09-shortcuts.html">Raccourcis et référence des commandes</a></li><li><a href="ch10-entry-points.html">Points d&amp;#x27;entrée des terminaux et de l&amp;#x27;automatisation</a></li><li><a href="ch11-troubleshooting.html">Dépannage</a></li></ol></aside>
+<main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Guide de l&#x27;utilisateur Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
+<h1>Enregistrement et édition audio</h1>
+<blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, &quot;Record of Music&quot; (《礼记·乐记》)</cite><p class="gloss">L&#x27;enregistrement transforme un moment de toucher en son modifiable; l&#x27;édition et le traitement servent à le garder vrai.</p></blockquote>
+<p>Ce chapitre explique comment faire entrer le son extérieur dans un projet : enregistrer, importer, placer des clips audio sur les pistes, et les opérations de base que sont le rognage et les fondus. Les sons enregistrés ou importés entrent dans le pool d&#x27;actifs du projet et voyagent avec lui.</p>
+<h2>Flux d&#x27;enregistrement et contrôle du niveau d&#x27;entrée</h2>
+<h3>Commencer l&#x27;enregistrement</h3>
+<p>Yeban n&#x27;a pas d&#x27;interface d&#x27;enregistrement séparée : l&#x27;enregistrement se fait en trois étapes. D&#x27;abord, allez dans « Paramètres <span class="math-inline">→</span> Audio... » pour choisir le périphérique d&#x27;entrée et vérifiez que le signal arrive en regardant le « Niveau d&#x27;entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur le bouton « Armement (Arm) » dans l&#x27;en-tête de la piste cible (le bouton affiche R quand la piste est armée ; R est la touche d&#x27;enregistrement, pas un raccourci d&#x27;armement). Enfin, appuyez sur le bouton d&#x27;enregistrement () de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. Il n&#x27;existe actuellement aucun interrupteur de monitoring d&#x27;entrée : l&#x27;armement ne change que l&#x27;état d&#x27;armement et n&#x27;active pas le monitoring ; le « Niveau d&#x27;entrée » n&#x27;est qu&#x27;un affichage de niveau, pas du monitoring. Le chemin d&#x27;enregistrement utilise la même fréquence d&#x27;échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l&#x27;état d&#x27;enregistrement : arrêter met fin à l&#x27;écriture au lieu de continuer à enregistrer en douce. Il n&#x27;y a pas de menu « Enregistrer en WAV en temps réel » : seul « Fichier → Générer un WAV de tonalité de test… » existe, et il produit un son de test à 440 Hz, pas l&#x27;entrée du microphone.</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="La boîte de dialogue « Réglages → Audio » avec sélection du périphérique d&amp;#x27;entrée et vu-mètre d&amp;#x27;entrée en direct (pas d&amp;#x27;interrupteur Arm ; Arm est dans l&amp;#x27;en-tête de piste)" loading="lazy"><figcaption>La boîte de dialogue « Réglages <span class="math-inline">→</span> Audio » avec sélection du périphérique d&#x27;entrée et vu-mètre d&#x27;entrée en direct (pas d&#x27;interrupteur Arm ; Arm est dans l&#x27;en-tête de piste)</figcaption></figure>
+<h3>Lire l&#x27;indicateur de niveau d&#x27;entrée</h3>
+<p>L&#x27;indicateur d&#x27;écoute se rafraîchit toutes les 50 ms, et chaque lecture est la crête
+d&#x27;échantillon sur au plus les 8 derniers blocs de 2048 trames (environ 341 ms à
+48 kHz), pas une valeur instantanée. L&#x27;affichage numérique vaut
+<span class="math-inline">20log<sub>10</sub>(<span class="math-text">crête</span>)</span> avec une décimale en dBFS ; une crête nulle affiche
+<span class="math-inline">-∞</span> dBFS. La barre est pilotée par l&#x27;amplitude linéaire (0 à 1), pas par des dB :
+près de la pleine échelle, elle semble donc à peine bouger.</p>
+<p>L&#x27;indicateur d&#x27;entrée n&#x27;a ni maintien de crête ni voyant d&#x27;écrêtage : une surcharge
+brève peut passer inaperçue ; jugez l&#x27;écrêtage d&#x27;après le nombre d&#x27;échantillons
+écrêtés et la réduction suggérée dans le rapport d&#x27;export. Il n&#x27;y a pas de réglage de
+gain d&#x27;entrée sur le panneau d&#x27;enregistrement ni dans Réglages <span class="math-inline">→</span> Audio... ; réglez
+le gain sur le gain d&#x27;entrée de la tranche de canal (premier étage de la chaîne d&#x27;inserts).</p>
+<p><strong>À propos du monitoring d&#x27;entrée : le moteur a un chemin, et la barre de monitoring a un commutateur</strong> 
+Le moteur possède bien un chemin de monitoring d&#x27;entrée : le prélèvement ne pousse des trames que si « monitoring activé + armé + appareil présent », les mélange à l&#x27;étage de monitoring (DIM / MONO / SIDE et le trim de bus s&#x27;y appliquent) et le rendu hors ligne saute tout le bloc via <code>monitor_bypass</code> — le son monitoré <strong>n&#x27;entre donc jamais dans l&#x27;export</strong>. Le commutateur de la barre de monitoring d&#x27;entrée est câblé : <code>wire_input_monitor</code> (<code>host.rs:6844</code>) écrit <code>EngineHost::set_input_monitor_enabled</code> dans le même temps (<code>host.rs:6875</code>), et l&#x27;armement est dérivé des pistes armées (<code>host.rs:6810</code>) ; le commutateur est désactivé par défaut. L&#x27;activer ouvre seulement la sonde résidente et son vu-mètre — ce n&#x27;est pas la même chose qu&#x27;entendre l&#x27;entrée ; le fait que le son soit réellement entendu depuis le bus d&#x27;entrée du moteur relève du côté moteur (T-FIX-2005372). Pour vérifier que l&#x27;entrée porte un signal, regardez le vu-mètre résident de la barre de monitoring (il continue de tourner même quand le panneau est fermé), ou utilisez le vu-mètre d&#x27;entrée de Réglages <span class="math-inline">→</span> Audio : il <strong>ne fait que mesurer, il ne sonne pas</strong>, et il n&#x27;existe que pendant que le panneau est ouvert (fermé, il n&#x27;y a pas de monitoring d&#x27;arrière-plan ; le flux d&#x27;entrée temporaire est démonté).</p>
+<p>À l&#x27;ouverture de Réglages → Audio..., l&#x27;application ouvre un flux de test
+d&#x27;entrée temporaire pour l&#x27;entrée choisie, et l&#x27;affichage indique d&#x27;abord «
+Test d&#x27;entrée en cours · -∞ dBFS » : -∞ signifie qu&#x27;aucune crête n&#x27;a encore
+été lue, pas qu&#x27;il n&#x27;y a pas de signal ; l&#x27;affichage numérique apparaît dès la
+première crête lue. Si l&#x27;entrée ne peut pas être ouverte, l&#x27;indicateur reste à
+0 et l&#x27;affichage montre « Entrée indisponible : » suivi du message d&#x27;erreur de
+l&#x27;appareil, repris tel quel. Il n&#x27;y a pas de bouton de test d&#x27;entrée séparé :
+le test se lance automatiquement à l&#x27;ouverture du panneau, donc vérifiez le
+signal sur l&#x27;indicateur en direct du panneau.</p>
+<h3>Où vont les enregistrements</h3>
+<p>Après un arrêt réussi, les octets enregistrés entrent dans le pool d&#x27;actifs du projet avec leurs faits de décodage réels (nombre d&#x27;images, fréquence d&#x27;échantillonnage, canaux, profondeur de bits) et, quand le câblage est complet, une opération « ajouter un clip » est soumise au projet — le résultat de l&#x27;enregistrement apparaît donc directement sur la timeline, et pas seulement comme un fichier WAV sur le disque. Si l&#x27;assemblage actuel ne relie pas la face d&#x27;écriture de l&#x27;enregistrement au projet, l&#x27;application se contente d&#x27;écrire sur le disque sans prétendre avoir soumis quoi que ce soit ; c&#x27;est le comportement existant des formes sans tête ou de diagnostic.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Armer + vérifier le niveau</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Chaîne d&#x27;enregistrement : périphérique <span class="math-inline">→</span> contrôle du niveau <span class="math-inline">→</span> enregistrement/arrêt <span class="math-inline">→</span> pool d&#x27;actifs <span class="math-inline">→</span> timeline</figcaption></figure>
+<h3>Enregistrement simultané multipiste</h3>
+<p>Vous pouvez armer plusieurs pistes audio à la fois : cliquez sur le bouton « Armement (Arm) » dans l&#x27;en-tête de chaque piste, l&#x27;une après l&#x27;autre — armer une piste ne désarme pas les autres. Seules les pistes audio peuvent être armées ; armer une piste MIDI, un bus auxiliaire ou le bus master est refusé directement.</p>
+<p>Un enregistrement ne produit qu&#x27;une seule prise : il n&#x27;y a qu&#x27;un seul flux d&#x27;entrée provenant d&#x27;un seul périphérique d&#x27;entrée, et la même prise atterrit sur toutes les pistes armées — les pistes ne reçoivent pas des entrées indépendantes, mais le même audio. Les clips des pistes partagent un même identifiant de ressource et le même tick de départ.</p>
+<p>La cible est décidée selon la priorité suivante, la première correspondance gagne : pistes audio armées ; piste audio sélectionnée ; le projet ne compte qu&#x27;une seule piste audio ; sinon l&#x27;enregistrement est refusé bruyamment et ne tombe jamais silencieusement sur la première piste. Il y a trois cas de refus : le projet n&#x27;a aucune piste audio ; il y a plusieurs pistes audio mais aucune armée ni sélectionnée ; une piste armée contient déjà un clip non muet qui chevauche l&#x27;intervalle de chute — alors toute la chute est refusée, sans validation partielle. Les règles de punch se combinent avec le multipiste : le remplacement des anciens clips à l&#x27;intérieur de l&#x27;intervalle de punch s&#x27;applique par piste armée.</p>
+<h3>Enregistrement punch-in / punch-out</h3>
+<p>La barre de transport porte trois boutons de punch : <code>IN</code>, <code>OUT</code> et
+Effacer (×). <code>IN</code> place le point d&#x27;entrée (punch-in) sur la tête de lecture,
+<code>OUT</code> y place le point de sortie (punch-out) ; Effacer retire les deux points
+d&#x27;un coup (il n&#x27;apparaît que lorsqu&#x27;un point est posé). Les points font partie de la
+configuration de transport du projet et sont enregistrés avec lui.</p>
+<p>Règles d&#x27;intervalle : un intervalle de punch n&#x27;existe que si IN et OUT sont tous les
+deux posés et si OUT est après IN. IN seul ne définit pas d&#x27;intervalle de remplacement
+— la dépose ne rogne rien, ne remplace aucun ancien clip et l&#x27;enregistrement ne
+s&#x27;arrête pas tout seul. On ne peut pas poser OUT avant IN, et IN doit être avant un
+OUT déjà posé ; un appui refusé est expliqué dans la barre d&#x27;état et par une
+notification d&#x27;erreur.</p>
+<p>On ne peut pas modifier les points pendant l&#x27;enregistrement : une fois le bouton
+d&#x27;enregistrement enfoncé, IN, OUT et Effacer sont tous refusés. Au démarrage, l&#x27;audio
+avant le punch-in n&#x27;est pas capturé ; arrivé au punch-out, la prise se termine
+d&#x27;elle-même ; à la dépose, la prise est rognée à [IN, OUT), les anciens clips
+entièrement dans l&#x27;intervalle sont remplacés par la même validation (une seule
+annulation les restaure), et l&#x27;audio hors intervalle n&#x27;est pas placé. Si
+l&#x27;enregistrement ne couvre pas tout l&#x27;intervalle, la dépose est refusée plutôt que de
+placer une prise partielle.</p>
+<p>L&#x27;intervalle de punch n&#x27;est visible que sur la barre de transport (elle affiche les
+valeurs en ticks de IN et OUT) ; la règle et la vue d&#x27;arrangement ne dessinent aucune
+bande de punch.</p>
+<h3>Métronome, décompte et enregistrement</h3>
+<p>Les clics du décompte sont ceux du métronome : même son, même volume, réglé par le volume du
+métronome de la barre de transport (<span class="math-inline">-</span> , pourcentage, <span class="math-inline">+</span> , pas de 5, plage 0–100, défaut 100 ;
+en barre étroite, il passe dans le menu « … »). Le décompte ne compte des mesures que
+<strong>avant</strong> l&#x27;enregistrement ; la lecture normale ne compte jamais, car il sert de pré-roulis à la prise.
+C&#x27;est aussi pourquoi il sonne même métronome coupé : lancer un enregistrement avec 1 ou 2 mesures de
+décompte produit exactement ces clics (l&#x27;hôte force un plan de métronome pour le pré-roulis puis rétablit
+l&#x27;état d&#x27;avant la prise au départ de celle-ci). Pour un clic sur chaque temps pendant l&#x27;enregistrement,
+laissez le métronome activé.</p>
+<h3>Lire la bande de sections</h3>
+<p>Au-dessus de l&#x27;arrangement, juste au-dessus de la règle, court la bande de sections
+(18 pixels de haut) : elle ne dessine que les sections de forme, jamais l&#x27;audio. Pour
+chaque section enregistrée dans le projet, un bloc coloré couvre sa plage de mesures,
+teinté de la couleur que le projet stocke pour elle, avec le nom composé en 11 pixels
+dans le bloc ; un nom trop long est élidé par des points de suspension au lieu de
+déborder sur la section voisine. La bande défile horizontalement avec l&#x27;arrangement, en
+partageant la position de défilement de la règle et de la grille.</p>
+<p>Quand le projet ne contient aucune section, la hauteur de la bande est de 0 et la mise
+en page de l&#x27;arrangement est exactement la même qu&#x27;en son absence. La bande n&#x27;est qu&#x27;un
+repère : elle ne change rien à la lecture, à l&#x27;enregistrement ni à l&#x27;aimantation, et une
+prise atterrit toujours selon l&#x27;intervalle de punch et la piste sélectionnée (voir la
+sous-section précédente).</p>
+<h3>Entrée MIDI matérielle</h3>
+<p>Entrée graphique : Paramètres <span class="math-inline">→</span> Entrée MIDI... ouvre la boîte « Paramètres d’entrée MIDI »,
+où l’on peut rafraîchir et choisir un port MIDI physique. Sélectionner un port le connecte
+immédiatement ; le nom du périphérique est mémorisé et restauré au prochain lancement.
+« Désactiver l’entrée MIDI » déconnecte. Pendant la connexion, les événements arrivent
+directement au moteur et sont audibles. Le bouton « Entrée MIDI (matériel) » de la barre
+des modules fait une capture séparée de 3 secondes et écrit les notes appariées sur la
+première piste qui n’est pas le bus principal.</p>
+<p>Backends de plateforme : l’entrée MIDI physique est fournie par la bibliothèque
+<code>midir</code>. Sous Windows, elle utilise le backend Windows par défaut de midir, sous
+macOS CoreMIDI, sous Linux ALSA ; un périphérique doit être visible par le système
+d’exploitation avant de pouvoir apparaître dans la liste des ports.</p>
+<p>La commande <code>--midi-in</code> est une capture par lots à fenêtre fixe, pas un
+enregistrement synchronisé sur le transport : la capture démarre et s’arrête avec l’option,
+ne lit pas la position du transport, n’utilise pas de compte à rebours et ne produit pas de
+clip audio ; les événements sont d’abord mis en mémoire tampon et traités seulement à la fin
+de la capture (« capturer un passage, traiter une fois »). C’est une entrée distincte de la
+connexion temps réel de l’interface décrite ci-dessus.</p>
+<p>Prérequis de build : la build par défaut de <code>yeban-app</code> inclut la fonctionnalité <code>midi-input</code> ; seul un binaire construit soi-même qui retire les fonctionnalités par défaut avec <code>--no-default-features</code> renvoie l’erreur structurée et explique comment recompiler.</p>
+<h2>Rognage, fondus et fondus enchaînés des clips audio</h2>
+<h3>Importer et placer</h3>
+<p>« Fichier <span class="math-inline">→</span> Importer un fichier audio... » lit l&#x27;audio dans le projet ; « Piste <span class="math-inline">→</span> Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste sélectionnée : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.</p>
+<h3>Ce qu&#x27;est réellement un fondu</h3>
+<p>Un fondu n&#x27;est pas une courbe d&#x27;enveloppe de gain que l&#x27;on dessine librement : chaque clip
+audio n&#x27;a que deux fenêtres, fondu d&#x27;entrée et fondu de sortie, dont la longueur vient des
+durées de fondu en ticks ; la courbe est fixée à la loi d&#x27;égalité de puissance et
+l&#x27;interface n&#x27;offre aucun contrôle pour la redessiner. Quand les fenêtres de deux clips
+adjacents se chevauchent, le rendu réalise le fondu enchaîné sur cette même courbe. Un
+fondu ne change que le gain à la lecture et ne touche jamais les octets d&#x27;origine du
+pool d&#x27;assets.</p>
+<h3>Rognage et fondus</h3>
+<p>Une fois le clip placé, glisser son bord gauche ou droit change sa plage temporelle : couper le silence de tête ou l&#x27;excédent de queue est la retouche audio la plus courante. Un fondu entrant fait monter le début du clip depuis le silence, un fondu sortant fait mourir la fin en douceur ; un fondu enchaîné automatique sur la zone de recouvrement de deux clips adjacents n&#x27;est activé que si au moins un clip de la même piste a déjà un fondu entrant ou sortant explicite ; sinon, le recouvrement est additionné sans fondu.</p>
+<p>Les entrées de fondu sont fixes : chaque clip audio a une poignée de 8 px à chaque extrémité, au-dessus du bord de rognage. Un clic sans glisser met ce côté exactement à 24 ticks (nouvelle valeur absolue, pas un incrément ; si c&#x27;est déjà 24, recliquer ne fait rien) ; un glissement horizontal change la valeur en continu au pixel et valide une fois au relâchement. La valeur s&#x27;arrête au plafond (un côté <span class="math-inline">≤</span> durée du clip ; fondu entrant + sortant <span class="math-inline">≤</span> durée).</p>
+<p>Clic droit sur le clip : « Fondu entrant 1 temps », « Fondu sortant 1 temps », « Fondu entrant 1 mesure », « Fondu sortant 1 mesure » fixent ce côté selon la mesure en cours et conservent l&#x27;autre ; « Supprimer les fondus » remet les deux à zéro. Les fondus ne s&#x27;appliquent qu&#x27;aux clips audio ; un clip MIDI est refusé explicitement, sans faux commutateur.</p>
+<p>Les fondus se règlent sur les clips audio : sur les bords gauche et droit de chaque clip, près du coin supérieur, se trouve une poignée de 8 px. Un clic met ce côté à 24 ticks (valeur absolue, pas un incrément) ; un glissement l&#x27;ajuste en continu.</p>
+<p>Deux pas différents, volontairement : le bouton de pas de fondu de la carte de clip (inspecteur) avance de 120 ticks par appui (un quart de note à 480 PPQ, <code>CLIP_FADE_STEP_TICKS</code>), alors qu&#x27;un clic sur la poignée de fondu place à 24 ticks (valeur absolue). Les deux chemins ne sont pas interchangeables et l&#x27;interface ne propose aucune conversion.</p>
+<p>L&#x27;interface ne dessine que la poignée : pas de courbe de fondu séparée, pas de lecture de durée — sur le clip on voit la poignée, les barres de crête de la forme d&#x27;onde et la ligne de référence 0 dB. Vérifiez qu&#x27;un fondu agit à l&#x27;écoute et d&#x27;après les valeurs de l&#x27;inspecteur à droite. Les fondus entrant/sortant ne s&#x27;appliquent qu&#x27;aux clips audio ; les clips MIDI ne rendent pas de fondus et n&#x27;acceptent aucune valeur de fondu. Fondu entrant plus fondu sortant ne peut pas dépasser la durée du clip ; à la limite, d&#x27;autres clics n&#x27;augmentent plus la valeur et une écriture hors plage est refusée explicitement.</p>
+<p>Les fondus enchaînés utilisent une courbe fixe à puissance égale : le fondu entrant monte en <span class="math-inline">√(t)</span>, le fondu sortant descend en <span class="math-inline">√(1-t)</span> ; les puissances des deux sources totalisent toujours 1 sur le chevauchement. Ce n&#x27;est pas un fondu linéaire, le point médian ne perd donc pas de niveau.</p>
+<p>Les fondus ne modifient que l&#x27;enveloppe de gain, jamais les octets d&#x27;origine dans le pool d&#x27;assets.</p>
+<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées" loading="lazy"><figcaption>Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées</figcaption></figure>
+<h3>Ne vous laissez pas tromper par le message « terminé »</h3>
+<p>Lors de l&#x27;exportation des stems, ce qui est mesuré, c&#x27;est le rendu réel et les éléments ignorés ; si tous les clips audio d&#x27;un stem ont été ignorés, le reçu doit donner honnêtement le nombre de clips ignorés et dégrader le message, au lieu de dire simplement « stems terminés ». Même quand vous voyez « terminé », vérifiez les comptes dans le reçu (chapitre 8).</p>
+<h2>Pool d&#x27;actifs et gestion des actifs audio</h2>
+<p>Les octets audio obtenus par enregistrement ou importation entrent tous dans le pool d&#x27;actifs du projet, adressés par hachage de contenu. L&#x27;avantage direct est un projet autonome : copiez le fichier <code>.yeban</code> et les sons qu&#x27;il utilise voyagent avec le conteneur, donc l&#x27;ouvrir sur une autre machine ne le rend pas muet.</p>
+<figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="Le pool d&amp;#x27;actifs liste les actifs audio d&amp;#x27;un projet et leurs hachages de contenu" loading="lazy"><figcaption>Le pool d&#x27;actifs liste les actifs audio d&#x27;un projet et leurs hachages de contenu</figcaption></figure>
+<h2>Cartographie des sujets d&#x27;aide</h2>
+<table><caption>Sections du chapitre <span class="math-inline">→</span> ancres d&#x27;aide dans l&#x27;application</caption><thead><tr><th>Section</th><th>Sujet d&#x27;aide</th></tr></thead><tbody><tr><td>Commencer l&#x27;enregistrement / Monitoring d&#x27;entrée</td><td><code>03-tracks-clips</code></td></tr><tr><td>Où vont les enregistrements</td><td><code>record-landing</code></td></tr><tr><td>Importer et placer</td><td><code>audio-import-place</code></td></tr><tr><td>Rognage et fondus</td><td><code>audio-trim-fade</code></td></tr><tr><td>Ne vous laissez pas tromper par le message « terminé »</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Pool d&#x27;actifs et gestion des actifs audio</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<p><strong>Ce que vous pourrez faire</strong> Enregistrez une fois et déposez le clip sur la piste cible, importez de l&#x27;audio, coupez le début et la fin, ajoutez des fondus entrants et sortants, et vérifiez le résultat de l&#x27;exportation par rapport au reçu.</p>
+<aside class="note"><p>Créez une piste audio et mettez la tête de lecture à 001.01.000 ; confirmez d&#x27;abord le périphérique d&#x27;entrée et le niveau d&#x27;entrée dans « Paramètres <span class="math-inline">→</span> Audio... », cliquez sur le bouton « Armement (Arm) » pour cette piste (affichant R quand elle est armée), puis enregistrez deux mesures avec le bouton d&#x27;enregistrement de la barre de transport et appuyez une seconde fois pour arrêter, et vérifiez que le clip apparaît sur la timeline ; coupez le silence de tête et ajoutez un fondu sortant à la fin ; importez ensuite un autre fichier avec « Importer un fichier audio... » et placez-le sur une deuxième piste avec « Placer le dernier audio importé sur la piste audio actuelle » ; enfin, exportez les stems et comparez le nombre de clips dans le reçu.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://manual.audacityteam.org/">https://manual.audacityteam.org/</a> — Manuel Audacity : une introduction à l&#x27;enregistrement, au rognage, aux fondus et aux formats audio, pour compléter les opérations de base de l&#x27;édition audio.</li></ul>
+<nav class="manual-pager"><a href="ch04-piano-roll.html">← Le rouleau de piano</a><a href="ch06-automation-modulation.html">Automatisation et modulation →</a></nav>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="fr";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

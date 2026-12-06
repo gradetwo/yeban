@@ -12,7 +12,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1 id="doc-title">文档</h1>
 <div class="help-grid" id="help-grid">
 <section class="help-card" data-book="user-guide"><h2>用户手册</h2><p>安装、工程、轨道与片段、钢琴卷帘、录音、混音台与导出。</p><p><a class="card-link" data-book="user-guide" href="/help/user-guide/zh/" aria-label="打开用户手册">在线阅读</a></p><p class="pdf-links"><a class="pdf-link" data-book="user-guide" href="/help/pdf/#user-guide">PDF 下载</a></p></section>
@@ -33,9 +34,10 @@ var TEXT={
   ko:{lang:"ko",title:"문서",intro:"다섯 권의 설명서를 여덟 개 언어로 제공합니다. 웹에서 읽거나 PDF를 내려받으세요.",cta:"온라인으로 읽기",pdf:"PDF 다운로드",cards:[["예반 사용자 안내서","설치, 프로젝트, 트랙과 클립, 피아노 롤, 녹음, 믹서와 내보내기."],["악기와 신시사이저","서브트랙티브 신시시스, 샘플링, SFZ, 드럼 머신과 상징적인 신스 재현."],["음악 이론","음높이, 리듬, 화성, 선법과 멜로디 — 창작을 위한 이론."],["편곡과 관현악","구조, 그루브, 관현악과 여덟 장르 사례 분석."],["믹싱","레벨, EQ, 다이내믹, 공간과 마스터링."]]},
 ja:{lang:"ja",title:"ドキュメント",intro:"5冊のマニュアルを8言語で提供しています。ウェブで読むか、PDFをダウンロードできます。",cta:"オンラインで読む",pdf:"PDFをダウンロード",cards:[["ユーザーガイド","インストール、プロジェクト、トラックとクリップ、ピアノロール、録音、ミキサー、書き出し。"],["楽器とシンセサイザー","サブトラクティブシンセシス、サンプリング、SFZ、ドラムマシン、象徴的なシンスの再現。"],["音楽理論","音の高さ、リズム、和声、調式、メロディ — 創作のための理論。"],["編曲とオーケストレーション","構造、グルーヴ、オーケストレーション、8つのジャンル事例分析。"],["ミキシング","レベル、EQ、ダイナミクス、空間、マスタリング。"]]},
   de:{lang:"de",title:"Dokumentation",intro:"Fünf Handbücher in acht Sprachen. Online lesen oder PDF herunterladen.",cta:"Online lesen",pdf:"PDF herunterladen",cards:[["Benutzerhandbuch","Installation, Projekte, Spuren und Clips, Piano Roll, Aufnahme, Mixer und Export."],["Instrumente und Synthesizer","Subtraktive Synthese, Sampling, SFZ, Drum Machine und Nachbau ikonischer Synths."],["Musiktheorie","Tonhöhe, Rhythmus, Harmonie, Modi und Melodie — Theorie im Dienst des Komponierens."],["Arrangement und Orchestration","Struktur, Groove, Orchestration und acht Genre-Fallstudien."],["Mixing","Pegel, EQ, Dynamik, Raum und Mastering."]]},
+  fr:{lang:"fr",title:"Documentation",intro:"Cinq manuels en neuf langues. Lisez en ligne ou téléchargez le PDF.",cta:"Lire en ligne",pdf:"Télécharger le PDF",cards:[["Guide de l'utilisateur","Installation, projets, pistes et clips, piano roll, enregistrement, mixeur et exportation."],["Instruments et synthétiseurs","Synthèse soustractive, échantillonnage, SFZ, boîte à rythmes et recréation de synthétiseurs emblématiques."],["Théorie musicale","Hauteur, rythme, harmonie, modes et mélodie — la théorie au service de la composition."],["Arrangement et orchestration","Structure, groove, orchestration et études de huit styles."],["Mixage","Niveau, EQ, dynamique, espace et mastering."]]},
 };
-var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja"||b==="fr")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 function apply(lang){
   var t=TEXT[lang]||TEXT.en;

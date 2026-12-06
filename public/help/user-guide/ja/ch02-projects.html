@@ -14,52 +14,105 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>プロジェクト</h1>
 <blockquote class="classquote"><p>九层之台，起于累土。</p><cite>老子『道徳経』第六十四章（『道德经·第六十四章』）</cite><p class="gloss">訳：「九層の台も、一掬の土から始まる。」プロジェクトは空のコンテナと最初のトラックから始まります。まず枠組みを定め、それから内容を加えます。</p></blockquote>
 <p>この章では、プロジェクトの作成、オープン、保存、再利用という一連の流れと、Yeban 独自の「取り消し＝バージョン管理」モデルを扱います。読み終える頃には、作業を確実に保存し、再度見つけ出し、過去のどの状態にも戻れるようになっているはずです。</p>
 <h2>作成・オープン・保存</h2>
-<h3>ファイルメニューの5つの項目</h3>
-<p>「ファイル」メニューにはプロジェクト関連の項目が5つあります。</p>
-<ul><li><strong>新規空プロジェクト</strong>：マスターバスだけのプロジェクト。</li><li><strong>テンプレートから新規作成...</strong>：テンプレート選択画面を開き、工場出荷テンプレートまたはユーザーテンプレートから始めます。</li><li><strong>プロジェクトを開く／復元...</strong>：ファイルダイアログで <code>.yeban</code> ファイルを選びます。</li><li><strong>プロジェクトを保存（Cmd/Ctrl+S）</strong>：現在のプロジェクトを元のファイルへ書き戻します。</li><li><strong>名前を付けて保存（Cmd/Ctrl+Shift+S）</strong>：別の名前や場所で保存します。</li></ul>
+<h3>ファイルメニューの7つの項目</h3>
+<p>「ファイル」メニューにはプロジェクト関連の項目が7つあります。</p>
+<ul><li><strong>新規空プロジェクト</strong>：マスターバスだけのプロジェクト。</li><li><strong>テンプレートから新規作成...</strong>：テンプレート選択画面を開き、工場出荷テンプレートまたはユーザーテンプレートから始めます。</li><li><strong>プロジェクトを開く／復元...</strong>：ファイルダイアログで <code>.yeban</code> ファイルを選びます。</li><li><strong>プロジェクトを保存（Cmd/Ctrl+S）</strong>：現在のプロジェクトを元のファイルへ書き戻します。</li><li><strong>名前を付けて保存（Cmd/Ctrl+Shift+S）</strong>：別の名前や場所で保存します。</li><li><strong>テンプレートとして保存...</strong>：現在のプロジェクトをユーザーテンプレートとして保存します。</li><li><strong>プロジェクト名を変更...</strong>：現在のプロジェクトの名前を変更します。</li></ul>
 <p>コマンドラインから直接開くこともできます：<code>yeban-app --open &lt;path&gt;</code>。</p>
-<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存にラベルを付けた図" loading="lazy"><figcaption>展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存にラベルを付けた図</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更にラベルを付けた図" loading="lazy"><figcaption>展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更にラベルを付けた図</figcaption></figure>
+<h3>プロジェクト名の変更</h3>
+<p>ファイルメニューの「プロジェクト名を変更...」を開くと、現在のプロジェクト名がすでに入力された名前変更ダイアログが表示されます。編集して Enter で確定、Esc でキャンセルします。タイトルが空の場合はエラーが表示され、ダイアログは開いたままとなり、古いタイトルが保持されます。確定するとプロジェクトのタイトルというメタデータだけが変わり、ディスク上のファイル名は変わりません。この変更は取り消し可能（Cmd/Ctrl+Z）で、次回保存時にプロジェクトファイルへ書き込まれます。作者・ライセンス・プロジェクトの説明には、現在グラフィカルインターフェイスからの編集入口がありません。</p>
 <h3>起動時のプロジェクト選択画面</h3>
-<p>プロジェクトを指定せずに起動すると、起動時プロジェクト選択画面が表示されます。ここでは開始地点を<strong>最近開いたプロジェクト</strong>、<strong>デモプロジェクト</strong>、<strong>工場テンプレート</strong>、<strong>ユーザーテンプレート</strong>に分類し、さらに「新規プロジェクト」タブに空プロジェクトの項目を残しています。デモを使えば自分の作業に触れずに画面を見て回れます。最近開いたプロジェクトを選べば、以前の続きから再開できます。</p>
+<p>プロジェクトを指定せずに起動すると、起動時プロジェクト選択画面が表示されます。ここでは開始地点を<strong>最近開いたプロジェクト</strong>、<strong>デモプロジェクト</strong>、<strong>工場テンプレート</strong>、<strong>ユーザーテンプレート</strong>に分類し、さらに「新規プロジェクト」タブに空プロジェクトの項目を残しています。デモは先にダウンロードが必要です（40–269 MB）。ダウンロードが終わると自動で開き、自分の作業に触れずに画面を見て回れます。最近開いたプロジェクトを選べば、以前の続きから再開できます。</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="起動時プロジェクト選択画面。4つの分類タブと「新規プロジェクト」タブが並ぶ" loading="lazy"><figcaption>起動時プロジェクト選択画面。4つの分類タブと「新規プロジェクト」タブが並ぶ</figcaption></figure>
 <h3>保存はアトミック</h3>
 <p>保存はアトミックです。内容はまず一時的な場所へ書き込まれ、完全にできてから初めて対象を置き換えます。書き込み中に停電しても中途半端なプロジェクトは残りません——新しい版か、以前の版のどちらかが得られます。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">新規／テンプレートから</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">プロジェクトを編集</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">保存（アトミック）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">最近／開き直す</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">タイムマシンで戻る</span></div><figcaption>プロジェクトのライフサイクル：新規／テンプレートから <span class="math-inline">→</span> 編集 <span class="math-inline">→</span> 保存 <span class="math-inline">→</span> 開き直す。いつでも古い版へ戻れます</figcaption></figure>
+<p>ステータスバーの保存セルはディスク上の状態をそのまま映します。保存先があるときは「開いています：&lt;パス&gt;」と表示され、このとき <code>save-succeeded=true</code> は「このセルが失敗状態ではない」ことだけを意味し、内容が書き込まれたことを意味しません。保存先がないときは「未保存（このプロジェクトはまだディスクに保存されていません）」と表示され、<code>save-succeeded=false</code> となり、セルは赤字で強調されます。クラッシュ後に復元した下書きを開く場合、復元された内容は現在の head を保存点とするため、「ディスクから復元したばかり」という理由だけで未保存の変更と誤判定されることはありません。 編集後に未保存の変更がある場合、同じセルが赤字で「未保存の変更があります（まだ書き込まれていません）」と表示し、元に戻す／やり直しで保存点まで戻ると「保存しました：&lt;パス&gt;」に戻ります。赤字は「まだ書き込まれていない」ことだけを示し、エラーではありません。</p>
+<h3>フォーマットのバージョンと互換性</h3>
+<p>各プロジェクトファイルは3つのバージョン番号を記録します。<code>schema_version</code>
+は文書フォーマットのバージョン（現在は 1）、<code>min_reader_version</code> は
+開くことを許される最も古いリーダー、<code>writer_version</code> は書き込んだビルドです。
+より新しいフォーマットで書かれた、またはより新しいリーダーを要求するプロジェクトは
+開かれず、Yeban のアップグレードを促すメッセージが表示されます。本プログラムが
+古いバージョンでそうしたファイルを書き換えることはありません。フォーマット
+バージョンが 0 のファイルや偽装された古い番号も同様に拒否されます。現在の
+フォーマットでありながら別のビルドで書かれたファイルは通常どおり開かれ、
+フィールドの移行は行われず、画面には旧版プロジェクトの互換性に関する注意が
+表示されます。開く際に自動補完や移行が行われた場合、その注意には件数とファイルが
+書き換えられたかどうかが示されます。ファイル本体は次回保存まで変更されません。アップグレードは公式リリースページからダウンロードしてください：<code>https://github.com/gradetwo/yeban/releases</code>。アップグレードを促すメッセージに含まれるアドレスも同じものです。開く処理は二層で行われます。まずコンテナ層が ZIP 構造とエントリを検証します。バージョンヘッダーのプローブ（バージョンヘッダーのみを読み、Asset はデコードしません）はテンプレート一覧の事前チェック用入口で、新しすぎるファイルや古すぎるファイルを先に拒否します。ファイル全体を読み込んでデシリアライズした後、ドキュメント層が同じ 3 つのバージョン規則を <code>check_readable</code> で再確認し、続いて <code>validate</code> がモデルの不変条件を再確認します。両層は同じバージョン定数を共有します。コンテナ層の拒否はコンテナの判定結果を、ドキュメント層の拒否はバージョンエラーを報告し、新しすぎるファイルにはどちらの層でもアップグレードの案内とダウンロードアドレスが示されます。</p>
 <h2>プロジェクトファイルとアセットプール</h2>
 <p>プロジェクトの拡張子は <code>.yeban</code> で、これが唯一のプロジェクト形式です。1つのコンテナにトラック、クリップ、ノート、デバイスチェーン、そしてプロジェクトが使う素材（アセットプールに保管され、コンテンツハッシュでアドレス指定されます）が収められます。</p>
 <p>アセットプールは「プロジェクトが素材を自ら運ぶ」ことを意味します。プロジェクトを別のマシンへコピーすれば、使っているオーディオや SFZ サンプルもコンテナと一緒に移動します。ステム書き出しと「テンプレートとして保存」はどちらも同じ元からプールを取り出し、CLI や MCP の挙動と一致します（第8章参照）。</p>
 <table><caption>プロジェクト内部の各要素の置き場所</caption><thead><tr><th>内容</th><th>プロジェクト内の位置</th></tr></thead><tbody><tr><td>トラック／クリップ／ノート</td><td>アレンジデータ</td></tr><tr><td>デバイスチェーン</td><td>各トラックのデバイス列</td></tr><tr><td>履歴 DAG</td><td>取り消しの連鎖。プロジェクトと共に保存</td></tr><tr><td>使用中の素材</td><td>アセットプール。コンテンツハッシュでアドレス指定</td></tr><tr><td>プロジェクト設定</td><td>テンポ／調号／拍子／サンプルレート</td></tr></tbody></table>
 <h2>テンプレート：新規作成・名前を付けて保存・工場ディレクトリ</h2>
 <h3>テンプレートから新規作成</h3>
-<p>「ファイル <span class="math-inline">→</span> テンプレートから新規作成...」はテンプレート選択画面を開き、2種類を一覧表示します。<strong>工場テンプレート</strong>（アプリに同梱）と<strong>ユーザーテンプレート</strong>（あなたが保存したもの）です。いずれかを選ぶと、その骨組みから新しいプロジェクトが作成されます。一覧が長い場合、選択画面は折りたたまれた行数を表示し、項目を黙って落とすことはありません。</p>
+<p>「ファイル <span class="math-inline">→</span> テンプレートから新規作成...」はテンプレート選択画面を開き、2種類を一覧表示します。<strong>工場テンプレート</strong>（アプリに同梱）と<strong>ユーザーテンプレート</strong>（あなたが保存したもの）です。いずれかを選ぶと、その骨組みから新しいプロジェクトが作成されます。選択画面は出所、スタイル、サブスタイルの順にグループ化し、入力しながら絞り込む検索欄も備えています。すべての項目が一覧表示されます——折りたたまれることはなく、一覧が長い場合はスクロールします。</p>
 <h3>テンプレートとして保存</h3>
-<p>「ファイル <span class="math-inline">→</span> テンプレートとして保存...」はダイアログを開きます。名前を入力して確定すると、ユーザーテンプレートディレクトリへ書き込まれます。同じ名前のテンプレートが既にある場合、アプリは直接上書きせず、いったん停止して確認を求めます。キャンセルすれば何も書き込まれません。ユーザーテンプレートディレクトリは初回使用時に作成され、利用できない場合はダイアログがエラーを表示し、黙って失敗することはありません。</p>
-<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="「テンプレートとして保存」ダイアログ。名前入力欄、ヒント行、同名確認の状態を表示" loading="lazy"><figcaption>「テンプレートとして保存」ダイアログ。名前入力欄、ヒント行、同名確認の状態を表示</figcaption></figure>
+<p>「ファイル <span class="math-inline">→</span> テンプレートとして保存...」はダイアログを開きます。スタイル（1段階目の分類）、サブスタイル（2段階目の分類）、テンプレート名の3項目を入力します。3項目を合わせたものが、ユーザーテンプレートディレクトリ内でのテンプレートのパスになります。3項目すべてが一致したときだけ同名の競合になります。同じ3項目のパスを持つテンプレートが既にある場合、最初のクリックでは書き込みません。ダイアログは開いたままで、ボタンが「既存のテンプレートを上書き」に変わり、もう一度クリックすると古いテンプレートがアトミックに置き換えられます。3項目のいずれかを変更すると、上書き状態はただちに無効になります（それはもう別のパスだからです）。ユーザーテンプレートディレクトリは初回使用時に作成され、利用できない場合はダイアログがエラーを表示し、黙って失敗することはありません。保存されたテンプレートはきれいな出発点です。現在のプロジェクトが実際に参照しているアセットだけを残し、取り消し履歴（および未マージの提案）を除去するため、そこから作られたプロジェクトの取り消しスタックは空から始まります。</p>
+<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="「テンプレートとして保存」ダイアログ。3項目の入力欄、ヒント行、同名確認の状態を表示" loading="lazy"><figcaption>「テンプレートとして保存」ダイアログ。3項目の入力欄、ヒント行、同名確認の状態を表示</figcaption></figure>
 <h2>最近開いたプロジェクトと復元</h2>
-<p>オープンに成功するたび、そのパスが「最近開いたプロジェクト」に記録されます。起動選択画面の「最近開いたプロジェクト」タブにあり、ワンクリックで開けます。一覧には、不要になった記録を削除する項目もあります。最近開いたプロジェクト、言語、レイアウトは同じローカル設定ストアを共有しているため、言語やレイアウトを変更しても最近開いたプロジェクトが押し出されることはありません。</p>
+<p>オープンに成功するたび、そのパスが「最近開いたプロジェクト」に記録されます。起動選択画面の「最近開いたプロジェクト」タブにあります。クリックは選択だけで、開くにはダブルクリックか Enter／フッターの「開く」ボタンを使います。一覧に記録ごとの削除項目はありません。最近開いたプロジェクト、言語、レイアウトは同じローカル設定ストアを共有しているため、言語やレイアウトを変更しても最近開いたプロジェクトが押し出されることはありません。</p>
+<p>自動保存の詳細：草稿は既定で 60 秒ごとに書き込まれます。間隔は環境変数 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code>（別名 <code>YEBAN_AUTOSAVE_INTERVAL</code>）で変更でき、有効範囲は 5–3600 秒です。範囲外の値は最も近い端にクランプされ、解析できない値は 60 秒にフォールバックします。プロジェクトを再度開くと、アプリはプロジェクトディレクトリを走査して見つけたものを分類します。破損した草稿は隔離用にリネームされます（<code>&lt;name&gt;.yeban.autosave.corrupt</code>、名前が重なる場合は順に番号付け）。古くなった草稿（正式なプロジェクトがその後更新されたもの）は削除されます。このプロジェクトの残存一時ファイルは三重確認（このプロジェクトのファイル名プレフィックス、妥当な ID 形式、60 秒以上前の更新時刻）の後にのみ削除されます。確認できない一時ファイルや他プロジェクトのファイルは報告のみで、削除されることはなく、復元候補にもなりません。保存済みプロジェクトとバイト単位で同一の草稿はスキップされ、一覧には載りません。読み取り可能な旧版 <code>.recover</code> 付随ファイルも候補として一覧に載りますが、読み取れないものは報告のみで、削除はされません。期限切れのものはその場で削除を試み、削除に失敗したときだけ残して報告します。復元のプロンプトは、通知しかなく復元可能な草稿がない場合にも開きます。パネルでは各草稿に専用の「草稿を復元」ボタンがあります。受け入れると新しいセッションとして開き、元のプロジェクトはそのまま残り、消費した草稿は即座に削除されます。「草稿を破棄して隔離」は一度の操作で一覧の候補をすべて隔離する（削除ではありません）単一のボタンで、隔離に失敗した候補はその場に残り、自動保存を引き続きブロックします。下書きは正式なプロジェクトと同じディレクトリにあり、同名で拡張子だけ <code>.yeban.autosave</code> に変わります。過去の状態に戻るにはタイムマシンを使ってください。下書きはプロジェクトごとに現在の 1 件だけです（<code>&lt;name&gt;.yeban.autosave</code>）。60 秒ごとの書き込みは毎回同じファイルを上書きし、複数世代のローリングバックアップはありません。
+自動保存は書き込むたびに五つのスキップゲートを順に通ります。いずれかが成立すればその回はスキップされ、草稿は書き込まれず、理由は自動保存のレシートとステータスバーに記録されます。無言の失敗ではありません。(1)指紋ゲート（<code>autosave::draft_needs_write</code>）——プロジェクトの指紋が変わっていない、または算出できない場合は書き込みません。(2)録音保護——録音中は草稿を書き込みません。(3)落点なしスキップ——現在のプロジェクトの落点がない場合（無名プロジェクト、または草稿から復元したセッション）は書き込まず、タイマーが起動時のパスにフォールバックすることは決してありません。(4)保存後世代ゲート（<code>autosave::note_saved</code>）——保存が成功するたびに世代が上がり草稿が削除され、タイマーが世代の変化を見ると、保存したばかりの内容を草稿としてもう一度書くのではなく、基準を読み直すだけです。(5)復元候補譲歩ゲート（<code>autosave::save_draft_unless_recovery_pending</code>）——復元パネルに未処理の候補がある場合、その回全体が譲歩し、候補のバイトはそのまま残ります。</p>
 <p>「プロジェクトを開く／復元...」は通常の保存済みプロジェクトを開くほか、復元にも使われます。コンテナファイルを選ぶと、アプリはそこに記録された履歴 DAG とアセットプールから現場を再構築します。</p>
 <h2>プロジェクト設定：サンプルレート・テンポ・拍子</h2>
 <p>起動選択画面の「新規プロジェクト」タブでは、空プロジェクトの基本項目をいくつか設定でき、それらが新しいプロジェクトへ書き込まれます。</p>
-<ul><li><strong>テンポ（BPM）</strong>：受け付ける範囲は 20–999。範囲外や不正な入力は合法な域へ折り戻されます。</li><li><strong>調号</strong>：未設定も可（正規の空プロジェクトの工場出荷状態は調号なし）、あるいは <span class="math-inline">-7</span> から <span class="math-inline">+7</span> のシャープ／フラットを指定。</li><li><strong>拍子</strong>：分子は 1–32、分母は 1、2、4、8、16、32 のみ。</li><li><strong>サンプルレート</strong>：プロジェクトの音声サンプルレート（Hz）。</li></ul>
-<p>これらは後続の換算を駆動します。小節長は拍子から、タイムコード格子はプロジェクトの拍子から求められます。拍子が不正な場合、アプリはその理由をそのまま報告し（例：「拍子が不正で、クリップ長を計算できません」）、黙って既定値に置き換えることはありません。</p>
+<ul><li><strong>テンポ（BPM）</strong>：受け付ける範囲は 20–999。範囲外や不正な入力ははっきり拒否されます（新規プロジェクトは作成されず、エラーがレシートに書き込まれます）。黙って合法な域へ折り戻されることはありません。</li><li><strong>調号</strong>：未設定も可（正規の空プロジェクトの工場出荷状態は調号なし）、あるいは <span class="math-inline">-7</span> から <span class="math-inline">+7</span> のシャープ／フラットを指定。</li><li><strong>拍子</strong>：分子は 1–32、分母は 1、2、4、8、16、32 のみ。</li><li><strong>サンプルレート</strong>：プロジェクトの音声サンプルレート。固定の 5 種類（44.1 / 48 / 88.2 / 96 / 192 kHz）だけを許し、任意の Hz 値は受け付けません。「新規プロジェクト」のドロップダウンはこの 5 種類だけを列挙し、初期選択は 48 kHz です。サンプルレートはプロジェクト作成時にしか選べず、既存プロジェクトに切り替え入口はありません。</li></ul>
+<p>これらは後続の換算を駆動します。小節長は拍子から、タイムコード格子はプロジェクトの拍子から求められます。拍子が不正な場合、アプリはその理由をそのまま報告し（例：「拍号非法，无法计算片段长度」（中国語 UI の表示））、黙って既定値に置き換えることはありません。</p>
+<p>タイムコードは読み取り専用表示で、小節.拍.ティック形式（例：003.02.01）です。録音カウントダウン中は「预备」（準備中）と表示されます。本バージョンには外部タイムコード同期（MTC/SMPTE/Ableton Link/MIDI Clock）はありません。 タイムコードの換算は TimecodeGrid 投影に依存します。拍子が不正な場合や投影がない場合、タイムコードは tick テキストにフォールバックし、4/4 の読み値をでっち上げることは決してありません。</p>
+<p>プロジェクトを開いた後で拍子を変更する方法は二つあります：トランスポートバーの拍子表示（クリックして編集し、分子/分母を入力します。例：3/4。変更後、小節線は新しい拍子に合わせて並び直し、既存のクリップの tick は変わりません）と MCP の `setTimeSignature`（最上位の拍子）と `setTimeSignaturePoint`（拍子マップの一点）です。</p>
+<h3>拍子変更と全体概要の限界</h3>
+<p>プロジェクトは tick 0 では最上位の拍子を使い、tick <span class="math-inline">&gt;0</span> の
+<code>time_signature_map</code> の点から拍子を変えます。小節線とタイムコードは区間ごとに
+<code>BarGrid</code> を読むため、4/4 から 3/4 への変更点以降は小節長とタイムコードも新しい
+拍子に従います。ただし上部の拍子表示とピアノロールの拍子ラベルは最上位の値だけを表示し、
+拍子変更の書き込みには四つの方法があります。トランスポートバーの拍子表示をクリックして編集する方法（最上位の拍子も一緒に変わり、変更点は再生ヘッドのある小節の次の小節線の直後に置かれます）、MCP の <code>setTimeSignature</code>（最上位の拍子）と <code>setTimeSignaturePoint</code>（拍子マップの一点）、MIDI インポート（拍子点は空のプロジェクトにだけ取り込まれ、空でないプロジェクトではすべて破棄されます）、Logic インポートです。拍子変更は
+音声の長さやクリップ長を変えず、既存のノートやクリップも動かしません。全体概要のノート
+拍軸は引き続き最上位の拍子を使うため、空でないマップでは拍子の欠落に関する通知が出ます。
+これは登録済みの制限であり、故障ではありません。</p>
+<p>タイムコードの読み出しは固定幅です。小節は 3 桁（1 始まり）、拍は 2 桁（1 始まり）、拍内 tick は 3 桁（0 始まり）で、点で区切ります。「001.02.240」は 1 小節目の 2 拍目の 240 tick を表します。小節番号が 3 桁を超える場合は切り取らずそのまま書きます。</p>
+<p>拍子エラーの出どころ: 「新規プロジェクト」タブの拍子はステッパーで、分子は 1–32 に、分母は 1、2、4、8、16、32 の六段に固定されています。したがって「invalid time signature, cannot compute clip length」は新規作成の流れ自体からは出ません。手で編集したプロジェクトファイル、外部 API からの書き込み、クリップ作成など、新規作成フォーム以外の入力から出ます。</p>
+<p>プロジェクトのサンプルレートは書き出しのサンプルレートとは別です。GUI の WAV 書き出しダイアログでは、サンプルレート欄が空または <code>auto</code> のときプロジェクトに従い（<code>project.sample_rate()</code>）、具体的な Hz を入れるとその書き出しだけのサンプルレートを上書きします（異なる場合はリサンプル）。この上書きはその出力だけに効き、プロジェクトへ書き戻されないため、プロジェクトの音声サンプルレートは変わりません。MCP の <code>yeban_render_master</code> も明示的な <code>sampleRate</code> で同じ経路を使います。</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="「新規プロジェクト」タブ。テンポ、調号、拍子、サンプルレートの4つの入力を表示" loading="lazy"><figcaption>「新規プロジェクト」タブ。テンポ、調号、拍子、サンプルレートの4つの入力を表示</figcaption></figure>
+<h2>テーマと外観</h2>
+<p>画面の配色と質感は「設定」メニューから切り替えます。選ぶとすぐに反映され、再起動は不要です。</p>
+<ul><li><strong>設定 → テーマ</strong>：実行時パレット 8 種。現在のテーマにはメニュー内でチェックが付き、切り替えは即座に反映され、設定ファイルに書き戻されるため、次回起動時も引き継がれます。</li><li><strong>設定 → 質感</strong>：フラット / 立体の 2 段階で、コントロールの立体感だけを変え、配色は変わりません。今回のセッション内のみ有効で、設定ファイルには書き込まれません。</li></ul>
+<p>8 種のテーマ（メニュー名 → 起動時の引数値）：デフォルト（<code>default</code>）、ブランド（<code>brand</code>）、墨泊（<code>inkmoor</code>）、孤烟（<code>plume</code>）、Material（<code>material</code>）、Fluent（<code>fluent</code>）、Cupertino（<code>cupertino</code>）、ネイティブ（<code>native</code>）。デフォルトのテーマは <code>yeban</code> のパレットで、<code>--theme yeban</code> は同じテーマの別名です。</p>
+<p>起動時のテーマは次の優先順位で決まります。まず <code>--theme</code> 起動引数、次に前回メニューで選んだテーマ、最後にデフォルトのテーマです。<code>--theme</code> は今回の起動だけの一時的な上書きで、設定には書き戻されない点に注意してください。選択を残したい場合はメニューで選んでください。質感の初期値も同じく起動引数 <code>--texture</code>（<code>flat</code> / <code>physical</code>）から注入されます。</p>
+<p>存在しないものは探さないでください。ダーク / ライトの一括切り替えはありません。ライト系パレットは登録されているだけで、実行時に切り替えることはできません。フォントサイズの設定もありません。また <code>--theme</code> が選ぶのは実行時パレットで、ビルド時に <code>SLINT_STYLE</code> で決まる Slint のコンパイル時スタイルとは別の層であり、互いに置き換わるものではありません。</p>
 <h2>取り消し＝バージョン管理：タイムマシン</h2>
 <p>Yeban には独立した「履歴バージョン」機能はありません。すべての編集がコミットであり、取り消しとやり直しはそのコミット列の上を移動するだけです。</p>
-<ul><li><strong>取り消し</strong>：Cmd/Ctrl+Z；<strong>やり直し</strong>：Cmd/Ctrl+Shift+Z。</li><li><strong>タイムマシン（Undo Tree）</strong>：「編集 <span class="math-inline">→</span> アレンジ版タイムマシン (Undo Tree)...」；Cmd/Ctrl+Shift+H でも開けます。</li></ul>
-<p>タイムマシンはコミット列全体をグラフとして描きます。任意のバージョンノードをクリックすると、プロジェクトはその状態に戻ります。古いバージョンが多すぎて描き切れない場合、パネルは描かなかった数を正確に報告し、すべて表示したふりはしません。履歴 DAG はプロジェクトと共に保存されるため、次に開いたときにもそのまま残っています。</p>
+<ul><li><strong>取り消し</strong>：Cmd/Ctrl+Z；<strong>やり直し</strong>：Cmd/Ctrl+Shift+Z（Windows/Linux では Ctrl+Y もやり直し）。</li><li><strong>タイムマシン（Undo Tree）</strong>：「編集 <span class="math-inline">→</span> アレンジ版タイムマシン (Undo Tree)...」；Cmd/Ctrl+Shift+H でも開けます。</li></ul>
+<p>取り消す対象もやり直す対象もないとき、トランスポートバーの<strong>取り消し</strong>／<strong>やり直し</strong>ボタンは暗く表示され、クリックできません。有効時はテーマのアクセント色、無効時は減光トークン（<code>skin-text-dim</code>）を使います。アクセシビリティの既定アクションも同時に無効化されるため、無効状態のボタンをスクリーンリーダーが押してしまうことはありません。状態は UI が推測するものではなく、コミットのたびにホストが取り消しスタックの読み値から「取り消し可能」「やり直し可能」の二つの真偽値を書き込み、ボタンはその読み値に従うだけです。 2 つのボタンのスクリーンリーダー名は「取り消し (Cmd/Ctrl+Z)」と「やり直し (Cmd/Ctrl+Shift+Z / Ctrl+Y)」。</p>
+<p>タイムマシンは現在のブランチのファーストペアレント列（線形の取り消し履歴）のみを描き、最大 6 ノードです。描かれたバージョンノードをクリックすると、プロジェクトはその状態に戻ります。匿名ブランチ上のバージョンは描かれません。古いバージョンが多すぎて描き切れない場合、パネルは描かなかった数を正確に報告し、すべて表示したふりはしません。ブランチビューは未接続です（<code>commitModel: none</code>）。ここでブランチ切り替えやコミット作成はできません。履歴グラフはプロジェクトと共に保存されますが、既定では最大 <strong>1024 コミット</strong>（<code>DEFAULT_MAX_COMMITS</code>）のみ保持し、書き込みごとに最古を刈り取ります。古いバージョンが永久に残るわけではありません。</p>
+<p>256 コミットごとにスナップショットのプレースホルダ参照も記録します（<code>SNAPSHOT_INTERVAL</code>）。これは ops の決定論的な要約にすぎず、スナップショットのペイロードも、スナップショットからの復元経路もありません。深い取り消しは今も最初の親に沿って ops を 1 つずつ再生します。</p>
+<p>取り消したあとに編集を続けると、戻した版から<strong>匿名ブランチ</strong>（名前は
+<code>anon-&lt;コミット ULID&gt;</code>）が派生します。元のブランチの先頭はその場に読み取り専用の
+島として残り、取り消された操作は捨てられず永久に保全されます。つまり取り消しはカーソルを
+戻すだけで、履歴を削除することはありません。</p>
+<p>同じ操作を二度取り消すことはできません。取り消しは現在のブランチ先頭の第一親の鎖を
+さかのぼり、各操作はそこで一度だけ現れます。根まで戻ったあとでさらに取り消すと、
+取り消せる履歴が残っていないことを正直に報告します。</p>
+<p>匿名ブランチ上の版はタイムマシンに描かれないため、クリックもできません。その版から
+続けたいときは、それを載せているブランチへ先に切り替えてください。クリックで戻れる版は、
+描かれたノードだけです。</p>
+<p>取り消したあとに編集すると、新しい分岐が開きます。古い分岐で取り消したバージョンにはもう戻れません——やり直しでも、タイムマシンでクリックしても到達できません。タイムマシンは現在アクティブな分岐の第一親チェーンだけを描きます。</p>
+<p>ノードのラベルはコミットメッセージであり、バージョン番号でも日付でも連番でもありません。メッセージが同じ、または空のコミットはグラフ上では区別できません。プロジェクトを開き直すと、カーソルはアクティブなブランチの先頭に戻ります。閉じる前に取り消して、まだやり直していない状態は、開き直した後ではやり直せません。新規プロジェクトの履歴は空のグラフから始まり、別のプロジェクトを開けばそのプロジェクト自身のグラフに切り替わります。「履歴を消去」という操作はありません。パネルの「ロールバック未接続」と、マニュアルの「ノードをクリックしてその版に戻る」は矛盾しません。ノードのクリックはカーソルを移動させるだけで、古いコミットはやり直し可能です。パネルの「ロールバック」とは、ロールバックやブランチ切り替えのアクションを送信することで、未接続です。1 回の取り消し／やり直しの上限 10,000 ステップは、MCP の <code>yeban_undo</code>／<code>yeban_redo</code> の <code>steps</code> パラメータにのみ影響します。GUI からは到達できません（ノードジャンプは最大 6 ステップ、キーボードは 1 ステップずつ）。</p>
+<p>取り消す／やり直す履歴がない場合、トランスポートバーの<strong>取り消し</strong>／<strong>やり直し</strong>ボタンは暗く表示され、クリックできません。</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="アレンジ版タイムマシンのグラフ。過去のノードを選択してハイライトした状態" loading="lazy"><figcaption>アレンジ版タイムマシンのグラフ。過去のノードを選択してハイライトした状態</figcaption></figure>
 <h2>ヘルプトピックの対応</h2>
-<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ファイルメニューの5つの項目</td><td><code>project-file-menu</code></td></tr><tr><td>起動時プロジェクト選択画面</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存はアトミック</td><td><code>project-atomic-save</code></td></tr><tr><td>プロジェクトファイルとアセットプール</td><td><code>project-container-assets</code></td></tr><tr><td>テンプレートから新規作成</td><td><code>project-template-new</code></td></tr><tr><td>テンプレートとして保存</td><td><code>project-template-save</code></td></tr><tr><td>最近開いたプロジェクトと復元</td><td><code>project-recent-recovery</code></td></tr><tr><td>プロジェクト設定</td><td><code>project-settings</code></td></tr><tr><td>取り消し＝バージョン管理：タイムマシン</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ファイルメニューの7つの項目</td><td><code>project-file-menu</code></td></tr><tr><td>起動時プロジェクト選択画面</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存はアトミック</td><td><code>project-atomic-save</code></td></tr><tr><td>プロジェクトファイルとアセットプール</td><td><code>project-container-assets</code></td></tr><tr><td>テンプレートから新規作成</td><td><code>project-template-new</code></td></tr><tr><td>テンプレートとして保存</td><td><code>project-template-save</code></td></tr><tr><td>最近開いたプロジェクトと復元</td><td><code>project-recent-recovery</code></td></tr><tr><td>プロジェクト設定</td><td><code>project-settings</code></td></tr><tr><td>取り消し＝バージョン管理：タイムマシン</td><td><code>project-undo-tree</code></td></tr></tbody></table>
 <p><strong>この章でできるようになること</strong> プロジェクトの作成、オープン、保存、再利用を行い、タイムマシンで任意の過去バージョンへ戻り、<code>.yeban</code> コンテナに何が収められているかを説明できます。</p>
 <p><strong>実践課題</strong> テンプレートからプロジェクトを作成し、テンポを 96 BPM、拍子を 3/4 に設定します。保存した後、テンプレートとして保存します。いくつか編集を行い、Cmd/Ctrl+Z で取り消し、タイムマシンで最初の版へジャンプします。最後にアプリを終了し、起動選択画面の「最近開いたプロジェクト」から開き直して、設定が残っていることを確認します。</p>
 <nav class="manual-pager"><a href="ch01-quickstart.html">← はじめに</a><a href="ch03-tracks-clips.html">トラックとクリップ →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ja";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ja";var FILE="ch02-projects.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

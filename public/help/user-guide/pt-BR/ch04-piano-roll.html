@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>O Piano Roll</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Tradução: “Toda música nasce no coração humano.” Antes de uma nota cair no Piano Roll, há uma emoção a expressar; técnica e regras servem ao que se ouve.</p></blockquote>
 <p>O Piano Roll é onde as notas MIDI são escritas: o tempo corre na horizontal, a altura
@@ -22,8 +23,7 @@ na vertical. Este capítulo cobre como abri-lo, desenhar notas, editar a velocid
 quantizar, além dos limites atuais do arraste de notas.</p>
 <h2>Abrir e navegar na visualização</h2>
 <h3>Abrir o Piano Roll</h3>
-<p>Pressione P, ou alterne para o Piano Roll — a primeira aba do console inferior; F7 é a
-tecla direta dessa aba. Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll
+<p>P só troca de aba quando o console inferior já está aberto: se estiver fechado, P não o abre; F7 abre o console inferior e então muda para o Piano Roll.Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll
 mostra as notas desse clip.</p>
 <h3>Ler as duas dimensões</h3>
 <p>O eixo horizontal é o tempo (em ticks, convertido para compassos/tempos a partir da fórmula
@@ -32,42 +32,104 @@ agudo para o grave, com rótulos de teclas à esquerda (por exemplo, C4, Eb5) co
 Uma leitura no topo mostra a faixa de alturas visível no momento. Na parte inferior fica a
 pista de velocidade, onde a velocidade de cada nota aparece como uma barra vertical.</p>
 <figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade" loading="lazy"><figcaption>O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade</figcaption></figure>
-<h3>Zoom e enquadramento</h3>
-<p>Cmd/Ctrl+Up/Down amplia as faixas verticalmente; Cmd/Ctrl+=/– amplia a linha do tempo
-horizontalmente. O Piano Roll tem uma noção de “enquadramento”: é possível enquadrar o
-clip atual, a faixa atual ou todo o conteúdo. Alturas fora da janela visível não são
-desenhadas — mude o enquadramento para vê-las.</p>
+<h3>Zoom e rolagem</h3>
+<p><strong>No arranjo</strong> A extremidade direita da régua tem cinco botões: diminuir e aumentar na
+horizontal, diminuir e aumentar na vertical e «Ajustar». O horizontal muda a densidade da linha do
+tempo, o vertical muda a altura das faixas e Ajustar amplia a visão para a música inteira. Os atalhos
+são <code>Cmd/Ctrl+=</code> e <code>Cmd/Ctrl+-</code> na horizontal, <code>Cmd/Ctrl+STASH0</code> e
+<code>Cmd/Ctrl+STASH1</code> na vertical e <code>Shift+Z</code> para Ajustar. A interface atual tem dois controles deslizantes de zoom arrastáveis: o horizontal define a densidade da linha do tempo e o vertical a altura das faixas.Os dois
+eixos têm barra de rolagem arrastável: a horizontal embaixo e a vertical à direita. A roda rola na
+vertical, <code>Shift+roda</code> rola a linha do tempo na horizontal, <code>Alt+roda</code> faz zoom vertical
+e <code>Shift+Alt+roda</code> faz zoom horizontal.</p>
+<p><strong>No piano roll</strong> A extremidade direita da régua do roll também tem cinco botões: diminuir e
+aumentar na horizontal, diminuir e aumentar na vertical e um reinício <code>1:1</code>. Aqui o zoom
+vertical muda a altura das linhas das raias de altura (<code>1,0</code> a <code>2,0</code>, passos de
+<code>0,25</code>) e não altera a altura das faixas do arranjo. O reinício devolve os dois eixos à visão
+padrão e, ao contrário dos outros botões, não tem atalho. O roll mostra uma janela de dezesseis
+semitons ancorada em C4 e que chega a Eb5; a janela percorre toda a faixa MIDI e o número de linhas
+visíveis acompanha a altura do painel, então não é fixo em dezesseis linhas. O roll não tem barras de
+rolagem visíveis: <code>Shift+roda</code> ou o gesto horizontal do trackpad rolam o tempo, a roda simples
+move a janela de alturas, arrastar sobre uma raia vazia rola na horizontal e os botões de oitava
+deslocam a janela em doze semitons.</p>
+<h3>O playhead segue o motor</h3>
+<p>O playhead é a linha vertical sob a régua de tempo do Piano Roll. Sua posição não
+é uma animação calculada pela interface: o host a escreve a partir da leitura do
+motor (propriedade de janela <code>playhead-ticks</code>), e a interface apenas divide
+esse tick pelos ticks por pixel e subtrai o deslocamento de rolagem para obter o x
+na tela. Ele avança com o motor durante a reprodução; parado, fica onde o motor
+está e nunca se desloca com o ponteiro. Para movê-lo, clique na régua ou defina um
+timecode (o leitor de tela escreve o valor): o pedido vai ao motor como
+posicionamento, e a tela continua mostrando a resposta do motor. Um clique na régua
+do Piano Roll cai na linha de compasso mais próxima, calculada pelo mapa de
+compassos; vale também depois de trocar a fórmula de compasso. Notas e playhead
+compartilham a mesma divisão inteira e a mesma leitura de rolagem, por isso se
+alinham.
+O timecode lido pelo leitor de tela e a posição da linha vêm da mesma leitura
+do motor: o número e a linha nunca se contradizem.</p>
 <h2>Entrada, seleção e movimento de notas</h2>
 <h3>Desenhar notas</h3>
 <p>O tour de integração diz com clareza: <strong>a tecla numérica 2 é a ferramenta de
-desenho</strong>; clique no Piano Roll e uma nota cai ali. A posição de queda vem do clique: na
-horizontal, o tempo; na vertical, resolvida a partir da coordenada y em uma pista de altura.
-Depois de desenhada, arraste a nota para mudar o tempo ou a altura, ou arraste sua borda
-direita para mudar a duração.</p>
+desenho</strong>; clique no Piano Roll e uma nota cai ali. Uma nota recém-desenhada dura
+1 tempo por padrão. A posição de queda vem do clique: na horizontal, o tempo; na
+vertical, resolvida a partir da coordenada y em uma pista de altura. Depois de
+desenhada, arraste a nota com a ferramenta de seleção (1) para mudar o tempo ou a
+altura, ou com a ferramenta lápis (2) para mudar a duração.</p>
+<p><strong>Cinco ferramentas (teclas numéricas 1–5)</strong> O Piano Roll tem cinco ferramentas, alternadas com as teclas numéricas 1–5:</p>
+<ul><li>1 Seleção: clique para selecionar uma nota, arraste para movê-la; clique no vazio para limpar a seleção.</li><li>2 Lápis: clique para escrever uma nota; arraste uma nota existente para mudar sua duração.</li><li>3 Tesoura: clique para cortar uma nota em duas nesse ponto.</li><li>4 Velocidade: clique na barra de velocidade de uma nota e arraste para cima ou para baixo na pista de velocidade abaixo para mudar a velocidade.</li><li>5 Borracha: clique em uma nota para apagá-la; varra uma série de notas para apagá-las de uma vez, em uma única confirmação.</li></ul>
 <h3>Selecionar e arrastar</h3>
-<p>Clicar em uma nota a seleciona. Na versão atual, o arraste com o ponteiro atua apenas sobre
-a nota sob o ponteiro — mesmo que várias estejam selecionadas, arrastar uma deixa as outras
-onde estão. Assim, “arrastar em grupo” e “alteração de duração em grupo” ainda não
-funcionam; mova as notas uma de cada vez, ou aguarde até que o recurso chegue oficialmente.
-O Yeban não disfarça uma operação não implementada como sucesso.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Select clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Draw with key 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Drag pitch / length</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Quantize / humanize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span></div><figcaption>Fluxo comum do Piano Roll: selecionar clip <span class="math-inline">→</span> desenhar <span class="math-inline">→</span> editar altura/duração <span class="math-inline">→</span> quantizar <span class="math-inline">→</span> ouvir</figcaption></figure>
+<p>Clicar em uma nota a seleciona. O arrasto age apenas na nota sob o ponteiro: com várias notas selecionadas, arrastar uma delas com a ferramenta de seleção (1) move só essa e as demais ficam paradas; com o lápis (2), só a duração dela muda. Para mover a seleção inteira, use o teclado: <code>←</code>/<code>→</code> deslocam a seleção uma grade, <code>Alt+←</code>/<code>Alt+→</code> um tick, <code>↑</code>/<code>↓</code> um semitom e <code>Shift+↑</code>/<code>Shift+↓</code> uma oitava. A seleção se move com um mesmo deslocamento comum e, nas bordas, o grupo inteiro é limitado junto para preservar a forma relativa; <code>Shift+←</code>/<code>Shift+→</code> encurtam ou alongam cada nota selecionada em uma grade, cada uma limitada à sua duração mínima. Uma tecla = uma confirmação e um passo de desfazer.</p>
+<p>Com a ferramenta de seleção (1), pressione e arraste sobre um espaço vazio para traçar
+um retângulo de seleção: ao soltar, todas as notas cujo quadro o retângulo tocar ficam
+selecionadas. Sem Shift, o retângulo substitui a seleção atual; mantendo Shift durante
+o arraste, as notas enquadradas são somadas à seleção existente — as notas já
+selecionadas permanecem selecionadas. O retângulo pode ser estendido até a pista de
+velocidade inferior, mas somente as notas dentro da janela de alturas visível no
+momento são atingidas; alturas fora da janela nunca são selecionadas, mesmo que o
+retângulo as cubra. Clicar no vazio sem arrastar continua limpando a seleção.</p>
+<p>Uma nota selecionada é marcada por uma borda de 2px na cor de seleção, que varia com o tema; seu preenchimento não muda e continua indicando a velocidade. Shift/Cmd+clique em uma nota a adiciona à seleção ou a remove dela; Cmd/Ctrl+A seleciona todas as notas no escopo atual do piano roll — apenas as notas dentro da janela de alturas visível.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Select clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Draw with key 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Drag pitch / length</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Quantize / humanize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span></div><figcaption>Fluxo comum do Piano Roll: selecionar clip <span class="math-inline">→</span> desenhar <span class="math-inline">→</span> editar altura/duração <span class="math-inline">→</span> quantizar <span class="math-inline">→</span> ouvir (As notas selecionadas são marcadas por uma borda de 2px na cor de seleção; ver “Selecionar e arrastar”.)</figcaption></figure>
+<h3>Snap e grade</h3>
+<p>Três controles no cabeçalho do Piano Roll decidem onde uma edição cai: o botão de
+valor da grade (mostra o valor atual, por exemplo <code>1/16</code>, e abre a lista de
+1/1 a 1/64), o botão de modificador (Regular, Pontuada, Quiáltera) e o interruptor
+Snap do piano roll (ligado/desligado). Tudo é calculado em 960 PPQ: no 4/4 padrão,
+uma grade 1/16 regular vale 240 ticks, uma pontuada 1,5 vez isso e uma quiáltera
+2/3. A linha de status na base do Piano Roll mostra “Snap 1/16 <span class="math-inline">·</span> PPQ 960
+<span class="math-inline">·</span> faixa de alturas” e passa a <code>OFF</code> quando o snap está desligado.
+960 PPQ é a precisão do sistema de coordenadas: o passo de snap segue sempre o
+valor de grade atual, e 240 ticks é apenas o valor do passo 1/16 padrão, não
+um passo fixo.</p>
+<p>Com o snap ligado, o ponto de queda do lápis, o arraste e a mudança de duração das
+notas, o ponto de corte da tesoura, a duplicação e o deslocamento por grade com as
+setas são arredondados para a linha de grade mais próxima; exatamente entre duas
+linhas vence a mais tardia. Durante o arraste a nota pula de linha em linha como
+prévia e só é confirmada ao soltar, em uma única operação; se o deslocamento não
+cruza nenhuma linha, soltar não muda nada. Com o snap desligado nada é arredondado:
+o lápis e o arraste usam o tick derivado do pixel do ponteiro, e o passo de grade
+das setas vira 0 (use Alt+←/→, o passo em ticks, para continuar movendo notas).</p>
+<p>O quantize não lê esse interruptor: “Editar <span class="math-inline">→</span> Quantizar notas (Quantizar)...” não nomeia nenhum valor fixo, e a grade escolhida na caixa de
+diálogo é a mesma leitura da grade atual do Piano Roll; as notas são alinhadas a
+ela mesmo com o snap desligado.</p>
 <h2>Velocidade, quantização e ferramentas de escala</h2>
 <h3>Velocidade</h3>
 <p>Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua
-velocidade. É possível editar a velocidade de uma nota diretamente ali; o Piano Roll mostra
-uma prévia do valor durante o arraste.</p>
+velocidade. Com várias notas selecionadas, arrastar uma barra altera a velocidade de todas as notas selecionadas de uma vez (uma única desfazer); o Piano Roll mostra a altura das barras em tempo real durante o arraste. Duplo clique em uma barra restaura a velocidade padrão 100; notas novas também começam em 100. Um campo numérico de velocidade permite digitar um valor exato. Na pista de velocidade, a posição do ponteiro determina diretamente a velocidade absoluta, 0–127: arrastar para fora da pista é limitado aos extremos (127 em cima, 0 embaixo); durante o arraste, o Piano Roll apenas mostra uma prévia da altura da barra — o projeto só é escrito ao soltar. O campo numérico de velocidade e a entrada de acessibilidade (a11y) também aceitam valores exatos de 0–127.</p>
 <h3>Quantizar e humanizar</h3>
-<p>Editar <span class="math-inline">→</span> Quantizar notas (Quantizar 1/16)... ajusta as notas selecionadas a uma grade de
-1/16; Editar <span class="math-inline">→</span> Humanizar notas... abre uma caixa de diálogo com configurações de jitter
-de tempo, jitter de velocidade, intensidade e semente para tornar resultados mecânicos mais
-naturais. Ambas afetam apenas a seleção atual; quando nenhuma nota está selecionada, afetam o
-clip inteiro, e a caixa de diálogo informa o escopo explicitamente antes de aplicar.</p>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="A caixa de diálogo Humanizar mostrando as entradas de jitter de tempo, jitter de velocidade e intensidade" loading="lazy"><figcaption>A caixa de diálogo Humanizar mostrando as entradas de jitter de tempo, jitter de velocidade e intensidade</figcaption></figure>
+<p>Editar <span class="math-inline">→</span> Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0–100%)» e «Intensidade (0–100%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar.</p>
+<p>Editar <span class="math-inline">→</span> Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clipe inteiro quando não há notas selecionadas.</p>
+<p>O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista, escolha de 1/1 a 1/64. No topo da lista fica o interruptor «Snap do piano roll» (Ligado / Desligado), e o botão ao lado, «Alternar o caráter da grade», alterna «Regular / Pontuada / Quiáltera». Com o snap desligado, desenhar, arrastar, dividir, copiar e mover com precisão deixam de se alinhar à grade; a quantização continua usando a grade escolhida na caixa de diálogo.</p>
+<p><strong>Swing</strong> A caixa de diálogo de quantização também tem um campo Swing (0–100%). Em 0%, a grade é reta; em 100%, a segunda linha de cada par é atrasada em meia divisão, e valores intermediários são proporcionais. As notas encaixam na linha mais próxima (em caso de empate, a mais tardia); notas que já estão na grade não mudam.</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="A caixa de diálogo de quantização e humanização: a seção Quantizar tem Valor da grade, Caráter da grade, Swing e Intensidade; a seção Humanizar tem jitter de timing, jitter de velocidade e semente base" loading="lazy"><figcaption>A caixa de diálogo de quantização e humanização: a seção Quantizar tem Valor da grade, Caráter da grade, Swing e Intensidade; a seção Humanizar tem jitter de timing, jitter de velocidade e semente base</figcaption></figure>
 <h3>Ferramentas de escala e acordes</h3>
 <p>A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; se
 existem ferramentas autônomas de geração de escalas/acordes depende da compilação que você
 usa — não presuma uma entrada que não esteja presente. Editar <span class="math-inline">→</span> Geração de bateria
 (Bateria)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.</p>
+<h3>Geração de bateria: início rápido e solução de problemas</h3>
+<p>«Edição <span class="math-inline">→</span> Gerar bateria (Drums)...» abre a caixa de diálogo de bateria. A linha de faixa destino no painel indica onde o resultado cai: a interface e o TUI sempre criam uma nova faixa de bateria e nela instalam o kit padrão (BPM do projeto preservado); nunca reaproveitam a faixa MIDI ou melódica atual. Somente MCP com um <code>trackId</code> explícito cai numa faixa existente, de modo que um clip de bateria nunca é forçado numa faixa de áudio nem no bus mestre.</p>
+<p>Cinco entradas e uma chave: estilo (um), complexidade (0–100), intensidade (0–100), swing (500–700‰), compassos (1–16), semente base (por padrão a do projeto) e preenchimento do último compasso. Escolher um estilo coloca o valor de swing fixo daquele estilo no campo de swing. A mesma semente e os mesmos parâmetros produzem na segunda execução um clip idêntico byte a byte.</p>
+<p>A geração é enviada como uma edição desfazível. Se a faixa destino já tem uma fonte sonora (amostrador ou cadeia de dispositivos), seu kit não é substituído; efeitos da mesma família ou faixas de automação existentes também não são sobrescritos — as configurações do usuário têm prioridade.</p>
+<p><strong>Solução de problemas da bateria</strong> Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «Sem sessão de desfazer, não é possível gerar». Se não houver som após gerar, siga a lista de verificação de saída silenciosa no capítulo 11: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.</p>
 <h2>Edição por passos e auxílio de acordes</h2>
 <p>“Edição por passos” aqui significa escrever notas um passo fixo de cada vez: coloque uma
 nota em cada célula-alvo com a ferramenta de desenho e depois use a quantização para arrumar
@@ -75,13 +137,16 @@ o tempo. Não é um gerador de melodia de um clique.</p>
 <p>Para acordes, a abordagem disponível é desenhar várias alturas empilhadas no mesmo momento
 e conferir de ouvido; a geração automática de progressão de acordes está fora do escopo
 deste capítulo e não é descrita como disponível.</p>
+<h2>Início rápido da máquina de bateria</h2>
+<p>O pattern de bateria gerado pode ser editado na grade de 16 passos via <code>Editar STASH0 Grade de passos da máquina de bateria (Pattern)...</code>. Cada linha é uma faixa de bateria (tecla GM), cada página é um compasso <span class="math-inline">×</span> 16 passos; o comprimento do pattern (1..=16) altera apenas a janela de reprodução e não apaga notas (encurtar e estender restaura). Veja a seção Sequenciamento por passos no capítulo de bateria do manual de instrumentos.</p>
+<p>Editar <span class="math-inline">→</span> Geração de bateria (Drums)... abre a caixa: escolha um estilo, ajuste complexidade/intensidade/swing/compassos/semente e gere um padrão MIDI editável. A GUI e a TUI sempre criam uma nova faixa de bateria, instalam nela o kit de bateria padrão (BPM do projeto preservado) e nunca reutilizam a faixa MIDI ou melódica atual; apenas MCP com <code>trackId</code> explícito usa uma faixa existente. A caixa lista 26 estilos de fábrica à esquerda, com uma fileira de botões de papel de loop abaixo. A geração é uma edição desfeita e não sobrescreve instrumentos ou efeitos existentes. Veja o livro de instrumentos, capítulo 6.</p>
 <h2>Mapeamento de tópicos de ajuda</h2>
-<table><caption>Seções deste capítulo <span class="math-inline">→</span> âncoras de ajuda no aplicativo</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Abrir o Piano Roll / duas dimensões</td><td><code>roll-open-view</code></td></tr><tr><td>Zoom e enquadramento</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Desenhar notas e seleção</td><td><code>roll-note-entry</code></td></tr><tr><td>Selecionar e arrastar (limite de nota única)</td><td><code>roll-note-drag</code></td></tr><tr><td>Pista de velocidade</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantizar e humanizar</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Ferramentas de escala / edição por passos</td><td><code>roll-scale-step</code></td></tr></tbody></table>
-<p><strong>O que você será capaz de fazer</strong> Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar que o arraste atualmente afeta uma única nota.</p>
-<p><strong>Exercício prático</strong> Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma nota e confirme que as outras ficam paradas.</p>
+<table><caption>Seções deste capítulo <span class="math-inline">→</span> âncoras de ajuda no aplicativo</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Abrir o Piano Roll / duas dimensões</td><td><code>roll-open-view</code></td></tr><tr><td>Zoom e rolagem</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Desenhar notas e seleção</td><td><code>roll-note-entry</code></td></tr><tr><td>Selecionar e arrastar (arrastar uma nota / grupo pelo teclado)</td><td><code>roll-note-drag</code></td></tr><tr><td>Pista de velocidade</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantizar e humanizar</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Ferramentas de escala / edição por passos</td><td><code>roll-scale-step</code></td></tr></tbody></table>
+<p><strong>O que você será capaz de fazer</strong> Desenhar uma melodia, editar a velocidade, quantizar na grade atual (1/16 por padrão) e explicar que o arrasto só move a nota sob o ponteiro, enquanto o teclado move a seleção inteira (e muda as durações) em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.</p>
+<p><strong>Exercício prático</strong> Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, abra Quantizar notas, mantenha a grade 1/16 padrão e aplique e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que só essa nota se move e que um único desfazer a restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.</p>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← Faixas e clips</a><a href="ch05-recording-audio.html">Gravação e edição de áudio →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="pt-BR";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="pt-BR";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

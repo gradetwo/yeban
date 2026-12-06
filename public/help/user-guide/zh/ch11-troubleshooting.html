@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>故障排查</h1>
 <blockquote class="classquote"><p>人谁无过？过而能改，善莫大焉。</p><cite>《左传·宣公二年》</cite><p class="gloss">出错并不可怕；按线索定位、改正，工程就能继续往前。</p></blockquote>
 <p>这一章按症状组织：先看到什么现象，再逐项排除。每节都按「最可能、最容易验证」
@@ -22,23 +23,49 @@
 夜半会把关键事实记进回执与状态栏，不要凭界面上「看起来正常」下结论。</p>
 <h2>无声</h2>
 <p>按下面的顺序逐项检查，每步只改一处，改完试听：</p>
-<ol><li><strong>走带与播放头</strong>：是否真的在播放？按空格看播放头是否推进；Shift+Space 可从光标处续播。</li><li><strong>静音 / 独奏</strong>：轨道头和混音台上的 Mute / Solo 是否被按下？如果别的轨在独奏，当前轨自然不出声。</li><li><strong>推子与声像</strong>：该轨音量与主总线推子是否被拉到底？「混音 <span class="math-inline">→</span> 主控总线推子归 0dB」可一键复位主控。</li><li><strong>设备链</strong>：乐器是否加载成功？效果器是否被旁通（Bypass）？旁通的台数不等于删掉的台数。</li><li><strong>片段与淡化</strong>：播放头下是否真有片段？片段是否被裁到只剩静音区？首尾淡入淡出是否把整段压没了？</li><li><strong>素材是否到位</strong>：内嵌样本缺失时会登记 MissingSample 并跳过该轨（保存仍成功）。检查资产池里有没有用到的音频；相对 SFZ 路径依赖工程目录，工程从文件打开时用真实目录，新建未保存时用输出目录下的占位路径——后者会让「只放在工程旁」的样本解析失败。</li><li><strong>监听控制室</strong>：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。</li></ol>
-<figure class="fig-placeholder" data-missing-screenshot="ch11-silence-checklist"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>无声排查清单在帮助面板中的呈现</figcaption><p class="fig-reason">暂无实机截图：产品内当前无独立的静音排查清单界面（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
+<ol><li><strong>走带与播放头</strong>：是否真的在播放？按空格看播放头是否推进；Shift+Space 与 Space 同效。</li><li><strong>静音 / 独奏</strong>：轨道头和混音台上的 Mute / Solo 是否被按下？如果别的轨在独奏，当前轨自然不出声。 主总线独奏不参与独奏门控：只按主总线独奏不会让其它轨道静音（主总线没有自己的音源，按 Logic Pro 口径不计入 any_solo）；想单独听某轨请按该轨的 Solo。</li><li><strong>推子与声像</strong>：该轨音量与主总线推子是否被拉到底？「混音 <span class="math-inline">→</span> 主控总线推子归 0dB」可一键复位主控。</li><li><strong>设备链</strong>：乐器是否加载成功？效果器是否被旁通（Bypass）？旁通的台数不等于删掉的台数。</li><li><strong>片段与淡化</strong>：播放头下是否真有片段？片段是否被裁到只剩静音区？首尾淡入淡出是否把整段压没了？</li><li><strong>素材是否到位</strong>：样本缺失要分两种情形：SFZ 外部样本缺失会登记 MissingSample，缺失区域出静音并计数、其余照常发声，保存不受影响；音频片段引用的内嵌资产缺失时保存直接失败（SaveError::MissingAsset），一个字节都不写。检查资产池里有没有用到的音频；相对 SFZ 路径依赖工程目录，工程从文件打开时用真实目录，新建未保存时根本没有工程目录，此时相对 SFZ 路径依次按采样库根、仓库根、工作目录解析——「只放在工程旁」的样本要等工程保存后才找得到。</li><li><strong>监听控制室</strong>：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。</li></ol>
+<p><strong>导出无声 / 导出失败</strong>： 播放有声但导出的文件无声或导出失败时，按顺序查：是不是某轨（或主总线）独奏/静音把声音关掉了；分轨导出时试听态是否正常；输出路径是否存在、格式是否选对。不要与导出诊断包混淆：诊断包是排障用的诊断文件（见「工程打不开」一节），这里说的是导出的作品音频本身。</p>
+<figure class="manual-fig"><img src="figures/ch11-silence-checklist.png" alt="无声排查清单在帮助面板中的呈现" loading="lazy"><figcaption>无声排查清单在帮助面板中的呈现</figcaption></figure>
 <h2>设备与驱动</h2>
 <h3>输入设备与电平</h3>
 <p>「设置 <span class="math-inline">→</span> 音频...」里有输入设备选择与输入电平（面板打开期间实时显示），可以在真正录音前看电平是否进来。录音
 路径与工程采样率一致（缺省 48 kHz）；换设备后，下一次录音即生效。</p>
+<h3>MIDI 输入的边界</h3>
+<p>本版本 MIDI 输入仅支持选择端口与实时弹奏，没有控制器映射 / 学习模式（MIDI learn / CC 映射 / 旋钮学习）。硬件采集受 <code>midi-input</code> feature 门控，但这个 feature 在默认构建里就开着（2026-12-03 起 MIDI 输入默认启用），所以硬件采集按钮开箱可用：它采集物理端口事件，把配对出的音符写进第一条带 MIDI 片段的非主总线轨道；没有这样的轨道时响亮拒绝，与 CLI 的 <code>--midi-in</code> 加 <code>--midi-in-write-notes</code> 是同一条路径。只有把 <code>midi-input</code> 关掉的构建（<code>--no-default-features</code>）才会给出结构化的「feature 未启用」提示并指名 <code>cargo build -p yeban-app --features midi-input</code>20142014不是未知操作，也不会 panic。手绘与电脑键盘录入始终可用。</p>
+<h3>MIDI 无信号</h3>
+<p>弹了琴却没有 MIDI 信号时，按顺序查三处：设备是否已连接（「设置 <span class="math-inline">→</span> 音频...」里能看到输入设备）；端口是否选对（「MIDI 输入...」菜单里选当前设备，应用会记住上次的选择）；MIDI 轨是否已武装并打开监听。以上都正常仍无信号时，先确认这不是输入边界问题：本版本本来就不支持控制器映射与学习模式（见上节），那是功能边界，不是故障。</p>
 <h3>输出与延迟</h3>
+<p>在「设置 <span class="math-inline">→</span> 音频...」里切换输出设备时，选择器始终与实际打开的设备同步：成功切换后指向真实设备（不一定是点中的「系统默认」行），失败时把已保存设置、活动设备与选择器一起回滚，因此不会出现「No Such Device ...（未连接）」条目仍被选中的情况。Refresh 会重新读取活动设备并校正选择器；两种情况下编辑与导出都照常工作。</p>
 <p>听不到声音而工程侧读数正常时，去看系统输出设备与监听控制室的主总线读数。
 夜半追求低延迟确定性，并处理内部插件的延迟补偿；对延迟敏感的场景，优先确认
 设备缓冲设置，而不是在界面里到处找开关。</p>
+<p>状态行里的「当前输出：&lt;设备&gt; · N Hz · M 声道 · 缓冲 …」，其中 Hz 是设备**实际协商**到的
+采样率，不是工程采样率。工程率是另一回事：两者不一致而设备仍能播放时，状态行末尾会追加
+「工程 X Hz 实时转换中」，表示音频在输出前被实时转换。设置 <span class="math-inline">→</span> 音频里有采样率选择器：
+首项「跟随工程（X Hz）」表示清除覆盖、按工程率请求，其余各项是设备报告的标准率。</p>
+<p>改选采样率只改**设备侧**的请求率，不改工程的 <code>audio_config.sample_rate</code>；设备
+给不出所选率时回落到设备首选率并转入实时转换，而不是拒绝打开设备。面板读数行写作「工程
+X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz，设备 Y Hz，正在实时转换」；
+没有输出设备时，不显示选择器，面板写「无输出设备，无法切换采样率」；设备在、但报告的标准率不足 2 个时，不显示选择器，面板写「此设备不支持切换采样率」。</p>
+<p>改选输出设备时，若新设备打不开，应用会把三处一起退回原状：设置文件里的设备项、正在运行
+的输出活值、面板里的选中下标，并给出「切换输出设备失败：…；已回退到原输出设备」。所以
+一次失败的切换不会留下「设置写着 A、实际在播 B」的半截状态。</p>
+<p>状态行里的缓冲毫秒是**名义值**（协商到的缓冲帧数 <span class="math-inline">÷</span> 采样率），不是实测往返延迟；
+实测往返要走回环测量。</p>
+<p>状态行「当前输出：设备 · 采样率 Hz · 声道 · 缓冲 …」中的 Hz 是设备协商出来的采样率，
+可能不等于工程采样率；音频设置里的采样率选择器首项是「跟随工程（工程采样率）」，其余是设备支持的
+标准率，设备支持的标准率不足两个时面板只显示「此设备不支持切换采样率」，工程与设备不一致时
+面板会单独提示。切换输出设备失败时，应用会把设置文件、播放活值（ProductionLoop）与界面下标
+三处一起回滚到原输出设备，并弹出「切换输出设备失败：…；已回退到原输出设备」，不把暂时不在
+场的设备留成下次启动的坏默认值。缓冲毫秒是缓冲帧数除以采样率得到的名义值，不是实测往返延迟。</p>
+<p>改选采样率只改设备侧的请求率，不改工程的 extttaudio_config.sample_rate。</p>
 <h3>安全默认</h3>
 <p>网络监听类服务（MCP HTTP）只绑环回地址 <code>127.0.0.1</code>，不会绑
 <code>0.0.0.0</code>；默认构建不会监听 HTTP，除非显式给 <code>--enable-mcp-http</code>
 或设 <code>YEBAN_MCP_HTTP=1</code>。如果你以为「MCP 没连上」而想开放监听，先确认
 这层运行时开关，不要改绑定地址。</p>
 <h2>工程打不开</h2>
-<ol><li><strong>确认文件本身</strong>：<code>.yeban</code> 是唯一工程格式。保存是原子写入，写一半断电通常留下的是上一个完整版本，而不是半个文件；如果有备份，先试备份。</li><li><strong>用正确入口</strong>：「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」或命令行 <code>yeban-app --open &lt;路径&gt;</code>；启动工程选择器左栏导航里的「<strong>最近打开</strong>」（分类，不是标签页）也能回到上次的工作。</li><li><strong>资产是否同行</strong>：工程按内容哈希引用资产池里的素材；只拷了 <code>.yeban</code> 而丢了引用素材时，工程能开但相关轨会无声，不是整个工程打不开。</li><li><strong>导出诊断包</strong>：「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」产出的是排障用的诊断包（不是作品音频）。找人帮忙时附上它，比只描述现象有用得多。</li><li><strong>如实记录错误</strong>：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。</li></ol>
+<ol><li><strong>先分清「备份」是什么</strong>：Yeban 不自动生成 <code>.bak</code>。唯一的自动救援副本是工程同目录下的 <code>&lt;name&gt;.yeban.autosave</code> 草稿（同一个主名、把最后一个扩展名换成 <code>yeban.autosave</code>；只有一份，默认每 60 秒覆盖一次，不是多版本历史）；旧版还可能留下只读的 <code>&lt;name&gt;.yeban.recover</code> 旁挂。真正的备份要你自己做：把 <code>.yeban</code> 复制到别的目录或磁盘，或用「另存为」写一份副本，或依赖系统快照。恢复时用「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」选中那份副本；打开它只是切换会话，不会自动合并当前工程，要保留两者就另存为新名字。</li><li><strong>读懂「打不开」的提示</strong>：打开失败时应用不改动当前工程，显示「打开 <code>&lt;path&gt;</code> 失败（当前工程一位没动）: <code>&lt;原因&gt;</code>」。原因会区分：文件读不出；文件超过 <code>.yeban</code> 上限；缺资产（给出首个哈希、缺失数量和引用位置）；预制引用校验失败；ZIP 容器被拒绝（截断、CRC、不支持的压缩法、ZIP64、炸弹、路径穿越、缺条目、非法 <code>project.json</code>）；根本不是 <code>.yeban</code> 容器；工程由更新版本写入（显示所需与当前支持版本，要求升级，不强行改写）。这段明细目前固定为中文，不随界面语言切换；把整行记下来，再导出诊断包。读失败先查路径和权限，缺资产先补回资产池，预制失败先补回预制库，容器拒绝或不是容器时不要覆盖原文件、先试备份并导出诊断包，版本过新先升级。</li><li><strong>用正确入口</strong>：「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」或命令行 <code>yeban-app --open &lt;路径&gt;</code>；启动工程选择器左栏导航里的「<strong>最近打开</strong>」（分类，不是标签页）也能回到上次的工作。</li><li><strong>资产是否同行</strong>：工程按内容哈希引用资产池里的素材；只拷了 <code>.yeban</code> 而丢了引用素材时，工程打不开：界面会报出首个缺失资产（首个哈希、数量、引用位置），打开直接失败（MissingAsset）——须先补回资产池再打开。</li><li><strong>导出诊断包</strong>：「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」产出的是排障用的诊断包（不是作品音频）。找人帮忙时附上它，比只描述现象有用得多。</li><li><strong>如实记录错误</strong>：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。 错误码按「码 → 含义 / 触发条件 / 处理建议」查表，见架构文档第 7.2.1 节的逐码含义表（<code>YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code>，以 <code>ErrorCode::ALL</code> 为准）。</li></ol>
 <h2>性能与内存门槛</h2>
 <h3>先知道门槛</h3>
 <p>夜半的 app test 目标很重：在 8 GB 内存的机器上，构建并测试 <code>yeban-app</code> 曾被
@@ -55,8 +82,10 @@
 <p>本地绿灯只是参考，最终判决以 CI 为准；未读回的判决一律记为 pending，不得写成
 「通过」。也不要把「整体 success」当成目标判据真的跑过——要确认目标作业执行过、
 耗时非 0、日志里有测试结果行。</p>
+<h2>设备断开与自动重连</h2>
+<p>端点看护以 1 Hz 轮询：系统默认输出变化、设备被拔出或流停滞时会先连续确认（默认变化/设备消失 2 拍、未知 3 拍、停滞 2 拍），再在状态行给出「正在自动重连…」或「正在切换输出…」。重连失败会按 1 → 2 → 4 … 秒退避，封顶 30 秒，并提示「编辑与导出不受影响」。恢复出声取决于端点本身：在 Windows 上，若原端点被 COM 调用阻塞，界面可能一直重连失败——这不是工程损坏，编辑、渲染与导出照常可用。换设备后下一次录音即按新输入生效。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>无声</td><td><code>troubleshoot-silence</code></td></tr><tr><td>设备与驱动</td><td><code>troubleshoot-devices</code></td></tr><tr><td>工程打不开</td><td><code>troubleshoot-project-open</code></td></tr><tr><td>性能与内存门槛</td><td><code>troubleshoot-performance</code></td></tr><tr><td>最小验证集与 CI 判决</td><td><code>troubleshoot-verification</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>无声</td><td><code>troubleshoot-silence</code></td></tr><tr><td>设备与驱动</td><td><code>troubleshoot-devices</code></td></tr><tr><td>工程打不开</td><td><code>troubleshoot-project-open</code></td></tr><tr><td>性能与内存门槛</td><td><code>troubleshoot-performance</code></td></tr><tr><td>设备断开与自动重连</td><td><em>无应用内帮助主题</em></td></tr><tr><td>最小验证集与 CI 判决</td><td><code>troubleshoot-verification</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 按症状逐项排除无声、设备与工程打不开的问题，知道 8 GB 的内存门槛与资源不足时的最小验证集，并理解 CI 判决才是最终结论。</p>
 <aside class="note"><p>复现一次「无声」：把某轨静音后再取消静音、旁通再恢复一个效果器，每步都试听并说出是哪一步恢复了声音；然后导出一次诊断报告包，确认它是诊断文件而不是作品音频；最后在低内存环境下跑一遍最小验证集，把无法运行的项如实记为 not_run。</p></aside>
 <h2>延伸阅读</h2>
@@ -65,5 +94,5 @@
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch11-troubleshooting.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch11-troubleshooting.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

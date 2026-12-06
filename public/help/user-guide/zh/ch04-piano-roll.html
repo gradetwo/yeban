@@ -14,52 +14,74 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>钢琴卷帘</h1>
 <blockquote class="classquote"><p>声依永，律和声。</p><cite>《尚书·舜典》</cite><p class="gloss">钢琴卷帘把一句持续的想法变成可编辑的音高与时间；画出来的，应该是你想听见的。</p></blockquote>
 <p>钢琴卷帘是写 MIDI 音符的地方：横轴是时间，纵轴是音高。这一章讲怎么打开它、
 怎么画音符、怎么改力度与量化，以及当前版本在拖动上的边界。</p>
 <h2>打开与视图导航</h2>
 <h3>打开卷帘</h3>
-<p>按 P 键，或从底部控制台第一个页签切到钢琴卷帘；F7 也是卷帘页签的直达键。
+<p>按 P 只在底部控制台已打开时切换页签：控制台关着时 P 不会替你打开它；F7 才会先打开底部控制台再切到钢琴卷帘。
 选中一条 MIDI 合成器轨上的片段，卷帘就显示那段片段里的音符。</p>
 <h3>看清两个维度</h3>
-<p>横轴是时间（以 tick 计，按工程拍号换算成小节与拍）；纵轴是音高，从上到下
+<p>横轴是时间（以 tick 计，按当前段的拍号经 <code>BarGrid</code> 换算成小节与拍；变拍工程
+在变化点后按新拍号，而顶部读数仍只显示顶层拍号）；纵轴是音高，从上到下
 按音高车道排列，左侧有键标签（如 C4、Eb5）作为音高参照。窗口顶部的读数会
 显示当前可见的音高范围。底部是力度泳道，音符的力度用竖条表示。</p>
 <figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="钢琴卷帘全景，标出时间标尺、音高车道与键标签、力度泳道" loading="lazy"><figcaption>钢琴卷帘全景，标出时间标尺、音高车道与键标签、力度泳道</figcaption></figure>
-<h3>缩放与取景</h3>
-<p>Cmd/Ctrl+↑ / ↓ 做音轨垂直缩放，Cmd/Ctrl+= / - 做时间轴水平缩放。卷帘有
-「取景」概念：可以按当前片段、当前轨或全部内容来定可见范围；超出可见范围的
-高音或低音不会在窗口里画出，切换取景范围即可看到。</p>
+<h3>缩放与滚动</h3>
+<p><strong>编曲区</strong> 标尺带右端有五颗按钮：横向缩小 / 放大、纵向缩小 / 放大和「适配全曲」。横向缩放
+改变时间轴疏密，纵向缩放改变音轨高度，适配把视野铺到整首。快捷键：横向 <code>Cmd/Ctrl+=</code> 放大、
+<code>Cmd/Ctrl+-</code> 缩小；纵向 <code>Cmd/Ctrl+STASH0</code> 放大、<code>Cmd/Ctrl+STASH1</code> 缩小；
+全曲总览 <code>Shift+Z</code>。当前界面有两条可拖缩放滑块：横向滑块控制时间轴的疏密，纵向滑块控制音轨高度。两个方向
+各有可拖滚动条：横向在底部，纵向在右侧。滚轮纵向滚动，<code>Shift+滚轮</code> 横向滚动时间轴，
+<code>Alt+滚轮</code> 纵向缩放，<code>Shift+Alt+滚轮</code> 横向缩放。</p>
+<p><strong>卷帘</strong> 卷帘标尺右端同样是五颗按钮：横向缩小 / 放大、纵向缩小 / 放大和 <code>1:1</code> 复位。
+这里的纵向缩放改的是音高车道（每个音高格子）的行高，范围 <code>1.0</code>–<code>2.0</code>、步进 <code>0.25</code>，
+<em>不</em>改变编曲音轨高度。复位把两个方向都还原到默认视野，且没有对应快捷键。卷帘显示一个以 C4
+为基准、上到 Eb5 的十六半音音高窗口；窗口可在整个 MIDI 音域内移动，可见行数随面板高度变化，
+并不是固定十六行。卷帘没有可见滚动条：<code>Shift+滚轮</code> 或触控板横滑滚动时间，普通滚轮移动
+音高窗口，在空白车道拖拽可横向滚动，八度按钮按十二个半音平移窗口。</p>
+<h3>走带光标</h3>
+<p>卷帘顶部时间标尺下那条竖线是走带光标。它的位置不是界面自己算的动画：宿主按引擎读数写入（窗口属性 <code>playhead-ticks</code>），界面只把 tick 除以每像素 tick 数、再减去滚动偏移，换算成屏幕上的 x。播放时它随引擎推进；暂停时停在引擎所在位置，不会跟着指针漂。要挪它，点标尺或改时间码（读屏器设值），这一步是交给引擎的定位，显示仍以引擎回读为准；卷帘标尺上的一击落在最近的小节线（按拍号图算，切了拍号也一样）。音符和光标用同一条整数除法和同一个滚动读数，所以两者对得齐。读屏器从「走带时间码」读到的数字与竖线位置出自同一次引擎回读，不会各说一套。</p>
 <h2>音符录入、选择与移动</h2>
 <h3>画音符</h3>
 <p>新手引导里说得很直白：<strong>数字键 2 是绘制工具</strong>，在卷帘上点一下就落一个
-音符。落点由点击位置决定：横向是时间，纵向由 y 坐标反查到对应音高车道。
-画完后可以拖动音符改时间与音高，拖右边缘改长度。</p>
+音符，新画的音符默认时值 1 拍。落点由点击位置决定：横向是时间，纵向由 y 坐标
+反查到对应音高车道。画完后用选择工具（1）拖动音符改时间与音高，用铅笔工具
+（2）拖动音符改时值。</p>
+<p><strong>五个工具（数字键 1–5）</strong> 卷帘有五个工具，按数字键 1–5 切换：</p>
+<ul><li>1 选择：单击选中音符，拖动移位；单击空白清空选区。</li><li>2 铅笔：点一下写一个音符；拖动已有音符改时值。</li><li>3 剪刀：在点击处把一个音符切成两个。</li><li>4 力度：单击选中音符的力度柱，在下方力度泳道里上下拖动改力度。</li><li>5 橡皮：点哪个音符删哪个；按住扫过一片音符可批量删除，一次提交。</li></ul>
 <h3>选择与拖动</h3>
-<p>点一个音符即选中它。选中多颗音符后，拖动选区内的任意一颗，整组会以同一
-位移一起移动；拖动音符的右边缘则整组改时值——每颗用同一个 tick 增量，
-并各自夹到最小时值，组内间距保持不变。整组操作一次提交、一步撤销。若按下的
-音符在选区之外，则只移动/改动那一颗。需要批量调整时，先把要动的音符选进
-同一选区，再拖其中一颗即可。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">数字键 2 画音符</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">拖动改音高/时值</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">量化 / 人性化</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">试听</span></div><figcaption>卷帘里的常用流程：选片段 <span class="math-inline">→</span> 画音符 <span class="math-inline">→</span> 改音高/时值 <span class="math-inline">→</span> 量化 <span class="math-inline">→</span> 试听</figcaption></figure>
+<p>点一个音符即选中它。拖动只作用于指针下那一颗：多选后仍用选择工具（1）拖其中一颗，动的只有这一颗，其余音符留在原地；铅笔工具（2）拖一颗也只改这一颗的时值。整组要动就走键盘——选中多颗后按 <code>←</code>/<code>→</code> 整组左/右移一个网格、<code>Alt+←</code>/<code>Alt+→</code> 移 1 tick、<code>↑</code>/<code>↓</code> 整组升降半音、<code>Shift+↑</code>/<code>Shift+↓</code> 整组升降一个八度：选区用同一个公共位移，碰到边界整组一起夹紧（保持相对形状，不会散架）；<code>Shift+←</code>/<code>Shift+→</code> 把选区里每颗音符的时值各缩短/加长一个网格，逐颗夹到最小时值。一次按键一次提交、一步撤销。</p>
+<p>用选择工具（1）在空白处按住拖动，可以拉出一个矩形框选：松手时，矩形碰到的
+音符都会被选中。不按 Shift 时，框选替换当前选区；按住 Shift 再框选，框中的
+音符会并入已有选区，已选中的音符保持选中。框选矩形可以一直拖进底部力度泳道，
+但只有当前可见音高窗口里的音符才会被选中；窗口外的音高即使被矩形盖住也不会
+进选区。只在空白处点一下而不拖动，仍是清空选区。</p>
+<p>被选中的音符以 2px 选中色边框标出，边框颜色随主题变化；填充不变，仍按力度三档上色。Shift/Cmd+单击一颗音符可把它加入选区或从选区去掉；Cmd/Ctrl+A 选中当前卷帘作用域内可见的全部音符，只覆盖当前可见音高窗口里的音符。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">数字键 2 画音符</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">拖动改音高/时值</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">量化 / 人性化</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">试听</span></div><figcaption>卷帘里的常用流程：选片段 <span class="math-inline">→</span> 画音符 <span class="math-inline">→</span> 改音高/时值 <span class="math-inline">→</span> 量化 <span class="math-inline">→</span> 试听（选中音符以 2px 选中色边框标出，见“选择与拖动”一节）</figcaption></figure>
+<h3>吸附与网格</h3>
+<p>卷帘头上有三个控件决定落点：网格值按钮（显示当前值，例如 <code>1/16</code>，点开在 1/1 到 1/64 七档里选）、修饰按钮（均分 / 附点 / 三连音）和「卷帘吸附」开关（开 / 关）。换算按 960 PPQ，默认 4/4 时 1/16 均分是 240 tick，附点乘 3/2，三连音乘 2/3。卷帘底部的状态行写着「吸附 1/16 <span class="math-inline">·</span> PPQ 960 <span class="math-inline">·</span> 音域」，关掉吸附则读作 <code>OFF</code>。这里的 960 PPQ 是坐标系精度：吸附步长始终跟当前网格档走，240 tick 只是默认 1/16 档的取值，不是写死的固定步长。</p>
+<p>吸附开着时，铅笔的落点、拖动音符与改时值、剪刀的切点、复制、以及方向键里按「网格」计的平移，都按最近的网格线取整；正好落在两条线正中时取更晚的那条。拖动过程中音符按格跳着预览跟随指针，松手才作为一次提交落位；位移没跨过一格，松手不改动任何东西。关掉吸附后不再取整：铅笔和拖动直接用指针像素换算出的 tick 当落点，方向键的「网格」步长变成 0（改按 Alt+←/→ 的 tick 步长才动得起来）。</p>
+<p>量化不读这个开关：菜单项「音符量化 (Quantize)...」不带固定档，对话框里的网格选择与卷帘当前网格是同一份读数，吸附关着也照样把音符拉到所选网格。</p>
 <h2>力度、量化与音阶工具</h2>
 <h3>力度</h3>
-<p>底部力度泳道里，每个音符对应一根竖条，高度就是力度值。可以直接在泳道里
-调整单颗音符的力度；拖动时卷帘会给出预览读数。</p>
+<p>底部力度泳道里，每个音符对应一根竖条，高度就是力度值。多选音符后拖动其中一根力度柱，可一次性改掉所有选中音符的力度（一步撤销）；拖动时卷帘会实时预览柱高。双击力度柱恢复默认力度 100；新画的音符默认力度也是 100。还可以用力度数值框输入精确值。力度泳道里指针位置直接决定 0–127 的绝对力度：拖出泳道会夹到端点（上方 127、下方 0）；拖动时只预览柱高，松手才写工程。力度数值框与无障碍（a11y）入口也接受 0–127 的精确值。</p>
 <h3>量化与人性化</h3>
-<p>「编辑 <span class="math-inline">→</span> 音符量化 (Quantize 1/16)...」把选中的音符吸附到 1/16 网格；
-「编辑 <span class="math-inline">→</span> 音符人性化 (Humanize)...」打开一个对话框，可设时间抖动、力度
-抖动、强度与种子等参数，让机械的量化结果更自然。两者都只作用于当前选区；没有选中音符时则作用于整片段，对话框会在应用前明示「将作用于整片段」。</p>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="人性化对话框，显示时间抖动、力度抖动与强度输入" loading="lazy"><figcaption>人性化对话框，显示时间抖动、力度抖动与强度输入</figcaption></figure>
+<p>「编辑 <span class="math-inline">→</span> 音符量化 (Quantize)...」打开量化对话框：在「量化」区选「网格音符值」1/1 至 1/64、用「网格修饰」切「均分 / 附点 / 三连音」，再设「摇摆（0–100%）」与「强度（0–100%）」。缺省是 1/16、均分、摇摆 0、强度 100；强度 100 完全拉到网格，0 则保持原位。量化只作用于当前选区；没有选中音符时作用于整片段，对话框在应用前明示「将作用于整片段」。</p>
+<p>「编辑 <span class="math-inline">→</span> 音符人性化 (Humanize)...」打开人性化对话框，可设时值抖动、力度抖动与基础种子，让机械的量化结果更自然；强度只属于量化区，不在人性化参数里。两者都只作用于当前选区，没有选中音符时作用于整片段。</p>
+<p>卷帘头的网格音符值按钮显示当前值，点开后在清单里选 1/1 至 1/64；清单顶部是「卷帘吸附」开关（开 / 关），旁边的「切换网格修饰」按钮循环「均分 / 附点 / 三连音」。吸附关闭时，画音符、拖动、切分、复制与微移不再对齐网格；量化仍按量化对话框里选的网格执行。</p>
+<p><strong>摇摆</strong> 量化对话框还提供「摇摆」输入（0–100%）。0% 为直拍；100% 时每一对网格中的后一条线后移半格，中间值按比例后移。音符吸附到最近的网格线（等距时取较晚者）；已经在网格上的音符不会被改动。</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="量化与人性化对话框：量化区有网格音符值、网格修饰、摇摆与强度；人性化区有时值抖动、力度抖动与基础种子" loading="lazy"><figcaption>量化与人性化对话框：量化区有网格音符值、网格修饰、摇摆与强度；人性化区有时值抖动、力度抖动与基础种子</figcaption></figure>
 <h3>音阶与和弦工具</h3>
 <p>当前版本以音高车道的键标签提供音高参照；独立的音阶/和弦生成工具是否提供，
 以你所用版本的实际界面为准，未出现的入口不要当作已提供。「编辑 <span class="math-inline">→</span> 鼓机生成
 (Drums)...」则确实存在，可按风格、复杂度、种子生成鼓片段。</p>
 <h3>鼓机快速上手与排障</h3>
 <p>「编辑 <span class="math-inline">→</span> 鼓机生成 (Drums)...」打开鼓机对话框。面板上的目标轨说明会写明
-落点：当前展示轨是 MIDI 轨时生成到该轨；否则新建一条鼓轨，不会把鼓片段
+落点：GUI 与 TUI 一律新建一条鼓轨并在新轨上装默认鼓组（保留工程 BPM），不复用当前 MIDI 或旋律轨；只有 MCP 显式给 trackId 时才落既有 MIDI 轨，不会把鼓片段
 硬塞进音频轨或主总线。</p>
 <p>五个输入与一个开关：风格（选一）、复杂度（0–100）、强度（0–100）、
 摇摆（500–700‰）、小节数（1–16）、基础种子（缺省取工程种子），以及
@@ -71,20 +93,26 @@
 没有撤销会话时报「没有撤销会话，无法生成」。生成后没有声音，按第 11 章的
 无声清单查：轨是否静音、音源是否真的装上、采样库是否完整、主总线是否被
 压到底。要换风格重来，改种子或参数再生成一次即可，不需要手工删片段。</p>
+<p><strong>鼓机步进网格</strong> 已有鼓片段还可以用“编辑 <span class="math-inline">→</span> 鼓机步进网格 (Pattern)...”直接改：一行是一条鼓道（一个 GM 键），一页是一小节 <span class="math-inline">×</span> 16 个十六分步；“Pattern 长度（小节，1–16）”只改摆放/播放窗口，不删片段池里的音符，缩短后再拉长会恢复。它与“鼓机生成”对话框里的“小节数”不是同一个字段：后者决定生成多长。详见乐器册鼓机章。</p>
+<h2>常用操作</h2>
+<p>本节把分散在各小节的四项常用操作集中列出，细节见所指小节。</p>
+<ul><li>缩放与滚动：普通滚轮移动音高窗口，<code>Shift+滚轮</code> 横向滚动时间，<code>Alt+滚轮</code> 横向缩放；横向缩放按钮、<code>Alt+滚轮</code> 与 <code>Cmd/Ctrl+=</code> / <code>Cmd/Ctrl+-</code> 走同一条缩放入口。见「缩放与滚动」一节。</li><li>移调：选中音符后按 <code>↑</code>/<code>↓</code> 整组升降一个半音，<code>Shift+↑</code>/<code>Shift+↓</code> 整组升降一个八度；碰到音域边界整组一起夹紧，相对形状不变。见「选择与拖动」一节。</li><li>力度：在底部力度泳道里拖动一根力度柱改力度，多选时拖一根改整组；双击力度柱恢复默认力度 100；力度数值框可输入 0–127 的精确值。见「力度」一节。</li><li>复制片段：回到编曲区，选中片段后按 <code>Cmd/Ctrl+D</code> 把它复制到紧邻的下一格；副本是独立的新片段，改其中一份不会动到其他份。卷帘里有音符选区时，<code>Cmd/Ctrl+D</code> 复制的是选中的音符，副本落在向右一个网格处。</li></ul>
 <h2>步进编辑与和弦辅助</h2>
 <p>「步进编辑」在这里指按固定步长逐格写音符的做法：用绘制工具在目标格上点出
 音符，再靠量化把时间收齐。它不是一键生成整段旋律的功能。</p>
 <p>对于和弦，当前可做的是在卷帘里把同一时刻的多个音高画成分层音符，再用试听
 核对；自动和弦进行生成不在本章描述范围，未提供的能力不以「已有」表述。</p>
+<h2>鼓机快速上手</h2>
+<p>「编辑 <span class="math-inline">→</span> 鼓机生成 (Drums)...」打开鼓机对话框：选风格、调复杂度/强度/摇摆/小节数/种子，生成一段可继续编辑的 MIDI 鼓型。GUI 与 TUI 一律新建一条鼓轨（保留工程 BPM），不会落到当前 MIDI 轨；只有 MCP 显式给 <code>trackId</code> 时才落既有轨。对话框左列是 26 个出厂风格，风格行下方有一排乐句角色按钮，决定生成哪一段 loop。生成是一次可撤销编辑，不覆盖用户已有音源与效果。更完整说明见乐器书第 6 章。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>打开卷帘 / 两个维度</td><td><code>roll-open-view</code></td></tr><tr><td>缩放与取景</td><td><code>roll-zoom-framing</code></td></tr><tr><td>画音符与选择</td><td><code>roll-note-entry</code></td></tr><tr><td>选择与拖动（单音符边界）</td><td><code>roll-note-drag</code></td></tr><tr><td>力度泳道</td><td><code>roll-velocity-lane</code></td></tr><tr><td>量化与人性化</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>音阶与和弦工具 / 步进编辑</td><td><code>roll-scale-step</code></td></tr><tr><td>鼓机快速上手与排障</td><td><code>drum-generation</code></td></tr></tbody></table>
-<p><strong>本章学完能做什么</strong> 在卷帘里画一段旋律、改力度、量化到 1/16，并说清多选后拖动如何整组移动与整组改时值。</p>
-<aside class="note"><p>在一条 MIDI 轨的片段上打开卷帘，用数字键 2 画一小节 C 大调音阶，在力度泳道把第一个音改强，用「音符量化」收到 1/16，再按空格试听；最后选中其中两颗音符并拖动一颗，确认整组一起移动且一次撤销即可还原。</p></aside>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>打开卷帘 / 两个维度</td><td><code>roll-open-view</code></td></tr><tr><td>缩放与滚动</td><td><code>roll-zoom-framing</code></td></tr><tr><td>画音符与选择</td><td><code>roll-note-entry</code></td></tr><tr><td>选择与拖动（拖动单颗 / 键盘整组）</td><td><code>roll-note-drag</code></td></tr><tr><td>力度泳道</td><td><code>roll-velocity-lane</code></td></tr><tr><td>量化与人性化</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>音阶与和弦工具 / 步进编辑</td><td><code>roll-scale-step</code></td></tr><tr><td>鼓机快速上手与排障</td><td><code>drum-generation</code></td></tr></tbody></table>
+<p><strong>本章学完能做什么</strong> 在卷帘里画一段旋律、改力度、按当前网格量化（缺省 1/16），并说清拖动只动指针下那一颗、整组移动与整组时值各由哪些键完成，还会用框选加 Shift 累加一次选中一批音符。</p>
+<aside class="note"><p>在一条 MIDI 轨的片段上打开卷帘，用数字键 2 画一小节 C 大调音阶，在力度泳道把第一个音改强，用「音符量化」打开对话框、保持缺省 1/16 网格并应用，再按空格试听；最后选中其中两颗音符并拖动一颗，确认只有这一颗移动、一次撤销即可还原；再按 ← 让选区整组左移一个网格，确认两颗一起移动且一次撤销即可还原。再用选择工具（1）在空白处拖出矩形框选一批音符，按住 Shift 再框一批，确认两批都进了同一选区。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.apple.com/logic-pro/">https://www.apple.com/logic-pro/</a>——Logic Pro 官方页面：对照卷帘、量化与鼓编辑的组织方式，补足 MIDI 编辑的产品语境。</li></ul>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← 轨道与片段</a><a href="ch05-recording-audio.html">录音与音频编辑 →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="zh";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="zh";var FILE="ch04-piano-roll.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

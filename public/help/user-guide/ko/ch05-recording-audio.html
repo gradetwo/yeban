@@ -14,19 +14,33 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>녹음과 오디오 편집</h1>
 <blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">번역: “사물에 감동되어 마음이 움직이면, 그리하여 소리로 드러난다.” 녹음은 마음을 울린 한순간을 편집 가능한 소리로 만들고, 편집과 처리는 그 진실함을 지키기 위해 존재한다.</p></blockquote>
 <p>이 장은 외부 소리를 프로젝트로 들여오는 방법을 다룹니다. 녹음, 가져오기,
 오디오 클립을 트랙에 배치하기, 그리고 기본적인 자르기와 페이드를 설명합니다.
 녹음하거나 가져온 자료는 프로젝트의 에셋 풀에 들어가고 프로젝트와 함께 이동합니다.</p>
-<h2>녹음 흐름과 입력 모니터링</h2>
-<h3>녹음 패널 열기</h3>
-<p>파일 <span class="math-inline">→</span> 「WAV로 실시간 녹음...」을 선택하면 녹음 패널이 열립니다. 패널에는
-Arm(녹음 준비) 스위치, 입력 장치 선택, 입력 테스트가 있습니다. 녹음 경로는
-프로젝트의 샘플 레이트를 사용합니다(기본 48 kHz). 트랜스포트 키도 녹음 상태를
-인식합니다. 정지하면 몰래 계속 기록하지 않고 쓰기를 끝냅니다.</p>
-<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="녹음 패널: Arm 스위치, 입력 장치 선택, 레벨 모니터링" loading="lazy"><figcaption>녹음 패널: Arm 스위치, 입력 장치 선택, 레벨 모니터링</figcaption></figure>
+<h2>녹음 흐름과 입력 레벨 확인</h2>
+<h3>녹음 시작하기</h3>
+<p>녹음은 별도 패널이 아니라 세 단계로 이루어집니다. 먼저 설정 <span class="math-inline">→</span> 오디오...에서 입력 장치를 고르고 입력 레벨(패널이 열려 있는 동안 실시간)로 신호를 확인하세요. 다음으로 대상 트랙의 트랙 헤더에 있는 「녹음 준비 (Arm) [R]」를 누르세요. 마지막으로 트랜스포트 바의 녹음 버튼 ()을 눌러 시작하고 다시 눌러 정지하세요. 녹음 경로는 프로젝트의 샘플 레이트를 사용합니다(기본 48 kHz). 「WAV로 실시간 녹음」 메뉴는 없으며 「테스트 톤 WAV 생성」은 440 Hz 테스트 톤으로 마이크 입력이 아닙니다. 정지하면 쓰기를 끝냅니다.</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="「오디오 설정」 대화상자: 입력 장치 선택과 실시간 입력 레벨(Arm 스위치 없음. Arm은 트랙 헤더에 있음)" loading="lazy"><figcaption>「오디오 설정」 대화상자: 입력 장치 선택과 실시간 입력 레벨(Arm 스위치 없음. Arm은 트랙 헤더에 있음)</figcaption></figure>
+<h3>입력 레벨 미터 읽기</h3>
+<p>시청 레벨 미터는 50 ms마다 갱신되며, 각 측정값은 최근 최대 8개 블록 × 2048 프레임의
+샘플 피크입니다(48 kHz에서 약 341 ms 창). 순간값이 아닙니다. 숫자 표시는
+<span class="math-inline">20log<sub>10</sub>(<span class="math-text">피크</span>)</span>를 소수 한 자리 dBFS로 나타내고, 피크가 0이면
+<span class="math-inline">-∞</span> dBFS로 표시합니다. 막대는 선형 진폭(0 1)으로 구동되며 dB가 아니므로
+풀 스케일 근처에서는 거의 움직이지 않아 보입니다.</p>
+<p>입력 미터에는 피크 홀드도 클리핑 표시등도 없습니다. 짧은 과부하는 놓칠 수 있으니
+클리핑 여부는 내보내기 보고서의 클리핑 샘플 수와 권장 감쇠량으로 판단하십시오.
+녹음 패널에도 「설정 <span class="math-inline">→</span> 오디오...」에도 입력 게인의 컨트롤이 없으며, 게인은
+채널 스트립의 입력 게인(인서트 체인의 첫 단)에서 조정합니다.</p>
+<p><strong>입력 모니터링에 대해: 엔진에는 경로가 있고 모니터링 바에는 스위치가 있습니다</strong> 
+엔진에는 입력 모니터링 경로가 실제로 있습니다. 탭은 「모니터 켜짐 + 암 완료 + 장치 유지」일 때만 프레임을 밀어 넣고, 모니터 단에 섞으며(DIM / MONO / SIDE 와 버스 트림이 적용됩니다), 오프라인 렌더링은 <code>monitor_bypass</code>로 블록 전체를 건너뛰므로 모니터 소리가 <strong>내보내기에 들어가지 않습니다</strong>. 입력 모니터링 바의 스위치는 배선되어 있습니다. <code>wire_input_monitor</code>(<code>host.rs:6844</code>)가 같은 박자에서 <code>EngineHost::set_input_monitor_enabled</code>(<code>host.rs:6875</code>)를 쓰고, 암 상태는 암된 트랙에서 파생됩니다(<code>host.rs:6810</code>). 기본값은 꺼짐입니다. 스위치를 켜면 상주 프로브와 그 레벨 미터가 열릴 뿐, 입력이 들린다는 뜻은 아닙니다. 입력 소리가 엔진의 입력 버스에서 실제로 들리는지는 엔진 쪽(T-FIX-2005372)의 일입니다. 입력에 신호가 있는지 확인하려면 모니터링 바의 상주 레벨 미터(패널이 닫혀 있어도 계속 동작합니다)나 「설정 <span class="math-inline">→</span> 오디오」의 입력 레벨 미터를 쓰십시오. 패널 미터는 <strong>계측만 하고 소리를 내지 않으며</strong>, 패널이 열려 있는 동안에만 존재합니다(닫으면 백그라운드 모니터링은 없고 임시 입력 스트림도 해제됩니다).</p>
+<p>설정 → 오디오... 패널을 열면 앱이 선택한 입력으로 임시 입력 테스트 스트림을 열고, 읽기는 먼저 「입력 테스트 중 · -∞ dBFS」로
+표시됩니다. -∞는 아직 피크를 읽지 못했다는 뜻이지 신호가 없다는 뜻이 아닙니다. 첫 피크를 읽은 뒤에야 숫자 표시가 나타납니다. 입력을
+열 수 없으면 미터는 0에 머무르고, 읽기에는 「입력 사용 불가:」 뒤에 장치 오류 문장이 그대로 표시됩니다. 별도의 입력 테스트 버튼은
+없습니다. 테스트는 패널이 열리면 자동으로 실행되므로, 신호 확인은 패널의 실시간 미터로 하십시오.</p>
 <h3>녹음이 저장되는 곳</h3>
 <p>정지가 성공하면 기록된 바이트는 실제로 디코딩된 정보(프레임, 샘플 레이트, 채널,
 비트 뎁스)와 함께 프로젝트의 에셋 풀에 들어갑니다. 그리고 배선이 완료된 경우
@@ -34,8 +48,54 @@ Arm(녹음 준비) 스위치, 입력 장치 선택, 입력 테스트가 있습�
 남지 않고 타임라인에도 나타납니다. 현재 빌드에서 녹음 쓰기 경로가 프로젝트에
 연결되어 있지 않다면, 앱은 디스크에만 쓰고 커밋이 일어난 척하지 않습니다. 이것은
 기존의 헤드리스/진단 동작입니다.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">입력 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + 모니터</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">녹음 / 정지</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">바이트 → 에셋 풀</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">타임라인<br>클립</span></div><figcaption>녹음 경로: 입력 선택 <span class="math-inline">→</span> Arm/모니터 <span class="math-inline">→</span> 녹음/정지 <span class="math-inline">→</span> 에셋 풀 <span class="math-inline">→</span> 타임라인 클립</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">입력 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + 레벨 미터</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">녹음 / 정지</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">바이트 → 에셋 풀</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">타임라인<br>클립</span></div><figcaption>녹음 경로: 입력 선택 <span class="math-inline">→</span> Arm/입력 레벨 확인 <span class="math-inline">→</span> 녹음/정지 <span class="math-inline">→</span> 에셋 풀 <span class="math-inline">→</span> 타임라인 클립</figcaption></figure>
+<h3>다중 트랙 동시 녹음</h3>
+<p>여러 오디오 트랙을 동시에 대기 상태로 만들 수 있습니다. 각 트랙의 트랙 헤더에 있는 「녹음 준비 (Arm)」를 차례로 누르면 되며, 한 트랙을 대기 상태로 만든다고 다른 트랙의 대기가 해제되지 않습니다. 대기 상태로 만들 수 있는 것은 오디오 트랙뿐이며, MIDI 트랙, Aux 버스, 마스터 버스를 대기 상태로 만들려고 하면 바로 거부됩니다.</p>
+<p>한 번의 녹음은 하나의 테이크만 만듭니다. 입력 스트림은 하나, 입력 장치도 한 대뿐이며, 같은 테이크가 대기 중인 모든 트랙에 떨어집니다. 각 트랙이 독립된 입력을 받는 것이 아니라 같은 오디오를 받습니다. 각 트랙의 클립은 같은 에셋 번호와 같은 시작 틱을 공유합니다.</p>
+<p>떨어질 곳은 다음 우선순위로 정해지며, 먼저 맞는 것이 이깁니다. 대기 중인 오디오 트랙, 선택된 오디오 트랙, 프로젝트에 오디오 트랙이 정확히 하나만 있는 경우, 그 외의 경우에는 크게 거부되며 첫 번째 트랙에 몰래 떨어지지 않습니다. 거부는 세 가지 경우입니다. 프로젝트에 오디오 트랙이 없는 경우, 여러 오디오 트랙이 있는데 대기 중도 선택된 것도 없는 경우, 대기 중인 트랙에 떨어질 구간과 겹치는 음소거되지 않은 클립이 이미 있는 경우——이때는 떨어지는 것 전체가 거부되며 일부만 확정하지 않습니다. 펀치 규칙은 다중 트랙과 함께 쓸 수 있으며, 펀치 구간 안의 오래된 클립 교체는 대기 중인 트랙마다 각각 적용됩니다.</p>
+<h3>펀치 인/펀치 아웃 녹음</h3>
+<p>트랜스포트 바에는 세 개의 펀치 버튼이 있습니다: <code>IN</code>, <code>OUT</code>, 지우기(×).
+<code>IN</code>은 현재 재생 헤드를 펀치 인 지점으로, <code>OUT</code>은 펀치 아웃 지점으로
+설정합니다. 지우기는 두 마커를 한 번에 없앱니다(마커가 설정된 경우에만 나타납니다).
+마커는 프로젝트의 트랜스포트 설정 일부이며 프로젝트와 함께 저장됩니다.</p>
+<p>구간 규칙: 펀치 구간은 IN과 OUT이 모두 설정되고 OUT이 IN보다 뒤에 있을 때만
+성립합니다. IN만으로는 교체 구간이 되지 않습니다. 착지 시 구간 트림이나 기존 클립
+교체가 일어나지 않고 녹음도 스스로 멈추지 않습니다. OUT은 IN보다 먼저 설정할 수
+없고, IN은 이미 설정된 OUT보다 앞에 있어야 합니다. 거부된 조작은 상태 표시줄과
+오류 토스트에 이유가 표시됩니다.</p>
+<p>녹음 중에는 마커를 바꿀 수 없습니다. 녹음 버튼을 누른 뒤에는 IN, OUT, 지우기가 모두
+거부됩니다. 녹음 시작 시 펀치 인 이전의 오디오는 캡처되지 않고, 펀치 아웃에 도달하면
+해당 패스가 자동으로 끝납니다. 착지 시 테이크는 [IN, OUT)으로 트림되고, 구간 안에
+완전히 들어 있는 기존 클립은 같은 커밋으로 교체되며(실행 취소 한 번으로 복원됩니다),
+구간 밖의 오디오는 배치되지 않습니다. 녹음이 구간 전체를 덮지 못하면 부분 테이크를
+배치하는 대신 착지 자체가 거부됩니다.</p>
+<p>펀치 구간은 트랜스포트 바에만 표시됩니다(IN/OUT 틱 값이 표시됩니다). 눈금자와 편곡
+보기에는 펀치 구간 띠가 그려지지 않습니다.</p>
+<h3>메트로놈, 카운트인, 녹음</h3>
+<p>카운트인의 클릭은 메트로놈 클릭과 같습니다(같은 소리, 같은 볼륨). 볼륨은 전송 바의 메트로놈
+볼륨(<span class="math-inline">-</span> 버튼, 퍼센트 표시, <span class="math-inline">+</span> 버튼, 단위 5, 범위 0–100, 기본값 100; 좁은 바에서는 ‘…’ 팝업)으로 정합니다.
+카운트인은 <strong>녹음 전</strong>에만 마디를 세고, 일반 재생에서는 세지 않습니다. 테이크의 프리롤이기 때문입니다.
+그래서 메트로놈 스위치가 꺼져 있어도 카운트인을 1/2마디로 두고 녹음을 누르면 그만큼 클릭이 울립니다
+(호스트가 프리롤용 메트로놈 계획을 강제하고 녹음 시작 시 녹음 전 상태로 되돌립니다). 녹음 중 매 박에
+클릭을 원하면 메트로놈을 켜 두십시오.</p>
+<h3>하드웨어 MIDI 입력</h3>
+<p>GUI 진입점: 설정 <span class="math-inline">→</span> MIDI 입력... 을 열면「MIDI 입력 설정」대화상자가 나타나 물리 MIDI 입력 포트를 새로 고치고 선택할 수 있습니다. 포트를 선택하면 즉시 연결되고, 장치 이름은 기억되어 다음 실행 때 복원됩니다.「MIDI 입력 끄기」를 선택하면 연결이 끊어집니다. 연결된 동안 이벤트는 도착하는 대로 엔진으로 보내져 바로 들을 수 있습니다. 모듈 표시줄의「MIDI 입력 (하드웨어)」버튼은 별도로 3초 캡처를 수행하여 짝지어진 음표를 첫 번째 비 마스터 트랙에 씁니다.</p>
+<p>대화상자의 상태 표시줄에는 현재 상태가 표시되고, 포트 목록에서는 연결된 장치 앞에 체크 표시가 붙습니다.「장치 새로고침」은 포트를 다시 열거합니다. 연결된 장치가 사라지거나 이름이 더 이상 고유하지 않게 되면 앱은 연결을 끊고 다시 선택하라고 요청합니다. 라이브 이벤트는 현재 선택된 MIDI 트랙으로 갑니다. <code>midi-input</code> 기능 없이 빌드된 경우 대화상자를 열면 포트 목록 대신 기능 비활성화 오류가 표시됩니다.</p>
+<p>명령줄 진입점: <code>--midi-in</code>은 물리 MIDI 입력 포트를 열고 고정 시간 동안 캡처합니다(<code>--midi-in-seconds</code>, 기본 3초, 최대 600초, 시간이 되면 반드시 종료됩니다). 그런 다음 이벤트를 악보 또는 소리에 반영합니다.</p>
+<ul><li>악보: <code>--midi-in-write-notes</code>는 각 음표를 한 번의「음표 추가」작업으로 바꾸어 MIDI 입력으로 표시하고 한 번의 커밋으로 확정합니다 <span class="math-inline">⇒</span> 실행 취소가 가능하고 커밋 기록에 남습니다. 같은 명령의 내보내기와 다른 이름으로 저장에도 반영됩니다.</li><li>소리: <code>--midi-in-render</code>는 같은 이벤트를 엔진 이벤트 링으로 보내 24비트 WAV를 오프라인으로 렌더링합니다. 먼저 프로젝트를 저장할 필요는 없습니다. 두 스위치를 함께 줄 수 있으며, 보고 행이 각 결과를 설명합니다.</li><li>대상 트랙: <code>--midi-in-track</code>은 번호나 이름의 일부 문자열로 트랙을 선택합니다(포트 선택과 같은 규칙). 기본값은 첫 번째 비 마스터 트랙입니다.</li><li>빌드 전제 조건: <code>yeban-app</code>의 기본 빌드에는 <code>midi-input</code> 기능이 포함되어 있습니다. <code>--no-default-features</code>로 기본 기능을 제거하고 직접 빌드한 경우에만 구조화된 오류가 반환되고 다시 빌드하는 방법이 설명됩니다.</li></ul>
+<p>플랫폼 백엔드: 물리 MIDI 입력은 <code>midir</code> 라이브러리가 제공합니다. Windows에서는 midir의 기본 Windows 백엔드, macOS에서는 CoreMIDI, Linux에서는 ALSA를 사용합니다. 장치가 포트 목록에 나타나려면 먼저 운영체제에서 보여야 합니다.</p>
+<p>명령줄 <code>--midi-in</code> 경로는 고정 윈도우 배치 캡처이며 트랜스포트 동기화 녹음이 아닙니다. 캡처는 스위치로 시작하고 끝나며, 트랜스포트 위치를 읽지 않고, 카운트인을 사용하지 않으며, 오디오 클립을 만들지 않습니다. 이벤트는 버퍼에 쌓였다가 캡처가 끝날 때 처리됩니다(「한 번 캡처, 한 번 처리」). 위에서 설명한 GUI 라이브 연결과는 별개의 진입점입니다.</p>
 <h2>오디오 클립 자르기, 페이드 인/아웃과 크로스페이드</h2>
+<h3>섹션 밴드 읽기</h3>
+<p>편곡 상단, 눈금자 바로 위에 섹션 밴드(높이 18픽셀)가 지나갑니다. 여기에는 곡의 섹션만
+그려지고 오디오는 그려지지 않습니다. 프로젝트에 등록된 섹션마다 해당 마디 범위를 덮는
+색 블록이 놓이고, 색은 프로젝트가 보관한 그 섹션의 색을 쓰며, 이름은 11픽셀 글자로
+블록 안에 배치됩니다. 이름이 다 들어가지 않으면 옆 섹션으로 넘치지 않고 말줄임표로
+잘립니다. 밴드는 편곡과 함께 가로로 스크롤되며 눈금자·그리드와 같은 스크롤 위치를
+공유합니다.</p>
+<p>프로젝트에 섹션이 하나도 없으면 밴드 높이는 0이 되고, 편곡 배치는 밴드가 없을 때와
+완전히 같습니다. 밴드는 표시일 뿐이며 재생·녹음·스냅 동작을 바꾸지 않습니다. 녹음이
+떨어지는 위치는 여전히 펀치 구간과 선택된 트랙이 결정합니다(앞 절 참조).</p>
 <h3>가져오기와 배치</h3>
 <p>파일 <span class="math-inline">→</span> 「오디오 파일 가져오기...」는 오디오를 프로젝트로 읽어 들입니다.
 트랙 <span class="math-inline">→</span> 「최근 가져온 오디오를 현재 오디오 트랙에 배치」를 선택하면 그 오디오가
@@ -45,12 +105,20 @@ Arm(녹음 준비) 스위치, 입력 장치 선택, 입력 테스트가 있습�
 <h3>자르기와 페이드</h3>
 <p>클립을 배치한 뒤 왼쪽이나 오른쪽 가장자리를 드래그하면 클립의 시간 범위가
 바뀝니다. 앞쪽의 무음이나 뒤쪽의 불필요한 부분을 잘라내는 것이 가장 흔한 오디오
-정리 작업입니다. 페이드 인은 클립 앞부분을 무음에서 서서히 올리고, 페이드 아웃은
-끝부분을 서서히 사라지게 합니다. 인접한 두 클립의 겹침 구간에 크로스페이드를
-적용하면 갑작스러운 이음매를 없앨 수 있습니다.</p>
-<p>이 작업들의 정확한 진입점(클립 파라미터 영역, 컨텍스트 메뉴, 편집 메뉴)은
-사용 중인 빌드에 따라 다릅니다. 화면에 없는 컨트롤을 있다고 가정하지 마십시오.
-페이드는 게인 엔벨로프만 바꾸며, 에셋 풀에 있는 원본 바이트는 절대 바꾸지 않습니다.</p>
+정리 작업입니다.</p>
+<h3>페이드의 실제 형태</h3>
+<p>페이드는 마음대로 그리는 게인 엔벨로프 곡선이 아닙니다. 각 오디오 클립에는 페이드 인과
+페이드 아웃 두 개의 창만 있고, 길이는 tick 단위의 페이드 시간으로 정해집니다. 곡선은
+등출력(equal-power) 곡선으로 고정되어 있으며 모양을 다시 그리는 컨트롤은 없습니다.
+인접한 두 클립의 창이 겹치면 렌더링 쪽이 같은 등출력 곡선으로 크로스페이드를
+완성합니다. 페이드는 재생 시 게인만 바꾸며 소재 풀의 원본 바이트는 건드리지 않습니다.</p>
+<p>페이드 인은 클립 앞부분을 무음에서 서서히 올리고, 페이드 아웃은
+끝부분을 서서히 사라지게 합니다. 같은 트랙의 클립 중 적어도 하나에 페이드 인 또는 페이드 아웃이 명시되어 있을 때만 인접한 두 클립의 겹침 구간에 자동 크로스페이드가 적용되어 갑작스러운 이음매를 없앨 수 있습니다. 그렇지 않으면 겹침은 그대로 합산됩니다.</p>
+<p>페이드 진입점은 고정입니다. 각 오디오 클립의 왼쪽과 오른쪽 끝, 트림 가장자리 위에 8px 핸들이 있습니다. 끌지 않고 클릭하면 해당 쪽이 정확히 24틱으로 설정되고(증가가 아니라 새 절대값이며, 이미 24면 다시 클릭해도 바뀌지 않습니다), 가로로 끌면 픽셀 단위로 연속 변경되며 놓을 때 한 번 커밋됩니다. 값은 상한(한 쪽 <span class="math-inline">≤</span> 클립 길이, 페이드 인 + 아웃 <span class="math-inline">≤</span> 길이)에서 멈춥니다.</p>
+<p>클립을 오른쪽 클릭해 &quot;페이드 인 1박&quot;, &quot;페이드 아웃 1박&quot;, &quot;페이드 인 1마디&quot;, &quot;페이드 아웃 1마디&quot;를 고르면 현재 박자 기준으로 해당 쪽만 설정하고 다른 쪽은 유지합니다. &quot;페이드 제거&quot;는 양쪽을 0으로 만듭니다. 페이드는 오디오 클립에만 적용되며 MIDI 클립은 명시적으로 거부되고 가짜 스위치를 만들지 않습니다.</p>
+<p>스텝 크기는 의도적으로 다릅니다. 인스펙터의 클립 카드에 있는 페이드 스텝 버튼은 한 번 누를 때 120틱 움직이고(480 PPQ 에서 1/4박, <code>CLIP_FADE_STEP_TICKS</code>), 클립의 페이드 핸들 클릭은 24틱으로 설정합니다(절대값). 두 경로는 호환되지 않으며 화면에 환산도 없습니다.</p>
+<p>화면은 핸들 자체만 그립니다. 별도의 페이드 곡선도, 페이드 길이 수치도 없습니다. 클립에서 보이는 것은 핸들, 파형 피크 막대, 0 dB 기준선입니다. 페이드가 적용되는지는 들어 보고 오른쪽 인스펙터의 숫자로 확인합니다. 드래그하면 연속적으로 조정됩니다. 페이드 인/아웃은 오디오 클립에만 적용되며 MIDI 클립은 페이드를 렌더링하지 않고 페이드 값도 받지 않습니다. 페이드 인과 페이드 아웃의 합은 클립 길이를 넘을 수 없습니다. 상한에 도달하면 더 클릭해도 값이 늘지 않고, 범위를 벗어난 쓰기는 명확히 거부됩니다.</p>
+<p>크로스페이드는 고정된 등파워 곡선을 사용합니다. 페이드 인은 <span class="math-inline">√(t)</span> 로 올라가고, 페이드 아웃은 <span class="math-inline">√(1-t)</span> 로 내려갑니다. 겹침 구간에서 두 소스의 파워 합은 항상 1이므로, 리니어 페이드가 아니며 중간 지점에서 레벨이 떨어지지 않습니다.</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="오디오 클립의 양쪽 가장자리를 드래그할 수 있고 페이드 핸들이 표시된 모습" loading="lazy"><figcaption>오디오 클립의 양쪽 가장자리를 드래그할 수 있고 페이드 핸들이 표시된 모습</figcaption></figure>
 <h3>“완료” 메시지에 속지 마세요</h3>
 <p>스템 내보내기는 실제로 렌더링된 것과 건너뛴 것을 측정합니다. 어느 스템의
@@ -62,13 +130,12 @@ Arm(녹음 준비) 스위치, 입력 장치 선택, 입력 테스트가 있습�
 들어갑니다. 직접적인 이점은 자체 포함 프로젝트입니다. <code>.yeban</code> 파일을
 복사하면 사용하는 소리도 컨테이너와 함께 이동하므로, 다른 컴퓨터에서 열어도
 소리가 사라지지 않습니다.</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[PDF판 그림]</div><figcaption>에셋 풀 패널: 프로젝트의 오디오 에셋과 콘텐츠 해시 목록</figcaption><p class="fig-reason">Screenshot unavailable: the asset pool panel currently resides in the hidden legacy MixerConsole branch (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="에셋 풀 패널: 프로젝트의 오디오 에셋과 콘텐츠 해시 목록" loading="lazy"><figcaption>에셋 풀 패널: 프로젝트의 오디오 에셋과 콘텐츠 해시 목록</figcaption></figure>
 <h2>도움말 항목 매핑</h2>
-<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 항목</th></tr></thead><tbody><tr><td>녹음 패널 / 입력 모니터링</td><td><code>record-panel-input</code></td></tr><tr><td>녹음이 저장되는 곳</td><td><code>record-landing</code></td></tr><tr><td>가져오기와 배치</td><td><code>audio-import-place</code></td></tr><tr><td>자르기와 페이드</td><td><code>audio-trim-fade</code></td></tr><tr><td>“완료” 메시지에 속지 마세요</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>에셋 풀과 오디오 에셋</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 항목</th></tr></thead><tbody><tr><td>녹음 패널 / 입력 모니터링</td><td><code>03-tracks-clips</code></td></tr><tr><td>녹음이 저장되는 곳</td><td><code>record-landing</code></td></tr><tr><td>가져오기와 배치</td><td><code>audio-import-place</code></td></tr><tr><td>자르기와 페이드</td><td><code>audio-trim-fade</code></td></tr><tr><td>“완료” 메시지에 속지 마세요</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>에셋 풀과 오디오 에셋</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>이 장을 마치면 할 수 있는 일</strong> 클립을 의도한 트랙에 녹음해 배치하고,
 오디오를 가져와 자르고, 페이드를 추가하며, 영수증과 대조해 내보내기를 검증합니다.</p>
-<p><strong>실습</strong> 오디오 트랙을 만들고 재생 헤드를 001.01.000에 둡니다. 「WAV로
-실시간 녹음...」으로 두 마디를 녹음한 뒤 정지하고, 클립이 타임라인에 나타나는지
+<p><strong>실습</strong> 오디오 트랙을 만들고 재생 헤드를 001.01.000에 둡니다. 먼저 「설정 <span class="math-inline">→</span> 오디오...」에서 입력 장치와 입력 레벨을 확인하고, 트랙을 Arm 버튼으로 준비시킨 뒤(버튼에는 항상 「R」이 표시되며, 준비된 상태는 빨간 배경으로 표시됩니다), 트랜스포트 바의 녹음 버튼()으로 두 마디를 녹음한 뒤 다시 눌러 정지하고, 클립이 타임라인에 나타나는지
 확인합니다. 앞쪽 무음을 자르고 끝에 페이드 아웃을 추가합니다. 다른 파일을
 「오디오 파일 가져오기...」로 가져와 「최근 가져온 오디오를 현재 오디오 트랙에 배치」로
 두 번째 트랙에 놓습니다. 마지막으로 스템을 내보내고 영수증의 클립 수를
@@ -77,5 +144,5 @@ Arm(녹음 준비) 스위치, 입력 장치 선택, 입력 테스트가 있습�
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ko";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ko";var FILE="ch05-recording-audio.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

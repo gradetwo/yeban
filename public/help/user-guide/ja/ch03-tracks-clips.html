@@ -14,40 +14,273 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>トラックとクリップ</h1>
 <blockquote class="classquote"><p>方以类聚，物以群分。</p><cite>易経『係辞上』（『周易·係辞上』）</cite><p class="gloss">訳：「ものはその類に従って集まり、生き物はその群れに従って分かれる。」トラックとクリップも種類ごとに場所を得ます。分類が明確であってこそ、編集に秩序が生まれます。</p></blockquote>
 <p>アレンジエリアは Yeban の主要な作業領域です。トラックが行となり、その右側のタイムライン上にクリップが並びます。この章では、トラックの作成、クリップの配置、そして一つの素材を目的のアレンジへと組み立てる方法を扱います。</p>
 <h2>トラックの種類とトラックヘッダー</h2>
 <h3>3つのトラック種別</h3>
 <p>「トラック」メニューには3つの新規作成項目があります。</p>
-<ul><li><strong>新規 MIDI シンセトラック（Cmd/Ctrl+N）</strong>：内蔵シンセサイザーまたはプラグイン楽器で発音し、MIDI クリップを格納します。</li><li><strong>新規オーディオトラック</strong>：録音または読み込んだオーディオクリップを格納します。</li><li><strong>新規 AUX バストラック</strong>：他のトラックからのセンドを受け、合算（サミング）とグループ処理に使います。</li></ul>
+<ul><li><strong>新規 MIDI シンセトラック（Cmd/Ctrl+Shift+N）</strong>：内蔵シンセサイザーまたはプラグイン楽器で発音し、MIDI クリップを格納します。</li><li><strong>新規オーディオトラック</strong>：録音または読み込んだオーディオクリップを格納します。</li><li><strong>新規 AUX バストラック</strong>：他のトラックからのセンドを受け、合算（サミング）とグループ処理に使います。</li></ul>
 <p>「選択中のトラックを削除」はメニューから選択中のトラックを取り除きます。</p>
 <h3>トラックヘッダー</h3>
-<p>各トラックの左側がヘッダーです。名前、ミュート／ソロのスイッチ、音量、そして先頭にある「トラックメニュー」ボタン（そのトラックの操作をまとめています）があります。ミュートはそのトラックを消音し、ソロはそのトラックだけを聴かせます。どちらもミキサーコンソール（第7章）から同じく操作できます。</p>
-<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="トラックヘッダーの拡大図。トラックメニューボタン、名前、ミュート／ソロ、音量にラベルを付けたもの" loading="lazy"><figcaption>トラックヘッダーの拡大図。トラックメニューボタン、名前、ミュート／ソロ、音量にラベルを付けたもの</figcaption></figure>
+<p>各トラックの左側がヘッダーです。名前、ミュート／ソロのスイッチ、音量、そして先頭にある「トラックメニュー」ボタン（そのトラックの操作をまとめています）があります。ミュートはそのトラックを消音します。ソロは「そのトラックだけを聴く」という意味ではありません。いずれかのトラックがソロのとき、ソロでもソロセーフでもないトラックはすべて消音されます。ヘッダーの SS ボタンでソロセーフを切り替えると、ほかのトラックがソロでもそのトラックは鳴り続けます。MIDI インポートで自動的にオンになる場合があり、そのときは SS をクリックしてオフにします。複数のトラックを同時にソロにでき、すべて鳴ります。ミュートはソロより優先されます。ミュートとソロはミキサーコンソール（第7章）からも操作できます。</p>
+<p>録音準備（Arm）はオーディオトラックだけに有効です。トラックヘッダーではミュート／ソロの右、音量表示の左に小さな Arm ボタンがあり、未準備では空欄、クリックすると赤くなって <code>R</code> が表示され、そのオーディオトラックが録音を受け取る状態になります。もう一度クリックすると解除されます。1回のクリックは取り消し可能な1回の編集で、プロジェクトに保存されます。MIDI トラックや AUX トラックの同じ位置をクリックしても状態は変わりません。Arm に専用のショートカットはありません。<code>R</code> の単独押下はトランスポートの録音キー（録音の開始／停止）であり、このボタンではありません。</p>
+<p>パンは編曲ビューのトラックヘッダーには置かれていません。同じトラックのパンの読み出し値とドラッグ面はミキサーのチャンネルストリップ（第7章）にあります。チャンネルストリップのトラック名の下には <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> のような値が常時表示されます。<code>C</code> は中央、<code>L</code>／<code>R</code> は左／右、数字は中央からのずれの割合（0–100、プロジェクトのパン値の千分の一単位から求めた整数）です。この表示を押して左右にドラッグするとパンが変わり、約36ピクセルで全範囲を移動し、端では止まります。変更は離した時点で取り消し可能な1回の編集として確定します。表示をダブルクリックすると <code>C</code> に戻ります。表示はアクセシビリティのスライダーでもあり、-100～100を直接設定できます。</p>
+<p>ヘッダーの左端には、トラックのプロジェクト色で塗られた幅 3.5 px のカラーバー（選択時は 5 px）もあります。これが下で説明する「トラック色標識」です。</p>
+<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="トラックヘッダーの拡大図。左端のカラーバー、トラックメニューボタン、名前、ミュート／ソロ、音量にラベルを付けたもの" loading="lazy"><figcaption>トラックヘッダーの拡大図。左端のカラーバー、トラックメニューボタン、名前、ミュート／ソロ、音量にラベルを付けたもの</figcaption></figure>
+<h3>トラックの高さ</h3>
+<p>各トラックの行の高さは個別に調整できます。まずトラックごとに基準の高さ（トラック別オーバーライド）を設定し、次に全体のパーセンテージを掛け、最後に 44–320 ピクセルにクランプします。式は <code>clamp(基準 × パーセント / 100, 44, 320)</code> です。オーバーライドが先、パーセントの乗算がその後、クランプが最後で、この 3 つの処理はこの式の中で一度だけ行われます。</p>
+<p>トラック別オーバーライドは、トラック一覧での位置（インデックス）ではなくトラックの識別子（EntityId）で指定されます。トラックの挿入や削除によって、他のトラックへ高さが黙って割り当て直されることはありません。オーバーライドのないトラックは既定の基準 56 ピクセルを使い、全体のパーセンテージは既定で 100% です。</p>
+<p>退化値 0 は高さではありません。0 を設定するとビュー側で拒否され（そのトラックのオーバーライドを削除することと等価です）、行の高さが 0 になることは決してありません。</p>
+<p>トラックの高さはセッション状態です。現在のプロセス内でのみ存在します。アプリケーションを再起動すると、トラック別オーバーライドと全体の乗数はすべて失われ、既定値（基準 56 ピクセル、パーセント 100%）に戻ります。プロジェクトには保存されないため、プロジェクトを保存しても保持されません。</p>
+<h3>トラックカラー</h3>
+<p>トラックカラーは、トラックを見分けやすくするためにプロジェクトに保存される色標です。表示される場所は二か所です。編曲ビューのトラックヘッダー左側の縦の色帯（選択中のトラックでは少し太くなります）と、ミキサーコンソールの各チャンネルストリップの小さな色標です。クリップの本体色はトラックカラーから派生しており、別の設定ではありません。</p>
+<p>色はプロジェクトのトラックカラー欄（省略可能）から取得します。有効な表記は、省略可能な <code>#</code> に続く 3 桁または 6 桁の十六進数（大文字小文字は問いません）で、3 桁は CSS の規則に従って展開されます。表示時は <code>#RRGGBB</code> に正規化されます。欄が未設定、空、または不正（空白を含む、<code>#RRGGBBAA</code>、<code>rgb(...)</code> など）の場合は、近い色を推測せず、中立のスレート色 <code>#2C3A63</code> にフォールバックします。</p>
+<p>トラックカラーは現在読み取り専用の投影です。色標は表示専用で、カラーピッカーや変更の入口は画面にないため、クリックしても色は変わりません。</p>
+<p>トラック色標識はトラックの識別色であり、録音や再生の状態を示すものではありません。ヘッダー左端の縦バー（3.5 px、選択時は 5 px）を決め、ほかの表示色にも派生します。タイムラインのクリップは、背景色・文字色・マーカー色をトラック色からコントラストに応じて派生させます。段落カードは段落自身の色で背景全体を塗ります。セッションビューでは各シーンが 12<span class="math-inline">×</span>12 の色見本を表示します。選択中のトラック色は下部コンソールのアクセント色にもなります。</p>
+<p>デスクトップ画面では、不正または省略された値はブランド分岐の濃い青灰色 <code>#2C3A63</code>（<code>Tokens.line-strong</code> の brand 分岐）に必ず戻ります。既定の yeban テーマの line-strong は <code>#3B3E42</code>/<code>#525963</code> で、これとは別の色です。TUI は同じ解析器を使いますが、欠落・不正時は 6 色スロットのパレットに戻り、<code>#2C3A63</code> には戻りません。</p>
+<p>色を変えるには MCP の <code>setTrackColor</code>（<code>null</code> でクリアし、<code>#2C3A63</code> に戻る）を使うか、<code>project.json</code> の該当トラックの <code>TrackV3.color</code> を直接編集します。</p>
+<h3>トラックのグループ化と折りたたみ</h3>
+<p>各トラックには表示上の親トラック（<code>folder_id</code>）があります。これを別のトラックに向けると、そのトラックは親トラックの下に折りたたまれます。親子関係はインターフェースのツリー折りたたみのためだけにあり、オーディオ信号は一切変わりません——ミュート、ソロ、音量、ルーティング、クリップのいずれも親子関係の影響を受けません（<code>crates/yeban-model/src/project.rs:1988</code>）。</p>
+<p>表示上の親トラックはトラックの <code>folder_id</code> フィールドにあります（<code>project.rs:2100</code>）。<code>None</code> はどのフォルダーにも折りたたまれていないこと、すなわちルートトラックであることを意味します。親の設定と解除にはモデル操作 <code>SetTrackFolder</code> を使います（<code>crates/yeban-model/src/ops.rs:1462</code>）。これは <code>folder_id</code> フィールドだけを書き、オーディオの意味を持つフィールドには一切触れません（<code>ops.rs:5222</code>）。各トラックの親は最大で1つなので、親子関係は常にフォレスト（森）になります。</p>
+<p>不正な親は大声で拒否され、黙って保存されることはありません。存在しない親は <code>TrackNotFound</code> を報告し、親が自分自身である場合は <code>FolderCycle</code> を報告し、親チェーンをさかのぼって自分自身に戻る場合（間接的なサイクル）も同じ <code>FolderCycle</code> を報告します（<code>ops.rs:3129</code> の前提条件、<code>project.rs:3131</code> のダングリング参照チェック、<code>:3223</code> のサイクルチェック）。</p>
+<p>現在のバージョンには親を設定するインターフェースの入口がありません。グループ化メニューもボタンも折りたたみ矢印もなく、MCP ツール面にも対応する形態がありません。入口と折りたたみ矢印の挙動は T-FIX-2005609 が着地してから追記します。本節では、すでに着地しているモデル動作だけを書きます。</p>
 <h2>クリップの作成・移動・コピー・分割</h2>
+<p>色の変更は MCP 経由のみです。色は <code>yeban_edit_notes</code> の <code>ops[]</code> にある <code>setTrackColor</code> 形態で書き込みます（<code>crates/yeban-mcp/src/domain/notes.rs:4224</code>）。<code>color</code> は必須で、<code>null</code> はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。</p>
+<p>トラック種別は文字バッジと色帯だけで示します。トラックヘッダーには種別の色ブロック（MIDI は金、AUD は濃い金、AUX はアクセント色）があり、その上に <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> のバッジを重ねます（<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>、<code>:883</code>）。独立したアイコンの字形はありません。</p>
+<p>セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（<code>section-{i}-color-swatch</code>、<code>arrangement_view.slint:559</code>）、シーン色標は Session ビューのシーン行（<code>scene-{i}-color-swatch</code>、<code>crates/yeban-app/ui/workspace/session_view.slint:267</code>）、マスター色標はミキサーのマスター帯（<code>mixer-master-color-swatch</code>、<code>crates/yeban-app/ui/console/mixer_console.slint:1217</code>）に表示されます。書き込みも MCP のみです（<code>setSection</code> / <code>setScene</code> の <code>color</code> フィールド、<code>notes.rs:3054</code>、<code>:3104</code>）。画面からは変更できません。</p>
 <h3>クリップを作成する</h3>
-<p>トラック上にクリップを作成すると、タイムライン上に現れます。その内容はトラック種別によって異なり、MIDI トラックではノート（ピアノロールで記述、第4章）、オーディオトラックではオーディオ素材となります。空の MIDI クリップは既定で4小節で、そのティック長はプロジェクトの拍子から算出されます。拍子が不正な場合、アプリは長さをでっち上げるのではなく「拍子が不正で、クリップ長を計算できません」と報告します。</p>
+<p>トラック上にクリップを作成すると、タイムライン上に現れます。その内容はトラック種別によって異なり、MIDI トラックではノート（ピアノロールで記述、第4章）、オーディオトラックではオーディオ素材となります。空の MIDI クリップは既定で4小節で、そのティック長はプロジェクトの拍子から算出されます。拍子が不正な場合、アプリは長さをでっち上げるのではなく「拍号非法，无法计算片段长度」（中国語 UI の表示）と報告します。</p>
+<h3>オーディオクリップの波形表示とズーム</h3>
+<p>オーディオクリップには実際のピークバーが描かれます。各バーの高さは、その区間における <span class="math-inline">|sample|</span> の最大値であり、中央の横線は 0 dB の基準線です。アセットが未解析の場合、セッションプールにない場合、またはデコードに失敗した場合は、偽の波形は描かれず、0 dB の基準線と「波形解析待ち・プレースホルダー」という表示だけが残ります。これは無音を意味しません。クリップ幅が 88 px 未満の場合は、途中で切れた文言が誤解を招かないよう、この表示すら出ません。</p>
+<p>バーの本数はクリップのピクセル幅に従います。約 3 px ごとに 1 本、8 本から 200 本の範囲です。水平方向のズームはバーの本数とサンプリング区間を変えるだけで、アセットの内容は変わりません。アセットごとに 1024 ビンのエンベロープを 1 つだけ保持し、表示時に必要に応じて間引きます。200 本の上限があるため、拡大してもバーは太くなるだけで、それ以上細かくはなりません。1:1 の詳細レベルは存在しません。</p>
 <h3>移動・サイズ変更・カット／コピー／貼り付け</h3>
-<ul><li><strong>移動</strong>：ドラッグして位置を変更。いずれかの端をドラッグして長さを変更。</li><li><strong>コピー／貼り付け／カット</strong>：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X。「編集」メニューのグループと同じです。</li><li><strong>分割</strong>：クリップを選択して Cmd/Ctrl+T を押すと、再生ヘッド位置で切られます。</li></ul>
+<ul><li><strong>移動</strong>：ドラッグして位置を変更。いずれかの端をドラッグして長さを変更。</li><li><strong>コピー／貼り付け／カット</strong>：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X。「編集」メニューのグループと同じです。貼り付けは、現在選択中のトラックの再生ヘッド位置に落ちます：最初のコピーが再生ヘッドに乗り、残りは元の起点の差で順に並び、相対オフセットはそのまま保たれます。貼り付ける前に、対象トラックを選択し、再生ヘッドを落とし位置へ移してください。マスターバスは貼り付けを受け付けません。</li><li><strong>分割</strong>：クリップを選択して Cmd/Ctrl+T を押すと、再生ヘッド位置で切られます。</li></ul>
 <p>ドラッグ中は移動先がプレビューされ、離してから実際に確定します。ドラッグの途中で取り消せば、中途半端な状態は残りません。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">作成</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">配置／サイズ変更</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">コピーしてループ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">再生ヘッドで分割</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ロールでノートを書く</span></div><figcaption>クリップの一般的な流れ：作成 <span class="math-inline">→</span> 配置 <span class="math-inline">→</span> コピー <span class="math-inline">→</span> 分割 <span class="math-inline">→</span> ノートを書く</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">作成</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">配置／サイズ変更</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">その場でコピー/Duplicate<br>（Cmd/Ctrl+D）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ループ区間を設定<br>（インスペクター）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">再生ヘッドで分割</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ロールでノートを書く</span></div><figcaption>クリップの一般的な流れ：作成 <span class="math-inline">→</span> 配置 <span class="math-inline">→</span> コピー <span class="math-inline">→</span> ループ区間を設定 <span class="math-inline">→</span> 分割 <span class="math-inline">→</span> ノートを書く</figcaption></figure>
+<h3>クリップ名を変更する</h3>
+<p>アレンジメントでクリップを右クリックし「クリップ名を変更」を選ぶと、クリップ上にインライン入力欄が現れる（旧名は全選択状態なので、入力すれば置き換わる）。Enter で確定する。名前変更は <code>Op::SetClipName</code> 1 件として送信されるため、取り消しは 1 ステップで戻る。Esc または他の場所のクリックでキャンセルされ、何も変わらない。空の名前は現行モデルで許されている——モデルは空名を検査しないため、ここで非空の制約を新たに設けることはしない。名前が変わらなければ何も送信されない。（<code>crates/yeban-app/src/host.rs:2918</code>、<code>crates/yeban-app/src/elements.rs:6041</code>、<code>:6048</code>）</p>
+<h3>アレンジメントのクリップ右クリックメニュー</h3>
+<p>アレンジメントでクリップを右クリックすると、クリップの右クリックメニューが開きます。右クリックでまずそのクリップが選択され、メニューの操作はすべてそのクリップに適用されます。メニューはマウスの右ボタンのみで開き、キーボードからの操作はありません。メニューの外側の任意の場所をクリックすると閉じます。メニューは上から順に次の項目です。</p>
+<ul><li><strong>クリップ名を変更</strong>：前の小節を参照。名前変更は <code>Op::SetClipName</code> 1 件として送信されます。</li><li><strong>再生ヘッド位置で分割</strong>：再生ヘッドの位置でクリップを 2 つに分割します。再生ヘッドがクリップの内部になければ、入口ははっきり拒否します。</li><li><strong>先頭を再生ヘッドまでトリム</strong>：クリップの先頭を再生ヘッドの位置まで移動します。</li><li><strong>終端を再生ヘッドまでトリム</strong>：クリップの終端を再生ヘッドの位置まで移動します。</li><li><strong>1拍のフェードイン</strong>：フェードインを 1 拍（960 tick）に設定し、フェードアウトは変更しません。</li><li><strong>1拍のフェードアウト</strong>：フェードアウトを 1 拍（960 tick）に設定し、フェードインは変更しません。</li><li><strong>1小節のフェードイン</strong>：フェードインを 1 小節に設定します。現在の拍子から換算し、拍子グリッドが使えない場合ははっきり拒否します。</li><li><strong>1小節のフェードアウト</strong>：フェードアウトを 1 小節に設定します。現在の拍子から換算し、拍子グリッドが使えない場合ははっきり拒否します。</li><li><strong>フェードを削除</strong>：両端のフェードを同時に消します。</li><li><strong>ピークを正規化（-1 dB）</strong>と<strong>クリップゲイン（dB）</strong>：「クリップのピーク正規化とゲインラベル」節を参照。オーディオクリップ専用です。「クリップゲイン（dB）」は数値入力欄で、入力して「クリップゲインを適用」を押すと送信されます。無効な入力ははっきり拒否されます。</li></ul>
+<p>フェードはオーディオクリップ専用です。MIDI クリップでフェード操作を使うとはっきり拒否されます。片側のフェードはその側だけを変更し、目標値が現値と同じ場合は何も送信されません。分割、トリム、フェードはすべて取り消し履歴に入り、1 ステップで元に戻ります。</p>
+<p>クリップのミュートはこのメニューにありません。ミュートは <code>Cmd/Ctrl+M</code> でのみ切り替えます。「クリップのミュート」節を参照。</p>
+<h3>アレンジメント・グリッドの密度段階</h3>
+<p>アレンジメントのグリッドは固定ピクセルの目盛りではありません。小節のピクセル幅と拍子の分子に応じて段階が変わり、細分は 0／2／4 の三値しか取りません。</p>
+<ul><li>小節番号：番号の間引きは 1 から始まり、「間引き <span class="math-inline">×</span> 小節幅」が 96 px 以上になるまで倍々に上がります。小節線の単位も同じく 1 から倍々に上がり、15 px に達すると止まります。</li><li>拍目盛り：小節線の単位が 1 で、1 拍が 8 px 以上のときだけ描きます。レーン内の拍線はさらに 1 拍 24 px 以上が必要です。</li><li>細分：1 拍 32 px 以上なら 1 拍 4 分割（16 分）、16 px 以上なら 1 拍 2 分割（8 分）、それ未満は描きません。</li></ul>
+<p>拍数はプロジェクト拍子の分子で、4/4 は固定されていません。小節幅がまだ読めないとき（コールドスタート直後の最初のフレームなど）は、最も保守的な段階に戻ります:間引きと単位は 1、拍目盛りなし、細分なし。</p>
+<h3>クリップをドラッグするときの吸着：スイッチとグリッド</h3>
+<p>アレンジメントのツールバーには専用の一対のコントロールがあります。吸着スイッチ（<code>arr-snap-enabled</code>、既定はオン、表示は「吸着」）とグリッド精度（<code>arr-grid-note</code>、0..6 が 1/1..1/64、既定の 4 は 1/16、クリックごとに次の値へ）です。</p>
+<p>クリップをドラッグした着地点はこの一対で決まります。吸着オンなら、目標 tick は<em>ピアノロールと同じ</em>音価表から算出したグリッドに丸められます（<code>arr_snap_ticks_from_ui</code>）。吸着オフならグリッドは 0 になり、<code>snap_tick</code> は tick をそのまま返し、着地点はポインタのピクセルから換算した生の tick になります——つまりクリップはポインタに自由に追従します。</p>
+<p>「常に 1/16 に吸着し、切れない」はしたがって古い記述です（それは旧実装でした）。固定 240 tick の換算は今日では判据と非 UI の呼び出し元にだけ残り、UI の経路は必ずこの一対を通ります。</p>
 <h2>伸縮・結合・複数選択編集</h2>
-<p>クリップの端をドラッグして伸縮しても、変更されるのは時間範囲だけで、内部ノートの音程や相対的なタイミングは変わりません（オーディオの場合は再生区間が変わります）。隣り合うクリップを一続きの素材につなぐには、まず境界を揃えてから結合します。2つのクリップは1つになり、元に戻すで復元できます。</p>
+<p>クリップの端をドラッグして伸縮しても、変更されるのは時間範囲だけで、内部ノートの音程や相対的なタイミングは変わりません（オーディオの場合は再生区間が変わります）。隣り合うクリップを一続きの素材につなぐには、まず境界を揃えてから結合します。2つのクリップは1つになり、元に戻すで復元できます。 結合できるのは、同一トラック上で端同士が接する通常の MIDI 配置のみです。オーディオ配置や、ループ、ミュート、フェード、微調整、素材内開始点を持つ配置は結合できず、条件を満たさない場合は入口が理由を報告します。</p>
+<p>結合はどの組み合わせでもできるわけではありません。同じトラック上で、少なくとも
+2 つ、境界が厳密に連続している（前のクリップの終点が次のクリップの開始点と一致する）
+<strong>プレーンな MIDI</strong> 配置だけが対象です。ループ、ミュート、フェード、サンプル
+オフセット、素材内の開始点のいずれかを持つ配置は拒否され、オーディオクリップは
+結合できません。条件を満たさないときは何も結合されず、「おおよその結合」に
+暗黙に格下げされることもありません。</p>
 <p>複数のクリップを選択した状態では、コピー、カット、削除はグループ全体に適用されます。グループの一部だけが選択されている場合、操作は選択範囲に従い、未選択のクリップには触れません。</p>
 <h2>クリップパラメータとクリップ・ローンチ・マトリクス</h2>
 <p>クリップを選択すると、インスペクター／クリップパラメータ領域にその識別情報（名前、所属トラック）と編集可能なパラメータが表示されます。Tab を押すと<strong>クリップ・ローンチ・マトリクス</strong>（セッションビュー）が開きます。画面はクリップのグリッドとなり、セルをクリックするとそのクリップが発動します。ライブ発動や即興的なアレンジに適しています。F5 でもセッションビューに切り替わり、F6 でアレンジビューに戻ります。</p>
 <figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="クリップ・ローンチ・マトリクス。セルがトラックごとに並び、1つのセルが発動中" loading="lazy"><figcaption>クリップ・ローンチ・マトリクス。セルがトラックごとに並び、1つのセルが発動中</figcaption></figure>
+<h2>クリップループ</h2>
+<p>クリップループは配置に保存されるフィールドです（<code>loop_config</code>：スイッチと開始・終了ティック、配置開始位置からの相対値）。有効で、範囲が配置の内部に厳密に収まっている場合、範囲内の内容が繰り返されて配置の残りを埋めます。範囲より前の内容は一度だけ再生されます（ピックアップ）。範囲の終端以降に始まるノートは再生されません。範囲が配置全体を覆う場合（終端が配置の長さ以上）は巻き戻らず、一度だけ再生されます。</p>
+<p>インスペクターの「領域」カードには「ループ区間」の下に3つの入口があります。<strong>ループスイッチ</strong>はスイッチを切り替えるだけで、範囲を推測しません。ループを有効にするには有効な範囲がすでに保存されている必要があり、なければ「有効なループ区間がまだありません」と報告され、<code>:clipedit loop &lt;start&gt; &lt;end&gt;</code>（TUIのみ）へ誘導されます。<strong>前半</strong>は範囲を <code>Range(0, duration/2)</code> に設定します。4/4の4小節クリップではちょうど0–7680ティックで、2ティック未満のクリップははっきり拒否されます。<strong>開始／終了ステップ</strong>は1クリックで片側を960ティック移動し、0ティック未満へ進むことは黙ってクランプされるのではなく拒否されます。</p>
+<p>3つの入口は一度に1つのクリップだけを編集します。複数のクリップが選択されている場合、入口は「ループ区間を編集するにはクリップを1つ選択してください」と報告して何もしません。不正な範囲も同じようにはっきり報告されます。開始は終了より小さくなければならず、終了は配置の長さを超えてはなりません。不正な範囲でループを有効にすることも拒否されます。拒否は常に理由を画面に表示します。黙って失敗することはありません。</p>
+<p>クリップループとトランスポートループは別物です。クリップループはモデルフィールドで、プロジェクトファイルと取り消しスタックとともに移動します。トランスポートループ（サイクル）はインターフェースの状態にすぎません（<code>cycle_start/end_ticks</code>とスイッチ）。再生ヘッドをトランスポート区間で繰り返し再生させるもので、クリップには書き込まれません。エクスポートの範囲選択にある「現在のループ区間」はトランスポートループのことです。トランスポートループが利用できない場合、エクスポートボタンは無効になり、黙って全曲へフォールバックすることはありません。</p>
+<p>再生とエクスポートの繰り返しは同じループ展開プランからレンダリングされます。範囲内のノートは各パスで範囲の終端で切り取られ、最後のパスは配置の終端でもう一度切り取られます。オーディオも同じようにパスごとに展開されます。したがって聞こえる繰り返しとエクスポートされたWAVの内容は一致します。ループ展開はレンダリング結果の一部であり、再生だけの効果ではありません。</p>
+<p>本章末尾の練習ではすでに「前半」を使っています。4小節クリップのループを0–7680ティックに設定します。</p>
+<h3>クリップのピーク正規化とゲインラベル</h3>
+<p>クリップの右クリックメニューには「ピークを正規化（-1 dB）」と「クリップゲイン（dB）」があり、どちらもオーディオクリップ専用です。ピーク正規化は、クリップの実測ピーク（描画される波形と同じデータ源）から新しいクリップゲインを計算し、ピークを -1.0 dBFS に合わせます。新しい値は元のゲインに -1.0 dB とピークの dB 差を加えたもの（<code>new = old + (-1.0 - 20*log10(peak))</code>）です。変更するのはクリップゲインだけで（唯一の書き込み経路 <code>Op::SetClipGain</code>）、オーディオ本体には触れません。成功するとトーストがピークとゲインの変化を報告します。たとえばピーク 0.5000、ゲイン +0.00 → +5.02 dB です。隣の「クリップゲイン（dB）」は入力値をそのままゲインに設定します。入力は有限の数値でなければならず、<code>dB</code> の接尾辞と前後の空白を付けられます。</p>
+<p>次の場合は、黙って飛ばすのではなく理由をトーストで示して拒否します。プロジェクトが開いていない、選択中のクリップが MIDI クリップである、クリップの内容がコンテンツプールにない、波形がまだ解析されていない（ピークキャッシュが空：アセット欠落または未解析）、ピークが 0（無音ソース）または有限の正数でない、ゲインの数値が解釈できない、アンドゥの確定に失敗した、のいずれかです。</p>
+<p>タイムラインのクリップブロック右端（タイトルの右）に表示されるゲインラベルは、クリップの実際のゲイン <code>ClipContent::Audio.gain_db</code> を示します。書式は <code>-1.5dB</code> や <code>0dB</code> のようなものです。ミュートされたクリップは <code>Muted</code> を表示し、MIDI クリップは dB 値を表示しません。ブロックの幅が 110 px 未満の場合、タイトルを完全に表示するため、ラベルは自動的に隠れます。</p>
+<h3>クリップゲイン</h3>
+<p>クリップゲインはオーディオクリップにだけ意味があります。MIDI クリップにはこの
+パラメータがなく、MIDI クリップへのゲイン設定要求は明示的に拒否され、黙って
+0 dB として扱われることはありません。書き込みの入口は MCP ツール
+<code>yeban_edit_notes</code> です。提案の <code>ops</code> に
+<code>{&quot;kind&quot;: &quot;setClipGain&quot;, &quot;clipId&quot;: ..., &quot;gainDb&quot;: ...}</code> を 1 件置き、
+提案がマージされたときに初めてプロジェクトへ反映されます。</p>
+<p>値は dB で、有限であることだけが条件です。dB の下限・上限はありません（±12 dB の
+ようなクランプはしません）。再生時はクリップゲインとトラック音量を dB で足し、
+線形ゲインに換算します。タイムラインのラベルは実際のゲイン（例
+<code>-1.5dB</code>）を表示します。ミュート中のクリップは Muted、MIDI クリップは
+dB 値を表示しません。</p>
+<h2>クリップのミュート</h2>
+<p>クリップのミュートは<strong>1 つのクリップ</strong>だけに作用します。トラックのミュートとは別物です。トラックのミュートはトラック全体を鳴らなくし、クリップのミュートは選択したクリップだけを鳴らなくします。</p>
+<ul><li>クリップを選択して <code>Cmd+M</code>（Windows/Linux では <code>Ctrl+M</code>）で切り替えます。</li><li>ミュートされたクリップは<strong>沈んだ背景</strong>で描かれ、ヘッダー名の後ろに <code>（ミュート）</code> が付きます。元に戻すと両方とも消えます。</li><li>クリップのミュートはプロジェクトのフィールド（<code>ClipPlacement::muted</code>）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。</li></ul>
+<p>開発者向け注記：<code>clip-mutes</code> は<strong>読み取り専用の投影</strong>です（<code>host.rs:948-953</code>：書き込みは <code>host::apply_view</code> のみ、UI は書きません。<code>track-mutes</code> と同じ系列）。<code>SetClipPlacementMuted</code> の <code>old_muted</code> は現在のドキュメントから<strong>値ごとに</strong>読みます（<code>host.rs:43352-43370</code>）。モデルが拒否した場合は再試行しません。</p>
+<h3>行単位のシーン起動とスロット</h3>
+<p>Session マトリクスはトラックを列、シーンを行として並べます。右端の「シーン」列には
+1 行ごとにシーンボタンがあります。これを押すとシーン全体の起動要求になり、ホストは
+トランスポートバーの「起動クオンタイズ」設定から有効位置を計算します（オフ＝即時、
+それ以外は次の拍の細分、小節、2/4/8 小節線まで待機）。再生が停止中ならその位置で
+再生を開始し、再生中なら次の境界まで要求を待ちます。境界でシーン固有のテンポ上書き
+を適用し、上書きがなければプロジェクトのテンポを維持します。現在のシーンはボタンの
+強調と列見出しの表示で示されます。</p>
+<p>現行版の行起動が実行するのはテンポ上書きと現在シーンの表示だけで、その行の全スロット
+を自動で発動したり、他のシーンで再生中のクリップを停止したりはしません。セル内の
+クリップを聴くには、そのセルを個別に押して発動します。現在のシーンはセッションの
+読み取り値にすぎず、プロジェクトファイルにも元に戻す履歴にも書き込まれず、プロジェクトを開き直すと消えます。</p>
+<p>各セルは（シーン、トラック）のスロットです。スロットが埋まっているかは、プロジェクト内の <code>SceneV3</code> の <code>slots</code> 参照だけで決まります。キーはトラック ID、値は
+そのトラック上の既存の配置です。セルには配置が指すクリップ名を表示し、参照がなければ
+「空きスロット」と表示します。スロットは参照を保存するだけでコピーは作りません。位置、
+長さ、ミュート、テイクグループの唯一の情報源は配置のままです。プロジェクト検証では、
+トラックの存在、配置がそのトラックに属すること、クリッププールの項目の存在を要求します。
+現行の画面にスロットへドラッグして読み込む入口はありません。</p>
+<p>埋まったセルを押すと、そのセルだけのクリップ発動要求を送ります。空のセルは理由を
+マトリクス下の状態行に書くだけで、エンジンには何も送りません。要求が実際にエンジンへ
+届くには、エンジンが接続済みで、第 2 ブランチが装着済みで、試聴や別セルの発動が進行中
+でなく、クリップの長さが 0 でなく、投影が成功している必要があります。イベントリングが
+満杯の場合も状態行に明示し、成功したふりはしません。</p>
+<p>Session はミキサーのスナップショットを保存も呼び出しもしません。プロジェクトが保存
+するのはシーン名、テンポ上書き、色、スロット参照だけです。ミキサー状態は含まれません。</p>
 <h2>トラック間のドラッグとトラック変更</h2>
-<p>現在のバージョンでは、クリップのドラッグは同一トラック内の水平位置のみを変更します。クリップをあるトラックから別のトラックへ移す「トラック変更」はなお開発中です（作業項目 T-FIX-209）。したがって「別のトラックへドラッグ」を利用可能な機能として扱わないでください。別のトラックに素材を置くには、対象トラックへコピー／貼り付けして元を削除する確実な方法を、この機能が正式に提供されるまで使ってください。Yeban は未実装の操作を成功として見せかけません。</p>
+<p>クリップのドラッグは水平位置だけを変えるものではありません。クリップを縦方向に別のトラックへドラッグするとトラックが変わります。複数のクリップを選択している場合、グループ全体が一緒にトラックを変更します——同じ変位で移動し、グループ内の間隔を保ちます。メンバーのいずれかがトラック範囲をはみ出す場合、グループ全体はトラックを変更せず、目に見える受領証を表示します。1つだけトラックが変わり、他が残ることはありません。インターフェースがトラック行の形状を読み取れない場合、操作は純粋な水平移動に退化し、トラック変更は行われません。グループ全体を別のトラックへ移すには、まず移動させるクリップを同じ選択範囲に入れてから、そのうち1つを縦方向にドラッグします。</p>
+<p>グループが拒否されたときは、ステータスバーが理由を示します。メンバーがトラック範囲を
+はみ出す場合は「グループのドラッグを拒否：メンバーがトラック範囲をはみ出します（すべて
+元の位置に保持）」、タイムラインの先頭を越える場合は「グループのドラッグを拒否：
+メンバーがタイムラインの先頭を越えます（グループ内の間隔を保持）」と表示し、状態
+テキストは「グループは移動していません」を失敗色で出します（無反応ではありません）。
+トラック行の形状が読めない場合、行の変位は 0 に固定され（横方向のクランプのみ）、
+同じ受領証を出します。判定基準はメンバートラックの行インデックスをすべて読み取れることです。1つでも行インデックスが読み取れなければ、縦方向の変位はゼロになります。</p>
+<h2>プラグイン、SFZ、サンプルライブラリ</h2>
+<h3>VST3 と ARA：スキャン、読み込み、バインド</h3>
+<p>プラグインの入口はミキサーのデバイスラックです。ローカル操作行の「プラグイン」
+ボタン、または空のデバイスチェーンの「+ プラグインと ARA…」を使います。
+「プラグインと ARA」ダイアログは左が VST3、右が ARA です。</p>
+<ol><li><strong>スキャン</strong>: 「追加スキャンディレクトリ」に 1 つ以上のディレクトリ
+ を入れ（複数はセミコロン区切り）、「スキャン」を押します。アプリは
+ 標準の VST3 位置も読みます。壊れたモジュールはスキャン全体を中断せず、
+ 理由付きの赤い「失敗」行として一覧に残ります。</li><li><strong>読み込み</strong>: 「利用可能」行を選び、「現在のトラックに読み込む」を
+ 押します。読み込みは検証読み込みを行い、元のエラーは赤いエラー行に
+ 出ます。別の既定プラグインで置き換えることはありません。</li><li><strong>リアルタイムの制限</strong>: パネルは「登録のみ：リアルタイム再生では
+ このプラグインを実行しません。オフライン書き出しと全体プレビューでは
+ 読み込んだチェーンを実行します」と明示します。「読み込んだ」は
+ 「ライブ演奏がすでにこのプラグインを通っている」ではありません。</li><li><strong>ARA</strong>: 右側にプラグインのパス、入力 WAV、テンポ（BPM）、ループ
+ 回数、必要ならミュートを入れ、「バインド」を押します。セッションを選び
+ 「照会」で解析状態、リージョン、先頭/末尾、ノート数を確認できます。
+ 出力パスとブロックサイズを入れて「レンダー」で WAV にし、進捗と結果は
+ パネルに残ります。</li></ol>
+<p>この版では VST3 のスキャンと読み込み入口は GUI の「プラグインと ARA」パネル
+だけにあり、CLI に対応するスイッチはありません。ARA セッションは同時に最大
+64 件です。増やす前に 1 件を解除してください。</p>
+<p>一覧の上の状態行は、1 回のスキャンを数字でまとめます。「N クラスをスキャン：
+X 利用可能、Y 失敗、Z スキップ（コントローラー／互換クラス）、W 無効」。
+スキップと無効の部分は既定では省かれます。無効のプラグインが 1 つでも
+あれば、両方が一緒に出ます（スキップ数は 0 のこともあります）。存在しない追加
+スキャンディレクトリは 1 件ずつ名前で示されます。</p>
+<p><strong>無効化と再有効化</strong>：各「利用可能」行には「無効化」スイッチがあります。
+無効化すると項目は「無効」になり、利用可能として数えられず、読み込めません。
+無効行で「有効化」を押すと、すぐに新しいスキャンが始まり、再び集計に加わります。</p>
+<p><strong>再スキャン</strong>：「再スキャン」専用のボタンはありません。ディレクトリを
+変えたあとにもう一度「スキャン」を押すことが再スキャンです。前のスキャンが
+まだ終わっていないときの 2 回目は「スキャンはまだ終わっていません…」として
+拒否され、順番待ちにも黙って捨てにもなりません。</p>
+<p><strong>使えないプラグインの見え方</strong>：「失敗」または「無効」の行を読み込もうと
+すると拒否され、赤い行に「プラグイン利用不可、読み込みを拒否: …」と出ます。
+別のプラグインで代用されることはありません。プロジェクトを開いた時点では
+プラグイン欠落の通知は出ません。そのトラックで実際に読み込むときに初めて
+分かります。</p>
+<p>オフライン描画のプラグインホストにはもう三つの決まりがあります。エフェクトは「先頭だけ」
+ではありません。バイパスされていない、プラグイン紐付けのある外部エフェクトはすべてデバイス
+表の順に直列実行され、紐付けのないエフェクトは未実行の受領書に入り、**バイパス**したデバイス
+は受領書に入りません。バイパスは明示的な選択であり、ホスト失敗ではないからです。GUI の全
+チェーン受領書と MCP の旧受領書は**別名**です。GUI は
+<code>unhosted_external_devices_for_chain</code> を使うので、二台目のエフェクトが未実行と
+誤って報告されることはもうありません。一方 MCP の
+<code>unhosted_external_devices</code> は「二台目の紐付きデバイス、先頭が勝つ」という意味の
+ままです（MCP は VST3 の全チェーンをホストしません）。プラグインの状態にも行き先があり
+ます。読み込み時に取った状態スナップショットは紐付けと一緒にプロジェクトへ入り、描画前に
+復元されます。スナップショットの破損や復元の失敗は大きな失敗で、既定状態での無言の描画には
+しません。</p>
+<h3>プラグインパラメータの編集とパラメータ契約</h3>
+<p>プラグインのパラメータは「プラグインと ARA」パネルでは編集しません。パネルにはパラメータ用のコントロールはなく、スキャン・読み込み・バインドの入口だけがあります（前節参照）。プラグイン固有のパラメータを変更するには、プラグイン自身のエディタウィンドウを開きます。本バージョンで利用できる入口はコマンドラインの <code>--open-plugin-editor &lt;プラグインのパス&gt;</code> です（VST3 プラグインのネイティブエディタウィンドウを開きます。macOS 第 1 期）。</p>
+<p>プリセットの一覧表示・適用・別名保存・バイパスはここでは繰り返しません。正式な説明は第7章「ネイティブプリセットライブラリ」節（「ファイル → ネイティブプリセットライブラリ...」）にあり、本節はそこを参照するだけです。</p>
+<p>エフェクトパラメータの名前・単位・値域は <code>crates/yeban-mcp/src/effect_params.rs</code> に準拠します。同じ契約は MCP の <code>insertDevice</code> と、読み戻される <code>recognisedParams</code>／<code>unrecognisedParams</code> にも使われます。下の表はこの契約の要約です。値域はクランプ域であり、拒否域ではありません。範囲外の値を書き込んでもエラーにはならず、エンジンが端点にクランプします。</p>
+<table><caption>エフェクトパラメータ契約の要約（<code>effect_params.rs</code> に準拠）</caption><thead><tr><th>に準拠）</th></tr></thead><tbody><tr><td>パラメータ</td><td>単位</td><td>値域</td><td>既定値</td></tr><tr><td>パラメータ</td><td>単位</td><td>値域</td><td>既定値</td></tr><tr><td><strong>チャンネルストリップ</strong></td></tr><tr><td><code>input_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>output_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>filter_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>compressor_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>hpf_hz</code></td><td>Hz</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>strip_width</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>mono_below_hz</code></td><td>Hz</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>ms_mid_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>ms_mid_freq_hz</code></td><td>Hz</td><td><span class="math-inline">100.0</span>–<span class="math-inline">12000.0</span></td><td><span class="math-inline">2000.0</span></td></tr><tr><td><strong>EQ</strong></td></tr><tr><td><code>eq_low_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_low_freq</code></td><td>Hz</td><td><span class="math-inline">20.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">200.0</span></td></tr><tr><td><code>eq_mid_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_mid_freq</code></td><td>Hz</td><td><span class="math-inline">200.0</span>–<span class="math-inline">8000.0</span></td><td><span class="math-inline">1000.0</span></td></tr><tr><td><code>eq_mid_q</code></td><td>Q</td><td><span class="math-inline">0.3</span>–<span class="math-inline">6.0</span></td><td><span class="math-inline">0.9</span></td></tr><tr><td><code>eq_mid2_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_mid2_freq</code></td><td>Hz</td><td><span class="math-inline">200.0</span>–<span class="math-inline">8000.0</span></td><td><span class="math-inline">3000.0</span></td></tr><tr><td><code>eq_mid2_q</code></td><td>Q</td><td><span class="math-inline">0.3</span>–<span class="math-inline">6.0</span></td><td><span class="math-inline">0.9</span></td></tr><tr><td><code>eq_high_gain</code></td><td>dB</td><td><span class="math-inline">-18.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>eq_high_freq</code></td><td>Hz</td><td><span class="math-inline">1000.0</span>–<span class="math-inline">16000.0</span></td><td><span class="math-inline">4000.0</span></td></tr><tr><td><strong>ローパスフィルター</strong></td></tr><tr><td><code>cutoff_hz</code></td><td>Hz</td><td><span class="math-inline">20.0</span>–<span class="math-inline">20000.0</span></td><td><span class="math-inline">20000.0</span></td></tr><tr><td><code>resonance</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>drive</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>ダイナミクス（コンプレッサー）</strong></td></tr><tr><td><code>threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-120.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">-12.0</span></td></tr><tr><td><code>ratio</code></td><td>:1</td><td><span class="math-inline">1.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">4.0</span></td></tr><tr><td><code>knee_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">6.0</span></td></tr><tr><td><code>detector_s</code></td><td>s</td><td><span class="math-inline">0.0001</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.005</span></td></tr><tr><td><code>attack_s</code></td><td>s</td><td><span class="math-inline">0.0001</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.01</span></td></tr><tr><td><code>release_s</code></td><td>s</td><td><span class="math-inline">0.0001</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.1</span></td></tr><tr><td><code>makeup_db</code></td><td>dB</td><td><span class="math-inline">-24.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>ダイナミック EQ</strong></td></tr><tr><td><code>deq_freq</code></td><td>Hz</td><td><span class="math-inline">80.0</span>–<span class="math-inline">12000.0</span></td><td><span class="math-inline">300.0</span></td></tr><tr><td><code>deq_threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-24.0</span></td></tr><tr><td><code>deq_cut_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">18.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>deq_q</code></td><td>Q</td><td><span class="math-inline">0.3</span>–<span class="math-inline">8.0</span></td><td><span class="math-inline">0.9</span></td></tr><tr><td><code>deq_ratio</code></td><td>—</td><td><span class="math-inline">1.0</span>–<span class="math-inline">20.0</span></td><td><span class="math-inline">4.0</span></td></tr><tr><td><strong>リバーブ（Freeverb）</strong></td></tr><tr><td><code>reverb_size</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.45</span></td></tr><tr><td><code>reverb_kind</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">3.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>reverb_decay_s</code></td><td>s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">10.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>reverb_damp</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td><code>reverb_wet</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td><code>reverb_predelay</code></td><td>s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.1</span></td><td><span class="math-inline">0.012</span></td></tr><tr><td><strong>コンボリューションリバーブ</strong></td></tr><tr><td><code>conv_predelay_s</code></td><td>s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.1</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>conv_dry</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>conv_wet</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td><code>conv_ir_gain_db</code></td><td>dB</td><td><span class="math-inline">-60.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>conv_ir_decay_s</code></td><td>s</td><td><span class="math-inline">0.005</span>–<span class="math-inline">5.0</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td><code>conv_ir_seed</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">4294967295.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>conv_ir_stereo</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>ピンポンディレイ</strong></td></tr><tr><td><code>delay_time_s</code></td><td>s</td><td><span class="math-inline">0.001</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">0.3</span></td></tr><tr><td><code>delay_feedback</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.95</span></td><td><span class="math-inline">0.3</span></td></tr><tr><td><code>delay_mix</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>delay_damp</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>delay_ping_pong</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>delay_sync_enabled</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>delay_sync_num</code></td><td>—</td><td><span class="math-inline">1.0</span>–<span class="math-inline">16.0</span></td><td><span class="math-inline">3.0</span></td></tr><tr><td><code>delay_sync_den</code></td><td>—</td><td><span class="math-inline">1.0</span>–<span class="math-inline">16.0</span></td><td><span class="math-inline">8.0</span></td></tr><tr><td><code>delay_sync_dotted</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><strong>テープサチュレーション</strong></td></tr><tr><td><code>tape_drive</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_mix</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_trim_db</code></td><td>dB</td><td><span class="math-inline">-24.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_hf_hz</code></td><td>Hz</td><td><span class="math-inline">2000.0</span>–<span class="math-inline">20000.0</span></td><td><span class="math-inline">20000.0</span></td></tr><tr><td><code>tape_asym</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">0.5</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_wow_rate_hz</code></td><td>Hz</td><td><span class="math-inline">0.05</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">0.5</span></td></tr><tr><td><code>tape_wow_depth_ms</code></td><td>ms</td><td><span class="math-inline">0.0</span>–<span class="math-inline">8.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_flutter_rate_hz</code></td><td>Hz</td><td><span class="math-inline">2.0</span>–<span class="math-inline">15.0</span></td><td><span class="math-inline">6.0</span></td></tr><tr><td><code>tape_flutter_depth_ms</code></td><td>ms</td><td><span class="math-inline">0.0</span>–<span class="math-inline">2.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>tape_seed</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">16777215.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>リミッター（ルックアヘッド＋ピーク検出）</strong></td></tr><tr><td><code>limiter_threshold_db</code></td><td>dB</td><td><span class="math-inline">-30.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-1.0</span></td></tr><tr><td><code>limiter_ceiling_db</code></td><td>dB</td><td><span class="math-inline">-6.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-0.3</span></td></tr><tr><td><code>limiter_release_ms</code></td><td>ms</td><td><span class="math-inline">10.0</span>–<span class="math-inline">1000.0</span></td><td><span class="math-inline">80.0</span></td></tr><tr><td><code>limiter_lookahead</code></td><td>frames</td><td><span class="math-inline">1.0</span>–<span class="math-inline">192.0</span></td><td><span class="math-inline">48.0</span></td></tr><tr><td><code>limiter_true_peak</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><strong>ソフトクリッパー</strong></td></tr><tr><td><code>clipper_drive_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">24.0</span></td><td><span class="math-inline">6.0</span></td></tr><tr><td><code>clipper_ceiling_db</code></td><td>dB</td><td><span class="math-inline">-6.0</span>–<span class="math-inline">0.0</span></td><td><span class="math-inline">-1.0</span></td></tr><tr><td><code>clipper_knee_db</code></td><td>dB</td><td><span class="math-inline">0.0</span>–<span class="math-inline">6.0</span></td><td><span class="math-inline">3.0</span></td></tr><tr><td><code>clipper_mix</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>clipper_oversample</code></td><td>x</td><td><span class="math-inline">1.0</span>–<span class="math-inline">8.0</span></td><td><span class="math-inline">4.0</span></td></tr><tr><td><strong>サンプルディレイ</strong></td></tr><tr><td><code>sample_delay_samples</code></td><td>samples</td><td><span class="math-inline">0.0</span>–<span class="math-inline">48000.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>sample_delay_invert</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>トランジェントシェイピング</strong></td></tr><tr><td><code>transient_attack</code></td><td>—</td><td><span class="math-inline">-1.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>transient_sustain</code></td><td>—</td><td><span class="math-inline">-1.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>ビットクラッシャー</strong></td></tr><tr><td><code>crush_bits</code></td><td>bit</td><td><span class="math-inline">4.0</span>–<span class="math-inline">16.0</span></td><td><span class="math-inline">16.0</span></td></tr><tr><td><code>crush_down</code></td><td>x</td><td><span class="math-inline">1.0</span>–<span class="math-inline">64.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>crush_aa</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><strong>ノイズ源</strong></td></tr><tr><td><code>noise_level</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>noise_color</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">1.0</span></td></tr><tr><td><code>noise_crackle_density</code></td><td>/s</td><td><span class="math-inline">0.0</span>–<span class="math-inline">240.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>noise_crackle_level</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">1.0</span></td><td><span class="math-inline">0.0</span></td></tr><tr><td><code>noise_seed</code></td><td>—</td><td><span class="math-inline">0.0</span>–<span class="math-inline">16777215.0</span></td><td><span class="math-inline">0.0</span></td></tr></tbody></table>
+<p>パラメータ名の綴り間違いは、十分に近い場合、書き込み時に明示的に失敗します。認識済みの名前との編集距離が 2 以内（たとえば <code>eq_low_gian</code> と <code>eq_low_gain</code>）の場合、書き込みは最も近い候補とともに拒否されます。もっと離れた未知の名前（たとえば <code>reverb_mix</code>）は黙って有効になることはなく、読み戻される <code>unrecognisedParams</code> に入ります。</p>
+<h3>SFZ とサンプルライブラリの管理</h3>
+<p>「設定 <span class="math-inline">→</span> サウンドライブラリマネージャー...」で、インストール済みとダウンロード可能を分けて表示します:</p>
+<ul><li><strong>ダウンロードと検証</strong>: ダウンロード欄にはバージョン、サイズ、説明が
+ 出ます。パッケージはまずライブラリルート下の一時領域
+ <code>.incoming</code> に書き、成功後にだけ所定の場所へ移します。SHA-256 の
+ あるカタログ項目はインストール前に厳密に検証し、不一致ならインストールせず
+ 既存内容も変えません。上流ダイジェストのない内蔵項目は構造検証（zip 展開可、
+ パス脱出なし、サイズ上限）だけを行い、配置後に登録ファイル数と総バイト数を
+ 照合します。不一致ならパッケージ全体をロールバックし、状態行に「未検証」と
+ 明記します。インストール済み項目はワンクリックで現在のトラックへ使えます。</li><li><strong>ダウンロード制御</strong>: ダウンロードは一時停止、再開、キャンセルが
+ できます。一時停止は <code>.part</code> の断点を残し、再開はそのバイトから
+ HTTP Range で続け、キャンセルは断点を削除します。復旧できる転送失敗では
+ 「再開可能」行が残り、再試行は断点から続きます。断点を消すのはキャンセル
+ または明確に使えない失敗だけです。</li><li><strong>内蔵音源（ファクトリー・サンプルライブラリ）</strong>: 一覧は
+ <code>assets/samples/manifest.json</code> から作り、リモートカタログに依存
+ しません。各項目は GitHub アーカイブの直リンクを出します。リリース
+ パッケージに SHA-256 があれば厳密検証し、commit アーカイブは上流ダイジェスト
+ がないため構造検証と配置後のファイル数・総バイト照合だけを行います。
+ zip 以外（<code>.tar.xz</code> など）は「手動ダウンロード」と表示します。</li><li><strong>削除</strong>: 内蔵 id は削除できません。ユーザーライブラリは二段階確認の
+ 後、ライブラリルート下のディレクトリ全体を再帰的に削除し、サンプル
+ バイトも消えて元に戻せません。プロジェクト内で使用中のトラックがあれば、
+ 結果に各トラック名と「無音になる」警告を出し、ダウンロード一覧をその
+ パッケージに絞って再インストールできます。削除後はバックグラウンドで
+ 再スキャンします。</li><li><strong>SFZ Doctor</strong>: 非公式の音源は一覧で点検を促します。確認すると
+ SFZ Doctor が点検し、自動修復を試みます。拒否した点検は記録され、以後
+ 繰り返し促しません。</li></ul>
+<p>単体の SFZ にはもう二つの入口があります。「ファイル <span class="math-inline">→</span> SFZ 音色ライブラリを
+読み込む...」は SFZ を読み込み、リージョン数と 1 音の試奏を報告します。ミキサーの
+チャンネルストリップの SFZ パス欄は、パスを入れて SET で結合し、CLR で解除します。
+メニュー入口はモジュールパスを読みます（既定はプロジェクトディレクトリの
+<code>ui-instrument.sfz</code>、<code>YEBAN_UI_LOAD_SFZ_PATH</code> で上書き可能。
+プロジェクトの場所がない場合はドキュメントディレクトリの
+<code>Yeban/ui-instrument.sfz</code> に戻る）。任意のファイルを選ぶなら、ミキサーの
+パス欄と参照ボタンのほうが直接です。</p>
+<p>SFZ が参照するサンプルが欠けていると、読み込み入口は<strong>読み込みを拒否</strong>します。
+結果は「SFZ サンプル不足: N ファイル欠落（先頭 5 件を列挙）」と表示し、「サンプル
+ライブラリをダウンロード / sample= パスを修正 / 音源を変更」を次の手として示します。
+不完全な音源はトラックに載らず、プロジェクトも開けなくなりません。読み込み前の
+試奏は 440 Hz のメモリ内正弦波で、「この音が出るか」だけを答え、実際の音色は
+示しません。</p>
+<p><strong>既にマウント済みの音色でサンプルが欠けた場合</strong>：音色がトラックに割り当てられた後にサンプルが欠けても、プロジェクトは普通に開きます。エンジンは該当リージョンを「サンプルなし」センチネルで印し、そのリージョンだけを<strong>個別にミュート</strong>して <code>silentRegionCount</code> に数えます。他のリージョンは鳴り続けます（別サンプルで代替せず、最初のサンプルへ放送しません）。読み込み／バインド回執は欠けたサンプル名をそれぞれ、判別可能な四分類の理由とともに列挙します：<code>not_found</code>（ファイルなし）、<code>unsupported</code>（形式非対応——デコーダがコンテナを認識できない、または本ビルドでそのコーデックが有効でない）、<code>escape</code>（パスがサンプルライブラリのサンドボックスから脱出；<code>sample=</code> が instrument ルートを越える）、<code>other</code>（ファイルはあるが読み取り／解析失敗：途中切れ、不正フィールド、壊れたフレーム、I/O）。各項目にはリーダーの原文があり、一般的な「読み取り不能」一行には丸められません。</p>
+<h2>再生ヘッドとビューの追従</h2>
+<p>再生ヘッドの位置はエンジンの読み出しで決まります。エンジンは毎フレーム <code>transport.position_ticks</code>（オーディオクロック）を公開し、アレンジビューはその値で縦線を引くだけで、スクロールの仕方は別の層が決めます。層を分けることで、停止・一時停止・シーク・手動スクロールがエンジンの再生位置を変えることはなく、ビューを揃え直すだけになります。</p>
+<p>アレンジには 2 つの追従モードがあります。</p>
+<ul><li>クラシック Catch（既定）：可視領域の右端に再生ヘッドが届くまでビューは動かず、届いた時点で 1 ページ分ジャンプし、再生ヘッドは左端から再び進みます。ジャンプはページ送りであり、連続スクロールではありません。</li><li>Scroll in Play（再生ヘッド中央）：再生ヘッドを可視領域の中央に固定し、ビューは毎ステップ滑らかにスクロールします。プロジェクト先頭付近ではオフセットを 0 にクランプするため、再生ヘッドがタイムラインの左外へ出ることはありません。</li></ul>
+<p>どちらのモードも同じ「掛け／外し」の規則を共有します。停止・一時停止中はビューが勝手に動きません。手動でスクロールすると（オフセットがこのループの書いた値と一致しなくなった時点、許容差 0.5 ピクセル）、追従はただちに外れ、ビューを奪いません。次に再生を開始したときに追従が戻ります。シーク（再生ヘッドのドラッグやジャンプ）の後は、現在のモードでビューを揃え直します。</p>
+<p>オートメーションレーンのラベルも再生ヘッドに追従します。各レーンの「現在値」はエンジンの読み出しから毎ステップ再計算され、シーク後はプロジェクト先頭や古い値ではなく、エンジンの実際の読み出しに従います。</p>
+<p>スイッチの位置：本バージョンでは設定項目 <code>scroll_in_play</code>（<code>false</code> = クラシック Catch（既定）、<code>true</code> = Scroll in Play）でモードを選び、設定ファイルに保存します。現在のインターフェースにはクリックできるスイッチもショートカットもないため、本マニュアルは位置を捏造せず、UI の入口ができた時点でこの段落を更新します。</p>
+<h2>トラックの凍結：何がロックされ、何が動き続けるか</h2>
+<p>トラックの <code>frozen</code> フィールドは<strong>三状態</strong>です。キーが無い場合は
+未凍結、<code>true</code> は凍結を意味します。このキーを持たない古いプロジェクトは
+読み込み時に<em>未凍結</em>として扱われます（<code>TrackV3::is_frozen()</code>）。</p>
+<p>凍結すると、Yeban はトラックをオフラインでベイク済み音声にレンダリングします。
+再生はその後そのベイクを読みます。トラックは引き続き鳴りますが、内容は
+ロック済みとして扱われます。</p>
+<p>凍結中、モデルは<strong>内容の変更</strong>を拒否します。ノートの追加・削除・移動・
+ベロシティ変更、クリップの作成・移動・トリム・分割・結合・削除、トラックに
+触れるルーティング辺、トラック自体の削除が対象です。ミキサーの
+<strong>ミュートとソロ</strong>、および凍結・解除は引き続き許可されます。拒否時は
+ロック名と「先に解除せよ」という案内が出ます。</p>
+<p><strong>現在の画面の落とし穴：</strong> GUI にはまだ凍結・解除ボタンがありません。
+<code>frozen:true</code> を含むプロジェクトは普通に開きますが、画面から解除できません。
+GUI 入口が入るまでは、MCP ツール <code>yeban_unfreeze_track</code> で解除、
+<code>yeban_freeze_track</code> で凍結してください。どちらも以前の状態を自分で読み、
+食い違う呼び出しは明確なヒント付きで拒否します。</p>
+<p><strong>ベイク失敗：</strong> オフラインのベイクを作れない場合、ベイクは注入されません。
+トラックは無音にならずライブ音源へ戻り、レポートがトラック名と正確な理由を
+示します。ベイク欠落は可視状態であり、静かなデータ損失ではありません。</p>
+<h2>トラックのグループ化と折りたたみ</h2>
+<p>トラックのグループ化は**表示上の親子関係**（<code>TrackV3.folder_id</code>）だけを変え、音声的な意味はありません。ミュート・ソロ・音量・ルーティング・クリップには触れません。モデル層は <code>Op::SetTrackFolder</code> で親を設定または解除し、親は存在しかつ自分自身であってはなりません。親の欠落と循環は書き込み前にそれぞれ <code>TrackNotFound</code>、<code>FolderCycle</code> として拒否されます。GUI の入口は未実装です（T-FIX-2005609 の完了後に本節へ入口を追記します）。</p>
 <h2>ヘルプトピックの対応</h2>
-<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>トラック種別／トラックヘッダー</td><td><code>tracks-types-header</code></td></tr><tr><td>クリップの作成</td><td><code>clips-create</code></td></tr><tr><td>移動・サイズ変更・カット／コピー／貼り付け</td><td><code>clips-move-resize</code></td></tr><tr><td>伸縮・結合・複数選択編集</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>クリップパラメータ／ローンチマトリクス</td><td><code>clips-launch-matrix</code></td></tr><tr><td>トラック間のドラッグとトラック変更</td><td><code>clips-cross-track</code></td></tr></tbody></table>
-<p><strong>この章でできるようになること</strong> 3つのトラック種別を作成し、クリップを配置・切断し、ローンチマトリクスからクリップを発動させ、どのトラック間操作がまだ利用できないかを把握できます。</p>
-<p><strong>実践課題</strong> MIDI シンセトラックとオーディオトラックを1つずつ作成します。4小節の MIDI クリップを作り、2小節のループにコピーし、Cmd/Ctrl+T で再生ヘッド位置を切ります。Tab でセッションビューに入りセルを発動させます。最後に F6 でアレンジビューへ戻り、クリップが残っていることを確認します。</p>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>トラック種別／トラックヘッダー</td><td><code>tracks-types-header</code></td></tr><tr><td>クリップの作成</td><td><code>clips-create</code></td></tr><tr><td>移動・サイズ変更・カット／コピー／貼り付け</td><td><code>clips-move-resize</code></td></tr><tr><td>伸縮・結合・複数選択編集</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>クリップパラメータ／ローンチマトリクス</td><td><code>clips-launch-matrix</code></td></tr><tr><td>トラック間のドラッグとトラック変更</td><td><code>clips-cross-track</code></td></tr><tr><td>プラグインと ARA：スキャン、読み込み、バインド</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ とサンプルライブラリの管理</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
+<p><strong>この章でできるようになること</strong> 3つのトラック種別を作成し、クリップを配置・切断し、ローンチマトリクスからクリップを発動させ、トラック間のドラッグでトラックを変更できることを把握できます。</p>
+<p><strong>実践課題</strong> MIDI シンセトラックとオーディオトラックを1つずつ作成します。4小節の MIDI クリップを作り、Cmd/Ctrl+D でコピーし、左インスペクターの「領域」を開いて「ループ区間」カードの「前半」を押します（0–7680 ティック）。ループが有効になり範囲が表示されます。Cmd/Ctrl+T で再生ヘッド位置を切ります。Tab でセッションビューに入りセルを発動させます。最後に F6 でアレンジビューへ戻り、クリップが残っていることを確認します。</p>
 <nav class="manual-pager"><a href="ch02-projects.html">← プロジェクト</a><a href="ch04-piano-roll.html">ピアノロール →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="ja";var FILE="ch03-tracks-clips.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="ja";var FILE="ch03-tracks-clips.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

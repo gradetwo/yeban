@@ -14,7 +14,8 @@
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
-<option value="ja">日本語</option></select></label></nav>
+<option value="ja">日本語</option>
+<option value="fr">Français</option></select></label></nav>
 <h1>Visão geral do Mixer</h1>
 <blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>Book of Documents, “Canon of Shun” (《尚书·舜典》)</cite><p class="gloss">Tradução: “Que os oito sons se harmonizem, sem que um usurpe o lugar do outro.” A mixagem permite que as faixas coexistam sem se mascararem; o todo importa mais que qualquer som isolado.</p></blockquote>
 <p>Este capítulo acompanha um sinal de uma faixa até o master bus: o que um channel strip
@@ -23,27 +24,83 @@ observar a monitoração do master e o loudness. Os parâmetros individuais de e
 fora do escopo.</p>
 <h2>Channel strips e cadeias de inserts</h2>
 <h3>Abrir o console do Mixer</h3>
-<p>Pressione X, ou alterne para o console do Mixer no dock inferior (F8 também é uma tecla
-direta). Cada faixa tem um channel strip: seu fader de volume no topo, pan, mudo/solo e a
-entrada para a cadeia de dispositivos daquela faixa. Todas as faixas acabam somando no
-master bus.</p>
-<p>Mixagem <span class="math-inline">→</span> Redefinir master fader para 0dB zera o master fader em um passo — isso é um
+<p>Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa (borda dourada quando selecionada), a leitura de pan (<code>PAN C</code> / <code>PAN L50</code>, arraste na horizontal ou clique duas vezes para centralizar), o marcador de cor da faixa, o selo de automação (<code>READ</code> / <code>AUTO</code>, vazio quando a faixa não tem pista), mudo M, solo S, o medidor de nível (pico e RMS com leitura em dBFS tirada dos níveis ao vivo do motor), o fader (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa de leitura em dB, o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / <span class="math-inline">-2</span> / <span class="math-inline">-1</span> / 0 / <span class="math-inline">+1</span> / <span class="math-inline">+2</span>). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader não fica no topo: ele fica abaixo do medidor, e o caminho SFZ com a oitava fica abaixo dele. A aba 1 do console e a aba de mixagem do dock inferior mostram esses mesmos strips e leem o mesmo estado de projeto.</p>
+<p>O channel strip também tem um ganho de entrada (trim, <code>input_gain_db</code>) no início da cadeia: com o console maximizado, o campo numérico <code>IN:</code> na faixa é a entrada de leitura e escrita. É o primeiro estágio, antes da cadeia de inserção, multiplicando o sinal por <span class="math-inline">10<sup>dB/20</sup></span> antes dos inserts e do fader; a faixa é <span class="math-inline">-60…+24</span> dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / <code>NaN</code>) é rejeitado em voz alta sem alterar o projeto. A escrita usa <code>Op::SetParam</code> + <code>AutomationTarget::DeviceParam</code>: um único commit, desfazível. Trim e o fader (<span class="math-inline">-60…+6</span> dB) são domínios diferentes; <code>---</code> significa que esta faixa não tem estágio de trim, não 0 dB.</p>
+<p>Mixagem <span class="math-inline">→</span> Redefinir o fader master para 0 dB zera o master fader em um passo — isso é um
 atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra
 os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
 Mixer, então mudanças em qualquer um dos lugares concordam.</p>
+<p>O selo READ / AUTO de uma tira de canal informa se a automação está sendo lida:
+READ significa que a faixa tem uma lane de volume ou de pan e a leitura está ligada,
+então a posição do fader e a leitura em dB vêm do valor de automação na cabeça de
+reprodução; AUTO significa que existe lane mas a leitura está desligada, e a leitura
+continua sendo o valor estático do projeto; sem selo, a faixa ainda não tem lane. O
+selo apenas informa o estado e não altera nenhum parâmetro.</p>
+<p>Para que «ajustar enquanto ouve» realmente fique no projeto, veja primeiro o modo de
+gravação: ele vem em Off por padrão (sem gravar), e nesse estado uma mudança durante
+a reprodução é só uma edição estática — uma alteração comum, nunca uma curva ao longo
+do tempo. A camada de rótulo de cada lane tem um botão de modo de gravação (id de
+acessibilidade no formato <code>track-0-automation-volume-write-mode</code>): um clique
+alterna entre Off e Touch, e Touch grava apenas enquanto o parâmetro está sendo
+segurado, parando ao soltar. O modelo também conhece Write e Latch; esta versão não
+tem comportamento de gravação por trás deles, então lanes com esses valores vindas de
+projetos antigos aparecem como Touch e o próximo clique as devolve para Off.</p>
 <figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus" loading="lazy"><figcaption>O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus</figcaption></figure>
+<h3>Leitura e gestos de pan</h3>
+<p>A leitura de pan sempre mostra <code>PAN</code> mais um valor: <code>PAN C</code> centralizado, <code>PAN L50</code> 50 % à esquerda, <code>PAN R100</code> no máximo à direita. Tem resolução de 1 % e trunca em direção a zero: <span class="math-inline">-505</span> mostra <code>L50</code>. Um desvio abaixo de 1 % ainda mostra a direção, <code>L0</code> ou <code>R0</code>, sem zona morta.</p>
+<p>Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (<code>PAN C</code>); a leitura de pan do master aceita o mesmo arrasto e o mesmo clique duplo.</p>
 <h3>Cadeia de dispositivos: instrumentos primeiro, efeitos depois</h3>
 <p>Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem
 é a ordem do fluxo de sinal. A aba inferior Rack de dispositivos (F9) permite
-adicionar/remover dispositivos e alternar o bypass; o bypass é por dispositivo e não é o
-mesmo que excluir um dispositivo.</p>
+alternar o bypass e remover um dispositivo pelo card (botão excluir); o bypass é por dispositivo e não é o
+mesmo que excluir um dispositivo. Os botões EQ e reverberação da barra do dock inferior também inserem dispositivos (na faixa em foco); o card de um dispositivo não tem entrada de inserção.</p>
 <p>O menu Faixa pode inserir três dispositivos comuns diretamente na faixa atual: EQ
 paramétrico (modelagem de frequência), Reverb espacial (sensação de espaço) e Compressor
 dinâmico (domar a dinâmica, trazer um som para frente). Os parâmetros de dispositivo podem
 ser automatizados: expanda uma pista de automação na área de arranjo
 (Cmd/Ctrl+Shift+A) e as mudanças de parâmetro ao longo do tempo são registradas
 com o projeto e aplicadas na exportação (Capítulo 6).</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Source / instrument</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Insert 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Insert 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Volume / pan</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Master bus</span></div><figcaption>Ordem do sinal: instrumento <span class="math-inline">→</span> inserts (ordem da cadeia) <span class="math-inline">→</span> fader/pan <span class="math-inline">→</span> master bus</figcaption></figure>
+<p>Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique move apenas um dispositivo e conta como um passo desfazível, então um único desfazer restaura a ordem anterior. O movimento mira o dispositivo pela identidade, não pela linha que ele ocupa. Se o dispositivo já estiver no início ou no fim, o botão correspondente fica esmaecido e o clique devolve uma recusa (o dispositivo já está nesta extremidade e não pode se mover mais) sem alterar a cadeia. A cadeia do barramento principal usa os mesmos botões e se reordena do mesmo jeito.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Fonte/instrumento</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Fader</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Ganho entr. (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Insert 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Insert 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Medidor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Pan</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Master bus</span></div><figcaption>Ordem real do sinal: instrumento <span class="math-inline">→</span> fader (<code>volume_db</code>, antes dos inserts) <span class="math-inline">→</span> ganho de entrada (trim, início da cadeia) e inserts (em ordem) <span class="math-inline">→</span> medidor de nível (após inserts, antes do pan) <span class="math-inline">→</span> pan <span class="math-inline">→</span> barramento master</figcaption></figure>
+<p>O fader mostrado aqui é <code>volume_db</code> (volume da faixa), faixa de <span class="math-inline">-60</span> a <span class="math-inline">+6</span> dB; ele multiplica o sinal antes da cadeia de inserts, então movê-lo muda o nível que o compressor vê. <code>output_gain_db</code> é outra coisa: o ganho de saída da tira de canal como último estágio, faixa de <span class="math-inline">-60</span> a <span class="math-inline">+24</span> dB, sem leitura nem controle na interface, gravável apenas por automação ou MCP. Não trate os dois como o mesmo fader.</p>
+<h3>Cadeia de dispositivos do barramento principal</h3>
+<p>O Rack de dispositivos do console (F9) tem duas metades: a de cima segue a faixa
+selecionada, a de baixo é sempre o barramento principal, com o título «主总线 Master ·
+设备链» (texto projetado verbatim, em chinês em qualquer idioma da interface). É uma
+segunda cadeia, independente: acrescentar ou remover um dispositivo ali afeta apenas o
+barramento principal, nunca uma faixa.</p>
+<p>No barramento principal só dá para carregar dois efeitos internos: os botões «Carregar EQ»
+e «Carregar reverb» (um EQ de modelagem de quatro bandas e um Freeverb inserido). Todo
+dispositivo novo entra no fim da cadeia. Cada unidade pode ser bypassada, movida para
+cima ou para baixo e removida; esses botões endereçam o dispositivo pela identidade, não
+pelo índice da linha, então um gesto nunca cai na unidade vizinha. A célula de EQ é um
+controle <code>eq_low_gain</code> arrastável, cuja faixa vem do contrato do efeito; o
+programa não inventa uma segunda faixa.</p>
+<p>A ordem interna é fixa: EQ <span class="math-inline">→</span> reverb <span class="math-inline">→</span> convolução, a mesma cadeia de inserção
+usada pela exportação e pelo render offline. O custo precisa ser dito: enquanto o
+barramento principal carrega uma unidade armada, o barramento deixa de preservar as
+diferenças esquerda/direita (é reduzido a mono e copiado de volta para dois canais), de
+modo que material com pan rígido muda um pouco. Quando não precisar de processamento de
+barramento, bypasse ou remova as unidades em vez de deixá-las em zero.</p>
+<p>Quando o projeto não tem barramento principal, esta coluna não finge: o título e os
+botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没有主总线，无法给
+主总线装设备» — o projeto não tem barramento principal, então não dá para carregar
+dispositivos nele), e a remoção diz o mesmo sobre dispositivos do barramento principal.
+Não existe coluna vazia com botões desativados e sem explicação.</p>
+<h3>Bypass e «Ignorar tudo»</h3>
+<p>Cada efeito pode ser ignorado isoladamente. A projeção injeta o estado de bypass
+dispositivo a dispositivo e o cartão mostra isso direto: o cartão ignorado escurece
+por inteiro, seu interruptor fica na posição desligada e a dica passa a «Ativar
+dispositivo». A cadeia da faixa e a do barramento principal guardam bits próprios e
+nunca se afetam.</p>
+<p>«Ignorar tudo» fica no rack de dispositivos e abrange toda a cadeia da <strong>faixa
+exibida</strong> (a faixa selecionada ou, sem seleção, a faixa de reserva): um clique ignora
+todos os dispositivos ativos, e os já ignorados ficam fora do lote. Ele envia <strong>um
+único lote</strong> e deixa <strong>um único nó de desfazer</strong> — um só Cmd/Ctrl+Z restaura a
+cadeia inteira, não um dispositivo. Com a cadeia vazia ou já toda ignorada, o clique
+não dá certo em silêncio: a janela informa o motivo e o projeto não muda.</p>
+<p>O alcance importa: o barramento principal não entra nesse botão; seus dispositivos
+continuam sendo alternados um a um.</p>
 <h2>Sends, buses e a Sala de Controle</h2>
 <h3>Sends e buses auxiliares</h3>
 <p>Um send encaminha uma cópia do sinal de um caminho para outro caminho; uma faixa de bus
@@ -51,14 +108,51 @@ auxiliar (Faixa <span class="math-inline">→</span> Nova faixa de bus auxiliar)
 processamento em grupo. Os sends podem ser criados e removidos pela interface e seu ganho
 ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em
 vez de falhar silenciosamente.</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch07-sends"><div class="fig-placeholder-title">[Figura no PDF]</div><figcaption>A área de sends em um channel strip mostrando os buses de destino, o ganho e as entradas de criar/remover</figcaption><p class="fig-reason">Screenshot unavailable: SND A/B sends are placeholder controls and full aux-send strips are not yet wired in the live UI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<p>O bus auxiliar é <strong>de um único nível fixo</strong>: um send só pode ir de uma faixa MIDI ou de áudio para uma faixa de bus auxiliar (<code>bridge.rs:2804-2806</code>), e a saída de uma faixa de bus auxiliar só pode chegar ao bus master (<code>bridge.rs:2808-2810</code>; caso contrário, <code>ROUTE_BUS_OUTPUT_DEST_REASON</code>). Portanto <strong>não há send de bus para bus</strong>: para alimentar um bus auxiliar a partir de outro, passe por um efeito de inserção ou crie outra faixa. Esse texto de motivo é exatamente o que a interface mostra ao recusar.</p>
+<p>O ganho de send vai de <strong>STASH060 … +12 dB</strong> (<code>automation.rs:61-64</code>, <code>NOMINAL_GAIN_MIN_DB</code> / <code>NOMINAL_GAIN_MAX_DB</code>). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader.</p>
+<p>Não é preciso criar antes uma faixa de bus auxiliar para um send em um passo: basta clicar em «Novo send» — o host cria primeiro a faixa de retorno auxiliar e depois liga este send no mesmo lote de operações (um clique, um passo de desfazer, e não dois passos «criar a faixa e depois conectar»); se já existe um bus auxiliar, basta escolher o destino no seletor (<code>lower_dock.slint:76-77</code> <code>send-create-onestep</code>, <code>host.rs:9885-9900</code> chama <code>send_create_ops_for</code>).</p>
+<p>As conexões de send e de bus também podem ser editadas no grafo de roteamento: o grafo da área de sends do dock inferior (<code>routing_graph.slint</code>, callbacks ligados via <code>host::wire_routing_graph</code>) desenha as conexões de cada faixa para os buses auxiliares e o bus master; dá para inspecionar, desconectar e religar, e essas mudanças também passam pelo desfazer.</p>
+<figure class="manual-fig"><img src="figures/ch07-sends.png" alt="A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover" loading="lazy"><figcaption>A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover</figcaption></figure>
+<p>Não é preciso criar antes uma faixa de retorno auxiliar: quando o projeto não tem nenhuma faixa de retorno auxiliar, o botão passa a se chamar «Novo envio (retorno aux automático)» (<code>lower_dock.slint:1339</code>). Um clique cria primeiro a faixa de retorno auxiliar e depois o envio, no mesmo lote de operações (<code>bridge.rs:3342-3395</code>, <code>host.rs:9888</code>); desfazer também é um único passo.</p>
+<p>O dock inferior tem ainda uma aba «Grafo de roteamento» que mostra todo o roteamento como nós e arestas (<code>routing_graph.slint</code>): desconectar uma aresta, redirecioná-la para um novo destino (clicar no destino envia imediatamente) ou adicionar uma conexão nova para a faixa exibida (saída ou envio). Uma conexão inválida é rejeitada pelo modelo ao enviar, com o motivo na linha de status; arestas de sidechain não podem ser redirecionadas aqui.</p>
+<h3>Fonte de sidechain: acionar o compressor a partir de outra faixa</h3>
+<p>O cartão da faixa exibida no rack de dispositivos (D) tem uma linha “Fonte de sidechain” que mostra a fonte de chave atual (“nenhuma” significa sem conexão). Clique na linha para alternar a fonte de chave: nenhuma, depois as outras faixas uma a uma, e de volta a nenhuma. O bus master não pode ser fonte de chave nem destino; sem faixa selecionada, a linha fica indisponível. Cada clique é um passo que pode ser desfeito.</p>
+<p>A sidechain é uma entrada de chave, não uma conexão de áudio: o sinal de chave nunca entra na mixagem da faixa de destino. Ele apenas aciona o detector do compressor de destino — quando o sinal de chave está alto, o compressor comprime mais; o sinal de chave em si não é ouvido na faixa de destino.</p>
+<p>Para que a chave tenha efeito real, a faixa de destino precisa ter um compressor ativado. Sem compressor, ou com o compressor desativado, o lado de sidechain é apenas declarado, não avaliado, e a renderização não muda. Cada faixa de destino aceita no máximo um lado de sidechain (outro clique substitui o anterior). O ponto de captura da chave fica após a cadeia de inserção da faixa fonte e antes do pan. O fader depende do tipo de nó: numa faixa com fonte, o fader já é aplicado a montante sobre as amostras, então a captura é pós-fader — o fader da faixa fonte afeta o detector, o pan não; só os nós de bus mantêm o fader depois da captura (pré-fader), mas um bus não pode ser fonte de chave e a v1 não o avalia. Somente faixas podem ser fontes de chave: um bus não pode ser fonte de chave e, mesmo conectado por outro meio, a v1 não o avalia.</p>
+<p>Nota: projetos antigos que já têm um lado de sidechain e um compressor ativado vão realmente “bombear” quando a entrada de chave for conectada, então as exportações mudam; projetos sem lado de sidechain não são afetados.</p>
+<h3>Grafo de roteamento</h3>
+<p>A aba «Grafo de roteamento» no dock inferior (ou «Exibir <span class="math-inline">→</span> Grafo de roteamento») lista os nós e as conexões do projeto ativo. Cada conexão oferece «Desconectar» e «Alterar destino»; desconectar é imediato. Conexões sidechain não têm «Alterar destino»: clique em «Alterar destino», depois em um destino; a confirmação é imediata e só uma conexão fica em alteração por vez. A alteração é um único passo de desfazer: remove a conexão antiga e adiciona uma nova do mesmo tipo e mesmo ganho.</p>
+<p>Para criar uma conexão, selecione a faixa de origem e use «Definir como saída» ou «Adicionar send» no destino: faixas de áudio/MIDI podem sair para um bus ou o master, um retorno auxiliar só para o master; um send liga uma faixa de áudio/MIDI a um retorno auxiliar; um bus só sai para o master. Auto-laços, duplicatas de origem/destino/tipo e ciclos são recusados; sidechains não mudam de destino aqui. O motivo aparece na linha de status, nunca em silêncio.</p>
+<h3>Controles dos buses master e auxiliares</h3>
+<p>A tira do master bus no console do Mixer (X): arraste o master fader para cima e para baixo para o volume geral; clique duas vezes para voltar a 0 dB, o mesmo commit que Mixagem <span class="math-inline">→</span> Redefinir master fader para 0 dB. O botão de pan ao lado é arrastado de lado a lado; clique duas vezes para voltar ao centro. O medidor é somente leitura. Crie uma faixa de bus auxiliar em Faixa <span class="math-inline">→</span> + Nova faixa de bus auxiliar; quando ainda não existe nenhuma faixa de bus auxiliar, o botão “Novo send” da tira de sends vira “Novo envio (retorno aux automático)” e cria a faixa e conecta o send em um só passo.</p>
+<p>A tira de sends fica na aba inferior Rack de dispositivos (F9): uma linha por send, com o bus de destino (<span class="math-inline">→</span> nome de destino), um fader de ganho e um botão de remover (<span class="math-inline">×</span>); a área de criação tem um seletor de destino e o botão “Novo send”, e o painel informa o motivo quando as condições de criação não são atendidas.</p>
 <h3>Sala de Controle</h3>
 <p>Mixagem <span class="math-inline">→</span> Mostrar/Ocultar Sala de Controle (atalho F4) abre uma área separada de
-monitoração do master: nível do master bus e leituras de loudness, permitindo definir o
-volume geral sem tocar em nenhum fader de faixa. Ela é distinta do console inferior do
+monitoração do master: nível do master bus e leituras de loudness. Para definir o volume geral, use o fader master (dock-master-fader) do console inferior do Mixer: a Sala de Controle em si não tem nenhum fader contínuo, apenas um botão de redefinição. Ela é distinta do console inferior do
 Mixer: a primeira governa “o que você ouve no geral”; o segundo, “como cada faixa está
 equilibrada”.</p>
+<p>As três leituras trazem unidade: INTEGRATED e SHORT-TERM em LUFS, TRUE PEAK em dBTP; os números já incluem a unidade. Sem medição ou com dados obsoletos, a leitura mostra <code>--</code>. O medidor master retém uma sobrecarga em vermelho no topo: continua vermelho depois que o nível cai e só é limpo ao clicar no medidor master ou parar a reprodução; a limpeza também reinicia a integração e a retenção de pico real.</p>
 <figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness" loading="lazy"><figcaption>O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness</figcaption></figure>
+<h3>Medidores e indicação de clipping</h3>
+<p>Cada tira de canal e o master têm uma barra de nível cuja altura é <strong>o pico daquele quadro convertido em fração STASH0–STASH1</strong>: mesmo uma sobrecarga apenas deixa a barra travada em <span class="math-inline">1.0</span>, sem estourá-la. As cores vêm em três faixas (e não com os mesmos limiares):</p>
+<ul><li>Tiras de canal: sobrecarga neste quadro ou retida <span class="math-inline">→</span> vermelho de alerta; caso contrário, barra acima de <span class="math-inline">0.8</span> <span class="math-inline">→</span> âmbar de aviso; o resto <span class="math-inline">→</span> normal (<code>lower_dock.slint:2849/:2852</code>).</li><li>Barra master: sobrecarga <span class="math-inline">→</span> vermelho de alerta; caso contrário, acima de <span class="math-inline">0.85</span> <span class="math-inline">→</span> vermelho de alerta, acima de <span class="math-inline">0.70</span> <span class="math-inline">→</span> âmbar de aviso, o resto <span class="math-inline">→</span> normal (<code>control_room.slint:378</code>) — o master muda de cor antes das tiras, de propósito. (Âncora de arquitetura ARCH-METER-001, ver <code>docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code> seção 10.7.)</li></ul>
+<p>A <strong>detecção de clipping</strong> é «pico acima de <span class="math-inline">0</span> dBFS», avaliada por quadro; quando ocorre, o estado de sobrecarga daquele nó é <strong>retido</strong>: o nível pode cair abaixo de zero e a barra continua vermelha (<code>meters.rs:105-108</code> define, <code>:715-723</code> retém, <code>:747-752</code> limpa). Faixas e master <strong>retêm separadamente</strong>: um master vermelho não implica faixa vermelha nem o contrário.</p>
+<p><strong>Quando limpa</strong>: (1) ao clicar na barra de nível master (o <code>meter-over-clear</code> da interface); (2) <strong>ao parar o transporte</strong> — cada atualização verifica se há reprodução e limpa quando não há (<code>host.rs:11589-11593</code>). A limpeza também reinicia as retenções de integrado e de pico real da Sala de Controle, então a próxima reprodução volta a reter a partir daquele instante.</p>
+<h3>Mudo e solo do bus master</h3>
+<p>A tira de canal master também tem botões de mudo (<code>dock-master-mute</code>) e solo (<code>dock-master-solo</code>), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:</p>
+<ul><li><strong>Mudo do bus master</strong>: ao silenciar, o ganho master vai para <code>0.0</code> (<code>snapshot.rs:1296-1302</code>) — ele silencia apenas a monitoração ao vivo: silêncio nos monitores, mas os medidores continuam mostrando o sinal real; a exportação desvia automaticamente o mudo master (<code>export_wav.rs:1604</code> <code>unmute_master_for_export</code>), então o arquivo exportado não é afetado.</li><li><strong>Solo do bus master</strong>: o botão troca de estado, mas pela regra do Logic Pro o master fica <strong>fora da varredura STASH0 do projeto</strong> (<code>host.rs:4221-4226</code>: as chamadas devem usar <code>any_solo_excluding_master</code>). Por isso o solo master <strong>não</strong> silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».</li><li>Regra prática: mudo master = monitoração em zero (sem efeito na exportação); solo master = muda a luz, não quem soa.</li></ul>
+<h2>Biblioteca nativa de presets</h2>
+<p>«Arquivo <span class="math-inline">→</span> Biblioteca nativa de presets...» abre um painel de presets independente. O
+painel faz quatro coisas: listar presets (os de fábrica e a biblioteca do usuário lado a lado),
+aplicar um à faixa atual, salvar a faixa atual como preset e contornar (bypass) o preset da faixa
+atual. Antes de aplicar, ele tira um instantâneo da faixa atual; o bypass só afeta a faixa atual,
+desliga os dispositivos trazidos pelo preset e pode ser desfeito — não apaga nada.</p>
+<p>Seis presets de fábrica acompanham o aplicativo: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Se o pacote de instalação não
+trouxer a biblioteca de amostras, o painel oferece um download; quando o download terminar, reabra
+o painel e os seis presets de fábrica voltarão a ser audíveis e aplicáveis.</p>
+<p>Um preset salvo vai para a biblioteca de presets do usuário, não para o contêiner do projeto;
+abra outro projeto e a mesma biblioteca de usuário continuará lá. Esta versão não tem favoritos.</p>
+<p>O host projeta as linhas de <code>list_presets_json(&quot;all&quot;, None)</code>; a interface só desenha e não varre o disco nem interpreta nomes de arquivo. O «Aplicar» de cada linha envia o <code>id</code>; usa o mesmo <code>build_apply_ops</code> da ferramenta MCP <code>yeban_apply_preset</code> e confirma via <code>commit_ops</code>, portanto é <strong>desfazível</strong>. O sucesso diz «aplicado `&lt;X&gt;&#x27; a track-...»; se algo foi ignorado, acrescenta «sends ignorados: a, b» e «macros ignorados: N» (<code>host.rs:31816-31821</code>, <code>host.rs:32060-32065</code>). <strong>Ignorar não é falhar</strong> — a faixa não tinha send ou macro correspondente, e o resto foi aplicado. Se a biblioteca de samples faltar, a lista é trocada por um aviso estruturado de «biblioteca de samples ausente» com download em um clique; o painel abre mesmo assim, sem fingir linhas. O id de acessibilidade do painel é <code>preset-library-dialog</code>.</p>
 <h2>Divisão de trabalho com o manual de mixagem</h2>
 <p>Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um
 sinal flui e como os sends e os buses são conectados. Os parâmetros, faixas e usos típicos de
@@ -68,10 +162,10 @@ nomes reais de parâmetros no código. Os dois concordam na abordagem: este cap�
 <h2>Mapeamento de tópicos de ajuda</h2>
 <table><caption>Seções deste capítulo <span class="math-inline">→</span> âncoras de ajuda no aplicativo</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Abrir o Mixer / channel strip</td><td><code>mixer-channel-strip</code></td></tr><tr><td>Ordem da cadeia de inserts</td><td><code>mixer-insert-chain</code></td></tr><tr><td>Sends e buses auxiliares</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Sala de Controle</td><td><code>mixer-control-room</code></td></tr><tr><td>Divisão com o manual de mixagem</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
 <p><strong>O que você será capaz de fazer</strong> Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um bus auxiliar com um send e saber onde fica a monitoração do master.</p>
-<p><strong>Exercício prático</strong> Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0dB e confirme que os faders das faixas não se moveram.</p>
+<p><strong>Exercício prático</strong> Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0 dB e confirme que os faders das faixas não se moveram.</p>
 <nav class="manual-pager"><a href="ch06-automation-modulation.html">← Automação e modulação</a><a href="ch08-export-sharing.html">Exportação e compartilhamento →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
 </script><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var CURRENT="pt-BR";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="pt-BR";var FILE="ch07-mixer-overview.html";function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}function fromPath(){try{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}catch(e){return null;}}function pref(){var w=fromPath();if(w)return w;try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var q=norm(ls[i]);if(q)return q;}return "en";}var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>
