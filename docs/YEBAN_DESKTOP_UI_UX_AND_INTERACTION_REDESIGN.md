@@ -20,7 +20,7 @@
 > - `v1.0.0-rev2` (2026-10-04)：**事实核验与规范补强**。  
 >   1. **Slint Testing Backend 行为修正**：修正 `i-slint-backend-testing` 的描述——该后端默认**不渲染像素**，文本以固定字号测量，仅适用于组件属性断言与逻辑测试，不适用于视觉回归截图。视觉回归必须走 Tier 1 软件光栅化（`SoftwareRenderer` + Framebuffer 捕获）；  
 >   2. **Testing Backend 版本约束补强**：补充 `i-slint-backend-testing` 为 Slint 内部 crate、不遵循 semver、必须精确版本匹配的关键使用约束；  
->   3. **ASIO 策略说明更新**：反映 Steinberg 2025 年 10 月将 ASIO SDK 切换为 GPLv3 开源许可的事实，保持默认 WASAPI 策略不变但补充法务确认要求；  
+>   3. **ASIO 策略说明更新**：反映 Steinberg 2025 年 10 月将 ASIO SDK 切换为 GPLv3 开源许可的事实，保持默认 WASAPI 策略不变但补充法务确认要求（⚠ **现行口径注记，取代旧策略**：`asio` feature 永不定义，Steinberg ASIO SDK 头文件与专有代码不得进入仓库，见 `ADR-0007` 与 `AGENTS.md` §2 红线 6）；  
 >   4. **PDC 延迟预算修正**：内部 DSP 调度延迟修正为 1.0ms，端到端总时延修正为 5.5ms，新增低功耗场景降级建议；  
 >   5. **无障碍规范补强**：补充 WCAG 2.1 AA 对比度具体要求与屏幕阅读器测试用例；  
 >   6. **视觉回归基准修正**：初版 SSIM 基准 ≥ 0.98 不变，但补充 Testing Backend 不产像素、Golden 图必须由 Tier 1 软件光栅化产出的约束。  
@@ -87,7 +87,7 @@
 | SPLITTER BAR (4px) - 可自由拖拽调节上下工作区分割线 (Min: 220px, Max: 600px)                         |
 +----------------------------------------------------------------------------------------------------+
 | BOTTOM CONSOLE (动态伸缩，占比 35% - 45%) - [Tab 切换]                                               |
-| [Tab 1: 虚拟化钢琴卷帘 (MIDI Piano Roll)]  [Tab 2: 调音台总控 (Mixer)]  [Tab 3: 设备效果链 (Devices)]   |
+| [Tab 1: 钢琴卷帘]  [Tab 2: 混音控制台]  [Tab 3: 设备机架]  [Tab 4: 设备堆叠 (F3 / Alt+S)]              |
 +----------------------------------------------------------------------------------------------------+
 | STATUS & TOOLTIP BAR (24px) - 选区信息 / 实时和弦识别 / 快捷键提示 / 硬件声卡采样率与性能状态         |
 +----------------------------------------------------------------------------------------------------+
@@ -96,8 +96,8 @@
 ### 1.2 视口几何约束与响应式折叠规则
 
 `[UI-GRID-002]` **响应式断点与自适应折叠 (Responsive Breakpoints)**：
-1. **高分宽屏显示器 (≥ 1180 宽)**：全展开模式 ⚠ **2026-10-18 负责人裁决（B）：断点由 1920 改为 1180** —— 故 1440 与 1280 笔记本屏也是**展开**态（与下文"1366–1919 折叠"原文相反，原文保留作历史），Left Browser (固定 240px)、Main Timeline (弹性填充)、Right AI Co-pilot (固定 280px)、Bottom Console 完整就绪；
-2. **笔记本屏幕 (1366×768 ～ 1919×1079)**：Main Workspace 具备最高展示优先级。AI Co-pilot 自动折叠为右侧抽屉（快捷键 `Cmd/Ctrl + \` 呼出）；Left Browser 默认收起为 36px 图标导轨；
+1. **高分宽屏显示器 (≥ 1180 宽)**：全展开模式 ⚠ **2026-10-18 负责人裁决（B）：现行断点为 1180，已取代旧的 1366–1919 折叠口径** —— 故 1440 与 1280 笔记本屏均为**展开**态，Left Browser (固定 240px)、Main Timeline (弹性填充)、Right AI Co-pilot (固定 280px)、Bottom Console 完整就绪；
+2. **历史保留（已被上方 1180 断点取代）—— 原笔记本屏幕 (1366×768 ～ 1919×1079) 折叠描述**：旧设计稿曾约定 1366–1919 自动折叠（仅作历史保留，现行实现以 1180 断点为准）；现行 AI 抽屉展开/收起快捷键为 `Cmd/Ctrl + Alt + A`（`crates/yeban-app/src/cli.rs:6508`、`input.rs:1229`、`host.rs:38715`）；Left Browser 历史设计曾约定默认收起为 36px 图标导轨；
 3. **分栏拖拽与极值保护**：上下主工作区与底部控制台之间的 Splitter Bar 支持双击自动居中，拖拽范围硬限制在 Min 220px 至 Max 600px，防止极端拖拽导致任一视口退化不可见。
 
 ### 1.3 保留模式与局部脏矩形渲染机制
@@ -216,7 +216,7 @@ graph TD
 1. **微调与移动**：方向键 `←` / `→` 沿时间轴以网格步长平移选区音符；按住 `Alt + ←/→` 执行 1 tick 超精细微调；
 2. **音高与八度移调**：方向键 `↑` / `↓` 执行半音移调；按住 `Shift + ↑/↓` 瞬时执行整八度（±12 半音）移调；
 3. **时值延伸**：按住 `Shift + ←/→` 步进缩短或延长选中音符的时值（Duration）；
-4. **即时试听（未实现，设计目标）**：当前实现中裸 `Space` = 走带播放/暂停、`Enter` = 回到起点（`crates/yeban-app/src/input.rs:1719/1725`），并不触发选中音符的声学试听。
+4. **即时试听（未实现，设计目标）**：当前实现中裸 `Space` = 走带播放/暂停（暂停停在原地）、`Enter` = 回到起点（`crates/yeban-app/src/input.rs:1719`、`crates/yeban-app/src/input.rs:1724`），并不触发选中音符的声学试听。
 
 ---
 
@@ -231,7 +231,7 @@ graph TD
 
 ### 4.2 标尺与循环选区 (True Audio Loop Brace)
 - **时间标尺 (Timeline Ruler)**：上方标注音乐小节（`1.1`, `2.1`），下方标注绝对物理时间（`00:00.000`）；
-- **实时循环选区 (Loop Region)**：循环开关为单键 `C`（Logic Pro 口径，`crates/yeban-app/src/input.rs:1378`）；`Cmd/Ctrl + L` 不是循环键。循环点变动即刻通过无锁队列同步至音频引擎，底层以 64 点升余弦微窗消除爆音为设计目标。
+- **实时循环选区 (Loop Region)**：循环开关为单键 `C`（Logic Pro 口径，`crates/yeban-app/src/input.rs:1379, 1763`）；`Cmd/Ctrl + L` 不是循环键。循环点变动即刻通过无锁队列同步至音频引擎，底层以 64 点升余弦微窗消除爆音为设计目标。
 
 ### 4.3 章节卡片层 (Song Form & Section Track)
 - 常驻独立的 **Sections 泳道**（章节卡片拖拽搬迁为**未实现的设计目标**）。当前版本不支持通过拖拽章节卡片整段搬迁 Clip，也不据此同步全局速度/变拍号标记或自动裁切跨章节边界的 Clip。
@@ -240,7 +240,7 @@ graph TD
 
 ## 5. 底部机架、调音台与设备链 (Device Rack & Mixer)
 
-通过底部控制台 Tab 导轨（`Tab 1: 卷帘 | Tab 2: 调音台 | Tab 3: 设备链`）切换；快捷键 `Cmd/Ctrl + Alt + M` 或双击面板 Tab 标题可全屏最大化当前底部面板。
+通过底部控制台四页 Tab 导轨（`钢琴卷帘 | 混音控制台 | 设备机架 | 设备堆叠`，设备堆叠快捷键 `F3` 或 `Alt+S`）切换；快捷键 `Cmd/Ctrl + Alt + M` 或双击面板 Tab 标题可全屏最大化当前底部面板。
 
 ### 5.1 交互式 4 段参数均衡器 (Interactive 4-Band Parametric EQ)
 - **实时频谱分析仪 (RTA Spectrum)（未实现，设计目标）**：拟以 60 FPS 绘制 20Hz~20kHz FFT 频谱曲线并提供可选的 +4.5dB/oct 粉红噪声听觉平衡斜率补偿；当前 EQ 界面不提供 RTA 读数。
@@ -300,8 +300,9 @@ stateDiagram-v2
 
 | 快捷键 (Mac / Win) | 功能分类 | 动作描述 | 冲突规避说明 |
 | :--- | :--- | :--- | :--- |
-| **Space** | 走带 Transport | 播放 / 暂停切换（暂停时播放头返回起始点） | 文本输入时由输入法捕获 |
-| **Shift + Space** | 走带 Transport | 从当前光标停留处继续播放 | Pro Tools 惯例 |
+| **Space** | 走带 Transport | 播放 / 暂停切换（暂停时播放头停在原地；`Enter` 或停止回到开头） | 文本输入时由输入法捕获 |
+| **Shift + Space** | 走带 Transport | 与 `Space` 相同（播放 / 暂停切换，无独立的从光标续播行为） | 与裸 `Space` 同语义 |
+| **Enter** | 走带 Transport | 播放头回到开头（`GoToBeginning`，`input.rs:1724`） | 与 `Shift+Enter` 采纳 AI 建议解耦 |
 | **Tab** | 视图切换 | Session 触发矩阵 与 Arrangement 时间轴切换 | 仅在主工作区聚焦时响应 |
 | **F5 / F6** | 视图直达 | F5 直达 Session 视图，F6 直达 Arrangement 视图 | 全局无冲突备选快捷键 |
 | **Cmd / Ctrl + Z** | 历史管理 | 撤销（Undo），基于领域操作日志逆向回滚 | 全行业标准 |
@@ -310,7 +311,8 @@ stateDiagram-v2
 | **Cmd / Ctrl + D** | 片段 / 音符 | 选中内容智能原位复制（Duplicate） | Ableton 惯例 |
 | **Delete / Backspace** | 编辑操作 | 删除选中的音符、选区或剪辑选区 | 全行业标准 |
 | **B** | 工具切换 | 快速切换选择箭头工具与铅笔工具 | 文本输入时屏蔽单键热键 |
-| **Cmd / Ctrl + Shift + B** | 侧边栏 | 展开 / 收起左侧资源抽屉 | 与单键 B 解耦 |
+| **Cmd / Ctrl + Shift + B** | 浏览器 | 打开统一浏览器（音色、采样、预设、效果器） | 与单键 B 解耦 |
+| **I** | 检查器 | 展开 / 收起左栏检查器（`toggle-inspector`） | 文本输入时屏蔽单键热键 |
 | **Z** | 缩放聚焦 | 将选区或选中的 Clip 撑满当前视口 | 文本输入时屏蔽单键热键 |
 | **Shift + Z** | 缩放聚焦 | 恢复全曲总览缩放比例 | Logic Pro 惯例 |
 | **Cmd / Ctrl + Alt + M** | 布局控制 | 最大化 / 还原底部控制台 | 与单键 Z 解耦 |
@@ -432,9 +434,11 @@ crates/yeban-app/ui/
 # 无头握手自检（仓库没有该名称的集成测试目标；旧引用已删除）
 ./target/debug/yeban-app --headless
 
-# 启动带 UI 自动化测试端口的无头实例（默认 renderer-software，不使用 Skia）
-YEBAN_UI_TEST_PORT=9315 \
-./target/debug/yeban-app --headless
+# 启动带 UI 控制面环回 HTTP 的无窗口实例（需非默认 feature `ui-mcp-http`，动态绑定 127.0.0.1:0）
+# 端口由系统动态分配并在启动输出中回显，鉴权 Bearer 令牌以 0600 权限落盘至 $HOME/.yeban/session.token；
+# 若需开放事件注入，还须同时传入 `--ui-test-mode` 并设置 `YEBAN_ALLOW_UI_INJECT=1`
+cargo build -p yeban-app --features ui-mcp-http
+./target/debug/yeban-app --enable-ui-mcp-http --headless-idle --idle-seconds 30
 ```
 
 - **Slint 官方特性实测验证与自研兜底**：遵循 `ARCHITECTURE §0.4` 与 `BENCHMARK §0`，若 Slint 内部 `slint/mcp` 或特定 headless 变种存在环境局限，系统以自研的 `crates/yeban-ui-test-port` 与 `crates/yeban-ui-mcp` 提供标准化兜底实现（基于 Framebuffer 内存捕获与标准 JSON-RPC 通信），保障无物理窗口与无 X11/Wayland 依赖下 100% 可用。
@@ -460,13 +464,17 @@ YEBAN_UI_TEST_PORT=9315 \
 
 ### 12.4 交互事件模拟注入 (Simulated User Event Injection)
 
-`[UI-TEST-002]` **模拟事件注入 (Interactive Event Injection)**：在 `Interactive` 权限下，AI Agent 可借助 UI 测试端口发起精准的模拟用户交互：
+`[UI-TEST-002]` **模拟事件注入 (Interactive Event Injection)**：在 `Interactive` 权限下，AI Agent 可借助 `LivePort`（`crates/yeban-ui-test-port/src/render.rs:250-290`）发起精准的模拟用户交互：
 1. **鼠标指针事件**：
-   - `dispatch_pointer_down(element_id, x_offset, y_offset, button)`：在目标语义元素内指定偏移处触发鼠标按下；
-   - `dispatch_pointer_move(x, y)`：模拟鼠标拖拽，精确验证滑动选择、音符框选与旋钮旋转手势；
-   - `dispatch_pointer_up(button)`：模拟松手释放，触发状态提交。
-2. **键盘按键事件**：
-   - `dispatch_key_press(key_code)`：分发 `Tab`（视图切换）、`Shift+Enter`（采纳 AI 提案）、`Esc`（放弃草稿）等全局与局部热键。
+   - `pointer_down(position, button)`：在目标逻辑坐标处触发鼠标按下；
+   - `pointer_move(position)`：模拟鼠标移动与拖拽，验证滑动选择、音符框选与旋钮旋转手势；
+   - `pointer_up(position, button)`：模拟松手释放，触发状态提交；
+   - `pointer_cancel()`：取消当前指针手势。
+2. **键盘与文本事件**：
+   - `key_press(key)` / `key_release(key)`：分发按键按下与释放（如 `Tab`、`Shift+Enter`、`Esc` 等热键）；
+   - `type_char(ch)`：注入单个字符文本输入。
+3. **底层事件分发**：
+   - `dispatch(event)`：直接向 Slint 窗口分发原始 `WindowEvent`。
 
 ### 12.5 无头高保真截屏与视觉回归测试 (Visual Regression Testing)
 
