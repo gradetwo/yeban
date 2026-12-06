@@ -29,7 +29,7 @@ Architecture Decision Record。当 Normative 规范之间冲突、或规范对�
 | [ADR-0011](./ADR-0011-render-depends-on-engine-for-the-sound-source.md) | 让 `yeban-render` 依赖 `yeban-engine`（`default-features = false`），把引擎音源接进 MCP 导出 | **Accepted**（负责人 2026-10-21 逐字裁决「统一」）|
 | [ADR-0012](./ADR-0012-pitch-bend-curve-contract.md) | 弯音曲线（`MidiNote::pitch_bend_curve`）的坐标、形状与校验（音符局部 tick、`cents` ±1200、严格升序、首点必须为 0、线性插值＋末值保持） | Proposed（待人类裁决）|
 | [ADR-0013](./ADR-0013-midi-track-name-fallback-order.md) | 标准 MIDI 文件（SMF）多轨导入音轨名回退机制与损失读数 | **Approved** (经 2026-10-25 常设授权裁决并完全落地 D1/D2/D3) |
-| [ADR-0014](./ADR-0014-midi-pitch-bend-attribution-and-export.md) | MIDI 导入与导出弯音归属与线格式转换 | Proposed (依 Logic Pro 与 MIDI 1.0 通行规范裁决) |
+| [ADR-0014](./ADR-0014-midi-pitch-bend-attribution-and-export.md) | MIDI 导入与导出弯音归属与线格式转换 | **Approved** (经 2026-10-25 常设授权裁决并完全落地 D1/D2/D3) |
 | [ADR-0015](./ADR-0015-midi-cc-to-automation-mapping.md) | MIDI CC 到轨道自动化泳道映射（D4 起全部控制器进泳道） | Proposed (依 Logic Pro 与 MIDI 1.0 通行规范裁决) |
 | [ADR-0016](./ADR-0016-propose-section-theory-generation.md) | `yeban_propose_section` 理论和声骨架生成支持（`materialSource: 'theory'`） | **Accepted（集成者依 2026-10-25 人类常设授权裁定）** |
 | [ADR-0017](./ADR-0017-propose-section-melody-and-drums.md) | `yeban_propose_section` 旋律与鼓组理论生成扩展（`includeMelody` 与 `includeDrums`） | **Accepted（集成者依 2026-10-25 人类常设授权裁定）** |
