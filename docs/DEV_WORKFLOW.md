@@ -255,7 +255,7 @@ yeban/
 ④ **`git push origin --tags`**（否则归档标签只在本地，而它正是"删掉分支后历史仍在"的唯一凭据）。
 实测两处漏洞：`line/engine-mix` **已合并却从未打归档标签**（我正在清理工作树时才发现，已补 `8b36e30`）；
 `line-archive/phase-status` 与 `line-archive/schema-ratchet` **打了但从未推送**（远程没有）。
-⇒ 现在归档标签 **40 个**（远程与本地一致），本地 `line/*` 分支只剩**活跃线**。
+⇒ 现在归档标签本地 **54 个**（2026-12-06 现测，`git tag -l 'line-archive/*' | wc -l`；远程并无归档标签，`git ls-remote --tags origin` 只见 `nightly` 与 `verify-c6729977`——「远程与本地一致」不成立，第 ④ 件仍待补推），本地 `line/*` 分支只剩**活跃线**。
 **核对口径**（三方一致才算干净）：`git worktree list | grep -c 'line/'` == `git branch --list 'line/*' | wc -l`
 == 远程 `line/*` 的条数。
 

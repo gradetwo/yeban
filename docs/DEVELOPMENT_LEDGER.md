@@ -125,6 +125,7 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | 官网 visual A8（CI 上真实抓到） | 无需注入：404 页接上 i18n 后原生的 "404" 字样被替换掉 | 红：`404 页 h1 不含 404: Page not found` | 修复后绿 |
 | 官网的浏览器视觉核验 | 无需注入：CI run 37217947487 直接跑绿 | 8 组断言通过，4 张全页截图作为 artifact 留存，并已下载人工过目（深色中文首页 / 浅色英文首页 / 移动端 390px / 404 页）。截图证据：`gh run download 37217947487 -n site-screenshots` | 绿 |
 | 依赖许可清单 `--check` | Slint 引入后清单未重生成 | CI 真实变红一次；重生成后 579 包绿；62 包时本机绿；合并 ui-shell 后本机 `--check` 再次通过（635 行清单） | 绿 |
+| Linux 上 Slint 的系统库前置 | 无需注入：CI 上真实抓到 | apt 步骤加上后 `rust (yeban-app)` 转绿（run 37218433961 / 37218791723） | 绿 |
 
 **注意第一次 G02 的证伪过程**：第一次注入把 `slint.workspace = true` 追加到了文件**末尾**，
 落进了 `[lints]` 表而不是 `[dependencies]`，守卫正确地没有报红——错的是注入，不是守卫。
@@ -139,7 +140,6 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | `site-deploy.yml` 的真实部署路径 | 需要 Cloudflare 凭据，当前只验证了"缺凭据 → 优雅跳过"这条分支 |
 | **硬件往返时延（BASELINE-005 ≤ 5.5ms @64 采样）** | **CI 上永远无法验证**：GitHub runner 没有声卡。规范要求"硬件回环"实测（macOS `kAudioDevicePropertyLatency` / `kAudioStreamPropertyLatency`；Windows `IAudioClient::GetStreamLatency`；Linux PipeWire/JACK 回环）。这需要**有音频设备的机器 + 回环**（物理环回线，或 BlackHole/Loopback 这类虚拟设备）。这条无法靠"绕行"消除，只能由人或有声卡的机器完成 —— 已列入待人类清单，而不是记成 pending 了事。 |
 | **`yeban-ui-test-port` 仍未落地** | 该线已迭代 5 轮（clippy/夹具/控件树/SSIM 各修一轮），最新一轮只剩一个 `clippy::useless_conversion`（`render.rs:794`）。**Tier-1 截图的"非零尺寸 + 非全黑"与 SSIM≥0.98 尚未在任何一轮里同时成立** —— 即"DAW 界面从未被渲染器看过"这一条**仍然成立**。 |
-| Linux 上 Slint 的系统库前置 | **已被真实判决覆盖**：apt 步骤加上后 `rust (yeban-app)` 转绿（run 37218433961 / 37218791723） |
 | cargo-fuzz（MUST-GATE-011） | `crates/yeban-sfz/fuzz/` 目标已就位，但**从未执行**（本机禁止重活，CI 手动档尚未加 fuzz job）。sfz 工作线给了手动档命令，接线属集成者待办 |
 | "RT 路径零分配"的机械证明 | 目前只有结构保证 + 容量不变量（`yeban-sfz` 的 voice_pool）与纪律，**没有**分配器计数的机械证明（MUST-GATE-001/012 仍未接线） |
 | **DAW 界面从未被人眼或渲染器看过** | Slint 只是**编译通过**。没有截图、没有 SSIM、没有控件树断言 —— 那属于 `yeban-ui-test-port`（`UI-TEST-001/003`、`MUST-GATE-015`），尚未开始。布局比例、CJK 字体回退、无障碍树内容目前都只是"编译层面成立"。**这是本项目当前最大的未验证面。** |
