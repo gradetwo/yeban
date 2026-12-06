@@ -8491,6 +8491,26 @@ impl App {
         }
     }
 
+    /// `:help` —— 命令清单：按组列出 `execute_command` 的实际动词与一句用法。
+    /// 清单以 `execute_command` 的 match 臂为准（新增动词时同步更新此处），
+    /// 输出走既有 log 通道（与 `:a11y` / `:info` 同一口径，不另开视图）。
+    fn log_command_help(&mut self) {
+        const HELP_LINES: &[&str] = &[
+            "命令清单（:help）——动词按组列出，`!` 为强制版：",
+            "信息：:help 显示本清单；:log | :messages 打开日志；:a11y | :semantics 语义清单；:info | :clock 工程信息；:device [on|off|status] 设备状态",
+            "工程：:new [模板] 新建工程；:new! 强制新建；:template [模板] 打开模板/列出模板库；:template! 强制；:open <path> 打开工程；:open! 强制打开；:demo 打开演示工程；:demo! 强制；:sessions [查询] 列出最近会话；:sessions! 强制；:save-as-template <路径> 另存为模板；:save-as-template! 覆盖同名模板",
+            "保存退出：:w [路径] 保存；:wq 保存并退出；:w! 强制保存；:q 退出；:q! 强制退出",
+            "播放走带：:play 播放；:stop 停止；:rewind 回到开头；:loop 循环；:record 录音开关；:seek <小节> 定位；:tempo <BPM> 设速度；:metronome 节拍器；:count-in 预备拍",
+            "编辑：:clipedit | :ce 片段编辑；:quantize 量化；:humanize 人性化；:phase-align 相位对齐；:otcp OTCP；:clip 新建片段；:track [midi|audio|aux|delete] 新建/删除轨；:move <位置> 移动选中轨；:height <px>|auto 轨高；:height% <百分比> 全局高度",
+            "视图音色：:view session|arrangement 切换视图；:notes 音符视图；:pool 片段池；:browse 浏览器；:browser [过滤词] 浏览器；:instrument 乐器；:sfz SFZ；:effect 效果；:scene 场景；:sound 音源；:sounds 音源库；:auto 自动化；:measure | :loudness 测量（不写盘）",
+            "混音预制：:mix reset volume|pan 混音复位；:macro <号> <值> 写宏；:preset list|apply|save|bypass 预制管理；:rack [list]|add|remove|bypass 机架",
+            "导入导出诊断：:export wav|midi <path> 导出；:import audio|midi <path> 导入；:stems <目录> 导出分轨；:diag | :diagnostics [目录] 诊断包；:drum <风格> 生成鼓机；:reload | :reload-engine 重载引擎",
+        ];
+        for line in HELP_LINES {
+            self.log_line((*line).to_owned());
+        }
+    }
+
     /// 执行一行 `:` 命令。
     pub fn execute_command(&mut self, line: &str) {
         let line = line.trim();
@@ -8508,6 +8528,9 @@ impl App {
                     self.log_line("用法：:log（打开最近 50 条日志，PgUp/PgDn 翻页）".to_owned());
                 }
             }
+            // T-FIX-2006945：`:help` 曾是死引用（app.rs:1987 提示"命令键见 :help"，
+            // 但 execute_command 没有 help 动词，输入只落未知命令路径）。
+            "help" => self.log_command_help(),
             "rack" => self.execute_rack_command(rest),
             // 工程生命周期：`:new` 空白、`:new <template>` 从模板新建；
             // `!` 才允许替换有未保存修改的当前会话（与 :open! 同一口径）。
@@ -9390,6 +9413,97 @@ mod tests {
         assert!(app.log.last().is_some_and(|line| line.contains("无变化")));
         app.undo(1);
         assert_eq!(app.project.bpm.to_bits(), MIN_BPM.to_bits());
+    }
+
+    // T-FIX-2006945：`:help` 曾是死引用（提示指向它，但 execute_command 没有
+    // help 动词，输入只落未知命令路径）。清单必须以 execute_command 的实际
+    // match 臂为准：此处断言全部 71 个动词拼写（含别名）都在日志里。
+    #[test]
+    fn help_lists_every_command_verb_and_never_hits_unknown_command() {
+        let mut app = App::with_demo().expect("demo app");
+        let before = app.log.len();
+        app.execute_command("help");
+        assert!(app.log.len() > before, ":help 应输出命令清单");
+        let listed = app.log[before.min(app.log.len())..].join("\n");
+        for verb in [
+            "help",
+            "log",
+            "messages",
+            "rack",
+            "new",
+            "new!",
+            "template",
+            "template!",
+            "save-as-template",
+            "save-as-template!",
+            "q",
+            "q!",
+            "w",
+            "wq",
+            "w!",
+            "reload",
+            "reload-engine",
+            "record",
+            "play",
+            "loop",
+            "clipedit",
+            "ce",
+            "quantize",
+            "humanize",
+            "phase-align",
+            "otcp",
+            "metronome",
+            "count-in",
+            "seek",
+            "tempo",
+            "stop",
+            "rewind",
+            "notes",
+            "pool",
+            "browse",
+            "browser",
+            "instrument",
+            "sfz",
+            "effect",
+            "scene",
+            "sounds",
+            "sound",
+            "view",
+            "move",
+            "height",
+            "height%",
+            "auto",
+            "measure",
+            "loudness",
+            "export",
+            "import",
+            "stems",
+            "diag",
+            "diagnostics",
+            "drum",
+            "a11y",
+            "semantics",
+            "info",
+            "clock",
+            "device",
+            "mix",
+            "macro",
+            "preset",
+            "track",
+            "clip",
+            "open",
+            "open!",
+            "demo",
+            "demo!",
+            "sessions",
+            "sessions!",
+        ] {
+            assert!(
+                listed.contains(&format!(":{verb}")),
+                "help 清单缺动词 :{verb}"
+            );
+        }
+        assert!(!listed.contains("未知命令"), ":help 不应落入未知命令路径");
     }
 
     #[test]
