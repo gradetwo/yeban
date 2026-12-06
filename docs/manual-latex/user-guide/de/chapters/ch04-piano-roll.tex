@@ -20,6 +20,7 @@ Grenzen beim Ziehen von Noten.
 \section{Ansicht öffnen und navigieren}
 
 \subsection{Die Rolle öffnen}
+\label{sec:ch04-open}
 
 P schaltet nur den Tab um, wenn die untere Konsole bereits offen ist: ist sie geschlossen, öffnet P sie nicht; F7 öffnet die untere Konsole und wechselt dann zur Piano-Rolle.Wählen Sie einen Clip auf einer MIDI-Synth-Spur,
 und die Rolle zeigt die Noten dieses Clips.
@@ -35,6 +36,7 @@ liegt die Velocity-Bahn, in der die Velocity jeder Note als senkrechter Balken e
 \screenshot{ch04-roll-overview}{Die vollständige Piano-Rolle mit beschriftetem Taktlineal, Tonhöhenbahnen mit Tastenbezeichnungen und Velocity-Bahn}
 
 \subsection{Zoomen und Scrollen}
+\label{sec:ch04-zoom}
 
 \paragraph{Im Arrangement} Am rechten Ende der Linealleiste sitzen fünf Schaltflächen: horizontal
 verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie „Einpassen``. Horizontal ändert
@@ -95,6 +97,7 @@ mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Blei
 \end{itemize}
 
 \subsection{Auswählen und ziehen}
+\label{sec:ch04-note-drag}
 
 Ein Klick auf eine Note wählt sie aus. Ein Ziehen wirkt nur auf die Note unter dem Zeiger: Sind mehrere Noten ausgewählt, verschiebt das Ziehen einer von ihnen mit dem Auswahlwerkzeug (1) nur diese eine, die übrigen bleiben stehen; mit dem Bleistiftwerkzeug (2) ändert sich nur ihre Länge. Für die ganze Auswahl nimmt man die Tastatur: \texttt{←}/\texttt{→} verschieben die Auswahl um ein Raster, \texttt{Alt+←}/\texttt{Alt+→} um einen Tick, \texttt{↑}/\texttt{↓} um einen Halbton und \texttt{Shift+↑}/\texttt{Shift+↓} um eine Oktave. Die Auswahl bewegt sich um einen gemeinsamen Versatz und wird an den Rändern als ganze Gruppe begrenzt, damit ihre relative Form erhalten bleibt; \texttt{Shift+←}/\texttt{Shift+→} verkürzen bzw. verlängern jede ausgewählte Note um ein Raster, jede auf ihre Mindestlänge begrenzt. Ein Tastendruck = ein Commit und ein Rückgängig-Schritt.
 
@@ -156,6 +159,7 @@ ausgeschaltetem Einrasten darauf gezogen.
 \section{Velocity, Quantisieren und Tonleiter-Werkzeuge}
 
 \subsection{Velocity}
+\label{sec:ch04-velocity}
 
 In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höhe ihre
 Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das Ziehen einer Velocity-Bar die Velocity aller ausgewählten Noten auf einmal (ein Schritt Rückgängig); die Rolle zeigt die Balkenhöhen in Echtzeit als Vorschau. Doppelklick auf eine Bar stellt die Standard-Velocity 100 wieder her; neu gezeichnete Noten beginnen ebenfalls bei 100. Ein numerisches Velocity-Feld erlaubt die Eingabe eines genauen Werts. In der Velocity-Bahn bestimmt die Zeigerposition direkt die absolute Velocity, 0--127: Ziehen über die Bahn hinaus wird an den Endpunkten geklemmt (oben 127, unten 0); während des Ziehens zeigt die Rolle nur eine Vorschau der Balkenhöhe --- erst beim Loslassen wird das Projekt geschrieben. Das numerische Velocity-Feld und der barrierefreie (a11y) Zugang akzeptieren ebenfalls exakte Werte von 0--127.
@@ -185,7 +189,7 @@ angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizit
 
 \subsection{Trommelgenerierung: Schnellstart und Fehlerbehebung}
 
-„Bearbeiten $\to$ Trommel generieren (Drums)...\" öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
+„Bearbeiten $\to$ Trommel generieren (Drums)...“ öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
 
 Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0--100), Intensität (0--100), Swing (500--700‰), Takte (1--16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.
 
@@ -211,6 +215,27 @@ Das generierte Drum-Pattern lässt sich über \texttt{Datei $\to$ Drum-Step-Rast
 
 
 Bearbeiten $\to$ Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
+
+\section{Überblick: häufige Aktionen}
+
+Die vier Aktionen, die beim täglichen Schreiben am häufigsten gebraucht werden, sind
+hier gesammelt; die Details stehen in den genannten Abschnitten.
+
+\begin{itemize}
+  \item \textbf{Zoomen und Scrollen.} Das Mausrad scrollt vertikal; Shift+Mausrad
+  scrollt horizontal, Alt+Mausrad zoomt horizontal. Zusätzlich zoomt
+  Cmd/Strg+Pfeil oben/unten die Spuren vertikal und Cmd/Strg+=/-- die Timeline
+  horizontal; siehe \ref{sec:ch04-zoom}.
+  \item \textbf{Transponieren.} Wählen Sie die Noten aus; Shift+Pfeil oben/unten
+  verschiebt die Auswahl um eine Oktave. Einzelheiten zum Auswählen und Ziehen
+  stehen in \ref{sec:ch04-note-drag}.
+  \item \textbf{Velocity ändern.} Ziehen Sie den Balken einer Note in der unteren
+  Velocity-Bahn nach oben oder unten; siehe \ref{sec:ch04-velocity}.
+  \item \textbf{Clip kopieren.} Wählen Sie im Arrangement einen fertigen MIDI-Clip und
+  drücken Sie Cmd/Strg+D; die Kopie wird unmittelbar hinter das Original gesetzt und
+  hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
+  verändern. Zurück in die Rolle führt \ref{sec:ch04-open}.
+\end{itemize}
 
 \section{Zuordnung der Hilfethemen}
 

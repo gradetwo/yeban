@@ -19,6 +19,7 @@ velocidad y cuantizar, además de los límites actuales del arrastre de notas.
 \section{Abrir y recorrer la vista}
 
 \subsection{Abrir el rollo}
+\label{sec:ch04-open}
 
 P solo cambia de pestaña si la consola inferior ya está abierta: si está cerrada, P no la abre; F7 abre la consola inferior y luego pasa al Piano Roll.Selecciona un clip en una pista de sintetizador
 MIDI y el rollo muestra las notas de ese clip.
@@ -35,6 +36,7 @@ de cada nota aparece como una barra vertical.
 \screenshot{ch04-roll-overview}{El Piano Roll completo, con la regla de tiempo, los carriles de altura con etiquetas de tecla y el carril de velocidad etiquetados}
 
 \subsection{Zoom y desplazamiento}
+\label{sec:ch04-zoom}
 
 \paragraph{En el arreglo} El extremo derecho de la regla tiene cinco botones: alejar y acercar en
 horizontal, alejar y acercar en vertical, y «Ajustar». El horizontal cambia la densidad de la línea de
@@ -95,6 +97,7 @@ o con la herramienta lápiz (2) para cambiar la duración.
 \end{itemize}
 
 \subsection{Seleccionar y arrastrar}
+\label{sec:ch04-note-drag}
 
 Hacer clic en una nota la selecciona. Arrastrar solo afecta a la nota bajo el puntero: con varias notas seleccionadas, arrastrar una con la herramienta de selección (1) mueve solo esa y las demás se quedan; con el lápiz (2) solo cambia su duración. Para mover toda la selección se usa el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer.
 
@@ -156,6 +159,7 @@ a ella aunque el ajuste esté apagado.
 \section{Velocidad, cuantización y herramientas de escala}
 
 \subsection{Velocidad}
+\label{sec:ch04-velocity}
 
 En el carril de velocidad inferior, cada nota tiene una barra vertical cuya altura es
 su velocidad. Con varias notas seleccionadas, arrastrar una barra cambia la velocidad de todas las notas seleccionadas a la vez (un paso de deshacer); el rollo muestra la altura de las barras en tiempo real mientras arrastras. Haz doble clic en una barra para restaurar la velocidad predeterminada 100; las notas nuevas también empiezan en 100. Un campo numérico de velocidad permite introducir un valor exacto. En el carril de velocidad, la posición del puntero determina directamente la velocidad absoluta, 0--127: arrastrar fuera del carril se limita a los extremos (127 arriba, 0 abajo); mientras se arrastra, el rollo solo muestra una vista previa de la altura de la barra --- el proyecto se escribe solo al soltar. El campo numérico de velocidad y la entrada de accesibilidad (a11y) también aceptan valores exactos de 0--127.
@@ -207,6 +211,27 @@ El patrón de batería generado se edita en la rejilla de 16 pasos mediante \tex
 
 
 Archivo $\to$ Generación de batería (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería, le instalan allí el kit de batería predeterminado (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
+
+\section{Resumen: acciones frecuentes}
+
+Las cuatro acciones que más se usan al escribir día a día están reunidas aquí; los
+detalles quedan en las secciones indicadas.
+
+\begin{itemize}
+  \item \textbf{Zoom y desplazamiento.} La rueda del ratón desplaza verticalmente;
+  Mayús+rueda desplaza horizontalmente y Alt+rueda hace zoom horizontal. Además,
+  Cmd/Ctrl+Flecha arriba/abajo hace zoom vertical de las pistas y Cmd/Ctrl+=/--
+  zoom horizontal de la línea de tiempo; véase \ref{sec:ch04-zoom}.
+  \item \textbf{Transponer.} Selecciona las notas; Mayús+Flecha arriba/abajo desplaza
+  la selección una octava. Los detalles de selección y arrastre están en
+  \ref{sec:ch04-note-drag}.
+  \item \textbf{Cambiar la velocidad.} Arrastra la barra de una nota hacia arriba o
+  hacia abajo en el carril de velocidad inferior; véase \ref{sec:ch04-velocity}.
+  \item \textbf{Copiar un clip.} En el área de arreglo, selecciona un clip MIDI ya escrito
+  y pulsa Cmd/Ctrl+D; la copia se coloca justo después del original y tiene su propia
+  lista de notas, así que editar una no cambia la otra. Para volver al rollo, véase
+  \ref{sec:ch04-open}.
+\end{itemize}
 
 \section{Mapa de temas de ayuda}
 
