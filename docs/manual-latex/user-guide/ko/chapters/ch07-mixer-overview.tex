@@ -200,9 +200,9 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 마스터 채널 스트립에도 음소거(\texttt{dock-master-mute})와 솔로(\texttt{dock-master-solo}) 버튼이 있지만, 둘의 동작은 대칭이 아닙니다. 여기서 분명히 적습니다.
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{마스터 음소거}: 음소거하면 마스터 게인이 \texttt{0.0}이 됩니다(\texttt{snapshot.rs:1296-1302}, 오프라인 렌더링 \texttt{render\_core.rs}과 같은 규칙). 재생과 내보내기가 일치하므로 모니터도, 내보낸 파일도 무음입니다.
-\item \textbf{마스터 솔로}: 버튼 상태는 바뀌지만 Logic Pro 기준으로 마스터는 \textbf{프로젝트 전체 \texttt{any\_solo} 스캔에서 제외}됩니다(\texttt{host.rs:4117-4123}: 호출부는 \texttt{any\_solo\_excluding\_master}를 써야 합니다). 따라서 마스터 솔로를 눌러도 다른 트랙이 \textbf{무음이 되지 않으며}, 「다른 트랙이 솔로 중」 경고도 뜨지 않아야 합니다.
-\item 요약: 마스터 음소거 = 버스 전체를 0으로(내보내기에도 적용), 마스터 솔로 = 램프만 바뀌고 누가 들리는지는 그대로.
+\item \textbf{마스터 음소거}: 음소거하면 마스터 게인이 \texttt{0.0}이 됩니다(\texttt{snapshot.rs:1296-1302})——라이브 모니터링만 무음이 됩니다. 모니터는 무음이지만 미터는 실제 신호를 계속 표시합니다. 내보내기는 마스터 음소거를 자동으로 우회합니다(\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}) 따라서 내보낸 파일에는 영향이 없습니다.
+\item \textbf{마스터 솔로}: 버튼 상태는 바뀌지만 Logic Pro 기준으로 마스터는 \textbf{프로젝트 전체 \texttt{any\_solo} 스캔에서 제외}됩니다(\texttt{host.rs:4221-4226}: 호출부는 \texttt{any\_solo\_excluding\_master}를 써야 합니다). 따라서 마스터 솔로를 눌러도 다른 트랙이 \textbf{무음이 되지 않으며}, 「다른 트랙이 솔로 중」 경고도 뜨지 않아야 합니다.
+\item 요약: 마스터 음소거 = 모니터링을 0으로(내보내기에는 영향 없음), 마스터 솔로 = 램프만 바뀌고 누가 들리는지는 그대로.
 \end{itemize}
 
 \section{네이티브 프리셋 라이브러리}

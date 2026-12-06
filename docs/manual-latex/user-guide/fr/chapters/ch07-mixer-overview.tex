@@ -193,9 +193,9 @@ Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est
 La tranche de canal master possède elle aussi un bouton de muet (\texttt{dock-master-mute}) et un bouton de solo (\texttt{dock-master-solo}), mais leur comportement n'est pas symétrique et doit être dit clairement :
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Muet du bus master} : le muet ramène le gain master à \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, même règle que le rendu hors ligne dans \texttt{render\_core.rs}) — lecture et export concordent : silence dans les moniteurs, silence dans le fichier exporté.
-\item \textbf{Solo du bus master} : le bouton change d'état, mais selon la règle Logic Pro le master est \textbf{exclu du balayage \texttt{any\_solo} du projet} (\texttt{host.rs:4117-4123} : les appelants doivent utiliser \texttt{any\_solo\_excluding\_master}). Le solo master ne rend donc \textbf{pas} les autres pistes muettes et ne doit pas déclencher l'avertissement « d'autres pistes sont en solo ».
-\item Règle courte : muet master = toute la somme à zéro (cela agit sur l'export) ; solo master = seule la lampe change, pas qui s'entend.
+\item \textbf{Muet du bus master} : le muet ramène le gain master à \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — il ne coupe que l'écoute en direct : silence dans les moniteurs, mais les indicateurs affichent toujours le signal réel ; l'export contourne automatiquement le muet master (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), le fichier exporté n'est donc pas affecté.
+\item \textbf{Solo du bus master} : le bouton change d'état, mais selon la règle Logic Pro le master est \textbf{exclu du balayage \texttt{any\_solo} du projet} (\texttt{host.rs:4221-4226} : les appelants doivent utiliser \texttt{any\_solo\_excluding\_master}). Le solo master ne rend donc \textbf{pas} les autres pistes muettes et ne doit pas déclencher l'avertissement « d'autres pistes sont en solo ».
+\item Règle courte : muet master = écoute à zéro (sans effet sur l'export) ; solo master = seule la lampe change, pas qui s'entend.
 \end{itemize}
 
 \section{Bibliothèque de préréglages native}

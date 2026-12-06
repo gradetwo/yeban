@@ -210,9 +210,9 @@ A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por qu
 A tira de canal master também tem botões de mudo (\texttt{dock-master-mute}) e solo (\texttt{dock-master-solo}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Mudo do bus master}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, a mesma regra da renderização offline em \texttt{render\_core.rs}); reprodução e exportação coincidem: silêncio nos monitores e silêncio no arquivo exportado.
-\item \textbf{Solo do bus master}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da varredura \texttt{any\_solo} do projeto} (\texttt{host.rs:4117-4123}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
-\item Regra prática: mudo master = toda a soma em zero (afeta a exportação); solo master = muda a luz, não quem soa.
+\item \textbf{Mudo do bus master}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — ele silencia apenas a monitoração ao vivo: silêncio nos monitores, mas os medidores continuam mostrando o sinal real; a exportação desvia automaticamente o mudo master (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), então o arquivo exportado não é afetado.
+\item \textbf{Solo do bus master}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da varredura \texttt{any\_solo} do projeto} (\texttt{host.rs:4221-4226}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
+\item Regra prática: mudo master = monitoração em zero (sem efeito na exportação); solo master = muda a luz, não quem soa.
 \end{itemize}
 
 \section{Biblioteca nativa de presets}

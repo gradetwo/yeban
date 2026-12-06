@@ -185,9 +185,9 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 主总线通道条上同样有静音（\texttt{dock-master-mute}）与独奏（\texttt{dock-master-solo}）两个按钮，但两者的行为不对称，必须写清楚：
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{主总线静音}：静音后主总线增益折成 \texttt{0.0}（\texttt{snapshot.rs:1296-1302}，与离线渲染 \texttt{render\_core.rs} 同口径）——实时播放与导出一致：听到静音，导出的文件也是静音。
-\item \textbf{主总线独奏}：按钮状态照常切换，但按 Logic Pro 口径\textbf{不参与全工程 \texttt{any\_solo} 扫描}（\texttt{host.rs:4117-4123}：必须走 \texttt{any\_solo\_excluding\_master}）。因此按下主总线独奏\textbf{不会}让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。
-\item 判读口诀：主总线静音 = 整条母线归零（会影响导出）；主总线独奏 = 只换灯，不改谁出声。
+\item \textbf{主总线静音}：静音后主总线增益折成 \texttt{0.0}（\texttt{snapshot.rs:1296-1302}）——只静音实时监听：听到静音，但电平表仍显示真实信号；导出自动旁通主总线静音（\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}），导出的文件不受影响。
+\item \textbf{主总线独奏}：按钮状态照常切换，但按 Logic Pro 口径\textbf{不参与全工程 \texttt{any\_solo} 扫描}（\texttt{host.rs:4221-4226}：必须走 \texttt{any\_solo\_excluding\_master}）。因此按下主总线独奏\textbf{不会}让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。
+\item 判读口诀：主总线静音 = 监听归零（不影响导出）；主总线独奏 = 只换灯，不改谁出声。
 \end{itemize}
 
 \section{原生预制库}

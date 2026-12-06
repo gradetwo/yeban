@@ -206,9 +206,9 @@ Every channel strip and the master have a meter bar whose height is \textbf{that
 The master channel strip carries mute (\texttt{dock-master-mute}) and solo (\texttt{dock-master-solo}) buttons too, but the two behave asymmetrically and that must be stated plainly:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Master mute}: muting folds the master gain to \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, the same rule as offline rendering in \texttt{render\_core.rs}) — playback and export agree: silence in the speakers, silence in the exported file.
-\item \textbf{Master solo}: the button state toggles, but by the Logic Pro rule the master is \textbf{excluded from the project-wide \texttt{any\_solo} scan} (\texttt{host.rs:4117-4123}: all callers must use \texttt{any\_solo\_excluding\_master}). Pressing master solo therefore does \textbf{not} silence the other tracks, and must not raise the ``other tracks are soloed'' warning.
-\item Rule of thumb: master mute = zero the whole bus (it affects export); master solo = the lamp changes, not who is heard.
+\item \textbf{Master mute}: muting folds the master gain to \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — it mutes only live monitoring: silence in the speakers, but the meters still show the true signal; export auto-bypasses master mute (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), so the exported file is unaffected.
+\item \textbf{Master solo}: the button state toggles, but by the Logic Pro rule the master is \textbf{excluded from the project-wide \texttt{any\_solo} scan} (\texttt{host.rs:4221-4226}: all callers must use \texttt{any\_solo\_excluding\_master}). Pressing master solo therefore does \textbf{not} silence the other tracks, and must not raise the ``other tracks are soloed'' warning.
+\item Rule of thumb: master mute = silence the monitoring (export unaffected); master solo = the lamp changes, not who is heard.
 \end{itemize}
 
 \section{Native Preset Library}

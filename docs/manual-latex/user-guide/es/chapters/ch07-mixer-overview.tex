@@ -215,9 +215,9 @@ La \textbf{detección de recorte} es «pico por encima de $0$ dBFS», evaluada p
 La tira de canal maestra también tiene botones de silencio (\texttt{dock-master-mute}) y solo (\texttt{dock-master-solo}), pero se comportan de forma asimétrica y conviene decirlo sin rodeos:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Silencio del bus maestro}: al silenciar, la ganancia maestra pasa a \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, misma regla que el renderizado offline en \texttt{render\_core.rs}); reproducción y exportación coinciden: silencio en los monitores y silencio en el archivo exportado.
-\item \textbf{Solo del bus maestro}: el botón cambia de estado, pero por la regla de Logic Pro el maestro queda \textbf{excluido del barrido \texttt{any\_solo} del proyecto} (\texttt{host.rs:4117-4123}: las llamadas deben usar \texttt{any\_solo\_excluding\_master}). Por eso el solo maestro \textbf{no} silencia las demás pistas ni debe disparar el aviso de «otras pistas en solo».
-\item Regla práctica: silencio maestro = toda la suma a cero (afecta a la exportación); solo maestro = cambia la luz, no quién suena.
+\item \textbf{Silencio del bus maestro}: al silenciar, la ganancia maestra pasa a \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — solo silencia la monitorización en vivo: silencio en los monitores, pero los medidores siguen mostrando la señal real; la exportación sortea automáticamente el silencio maestro (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), así que el archivo exportado no se ve afectado.
+\item \textbf{Solo del bus maestro}: el botón cambia de estado, pero por la regla de Logic Pro el maestro queda \textbf{excluido del barrido \texttt{any\_solo} del proyecto} (\texttt{host.rs:4221-4226}: las llamadas deben usar \texttt{any\_solo\_excluding\_master}). Por eso el solo maestro \textbf{no} silencia las demás pistas ni debe disparar el aviso de «otras pistas en solo».
+\item Regla práctica: silencio maestro = monitorización a cero (sin efecto en la exportación); solo maestro = cambia la luz, no quién suena.
 \end{itemize}
 
 \section{Biblioteca nativa de presets}

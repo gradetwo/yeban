@@ -212,9 +212,9 @@ Jeder Kanalzug und der Master haben einen Pegelbalken, dessen Höhe \textbf{die 
 Auch der Master-Kanalzug hat Stumm- (\texttt{dock-master-mute}) und Solo-Schalter (\texttt{dock-master-solo}), aber die beiden verhalten sich unsymmetrisch — das gehört ausdrücklich hierher:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Master-Stummschaltung}: Stumm schaltet den Master-Gain auf \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, dieselbe Regel wie beim Offline-Rendern in \texttt{render\_core.rs}) — Wiedergabe und Export sind gleich: Stille im Ohr, Stille in der Datei.
-\item \textbf{Master-Solo}: der Schalter schaltet um, aber nach der Logic-Pro-Regel ist der Master \textbf{vom projektweiten \texttt{any\_solo}-Scan ausgenommen} (\texttt{host.rs:4117-4123}: Aufrufer müssen \texttt{any\_solo\_excluding\_master} verwenden). Master-Solo macht die anderen Spuren daher \textbf{nicht} stumm und darf die Warnung „andere Spuren sind solo`` nicht auslösen.
-\item Merksatz: Master-Stumm = die ganze Summe auf null (wirkt auf den Export); Master-Solo = nur die Lampe ändert sich, nicht wer zu hören ist.
+\item \textbf{Master-Stummschaltung}: Stumm schaltet den Master-Gain auf \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — nur die Live-Abhöre wird stumm: Stille im Ohr, aber die Pegel zeigen weiterhin das echte Signal; der Export umgeht die Master-Stummschaltung automatisch (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), die exportierte Datei bleibt unberührt.
+\item \textbf{Master-Solo}: der Schalter schaltet um, aber nach der Logic-Pro-Regel ist der Master \textbf{vom projektweiten \texttt{any\_solo}-Scan ausgenommen} (\texttt{host.rs:4221-4226}: Aufrufer müssen \texttt{any\_solo\_excluding\_master} verwenden). Master-Solo macht die anderen Spuren daher \textbf{nicht} stumm und darf die Warnung „andere Spuren sind solo`` nicht auslösen.
+\item Merksatz: Master-Stumm = Abhöre auf null (ohne Wirkung auf den Export); Master-Solo = nur die Lampe ändert sich, nicht wer zu hören ist.
 \end{itemize}
 
 \section{Native Preset-Bibliothek}
