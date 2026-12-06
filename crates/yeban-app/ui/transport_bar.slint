@@ -968,6 +968,8 @@ export component TransportHeaderBar inherits Rectangle {
     callback open-export-wav();
     callback export-midi();
     callback export-stems();
+    // ⭐ T-FIX-2005472 F-01：一键冻结当前选中轨（与菜单项共用 command-execute）。
+    callback freeze-track();
     // ⭐ T-FIX-2003176：导出中同一按钮切 STOP；未在途时像素/文案与改动前一致。
     callback cancel-stems-export();
     in-out property <bool> export-stems-exporting: false;
@@ -2360,6 +2362,23 @@ export component TransportHeaderBar inherits Rectangle {
                 Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
+            }
+            // ⭐ T-FIX-2005472 F-01：一键冻结入口。默认面可见、可寻址，
+            // 与原生菜单共用 `command-execute("freeze-track")` 分派点。
+            Rectangle {
+                width: 36px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "workspace-freeze-track-button";
+                accessible-label: @tr("冻结当前轨");
+                accessible-action-default => { root.freeze-track(); }
+                Text { text: "FRZ"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                freeze_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.freeze-track(); } }
+                TooltipBubble { text: @tr("冻结当前轨"); is-visible: freeze_touch.has-hover; }
             }
             // T-FIX-1158：主工作区默认面的「打开工程」入口（常显，不随 `overflow`
             // 离场）。旧入口住在 `MixerConsole`，而 `ConsoleTabs` 仍是 `if false`；

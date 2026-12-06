@@ -1806,6 +1806,8 @@ export component MainWindow inherits Window {
     callback ara-bind-cancel();
     callback ara-bind-drain-requested();
     callback open-export-wav();
+    // ⭐ T-FIX-2005472 F-01：一键冻结入口转发到 command-execute。
+    callback freeze-track();
     callback open-humanize();
     callback note-channel-step(int);
     callback open-project();
@@ -2017,6 +2019,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
+            MenuItem { title: @tr("冻结当前轨"); activated => { root.command-execute("freeze-track"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
             // ⭐ T-FIX-1029 → T-FIX-1950：两路实验性导出的菜单项按构建 feature 门禁。
             // 未编译时**不实例化**（用户看不到也点不到），⛔ 不靠“点了再报 feature-not-compiled”。
@@ -2743,6 +2746,7 @@ export component MainWindow inherits Window {
                 open-export-wav() => { root.command-execute("open-export-wav"); }
                 export-midi() => { root.command-execute("export-midi"); }
                 export-stems() => { root.command-execute("export-stems"); }
+                freeze-track() => { root.command-execute("freeze-track"); }
                 export-stems-exporting: root.export-stems-exporting;
                 cancel-stems-export() => { root.command-execute("cancel-stems-export"); }
                 change-bpm(b) => { root.transport-set-bpm(b); }

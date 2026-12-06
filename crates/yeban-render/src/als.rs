@@ -979,7 +979,7 @@ impl AlsBuilder {
                 self.write_notes(&clip_entity, notes);
                 self.close("MidiClip");
             }
-            ClipContent::Audio { asset, gain_db } => {
+            ClipContent::Audio { asset, gain_db, .. } => {
                 self.mapped_clips += 1;
                 let opening =
                     format!(r#"<AudioClip Id="{xml_id}" Time="{start}" Duration="{duration}">"#);

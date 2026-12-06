@@ -8648,7 +8648,12 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         // T-FIX-2005091：原生合成器在 Live 侧没有等价物，唯一等价映射是音频冻结。
         // 先真的烘出 sidecar WAV（与分轨同一条渲染链），再把真实路径注入 `.als`；
         // 烘焙失败 ⇒ 响亮失败，⛔ 不带着 `bounced_to_audio=true` 冒充。
-        let bakes = als_bake_sidecars(&loaded.archive, path, &mut lines)?;
+        let bakes = als_bake_sidecars(
+            &loaded.archive.project,
+            &loaded.archive.assets,
+            path,
+            &mut lines,
+        )?;
         let report = crate::export_als::export_project_to_file_with_bakes(
             &loaded.archive.project,
             path,
@@ -9047,14 +9052,20 @@ pub const MAX_ALS_LOSS_LINES: usize = 20;
 /// * 渲染走 `export_stems` 的**同一条**链（32-bit Float、工程采样率、逐轨文件），
 ///   因此"烘焙音频与分轨一致"可逐字节比较；
 /// * 只有真的写出文件的轨进 `baked`；烘焙失败 ⇒ 返回错误（由调用层响亮失败）。
+///
 #[cfg(feature = "experimental-als-export")]
-fn als_bake_sidecars(
-    archive: &yeban_model::ProjectArchive,
+/// T-FIX-2005472 F-05：烘焙助手对 CLI 与 GUI 同一份（⛔ 不另造第二条烘焙）。
+///
+/// 参数从 `ProjectArchive` 收窄为 `(project, assets)`，GUI 侧由 `UndoPort`
+/// 的资产池直接喂入，CLI 侧由解包出的 archive 喂入 —— 两侧共用本函数。
+#[cfg(feature = "experimental-als-export")]
+pub(crate) fn als_bake_sidecars(
+    project: &yeban_model::YebanProjectV1,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
     als_path: &Path,
     lines: &mut Vec<String>,
 ) -> Result<Vec<yeban_render::als::BakedTrackAudio>, CliError> {
     use yeban_model::TrackKind;
-    let project = &archive.project;
     let track_ids: Vec<String> = project
         .tracks
         .iter()
@@ -9094,7 +9105,7 @@ fn als_bake_sidecars(
         &project_path,
         &staging,
         Some(track_ids.as_slice()),
-        &archive.assets,
+        assets,
     )
     .map_err(|error| CliError::ExportAls {
         path: als_path.to_path_buf(),

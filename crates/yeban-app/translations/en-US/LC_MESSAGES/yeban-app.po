@@ -4162,3 +4162,6 @@ msgstr "The index {} supplied by the chooser does not exist in the current templ
 
 msgid "速度「{}」不是数字，新工程没有创建（当前工程一位没动）"
 msgstr "The tempo “{}” is not a number; the new project was not created (the current project was not changed at all)"
+
+msgid "冻结当前轨"
+msgstr "Freeze current track"

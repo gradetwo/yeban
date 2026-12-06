@@ -36212,8 +36212,42 @@ pub fn wire_module_actions_with_shared(
             };
             let target = paths.borrow().export_als.clone();
             ensure_default_parent_dir(&target);
+            // ⭐ T-FIX-2005472 F-05：GUI 的 ALS 导出走与 CLI 同一份烘焙助手，
+            // 先把有器件轨烘成真实 sidecar WAV 再注入 `.als`（⛔ 不再只写
+            // `bounced_to_audio` 标记而没有音频）。烘焙失败响亮失败。
+            let mut bake_lines: Vec<String> = Vec::new();
+            let bake_assets: Vec<_> = project
+                .clip_pool
+                .values()
+                .filter_map(|entry| match &entry.content {
+                    yeban_model::ClipContent::Audio { asset, .. } => Some(asset.clone()),
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|asset| port.asset_bytes(&asset).map(|bytes| (asset, bytes)))
+                .collect();
+            let bakes = match crate::cli::als_bake_sidecars(
+                &project,
+                &bake_assets,
+                &target,
+                &mut bake_lines,
+            ) {
+                Ok(bakes) => bakes,
+                Err(error) => {
+                    let receipt = module_receipt(
+                        "export-als",
+                        &export_error_fields("export-als", "als-bake-failed", &error.to_string()),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    module_trace("export-als", started, &receipt);
+                    return;
+                }
+            };
             let (receipt, ok, success_line) =
-                match crate::export_als::export_project_to_file(&project, &target) {
+                match crate::export_als::export_project_to_file_with_bakes(
+                    &project, &target, &bakes,
+                ) {
                     Ok(report) => {
                         let success_line = als_export_success_line(&report);
                         (
@@ -57935,6 +57969,40 @@ pub fn wire_aether_actions(
                     // 「用户可预期且不会被系统清理」的固定位置推导（`stems_output_dir`），
                     // 不再落在 `%TEMP%`（Windows 磁盘清理会连整份分轨一起删掉）。
                     // T-FIX-2005214：GUI 入口先选目标目录（无对话框装配沿用固定目录）。
+                    // ⭐ T-FIX-2005472 F-01：一键冻结当前选中轨（GUI 入口）。
+                    // 只提交 `Op::SetTrackFrozen` 一等状态；烘焙由既有引擎宿主
+                    // 冻结旁路完成（F-04：烘焙产物真写 WAV）。重复冻结响亮拒绝。
+                    "freeze-track" => {
+                        let Some(track_id) = selected_track_entity(&ui) else {
+                            update_toast(&ui, "请先选中一条要冻结的音轨");
+                            return;
+                        };
+                        let Some(project) = port.try_project() else {
+                            update_toast(&ui, "没有可冻结的工程");
+                            return;
+                        };
+                        let Some(track) = project.tracks.get(&track_id) else {
+                            update_toast(&ui, "选中的音轨不在工程里");
+                            return;
+                        };
+                        let old_frozen = track.is_frozen();
+                        if old_frozen {
+                            update_toast(&ui, "该轨已经冻结，无需重复冻结");
+                            return;
+                        }
+                        let ops = vec![yeban_model::Op::SetTrackFrozen {
+                            track_id,
+                            old_frozen,
+                            new_frozen: true,
+                        }];
+                        if let Err(err) = port.commit_ops(now_ms(), "GUI: 冻结当前轨", ops) {
+                            eprintln!("[yeban-app] 冻结提交被拒绝：{err}");
+                            update_toast(&ui, "冻结失败，详见日志");
+                            return;
+                        }
+                        refresh_undo_window(&ui, &port, true);
+                        update_toast(&ui, "已冻结当前轨（烘焙写出 WAV）");
+                    }
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
                         if !STEMS_OVERWRITE_CONFIRMED.load(std::sync::atomic::Ordering::SeqCst) {

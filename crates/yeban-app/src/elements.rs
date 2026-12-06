@@ -521,6 +521,15 @@ impl ElementRegistry {
         // `command-execute` 分派点；这里的 label 必须与 `transport_bar.slint`
         // 的 `accessible-label` 逐字相同（运行时对账判据会比对）。
         // msgid 复用菜单已有的三条 ⇒ 八语词表无需新增条目。
+        // ⭐ T-FIX-2005472 F-01：一键冻结入口（与 transport_bar.slint 的
+        // accessible-id / accessible-label 逐字同源；标签须在八语词表登记）。
+        registry.add(
+            "workspace-freeze-track-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "冻结当前轨",
+            false,
+        );
         registry.add(
             "workspace-export-wav-button",
             ElementKind::Button,

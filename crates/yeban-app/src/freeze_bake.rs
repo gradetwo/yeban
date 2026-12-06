@@ -112,6 +112,15 @@ pub enum FreezeBakeError {
         /// 解码后负载的实测摘要。
         actual: String,
     },
+    /// ⭐ T-FIX-2005472 F-04：烘焙 WAV 落盘失败（响亮，不静默吞）。
+    BakeWriteFailed {
+        /// 目标轨身份。
+        track: EntityId,
+        /// 目标路径。
+        path: PathBuf,
+        /// I/O 原因。
+        detail: String,
+    },
 }
 
 impl std::fmt::Display for FreezeBakeError {
@@ -146,6 +155,17 @@ impl std::fmt::Display for FreezeBakeError {
                 write!(
                     formatter,
                     "冻结烘焙：音轨 {track} 自检失败，产物摘要 {expected} ≠ 解码后摘要 {actual}"
+                )
+            }
+            Self::BakeWriteFailed {
+                track,
+                path,
+                detail,
+            } => {
+                write!(
+                    formatter,
+                    "冻结烘焙：音轨 {track} 的 WAV 落盘失败（{}）：{detail}",
+                    path.display()
                 )
             }
         }
@@ -257,7 +277,25 @@ pub fn bake_frozen_track(
                 detail: format!("烘焙渲染失败：{fault:?}"),
             }
         })?;
-    // 5. 解负载 + 自检 + 装成立体声烘焙。
+    // 5. ⭐ T-FIX-2005472 F-04：把完整 WAV 产物（头 + 32-bit Float 负载）
+    //    真正写到磁盘；路径由 `bake_output_path` 给出，重复烘焙同名覆盖。
+    //    落盘失败响亮报错（BakeWriteFailed），不做静默回退。
+    let bake_path = bake_output_path(track_id);
+    if let Some(parent) = bake_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| FreezeBakeError::BakeWriteFailed {
+            track: track_id,
+            path: bake_path.clone(),
+            detail: err.to_string(),
+        })?;
+    }
+    std::fs::write(&bake_path, &artifact.bytes).map_err(|err| {
+        FreezeBakeError::BakeWriteFailed {
+            track: track_id,
+            path: bake_path.clone(),
+            detail: err.to_string(),
+        }
+    })?;
+    // 6. 解负载 + 自检 + 装成立体声烘焙。
     artifact_to_frozen_audio(&artifact, track_id)
 }
 
@@ -275,8 +313,14 @@ enum BakeKind {
     },
 }
 
-/// 烘焙请求的落点（从不写盘：`build` 只返回内存产物，`path` 只过护栏）。
-fn bake_output_path(track_id: EntityId) -> PathBuf {
+/// ⭐ T-FIX-2005472 F-04：烘焙产物的 WAV 落点。
+///
+/// 修前 `build` 只返回内存产物、`path` 只过护栏 ⇒ ARCH §10.3 承诺的
+/// "单个 32-bit Float 广播级 WAV 音频文件"从不写盘。现在 [`bake_frozen_track`]
+/// 在自检通过后把产物字节（完整 WAV：头 + 32-bit Float 负载）写到这个路径，
+/// 落盘失败响亮报错（[`FreezeBakeError::BakeWriteFailed`]），绝不静默丢弃。
+#[must_use]
+pub fn bake_output_path(track_id: EntityId) -> PathBuf {
     std::env::temp_dir().join(format!(
         "yeban-frozen-bake-{}.wav",
         track_id.to_canonical_string()
