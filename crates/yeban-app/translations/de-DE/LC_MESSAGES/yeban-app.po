@@ -4198,3 +4198,21 @@ msgstr "Das Tempo „{}“ ist keine Zahl; das neue Projekt wurde nicht erstellt
 
 msgid "冻结当前轨"
 msgstr "Aktuellen Tipp frieren"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "改名"
+msgstr "Umbenennen"
+
+msgid "暂无播放标记"
+msgstr "Keine Wiedergabemarken"
+
+msgid "标记列表"
+msgstr "Markenliste"
+
+msgid "标记新名称"
+msgstr "Neuer Markenname"
+
+msgid "重命名标记"
+msgstr "Marke umbenennen"

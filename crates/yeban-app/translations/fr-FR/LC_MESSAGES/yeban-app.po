@@ -4198,3 +4198,21 @@ msgstr "Le tempo « {} » n'est pas un nombre ; le nouveau projet n'a pas été 
 
 msgid "冻结当前轨"
 msgstr "Geler la piste actuelle"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "改名"
+msgstr "Renommer"
+
+msgid "暂无播放标记"
+msgstr "Aucun repère de lecture"
+
+msgid "标记列表"
+msgstr "Liste des repères"
+
+msgid "标记新名称"
+msgstr "Nouveau nom du repère"
+
+msgid "重命名标记"
+msgstr "Renommer le repère"

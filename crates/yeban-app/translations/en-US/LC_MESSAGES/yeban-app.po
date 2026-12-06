@@ -4198,3 +4198,21 @@ msgstr "The tempo “{}” is not a number; the new project was not created (the
 
 msgid "冻结当前轨"
 msgstr "Freeze current track"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "改名"
+msgstr "Rename"
+
+msgid "暂无播放标记"
+msgstr "No playback markers"
+
+msgid "标记列表"
+msgstr "Marker list"
+
+msgid "标记新名称"
+msgstr "New marker name"
+
+msgid "重命名标记"
+msgstr "Rename marker"

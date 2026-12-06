@@ -4198,3 +4198,21 @@ msgstr "テンポ「{}」は数値ではありません。新しいプロジェ�
 
 msgid "冻结当前轨"
 msgstr "現在のトラックをフリーズ"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "改名"
+msgstr "名前を変更"
+
+msgid "暂无播放标记"
+msgstr "再生マーカーがありません"
+
+msgid "标记列表"
+msgstr "マーカー一覧"
+
+msgid "标记新名称"
+msgstr "マーカーの新しい名前"
+
+msgid "重命名标记"
+msgstr "マーカーの名前を変更"

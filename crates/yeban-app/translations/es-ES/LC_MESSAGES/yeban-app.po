@@ -4198,3 +4198,21 @@ msgstr "El tempo «{}» no es un número; el proyecto nuevo no se creó (el proy
 
 msgid "冻结当前轨"
 msgstr "Congelar la pista actual"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "改名"
+msgstr "Renombrar"
+
+msgid "暂无播放标记"
+msgstr "Sin marcadores de reproducción"
+
+msgid "标记列表"
+msgstr "Lista de marcadores"
+
+msgid "标记新名称"
+msgstr "Nombre nuevo del marcador"
+
+msgid "重命名标记"
+msgstr "Renombrar marcador"

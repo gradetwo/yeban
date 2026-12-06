@@ -4198,3 +4198,21 @@ msgstr "템포 “{}”이(가) 숫자가 아니어서 새 프로젝트를 만�
 
 msgid "冻结当前轨"
 msgstr "현재 트랙 고정"
+
+msgid "{}"
+msgstr "{}"
+
+msgid "改名"
+msgstr "이름 바꾸기"
+
+msgid "暂无播放标记"
+msgstr "재생 마커 없음"
+
+msgid "标记列表"
+msgstr "마커 목록"
+
+msgid "标记新名称"
+msgstr "마커 새 이름"
+
+msgid "重命名标记"
+msgstr "마커 이름 바꾸기"
