@@ -43,6 +43,7 @@ import { PresetLibraryDialog } from "dialogs/preset_library.slint";
 import { StartupChooserDialog } from "dialogs/startup_chooser.slint";
 import { SaveAsTemplateDialog } from "dialogs/save_as_template.slint";
 import { RenameProjectDialog } from "dialogs/rename_project_dialog.slint";
+import { ProjectInfoDialog } from "dialogs/project_info_dialog.slint";
 import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
 import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
@@ -647,6 +648,7 @@ export component MainWindow inherits Window {
     // T-FIX-182：T-FIX-131 漏掉的三只 —— 与上面五只同一落点。
     public function focus-template-save-dialog() { template-save-dialog.focus-first-field(); }
     public function focus-rename-project-dialog() { rename-project-dialog.focus-first-control(); }
+    public function focus-project-info-dialog() { project-info-dialog.focus-first-control(); }
     public function focus-startup-chooser() { startup-chooser-dialog.focus-initial(); }
     public function focus-sound-library-dialog() { sound-library-dialog.focus-first-control(); }
     public function focus-missing-sounds-dialog() { missing-sounds-dialog.focus-first-control(); }
@@ -1455,6 +1457,13 @@ export component MainWindow inherits Window {
     in-out property <bool> rename-project-open: false;
     in-out property <string> rename-project-draft: "";
     in-out property <string> rename-project-error: "";
+    // T-FIX-2005986：工程信息面（作者 / 描述 / 标签）。与重命名共用同一套
+    // 「一次提交一个 Batch」的确认语义，但输入面独立，避免把标题框撑成通用表单。
+    in-out property <bool> project-info-open: false;
+    in-out property <string> project-info-author: "";
+    in-out property <string> project-info-description: "";
+    in-out property <string> project-info-tags: "";
+    in-out property <string> project-info-error: "";
     in-out property <bool> project-title-explicit: false;
     // 焦点读数（T-FIX-182）：与上面五只同款，从 Slint 自己的 `has-focus` 推导。
     in-out property <int> template-save-focused-control: template-save-dialog.focused-control;
@@ -1651,6 +1660,9 @@ export component MainWindow inherits Window {
     callback open-rename-project();
     callback confirm-rename-project();
     callback close-rename-project();
+    callback open-project-info();
+    callback confirm-project-info();
+    callback close-project-info();
     callback device-bypass-all();
     callback device-bypass-toggle(string);
     callback device-eq-drag(float);
@@ -2015,6 +2027,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("另存为 (Cmd/Ctrl+Shift+S)"); activated => { root.command-execute("file-save-as"); } }
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
             MenuItem { title: @tr("重命名工程..."); activated => { root.command-execute("file-rename-project"); } }
+            MenuItem { title: @tr("工程信息..."); activated => { root.command-execute("file-project-info"); } }
             MenuItem { title: @tr("原生预制库..."); activated => { root.open-preset-library(); } }
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
@@ -2313,7 +2326,7 @@ export component MainWindow inherits Window {
             // （T-FIX-289 集中守卫 + T-FIX-305 扩表；两单判据互补，见各自回执。）
             if ((root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
-                    || root.rename-project-open
+                    || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
                     || root.startup-chooser-open)
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
@@ -2362,7 +2375,7 @@ export component MainWindow inherits Window {
             // 改动可见而非静默。
             if ((root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
-                    || root.rename-project-open
+                    || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
                     || root.startup-chooser-open)
                 && (event.modifiers.control || event.modifiers.meta)
@@ -2590,6 +2603,10 @@ export component MainWindow inherits Window {
                     // 一次 Esc 关多层；这里按「最外层优先」逐层早退，第二次 Esc 才收下一层。
                     if (root.template-chooser-open) {
                         root.template-chooser-open = false;
+                        return accept;
+                    }
+                    if (root.project-info-open) {
+                        root.close-project-info();
                         return accept;
                     }
                     if (root.rename-project-open) {
@@ -4998,6 +5015,22 @@ export component MainWindow inherits Window {
             // `close-*` 回调同一语义；本只没有宿主 `close` 回调，关窗本就写在
             // `.slint` 里 ⇒ 复位也写在这里，不另起回调）。
             close => { root.template-save-open = false; root.focus-shortcut-layer(); }
+        }
+
+        // Visible Project Info Modal Dialog（T-FIX-2005986）
+        project-info-dialog := ProjectInfoDialog {
+            visible: root.project-info-open;
+            z: 9606;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            project-author <=> root.project-info-author;
+            project-description <=> root.project-info-description;
+            project-tags <=> root.project-info-tags;
+            error <=> root.project-info-error;
+            confirm => { root.confirm-project-info(); }
+            close => { root.close-project-info(); }
         }
 
         // Visible Rename Project Modal Dialog（T-FIX-2002067 / 原 T-FIX-1504）

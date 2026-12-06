@@ -34951,6 +34951,170 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
 }
 
+/// 工程信息对话框接线（T-FIX-2005986）。
+///
+/// 打开时从权威会话现读 `author`、`metadata.description`、`metadata.tags` 并播种；
+/// 确认时只提交**真正变化**的 Op（`SetAuthor` / `SetDescription` / `SetTags`），
+/// 一次 `commit_ops` 打包成单个 `Batch` ⇒ 一次撤销回退整张表单。空白昵称允许（空串
+/// 是"未署名"的确定编码）；标题不在这里改，仍由「重命名工程」负责。
+pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        ui.on_open_project_info(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let snapshot = port.as_ref().and_then(|live| {
+                live.with_project(|project| {
+                    (
+                        project.author.clone(),
+                        project.metadata.description.clone(),
+                        project.metadata.tags.clone(),
+                    )
+                })
+            });
+            match snapshot {
+                Some((author, description, tags)) => {
+                    ui.set_project_info_author(author.into());
+                    ui.set_project_info_description(description.into());
+                    ui.set_project_info_tags(tags.join("\n").into());
+                    ui.set_project_info_error("".into());
+                }
+                None => {
+                    ui.set_project_info_author("".into());
+                    ui.set_project_info_description("".into());
+                    ui.set_project_info_tags("".into());
+                    ui.set_project_info_error("当前会话未挂载权威工程，无法读取工程信息".into());
+                }
+            }
+            ui.set_project_info_open(true);
+            ui.invoke_focus_project_info_dialog();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_project_info(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_project_info_open(false);
+            ui.set_project_info_error("".into());
+            ui.invoke_focus_shortcut_layer();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_confirm_project_info(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let new_author = ui.get_project_info_author().to_string().trim().to_owned();
+            let new_description = ui
+                .get_project_info_description()
+                .to_string()
+                .trim()
+                .to_owned();
+            let new_tags = parse_project_tags(ui.get_project_info_tags().as_str());
+            let Some(live) = port.as_ref() else {
+                let message = "当前会话未挂载权威工程，无法保存工程信息".to_owned();
+                ui.set_project_info_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "project-info",
+                    &module_error_fields("project-info", &message),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("project-info", started, &receipt);
+                return;
+            };
+            let Some((old_author, old_description, old_tags)) = live.with_project(|project| {
+                (
+                    project.author.clone(),
+                    project.metadata.description.clone(),
+                    project.metadata.tags.clone(),
+                )
+            }) else {
+                let message = "权威会话已关闭，无法读取当前工程信息".to_owned();
+                ui.set_project_info_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "project-info",
+                    &module_error_fields("project-info", &message),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("project-info", started, &receipt);
+                return;
+            };
+            let mut ops = Vec::new();
+            if new_author != old_author {
+                ops.push(yeban_model::Op::SetAuthor {
+                    old_author,
+                    new_author: new_author.clone(),
+                });
+            }
+            if new_description != old_description {
+                ops.push(yeban_model::Op::SetDescription {
+                    old_description,
+                    new_description: new_description.clone(),
+                });
+            }
+            if new_tags != old_tags {
+                ops.push(yeban_model::Op::SetTags {
+                    old_tags,
+                    new_tags: new_tags.clone(),
+                });
+            }
+            if ops.is_empty() {
+                ui.set_project_info_open(false);
+                ui.set_project_info_error("".into());
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            match live.commit_ops(now_ms(), "工程信息", ops) {
+                Ok(_) => {
+                    refresh_undo_window(&ui, live, true);
+                    ui.set_project_info_open(false);
+                    ui.set_project_info_error("".into());
+                    ui.invoke_focus_shortcut_layer();
+                    let receipt = module_receipt(
+                        "project-info",
+                        &[
+                            "outcome=ok".to_owned(),
+                            format!("author={new_author:?}"),
+                            format!("description_bytes={}", new_description.len()),
+                            format!("tags={}", new_tags.len()),
+                        ],
+                    );
+                    apply_module_receipt(&ui, &receipt, true);
+                    module_trace("project-info", started, &receipt);
+                }
+                Err(error) => {
+                    let message = format!("工程信息保存被权威拒绝：{error}");
+                    ui.set_project_info_error(message.as_str().into());
+                    let receipt = module_receipt(
+                        "project-info",
+                        &module_error_fields("project-info", &message),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    module_trace("project-info", started, &receipt);
+                }
+            }
+        });
+    }
+}
+
+/// 工程标签的 GUI 编码：每行一个，去掉行首尾空白与空行，保留行内逗号与顺序。
+fn parse_project_tags(raw: &str) -> Vec<String> {
+    raw.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
 ///
 /// T-FIX-371：换工程后 `project_dir` 变了，四个模块入口的缺省路径必须跟着新工程
@@ -34965,6 +35129,7 @@ pub fn wire_module_actions_with_shared(
     picker: Rc<dyn crate::file_picker::FilePicker>,
 ) -> MidiInState {
     wire_rename_project(ui, port.clone());
+    wire_project_info(ui, port.clone());
     // 已装载的 SFZ 乐器（`load-sfz` 写、`export-wav` 读）—— 与 CLI 的 `loaded_sfz` 同角色。
     let loaded_sfz: LoadedSfz = Rc::new(RefCell::new(None));
     // ⭐ `T-FIX-1138`：最近一次成功落盘的 WAV 路径，只给「打开输出目录」用；
@@ -56599,6 +56764,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "file-save-as" => ui.invoke_save_project_as(),
         "file-save-as-template" => ui.invoke_save_as_template(),
         "file-rename-project" => ui.invoke_open_rename_project(),
+        "file-project-info" => ui.invoke_open_project_info(),
         "open-export-wav" => {
             ui.invoke_open_export_wav();
             // 不静默：宿主接线缺失/窗口不可用时，菜单点了也必须留下可见

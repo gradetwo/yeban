@@ -542,6 +542,26 @@
         },
         {
           "required": [
+            "SetDescription"
+          ],
+          "properties": {
+            "SetDescription": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "SetTags"
+          ],
+          "properties": {
+            "SetTags": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetLyrics"
           ],
           "properties": {

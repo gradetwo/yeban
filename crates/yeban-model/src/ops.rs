@@ -1163,6 +1163,29 @@ pub enum Op {
         /// 修改后的标题。
         new_title: String,
     },
+    /// 设置**工程描述**（`metadata.description`，`[MODEL-AST-002]`）。
+    ///
+    /// `description` 是自由文本注记：空串就是"没有描述"的确定编码，且不参与工程行为
+    /// （`ProjectMetadata` 的字段文档与 `ADR-0001 D43` 同一条口径）。本变体补的是
+    /// 「字段读得到、写不了」的缺口：此前只有 Logic 导入会填它，打开工程后没有任何通路
+    /// 能改。值域照抄模型字段：裸 UTF-8，⛔ 不自造非空或长度上限。
+    SetDescription {
+        /// 修改前的描述。
+        old_description: String,
+        /// 修改后的描述。
+        new_description: String,
+    },
+    /// 设置**工程标签**（`metadata.tags`，`[MODEL-AST-002]`）。
+    ///
+    /// 标签是自由文本列表：空集就是"没有标签"的确定编码。顺序就是作者写下的顺序，
+    /// 本变体⛔ 不排序、⛔ 不去重、⛔ 不做任何内容校验（模型字段本身没有值域约束）。
+    /// `Vec<String>` 与描述一样不是 `Copy` ⇒ 逆操作克隆整表。
+    SetTags {
+        /// 修改前的标签表。
+        old_tags: Vec<String>,
+        /// 修改后的标签表。
+        new_tags: Vec<String>,
+    },
     /// 整体替换**歌词时间轴**（顶层 `lyrics`，`Vec<LyricLine>`）。
     ///
     /// 为什么必须有这个变体：`lyrics` 是顶层一等字段（[`crate::lyrics`]），
@@ -2021,6 +2044,8 @@ impl Op {
             Self::SetTempoPoint { .. } => "SetTempoPoint",
             Self::SetAuthor { .. } => "SetAuthor",
             Self::SetTitle { .. } => "SetTitle",
+            Self::SetDescription { .. } => "SetDescription",
+            Self::SetTags { .. } => "SetTags",
             Self::SetLyrics { .. } => "SetLyrics",
             Self::SetTimeSignature { .. } => "SetTimeSignature",
             Self::SetTimeSignaturePoint { .. } => "SetTimeSignaturePoint",
@@ -3386,6 +3411,26 @@ impl Op {
                 }
                 Ok(())
             }
+            Self::SetDescription {
+                old_description,
+                new_description: _,
+            } => {
+                // 自由文本的相等是逐字节比较 ⇒ 陈旧载荷必被拒（与 `SetTitle` 同口径）。
+                if doc.metadata.description != *old_description {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
+            Self::SetTags {
+                old_tags,
+                new_tags: _,
+            } => {
+                // 整表逐项比较（`Vec<String>` 的派生 `PartialEq`）⇒ 陈旧标签必被拒。
+                if doc.metadata.tags != *old_tags {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
             Self::SetLyrics {
                 old_lines,
                 new_lines,
@@ -4377,6 +4422,19 @@ impl Op {
             } => Self::SetTitle {
                 old_title: new_title.clone(),
                 new_title: old_title.clone(),
+            },
+            // `String` 不是 `Copy` ⇒ 克隆交换（与 `SetAuthor` 同型）。
+            Self::SetDescription {
+                old_description,
+                new_description,
+            } => Self::SetDescription {
+                old_description: new_description.clone(),
+                new_description: old_description.clone(),
+            },
+            // `Vec<String>` 不是 `Copy` ⇒ 克隆交换整表。
+            Self::SetTags { old_tags, new_tags } => Self::SetTags {
+                old_tags: new_tags.clone(),
+                new_tags: old_tags.clone(),
             },
             // 同 `SetTitle`：`Vec<LyricLine>` 不是 `Copy` ⇒ 克隆交换整表。
             Self::SetLyrics {
@@ -5378,6 +5436,19 @@ impl Op {
             // 只写那**一个**顶层字段：⛔ 不碰 `author`、⛔ 不碰 `bpm`、⛔ 不碰 `id`。
             Self::SetTitle { new_title, .. } => {
                 doc.title = new_title.clone();
+                Ok(())
+            }
+            // 只写 `metadata.description`：⛔ 不碰 `metadata.tags` / 时间戳 /
+            // 顶层 `title` / `author`。自由文本无校验，空串是合法明示值。
+            Self::SetDescription {
+                new_description, ..
+            } => {
+                doc.metadata.description = new_description.clone();
+                Ok(())
+            }
+            // 只写 `metadata.tags`：整表替换，⛔ 不碰同结构的描述/时间戳。
+            Self::SetTags { new_tags, .. } => {
+                doc.metadata.tags = new_tags.clone();
                 Ok(())
             }
             // 只写那**一个**顶层字段（整表替换）：⛔ 不碰音符的 `syllable`
@@ -7010,6 +7081,16 @@ mod tests {
                     source_start_samples: None,
                 },
                 new_clip: empty_midi_clip(fixture_id(605)),
+            },
+            // 工程注记：夹具的 `metadata` 是 `ProjectMetadata::default()`（描述空串、
+            // 标签空集）⇒ 两条 `old_*` 的前置条件成立；逆操作分别还原空串与空表。
+            Op::SetDescription {
+                old_description: String::new(),
+                new_description: "夜半 · 工程注记".to_owned(),
+            },
+            Op::SetTags {
+                old_tags: Vec::new(),
+                new_tags: vec!["ambient".to_owned(), "demo".to_owned()],
             },
             Op::Batch {
                 ops: vec![
@@ -13992,6 +14073,9 @@ mod tests {
             "transport",
             "name",
             "mute",
+            "metadata",
+            "description",
+            "tags",
         ] {
             let writers: Vec<&String> = rows
                 .iter()
@@ -14009,7 +14093,10 @@ mod tests {
         }
     }
 
-    /// 判据三（现状登记）：**五个字段在 `Op` 全集里没有任何写者**（差分口径）。
+    /// 判据三（现状登记）：**两个字段在 `Op` 全集里没有任何写者**（差分口径）。
+    ///
+    /// `metadata` 已于 T-FIX-2005986 补上 `SetDescription` / `SetTags`，从本登记移入
+    /// 判据六的 known-writable 探针表。
     ///
     /// 这是 `tests/field_write_reachability.rs` 那条**词法**断言（产品区 `.<字段>` 出现 0 次）
     /// 的**语义**版本：施加每个变体后，工程里**任何一处**该字段的值都不许变。
@@ -14022,13 +14109,13 @@ mod tests {
     /// 时，差异路径是 `metadata.description`，末端段是 `description` —— 只看末端会漏掉整族
     /// "写子字段"的形态（实测差分器就是这么归因的，见判据六）。
     #[test]
-    fn the_write_differential_finds_no_writer_for_the_registered_fields() {
+    fn the_write_differential_finds_no_writer_for_the_remaining_registered_fields() {
         let rows = op_write_differential();
         let fixture_tree =
             serde_json::to_value(fixture_document_for_differential()).expect("夹具可序列化");
         //  left this registry when SetTrackFolder (T-FIX-2005608)
-        // became its writer; the remaining four fields still have no writer.
-        for field in ["audio_config", "rng_seed", "metadata"] {
+        // became its writer; the remaining two fields still have no writer.
+        for field in ["audio_config", "rng_seed"] {
             // ⚠ **先证存在**再证"没人写"：否则"字段根本不在树里"会免费提供同一个空集
             //   （`§6.3` 第 4 条的同型陷阱——空集既可能是结论也可能是扫描器坏了）。
             assert!(
@@ -14062,7 +14149,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 80] = [
+        const FROZEN: [(&str, &[&str]); 81] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -14128,6 +14215,8 @@ mod tests {
             ("SetTimeSignature", &["time_signature"]),
             ("SetTimeSignaturePoint", &["time_signature_map"]),
             ("SetTitle", &["title"]),
+            ("SetDescription", &["metadata"]),
+            ("SetTags", &["metadata"]),
             ("SetTrackColor", &["tracks"]),
             ("SetTrackDelay", &["tracks"]),
             ("SetTrackMute", &["tracks"]),
@@ -14173,11 +14262,10 @@ mod tests {
     #[test]
     fn the_never_written_top_level_fields_match_frozen_dead_set() {
         /// 冻结读数：顶层**无写者**字段（2026-10-29 本机实测，字典序）。
-        const FROZEN_DEAD: [&str; 8] = [
+        const FROZEN_DEAD: [&str; 7] = [
             "audio_config",
             "id",
             "master_bus_track_id",
-            "metadata",
             "min_reader_version",
             "rng_seed",
             "schema_version",
@@ -14206,7 +14294,7 @@ mod tests {
         );
     }
 
-    /// 判据六（检测器自证）：**只改这五个字段里的某一个，差分器必须认出改的是它**。
+    /// 判据六（检测器自证）：**只改探针表里的某一个字段，差分器必须认出改的是它**。
     ///
     /// 为什么必需：判据三与判据五都是**空集**断言，而一台坏扫描器同样能免费提供空集
     /// （`AGENTS.md` §6.3 第 4 条的同型陷阱）。判据二用**既有写者**当探针，够不到
@@ -14352,7 +14440,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 80] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 81] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -14424,6 +14512,8 @@ mod tests {
             ("SetTimeSignature", &["denominator", "numerator"]),
             ("SetTimeSignaturePoint", &[]),
             ("SetTitle", &["title"]),
+            ("SetDescription", &["description"]),
+            ("SetTags", &["tags"]),
             ("SetTrackColor", &["color"]),
             ("SetTrackDelay", &["delay_samples"]),
             ("SetTrackMute", &["mute"]),

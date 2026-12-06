@@ -1,0 +1,433 @@
+// 夜半 (Yeban) — 工程信息对话框（T-FIX-2005986）
+//
+// 让用户直接修改工程的自由注记字段：
+// - 作者署名（顶层 `author`，经 `Op::SetAuthor` 提交、可撤销）；
+// - 工程描述（`metadata.description`，经 `Op::SetDescription` 提交）；
+// - 工程标签（`metadata.tags`，经 `Op::SetTags` 提交）。
+//
+// 约定：
+// - 标签用「每行一个」编码，避免标签内容本身含逗号时无法无损往返；
+// - 描述可多行，保留段内换行；确认时只去掉首尾空白；
+// - 提交走一次 `commit_ops`，宿主把它包成单个 `Op::Batch` ⇒ 一次撤销回退整张表单；
+// - 默认关着（`project-info-open = false`）⇒ 默认帧零像素变化。
+
+import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
+
+export component ProjectInfoDialog inherits Rectangle {
+    in-out property <string> project-author: "";
+    in-out property <string> project-description: "";
+    in-out property <string> project-tags: "";
+    in-out property <string> error: "";
+
+    callback confirm();
+    callback close();
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "project-info-dialog";
+    accessible-label: @tr("工程信息");
+
+    // D-UI-21：遮罩吞掉底层鼠标事件；关闭只有 ✕ / 取消 / Esc。
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    // D-UI-19：模态对话框内焦点闭环。
+    project-info-trap := FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == "\u{9}" || event.text == "\u{19}") {
+                if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                    reject
+                } else if (event.text == "\u{19}" || event.modifiers.shift) {
+                    root.focus-previous-control();
+                    accept
+                } else {
+                    root.focus-next-control();
+                    accept
+                }
+            } else if (event.text == "\u{1b}") {
+                root.close();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        Rectangle {
+            width: Math.max(Tokens.modal-inset, Math.min(520px, root.width - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(470px, root.height - Tokens.modal-inset * 2));
+            x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+            y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+            background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+            border-radius: Tokens.radius-lg;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            clip: true;
+
+            accessible-role: region;
+            accessible-id: "project-info-panel";
+            accessible-label: @tr("工程信息面板");
+
+            UiTitleText {
+                x: Tokens.space-6;
+                y: Tokens.space-4;
+                width: parent.width - 96px;
+                height: 24px;
+                text: @tr("工程信息");
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xl;
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 40px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("作者、描述与标签都是工程注记，只改工程元数据，不改磁盘文件名；可撤销。");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            // 关闭按钮 ×
+            Rectangle {
+                x: parent.width - 36px;
+                y: Tokens.space-4;
+                width: 24px;
+                height: 24px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                accessible-role: button;
+                accessible-id: "project-info-close-button";
+                accessible-label: @tr("关闭工程信息");
+                accessible-action-default => { root.close(); }
+
+                project-info-close-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.close();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "×";
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xl;
+                    horizontal-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.close(); }
+                }
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 72px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("作者");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 92px;
+                width: parent.width - 48px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: project-info-author-input.has-focus ? Tokens.gold : Tokens.line;
+
+                project-info-author-input := ImeAwareTextInput {
+                    x: 8px;
+                    y: 0;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text <=> root.project-author;
+                    single-line: true;
+                    select-all-on-focus: true;
+                    clear-selection-on-composition: true;
+                    font-family: Tokens.font-ui;
+                    color: Tokens.gold;
+                    font-size: Tokens.font-size-sm;
+                    vertical-alignment: center;
+                    accessible-role: text-input;
+                    accessible-id: "project-info-author-input";
+                    accessible-label: @tr("作者");
+                    accessible-value: root.project-author;
+                    accessible-read-only: false;
+                    edited => { root.error = ""; }
+                    accepted => { root.confirm(); }
+                }
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 130px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("描述（自由文本，可多行）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 150px;
+                width: parent.width - 48px;
+                height: 88px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: project-info-description-input.has-focus ? Tokens.gold : Tokens.line;
+
+                project-info-description-input := ImeAwareTextInput {
+                    x: 8px;
+                    y: 4px;
+                    width: parent.width - 16px;
+                    height: parent.height - 8px;
+                    text <=> root.project-description;
+                    single-line: false;
+                    font-family: Tokens.font-ui;
+                    color: Tokens.gold;
+                    font-size: Tokens.font-size-sm;
+                    vertical-alignment: top;
+                    accessible-role: text-input;
+                    accessible-id: "project-info-description-input";
+                    accessible-label: @tr("描述");
+                    accessible-value: root.project-description;
+                    accessible-read-only: false;
+                    edited => { root.error = ""; }
+                }
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 246px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("标签（每行一个；空行忽略）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 266px;
+                width: parent.width - 48px;
+                height: 88px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: project-info-tags-input.has-focus ? Tokens.gold : Tokens.line;
+
+                project-info-tags-input := ImeAwareTextInput {
+                    x: 8px;
+                    y: 4px;
+                    width: parent.width - 16px;
+                    height: parent.height - 8px;
+                    text <=> root.project-tags;
+                    single-line: false;
+                    font-family: Tokens.font-ui;
+                    color: Tokens.gold;
+                    font-size: Tokens.font-size-sm;
+                    vertical-alignment: top;
+                    accessible-role: text-input;
+                    accessible-id: "project-info-tags-input";
+                    accessible-label: @tr("标签（每行一个）");
+                    accessible-value: root.project-tags;
+                    accessible-read-only: false;
+                    edited => { root.error = ""; }
+                }
+            }
+
+            // 失败 / 校验拒绝提示行
+            UiText {
+                x: Tokens.space-6;
+                y: 362px;
+                width: parent.width - 48px;
+                height: 32px;
+                visible: root.error != "";
+                text: root.error;
+                color: Tokens.skin-arm;
+                font-size: Tokens.font-size-xs;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-id: "project-info-error";
+                accessible-label: @tr("工程信息保存失败的原因");
+                accessible-value: root.error;
+            }
+
+            // 取消按钮
+            Rectangle {
+                x: parent.width - 188px;
+                y: parent.height - 44px;
+                width: 76px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: project-info-cancel-focus.has-focus ? Tokens.gold : Tokens.line;
+                accessible-role: button;
+                accessible-id: "project-info-cancel-button";
+                accessible-label: @tr("取消");
+                accessible-action-default => { root.close(); }
+
+                project-info-cancel-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.close();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("取消");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.close(); }
+                }
+            }
+
+            // 确定按钮
+            Rectangle {
+                x: parent.width - 100px;
+                y: parent.height - 44px;
+                width: 76px;
+                height: 28px;
+                background: Tokens.gold-deep;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: project-info-confirm-focus.has-focus ? Tokens.gold-bright : Tokens.gold;
+                accessible-role: button;
+                accessible-id: "project-info-confirm-button";
+                accessible-label: @tr("确定");
+                accessible-action-default => { root.confirm(); }
+
+                project-info-confirm-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.confirm();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("确定");
+                    color: Tokens.ink-0;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.confirm(); }
+                }
+            }
+        }
+    }
+
+    public function focus-first-control() {
+        project-info-author-input.focus();
+    }
+
+    function focus-next-control() {
+        if (project-info-author-input.has-focus) {
+            project-info-description-input.focus();
+        } else if (project-info-description-input.has-focus) {
+            project-info-tags-input.focus();
+        } else if (project-info-tags-input.has-focus) {
+            project-info-confirm-focus.focus();
+        } else if (project-info-confirm-focus.has-focus) {
+            project-info-cancel-focus.focus();
+        } else if (project-info-cancel-focus.has-focus) {
+            project-info-close-focus.focus();
+        } else {
+            project-info-author-input.focus();
+        }
+    }
+
+    function focus-previous-control() {
+        if (project-info-author-input.has-focus) {
+            project-info-close-focus.focus();
+        } else if (project-info-description-input.has-focus) {
+            project-info-author-input.focus();
+        } else if (project-info-tags-input.has-focus) {
+            project-info-description-input.focus();
+        } else if (project-info-confirm-focus.has-focus) {
+            project-info-tags-input.focus();
+        } else if (project-info-cancel-focus.has-focus) {
+            project-info-confirm-focus.focus();
+        } else {
+            project-info-cancel-focus.focus();
+        }
+    }
+}

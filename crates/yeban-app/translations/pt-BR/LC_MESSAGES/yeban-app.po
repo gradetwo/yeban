@@ -3907,6 +3907,39 @@ msgstr "Não conectado eq_mid2_*"
 msgid "未接入 eq_high_*"
 msgstr "Não conectado eq_high_*"
 
+msgid "作者"
+msgstr "Autor"
+
+msgid "作者、描述与标签都是工程注记，只改工程元数据，不改磁盘文件名；可撤销。"
+msgstr "O autor, a descrição e as etiquetas são notas do projeto. Eles alteram apenas os metadados do projeto, não o nome do arquivo, e podem ser desfeitos."
+
+msgid "关闭工程信息"
+msgstr "Fechar informações do projeto"
+
+msgid "工程信息"
+msgstr "Informações do projeto"
+
+msgid "工程信息..."
+msgstr "Informações do projeto..."
+
+msgid "工程信息保存失败的原因"
+msgstr "Motivo da falha ao salvar as informações do projeto"
+
+msgid "工程信息面板"
+msgstr "Painel de informações do projeto"
+
+msgid "描述"
+msgstr "Descrição"
+
+msgid "描述（自由文本，可多行）"
+msgstr "Descrição (texto livre, várias linhas permitidas)"
+
+msgid "标签（每行一个）"
+msgstr "Etiquetas (uma por linha)"
+
+msgid "标签（每行一个；空行忽略）"
+msgstr "Etiquetas (uma por linha; linhas vazias são ignoradas)"
+
 msgid "轨道 {} 独奏安全"
 msgstr "Faixa {} solo seguro"
 

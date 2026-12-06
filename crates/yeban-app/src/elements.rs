@@ -5408,6 +5408,72 @@ impl ElementRegistry {
             "确认重命名工程",
             false,
         );
+        // 工程信息对话框（T-FIX-2005986）：默认关闭（`project-info-open=false`），
+        // 不进默认帧。经 `host::wire_project_info` 提交 `SetAuthor` / `SetDescription` /
+        // `SetTags`，一次 `commit_ops` 包成一个 `Batch` ⇒ 一次撤销回退整张表单。
+        registry.add(
+            "project-info-dialog",
+            ElementKind::Region,
+            "dialogs/project_info_dialog.slint",
+            "工程信息对话框",
+            false,
+        );
+        registry.add(
+            "project-info-panel",
+            ElementKind::Region,
+            "dialogs/project_info_dialog.slint",
+            "工程信息面板",
+            false,
+        );
+        registry.add(
+            "project-info-close-button",
+            ElementKind::Button,
+            "dialogs/project_info_dialog.slint",
+            "关闭工程信息",
+            false,
+        );
+        registry.add(
+            "project-info-author-input",
+            ElementKind::TextInput,
+            "dialogs/project_info_dialog.slint",
+            "作者输入框",
+            false,
+        );
+        registry.add(
+            "project-info-description-input",
+            ElementKind::TextInput,
+            "dialogs/project_info_dialog.slint",
+            "工程描述输入框",
+            false,
+        );
+        registry.add(
+            "project-info-tags-input",
+            ElementKind::TextInput,
+            "dialogs/project_info_dialog.slint",
+            "工程标签输入框（每行一个）",
+            false,
+        );
+        registry.add(
+            "project-info-error",
+            ElementKind::Text,
+            "dialogs/project_info_dialog.slint",
+            "工程信息保存失败原因（空 = 无失败）",
+            false,
+        );
+        registry.add(
+            "project-info-cancel-button",
+            ElementKind::Button,
+            "dialogs/project_info_dialog.slint",
+            "取消工程信息编辑",
+            false,
+        );
+        registry.add(
+            "project-info-confirm-button",
+            ElementKind::Button,
+            "dialogs/project_info_dialog.slint",
+            "确认工程信息编辑",
+            false,
+        );
         registry.add(
             "template-save-button",
             ElementKind::Button,
