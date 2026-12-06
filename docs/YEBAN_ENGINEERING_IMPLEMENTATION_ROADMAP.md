@@ -110,7 +110,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 - 鼓机电路建模 ➔ `crates/yeban-dsp/src/drums/`（808/909 经典鼓机音色合成配方，⛔ 非模拟电路物理建模）
 - 减法合成器 ➔ `crates/yeban-dsp/src/polysynth.rs`（双振荡器减法复音合成器）
 - SFZ 引擎 ➔ `crates/yeban-sfz/`（零拷贝 SFZ v2 词法解析器与静态语音池）
-- 乐理与流派库 ➔ `crates/yeban-theory/`（159 种世界音乐流派规则与和弦声部连接算法）
+- 乐理与流派库 ➔ `crates/yeban-theory/`（182 种世界音乐流派规则与和弦声部连接算法）
 - 离线母带与格式导出 ➔ `crates/yeban-render/`（Rayon 极速渲染、RF64 写入器、实验性 Ableton ALS Gzip 导出器与 MIDI 0/1 序列化器）
 
 ---
