@@ -5,9 +5,10 @@
 - **关联**: `~/zimmer-ui-mode-report.md` §5.2（`N-UI-2`，本轮**复现**：2 条循环摆放，渲染展开 **2962** 个音符，界面零表示）；
   `ADR-0010 D5`（循环展开的**单一实现**：引擎／MCP／界面剪辑几何共用 `ClipPlacement::loop_repeat()`）、
   `ADR-0005`（界面⛔ 持有第二份权威）、`[UI-NOTE-004]`（编曲辅助）、`HD-56`（基准可重录路径）
-- **落点（批准后）**: 批 `B` ⇒ `crates/yeban-app/ui/app.slint`（剪辑头模板加一个派生徽标）＋
-  `crates/yeban-app/src/bridge.rs`（把 `loop_repeat()` 的**既有读数**——区间与次数——送进剪辑元数据，
-  ⛔ 不在界面重算第二份）；批 `C` ⇒ 另加 `audio_clip.rs` 的剪辑几何臂（按遍分割矩形）；
+- **落点（批准后）**: 批 `B` ⇒ `crates/yeban-app/ui/arrangement.slint`（剪辑头模板加一个派生徽标）＋
+  `crates/yeban-app/src/bridge.rs`（把 `loop_repeat()` 的算出读数——区间与次数——送进剪辑元数据，
+  ⛔ 不在界面重算第二份；现况桥接只送 `loop_config` 的原始区间，遍数 `iterations` 未送、
+  三字段在桥外零消费）；批 `C` ⇒ 另加 `audio_clip.rs` 的剪辑几何臂（按遍分割矩形）；
   批 `D` ⇒ 再加编辑手势与撤销语义（最大面）。三批都**预期重录 5 张 Linux 基准**
   （仅当默认演示工程含循环摆放时；现读报告工程含 2 条 ⇒ 若演示工程同样含循环，画面必变）
 
@@ -19,8 +20,8 @@
 | # | 事实 | 出处（符号级） |
 | :--- | :--- | :--- |
 | 1 | 循环数据的**唯一真相**在模型层：`ClipPlacement::loop_repeat() -> Option<LoopRepeat>`（区间 `[start, end)` + `iterations`），`None` ＝ 单遍 | `yeban-model/src/loop_plan.rs` |
-| 2 | 渲染/展开三处共用同一实现（引擎／MCP／界面剪辑几何），`#249`/`ADR-0010 D4` 明文登记，pickup 段原样播一遍、循环段按遍搬运 `source_offset` | `yeban-app/src/audio_clip.rs`、`yeban-engine/src/audio_clip.rs` |
-| 3 | 界面编曲轨上**只画一个矩形**：矩形时长＝placement 全时长（**已含**全部重复遍，时间轴长度口径是**诚实的**），矩形内部**没有**任何"这是循环／重复了 N 遍"的视觉或树内表示 | `ui/app.slint` 剪辑模板 ＋ 报告 §5.2 树读数 |
+| 2 | 渲染/展开三处共用同一实现（引擎音频／MCP 渲染／app 离线音频），`#249`/`ADR-0010 D4` 明文登记，pickup 段原样播一遍、循环段按遍搬运 `source_offset` | `yeban-app/src/audio_clip.rs`、`yeban-engine/src/audio_clip.rs` |
+| 3 | 界面编曲轨上**只画一个矩形**：矩形时长＝placement 全时长（**已含**全部重复遍，时间轴长度口径是**诚实的**），矩形内部**没有**任何"这是循环／重复了 N 遍"的视觉或树内表示 | `ui/arrangement.slint` 剪辑模板 ＋ 报告 §5.2 树读数 |
 | 4 | 报告复现（单位＝条/遍/个）：工程 **2** 条循环摆放 —— Timpani 起 `92160`、长 `153600`、区间 `0–3840`、重复 **40** 遍；Ostinato 起 `30720`、长 `276480`、区间 `0–3840`、重复 **72** 遍；渲染展开 **2962** 个音符 | `~/zimmer-ui-mode-report.md` §5.2 |
 
 ⚠ 规范未规定循环的界面表现（架构/路线图无此条；UI/UX 稿是 Advisory）⇒ 规范缺口，按 §5.7 登记。
