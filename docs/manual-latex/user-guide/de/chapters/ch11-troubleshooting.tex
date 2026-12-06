@@ -27,7 +27,7 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
   \item \textbf{Fader und Pan}: Steht der Spurfader oder Master-Fader ganz unten? Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master in einem Schritt wieder her.
   \item \textbf{Gerätekette}: Wurde das Instrument geladen? Ist ein Effekt umgangen? Umgangene Geräte sind nicht dasselbe wie gelöschte.
   \item \textbf{Clip und Fades}: Liegt unter dem Playhead tatsächlich ein Clip? Wurde er bis zur Stille gekürzt, oder verschlucken sein Ein-/Ausblenden das Ganze?
-  \item \textbf{Materialien vorhanden?}: Ein fehlendes Sample bedeutet zweierlei: Ein fehlendes externes SFZ-Sample wird als MissingSample-Diagnose aufgezeichnet, die betroffene Region bleibt stumm und wird gezählt, während der Rest normal klingt, und das Speichern ist nicht betroffen; ein fehlendes eingebettetes Audio-Asset lässt das Speichern laut fehlschlagen (SaveError::MissingAsset), ohne ein einziges Byte zu schreiben. Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt hat gar kein Projektverzeichnis, sodass relative SFZ-Pfade gegen die Sample-Bibliothekswurzel, dann die Repository-Wurzel und zuletzt das Arbeitsverzeichnis aufgelöst werden — Samples, die nur neben der Projektdatei liegen, werden erst nach dem Speichern gefunden.
+  \item \textbf{Materialien vorhanden?}: Ein fehlendes Sample bedeutet zweierlei: Ein fehlendes externes SFZ-Sample wird als MissingSamples-Diagnose aufgezeichnet, die betroffene Region bleibt stumm und wird gezählt, während der Rest normal klingt, und das Speichern ist nicht betroffen; ein fehlendes eingebettetes Audio-Asset lässt das Speichern laut fehlschlagen (SaveError::MissingAsset), ohne ein einziges Byte zu schreiben. Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt hat gar kein Projektverzeichnis, sodass relative SFZ-Pfade gegen die Sample-Bibliothekswurzel, dann die Repository-Wurzel und zuletzt das Arbeitsverzeichnis aufgelöst werden — Samples, die nur neben der Projektdatei liegen, werden erst nach dem Speichern gefunden.
   \item \textbf{Control Room}: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.
 \end{enumerate}
 
@@ -125,8 +125,7 @@ die Bind-Adresse.
 
 Das App-Testziel ist schwer: Auf einem 4-GB-Rechner wird \texttt{cargo test -p yeban-app}
 vom Kernel beendet (rustc SIGKILL) nach etwa 35 Minuten ohne Ergebnis; dieselbe Art von
-Assertions in eine leichtere Crate (\texttt{yeban-model}) zu verschieben, kompilierte in etwa
-1m39s und lief in etwa 1s. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
+Assertions in eine leichtere Crate (\texttt{yeban-model}) zu verschieben, kompilierte und lief. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
 8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen.
 
 \subsection{Ein minimaler Verifikationssatz bei knappen Ressourcen}
