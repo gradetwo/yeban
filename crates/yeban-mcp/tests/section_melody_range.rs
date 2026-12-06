@@ -347,8 +347,9 @@ fn out_of_range_and_inverted_are_rejected_naming_the_key() {
     );
 }
 
-/// ⭐ 判据 4（D3 的消费面）：两键⛔ 脱离 `materialSource:"theory"`，也⛔ 脱离
-/// `includeMelody: true` —— 与力度那一票不同，音域**没有**"恒消费"的路径。
+/// ⭐ 判据 4（D3 的消费面）：两键只要求 `includeMelody: true` 在场 —— `materialSource`
+/// 可为 `theory` 或 `project`（`project` 源上旋律另需显式 `scale`）；与力度那一票不同，
+/// 音域**没有**"恒消费"的路径。
 #[test]
 fn register_keys_require_a_melody_part_on_either_source() {
     // ⭐ 审计 `N1` 正例：`'project'` 源 + `includeMelody` + 显式 `scale`

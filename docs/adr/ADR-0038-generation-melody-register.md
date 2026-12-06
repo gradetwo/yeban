@@ -4,7 +4,7 @@
 - **决定者**: 集成者（Agent，参考 Logic Pro 的 Melodic Sampler / "Range" 与 DAW 通用的
   note-range 口径自行裁决）
 - **关联**: `MCP-TOOL-005`（`yeban_propose_section`）、`ADR-0016`（缺省逐字节兼容契约）、
-  `ADR-0017` D1（旋律声部的引入，其文档串逐字写着"音域 `MelodyConstraints::DEFAULT`"）、
+  `ADR-0017` D1（旋律声部的引入，其文档串称音高符合 `MelodyConstraints::DEFAULT`）、
   `ADR-0028`（**同一根轴的前半**：和声声部音域 ⇒ 自构 `SECTION_THREE_VOICES`，并在"没做的"
   第 1 条把"更多音域旋钮"推给下一票）、`ADR-0036`（`onsetsPerBar`：同一生成路径的网格轴）、
   `ADR-0037`（力度阶梯：同一族"给了必须被消费"的耦合口径）；`ARCH-DET-001`
@@ -16,7 +16,7 @@
 
 ## 背景（先测后改，AGENTS.md §6）
 
-审计 `G8` 的登记原文（`GAPS.md:139`）五个轴里，**音域**这一轴此前只闭合了一半：
+审计 `G8` 的登记原文（台账 `G8` 行，`docs/DEVELOPMENT_LEDGER.md:236`）五个轴里，**音域**这一轴此前只闭合了一半：
 `ADR-0028` D1 交付的是**和声声部**的音域（`VoicingConstraints` / `SECTION_THREE_VOICES`），
 而**旋律声部**的音高窗口从来是 theory 出厂常量。台账 `## 2026-10-28：G8 闭合度更正`
 把它登记为 `G8f`（⛔ 未开工）。本票兑现 `G8f` 的**音域半片**。
@@ -84,12 +84,14 @@
 ### D3 消费校验：给了必须被消费（比力度那一票更严）
 
 `melodyLower` / `melodyUpper` 只被**旋律生成路径**读取（和声声部走 `ADR-0028` 的
-`VoicingConstraints`，鼓⛔ 有固定 GM 音高），因此同一次调用必须同时满足：
+`VoicingConstraints`，鼓⛔ 有固定 GM 音高），因此同一次调用必须满足：
 
-1. `materialSource: "theory"`（外部素材路径的音高由调用方给出，本层不覆盖）；
-2. `includeMelody: true`（键缺省 = `false` ⇒ 给了音域却没有旋律声部 ＝ 参数被静默忽略）。
+`includeMelody: true`（键缺省 = `false` ⇒ 给了音域却没有旋律声部 ＝ 参数被静默忽略）。
+`materialSource` 可为 `theory` 或 `project`：`project` 源上旋律另需显式 `scale`
+（音阶无法从工程材料判出；缺 `scale` ⇒ `INVALID_PARAMETER_RANGE` + `hint`，
+见 `section_build.rs:2826` 的 `N1` 注释）。
 
-任一不满足 ⇒ `INVALID_PARAMETER_RANGE` + `hint`（点名要补的键）。这与 `ADR-0037` D4 的
+缺 `includeMelody: true` ⇒ `INVALID_PARAMETER_RANGE` + `hint`（点名要补的键）。这与 `ADR-0037` D4 的
 "⛔ 不要求鼓/旋律在场"是**同一规则的两种取值**，差别在事实本身：力度下档被和声声部
 **恒**消费，音域窗口则没有任何"恒消费"的路径。
 
@@ -105,8 +107,8 @@
 ## 非范围（登记，⛔ 补齐）
 
 - `N1` **旋律动机／主题变形**：theory 里⛔ 没有任何 motive 概念
-  （`melody.rs:16` 逐字写着"旋律型 (motif)、句法、终止式一律不做"）⇒ `GAPS.md:139`
-  的"无旋律动机"这一轴**不在本票**，且它是**产品范围决定**（要新建 theory 侧的动机模型），
+  （`melody.rs:16` 逐字写着"旋律型 (motif)、句法、终止式一律不做"）⇒ 台账 `G8` 行
+  （`docs/DEVELOPMENT_LEDGER.md:236`）的"无旋律动机"这一轴**不在本票**，且它是**产品范围决定**（要新建 theory 侧的动机模型），
   已登记待人类裁决，⛔ 自行发明。
 - `N2` **跳进上界 `melodyMaxLeap`**：`MelodyConstraints.max_leap` 同样可以从入参给
   （theory 侧零成本），但它不是"音域"⇒ 不进本票，避免一根轴上挂两个单位。
@@ -123,8 +125,9 @@
    只有**音高**改变且恒落在请求窗口内（把"音域⛔ 不筛点、⛔ 不改时值"钉住）。
 3. 越界（`128` / 超出 `u8` 宽度）点名是哪个键；倒序 ⇒ `lower > upper` 拒绝并回显两值；
    `lower == upper` 合法（单音窗口）。
-4. 耦合：非 `theory` 或缺 `includeMelody: true` ⇒ 拒绝并点名要补的键；正例：给了窗口
-   就必须真的改变音高。
+4. 耦合：缺 `includeMelody: true` ⇒ 拒绝并点名要补的键；`materialSource` 可为
+   `theory` 或 `project`（`project` 源上旋律另需显式 `scale`）；正例：给了窗口
+   就必须真的改变音高（`project` 源正例由 `register_keys_require_a_melody_part_on_either_source` 钉住）。
 5. 不可行窗口 ⇒ `INVALID_PARAMETER_RANGE`，载荷里 `theoryStep` 指向旋律阶段
    （转发 theory 的判定，⛔ 本层抄可行性表）。
 6. 两个声明面同源（注册表 `ParamSpec` ⇄ 契约 JSON 的 `minimum`/`maximum`/`default`

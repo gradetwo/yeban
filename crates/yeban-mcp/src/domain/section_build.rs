@@ -1248,7 +1248,8 @@ pub struct PlanOptions<'a> {
     pub progression: Option<&'a str>,
     /// 追加鼓组声部（`ADR-0017` D1）；只允许与 `material_source: Some("theory")` 同给。
     pub include_drums: Option<bool>,
-    /// 追加旋律声部（`ADR-0017` D1）；只允许与 `material_source: Some("theory")` 同给。
+    /// 追加旋律声部（`ADR-0017` D1）；两源都可给，`'project'` 源上须同时显式 `scale`
+    /// （音阶无法从工程材料判出；缺 `scale` ⇒ 响亮拒，见 `plan_with_options` 的 `N1` 注释）。
     pub include_melody: Option<bool>,
     /// 鼓点密度档位（`ADR-0028`）；只允许与 `include_drums: Some(true)` 同给。
     /// `None` / `Some("normal")` = 逐字节维持既有鼓组输出。
@@ -2789,10 +2790,10 @@ pub fn plan(
 /// `options.progression` 只被 `'theory'` 消费：给了就用它（`Progression::parse`），
 /// 否则取流派首选走向（`GenreRule::progression_at(0)`，再兜底 `"I-V-vi-IV"`）。
 ///
-/// `options.include_drums` / `options.include_melody`（`ADR-0017`）只在
-/// `material_source: Some("theory")` 时可取 `true`：它们把 `"· Drums"` /
-/// `"· Melody"` 两条声部追加在和声声部之后；缺省（`None` / `false`）与既有行为
-/// 逐字节相同。
+/// `options.include_drums` / `options.include_melody`（`ADR-0017`）在两条材料源上
+/// 都可取 `true`：它们把 `"· Drums"` / `"· Melody"` 两条声部追加在和声声部之后；
+/// 缺省（`None` / `false`）与既有行为逐字节相同。`'project'` 源上旋律另需显式
+/// `scale`（音阶无法从工程材料判出）；鼓在两源都不读和声材料，⛔ 受此限。
 ///
 /// `options.onsets_per_bar`（`ADR-0036` D2/D4）：鼓组与旋律的**每小节**音头数。
 /// `None` = 从该流派的拍号导出（[`grid_onsets_per_bar`]，4/4 ⇒ 16 ⇒ 逐字节相同）；
@@ -2804,9 +2805,9 @@ pub fn plan(
 /// # Errors
 ///
 /// 同 [`plan`]；理论路径额外的失败（走向 / 音阶 / 声部连接 / 鼓组 / 旋律）映射到
-/// `INVALID_PARAMETER_RANGE`，`data.theoryStep` 说明是哪一步。`include_drums` /
-/// `include_melody` 为 `true` 而 `material_source` 不是 `"theory"` ⇒
-/// `INVALID_PARAMETER_RANGE`（`data.hint` 指出要补 `materialSource`）。
+/// `INVALID_PARAMETER_RANGE`，`data.theoryStep` 说明是哪一步。`include_melody` 为
+/// `true` 且 `material_source` 为 `'project'` 而未给 `scale` ⇒
+/// `INVALID_PARAMETER_RANGE`（`data.hint` 指出要补 `scale`）。
 pub fn plan_with_options(
     project: &YebanProjectV1,
     section_name: &str,
@@ -3001,8 +3002,8 @@ pub fn plan_with_options(
     let ladder = velocity_ladder(options.velocity_min, options.velocity_max)?;
     // ⭐ `ADR-0038` D3：给了必须被消费 —— 音高窗口**只**被旋律生成路径读取（和声走
     // `ADR-0028` 的 `VoicingConstraints`，鼓的音高是 GM 键），因此这里比力度那一票**更严**：
-    // 除了 `materialSource:"theory"`，还要求 `includeMelody: true` 在场（缺省 `false` ⇒
-    // 给了窗口却没有旋律声部 = 参数被静默忽略）。
+    // `materialSource` 可为 `theory` 或 `project`，但仍要求 `includeMelody: true` 在场
+    // （缺省 `false` ⇒ 给了窗口却没有旋律声部 = 参数被静默忽略）。
     // ⭐ `ADR-0039` D3：跳进上界的消费点**同一个** ⇒ 三个键共用这条校验。⚠ 折成一个
     // `register_given` 而⛔ 把同一个条件写三遍（写三遍迟早有一遍漏掉新键）。
     // ⭐ `ADR-0045` D3：取音种子的消费点**还是同一个** ⇒ 四键共用，⛔ 另起一条同样的判断。
