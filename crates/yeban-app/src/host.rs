@@ -17865,7 +17865,72 @@ pub fn wire_input(ui: &MainWindow, context: Rc<RefCell<InputContext>>) {
     });
 }
 
-/// ⭐ BPM 敲入的**唯一**提交实现（`ui/transport.slint` 的 `bpm-input.accepted`）。
+/// BPM 敲入被拒的两类原因：非数字 / 越出模型区间。
+///
+/// 中文列是源语言；其余八列按 [`crate::cli::Language::ALL`] 顺序排列，沿用仓库
+/// 对宿主运行时文案的既有口径（`match Language` 闭集表，不进 `.po` 词表）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BpmRejectText {
+    NotANumber,
+    OutOfRange,
+}
+
+const BPM_REJECT_TEXTS: [[&str; 9]; 2] = [
+    [
+        "BPM 输入无效：{input} 不是数字；合法区间 {min} 至 {max}，工程值保持 {old}",
+        "Invalid BPM input: {input} is not a number; valid range is {min} to {max}; project value remains {old}",
+        "Entrée BPM invalide : {input} n’est pas un nombre ; plage valide {min} à {max} ; la valeur du projet reste {old}",
+        "Entrada de BPM no válida: {input} no es un número; el rango válido es {min} a {max}; el valor del proyecto sigue siendo {old}",
+        "Entrada de BPM inválida: {input} não é um número; o intervalo válido é {min} a {max}; o valor do projeto permanece {old}",
+        "BPM 入力が無効です：{input} は数値ではありません。有効範囲は {min}～{max}、プロジェクト値は {old} のままです",
+        "BPM 입력이 잘못되었습니다: {input}은(는) 숫자가 아닙니다. 유효 범위는 {min}~{max}이며 프로젝트 값은 {old}로 유지됩니다",
+        "Недопустимый ввод BPM: {input} не является числом; допустимый диапазон — от {min} до {max}; значение проекта остаётся {old}",
+        "Ungültige BPM-Eingabe: {input} ist keine Zahl; gültiger Bereich {min} bis {max}; Projektwert bleibt {old}",
+    ],
+    [
+        "BPM {input} 超出合法区间 {min} 至 {max}；工程值保持 {old}",
+        "BPM {input} is outside the valid range {min} to {max}; project value remains {old}",
+        "BPM {input} dépasse la plage valide {min} à {max} ; la valeur du projet reste {old}",
+        "El BPM {input} está fuera del rango válido {min} a {max}; el valor del proyecto sigue siendo {old}",
+        "O BPM {input} está fora do intervalo válido {min} a {max}; o valor do projeto permanece {old}",
+        "BPM {input} は有効範囲 {min}～{max} を外れています。プロジェクト値は {old} のままです",
+        "BPM {input}은(는) 유효 범위 {min}~{max}를 벗어났습니다. 프로젝트 값은 {old}로 유지됩니다",
+        "BPM {input} вне допустимого диапазона {min}–{max}; значение проекта остаётся {old}",
+        "BPM {input} liegt außerhalb des gültigen Bereichs {min} bis {max}; Projektwert bleibt {old}",
+    ],
+];
+
+impl BpmRejectText {
+    fn message(self, lang: crate::cli::Language, input: &str, old_bpm: f64) -> String {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        let lang_index = match lang {
+            ZhCn => 0,
+            EnUs => 1,
+            FrFr => 2,
+            EsEs => 3,
+            PtBr => 4,
+            JaJp => 5,
+            KoKr => 6,
+            RuRu => 7,
+            DeDe => 8,
+        };
+        // 非数字分支把原文带引号，空白 / 空串也不会在提示里消失成一个空位。
+        let shown_input = if self == Self::NotANumber {
+            format!("{input:?}")
+        } else {
+            input.to_owned()
+        };
+        let template = BPM_REJECT_TEXTS[self as usize][lang_index];
+        // 用户输入最后替换：原文里就算写着 `{min}` / `{old}` 也不会被二次展开。
+        template
+            .replace("{min}", &yeban_model::project::MIN_BPM.to_string())
+            .replace("{max}", &yeban_model::project::MAX_BPM.to_string())
+            .replace("{old}", &format!("{old_bpm:.2}"))
+            .replace("{input}", &shown_input)
+    }
+}
+
+/// BPM 敲入的**唯一**提交实现（`ui/transport.slint` 的 `bpm-input.accepted`）。
 ///
 /// ## 它做什么（只有一件事）
 ///
@@ -17874,12 +17939,16 @@ pub fn wire_input(ui: &MainWindow, context: Rc<RefCell<InputContext>>) {
 /// 然后提交**恰好一次** `Op::SetTempo { old_bpm, new_bpm }`，
 /// 最后重投影 —— 输入框经双向绑定显示**权威工程**的格式化读数（`{:.2}`）。
 ///
-/// ## 不提交的四种情形（都只把显示写回权威值，工程一位不动）
+/// ## 不提交的四种情形（工程一位不动，并把显示写回权威值）
 ///
 /// * 不是数字（`"abc"` / `""`）；
 /// * 不是有限值（`"NaN"` / `"inf"`）；
 /// * 超出 `MIN_BPM..=MAX_BPM`（判定口径与 `Op::validate` 逐字相同）；
 /// * 与权威值**逐位相同**（"128" 与 "128.00" 是同一件事 ⇒ 不制造空撤销）。
+///
+/// T-FIX-2006666：前三种拒绝理由不能只落在 stderr —— 界面在回车后无条件关闭编辑框，
+/// 用户只剩"字段关了、读数没变"。现在非数字与越界两类各写一条可见的错误级提示
+/// （含输入、合法区间与保留值），文案走九语闭集表；同值仍只做读数归一化。
 ///
 /// ## 边界（如实登记）
 ///
@@ -17918,6 +17987,9 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let old_bpm = project.bpm;
         let Ok(new_bpm) = text.trim().parse::<f64>() else {
             eprintln!("[yeban-app] BPM 敲入的不是数字（{text:?}）⇒ 没有提交");
+            let notice =
+                BpmRejectText::NotANumber.message(current_language(), text.trim(), old_bpm);
+            report_notice(&ui, &notice, true);
             refresh_undo_window(&ui, &port, true);
             return;
         };
@@ -17929,6 +18001,9 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 yeban_model::project::MIN_BPM,
                 yeban_model::project::MAX_BPM
             );
+            let notice =
+                BpmRejectText::OutOfRange.message(current_language(), text.trim(), old_bpm);
+            report_notice(&ui, &notice, true);
             refresh_undo_window(&ui, &port, true);
             return;
         }
