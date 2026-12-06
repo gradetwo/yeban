@@ -102,7 +102,7 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
 12. **glob 形式**（`*` / `?` / `**`）先从第一候选向下遍历；无匹配时才在
     `Programs/` 第二候选再遍历一次（有匹配就停）；均不跟随符号链接，
     受 `ParseLimits` 的 `max_glob_matches` / `max_glob_scanned` / `max_glob_depth`
-    三重上限约束；`#define` 宏在展开 include 路径之前先行展开，未定义宏会告警。
+    三重上限约束；`#define` 宏在展开 include 路径之前先行展开；未定义宏原样保留（不告警），随后通常因找不到文件而记 NotFound。
 
 ## 3. 采样文件的读取与失败记账
 
@@ -110,8 +110,8 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
 `SampleLimits`。
 
 13. **按后缀分腿解码**（`is_plain_wav_suffix`，只决定走哪条腿、⛔ 不决定成败，
-    也不做内容嗅探）：后缀 `.wav` / `.wave`（大小写不敏感）走 hound 读 PCM 并折到
-    声道 0；其余后缀交给 `yeban_decode::decode_mono_channel0` 按**内容**探测容器。
+    也不做内容嗅探）：后缀 `.wav` / `.wave`（大小写不敏感）走 hound 腿读 PCM，声道
+    原样保留（立体声不折单声道）；其余后缀交给 `yeban_decode::decode_path` 按**内容**探测容器，同样保声道。
     `yeban-decode` 的支持清单是明确的：WAV、FLAC、OGG / Vorbis、ADPCM
     （`crates/yeban-decode/src/lib.rs` 模块文档）；上游的 Matroska、MP3、AAC、
     ALAC、AIFF、CAF、ISO-MP4 **一律不启用**，这类文件会解码失败并进 `sampleFailures`。
