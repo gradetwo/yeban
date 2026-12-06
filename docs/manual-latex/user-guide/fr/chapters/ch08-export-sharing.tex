@@ -195,7 +195,7 @@ par MCP), l'exportation retombe sur un répertoire fixe :
 Le reçu des stems est un ensemble de champs structurés (outcome/dir/stems/skipped/bytes/manifest et comptes de clips audio…) ; la ligne lisible dit « Export des stems terminé · N stems (M ignorés) → répertoire de sortie ». Le préfixe \texttt{exported-stems:} n'apparaît que dans le reçu de la ligne de commande, pas dans celui de l'interface. Au-delà du nombre de pistes ignorées, regardez aussi le compte des \textbf{clips audio} rendus ou
 ignorés : si tous les clips audio d'un stem ont été ignorés, le message devrait être rétrogradé en avertissement
 plutôt que de continuer à dire simplement « stems terminés ». Quand vous voyez « terminé », il est prudent de
-vérifier le compte des clips dans le reçu.
+vérifier le compte des clips dans le reçu. Chaque ligne \texttt{stem:} du reçu porte aussi \texttt{path=}, \texttt{fileName=} et \texttt{bytes=} : on peut donc vérifier les fichiers sur disque sans ouvrir le manifest ; le manifest ajoute le \texttt{sha256} de chaque stem et le total \texttt{bytesTotal} — les deux preuves se complètent.
 
 Le reçu persistant de la GUI est \textbf{une} ligne structurée \texttt{module:action=export-stems:outcome=ok:...} portant \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} et \texttt{stem\_index\_rule} (au besoin \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Elle ne nomme aucune piste : la liste par piste \texttt{skippedTracks} n'existe que dans les reçus MCP/CLI, la GUI ne donne que des comptes.
 

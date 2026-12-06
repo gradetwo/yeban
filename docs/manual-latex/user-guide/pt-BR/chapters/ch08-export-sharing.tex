@@ -201,7 +201,7 @@ O recibo de stems é um conjunto de campos estruturados (outcome/dir/stems/skipp
 observe a dimensão dos \textbf{clips de áudio}: contagens de clips renderizados/ignorados.
 Se todos os clips de áudio de um stem foram ignorados, a mensagem deve ser rebaixada para
 um aviso em vez de continuar dizendo apenas ``stems complete''. Quando você vir
-``complete'', conferir as contagens de clips no recibo é um bom hábito.
+``complete'', conferir as contagens de clips no recibo é um bom hábito. Cada linha \texttt{stem:} do recibo também traz \texttt{path=}, \texttt{fileName=} e \texttt{bytes=}, de modo que dá para conferir os arquivos em disco sem abrir o manifest; o manifest traz ainda o \texttt{sha256} de cada stem e o total \texttt{bytesTotal} — as duas evidências se complementam.
 
 O recibo persistente da GUI é \textbf{uma} linha estruturada \texttt{module:action=export-stems:outcome=ok:...} com \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} e \texttt{stem\_index\_rule} (opcionalmente \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Ela não nomeia faixa por faixa: a lista por faixa \texttt{skippedTracks} existe apenas em recibos MCP/CLI; a GUI informa apenas contagens.
 

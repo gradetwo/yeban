@@ -208,7 +208,7 @@ Die Stem-Quittung ist eine Gruppe strukturierter Felder (outcome/dir/stems/skipp
 übersprungener Clips. Wurde in einem Stem jeder Audio-Clip übersprungen, sollte
 die Meldung zu einer Warnung herabgestuft werden, statt weiterhin nur „Stems
 fertig“ zu sagen. Wenn „fertig“ erscheint, ist ein Gegencheck der Clip-Anzahlen
-in der Quittung gute Praxis.
+in der Quittung gute Praxis. Jede \texttt{stem:}-Zeile der Quittung trägt zusätzlich \texttt{path=}, \texttt{fileName=} und \texttt{bytes=}, sodass sich die geschriebenen Dateien auch ohne Öffnen des Manifests prüfen lassen; das Manifest enthält zusätzlich je Stem \texttt{sha256} und insgesamt \texttt{bytesTotal} — beide Nachweise ergänzen einander.
 
 Die dauerhafte GUI-Quittung ist \textbf{eine} strukturierte Zeile \texttt{module:action=export-stems:outcome=ok:...} mit den Feldern \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule} (bei Bedarf \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Sie nennt keine Spur einzeln: die namentliche Liste \texttt{skippedTracks} gibt es nur in MCP/CLI-Quittungen, die GUI meldet nur Zaehler.
 

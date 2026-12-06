@@ -201,7 +201,7 @@ GUI では、「ファイル $\to$ ステムを書き出し…」を選ぶと、
 
 ステムのレシートは構造化フィールドの集合（outcome/dir/stems/skipped/bytes/manifest とオーディオクリップ数……）であり、人間向けの行は「ステム書き出し完了 · N 件（スキップ M 件） → 出力ディレクトリ」と読める。\texttt{exported-stems:} という接頭辞はコマンドラインのレシートにのみ現れ、GUI のレシートには使われない。トラック単位の「スキップ」数だけでなく、\textbf{オーディオクリップ}単位のレンダリング数／スキップ数にも
 注目してほしい。あるステム内のオーディオクリップがすべてスキップされた場合、メッセージは単なる「ステム完了」ではなく
-警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。
+警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。レシートの各 \texttt{stem:} 行には \texttt{path=}・\texttt{fileName=}・\texttt{bytes=} も含まれており、manifest を開かなくても書き出されたファイルを直接照合できる。manifest にはさらに各ステムの \texttt{sha256} と合計 \texttt{bytesTotal} が含まれ、両方の証拠が互いに補完し合う。
 
 GUI の常駐レシートは\textbf{1 行}の構造化行 \texttt{module:action=export-stems:outcome=ok:...} で、\texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（必要に応じ \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}）を持つ。トラックを個別に列挙しない。\texttt{skippedTracks} のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。
 
