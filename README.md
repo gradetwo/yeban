@@ -22,14 +22,6 @@ Yeban is an open-source digital audio workstation written in Rust: a Slint nativ
 
 **Licence**: GNU General Public License v3.0 (GPLv3), with the GPLv3 §7 additional permission for loading proprietary CLAP plug-ins. See [Legal](#legal).
 
-## 自动保存与崩溃恢复
-
-工程打开后，UI 线程定时器默认每 60 秒把完整工程归档写到工程同目录的
-`.yeban.autosave` 草稿。间隔可用环境变量 `YEBAN_AUTOSAVE_INTERVAL_SECS`
-（别名 `YEBAN_AUTOSAVE_INTERVAL`）调整，合法范围 5–3600 秒。
-重新打开工程时应用会扫描草稿并在恢复面板列出候选；接受后作为新会话打开，
-原工程不动。详见用户手册第 2 章「最近工程与恢复」。
-
 ## Download
 
 Installers from the rolling **nightly** build (tracks the `main` branch; unsigned):
