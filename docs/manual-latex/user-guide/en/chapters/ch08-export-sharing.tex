@@ -169,6 +169,8 @@ is pre-checked against the classic \texttt{MAX\_PATH} limit (259 UTF-16 units) b
 any rendering starts, so a long output directory fails fast instead of failing on
 the $k$-th file.
 
+The whole-batch rejection above is the command-line and MCP behaviour: in the GUI, when target files already exist, a confirmation layer pops up first, listing the conflicting files, and the export continues only after you confirm. After you confirm, the GUI deletes the existing files first and then re-runs the export — this is not the atomic Replace publish of a single WAV file; if the re-run fails, the deleted old files are not restored.
+
 \subsection{What is in a stem: effects scope}
 
 There is no dry/wet switch for stems: every stem is rendered by cloning the

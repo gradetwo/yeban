@@ -179,6 +179,8 @@ cualquier renderizado contra el límite clásico de \texttt{MAX\_PATH} (259 unid
 así que un directorio de salida largo falla de inmediato en lugar de fallar en el archivo
 $k$-ésimo.
 
+El rechazo de todo el lote descrito arriba es el comportamiento de la línea de comandos y de MCP: en la GUI, cuando ya existen archivos de destino, aparece primero una capa de confirmación con la lista de archivos en conflicto, y la exportación solo continúa después de confirmar. Tras confirmar, la GUI elimina primero los archivos existentes y luego vuelve a ejecutar la exportación — no es la publicación atómica Replace de un único archivo WAV; si la nueva ejecución falla, los archivos antiguos eliminados no se restauran.
+
 \subsection{Qué hay en un stem: alcance de los efectos}
 
 No hay interruptor seco/procesado para los stems: cada stem se renderiza clonando el

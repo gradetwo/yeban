@@ -180,6 +180,8 @@ der vollständige Ausgabepfad vor jedem Rendern gegen das klassische
 \texttt{MAX\_PATH}-Limit (259 UTF-16-Einheiten) vorgeprüft, sodass ein langes
 Ausgabeverzeichnis sofort fehlschlägt, statt erst bei der $k$-ten Datei.
 
+Die obige Ablehnung des ganzen Stapels ist das Verhalten von Kommandozeile und MCP: In der GUI erscheint bei bereits vorhandenen Zieldateien zuerst eine Bestätigungsebene, die die in Konflikt stehenden Dateien auflistet, und der Export läuft erst nach Ihrer Bestätigung weiter. Nach der Bestätigung löscht die GUI zuerst die vorhandenen Dateien und startet den Export dann erneut — das ist keine atomische Replace-Veröffentlichung wie bei einer einzelnen WAV-Datei; schlägt der erneute Export fehl, werden die gelöschten alten Dateien nicht wiederhergestellt.
+
 \subsection{Was in einem Stem steckt: Effektumfang}
 
 Für Stems gibt es keinen Dry/Wet-Schalter: Jeder Stem wird gerendert, indem das Projekt

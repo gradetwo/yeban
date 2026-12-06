@@ -170,6 +170,8 @@ lote parcial fica para trás. No Windows, o caminho de saída completo é verifi
 qualquer renderização contra o limite clássico de \texttt{MAX\_PATH} (259 unidades UTF-16),
 então um diretório de saída longo falha de imediato em vez de falhar no $k$-ésimo arquivo.
 
+A rejeição de todo o lote acima é o comportamento da linha de comando e do MCP: na GUI, quando arquivos de destino já existem, uma camada de confirmação aparece primeiro, listando os arquivos em conflito, e a exportação só continua depois da confirmação. Após confirmar, a GUI apaga primeiro os arquivos existentes e então executa a exportação novamente — não é a publicação atômica Replace de um único arquivo WAV; se a nova execução falhar, os arquivos antigos apagados não são restaurados.
+
 \subsection{O que há em um stem: alcance dos efeitos}
 
 Não há chave seco/processado para stems: cada stem é renderizado clonando o projeto,

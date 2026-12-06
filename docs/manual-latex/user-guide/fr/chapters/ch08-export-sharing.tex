@@ -164,6 +164,8 @@ lot partiel n'est laissé derrière. Sous Windows, le chemin de sortie complet e
 avant tout rendu par rapport à la limite classique \texttt{MAX\_PATH} (259 unités UTF-16),
 donc un long répertoire de sortie échoue immédiatement au lieu d'échouer au $k$-ième fichier.
 
+Le rejet de tout le lot ci-dessus est le comportement de la ligne de commande et du MCP : dans l'interface, quand des fichiers cibles existent déjà, une couche de confirmation apparaît d'abord, listant les fichiers en conflit, et l'exportation ne continue qu'après votre confirmation. Après confirmation, l'interface supprime d'abord les fichiers existants puis relance l'exportation — ce n'est pas la publication atomique Replace d'un seul fichier WAV ; si la relance échoue, les anciens fichiers supprimés ne sont pas restaurés.
+
 \subsection{Ce que contient un stem : portée des effets}
 
 Il n'y a pas de commutateur dry/wet pour les stems : chaque stem est rendu en clonant le
