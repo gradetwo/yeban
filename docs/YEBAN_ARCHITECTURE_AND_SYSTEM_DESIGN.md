@@ -150,7 +150,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **音频引擎层** | `yeban-model`, `yeban-dsp`, `yeban-theory`, `yeban-render`, `yeban-engine` | 权威数据 AST、DSP 算法、乐理走向、离线并行渲染、声卡物理 I/O | **始终独立常驻运行**，与任何 GUI 无关 | 严禁依赖 Slint / 窗口库 |
 | **领域 MCP 服务层** | `yeban-mcp` | 暴露音乐意图 API（支持 stdio 批处理模式与 HTTP 活会话 attach 模式） | **始终可用**，可独立为 CLI 或内嵌于 DAW 进程 | 依赖引擎层，零 UI 依赖 |
-| **UI 交互表现层** | `crates/yeban-app` | 渲染钢琴卷帘、通道条、调音台、自动化包络等视觉界面 | 生产批处理模式下**跳过初始化**；测试模式以 headless 后端或自定义离屏平台运行 | 依赖引擎层与 Slint |
+| **UI 交互表现层** | `crates/yeban-app` | 渲染钢琴卷帘、通道条、调音台、自动化包络等视觉界面 | 生产批处理模式下**跳过初始化**；测试模式以 Testing Backend（属性断言）或自定义离屏平台（SoftwareRenderer 截图）运行 | 依赖引擎层与 Slint |
 | **UI 自动化测试层** | `yeban-ui-test-port` / `i-slint-backend-testing` | 元素树审查、无头截图、模拟按键/拖拽测试 | **按需启动**（仅在 UI 自动化测试/视觉验收时激活） | 依托 Slint 公开 API 或测试后端 |
 
 ### 0.4 Slint 上游能力核验与自研兜底状态表 (Slint Verification & Fallbacks)
@@ -162,7 +162,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `slint::platform::Platform` + `SoftwareRenderer` | 官方正式稳定公开 API | **已验证完全可靠**。可在纯内存 Framebuffer 离屏光栅化渲染，零窗口句柄依赖 | 离线无头截图默认采用该方案 | **Tier 1 兜底**：直接将 Framebuffer 编码为 PNG，不受 X11/Wayland 限制 |
 | `i-slint-backend-testing` | 官方内部 crate，**不遵循 semver 版本约定** | **⚠️ 关键约束**：该 crate 为 Slint 项目内部 crate，不得由应用直接依赖；版本字符串必须使用 `=x.y.z` 精确匹配（如 `=1.17.1`），任意 patch 版本均可能引入破坏性变更；**Testing Backend 默认不渲染像素**，文本以固定字号测量 | **仅用于 Rust 原生单元/集成测试断言组件属性，不用于视觉回归截图** | **Tier 2 兜底**：CI/CD 自动化测试断言组件属性，零网络中间件开销；视觉截图走 Tier 1 软件光栅化 |
-| 环境变量 `SLINT_BACKEND=headless` | 官方提供，随不同平台后端变化 | 在特定 Linux/macOS 环境下行为略有差异 | 仅在验证通过的 Linux CI runner 中使用 | 若环境不支持自动平滑降级为自定义 Platform 软件光栅化 |
+| 环境变量 `SLINT_BACKEND=headless`（yeban 自研哨兵值，非 Slint 后端名） | Slint 1.18.1 的后端选择器只认 `qt` / `winit` / `linuxkms`（`testing` 与 `headless` 分支须条件编译，本仓构建均未启用） | **已验证**：本仓 `yeban-app` 未启用 slint `mcp` feature，`headless` 分支未编入；该字面值由 `main.rs` 折算为 `--headless`，不进入 Slint 后端选择 | 无头运行走自定义 Platform + SoftwareRenderer（截图）或 Testing Backend（属性断言）；不再把该值写成 Slint 后端配置 | 平台由 `slint::platform::set_platform` 装入，不依赖环境变量 |
 | 上游 `slint/mcp` / `SLINT_MCP_PORT` | 实验性 / 内部探索协议 | **尚未列入正式语义稳定保障范围**，不可作为架构前置依赖 | **严禁直接作为产品核心架构依赖** | **Tier 3 兜底**：自研 `yeban-ui-test-port` / `yeban-ui-mcp` 模块，基于 Slint 公开 API 暴露控件树与截图 |
 
 ### 核心设计原则 (RFC 2119 规范)
@@ -221,11 +221,11 @@
 
 1. **[ARCH-UI-003] 环境与 Feature 配置**：
    - 编译期按需激活：`--features "ui-test-port"`（针对 `yeban-app`，避免污染全 workspace）；`slint/renderer-skia` 未启用（见 `crates/yeban-app/Cargo.toml` 注释）；
-   - 运行期无头配置：
-     ```bash
-     SLINT_BACKEND=headless \
-     cargo test -p yeban-app --features ui-test-port
-     ```
+  - 运行期无头配置：无头测试不依赖 `SLINT_BACKEND`——平台由测试代码经 `slint::platform::set_platform` 装入（属性断言走 Testing Backend，截图走 SoftwareRenderer）：
+    ```bash
+    cargo test -p yeban-app --features ui-test-port
+    ```
+    `SLINT_BACKEND=headless` 只是 yeban 自研哨兵值（与 `--headless` 等价，由 `main.rs` 折算；Slint 1.18.1 在本仓构建中无此后端），仅用于让二进制不构造任何 Slint 组件后退出，不作为后端选择。
    - UI 测试端口不设固定值：由系统动态分配（端口 0），绑定后回读实际端口；`YEBAN_UI_TEST_PORT` 无实现对应。
    - 支持通过 Slint SoftwareRenderer（`renderer-software`，无头兜底）在内存离屏 Framebuffer 渲染高保真截图供视觉断言。
 
@@ -764,7 +764,7 @@ pub struct Commit {
 
 #### 双 MCP 自动化自测工作流：
 1. **意图注入 (Step 1)** ：AI Agent 通过 HTTP JSON-RPC 调用内嵌 `yeban-mcp` 的 `yeban_propose_section`，向工程数据核心提交 16 小节钢琴伴奏；
-2. **状态投影与局部重绘 (Step 2)** ：`yeban-model` 变更通知 Slint UI（以 `SLINT_BACKEND=headless` 或自定义离屏平台运行），主界面在内存 Framebuffer 触发局部脏矩形更新；
+2. **状态投影与局部重绘 (Step 2)** ：`yeban-model` 变更通知 Slint UI（以自定义离屏平台 + SoftwareRenderer 运行；`SLINT_BACKEND=headless` 只是 yeban 自研哨兵值，不进入 Slint 后端选择），主界面在内存 Framebuffer 触发局部脏矩形更新；
 3. **视觉布局内省与无头截图 (Step 3)** ：AI Agent 通过 HTTP 访问自研 UI 测试适配层（端口由系统动态分配，绑定后回读），拉取钢琴卷帘的元素树 JSON，核验音符方块的位置与数量；随后调用截图接口获取 Framebuffer PNG 图像；
 4. **自主断言与修复闭环 (Step 4)** ：AI 视觉模型比对截图，若发现音符方块渲染重叠或边框截断，Agent 立即通过修改 Slint 代码或调用 `yeban_edit_notes` 修正，无需物理显示器介入即可在 CI/CD 中完成端到端自测验收。
 
