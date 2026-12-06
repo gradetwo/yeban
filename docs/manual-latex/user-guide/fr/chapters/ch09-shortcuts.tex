@@ -59,7 +59,7 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
   \item[Cmd/Ctrl+T] Découper le clip sélectionné à la tête de lecture.
   \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes ou des clips.
   \item[Cmd/Ctrl+A] Tout sélectionner : les notes dans la portée du piano roll courant.
-  \item[Cmd/Ctrl+= / -] Zoom avant / arrière sur la ligne de temps (horizontalement).
+  \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom avant / arrière sur la ligne de temps (horizontalement).
   \item[Cmd/Ctrl+Up / Down] Zoom arrière / avant sur les pistes (verticalement).
   \item[1--5] Basculer d'outil dans le piano roll : 1 sélection, 2 crayon, 3 ciseaux, 4 vélocité, 5 gomme.
   \item[Cmd/Ctrl+Alt+Up/Down] Volume de la piste sélectionnée +1.0 dB / \texttt{-}1.0 dB.
@@ -102,7 +102,7 @@ chapitre ; les noms de touches conservent la notation canonique du tableau des s
 repli par plateforme. Pour la liste complète et l'état de mise en œuvre, se reporter à la référence in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{37 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common-35}\\
+\caption{37 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common}\\
 \toprule
 Touche & Action \\
 \midrule
@@ -153,12 +153,20 @@ Touche & Action \\
 
 \subsection{L'exception IME}
 
-En mode texte et en composition IME, chaque touche sauf F5/F6 est avalée par la méthode de saisie et ne déclenche
-pas les actions ci-dessus — c'est voulu, pour éviter de déclencher accidentellement un raccourci en tapant. Le
-tableau des stratégies comporte deux colonnes distinctes qui expliquent la différence entre « focus sur le canevas »
-et « saisie de texte + composition IME ».
+Deux règles différentes s'appliquent, selon qu'une méthode de saisie compose du texte
+(\texttt{input.rs:1483--1500}) :
 
-En saisie de texte sans composition IME, Cmd/Ctrl+Shift+S déclenche encore « Enregistrer sous » ; c'est la seconde exception.
+Pendant la composition IME, chaque touche est interceptée dans son ensemble
+(\texttt{ConsumedByIme}) — même « Enregistrer sous » ne passe pas ; il faut valider la
+composition puis appuyer de nouveau sur la touche. Seules F5/F6 font exception : elles
+changent de vue même pendant la composition.
+
+En saisie de texte ordinaire (sans composition IME), les touches reviennent à la zone de
+texte (\texttt{PassThrough}) — Tab fait tourner le focus entre les champs, comme dans un
+formulaire normal — et ne déclenchent pas les actions ci-dessus. La seule touche qui
+agit encore est Cmd/Ctrl+Shift+S, qui ouvre « Enregistrer sous ». Le tableau des
+stratégies comporte deux colonnes distinctes qui expliquent la différence entre
+« focus sur le canevas » et « saisie de texte + composition IME ».
 
 \screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » montrant la notation canonique, les touches, les actions et les colonnes d'état de mise en œuvre}
 

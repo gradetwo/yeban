@@ -60,7 +60,7 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Cmd/Ctrl+T] Split selected clip at the playhead.
   \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes or clips.
   \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
-  \item[Cmd/Ctrl+= / -] Zoom the timeline horizontally in/out.
+  \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom the timeline horizontally in/out.
   \item[Cmd/Ctrl+Up/Down] Zoom tracks vertically out/in.
   \item[1--5] Piano roll tools: 1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser.
   \item[Cmd/Ctrl+Alt+Up/Down] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
@@ -106,7 +106,7 @@ the same as above. The in-app reference remains authoritative for the full table
 and implementation status.
 
 \begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
-\caption{Thirty-seven implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common-35}\\
+\caption{Thirty-seven implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common}\\
 \toprule
 Key & Action \\
 \midrule
@@ -157,12 +157,19 @@ Key & Action \\
 
 \subsection{The IME exception}
 
-In text input and IME composition mode, every key except F5/F6 is swallowed by the
-input method and does not trigger the actions above — deliberately, so typing does not
-fire shortcuts. The policy table has separate columns explaining "canvas focus"
-versus "text input + IME composition".
+Two different rules apply, depending on whether an IME is composing text
+(\texttt{input.rs:1483--1500}):
 
-In text input without IME composition, Cmd/Ctrl+Shift+S still triggers Save As; this is the second exception.
+While an IME is composing, every key is intercepted as a whole
+(\texttt{ConsumedByIme}) — not even Save As gets through; press the key again
+after committing the composition. F5/F6 are the only exception: they switch views
+even during composition.
+
+In plain text input without IME composition, keys go to the text box
+(\texttt{PassThrough}) — Tab moves focus between fields, as in a normal form —
+and do not trigger the actions above. The only key that still fires is
+Cmd/Ctrl+Shift+S, which opens Save As. The policy table has separate columns
+explaining "canvas focus" versus "text input + IME composition".
 
 \screenshot{ch09-shortcuts-panel}{The Help $\to$ Shortcuts panel showing canonical form, keys, actions and implementation status columns}
 

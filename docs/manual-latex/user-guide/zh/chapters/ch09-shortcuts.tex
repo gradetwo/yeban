@@ -56,7 +56,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
   \item[Cmd/Ctrl+T] 在播放头处切分选中的剪辑。
   \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符或片段。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
-  \item[Cmd/Ctrl+= / -] 时间轴水平放大 / 缩小。
+  \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 时间轴水平放大 / 缩小。
   \item[Cmd/Ctrl+Up / Down] 音轨垂直缩小 / 放大。
   \item[1--5] 钢琴卷帘工具切换：1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦。
   \item[Cmd/Ctrl+Alt+Up/Down] 选中轨音量 +1.0 dB / −1.0 dB。
@@ -98,7 +98,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{策略表中补入本章的 37 条已实现快捷键}\label{tab:ch09-common-35}\\
+\caption{策略表中补入本章的 37 条已实现快捷键}\label{tab:ch09-common}\\
 \toprule
 键位 & 动作 \\
 \midrule
@@ -149,11 +149,15 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{输入法的例外}
 
-在文本输入与 IME 合成态下，除 F5/F6 之外的键都被输入法吞掉，不会触发上面的
-动作——这是刻意的，避免打字时误触快捷键。策略表专门有两列说明「画布聚焦」
-与「文本输入 + IME 合成态」的差别。
+分两种情形，规则不同（\texttt{input.rs:1483--1500}）：
 
-文本输入但未进入 IME 合成态时，Cmd/Ctrl+Shift+S 仍触发另存为，这是第二个例外。
+IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为也不放行，组字
+提交后再按即可。唯一的例外是 F5/F6：组字中仍切换视图。
+
+普通文本输入（未进入 IME 合成态）时，键归文本框（\texttt{PassThrough}），Tab
+做焦点轮转，与普通表单一致，不会触发上面的动作。唯一仍放行的键是
+Cmd/Ctrl+Shift+S，触发另存为。策略表专门有两列说明「画布聚焦」与「文本输入 +
+IME 合成态」的差别。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 → 快捷键速查」面板，显示规范写法、键位、说明与落地状态列}
 
