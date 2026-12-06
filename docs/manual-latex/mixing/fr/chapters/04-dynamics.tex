@@ -12,15 +12,15 @@ Le traitement dynamique ne change pas la fréquence, mais le niveau \textbf{et l
 \small
 \begin{tabular}{@{}p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
 \hline
-Device & What it does & Typical use \\
+Appareil & Ce qu'il fait & Utilisation typique \\
 \hline
-Compressor & Reduces the part above threshold by a ratio; below threshold stays untouched & Control vocal/bass dynamics; make a track sit steadily in the mix \\
-Limiter & Pins peaks below a ceiling with a very high ratio and very fast attack & Prevent overs before export, or protect downstream devices \\
-Gate & Attenuates or mutes the part below threshold & Remove noise floor, bleed, unwanted tails \\
-Expander & Pushes the part below threshold further down; upward expansion lifts it & Restore contrast, make quieter sections quieter; upward expansion is rarer \\
+Compresseur & Réduit la partie au-dessus du seuil selon un ratio ; en dessous du seuil, elle reste intacte & Contrôler la dynamique vocale/basse ; faire tenir une piste stable dans le mix \\
+Limiteur & Bloque les pics sous un plafond avec un ratio très élevé et une attaque très rapide & Éviter les dépassements avant l'exportation, ou protéger les appareils en aval \\
+Porte & Atténue ou coupe la partie sous le seuil & Supprimer le bruit de fond, les fuites, les queues indésirables \\
+Expanseur & Pousse la partie sous le seuil encore plus bas ; l'expansion ascendante la relève & Restaurer le contraste, rendre les sections plus calmes encore plus calmes ; l'expansion ascendante est plus rare \\
 \hline
 \end{tabular}
-\caption{The different goals of four dynamics devices}
+\caption{Les différents objectifs des quatre appareils de dynamique}
 \label{tab:dynamics-kinds}
 \end{table}
 
@@ -51,22 +51,22 @@ Le dispositif intégré de Yeban est un compresseur à genou souple. La chaîne 
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parameter & Meaning & Range & Default \\
+Paramètre & Signification & Plage & Défaut \\
 \hline
-\texttt{threshold\_db} & Where compression starts & $-120$–$24$ dBFS & $-12$ dBFS \\
-\texttt{ratio} & Compression ratio & 1–1000 & 4:1 \\
-\texttt{knee\_db} & Soft-knee width & 0–24 dB & 6 dB \\
-\texttt{detector\_s} & RMS detector window time constant & 0.0001–10 s & 0.005 s \\
-\texttt{attack\_s} & Time constant when gain moves down & 0.0001–10 s & 0.01 s \\
-\texttt{release\_s} & Time constant for gain returning to 1.0 & 0.0001–10 s & 0.1 s \\
-\texttt{makeup\_db} & Post-compression makeup gain & $-24$–$24$ dB & 0 dB \\
+\texttt{threshold\_db} & Seuil à partir duquel la compression commence & $-120$–$24$ dBFS & $-12$ dBFS \\
+\texttt{ratio} & Ratio de compression & 1–1000 & 4:1 \\
+\texttt{knee\_db} & Largeur du genou souple & 0–24 dB & 6 dB \\
+\texttt{detector\_s} & Constante de temps de la fenêtre du détecteur RMS & 0.0001–10 s & 0.005 s \\
+\texttt{attack\_s} & Constante de temps lorsque le gain descend & 0.0001–10 s & 0.01 s \\
+\texttt{release\_s} & Constante de temps pour le retour du gain à 1,0 & 0.0001–10 s & 0.1 s \\
+\texttt{makeup\_db} & Gain de maquillage post-compression & $-24$–$24$ dB & 0 dB \\
 \hline
 \end{tabular}
-\caption{Yeban's dynamics parameter contract}
+\caption{Contrat des paramètres de dynamique de Yeban}
 \label{tab:comp-params}
 \end{table}
 
-Les trois valeurs temporelles sont les constantes \textbf{temps $\tau$}, non "10%–90% rise time": 63.2\% of the way to steady state is $\tau$, and 1 dB from steady state is about $1.585\tau$. The detector window answers "how fast do we see the current RMS"; attack/release answer "how fast does gain follow". Merging them into one attack knob makes the readings impossible to reconcile.
+Les trois valeurs temporelles sont les constantes de \textbf{temps $\tau$}, et non le « temps de montée de 10 \% à 90 \% » : 63,2 \% du chemin vers l'état stable correspond à $\tau$, et 1 dB de l'état stable correspond à environ $1,585\tau$. La fenêtre du détecteur répond à « à quelle vitesse voyons-nous le RMS actuel » ; l'attaque et la libération répondent à « à quelle vitesse le gain suit ». Les fusionner en un seul bouton d'attaque rend les lectures impossibles à réconcilier.
 
 La formule à flexion molle se superpose quadratiquement à l'intérieur de $W/2$ au-dessus et au-dessous du seuil : transparente sous le genou, lisse à l'intérieur, compression de rapport au-dessus. $W=0$ dégénère vers un genou dur avec un coin au seuil. Le point d'un genou doux est d'éviter brusquement le matériau qui traverse le seuil, et non de le rendre plus fort.
 
@@ -182,10 +182,10 @@ Situation du limiteur, de la porte et de l'extenseur & \texttt{dyn-limiter-gate-
 Ordre de saisie et erreurs courantes & \texttt{dyn-workflow-mistakes} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 4}
+\caption{Mappage thématique de l'aide du chapitre 4}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Apprenez: voir des explications visuelles de compression, de limitation et de façonnage transitoire, et remplir les relations de temps derrière les commandes.
 \item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: utiliser des cas de production pour séparer les " pics de contrôle " de " flattage des performances ".
