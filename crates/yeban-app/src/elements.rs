@@ -298,6 +298,14 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
+        // T-FIX-2006457：播放标记跳转列表按钮（打开弹出列表；行是动态模板，见下）。
+        registry.add(
+            "marker-list-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "标记列表",
+            false,
+        );
         // T-FIX-918：顶栏独立 MIDI 录入入口（红色音频录音键之外的按钮；空工程可发现）。
         registry.add(
             "transport-midi-entry-button",
@@ -7141,6 +7149,14 @@ mod tests {
         // 干净夹具今天 0 个成员；用户体检 / 跳过之后同一模板实例化，徽标有
         // `accessible-id` 与 `accessible-label`（结果文案），不是漏登记。
         ("sound-library-doctor-result", ""),
+        // T-FIX-2006457：播放标记跳转列表行。模板是**单段**
+        // （`"marker-list-row-" + marker-id`，后缀空串）。行为什么叫“今天 0 个”：
+        // 行来自宿主按工程标记投影喂入（`host::refresh_marker_list`），而干净夹具
+        // （demo / filled 工程）里一条标记都没有 ⇒ 列表显示“暂无播放标记”的空态 ⇒
+        // 模板实例化 0 次。⛔ 不是“UI 加了 id 却忘了登记”：`.slint` 里
+        // `for item[index] in root.marker-list` 明写在那儿，用户加第一条标记后
+        // 同一模板就会实例化；行有 role + accessible-label（行文案），不是漏登记。
+        ("marker-list-row-", ""),
     ];
 
     /// 这个模板是不是在 [`EMPTY_DYNAMIC_TEMPLATES_ALLOWED`] 里登记过。

@@ -745,6 +745,15 @@ struct LaunchQuantizationOption {
     label: string,
 }
 
+// T-FIX-2006457: playback-marker jump-list row (host projects the project's
+// markers into this; display is "name - tick").
+export struct MarkerListItem {
+    id: string,
+    label: string,
+    tick: int,
+    display: string,
+}
+
 export component TransportHeaderBar inherits Rectangle {
     in-out property <bool> show-browser: true;
     in-out property <bool> show-clipmatrix: true;
@@ -930,6 +939,9 @@ export component TransportHeaderBar inherits Rectangle {
     callback marker-delete();
     // T-FIX-2006456：播放标记重命名入口（参数是用户敲完的新名；目标标记与 old_label 由宿主解析）。
     callback marker-rename(string);
+    // T-FIX-2006457：播放标记跳转列表（宿主按工程标记投影喂入；点击行跳转播放头）。
+    in property <[MarkerListItem]> marker-list;
+    callback marker-jump-to(string);
     // 节拍器音量步进落点：参数是**绝对目标值**（0..=100），宿主负责夹紧与提交
     // `Op::SetTransportConfig`；⛔ 与开关共用同一份走带配置，不另存一份音量。
     callback set-metronome-volume(int);
@@ -1855,6 +1867,94 @@ export component TransportHeaderBar inherits Rectangle {
                                     accept;
                                 } else {
                                     reject;
+                        // T-FIX-2006457：播放标记跳转列表按钮 + 弹出列表。
+                        Rectangle {
+                            width: 56px; height: 24px;
+                            accessible-role: button;
+                            accessible-id: "marker-list-button";
+                            accessible-label: @tr("标记列表");
+                            border-radius: 3px;
+                            background: Tokens.bg-lane2;
+                            Text {
+                                text: @tr("标记列表");
+                                font-size: 10px;
+                                color: Tokens.skin-text-body;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            marker-list-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { marker-list-popup.show(); }
+                            }
+                            accessible-action-default => { marker-list-popup.show(); }
+
+                            marker-list-popup := PopupWindow {
+                                x: parent.width - self.width;
+                                y: parent.height + 6px;
+                                width: 230px;
+                                height: 8px + Math.min(Math.max(root.marker-list.length, 1), 8) * 27px;
+                                close-policy: close-on-click-outside;
+
+                                Rectangle {
+                                    background: Tokens.bg-panel;
+                                    border-width: 1px;
+                                    border-color: Tokens.line-strong;
+                                    border-radius: Tokens.radius-sm;
+
+                                    marker-list-flick := Flickable {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        content-width: self.width;
+                                        content-height: 8px + Math.max(root.marker-list.length, 1) * 27px;
+
+                                        VerticalLayout {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: marker-list-flick.width;
+                                            padding: 4px;
+                                            spacing: 0px;
+
+                                            if root.marker-list.length == 0 : Text {
+                                                height: 27px;
+                                                text: @tr("暂无播放标记");
+                                                font-size: 12px;
+                                                color: Tokens.skin-text-dim;
+                                                vertical-alignment: center;
+                                            }
+                                            for item[index] in root.marker-list : marker-row := Rectangle {
+                                                height: 27px;
+                                                accessible-role: button;
+                                                accessible-id: "marker-list-row-" + item.id;
+                                                accessible-label: item.display;
+                                                background: marker-row-touch.has-hover ? Tokens.bg-lane2 : transparent;
+
+                                                HorizontalLayout {
+                                                    padding-left: 8px;
+                                                    padding-right: 8px;
+                                                    spacing: 8px;
+                                                    Text {
+                                                        text: item.display;
+                                                        font-size: 12px;
+                                                        color: Tokens.skin-text-body;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                }
+
+                                                marker-row-touch := TouchArea {
+                                                    mouse-cursor: MouseCursor.pointer;
+                                                    clicked => {
+                                                        root.marker-jump-to(item.id);
+                                                        marker-list-popup.close();
+                                                    }
+                                                }
+                                                accessible-action-default => {
+                                                    root.marker-jump-to(item.id);
+                                                    marker-list-popup.close();
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

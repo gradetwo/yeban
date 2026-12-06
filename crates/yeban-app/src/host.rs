@@ -64,8 +64,8 @@ use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
 use crate::scene::DemoScene;
 use crate::startup_chooser::key_signature_label;
 use crate::ui::{
-    ImeState, MainWindow, SfzLoadDetailRow as UiSfzLoadDetailRow, TextureMode, ThemeState, Tokens,
-    YebanTheme,
+    ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow, TextureMode,
+    ThemeState, Tokens, YebanTheme,
 };
 // `Tokens` 原本只在 linux / windows 的字体注入分支里用（见
 // build_main_window_with_console_tab），故旧版 import 带 cfg 门；拟物线
@@ -16816,6 +16816,29 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             } else {
                 report_rejected(&ui, "添加标记");
             }
+        }
+    });
+    // T-FIX-2006457：点击跳转列表行 → 播放头跳到该标记。按稳定身份（ULID）查找，
+    // 不是按行号 —— 列表是标记集合的投影，行号会在增删后漂移。
+    ui.on_marker_jump_to({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let Some(tick) = port.try_project().and_then(|project| {
+                project
+                    .markers
+                    .iter()
+                    .find(|marker| marker.id.to_canonical_string() == id.as_str())
+                    .map(|marker| marker.tick)
+            }) else {
+                // 响亮拒绝：列表是同一工程的投影，正常不应查无此标记；若工程在点击
+                // 与投影之间变了，宁可出声也不静默跳错位置。
+                eprintln!("[yeban-app] 跳转标记：找不到 id={id} 的标记（工程已变？）");
+                return;
+            };
+            ui.set_playhead_ticks(tick_to_i32_saturating(tick));
         }
     });
     ui.on_marker_jump_next({
@@ -38181,6 +38204,51 @@ fn sync_punch_view(ui: &MainWindow, transport: yeban_model::TransportConfig) {
     ui.set_punch_out_ticks(transport.punch_out_tick.map_or(-1, tick_to_i32_saturating));
 }
 
+/// T-FIX-2006457: project markers -> jump-list rows (pure function, unit-tested).
+///
+/// Order is the project's order (`AddPlaybackMarker` keeps markers sorted by
+/// `(tick, id)` on apply, see `yeban-model/src/ops.rs`); `display` is
+/// "name - tick", empty names fall back to "unnamed marker".
+/// Rename (T-FIX-2006456's `RenamePlaybackMarker`, not yet in the live tip)
+/// only changes `label` -- the list subscribes to the whole marker set, so it
+/// syncs automatically with no extra listener.
+fn markers_to_list_items(markers: &[yeban_model::PlaybackMarker]) -> Vec<MarkerListItem> {
+    markers
+        .iter()
+        .map(|marker| {
+            let label = marker.label.trim();
+            let display = if label.is_empty() {
+                format!("未命名标记 · {} tick", marker.tick)
+            } else {
+                format!("{label} · {} tick", marker.tick)
+            };
+            MarkerListItem {
+                id: marker.id.to_canonical_string().into(),
+                label: marker.label.clone().into(),
+                tick: tick_to_i32_saturating(marker.tick),
+                display: display.into(),
+            }
+        })
+        .collect()
+}
+
+/// T-FIX-2006457: project the live project's marker set into the transport
+/// bar's jump list.
+///
+/// Only writes when content changed (via `write_slice_if_changed`, same as
+/// the other `ModelRc` projections), so a steady re-projection does not make
+/// the Slint Repeater rebuild the whole list. With no live project the list
+/// is cleared instead of keeping stale markers.
+fn refresh_marker_list(ui: &MainWindow, port: &UndoPort) {
+    let next: Vec<MarkerListItem> = port
+        .try_project()
+        .map(|project| markers_to_list_items(&project.markers))
+        .unwrap_or_default();
+    write_slice_if_changed(ui.get_marker_list(), &next, |model| {
+        ui.set_marker_list(model);
+    });
+}
+
 #[derive(Clone, Copy)]
 enum PunchEdit {
     SetIn,
@@ -49270,6 +49338,9 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         return;
     };
     sync_punch_view(ui, project.transport);
+    // T-FIX-2006457：工程变了 ⇒ 走带栏标记跳转列表按新工程重投（添加 / 删除 /
+    // 撤销 / 重做都走本漏斗；与 `sync_punch_view` 同一条路）。
+    refresh_marker_list(ui, port);
     // ⭐ T-FIX-1489：工程变了 ⇒ 选中片段的检查器读数跟着变。`fill_region_card`
     // 此前只在选中回调（`on_clip_select`）里调一次，延长 / 撤销 / 重做之后
     // 旧读数会一直留着；这里是提交后统一重投影的漏斗，顺手把当前选中片段的
@@ -57621,6 +57692,9 @@ pub fn wire_aether_actions(
     } else {
         sync_punch_view(ui, yeban_model::TransportConfig::default());
     }
+    // T-FIX-2006457：装配期把活工程的标记投影到跳转列表（打开工程后同一条路重投，
+    // 见 `refresh_undo_window`）。
+    refresh_marker_list(ui, &port);
     ui.on_set_punch_in({
         let weak = weak.clone();
         let port = Rc::clone(&port);
@@ -62957,6 +63031,36 @@ mod clip_fade_carry_tests {
         assert!(
             body.contains("fill_region_card("),
             "refresh_undo_window 必须调用 fill_region_card 重填片段卡片"
+        );
+    }
+
+    /// T-FIX-2006457：标记 → 跳转列表行的映射（名称与位置；空名称有回退文案）。
+    #[test]
+    fn marker_list_items_show_name_and_tick_in_project_order() {
+        let markers = vec![
+            yeban_model::PlaybackMarker {
+                id: yeban_model::EntityId::new(),
+                tick: 960,
+                label: "Verse".to_owned(),
+            },
+            yeban_model::PlaybackMarker {
+                id: yeban_model::EntityId::new(),
+                tick: 0,
+                label: String::new(),
+            },
+        ];
+        let items = super::markers_to_list_items(&markers);
+        assert_eq!(items.len(), 2, "一行一标记，不多不少");
+        assert_eq!(items[0].label.as_str(), "Verse");
+        assert_eq!(items[0].tick, 960);
+        assert_eq!(items[0].display.as_str(), "Verse · 960 tick");
+        assert_eq!(items[1].label.as_str(), "");
+        assert_eq!(items[1].tick, 0);
+        assert_eq!(items[1].display.as_str(), "未命名标记 · 0 tick");
+        assert_ne!(
+            items[0].id.as_str(),
+            items[1].id.as_str(),
+            "行身份是标记 ULID，增删后行号会漂移、身份不会"
         );
     }
 
