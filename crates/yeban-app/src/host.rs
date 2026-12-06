@@ -24609,8 +24609,10 @@ fn ensure_wav_extension(mut path: std::path::PathBuf) -> std::path::PathBuf {
 /// `ViewState::from_project` 只在缩放/光标/行高/选中态上有差别，`content_end_tick`
 /// 只取剪辑与段落末端，所以播种读数逐值不变。
 ///
-/// `None` = 没有可播的东西（空工程 / 没有撤销端口 / 换算失败 / 病态采样率）⇒ 调用方
-/// ⛔ 不播种，让 [`crate::export_wav::DEFAULT_WAV_SECONDS`]（8 秒）那条既有缺省继续生效。
+/// `None` = 没有可播种的读数（空工程 / 没有撤销端口 / 换算失败 / 病态采样率）⇒ 调用方
+/// ⛔ 不播种。8 秒缺省只在工程本身无可闻末端时生效（空工程 / 换算失败 / 病态采样率）；
+/// 没有端口只是跳过本次播种 —— 导出时调用方仍按工程可闻末端回退（`T-FIX-2005098`），
+/// 不是 8 秒（无端口时导出本身被如实拒绝，根本不发生导出）。
 #[must_use]
 fn audible_end_seconds(port: Option<&Rc<UndoPort>>, _ui: &MainWindow) -> Option<f64> {
     let project = port?.try_project()?;
@@ -35222,7 +35224,9 @@ pub fn wire_module_actions_with_shared(
                         ui.set_export_wav_seconds_auto(true);
                     }
                     None => {
-                        // 空工程 / 没有端口 ⇒ ⛔ 播一个假数；留空让后端那条既有缺省（8 秒）生效。
+                        // 空工程 ⇒ ⛔ 播一个假数；留空，仅空工程落到后端那条既有缺省（8 秒）。
+                        // 没有端口 ⇒ 同样不播种（⛔ 不编假数）；导出缺省仍由工程本身决定，
+                        // 非空工程留空时调用方按可闻末端回退（`T-FIX-2005098`），不是 8 秒。
                         ui.set_export_wav_seconds("".into());
                         ui.set_export_wav_seconds_auto(true);
                     }
