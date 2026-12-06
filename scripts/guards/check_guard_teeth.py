@@ -246,6 +246,35 @@ def mut_vocab_paired_delete(stage, bk):
     src.write_text(text[:head] + new_block + text[tail:], encoding="utf-8")
 
 
+def mut_vocab_target_missing(stage, bk):
+    """AutomationTarget 契约少一分支：oneOf 末尾（MidiCc）被弹出 ⇒ D 类判据必须报红。"""
+    pop_json_array(stage, "schemas/project.schema.json",
+                   "/properties/tracks/additionalProperties/properties/automation_lanes/items/properties/target/oneOf", bk)
+
+
+def del_json_key(stage: Path, rel: str, pointer: str, backups: dict) -> None:
+    """按 `/a/b/c` 形式的键路径删一个 JSON 对象键（命中才算数）。"""
+    p = stage / rel
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    keys = [k for k in pointer.split("/") if k]
+    node = doc
+    for key in keys[:-1]:
+        if not isinstance(node, dict) or key not in node:
+            fail(f"变异规格失效: {rel} 里找不到 {pointer} —— 契约形状变了，规格要跟着改")
+        node = node[key]
+    if not isinstance(node, dict) or keys[-1] not in node:
+        fail(f"变异未命中: {rel} 里没有 {pointer} 这个键 —— 被检脚本已改形态，规格需要更新而不是空跑")
+    del node[keys[-1]]
+    _backup(stage, rel, backups)
+    p.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def mut_vocab_plugin_missing(stage, bk):
+    """设备 plugin 属性缺失：音轨设备链的 plugin 键被删 ⇒ E 类判据必须报红。"""
+    del_json_key(stage, "schemas/project.schema.json",
+                 "/properties/tracks/additionalProperties/properties/devices/items/properties/plugin", bk)
+
+
 def mut_ui_shell_sample(stage: Path, backups: dict) -> None:
     """T-FIX-910：往暂存树注入一只空壳判据（行为名字 + 源码 contains），
     要求 `check_ui_shell_criteria.py` 报红；不写这份规格，新守卫就没牙。"""
@@ -289,6 +318,8 @@ MUTANTS: dict[str, list[tuple[str, object]]] = {
     "check_project_schema_vocabularies.py": [
         ("契约词表少一格", mut_vocab_contract_missing),
         ("两侧成对删同一格（考下界）", mut_vocab_paired_delete),
+        ("AutomationTarget 契约少一分支", mut_vocab_target_missing),
+        ("设备 plugin 属性缺失", mut_vocab_plugin_missing),
     ],
     "check_ui_shell_criteria.py": [
         ("注入一只空壳判据", mut_ui_shell_sample),

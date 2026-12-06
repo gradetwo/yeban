@@ -591,6 +591,12 @@ pub struct PluginBinding {
     /// 插件路径（包／动态库／`stub:` 桩）。
     pub path: String,
     /// 类指名（类名或 CID 十六进制；`None` = 取首个乐器类，由宿主在加载时解析）。
+    ///
+    /// T-FIX-2012323：`None` 必须不落盘 —— 否则序列化写出 `"class": null`，而
+    /// `schemas/project.schema.json` 的 `plugin.class` 是 `{"type": "string"}`（缺省 =
+    /// 取首个类），一份写入器自己产出的工程会被 schema 门禁误杀；缺键读回时
+    /// `Option` 的隐式缺省同样是 `None`，两边一致。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
     /// ⭐ **插件状态容器字节**（T-FIX-345）：`YBPGST01` 的完整编码（处理器 blob
     /// ＋控制器 blob），由 `yeban_plugin_host::PluginState::encode` 产出。

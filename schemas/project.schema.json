@@ -542,6 +542,32 @@
                 "latency_samples": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "plugin": {
+                  "type": "object",
+                  "description": "Plugin binding (ADR-0069 D4); absent = no binding, old documents stay readable",
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Plugin package / dynamic library path, or `stub:` test stub"
+                    },
+                    "class": {
+                      "type": "string",
+                      "description": "Plugin class name or CID hex; absent = first instrument class"
+                    },
+                    "state": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "description": "Plugin state container bytes (`YBPGST01` encoding); empty = no saved state"
+                    }
+                  }
                 }
               }
             }
@@ -625,6 +651,32 @@
                       "latency_samples": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "plugin": {
+                        "type": "object",
+                        "description": "Plugin binding (ADR-0069 D4); absent = no binding, old documents stay readable",
+                        "required": [
+                          "path"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "Plugin package / dynamic library path, or `stub:` test stub"
+                          },
+                          "class": {
+                            "type": "string",
+                            "description": "Plugin class name or CID hex; absent = first instrument class"
+                          },
+                          "state": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            "description": "Plugin state container bytes (`YBPGST01` encoding); empty = no saved state"
+                          }
+                        }
                       }
                     }
                   }
@@ -802,6 +854,40 @@
                                 }
                               }
                             }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "MidiCc"
+                            ],
+                            "properties": {
+                              "MidiCc": {
+                                "type": "object",
+                                "required": [
+                                  "track_id",
+                                  "controller"
+                                ],
+                                "properties": {
+                                  "track_id": {
+                                    "type": "string",
+                                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                                    "description": "ULID in Crockford Base32 (26 chars)"
+                                  },
+                                  "controller": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 127,
+                                    "description": "Raw 7-bit MIDI CC value (0..=127), not normalized"
+                                  },
+                                  "channel": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 15,
+                                    "description": "MIDI channel 0..=15; absent = legacy default (track channel)"
+                                  }
+                                }
+                              }
+                            }
                           }
                         ]
                       },
@@ -950,6 +1036,40 @@
                             "macro_index": {
                               "type": "integer",
                               "minimum": 0
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "MidiCc"
+                      ],
+                      "properties": {
+                        "MidiCc": {
+                          "type": "object",
+                          "required": [
+                            "track_id",
+                            "controller"
+                          ],
+                          "properties": {
+                            "track_id": {
+                              "type": "string",
+                              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                              "description": "ULID in Crockford Base32 (26 chars)"
+                            },
+                            "controller": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 127,
+                              "description": "Raw 7-bit MIDI CC value (0..=127), not normalized"
+                            },
+                            "channel": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 15,
+                              "description": "MIDI channel 0..=15; absent = legacy default (track channel)"
                             }
                           }
                         }

@@ -334,11 +334,15 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 | `metadata` | `description`, `tags` | 总是写出（`""` / `[]`），读取器接受缺失 |
 | `tracks[*].devices[*].params[*]` | `unit` | `None` ⇒ **不落盘** |
 | `tracks[*].automation_lanes[*]` | `domain` | `None` ⇒ **不落盘** |
+| `tracks[*].automation_lanes[*].target.MidiCc` | `channel` | `None` ⇒ **不落盘**（**T-FIX-2012323 新增**；`Option<u8>` = "MIDI 通道（0..=15），缺省 = 旧文档缺省，导出时沿用本轨通道"，缺省即旧行为：首通道胜出） |
+| `tracks[*].macros[*].mappings[*].target.MidiCc` | `channel` | `None` ⇒ **不落盘**（**T-FIX-2012323 新增**；与泳道侧同一字段，宏映射里的 MidiCc 目标同样按通道区分控制器） |
 | `tracks[*]` | `folder_id`, `color` | `None` ⇒ **不落盘** |
 | `tracks[*]` | `sampler` | `None` ⇒ **不落盘**（**任务单 `#76` 新增的第 19 项**；`Option<SamplerBinding>` = "这条轨用哪份采样器定义文件"，⛔ 不含运行时对象） |
 | `tracks[*].sampler` | `note_octave_override` | `None` ⇒ **不落盘**（**音名八度统一线阶段 2 新增**；`Option<i32>` = "手动八度覆盖（半音，只许 −24/−12/0/+12/+24）"，未设与显式 0 语义不同：未设 ⇒ 装载跑记法自动检测，设了 ⇒ 检测停跑） |
 | `tracks[*]` | `lane_chains` | 空集 ⇒ **不落盘**（**逐件处理线期 2 新增**；`Vec<LaneChainDef>` = "逐件处理链（按 GM 键组寻址）"，缺省 = 无逐件链、旧工程行为逐位不变） |
 | `tracks[*].lane_chains[*].devices[*].params[*]` | `unit` | `None` ⇒ **不落盘** |
+| `tracks[*].devices[*]` | `plugin`, `plugin.class`, `plugin.state` | `None` / 空集 ⇒ **不落盘**（**T-FIX-2012323 新增**；`Option<PluginBinding>` = "设备挂接的外部插件绑定"，只有 `ExternalInstrument` / `ExternalEffect` 可带绑定；`class` 是 `Option<String>` = "类指名，未设 = 取首个乐器类"，`state` 是 `Vec<u8>` = "插件状态容器字节，空集 = 没有保存过状态"，三者缺省即旧行为：无绑定、首类、插件默认值） |
+| `tracks[*].lane_chains[*].devices[*]` | `plugin`, `plugin.class`, `plugin.state` | `None` / 空集 ⇒ **不落盘**（**T-FIX-2012323 新增**；与音轨设备链同一字段，逐件链里的设备同样可带插件绑定） |
 | `tracks[*].lane_chains[*]` | `pan` | `None` ⇒ **不落盘**（`Option<f32>` = "逐件链组声相"，未设 = 居中） |
 | `tracks[*].lane_chains[*]` | `gain_db` | `None` ⇒ **不落盘**（**T-FIX-2004534 补登记**；`Option<f32>` = "逐件链组增益覆盖（dB，−60..=24）"，未设 = 原电平通过；此前 schema 与常量双双漏登） |
 | 根 | `embedded_samples` | 空表 ⇒ **不落盘**（**采样内嵌线新增的第 20 项**；`BTreeMap<渲染根相对路径, SHA-256>` = "用到的采样在容器里的索引"，渲染侧先查表、命中则读 CAS） |
@@ -420,6 +424,8 @@ schema_ratchet 13/0）。不登记进 `D43_EXEMPT_REQUIRED_PATHS` 就会**变红
 `project.filled.json` 的冻结 sha256。⇒ 唯一正确的出路同样是**登记**
 （同一项已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，
 常量现共 50 项）。
+
+⚠ **T-FIX-2012323 八项的机械后果**（照实登记，与第 19 项同一理由）：`tracks[*].devices[*].plugin` / `plugin.class` / `plugin.state`、`tracks[*].lane_chains[*].devices[*].plugin` / `plugin.class` / `plugin.state`、`tracks[*].automation_lanes[*].target.MidiCc.channel`、`tracks[*].macros[*].mappings[*].target.MidiCc.channel` 在既有夹具 `samples::filled_project()` 里**一处都不落盘** —— 那正是"默认不改变既有工程"这条判据本身。补登记前，判据 ⑥ 在基线 `75e9f0257` 上已红（schema_ratchet 12/1，唯一红的是判据 ⑥，点名 8 条路径为"棘轮盲区"；补丁后 schema_ratchet 13/0）。不登记进 `D43_EXEMPT_REQUIRED_PATHS` 就会**变红**，而"把它们填进夹具"会改掉 `project.filled.json` 的冻结 sha256。⇒ 唯一正确的出路同样是**登记**（同一组已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，常量现共 58 项；本单另在 `crates/yeban-model/tests/schema_target_plugin_acceptance.rs` 里用手造工程把 8 条路径的有值 / 缺省两种形态实际写进 JSON 并过 schema 门禁，豁免的"缺键可读"另有独立判据背书）。本单附带补钉：`PluginBinding::class` 此前漏了 `skip_serializing_if`，`None` 会写出 `"class": null`，而 schema 的 class 是 `{"type": "string"}` ⇒ 写入器自己的输出会被门禁误杀；补上属性后 `None` 不落盘，与本节的登记一致。
 
 ⚠ **T-FIX-374 fade 两字段的边界**：`tracks[*].clips[*].fade_in_ticks` / `fade_out_ticks` 同样是
 `Option` 省略字段，但当前 `schemas/project.schema.json` 与 `tests/schema_ratchet.rs` 的

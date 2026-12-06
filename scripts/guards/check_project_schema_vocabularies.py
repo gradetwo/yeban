@@ -7,6 +7,15 @@
   并要求每一侧各自 ≥ 该处登记的**下界**。
   ⛔ 只写下界会在「两边同时删一格」时空绿 ⇒ 等式是主判据，下界只补"成对删空"那一刀。
 
+  另有两类**非 `enum` 数组**的契约名册，同样手抄、同样会漂移，用同一口径（集合等式）守住：
+  **D `oneOf` 键名** —— `AutomationTarget` 的两个站点（自动化泳道 / 宏映射）：
+  契约侧是 `oneOf` 对象数组，每分支以唯一的 `required` 键命名变体；实现侧是带字段的
+  枚举（A 类只读单元变体，读不动它）⇒ D 类抽变体名时**不问字段**，只认行首的变体名。
+  **E `struct` 字段** —— `DeviceDefinition.plugin`（音轨设备链 + 逐件链设备链两处对象）：
+  契约侧是设备对象的 `properties.plugin`；实现侧是 `DeviceDefinition` 的 `plugin` 字段
+  与 `PluginBinding` 的字段表 ⇒ 比**字段名集合**与**必填子集**（`path` 必填，
+  `class` / `state` 因 `Option` / `serde(default, skip_serializing_if)` 而可选）。
+
 三类生产者（同一份词汇在模型里有三种写法，抽取器必须三种都会读）：
   **A `variants`** — 派生 serde 的 `pub enum`：变体名逐字 == JSON 名（前提：无 `rename`）。
       覆盖 **10** 处（`TrackKind`/`DeviceKind`/`RoutingKind`/`BitDepth`/`PanLaw`/
@@ -33,10 +42,14 @@ serde 名 ⇒ 本守卫**响亮报红并指向前提**，⛔ 不许悄悄抽错�
   ① 只管 `schemas/project.schema.json` ⇒ `schemas/mcp-tools.schema.json` 的 enum 由
      `check_warning_codes.py`（warnings 名册）与 Rust 侧判据承担，不在本文件；
   ② A 类只认**单元变体**（`Name,`）⇒ 给这些枚举加带字段的变体，本守卫报红而不是漏读；
-  ③ 只比**名字/数值集合**，不比 schema 里的 `description` 措辞；
+     带字段的枚举若以 `oneOf` 键名进契约，走 **D 类**（`AutomationTarget`），不走 A 类；
+  ③ 只比**名字/数值集合**，不比 schema 里的 `description` 措辞；E 类同样只比字段名与必填子集，
+     不比 `plugin` 各子字段的 `type` / `minimum` / `maximum` 取值；
   ④ 指针是**写死的** ⇒ schema 重构（挪动位置）会报"指针断裂"，这是有意的失败方式：宁可红，不可静默不数；
   ⑤ 下界是**手登记的整数**：它的唯一职责是堵"成对删空"，所以只在**删格**时需要人工上调，
      加格不需要（加格让两侧一起变大，等式照成立）。⚠ 别把它读成"名册应有 N 项"的规范值。
+     D 类沿用同一口径（下界 = 当前变体数）；E 类没有下界 —— 字段名集合等式本身就是判据，
+     两侧成对删同一字段时必填子集（`path`）会先报"必填字段丢了"。
 """
 from __future__ import annotations
 
@@ -169,6 +182,49 @@ SITES: list[tuple[str, str, str, tuple[str, ...], str, int]] = [
         ("denominator",),
         "properties.time_signature_map.additionalProperties.properties.denominator.enum",
         6,
+    ),
+]
+
+#: D 类站点 = (读数用的名字, 模型侧源文件, 枚举名, schema 指针 → oneOf 数组, 下界)。
+#: 契约侧每分支必须恰好一个 `required` 键且与唯一的 property 键同名（"exactly one variant key"）。
+ONEOF_SITES: list[tuple[str, str, str, str, int]] = [
+    (
+        "AutomationTarget(自动化泳道)",
+        "crates/yeban-model/src/project.rs",
+        "AutomationTarget",
+        "properties.tracks.additionalProperties.properties.automation_lanes.items"
+        ".properties.target.oneOf",
+        6,
+    ),
+    (
+        "AutomationTarget(宏映射)",
+        "crates/yeban-model/src/project.rs",
+        "AutomationTarget",
+        "properties.tracks.additionalProperties.properties.macros.items.properties.mappings.items"
+        ".properties.target.oneOf",
+        6,
+    ),
+]
+
+#: E 类站点 = (读数用的名字, 模型侧源文件, 宿主 struct 名, 绑定 struct 名,
+#:              schema 指针 → 宿主对象, 字段名)。
+#: 宿主对象在 schema 里有**两处**（音轨设备链与逐件链设备链共用同一 Rust 类型），各登记一站。
+FIELD_SITES: list[tuple[str, str, str, str, str, str]] = [
+    (
+        "DeviceDefinition.plugin(音轨设备链)",
+        "crates/yeban-model/src/project.rs",
+        "DeviceDefinition",
+        "PluginBinding",
+        "properties.tracks.additionalProperties.properties.devices.items",
+        "plugin",
+    ),
+    (
+        "DeviceDefinition.plugin(逐件链设备链)",
+        "crates/yeban-model/src/project.rs",
+        "DeviceDefinition",
+        "PluginBinding",
+        "properties.tracks.additionalProperties.properties.lane_chains.items.properties.devices.items",
+        "plugin",
     ),
 ]
 
@@ -350,6 +406,178 @@ def matches_vocabulary(text: str, field: str) -> list[int]:
 
 
 # ---------------------------------------------------------------------------
+# D 类：带字段枚举的变体名（oneOf 键名）—— A 类只读单元变体，读不动它
+# ---------------------------------------------------------------------------
+
+#: 行首恰好 4 空格 + 大写字母开头的变体名（单元 `Name,`／结构体 `Name {`／元组 `Name(` 通吃）。
+#: 字段行是 8 空格缩进、文档注释行以 `///` 开头，都不会命中。
+VARIANT_ANY = re.compile(r"^    ([A-Z][A-Za-z0-9_]*)")
+
+
+def enum_variant_names(text: str, enum_name: str) -> list[str]:
+    """返回枚举的全部变体名（不问字段）；serde rename 前提与 A 类同一口径。"""
+    lines = text.splitlines()
+    for idx, line in enumerate(lines):
+        m = ENUM_HEAD.match(line)
+        if not m or m.group(1) != enum_name:
+            continue
+        serde_renames(attribute_block(lines, idx), f"`{enum_name}` 的枚举级属性")
+        body: list[str] = []
+        for row in lines[idx + 1 :]:
+            if row == "}":
+                break
+            serde_renames([row], f"`{enum_name}` 的变体级属性")
+            vm = VARIANT_ANY.match(row)
+            if vm:
+                body.append(vm.group(1))
+        if not body:
+            fail(f"`{enum_name}` 抽到空变体集 ⇒ 抽取器或源文件形态变了，本判据空转")
+        return body
+    fail(f"源文件里找不到 `pub enum {enum_name}`（模型重构了？指针要跟着改）")
+    return []  # 不可达，供类型检查
+
+
+def oneof_variant_names(schema, pointer: str) -> list[str]:
+    """返回 oneOf 各分支的变体名：每分支必须恰好一个 `required` 键且与唯一 property 键同名。"""
+    branches = resolve(schema, pointer)
+    names: list[str] = []
+    for i, branch in enumerate(branches):
+        if not isinstance(branch, dict):
+            fail(f"`{pointer}` 的 oneOf[{i}] 不是对象 ⇒ 契约改形了，请同步本守卫")
+        required = branch.get("required")
+        props = branch.get("properties")
+        if (
+            not isinstance(required, list)
+            or len(required) != 1
+            or not isinstance(props, dict)
+            or list(props.keys()) != required
+        ):
+            fail(
+                f"`{pointer}` 的 oneOf[{i}] 不是「恰好一个变体键」形态 "
+                f"(required={required!r}, properties={list(props.keys()) if isinstance(props, dict) else props!r})"
+                "⇒ 契约改形了，请同步本守卫"
+            )
+        names.append(required[0])
+    if not names:
+        fail(f"`{pointer}` 的 oneOf 是空数组 ⇒ 抽取器失效")
+    return names
+
+
+# ---------------------------------------------------------------------------
+# E 类：struct 字段（DeviceDefinition.plugin ↔ schema 设备对象的 plugin 属性）
+# ---------------------------------------------------------------------------
+
+FIELD = re.compile(r"^    pub (\w+):\s*([^,]+),\s*$")
+FIELD_NOPUB = re.compile(r"^    (\w+):\s*([^,]+),\s*$")
+
+
+def struct_fields(text: str, struct_name: str) -> list[tuple[str, str, bool]]:
+    """返回 struct 的字段表 [(字段名, 类型, 是否必填)]。
+
+    必填 = 类型不是 `Option<…>` 且字段上没有含 `default` / `skip_serializing_if` 的
+    serde 属性。属性行只认紧邻字段上方的连续 `#[serde(…)]` 行（与 Rust 语义一致）。
+    """
+    lines = text.splitlines()
+    head = re.compile(r"^pub struct %s(?:<[^>]*>)? \{" % re.escape(struct_name))
+    for idx, line in enumerate(lines):
+        if not head.match(line):
+            continue
+        fields: list[tuple[str, str, bool]] = []
+        pending_attrs: list[str] = []
+        for row in lines[idx + 1 :]:
+            if row == "}":
+                break
+            stripped = row.strip()
+            if stripped.startswith("#[serde("):
+                pending_attrs.append(stripped)
+                continue
+            if stripped.startswith("///") or stripped == "":
+                continue
+            fm = FIELD.match(row)
+            if fm:
+                name, typ = fm.group(1), fm.group(2).strip()
+                optional = typ.startswith("Option<") or any(
+                    "default" in a or "skip_serializing_if" in a for a in pending_attrs
+                )
+                fields.append((name, typ, not optional))
+                pending_attrs = []
+                continue
+            if FIELD_NOPUB.match(row):
+                fail(
+                    f"`{struct_name}` 出现非 pub 字段 `{row.strip()}` ⇒ "
+                    "本守卫只读 pub 字段，请改判据形态，⛔ 别让它静默少读一项"
+                )
+            # 其余行（派生宏残留等）忽略：字段行只认上面的两种形态。
+            pending_attrs = []
+        if not fields:
+            fail(f"`{struct_name}` 抽到空字段表 ⇒ 抽取器或源文件形态变了，本判据空转")
+        return fields
+    fail(f"源文件里找不到 `pub struct {struct_name}`（模型重构了？指针要跟着改）")
+    return []  # 不可达，供类型检查
+
+
+def resolve_object(schema, pointer: str):
+    """按点号路径取一个对象节点（终点必须是 dict；与只返回数组的 resolve() 区分）。"""
+    node = schema
+    for step in pointer.split("."):
+        m = re.fullmatch(r"(\w+)\[(\d+)\]", step)
+        if m:
+            key, index = m.group(1), int(m.group(2))
+            if not isinstance(node, dict) or key not in node:
+                fail(f"schema 指针 `{pointer}` 在 `.{key}` 处断裂 ⇒ 契约侧名册挪窝了，请同步本守卫")
+            node = node[key]
+            if not isinstance(node, list) or index >= len(node):
+                fail(f"schema 指针 `{pointer}` 的 `.{key}[{index}]` 越界或非数组 ⇒ 契约侧改形了，请同步本守卫")
+            node = node[index]
+        else:
+            if not isinstance(node, dict) or step not in node:
+                fail(f"schema 指针 `{pointer}` 在 `.{step}` 处断裂 ⇒ 契约侧名册挪窝了，请同步本守卫")
+            node = node[step]
+    if not isinstance(node, dict):
+        fail(f"schema 指针 `{pointer}` 的终点不是对象，而是 {type(node).__name__}")
+    return node
+
+
+def compare_field(
+    label: str, host_struct: str, field: str, host_fields, binding_fields, plugin_node
+) -> None:
+    """E 类判据：宿主 struct 有该字段（且类型正确）+ schema 属性的字段名集合与必填子集相等。"""
+    host = [f for f in host_fields if f[0] == field]
+    if not host:
+        fail(f"`{label}`：模型 `{host_struct}` 里没有 `{field}` 字段 ⇒ 契约侧的 plugin 属性成了幽灵条款")
+    if host[0][1] != "Option<PluginBinding>":
+        fail(
+            f"`{label}`：模型 `{host_struct}.{field}` 的类型是 `{host[0][1]}`，不是 `Option<PluginBinding>`"
+            "⇒ 绑定形态变了，请同步本守卫"
+        )
+    if not isinstance(plugin_node, dict) or plugin_node.get("type") != "object":
+        fail(f"`{label}`：schema 里的 `{field}` 不是 object ⇒ 契约改形了，请同步本守卫")
+    props = plugin_node.get("properties")
+    if not isinstance(props, dict):
+        fail(f"`{label}`：schema 里的 `{field}` 没有 properties ⇒ 契约改形了，请同步本守卫")
+    impl_names = sorted(n for n, _, _ in binding_fields)
+    impl_required = sorted(n for n, _, req in binding_fields if req)
+    contract_names = sorted(props.keys())
+    contract_required = sorted(plugin_node.get("required") or [])
+    print(
+        f"[读数] `{label}`：实现侧字段 {len(impl_names)} 个（{', '.join(impl_names)}；"
+        f"必填 {', '.join(impl_required) or '（无）'}）／契约侧字段 {len(contract_names)} 个"
+        f"（{', '.join(contract_names)}；必填 {', '.join(contract_required) or '（无）'}）"
+    )
+    missing = sorted(set(impl_names) - set(contract_names))
+    if missing:
+        fail(f"`{label}`：模型里有、schema 里没登记的绑定字段 ⇒ 契约会静默丢字段: {', '.join(missing)}")
+    extra = sorted(set(contract_names) - set(impl_names))
+    if extra:
+        fail(f"`{label}`：schema 里登记了、模型里没有的绑定字段（幽灵条款）: {', '.join(extra)}")
+    if impl_required != contract_required:
+        fail(
+            f"`{label}`：必填子集不等 —— 实现侧 {impl_required} vs 契约侧 {contract_required} "
+            "⇒ 旧文档的可读性口径（`Option` / `serde(default, skip_serializing_if)`）漂移了"
+        )
+
+
+# ---------------------------------------------------------------------------
 # 驱动
 # ---------------------------------------------------------------------------
 
@@ -412,7 +640,33 @@ def main() -> int:
         compare(label, impl, contract, lower_bound, pointer)
         total += len(set(impl))
 
-    covered = len(SITES)
+    # --- D 类：oneOf 键名（带字段枚举的变体名册）---
+    for label, rel, enum_name, pointer, lower_bound in ONEOF_SITES:
+        src = root / rel
+        if not src.is_file():
+            fail(f"实现侧文件不存在: {src}（站点 `{label}`）")
+        text = sources.setdefault(rel, src.read_text(encoding="utf-8"))
+        impl = enum_variant_names(text, enum_name)
+        contract = oneof_variant_names(schema, pointer)
+        compare(label, impl, contract, lower_bound, pointer)
+        total += len(set(impl))
+
+    # --- E 类：struct 字段（DeviceDefinition.plugin ↔ schema 设备对象的 plugin 属性）---
+    for label, rel, host_struct, binding_struct, pointer, field in FIELD_SITES:
+        src = root / rel
+        if not src.is_file():
+            fail(f"实现侧文件不存在: {src}（站点 `{label}`）")
+        text = sources.setdefault(rel, src.read_text(encoding="utf-8"))
+        host_fields = struct_fields(text, host_struct)
+        binding_fields = struct_fields(text, binding_struct)
+        device = resolve_object(schema, pointer)
+        props = device.get("properties")
+        if not isinstance(props, dict) or field not in props:
+            fail(f"`{label}`：schema 设备对象里没有 `{field}` 属性 ⇒ 契约丢了绑定字段")
+        compare_field(label, host_struct, field, host_fields, binding_fields, props[field])
+        total += len(binding_fields)
+
+    covered = len(SITES) + len(ONEOF_SITES) + len(FIELD_SITES)
     print(
         f"[ok] {covered} 处模型名册的实现与契约**集合相等**（合计 {total} 项，各处 ≥ 登记下界）"
         f" ⇒ `schemas/project.schema.json` 不再是不对账的手抄"

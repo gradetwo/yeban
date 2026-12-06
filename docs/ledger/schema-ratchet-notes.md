@@ -214,6 +214,14 @@ if serde_json::from_value::<YebanProjectV1>(document).is_ok() {
 | 41 | `#.transport.punch_in_tick` | `TransportConfig::punch_in_tick` | 已声明、非 required；**夹具里不落盘**（录音 punch 线新增，见下） |
 | 42 | `#.transport.punch_out_tick` | `TransportConfig::punch_out_tick` | 已声明、非 required；**夹具里不落盘**（录音 punch 线新增，见下） |
 | 43 | `#.transport.playhead_ticks` | `TransportConfig::playhead_ticks` | 已声明、非 required；**夹具里不落盘**（播放头保存位新增，见下） |
+| 44 | `#.tracks.*.devices[].plugin` | `DeviceDefinition::plugin` | 已声明、非 required；**夹具里不落盘**（T-FIX-2012323 新增，见下） |
+| 45 | `#.tracks.*.devices[].plugin.class` | `PluginBinding::class` | 已声明、非 required；夹具里不落盘 |
+| 46 | `#.tracks.*.devices[].plugin.state` | `PluginBinding::state` | 已声明、非 required；夹具里不落盘 |
+| 47 | `#.tracks.*.lane_chains[].devices[].plugin` | `DeviceDefinition::plugin`（逐件链设备） | 已声明、非 required；**夹具里不落盘**（T-FIX-2012323 新增，见下） |
+| 48 | `#.tracks.*.lane_chains[].devices[].plugin.class` | `PluginBinding::class` | 已声明、非 required；夹具里不落盘 |
+| 49 | `#.tracks.*.lane_chains[].devices[].plugin.state` | `PluginBinding::state` | 已声明、非 required；夹具里不落盘 |
+| 50 | `#.tracks.*.automation_lanes[].target.MidiCc.channel` | `AutomationTarget::MidiCc::channel` | 已声明、非 required；**夹具里不落盘**（T-FIX-2012323 新增，见下） |
+| 51 | `#.tracks.*.macros[].mappings[].target.MidiCc.channel` | `AutomationTarget::MidiCc::channel`（宏映射侧） | 已声明、非 required；夹具里不落盘 |
 
 ⚠ **第 36–38 项（T-FIX-2004534，2026-12-02 追加）**：`LaneChainDef::gain_db`
 （`Option<f32>`，−60..=24 dB）、`TrackV3::tune_offset_cents`（`Option<f64>`，±100 音分）
@@ -258,6 +266,20 @@ schema_ratchet 12/1；补丁后 schema_ratchet 13/0、全量 715/0 全绿）。
 schema_ratchet 12/1）。⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是登记。本次与该行同时更新了
 `model-no-compat-notes.md` §5.4 与 `tests/schema_ratchet.rs` 的常量表（常量现共 50 项）。
 它同样受 ④/⑤ 双向反证：删键必须读成功、且不得进任何 `required`。
+⚠ **第 44–51 项（T-FIX-2012323，2026-12-06）**：`DeviceDefinition::plugin`
+（`Option<PluginBinding>`）与 `PluginBinding::class`（`Option<String>`）及
+`AutomationTarget::MidiCc::channel`（`Option<u8>`）皆为 `#[serde(default)]` +
+`skip_serializing_if`，`PluginBinding::state`（`Vec<u8>`）为 `#[serde(default)]` +
+`skip_serializing_if = "Vec::is_empty"`，与第 19/20/21 项**同形** ⇒ 契约里只能声明为
+可选属性，而既有夹具**刻意不落盘**它们（填进夹具会改变 `project.filled.json` 的冻结
+sha256）。补登记前判据 ⑥ 在基线 `75e9f0257` 上已红（"棘轮盲区"：契约声明了 8 条路径、
+夹具一处不落盘；schema_ratchet 12/1）。⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是
+登记。本次与该八行同时更新了 `model-no-compat-notes.md` §5.4 与
+`tests/schema_ratchet.rs` 的常量表（常量现共 58 项）。它们同样受 ④/⑤ 双向反证：
+删键必须读成功、且不得进任何 `required`（④ 在夹具里无实例、记为缺席；缺键可读另由
+本单的 `schema_target_plugin_acceptance.rs` 手造工程背书，两种形态都实际过门禁）。
+本单附带补钉：`PluginBinding::class` 此前漏了 `skip_serializing_if`，`None` 会写出
+`"class": null`，而 schema 的 class 是 `{"type": "string"}` ⇒ 写入器自己的输出会被门禁误杀。
 （注：本表编号仍与常量实际长度脱节——见上注，本线只标注、不替旧账改数。）
 
 ⚠ **第 19 项（任务单 `#76`，2026-10-16 追加）**：`TrackV3::sampler`
