@@ -19,7 +19,7 @@
 旋律那两票（`ADR-0038`/`ADR-0039`）把 `MelodyConstraints` 的三个字段全部接成了入参；
 和声侧的对应物 `VoicingConstraints`（`crates/yeban-theory/src/voice_leading.rs:62`
 `{ ranges, max_voice_jump: i16, max_total_movement: i16 }`）在 MCP 侧仍有两个写死的数字：
-3 声部路径的 `max_voice_jump: 12, max_total_movement: 24`（`section_build.rs:1615-1616`）
+3 声部路径的 `max_voice_jump: 12, max_total_movement: 24`（实施前旧行号 `section_build.rs:1615-1616`；当前已改为 `..VoicingConstraints::THREE_VOICES`，落点在 `theory_contents` 内的 `with_harmony_jump` 调用，约 `section_build.rs:2308-2314`）
 与 4 声部路径的 `VoicingConstraints::FOUR_VOICES`（出厂同样是 12，`voice_leading.rs:82`）。
 ⇒ 和声的**声部连接**是这条生成线上最后一处"理论层有杠杆、工具面碰不到"的地方。
 
