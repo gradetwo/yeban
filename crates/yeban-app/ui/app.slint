@@ -1964,6 +1964,8 @@ export component MainWindow inherits Window {
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
+    // T-FIX-2006456：播放标记重命名入口（参数是用户敲完的新名）。
+    callback marker-rename(string);
     // 节拍器音量绝对目标值（0..=100）：走带栏步进 → 宿主 `set-metronome-volume` 臂，
     // 由宿主夹紧并提交 `Op::SetTransportConfig`（与开关同一个走带配置事实源）。
     callback set-metronome-volume(int);
@@ -2722,6 +2724,7 @@ export component MainWindow inherits Window {
                 marker-jump-next => { root.marker-jump-next(); }
                 marker-jump-prev => { root.marker-jump-prev(); }
                 marker-delete => { root.marker-delete(); }
+                marker-rename(value) => { root.marker-rename(value); }
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }
                 rewind() => { root.transport-rewind(); }
                 revert-to-last-commit => { root.revert-to-last-commit(); }

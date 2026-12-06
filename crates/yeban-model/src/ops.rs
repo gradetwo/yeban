@@ -1707,6 +1707,33 @@ pub enum Op {
         /// 被删除的完整标记。
         marker: PlaybackMarker,
     },
+    /// 重命名通用播放标记点（只改 `label`）。
+    ///
+    /// ⚠ **本变体补上了什么**：在它出现之前，`PlaybackMarker::label` 在操作日志层
+    /// 不可表达 —— 唯一的入口是 [`Op::AddPlaybackMarker`]（插入时把整个 `PlaybackMarker`
+    /// 交进去），而它之后**没有任何 `Op` 能改名** ⇒ 改名只能"删 + 加"。这个实体上
+    /// "删 + 加"有一个坏处：[`Op::DeletePlaybackMarker`] + [`Op::AddPlaybackMarker`]
+    /// 会换身份（`id` 是新生成的），而播放头跳转与撤销历史按身份认标记 ⇒ 改名后
+    /// 跳转目标与历史记录都会断。这是 `ARCH-OPS-001` 那一族的又一处（与
+    /// [`Op::SetTrackName`]、[`Op::SetClipName`]、[`Op::SetDeviceName`] 的成因同型）。
+    ///
+    /// ⚠ **为何安全**：`label` 是**纯展示注记**、⛔ 无身份语义 —— 标记身份是
+    /// [`PlaybackMarker::id`]，位置是 [`PlaybackMarker::tick`] ⇒ 改 `label`
+    /// ⛔ 不动身份、⛔ 不动位置、⛔ 不让任何引用悬空。本变体只写这一个字段：⛔ 不碰
+    /// `id` / `tick`。⚠ 寻址用 `id` 一个身份、⛔ 不用下标（`markers` 是 `Vec`，
+    /// 增删会移位下标）。⚠ 命名用 `old_*` / `new_*`（**set** 类，照
+    /// [`Op::SetTrackName`] / [`Op::SetClipName`] / [`Op::SetDeviceName`]），
+    /// 字段名用 `label`（照 [`PlaybackMarker::label`]，⛔ 不是 `name`）。
+    /// ⚠ **前置**：① 标记必须存在；② 当前 `label` 必须逐字节等于 `old_label`
+    /// （陈旧载荷 ⇒ [`ModelError::OpStateMismatch`]）。
+    RenamePlaybackMarker {
+        /// 目标标记身份。
+        id: EntityId,
+        /// 修改前的显示名。
+        old_label: String,
+        /// 修改后的显示名。
+        new_label: String,
+    },
     /// 原子批处理：整体成功或整体不生效。
     Batch {
         /// 子操作（按顺序应用）。
@@ -2020,6 +2047,7 @@ impl Op {
             Self::RemoveScene { .. } => "RemoveScene",
             Self::AddPlaybackMarker { .. } => "AddPlaybackMarker",
             Self::DeletePlaybackMarker { .. } => "DeletePlaybackMarker",
+            Self::RenamePlaybackMarker { .. } => "RenamePlaybackMarker",
             Self::Batch { .. } => "Batch",
         }
     }
@@ -3598,6 +3626,20 @@ impl Op {
                 }
                 Ok(())
             }
+            Self::RenamePlaybackMarker { id, old_label, .. } => {
+                // ⚠ **按身份找、不按下标**（`markers` 是 `Vec`，增删会移位下标）。
+                // ⚠ `String` 的相等是**逐字节**的（与 [`Op::SetTrackName`] /
+                // [`Op::SetClipName`] / [`Op::SetDeviceName`] 同一口径）⇒ 陈旧载荷必被拒。
+                // ⚠ `label` 可空（`PlaybackMarker::label` 注释"用户可见名称（可空）"）
+                // ⇒ 空 `new_label` 在 Op 层合法，空草稿由 UI/宿主挡，不在这里拒。
+                let Some(current) = doc.markers.iter().find(|m| m.id == *id) else {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                };
+                if current.label != *old_label {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
             Self::Batch { .. } => Ok(()),
         }
     }
@@ -4651,6 +4693,15 @@ impl Op {
             Self::DeletePlaybackMarker { marker } => Self::AddPlaybackMarker {
                 marker: marker.clone(),
             },
+            Self::RenamePlaybackMarker {
+                id,
+                old_label,
+                new_label,
+            } => Self::RenamePlaybackMarker {
+                id: *id,
+                old_label: new_label.clone(),
+                new_label: old_label.clone(),
+            },
             Self::Batch { ops, description } => {
                 let mut inverted = Vec::with_capacity(ops.len());
                 for op in ops.iter().rev() {
@@ -5480,6 +5531,14 @@ impl Op {
             }
             Self::DeletePlaybackMarker { marker } => {
                 doc.markers.retain(|m| m.id != marker.id);
+                Ok(())
+            }
+            Self::RenamePlaybackMarker { id, new_label, .. } => {
+                // 前置条件已保证目标存在且 `label == old_label`；这里只写 `label` 一个字段。
+                let Some(marker) = doc.markers.iter_mut().find(|m| m.id == *id) else {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                };
+                marker.label = new_label.clone();
                 Ok(())
             }
             Self::Batch { ops, .. } => {
@@ -6437,6 +6496,11 @@ mod tests {
                     label: "fixture".to_owned(),
                 },
             },
+            Op::RenamePlaybackMarker {
+                id: fixture_id(600),
+                old_label: "fixture".to_owned(),
+                new_label: "Renamed marker".to_owned(),
+            },
             Op::AddRoutingNode {
                 node: fresh_placement,
             },
@@ -7012,6 +7076,68 @@ mod tests {
         ] {
             assert!(names.contains(&expected), "脚本缺少变体 {expected}");
         }
+    }
+
+    /// `RenamePlaybackMarker` 改名且一步撤销回原名（T-FIX-2006456）。
+    ///
+    /// 判据钉四件事：
+    ///
+    /// 1. **改名** —— 夹具常驻标记（id 600 / tick 960 / label "fixture"）的 label
+    ///    改为新名，tick 与 id 一位不动；
+    /// 2. **一步撤销** —— `invert()` 之后再 `apply`，文档逐字节回到施加前；
+    /// 3. **陈旧载荷必被拒** —— `old_label` 与文档现值不符时 `OpStateMismatch`，
+    ///    且文档一位不动；目标标记不存在同样被拒；
+    /// 4. **只改 label** —— 施加前后除该标记的 label 外文档其余部分逐字节相同。
+    #[test]
+    fn rename_playback_marker_renames_and_undoes_in_one_step() {
+        let mut doc = fixture_document();
+        let before = doc.clone();
+        let op = Op::RenamePlaybackMarker {
+            id: fixture_id(600),
+            old_label: "fixture".to_owned(),
+            new_label: "Renamed marker".to_owned(),
+        };
+        assert_eq!(op.precondition(&doc), Ok(()));
+        op.apply(&mut doc).expect("施加");
+        let renamed = doc
+            .markers
+            .iter()
+            .find(|m| m.id == fixture_id(600))
+            .expect("目标标记仍在文档里");
+        assert_eq!(renamed.label, "Renamed marker");
+        assert_eq!(renamed.tick, 960, "位置一位不动");
+        assert_eq!(doc.markers.len(), 1, "没有增删标记");
+        // 除该标记的 label 外，其余部分逐字节相同。
+        let mut expected = before.clone();
+        expected.markers[0].label = "Renamed marker".to_owned();
+        assert_eq!(doc, expected);
+        // 一步撤销回原名。
+        let inverse = op.invert(&doc).expect("逆操作可构造");
+        inverse.apply(&mut doc).expect("撤销施加");
+        assert_eq!(doc, before);
+        // 陈旧载荷必被拒（`apply` 先过 `precondition`，文档一位不动）。
+        let stale = Op::RenamePlaybackMarker {
+            id: fixture_id(600),
+            old_label: "stale".to_owned(),
+            new_label: "Nope".to_owned(),
+        };
+        assert!(matches!(
+            stale.precondition(&doc),
+            Err(ModelError::OpStateMismatch { .. })
+        ));
+        let mut doc2 = doc.clone();
+        assert!(stale.apply(&mut doc2).is_err());
+        assert_eq!(doc2, doc, "被拒的操作不得改文档");
+        // 目标不存在必被拒。
+        let missing = Op::RenamePlaybackMarker {
+            id: fixture_id(9999),
+            old_label: "fixture".to_owned(),
+            new_label: "Nope".to_owned(),
+        };
+        assert!(matches!(
+            missing.precondition(&doc),
+            Err(ModelError::OpStateMismatch { .. })
+        ));
     }
 
     /// `MoveClipPlacementToTrack` 换轨且保持摆放身份，一步撤销回原轨（T-FIX-209）。
@@ -13936,7 +14062,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 79] = [
+        const FROZEN: [(&str, &[&str]); 80] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13956,6 +14082,7 @@ mod tests {
             ("MoveDevice", &["tracks"]),
             ("MoveNote", &["clip_pool"]),
             ("MoveTrack", &["track_order"]),
+            ("RenamePlaybackMarker", &["markers"]),
             ("RemoveAsset", &["assets"]),
             ("RemoveAutomationLane", &["tracks"]),
             ("RemoveAutomationPoint", &["tracks"]),
@@ -14225,7 +14352,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 79] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 80] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -14245,6 +14372,7 @@ mod tests {
             ("MoveDevice", &["id", "name"]),
             ("MoveNote", &["pitch", "start_tick"]),
             ("MoveTrack", &["track_order"]),
+            ("RenamePlaybackMarker", &["label"]),
             ("RemoveAsset", &[]),
             ("RemoveAutomationLane", &["automation_lanes"]),
             ("RemoveAutomationPoint", &["automation_lanes"]),

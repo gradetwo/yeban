@@ -830,6 +830,11 @@ export component TransportHeaderBar inherits Rectangle {
     // （草稿随 editing 关闭作废，读数仍是权威 bpm-display）。⛔ 不直接改 bpm-display，
     // 否则敲一半的非法值会冒充权威读数。
     property <string> bpm-draft: "120.00";
+    // T-FIX-2006456：播放标记重命名编辑门/草稿（与 BPM 草稿同款：草稿只活在界面，
+    // 回车交给宿主提交，Esc 作废；⛔ 草稿不绑权威值）。走带栏没有标记模型，
+    // 草稿起空（目标标记与 old_label 由宿主在提交时解析）。
+    in-out property <bool> marker-rename-editing: false;
+    property <string> marker-rename-draft: "";
     // ⭐ T-FIX-2005381：拍号读数（宿主投影）＋编辑门/草稿，形状与 BPM 完全同款。
     // ⛔ 草稿不绑回权威读数：敲一半的 "5/" 不得冒充工程拍号。
     in-out property <string> time-signature-display: "4/4";
@@ -869,6 +874,17 @@ export component TransportHeaderBar inherits Rectangle {
             root.time-signature-editing = true;
             time-signature-input.focus();
             time-signature-input.select-all();
+        }
+    }
+    // T-FIX-2006456：进入标记重命名编辑态的唯一落点 —— 无障碍默认动作与鼠标单击
+    // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
+    // 要求两处落点逐字相同）。走带栏没有标记模型，草稿起空；聚焦并全选输入框。
+    public function enter-marker-rename-edit() {
+        if (!root.marker-rename-editing) {
+            root.marker-rename-draft = "";
+            root.marker-rename-editing = true;
+            marker-rename-input.focus();
+            marker-rename-input.select-all();
         }
     }
     in-out property <int> buffer-samples: 128;
@@ -912,6 +928,8 @@ export component TransportHeaderBar inherits Rectangle {
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
+    // T-FIX-2006456：播放标记重命名入口（参数是用户敲完的新名；目标标记与 old_label 由宿主解析）。
+    callback marker-rename(string);
     // 节拍器音量步进落点：参数是**绝对目标值**（0..=100），宿主负责夹紧与提交
     // `Op::SetTransportConfig`；⛔ 与开关共用同一份走带配置，不另存一份音量。
     callback set-metronome-volume(int);
@@ -1796,6 +1814,47 @@ export component TransportHeaderBar inherits Rectangle {
                             accessible-action-default => { root.marker-delete(); }
                             clicked => { root.marker-delete(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "-"; font-size: 10px; } }
+                        }
+                        // T-FIX-2006456：播放标记重命名入口（第五键；单击进内联编辑态，
+                        // 回车把草稿交给宿主 `marker-rename`，Esc 作废）。
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "marker-rename";
+                            accessible-label: @tr("重命名标记");
+                            width: 30px; height: 24px;
+                            accessible-action-default => { root.enter-marker-rename-edit(); }
+                            clicked => { root.enter-marker-rename-edit(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: @tr("改名"); font-size: 10px; } }
+                        }
+                        // T-FIX-2006456：重命名内联编辑框（编辑态才占位；与 BPM 输入框同款
+                        // `ImeAwareTextInput`，`text <=> marker-rename-draft`）。
+                        marker-rename-input := ImeAwareTextInput {
+                            visible: root.marker-rename-editing;
+                            width: root.marker-rename-editing ? 90px : 0px;
+                            horizontal-alignment: left;
+                            font-family: Tokens.font-mono;
+                            font-size: 11px;
+                            single-line: true;
+                            text <=> root.marker-rename-draft;
+                            accessible-role: text-input;
+                            accessible-id: "transport-marker-rename-field";
+                            accessible-label: @tr("标记新名称");
+                            accessible-value: root.marker-rename-draft;
+                            accepted => {
+                                if (root.marker-rename-draft != "") {
+                                    root.marker-rename(root.marker-rename-draft);
+                                }
+                                root.marker-rename-editing = false;
+                            }
+                            key-pressed(event) => {
+                                if (event.text == Key.Escape) {
+                                    root.marker-rename-draft = "";
+                                    root.marker-rename-editing = false;
+                                    accept;
+                                } else {
+                                    reject;
+                                }
+                            }
                         }
                     }
                     }

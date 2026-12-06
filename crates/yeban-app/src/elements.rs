@@ -288,11 +288,13 @@ impl ElementRegistry {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
         // T-FIX-2005379：播放标记点四键（加 / 上一个 / 下一个 / 删）。
+        // T-FIX-2006456：加第五键「重命名标记」。
         for (id, label) in [
             ("marker-add", "添加标记"),
             ("marker-jump-prev", "上一个标记"),
             ("marker-jump-next", "下一个标记"),
             ("marker-delete", "删除标记"),
+            ("marker-rename", "重命名标记"),
         ] {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
@@ -569,6 +571,15 @@ impl ElementRegistry {
             ElementKind::TextInput,
             "transport_bar.slint",
             "速度 BPM",
+            false,
+        );
+        // T-FIX-2006456：播放标记重命名输入框（走带栏标记组内联编辑态，真 TextInput，
+        // `text <=> marker-rename-draft`，回车交宿主提交）。
+        registry.add(
+            "transport-marker-rename-field",
+            ElementKind::TextInput,
+            "transport_bar.slint",
+            "标记新名称",
             false,
         );
         // ⭐ T-FIX-2006184：时间码点击输入。容器按钮承接单击 / 无障碍默认动作，

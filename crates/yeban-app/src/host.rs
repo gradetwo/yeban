@@ -16848,6 +16848,47 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             }
         }
     });
+    ui.on_marker_rename({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move |new_name: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            // 目标选择与删除同一口径：播放头处 tick 相等者，否则取之前最近的标记。
+            let Some(marker) = project
+                .markers
+                .iter()
+                .find(|m| m.tick == from)
+                .cloned()
+                .or_else(|| project.marker_before(from + 1).cloned())
+            else {
+                return;
+            };
+            let old_label = marker.label.clone();
+            let new_label = new_name.to_string();
+            // 同值 / 空名不提交（与轨道/片段重命名同一口径）。
+            if old_label == new_label || new_label.is_empty() {
+                return;
+            }
+            let op = yeban_model::Op::RenamePlaybackMarker {
+                id: marker.id,
+                old_label,
+                new_label,
+            };
+            if port
+                .commit_ops(now_ms(), "rename playback marker", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+            } else {
+                report_rejected(&ui, "重命名标记");
+            }
+        }
+    });
     ui.on_marker_delete({
         let weak = ui.as_weak();
         let undo = undo_for_marker;
