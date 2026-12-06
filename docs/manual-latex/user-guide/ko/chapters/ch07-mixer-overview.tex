@@ -69,19 +69,24 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {소스 / 악기};
-  \node[box, right=of a] (t) {입력 게인 (trim)};
-  \node[box, right=of t] (b) {인서트 1};
-  \node[box, right=of b] (c) {인서트 2};
-  \node[box, right=of c] (d) {볼륨 / 팬};
-  \node[box, right=of d] (e) {마스터 버스};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {소스/악기};
+  \node[box, right=of a] (b) {페이더};
+  \node[box, right=of b] (t) {입력 게인 (trim)};
+  \node[box, right=of t] (c) {인서트 1};
+  \node[box, right=of c] (d) {인서트 2};
+  \node[box, right=of d] (e) {레벨 미터};
+  \node[box, right=of e] (f) {팬};
+  \node[box, right=of f] (g) {마스터 버스};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{신호 순서: 악기 $\to$ 입력 게인 trim(체인 맨 앞) $\to$ 인서트(체인 순서) $\to$ 페이더/팬 $\to$ 마스터 버스}
+\caption{실제 신호 순서: 악기 $\to$ 페이더(\texttt{volume\_db}, 인서트 앞) $\to$ 입력 게인(trim, 체인 선두) 및 인서트(체인 순) $\to$ 레벨 미터(인서트 뒤, 팬 앞) $\to$ 팬 $\to$ 마스터 버스}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+그림의 페이더는 \texttt{volume\_db}(트랙 볼륨)이며 범위는 $-60$~$+6$ dB입니다. 인서트 체인 앞에서 신호에 곱해지므로 페이더를 움직이면 컴프레서가 보는 레벨도 달라집니다. \texttt{output\_gain\_db}는 다릅니다. 채널 스트립 마지막 단의 출력 게인이며 범위는 $-60$~$+24$ dB이고, 화면에는 읽기 값도 조작기도 없으며 자동화나 MCP만 쓸 수 있습니다. 둘을 같은 페이더로 보지 마세요.
 
 \subsection{마스터 버스 장치 체인}
 

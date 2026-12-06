@@ -86,7 +86,8 @@ pub fn sanitised_output_gain_db(value: f32) -> f32 {
 pub enum StripField {
     /// 输入增益（trim，dB）。`input_gain_db` / `input_gain` / `trim_db`。
     InputGainDb,
-    /// 输出增益（推子，dB）。`output_gain_db` / `output_gain` / `fader_db`。
+    /// 输出增益（通道条末级，非界面推子；界面无读数，仅自动化/MCP 可写，dB）。
+    /// `output_gain_db` / `output_gain` / `fader_db`。
     OutputGainDb,
     /// EQ 级开关。`eq_enabled`。
     EqEnabled,

@@ -55,19 +55,24 @@ X を押すか、下部コンソールをミキサータブに切り替えます
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {音源／楽器};
-  \node[box, right=of a] (t) {入力ゲイン (trim)};
-  \node[box, right=of t] (b) {インサート1};
-  \node[box, right=of b] (c) {インサート2};
-  \node[box, right=of c] (d) {音量／パン};
-  \node[box, right=of d] (e) {マスターバス};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {音源/楽器};
+  \node[box, right=of a] (b) {フェーダー};
+  \node[box, right=of b] (t) {入力ゲイン (trim)};
+  \node[box, right=of t] (c) {インサート 1};
+  \node[box, right=of c] (d) {インサート 2};
+  \node[box, right=of d] (e) {レベルメーター};
+  \node[box, right=of e] (f) {パン};
+  \node[box, right=of f] (g) {マスターバス};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{信号の順序：楽器 $\to$ 入力ゲイン trim（チェーン先頭）$\to$ インサート（チェーン順）$\to$ フェーダー／パン $\to$ マスターバス}
+\caption{実際の信号順：音源 $\to$ フェーダー（\texttt{volume\_db}、インサート前） $\to$ 入力ゲイン（trim、チェーン先頭）とインサート（チェーン順） $\to$ レベルメーター（インサート後・パン前） $\to$ パン $\to$ マスターバス}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+図のフェーダーは \texttt{volume\_db}（トラック音量）で、範囲は $-60$〜$+6$ dB です。インサートチェーンの前に信号へ乗算されるため、動かすとコンプレッサーが見るレベルも変わります。\texttt{output\_gain\_db} は別物で、チャンネルストリップ最終段の出力ゲイン、範囲は $-60$〜$+24$ dB、画面に読み出しも操作子もなく、自動化または MCP だけが書き込めます。両者を同じフェーダーと見なさないでください。
 
 \subsection{マスターバスのデバイスチェーン}
 

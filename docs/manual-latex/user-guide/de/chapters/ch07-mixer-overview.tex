@@ -75,19 +75,24 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (t) {Eingangsverst. (trim)};
-  \node[box, right=of t] (b) {Insert 1};
-  \node[box, right=of b] (c) {Insert 2};
-  \node[box, right=of c] (d) {Volume / pan};
-  \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {Quelle/Instrument};
+  \node[box, right=of a] (b) {Fader};
+  \node[box, right=of b] (t) {Eingangsverst. (trim)};
+  \node[box, right=of t] (c) {Insert 1};
+  \node[box, right=of c] (d) {Insert 2};
+  \node[box, right=of d] (e) {Pegel};
+  \node[box, right=of e] (f) {Panorama};
+  \node[box, right=of f] (g) {Master};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{Signalreihenfolge: Instrument $\to$ Eingangsverstärkung trim (Kettenanfang) $\to$ Inserts (Kettenreihenfolge) $\to$ Fader/Panorama $\to$ Master-Bus}
+\caption{Tatsächliche Signalreihenfolge: Instrument $\to$ Fader (\texttt{volume\_db}, vor den Inserts) $\to$ Eingangsverstärkung (Trim, Kettenanfang) \& Inserts (Kettenreihenfolge) $\to$ Pegelanzeige (nach Inserts, vor Pan) $\to$ Pan $\to$ Master-Bus}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+Der hier gezeigte Fader ist \texttt{volume\_db} (Spurlautstärke), Bereich $-60$ bis $+6$ dB; er multipliziert das Signal vor der Insert-Kette, daher ändert sein Verschieben den Pegel, den der Kompressor sieht. \texttt{output\_gain\_db} ist etwas anderes: der Ausgangs-Gain des Kanalstreifens als letzte Stufe, Bereich $-60$ bis $+24$ dB, ohne Anzeige oder Bedienelement in der Oberfläche; nur Automation oder MCP können ihn schreiben. Beide nicht als denselben Fader lesen.
 
 \subsection{Gerätekette des Hauptbusses}
 

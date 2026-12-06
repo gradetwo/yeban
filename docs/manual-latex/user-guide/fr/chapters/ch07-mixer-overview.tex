@@ -62,19 +62,24 @@ Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un cli
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (t) {Gain entrée (trim)};
-  \node[box, right=of t] (b) {Insert 1};
-  \node[box, right=of b] (c) {Insert 2};
-  \node[box, right=of c] (d) {Volume / pan};
-  \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {Source/instrument};
+  \node[box, right=of a] (b) {Fader};
+  \node[box, right=of b] (t) {Gain entrée (trim)};
+  \node[box, right=of t] (c) {Insert 1};
+  \node[box, right=of c] (d) {Insert 2};
+  \node[box, right=of d] (e) {Mètre};
+  \node[box, right=of e] (f) {Panoramique};
+  \node[box, right=of f] (g) {Bus principal};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{Ordre du signal : instrument $\to$ gain d'entrée trim (tête de chaîne) $\to$ inserts (ordre de la chaîne) $\to$ fader/pan $\to$ bus principal}
+\caption{Ordre réel du signal : instrument $\to$ fader (\texttt{volume\_db}, avant les inserts) $\to$ gain d'entrée (trim, tête de chaîne) et inserts (dans l'ordre) $\to$ vu-mètre (après inserts, avant pan) $\to$ pan $\to$ bus master}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+Le fader montré ici est \texttt{volume\_db} (volume de piste), plage $-60$ à $+6$ dB ; il multiplie le signal avant la chaîne d'inserts, donc le déplacer change le niveau que voit le compresseur. \texttt{output\_gain\_db} est autre chose : le gain de sortie de la tranche de console en dernière étape, plage $-60$ à $+24$ dB, sans affichage ni commande dans l'interface, écrit uniquement par l'automatisation ou MCP. Ne confondez pas les deux.
 
 \subsection{Chaîne d'insertion du bus principal}
 

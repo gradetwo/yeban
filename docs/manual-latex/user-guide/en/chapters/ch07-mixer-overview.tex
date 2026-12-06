@@ -72,19 +72,24 @@ Reorder the chain with the ↑/↓ buttons on the device card: one click moves a
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=0.8cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (t) {Input gain (trim)};
-  \node[box, right=of t] (b) {Insert 1};
-  \node[box, right=of b] (c) {Insert 2};
-  \node[box, right=of c] (d) {Volume / pan};
-  \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {Source/instrument};
+  \node[box, right=of a] (b) {Fader};
+  \node[box, right=of b] (t) {Input gain (trim)};
+  \node[box, right=of t] (c) {Insert 1};
+  \node[box, right=of c] (d) {Insert 2};
+  \node[box, right=of d] (e) {Level meter};
+  \node[box, right=of e] (f) {Pan};
+  \node[box, right=of f] (g) {Master bus};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{Signal order: instrument $\to$ input gain trim (head of chain) $\to$ inserts (chain order) $\to$ fader/pan $\to$ master bus}
+\caption{Actual signal order: instrument $\to$ fader (\texttt{volume\_db}, before inserts) $\to$ input gain trim (head of chain) \& inserts (chain order) $\to$ level meter (after inserts, before pan) $\to$ pan $\to$ master bus}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+The fader shown here is \texttt{volume\_db} (track volume), range $-60$ to $+6$ dB; it multiplies the signal before the insert chain, so moving it changes the level the compressor sees. \texttt{output\_gain\_db} is different: it is the channel strip's final output gain, range $-60$ to $+24$ dB, with no interface readout or control, writable only by automation or MCP. Do not read the two as one fader.
 
 \subsection{Master Bus Device Chain}
 

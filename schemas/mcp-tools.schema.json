@@ -4729,7 +4729,7 @@
                                 },
                                 {
                                   "additionalProperties": false,
-                                  "description": "输出增益（推子，链上最后一级）（通道条）。值域 -60..=24 dB（越界由引擎钳到端点，不报错）；缺省 0。",
+                                  "description": "输出增益（通道条末级，非界面推子）。值域 -60..=24 dB（越界由引擎钳到端点，不报错）；缺省 0。界面无读数与控件，仅自动化/MCP 可写。",
                                   "properties": {
                                     "name": {
                                       "description": "引擎认的拼写（大小写不敏感）；规范名 `output_gain_db`，别名 output_gain / fader_db",
@@ -4748,7 +4748,7 @@
                                     },
                                     "value": {
                                       "default": 0.0,
-                                      "description": "输出增益（推子，链上最后一级）；单位 dB",
+                                      "description": "输出增益（通道条末级，非界面推子）；单位 dB。界面无读数与控件，仅自动化/MCP 可写。",
                                       "maximum": 24.0,
                                       "minimum": -60.0,
                                       "type": "number"

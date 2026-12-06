@@ -74,19 +74,24 @@ Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique mo
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {Source / instrument};
-  \node[box, right=of a] (t) {Ganho entr. (trim)};
-  \node[box, right=of t] (b) {Insert 1};
-  \node[box, right=of b] (c) {Insert 2};
-  \node[box, right=of c] (d) {Volume / pan};
-  \node[box, right=of d] (e) {Master bus};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {Fonte/instrumento};
+  \node[box, right=of a] (b) {Fader};
+  \node[box, right=of b] (t) {Ganho entr. (trim)};
+  \node[box, right=of t] (c) {Insert 1};
+  \node[box, right=of c] (d) {Insert 2};
+  \node[box, right=of d] (e) {Medidor};
+  \node[box, right=of e] (f) {Pan};
+  \node[box, right=of f] (g) {Master bus};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{Ordem do sinal: instrumento $\to$ ganho de entrada trim (início da cadeia) $\to$ inserts (ordem da cadeia) $\to$ fader/pan $\to$ master bus}
+\caption{Ordem real do sinal: instrumento $\to$ fader (\texttt{volume\_db}, antes dos inserts) $\to$ ganho de entrada (trim, início da cadeia) e inserts (em ordem) $\to$ medidor de nível (após inserts, antes do pan) $\to$ pan $\to$ barramento master}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+O fader mostrado aqui é \texttt{volume\_db} (volume da faixa), faixa de $-60$ a $+6$ dB; ele multiplica o sinal antes da cadeia de inserts, então movê-lo muda o nível que o compressor vê. \texttt{output\_gain\_db} é outra coisa: o ganho de saída da tira de canal como último estágio, faixa de $-60$ a $+24$ dB, sem leitura nem controle na interface, gravável apenas por automação ou MCP. Não trate os dois como o mesmo fader.
 
 \subsection{Cadeia de dispositivos do barramento principal}
 

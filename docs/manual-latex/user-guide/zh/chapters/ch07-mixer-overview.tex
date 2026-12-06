@@ -65,19 +65,24 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {音源 / 乐器};
-  \node[box, right=of a] (t) {输入增益 (trim)};
-  \node[box, right=of t] (b) {插入效果 1};
-  \node[box, right=of b] (c) {插入效果 2};
-  \node[box, right=of c] (d) {音量 / 声像};
-  \node[box, right=of d] (e) {主总线};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {音源/乐器};
+  \node[box, right=of a] (b) {推子};
+  \node[box, right=of b] (t) {输入增益 (trim)};
+  \node[box, right=of t] (c) {插入 1};
+  \node[box, right=of c] (d) {插入 2};
+  \node[box, right=of d] (e) {电平表};
+  \node[box, right=of e] (f) {声像};
+  \node[box, right=of f] (g) {主总线};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{一路信号的顺序：乐器 $\to$ 输入增益 trim（链首）$\to$ 插入效果（按链顺序）$\to$ 推子/声像 $\to$ 主总线}
+\caption{真实顺序：乐器 $\to$ 推子（\texttt{volume\_db}，插入链之前） $\to$ 输入增益（trim，链头）与插入效果（按链顺序） $\to$ 电平表（插入之后、声像之前） $\to$ 声像 $\to$ 主总线}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+图中推子指 \texttt{volume\_db}（轨道音量），量程 $-60$ 到 $+6$ dB；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。\texttt{output\_gain\_db} 是另一回事：它是通道条末级的输出增益，量程 $-60$ 到 $+24$ dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。
 
 \subsection{主总线设备链}
 

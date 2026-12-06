@@ -76,19 +76,24 @@ AUTO — полоса есть, но чтение выключено, и пок�
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
-  \node[box] (a) {Источник / инструмент};
-  \node[box, right=of a] (t) {Входное ус. (trim)};
-  \node[box, right=of t] (b) {Вставка 1};
-  \node[box, right=of b] (c) {Вставка 2};
-  \node[box, right=of c] (d) {Громкость / панорама};
-  \node[box, right=of d] (e) {Мастер-шина};
-  \draw[->] (a)--(t); \draw[->] (t)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\begin{tikzpicture}[node distance=0.16cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, text width=1.25cm,
+                minimum height=0.82cm, inner sep=2pt, font=\small}]
+  \node[box] (a) {Источник/инструмент};
+  \node[box, right=of a] (b) {Фейдер};
+  \node[box, right=of b] (t) {Входное ус. (trim)};
+  \node[box, right=of t] (c) {Вставка 1};
+  \node[box, right=of c] (d) {Вставка 2};
+  \node[box, right=of d] (e) {Измеритель};
+  \node[box, right=of e] (f) {Панорама};
+  \node[box, right=of f] (g) {Мастер-шина};
+  \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
-\caption{Порядок сигнала: инструмент $\to$ входное усиление trim (начало цепочки) $\to$ вставки (по порядку цепочки) $\to$ фейдер/панорама $\to$ мастер-шина}
+\caption{Фактический порядок сигнала: инструмент $\to$ фейдер (\texttt{volume\_db}, до инсертов) $\to$ входное усиление (trim, начало цепи) и инсерты (по порядку) $\to$ индикатор уровня (после инсертов, до панорамы) $\to$ панорама $\to$ мастер-шина}
 \label{fig:ch07-signal-flow}
 \end{figure}
+
+Фейдер на рисунке — это \texttt{volume\_db} (громкость дорожки), диапазон $-60$…$+6$ dB; он умножает сигнал до цепочки вставок, поэтому его перемещение меняет уровень, который видит компрессор. \texttt{output\_gain\_db} — другое: выходное усиление канальной полосы на последней ступени, диапазон $-60$…$+24$ dB, без индикации и органов управления в интерфейсе; записывать его могут только автоматизация или MCP. Не считайте их одним и тем же фейдером.
 
 \subsection{Цепочка устройств главной шины}
 
