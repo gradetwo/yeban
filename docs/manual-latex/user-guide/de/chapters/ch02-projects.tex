@@ -73,7 +73,7 @@ Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorheri
 \end{figure}
 
 
-Die Speicherzelle der Statusleiste spiegelt den Zustand auf der Platte wider. Mit einem Zieldateipfad zeigt sie „Geöffnet: <Pfad>“; \texttt{save-succeeded=true} bedeutet hier nur, dass die Zelle nicht im Fehlerzustand ist, nicht dass der Inhalt geschrieben wurde. Ohne Zieldateipfad zeigt sie „Ungespeichert (das Projekt wurde noch nicht auf die Platte gespeichert)“ mit \texttt{save-succeeded=false}, und die Zelle wird rot dargestellt. Wird nach einem Absturz ein wiederhergestellter Entwurf geöffnet, dient der aktuelle Head als Speicherpunkt; der Inhalt gilt nicht allein deshalb als ungespeicherte Änderung, weil er von der Platte kam.
+Die Speicherzelle der Statusleiste spiegelt den Zustand auf der Platte wider. Mit einem Zieldateipfad zeigt sie „Geöffnet: <Pfad>“; \texttt{save-succeeded=true} bedeutet hier nur, dass die Zelle nicht im Fehlerzustand ist, nicht dass der Inhalt geschrieben wurde. Ohne Zieldateipfad zeigt sie „Ungespeichert (das Projekt wurde noch nicht auf die Platte gespeichert)“ mit \texttt{save-succeeded=false}, und die Zelle wird rot dargestellt. Wird nach einem Absturz ein wiederhergestellter Entwurf geöffnet, dient der aktuelle Head als Speicherpunkt; der Inhalt gilt nicht allein deshalb als ungespeicherte Änderung, weil er von der Platte kam. Nach Änderungen mit ungespeicherten Änderungen zeigt dieselbe Zelle rot „Ungespeicherte Änderungen (noch nicht geschrieben)“; Rückgängig/Wiederholen bis zum Speicherpunkt schaltet sie zurück auf „Gespeichert: <Pfad>“. Rot bedeutet nur „noch nicht geschrieben“, keinen Fehler.
 
 \subsection{Formatversion und Kompatibilität}
 

@@ -76,7 +76,7 @@ nueva o bien la anterior.
 \end{figure}
 
 
-La celda de guardado de la barra de estado refleja el estado en disco. Con una ruta de destino muestra «Abierto: <ruta>»; aquí \texttt{save-succeeded=true} solo indica que la celda no está en estado de fallo, no que el contenido se haya escrito. Sin ruta de destino muestra «Sin guardar (el proyecto aún no se ha guardado en disco)» con \texttt{save-succeeded=false}, y la celda se dibuja en rojo. Al abrir un borrador recuperado tras un fallo, el contenido recuperado toma el head actual como punto de guardado, por lo que no se confunde con cambios sin guardar solo porque vino del disco.
+La celda de guardado de la barra de estado refleja el estado en disco. Con una ruta de destino muestra «Abierto: <ruta>»; aquí \texttt{save-succeeded=true} solo indica que la celda no está en estado de fallo, no que el contenido se haya escrito. Sin ruta de destino muestra «Sin guardar (el proyecto aún no se ha guardado en disco)» con \texttt{save-succeeded=false}, y la celda se dibuja en rojo. Al abrir un borrador recuperado tras un fallo, el contenido recuperado toma el head actual como punto de guardado, por lo que no se confunde con cambios sin guardar solo porque vino del disco. Tras ediciones con cambios sin guardar, la misma celda muestra en rojo «Cambios sin guardar (aún no escritos)»; deshacer/rehacer hasta el punto de guardado la devuelve a «Guardado: <ruta>». El rojo solo significa «aún no escrito», no es un error.
 
 \subsection{Versión del formato y compatibilidad}
 

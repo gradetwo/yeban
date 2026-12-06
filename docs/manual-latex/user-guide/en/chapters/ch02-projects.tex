@@ -73,7 +73,7 @@ project — you get either the new version or the previous one.
 \end{figure}
 
 
-The status-bar save cell mirrors the on-disk state. With a target path it shows ``Opened: <path>''; here \texttt{save-succeeded=true} only means the cell is not in a failure state, not that the content has been written. Without a target path it shows ``Unsaved (the project has not been saved to disk yet)'' with \texttt{save-succeeded=false}, and the cell is drawn in red. When a recovered draft is opened after a crash, the recovered content takes the current head as its save point, so it is not mistaken for unsaved changes merely because it came from disk.
+The status-bar save cell mirrors the on-disk state. With a target path it shows ``Opened: <path>''; here \texttt{save-succeeded=true} only means the cell is not in a failure state, not that the content has been written. Without a target path it shows ``Unsaved (the project has not been saved to disk yet)'' with \texttt{save-succeeded=false}, and the cell is drawn in red. When a recovered draft is opened after a crash, the recovered content takes the current head as its save point, so it is not mistaken for unsaved changes merely because it came from disk. After edits with unsaved changes, the same cell shows ``Unsaved changes (not written to disk yet)'' in red; undoing or redoing back to the save point returns it to ``Saved: <path>''. Red only means ``not written to disk yet'', not an error.
 
 \subsection{Format Version and Compatibility}
 
