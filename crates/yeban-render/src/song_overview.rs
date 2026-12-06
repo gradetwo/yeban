@@ -191,6 +191,8 @@ pub enum SongOverviewError {
         /// 请求的轨 id。
         track: EntityId,
     },
+    /// 谱面投影失败（循环展开超过内存安全上限等）。
+    Score(String),
 }
 
 impl std::fmt::Display for SongOverviewError {
@@ -221,6 +223,7 @@ impl std::fmt::Display for SongOverviewError {
             Self::NotASourceTrack { track } => {
                 write!(f, "轨 {track} 不是源节点，不能单独 solo 渲染")
             }
+            Self::Score(error) => write!(f, "谱面投影失败: {error}"),
         }
     }
 }
@@ -439,7 +442,8 @@ where
     cache.misses = cache.misses.saturating_add(1);
     let rendered = render_project_to_buffer(project, settings, &mut sfz_provider)?;
     let stems = render_stems_to_buffers(project, settings, &mut sfz_provider)?;
-    let score = score_input_from_project(project);
+    let score = score_input_from_project(project)
+        .map_err(|error| SongOverviewError::Score(error.to_string()))?;
     let audio = rendered.as_audio_input();
     let stem_ids: Vec<String> = stems
         .iter()
@@ -501,10 +505,10 @@ pub fn track_audio_fingerprints(project: &YebanProjectV1) -> BTreeMap<u32, u64> 
 /// 每轨音频指纹 → [`bar_hashes`]。失效矩阵见 `yeban-dsp` 的
 /// [`BarHashPair`] 文档；本函数是纯投影 + 哈希，不渲染、不分析，
 /// 毫秒级，可在每次编辑后廉价重算来决定要不要重跑增量分析。
-#[must_use]
-pub fn project_bar_hashes(project: &YebanProjectV1) -> Vec<BarHashPair> {
-    let score = score_input_from_project(project);
-    bar_hashes(&score, &track_audio_fingerprints(project))
+pub fn project_bar_hashes(project: &YebanProjectV1) -> Result<Vec<BarHashPair>, SongOverviewError> {
+    let score = score_input_from_project(project)
+        .map_err(|error| SongOverviewError::Score(error.to_string()))?;
+    Ok(bar_hashes(&score, &track_audio_fingerprints(project)))
 }
 
 /// 增量总览缓存（follow-ons (b)）：整曲哈希缓存（[`SongOverviewCache`]，
@@ -575,7 +579,8 @@ where
     cache.overviews.misses = cache.overviews.misses.saturating_add(1);
     let rendered = render_project_to_buffer(project, settings, &mut sfz_provider)?;
     let stems = render_stems_to_buffers(project, settings, &mut sfz_provider)?;
-    let score = score_input_from_project(project);
+    let score = score_input_from_project(project)
+        .map_err(|error| SongOverviewError::Score(error.to_string()))?;
     let audio = rendered.as_audio_input();
     let stem_ids: Vec<String> = stems
         .iter()
@@ -1139,9 +1144,33 @@ fn frames_for_project(
                     continue;
                 }
                 let micro = u64::try_from(note.micro_timing_ticks.unwrap_or(0).max(0)).unwrap_or(0);
-                for (copy_start, copy_duration) in
-                    placement.note_copies(note.start_tick, note.duration_ticks)
-                {
+                // 只求循环展开后的**末端**，不物化逐遍副本：末遍起点可用整数算出。
+                // 语义与 `note_copies_limited` 的末项逐位一致（见 `loop_plan.rs`）。
+                let copies_end = if let Some(repeat) = placement.loop_repeat().filter(|repeat| {
+                    (repeat.start_tick..repeat.end_tick).contains(&note.start_tick)
+                }) {
+                    let clipped = note
+                        .duration_ticks
+                        .min(repeat.end_tick.saturating_sub(note.start_tick));
+                    if clipped == 0 || note.start_tick >= placement.duration_ticks {
+                        None
+                    } else {
+                        let total = placement
+                            .duration_ticks
+                            .saturating_sub(note.start_tick)
+                            .div_ceil(repeat.period_ticks);
+                        let last_start = note.start_tick.saturating_add(
+                            total.saturating_sub(1).saturating_mul(repeat.period_ticks),
+                        );
+                        Some((
+                            last_start,
+                            clipped.min(placement.duration_ticks.saturating_sub(last_start)),
+                        ))
+                    }
+                } else {
+                    Some((note.start_tick, note.duration_ticks))
+                };
+                if let Some((copy_start, copy_duration)) = copies_end {
                     end_tick = end_tick.max(
                         placement
                             .start_tick

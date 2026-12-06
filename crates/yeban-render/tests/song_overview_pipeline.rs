@@ -538,11 +538,11 @@ fn cached_overview_reports_frequency_clash_for_the_demo() {
 #[test]
 fn project_bar_hashes_are_deterministic_and_separate_score_from_audio() {
     let project = demo_project();
-    let hashes = project_bar_hashes(&project);
+    let hashes = project_bar_hashes(&project).expect("双键投影");
     assert!(!hashes.is_empty(), "演示工程有谱面内容，应有小节双键");
     assert_eq!(
         hashes,
-        project_bar_hashes(&project),
+        project_bar_hashes(&project).expect("双键投影"),
         "同工程两次投影双键须逐位相同"
     );
 
@@ -554,7 +554,11 @@ fn project_bar_hashes_are_deterministic_and_separate_score_from_audio() {
         .next()
         .expect("演示工程有轨");
     renamed.tracks.get_mut(&any_track).expect("轨在").name = "改名".to_string();
-    assert_eq!(project_bar_hashes(&renamed), hashes, "改轨名不得改任何双键");
+    assert_eq!(
+        project_bar_hashes(&renamed).expect("双键投影"),
+        hashes,
+        "改轨名不得改任何双键"
+    );
 
     // 改一条带片段的轨的音量：谱面键全不变，音频键至少一处变。
     let mut louder = project.clone();
@@ -569,7 +573,7 @@ fn project_bar_hashes_are_deterministic_and_separate_score_from_audio() {
         .get_mut(&sounding_track)
         .expect("轨在")
         .volume_db += 3.0;
-    let louder_hashes = project_bar_hashes(&louder);
+    let louder_hashes = project_bar_hashes(&louder).expect("双键投影");
     assert_eq!(louder_hashes.len(), hashes.len());
     for (before, after) in hashes.iter().zip(&louder_hashes) {
         assert_eq!(before.score, after.score, "改音量不得改谱面键");

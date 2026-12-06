@@ -27,6 +27,13 @@
 
 use crate::project::ClipPlacement;
 
+/// 单个消费面一次循环展开允许物化的副本数上限（内存安全阈值）。
+///
+/// 取值高于引擎的单轨调度容量 `MAX_NOTES_PER_TRACK = 8192`，给离线导出留出
+/// 余量；正常音乐工程远低于它。超限的消费面必须响亮失败或改用流式处理，
+/// ⛔ 不得把它当作音乐语义上限静默截断。
+pub const MAX_MATERIALIZED_NOTE_COPIES: usize = 65_536;
+
 /// 一个摆放的循环展开计划（`[ADR-0010 D2]`）。
 ///
 /// 由 [`ClipPlacement::loop_repeat`] 算出；`None` 表示单遍播放，与"不循环"

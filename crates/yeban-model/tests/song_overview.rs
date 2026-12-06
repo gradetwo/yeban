@@ -237,7 +237,7 @@ fn fixture_project() -> YebanProjectV1 {
 #[test]
 fn mapping_matches_the_dsp_contract_note_for_note() {
     let project = fixture_project();
-    let score = score_input_from_project(&project);
+    let score = score_input_from_project(&project).expect("谱面投影");
 
     // 拍号 / 调号 / 速度图。
     assert_eq!(score.beats_per_bar, 4);
@@ -291,7 +291,7 @@ fn mapping_matches_the_dsp_contract_note_for_note() {
     assert_eq!((kick.start_beat, kick.duration_beats), (0.0, 0.25));
 
     // 确定性：两次映射逐位相同。
-    assert_eq!(score_input_from_project(&project), score);
+    assert_eq!(score_input_from_project(&project).expect("谱面投影"), score);
 }
 
 #[test]
@@ -341,7 +341,9 @@ fn beats_per_bar_counts_quarter_note_beats() {
         denominator: 8,
     };
     assert_eq!(
-        score_input_from_project(&project).beats_per_bar,
+        score_input_from_project(&project)
+            .expect("谱面投影")
+            .beats_per_bar,
         3,
         "6/8 一小节是 3 个四分音符拍"
     );
@@ -349,7 +351,12 @@ fn beats_per_bar_counts_quarter_note_beats() {
         numerator: 3,
         denominator: 4,
     };
-    assert_eq!(score_input_from_project(&project).beats_per_bar, 3);
+    assert_eq!(
+        score_input_from_project(&project)
+            .expect("谱面投影")
+            .beats_per_bar,
+        3
+    );
 }
 
 #[test]
@@ -362,7 +369,7 @@ fn solo_gates_the_score_the_way_the_mix_does() {
         .find(|track| track.name == "轻鼓")
         .expect("夹具必须有打击轨");
     drums.solo = true;
-    let score = score_input_from_project(&project);
+    let score = score_input_from_project(&project).expect("谱面投影");
     assert_eq!(score.notes.len(), 1, "独奏时只有独奏轨发声");
     assert_eq!(score.notes[0].midi, 36);
 }
@@ -392,12 +399,17 @@ fn meter_changes_are_reported_as_a_known_score_axis_gap() {
     assert!(METER_GAP_NOTICE.contains("已知缺口"));
 
     // 当前契约仍是单值：ScoreInput 只看到顶层 4/4；缺口必须由 UI 提示承担。
-    let score = score_input_from_project(&project);
+    let score = score_input_from_project(&project).expect("谱面投影");
     assert_eq!(score.beats_per_bar, 4, "dsp 契约仍是单拍号（缺口前提）");
 
     let constant = YebanProjectV1::default();
     assert_eq!(meter_gap_notice(&constant), None, "空映射不得打扰");
-    assert_eq!(score_input_from_project(&constant).beats_per_bar, 4);
+    assert_eq!(
+        score_input_from_project(&constant)
+            .expect("谱面投影")
+            .beats_per_bar,
+        4
+    );
 }
 
 #[test]
@@ -426,7 +438,7 @@ fn section_markers_follow_the_time_signature_map() {
             },
         );
     }
-    let score = score_input_from_project(&project);
+    let score = score_input_from_project(&project).expect("谱面投影");
     assert_eq!(
         score
             .markers
@@ -437,4 +449,30 @@ fn section_markers_follow_the_time_signature_map() {
     );
     assert_eq!(score.markers[1].label, "Chorus");
     assert_eq!(score.beats_per_bar, 4);
+}
+
+/// 大 N 探针（T-FIX-2007400）：循环展开超限必须响亮失败，不得把
+/// `duration_ticks` 当可信容量按整遍物化。正常工程同一路径仍出谱。
+#[test]
+fn huge_loop_expansion_fails_loudly_while_normal_loop_still_maps() {
+    let normal = fixture_project();
+    let score = score_input_from_project(&normal).expect("正常循环应可投影");
+    assert!(
+        score.notes.iter().any(|event| event.start_beat > 4.0),
+        "正常循环第二遍必须仍在谱面里"
+    );
+
+    let mut huge = fixture_project();
+    let placement = huge
+        .tracks
+        .get_mut(&id(2))
+        .and_then(|track| track.clips.get_mut(&id(31)))
+        .expect("夹具循环摆放");
+    placement.duration_ticks = 10_000_000;
+    placement.loop_config.end_tick = 1;
+    let error = score_input_from_project(&huge).expect_err("超限必须响亮失败");
+    assert!(
+        matches!(error, yeban_model::ModelError::LoopExpansionTooLarge { .. }),
+        "错误必须是循环展开上限，实得 {error:?}"
+    );
 }

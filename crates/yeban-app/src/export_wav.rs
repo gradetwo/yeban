@@ -1390,11 +1390,25 @@ fn shift_note_span(start: u64, end: u64, offset_samples: i32) -> (u64, u64) {
 /// 音符时间全错。现在两边走**同一个**
 /// [`yeban_model::time_math::TempoMap::frames_at_tick`] 口径：空表逐位等于
 /// [`yeban_model::time_math::ticks_to_frames`]，非空表按变速点分段积分。
+#[allow(dead_code)] // 集成测试仍走这个无 `Result` 的薄壳；生产走带容量上限的 `_checked`。
 pub(crate) fn track_notes_in_frames(
     project: &YebanProjectV1,
     track_id: EntityId,
     sample_rate: u32,
 ) -> Vec<(u64, u64, u8, u8)> {
+    track_notes_in_frames_checked(project, track_id, sample_rate)
+        .unwrap_or_else(|error| panic!("测试夹具不得触发有界展开失败: {error}"))
+}
+
+/// 与 [`track_notes_in_frames`] 同一份排程，但循环展开受
+/// [`yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES`] 约束。
+///
+/// 超限返回 [`WavExportError::Render`] —— ⛔ 不静默截断（截断会悄悄换一首歌）。
+pub(crate) fn track_notes_in_frames_checked(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    sample_rate: u32,
+) -> Result<Vec<(u64, u64, u8, u8)>, WavExportError> {
     let mut notes = Vec::new();
     let tempo = project.tempo();
     if let Some(track) = project.tracks.get(&track_id) {
@@ -1419,9 +1433,19 @@ pub(crate) fn track_notes_in_frames(
                 let ratchet = u64::from(note.ratchet.unwrap_or(1).clamp(1, 16));
                 // 循环展开只由 `yeban-model` 决定；没有循环计划时原样一遍
                 // ⇒ 与展开之前逐位相同（ADR-0010 D5）。
-                for (copy_start, copy_duration) in
-                    placement.note_copies(note.start_tick, note.duration_ticks)
-                {
+                let remaining = yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES
+                    .saturating_sub(notes.len())
+                    / usize::try_from(ratchet).unwrap_or(1);
+                let batch =
+                    placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
+                if batch.omitted > 0 {
+                    return Err(WavExportError::Render(format!(
+                        "loop expansion materializes {} note copies, above the {}-copy limit",
+                        batch.copies.len() as u64 + batch.omitted,
+                        yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                    )));
+                }
+                for (copy_start, copy_duration) in batch.copies {
                     let step = (copy_duration / ratchet).max(1);
                     let base_tick = placement.start_tick.saturating_add(copy_start);
                     for pulse in 0..ratchet {
@@ -1456,7 +1480,7 @@ pub(crate) fn track_notes_in_frames(
         }
     }
     notes.sort_unstable();
-    notes
+    Ok(notes)
 }
 
 /// WAV 导出百分比（纯函数；T-FIX-2006354）。

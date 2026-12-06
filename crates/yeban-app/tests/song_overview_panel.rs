@@ -665,7 +665,7 @@ fn real_data_reaches_the_panel() {
         "跨度必须是 16 × 3840（视图跨度，不是 dsp 内容跨度 3 小节）"
     );
     // 调号：独立再算一遍 dsp（只走谱面，与音频无关 ⇒ 与面板调号同一来源）。
-    let score = score_input_from_project(&rig.project);
+    let score = score_input_from_project(&rig.project).expect("谱面投影");
     let dsp = analyze_song_overview(&score, None);
     let expected_key = dsp.song_meta.key_signature;
     assert!(

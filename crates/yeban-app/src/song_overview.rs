@@ -1193,7 +1193,27 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
     let mut failures: Vec<String> = Vec::new();
     let engine_hz = settings.sample_rate_hz as f32;
     if project.tracks.len() > 8 || view.bar_positions.len() > 32 {
-        let score = score_input_from_project(project);
+        let score = match score_input_from_project(project) {
+            Ok(score) => score,
+            Err(error) => {
+                let message = format!("谱面投影失败：{error}");
+                failures.push(message.clone());
+                let silent = silent_overview(view);
+                return SongOverviewAnalysisOutcome {
+                    data: silent.clone(),
+                    report: RefreshReport {
+                        bars: silent.total_bars,
+                        cache_hit: false,
+                        score_only: false,
+                        empty_project: false,
+                        error: Some(message),
+                        meter_gap,
+                    },
+                    failures,
+                    project_hash,
+                };
+            }
+        };
         let dsp = analyze_song_overview_with_options(&score, None, &job.options);
         let mapped = if dsp.bar_series.is_empty() {
             silent_overview(view)
@@ -1283,15 +1303,24 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 .with_bars();
             }
             // 渲染失败 ⇒ 纯谱面回退（dsp 的既定回退口径），不留旧工程数据。
-            let score = score_input_from_project(project);
-            let dsp = analyze_song_overview_with_options(&score, None, &job.options);
-            let message = format!("渲染失败（{error}），回退到纯谱面分析");
-            eprintln!("[yeban-app] 总览图刷新：{message}");
-            let (mapped, score_only) = if dsp.bar_series.is_empty() {
-                (silent_overview(view), true)
-            } else {
-                (overview_from_dsp(&dsp, view), true)
+            // 谱面投影本身超限时不能再静默画旧图：响亮写进回执，画静音空态。
+            let mut message = format!("渲染失败（{error}），回退到纯谱面分析");
+            let (mapped, score_only) = match score_input_from_project(project) {
+                Ok(score) => {
+                    let dsp = analyze_song_overview_with_options(&score, None, &job.options);
+                    if dsp.bar_series.is_empty() {
+                        (silent_overview(view), true)
+                    } else {
+                        (overview_from_dsp(&dsp, view), true)
+                    }
+                }
+                Err(score_error) => {
+                    message =
+                        format!("渲染失败（{error}）；谱面投影也失败（{score_error}），不画旧图");
+                    (silent_overview(view), true)
+                }
             };
+            eprintln!("[yeban-app] 总览图刷新：{message}");
             SongOverviewAnalysisOutcome {
                 data: mapped,
                 report: RefreshReport {

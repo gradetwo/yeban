@@ -191,7 +191,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         // ⇒ 落在下面的 INVALID_PARAMETER_RANGE 组（见 `ADR-0012`）。
         // ⚠ `#311b`：`PitchBendFirstTickNotZero` 随 D4 的 2026-10-25 裁决**已删除**
         //（首点可以任意 `tick ≥ 0`）⇒ 本 match 少一支，且**没有** `_` 兜底。
-        | ModelError::PitchBendCentsOutOfRange { .. } => ErrorCode::OutOfRange,
+        | ModelError::PitchBendCentsOutOfRange { .. }
+        // 循环展开超过内存安全上限：请求的副本量越界（T-FIX-2007400）。
+        | ModelError::LoopExpansionTooLarge { .. } => ErrorCode::OutOfRange,
         ModelError::NoteNotFound { .. }
         | ModelError::ClipPlacementNotFound { .. }
         | ModelError::TakeGroupOrphan { .. }

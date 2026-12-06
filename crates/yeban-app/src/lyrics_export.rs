@@ -106,7 +106,11 @@ pub fn export_lyrics(
             reason: error.to_string(),
         }
     })?;
-    let lines = yeban_model::lyrics::converged_lyric_lines(project).len();
+    let lines = yeban_model::lyrics::converged_lyric_lines(project)
+        .map_err(|error| LyricsExportError::Convert {
+            reason: error.to_string(),
+        })?
+        .len();
     let report: SaveReport =
         write_file_atomically(lrc.as_bytes(), path).map_err(|source| LyricsExportError::Save {
             path: path.to_path_buf(),

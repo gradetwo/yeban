@@ -481,7 +481,15 @@ impl SongOverviewProvider for RealSongOverviewProvider {
                     }),
                 )
             })?;
-        let beats = score_input_from_project(project).beats_per_bar();
+        let beats = score_input_from_project(project)
+            .map_err(|error| {
+                Fault::domain_with_data(
+                    ErrorCode::RenderFailed,
+                    format!("谱面投影失败: {error}"),
+                    json!({"reason": "loopExpansionTooLarge", "cause": error.to_string()}),
+                )
+            })?
+            .beats_per_bar();
         Ok(map_song_overview(
             &dsp_overview,
             Some(project.id.to_canonical_string()),
@@ -524,7 +532,13 @@ pub fn score_only_overview_with_resolution(
     project: &YebanProjectV1,
     resolution: Resolution,
 ) -> Result<McpSongOverview, Fault> {
-    let score = score_input_from_project(project);
+    let score = score_input_from_project(project).map_err(|error| {
+        Fault::domain_with_data(
+            ErrorCode::RenderFailed,
+            format!("谱面投影失败: {error}"),
+            json!({"reason": "loopExpansionTooLarge", "cause": error.to_string()}),
+        )
+    })?;
     let beats = score.beats_per_bar();
     let options = AnalysisOptions::default();
     let dsp = analyze_song_overview_with_options(&score, None, &options);

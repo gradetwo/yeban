@@ -386,7 +386,7 @@ fn syllable_only_project_converges_to_lines() {
         0,
     );
     assert!(project.lyrics.is_empty(), "夹具时间轴必须为空");
-    let lines = converged_lyric_lines(&project);
+    let lines = converged_lyric_lines(&project).expect("汇聚歌词");
     assert_eq!(
         lines,
         vec![
@@ -434,7 +434,7 @@ fn timeline_wins_at_the_same_tick_and_other_syllables_survive() {
     project.validate().expect("夹具合法");
     // tick 0 的汇聚行被时间轴行取代；tick 7680 的汇聚行保留并按序合并。
     assert_eq!(
-        converged_lyric_lines(&project),
+        converged_lyric_lines(&project).expect("汇聚歌词"),
         vec![
             LyricLine {
                 start_tick: 0,
@@ -464,7 +464,7 @@ fn empty_syllables_produce_no_lines() {
         0,
     );
     assert_eq!(
-        converged_lyric_lines(&project),
+        converged_lyric_lines(&project).expect("汇聚歌词"),
         vec![LyricLine {
             start_tick: 3_840,
             text: "唱".to_owned(),
@@ -472,7 +472,7 @@ fn empty_syllables_produce_no_lines() {
         "空音节不得产生空行，也不得挡住后面的真音节"
     );
     let silent = syllable_project(&[(0, 480, Some("")), (960, 480, None)], 0);
-    assert!(converged_lyric_lines(&silent).is_empty());
+    assert!(converged_lyric_lines(&silent).expect("汇聚歌词").is_empty());
     let lrc = lyrics_to_lrc_converged(&silent, None).expect("汇聚导出");
     assert_eq!(lrc, "[ti:Untitled]\n[by:Yeban]\n[offset:0]\n\n");
 }
@@ -534,7 +534,7 @@ fn muted_placements_and_unplaced_clips_do_not_converge() {
         );
     project.validate().expect("夹具合法");
     assert_eq!(
-        converged_lyric_lines(&project),
+        converged_lyric_lines(&project).expect("汇聚歌词"),
         vec![LyricLine {
             start_tick: 0,
             text: "唱".to_owned(),

@@ -807,4 +807,16 @@ pub enum ModelError {
         /// 人话解释（例如"发送增益必须走 SetRoutingGain 以保留 Option 语义"）。
         detail: &'static str,
     },
+
+    /// 循环展开在消费面请求物化的副本数超过安全上限。
+    ///
+    /// 这是内存防护，不是音乐语义：正常工程远低于上限；超限时调用方必须响亮
+    /// 失败（或改走流式处理），⛔ 不得静默截断。
+    #[error("loop expansion materializes {copies} note copies, above the {limit}-copy limit")]
+    LoopExpansionTooLarge {
+        /// 本次消费面本应物化的有效副本数（含已物化与被省略部分）。
+        copies: u64,
+        /// 消费面选定的上限（[`crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES`]）。
+        limit: usize,
+    },
 }

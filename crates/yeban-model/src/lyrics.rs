@@ -132,8 +132,7 @@ pub const LYRIC_LINE_GAP_TICKS: u64 = PPQ;
 ///   不同摆放、不同音轨不合并。
 ///
 /// 本函数只读工程，不写回任何字段。
-#[must_use]
-pub fn converged_lyric_lines(project: &YebanProjectV1) -> Vec<LyricLine> {
+pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>, ModelError> {
     let mut derived: Vec<LyricLine> = Vec::new();
     for track_id in project.display_track_ids() {
         let Some(track) = project.tracks.get(&track_id) else {
@@ -161,9 +160,17 @@ pub fn converged_lyric_lines(project: &YebanProjectV1) -> Vec<LyricLine> {
                 if text.is_empty() {
                     continue;
                 }
-                for (copy_start, copy_duration) in
-                    placement.note_copies(note.start_tick, note.duration_ticks)
-                {
+                let remaining = crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES
+                    .saturating_sub(occurrences.len());
+                let batch =
+                    placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
+                if batch.omitted > 0 {
+                    return Err(ModelError::LoopExpansionTooLarge {
+                        copies: batch.copies.len() as u64 + batch.omitted,
+                        limit: crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                    });
+                }
+                for (copy_start, copy_duration) in batch.copies {
                     let tick = placement.start_tick.saturating_add(copy_start);
                     occurrences.push((
                         tick,
@@ -217,7 +224,7 @@ pub fn converged_lyric_lines(project: &YebanProjectV1) -> Vec<LyricLine> {
         .chain(derived.into_iter().map(|line| (line, 1)))
         .collect();
     merged.sort_by_key(|(line, priority)| (line.start_tick, *priority));
-    merged.into_iter().map(|(line, _)| line).collect()
+    Ok(merged.into_iter().map(|(line, _)| line).collect())
 }
 
 /// 汇聚歌词行 ⇒ LRC 文本（[`lyrics_to_lrc`] 的汇聚版，格式口径逐字相同）。
@@ -229,7 +236,8 @@ pub fn lyrics_to_lrc_converged(
     project: &YebanProjectV1,
     total_seconds: Option<f64>,
 ) -> Result<String, ModelError> {
-    render_lrc(project, &converged_lyric_lines(project), total_seconds)
+    let lines = converged_lyric_lines(project)?;
+    render_lrc(project, &lines, total_seconds)
 }
 
 /// 工程的歌词时间轴 ⇒ LRC 文本。

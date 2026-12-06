@@ -94,15 +94,16 @@ pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<&'static str> {
 ///
 /// 确定性：同一份工程恒得同一份 `ScoreInput`（`BTreeMap` 迭代序 + 末尾排序）。
 /// 空工程 ⇒ 空音符、空速度图（dsp 按 120 BPM / 4/4 计）、无 Marker。
-#[must_use]
-pub fn score_input_from_project(project: &YebanProjectV1) -> ScoreInput {
+pub fn score_input_from_project(
+    project: &YebanProjectV1,
+) -> Result<ScoreInput, crate::error::ModelError> {
     let beats_per_bar = beats_per_bar(project);
     let bar_grid = (!project.time_signature_map.is_empty())
         .then(|| crate::BarGrid::new(project.time_signature, &project.time_signature_map))
         .flatten();
     let (key_tonic_pc, is_minor) = key_tonic_pc(project.key_signature);
-    ScoreInput {
-        notes: project_notes(project),
+    Ok(ScoreInput {
+        notes: project_notes(project)?,
         tempo_map: project_tempo_map(project),
         beats_per_bar,
         key_tonic_pc,
@@ -112,7 +113,7 @@ pub fn score_input_from_project(project: &YebanProjectV1) -> ScoreInput {
         } else {
             project_markers(project, beats_per_bar, bar_grid.as_ref())
         },
-    }
+    })
 }
 
 /// 调号 → （主音音高类别，是否小调）。
@@ -169,7 +170,7 @@ fn ticks_to_beats(tick: u64) -> f32 {
 }
 
 /// 工程的全部音符事件（可闻轨、已触发、循环展开、连击拆分、裁到摆放末端）。
-fn project_notes(project: &YebanProjectV1) -> Vec<NoteEvent> {
+fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::error::ModelError> {
     let any_solo = project.any_solo_excluding_master();
     // 轨道编号 = 显示顺序下标（`display_track_ids` 已排除主总线）。
     let track_index: std::collections::BTreeMap<crate::ids::EntityId, u32> = project
@@ -212,7 +213,7 @@ fn project_notes(project: &YebanProjectV1) -> Vec<NoteEvent> {
                     placement_end,
                     index,
                     is_percussion,
-                );
+                )?;
             }
         }
     }
@@ -224,7 +225,7 @@ fn project_notes(project: &YebanProjectV1) -> Vec<NoteEvent> {
             .then_with(|| a.duration_beats.total_cmp(&b.duration_beats))
             .then_with(|| a.track.cmp(&b.track))
     });
-    notes
+    Ok(notes)
 }
 
 /// 一个音符在一个摆放里的全部副本（循环展开 × 连击拆分），写进 `out`。
@@ -242,10 +243,18 @@ fn push_note_copies(
     placement_end: i128,
     track: u32,
     is_percussion: bool,
-) {
+) -> Result<(), crate::error::ModelError> {
     let ratchet = u64::from(note.ratchet.unwrap_or(1).clamp(1, 16));
     let micro = i128::from(note.micro_timing_ticks.unwrap_or(0));
-    for (copy_start, copy_duration) in placement.note_copies(note.start_tick, note.duration_ticks) {
+    let remaining = crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES.saturating_sub(out.len());
+    let batch = placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
+    if batch.omitted > 0 {
+        return Err(crate::error::ModelError::LoopExpansionTooLarge {
+            copies: batch.copies.len() as u64 + batch.omitted,
+            limit: crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+        });
+    }
+    for (copy_start, copy_duration) in batch.copies {
         let step = (copy_duration / ratchet).max(1);
         let offset = i128::from(copy_start) + micro;
         for pulse in 0..ratchet {
@@ -269,6 +278,7 @@ fn push_note_copies(
             });
         }
     }
+    Ok(())
 }
 
 /// 速度图：0 拍条目（工程 `bpm`）+ `tempo_map` 的点（tick → 拍）。

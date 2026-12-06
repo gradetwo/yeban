@@ -7287,6 +7287,8 @@ fn build_source(
     //    它们由 `yeban-engine` 的 `EngineSnapshot::from_project` 投影成 `NoteSchedule`，
     //    本层只保留**读数**（概率触发 / 连击 / 时间轴末端）与 SFZ 采样器需要的那一份。
     let mut sampler_notes: Vec<(u64, u64, u8, u8)> = Vec::new();
+    // 循环展开的**已物化副本数**预算：内存安全上限，超限响亮失败。
+    let mut copies_emitted: usize = 0;
     // 每个资产 → 它在这条音轨上的摆放区间（同一资产的多个摆放共用一个源对象）。
     // T-FIX-374：先把本轨全部音频摆放的帧区间与显式 fade 收齐，由模型层
     // 唯一一份 `plan_fade_windows` 规划（含重叠自动等功率交叉淡化），再按
@@ -7464,9 +7466,32 @@ fn build_source(
                     // ⭐ `#241`：循环区间内的音符按周期复制 N 遍；每遍以循环区间
                     // 末端为硬切边界（尾巴裁到 `end_tick`），最后一遍再裁到摆放末端。
                     // 区间之前的内容播放一遍；区间之后的内容不参与循环演奏。
-                    for (copy_start, copy_duration) in
-                        placement.note_copies(note.start_tick, note.duration_ticks)
-                    {
+                    let remaining = yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES
+                        .saturating_sub(copies_emitted);
+                    let batch = placement.note_copies_limited(
+                        note.start_tick,
+                        note.duration_ticks,
+                        remaining,
+                    );
+                    if batch.omitted > 0 {
+                        return Err(render_failed(
+                            format!(
+                                "loop expansion materializes {} note copies, above the {}-copy limit",
+                                batch.copies.len() as u64 + batch.omitted,
+                                yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                            ),
+                            serde_json::json!({
+                                "reason": "loopExpansionTooLarge",
+                                "requested": batch.copies.len() as u64 + batch.omitted,
+                                "limit": yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                                "placementId": placement.id.to_canonical_string(),
+                                "clipId": placement.clip_id.to_canonical_string(),
+                                "noteId": note.id.to_canonical_string(),
+                            }),
+                        ));
+                    }
+                    copies_emitted = copies_emitted.saturating_add(batch.copies.len());
+                    for (copy_start, copy_duration) in batch.copies {
                         let step = (copy_duration / ratchet).max(1);
                         if ratchet > 1 {
                             notes_ratcheted = notes_ratcheted.saturating_add(1);

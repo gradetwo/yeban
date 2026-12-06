@@ -125,7 +125,9 @@ use yeban_engine::snapshot::EngineSnapshot;
 use yeban_engine::synth::SynthEngine;
 
 use crate::audio_clip;
-use crate::export_wav::{NoteToneSource, WavExportError, WavExportOptions, track_notes_in_frames};
+use crate::export_wav::{
+    NoteToneSource, WavExportError, WavExportOptions, track_notes_in_frames_checked,
+};
 // ⭐ `ADR-0011`：引擎音色源已搬到 `yeban-render`；与 MCP 共用同一份实现。
 use yeban_render::engine_source::{EngineTrackSource, LaneSplitSource};
 use yeban_render::plugin_effect::PluginEffectSource;
@@ -1329,7 +1331,7 @@ fn render_project_f32_with_plans_under_impl(
             sfz_fallback_sine.clone_from(&table.missing);
         }
         for track_id in sourced.clone() {
-            let notes = track_notes_in_frames(project, track_id, options.sample_rate);
+            let notes = track_notes_in_frames_checked(project, track_id, options.sample_rate)?;
             // ⭐ `#296`：总线轨的推子改由输出级乘 ⇒ 源侧只保留 `mute`/`solo` 门
             // （`volume_db = 0` 的同一个 `track_gain_scale`），⛔ 不乘两次。
             let track_gain = if bus_nodes.contains(&track_id) {
