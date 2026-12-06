@@ -1385,6 +1385,17 @@ impl UiTestPort for LiveAdminSurface {
         self.inner.dispatch_key_press_impl(key)
     }
 
+    fn dispatch_key_release_impl(
+        &mut self,
+        key: yeban_ui_test_port::port::KeyCode,
+    ) -> Result<(), PortError> {
+        self.inner.dispatch_key_release_impl(key)
+    }
+
+    fn type_char_impl(&mut self, text: &str) -> Result<(), PortError> {
+        self.inner.type_char_impl(text)
+    }
+
     /// `ui/dispatch_key_chord` 的**真实载体**（缺陷 `D-UI-3` 的修复落点）。
     ///
     /// ## 为什么是 `invoke_key_action`，不是 `self.inner`（平台事件）

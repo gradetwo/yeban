@@ -280,7 +280,7 @@ impl UiService {
     ///
     /// ## `dryRun`（ADR-0001 **D48**）在这条函数里的位置
     ///
-    /// `dryRun=true` 时，**会改状态**的 10 条方法在**调用执行面之前**返回
+    /// `dryRun=true` 时，**会改状态**的 14 条方法在**调用执行面之前**返回
     /// [`dry_run::payload`]。计划（"将要落到哪个操作、带什么实参"）与真调用
     /// **共用同一段实参提取代码**，因此两者不可能描述出不同的东西
     /// —— 这是"同一个词同一个意思"在实现层的落点，不是靠两处各写一遍。
@@ -440,6 +440,26 @@ impl UiService {
                 root.insert("dispatched".to_owned(), Value::from("pointer_cancel"));
                 Ok(Value::Object(root))
             }
+            methods::METHOD_DISPATCH_WHEEL => {
+                let x = required_number(params, "x");
+                let y = required_number(params, "y");
+                let delta_x = required_number(params, "deltaX");
+                let delta_y = required_number(params, "deltaY");
+                if dry_run {
+                    return self.preview(spec, params);
+                }
+                self.surface
+                    .dispatch_wheel(x, y, delta_x, delta_y)
+                    .map_err(|error| port_error(PortContext::Inject, error))?;
+                let mut root = Map::new();
+                root.insert("dispatched".to_owned(), Value::from("wheel"));
+                root.insert("x".to_owned(), Value::from(x));
+                root.insert("y".to_owned(), Value::from(y));
+                // 位移原样回显（不取反）：调用方能逐字核对自己传的符号有没有被翻过。
+                root.insert("deltaX".to_owned(), Value::from(delta_x));
+                root.insert("deltaY".to_owned(), Value::from(delta_y));
+                Ok(Value::Object(root))
+            }
             methods::METHOD_DISPATCH_KEY_PRESS => {
                 let raw = required_text(params, "keyCode");
                 // 键名解析（`§12.4` 的 `key_code`）与真调用共用 ⇒ dryRun 对拼错的键名
@@ -454,6 +474,24 @@ impl UiService {
                     .map_err(|error| port_error(PortContext::Inject, error))?;
                 let mut root = Map::new();
                 root.insert("dispatched".to_owned(), Value::from("key_press"));
+                root.insert("keyCode".to_owned(), Value::from(key.as_str()));
+                Ok(Value::Object(root))
+            }
+            methods::METHOD_DISPATCH_KEY_RELEASE => {
+                let raw = required_text(params, "keyCode");
+                // 与 `ui/dispatch_key_press` **同一条**解析（`KeyCode::parse`）：拼错的键名
+                // 在 `dryRun` 与真调用上拿到**同一个** `-32602`。
+                // 字符 / chord 没有可释放的键码 —— 端口侧如实拒绝（`-32005`），这里不替它编造。
+                let key =
+                    KeyCode::parse(&raw).map_err(|error| port_error(PortContext::Inject, error))?;
+                if dry_run {
+                    return self.preview(spec, params);
+                }
+                self.surface
+                    .dispatch_key_release(key)
+                    .map_err(|error| port_error(PortContext::Inject, error))?;
+                let mut root = Map::new();
+                root.insert("dispatched".to_owned(), Value::from("key_release"));
                 root.insert("keyCode".to_owned(), Value::from(key.as_str()));
                 Ok(Value::Object(root))
             }
@@ -487,6 +525,30 @@ impl UiService {
                 // 也不是"成功"—— 一个只有 `accepted: true` 的回执会把"按键没绑任何东西"
                 // 与"快捷键生效"写成同一句话，那正是自动化最容易被骗的地方。
                 root.insert("consumed".to_owned(), Value::from(consumed));
+                Ok(Value::Object(root))
+            }
+            methods::METHOD_TYPE_CHAR => {
+                let text = required_text(params, "text");
+                // 空串在执行分支拒绝（与 `ui/set_track_height` 的取值范围检查同一取向）：
+                // `ParamSpec` 没有"非空字符串"这个面，而"非法取值"仍然用**既有**的
+                // `-32602 INVALID_PARAMS`（D25：不发明新错误码）。检查在 `dryRun` 预览
+                // 之前 —— 空串的预览会假装"将要输入 0 个字符"，那是一句空话。
+                if text.is_empty() {
+                    return Err(ErrorObject::invalid_params(
+                        "`ui/type_char` 的 `text` 不能为空字符串".to_owned(),
+                    ));
+                }
+                if dry_run {
+                    return self.preview(spec, params);
+                }
+                self.surface
+                    .type_char(&text)
+                    .map_err(|error| port_error(PortContext::Inject, error))?;
+                let mut root = Map::new();
+                root.insert("dispatched".to_owned(), Value::from("type_char"));
+                root.insert("text".to_owned(), Value::from(text.clone()));
+                // 字符数按**字符**计（不是字节）：调用方能逐字核对自己传的串有没有被截断。
+                root.insert("charCount".to_owned(), Value::from(text.chars().count()));
                 Ok(Value::Object(root))
             }
             methods::METHOD_SET_TRACK_HEIGHT => {
@@ -1257,6 +1319,90 @@ mod tests {
         assert_eq!(error.data.expect("有 data")["kind"], "insufficient-scope");
     }
 
+    /// 判据 ③的补集：三条新注入（滚轮 / 按键释放 / 文本输入）在测试模式下落到执行面，
+    /// 回执逐字回显实参，调用日志与 `expected_call_entry` 逐字一致。
+    #[test]
+    fn new_injection_methods_dispatch_and_echo_their_arguments() {
+        let state = shared(Permission::Administrative);
+        let (mut service, token) = build_service(&state, ScopeSet::all(), RunMode::Test);
+
+        let result = result_of(
+            &mut service,
+            &token,
+            &request(
+                methods::METHOD_DISPATCH_WHEEL,
+                serde_json::json!({"x": 12.5, "y": 34.5, "deltaX": 0, "deltaY": -3}),
+            ),
+        );
+        assert_eq!(result["dispatched"], "wheel");
+        assert_eq!(result["x"], 12.5);
+        assert_eq!(result["y"], 34.5);
+        // 位移是 `f64`（`required_number`）：与整数 `0` / `-3` 的 JSON 值**不相等**，
+        // 逐字按浮点比。
+        assert_eq!(result["deltaX"], serde_json::json!(0.0));
+        assert_eq!(result["deltaY"], serde_json::json!(-3.0));
+
+        let result = result_of(
+            &mut service,
+            &token,
+            &request(
+                methods::METHOD_DISPATCH_KEY_RELEASE,
+                serde_json::json!({"keyCode": "Tab"}),
+            ),
+        );
+        assert_eq!(result["dispatched"], "key_release");
+        assert_eq!(result["keyCode"], "Tab");
+
+        let result = result_of(
+            &mut service,
+            &token,
+            &request(methods::METHOD_TYPE_CHAR, serde_json::json!({"text": "hi"})),
+        );
+        assert_eq!(result["dispatched"], "type_char");
+        assert_eq!(result["text"], "hi");
+        assert_eq!(result["charCount"], 2);
+
+        assert_eq!(
+            calls(&state),
+            [
+                "wheel:12.5:34.5:0:-3".to_owned(),
+                "key_release:Tab".to_owned(),
+                "type_char:hi".to_owned(),
+            ]
+        );
+    }
+
+    /// `ui/type_char` 的空串在 `dryRun` 预览之前就被拒绝（`-32602`），
+    /// 且执行面一次都不该被调用；`ui/dispatch_key_release` 拼错的键名与
+    /// `ui/dispatch_key_press` 拿到**同一个** `-32602`。
+    #[test]
+    fn new_injection_methods_reject_bad_arguments_before_any_call() {
+        let state = shared(Permission::Administrative);
+        let (mut service, token) = build_service(&state, ScopeSet::all(), RunMode::Test);
+
+        let error = error_of(
+            &mut service,
+            &token,
+            &request(
+                methods::METHOD_TYPE_CHAR,
+                serde_json::json!({"text": "", "dryRun": true}),
+            ),
+        );
+        assert_eq!(error.code, INVALID_PARAMS);
+        assert!(calls(&state).is_empty(), "空串不该落到执行面");
+
+        let error = error_of(
+            &mut service,
+            &token,
+            &request(
+                methods::METHOD_DISPATCH_KEY_RELEASE,
+                serde_json::json!({"keyCode": "NotAKey"}),
+            ),
+        );
+        assert_eq!(error.code, INVALID_PARAMS);
+        assert!(calls(&state).is_empty(), "拼错的键名不该落到执行面");
+    }
+
     /// 判据 ④: `ui/tree` 的**结果字节**两次调用逐字节相同，节点按语义 ID 升序。
     ///
     /// 注入验证 C（把投影的节点顺序改成依赖插入顺序 / 逆序）会让本判据变红。
@@ -1770,7 +1916,7 @@ mod tests {
     }
 
     /// 判据 ⑩: `ui/methods` 是能力发现 —— 生产模式下 `injectAllowed=false`，
-    /// 列出全部 18 条方法与各自的 scope。
+    /// 列出全部 21 条方法与各自的 scope。
     #[test]
     fn methods_discovery_reports_scopes_and_inject_availability() {
         let state = shared(Permission::ReadOnly);
@@ -2052,13 +2198,22 @@ mod tests {
                 serde_json::json!({}),
             ),
             (
+                methods::METHOD_DISPATCH_WHEEL,
+                serde_json::json!({"x": 12.5, "y": 34.5, "deltaX": 0, "deltaY": -3}),
+            ),
+            (
                 methods::METHOD_DISPATCH_KEY_PRESS,
                 serde_json::json!({"keyCode": "Space"}),
+            ),
+            (
+                methods::METHOD_DISPATCH_KEY_RELEASE,
+                serde_json::json!({"keyCode": "Tab"}),
             ),
             (
                 methods::METHOD_DISPATCH_KEY_CHORD,
                 serde_json::json!({"keyName": "z", "shift": true}),
             ),
+            (methods::METHOD_TYPE_CHAR, serde_json::json!({"text": "hi"})),
             (
                 methods::METHOD_SWITCH_MAIN_VIEW,
                 serde_json::json!({"view": "arrangement"}),
@@ -2112,7 +2267,17 @@ mod tests {
             // 取消没有坐标也没有按键：执行面收到的日志条目就是这一个词
             // （`FakeSurface::dispatch_pointer_cancel_impl` 逐字对齐）。
             methods::METHOD_DISPATCH_POINTER_CANCEL => "pointer_cancel".to_owned(),
+            methods::METHOD_DISPATCH_WHEEL => format!(
+                "wheel:{}:{}:{}:{}",
+                number("x"),
+                number("y"),
+                number("deltaX"),
+                number("deltaY")
+            ),
             methods::METHOD_DISPATCH_KEY_PRESS => format!("key_press:{}", text("keyCode")),
+            methods::METHOD_DISPATCH_KEY_RELEASE => {
+                format!("key_release:{}", text("keyCode"))
+            }
             // chord 的日志条目由**同一套**类型算出（`KeyChord::name()`），因此"预览描述的
             // 组合"与"执行面真收到的组合"若分叉（比如服务层漏读了一个修饰位），本判据红。
             methods::METHOD_DISPATCH_KEY_CHORD => format!(
@@ -2133,6 +2298,9 @@ mod tests {
                 text("elementId"),
                 number("heightPx")
             ),
+            // 一次调用 = 一条日志（整串 `text` 只记一次）：执行面逐字派发，但日志按方法
+            // 调用记 —— 与 `FakeSurface::type_char_impl` 逐字对齐。
+            methods::METHOD_TYPE_CHAR => format!("type_char:{}", text("text")),
             methods::METHOD_SWITCH_MAIN_VIEW => format!("switch_main_view:{}", text("view")),
             methods::METHOD_FORCE_SAVE => "force_save".to_owned(),
             methods::METHOD_RELOAD_ENGINE => "reload_engine".to_owned(),
@@ -2151,7 +2319,7 @@ mod tests {
         }
     }
 
-    /// 判据 ①（D48）: `dryRun=true` 下**状态一位都不许变** —— 对 9 条方法逐一证明。
+    /// 判据 ①（D48）: `dryRun=true` 下**状态一位都不许变** —— 对 14 条方法逐一证明。
     ///
     /// **逐字段**比较（`Fixture::snapshot` 的每一个键），并额外钉住三件事：
     /// 执行面的调用日志为空（一次都没被调用）、`ui/tree` 的线上 JSON 逐字节相同、
@@ -2657,7 +2825,7 @@ mod tests {
         );
     }
 
-    /// 判据 ⑧（D48）: `dryRun` **没有污染真调用的响应形状** —— 既有全部（现 18 条）方法的线上
+    /// 判据 ⑧（D48）: `dryRun` **没有污染真调用的响应形状** —— 既有全部（现 21 条）方法的线上
     /// 结果与从前逐字节相同（`dryRun` 的三个旗标只出现在 `dryRun=true` 的响应里）。
     #[test]
     fn dry_run_does_not_leak_into_the_real_response_shapes() {
@@ -2721,7 +2889,23 @@ mod tests {
         // ⭐ 2026-11-01（D-UI-3）：`ui/dispatch_key_chord` 与 `ui/dispatch_key_press` 同为
         //    注入面 ⇒ 同样支持 dryRun 预览，本计数 10 → 11。判漂移靠点名，不靠数数：
         //    两条键注入方法必须一起在场。
-        assert_eq!(supporting.len(), 11, "支持 dryRun 的方法: {supporting:?}");
+        // ⭐ 2026-12-06（T-FIX-2012508）：三条新注入（滚轮 / 按键释放 / 文本输入）同样
+        //    支持 dryRun 预览，本计数 11 → 14。点名断言补在下面：三条新方法必须一起在场。
+        assert_eq!(supporting.len(), 14, "支持 dryRun 的方法: {supporting:?}");
+        assert!(
+            supporting.contains(&methods::METHOD_DISPATCH_KEY_CHORD),
+            "键注入支持 dryRun 而组合键不支持 ⇒ 两条注入面能力漂移: {supporting:?}"
+        );
+        for new_method in [
+            methods::METHOD_DISPATCH_WHEEL,
+            methods::METHOD_DISPATCH_KEY_RELEASE,
+            methods::METHOD_TYPE_CHAR,
+        ] {
+            assert!(
+                supporting.contains(&new_method),
+                "新注入方法 `{new_method}` 不支持 dryRun ⇒ 注入面能力漂移: {supporting:?}"
+            );
+        }
         assert!(
             supporting.contains(&methods::METHOD_DISPATCH_KEY_CHORD),
             "键注入支持 dryRun 而组合键不支持 ⇒ 两条注入面能力漂移: {supporting:?}"

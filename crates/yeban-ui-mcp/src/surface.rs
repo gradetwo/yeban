@@ -546,11 +546,29 @@ where
     fn dispatch_pointer_cancel_impl(&mut self) -> Result<(), PortError> {
         self.port.dispatch_pointer_cancel_impl()
     }
+    fn dispatch_wheel_impl(
+        &self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+    ) -> Result<(), PortError> {
+        self.port.dispatch_wheel_impl(x, y, delta_x, delta_y)
+    }
     fn dispatch_key_press_impl(
         &mut self,
         key: yeban_ui_test_port::port::KeyCode,
     ) -> Result<(), PortError> {
         self.port.dispatch_key_press_impl(key)
+    }
+    fn dispatch_key_release_impl(
+        &mut self,
+        key: yeban_ui_test_port::port::KeyCode,
+    ) -> Result<(), PortError> {
+        self.port.dispatch_key_release_impl(key)
+    }
+    fn type_char_impl(&mut self, text: &str) -> Result<(), PortError> {
+        self.port.type_char_impl(text)
     }
     fn switch_main_view_impl(&mut self, view: &str) -> Result<(), PortError> {
         self.port.switch_main_view_impl(view)

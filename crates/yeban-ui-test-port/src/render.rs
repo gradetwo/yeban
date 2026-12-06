@@ -680,6 +680,17 @@ impl<T: ComponentHandle> UiTestPort for LivePort<T> {
         Ok(())
     }
 
+    /// 文本输入：`text` 里的字符逐个走窗口的 `type_char` —— 上游一次只接受一个
+    /// 字符的 `WindowEvent::KeyPressed { text }`，所以这里是**逐字循环**（与
+    /// [`Self::dispatch_key_press_impl`] 里 `KeyCode::Character` 那条分支同一条路）。
+    /// 空串不会走到这里（控制面在到达端口之前拒绝）；这里仍不判空，免得两处口径漂移。
+    fn type_char_impl(&mut self, text: &str) -> Result<(), PortError> {
+        for ch in text.chars() {
+            self.window.type_char(ch);
+        }
+        Ok(())
+    }
+
     fn switch_main_view_impl(&mut self, _view: &str) -> Result<(), PortError> {
         Err(PortError::Rejected {
             message: "主视图切换需要 yeban-app 的模型绑定 (本线只定义接口与权限判定, \

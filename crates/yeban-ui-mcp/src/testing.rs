@@ -534,11 +534,40 @@ impl yeban_ui_test_port::port::UiTestPort for FakeSurface {
             .push("pointer_cancel".to_owned());
         Ok(())
     }
+    fn dispatch_wheel_impl(
+        &self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+    ) -> Result<(), PortError> {
+        self.state
+            .borrow_mut()
+            .calls
+            .push(format!("wheel:{x}:{y}:{delta_x}:{delta_y}"));
+        Ok(())
+    }
     fn dispatch_key_press_impl(&mut self, key: KeyCode) -> Result<(), PortError> {
         self.state
             .borrow_mut()
             .calls
             .push(format!("key_press:{}", key.as_str()));
+        Ok(())
+    }
+    fn dispatch_key_release_impl(&mut self, key: KeyCode) -> Result<(), PortError> {
+        self.state
+            .borrow_mut()
+            .calls
+            .push(format!("key_release:{}", key.as_str()));
+        Ok(())
+    }
+    fn type_char_impl(&mut self, text: &str) -> Result<(), PortError> {
+        // 一次调用 = 一条日志（整串只记一次）：执行面逐字派发，但日志按方法调用记
+        // （`expected_call_entry` 逐字对齐）。
+        self.state
+            .borrow_mut()
+            .calls
+            .push(format!("type_char:{text}"));
         Ok(())
     }
     fn dispatch_key_chord_impl(

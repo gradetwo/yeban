@@ -725,6 +725,26 @@ pub trait UiTestPort {
         })
     }
 
+    /// 输入一串文本（`Interactive`）：逐字符走窗口的 `type_char`（`render.rs` 的
+    /// `Window::type_char` —— 上游 `WindowEvent::KeyPressed { text }`，一次一个字符）。
+    ///
+    /// 它与 [`Self::dispatch_key_press_impl`] **不是**同一条路：`dispatch_key_press` 表达的是
+    /// \"按下某一个键\"（键名进 `KeyCode::parse` 的词表），而这里表达的是\"往焦点处打一串字\"
+    /// （`text` 不进键名词表、不限长度；空串由调用方在到达这里之前拒绝）。
+    /// 字符与 chord 的释放仍走 [`Self::dispatch_key_release_impl`]（字符没有可释放的键码，
+    /// 那里如实拒绝）；合成态（IME）下的处置与单键相同，见控制面 `ui/type_char` 的说明。
+    ///
+    /// 默认实现如实报"没有载体"（与 [`Self::dispatch_wheel_impl`] 同一族）：
+    /// 泛型执行面不知道窗口在哪里。真实载体是 `LivePort`（见 `render.rs`）。
+    fn type_char_impl(&mut self, text: &str) -> Result<(), PortError> {
+        let _ = text;
+        Err(PortError::Rejected {
+            message: "这个执行面没有文本输入的载体（`UiTestPort::type_char_impl` \
+                      用的是默认实现）"
+                .to_owned(),
+        })
+    }
+
     /// 注入一次**带修饰键的组合**（`Interactive`）。返回**界面有没有消费**这一键
     /// （`invoke_key_action` 的返回值口径，见 `crates/yeban-app/src/host.rs` 的 `wire_keys`）。
     ///
@@ -856,6 +876,18 @@ pub trait UiTestPort {
     fn dispatch_key_release(&mut self, key: KeyCode) -> Result<(), PortError> {
         self.authorize_here(Operation::DispatchKey)?;
         self.dispatch_key_release_impl(key)
+    }
+
+    /// 输入一串文本。闸门与 [`Self::dispatch_key_press`] **同级**（`Operation::DispatchKey` /
+    /// `Interactive`）：先判权限，再落到实现 —— ⛔ 文本输入不是"可以少判一层"的旁路。
+    ///
+    /// ⚠ 规范 §12.4 点名的四条注入里**没有** `type_char`；名字与形状是本仓的工程裁决
+    /// （`dispatch_key_press(key_code)` 只能表达\"按下某一个键\"，表达不了\"往焦点处打一串字\"），
+    /// 因此控制面上那条方法的 `signature` 如实写明"规范里没有它"。
+    /// 空串由控制面在到达这里之前拒绝（`-32602`）；这里不重复判空，免得两处口径漂移。
+    fn type_char(&mut self, text: &str) -> Result<(), PortError> {
+        self.authorize_here(Operation::DispatchKey)?;
+        self.type_char_impl(text)
     }
 
     /// 注入一次带修饰键的组合。闸门与 [`Self::dispatch_key_press`] **同级**
@@ -1368,6 +1400,34 @@ mod tests {
         let mut interactive = FakePort::with(Permission::Interactive);
         let error = interactive
             .dispatch_key_chord(&chord)
+            .expect_err("默认实现不该报告成功");
+        assert!(
+            matches!(error, PortError::Rejected { .. }),
+            "默认实现应如实拒绝, 实得 {error:?}"
+        );
+    }
+
+    #[test]
+    fn type_char_uses_the_dispatch_key_gate_and_reports_no_carrier_by_default() {
+        // 闸门与 `dispatch_key_press` 同级（`Operation::DispatchKey` / `Interactive`）。
+        assert_eq!(
+            Operation::DispatchKey.required_permission(),
+            Permission::Interactive
+        );
+        let mut read_only = FakePort::with(Permission::ReadOnly);
+        assert_eq!(
+            read_only.type_char("hi"),
+            Err(PortError::PermissionDenied {
+                operation: Operation::DispatchKey,
+                required: Permission::Interactive,
+                actual: Permission::ReadOnly,
+            })
+        );
+
+        // `FakePort` 没有覆写 `type_char_impl` ⇒ 走到默认体（如实"没有载体")。
+        let mut interactive = FakePort::with(Permission::Interactive);
+        let error = interactive
+            .type_char("hi")
             .expect_err("默认实现不该报告成功");
         assert!(
             matches!(error, PortError::Rejected { .. }),

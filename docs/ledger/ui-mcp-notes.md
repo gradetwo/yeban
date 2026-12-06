@@ -518,8 +518,8 @@ rust 腿在 lib 就停了（见 §4.1）。
 ## 追加（2026-11-01，`line/zimmer-ui-write-surface`）：§2 那张表**只覆盖 §12 直接推导的 14 条**
 
 §2 的表是这条线**首轮**的产物，规范里没有的方法（写面扩展）当时一条也没有，因此
-表里现在缺 4 行。**注册表 `methods::METHODS` 才是唯一权威**（`ui/methods` 就是它的内容，
-判据 `registry_counts` 钉 `METHOD_COUNT == 18`、只读 7 条 / 会改状态 11 条）。补齐：
+表里现在缺 7 行。**注册表 `methods::METHODS` 才是唯一权威**（`ui/methods` 就是它的内容，
+判据 `registry_counts` 钉 `METHOD_COUNT == 21`、只读 7 条 / 会改状态 14 条）。补齐：
 
 | 方法名 | 参数 | scope / 权限层 | 出处与裁决 |
 | :--- | :--- | :--- | :--- |
@@ -527,7 +527,10 @@ rust 腿在 lib 就停了（见 §4.1）。
 | `ui/dispatch_key_chord` | `keyName`, `shift?`, `ctrl?`, `alt?`, `meta?`, `dryRun?` | `ui:inject` / Interactive | ⚠ **规范签名扩展** ⇒ `docs/adr/ADR-0064-ui-dispatch-key-chord.md`（`Proposed`）。§12.4 第 2 条要求 `dispatch_key_press(key_code)` 分发 `Shift+Enter`，但一个 `key_code` 表达不了组合键；本条落 `MainWindow::invoke_key_action`（与真实击键同一格、同一张键位表、同一个 UndoPort）。回执第三格叫 `consumed`，⛔ 不叫 `accepted` |
 | `ui/set_track_height` | `elementId`, `heightPx`, `dryRun?` | `ui:inject` / Interactive | `ADR-0004` S1（轨道高度）在控制面上的纵向入口：改的是**视图态**（投影基准高），与事件注入同层 ⇒ 生产模式下随 `ui:inject` 族一起硬禁；产品窗口里用户的手是**拖拽手势**。`currentBasePx` 只读回读作证 dryRun 零副作用 |
 | `ui/open_project` | `path`, `saveFirst?`, `dryRun?` | `app:admin` / Administrative | 换的是**工程整体**，与只改视图态的轨高不是一个量级 ⇒ 不落在 `ui:inject`；六级 scope 里没有"换工程"这一级（`ADR-0001` **D29** 已登记为待人类裁决），按 D29 既有口径挂 `app:admin`。容器读取**复用** CLI `--open` 那一条（`open.rs` 的 `open_project_file`），不新造第二份读法 |
+| `ui/dispatch_wheel` | `x`, `y`, `deltaX`, `deltaY`, `dryRun?` | `ui:inject` / Interactive | §12.4 的 `dispatch_pointer_*` 只覆盖按/移/放，**没有**滚轮（`WindowEvent::PointerScrolled` 是另一条上游事件）；坐标与 `dispatch_pointer_move` 同口径（窗口逻辑坐标），`deltaX` / `deltaY` 原样透传、**不取反**（符号约定在 T-FIX-1512 定死）。回执回显坐标与位移（不取反），调用方能逐字核对符号 |
+| `ui/dispatch_key_release` | `keyCode`, `dryRun?` | `ui:inject` / Interactive | §12.4 的 `dispatch_key_press` 只覆盖"按下"，**没有**释放；修饰键按住不放会泄漏修饰态，普通键的按住移动也需要一条显式释放。`keyCode` 的解析口径与 `ui/dispatch_key_press` 逐字相同（`KeyCode::parse`）；字符与 chord 没有单一键码，端口侧如实拒绝（`-32005`） |
+| `ui/type_char` | `text`, `dryRun?` | `ui:inject` / Interactive | §12.4 的 `dispatch_key_press(key_code)` 只有一个键名，表达不了"往焦点处打一串字"；本条落窗口的 `type_char`（`WindowEvent::KeyPressed { text }`，一次一个字符）。一次调用 = 一次端口调用（`text` 整串进端口，执行面逐字派发，调用日志只记一条 `type_char:{text}`）；空串报 `-32602`。合成态（IME）下字符进合成，与单键被拦截是同一条 `[UI-A11Y-002]` 口径的不同面 |
 
-**为什么这四条不进 §2 的表**：那张表的第 4 列是"§12 出处 / 规范 ID"，而这四条的正当性
+**为什么这七条不进 §2 的表**：那张表的第 4 列是"§12 出处 / 规范 ID"，而这七条的正当性
 来自规范**之外**的裁决（判据 `spec_event_injection_methods_match_section_12_4` 逐字比对
 §12.4 原文，把非 §12.4 的方法塞进那个循环会让判据失去"逐字对账"的意义）。

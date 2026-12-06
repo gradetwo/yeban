@@ -77,8 +77,20 @@ pub const METHOD_DISPATCH_POINTER_UP: &str = "ui/dispatch_pointer_up";
 /// ⚠ 规范 §12.4 点名的四条注入里**没有** cancel —— 名字与形状是本仓的工程裁决
 /// （理由写在方法表的 `signature` 里），与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
 pub const METHOD_DISPATCH_POINTER_CANCEL: &str = "ui/dispatch_pointer_cancel";
+/// 方法名：滚轮注入（`WindowEvent::PointerScrolled`）的入口。
+///
+/// ⚠ 规范 §12.4 点名的四条注入里**没有** wheel —— `dispatch_pointer_*` 只覆盖按/移/放，
+/// 滚轮是另一条上游事件。名字与形状是本仓的工程裁决（理由写在方法表的 `signature` 里），
+/// 与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
+pub const METHOD_DISPATCH_WHEEL: &str = "ui/dispatch_wheel";
 /// 方法名：§12.4 的 `dispatch_key_press`。
 pub const METHOD_DISPATCH_KEY_PRESS: &str = "ui/dispatch_key_press";
+/// 方法名：键盘释放（`WindowEvent::KeyReleased`）的注入入口。
+///
+/// ⚠ 规范 §12.4 点名的四条注入里**没有** release —— `dispatch_key_press` 只覆盖"按下"，
+/// 修饰键按住不放会泄漏修饰态，普通键的按住移动也需要一条显式释放。名字与形状是本仓的
+/// 工程裁决（理由写在方法表的 `signature` 里），与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
+pub const METHOD_DISPATCH_KEY_RELEASE: &str = "ui/dispatch_key_release";
 /// 方法名：§12.3 `Administrative` 的"切换工作区主视图"。
 pub const METHOD_SWITCH_MAIN_VIEW: &str = "ui/switch_main_view";
 /// 方法名：§12.3 `Administrative` 的"强制执行工程保存"。
@@ -91,6 +103,13 @@ pub const METHOD_RELOAD_ENGINE: &str = "ui/reload_engine";
 /// 没有修饰位）。名字与形状是本仓的工程裁决，理由逐字写在下面方法表的 `signature` 里；
 /// 人类裁决登记为 `docs/adr/ADR-0064-ui-dispatch-key-chord.md`（`Proposed`）。
 pub const METHOD_DISPATCH_KEY_CHORD: &str = "ui/dispatch_key_chord";
+/// 方法名：往焦点处输入一串文本（窗口的 `type_char`）的入口。
+///
+/// ⚠ 规范 §12.4 点名的四条注入里**没有** `type_char` —— `dispatch_key_press(key_code)`
+/// 只能表达"按下某一个键"，表达不了"往焦点处打一串字"（文本不进键名词表、不限长度）。
+/// 名字与形状是本仓的工程裁决（理由写在方法表的 `signature` 里），
+/// 与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
+pub const METHOD_TYPE_CHAR: &str = "ui/type_char";
 /// 方法名：`ADR-0004` S1 的**纵向入口**（轨道头拖拽手势）在控制面上的孪生。
 ///
 /// 规范里**没有**这个方法名与签名 —— 它是工程裁决（理由与口径写在方法表的 `signature` 里）。
@@ -230,6 +249,20 @@ const Y_ABS: ParamSpec = ParamSpec {
     allowed: None,
     description: "窗口坐标 y（§12.4 的 `y`）",
 };
+const DELTA_X: ParamSpec = ParamSpec {
+    name: "deltaX",
+    json_type: "number",
+    required: true,
+    allowed: None,
+    description: "滚轮横向位移（`WindowEvent::PointerScrolled` 的 `delta_x`，原样透传，不取反）",
+};
+const DELTA_Y: ParamSpec = ParamSpec {
+    name: "deltaY",
+    json_type: "number",
+    required: true,
+    allowed: None,
+    description: "滚轮纵向位移（`WindowEvent::PointerScrolled` 的 `delta_y`，原样透传，不取反）",
+};
 const BUTTON: ParamSpec = ParamSpec {
     name: "button",
     json_type: "string",
@@ -243,6 +276,13 @@ const KEY_CODE: ParamSpec = ParamSpec {
     required: true,
     allowed: None,
     description: "键名（§12.4 的 `key_code`；解析口径 = `yeban_ui_test_port::port::KeyCode::parse`）",
+};
+const TEXT: ParamSpec = ParamSpec {
+    name: "text",
+    json_type: "string",
+    required: true,
+    allowed: None,
+    description: "要输入的文本（逐字符走窗口的 `type_char`；空串报 `-32602`）",
 };
 /// `ui/dispatch_key_chord` 的键名（chord 的"哪个键"那一半）。
 ///
@@ -347,7 +387,7 @@ const SAVE_FIRST: ParamSpec = ParamSpec {
 /// 默认 `false`，与领域侧逐字一致（判据 [crate::dry_run] 的
 /// `dry_run_defaults_to_false_exactly_like_the_domain`）。
 ///
-/// **只出现在会改状态的方法上**（`mutating == true` 的 11 条）：只读方法收到它会被
+/// **只出现在会改状态的方法上**（`mutating == true` 的 14 条）：只读方法收到它会被
 /// 未知参数规则**响亮拒绝**（`-32602`），而不是静默忽略 —— 理由见 [crate::dry_run] 的模块头。
 const DRY_RUN: ParamSpec = ParamSpec {
     name: DRY_RUN_PARAM,
@@ -359,7 +399,7 @@ const DRY_RUN: ParamSpec = ParamSpec {
 };
 
 /// 全部方法，**注册表顺序 = 文档顺序**（不依赖任何容器迭代顺序）。
-pub const METHODS: [MethodSpec; 18] = [
+pub const METHODS: [MethodSpec; 21] = [
     MethodSpec {
         name: METHOD_METHODS,
         spec_ids: &["ARCH-UI-004", "MCP-DUAL-001"],
@@ -484,6 +524,23 @@ pub const METHODS: [MethodSpec; 18] = [
         mutating: true,
     },
     MethodSpec {
+        name: METHOD_DISPATCH_WHEEL,
+        spec_ids: &["UI-TEST-002", "UI-MCP-001"],
+        scope: Scope::UiInject,
+        // 与 `dispatch_pointer_move` **同一道**端口操作族（`Interactive`）：滚轮是定位，
+        // 不是"少判一层"的旁路（端口侧 `UiTestPort::dispatch_wheel` 也再判一次）。
+        // `delta_x` / `delta_y` 原样透传，**不取反**（上游 Flickable 自己处理符号）。
+        port_operation: Some(Operation::DispatchWheel),
+        params: &[X_ABS, Y_ABS, DELTA_X, DELTA_Y, DRY_RUN],
+        signature: "规范里没有这个方法名与签名 —— 它是 §12.4 `dispatch_pointer_*` 覆盖不了的\
+                    滚轮注入在控制面上的工程裁决：驱动上游 `WindowEvent::PointerScrolled`\
+                    （`i-slint-core-1.18.1/api.rs`）。坐标是窗口逻辑坐标（与 `dispatch_pointer_move`\
+                    同口径）；`deltaX` / `deltaY` 原样透传、不取反（符号约定在 T-FIX-1512 定死）；\
+                    权限落在 Interactive 层，与 `ui/dispatch_pointer_*` 逐字相同",
+        description: "注入一次滚轮（`WindowEvent::PointerScrolled`）：滚动列表 / 画布",
+        mutating: true,
+    },
+    MethodSpec {
         name: METHOD_DISPATCH_KEY_PRESS,
         spec_ids: &["UI-TEST-002", "UI-MCP-001", "UI-A11Y-002"],
         scope: Scope::UiInject,
@@ -492,6 +549,24 @@ pub const METHODS: [MethodSpec; 18] = [
         signature: "UI/UX §12.4: dispatch_key_press(key_code)；UI/UX §7.2 [UI-A11Y-002]: \
                     合成态 (is_composing == true) 下彻底拦截单键快捷键的冒泡分发",
         description: "注入键盘按键（`Tab` / `Shift+Enter` / `Esc` 等）",
+        mutating: true,
+    },
+    MethodSpec {
+        name: METHOD_DISPATCH_KEY_RELEASE,
+        spec_ids: &["UI-TEST-002", "UI-MCP-001", "UI-A11Y-002"],
+        scope: Scope::UiInject,
+        // 与 `ui/dispatch_key_press` **同一道**端口操作（`Operation::DispatchKey` /
+        // `Interactive`）：释放是按下的收尾，不是"少判一层"的旁路（端口侧
+        // `UiTestPort::dispatch_key_release` 也再判一次）。
+        port_operation: Some(Operation::DispatchKey),
+        params: &[KEY_CODE, DRY_RUN],
+        signature: "规范里没有这个方法名与签名 —— 它是 §12.4 `dispatch_key_press(key_code)` 的\
+                    释放孪生在控制面上的工程裁决：驱动上游 `WindowEvent::KeyReleased`。\
+                    修饰键按下后修饰态会保持，普通键的按住移动也需要一条显式释放；\
+                    `keyCode` 的解析口径与 `ui/dispatch_key_press` 逐字相同（`KeyCode::parse`）。\
+                    字符与 chord 没有单一键码，端口侧如实拒绝（见 `UiTestPort::dispatch_key_release_impl`）；\
+                    权限落在 Interactive 层，与 `ui/dispatch_key_press` 逐字相同",
+        description: "注入键盘释放（`Tab` / `Shift` / 方向键等；字符与 chord 没有可释放的键码）",
         mutating: true,
     },
     MethodSpec {
@@ -521,6 +596,25 @@ pub const METHODS: [MethodSpec; 18] = [
                     人类裁决登记为 `docs/adr/ADR-0064-ui-dispatch-key-chord.md`（`Proposed`）；\
                     权限落在 Interactive 层，与 `ui/dispatch_key_press` 逐字相同",
         description: "注入带修饰键的组合（chord）：`Shift+Z` / `Shift+↑` / `Cmd+Shift+Z` 等；回执给出界面是否消费",
+        mutating: true,
+    },
+    MethodSpec {
+        name: METHOD_TYPE_CHAR,
+        spec_ids: &["UI-TEST-002", "UI-MCP-001", "UI-A11Y-002"],
+        scope: Scope::UiInject,
+        // 与 `ui/dispatch_key_press` **同一道**端口操作（`Operation::DispatchKey` /
+        // `Interactive`）：文本输入是往焦点处打字，不是"少判一层"的旁路（端口侧
+        // `UiTestPort::type_char` 也再判一次）。
+        port_operation: Some(Operation::DispatchKey),
+        params: &[TEXT, DRY_RUN],
+        signature: "规范里没有这个方法名与签名 —— §12.4 的 `dispatch_key_press(key_code)` 只有\
+                    **一个键名**、表达不了\"往焦点处打一串字\"，因此它是窗口 `type_char`\
+                    （`WindowEvent::KeyPressed { text }`，一次一个字符）在控制面上的工程裁决。\
+                    一次调用 = 一次端口调用（`text` 整串进端口，执行面逐字派发，调用日志里只记\
+                    一条 `type_char:{text}`）；空串报 `-32602`。合成态（IME）下字符进合成，\
+                    与单键被拦截是同一条 `[UI-A11Y-002]` 口径的不同面；\
+                    权限落在 Interactive 层，与 `ui/dispatch_key_press` 逐字相同",
+        description: "往焦点处输入一串文本（逐字符走窗口的 `type_char`）",
         mutating: true,
     },
     MethodSpec {
@@ -845,7 +939,7 @@ mod tests {
     fn method_names_are_unique_and_well_formed() {
         let names = names();
         assert_eq!(names.len(), METHOD_COUNT);
-        assert_eq!(METHOD_COUNT, 18);
+        assert_eq!(METHOD_COUNT, 21);
         let unique: std::collections::BTreeSet<&str> = names.iter().copied().collect();
         assert_eq!(unique.len(), names.len(), "方法名不得重复");
 
@@ -897,6 +991,7 @@ mod tests {
                         spec.port_operation,
                         Some(
                             Operation::DispatchPointer
+                                | Operation::DispatchWheel
                                 | Operation::DispatchKey
                                 | Operation::DispatchKeyChord
                                 | Operation::SetTrackHeight
@@ -994,7 +1089,7 @@ mod tests {
 
     /// 判据 6（**ADR-0001 D48**）: `dryRun` 的**可发现性**与**适用范围**。
     ///
-    /// - 会改状态的 11 条方法**全部**声明 `dryRun`，且它是**可选布尔**；
+    /// - 会改状态的 14 条方法**全部**声明 `dryRun`，且它是**可选布尔**；
     /// - 只读的 7 条方法**一条都不声明**（只读没有副作用可短路，见 [`crate::dry_run`]）；
     /// - `ui/methods` 的自描述里能**直接看出**哪些方法支持它（`dryRunSupported` +
     ///   顶层 `dryRunParam`），调用方不必读文档。
@@ -1030,7 +1125,7 @@ mod tests {
                 without.push(spec.name);
             }
         }
-        assert_eq!(with.len(), 11, "会改状态的方法: {with:?}");
+        assert_eq!(with.len(), 14, "会改状态的方法: {with:?}");
         assert_eq!(without.len(), 7, "只读方法: {without:?}");
         assert_eq!(with.len() + without.len(), METHOD_COUNT);
 
@@ -1146,7 +1241,7 @@ mod tests {
     }
 
     /// 判据 5: `ui/methods` 的载荷是**清单**而不是契约实例（顶层不含 `name`/`arguments`/`status`），
-    /// 且 16 条方法与注册表逐条对应（顺序也一致）。
+    /// 且 21 条方法与注册表逐条对应（顺序也一致）。
     #[test]
     fn catalogue_is_a_document_and_matches_the_registry() {
         let snapshot = catalogue();
