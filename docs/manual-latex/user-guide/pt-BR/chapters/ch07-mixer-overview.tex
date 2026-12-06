@@ -26,7 +26,7 @@ Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma
 O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db}) no início da cadeia: com o console maximizado, o campo numérico \texttt{IN:} na faixa é a entrada de leitura e escrita. É o primeiro estágio, antes da cadeia de inserção, multiplicando o sinal por $10^{dB/20}$ antes dos inserts e do fader; a faixa é $-60\ldots{}+24$ dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / \texttt{NaN}) é rejeitado em voz alta sem alterar o projeto. A escrita usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: um único commit, desfazível. Trim e o fader ($-60\ldots{}+6$ dB) são domínios diferentes; \texttt{---} significa que esta faixa não tem estágio de trim, não 0 dB.
 
 
-Mixagem $\to$ Redefinir master fader para 0dB zera o master fader em um passo — isso é um
+Mixagem $\to$ Redefinir o fader master para 0 dB zera o master fader em um passo — isso é um
 atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra
 os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
 Mixer, então mudanças em qualquer um dos lugares concordam.
@@ -267,4 +267,4 @@ Divisão com o manual de mixagem & \texttt{mixer-manual-division} \\
 
 \paragraph{O que você será capaz de fazer} Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um bus auxiliar com um send e saber onde fica a monitoração do master.
 
-\paragraph{Exercício prático} Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0dB e confirme que os faders das faixas não se moveram.
+\paragraph{Exercício prático} Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0 dB e confirme que os faders das faixas não se moveram.

@@ -25,7 +25,7 @@ Press X, or switch the bottom console to its mixer tab (F8 is also a direct key)
 The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the \texttt{IN:} numeric field on the strip is its read/write entry. It is the very first stage, before the insert chain, multiplying the signal by $10^{dB/20}$ before inserts and fader; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
 
 
-Mix $\to$ Reset Master Fader to 0dB zeroes the master fader in one step — that is a
+Mix $\to$ Reset Master Fader to 0 dB zeroes the master fader in one step — that is a
 shortcut for the master bus and does not touch any track fader. The left inspector (I)
 shows the same channel-strip details for the selected track; it is the same state as
 the mixer, so changes in either place agree.
@@ -179,7 +179,7 @@ To create an edge, select the source track, then use Set as output or Add send o
 
 \subsection{Master-bus and aux-bus controls}
 
-The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it to return to 0dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux bus track from Track $\to$ + New Aux Bus Track; when no aux bus track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
+The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it to return to 0 dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux bus track from Track $\to$ + New Aux Bus Track; when no aux bus track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
 
 The send strip lives in the bottom Device Rack tab (F9): one row per send, showing the destination bus ($\to$ destination name), a gain fader and a remove button ($\times$); the create area has a destination selector and the New Send button, and the panel states the reason when creation conditions are not met.
 
@@ -264,7 +264,7 @@ Division with the mixing manual & \texttt{mixer-manual-division} \\
 \paragraph{What you will be able to do} Find channel strips and the device chain, explain a signal's order, create an aux bus with a send, and know where master monitoring lives.
 
 \begin{exercise}
-Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux bus track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0dB and confirm the track faders did not move.
+Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux bus track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0 dB and confirm the track faders did not move.
 \end{exercise}
 
 \section*{Further Reading}
