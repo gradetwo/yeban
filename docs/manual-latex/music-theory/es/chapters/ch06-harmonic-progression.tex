@@ -179,7 +179,7 @@ Para la conducción de voces, mantén los tonos comunes y mueve el resto por la 
 
 \begin{enumerate}
   \item Abre el elemento de menú del carril de acordes del área de arreglo (comando \texttt{toggle-chord-lane}), o el interruptor de expandir/contraer sobre las cabeceras de pista. Aparece un carril global de acordes.
-  \item El carril es una demo fija de cinco bloques: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} y \texttt{Cm11}, con etiquetas funcionales i9, VI7, iv11, V7\sharpsym9 e i11. Al hacer clic en un bloque o en su botón de audición se envían NoteOn/Off al motor solo para ese acorde; no reproduce todo el proyecto.
+  \item El carril es una demo fija de cinco bloques: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} y \texttt{Cm11}, con etiquetas funcionales i9, VI7, iv11, V7\sharpsym9 e i11. Las etiquetas funcionales son fijas y no siguen la tonalidad del proyecto. Al hacer clic en un bloque o en su botón de audición se envían NoteOn/Off al motor solo para ese acorde; no reproduce todo el proyecto.
   \item Escucha primero el orden: i--VI--iv--V--i, exactamente el bucle menor de este capítulo. Recuerda que es una demo y no sigue los acordes realmente escritos en el proyecto.
   \item Para escribir tu propia progresión, abre el Piano Roll (P/F7) y apila las notas del acorde en el mismo tiempo. Para ii--V--I en do mayor: Dm en D4, F4, A4; G en G4, B4, D5; C en C4, E4, G4.
   \item Pulsa Espacio y escucha primero el bajo, luego la tercera y la quinta. Copia el mismo compás y cambia solo los dos últimos acordes para comparar un cierre auténtico con uno roto.
@@ -188,7 +188,7 @@ Para la conducción de voces, mantén los tonos comunes y mueve el resto por la 
 
 \screenshot{piano-roll-ii-v-i}{Progresión ii–V–I dispuesta en el Piano Roll}{Progresión ii–V–I dispuesta en el Piano Roll}
 
-\textbf{Nota de alcance:} Yeban no tiene actualmente análisis funcional automático, detección de cadencias ni detección de modulación, y tampoco edición del carril de acordes ni acción de «deletrear un acorde por su nombre». Los cinco bloques del carril de acordes son datos de demo fijos, no acordes editables del proyecto. El analizador de audición cubre solo tríadas básicas y acordes de séptima comunes: \texttt{Cm9}, \texttt{Fm11} y \texttt{Cm11} suenan en realidad como tríadas menores, y \texttt{G7\sharpsym9} suena en realidad como una tríada mayor de sol; las extensiones 9/11/\sharpsym{}9 no se añaden automáticamente. Para oír las extensiones completas, apila tú mismo las notas en el Piano Roll. Todo el análisis y todas las decisiones de modulación aquí son de oído y sobre el papel; la app no las hace por ti.
+\textbf{Nota de alcance:} Yeban no tiene actualmente análisis funcional automático, detección de cadencias ni detección de modulación, y tampoco edición del carril de acordes ni acción de «deletrear un acorde por su nombre». Los cinco bloques del carril de acordes son datos de demo fijos, no acordes editables del proyecto. El analizador de audición también resuelve las extensiones: \texttt{Cm9}, \texttt{Fm11} y \texttt{Cm11} suenan con sus notas de 9.ª y 11.ª, y \texttt{G7\sharpsym9} suena con su \sharpsym{}9; las extensiones forman parte de lo que se oye. Para omitir una extensión o disponerla de otro modo, apila tú mismo las notas en el Piano Roll. Todo el análisis y todas las decisiones de modulación aquí son de oído y sobre el papel; la app no las hace por ti.
 
 \section{Progresiones de acordes en canciones reales}
 
@@ -213,8 +213,8 @@ Para la conducción de voces, mantén los tonos comunes y mueve el resto por la 
   \par\noindent Respuesta: prestados de do menor como iv, VI y bVII; Fm oscurece la subdominante, Ab añade peso, Bb amplía y puede volver directamente a C.
   \item ¿Qué acorde es el pivote en C--Am--D7--G, y a qué tonalidad conduce?
   \par\noindent Respuesta: Am (vi en do y ii en sol); conduce a sol mayor, con D7 como V7 de sol.
-  \item En el carril de acordes de Yeban, haz clic en Cm9, AbMaj7, Fm11, G7\sharpsym9 y Cm11 en orden. Escribe el camino funcional y explica por qué G7\sharpsym9 no suena su \sharpsym{}9.
-  \par\noindent Respuesta: i--VI--iv--V--i; el analizador de audición se detiene en tríadas/séptimas básicas, así que \texttt{G7\sharpsym9} suena en realidad como una tríada mayor de sol y la extensión no se añade automáticamente (véase la nota de alcance del capítulo 5 y la incidencia \texttt{ISS-MWW4F0LZ-C8939F}).
+  \item En el carril de acordes de Yeban, haz clic en Cm9, AbMaj7, Fm11, G7\sharpsym9 y Cm11 en orden. Escribe el camino funcional y di qué extensión oyes en cada bloque: ¿qué notas se añaden a los acordes básicos en Cm9, Fm11 y Cm11, y cómo suena la \sharpsym{}9 en G7\sharpsym9?
+  \par\noindent Respuesta: i--VI--iv--V--i; las extensiones suenan: Cm9 añade la 9.ª, Fm11 la 9.ª y la 11.ª, Cm11 la 9.ª y la 11.ª, y G7\sharpsym9 suena como séptima de dominante con \sharpsym{}9 — la \sharpsym{}9 agudiza la tensión dominante antes del regreso a Cm11 (véase la nota de alcance de este capítulo).
 \end{enumerate}
 \end{exercise}
 

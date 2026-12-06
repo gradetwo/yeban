@@ -179,7 +179,7 @@ Für die Stimmführung halten Sie gemeinsame Töne und bewegen die übrigen um d
 
 \begin{enumerate}
   \item Öffnen Sie im Arrangement-Bereich den Menüpunkt „Akkordspur ein-/ausblenden“ (Befehl \texttt{toggle-chord-lane}) oder den Ausklapp-/Einklapp-Schalter über den Spurköpfen. Eine globale Akkordspur erscheint.
-  \item Die Spur ist eine feste Demo mit fünf Blöcken: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} und \texttt{Cm11}, mit den Funktionsbezeichnungen i9, VI7, iv11, V7\sharpsym9 und i11. Ein Klick auf einen Block oder seine Anhör-Schaltfläche sendet NoteOn/Off nur für diesen Akkord an die Engine; das gesamte Projekt wird nicht abgespielt.
+  \item Die Spur ist eine feste Demo mit fünf Blöcken: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} und \texttt{Cm11}, mit den Funktionsbezeichnungen i9, VI7, iv11, V7\sharpsym9 und i11. Die Funktionsbezeichnungen sind fest und folgen nicht der Tonart des Projekts. Ein Klick auf einen Block oder seine Anhör-Schaltfläche sendet NoteOn/Off nur für diesen Akkord an die Engine; das gesamte Projekt wird nicht abgespielt.
   \item Hören Sie zuerst die Reihenfolge: i--VI--iv--V--i, genau die Moll-Schleife dieses Kapitels. Denken Sie daran, dass es eine Demo ist und nicht den im Projekt tatsächlich geschriebenen Akkorden folgt.
   \item Um eine eigene Akkordfolge zu schreiben, öffnen Sie die Piano-Rolle (P/F7) und schichten Sie Akkordtöne auf denselben Schlag. Für ii--V--I in C-Dur: Dm auf D4, F4, A4; G auf G4, B4, D5; C auf C4, E4, G4.
   \item Drücken Sie Space und hören Sie zuerst den Bass, dann die Terz und die Quinte. Kopieren Sie denselben Takt und ändern Sie nur die letzten beiden Akkorde, um einen authentischen Schluss mit einer Trugkadenz zu vergleichen.
@@ -188,7 +188,7 @@ Für die Stimmführung halten Sie gemeinsame Töne und bewegen die übrigen um d
 
 \screenshot{piano-roll-ii-v-i}{ii–V–I-Akkordfolge in der Piano-Rolle}{ii–V–I-Akkordfolge in der Piano-Rolle}
 
-\textbf{Hinweis zum Umfang:} Yeban hat derzeit keine automatische Funktionsanalyse, keine Kadenz- oder Modulationserkennung und keine Bearbeitung der Akkordspur oder Aktion „einen Akkord nach Namen ausschreiben“. Die fünf Blöcke der Akkordspur sind feste Demo-Daten, keine bearbeitbaren Projektakkorde. Der Anhör-Parser deckt nur einfache Dreiklänge und gängige Septakkorde ab: \texttt{Cm9}, \texttt{Fm11} und \texttt{Cm11} klingen tatsächlich als Moll-Dreiklänge, und \texttt{G7\sharpsym9} klingt tatsächlich als G-Dur-Dreiklang; 9/11/\sharpsym{}9-Erweiterungen werden nicht automatisch hinzugefügt. Um vollständige Erweiterungen zu hören, schichten Sie die Noten selbst in der Rolle. Alle Analysen und Modulationsentscheidungen fallen hier nach Gehör und auf dem Papier; die App nimmt sie Ihnen nicht ab.
+\textbf{Hinweis zum Umfang:} Yeban hat derzeit keine automatische Funktionsanalyse, keine Kadenz- oder Modulationserkennung und keine Bearbeitung der Akkordspur oder Aktion „einen Akkord nach Namen ausschreiben“. Die fünf Blöcke der Akkordspur sind feste Demo-Daten, keine bearbeitbaren Projektakkorde. Der Anhör-Parser löst auch die Erweiterungen auf: \texttt{Cm9}, \texttt{Fm11} und \texttt{Cm11} klingen mit ihren 9- und 11-Tönen, und \texttt{G7\sharpsym9} klingt mit seinem \sharpsym{}9-Ton; die Erweiterungen sind in der gehörten Wiedergabe enthalten. Um eine Erweiterung wegzulassen oder anders zu legen, schichten Sie die Noten selbst in der Rolle. Alle Analysen und Modulationsentscheidungen fallen hier nach Gehör und auf dem Papier; die App nimmt sie Ihnen nicht ab.
 
 \section{Akkordfolgen in echten Songs}
 
@@ -213,8 +213,8 @@ Für die Stimmführung halten Sie gemeinsame Töne und bewegen die übrigen um d
   \par\noindent Antwort: aus C-Moll entlehnt als iv, VI und bVII; Fm verdunkelt die Subdominante, Ab fügt Gewicht hinzu, Bb weitet und kann direkt zu C zurückkehren.
   \item Welcher Akkord ist der Pivot in C--Am--D7--G, und zu welcher Tonart führt er?
   \par\noindent Antwort: Am (vi in C und ii in G); er führt nach G-Dur, mit D7 als V7 von G.
-  \item Klicken Sie in Yebans Akkordspur der Reihe nach Cm9, AbMaj7, Fm11, G7\sharpsym9 und Cm11. Schreiben Sie den funktionalen Weg und erklären Sie, warum G7\sharpsym9 seine \sharpsym{}9 nicht erklingen lässt.
-  \par\noindent Antwort: i--VI--iv--V--i; der Anhör-Parser endet bei einfachen Dreiklängen/Septakkorden, daher klingt \texttt{G7\sharpsym9} tatsächlich als G-Dur-Dreiklang, und die Erweiterung wird nicht automatisch hinzugefügt (siehe Hinweis zum Umfang in Kapitel 5 und Issue \texttt{ISS-MWW4F0LZ-C8939F}).
+  \item Klicken Sie in Yebans Akkordspur der Reihe nach Cm9, AbMaj7, Fm11, G7\sharpsym9 und Cm11. Schreiben Sie den funktionalen Weg und benennen Sie, welche Erweiterung in jedem Block erklingt: Welche Töne kommen bei Cm9, Fm11 und Cm11 zu den Grundakkorden hinzu, und wie klingt die \sharpsym{}9 in G7\sharpsym9?
+  \par\noindent Antwort: i--VI--iv--V--i; die Erweiterungen erklingen: Cm9 fügt die 9 hinzu, Fm11 die 9 und die 11, Cm11 die 9 und die 11, und G7\sharpsym9 klingt mit Septime und \sharpsym{}9 — die \sharpsym{}9 verschärft die Dominantspannung vor der Rückkehr zu Cm11 (siehe Hinweis zum Umfang in diesem Kapitel).
 \end{enumerate}
 \end{exercise}
 
