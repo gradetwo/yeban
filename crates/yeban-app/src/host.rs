@@ -19195,8 +19195,9 @@ impl OpenProjectRuntime for PortOpenProject {
         )
         .map_err(|error| {
             format!(
-                "打开 `{}` 失败（当前工程一位没动）: {error}",
-                path.display()
+                "打开 `{}` 失败（当前工程一位没动）: {}",
+                path.display(),
+                crate::open::describe_open_error_in(&error, current_language())
             )
         })?;
         // ② 起的固定动作与「从归档打开」共用同一段（见下面那个方法）。
@@ -20376,6 +20377,7 @@ pub fn apply_pending_open_project(
             compatibility_notice = crate::open::open_compatibility_notice(
                 &document.archive.project,
                 &document.archive.load_notes,
+                current_language(),
             );
             match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
                 Ok(()) => {
@@ -20620,8 +20622,9 @@ fn begin_startup_open(
                 Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
                 Ok(None) => OpenProjectLoadOutcome::Cancelled,
                 Err(error) => OpenProjectLoadOutcome::Failed(format!(
-                    "打开 `{}` 失败（当前工程一位没动）: {error}",
-                    path.display()
+                    "打开 `{}` 失败（当前工程一位没动）: {}",
+                    path.display(),
+                    crate::open::describe_open_error_in(&error, current_language())
                 )),
             }
         };
@@ -21070,8 +21073,9 @@ fn begin_open_project(
                 Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
                 Ok(None) => OpenProjectLoadOutcome::Cancelled,
                 Err(error) => OpenProjectLoadOutcome::Failed(format!(
-                    "打开 `{}` 失败（当前工程一位没动）: {error}",
-                    path.display()
+                    "打开 `{}` 失败（当前工程一位没动）: {}",
+                    path.display(),
+                    crate::open::describe_open_error_in(&error, current_language())
                 )),
             }
         };

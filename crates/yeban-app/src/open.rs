@@ -48,6 +48,7 @@ use std::path::{Path, PathBuf};
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::cli::Language;
 use yeban_model::container::{
     ContainerError, ContainerLimits, ProjectArchive, VersionTooNewKind, read_project_container,
 };
@@ -907,6 +908,126 @@ pub fn audit_project_assets(archive: &ProjectArchive) -> AssetAudit {
     }
 }
 
+// 九语运行时提示串（T-FIX-2006677）。
+//
+// 运行时提示串**不走 `.po`**：Rust 代码调不了 Slint 编译期宏 `@tr`，且
+// `i18n_coverage` 判据②要求 `.po` 的 msgid 集合与 `@tr` 调用点集合精确相等
+// —— 只进词表、无调用点的条目是孤儿条，会打红该判据；运行时也没有任何代码会
+// 查它们。故此处沿用仓内既有模式（`engine_host::tempo_map_realtime_notice`、
+// `automation` 的九语模板表）：九语模板按 [`Language::ALL`] 顺序排，`{1}`…
+// 占位由 [`fill`] 填，调用方传 [`current_language()`]（`host.rs`）。
+// 中文（源语言）模板与 [`fmt::Display`] 的原文逐字一致，见
+// `tests::upgrade_prompt_zh_matches_display_verbatim`。
+// `Display` 本身不动：CLI 诊断口径与钉住它的判据（`tests/open_project_file.rs`
+// 的升级提示断言）继续读原文。
+fn fill(template: &str, args: &[&str]) -> String {
+    let mut text = template.to_owned();
+    for (index, arg) in args.iter().enumerate() {
+        text = text.replace(&format!("{{{}}}", index + 1), arg);
+    }
+    text
+}
+
+/// [`Language::ALL`] 里的下标（认不出的语言退回源语言，与
+/// `host::current_language` 同款）。
+fn language_index(lang: Language) -> usize {
+    Language::ALL
+        .iter()
+        .position(|candidate| *candidate == lang)
+        .unwrap_or(0)
+}
+
+/// 升级提示 · 工程版本过新（`{1}` = 工程版本，`{2}` = 当前程序支持到，`{3}` = 升级地址）。
+const UPGRADE_PROMPT_SCHEMA_TOO_NEW_IN: [&str; 9] = [
+    "这个工程由更新版本的 Yeban 写入（工程版本 {1}，当前程序支持到 {2}）。请升级 Yeban 后重新打开；下载/检查更新: {3}。本程序没有强行用旧版本改写它，当前文件未修改（避免丢掉新版本字段）。",
+    "This project was written by a newer version of Yeban (project version {1}; this build supports up to {2}). Please upgrade Yeban and reopen it; download / check for updates: {3}. This build did not rewrite the file with an older version, and the file is unchanged (so no newer-version fields are lost).",
+    "Ce projet a été écrit par une version plus récente de Yeban (version du projet {1} ; cette compilation prend en charge jusqu'à {2}). Veuillez mettre Yeban à jour puis le rouvrir ; télécharger / vérifier les mises à jour : {3}. Cette compilation n'a pas réécrit le fichier avec une version plus ancienne et le fichier n'a pas été modifié (pour ne pas perdre les champs de la nouvelle version).",
+    "Este proyecto fue escrito por una versión más nueva de Yeban (versión del proyecto {1}; esta compilación admite hasta {2}). Actualice Yeban y vuelva a abrirlo; descargar / buscar actualizaciones: {3}. Esta compilación no reescribió el archivo con una versión anterior y el archivo no se modificó (para no perder los campos de la versión nueva).",
+    "Este projeto foi escrito por uma versão mais nova do Yeban (versão do projeto {1}; esta compilação admite até {2}). Atualize o Yeban e reabra-o; baixar / verificar atualizações: {3}. Esta compilação não regravou o arquivo com uma versão anterior e o arquivo não foi modificado (para não perder os campos da versão nova).",
+    "このプロジェクトは新しいバージョンの Yeban で書かれています（プロジェクトバージョン {1}、このビルドが対応するのは {2} まで）。Yeban をアップグレードしてから再度開いてください。ダウンロード / 更新の確認：{3}。このビルドが古いバージョンでファイルを書き換えることはなく、ファイルは変更されていません（新しいバージョンのフィールドを失わないため）。",
+    "이 프로젝트는 더 새로운 버전의 Yeban으로 작성되었습니다(프로젝트 버전 {1}, 이 빌드는 {2}까지 지원). Yeban을 업그레이드한 뒤 다시 열어 주세요. 다운로드 / 업데이트 확인: {3}. 이 빌드는 구버전으로 파일을 다시 쓰지 않았으며 파일은 변경되지 않았습니다(새 버전 필드를 잃지 않기 위함).",
+    "Этот проект записан более новой версией Yeban (версия проекта {1}; эта сборка поддерживает до {2}). Обновите Yeban и откройте файл снова; скачать / проверить обновления: {3}. Эта сборка не перезаписывала файл более старой версией, и файл не изменён (чтобы не потерять поля новой версии).",
+    "Dieses Projekt wurde mit einer neueren Version von Yeban geschrieben (Projektversion {1}; dieser Build unterstützt bis {2}). Bitte aktualisieren Sie Yeban und öffnen Sie es erneut; Download / auf Updates prüfen: {3}. Dieser Build hat die Datei nicht mit einer älteren Version umgeschrieben und die Datei wurde nicht verändert (damit keine Felder der neueren Version verloren gehen).",
+];
+
+/// 升级提示 · 读取器太旧（`{1}` = 要求达到的读取器版本，`{2}` = 当前读取器，`{3}` = 升级地址）。
+const UPGRADE_PROMPT_READER_TOO_OLD_IN: [&str; 9] = [
+    "这个工程要求读取器版本达到 {1}，当前读取器是 {2}。请升级 Yeban 到支持该工程的版本后重新打开；下载/检查更新: {3}。本程序没有强行用旧版本改写它，当前文件未修改（避免丢掉新版本字段）。",
+    "This project requires reader version {1}; the current reader is {2}. Please upgrade Yeban to a version that supports this project and reopen it; download / check for updates: {3}. This build did not rewrite the file with an older version, and the file is unchanged (so no newer-version fields are lost).",
+    "Ce projet exige la version de lecteur {1} ; le lecteur actuel est {2}. Veuillez mettre Yeban à jour vers une version prenant en charge ce projet puis le rouvrir ; télécharger / vérifier les mises à jour : {3}. Cette compilation n'a pas réécrit le fichier avec une version plus ancienne et le fichier n'a pas été modifié (pour ne pas perdre les champs de la nouvelle version).",
+    "Este proyecto exige la versión de lector {1}; el lector actual es {2}. Actualice Yeban a una versión que admita este proyecto y vuelva a abrirlo; descargar / buscar actualizaciones: {3}. Esta compilación no reescribió el archivo con una versión anterior y el archivo no se modificó (para no perder los campos de la versión nueva).",
+    "Este projeto exige a versão de leitor {1}; o leitor atual é {2}. Atualize o Yeban para uma versão que admita este projeto e reabra-o; baixar / verificar atualizações: {3}. Esta compilação não regravou o arquivo com uma versão anterior e o arquivo não foi modificado (para não perder os campos da versão nova).",
+    "このプロジェクトはリーダーバージョン {1} を要求します。現在のリーダーは {2} です。対応するバージョンの Yeban にアップグレードしてから再度開いてください。ダウンロード / 更新の確認：{3}。このビルドが古いバージョンでファイルを書き換えることはなく、ファイルは変更されていません（新しいバージョンのフィールドを失わないため）。",
+    "이 프로젝트는 리더 버전 {1}을(를) 요구합니다. 현재 리더는 {2}입니다. 이 프로젝트를 지원하는 버전의 Yeban으로 업그레이드한 뒤 다시 열어 주세요. 다운로드 / 업데이트 확인: {3}. 이 빌드는 구버전으로 파일을 다시 쓰지 않았으며 파일은 변경되지 않았습니다(새 버전 필드를 잃지 않기 위함).",
+    "Этому проекту требуется версия программы чтения {1}; текущая программа чтения — {2}. Обновите Yeban до версии, поддерживающей этот проект, и откройте файл снова; скачать / проверить обновления: {3}. Эта сборка не перезаписывала файл более старой версией, и файл не изменён (чтобы не потерять поля новой версии).",
+    "Dieses Projekt verlangt Leserversion {1}; der aktuelle Leser ist {2}. Bitte aktualisieren Sie Yeban auf eine Version, die dieses Projekt unterstützt, und öffnen Sie es erneut; Download / auf Updates prüfen: {3}. Dieser Build hat die Datei nicht mit einer älteren Version umgeschrieben und die Datei wurde nicht verändert (damit keine Felder der neueren Version verloren gehen).",
+];
+
+/// 兼容提示 · 写入方一行（`{1}` = 写入构建，`{2}` = 当前构建，`{3}` = schema_version，`{4}` = 读取器支持到）。
+const COMPAT_WRITER_IN: [&str; 9] = [
+    "工程由 `{1}` 写入（当前构建 `{2}`）；schema_version={3}（读取器支持到 {4}），按原 schema 读取，未做字段迁移",
+    "Project written by `{1}` (current build `{2}`); schema_version={3} (reader supports up to {4}); read with the original schema, no field migration",
+    "Projet écrit par `{1}` (compilation actuelle `{2}`) ; schema_version={3} (lecteur pris en charge jusqu'à {4}) ; lu avec le schéma d'origine, sans migration de champs",
+    "Proyecto escrito por `{1}` (compilación actual `{2}`); schema_version={3} (lector admitido hasta {4}); leído con el esquema original, sin migración de campos",
+    "Projeto escrito por `{1}` (compilação atual `{2}`); schema_version={3} (leitor admitido até {4}); lido com o esquema original, sem migração de campos",
+    "`{1}` によって書かれたプロジェクト（現在のビルド `{2}`）；schema_version={3}（リーダーは {4} まで対応）；元のスキーマで読み込み、フィールドの移行なし",
+    "`{1}` 빌드가 쓴 프로젝트(현재 빌드 `{2}`); schema_version={3}(리더는 {4}까지 지원); 원래 스키마대로 읽었으며 필드 이관 없음",
+    "Проект записан сборкой `{1}` (текущая сборка `{2}`); schema_version={3} (программа чтения поддерживает до {4}); прочитан с исходной схемой, без миграции полей",
+    "Projekt geschrieben von `{1}` (aktueller Build `{2}`); schema_version={3} (Leser unterstützt bis {4}); mit dem ursprünglichen Schema gelesen, keine Feldmigration",
+];
+
+/// 兼容提示 · 迁移/补登一行（`{1}` = 项数，`{2}` = 逐条内容）。
+const COMPAT_NOTES_IN: [&str; 9] = [
+    "装载时自动迁移/补登 {1} 项：{2}",
+    "Automatic migration / back-fill on load: {1} items: {2}",
+    "Migration / complément automatique au chargement : {1} éléments : {2}",
+    "Migración / relleno automático al cargar: {1} elementos: {2}",
+    "Migração / preenchimento automático ao carregar: {1} itens: {2}",
+    "読み込み時の自動移行 / 補完：{1} 件：{2}",
+    "불러올 때 자동 이관 / 보충: {1}개 항목: {2}",
+    "Автоматическая миграция / дополнение при загрузке: {1} шт.: {2}",
+    "Automatische Migration / Nachpflege beim Laden: {1} Einträge: {2}",
+];
+
+/// 兼容提示 · 外层包装（`{1}` = 各行内容以“。”连接）。
+const COMPAT_WRAPPER_IN: [&str; 9] = [
+    "旧版工程兼容提示：{1}。原文件未被改写；下次保存会把迁移后的内容一并写出。",
+    "Legacy project compatibility notice: {1}. The original file was not rewritten; the migrated content will be written out together on the next save.",
+    "Avis de compatibilité de projet ancien : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu migré sera écrit en même temps à la prochaine sauvegarde.",
+    "Aviso de compatibilidad de proyecto antiguo: {1}. El archivo original no se reescribió; el contenido migrado se escribirá junto con el próximo guardado.",
+    "Aviso de compatibilidade de projeto antigo: {1}. O arquivo original não foi regravado; o conteúdo migrado será escrito junto no próximo salvamento.",
+    "旧版プロジェクト互換性の注意：{1}。元のファイルは書き換えられていません。移行後の内容は次回保存時にまとめて書き出されます。",
+    "구버전 프로젝트 호환 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 이관된 내용은 다음 저장 때 함께 기록됩니다.",
+    "Уведомление о совместимости со старым проектом: {1}. Исходный файл не перезаписан; перенесённое содержимое будет записано вместе с ним при следующем сохранении.",
+    "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der migrierte Inhalt wird beim nächsten Speichern mitgeschrieben.",
+];
+
+/// 打开失败的错误按当前界面语言写给用户看（T-FIX-2006677）。
+///
+/// 只有“工程版本过新”两档走九语模板；其余错误原样返回 [`fmt::Display`] 文本
+/// （诊断类文案按口径不翻译，CLI 与钉住 `Display` 的判据继续读原文）。
+/// 调用方是 GUI 打开失败的三处消息拼装（`host.rs`），传
+/// [`current_language()`]（`host.rs`）；`Display` 本身不动。
+#[must_use]
+pub fn describe_open_error_in(error: &OpenError, lang: Language) -> String {
+    let Some((kind, required, supported)) = error.version_too_new() else {
+        return error.to_string();
+    };
+    let index = language_index(lang);
+    let required = required.to_string();
+    let supported = supported.to_string();
+    match kind {
+        VersionTooNewKind::SchemaTooNew => fill(
+            UPGRADE_PROMPT_SCHEMA_TOO_NEW_IN[index],
+            &[&required, &supported, UPGRADE_URL],
+        ),
+        VersionTooNewKind::ReaderTooOld => fill(
+            UPGRADE_PROMPT_READER_TOO_OLD_IN[index],
+            &[&required, &supported, UPGRADE_URL],
+        ),
+    }
+}
+
 /// 打开旧版工程时**必须可见**的版本 / 迁移说明（T-FIX-2003921）。
 ///
 /// 返回 `Some` 的两类情形，都是此前会被静默吞掉的：
@@ -920,35 +1041,36 @@ pub fn audit_project_assets(archive: &ProjectArchive) -> AssetAudit {
 ///
 /// 文案里明确三件事：谁写的 / 迁移了几项 / 文件本身是否已被改写。⛔ 不把
 /// "兼容打开"说成"已升级文件"，也不把自动补登说成无损。
+/// 文案按 `lang` 取九语模板（见本文件上方的九语表）；中文模板与旧版输出逐字一致。
 #[must_use]
 pub fn open_compatibility_notice(
     project: &YebanProjectV1,
     load_notes: &[String],
+    lang: Language,
 ) -> Option<String> {
+    let index = language_index(lang);
     let mut parts = Vec::new();
     if project.writer_version != DEFAULT_WRITER_VERSION {
-        parts.push(format!(
-            "工程由 `{}` 写入（当前构建 `{}`）；schema_version={}（读取器支持到 {}），按原 schema 读取，未做字段迁移",
-            project.writer_version,
-            DEFAULT_WRITER_VERSION,
-            project.schema_version,
-            READER_SCHEMA_VERSION
+        parts.push(fill(
+            COMPAT_WRITER_IN[index],
+            &[
+                &project.writer_version,
+                DEFAULT_WRITER_VERSION,
+                &project.schema_version.to_string(),
+                &READER_SCHEMA_VERSION.to_string(),
+            ],
         ));
     }
     if !load_notes.is_empty() {
-        parts.push(format!(
-            "装载时自动迁移/补登 {} 项：{}",
-            load_notes.len(),
-            load_notes.join("；")
+        parts.push(fill(
+            COMPAT_NOTES_IN[index],
+            &[&load_notes.len().to_string(), &load_notes.join("；")],
         ));
     }
     if parts.is_empty() {
         return None;
     }
-    Some(format!(
-        "旧版工程兼容提示：{}。原文件未被改写；下次保存会把迁移后的内容一并写出。",
-        parts.join("。")
-    ))
+    Some(fill(COMPAT_WRAPPER_IN[index], &[&parts.join("。")]))
 }
 
 #[cfg(test)]
@@ -1805,7 +1927,8 @@ mod tests {
             writer_version: "0.9.0-old".to_owned(),
             ..YebanProjectV1::default()
         };
-        let notice = super::open_compatibility_notice(&project, &[]).expect("旧版本必须出声");
+        let notice = super::open_compatibility_notice(&project, &[], crate::cli::Language::ZhCn)
+            .expect("旧版本必须出声");
         assert!(notice.contains("0.9.0-old"), "{notice}");
         assert!(notice.contains("未做字段迁移"), "{notice}");
         assert!(notice.contains("原文件未被改写"), "{notice}");
@@ -1821,7 +1944,8 @@ mod tests {
             "资产索引补登：1 个音频片段".to_owned(),
             "旧版段落缺 mute，按未静音读取".to_owned(),
         ];
-        let notice = super::open_compatibility_notice(&project, &notes).expect("有迁移必须出声");
+        let notice = super::open_compatibility_notice(&project, &notes, crate::cli::Language::ZhCn)
+            .expect("有迁移必须出声");
         assert!(notice.contains("自动迁移/补登 2 项"), "{notice}");
         assert!(notice.contains("资产索引补登：1 个音频片段"), "{notice}");
         assert!(notice.contains("旧版段落缺 mute，按未静音读取"), "{notice}");
@@ -1835,6 +1959,92 @@ mod tests {
     #[test]
     fn a_current_project_without_migration_notes_stays_quiet() {
         let project = YebanProjectV1::default();
-        assert_eq!(super::open_compatibility_notice(&project, &[]), None);
+        assert_eq!(
+            super::open_compatibility_notice(&project, &[], crate::cli::Language::ZhCn),
+            None
+        );
+    }
+
+    /// T-FIX-2006677：中文升级提示与 `Display` 原文逐字一致（`Display` 本身不动，
+    /// CLI 与钉住它的判据继续读原文；本地化只换语言，不换中文口径）。
+    #[test]
+    fn upgrade_prompt_zh_matches_display_verbatim() {
+        for (kind, required) in [
+            (VersionTooNewKind::SchemaTooNew, READER_SCHEMA_VERSION + 1),
+            (VersionTooNewKind::ReaderTooOld, READER_SCHEMA_VERSION + 1),
+        ] {
+            let error = OpenError::Container(ContainerError::VersionTooNew {
+                kind,
+                required,
+                supported: READER_SCHEMA_VERSION,
+                detail: "probe".to_owned(),
+            });
+            assert_eq!(
+                super::describe_open_error_in(&error, crate::cli::Language::ZhCn),
+                error.to_string(),
+                "中文模板必须与 Display 原文逐字一致"
+            );
+        }
+    }
+
+    /// T-FIX-2006677：升级提示与兼容提示在九语下均有译文、非中文项不残留中文模板；
+    /// 两档升级原因各语可区分（数字与地址在位）。
+    #[test]
+    fn upgrade_prompt_and_compatibility_notice_are_localized_in_all_nine_languages() {
+        use crate::cli::Language;
+        fn has_cjk(text: &str) -> bool {
+            text.chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        }
+        for lang in Language::ALL {
+            for (kind, required) in [
+                (VersionTooNewKind::SchemaTooNew, READER_SCHEMA_VERSION + 1),
+                (VersionTooNewKind::ReaderTooOld, READER_SCHEMA_VERSION + 1),
+            ] {
+                let error = OpenError::Container(ContainerError::VersionTooNew {
+                    kind,
+                    required,
+                    supported: READER_SCHEMA_VERSION,
+                    detail: "probe".to_owned(),
+                });
+                let text = super::describe_open_error_in(&error, lang);
+                assert!(
+                    text.contains(&required.to_string())
+                        && text.contains(&READER_SCHEMA_VERSION.to_string())
+                        && text.contains(UPGRADE_URL),
+                    "{lang:?} 升级提示必须带两侧版本与下载地址；实际: {text}"
+                );
+                if lang != Language::ZhCn {
+                    assert!(
+                        !has_cjk(&text),
+                        "{lang:?} 升级提示不得残留中文；实际: {text}"
+                    );
+                }
+            }
+            let project = YebanProjectV1 {
+                writer_version: "0.9.0-old".to_owned(),
+                ..YebanProjectV1::default()
+            };
+            let notice = super::open_compatibility_notice(
+                &project,
+                &["资产索引补登：1 个音频片段".to_owned()],
+                lang,
+            )
+            .expect("旧版本 + 迁移必须出声");
+            assert!(
+                notice.contains("0.9.0-old"),
+                "{lang:?} 兼容提示必须带写入构建；实际: {notice}"
+            );
+            if lang != Language::ZhCn {
+                // 逐条迁移内容（`load_notes`）本身是模型层中文诊断原文，原样引用；
+                // 断言只看模板部分：不得残留中文模板句。
+                assert!(
+                    !notice.contains("旧版工程兼容提示")
+                        && !notice.contains("未做字段迁移")
+                        && !notice.contains("装载时自动迁移/补登"),
+                    "{lang:?} 兼容提示模板不得残留中文；实际: {notice}"
+                );
+            }
+        }
     }
 }

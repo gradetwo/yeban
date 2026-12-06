@@ -88,7 +88,7 @@ Eine Datei im aktuellen Format, aber von einem anderen Build geschrieben, öffne
 normal und ohne Feldmigration; die Oberfläche zeigt den Kompatibilitätshinweis für
 Altprojekte. Fand beim Öffnen eine automatische Nachpflege oder Migration statt,
 nennt der Hinweis die Anzahl der Einträge und ob die Datei umgeschrieben wurde; die
-Datei selbst bleibt bis zum nächsten Speichern unverändert.
+Datei selbst bleibt bis zum nächsten Speichern unverändert. Updates gibt es auf der offiziellen Release-Seite: \texttt{https://github.com/gradetwo/yeban/releases}; der Update-Hinweis trägt dieselbe Adresse. Das Öffnen läuft in zwei Schichten: Die Containerschicht prüft zuerst ZIP-Struktur und Einträge --- die Versionskopf-Sonde (liest nur den Versionskopf, dekodiert keine Assets) ist der Vorprüfungseinstieg der Vorlagenliste und lehnt zu neue oder zu alte Dateien vorab ab; nach dem vollständigen Einlesen und Deserialisieren prüft die Dokumentschicht dieselben drei Versionsregeln mit \texttt{check\_readable} erneut, danach prüft \texttt{validate} die Modellinvarianten. Beide Schichten teilen dieselben Versionskonstanten; eine Ablehnung der Containerschicht meldet ein Container-Urteil, eine Ablehnung der Dokumentschicht meldet einen Versionsfehler, und eine zu neue Datei erhält in beiden Fällen den Update-Hinweis mit Download-Adresse.
 
 \section{Projektdateien und der Asset-Pool}
 

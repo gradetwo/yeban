@@ -91,7 +91,7 @@ formato actual pero escrito por otra compilación se abre con normalidad, sin
 migración de campos, y la interfaz muestra un aviso de compatibilidad de proyecto
 antiguo. Si al abrir se produjo un relleno o una migración automática, el aviso
 indica cuántos elementos y si el archivo ya fue reescrito; el archivo en sí no
-cambia hasta el siguiente guardado.
+cambia hasta el siguiente guardado. Descargue las actualizaciones desde la página oficial de versiones: \texttt{https://github.com/gradetwo/yeban/releases}; el aviso de actualización lleva la misma dirección. La apertura funciona en dos capas: la capa de contenedor comprueba primero la estructura ZIP y las entradas --- la sonda de cabecera de versión (que solo lee la cabecera de versión y no decodifica assets) es la entrada de precomprobación que usa la lista de plantillas y rechaza de antemano los archivos demasiado nuevos o demasiado viejos; una vez leído y deserializado el archivo por completo, la capa de documento vuelve a comprobar las mismas tres reglas de versión con \texttt{check\_readable} y después \texttt{validate} vuelve a comprobar los invariantes del modelo. Ambas capas comparten las mismas constantes de versión; un rechazo de la capa de contenedor informa un veredicto de contenedor, un rechazo de la capa de documento informa un error de versión, y un archivo demasiado nuevo recibe el aviso de actualización con la dirección de descarga en ambos casos.
 
 \section{Archivos de proyecto y el banco de recursos}
 

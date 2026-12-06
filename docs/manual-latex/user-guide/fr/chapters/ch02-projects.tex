@@ -88,7 +88,7 @@ au format actuel mais écrit par une autre compilation s'ouvre normalement, sans
 migration de champs, et l'interface affiche un avis de compatibilité de projet
 ancien. Si un complément ou une migration automatique a eu lieu à l'ouverture,
 l'avis précise le nombre d'éléments et si le fichier a été réécrit ; le fichier
-lui-même reste inchangé jusqu'au prochain enregistrement.
+lui-même reste inchangé jusqu'au prochain enregistrement. Téléchargez les mises à jour depuis la page officielle des versions : \texttt{https://github.com/gradetwo/yeban/releases} ; l'invite de mise à jour porte la même adresse. L'ouverture se fait en deux couches : la couche conteneur vérifie d'abord la structure ZIP et les entrées --- la sonde d'en-tête de version (qui ne lit que l'en-tête de version et ne décode aucun asset) est l'entrée de pré-vérification utilisée par la liste des modèles et refuse d'emblée les fichiers trop récents ou trop anciens ; une fois le fichier entièrement lu et désérialisé, la couche document revérifie les mêmes trois règles de version avec \texttt{check\_readable}, puis \texttt{validate} revérifie les invariants du modèle. Les deux couches partagent les mêmes constantes de version ; un refus de la couche conteneur signale un verdict de conteneur, un refus de la couche document signale une erreur de version, et un fichier trop récent reçoit l'invite de mise à jour avec l'adresse de téléchargement dans les deux cas.
 
 \section{Fichiers de projet et le groupe d'actifs}
 

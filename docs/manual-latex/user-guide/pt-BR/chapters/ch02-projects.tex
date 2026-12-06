@@ -88,7 +88,7 @@ falsificado também são recusados. Um arquivo no formato atual mas escrito por 
 compilação abre normalmente, sem migração de campos, e a interface mostra um aviso de
 compatibilidade de projeto antigo. Se houve preenchimento ou migração automática ao
 abrir, o aviso informa quantos itens e se o arquivo já foi regravado; o arquivo em si
-permanece intacto até o próximo salvamento.
+permanece intacto até o próximo salvamento. Baixe as atualizações na página oficial de versões: \texttt{https://github.com/gradetwo/yeban/releases}; o aviso de atualização traz o mesmo endereço. A abertura funciona em duas camadas: a camada de contêiner verifica primeiro a estrutura ZIP e as entradas --- a sonda de cabeçalho de versão (que lê apenas o cabeçalho de versão e não decodifica assets) é a entrada de pré-verificação usada pela lista de modelos e recusa de antemão arquivos novos demais ou velhos demais; depois de lido e desserializado por completo, a camada de documento volta a conferir as mesmas três regras de versão com \texttt{check\_readable} e, em seguida, \texttt{validate} volta a conferir os invariantes do modelo. As duas camadas compartilham as mesmas constantes de versão; uma recusa da camada de contêiner informa um veredicto de contêiner, uma recusa da camada de documento informa um erro de versão, e um arquivo novo demais recebe o aviso de atualização com o endereço de download em ambos os casos.
 
 \section{Arquivos de projeto e o pool de assets}
 

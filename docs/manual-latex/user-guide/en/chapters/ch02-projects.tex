@@ -87,7 +87,7 @@ well. A file in the current format but written by another build opens normally,
 with no field migration, and the interface shows a legacy-project compatibility
 notice. If an automatic back-fill or migration happens while opening, the notice
 states how many items were involved and whether the file was rewritten; the file
-itself stays unchanged until the next save.
+itself stays unchanged until the next save. Download upgrades from the official releases page: \texttt{https://github.com/gradetwo/yeban/releases}; the upgrade prompt carries the same address. Opening works in two layers: the container layer first checks the ZIP structure and entries --- the version-header probe (which reads only the version header and decodes no assets) is the pre-check entry used by the template list and refuses too-new or too-old files up front; after the file is fully read and deserialized, the document layer re-checks the same three version rules with \texttt{check\_readable}, then \texttt{validate} re-checks the model invariants. Both layers share the same version constants; a container-layer refusal reports a container verdict, a document-layer refusal reports a version error, and a too-new file gets the upgrade prompt with the download address from either layer.
 
 \section{Project Files and the Asset Pool}
 
