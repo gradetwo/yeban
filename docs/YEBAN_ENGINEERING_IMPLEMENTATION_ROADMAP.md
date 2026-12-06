@@ -104,10 +104,10 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 | `src/mcp/*` (老版) | 基于 Node/TS 的老版 MCP 工具集 | 由纯 Rust 编译的 Native CLI/Lib `crates/yeban-mcp` 接管 | Phase 4 验收后删除 |
 
 ### 2.2 移植重构至 Rust Crates 的核心资产 (Port to Pure Rust)
-- 限制器算法 ➔ `crates/yeban-dsp/src/limiter.rs`（符合 ITU-R BS.1770-4 的真峰值多相插值砖墙限制器）
-- 压缩器算法 ➔ `crates/yeban-dsp/src/compressor.rs`（带侧链输入的 SSL 总线压缩器模型）
+- 限制器算法 ➔ `crates/yeban-dsp/src/limiter.rs`（样本峰值砖墙限制器；插入器件检波器用 Catmull-Rom 三次插值估计峰值，⛔ 非 BS.1770-4 真峰值口径）
+- 压缩器算法 ➔ `crates/yeban-dsp/src/compressor.rs`（自研前馈 RMS 软膝压缩器，带侧链键信号输入）
 - 通道条算法 ➔ `crates/yeban-dsp/src/channel_strip.rs`（EQ、滤波、动态旁通链）
-- 鼓机电路建模 ➔ `crates/yeban-dsp/src/drums/`（808/909 模拟电路物理建模）
+- 鼓机电路建模 ➔ `crates/yeban-dsp/src/drums/`（808/909 经典鼓机音色合成配方，⛔ 非模拟电路物理建模）
 - 减法合成器 ➔ `crates/yeban-dsp/src/polysynth.rs`（双振荡器减法复音合成器）
 - SFZ 引擎 ➔ `crates/yeban-sfz/`（零拷贝 SFZ v2 词法解析器与静态语音池）
 - 乐理与流派库 ➔ `crates/yeban-theory/`（159 种世界音乐流派规则与和弦声部连接算法）
@@ -177,7 +177,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 
 #### 目标与交付物
 1. **[ROAD-M1-001] 建立权威数据总线 (`crates/yeban-model`)** ：
-   - 确立 `YebanProjectDocument`（`schema_version` 自 1.0.0 起步）顶层文档，统一采用 960 PPQ 整数 Tick 时钟；
+   - 确立 `YebanProjectDocument`（`schema_version` 为整数 1）顶层文档，统一采用 960 PPQ 整数 Tick 时钟；
    - 实体强制采用有序 **`EntityId(Ulid)`** 标识（Crockford Base32 编码），集合全面使用 `BTreeMap` 键控，消除哈希随机序；
    - 彻底解耦 `ProjectDocument`（持久化文档）、`SessionRuntimeState`（挥发性运行时状态）与 `LocalMachineConfig`（本机路径与凭据指针）。
 2. **[ROAD-M1-002] 唯一声学路由真理源 (`RoutingGraph`)** ：
@@ -185,7 +185,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - `folder_id` 仅用于界面层音轨树状折叠，严禁承载音频信号传递语义。
 3. **[ROAD-M1-003] 落地操作日志与非线性撤销树**：
    - 实现包含 `OpOrigin` 来源跟踪的强类型领域操作（`Op::AddNote`、`Op::ConnectRouting`、`Op::SetParam` 等），每个操作内聚反向回退逻辑；
-   - 构建匿名分叉撤销树（Undo Tree）与命名分支（`MusicalBranch`），撤销状态下进行新编辑自动派生历史分支，历史永不丢失；
+   - 构建匿名分叉撤销树（Undo Tree）与命名分支（`branch_id` / `BranchHead`），撤销状态下进行新编辑自动派生历史分支，历史永不丢失；
    - 每 256 次提交预留快照点引用占位；**真实全量快照载荷、容器 `snapshots/*` 条目与恢复消费者尚未实现**（T-FIX-2003170）。`SNAPSHOT_INTERVAL` 不是历史裁剪机制，不能替代历史上限。
 4. **[ROAD-M1-004] 安全存储引擎与原子替换机制**：
    - 落地标准 `.yeban` 本地 ZIP 归档容器与内容寻址池（CAS）；
@@ -222,12 +222,12 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 #### 目标与交付物
 1. **[ROAD-M3-001] Slint 声明式现代化桌面界面 (`crates/yeban-app`)** ：
    - 基于 Slint 语法构建视网膜高清自适应工作区（顶部走带条、左侧资产库、中间编曲区、底部多标签控制台）；
-   - **[ROAD-M3-002]** 编写高性能虚拟化视口组件，驱动钢琴卷帘与时间轴在 100,000+ 音符下恒定维持 **120 FPS**；
+   - **[ROAD-M3-002]** 编写高性能虚拟化视口组件，驱动钢琴卷帘与时间轴在 100,000+ 音符下达到绘制回调 p99 ≤ 2 ms（目标口径；门禁 BASELINE-003 仍为 PENDING，参考机读数未达标，⛔ 非恒定维持 120 FPS）；
    - 完整支持选择、铅笔、剪刀、力度柱调节、橡皮擦与音符即时试听反馈；
    - **[ROAD-M3-003]** Linux Wayland 平台下集成 `xdg-positioner` 悬浮子表面降级适配。
 2. **[ROAD-M3-004] 走带不停即时 A/B 盲听切换**：
    - 快捷键 `[` / `]` 在当前主线与 AI 提案分支之间无缝盲听切换；
-   - 切换时刻自动对齐至下一音乐拍，采用 30ms 等功率（sin/cos）交叉淡化，预滚缓冲设定为 2048 采样点，音乐连续不卡顿。
+   - 切换时刻自动对齐至下一音乐拍，采用 30ms 等功率（sin/cos）交叉淡化，预滚缓冲下限为 2048 采样点（48 kHz 口径），实际值按采样率放大到 2 的幂（96 kHz 实得 4096），音乐连续不卡顿。
 3. **[ROAD-M3-005] Session 与 Arrangement 双视图同构**：
    - 支持快捷键零延迟无缝切换卡片矩阵与线性时间轴，支持场景（Scene）一键齐发与量化触发。
 4. **[ROAD-M3-006] 快捷键定制与无障碍交互**：
@@ -307,7 +307,7 @@ flowchart TD
 | **RSK-07** | Slint 上游无头/内省 API 变更破坏自动化 CI/CD 管线 | 中 | 中 | 确立三层工程兜底：自研 `yeban-ui-test-port` 抽象，次级采用 `i-slint-backend-testing`（精确版本匹配），底层自研 Platform 软件光栅化输出 | 无头测试构建报错或截图失败 |
 | **RSK-08** | ASIO 专有 SDK 源码污染开源仓库 | 低 | 高 | ASIO SDK 已提供 GPLv3 选项但**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；Windows 默认首选低时延 WASAPI 独占模式；ASIO 支持作为可选动态加载模块，须法务确认 | 仓库检测到 Steinberg 专有头文件 |
 | **RSK-09** | 音频线程因旧快照 Drop 触发隐式内存释放导致实时爆音 | 高 | 高 | 引入 `rtrb` 退役回收队列，音频线程将旧快照推回主线程释放，音频线程绝对零 dealloc | 实时音频线程检测到内存释放操作 |
-| **RSK-10** | `.yeban` ZIP 归档导入遭受 Zip-Slip 路径穿越或解压炸弹攻击 | 中 | 高 | 解包时严格调用 `canonicalize()` 防范路径穿越；设定单文件 2GB 上限与 100:1 膨胀比率上限 | 探测到包含 `..` 相对路径或解包超限 |
+| **RSK-10** | `.yeban` ZIP 归档导入遭受 Zip-Slip 路径穿越或解压炸弹攻击 | 中 | 高 | 解包时用纯函数 `normalize_entry_name` 做词法规范化、拒绝危险条目（⛔ 容器层不调用 `fs::canonicalize`，解包前目标文件尚不存在）；设定单文件 2GB 上限与 100:1 膨胀比率上限 | 探测到包含 `..` 相对路径或解包超限 |
 | **RSK-11** | Linux Wayland 环境下弹窗和菜单无法设置绝对屏幕坐标 | 高 | 中 | 基于 `xdg-positioner` 与 Slint/winit subsurface 机制相对父窗口定位，不支持时降级为内部平铺悬浮窗 | Wayland 弹窗定位发生协议错误 |
 | **RSK-12** | AI 编曲模型权重或训练数据版权污染开源协议 | 低 | 高 | 严格隔离算法逻辑与外置模型；内核仅集成确定性符号乐理规则库（`yeban-theory`）；神经音频模型以可选独立包分发 | 发现未授权商用权重或数据集 |
 | **RSK-13** | 无头视觉回归测试因动态元素（电平表、走带指针）发生误报抖动 | 高 | 中 | 截图比对前对 VU 电平表、走带光标与时间码区域应用动态遮罩（Masking），主要断言 UI 控件树与静态布局 | 相同代码在不同机器视觉测试报红 |
@@ -439,17 +439,17 @@ AI Agent 必须执行八重自动化质量保障防线：
 |               夜半 (Yeban) 原生演进全周期路线图 (v0.0.1 ➔ v1.0.0 ➔ v1.1.0 ➔ v1.2.0 ➔ v1.5.0 ➔ v2.0.0)      |
 +----------------------------------------------------------------------------------------------------+
 | [v1.0.0 工业基石与纯血原生首发版 (原规划 V3.0)]                                                       |
-| - Slint 现代化原生桌面 GUI (120 FPS 响应，<35MB 极轻量常驻内存)                                       |
+| - Slint 现代化原生桌面 GUI (绘制回调 p99 ≤ 2 ms 目标口径，BASELINE-003 PENDING；<35MB 极轻量常驻内存)                                       |
 | - cpal 极低时延声卡驱动与无锁 SPSC 声学调度管线，集成退役回收队列与内部 PDC 拓扑                       |
 | - 统一 960 PPQ 数据总线与 ULID BTreeMap 结构，RoutingGraph 单一声学权威，操作日志非线性撤销树         |
 | - 内置 SFZ 原声乐器引擎（规范目标 323 款，现已登记 30 款）+ 纯 Rust 建模合成器 (PolySynth, GS-1, 808/909) |
 | - 双形态 Yeban Intent API v2 (桌面内嵌 HTTP attach + 独立 CLI) 与走带不停 30ms 等功率 A/B 盲听        |
-| - 实验性 Ableton ALS 导出 (带映射损失对照表与音频冻结兜底)，历史工程导入器                             |
+| - 实验性 Ableton ALS 导出 (带映射损失对照表与音频冻结兜底)，Logic .logicx 工程导入器（旧 .yeban / .groove 历史迁移仍未交付，ADR-0009 Proposed）                             |
 | - GPLv3 完整开源发布，附带 CLAP 插件加载豁免条款与 assets/samples/ATTRIBUTION.md 完备声明             |
 |                                                                                                    |
 |                                         │                                                          |
 |                                         ▼                                                          |
-| [v1.1.0 专业桌面外接总线与高级版本合流 (原规划 V3.1)；以下外部协同项为规划，当前未实现]                         |
+| [v1.1.0 专业桌面外接总线与高级版本合流 (原规划 V3.1)；以下外部协同项除热重载提示外均未实现]                         |
 | - 落地三向合并冲突解析 UI、按音轨 Cherry-pick (带依赖闭包校验) 与完整视觉 Diff                         |
 | - 音轨通用外部软件与服务集成总线 (`crates/yeban-services`)                                            |
 | - 外部专业音频编辑器双向热重载 (iZotope RX / Melodyne)                                               |
