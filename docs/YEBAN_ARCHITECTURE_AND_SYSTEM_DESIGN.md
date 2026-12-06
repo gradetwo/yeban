@@ -469,9 +469,9 @@ pub struct MidiNote {
 - **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint:162-195`）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs:3037 master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `crates/yeban-app/ui/console/device_rack.slint:306-320`，按钮文案 `装 EQ`（`device_rack.slint:1711`）与 `装混响`（`:1747`）。
 - **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs:3510-3517` 的枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `insert_device_op_on`（`bridge.rs:3985`），`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`master_device_insert_ops` `:3953`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
 - **不可用原因逐字**：无主总线 ⇒ `MASTER_DEVICE_INSERT_NO_MASTER_REASON`（`bridge.rs:3570`「工程没有主总线，无法给主总线装设备」），删除同源（`:3553`）；界面不出现"空栏 + 禁用按钮但不说为什么"。
-- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs:40` 下混 → `process_insert_chain` → 复制两路；`:144` 汇流后同序），与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs:162`），不是逐位一致（离线是真立体声插入）。
+- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs:40`；`:144` 汇流后同序）。stage 15 起链**直接跑在 `L`/`R` 两条缓冲上**（`rt.rs:3896-3914`），不再先下混成单声道再复制回两路（判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5）；与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs:173`），不是逐位一致。
 - **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`，`rt.rs:8714`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs:178`）。
-- **声学代价（如实登记）**：主总线只要挂着已武装器件（哪怕 `reverb_wet: 0`），母线即下混为单声道再复制回两路 ⇒ 硬声相不再逐位保留（`rt.rs:162` 附近第 4 条），判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5。
+- **不下混（2026-12-06 订正，替代旧「声学代价」条目）**：stage 15 起，主总线挂着已武装器件（哪怕 `reverb_wet: 0`）**不再**把母线压成单声道——四级插入器件在同一器件内部带立体声入口，链直接跑在两条缓冲上，硬声相 `L ≠ R` 全程保留；判据 `crates/yeban-engine/tests/master_insert.rs:394` 的 M5 断言 `!armed_lr_equal`，且湿声为 0 时输出与无设备**逐位相同**。旧口径（裁决 (甲) 的下混代价）已废除。
 
 ---
 
@@ -494,7 +494,8 @@ pub struct MidiNote {
 
 ### 4.2 性能基准达标指标
 - **基准渲染速度目标**：32 轨基准合成参考工程 A 在基准硬件（Apple M2 Pro 12-core / AMD Ryzen 7 7840HS 8-core/16-thread）上的离线母带渲染导出速度目标达成 **≥ 100× 真实时间**（180 秒整曲立体声导出 ≤ 1.8 秒完成）；
-- **CI 性能回归门禁**：基于 `iai-callgrind`（精确指令周期与缓存命中分析）与 `criterion` 在基准测试流水线持续监控指令开销，离线渲染性能衰减超过 5% 即阻断 CI 合并。
+- **CI 性能回归门禁（2026-12-06 订正）**：`bench` 门禁**目前没有任何 `criterion` 基准**，只验证 bench 目标可编译、给出数量级测量（`.github/workflows/gates-manual.yml:278`）；`iai-callgrind` 只有依赖与工具链层面的接入，**不存在 5% 衰减阈值，也没有阻断合并的逻辑**。`criterion 0.8.2` 在 `Cargo.toml:84` 声明，但仓库内无 `benches/`、无 `criterion_group`。
+> 旧表述「离线渲染性能衰减超过 5% 即阻断 CI 合并」已删除。
 
 ---
 
@@ -831,13 +832,13 @@ yeban/
 
 ### 9.1 跨进程崩溃隔离商业插件宿主 (`yeban-plugin-host`) [v2.0.0]
 
-> 本节是 **v2.0.0 规划口径**，不是已支持能力声明。一期 VST3 进程内宿主、扫描/验证探针隔离与实时探针通道已经在 `crates/yeban-plugin-host` 落地；常驻崩溃隔离 worker + 看门狗、CLAP 与热重启仍未实现。
+> 本节是 **v2.0.0 规划口径**，不是已支持能力声明。一期 VST3 进程内宿主、扫描/验证探针隔离与实时探针通道已经在 `crates/yeban-plugin-host` 落地；常驻崩溃隔离 worker + 看门狗与热重启仍未实现。**CLAP 已有手写 ABI 实现（2026-12-06 订正，见下）**。
 
 - **[ARCH-PLUG-001] 架构澄清：崩溃隔离宿主 (Crash Isolation Host)**（规划）：
   - 目标是把第三方专有插件的段错误（SIGSEGV）、空指针异常或内存泄漏限制在独立 worker，避免拖垮 DAW 宿主主进程；
   - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)**，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
 - **插件格式支持策略（规划）**：
-  - CLAP：规划以 `clack` 作为首选宿主实现（MIT/Apache-2.0）。**当前 `Cargo.toml` 的 `[dependencies]` 为空**（仅 macOS `objc2*` 编辑器桥接），`lib.rs` 明写“零新增第三方依赖：只用 std＋手写 FFI”，**CLAP 无实现代码**；
+  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:50` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1239` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
   - VST3：规划用 std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
 - **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。当前实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，但**未接入实时播放引擎/GUI**，上述时延不是已验收读数；
 - **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
@@ -962,4 +963,4 @@ yeban/
 | §3.3 的窗函数措辞（"Hann"） | 实现采用**周期 Hann**（`w[n] = 0.5 - 0.5·cos(2πn/N)`，分母是 `N` 而非 `N-1`）。规范若意在**对称 Hann**，需明确写出；当前以**周期 Hann**为准（STFT 重建常数叠加更自然） | D16 | `crates/yeban-dsp` 的窗函数判据 |
 | 重采样 API 点名 `SincFixedIn` / `FftFixedIn` | `rubato 5.0.1` **没有**这两个名字（实际为 `Async::new_sinc` 等）；`symphonia 0.6` 的 EOF/类型名也与旧文档不同。规范按**实际锁定版本**修订 | D26 | `Cargo.toml` 锁定版本 + `yeban-decode` 实测 |
 | "统一处理块大小（128 采样点）"用作**所有**时间量化的分母 | 必须区分两个概念：**处理量子**（`L1_BLOCK_SIZE = 128`，由本规范的确定性契约钉死，是**所有弹道/平滑时间量化的分母**）与**设备缓冲**（`audio_config.block_size`，例如 256，交给 `BufferSize::Fixed`）。引擎把任意长度的设备缓冲**按 128 切成整量子**；把设备缓冲当作量子会让峰值保持按 10 dB/s 衰减而不是 20 dB/s（**实测缺陷**，已修并加判据） | HD-28 | `crates/yeban-engine/src/rt.rs` + `quanta_per_second` 判据 |
-| `MAX_PCM_BYTES` 类上限 | 现有 `2 GiB` 在 96 kHz 立体声下约 46 分钟、8 声道下约 11.6 分钟 ⇒ **长工程会撞上限**。裁决：**提高上限或改为流式**（`HD-24`，列为待实现项） | HD-24 | `yeban-decode` 的上限判据 |
+| `MAX_PCM_BYTES` 类上限（**2026-12-06 订正**） | `crates/` 内**已无该常量定义**；`crates/yeban-decode/src/limits.rs:22-30` 说明改建前的两个 2 GiB 写死常量已移除，现行口径是**安全闸门 + 内存预算**，不再以“单条 PCM 字节数”封顶，而按**时长**封顶：`DEFAULT_MAX_DURATION_SECS = 6 h`（`limits.rs:119`），参考/多轨另有 3 h / 30 min 预算（`:104` / `:110`）；解码侧只保留 ARA 会话的 `ARA_SESSION_MAX_PCM_BYTES = 256 MiB`（`:184`）。旧「2 GiB／46 分钟／11.6 分钟」表述已失效，原裁决（提高上限或流式）随之关闭 | HD-24 | `yeban-decode` 的 `limits.rs:22-30` / `:119` |
