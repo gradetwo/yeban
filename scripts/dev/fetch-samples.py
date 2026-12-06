@@ -2,20 +2,21 @@
 """按登记的上游坐标**取回**采样并**逐字节校验**（把"登记式入库"变成"可校验的登记式入库"）。
 
 为什么需要它: `assets/samples/manifest.json` 是**登记式**入库（`items[].optional=true`），
-于是门禁的"绿"只证明**清单自洽** —— 实测原文就是 `0/20594 条资产的 SHA-256 与磁盘一致`。
+于是门禁的"绿"只证明**清单自洽** —— 实测原文就是 `0/20594 条资产的 SHA-256 与磁盘一致`（历史实测引文：
+当时清单 20 594 项；现清单按 `counts` 为 20 593 项，引文保留原读数不追改）。
 **一个无法取回、无法校验的登记，不是证据，只是清单。** 本脚本用清单里的 `repo` + `pin` + `source_url`
 把文件取回来，逐项比对 `sha256` 与 `size_bytes`。
 
 ⭐ 任务单 `#201`（负责人原话「下载采样库为啥不是下载各种压缩包啊，这样好慢啊」）:
 **每个 instrument 一个 tarball** 是默认模式 —— 清单顶层只有 **30** 个 `instruments`，
-而 `items` 有 **20 594** 项。逐文件模式要为每一项发一次 HTTP 请求（20 594 次）；
+而 `items` 有 **20 593** 项（当前清单 `counts.files_registered`）。逐文件模式要为每一项发一次 HTTP 请求（20 593 次）；
 归档模式每个 instrument 只发一次请求（`https://github.com/<repo>/archive/<pin>.tar.gz`），
 **30 次**。校验强度**一点没降**：解包后仍然逐文件比对清单的 `sha256` ＋ `size_bytes`。
 
 用法:
     python3 scripts/dev/fetch-samples.py --limit 20      # 取回**最小**的 20 个文件并校验（有界，CI 手动档用）
-    python3 scripts/dev/fetch-samples.py --all           # 全部 20594 个文件（9.4 GiB，只在参考机上做）
-    python3 scripts/dev/fetch-samples.py --all --per-file  # ⭐ 回退到逐文件模式（20 594 次请求）
+    python3 scripts/dev/fetch-samples.py --all           # 全部 20 593 个文件（9.168 GiB，只在参考机上做）
+    python3 scripts/dev/fetch-samples.py --all --per-file  # ⭐ 回退到逐文件模式（20 593 次请求）
     python3 scripts/dev/fetch-samples.py --check-only    # 只校验磁盘上已有的
     # ⭐ 任务单 #196: 下载到**程序预设的采样库根**（逻辑与 --all 同一份，只是落点不同）
     python3 scripts/dev/fetch-samples.py --all --dest "$HOME/Library/Application Support/dev.yeban.app/Samples"
@@ -349,7 +350,7 @@ def fetch_per_file(
     source_root: str,
     tally: Tally,
 ) -> None:
-    """逐文件模式：每个文件一次请求（20 594 次）。⛔ 默认不再用，只作 `--per-file` 回退。"""
+    """逐文件模式：每个文件一次请求（20 593 次）。⛔ 默认不再用，只作 `--per-file` 回退。"""
     root = dest_root if dest_root is not None else REPO
     total = len(todo)
     for index, item in enumerate(todo, start=1):
@@ -478,8 +479,10 @@ def fetch_archives(
     groups: dict[str, list[dict]] = {}
     for item in todo:
         groups.setdefault(str(item.get("instrument", "")), []).append(item)
-    # ⚠ 真实清单里 **2/30** 个 instrument 是 `provenance_form: archive`（`repo`/`pin` 都是 null，
-    # `source_url` 指向一个 html 页面）⇒ 没有 tarball 可下，只能计入 `跳过`。
+    # ⚠ 真实清单里 **4/30** 个 instrument 带 `provenance_form: archive`（其中 **2/30**
+    # 的 `repo`/`pin` 都是 null、`source_url` 指向一个 html 页面；另 2 个 Karoryfer
+    # 同时有 repo+pin）⇒ 有没有可下的 tarball 由 `archive_url` 当场判定，
+    # ⛔ 不在这里按 4 或 2 硬编码。
     # ⇒ 上界必须按**有 repo+pin** 的 instrument 数报，⛔ 不能拿 groups 数冒充请求数。
     fetchable = [g for g in groups if archive_url(instruments.get(g, {}), source_root)]
     unreachable = len(groups) - len(fetchable)
@@ -597,7 +600,7 @@ def main() -> int:
         dest="mode",
         action="store_const",
         const="per_file",
-        help="逐文件模式（回退）：每个文件一次请求（20 594 次）",
+        help="逐文件模式（回退）：每个文件一次请求（20 593 次）",
     )
     args = parser.parse_args()
     args.mode = args.mode or "archives"
