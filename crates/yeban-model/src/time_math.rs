@@ -75,8 +75,14 @@
 //! ```
 //!
 //! 逐段取整会在每个变速点引入最多半帧的累积误差；只取整一次让整条时间轴仍是
-//! 同一把尺子。求值顺序固定（段的遍历顺序 = tick 升序），没有超越函数 ⇒ 与
+//! 求值顺序固定（段的遍历顺序 = tick 升序），没有超越函数 ⇒ 与
 //! 本模块其余换算同一套跨平台可复现论证。
+//!
+//! OPT-07：换算本身改走**编译态前缀表**——建表时把每段的未取整量按原顺序
+//! 累加一次，查询时 `partition_point` 二分定位再加单段残余；前缀和的累加顺序
+//! 与原线性实现完全一致 ⇒ 逐位相同。建表依赖查询参数（帧域依赖 `ppq` 与
+//! `sample_rate`，微秒域依赖 `ppq`），故按参数键惰性缓存；任一点病态则该键
+//! 记为不可建表，查询回退到原线性实现（只校验它实际走过的点，答案不变）。
 //!
 //! ## 微秒 ↔ tick：硬件时间戳（审计 #17）
 //!
@@ -89,6 +95,33 @@
 
 use std::collections::BTreeMap;
 
+/// One precomputed segment table for a fixed query parameter set.
+///
+/// `starts[i]` / `bpms[i]` describe the i-th segment (segment 0 starts at
+/// tick 0 with `base_bpm`); `cum[i]` is the unrounded units accumulated up
+/// to `starts[i]` (`cum[0] == 0.0`), summed in the original segment order,
+/// so a query `cum[k] + residual` reproduces the linear implementation bit
+/// for bit.
+#[derive(Clone, Debug)]
+struct SegmentPrefix {
+    starts: Vec<u64>,
+    bpms: Vec<f64>,
+    cum: Vec<f64>,
+}
+
+/// Lazily built prefix tables, keyed by the query parameters they were built
+/// for (frame units depend on `ppq` and `sample_rate`, micro units on `ppq`).
+///
+/// A `None` table for a key means that key is *poisoned*: some tempo point is
+/// degenerate (or a span overflowed), so the table cannot be built — queries
+/// for that key fall back to the original linear code, which answers exactly
+/// what it answered before (it only validates the points it actually walks).
+#[derive(Debug, Default)]
+struct PrefixCache {
+    frames: Option<(u64, u32, Option<std::sync::Arc<SegmentPrefix>>)>,
+    micros: Option<(u64, Option<std::sync::Arc<SegmentPrefix>>)>,
+}
+
 /// 分段常速的时间基准（`YebanProjectV1::bpm` ＋ `tempo_map` 的播放投影）。
 ///
 /// 语义：`tick 0` 用 [`base_bpm`](Self::base_bpm)；映射点 `(tick, bpm)` 表示
@@ -98,10 +131,37 @@ use std::collections::BTreeMap;
 ///
 /// ⚠ 空表是**兼容性承诺**：[`frames_at_tick`](Self::frames_at_tick) 直接调用
 /// [`ticks_to_frames`]，因此与 `#339` 之前逐位相同。所有"无变速"工程都走这条路径。
-#[derive(Clone, Debug, PartialEq)]
 pub struct TempoMap {
     base_bpm: f64,
     points: BTreeMap<u64, f64>,
+    /// Lazily built prefix tables (OPT-07). Derived state only: it is never
+    /// part of equality, and a clone starts with an empty cache.
+    prefix: std::sync::Mutex<PrefixCache>,
+}
+
+impl Clone for TempoMap {
+    fn clone(&self) -> Self {
+        Self {
+            base_bpm: self.base_bpm,
+            points: self.points.clone(),
+            prefix: std::sync::Mutex::new(PrefixCache::default()),
+        }
+    }
+}
+
+impl PartialEq for TempoMap {
+    fn eq(&self, other: &Self) -> bool {
+        self.base_bpm == other.base_bpm && self.points == other.points
+    }
+}
+
+impl std::fmt::Debug for TempoMap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TempoMap")
+            .field("base_bpm", &self.base_bpm)
+            .field("points", &self.points)
+            .finish()
+    }
 }
 
 /// 帧数 → tick 跨度时尾部取整的口径。
@@ -121,7 +181,11 @@ impl TempoMap {
     /// 由基准速度与映射点构造。不校验 —— 病态值在换算时返回 `None`。
     #[must_use]
     pub fn new(base_bpm: f64, points: BTreeMap<u64, f64>) -> Self {
-        Self { base_bpm, points }
+        Self {
+            base_bpm,
+            points,
+            prefix: std::sync::Mutex::new(PrefixCache::default()),
+        }
     }
 
     /// 只有基准速度（空映射）。空表路径与 [`ticks_to_frames`] 逐位相同。
@@ -130,7 +194,99 @@ impl TempoMap {
         Self {
             base_bpm: bpm,
             points: BTreeMap::new(),
+            prefix: std::sync::Mutex::new(PrefixCache::default()),
         }
+    }
+
+    /// Build one prefix table over all segments, in segment order.
+    ///
+    /// Returns `None` when any tempo point is degenerate or a span overflows
+    /// — the caller then falls back to the linear code for that parameter key
+    /// (the linear code only validates the points it actually walks, so its
+    /// answers for queries before the bad point are unchanged).
+    fn build_prefix(&self, span: impl Fn(u64, f64) -> Option<f64>) -> Option<SegmentPrefix> {
+        if !valid_bpm(self.base_bpm) {
+            return None;
+        }
+        let mut starts = vec![0u64];
+        let mut bpms = vec![self.base_bpm];
+        let mut cum = vec![0.0f64];
+        let mut acc = 0.0f64;
+        let mut cursor = 0u64;
+        let mut bpm = self.base_bpm;
+        for (&point_tick, &point_bpm) in &self.points {
+            if !valid_bpm(point_bpm) {
+                return None;
+            }
+            acc += span(point_tick - cursor, bpm)?;
+            cum.push(acc);
+            starts.push(point_tick);
+            bpms.push(point_bpm);
+            cursor = point_tick;
+            bpm = point_bpm;
+        }
+        Some(SegmentPrefix { starts, bpms, cum })
+    }
+
+    /// Prefix table for frame queries, built once per `(ppq, sample_rate)`.
+    /// `None` means this key is poisoned (see [`PrefixCache`]).
+    fn frames_prefix(&self, ppq: u64, sample_rate: u32) -> Option<std::sync::Arc<SegmentPrefix>> {
+        let mut cache = self
+            .prefix
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((cached_ppq, cached_rate, table)) = &cache.frames
+            && *cached_ppq == ppq
+            && *cached_rate == sample_rate
+        {
+            return table.clone();
+        }
+        let table = self
+            .build_prefix(|delta, bpm| tick_span_frames(delta, bpm, ppq, sample_rate))
+            .map(std::sync::Arc::new);
+        cache.frames = Some((ppq, sample_rate, table.clone()));
+        table
+    }
+
+    /// Prefix table for microsecond queries, built once per `ppq`.
+    /// `None` means this key is poisoned (see [`PrefixCache`]).
+    fn micros_prefix(&self, ppq: u64) -> Option<std::sync::Arc<SegmentPrefix>> {
+        let mut cache = self
+            .prefix
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((cached_ppq, table)) = &cache.micros
+            && *cached_ppq == ppq
+        {
+            return table.clone();
+        }
+        let table = self
+            .build_prefix(|delta, bpm| tick_span_micros(delta, bpm, ppq))
+            .map(std::sync::Arc::new);
+        cache.micros = Some((ppq, table.clone()));
+        table
+    }
+
+    /// Test-only: whether a frame prefix table is currently cached for this key.
+    #[cfg(test)]
+    pub(crate) fn frames_prefix_ready(&self, ppq: u64, sample_rate: u32) -> bool {
+        self.prefix
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .frames
+            .as_ref()
+            .is_some_and(|(p, s, table)| *p == ppq && *s == sample_rate && table.is_some())
+    }
+
+    /// Test-only: whether a microsecond prefix table is cached for this `ppq`.
+    #[cfg(test)]
+    pub(crate) fn micros_prefix_ready(&self, ppq: u64) -> bool {
+        self.prefix
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .micros
+            .as_ref()
+            .is_some_and(|(p, table)| *p == ppq && table.is_some())
     }
 
     /// 是否没有映射点（所有 tick 同一速度）。
@@ -159,8 +315,41 @@ impl TempoMap {
     /// 空表 ⇒ 逐位等于 [`ticks_to_frames`]（兼容性承诺）。
     /// 病态输入（`ppq == 0`、`sample_rate == 0`、任一经过的 `bpm` 非有限或 `<= 0`）
     /// ⇒ `None`。结果饱和到 `u64::MAX`（⛔ 不回绕）。
+    /// OPT-07：非空表走编译态前缀表（二分定位＋单段残余）；前缀表不可用
+    /// （病态点）时回退到原线性实现，答案与原来逐位相同。
     #[must_use]
     pub fn frames_at_tick(&self, tick: u64, ppq: u64, sample_rate: u32) -> Option<u64> {
+        if self.points.is_empty() {
+            return ticks_to_frames(tick, self.base_bpm, ppq, sample_rate);
+        }
+        if ppq == 0 || sample_rate == 0 || !valid_bpm(self.base_bpm) {
+            return None;
+        }
+        if tick == 0 {
+            return Some(0);
+        }
+        match self.frames_prefix(ppq, sample_rate) {
+            Some(prefix) => {
+                // `starts[0] == 0 <= tick` 恒成立，故段下标一定存在。
+                let segment = prefix.starts.partition_point(|&start| start <= tick) - 1;
+                let frames = prefix.cum[segment]
+                    + tick_span_frames(
+                        tick - prefix.starts[segment],
+                        prefix.bpms[segment],
+                        ppq,
+                        sample_rate,
+                    )?;
+                round_units(frames)
+            }
+            // 病态键：线性实现只校验它实际走过的点，答案与原来逐位相同。
+            None => self.frames_at_tick_linear(tick, ppq, sample_rate),
+        }
+    }
+
+    /// 原线性实现（OPT-07 之前 `frames_at_tick` 的逐字原代码）。
+    ///
+    /// 前缀表不可用时回退到它；等价性判据也拿它当参照。
+    fn frames_at_tick_linear(&self, tick: u64, ppq: u64, sample_rate: u32) -> Option<u64> {
         if self.points.is_empty() {
             return ticks_to_frames(tick, self.base_bpm, ppq, sample_rate);
         }
@@ -196,6 +385,9 @@ impl TempoMap {
     /// 不能直接把 `delta_ticks` 从 tick 0 起算 —— 那会忽略起点之前的变速段。
     ///
     /// `end_tick < start_tick`、病态速度/采样率 ⇒ `None`。
+    ///
+    /// OPT-07：两次绝对调用各自走前缀表二分，故整体也是 O(log N)；不改成
+    /// 直接前缀差再舍入 —— 那会改变“每段只舍入一次”的口径。
     #[must_use]
     pub fn frames_between_ticks(
         &self,
@@ -351,8 +543,42 @@ impl TempoMap {
     /// 用途：自动化曲线的**块起点**读数（每块最多 128 帧，块级取一次）。
     /// 空表路径与 `yeban-render` 既有的 `tick_at_frame` **同一条算式、同一个顺序**
     /// ⇒ 无变速工程的自动化读数逐位不变。
+    /// OPT-07：非空表走编译态前缀表（二分定位段内）；前缀表不可用
+    /// （病态点）时回退到原线性实现，答案与原来逐位相同。
     #[must_use]
     pub fn ticks_at_frame(&self, frame: u64, ppq: u64, sample_rate: u32) -> Option<u64> {
+        if ppq == 0 || sample_rate == 0 || !valid_bpm(self.base_bpm) {
+            return None;
+        }
+        if self.points.is_empty() {
+            return floor_ticks(frame, self.base_bpm, ppq, sample_rate);
+        }
+        match self.frames_prefix(ppq, sample_rate) {
+            Some(prefix) => {
+                #[allow(clippy::cast_precision_loss)]
+                let frame = frame as f64;
+                // `cum[0] == 0.0 <= frame` 恒成立，故段下标一定存在；末段无上界。
+                let segment = prefix.cum.partition_point(|&cum| cum <= frame) - 1;
+                let frames_before = prefix.cum[segment];
+                let bpm = prefix.bpms[segment];
+                let cursor = prefix.starts[segment];
+                let local = ticks_in_span(frame - frames_before, bpm, ppq, sample_rate)?;
+                match prefix.starts.get(segment + 1) {
+                    Some(&next_start) => {
+                        Some(cursor.saturating_add(local.min(next_start - cursor)))
+                    }
+                    None => Some(cursor.saturating_add(local)),
+                }
+            }
+            // 病态键：线性实现逐点校验，答案与原来逐位相同。
+            None => self.ticks_at_frame_linear(frame, ppq, sample_rate),
+        }
+    }
+
+    /// 原线性实现（OPT-07 之前 `ticks_at_frame` 的逐字原代码）。
+    ///
+    /// 前缀表不可用时回退到它；等价性判据也拿它当参照。
+    fn ticks_at_frame_linear(&self, frame: u64, ppq: u64, sample_rate: u32) -> Option<u64> {
         if ppq == 0 || sample_rate == 0 || !valid_bpm(self.base_bpm) {
             return None;
         }
@@ -388,8 +614,33 @@ impl TempoMap {
     /// 用途：硬件时间戳域的正向读数（例：某个 tick 在采集时间轴上是第几微秒）。
     /// 病态输入（`ppq == 0`、任一经过的 `bpm` 非有限或 `<= 0`）⇒ `None`。
     /// 结果饱和到 `u64::MAX`（⛔ 不回绕）。
+    /// OPT-07：非空表走编译态前缀表（二分定位＋单段残余）；前缀表不可用
+    /// （病态点）时回退到原线性实现，答案与原来逐位相同。
     #[must_use]
     pub fn micros_at_tick(&self, tick: u64, ppq: u64) -> Option<u64> {
+        if ppq == 0 || !valid_bpm(self.base_bpm) {
+            return None;
+        }
+        if tick == 0 {
+            return Some(0);
+        }
+        match self.micros_prefix(ppq) {
+            Some(prefix) => {
+                // `starts[0] == 0 <= tick` 恒成立，故段下标一定存在。
+                let segment = prefix.starts.partition_point(|&start| start <= tick) - 1;
+                let micros = prefix.cum[segment]
+                    + tick_span_micros(tick - prefix.starts[segment], prefix.bpms[segment], ppq)?;
+                round_units(micros)
+            }
+            // 病态键：线性实现只校验它实际走过的点，答案与原来逐位相同。
+            None => self.micros_at_tick_linear(tick, ppq),
+        }
+    }
+
+    /// 原线性实现（OPT-07 之前 `micros_at_tick` 的逐字原代码）。
+    ///
+    /// 前缀表不可用时回退到它；等价性判据也拿它当参照。
+    fn micros_at_tick_linear(&self, tick: u64, ppq: u64) -> Option<u64> {
         if ppq == 0 || !valid_bpm(self.base_bpm) {
             return None;
         }
@@ -421,8 +672,42 @@ impl TempoMap {
     /// 空表路径与旧写死算式在 60 BPM 下**逐位相同**（判据以整数算式
     /// `µs × ppq / 1_000_000` 全域对账），非 60 BPM 工程按映射分段走查。
     /// 病态输入 ⇒ `None`（调用方映射成自己的哨兵，⛔ 不许悄悄回退到某个速度）。
+    /// OPT-07：非空表走编译态前缀表（二分定位段内）；前缀表不可用
+    /// （病态点）时回退到原线性实现，答案与原来逐位相同。
     #[must_use]
     pub fn ticks_at_micros(&self, micros: u64, ppq: u64) -> Option<u64> {
+        if ppq == 0 || !valid_bpm(self.base_bpm) {
+            return None;
+        }
+        if self.points.is_empty() {
+            return floor_ticks_micros(micros, self.base_bpm, ppq);
+        }
+        match self.micros_prefix(ppq) {
+            Some(prefix) => {
+                #[allow(clippy::cast_precision_loss)]
+                let micros = micros as f64;
+                // `cum[0] == 0.0 <= micros` 恒成立，故段下标一定存在；末段无上界。
+                let segment = prefix.cum.partition_point(|&cum| cum <= micros) - 1;
+                let micros_before = prefix.cum[segment];
+                let bpm = prefix.bpms[segment];
+                let cursor = prefix.starts[segment];
+                let local = ticks_in_span_micros(micros - micros_before, bpm, ppq)?;
+                match prefix.starts.get(segment + 1) {
+                    Some(&next_start) => {
+                        Some(cursor.saturating_add(local.min(next_start - cursor)))
+                    }
+                    None => Some(cursor.saturating_add(local)),
+                }
+            }
+            // 病态键：线性实现逐点校验，答案与原来逐位相同。
+            None => self.ticks_at_micros_linear(micros, ppq),
+        }
+    }
+
+    /// 原线性实现（OPT-07 之前 `ticks_at_micros` 的逐字原代码）。
+    ///
+    /// 前缀表不可用时回退到它；等价性判据也拿它当参照。
+    fn ticks_at_micros_linear(&self, micros: u64, ppq: u64) -> Option<u64> {
         if ppq == 0 || !valid_bpm(self.base_bpm) {
             return None;
         }
@@ -1098,5 +1383,203 @@ mod tests {
             constant.tick_delta_for_samples_at(0, 2_400, PPQ, 48_000),
             Some(((2_400.0f64 * 128.0 * 960.0 / (60.0 * 48_000.0)).round()) as i64)
         );
+    }
+    /// Deterministic xorshift64* PRNG for the equivalence tests (no `rand` dep).
+    fn next_random(state: &mut u64) -> u64 {
+        let mut x = *state;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        *state = x;
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    /// OPT-07 等价性判据：随机变速表（0/1/500/2000 点）× 随机 tick/帧/微秒，
+    /// 前缀实现与原线性实现逐位一致；并断言前缀表确实已建（不是静默回退）。
+    #[test]
+    fn prefix_table_is_bit_identical_to_the_linear_reference() {
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        for point_count in [0usize, 1, 500, 2000] {
+            let mut points = std::collections::BTreeMap::new();
+            let mut tick = 960u64;
+            for _ in 0..point_count {
+                tick += next_random(&mut state) % 4096 + 1;
+                let bpm = 20.0 + (next_random(&mut state) % 22_001) as f64 / 100.0;
+                points.insert(tick, bpm);
+            }
+            let tempo = TempoMap::new(120.0, points);
+            let max_tick = tick + 960;
+            for rate in [44_100u32, 48_000] {
+                for _ in 0..2000 {
+                    let query_tick = next_random(&mut state) % (max_tick + 1);
+                    assert_eq!(
+                        tempo.frames_at_tick(query_tick, PPQ, rate),
+                        tempo.frames_at_tick_linear(query_tick, PPQ, rate),
+                        "frames_at_tick: points={point_count} rate={rate} tick={query_tick}"
+                    );
+                    assert_eq!(
+                        tempo.micros_at_tick(query_tick, PPQ),
+                        tempo.micros_at_tick_linear(query_tick, PPQ),
+                        "micros_at_tick: points={point_count} tick={query_tick}"
+                    );
+                    let frame = next_random(&mut state) % 20_000_000;
+                    assert_eq!(
+                        tempo.ticks_at_frame(frame, PPQ, rate),
+                        tempo.ticks_at_frame_linear(frame, PPQ, rate),
+                        "ticks_at_frame: points={point_count} rate={rate} frame={frame}"
+                    );
+                    let micros = next_random(&mut state) % 20_000_000;
+                    assert_eq!(
+                        tempo.ticks_at_micros(micros, PPQ),
+                        tempo.ticks_at_micros_linear(micros, PPQ),
+                        "ticks_at_micros: points={point_count} micros={micros}"
+                    );
+                    let start = next_random(&mut state) % (max_tick + 1);
+                    let end = start.saturating_add(next_random(&mut state) % 100_000);
+                    // 空表分支直接换算 tick 差（只舍入一次），与两绝对值相减不同。
+                    let expected = if tempo.is_constant() {
+                        tempo.frames_at_tick_linear(end - start, PPQ, rate)
+                    } else {
+                        tempo.frames_at_tick_linear(end, PPQ, rate).and_then(|e| {
+                            tempo
+                                .frames_at_tick_linear(start, PPQ, rate)
+                                .and_then(|s| e.checked_sub(s))
+                        })
+                    };
+                    assert_eq!(
+                        tempo.frames_between_ticks(start, end, PPQ, rate),
+                        expected,
+                        "frames_between_ticks: points={point_count} rate={rate} {start}..{end}"
+                    );
+                }
+            }
+            // 前缀表必须确实已建（不是静默回退到线性实现）；空表走常速路径，
+            // 根本不需要建表。
+            if point_count > 0 {
+                assert!(
+                    tempo.frames_prefix_ready(PPQ, 48_000),
+                    "points={point_count}: frame prefix table was not built"
+                );
+                assert!(
+                    tempo.micros_prefix_ready(PPQ),
+                    "points={point_count}: micros prefix table was not built"
+                );
+            }
+        }
+    }
+
+    /// OPT-07：查询参数切换时按新键重建，答案仍与线性实现逐位一致。
+    #[test]
+    fn prefix_table_rebuilds_when_query_parameters_change() {
+        let tempo = two_speed_map();
+        for (ppq, rate) in [
+            (PPQ, 48_000u32),
+            (PPQ, 44_100),
+            (480, 48_000),
+            (PPQ, 48_000),
+        ] {
+            for tick in [0u64, 480, 960, 1_920, 5_760] {
+                assert_eq!(
+                    tempo.frames_at_tick(tick, ppq, rate),
+                    tempo.frames_at_tick_linear(tick, ppq, rate),
+                    "ppq={ppq} rate={rate} tick={tick}"
+                );
+            }
+            assert!(
+                tempo.frames_prefix_ready(ppq, rate),
+                "ppq={ppq} rate={rate}: table not built for the current key"
+            );
+        }
+        // 微秒表只按 ppq 分键：换采样率不影响它；先调用一次再断言已建表。
+        assert_eq!(tempo.micros_at_tick(1_920, PPQ), Some(750_000));
+        assert!(tempo.micros_prefix_ready(PPQ));
+    }
+
+    /// OPT-07：克隆的映射与原映射相等、答案相同，且自建自己的前缀表。
+    #[test]
+    fn cloned_tempo_map_answers_identically_and_builds_its_own_table() {
+        let tempo = two_speed_map();
+        let clone = tempo.clone();
+        assert_eq!(tempo, clone);
+        assert_eq!(clone.frames_at_tick(1_920, PPQ, 48_000), Some(36_000));
+        assert!(clone.frames_prefix_ready(PPQ, 48_000));
+        assert_eq!(clone.micros_at_tick(1_920, PPQ), Some(750_000));
+        assert!(clone.micros_prefix_ready(PPQ));
+    }
+
+    /// OPT-07：病态映射不建表、回退到线性实现，答案与原来逐位相同。
+    #[test]
+    fn degenerate_map_falls_back_to_linear_and_builds_no_table() {
+        let mut points = std::collections::BTreeMap::new();
+        points.insert(960u64, f64::NAN);
+        let tempo = TempoMap::new(120.0, points);
+        assert_eq!(tempo.frames_at_tick(480, PPQ, 48_000), Some(12_000));
+        assert_eq!(tempo.frames_at_tick(960, PPQ, 48_000), Some(24_000));
+        assert_eq!(tempo.frames_at_tick(1_920, PPQ, 48_000), None);
+        assert!(
+            !tempo.frames_prefix_ready(PPQ, 48_000),
+            "poisoned key must not report a built table"
+        );
+        assert_eq!(tempo.ticks_at_micros(500_000, PPQ), None);
+        assert!(
+            !tempo.micros_prefix_ready(PPQ),
+            "poisoned key must not report a built micros table"
+        );
+    }
+
+    /// OPT-07 微基准：2000 变速点下 10000 次 `frames_at_tick` 改动前后耗时。
+    ///
+    /// 只断言逐位一致与前缀表已建；耗时打印出来进报告（机器负载会抖，
+    /// 不做硬性快慢断言；倍数是实测主张，不是判据）。
+    #[test]
+    fn prefix_table_benchmark_2000_points_reports_before_and_after_timings() {
+        let mut state = 0x51ED_0BAD_F00D_CAFE_u64;
+        let mut points = std::collections::BTreeMap::new();
+        let mut tick = 960u64;
+        for _ in 0..2000 {
+            tick += next_random(&mut state) % 4096 + 1;
+            let bpm = 20.0 + (next_random(&mut state) % 22_001) as f64 / 100.0;
+            points.insert(tick, bpm);
+        }
+        let tempo = TempoMap::new(120.0, points);
+        let max_tick = tick + 960;
+        let queries: Vec<u64> = (0..10_000)
+            .map(|_| next_random(&mut state) % (max_tick + 1))
+            .collect();
+        // 预热：建表（不计入二分侧耗时）。
+        let warm = tempo.frames_at_tick(queries[0], PPQ, 48_000);
+        assert!(tempo.frames_prefix_ready(PPQ, 48_000));
+        for round in 0..3 {
+            let start = std::time::Instant::now();
+            let mut linear_sum = 0u64;
+            for &query in &queries {
+                linear_sum = linear_sum.wrapping_add(
+                    tempo
+                        .frames_at_tick_linear(query, PPQ, 48_000)
+                        .unwrap_or(u64::MAX),
+                );
+            }
+            let linear_elapsed = start.elapsed();
+            let start = std::time::Instant::now();
+            let mut prefix_sum = 0u64;
+            for &query in &queries {
+                prefix_sum = prefix_sum
+                    .wrapping_add(tempo.frames_at_tick(query, PPQ, 48_000).unwrap_or(u64::MAX));
+            }
+            let prefix_elapsed = start.elapsed();
+            assert_eq!(
+                linear_sum, prefix_sum,
+                "round {round}: 10000 次查询的逐位和必须一致"
+            );
+            assert_eq!(
+                warm,
+                tempo.frames_at_tick(queries[0], PPQ, 48_000),
+                "round {round}: 预热查询必须稳定"
+            );
+            eprintln!(
+                "OPT-07 bench round {round}: 2000 points x 10000 frames_at_tick: linear={linear_elapsed:?} prefix={prefix_elapsed:?} speedup={:.1}x",
+                linear_elapsed.as_secs_f64() / prefix_elapsed.as_secs_f64().max(f64::EPSILON),
+            );
+        }
     }
 }

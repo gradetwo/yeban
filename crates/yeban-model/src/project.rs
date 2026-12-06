@@ -5357,6 +5357,11 @@ mod tests {
         "src/project.rs::YebanProjectV1::bpm",
         // `#339`：`TempoMap` 是 `bpm` ＋ `tempo_map` 的播放投影（tick 0 的基准速度）。
         "src/time_math.rs::TempoMap::base_bpm",
+        // T-FIX-2012541（OPT-07）：`SegmentPrefix` 是 `TempoMap` 的派生缓存——
+        // 每段速度与累积量只由 `base_bpm`＋`points` 派生，不持久化、不参与相等性；
+        // 前缀和按原分段顺序累加，查询答案与线性实现逐位相同。
+        "src/time_math.rs::SegmentPrefix::bpms",
+        "src/time_math.rs::SegmentPrefix::cum",
     ];
 
     /// 一个数值字段的判定探针：`Err(理由)` 表示判定不成立。
@@ -5654,6 +5659,16 @@ mod tests {
             "src/project.rs::YebanProjectV1::bpm",
             "非有限拒绝（bpm）；20.0..=999.0 外报 BpmOutOfRange",
             probe_project_bpm,
+        ),
+        (
+            "src/time_math.rs::SegmentPrefix::bpms",
+            "派生缓存（非持久化）：每段速度与映射点一一对应；克隆后答案不变",
+            probe_tempo_map_segment_prefix,
+        ),
+        (
+            "src/time_math.rs::SegmentPrefix::cum",
+            "派生缓存（非持久化）：按原分段顺序累加的未取整量；查询答案与线性实现逐位相同",
+            probe_tempo_map_segment_prefix,
         ),
         (
             "src/time_math.rs::TempoMap::base_bpm",
@@ -6839,6 +6854,27 @@ mod tests {
         let tempo = crate::time_math::TempoMap::constant(120.0);
         if tempo.frames_at_tick(960, crate::PPQ, 48_000) != Some(24_000) {
             return Err("120 BPM 下 tick 960 必须是 24 000 帧".to_owned());
+        }
+        Ok(())
+    }
+
+    fn probe_tempo_map_segment_prefix() -> Result<(), String> {
+        // 前缀表是派生缓存：答案必须与线性实现逐位相同，且克隆不改变答案。
+        let mut points = std::collections::BTreeMap::new();
+        points.insert(960u64, 240.0);
+        let tempo = crate::time_math::TempoMap::new(120.0, points);
+        if tempo.frames_at_tick(1_920, crate::PPQ, 48_000) != Some(36_000) {
+            return Err("前缀表：tick 1920 必须是 36 000 帧".to_owned());
+        }
+        if tempo.micros_at_tick(1_920, crate::PPQ) != Some(750_000) {
+            return Err("前缀表：tick 1920 必须是 750 000 微秒".to_owned());
+        }
+        if tempo.ticks_at_frame(36_000, crate::PPQ, 48_000) != Some(1_920) {
+            return Err("前缀表：36 000 帧必须是 tick 1920".to_owned());
+        }
+        let clone = tempo.clone();
+        if clone.frames_at_tick(1_920, crate::PPQ, 48_000) != Some(36_000) {
+            return Err("克隆的映射答案必须与原映射相同".to_owned());
         }
         Ok(())
     }
