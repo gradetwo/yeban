@@ -418,7 +418,7 @@ stderr: 处理 5 行, 写出 4 条响应 (跳过 0 个空行, 模式 production)
 
 | # | 注入 | 变红的判据 | 还原 |
 | :--- | :--- | :--- | :--- |
-| **A** | 注册表里把 `yeban_reject_proposal` 改名成 `yeban_delete_proposal` | `every_registered_tool_name_is_in_the_contract_enum`、`every_contract_enum_name_is_registered_in_the_registry`、`exported_call_samples_are_contract_shaped_tool_calls`（+ 同批 3 条） | ✅ |
+| **A** | **注入实验（不是现状）**：把 `yeban_reject_proposal` 临时改名成 `yeban_delete_proposal`；注册表当前仍是 `yeban_reject_proposal`（`crates/yeban-mcp/src/tools.rs`），`yeban_delete_proposal` **不在**注册表也不在 schema enum | `every_registered_tool_name_is_in_the_contract_enum`、`every_contract_enum_name_is_registered_in_the_registry`、`exported_call_samples_are_contract_shaped_tool_calls`（+ 同批 3 条） | ✅ |
 | **B** | `Scope::is_production_forbidden` 恒为 `false` | `security::ui_inject_is_forbidden_in_production`、`dispatch::ui_inject_is_hard_denied_in_production_through_the_pipeline`、`transport::http::ui_inject_is_still_hard_denied_in_production_over_http_context` | ✅ |
 | **C** | `bind_loopback` 地址改成 `Ipv4Addr::UNSPECIFIED` | `transport::http::bind_is_loopback_only_and_uses_a_dynamic_port` + 9 条 http 判据 | ✅ |
 | **C′** | 把字面量 `"0.0.0.0:0"` 写进 `http.rs` | 守卫 **G04 FAIL**（`http.rs:468`），`policy_check.py` 退出码 1 | ✅ |

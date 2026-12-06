@@ -1,0 +1,31 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_launch_scene`
+
+> 规范 ID：`MCP-TOOL-EXT-SCENE-LAUNCH` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：长任务类 · 幂等：是 · dryRun：支持
+
+把一次**量化场景启动**交给宿主: `sceneId` 必须是当前工程里的场景; 成功响应的 `data.queued` 只代表**已交给宿主** (宿主在量化点调用引擎), ⛔ 不代表已生效; `data.applied` 恒为 `false`。生效读数用 `yeban_query_engine_state` 的 `engine.sceneLaunchesApplied`。形态 B（独立 stdio 进程）不托管引擎 ⇒ 响亮报 `CONFLICT` (`reason:"engineUnavailable"`), ⛔ 不静默成功
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `sceneId` | `string` | 是 | —（说明未给） | 场景身份（26 字符 ULID；与 yeban_query_project 的 entities[] 里 kind == "scene" 的 id 同形）。合法但不在当前工程里 ⇒ ENTITY_NOT_FOUND (reason sceneNotFound, 带 sceneCount)；⛔ 不回落第一个场景 |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `NO_ACTIVE_PROJECT`
+- `ENTITY_NOT_FOUND`
+- `INVALID_PARAMETER_RANGE`
+- `OUT_OF_RANGE`
+- `CONFLICT`
+- `BUSY`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`project-state`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

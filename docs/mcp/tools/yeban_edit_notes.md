@@ -1,0 +1,39 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_edit_notes`
+
+> 规范 ID：`MCP-TOOL-006` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+
+**本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main**（缺省只建提案；`autoMerge:true` 时本次内合并）。易错点：效果器参数名拼错（编辑距离 ≤ 2）解析期 `INVALID_PARAMETER_RANGE`（`unknownEffectParam`，带最近邻建议）；更远的未知名字接受但不生效，逐条报 `data.warnings[]`。`insertDevice` 装到无可发声源轨时另报 `deviceOnSilentTrack`。内置音色走 `insertDevice` + `device.kind:"InternalInstrument"；鼓机五个 `*_note` 只写一部分 ⇒ `INVALID_PARAMETER_RANGE`（`incompleteDrumNoteMap`）。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `trackId` | `string` | 否 | —（说明未给） | 音轨 EntityId (26 字符 ULID); **按 `ops[].kind` 条件必需**: 批内每条自带 `ops[].trackId`、或为 `removeTrack`/`addTrack`/路由级形态 (寻址在 `nodeId`/`edgeId`) 时顶层可省略；`setParam`/`setTrackMute`/`setTrackSolo`/`setTrackPolarity`/`setTrackDelay`/`setTrackTune`/`insertDevice`/`removeDevice` 可用 `ops[].trackId` 逐条点名, 省缺回退顶层；`setTrackName`/`setTrackColor` 的 `ops[].trackId` 必填。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason: "trackIdRequired"`): 设备形态点名 `ops[i].trackId`; 其余点名顶层 `trackId`、`requiredByKinds` 与 `opIndex`。顶层与逐条不一致时以逐条为准；⭐ T-FIX-563：顶层也可用 `trackName` / `trackIndex`（与 `trackId` 三选一或并存，并存必须同一条轨；解析出的身份回显在 `data.resolvedIds.trackId`）。`addTrack` 的逐条 `trackId` 可省略，派生值见 `data.createdTrackIds`；显式身份重复时返回 `CONFLICT` |
+| `clipId` | `string` | 否 | —（说明未给） | 片段 EntityId; **按 `ops[].kind` 条件必需**: 只有读它的形态需要 —— 音符形态 (清单以 `domain::notes::ENVELOPE_CLIP_KINDS` 为准)、池级 `removeClip`, 以及 `placement` 在场 / `create:true` 时。其余形态不读它: 省略即可, 给了也忽略。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason:"clipIdRequired"`, 带 `requiredByKinds`)。逐 kind 口径见 `ops.items` 各分支的 `x-envelope.clipId`。`create:true` 时它是**将要新建的**片段身份 (池里已有 ⇒ `CONFLICT`)；省略 (含显式 `null`) ⇒ 服务端按 (`trackId`, 音符内容) 确定性派生, 新身份经 `willCreate.clipPoolEntries[].id` 回传。内容相同的再次创建命中同一身份而 `CONFLICT` —— 要建第二份请显式给 `clipId`；⭐ T-FIX-563：`create:false` 时也可用 `clipName` 按名寻址（与 `clipId` 二选一或并存，并存必须指向同一片段；名字不存在/同名多片段/空串都响亮拒绝，不猜；解析出的身份回显在 `data.resolvedIds.clipId`）；省略 (含显式 `null`) ⇒ 服务端按 (`trackId`, 音符内容) 确定性派生 (`domain::notes::mint_create_clip_id`)，新身份经回执 `willCreate.clipPoolEntries[].id` 回传；同请求 dryRun 预览与真调用同一身份 |
+| `ops` | `array` | 是 | —（说明未给） | 操作列表 (NoteOp 数组): 逐 `kind` 的形状、必填键与封闭性见本参数 `items` 的 `oneOf` 分支; `insertDevice` 的效果器参数名/单位/值域见该分支的 `device.params.items`。封闭形态上多余的键一律 `INVALID_PARAMETER_RANGE` (⛔ 静默丢弃)。顶层 `clipId` 只在读它的形态上必需 (见 `clipId` 参数)。批量加音: `addChord` 一次写一个和弦 (`notes` 各音共享起点，起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组)，`addNotes` 一次写一批音符 (各音起点独立); 两者都展开成 per-note 的 `add`，折算 tick 在回执 `data.addedNotes` 回显。最小示例: `[{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":480}}]` ⭐ 身份口径：`sceneId` 仍由调用方给出；`clipId`（`create:true` 省略时）与 `deviceId`（`insertDevice` 省略时）可由服务端派生，派生值分别经 `willCreate.clipPoolEntries[].id` 与 `insertedDeviceIds` 回传 |
+| `create` | `boolean` | 否 | `false`（摘自说明） | 新建 MIDI 片段池条目（`clipId` 可省，省略时确定性派生；缺省 false = 编辑已有片段）。`create:true` 时 `ops` 允许 `add`/`addNotes`/`addChord` (批量加音展开为 per-note add；空批拒绝)、纯音轨元数据 `setTrackName`/`setTrackColor` 与不依赖片段内容的音轨级 `setParam` (`TrackVolume`/`TrackPan`；`DeviceParam` ⇒ 拒绝) —— 与 `Op::AddClip` 同批原子施加；身份已存在 ⇒ `CONFLICT`，其他 kind ⇒ `INVALID_PARAMETER_RANGE`；指向不存在的轨 ⇒ 整批拒绝。可与 `placement` 同给。示例: `ops:[{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":480}}]` —— 音符必须包在 `{kind:"add", note:{...}}` 里; 裸音符对象会被拒绝（`bareNoteNeedsAddWrapper`） |
+| `clipName` | `string` | 否 | ``Clip``（摘自说明） | `create:true` 时的片段名 (缺省 `Clip`; 只是给人看的标签, 不参与身份)。`create:false` 时是**按名寻址**（与 `clipId` 二选一；并存必须指向同一片段，不一致响亮拒绝；名字不存在时响亮报错；同名多条片段时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.clipId` 回显解析出的身份；约束：≤200 |
+| `trackName` | `string` | 否 | —（说明未给） | 按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份；约束：≤200 |
+| `trackIndex` | `integer` | 否 | —（说明未给） | 按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份 |
+| `placement` | `object` | 否 | ``add`：`add``（摘自说明） | 摆放编辑，`kind` 缺省 `add`：`add` 把 `clipId` 摆到 `trackId`（`placement.trackId?` 与顶层不一致 ⇒ `INVALID_PARAMETER_RANGE`/`placementTrackIdMismatch`；省略用顶层）。键：`startTick?`(0)、`durationTicks?`(缺省片段长度，推不出必填)、`placementId?`(确定性派生)、`muted?`/`loopEnabled?`(false)、`loopStartTick?`/`loopEndTick?`、`fadeInTicks?`/`fadeOutTicks?`(仅音频，MIDI 拒绝，和≤`durationTicks`)。`move`={kind,placementId,startTick}；`remove`={kind,placementId}；`sourceStart`={kind,placementId,sourceStartSamples} 只改音频素材内起点；`resize`={kind,placementId,durationTicks} 改时长（0/淡化越界/不存在⇒拒绝且不变）。多余键⇒`INVALID_PARAMETER_RANGE`；move/remove 的 `clipId` 须等于引用片段（`placementClipMismatch`）；轨上无摆放⇒`ENTITY_NOT_FOUND`；与 `create:true` 同给只能 `add` |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等重放键: 同键第二次调用返回 `{"replayed":true,"response":…}` 信封 (契约 `definitions.ReplayedToolResponse`)；约束：≤256 |
+| `includeOps` | `boolean` | 否 | `false`（摘自说明） | 是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006] |
+| `autoMerge` | `boolean` | 否 | `false`（摘自说明） | [ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` |
+| `mergeCommitMessage` | `string` | 否 | `同手动合并的既有缺省`（摘自说明） | [ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `"merge proposal {id}"`；约束：≤2000 |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `CLIP_NOT_FOUND`
+- `OUT_OF_RANGE`
+- `CONFLICT`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`project-state`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

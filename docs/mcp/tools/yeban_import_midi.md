@@ -1,0 +1,35 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_import_midi`
+
+> 规范 ID：`MCP-TOOL-EXT-IMPORT-MIDI` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+
+从磁盘导入 Standard MIDI File (.mid) 到指定空 MIDI 片段，采纳头元数据并原子提交撤销历史。多轨拆分 (`splitTracks:true`) 自动新建轨并连 master (单位增益)；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_midi.rs` 的 `describe()`。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `path` | `string` | 是 | —（说明未给） | 源标准 MIDI 文件 (.mid) 磁盘路径；约束：≤1024 |
+| `trackId` | `string` | 否 | `由`（摘自说明） | 可选的目标音轨 EntityId (26 字符 ULID)；缺省由 destination 选择第一条**带 MIDI 片段**的非 master 音轨（与 app CLI 的 --import-midi 同一条规则；音频片段不会成为目标） |
+| `clipId` | `string` | 否 | `取目标音轨上的第一个`（摘自说明） | 可选的目标片段 EntityId (26 字符 ULID)；缺省取目标音轨上的第一个 **MIDI** 摆放（音频摆放跳过）；显式指定 `clipId` 时：音频片段 ⇒ 拒绝，非空 MIDI ⇒ CONFLICT；缺省时若默认目标非空则自动新建空片段（T-FIX-364），不报 CONFLICT |
+| `splitTracks` | `boolean` | 否 | `为`（摘自说明） | 可选的目标行为：是否将多轨 SMF 中的后续音符轨道拆分到新轨道，缺省为 true |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `NO_ACTIVE_PROJECT`
+- `FILE_NOT_FOUND`
+- `IO_ERROR`
+- `INVALID_PARAMETER_RANGE`
+- `TRACK_NOT_FOUND`
+- `CLIP_NOT_FOUND`
+- `CONFLICT`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`project-state`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

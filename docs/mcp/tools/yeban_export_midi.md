@@ -1,0 +1,31 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_export_midi`
+
+> 规范 ID：`MCP-TOOL-EXT-EXPORT-MIDI` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+
+把活跃工程经 yeban-midi 的共享 SMF 映射导出成字节。不给 `path` 时以 base64 内联回传（readOnly，不落盘，调用方自行解码写盘）；给 `path` 时复用同一份 SMF 字节原子落盘并回执 `path`/`bytes`/`sha256`。`note.syllable`（非空）写成 `FF 05` 歌词元事件，条数是响应里的 `data.lyrics`；`phonemes` 没有 SMF 载体 ⇒ 只在工程真带 phonemes 时进 `data.unsupported`。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `path` | `string` | 否 | —（说明未给） | 可选落盘目标 (.mid); 不给则维持 base64 内联回传不落盘; 给定则复用共享 SMF 字节原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件)；约束：≤1024 |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `NO_ACTIVE_PROJECT`
+- `CLIP_NOT_FOUND`
+- `INVALID_PARAMETER_RANGE`
+- `CONFLICT`
+- `RENDER_FAILED`
+- `IO_ERROR`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`disk`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

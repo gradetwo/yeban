@@ -249,7 +249,7 @@ rustc --edition 2024 -D warnings /tmp/yeban-audit/local_audit.rs -o /tmp/yeban-a
    本线**没有**新增任何 MIDI 导出工具，也不打算加。
 6. **没有"放置/引用片段"的工具**：`Op::AddClipPlacement` 在 MCP 侧仍未接线，因此
    `yeban_import_audio` 导入的片段**无法**被任何工具引用到音轨上（只能被 `yeban_render_master`
-   在渲染时看到池里的资产）。需要一条 `yeban_place_clip`（或扩展 `yeban_edit_notes`）才能闭环。
+   在渲染时看到池里的资产）。要闭环需要一条**尚未注册的提案工具** `yeban_place_clip`（它不在 `TOOLS` 注册表、也不在 `schemas/mcp-tools.schema.json` 的 `name.enum` 里；若落地须按 `ADR-0001` D46 先同步契约），或扩展 `yeban_edit_notes`。
 7. **引擎读数镜像的注入点**：本线只提供 `Domain::set_engine_readings`（形态 A 的宿主调用）。
    形态 B（stdio 二进制）没有引擎，因此 `bufferFrames` 恒为 `null` + `source: "unavailable"`。
    若要让形态 B 也报缓冲，需要一条从 `yeban-engine` 到 MCP 的镜像边（**本线零新增依赖**，没有做）。

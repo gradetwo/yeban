@@ -1,0 +1,33 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_save_preset`
+
+> 规范 ID：`MCP-TOOL-EXT-SAVE-PRESET` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+
+把当前轨状态另存为一份用户预制：从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组，写进用户预制库，标识 `user:<ulid>`。不改工程、不动提交图谱；要进工程包须保存工程。名重复 ⇒ `CONFLICT`（`overwrite:true` 才覆盖）。单份超 64 KiB ⇒ 拒绝保存。轨未绑定已知乐器 ⇒ `INVALID_PARAMETER_RANGE`。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `trackId` | `string` | 是 | —（说明未给） | 来源音轨 EntityId（26 字符 ULID） |
+| `name` | `string` | 是 | —（说明未给） | 预制显示名（非空，用户库内不得重名，除非 `overwrite: true`）；约束：≥1 |
+| `scope` | `string` | 否 | —（说明未给） | `instrument`（乐器调优，缺省）\| `track`（整轨快照，另记 mute/solo）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
+| `overwrite` | `boolean` | 否 | `false`（摘自说明） | 同名已存在时是否覆盖同一标识的文件（缺省 false = 响亮拒绝，不静默覆盖） |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `TRACK_NOT_FOUND`
+- `CONFLICT`
+- `INVALID_PARAMETER_RANGE`
+- `NO_ACTIVE_PROJECT`
+- `IO_ERROR`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`disk`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

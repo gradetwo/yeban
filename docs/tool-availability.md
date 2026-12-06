@@ -79,6 +79,26 @@
 | `MCP-TOOL-EXT-RENDER-MASTER-START` | `yeban_render_master_start` | `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` |
 | `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` | `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` |
 
+### 1.3 §7.2 规范十工具的逐工具说明落点（补齐此前无参数说明的 5 个）
+
+逐工具的完整参数表（类型 / 必填 / 默认 / 说明文案）、错误码与许可（作用域 + 副作用）
+在 [`docs/mcp/tools/<工具名>.md`](mcp/README.md)（索引见 [`docs/mcp/README.md`](mcp/README.md)）。
+本节补齐此前只在正文流程里出现过名字、没有参数说明的 5 个工具（其余 5 个
+`yeban_open_project` / `yeban_save_project` / `yeban_propose_section` /
+`yeban_edit_notes` / `yeban_render_master` 的路径见 §1.1 与 §4）：
+
+| 工具 | 规范 ID | 作用域 | 参数（名: 类型，*必填*） | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| [`yeban_close_project`](mcp/tools/yeban_close_project.md) | `MCP-TOOL-003` | `app:save` | `saveFirst`: boolean | 释放当前工程与 `.yeban.lock`；`saveFirst` 缺省 true ⇒ 先保存，false ⇒ 不保存并丢弃未保存编辑（回执响亮警告） |
+| [`yeban_query_project`](mcp/tools/yeban_query_project.md) | `MCP-TOOL-004` | `app:admin` | `limit`: integer；`offset`: integer；`fields`: array | 分页拉取工程稀疏视图（`clip_pool` 默认只给摘要，全量音符要显式字段 `clip_pool.full`），防止海量音符撑爆 Agent 上下文 |
+| [`yeban_set_macro`](mcp/tools/yeban_set_macro.md) | `MCP-TOOL-007` | `app:admin` | `trackId` / `trackName` / `trackIndex`: 三选一寻址；*`macroIndex`*: integer；*`value`*: number；`mappings`: array；`autoMerge`: boolean；`mergeCommitMessage`: string | 调节乐器宏旋钮，触发级联平滑自动化展开；`includeOps` / `autoMerge` 走提案路径 |
+| [`yeban_merge_proposal`](mcp/tools/yeban_merge_proposal.md) | `MCP-TOOL-009` | `app:admin` | *`proposalId`*: string；`commitMessage`: string | 把审查通过的提案分支以原子 `Op::Batch` 合入主分支并广播重绘；**只改内存态，不等于落盘**——回执 `persisted:false` 时须按 `nextStep` 调 `yeban_save_project` |
+| [`yeban_reject_proposal`](mcp/tools/yeban_reject_proposal.md) | `MCP-TOOL-010` | `app:admin` | *`proposalId`*: string；*`reason`*: string（≤1000） | 拒绝并归档指定提案分支，释放无用内存快照 |
+
+公共参数（逐工具都广播）：`dryRun`（boolean，只读模拟，缺省 false）与
+`idempotencyKey`（string ≤256，同键重放回首次缓存）。逐字段说明见
+[`docs/mcp/README.md`](mcp/README.md) 的「公共参数」一节。
+
 ## 2. feature 门控（`yeban-app`）
 
 出处：`crates/yeban-app/Cargo.toml` 的 `[features]`、`crates/yeban-app/src/cli.rs`
