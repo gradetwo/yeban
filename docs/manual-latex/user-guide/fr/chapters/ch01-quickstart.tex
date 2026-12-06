@@ -95,7 +95,7 @@ espace de travail par défaut, mode Live (flux Clip), mode Arrangement linéaire
 
 Immédiatement à droite du tempo se trouve la lecture de \textbf{signature temporelle} (valeur par défaut du projet : \texttt{4/4}) : cliquez dessus pour éditer, saisissez « numérateur/dénominateur » (par exemple \texttt{3/4}) puis validez par Entrée, ou annulez par Échap ; le numérateur va de 1 à 32 et le dénominateur n'accepte que 1, 2, 4, 8, 16 ou 32. La validation fait recalculer les barres de mesure selon la nouvelle signature, tandis que les ticks absolus des clips existants ne bougent pas et qu'aucun clip n'est déplacé ; une saisie hors de ces bornes n'est pas validée.
 
-\screenshot{ch01-main-window}{La fenêtre principale avec le projet de démonstration intégré ouvert ; la barre de menus, la barre de transport, la zone d'arrangement, l'inspecteur et la console inférieure sont étiquetés}
+\screenshot{ch01-main-window}{La fenêtre principale avec un projet de démonstration ouvert ; la barre de menus, la barre de transport, la zone d'arrangement, l'inspecteur et la console inférieure sont étiquetés}
 
 \subsection{Centre : la zone d'arrangement}
 
@@ -122,19 +122,21 @@ Le premier bouton de la rangée d'outils de l'en-tête de piste est le bouton
 
 \subsection{Console inférieure et bords}
 
-La console inférieure comporte quatre onglets : rouleau de piano (P / F7),
-console de mixage (X / F8), rack d'appareils (F9) et pile d'appareils (F3) ;
+La console inférieure comporte cinq onglets : rouleau de piano (P / F7),
+console de mixage (X / F8), rack d'appareils (F9), pile d'appareils (F3) et
+graphe de routage (sans raccourci dédié ; menu « Affichage $\to$ Graphe de
+routage ») ;
 Cmd/Ctrl+Alt+M maximise / restaure la console. À droite, vous pouvez ouvrir la
 régie d'écoute (F4 pour l'afficher / la masquer), qui affiche l'écoute principale
 et les mesures de sonie. La barre d'état tout en bas indique les informations de
-sélection, la reconnaissance d'accords en temps réel, des conseils de raccourcis
+sélection, la case d'accords (sans lecture pour l'instant : elle affiche (none)), des conseils de raccourcis
 et la configuration audio du projet (fréquence d'échantillonnage / profondeur de
 bits) — il s'agit des réglages du projet, et non des valeurs négociées avec la
 carte son ; le nom réel de l'appareil et le résultat de la négociation se
 consultent dans l'onglet audio du panneau des paramètres. En dessous se trouve le
 panneau de vue d'ensemble du morceau, qui montre l'énergie et la structure du
 morceau entier en un seul graphique. Survoler un contrôle affiche une info-bulle ;
-T active / désactive l'ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection {nombre}·{hauteur}[–{hauteur}]·{piste} {début} – {fin} » ; par exemple, « Sélection 3·C4–E4·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs de C4 à E4, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension.
+T active / désactive l'ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection {nombre}·{hauteur}[–{hauteur}]·{piste} {début} – {fin} » ; par exemple, « Sélection 3·60–67·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs MIDI de 60 à 67, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension.
 
 \begin{table}[htbp]
 \centering
@@ -172,10 +174,11 @@ chaînes d'appareils et les ressources qu'ils utilisent.
 
 « Fichier $\to$ Nouveau projet vide » donne un projet vide avec seulement le bus
 principal. Si vous lancez l'application sans indiquer de projet, le sélecteur de projet de
-démarrage apparaît d'abord ; le projet de démonstration est l'une de ses catégories —
-choisissez-la pour ouvrir un projet de démonstration (batterie, basse, pad, lead,
-cordes, percussions) pour vous permettre d'explorer l'interface d'abord ; ce n'est pas votre fichier de travail,
-vous pouvez donc le modifier librement sans rien perdre.
+démarrage apparaît d'abord ; les démonstrations y forment une catégorie — huit
+morceaux officiels téléchargeables et des démos locales de type fichier :
+choisissez-en une pour ouvrir une copie sans nom et explorer l'interface
+d'abord ; ce n'est pas votre fichier de travail, vous pouvez donc la modifier
+librement sans rien perdre.
 
 \subsection{Créer une piste, placer un clip, jouer}
 
