@@ -1064,8 +1064,10 @@ impl TrackPanAutomation {
 /// - 15 个延迟拼写对应 [`crate::inserts::DelayField`] 的 9 个字段
 ///   （`delay_time*` / `delay_feedback` / `delay_mix` / `delay_damp` / `delay_ping_pong` /
 ///   `delay_sync*`）；
-/// - 8 个磁带拼写对应 [`crate::inserts::TapeField`] 的 4 个字段
-///   （`tape_drive` / `tape_mix` / `tape_trim_db` / `tape_hf_hz`，各＋`saturation_*` 别名）。
+/// - 20 个磁带拼写对应 [`crate::inserts::TapeField`] 的 10 个字段
+///   （`tape_drive` / `tape_mix` / `tape_trim_db` / `tape_hf_hz` / `tape_asym` /
+///   `tape_wow_rate_hz` / `tape_wow_depth_ms` / `tape_flutter_rate_hz` /
+///   `tape_flutter_depth_ms` / `tape_seed`，各＋`saturation_*` 别名）。
 /// - 4 个采样延迟拼写对应 [`crate::inserts::SampleDelayField`] 的 2 个字段
 ///   （`sample_delay_samples`（＋`sample_delay`） / `sample_delay_invert`（＋`sample_delay_polarity_invert`）；
 ///   手动相位对齐第一层，块边界改运行参数，器件按满上限容量读延迟线）。

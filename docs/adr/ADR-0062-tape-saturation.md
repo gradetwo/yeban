@@ -1,6 +1,6 @@
 # ADR-0062 — 磁带饱和（链级饱和器）：参数、位置与 PDC 口径
 
-- **状态**: **Proposed**（待人类批准；本票已含实现，批准后按乒乓 → 侧链 → 饱和的合入顺序走 CI／合入）
+- **状态**: **Proposed**（待人类批准；本票实现已合入 main：乒乓（ADR-0061）、侧链（ADR-0063）、饱和三项均已落地，原合入顺序句已过期）
 - **决定者**: 待人类
 - **关联**: `~/workspace/yeban-work/dsp-features-design-20261101.md` §1（设计文档；本 ADR 是它的落地裁决）；
   `ADR-0060`（编号顺延）；`ARCH-PDC-*`（延迟补偿）；`ARCH-DET-*`（确定性）
@@ -11,9 +11,9 @@
 
 ## 背景
 
-Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通道条的 `drive` 是滤波器驱动，
+Nightfall 采样版复盘暴露：本票落地前，采样器轨没有可用的饱和手段（通道条的 `drive` 是滤波器驱动，
 只走引擎音源投影，采样器轨不经过；`drive` 也不进链级）。设计文档 §1 给出链级饱和器方案，
-本票按建议值实施。
+本票按建议值实施；实施后链级饱和器覆盖采样器轨（见「决定 · 2」）。
 
 ## 决定
 
@@ -21,7 +21,7 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 
 | 参数 | 拼写（规范／别名） | 范围 | 缺省 | 含义 |
 | :--- | :--- | :--- | :--- | :--- |
-| 饱和驱动 | `tape_drive` / `saturation_drive` | 0..1 | 0.0 | 曲线 `pade_tanh(g·x)/g`，`g = 1 + 9·drive` |
+| 饱和驱动 | `tape_drive` / `saturation_drive` | 0..1 | 0.0 | 曲线 `[pade_tanh(g·(x+asym))/g − pade_tanh(g·asym)/g] / pade_tanh'(g·asym)`（`asym = 0` 时退化为 `pade_tanh(g·x)/g`；见「修订 1」），`g = 1 + 9·drive` |
 | 干湿比 | `tape_mix` / `saturation_mix` | 0..1 | 0.0 | 0 = 干路直通 |
 | 输出补偿 | `tape_trim_db` / `saturation_trim_db` | −24..+24 dB | 0.0 | 湿路后的补偿增益 |
 | 湿路低通 | `tape_hf_hz` / `saturation_hf_hz` | 2000..20000 Hz | 20000 | 一阶低通；≥ 20000 时旁通 |
@@ -46,19 +46,22 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 
 ### 2. 链位置与建成条件
 
-- 位置：**通道条之后、Freeverb 之前**（离线链与实时投影同一条链；实时执行见 §5 后续项）。
+- 位置：离线链**瞬态塑形之后、比特碾碎之前**（粗口径：通道条之后、Freeverb 之前；离线全序见 `InsertRuntime::process`）；实时链**通道条之后、混响之前**（瞬态／碾碎／削波未接实时池，见 §5）。
 - 级建成条件：`tape_drive > 0` **且** `tape_mix > 0`；任一缺省 ⇒ **不建器件**，
   ⛔ 不另设 `enabled` 开关。静态 `tape_mix: 0` 时强制实例化位（`force_saturation`，
   与 `#293` 的 `force_reverb` 同一条缝）让块边界泳道有落点。
 - 2x 过采样往返固定：`Oversampler2x`，往返延迟 `OS_LATENCY = 31` 采样（`tape.rs` 的
   `latency_samples()`；冲激峰位判据钉住）。
-- 湿路一阶低通只作用于湿路（干路不受 `tape_hf_hz` 影响）；磁滞模型 **v2 不做**
-  （设计 §1 明确排除）。
+- 湿路一阶低通只作用于湿路（干路不受 `tape_hf_hz` 影响）；磁滞模型 **v1 不做**
+  （列 v2；`tape.rs` 模块文档）。
 
 ### 3. PDC 口径（唯一事实源）
 
-- 器件的 `latency_samples`（= 31）是延迟的**唯一事实源**：离线 `track_latencies`
-  与实时 PDC 都读它，⛔ 不从链结构自动推导（设计文档的裁决；本票不发明推导规则）。
+- 磁带级的完整延迟 = `latency_samples`（= 31，过采样往返）**加** `modulation_latency_samples`
+  （调制中心延迟，未武装时为 0）：离线 `track_latencies` 读两者之和（`tape_latency_frames`，
+  逐台求和），⛔ 不从链结构自动推导（设计文档的裁决；本票不发明推导规则）。**实时不补这笔延迟**：
+  实时计划只认模型声明（声明为 0），离线推导的延迟绝不漏进实时计划（判据
+  `derived_offline_latencies_do_not_leak_into_the_realtime_plan`，见 `snapshot.rs`）。
 - MCP 描述（`effect_params.rs` 的 TAPE 组 summary）必须写明 31 采样这一条，
   与器件实现同值（⛔ 描述与实现各写一套会漂移）。
 
@@ -70,23 +73,22 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 - 链非空判定沿用既有口径：投影里有饱和参数即非空（⛔ 不按 `is_active()` 收窄，
   与混响/卷积同一条规则）；运行态丢不活跃级是运行态的事。
 
-### 5. 明确的后续项（本票不含，⛔ 不是静默缺口）
+### 5. 原后续项：实时执行（已落地，T-FIX-2005298）
 
-**实时 `rt.rs` 池接线不在本票**：离线链（`yeban-render`）已接线并可用；
-实时执行需要 `EngineRuntime`／`BranchShare` 加 `armed_tapes` 表＋`tape_pool`＋
-`tape` 划痕缓冲＋快照武装＋一条"strip 之后、reverb 之前"的处理级，
-与侧链 agent 的 `rt.rs` 改动（`key_routes`）同文件 —— 为避合入冲突，
-本票刻意不碰 `rt.rs`，后续项由父 agent 另派（实施时以本 ADR 的链位置与建成条件为准）。
-在该后续项落地前，实时监听路径**不执行**饱和（离线导出执行）。
+**实时 `rt.rs` 池接线已落地**：`EngineRuntime`／`BranchShare` 已有 `armed_tapes` 表＋`tape_pool`＋
+`tape` 划痕缓冲＋快照武装＋一条“strip 之后、reverb 之前”的处理级（`rt.rs` 磁带饱和级；组链同款
+入口见该文件 lane 段）。实时监听路径**执行**饱和（离线导出也执行）。
+**实时不补 31 帧延迟**：实时侧不补偿磁带 31 帧过采样往返延迟（`rt.rs` 注释）；调制武装时的中心延迟
+同样只进离线表。**离线补偿**：离线渲染计划把该延迟计入 `tape_latency_frames`（见 §3）。
 
 ## 后果
 
-- 采样器轨获得链级饱和手段；`drive` 不再是"采样器轨上写了没反应"的名字
+- 采样器轨已获得链级饱和手段（本票已落地）；`drive` 不再是"采样器轨上写了没反应"的名字
   （MCP 描述写明链级与音源级的区别）。
 - 侧链接通后有边且已武装的旧工程导出会变（设计文档的声明义务）—— 本票不涉及侧链，
   该声明随侧链票走。
-- 实时监听与离线导出的差异（饱和只在离线执行）在后续项落地前必须如实写进发布说明，
-  ⛔ 不宣称"全链路已接线"。
+- 实时监听与离线导出的差异只剩延迟补偿一笔：实时执行饱和但不补 31 帧延迟，离线执行且补偿
+  （见 §3、§5）；发布说明如实写这一笔，⛔ 不宣称"全链路延迟已对齐"。
 
 ## ⭐ 修订 1：`tape_asym` —— 把丢掉的偶次谐波补回来（本票之后）
 
@@ -107,23 +109,26 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 曲线改成**沿 x 轴平移**的形式：
 
 ```text
-y_sat = pade_tanh(g · (x + asym)) / g − pade_tanh(g · asym) / g
+y_sat = [pade_tanh(g · (x + asym)) / g − pade_tanh(g · asym) / g] / pade_tanh'(g · asym)
 ```
 
 - **`asym = 0` ⇒ 逐位等于原公式**：`pade_tanh(0) == 0` ⇒ 补偿项恰 `+0.0`，
-  而 binary32 下 `a − 0.0` 逐位等于 `a`（含 `a == −0.0`）⇒ 旧工程输出不变；
+  而 binary32 下 `a − 0.0` 逐位等于 `a`（含 `a == −0.0`），且工作点斜率恰 `1.0`
+  ⇒ 归一化除以 `1.0` 亦逐位恒等 ⇒ 旧工程输出不变；
 - **减掉常量是必须的**：不减则 `x = 0` 输出 `pade_tanh(g·asym)/g ≠ 0`，
   整条链带上 DC，下游限幅器要为它让余量（判据 `asym_keeps_silence_silent` 钉住）；
-- **不加任何状态、不加延迟**：仍然一次 `pade_tanh` 调用 ＋ 一次减法，
+- **不加任何状态、不加延迟**：仍然一次 `pade_tanh` 调用 ＋ 一次减法 ＋ 一次归一化乘法，
   PDC 仍是 31 采样 ⇒ 不影响既有 `latency_samples` 声明。
 
 ### 代价（如实登记）
 
-- **小信号增益下降** `pade_tanh'(g·asym)`（`drive = 0.06`、`asym = 0.3` 时约 **−1.3 dB**）
-  ⇒ 用 `tape_trim_db` 补。**本票不自动补偿**：自动补偿会把"改音色"和"改电平"
-  绑在一起，两个旋钮就不再正交。
+- **小信号增益下降** `pade_tanh'(g·asym)`（`drive = 0.06`、`asym = 0.3` 时 **−1.61 dB**，
+  复算：`g = 1.54`，`g·asym = 0.462`，斜率 `0.831`）⇒ **已自动补偿**（`#347`）：曲线除以
+  工作点斜率 `pade_tanh'(g·asym)`（`tape.rs` 的 `normalise = 1.0 / slope`），小信号增益恒 `1`；
+  `tape_trim_db` 只作作者的手动配平，不再承担补偿。原“不自动补偿”的说法已过期：归一化只把增益
+  拉回 `1`，不改谐波结构，两个旋钮仍正交。
 - 奇次也会变（工作点离开零点的直接后果）：实测 `asym = 0.3` 时 3f 从 `3.37e-2`
-  降到 `2.26e-2`（**−3.5 dB**），而 2f 从 `1.27e-6` 升到 `5.05e-2`（**＋92 dB**）
+  降到 `2.71e-2`（**−1.9 dB**），而 2f 从 `1.27e-6` 升到 `6.08e-2`（**＋93.6 dB**）
   ⇒ 判据钉的是「2f 至少高 20 dB」＋「2f **超过** 3f」（"暖"的机械特征），
   ⛔ 不是"奇次不许动"（那在数学上不成立）。
 - `tape_asym` **只在级建成时生效**（`drive > 0` 且 `mix > 0`，见「级建成条件」）——
@@ -133,9 +138,12 @@ y_sat = pade_tanh(g · (x + asym)) / g − pade_tanh(g · asym) / g
 ### 判据
 
 `crates/yeban-dsp/src/tape.rs` 的 `asym_creates_the_second_harmonic_that_pade_tanh_cannot`
-／`asym_keeps_silence_silent`／`asym_zero_is_the_pre_change_curve`，
-以及 `crates/yeban-engine/tests/device_param_spellings_pinned.rs` 的等集判据
-（实时 `TapeProjection` 的臂集 == `TapeField::SPELLINGS`，现读 **10** 条）。
+／`asym_keeps_silence_silent`／`asym_zero_is_the_pre_change_curve`／
+`asym_does_not_change_the_small_signal_level`（`#347`：归一化后小信号电平不变），
+以及 `crates/yeban-engine/tests/device_param_spellings_pinned.rs` 的行为判据
+`the_shared_saturation_recognises_every_dsp_tape_spelling`（遍历 `TapeField::SPELLINGS`
+逐名验证被共享饱和投影认下，现读 **20 拼写／10 字段**；`TapeProjection` 只剩该文件
+文档头的历史提及，不再是被扫的实现）。
 
 ## ⭐ 修订 2：P7 wow/flutter/seed —— 走带调制段的五个参数
 
