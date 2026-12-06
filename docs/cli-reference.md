@@ -148,7 +148,7 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
 前提是 `midi-input` 构建特性。`yeban-app` 的默认构建**已包含**它；只有自建时用
 `--no-default-features` 去掉默认特性，带 `--midi-in` 才会得到结构化错误 ＋ 逐字提示
 ``本构建未启用 `midi-input` feature ⇒ `--midi-in` 不可用。重新构建时加上它:
-`cargo build -p yeban-app --features midi-input``（退出码 **3**）。要显式确认构建含它，
+`cargo build -p yeban-app --features midi-input```（退出码 **3**）。要显式确认构建含它，
 可在构建命令追加 `--features midi-input`。
 
 - `--midi-in <port>`：端口**序号**（全十进制）或端口名**子串**（大小写敏感）。子串命中
@@ -166,7 +166,7 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
   ⚠ 执行顺序：**先在未写入这批音符的工程上渲染，再写谱面** —— 否则同一批音符会被
   环里的 `NoteOn` 与快照排程各触发一次（双触发）。
 - `--midi-in-track <序号|名字子串>`：音符写进哪条 / 事件发往哪条音轨。规则与
-  `--midi-in` 的**端口**选择同一套：全十进制 ⇒ 非主总线音轨的身份序序号，否则名字
+  `--midi-in` 的**端口**选择同一套：全十进制 ⇒ 非主总线音轨的身份序序号（从 0 起），否则名字
   子串；命中 0 条 ⇒ 列出可用音轨；命中 >1 条 ⇒ 列出候选（⛔ 不猜）。缺省 = **第一条
   非主总线音轨**。
 
