@@ -34,60 +34,77 @@ pub const CATEGORIES: [&str; 10] = [
 
 /// 双语简介。
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct Intro {
+    /// 中文简介（必填；校验要求非空）。
     pub zh: String,
+    /// 英文简介（必填；校验要求非空）。
     pub en: String,
 }
 
 /// 某平台的下载项。
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct Download {
+    /// 该平台安装包的官方下载地址（必填，必须是 https 地址）。
     pub url: String,
+    /// 该平台提供的插件格式（如 `VST3`、`AU`；必填，至少一项）。
     pub formats: Vec<String>,
     #[serde(default)]
+    /// 安装包大小（字节；缺省为 `None`，表示厂商未给出；有值时须 ≥ 0）。
     pub size_bytes: Option<u64>,
     #[serde(default)]
+    /// 安装包的 SHA-256 校验值（64 位小写十六进制；缺省为 `None`，表示厂商未给出）。
     pub sha256: Option<String>,
 }
 
 /// 目录条目。
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct Entry {
+    /// 插件唯一标识（kebab-case，如 `vital`；校验要求唯一）。
     pub id: String,
+    /// 插件显示名（如 `Vital`；必填，非空；参与关键字检索）。
     pub name: String,
+    /// 开发者或厂商名（如 `Matt Tytel`；必填，非空；参与关键字检索）。
     pub developer: String,
+    /// 所属类别，十类之一（`synthesizer`、`sampler`、`drum-machine`、`reverb`、`delay`、`eq`、`compressor`、`distortion`、`modulation`、`mastering`；参与关键字检索）。
     pub category: String,
+    /// 许可证名（如 `GPL-3.0`；必填，非空）。
     pub license: String,
     #[serde(default)]
+    /// 许可证全文地址（须是 https 地址；缺省为 `None`，表示未给出）。
     pub license_url: Option<String>,
+    /// 厂商发布的版本号（字符串或 `null`；JSON 里必填，`null` 表示厂商未注明版本，界面显示“未注明”）。
     pub version: Option<String>,
+    /// 插件官网首页（必填，必须是 https 地址）。
     pub homepage: String,
+    /// 厂商下载页（必填，必须是 https 地址；官方未给直链时指向下载页，见 `notes`）。
     pub download_page: String,
+    /// 双语简介（中英必填，校验要求均非空）。
     pub intro: Intro,
+    /// 按平台分的下载项（键为 `windows`／`macos`／`linux`，至少一个平台；校验要求每个地址 https 且格式非空）。
     pub downloads: BTreeMap<String, Download>,
+    /// 是否可免费使用（目录只收免费／开源插件）。
     pub free_use: bool,
+    /// 使用前是否须在厂商处注册／登录账号（如 Vital 须免费账号）。
     pub registration_required: bool,
     #[serde(default)]
+    /// 注册／登录相关的人话说明（如“需免费 Vital 账号，首次启动须登录”；缺省为 `None`）。
     pub registration_note: Option<String>,
     #[serde(default)]
+    /// 补充说明（如官方未给直链安装包、下载页跳转等；缺省为 `None`）。
     pub notes: Option<String>,
     #[serde(default)]
+    /// 检索关键词（如 `wavetable`；缺省为空，参与关键字检索）。
     pub tags: Vec<String>,
 }
 
 /// 顶层目录。
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct Catalog {
+    /// 目录格式版本（整数，≥ 1；当前快照为 1）。
     pub version: u32,
+    /// 目录快照更新日期（`YYYY-MM-DD`，如 `2026-11-28`）。
     pub updated: String,
+    /// 目录条目列表（至少一条；校验要求 id 唯一）。
     pub plugins: Vec<Entry>,
 }
 
@@ -210,10 +227,10 @@ pub fn host_platform() -> &'static str {
 
 /// 安装目标：官方地址 + 保存文件名。
 #[derive(Debug, Clone, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct InstallTarget {
+    /// 官方下载地址（取自该平台 `Download.url`，必须是 https 地址）。
     pub url: String,
+    /// 保存文件名（取自下载地址的最后一段，去除 `?`／`#` 后缀；地址无可用文件名时退化为 `{id}-{platform}.zip`）。
     pub file_name: String,
 }
 
@@ -238,9 +255,8 @@ pub fn install_target(entry: &Entry, platform: &str) -> Option<InstallTarget> {
 
 /// 下载失败的人读回执（GUI 直接显示，⛔ 不吞）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct InstallFailure {
+    /// 下载失败的人话回执（带 URL 与原因，GUI 直接显示，不吞掉）。
     pub message: String,
 }
 
@@ -316,12 +332,14 @@ where
 
 /// 界面行（GUI 只读标量/数组，避免把结构体搬进 Slint）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-// 字段语义以 extras 的 plugins.schema.json 为准（逐字段同名）。
-#[allow(missing_docs)]
 pub struct CatalogRow {
+    /// 插件唯一标识（取自 `Entry.id`）。
     pub id: String,
+    /// 行标题（`{name} · {developer}`）。
     pub title: String,
+    /// 行元信息（`{category} · {license} · v{version}`，版本未注明时写“未注明”）。
     pub meta: String,
+    /// 可用平台（`downloads` 的键映射为 `Win`／`macOS`／`Linux`，以 ` / ` 连接）。
     pub platforms: String,
 }
 

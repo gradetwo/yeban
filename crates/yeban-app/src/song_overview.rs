@@ -863,6 +863,8 @@ impl CaptureSlot {
 /// `provider` 是装配时常驻的那一份（`Arc` 共享其整曲缓存），同工程同档第二次命中。
 #[doc(hidden)]
 pub struct SongOverviewCaptureJob {
+    /// 本次捕获的结果要落在哪一格 A/B 对比快照（`CaptureSlot::A` 或
+    /// `CaptureSlot::B`）；后台线程算完后按此格把结果写进对比缓存。
     pub slot: CaptureSlot,
     /// 点击捕获时的活工程快照。
     pub project: yeban_model::YebanProjectV1,
