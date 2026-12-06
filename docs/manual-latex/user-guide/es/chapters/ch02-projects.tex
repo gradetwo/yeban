@@ -24,18 +24,18 @@ de nuevo y volver a cualquier estado pasado.
 El menú Archivo tiene siete elementos relacionados con el proyecto:
 
 \begin{itemize}
-  \item \textbf{Nuevo proyecto vacío}: un proyecto con solo el bus maestro.
+  \item \textbf{Nuevo proyecto en blanco}: un proyecto con solo el bus maestro.
   \item \textbf{Nuevo desde plantilla...}: abre el selector de plantillas para empezar desde una plantilla de fábrica o de usuario.
   \item \textbf{Abrir / Restaurar proyecto...}: elige un archivo \texttt{.yeban} en el diálogo de archivos.
   \item \textbf{Guardar proyecto (Cmd/Ctrl+S)}: escribe el proyecto actual de nuevo en su archivo.
-  \item \textbf{Guardar como (Cmd/Ctrl+Mayús+S)}: guarda con otro nombre o en otra ubicación.
+  \item \textbf{Guardar como (Cmd/Ctrl+Shift+S)}: guarda con otro nombre o en otra ubicación.
   \item \textbf{Guardar como plantilla...}: guarda el proyecto actual como plantilla de usuario.
   \item \textbf{Renombrar proyecto...}: cambia el nombre del proyecto actual.
 \end{itemize}
 
 También puedes abrir directamente desde la línea de comandos: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto vacío, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados}
+\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados}
 
 \subsection{Renombrar el proyecto}
 
@@ -197,8 +197,8 @@ Un proyecto usa la indicación de compás superior en el tick 0; los puntos de
 \texttt{time\_signature\_map} en tick $>0$ cambian el compás desde ese tick. Las líneas
 de compás y el código de tiempo leen \texttt{BarGrid} por tramos: tras un cambio de 4/4
 a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
-punto. El indicador superior y la etiqueta de compás del piano roll siguen mostrando solo
-el valor superior; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
+punto. El indicador superior y la etiqueta de compás de la barra de transporte siguen mostrando solo
+el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
@@ -245,11 +245,11 @@ Yeban no tiene una función separada de «historial de versiones»: cada edició
 commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
 
 \begin{itemize}
-  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Mayús+Z (en Windows/Linux, Ctrl+Y también rehace).
-  \item \textbf{Máquina del tiempo de versiones (árbol de deshacer)}: Editar $\to$ Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.
+  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Shift+Z (en Windows/Linux, Ctrl+Y también rehace).
+  \item \textbf{Máquina del tiempo de versiones (árbol de deshacer)}: Editar $\to$ Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Shift+H también la abre.
 \end{itemize}
 
-Cuando no hay nada que deshacer ni nada que rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (\texttt{skin-text-dim}); la acción predeterminada de accesibilidad también queda bloqueada, así que el lector de pantalla no la dispara mientras el botón está desactivado. El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores. Las etiquetas de lector de pantalla son ``Deshacer (Cmd/Ctrl+Z)'' y ``Rehacer (Cmd/Ctrl+Mayús+Z / Ctrl+Y)''.
+Cuando no hay nada que deshacer ni nada que rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (\texttt{skin-text-dim}); la acción predeterminada de accesibilidad también queda bloqueada, así que el lector de pantalla no la dispara mientras el botón está desactivado. El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores. Las etiquetas de lector de pantalla son ``Deshacer (Cmd/Ctrl+Z)'' y ``Rehacer (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
 La Time Machine dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
 cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas
