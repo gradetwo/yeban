@@ -9,7 +9,7 @@
 | ch01-sample | `main-window-overview` | 主窗口全景总览，标注菜单栏、走带栏、编曲区、检查器与底部控制台（原六语引用，活尖端已移除该章） |
 | ch01-quickstart | `ch01-first-clip` | 空工程里第一条轨道上放好一个片段，播放头停在片段中部 |
 | ch01-quickstart | `ch01-export-dialog` | 导出对话框与导出后的回执/toast 提示 |
-| ch02-projects | `ch02-file-menu` | 文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为五项 |
+| ch02-projects | `ch02-file-menu` | 文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项 |
 | ch02-projects | `ch02-startup-chooser` | 启动工程选择器，四个分类标签与「新建工程」一栏 |
 | ch02-projects | `ch02-template-dialog` | 另存为模板对话框，显示曲风、子曲风、模板名三段输入、提示行与同名确认态 |
 | ch02-projects | `ch02-new-project-details` | 新建工程一栏，显示速度、调号、拍号、采样率四个输入 |
