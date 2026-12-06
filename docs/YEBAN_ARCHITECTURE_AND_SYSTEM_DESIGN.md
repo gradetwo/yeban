@@ -267,7 +267,8 @@
 ### 2.2 核心 Rust 数据结构定义 (crates/yeban-model)
 
 ```rust
-// crates/yeban-model/src/project.rs
+// crates/yeban-model/src/ids.rs（PPQ、EntityId、AssetHash、ContentHash）
+// crates/yeban-model/src/project.rs（YebanProjectV1 及以下类型；分界见下）
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -306,6 +307,7 @@ pub struct AssetHash(pub String); // 音频采样等不可变原始资产 SHA-25
 #[serde(transparent)]
 pub struct ContentHash(pub String); // 提交历史快照树 SHA-256 哈希
 
+// ---- 以下来自 crates/yeban-model/src/project.rs ----
 /// [MODEL-AST-002] 顶层工程文档 (ProjectDocument) - 唯一权威持久化结构
 #[derive(Serialize, Deserialize, Clone, Debug)] // Default 为手写 impl（见 project.rs:2924-2959）
 pub struct YebanProjectV1 {
@@ -324,9 +326,11 @@ pub struct YebanProjectV1 {
     pub scenes: BTreeMap<EntityId, SceneV3>,         // [MODEL-AST-003]
     pub clip_pool: BTreeMap<EntityId, ClipPoolEntry>,// [MODEL-AST-003]
     pub assets: BTreeMap<AssetHash, AssetMetadata>,  // [MODEL-AST-003]
-    // 其余 13 个已序列化顶层字段（类型以 project.rs 为准）：title / author / license /
+    // 其余 15 个已序列化顶层字段（类型以 project.rs 为准）：title / author / license /
     // attribution / bpm / tempo_map / time_signature / time_signature_map /
-    // key_signature / track_order / take_groups / embedded_samples / lyrics。
+    // key_signature / track_order / take_groups / embedded_samples / lyrics /
+    // markers / unknown_fields。markers 空表时不写出（skip_serializing_if）；
+    // unknown_fields 以 #[serde(flatten)] 展平回写，不以独立键出现。
     // pan_law 位于 audio_config 内，顶层无此字段。
 }
 
@@ -397,7 +401,7 @@ pub struct MidiNote {
    - 调度策略：依靠 Linux 系统级 `rlimits`（配置 `/etc/security/limits.d/audio.conf` 赋予 `rtprio 99`、`memlock unlimited`）或接入 `RTKit` (RealtimeKit DBus 服务) 确保实时线程不被抢占。
 2. **Windows 平台规范**：
    - 默认采用 WASAPI 后端；输出腿为**自研**实现（`crates/yeban-engine/src/device/wasapi_output.rs`，T-FIX-409），以 `AUDCLNT_SHAREMODE_SHARED` + `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` 做事件驱动缓冲调度，**不引入第三方 `wasapi` crate**；请求独占模式会明确失败（`DeviceError::ExclusiveModeUnsupported`），不假装独占成功；
-   - **ASIO 策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目自身以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。然而，为降低 Windows 用户的构建门槛与二进制分发复杂度，**官方默认构建仍首选 WASAPI（自研输出腿）**；ASIO 支持保留为可选编译特性 `--features asio`，用户可在本地自行获取 ASIO SDK 源码后编译；
+   - **ASIO 策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目自身以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。然而，为降低 Windows 用户的构建门槛与二进制分发复杂度，**官方默认构建仍首选 WASAPI（自研输出腿）**；ASIO 支持目前**未实现**：工作区没有任何 `Cargo.toml` 定义 `asio` feature，`--features asio` 无法编译；如需 ASIO，须先引入 ASIO SDK 并新增该 feature；
    - 调度策略（规划目标，当前未实现）：音频回调首帧调用 Windows 多媒体类计划程序服务（MMCSS：`AvSetMmThreadCharacteristicsW("Pro Audio", &task_index)`）提升线程优先级；当前 WASAPI 后端未调用该接口，`crates/` 内无该符号与任何线程优先级设置调用。
 3. **macOS 平台规范**：
    - 直连 Apple CoreAudio 低延迟 HAL 驱动，CoreAudio 渲染线程由操作系统内核自动赋予最高实时约束；支持制作人选择在系统"音频 MIDI 设置"中预先构建的硬件聚合设备（Aggregate Device）。
@@ -408,7 +412,7 @@ pub struct MidiNote {
 ### 3.2 零分配音频回调与快照退役回收队列
 
 1. **[ARCH-RT-001] 零堆分配、零阻塞锁与零非必要系统调用**：
-   - 预分配声部池（Voice Pool，默认 512 声部，可配置至 1024 声部）；
+   - 预分配声部池（Voice Pool）：引擎每轨定长 16 声部槽位（`SFZ_VOICES_PER_TRACK = 16`，`crates/yeban-engine/src/sfz_instrument.rs:10006`）；512 / 1024（`DEFAULT_VOICE_CAPACITY` / `MAX_VOICE_CAPACITY`，`crates/yeban-sfz/src/voice_pool.rs:31/:33`）是 `yeban-sfz` 自身 `VoicePool` 的容量，引擎不使用该池；
    - 在音频回调执行的 `process()` 循环内，**严禁执行任何堆内存分配（Zero Malloc）、释放（Zero Free）、互斥锁等待与非必要系统调用**；
    - 批量数据交换使用 `rtrb::Consumer::read_chunk` 分块读取（快照退役队列出队、`yeban-record` 录音排空），`bulk_pop` / `write_chunk` / `bulk_push` 在生产代码中未被调用（仅见于统计计数器名与测试断言），配合栈上预分配的定长临时缓冲区（如 `[f32; 128]`）。
 2. **[ARCH-RT-002] EngineSnapshot 退役回收队列 (Retire Queue)** ：
@@ -418,7 +422,7 @@ pub struct MidiNote {
 3. **[ARCH-RT-003] CPU 浮点模式统一 (FTZ / DAZ)** ：
    - 音频线程启动时统一显式开启 Flush-To-Zero (FTZ) 与 Denormals-Are-Zero (DAZ) 模式（x86 设置 MXCSR 寄存器 bits 15 与 6；ARM64 设置 FPCR 寄存器 FZ 位），彻底根除微弱次正规数引起的 CPU 计算指令周期暴增 100 倍与跨架构浮点不一致。
 4. **[ARCH-RT-004] 声部窃取策略 (Voice Stealing Protocol)** ：
-   - 当多音轨音符并发超过声部池上限时，激活确定性声部窃取算法：优先窃取处于 Release 阶段尾部、振幅能量最低（<-60dBFS）或最早被触发的声音；
+   - 当单轨并发音符超过 16 声部槽位上限时，激活确定性声部窃取算法：优先窃取处于 Release 阶段尾部、振幅能量最低（<-60dBFS）或最早被触发的声音；
    - 窃取瞬间对被终止声部强制应用 3ms 快速指数衰减微淡出包络，彻底杜绝爆音。
 
 ### 3.3 升余弦平滑与等功率交叉淡化规范
@@ -809,7 +813,7 @@ yeban/
     ├── yeban-decode/               # [引擎核心] 基于 symphonia 的全格式解码与 rubato 重采样 (零 GUI 依赖)
     ├── yeban-render/               # [引擎核心] Rayon 多核并行离线母带渲染器与 RF64/MIDI 导出 (零 GUI 依赖)
     ├── yeban-mcp/                  # [业务服务] 兼具库 (供 yeban-app 内嵌) 与独立二进制 (stdio 批处理) (零 GUI 依赖)
-    ├── yeban-services/             # [v1.1.0 规划；当前 scaffold，未实现] 外部协同服务（RX 联动/热重载/MLS 校准均未实现）
+    ├── yeban-services/             # [v1.1.0 规划；FileWatcher / ReloadPrompt 已实现，未接线] 外部协同服务（热重载提示已实现；RX 联动/MLS 校准未实现）
     ├── yeban-plugin-host/          # [v2.0.0 崩溃隔离宿主] 跨进程独立崩溃隔离商业插件宿主 (clack + POSIX shm)
     │   ├── Cargo.toml
     │   └── src/
@@ -839,8 +843,8 @@ yeban/
 - **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
 
 > **实现状态（2026-11-29）**：§9.2/§9.3 只是 v1.1.0 规划，不是已支持能力声明。
-> `crates/yeban-services` 当前为零实现 scaffold；按 Wang 2026-11-29 裁决，v1.1.0
-> **不实现** RX 外部软件联动、文件热重载、MLS Ping 校准。后续顺序（热重载提示 →
+> `crates/yeban-services` 已实现热重载提示（`FileWatcher` / `ReloadPrompt`，`crates/yeban-services/src/lib.rs`，共 286 行），但尚无 crate 外调用者、未接入 app 与引擎；按 Wang 2026-11-29 裁决，v1.1.0
+> **不实现** RX 外部软件联动、文件热重载自动执行、MLS Ping 校准（只做“变化 ⇒ 提示”，确认与重载由调用方在用户明确同意后另行完成）。后续顺序（热重载提示 →
 > 通用外部编辑器交接 → MLS 校准）与验收条件见该 crate 的模块文档及
 > `docs/ledger/feature-alignment.md`。
 
