@@ -3028,6 +3028,9 @@ export component MainWindow inherits Window {
                     ticks-per-pixel: root.roll-ticks-per-pixel;
                     playhead-px: root.playhead-px;
                     is-looping: root.is-looping;
+                    // T-FIX-2007944：缩放滑块位置读根属性（宿主唯一写点同步）。
+                    zoom-h-fraction: root.zoom-h-fraction;
+                    zoom-v-fraction: root.zoom-v-fraction;
                     // ⭐ D1/D2：把引擎实时电平与播放态喂给轨道行电平柱（混音台早就用同一份数据）。
                     meter-levels: root.track-meter-levels;
                     is-playing: root.is-playing;
@@ -3150,6 +3153,8 @@ export component MainWindow inherits Window {
                     }
                     zoom-h-step(zoom-in) => { root.zoom-h-step(zoom-in); }
                     zoom-v-step(zoom-in) => { root.zoom-v-step(zoom-in); }
+                    zoom-h-slider(fraction) => { root.zoom-h-slider(fraction); }
+                    zoom-v-slider(fraction) => { root.zoom-v-slider(fraction); }
                     arrangement-scroll-to(target) => { root.arrangement-scroll-to(target); }
                     // ⭐ T-FIX-234：片段手势（拖动 / 双击 / 空白新建）与两个草稿属性。
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }

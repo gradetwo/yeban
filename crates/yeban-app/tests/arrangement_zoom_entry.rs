@@ -167,8 +167,15 @@ fn contract_button_source_segments_carry_glyph_size_and_tooltip() {
                 start + "accessible-id:".len() + offset
             });
         let button = &source[start..end];
+        // Fit 按钮走本地化文案 `@tr("适配")`（英文 locale 显示 Fit Arrangement），
+        // 其余四个轴向后 glyph 仍是字面量；两者都算“可读 glyph”在源码里。
+        let expected = if id == "arrangement-zoom-fit-button" {
+            "text: @tr(\"适配\")".to_string()
+        } else {
+            format!("text: \"{glyph}\"")
+        };
         assert!(
-            button.contains(&format!("text: \"{glyph}\"")),
+            button.contains(&expected),
             "`{id}` 必须使用可读轴向后 glyph `{glyph}`"
         );
         let font_px = button
@@ -190,7 +197,7 @@ fn contract_button_source_segments_carry_glyph_size_and_tooltip() {
     // 胶囊与标尺带的静止帧区分：浅色半透明描边 + 轻投影，而不是旧
     // alpha 0.07 的 hairline（那层在标尺带上几乎不可见）。
     let capsule_start = source
-        .find("x: parent.width - 164px")
+        .find("x: parent.width - 256px")
         .expect("缩放胶囊锚点");
     let capsule_end = source[capsule_start..]
         .find("HorizontalLayout")
