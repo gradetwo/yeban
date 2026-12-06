@@ -17700,6 +17700,189 @@ mod tests {
     ///
     /// 注入（实测红）：把 `old_bend` 写成 `Vec::new()` 常量（而不是读文档）⇒ ①/③ 红；
     /// 删掉 [`reject_set_note_pitch_shape_fields`] 调用 ⇒ ② 红（旧值会被静默忽略）。
+    /// `SetDeviceName` 域层类型化构造断言：经 `NoteOp::SetDeviceName` 写入后，
+    /// 设备名已改、设备 id 与下标不变；`old_name` 由 `compile` 从当前文档读，
+    /// 不信调用方声明的旧值。
+    /// （T-FIX-2006413；2006412 的 MCP 层测试未合入 pack67，本测试直接构造 `NoteOp`，
+    /// 不走 JSON 解析。）
+    #[test]
+    fn set_device_name_writes_the_new_name_and_keeps_id_and_index() {
+        let mut project = filled_project();
+        let track_id = device_track(&project);
+        let (device_id, old_name, index_before) = {
+            let track = project.tracks.get(&track_id).expect("带设备链的音轨");
+            let (index, device) = track
+                .devices
+                .iter()
+                .enumerate()
+                .next()
+                .expect("至少一台设备");
+            (device.id, device.name.clone(), index)
+        };
+        let new_name = "Renamed Device".to_owned();
+        let note_op = NoteOp::SetDeviceName {
+            track_id,
+            device_id,
+            old_name: String::new(), // 占位：compile 从文档读真实旧值，不信此值
+            new_name: new_name.clone(),
+        };
+        let (_, clip_id) = lead_clip(&project);
+        let compiled = compile(&project, &track_id, &clip_id, &[note_op]).expect("编译必须成功");
+        assert_eq!(compiled.len(), 1, "一条 NoteOp 必须编译成一条 Op");
+        match &compiled[0] {
+            Op::SetDeviceName {
+                track_id: compiled_track,
+                device_id: compiled_device,
+                old_name: compiled_old,
+                new_name: compiled_new,
+            } => {
+                assert_eq!(*compiled_track, track_id);
+                assert_eq!(*compiled_device, device_id);
+                assert_eq!(
+                    *compiled_old, old_name,
+                    "old_name 必须等于文档现值（不是调用方占位）"
+                );
+                assert_eq!(*compiled_new, new_name);
+            }
+            other => panic!("必须编译成 `Op::SetDeviceName`，实际 {other:?}"),
+        }
+        compiled[0].apply(&mut project).expect("应用必须成功");
+        let track_after = project.tracks.get(&track_id).expect("音轨仍在");
+        let (index_after, device_after) = track_after
+            .devices
+            .iter()
+            .enumerate()
+            .find(|(_, device)| device.id == device_id)
+            .expect("设备仍在（按 id 找）");
+        assert_eq!(device_after.name, new_name, "设备名必须已改");
+        assert_eq!(device_after.id, device_id, "设备 id 不动");
+        assert_eq!(index_after, index_before, "设备下标不动");
+    }
+    /// `SetNotePitchBendPoint` 域层类型化 Op 构造断言（不只读 JSON 回读字段）：
+    /// 直接构造 `NoteOp::SetNotePitchBendPoint`，经 `compile` 得 `Op`，
+    /// 写入后断言插/改/删单点行为；删不存在的点在域层响亮报 `pitchBendPointNotFound`。
+    /// （T-FIX-2006413；模型层已有 `ops.rs` 的插/改/删测试，本测试补域层编译路径。）
+    #[test]
+    fn set_note_pitch_bend_point_writes_and_deletes_one_point() {
+        let mut project = filled_project();
+        let (track_id, clip_id) = lead_clip(&project);
+        let note_id = *project.clip_pool[&clip_id]
+            .content
+            .notes()
+            .expect("MIDI 片段")
+            .keys()
+            .next()
+            .expect("样本音符");
+        // 先把文档推到非空形状 ⇒ "旧值真从文档读"才有牙。
+        {
+            let notes = project
+                .clip_pool
+                .get_mut(&clip_id)
+                .expect("样本片段")
+                .content
+                .notes_mut()
+                .expect("MIDI 片段");
+            let note = notes.get_mut(&note_id).expect("样本音符");
+            note.pitch_bend_curve = vec![(0, 0), (240, 200)];
+        }
+        let curve_of = |project: &YebanProjectV1| {
+            project.clip_pool[&clip_id]
+                .content
+                .notes()
+                .expect("MIDI 片段")[&note_id]
+                .pitch_bend_curve
+                .clone()
+        };
+        // ① 插新点 (480, 300)。
+        let insert = NoteOp::SetNotePitchBendPoint {
+            note_id,
+            tick: 480,
+            cents: Some(300),
+        };
+        let compiled = compile(&project, &track_id, &clip_id, &[insert]).expect("编译必须成功");
+        assert_eq!(compiled.len(), 1);
+        match &compiled[0] {
+            Op::SetNotePitchBendPoint {
+                old_cents,
+                new_cents,
+                tick,
+                ..
+            } => {
+                assert_eq!(*tick, 480);
+                assert_eq!(*old_cents, None, "该 tick 原先没有点");
+                assert_eq!(*new_cents, Some(300));
+            }
+            other => panic!("必须编译成 `Op::SetNotePitchBendPoint`，实际 {other:?}"),
+        }
+        compiled[0].apply(&mut project).expect("插入必须能应用");
+        assert_eq!(
+            curve_of(&project),
+            vec![(0, 0), (240, 200), (480, 300)],
+            "插点后曲线必须含新点，旧点不动"
+        );
+        // ② 改已有点 (240, 200 → 500)。
+        let update = NoteOp::SetNotePitchBendPoint {
+            note_id,
+            tick: 240,
+            cents: Some(500),
+        };
+        let compiled = compile(&project, &track_id, &clip_id, &[update]).expect("编译必须成功");
+        match &compiled[0] {
+            Op::SetNotePitchBendPoint {
+                old_cents,
+                new_cents,
+                ..
+            } => {
+                assert_eq!(*old_cents, Some(200), "old 必须等于文档现值");
+                assert_eq!(*new_cents, Some(500));
+            }
+            other => panic!("必须编译成 `Op::SetNotePitchBendPoint`，实际 {other:?}"),
+        }
+        compiled[0].apply(&mut project).expect("改点必须能应用");
+        assert_eq!(
+            curve_of(&project),
+            vec![(0, 0), (240, 500), (480, 300)],
+            "改点后只有该 tick 的值变"
+        );
+        // ③ 删点 (240)。
+        let delete = NoteOp::SetNotePitchBendPoint {
+            note_id,
+            tick: 240,
+            cents: None,
+        };
+        let compiled = compile(&project, &track_id, &clip_id, &[delete]).expect("编译必须成功");
+        match &compiled[0] {
+            Op::SetNotePitchBendPoint {
+                old_cents,
+                new_cents,
+                ..
+            } => {
+                assert_eq!(*old_cents, Some(500));
+                assert_eq!(*new_cents, None);
+            }
+            other => panic!("必须编译成 `Op::SetNotePitchBendPoint`，实际 {other:?}"),
+        }
+        compiled[0].apply(&mut project).expect("删点必须能应用");
+        assert_eq!(
+            curve_of(&project),
+            vec![(0, 0), (480, 300)],
+            "删点后该 tick 的点消失，其余不动"
+        );
+        // ④ 删不存在的点 ⇒ 域层响亮报 pitchBendPointNotFound。
+        let delete_missing = NoteOp::SetNotePitchBendPoint {
+            note_id,
+            tick: 9999,
+            cents: None,
+        };
+        let error = compile(&project, &track_id, &clip_id, &[delete_missing])
+            .expect_err("删不存在的点必须被拒");
+        assert_eq!(
+            reason_of(&error).as_deref(),
+            Some("pitchBendPointNotFound"),
+            "必须报 pitchBendPointNotFound，实际 {error:?}"
+        );
+    }
+
     #[test]
     fn set_note_pitch_shape_compiles_new_values_only_and_rejects_old_keys() {
         let mut project = filled_project();

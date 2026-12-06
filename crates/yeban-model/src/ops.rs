@@ -11959,6 +11959,126 @@ mod tests {
         }
     }
 
+    /// `SetPluginBinding` 只换设备的 `plugin` 绑定，且"陈旧载荷必被拒"、"非外部设备必被拒"。
+    ///
+    /// 四条读数：① 绑定：`old=None → new=Some`，写后设备 `plugin` 等于新绑定，
+    /// 其余字段（id/name/kind）逐字不动；② 解绑：`old=Some → new=None`，
+    /// 写后 `plugin` 为 `None`；③ 陈旧的 `old_binding` ⇒ `OpStateMismatch`，
+    /// 文档逐字节不动；④ 非外部设备（`InternalInstrument`）带绑定 ⇒
+    /// `PluginBindingKindMismatch`，文档不动。
+    /// （T-FIX-2006413；2006412 的 MCP 层测试未合入 pack67，本测试走模型层直接构造 `Op`，
+    /// 不依赖 MCP 写入口；GUI 接线缺口见 REPORT §4。）
+    #[test]
+    fn set_plugin_binding_binds_unbinds_and_rejects_stale_or_wrong_kind() {
+        let f = fixture();
+        let mut doc = fixture_document();
+        let binding = PluginBinding {
+            path: "stub:test-plugin.vst3".to_owned(),
+            class: Some("TestPlugin".to_owned()),
+            state: vec![1, 2, 3],
+        };
+        // 夹具口径：master 轨的 ext_device 是 ExternalEffect，初始无绑定。
+        let device_before = doc.tracks[&f.master]
+            .devices
+            .iter()
+            .find(|device| device.id == f.ext_device)
+            .expect("夹具的 ext_device 必须在 master 轨");
+        assert_eq!(device_before.plugin, None, "夹具口径：初始无绑定");
+        assert_eq!(
+            device_before.kind,
+            crate::project::DeviceKind::ExternalEffect,
+            "夹具口径"
+        );
+
+        // ① 绑定。
+        let bind = Op::SetPluginBinding {
+            track_id: f.master,
+            device_id: f.ext_device,
+            old_binding: None,
+            new_binding: Some(binding.clone()),
+        };
+        bind.precondition(&doc).expect("绑定前置条件必须成立");
+        bind.apply(&mut doc).expect("绑定必须能应用");
+        let device_after = doc.tracks[&f.master]
+            .devices
+            .iter()
+            .find(|device| device.id == f.ext_device)
+            .expect("设备仍在");
+        assert_eq!(
+            device_after.plugin,
+            Some(binding.clone()),
+            "绑定后 plugin 必须等于新绑定"
+        );
+        assert_eq!(device_after.id, f.ext_device, "id 不动");
+        assert_eq!(device_after.name, "External FX", "name 不动");
+        assert_eq!(
+            device_after.kind,
+            crate::project::DeviceKind::ExternalEffect,
+            "kind 不动"
+        );
+
+        // ② 解绑。
+        let unbind = Op::SetPluginBinding {
+            track_id: f.master,
+            device_id: f.ext_device,
+            old_binding: Some(binding.clone()),
+            new_binding: None,
+        };
+        unbind.precondition(&doc).expect("解绑前置条件必须成立");
+        unbind.apply(&mut doc).expect("解绑必须能应用");
+        let device_unbound = doc.tracks[&f.master]
+            .devices
+            .iter()
+            .find(|device| device.id == f.ext_device)
+            .expect("设备仍在");
+        assert_eq!(device_unbound.plugin, None, "解绑后 plugin 必须为 None");
+
+        // ③ 陈旧的 old_binding ⇒ OpStateMismatch，文档不动。
+        let before_stale = serde_json::to_vec(&doc).expect("序列化");
+        let stale = Op::SetPluginBinding {
+            track_id: f.master,
+            device_id: f.ext_device,
+            old_binding: Some(binding.clone()),
+            new_binding: None,
+        };
+        let error = stale.precondition(&doc).expect_err("陈旧载荷必须被拒");
+        assert!(
+            matches!(error, ModelError::OpStateMismatch { .. }),
+            "必须报 OpStateMismatch，实际 {error:?}"
+        );
+        assert_eq!(
+            serde_json::to_vec(&doc).expect("序列化"),
+            before_stale,
+            "陈旧拒绝后文档必须逐字节不动"
+        );
+
+        // ④ 非外部设备带绑定 ⇒ PluginBindingKindMismatch，文档不动。
+        let before_kind = serde_json::to_vec(&doc).expect("序列化");
+        let wrong_kind = Op::SetPluginBinding {
+            track_id: f.lead,
+            device_id: f.device,
+            old_binding: None,
+            new_binding: Some(binding.clone()),
+        };
+        let error = wrong_kind
+            .precondition(&doc)
+            .expect_err("非外部设备带绑定必须被拒");
+        assert!(
+            matches!(
+                error,
+                ModelError::PluginBindingKindMismatch {
+                    kind: crate::project::DeviceKind::InternalInstrument
+                }
+            ),
+            "必须报 PluginBindingKindMismatch(InternalInstrument)，实际 {error:?}"
+        );
+        assert_eq!(
+            serde_json::to_vec(&doc).expect("序列化"),
+            before_kind,
+            "kind 拒绝后文档必须逐字节不动"
+        );
+    }
+
     /// `SetClipAsset` 只换音频片段的资产引用，且"陈旧载荷必被拒"。
     ///
     /// 六条读数：① 改动**只**落在 `asset` 上（与"同工程只换这一个字段"的克隆
