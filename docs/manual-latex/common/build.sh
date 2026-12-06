@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build one manual volume in any shipped language directory:
 #   ./build.sh <volume> <language-dir>
-# language-dir is one of zh, en, de, es, pt-BR, ja, ko, ru.
+# language-dir is one of zh, en, fr, de, es, pt-BR, ja, ko, ru.
 # Requires XeLaTeX (TeX Live with ctex for zh, polyglossia for the other languages).
 # Run from docs/manual-latex/.
 set -eu

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Build the Yeban manuals for all five volumes and all eight source languages.
-# By default it builds zh, en, de, es, pt-BR, ja, ko, ru. Languages without
+# Build the Yeban manuals for all five volumes and all nine source languages.
+# By default it builds zh, en, fr, de, es, pt-BR, ja, ko, ru. Languages without
 # main.tex are reported as BLOCKED (source set incomplete) rather than hard
 # failures. Set YEBAN_MANUAL_LANGS to override, e.g.:
 #   YEBAN_MANUAL_LANGS="es pt-BR ru" ./common/build-all.sh
@@ -12,7 +12,7 @@ MANUAL_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 cd "$MANUAL_ROOT"
 
 VOLUMES="user-guide instruments music-theory arrangement mixing"
-LANGS="${YEBAN_MANUAL_LANGS:-zh en de es pt-BR ja ko ru}"
+LANGS="${YEBAN_MANUAL_LANGS:-zh en fr de es pt-BR ja ko ru}"
 
 PASSED=0
 FAILED=0
