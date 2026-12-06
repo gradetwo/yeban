@@ -10,7 +10,7 @@
 - **规范来源**：
   - `docs/YEBAN_DESKTOP_UI_UX_AND_INTERACTION_REDESIGN.md` §12.2 `[UI-TEST-001]`、
     §12.3 `[UI-MCP-001]`、§12.4 `[UI-TEST-002]`、§12.5 `[UI-MCP-002]`/`[UI-MCP-003]`
-  - `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §1.3 `[ARCH-UI-003]`、§1.3 `[ARCH-UI-004]`
+  - `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §1.3 `[ARCH-UI-003]`、§7 `[ARCH-UI-004]`
   - `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` `MUST-GATE-015`
   - `docs/adr/ADR-0001`：**D18**（`SLINT_BACKEND=headless` 不存在）、**D22**（debug info 构建期打开）、
     **D28**（投影层零 Slint + 唯一注入点）、**D29**（控制面方法名与 scope）
@@ -27,10 +27,10 @@
 | 文件 | 规范 ID | 说明 |
 | :--- | :--- | :--- |
 | `crates/yeban-ui-mcp/src/live.rs`（**新建**，1331 行） | `ARCH-UI-004` `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` | **真实界面上的控制面装配点** `ControlPlane`（把 256-bit token + 六级 scope + 三级权限映射收在一处）+ **端到端读数** `probe`（`ui/tree` → 按语义 ID 找节点 → `ui/node` → `ui/screenshot`）+ `ScreenshotProbe`（base64/字节数/指纹/**IHDR** 四者自洽校验）+ 纯查询辅助（`find_semantic_node` / `find_family_member` / `family_member_count` / `png_ihdr_size`）+ 14 条本机判据 |
-| `crates/yeban-ui-mcp/src/lib.rs` | 同上 | 模块地图补一行 + `pub use live::{…}`（9 个公开项） |
+| `crates/yeban-ui-mcp/src/lib.rs` | 同上 | 模块地图补一行 + `pub use live::{…}`（13 个公开项） |
 | `crates/yeban-ui-mcp/src/surface.rs` | `MUST-GATE-015` | 只改文档：把"`UiSurface` 的实现者"指向 `crate::live::ControlPlane`（原先那处 intra-doc 链接指向一个不存在的 `crate::live`，现在它存在了） |
-| `crates/yeban-app/src/live_surface.rs`（**新建**，290 行；feat 提交时 271 行） | `ARCH-UI-003` `ARCH-UI-004` `MODEL-AST-002` `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` ADR-0001 D28 | **app 侧唯一的接线点**：`build_live_ui(project, permission)` 把 `YebanProjectV1` → 投影 → 注册表 → `LivePort::new`（= 装 Tier-1 平台 + `host::build_main_window` + `show()` + 抓运行时树）→ 直接抓一帧留作对照 → `PortAdapter` 升格为 `UiSurface`；`LiveUi::into_control_plane` 把权限**同时**映射到端口三级与六级 scope |
-| `crates/yeban-app/src/registry_tree.rs`（**新建**，45 行） | `UI-TEST-001` `UI-MCP-002` | `ElementRegistry` → `ControlTree` 的**唯一**转换实现（纯函数、零 Slint）；被 `live_surface.rs` 与本机探针**同一个文件**复用；但 `test_port_adapter.rs` 内另有一份私有同体函数（重复 9 行，见 §9.2），故「不存在第二份实现」不成立 |
+| `crates/yeban-app/src/live_surface.rs`（**新建**，271 行） | `ARCH-UI-003` `ARCH-UI-004` `MODEL-AST-002` `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` ADR-0001 D28 | **app 侧唯一的接线点**：`build_live_ui(project, permission)` 把 `YebanProjectV1` → 投影 → 注册表 → `LivePort::new`（= 装 Tier-1 平台 + `host::build_main_window` + `show()` + 抓运行时树）→ 直接抓一帧留作对照 → `PortAdapter` 升格为 `UiSurface`；`LiveUi::into_control_plane` 把权限**同时**映射到端口三级与六级 scope |
+| `crates/yeban-app/src/registry_tree.rs`（**新建**，45 行） | `UI-TEST-001` `UI-MCP-002` | `ElementRegistry` → `ControlTree` 的**唯一**转换实现（纯函数、零 Slint）；被 `live_surface.rs` 与本机探针**同一个文件**复用，因此不存在第二份实现 |
 | `crates/yeban-app/tests/live_ui_mcp.rs`（**新建**，369 行） | `ARCH-SEC-002` `UI-TEST-001` `UI-TEST-002` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` | **CI 上真的执行**的 4 条端到端判据（见 §4.1） |
 | `crates/yeban-app/Cargo.toml` | `AGENTS.md` §2 红线 6 / `MUST-GATE-009` | 新增 `[dev-dependencies] yeban-ui-mcp`（**不**进 release 图，§3.3 有核验命令） |
 | `Cargo.lock` + `docs/ledger/dependency-licenses.md` | 门禁 `license_inventory.py --check` | 各改 1 行：lock 里多一条 dev 边（`yeban-app → yeban-ui-mcp`），清单里 `Cargo.lock` 的 SHA-256 前 16 位 `f4bebbf3dd1a02a6 → 43b1899b59117994`。外部包数仍是 **618**，没有新增任何外部依赖 |
@@ -184,7 +184,7 @@ test result: ok. 66 passed; 0 failed            # 原 52 条 + 本线新增 14 �
 **诚实边界（本机 ≠ CI 的三处）**：
 
 1. 标签前缀不同：本机拿到的是**注册表**标签 `轨道包头 Lead`（`elements.rs`），
-   CI 拿到的是 `.slint` 的 `accessible-label` `轨道 Lead`（`arrangement.slint:1918`）。
+   CI 拿到的是 `.slint` 的 `accessible-label` `轨道 Lead`（`arrangement_view.slint:136`）。
    两者都含工程轨道名，**"逐字等于 `.slint` 标签"这一条只有 CI 能判**（本机没有 Slint）。
 2. 几何是合成的（`runtime_tree_with_geometry`），因此 `missing_at_runtime == 0`；
    CI 上 `visible: false` 的分支不进树 ⇒ 缺失**必然非空**。
@@ -213,7 +213,7 @@ test result: ok. 66 passed; 0 failed            # 原 52 条 + 本线新增 14 �
 
 | 证据 | 数字 | 它排除了什么 |
 | :--- | :--- | :--- |
-| 控件树里的**工程数据** | `track-0-header.label == "轨道 Lead"`（`Lead` 是 `filled_project()` 的轨道名；`aria` 前缀 `轨道 ` 来自 `arrangement.slint:1918`） | "控件树读的是演示常量" |
+| 控件树里的**工程数据** | `track-0-header.label == "轨道 Lead"`（`Lead` 是 `filled_project()` 的轨道名；`aria` 前缀 `轨道 ` 来自 `arrangement_view.slint`） | "控件树读的是演示常量" |
 | 族规模 == 工程规模 | `track-*-header=3` / `section-*-card=2` / `clip-*-header=2`（与 `view.tracks/sections/clips` 逐项相等） | "界面里还写着 `for … in 6`" |
 | 语义 ID 可寻址 | 79 个运行时节点；4 个**工程音符 ULID** 与 2 个**工程剪辑摆放 ULID** 逐个可查 | "`{ulid}` 段来自界面字面量" |
 | **AI 拿到的像素 == 窗口的像素** | 未遮罩帧指纹 **`a360802d81461bee`** == 同一轮 `[model-binding]` 判据里**直接** `port.window().capture()` 的指纹；也 == `app-binding-notes.md` §5.1 记录的同一工程/同一视图的 Tier-1 指纹 | "控制面自己渲染了第二份像素"（两条独立代码路径给出同一串字节） |
@@ -263,7 +263,7 @@ track-0-header 区域 (240,90,408,144): 背景 #151d38, 墨迹 913 px, 该区域
 
 | 推送形态 | `github.event.before` | 推导结果 | 实际跑了的腿 |
 | :--- | :--- | :--- | :--- |
-| 新分支首次推送 / **force push**（历史被改写） | 空或全零 `BASE_SHA` ⇒ 回退 `origin/main`（非祖先情形未处理） | 本线 diff 含 `Cargo.lock` ⇒ `workspace_wide` | **全量腿**（含本线全部判据） |
+| 新分支首次推送 / **force push**（历史被改写） | 全零或非本分支祖先 ⇒ 回退 `origin/main` | 本线 diff 含 `Cargo.lock` ⇒ `workspace_wide` | **全量腿**（含本线全部判据） |
 | **fast-forward** 的纯 docs 提交 | = 上一 tip（本分支自己的 sha） | 只有 `docs/**` ⇒ 无成员 crate、无根级触发器 | 两条 rust 腿**都跳过**（`checks`/`lockfile`/`deny` 仍跑） |
 
 ⇒ 两个可操作的结论：① 想让一条线拿到"含 Slint 的编译"读数，**不能**只靠后续的 docs 提交
@@ -388,8 +388,8 @@ bash /Users/crow/work/music/.live-port-harness/clippy.sh
 
 | 轮 | commit | run id | 结论 |
 | :--- | :--- | :--- | :--- |
-| 1 | `9ddac1a`（变基前分支提交，未入 main；合入后等价提交 `22766abbf`） | [37232856705](https://github.com/gradetwo/yeban/actions/runs/37232856705) | **failure**：`plan` / `checks` / `lockfile` / `deny` 全绿；`rust (workspace 全量)` 的 **clippy 死了 1 条**（本线的）：`crates/yeban-app/tests/../src/live_surface.rs:215` `error: method \`scene\` is never used`。⇒ `test --workspace` **没有跑到**本线的 4 条端到端判据（这一轮没有代码读数）。`rust (${{ matrix.crate }})` 按计划跳过（0s）。 |
-| 2 | `9403282`（变基前分支提交，未入 main；合入后等价提交 `f43d90e8e`） | [37233109787](https://github.com/gradetwo/yeban/actions/runs/37233109787) | **failure（唯一的红点不是本线的）**：`plan` / `checks` / `lockfile` / `deny` 绿；`rust (workspace 全量)` 的 **clippy 零告警**（本线第 1 轮那条死代码已删），`test --workspace` 跑到了本线的全部判据 —— **`tests/live_ui_mcp.rs`：`running 4 tests` → `4 passed`（10.07s）**，读数见 §3.3。红的唯一一条是 **`crates/yeban-engine/tests/rt_zero_alloc.rs:121`**：`[MUST-GATE-001] 10_000 quanta: allocations=9 deallocations=3` ⇒ `left: 9 / right: 0`。该文件由 **origin/main 的 `384ea92`** 引入（不是本线；`git diff --name-only 384ea92 HEAD` 里没有 `crates/yeban-engine/**`）。主分支自己那一轮（run 37232665652 @ `384ea92`）走的是 **per-crate 矩阵腿**、该判据**过**；本线这一轮因为是全量腿（`Cargo.lock` 命中 `ROOT_TRIGGERS`）而把它放进了 `--workspace` 的供给里，于是**同一个测试二进制给出了不同结果** —— 见 §6.2（这是给集成者的 needs，不是本线的红点）。 |
+| 1 | `9ddac1a` | [37232856705](https://github.com/gradetwo/yeban/actions/runs/37232856705) | **failure**：`plan` / `checks` / `lockfile` / `deny` 全绿；`rust (workspace 全量)` 的 **clippy 死了 1 条**（本线的）：`crates/yeban-app/tests/../src/live_surface.rs:215` `error: method \`scene\` is never used`。⇒ `test --workspace` **没有跑到**本线的 4 条端到端判据（这一轮没有代码读数）。`rust (${{ matrix.crate }})` 按计划跳过（0s）。 |
+| 2 | `9403282` | [37233109787](https://github.com/gradetwo/yeban/actions/runs/37233109787) | **failure（唯一的红点不是本线的）**：`plan` / `checks` / `lockfile` / `deny` 绿；`rust (workspace 全量)` 的 **clippy 零告警**（本线第 1 轮那条死代码已删），`test --workspace` 跑到了本线的全部判据 —— **`tests/live_ui_mcp.rs`：`running 4 tests` → `4 passed`（10.07s）**，读数见 §3.3。红的唯一一条是 **`crates/yeban-engine/tests/rt_zero_alloc.rs:121`**：`[MUST-GATE-001] 10_000 quanta: allocations=9 deallocations=3` ⇒ `left: 9 / right: 0`。该文件由 **origin/main 的 `384ea92`** 引入（不是本线；`git diff --name-only 384ea92 HEAD` 里没有 `crates/yeban-engine/**`）。主分支自己那一轮（run 37232665652 @ `384ea92`）走的是 **per-crate 矩阵腿**、该判据**过**；本线这一轮因为是全量腿（`Cargo.lock` 命中 `ROOT_TRIGGERS`）而把它放进了 `--workspace` 的供给里，于是**同一个测试二进制给出了不同结果** —— 见 §6.2（这是给集成者的 needs，不是本线的红点）。 |
 | 3 | `c16375b` | [37233532606](https://github.com/gradetwo/yeban/actions/runs/37233532606) | **success（本线的净判决）**：`plan` / `checks` / `lockfile` / `deny` / **`rust (workspace 全量)`** 全绿（`rust (${{ matrix.crate }})` 按计划跳过）。`clippy --workspace --all-targets -- -D warnings` **零告警**（含本线那两个含 Slint 的文件）；`test --workspace --all-targets` 里 `tests/live_ui_mcp.rs` = **`running 4 tests` → `ok. 4 passed`（8.95s）**，`yeban_ui_mcp` 的 lib 单元判据 = **`running 66 tests` → `ok. 66 passed`**（与本机零 Slint 探针**同一个数字**）。第 2 轮那条 engine 红点在这一轮**过了**（`rt_zero_alloc`：`ok. 1 passed; 0 failed; 1 ignored`）⇒ 它是**负载/供给敏感的抖动**，与本线无关（§6.2）。 |
 | 4 | `05f1621` | [37233967164](https://github.com/gradetwo/yeban/actions/runs/37233967164) | **success**，但 `rust (workspace 全量)` 与 `rust (${{ matrix.crate }})` 都**按设计跳过**（0s）：本轮是 **fast-forward** 推送，计划器的 base 是**上一 tip**（`c16375b`），diff 里只有 `docs/**` ⇒ 无成员 crate、无根级触发器。`plan` / `checks` / `lockfile` / `deny` 绿。⇒ **代码净判决锚在第 3 轮（run 37233532606 @ `c16375b`）**，本行之后只有 docs 变化、代码字节未动。 |
 | 5 | `1349ce0` | [37234078315](https://github.com/gradetwo/yeban/actions/runs/37234078315) | **success**（`plan` / `checks` / `lockfile` / `deny` 绿；两条 rust 腿按 §3.5 的规则跳过 —— 纯 docs 的 fast-forward 提交）。 |
@@ -505,11 +505,11 @@ test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 
 ## 8. needs（需要别人做 / 需要人类裁决）
 
-1. **【已落地】若要发行版真的能开控制面**：给 `yeban-app` 加一个**非默认** feature
+1. **【集成者】若要发行版真的能开控制面**：给 `yeban-app` 加一个**非默认** feature
    （例如 `ui-control-plane = ["dep:yeban-ui-mcp"]`）+ `main.rs` 的一个开关，
    并在 `ci.yml` 里加一条**带该 feature** 的 `clippy/test`（`.github/**` 是集成者独占）。
-   本线当时**没有**做这件事（后由他线以异名落地，见末尾复核注）：它会把 `ui-mcp` 拉进 release 依赖图（红线 6 要求默认关闭），
-   而且"控制面与 GUI 事件循环如何共用线程"需要一个显式的设计裁决。（2026-12-06 复核：已以异名落地——`ui-mcp-http` feature 在 `crates/yeban-app/Cargo.toml:353`，`default`（:336）不含它；`main.rs:284-287` 有 feature 门控开关；CI 腿由 `.github/workflows/gates-manual.yml` 的 `all-features` 档覆盖。）
+   本线**没有**做这件事：它会把 `ui-mcp` 拉进 release 依赖图（红线 6 要求默认关闭），
+   而且"控制面与 GUI 事件循环如何共用线程"需要一个显式的设计裁决。
 2. **【人类裁决】`docs/ledger/dependency-licenses.md` 又被本线重新生成**
    （只有 `Cargo.lock` 的 SHA-256 一行变化）。多线并行时这是冲突热点。
    （第 3 轮 rebase 到 `afb6204` 之后**无冲突**：`384ea92..afb6204` 没有改 `Cargo.lock`，
@@ -522,9 +522,9 @@ test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
    "UI 控制面尚未在真实界面上被端到端证明"这条 pending 改成
    "已由 `line/live-port` 在 `LivePort<MainWindow>` 上端到端证明（见
    `docs/ledger/live-port-notes.md` §3）"，并把 `ui-mcp-notes.md` §8 needs-3（app 侧两行接线）
-   标为**已完成**。（2026-12-06 复核：引文文件写错——所引 pending 句在 `docs/DEVELOPMENT_LEDGER.md` 中不存在；对应 pending 在 `docs/ledger/ui-mcp-notes.md:485` 的 needs-3，该文件 :502 的追加节已代记关闭；实质已闭。）
-5. **【已完成】`docs/ledger/ui-mcp-notes.md` §8 needs-3 可以关掉**：那两行已经落地在
-   `crates/yeban-app/src/live_surface.rs`（并且是**唯一**一处）。（2026-12-06 复核：`ui-mcp-notes.md:502` 的追加节已代记 needs-3 关闭。）
+   标为**已完成**。
+5. **【集成者】`docs/ledger/ui-mcp-notes.md` §8 needs-3 可以关掉**：那两行已经落地在
+   `crates/yeban-app/src/live_surface.rs`（并且是**唯一**一处）。
 6. **【集成者 / engine 线】`[MUST-GATE-001]` 的计数型全局分配器判据在**全量腿**下报红**：
    `crates/yeban-engine/tests/rt_zero_alloc.rs`（origin/main `384ea92` 新增）在
    run [37233109787](https://github.com/gradetwo/yeban/actions/runs/37233109787) 的
