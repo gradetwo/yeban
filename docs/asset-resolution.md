@@ -34,10 +34,13 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
    `Region::sample`。因此 `sample=arco\c4.wav` 里的 `\` 按 `/` 处理
    （`normalize_sample_path`，MCP 与 app 各一份、同一实现）。两个连续 `\` 变成两个 `/`，
    本函数**不折叠** `//`（操作系统会折叠，行为等价）。
-3. **绝对路径原样使用**：POSIX `/x/y` 原样；Windows 盘符形式 `C:/…`（归一后）
-   也判为绝对、原样交出（`is_windows_drive_absolute`：盘符字母 ＋ `:` ＋ `/`；`C:foo`
-   这类盘符相对路径不在此列）；UNC `\\server\share\x` 归一后以 `/` 开头，同样原样。
-   绝对路径**不拼** SFZ 目录。
+3. **绝对路径受沙箱约束，不原样直用**：绝对路径先过共享沙箱函数
+   `crates/yeban-sfz/src/instrument.rs::resolve_sample_under_roots`（:2060）——POSIX
+   `/x/y` 只有落在库根内才被接受，落在库根外时不存在的报 `SampleAbsolutePath`、存在
+   的报 `SampleEscape`（:2110-2123）；Windows 盘符形式 `C:/…` 一律报
+   `SampleAbsolutePath`、盘符相对形式 `C:foo` 一律报 `SampleEscape`（:2080-2089）；
+   UNC `\\server\share\x` 归一后以 `/` 开头，按 POSIX 绝对路径先判库根。绝对路径
+   **不拼** SFZ 目录。
 4. **相对路径相对 SFZ 文件所在目录**（SFZ 惯例）：`sfz_path.parent().join(sample)`；
    SFZ 路径没有父目录时退回原样相对路径。拼出的候选还要过库根约束：库根由
    `library_root_for_sfz`（`crates/yeban-sfz/src/instrument.rs:1874-1895`）提升到最近
@@ -48,10 +51,12 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
    （`crates/yeban-sfz/src/instrument.rs::sample_path`）——把 `<control> default_path=`
    前缀拼到 `sample` 前面（前缀末尾没有 `/` 时补一个）；`sample` 以 `/` 开头时不拼；
    `default_path` 为空串视为未设。拼好的串再走规则 2–4。
-6. **内建静音不走路径解析**：`sample=*silence`（含大小写变体）是内建静音伪样本，
-   判定用 `sample=` 的**原值**（`Region::is_builtin_silence`，⛔ 不用拼过
-   `default_path` 的串）。它不读盘、不进 `sampleFailures`、渲染时写零
-   （`crates/yeban-mcp/src/domain/sfz.rs` 的 `BUILTIN_SILENCE_SOURCE`）。
+6. **内建静音不走路径解析**：`sample=*silence` 是内建静音伪样本，**只认小写、大小写
+   敏感**（`is_builtin_silence_sample` 是逐字相等比较，`instrument.rs:1860-1861`；
+   `*Silence` / `*SILENCE` 仍按普通样本路径处理）。判定用 `sample=` 的**原值**
+   （`Region::is_builtin_silence`，⛔ 不用拼过 `default_path` 的串）。它不读盘、不进
+   `sampleFailures`、渲染时写零（`crates/yeban-mcp/src/domain/sfz.rs` 的
+   `BUILTIN_SILENCE_SOURCE`）。
 
 ## 2. `#include` 的沙箱纪律
 
@@ -70,7 +75,9 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
    入口目录），`..` 仍在词法层拒绝，符号链接规范化后仍须落在沙箱根内。
 8. **词法检查**（`check_relative`，在读任何文件之前）：路径为空 ⇒
    `IncludeEmptyPath`；含 NUL ⇒ `IncludeInvalidPath`；Windows 盘符绝对路径与
-   `/` 开头的绝对路径 ⇒ `IncludeAbsolutePath`；先把 `\` 归一成 `/`，任一路径组件
+   `/` 开头的绝对路径 ⇒ `IncludeAbsolutePath`（盘符相对形式如 `C:foo` 同样判
+   `IncludeAbsolutePath`：检查只看第二字节是否为 `:`，盘符后有无 `/` 不影响判定，
+   `parser.rs:2660`）；先把 `\` 归一成 `/`，任一路径组件
    是 `..` ⇒ `IncludeEscape`；扩展名只认 `.sfz` / `.sfzh` / `.txt`（大小写不敏感），
    其余 ⇒ `IncludeUnsupportedExtension`。除空路径（`IncludeEmptyPath`，只有行号，
    `crates/yeban-sfz/src/error.rs:70-73`）外，全部错误都带行号与路径，响亮失败。
@@ -108,7 +115,7 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
     `yeban-decode` 的支持清单是明确的：WAV、FLAC、OGG / Vorbis、ADPCM
     （`crates/yeban-decode/src/lib.rs` 模块文档）；上游的 Matroska、MP3、AAC、
     ALAC、AIFF、CAF、ISO-MP4 **一律不启用**，这类文件会解码失败并进 `sampleFailures`。
-14. **单文件上限 64 MiB**（`MAX_SAMPLE_FILE_BYTES`）：读之前先看 `metadata.len()`，
+14. **单文件上限 256 MiB**（`MAX_SAMPLE_FILE_BYTES`）：读之前先看 `metadata.len()`，
     超限直接拒绝读取并把原因写进失败记账，⛔ **绝不截断**（截断会让听到的与
     文件里的不是同一段音频）。路径是目录、文件不存在同样是逐条失败，不是装载失败。
 15. **装载／渲染预算**（`SampleLimits`，逐轨记账、解码结果跨轨共享于
@@ -166,5 +173,9 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
     `crates/yeban-mcp/src/domain/render.rs:7076-7083` 如实登记。
 20. **绑定串的存入改写**：经 `yeban_edit_notes` 的 `setTrackSampler` 绑定时，
     落在采样库根之下的绝对路径会被改写成 `assets/samples/` ＋ 库根下相对部分
-    存入工程（换机器仍可经规则 19 的第②档解析回原文件）；其余形式原样留痕，
-    绑定时 ⛔ 不查存在性、不查扩展名——读不到在渲染时按规则 18／19 响亮失败。
+    存入工程（换机器仍可经规则 19 的第②档解析回原文件）；其余形式原样留痕。
+    绑定当刻对**真的换了绑定**的轨跑**非阻塞预检**（`sampler_binding_warnings_for_changed_tracks`，
+    `mod.rs:11333`）：`sfz::probe_samples`（`sfz.rs:2328`）只读 SFZ 文本与样本文件头、不解码
+    PCM，读不到的进 `samplerWarnings[]`（`sfz_missing` / `sample_missing` /
+    `sample_unsupported` / `sample_unreadable`），⛔ 不阻断绑定；解绑不查。读不到的样本
+    在渲染时仍按规则 18／19 响亮失败。
