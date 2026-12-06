@@ -14,10 +14,10 @@
 //!
 //! | 层 | 开关 | 默认 |
 //! | :--- | :--- | :--- |
-//! | 编译期 | `--features in-process-mcp`（它不在 `default` 里，见 `Cargo.toml`） | **关** |
+//! | 编译期 | `--features in-process-mcp`（**默认开**，见 `Cargo.toml` 的 `default`） | **开** |
 //! | 运行期 | `--enable-mcp-http`（[`CLI_SWITCH`]）/ `YEBAN_MCP_HTTP=1`（[`ENV_SWITCH`]） | **关** |
 //!
-//! 两道是**刻意冗余**的：编译进来了不等于要在生产里开，运行期打开了也不等于这个二进制里
+//! 两道是**刻意冗余**的：编译进默认构建不等于运行时监听，运行期打开了也不等于这个二进制里
 //! 真的有那段代码。运行期的判定走 [`plan`]，它**复用** `yeban-mcp` 的
 //! `transport::plan_http_startup` —— 不在这里写第二套判定。
 //!
