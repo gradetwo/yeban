@@ -19,7 +19,7 @@
 | `yeban_import_audio` | `MCP-TOOL-EXT-IMPORT-AUDIO` | 资产池哈希 / 磁盘音频 → `clip_pool` 条目 | `project-state` | `yeban-decode` + `Op::AddClip`（可逆） |
 | `yeban_export_diagnostics` | `MCP-TOOL-EXT-DIAGNOSTICS` | 调试信息 + 相关文件 → zip 诊断包（人工触发，供复现排查） | `read-only`（只写一个独立文件，不改工程状态） | `crates/yeban-diagnostics/src/lib.rs` 的采集器（**与 UI 共用同一实现**，D56 判据 4）。**2026-10-07 更正（带日期的记录只标注不改写）**：本格原文写 `yeban-engine` 的 `diagnostics`，该路径**不存在** —— 采集器已在 `e78b8f4` 移入轻量 crate `yeban-diagnostics` |
 
-注册表 `TOOLS` 从 12 → **15**（`TOOL_COUNT = DOCUMENTED_TOOL_COUNT(10) + EXTENSION_TOOL_COUNT(5)`）。
+注册表 `TOOLS` 现共 **54**（`TOOL_COUNT = DOCUMENTED_TOOL_COUNT(10) + EXTENSION_TOOL_COUNT(44)`；活尖端 `435244ee7` 现读：`crates/yeban-mcp/src/tools.rs:128/131/169` 三常量与 `schemas/mcp-tools.schema.json` 的 `ToolCall.properties.name` enum 长度 54 一致；⛔ 数字只信现读，不靠手抄——见 `AGENTS.md` §4.2 教训）。本线交付时（基线 `c53b7f3`）为 12 → 15，之后随扩展工具增长至 54。
 新增的扩展段清单是**常量**（`tools::EXTENSION_NAMES`），判据、契约对账与样本导出全部从它派生。
 
 ### 1.1 `yeban_edit_automation` 的实参
