@@ -25,8 +25,12 @@
 //!
 //! ## 明确不覆盖（都进报告计数）
 //!
-//! - `velocity` ≠ [`DEFAULT_VELOCITY`](crate::musicxml::DEFAULT_VELOCITY)：MusicXML 无力度字段，
-//!   导入侧恒为默认力度 ⇒ 记 `velocity-not-exported`。
+//! - `velocity` ≠ [`DEFAULT_VELOCITY`](crate::musicxml::DEFAULT_VELOCITY)：写成力度方向
+//!   `<direction><direction-type><dynamics><记号/></dynamics></direction-type><sound dynamics="百分比"/>`
+//!   （T-FIX-2012513；记号取最近标准记号，百分比取 6 位小数、导入侧按 f64 解析 ⇒ 往返精确；
+//!   力度变化时才写，同一力度连续音符不重复写；`last_velocity` 跨部件传递，
+//!   因导入侧力度状态是全局的；力度 0 仍会写出，百分比钳到 1 ⇒ 回读为 1，见
+//!   [`velocity_to_dynamic_mark`]）。
 //! - 零时值音符（`duration_ticks == 0`）：导入侧本来就不产生 ⇒ 记 `zero-duration-note` 并跳过。
 //! - `key` > 127：MIDI 音高不可表达 ⇒ 记 `pitch-out-of-range` 并跳过。
 //! - 部件内**重叠**（起点早于光标且不是"同一 tick 的和弦"）：单光标无法表达 ⇒ 记
@@ -227,6 +231,36 @@ struct Event {
 /// BPM → 每四分音符微秒（与导入侧 `mpqn = round(60_000_000 / bpm)` 同一条口径）。
 fn bpm_to_mpqn(bpm: f64) -> u32 {
     (60_000_000.0 / bpm).round().clamp(1.0, 16_777_215.0) as u32
+}
+
+/// 力度 ⇒ 最近的标准 `<dynamics>` 记号（与导入侧
+/// [`crate::musicxml`] 的 `dynamic_mark_velocity` 表同一口径：
+/// `mf` = [`DEFAULT_VELOCITY`] = 80；平局取较低力度一侧的记号）。
+/// 记号本身只是给人看的：精确值由 `<sound dynamics>` 的百分比承载。
+#[must_use]
+fn velocity_to_dynamic_mark(velocity: u8) -> &'static str {
+    const MARKS: [(u8, &str); 10] = [
+        (24, "pppp"),
+        (32, "ppp"),
+        (40, "pp"),
+        (52, "p"),
+        (64, "mp"),
+        (80, "mf"),
+        (96, "f"),
+        (112, "ff"),
+        (120, "fff"),
+        (127, "ffff"),
+    ];
+    let mut best = MARKS[5];
+    let mut best_diff = u8::MAX;
+    for (value, mark) in MARKS {
+        let diff = velocity.abs_diff(value);
+        if diff < best_diff {
+            best = (value, mark);
+            best_diff = diff;
+        }
+    }
+    best.1
 }
 
 /// 工程里**不能**进 MusicXML 的项 ⇒ 次数（与写出器报告合并后返回）。
@@ -504,6 +538,9 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
         "<attributes><divisions>{}</divisions><time><beats>{}</beats><beat-type>{}</beat-type></time></attributes>",
         score.divisions, ts.numerator, ts.denominator
     );
+    // T-FIX-2012513：力度状态跨部件传递（导入侧 `current_velocity` 是解析器全局，
+    // 部件切换不重置；上一部件尾力度 ≠ 下一部件首音符力度时必须补一条方向）。
+    let mut last_velocity = DEFAULT_VELOCITY;
     for (index, id) in part_ids.iter().enumerate() {
         let notes: &[MusicXmlNote] = score
             .parts
@@ -514,9 +551,11 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
             initial_attributes.clone(),
             &mut report,
             if index == 0 { &events } else { &[] },
+            last_velocity,
         );
         let _ = writeln!(xml, "<part id=\"{}\">", escape(id));
         writer.write_part(&mut xml, notes);
+        last_velocity = writer.last_velocity;
         xml.push_str("</part>\n");
         report.parts += 1;
     }
@@ -534,6 +573,9 @@ struct PartWriter<'r, 'e> {
     last_note_start: Option<u64>,
     events: &'e [Event],
     event_index: usize,
+    /// T-FIX-2012513：上次写出的力度（初值 [`DEFAULT_VELOCITY`]）；力度变化时才写
+    /// 新的力度方向。跨部件由调用方传递（导入侧力度状态是全局的）。
+    last_velocity: u8,
     report: &'r mut MusicXmlExportReport,
 }
 
@@ -543,6 +585,7 @@ impl<'r, 'e> PartWriter<'r, 'e> {
         initial_attributes: String,
         report: &'r mut MusicXmlExportReport,
         events: &'e [Event],
+        last_velocity: u8,
     ) -> Self {
         Self {
             measure_ticks,
@@ -553,8 +596,25 @@ impl<'r, 'e> PartWriter<'r, 'e> {
             last_note_start: None,
             events,
             event_index: 0,
+            last_velocity,
             report,
         }
+    }
+
+    /// T-FIX-2012513：在当前光标处写一条力度方向，并把 `last_velocity` 记为新值。
+    ///
+    /// 百分比 = `velocity / 127 × 100`，6 位小数：导入侧按 f64 解析，
+    /// 往返误差 < 1e-6 个力度单位，1..=127 全量精确（整数百分比会量化，
+    /// 如 120 ⇒ 94% ⇒ 119，⛔ 不用）。力度 0 没有可写百分比，钳到 1 ⇒ 回读为 1。
+    fn emit_dynamics_direction(&mut self, xml: &mut String, velocity: u8) {
+        let mark = velocity_to_dynamic_mark(velocity);
+        let percent = (f64::from(velocity) / 127.0 * 100.0).clamp(1.0, 100.0);
+        self.ensure_measure(xml);
+        let _ = writeln!(
+            xml,
+            "<direction><direction-type><dynamics><{mark}/></dynamics></direction-type><sound dynamics=\"{percent:.6}\"/></direction>"
+        );
+        self.last_velocity = velocity;
     }
 
     fn write_part(&mut self, xml: &mut String, notes: &[MusicXmlNote]) {
@@ -569,9 +629,7 @@ impl<'r, 'e> PartWriter<'r, 'e> {
                     self.report.count_unsupported("pitch-out-of-range");
                     return false;
                 }
-                if note.velocity != DEFAULT_VELOCITY {
-                    self.report.count_unsupported("velocity-not-exported");
-                }
+                // T-FIX-2012513：velocity 经力度方向写出（见 `emit_note`），不再计数。
                 true
             })
             .copied()
@@ -697,6 +755,10 @@ impl<'r, 'e> PartWriter<'r, 'e> {
         // 同一 tick 的和弦：紧跟上一个音符，不推进光标。
         if self.last_note_start == Some(note.start_tick) && note.start_tick <= self.cursor {
             self.ensure_measure(xml);
+            // T-FIX-2012513：和弦内换力度同样要在该音符前写方向（导入侧按顺序读）。
+            if note.velocity != self.last_velocity {
+                self.emit_dynamics_direction(xml, note.velocity);
+            }
             Self::write_note(
                 xml,
                 note,
@@ -724,6 +786,10 @@ impl<'r, 'e> PartWriter<'r, 'e> {
         let end = start.saturating_add(note.duration_ticks);
         self.rest_to(xml, start);
         self.fire_events(xml);
+        // T-FIX-2012513：力度变化时在该音符第一段之前写方向。
+        if note.velocity != self.last_velocity {
+            self.emit_dynamics_direction(xml, note.velocity);
+        }
 
         let mut segment_start = start;
         let mut first = true;
@@ -968,15 +1034,97 @@ mod tests {
             export.report.unsupported.get("pitch-out-of-range"),
             Some(&1)
         );
-        assert_eq!(
-            export.report.unsupported.get("velocity-not-exported"),
-            Some(&1)
-        );
+        // T-FIX-2012513：velocity 现在经力度方向写出，不再计数；回读力度精确为 120。
+        assert_eq!(export.report.unsupported.get("velocity-not-exported"), None);
         let parsed = parse_musicxml(export.xml.as_bytes()).expect("回读");
         assert_eq!(
             parsed.note_count(),
             1,
-            "零时值与越界音高不得写出，只剩降级力度的一条"
+            "零时值与越界音高不得写出，只剩带力度的一条"
+        );
+        assert_eq!(
+            parsed.parts[0].notes[0].velocity, 120,
+            "力度 120 经小数百分比往返精确（整数百分比会量化成 119）"
+        );
+    }
+
+    /// 判据 (T-FIX-2012513)：力度经 `<direction>` 往返精确；同一力度连续音符
+    /// 不重复写方向；回到默认力度（80）同样写方向（导入侧状态须同步回 80）。
+    #[test]
+    fn velocity_round_trips_through_dynamics_directions() {
+        let mut soft = note(60, 0, 480);
+        soft.velocity = 64;
+        let mut loud = note(62, 480, 480);
+        loud.velocity = 96;
+        let mut loudest = note(64, 960, 480);
+        loudest.velocity = 127;
+        let mut back_to_default = note(65, 1440, 480);
+        back_to_default.velocity = DEFAULT_VELOCITY;
+        let mut again_loud = note(67, 1920, 480);
+        again_loud.velocity = 100;
+        let score = MusicXmlExportScore {
+            parts: vec![MusicXmlPart {
+                id: "P1".to_owned(),
+                name: "Lead".to_owned(),
+                notes: vec![soft, loud, loudest, back_to_default, again_loud],
+            }],
+            ..MusicXmlExportScore::default()
+        };
+        let export = export_musicxml(&score).expect("导出");
+        assert_eq!(export.report.unsupported.get("velocity-not-exported"), None);
+        assert_eq!(
+            export.xml.matches("<direction>").count(),
+            5,
+            "64/96/127/80/100 五次力度变化 ⇒ 五条力度方向"
+        );
+        let parsed = parse_musicxml(export.xml.as_bytes()).expect("回读");
+        assert_eq!(
+            parsed.parts[0]
+                .notes
+                .iter()
+                .map(|note| (note.key, note.velocity))
+                .collect::<Vec<_>>(),
+            vec![(60, 64), (62, 96), (64, 127), (65, 80), (67, 100)],
+            "五颗音符的力度逐颗往返精确"
+        );
+    }
+
+    /// 判据 (T-FIX-2012513)：力度状态跨部件传递。P1 尾力度 112，P2 首音符为默认力度 80
+    /// ⇒ 导出必须在 P2 首音符前补一条方向；否则导入侧读 P2 会沿用 112。
+    #[test]
+    fn velocity_state_carries_across_parts() {
+        let mut loud = note(60, 0, 480);
+        loud.velocity = 112;
+        let soft = note(62, 0, 480);
+        let score = MusicXmlExportScore {
+            parts: vec![
+                MusicXmlPart {
+                    id: "P1".to_owned(),
+                    name: "A".to_owned(),
+                    notes: vec![loud],
+                },
+                MusicXmlPart {
+                    id: "P2".to_owned(),
+                    name: "B".to_owned(),
+                    notes: vec![soft],
+                },
+            ],
+            ..MusicXmlExportScore::default()
+        };
+        let export = export_musicxml(&score).expect("导出");
+        let parsed = parse_musicxml(export.xml.as_bytes()).expect("回读");
+        assert_eq!(
+            parsed
+                .parts
+                .iter()
+                .map(|part| part
+                    .notes
+                    .iter()
+                    .map(|note| note.velocity)
+                    .collect::<Vec<_>>())
+                .collect::<Vec<_>>(),
+            vec![vec![112], vec![80]],
+            "P1 尾力度 112 不得泄漏到 P2 的默认力度音符"
         );
     }
 

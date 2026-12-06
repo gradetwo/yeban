@@ -196,6 +196,7 @@ fn reexport(parsed: &ParsedMidi, format: MidiFormat) -> MidiExport {
         by_channel.entry(note.channel).or_default().push(model);
     }
     MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format,
         ppq: parsed.ppq,
@@ -687,6 +688,7 @@ fn tempo_map_round_trips_faithfully() {
     // ---- ④ 对照: tick 互不相同的 tempo map 往返本来就保真 ----
     //（既有单元测试 `midi::tests::tempo_map_round_trips` 覆盖这一情形。）
     let distinct = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: 480,

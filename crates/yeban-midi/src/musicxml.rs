@@ -78,15 +78,15 @@
 //!
 //! 2. ⛔ **导出**：本模块只读。`.musicxml` 写出不存在。
 //! 3. ⛔ **接线**：引擎 / MCP / 界面**都不**调用本模块（集成者裁决）。
-//! 4. ⛔ **`forward` / `grace` / `unpitched` / `transpose`**：不实现，逐次登记在
+//! 4. ⛔ **`forward` / `grace` / `transpose`**：不实现，逐次登记在
 //!    [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)。语义后果**明说**：
 //!    - `forward` 被忽略 ⇒ 用了它的文件，其后 tick **会偏移**（不是"无影响"）；
 //!    - `grace` 音符不发声、**不**推进 cursor；
-//!    - `unpitched` 音符不发声，但按 `duration` 推进 cursor；
+//!    - `unpitched` 音符按 `<display-step>` / `<display-octave>` 落地为音符；无 display 音高时不发声、按 `duration` 推进 cursor，并以 `unpitched-without-display-pitch` 计数；
 //!    - `transpose` 被忽略 ⇒ 移调乐器按**记谱音高**读入，与听到的音高相差 `chromatic`。
 //! 5. ⛔ **完整 MusicXML 4.0 语义**：`key` / `clef` / `lyric` / `beam` / `slur` /
 //!    `articulations` / 反复与跳转（`repeat` / `ending` / `segno` / `coda`）/
-//!    装饰音语义 / 多 `divisions` 变更（只认**第一次**出现的 `divisions`）都不实现。
+//!    装饰音语义都不实现；每次出现的 `<divisions>` 都生效（T-FIX-2012513）。
 //!    力度只支持常见 `<dynamics>` 记号与 `<sound dynamics>` 百分比；渐变
 //!    （`crescendo` / `diminuendo`）、`<other-dynamics>` 的自由文本仍不实现，并逐次登记在
 //!    [`MusicXmlScore::ignored_elements`](crate::musicxml::MusicXmlScore::ignored_elements)。
@@ -205,7 +205,7 @@ pub struct MusicXmlScore {
     /// 白名单**之外**的元素名 ⇒ 出现次数（出现即容错跳过，只登记）。
     pub ignored_elements: BTreeMap<String, u64>,
     /// **已知但本 MVP 未实现**的元素名 ⇒ 出现次数
-    /// （`forward` / `grace` / `unpitched` / `transpose`；不重复计入 `ignored_elements`）。
+    /// （`forward` / `grace` / `transpose`；不重复计入 `ignored_elements`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
     pub unsupported_elements: BTreeMap<String, u64>,
 }
 
@@ -330,7 +330,7 @@ pub struct MusicXmlSkippedElement {
 ///
 /// 由 [`parse_musicxml_with_report`] 返回；[`parse_musicxml`] 保持原签名不变。
 /// `ignored` 对应白名单之外的元素，`unsupported` 对应已知但本 MVP 未实现的元素
-/// （`forward` / `grace` / `unpitched` / `transpose`）。
+/// （`forward` / `grace` / `transpose`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MusicXmlImportReport {
     /// 白名单之外、被容错跳过的元素。
@@ -831,6 +831,9 @@ struct NoteBuilder {
     step: Option<u8>,
     alter: i32,
     octave: Option<i32>,
+    /// T-FIX-2012513：`<unpitched>` 音符（display 音高进 `step` / `octave`；
+    /// 无 display 音高时收尾记 `unpitched-without-display-pitch`）。
+    unpitched: bool,
     tie_seen: bool,
     tie_stop: bool,
     tied_stop: bool,
@@ -848,6 +851,7 @@ impl NoteBuilder {
             step: None,
             alter: 0,
             octave: None,
+            unpitched: false,
             tie_seen: false,
             tie_stop: false,
             tied_stop: false,
@@ -881,7 +885,6 @@ struct Parser<'a> {
     stack: Vec<&'a str>,
     pending: String,
     divisions: u32,
-    divisions_seen: bool,
     root_seen: bool,
     tempos: Vec<MidiTempo>,
     parts: Vec<MusicXmlPart>,
@@ -919,7 +922,6 @@ impl<'a> Parser<'a> {
             stack: Vec::new(),
             pending: String::new(),
             divisions: 1,
-            divisions_seen: false,
             root_seen: false,
             tempos: Vec::new(),
             parts: Vec::new(),
@@ -1091,7 +1093,12 @@ impl<'a> Parser<'a> {
                     note.grace = true;
                 }
             }
-            "forward" | "unpitched" | "transpose" => {}
+            "unpitched" => {
+                if let Some(note) = self.note.as_mut() {
+                    note.unpitched = true;
+                }
+            }
+            "forward" | "transpose" => {}
             "backup" => {
                 self.in_backup = true;
                 self.backup_duration = 0;
@@ -1175,10 +1182,9 @@ impl<'a> Parser<'a> {
                 if value == 0 {
                     return Err(MusicXmlError::DivisionsNotPositive);
                 }
-                if !self.divisions_seen {
-                    self.divisions = value;
-                    self.divisions_seen = true;
-                }
+                // T-FIX-2012513：每次出现的 `<divisions>` 都生效（后一次覆盖前一次），
+                // 含换 `<part>` 后的第一处；⛔ 不再只认第一次。
+                self.divisions = value;
             }
             "note" => self.finish_note()?,
             "dynamics" => self.in_dynamics = false,
@@ -1223,6 +1229,27 @@ impl<'a> Parser<'a> {
                     note.step = Some(step);
                 }
             }
+            // T-FIX-2012513：`<unpitched>` 的 display 音高与 `<pitch>` 的音高走同一字段。
+            "display-step" => {
+                let text = self.pending.trim();
+                let step = match text.chars().next() {
+                    Some(character) => {
+                        step_index(character).ok_or(MusicXmlError::InvalidNumber {
+                            element: "display-step",
+                            text: text.to_owned(),
+                        })?
+                    }
+                    None => {
+                        return Err(MusicXmlError::InvalidNumber {
+                            element: "display-step",
+                            text: String::new(),
+                        });
+                    }
+                };
+                if let Some(note) = self.note.as_mut() {
+                    note.step = Some(step);
+                }
+            }
             "alter" => {
                 let text = self.pending.trim().to_owned();
                 let alter = text
@@ -1244,6 +1271,19 @@ impl<'a> Parser<'a> {
                     .parse::<i32>()
                     .map_err(|_| MusicXmlError::InvalidNumber {
                         element: "octave",
+                        text: text.clone(),
+                    })?;
+                if let Some(note) = self.note.as_mut() {
+                    note.octave = Some(octave);
+                }
+            }
+            // T-FIX-2012513：见 `display-step`。
+            "display-octave" => {
+                let text = self.pending.trim().to_owned();
+                let octave = text
+                    .parse::<i32>()
+                    .map_err(|_| MusicXmlError::InvalidNumber {
+                        element: "display-octave",
                         text: text.clone(),
                     })?;
                 if let Some(note) = self.note.as_mut() {
@@ -1320,7 +1360,12 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         let Some((step, alter, octave)) = note.pitch() else {
-            // `<rest>` 或 `<unpitched>`：不发声，但按 duration 推进 cursor。
+            // `<rest>` 或无 display 音高的 `<unpitched>`：不发声，但按 duration 推进 cursor。
+            // 后者以 `unpitched-without-display-pitch` 计数，⛔ 不静默丢弃
+            // （⛔ 不猜音高：没有 display-step/display-octave 就没有可落地的音高）。
+            if note.unpitched {
+                self.count_unsupported("unpitched-without-display-pitch");
+            }
             if !note.chord {
                 self.cursor = tick_add(self.cursor, duration)?;
             }
@@ -1481,6 +1526,8 @@ fn is_text_element(name: &str) -> bool {
         "step"
             | "alter"
             | "octave"
+            | "display-step"
+            | "display-octave"
             | "duration"
             | "voice"
             | "staff"
@@ -1498,10 +1545,7 @@ fn is_text_element(name: &str) -> bool {
 /// 音高映射的参照。落在 `ignored` 里与 `<print>` 这类排版标签同档，等于把
 /// "这份谱可能被读错了"降级成"这份谱有点脏"。
 fn is_unsupported_element(name: &str) -> bool {
-    matches!(
-        name,
-        "forward" | "grace" | "unpitched" | "transpose" | "key" | "clef"
-    )
+    matches!(name, "forward" | "grace" | "transpose" | "key" | "clef")
 }
 
 /// 白名单：本 MVP 会**按其位置决定行为**的元素。
@@ -1525,6 +1569,9 @@ fn is_whitelisted(name: &str) -> bool {
             | "step"
             | "alter"
             | "octave"
+            | "unpitched"
+            | "display-step"
+            | "display-octave"
             | "duration"
             | "tie"
             | "tied"
@@ -1927,10 +1974,53 @@ mod tests {
         assert_eq!(parsed.unsupported_elements.get("transpose"), Some(&1));
         assert_eq!(parsed.unsupported_elements.get("forward"), Some(&1));
         assert_eq!(parsed.unsupported_elements.get("grace"), Some(&1));
-        assert_eq!(parsed.unsupported_elements.get("unpitched"), Some(&1));
-        // `grace` 不发声、`unpitched` 不发声（但按 duration 推进）⇒ 零音符。
+        // T-FIX-2012513：`unpitched` 本身已实现，不再进 unsupported；本夹具的
+        // `<unpitched/>` 无 display 音高 ⇒ 不发声、按 duration 推进，
+        // 以 `unpitched-without-display-pitch` 计数。
+        assert_eq!(parsed.unsupported_elements.get("unpitched"), None);
+        assert_eq!(
+            parsed
+                .unsupported_elements
+                .get("unpitched-without-display-pitch"),
+            Some(&1)
+        );
+        // `grace` 不发声、无 display 音高的 `unpitched` 不发声（但按 duration 推进）⇒ 零音符。
         assert_eq!(parsed.note_count(), 0);
         assert_eq!(parsed.ignored_elements.get("chromatic"), Some(&1));
+    }
+
+    /// 判据 (T-FIX-2012513)：带 `<display-step>` / `<display-octave>` 的
+    /// `<unpitched>` 音符落地为音符（display 音高即音高），且不再进 unsupported；
+    /// 力度走当前 `<dynamics>`（本夹具无 dynamics ⇒ 默认 80）。
+    #[test]
+    fn unpitched_note_with_display_pitch_lands_as_a_note() {
+        let xml = "<score-partwise><part id=\"P1\"><measure>\
+             <attributes><divisions>1</divisions></attributes>\
+             <note><unpitched><display-step>C</display-step><display-octave>4</display-octave></unpitched><duration>1</duration></note>\
+             <note><unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched><duration>2</duration></note>\
+             </measure></part></score-partwise>";
+        let parsed = score(xml);
+        assert_eq!(
+            parsed.parts[0]
+                .notes
+                .iter()
+                .map(|note| (
+                    note.key,
+                    note.velocity,
+                    note.start_tick,
+                    note.duration_ticks
+                ))
+                .collect::<Vec<_>>(),
+            vec![(60, 80, 0, 960), (64, 80, 960, 1920)],
+            "display-step/display-octave 即音高；duration 按 divisions=1 换算"
+        );
+        assert_eq!(parsed.unsupported_elements.get("unpitched"), None);
+        assert_eq!(
+            parsed
+                .unsupported_elements
+                .get("unpitched-without-display-pitch"),
+            None
+        );
     }
 
     #[test]
@@ -1967,11 +2057,10 @@ mod tests {
     // 这些替换在本节之前让本 crate 的全部判据保持**绿**。
     // -----------------------------------------------------------------------
 
-    /// `divisions` 只认**第一次**出现的那个（模块文档的未实现清单第 5 条）。
-    ///
-    /// 注入实测（本票）：去掉"只认第一次"的开关后全绿 —— 既有夹具都只声明一次。
+    /// 每次出现的 `<divisions>` 都生效，后一次覆盖前一次（T-FIX-2012513；
+    /// 旧判据 `only_the_first_divisions_element_wins` 钉住的"只认第一次"已随修复废止）。
     #[test]
-    fn only_the_first_divisions_element_wins() {
+    fn a_later_divisions_element_overrides_the_first() {
         let xml = "<score-partwise><part id=\"P1\"><measure>\
              <attributes><divisions>2</divisions></attributes>\
              <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>\
@@ -1979,13 +2068,17 @@ mod tests {
              <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration></note>\
              </measure></part></score-partwise>";
         let parsed = score(xml);
-        assert_eq!(parsed.divisions, 2, "⛔ 第二次的 divisions 不许覆盖第一次");
-        let starts: Vec<u64> = parsed.parts[0]
+        assert_eq!(parsed.divisions, 8, "后一次的 divisions 覆盖第一次");
+        let starts_and_durations: Vec<(u64, u64)> = parsed.parts[0]
             .notes
             .iter()
-            .map(|note| note.start_tick)
+            .map(|note| (note.start_tick, note.duration_ticks))
             .collect();
-        assert_eq!(starts, vec![0, 480], "1 unit = 960 / 2 = 480 tick");
+        assert_eq!(
+            starts_and_durations,
+            vec![(0, 480), (480, 120)],
+            "第一音符 1 unit 按 divisions=2 ⇒ 480 tick；第二音符 1 unit 按 divisions=8 ⇒ 120 tick"
+        );
     }
 
     /// `<sound tempo>` 拒绝非有限/非正数，并把 `mpqn` 钳在 `1..=0x00FF_FFFF`。
@@ -2351,15 +2444,15 @@ mod tests {
     }
 
     /// 判据 (类别② 变更后沿用旧数据 / 类别⑤ 幂等性): 文件里出现**第二个**
-    /// `<divisions>` 时，采用的是**第一次**出现的那个（模块文档的白名单写明了
-    /// "只认第一次出现的 `divisions`"）。
+    /// `<divisions>` 时，采用的是**后一次**出现的那个（T-FIX-2012513：每次出现的
+    /// `<divisions>` 都生效；旧判据 `two_divisions_elements_keep_the_first` 钉住的
+    /// "只认第一次"已随修复废止）。
     ///
-    /// 补的是哪个缺口（本票注入实测）：把 `divisions_seen` 那道门去掉
-    /// （注入 X5，`if !self.divisions_seen` → `if true`）后，**118** 条判据全绿
-    /// ⇒ "第一次赢"当时没有判据；已提交夹具每个只有**一个** `<divisions>`
-    /// （量法 = 对 `tests/fixtures/*.musicxml` 逐文件数 `<divisions>` 的出现次数）。
+    /// 量什么（单位 = tick）：第一音符 4 个 unit 按 divisions=4 ⇒ 960；
+    /// 第二音符 8 个 unit 按 divisions=8 ⇒ 960（若第二个 divisions 被忽略，
+    /// 读数会是 1920；`parsed.divisions` 亦为 8 而非 4）。
     #[test]
-    fn two_divisions_elements_keep_the_first() {
+    fn later_divisions_elements_take_effect() {
         let xml = "<score-partwise><part id=\"P1\"><measure>\
              <attributes><divisions>4</divisions></attributes>\
              <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>\
@@ -2367,15 +2460,42 @@ mod tests {
              <note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration></note>\
              </measure></part></score-partwise>";
         let parsed = score(xml);
-        assert_eq!(parsed.divisions, 4, "第一个 <divisions> 赢");
+        assert_eq!(parsed.divisions, 8, "后一次 <divisions> 赢");
         assert_eq!(
             parsed.parts[0]
                 .notes
                 .iter()
                 .map(|note| (note.key, note.duration_ticks))
                 .collect::<Vec<_>>(),
-            vec![(60, 960), (62, 1920)],
-            "两个音符都按 divisions=4 换算: 4 个 unit = 960, 8 个 unit = 1920              （若第二个 divisions=8 生效, 读数会是 480 与 960）"
+            vec![(60, 960), (62, 960)],
+            "第一音符按 divisions=4 换算: 4 个 unit = 960；第二音符按 divisions=8 换算: 8 个 unit = 960"
+        );
+    }
+
+    /// 判据 (类别②)：换 `<part>` 后的第一处 `<divisions>` 同样生效（T-FIX-2012513：
+    /// 旧 `divisions_seen` 换 part 不重置，第二部件的 divisions 会被第一个部件的带走）。
+    #[test]
+    fn divisions_change_in_a_later_part_takes_effect() {
+        let xml = "<score-partwise><part id=\"P1\"><measure>\
+             <attributes><divisions>2</divisions></attributes>\
+             <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note>\
+             </measure></part><part id=\"P2\"><measure>\
+             <attributes><divisions>4</divisions></attributes>\
+             <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration></note>\
+             </measure></part></score-partwise>";
+        let parsed = score(xml);
+        assert_eq!(
+            parsed
+                .parts
+                .iter()
+                .map(|part| part
+                    .notes
+                    .iter()
+                    .map(|note| (note.key, note.duration_ticks))
+                    .collect::<Vec<_>>())
+                .collect::<Vec<_>>(),
+            vec![vec![(60, 960)], vec![(62, 960)]],
+            "P1: 2 个 unit 按 divisions=2 ⇒ 960；P2: 4 个 unit 按 divisions=4 ⇒ 960"
         );
     }
 

@@ -153,6 +153,7 @@ fn hand_built_smf0_bytes_parse_and_keep_each_channel() {
 #[test]
 fn exported_bytes_have_literal_smf1_header_and_terminators() {
     let export = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
@@ -429,6 +430,7 @@ fn structural_truncation_is_rejected_by_track_chunks_but_not_midly() {
 #[test]
 fn encoder_boundaries_are_rejected_precisely() {
     let base = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq: DEFAULT_PPQ,
@@ -498,6 +500,7 @@ fn encoder_boundaries_are_rejected_precisely() {
 
     // tempo 值被钳进 24 位（`mpqn` 是 u24）。
     let clamped = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
@@ -534,6 +537,7 @@ fn encoder_boundaries_are_rejected_precisely() {
 /// 一条只有一个音符的单轨 `MidiExport`（下面几条判据的公共底座）。
 fn single_track_export(ppq: u16) -> MidiExport {
     MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq,
@@ -618,6 +622,7 @@ fn half_a_time_signature_is_rejected_instead_of_dropped() {
     let cases = [(Some(4u8), None), (None, Some(2u8))];
     for (index, (numerator, denominator_pow2)) in cases.into_iter().enumerate() {
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -652,6 +657,7 @@ fn half_a_time_signature_is_rejected_instead_of_dropped() {
 
     // 对照臂 1: 两个都**没有**（完全空的记录）仍然是"丢掉空组"，不是错误。
     let empty = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
@@ -1168,6 +1174,7 @@ fn a_meta_event_cancels_running_status() {
 #[test]
 fn time_signature_meta_fields_round_trip_at_their_extremes() {
     let source = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
@@ -1411,6 +1418,7 @@ fn running_status_and_explicit_status_bytes_parse_identically() {
 #[test]
 fn a_minimal_export_is_pinned_byte_for_byte() {
     let export = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq: DEFAULT_PPQ,
@@ -1466,6 +1474,7 @@ fn a_minimal_export_is_pinned_byte_for_byte() {
 #[test]
 fn the_conductor_track_documentation_matches_the_written_bytes() {
     let bytes = MidiExport {
+        markers: Vec::new(),
         drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
@@ -1784,6 +1793,10 @@ fn filled_sample_writes_its_four_syllables_as_lyric_events() {
     // ⭐ **[ARCH-EXT-002]** 又改了一次：`filled` 样本的 `title`（23 B）替代默认
     // conductor 名（15 B，+9 B）、`author`（26 B）写成 conductor 轨的 `FF 02`
     // （+31 B）⇒ 168 B → 206 B（实测）。
+    //
+    // ⭐ **T-FIX-2012513** 又改了一次：`filled` 样本的两段（Intro/Drop）如实写回
+    // 成 conductor 轨的两条 `FF 06` marker ⇒ 206 B → 223 B（+17 B：两条 marker
+    // 各 9 B，末尾 delta 缩 1 B）。sha 随之重测。
     assert_eq!(
         parsed
             .control_changes
@@ -1793,16 +1806,19 @@ fn filled_sample_writes_its_four_syllables_as_lyric_events() {
         vec![(0, 7, 90), (3840, 7, 127)],
         "音量泳道的两个作者点 ⇒ 两条 CC 7，值按 ADR-0015 D3 的逆向公式"
     );
-    assert_eq!(bytes.len(), 206, "filled 导出必须是 206 B");
+    assert_eq!(bytes.len(), 223, "filled 导出必须是 223 B");
     assert_eq!(
         yeban_model::AssetHash::of_bytes(&bytes).as_str(),
-        "e38eadb987ed160a7b43c61f4965ebe2f8c7837da9064a5cafe960d51cfc648c",
+        "018f5d242d599e82eae69539ced25817d2ffb2578931d6894c42fcc57ad232cd",
         "filled 导出字节的 sha256 必须一位不变"
     );
+    // ⭐ **T-FIX-2012513**：清空 CC 后仍带两条段落 marker ⇒ 197 B → 214 B
+    // （+17 B）。断言里的旧文案 "159 B" 是 [ARCH-EXT-002] 前的 stale 文案，
+    // 实测值当时已是 197 B（206 B − 两条 CC 的 9 B）。
     assert_eq!(
         yeban_model::AssetHash::of_bytes(&export_without_control_changes(&project)).as_str(),
-        "4febe10dab57d7b6fe375e6d400d07217916117dbdf6e20eb05e1b668c277115",
-        "把 CC 表清空必须逐字节回到 ADR-0015 之前的 159 B ⇒ 新增的字节**只**是 CC 事件"
+        "b34ad7616d2adab05ebddd5ff370af6062491300c371a7509fef120e31407665",
+        "把 CC 表清空必须逐字节回到 ADR-0015 之前 + 两条段落 marker 的 214 B ⇒ 新增的字节**只**是 CC 事件与段落 marker"
     );
 }
 
@@ -1836,14 +1852,17 @@ fn readable_volume_and_pan_lanes_are_written_as_control_changes() {
         "demo 首轨的三条音量点 -3.2 / -8.0 / -1.0 dB ⇒ 106 / 80 / 120（手算：\
          round(127·10^{{-0.08, -0.2, -0.025}}）；slot 0 的 DeviceParam 泳道读通关闭 ⇒ 不写"
     );
+    // ⭐ **T-FIX-2012513**：demo 的四段（Intro/Verse/Chorus/Outro）如实写回成
+    // conductor 轨的四条 `FF 06` marker ⇒ 173 B → 213 B（+40 B：9+10+11+10）。
+    // sha 随之重测。
     assert_eq!(
         bytes.len(),
-        173,
-        "demo 导出必须是 173 B（146 B + [ARCH-EXT-002] 的 conductor 标题与 FF 02 版权）"
+        213,
+        "demo 导出必须是 213 B（173 B + T-FIX-2012513 的四条段落 marker）"
     );
     assert_eq!(
         yeban_model::AssetHash::of_bytes(&bytes).as_str(),
-        "1a251551838737456897162730f2d3c1a78bbc0963fa7668e45f75a622e57c78"
+        "098c9ee858e3a73cc165a8d47721a5475d850aeaabfb146927240c3f94e1db09"
     );
 }
 
@@ -1965,11 +1984,11 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
 /// `readable_volume_and_pan_lanes_are_written_as_control_changes` 与 filled 那条判据钉）。
 #[test]
 fn lyrics_do_not_change_the_bytes_of_projects_without_them() {
-    const DEMO_SHA256: &str = "61c5cd153d3ff188a3a5a6358a8427b94db27ed2fc7e533e2c6d1f008fa55e58";
+    const DEMO_SHA256: &str = "a495117c70d10aa5a8bd3a2dc024eb85de25a1036e6ec2324b745ffd68f5363b";
     // [MODEL-AST-005]: 支持 tempo_map 与 time_signature_map 导出后，去歌词的 filled 样本
     // 在 tick 7680 同样写入变更点（+16 B ⇒ 135 B）。
     const FILLED_BEFORE_SHA256: &str =
-        "17c02468a404b15fad7e5597b910037e282fa8bd7400584c773e43c41b3b76ab";
+        "f821eec8fc5c6309e88a19577f047cf4f10d6db6e8409f7d58c86a37e42014c3";
 
     let demo_bytes = export_without_control_changes(&yeban_model::samples::demo_project());
     assert_eq!(

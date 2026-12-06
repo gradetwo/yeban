@@ -477,6 +477,7 @@ fn create_multitrack_smf_file() -> PathBuf {
         key_signature: None,
         title: None,
         copyright: None,
+        markers: Vec::new(),
     };
     let bytes = export.to_smf_bytes().expect("SMF 编码");
     let path = std::env::temp_dir().join(format!(
@@ -610,6 +611,7 @@ fn create_key_signature_smf_file() -> PathBuf {
         }),
         title: None,
         copyright: None,
+        markers: Vec::new(),
     };
     let bytes = export.to_smf_bytes().expect("SMF 编码");
     let path = std::env::temp_dir().join(format!(
@@ -736,6 +738,7 @@ fn create_metadata_smf_file() -> PathBuf {
         key_signature: None,
         title: Some(META_TITLE.to_string()),
         copyright: Some(META_COPYRIGHT.to_string()),
+        markers: Vec::new(),
     };
     let bytes = export.to_smf_bytes().expect("SMF 编码");
     let path = std::env::temp_dir().join(format!(
@@ -844,6 +847,7 @@ fn create_single_track_named_smf() -> PathBuf {
         key_signature: None,
         title: Some(META_TITLE.to_string()),
         copyright: Some(META_COPYRIGHT.to_string()),
+        markers: Vec::new(),
     };
     let bytes = export.to_smf_bytes().expect("SMF 编码");
     let path = std::env::temp_dir().join(format!(
@@ -923,6 +927,7 @@ fn create_tempo_meter_map_smf_file() -> PathBuf {
         key_signature: None,
         title: None,
         copyright: None,
+        markers: Vec::new(),
     };
     let bytes = export.to_smf_bytes().expect("SMF 编码");
     let path = std::env::temp_dir().join(format!(

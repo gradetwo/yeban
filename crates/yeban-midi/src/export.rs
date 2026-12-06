@@ -61,12 +61,13 @@
 //! - `placement.muted == true` 的摆放**跳过**（静音在工程里是可听语义的一部分）。
 //! - 轨级 `mute` / `solo` 同款裁决（⭐ T-FIX-506）：不可闻的轨道整条跳过（见上表可闻门）；`solo_safe` 的轨道不被其它轨的 `solo` 静音；`mute` 优先于 `solo`。
 //! - `loop_config` 不导出（循环重复是播放期展开，SMF 里没有对应物）。
-//! - 段落（`sections`）/ 场景（`scenes`）/ 自动化 / 路由 / 混音参数都不进 SMF。
+//! - 段落（`sections`）写成 conductor 轨的 `FF 06` marker（T-FIX-2012513）；场景（`scenes`）/ 自动化 / 路由 / 混音参数都不进 SMF。
 
 #![allow(unused_imports)] // 宽集合：缺失由编译器点名，多余由本行放行（账本第 339-341 轮）
 
 use crate::midi::{
-    DEFAULT_PPQ, ExportControlChange, MidiError, MidiExport, MidiExportTrack, MidiFormat, MidiTempo,
+    DEFAULT_PPQ, ExportControlChange, MidiError, MidiExport, MidiExportTrack, MidiFormat,
+    MidiMarker, MidiTempo,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -791,7 +792,15 @@ fn track_control_changes(track: &TrackV3, track_channel: u8) -> Vec<ExportContro
                 .collect::<Vec<_>>()
         })
         .collect();
-    events.sort_by_key(|event| (event.tick, event.channel, event.controller, event.value));
+    // T-FIX-2012513：同 tick CC 按协议序排（RPN/NRPN 选参在前、数据居中），与编码器
+    // `RawEvent::tie_break` 同一把键；⛔ 不再纯按控制器号。
+    events.sort_by_key(|event| {
+        (
+            event.tick,
+            event.channel,
+            crate::midi::cc_protocol_order_key(event.controller, event.value),
+        )
+    });
     events
 }
 
@@ -936,6 +945,29 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         return Err(MidiExportError::NoMidiContent);
     }
 
+    // ⭐ T-FIX-2012513：段落 ⇒ conductor 轨的 `FF 06` marker。空名不写（没有内容可写，
+    // 与歌词/版权的"空文本不写"同一口径）；零长段落模型上非法（`SectionV3::validate`），
+    // 防御性跳过；同一 tick 多条段落只留首条（导入侧 `plan_sections` 每 tick 只留一条）。
+    let mut markers: Vec<MidiMarker> = Vec::new();
+    for section in project.sections.values() {
+        if section.name.is_empty() || section.end_tick <= section.start_tick {
+            continue;
+        }
+        markers.push(MidiMarker {
+            tick: section.start_tick,
+            text: section.name.clone(),
+        });
+    }
+    markers.sort_by(|a, b| (a.tick, a.text.as_str()).cmp(&(b.tick, b.text.as_str())));
+    let mut deduped: Vec<MidiMarker> = Vec::with_capacity(markers.len());
+    for marker in markers {
+        if deduped.last().is_some_and(|last| last.tick == marker.tick) {
+            continue;
+        }
+        deduped.push(marker);
+    }
+    let markers = deduped;
+
     Ok(MidiExport {
         format: MidiFormat::Parallel,
         ppq,
@@ -948,6 +980,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         title: (!project.title.is_empty()).then(|| project.title.clone()),
         copyright: (!project.author.is_empty()).then(|| project.author.clone()),
         drum_channel_overrides,
+        markers,
     })
 }
 
@@ -3359,6 +3392,7 @@ mod tests {
         let mut note = MidiNote::new(note_id, 0, 60, 480);
         note.velocity = 100;
         let export = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -3424,11 +3458,96 @@ mod tests {
         );
     }
 
+    /// 判据 (T-FIX-2012513)：工程段落 ⇒ SMF `FF 06` marker ⇒ 回读 ⇒ 导入计划段落。
+    /// 末段终点取文件 end_tick（marker 只带起点，见 `plan_sections`）。
+    #[test]
+    fn project_sections_round_trip_through_smf_markers() {
+        let mut project = yeban_model::samples::demo_project();
+        // demo 夹具自带 Intro/Verse/Chorus/Outro 四段（7680 tick 一段）；
+        // 本夹具只留两段，钉住"段落 ⇒ marker"的映射本身。
+        project.sections.clear();
+        let intro_id = crate::midi::entity_id("01J8ZQ000000000000000000C1").expect("ULID");
+        let verse_id = crate::midi::entity_id("01J8ZQ000000000000000000C2").expect("ULID");
+        project.sections.insert(
+            intro_id,
+            yeban_model::SectionV3 {
+                id: intro_id,
+                name: "Intro".to_owned(),
+                start_tick: 0,
+                end_tick: 960,
+                color: None,
+            },
+        );
+        project.sections.insert(
+            verse_id,
+            yeban_model::SectionV3 {
+                id: verse_id,
+                name: "Verse".to_owned(),
+                start_tick: 960,
+                end_tick: 1920,
+                color: None,
+            },
+        );
+        let export = export_from_project(&project).expect("导出");
+        assert_eq!(
+            export
+                .markers
+                .iter()
+                .map(|marker| (marker.tick, marker.text.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(0, "Intro"), (960, "Verse")],
+            "段落按起始 tick 写成 markers"
+        );
+        assert_eq!(export.marker_events(), 2);
+        let bytes = export.to_smf_bytes().expect("编码");
+        let parsed = parse_smf(&bytes).expect("回读");
+        assert_eq!(
+            parsed
+                .markers
+                .iter()
+                .map(|marker| (marker.tick, marker.text.clone()))
+                .collect::<Vec<_>>(),
+            vec![
+                (0, Some("Intro".to_owned())),
+                (960, Some("Verse".to_owned())),
+            ],
+            "marker 按 tick 往返"
+        );
+        let target = yeban_model::samples::demo_project();
+        let plan = crate::import::plan_midi_import(
+            &target,
+            &parsed,
+            &crate::import::MidiImportOptions::default(),
+        )
+        .expect("导入计划");
+        let sections: Vec<(String, u64, u64)> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                yeban_model::Op::SetSection { new_section, .. } => Some((
+                    new_section.name.clone(),
+                    new_section.start_tick,
+                    new_section.end_tick,
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            sections,
+            vec![
+                ("Intro".to_owned(), 0, 960),
+                ("Verse".to_owned(), 960, parsed.end_tick),
+            ],
+            "导入计划的段落名与起点与原工程一致，末段终点取文件 end_tick"
+        );
+    }
+
     /// ⭐ ADR-0015 D3 越界防线：`midly` 的 `u7::new` 是**掩码** ⇒ 128 会静默回绕成 0。
     /// 编码器必须响亮拒绝，⛔ 不写回绕后的字节。
     #[test]
     fn an_out_of_range_control_byte_is_rejected_instead_of_masked() {
         let export = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,

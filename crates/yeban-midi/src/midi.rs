@@ -205,6 +205,15 @@ impl MidiFormat {
     }
 }
 
+/// 写出的一条 `FF 06` marker 事件（段落边界；T-FIX-2012513）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MidiMarker {
+    /// 绝对 tick（960 PPQ）。
+    pub tick: u64,
+    /// 段落名；空串不写（与歌词/版权的"空文本不写"同一口径）。
+    pub text: String,
+}
+
 /// 一次导出的完整输入。
 #[derive(Clone, Debug, PartialEq)]
 pub struct MidiExport {
@@ -227,6 +236,10 @@ pub struct MidiExport {
     /// 版权声明（⭐ [ARCH-EXT-002]：非 `None` 且非空时写成 conductor 轨 tick 0 的
     /// `FF 02` 版权元事件；`None` / 空串 ⇒ 不写）。
     pub copyright: Option<String>,
+    /// 段落标记（⭐ T-FIX-2012513：`FF 06` marker 事件，写在 conductor 轨——
+    /// `Parallel` 下是第 0 条轨，`SingleTrack` 下并入唯一轨；空文本不写，
+    /// 与歌词/版权的"空文本不写"同一口径）。
+    pub markers: Vec<MidiMarker>,
     /// 鼓轨上被显式改成非 ch10（SMF 通道 9）的音符数（只作告警计数，不静默吞掉）。
     pub drum_channel_overrides: usize,
 }
@@ -512,6 +525,15 @@ enum RawEvent {
         tick: u64,
         text: String,
     },
+    /// ⭐ T-FIX-2012513：SMF 段落标记元事件（`FF 06`）。文本按 UTF-8 原样写；
+    /// 段落边界由 `export_from_project` 从 `project.sections` 取。
+    /// 排序键与 tempo map 同组（rank 5、组内序 4）：同一 tick 多条 marker 按
+    /// 文本字节序排 ⇒ 字节只由内容决定；落在 tempo 事件之后，不拆 tempo 组
+    /// （回读配对只看 `tempos.last_mut()`，与 marker 无关）。
+    Marker {
+        tick: u64,
+        text: String,
+    },
 }
 
 impl RawEvent {
@@ -526,7 +548,8 @@ impl RawEvent {
             | Self::Tempo { tick, .. }
             | Self::TimeSignature { tick, .. }
             | Self::KeySignature { tick, .. }
-            | Self::Copyright { tick, .. } => *tick,
+            | Self::Copyright { tick, .. }
+            | Self::Marker { tick, .. } => *tick,
         }
     }
 
@@ -548,8 +571,10 @@ impl RawEvent {
     ///   同 tick 同通道的多条弯音按**音分值**升序排（键的第四元由 `cents` 平移而得），
     ///   因此字节仍只由内容决定;
     /// - 控制器同样在 `NoteOn` **之前**（ADR-0015 D3：音量/声相要先就位，音符才以
-    ///   该通道状态发声）；同 tick 同通道的多条 CC 按 `(控制器号, 值)` 升序排，
-    ///   第四元由两者拼成 ⇒ 两条**不同**的 CC 永远比不出平局;
+    ///   该通道状态发声）；同 tick 同通道的多条 CC 按协议序排
+    ///   （见 [`cc_protocol_order_key`]：RPN/NRPN 选参 101/100/99/98 在前、数据 6/38 居中、
+    ///   其余按控制器号；⛔ 不再纯按控制器号，否则 RPN/NRPN 序列会被排散），
+    ///   第四元由协议序键拼成 ⇒ 两条**不同**的 CC 永远比不出平局;
     /// - tempo map 的两类事件以 `(组, 组内序)` 排序: 一条记录的 `Tempo` 是组内序 `0`、
     ///   它的拍号是组内序 `1` ⇒ 两者**相邻**, 而回读时"拍号挂到紧邻的前一条
     ///   未配拍号的 tempo"恰好把它配回同一条记录。组号由内容决定
@@ -580,7 +605,7 @@ impl RawEvent {
                 3,
                 u32::from(*channel),
                 0,
-                (u32::from(*controller) << 8) | u32::from(*value),
+                cc_protocol_order_key(*controller, *value),
                 "",
             ),
             Self::NoteOn {
@@ -626,6 +651,9 @@ impl RawEvent {
             // ⭐ [ARCH-EXT-002]：版权排在调号（组内序 2）之后（组内序 3），同 tick
             // 多条版权按**文本字节序**排 ⇒ 字节仍只由内容决定。
             Self::Copyright { text, .. } => (5, 0, 3, 0, text.as_str()),
+            // ⭐ T-FIX-2012513：marker 排在版权（组内序 3）之后（组内序 4），同 tick
+            // 多条按**文本字节序**排 ⇒ 字节仍只由内容决定。
+            Self::Marker { text, .. } => (5, 0, 4, 0, text.as_str()),
         }
     }
 }
@@ -675,6 +703,28 @@ fn encode_pitch_bend_cents(cents: i16, range_semitones: u8) -> i16 {
 fn decode_pitch_bend_cents(raw: i16, range_cents: i32) -> i16 {
     debug_assert!(range_cents > 0, "弯音范围必须为正");
     round_div(i32::from(raw) * range_cents, 8192).clamp(-range_cents, range_cents) as i16
+}
+
+/// 同 tick 同通道 CC 的协议序键（T-FIX-2012513）：RPN/NRPN 选参在前、数据居中、其余按控制器号。
+///
+/// 按控制器号升序会把一条 RPN 序列（101→100→6→38）排成 6→38→100→101、把 NRPN
+/// 序列（99→98→6→38）排成 6→38→98→99，语义破坏；改用协议序后，选参（101/100/99/98）
+/// 先于数据（6/38），其余控制器仍按控制器号。键的低位拼控制器号与值保全序
+/// （同一控制器同一 tick 两条不同值的 CC 在模型里不存在，但手写 `MidiExport` 可能造出，
+/// 不能比出平局）。编码器（[`RawEvent::tie_break`]）与映射层
+/// （`export::track_control_changes`）共用此键。
+#[must_use]
+pub(crate) fn cc_protocol_order_key(controller: u8, value: u8) -> u32 {
+    let rank = match controller {
+        101 => 0,
+        100 => 1,
+        99 => 2,
+        98 => 3,
+        6 => 4,
+        38 => 5,
+        _ => 6,
+    };
+    (rank << 16) | (u32::from(controller) << 8) | u32::from(value)
 }
 
 /// 把一个音符的起始 tick 规范化 (把微时值并入, 并钳到 0)。
@@ -975,6 +1025,17 @@ impl MidiExport {
                 text: copyright.to_owned(),
             });
         }
+        // ⭐ T-FIX-2012513：段落标记 ⇒ conductor 轨的 `FF 06`。空文本不写
+        // （与歌词/版权的"空文本不写"同一口径）。
+        for marker in &self.markers {
+            if marker.text.is_empty() {
+                continue;
+            }
+            tempo_events.push(RawEvent::Marker {
+                tick: marker.tick,
+                text: marker.text.clone(),
+            });
+        }
         sort_events(&mut tempo_events);
 
         // 每条输出轨道 = 一串规范化事件。
@@ -1140,6 +1201,10 @@ impl MidiExport {
                     RawEvent::Copyright { text, .. } => {
                         TrackEventKind::Meta(MetaMessage::Copyright(text.as_bytes()))
                     }
+                    // ⭐ T-FIX-2012513：`FF 06` 段落标记元事件（UTF-8 原样，不截断）。
+                    RawEvent::Marker { text, .. } => {
+                        TrackEventKind::Meta(MetaMessage::Marker(text.as_bytes()))
+                    }
                 };
                 lane.push(TrackEvent {
                     delta: u28::new(*delta),
@@ -1173,6 +1238,18 @@ impl MidiExport {
             .iter()
             .flat_map(|track| track.notes.iter())
             .filter(|note| lyric_text(note).is_some())
+            .count()
+    }
+
+    /// ⭐ T-FIX-2012513：`to_smf_bytes` **会写出**的 `FF 06` 条数。
+    ///
+    /// 与编码器共用同一判定（空文本不写）⇒ "响应报几条"与"文件里几条"
+    /// 不可能漂移。
+    #[must_use]
+    pub fn marker_events(&self) -> usize {
+        self.markers
+            .iter()
+            .filter(|marker| !marker.text.is_empty())
             .count()
     }
 
@@ -2162,6 +2239,7 @@ mod tests {
             key_signature: None,
             title: None,
             copyright: None,
+            markers: Vec::new(),
         }
     }
 
@@ -2170,6 +2248,148 @@ mod tests {
         haystack
             .windows(needle.len())
             .position(|window| window == needle)
+    }
+
+    /// 判据 (T-FIX-2012513)：段落标记写成 conductor 轨的 `FF 06` 并往返；
+    /// 空文本 marker 不写（与歌词/版权的"空文本不写"同一口径）。
+    #[test]
+    fn section_markers_round_trip_as_ff06_on_the_conductor_track() {
+        let track = MidiExportTrack {
+            name: "Lead".to_owned(),
+            channel: 0,
+            notes: vec![note(1920, 60, 480, 100)],
+            control_changes: Vec::new(),
+            bend_range_semitones: 2,
+        };
+        let export = MidiExport {
+            drum_channel_overrides: 0,
+            format: MidiFormat::Parallel,
+            ppq: DEFAULT_PPQ,
+            tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
+            tracks: vec![track],
+            key_signature: None,
+            title: Some("Song".to_owned()),
+            copyright: None,
+            markers: vec![
+                MidiMarker {
+                    tick: 0,
+                    text: "Intro".to_owned(),
+                },
+                MidiMarker {
+                    tick: 960,
+                    text: "Verse".to_owned(),
+                },
+                MidiMarker {
+                    tick: 1920,
+                    text: "Chorus".to_owned(),
+                },
+                MidiMarker {
+                    tick: 2880,
+                    text: String::new(),
+                },
+            ],
+        };
+        assert_eq!(export.marker_events(), 3, "空文本 marker 不计入也不写出");
+        let bytes = export.to_smf_bytes().expect("编码");
+        let parsed = parse_smf(&bytes).expect("回读");
+        assert_eq!(
+            parsed
+                .markers
+                .iter()
+                .map(|marker| (marker.tick, marker.text.clone()))
+                .collect::<Vec<_>>(),
+            vec![
+                (0, Some("Intro".to_owned())),
+                (960, Some("Verse".to_owned())),
+                (1920, Some("Chorus".to_owned())),
+            ],
+            "三条 marker 按 tick 往返，空文本那条不存在"
+        );
+        // marker 在 conductor 轨（第 0 条 MTrk）⇒ 其字节先于任何音符字节。
+        let intro_at = position(&bytes, b"Intro").expect("Intro 字节必须在文件里");
+        let note_on_at = position(&bytes, &[0x90, 60, 100]).expect("NoteOn 字节必须在文件里");
+        assert!(
+            intro_at < note_on_at,
+            "marker 字节（conductor 轨）必须先于音符字节（音符轨）"
+        );
+    }
+
+    /// 判据 (T-FIX-2012513)：同 tick 同通道的 CC 按 RPN/NRPN 协议序落盘，
+    /// ⛔ 不按控制器号。输入 Vec 故意按控制器号排（6→38→100→101），
+    /// 编码器必须把它排回协议序（101→100→6→38）。
+    #[test]
+    fn same_tick_cc_follow_rpn_protocol_order_not_controller_order() {
+        let track = MidiExportTrack {
+            name: "Lead".to_owned(),
+            channel: 0,
+            notes: vec![note(1920, 60, 480, 100)],
+            control_changes: vec![
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 6,
+                    value: 12,
+                },
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 38,
+                    value: 0,
+                },
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 100,
+                    value: 0,
+                },
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 101,
+                    value: 0,
+                },
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 99,
+                    value: 2,
+                },
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 98,
+                    value: 1,
+                },
+                ExportControlChange {
+                    tick: 960,
+                    channel: 0,
+                    controller: 7,
+                    value: 100,
+                },
+            ],
+            bend_range_semitones: 2,
+        };
+        let bytes = export(MidiFormat::Parallel, vec![track])
+            .to_smf_bytes()
+            .expect("编码");
+        let parsed = parse_smf(&bytes).expect("回读");
+        assert_eq!(
+            parsed
+                .control_changes
+                .iter()
+                .map(|cc| (cc.tick, cc.channel, cc.controller, cc.value))
+                .collect::<Vec<_>>(),
+            vec![
+                (960, 0, 101, 0),
+                (960, 0, 100, 0),
+                (960, 0, 99, 2),
+                (960, 0, 98, 1),
+                (960, 0, 6, 12),
+                (960, 0, 38, 0),
+                (960, 0, 7, 100),
+            ],
+            "RPN 选参 101/100 在前、NRPN 选参 99/98 其次、数据 6/38 居中、其余 CC 7 殿后"
+        );
     }
 
     /// ⭐ `#312` 判据 1: 非空 `syllable` 写成 `FF 05`，排在同一 tick 的 `NoteOn`
@@ -3072,6 +3292,7 @@ mod tests {
     fn vlq_boundary_tick_is_encoded_as_four_bytes() {
         let boundary = u64::from(crate::vlq::VLQ_MAX);
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: DEFAULT_PPQ,
@@ -3156,6 +3377,7 @@ mod tests {
     #[test]
     fn tempo_map_round_trips() {
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -3200,6 +3422,7 @@ mod tests {
             is_minor: true,
         };
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -3236,6 +3459,7 @@ mod tests {
     fn a_signature_only_record_survives_the_round_trip_without_a_synthesised_tempo() {
         // tick 0: 只有拍号 3/8; tick 0 之后 960: 120 BPM + 4/4。
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -3278,6 +3502,7 @@ mod tests {
         // 输出顺序由内容决定: 带 tempo 的组按 (tempo, 拍号) 升序相邻写出。
         // 这里两条记录各自带自己的拍号, 因此回读必须配回**同一条**记录。
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -3634,6 +3859,7 @@ mod tests {
             denominator_pow2: Some(2),
         };
         let build = |first: MidiTempo, second: MidiTempo| MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -4012,6 +4238,7 @@ mod tests {
     #[test]
     fn the_note_validation_order_is_pinned() {
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: DEFAULT_PPQ,
@@ -4042,6 +4269,7 @@ mod tests {
     #[test]
     fn a_zero_ppq_is_reported_before_an_empty_track_list() {
         let source = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: 0,
@@ -4137,6 +4365,7 @@ mod tests {
             format!(
                 "{:?}",
                 MidiExport {
+                    markers: Vec::new(),
                     drum_channel_overrides: 0,
                     format: MidiFormat::SingleTrack,
                     ppq: 960,
@@ -4147,7 +4376,7 @@ mod tests {
                     copyright: None,
                 }
             ),
-            "MidiExport { format: SingleTrack, ppq: 960, tempos: [], tracks: [], key_signature: None, title: None, copyright: None, drum_channel_overrides: 0 }"
+            "MidiExport { format: SingleTrack, ppq: 960, tempos: [], tracks: [], key_signature: None, title: None, copyright: None, markers: [], drum_channel_overrides: 0 }"
         );
         assert_eq!(
             format!(
@@ -4253,6 +4482,7 @@ mod tests {
         );
 
         let export = || MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: DEFAULT_PPQ,
@@ -4397,6 +4627,7 @@ mod tests {
             bend_range_semitones: 2,
         };
         let forward = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -4407,6 +4638,7 @@ mod tests {
             copyright: None,
         };
         let reversed = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -4424,6 +4656,7 @@ mod tests {
 
         // `tempos` 同样顺序敏感。
         let with_tempos = |first: u64, second: u64| MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -4481,6 +4714,7 @@ mod tests {
     #[test]
     fn export_equality_distinguishes_format_and_ppq() {
         let base = MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
@@ -4557,6 +4791,7 @@ mod tests {
     #[test]
     fn program_change_follows_instrument_name() {
         let export = |name: &str| MidiExport {
+            markers: Vec::new(),
             drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: 960,
