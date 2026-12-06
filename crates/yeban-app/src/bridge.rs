@@ -2647,6 +2647,23 @@ pub const SEND_CREATE_NO_AUX_REASON: &str =
 /// `routing_graph.edges`（权威），⛔ 不是界面上的行数。
 pub const SEND_CREATE_DUPLICATE_REASON: &str = "该发送已存在（源与目的地相同），无法重复新建";
 
+/// "新建发送"不可用 / 提交被拒时逐字写出的原因：源轨是辅助返回或主总线。
+///
+/// 固定一级口径（手册 ch07：发送只允许从 MIDI/音频轨送往辅助总线轨）——
+/// 总线到总线发送（`AuxReturn` / `Master` 作源轨）不允许。T-FIX-2007609（审计 251 F-08）：
+/// `send_create_availability_for` / `send_create_ops_for` / `route_rewire_ops` /
+/// `route_connect_ops` 的 `"send"` 臂共用**这一句**逐字原因，⛔ 不另写一版。
+pub const SEND_CREATE_SOURCE_KIND_REASON: &str =
+    "发送源轨必须是 MIDI 或音频轨，辅助返回与主总线不能建发送";
+
+/// 发送源轨能不能建 `SendToAux` 边 —— 三处 planner 共用的**唯一**源轨类型判据。
+///
+/// `true` = `TrackKind::Midi | TrackKind::Audio`；`AuxReturn` / `Master` 作源轨
+/// ⇒ 总线到总线发送，与固定一级口径冲突。
+fn send_source_kind_allowed(kind: TrackKind) -> bool {
+    matches!(kind, TrackKind::Midi | TrackKind::Audio)
+}
+
 /// 发送增益的取用值域 (dB) —— **模型给的**，⛔ 不是界面里新写的一份范围表。
 ///
 /// 来源：`yeban-model` 的 `AutomationTarget::SendGain{..}.nominal_domain()`
@@ -2910,8 +2927,9 @@ pub fn route_disconnect_ops(project: &YebanProjectV1, edge_id: &str) -> Result<V
 /// 把一条路由边改到新目标的**一次提交** `Op` 批（T-FIX-2005296）。
 ///
 /// 语义：先断开旧边、再接一条**同类型、同增益**的新边（新身份）；两跳同批提交，
-/// 撤销时整批回退。目标类型必须与边类型匹配；环由 [`RoutingGraph::validate`]
-/// 在预演与提交时双重守住（模型是最终真理源）。
+/// 撤销时整批回退。目标类型必须与边类型匹配；`SendToAux` 边的源轨还必须是 MIDI/音频轨
+/// （T-FIX-2007609：固定一级口径，存量总线源边改线时同样拒绝，⛔ 不借改线洗白）；
+/// 环由 [`RoutingGraph::validate`] 在预演与提交时双重守住（模型是最终真理源）。
 pub fn route_rewire_ops(
     project: &YebanProjectV1,
     edge_id: &str,
@@ -2948,6 +2966,14 @@ pub fn route_rewire_ops(
         RoutingKind::SendToAux => {
             if dest_track.kind != TrackKind::AuxReturn {
                 return Err(ROUTE_SEND_DEST_REASON.to_owned());
+            }
+            // T-FIX-2007609：改线不改变源轨 —— 存量总线源发送边改到另一条辅助返回
+            // 仍是总线到总线发送，同样拒绝（源轨不在 `tracks` 里是已损坏的边，
+            // 不在这里另行裁决，留给模型提交层）。
+            if let Some(source_track) = project.tracks.get(&edge.source_node)
+                && !send_source_kind_allowed(source_track.kind)
+            {
+                return Err(SEND_CREATE_SOURCE_KIND_REASON.to_owned());
             }
         }
         RoutingKind::Sidechain => {
@@ -3027,6 +3053,11 @@ pub fn route_connect_ops(
             return Err(ROUTE_BUS_OUTPUT_DEST_REASON.to_owned());
         }
         ("output", _, _) => return Err(ROUTE_OUTPUT_DEST_REASON.to_owned()),
+        // T-FIX-2007609：`"send"` 的源轨是总线时，错不在目标 —— 原因必须指源轨，
+        // ⛔ 不再错报 `ROUTE_SEND_DEST_REASON`（目的地明明就是辅助返回轨）。
+        ("send", TrackKind::AuxReturn | TrackKind::Master, _) => {
+            return Err(SEND_CREATE_SOURCE_KIND_REASON.to_owned());
+        }
         ("send", _, _) => return Err(ROUTE_SEND_DEST_REASON.to_owned()),
         _ => return Err("未知的连接类型".to_owned()),
     };
@@ -3051,11 +3082,13 @@ pub fn route_connect_ops(
 /// "新建发送"的可用性 ＋ 不可用时的**逐字**原因（[`ViewState`] 与宿主提交路径共用的
 /// **唯一**口径）。
 ///
-/// 三条不可用分支，按优先级：
+/// 四条不可用分支，按优先级：
 ///
 /// 1. 没有展示轨 ⇒ [`SEND_CREATE_NO_TRACK_REASON`]；
-/// 2. 没有 `AuxReturn` 轨 ⇒ [`SEND_CREATE_NO_AUX_REASON`]；
-/// 3. 展示轨到那条 aux **已经**有一条 `SendToAux` 边 ⇒
+/// 2. 展示轨是辅助返回或主总线 ⇒ [`SEND_CREATE_SOURCE_KIND_REASON`]
+///    （T-FIX-2007609：固定一级口径，发送源轨只能是 MIDI/音频轨）；
+/// 3. 没有 `AuxReturn` 轨 ⇒ [`SEND_CREATE_NO_AUX_REASON`]；
+/// 4. 展示轨到那条 aux **已经**有一条 `SendToAux` 边 ⇒
 ///    [`SEND_CREATE_DUPLICATE_REASON`]（⭐ 任务单 `#160`：`#159` 登记过"连点会各建
 ///    一条新边"）。
 ///
@@ -3090,6 +3123,9 @@ pub fn send_create_availability_for(
     let Some(track) = track else {
         return (false, SEND_CREATE_NO_TRACK_REASON.to_owned());
     };
+    if !send_source_kind_allowed(track.kind) {
+        return (false, SEND_CREATE_SOURCE_KIND_REASON.to_owned());
+    }
     let Some(aux) = send_aux_target_by_id(project, dest_id) else {
         return (false, send_aux_missing_reason(dest_id).to_owned());
     };
@@ -3527,9 +3563,10 @@ fn track_create_plan(
 ///
 /// # Errors
 ///
-/// 源轨到既有辅助返回**已有**一条 `SendToAux` 边 ⇒ [`SEND_CREATE_DUPLICATE_REASON`]；
-/// 工程没有主总线（建不出辅助返回轨）⇒ [`TRACK_CREATE_NO_MASTER_REASON`]（建轨那条
-/// 口径原样透传，⛔ 不另写一句）。
+/// 源轨是辅助返回或主总线 ⇒ [`SEND_CREATE_SOURCE_KIND_REASON`]（固定一级口径，
+/// T-FIX-2007609）；源轨到既有辅助返回**已有**一条 `SendToAux` 边 ⇒
+/// [`SEND_CREATE_DUPLICATE_REASON`]；工程没有主总线（建不出辅助返回轨）⇒
+/// [`TRACK_CREATE_NO_MASTER_REASON`]（建轨那条口径原样透传，⛔ 不另写一句）。
 pub fn send_create_ops(project: &YebanProjectV1, track: &TrackV3) -> Result<Vec<Op>, String> {
     send_create_ops_for(project, track, "")
 }
@@ -3537,12 +3574,16 @@ pub fn send_create_ops(project: &YebanProjectV1, track: &TrackV3) -> Result<Vec<
 /// 为选中的辅助返回轨建立发送边。空身份使用默认目的地，没有返回轨时可同时建轨。
 ///
 /// # Errors
-/// 已存在同源同目的地的发送、指定目的地无效或无法自动建轨时拒绝。
+/// 源轨是辅助返回或主总线 ⇒ [`SEND_CREATE_SOURCE_KIND_REASON`]（固定一级口径，
+/// T-FIX-2007609）；已存在同源同目的地的发送、指定目的地无效或无法自动建轨时拒绝。
 pub fn send_create_ops_for(
     project: &YebanProjectV1,
     track: &TrackV3,
     dest_id: &str,
 ) -> Result<Vec<Op>, String> {
+    if !send_source_kind_allowed(track.kind) {
+        return Err(SEND_CREATE_SOURCE_KIND_REASON.to_owned());
+    }
     let mut ops = Vec::new();
     let destination = match send_aux_target_by_id(project, dest_id) {
         Some(aux) => {

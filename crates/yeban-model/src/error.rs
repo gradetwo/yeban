@@ -444,6 +444,19 @@ pub enum ModelError {
         bus: EntityId,
     },
 
+    /// 发送源是总线（辅助返回 / 主总线）：**只有 MIDI/音频轨能建发送**。
+    ///
+    /// 与 [`Self::SidechainSourceIsBus`] 同款处置（T-FIX-2007609，审计 251 F-08）：
+    /// `Op::ConnectRouting` 在落盘前就拒绝这种边；桥侧 planner 同样先拦，
+    /// 原因逐字 `SEND_CREATE_SOURCE_KIND_REASON`。装载路径**不**拦 ——
+    /// 存量工程里已有的总线源发送边仍可打开、保留（见 `RoutingGraph::validate`
+    /// 的说明：它只校验图自洽，不校验边类型与轨类型的相容性）。
+    #[error("send source `{bus}` is a bus; only audio/MIDI tracks may send to an aux return")]
+    SendSourceIsBus {
+        /// 被当作发送源的总线身份。
+        bus: EntityId,
+    },
+
     /// 同一集合中出现了重复身份。
     #[error("duplicate entity id `{id}`")]
     DuplicateEntityId {

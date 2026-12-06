@@ -2914,6 +2914,26 @@ impl Op {
                         bus: edge.source_node,
                     });
                 }
+                // ⭐ T-FIX-2007609（审计 251 F-08）：发送源只能是 MIDI/音频轨。
+                // 与侧链键源同款处置：经 MCP / 工程文件传入的辅助返回 / 主总线
+                // 发送源在落盘前响亮拒绝。桥侧 planner 先拦同一条规则（逐字原因
+                // `SEND_CREATE_SOURCE_KIND_REASON`），这里是最后一道防线 ——
+                // MCP 直推 `ConnectRouting` 绕过桥侧，不经这里就拦不住。
+                // ⛔ 装载路径不拦：存量总线源发送边仍可打开（`RoutingGraph::validate`
+                // 不校验边类型与轨类型的相容性），只拦**新建**边。
+                if edge.kind == crate::project::RoutingKind::SendToAux
+                    && doc.tracks.get(&edge.source_node).is_some_and(|track| {
+                        matches!(
+                            track.kind,
+                            crate::project::TrackKind::AuxReturn
+                                | crate::project::TrackKind::Master
+                        )
+                    })
+                {
+                    return Err(ModelError::SendSourceIsBus {
+                        bus: edge.source_node,
+                    });
+                }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::DuplicateEntityId { id: edge.id });
                 }
@@ -10541,9 +10561,14 @@ mod tests {
                     };
                     // T-FIX-52：成环的 ConnectRouting 会被前置条件拒绝，本生成器
                     // 只吐**保证可应用**的操作 ⇒ 先在同一份图上试判环。
+                    // T-FIX-2007609：总线源的 SendToAux 同样会被前置条件拒绝 ⇒
+                    // 源轨不是 MIDI/音频轨时不吐这条边，落到兜底操作。
+                    let source_is_track = doc.tracks.get(&source).is_some_and(|track| {
+                        matches!(track.kind, TrackKind::Midi | TrackKind::Audio)
+                    });
                     let mut probe = doc.routing_graph.clone();
                     probe.edges.insert(id, edge);
-                    if probe.validate_acyclic().is_ok() {
+                    if source_is_track && probe.validate_acyclic().is_ok() {
                         return Op::ConnectRouting { edge };
                     }
                 }
@@ -15264,5 +15289,217 @@ mod tests {
             "来自总线的侧链键源必须响亮拒绝"
         );
         assert!(doc.routing_graph.edges.is_empty(), "拒绝时工程零改动");
+    }
+
+    /// ⭐ T-FIX-2007609 红对照判据（模型校验层）：总线源发送在落盘前拒绝。
+    ///
+    /// 与 `connect_sidechain_from_bus_is_rejected_before_write` 同款处置：
+    /// `AuxReturn` 与 `Master` 作 `SendToAux` 源轨时，`ConnectRouting`
+    /// 在落盘前响亮拒绝（固定一级口径）；MIDI/音频轨源放行。
+    #[test]
+    fn connect_send_to_aux_from_bus_is_rejected_before_write() {
+        let mut doc = YebanProjectV1::default();
+        let bus = EntityId::new();
+        let bus2 = EntityId::new();
+        let master = EntityId::new();
+        let lead = EntityId::new();
+        doc.tracks.insert(
+            bus,
+            TrackV3 {
+                id: bus,
+                kind: TrackKind::AuxReturn,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            bus2,
+            TrackV3 {
+                id: bus2,
+                kind: TrackKind::AuxReturn,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            master,
+            TrackV3 {
+                id: master,
+                kind: TrackKind::Master,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            lead,
+            TrackV3 {
+                id: lead,
+                ..TrackV3::default()
+            },
+        );
+        doc.routing_graph.nodes = vec![bus, bus2, lead, master];
+        // 辅助返回作源轨 ⇒ 拒绝（目的地是另一条合法的辅助返回轨，
+        // 断言只钉源轨原因，不依赖目的地检查）。
+        let op = Op::ConnectRouting {
+            edge: RoutingEdge {
+                id: EntityId::new(),
+                source_node: bus,
+                destination_node: bus2,
+                kind: RoutingKind::SendToAux,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        };
+        assert_eq!(
+            op.apply(&mut doc),
+            Err(ModelError::SendSourceIsBus { bus }),
+            "来自辅助返回轨的发送源必须响亮拒绝"
+        );
+        // 主总线作源轨 ⇒ 同样拒绝。
+        let op = Op::ConnectRouting {
+            edge: RoutingEdge {
+                id: EntityId::new(),
+                source_node: master,
+                destination_node: bus,
+                kind: RoutingKind::SendToAux,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        };
+        assert_eq!(
+            op.apply(&mut doc),
+            Err(ModelError::SendSourceIsBus { bus: master }),
+            "来自主总线的发送源必须响亮拒绝"
+        );
+        assert!(doc.routing_graph.edges.is_empty(), "拒绝时工程零改动");
+    }
+
+    /// ⭐ T-FIX-2007609：MIDI/音频轨作发送源放行（与上一判据成对）。
+    #[test]
+    fn connect_send_to_aux_from_track_is_allowed() {
+        let mut doc = YebanProjectV1::default();
+        let bus = EntityId::new();
+        let lead = EntityId::new();
+        let audio = EntityId::new();
+        doc.tracks.insert(
+            bus,
+            TrackV3 {
+                id: bus,
+                kind: TrackKind::AuxReturn,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            lead,
+            TrackV3 {
+                id: lead,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            audio,
+            TrackV3 {
+                id: audio,
+                kind: TrackKind::Audio,
+                ..TrackV3::default()
+            },
+        );
+        doc.routing_graph.nodes = vec![audio, bus, lead];
+        for source in [lead, audio] {
+            let edge_id = EntityId::new();
+            let op = Op::ConnectRouting {
+                edge: RoutingEdge {
+                    id: edge_id,
+                    source_node: source,
+                    destination_node: bus,
+                    kind: RoutingKind::SendToAux,
+                    gain_db: None,
+                    source_lane: None,
+                    dest_lane: None,
+                },
+            };
+            op.apply(&mut doc).expect("MIDI/音频轨作发送源必须放行");
+            assert!(
+                doc.routing_graph.edges.contains_key(&edge_id),
+                "放行后边必须在图里"
+            );
+        }
+    }
+
+    /// ⭐ T-FIX-2007609：存量总线源发送边**不**在装载时被丢弃。
+    ///
+    /// 模型校验层只拦**新建**边：`RoutingGraph::validate` 不校验边类型与轨类型
+    /// 的相容性 ⇒ 一条已在工程文件里的总线源 `SendToAux` 边照常打开、
+    /// `validate()` 通过、JSON 往返后边仍在。删掉这条边再撤销会重放
+    /// `ConnectRouting`，将被新前置条件拒绝 —— 与 T-FIX-2006279 侧链前例同一取舍。
+    #[test]
+    fn legacy_bus_sourced_send_edge_still_loads() {
+        let mut doc = YebanProjectV1::default();
+        let bus = EntityId::new();
+        let bus2 = EntityId::new();
+        let master = EntityId::new();
+        let lead = EntityId::new();
+        doc.tracks.insert(
+            bus,
+            TrackV3 {
+                id: bus,
+                kind: TrackKind::AuxReturn,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            bus2,
+            TrackV3 {
+                id: bus2,
+                kind: TrackKind::AuxReturn,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            master,
+            TrackV3 {
+                id: master,
+                kind: TrackKind::Master,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            lead,
+            TrackV3 {
+                id: lead,
+                ..TrackV3::default()
+            },
+        );
+        doc.master_bus_track_id = master;
+        let mut nodes = vec![bus, bus2, lead, master];
+        nodes.sort_unstable();
+        doc.routing_graph.nodes = nodes;
+        // 存量边：绕过 Op 直接写入图（模拟旧版本写出的工程文件）。
+        let edge_id = EntityId::new();
+        doc.routing_graph.edges.insert(
+            edge_id,
+            RoutingEdge {
+                id: edge_id,
+                source_node: bus,
+                destination_node: bus2,
+                kind: RoutingKind::SendToAux,
+                gain_db: Some(-6.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        doc.validate().expect("存量总线源发送边必须能打开");
+        // JSON 往返：边不丢失（装载不静默丢弃）。
+        let json = serde_json::to_string(&doc).expect("工程必须能序列化");
+        let reloaded: YebanProjectV1 = serde_json::from_str(&json).expect("工程必须能反序列化");
+        assert_eq!(
+            reloaded.routing_graph.edges.len(),
+            1,
+            "往返后存量边必须仍在"
+        );
+        assert!(
+            reloaded.routing_graph.edges.contains_key(&edge_id),
+            "往返后存量边身份不变"
+        );
+        reloaded.validate().expect("往返后工程仍须合法");
     }
 }

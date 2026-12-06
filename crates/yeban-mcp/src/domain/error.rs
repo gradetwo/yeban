@@ -230,6 +230,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::RoutingLaneEndpointsOnNonSidechain { .. }
         // T-FIX-2006279：侧链键源是总线 —— 同款"载荷形状不合法"。
         | ModelError::SidechainSourceIsBus { .. }
+        // T-FIX-2007609：发送源是总线 —— 同款"载荷形状不合法"。
+        | ModelError::SendSourceIsBus { .. }
         // 多 take 线（T-FIX-637）：空组 / 重复候选 / 候选不是音频 / 下标越界 /
         // comp 区间越界或重叠 —— 都是"载荷形状不合法"，同款处置。
         | ModelError::TakeGroupEmpty { .. }
