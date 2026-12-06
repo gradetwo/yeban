@@ -41,7 +41,7 @@ Work through these in order, changing only one thing per step and listening afte
 
 Settings $\to$ Audio... has input-device selection and a live input level (shown
 while the panel is open), so you can confirm a signal arrives before actually
-recording. The recording path uses the project's sample rate (48 kHz by default); after changing devices, the next recording uses the new one.
+recording. The recording path uses the project's sample rate (48 kHz by default); after changing devices, the next recording uses the new input device, still at the project sample rate.
 
 \subsection{Limits of MIDI input}
 
@@ -88,7 +88,7 @@ loopback measurement.
 In the status line "Current output: device · sample rate Hz · channels · buffer …", the Hz
 value is the rate the device negotiated, which may differ from the project sample rate. The
 sample-rate selector in Audio Settings starts with "Follow project (the project rate)" and then
-lists the standard rates the device supports; when the device supports fewer than two standard
+lists the standard rates the device supports; when there is no output device, the panel shows "No output device; sample-rate switching is unavailable" instead of a selector; when the device supports fewer than two standard
 rates, the panel shows "This device does not support sample-rate switching" instead of a
 selector, and when project and device rates differ the panel shows a separate notice. If
 switching the output device fails, the app rolls back the settings file, the live value used by
@@ -164,7 +164,7 @@ No sound & \texttt{troubleshoot-silence} \\
 Devices and drivers & \texttt{troubleshoot-devices} \\
 A project will not open & \texttt{troubleshoot-project-open} \\
 Performance and memory thresholds & \texttt{troubleshoot-performance} \\
-Device Disconnect and Automatic Reconnect & \textit{no in-app help topic} \\
+Device Disconnect and Automatic Reconnect & \texttt{troubleshoot-device-disconnect} \\
 Minimum verification and CI verdict & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}

@@ -94,7 +94,7 @@ los ajustes dicen A y en realidad suena B.
 En la línea de estado «Salida actual: dispositivo · Hz · canales · búfer …», el valor en
 Hz es la tasa negociada con el dispositivo y puede diferir de la tasa del proyecto. El selector
 de tasa de muestreo de los ajustes de audio empieza por «Seguir proyecto (tasa del proyecto)» y
-luego lista las tasas estándar que admite el dispositivo; si admite menos de dos, el panel
+luego lista las tasas estándar que admite el dispositivo; si no hay dispositivo de salida, el panel muestra «Sin dispositivo de salida: no se puede cambiar la frecuencia de muestreo» en lugar del selector; si admite menos de dos, el panel
 muestra «Este dispositivo no admite cambiar la tasa de muestreo» en lugar del selector, y si
 proyecto y dispositivo difieren el panel lo indica aparte. Si falla el cambio de dispositivo de
 salida, la aplicación revierte a la vez el archivo de ajustes, el valor vivo de la producción y
@@ -171,7 +171,7 @@ Sin sonido & \texttt{troubleshoot-silence} \\
 Dispositivos y controladores & \texttt{troubleshoot-devices} \\
 Un proyecto no se abre & \texttt{troubleshoot-project-open} \\
 Rendimiento y umbrales de memoria & \texttt{troubleshoot-performance} \\
-Desconexión de dispositivos y reconexión automática & \textit{sin tema de ayuda en la aplicación} \\
+Desconexión de dispositivos y reconexión automática & \texttt{troubleshoot-device-disconnect} \\
 Verificación mínima y veredicto de CI & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}

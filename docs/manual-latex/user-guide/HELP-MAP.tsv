@@ -71,4 +71,5 @@ chapter	section	anchor
 11	设备与驱动	troubleshoot-devices
 11	工程打不开	troubleshoot-project-open
 11	性能与内存门槛	troubleshoot-performance
+11	设备断开与自动重连	troubleshoot-device-disconnect
 11	最小验证集与 CI 判决	troubleshoot-verification

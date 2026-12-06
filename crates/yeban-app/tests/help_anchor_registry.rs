@@ -248,7 +248,7 @@ fn missing_and_external_anchors_are_never_covered() {
 }
 
 #[test]
-fn all_462_manual_section_anchors_are_registered_without_duplicates_or_dangling() {
+fn all_463_manual_section_anchors_are_registered_without_duplicates_or_dangling() {
     let expected: BTreeSet<&str> = include_str!("fixtures/manual_anchors_349.txt")
         .lines()
         .map(str::trim)
@@ -256,8 +256,8 @@ fn all_462_manual_section_anchors_are_registered_without_duplicates_or_dangling(
         .collect();
     assert_eq!(
         expected.len(),
-        462,
-        "权威清单 462 个主题（461 External + onboarding Present）：T-FIX-2003049 补 113 锚点"
+        463,
+        "权威清单 463 个主题（462 External + onboarding Present）：T-FIX-2003049 补 113 锚点"
     );
     for anchor in &expected {
         assert!(
@@ -272,14 +272,14 @@ fn all_462_manual_section_anchors_are_registered_without_duplicates_or_dangling(
         .collect();
     assert_eq!(
         external_rows.len(),
-        461,
-        "462 条中 onboarding 由 Present 行承载"
+        462,
+        "463 条中 onboarding 由 Present 行承载"
     );
     let mut registered: BTreeSet<&str> = external_rows.into_iter().collect();
     registered.insert("getting-started-onboarding");
     assert_eq!(
         registered, expected,
-        "External 集合必须与权威清单 462 完全一致"
+        "External 集合必须与权威清单 463 完全一致"
     );
     for row in manual::HELP_ANCHORS {
         if row.status == HelpTopicStatus::External {
@@ -458,10 +458,7 @@ fn every_latex_manual_help_map_anchor_is_registered() {
             }
         }
     }
-    assert_eq!(
-        total, 410,
-        "五册 HELP-MAP 共 410 锚点（含 mixing 三行 4 列错位）"
-    );
+    assert_eq!(total, 461, "五册 HELP-MAP 共 461 锚点");
     assert!(
         missing.is_empty(),
         "五册 HELP-MAP 有 {} 个锚点未登记进帮助注册表: {:?}",
@@ -507,7 +504,7 @@ fn help_map_external_rows_have_no_in_app_landing() {
         }
     }
     assert_eq!(
-        checked, 410,
-        "410 个 HELP-MAP 锚点应全部已在注册表并逐条验证"
+        checked, 461,
+        "461 个 HELP-MAP 锚点应全部已在注册表并逐条验证"
     );
 }

@@ -71,4 +71,5 @@ chapter	section	anchor
 11	Périphériques et pilotes	troubleshoot-devices
 11	Un projet ne s'ouvre pas	troubleshoot-project-open
 11	Performances et seuils de mémoire	troubleshoot-performance
+11	Déconnexion d'appareil et reconnexion automatique	troubleshoot-device-disconnect
 11	Vérification minimale et verdict de la CI	troubleshoot-verification

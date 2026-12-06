@@ -90,7 +90,7 @@ also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B
 In der Statuszeile „Aktuelle Ausgabe: Gerät · Hz · Kanäle · Puffer …“ ist der Hz-Wert die
 vom Gerät ausgehandelte Rate und kann von der Projekt-Sample-Rate abweichen. Der
 Sample-Rate-Wähler in den Audio-Einstellungen beginnt mit „Projekt folgen (Projekt-Rate)“ und
-listet danach die vom Gerät unterstützten Standardraten; unterstützt das Gerät weniger als zwei,
+listet danach die vom Gerät unterstützten Standardraten; gibt es kein Ausgabegerät, zeigt das Panel „Kein Ausgabegerät: Samplerate-Wechsel nicht möglich“ statt des Wählers; unterstützt das Gerät weniger als zwei,
 zeigt das Panel „Dieses Gerät unterstützt keinen Sample-Rate-Wechsel“ statt des Wählers, und
 bei Abweichung zwischen Projekt und Gerät erscheint ein eigener Hinweis. Scheitert der Wechsel
 des Ausgabegeräts, rollt die Anwendung Einstellungsdatei, den Live-Wert der Produktionsschleife
@@ -163,7 +163,7 @@ Kein Ton & \texttt{troubleshoot-silence} \\
 Geräte und Treiber & \texttt{troubleshoot-devices} \\
 Ein Projekt lässt sich nicht öffnen & \texttt{troubleshoot-project-open} \\
 Leistungs- und Speicherschwellen & \texttt{troubleshoot-performance} \\
-Gerätegetrennt und automatische Wiederverbindung & \textit{kein Hilfethema in der App} \\
+Gerätegetrennt und automatische Wiederverbindung & \texttt{troubleshoot-device-disconnect} \\
 Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}

@@ -92,7 +92,7 @@ configurações dizem A e o áudio de fato sai em B.
 Na linha de status «Saída atual: dispositivo · Hz · canais · buffer …», o valor em Hz é
 a taxa negociada com o dispositivo e pode diferir da taxa do projeto. O seletor de taxa de
 amostragem dos ajustes de áudio começa por «Seguir projeto (taxa do projeto)» e depois lista as
-taxas padrão aceitas pelo dispositivo; se ele aceitar menos de duas, o painel mostra «Este
+taxas padrão aceitas pelo dispositivo; se não houver dispositivo de saída, o painel mostra «Sem dispositivo de saída: não é possível trocar a taxa de amostragem» no lugar do seletor; se ele aceitar menos de duas, o painel mostra «Este
 dispositivo não permite trocar a taxa de amostragem» no lugar do seletor, e se projeto e
 dispositivo diferirem o painel avisa à parte. Se a troca do dispositivo de saída falhar, o app
 reverte juntos o arquivo de ajustes, o valor vivo da produção e o índice na tela para o
@@ -166,7 +166,7 @@ Sem som & \texttt{troubleshoot-silence} \\
 Dispositivos e drivers & \texttt{troubleshoot-devices} \\
 Um projeto não abre & \texttt{troubleshoot-project-open} \\
 Desempenho e limites de memória & \texttt{troubleshoot-performance} \\
-Desconexão de dispositivo e reconexão automática & \textit{sem tópico de ajuda no aplicativo} \\
+Desconexão de dispositivo e reconexão automática & \texttt{troubleshoot-device-disconnect} \\
 Verificação mínima e veredito do CI & \texttt{troubleshoot-verification} \\
 \hline
 \end{tabular}

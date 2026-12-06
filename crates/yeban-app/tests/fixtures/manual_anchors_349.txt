@@ -342,6 +342,7 @@ shortcuts-policy-table
 shortcuts-project-edit
 shortcuts-record-misc
 tracks-types-header
+troubleshoot-device-disconnect
 troubleshoot-devices
 troubleshoot-performance
 troubleshoot-project-open

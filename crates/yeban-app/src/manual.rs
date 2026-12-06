@@ -2246,6 +2246,12 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
         entry: None,
     },
     HelpAnchor {
+        anchor: "troubleshoot-device-disconnect",
+        status: HelpTopicStatus::External,
+        chapter: None,
+        entry: None,
+    },
+    HelpAnchor {
         anchor: "troubleshoot-devices",
         status: HelpTopicStatus::External,
         chapter: None,
