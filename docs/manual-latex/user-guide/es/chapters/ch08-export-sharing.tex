@@ -86,7 +86,7 @@ El recibo de exportación da lecturas medidas: recuento de tramas, pico verdader
 la carga de trabajo del limitador, además de la ubicación de salida. Estos números
 proceden del renderizado real, no de copiar de vuelta los campos de entrada; si el
 limitador estaba activado y si hubo recorte debe leerse en el recibo, no adivinarse.
-Nota: las lecturas de pico verdadero y del limitador solo aparecen en el recibo de la GUI; la línea `exported-wav:` de la CLI no las incluye.
+Nota: las lecturas de pico verdadero y del limitador sólo aparecen en el recibo de la GUI; la línea normal `exported-wav:` de la CLI no las incluye (el perfil de depuración de la CLI sí puede imprimirlas).
 
 \section{Ajustes predefinidos de exportación y exportación por lotes}
 
@@ -195,7 +195,7 @@ misma pista no tienen ruta offline y se ignoran. La advertencia nombra el dispos
 afectado y sus parámetros ignorados; fusione los parámetros en el primer dispositivo de
 la pista, o reordene los dispositivos, y vuelva a exportar.
 
-\subsection{Directorio de salida en la GUI: selector y ruta fija}
+\subsection{Directorio de salida: selector de la GUI y rechazo de MCP}
 
 En la GUI, Archivo $\to$ Exportar stems... primero pide una carpeta: se abre un selector
 de carpetas en el directorio fijo predeterminado de abajo, y puede elegir otra carpeta.
@@ -203,10 +203,9 @@ Cancelar el selector cancela la exportación en silencio: no se escribe nada y n
 ningún error. Los stems no tienen diálogo de opciones de formato, profundidad de bits ni
 frecuencia de muestreo (a diferencia de la exportación WAV de la mezcla completa); los únicos
 parámetros viven en la ruta CLI/MCP (\texttt{--export-stems}, \texttt{--stems-track-ids},
-\texttt{trackIds}, \texttt{dryRun}).
+\texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
 
-Cuando no hay selector de carpetas disponible (compilaciones headless y ejecuciones
-dirigidas por MCP), la exportación recurre a un directorio fijo:
+El directorio fijo sólo es un respaldo de la ruta de la GUI sin selector de carpetas (compilaciones headless). La herramienta MCP \texttt{yeban\_export\_stems} no usa ese respaldo: si falta \texttt{outDir}, rechaza la llamada en voz alta con un error. El directorio fijo es:
 
 \begin{itemize}
   \item Windows con \texttt{USERPROFILE} definido:
