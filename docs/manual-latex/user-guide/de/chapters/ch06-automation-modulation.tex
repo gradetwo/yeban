@@ -20,7 +20,7 @@ und die tatsächliche Grenze der Modulation in der aktuellen Build.
 
 \subsection{Automationsspuren anzeigen}
 
-Verwenden Sie den Schalter „Automation anzeigen“ (Cmd/Strg+Shift+A), um
+Verwenden Sie den Menüeintrag „Automationsspuren ein-/ausblenden“ (Cmd/Strg+Shift+A), um
 Automationsspuren anzuzeigen. Jede Nicht-Master-Spur kann eigene
 Spuren haben, geordnet nach Zielparameter. Eine Spur enthält eine Kurve aus Scheitelpunkten,
 die in zeitlicher Reihenfolge verbunden sind; ihre horizontale Achse entspricht der Arrangement-Timeline, sodass
@@ -31,7 +31,7 @@ Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 \subsection{Kurve zeichnen und bearbeiten}
 
 Die Kurve einer Spur besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
-Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Automationsspuren mit Ziel Macro oder MIDI CC werden während der Echtzeitwiedergabe bei eingeschaltetem Lesen als „nicht gelandet (nur Export)“ markiert: Sie wirken nur auf den Export und treiben in Echtzeit keinen Parameter; bei ausgeschaltetem Lesen zeigen sie stattdessen die Markierung „Lesen aus“ und werden nicht als „nicht gelandet“ markiert.
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „Nicht angewendet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Automationsspuren mit Ziel Macro oder MIDI CC werden während der Echtzeitwiedergabe bei eingeschaltetem Lesen als „Nicht angewendet (nur Export)“ markiert: Sie wirken nur auf den Export und treiben in Echtzeit keinen Parameter; bei ausgeschaltetem Lesen zeigen sie stattdessen die Markierung „Lesen aus“ und werden nicht als „Nicht angewendet“ markiert.
 
 Während der Wiedergabe folgt das Etikett des aktuellen Werts der Spur dem Abspielkopf und aktualisiert sich Tick für Tick: Der angezeigte Wert ist der Automationswert am Tick des Abspielkopfs.
 
@@ -92,7 +92,7 @@ Latch & Kein reales Verhalten (als Touch behandelt) \\
 \end{tabular}
 \end{table}
 
-Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt.
+Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt. Dabei wird jeder Scheitelpunkt auf den nominalen Verstärkungsbereich begrenzt: Ein Scheitelpunkt, der bereits an der Bereichsgrenze liegt, bewegt sich nicht um den vollen Faderbetrag.
 
 \section{Parameterbindung und LFO}
 
@@ -106,7 +106,7 @@ Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Land
 \subsection{Die tatsächliche LFO-Grenze}
 
 Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO} (Niederfrequenz-Oszillator): einen,
-den alle Stimmen teilen, pro Block ausgewertet, mit wählbaren Wellenformen; und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo) und \texttt{Cutoff} (Filter-Wobble); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler — stellen Sie stattdessen diese vier Geräteparameter ein.
+den alle Stimmen teilen, pro Block ausgewertet, mit wählbaren Wellenformen (Sinus, Dreieck, Rechteck, Sägezahn); und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo) und \texttt{Cutoff} (Filter-Wobble); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt.
 
 \begin{figure}[htbp]
 \centering
@@ -120,11 +120,11 @@ den alle Stimmen teilen, pro Block ausgewertet, mit wählbaren Wellenformen; und
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Automationsfluss und die LFO-Grenze: durchgezogen = verfügbarer Pfad; der LFO wird über Geräteparameter erreicht, nicht über einen eigenen Regler}
+\caption{Automationsfluss und die LFO-Grenze: durchgezogen = verfügbarer Pfad; der LFO wird über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung erreicht, nicht über einen eigenen Regler}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-Aus diesem Grund beschreibt dieses Kapitel Vibrato und Filter-Sweep als Funktionen, die über Geräteparameter verfügbar sind. In der GUI gibt es keinen eigenen LFO-Regler — um die Modulation einzuschalten, stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter des Geräts ein; Sie haben kein Bedienelement übersehen.
+Aus diesem Grund beschreibt dieses Kapitel Vibrato und Filter-Sweep als Funktionen, die über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung verfügbar sind. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — um die Modulation einzuschalten, stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt; Sie haben kein Bedienelement übersehen.
 
 \section{Zuordnung zu Hilfethemen}
 
@@ -145,6 +145,11 @@ LFO-Grenze & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Off/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und über Geräteparameter (\texttt{lfo\_depth} und zugehörige) gesteuert wird.
+\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Off/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
 
-\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur dieser berührte Abschnitt geschrieben wurde; wechseln Sie zurück auf Off, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; stellen Sie schließlich \texttt{lfo\_depth} des Geräts über 0 und das Ziel auf Pitch und bestätigen Sie, dass Sie ein Vibrato erhalten (in der GUI gibt es keinen eigenen LFO-Regler).
+\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur ein einziger Punkt im Moment des Loslassens geschrieben wurde (kein Abschnitt); wechseln Sie zurück auf Off, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; stellen Sie schließlich \texttt{lfo\_depth} über die Geräteklang-Schlüssel der Projekt-JSON (oder eine Voreinstellung, die diese Schlüssel trägt) über 0 und das Ziel auf Pitch und bestätigen Sie, dass Sie ein Vibrato erhalten (in der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht).
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \url{https://www.izotope.com/en/learn}——iZotope-Lernbibliothek: Fallstudien zu Automation, Dynamik und Mischung lesen, um zu verstehen, „wann man bewegt und wie viel“.
+\end{itemize}
