@@ -11,7 +11,7 @@
   在路径框里手工把后缀改成 `.mp3` 或 `.ogg`；通过 Ctrl+O 浏览只会得到 `.wav`。
 - 对话框里可以设：输出路径（Ctrl+O 浏览）、位深、导出声道（立体声 2ch / 单声道 1ch）、导出时长（秒）、主总线限制器开关、导出范围（全曲 / 当前循环区间 / 当前选中片段）、导出前峰值预检（导出前测量本次范围真峰值，超过 -0.1 dBFS 时自动启用限制器）、打开输出目录（仅最近一次成功导出后可用），以及 ADM 数据目录；目标文件已存在时弹覆盖确认，确认后覆盖导出、取消则不写盘。采样率填 `auto`（跟随工程采样率）或固定档（44100/48000/88200/96000/192000 Hz）；固定档必须与工程采样率一致，选了不同的采样率会响亮拒绝且不写文件，绝不静默重采样。
 - 默认值：采样率填 `auto`（跟随工程采样率，工程缺省 48 kHz）；位深跟随工程（`auto` 态打开对话框时按工程位深重播，读不到工程时保持 `24`）；
-  时长在打开弹窗时按工程可闻末端预填，空工程或手动清空则回退 8 秒。
+  时长在打开弹窗时按工程可闻末端预填，空工程回退 8 秒；非空工程手动清空时长后按可闻末端回退。
 - 路径第一次打开时预填**绝对路径**：已保存工程优先工程目录下按工程标题派生的文件名（标题为空或清洗后仍为通用名时回落 `ui-export.wav`）；未保存工程同样按工程标题派生文件名（标题为空或清洗后为通用名时回落 `ui-export.wav`），落点为文档目录 `Yeban/`。
   旧版遗留的裸 `ui-export.wav` 会被替换成绝对路径，绝不再落进程当前目录；
   之后重开保留你改过的值，用户自己填过的时长也按原字符保留。
@@ -28,13 +28,14 @@
   GUI 结构化回执另有 `true_peak_dbtp`、`limiter_reductions`、`headroom_db`、
   `integrated_lufs`、`loudness_range_lu` 与音频片段渲染/跳过计数；
   CLI 的 `exported-wav:` 一行没有真峰值、限制器与响度读数。
+  削波时 CLI 在 `exported-wav:` 行之外另打一行削波提示（含 `clippedSamples` / `suggestedTrimDb`）；`--debug` 时另打一行导出明细（含真峰值等读数）。
 - 回执字段（GUI 与 CLI 口径不同）：
   - GUI：`outcome`、`path`、`frames`、`sample_rate`、`channels`、`bits`、
     `bytes`、`source`、`digest`、`container`、`adm_chunks`、`adm_note`、
     `overwritten`、`audio_clips_rendered`、`audio_clips_skipped`、`limiter`、
     `limiter_reductions`、`true_peak_dbtp`、`headroom_db`、`integrated_lufs`、
     `loudness_range_lu`；只有非全曲导出才追加 `range`、`range_start_seconds`、
-    `range_seconds`（全曲回执逐字保持旧形）。
+    `range_seconds`、`preflight_peak_dbfs`、`auto_limiter_on`（全曲回执逐字保持旧形）。
   - CLI `exported-wav:`：`path`、`bytes`、`frames`、`sample_rate`、`channels`、
     `bits`、`digest`、`source`、`secondsSource`、`projectEndSeconds`、
     `overwritten`、`from`；按需追加 `sfz(...)`、fallback 与 silent 段，写盘持久化
