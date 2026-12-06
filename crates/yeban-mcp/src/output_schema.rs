@@ -366,7 +366,7 @@ fn commit_model_schema() -> Value {
     json!({
         "type": "string",
         "enum": crate::domain::COMMIT_MODEL_VALUES.to_vec(),
-        "description": "本次调用的**提交模型** (`ADR-0032`)：`proposal` = 工程头没动，需再调 `yeban_merge_proposal` 才落盘；`proposalAutoMerged` = 同次调用已合并；`direct` = 当场生效，无下一步；`none` = 本次无提交（提交数读 `commitDelta`/`committed`）。"
+        "description": "提交模型：`proposal`=未落盘需 merge；`proposalAutoMerged`=已合并；`direct`=已生效；`none`=本次无提交。"
     })
 }
 

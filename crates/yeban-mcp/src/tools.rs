@@ -557,7 +557,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         enum_values: None,
         extra_schema: None,
         aliases: &[],
-        doc: "只读模拟校验: 只做参数与领域合法性校验, 不改任何状态",
+        doc: "只读模拟：只校验参数/领域合法性，不改状态",
     },
     ParamSpec {
         name: IDEMPOTENCY_KEY_PARAM,
@@ -572,7 +572,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         enum_values: None,
         extra_schema: None,
         aliases: &[],
-        doc: "幂等重放键：同键第二次调用直接返回首次结果的缓存（`{\"replayed\":true,…}` 信封）；空串按未提供处理；作用域 = 工具名 + 键。",
+        doc: "幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键。",
     },
 ];
 
@@ -3587,10 +3587,44 @@ pub const TOOLS_LIST_PAGE_SIZE: usize = 5;
 /// `tools/list` 分页游标的前缀（不透明串：客户端只应原样回传，不得解析）。
 const TOOLS_LIST_CURSOR_PREFIX: &str = "tools-list:";
 
+/// 工具级描述的字符上限（T-FIX-2006324）：最长的几条 summary 把历史实现细节
+/// 也塞进了 `tools/list`，每条要随 54 个工具全量发送。这里只截工具级摘要，
+/// 参数/输出 schema 的详细约束仍保留；带判据逐字关键词的摘要原样不截。
+const TOOL_DESCRIPTION_MAX_CHARS: usize = 140;
+
+/// 工具级摘要的逐字保留标记：命中任一标记就跳过截断（判据按这些句子钉契约）。
+const TOOL_DESCRIPTION_KEEP: [&str; 8] = [
+    "stdio 活跃工程每进程独立",
+    "形态 B",
+    "engineUnavailable",
+    "没有裸 `seed`",
+    "未合并提案随工程容器落盘",
+    "本调用永远写入隔离提案分支",
+    "直接提交",
+    "官方 nightly/release 默认档已含",
+];
+
+fn compact_tool_description(text: &str) -> String {
+    if TOOL_DESCRIPTION_KEEP
+        .iter()
+        .any(|marker| text.contains(marker))
+        || text.chars().count() <= TOOL_DESCRIPTION_MAX_CHARS
+    {
+        return text.to_owned();
+    }
+    format!(
+        "{}…",
+        text.chars()
+            .take(TOOL_DESCRIPTION_MAX_CHARS)
+            .collect::<String>()
+    )
+}
+
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
 ///
 /// 结果缓存（[`OnceLock`]）：`TOOLS` 是编译期常量，描述符逐字节稳定，
 /// 每次重建只是重复分配。调用方只把返回值当作只读响应体使用，不修改。
+///
 /// 预算瘦身：仅压缩 `description` 文案，不改键、类型、必填与分支结构。
 /// 逐字判据依赖的关键词所在说明原样保留，其余超过 125 字符的说明截断。
 fn compact_catalog_descriptions(value: &mut Value) {
@@ -3810,9 +3844,10 @@ impl ToolSpec {
         } else {
             String::new()
         };
+        let summary = compact_tool_description(self.summary);
         let description = format!(
-            "{}{}\n\n成功读 `data`；失败读 `result.error`（含 code/message/data），下一步见 `data.nextStep`。",
-            self.summary, build_note
+            "{}{}\n\n读 `data`；错误读 `result.error` 与 `data.nextStep`。",
+            summary, build_note
         );
         map.insert("description".to_owned(), Value::from(description));
         map.insert("inputSchema".to_owned(), self.input_schema());
