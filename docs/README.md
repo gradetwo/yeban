@@ -51,6 +51,7 @@
 | [ledger/phase-status.md](./ledger/phase-status.md) | **"每个阶段项做没做完"的唯一去处**：`ROAD-M-1-001..ROAD-M4-011`（47 项）逐条给出状态（已完成 / 部分 / PENDING）+ 可复跑证据 + 还缺哪一部分，并给逐阶段汇总计数。由 `scripts/gates/check_phase_status.py` 机械守卫 |
 | [ledger/feature-alignment.md](./ledger/feature-alignment.md) | **"四方暴露对齐"的唯一去处**：101 行功能逐个给出「系统（实现/计划 + crate·文件·规范 ID）/ GUI（有/无 + 元素 ID·`.slint`·`ui/*` 方法）/ MCP（有/无 + 工具名·参数名）/ TUI（有/无 + 键位·命令·面板）/ 缺口（原因 / 计划 / 状态）」＋十类对齐汇总，以及建表时发现的**具体错位**（有能力零调用者、假阻塞、零消费者、回调未接线）。由 `scripts/gates/check_feature_alignment.py` 机械守卫 |
 | [ledger/human-decisions.md](./ledger/human-decisions.md) | **需要人类裁决的唯一入口**：`HD-01..HD-73`，每项含选项 / 建议 / 不决定的后果（含"当前处置"，因此不构成单点阻塞）。由 `scripts/gates/check_decisions.py` 机械守卫 |
+| [ledger/container-notes.md](./ledger/container-notes.md) | `.yeban` 归档容器工作线台账：最小 ZIP 子集、手写读写器、两条 MUST 防御（Zip-Slip / 解压炸弹）与判据清单 |
 | [ledger/](./ledger) | 各工作线的实测台账（`*-notes.md`）：上游 API 核验、口径表、注入→变红记录、本机 vs CI 的分界、pending/needs |
 
 ## 效力顺序

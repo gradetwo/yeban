@@ -18,7 +18,7 @@
 
 `yeban-model` 现在有**零新增依赖、零 `unsafe`** 的 `.yeban` 容器读写器：只写标准 `stored` ZIP，
 读到 `deflate` 明确报错；`MUST-GATE-006` 与 `MUST-GATE-007` 各自有**注入→变红**的记录（§5）。
-**84 条新判据**全部在本机真跑（`bash scripts/gates/run-gates.sh crate yeban-model`，不是 SKIP）。
+**117 条新判据**全部在本机真跑（`bash scripts/gates/run-gates.sh crate yeban-model`，不是 SKIP）。
 
 ---
 
@@ -26,13 +26,13 @@
 
 | 文件 | 规范 ID | 说明 |
 | :--- | :--- | :--- |
-| [`../../crates/yeban-model/src/container/mod.rs`](../../crates/yeban-model/src/container/mod.rs) | `ARCH-SEC-003`、`MUST-GATE-006`、`MUST-GATE-007` | 公开 API：`ContainerLimits`（4 道可注入阈值）、`ContainerEntry`、`ContainerArchive`、`write_container` / `read_container`、§5.3 内容布局（`write_project_container` / `read_project_container`、`ProjectArchive`）、`ContainerError`（45 个变体，每个都能独立触发；测法见 §2.5） |
+| [`../../crates/yeban-model/src/container/mod.rs`](../../crates/yeban-model/src/container/mod.rs) | `ARCH-SEC-003`、`MUST-GATE-006`、`MUST-GATE-007` | 公开 API：`ContainerLimits`（4 道可注入阈值）、`ContainerEntry`、`ContainerArchive`、`write_container` / `read_container`、§5.3 内容布局（`write_project_container` / `read_project_container`、`ProjectArchive`）、`ContainerError`（51 个变体，每个都能独立触发；测法见 §2.5） |
 | [`../../crates/yeban-model/src/container/zip.rs`](../../crates/yeban-model/src/container/zip.rs) | 同上 | 最小 ZIP 读写器（local header / central directory / EOCD；ZIP32 子集）；判定顺序即契约；`find_eocd` 尾部扫描；panic-free 游标 `Reader` |
 | [`../../crates/yeban-model/src/container/path.rs`](../../crates/yeban-model/src/container/path.rs) | `MUST-GATE-006` | `normalize_entry_name`：纯语法层规范化判定（**接受 == 原样，拒绝 == 报错**，绝不静默重写） |
 | [`../../crates/yeban-model/src/container/crc32.rs`](../../crates/yeban-model/src/container/crc32.rs) | `ARCH-SEC-003` | CRC-32/ISO-HDLC 查表实现（`const fn` 编译期建表，零初始化、零分配） |
-| [`../../crates/yeban-model/src/lib.rs`](../../crates/yeban-model/src/lib.rs) | — | 一行 `pub mod container;` + 4 个再导出（本线对该文件只有这一处改动） |
-| [`../../crates/yeban-model/tests/container_adversarial.rs`](../../crates/yeban-model/tests/container_adversarial.rs) | `MUST-GATE-006`、`MUST-GATE-007` | 对抗性判据 50 条（Zip-Slip 23 / 炸弹 9 / 结构畸形 18） |
-| [`../../crates/yeban-model/tests/container_roundtrip.rs`](../../crates/yeban-model/tests/container_roundtrip.rs) | `ARCH-SEC-003`、`ARCH-DET-001` | 正向判据 16 条（往返、确定性、§5.3 布局、CAS 完整性、`proptest` 属性测试、`unzip` 互操作） |
+| [`../../crates/yeban-model/src/lib.rs`](../../crates/yeban-model/src/lib.rs) | — | 一行 `pub mod container;` + 6 个再导出（本线对该文件只有这一处改动） |
+| [`../../crates/yeban-model/tests/container_adversarial.rs`](../../crates/yeban-model/tests/container_adversarial.rs) | `MUST-GATE-006`、`MUST-GATE-007` | 对抗性判据 61 条（Zip-Slip 23 / 炸弹 13 / 结构畸形 25） |
+| [`../../crates/yeban-model/tests/container_roundtrip.rs`](../../crates/yeban-model/tests/container_roundtrip.rs) | `ARCH-SEC-003`、`ARCH-DET-001` | 正向判据 31 条（往返、确定性、§5.3 布局、CAS 完整性、`proptest` 属性测试、`unzip` 互操作） |
 | [`../../crates/yeban-model/tests/container_support/mod.rs`](../../crates/yeban-model/tests/container_support/mod.rs) | — | 共用夹具：写出合法容器 → **只改一个字段** → 得到恶意归档（保证变红可归因） |
 
 **没有新增任何依赖。** `serde` / `serde_json` / `sha2` / `thiserror` / `ulid` 都是 `yeban-model` 已有的；
@@ -131,13 +131,14 @@ $ unzip -p /tmp/yeban-container-probe/interop.yeban assets/78ee600c...a7e13 | sh
 以及变体字段（多缩进一层）都不会被计入。
 
 ```text
-$ sed -n '195,508p' crates/yeban-model/src/container/mod.rs | grep -cE '^    [A-Z][A-Za-z0-9]*( *,| *\{)'
-45
+$ sed -n '242,631p' crates/yeban-model/src/container/mod.rs | grep -cE '^    [A-Z][A-Za-z0-9]*( *,| *\{)'
+51
 ```
 
-**45 条**，与枚举里被 `Vec<&str>`/判据逐一点名的变体数一致（`grep -rho 'ContainerError::[A-Za-z]*' crates/yeban-model/src/container crates/yeban-model/tests/container_*.rs | sort -u | wc -l` = 45）⇒
-"每个都能独立触发"这半句成立。本文件 §1 表格原写 "38 个变体"，是**笔误**（引入该枚举的提交 `8e112d9`
-当时就已是 45 条，`git show 8e112d9:crates/yeban-model/src/container/mod.rs` 按同一方法复数的结果相同）。
+**51 条**，与枚举里被 `Vec<&str>`/判据逐一点名的变体数一致（`grep -rho 'ContainerError::[A-Za-z]*' crates/yeban-model/src/container crates/yeban-model/tests/container_*.rs | sort -u | wc -l` = 51）⇒
+"每个都能独立触发"这半句成立。本文件 §1 表格原写 "38 个变体"是**笔误**，后改为 45 条；45 是引入该枚举的提交 `8e112d9`
+当时的计数（`git show 8e112d9:crates/yeban-model/src/container/mod.rs` 按同一方法复数验证），活尖端实测已增至 **51 条**，
+枚举行范围随之从 195–508 行移至 242–631 行。
 
 ---
 
@@ -199,39 +200,42 @@ $ sed -n '195,508p' crates/yeban-model/src/container/mod.rs | grep -cE '^    [A-
 ```text
 EOCD 定位 → 卷/条目数/ZIP64 哨兵 → central directory 边界+签名+逐条解析+长度核对
   → 逐条: 压缩法 → 加密/data descriptor → ZIP64 哨兵 → 路径规范化(006)
-        → 符号链接 → 声明体积上限 → 实际体积上限 → 累计实际体积
-        → 膨胀比率(007, fail-fast 用声明值) → stored 尺寸一致 → local/central 一致 → CRC
+        → 符号链接 → 声明体积上限 → local/central 一致 → 实际体积上限 → 累计实际体积
+        → 膨胀比率(007, 实际读入量 / 归档总字节) → 条目区段重叠 → stored 尺寸一致 → CRC
   → 大小写折叠重名
 ```
 
-比率闸门排在"尺寸一致性"**之前**是刻意的：炸弹**声明**本身就足以拒绝，不该等结构核对完再拒绝；
-而"实际体积"闸门用真实字节兜底。两者覆盖不同攻击（真炸弹 vs 假声明），判据分别钉住。
+按 `zip.rs` 判定顺序注释的步号：比率闸门是第 10 步，刻意排在重叠检查（第 11 步）之前——共享同一份数据的
+多条记录会先把"实际读入量 / 归档总字节"推过上限；即使上限被调宽，第 11 步仍会把重叠本身拒绝。
+第 8/9/10 步全部用**实际字节数**，防的是"声明撒谎绕过上限"：比率闸门**不用**声明值，声明可以被伪造，
+实际读入量不能（`zip.rs:559-568`）。"声明体积"闸门（第 6 步）才是 fail-fast 用声明值的那一道；
+两者覆盖不同攻击（真炸弹 vs 假声明），判据分别钉住。
 
 ---
 
-## 4. 判据清单：**84 条**（本机全部真跑）
+## 4. 判据清单：**117 条**（本机全部真跑）
 
 | 位置 | 条数 | 覆盖 |
 | :--- | :--- | :--- |
 | `src/container/crc32.rs` 单元测试 | 5 | 标准向量（含 zlib 独立核对，见 §9）、单比特翻转全变、查表 vs 逐位参考 |
-| `src/container/path.rs` 单元测试 | 8 | 三种容器形状接受、四类穿越、绝对/跨卷、空段、NUL/控制字符、尾随点空格、设备名、超长 |
-| `src/container/zip.rs` 单元测试 | 5 | 比率边界精确、EOCD 尾部扫描（含注释、含更早的假签名）、写入 EOCD 布局、截断不 panic |
-| `tests/container_adversarial.rs` | 50 | Zip-Slip 23 / 炸弹 9 / 结构畸形 18（见下） |
-| `tests/container_roundtrip.rs` | 16 | 往返 5、§5.3 布局 9、`proptest` 属性 1、`unzip` 互操作 1 |
-| **合计** | **84** | 基线为 89 条 lib 判据，本线后为 107 条 lib（+18）+ 66 条集成 |
+| `src/container/path.rs` 单元测试 | 9 | 三种容器形状接受、四类穿越、绝对/跨卷、空段、NUL/控制字符、尾随点空格、设备名、超长、非 ASCII 名拒绝 |
+| `src/container/zip.rs` 单元测试 | 11 | 比率边界精确、区段重叠双向检测、ZIP 头字段序与常量、EOCD 尾部扫描（含注释、含更早的假签名）、写入 EOCD 布局、ZIP32 条目上限、借用写出一致、截断不 panic |
+| `tests/container_adversarial.rs` | 61 | Zip-Slip 23 / 炸弹 13 / 结构畸形 25（见下） |
+| `tests/container_roundtrip.rs` | 31 | 往返 9、工程容器组成与边界 20、`proptest` 属性 1、`unzip` 互操作 1 |
+| **合计** | **117** | lib 单元测试 25 条（crc32 5、path 9、zip 11）+ 集成测试 92 条（对抗性 61、往返 31）；`mod.rs` 另有 2 条 lib 判据、`container_load_memory.rs` 另有 1 条集成判据，不计入本表 |
 
 **每条判据怎么变红**：全部判据断言的是**精确错误码**（`assert_eq!(err, ContainerError::X{..})`）
 或**精确失败模式**（被接受/被拒绝），不是 `is_err()` 一类的弱断言。
 因此：删掉/放宽/写错任何一条防御，对应判据必然变红；`ParentDirSegment` 与
 `TrailingDotOrSpaceSegment` 这种"双覆盖"情形也会因为**错误码不同**而变红。
-§5 的 7 次注入是这条规则的实测样本（不是所有 84 条都被逐个注入，见 §6 的边界声明）。
+§5 的 7 次注入是这条规则的实测样本（不是所有 117 条都被逐个注入，见 §6 的边界声明）。
 
 | 判据组 | 变红方式（实测/推理） |
 | :--- | :--- |
 | Zip-Slip 23 条 | 删任一条规则 ⇒ 错误码退化或归档被接受（§5 A/B） |
-| 炸弹 9 条 | 删阈值比较 ⇒ 超限归档被接受（§5 C/G）；只信声明值 ⇒ 错误码退化（§5 D） |
-| 结构畸形 18 条 | 删对应检查 ⇒ 恶意结构被接受（§5 E/F/G 覆盖 CRC / local-central / 条目数） |
-| 往返 16 条 | 改写入器任一常量（时间戳/标志位/字段序）⇒ `write_is_deterministic` 与往返判据变红 |
+| 炸弹 13 条 | 删阈值比较 ⇒ 超限归档被接受（§5 C/G）；只信声明值 ⇒ 错误码退化（§5 D） |
+| 结构畸形 25 条 | 删对应检查 ⇒ 恶意结构被接受（§5 E/F/G 覆盖 CRC / local-central / 条目数） |
+| 往返 31 条 | 改写入器任一常量（时间戳/标志位/字段序）⇒ `write_is_deterministic` 与往返判据变红 |
 | CRC 单元 5 条 | 改多项式/初值/异或值 ⇒ 标准向量变红（`0xCBF43926` 是公开检查值） |
 
 ---
@@ -280,15 +284,20 @@ falsification：`MUST-GATE-006` 的判据确实由这两条规则承载，不存
 
 ```text
 $ bash scripts/dev/cargo-local.sh test -p yeban-model --test container_adversarial
-test expansion_ratio_boundary_is_exactly_one_hundred ... FAILED
-test expansion_ratio_over_limit_is_rejected ... FAILED
-  left: StoredSizeMismatch { index: 0, name: "aaaa", compressed: 8, uncompressed: 801 }
- right: ExpansionRatioExceeded { uncompressed: 801, compressed: 8, max_ratio: 100 }
+test actual_read_ratio_over_limit_is_rejected ... FAILED
+test ratio_bypass_via_shared_data_is_rejected ... FAILED
+  left: EntryDataOverlap { first_index: 0, second_index: 1, offset: 0 }
+ right: ExpansionRatioExceeded { uncompressed: 1048576, compressed: 524444, max_ratio: 1 }
 $ bash scripts/dev/cargo-local.sh test -p yeban-model --lib ratio_boundary
 test container::zip::tests::ratio_boundary_is_exact ... FAILED
 ```
 
 **结论**：集成判据 2 条 + 单元判据 1 条变红。`MUST-GATE-007` 的比率分量确实可观测。
+旧名 `expansion_ratio_boundary_is_exactly_one_hundred` 与 `expansion_ratio_over_limit_is_rejected`
+已不存在：边界算术现由单元判据 `ratio_boundary_is_exact` 钉住，声明边界现由集成判据
+`declared_ratio_boundary_does_not_replace_stored_size_check` 钉住（它断言 `StoredSizeMismatch`，
+本注入下 stored 尺寸闸门仍会报出该错误，故不进入 FAILED 清单）。本注入于 2026-12-07 在活尖端
+`448b03c0` 重跑复核，输出同上。
 
 ### D. 只信声明值（删掉"实际体积"闸门 `EntryActualTooLarge`）
 
@@ -351,13 +360,13 @@ $ bash scripts/gates/run-gates.sh crate yeban-model   →  门禁通过 (mode=cr
 | 项目 | 本机 | CI |
 | :--- | :--- | :--- |
 | `run-gates.sh crate yeban-model`（fmt + 13 守卫 + 文档链接 + 许可清单 + clippy `-D warnings` + test） | **真跑，绿** | 同样跑（不是 SKIP：`yeban-model` 不含 `zip`/`flate2`/`slint`/… 等重依赖） |
-| 84 条容器判据（含 66 条集成的对抗性/往返判据） | **真跑，绿** | 同样跑 |
+| 117 条容器判据（含 92 条集成的对抗性/往返判据） | **真跑，绿** | 同样跑 |
 | `unzip` 互操作 | **真跑，绿**（`unzip` 6.00 本机） | 跑（Ubuntu 一般自带 `unzip`；缺失时判据显式 skip） |
 | `cargo deny`、workspace 全量 clippy/test、跨架构 | 不跑（本机纪律） | 唯一的"绿"来源（`MUST-GATE-004` 等） |
 
 **边界（这次没有证明什么）**：
 1. 本机绿**不等于** CI 绿；CI 判决见 §10。
-2. 84 条判据里**逐条注入**的只有 §5 的 7 次，其余 77 条是"reasoned falsifiability"（§4 的表），
+2. 117 条判据里**逐条注入**的只有 §5 的 7 次，其余 110 条是"reasoned falsifiability"（§4 的表），
    不是实测过的注入样本。**没有**做模糊测试（`cargo-fuzz` 属于 CI，本机纪律禁止）。
 3. 没有做 2 GB 级别的**真实**大归档（判据用"声明 2 GB + 实际 8 字节"来钉上限本身，
    真正的大文件往返只测到 3 MiB）。
@@ -392,13 +401,19 @@ $ bash scripts/gates/run-gates.sh crate yeban-model   →  门禁通过 (mode=cr
 
 **needs（需要别人做的事）**：
 
-1. **集成者**：把本线的裁决写进 ADR（"不引入 `zip`/`flate2`，手写最小 ZIP 子集"），
-   并在 `docs/DEVELOPMENT_LEDGER.md` 登记 `MUST-GATE-006` / `MUST-GATE-007` 的状态切换。
-2. **集成者**：`crates/yeban-mcp/src/domain/store.rs`（`ARCH-SEC-004` 原子落盘）目前**不调用**本模块。
+1. ~~**集成者**：把本线的裁决写进 ADR（"不引入 `zip`/`flate2`，手写最小 ZIP 子集"），
+   并在 `docs/DEVELOPMENT_LEDGER.md` 登记 `MUST-GATE-006` / `MUST-GATE-007` 的状态切换。~~
+   **已完成**：裁决已写入 ADR-0001 D30（`docs/adr/ADR-0001-workspace-topology-and-version-pinning.md:334`）；
+   `docs/DEVELOPMENT_LEDGER.md` 第 4 轮已登记状态切换（`MUST-GATE-006` / `007` / `008` 从 PENDING 转为已接线），
+   `docs/ledger/gate-status.md` 同为已接线。
+2. ~~**集成者**：`crates/yeban-mcp/src/domain/store.rs`（`ARCH-SEC-004` 原子落盘）目前**不调用**本模块。
    把 `.yeban` 的保存/加载接到 `write_project_container` / `read_project_container` 上，
-   是下一个能力切片（本线只交付字节层，不碰文件系统）。
-3. **人**：`docs/ledger/container-notes.md` 是否需要登记进 `docs/README.md` 的账本索引
-   （现有账本也未全部登记，本线未擅自改动该共享文件）。
+   是下一个能力切片（本线只交付字节层，不碰文件系统）。~~
+   **已完成**：`crates/yeban-mcp/src/domain/store.rs` 已接线——加载走 `read_project_container`
+   （`store.rs:863`），保存走 `write_project_container_with_proposals_borrowed`（`store.rs:1041`）。
+3. ~~**人**：`docs/ledger/container-notes.md` 是否需要登记进 `docs/README.md` 的账本索引
+   （现有账本也未全部登记，本线未擅自改动该共享文件）。~~
+   **已完成**：本台账已登记进 `docs/README.md` §4 账本索引（本单改动）。
 
 **TODO(hoist)**：**无**。没有新增依赖，因此不需要把任何版本提升到根 `[workspace.dependencies]`。
 
