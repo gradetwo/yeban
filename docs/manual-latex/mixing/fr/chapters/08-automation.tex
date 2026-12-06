@@ -186,7 +186,7 @@ Write mode & Designed meaning & Current implementation \\
 \label{tab:automation-write-modes}
 \end{table}
 
-L'interface utilisateur peint l'état de lecture comme un badge seulement : il n'y a pas de commutateur de lecture ni de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « ● Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+L'interface utilisateur peint l'état de lecture comme un badge seulement : il n'y a pas de commutateur de lecture ni de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 
 \subsection{Enregistrement écrit en fait un point}
 
@@ -377,7 +377,7 @@ Glisser des points & oui ; glisser un point touché réécrit le nouveau tick et
 Sélection au lasso des points & aucune ; glisser une bande vide ne sélectionne au lasso que les clips, pas les points \\
 Suppression par lot & aucune ; les points sont supprimés un par un avec Alt+clic \\
 Changer la courbe d’un point & oui ; Ctrl+clic fait tourner la courbe ; le clic conserve la courbe, les nouveaux points sont linéaires \\
-Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}↔\texttt{Touch}) ; commutateur de lecture : aucun ; les insignes sont en lecture seule, les attributs de lecture changent via MCP \\
+Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}$\leftrightarrow$\texttt{Touch}) ; commutateur de lecture : aucun ; les insignes sont en lecture seule, les attributs de lecture changent via MCP \\
 Séparation \texttt{Write}/\texttt{Touch}/\texttt{Latch} & aucune ; les trois modes non-\texttt{Off} écrivent un point au relâchement \\
 Enregistrement continu du fader & aucun ; un relâchement écrit un point \\
 Enregistrement du curseur de gain d'envoi & aucun ; le curseur ne change que le gain statique du routage \\
