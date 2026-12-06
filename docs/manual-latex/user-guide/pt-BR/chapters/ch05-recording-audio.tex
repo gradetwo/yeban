@@ -20,7 +20,7 @@ importado vai para o pool de assets do projeto e viaja com ele.
 
 \subsection{Iniciar a gravação}
 
-A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «Armado (Arm) [R]» no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Gerar WAV de teste» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
+A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
 
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
@@ -36,10 +36,10 @@ O medidor de entrada não tem retenção de pico nem lâmpada de clipping: uma s
 breve pode passar despercebida; julgue o clipping pela contagem de amostras recortadas
 e pela redução sugerida no relatório de exportação. Não há controle de ganho de entrada
 no painel de gravação nem em Ajustes $\to$ Áudio...; ajuste o ganho no ganho de entrada
-da faixa de canal (primeiro estágio da cadeia de inserts).
+da faixa de canal (primeiro estágio da cadeia de inserts). Isto só vale se a faixa tiver um dispositivo Channel Strip: o ganho de entrada é o parâmetro \texttt{input\_gain\_db} desse dispositivo; sem ele, a entrada trim mostra «—» e não pode ser ajustada — o host recusa a escrita com um aviso explícito.
 
 \paragraph{Sobre a monitoração de entrada: o motor tem caminho, e a barra de monitoração tem um interruptor}
-O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host.rs:7163}) escreve \texttt{EngineHost::set\_input\_monitor\_enabled} no mesmo compasso (\texttt{host.rs:7194}), e o armado deriva das faixas armadas (\texttt{host.rs:7026}); o interruptor vem desligado por padrão. Ligá-lo apenas abre a sonda residente e seu medidor de nível — não é o mesmo que ouvir a entrada; se o som é de fato ouvido a partir do barramento de entrada do motor é decidido do lado do motor. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host.rs:7163}) escreve \texttt{EngineHost::set\_input\_monitor\_enabled} no mesmo compasso (\texttt{host.rs:7194}), e o armado deriva das faixas armadas (\texttt{host.rs:7026}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo master. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
 
 Ao abrir Ajustes $\to$ Áudio..., o app abre um fluxo temporário de teste de
 entrada para a entrada escolhida e a leitura mostra primeiro «Teste de entrada
@@ -77,7 +77,7 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 
 \subsection{Gravação simultânea em várias faixas}
 
-É possível armar várias faixas de áudio ao mesmo tempo: pressione o botão «Armado (Arm)» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
+É possível armar várias faixas de áudio ao mesmo tempo: pressione o botão «R» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
 
 Uma gravação produz apenas um take: há uma única corrente de entrada de um único dispositivo de entrada, e o mesmo take cai em todas as faixas armadas — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
 
@@ -103,7 +103,7 @@ punch-in não é capturado; ao chegar ao punch-out a passada termina sozinha; ao
 depositar, a tomada é cortada para [IN, OUT), os clips antigos totalmente dentro do
 intervalo são substituídos pela mesma ação (um único desfazer os restaura) e o áudio
 fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
-depósito é recusado em vez de depositar uma tomada parcial.
+depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, o depósito inteiro também é recusado (\texttt{PunchPartialOverlap}): não há substituição parcial nem corte do clip antigo.
 
 O intervalo de punch só é visível na barra de transporte (ela mostra os valores em
 ticks de IN e OUT); a régua e a vista de arranjo não desenham nenhuma faixa de punch.
@@ -179,7 +179,7 @@ Um fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morre
 
 As entradas de fade são fixas: cada clip de áudio tem uma alça de 8 px em cada extremidade, acima da borda de corte. Um clique sem arrastar define esse lado em exatamente 24 ticks (valor absoluto novo, não um incremento; se já está em 24, clicar de novo não faz nada); arrastar na horizontal muda o valor continuamente por pixel e confirma uma vez ao soltar. O valor para no limite (um lado $\leq$ duração do clip; fade-in + fade-out $\leq$ duração).
 
-Clique com o botão direito no clip: «Fade in 1 tempo», «Fade out 1 tempo», «Fade in 1 compasso», «Fade out 1 compasso» definem esse lado pela métrica atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
+Clique com o botão direito no clip: «Fade in de 1 tempo», «Fade out de 1 tempo», «Fade in de 1 compasso», «Fade out de 1 compasso» definem esse lado pela métrica atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
 
 Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade no cartão de clip do inspetor avança 120 ticks por toque (uma semínima em 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), enquanto um clique na alça de fade coloca em 24 ticks (valor absoluto). Os dois caminhos não são intercambiáveis e a interface não oferece conversão.
 
