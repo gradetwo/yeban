@@ -28,7 +28,7 @@ Portable \texttt{.tar.gz} archives and \texttt{SHA256SUMS} are on the nightly re
 
 \paragraph{Building from source} requires Rust 1.99.0 (pinned by
 \texttt{rust-toolchain.toml}; \texttt{rustup} installs it automatically), a C++
-compiler and \texttt{libclang} (\texttt{yeban-dsp} generates bindings with bindgen).
+compiler and \texttt{libclang} (\texttt{vendor/signalsmith-stretch} generates C++ bindings with bindgen).
 On Ubuntu/Debian:
 
 \begin{verbatim}
@@ -111,14 +111,15 @@ row is the Track Menu, collecting all operations for that track.
 
 \subsection{Bottom console and edges}
 
-The bottom console has four tabs: piano roll (P / F7), mixer console (X / F8),
-device rack (F9) and device stack (F3); Cmd/Ctrl+Alt+M maximises/restores the console.
+The bottom console has five tabs: piano roll (P / F7), mixer console (X / F8),
+device rack (F9), device stack (F3) and routing map (no dedicated shortcut; View
+menu $\to$ Routing Map); Cmd/Ctrl+Alt+M maximises/restores the console.
 On the right you can open the Control Room (F4),
 showing master monitoring and loudness readings. The status bar at the bottom shows
-selection info, live chord recognition, shortcut hints and the project audio
+selection info, the chord cell (no reading yet: it shows (none)), shortcut hints and the project audio
 configuration (sample rate / bit depth) --- what the project asks for, not what the
-device negotiated; the real name and negotiated result of the OUTPUT device are on the Audio page of the Settings panel; the input side shows only the device name and live level, not a negotiated result. Below
-it is the song-overview panel. Hovering over a control shows a tooltip; T toggles them. When notes are selected, the selection cell reads “Selection {count}·{pitch}[–{pitch}]·{track} {start} – {end}” — for example, “Selection 3·C4–E4·Piano 001.01.000 – 002.01.000” means 3 notes selected, pitches C4 to E4, on the Piano track, from timecode 001.01.000 to 002.01.000; a track name longer than 16 characters is truncated with an ellipsis. When the project has a non-empty \texttt{time\_signature\_map}, the overview carries a
+device negotiated; the real name and negotiated result of the OUTPUT device are on the Audio page of the Settings panel; the input side shows only the device name and live level, not a negotiated result. Above
+the status bar is the song-overview panel. Hovering over a control shows a tooltip; T toggles them. When notes are selected, the selection cell reads “Selection {count}·{pitch}[–{pitch}]·{track} {start} – {end}” — for example, “Selection 3·C4–E4·Piano 001.01.000 – 002.01.000” means 3 notes selected, pitches C4 to E4, on the Piano track, from timecode 001.01.000 to 002.01.000; a track name longer than 16 characters is truncated with an ellipsis. When the project has a non-empty \texttt{time\_signature\_map}, the overview carries a
 ``meter gap'' notice: the note beat axis still uses the top-level meter and bar
 membership after a change is not recomputed with the new meter. This is a registered
 limitation, not a failure.
@@ -158,8 +159,7 @@ container holds tracks, clips, notes, device chains and the assets they use.
 
 File $\to$ New Empty Project gives you a project with only the master bus. If you
 launch without specifying a project, the startup project chooser appears first;
-the demo project is one of its categories — pick it to open a demo project (drums,
-bass, pad, lead, strings, percussion) so you can look around first; it is not your work file, so
+the demos form a category — eight official downloadable demos and local file-type demos: pick one to download and open as an unnamed copy so you can look around first; it is not your work file, so
 editing it cannot lose anything of yours.
 
 \subsection{Create a track, place a clip, play}

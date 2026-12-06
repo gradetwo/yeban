@@ -31,7 +31,7 @@ versions nightly.
 
 \paragraph{Compiler à partir des sources} Il faut Rust 1.99.0 (fixé par
 \texttt{rust-toolchain.toml} ; \texttt{rustup} l'installe automatiquement), un
-compilateur C++ et \texttt{libclang} (\texttt{yeban-dsp} génère les liaisons avec
+compilateur C++ et \texttt{libclang} (\texttt{vendor/signalsmith-stretch} génère les liaisons C++ avec
 bindgen). Dépendances et commandes de construction sous Ubuntu/Debian :
 
 \begin{verbatim}
@@ -136,7 +136,7 @@ sélection, la case d'accords (sans lecture pour l'instant : elle affiche (none)
 et la configuration audio du projet (fréquence d'échantillonnage / profondeur de
 bits) — il s'agit des réglages du projet, et non des valeurs négociées avec la
 carte son ; le nom réel de l'appareil et le résultat de la négociation se
-consultent dans l'onglet audio du panneau des paramètres. En dessous se trouve le
+consultent dans l'onglet audio du panneau des paramètres. Au-dessus de la barre d'état se trouve le
 panneau de vue d'ensemble du morceau, qui montre l'énergie et la structure du
 morceau entier en un seul graphique. Survoler un contrôle affiche une info-bulle ;
 T active / désactive l'ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection {nombre}·{hauteur}[–{hauteur}]·{piste} {début} – {fin} » ; par exemple, « Sélection 3·60–67·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs MIDI de 60 à 67, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension.
