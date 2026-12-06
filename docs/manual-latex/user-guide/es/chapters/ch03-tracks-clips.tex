@@ -135,7 +135,7 @@ arrastre sin dejar un estado a medio terminar.
 
 \subsection{Renombrar un clip}
 
-Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Intro para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6173}, \texttt{:6180})
+Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Intro para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host.rs:2918})
 
 \subsection{Menú contextual del clip en el arreglo}
 
@@ -171,7 +171,7 @@ La rejilla del arreglo no es una regla de píxeles fija: cambia de escalón seg�
 El número de tiempos es el numerador de la indicación del proyecto: 4/4 no está fijado en el código. Mientras no se conozca el ancho de compás (por ejemplo, el primer fotograma tras un arranque en frío), la rejilla vuelve al escalón más prudente: paso y unidad en 1, sin marcas de tiempo y sin subdivisiones.
 
 \subsection{Ajuste al arrastrar clips: interruptor y rejilla}
-La barra de herramientas del arreglo tiene su propio par de controles: el interruptor de ajuste (\texttt{arr-snap-enabled}, activado por omisión, rótulo «Ajustar») y la precisión de rejilla (\texttt{arr-grid-note}, 0..6 para 1/1..1/64, por omisión 4 = 1/16; cada clic pasa al valor siguiente).
+La barra de herramientas del arreglo tiene su propio par de controles: el interruptor de ajuste (\texttt{arr-snap-enabled}, activado por omisión, rótulo «Snap») y la precisión de rejilla (\texttt{arr-grid-note}, 0..6 para 1/1..1/64, por omisión 4 = 1/16; cada clic pasa al valor siguiente).
 
 Al arrastrar un clip, el destino sale de ese par: con el ajuste activado, el tick destino se redondea a la rejilla calculada con la \emph{misma} tabla de valores de nota que usa el piano roll (\texttt{arr\_snap\_ticks\_from\_ui}); con el ajuste desactivado la rejilla es 0, \texttt{snap\_tick} devuelve el tick tal cual y el destino es el tick crudo de los píxeles del puntero, así que el clip sigue libremente al puntero.
 
@@ -199,7 +199,7 @@ selección y no toca los clips no seleccionados.
 
 Al seleccionar un clip se muestran su identidad (nombre, pista propietaria) y sus
 parámetros editables en el área de parámetros de clip del inspector. Pulsa Tab para
-abrir la \textbf{matriz de lanzamiento de clips} (vista de sesión): la interfaz se
+alternar entre la vista de arreglo y la \textbf{matriz de lanzamiento de clips} (vista de sesión): la interfaz se
 convierte en una cuadrícula de clips; haz clic en una celda para disparar ese clip,
 lo que sirve para el lanzamiento en directo y los arreglos improvisados. F5 también
 cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
@@ -252,7 +252,7 @@ Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenci
 \item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
 \end{itemize}
 
-Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:46750-46795}); si el modelo rechaza, no se reintenta.
+Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:953-960}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:46750-46795}); si el modelo rechaza, no se reintenta.
 
 \subsection{Lanzamiento de escena por fila y ranuras}
 
@@ -298,12 +298,9 @@ de la mesa de mezclas no forma parte de él.
 
 Arrastrar un clip no solo cambia su posición horizontal: arrastrarlo verticalmente a otra pista cambia su pista. Con varios clips seleccionados, todo el grupo cambia de pista junto — se mueve con un mismo desplazamiento y mantiene sus distancias internas; si algún miembro saliera del rango de pistas, todo el grupo permanece en su pista y muestra un comprobante visible, así nunca un clip cambia de pista y otro queda atrás. Si la interfaz no puede leer la geometría de las filas de pista, el gesto se reduce a un movimiento puramente horizontal, sin cambio de pista. Para mover todo un grupo a otra pista, seleccione primero los clips a mover en una misma selección y arrastre verticalmente uno de ellos.
 
-Cuando el grupo se rechaza, la barra de estado indica el motivo: si un miembro saliera
-del rango de pistas, «Arrastre del grupo rechazado: un miembro saldría del rango de
-pistas (todos los clips se quedan donde estaban)»; si un miembro cruzara el inicio de la
-línea de tiempo, «Arrastre del grupo rechazado: un miembro cruzaría el inicio de la línea
-de tiempo (se mantienen las distancias internas)», con el texto de estado «Grupo sin
-mover» en estilo de fallo, no un silencio. Sin geometría de filas, el desplazamiento de
+Cuando el grupo se rechaza, todos los clips permanecen en su sitio y la barra de estado
+muestra el motivo en estilo de fallo (actualmente estos mensajes de rechazo siguen
+siendo cadenas literales en chino sin traducir al español). Sin geometría de filas, el desplazamiento de
 fila se fija en 0 (solo se aplica el recorte horizontal) y se muestra el mismo comprobante. El criterio es que deben poder leerse todos los índices de fila de las pistas miembro: si falta aunque sea un solo índice de fila, el desplazamiento vertical se pone a cero.
 
 
@@ -311,15 +308,15 @@ fila se fija en 0 (solo se aplica el recorte horizontal) y se muestra el mismo c
 
 \subsection{VST3 y ARA: escanear, cargar, vincular}
 
-La entrada de plugins es el rack de dispositivos del mixer: el botón «Plugins» de
-la fila de acciones local, o «+ Plugin y ARA…» en una cadena de dispositivos
+La entrada de plugins es el rack de dispositivos del mixer: el botón «Plug-in» de
+la fila de acciones local, o «+ Plug-in y ARA…» en una cadena de dispositivos
 vacía. El diálogo «Plugins y ARA» muestra VST3 a la izquierda y ARA a la derecha.
 
 \begin{enumerate}
   \item \textbf{Escanear}: escriba uno o varios directorios en «Directorios de
         escaneo adicionales» (separados por punto y coma) y pulse «Escanear». La
         app también lee las ubicaciones VST3 estándar; un módulo roto no aborta
-        todo el escaneo, sino que queda como fila roja «Fallido» con su motivo.
+        todo el escaneo, sino que queda como fila roja «Error: <motivo>» con su motivo.
   \item \textbf{Cargar}: seleccione una fila «Disponible» y pulse «Cargar en la
         pista actual». La carga hace una carga de validación; el error original
         aparece en la fila roja y no se sustituye por otro plugin predeterminado.
@@ -339,25 +336,25 @@ En esta versión la entrada de escaneo y carga VST3 existe solo en la GUI; la CL
 no tiene interruptor. Se conservan como máximo 64 sesiones ARA a la vez; desvincule
 una antes de añadir otra.
 
-La línea de estado sobre la lista resume cada escaneo en cifras: «N clases
-escaneadas: X disponibles, Y fallidas, Z omitidas (controladores/compatibilidad),
-W desactivadas». Las partes de omitidas y desactivadas se omiten por defecto; en cuanto haya
+La línea de estado sobre la lista resume cada escaneo en cifras (disponibles,
+fallidas, omitidas por controladores/compatibilidad y desactivadas; el formato de esa
+línea de resumen sigue sin traducirse al español y se muestra como cadena en chino). Las partes de omitidas y desactivadas se omiten por defecto; en cuanto haya
 un plugin desactivado, ambas aparecen juntas (el número de omitidas puede ser 0); los directorios de escaneo adicionales que no existen se nombran
 uno por uno.
 
 \textbf{Desactivar y reactivar}: cada fila «disponible» tiene un interruptor
-«Desactivar». Al desactivarla, la entrada pasa a «desactivada», deja de contar
-como disponible y no se puede cargar; pulsar «Activar» en una fila desactivada
+«Desactivar». Al desactivarla, la entrada pasa a «Desactivado», deja de contar
+como disponible y no se puede cargar; pulsar «Activar» en una fila «Desactivado»
 lanza de inmediato un nuevo escaneo para que vuelva a contar.
 
 \textbf{Escanear de nuevo}: no hay un botón «Volver a escanear» aparte — pulsar
 «Escanear» otra vez tras cambiar los directorios es el nuevo escaneo. Si aún hay
-un escaneo en curso, el segundo clic se rechaza con «el escaneo aún no ha
-terminado…»; la petición no se encola ni se descarta en silencio.
+un escaneo en curso, el segundo clic se rechaza con «扫描尚未结束…» (cadena en
+chino aún sin traducir al español); la petición no se encola ni se descarta en silencio.
 
-\textbf{Cómo se ve un plugin inservible}: cargar una fila «fallida» o
-«desactivada» se rechaza; la fila roja dice «plugin no disponible, carga
-rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
+\textbf{Cómo se ve un plugin inservible}: cargar una fila fallida o
+«Desactivado» se rechaza; la línea de error muestra «插件不可用，拒绝装载: …»
+(cadena en chino aún sin traducir al español) y no se sustituye por otro plugin. Al abrir un proyecto no hay
 aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista.
 
 Tres reglas más gobiernan el alojamiento de plugins en los renders sin conexión. Los efectos
@@ -557,7 +554,7 @@ sample= / cambiar de instrumento»; un instrumento a medias nunca se engancha a 
 pista, y el proyecto sigue abriéndose. La prueba antes de cargar usa una senoide de
 440 Hz en memoria: solo responde «¿sonará esta nota?», no al timbre real.
 
-\textbf{Samples faltantes en un instrumento ya montado}: cuando faltan samples después de que el instrumento ya está asignado a una pista, el proyecto se abre con normalidad. El motor marca esas regiones con un centinela de ``sin sample'': cada región afectada se \textbf{silencia individualmente} y se contabiliza en \texttt{silentRegionCount}, mientras las demás siguen sonando (sin sample sustituto, sin redirigir al primer sample). El recibo de carga/asignación lista cada nombre de sample ausente con un motivo distinguishable en cuatro clases: \texttt{not\_found} (archivo inexistente), \texttt{unsupported} (formato no soportado --- el decodificador no reconoce el contenedor, o esta compilación no habilitó ese códec), \texttt{escape} (la ruta escapa del sandbox de la biblioteca de samples; \texttt{sample=} cruza la raíz del instrumento), \texttt{other} (archivo presente pero falló la lectura/analítica: truncamiento, campos inválidos, tramas dañadas, E/S). Cada entrada incluye el mensaje original del lector (nunca reducido a una línea genérica de ``ilegible'').
+\textbf{Samples faltantes en un instrumento ya montado}: cuando faltan samples después de que el instrumento ya está asignado a una pista, el proyecto se abre con normalidad. En la ruta de previsualización de la aplicación, las regiones sin sample legible recurren a una \textbf{senoide de 440 Hz en memoria} (\texttt{in-memory-sine(440Hz)}) indicando el motivo en el origen (en lugar de quedar mudas); por su parte, el contador \texttt{silentRegionCount} pertenece al recuento aplanado del motor/MCP (regiones sin sample más regiones con silencio integrado \texttt{*silence}). El recibo de carga/asignación lista cada nombre de sample ausente con un motivo distinguishable en cuatro clases: \texttt{not\_found} (archivo inexistente), \texttt{unsupported} (formato no soportado --- el decodificador no reconoce el contenedor, o esta compilación no habilitó ese códec), \texttt{escape} (la ruta escapa del sandbox de la biblioteca de samples; \texttt{sample=} cruza la raíz del instrumento), \texttt{other} (archivo presente pero falló la lectura/analítica: truncamiento, campos inválidos, tramas dañadas, E/S). Cada entrada incluye el mensaje original del lector (nunca reducido a una línea genérica de ``ilegible'').
 
 \section{Cabeza de reproducción y seguimiento de la vista}
 
@@ -629,7 +626,7 @@ SFZ y biblioteca de samples & \texttt{sfz-sample-library} \\
 
 \paragraph{Qué sabrás hacer} Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber cómo funciona el arrastre entre pistas.
 
-\paragraph{Ejercicio práctico} Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo con Cmd/Ctrl+D, abre «Región» en el inspector izquierdo y pulsa «Primera mitad» en la tarjeta «Región de bucle» (0–7680 ticks); el bucle queda activo y se muestra el rango; divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.
+\paragraph{Ejercicio práctico} Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo con Cmd/Ctrl+D, abre «Región» en el inspector izquierdo y pulsa «Primera mitad» en la tarjeta «Región de bucle» (0–7680 ticks); el bucle queda activo y se muestra el rango; divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para alternar a la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.
 
 \section*{Lecturas adicionales}
 \begin{itemize}
