@@ -17,7 +17,7 @@
 | B3 | 复制 / 粘贴 / 剪切 = 0 | **已落地**：`host.rs` 有 `"edit-copy"` / `"edit-paste"` / `"edit-cut"` 三个命令臂，与键盘**同一组函数**（代码注释逐字：「同一组函数 ⇒ 键盘与菜单不可能分叉」） |
 | B4 | 菜单无「退出」 | **已落地**：`ui/app.slint` 的「退出 Yeban」菜单项 → `command-execute("app-quit")`；`host.rs` 走 `slint::quit_event_loop()` |
 | B5 | 分轨导出仅 CLI | **已落地**：`ui/app.slint` 菜单「导出分轨 (Stems)...」→ `export-stems`；`host.rs` 命令臂 → 工作线程调 `crate::export_stems::export_stems`（与 CLI / MCP **同一份**）。「请用 CLI」文案 0 处 |
-| B6 | 多选框选未触及 | **已落地**：`host.rs` 的 `pub fn clip_marquee_hits` ＋ `ui.on_clip_marquee_select`；`ui/app.slint` 的 `callback clip-marquee-select`；`ui/arrangement.slint` 的 `marquee-x0/y0/x1/y1` ＋ **4 px 阈值**（越过才起框，未越过仍是滚动 —— 即产品裁决以阈值形式落地） |
+| B6 | 多选框选未触及 | **已落地**：`host.rs` 的 `pub fn clip_marquee_hits` ＋ `ui.on_clip_marquee_select`；`ui/app.slint` 的 `callback clip-marquee-select`；`ui/arrangement.slint` 的 `marquee-x0/y0/x1/y1` ＋ **4 px 阈值**（未越过 4 px 按点击处理（选轨加定位）、越过才起框、拖拽滚动已不启用 —— 即产品裁决以阈值形式落地） |
 
 ## 已落地（本次）
 
