@@ -105,6 +105,7 @@
   因此 UI/UX §12.2 的语义 ID 约定（`track-{i}-fader` / `note-{ulid}-rect` / `clip-{ulid}-header` / `tab-{name}-button`）
   可以直接落在 `.slint` 上，而不必自建映射。它只在有窗口实例时存在，所以 `yeban-app` 另外维护一份
   纯 Rust 注册表（184 条 + 14 个动态遮罩区），并用**双向覆盖判据**把两者钉在一起（`.slint` 与注册表任一侧漂移即变红）。
+- **规模注（2026-12-07 实测，T-FIX-2014206）**：上句的"184 条"为 2026-10 第 1 轮记录；现读注册表规模为 `registry.add(` **689 处**（`crates/yeban-app/src/elements.rs`；量法：`grep -c 'registry.add('`），其中生产注册 **687 处**（`ElementRegistry::from_view` 内），另 2 处为 `#[cfg(test)]` 固件；`.slint` 下 `accessible-id` 不同字面量 **678 个**（量法：`grep -rhoE 'accessible-id: *"[^"]+"' crates/yeban-app/ui/ | sort -u | wc -l`，审计 T-AUDIT-20261206-387 交叉印证）。"14 个动态遮罩区"未在本轮重测，仍沿用原值。
 - **代价**：在 `yeban-ui-test-port` 落地前，"UI 变更必须双重验证"（DoD 6）无法闭环 ——
   当前界面只是**编译通过**，从未被渲染器或人眼看过。
 

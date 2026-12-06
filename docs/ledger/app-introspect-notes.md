@@ -99,7 +99,7 @@ $ cargo tree -p yeban-app -e dev,normal --locked | grep -n yeban-ui-test-port
 **这三条对判据形状的影响（本线据此写的判据）**：`visible: false` 的分支**不会**出现在运行时树里
 ⇒ "注册表有而运行时无"必然非空（默认视图下 Session 视图整棵 / Mixer / DeviceRack / 两个模态都不在），
 于是本线把判据写成 **运行时 ⊆ 注册表**（强）+ **缺失非空且 < 全部**（弱），
-并把 7 个"必须不可见"的 ID 写成显式黑名单（`DEFAULT_VIEW_MUST_NOT_HAVE`）。
+并把 12 个"必须不可见"的 ID 写成显式黑名单（`DEFAULT_VIEW_MUST_NOT_HAVE`，2026-12-07 实测，量法见 §4）。
 
 **规范要求但上游不支持（新增一条，建议并入 D18）**：UI/UX §12.2 隐含假设"上了 `accessible-id`
 的节点都在无障碍树里可寻址"。实测上游语义是"**几何可见 + `visible` 语义**过滤后的集合"，
@@ -110,7 +110,7 @@ $ cargo tree -p yeban-app -e dev,normal --locked | grep -n yeban-ui-test-port
 
 | # | 结论 | 出处 |
 | :-- | :--- | :--- |
-| B1 | **`font-family` 的逗号列表在 Slint 1.18.1 里不是"回退链"**：Parley 路径把整个字符串当成**一个** family 名查询（`FontFamilyName::named(family.as_str())`），后面只跟两个**泛型**回退（`SansSerif` → `SystemUi`）。也就是说 `tokens.slint` 里那条 `"Inter, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, …"` 只有"整串匹配"才会被当成一个字体名 —— 它一个都不匹配，真正生效的是"泛型回退 + 按 script 的系统回退" | `i-slint-core-1.18.1/textlayout/sharedparley/shaping.rs:86-105`；`i-slint-common-1.18.1/sharedfontique.rs:188-192`（`FALLBACK_FAMILIES = [SansSerif, SystemUi]`）；`i-slint-compiler-1.18.1/builtin_elements.rs:1067`（`in property <string> font-family`） |
+| B1 | **`font-family` 的逗号列表在 Slint 1.18.1 里不是"回退链"**：Parley 路径把整个字符串当成**一个** family 名查询（`FontFamilyName::named(family.as_str())`），后面只跟两个**泛型**回退（`SansSerif` → `SystemUi`）。也就是说 `tokens.slint` 里曾有的一条 `"Inter, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, …"` 只有"整串匹配"才会被当成一个字体名 —— 它一个都不匹配，真正生效的是"泛型回退 + 按 script 的系统回退"。**现状订正（2026-12-07）**：那条逗号链已不在 `tokens.slint` 里——`tokens.slint:314` 的 `font-ui` 现为单名 `"PingFang SC"`；机制结论不变（逗号列表不是回退链），D24 的理由修正已并入 ADR-0001 D24（2026-10-05 修正段）。 | `i-slint-core-1.18.1/textlayout/sharedparley/shaping.rs:86-105`；`i-slint-common-1.18.1/sharedfontique.rs:188-192`（`FALLBACK_FAMILIES = [SansSerif, SystemUi]`）；`i-slint-compiler-1.18.1/builtin_elements.rs:1067`（`in property <string> font-family`） |
 | B2 | 字体集合**带系统字体**（`fontique::CollectionOptions { system_fonts: true }`），因此 Linux 上走 fontconfig 的系统回退：**装了 CJK 字体就有字形，没装就整片不画**。第 1 轮（没装 `fonts-noto-cjk`）实测"汉字什么都不画"、第 3 轮（装了）实测"汉字正常"，正是这条的对照实验 | `i-slint-common-1.18.1/sharedfontique.rs:21`；两轮 CI 的真实截图（§6.2 / §6.4） |
 
 **对 D24 的影响（如实登记）**：D24 的结论（用系统字体栈 + 分平台 Golden + 不捆绑 CJK 字体）
@@ -118,7 +118,8 @@ $ cargo tree -p yeban-app -e dev,normal --locked | grep -n yeban-ui-test-port
 那条链不是链，只是"一个名字 + 两个泛型"。因此"汉字能不能画出来"完全取决于
 **系统里有没有覆盖该 script 的字体**（Linux: fontconfig 里有没有 `Noto Sans CJK`）。
 本线的 D24 判据（§6.2）恰好把这件事变成了**可测**的：它红就说明"系统里没有 CJK 字体"，
-与"回退链写得好不好"无关。建议 D24 补一句修正（§8 第 9 条 / §10 第 5 条）。
+与"回退链写得好不好"无关。建议 D24 补一句修正（§8 第 9 条 / §10 第 5 条）。（已落地：
+ADR-0001 D24 已含 2026-10-05 修正段，§8.9/§10.5 见已关闭登记。）
 
 
 ---
@@ -129,9 +130,11 @@ $ cargo tree -p yeban-app -e dev,normal --locked | grep -n yeban-ui-test-port
 | :--- | :--- | :--- |
 | 运行时有 ⇒ 注册表有 | `coverage.unknown_at_runtime` **严格为空** | 注册表与 `.slint` 的模板级双向契约已由 `elements.rs::slint_accessible_ids_and_registry_cover_each_other` 钉住；运行时树里的每个 `accessible-id` 都来自这些 `.slint` |
 | 注册表有 ⇒ 运行时未必有 | `missing_at_runtime` **非空** 且 `< static_tree.len()` | §3 A3/A4：`visible: false` 的子树被过滤；默认视图下 Session/Mixer/DeviceRack/两个模态整块不在树里 |
-| 默认视图关键部件 | 16 个 ID 的**硬清单**（`DEFAULT_VIEW_MUST_HAVE`） | 全部是"单次声明 + 无裁剪风险"的部件 |
-| 全面覆盖 | `VISIBLE_SINGLETONS`（39 条单例）覆盖率 **≥ 90%** | 定额而不是"必须 100%"：某块面板被邻居裁掉 1px 属几何口径问题；系统性失效（空树/整列不见）会掉到 0% |
+| 默认视图关键部件 | 15 个 ID 的**硬清单**（`DEFAULT_VIEW_MUST_HAVE`） | 全部是"单次声明 + 无裁剪风险"的部件 |
+| 全面覆盖 | `VISIBLE_SINGLETONS`（30 条单例）覆盖率 **≥ 90%** | 定额而不是"必须 100%"：某块面板被邻居裁掉 1px 属几何口径问题；系统性失效（空树/整列不见）会掉到 0% |
 | 重复族（`for` 循环） | 只断言"**每个可见族至少一个成员**可被语义 ID 寻址"（10 条样本），**全部实例的计数只打印** | 见下 |
+
+**清单条数量法（2026-12-07 实测）**：`crates/yeban-app/src/test_port_adapter.rs` 中各常量数组的声明长度——`DEFAULT_VIEW_MUST_HAVE: [&str; 15]`（:449）、`VISIBLE_SINGLETONS: [&str; 30]`（:487）、`DEFAULT_VIEW_MUST_NOT_HAVE: [&str; 12]`（:586）、`VISIBLE_FAMILY_MEMBERS: [&str; 10]`（:527）；15/30/12 三表在 `.slint` 中逐字全在（0 缺失），族样本为模板 ID。
 
 **重复族为什么只按事实写（本线最重要的技术风险，来自上一条线的 pending #8）**：
 `ElementHandle::accessible_id()` 对 `element_index != 0` 返回 `None`
@@ -197,7 +200,7 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 | 成块静态回归（>40% 画面、暗 ⇒ 刷白）**未遮罩** | **0.621908** < 0.98 ✓ |
 | 同一回归**遮罩后** | **0.621939** < 0.98 ✓（遮罩没把界面变成盲区） |
 | 反向对照：0.48% 画面的小改动 | **0.994871** ≥ 0.98（**检不出** —— 这就是"候选必须 ≥5% 画面"的实测依据） |
-| 39 条单例 ID / 16 条硬清单 / 10 条族样本 / 7 条黑名单 | 全部是注册表里**真实存在**的条目（`idcheck.rs`，2 条判据） |
+| 30 条单例 ID / 15 条硬清单 / 10 条族样本 / 12 条黑名单 | 全部是注册表里**真实存在**的条目（`idcheck.rs`，2 条判据；2026-12-07 实测，量法见 §4） |
 | `overlap_area` / `mean_luma` 边界 | 相离/相切/包含/部分重叠/越界裁剪/黑白各半=127.5 全过 |
 | `inset_rect` 边界 | 正常/退化(宽 8 收 4 ⇒ 0×0)/负坐标/0×0 全过 |
 | `ink_stats` 合成用例 | 纯背景 ⇒ 0 墨迹；8 px 白块 ⇒ 墨迹 8、包围盒 4×2、2 色；背景色给错 ⇒ 整块 128 px 都是墨迹 |
@@ -244,13 +247,15 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 
 | 轮 | commit | run | 结论 | 说明 |
 | :-- | :--- | :--- | :--- | :--- |
-| 1 | `53e2f93` | [37224871698](https://github.com/gradetwo/yeban/actions/runs/37224871698) | **success** | `plan` / `checks` / `lockfile` / `deny` / `rust (yeban-ui-test-port)` / **`rust (yeban-app)`** 全绿；`rust (workspace 全量)` 按设计跳过。`rust (yeban-app)` 真的执行了本线的判据：`running 8 tests` → `test result: ok. 8 passed`，并产出 artifact **`ui-screenshots-yeban-app`**（§6.1 的数字来自这一轮） |
-| 2 | `c667fa2` | [37225490791](https://github.com/gradetwo/yeban/actions/runs/37225490791) | **failure（2 条，1 条是我的、1 条是 main 的）** | ① **我的**：`rust (workspace 全量)` 的 `clippy --workspace -D warnings` 死在 `error: constant TOKEN_BG_PANEL_ALT is never used` —— 第 2 轮我把对照元素从"Musical PR 卡"换成了 `status-bar-chord`，那个色值常量就没人用了。`test --workspace` 因此没跑，**CJK 数字与 D24 判据这一轮没有结果**。② **main 的**：`checks` 的"跨语言契约对账"死在 `no example target named export_mcp_samples in yeban-mcp package` —— D25 的 ci.yml 步骤先落地、mcp-core 的 example 后落地，`origin/main` 当时自己是红的（376… 见下），与本线无关。 |
+| 1 | `66b002c` | [37224871698](https://github.com/gradetwo/yeban/actions/runs/37224871698) | **success** | `plan` / `checks` / `lockfile` / `deny` / `rust (yeban-ui-test-port)` / **`rust (yeban-app)`** 全绿；`rust (workspace 全量)` 按设计跳过。`rust (yeban-app)` 真的执行了本线的判据：`running 8 tests` → `test result: ok. 8 passed`，并产出 artifact **`ui-screenshots-yeban-app`**（§6.1 的数字来自这一轮）。（原记的第 1 轮 commit 号在仓库历史中无法解析；本线实际落地 commit 为 `66b002c`，第 1 轮跑在已丢失的 rebase 前提交上，原始 SHA 已不可考——2026-12-07 订正。） |
+| 2 | `66b002c` | [37225490791](https://github.com/gradetwo/yeban/actions/runs/37225490791) | **failure（2 条，1 条是我的、1 条是 main 的）** | ① **我的**：`rust (workspace 全量)` 的 `clippy --workspace -D warnings` 死在 `error: constant TOKEN_BG_PANEL_ALT is never used` —— 第 2 轮我把对照元素从"Musical PR 卡"换成了 `status-bar-chord`，那个色值常量就没人用了。`test --workspace` 因此没跑，**CJK 数字与 D24 判据这一轮没有结果**。② **main 的**：`checks` 的"跨语言契约对账"死在 `no example target named export_mcp_samples in yeban-mcp package` —— D25 的 ci.yml 步骤先落地、mcp-core 的 example 后落地，`origin/main` 当时自己是红的（376… 见下），与本线无关。（原记的第 2 轮 commit 号在仓库历史中无法解析；第 2 轮的原始 commit 已不可考，本栏填本线落地号 `66b002c`——2026-12-07 订正。） |
 | 3 | `5815b8e` | [37225850785](https://github.com/gradetwo/yeban/actions/runs/37225850785) | **failure（残留全部不是本线的）** | `clippy --workspace -D warnings` **绿**（第 2 轮那条未使用常量已修）⇒ `test --workspace` 真的跑到本线的判据：**`running 8 tests` → `test result: ok. 8 passed`**，含新的 D24 墨迹判据（§6.4）。红的两个 job 都不是本线的：① `rust (workspace 全量)` 的 `test --workspace` 死在 **`crates/yeban-mcp/tests/contract.rs`** 的 2 条契约测试（D25 schema 联集 vs mcp 注册表，属 mcp-core 线）；② `checks` 的"跨语言契约对账"同源。两处都在本线 diff 之外（`git diff --name-only origin/main HEAD` 只有本线 6 个文件） |
 | 4 | `5033576` | [37226356522](https://github.com/gradetwo/yeban/actions/runs/37226356522) | **failure（唯一的红点不是本线的）** | 纯 notes 提交 ⇒ plan 判"改动不落在任何成员 crate" ⇒ `rust (workspace 全量)` 与 `rust (矩阵腿)` 都按设计跳过；`plan` / `lockfile` / `deny` 绿，`checks` 仍死在**同一个** mcp-tools 契约对账（`schemas/mcp-tools.schema.json` 不接受 `crates/yeban-mcp` 导出的样本：`missingFromSchema` 一串错误码 + registry 样本整体不被接受）—— 属 mcp-core/D25 |
 | 5 | 本文件这次提交 | —（**未再跑**） | — | 把第 4 轮判决记进账本。**本线到此为止**：再提交一次 notes 只会得到完全相同的"docs-only ⇒ 只跑 checks ⇒ mcp 红"，因此不再刷轮次（这是预测，不是未读判决）。 |
 
 **本线的净判决（4 轮，逐条可核验）**：
+
+> **注（2026-12-07 订正）**：第 1/2 轮的 commit 栏原记的两轮 commit 号在仓库历史中均无法解析（`git cat-file` 失败）；本线实际落地 commit 为 `66b002c`（`ledger:686` 与 `real_ui_tier1.rs` 文档均引此 SHA），两轮跑在已丢失的 rebase 前提交上，原始 SHA 已不可考。第 3/4 轮的 `5815b8e` / `5033576` 在历史中存在，不动。
 - **本线的代码在 CI 上真的绿过**：第 1 轮 `rust (yeban-app)` 全绿（8 tests passed + artifact）；
   第 3 轮 `clippy --workspace -D warnings` 绿 + `test --workspace` 跑到本线判据 **8 passed**（含 D24）。
 - **两轮的红点都精确定位在本线之外**：第 2 轮 `checks`（`export_mcp_samples` 当时不存在，
@@ -273,6 +278,8 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 
 
 ### 6.1 第 1 轮的实测数字（`gh run view --job 111502378733 --log` 取回）
+
+> **注（2026-12-07 订正）**：本节数字为 2026-10 第 1 轮 CI 的**当时实测**（注册表 184 条、单例 39 条、运行时 95 条）；现读数见 §4（`DEFAULT_VIEW_MUST_HAVE` 15、`VISIBLE_SINGLETONS` 30、`DEFAULT_VIEW_MUST_NOT_HAVE` 12）与 ADR-0001 D18 注（注册表 689 处，2026-12-07 实测）。
 
 ```text
 控件树计数: 注册表 184 条 / 运行时 95 条 / 运行时有而注册表无 0 条 / 注册表有而运行时无 89 条
@@ -362,6 +369,8 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 
 ### 6.4 第 3 轮的实测数字：D24 的字体安装**真的生效**，而且判据把它变成了可测的
 
+> **注（2026-12-07 订正）**：本节数字为 2026-10 第 3 轮 CI 的**当时实测**（注册表 184 条、单例 39 条）；现读数同 §6.1 末注。
+
 ```text
 [D24] 汉字墨迹: 声学诊断卡(12 汉字+3 ASCII) 648 px (包围盒 Rect{1654,174,99,21}, 颜色 181);
      对照 status-bar-chord(2 汉字+5 ASCII) 213 px (包围盒 Rect{240,1063,51,11}, 颜色 136);
@@ -405,7 +414,7 @@ Intro Verse Chorus Drop / 已装 空插槽 / 场景 / + 新增 / 意图生成 / 
 
 ## 7. 边界（本线**不做**什么）
 
-1. **不判"界面好不好看"**：没有基准图，`[UI-MCP-003]` 的分平台 Golden 需要人类先提交基准；
+1. **不判"界面好不好看"**：基准图**已入库**（2026-10-07，gates-manual.yml goldens 档 run 37695374534）：`crates/yeban-app/tests/golden/linux/` 现有 5 张 1920×1080 PNG（每张 6222418 字节）+ `MANIFEST.txt`；逐字节比对接线在 `test_port_adapter.rs`（`assert_matches_golden`，由 `write_png` 调用）。**注意**：2026-11-12 Wang 定，UI 重构期间比对已禁用（`GOLDEN_COMPARE_ENABLED = false`，旧基准图作废待重录）——"有基准文件"≠"比对正在执行"；待重构完成、基准重录后改回 `true` 恢复比对。`[UI-MCP-003]` 的分平台 Golden 仍需人类批准参考图样；
    本线只证明"界面真的被渲染过、而且树和像素来自同一个实例"。
 2. **不发明父节点**：运行时 `ElementHandle` 没有 parent 访问器、app 注册表也没有父字段
    ⇒ `ControlNode::parent` 恒为 `None`（沿上一条线的结论）。
@@ -428,9 +437,7 @@ Intro Verse Chorus Drop / 已装 空插槽 / 场景 / + 新增 / 意图生成 / 
    或 app 注册表补父 ID 字段。属规范/模型缺口，本线不发明。
 3. **`ElementMeta::component` 进不了控件树 JSON**（§7.3）：建议给 `ControlNode` 加可选
    `source` 字段，或让断言脚本另外读 `elements.rs` 的注册表做映射。模型演进，需裁决。
-4. **分平台 Golden 的尺寸策略**：stored deflate 下 1920×1080 ≈ 6.2 MB/张，
-   接近红线 9 的 10 MB。本线的截图一律落在 `target/ui-test-port/`（不进仓库）；
-   要在仓库里维护基准图，仍需裁决"多小的截图算合格基准"或"是否允许引入压缩器"。
+4. ~~**分平台 Golden 的尺寸策略**~~ —— **已由落地行为裁决（2026-12-07 订正）**：基准按 1920×1080 全尺寸原样入库（`crates/yeban-app/tests/golden/linux/`，5 张，每张 6222418 字节，共 30444 KB），仍在红线 9 的 10 MB 限内；"本线截图不进仓库"是旧状态。注意：2026-11-12 起比对禁用（UI 重构期间，见 §7.1），尺寸策略随基准重录再确认。
 5. ~~人类裁决：要不要用 `configure_test_fonts()`~~ —— **已由 ADR-0001 D24 裁决：不采纳**
    （内部 feature 会让测试字体与生产字体不一致）。本线的三张截图仍然是**字体依赖环境**的，
    因此只能做**人眼复核**，不能直接当基准图 —— 这是 D24"分平台 Golden"的直接后果。
@@ -442,21 +449,21 @@ Intro Verse Chorus Drop / 已装 空插槽 / 场景 / + 新增 / 意图生成 / 
 8. ~~`fonts-noto-cjk` 的安装效果要由本线第 3 轮 CI 来证~~ —— **已验证**（§6.4：
    诊断卡墨迹 24 → 648 px、颜色数 +624、三个状态的指纹全变），并且这件事现在有**判据**盯着
    （D24 墨迹判据 + 对照判据）。
-9. **D24 的前提需要一处修正**（新发现，见 §3 B1）：Slint 1.18.1 **不把 `font-family` 的逗号列表
+9. ~~**D24 的前提需要一处修正**（新发现，见 §3 B1）：Slint 1.18.1 **不把 `font-family` 的逗号列表
    当回退链**（整串被当成一个 family 名 + 两个泛型回退）。所以"汉字能不能画出来"取决于
    **系统里有没有覆盖 CJK 的字体**，而不是 `tokens.slint` 里那条链写得好不好。
-   D24 的结论不变，但理由要改；本线已把这件事变成可测判据，建议集成者据此修 D24 的措辞。
+   D24 的结论不变，但理由要改；本线已把这件事变成可测判据，建议集成者据此修 D24 的措辞。~~ —— **已关闭（2026-12-07 订正）**：ADR-0001 D24 已并入 B1 修正（2026-10-05 修正段：逗号列表不是回退链、汉字渲染取决于系统 CJK 字体覆盖、`cjk_ink >= 150` 已成判据）。
 
 ## 9. pending（未证实的、已知的债）
 
-1. **第 2 轮 CI 判决**：见 §6 —— 未读到之前一律 `pending`。
+1. ~~**第 2 轮 CI 判决**：见 §6 —— 未读到之前一律 `pending`。~~ —— **已裁决（2026-12-07 订正）**：第 2 轮结论为 **failure**（见 §6 第 2 轮：`TOKEN_BG_PANEL_ALT` 未使用 + `export_mcp_samples` 当时不存在；`test --workspace` 因 clippy 先死未跑）。
 2. **`slint` 在任何真实屏幕（winit/femtovg 后端）上的渲染**仍未验证 —— 本线只走
    `set_platform` + `MinimalSoftwareWindow` 的 Tier-1 无头路径（`[MUST-GATE-015]` 要求的正是它）。
 3. **跨 runner 的指纹一致性**：第 1 轮只有一个数据点。"同一字体环境下 Tier-1 光栅化确定"
    这件事本线能给的证据是"同一进程内两次截图逐字节相同"（`true`）；跨 runner 的比较要等
    第 2 轮（且第 2 轮换了字体环境 ⇒ 与第 1 轮**本来就不该相同**，见 §6.3）。
 4. **本线的 `clippy -D warnings`**：第 1 轮已验证绿（`rust (yeban-app)` job 里 clippy 先跑且通过）；
-   第 2 轮新增的 `inset_rect` / `ink_stats` / 三处断言由第 2 轮 CI 判。
+   第 2 轮新增的 `inset_rect` / `ink_stats` / 三处断言**实际由第 3 轮裁决**（2026-12-07 订正：第 2 轮的 test 作业因 clippy 先死根本没跑，见 §6；第 3 轮 clippy 绿、`test --workspace` 跑到本线判据 8 passed）。
 
 ## 10. TODO(hoist) —— 建议集成者提升到共享账本 / ADR
 
@@ -465,14 +472,14 @@ Intro Verse Chorus Drop / 已装 空插槽 / 场景 / + 新增 / 意图生成 / 
 2. **hoist → `docs/DEVELOPMENT_LEDGER.md`**：把 run 37223586792 那段"适配器编译失败、CI 暂时
    移除该步骤"的 pending，替换为**第 1 轮判决 + §6.1 的实测数字**，并把
    "验证命令是 `cargo test -p yeban-app --all-targets --locked`（不需要 feature）"写进命令表。
-3. **hoist → needs**：~~`[UI-TEST-001]` 的重复元素寻址边界~~ —— 已关闭（§6.1）。
-   替代它的是 D24 的第 2 层（"与已知 tofu 图样比对"，§8 第 7 条）。
+3. ~~**hoist → needs**：`[UI-TEST-001]` 的重复元素寻址边界 —— 已关闭（§6.1）。
+   替代它的是 D24 的第 2 层（"与已知 tofu 图样比对"，§8 第 7 条）。~~ —— **已关闭（2026-12-07 订正）**：§8 已按本条建议呈两栏结构（逐条裁决状态），本条建议已无待办。
 4. **hoist → `docs/DEV_WORKFLOW.md`**（可选）：`required-features` 目标在 CI 里"绿着跳过"是
    一类系统性盲区（本线实测踩到）。建议在"多线纪律"里加一句：**判据必须挂在 CI 会执行的目标上**，
    否则它等于注释。
-5. **hoist → ADR-0001 D24 的执行段**：`fonts-noto-cjk` 的安装效果已由本线第 3 轮**实测验证**
+5. ~~**hoist → ADR-0001 D24 的执行段**：`fonts-noto-cjk` 的安装效果已由本线第 3 轮**实测验证**
    （§6.4：墨迹 24 → 648 px、指纹全变），并且有了判据。建议把这组数字写进 D24，
-   同时按 §3 B1 修正"回退链已在 `tokens.slint` 落地"这条理由（Slint 1.18.1 不把逗号列表当链）。
+   同时按 §3 B1 修正"回退链已在 `tokens.slint` 落地"这条理由（Slint 1.18.1 不把逗号列表当链）。~~ —— **已关闭（2026-12-07 订正）**：ADR-0001 D24 已含这组数字（墨迹 24 → 648 px、27×、`cjk_ink >= 150`）与 2026-10-05 B1 修正段，无需再 hoist。
 6. **hoist → `docs/YEBAN_DESKTOP_UI_UX_AND_INTERACTION_REDESIGN.md` 的 §8/§12.5（规范措辞）**：
    规范写"CI 需打包 Noto Sans CJK 字体并配置字体降级链"——**降级链的那一半在 Slint 1.18.1 上
    无法按 CSS 语义实现**（B1），规范的措辞应当改成"CI 环境必须安装覆盖 CJK 的系统字体，
