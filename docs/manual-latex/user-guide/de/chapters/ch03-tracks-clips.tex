@@ -136,7 +136,7 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 
 \subsection{Clip umbenennen}
 
-Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6164}, \texttt{:6171})
+Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6173}, \texttt{:6180})
 
 \subsection{Kontextmenü des Clips im Arrangement}
 
