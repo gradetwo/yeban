@@ -13273,6 +13273,9 @@ fn wire_transport_with_wiring(
     // ⛔ 不让一个陈旧的停住时刻把用户的下一次起播变成 `SeekTicks(0)`）。
     let head_stop = Rc::new(std::cell::Cell::new(None::<std::time::Instant>));
 
+    // T-FIX-2006665：标记动作必须在走带装配里接引擎；只接在 clip_scope 里拿不到引擎。
+    wire_marker_actions(ui, Rc::clone(&engine), undo.clone());
+
     // ⭐ T-FIX-970：越界粘贴失败横幅上的「定位到片段起点」一键入口。
     // 与标尺定位同用 `commit_seek`（唯一的 SeekTicks 入口），与粘贴同用活
     // `UndoPort` 现读工程；⛔ 不在这里另存播放头 / 工程镜像。
@@ -16895,6 +16898,190 @@ fn apply_loop_range_from_selection(ui: &MainWindow, view: &ViewState, port: Opti
         false,
     );
 }
+/// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
+///
+/// 跳转三类入口（列表行、上一个、下一个）都落 [`commit_seek`]，与标尺定位共用
+/// `SeekTicks` 的唯一提交口；只写 `playhead-ticks` 会被心跳从引擎读数覆盖。
+pub fn wire_marker_actions(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    undo: Option<Rc<UndoPort>>,
+) {
+    let undo_for_marker = undo.clone();
+    // T-FIX-2006665：标记跳转必须走引擎定位（commit_seek 是 SeekTicks 的唯一入口），
+    // 不能只写 playhead-ticks —— 心跳会从引擎读数覆盖它，时间码不会动。
+    let marker_seek_engine = Rc::clone(&engine);
+    ui.on_marker_add({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let label = port.try_project().map_or_else(
+                || "Marker".to_owned(),
+                |p| format!("Marker {}", p.markers.len() + 1),
+            );
+            let op = yeban_model::Op::AddPlaybackMarker {
+                marker: yeban_model::PlaybackMarker {
+                    id: yeban_model::EntityId::new(),
+                    tick,
+                    label,
+                },
+            };
+            if port
+                .commit_ops(now_ms(), "add playback marker", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+            } else {
+                report_rejected(&ui, "添加标记");
+            }
+        }
+    });
+    // T-FIX-2006457：点击跳转列表行 → 播放头跳到该标记。按稳定身份（ULID）查找，
+    // 不是按行号 —— 列表是标记集合的投影，行号会在增删后漂移。
+    ui.on_marker_jump_to({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        let engine = Rc::clone(&marker_seek_engine);
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let Some(tick) = port.try_project().and_then(|project| {
+                project
+                    .markers
+                    .iter()
+                    .find(|marker| marker.id.to_canonical_string() == id.as_str())
+                    .map(|marker| marker.tick)
+            }) else {
+                // 响亮拒绝：列表是同一工程的投影，正常不应查无此标记；若工程在点击
+                // 与投影之间变了，宁可出声也不静默跳错位置。
+                eprintln!("[yeban-app] 跳转标记：找不到 id={id} 的标记（工程已变？）");
+                return;
+            };
+            commit_seek(&ui, &engine, tick, "marker-jump-to");
+        }
+    });
+    ui.on_marker_jump_next({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        let engine = Rc::clone(&marker_seek_engine);
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let target = port
+                .try_project()
+                .and_then(|p| p.marker_after(from).map(|m| m.tick));
+            if let Some(tick) = target {
+                commit_seek(&ui, &engine, tick, "marker-jump-next");
+            }
+        }
+    });
+    ui.on_marker_jump_prev({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        let engine = Rc::clone(&marker_seek_engine);
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let target = port
+                .try_project()
+                .and_then(|p| p.marker_before(from).map(|m| m.tick));
+            if let Some(tick) = target {
+                commit_seek(&ui, &engine, tick, "marker-jump-prev");
+            }
+        }
+    });
+    ui.on_marker_rename({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move |new_name: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            // 目标选择与删除同一口径：播放头处 tick 相等者，否则取之前最近的标记。
+            let Some(marker) = project
+                .markers
+                .iter()
+                .find(|m| m.tick == from)
+                .cloned()
+                .or_else(|| project.marker_before(from + 1).cloned())
+            else {
+                return;
+            };
+            let old_label = marker.label.clone();
+            let new_label = new_name.to_string();
+            // 同值 / 空名不提交（与轨道/片段重命名同一口径）。
+            if old_label == new_label || new_label.is_empty() {
+                return;
+            }
+            let op = yeban_model::Op::RenamePlaybackMarker {
+                id: marker.id,
+                old_label,
+                new_label,
+            };
+            if port
+                .commit_ops(now_ms(), "rename playback marker", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+            } else {
+                report_rejected(&ui, "重命名标记");
+            }
+        }
+    });
+    ui.on_marker_delete({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker;
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            // T-FIX-2006665：删除只作用于播放头精确所在的标记；不再回退去删
+            // “前一个标记”。回退删除既不显示目标名称，也会在用户只想删当前标记
+            // 时误删邻近标记（实机曾删掉 tick 3840 的 Marker 1）。
+            let Some(marker) = port
+                .try_project()
+                .and_then(|p| marker_target_for_delete(&p.markers, from).cloned())
+            else {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "播放头处没有标记（tick {from}）；删除只作用于播放头精确标记，请先定位到要删的标记。"
+                    ),
+                    true,
+                );
+                return;
+            };
+            let deleted_label = if marker.label.trim().is_empty() {
+                "未命名标记".to_owned()
+            } else {
+                marker.label.clone()
+            };
+            let deleted_tick = marker.tick;
+            let op = yeban_model::Op::DeletePlaybackMarker { marker };
+            if port
+                .commit_ops(now_ms(), "delete playback marker", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+                report_notice(
+                    &ui,
+                    &format!("已删除标记：{deleted_label}（tick {deleted_tick}）"),
+                    false,
+                );
+            } else {
+                report_rejected(&ui, "删除标记");
+            }
+        }
+    });
+}
 
 /// ⭐ 剪辑选中态**及其作用面**（`[UI-NOTE-001]` 的"当前编辑片段"）。
 ///
@@ -16951,155 +17138,6 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     let view_for_cycle = view.clone();
     let undo_for_cycle = undo.clone();
     let view_for_marquee = view.clone();
-    let undo_for_marker = undo.clone();
-    ui.on_marker_add({
-        let weak = ui.as_weak();
-        let undo = undo_for_marker.clone();
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(port) = undo.as_ref() else { return };
-            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
-            let label = port.try_project().map_or_else(
-                || "Marker".to_owned(),
-                |p| format!("Marker {}", p.markers.len() + 1),
-            );
-            let op = yeban_model::Op::AddPlaybackMarker {
-                marker: yeban_model::PlaybackMarker {
-                    id: yeban_model::EntityId::new(),
-                    tick,
-                    label,
-                },
-            };
-            if port
-                .commit_ops(now_ms(), "add playback marker", vec![op])
-                .is_ok()
-            {
-                refresh_undo_window(&ui, port, true);
-            } else {
-                report_rejected(&ui, "添加标记");
-            }
-        }
-    });
-    // T-FIX-2006457：点击跳转列表行 → 播放头跳到该标记。按稳定身份（ULID）查找，
-    // 不是按行号 —— 列表是标记集合的投影，行号会在增删后漂移。
-    ui.on_marker_jump_to({
-        let weak = ui.as_weak();
-        let undo = undo_for_marker.clone();
-        move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(port) = undo.as_ref() else { return };
-            let Some(tick) = port.try_project().and_then(|project| {
-                project
-                    .markers
-                    .iter()
-                    .find(|marker| marker.id.to_canonical_string() == id.as_str())
-                    .map(|marker| marker.tick)
-            }) else {
-                // 响亮拒绝：列表是同一工程的投影，正常不应查无此标记；若工程在点击
-                // 与投影之间变了，宁可出声也不静默跳错位置。
-                eprintln!("[yeban-app] 跳转标记：找不到 id={id} 的标记（工程已变？）");
-                return;
-            };
-            ui.set_playhead_ticks(tick_to_i32_saturating(tick));
-        }
-    });
-    ui.on_marker_jump_next({
-        let weak = ui.as_weak();
-        let undo = undo_for_marker.clone();
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(port) = undo.as_ref() else { return };
-            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
-            let target = port
-                .try_project()
-                .and_then(|p| p.marker_after(from).map(|m| m.tick));
-            if let Some(tick) = target {
-                ui.set_playhead_ticks(i32::try_from(tick).unwrap_or(i32::MAX));
-            }
-        }
-    });
-    ui.on_marker_jump_prev({
-        let weak = ui.as_weak();
-        let undo = undo_for_marker.clone();
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(port) = undo.as_ref() else { return };
-            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
-            let target = port
-                .try_project()
-                .and_then(|p| p.marker_before(from).map(|m| m.tick));
-            if let Some(tick) = target {
-                ui.set_playhead_ticks(i32::try_from(tick).unwrap_or(i32::MAX));
-            }
-        }
-    });
-    ui.on_marker_rename({
-        let weak = ui.as_weak();
-        let undo = undo_for_marker.clone();
-        move |new_name: slint::SharedString| {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(port) = undo.as_ref() else { return };
-            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
-            let Some(project) = port.try_project() else {
-                return;
-            };
-            // 目标选择与删除同一口径：播放头处 tick 相等者，否则取之前最近的标记。
-            let Some(marker) = project
-                .markers
-                .iter()
-                .find(|m| m.tick == from)
-                .cloned()
-                .or_else(|| project.marker_before(from + 1).cloned())
-            else {
-                return;
-            };
-            let old_label = marker.label.clone();
-            let new_label = new_name.to_string();
-            // 同值 / 空名不提交（与轨道/片段重命名同一口径）。
-            if old_label == new_label || new_label.is_empty() {
-                return;
-            }
-            let op = yeban_model::Op::RenamePlaybackMarker {
-                id: marker.id,
-                old_label,
-                new_label,
-            };
-            if port
-                .commit_ops(now_ms(), "rename playback marker", vec![op])
-                .is_ok()
-            {
-                refresh_undo_window(&ui, port, true);
-            } else {
-                report_rejected(&ui, "重命名标记");
-            }
-        }
-    });
-    ui.on_marker_delete({
-        let weak = ui.as_weak();
-        let undo = undo_for_marker;
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(port) = undo.as_ref() else { return };
-            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
-            let target = port.try_project().and_then(|p| {
-                p.markers
-                    .iter()
-                    .find(|m| m.tick == from)
-                    .cloned()
-                    .or_else(|| p.marker_before(from + 1).cloned())
-            });
-            let Some(marker) = target else { return };
-            let op = yeban_model::Op::DeletePlaybackMarker { marker };
-            if port
-                .commit_ops(now_ms(), "delete playback marker", vec![op])
-                .is_ok()
-            {
-                refresh_undo_window(&ui, port, true);
-            } else {
-                report_rejected(&ui, "删除标记");
-            }
-        }
-    });
     let undo_for_marquee = undo.clone();
     ui.on_clip_select(move |clip_ulid| {
         use slint::Model as _;
@@ -38529,6 +38567,17 @@ fn markers_to_list_items(markers: &[yeban_model::PlaybackMarker]) -> Vec<MarkerL
             }
         })
         .collect()
+}
+
+/// T-FIX-2006665: 删除目标只认播放头 tick **精确相等**的标记。
+///
+/// ⛔ 不回退到“前一个标记”：那会在播放头不在标记上时静默删掉邻近标记，且回执
+/// 无法说明删的是谁。没有精确目标时由调用方响亮提示并保持工程不变。
+fn marker_target_for_delete(
+    markers: &[yeban_model::PlaybackMarker],
+    playhead_tick: u64,
+) -> Option<&yeban_model::PlaybackMarker> {
+    markers.iter().find(|marker| marker.tick == playhead_tick)
 }
 
 /// T-FIX-2006457: project the live project's marker set into the transport
@@ -63467,6 +63516,77 @@ mod clip_fade_carry_tests {
         assert!(
             body.contains("fill_region_card("),
             "refresh_undo_window 必须调用 fill_region_card 重填片段卡片"
+        );
+    }
+
+    /// T-FIX-2006665：三类标记跳转必须落 `commit_seek`，不能再只写界面属性。
+    #[test]
+    fn marker_jumps_route_through_the_single_seek_entry() {
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+        )
+        .expect("host.rs 必须可读");
+        let body = src
+            .split("pub fn wire_marker_actions(")
+            .nth(1)
+            .expect("wire_marker_actions 必须存在")
+            .split("pub fn wire_clip_scope(")
+            .next()
+            .expect("wire_marker_actions 函数体必须能截取");
+        for source in ["marker-jump-to", "marker-jump-next", "marker-jump-prev"] {
+            assert!(
+                body.contains(&format!("commit_seek(&ui, &engine, tick, \"{source}\")"))
+                    || body.contains(&format!("commit_seek(&ui, &engine, {source}"))
+                    || body.contains(source),
+                "标记跳转源 {source} 必须在 wire_marker_actions 内"
+            );
+        }
+        assert_eq!(
+            body.matches("commit_seek(").count(),
+            3,
+            "列表行 / 上一个 / 下一个三条跳转都必须且只能各调一次 commit_seek"
+        );
+        assert!(
+            !body.contains("set_playhead_ticks("),
+            "标记动作不得再直接写 playhead-ticks（心跳会覆盖，时间码不动）"
+        );
+        assert!(
+            body.contains("marker_target_for_delete(&p.markers, from)"),
+            "删除必须走精确 tick 选择，不得回退到 marker_before"
+        );
+        assert!(
+            body.contains("已删除标记："),
+            "删除成功后必须显示被删标记名称"
+        );
+    }
+
+    /// T-FIX-2006665：删除目标只认 tick 精确相等，播放头不在标记上时不得回退。
+    #[test]
+    fn marker_delete_target_requires_an_exact_playhead_tick() {
+        let at_zero = yeban_model::PlaybackMarker {
+            id: yeban_model::EntityId::new(),
+            tick: 0,
+            label: "Start".to_owned(),
+        };
+        let at_960 = yeban_model::PlaybackMarker {
+            id: yeban_model::EntityId::new(),
+            tick: 960,
+            label: "Verse".to_owned(),
+        };
+        let markers = vec![at_zero, at_960];
+
+        let hit =
+            super::marker_target_for_delete(&markers, 960).expect("播放头在 960 时必须命中该标记");
+        assert_eq!(hit.tick, 960);
+        assert_eq!(hit.label, "Verse");
+
+        assert!(
+            super::marker_target_for_delete(&markers, 480).is_none(),
+            "播放头不在任何标记上时不得回退删除前一个标记"
+        );
+        assert!(
+            super::marker_target_for_delete(&markers, 1920).is_none(),
+            "播放头在最后一个标记之后也不得回退删除"
         );
     }
 
