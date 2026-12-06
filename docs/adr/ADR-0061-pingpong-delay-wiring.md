@@ -8,8 +8,8 @@
   `crates/yeban-render/src/automation.rs`（自动化落点）；`crates/yeban-mcp/src/effect_params.rs`（MCP 描述）
 - **落点（已实施）**: `device_param.rs`（`DelayStageParams` / `DelayField` / 换算）＋
   `inserts.rs`（`InsertChain.delay` / `InsertRuntime.delay` / `delay_source_slot` / `delay_source_params`）＋
-  `insert.rs`（`InsertParams.delay`）＋ `automation.rs`（名单 55→70 拼写）＋
-  `effect_params.rs`（`DELAY` 组，`EFFECT_GROUPS` 6→7）＋ 调用点（app `render_core.rs` / mcp `domain/render.rs` /
+  `insert.rs`（`InsertParams.delay`）＋ `automation.rs`（名单 143 拼写）＋
+  `effect_params.rs`（`DELAY` 组，`EFFECT_GROUPS` 15 组）＋ 调用点（app `render_core.rs` / mcp `domain/render.rs` /
   engine `snapshot.rs` / `rt.rs` 测试辅助）＋ `tests/insert_chain.rs` 与 `tests/effect_contract.rs` 判据
 
 ## 背景
@@ -63,16 +63,16 @@
 `delay_projection(device) -> Option<DelayStageParams>`（字段级，供来源判定与镜像判据）与
 `delay_of(device, bpm) -> Option<DelayParams>`（换算后器件参数）分两层，仿卷积模式。
 `mix = 0` 时投影仍返回 `Some`（运行态再按建级门丢弃，强制位为真时保留实例），与
-`reverb_of` 同口径。来源规则同三件：首个含延迟名字的非旁通 `InternalEffect` 胜，
-同一台设备可兼四族来源。
+`reverb_of` 同口径。来源规则同三件：全部同族设备按链序串联，同一台设备可兼六族来源
+（通道条/磁带饱和/混响/卷积/延迟/采样延迟；T-FIX-2006378 废止"首个来源胜"）。
 
 ### D6 自动化与 MCP：同一张表，不抄第二份
 
-自动化名单追加延迟 15 拼写（55 → **70 个拼写 = 39 个字段**），强制扫描加 Delay 族，
+自动化名单追加延迟 15 拼写（**143 个拼写 = 86 个字段**），强制扫描加 Delay 族，
 静态值走 `delay_source_params` ＋ `sanitise(read)`。MCP `DELAY` 组（id `delay`，9 参数及别名、
-单位、范围、缺省与中文 doc），`EFFECT_GROUPS` 6 → 7。
+单位、范围、缺省与中文 doc），`EFFECT_GROUPS` 15 组。
 ⛔ 引擎不抄第二份拼写表：引擎 `delay_of` 直接调 `DelayField::from_name`；
-mcp `effect_contract` 判据 ② 因此同时扫 `insert.rs` 与共享拼写表（白名单住在两处）。
+mcp `effect_contract` 判据 ② 因此同时扫 `insert.rs`、共享拼写表与 `yeban-mix`（白名单住在三处）。
 
 ### D7 块边界同步字段：显式空操作（已登记的口径，不是静默缺失）
 
@@ -83,13 +83,14 @@ mcp `effect_contract` 判据 ② 因此同时扫 `insert.rs` 与共享拼写表�
 
 ## 已知缺口（待人类裁决，⛔ 本票不私自发明）
 
-### G1 实时运行态未接线
+### G1 实时运行态已接线
 
-`rt.rs` 的器件池、`render_branch` 阶段与 snapshot armed 表**不在本票范围**：
-设计附录落点表未列 `rt.rs`，且实时侧是单声道 scratch ＋ 取中值口径，乒乓回声在单声道
-的语义属未决规范缺口。实时投影（`InsertParams.delay`）照做，但 `rt.rs` 不消费它 ——
-这是**已登记的差异**，不是静默缺失。待裁决：单声道下乒乓回声的落点语义（取中值？
-只走左线？实时侧另立一票？）。
+已落地（`bab903cb3`，2026-12-04，T-FIX-2005298）：快照武装读 `insert.delay()` 进武装表
+`armed_delay_params` / `armed_lane_delay_params`（`rt.rs:8285,8290` / `:8520,8523`），逐块路径
+读武装表调 `Delay::process`（`rt.rs:2186` / `:2400`）。单声道乒乓语义已定：取中值 —— 单声道轨
+把 scratch 同时写进左右两路、跑立体声 `Delay::process`、再取两路输出的中值 `(L+R)*0.5` 回填
+（`rt.rs:2203`；注释 `:2170-2172`：乒乓分支先求和成单声道，非乒乓时相同输入 ⇒ 相同输出 ⇒
+中值等于离线立体声输出的中值，逐样本相等）。
 
 ### G2 192 kHz 下的器件行上限
 
@@ -100,8 +101,6 @@ mcp `effect_contract` 判据 ② 因此同时扫 `insert.rs` 与共享拼写表�
 ## 后果
 
 - 旧工程逐位不变：无延迟名字的工程投影不变；`process` 重构后旧链路径操作顺序与值不变
-  （卷积后多一次平面↔交错拷贝，纯复制不改值）。
+  （整链入口统一解交错、出口统一交错回写，一次往返，纯复制不改值）。
 - 新工程：单写 `delay_time_s` 的设备投影为 `Some` 但运行态丢弃（除非强制），与设计 §3.2 一致；
   单写 `delay_mix` 即武装延迟（mix ≠ 0 时建器件）。
-- 批 G1 后实时侧才能真正出声；批之前，延迟只在离线渲染生效，实时监听无延迟 ——
-  该差异须在发布说明里写明，⛔ 不可只写"已接线"。
