@@ -50,14 +50,14 @@ Dispositivo & DSP & Alcance en la interfaz \\
 \hline
 Freeverb & 8 peines + 4 pasos todo en cada canal, entrada mono sumada, anchura húmeda en estéreo & «Instalar reverberación» de un clic en la pista seleccionada; el bus maestro tiene «instalar reverberación». Los parámetros son de solo lectura, sin mandos \\
 Reverberación por convolución & Sintetiza una RI a partir del tiempo de caída y la semilla, y luego convoluciona; no carga un archivo de RI externo & Sin botón «instalar convolución»; solo mediante inserción genérica de dispositivo por proyecto/MCP; la tarjeta del dispositivo muestra los parámetros reconocidos \\
-Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 0,95, final de cadena tras la convolución & Sin botón manual «instalar retardo»; los estilos de batería de fábrica añaden uno automáticamente, o mediante MCP \\
+Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 0,95, último dispositivo de espacio tras la convolución; después sigue el limitador & Sin botón manual «instalar retardo»; los estilos de batería de fábrica añaden uno automáticamente, o mediante MCP \\
 \hline
 \end{tabular}
 \caption{Dispositivos de espacio y sus puntos de entrada reales}
 \label{tab:space-devices}
 \end{table}
 
-El orden de la cadena de inserción es fijo: tira de canal → saturación de cinta → Freeverb → reverberación por convolución → retardo ping-pong. El retardo siempre va después de la reverberación; la reverberación y la convolución reciben la señal después de la tira de canal y de la cinta. Este orden no es una sugerencia; es el orden real de proyección de dispositivos.
+El orden de la cadena de inserción es fijo: retardo de muestras → fuente de ruido → tira de canal → modelado de transitorios → saturación de cinta → crusher → clipper → Freeverb → reverberación por convolución → retardo ping-pong → limitador. El retardo siempre va después de la reverberación, y el limitador siempre va el último; la reverberación y la convolución reciben la señal después de la tira de canal, el modelado de transitorios, la saturación de cinta, el crusher y el clipper. Este orden no es una sugerencia; es el orden real de proyección de dispositivos.
 
 \section{Parámetros de Freeverb}
 
@@ -134,7 +134,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \texttt{delay\_sync\_dotted} & Interruptor de puntillo (tiempo ×1,5) & 0/1 & 1 \\
 \hline
 \end{tabular}
-\caption{Contrato de parámetros del retardo ping-pong (inserto, final de cadena)}
+\caption{Contrato de parámetros del retardo ping-pong (inserto, último dispositivo de espacio; después el limitador)}
 \label{tab:delay-params}
 \end{table}
 
@@ -172,7 +172,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 
 \begin{tipbox}
 \textbf{Enfoque de Manny Marroquin / Serban Ghenea} (fuente: entrevistas de \emph{Sound On Sound}): La reverberación fangosa rara vez proviene solo del nivel húmedo: proviene de la acumulación de graves y de los agudos ásperos dentro de la cola de reverberación. Filtrar el retorno de reverberación (la clásica curva de EQ de reverberación de «Abbey Road») mantiene el espacio limpio.\\
-\textbf{En Yeban}: Envía la voz a una pista auxiliar dedicada con Freeverb o reverberación por convolución, y luego inserta la EQ de 4 bandas de Yeban en ese retorno para recortar los graves y los agudos quebradizos.
+\textbf{En Yeban}: Envía la voz a una pista auxiliar dedicada con Freeverb o reverberación por convolución, y luego recorta los graves y los agudos quebradizos con la EQ de la tira de canal de ese retorno — en la tarjeta del dispositivo solo \texttt{eq\_low\_gain} tiene un deslizador editable; las demás bandas solo se pueden escribir a través del proyecto o MCP.
 \end{tipbox}
 
 \section{Ejercicio}

@@ -50,14 +50,14 @@ Device & DSP & UI reachability \\
 \hline
 Freeverb & 8 combs + 4 allpasses per channel, mono input summed, stereo wet width & "Install reverb" one-click on the selected track; master bus has "install reverb". Parameters are read-only, no knobs \\
 Convolution reverb & Synthesizes an IR from decay time and seed, then convolves; does not load an external IR file & No "install convolution" button; only via project/MCP generic device insert; the device card shows recognized parameters \\
-Ping-pong delay & Alternating left/right echoes, feedback capped at 0.95, chain end after convolution & No manual "install delay" button; factory drum styles add one automatically, or via MCP \\
+Ping-pong delay & Alternating left/right echoes, feedback capped at 0.95, last space device after convolution; the limiter still runs after it & No manual "install delay" button; factory drum styles add one automatically, or via MCP \\
 \hline
 \end{tabular}
 \caption{Space devices and their real entry points}
 \label{tab:space-devices}
 \end{table}
 
-The insert chain order is fixed: channel strip → tape saturation → Freeverb → convolution reverb → ping-pong delay. Delay is always after reverb; reverb and convolution both receive the signal after the channel strip and tape. This order is not a suggestion; it is the actual device projection order.
+The insert chain order is fixed: sample delay → noise source → channel strip → transient shaping → tape saturation → bit crusher → clipper → Freeverb → convolution reverb → ping-pong delay → limiter. Delay is always after reverb, and the limiter always runs last; reverb and convolution receive the signal after the channel strip, transient shaping, tape saturation, bit crusher, and clipper. This order is not a suggestion; it is the actual device projection order.
 
 \section{Freeverb parameters}
 
@@ -134,7 +134,7 @@ Parameter & Meaning & Range & Default \\
 \texttt{delay\_sync\_dotted} & Dotted switch (time ×1.5) & 0/1 & 1 \\
 \hline
 \end{tabular}
-\caption{Ping-pong delay parameter contract (insert, chain end)}
+\caption{Ping-pong delay parameter contract (insert, last space device; limiter follows)}
 \label{tab:delay-params}
 \end{table}
 
@@ -196,7 +196,7 @@ Insert plus send & Lead can have a private space while drums and backing vocals 
 
 \begin{tipbox}
 \textbf{Manny Marroquin / Serban Ghenea approach} (source: \emph{Sound On Sound} interviews): Muddy reverb rarely comes from wet level alone—it comes from low-end buildup and harsh highs inside the reverb tail. Filtering the reverb return (the classic ``Abbey Road'' reverb EQ curve) keeps space clean.\\
-\textbf{In Yeban}: Send the vocal to a dedicated auxiliary track running Freeverb or convolution reverb, then insert Yeban's 4-band EQ on that return to trim lows and brittle highs.
+\textbf{In Yeban}: Send the vocal to a dedicated auxiliary track running Freeverb or convolution reverb, then trim lows and brittle highs with the return's channel-strip EQ: on the device card only \texttt{eq\_low\_gain} has an editable slider; the other bands can only be written through the project file or MCP.
 \end{tipbox}
 
 \section{Exercise}

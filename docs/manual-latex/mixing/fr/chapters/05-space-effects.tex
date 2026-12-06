@@ -50,14 +50,14 @@ Dispositif & DSP & Accessibilité dans l'interface \\
 \hline
 Réverbération Freeverb & 8 peignes + 4 passe-tout par canal, entrée mono sommée, élargissement stéréo du chemin humide & « Charger une réverbération » en un clic sur la piste sélectionnée ; le bus principal a aussi « Charger une réverbération ». Paramètres en lecture seule, pas de boutons \\
 Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; ne charge pas de fichier IR externe & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
-Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, en fin de chaîne, après la convolution & Pas de bouton manuel « Charger un délai » ; les styles d'usine de la boîte à rythmes en ajoutent un automatiquement selon le style, ou via MCP \\
+Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, dernier dispositif spatial, après la convolution ; le limiteur suit & Pas de bouton manuel « Charger un délai » ; les styles d'usine de la boîte à rythmes en ajoutent un automatiquement selon le style, ou via MCP \\
 \hline
 \end{tabular}
 \caption{Les dispositifs spatiaux de Yeban et leurs vraies entrées}
 \label{tab:space-devices}
 \end{table}
 
-L'ordre de la chaîne d'insertion est fixe : tranche de console → saturation de bande magnétique → Freeverb → réverbération à convolution → délai ping-pong. Autrement dit, le délai est toujours après la réverbération ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console et la saturation. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
+L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → tranche de console → façonnage des transitoires → saturation de bande magnétique → broyage → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le délai est toujours après la réverbération, et le limiteur passe toujours en dernier ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console, le façonnage des transitoires, la saturation, le broyage et l'écrêteur. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
 
 \section{Paramètres de Freeverb}
 
@@ -134,7 +134,7 @@ Paramètre & Signification & Plage & Par défaut \\
 \texttt{delay\_sync\_dotted} & Commutateur pointé (durée ×1,5) & 0/1 & 1 \\
 \hline
 \end{tabular}
-\caption{Contrat de paramètres du délai ping-pong (insertion, fin de chaîne)}
+\caption{Contrat de paramètres du délai ping-pong (insertion, dernier dispositif spatial ; le limiteur suit)}
 \label{tab:delay-params}
 \end{table}
 
@@ -195,7 +195,7 @@ Insertion et envoi combinés & La voix principale peut avoir son propre espace p
 
 \begin{tipbox}
 \textbf{Approche pratique de Manny Marroquin / Serban Ghenea} (source : entretiens publics de mixeurs dans \emph{Sound On Sound}) : si la réverbération salit souvent un mixage, ce n'est généralement pas parce que le signal humide est trop fort, mais parce que les basses fréquences et les hautes fréquences agressives s'empilent dans la queue de la réverbération ; couper les basses superflues et les hautes fréquences agressives avec un EQ avant et après le retour de réverbération (l'idée dite du « filtrage de réverbération Abbey Road ») rend l'espace immédiatement propre.\\
-\textbf{Dans Yeban} : envoyez la voix vers une piste auxiliaire dédiée avec Freeverb ou une réverbération à convolution, insérez l'EQ de modelage à quatre bandes de Yeban sur ce retour pour atténuer les basses et les hautes fréquences trop brillantes, puis réglez le niveau d'envoi.
+\textbf{Dans Yeban} : envoyez la voix vers une piste auxiliaire dédiée avec Freeverb ou une réverbération à convolution, atténuez les basses et les hautes fréquences trop brillantes avec l'EQ de la tranche de console de ce retour — sur la carte du dispositif, seul \texttt{eq\_low\_gain} a un curseur modifiable ; les autres bandes ne peuvent être écrites que via le fichier projet ou MCP — puis réglez le niveau d'envoi.
 \end{tipbox}
 
 \section{Exercice}

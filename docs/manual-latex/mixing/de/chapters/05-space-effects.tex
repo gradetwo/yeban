@@ -50,14 +50,14 @@ Gerät & DSP & Erreichbarkeit in der UI \\
 \hline
 Freeverb & 8 Combs + 4 Allpässe pro Kanal, Monoeingang summiert, Stereo-Wet-Breite & „Reverb installieren“ per Klick auf der ausgewählten Spur; Master-Bus hat „Reverb installieren“. Parameter sind nur lesbar, keine Knöpfe \\
 Convolution-Reverb & synthetisiert eine IR aus Decay Time und Seed und faltet sie; lädt keine externe IR-Datei & Kein „Convolution installieren“-Knopf; nur über Projekt/MCP generisches Geräte-Insert; die Gerätekarte zeigt erkannte Parameter \\
-Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, Kettenende nach Convolution & Kein manueller „Delay installieren“-Knopf; Werks-Drumstile fügen automatisch eines hinzu, oder über MCP \\
+Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, letztes Raumgerät nach Convolution; danach läuft noch der Limiter & Kein manueller „Delay installieren“-Knopf; Werks-Drumstile fügen automatisch eines hinzu, oder über MCP \\
 \hline
 \end{tabular}
 \caption{Raumgeräte und ihre tatsächlichen Einstiegspunkte}
 \label{tab:space-devices}
 \end{table}
 
-Die Reihenfolge der Insert-Kette ist fest: Kanalzug → Bandsättigung → Freeverb → Convolution-Reverb → Ping-Pong-Delay. Delay liegt immer nach Reverb; Reverb und Convolution empfangen beide das Signal nach Kanalzug und Band. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
+Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Kanalzug → Transientenformung → Bandsättigung → Bit-Crusher → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes; Reverb und Convolution empfangen das Signal nach Kanalzug, Transientenformung, Bandsättigung, Bit-Crusher und Clipper. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
 
 \section{Freeverb-Parameter}
 
@@ -134,7 +134,7 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 \texttt{delay\_sync\_dotted} & Punktiert-Schalter (Zeit ×1.5) & 0/1 & 1 \\
 \hline
 \end{tabular}
-\caption{Ping-Pong-Delay-Parametervertrag (Insert, Kettenende)}
+\caption{Ping-Pong-Delay-Parametervertrag (Insert, letztes Raumgerät; danach Limiter)}
 \label{tab:delay-params}
 \end{table}
 
@@ -172,7 +172,7 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 
 \begin{tipbox}
 \textbf{Ansatz von Manny Marroquin / Serban Ghenea} (Quelle: Interviews in \emph{Sound On Sound}): Matschiger Reverb kommt selten allein vom Wet-Pegel — er kommt von Tiefenaufbau und harten Höhen in der Reverb-Fahne. Den Reverb-Return zu filtern (die klassische „Abbey Road“-Reverb-EQ-Kurve) hält den Raum sauber.\\
-\textbf{In Yeban}: Den Gesang auf eine eigene Aux-Spur mit Freeverb oder Convolution-Reverb senden und dann auf diesem Return Yebans 4-Band-EQ einfügen, um Tiefen und spröde Höhen zu beschneiden.
+\textbf{In Yeban}: Den Gesang auf eine eigene Aux-Spur mit Freeverb oder Convolution-Reverb senden und dann Tiefen und spröde Höhen mit dem Kanalzug-EQ dieses Returns beschneiden — auf der Gerätekarte hat nur \texttt{eq\_low\_gain} einen editierbaren Regler; die übrigen Bänder lassen sich nur über das Projekt oder MCP schreiben.
 \end{tipbox}
 
 \section{Übung}

@@ -87,18 +87,20 @@ Dispositivo & DSP & Alcançável na interface \\
 \hline
 Freeverb & 8 combs + 4 allpasses por canal, entrada mono somada, largura estéreo do wet & "Instalar reverb" de um clique na faixa selecionada; o master bus tem "instalar reverb". Parâmetros são somente leitura, sem botões \\
 Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; não carrega um arquivo IR externo & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
-Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, fim da cadeia depois da convolução & Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP \\
+Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP \\
 \hline
 \end{tabular}
 \caption{Dispositivos de espaço e seus verdadeiros pontos de entrada}
 \label{tab:space-devices}
 \end{table}
 
-A ordem da cadeia de inserts é fixa: channel strip → saturação de fita →
-Freeverb → reverb por convolução → delay ping-pong. O delay fica sempre
-depois do reverb; o reverb e a convolução recebem o sinal depois do
-channel strip e da fita. Essa ordem não é uma sugestão; é a ordem real de
-projeção dos dispositivos.
+A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído →
+channel strip → modelagem de transientes → saturação de fita → crusher →
+clipper → Freeverb → reverb por convolução → delay ping-pong → limitador.
+O delay fica sempre depois do reverb, e o limitador sempre roda por último;
+o reverb e a convolução recebem o sinal depois do channel strip, da
+modelagem de transientes, da saturação de fita, do crusher e do clipper.
+Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos.
 
 \section{Parâmetros do Freeverb}
 
@@ -206,7 +208,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \texttt{delay\_sync\_dotted} & Chave de pontuado (tempo ×1,5) & 0/1 & 1 \\
 \hline
 \end{tabular}
-\caption{Contrato de parâmetros do delay ping-pong (insert, fim da cadeia)}
+\caption{Contrato de parâmetros do delay ping-pong (insert, último dispositivo de espaço; o limitador segue)}
 \label{tab:delay-params}
 \end{table}
 
@@ -287,8 +289,10 @@ wet — vem do acúmulo de graves e de agudos ásperos dentro da cauda do
 reverb. Filtrar o retorno do reverb (a clássica curva de EQ de reverb
 ``Abbey Road'') mantém o espaço limpo.\\
 \textbf{No Yeban}: Envie o vocal para uma faixa auxiliar dedicada com
-Freeverb ou reverb por convolução, e depois insira o EQ de 4 bandas do
-Yeban naquele retorno para aparar os graves e os agudos quebradiços.
+Freeverb ou reverb por convolução, e depois apare os graves e os agudos
+quebradiços com o EQ do channel strip daquele retorno — no cartão do
+dispositivo, só \texttt{eq\_low\_gain} tem um controle editável; as outras
+bandas só podem ser escritas pelo arquivo de projeto ou MCP.
 \end{tipbox}
 
 \section{Exercício}
