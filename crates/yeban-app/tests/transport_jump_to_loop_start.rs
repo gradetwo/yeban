@@ -1,4 +1,3 @@
-// @ui-declaration-guard: 本文件含声明面契约判据（菜单回调与命令接线的源码声明），行为面由同文件活窗口走带测试覆盖；声明判据以 declares_ 命名。
 //! ⭐ **跳转到循环起点**（T-FIX-2005107；缺陷单 T-WIN-VAL-20261202-19）。
 //!
 //! ## 修前的形状
@@ -14,7 +13,7 @@
 //! | ① | 区间有效时，走带菜单命令 `transport-jump-to-loop-start` 把播放头定位到 `cycle-start-ticks`（⛔ 不是只改界面属性） |
 //! | ② | 跳转不改播放状态：播着跳 ⇒ 仍在播；停着跳 ⇒ 仍停着 |
 //! | ③ | 区间无效（`end == start`）⇒ 播放头不动（⛔ 不静默吞掉、⛔ 不跳到 0） |
-//! | ④ | 菜单项、回调、命令分发三处都在（声明与注册） |
+//! | ④ | 直接回调 `jump-to-loop-start` 与命令分发 `transport-jump-to-loop-start` 在活窗口上都能把引擎播放头移到循环起点 |
 //!
 //! ## 边界（如实登记，⛔ 不假装）
 //!
@@ -211,31 +210,41 @@ fn jump_to_loop_start_without_a_valid_range_leaves_the_playhead() {
     );
 }
 
-/// ④ 声明与注册：菜单项、回调、命令分发三处都在。
+/// ④ 直接回调与命令分发两条入口在活窗口上都能把引擎播放头定位到循环起点。
 #[test]
-fn declares_jump_to_loop_start_is_wired_in_menu_callback_and_command() {
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+fn jump_to_loop_start_callback_and_command_both_move_playhead() {
+    let (mut live, port, window) = assemble("jump-loop-start-both-entries-t2005993");
+    window.set_cycle_start_ticks(LOOP_START);
+    window.set_cycle_end_ticks(LOOP_END);
+
+    // 路径 A：直接触发 MainWindow 回调 `jump-to-loop-start`（验证 `on_jump_to_loop_start` 接线）。
+    window.invoke_toggle_play();
+    heartbeat(&mut live, &port);
+    drive_past_loop_start(&mut live, &port, LOOP_START as u64);
+    assert!(press_space(&window), "Space 必须被消费");
+    heartbeat(&mut live, &port);
     assert!(
-        aether_app.contains("callback jump-to-loop-start();"),
-        "MainWindow 必须声明 callback jump-to-loop-start();"
+        live.engine_transport_position_ticks() > LOOP_START as u64,
+        "直接回调前播放头必须离开循环起点"
     );
-    assert!(
-        aether_app.contains("transport-jump-to-loop-start"),
-        "走带菜单必须有 transport-jump-to-loop-start 入口"
+
+    window.invoke_jump_to_loop_start();
+    assert_eq!(
+        live.engine_transport_position_ticks(),
+        LOOP_START as u64,
+        "直接回调 `jump-to-loop-start` 必须把引擎播放头定位到循环起点"
     );
-    assert!(
-        aether_host.contains("on_jump_to_loop_start"),
-        "宿主接线层必须注册 on_jump_to_loop_start"
-    );
-    assert!(
-        aether_host.contains("\"transport-jump-to-loop-start\""),
-        "命令分发必须有 transport-jump-to-loop-start 分支"
+
+    // 路径 B：改循环起点为 500，再经走带菜单命令分发 `transport-jump-to-loop-start`（验证命令表接线）。
+    let second_loop_start = LOOP_START / 2;
+    window.set_cycle_start_ticks(second_loop_start);
+    window.set_cycle_end_ticks(LOOP_END);
+    heartbeat(&mut live, &port);
+
+    jump_to_loop_start(&window);
+    assert_eq!(
+        live.engine_transport_position_ticks(),
+        second_loop_start as u64,
+        "命令 `transport-jump-to-loop-start` 必须把引擎播放头定位到新的循环起点"
     );
 }

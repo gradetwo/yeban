@@ -780,23 +780,6 @@
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。16 条 #[test] 中 1 条（edit_arms_read_the_selection_set_through_one_helper）名字含行为词 read 而体仅 include_str!(../src/host.rs) + contains/matches 计数，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
     },
     {
-      "path": "crates/yeban-app/tests/empty_state_drop_import.rs",
-      "reasons": [
-        "name_body_mismatch(1/2)"
-      ],
-      "tracking": "未编号",
-      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。2 条 #[test] 中 1 条（empty_state_wires_drop_area_and_visible_state）名字含行为词 wires 而体仅 include_str!(ui/*.slint + src/host.rs) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
-      "path": "crates/yeban-app/tests/lessons_progress_visible_5211.rs",
-      "reasons": [
-        "isomorphic_grep_clone(2/4)",
-        "name_body_mismatch(2/4)"
-      ],
-      "tracking": "未编号",
-      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。4 条 #[test] 中 2 条（declares_refresh_undo_window_calls_lesson_progress_refresh、declares_reproject_roll_calls_lesson_progress_refresh）同构 grep 克隆，体仅 read_to_string(src/host.rs) + 截取函数体 + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
       "path": "crates/yeban-app/tests/onboarding_help.rs",
       "reasons": [
         "name_body_mismatch(1/13)"
@@ -805,28 +788,12 @@
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。13 条 #[test] 中 1 条（empty_piano_roll_guidance_tells_user_to_double_click_the_lane）名字含行为词 tells 而体仅 read_to_string(src/host.rs) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
     },
     {
-      "path": "crates/yeban-app/tests/preset_scope_focus.rs",
-      "reasons": [
-        "name_body_mismatch(1/3)"
-      ],
-      "tracking": "未编号",
-      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。3 条 #[test] 中 1 条（save_uses_actual_scope_and_name_field_takes_mouse_focus）名字含行为词 save/focus 而体仅 include_str!(src/host.rs + ui/dialogs/preset_library.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
       "path": "crates/yeban-app/tests/scroll_fast_path.rs",
       "reasons": [
         "name_body_mismatch(1/2)"
       ],
       "tracking": "未编号",
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。2 条 #[test] 中 1 条（both_wheel_callbacks_use_the_fast_path）名字含行为词 use 而体仅 include_str!(../src/host.rs) + 截取 install_roll_scroll 体 + matches 计数，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
-      "path": "crates/yeban-app/tests/transport_jump_to_loop_start.rs",
-      "reasons": [
-        "name_body_mismatch(1/4)"
-      ],
-      "tracking": "未编号",
-      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。4 条 #[test] 中 1 条（declares_jump_to_loop_start_is_wired_in_menu_callback_and_command）名字含行为词 wired 而体仅 read_to_string(ui/app.slint + src/host.rs) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
     },
     {
       "path": "crates/yeban-model/tests/model_isolation.rs",

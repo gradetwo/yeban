@@ -1,5 +1,4 @@
-// @ui-declaration-guard: 本文件含声明面契约判据（宿主刷新调用点的源码声明），行为面由同文件活窗口测试覆盖；声明判据以 declares_ 命名。
-//! T-FIX-2005211：课程进度随真实工程编辑即时刷新；小窗口下操作按钮不被裁切。
+//! T-FIX-2005211 / T-FIX-2005993：课程进度随真实工程编辑与卷帘落笔即时刷新；小窗口下操作按钮不被裁切。
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -166,40 +165,48 @@ fn lesson_action_buttons_stay_inside_the_drawer_at_small_size() {
     }
 }
 
-/// 静态钉住生产漏斗：工程提交后的统一重投影必须调课程刷新；
-/// 否则运行时即使 `refresh_active_lesson` 正确，也没有人调它。
+/// 落笔走的是 `install_roll_click` -> `reproject_roll`，**不经过** `refresh_undo_window`。
+/// 在活窗口中走完前两步进入「写出前四个音」，在卷帘落下一个音符，验证 `reproject_roll`
+/// 立即把课程进度从 0/4 刷新为 1/4。
 #[test]
-fn declares_refresh_undo_window_calls_lesson_progress_refresh() {
-    let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"))
-        .expect("host.rs 必须可读");
-    let body = src
-        .split("fn refresh_undo_window(")
-        .nth(1)
-        .expect("refresh_undo_window 必须存在")
-        .split("\nfn ")
-        .next()
-        .expect("函数体必须能截取");
-    assert!(
-        body.contains("crate::help::refresh_active_lesson("),
-        "refresh_undo_window 必须调 refresh_active_lesson，否则工程提交后进度不会刷新"
-    );
-}
+fn lesson_progress_follows_piano_roll_note_edit() {
+    let _guard = ENV_LOCK.lock().expect("env 锁");
+    let (settings_path, help_path) = temp_paths("roll-note");
+    let _env = StatePathEnv::set(&settings_path, &help_path);
 
-/// 落笔走的是 `apply_undo + reproject_roll`，**不经过** `refresh_undo_window`；
-/// 卷帘重投影也必须刷新课程进度，否则「写出四音后仍显示 0/4」照旧。
-#[test]
-fn declares_reproject_roll_calls_lesson_progress_refresh() {
-    let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"))
-        .expect("host.rs 必须可读");
-    let body = src
-        .split("fn reproject_roll(")
-        .nth(1)
-        .expect("reproject_roll 必须存在")
-        .split("\nfn ")
-        .next()
-        .expect("函数体必须能截取");
+    let project = filled_project();
+    let undo = Rc::new(undo_for(&project));
+    let port = build_ui(&project, Size::new(1440, 900));
+    port.window().capture().expect("渲染一帧");
+
+    let lesson_id = lessons::catalog()[0].id.clone();
+    help::open_lessons(port.ui(), &undo);
+    help::start_lesson(port.ui(), &undo, &lesson_id);
+
+    // 第 1 步：新建 MIDI 轨，并推进到第 2 步。
+    host::wire_track_strip(port.ui(), &undo);
+    port.ui().invoke_track_create_midi();
+    help::check_current_step(port.ui(), &undo);
+
+    // 第 2 步：在新轨上建一个 MIDI 片段，并推进到第 3 步（first-notes：写出前四个音）。
+    host::wire_clip_create(port.ui(), &undo);
+    port.ui().invoke_clip_create();
+    help::check_current_step(port.ui(), &undo);
+
+    let before = port.ui().get_lesson_step_progress().to_string();
     assert!(
-        body.contains("crate::help::refresh_active_lesson("),
-        "reproject_roll 必须调 refresh_active_lesson，否则落笔后课程进度不会刷新"
+        before.contains("0/4"),
+        "进入落笔步骤后基线进度应为 0/4，实得 {before:?}"
     );
+
+    // 第 3 步：经真实卷帘双击落笔（走 `install_roll_click` -> `reproject_roll`，不经 `refresh_undo_window`）。
+    host::wire_roll_edit(port.ui(), &undo);
+    port.ui().invoke_double_clicked(200.0, 200.0);
+
+    let after = port.ui().get_lesson_step_progress().to_string();
+    assert!(
+        after.contains("1/4"),
+        "卷帘落笔后 `reproject_roll` 必须立即把课程进度刷新到 1/4，实得 {after:?}"
+    );
+    assert_ne!(before, after, "卷帘落笔后课程进度读数必须变化");
 }
