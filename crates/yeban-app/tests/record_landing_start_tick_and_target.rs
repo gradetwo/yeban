@@ -696,10 +696,10 @@ fn landing_goes_to_the_row_armed_audio_track_in_a_bare_window() {
     );
 }
 
-/// ⭐ **T-FIX-331**：没有音频轨 ⇒ 录音不静默成功；`report_notice` 明确说
-/// “没有音频轨，录音未进工程”，`clip_pool`／资产池一位不动。
+/// ⭐ **T-FIX-2008092**：没有音频轨 ⇒ **起录前**就响亮拒绝；录音器从未启动，
+/// ⛔ 不生成 take／WAV，`clip_pool`／资产池／轨道一位不动。
 #[test]
-fn recording_without_audio_track_is_loud_and_changes_nothing() {
+fn recording_without_audio_track_is_rejected_before_start() {
     let scratch = Scratch::new("no-audio-331");
     let project = default_project();
     assert!(
@@ -716,16 +716,19 @@ fn recording_without_audio_track_is_loud_and_changes_nothing() {
     let assets_before = port.assets().len();
     let outcome = Rc::new(SpyOutcome::default());
     let path = scratch.dir.join("take.wav");
-    record_once(
-        &ui,
-        &port,
-        &project,
-        &path,
-        PRESS_TICK,
-        PRESS_TICK + ONE_BAR_TICKS,
-        outcome.clone(),
-    );
+    let playhead = wire_record_for(&ui, &port, &project, &path, PRESS_TICK, outcome.clone());
+    let _ = playhead;
+    ui.invoke_toggle_record();
 
+    assert!(
+        !ui.get_recording(),
+        "没有音频轨 ⇒ 目标预检必须拒绝起录（⛔ 不许先启动录音器）"
+    );
+    assert!(
+        !path.exists(),
+        "目标预检失败 ⇒ ⛔ 不得创建 take/WAV（实测 {} 存在）",
+        path.display()
+    );
     let reports = outcome.reports.borrow();
     let errors: Vec<&String> = reports
         .iter()
@@ -735,10 +738,14 @@ fn recording_without_audio_track_is_loud_and_changes_nothing() {
         !errors.is_empty(),
         "没有音频轨 ⇒ 产品落点必须收到一条非空错误（实测 reports={reports:?}）"
     );
+    let error = errors.last().expect("至少一条错误");
     assert!(
-        errors.last().expect("至少一条错误").contains("没有音频轨"),
-        "错误必须可识别为 NoAudioTrack：{}",
-        errors.last().expect("至少一条错误")
+        error.contains("没有录音目标"),
+        "错误必须说清没有录音目标：{error}"
+    );
+    assert!(
+        error.contains("音频轨"),
+        "错误必须说清工程里没有可落录音的音频轨：{error}"
     );
     let after = port.try_project().expect("会话在场");
     assert_eq!(
@@ -758,14 +765,15 @@ fn recording_without_audio_track_is_loud_and_changes_nothing() {
     );
     let status = ui.get_module_status().to_string();
     assert!(
-        status.contains("没有音频轨"),
-        "界面 report_notice 必须明说没有音频轨（实测 status={status}）"
+        status.contains("没有录音目标"),
+        "界面 report_notice 必须明说没有录音目标（实测 status={status}）"
     );
 }
 
-/// ⭐ **验收 ②'''**：两条音频轨，既不选也不待录 ⇒ 响亮地拒绝，工程一位不动。
+/// ⭐ **验收 ②''' / T-FIX-2008092**：两条音频轨，既不选也不待录 ⇒ **起录前**响亮拒绝，
+/// 录音器从未启动，工程一位不动。
 #[test]
-fn no_selected_or_armed_track_with_multiple_audio_tracks_is_a_loud_error() {
+fn no_selected_or_armed_track_with_multiple_audio_tracks_is_rejected_before_start() {
     let scratch = Scratch::new("no-selection");
     let (project, _, _) = two_audio_tracks_project();
     let (_tier1, ui, port) = assemble(project.clone());
@@ -773,16 +781,19 @@ fn no_selected_or_armed_track_with_multiple_audio_tracks_is_a_loud_error() {
     let clip_pool_before = before.clip_pool.len();
     let outcome = Rc::new(SpyOutcome::default());
     let path = scratch.dir.join("take.wav");
-    record_once(
-        &ui,
-        &port,
-        &project,
-        &path,
-        PRESS_TICK,
-        PRESS_TICK + ONE_BAR_TICKS,
-        outcome.clone(),
-    );
+    let playhead = wire_record_for(&ui, &port, &project, &path, PRESS_TICK, outcome.clone());
+    let _ = playhead;
+    ui.invoke_toggle_record();
 
+    assert!(
+        !ui.get_recording(),
+        "没有目标轨 ⇒ 目标预检必须拒绝起录（⛔ 不许先启动录音器）"
+    );
+    assert!(
+        !path.exists(),
+        "目标预检失败 ⇒ ⛔ 不得创建 take/WAV（实测 {} 存在）",
+        path.display()
+    );
     let reports = outcome.reports.borrow();
     let errors: Vec<&String> = reports
         .iter()
@@ -794,16 +805,12 @@ fn no_selected_or_armed_track_with_multiple_audio_tracks_is_a_loud_error() {
     );
     let error = errors.last().expect("至少一条错误").as_str();
     assert!(
-        error.contains("没有进工程"),
-        "⭐ 错误必须说清\"录音已落盘但没有进工程\"（实测 {error}）"
+        error.contains("没有录音目标"),
+        "⭐ 错误必须说清没有录音目标（实测 {error}）"
     );
     assert!(
-        error.contains("被选中"),
-        "⭐ 错误必须说清\"没有一条被选中／待录\"（实测 {error}）"
-    );
-    assert!(
-        std::path::Path::new(&path).exists(),
-        "⭐ WAV 必须还在磁盘上（⛔ 不丢）"
+        error.contains("Arm") && error.contains("选中"),
+        "⭐ 错误必须给出下一步：先 Arm 或选中一条音频轨（实测 {error}）"
     );
     let landed = port.try_project().expect("会话在场");
     assert_eq!(

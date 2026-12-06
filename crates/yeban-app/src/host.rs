@@ -14707,6 +14707,15 @@ impl RecordControl {
             if recorder.is_recording() {
                 RecordToggle::Stopped(recorder.stop_async())
             } else {
+                // ⭐ T-FIX-2008092：**起录前**先把目标轨解析掉。没有音频轨／多条音频轨
+                // 且没有选中或 Arm 的音频轨 ⇒ 在这里响亮拒绝，⛔ 不启动录音器、
+                // ⛔ 不生成 take、⛔ 不创建 WAV。旧路径把这一步放到起录成功后的
+                // `apply_started`，结果是先录一段、停录时才在落点阶段拒绝。
+                // 预检必须发生在 `project_guard` 借用之前（`resolve_target` 自己借工程）。
+                let target = match record_preflight_target(self.resolve_target()) {
+                    Ok(target) => target,
+                    Err(error) => break 'toggle RecordToggle::TargetError(error),
+                };
                 // ⭐ T-ISS-MWW4H8J6：借用只包住 `record_count_in` 这一句（`#212` 同款作用域纪律）。
                 let project_guard = self.project.as_ref().map(|shared| shared.borrow());
                 // ⭐ T-FIX-2003599：采样率在**起录这一刻**现读（工程可打开/另存/改采样率，
@@ -14799,14 +14808,17 @@ impl RecordControl {
                     let started = self.begin_record_transport_for_take();
                     self.record_transport.set(started);
                 }
-                RecordToggle::Started(recorder.start_gated_with_factory(
-                    &self.plan.path,
-                    &options,
-                    self.factory.as_ref(),
-                    count_in,
-                    Some(record_start_tick),
-                    gate,
-                ))
+                RecordToggle::Started(
+                    recorder.start_gated_with_factory(
+                        &self.plan.path,
+                        &options,
+                        self.factory.as_ref(),
+                        count_in,
+                        Some(record_start_tick),
+                        gate,
+                    ),
+                    target,
+                )
             }
         };
         match toggle {
@@ -14817,7 +14829,7 @@ impl RecordControl {
                 self.end_record_transport_for_take();
                 self.begin_landing(landing);
             }
-            RecordToggle::Started(started) => {
+            RecordToggle::Started(started, target) => {
                 // ⭐ T-FIX-748：起录失败 ⇒ 刚武装的预备拍会话立即拆掉（走带/节拍器
                 // 回到起录前状态）；成功 ⇒ 会话留给 25 ms 轮询在边界结束。
                 if started.is_err() {
@@ -14829,7 +14841,15 @@ impl RecordControl {
                 } else {
                     self.announce_input_latency(input_latency_ms, self.take_compensation.get());
                 }
-                self.apply_started(started);
+                self.apply_started(started, target);
+            }
+            RecordToggle::TargetError(error) => {
+                // ⭐ T-FIX-2008092：目标轨预检失败 ⇒ 录音器从未启动，⛔ 没有 take、
+                // ⛔ 没有落盘；错误走产品同一条回执（stderr ＋ 界面可读原因）。
+                self.take_compensation.set(None);
+                if let Some(ui) = self.ui.upgrade() {
+                    self.outcome.report(&ui, Some(error));
+                }
             }
             RecordToggle::RateError(error) => {
                 // ⭐ T-FIX-2003599：读不到工程采样率 ⇒ 不建会话、不落盘；
@@ -15558,7 +15578,11 @@ impl RecordControl {
     }
 
     /// 起录结果的产品落点：失败 ⇒ `recording` 保持 false，错误照常上报。
-    fn apply_started(&self, started: Result<(), crate::record_wav::RecordError>) {
+    fn apply_started(
+        &self,
+        started: Result<(), crate::record_wav::RecordError>,
+        target: crate::record_landing::RecordTarget,
+    ) {
         match &started {
             Ok(()) => {
                 eprintln!(
@@ -15566,10 +15590,10 @@ impl RecordControl {
                     self.plan.path.display(),
                     self.factory.label()
                 );
-                // ⭐ T-FIX-239：起录成功 ⇒ 目标轨在**这一刻**解析一次（待录／
-                // 选中是起录时的状态，⛔ 不是停录时的）；失败 ⇒ 清掉，不许
-                // 上一条 take 的目标轨漏进下一条。
-                self.target_track.set(Some(self.resolve_target()));
+                // ⭐ T-FIX-2008092：目标轨已在起录**之前**解析并预检通过
+                // （待录／选中是起录时的状态，⛔ 不是停录时的）；这里只存下那份结果。
+                // ⛔ 不再在起录成功后再解析一次 —— 那会把拒绝推迟到落点阶段。
+                self.target_track.set(Some(target));
             }
             Err(error) => {
                 eprintln!("[yeban-app] 起录失败: {error}");
@@ -15589,6 +15613,30 @@ impl RecordControl {
             self.outcome
                 .report(&ui, started.err().map(|error| error.to_string()));
         }
+    }
+}
+
+/// ⭐ **T-FIX-2008092：起录前目标预检**。
+///
+/// `resolve_record_target` 的 `NoSelection` / `NoAudioTrack` 不再等到落点阶段才拒绝：
+/// 起录键在启动录音器之前先过这里，失败 ⇒ `RecordToggle::TargetError`，录音器从未
+/// 启动，因此不会创建会话、不会写 WAV、不会生成 take。其余目标（单轨／选中轨／
+/// 多条 Arm 轨）原样通过；**选中的音频轨兜底保留**（多条音频轨且未 Arm 时仍可录到
+/// 当前选中的那条，行为与 T-FIX-239 一致）。
+fn record_preflight_target(
+    target: crate::record_landing::RecordTarget,
+) -> Result<crate::record_landing::RecordTarget, String> {
+    use crate::record_landing::RecordTarget;
+    match target {
+        RecordTarget::NoSelection => Err(
+            "没有录音目标：请先 Arm 一条音频轨，或在编曲视图选中一条音频轨，再开始录音。"
+                .to_owned(),
+        ),
+        RecordTarget::NoAudioTrack => Err(
+            "没有录音目标：这个工程没有可落录音的音频轨。请先添加一条音频轨并 Arm，再开始录音。"
+                .to_owned(),
+        ),
+        other => Ok(other),
     }
 }
 
@@ -15771,8 +15819,15 @@ fn install_record_control(
 enum RecordToggle {
     /// 本次是**停录**：`Recorder::stop_async` 返回的后台落盘句柄（T-FIX-430）。
     Stopped(Result<crate::record_wav::RecordLanding, crate::record_wav::RecordError>),
-    /// 本次是**起录**：`Recorder::start_with_factory` 的返回值。
-    Started(Result<(), crate::record_wav::RecordError>),
+    /// 本次是**起录**：`Recorder::start_with_factory` 的返回值 ＋ 起录前预检通过的
+    /// 目标轨（T-FIX-2008092）。
+    Started(
+        Result<(), crate::record_wav::RecordError>,
+        crate::record_landing::RecordTarget,
+    ),
+    /// ⭐ T-FIX-2008092：起录前目标轨预检失败（没有目标／没有音频轨）
+    ///（⛔ 录音器从未启动、⛔ 不建会话、⛔ 不落盘）。
+    TargetError(String),
     /// ⭐ T-FIX-2003599：起录前读不到工程采样率（⛔ 不建会话、不落盘）。
     RateError(String),
     /// ⭐ T-FIX-2005295：输入延迟换算失败（⛔ 不建会话、⛔ 不把延迟当成 0）。
@@ -15790,7 +15845,11 @@ fn apply_record_outcome(ui: &MainWindow, error: Option<String>) {
     if let Some(reason) = error {
         eprintln!("[yeban-app] 录音: {reason}");
         // ⭐ T-FIX-331：没有音频轨 ⇒ 响亮拒绝，文件仍在磁盘上，工程一位不动。
-        let human = if reason.contains("没有音频轨") {
+        // ⭐ T-FIX-2008092：起录前目标预检的文案已经是完整、面向用户的下一步；
+        // 原样显示，⛔ 不再包一层“检查录音设备”，也⛔ 不说“文件仍在磁盘上”（此时根本没有 take）。
+        let human = if reason.starts_with("没有录音目标") {
+            reason
+        } else if reason.contains("没有音频轨") {
             "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。".to_owned()
         } else if reason.contains("没有进工程") {
             "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。".to_owned()
