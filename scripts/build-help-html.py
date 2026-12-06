@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
 Convert Yeban LaTeX manuals (docs/manual-latex/) into static HTML5 pages
-under public/help/<book>/<lang>/ (8 languages x 5 volumes).
+under public/help/<book>/<lang>/ (9 languages x 5 volumes).
 
 Design guarantees (T-FIX-2005021):
   - All LaTeX math ($...$, $$...$$, \\(...\\), \\[...\\], equation) and symbols
     (\\to, \\sharpsym, \\flatsym, \\approx, \\times, \\frac, ^{}, _{}, etc.)
     are converted at build time into semantic HTML / Unicode — zero runtime
     math JS and zero leaked $, $$, or \\to in rendered HTML.
-  - All 74 real PNG screenshots in figures/ are wired as <figure class="manual-fig">
+  - All 80 real PNG screenshots in figures/ are wired as <figure class="manual-fig">
     with <img> and <figcaption>.
   - Only the genuinely unavailable screenshots (registered in SCREENSHOT-STATUS.md)
     render as <figure class="fig-placeholder"> with an explicit reason (.fig-reason).
@@ -28,7 +28,7 @@ import shutil
 import sys
 from pathlib import Path
 
-LANGS = ["zh", "en", "es", "pt-BR", "ru", "ko", "de", "ja"]
+LANGS = ["zh", "en", "es", "pt-BR", "ru", "ko", "de", "ja", "fr"]
 BOOKS = ["user-guide", "instruments", "music-theory", "arrangement", "mixing"]
 
 HTML_LANG = {
@@ -40,6 +40,7 @@ HTML_LANG = {
     "ko": "ko",
     "de": "de",
     "ja": "ja",
+    "fr": "fr",
 }
 
 LANG_LABELS = [
@@ -51,6 +52,7 @@ LANG_LABELS = [
     ("ko", "한국어"),
     ("de", "Deutsch"),
     ("ja", "日本語"),
+    ("fr", "Français"),
 ]
 
 NAV_HOME_LABEL = {
@@ -62,6 +64,7 @@ NAV_HOME_LABEL = {
     "ko": "문서",
     "de": "Dokumentation",
     "ja": "ドキュメント",
+    "fr": "Documentation",
 }
 
 FIG_PLACEHOLDER_TITLES = {
@@ -73,6 +76,7 @@ FIG_PLACEHOLDER_TITLES = {
     "ko": "[PDF판 그림]",
     "de": "[Abbildung im PDF]",
     "ja": "[PDF版の図]",
+    "fr": "[Figure dans le PDF]",
 }
 
 CHAPTER_NAV_LABEL = {
@@ -84,6 +88,7 @@ CHAPTER_NAV_LABEL = {
     "ko": "챕터",
     "de": "Kapitel",
     "ja": "章",
+    "fr": "Chapitres",
 }
 
 PDF_DOWNLOAD_LABEL = {
@@ -95,6 +100,7 @@ PDF_DOWNLOAD_LABEL = {
     "ko": "PDF 다운로드",
     "de": "PDF herunterladen",
     "ja": "PDF をダウンロード",
+    "fr": "Télécharger le PDF",
 }
 
 BOOK_TITLES = {
@@ -107,6 +113,7 @@ BOOK_TITLES = {
         "ko": "Yeban 사용자 매뉴얼",
         "de": "Yeban Benutzerhandbuch",
         "ja": "Yeban ユーザーガイド",
+        "fr": "Guide de l'utilisateur Yeban",
     },
     "instruments": {
         "zh": "夜半音色与乐器手册",
@@ -117,6 +124,7 @@ BOOK_TITLES = {
         "ko": "Yeban 악기 및 사운드 디자인",
         "de": "Yeban Instrumente & Sounddesign",
         "ja": "Yeban インストゥルメント＆サウンドデザイン",
+        "fr": "Instruments et synthétiseurs de Yeban",
     },
     "music-theory": {
         "zh": "夜半乐理手册",
@@ -127,6 +135,7 @@ BOOK_TITLES = {
         "ko": "Yeban 음악 이론",
         "de": "Yeban Musiktheorie",
         "ja": "Yeban 音楽理論",
+        "fr": "Théorie musicale Yeban",
     },
     "arrangement": {
         "zh": "夜半编曲手册",
@@ -137,6 +146,7 @@ BOOK_TITLES = {
         "ko": "Yeban 편곡 가이드",
         "de": "Yeban Arrangement-Handbuch",
         "ja": "Yeban アレンジメントガイド",
+        "fr": "Manuel d'arrangement et d'orchestration Yeban",
     },
     "mixing": {
         "zh": "夜半混音与母带手册",
@@ -147,6 +157,7 @@ BOOK_TITLES = {
         "ko": "Yeban 믹싱 및 마스터링",
         "de": "Yeban Mixing & Mastering",
         "ja": "Yeban ミキシング＆マスタリング",
+        "fr": "Manuel du mixage Yeban",
     },
 }
 
@@ -1223,13 +1234,7 @@ def collect_equation_labels(tex_src: str) -> dict[str, int]:
 def lang_switcher_script(current_lang: str, filename: str) -> str:
     return (
         "<script>\n"
-        f'(function(){{var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];'
-        f'var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];'
-        f'var CURRENT="{current_lang}";var FILE="{filename}";\n'
-        'function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}\n'
-        'function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}\n'
-        'var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}\n'
-        'var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();\n'
+        f'(function(){{var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja","fr"];var CURRENT="{current_lang}";var FILE="{filename}";function norm(v){{if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(AVAILABLE.indexOf(b)>=0)return b;return null;}}function fromPath(){{try{{var parts=location.pathname.split("/");return norm(parts[parts.length-2]);}}catch(e){{return null;}}}}function pref(){{var w=fromPath();if(w)return w;try{{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}}catch(e){{}}try{{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}}catch(e){{}}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){{var q=norm(ls[i]);if(q)return q;}}return "en";}}var p=pref();if(p!==CURRENT){{location.replace("../"+p+"/"+FILE+location.hash);return;}}var sel=document.getElementById("doc-lang");if(sel){{sel.value=CURRENT;sel.addEventListener("change",function(){{try{{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}}catch(e){{}}location.href="../"+sel.value+"/"+FILE+location.hash;}});}}}})();\n'
         "</script>"
     )
 

@@ -63,7 +63,7 @@
 .help-card .pdf-links{position:relative;z-index:2;margin:.75rem 0 0;font-size:.85em;opacity:.75}
 .help-card .pdf-link{position:relative;z-index:2}
 @media (max-width:900px){.manual-shell{grid-template-columns:minmax(0,44rem);padding:0 1rem}.manual-sidebar{position:fixed;left:0;top:0;z-index:29;width:min(18rem,82vw);height:100vh;max-height:none;margin-top:0;padding:5.5rem 1rem 2rem;background:var(--bg,#fff);border:none;border-right:2px solid var(--border-strong,rgba(127,127,127,.5));border-radius:0;box-shadow:var(--shadow,none)}.manual-sidebar-toggle{top:1rem;left:1rem}.manual-shell.sidebar-collapsed .manual-sidebar-toggle{left:1rem}}
-@media (max-width:640px){.manual-page{font-size:1rem;line-height:1.85;padding:1.8rem 1rem 3.5rem}.manual-shell .manual-page{padding-left:0;padding-right:0}.classquote{max-width:88%}}
+@media (max-width:640px){.manual-page{font-size:1rem;line-height:1.85;padding:1.8rem 1rem 3.5rem}.manual-shell .manual-page{padding-left:0;padding-right:0}.classquote{max-width:88%}.manual-page table{table-layout:fixed;width:100%}.manual-page th,.manual-page td,.manual-page code,.manual-page a{overflow-wrap:anywhere}}
 :root{--m-serif:Georgia,"Songti SC","Noto Serif CJK SC",STSong,serif;--m-sans:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
 html:lang(en),html:lang(de),html:lang(es),html:lang(pt),html:lang(fr){--m-serif:"Source Serif 4","Iowan Old Style",Georgia,"Times New Roman",serif;--m-sans:-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif}
 html:lang(ru){--m-serif:Georgia,"PT Serif","Times New Roman",serif;--m-sans:"Segoe UI",Arial,"Helvetica Neue",sans-serif}
