@@ -219,7 +219,7 @@ pub use yeban_model::drums::{
 /// 音高（`0..=127`）。
 ///
 /// 它**必须**由工程逐件写出（模块文档 §3.1）：引擎不发明默认键位。
-/// 一个音高只触发一个鼓件，碰撞时的裁决见模块文档 §4.2。可选八件
+/// 一个音高只触发一个鼓件，碰撞时的裁决见模块文档 §4.2。可选九件
 /// （2026-11-18）不写就没有键位、不影响五键识别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DrumNoteMap {
@@ -233,14 +233,14 @@ pub struct DrumNoteMap {
     open_hat: u8,
     /// 拍手的音高。
     clap: u8,
-    /// 可选八件的音高（下标 = [`yeban_model::drums::extra_note_slot`] 的槽位序；
+    /// 可选九件的音高（下标 = [`yeban_model::drums::extra_note_slot`] 的槽位序；
     /// `None` = 工程没给这件写键位）。
     extra: [Option<u8>; EXTRA_NOTE_SLOTS],
 }
 
 impl DrumNoteMap {
     /// 逐件给出音高（构造期；值域 `0..=127` 由 [`DrumsParams::from_devices`] 保证）。
-    /// 可选八件默认无键位，用 [`Self::with_extra`] 逐件补。
+    /// 可选九件默认无键位，用 [`Self::with_extra`] 逐件补。
     #[must_use]
     pub const fn new(kick: u8, snare: u8, closed_hat: u8, open_hat: u8, clap: u8) -> Self {
         Self {
@@ -276,7 +276,7 @@ impl DrumNoteMap {
     /// 该音高触发哪个鼓件（`None` = 本映射里没有它 ⇒ 不触发）。
     ///
     /// 顺序：核心五件先（判别值顺序，模块文档 §4.2 的碰撞裁决），
-    /// 然后可选八件按 [`yeban_model::drums::DRUM_EXTRA_NOTE_NAMES`] 的槽位序。
+    /// 然后可选九件按 [`yeban_model::drums::DRUM_EXTRA_NOTE_NAMES`] 的槽位序。
     #[must_use]
     pub const fn voice_for(&self, pitch: u8) -> Option<DrumVoice> {
         if pitch == self.kick {
@@ -304,7 +304,7 @@ impl DrumNoteMap {
     }
 
     /// 该鼓件的音高（[`Self::voice_for`] 的逆，碰撞时可能不成立 —— 见模块文档 §4.2）。
-    /// 可选八件未写键位时返回 `0`（哨兵值：用 [`Self::extra_note_for`]
+    /// 可选九件未写键位时返回 `0`（哨兵值：用 [`Self::extra_note_for`]
     /// 区分"键位是 0"与"没写"）。
     #[must_use]
     pub const fn note_for(&self, voice: DrumVoice) -> u8 {
@@ -321,7 +321,7 @@ impl DrumNoteMap {
         }
     }
 
-    /// 可选八件的键位（`None` = 没写；核心五件恒 `Some`）。
+    /// 可选九件的键位（`None` = 没写；核心五件恒 `Some`）。
     #[must_use]
     pub const fn extra_note_for(&self, voice: DrumVoice) -> Option<u8> {
         match voice {
@@ -427,7 +427,7 @@ impl DrumsParams {
         let mut kit = DrumKitParams::DEFAULT;
         // 五个键位：`None` = 没写或写了非有限值 ⇒ 这台设备不是鼓机（规则 5）。
         let mut notes: [Option<u8>; NOTE_SLOTS] = [None; NOTE_SLOTS];
-        // 可选八件：不写 = 无键位（不影响识别）；写了但非有限 = 与
+        // 可选九件：不写 = 无键位（不影响识别）；写了但非有限 = 与
         // 五键同规则 5，整台不识别（`extra_broken`）。
         let mut extra: [Option<u8>; EXTRA_NOTE_SLOTS] = [None; EXTRA_NOTE_SLOTS];
         let mut extra_broken = false;
@@ -641,7 +641,7 @@ mod tests {
         assert_eq!(notes.kick(), 36);
         assert_eq!(notes.clap(), 39);
         // `as_array` 与 `note_for` 必须给出同一组数（核心五件逐件；
-        // 可选八件不在 `as_array` 里，走 `extra_note_for`）。
+        // 可选九件不在 `as_array` 里，走 `extra_note_for`）。
         const CORE_FIVE: [DrumVoice; 5] = [
             DrumVoice::Kick,
             DrumVoice::Snare,
@@ -835,7 +835,7 @@ mod tests {
         );
     }
 
-    /// 判据（2026-11-18 段 2）：**可选八件**的键位与旋钮走独立名单
+    /// 判据（2026-11-18 段 2）：**可选九件**的键位与旋钮走独立名单
     /// 落地——写了就触发、旋钮进配方；可选键位写非有限值与五键同
     /// 规则（整台不识别）；核心五件与可选件同音高时核心件优先。
     #[test]

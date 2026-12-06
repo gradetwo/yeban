@@ -112,10 +112,10 @@ pub fn note_slot(name: &str) -> Option<usize> {
 /// 可选键位槽位数（2026-11-18 八件；逐件＋侧链期 4 加 808 低音为 9）。
 pub const EXTRA_NOTE_SLOTS: usize = 9;
 
-/// 可选八件的**规范拼写**（下标 = 可选键位槽位）。
+/// 可选九件的**规范拼写**（下标 = 可选键位槽位）。
 ///
 /// 与五键的 [`DRUM_NOTE_NAMES`] 分开：五键是识别的**必要条件**，
-/// 八件是可选扩展——诊断 `incomplete_drum_note_map` 只点名五键，
+/// 九件是可选扩展——诊断 `incomplete_drum_note_map` 只点名五键，
 /// 缺可选键位不是"不完整"。
 pub const DRUM_EXTRA_NOTE_NAMES: [&str; EXTRA_NOTE_SLOTS] = [
     "rim_note",
@@ -132,7 +132,7 @@ pub const DRUM_EXTRA_NOTE_NAMES: [&str; EXTRA_NOTE_SLOTS] = [
 /// 参数名 → **可选**键位下标（`None` = 不是可选键位名）。
 ///
 /// ⛔ 独立于 [`note_slot`]：仓内判据按源码读 `note_slot` 的字符串
-/// 字面量并断言恰为五名（"鼓机识别名单"）；可选八件的名单住在
+/// 字面量并断言恰为五名（"鼓机识别名单"）；可选九件的名单住在
 /// 这里，扩容不惊动那条判据。
 #[must_use]
 pub fn extra_note_slot(name: &str) -> Option<usize> {
