@@ -462,7 +462,9 @@ fn origin_short_name(origin: OpOrigin) -> &'static str {
 /// ⭐ 把采到的音符写进工程：`Op::AddNote` × N ⇒ **一次**带来源的提交。
 ///
 /// 目标选择与 `--import-midi` **共用**同一条规则（[`crate::import_midi`] 的 `destination`）：
-/// `track = None` ⇒ 第一条非 master 音轨 ＋ 它的第一个摆放；`track = Some(_)` ⇒ 指定的那条。
+/// `track = None` ⇒ 第一条**带 MIDI 片段**的非 master 音轨 ＋ 它的第一个 MIDI 摆放；
+/// 没有这样的音轨 ⇒ 响亮拒绝，⛔ 不退化成"第一条非 master 音轨"。
+/// `track = Some(_)` ⇒ 指定的那条音轨，但它同样必须有一个 MIDI 摆放。
 ///
 /// ⛔ 本函数**不**自己造 `MidiNote` 的规则、⛔ 不绕过 `UndoPort` 直接改工程：
 /// 编辑必须经过撤销图（否则"弹出来的音符"就不能撤销，也不能进提交史）。
@@ -476,8 +478,8 @@ fn origin_short_name(origin: OpOrigin) -> &'static str {
 /// # Errors
 ///
 /// [`MidiNoteError::NoNotes`]（一条音符都没有）、[`MidiNoteError::Destination`]
-/// （没有目标音轨或摆放）、[`MidiNoteError::Refused`]（撤销端口拒绝这次提交 /
-/// 端口没有活跃工程）。
+/// （没有带 MIDI 片段的非 master 音轨 / 指定音轨没有 MIDI 摆放）、
+/// [`MidiNoteError::Refused`]（撤销端口拒绝这次提交 / 端口没有活跃工程）。
 pub fn write_notes(
     port: &UndoPort,
     pairing: &PairingReport,
@@ -536,22 +538,23 @@ pub fn write_notes(
     })
 }
 
-/// ⭐ 缺省目标音轨：**第一条非 master 音轨**（`BTreeMap` 键序 = 身份序 ⇒ 跨进程确定性）。
+/// ⭐ 实时腿的缺省落点：**第一条带 MIDI 片段的非 master 音轨**，取它的第一个 MIDI 摆放
+/// （`BTreeMap` 键序 = 身份序 ⇒ 跨进程确定性）。
 ///
-/// 与 `--import-midi` 的缺省目标**同一条规则**（复用 `import_midi::destination` 的判定）。
+/// 与 `--import-midi` 的缺省目标**同一条规则**（复用 `import_midi::destination` 的判定）；
+/// 没有带 MIDI 片段的非 master 音轨时**响亮拒绝**，⛔ 不回退到只带音频摆放的音轨。
 ///
-/// # Errors
-///
-/// [`MidiNoteError::Destination`]：工程里没有非 master 音轨。
 /// ⭐ **实时腿的落点**：与 [`write_notes`] 的 `track = None` **同一条**规则
 /// （[`crate::import_midi::destination`]）⇒ 听到的音与落谱的音在**同一条轨、同一个片段**上。
 ///
-/// ⚠ 与 [`default_track`] 的差别：它只给音轨，而**提交一条音符**还需要片段 id
-/// （`Op::AddNote` 的载荷要 `clip_id`）。两条规则必须同源，否则"听得到、写不进"。
+/// ⚠ 与 [`default_track`] 的差别：它只给试听渲染的音轨，不要求该轨有 MIDI 摆放；
+/// 而**提交一条音符**需要 `(track_id, clip_id)` 且 clip 必须是 MIDI 片段
+/// （`Op::AddNote` 的载荷要 `clip_id`）。两条规则用途不同，⛔ 不要互相替代。
 ///
 /// # Errors
 ///
-/// [`MidiNoteError::Destination`]（没有非 master 音轨，或那条音轨没有任何摆放）。
+/// [`MidiNoteError::Destination`]（没有带 MIDI 片段的非 master 音轨，
+/// 或指定音轨没有 MIDI 摆放）。
 pub fn live_destination(
     project: &YebanProjectV1,
     track_hint: Option<EntityId>,
@@ -567,7 +570,10 @@ pub fn live_destination(
     .map_err(|error| MidiNoteError::Destination(error.to_string()))
 }
 
-/// 与 `--import-midi` 的缺省目标**同一条规则**（复用 `import_midi::destination` 的判定）。
+/// 试听渲染的缺省音轨：**第一条非 master 音轨**（`BTreeMap` 键序 = 身份序 ⇒ 跨进程确定性）。
+///
+/// ⚠ 这**不是** `--import-midi` 的落点规则：后者还要求该轨有 MIDI 摆放；
+/// 本函数只给 `--midi-in-render` 在未指定轨道时选一个渲染目标，因此不要求 MIDI 片段。
 ///
 /// # Errors
 ///
