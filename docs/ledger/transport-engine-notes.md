@@ -17,6 +17,13 @@
     未播放输出静音的契约"）、`engine-rt-notes.md`、`engine-mix-notes.md`、`live-port-notes.md`、
     `feature-alignment.md` **错位 7**（"控件存在 ≠ 回调接线"）
 
+> **尺寸与判据数现读（2026-12-07，测量基线 `a3fd3e3ab8b2cf01095f2964ca3e470877eaf564`）**：
+> `crates/yeban-engine/src/transport.rs` 用 `wc -l` 与 `read_text().splitlines()` 两种口径均为 **1547 行**；
+> 按 `read_text().split("\n")` 为 **1548**，多出的 1 是文件末尾换行后的空段（文件以 `\n` 结尾）。
+> `#[test]` 属性计数（对文件全文精确匹配）为 **19**。旧 863 行 / 10 条判据是交付时点历史读数，
+> 仅用于对照，**不再作为现行断言**。测量日期 2026-12-07，分支 `main`，活尖端以 GitHub API
+> `repos/gradetwo/yeban/commits/main` 返回为准。
+
 > 本文件回答六个问题：**交付了什么对应哪条规范**、**tick 转换公式与为什么整数精确**、
 > **实时安全怎么证明**、**界面接线在哪一行**、**判据与注入（含 4 组变红读数）**、
 > **本机真跑 vs CI 的严格区分 + 还剩什么没做**。
@@ -27,7 +34,7 @@
 
 | 文件 | 规范 ID | 说明 |
 | :--- | :--- | :--- |
-| `crates/yeban-engine/src/transport.rs`（**新建**，863 行） | `ARCH-DET-001` `ARCH-RT-001` `MODEL-ISO-001` `ROAD-M2-001` | **确定性走带状态机** `Transport`（`Stopped`/`Playing`/`Recording` 预留，960 PPQ 整数 tick，`Play`/`Stop`/`Pause`/`SeekTicks`，整数有理数推进）+ RT→控制侧**原子读数镜面** `TransportMirror`（seqlock）+ 10 条本机单元判据 |
+| `crates/yeban-engine/src/transport.rs`（**新建**；**现行实测 1547 行**，交付时点历史读数 863 行） | `ARCH-DET-001` `ARCH-RT-001` `MODEL-ISO-001` `ROAD-M2-001` | **确定性走带状态机** `Transport`（`Stopped`/`Playing`/`Recording` 预留，960 PPQ 整数 tick，`Play`/`Stop`/`Pause`/`SeekTicks`，整数有理数推进）+ RT→控制侧**原子读数镜面** `TransportMirror`（seqlock）+ **现行实测 19 条本机单元判据**（交付时点历史读数 10 条） |
 | `crates/yeban-engine/src/rt.rs` | `ARCH-RT-001` `ARCH-DET-001` `MODEL-ISO-001` | `EngineRuntime` 接入走带：命令在量子边界出队应用（第 1 步）、快照边界武装 `arm(sample_rate, bpm)`（第 2 步）、停住时**输出静音且不触发音符**、推进与 `synth.advance` 同步、每量子一次镜面发布（第 5 步）；`EngineStats` 增 5 个走带读数 |
 | `crates/yeban-engine/src/snapshot.rs` | `MODEL-AST-002` `ARCH-DET-001` | 快照**投影工程 BPM**（`bpm` / `with_bpm` / `bpm()`）：走带的 tick 增量必须与采样率来自**同一份**快照 |
 | `crates/yeban-engine/src/ring.rs` | `ARCH-RT-001` `ROAD-M2-007` | 只改文档：`TransportCommand` 的语义（`Stop` = 停住保留位置；"回到起点"是 `SeekTicks(0)`） |
