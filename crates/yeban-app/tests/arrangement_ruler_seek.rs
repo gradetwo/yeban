@@ -670,12 +670,12 @@ fn contract_arrangement_source_routes_clicks_to_the_shared_seek_entry() {
         "片段单击必须按片段可见左沿 + 片段内 x 定位"
     );
     assert!(
-        arrangement.matches("root.ruler-seek(").count() >= 3,
-        "标尺 / 空白 / 片段三处都必须接到同一 ruler-seek 入口"
+        arrangement.matches("root.ruler-seek(").count() >= 6,
+        "标尺 / 空白 / 片段三类入口的六处调用点都必须接到同一 ruler-seek 入口"
     );
     assert!(
         arrangement.contains("hover-time-text"),
-        "三处命中面必须共享悬停时间气泡文本"
+        "六处命中面必须共享悬停时间气泡文本"
     );
 }
 

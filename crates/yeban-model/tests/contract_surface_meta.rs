@@ -16,7 +16,7 @@
 //!    `switches_` / `applies_` / `restores_` / `keeps_` / `routes_` / `scrolls_` /
 //!    `pans_` / `drags_`），而函数体是「读源码 + contains」的纯文本断言，且没有
 //!    `build_live_ui_with` / `live::` / `ui.ui()` 这类真实界面证据 ⇒ 判红。
-//!    例外必须写进 `tests/contract_surface_whitelist.txt`（一行 `file.rs::fn_name  # 理由`），
+//!    例外必须写进 `crates/yeban-app/tests/contract_surface_whitelist.txt`（一行 `file.rs::fn_name  # 理由`），
 //!    不许静默放过。
 //!
 //! ⚠ 本判据只做静态分类，不替代真实行为测试：它拦的是「名字骗人」，不是「行为正确」。
@@ -25,8 +25,8 @@
 //! 11 个测试文件，即派单简报所列 12 文件中位于 `tests/` 的那 11 个（`automation.rs` 是
 //! `src/` 内 `mod tests`，原判据同样只扫 `tests/`，不在扫描范围内；其两处泳道测试
 //! 已由 T-FIX-403 修成活文件断言，见 `docs/CONTRACT-SURFACE-DEGRADATION.md`）。
-//! 尖端全仓仍有 528 处 `新 UI 重构` 标记在 108 个测试文件，超出本单范围，不在本判据内
-//! 强制—— 否则原文 guard 会对范围外的 512 处标记全部变红。扩大范围时把文件加进
+//! 测试文件范围仍有 393 处 `新 UI 重构` 标记在 79 个测试文件，超出本单范围，不在本判据内
+//! 强制—— 否则原文 guard 会对范围外的 389 处标记全部变红。扩大范围时把文件加进
 //! `IN_SCOPE` 并同步更新清单文档；不要悄悄放宽规则。
 //! 原版的 `undo_tree_focus_trap.rs` 跳过项（T-FIX-131）已被范围表吸收，不再单列。
 
