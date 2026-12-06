@@ -3,7 +3,7 @@
 > 工作树 `yeban/.worktrees/theory-wiring`，分支 `line/theory-wiring`，起点 `main e3b6bfc`。
 > 裁决依据：`ADR-0001` **D49**（逐字见下）+ `docs/ledger/feature-alignment.md` 错位 6。
 >
-> > `yeban-theory`（**7 040 行**）此前**零依赖边**；`yeban-mcp` 的 `section.rs:45` 自造了 4 行 `STYLE_PRESETS`。
+> > `yeban-theory`（接线时 **7 040 行**）此前**零依赖边**；`yeban-mcp` 的 `section.rs:45` 自造了 4 行 `STYLE_PRESETS`。
 > > ⇒ **接线**：由 MCP 侧（或引擎侧）**按需**消费 `yeban-theory` 的既有能力，并**关闭**
 > > `docs/ledger/tools-domain-notes.md` 的 needs-6。接线时**不许**把 theory 的逻辑复制一份到 mcp。
 
@@ -18,12 +18,12 @@
 
 | 一手事实 | 证据 |
 | :--- | :--- |
-| `yeban-theory` 此前**零消费者** | `crates/yeban-mcp/Cargo.toml` 的依赖表里没有它；根 `Cargo.toml` 的 `[workspace.dependencies]` 里**早已登记** `yeban-theory = { path = "crates/yeban-theory" }`（根清单第 85 行） |
+| `yeban-theory` 此前**零消费者** | `crates/yeban-mcp/Cargo.toml` 的依赖表里没有它；根 `Cargo.toml` 的 `[workspace.dependencies]` 里**早已登记** `yeban-theory = { path = "crates/yeban-theory" }`（根清单第 175 行） |
 | MCP 侧的风格/调式表是本地常量 | 改动前 `crates/yeban-mcp/src/domain/section_build.rs` 的 `STYLE_PRESETS`（4 行）+ `MODES`（12 行）；`scale` 只用到 `tonic_pc` ⇒ `D dorian` ≡ `D minor` |
-| `GenreRule` 到底给了什么 | `crates/yeban-theory/src/genre.rs:49` 的字段：`id` / `name_zh` / `name_en` / `default_bpm_range` / `meter` / `typical_progressions` / `typical_scales` / `swing` / `note_density_hint` / `source`。**没有**任何乐器、声部或配器字段 |
+| `GenreRule` 到底给了什么 | `crates/yeban-theory/src/genre.rs:77` 的字段（**11 个**）：`id` / `name_zh` / `name_en` / `default_bpm_range` / `meter` / `typical_progressions` / `typical_scales` / `swing` / `note_density_hint` / `drum_style`（`genre.rs:110`，只登记底鼓落点这一维）/ `source`。**没有**乐器/声部**命名**字段；配器侧只有 `drum_style` 一个字段（见 §3.5） |
 | `GenreLibrary` 里**没有**"风格 → 声部"规则 | `grep -rn 'instrument\|Instrument\|voice_name\|part_name' crates/yeban-theory/src/` ⇒ **0 命中** |
-| theory 的流派 ID 就是给 MCP `stylePreset` 用的 | `crates/yeban-theory/src/genre.rs:51` 的字段注释逐字写着"稳定 ID（小写蛇形，`GenreLibrary::get` 的键，**对应 MCP `stylePreset`**）" |
-| theory 全库规模与形态（实测） | 182 条流派；每个流派首个典型和弦**都是三和弦**；全部 182 条里只有 `funk` 的走向含七和弦（`I7-IV7`）；`realize(_, FOUR_VOICES)` 对 **182/182** 都可行（因为 `realize` 把和弦音铺在 C2..C7 六个八度里，三和弦也能撑起 4 声部） ⇒ **"四声部可行性"不能用来定声部数** |
+| theory 的流派 ID 就是给 MCP `stylePreset` 用的 | `crates/yeban-theory/src/genre.rs:78` 的字段注释逐字写着"稳定 ID（小写蛇形，`GenreLibrary::get` 的键，**对应 MCP `stylePreset`**）" |
+| theory 全库规模与形态（接线时实测） | 182 条流派；每个流派首个典型和弦**都是三和弦**；全部 182 条里只有 `funk` 的走向含七和弦（`I7-IV7`）；`realize(_, FOUR_VOICES)` 对 **182/182** 都可行（因为 `realize` 把和弦音铺在 C2..C7 六个八度里，三和弦也能撑起 4 声部） ⇒ **"四声部可行性"不能用来定声部数** |
 | theory 的调式别名行为（实测） | `ScaleKind::parse("ionian") == ScaleKind::Major`、`parse("aeolian") == ScaleKind::NaturalMinor` ⇒ `Ionian`/`Aeolian` 是**解析别名**，不是独立的公开调式 |
 
 > 上面最后两条是**必须实测才知道**的：它们直接否掉了两个"看起来很自然"的接线方案
@@ -93,22 +93,37 @@ theory 自己的 `VoicingConstraints::FOUR_VOICES` 文档也写"4 声部留给�
 | 声部数 = `realize(&spans, FOUR_VOICES).is_ok() ? 4 : 3` | 实测 182/182 都可行（`realize` 把和弦音铺在 6 个八度里 ⇒ 三和弦也能撑 4 声部）⇒ 恒定 4，零信息 |
 | 声部数 = 首个典型和弦的构成音数（`GenreRule::sketch` / `chords` 只取**第一条**走向） | 实测 182/182 首个和弦都是三和弦 ⇒ 恒定 3，零信息；改用"**全部**典型走向的最大构成音数"才拿到 3/4 的区分（`funk` = 4） |
 
-### 3.3 `voice_leading`（声部连接）**未接**（能力在，但接线会改本工具的产品语义）
+### 3.3 `voice_leading`（声部连接）**本线未接、后续已接**（`ADR-0016`，`materialSource: "theory"`）
 
-`voice_leading::{realize, realize_three_voices}` 可以真的算出三声部音高，用它替换"材料移调"就等于让
+本线当时**未接**：`voice_leading::{realize, realize_three_voices}` 可以真的算出三声部音高，用它替换"材料移调"就等于让
 `yeban_propose_section` 自己写旋律 —— 那会推翻 `line/propose-section` 已经落地的"内容取自工程里真实材料"
-语义（`CLIP_NOT_FOUND`、材料逐字段保留、轮转分配等判据），属于**产品决策**而不是接线。
-`section_build.rs` 模块头也早已写明"真正的写旋律在 `line/theory-core` 一侧"。本线只**探测**了它（§5.4），未接线。
+语义（`CLIP_NOT_FOUND`、材料逐字段保留、轮转分配等判据），属于**产品决策**而不是接线。本线只**探测**了它（§5.4），未接线。
+
+**后续已接**（提交 `497e69e27`，2026-10-27，`ADR-0016`）：`materialSource: "theory"` 是一条**显式 opt-in** 的理论生成路径
+（`section_build.rs` 模块头 `:58-60`：`Progression::expand` → `voice_leading::realize` → 每声部一张
+`BTreeMap<EntityId, MidiNote>`，装进各自的 `Op::AddClip`；缺省 `"project"` 时理论路径一个字节都不参与）。
+`theory_contents`（`section_build.rs:2282`）按声部数调 `voice_leading::realize`：三声部用自定义音域
+（`SECTION_THREE_VOICES`，`:2306`）、四声部用 `VoicingConstraints::FOUR_VOICES`（`:2316`），失败映射
+`theory_invalid(…, "voice_leading::realize", …)`（`:2332`）。
 
 ### 3.4 `chord::ChordKind::has_seventh`（`chord.rs:225`）未接
 
 它与"构成音数"等价（4 音 ⇒ 有七音），但用 `pitch_classes().len()` 可以**不写死 3/4 这两个数字**，
 声部数的值本身来自 theory 的数据形状，因此选了后者。
 
-### 3.5 `GenreRule` 其余字段（`meter` / `default_bpm_range` / `swing` / `note_density_hint` / `source`）未接
+### 3.5 `GenreRule` 其余字段：按字段拆分（`meter` / `swing` / `drum_style` 已接；其余仍未接）
 
-它们对**本工具**的既有输出没有承重语义（段落时长来自工程拍号、无 tempo/swing 字段），
-硬接只会制造"看起来接了"的假象。留给需要它们的线（例如未来的 drum/swing 生成）。
+| 字段 | 状态（活尖端） | 消费点 |
+| :--- | :--- | :--- |
+| `meter` | **已消费**（经 `meter_value()`，`genre.rs:138`，读 `self.meter`） | `cells_per_bar(rule.meter_value())`（`section_build.rs:257`）；`backbeat_bound` / `BeatGrouping::new` / 鼓组装配（`:2414` / `:2436` / `:2448` / `:2467`）；`rule.meter` 本身只在 `:716` 读一次（拼拍号文本） |
+| `swing` | **已消费**（经 `swing_permille()`，`genre.rs:448`，读 `self.swing`） | `section_build.rs:2423-2424`（`rule.swing_permille()`，失败映射 `theory_invalid`）；调用方覆盖值另见 `:2876-2877` |
+| `drum_style` | **已消费** | `section_build.rs:2428`（`rulers.style.unwrap_or(rule.drum_style)`）；调用方覆盖值另见 `:2897-2898` |
+| `default_bpm_range` | **仍无消费**（`section_build.rs` 0 命中） | 段落时长来自工程拍号，本工具无 tempo 字段 |
+| `note_density_hint` | **仍无消费**（`section_build.rs` 0 命中） | 同上 |
+| `source` | **仍无消费**（`section_build.rs` 0 命中） | 来源标记，只作登记 |
+
+本线当时整组未接的原因（对本工具的既有输出没有承重语义，硬接只会制造"看起来接了"的假象）现只对后三行成立；
+前三行已由鼓组/摇摆生成接走。
 
 ---
 
@@ -157,7 +172,7 @@ rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/section_pure.rs 
 /tmp/tw/section_pure            # ⇒ test result: ok. 32 passed; 0 failed; 0 ignored
 ```
 
-`32 = 23 (section_build) + 3 (ids) + 6 (脚手架独立判据)`。
+`32 = 23 (section_build) + 3 (ids) + 6 (脚手架独立判据)`（接线时读数）。
 另跑 `clippy-driver --edition 2024 --test -D warnings -D clippy::all …` ⇒ **0 告警**
 （`yeban-mcp` 整 crate 的 clippy **只有 CI 能跑**，见 §7）。
 
@@ -176,7 +191,7 @@ rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/section_pure.rs 
 | ⑨ 提案线（propose → merge/reject）既有判据全绿 | e2e `propose_section_*` 全套（骨架/声部连接/逐字节逆操作/幂等/环路拒绝/负样本/`funk` 四声部）+ `contract.rs`；**负样本里 `polka` 必须换成 `yeban_unknown_style`**（`polka` 现在是 theory 的流派 ID，不再产生 `STYLE_NOT_FOUND`，否则 `exercised_error_codes` 会少一个码） | **CI**（本机跑不了；改动是机械换名 `lofi-beats → lo_fi_hip_hop` 等 + 声部数 4 → 3 + 声部名断言 + 1 条新判据） |
 | ⑩ 门禁 | `bash scripts/gates/run-gates.sh light` ⇒ **`门禁通过 (mode=light)`，exit 0**；`crate yeban-mcp` 本机 SKIP（`heavy-deps.py yeban-mcp` ⇒ exit 0 "传递含重依赖 hound, midly, rayon, rubato, symphonia"），重活交 CI（§7） | 本机 light 真跑 |
 
-### 5.3 判据全表（本机 32 条真跑）
+### 5.3 判据全表（接线时本机 32 条真跑）
 
 `section_build::tests`（23）：`note_names_and_pitch_classes_are_aligned`、`scale_semantics_come_from_theory`、
 `material_notes_snap_to_the_nearest_scale_tone`、`dorian_and_minor_differ_exactly_by_the_sixth_degree`、
@@ -226,12 +241,12 @@ rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/section_pure.rs 
 | **needs-shape-1** | `yeban-theory` **没有乐器/声部命名**概念 | theory 能力缺口（`grep instrument` = 0 命中） | `yeban_propose_section` 的声部名仍是本层角色词表（`Bass/Alto/Soprano`、`Bass/Tenor/Alto/Soprano`）。若要有"流派 → 配器（Strings/Brass/Percussion…）"的真实规则，需要在 **theory**（或 `yeban-services`）里登记"配器预设"数据，MCP 再按 D49 的方式消费它。在此之前本层不假装它存在（构成音数 ∉ {3,4} 时如实 `CONFLICT`） |
 | **needs-shape-2** | theory 没有"把**外部材料**映射进音阶"的 API | theory 能力缺口 | 本层的 `snap_into_scale`（最近音 + 平局下行 + 八度折叠）是**政策**；theory 只提供 `contains` / `pitch_classes` / `degree_of`。若别的线也需要同一口径，应把它做成 theory 的公开函数（一个"音阶内收拢"原语），否则第二个调用方会各写一份 |
 | **needs-shape-3** | 旧预设词 `cinematic-orchestral` / `lofi-beats` / `acoustic-folk` 已**不再存在** | 契约影响（规范 §7.2 只写 `stylePreset: String`，`schemas/mcp-tools.schema.json` **没有**枚举约束） | `stylePreset` 的合法值现在是 `<GenreLibrary 的流派 ID>`（182 条）。替代关系建议：`cinematic-orchestral → orchestral_film_score`、`lofi-beats → lo_fi_hip_hop`、`synthwave → synthwave`（同名）、`acoustic-folk → folk`。**其它台账/文档里若引用旧名，以本条为准** |
-| **needs-shape-4** | `docs/ledger/dependency-licenses.md` 的 `Cargo.lock` 指纹行 | 生成物（脚本写） | 本线跑了 `python3 scripts/gates/license_inventory.py` 重新生成，diff **只有 1 行**（`Cargo.lock` SHA-256 前 16 位）；外部依赖包数仍是 **618**（没有新第三方包）。集成者合并多个改 `Cargo.lock` 的分支后需**重跑**该脚本 |
+| **needs-shape-4** | `docs/ledger/dependency-licenses.md` 的 `Cargo.lock` 指纹行 | 生成物（脚本写） | 本线跑了 `python3 scripts/gates/license_inventory.py` 重新生成，diff **只有 1 行**（`Cargo.lock` SHA-256 前 16 位）；外部依赖包数是 **741**（`dependency-licenses.md:7`，活尖端读数；接线时 618，本线未引入新第三方包）。集成者合并多个改 `Cargo.lock` 的分支后需**重跑**该脚本 |
 | **needs-shape-5** | `docs/ledger/tools-domain-notes.md` 的 **needs-9** 行 | 台账一致性 | needs-9 记的缩水（"`scale` 只用主音音级 ⇒ `D dorian` ≡ `D minor`"）**已由本线关闭**。按本线授权（"只改 needs-6 相关行"）该行**未改**，建议集成者合并时把 needs-9 标为已关闭并指向本文件 |
 
-仍未接的（**不是** needs，是本线明确的范围外）：`voice_leading::*`（§3.3）、
-`GenreRule::{meter, default_bpm_range, swing, note_density_hint, source}`（§3.5）、
+仍未接的（**不是** needs，是本线明确的范围外）：`GenreRule::{default_bpm_range, note_density_hint, source}`（§3.5）、
 `GenreRule::{sketch, chords}`（**完全未调用**：`sketch`/`chords` 只看第一条典型走向，会丢掉 `funk` 的七和弦，见 §3.2）。
+已接走的见 §3.3（`voice_leading::*`，`ADR-0016`）与 §3.5（`meter` / `swing` / `drum_style`）。
 
 ---
 
@@ -259,9 +274,9 @@ $ bash scripts/dev/ci-verdict.sh --watch line/theory-wiring     # 退出码 0 �
 判决 = **`conclusion: success`**，且它覆盖了本线的**全部**判据：
 
 - `plan` 判定"全工作区受影响"（本线动了根 `Cargo.lock` ⇒ 命中 ROOT_TRIGGERS），
-  因此跑的是 `.github/workflows/ci.yml` 的 **`rust (workspace 全量)`** 腿，它的两步是
-  `cargo clippy --workspace --all-targets --locked -- -D warnings` 与
-  `cargo test --workspace --all-targets --locked`（见该 workflow 第 262–271 行）
+  因此跑的是 `.github/workflows/ci.yml` 的 **`rust (workspace 全量)`** 腿（job 名在 `:593`），它的两步是
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`（step `:696`，命令 `:700`）与
+  `cargo test --workspace`（现为分块步 `:750`，逐包 `cargo test -p "$pkg" --all-targets`，`:807`；另有 doctests 步 `:827`，命令 `:831`）
   ⇒ **`yeban-mcp` 的 lib 判据 + `tests/tools_e2e.rs` + `section.rs` 判据都真的在 CI 上跑过并全绿**，
   本机跑不了的那部分（§7 上表"本机跑不了"三行）由此关闭；
 - `windows` 腿也绿（`yeban-mcp` / `yeban-model` 的平台分支）；
@@ -322,8 +337,8 @@ $ git diff --stat Cargo.lock Cargo.toml
   —— 含本文件的首版（298 行）；
 - 其中的**机械改动**（不含本文件）：**10 files changed, 945 insertions(+), 175 deletions(-)**
   （`git diff --stat` 提交前实测）；
-- **第二个 docs-only 提交**（本文件 §7.1 与 needs-6 的 run id 回填）：只改
-  `docs/ledger/theory-wiring-notes.md` 与 `docs/ledger/tools-domain-notes.md` 两行。
+- **第二个 docs-only 提交**（`02971cf71`，本文件 §7.1 与 needs-6 的 run id 回填）：改
+  `docs/ledger/theory-wiring-notes.md` 与 `docs/ledger/tools-domain-notes.md` **两文件，44 插入 / 11 删除**（`git show --stat 02971cf71` 实测）。
 
 **提交纪律**（L23/L26/L28）：`git add -A` 前先看 `git diff --cached --stat`（11 个文件，全部在本线地盘内，
 无 `__pycache__` / `*.log` / `*.bak`）；代码 + 判据 + 文档在**第一批**推送（`dba2b19`）并等判决，
