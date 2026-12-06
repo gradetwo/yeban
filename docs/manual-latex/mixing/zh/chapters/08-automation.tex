@@ -71,6 +71,8 @@
 \label{tab:automation-display}
 \end{table}
 
+声明名缺失时，设备参数泳道回退为 \texttt{设备 \{槽位\} 参数 \{参数下标\}}，宏泳道回退为 \texttt{宏 \{宏下标\}}；花括号内是下标，不是用户起的名字。
+
 \screenshot{automation-lane-overview}{编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标}
 
 点击泳道带会在该位置增/改一个点：横坐标换算成 tick，纵坐标按该泳道的有效显示域换算成值，新增点的曲线缺省为线性。已经有点落在点击位置 8 像素以内时，改的是既有点的值，保留它原来的曲线和身份；不会堆出第二个同 tick 的点。这个点击入口只能改“已存在泳道”的点，不能新建泳道。命中既有点时也可以拖动它：拖动期间不提交，松手时一次写回新 tick 与新值，曲线不变；Alt+单击删掉命中的点；Ctrl+单击只切该点的曲线（线性→指数→对数→S 曲线循环），不改 tick 与值。
@@ -180,6 +182,8 @@ Shift+单击 & 明确新增一个点 & 落在既有点 8 像素容差内也新�
 \caption{四种写模式的设计语义与当前实现；三种非 \texttt{Off} 模式尚未分流}
 \label{tab:automation-write-modes}
 \end{table}
+
+旧工程里若泳道存的是 \texttt{Write} 或 \texttt{Latch}，写模式按钮第一次按 \texttt{Touch} 处理；再点一次才回到 \texttt{Off}。
 
 界面把读状态只画成角标：没有读开关，也没有录制臂；写模式则有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“\ensuremath{\bullet} 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
 

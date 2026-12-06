@@ -71,6 +71,8 @@ Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine qu
 \label{tab:automation-display}
 \end{table}
 
+Si le nom déclaré manque, la piste de paramètre d’appareil retombe sur \texttt{appareil \{slot\} paramètre \{index\}} et la piste de macro sur \texttt{macro \{index\}} ; les nombres sont des index de slot, de paramètre ou de macro, pas des noms choisis par l’utilisateur.
+
 \screenshot{automation-lane-overview}{Arrangement avec plusieurs voies d'automatisation visibles, y compris les bandes de volume, de panoramique et de paramètres de périphérique avec badges lecture/écriture}
 
 Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur.
@@ -185,6 +187,8 @@ Write mode & Designed meaning & Current implementation \\
 \caption{Designed meaning of the four write modes and the current implementation; the three non-\texttt{Off} modes are not yet separated}
 \label{tab:automation-write-modes}
 \end{table}
+
+Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, le bouton de mode d’écriture la traite comme \texttt{Touch} au premier clic ; un second clic la passe à \texttt{Off}.
 
 L'interface utilisateur peint l'état de lecture comme un badge seulement : il n'y a pas de commutateur de lecture ni de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 

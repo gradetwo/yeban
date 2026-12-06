@@ -96,6 +96,8 @@ Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apena
 \label{tab:automation-display}
 \end{table}
 
+Se o nome declarado faltar, a faixa de parâmetro de dispositivo usa \texttt{dispositivo \{slot\} parâmetro \{índice\}} e a faixa de macro usa \texttt{macro \{índice\}}; os números são índices de slot, parâmetro ou macro, não nomes dados pelo usuário.
+
 \screenshot{automation-lane-overview}{Vista de arranjo com várias faixas de automação visíveis, incluindo bandas de volume, pan e parâmetro de dispositivo com emblemas de leitura/escrita}
 
 Clicar em uma banda de faixa adiciona ou edita um ponto naquela posição:
@@ -230,6 +232,8 @@ Modo de escrita & Significado projetado & Implementação atual \\
 \caption{Significado projetado dos quatro modos de escrita e a implementação atual; os três modos diferentes de \texttt{Off} ainda não estão separados}
 \label{tab:automation-write-modes}
 \end{table}
+
+Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o botão de modo de gravação a trata como \texttt{Touch} no primeiro clique; um segundo clique a passa para \texttt{Off}.
 
 Hoje a interface pinta o estado de leitura apenas como um emblema. Não há chave de leitura nem armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
 \texttt{readEnabled}, \texttt{writeMode} ou um \texttt{domain} explícito,

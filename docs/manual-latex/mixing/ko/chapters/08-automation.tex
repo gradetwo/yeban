@@ -90,6 +90,8 @@ UI 요소 & 사실 \\
 \label{tab:automation-display}
 \end{table}
 
+선언된 이름이 없으면 장치 파라미터 레인은 \texttt{장치 \{슬롯\} 파라미터 \{인덱스\}}, 매크로 레인은 \texttt{매크로 \{인덱스\}}로 대체됩니다. 숫자는 슬롯·파라미터·매크로 인덱스이며 사용자가 붙인 이름이 아닙니다.
+
 \screenshot{automation-lane-overview}{여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함}
 
 레인 밴드를 클릭하면 그 위치에 포인트를 추가하거나 편집한다: 가로 위치는
@@ -212,6 +214,8 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 \caption{네 쓰기 모드의 설계 의미와 현재 구현; \texttt{Off}가 아닌 세 모드는 아직 분리되지 않음}
 \label{tab:automation-write-modes}
 \end{table}
+
+이전 프로젝트의 레인이 \texttt{Write} 또는 \texttt{Latch}를 저장하고 있으면 쓰기 모드 버튼은 첫 클릭에서 \texttt{Touch}로 처리하고, 한 번 더 클릭하면 \texttt{Off}로 돌아갑니다.
 
 현재 UI는 읽기 상태를 배지로만 칠한다. 읽기 스위치도 녹음 암도 없다. 쓰기 모드에는 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}을 넣는다; 레인

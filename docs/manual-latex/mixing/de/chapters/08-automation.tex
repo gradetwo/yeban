@@ -71,6 +71,8 @@ Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur S
 \label{tab:automation-display}
 \end{table}
 
+Fehlt der deklarierte Name, fällt die Geräteparameter-Spur auf \texttt{Gerät \{Slot\} Parameter \{Index\}} und die Makro-Spur auf \texttt{Makro \{Index\}} zurück; die Zahlen sind Slot-, Parameter- bzw. Makro-Indizes, keine benutzerdefinierten Namen.
+
 \screenshot{automation-lane-overview}{Arrangement-Ansicht mit mehreren sichtbaren Automationsspuren, darunter Volume-, Pan- und Geräteparameter-Bänder mit Lese-/Schreib-Badges}
 
 Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 Pixeln zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten; er kann keine Spur erzeugen. Ein getroffener Punkt lässt sich auch ziehen: Während des Ziehens wird nichts übernommen, beim Loslassen schreibt ein einziger Vorgang den neuen Tick und Wert, die Kurve bleibt; Alt+Klick löscht den getroffenen Punkt; Strg+Klick wechselt nur die Kurve dieses Punkts (linear → exponentiell → logarithmisch → S-Kurve), ohne Tick oder Wert zu ändern.
@@ -184,6 +186,8 @@ Schreibmodus & Gedachte Bedeutung & Aktuelle Implementierung \\
 \caption{Gedachte Bedeutung der vier Schreibmodi und die aktuelle Implementierung; die drei Nicht-\texttt{Off}-Modi sind noch nicht getrennt}
 \label{tab:automation-write-modes}
 \end{table}
+
+Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, behandelt der Schreibmodus-Knopf sie beim ersten Klick als \texttt{Touch}; ein weiterer Klick schaltet auf \texttt{Off}.
 
 Die UI malt den Lesezustand derzeit nur als Badge: Es gibt keinen Leseschalter und keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
 

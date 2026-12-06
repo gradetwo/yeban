@@ -71,6 +71,8 @@ Carril vacío & un carril sin puntos no persiste; la interfaz solo dibuja los ca
 \label{tab:automation-display}
 \end{table}
 
+Si falta el nombre declarado, la pista de parámetro de dispositivo recurre a \texttt{dispositivo \{ranura\} parámetro \{índice\}} y la pista de macro a \texttt{macro \{índice\}}; los números son índices de ranura, parámetro o macro, no nombres puestos por el usuario.
+
 \screenshot{automation-lane-overview}{Vista de arreglo con varios carriles de automatización visibles, incluidas bandas de volumen, panorama y parámetro de dispositivo con insignias de lectura/escritura}
 
 Hacer clic en una banda de carril añade o edita un punto en esa posición: la posición horizontal se convierte en un tick, la posición vertical se convierte en un valor dentro del rango efectivo de pantalla del carril, y un punto nuevo es lineal por defecto. Si un punto existente se encuentra a menos de 8 píxeles del clic, su valor se actualiza y se conservan su curva original y su identidad; no se crea un segundo punto en el mismo tick. Este punto de entrada por clic solo puede editar puntos de un carril existente; no puede crear un carril. Un punto alcanzado también se puede arrastrar: nada se confirma durante el arrastre y al soltar una sola escritura fija el nuevo tick y el nuevo valor, con la curva sin cambios; Alt+clic elimina el punto alcanzado; Ctrl+clic solo cicla la curva de ese punto (lineal → exponencial → logarítmica → curva en S) sin cambiar el tick ni el valor.
@@ -185,6 +187,8 @@ Modo de escritura & Significado diseñado & Implementación actual \\
 \caption{Significado diseñado de los cuatro modos de escritura y la implementación actual; los tres modos distintos de \texttt{Off} aún no están separados}
 \label{tab:automation-write-modes}
 \end{table}
+
+Si una pista de un proyecto antiguo aún guarda \texttt{Write} o \texttt{Latch}, el botón de modo de escritura la trata como \texttt{Touch} en el primer clic; un segundo clic la pasa a \texttt{Off}.
 
 La interfaz pinta el estado de lectura solo como una insignia: no hay interruptor de lectura ni armado de grabación. El modo de escritura sí tiene un punto de entrada: un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch} (la insignia solo muestra «\ensuremath{\bullet} Toque»). Para cambiar \texttt{readEnabled}, \texttt{writeMode} o un \texttt{domain} explícito, usa MCP \texttt{yeban\_edit\_notes} con \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} en \texttt{ops}; para eliminar todo el carril, usa \texttt{remove: true} en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante \texttt{yeban\_edit\_automation}; el carril aparece con el punto, y luego se pueden cambiar sus atributos.
 
