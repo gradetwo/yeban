@@ -3,7 +3,7 @@
 - **状态**: **Proposed**（待人类批准；⛔ 集成者代签 —— **本票不改代码**，只把一处规范缺口登记成可批可驳的选项）
 - **决定者**: 待人类
 - **关联**: `~/zimmer-ui-mode-report.md` §5.2（`N-UI-2`，本轮**复现**：2 条循环摆放，渲染展开 **2962** 个音符，界面零表示）；
-  `ADR-0010 D4`（循环展开的**单一实现**：引擎／MCP／界面剪辑几何共用 `ClipPlacement::loop_repeat()`）、
+  `ADR-0010 D5`（循环展开的**单一实现**：引擎／MCP／界面剪辑几何共用 `ClipPlacement::loop_repeat()`）、
   `ADR-0005`（界面⛔ 持有第二份权威）、`[UI-NOTE-004]`（编曲辅助）、`HD-56`（基准可重录路径）
 - **落点（批准后）**: 批 `B` ⇒ `crates/yeban-app/ui/app.slint`（剪辑头模板加一个派生徽标）＋
   `crates/yeban-app/src/bridge.rs`（把 `loop_repeat()` 的**既有读数**——区间与次数——送进剪辑元数据，

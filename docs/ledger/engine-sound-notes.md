@@ -216,7 +216,7 @@ tests/synth_rt_zero_alloc: ok（见 §3）
 | **3 ms 声部窃取淡出** [ARCH-RT-004] | 硬窃取只需复用槽位；软淡出需要额外的"淡出声部"槽位（否则新音符会被淡出曲线污染） | `trigger` 里的池满分支 + `Adsr::start_steal_fade` |
 | **母线限制器** [ARCH-DSP-001] | 本切片只做"出声"，压限属于母带切片；J1 的峰值 1.0058 就是它缺席的实测后果 | `sum_into_bus` 之后 |
 | **声相定律** | `TrackParams::pan` 与 `audio_config.pan_law` **不进入快照**，母线汇流是等增益复制（等价声相居中） | `sum_into_bus` |
-| **循环片段展开** | `ClipPlacement::loop_config` 被**忽略**（一个摆放只播一遍）。坐标语义（clip 局部 vs 时间轴）在规范里没有定义 | `project_schedules`（见 needs N1） |
+| **循环片段展开** | ✅ **已实现（`#249` / [ADR-0010]）**：坐标语义为摆放相对（ADR-0010 D1），`ClipPlacement::loop_repeat()` 按区间平铺；音频片段按 `source_offset` 逐遍展开（`project_audio_clips`）。旧工程 `source_offset == 0` ⇒ 与展开之前逐位相同 | `project_schedules` / `project_audio_clips`（N1 已关闭，见 §6） |
 | **滑音 / 弯音 / 歌词 / 音素** | `MidiNote::slide`/`pitch_bend_curve`/`phonemes` 不参与合成 | `project_schedules` |
 | **采样播放 / SFZ** | 需要采样数据加载 + 声部池 + 重采样；`assets/samples/` 目前**只有** `ATTRIBUTION.md`（没有样本），且没有采样解码器 | 见 §5.3 |
 | **走带控制（播放/暂停/定位）** | 播放头由引擎自己持有并**从 tick 0 起滚**；`MODEL-ISO-001` 禁止把它放进快照 | `EngineRuntime` 的 `position_samples()` / `SynthEngine::seek` |
@@ -262,7 +262,7 @@ engine 侧需要的接口（预留形状, 尚未实现）:
 
 | # | 事项 | 为什么需要裁决 |
 | :-: | :--- | :--- |
-| **N1** | `ClipPlacement::loop_config` 的 `start_tick`/`end_tick` 到底是 **clip 局部**坐标还是**时间轴**坐标？循环与 `placement.duration_ticks` 的关系是什么？ | 规范只写"循环配置"，未定义坐标语义。本切片选择**不展开**（一个摆放只播一遍）以免发明语义 —— 但 `filled_project()` 的 `loop_config.enabled = true` 因此被忽略。需要一条裁决（写进 ADR）才能实现。 |
+| **N1** ✅ **已关闭（[ADR-0010]，2026-10-20）** | 坐标语义已裁决：`start_tick`/`end_tick` 是**摆放相对**坐标（ADR-0010 D1）；循环区间按 D2 平铺；音频片段按 `source_offset` 逐遍展开（D4，`#249`）。回链：`docs/adr/ADR-0010-clip-loop-semantics.md`。 | 原文（2026-10-05）问的是坐标语义未定义；本切片当时选择不展开以免发明语义，`filled_project()` 的 `loop_config.enabled = true` 因此被忽略。裁决已写进 ADR-0010，引擎与 MCP 现按该语义展开（`project_schedules` / `project_audio_clips` 均走模型层 `loop_repeat`）。 |
 | **N2** | 引擎的**走带语义**：`process_quantum` 现在默认"从 tick 0 起滚"。播放/暂停/定位需要一条事件通道（`ring::EngineEvent` 的新变体？）与"未播放时输出静音"的契约 | 决定 UI 的播放按钮能不能真的控制引擎；也决定"工程一发布就出声"是否符合产品预期 |
 | **N3** | `ARCH-RT-004` 的 3 ms 声部窃取淡出需要**第二个声部槽位**（淡出声部）还是"就地降级"？ | 涉及实时侧内存（每槽 16 声部 × 每声部 ≈ 90 B）与 polyphony 口径 |
 | **N4** | 声相定律（`audio_config.pan_law`）与发送/辅助汇流：是否把 `pan_law` 投影进快照？ | `TrackParams` 已有 `pan`，但快照没有 `pan_law` ⇒ 无法按工程口径实现声相 |
