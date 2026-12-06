@@ -63,8 +63,13 @@ pub const PLAN_ENTRY_SIGNATURES: [&str; 3] = [
 /// 计划入口所在的文件（相对 `crates/yeban-mcp/src`）。
 pub const PLAN_ENTRY_FILE: &str = "domain/mod.rs";
 
-/// 计划入口的领域函数所处的两个文件（它们的 `plan` 只拿 `&YebanProjectV1`）。
-pub const PLAN_LIBRARY_FILES: [&str; 2] = ["domain/automation.rs", "domain/import_audio.rs"];
+/// 计划入口的领域函数所处的四个文件（它们的 `plan` 只拿 `&YebanProjectV1`）。
+pub const PLAN_LIBRARY_FILES: [&str; 4] = [
+    "domain/automation.rs",
+    "domain/import_audio.rs",
+    "domain/import_midi.rs",
+    "domain/import_musicxml.rs",
+];
 
 /// 领域计划函数的签名片段（必须出现）。
 pub const SHARED_PROJECT_REF: &str = "project: &YebanProjectV1";
@@ -787,6 +792,14 @@ mod tests {
                 "crates/yeban-mcp/src/domain/import_audio.rs",
                 "pub fn plan(project: &YebanProjectV1) {}\n",
             ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
         ]);
         assert_eq!(scan_dry_run_entry_points(&clean), Vec::<String>::new());
 
@@ -806,6 +819,14 @@ mod tests {
                 "crates/yeban-mcp/src/domain/import_audio.rs",
                 "pub fn plan(project: &YebanProjectV1) {}\n",
             ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
         ]);
         let found = scan_dry_run_entry_points(&injected);
         // 违规清单：mod.rs 的两条入口签名消失 + 两处可变引用点名（edit / import），
@@ -821,6 +842,75 @@ mod tests {
                 .any(|line| line.contains("&mut YebanProjectV1")),
             "{found:?}"
         );
+    }
+
+    /// 新覆盖（T-FIX-2014016）：`import_midi` / `import_musicxml` 的 `plan` 也只拿
+    /// 共享引用 —— 守卫 ② 必须同样盯住它们。
+    #[test]
+    fn the_dry_run_guard_covers_the_two_new_import_tools() {
+        let mod_rs = "fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {}\n\
+             fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {}\n\
+             fn plan_import_audio(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {}\n";
+        let clean = sources(&[
+            ("crates/yeban-mcp/src/domain/mod.rs", mod_rs),
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+        ]);
+        assert_eq!(scan_dry_run_entry_points(&clean), Vec::<String>::new());
+
+        // 注入：import_midi 的 plan 拿到可变工程引用；import_musicxml 的 plan
+        // 丢掉共享引用签名（按值拿工程）。两处都必须被点名。
+        let injected = sources(&[
+            ("crates/yeban-mcp/src/domain/mod.rs", mod_rs),
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "pub fn plan(project: &YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_midi.rs",
+                "pub fn plan(project: &mut YebanProjectV1) {}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "pub fn plan(project: YebanProjectV1) {}\n",
+            ),
+        ]);
+        let found = scan_dry_run_entry_points(&injected);
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("domain/import_midi.rs")
+                    && line.contains("&mut YebanProjectV1")),
+            "import_midi 的可变工程引用必须被点名: {found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("domain/import_musicxml.rs")
+                    && line.contains("没有 `project: &YebanProjectV1`")),
+            "import_musicxml 丢掉共享引用签名必须被点名: {found:?}"
+        );
+        // 其余两档仍然绿：违规只来自新覆盖的两份文件（import_midi 两条：
+        // 丢了共享引用签名 + 可变工程引用点名；import_musicxml 一条：丢了共享引用签名）。
+        assert_eq!(found.len(), 3, "{found:?}");
     }
 
     #[test]
