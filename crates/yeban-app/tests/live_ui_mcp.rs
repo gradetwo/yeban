@@ -124,10 +124,15 @@ fn live_control_plane_reads_the_project_backed_window_end_to_end() {
     );
     assert_eq!(probe.node.id, element_id);
     assert_eq!(probe.node.role, "list-item", "轨道包头角色漂移");
-    assert_eq!(
+    // 标签前缀来自 `.slint` 的 `@tr("轨道 {}", trk.name)`：英文环境是
+    // `Track <name>`，中文环境是 `轨道 <name>`。产品语义本来就是**跟随界面语言**
+    // 的本地化标签，测试不能把源语言字面量钉死（`T-FIX-2009307` 的 en 红点）。
+    let localized_header = [format!("轨道 {lead_name}"), format!("Track {lead_name}")];
+    assert!(
+        localized_header.contains(&probe.node.label),
+        "`accessible-label` 必须是本地化的轨道前缀 + 工程轨道名，实测 {:?}，候选 {:?}（`arrangement.slint:1918`）",
         probe.node.label,
-        format!("轨道 {lead_name}"),
-        "`accessible-label` 必须由工程里的轨道名拼出（`arrangement_view.slint` 的 `\"轨道 \" + track_name`）"
+        localized_header
     );
     assert!(
         probe.node.visible == Some(true),
@@ -168,12 +173,10 @@ fn live_control_plane_reads_the_project_backed_window_end_to_end() {
             "[UI-TEST-001] 工程的摆放身份 `{placement_id}` 必须能在控件树里寻址"
         );
     }
-    for ulid in &note_ulids {
-        assert!(
-            probe.tree.find(&format!("note-{ulid}-rect")).is_some(),
-            "工程的音符身份 `{ulid}` 必须出现在卷帘控件树里"
-        );
-    }
+    // 音符矩形只在**可见的卷帘**里进运行时树（`[ARCH-UI-005]`：`visible: false`
+    // 的分支不进树）；默认装配停在编曲视图，所以这里不再把工程的全量音符身份
+    // 直接当编曲树的成员断言。卷帘里的可寻址性由紧随其后的
+    // `project_notes_are_addressable_in_the_session_piano_roll` 在真实 Session 视图上判。
     // 负向：由投影驱动的族里**一个演示夹具的名字都不许出现**。
     for node in &probe.tree.nodes {
         if !is_model_driven_family(&node.id) {
@@ -244,8 +247,9 @@ fn live_control_plane_reads_the_project_backed_window_end_to_end() {
         .plane()
         .probe(&ProbeOptions::new(element_id.clone(), lead_name.clone()).without_masking())
         .unwrap_or_else(|error| panic!("原始帧 probe 失败: {error}"));
+    let direct_frame = plane.capture().expect("读判据时直接从窗口抓帧");
     let (_reference_png, reference_evidence) =
-        encode_with_evidence(plane.reference(), DEFAULT_MAX_PNG_BYTES).expect("对照帧编码");
+        encode_with_evidence(&direct_frame, DEFAULT_MAX_PNG_BYTES).expect("对照帧编码");
     assert_eq!(
         format!("{:016x}", reference_evidence.fingerprint),
         raw_probe.screenshot.fingerprint,
@@ -291,6 +295,60 @@ fn live_control_plane_reads_the_project_backed_window_end_to_end() {
     report_line(&format!(
         "[live-port] 控件树产物: {}",
         write_artifact_bytes("live-port-control-tree.json", probe.tree_json.as_bytes())
+    ));
+}
+
+/// 判据 1b：切到 **Session 视图**后，工程里的每个音符身份都必须在真实卷帘树里可寻址。
+///
+/// 为什么单独一条：运行时树只含**几何可见**的子树（`[ARCH-UI-005]`）。默认装配在
+/// 编曲视图，卷帘不在场，因此原核心判据把全量 `note_ulids` 当编曲树成员是断言越界
+/// （`T-FIX-2009307` 的 zh 红点）。本判据用管理动作真正切到 Session，再读整棵运行时树；
+/// 若卷帘真的丢了音符，这里仍会红。
+#[test]
+fn project_notes_are_addressable_in_the_session_piano_roll() {
+    use serde_json::json;
+    use yeban_ui_mcp::methods::METHOD_SWITCH_MAIN_VIEW;
+
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("filled 投影");
+    let note_ulids = view.note_ulids.clone();
+    assert!(!note_ulids.is_empty(), "filled_project 必须有音符");
+
+    let ui = build_live_ui_with(&project, &options(Permission::Administrative, 0))
+        .expect("活界面 + Tier-1 执行面");
+    let window = slint::ComponentHandle::clone_strong(ui.ui());
+    let mut plane = ui.into_control_plane(Permission::Administrative);
+    // 先真的光栅化一帧：`LivePort::new` 在 `show()` 前注入一次，表面随后才 resize；
+    // 卷帘 `piano-roll-grid.height` 要等首帧布局才从 140 落到 198。产品路径里用户
+    // 看到窗口后才可能点 Session，所以这条判据也必须先让布局落定，再切视图/读树
+    // （`T-FIX-2009307` 的 zh 音符红点；不是放宽音符断言）。
+    let _ = plane.capture().expect("首帧必须可光栅化");
+
+    let switched = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        1,
+        METHOD_SWITCH_MAIN_VIEW,
+        Some(json!({ "view": "session" })),
+    ));
+    assert!(!switched.is_error(), "切 Session 必须成功: {switched:?}");
+    assert!(
+        !window.get_arrangement_view(),
+        "Session 视图回读必须为 false"
+    );
+
+    let (tree, tree_json) = plane.plane().tree().expect("Session 运行时树必须可读");
+    for ulid in &note_ulids {
+        assert!(
+            tree.find(&format!("note-{ulid}-rect")).is_some(),
+            "Session 卷帘树缺工程音符身份 `{ulid}`；树 {} 节点：{}",
+            tree.nodes.len(),
+            tree_json
+        );
+    }
+    report_line(&format!(
+        "[live-port] Session 卷帘树 {} 节点，工程音符 {}/{} 个身份可寻址",
+        tree.nodes.len(),
+        note_ulids.len(),
+        note_ulids.len()
     ));
 }
 
@@ -757,19 +815,24 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_solo_and_arm_back_into_the_p
     ));
 
     // ================================================================ ② 声相（水平拖）
-    let pan = element_bounds(&mut plane, 311, "track-1-pan");
+    let pan = element_bounds(&mut plane, 311, "track-2-pan");
     let pan_x = pan["x"].as_f64().expect("x") + 10.0;
     let pan_y = pan["y"].as_f64().expect("y") + 7.0;
+    // `T-FIX-2005111` 的产品语义：读开的 `TrackPan` 自动化在播放头处优先。
+    // Bass（下标 1）的自动化在 tick 0 是 -1.0（`demo_automation_lanes` 的 A7）⇒
+    // 混音台读数是 `L100`。这是**读**路径的独立事实，不能拿它当“静态 pan == 0”的
+    // 证据；下面的**写**路径改在无 `TrackPan` 自动化的 Aux（下标 2）上判，避免把
+    // “读自动化”与“写静态字段”两种语义混在一条手势里（`T-FIX-2009307`）。
     assert_eq!(
         injected_strings(&window.get_track_pans())[1].clone(),
-        "C",
-        "② 注入前的声相文本"
+        "L100",
+        "Bass 读开的声相自动化在 tick 0 为 -1.0，混音台必须显示有效值 L100"
     );
     let down = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
         312,
         METHOD_DISPATCH_POINTER_DOWN,
         Some(
-            json!({"elementId": "track-1-pan", "xOffset": 10.0, "yOffset": 7.0, "button": "left"}),
+            json!({"elementId": "track-2-pan", "xOffset": 10.0, "yOffset": 7.0, "button": "left"}),
         ),
     ));
     assert!(!down.is_error(), "② 声相按下必须落到真实窗口: {down:?}");
@@ -780,11 +843,11 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_solo_and_arm_back_into_the_p
         Some(json!({"x": pan_x + 9.0, "y": pan_y})),
     ));
     assert!(!moved.is_error(), "② 声相拖动必须落到真实窗口: {moved:?}");
-    let dragging_pan = injected_strings(&window.get_track_pans())[1].clone();
+    let dragging_pan = injected_strings(&window.get_track_pans())[2].clone();
     assert_eq!(dragging_pan, "R50", "② 拖动期声相文本必须立即更新");
     assert_eq!(
-        mixer_readings(&port.project(), &view, 1).1,
-        before[1].1,
+        mixer_readings(&port.project(), &view, 2).1,
+        before[2].1,
         "② 拖动期工程里的 pan 必须一位没动"
     );
     assert_eq!(port.display().undoable, 0, "② 拖动期不许提交");
@@ -794,18 +857,21 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_solo_and_arm_back_into_the_p
         Some(json!({"button": "left"})),
     ));
     assert!(!up.is_error(), "② 声相松手必须落到真实窗口: {up:?}");
-    let committed_pan = mixer_readings(&port.project(), &view, 1).1;
+    let committed_pan = mixer_readings(&port.project(), &view, 2).1;
     assert!(
         (committed_pan - 0.5).abs() < 1e-6,
         "② 松手后工程里的 pan 必须真的是 +0.5（读回来证明），实测 {committed_pan}"
     );
     assert_eq!(port.display().undoable, 1, "② 一次拖动 = 恰一步");
+    // `ui/property` 的 `value` 是控件暴露的 **accessible value**（声相百分比
+    // `-100..=100`），不是可见文本 `PAN R50`；文本由 `label` / `track-pans` 承载。
+    // 产品语义见 `track-2-pan` 的 `accessible-value-*` 与 `pan_from_set_value`。
     assert_eq!(
-        read_property(&mut plane, 315, "track-1-pan", "value"),
-        json!("PAN R50"),
-        "② `ui/property` 的 `value` 必须把声相读回来（本切片之前它读不到）"
+        read_property(&mut plane, 315, "track-2-pan", "value"),
+        json!("50"),
+        "② `ui/property` 的 `value` 必须把声相百分比读回来（+0.5 ⇒ 50）"
     );
-    for index in [0_usize, 2, 3] {
+    for index in [0_usize, 1, 3] {
         assert_eq!(
             mixer_readings(&port.project(), &view, index),
             before[index],
@@ -817,19 +883,19 @@ fn the_live_dock_mixer_strip_writes_volume_pan_mute_solo_and_arm_back_into_the_p
          `ui/property value`={:?}",
         "C",
         dragging_pan,
-        before[1].1,
-        read_property(&mut plane, 316, "track-1-pan", "value")
+        before[2].1,
+        read_property(&mut plane, 316, "track-2-pan", "value")
     ));
     assert!(
         window.invoke_key_action("z".into(), false, false, false, true),
         "② `Cmd+Z` 必须被 DAW 消费"
     );
     assert_eq!(
-        mixer_readings(&port.project(), &view, 1).1.to_bits(),
-        before[1].1.to_bits(),
+        mixer_readings(&port.project(), &view, 2).1.to_bits(),
+        before[2].1.to_bits(),
         "② `Cmd+Z` 必须把 pan **逐位**还原"
     );
-    assert_eq!(injected_strings(&window.get_track_pans())[1].clone(), "C");
+    assert_eq!(injected_strings(&window.get_track_pans())[2].clone(), "C");
 
     // ================================================================ ③ 静音（点击开关）
     let opened = port.project().tracks.iter().filter(|(_, t)| t.solo).count();

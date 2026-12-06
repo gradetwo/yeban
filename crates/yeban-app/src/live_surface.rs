@@ -2531,6 +2531,16 @@ pub fn build_live_ui_with(
     let port = LivePort::new(size, options.permission, Some(&registry), || {
         host::build_main_window_with_console_tab(&view, &scene, console_tab)
     })?;
+    // `LivePort::new` 在 `show()` 之前注入，表面随后才 resize；卷帘行高要从
+    // 初始的 140 等首帧布局才落到 198。先真的光栅化一帧让布局落定，再按同一个
+    // 投影重注入一次（`T-FIX-2009307`：否则底部音高如 C4 被首次裁剪永久剔除）。
+    let _ = capture_tier1(&port)?;
+    host::apply_view(
+        port.ui(),
+        &view,
+        f32::from(u16::try_from(size.width).unwrap_or(u16::MAX)),
+        0.0,
+    );
     let reference = capture_tier1(&port)?;
     // 活窗口的强引用：管理动作（改属性 / 注入电平 / 重抓树）都要它，而 `LivePort` 把
     // 组件放在自己内部（`ui()` 只借出 `&T`）—— `clone_strong` 是 Slint 组件句柄的
