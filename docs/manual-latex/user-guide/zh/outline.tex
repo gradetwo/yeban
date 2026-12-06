@@ -1,22 +1,29 @@
 % 夜半用户手册（Yeban User Guide）— 全册大纲（中文）
 % T-DOC-001 第一批交付。结构逐章对应 en/outline.tex。
-% 小节标题在样章落地时按活尖端功能校准。
+% 小节标题按活尖端 zh 章节文件同步（T-FIX-2007309）。
 
 \chapter{快速上手}
 \section{安装与首次启动}
-\subsection{安装包与源码构建}
+\subsection{选择安装方式}
 \subsection{首次启动与新手引导}
 \section{界面总览}
 \subsection{菜单栏与走带栏}
-\subsection{编曲区、检查器与音色库}
-\subsection{底部控制台与状态栏}
+\subsection{中部：编曲区}
+\subsection{左侧：检查器与音色库}
+\subsection{底部控制台与边缘}
 \section{第一个工程}
-\subsection{新建空白工程与演示工程}
-\subsection{建轨、放片段、试听}
-\subsection{保存与导出第一个 WAV}
+\subsection{新建，或先用演示工程逛一圈}
+\subsection{建轨、放片段、播放}
+\subsection{保存与导出}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 独立走通「安装→启动→建轨→放片段→播放→导出」全流程。
-\paragraph{动手练习} 新建空工程，放一段演示音频片段在轨道 1，播放后导出 WAV，再用「文件→打开/恢复工程」重新打开核对。
+\begin{exercise}
+新建一个空工程，先导入一段音频（或用「生成测试音」生成测试 WAV），再把它放到轨道 1；选中片段，点走带栏「按选区设循环」把该片段范围设为循环区间（栏内显示区间读数）；默认区间为 0..0，直接按 C 不会循环，再按空格播放并用 C 开关循环；用 Cmd/Ctrl+S 保存；导出整轨 WAV 与分轨各一次；最后用「文件 $\to$ 打开 / 恢复工程」重新打开，核对片段还在。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：按完整制作流程补足建轨、监听与导出的背景，帮助判断每一步该听什么。
+\end{itemize}
 
 \chapter{工程}
 \section{新建、打开与保存}
@@ -24,81 +31,159 @@
 \section{模板：新建、另存为与工厂目录}
 \section{最近工程与恢复}
 \section{工程设置：采样率、速度、拍号}
+\section{主题与外观}
 \section{撤销即版本：时光机}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 管理工程生命周期，理解 .yeban 容器与撤销链的关系。
-\paragraph{动手练习} 用模板新建工程，改动若干次后用时光机回到某一版，再另存为模板。
+\begin{exercise}
+用「从模板新建」建一个工程，改速度到 96 BPM、拍号 3/4；保存后另存为模板；故意做几次编辑，用 Cmd/Ctrl+Z 撤销再用时光机跳回最早的版本；最后关闭应用，从启动选择器的「最近工程」重新打开，核对设置还在。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.ableton.com/en/live/}——Ableton Live 官方页面：看另一种 DAW 如何组织工程、会话与版本，补足工程结构的比较视角。
+\end{itemize}
 
 \chapter{轨道与片段}
 \section{轨道类型与轨道头}
 \section{片段的创建、移动、复制与分割}
 \section{拉伸、合并与多选编辑}
 \section{片段参数与 Clip 激发矩阵}
-\section{跨轨拖动与换轨（若版本已提供）}
+\section{片段循环}
+\section{片段静音}
+\section{跨轨拖动与换轨}
+\section{插件、SFZ 与采样库}
+\section{播放头与视图跟随}
+\section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
+\section{轨道分组与折叠}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 在编曲区完成常规剪辑编排操作。
-\paragraph{动手练习} 用同一音源复制出 4 个片段，铺成 2 小节循环，并用 Ctrl+T 在播放头切分。
+\begin{exercise}
+新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 原位复制，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0--7680 tick（\texttt{:clipedit loop 0 7680} 仅 TUI 可用，桌面 GUI 无此命令）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲视图。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——SFZ 格式的 opcode 参考：写自定义采样乐器时查区域、循环与滤波参数的实际含义。
+\end{itemize}
 
 \chapter{钢琴卷帘}
 \section{打开与视图导航}
 \section{音符录入、选择与移动}
 \section{力度、量化与音阶工具}
 \section{步进编辑与和弦辅助}
+\section{鼓机快速上手}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 在卷帘里写一段可直接播放的旋律。
-\paragraph{动手练习} 用步进编辑录入一小节 C 大调音阶，量化到 1/16 并试听。
+\begin{exercise}
+在一条 MIDI 轨的片段上打开卷帘，用数字键 2 画一小节 C 大调音阶，在力度泳道把第一个音改强，用「音符量化」打开对话框、保持缺省 1/16 网格并应用，再按空格试听；最后选中其中两颗音符并拖动一颗，确认只有这一颗移动、一次撤销即可还原；再按 ← 让选区整组左移一个网格，确认两颗一起移动且一次撤销即可还原。再用选择工具（1）在空白处拖出矩形框选一批音符，按住 Shift 再框一批，确认两批都进了同一选区。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.apple.com/logic-pro/}——Logic Pro 官方页面：对照卷帘、量化与鼓编辑的组织方式，补足 MIDI 编辑的产品语境。
+\end{itemize}
 
 \chapter{录音与音频编辑}
-\section{录音流程与输入监测}
+\section{录音流程与输入电平确认}
 \section{音频片段的裁剪、淡入淡出与交叉淡化}
 \section{素材池与音频资产管理}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 录一段音频并修整首尾、放进素材池复用。
-\paragraph{动手练习} 录 4 小节，裁掉空白头尾，给末尾加淡出后导出。
+\begin{exercise}
+新建一条音频轨，把播放头放到 001.01.000；先在「设置 $\to$ 音频...」确认输入设备与输入电平，给该轨点「录音准备 (Arm)」按钮（armed 时按钮显示 R；R 是录音键，不是 Arm 的快捷键），再按走带栏录音键录两小节、再按一次停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/}——Audacity 手册：录音、裁剪、淡入淡出与音频格式的入门说明，补足音频编辑的基础操作。
+\end{itemize}
 
 \chapter{自动化与调制}
 \section{自动化曲线与写入模式}
 \section{参数绑定与 LFO}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 给一个参数画出随时间变化的自动化曲线。
-\paragraph{动手练习} 对某轨音量写一条 4 小节的淡入曲线并回放核对。
+\begin{exercise}
+在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是 Off 且处于播放中，用 Touch 模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回 Off，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（\texttt{lfo\_depth} 大于 0、\texttt{lfo\_target=Pitch}）或携带这些键的预置构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}）。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.izotope.com/en/learn}——iZotope 学习库：读自动化、动态与混音处理的案例，理解「何时动、动多少」。
+\end{itemize}
 
 \chapter{混音台概览}
 \section{通道条与插入链}
 \section{发送、总线与监听控制室}
+\section{原生预制库}
 \section{与混音手册的分工}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 看清一路信号的走向并做基础平衡。
-\paragraph{动手练习} 给两条轨各加一个插入效果，用总线汇总后调整电平。
+\begin{exercise}
+按 X 打开混音控制台，给一条轨插入参量均衡 EQ 并在设备机架里旁通/恢复一次；新建一条辅助总线轨，从原轨创建一个发送并调低增益；按 F4 打开监听控制室看主总线读数；最后把主控推子一键归 0 dB，确认各轨推子没被改动。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.waves.com/learn}——Waves 学习库：混音总线、发送与通道条的处理思路，补足控制台之外的判断框架。
+\end{itemize}
 
 \chapter{导出与分享}
-\section{WAV 导出}
+\section{音频导出（WAV / MP3 / OGG）}
+\section{导出预设与批量导出}
 \section{分轨导出（Stems）}
+\section{MIDI、Logic 与 ALS：与别的 DAW 交换}
 \section{工程打包与归档}
+\section{决策对比：整轨 WAV、Stems 与工程归档}
+\section{决策对比：只交音频、工程加音频、再加 manifest}
+\section{决策对比：MIDI、Logic 与 ALS}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 按用途选择导出方式并核对产物。
-\paragraph{动手练习} 导出整轨 WAV 与分轨，对照文件名与样本数。
+\begin{exercise}
+先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 \texttt{stems-manifest.json} 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：交付、母带与格式转换的背景阅读，补足导出前的检查顺序。
+\end{itemize}
 
 \chapter{快捷键与命令速查}
 \section{与应用内速查同源的策略表}
 \section{按工作流分组的常用键}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 不看菜单完成高频操作。
-\paragraph{动手练习} 仅用键盘完成建轨、切分、播放、保存。
+\begin{exercise}
+打开「帮助 $\to$ 快捷键速查」，对照本章挑出三个你最常用但还不熟的键；在命令行运行 \texttt{yeban-app --print-shortcuts}，确认它与面板显示的是同一批键位；最后只用键盘完成一次「打开工程 $\to$ 切分片段 $\to$ 保存」。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards}——Apple 人机界面指南的键盘章节：读键盘交互与快捷键设计的一般原则，理解为什么键位要按工作流分组。
+\end{itemize}
 
 \chapter{终端与自动化入口}
 \section{TUI}
 \section{CLI}
 \section{MCP}
 \section{帮助主题映射}
-\paragraph{本章学完能做什么} 知道同一任务在三种入口下各怎么做。
-\paragraph{动手练习} 用 CLI 打开一个工程并导出 WAV，再用 MCP 查询工程状态。
+\paragraph{本章学完能做什么} 知道同一任务在四种入口下各怎么做。
+\begin{exercise}
+用 \texttt{yeban-app --help} 找出导出分轨的确切开关，对同一工程分别用 GUI 与 CLI 导出一次分轨并对照回执；运行 \texttt{yeban-app --print-shortcuts} 与 GUI 速查面板对照；最后确认不带 \texttt{--enable-mcp-http} 时 MCP HTTP 端口没有在监听。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://clig.dev/}——Command Line Interface Guidelines：命令行接口的通用设计原则，补足 CLI 开关、退出码与帮助文本的阅读方法。
+\end{itemize}
 
 \chapter{故障排查}
 \section{无声}
 \section{设备与驱动}
 \section{工程打不开}
 \section{性能与内存门槛}
+\section{设备断开与自动重连}
 \section{帮助主题映射}
-\paragraph{本章学完能做什么} 按症状分步骤定位常见问题。
-\paragraph{动手练习} 复现一次「无声」，按本章清单逐项排除。
+\paragraph{本章学完能做什么} 按症状逐项排除无声、设备与工程打不开的问题，知道 8 GB 的内存门槛与资源不足时的最小验证集，并理解 CI 判决才是最终结论。
+\begin{exercise}
+复现一次「无声」：把某轨静音后再取消静音、旁通再恢复一个效果器，每步都试听并说出是哪一步恢复了声音；然后导出一次诊断报告包，确认它是诊断文件而不是作品音频；最后在低内存环境下跑一遍最小验证集，把无法运行的项如实记为 not\_run。
+\end{exercise}
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity 常见问题：无声、设备与格式问题的排查问答，补足音频故障的通用检查顺序。
+\end{itemize}
+
+\section*{术语表}
+\addcontentsline{toc}{section}{术语表}
