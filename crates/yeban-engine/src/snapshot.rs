@@ -101,9 +101,6 @@ use crate::synth::{
     SlideSpan, ToneParams, velocity_gain,
 };
 
-/// 退役队列默认容量（条）。一帧 60Hz 内被替换的快照远不会超过这个数。
-pub const DEFAULT_RETIRE_CAPACITY: usize = 32;
-
 /// `EngineSnapshot` **释放事件**的可观测探针（[MUST-GATE-012] 的运行期判据）。
 ///
 /// 规范要求（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` 的 `[MUST-GATE-012]`）：
