@@ -173,15 +173,15 @@ no canvas'' versus ``entrada de texto + composição do IME''.
 
 Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
 
-\screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos mostrando forma canônica, teclas, ações e colunas de status de implementação}
+\screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {Ajuda $\to$ Atalhos};
   \node[box, right=of a] (b) {--print-shortcuts};
-  \node[box, below=of a] (c) {This chapter: by workflow};
+  \node[box, below=of a] (c) {Este capítulo: por fluxo de trabalho};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
 \end{tikzpicture}
 \caption{A fonte oficial é a única tabela de política por trás da referência no aplicativo e do \texttt{--print-shortcuts}; este capítulo é apenas um guia}

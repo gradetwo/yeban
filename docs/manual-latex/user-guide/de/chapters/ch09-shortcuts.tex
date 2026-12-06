@@ -170,15 +170,15 @@ gegen „Texteingabe + IME-Komposition“ erklären.
 
 Bei Texteingabe ohne IME-Komposition löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus; das ist die zweite Ausnahme.
 
-\screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Kurzbefehle mit den Spalten kanonische Form, Tasten, Aktionen und Implementierungsstatus}
+\screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Kurzbefehle mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {Hilfe $\to$ Kurzbefehle};
   \node[box, right=of a] (b) {--print-shortcuts};
-  \node[box, below=of a] (c) {This chapter: by workflow};
+  \node[box, below=of a] (c) {Dieses Kapitel: nach Arbeitsablauf};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
 \end{tikzpicture}
 \caption{Die maßgebliche Quelle ist die eine Richtlinientabelle hinter der In-App-Referenz und \texttt{--print-shortcuts}; dieses Kapitel ist nur ein Leitfaden}

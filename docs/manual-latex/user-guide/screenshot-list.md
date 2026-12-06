@@ -27,7 +27,7 @@
 | ch07-mixer-overview | `ch07-control-room` | 监听控制室面板，显示主总线电平与响度读数 |
 | ch08-export-sharing | `ch08-export-wav-dialog` | 导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关 |
 | ch08-export-sharing | `ch08-stems-toast` | 分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录 |
-| ch09-shortcuts | `ch09-shortcuts-panel` | 「帮助 → 快捷键速查」面板，显示规范写法、键位、说明与落地状态列 |
+| ch09-shortcuts | `ch09-shortcuts-panel` | 「帮助 → 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空） |
 | ch10-entry-points | `ch10-mcp-modes` | MCP 两形态示意：GUI 进程内挂载走环回 HTTP，独立二进制走 stdio |
 | ch11-troubleshooting | `ch11-silence-checklist` | 无声排查清单在帮助面板中的呈现 |
 

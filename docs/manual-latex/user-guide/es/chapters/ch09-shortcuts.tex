@@ -174,15 +174,15 @@ composición IME».
 
 En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Guardar como»; es la segunda excepción.
 
-\screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos mostrando la forma canónica, las teclas, las acciones y las columnas de estado de implementación}
+\screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos con tres columnas: teclas (con forma canónica), acciones y estado de implementación (vacía en esta versión)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {Ayuda $\to$ Atajos};
   \node[box, right=of a] (b) {--print-shortcuts};
-  \node[box, below=of a] (c) {This chapter: by workflow};
+  \node[box, below=of a] (c) {Este capítulo: por flujo de trabajo};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
 \end{tikzpicture}
 \caption{La fuente autoritativa es la única tabla de política detrás de la referencia en la aplicación y de \texttt{--print-shortcuts}; este capítulo es solo una guía}

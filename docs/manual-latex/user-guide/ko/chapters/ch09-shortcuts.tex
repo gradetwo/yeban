@@ -154,15 +154,15 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
 
 텍스트 입력 중이지만 IME 조합 상태가 아니면 Cmd/Ctrl+Shift+S는 계속 "다른 이름으로 저장"을 엽니다. 이것이 두 번째 예외입니다.
 
-\screenshot{ch09-shortcuts-panel}{표준 표기, 키, 동작 및 구현 상태 열을 보여 주는 도움말 $\to$ 단축키 패널}
+\screenshot{ch09-shortcuts-panel}{키(표준 표기 포함), 동작, 구현 상태의 세 열을 보여 주는 도움말 $\to$ 단축키 패널(이 버전에서는 상태 열이 비어 있음)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {도움말 $\to$ 단축키};
   \node[box, right=of a] (b) {--print-shortcuts};
-  \node[box, below=of a] (c) {This chapter: by workflow};
+  \node[box, below=of a] (c) {이 장: 작업 흐름별 안내};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
 \end{tikzpicture}
 \caption{권위 있는 단일 원본은 앱 내 레퍼런스와 \texttt{--print-shortcuts} 뒤에 있는 정책 표 하나뿐이며, 이 장은 안내서일 뿐이다}

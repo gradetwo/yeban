@@ -173,15 +173,15 @@
 
 При вводе текста без композиции IME Cmd/Ctrl+Shift+S по-прежнему вызывает «Сохранить как»; это второе исключение.
 
-\screenshot{ch09-shortcuts-panel}{Панель «Справка $\to$ Горячие клавиши» с канонической записью, клавишами, действиями и столбцом состояния реализации}
+\screenshot{ch09-shortcuts-panel}{Панель «Справка $\to$ Горячие клавиши» с тремя столбцами: клавиши (с канонической записью), действия и состояние реализации (в этой версии столбец состояния пуст)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {Справка $\to$ Горячие клавиши};
   \node[box, right=of a] (b) {--print-shortcuts};
-  \node[box, below=of a] (c) {This chapter: by workflow};
+  \node[box, below=of a] (c) {Эта глава: по рабочему процессу};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
 \end{tikzpicture}
 \caption{Авторитетный источник — единственная таблица политики, стоящая за встроенной справкой и \texttt{--print-shortcuts}; эта глава — лишь путеводитель}
