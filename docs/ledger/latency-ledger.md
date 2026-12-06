@@ -12,6 +12,9 @@
 
 - 任务：T-FIX-2006634
 - 基线：`1ea67b3d8b99ff322711b699980f6a43ef084ffa`
+- 静态证据测量基线：`435fa77a94a39624514fa30c37782b97061e0060`
+- 锚点口径：锚点以符号名为主，附测量基线 sha；行号为该基线下的参考读数。
+- 静态证据复核说明：静态结构证据（H-01/H-04 计数与 callers 行号锚点）于 435fa77a9 复核；base_sha 仍为探针测量来源 1ea67b3d，不改。H-01 口径：含字面调用 .clone()/.to_vec()/.collect()/.lock() 的行数（grep -F -c 定串匹配；裸 grep -c 会把 clock() 之类误算进来）。
 - MCP 探针：/home/wangda/work/yeban-t2006634/target/debug/yeban-mcp，debug (dev, unoptimized + debuginfo)
 - 探针提交：`1ea67b3d8b99ff322711b699980f6a43ef084ffa`
 - 探针环境：wangda big server (aarch64, 96 cores, 219 GiB)
@@ -34,15 +37,15 @@
 
 | 操作 | 结论 | 行号证据 |
 | --- | --- | --- |
-| 打开工程 | 分路径 | `host.rs:19203 open_runtime 定义，函数体内无 thread::spawn，同步于调用线程`<br>`host.rs:4056/21430/21824 open_runtime 调用方（wire_autosave_and_recovery / wire_new_project / wire_project_templates）`<br>`main.rs:1394 run_gui 调用 open_runtime`<br>`live_surface.rs:1223/1600 PortOpenProject 调 open::open_project_file`<br>`host.rs:20595 begin_startup_open；host.rs:20627/21073 thread::spawn 运行 open_project_document_file_stepwise，带 OpenLoadPhase 进度回调` |
-| 保存工程 | 同步 | `host.rs:18474 on_save_project 回调内联执行保存链，无 spawn`<br>`save_action.rs:341 dispatch_save 定义，无 thread::spawn`<br>`live_surface.rs:1004 save_now 定义；live_surface.rs:1106 内联调 save_project_file/save_archive_file` |
-| WAV 导出 | 异步 | `host.rs:35780 thread::spawn（wire_module_actions_with_shared 内导出动作）`<br>`host.rs:58386 export_worker spawn`<br>`host.rs:27743 PENDING_EXPORT_WORKER；host.rs:27755 WAV_EXPORT_CANCEL`<br>`host.rs:35765/35824/36149 取消槽位设置；2s 进度 ticker（spawn_wav_progress_ticker）` |
-| SFZ 装载 | 异步 | `host.rs:28051 SFZ_LOAD_SLOT 静态槽位`<br>`host.rs:28072 wait_for_pending_load_sfz；host.rs:28085 drain_pending_load_sfz`<br>`host.rs:36865 ui.on_load_sfz`<br>`gui_sfz_load_async.rs 测试文档：invoke 立即返回 outcome=pending，重入拒绝 code=busy` |
-| 渲染 | 同步于调用线程；UI 渲染经导出工作线程异步执行 | `export_wav.rs:1742 render_project_f32_with_assets_under_cancellable（导出工作线程内）`<br>`sound_library.rs:2153 render_project_f32（预制可听探针，调用线程内同步）`<br>`host.rs/live_surface.rs 无 on_render/render_master 独立 UI 入口` |
-| 冻结烘焙 | 同步 | `engine_host.rs:2078 bake_frozen_track 在 arm_frozen_tracks_into_snapshot 内`<br>`engine_host.rs:2189 reload 内联调 arm_frozen_tracks_into_snapshot`<br>`engine_host.rs:2562 publish_project 内联调 arm_frozen_tracks_into_snapshot`<br>`publish 由 60Hz 心跳在 UI 线程驱动（EngineHost::heartbeat）` |
-| 插件目录下载 | 异步 | `host.rs:33336 thread::spawn 包裹 download_installer`<br>`host.rs:33338 vst3_catalog::download_installer，进度回调（received/total）` |
-| demo 下载 | 异步 | `host.rs:23339 thread::spawn 包裹 download_to`<br>`host.rs:23340 demo_download::download_to，CancelFlag + 进度事件回调` |
-| 插件扫描 | 异步 | `host.rs:61550 thread::spawn 包裹 plugin_panel::scan`<br>`host.rs:61551 plugin_panel::scan`<br>`host.rs:28908 cancel_installed_scan：置取消令牌，工作线程在下一件库边界收尾` |
+| 打开工程 | 分路径 | `host.rs open_runtime（435fa77a9；行号 19278）定义，函数体内无 thread::spawn，同步于调用线程`<br>`host.rs open_runtime（435fa77a9；行号 4056/21505/21899）调用方（wire_autosave_and_recovery / wire_new_project / wire_project_templates）`<br>`main.rs run_gui（435fa77a9；行号 1394）调用 open_runtime`<br>`live_surface.rs PortOpenProject（435fa77a9；行号 1223/1600）调 open::open_project_file`<br>`host.rs begin_startup_open（435fa77a9；行号 20670）；host.rs thread::spawn（435fa77a9；行号 20702）运行 open_project_document_file_stepwise（行号 20710），带 OpenLoadPhase 进度回调` |
+| 保存工程 | 同步 | `host.rs on_save_project（435fa77a9；行号 18549）回调内联执行保存链，无 spawn`<br>`save_action.rs dispatch_save（435fa77a9；行号 341）定义，无 thread::spawn`<br>`live_surface.rs save_now（435fa77a9；行号 1004）定义；live_surface.rs save_project_file（435fa77a9；行号 1106）内联调 save_project_file/save_archive_file` |
+| WAV 导出 | 异步 | `host.rs thread::spawn（435fa77a9；行号 35859）（wire_module_actions_with_shared 内导出动作）`<br>`host.rs export_worker（435fa77a9；行号 58497）spawn`<br>`host.rs PENDING_EXPORT_WORKER（435fa77a9；行号 27820）；host.rs WAV_EXPORT_CANCEL（435fa77a9；行号 27832）`<br>`host.rs WAV_EXPORT_CANCEL（435fa77a9；行号 35844/35903/36228）取消槽位设置；2s 进度 ticker（spawn_wav_progress_ticker）` |
+| SFZ 装载 | 异步 | `host.rs SFZ_LOAD_SLOT（435fa77a9；行号 28128）静态槽位`<br>`host.rs wait_for_pending_load_sfz（435fa77a9；行号 28149）；host.rs drain_pending_load_sfz（435fa77a9；行号 28162）`<br>`host.rs ui.on_load_sfz（435fa77a9；行号 36944）`<br>`gui_sfz_load_async.rs 测试文档：invoke 立即返回 outcome=pending，重入拒绝 code=busy` |
+| 渲染 | 同步于调用线程；UI 渲染经导出工作线程异步执行 | `export_wav.rs render_project_f32_with_assets_under_cancellable（435fa77a9；行号 1742）（导出工作线程内）`<br>`sound_library.rs render_project_f32（435fa77a9；行号 2153）（预制可听探针，调用线程内同步）`<br>`host.rs/live_surface.rs 无 on_render/render_master 独立 UI 入口` |
+| 冻结烘焙 | 同步 | `engine_host.rs bake_frozen_track（435fa77a9；行号 2078）在 arm_frozen_tracks_into_snapshot 内`<br>`engine_host.rs reload（435fa77a9；行号 2189）内联调 arm_frozen_tracks_into_snapshot`<br>`engine_host.rs publish_project（435fa77a9；行号 2562）内联调 arm_frozen_tracks_into_snapshot`<br>`publish 由 60Hz 心跳在 UI 线程驱动（EngineHost::heartbeat）` |
+| 插件目录下载 | 异步 | `host.rs thread::spawn（435fa77a9；行号 33413）包裹 download_installer`<br>`host.rs vst3_catalog::download_installer（435fa77a9；行号 33415），进度回调（received/total）` |
+| demo 下载 | 异步 | `host.rs thread::spawn（435fa77a9；行号 23414）包裹 download_to`<br>`host.rs demo_download::download_to（435fa77a9；行号 23415），CancelFlag + 进度事件回调` |
+| 插件扫描 | 异步 | `host.rs thread::spawn（435fa77a9；行号 61661）包裹 plugin_panel::scan`<br>`host.rs plugin_panel::scan（435fa77a9；行号 61662）`<br>`host.rs cancel_installed_scan（435fa77a9；行号 28985）：置取消令牌，工作线程在下一件库边界收尾` |
 
 逐项说明：
 
@@ -60,10 +63,10 @@
 
 | 编号 | 热点 | 种类 | 证据 | 根因分类 |
 | --- | --- | --- | --- | --- |
-| H-01 | 主线程克隆/拷贝热点 | 静态计数（非耗时实测） | host.rs clone=874 / to_vec=8 / collect=151 / lock=112；engine_host.rs clone=38；live_surface.rs clone=42 | 主线程同步重活 / 重复计算 |
-| H-02 | 投影全量重算 | 静态计数（非耗时实测） | ViewState::from_project 155 处真实调用点；EngineSnapshot::from_project 23 调用方；refresh_undo_window 148 调用方，reproject 时调 apply_view（host.rs:49318） | 投影全量重算（无增量/脏区口径证据） |
+| H-01 | 主线程克隆/拷贝热点 | 静态计数（非耗时实测） | host.rs clone=874 / to_vec=8 / collect=151 / lock=112；engine_host.rs clone=38；live_surface.rs clone=42（口径：含字面调用 `.clone()`/`.to_vec()`/`.collect()`/`.lock()` 的行数，`grep -F -c` 定串匹配，基线 435fa77a9；1ea67b3d 下同值） | 主线程同步重活 / 重复计算 |
+| H-02 | 投影全量重算 | 静态计数（非耗时实测） | ViewState::from_project 155 处真实调用点；EngineSnapshot::from_project 23 调用方；refresh_undo_window 148 调用方，reproject 时调 apply_view（host.rs refresh_undo_window 内 apply_view 调用，435fa77a9；行号 49462） | 投影全量重算（无增量/脏区口径证据） |
 | H-03 | list_presets 逐调用重复解析 | 实测 | MCP 探针：yeban_list_presets 首调用 17876.460ms，热调用 4 次 17755.830/17785.148/17735.700/17741.452ms，逐调用恒约 17.7s（非首调预热）；strace 单次调用：readlinkat 515,236 次（81.35%，2.25s）+ statx 84,168 次（13.72%，0.38s），系统调用合计 2.76s；剩余约 15s 为进程内 CPU 工作，无 perf，未做归因（待定位） | 重复计算 + IO 等待（逐调用、逐预制、逐样本重复解析，无缓存） |
-| H-04 | 锁站点（结构性） | 静态结构（锁等待未实测） | host.rs 9 处 Mutex/RwLock 静态：PENDING_EXPORT_WORKER 27743、WAV_EXPORT_CANCEL 27755、STEMS_EXPORT_CANCEL 27806、STEMS_OVERWRITE_TARGETS 27815、STEMS_EXPORT_WORKER 27818、STEMS_CONFLICT_DIR 27825、SFZ_LOAD_SLOT 28051、PRESET_LIST_HOOK 31841 | 锁竞争（面小；竞争等待无实测数据） |
+| H-04 | 锁站点（结构性） | 静态结构（锁等待未实测） | host.rs 8 处 Mutex/RwLock 静态（测量基线 435fa77a9）：PENDING_EXPORT_WORKER（行号 27820）、WAV_EXPORT_CANCEL（行号 27832）、STEMS_EXPORT_CANCEL（行号 27883）、STEMS_OVERWRITE_TARGETS（行号 27892）、STEMS_EXPORT_WORKER（行号 27895）、STEMS_CONFLICT_DIR（行号 27902）、SFZ_LOAD_SLOT（行号 28128）、PRESET_LIST_HOOK（行号 31918）；1ea67b3d 下行号为 27743/27755/27806/27815/27818/27825/28051/31841 | 锁竞争（面小；竞争等待无实测数据） |
 | H-05 | 心跳重活（结构性） | 静态结构（未实测） | EngineHost::heartbeat 60Hz 在 UI/主线程做 publish + prune + drain | 心跳重活堆积（结构性风险，未实测） |
 | H-06 | 打开/保存/SFZ 期分配拷贝 | 静态计数（非耗时实测） | open.rs clone=21/to_vec=14；save.rs clone=22/to_vec=18；sfz_load.rs clone=31/collect=21 | 内存分配风暴（静态计数；分配量未实测） |
 

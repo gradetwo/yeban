@@ -112,6 +112,15 @@ def main():
     add("")
     add("- 任务：T-FIX-2006634")
     add("- 基线：`%s`" % data["base_sha"])
+    review = data.get("evidence_review") or {}
+    if review.get("base_sha"):
+        add("- 静态证据测量基线：`%s`" % review["base_sha"])
+        add(
+            "- 锚点口径：锚点以符号名为主，附测量基线 sha；"
+            "行号为该基线下的参考读数。"
+        )
+        if review.get("note"):
+            add("- 静态证据复核说明：%s" % review["note"])
     add("- MCP 探针：%s，%s" % (probe["binary"], probe["profile"]))
     add("- 探针提交：`%s`" % probe["commit"])
     add("- 探针环境：%s" % probe["host"])

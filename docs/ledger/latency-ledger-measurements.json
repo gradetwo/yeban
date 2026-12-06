@@ -428,11 +428,11 @@
       "verdict": "分路径",
       "conclusion": "常规打开同步于主线程；启动期打开异步（后台线程 + 进度）",
       "evidence": [
-        "host.rs:19278 open_runtime 定义，函数体内无 thread::spawn，同步于调用线程",
-        "host.rs:4056/21505/21899 open_runtime 调用方（wire_autosave_and_recovery / wire_new_project / wire_project_templates）",
-        "main.rs:1394 run_gui 调用 open_runtime",
-        "live_surface.rs:1223/1600 PortOpenProject 调 open::open_project_file",
-        "host.rs:20670 begin_startup_open；host.rs:20702 thread::spawn 运行 open_project_document_file_stepwise（:20710），带 OpenLoadPhase 进度回调"
+        "host.rs open_runtime（435fa77a9；行号 19278）定义，函数体内无 thread::spawn，同步于调用线程",
+        "host.rs open_runtime（435fa77a9；行号 4056/21505/21899）调用方（wire_autosave_and_recovery / wire_new_project / wire_project_templates）",
+        "main.rs run_gui（435fa77a9；行号 1394）调用 open_runtime",
+        "live_surface.rs PortOpenProject（435fa77a9；行号 1223/1600）调 open::open_project_file",
+        "host.rs begin_startup_open（435fa77a9；行号 20670）；host.rs thread::spawn（435fa77a9；行号 20702）运行 open_project_document_file_stepwise（行号 20710），带 OpenLoadPhase 进度回调"
       ]
     },
     {
@@ -440,9 +440,9 @@
       "verdict": "同步",
       "conclusion": "主线程内联执行，无后台线程",
       "evidence": [
-        "host.rs:18549 on_save_project 回调内联执行保存链，无 spawn",
-        "save_action.rs:341 dispatch_save 定义，无 thread::spawn",
-        "live_surface.rs:1004 save_now 定义；live_surface.rs:1106 内联调 save_project_file/save_archive_file"
+        "host.rs on_save_project（435fa77a9；行号 18549）回调内联执行保存链，无 spawn",
+        "save_action.rs dispatch_save（435fa77a9；行号 341）定义，无 thread::spawn",
+        "live_surface.rs save_now（435fa77a9；行号 1004）定义；live_surface.rs save_project_file（435fa77a9；行号 1106）内联调 save_project_file/save_archive_file"
       ]
     },
     {
@@ -450,10 +450,10 @@
       "verdict": "异步",
       "conclusion": "导出工作线程执行，主线程不阻塞",
       "evidence": [
-        "host.rs:35859 thread::spawn（wire_module_actions_with_shared 内导出动作）",
-        "host.rs:58497 export_worker spawn",
-        "host.rs:27820 PENDING_EXPORT_WORKER；host.rs:27832 WAV_EXPORT_CANCEL",
-        "host.rs:35844/35903/36228 取消槽位设置；2s 进度 ticker（spawn_wav_progress_ticker）"
+        "host.rs thread::spawn（435fa77a9；行号 35859）（wire_module_actions_with_shared 内导出动作）",
+        "host.rs export_worker（435fa77a9；行号 58497）spawn",
+        "host.rs PENDING_EXPORT_WORKER（435fa77a9；行号 27820）；host.rs WAV_EXPORT_CANCEL（435fa77a9；行号 27832）",
+        "host.rs WAV_EXPORT_CANCEL（435fa77a9；行号 35844/35903/36228）取消槽位设置；2s 进度 ticker（spawn_wav_progress_ticker）"
       ]
     },
     {
@@ -461,9 +461,9 @@
       "verdict": "异步",
       "conclusion": "invoke 立即返回 pending，重入拒绝 busy",
       "evidence": [
-        "host.rs:28128 SFZ_LOAD_SLOT 静态槽位",
-        "host.rs:28149 wait_for_pending_load_sfz；host.rs:28162 drain_pending_load_sfz",
-        "host.rs:36944 ui.on_load_sfz",
+        "host.rs SFZ_LOAD_SLOT（435fa77a9；行号 28128）静态槽位",
+        "host.rs wait_for_pending_load_sfz（435fa77a9；行号 28149）；host.rs drain_pending_load_sfz（435fa77a9；行号 28162）",
+        "host.rs ui.on_load_sfz（435fa77a9；行号 36944）",
         "gui_sfz_load_async.rs 测试文档：invoke 立即返回 outcome=pending，重入拒绝 code=busy"
       ]
     },
@@ -472,8 +472,8 @@
       "verdict": "同步于调用线程；UI 渲染经导出工作线程异步执行",
       "conclusion": "渲染本身不自带线程；UI 侧唯一生产路径在导出工作线程内",
       "evidence": [
-        "export_wav.rs:1742 render_project_f32_with_assets_under_cancellable（导出工作线程内）",
-        "sound_library.rs:2153 render_project_f32（预制可听探针，调用线程内同步）",
+        "export_wav.rs render_project_f32_with_assets_under_cancellable（435fa77a9；行号 1742）（导出工作线程内）",
+        "sound_library.rs render_project_f32（435fa77a9；行号 2153）（预制可听探针，调用线程内同步）",
         "host.rs/live_surface.rs 无 on_render/render_master 独立 UI 入口"
       ]
     },
@@ -482,9 +482,9 @@
       "verdict": "同步",
       "conclusion": "主线程内联执行（publish/reload 路径），存在 UI 阻塞风险",
       "evidence": [
-        "engine_host.rs:2078 bake_frozen_track 在 arm_frozen_tracks_into_snapshot 内",
-        "engine_host.rs:2189 reload 内联调 arm_frozen_tracks_into_snapshot",
-        "engine_host.rs:2562 publish_project 内联调 arm_frozen_tracks_into_snapshot",
+        "engine_host.rs bake_frozen_track（435fa77a9；行号 2078）在 arm_frozen_tracks_into_snapshot 内",
+        "engine_host.rs reload（435fa77a9；行号 2189）内联调 arm_frozen_tracks_into_snapshot",
+        "engine_host.rs publish_project（435fa77a9；行号 2562）内联调 arm_frozen_tracks_into_snapshot",
         "publish 由 60Hz 心跳在 UI 线程驱动（EngineHost::heartbeat）"
       ]
     },
@@ -493,8 +493,8 @@
       "verdict": "异步",
       "conclusion": "工作线程执行，带进度回调",
       "evidence": [
-        "host.rs:33413 thread::spawn 包裹 download_installer",
-        "host.rs:33415 vst3_catalog::download_installer，进度回调（received/total）"
+        "host.rs thread::spawn（435fa77a9；行号 33413）包裹 download_installer",
+        "host.rs vst3_catalog::download_installer（435fa77a9；行号 33415），进度回调（received/total）"
       ]
     },
     {
@@ -502,8 +502,8 @@
       "verdict": "异步",
       "conclusion": "工作线程执行，带 CancelFlag 与进度事件",
       "evidence": [
-        "host.rs:23414 thread::spawn 包裹 download_to",
-        "host.rs:23415 demo_download::download_to，CancelFlag + 进度事件回调"
+        "host.rs thread::spawn（435fa77a9；行号 23414）包裹 download_to",
+        "host.rs demo_download::download_to（435fa77a9；行号 23415），CancelFlag + 进度事件回调"
       ]
     },
     {
@@ -511,9 +511,9 @@
       "verdict": "异步",
       "conclusion": "工作线程执行，取消在下一件库边界收尾",
       "evidence": [
-        "host.rs:61661 thread::spawn 包裹 plugin_panel::scan",
-        "host.rs:61662 plugin_panel::scan",
-        "host.rs:28985 cancel_installed_scan：置取消令牌，工作线程在下一件库边界收尾"
+        "host.rs thread::spawn（435fa77a9；行号 61661）包裹 plugin_panel::scan",
+        "host.rs plugin_panel::scan（435fa77a9；行号 61662）",
+        "host.rs cancel_installed_scan（435fa77a9；行号 28985）：置取消令牌，工作线程在下一件库边界收尾"
       ]
     }
   ],
@@ -529,7 +529,7 @@
       "id": "H-02",
       "title": "投影全量重算",
       "kind": "静态计数（非耗时实测）",
-      "evidence": "ViewState::from_project 155 处真实调用点；EngineSnapshot::from_project 23 调用方；refresh_undo_window 148 调用方，reproject 时调 apply_view（host.rs:49318）",
+      "evidence": "ViewState::from_project 155 处真实调用点；EngineSnapshot::from_project 23 调用方；refresh_undo_window 148 调用方，reproject 时调 apply_view（host.rs refresh_undo_window 内 apply_view 调用，435fa77a9；行号 49462）",
       "root_cause": "投影全量重算（无增量/脏区口径证据）"
     },
     {
@@ -543,7 +543,7 @@
       "id": "H-04",
       "title": "锁站点（结构性）",
       "kind": "静态结构（锁等待未实测）",
-      "evidence": "host.rs 8 处 Mutex/RwLock 静态：PENDING_EXPORT_WORKER 27820、WAV_EXPORT_CANCEL 27832、STEMS_EXPORT_CANCEL 27883、STEMS_OVERWRITE_TARGETS 27892、STEMS_EXPORT_WORKER 27895、STEMS_CONFLICT_DIR 27902、SFZ_LOAD_SLOT 28128、PRESET_LIST_HOOK 31918（行号按 435fa77a9；1ea67b3d 下为 27743/27755/27806/27815/27818/27825/28051/31841）",
+      "evidence": "host.rs 8 处 Mutex/RwLock 静态（测量基线 435fa77a9）：PENDING_EXPORT_WORKER（行号 27820）、WAV_EXPORT_CANCEL（行号 27832）、STEMS_EXPORT_CANCEL（行号 27883）、STEMS_OVERWRITE_TARGETS（行号 27892）、STEMS_EXPORT_WORKER（行号 27895）、STEMS_CONFLICT_DIR（行号 27902）、SFZ_LOAD_SLOT（行号 28128）、PRESET_LIST_HOOK（行号 31918）；1ea67b3d 下行号为 27743/27755/27806/27815/27818/27825/28051/31841",
       "root_cause": "锁竞争（面小；竞争等待无实测数据）"
     },
     {
@@ -684,10 +684,10 @@
     },
     {
       "op": "导出",
-      "async_status": "异步（导出工作线程，host.rs:35859/58497）",
+      "async_status": "异步（导出工作线程，host.rs thread::spawn，435fa77a9；行号 35859/58497）",
       "first_feedback": "进度 ticker 每 2s（spawn_wav_progress_ticker，设计值）",
       "progress_interval": "2s（设计值；上界未实测）",
-      "cancel": "有取消口径（WAV_EXPORT_CANCEL host.rs:27832）；取消生效时间缺数据",
+      "cancel": "有取消口径（host.rs WAV_EXPORT_CANCEL，435fa77a9；行号 27832）；取消生效时间缺数据",
       "clean_state": "缺数据（取消后状态未验证）",
       "budget": "缺数据（UI 操作预算未定义）",
       "baseline": "缺数据（UI 侧未测量）",
@@ -720,10 +720,10 @@
     },
     {
       "op": "扫描插件",
-      "async_status": "异步（工作线程 host.rs:61661）",
+      "async_status": "异步（工作线程，host.rs thread::spawn，435fa77a9；行号 61661）",
       "first_feedback": "逐库进度回调（set_installed_progress）",
       "progress_interval": "缺数据（逐库边界，非固定时间间隔）",
-      "cancel": "有（cancel_installed_scan host.rs:28985；工作线程在下一件库边界收尾）；取消生效时间缺数据",
+      "cancel": "有（host.rs cancel_installed_scan，435fa77a9；行号 28985；工作线程在下一件库边界收尾）；取消生效时间缺数据",
       "clean_state": "缺数据",
       "budget": "缺数据（UI 操作预算未定义）",
       "baseline": "缺数据（MCP 侧仅错误样本，无有效样本）",
@@ -732,7 +732,7 @@
     },
     {
       "op": "下载 demo",
-      "async_status": "异步（工作线程 host.rs:23414；CancelFlag + 进度事件）",
+      "async_status": "异步（工作线程，host.rs thread::spawn，435fa77a9；行号 23414；CancelFlag + 进度事件）",
       "first_feedback": "进度事件回调 |received, total|；首次延迟缺数据",
       "progress_interval": "缺数据",
       "cancel": "有（CancelFlag）；取消生效时间缺数据",
