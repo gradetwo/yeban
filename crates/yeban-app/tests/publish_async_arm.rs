@@ -16,6 +16,8 @@
 //! | [`publish_defers_on_uncached_sfz_and_publishes_when_ready`] | 首跳 `Deferred` ＋ 返回时 `misses == 0`（解码还没发生）＋ `should_publish` 仍真 ＋ 当前快照一位不动；重试就绪后 `Published` ＋ 快照带摊平表 ＋ `misses == 1`；再发布 ⇒ 立即 `Published`（缓存命中） |
 //! | [`publish_defers_on_uncached_audio_and_publishes_when_ready`] | 首跳 `Deferred` ＋ 返回时 `decodes == 0`；就绪后 `Published` ＋ 注入报告 `injected == 1`、`decodes == 1` |
 //! | [`publish_surfaces_sfz_failure_after_background_decode`] | 首跳 `Deferred`；重试 ⇒ `Err(Sfz)`（错误原文带 include cycle）＋ 当前快照一位不动；再重试仍 `Err`（失败记录复用，⛔ 不挂死、不重复解码） |
+//! | [`publish_switching_preset_five_times_decodes_only_the_last`] | （L-03）背靠背连切 5 次预设 ⇒ `misses == 1` ＋ 快照持最后一次预设的摊平表（14 个区域） |
+//! | [`publish_first_feedback_under_50ms_on_large_sfz`] | （L-03）多采样大 SFZ 首跳 `Deferred` 且本次调用耗时 <50ms（任务验收明文要求，例外地用墙钟 bound：派发约 1ms，50ms bound 有数十倍裕量） |
 //!
 //! ⚠ 若把解码改回同步内联，三条判据的"首跳 `Deferred`"与"返回时计数为 0"
 //! 两组断言同时红 —— 这正是本单的判别点。
@@ -436,5 +438,133 @@ fn publish_surfaces_sfz_failure_after_background_decode() {
         matches!(again, Err(EngineHostError::Sfz(_))),
         "⭐ 失败记录必须复用（实际 {again:?}）"
     );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+// ---------------------------------------------------------------------------
+// 判据四（L-03）：快速连切 5 次预设 ⇒ 仅最后一次完成解码注入
+// ---------------------------------------------------------------------------
+
+/// 写一份大样本（10 s、16-bit 单声道）：单份解码就远超 1ms，
+///
+/// 让“旧预设在新预设派发前解完”的竞态在时间上不可能发生（5 次背靠背发布
+/// 总耗时约数毫秒，而一份预设解码需数十毫秒）。
+fn write_big_sample(path: &Path) {
+    let samples: Vec<i16> = vec![8_192; 480_000];
+    write_plain_wav(
+        path,
+        &PcmFormat::integer(1, 48_000, 16),
+        &PcmBuffer::Int16(samples),
+    )
+    .expect("写大样本夹具");
+}
+
+/// 写一份预设 SFZ：前 10 个区域各引一份不同的大样本（音高 60..69），
+/// 再加 `extra` 个区域复用首份样本（音高 70 起）—— 区域数即预设身份。
+fn write_preset_sfz(dir: &Path, name: &str, extra: usize) -> PathBuf {
+    let mut text = String::new();
+    for index in 0..10 {
+        text.push_str(&format!(
+            "<region> sample=s{index:02}.wav key={} pitch_keycenter={}\n",
+            60 + index,
+            60 + index
+        ));
+    }
+    for index in 0..extra {
+        text.push_str(&format!(
+            "<region> sample=s00.wav key={} pitch_keycenter={}\n",
+            70 + index,
+            70 + index
+        ));
+    }
+    let path = dir.join(name);
+    std::fs::write(&path, text).expect("写预设 SFZ 夹具");
+    path
+}
+
+#[test]
+fn publish_switching_preset_five_times_decodes_only_the_last() {
+    let dir = scratch("sfz-switch");
+    for index in 0..10 {
+        write_big_sample(&dir.join(format!("s{index:02}.wav")));
+    }
+    let mut project = yeban_model::samples::filled_project();
+    let lead = midi_track_of(&project);
+    let mut host = EngineHost::new();
+    host.reload(&project, 0).expect("无 sampler 的 reload");
+
+    // 背靠背连切 5 次预设（每次新标记）：5 次发布调用总耗时远小于一份
+    // 预设的解码耗时 ⇒ 旧请求不可能在被取代前解完。
+    let mut presets = Vec::new();
+    for index in 0..5 {
+        presets.push(write_preset_sfz(&dir, &format!("preset{index}.sfz"), index));
+    }
+    for (index, preset) in presets.iter().enumerate() {
+        bind_sampler(&mut project, lead, Some(preset));
+        let mark = EditMark::new(None, index + 1);
+        let outcome = host
+            .publish_project(&project, mark)
+            .expect("切换预设不得失败（只是延后）");
+        assert_eq!(
+            outcome,
+            PublishOutcome::Deferred,
+            "⭐ 切换预设 {index} 必须延后（解码在后台）"
+        );
+    }
+
+    settle(&mut host, &project, EditMark::new(None, 5)).expect("最后一次预设就绪后发布必须成功");
+    assert_eq!(
+        host.sfz_cache_readings().misses,
+        1,
+        "⭐ 连切 5 次 ⇒ 仅最后一次完成解码注入（misses 必须恰好 1，实际 {}）",
+        host.sfz_cache_readings().misses
+    );
+    let snapshot = host.current_snapshot().expect("有快照");
+    let plan = snapshot.sfz_plan(&lead).expect("就绪后的快照必须带摊平表");
+    assert_eq!(
+        plan.region_count(),
+        14,
+        "⭐ 快照必须持最后一次预设的摊平表（14 个区域；实际 {}）",
+        plan.region_count()
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+// ---------------------------------------------------------------------------
+// 判据五（L-03）：切换音色首次反馈 <50ms（多采样大 SFZ）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn publish_first_feedback_under_50ms_on_large_sfz() {
+    let dir = scratch("sfz-feedback");
+    for index in 0..10 {
+        write_big_sample(&dir.join(format!("s{index:02}.wav")));
+    }
+    let preset = write_preset_sfz(&dir, "large.sfz", 0);
+    let mut project = yeban_model::samples::filled_project();
+    let lead = midi_track_of(&project);
+    let mut host = EngineHost::new();
+    host.reload(&project, 0).expect("无 sampler 的 reload");
+
+    bind_sampler(&mut project, lead, Some(&preset));
+    let mark = EditMark::new(None, 1);
+    let started = std::time::Instant::now();
+    let first = host
+        .publish_project(&project, mark)
+        .expect("首跳不得失败（只是延后）");
+    let elapsed = started.elapsed();
+    assert_eq!(
+        first,
+        PublishOutcome::Deferred,
+        "⭐ 大 SFZ 首跳必须延后（解码在后台，⛔ 不在主线程同步解码）"
+    );
+    println!("[publish-async/feedback] first publish took {elapsed:?}");
+    assert!(
+        elapsed < std::time::Duration::from_millis(50),
+        "⭐ L-03：切换音色首次反馈必须 <50ms（实耗 {elapsed:?}；派发约 1ms，50ms bound 有数十倍裕量）"
+    );
+    // 顺带确认后台确实能解完（不是“派发了但永远不完成”）。
+    settle(&mut host, &project, mark).expect("就绪后发布必须成功");
+    assert_eq!(host.sfz_cache_readings().misses, 1, "后台恰好解码一次");
     std::fs::remove_dir_all(&dir).ok();
 }

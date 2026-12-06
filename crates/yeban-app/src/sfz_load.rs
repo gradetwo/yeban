@@ -268,6 +268,11 @@ pub enum SfzLoadError {
     /// ⭐ 需要区分"文件不存在 / 格式不受支持 / 文件在但读不动"时走 [`decode_sfz_plan`]：
     /// 它把同一次失败同时填进 [`SfzDecodeReport::unreadable_sample_reasons`]。
     Sample(String),
+    /// 代际已前进：这份 SFZ 装载已被更新的请求取代，中止（L-03）。
+    ///
+    /// ⛔ 不是失败：调用方应静默丢弃（宿主的 `drain_arm_outcomes` 不把它记入
+    /// 失败记录），⛔ 不得当成解码失败上报。
+    Cancelled(String),
 }
 
 impl core::fmt::Display for SfzLoadError {
@@ -276,11 +281,39 @@ impl core::fmt::Display for SfzLoadError {
             Self::Read(reason) => write!(formatter, "读 SFZ 失败: {reason}"),
             Self::Parse(reason) => write!(formatter, "SFZ 非法: {reason}"),
             Self::Sample(reason) => write!(formatter, "样本读取失败: {reason}"),
+            Self::Cancelled(reason) => write!(formatter, "SFZ 装载已取消: {reason}"),
         }
     }
 }
 
 impl core::error::Error for SfzLoadError {}
+
+/// 代际取消令牌（L-03）：后台装载在解码每个样本前检查它。
+///
+/// `current` 是宿主侧每轨一个的共享代际计数器（见 [`crate::arm_worker::ArmWorker`]）；
+/// `expected` 是本件工作派发时的代际。派发该轨新请求时计数器 +1 ⇒ 旧请求的
+/// [`Self::is_cancelled`] 立即为真，旧请求在下一个样本边界中止（工作线程停止
+/// 新工作 ≤200ms：一次样本解码远短于此时限；队列里还没开始的旧请求在入口处
+/// 直接取消，⛔ 不解码）。
+#[derive(Clone, Debug)]
+pub struct SfzLoadGeneration {
+    current: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    expected: u64,
+}
+
+impl SfzLoadGeneration {
+    /// 新令牌：`current` 为共享计数器，`expected` 为派发时代际。
+    #[must_use]
+    pub fn new(current: std::sync::Arc<std::sync::atomic::AtomicU64>, expected: u64) -> Self {
+        Self { current, expected }
+    }
+
+    /// 代际是否已前进（本件工作已被更新的请求取代）。
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.current.load(std::sync::atomic::Ordering::SeqCst) != self.expected
+    }
+}
 
 /// T-FIX-2003884：给 SFZ 装载失败附加上**受影响轨道**身份（`轨道 轨名(ULID): ...`
 /// 或 `轨道 ULID: ...`），确保文件缺失/解析失败时用户一眼能看出**缺哪个文件、影响哪条轨**。
@@ -307,6 +340,7 @@ pub fn with_track_context(
         SfzLoadError::Read(reason) => SfzLoadError::Read(attach(reason)),
         SfzLoadError::Parse(reason) => SfzLoadError::Parse(attach(reason)),
         SfzLoadError::Sample(reason) => SfzLoadError::Sample(attach(reason)),
+        SfzLoadError::Cancelled(reason) => SfzLoadError::Cancelled(attach(reason)),
     }
 }
 
@@ -2474,7 +2508,23 @@ pub fn decode_sfz_plan_with_override(
     engine_hz: f32,
     override_shift: Option<i32>,
 ) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
-    decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true)
+    decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, None)
+}
+
+/// 与 [`decode_sfz_plan_with_override`] 相同，但带代际取消令牌（L-03）。
+///
+/// 后台装载专用：解码每个样本前检查代际，已被取代 ⇒ `Err(Cancelled)`。
+///
+/// # Errors
+///
+/// 与 [`decode_sfz_plan`] 相同，另加 [`SfzLoadError::Cancelled`]（代际已前进）。
+pub fn decode_sfz_plan_with_override_and_generation(
+    sfz_path: &Path,
+    engine_hz: f32,
+    override_shift: Option<i32>,
+    generation: &SfzLoadGeneration,
+) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
+    decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, Some(generation))
 }
 
 /// ⭐ T-FIX-2002093：解码管线的**唯一核心**，`keep_pcm` 决定解码出的 PCM 是否常驻。
@@ -2491,11 +2541,15 @@ pub fn decode_sfz_plan_with_override(
 ///
 /// ⚠ 两条路共用**同一份** `prepare_with_samples` ⇒ `silent_region_count` /
 /// `decoded_samples` / `missing_sample_paths` 的**计数口径逐字一致**，探测判定不变。
+///
+/// * `cancel = Some(g)`（L-03，后台装载）：解码每个样本前检查代际，已前进 ⇒
+///   `Err(SfzLoadError::Cancelled)`；`None`（同步调用方）⇒ 不检查。
 fn decode_sfz_plan_core(
     sfz_path: &Path,
     engine_hz: f32,
     override_shift: Option<i32>,
     keep_pcm: bool,
+    cancel: Option<&SfzLoadGeneration>,
 ) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
     // ① ＋ ②：读盘与解析走 `--sfz` 装载的**同一个**函数（⛔ 不复制读文件/解析那两行）。
     let (load, instrument) = load_sfz_adapted(sfz_path, None, engine_hz, override_shift)?;
@@ -2511,6 +2565,12 @@ fn decode_sfz_plan_core(
     // 原样字符串，只能在还握着 `raw` 的这一层算。
     let mut referenced_failures: Vec<(String, SampleReadFailure)> = Vec::new();
     for raw in &referenced {
+        // ⭐ L-03：代际已前进 ⇒ 旧请求立即中止（⛔ 不再解码后续样本）。
+        if cancel.is_some_and(|generation| generation.is_cancelled()) {
+            return Err(SfzLoadError::Cancelled(
+                "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
+            ));
+        }
         // ⭐ 任务单 `#217`：`sample=*silence` 是**内建静音**，⛔ 不是文件 ——
         // ① ⛔ 不读盘（不增加 `sample_decodes`）、② ⛔ 不进 `unreadable`、
         // ③ ⛔ 不进提供表（引擎摊平期会把它标成 `NO_SAMPLE` 并计入 `silent`）。
@@ -2572,6 +2632,12 @@ fn decode_sfz_plan_core(
                 .count()
         })
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    // ⭐ L-03：循环里最后一批样本解完后若已被取代，⛔ 不再摊平。
+    if cancel.is_some_and(|generation| generation.is_cancelled()) {
+        return Err(SfzLoadError::Cancelled(
+            "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
+        ));
+    }
     // ⑤：引擎口径的摊平（去重键 = `sample_path` 原样字符串；缺样本 ⇒ `NO_SAMPLE` ＋ 计数）。
     let plan = SfzPlan::prepare_with_samples(&instrument, &provided, engine_hz)
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
@@ -2657,7 +2723,7 @@ pub fn decode_sfz_plan_probing(
     sfz_path: &Path,
     engine_hz: f32,
 ) -> Result<SfzDecodeReport, SfzLoadError> {
-    let (_plan, report) = decode_sfz_plan_core(sfz_path, engine_hz, None, false)?;
+    let (_plan, report) = decode_sfz_plan_core(sfz_path, engine_hz, None, false, None)?;
     Ok(report)
 }
 

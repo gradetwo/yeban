@@ -2636,15 +2636,26 @@ impl EngineHost {
                     key,
                     hz_bits,
                     result,
-                } => match result {
-                    Ok(plan) => {
-                        self.sfz_cache
-                            .store_prepared(track, &key, f32::from_bits(hz_bits), *plan);
+                } => {
+                    // ⭐ L-03：代际已前进的旧请求（`Cancelled`）⛔ 不是失败 —— 它已被
+                    //    更新的请求取代，新请求会送来真正的摊平表；不记入失败记录。
+                    if matches!(&result, Err(SfzLoadError::Cancelled(_))) {
+                        continue;
                     }
-                    Err(error) => {
-                        self.sfz_arm_failures.insert((track, key, hz_bits), error);
+                    match result {
+                        Ok(plan) => {
+                            self.sfz_cache.store_prepared(
+                                track,
+                                &key,
+                                f32::from_bits(hz_bits),
+                                *plan,
+                            );
+                        }
+                        Err(error) => {
+                            self.sfz_arm_failures.insert((track, key, hz_bits), error);
+                        }
                     }
-                },
+                }
                 ArmOutcome::Audio {
                     hash,
                     target_rate,
@@ -2753,6 +2764,8 @@ impl EngineHost {
                 hz_bits,
             };
             if !self.arm_worker.in_flight(&job_key) {
+                // ⭐ L-03：派发即取新代际（计数器 +1 ⇒ 该轨旧请求被取消）。
+                let generation = self.arm_worker.next_sfz_generation(track);
                 self.arm_worker.dispatch(ArmJob::Sfz {
                     track,
                     key,
@@ -2760,6 +2773,7 @@ impl EngineHost {
                     resolved,
                     hz: engine_hz,
                     octave_override,
+                    generation,
                 });
             }
             blocked = true;
