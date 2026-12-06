@@ -18428,6 +18428,10 @@ pub fn wire_save_with_engine(
     // ⭐ `#170`：落盘成功后要重定向的那个宿主（`None` ⇒ 旧行为，逐位不变）。
     engine: Option<Rc<RefCell<EngineHost>>>,
 ) {
+    // ⭐ T-FIX-2006516：装配保存线时把当前工程落点同步进唯一事实源
+    // `autosave::CURRENT_TARGET`，保证未命名工程为 `None`、已指定落点为 `Some(path)`，
+    // 且后续打开 / 保存 / 另存为成功后都统一更新同一份落点。
+    crate::autosave::set_current_target(port.target.clone());
     // ⭐ `#86` 乙：用户在对话框里挑过一次之后**记住**它（否则每次按保存都要再问一次 ——
     // 那是"每保存一次弹一次窗"的坏体验）。装配期给了路径、且用户没按过「另存为」时
     // 本格**恒为** `None`（⇒ 既有装配的行为一位不变）；「另存为」会把新路径写进它。
@@ -18437,12 +18441,10 @@ pub fn wire_save_with_engine(
     // 必须在第一个闭包**搬走**它们之前克隆出来（`Rc` 语义：共享同一份状态）。
     let picker_save_as = std::rc::Rc::clone(&picker);
     let chosen_save_as = std::rc::Rc::clone(&chosen);
-    // ⭐ T-FIX-2003156：自动保存落点不再是这里的 `chosen`/`target` 快照 —— 它住在
-    // `autosave::CURRENT_TARGET`，由「打开成功 / 保存成功 / 另存为」一起更新。
-    // （⭐ T-FIX-2003155：20 s 旁挂写盘器已退役，这里不再为它克隆句柄。）
-    // 「另存为」的默认文件名 / 起始目录要读**此刻**的工程与会话目标 —— 这两个句柄
+    // ⭐ T-FIX-2003156 / T-FIX-2006516：当前工程落点的唯一事实源住在
+    // `autosave::CURRENT_TARGET`，由装配 / 打开成功 / 保存成功 / 另存为成功一起更新。
+    // 「另存为」的默认文件名在未命名工程时回落到工程标题 —— 这两个句柄
     // 必须在 `on_save_project` 闭包搬走 `port` / `live_port` 之前先克隆出来。
-    let target_save_as = port.target.clone();
     let title_project_save_as = std::rc::Rc::clone(&port.project);
     let title_live_save_as = live_port.clone();
     let weak = ui.as_weak();
@@ -18477,15 +18479,17 @@ pub fn wire_save_with_engine(
         // 那个 `Ref` 临时量会活到整个 `match` 结束（临时量作用域），
         // 于是下面 `None` 臂里的 `chosen.borrow_mut()` 当场 panic（`RefCell already borrowed`）。
         let remembered = chosen.borrow().clone();
-        let was_unnamed = remembered.is_none() && port.target.is_none();
-        // 「另存为」那一跳的起始目录：当前目标所在目录（没有目标 ⇒ 交给平台缺省）。
-        // 在 `remembered` 被 `match` 搬走之前先取出来。
-        let start_dir = remembered
+        let active_target = crate::autosave::current_target();
+        let was_unnamed =
+            active_target.is_none() && remembered.is_none() && port.target.is_none();
+        // ⭐ T-FIX-2006516：未命名保存那一跳的起始目录以 `autosave::current_target()` 为准
+        // （没有当前落点 ⇒ 交给平台缺省）。
+        let start_dir = active_target
             .as_ref()
-            .or(port.target.as_ref())
             .and_then(|path| path.parent())
+            .filter(|parent| !parent.as_os_str().is_empty())
             .map(std::path::Path::to_path_buf);
-        let target = match remembered.or_else(|| port.target.clone()) {
+        let target = match remembered.or(active_target).or_else(|| port.target.clone()) {
             Some(path) => Some(path),
             None => {
                 // T-FIX-1925 / ISS-MX21N79F-C3480C：未命名工程（装配期没有目标路径）
@@ -18783,24 +18787,12 @@ pub fn wire_save_with_engine(
                     || title_project_save_as.borrow().title.clone(),
                     |project| project.title,
                 );
-            // 当前目标 = 上一次对话框挑的（含另存为）优先，其次装配期目标。
-            // 每次另存为之后再来一次时，起始目录与"是否覆盖当前文件"都跟着新目标走。
-            let current_target = chosen_save_as
-                .borrow()
-                .clone()
-                .or_else(|| target_save_as.clone());
-            let mut request = crate::file_picker::PickerRequest::save(
-                "另存为",
-                default_project_file_name(&title),
-            )
-            .with_extensions(["yeban"]);
-            if let Some(dir) = current_target
-                .as_ref()
-                .and_then(|path| path.parent())
-                .map(std::path::Path::to_path_buf)
-            {
-                request = request.in_directory(dir);
-            }
+            // ⭐ T-FIX-2006516（WIN-145）：另存为默认目录与默认文件名以唯一当前工程落点
+            // `autosave::current_target()` 为准 —— 有落点时目录取其父目录、文件名取其
+            // 磁盘文件名；仅无落点（未命名工程）时回落到工程标题默认名并把目录交给平台。
+            // 不再让装配期快照或旧对话框记忆与当前落点不一致时决定默认值。
+            let current_target = crate::autosave::current_target();
+            let request = save_as_picker_request(current_target.as_deref(), &title);
             let picked = picker_save_as.choose_save(&request);
             let Some(path) = picked else {
                 return;
@@ -18823,6 +18815,32 @@ pub fn wire_save_with_engine(
 
     // ⭐ T-FIX-2003155：统一自动保存 —— 20 s `.recover` 写盘器已退役，这里不再装配它；
     // 唯一的自动保存写盘器是 `wire_autosave_and_recovery` 的 60 s 草稿定时器。
+}
+
+/// ⭐ T-FIX-2006516：构造「另存为」保存对话框请求（纯函数，单测与生产共用）。
+///
+/// 有当前工程磁盘落点时：起始目录 = 其父目录，默认文件名 = 其磁盘文件名；
+/// 无当前落点（未命名工程）时：默认文件名 = 工程标题推导名，目录留 `None` 交给平台。
+fn save_as_picker_request(
+    current_target: Option<&std::path::Path>,
+    project_title: &str,
+) -> crate::file_picker::PickerRequest {
+    let file_name = current_target
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| default_project_file_name(project_title));
+    let mut request =
+        crate::file_picker::PickerRequest::save("另存为", file_name).with_extensions(["yeban"]);
+    if let Some(dir) = current_target
+        .and_then(|path| path.parent())
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(std::path::Path::to_path_buf)
+    {
+        request = request.in_directory(dir);
+    }
+    request
 }
 
 /// 一次保存的**界面回执**：把 [`crate::save_action::SaveOutcome`] 写进状态文本。

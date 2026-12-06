@@ -816,3 +816,111 @@ fn mixer_sampler_set_on_a_new_path_keeps_the_manual_octave_override() {
         "手动覆盖在换路径后仍须生效"
     );
 }
+
+/// T-FIX-2006516（WIN-145）：另存为默认目录与默认文件名必须跟随当前工程落点
+/// （`autosave::current_target()`），不再停留在装配期旧目录或强塞工程标题。
+///
+/// 覆盖三条路径：
+/// 1. 打开已有工程（即便装配期 target 是旧目录或 `None`）后另存为：
+///    `directory == 当前文件父目录`、`file_name == 当前文件名`；
+/// 2. 另存为到另一目录新文件后再次另存为：默认值跟随新文件父目录与新文件名；
+/// 3. 未命名工程另存为：`directory == None`、`file_name` 回落工程标题默认名。
+#[test]
+fn save_as_defaults_follow_current_target_across_open_save_as_and_unnamed() {
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    let dir_stale = scratch("save-as-defaults-stale");
+    let dir_opened = scratch("save-as-defaults-opened");
+    let dir_second = scratch("save-as-defaults-second");
+    let stale_target = dir_stale.join("old-task.yeban");
+    let opened_target = dir_opened.join("save-test.yeban");
+    let second_target = dir_second.join("renamed-copy.yeban");
+    let third_target = dir_second.join("third-copy.yeban");
+
+    let (_tier1, ui, mut project) = production_window();
+    project.title = "夜半 Yeban".to_owned();
+
+    // 1. 装配期带着旧目录 target，随后模拟「打开已有工程」把 autosave::current_target 更新为
+    //    dir_opened/save-test.yeban（与 host::open_archive_runtime 同一落点）。
+    let picker = ScriptedPicker::answering_save(second_target.clone());
+    host::wire_save(
+        &ui,
+        host::SaveStatus {
+            target: Some(stale_target),
+            project: Rc::new(RefCell::new(project.clone())),
+        },
+        None,
+        picker.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
+    );
+    yeban_app::autosave::set_current_target(Some(opened_target.clone()));
+
+    ui.invoke_save_project_as();
+    assert_eq!(picker.call_count("save"), 1, "首次另存为必问一次");
+    let req1 = picker.last_request("save").expect("首次另存为请求");
+    assert_eq!(
+        req1.directory.as_deref(),
+        Some(dir_opened.as_path()),
+        "打开已有工程后另存为，起始目录必须是当前文件父目录（不得停在旧目录）"
+    );
+    assert_eq!(
+        req1.file_name.as_deref(),
+        Some("save-test.yeban"),
+        "打开已有工程后另存为，默认文件名必须是当前磁盘文件名（不得是工程标题）"
+    );
+    assert!(second_target.exists(), "首次另存为必须落盘到新路径");
+
+    // 2. 另存为到 dir_second/renamed-copy.yeban 后再次另存为：默认值必须跟随新文件。
+    picker.set_save_answer(Some(third_target.clone()));
+    ui.invoke_save_project_as();
+    assert_eq!(picker.call_count("save"), 2, "第二次另存为必再问一次");
+    let req2 = picker.last_request("save").expect("第二次另存为请求");
+    assert_eq!(
+        req2.directory.as_deref(),
+        Some(dir_second.as_path()),
+        "另存为后再另存为，起始目录必须跟随新文件父目录"
+    );
+    assert_eq!(
+        req2.file_name.as_deref(),
+        Some("renamed-copy.yeban"),
+        "另存为后再另存为，默认文件名必须跟随新文件名"
+    );
+    assert!(third_target.exists(), "第二次另存为必须落盘到第三路径");
+
+    // 3. 未命名工程（target: None）另存为：无目录（交给平台），文件名回落工程标题默认名。
+    let unnamed_picker = ScriptedPicker::cancelling();
+    host::wire_save(
+        &ui,
+        host::SaveStatus {
+            target: None,
+            project: Rc::new(RefCell::new(project)),
+        },
+        None,
+        unnamed_picker.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
+    );
+    ui.invoke_save_project_as();
+    assert_eq!(
+        unnamed_picker.call_count("save"),
+        1,
+        "未命名工程另存为必问一次"
+    );
+    let req3 = unnamed_picker
+        .last_request("save")
+        .expect("未命名工程另存为请求");
+    assert_eq!(
+        req3.directory, None,
+        "未命名工程另存为不得携带旧工程目录，应留 None 交给平台"
+    );
+    assert_eq!(
+        req3.file_name.as_deref(),
+        Some("夜半 Yeban.yeban"),
+        "未命名工程另存为应回落工程标题默认文件名"
+    );
+}

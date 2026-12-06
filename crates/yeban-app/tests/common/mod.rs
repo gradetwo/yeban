@@ -139,6 +139,11 @@ impl ScriptedPicker {
         *self.folder.borrow_mut() = answer;
     }
 
+    /// ⭐ 改下一次 `choose_save` 的答案（同一窗口连续两次「另存为」捕获请求用）。
+    pub fn set_save_answer(&self, answer: Option<PathBuf>) {
+        *self.save.borrow_mut() = answer;
+    }
+
     /// **取消**（两个方法都回 `None`）—— 语义就是"用户在对话框里按了取消"。
     pub fn cancelling() -> Rc<Self> {
         Self::new()
