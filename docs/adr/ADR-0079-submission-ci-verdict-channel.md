@@ -29,7 +29,7 @@
 
 ## 2. 决定性事实：提交的 commit 不在 GitHub 上
 
-交付契约是 **format-patch + 回执，不推 GitHub**（`AGENTS.md` §5、`docs/DEV_WORKFLOW.md`）。
+交付契约是 **format-patch + 回执，不推 GitHub**（载体为 Synapse 侧交付规则：任务正文 + S2 交付门禁；`AGENTS.md` §5 与 `docs/DEV_WORKFLOW.md` 在活尖端均未写明该契约——`docs/DEV_WORKFLOW.md` 全文 `format-patch`/`回执` 均为 0 处，且 `:75` 仍写 `git push` 触发 CI，属推送式模型，与 format-patch 交付模型不同）。
 推论：
 
 - 任何 GitHub 侧 workflow（含 `ci.yml` 的 `workflow_dispatch`）**都看不到这次提交的 commit**，
@@ -49,12 +49,14 @@
   `cargo fmt --all -- --check`、`cargo clippy -p <crate> --all-targets --locked -- -D warnings`、
   `cargo test -p <crate> --locked --no-fail-fast`；
 - 判决写入提交对象（建议字段 `ci: {state: pass|fail|pending, gates: {fmt, clippy, tests}, digest: [..]}`），
-  并新增只读端点 `GET /p/{project}/submissions/{id}/ci`；
+  由只读端点 `GET /p/{project}/submissions/{id}/ci` 回传（该端点**已存在**，见下段现状）；
 - 节点在交付同回合就能读回判决，回执里 `fmt/clippy/tests` 可以写真实三态。
 
 代价：Synapse 需要一台能编译 Slint/cpal/symphonia 的 worker（或按 crate 分层的镜像），
 以及 patch 应用失败的归类（`apply_conflict` 与 `ci_fail` 必须分开，不能混成一个红）。
 收益：不依赖 GitHub token、不受匿名配额影响、覆盖"未推送的 patch"这一真实形态。
+
+> **现状（2026-12-06 实测，活尖端 `8122b3f5`）**：只读端点已存在并可读——`GET /p/{project}/submissions/{id}/ci` 对当日已交付提交实测返回 `ci: null`，附注"CI 是只读结论；触发/重跑仍走管理侧"；技能手册列有 `ci.status` / `ci.status_read` 能力，但无收集时自动执行 gate 的能力。**收集提交时自动执行 gate 及 a2–a5 的契约细节均未落地/未确立**，不得把 a2–a5 读成已实现。
 
 ### 选项 B（不推荐）：Synapse 把 patch 推成临时分支，复用 `ci.yml`
 
@@ -79,12 +81,16 @@
 
 ## 5. 在此之前，回执怎么写（本节即刻生效，不需要任何实现）
 
-- `fmt` / `clippy` / `tests` 只允许三态：`pass`、`fail`、`not-run`；
-- **未读取判决一律写 `not-run`**（或 `pending`），并在明细里写清"本机无工具链/§5 禁止重活"；
-- `pass` 只能来自**读到的**判决（`gh` 的日志、或 Synapse 回传的 CI 字段），不得由"本地看起来没问题"推出；
+- `fmt` / `clippy` / `tests` 只允许三态：`pass`、`fail`、`not-run`——**本条适用于代码提交的 patch 回执**；
+- **doc-only 例外**：纯文档提交（无代码改动）的回执写 `fmt/clippy/tests = n/a-doc-only`（S2 门禁的 doc-only 例外），不适用三态；
+- **未读取判决一律写 `not-run`**（或 `pending`），并在明细里写清"本机无工具链/§5 禁止重活"——本条同样只适用于代码提交，doc-only 回执按上一条写 `n/a-doc-only`；
+- `pass` 只能来自**读到的**判决（`gh` 的日志、Synapse 回传的 CI 字段、或本机实测通过的 §5.1/§5.9 轻量检查），不得由"本地看起来没问题"推出；
+- **本机可跑门**：`AGENTS.md` §5.1/§5.9 允许的本机检查（`cargo fmt` 及最小验证集的轻量检查）可按本地实测结论写 `pass`——本地实测本身就是读到的判决；CI 承接的重门未读到判决时仍写 `not-run`，"CI 判决须读回"的纪律不变。
 - 拿到判决但读不到日志时，回执必须写"判决 red，日志不可读（403/配额）"，**不得**把它写成"未验证"。
 
 ## 6. 验收判据（给实现方，机械可查）
+
+> **状态（2026-12-06，活尖端 `8122b3f5`）**：以下 a1–a5 均为**待实现判据**，无一经实测证实已落地——实测已交付提交的 `GET /p/{project}/submissions/{id}/ci` 返回 `ci: null`。不得把本节读成已实现的状态描述。
 
 - `ci-verdict-a1`：提交后同一回合内，`GET /p/{project}/submissions/{id}/ci` 返回 `state ∈ {pass,fail,pending}` 与三条 gate 的独立结论；
 - `ci-verdict-a2`：`fail` 时 `digest` 至少包含失败 crate、失败命令、错误首行（≤200 行），节点无 GitHub token 也能读；
