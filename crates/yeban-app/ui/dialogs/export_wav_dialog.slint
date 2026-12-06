@@ -1010,7 +1010,7 @@ export component ExportWavDialog inherits Rectangle {
                 // 末端**播种 ⇒ 打开就能看到全曲长度；措辞改短（比原句还短 ⇒ 200px 那格
                 // ⛔ 不会截断）。空工程播不出 ⇒ 仍留空，仅空工程落到后端那条 8 秒缺省；
                 // 非空工程留空（或清空）时导出按可闻末端回退（`T-FIX-2005098`），不是 8 秒。
-                text: @tr("时长 秒（缺省 = 全曲末端）");
+                text: @tr("时长 秒（全曲末端；空工程 8 秒）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 // T-FIX-1498: es/fr/ru 长译文在 200px 内两行呈现，不再省略号截掉含义；

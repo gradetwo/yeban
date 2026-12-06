@@ -1462,8 +1462,8 @@ msgstr "Taxa de amostragem (auto ou Hz)"
 msgid "位深（16 / 24 / 32f）"
 msgstr "Profundidade de bits (16 / 24 / 32f)"
 
-msgid "时长 秒（缺省 = 全曲末端）"
-msgstr "Duração em segundos (padrão = fim da música)"
+msgid "时长 秒（全曲末端；空工程 8 秒）"
+msgstr "Duração em segundos (fim da música; vazio: 8 s)"
 
 msgid "导出时长（秒）"
 msgstr "Duração da exportação (segundos)"

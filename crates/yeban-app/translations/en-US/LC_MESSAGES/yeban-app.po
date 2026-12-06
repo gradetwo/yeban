@@ -1462,8 +1462,8 @@ msgstr "Sample Rate (auto or Hz)"
 msgid "位深（16 / 24 / 32f）"
 msgstr "Bit Depth (16 / 24 / 32f)"
 
-msgid "时长 秒（缺省 = 全曲末端）"
-msgstr "Duration in Seconds (Default = End of Song)"
+msgid "时长 秒（全曲末端；空工程 8 秒）"
+msgstr "Duration in Seconds (End of Song; Empty: 8 s)"
 
 msgid "导出时长（秒）"
 msgstr "Export Duration (Seconds)"

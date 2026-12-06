@@ -1462,8 +1462,8 @@ msgstr "Fréquence d'échantillonnage (auto ou Hz)"
 msgid "位深（16 / 24 / 32f）"
 msgstr "Profondeur de bits (16 / 24 / 32f)"
 
-msgid "时长 秒（缺省 = 全曲末端）"
-msgstr "Durée en secondes (par défaut = fin du morceau)"
+msgid "时长 秒（全曲末端；空工程 8 秒）"
+msgstr "Durée en secondes (fin du morceau ; vide : 8 s)"
 
 msgid "导出时长（秒）"
 msgstr "Durée d'export (secondes)"
