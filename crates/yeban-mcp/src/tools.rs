@@ -1755,7 +1755,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     // ---- ADR-0001 D46 的三类扩展能力（每类一个工具，全部**真做事**） ----
     //
     // 三个工具的错误码都落在 **D25 的 20 值联集**里（判据
-    // `tests/contract.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
+    // `crates/yeban-mcp/src/tools.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
     // 既有十工具的"表格 16 码"口径**没有**被放宽 —— 这一列的口径是"本工具真的会产出哪些码"。
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-AUTOMATION",
@@ -2023,7 +2023,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             Some(1024),
         )],
         // 错误码全部取自 `ADR-0001` D25 的 20 值联集（判据
-        // `tests/contract.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
+        // `crates/yeban-mcp/src/tools.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
         // 没有可导出内容 / 编码器拒绝 → RENDER_FAILED；悬空片段 → CLIP_NOT_FOUND；
         // 拍号或 PPQ 装不进 SMF → INVALID_PARAMETER_RANGE；PPQ 漂移 → CONFLICT；
         // 落盘 IO 失败 / 受保护路径 → IO_ERROR / INVALID_PARAMETER_RANGE。

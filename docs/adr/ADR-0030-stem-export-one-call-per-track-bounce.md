@@ -34,7 +34,7 @@
 两侧的回执都要写成"另一半可能不存在"的形状，判据也随之翻倍。
 
 - 注册为**扩展段**（`EXTENSION_NAMES` 追加），`spec_id = "MCP-TOOL-EXT-EXPORT-STEMS"`；
-  `EXTENSION_TOOL_COUNT 14 → 15`、`TOOL_COUNT 24 → 25`。
+  `EXTENSION_TOOL_COUNT 14 → 15`、`TOOL_COUNT 24 → 25` 是 2026-10-27 本片落地时的**历史增量快照**；现读以 `tools.rs` 常量为准：`DOCUMENTED_TOOL_COUNT = 10`、`EXTENSION_TOOL_COUNT = 44`、`TOOL_COUNT = 54`。
 - `schemas/mcp-tools.schema.json`（现读结构，⛔ 不凭记忆写键名）：根层
   `properties.name.enum` 追加工具名 + `allOf` 新分支（`const: "yeban_export_stems"`
   与 `$ref` 指向 `$defs`）+ `definitions.ExtensionToolArguments.$defs` 新条目。
@@ -45,8 +45,8 @@
   逐个读回并核对形状 ⇒ 新工具必须在**该模块**登记样本，⛔ 不是手写 JSON 文件。
   （扩展段的 `$defs` 与 Rust 注册表**逐字段**对测，见 `tests/contract.rs:597`；
   文档化的十个工具不许出现在扩展段 `$defs` 里）。
-- `docs/ledger/feature-alignment.md` 增加一行，`crates/yeban-mcp/tests/props_176.rs`
-  的 `TOOL_COUNT` 字面量同步。
+- `docs/ledger/feature-alignment.md` 增加一行；`crates/yeban-mcp/tests/props_176.rs`
+  现已直接引用 `tools::TOOL_COUNT` / `EXTENSION_TOOL_COUNT` 常量，不再维护字面量。
 
 ### D2 — 位深：分轨 **32-bit Float**，母带口径不变
 
@@ -82,14 +82,14 @@
 - 母带链上的插入**不参与**分轨输出（分轨是轨后输出，不是总线快照）。
   **实现口径**：`project_without_audition` 在克隆上把母带轨的 `devices` 清空
   （`master.devices.clear()`），母带轨的 `volume_db` / `pan` **仍生效**（`build` 在
-  `render.rs:2860` 一带照旧施加 `master_gain` 与母带声像）—— 那是**整批共用的同一个
+  `render.rs:5105-5114` 照旧施加 `master_gain` 与母带声像）—— 那是**整批共用的同一个
   增益**，不改变各条 stem 之间的电平关系，混回去仍然对齐。口径与 Logic
   "导出单独音轨时总线效果器不进文件"一致。
 
 #### D3a — 批次公共帧数需要一次**基线渲染**（`N + 1` 次，不是 `N` 次）
 
 现读事实：`build` 在 `request.frames == None` 时的帧数来自
-`end_tick = max(逐源 report.end_tick)`（`render.rs:2676` / `:2693`），
+`end_tick = max(逐源 report.end_tick)`（`render.rs:4728-4762` 的 `build` 末端推导；可闻末端门见 `:6137`），
 而源是按**可闻门**筛出来的 ⇒ "只独听第 k 轨"的那次渲染会把时间轴**缩短到第 k 轨的末端**。
 一套要混回去的 stem 必须等长，因此本片：
 
@@ -123,7 +123,7 @@
   `partial: false`。
 - 中途失败：`code: IO_ERROR`（⭐ **原稿写的 `STEM_WRITE_FAILED` 已作废**：`ADR-0001` D25
   的 20 值联集是**封闭**的，判据
-  `tests/contract.rs::extension_tools_only_declare_codes_inside_the_d25_union` 会直接拒绝
+  `crates/yeban-mcp/src/tools.rs::extension_tools_only_declare_codes_inside_the_d25_union`（本文件 :4600） 会直接拒绝
   发明新码；本片的失败**就是** I/O 失败，不需要新名字），`data` 必带
   `errorKind: "stemWriteFailed"` + `completedStems`（已成功落盘、**保留不删**）、
   `failedTrackId` / `failedReason`（⭐ 键名刻意**不是** `reason` —— 不新增 `"reason"`
@@ -138,7 +138,7 @@
 这必须自己说出来（`WALL ⑦` 的先例：
 逐轨贡献上线时同时给 `contributionsBasis`，⛔ 不给"免费的错觉"）。
 
-- `stemsBasis: {renders: N + 1, basisRender: "projectWide", audioFramesPerRender: F, sampleRate: R, basis: "per-track re-render of the full project window"}`；
+- `stemsBasis: {renders: N + 1, basisRender: "projectWide", audioFramesPerRender: F, sampleRate: R, bitDepth: 32, basis: "per-track re-render of the full project window (one project-wide basis render + one render per stem)"}`；`bitDepth` 是后续演进新增的键（`stems.rs:861-868`），与逐轨 `StemRow.bitDepth` 同源。
 - `bytesTotal`（本批产物字节合计，单位：字节）与 `maxFileNameBytes`。
 
 ### D7 — 文件名：确定性清洗 + 撞车即整批拒绝，⛔ 不猜也不改名
@@ -147,8 +147,8 @@
 
 - 每个 stem 文件名 = `<index>.<sanitized-track-name>.wav`，`index` 是**工程内轨顺序**
   的十进制（`0001` 起，宽度按总轨数），保证同一工程两次导出**逐字节同名**；
-  被 `trackIds` 过滤或跳过的轨照样占号，所以文件名序号可能不连续（回执用
-  `stem-index-gaps:` 点名可见空档，`stemIndexRule=globalTrackOrder` 声明规则）；
+  被 `trackIds` 过滤或跳过的轨照样占号，所以文件名序号可能不连续（JSON 回执用 `stemIndexGaps`、CLI 文本回执用
+  `stem-index-gaps:` 前缀点名可见空档；`stemIndexRule=globalTrackOrder` 声明规则。两处键名/前缀不要混用）；
   文件名不是稳定 ID，脚本请用 manifest 的 `trackId`；
 - 清洗规则：保留 **Unicode 字母与数字**（`char::is_alphanumeric`）与 `.`/`_`/`-`，
   其余一律 `_`，首尾的 `.`/`_` 去掉，空结果回退成 `track`（回退是**确定的**，
@@ -167,7 +167,11 @@
   对目录里的其他同名 `.wav` 不管；而 `write_project_atomic` 那类落盘是**覆盖**语义。
   同一批内两个清洗后名字撞车由 `index` 前缀天然消歧（`index` 唯一），
   不做隐式 ` (1)` 之类的手写去重；
-- **预检发生在 `export`（渲染）阶段, 写盘在其后的 `write` 阶段** ⇒ 因碰撞拒绝时
+- **落点预检发生在渲染与写盘之前**：两阶段 `export` 在渲染阶段预检，写盘在其后的
+  `write` 阶段；真实 app 的流式 `stems::export_streaming`（`stems.rs:1078`，
+  app 调用 `export_stems.rs:497`）在 `create_dir_all` 前过目录门（`:1141`），
+  目录创建在 `:1145`，碰撞预检在 `export_with_sink` 的 `:1391-1420`。流式路径
+  因目录先建，碰撞拒绝时可能留下空 `outDir`，但不写任何分轨字节。⇒ 因碰撞拒绝时
   一个字节都还没落下，不出现"半批新文件 + 半批旧文件"；
 - `outDir` 必填且必须是**已存在**的目录，否则拒绝。⚠ **就地更正（2026-10-27，实测两层落点）**：「否则」在实现里分成两层 —— **缺失**由 `schemas/mcp-tools.schema.json` 的 `required` 在参数校验层先拒（JSON-RPC `-32602` + `data.detail` 点名 `outDir`，请求根本走不到领域层，口径同 `tests/effect_contract.rs` 判据 ⑤）；**给了但不是目录**（不存在 / 是文件）才走领域层 `INVALID_PARAMETER_RANGE`。原判据把两者写成同一条 ⇒ CI Run `40485603721` 实测为协议层错误，已按两层改写（`tests/export_stems.rs` 判据 7）。
   带 `missing` / `why`（不 `create_dir_all` 到任意深度：分轨是写一堆文件，
@@ -181,8 +185,7 @@
   仍**只读不建**（plan 只读契约，`dryRun` 同走 plan ⇒ 预览不建目录）；
   参数**缺失**仍由协议层 `-32602` 先拒，本条两层落点中只有领域层一层反转。
   ⚠ 参数名**复用**已登记的 `outDir`（`param_bounds_guard` 的 `STRING_PARAM_BOUNDS`
-  里已是 `Unbounded`），⛔ 不新造 `outputDir` —— 新名字要同步动那条由 G13 线在飞的
-  29 元组，白白造一个跨线写者冲突。
+  现为 `Length(None, Some(1024))`，表长 57 项；不再手抄表长或边界），⛔ 不新造 `outputDir` —— 新名字要同步动那张由 G13 线在飞的参数边界表，白白造一个跨线写者冲突。
 
 ## 探测证据（先测后改，测量纪律 §6）
 
@@ -206,3 +209,12 @@
   ① 一次调用出 N 文件且逐文件 `sha256` 可回读；② 位深 32f 的 RIFF `fmt`
   字段（`audioFormat = 3` / `bitsPerSample = 32`）；③ `solo` 不影响批次；
   ④ 第 2 条失败时 `completedStems` / `orphanedFiles` 如实；⑤ `stemsBasis.renders == N + 1`。
+
+### 后续演进（2026-12-06 复核）
+
+以下条目是对原文“不做的范围”的历史后续，不改原文判断：
+
+- **总线/分组/Aux 分轨已落地**：`StemKind::Bus`（`stems.rs:872-887`）按路由图祖先集/后代集/流经边取总线的实际贡献；`yeban_export_stems` 的 summary 已写明“源节点轨 + 有内容的总线/分组/Aux 轨”（`tools.rs:2420`）。
+- **`includeBuses` 已落地**：`StemRequest.include_buses`（`stems.rs:294-305`）；缺省 false 时 AuxReturn 总线在 `skippedTracks[]` 以 `auxReturnBus` 点名。
+- **`stems-manifest.json` 与 `skippedTracks[]` 已落地**：`STEMS_MANIFEST_FILE_NAME`（`stems.rs:151`）、`manifest_value`（`:641-657`）、`skippedTracks`（`:656`）。
+- **未完成仍不做**：时间戳段、仅某段导出、非 WAV 容器（原文“不做”清单其余项）。
