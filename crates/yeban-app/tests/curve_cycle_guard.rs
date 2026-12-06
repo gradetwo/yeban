@@ -78,3 +78,32 @@ fn ui_entry_and_host_wiring_present() {
         "提交说明缺失"
     );
 }
+
+#[test]
+fn both_curve_cycle_dispatches_accept_control_or_meta() {
+    let lines: Vec<&str> = ARR.lines().collect();
+    let call_lines: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, line)| {
+            line.contains("root.automation-lane-cycle-curve(")
+                .then_some(idx)
+        })
+        .collect();
+    assert_eq!(
+        call_lines.len(),
+        2,
+        "arrangement.slint 应恰好有 2 处曲线切换分发点，实测 {call_lines:?}"
+    );
+    for idx in call_lines {
+        let prev = lines
+            .get(idx.saturating_sub(1))
+            .copied()
+            .unwrap_or_default();
+        assert!(
+            prev.contains("event.modifiers.control || event.modifiers.meta"),
+            "arrangement.slint:{} 的曲线切换分发必须同时支持 control 与 meta（macOS Cmd），实际前一行: {prev}",
+            idx + 1
+        );
+    }
+}

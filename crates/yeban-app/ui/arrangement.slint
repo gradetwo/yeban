@@ -2787,7 +2787,7 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.automation-lane-delete(
                                                         self.mouse-x,
                                                         root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
-                                                } else if event.modifiers.control {
+                                                } else if event.modifiers.control || event.modifiers.meta {
                                                     root.automation-lane-cycle-curve(
                                                         self.mouse-x,
                                                         root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
@@ -3179,7 +3179,7 @@ export component ArrangementViewport inherits Rectangle {
                                                                 root.select-track(trk.id);
                                                                 if event.modifiers.alt {
                                                                     root.automation-lane-delete(covered_x, covered_y);
-                                                                } else if event.modifiers.control {
+                                                                } else if event.modifiers.control || event.modifiers.meta {
                                                                     root.automation-lane-cycle-curve(covered_x, covered_y);
                                                                 } else if event.modifiers.shift {
                                                                     root.automation-lane-add-point(covered_x, covered_y);
