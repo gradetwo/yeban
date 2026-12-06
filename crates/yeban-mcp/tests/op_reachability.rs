@@ -224,6 +224,11 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// （`TrackV3::frozen` 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻
 /// 工具是 S4）。工具面要覆盖它需 S4 另加 MCP 工具（不在本支范围）；S4 落地时把它
 /// 移进上面的 `EXPECTED_SITES`。
+///
+/// ⭐ ISS-MXB9VVOS-734EAB：本清单**再开一条** —— `SetTrackSoloSafe` 只由
+/// `yeban-app` 宿主构造（轨道头独奏安全开关，`crates/yeban-app/src/host.rs` 的
+/// `Op::SetTrackSoloSafe`，可撤销可落盘，T-FIX-2005645），MCP 工具面**没有**构造点。
+/// 工具面要覆盖它需另加 MCP 工具（不在本支范围）。
 const KNOWN_UNREACHABLE: [(&str, &str); 15] = [
     (
         "SetPluginBinding",
