@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 404 | 1881 | `7c898207b5951d2eb4b8262ad6c022d8296bf9e77e57d116843d1906a8946b42` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 405 | 1889 | `201033e13b8a83631c08783f55f02d4deb2ab96ec32dae4ffcebcfa50267e249` |
 //!
 //! ⚠ T-FIX-1086（2026-11-29，活尖端 `495f9102`）：`yeban_render_sfz_wav` 的全静音回执
 //! 新增 `silentRender` 对象（`reason` 两值 `allNotesBuiltinSilence` / `allNotesSilent`，
@@ -273,7 +273,7 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 401] = [
+pub const GOLDEN_REASONS: [&str; 402] = [
     // ⭐ T-FIX-2005347：`domain/notes.rs` 的 AddTrack 身份推导 —— 未给 `trackId` 时
     // 先校验其类型，非字符串即拒（`addTrackIdMustBeString`）。
     "addTrackIdMustBeString",
@@ -378,6 +378,9 @@ pub const GOLDEN_REASONS: [&str; 401] = [
     "listDirectoryNotDirectory",
     "listDirectoryNotFound",
     "listDirectoryReadFailed",
+    // ⭐ T-FIX-2012551：循环展开物化超上限（2af8c46ae；`domain/render.rs` 1 处 ＋
+    // `song_overview_provider.rs` 2 处）。
+    "loopExpansionTooLarge",
     // ⭐ T-FIX-2005469：有损编码失败（`domain/render.rs:5340`）与不支持的导出采样率
     // （`domain/render.rs:2615`）。
     "lossyEncodeFailed",
@@ -2376,7 +2379,13 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // 黄金表漏登，基线实测 `left:` 键站点 487、reason 数 403）。恒等式仍闭合：
 // 488 = 字面 460 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；502 = 488 ＋ 参数名 12 ＋
 // 未分类登记 2。数值以本判据的 `left:` 报出值为准（⛔ 不手算）。
-const REASON_OCCURRENCES_TOTAL: usize = 502;
+// ⭐ T-FIX-2012551（本支，活尖端 `0ce6d8e0`）：出现 502 → **505**、
+// 键站点 488 → **491**、字面站点 460 → **463**（＋3：`loopExpansionTooLarge` 的
+// 3 处字面站点 —— `domain/render.rs` 1 处 ＋ `song_overview_provider.rs` 2 处；
+// 该 reason 由 2af8c46ae“循环展开物化上限”合入）。恒等式仍闭合：
+// 491 = 字面 463 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；505 = 491 ＋ 参数名 12 ＋
+// 未分类登记 2。数值以本判据的 `left:` 报出值与 `print_fault_vocabulary_metrics` 为准（⛔ 不手算）。
+const REASON_OCCURRENCES_TOTAL: usize = 505;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2389,8 +2398,8 @@ const REASON_OCCURRENCES_TOTAL: usize = 502;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 488;
-const REASON_LITERAL_SITES_TOTAL: usize = 460;
+const REASON_KEY_SITES_TOTAL: usize = 491;
+const REASON_LITERAL_SITES_TOTAL: usize = 463;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
 const REASON_DYNAMIC_SITES_TOTAL: usize = 21;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
@@ -2760,7 +2769,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 401] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
     // ⭐ T-FIX-2005347：键取自 `domain/notes.rs:7775` 的字面站点（实测）。
     (
         "addTrackIdMustBeString",
@@ -3023,6 +3032,20 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 401] = [
     (
         "listDirectoryReadFailed",
         &["directory", "ioError", "reason"],
+    ),
+    (
+        // ⭐ T-FIX-2012551：键取自 2af8c46ae 的 3 处字面站点（实测；`domain/render.rs` 1 处
+        // 6 键 ＋ `song_overview_provider.rs` 2 处 2 键，合并 7 键）。
+        "loopExpansionTooLarge",
+        &[
+            "cause",
+            "clipId",
+            "limit",
+            "noteId",
+            "placementId",
+            "reason",
+            "requested",
+        ],
     ),
     (
         // ⭐ T-FIX-2005469：键取自 `domain/render.rs:5340` 的字面站点（实测）。
@@ -4889,8 +4912,15 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// `notFrozen` 各 3 键 ＋ `auxReturnBus` 4 键，3 reason 行 ＋ 10 键行）。
 /// 新摘要 `7c898207b5951d2eb4b8262ad6c022d8296bf9e77e57d116843d1906a8946b42`
 /// 由本判据的 `left:` 报出值照抄（⛔ 不手算）。
+/// ⭐ T-FIX-2012551（本支，活尖端 `0ce6d8e0`）：reason 数 404 → **405**、
+/// 规范行数 1881 → **1889**（1 条新 reason `loopExpansionTooLarge` 的 3 处字面站点：
+/// `domain/render.rs` 1 处 6 键（reason/requested/limit/placementId/clipId/noteId）
+/// ＋ `song_overview_provider.rs` 2 处 2 键（reason/cause），合并 7 键，
+/// 1 reason 行 ＋ 7 键行；该 reason 由 2af8c46ae“循环展开物化上限”合入）。
+/// 新摘要 `201033e13b8a83631c08783f55f02d4deb2ab96ec32dae4ffcebcfa50267e249`
+/// 由本判据的 `left:` 报出值照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "7c898207b5951d2eb4b8262ad6c022d8296bf9e77e57d116843d1906a8946b42";
+    "201033e13b8a83631c08783f55f02d4deb2ab96ec32dae4ffcebcfa50267e249";
 
 /// ⭐ T-FIX-744（本支，活尖端 79550b3）：`production_region` / `test_region` 改成
 /// 抹除/只保留全部 `#[cfg(test)]` 条目后，冻结面暴露此前被首个测试模块截断的
@@ -4899,9 +4929,9 @@ pub const FROZEN_REASON_SURFACE_SHA256: &str =
 /// 由本判据 `left:` 报出值照抄。
 ///
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 404;
+pub const REASON_SURFACE_REASONS: usize = 405;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1881;
+pub const REASON_SURFACE_LINES: usize = 1889;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
@@ -5090,7 +5120,9 @@ fn the_reason_surface_digest_is_frozen_and_documented() {
     // ⭐ T-FIX-2006322（本支）：新增 `src/domain/export_musicxml.rs` 与
     // `src/domain/import_musicxml.rs` ⇒ 62 → 64（两文件均不含 `reason`
     // 键；摘要逐位不变）。
-    assert_eq!(files.len(), 64, "生产区 `.rs` 文件数（规范形式的分母之一）");
+    // ⭐ T-FIX-2006632（本支）：新增 `src/dispatch_timing.rs` ⇒ 64 → 65（该文件不含
+    // `reason` 键；摘要逐位不变）。
+    assert_eq!(files.len(), 65, "生产区 `.rs` 文件数（规范形式的分母之一）");
     let canonical = reason_surface(&files);
     let digest = yeban_model::AssetHash::of_bytes(canonical.as_bytes())
         .as_str()

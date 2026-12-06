@@ -27,7 +27,7 @@
 
 > ⚠ **工具名勘误（2026-12-05 补注；不改上文任何决策）**：本文正文里的 `yeban_apply_ops`
 > **不是注册 MCP 工具**——`crates/` 内 `grep -rnw yeban_apply_ops` 零命中，注册表
-> `crates/yeban-mcp/src/tools.rs` 的 52 个工具名里也没有它。现行落点：MCP 侧同管线出口为
+> `crates/yeban-mcp/src/tools.rs` 的 54 个工具名里也没有它。现行落点：MCP 侧同管线出口为
 > **`yeban_edit_notes`**（`crates/yeban-mcp/src/tools.rs:1439`）；app/CLI 侧为
 > `crates/yeban-app/src/apply_ops.rs:306` 的 `pub fn apply_ops` 与 CLI 开关 `--apply-ops`
 > （`crates/yeban-app/src/cli.rs:223`）。正文保留旧名以维持决策可追溯性；**请勿把

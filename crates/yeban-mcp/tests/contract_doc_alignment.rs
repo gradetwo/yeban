@@ -22,17 +22,19 @@ fn read(rel: &str) -> String {
 #[test]
 fn tool_counts_and_feature_defaults_match_implementation() {
     let doc = read("docs/tool-availability.md");
-    assert!(doc.contains("TOOL_COUNT = 52"), "工具数应为 52");
+    assert!(doc.contains("TOOL_COUNT = 54"), "工具数应为 54");
     assert!(
         doc.contains("DOCUMENTED_TOOL_COUNT 10"),
         "documented 工具数应为 10"
     );
-    assert!(doc.contains("EXTENSION_TOOL_COUNT 42"), "扩展工具数应为 42");
+    assert!(doc.contains("EXTENSION_TOOL_COUNT 44"), "扩展工具数应为 44");
     assert!(
-        doc.contains("其余工具（现 50 个）"),
-        "无 provider 工具数应为 50"
+        doc.contains("其余工具（现 52 个）"),
+        "无 provider 工具数应为 52"
     );
-    assert!(!doc.contains("TOOL_COUNT = 44"), "陈旧 44 不得回归");
+    // 注：必须带反引号——裸串 "TOOL_COUNT = 44" 也会命中 "EXTENSION_TOOL_COUNT = 44"
+    //（现 44 个扩展工具，tool-availability.md:53），那是现行值不是陈旧值。
+    assert!(!doc.contains("`TOOL_COUNT = 44`"), "陈旧 44 不得回归");
     assert!(!doc.contains("现 46 个"), "陈旧 46 不得回归");
     assert!(
         read("crates/yeban-app/Cargo.toml")
