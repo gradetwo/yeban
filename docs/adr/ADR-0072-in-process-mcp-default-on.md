@@ -24,9 +24,10 @@
 
 ## 决定
 
-### D1: `default = ["in-process-mcp"]`
+### D1: `default = ["in-process-mcp", "midi-input"]`
 
 `crates/yeban-app/Cargo.toml` 的 `[features]` 加 `default = ["in-process-mcp"]`。
+现行 `default` 为 `["in-process-mcp", "midi-input"]`：其中 `midi-input` 是 ADR-0006 D5 的既有默认项（D5 的“产品和模块全部完整后要改为默认开”未来义务已由 T-FIX-2005101 落地），非本 ADR 新增。
 `--no-default-features` 仍可整组关掉，关掉后的产物行为与本 ADR 之前一致。
 
 ### D2: 守卫名单移除一条，其余不变
@@ -47,9 +48,10 @@
 `release.yml` 的依赖图断言改新口径：默认档 `yeban-mcp` 命中必须 ≥ 1；
 负对照 `--no-default-features` 命中必须为 0 且依赖图指标必须变小；
 `yeban-ui-mcp`／`yeban-ui-test-port` 在默认档仍必须为 0。产物级拒绝判据改查
-仍默认关的三个开关（`--enable-ui-mcp-http`、`--export-als`、`--export-logic`）。
-`yeban-mcp` 二进制自身的 `mcp-http` 仍默认关，`scripts/gates/check_release_defaults.sh`
-不受本裁决影响。
+仍默认关的四个开关（`--enable-ui-mcp-http`、`--export-als`、`--export-logic`、`--inspect-logic`）。
+`yeban-mcp` 二进制自身的 `mcp-http` 仍默认关；`scripts/gates/check_release_defaults.sh`
+已按统一发行构建改为有界探针（后台启动产物→限时轮询→断言→必杀，不再同步等 EOF），
+单独 `cargo build -p yeban-mcp` 的产物仍走拒绝路径。
 
 ### D5: 拒绝判据的编译条件不变
 
