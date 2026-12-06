@@ -49,12 +49,12 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 \centering
 \begin{tikzpicture}[node distance=0.45cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
-  \node[box] (a) {Installer / build};
-  \node[box, right=of a] (b) {First launch};
-  \node[box, right=of b] (c) {Onboarding tour};
-  \node[box, right=of c] (d) {Track + clip};
-  \node[box, right=of d] (e) {Audition};
-  \node[box, right=of e] (f) {Export WAV};
+  \node[box] (a) {Instalador / compilación};
+  \node[box, right=of a] (b) {Primer arranque};
+  \node[box, right=of b] (c) {Visita guiada};
+  \node[box, right=of c] (d) {Pista + clip};
+  \node[box, right=of d] (e) {Escuchar};
+  \node[box, right=of e] (f) {Exportar WAV};
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (d) -- (e); \draw[->] (e) -- (f);
 \end{tikzpicture}

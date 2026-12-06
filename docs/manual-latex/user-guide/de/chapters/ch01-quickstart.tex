@@ -48,12 +48,12 @@ Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
 \centering
 \begin{tikzpicture}[node distance=0.45cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
-  \node[box] (a) {Installer / build};
-  \node[box, right=of a] (b) {First launch};
-  \node[box, right=of b] (c) {Onboarding tour};
-  \node[box, right=of c] (d) {Track + clip};
-  \node[box, right=of d] (e) {Audition};
-  \node[box, right=of e] (f) {Export WAV};
+  \node[box] (a) {Installation / Build};
+  \node[box, right=of a] (b) {Erster Start};
+  \node[box, right=of b] (c) {Einführungstour};
+  \node[box, right=of c] (d) {Spur + Clip};
+  \node[box, right=of d] (e) {Anhören};
+  \node[box, right=of e] (f) {WAV exportieren};
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (d) -- (e); \draw[->] (e) -- (f);
 \end{tikzpicture}
