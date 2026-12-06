@@ -24,24 +24,24 @@ Compasso & Batida grande & Subdivisão & Uso típico \\
 \midrule
 3/4 & três tempos de semínima & mínimas/semínimas por tempo & valsa, marcha de três tempos \\
 6/8 & duas batidas grandes (três colcheias cada) & três colcheias por batida grande & barcarola, refrão lírico, swing \\
-12/8 & quatro batidas grandes (três colcheias cada) & blues lento, gospel & sensação ternária por tempo \\
+12/8 & quatro batidas grandes (três colcheias cada) & três colcheias por batida grande & blues lento, gospel \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Uma hemíola ouve temporariamente ``dois grupos de três'' como ``três grupos de dois'' (ou o inverso). Em 6/8, dividir cada batida grande ao meio cria uma ilusão de 3/4; em 3/4, esticar dois grupos em três cada cria uma ilusão de 6/8. Coloque uma hemíola perto do fim de uma frase para sugerir uma mudança de seção que se aproxima.
+Uma hemíola ouve temporariamente ``dois grupos de três'' como ``três grupos de dois'' (ou o inverso). Em 6/8, reagrupar as seis colcheias em três grupos de duas cria uma ilusão de 3/4; em 3/4, reagrupá-las em dois grupos de três cria uma ilusão de 6/8. Coloque uma hemíola perto do fim de uma frase para sugerir uma mudança de seção que se aproxima.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
   \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
-  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \foreach \b/\lab in {1/1,3/2,5/3,7/4,9/5,11/6} { \node at (\b,2.35) {\lab}; }
   \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
   \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
-  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {large beat 1};
-  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {large beat 2};
-  \node[gray] at (1.5,-0.4) {three eighths};
-  \node[gray] at (7.5,-0.4) {three eighths};
+  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {batida grande 1};
+  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {batida grande 2};
+  \node[gray] at (1.5,-0.4) {três colcheias};
+  \node[gray] at (7.5,-0.4) {três colcheias};
 \end{tikzpicture}
 \caption*{Figura 12-1: As duas batidas grandes do 6/8. Cada uma contém três colcheias; não trate as seis colcheias como seis tempos independentes.}
 \end{figure}
@@ -102,7 +102,7 @@ Oito compassos podem se dividir como ``2+2+4'': dois compassos estabelecem o mot
 \begin{itemize}
   \item \textbf{Metallica, ``Nothing Else Matters''} (6/8): Dois tempos amplos de semínima pontuada divididos em três dão ao arpejo um pulso balançante e íntimo que ainda assim cresce até virar um hino.
   \item \textbf{Queen, ``We Are the Champions''} (6/8): Constrói uma tensão contida sobre um verso balançante em 6/8 antes de abrir o refrão numa liberação coral completa sobre o mesmo pulso composto.
-  \item \textbf{Jay Chou, ``Common Jasmin Orange'' (七里香)}: Liga motivos curtos de resposta ao longo do verso, quebra o ritmo da frase na ponte e resolve com clareza de volta ao refrão.
+  \item \textbf{Jay Chou, ``Common Jasmine Orange'' (七里香)}: Liga motivos curtos de resposta ao longo do verso, quebra o ritmo da frase na ponte e resolve com clareza de volta ao refrão.
 \end{itemize}
 
 \section{Exercícios}
@@ -135,7 +135,7 @@ Seção & Âncora de ajuda no aplicativo & Nota \\
 \endhead
 6/8 e hemíola & \texttt{music-theory-compound-meter} & Figura 12-1 \\
 Acentos e 3:2 & \texttt{music-theory-groove-hemiola} & Regras \\
-Frase e motivo & \texttt{music-theory-phrase-motif} & Tabela 12-1 \\
+Frase e motivo & \texttt{music-theory-phrase-motif} & Seção Frase e motivo \\
 Trabalhos das seções & \texttt{music-theory-section-function} & Estrutura \\
 Como fazer no Yeban & \texttt{music-theory-motif-variations} & Operação \\
 Exercícios & \texttt{music-theory-ch12-practice} & Respostas neste capítulo \\

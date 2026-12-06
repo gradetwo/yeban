@@ -12,7 +12,7 @@
   \item In Yeban vier Variationen eines Motivs herstellen (Sequenz, Umkehrung, Augmentation, Fragmentierung) und acht Takte zusammensetzen.
 \end{itemize}
 
-\section{6/8 ist nicht „sechs Schläge zu vier pro Takt“}
+\section{6/8 ist nicht „sechs Viertelschläge pro Takt“}
 
 3/4 hat drei gleiche Schläge; 6/8 ist ein zusammengesetztes Metrum aus zwei großen Schlägen, die je drei Achtel enthalten. Für das Ohr fühlt sich 3/4 wie ein Walzer an, 6/8 wie eine wiegende Barkarole. Entscheiden Sie vor dem Schreiben, wo der „große Schlag“ liegt:
 
@@ -25,18 +25,18 @@ Metrum & Großer Schlag & Unterteilung & Typische Verwendung \\
 \midrule
 3/4 & drei Viertelnoten-Schläge & Halbe/Viertel pro Schlag & Walzer, Drei-Schlag-Marsch \\
 6/8 & zwei große Schläge (je drei Achtel) & drei Achtel pro großem Schlag & Barkarole, lyrischer Refrain, Swing \\
-12/8 & vier große Schläge (je drei Achtel) & langsamer Blues, Gospel & Dreiergefühl pro Schlag \\
+12/8 & vier große Schläge (je drei Achtel) & drei Achtel pro großem Schlag & langsamer Blues, Gospel \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Eine Hemiole hört vorübergehend „zwei Dreiergruppen“ als „drei Zweiergruppen“ (oder umgekehrt). In 6/8 erzeugt das Halbieren jedes großen Schlags eine 3/4-Illusion; in 3/4 erzeugt das Dehnen zweier Gruppen zu je drei eine 6/8-Illusion. Setzen Sie eine Hemiole nahe an ein Phrasenende, um einen kommenden Abschnittswechsel anzudeuten.
+Eine Hemiole hört vorübergehend „zwei Dreiergruppen“ als „drei Zweiergruppen“ (oder umgekehrt). In 6/8 erzeugt die Umgruppierung der sechs Achtel in drei Zweiergruppen eine 3/4-Illusion; in 3/4 erzeugt die Umgruppierung in zwei Dreiergruppen eine 6/8-Illusion. Setzen Sie eine Hemiole nahe an ein Phrasenende, um einen kommenden Abschnittswechsel anzudeuten.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
   \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
-  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \foreach \b/\lab in {1/1,3/2,5/3,7/4,9/5,11/6} { \node at (\b,2.35) {\lab}; }
   \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
   \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
   \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {großer Schlag 1};
@@ -103,7 +103,7 @@ Acht Takte können sich als „2+2+4“ teilen: zwei Takte etablieren das Motiv,
 \begin{itemize}
   \item \textbf{Metallica, „Nothing Else Matters“} (6/8): Zwei breite punktierte Viertel-Schläge, in Dreier geteilt, geben dem Arpeggio einen wiegenden, intimen Puls, der sich dennoch zur Hymne steigern lässt.
   \item \textbf{Queen, „We Are the Champions“} (6/8): Baut über einer wiegenden 6/8-Strophe leise Spannung auf, bevor der Refrain sich auf demselben zusammengesetzten Puls zu vollem Chorklang öffnet.
-  \item \textbf{Jay Chou, „Common Jasmin Orange“ (七里香)}: Verknüpft kurze Antwortmotive über die Strophe, bricht den Phrasenrhythmus in der Bridge und löst sich sauber in den Refrain zurück auf.
+  \item \textbf{Jay Chou, „Common Jasmine Orange“ (七里香)}: Verknüpft kurze Antwortmotive über die Strophe, bricht den Phrasenrhythmus in der Bridge und löst sich sauber in den Refrain zurück auf.
 \end{itemize}
 
 \section{Übungen}
@@ -136,7 +136,7 @@ Abschnitt & Hilfe-Anker in der Anwendung & Hinweis \\
 \endhead
 6/8 und Hemiole & \texttt{music-theory-compound-meter} & Abbildung 12-1 \\
 Akzente und 3:2 & \texttt{music-theory-groove-hemiola} & Regeln \\
-Phrase und Motiv & \texttt{music-theory-phrase-motif} & Tabelle 12-1 \\
+Phrase und Motiv & \texttt{music-theory-phrase-motif} & Abschnitt Phrase und Motiv \\
 Aufgaben der Abschnitte & \texttt{music-theory-section-function} & Struktur \\
 Wie man das in Yeban macht & \texttt{music-theory-motif-variations} & Operation \\
 Übungen & \texttt{music-theory-ch12-practice} & Antworten in diesem Kapitel \\

@@ -22,18 +22,18 @@
 \midrule
 3/4 & 4분음표 박자 세 개 & 박마다 2분/4분음표 & 왈츠, 세 박자 행진곡 \\
 6/8 & 큰 박자 두 개(각 8분음표 세 개) & 큰 박자마다 8분음표 세 개 & 바카롤, 서정적 코러스, 스윙 \\
-12/8 & 큰 박자 네 개(각 8분음표 세 개) & 느린 블루스, 복음성가 & 박마다 셋 느낌 \\
+12/8 & 큰 박자 네 개(각 8분음표 세 개) & 큰 박자마다 8분음표 세 개 & 느린 블루스, 복음성가 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-헤미올라는 ``셋씩 두 묶음''을 잠시 ``둘씩 세 묶음''으로(또는 그 반대로) 듣게 만든다. 6/8에서 각 큰 박자를 반으로 자르면 3/4의 착시가 생기고, 3/4에서 두 묶음을 세 묶음으로 늘이면 6/8의 착시가 생긴다. 헤미올라는 악구 끝 부근에 두어 다음 섹션의 변화를 암시하라.
+헤미올라는 ``셋씩 두 묶음''을 잠시 ``둘씩 세 묶음''으로(또는 그 반대로) 듣게 만든다. 6/8에서 여섯 개의 8분음표를 둘씩 세 묶음으로 다시 묶으면 3/4의 착시가 생기고, 3/4에서 셋씩 두 묶음으로 다시 묶으면 6/8의 착시가 생긴다. 헤미올라는 악구 끝 부근에 두어 다음 섹션의 변화를 암시하라.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
   \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
-  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \foreach \b/\lab in {1/1,3/2,5/3,7/4,9/5,11/6} { \node at (\b,2.35) {\lab}; }
   \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
   \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
   \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {큰 박자 1};
@@ -122,7 +122,7 @@
 \endhead
 6/8과 헤미올라 & \texttt{music-theory-compound-meter} & 그림 12-1 \\
 강세와 3:2 & \texttt{music-theory-groove-hemiola} & 규칙 \\
-악구와 동기 & \texttt{music-theory-phrase-motif} & 표 12-1 \\
+악구와 동기 & \texttt{music-theory-phrase-motif} & 악구와 동기 절 \\
 섹션의 역할 & \texttt{music-theory-section-function} & 구조 \\
 여비안에서 하는 법 & \texttt{music-theory-motif-variations} & 조작 \\
 연습 문제 & \texttt{music-theory-ch12-practice} & 정답은 이 장에 있음 \\

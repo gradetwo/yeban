@@ -12,7 +12,7 @@
 \item Dans Yeban, faire quatre variations d'un motif (séquence, inversion, augmentation, fragmentation) et assembler huit barres.
 \end{itemize}
 
-\section{6/8 n'est pas "six battements de quatre par barre""}
+\section{6/8 n'est pas « six temps de noire par mesure »}
 
 Le 3/4 a trois battements égaux; le 6/8 est un mètre composé de deux grands battements, chacun contenant trois huitièmes. A l'oreille, 3/4 se sent comme une valse, 6/8 comme une barcarole qui oscille. Décidez où se trouve le « grand beat » avant d'écrire :
 
@@ -24,24 +24,24 @@ Metre & Large beat & Subdivision & Typical use \\
 \midrule
 3/4 & three quarter-note beats & halves/quarters per beat & waltz, three-beat march \\
 6/8 & two large beats (three eighths each) & three eighths per large beat & barcarolle, lyrical chorus, swing \\
-12/8 & four large beats (three eighths each) & slow blues, gospel & triple feel per beat \\
+12/8 & four large beats (three eighths each) & three eighths per large beat & slow blues, gospel \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Une hémiola entend temporairement « deux groupes de trois » comme « trois groupes de deux » (ou l'inverse). En 6/8, couper chaque grand battement en deux crée une illusion 3/4 ; en 3/4, étirer deux groupes en trois chacun crée une illusion 6/8. Placez une hémiola près d'une phrase qui se termine pour suggérer un changement de section à venir.
+Une hémiola entend temporairement « deux groupes de trois » comme « trois groupes de deux » (ou l'inverse). En 6/8, regrouper les six croches en trois groupes de deux crée une illusion 3/4 ; en 3/4, les regrouper en deux groupes de trois crée une illusion 6/8. Placez une hémiola près d'une phrase qui se termine pour suggérer un changement de section à venir.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
   \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
-  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \foreach \b/\lab in {1/1,3/2,5/3,7/4,9/5,11/6} { \node at (\b,2.35) {\lab}; }
   \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
   \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
-  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {large beat 1};
-  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {large beat 2};
-  \node[gray] at (1.5,-0.4) {three eighths};
-  \node[gray] at (7.5,-0.4) {three eighths};
+  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {grand battement 1};
+  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {grand battement 2};
+  \node[gray] at (1.5,-0.4) {trois croches};
+  \node[gray] at (7.5,-0.4) {trois croches};
 \end{tikzpicture}
 \caption*{Figure 12-1: The two large beats of 6/8. Each contains three eighths; do not treat the six eighths as six independent beats.}
 \end{figure}
@@ -102,7 +102,7 @@ Huit barres peuvent se diviser en ``2+2+4'': deux barres établissent le motif, 
 \begin{itemize}
 \item \textbf{Metallica, ``Rien d'autre ne compte''} (6/8): Deux battements larges par quatre divisés en trois donnent à l'arpège une impulsion intime qui balance encore en hymne.
 \item \textbf{Queen, ``We Are the Champions''} (6/8): Construise une tension silencieuse sur un verset 6/8 de bascule avant d'ouvrir le chœur dans la libération totale du choeur sur la même impulsion composée.
-\item \textbf{Jay Chou, ``Common Jasmin Orange'' (-)}: Liens de courts motifs de réponse à travers le verset, casse le rythme de phrase dans le pont, et se résolve proprement dans le choeur.
+\item \textbf{Jay Chou, ``Common Jasmine Orange'' (-)}: Liens de courts motifs de réponse à travers le verset, casse le rythme de phrase dans le pont, et se résolve proprement dans le choeur.
 \end{itemize}
 
 \section{Exercices}
@@ -135,7 +135,7 @@ Section & In-app help anchor & Note \\
 \endhead
 6/8 and hemiola & \texttt{music-theory-compound-meter} & Figure 12-1 \\
 Accents and 3:2 & \texttt{music-theory-groove-hemiola} & Rules \\
-Phrase and motif & \texttt{music-theory-phrase-motif} & Table 12-1 \\
+Phrase and motif & \texttt{music-theory-phrase-motif} & Section Phrase and motif \\
 Section jobs & \texttt{music-theory-section-function} & Structure \\
 How to do it in Yeban & \texttt{music-theory-motif-variations} & Operation \\
 Exercises & \texttt{music-theory-ch12-practice} & Answers in this chapter \\
