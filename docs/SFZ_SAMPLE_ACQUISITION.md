@@ -16,8 +16,11 @@
 
 **由此产生的静默缺口（G4）**：直接 `yeban_load_sfz` 一份采样未落地的 SFZ，`status`
 仍是 `success`（文本确实解析、registry 确实注册了），但 `data.warnings[]` 会点名
-`sfzSamplesUnreadable`；绑到采样器轨后 `yeban_render_master` **整轨数字静音**——
-采样器路径没有正弦回退。要出声，必须先按下面的步骤把字节取回来。
+`sfzSamplesUnreadable`；绑到采样器轨后 `yeban_render_master` **整轨数字静音**。
+这里要按两条腿分述：引擎采样器链对 `NO_SAMPLE` 区域**静音**并计入 `silent_region_count`
+（`export_wav.rs:481-482`）；CLI `--sfz` 旁路则对缺样本回退 **440 Hz 正弦**，并在回执写
+`fallback=sine(missing=N)`（`export_wav.rs:482-485`；`cli.rs:508`、`:8975-8981`，T-FIX-2003195）。
+要出声，必须先按下面的步骤把字节取回来；CLI 旁路的正弦只是提示音，不是采样器链行为。
 
 ## 1. 取一个乐器（有 repo+pin 的 28 款：其中 26 款纯 git、2 款 Karoryfer 同时有 archive）
 

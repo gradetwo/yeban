@@ -2,7 +2,7 @@
   "$schema":   "../../schemas/assets.manifest.schema.json",
   "category":   "samples",
   "version":   "1.0.0",
-  "policy":   "登记式(registry-only): 官方仓库**不随包分发**任何采样字节。总素材 10 061 836 870 字节 (9.371 GiB)/21 504 个文件, 超过 GitHub 单次 push 2 GB 上限, 也不该让每次 clone 背 9.4 GiB。因此每条 item 带 optional=true: 门禁不因文件缺失报错, 但会打印未随仓库分发的条数。素材由使用者按 instruments[].repo + pin(或 archive.url)自行拉取, 并用本清单的 sha256 校验。",
+  "policy": "登记式(registry-only): 官方仓库**不随包分发**任何采样字节。上游总素材 21 504 个文件 / 10 061 836 870 字节 (9.371 GiB)，其中登记 20 593 个文件 / 9 844 166 882 字节 (9.168 GiB)，排除 911 个文件 / 217 669 988 字节；两套口径独立，不可相加或互换。登记体量超过 GitHub 单次 push 2 GB 上限, 也不该让每次 clone 背 9.4 GiB。因此每条 item 带 optional=true: 门禁不因文件缺失报错, 但会打印未随仓库分发的条数。素材由使用者按 instruments[].repo + pin(或 archive.url)自行拉取, 并用本清单的 sha256 校验。",
   "upstream":   {
     "source_repo": "apple2011:music/groove (本机兄弟工作树, 非 yeban 仓库的一部分)",
     "source_manifest": "groove/public/samples/manifest.json",
