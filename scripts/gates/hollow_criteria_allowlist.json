@@ -1,12 +1,12 @@
 {
-  "baseline_sha": "e56d6b3",
+  "baseline_sha": "8122b3f",
   "policy": "只减不增棘轮：恢复为真实行为判据后守卫会报陈旧条目要求删除；新增空心测试不得直接加入本表。",
-  "count": 91,
+  "count": 87,
   "entries": [
     {
       "path": "crates/yeban-app/tests/arrangement_track_context_menu.rs",
       "reasons": [
-        "name_body_mismatch(1/11)"
+        "name_body_mismatch(1/12)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -169,9 +169,9 @@
     {
       "path": "crates/yeban-app/tests/delete_selected_clip.rs",
       "reasons": [
-        "migration_hollow_marker(8/8)",
-        "isomorphic_grep_clone(8/8)",
-        "name_body_mismatch(2/8)"
+        "migration_hollow_marker(8/12)",
+        "isomorphic_grep_clone(8/12)",
+        "name_body_mismatch(2/12)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -276,9 +276,9 @@
     {
       "path": "crates/yeban-app/tests/live_ui_mcp.rs",
       "reasons": [
-        "migration_hollow_marker(62/65)",
-        "isomorphic_grep_clone(62/65)",
-        "name_body_mismatch(30/65)"
+        "migration_hollow_marker(56/65)",
+        "isomorphic_grep_clone(56/65)",
+        "name_body_mismatch(28/65)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -344,7 +344,7 @@
       "reasons": [
         "migration_hollow_marker(7/7)",
         "isomorphic_grep_clone(7/7)",
-        "name_body_mismatch(5/7)"
+        "name_body_mismatch(4/7)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -387,7 +387,7 @@
     {
       "path": "crates/yeban-app/tests/project_templates.rs",
       "reasons": [
-        "name_body_mismatch(1/13)"
+        "name_body_mismatch(1/16)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -403,9 +403,9 @@
     {
       "path": "crates/yeban-app/tests/record_device_wiring.rs",
       "reasons": [
-        "migration_hollow_marker(14/15)",
-        "isomorphic_grep_clone(14/15)",
-        "name_body_mismatch(5/15)"
+        "migration_hollow_marker(14/14)",
+        "isomorphic_grep_clone(14/14)",
+        "name_body_mismatch(5/14)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -441,9 +441,9 @@
     {
       "path": "crates/yeban-app/tests/roll_edit_tools.rs",
       "reasons": [
-        "migration_hollow_marker(23/33)",
-        "isomorphic_grep_clone(22/33)",
-        "name_body_mismatch(22/33)"
+        "migration_hollow_marker(23/53)",
+        "isomorphic_grep_clone(23/53)",
+        "name_body_mismatch(23/53)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -554,9 +554,7 @@
     {
       "path": "crates/yeban-app/tests/song_overview_panel.rs",
       "reasons": [
-        "migration_hollow_marker(27/30)",
-        "isomorphic_grep_clone(27/30)",
-        "name_body_mismatch(5/30)"
+        "name_body_mismatch(1/28)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -684,7 +682,7 @@
     {
       "path": "crates/yeban-app/tests/ui_module_actions.rs",
       "reasons": [
-        "migration_hollow_marker(2/2)"
+        "migration_hollow_marker(1/2)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -710,7 +708,7 @@
     {
       "path": "crates/yeban-dsp/tests/r77_hard_assertion_audit.rs",
       "reasons": [
-        "name_body_mismatch(2/21)"
+        "name_body_mismatch(1/20)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -718,7 +716,7 @@
     {
       "path": "crates/yeban-engine/tests/sfz_instrument.rs",
       "reasons": [
-        "name_body_mismatch(1/125)"
+        "name_body_mismatch(1/128)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -726,7 +724,7 @@
     {
       "path": "crates/yeban-mcp/tests/props_176.rs",
       "reasons": [
-        "name_body_mismatch(1/6)"
+        "name_body_mismatch(1/7)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -758,7 +756,7 @@
     {
       "path": "crates/yeban-app/src/bridge.rs",
       "reasons": [
-        "name_body_mismatch(1/91)"
+        "name_body_mismatch(1/95)"
       ],
       "tracking": "未编号",
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。91 条 #[test] 中 1 条（slint_text_contracts_for_colors_and_pitch_lanes）名字含行为词 contracts 而体仅 read_to_string(ui/tokens.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -766,7 +764,7 @@
     {
       "path": "crates/yeban-app/src/elements.rs",
       "reasons": [
-        "name_body_mismatch(2/38)"
+        "name_body_mismatch(2/40)"
       ],
       "tracking": "未编号",
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。38 条 #[test] 中 2 条（mixer_console_is_driven_by_the_projection_and_the_meter_arrays、the_record_button_has_a_click_handler_and_a_wired_record_callback）名字含行为词而体仅 read_to_string(ui/*.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"

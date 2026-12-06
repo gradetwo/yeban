@@ -877,6 +877,20 @@ def main(argv: list[str] | None = None) -> int:
         failures.append(
             f"空心例外条目陈旧（已恢复或已移除，请从 hollow_criteria_allowlist.json 删除）：{rel}"
         )
+
+    # ④b reasons 字串比对（T-FIX-2007301）：已登记条目的 reasons 必须与
+    # 活尖端重算值一致；只比路径集合会让漂移的计数静默通过。
+    reasons_mismatch: list[tuple[str, list[str], list[str]]] = []
+    for rel in registered_hollow:
+        expected = hollow_allowlist[rel].get("reasons", [])
+        actual = hollow_found[rel]
+        if sorted(expected) != sorted(actual):
+            reasons_mismatch.append((rel, expected, actual))
+    for rel, expected, actual in reasons_mismatch:
+        failures.append(
+            f"空心克隆 reasons 不一致：{rel} 期望 {expected} 实际 {actual}"
+            "（请按活尖端重算值更新 hollow_criteria_allowlist.json）"
+        )
     if args.strict_hollow and registered_hollow:
         failures.append(
             f"--strict-hollow: 当前仍有 {len(registered_hollow)} 个已登记空心克隆文件尚未恢复"
@@ -888,7 +902,7 @@ def main(argv: list[str] | None = None) -> int:
         f"[check-test-criteria] 扫过 {len(files)} 个 tests/*.rs + {len(src_files)} 个 src 单测区段文件；"
         f"真实行为判据 {len(behavioral)} 个文件 / {behavioral_fns} 条；"
         f"合法声明守卫 {len(declaration_guards)} 个；"
-        f"空心克隆 {len(hollow_found)} 个（已登记 {len(registered_hollow)} / 未登记 {len(unregistered_hollow)}，不计入行为判据）；"
+        f"空心克隆 {len(hollow_found)} 个（已登记 {len(registered_hollow)} / 未登记 {len(unregistered_hollow)}，reasons 不一致 {len(reasons_mismatch)} 个，不计入行为判据）；"
         f"零判据 {len(zero)} 个（登记例外 {len(EXCEPTIONS)} 条）；"
         f"全忽略 {len(ignored_only)} 个文件；"
         f"ignored={ignored_total}"
