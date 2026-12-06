@@ -18,7 +18,7 @@
 \hline
 \texttt{TrackVolume} & 音轨 ID & dB，$-60$–$+12$ & 音轨静态 \texttt{volume\_db} \\
 \texttt{TrackPan} & 音轨 ID & 双极，$-1$–$+1$ & 音轨静态 \texttt{pan} \\
-\texttt{SendGain} & 音轨 ID ＋ 路由边 ID & dB，$-60$–$+12$ & 该路由边的 \texttt{gain\_db}；缺省为单位增益 0 dB \\
+\texttt{SendGain} & 轨道 ID + 路由边 ID & dB，$-60$--$+12$ & 边 \texttt{gain\_db}；缺省为单位 0 dB \\
 \texttt{DeviceParam} & 音轨 ID ＋ 设备槽位 ＋ 参数下标 & 参数原生单位；模型不声明值域 & 该设备参数的当前值 \\
 \texttt{Macro} & 音轨 ID ＋ 宏下标 & 归一化，$0$–$1$ & 宏当前位置 \\
 \texttt{MidiCc} & 音轨 ID ＋ 控制器号 & 原始 7 位值，$0$–$127$ & 该控制器缺省 0 \\
@@ -60,8 +60,8 @@
 \hline
 界面元素 & 事实 \\
 \hline
-泳道标签 & 音量显示“音量”，声相显示“声相”，发送显示“发送 <路由边 ID>”，设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-读/写角标 & 读关闭时显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 触碰”；两者可同时出现 \\
+泳道标签 & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
+读/写角标 & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
 曲线颜色 & 读打开时用亮色；读关闭时用暗色，但点仍在 \\
 主总线 & 主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做 \\
 空泳道 & 没有点的泳道不持久化；界面只画工程里已经存在的泳道 \\
@@ -273,7 +273,7 @@ tick & 小节 & 值 & 意图 \\
 \label{tab:automation-send-recipe}
 \end{table}
 
-发送增益推子本身不写 \texttt{SendGain} 点；上面这条曲线要靠点击泳道或 MCP 写。发送泳道的实时落点取决于边是否真的搬运音频：有落点的边在监听里生效；查不到、侧链、源是母线或源不是可渲染音轨的边，只在离线导出里生效。
+发送增益推子本身不写 \texttt{SendGain} 点；上面这条曲线要靠点击泳道或 MCP 写。发送泳道的实时落点取决于边是否真的搬运音频：有落点的边在监听里生效；侧链边或查不到的边在监听和导出里都不生效；源是母线或源不是可渲染音轨的边只在离线导出里生效。
 
 \subsection{效果}
 
@@ -346,7 +346,7 @@ tick & 小节 & 值 & 意图 \\
 \hline
 \texttt{TrackVolume} & 生效 & 生效 \\
 \texttt{TrackPan} & 生效 & 生效 \\
-\texttt{SendGain} & 边能搬运音频时生效 & 生效；边无实时落点时只在导出里生效 \\
+\texttt{SendGain} & 边能搬运音频时生效 & 侧链或查不到的边不生效；母线或非可渲染音源边只在导出里生效 \\
 \texttt{DeviceParam} & 只有通道条来源的 \texttt{output\_gain\_db} 生效 & 插入链标量参数生效；未知名字不生效 \\
 \texttt{Macro} & 不生效 & 满足条件时生效：宏存在、有 $\geq$1 个映射、且每个映射目标都落地 \\
 \texttt{MidiCc} & 不生效 & 生效 \\

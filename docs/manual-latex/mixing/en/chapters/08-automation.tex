@@ -60,8 +60,8 @@ In the arrangement view a track can have several automation lanes. Multiple lane
 \hline
 UI element & Fact \\
 \hline
-Lane label & volume shows ``Volume'', pan shows ``Pan'', send shows ``Send <routing-edge ID>'', device parameter shows the parameter name, macro shows the macro name, MIDI CC shows ``CC <number>'' \\
-Read/write badge & read-off shows ``Read off''; a non-\texttt{Off} write mode shows ``\ensuremath{\bullet} Touch''; both can appear together \\
+Lane label & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
+Read/write badge & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
 Curve colour & bright when read is on; dim when read is off, but the points remain \\
 Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\
 Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\
@@ -276,7 +276,7 @@ Tick & Bar & Value & Intent \\
 \label{tab:automation-send-recipe}
 \end{table}
 
-The send-gain slider does not write a \texttt{SendGain} point; the curve above must be placed by clicking a lane or through MCP. The live result depends on whether the edge actually carries audio. Edges with a live landing apply in monitoring; edges that are missing, sidechain-only, sourced from a bus, or sourced from a non-renderable track apply only in offline export.
+The send-gain slider does not write a \texttt{SendGain} point; the curve above must be placed by clicking a lane or through MCP. The live result depends on whether the edge actually carries audio. Edges with a live landing apply in monitoring; sidechain or missing edges apply neither in monitoring nor in export; edges sourced from a bus or a non-renderable track apply only in offline export.
 
 \subsection{Effects}
 
@@ -349,7 +349,7 @@ Target & Live monitoring & Offline export \\
 \hline
 \texttt{TrackVolume} & applies & applies \\
 \texttt{TrackPan} & applies & applies \\
-\texttt{SendGain} & applies when the edge carries audio & applies; an edge without a live landing applies only in export \\
+\texttt{SendGain} & applies when the edge carries audio & sidechain or missing edges do not apply; bus- or non-renderable-source edges apply only in export \\
 \texttt{DeviceParam} & only \texttt{output\_gain\_db} on the channel-strip source applies & insert-chain scalar parameters apply; unknown names do not \\
 \texttt{Macro} & does not apply & applies when the conditions hold: the macro exists, has at least one mapping, and every mapping target lands \\
 \texttt{MidiCc} & does not apply & applies \\

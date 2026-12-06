@@ -31,7 +31,7 @@ possível ler a curva diretamente em relação às posições dos clips.
 \subsection{Desenhar e editar a curva}
 
 A curva de uma pista é feita de vértices em ordem cronológica. Vértices vizinhos se unem por um segmento de curva cuja forma é uma de quatro --- Linear (reta), Exponencial, Logarítmica ou Curva S (entrada e saída suaves); um vértice novo começa como Linear. Adicionar um dá ao parâmetro um valor em um ponto no tempo. Arraste um vértice para mudar seu tempo
-ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto e também valem na exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução. As pistas de automação com alvo Macro ou MIDI CC são sempre «não aplicadas (só exportação)» durante a reprodução em tempo real: afetam apenas a exportação e nunca comandam um parâmetro em tempo real.
+ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto ; na exportação, valem apenas para alvos com pouso de exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução. As pistas de automação com alvo Macro ou MIDI CC são sempre «não aplicadas (só exportação)» durante a reprodução em tempo real: afetam apenas a exportação e nunca comandam um parâmetro em tempo real.
 
 Durante a reprodução, o rótulo do valor atual da pista acompanha o cabeçote de reprodução e é atualizado tick a tick: a leitura é o valor de automação no tick do cabeçote.
 
@@ -99,6 +99,9 @@ Uma exceção a Desativado: mover o fader de volume de uma faixa continua desloc
 \subsection{Vincular um parâmetro}
 
 Uma pista de automação se vincula a um parâmetro específico em uma faixa específica, e o alvo fica fixado quando a pista é criada — não há um seletor de alvo na pista: a primeira pista de um parâmetro aparece quando seu primeiro vértice é confirmado (por exemplo, chamando \texttt{yeban\_edit\_automation} com o alvo); arrastar um fader durante a reprodução (gravação por Toque) não cria uma pista. Os parâmetros de dispositivo (por exemplo, em um efeito de insert) também podem ser alvos de automação; insira o dispositivo e crie uma pista para seu parâmetro da mesma maneira. O alvo de uma pista existente não pode ser mudado na interface — para automatizar outro parâmetro, crie uma pista para esse parâmetro. Mudanças de parâmetro e gravações de automação compartilham um único caminho de commit, então desfazer as restaura passo a passo — você não terá uma mudança de curva que o projeto não conseguiu registrar.
+
+Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; os demais parâmetros de dispositivo só podem receber pontos via MCP.
+A exportação também não é incondicional: só se aplica quando o alvo tem um pouso de exportação; arestas de envio sidechain ou inexistentes e nomes de parâmetro desconhecidos não têm pouso e também não se aplicam na exportação.
 
 \subsection{O limite real do LFO}
 

@@ -60,8 +60,8 @@ En la vista de arreglo, una pista puede tener varios carriles de automatización
 \hline
 Elemento de la interfaz & Hecho \\
 \hline
-Etiqueta del carril & el volumen muestra «Volumen», el panorama muestra «Panorama», el envío muestra «Envío <ID de arista de enrutado>», el parámetro de dispositivo muestra el nombre del parámetro, la macro muestra el nombre de la macro, el CC MIDI muestra «CC <número>» \\
-Insignia de lectura/escritura & lectura apagada muestra «Lectura desactivada»; un modo de escritura distinto de \texttt{Off} muestra «\ensuremath{\bullet} Toque»; ambas pueden aparecer juntas \\
+Etiqueta del carril & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
+Insignia de lectura/escritura & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
 Color de la curva & brillante cuando la lectura está activada; tenue cuando la lectura está desactivada, pero los puntos permanecen \\
 Bus maestro & los carriles de la pista del bus maestro no se dibujan en el arreglo; la mezcla maestra permanece en la tira de la consola \\
 Carril vacío & un carril sin puntos no persiste; la interfaz solo dibuja los carriles que ya existen en el proyecto \\
@@ -278,7 +278,7 @@ Tick & Compás & Valor & Intención \\
 \label{tab:automation-send-recipe}
 \end{table}
 
-El deslizador de ganancia de envío no escribe un punto \texttt{SendGain}; la curva anterior debe colocarse haciendo clic en un carril o mediante MCP. El resultado en vivo depende de si la arista realmente lleva audio. Las aristas con aterrizaje en vivo se aplican en la monitorización; las aristas que faltan, solo de sidechain, con origen en un bus o con origen en una pista no renderizable se aplican solo en la exportación sin conexión.
+El deslizador de ganancia de envío no escribe un punto \texttt{SendGain}; la curva anterior debe colocarse haciendo clic en un carril o mediante MCP. El resultado en vivo depende de si la arista realmente lleva audio. Las aristas con aterrizaje en vivo se aplican en la monitorización; las aristas sidechain o inexistentes no se aplican ni en la monitorización ni en la exportación; las aristas con origen en un bus o en una pista no renderizable se aplican solo en la exportación sin conexión.
 
 \subsection{Efectos}
 
@@ -351,7 +351,7 @@ Objetivo & Monitorización en vivo & Exportación sin conexión \\
 \hline
 \texttt{TrackVolume} & se aplica & se aplica \\
 \texttt{TrackPan} & se aplica & se aplica \\
-\texttt{SendGain} & se aplica cuando la arista lleva audio & se aplica; una arista sin aterrizaje en vivo se aplica solo en la exportación \\
+\texttt{SendGain} & se aplica cuando la arista lleva audio & aristas sidechain o inexistentes no se aplican; aristas de bus o de fuente no renderizable solo en la exportación \\
 \texttt{DeviceParam} & solo \texttt{output\_gain\_db} en la fuente de la tira de canal se aplica & se aplican los parámetros escalares de la cadena de inserción; los nombres desconocidos no \\
 \texttt{Macro} & no se aplica & se aplica cuando se cumplen las condiciones: la macro existe, tiene al menos una asignación y cada objetivo asignado aterriza \\
 \texttt{MidiCc} & no se aplica & se aplica \\

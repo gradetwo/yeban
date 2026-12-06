@@ -18,7 +18,7 @@ Zielvariante & Adressierung & Einheit und nomineller Anzeigebereich & Wert ohne 
 \hline
 \texttt{TrackVolume} & Spur-ID & dB, $-60$--$+12$ & statisch \texttt{volume\_db} \\
 \texttt{TrackPan} & Spur-ID & bipolar, $-1$--$+1$ & statisch \texttt{pan} \\
-\texttt{SendGain} & Spur-ID + Routing-Edge-ID & dB, $-60$--$+12$ & Edge-\texttt{gain\_db}; fehlt = Einheit 0 dB \\
+\texttt{SendGain} & Spur-ID + Routing-Edge-ID & dB, $-60$--$+12$ & Edge-\texttt{gain\_db}; fehlend = Einheit 0 dB \\
 \texttt{DeviceParam} & Spur-ID + Geräteslot + Parameterindex & native Parametereinheit; das Modell deklariert keinen Bereich & aktueller Geräteparameterwert \\
 \texttt{Macro} & Spur-ID + Makroindex & normalisiert, $0$--$1$ & aktuelle Makroposition \\
 \texttt{MidiCc} & Spur-ID + Controllernummer & roher 7-Bit-Wert, $0$--$127$ & Controller-Standard 0 \\
@@ -60,8 +60,8 @@ In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehre
 \hline
 UI-Element & Fakt \\
 \hline
-Spurlabel & Volume zeigt „Volume“, Pan zeigt „Pan“, Send zeigt „Send <Routing-Edge-ID>“, Geräteparameter zeigt den Parameternamen, Makro den Makronamen, MIDI CC „CC <Nummer>“ \\
-Lese-/Schreib-Badge & Read-off zeigt „Read off“; ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} Touch“; beides kann zusammen erscheinen \\
+Spurlabel & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
+Lese-/Schreib-Badge & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
 Kurvenfarbe & hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte bleiben \\
 Master-Bus & Spuren auf der Master-Bus-Spur werden im Arrangement nicht gezeichnet; Master-Mixing bleibt am Konsolenstreifen \\
 Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur Spuren, die im Projekt bereits existieren \\
@@ -277,7 +277,7 @@ Tick & Takt & Wert & Absicht \\
 \label{tab:automation-send-recipe}
 \end{table}
 
-Der Send-Gain-Slider schreibt keinen \texttt{SendGain}-Punkt; die Kurve oben muss per Klick in eine Spur oder über MCP gesetzt werden. Das Live-Ergebnis hängt davon ab, ob die Edge tatsächlich Audio führt. Edges mit einer Live-Landung gelten in der Abhöre; Edges, die fehlen, nur Sidechain sind, von einem Bus kommen oder von einer nicht renderbaren Spur stammen, gelten nur im Offline-Export.
+Der Send-Gain-Slider schreibt keinen \texttt{SendGain}-Punkt; die Kurve oben muss per Klick in eine Spur oder über MCP gesetzt werden. Das Live-Ergebnis hängt davon ab, ob die Edge tatsächlich Audio führt. Edges mit einer Live-Landung gelten in der Abhöre; Sidechain- oder fehlende Edges gelten weder in der Abhöre noch im Export; Edges von einem Bus oder von einer nicht renderbaren Spur gelten nur im Offline-Export.
 
 \subsection{Effekte}
 
@@ -350,7 +350,7 @@ Ziel & Live-Abhöre & Offline-Export \\
 \hline
 \texttt{TrackVolume} & gilt & gilt \\
 \texttt{TrackPan} & gilt & gilt \\
-\texttt{SendGain} & gilt, wenn die Edge Audio führt & gilt; eine Edge ohne Live-Landung gilt nur im Export \\
+\texttt{SendGain} & gilt, wenn die Edge Audio führt & Sidechain- oder fehlende Edges gelten nicht; Edges von Bus oder nicht renderbarer Quelle nur im Export \\
 \texttt{DeviceParam} & nur \texttt{output\_gain\_db} auf der Kanalzug-Quelle gilt & Insert-Ketten-Skalarparameter gelten; unbekannte Namen nicht \\
 \texttt{Macro} & gilt nicht & gilt, wenn die Bedingungen erfüllt sind: Das Makro existiert, hat mindestens eine Zuordnung, und jedes Zuordnungsziel landet \\
 \texttt{MidiCc} & gilt nicht & gilt \\

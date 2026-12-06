@@ -85,8 +85,8 @@ real; pressionar apenas \texttt{A} não a alterna.
 \hline
 Elemento da interface & Fato \\
 \hline
-Rótulo da faixa & volume mostra ``Volume'', pan mostra ``Pan'', send mostra ``Send <ID da aresta de roteamento>'', parâmetro de dispositivo mostra o nome do parâmetro, macro mostra o nome da macro, MIDI CC mostra ``CC <número>'' \\
-Emblema de leitura/escrita & leitura desativada mostra ``Leitura desativada''; um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} Toque»; os dois podem aparecer juntos \\
+Rótulo da faixa & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
+Emblema de leitura/escrita & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
 Cor da curva & brilhante quando a leitura está ligada; fraca quando a leitura está desligada, mas os pontos permanecem \\
 Master bus & as faixas na faixa do master bus não são desenhadas no arranjo; a mixagem do master fica na faixa do console \\
 Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apenas faixas que já existem no projeto \\
@@ -371,8 +371,9 @@ O controle deslizante de ganho de send não escreve um ponto
 \texttt{SendGain}; a curva acima precisa ser colocada clicando em uma
 faixa ou pelo MCP. O resultado ao vivo depende de a aresta realmente
 carregar áudio. Arestas com aterrissagem ao vivo se aplicam na monitoração;
-arestas ausentes, só de sidechain, originadas de um bus, ou originadas de
-uma faixa não renderizável se aplicam somente na exportação offline.
+arestas sidechain ou ausentes não se aplicam nem na monitoração nem na
+exportação; arestas originadas de um bus ou de uma faixa não renderizável
+se aplicam somente na exportação offline.
 
 \subsection{Efeitos}
 
@@ -471,7 +472,7 @@ Alvo & Monitoração ao vivo & Exportação offline \\
 \hline
 \texttt{TrackVolume} & se aplica & se aplica \\
 \texttt{TrackPan} & se aplica & se aplica \\
-\texttt{SendGain} & se aplica quando a aresta carrega áudio & se aplica; uma aresta sem aterrissagem ao vivo se aplica somente na exportação \\
+\texttt{SendGain} & se aplica quando a aresta carrega áudio & arestas sidechain ou ausentes não se aplicam; arestas de bus ou de fonte não renderizável só na exportação \\
 \texttt{DeviceParam} & somente \texttt{output\_gain\_db} na fonte do channel strip se aplica & parâmetros escalares da cadeia de inserts se aplicam; nomes desconhecidos não \\
 \texttt{Macro} & não se aplica & se aplica quando as condições valem: a macro existe, tem pelo menos um mapeamento e cada alvo mapeado aterrissa \\
 \texttt{MidiCc} & não se aplica & se aplica \\

@@ -32,7 +32,7 @@ Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 \subsection{Kurve zeichnen und bearbeiten}
 
 Die Kurve einer Spur besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
-Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert und wirken auch beim Export. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Automationsspuren mit Ziel Macro oder MIDI CC sind während der Echtzeitwiedergabe immer „nicht gelandet (nur Export)“: Sie wirken nur auf den Export und treiben in Echtzeit keinen Parameter.
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Automationsspuren mit Ziel Macro oder MIDI CC sind während der Echtzeitwiedergabe immer „nicht gelandet (nur Export)“: Sie wirken nur auf den Export und treiben in Echtzeit keinen Parameter.
 
 Während der Wiedergabe folgt das Etikett des aktuellen Werts der Spur dem Abspielkopf und aktualisiert sich Tick für Tick: Der angezeigte Wert ist der Automationswert am Tick des Abspielkopfs.
 
@@ -101,6 +101,9 @@ Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt 
 
 Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur, und das Ziel steht bei der Erstellung der Spur fest — in der Spur gibt es keine Zielauswahl: Die erste Spur für einen Parameter entsteht, wenn ihr erster Scheitelpunkt übernommen wird (zum Beispiel durch den Aufruf von \texttt{yeban\_edit\_automation} mit dem Ziel); das Ziehen eines Faders während der Wiedergabe (Touch-Aufnahme) erstellt keine Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls Automatisierungsziele sein; fügen Sie das Gerät ein und erstellen Sie eine Spur für seinen Parameter auf die gleiche Weise. Das Ziel einer vorhandenen Spur lässt sich in der GUI nicht ändern — um einen anderen Parameter zu automatisieren, erstellen Sie eine Spur für diesen Parameter. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
 
+Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; alle anderen Geräteparameter lassen sich nur über MCP mit Automationspunkten versehen.
+Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Landung hat; Sidechain- oder fehlende Send-Kanten und unbekannte Parameternamen haben keine Export-Landung und gelten auch im Export nicht.
+
 \subsection{Die tatsächliche LFO-Grenze}
 
 Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO} (Niederfrequenz-Oszillator): einen,
@@ -128,7 +131,7 @@ Aus diesem Grund beschreibt dieses Kapitel Vibrato und Filter-Sweep als Funktion
 
 \begin{table}[htbp]
 \centering
-\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen außerhalb der App}
 \label{tab:ch06-help}
 \begin{tabular}{ll}
 \hline
