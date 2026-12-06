@@ -12,7 +12,7 @@
 
 
 
-同一份工程可以从三个入口操作：桌面 GUI、终端 TUI、命令行 CLI，此外还有给
+同一份工程可以从四个入口操作：桌面 GUI、终端 TUI、命令行 CLI，以及给
 AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所以做的是同一件事，
 只是交互方式不同。这一章各给一节，告诉你什么时候用哪个。
 
@@ -22,7 +22,7 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 图形桌面、或习惯在终端里工作的场景使用，不必开窗口；具体可用的面板与键位以
 该入口自身的帮助为准，本章不在此手抄一份可能过期的清单。
 
-启动时敲 \texttt{yeban-tui [工程文件.yeban]}（无参数打开演示工程）；\texttt{yeban-tui --help} 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。
+启动时敲 \texttt{yeban-tui [工程文件.yeban]}（无参数打开演示工程）；\texttt{yeban-tui --write-demo <路径>} 把内置演示工程写成 \texttt{.yeban} 文件后退出；\texttt{yeban-tui --help} 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。
 
 \begin{table}[htbp]
 \centering
@@ -53,7 +53,7 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端导出分轨；可配选轨开关只导点名的轨。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
   \item[\texttt{--export-song-overview}] 导出整曲概览（实现列序：情绪张力、疏密、频段，另附异常摘要）。
-  \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 → 快捷键速查」同为一份快捷键策略表的判定结果）。
+  \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 $\to$ 快捷键速查」同为一份快捷键策略表的判定结果）。
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
 
@@ -64,7 +64,7 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 或环境变量 \texttt{YEBAN\_MCP\_HTTP=1} 才会监听。用 \texttt{--no-default-features}
 构建时，调用被门控的开关会得到点名 feature 的用法错误（退出码 2），而不是静默
 忽略。实验性导出（如 \texttt{--export-als}、\texttt{--export-logic}）默认关闭，
-给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban_*}、\texttt{/mcp}）是两条开关，不是同一条。
+给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。
 
 \section{MCP}
 
@@ -102,9 +102,9 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 \path{schemas/mcp-tools.schema.json} 的 enum 现读为准：文档里的数字曾多次过期，
 历史手册里写的值互相矛盾。本章刻意不写具体数字。
 
-SVS 歌唱工具（\texttt{synthesize_singing} / \texttt{svs_job}）是外部 Lingren SVS 服务的 MCP 客户端，
+SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 Lingren SVS 服务的 MCP 客户端，
 不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报
-\texttt{IO_ERROR}，而不是 \texttt{providerUnavailable} 契约；不会假装成功。
+\texttt{IO\_ERROR}，而不是 \texttt{providerUnavailable} 契约；不会假装成功。
 
 本节只讲领域 MCP（\texttt{yeban-mcp}）的两形态；UI 控制面（\texttt{yeban-ui-mcp}）是另一控制面，负责看界面与测试模式下的界面操作，不属本节范围。
 
