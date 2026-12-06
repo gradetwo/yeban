@@ -41,18 +41,25 @@ fn declares_freeze_gui_entry_is_visible_and_addressable() {
         &[
             "callback freeze-track();",
             "root.command-execute(\"freeze-track\")",
-            "@tr(\"冻结当前轨\")",
+            "@tr(\"冻结/解冻当前轨\")",
         ],
         "F-01 主窗口分派 + 菜单",
     );
     has_all(
         HOST,
-        &["\"freeze-track\" =>", "yeban_model::Op::SetTrackFrozen"],
-        "F-01 宿主提交",
+        &[
+            "\"freeze-track\" =>",
+            "yeban_model::Op::SetTrackFrozen",
+            "let new_frozen = !old_frozen;",
+            "GUI: 切换轨冻结",
+            "解冻失败，详见日志",
+            "已解冻当前轨（恢复实时渲染）",
+        ],
+        "F-01/F-02 宿主提交（同一入口开/关）",
     );
     has_all(
         ELEMENTS,
-        &["\"workspace-freeze-track-button\"", "\"冻结当前轨\""],
+        &["\"workspace-freeze-track-button\"", "\"冻结/解冻当前轨\""],
         "F-01 语义注册表",
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -66,7 +73,7 @@ fn declares_freeze_gui_entry_is_visible_and_addressable() {
             .join("LC_MESSAGES/yeban-app.po");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{:?}: {e}", path));
         assert!(
-            text.contains("msgid \"冻结当前轨\""),
+            text.contains("msgid \"冻结/解冻当前轨\""),
             "{loc} 缺少冻结 msgid"
         );
     }

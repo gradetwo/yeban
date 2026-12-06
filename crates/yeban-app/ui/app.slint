@@ -2036,7 +2036,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
-            MenuItem { title: @tr("冻结当前轨"); activated => { root.command-execute("freeze-track"); } }
+            MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
             // ⭐ T-FIX-1029 → T-FIX-1950：两路实验性导出的菜单项按构建 feature 门禁。
             // 未编译时**不实例化**（用户看不到也点不到），⛔ 不靠“点了再报 feature-not-compiled”。

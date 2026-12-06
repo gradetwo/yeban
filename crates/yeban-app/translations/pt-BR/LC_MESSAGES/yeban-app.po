@@ -4196,8 +4196,8 @@ msgstr "O índice {} fornecido pelo seletor não existe na lista de modelos atua
 msgid "速度「{}」不是数字，新工程没有创建（当前工程一位没动）"
 msgstr "O tempo “{}” não é um número; o novo projeto não foi criado (o projeto atual não foi alterado em nada)"
 
-msgid "冻结当前轨"
-msgstr "Congelar a faixa atual"
+msgid "冻结/解冻当前轨"
+msgstr "Congelar / descongelar faixa atual"
 
 msgid "{}"
 msgstr "{}"

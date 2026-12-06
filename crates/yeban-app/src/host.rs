@@ -58305,16 +58305,16 @@ pub fn wire_aether_actions(
                     // 「用户可预期且不会被系统清理」的固定位置推导（`stems_output_dir`），
                     // 不再落在 `%TEMP%`（Windows 磁盘清理会连整份分轨一起删掉）。
                     // T-FIX-2005214：GUI 入口先选目标目录（无对话框装配沿用固定目录）。
-                    // ⭐ T-FIX-2005472 F-01：一键冻结当前选中轨（GUI 入口）。
-                    // 只提交 `Op::SetTrackFrozen` 一等状态；烘焙由既有引擎宿主
-                    // 冻结旁路完成（F-04：烘焙产物真写 WAV）。重复冻结响亮拒绝。
+                    // ⭐ T-FIX-2005472 F-01/F-02：一键切换当前选中轨的冻结/解冻（GUI 入口）。
+                    // 只提交 `Op::SetTrackFrozen` 一等状态；冻结时烘焙由既有引擎宿主
+                    // 旁路完成（F-04：烘焙产物真写 WAV），解冻时恢复实时渲染。
                     "freeze-track" => {
                         let Some(track_id) = selected_track_entity(&ui) else {
-                            update_toast(&ui, "请先选中一条要冻结的音轨");
+                            update_toast(&ui, "请先选中一条要冻结/解冻的音轨");
                             return;
                         };
                         let Some(project) = port.try_project() else {
-                            update_toast(&ui, "没有可冻结的工程");
+                            update_toast(&ui, "没有可切换冻结状态的工程");
                             return;
                         };
                         let Some(track) = project.tracks.get(&track_id) else {
@@ -58322,22 +58322,37 @@ pub fn wire_aether_actions(
                             return;
                         };
                         let old_frozen = track.is_frozen();
-                        if old_frozen {
-                            update_toast(&ui, "该轨已经冻结，无需重复冻结");
-                            return;
-                        }
+                        // T-FIX-2005472 F-02：同一入口是**开/关**（不是只冻不解）。
+                        // GUI 载入带 `frozen: true` 的工程后必须能从这里解冻；
+                        // MCP `yeban_unfreeze_track` 与模型 `Op::SetTrackFrozen(false)`
+                        // 是同一语义，GUI 不再把用户逼回手改工程文件。
+                        let new_frozen = !old_frozen;
                         let ops = vec![yeban_model::Op::SetTrackFrozen {
                             track_id,
                             old_frozen,
-                            new_frozen: true,
+                            new_frozen,
                         }];
-                        if let Err(err) = port.commit_ops(now_ms(), "GUI: 冻结当前轨", ops) {
-                            eprintln!("[yeban-app] 冻结提交被拒绝：{err}");
-                            update_toast(&ui, "冻结失败，详见日志");
+                        if let Err(err) = port.commit_ops(now_ms(), "GUI: 切换轨冻结", ops) {
+                            eprintln!("[yeban-app] 冻结切换被拒绝：{err}");
+                            update_toast(
+                                &ui,
+                                if new_frozen {
+                                    "冻结失败，详见日志"
+                                } else {
+                                    "解冻失败，详见日志"
+                                },
+                            );
                             return;
                         }
                         refresh_undo_window(&ui, &port, true);
-                        update_toast(&ui, "已冻结当前轨（烘焙写出 WAV）");
+                        update_toast(
+                            &ui,
+                            if new_frozen {
+                                "已冻结当前轨（烘焙写出 WAV）"
+                            } else {
+                                "已解冻当前轨（恢复实时渲染）"
+                            },
+                        );
                     }
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {

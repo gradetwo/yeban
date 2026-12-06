@@ -535,7 +535,7 @@ impl ElementRegistry {
             "workspace-freeze-track-button",
             ElementKind::Button,
             "transport_bar.slint",
-            "冻结当前轨",
+            "冻结/解冻当前轨",
             false,
         );
         registry.add(

@@ -4196,8 +4196,8 @@ msgstr "El índice {} proporcionado por el selector no existe en la lista de pla
 msgid "速度「{}」不是数字，新工程没有创建（当前工程一位没动）"
 msgstr "El tempo «{}» no es un número; el proyecto nuevo no se creó (el proyecto actual no se ha modificado en absoluto)"
 
-msgid "冻结当前轨"
-msgstr "Congelar la pista actual"
+msgid "冻结/解冻当前轨"
+msgstr "Congelar / descongelar pista actual"
 
 msgid "{}"
 msgstr "{}"
