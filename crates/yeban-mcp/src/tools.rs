@@ -4670,7 +4670,10 @@ mod tests {
         // ---- ② 从**实际存在的** code 名里挑，用它们在文档里找（正解） ----
         let doc = std::fs::read_to_string(architecture_doc_path())
             .expect("读 docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md");
-        let section = architecture_section(&doc, "### 7.2 ", "### 7.3 ")
+        // §7.2.1 逐码表列全部 21 码（含 schema 原有码与实现级码），不在本判据
+        // 的工具表对账范围内；扫描止于 §7.2.1 标题（无此小节时止于 §7.3）。
+        let section = architecture_section(&doc, "### 7.2 ", "#### 7.2.1")
+            .or_else(|| architecture_section(&doc, "### 7.2 ", "### 7.3 "))
             .expect("文档里必须找得到 §7.2 段落（标题 `### 7.2 ` 到 `### 7.3 ` 之间）");
 
         // 名字来源是**实现自己的** 21 个码（⛔ 不是任何手抄清单）；
