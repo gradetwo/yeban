@@ -5,7 +5,7 @@
 - **关联**: `MODEL-AST-005`（`MidiNote` 结构）；`#311b`（DSP 内核）／`#311c`（门面 ＋ 判据）；
   `crates/yeban-model/src/music.rs` 的 `PITCH_BEND_CENTS_MAX_ABS` 与
   `MidiNote::validate_pitch_bend_curve`（本 ADR 的机械载体）；
-  `#311` 的勘察（`KNOWN_UNSUPPORTED_KEYS` 里 `notePitchBend` 今天只登记、不求值）
+  `#311` 的勘察（`notePitchBend` 已由 `#311b` **退役**：弯音曲线由引擎**真的求值**（音符局部 64 样本网格重算 `phase_inc`），因此**不再**登记 —— `crates/yeban-mcp/src/domain/render.rs:56`；判据见 `yeban-engine/tests/pitch_bend.rs` 与 `render_master.rs`）
 - **日期**: 2026-10-24
 
 ## 背景
@@ -13,33 +13,38 @@
 `MidiNote::pitch_bend_curve: Vec<(u64, i16)>` 自 `MODEL-AST-005` 起就在持久化 AST 里，
 而它**只有一句注释**：`(tick, cents)` 序列，按 tick 升序；空表示无弯音。
 
-四处缺口（逐条实测，不是推断）：
+四处缺口（2026-10-24 快照，逐条实测，不是推断；**现已逐项关闭**，见各条）：
 
-1. `MidiNote::validate()` **一条都没查**它 —— `pitch` / `velocity` / `probability` / `ratchet` /
-   `micro_timing_ticks` / `duration_ticks` / `slide` 都有各自的值域检查，弯音一条没有
-   （`crates/yeban-model/src/music.rs` 的 `validate()`）；
-2. `schemas/project.schema.json` 里它只是裸整数对（`minItems/maxItems: 2`，无界、无序）；
-3. `docs/adr/` 里**没有**任何一篇提到弯音（`grep -rln "pitch_bend\|弯音" docs/adr/` = 0 命中）；
-4. 渲染 / 导出**没有**任何求值点：`yeban_render_master` 只把它登记进 `unsupported`
-   （`crates/yeban-mcp/src/domain/render.rs`），SMF 导出显式"不导出"（`crates/yeban-midi/src/export.rs`），
-   Logic / `.als` 导出把它记进"有损"表。
+1. ✅ **已关闭**：`MidiNote::validate()` 现调 `validate_pitch_bend_curve()`
+   （`crates/yeban-model/src/music.rs:355`），D7 六条判据钉住；
+2. ✅ **已关闭**：`schemas/project.schema.json` 已实施 `prefixItems`
+   （元素 0 为非负 tick，元素 1 为 `-1200..=1200` cents，`items: false, minItems: 2, maxItems: 2`；
+   与「未决 1」的已落地一致）；
+3. ✅ **已关闭**：`docs/adr/` 现有 7 个文件提到弯音（ADR-0012／0014／0015／0019／0021／0069 与 README）；
+4. ✅ **已反转 2/3**：渲染现由引擎**真的求值**（`PitchShape::cents_at`，`crates/yeban-engine/src/synth.rs:1496`，
+   判据 `pitch_bend.rs` [B1]–[B5]）；SMF 导出已按 ADR-0014 D3 落地（`crates/yeban-midi/src/export.rs:479`
+   `slide_merged_bend_curve` 逐点写 `E0` 弯音）；Logic / `.als` 导出**仍记"有损"**
+   （`crates/yeban-render/src/als.rs:54` 有损表仍列 `pitch_bend_curve`；`crates/yeban-render/src/logic.rs:4832`
+   仍把非空曲线记入 found 集）。
 
 ⇒ 今天写进去的任何曲线都是**语义未立法的字节**。`#311b` 要在 DSP 里真的求值它，
 因此**必须先有契约**：否则 DSP 一落地就等于把某一种口味固化成"事实"。
 
-**现在收紧是免费的**（先核代码，再下结论）：
+**⚠ 本节前提已过期（2026-10-24 快照；现状见下）**：
 
-- 工具面**没有任何写入通路**：`yeban_edit_notes` 的音符键只有 8 个
-  （`id` / `startTick` / `pitch` / `durationTicks` / `velocity` / `probability` / `ratchet` /
-  `microTimingTicks`），`pitchBendCurve` 不在其中 —— `crates/yeban-mcp/src/tools.rs` 逐字：
-  "模型另有 `slide`/`pitchBendCurve`/`syllable`/`phonemes` 四个表现力字段, 工具面**还没有**通路"；
-- `yeban-midi` 里 `grep -rni "bend"`（排除 `pitch_bend_curve` 本身）**0 命中**：
-  导入侧不解析弯音，导出侧登记"不导出"；
-- 仓内**唯一**的曲线是 3 处夹具：`crates/yeban-model/src/music.rs` 与
-  `crates/yeban-mcp/tests/render_master.rs` 的 `[(0, 0), (240, 200)]`、
-  `crates/yeban-midi/src/midi.rs` 的 `[(0, 0), (240, 100)]` —— 全部满足下面 D2–D4。
+- 工具面**已有写入通路**：`add.note.pitchBendCurve`（`crates/yeban-mcp/src/domain/notes.rs:871`
+  `PITCH_BEND_CURVE_FIELD = "pitchBendCurve"`）与逐点编辑算子 `setNotePitchShape`
+  （`crates/yeban-mcp/src/op_schema.rs:599`）；`NOTE_FIELDS` 现为 13 项（含 `pitchBendCurve` 与 `slide`），
+  `unsupportedNoteFields` 现为空集（`crates/yeban-mcp/src/domain/notes.rs:10052`）；
+- `yeban-midi` 导入侧现解析弯音：`crates/yeban-midi/src/import.rs:1975` `attach_pitch_bends`
+  解析 `MidiAuxEventKind::PitchBend` 并按 D1 局部坐标挂到音符上；
+- 仓内曲线不再只有夹具：`pitch_bend_curve` 现出现在 34 个 `.rs` 文件中（`bend_state.rs`、
+  `sfz_pitch_bend.rs`、引擎判据等）；`render_master.rs` 的 `[(0, 0), (240, 200)]` 已不存在
+  （被 `#311c` 的工具往返判据取代）；其余两处夹具仍在且满足 D2–D4
+  （`crates/yeban-model/src/music.rs:719/:1070` 的 `(0, 0), (240, 200)`；
+  `crates/yeban-midi/src/midi.rs:4582` 的 `(0, 0), (240, 100)`）。
 
-⇒ 今天不收紧，等工具面开了写入之后再收紧就是**破坏性**的。
+⇒ 工具面开写入的那个时刻**已经到了**：契约现在是**承重状态**，D2–D4 的任何改动**自带破坏面**。
 
 ## 决定
 
@@ -61,7 +66,7 @@
 1. `i16` 的原始范围（±32767 ≈ ±27 个八度）在音乐上无意义，不能当值域用；
 2. ±1200 = ±1 个八度是"弯音"能到的最宽处；再宽就是在写另一个音符（应当改 `pitch` 或用 `slide`）；
 3. MIDI 线格式的默认弯音域是 ±2 半音，但**模型不是线格式**：模型存作者意图，导出映射是另一件事
-   （SMF 导出今天不导出弯音）；
+   （SMF 导出已按 ADR-0014 D3 落地）；
 4. 仓内既有夹具最大 200 cents ⇒ 留 6 倍余量，收紧不动任何现存文档。
 
 - 代价：想写"±2 个八度的警报器"会被拒。放宽是**兼容**的，收紧才是破坏性的 ⇒ 先松后紧仍安全。
@@ -121,11 +126,12 @@ D5／D6 **不可**机械校验：它们是消费侧语义与刻意的非规则�
 升序（含重复）、`cents` 闭区间端点、**错误顺序**、常量与两条报文逐字；外加 `yeban-mcp` 的
 `model_errors_never_escape_the_contract_enum`（变体必须落在契约错误码内，且分组被钉住）。
 
-### D8 破坏面：今天为零，明天为一次
+### D8 破坏面：契约已承重，改动自带破坏面
 
-- 工具面没有写入通路、仓内 3 条夹具合规（见背景）⇒ 不破坏任何现存文档；
-- `project.schema.json` 仍是裸整数对（见"未决 1"）⇒ "schema 允许、模型拒绝"的文档在读取时被
-  `validate()` **响亮**拒绝（而不是静默接受一段没语义的字节），这正是本 ADR 想要的方向。
+- 工具面已有写入通路（`add.note.pitchBendCurve`、`setNotePitchShape`）、仓内 34 个 `.rs` 文件出现
+  `pitch_bend_curve` ⇒ 契约现在是**承重状态**；D2–D4 的任何改动**自带破坏面**；
+- `project.schema.json` 已实施 `prefixItems`（见"未决 1"已落地）⇒ schema 与模型边界逐字对齐，
+  "schema 允许、模型拒绝"的情形已不存在；`validate()` 仍**响亮**拒绝不合规曲线。
 
 ## 未决
 
@@ -138,9 +144,11 @@ D5／D6 **不可**机械校验：它们是消费侧语义与刻意的非规则�
 2. **`#311b` 的求值口径**：逐块重算 `phase_inc` 的块长、ramp 的插值形式（线性 / 指数），
    以及 `ratchet` 子脉冲与循环重复在 D1 的局部坐标下是否各自从 0 重放曲线。
    ✅ **已裁决**（2026-10-25，见 **D10** 与 **D11**）。
-3. **工具面写入**（`pitchBendCurve` 键）：本 ADR 只立法形状，不给入口；入口要先过 D2–D4 的拒绝面。
-4. **SMF 导出的弯音映射**（MIDI pitch-bend 事件 / RPN 弯音域）：`yeban-midi` 今天显式不导出；
-   要不要导出是另一票（要处理线格式 ±2 半音默认域与 D2 的 ±1200 的映射）。
+3. **工具面写入**（`pitchBendCurve` 键）：✅ **已解决** —— 入口已存在（`add.note.pitchBendCurve` 与 `setNotePitchShape`），值域与 D2 同一份（`crates/yeban-mcp/src/domain/notes.rs:1082`：±1200 音分），拒绝面由模型层 `validate()` 执行。
+4. **SMF 导出的弯音映射**（MIDI pitch-bend 事件 / RPN 弯音域）：✅ **已解决** —— ADR-0014 D3
+   已裁决并落地导出（`crates/yeban-midi/src/export.rs:479` `slide_merged_bend_curve` 逐点写 `E0` 弯音；
+   超 ±2 半音时写 RPN 弯音灵敏度，见 `midi.rs` 的 `BendRange`；线格式 ±2 半音默认域与 D2 的 ±1200
+   的映射已按 ADR-0014 D3 处理）。
 5. **`slide` 与 `pitch_bend_curve` 同时存在**时的优先级：两者都能改音高，本 ADR 不裁决（`#311b`）。
    ✅ **已裁决**（2026-10-25，见 **D9**）：**相加**，不是二选一。
 
@@ -163,7 +171,7 @@ D5／D6 **不可**机械校验：它们是消费侧语义与刻意的非规则�
 1. 它**覆盖** Logic 的默认 `±2` 与最常用的 `±12` 两档；
 2. `±24` 确实存在，但"超过一个八度的弯音"在音乐上更接近**另一个音高**而不是"弯" ——
    模型里那件事有专门的字段（`slide.target_pitch`），不该让弯音去兼任；
-3. 放宽是**兼容**的、收紧是破坏性的 ⇒ 将来真要 `±2400`，改常量 ＋ 三条报文即可（判据会红）。
+3. 放宽是**兼容**的、收紧是破坏性的 ⇒ 将来真要 `±2400`，改常量 ＋ 两条报文即可（判据会红；第三条是随 D4 删除的 `PitchBendFirstTickNotZero` 的报文，现只剩 `PitchBendTicksNotAscending` 与 `PitchBendCentsOutOfRange` 两条被钉住，`crates/yeban-model/src/music.rs:870/:878`）。
 
 ### D3 —— 维持「tick 严格升序」
 
