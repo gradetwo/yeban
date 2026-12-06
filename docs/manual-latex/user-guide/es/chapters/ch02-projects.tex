@@ -47,7 +47,7 @@ Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en \textbf{Proyectos recientes},
 \textbf{Proyectos de demostración}, \textbf{Plantillas de fábrica},
 \textbf{Plantillas de usuario}, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (23--269 MB); una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
+pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40--269 MB); una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.
 
 \screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»}
@@ -202,7 +202,7 @@ el valor superior; la interfaz actual no tiene editor de cambios de compás: la 
 llega por la llamada MCP \texttt{setTimeSignaturePoint} o una importación MIDI / Logic.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
-compás superior; un mapa no vacío muestra el aviso «hueco de compás». Es una limitación
+compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
 registrada, no un fallo.
 
 Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos --- «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.
@@ -280,7 +280,7 @@ Si editas después de deshacer, la edición abre una rama nueva: las versiones q
 
 La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, el cursor vuelve a la cabeza de la rama activa: un estado deshecho pero aún no rehecho antes de cerrar no se puede rehacer tras reabrir. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor --- los commits antiguos siguen siendo rehacibles ---, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. El límite de 10.000 pasos por acción de deshacer o rehacer solo afecta al parámetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} por MCP; la GUI no puede alcanzarlo (los saltos de nodo son de 6 pasos como máximo, el teclado avanza de uno en uno).
 
-Cuando no hay nada que deshacer o rehacer, los botones siguen activos; al pulsarlos aparece un recibo de rechazo en lugar de no hacer nada en silencio o quedar deshabilitados.
+Cuando no hay nada que deshacer o rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar.
 
 \screenshot{ch02-undo-tree}{El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado}
 
