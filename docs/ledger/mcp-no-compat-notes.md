@@ -54,21 +54,21 @@
 
 | 类别 | 文件 | 增 / 删 | 净值 |
 | :--- | :--- | :--- | :--- |
-| **生产代码** | `src/domain/store.rs` | +100 / −103 | **−3** |
-| **生产代码** | `src/domain/mod.rs` | +17 / −24 | **−7** |
+| **生产代码** | `src/domain/store.rs` | +103 / −103 | 0 |
+| **生产代码** | `src/domain/mod.rs` | +17 / −27 | **−10** |
 | **生产代码** | `src/domain/render.rs`（仅文档措辞） | +13 / −8 | +5 |
-| **生产代码小计** | | +130 / −135 | **−5 行** |
-| 判据（测试） | `src/domain/store.rs`（`#[cfg(test)]` 段） | +175 / −18 | +157 |
+| **生产代码小计** | | +133 / −138 | **−5 行** |
+| 判据（测试） | `src/domain/store.rs`（`#[cfg(test)]` 段） | +173 / −18 | +155 |
 | 判据（测试） | `tests/container_store.rs` | +253 / −48 | +205 |
 | 判据（测试） | `tests/tools_e2e.rs` | +41 / −28 | +13 |
 | 判据（测试） | `tests/lock_advisory.rs` | +9 / −3 | +6 |
 | 判据（测试） | `tests/render_audio_clips.rs`（仅措辞） | +4 / −4 | 0 |
-| **判据小计** | | +482 / −101 | **+381 行** |
+| **判据小计** | | +480 / −101 | **+379 行** |
 | 文档 | `docs/ledger/store-container-notes.md`（修订 §4 等） | +60 / −29 | +31 |
 | 文档 | `docs/ledger/audio-render-notes.md`（needs-7 状态更新） | +11 / −3 | +8 |
 | 文档 | `docs/ledger/mcp-render-notes.md`（一行订正） | +1 / −1 | 0 |
 | 文档 | `docs/ledger/human-decisions.md`（HD-20 标"已完成"） | +1 / −1 | 0 |
-| 文档 | 本台账（新增） | +397 / −0 | +397 |
+| 文档 | 本台账（新增） | +358 / −0 | +358 |
 
 **口径说明（防止误读）**：**生产代码净 −5 行**。这个数字比"感觉上删掉的量"小，
 原因是同一次改动里**新写了大量文档**（模块头的 D43 判定顺序、`has_zip_signature` 的三签名理由、
@@ -240,7 +240,7 @@ load_project(path)
 | ③ | 随机字节 / 空文件 / 截断各有明确错误 | `container_store` 17（空/随机/垃圾/裸 JSON）+ 10（截断）；`store::empty_random_...` + `store::truncating_...` |
 | ④ | 篡改容器（CRC / 中央目录）仍被拒 | `container_store` 11（数据字节 ⇒ `CrcMismatch`）+ **18（central directory 条目名 ⇒ `LocalCentralMismatch`）**；`container_store` 12/13/14 覆盖 Zip-Slip / deflate / 缺件 |
 | ⑤ | 炸弹 / 上限闸门仍生效（一个都不许松） | `store::container_bomb_gates_still_fire_after_the_compat_path_is_gone`（真容器 + 紧上限 ⇒ **容器层** `EntryTooLarge`，载荷**无** `fileBytes` ⇒ 不是 I/O 层那道）、`store::oversized_files_are_refused_before_they_are_read_into_memory`（I/O 层两道）、`container_store` 15（5 类畸形容器逐个都在 D25 联集内） |
-| ⑥ | 不存在"打开成空工程"的路径 | `container_store` 17 末段（只有 `history.dag` ⇒ `MissingProjectJson`，且 `active_project()` 为 `None`）、14（缺 `history.dag`）、15（容器内坏 `project.json`）、16（坏/无 `main` 的 `history.dag`） |
+| ⑥ | 不存在"打开成空工程"的路径 | `container_store` 17 末段（只有 `history.dag` ⇒ `MissingProjectJson`，且 `active_project()` 为 `None`）、14（缺 `history.dag`）、16（坏/无 `main` 的 `history.dag`）；15 是 D25 联集覆盖，其坏 `project.json` 例只证"以契约码拒绝"，**不**断言 `InvalidProjectJson` 具体映射（**缺口：MCP 判据面无判据断言 `InvalidProjectJson` 具体映射**（模型层 `container_roundtrip` 与 `no_compat` 已断言），映射见 §3 生产行为表） |
 | ⑦ | `yeban_save_project` 写出的字节是容器且能被 `yeban_open_project` 读回 | `container_store` 1（前 4 字节 + 模型层可读）、2（逐字节往返）、3（`history.dag` 恢复）、4（两次落盘逐字节相同）、9（资产往返） |
 | ⑧ | 权限 / 锁的行为未受影响（`PROJECT_LOCKED` 仍绿） | `tools_e2e::save_into_a_read_only_directory_fails_with_io_error_and_keeps_the_original`、`tools_e2e::save_refuses_a_read_only_session`、`tools_e2e::opening_a_locked_project_is_project_locked_and_leaves_it_alone`、`lock_advisory.rs` 14 条（夹具已换成真容器） |
 
@@ -260,11 +260,13 @@ load_project(path)
 
 ```text
 $ md5 -q crates/yeban-mcp/src/domain/store.rs
-c74af318bf0582f7099053b03b2db0fc        # 与注入前一致
+b630ca3e519e0b764f90ae2510130421        # 与注入前一致（注入前文件即 0be9921 提交态的 store.rs）
 $ diff -q /tmp/mcp-no-compat-backup/store.rs crates/yeban-mcp/src/domain/store.rs   # 无输出 = identical
 $ grep -rn INJECT crates/yeban-mcp/     # 0 命中
 $ bash /tmp/mcp-store-harness/run.sh    # test result: ok. 57 passed; 0 failed
 ```
+
+还原时点：注入前文件即 `0be9921` 提交态的 `store.rs`，上值是该提交态的实测 md5；`diff -q` 无输出与该 md5 是同一还原事实的两种写法。
 
 （注入 C 需要顺带把 `max_file` / `declared` 改成 `_` 前缀才能通过 `-D warnings` 的编译，
 否则红点是"编译失败"而不是判据失败 —— 这一步已如实处理，红点是判据红。
@@ -279,7 +281,7 @@ $ bash /tmp/mcp-store-harness/run.sh    # test result: ok. 57 passed; 0 failed
 
 | 步骤 | 命令（原样） | 实测（退出码直接读，**没有**把门禁管道给 `head`/`tail`） |
 | :--- | :--- | :--- |
-| `store.rs` 的单元判据（**执行的**） | `bash /tmp/mcp-store-harness/run.sh` | ✅ **57 passed; 0 failed**（其中 `domain::store::tests::*` 15 条，含全部新增/反转判据；探针用 `#[path]` 指向**仓库原件**，不是复制品） |
+| `store.rs` 的单元判据（**执行的**） | `bash /tmp/mcp-store-harness/run.sh` | ✅ **57 passed; 0 failed**（其中 `domain::store::tests::*` 14 条（0be9921 时点），含全部新增/反转判据；探针用 `#[path]` 指向**仓库原件**，不是复制品） |
 | 拒绝 payload 逐字节取证 | `/tmp/mcp-store-harness/msg`（同目录第二个探针） | ✅ 输出见 §3（`NOT_A_CONTAINER=...` / `BROKEN_CONTAINER=...` / `format const = yeban-container`） |
 | 模型层 `ContainerError` 变体取证 | `/tmp/mcp-probe/probe`（只链接 `yeban-model`） | ✅ bare/empty/random/garbage ⇒ `EocdNotFound`；half-truncate ⇒ `EocdNotFound`；CD 名字 ⇒ `LocalCentralMismatch`；数据翻转 ⇒ `CrcMismatch`；紧上限 ⇒ `EntryTooLarge`；只 history.dag ⇒ `MissingProjectJson`；只 project.json ⇒ `MissingHistoryDag`；deflate ⇒ `UnsupportedCompression`；Zip-Slip ⇒ `ParentDirSegment` |
 | **类型检查**（不链接、不执行） | `CARGO_TARGET_DIR=<主仓 target> bash scripts/dev/cargo-local.sh check -p yeban-mcp --all-targets` | ✅ 0 错误 0 警告（lib + 5 个集成测试目标；用注入语法错误证明测试目标**确实**被检查） |
