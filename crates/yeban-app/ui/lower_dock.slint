@@ -1616,10 +1616,8 @@ export component UnifiedLowerDock inherits Rectangle {
                     border-width: 1px;
                     border-color: root.device-bypassed[idx] ? Theme.border-subtle : Theme.accent.with-alpha(0.45);
                     opacity: root.device-bypassed[idx] ? 0.65 : 1.0;
-                    drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
-                    drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
-                    drop-shadow-offset-y: Tokens.shadow-panel-offset-y;
-                    drop-shadow-blur: Tokens.shadow-panel-blur;
+                    // T-FIX-2012213 (L-06): 循环内设备卡片去面板阴影 (每卡一张 blur 图元,
+                    // 与顶层外框阴影叠加); 卡片已有 1px 边框, 无需替代。
 
                     VerticalLayout {
                         padding: 8px;
@@ -2144,10 +2142,8 @@ export component UnifiedLowerDock inherits Rectangle {
                         border-width: 1px;
                         // 选中在两套主题里都留一个明确的身份边（physical 没有色差，只能靠边框）。
                         border-color: trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.85) : Tokens.skin-chip;
-                        drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
-                        drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
-                        drop-shadow-offset-y: Tokens.shadow-panel-offset-y;
-                        drop-shadow-blur: Tokens.shadow-panel-blur;
+                        // T-FIX-2012213 (L-06): 循环内通道条去面板阴影 (每轨一张 blur 图元,
+                        // 与顶层外框阴影叠加); 通道条已有 1px 边框, 无需替代。
                         clip: true;
 
                         // Background selection TouchArea declared BEFORE foreground controls so M/S/Pan/Fader remain clickable
@@ -2890,13 +2886,15 @@ export component UnifiedLowerDock inherits Rectangle {
                                         width: 6px;
                                         height: (root.track-meter-levels.length > tidx ? root.track-meter-levels[tidx] : 0.0) * parent.height;
                                         // ⭐ T-FIX-521：过载锁存 ⇒ 顶格红（柱高 1.0 本身分不清 0 dBFS 与 +3.5 dBFS）。
-                                        background: (root.track-meter-overs.length > tidx && root.track-meter-overs[tidx]) ? Theme.status-alert : ((root.track-meter-levels.length > tidx ? root.track-meter-levels[tidx] : 0.0) > 0.8 ? Theme.status-warn : Theme.status-ok);
+                                        // 电平区位色 (与 background 同源, 只算一次)。
+                                        property <color> meter-color: (root.track-meter-overs.length > tidx && root.track-meter-overs[tidx]) ? Theme.status-alert : ((root.track-meter-levels.length > tidx ? root.track-meter-levels[tidx] : 0.0) > 0.8 ? Theme.status-warn : Theme.status-ok);
+                                        background: meter-color;
                                         border-radius: 1px;
-                                        // 一期质感: 电平发光 (信息发光; flat 下 alpha 为 0)。
-                                        drop-shadow-color: ((root.track-meter-overs.length > tidx && root.track-meter-overs[tidx]) ? Theme.status-alert : ((root.track-meter-levels.length > tidx ? root.track-meter-levels[tidx] : 0.0) > 0.8 ? Theme.status-warn : Theme.status-ok)).with-alpha(Tokens.glass-glow-alpha);
-                                        drop-shadow-offset-x: 0px;
-                                        drop-shadow-offset-y: 0px;
-                                        drop-shadow-blur: 3px;
+                                        // T-FIX-2012213 (L-06): 动态电平柱去 drop-shadow 模糊重绘 —— 改用
+                                        // 1px 高亮内描边表达发光; flat 下描边宽为 0, 像素与改前一致。
+                                        // 60Hz 逐帧改 level 时 blur 图元每帧重建, 是卡顿主因之一。
+                                        border-width: Tokens.texture-physical ? 1px : 0px;
+                                        border-color: meter-color.brighter(0.35);
                                     }
                                 }
                             }
@@ -3258,11 +3256,11 @@ export component UnifiedLowerDock inherits Rectangle {
                                         height: 48px;
                                         background: Theme.status-ok;
                                         border-radius: 1px;
-                                        // 一期质感: 电平发光 (信息发光; flat 下 alpha 为 0)。
-                                        drop-shadow-color: Theme.status-ok.with-alpha(Tokens.glass-glow-alpha);
-                                        drop-shadow-offset-x: 0px;
-                                        drop-shadow-offset-y: 0px;
-                                        drop-shadow-blur: 3px;
+                                        // T-FIX-2012213 (L-06): 与轨道/主总线电平柱同款 —— 去 drop-shadow,
+                                        // 改用 1px 高亮内描边; flat 下描边宽为 0, 像素与改前一致。
+                                        // (本柱目前为 48px 静态占位、未接引擎电平, 同样处理以免漏网。)
+                                        border-width: Tokens.texture-physical ? 1px : 0px;
+                                        border-color: Theme.status-ok.brighter(0.35);
                                     }
                                 }
                             }
@@ -3715,12 +3713,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 y: parent.height - (root.master-meter-l * parent.height);
                                                 width: 4px;
                                                 height: root.master-meter-l * parent.height;
-                                                background: root.master-meter-over ? Theme.status-alert : (root.master-meter-l > 0.8 ? Theme.status-warn : Theme.status-ok);
-                                                // 一期质感: 电平发光 (信息发光; flat 下 alpha 为 0)。
-                                                drop-shadow-color: (root.master-meter-over ? Theme.status-alert : (root.master-meter-l > 0.8 ? Theme.status-warn : Theme.status-ok)).with-alpha(Tokens.glass-glow-alpha);
-                                                drop-shadow-offset-x: 0px;
-                                                drop-shadow-offset-y: 0px;
-                                                drop-shadow-blur: 3px;
+                                                // 电平区位色 (与 background 同源, 只算一次)。
+                                                property <color> meter-color: root.master-meter-over ? Theme.status-alert : (root.master-meter-l > 0.8 ? Theme.status-warn : Theme.status-ok);
+                                                background: meter-color;
+                                                // T-FIX-2012213 (L-06): 去 drop-shadow, 改用 1px 高亮内描边;
+                                                // flat 下描边宽为 0, 像素与改前一致。
+                                                border-width: Tokens.texture-physical ? 1px : 0px;
+                                                border-color: meter-color.brighter(0.35);
                                             }
                                         }
                                         Rectangle {
@@ -3732,12 +3731,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 y: parent.height - (root.master-meter-r * parent.height);
                                                 width: 4px;
                                                 height: root.master-meter-r * parent.height;
-                                                background: root.master-meter-over ? Theme.status-alert : (root.master-meter-r > 0.8 ? Theme.status-warn : Theme.status-ok);
-                                                // 一期质感: 电平发光 (信息发光; flat 下 alpha 为 0)。
-                                                drop-shadow-color: (root.master-meter-over ? Theme.status-alert : (root.master-meter-r > 0.8 ? Theme.status-warn : Theme.status-ok)).with-alpha(Tokens.glass-glow-alpha);
-                                                drop-shadow-offset-x: 0px;
-                                                drop-shadow-offset-y: 0px;
-                                                drop-shadow-blur: 3px;
+                                                // 电平区位色 (与 background 同源, 只算一次)。
+                                                property <color> meter-color: root.master-meter-over ? Theme.status-alert : (root.master-meter-r > 0.8 ? Theme.status-warn : Theme.status-ok);
+                                                background: meter-color;
+                                                // T-FIX-2012213 (L-06): 去 drop-shadow, 改用 1px 高亮内描边;
+                                                // flat 下描边宽为 0, 像素与改前一致。
+                                                border-width: Tokens.texture-physical ? 1px : 0px;
+                                                border-color: meter-color.brighter(0.35);
                                             }
                                         }
                                     }

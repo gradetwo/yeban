@@ -765,12 +765,12 @@ fn the_ui_gradient_inventory_matches_the_recorded_sources() {
         ("tokens.slint", 25, 0),
         ("controls/fader.slint", 1, 8),
         ("controls/push_button.slint", 1, 4),
-        ("controls/led_meter.slint", 1, 4),
+        ("controls/led_meter.slint", 1, 0),
         ("controls/toggle_switch.slint", 0, 4),
         ("controls/knob.slint", 0, 4),
         ("arrangement.slint", 0, 7),
         ("left_panel.slint", 0, 20),
-        ("lower_dock.slint", 0, 62),
+        ("lower_dock.slint", 0, 42),
     ];
 
     let mut gradients_total = 0;
@@ -845,7 +845,7 @@ fn the_ui_gradient_inventory_matches_the_recorded_sources() {
         radial_total, 1,
         "全仓 @radial-gradient 只应有 glass-brush 那一处"
     );
-    assert_eq!(shadows_total, 113, "全仓 drop-shadow-* 总数变了");
+    assert_eq!(shadows_total, 89, "全仓 drop-shadow-* 总数变了");
     eprintln!("[theme] 渐变 {gradients_total} 处 / 投影 {shadows_total} 处（清单一致）");
 }
 

@@ -95,12 +95,10 @@ export component LedMeter inherits Rectangle {
         y: parent.height - 1px - (idx + 1) * ((parent.height - 2px) / 18) + (((parent.height - 2px) / 18) - 4px) / 2;
         width: parent.width - 2px;
         height: 4px;
-        background: zone.with-alpha(lit ? 1.0 : 0.13);
+        // T-FIX-2012213 (L-06): 每段 LED 去 drop-shadow 模糊重绘 —— 改用亮度表达发光
+        // (亮段提亮 0.25); 段只在 physical 下渲染, flat 下本行不可见, 像素与改前一致。
+        background: zone.brighter(lit ? 0.25 : 0.0).with-alpha(lit ? 1.0 : 0.13);
         border-radius: 1px;
-        drop-shadow-color: zone.with-alpha(lit ? 0.20 : 0.0);
-        drop-shadow-offset-x: 0px;
-        drop-shadow-offset-y: 0px;
-        drop-shadow-blur: lit ? 3px : 0px;
 
         // 峰值保持线: 画在峰值段的上沿 (白色 55%, 1px)。
         Rectangle {
