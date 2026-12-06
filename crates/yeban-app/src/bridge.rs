@@ -2942,6 +2942,14 @@ pub fn route_rewire_ops(
     if dest == edge.destination_node {
         return Err(ROUTE_NO_CHANGE_REASON.to_owned());
     }
+    // T-FIX-2007609：发送边的源轨种类拒绝优先于自环拒绝 —— 存量总线源
+    // 发送边改线到其源轨本身时，源轨种类才是要指明的拒绝原因。
+    if edge.kind == RoutingKind::SendToAux
+        && let Some(source_track) = project.tracks.get(&edge.source_node)
+        && !send_source_kind_allowed(source_track.kind)
+    {
+        return Err(SEND_CREATE_SOURCE_KIND_REASON.to_owned());
+    }
     if dest == edge.source_node {
         return Err(ROUTE_SELF_LOOP_REASON.to_owned());
     }
