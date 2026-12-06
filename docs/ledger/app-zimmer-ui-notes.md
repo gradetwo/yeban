@@ -18,7 +18,7 @@
 | `U-07 R1` 线间点击不吸附 | `src/host.rs` `ruler_seek_tick`：`px → tick → bridge::snap_tick(tick, bar_length_ticks) → min(span)` | `UI-NOTE-002` | `tests/arrangement_ruler_seek.rs` ⑦ + 纯函数（吸附 / 平局向更晚） |
 | `U-07 R2` 屏读 / 键盘无"第 N 小节" | `arrangement_view.slint`：标尺 `accessible-role: slider` + `increment/decrement/set-value`；`src/host.rs` `ruler_step_tick` / `ruler_bar_tick` | `UI-A11Y-003` | ⑨ + 纯函数（±1 小节夹紧 / 1 起的第 N 小节 / 非数字零命令） |
 | `U-07 R3` 拖动不定位 | `arrangement_view.slint`：`TouchArea.moved` 与 `down` 落同一条 `ruler-seek` | `UI-NOTE-002` | ⑧（按下 + 移动 + 松手 ⇒ 日志恰加两条） |
-| `U-11` Esc 不关闭提案抽屉 | `src/host.rs` `Action::Cancel`：导出弹窗之后、手势取消之前，抽屉开着 ⇒ `invoke_toggle_ai_drawer()`；`src/input.rs` 文档同步（⛔ 仍不是"放弃提案"） | `UI-A11Y-003` | `tests/ai_drawer_key_ui.rs`：`escape_closes_the_open_ai_drawer_and_then_passes_through`（开 ⇒ Esc 消费并收起 ⇒ 再 Esc 放行） |
+| `U-11` Esc 不关闭提案抽屉 | `src/host.rs` `Action::Cancel`：导出弹窗之后、手势取消之前，抽屉开着 ⇒ `invoke_toggle_ai_drawer()`；`src/input.rs` 文档同步（⛔ 仍不是"放弃提案"） | `UI-A11Y-003` | `tests/ai_drawer_key_ui.rs`：`ctrl_alt_a_opens_and_closes_the_ai_drawer_in_the_live_window`（开 ⇒ Esc 消费并收起 ⇒ 再 Esc 放行） |
 
 装配纪律：`U-07` 的引擎 `Rc` 与 `wire_transport` 同一个、投影 `Rc` 与 `wire_clip_scope` 同一个；
 `U-05` 复用逐段 `start_tick`（投影的单一事实源），⛔ 界面算术、⛔ `commit_ops`。

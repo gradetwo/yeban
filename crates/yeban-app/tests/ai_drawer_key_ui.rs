@@ -8,7 +8,8 @@
 //! 2. `Ctrl+Alt+A` ⇒ 属性为真、`ai-drawer` 与 `ai-drawer-close-button` 进树；
 //! 3. 再按一次 ⇒ 属性回假、抽屉离开树；
 //! 4. 打开后按 `Esc` ⇒ 被消费并收起（`U-11` 的 `Action::Cancel` 面板收尾链）；
-//! 5. 点「收起」按钮（无障碍默认动作 = 鼠标点击同一落点）⇒ 收起。
+//! 5. 抽屉已收起后再按 `Esc` ⇒ 不被消费、放行给下一层；
+//! 6. 点「收起」按钮（无障碍默认动作 = 鼠标点击同一落点）⇒ 收起。
 //!
 //! ⚠ 单 `#[test]`：Slint 平台每线程只能装一次。
 
@@ -77,7 +78,15 @@ fn ctrl_alt_a_opens_and_closes_the_ai_drawer_in_the_live_window() {
     assert!(!window.get_ai_drawer_open(), "Esc 必须收起抽屉");
     assert!(find_by_accessible_id(&window, "ai-drawer").is_none());
 
-    // ⑤ 点「收起」按钮（无障碍默认动作与鼠标点击同一落点）。
+    // ⑤ 抽屉已收起后再按 Esc：没有面板可收，必须放行给下一层（⛔ 误吞）。
+    assert!(
+        !window.invoke_key_action("\u{001b}".into(), false, false, false, false),
+        "抽屉已收起时第二次 Esc 必须放行，不许被 Action::Cancel 误吞"
+    );
+    assert!(!window.get_ai_drawer_open(), "放行不得反向打开抽屉");
+    assert!(find_by_accessible_id(&window, "ai-drawer").is_none());
+
+    // ⑥ 点「收起」按钮（无障碍默认动作与鼠标点击同一落点）。
     assert!(window.invoke_key_action("a".into(), false, true, true, false));
     let close = find_by_accessible_id(&window, "ai-drawer-close-button")
         .expect("「收起」按钮必须可按无障碍 ID 命中");
