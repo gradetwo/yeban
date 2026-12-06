@@ -113,11 +113,12 @@
 % \screenshot{name}{caption} (225 sites across the nine-language
 % user-guide at this tip; the audit's 228 included six dormant
 % ch01-sample refs removed on this tip) and a legacy 3-arg form
-% whose third argument duplicates the caption (9 sites, all in
-% music-theory/en); \term{term}{index} (104 sites) and \term{term}
-% (50 sites). One macro-side compatibility layer covers both forms
-% instead of rewriting 59 call sites. A non-duplicate third
-% \screenshot argument warns loudly instead of being dropped.
+% whose third argument duplicates the caption (70 sites, all in
+% music-theory; 9 in en); \term{term}{index} (1046 sites) and \term{term}
+% (331 sites, five-volume totals re-measured 2026-12-06). One macro-side
+% compatibility layer covers both forms instead of rewriting 401 call
+% sites. A non-duplicate third \screenshot argument warns loudly instead
+% of being dropped.
 \RequirePackage{xparse}
 
 % Screenshot: load a real UI capture from <volume>/figures/ when it

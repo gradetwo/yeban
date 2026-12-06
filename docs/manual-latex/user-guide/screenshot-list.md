@@ -14,7 +14,7 @@
 | ch02-projects | `ch02-template-dialog` | 另存为模板对话框，显示命名输入、提示行与同名确认态 |
 | ch02-projects | `ch02-new-project-details` | 新建工程一栏，显示速度、调号、拍号、采样率四个输入 |
 | ch02-projects | `ch02-undo-tree` | 编曲版本时光机图谱（线性第一父链，最多 6 个节点），选中某个已画出的历史节点并高亮 |
-| ch03-tracks-clips | `ch03-track-header` | 轨道头特写，标出轨道菜单按钮、名称、静音/独奏与音量 |
+| ch03-tracks-clips | `ch03-track-header` | 轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量 |
 | ch03-tracks-clips | `ch03-clip-matrix` | Clip 激发矩阵，格子按轨排列，其中一格正在触发 |
 | ch04-piano-roll | `ch04-roll-overview` | 钢琴卷帘全景，标出时间标尺、音高车道与键标签、力度泳道 |
 | ch04-piano-roll | `ch04-humanize-dialog` | 人性化对话框，显示时间抖动、力度抖动与强度输入 |
