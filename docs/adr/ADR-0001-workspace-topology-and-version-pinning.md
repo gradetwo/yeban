@@ -4,6 +4,7 @@
   （在此之前的状态是 `Proposed`：Agent 一律照此执行，但保留人类否决权；现在否决权未行使、追认已给出。
   逐条结论与建议列见 `docs/ledger/human-decisions.md`。）
 - **日期**: 2026-10-05
+- **历史快照说明（2026-12-06 补注）**: 本 ADR 记录的是 2026-10-04/05 的初始裁决与当时读数，**不是活文档**。其中所有依赖版本、文件数、变体数与行号均可能已随迭代漂移；现行值一律以根 `Cargo.toml` / `Cargo.lock`、源码与 `schemas/` 的现读为准。后续修订见 `ADR-0007` 等 ADR 与本文件各节的补注。
 - **依据**: `AGENTS.md` §1/§2/§4、`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §8、`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` §3
 - **背景**: 四份 Normative 规范之间以及规范与现实之间存在若干必须裁决的冲突与缺口。本 ADR 把裁决、依据与代价一次写清，避免每条工作线各自发明一套答案。
 
@@ -14,13 +15,13 @@
 | # | 问题 | 裁决 | 依据与代价 |
 | :-- | :--- | :--- | :--- |
 | D1 | `yeban-ui-test-port` / `yeban-ui-mcp` 在 architecture §8 的 workspace 树里**没有**，但 §0.4/§12 反复要求 | **列为正式 workspace 成员** `crates/yeban-ui-test-port`、`crates/yeban-ui-mcp` | 取"功能需求优先于目录清单"：§12 的 DoD（UI 变更双重验证）没有这两个 crate 无法闭环。代价：crate 数比 §8 多两个 |
-| D2 | `yeban-app/ui/` 文件清单两处不一致：architecture §8 给 4 个文件，UI/UX §8 给 11 个 | **以 UI/UX §8 的 11 个 `.slint` 为准**，architecture 的 4 个名字被包含关系取代（`pianoroll.slint`→`console/piano_roll.slint`，`mixer.slint`→`console/mixer_console.slint`）；24px 状态栏新增 `status_bar.slint` | UI/UX 规范更晚、更细、且是 UI 领域的专门规范。代价：实现时不得再出现根目录级的 `pianoroll.slint` |
+| D2 | `yeban-app/ui/` 文件清单两处不一致：architecture §8 给 4 个文件，UI/UX §8 给 11 个 | **以 UI/UX §8 的 11 个 `.slint` 为准**（11 是 2026-10-05 的规范基线；活尖端 `crates/yeban-app/ui/` 下现为 **56** 个 `.slint`，全仓 57 个，由 `find crates/yeban-app/ui -name '*.slint'` 计数），architecture 的 4 个名字被包含关系取代（`pianoroll.slint`→`console/piano_roll.slint`，`mixer.slint`→`console/mixer_console.slint`）；24px 状态栏新增 `status_bar.slint` | UI/UX 规范更晚、更细、且是 UI 领域的专门规范。代价：实现时不得再出现根目录级的 `pianoroll.slint` |
 | D3 | `schema_version` 字面值：规范注释写"固定为 3"，类型名却是 `YebanProjectV1` | **首个稳定文档 schema 版本 = `1`**；`writer_version` 取应用语义版本字符串（当前 `0.0.1`） | 规范正文的 v1.0.0-rev1/rev2 已把 Groove v3 编号**整体重基**为 `v0.0.1` 起步/`v1.0.0` 首发；而 `3` 是重基前的遗留数字。且历史上**从未发布过** `schema_version = 2/3` 的文档，所以"迁移兼容"没有对象。代价：若确实存在外部 v3 文档，需补一个迁移器（`ROAD-M1-005` 已预留 `src/migration/`） |
 | D4 | 性能衰退阈值冲突：roadmap §5.3/§6.4 写 5%，`AGENTS.md` DoD 4 写 3% | **合并阻断用 3%**（更严者胜）；5% 只作为发布列车的容忍带 | `AGENTS.md` 是 Agent 的执行契约，DoD 明文写 3%；规范冲突时取严不取宽，且不需要修改任何 Normative 文档 |
 | D5 | 依赖版本未钉死（slint / cpal / clack / zip / hound …） | **唯一事实源 = 根 `Cargo.toml` 的 `[workspace.dependencies]`**，成员一律 `foo.workspace = true`；`i-slint-backend-testing` 用 `=x.y.z` 与 `slint` 严格同版本 | 版本决策集中一处，任何一条工作线都不需要为了改版本去动共享文件（多线并行的关键）。测量记录见 `docs/DEVELOPMENT_LEDGER.md` |
 | D6 | `ulid` 3.0.0 没有 `serde` feature，且 API 是 `Ulid::generate()` 而非规范写的 `Ulid::new()` | `EntityId` 的 `Serialize/Deserialize` **手写**，直接满足"26 字符 Crockford Base32 + 大小写不敏感"；`EntityId::new()` 内部调 `Ulid::generate()` | 规范要求的是**行为**（26 字符、大小写不敏感），不是某个 crate 的 API 形状。把行为固定在自己的类型上，上游 API 变动不再影响工程文件格式。代价：`ulid` 升级时只需重新验证 `ids.rs` 的测试 |
 | D7 | 基准性能矩阵要求固定频率参考机（M2 Pro 12 核 / Ryzen 7840HS），但 GitHub 托管 runner 频率不固定 | **正确性门禁**全跑 GitHub 托管 runner；**BASELINE-001..006 与 L1/L2 确定性对账**标记 `PENDING`，等自托管固定频率 runner 就位 | 用托管 runner 的读数去判定基准达标是自欺（SKILL「本地绿不是绿」的同类错误）。在没有合格硬件之前，这些门禁**明确不通过**而不是假装通过 |
-| D8 | `ROAD-M-1-006` 正文列 4 条人类审核项，修订记录说"三项" | 按正文的 **4 条**执行（法务 GPLv3 §7 措辞、ASIO 法务确认、商标查重、BDFL 发布签名） | 正文比修订摘要详细，且 4 条都真实存在。代价：发布前的人类工作量按 4 条计 |
+| D8 | `ROAD-M-1-006` 正文列 4 条人类审核项，修订记录说"三项" | 按正文的 **4 条**执行（法务 GPLv3 §7 措辞、ASIO 法务确认、商标查重、BDFL 发布签名）。**补注（2026-12-06）**：ASIO 项已由 `ADR-0007`（Accepted 2026-10-15）裁决为「永不定义、不引入」而关闭；守卫 `G16` 亦已于 2026-11-23 废除（`scripts/guards/policy_check.py:804`）。 | 正文比修订摘要详细，且 4 条都真实存在。代价：发布前的人类工作量按 4 条计 |
 | D9 | Phase 0 的 9 个 Spike 放哪 | 独立 `spikes/spike-0N-*/` 成员 crate，**各自一个目录，永不共享文件** | 9 条工作线可以真正并行（SKILL：一个文件只能有一个写者）。代价：spike 代码不进产品 crate，验证结论需被"汲取"进 `crates/` 后 spike 才能退役 |
 
 ### D10（补充）— `schemas/*.json` 与规范冲突时，以**规范**为准，改契约
@@ -115,7 +116,7 @@
 - **裁决**：
   1. `yeban-engine` 把**拓扑排序 + 关键路径延迟 + 环形延迟线**做成**不引用 cpal 的公共模块**
      （模块内不得出现设备 I/O；这样它可以被无 cpal 的构建消费）；
-  2. `yeban-engine` 用 cargo feature 把设备 I/O 隔开：`default = ["device"]`，`device = ["dep:cpal"]`；
+  2. `yeban-engine` 用 cargo feature 把设备 I/O 隔开：`default = ["device"]`，`device = ["dep:cpal", "dep:windows"]`（活尖端见 `crates/yeban-engine/Cargo.toml:21-25`；`dep:windows` 为自研 WASAPI 输出腿所加）；
   3. `yeban-render` 以 `yeban-engine = { workspace = true, default-features = false }` 依赖它，
      于是离线渲染拿到同一份算法而不编译 cpal。
 - **过渡期**：在 engine 提供该模块之前，`yeban-render` 自带一份**最小同构实现**（纯函数、零依赖），
@@ -301,6 +302,8 @@
   但**任何按 23 个变体写死的外部实现都要跟到 27**（本仓库的 `samples.rs` 里那处计数断言已经因此红过一次，
   按"改了计数就要重跑派生该计数的判据"的既有纪律修正）。
 
+**活尖端补注（2026-12-06）**：以上 23→27 是 2026-10-05 的历史时点。当前 `crates/yeban-model/src/ops.rs:162` 的 `pub enum Op` 实为 **82 个变体**；`schemas/ops.schema.json` 的 `op.oneOf` 实为 **83 个分支**（其中 `SetTrackFolder` 分支重复一次）。
+
 ### D28 — 界面数据链路：**纯函数投影层 + 唯一注入点 + 整数位置**
 
 `line/app-binding` 把界面从"渲染演示常量"改成"由 `YebanProjectV1` 驱动"。三条裁决固化下来：
@@ -348,8 +351,9 @@
 - **仍缺（登记为 pending）**：`deflate` 支持（**且届时必须补"压缩后大小的实际量"这条独立闸门**，
   因为 stored 下它与尺寸一致性判据部分重叠）、Unicode NFC/NFD 折叠（APFS 上理论上存在重名覆盖通道）、
   Windows 上标数字设备名别名。
-- **下一个能力切片**：`yeban-mcp/src/domain/store.rs`（`ARCH-SEC-004` 原子落盘）目前**不调用**本模块；
-  把 `.yeban` 的保存/加载接到 `read/write_project_container` 上是下一步（本线只交付字节层，不碰文件系统）。
+- **已接线（2026-12-06 补注）**：`yeban-mcp/src/domain/store.rs`（`ARCH-SEC-004` 原子落盘）现已调用本模块 ——
+  `read_project_container` 见 `store.rs:33`、`:863`，`write_project_container_with_proposals_borrowed` 见 `:89`、`:1041`；
+  原「目前**不调用**本模块、下一步再接」的表述已过期。
 
 ### D31 — `.yeban.lock`：用 `flock(2)`（不是 `fcntl`），且**只读打开也上共享锁**
 
@@ -390,11 +394,14 @@
 - **顺带的方法论**：这条 1-ULP 差异**不是别人发现的**，是那条线为"搬家不改行为"写的判据发现的。
   它在台账里如实写了两轮读数（79c9c37 红 → a5b9c7d 绿）与"按类别分策"的理由 —— 这是正确处置。
 
+> **编号补注（2026-12-06）**：`D32` 之后直接跳到 `D43`，`D33`–`D42` 从未使用（历史跳号）；按「编号不重排」的惯例保留原号，不补造内容。
+
 ---
 
 ## D5 的落地细节（版本钉死）
 
 测量时刻：**2026-10-05**，方法：`https://crates.io/api/v1/crates/<name>` 的 `max_stable_version`。
+**补注（2026-12-06）**：本表是历史快照；现行钉死值以根 `Cargo.toml` 的 `[workspace.dependencies]` 为准。已核对到的漂移：`zip` 现为 `9.0.3`（原表 `8.6.0`），`midir` 现为 `=0.11.1`（原表 `0.11.0`）。
 
 | crate | 钉死版本 | 备注 |
 | :--- | :--- | :--- |
@@ -409,14 +416,16 @@
 | thiserror | 2.0.21 | |
 | sha2 | 0.11.0 | CAS 摘要 |
 | proptest | 1.11.0 | 关掉默认的 fork/timeout，纯数据模型不需要进程 fork |
-| zip / flate2 / hound / midly / midir / signalsmith-stretch | 8.6.0 / 1.1.10 / 3.5.1 / 0.5.3 / 0.11.0 / 0.1.3 | 原登记的 `criterion`（0.8.2）/ `iai-callgrind`（0.16.1）/ `notify`（8.2.0）/ `rstar`（0.13.0）已由 `T-FIX-2006627` 作为无引用 workspace 依赖声明从根 `Cargo.toml` 删除，不再为现行 workspace 声明 |
+| zip / flate2 / hound / midly / midir / signalsmith-stretch | 9.0.3 / 1.1.10 / 3.5.1 / 0.5.3 / `=0.11.1` / 0.1.3 | 原登记的 `criterion`（0.8.2）/ `iai-callgrind`（0.16.1）/ `notify`（8.2.0）/ `rstar`（0.13.0）已由 `T-FIX-2006627` 作为无引用 workspace 依赖声明从根 `Cargo.toml` 删除，不再为现行 workspace 声明 |
 
 **未采纳的替代**：`synth` 里手工重写的 `dsp/ladder.rs` 取代了 vendored DaisySP，方向正确但那是 C/C++ 混合；
 夜半坚持纯 Rust，因此不引入 DaisySP / Soundpipe（见 `ledger/legacy-reuse-audit.md`）。
 
 ---
 
-## D10（补充）— 本机与 CI 的分工，写进规范级别的纪律
+## D10b（补充）— 本机与 CI 的分工，写进规范级别的纪律
+
+> **编号补注（2026-12-06）**：本节原亦编号为 `D10（补充）`，与文首 D12 之前的 `D10（补充）` 重复；为消除重号改为 `D10b`，原编号 `D10` 保留不重排。
 
 - 本机是 Apple M2 **开发/编辑**环境。允许：`cargo fmt`、无重依赖 crate 的 `clippy/test`、全部守卫脚本。
 - 禁止在本机跑：`--workspace` 全量构建、Slint / cpal / symphonia 编译、基准、模糊测试、跨架构对账。
@@ -470,14 +479,14 @@
 
 ## 待人类批准/补充
 
-> **唯一入口**：`docs/ledger/human-decisions.md`（40 项，编号 `HD-01..HD-40`，每项都写了选项/建议/不决定的后果）。
+> **唯一入口**：`docs/ledger/human-decisions.md`（活尖端实为 **73 项**，编号 `HD-01..HD-73`；其中 62 项已裁决、11 项未决。每项都写了选项/建议/不决定的后果）。
 > 本节只做**索引**，细节与"当前处置"以那份清单为准；它由 `scripts/gates/check_decisions.py` 机械守卫
 > （本 ADR 里任何标了 `Proposed`/`待人类`/`需人类` 的裁决若不在册，`run-gates.sh light` 会红。
-> **2026-10-04 起本 ADR 的全部裁决已追认**，那 42 项的逐条结论见该清单。）
+> **2026-10-04 起本 ADR 的全部裁决已追认**；清单现为 73 项，逐条结论见该清单。计数以 `python3 scripts/gates/check_decisions.py` 的输出为准。）
 
 1. 本 ADR 全部裁决（尤其 D3 的 `schema_version = 1`、D7 的 PENDING 策略、D12 对 `Op` 全集的扩展、
    D16 的窗函数口径、D17 的 BSL-1.0 与 D20 的 Unlicense 接纳）；
-2. `ROAD-M-1-006` 的 4 条人类审核（法务措辞、ASIO、商标、发布签名）——Agent 不得代签；
+2. `ROAD-M-1-006` 的 4 条人类审核（法务措辞、ASIO〔已由 `ADR-0007` 关闭，见 D8 补注〕、商标、发布签名）——Agent 不得代签；
 2b. **规范措辞修订**：`SLINT_BACKEND=headless` 与 `slint::testing::*` 两处在 `ARCH-UI-003/005` 与
    UI/UX §12.1 中与上游 1.18.1 不符（ADR-0001 D18），需要人类改写规范正文；
 3. 自托管固定频率 runner 的预算与接入时间（决定 BASELINE 与确定性门禁何时接线）；
@@ -488,8 +497,8 @@
 
 ## D45 — 撤销入口：**UI 与 MCP 两侧同接，共用同一实现**（**Accepted 2026-10-05**）
 
-`line/feature-alignment` 的错位 ①：模型有**生产级**撤销实现（`commit.rs:505` `CommitGraph::undo`、`:521` `undo_with`、
-`:533` `op.apply_inverse`）且有 `BASELINE-004` 的时延判据，但 `UndoCursor` 的调用者**只在 `yeban-model` 内部**；
+`line/feature-alignment` 的错位 ①：模型有**生产级**撤销实现（`commit.rs:1031` `CommitGraph::undo`、`:1052` `undo_with`、
+`:1063` `op.apply_inverse`；2026-12-06 按活尖端行号订正，原 505/521/533 已漂移）且有 `BASELINE-004` 的时延判据，但 `UndoCursor` 的调用者**只在 `yeban-model` 内部**；
 UI 的 `undo_tree_modal` 唯一 callback 是 `close`，MCP/ui-mcp 里 `undo|redo` **0 命中**。
 ⇒ **裁决**：两侧**都接**，且**共用同一个实现**（`CommitGraph::undo_with` + 会话态游标）——
 **不允许** UI 与 MCP 各写一份撤销逻辑（那会立刻产生第二份语义，与 D44 的一体化原则冲突）。
