@@ -50,7 +50,7 @@
 //!
 //! ## 控件树的事实源与它的前置条件（按集成者裁决）
 //!
-//! - **权威事实源是注册表**（[`registry_to_tree`]）：它是纯 Rust、确定性、无窗口也能工作的。
+//! - **权威事实源是注册表**（[`control_tree_from_registry`]）：它是纯 Rust、确定性、无窗口也能工作的。
 //!   `dump_json()` 的默认输出与产物 `app-registry-control-tree.json` 都来自它。
 //! - **运行时交叉核对是独立的能力**：它的前置条件是被内省的 `.slint` 在**编译期**打开了
 //!   debug info。上游默认关闭（`i-slint-compiler-1.18.1/lib.rs:282`：
@@ -82,6 +82,11 @@
 //! - 静态注册表没有几何 ⇒ `bounds` 一律 `None`，`parent` 一律 `None`（不编造层级）。
 
 #![allow(unused)]
+
+#[path = "registry_tree.rs"]
+mod registry_tree;
+
+use registry_tree::control_tree_from_registry;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -99,24 +104,6 @@ use yeban_ui_test_port::{
     GoldenEvidence, LivePort, LumaImage, Rect, Rgb8Image, Size, compare_with_dynamic_masking,
     golden_evidence, mask_rects_from_tree, report_capability, report_evidence, report_line, ssim,
 };
-
-/// 把 `yeban-app` 的静态语义元素注册表适配成 test-port 的控件树。
-///
-/// 这是一个**纯函数**：注册表 → 树，不做 I/O、不碰 Slint、没有几何
-/// （静态注册表里没有包围盒，`bounds` 一律 `None` —— 不编造数字）。
-fn registry_to_tree(registry: &ElementRegistry) -> Result<ControlTree, TreeError> {
-    let mut tree = ControlTree::new();
-    for meta in registry.iter() {
-        let role = Role::parse(meta.kind.accessible_role())?;
-        let node = if meta.dynamic_region {
-            ControlNode::new(meta.id.clone(), role, meta.label.clone()).as_dynamic()
-        } else {
-            ControlNode::new(meta.id.clone(), role, meta.label.clone())
-        };
-        tree.insert(node)?;
-    }
-    Ok(tree)
-}
 
 /// 把一行"实测观察值"同时写进 CI 可见的 stderr 与 `target/ui-test-port/` 下的产物文件。
 ///
@@ -595,7 +582,7 @@ fn demo_registry() -> ElementRegistry {
 #[test]
 fn adapter_mirrors_the_registry_one_to_one() {
     let registry = demo_registry();
-    let tree = registry_to_tree(&registry).expect("注册表必须能适配");
+    let tree = control_tree_from_registry(&registry).expect("注册表必须能适配");
 
     assert_eq!(tree.len(), registry.len(), "适配不得丢条目/造条目");
     assert!(
@@ -850,7 +837,7 @@ fn slint_source_roles_match_the_registry_for_console_phase_and_ai_rail() {
 /// 动态标记只能来自注册表（本文件），任何一侧单独用都不够。
 #[test]
 fn static_tree_cannot_mask_without_geometry() {
-    let tree = registry_to_tree(&demo_registry()).expect("适配");
+    let tree = control_tree_from_registry(&demo_registry()).expect("适配");
     let err = mask_rects_from_tree(&tree).expect_err("静态树没有几何, 必须报错");
     assert!(
         matches!(err, TreeError::DynamicRegionWithoutBounds { .. }),
@@ -863,8 +850,8 @@ fn static_tree_cannot_mask_without_geometry() {
 #[test]
 fn control_tree_json_is_stable_and_round_trips() {
     let registry = demo_registry();
-    let first = registry_to_tree(&registry).expect("适配");
-    let second = registry_to_tree(&registry).expect("适配");
+    let first = control_tree_from_registry(&registry).expect("适配");
+    let second = control_tree_from_registry(&registry).expect("适配");
     let json = first.dump_json();
     assert_eq!(json, second.dump_json(), "同一注册表两次导出必须逐字节相同");
     assert_eq!(ControlTree::from_json(&json).expect("往返"), first);
@@ -1156,7 +1143,8 @@ fn a_synthetic_click_selects_the_note_under_it_and_clears_on_empty_space() {
     let view = ViewState::from_project(&project).expect("投影");
     let scene = DemoScene::from_view(&view);
     let size = Size::new(scene.viewport_width, scene.viewport_height);
-    let registry = registry_to_tree(&ElementRegistry::from_view(&view)).expect("注册表必须能适配");
+    let registry =
+        control_tree_from_registry(&ElementRegistry::from_view(&view)).expect("注册表必须能适配");
     let port = LivePort::new(size, Permission::ReadOnly, Some(&registry), || {
         host::build_main_window(&view, &scene)
     })
@@ -1242,7 +1230,8 @@ fn the_active_tool_is_readable_from_the_host() {
     let view = ViewState::from_project(&project).expect("投影");
     let scene = DemoScene::from_view(&view);
     let size = Size::new(scene.viewport_width, scene.viewport_height);
-    let registry = registry_to_tree(&ElementRegistry::from_view(&view)).expect("注册表必须能适配");
+    let registry =
+        control_tree_from_registry(&ElementRegistry::from_view(&view)).expect("注册表必须能适配");
     let port = LivePort::new(size, Permission::ReadOnly, Some(&registry), || {
         host::build_main_window(&view, &scene)
     })
@@ -1269,7 +1258,8 @@ fn published_viewport_bounds_agree_with_the_window_they_came_from() {
     let view = ViewState::from_project(&project).expect("投影");
     let scene = DemoScene::from_view(&view);
     let size = Size::new(scene.viewport_width, scene.viewport_height);
-    let registry = registry_to_tree(&ElementRegistry::from_view(&view)).expect("注册表必须能适配");
+    let registry =
+        control_tree_from_registry(&ElementRegistry::from_view(&view)).expect("注册表必须能适配");
     let port = LivePort::new(size, Permission::ReadOnly, Some(&registry), || {
         host::build_main_window(&view, &scene)
     })
@@ -1322,8 +1312,8 @@ fn frame_time_under_one_hundred_thousand_notes_is_measured_with_a_witness() {
         scene.viewport_height,
     );
     let size = Size::new(scene.viewport_width, scene.viewport_height);
-    let registry =
-        registry_to_tree(&ElementRegistry::from_view(&project_view)).expect("注册表必须能适配");
+    let registry = control_tree_from_registry(&ElementRegistry::from_view(&project_view))
+        .expect("注册表必须能适配");
     let port = LivePort::new(size, Permission::ReadOnly, Some(&registry), || {
         host::build_main_window(&project_view, &scene)
     })
