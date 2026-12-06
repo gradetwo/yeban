@@ -208,7 +208,7 @@ Cada tira de canal y el maestro tienen una barra de nivel cuya altura es \textbf
 
 \begin{itemize}[leftmargin=1.5em]
 \item Tiras de canal: sobrecarga en este cuadro o retenida $\to$ rojo de alerta; si no, barra por encima de $0.8$ $\to$ ámbar de aviso; el resto $\to$ normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Barra maestra: sobrecarga $\to$ rojo de alerta; si no, por encima de $0.85$ $\to$ rojo de alerta, por encima de $0.70$ $\to$ ámbar de aviso, el resto $\to$ normal (\texttt{control\_room.slint:378}): el maestro cambia de color antes que las tiras, a propósito.
+\item Barra maestra: sobrecarga $\to$ rojo de alerta; si no, por encima de $0.85$ $\to$ rojo de alerta, por encima de $0.70$ $\to$ ámbar de aviso, el resto $\to$ normal (\texttt{control\_room.slint:378}): el maestro cambia de color antes que las tiras, a propósito. (Ancla de arquitectura ARCH-METER-001, véase \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} sección 10.7.)
 \end{itemize}
 
 La \textbf{detección de recorte} es «pico por encima de $0$ dBFS», evaluada por cuadro; cuando ocurre, el estado de sobrecarga de ese nodo se \textbf{retiene}: el nivel puede bajar de cero y la barra sigue roja (\texttt{meters.rs:105-108} lo define, \texttt{:715-723} lo retiene, \texttt{:747-752} lo borra). Pistas y maestro \textbf{retienen por separado}: un maestro rojo no implica una pista roja ni al contrario.

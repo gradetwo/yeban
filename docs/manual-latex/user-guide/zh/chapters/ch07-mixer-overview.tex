@@ -178,7 +178,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 \begin{itemize}[leftmargin=1.5em]
 \item 通道条：本帧或历史锁存的过载 $\to$ 告警红；否则柱高 $> 0.8$ $\to$ 警示金；其余 $\to$ 正常（\texttt{lower\_dock.slint:2849/:2852}）。
-\item 主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint:378}）—— 主控比通道条更早变色，这是刻意的不对称。
+\item 主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint:378}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
 \end{itemize}
 
 \textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs:105-108} 定义、\texttt{:715-723} 锁存、\texttt{:747-752} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。

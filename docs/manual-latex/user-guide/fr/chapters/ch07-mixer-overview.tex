@@ -186,7 +186,7 @@ Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est
 
 \begin{itemize}[leftmargin=1.5em]
 \item Tranches de canal : surcharge sur cette trame ou retenue $\to$ rouge d'alerte ; sinon barre au-dessus de $0.8$ $\to$ ambre d'avertissement ; sinon normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Barre master : surcharge $\to$ rouge d'alerte ; sinon au-dessus de $0.85$ $\to$ rouge d'alerte, au-dessus de $0.70$ $\to$ ambre d'avertissement, sinon normal (\texttt{control\_room.slint:378}) — le master change de couleur plus tôt que les tranches, volontairement.
+\item Barre master : surcharge $\to$ rouge d'alerte ; sinon au-dessus de $0.85$ $\to$ rouge d'alerte, au-dessus de $0.70$ $\to$ ambre d'avertissement, sinon normal (\texttt{control\_room.slint:378}) — le master change de couleur plus tôt que les tranches, volontairement. (Ancre d'architecture ARCH-METER-001, voir \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
 \end{itemize}
 
 \textbf{L'écrêtage} se définit comme « pic au-dessus de $0$ dBFS », évalué à chaque trame ; dès qu'il survient, l'état de surcharge de ce nœud est \textbf{retenu} : le niveau peut redescendre sous zéro, la barre reste rouge (\texttt{meters.rs:105-108} pour la définition, \texttt{:715-723} pour la retenue, \texttt{:747-752} pour l'effacement). Pistes et master \textbf{retiennent séparément} : un master rouge n'implique pas une piste rouge, ni l'inverse.

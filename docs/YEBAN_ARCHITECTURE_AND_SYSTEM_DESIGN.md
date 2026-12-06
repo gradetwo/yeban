@@ -909,6 +909,21 @@ yeban/
   所以生效的循环仍是会话内的。它与 punch IN/OUT 不同——
   punch 是 `TransportConfig` 中持久化**且会恢复到界面**的**录音落点**区间，循环区间只是**播放导航**区间，两者不得混用。
 
+### 10.7 电平表 (Level Meter / ARCH-METER-001)
+
+电平表是**只读的观测面**：它不参与音频处理、不写回任何状态，只把引擎每量子产出的峰值读数映射成柱高与颜色。手册 ch07「电平表与削波指示」一节描述的用户可见行为（柱高比例、三档配色、过载锁存）全部由本节锚定到实现；手册九语电平节的 0.85/0.70 阈值即本节的主控（控制室）阈值。
+
+**数据来源**：实时线程每量子为每个计量节点产出一帧 `MeterFrame`（`crates/yeban-engine/src/meter.rs:110`：`peak` / `peak_l` / `peak_r` / `rms` / `rms_smoothed`，线性幅度，1.0 = 0 dBFS；主总线帧另有真峰值与 LUFS 字段），经 `MeterCollector::publish`（`meter.rs:282`）写入无锁 Meter SPSC 队列；应用侧 `MeterBoard::ingest` 收帧、`MeterRuntime::snapshot`（`crates/yeban-app/src/meters.rs`）按 60 Hz 心跳拼出 `MeterSnapshot`，宿主再把主总线读数镜像到界面属性（`crates/yeban-app/src/host.rs:11272-11288`：`master_level_l` / `master_level_r` / `master_over` → `master-meter-l` / `master-meter-r` / `master-meter-over`）。柱高是**每帧峰值折成 0–1 的比例**，过载也只会顶格到 1.0，不会撑破柱子。UI 侧 60 Hz 排空队列的节律见 [ARCH-UI-002]。
+
+**阈值（有意的不对称）**：主控与通道条**不是同一套阈值**——
+
+- **主控柱（控制室）**：过载 → 告警红；否则柱高 > 0.85 → 告警红、> 0.70 → 警示金、其余 → 正常（`crates/yeban-app/ui/control_room.slint:378` 左声道、`:397` 右声道）。主控比通道条更早变色，是刻意的。
+- **主控柱（底部 Dock）**：过载 → 告警红；否则柱高 > 0.8 → 警示金、其余 → 正常（`crates/yeban-app/ui/lower_dock.slint:3695` 左声道、`:3712` 右声道）。与控制室主控柱是**两个不同位置的显示**，阈值各自独立，不要混用。
+- **通道条柱**：本帧或历史锁存的过载 → 告警红；否则柱高 > 0.8 → 警示金；其余 → 正常（`crates/yeban-app/ui/lower_dock.slint:2870`）。
+- **LED 段区位色**：18 段 LED 的段中心归一化位置 < 0.65 绿、< 0.85 琥珀、以上红（`crates/yeban-app/ui/controls/led_meter.slint:86-88`）。这是段的**静态区位色**，与柱高阈值是两套规则。
+
+**削波判定与锁存**：削波的判定是「峰值 > 0 dBFS」，每帧算一次（`crates/yeban-app/src/meters.rs:106-108`：`over` 字段定义）；命中后该节点的过载态**锁存**，电平回落到 0 以下柱子仍然红，直到清零（`meters.rs:710-723` 锁存、`meters.rs:747-752` `clear_over_latches`；宿主在 `host.rs:12814` 调用清零，工程切换与用户点击主控电平条都会清）。轨道与主总线**各自独立锁存**，主控红不代表某条轨红，反之亦然。
+
 ---
 
 ## 附：桌面 UI/UX 布局与交互重构设计规范（**已去重** —— 正文见独立文件）

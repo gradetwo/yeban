@@ -199,7 +199,7 @@ Every channel strip and the master have a meter bar whose height is \textbf{that
 
 \begin{itemize}[leftmargin=1.5em]
 \item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Master bar: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the master turns colour earlier than the strips, deliberately so.
+\item Master bar: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the master turns colour earlier than the strips, deliberately so. (Architecture anchor ARCH-METER-001, see \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
 \end{itemize}
 
 \textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs:105-108} defines it, \texttt{:715-723} latches, \texttt{:747-752} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.

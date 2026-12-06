@@ -203,7 +203,7 @@ Cada tira de canal e o master têm uma barra de nível cuja altura é \textbf{o 
 
 \begin{itemize}[leftmargin=1.5em]
 \item Tiras de canal: sobrecarga neste quadro ou retida $\to$ vermelho de alerta; caso contrário, barra acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Barra master: sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.85$ $\to$ vermelho de alerta, acima de $0.70$ $\to$ âmbar de aviso, o resto $\to$ normal (\texttt{control\_room.slint:378}) — o master muda de cor antes das tiras, de propósito.
+\item Barra master: sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.85$ $\to$ vermelho de alerta, acima de $0.70$ $\to$ âmbar de aviso, o resto $\to$ normal (\texttt{control\_room.slint:378}) — o master muda de cor antes das tiras, de propósito. (Âncora de arquitetura ARCH-METER-001, ver \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} seção 10.7.)
 \end{itemize}
 
 A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por quadro; quando ocorre, o estado de sobrecarga daquele nó é \textbf{retido}: o nível pode cair abaixo de zero e a barra continua vermelha (\texttt{meters.rs:105-108} define, \texttt{:715-723} retém, \texttt{:747-752} limpa). Faixas e master \textbf{retêm separadamente}: um master vermelho não implica faixa vermelha nem o contrário.
