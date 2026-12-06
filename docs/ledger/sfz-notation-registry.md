@@ -9,9 +9,15 @@
   `instrument,sfz_path,sample_path,resolution_mode,written_key,spelling,octave_shift,sample_root_midi,evidence_source,verdict`。
 - 覆盖范围：至少覆盖所有在 `key` / `lokey` / `hikey` / `pitch_keycenter` 中使用音名写法的 SFZ；
   本仓当前这类 SFZ 为 3 个（Discord GM Sitar 的三个文件），注册表 525 行。
+  其中 234 行来自 `105-Sitar/Sitar.sfz` 对 `105-Sitar.sfz` 的近重复镜像：两文件同为 78 个 region，
+  `pitch_keycenter` / `lokey` / `hikey` 三元组序列逐条一致（首条 `c2 / c0 / c#2`，末条 `g5 / g5 / c7`），
+  逐行 `sample_path` 也相同，只是 `sample=` 前缀写法不同（前者裸写 `Str01.flac`，后者写 `105-Sitar/Str01.flac`）；
+  去掉这个镜像文件后剩 291 行。全表 `sample_path` 只有 45 个不同的样本文件（`Str01..26`、`Ssld01..19`），
+  region 数多于样本文件数是正常的复用。**「525 行」是文件×region×音名键的行数口径，既不等于 525 个互不相同的样本，也不等于 291 个。**
 - 1,394 个只有数字写法、没有音名写法的 SFZ 不计入本注册表；它们不能提供八度拼写证据，
   只在报告中计数（全库数字 key 声明 77,167 个）。
 - `resolution_mode`：记录 sample 引用落到 manifest 路径的方式（`manifest-exact` / `manifest-casefold` / `manifest-unique-basename` / `manifest-unique-basename-global`）。`manifest-unique-basename*` 是 basename 唯一回退，不能当作精确路径证据。
+  `manifest-exact` 的「精确」是对**解析后**的 manifest id 精确，不是对 SFZ 原文 `sample=` 字面串精确：解析器从 SFZ 所在目录起逐级拼父目录，再与扁平化后的 manifest id 比对。因此 `105-Sitar.sfz` 的 `sample=105-Sitar/Str01.flac` 与 `105-Sitar/Sitar.sfz` 的 `sample=Str01.flac` 会落到同一个 manifest id（`.../Melodic/105-Sitar/Str01.flac`），两者都判 `manifest-exact`。本仓当前 468 行 `manifest-exact` 即这两个文件各 234 行。反例是 `SitarSliding.sfz` 的 19 行 `sample=IndianStrings/Sitar/SsldNN.flac`：这些相对路径在 manifest 中不存在，按 basename 唯一回退到 `105-Sitar/SsldNN.flac`，判 `manifest-unique-basename`。按 SFZ 相对路径铺字节与按 manifest id 铺字节可能落到不同路径，验收时不得把 `manifest-exact` 当作 SFZ 相对路径的证据。
 - `spelling`：只允许 `name` / `number`。数字写法一律 `number`，不得用作八度证据。
 - `octave_shift`：只允许 `-24` / `-12` / `0` / `+12` / `+24` 或 `null`（未判定）。
 - `sample_root_midi`：只取 WAV `smpl` 的 `dwMIDIUnityNote`；没有音频字节或没有该字段时为 `null`。
