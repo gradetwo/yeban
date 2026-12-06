@@ -3,7 +3,7 @@
 //!
 //! ## 本文件要证的句子
 //!
-//! 面板上的采样率 / 位深 / 时长三格文本**不是装饰**：它们经宿主
+//! 面板上的采样率 / 位深两格选择器与时长一格文本**不是装饰**：它们经宿主
 //! `host::parse_wav_export_options` 解析后真的进
 //! `export_wav::WavExportOptions::resolve`，回执里的 `sample_rate` / `bits` / `frames`
 //! 必须跟着变；非法文本 ⇒ `error=invalid-options` 且**不落盘**。
@@ -13,7 +13,7 @@
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
 //! | ①（隐藏态） | 装配后对话框**不在**运行时控件树里（`export-wav-open=false`），金帧因此不变；`module-status` 仍为空 |
-//! | ②（可寻址） | `open-export-wav` ⇒ 21 个语义 ID 全部出现在树里、角色与注册表一致、路径由 `ModulePaths` 播种；树里没有注册表之外的 ID |
+//! | ②（可寻址） | `open-export-wav` ⇒ 23 个语义 ID 全部出现在树里、角色与注册表一致、路径由 `ModulePaths` 播种；树里没有注册表之外的 ID |
 //! | ③（选项真的生效） | 采样率 44100 / 位深 16 / 时长 0.5 ⇒ 落盘文件的头 `sample_rate=44100:bits=16:frames=22050`（成功回执在判据里读不到，见恢复说明）；声道 1 ⇒ 单声道、2 ⇒ 立体声（③b，`T-FIX-2006155`） |
 //! | ④（非法选项不落盘） | 位深 `cd` ⇒ `outcome=error:error=invalid-options`，目标文件**不存在**；声道 `3` ⇒ 同样拒绝（④b，`T-FIX-2006155`） |
 //! | ⑤（关闭还原） | `close-export-wav` ⇒ 对话框节点全部消失，ID 集合回到打开前的**同一集合**；用户改过的路径重开时**不被**缺省值覆盖 |
@@ -261,14 +261,17 @@ impl Drop for Scratch {
 /// 时红，`DIALOG_IDS` 少了它则永远不会被发现 —— 所以两处一起加。
 /// ⭐ `T-FIX-1138` 加范围三钮、读数、预检/结果两行、打开目录钮 ⇒ 19。
 /// ⭐ `T-FIX-2006155` 加声道二钮 ⇒ 21。
-const DIALOG_IDS: [(&str, ElementKind); 21] = [
+/// ⭐ `T-FIX-2006614`（返工 T-FIX-2005443）加格式二钮、采样率/位深改选择器 ⇒ 23。
+const DIALOG_IDS: [(&str, ElementKind); 23] = [
     ("export-wav-dialog", ElementKind::Region),
     ("export-wav-panel", ElementKind::Region),
     ("export-wav-close-button", ElementKind::Button),
     ("export-wav-path-input", ElementKind::TextInput),
     ("export-wav-browse-button", ElementKind::Button),
-    ("export-wav-sample-rate-input", ElementKind::TextInput),
-    ("export-wav-bit-depth-input", ElementKind::TextInput),
+    ("export-wav-format-wav", ElementKind::Button),
+    ("export-wav-format-bw64", ElementKind::Button),
+    ("export-wav-sample-rate-input", ElementKind::Combobox),
+    ("export-wav-bit-depth-input", ElementKind::Combobox),
     ("export-wav-channels-mono", ElementKind::Button),
     ("export-wav-channels-stereo", ElementKind::Button),
     ("export-wav-range-all", ElementKind::Button),
@@ -412,7 +415,7 @@ fn dialog_hidden_until_opened_and_path_survives_reopen() {
     let mut live = build();
     let ui = live.ui().clone_strong();
 
-    // ① 隐藏态：21 个 id 无一在树里；module-status 为空；路径是空串（没有假播种）。
+    // ① 隐藏态：23 个 id 无一在树里；module-status 为空；路径是空串（没有假播种）。
     assert!(!ui.get_export_wav_open(), "起点：导出弹窗必须关着");
     assert_eq!(
         ui.get_module_status().as_str(),
@@ -432,7 +435,7 @@ fn dialog_hidden_until_opened_and_path_survives_reopen() {
         "起点：路径是空串（缺省只在导出那一刻由 ModulePaths 补）"
     );
 
-    // ② 打开：21 个 id 全部在树里，角色与注册表一致。
+    // ② 打开：23 个 id 全部在树里，角色与注册表一致。
     open_dialog(&ui);
     let opened = snapshot(&mut live);
     for (id, kind) in DIALOG_IDS {

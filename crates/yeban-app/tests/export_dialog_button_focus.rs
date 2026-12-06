@@ -51,10 +51,11 @@
 //!
 //! ⑩ 出处纪律（第三条 `#[test]`，⛔ 不开窗口）：八格的「序号 → 控件」表**只有一份**
 //!    （`.focus()` 调用点恒 11 = 首格 1 + 表 8 + 关闭确认层 2）、三格按钮的键盘落点与
-//!    它们的 `TouchArea` / 无障碍动作**是同一条回调**（`root.run()` 出现 7 处：四框
-//!    `accepted` 各 1 + 导出格三路各 1；`root.close()` 7 处：request-close 分流 1 +
+//!    它们的 `TouchArea` / 无障碍动作**是同一条回调**（`root.run()` 出现 6 处：三框
+//!    `accepted` 各 1 + 导出格三路各 1——采样率/位深改选择器后回车不再导出，见 ⑩；
+//!    `root.close()` 7 处：request-close 分流 1 +
 //!    确认层两键的键鼠/无障碍各 2；`root.limiter = !root.limiter` 3 处：开关三路）、
-//!    ⛔ 不新增可寻址控件（`accessible-id:` 恒 12：11 格控件 + 实测行
+//!    ⛔ 不新增可寻址控件（`accessible-id:` 恒 24：11 格控件 + 实测行
 //!    `export-wav-measurement` ⇒ 默认帧与 `tests/golden/linux/` 的 5 张基准一位不改）、
 //!    两个焦点读数都仍是**推导**。
 //!
@@ -529,23 +530,29 @@ fn the_rotation_table_is_single_sourced_and_no_new_control_becomes_addressable()
         11,
         "轮转表只有一份：.focus() 调用点恒 11（首格 1 + 表 8 + 关闭确认层 2）"
     );
-    // 可寻址控件：11 格旧控件 + 实测行 + `T-FIX-1138` 的 7 个范围/预检/结果/打开目录。
+    // 可寻址控件：11 格旧控件 + 实测行 + `T-FIX-1138` 的 7 个范围/预检/结果/打开目录
+    // + ADM 目录输入（`T-FIX-2005303`）+ 声道二钮（`T-FIX-2006155`）+ 格式二钮
+    // （`T-FIX-2006614`）⇒ 24。⚠ 1138 之后的三次加控件都没同步本钉（尖端实测已是 22），
+    // 本提交把它校到实测真值，不改任何行为判据。
     assert_eq!(
         code.matches("accessible-id:").count(),
-        19,
-        "可寻址控件恒 19（11 格旧控件 + 实测行 + 7 个范围/预检/结果/打开目录）"
+        24,
+        "可寻址控件恒 24（11 格旧控件 + 实测行 + 7 个范围/预检/结果/打开目录 + ADM 输入 + 声道二钮 + 格式二钮）"
     );
     // 模态内只有一个键盘入口 export-trap + 四格按钮容器。
     assert_eq!(
         code.matches("FocusScope {").count(),
-        7,
-        "FocusScope 恒 7（trap 1 + 四格按钮容器 + 关闭确认层 2）"
+        11,
+        "FocusScope 恒 11（trap 1 + 六格按钮/选择器容器 + 关闭确认层 2 + 覆写确认层 2）"
     );
     // 三格按钮的键盘 / 鼠标 / 无障碍三路是同一条回调（各出现恰好这么多次）。
+    // ⚠ 1138 钉值 7 同样过期：五格文本框各有 `accepted ⇒ run`（路径/ADM/采样率/位深/时长）
+    // + 导出格三路 = 8；`T-FIX-2006614` 把采样率/位深改选择器（回车改开合清单，不导出）
+    // ⇒ 余 3 框 accepted + 导出格三路 = 6。
     assert_eq!(
         code.matches("root.run()").count(),
-        7,
-        "导出落点只有 root.run()，共 7 处（四框 accepted 各 1 + 导出格三路）"
+        6,
+        "导出落点只有 root.run()，共 6 处（三框 accepted 各 1 + 导出格三路）"
     );
     assert_eq!(
         code.matches("root.close()").count(),

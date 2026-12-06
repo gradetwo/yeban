@@ -4164,16 +4164,31 @@ impl ElementRegistry {
                 false,
             );
         }
+        // ⭐ T-FIX-2005443：采样率 / 位深由自由文本改为选择器；格式选择注册为新按钮。
+        registry.add(
+            "export-wav-format-wav",
+            ElementKind::Button,
+            "dialogs/export_wav_dialog.slint",
+            "WAV",
+            false,
+        );
+        registry.add(
+            "export-wav-format-bw64",
+            ElementKind::Button,
+            "dialogs/export_wav_dialog.slint",
+            "BW64",
+            false,
+        );
         registry.add(
             "export-wav-sample-rate-input",
-            ElementKind::TextInput,
+            ElementKind::Combobox,
             "dialogs/export_wav_dialog.slint",
             "采样率（auto / 44100 / 48000 / 96000）",
             false,
         );
         registry.add(
             "export-wav-bit-depth-input",
-            ElementKind::TextInput,
+            ElementKind::Combobox,
             "dialogs/export_wav_dialog.slint",
             "位深（16 / 24 / 32f）",
             false,

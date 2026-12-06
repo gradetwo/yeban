@@ -349,6 +349,13 @@ const FIELD_IDS: [&str; 4] = [
 ///   都一位不改（`tests/export_dialog_modal_closure.rs` 的 `DIALOG_IDS` 同口径）。
 /// * `T-FIX-1138` 新增范围三钮 / 预检 / 结果 / 打开目录后：`accessible-id:` 由 12 ⇒ 19；
 ///   范围三钮**不**进 Tab 轮转（走无障碍默认动作），故 `.focus()` 仍恒 11。
+/// * ⚠ 钉值过期订正（`T-FIX-2006614` 实测）：1138 之后的三次改动都没同步本钉——
+///   ADM 目录输入（`T-FIX-2005303`）+1、声道二钮（`T-FIX-2006155`）+2 ⇒
+///   尖端实测已是 22；覆写确认层两枚 `FocusScope`（`T-FIX-2005421`）⇒ 尖端实测已是 9。
+///   本提交把钉值校到实测真值，不改任何行为判据。
+/// * `T-FIX-2006614`（返工 T-FIX-2005443）新增格式二钮：`accessible-id:` 由 22 ⇒ 24；
+///   采样率/位深两格改选择器，各增一枚 `FocusScope`（取焦身份）⇒ `FocusScope {` 由 9 ⇒ 11；
+///   轮转表仍 8 格（取焦目标由文本框换成 `FocusScope`），故 `.focus()` 仍恒 11。
 #[test]
 fn the_focus_readout_is_derived_and_no_new_control_becomes_addressable() {
     let dialog = std::fs::read_to_string(
@@ -363,13 +370,13 @@ fn the_focus_readout_is_derived_and_no_new_control_becomes_addressable() {
     );
     assert_eq!(
         code.matches("accessible-id:").count(),
-        19,
-        "可寻址控件必须同提交登记：accessible-id: 恒 19"
+        24,
+        "可寻址控件必须同提交登记：accessible-id: 恒 24"
     );
     assert_eq!(
         code.matches("FocusScope {").count(),
-        7,
-        "FocusScope 恒 7（export-trap + 四格按钮容器 + 关闭确认层 2）"
+        11,
+        "FocusScope 恒 11（export-trap + 六格按钮/选择器容器 + 关闭确认层 2 + 覆写确认层 2）"
     );
     // 焦点读数是推导：全仓没有任何一处写它们。
     let app = std::fs::read_to_string(

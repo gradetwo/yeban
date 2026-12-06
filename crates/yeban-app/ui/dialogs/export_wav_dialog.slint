@@ -12,10 +12,13 @@
 //
 // ## 诚实性边界
 //
-// 本文件**不解析**任何数值：四个输入框的文本原样交给宿主
-// （`host::wire_module_actions_with_capture`），由它按
+// 本文件**不解析**任何数值：采样率 / 位深两格是**选择器**（闭合选项，只写
+// `root.sample-rate` / `root.bit-depth`），路径 / 时长两格是文本框，文本原样
+// 交给宿主（`host::wire_module_actions_with_capture`），由它按
 // `export_wav::WavExportOptions::resolve` 的**唯一**口径解析；解析失败时回执
-// `error=invalid-options`，**不落盘半成品文件**。
+// `error=invalid-options`，**不落盘半成品文件**。容器格式也是显式选择
+// （`format`，WAV / BW64 二选一），⛔ 不再由 ADM 目录是否为空隐式推断；
+// 非法组合由宿主按 `export_format_requires_bw64` 响亮拒绝。
 // 第五格 `export-wav-limiter-switch` 是布尔量，⛔ 不经那条解析路径：宿主在 `resolve()`
 // **之后**直接赋 `wav_options.limiter`（与 CLI `cli.rs` 的 `wav_options.limiter =
 // options.wav_limiter` 同款）。⛔ 没有给 `resolve()` 加形参 —— 它是 GUI 与 CLI **共用**
@@ -50,8 +53,9 @@
 // | 键 | 落点 |
 // | :--- | :--- |
 // | 可打印字符 | `TextInput` 自己吃掉（编辑文本）⇒ ⛔ 不下发快捷键层 |
-// | `Tab` / `Shift+Tab`（`\u{9}` / `\u{19}` Backtab） | trap 做**八格闭环轮转**（四框 + 浏览 + 限制器 + 导出 + ✕）并 `accept` ⇒ 焦点逃不出模态 |
-// | `Return`（`\u{a}`）落在四框内 | 该框的 `accepted` ⇒ `root.run()` —— 与「导出」钮、`accessible-action-default` **同一条回调** |
+// | `Tab` / `Shift+Tab`（`\u{9}` / `\u{19}` Backtab） | trap 做**八格闭环轮转**（路径 + 浏览 + 采样率 + 位深 + 时长 + 限制器 + 导出 + ✕）并 `accept` ⇒ 焦点逃不出模态 |
+// | `Return`（`\u{a}`）落在路径 / 时长框内 | 该框的 `accepted` ⇒ `root.run()` —— 与「导出」钮、`accessible-action-default` **同一条回调** |
+// | `Return` / `Space` 落在采样率 / 位深选择器格上 | 该格自己的 `FocusScope.key-pressed` ⇒ 展开/收起它自己的清单（⛔ 不导出） |
 // | `Return` / `Space`（`\u{20}`）落在四格按钮上 | 那一格自己的 `FocusScope.key-pressed` ⇒ 与 `TouchArea.clicked` **逐字同一落点** |
 // | `Ctrl/Cmd+O`（`[PATCH UI-WIRING-01]`） | trap ⇒ `root.browse-path()` ⇒ 原生保存对话框；`accept` ⇒ 仍不下发快捷键层 |
 // | `Esc` | 调**既有的** `close` 回调（与 ✕ 按钮、`accessible-action-default` 同一条实现） |
@@ -129,6 +133,10 @@ export component ExportWavDialog inherits Rectangle {
     /// T-FIX-2005303：ADM 数据目录。非空 ⇒ 导出 BW64，并读该目录下的
     /// `axml` / `bxml` / `sxml` / `chna` 四个文件；空 ⇒ 普通 WAV 且不写 ADM。
     in-out property <string> adm-dir: "";
+    // ⭐ T-FIX-2005443：显式容器格式选择（"wav" / "bw64"）。此前格式由
+    // `adm-dir` 是否为空**隐式**决定，用户看不到也选不了；现在与声道二选一同款
+    // 按钮形态，只有这两个值能进导出参数，非法组合由宿主响亮拒绝。
+    in-out property <string> format: "wav";
     in-out property <string> seconds: "";
     // ⭐ `D-EX-1`：主总线限制器开关。第五格，但**不是**文本框 —— 它是布尔量，
     // 用 `switch` 而不是"再开一个能填错的输入框"。默认 `false` 逐字等于 CLI 不给
@@ -144,6 +152,15 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <bool> exporting: false;
     /// 关闭确认层（仅本文件内部使用；关掉即回到设置面板）。
     property <bool> close-prompt: false;
+    /// ⭐ T-FIX-2006614：哪个选择器的清单正展开：0 = 都没展开 / 1 = 采样率 / 2 = 位深。
+    /// 纯视图态（⛔ 不进宿主、不落盘），与 audio_settings_dialog 的 `expanded` 同款。
+    property <int> selector-expanded: 0;
+    /// ⭐ T-FIX-2006614：采样率 / 位深选择器的固定选项（闭合集，与宿主解析口径同源：
+    /// 采样率档 = `SampleRate::ALL` + "auto"；位深档 = `WAV_BIT_DEPTH_CHOICES`）。
+    /// ⛔ 不是宿主供数 —— 档位是编译期事实，界面不编第二份；位深无 "auto" 档
+    /// （宿主解析不接受位深 "auto"，"跟随工程"走既有的 `bit-depth-auto` 旗标）。
+    out property <[string]> sample-rate-options: ["auto", "44100", "48000", "88200", "96000", "192000"];
+    out property <[string]> bit-depth-options: ["16", "24", "32f"];
     /// T-FIX-2005421：覆盖确认层。宿主在 `on_export_wav` 发现目标已存在时置位
     /// （同时把解析后的目标写进 `overwrite-target`）；确认/取消由宿主回调接管，
     /// 关掉即回到设置面板。⛔ 不是第二份「关闭」实现。
@@ -467,11 +484,74 @@ export component ExportWavDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: 100px;
-                width: parent.width - 48px;
+                width: parent.width - 48px - 156px;
                 height: 16px;
                 text: @tr("ADM 数据目录（空 = 不写；填写即导出 BW64）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
+            }
+
+            // ⭐ T-FIX-2005443：容器格式二选一（WAV / BW64）。与声道二选一同款按钮形态，
+            // 事实源是本组件的 `format` 属性；BW64 必须同时给出 ADM 数据目录，
+            // WAV 不得带 ADM 目录 —— 宿主对此响亮拒绝并给可执行提示。
+            Rectangle {
+                x: parent.width - 48px - 156px;
+                y: 100px;
+                width: 76px;
+                height: 16px;
+                // ⭐ T-FIX-2006614：未选中态走质感三元（与声道二钮同款），⛔ 不用裸 `bg-panel`
+                // （质感三元判据会把含 `bg-panel` 又无 `texture-physical` 的背景判漏接）。
+                background: root.format == "wav"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-width: 1px;
+                border-color: root.format == "wav" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-format-wav";
+                accessible-label: "WAV";
+                accessible-checkable: true;
+                accessible-checked: root.format == "wav";
+                accessible-action-default => { root.format = "wav"; }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "WAV";
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height;
+                    clicked => { root.format = "wav"; }
+                }
+            }
+            Rectangle {
+                x: parent.width - 48px - 76px;
+                y: 100px;
+                width: 76px;
+                height: 16px;
+                // ⭐ T-FIX-2006614：未选中态走质感三元（与声道二钮同款），⛔ 不用裸 `bg-panel`。
+                background: root.format == "bw64"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-width: 1px;
+                border-color: root.format == "bw64" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-format-bw64";
+                accessible-label: "BW64";
+                accessible-checkable: true;
+                accessible-checked: root.format == "bw64";
+                accessible-action-default => { root.format = "bw64"; }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "BW64";
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height;
+                    clicked => { root.format = "bw64"; }
+                }
             }
 
             export-wav-adm-dir-input := ImeAwareTextInput {
@@ -508,26 +588,72 @@ export component ExportWavDialog inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            export-wav-sample-rate-input := ImeAwareTextInput {
+            // ⭐ T-FIX-2006614：采样率改为**选择器**（auto + 实现接受的固定 Hz 档），
+            // ⛔ 不再是能填错的自由文本。手绘控件（本仓设计系统不用 std `ComboBox`，
+            // 见 audio_settings_dialog.slint）：显示当前值的按钮 + 展开的清单；
+            // 清单行点按即改选并写回 `root.sample-rate`，宿主解析口径一位不变。
+            // 键盘：`Return` / `Space` 展开/收起清单（⛔ 不再是 `accepted ⇒ 导出`）；
+            // 焦点闭环里仍是第 2 格（取焦身份见内嵌 `FocusScope`）。
+            export-wav-sample-rate-input := Rectangle {
                 x: Tokens.space-6;
                 y: 156px;
                 width: 200px;
                 height: 24px;
-                // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
-                // 用户一敲键，TextInput 自己的 text 就与 root.sample-rate 脱钩，root 永远停在
-                // 宿主播种的初值 ⇒ 导出恒用初值（8 秒 / 跟随工程的采样率）。
-                text <=> root.sample-rate;
-                single-line: true;
-                font-family: Tokens.font-mono;
-                color: Tokens.gold;
-                font-size: Tokens.font-size-xs;
-                vertical-alignment: center;
-                accessible-role: text-input;
+                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: root.selector-expanded == 1 ? Tokens.gold : Tokens.line-strong;
+                accessible-role: combobox;
                 accessible-id: "export-wav-sample-rate-input";
                 accessible-label: @tr("采样率（auto 或 Hz）");
-                accessible-value: root.sample-rate;
-                accessible-read-only: false;
-                accepted => { root.run(); } // 同「导出」钮（见路径框那条注释）
+                accessible-action-default => { root.selector-expanded = root.selector-expanded == 1 ? 0 : 1; }
+
+                export-wav-sample-rate-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.selector-expanded = root.selector-expanded == 1 ? 0 : 1;
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: Tokens.space-4;
+                    y: 0;
+                    width: parent.width - 96px;
+                    height: parent.height;
+                    text: root.sample-rate;
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                UiText {
+                    x: parent.width - 72px;
+                    y: 0;
+                    width: 60px;
+                    height: parent.height;
+                    text: @tr("更换");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.selector-expanded = root.selector-expanded == 1 ? 0 : 1; }
+                }
             }
 
             // ------------------------------------------------------------ 位深
@@ -541,29 +667,72 @@ export component ExportWavDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            export-wav-bit-depth-input := ImeAwareTextInput {
+            // ⭐ T-FIX-2006614：位深改为**选择器**（16 / 24 / 32f，与 CLI 的
+            // `WAV_BIT_DEPTH_CHOICES` 同一闭集），⛔ 不再是能填 `32` 这种歧义值的自由文本。
+            // 手绘控件与采样率选择器同款（本仓设计系统不用 std `ComboBox`）；
+            // ⛔ 无 "auto" 档 —— 宿主解析不接受位深 "auto"，"跟随工程"走既有的
+            // `bit-depth-auto` 旗标；用户亲手选值 ⇒ 关掉该旗标（与旧 `edited` 同款）。
+            // 键盘：`Return` / `Space` 展开/收起清单；焦点闭环里仍是第 3 格。
+            export-wav-bit-depth-input := Rectangle {
                 x: Tokens.space-6 + 216px;
                 y: 156px;
                 width: parent.width - 48px - 216px;
                 height: 24px;
-                // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
-                // 用户一敲键，TextInput 自己的 text 就与 root.bit-depth 脱钩，root 永远停在
-                // 宿主播种的初值 ⇒ 导出恒用初值（8 秒 / 跟随工程的采样率）。
-                text <=> root.bit-depth;
-                // ⭐ `T-FIX-2006155`：用户亲手改位深 ⇒ 关掉"跟随工程位深"的旗标；
-                // 未改（`bit-depth-auto` 仍真）⇒ 打开时按工程 `audio_config.bit_depth` 重播。
-                edited => { root.bit-depth-auto = false; }
-                single-line: true;
-                font-family: Tokens.font-mono;
-                color: Tokens.gold;
-                font-size: Tokens.font-size-xs;
-                vertical-alignment: center;
-                accessible-role: text-input;
+                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: root.selector-expanded == 2 ? Tokens.gold : Tokens.line-strong;
+                accessible-role: combobox;
                 accessible-id: "export-wav-bit-depth-input";
                 accessible-label: @tr("位深（16 / 24 / 32f）");
-                accessible-value: root.bit-depth;
-                accessible-read-only: false;
-                accepted => { root.run(); } // 同「导出」钮
+                accessible-action-default => { root.selector-expanded = root.selector-expanded == 2 ? 0 : 2; }
+
+                export-wav-bit-depth-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.selector-expanded = root.selector-expanded == 2 ? 0 : 2;
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: Tokens.space-4;
+                    y: 0;
+                    width: parent.width - 96px;
+                    height: parent.height;
+                    text: root.bit-depth;
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                UiText {
+                    x: parent.width - 72px;
+                    y: 0;
+                    width: 60px;
+                    height: parent.height;
+                    text: @tr("更换");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.selector-expanded = root.selector-expanded == 2 ? 0 : 2; }
+                }
             }
 
             // ------------------------------------------------------------ 声道
@@ -1140,6 +1309,127 @@ export component ExportWavDialog inherits Rectangle {
                     }
                 }
             }
+
+            // ------------------------------------------------------------ 采样率清单（展开时）
+            // ⭐ T-FIX-2006614：与 audio_settings_dialog 的缓冲清单同款手绘浮层。
+            // 声明在面板末尾 ⇒ 画在声道/范围行之上；行高 26px；行点按即改选并收起。
+            // 清单行无 accessible-id（模型生成行，与音频设置同款，⛔ 不进注册表）。
+            if root.selector-expanded == 1 : Rectangle {
+                x: Tokens.space-6;
+                y: 186px;
+                width: 200px;
+                height: Math.min(root.sample-rate-options.length * 26px, 156px);
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold;
+                clip: true;
+
+                Flickable {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: root.sample-rate-options.length * 26px;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        for value[index] in root.sample-rate-options : Rectangle {
+                            height: 26px;
+                            background: value == root.sample-rate ? Tokens.gold-deep : transparent;
+                            accessible-role: button;
+                            accessible-label: value;
+                            accessible-action-default => {
+                                root.sample-rate = value;
+                                root.selector-expanded = 0;
+                            }
+
+                            UiText {
+                                x: Tokens.space-4;
+                                y: 0;
+                                width: parent.width - 24px;
+                                height: parent.height;
+                                text: value;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.sample-rate = value;
+                                    root.selector-expanded = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------------------ 位深清单（展开时）
+            // ⭐ T-FIX-2006614：与采样率清单同款；选值同时关掉 `bit-depth-auto`
+            // （与旧 `edited` 同款：亲手选值 ⇒ 不再跟随工程位深）。
+            if root.selector-expanded == 2 : Rectangle {
+                x: Tokens.space-6 + 216px;
+                y: 186px;
+                width: parent.width - 48px - 216px;
+                height: Math.min(root.bit-depth-options.length * 26px, 156px);
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold;
+                clip: true;
+
+                Flickable {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: root.bit-depth-options.length * 26px;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        for value[index] in root.bit-depth-options : Rectangle {
+                            height: 26px;
+                            background: value == root.bit-depth ? Tokens.gold-deep : transparent;
+                            accessible-role: button;
+                            accessible-label: value;
+                            accessible-action-default => {
+                                root.bit-depth = value;
+                                root.bit-depth-auto = false;
+                                root.selector-expanded = 0;
+                            }
+
+                            UiText {
+                                x: Tokens.space-4;
+                                y: 0;
+                                width: parent.width - 24px;
+                                height: parent.height;
+                                text: value;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.bit-depth = value;
+                                    root.bit-depth-auto = false;
+                                    root.selector-expanded = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1468,15 +1758,17 @@ export component ExportWavDialog inherits Rectangle {
     }
 
     // ---- 焦点读数（D-UI-19 / D-UI-20）---------------------------------------
-    /// 四格**文本框**里哪一格正持有键盘：`0` 路径 / `1` 采样率 / `2` 位深 / `3` 时长 /
-    /// `-1` 不在任何文本框内（焦点在四格按钮上，或根本不在模态里）。
+    /// 四格里哪一格正持有键盘：`0` 路径 / `1` 采样率 / `2` 位深 / `3` 时长 /
+    /// `-1` 不在任何一格内（焦点在四格按钮上，或根本不在模态里）。
+    /// （路径/时长是文本框，采样率/位深是选择器 —— 两格的取焦身份落在各自的
+    /// `FocusScope` 上，读数仍从 `has-focus` 推导，值域一位不变。）
     /// ⚠ 这是从 Slint **自己的**焦点状态**推导**出来的（四个 `has-focus` 就是天然事实源），
     /// ⛔ 不是第三份"我以为焦点在哪"的写态 —— 与 `app.slint` 的 `shortcut-layer-focused`
     /// （`FocusScope.has-focus` 的镜像）同口径。唯一读者 = 宿主与无头判据。
     out property <int> focused-field:
         export-wav-path-input.has-focus ? 0
-        : export-wav-sample-rate-input.has-focus ? 1
-        : export-wav-bit-depth-input.has-focus ? 2
+        : export-wav-sample-rate-focus.has-focus ? 1
+        : export-wav-bit-depth-focus.has-focus ? 2
         : export-wav-seconds-input.has-focus ? 3
         : -1;
 
@@ -1490,8 +1782,8 @@ export component ExportWavDialog inherits Rectangle {
     out property <int> focused-control:
         export-wav-path-input.has-focus ? 0
         : export-wav-browse-focus.has-focus ? 1
-        : export-wav-sample-rate-input.has-focus ? 2
-        : export-wav-bit-depth-input.has-focus ? 3
+        : export-wav-sample-rate-focus.has-focus ? 2
+        : export-wav-bit-depth-focus.has-focus ? 3
         : export-wav-seconds-input.has-focus ? 4
         : export-wav-limiter-focus.has-focus ? 5
         : export-wav-run-focus.has-focus ? 6
@@ -1530,9 +1822,9 @@ export component ExportWavDialog inherits Rectangle {
         } else if (index == 1) {
             export-wav-browse-focus.focus();
         } else if (index == 2) {
-            export-wav-sample-rate-input.focus();
+            export-wav-sample-rate-focus.focus();
         } else if (index == 3) {
-            export-wav-bit-depth-input.focus();
+            export-wav-bit-depth-focus.focus();
         } else if (index == 4) {
             export-wav-seconds-input.focus();
         } else if (index == 5) {

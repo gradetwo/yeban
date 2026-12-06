@@ -16,8 +16,8 @@
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
 //! | ① 起点 | 弹窗关着、不在运行时控件树里、`module-status` 为空 |
-//! | ② 打开 | `open-export-wav` ⇒ 属性为真，且十一个 `export-wav-*` ID 全部进树 |
-//! | ③ `Esc` 真的关闭 | 端到端注入那一条 `Esc`（⛔ 不是直接 invoke 回调）⇒ 属性转假、那十一个 ID 全部离开树、寻址面回到 ① 的**同一集合**。**走的是哪一段**见下面的"路由"一节 —— `D-UI-19` 把它换过一次 |
+//! | ② 打开 | `open-export-wav` ⇒ 属性为真，且二十三个 `export-wav-*` ID 全部进树 |
+//! | ③ `Esc` 真的关闭 | 端到端注入那一条 `Esc`（⛔ 不是直接 invoke 回调）⇒ 属性转假、那二十三个 ID 全部离开树、寻址面回到 ① 的**同一集合**。**走的是哪一段**见下面的"路由"一节 —— `D-UI-19` 把它换过一次 |
 //! | ④ 正对照：`Esc` **不导出** | 目标 WAV 文件**不存在**、`module-status` 仍为空 —— 没有这一条，"关闭"可能顺带跑了导出而看不出来 |
 //! | ⑤ 关闭后键盘层还在 | 再按 `1` 仍到达宿主（`active-tool` = 1）；无弹窗无手势时再按 `Esc` 落空**不改**任何读数 |
 //! | ⑥ 源码纪律（唯一写者） | `src/host.rs` 里那个属性的 setter **恰好三处**（打开 / 关闭 / 覆盖确认重开），键盘臂里 `invoke_close_export_wav` **恰好一处** ⇒ 不存在第二个真相源 |
@@ -110,12 +110,15 @@ fn press(live: &mut live::LiveUi, key: KeyCode) {
 /// ⭐ `D-EX-1` 加了第五格 ⇒ 第九格之后是 `export-wav-limiter-switch`。
 /// ⭐ `T-FIX-1138` 加范围三钮、范围读数、预检/结果两行、打开目录钮 ⇒ 11 ⇒ 18。
 /// ⭐ `T-FIX-2006155` 加声道二钮 ⇒ 21。
-const DIALOG_IDS: [&str; 21] = [
+/// ⭐ `T-FIX-2006614`（返工 T-FIX-2005443）加格式二钮 ⇒ 23。
+const DIALOG_IDS: [&str; 23] = [
     "export-wav-dialog",
     "export-wav-panel",
     "export-wav-close-button",
     "export-wav-path-input",
     "export-wav-browse-button",
+    "export-wav-format-wav",
+    "export-wav-format-bw64",
     "export-wav-sample-rate-input",
     "export-wav-bit-depth-input",
     "export-wav-channels-mono",
