@@ -7579,22 +7579,17 @@ pub fn wire_audio_settings(
                     // macOS 实测：设置→音频切输出设备必崩；切失败反而没事，因为 `Err` 分支不借）。
                     // ⛔ 不要再写成 `match x.borrow_mut().f() { .. }`：先把结局**结算**成一个值。
                     let opened = production.borrow_mut().open_device(config);
-                    let notice = state.borrow().panel_notice.clone();
                     match opened {
                         Ok(_) => {
-                            // T-FIX-2005441：切换成功立即把选择器下标与标签对齐到新设备；
-                            // 旧实现只刷状态行，面板要关掉重开才看到新标签。
-                            // ⭐ T-FIX-2006221：以**实际打开的设备**反查下标（WIN-VAL-131：
-                            // "系统默认" 与实际扬声器不是同一个下拉项），⛔ 不直接照抄点击下标。
-                            let actual =
-                                production.borrow().audio_output_device().map(str::to_owned);
-                            let actual_index = audio_output_index_for_device(
-                                &state.borrow().output_names,
-                                actual.as_deref(),
-                                index,
-                            );
-                            ui.set_audio_output_device_index(actual_index);
-                            refresh_audio_status_line(&ui, &production, &notice);
+                            // T-FIX-2012547：切换成功全量刷新面板（与采样率改选
+                            // `Ok` 分支同款）：下标按**实际打开的设备**由
+                            // `refresh_audio_panel` 经 `audio_device_choices`
+                            // 反查对齐（T-FIX-2005441 / T-FIX-2006221 的反查语义；
+                            // 设备不在枚举中时追加“（未连接）”项并选中），采样率
+                            // 只读行、采样率选择器、缓冲档位与状态行同步跟上
+                            // 新设备 —— ⛔ 不再只刷状态行（旧实现采样率行滞后，
+                            // 要手动点刷新设备才更新）。
+                            refresh_audio_panel(&ui, &production, &state, &port);
                         }
                         Err(error) => {
                             // T-FIX-2003134：失败即回滚选择（设置 + 活值 + 界面），
@@ -7608,6 +7603,10 @@ pub fn wire_audio_settings(
                             production
                                 .borrow_mut()
                                 .set_audio_output_device(previous_output.clone());
+                            // T-FIX-2012547：回滚后同样全量刷新面板 —— 采样率
+                            // 只读行回到原设备读数；⛔ 必须在写失败文案之前
+                            // （`refresh_audio_panel` 末尾会重写状态行）。
+                            refresh_audio_panel(&ui, &production, &state, &port);
                             // ⭐ T-FIX-2006221：回滚下标从**回退后的实际设备**反查；
                             // 旧代码直接写回 previous_index（界面里的旧值），
                             // 那可能正是上次失败留下的 "未连接" 项 ⇒ 选择器与设备持续不同步。
@@ -7627,15 +7626,9 @@ pub fn wire_audio_settings(
                 }
                 None => {
                     // 无工程时也走同一口径：活值已经写进 ProductionLoop，界面必须立刻跟。
-                    let actual = production.borrow().audio_output_device().map(str::to_owned);
-                    let actual_index = audio_output_index_for_device(
-                        &state.borrow().output_names,
-                        actual.as_deref(),
-                        index,
-                    );
-                    ui.set_audio_output_device_index(actual_index);
-                    let notice = state.borrow().panel_notice.clone();
-                    refresh_audio_status_line(&ui, &production, &notice);
+                    // T-FIX-2012547：全量刷新面板（与 `Ok` 分支同款），采样率
+                    // 只读行同步跟上新设备 —— ⛔ 不再只刷状态行。
+                    refresh_audio_panel(&ui, &production, &state, &port);
                 }
             }
         });

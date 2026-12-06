@@ -13,6 +13,7 @@
 //! | ⑤（持久化键） | 设置文件读写两侧都认 `audio_output_device` / `audio_input_device` / `audio_buffer_size` / `audio_sample_rate` 四个键（往返语义由 `settings.rs` 的单测钉住，这里钉"两边都在"） |
 //! | ⑥（缓冲大小控件，T-FIX-2005100） | 选择器在面板里声明、回调链四环都在、宿主供数与重开腿都在、名义值标注原样保留（不冒充实测延迟） |
 //! | ⑦（采样率控件，T-FIX-2005424） | 选择器在面板里声明、回调链四环都在、宿主供数（读数/提示/选项）与重开腿都在、引擎按设备能力供选项 |
+//! | ⑧（输出改选全量刷新面板，T-FIX-2012547） | 输出改选成功/回滚/无工程三分支都全量刷新面板（采样率只读行立即跟上活设备），不再只刷状态行 |
 //!
 //! ## 为什么不开窗
 //!
@@ -410,5 +411,62 @@ fn sample_rate_control_is_declared_wired_and_supplied_by_device_capability() {
     assert!(
         device.contains("pub fn output_device_supported_sample_rates("),
         "引擎必须有 output_device_supported_sample_rates（后端线程上查当前设备）"
+    );
+}
+
+/// ⑧ 输出改选全量刷新面板（T-FIX-2012547）：成功/回滚/无工程三分支都调用
+/// `refresh_audio_panel`（采样率只读行由它写入），不再只刷状态行；回滚分支
+/// 必须先刷新面板再写失败文案（面板刷新末尾会重写状态行），且保留
+/// T-FIX-2006221 的回滚下标反查与失败文案。
+#[test]
+fn output_picked_refreshes_the_whole_panel_in_all_three_branches() {
+    let host = source("src/host.rs");
+    let marker = "ui.on_audio_output_picked(move |index| {";
+    let start = host
+        .find(marker)
+        .expect("宿主必须注册 on_audio_output_picked");
+    let rest = &host[start..];
+    let end = rest
+        .find("\n        });\n")
+        .expect("on_audio_output_picked 处理器必须以 8 格缩进的 }); 收尾");
+    let handler = &rest[..end];
+    let ok = handler.find("Ok(_) => {").expect("成功分支必须存在");
+    let err = handler.find("Err(error) => {").expect("回滚分支必须存在");
+    let none = handler.find("None => {").expect("无工程分支必须存在");
+    let ok_arm = &handler[ok..err];
+    let err_arm = &handler[err..none];
+    let none_arm = &handler[none..];
+    let refresh = "refresh_audio_panel(&ui, &production, &state, &port)";
+    assert!(
+        ok_arm.contains(refresh),
+        "成功分支必须全量刷新面板（采样率行才立即跟上新设备）"
+    );
+    assert!(
+        !ok_arm.contains("refresh_audio_status_line"),
+        "成功分支不许只刷状态行（旧实现采样率行滞后）"
+    );
+    assert!(err_arm.contains(refresh), "回滚分支必须全量刷新面板");
+    assert!(
+        err_arm.find(refresh) < err_arm.find("set_audio_device_status(text"),
+        "回滚分支必须先刷新面板再写失败文案（刷新末尾会重写状态行）"
+    );
+    assert!(
+        err_arm.contains("audio_output_index_for_device(")
+            && err_arm.contains("ui.set_audio_output_device_index(rollback_index)"),
+        "回滚分支必须保留 T-FIX-2006221 的回滚下标反查"
+    );
+    assert!(
+        err_arm.contains("set_audio_device_status(text.clone().into())"),
+        "回滚分支必须保留失败文案"
+    );
+    assert!(none_arm.contains(refresh), "无工程分支必须全量刷新面板");
+    assert!(
+        !none_arm.contains("refresh_audio_status_line"),
+        "无工程分支不许只刷状态行"
+    );
+    assert_eq!(
+        handler.matches("refresh_audio_panel(").count(),
+        3,
+        "处理器内 refresh_audio_panel 必须恰好出现 3 次（三分支各一）"
     );
 }
