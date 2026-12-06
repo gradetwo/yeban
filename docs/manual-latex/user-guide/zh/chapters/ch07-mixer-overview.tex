@@ -13,8 +13,7 @@
 
 
 这一章把信号从一条轨走到主总线的过程串起来：通道条上有什么、插入链按什么
-顺序生效、发送与总线怎么接，以及在哪看主控监听与响度。更细的效果器参数
-不在这里展开。
+顺序生效、发送与总线怎么接，以及在哪看主控监听与响度。最常用的效果器参数见本章后面的汇总表；完整注册表见第 3 章。
 
 \section{通道条与插入链}
 
@@ -195,6 +194,57 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 \item 判读口诀：主总线静音 = 监听归零（不影响导出）；主总线独奏 = 只换灯，不改谁出声。
 \end{itemize}
 
+\section{一个实用的混音顺序}
+
+下面三步只是个起点，不是死规矩：设备链随时可以按「设备链」一节的办法重排。
+
+\begin{enumerate}[leftmargin=1.5em]
+\item 先用推子（\texttt{volume\_db}）把每条轨的音量大致拉平，再上 EQ 修频段冲突（见「通道条与插入链」一节）；
+\item 混响这类空间效果优先放在辅助总线上多轨共用：在辅助总线轨的设备链上挂一台混响，各轨用发送把信号送过去（见「发送与辅助总线」一节）；省资源，也统一空间感；
+\item 最后看监听控制室的响度读数（F4），用主控推子收尾（见「监听控制室」一节）。
+\end{enumerate}
+
+\section{设备参数汇总表}
+
+下面只列混音时最常调的参数，不是完整设备注册表；完整注册表见第 3 章的效果器参数契约表（表~\ref{tab:ch03-effect-params}）。参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围是钳制域，不是拒绝域——写进越界值不会报错，引擎会把它钳到端点。数值以 \texttt{crates/yeban-mcp/src/effect\_params.rs} 为准。
+
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
+\caption{混音常用设备参数汇总（以 \texttt{effect\_params.rs} 为准）}
+\label{tab:ch07-effect-params}\\
+\toprule
+设备 / 级 & 用途 & 参数（规范名） & 单位 & 范围 & 缺省 \\
+\midrule
+\endfirsthead
+\toprule
+设备 / 级 & 用途 & 参数（规范名） & 单位 & 范围 & 缺省 \\
+\midrule
+\endhead
+\multicolumn{6}{l}{\textbf{通道条}} \\
+通道条 & 输入增益（trim，链首第一级；GUI 可编辑） & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+通道条 & 输出增益（通道条末级，非推子） & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+通道条 & 低切转折频率（0 = 旁通；1--19 Hz 钳到 20 Hz） & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$（0 = 旁通） \\
+通道条 & 立体声宽度 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & 低频增益 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 中频增益 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 高频增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{压缩}} \\
+压缩 & 阈值 & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+压缩 & 比率 & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+压缩 & 起振 & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+压缩 & 释放 & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+压缩 & 补偿增益 & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{混响}} \\
+混响 & 湿声 & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+混响 & 尺寸 & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+混响 & 衰减时间 T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$（0 = 按尺寸） \\
+混响 & 高频阻尼 & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+混响 & 预延迟 & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+
+EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
+
 \section{原生预制库}
 
 「文件 → 原生预制库...」打开独立的预制面板。面板做四件事：列出预制（工厂预制与用户库同列）、
@@ -213,7 +263,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 \section{与混音手册的分工}
 
 本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。
-具体效果器的每个参数、取值范围与典型用法，属于另一册《混音与效果》手册；
+效果器的完整参数注册表见第 3 章；典型用法属于另一册《混音与效果》手册，
 那里会逐项对着代码里的真实参数名写。两册口径一致：本章说「在哪里」，分册说
 「怎么调」。
 

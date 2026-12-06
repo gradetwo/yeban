@@ -14,7 +14,7 @@
 
 This chapter follows a signal from a track to the master bus: what a channel strip
 holds, in what order inserts take effect, how sends and buses are wired, and where to
-watch master monitoring and loudness. Individual effect parameters are out of scope.
+watch master monitoring and loudness. The most-used effect parameters are summarised in the table at the end of this chapter; the full registry is in Chapter 3.
 
 \section{Channel Strips and Insert Chains}
 
@@ -216,6 +216,57 @@ The master channel strip carries mute (\texttt{dock-master-mute}) and solo (\tex
 \item Rule of thumb: master mute = silence the monitoring (export unaffected); master solo = the lamp changes, not who is heard.
 \end{itemize}
 
+\section{A Practical Mixing Order}
+
+These three steps are only a starting point, not a fixed rule: the device chain can always be reordered as described in the device-chain section.
+
+\begin{enumerate}[leftmargin=1.5em]
+\item Level the tracks roughly with their faders (\texttt{volume\_db}), then use EQ to fix frequency clashes (see the ``Channel Strips and Insert Chains'' section).
+\item Put spatial effects on an aux bus shared by several tracks: load a reverb on the aux bus track's device chain and send each track's signal to it (see the ``Sends and aux buses'' section). It saves resources and unifies the sense of space.
+\item Finish by checking the Control Room loudness readings (F4) and closing with the master fader (see the ``Control Room'' section).
+\end{enumerate}
+
+\section{Device Parameter Summary}
+
+The table below lists only the parameters adjusted most often while mixing; it is not the full device registry. The full registry is the effect parameter contract table in Chapter 3 (Table~\ref{tab:ch03-effect-params}). Parameter names are the canonical names the engine and automation lanes recognise (case-insensitive); a range is a clamp domain, not a rejection domain --- an out-of-range write is not an error, the engine clamps it to the endpoint. Values follow \texttt{crates/yeban-mcp/src/effect\_params.rs}.
+
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
+\caption{Commonly adjusted device parameters for mixing (as in \texttt{effect\_params.rs})}
+\label{tab:ch07-effect-params}\\
+\toprule
+Device / stage & Purpose & Parameter (canonical name) & Unit & Range & Default \\
+\midrule
+\endfirsthead
+\toprule
+Device / stage & Purpose & Parameter (canonical name) & Unit & Range & Default \\
+\midrule
+\endhead
+\multicolumn{6}{l}{\textbf{Channel strip}} \\
+Channel strip & Input gain (trim, first stage; editable in the GUI) & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Channel strip & Output gain (last stage, not the fader) & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Channel strip & High-pass corner frequency (0 = bypass; 1--19 Hz clamps to 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
+Channel strip & Stereo width & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & Low-frequency gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Mid-frequency gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & High-frequency gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Compressor}} \\
+Compressor & Threshold & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+Compressor & Ratio & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Compressor & Attack & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+Compressor & Release & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+Compressor & Makeup gain & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Reverb}} \\
+Reverb & Wet level & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+Reverb & Size & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+Reverb & Decay time T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = by size) \\
+Reverb & High-frequency damping & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+Reverb & Pre-delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+
+EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 1000), high 1000…16000 Hz (default 4000); mid Q is 0.3…6.0 (default 0.9). The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
+
 \section{Native Preset Library}
 
 ``File $\rightarrow$ Native Preset Library...'' opens a standalone preset panel. The panel does
@@ -237,7 +288,7 @@ The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI on
 \section{Division of Labour with the Mixing Manual}
 
 This chapter is an overview only: where to find controls, roughly how a signal flows,
-and how sends and buses are wired. Each effect's parameters, ranges and typical uses
+and how sends and buses are wired. The full effect parameter registry is in Chapter 3; typical uses
 belong to the separate Mixing and Effects manual, which documents them against real
 parameter names in the code. The two agree in approach: this chapter says "where",
 that volume says "how to adjust".

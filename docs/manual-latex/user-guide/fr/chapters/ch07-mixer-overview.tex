@@ -12,7 +12,7 @@
 
 
 
-Ce chapitre suit un signal d'une piste vers le bus principal : ce qu'une tranche de console contient, dans quel ordre les inserts prennent effet, comment les envois et les bus sont raccordés, et où trouver le monitoring principal et les mesures de sonie. Les paramètres détaillés de chaque effet ne sont pas traités ici.
+Ce chapitre suit un signal d'une piste vers le bus principal : ce qu'une tranche de console contient, dans quel ordre les inserts prennent effet, comment les envois et les bus sont raccordés, et où trouver le monitoring principal et les mesures de sonie. Les paramètres d'effet les plus utilisés sont résumés dans le tableau à la fin de ce chapitre ; le registre complet est au chapitre 3.
 
 \section{Tranches de console et chaînes d'insertion}
 
@@ -203,6 +203,57 @@ La tranche de canal master possède elle aussi un bouton de muet (\texttt{dock-m
 \item Règle courte : muet master = écoute à zéro (sans effet sur l'export) ; solo master = seule la lampe change, pas qui s'entend.
 \end{itemize}
 
+\section{Un ordre de mixage pratique}
+
+Ces trois étapes ne sont qu'un point de départ, pas une règle figée : la chaîne d'appareils se réorganise toujours comme décrit dans la section sur la chaîne d'appareils.
+
+\begin{enumerate}[leftmargin=1.5em]
+\item Équilibrez d'abord le volume des pistes à peu près avec leurs faders (\texttt{volume\_db}), puis utilisez l'EQ pour corriger les conflits de fréquences (voir la section « Tranches de console et chaînes d'insertion »).
+\item Placez les effets spatiaux sur un bus auxiliaire partagé par plusieurs pistes : chargez une réverbération sur la chaîne d'appareils de la piste de bus auxiliaire et envoyez le signal de chaque piste vers elle (voir la section « Envois et bus auxiliaires »). Cela économise les ressources et unifie la sensation d'espace.
+\item Terminez en vérifiant les mesures de sonie de la salle de contrôle (F4), puis avec le fader master (voir la section « Salle de contrôle »).
+\end{enumerate}
+
+\section{Tableau récapitulatif des paramètres d'appareils}
+
+Le tableau ci-dessous ne liste que les paramètres les plus souvent réglés en mixage ; ce n'est pas le registre complet des appareils. Le registre complet est le tableau du contrat des paramètres d'effets au chapitre 3 (tableau~\ref{tab:ch03-effect-params}). Les noms de paramètres sont les noms canoniques reconnus par le moteur et les voies d'automatisation (insensibles à la casse) ; une plage est un domaine de bridage, pas un domaine de rejet --- une valeur hors plage n'est pas une erreur, le moteur la bride à l'extrémité. Les valeurs suivent \texttt{crates/yeban-mcp/src/effect\_params.rs}.
+
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
+\caption{Paramètres d'appareils les plus réglés en mixage (selon \texttt{effect\_params.rs})}
+\label{tab:ch07-effect-params}\\
+\toprule
+Appareil / étage & Usage & Paramètre (nom canonique) & Unité & Plage & Défaut \\
+\midrule
+\endfirsthead
+\toprule
+Appareil / étage & Usage & Paramètre (nom canonique) & Unité & Plage & Défaut \\
+\midrule
+\endhead
+\multicolumn{6}{l}{\textbf{Tranche de console}} \\
+Tranche de console & Gain d'entrée (trim, premier étage ; modifiable dans l'interface) & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Tranche de console & Gain de sortie (dernier étage, pas le fader) & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Tranche de console & Fréquence de coupure du passe-haut (0 = bypass ; 1--19 Hz bridés à 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
+Tranche de console & Largeur stéréo & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & Gain des graves & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain des médiums & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain des aigus & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Compresseur}} \\
+Compresseur & Seuil & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+Compresseur & Taux & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Compresseur & Attaque & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+Compresseur & Relâchement & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+Compresseur & Gain de compensation & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Réverbération}} \\
+Réverbération & Niveau de réverbération (wet) & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+Réverbération & Taille & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+Réverbération & Temps de déclin T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = selon la taille) \\
+Réverbération & Amortissement des aigus & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+Réverbération & Pré-délai & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+
+Plages de fréquences de l'EQ : graves 20…1000 Hz (défaut 200), médiums 200…8000 Hz (défaut 1000), aigus 1000…16000 Hz (défaut 4000) ; Q des médiums 0,3…6,0 (défaut 0,9). Le nom canonique du niveau de réverbération est \texttt{reverb\_wet}, et non \texttt{reverb\_mix} ; celui du seuil de compression est \texttt{threshold\_db}, et non \texttt{compressor\_threshold}. Utilisez les noms canoniques dans l'automatisation ou MCP.
+
 \section{Bibliothèque de préréglages native}
 
 « Fichier $\rightarrow$ Bibliothèque de préréglages native... » ouvre un panneau de préréglages
@@ -226,7 +277,7 @@ L'hôte projette les lignes depuis \texttt{list\_presets\_json("all", None)} ; l
 
 \section{Division du travail avec le manuel de mixage}
 
-Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Les paramètres, les plages et les usages typiques de chaque effet font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».
+Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Le registre complet des paramètres d'effets est au chapitre 3 ; les usages typiques font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».
 
 \section{Cartographie des sujets d'aide}
 
