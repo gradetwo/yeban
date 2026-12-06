@@ -553,7 +553,7 @@ pub fn usage_text() -> String {
                            与 --export-wav 共用同一个量化实现 ⇒ 产物可比
   --midi-in-track <序号|名字子串>
                            音符写进哪条 / 事件发往哪条音轨; 规则与 --midi-in 的**端口**选择
-                           同一套 (全十进制 ⇒ 序号; 否则名字子串, 大小写敏感; 命中 0 个 ⇒
+                           同一套 (全十进制 ⇒ 序号，从 0 起; 否则名字子串, 大小写敏感; 命中 0 个 ⇒
                            列出可用音轨; 命中 >1 个 ⇒ 列出候选, 不猜);
                            缺省 = **第一条非 master 音轨**
   --import-midi <path>     把标准 MIDI 文件里的音符导入目标: 当前选中的 MIDI 片段, 否则
@@ -865,8 +865,9 @@ pub fn usage_text() -> String {
                            生效范围与 --theme 相同 (GUI / --headless-idle)
   {print_theme}          打印主题报告: 请求的主题 / 生效的调色板来源 / 本二进制实际
                            编译进来的 Slint 风格 (由 build.rs 注入, 不是从命令行推出来的)
-  --project-sample <default|filled|empty>
-                           选择\"没有 --open 时\"用哪个工程 (默认 default);
+  --project-sample <default|demo|filled|empty>
+                           选择\"没有 --open 时\"用哪个工程 (默认 default; demo 为
+                           default 的别名);
                            empty = 0 音轨 + 1 主总线的空工程 (规范 空工程空闲常驻内存
                            [BASELINE-002] 所指的那个对象); 重复给以最后一个为准
   --headless-idle          无窗口模式下**真的**构造 Slint 控件树: 自研软件平台
@@ -906,6 +907,9 @@ pub fn usage_text() -> String {
                            {ui_mcp_switch} 同时给, 且**必须**置环境变量
                            YEBAN_ALLOW_UI_INJECT=1 —— 两把锁少一把就是用法错误, 不静默降级。
                            只为本机自动化验收存在; 真实用户会话不应打开。
+  --open-plugin-editor <path>
+                           打开指定 VST3 插件 (.vst3 路径) 的原生 GUI 编辑器 (macOS 一期;
+                           需 `--features experimental-vst3` 构建)。
 
 运行形态:
   yeban-app                启动 GUI (需要显示器; 进入阻塞事件循环)
@@ -9381,6 +9385,25 @@ mod tests {
         assert!(
             super::parse(&["--open-plugin-editor".to_owned(), "--headless".to_owned()]).is_err(),
             "缺值时必须响亮报用法错"
+        );
+    }
+
+    /// T-FIX-2006715：`--help` 文案必须覆盖 `--open-plugin-editor`、`--project-sample` 的 `demo`
+    /// 别名以及 `--midi-in-track` 序号从 0 起。
+    #[test]
+    fn usage_text_documents_open_plugin_editor_demo_alias_and_zero_based_midi_track() {
+        let help = super::usage_text();
+        assert!(
+            help.contains("--open-plugin-editor <path>") && help.contains("macOS 一期"),
+            "--help 必须列出 --open-plugin-editor <path> 并注明 macOS 一期"
+        );
+        assert!(
+            help.contains("--project-sample <default|demo|filled|empty>"),
+            "--help 必须为 --project-sample 列出 demo 别名"
+        );
+        assert!(
+            help.contains("全十进制 ⇒ 序号，从 0 起"),
+            "--help 必须为 --midi-in-track 注明序号从 0 起"
         );
     }
 
