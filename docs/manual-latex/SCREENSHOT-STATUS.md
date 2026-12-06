@@ -129,7 +129,7 @@
 - `user-guide/ch07-sends` — done：发送面板活界面重拍（T-FIX-2005129）
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
 - `user-guide/ch10-mcp-modes` — blocked：产品内无 MCP 模式面板
-- `user-guide/ch11-silence-checklist` — blocked（待重拍）：界面已落地（帮助 → 静音排查清单，T-FIX-2005133）；待管理侧另派重拍
+- `user-guide/ch11-silence-checklist` — done（已拍）：帮助 → 静音排查清单真实界面（nightly g435244e），四项检查与汇总可见；560×315；SHA-256 `ba93ea5be99b8405…`
 - `instruments/sfz-load-report` — blocked（待重拍）：`module-receipt-line` 已加「详情」展开面板（T-FIX-2005131），显示 regions 数量、样本来源、缺失样本/include 清单与 probe 帧数/能量；数据只解析已有 `module-status`，截图待管理侧另派重拍
 - `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
 - `mixing/send-aux-reverb` — done：发送混响活界面重拍（T-FIX-2005129）
