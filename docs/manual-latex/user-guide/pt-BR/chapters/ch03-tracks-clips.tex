@@ -510,8 +510,9 @@ Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está
   \item \textbf{Controle de download}: um download pode ser pausado, retomado ou
         cancelado. Pausar mantém o ponto \texttt{.part}; Retomar continua daquele
         byte com uma requisição HTTP Range; Cancelar apaga o ponto. Uma falha de
-        transporte recuperável deixa uma linha “retomável” e Tentar de novo continua
-        do ponto; só Cancelar ou uma falha definitivamente inutilizável o apaga.
+        transporte recuperável deixa o download em estado retomável, e o botão
+        «Tentar novamente» continua do ponto; só Cancelar ou uma falha
+        definitivamente inutilizável o apaga.
   \item \textbf{Sons integrados (biblioteca de samples de fábrica)}: a lista vem de
         \texttt{assets/samples/manifest.json}, não do catálogo remoto; as entradas
         oferecem links de arquivo do GitHub. Um pacote de release com SHA-256 é

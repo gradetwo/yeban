@@ -72,19 +72,19 @@
 
 각 트랙에는 표시용 부모 트랙(\texttt{folder\_id})이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(\texttt{crates/yeban-model/src/project.rs:1988}).
 
-표시용 부모 트랙은 트랙의 \texttt{folder\_id} 필드에 있습니다(\texttt{project.rs:2100}). \texttt{None}은 어떤 폴더에도 접혀 있지 않다는 뜻, 즉 루트 트랙이라는 뜻입니다. 부모를 설정하거나 지우려면 모델 연산 \texttt{SetTrackFolder}를 사용합니다(\texttt{crates/yeban-model/src/ops.rs:1462}). 이는 \texttt{folder\_id} 필드만 쓰고 오디오 의미를 가진 필드에는 일절 손대지 않습니다(\texttt{ops.rs:5222}). 각 트랙의 부모는 최대 하나이므로, 부모-자식 관계는 항상 숲을 이룹니다.
+표시용 부모 트랙은 트랙의 \texttt{folder\_id} 필드에 있습니다(\texttt{project.rs:2100}). \texttt{None}은 어떤 폴더에도 접혀 있지 않다는 뜻, 즉 루트 트랙이라는 뜻입니다. 부모를 설정하거나 지우려면 모델 연산 \texttt{SetTrackFolder}를 사용합니다(\texttt{crates/yeban-model/src/ops.rs:1485}). 이는 \texttt{folder\_id} 필드만 쓰고 오디오 의미를 가진 필드에는 일절 손대지 않습니다(\texttt{ops.rs:5341-5347}). 각 트랙의 부모는 최대 하나이므로, 부모-자식 관계는 항상 숲을 이룹니다.
 
-잘못된 부모는 큰 소리로 거부되며 조용히 저장되지 않습니다. 존재하지 않는 부모는 \texttt{TrackNotFound}를 보고하고, 부모가 자기 자신인 경우는 \texttt{FolderCycle}을 보고하며, 부모 체인을 따라 올라가 자기 자신으로 돌아오는 경우(간접 사이클)에도 같은 \texttt{FolderCycle}을 보고합니다(\texttt{ops.rs:3129} 전제 조건, \texttt{project.rs:3131} 매달린 참조 검사, \texttt{:3223} 사이클 검사).
+잘못된 부모는 큰 소리로 거부되며 조용히 저장되지 않습니다. 존재하지 않는 부모는 \texttt{TrackNotFound}를 보고하고, 부모가 자기 자신인 경우는 \texttt{FolderCycle}을 보고하며, 부모 체인을 따라 올라가 자기 자신으로 돌아오는 경우(간접 사이클)에도 같은 \texttt{FolderCycle}을 보고합니다(\texttt{ops.rs:3188-3216} 전제 조건, \texttt{project.rs:3131} 매달린 참조 검사, \texttt{:3223} 사이클 검사).
 
 현재 버전에는 부모를 설정하는 인터페이스 진입점이 없습니다. 묶음 메뉴도, 버튼도, 접기 화살표도 없으며, MCP 도구 면에도 대응하는 형태가 없습니다. 진입점과 접기 화살표 동작은 T-FIX-2005609가 착지한 뒤에 보충합니다. 이 절에서는 이미 착지한 모델 동작만 적습니다.
 
 \section{클립 만들기, 이동, 복사, 분할}
 
-색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{setTrackColor} 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
+색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{setTrackColor} 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs:4236}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
 
 트랙 유형은 글자 배지와 색 띠로만 표시합니다. 트랙 헤더에는 유형 색 블록(MIDI 금색, AUD 진한 금색, AUX 강조색)이 있고 그 위에 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 배지가 겹칩니다(\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}). 별도 아이콘 글리프는 없습니다.
 
-섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs:3054}, \texttt{:3104}). 화면에서는 바꿀 수 없습니다.
+섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs:3054}, \texttt{:3104}). 화면에서는 바꿀 수 없습니다.
 
 \subsection{클립 만들기}
 
@@ -129,7 +129,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙�
 
 \subsection{클립 이름 바꾸기}
 
-어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 \texttt{Op::SetClipName} 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 \texttt{Op::SetClipName} 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6164}, \texttt{:6171})
 
 \subsection{어레인지먼트 클립 오른쪽 클릭 메뉴}
 
@@ -242,7 +242,7 @@ MIDI 클립에 대한 게인 설정 요청은 명시적으로 거부되며 조�
 \item 클립 음소거는 프로젝트 필드(\texttt{ClipPlacement::muted})이며 프로젝트 파일과 실행 취소 스택을 따라 저장됩니다. 클립 내용, 레벨, 센드는 바뀌지 않습니다.
 \end{itemize}
 
-개발자 주석: \texttt{clip-mutes}는 \textbf{읽기 전용 투영}입니다(\texttt{host.rs:948-953}: 유일한 기록자는 \texttt{host::apply\_view}이고 UI는 쓰지 않습니다. \texttt{track-mutes}와 같은 계열). \texttt{SetClipPlacementMuted}의 \texttt{old\_muted}는 현재 문서에서 \textbf{값마다} 읽습니다(\texttt{host.rs:43352-43370}). 모델이 거부하면 재시도하지 않습니다.
+개발자 주석: \texttt{clip-mutes}는 \textbf{읽기 전용 투영}입니다(\texttt{host.rs:948-953}: 유일한 기록자는 \texttt{host::apply\_view}이고 UI는 쓰지 않습니다. \texttt{track-mutes}와 같은 계열). \texttt{SetClipPlacementMuted}의 \texttt{old\_muted}는 현재 문서에서 \textbf{값마다} 읽습니다(\texttt{host.rs:46583-46598}). 모델이 거부하면 재시도하지 않습니다.
 
 \subsection{행 단위 장면 실행과 슬롯}
 
@@ -306,10 +306,7 @@ VST3, 오른쪽이 ARA입니다.
   \item \textbf{불러오기}: "사용 가능" 줄을 고르고 "현재 트랙에 불러오기"를
         누릅니다. 불러오기는 검증 불러오기를 하며, 원래 오류는 빨간 오류 줄에
         나옵니다. 다른 기본 플러그인으로 대신하지 않습니다.
-  \item \textbf{실시간 한계}: 패널은 "등록만: 실시간 재생은 이 플러그인을
-        실행하지 않습니다. 오프라인 내보내기와 전체 미리보기는 불러온 체인을
-        실행합니다"라고 밝힙니다. "불러옴"은 라이브 연주가 이미 이 플러그인을
-        거친다는 뜻이 아닙니다.
+  \item \textbf{실시간 한계}: 패널은 "CLAP 효과는 실시간 재생 중에 실행됩니다(트랙당 첫 번째만). VST3는 등록만 되며 실시간으로 실행되지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다"라고 밝힙니다(\texttt{plugin\_panel.rs:78}). "불러옴"은 두 형식에 같은 뜻이 아닙니다: 불러온 CLAP은 이미 라이브로 소리가 나고, 불러온 VST3은 오프라인 내보내기와 전체 미리보기에서만 실행됩니다.
   \item \textbf{ARA}: 오른쪽에 플러그인 경로, 입력 WAV, 템포(BPM), 반복 횟수,
         필요하면 음소거를 넣고 "바인딩"을 누릅니다. 세션을 골라 "조회"하면 분석
         상태, 리전, 머리/꼬리, 노트 수가 보입니다. 출력 경로와 블록 크기를 넣고
@@ -502,8 +499,7 @@ MCP의 옛 영수증은 **이름이 분리**되어 있습니다. GUI는
         SHA-256이 있으면 엄격히 검증하고, commit 아카이브는 업스트림 다이제스트가
         없으므로 구조 검증과 배치 뒤 파일 수/총바이트 대조만 합니다. zip이 아닌
         아카이브(\texttt{.tar.xz} 등)는 "수동 다운로드"로 표시합니다.
-  \item \textbf{삭제}: 내장 id는 삭제할 수 없습니다. 사용자 라이브러리는 두 단계
-        확인 뒤 라이브러리 루트 아래 디렉터리 전체를 재귀 삭제하며, 샘플 바이트도
+  \item \textbf{삭제}: 내장 id는 삭제할 수 없습니다. 사용자 라이브러리는 한 번의 확인 뒤 라이브러리 루트 아래 디렉터리 전체를 재귀 삭제하며, 샘플 바이트도
         함께 사라지고 되돌릴 수 없습니다. 프로젝트에서 쓰는 트랙이 있으면 결과에
         각 트랙 이름과 "소리가 나지 않는다"는 경고를 보여 주고, 다운로드 목록을
         그 패키지로 걸러 다시 설치할 수 있게 합니다. 삭제 뒤 백그라운드 재스캔이
@@ -522,7 +518,7 @@ SFZ 경로 칸은 경로를 넣고 SET로 묶거나 CLR로 풉니다. 메뉴 입
 믹서의 경로 칸과 찾아보기 버튼이 더 직접적입니다.
 
 SFZ가 참조하는 샘플이 빠져 있으면 불러오기 입구는 \textbf{불러오기를 거부}합니다.
-결과는 "SFZ 샘플 불완전: N개 파일 누락(앞 5개를 나열)"이라고 쓰고, "샘플
+결과는 "SFZ 샘플 불완전: N개 파일 누락(앞 8개를 나열)"이라고 쓰고, "샘플
 라이브러리 다운로드 / sample= 경로 수정 / 다른 악기로 교체"를 다음 단계로
 제시합니다. 반쯤 깨진 악기는 트랙에 붙지 않고, 프로젝트도 열리지 못하게 되지
 않습니다. 불러오기 전 시험은 440 Hz 메모리 사인파로, "이 음이 날까"만 답하고
@@ -547,9 +543,9 @@ SFZ가 참조하는 샘플이 빠져 있으면 불러오기 입구는 \textbf{�
 스위치 위치: 이 버전은 설정 항목 \texttt{scroll\_in\_play}(\texttt{false} = 클래식 Catch, 기본; \texttt{true} = Scroll in Play)로 모드를 선택하고 설정 파일에 기록합니다. 현재 인터페이스에는 누를 수 있는 스위치도 단축키도 없으므로 이 설명서는 위치를 지어내지 않으며, UI 진입점이 생기면 이 문단을 갱신합니다.
 \section{트랙 고정(동결): 무엇이 잠기고 무엇이 계속 움직이는가}
 
-트랙의 \texttt{frozen} 필드는 \textbf{세 가지 상태}입니다. 키가 없으면 고정되지
-않은 것이고, \texttt{true}는 고정을 뜻합니다. 이 키가 없는 예전 프로젝트는
-불러올 때 \emph{고정되지 않음}으로 읽힙니다(\texttt{TrackV3::is\_frozen()}).
+트랙의 \texttt{frozen} 필드는 \textbf{두 가지 상태}입니다. 키가 없거나
+\texttt{false}이면 고정되지 않은 것이고, \texttt{true}는 고정을 뜻합니다. 이 키가 없는 예전 프로젝트는
+불러올 때 \emph{고정되지 않음}으로 읽힙니다(\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs:2214}).
 
 고정하면 Yeban은 트랙을 오프라인으로 구운 오디오(bake)로 렌더링합니다. 재생은
 그 뒤 이 bake를 읽습니다. 트랙은 계속 소리가 나지만 내용은 잠긴 것으로
@@ -571,10 +567,6 @@ SFZ가 참조하는 샘플이 빠져 있으면 불러오기 입구는 \textbf{�
 트랙은 무음이 되지 않고 라이브 소스로 돌아가며, 보고서가 트랙과 정확한 이유를
 밝힙니다. 따라서 bake 부재는 보이는 상태이지 조용한 데이터 손실이 아닙니다.
 
-
-\section{트랙 그룹화 및 접기}
-
-트랙 그룹화는 **표시상의 부모-자식 관계**(\texttt{TrackV3.folder\_id})만 바꾸며 오디오 의미는 없습니다. 뮤트, 솔로, 볼륨, 라우팅, 클립은 건드리지 않습니다. 모델 계층은 \texttt{Op::SetTrackFolder}로 부모를 설정하거나 해제하며, 부모는 존재해야 하고 트랙 자신일 수 없습니다. 부모 누락과 순환은 기록 전에 각각 \texttt{TrackNotFound}, \texttt{FolderCycle}로 거부됩니다. GUI 진입점은 아직 구현되지 않았습니다(T-FIX-2005609 완료 후 본절에 경로를 추가합니다).
 
 \section{도움말 항목 매핑}
 
