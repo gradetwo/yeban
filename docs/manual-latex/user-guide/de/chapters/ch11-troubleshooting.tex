@@ -111,7 +111,7 @@ die Bind-Adresse.
 \subsection{Die Schwelle kennen}
 
 Das App-Testziel ist schwer: Auf einem 4-GB-Rechner wird \texttt{cargo test -p yeban-app}
-vom Kernel beendet (rustc SIGKILL) nach etwa 35 Minuten ohne Ergebnis; dieselbe Art von
+vom Kernel beendet (rustc SIGKILL) ohne Ergebnis; dieselbe Art von
 Assertions in eine leichtere Crate (\texttt{yeban-model}) zu verschieben, kompilierte und lief. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
 8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen.
 
