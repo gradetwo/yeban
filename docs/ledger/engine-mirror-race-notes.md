@@ -12,8 +12,8 @@
   ```
 
 - **集成者裁定**：这是判据设计问题还是真缺陷，必须先给证据；**不许**用"重跑就好"或放宽断言糊过去。
-- **本轮交付**：本文件 + 代码改动（3 文件）**同一次推**。`git diff --stat` = 3 文件、**+332 / −30**
-  （`src/snapshot.rs`、`src/rt.rs`、`tests/snapshot_retire_churn.rs`）。
+- **本轮交付**：本文件 + 代码改动（3 文件）**同一次推**。`git diff --stat` = 4 文件、**+408 / −62**
+  （`src/snapshot.rs` +234/−28、`src/rt.rs` +5/−1、`tests/snapshot_retire_churn.rs` +109/−1、本文件 +60/−32；落地提交 `4f515fbda` 的 numstat。原写 "3 文件、+332 / −30" 有误，见审计 412 F-01。）
   - 补丁仓库外副本：`/Users/crow/work/music/emr-engine-changes.patch`（**已被本次同推取代，仅作历史**）
   - 之前那次 notes-only 推送的 run `37281143589` = `success`，但
     `rust (workspace 全量)` / `rust (matrix.crate)` / `windows` **skipped steps=0**
@@ -99,7 +99,7 @@
 | `RetireProducer::push` | 注释钉死顺序：**先入环、后记账** | 反过来会让 drain 在 `+1` 落地前消费掉它 ⇒ 永久多记（`saturating_sub` 夹不回那一笔） |
 | `rt.rs` / `snapshot.rs` 文档 | "覆写 ⇒ 漂移自愈"改成"两个单调量之差，静止点上恒等" | 原文档描述的是一个**错误**的设计承诺 |
 | 新增库单测 | `retire_pending_mirror_is_the_difference_of_two_monotonic_counters`（替换旧的"覆写自愈"单测）+ `pending_mirror_stays_exact_at_every_quiescent_point_while_drain_races_push`（400 个静止点样本的并发见证） | 旧单测把缺陷当成契约钉住了，必须换口径 |
-| 库单测的**静止点协议** | 用**代际回执**（`ack: AtomicU64` 只增不减 + 三条命令 `PUSH` / `PARK` / `QUIT`），并把 `PARK` 与 `QUIT` 分成**两个**状态 | 第一版把"停下"与"收工"写成同一个状态值 ⇒ 生产者会在 epoch 边界**退出线程**，下一轮"等环里有货"空转到断言红（本机带负载连跑第 14 次复现 `snapshot.rs:2139:17: 生产者没有开始 push`）。那是**判据自己的状态机缺陷**（集成者在全量跑里也踩到，报 `2140:17`），修法是加回执世代，**不是**放宽断言 |
+| 库单测的**静止点协议** | 用**代际回执**（`ack: AtomicU64` 只增不减 + 三条命令 `PUSH` / `PARK` / `QUIT`），并把 `PARK` 与 `QUIT` 分成**两个**状态 | 第一版把"停下"与"收工"写成同一个状态值 ⇒ 生产者会在 epoch 边界**退出线程**，下一轮"等环里有货"空转到断言红（本机带负载连跑第 14 次复现 `snapshot.rs:2139:17: 生产者没有开始 push`）。那是**判据自己的状态机缺陷**（集成者在全量跑里也踩到，报 `2140:17`；行号已漂移：该断言现位于 `snapshot.rs:4319`，基线；活尖端 `:4317`，审计 412 O-05），修法是加回执世代，**不是**放宽断言 |
 
 **没有任何容差**：静止点上要求**等号**；并发窗口里允许瞬时差 1（环里已放进、`+1` 未落地），
 那是量规的正常语义 —— 判据比的是**静止点**，不是并发中的某一瞬。
@@ -164,7 +164,7 @@
 | :--- | :--- | :--- |
 | **I1 记账少记一次** | `note_push` 的第一条不记账（`AtomicBool` 一次性闸门） | **红（churn）**：`静止点见证「高频交换」: 精确待回收=512 镜像=511 pushed=10511 drained=10000`；`FAIL: 轮「高频交换」: EngineStats 镜像与队列读数不一致：retire_pending 镜像=511 权威=512`；`静止点上入队/出队账不平：pushed=10511 − drained=10000 ≠ 精确待回收=512`；`I1_EXIT=1` |
 | **I2 记账多记一次** | `note_push` 第一条记 2 | **红（churn，反方向）**：`精确待回收=514 镜像=515 pushed=10513 drained=9998`；`FAIL: ... retire_pending 镜像=515 权威=514`；`I2_EXIT=1` |
-| **I3 覆写式竞态（忠实再现第一版）** | `note_drain` 在窗口里等一次并发 `push` 落进来，然后 `pushed.store(stale)`（= 第一版的 `pending.store(remaining)`） | **红（库内并发见证，第 1 个样本就红）**：`panicked at src/snapshot.rs:2179:13: assertion left == right failed: 静止点上镜像必须与精确读数相等（第 1 个样本）`，`left: 11 right: 12`；`I3_EXIT=101` |
+| **I3 覆写式竞态（忠实再现第一版）** | `note_drain` 在窗口里等一次并发 `push` 落进来，然后 `pushed.store(stale)`（= 第一版的 `pending.store(remaining)`） | **红（库内并发见证，第 1 个样本就红）**：`panicked at src/snapshot.rs:2179:13: assertion left == right failed: 静止点上镜像必须与精确读数相等（第 1 个样本）`，`left: 11 right: 12`（行号已漂移：该断言现位于 `snapshot.rs:4342`，基线；活尖端 `:4340`，审计 412 O-05）；`I3_EXIT=101` |
 
 三条注入都**逐一还原**，还原后 `sha256sum src/snapshot.rs` =
 `22e3af3a9b1471058f6f995c0e151a02cf12a332fcaed8f93d3ed72ef3b8c574`（与注入前逐字节相同），
@@ -222,6 +222,7 @@ bash scripts/gates/run-gates.sh crate yeban-engine     # 本机自动用 --no-de
    "停下"与"收工"写成同一个状态值，且初值就是"收工" ⇒ 生产者线程可能在 epoch 边界退出，
    下一轮的"等环里有货"空转到 `生产者没有开始 push` 断言红。集成者在全量跑里报
    `snapshot.rs:2140:17`，本机带负载连跑第 14 次复现同一断言（`2139:17`）。
+   （行号已漂移：该断言现位于 `snapshot.rs:4319`，基线；活尖端 `:4317`，审计 412 O-05。）
    ⚠ 这**不是**被测对象的漂移（修法本身没被推翻），但它是"本机已绿"这句话的**反例**：
    同类缺陷只在高负载 / 全量并发跑时暴露 ⇒ 判据本身也必须**带负载连跑**过才算见过世面。
 3. I3 的证据口径：它只在"生产者**连续 push**"的库内见证上是确定性的；
@@ -245,9 +246,9 @@ bash scripts/gates/run-gates.sh crate yeban-engine     # 本机自动用 --no-de
 
 | 编号 | needs | 为什么 |
 | :--- | :--- | :--- |
-| **N1** | 集成者把本线这次推的**判决**读回并回填台账（`MUST-GATE-012` 的 gate-status 由集成者独占） | 本线只交 notes + 代码；判决由 CI 给 |
-| **N2** | 修 `docs/ledger/engine-stats-notes.md` 里两处"覆写自愈"的描述（§2 字段表 `retire_pending` 行、§2.2 边界表） | 它们描述的是缺陷，不是契约 |
+| **N1** | 集成者把本线这次推的**判决**读回并回填台账（`MUST-GATE-012` 的 gate-status 由集成者独占） | **已关闭（第 82 轮，T-FIX-2006968）**：`docs/ledger/gate-status.md:29` 的 `MUST-GATE-012` 行已补"第 82 轮补（镜像漂移**根治**，run `37281806141` = success）"——判决已读回并回填。本线只交 notes + 代码；判决由 CI 给 |
+| **N2** | 修 `docs/ledger/engine-stats-notes.md` 里两处"覆写自愈"的描述（§2 字段表 `retire_pending` 行、§2.2 边界表） | **已关闭（第 82 轮，T-FIX-2006968）**：集成者已在 `docs/ledger/engine-stats-notes.md` 更正两处字段描述——§2 字段表 `retire_pending` 行（:72，"由 `pushed.saturating_sub(drained)` 之差得到（⚠ 不再覆写）"）、§2.2 边界表（:103，同口径 + "原「覆写 ⇒ 镜像自愈漂移」的说法已被证伪"），并在 :370 留"集成者更正（第 82 轮）"注记。它们描述的是缺陷，不是契约 |
 | **N3** | app 侧（`yeban-app`）**不要**依赖"镜像会被下一次 drain 自愈"这一行为；`retire_pending` 是**量规**，静止点上才与精确读等号 | 60Hz 循环的降速决策只看 `stash` 增量，不看 `pending` |
 | **N4** | 把"同一门禁连跑 N 次 **+ 带 CPU 负载**"登记为**可选**判据（不是硬门槛）：本机连跑不能替代 CI 判决，但能抓"低频漂移 / 判据自身状态机缺陷"这类只在负载下暴露的问题 | 本次两条缺陷都是低频的：CI 2/5 轮次红；本线判据的协议缺陷要带负载连跑 14 次才现形 |
-| **N5** | 判据"镜像 == 权威"的**静止点**定义应当写进 `MUST-GATE-012` 的台账口径（本文件 §3），后续工作线复用 | 避免下一条线再自己发明口径 |
+| **N5** | 判据"镜像 == 权威"的**静止点**定义应当写进 `MUST-GATE-012` 的台账口径（本文件 §3），后续工作线复用 | **已关闭（第 82 轮，T-FIX-2006968）**：`docs/ledger/gate-status.md:29` 的 `MUST-GATE-012` 行已收"**静止点口径**（N5 收进本行）：复用「音频线程退出循环后读镜像 → 主线程 `join`」这一刻，并以两件结构事实证明静止——① `Arc::strong_count(accounting) == 1`（生产端已不存在）② 静止点前后**双读逐项相等**"。避免下一条线再自己发明口径 |
 | **N6** | 把"弹 stash 前先核对 `On <branch>` 与文件清单；跨工作树 stash 共享同一个 `.git`"写进工作流纪律 | 本线误弹了 `line/origin-contract` 的 stash（见 §7 第 7 条），差点把别人的改动带进本线的提交 |
