@@ -39,7 +39,7 @@ ni en el panel de grabación ni en Ajustes $\to$ Audio...; ajusta la ganancia en
 ganancia de entrada del canal (primera etapa de la cadena de inserts).
 
 \paragraph{Sobre la monitorización de entrada: el motor tiene ruta, y la barra de monitorización tiene un interruptor}
-El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host.rs:7163}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{host.rs:7194}), y el armado se deriva de las pistas armadas (\texttt{host.rs:7026}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor (T-FIX-2005372). Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
+El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host.rs:7217}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{host.rs:7248}), y el armado se deriva de las pistas armadas (\texttt{host.rs:7080}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor (T-FIX-2005372). Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
 
 Al abrir Ajustes → Audio..., la app abre un flujo temporal de prueba de
 entrada para la entrada elegida y la lectura muestra primero «Prueba de
@@ -78,7 +78,7 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 
 \subsection{Grabación simultánea en varias pistas}
 
-Se pueden armar varias pistas de audio a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza directamente.
+Se pueden armar varias pistas de audio a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza con un aviso (solo las pistas de audio admiten la preparación de grabación) y no cambia nada.
 
 Una grabación produce una sola toma: hay una única corriente de entrada de un solo dispositivo de entrada, y la misma toma cae en todas las pistas armadas — las pistas no reciben entradas independientes, sino el mismo audio. Los clips de las pistas comparten un mismo identificador de recurso y el mismo tick de inicio.
 
@@ -123,7 +123,7 @@ metrónomo encendido.
 
 Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos y escribe las notas emparejadas en la primera pista que no es el bus principal y tiene una colocación de clip MIDI; si no hay ninguna pista así, la captura se rechaza con un aviso (no se crea automáticamente ninguna pista ni ningún clip).
 
-La línea de estado del cuadro indica el estado actual, y la lista de puertos marca el dispositivo conectado con una marca de verificación. «Actualizar dispositivos» vuelve a enumerar los puertos; si el dispositivo conectado desaparece, o su nombre deja de ser único, la aplicación lo desconecta y pide elegir otro. Los eventos en vivo van a la pista MIDI seleccionada en ese momento. Si la compilación se hizo sin la característica \texttt{midi-input}, abrir el cuadro muestra el error de característica desactivada en lugar de la lista de puertos.
+La línea de estado del cuadro indica el estado actual, y la lista de puertos marca el dispositivo conectado con una marca de verificación. «Actualizar dispositivos» vuelve a enumerar los puertos; si el dispositivo conectado desaparece, o su nombre deja de ser único, la aplicación lo desconecta y pide elegir otro. Los eventos en vivo van a la pista MIDI seleccionada en ese momento, siempre que tenga una colocación de clip MIDI; si no la tiene, se rechazan con un error. Si la compilación se hizo sin la característica \texttt{midi-input}, abrir el cuadro muestra el error de característica desactivada en lugar de la lista de puertos.
 
 Entrada en línea de comando: \texttt{--midi-in} abre un puerto de entrada MIDI físico, captura durante una ventana fija (\texttt{--midi-in-seconds}, 3 segundos por defecto, 600 como máximo; el comando siempre termina cuando se acaba la ventana) y luego deposita los eventos en la partitura o en sonido.
 
@@ -185,7 +185,7 @@ Clic derecho en el clip: «Fundido de entrada 1 pulso», «Fundido de salida 1 p
 
 Los fundidos se editan en clips de audio: en los bordes izquierdo y derecho de cada clip hay un tirador de 8 px cerca de la esquina superior. Un clic fija ese lado en 24 ticks (valor absoluto, no un incremento); arrastrar lo ajusta de forma continua.
 
-Hay dos tamaños de paso deliberadamente distintos: el botón de paso de fundido en la tarjeta de clip del inspector avanza 120 ticks por pulsación (una corchea en 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), mientras que un clic en el tirador de fundido coloca en 24 ticks (valor absoluto). Los dos caminos no son intercambiables y la interfaz no ofrece conversión.
+Hay dos tamaños de paso deliberadamente distintos: el botón de paso de fundido en la tarjeta de clip del inspector avanza 120 ticks por pulsación (un octavo de pulso a 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), mientras que un clic en el tirador de fundido coloca en 24 ticks (valor absoluto). Los dos caminos no son intercambiables y la interfaz no ofrece conversión.
 
 La interfaz solo dibuja el tirador: no hay curva de fundido aparte ni lectura de duración — en el clip se ve el tirador, las barras de pico de la forma de onda y la línea de referencia 0 dB. Compruebe que un fundido actúa escuchando y con los valores del inspector a la derecha. El fundido de entrada/salida solo se aplica a clips de audio; los clips MIDI no renderizan fundidos ni aceptan valores de fundido. Fundido de entrada más fundido de salida no puede superar la duración del clip; al llegar al límite, más clics no aumentan el valor, y una escritura fuera de rango se rechaza de forma visible.
 
@@ -216,7 +216,7 @@ así que abrirlo en otra máquina no lo deja en silencio.
 
 \begin{table}[htbp]
 \centering
-\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\caption{Secciones de este capítulo $\to$ temas de ayuda (anclas en la aplicación o temas externos)}
 \label{tab:ch05-help}
 \begin{tabular}{ll}
 \hline
