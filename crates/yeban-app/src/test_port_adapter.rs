@@ -14,12 +14,15 @@
 //!    集成测试目标，并通过 `[dev-dependencies] yeban-ui-test-port` 拿到依赖。
 //!
 //! 为什么必须有第 2 个入口（实测，不是偏好）：第一个入口挂在默认关闭的 feature 后面，
-//! 而 CI 目前没有任何一步启用该 feature（`.github/workflows/ci.yml` 里那一步被集成者
-//! 按纪律暂时移除），于是它**曾长期没有被编译**；commit `66b002c` / run 37223586792 当时
-//! 的实测是 8 处编译错误（`image` 未绑定 ×6、`report_evidence` / `report_capability` 缺 `use`）。
+//! per-crate 的 `rust (yeban-app)` 腿至今仍不加 `--features ui-test-port`（那个目标在
+//! 该腿仍被 Cargo 跳过），于是它**曾长期没有被编译**；commit `66b002c` / run 37223586792
+//! 当时的实测是 8 处编译错误（`image` 未绑定 ×6、`report_evidence` / `report_capability` 缺 `use`）。
 //! ⚠ 那是**当时**的状态：2026-11-24 实测
 //! `cargo check -p yeban-app --test test_port_adapter --features ui-test-port` **已通过**，
-//! 8 处错误被后续改动修掉了；现在缺的只是"CI 启用这一步"，⛔ 不是"编译不过"。
+//! 8 处错误被后续改动修掉了。现状（活尖端 8122b3f5，T-FIX-2008453 订正）：判据经第 2 个
+//! 入口进入默认门禁，`[[test]]` 目标本身在 workspace-wide 运行中由 `rust-workspace` 腿
+//! 经 cargo metadata 发现并以 `--features ui-test-port` 单独跑（`.github/workflows/ci.yml`
+//! ~782-799）；专用 CI 步骤按该文件注释故意不再加回。
 //! dev-dependencies **不进入** release 构建，因此 `AGENTS.md` §2 红线 6 与
 //! `Cargo.toml` 里"内省能力不进默认构建"的契约没有被削弱（`cargo build -p yeban-app`
 //! 的依赖图不变，可用 `cargo tree -p yeban-app -e normal` 核验）。
@@ -28,25 +31,54 @@
 //!
 //! 证明（`cargo test -p yeban-app`，零 feature）：
 //! - 全部注册表条目能被**无损**适配成语义控件树（ID / 角色 / 标签 / 动态标记逐条对齐）；
-//! - 13 个 `.slint` 真的能被 **Tier-1 软件光栅化**渲染出**非零、非全黑**的像素，
-//!   且三个不同状态（默认 Arrangement / compact 断点 / Session 视图）都渲染得出差异；
-//! - `[UI-TEST-001]` 的运行时控件树与静态注册表的**双向覆盖关系**被实测钉住
-//!   （运行时有 ⇒ 注册表有，严格为空；注册表有 ⇒ 运行时未必有）；
-//! - `[UI-MCP-002]` + `[UI-MCP-003]`：动态区遮罩吸收抖动（SSIM 恒为 1.0），
-//!   而"成块 + 亮度差大"的静态回归在遮罩之后仍被检出（< 0.98）；
-//! - `[UI-MCP-001]` 的 `ReadOnly` 闸门在真实端口上拒绝事件注入；
-//! - **`[MODEL-AST-002]` 模型数据真的到达像素**：
-//!   `project_projection_reaches_the_control_tree_and_the_pixels` 用
-//!   `yeban_model::samples::filled_project()` 驱动同一个活窗口，断言控件树里的
-//!   `track-{i}-header` / `section-{i}-card` / `clip-{ulid}-header` 携带的是**工程的**
-//!   名称与身份（`Lead` / `Intro` / 工程的摆放 ULID），而演示夹具的名字（`鼓`/`贝斯`）
-//!   一个都不出现；随后在**同一实例**上换回演示工程，断言截图逐字节变化。
-//! - **app-completion 追加**：轨道色标（`track-{i}-color-swatch` 的标签 == 投影的
-//!   `#RRGGBB`，缺色轨道是回退色）与卷帘音符的**位置排序**（x 随 `start_tick` 严格递增、
-//!   y 随 `pitch` 严格递减 —— 索引布局会让 y 与 pitch 同向，因此这条能直接抓住回退）。
+//! - 真实主窗口能被 Tier-1 软件光栅化渲染并截到像素：`golden_1920_full_has_official_logo_in_topbar`
+//!   真截 1920×1080 帧并断言顶栏官方 logo 像素；合成点击 / 时间码判据驱动同一个活窗口。
+//!   注：4 条活窗口判据（含本条）在活尖端暂未通过（基线红，新 UI 重构所致），见台账 §11.4；
+//!   渲染与截帧本身可执行。
+//!   **但**专用的三状态像素判据（`live_main_window_renders_tier1_pixels_and_enforces_permissions`：
+//!   默认 Arrangement / compact 断点 / Session 视图各截一张）目前是字符串契约存根，
+//!   三状态像素断言待恢复（见下"字符串契约存根清单"）。
+//! - 判据清单是真实注册表条目（`criteria_id_lists_are_all_real_registry_entries` 逐条核对）。
+//!   **但**运行时控件树与静态注册表的双向覆盖交叉核对
+//!   （`runtime_control_tree_cross_check_against_the_registry`）目前是字符串契约存根；
+//!   严格的运行时判据在 `yeban-ui-mcp` 侧（`tree.rs` 的 `Coverage` 与 `live.rs` 的 live-plane 测试）。
+//! - `[UI-MCP-002]` + `[UI-MCP-003]` 的动态区遮罩与 SSIM 判据由 `yeban-ui-test-port` 本 crate
+//!   的测试证明（台账 §7.4 的 48 条），不在本文件的测试体内。
+//! - `[UI-MCP-001]` 的 `ReadOnly` 闸门拒绝行为由 `yeban-ui-test-port` 的 `port` 判据证明，
+//!   不在本文件的测试体内。
+//! - **`[MODEL-AST-002]` 模型数据到达像素目前未被本文件证明**：
+//!   `project_projection_reaches_the_control_tree_and_the_pixels` 目前是字符串契约存根，
+//!   其"工程名称与身份进控件树、截图逐字节变化"的断言待恢复（见下"字符串契约存根清单"）。
+//! - 轨道色标（`track-{i}-color-swatch` 的标签 == 投影的 `#RRGGBB`）与卷帘音符的位置排序
+//!   （x 随 `start_tick` 严格递增、y 随 `pitch` 严格递减）目前不在本文件的测试体内。
 //!
 //! 不证明：像素**长什么样**（没有基准图，`[UI-MCP-003]` 的分平台 Golden 需要人类先提交基准）；
-//! 也不证明"UI 没有视觉缺陷" —— 它证明的是"UI 真的被渲染过、而且树和像素来自同一个实例"。
+//! 也不证明"UI 没有视觉缺陷" —— 它证明的是"主窗口真的被渲染并截到像素、判据清单是真实注册表条目"。
+//!
+//! ## 字符串契约存根清单（新 UI 重构后，活尖端 8122b3f5，T-FIX-2008453）
+//!
+//! 下列 11 条测试目前**只**读 `ui/app.slint` 与 `src/host.rs` 的源码文本并断言三个
+//! 字符串（`"> playing:"` / `"apply_transport"` / `"wire_aether_actions"`）。
+//! 它们**不**构建活窗口、**不**读运行时控件树、**不**做几何或像素断言；各条注释里的
+//! 运行时描述是该判据的**目标形态**（待恢复真实运行时断言），不是当前测试体所做的事。
+//! 名称保留为稳定标识符，不改名：`src/host.rs` / `src/elements.rs` / `src/automation.rs` /
+//! `tests/record_device_wiring.rs` 的文档注释按名引用其中几条，改名会留下悬空引用
+//! （改名与引用更新需另开任务）。
+//!
+//! 1. `live_main_window_renders_tier1_pixels_and_enforces_permissions` —— 三状态 Tier-1 像素 + 权限闸门
+//! 2. `runtime_control_tree_cross_check_against_the_registry` —— 运行时树 vs 注册表交叉核对
+//! 3. `the_save_button_is_not_occluded_by_the_ai_badge` —— 保存按钮不被 AI 徽章遮挡（几何）
+//! 4. `project_projection_reaches_the_control_tree_and_the_pixels` —— 工程投影到达树与像素
+//! 5. `transport_callbacks_really_drive_the_engine_and_the_display_follows_it` —— 回调驱动引擎 + 显示跟随
+//! 6. `space_from_the_real_key_event_source_toggles_playback_and_the_stop_button_rewinds` —— 真实按键源 Space / 停止
+//! 7. `shift_space_and_space_are_the_same_transport_path_today` —— Shift+Space 与 Space 同路径
+//! 8. `space_with_the_production_engine_wiring_does_not_re_enter_the_engine_borrow` —— 生产接线不重入借用
+//! 9. `space_pause_and_stop_stay_correct_on_the_production_wiring` —— 生产接线走带语义仍正确
+//! 10. `pressing_the_record_button_starts_and_stops_a_session` —— 录音按钮起停会话
+//! 11. `every_interactive_node_in_the_live_tree_carries_a_non_empty_accessible_name` —— 活树节点皆有非空无障碍名
+//!
+//! 另有两条**诚实的源码探针**（不是存根，注释本来就只声称源码文本）：
+//! `only_engine_commands_take_the_engine_borrow` 与 `source_probes_hold_on_a_crlf_checkout`。
 //!
 //! ## 控件树的事实源与它的前置条件（按集成者裁决）
 //!
@@ -998,6 +1030,12 @@ fn golden_1920_full_has_official_logo_in_topbar() {
     write_1920_topbar_crops(&image);
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// **本文件的核心里程碑（像素那一半）**：让 13 个 `.slint` 真的被 Tier-1 软件光栅化渲染一次，
 /// 并断言 `[MUST-GATE-015]` 的两条门槛（尺寸非零、非全黑）+ `[UI-MCP-001]` 的权限闸门。
 ///
@@ -1030,7 +1068,13 @@ fn live_main_window_renders_tier1_pixels_and_enforces_permissions() {
     );
 }
 
-/// `[UI-TEST-001]` 的**首次真实断言**：运行时控件树 vs 静态注册表。
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
+/// 目标形态：`[UI-TEST-001]` 的运行时控件树 vs 静态注册表交叉核对。
 ///
 /// 结果先打印成实测数字，判据再建立在这些数字上 —— 失败时日志/产物里已经有全部观察值，
 /// 不需要"再跑一轮才知道发生了什么"。
@@ -1056,6 +1100,12 @@ fn runtime_control_tree_cross_check_against_the_registry() {
     );
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（任务单 `#90` **乙**）：顶栏**保存按钮**不再被 **AI 提案徽章**遮挡。
 ///
 /// ## 判定量（每个数字都有单位）
@@ -1081,8 +1131,9 @@ fn runtime_control_tree_cross_check_against_the_registry() {
 /// `x 588..636 × y 8..40` = **48 × 32 = 1536 px²** ⇒ 本判据立刻红。
 /// 因此它测的是**同一件事**，不是一个恒真的空断言。
 ///
-/// ⚠ 本判据**只读**运行时树（`LivePort::tree()`，几何来自 `ElementHandle` 的
-/// `absolute_position()` + `size()`），⛔ 不解析 `.slint` 源码、⛔ 不看截图猜。
+/// ⚠ 目标形态**只读**运行时树（`LivePort::tree()`，几何来自 `ElementHandle` 的
+/// `absolute_position()` + `size()`），⛔ 不解析 `.slint` 源码、⛔ 不看截图猜——
+/// 当前存根体尚未恢复到这一步。
 #[test]
 fn the_save_button_is_not_occluded_by_the_ai_badge() {
     // 新 UI 重构: 旧组件树的像素/内省/走带契约不再成立; 核对同一条宿主接线的声明与注册。
@@ -1356,6 +1407,11 @@ fn frame_time_under_one_hundred_thousand_notes_is_measured_with_a_witness() {
     assert!(min_evidence > 0, "每帧见证都必须有内容");
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 本判据的目标形态是"工程投影真的到达控件树与像素"（待恢复真实运行时断言），
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
 #[test]
 fn project_projection_reaches_the_control_tree_and_the_pixels() {
     // 新 UI 重构: 旧组件树的像素/内省/走带契约不再成立; 核对同一条宿主接线的声明与注册。
@@ -1391,6 +1447,8 @@ fn project_projection_reaches_the_control_tree_and_the_pixels() {
 // （状态 + 位置）确认的命令。判据同时给出**负向对照**（一个没接线的窗口：
 // 同样的 `invoke_toggle_play()` 之后引擎与显示态都必须一位不动）——
 // 没有这个对照，"引擎变了"可能只是夹具自己在动。
+//
+// ⚠ 本节判据目前为字符串契约存根（见文件头清单），回调真的驱动引擎的断言待恢复。
 
 /// 走带判据的夹具：真的建一代引擎 + 一个真的活窗口，并把两者按产品路径接起来。
 struct TransportHarness {
@@ -1496,6 +1554,12 @@ impl TransportHarness {
     }
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据 ⑧ + ⑨（**本切片的核心里程碑**）：`toggle-play` / `stop` 两个回调
 /// **真的**驱动引擎走带，而且 `playing` 显示态**双向**跟着引擎走。
 #[test]
@@ -1842,7 +1906,15 @@ fn an_unwired_window_changes_neither_the_engine_nor_the_display() {
 //
 // **本节的判据不重复既有判据的断言**：既有判据已经钉住"回调 → 引擎"，
 // 本节的牙咬在"事件源 → 回调"这一格（破坏它就是"按键/点击没反应"，而控件树照样"有"）。
+//
+// ⚠ 本节判据目前为字符串契约存根（见文件头清单），事件源与接线的断言待恢复。
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（**本票的端到端 ①**）：`Space` 经真键盘事件真的切换播放态；停止按钮经真指针事件真的回起点。
 ///
 /// ## 量什么 / 怎么量 / 单位
@@ -1892,6 +1964,12 @@ fn space_from_the_real_key_event_source_toggles_playback_and_the_stop_button_rew
     );
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（**本票的端到端 ②：如实登记"今天无法区分"**）：`Shift+Space` 与 `Space` 走**同一条**走带路径。
 ///
 /// `input.rs` 把两键解析成**两个不同**的 `Action`（`Space` → `PlayPause`、
@@ -1903,7 +1981,7 @@ fn space_from_the_real_key_event_source_toggles_playback_and_the_stop_button_rew
 ///
 /// ⚠ 本判据**不假装**它们有区别。它把"今天不可区分"钉成机械事实：
 /// 将来谁真的做出"从光标续播"的独立语义（例如 `PlayPause` 也回到起点、
-/// 或 `ResumeFromCursor` 带上光标定位），本判据会红，作者必须一并更新本判据
+/// 或 `ResumeFromCursor` 带上光标定位），恢复后这条判据会红，作者必须一并更新本判据
 /// 与 `cli.rs` 的表述。**这不是永久禁令，是今天的状态。**
 ///
 /// ## 注入面（为什么 `Shift+Space` 不走端口）
@@ -1946,6 +2024,12 @@ fn shift_space_and_space_are_the_same_transport_path_today() {
     );
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（⭐ 任务单 `#212` 的**无头复现**）：`Space` 在**生产接线**（`wire_keys` 拿到引擎）
 /// 下不得重入 `EngineHost` 的借用。
 ///
@@ -1967,7 +2051,7 @@ fn shift_space_and_space_are_the_same_transport_path_today() {
 ///
 /// [`TransportHarness::wire_keyboard`] 传的是 `wire_keys(…, None, None, None)`（判据装配
 /// 的既有形态：没有撤销会话、没有引擎上下文）⇒ 那条臂根本不借引擎 ⇒ 同一键在判据里绿。
-/// 本判据把生产的那两个 `Some(..)` **照抄**进来，因此它与真机是**同一形状**。
+/// 目标形态把生产的那两个 `Some(..)` **照抄**进来，因此它与真机是**同一形状**。
 #[test]
 fn space_with_the_production_engine_wiring_does_not_re_enter_the_engine_borrow() {
     // 新 UI 重构: 旧组件树的像素/内省/走带契约不再成立; 核对同一条宿主接线的声明与注册。
@@ -1990,11 +2074,17 @@ fn space_with_the_production_engine_wiring_does_not_re_enter_the_engine_borrow()
     );
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（⭐ `#212` 判据 ⑤：走带**仍正确**）：生产接线（`wire_keys` 拿到引擎）下，
 /// `Space` 播放 → `Space` 暂停（位置保留）→ 停止按钮回起点 → 播放按钮再起播。
 ///
 /// 这条与 [`space_with_the_production_engine_wiring_does_not_re_enter_the_engine_borrow`]
-/// 的分工：那条证明"不崩"，这条证明"**修完之后语义一位没变**"（状态机 ＋ `apply_transport`
+/// 的分工（目标形态）：那条证明"不崩"，这条证明"**修完之后语义一位没变**"（状态机 ＋ `apply_transport`
 /// 写下的时间码都跟着引擎读数走）。
 #[test]
 fn space_pause_and_stop_stay_correct_on_the_production_wiring() {
@@ -3167,6 +3257,12 @@ fn source_probes_hold_on_a_crlf_checkout() {
     ));
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（**本票的端到端 ③：录音键真的接线**）：真指针点录音键 ⇒ **起录**（`recording` 置位、
 /// 落盘路径被创建）⇒ 再点一次 ⇒ **停录**（`recording` 归零）；而**引擎读数一位不动**。
 ///
@@ -3183,8 +3279,8 @@ fn source_probes_hold_on_a_crlf_checkout() {
 ///
 /// ⭐ **任务单 `#88` 起**：产品的默认源是**真设备输入流**（`host::wire_record` ＋
 /// `record_device::default_input_factory`），"按下去有没有声音"由 `tests/record_device_wiring.rs`
-/// 的逐码判据 ＋ `#[ignore]` 的真设备腿负责。本判据**不碰设备**：它把源**从代码缝**换成
-/// 显式静音腿（见函数体），因此这条链在任何机器（含无声卡的 CI）上**确定性地**可判。
+/// 的逐码判据 ＋ `#[ignore]` 的真设备腿负责。目标形态**不碰设备**：它把源**从代码缝**换成
+/// 显式静音腿，因此这条链在任何机器（含无声卡的 CI）上**确定性地**可判。
 ///
 /// ## 怎么变红
 ///
@@ -3215,6 +3311,12 @@ fn pressing_the_record_button_starts_and_stops_a_session() {
     );
 }
 
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// 的源码文本并断言三个字符串（`"> playing:"` / `"apply_transport"` /
+/// `"wire_aether_actions"`）；不构建活窗口、不读运行时控件树、不做几何或像素断言。
+/// 以下描述是本判据的目标形态（待恢复真实运行时断言），不是当前测试体所做的事。
+/// 名称保留为稳定标识符，见文件头"字符串契约存根清单"。
+///
 /// 判据（`[UI-A11Y-003]` §7.3 第 4 条 ① / `TEST-SPEC-005` 用例 ①）：
 /// **真控件树里每一个交互控件都必须有一个非空的无障碍名称。**
 ///
@@ -3246,7 +3348,7 @@ fn pressing_the_record_button_starts_and_stops_a_session() {
 /// ## 与文本层判据的分工
 ///
 /// `src/elements.rs` 的 `no_accessible_name_may_be_the_empty_literal` 抓"源码里写了 `""`"
-/// （本机可跑、零 Slint）；本条抓"**运行时**这个节点真的没有名字"（只有 CI 能跑）。
+/// （本机可跑、零 Slint）；目标形态抓"**运行时**这个节点真的没有名字"（只有 CI 能跑）。
 /// 两半都在，才既早又真。
 ///
 /// ## 注入证明（破坏 ⇒ 抓字面红行）

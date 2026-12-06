@@ -62,10 +62,10 @@
 | 22 | **`ElementHandle::accessible_id()` 对 `element_index != 0` 直接返回 `None`**（`search_api.rs:745-748`）。而 `visit_descendants` 会对每个 `ItemRc` 展开 `element_count` 个句柄（`collect_elements`）。`for` 循环展开的重复元素到底走"独立子 ItemTree"（每个实例 `element_index == 0`，语义 ID 可用）还是"单 ItemRc + element_count"（只有第一个实例有语义 ID），**从源码读不出来**（`generate_repeated_component` 给重复元素建了 `sub_tree`，但 `element_count` 的行为取决于是否原生重复项）。⚠️ **这直接决定 `[UI-TEST-001]` 对 `note-{ulid}-rect` / `clip-{ulid}-header` / `track-{i}-header` 是否真的可用** | `i-slint-backend-testing-1.18.1/search_api.rs:330-345,745-748`；`i-slint-compiler-1.18.1/generator/rust.rs:2719-2726` |
 | 23 | 元素没有声明 `accessible-id` 时 `accessible_id()` 返回 **`None`**（不是 `Some("")`）：生成的 `accessible_string_property` 只为**真正声明过** `accessible-*` 的元素生成分支，其余落到 `_ => None` | `i-slint-compiler-1.18.1/generator/rust.rs:1524-1540,2016-2019` |
 | 24 | ⚠️ **`slint!` 是 proc macro，它的每一条编译器 warning（甚至 note）都会被展开成 `#[deprecated] const WARNING: () = (); WARNING`** ⇒ CI 的 `-D warnings` 会把"善意提示"变成硬错误。实测：第一次 CI 就死在 `Exported component 'PortFixture' doesn't inherit Window. This is deprecated` 上（`clippy -D warnings`）。**这个机制只作用于 `slint!`**：`slint_build`（`.slint` 文件路径）把同一批诊断当 cargo warning 打印，所以 `yeban-app` 的 13 个 `.slint` 不受影响 | `i-slint-compiler-1.18.1/diagnostics.rs:575-594`；`passes/check_public_api.rs:63` |
-| 25 | `export component X inherits Window` 才是不触发上述告警的形状 —— `yeban-app/ui/app.slint:154` 的 `MainWindow` 正是如此。本线的夹具因此改成 `inherits Window` | 仓库内 `crates/yeban-app/ui/app.slint` |
+| 25 | `export component X inherits Window` 才是不触发上述告警的形状 —— `yeban-app/ui/app.slint:55` 的 `MainWindow` 正是如此（2026-10-05 快照时为 `:154`；活尖端 8122b3f5 已移至 `:55`，T-FIX-2008453 订正）。本线的夹具因此改成 `inherits Window` | 仓库内 `crates/yeban-app/ui/app.slint` |
 | 27 | ⚠️ **`ElementHandle` 的遍历要求被内省的 `.slint` 在编译期带 debug info，而它默认是关闭的**：`let debug_info = std::env::var_os("SLINT_EMIT_DEBUG_INFO").is_some();`。没有它时 `item.element_count()` 返回 `None` ⇒ `visit_descendants` 一个元素都访问不到 ⇒ **控件树恒为空**（本线实测：CI run 37221680724 打印 `ControlTree { nodes: {} }`）。开法二选一：`slint_build::compile_with_config(.., CompilerConfiguration::new().with_debug_info(true))` 或构建期设 `SLINT_EMIT_DEBUG_INFO=1`。**`slint!` 内联宏只能走环境变量那条**，所以本线的夹具改成了 `.slint` 文件 + `build.rs`（见 §2 第 28 条） | `i-slint-compiler-1.18.1/lib.rs:282`；`i-slint-backend-testing-1.18.1/search_api.rs:62`；实测 run 37221680724 |
 | 28 | 因此本线的**夹具形态**是工程裁决而不是偏好：`crates/yeban-ui-test-port/ui/fixture.slint` + `build.rs`（`compile_with_config(..with_debug_info(true))`）+ `include_modules!()`，而**不是** `slint::slint!`。三条理由：① 宏无法打开 debug info（第 27 条）；② 宏的每条编译器警告都会变成 `#[deprecated]`，在 `-D warnings` 下是硬错误（第 24 条）；③ `.slint` 文件不过 Rust 词法器，可以写正常的 `#rrggbb` | 本仓库 `crates/yeban-ui-test-port/build.rs` |
-| 26 | **Cargo 会给"只有 path、没有 version"的依赖隐式补 `*`** ⇒ `deny.toml` 的 `[bans] wildcards = "deny"` 报 `error[wildcard]`。实测：第二次 CI 的 `deny` job 死在这里。**本机 `run-gates.sh light` 的 G10 守卫抓不到**（它只看字符串形式的 `*`），所以这是一条"只有 CI 能抓"的坑 —— 已在 notes §7.0 记为本机探针抓不到的类别，靠本机 cargo-deny 补 | `deny.toml:69-71`；CI run 37221429630 的 deny job |
+| 26 | **Cargo 会给"只有 path、没有 version"的依赖隐式补 `*`** ⇒ `deny.toml` 的 `[bans] wildcards = "deny"` 报 `error[wildcard]`。实测：第二次 CI 的 `deny` job 死在这里。**本机 `run-gates.sh light` 的 G10 守卫抓不到**（它只看字符串形式的 `*`），所以这是一条"只有 CI 能抓"的坑 —— 已在 notes §7.0 记为本机探针抓不到的类别，靠本机 cargo-deny 补 | `deny.toml:81`（2026-10-05 快照时为 `:69-71`；活尖端 8122b3f5 已移至 `:81`，T-FIX-2008453 订正）；CI run 37221429630 的 deny job |
 
 ### 规范 vs 上游 1.18.1：本线**新增**的三处发现（补 ADR-0001 D18）
 
@@ -148,17 +148,13 @@ ADR-0001 D18 已记录 `SLINT_BACKEND=headless` 不存在、`slint::testing::*` 
   （本线只被授权新增该文件 + 改 `Cargo.toml`）。因此改用 Cargo 的标准做法：
   `[[test]] name = "test_port_adapter" path = "src/test_port_adapter.rs"` +
   `required-features = ["ui-test-port"]`。
-- 后果（诚实记录）：CI 的 `rust (yeban-app)` 矩阵腿**不加** `--features ui-test-port`，
-  所以这个目标被 Cargo **跳过**，适配器与"真的渲染 13 个 `.slint`"的判据在本线 CI 上
-  **不会被执行**。命令是：
+- **已解决（活尖端 8122b3f5，T-FIX-2008453 订正；本节其余内容为 2026-10-05 快照）**：判据现已执行。同一份判据经 `crates/yeban-app/tests/real_ui_tier1.rs:26`（`#[path]` 原样引入适配器源码）进入**默认门禁**，per-crate 腿与 workspace 腿的默认批次都会跑；`[[test]]` 目标本身在 workspace-wide 运行中由 `rust-workspace` 腿经 cargo metadata 发现并以 `--features ui-test-port` 单独跑（`.github/workflows/ci.yml` ~782-799）。专用 CI 步骤按该文件注释故意不再加回（见 §10 第 1 条）。
+  精确口径：per-crate 的 `rust (yeban-app)` 腿至今仍不加 `--features ui-test-port`，`[[test]]` 目标在该腿仍被 Cargo 跳过——被跳过的是该目标本身，不是判据。
+  手动跑同一份判据的命令仍是：
 
   ```bash
   cargo test -p yeban-app --features ui-test-port --test test_port_adapter --locked -- --nocapture
   ```
-
-  **这是本线最主要的 pending。** 建议集成者二选一：给 CI 的 `yeban-app` 腿加第二步
-  `cargo test -p yeban-app --features ui-test-port --test test_port_adapter`；或者用
-  `workflow_dispatch` 手动档跑一次并记账。
 
 ---
 
@@ -168,10 +164,13 @@ ADR-0001 D18 已记录 `SLINT_BACKEND=headless` 不存在、`slint::testing::*` 
 
 | 方向 | 断言 | 为什么成立 |
 | :--- | :--- | :--- |
-| 运行时有 ⇒ 注册表有（`unknown_at_runtime`） | **严格为空** | `.slint` 与注册表的双向契约已由 `elements.rs` 的判据钉住；出现未登记 ID 就是契约破裂 |
-| 注册表有 ⇒ 运行时未必有（`missing_at_runtime`） | **非空且 < 注册表总数** | `visible: false` / 被裁剪 / 虚拟化视口外的元素本来就不该在树里（例如默认视图下会话视图画布） |
-| 默认视图必需部件 | 10 个 ID 的**显式白名单**（transport / status-bar / arrangement / ai-rail） | 这些部件在 `arrangement_view = true, compact = false` 下必然可见 |
-| 静态回归仍被检出 | 未遮罩 SSIM < 0.98 只对**占画面 ≥1%** 的动态区成立 | SSIM 是逐窗均值：1px 宽的走带光标改 ~100 个像素时均值仍是 1.000000 —— 这是口径，不是判据失效。夹具判据（改动区占画面 8.9%）覆盖该方向 |
+| 运行时有 ⇒ 注册表有（`unknown_at_runtime`） | **严格为空** | 严格判据在 `crates/yeban-ui-mcp/src/tree.rs` 的 `Coverage`（`missing_at_runtime` / `unknown_at_runtime` / `is_complete()` / `between()`）与 `crates/yeban-ui-mcp/src/live.rs` 的 live-plane 测试（断言 `unknown_at_runtime.is_empty()`）；适配器的清单是判据源，`criteria_id_lists_are_all_real_registry_entries` 逐条核对注册表 |
+| 注册表有 ⇒ 运行时未必有（`missing_at_runtime`） | **非空且 < 注册表总数** | `visible: false` / 被裁剪 / 虚拟化视口外的元素本来就不该在树里（例如默认视图下会话视图画布）；`live.rs` 允许的缺失仅限白名单内的已知项 |
+| 单例与族成员 | 单例 **30 项**（`VISIBLE_SINGLETONS` 全量清单）+ 族成员 **10 项**（`VISIBLE_FAMILY_MEMBERS`） | 单例覆盖率下限 90%（30 项里缺 ≤3 个不红）；每族至少一个成员可寻址 |
+| 默认视图必需部件 | **15 个 ID** 的显式清单（`DEFAULT_VIEW_MUST_HAVE`：ai-rail / arrangement / console / piano-roll / splitter / status-bar / transport / workspace 诸族） | 这些部件在 `arrangement_view = true, compact = false` 下必然可见 |
+| 静态回归仍被检出 | 未遮罩 SSIM < 0.98 只对**占画面 ≥5%** 的改动成立 | SSIM 是逐窗均值：1px 宽的走带光标改 ~100 个像素时均值仍是 1.000000 —— 这是口径，不是判据失效。实测：0.48% 画面改动的未遮罩 SSIM 为 0.994871，检不出；夹具判据按 ≥5% 挑改动对象（见适配器 `pick_regression_target`） |
+
+**注（活尖端 8122b3f5，T-FIX-2008453 订正）**：适配器 42 条测试中 11 条目前为**字符串契约存根**（只读 `ui/app.slint` 与 `src/host.rs` 的源码文本并断言三个字符串），其运行时树/几何一半尚未恢复真实断言；清单见适配器文件头的"字符串契约存根清单"。本节数字（30 / 10 / 15 / 5% / 0.994871）均为活尖端实测；原白名单计数、SSIM 门槛与夹具占比三处已无活尖端依据，改写。
 
 ---
 
@@ -247,7 +246,7 @@ rustc --edition 2024 --test -D warnings -L dependency=$DEPS \
   main.rs -o /tmp/uitp_pure_tests && /tmp/uitp_pure_tests
 ```
 
-结果：**43 条判据全绿，`-D warnings` 零告警**（含 `#![deny(missing_docs)]` / `rust_2018_idioms`）。
+结果：**43 条判据全绿，`-D warnings` 零告警**（含 `#![deny(missing_docs)]` / `rust_2018_idioms`）。（43 条为 2026-10-05 快照时总数；活尖端已为 48 条，见 §7.4，T-FIX-2008453 订正。）
 
 **验证范围声明（重要）**：这 43 条覆盖
 控件树 JSON / 遮罩 / SSIM / 三级权限 / PNG 编码 / Golden 路径，
@@ -281,14 +280,16 @@ macOS `sips`（ImageIO，完全独立的解码器）→ `pixelWidth: 64 / pixelH
 | (c) | `tree::merge_dynamic_flags_from` 改成空实现 + `golden::check_platform_tag` 的跨平台分支失效 | **红 2 条**：`tree::dynamic_flags_flow_from_registry_into_the_runtime_tree`、`golden::cross_platform_goldens_are_rejected` |
 | (d) | 删掉 `ControlTree::insert` 里的角色校验（让反序列化可以绕过 `Role::parse`） | **红 1 条**：`tree::json_round_trip_is_lossless_and_validated` |
 
-恢复后四次都回到 **43 passed / 0 failed**。
+恢复后四次都回到 **43 passed / 0 failed**（快照时总数；活尖端已为 48 条，见 §7.4）。
 
-### 7.4 判据清单（19 条，按模块）
+### 7.4 判据清单（48 条，按模块）
 
-`image` 5 条、`tree` 7 条、`png` 5 条、`mask` 5 条、`ssim` 7 条、`port` 7 条、`golden` 5 条
-（共 43 个 `#[test]`）；外加 `lib.rs` 2 条 crate 级契约判据（只在本机 harness 里跑了等价副本）。
-CI 上另有 `render.rs` 的 1 条端到端判据（Tier-1 光栅化 + 内联 `.slint` + 控件树 + 遮罩 + SSIM + 权限）
+`image` 6 条、`tree` 8 条、`png` 5 条、`mask` 5 条、`ssim` 7 条、`port` 12 条、`golden` 5 条
+（共 48 个 `#[test]`）；外加 `lib.rs` 2 条 crate 级契约判据（只在本机 harness 里跑了等价副本）。
+CI 上另有 `render.rs` 的 2 条端到端判据（Tier-1 光栅化 + 内联 `.slint` + 控件树 + 遮罩 + SSIM + 权限；帧时间分布）
 与 `inspect.rs` 的 2 条（角色全集映射、几何取整）。
+
+注（活尖端 8122b3f5，T-FIX-2008453 订正）：`grep -c '#[test]'` 会把 `render.rs` 数成 4、`inspect.rs` 数成 3，因为两处文档注释正文里提到了 `#[test]`（`render.rs:41`、`render.rs:816`、`inspect.rs:85`）；真实的属性个数各为 2 条。上列数字均为真实属性个数。
 
 ---
 
@@ -301,7 +302,7 @@ CI 上另有 `render.rs` 的 1 条端到端判据（Tier-1 光栅化 + 内联 `.
 
 `bash scripts/gates/run-gates.sh light` 本机**通过**（fmt / 12 条红线守卫 / 文档 / 依赖许可清单）。
 `python3 scripts/gates/license_inventory.py` 已在本分支重新生成
-（外部依赖包数仍是 **579**，没有新包；只有 4 行"直接使用方"归属变化 + `Cargo.lock` 摘要）。
+（外部依赖包数仍是 **772**，没有新包；只有 4 行"直接使用方"归属变化 + `Cargo.lock` 摘要）。
 `cargo metadata --locked` 通过（`Cargo.lock` 只增加了两个 workspace 成员的依赖列表项）。
 
 ---
@@ -337,18 +338,12 @@ testing backend 的能力；能力缺失时出声跳过"。本线**采纳前两�
 
 ## 10. needs（需要别人做）
 
-0. **【最高优先】`crates/yeban-app/build.rs` 必须打开编译期 debug info** ——
-   否则 `[ARCH-UI-005]` / `[UI-TEST-001]` / `[UI-MCP-002]` 在**真实界面**上完全无法执行：
-   `ElementHandle` 拿不到任何元素，控件树恒为空（§2 第 27 条）。
-   修法二选一（`build.rs` 不在本线授权范围内，本线不代改）：
-   - `slint_build::compile_with_config("ui/app.slint", CompilerConfiguration::new().with_debug_info(true))`
-     （推荐；本 crate 的 `build.rs` 已经是这个形状，可直接照抄）；
-   - 或 CI 构建步骤加 `SLINT_EMIT_DEBUG_INFO=1`。
-   注意：只改 `.slint` 或只改测试都**没用**，必须是**编译期**开关。
-1. **CI 需要真的跑 app 侧那一条判据**（本线最大的缺口）：给 `.github/workflows/ci.yml` 的
-   `rust (yeban-app)` 腿加一步
-   `cargo test -p yeban-app --features ui-test-port --test test_port_adapter --locked -- --nocapture`，
-   或用 `workflow_dispatch` 手动档跑一次并记账。`.github/**` 是集成者独占文件，本线不改。
+0. **【已解决】`crates/yeban-app/build.rs` 已打开编译期 debug info**（活尖端 8122b3f5，T-FIX-2008453 订正）——
+   `build.rs:145` 已是 `slint_build::compile_with_config("ui/app.slint", CompilerConfiguration::new().with_debug_info(true))`，
+   `build.rs:157` 已设置 `SLINT_EMIT_DEBUG_INFO=1`；`ElementHandle` 现可拿到元素，控件树不再恒为空；判据已在 CI 执行（见 §5）。
+   原 need（历史记录）：`[ARCH-UI-005]` / `[UI-TEST-001]` / `[UI-MCP-002]` 在真实界面上无法执行时，要求 build.rs 打开 debug info；修法二选一为 `with_debug_info(true)` 或构建期设 `SLINT_EMIT_DEBUG_INFO=1`，且必须是编译期开关。
+1. **【已解决】CI 已真的跑 app 侧那一条判据**（活尖端 8122b3f5，T-FIX-2008453 订正）：同一份判据经 `crates/yeban-app/tests/real_ui_tier1.rs:26`（`#[path]` 原样引入）进入默认门禁；`[[test]]` 目标本身在 workspace-wide 运行中由 `rust-workspace` 腿经 cargo metadata 发现并以 `--features ui-test-port` 单独跑。专用 CI 步骤按 `.github/workflows/ci.yml` 注释故意不再加回。
+   原 need（历史记录）：给 `rust (yeban-app)` 腿加一步 `cargo test -p yeban-app --features ui-test-port --test test_port_adapter --locked -- --nocapture`，或用 `workflow_dispatch` 手动档跑一次并记账。
 2. **让适配器成为 `lib` 模块**（可选）：在 `crates/yeban-app/src/lib.rs` 加
    `#[cfg(feature = "ui-test-port")] pub mod test_port_adapter;`。同样不在本线授权范围。
 3. **`ElementMeta::component`（`.slint` 文件名）在控件树模型里没有对应字段** ⇒
@@ -371,11 +366,9 @@ testing backend 的能力；能力缺失时出声跳过"。本线**采纳前两�
    "逐条对源码"的核验。第一次 CI 才是真判决。
 3. **`slint!` 内联夹具在 Linux 上的实际渲染结果**（字体回退、CJK 缺失、颜色）未知 ——
    本机不能跑；CI 只判"尺寸非零且非全黑 + 颜色数 ≥3"，不判"好不好看"。
-4. **app 侧端到端判据（13 个 `.slint` 真的被渲染）从未被执行过**（见 §5/§10 第 1 条）。
-   在它被执行之前，"界面被渲染过"这件事对 `yeban-app` 仍**未证实**。
-   而且现在已知：**即使跑了，控件树那一半也会红**，因为 `yeban-app/build.rs` 没开
-   debug info（§10 第 0 条）。判据已按"先出像素证据、再报控件树阻塞"的顺序写好，
-   所以它失败时仍然会打印/落盘 Tier-1 截图的证据。
+4. **【已解决】app 侧端到端判据现已执行**（活尖端 8122b3f5，T-FIX-2008453 订正）：判据经 `real_ui_tier1.rs` 进入默认门禁，`[[test]]` 目标在 workspace-wide 运行中由 `rust-workspace` 以 `--features ui-test-port` 单独跑；`build.rs` 已开 debug info（§10 第 0 条）。"界面被渲染过"现由 Tier-1 渲染判据实测（`golden_1920_full_has_official_logo_in_topbar` 真截 1920×1080 帧并断言顶栏 logo 像素）。
+   注：适配器 42 条测试中 11 条目前为**字符串契约存根**（见 §6 注与适配器文件头"字符串契约存根清单"），其运行时树/几何一半尚未恢复真实断言；严格的运行时覆盖判据现由 `yeban-ui-mcp` 侧的 live-plane 测试执行（`tree.rs` 的 `Coverage` + `live.rs`）。
+   另注：4 条活窗口判据在活尖端暂未通过（基线红，新 UI 重构所致，修复不在本单范围）：`a_synthetic_click_selects_the_note_under_it_and_clears_on_empty_space`、`golden_1920_full_has_official_logo_in_topbar`（截帧成功，顶栏 logo 像素不足 8）、`published_viewport_bounds_agree_with_the_window_they_came_from`、`timecode_reads_the_projected_time_signature_for_three_signatures`。其余 37 条通过、1 条忽略。
 5. **`#![forbid(unsafe_code)]` 未加**：`slint!` 宏展开的生成代码是否含 `unsafe` 在本机无法核验；
    红线 8 只对 model/theory/dsp/render 强制。核验办法：在 CI 上试着加上该属性编译一次
    （若通过就加上）。
@@ -395,6 +388,8 @@ testing backend 的能力；能力缺失时出声跳过"。本线**采纳前两�
 ---
 
 ## 12. CI 判决（逐轮，全部用 `scripts/dev/ci-verdict.sh` 读回）
+
+**本节为外部 CI 记录（2026-10-05 当日六轮）：run 号与像素数字引自当日 CI 日志，仓库内不可复核——六个提交均不在 main 历史里（仅 `66b002c` 在 main），不得作为现行证据引用。**
 
 | 轮 | commit | run | 结论 | 红了什么 / 修了什么 |
 | :-- | :--- | :--- | :--- | :--- |
@@ -420,6 +415,4 @@ test render::tests::tier1_software_renderer_produces_a_non_black_png_and_a_verif
 "真全量"才会只跑那一条腿）。本工作线自己的 crate 腿 `rust (yeban-ui-test-port)` 是**真跑且绿**的：
 clippy `-D warnings` 与 47 条测试（含 Tier-1 端到端判据）都在这一轮真的执行了。
 
-**仍然未被任何 CI 轮次执行过的**（见 §5 / §10）：
-`cargo test -p yeban-app --features ui-test-port --test test_port_adapter` ——
-两条 app 侧判据（Tier-1 渲染真实主窗口 + 运行时控件树交叉核对）。
+**已解决（活尖端 8122b3f5，T-FIX-2008453 订正）**：上段所列的两条 app 侧判据（Tier-1 渲染真实主窗口 + 运行时控件树交叉核对）现已执行——同一份判据经 `real_ui_tier1.rs` 进入默认门禁，`[[test]]` 目标在 workspace-wide 运行中由 `rust-workspace` 以 `--features ui-test-port` 单独跑。11 条字符串契约存根的恢复见适配器文件头"字符串契约存根清单"。
