@@ -19,7 +19,7 @@
 | `crates/yeban-app/src/bridge.rs`（**新建**） | `MODEL-AST-001` `MODEL-AST-002` `MODEL-AST-005` `MODEL-ISO-001` `ARCH-DET-001` `UI-GRID-001` `UI-GRID-002` `UI-TEST-001` | **纯函数** `YebanProjectV1 → ViewState` 投影层，零 Slint 依赖；960 PPQ **整数**位置换算（`tick/px` 双向 + `checked_*`）；演示工程夹具 `demo_project()`；9 条本机可跑判据 |
 | `crates/yeban-app/src/host.rs`（**新建**） | `MODEL-AST-002` `UI-GRID-001` `UI-TEST-001` `ARCH-TOP-002` | **唯一**的 Slint 注入实现（`apply_view` / `build_main_window`）；`main.rs` 与全部 UI 判据共用它 |
 | `crates/yeban-app/src/scene.rs` | `UI-GRID-002` `MODEL-AST-001` `MODEL-ISO-001` | 演示常量**降级为判据锚点**；`demo()` = `from_view(&ViewState::demo())`；新增 `from_project(&YebanProjectV1) -> Result`；走带时间码 / 分支名显式登记为**会话运行态**占位 |
-| `crates/yeban-app/src/elements.rs` | `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` | 语义注册表改由投影构造（`ElementRegistry::from_view`）；**条目数仍是 184 / 动态区仍是 14**（与 app-introspect 实测一致）；新增判据 `registry_follows_the_projected_project` |
+| `crates/yeban-app/src/elements.rs` | `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` | 语义注册表改由投影构造（`ElementRegistry::from_view`）；**条目数仍是 184 / 动态区仍是 14**（2026-10-05 实测，与 app-introspect 一致）；新增判据 `registry_follows_the_projected_project` |
 | `ui/app.slint` `ui/workspace/arrangement_view.slint` `ui/workspace/session_view.slint` `ui/console/console_tabs.slint` `ui/console/piano_roll.slint` | `UI-GRID-001` `UI-GRID-002` `UI-TEST-001` `UI-MCP-002` | 数组属性默认值改**空**；`for x in <字面整数>` → `for name[i] in root.<数组>`；`accessible-item-count` 用 `.length`；arrangement / session 的演示内联数据**全部删除** |
 | `crates/yeban-app/src/main.rs` | `ARCH-UI-003` `UI-TEST-003` | 三条路径（GUI / `--headless` / `--dump-elements`）共用同一条投影数据流；新增 `--project-sample <default\|filled>` |
 | `crates/yeban-app/src/test_port_adapter.rs` | `MODEL-AST-002` `UI-TEST-001` `MUST-GATE-015` `UI-MCP-001/002/003` | 新增**本线最核心判据** `project_projection_reaches_the_control_tree_and_the_pixels`；原 8 条判据改为由投影构造窗口/注册表 |
@@ -94,6 +94,7 @@
 ---
 
 ## 4. 本机**真跑过**的判据（vs 交给 CI 的）
+> 以下数字为 **2026-10-05** 本机实测的历史记录（不随活尖端更新）；数值本身保留不动。
 
 本机不编译 Slint，但投影层那一半可以像 `ui-test-port` / `render` 两条线那样单独编译执行。
 harness 在 **`/Users/crow/work/music/.app-binding-harness/`（仓库之外）**，
@@ -186,6 +187,7 @@ CARGO_MANIFEST_DIR="$WT/crates/yeban-app" rustc --edition 2024 --test -D warning
 ---
 
 ## 5. 模型数据到达像素的证据（字段 → 控件树 ID → 截图区域）
+> 以下数字为 **2026-10-05** CI 实测的历史记录（run 37229239490 / 37229660272，不随活尖端更新）；数值本身保留不动。
 
 > **下面全部是在 CI 上真跑出来的**（run 37229239490 的 `rust (yeban-app)` 腿；
 > 判据把实测值 `observe()` 到 CI 日志与 `target/ui-test-port/app-introspect-observations.txt`，
@@ -364,18 +366,18 @@ running 9 tests   →  test result: ok. 9 passed; 0 failed      # Tier-1 判据�
 
 ---
 
-## 8. 未实现项（如实登记，**不是**静默降级）
+## 8. 未实现项（历史记录 + 已关闭登记，如实登记，**不是**静默降级）
 
 | # | 未实现 | 现状 | 归属 / 阻塞 |
 | :-- | :--- | :--- | :--- |
-| 1 | **MIDI 音符的 tick 位置渲染** | `note-{ulid}-rect` 的**身份与力度**已来自工程；x/y 仍是"第 i 个音符"的索引布局（`76px * i`），不是 `start_tick`/`pitch` 换算 | `[UI-NOTE-001]` 视口裁剪 + `[UI-NOTE-002]` 坐标双向映射；需要 `yeban-render` 的像素管线与当前编辑片段的作用域 |
+| 1 | **MIDI 音符的 tick 位置渲染** | 已关闭（2026-12-07 活尖端复核）：音符位置已由投影从 `start_tick`/`pitch` 整数推导 —— `piano_roll.slint` 消费注入数组 `note-positions[i] = tick_to_px(start_tick)` 与 `note-ys[i] = PITCH_LANE_HEIGHT_PX × pitch_lane(pitch) + NOTE_INSET_Y_PX`（`host.rs` 注入，`bridge::note_positions()`）；旧的按序号排布的索引布局已不存在 | 已关闭；视口裁剪与当前编辑片段作用域见 §8 第 2 项（仍未实现） |
 | 2 | **卷帘的作用域** | 注入的是**片段池的全部 MIDI 音符**，不是"当前编辑片段" | 需要会话运行态里的"当前片段"（`MODEL-ISO-001`），本线不发明 |
-| 3 | **混音台通道条** | `mixer_console.slint` 仍是 `for track_index in 6` + 内联 `FADER_LEVELS`；**默认视图里它是隐藏的**（`console-tab = 0`），所以不在运行时树里 | `[ARCH-UI-002]` 电平 SPSC；推子位置属会话运行态 |
-| 4 | **轨道色标** | `TrackV3::color` 已进投影（`TrackView::color`），但 `.slint` 未消费：Slint 侧需要 `[color]` 数组，而十六进制字符串→`Color` 的解析要么在 Rust 侧做（多一层转换点），要么引入 Slint 的颜色解析 API（未核验） | 留给 UI 视觉线；本线不在无编译条件下冒险 |
-| 5 | **自动化曲线 / 宏 / 设备链** | ✅ **自动化曲线已进视图**（2026-10-05，`line/app-automation-ui`）：`arrangement_view.slint`（27 处 `automation` 引用）+ `elements.rs:503` 每泳道一个元素 ID；**宏 / 设备链仍未进视图**。原表述（`automation_lanes` / `macros` / `devices` 全部未进视图）已过时 ——保留为当时记录：`TrackV3::automation_lanes` / `macros` / `devices` **当时**未进视图；`device_rack.slint` 用 `scene::DEVICE_NAMES` 常量 | `[UI-NOTE-004]`；设备机架应由 `devices` 驱动 |
-| 6 | **走带位置 / 当前分支** | `timecode` / `branch_name` 是**占位常量**（`SESSION_TIMECODE` / `SESSION_BRANCH_NAME`），因为它们在 `YebanProjectV1` 里**不存在**（会话运行态 / 提交图谱） | `yeban-engine::EngineSnapshot` + `yeban-model::commit::CommitGraph` |
+| 3 | **混音台通道条** | 已关闭（2026-12-07 活尖端复核）：`mixer_console.slint` 已按 `track-names` 驱动 —— `for track_name[track_index] in root.track-names`（`host.rs` 注入），`for track_index in 6` 与内联 `FADER_LEVELS` 已不存在 | 已关闭（通道条规模与名称驱动部分）；电平来源见 `[ARCH-UI-002]` |
+| 4 | **轨道色标** | 已关闭（2026-12-07 活尖端复核）：`app.slint` 已消费 `track-colors` —— 声明 `in-out property <[color]> track-colors` 并转发，`host.rs` 经 `write_colors_if_changed` / `set_track_colors` 注入投影的 `view.track_colors()` | 已关闭 |
+| 5 | **自动化曲线 / 宏 / 设备链** | 已关闭（2026-12-07 活尖端复核）：自动化曲线此前已进视图；宏已投影（`ViewState::macros` 逐条投影 `TrackV3::macros`）；设备机架已由 `ViewState::devices` 驱动（`device_rack.slint` 按注入的 `device-names` 渲染，`host.rs` 注入，`scene::DEVICE_NAMES` 常量已不再使用）。原“全部未进视图”表述已过时 | 已关闭 |
+| 6 | **走带位置 / 当前分支** | 已关闭（2026-12-07 活尖端复核）：走带时间码已由 `view.timecode_at` 计算（`bridge::timecode_at` 按 tick 整数换算小节/拍/拍内 tick，`host.rs` 经投影的 `TransportMeterMap` 取值）；分支名已由宿主注入（`host::apply_branch_name` / 撤销显示）；`SESSION_TIMECODE` / `SESSION_BRANCH_NAME` 占位常量已不存在 | 已关闭 |
 | 7 | **拖拽 / 吸附 / 循环选区编辑** | 剪辑拖拽已落（吸附复用 `ROLL_SNAP_GRID_TICKS`）；循环选区**未实现**：模型没有走带循环字段（`LoopConfig` 只住 `ClipPlacement`），`Op` 也无对应变体，固定 2–6 小节的标尺骨架已作为假读数删除（2026-10-30） | `[UI-NOTE-003]` 工具矩阵 + 指针捕获状态机（规范 §6.1）；循环选区另需模型字段 + `Op` + ADR |
-| 8 | **`.yeban` 容器加载** | `--project-sample` 只切换**内置**工程（`demo_project()` / `filled_project()`）；没有"打开文件"路径 | `.yeban` 容器读写属 `yeban-services`；本线不引入 `serde_json` 到 app |
+| 8 | **`.yeban` 容器加载** | 已关闭（2026-12-07 活尖端复核）：`--open <path>` 文档打开路径已实现（`crates/yeban-app/src/open.rs`，`line/app-cli` 落地；打开真实 `.yeban` 容器并驱动界面，容器拒绝原因原样上报，不退化成空工程）；`--project-sample` 仍为未给 `--open` 时的内置工程选择 | 已关闭；裸 JSON 不引入 `serde_json` 的纪律不变（见 §7 追加） |
 | 9 | **预览 `.slint` 不再自足** | 数组默认值改成 `[]` 之后，单独预览 `app.slint` 会看到空轨道/空卷帘 | 这是"只有一个事实源"的**代价**，与 `docs/ledger/ui-shell-notes.md` pending 4 的原计划一致（"改成 Rust 侧 ModelRc 单向注入, `.slint` 里只留空数组"） |
 | 10 | **`slint::platform::set_platform` 每线程仅一次** | 三条 Tier-1 判据各自新建 `LivePort`；libtest 默认一测一线程（CI 实测通过）。若有人用 `--test-threads=1` 跑，第 2 条起会拿到 `PlatformUnavailable` | 既有约束（本线之前就有 2 条）；已在此登记 |
 
