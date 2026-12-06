@@ -732,16 +732,6 @@
         },
         {
           "required": [
-            "SetTrackFolder"
-          ],
-          "properties": {
-            "SetTrackFolder": {
-              "type": "object"
-            }
-          }
-        },
-        {
-          "required": [
             "SetTrackDelay"
           ],
           "properties": {
