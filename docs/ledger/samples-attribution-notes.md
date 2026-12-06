@@ -317,7 +317,7 @@ EXIT=0
 | ---: | :--- | :--- |
 | **N1** | **`Unlicense` 素材(jSteelDrum, 372 文件 / 38 541 639 字节)是否入库?** | `ADR-0001 D20`"接受 Unlicense"是针对**代码依赖**的裁决, 不等于素材裁决, 故本工作线**不擅自**登记。建议: 要么(a)把 `Unlicense` 加进 `allowed_licenses` 并登记, 要么(b)明确排除并把原因写进 `ATTRIBUTION.md`。**当前状态: 既不登记也不判死, 悬空**(已写进 `excluded[]`, `commercial_usable: true`) |
 | **N2** | **给许可白名单加机械判据**(改 `scripts/gates/validate_schemas.py`, 集成者独占) | 建议加: 读根清单 `allowed_licenses`(或清单自带 `licence_whitelist`), 逐条校验 `items[].license ∈ 白名单`。今天**任何**非商用素材塞进 `items[]` 都不会变红(§6 实测) |
-| **N3** | **把拉取/校验脚本提升到 `scripts/dev/`** | 本工作线**禁改 `scripts/**`**, 所以生成器与校验器只能以原文形式嵌在本文件附录(§附录)。建议集成者把它们落到 `scripts/dev/gen-samples-manifest.py` 与 `scripts/dev/verify-samples-bytes.py`, 并可选加一个**手动档**CI job(联网、`workflow_dispatch`)做全量真字节校验 |
+| **N3** | **把拉取/校验脚本提升到 `scripts/dev/`** | **已提升（2026-12-06 复核，活尖端 `435fa77a`）**：拉取/校验脚本已在 `scripts/dev/`——`fetch-samples.py`（按清单 `repo`+`pin` 取回并逐字节校验，`--limit` 有界/`--all` 全量）、`verify-samples-bytes.py`（已落地资产字节与登记对账；卷首自述「第 43 轮 needs N3」）、`verify-samples.sh`（一条命令七步验收，任务单 #203）。CI 锚点：`ci.yml:194` 跑 `verify-samples-bytes.py`；手动档 `gates-manual.yml`（`workflow_dispatch`，inventory 档）`:190` 跑 `fetch-samples.py --limit 200`、`:199` 跑 `verify-samples-bytes.py`。**历史语境**：本行原建议写于本工作线禁改 `scripts/**` 之时，生成器与校验器只能以原文形式嵌本文件附录（§附录 A/B）。**残留**：清单生成器 `gen-samples-manifest.py` 本身仍只在附录 A，未落 `scripts/dev/`；全量 9.4 GiB 联网真字节校验的手动档仍记 needs（手动档现只跑有界 `--limit 200`） |
 | **N4** | **293 款缺口的来源**(`HD-31`) | 需要人类负责人选定素材; 在此之前 `MUST-GATE-014` 只能记账为**部分**(30/323), 不得写成通过 |
 | **N5** | **素材本体的分发形态** | 当前是"仓库只存指针 + 摘要, 用户自取"。若产品要求"开箱即用", 需要另一条分发通道(下载器 / 安装时拉取 / Release 附件), 这是产品决策 |
 | **N6** | **`CC-BY-3.0` 进白名单的确认** | 根清单原 `allowed_licenses` 漏了 `CC-BY-3.0`, 本次因 Salamander Grand Piano 补上(规范原文只说「CC-BY」)。请确认这是否符合原意 |
