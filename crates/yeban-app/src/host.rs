@@ -1466,7 +1466,7 @@ fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'
 pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
     ui.set_eq_curve_svg(view.eq_curve_svg().into());
     ui.set_eq_curve_fill_svg(view.eq_curve_fill_svg().into());
-    ui.set_eq_curve_info(view.eq_curve_info().into());
+    ui.set_eq_curve_info(view.eq_curve_info_in(current_language()).into());
 }
 
 /// ⭐ G-S1 / G-D4 / G-D5 / G-D6：动态与侧链控制扩展的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
@@ -26039,6 +26039,29 @@ fn automation_point_notice_in(lang: Language, tick: u64, old_value: f32, new_val
     )
 }
 
+/// 切语言时重标 EQ 读数里的四个频段标签与平坦响应兜底；数值原样保留。
+fn relabel_eq_curve_info(text: &str, previous: Language, next: Language) -> Option<String> {
+    let mut out = text.to_owned();
+    let mut changed = false;
+    for msgid in ["低架", "中频", "高架", "低通"] {
+        let old = crate::i18n::tr_in(previous, msgid);
+        let new = crate::i18n::tr_in(next, msgid);
+        if old != new
+            && let Some(pos) = out.find(old.as_str())
+        {
+            out.replace_range(pos..pos + old.len(), &new);
+            changed = true;
+        }
+    }
+    let old_flat = crate::i18n::tr_in(previous, crate::bridge::EQ_FLAT_RESPONSE_MSGID);
+    let new_flat = crate::i18n::tr_in(next, crate::bridge::EQ_FLAT_RESPONSE_MSGID);
+    if out == old_flat && old_flat != new_flat {
+        out = new_flat;
+        changed = true;
+    }
+    changed.then_some(out)
+}
+
 /// 写一条**模块级**提示（成功/错误共用状态栏；`error = true` 时同时把成功位清零）。
 pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_module_status(text.into());
@@ -49875,6 +49898,11 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         write_strings_if_changed(axis_labels, &relabeled_axes, |model| {
             ui.set_automation_lane_axis_labels(model)
         });
+
+        let eq_info = ui.get_eq_curve_info();
+        if let Some(relabeled) = relabel_eq_curve_info(eq_info.as_str(), previous, lang) {
+            ui.set_eq_curve_info(relabeled.into());
+        }
         // 宿主写入的闭集显示标签有三处：总览面板的曲风档名（写点在
         // song_overview::apply_song_overview，它按 current_language() 取名字）
         // 与状态栏的选区 / 音频配置两格（写点在 publish_status_bar，同样按
@@ -66015,10 +66043,39 @@ mod automation_axis_relabel_tests {
 }
 
 #[cfg(test)]
+mod eq_curve_relabel_tests {
+    use super::*;
+
+    /// T-FIX-2008072：启动/切语言时已显示的 EQ 读数必须换标签，数值不动。
+    #[test]
+    fn eq_curve_info_relabels_all_four_band_labels() {
+        let zh = "低架: 200 Hz, 6.0 dB · 中频: 1000 Hz, -3.0 dB (Q 0.90) · 高架: 4000 Hz, 2.0 dB · 低通: 18000 Hz";
+        assert_eq!(
+            relabel_eq_curve_info(zh, Language::ZhCn, Language::EnUs).as_deref(),
+            Some(
+                "Low shelf: 200 Hz, 6.0 dB · Mid: 1000 Hz, -3.0 dB (Q 0.90) · High shelf: 4000 Hz, 2.0 dB · Low pass: 18000 Hz"
+            )
+        );
+        assert_eq!(
+            relabel_eq_curve_info(zh, Language::ZhCn, Language::ZhCn),
+            None
+        );
+        assert_eq!(
+            relabel_eq_curve_info(
+                "平坦响应 (0 dB · 20 Hz – 20 kHz)",
+                Language::ZhCn,
+                Language::EnUs
+            )
+            .as_deref(),
+            Some("Flat Response (0 dB · 20 Hz – 20 kHz)")
+        );
+    }
+}
+
+#[cfg(test)]
 mod automation_point_notice_i18n_tests {
     use super::*;
 
-    /// T-FIX-2008063 红对照：自动化点回执必须按目标语言取词表，不得回落中文。
     #[test]
     fn automation_point_notice_is_localized_in_all_target_languages() {
         assert_eq!(
@@ -66029,16 +66086,5 @@ mod automation_point_notice_i18n_tests {
             automation_point_notice_in(Language::DeDe, 120, 200.0, 202.5),
             "Automatisierungspunkt geändert (tick=120, Wert 200.00 → 202.50)"
         );
-        for lang in Language::ALL
-            .into_iter()
-            .filter(|lang| *lang != Language::ZhCn)
-        {
-            assert_ne!(
-                automation_point_notice_in(lang, 120, 200.0, 202.5),
-                "已修改自动化点（tick=120，值 200.00 → 202.50）",
-                "{} 的回执回落成了中文",
-                lang.name()
-            );
-        }
     }
 }

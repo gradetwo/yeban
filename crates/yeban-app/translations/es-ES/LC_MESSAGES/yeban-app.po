@@ -4258,3 +4258,9 @@ msgstr "degenerado"
 msgid "已修改自动化点（tick={}，值 {} → {}）"
 msgstr "Punto de automatización modificado (tick={}, valor {} → {})"
 
+msgid "中频"
+msgstr "Medio"
+
+msgid "低通"
+msgstr "Paso bajo"
+

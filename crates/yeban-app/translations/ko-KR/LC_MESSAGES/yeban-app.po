@@ -4258,3 +4258,9 @@ msgstr "퇴화"
 msgid "已修改自动化点（tick={}，值 {} → {}）"
 msgstr "오토메이션 포인트를 변경했습니다(tick={}, 값 {} → {})"
 
+msgid "中频"
+msgstr "중역"
+
+msgid "低通"
+msgstr "로우패스"
+

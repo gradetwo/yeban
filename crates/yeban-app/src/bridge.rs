@@ -6911,8 +6911,13 @@ pub struct ViewState {
     pub eq_curve_svg: String,
     /// 频响曲线下方面积的 SVG Path 指令。
     pub eq_curve_fill_svg: String,
-    /// 频响曲线各频段参数读数。
+    /// 频响曲线各频段参数读数（投影期按当时语言生成；注入时用
+    /// [`Self::eq_curve_info_in`] 按当前语言重算）。
     pub eq_curve_info: String,
+    /// 展示轨 EQ 的原始参数；没有 EQ 设备时 `None`（读数走平坦响应）。
+    pub eq_curve_params: Option<yeban_dsp::shaping::EqParams>,
+    /// 展示轨 EQ 的低通截止频率（无设备时为 `None`）。
+    pub eq_curve_cutoff: Option<f32>,
     /// ⭐ G-S1：展示轨侧链键源标签（如 `"侧链键源: 轨 鼓 (点击切换)"` / `"侧链键源: 无 (点击切换)"`）。
     pub sidechain_key_label: String,
     /// ⭐ G-S1：侧链切换是否可用。
@@ -7386,6 +7391,8 @@ impl ViewState {
         // （⭐ `#192`：选中轨 or 走 [`device_rack_track`] 兜底）。设备逐条来自
         // `TrackV3::devices`，"已识别/未识别"走 `effect_params::recognise`。
         let (device_track_label, devices, eq_low_gain) = device_rack_projection(display);
+        let eq_device = display.and_then(channel_eq_device);
+        let (eq_params, eq_cutoff) = extract_eq_params_from_device(eq_device);
         let (eq_curve_svg, eq_curve_fill_svg, eq_curve_info) = eq_curve_projection(display);
         let (sidechain_key_label, sidechain_available) = project_sidechain_info(project, display);
         let (compressor_info, compressor_available) = project_compressor_info(project, display);
@@ -7598,6 +7605,8 @@ impl ViewState {
             eq_curve_svg,
             eq_curve_fill_svg,
             eq_curve_info,
+            eq_curve_params: eq_device.map(|_| eq_params),
+            eq_curve_cutoff: eq_cutoff,
             sidechain_key_label,
             sidechain_available,
             compressor_info,
@@ -8413,6 +8422,16 @@ impl ViewState {
     #[must_use]
     pub fn eq_curve_info(&self) -> &str {
         &self.eq_curve_info
+    }
+
+    /// 按当前语言重算 EQ 读数；注入路径用它，避免投影早于 `apply_language`
+    /// 时把中文读数留在英文界面上。
+    #[must_use]
+    pub fn eq_curve_info_in(&self, lang: crate::cli::Language) -> String {
+        match self.eq_curve_params {
+            Some(params) => format_eq_curve_info_in(lang, &params, self.eq_curve_cutoff),
+            None => crate::i18n::tr_in(lang, EQ_FLAT_RESPONSE_MSGID).to_owned(),
+        }
     }
 
     /// 展示轨侧链键源标签。
@@ -10812,7 +10831,7 @@ pub fn eq_curve_projection(track: Option<&TrackV3>) -> (String, String, String) 
     let info = if eq_device.is_some() {
         format_eq_curve_info(&params, cutoff)
     } else {
-        "平坦响应 (0 dB · 20 Hz – 20 kHz)".to_owned()
+        crate::tr!("平坦响应 (0 dB · 20 Hz – 20 kHz)")
     };
     (curve_svg, fill_svg, info)
 }
@@ -11015,23 +11034,61 @@ pub fn calculate_eq_curve_fill_svg(curve_svg: &str) -> String {
     format!("{curve_svg} L 420.0 50.0 L 0.0 50.0 Z")
 }
 
-/// 格式化 EQ 频响曲线各频段参数读数文本。
+/// 无 EQ 设备时的平坦响应读数 msgid。
+pub const EQ_FLAT_RESPONSE_MSGID: &str = "平坦响应 (0 dB · 20 Hz – 20 kHz)";
+
+/// 格式化 EQ 频响曲线各频段参数读数文本（当前界面语言）。
 #[must_use]
 pub fn format_eq_curve_info(params: &yeban_dsp::shaping::EqParams, cutoff: Option<f32>) -> String {
     let mut s = format!(
-        "低架: {:.0} Hz, {:.1} dB · 中频: {:.0} Hz, {:.1} dB (Q {:.2}) · 高架: {:.0} Hz, {:.1} dB",
+        "{}: {:.0} Hz, {:.1} dB · {}: {:.0} Hz, {:.1} dB (Q {:.2}) · {}: {:.0} Hz, {:.1} dB",
+        crate::tr!("低架"),
         params.low_freq,
         params.low_gain,
+        crate::tr!("中频"),
         params.mid_freq,
         params.mid_gain,
         params.mid_q,
+        crate::tr!("高架"),
         params.high_freq,
         params.high_gain,
     );
     if let Some(co) = cutoff
         && co < 20_000.0
     {
-        s.push_str(&format!(" · 低通: {:.0} Hz", co));
+        s.push_str(&format!(" · {}: {:.0} Hz", crate::tr!("低通"), co));
+    }
+    s
+}
+
+/// 指定语言的同一读数（界面注入与判据用；运行路径走 [`format_eq_curve_info`]）。
+#[must_use]
+pub fn format_eq_curve_info_in(
+    lang: crate::cli::Language,
+    params: &yeban_dsp::shaping::EqParams,
+    cutoff: Option<f32>,
+) -> String {
+    let mut s = format!(
+        "{}: {:.0} Hz, {:.1} dB · {}: {:.0} Hz, {:.1} dB (Q {:.2}) · {}: {:.0} Hz, {:.1} dB",
+        crate::i18n::tr_in(lang, "低架"),
+        params.low_freq,
+        params.low_gain,
+        crate::i18n::tr_in(lang, "中频"),
+        params.mid_freq,
+        params.mid_gain,
+        params.mid_q,
+        crate::i18n::tr_in(lang, "高架"),
+        params.high_freq,
+        params.high_gain,
+    );
+    if let Some(co) = cutoff
+        && co < 20_000.0
+    {
+        s.push_str(&format!(
+            " · {}: {:.0} Hz",
+            crate::i18n::tr_in(lang, "低通"),
+            co
+        ));
     }
     s
 }
@@ -16795,6 +16852,62 @@ mod tests {
                 continue;
             };
             assert_ne!(edge.source_node, key_bus, "辅助返回轨不得成为侧链键源");
+        }
+    }
+}
+
+#[cfg(test)]
+mod eq_curve_info_i18n_tests {
+    use super::*;
+    use crate::cli::Language;
+
+    /// T-FIX-2008072 红对照：四个频段标签与平坦响应必须按目标语言取词表。
+    #[test]
+    fn eq_curve_info_labels_are_localized() {
+        let params = yeban_dsp::shaping::EqParams::default();
+        assert_eq!(
+            format_eq_curve_info_in(Language::ZhCn, &params, Some(18_000.0)),
+            "低架: 200 Hz, 0.0 dB · 中频: 1000 Hz, 0.0 dB (Q 0.90) · 高架: 4000 Hz, 0.0 dB · 低通: 18000 Hz"
+        );
+        assert_eq!(
+            format_eq_curve_info_in(Language::EnUs, &params, Some(18_000.0)),
+            "Low shelf: 200 Hz, 0.0 dB · Mid: 1000 Hz, 0.0 dB (Q 0.90) · High shelf: 4000 Hz, 0.0 dB · Low pass: 18000 Hz"
+        );
+        assert_eq!(
+            crate::i18n::tr_in(Language::EnUs, EQ_FLAT_RESPONSE_MSGID),
+            "Flat Response (0 dB · 20 Hz – 20 kHz)"
+        );
+        for lang in Language::ALL
+            .into_iter()
+            .filter(|lang| *lang != Language::ZhCn)
+        {
+            let info = format_eq_curve_info_in(lang, &params, Some(18_000.0));
+            assert!(
+                !info.contains("低架"),
+                "{} 的低架仍为中文: {info}",
+                lang.name()
+            );
+            assert!(
+                !info.contains("中频"),
+                "{} 的中频仍为中文: {info}",
+                lang.name()
+            );
+            assert!(
+                !info.contains("高架"),
+                "{} 的高架仍为中文: {info}",
+                lang.name()
+            );
+            assert!(
+                !info.contains("低通"),
+                "{} 的低通仍为中文: {info}",
+                lang.name()
+            );
+            assert_ne!(
+                crate::i18n::tr_in(lang, EQ_FLAT_RESPONSE_MSGID),
+                EQ_FLAT_RESPONSE_MSGID,
+                "{} 的平坦响应仍为中文",
+                lang.name()
+            );
         }
     }
 }

@@ -4258,3 +4258,9 @@ msgstr "縮退"
 msgid "已修改自动化点（tick={}，值 {} → {}）"
 msgstr "オートメーションポイントを変更しました（tick={}、値 {} → {}）"
 
+msgid "中频"
+msgstr "中域"
+
+msgid "低通"
+msgstr "ローパス"
+
