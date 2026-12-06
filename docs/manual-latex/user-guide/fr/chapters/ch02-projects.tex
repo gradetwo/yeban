@@ -206,9 +206,7 @@ Un projet utilise la signature rythmique de niveau supérieur au tick 0 ; les po
 barres de mesure et le timecode lisent \texttt{BarGrid} segment par segment : après un
 passage de 4/4 à 3/4, la longueur de mesure et le timecode suivent la nouvelle mesure à
 partir de ce point. L'indicateur supérieur et l'étiquette de mesure du piano roll
-affichent toujours la valeur supérieure ; l'interface actuelle n'a pas d'éditeur de
-changement de mesure --- l'écriture passe par l'appel MCP \texttt{setTimeSignaturePoint}
-ou un import MIDI / Logic. Un changement de mesure ne modifie pas la durée audio ni la
+affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture de la signature temporelle dans la barre de transport (cliquer pour modifier --- la signature de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (signature de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet vide ; un projet non vide les rejette entièrement) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
 longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
 panorama utilise encore la mesure supérieure ; une carte non vide affiche un avis sur la lacune de mesure. C'est une limitation enregistrée, pas une panne.
 
@@ -225,8 +223,7 @@ d'éditeur de carte de tempo ; la carte ne peut être écrite que par l'appel MC
 \texttt{setTempoPoint} ou adoptée lors d'un import MIDI. L'export hors ligne et le rendu
 master MCP utilisent la carte pour la conversion tick--frame. Le transport temps réel
 reste à vitesse constante selon le BPM de base ; ouvrir un projet dont la carte de tempo
-n'est pas vide affiche l'avis « le temps réel ne change pas de tempo », et la lecture ne
-suit pas la carte.
+n'est pas vide affiche l'avis « La lecture en temps réel utilise encore un BPM constant (l'horloge de transport ne consomme pas encore tempo_map) ; les changements de tempo ne s'appliquent qu'à l'export hors ligne. »
 
 Le taux d'échantillonnage du projet n'est pas celui de l'export. Dans la boîte d'export WAV de la GUI, le champ du taux d'échantillonnage suit le projet tant qu'il est vide ou vaut \texttt{auto} (\texttt{project.sample\_rate()}) ; une valeur en Hz concrète remplace le taux de cet export (avec rééchantillonnage s'il diffère). Ce remplacement ne concerne que cette sortie et n'est jamais réécrit dans le projet, donc le taux audio du projet reste inchangé. L'outil MCP \texttt{yeban\_render\_master} emploie un \texttt{sampleRate} explicite par la même voie.
 

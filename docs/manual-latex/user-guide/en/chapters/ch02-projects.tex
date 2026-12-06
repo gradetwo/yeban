@@ -188,8 +188,7 @@ A project uses the top-level time signature at tick 0; points in
 Bar lines and timecode read \texttt{BarGrid} segment by segment, so after a 4/4 to
 3/4 change, bar length and timecode follow the new meter from that point. The
 top-bar meter readout and the piano-roll meter label still show only the top-level
-value; the current GUI has no meter-change editor --- writes come through the MCP
-\texttt{setTimeSignaturePoint} call or a MIDI / Logic import. Meter changes do not
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into an empty project; a non-empty project drops them wholesale), and a Logic import. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview's note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.
@@ -206,8 +205,7 @@ tick $>0$ changes the tempo from that tick onward. The current GUI has no tempo-
 editor; the map can only be written through the MCP \texttt{setTempoPoint} call or
 adopted from a MIDI import. Offline export and MCP master rendering use the map for
 tick-to-frame conversion. Realtime transport still runs at the constant base BPM;
-opening a project with a non-empty tempo map shows the ``realtime does not change
-tempo'' notice, and playback does not follow the map.
+opening a project with a non-empty tempo map shows the notice ``Realtime playback still uses constant BPM (the transport clock does not consume tempo_map yet); tempo changes currently apply only to offline export.''
 
 The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to \texttt{auto} (\texttt{project.sample\_rate()}); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project's audio sample rate is unchanged. MCP \texttt{yeban\_render\_master} uses an explicit \texttt{sampleRate} through the same override path.
 
