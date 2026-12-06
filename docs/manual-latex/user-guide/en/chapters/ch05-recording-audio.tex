@@ -145,7 +145,7 @@ can refresh and select a physical MIDI input port. Selecting a port connects imm
 the device name is remembered and restored on the next launch. Disable MIDI Input
 disconnects it. While connected, events are sent to the engine as they arrive and can be
 heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
-3-second capture and writes the paired notes to the first non-master track.
+3-second capture and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.
 
 Platform backends: physical MIDI input is provided by the \texttt{midir} library. On
 Windows it uses midir's default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
@@ -189,7 +189,7 @@ Right-click the clip and choose Fade In 1 Beat / Fade Out 1 Beat / Fade In 1 Bar
 
 Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip's left and right edge. A single click sets that side to 24 ticks (an absolute value, not an increment); dragging adjusts it continuously.
 
-Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (a quarter note at 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.
+Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (1/8 of a beat at 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.
 
 The UI draws only the handle itself: there is no separate fade curve and no fade-length readout — what the clip shows is the handle, the waveform peak bars and the 0 dB reference line. Confirm that a fade took effect by listening and by the values in the inspector on the right. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.
 
