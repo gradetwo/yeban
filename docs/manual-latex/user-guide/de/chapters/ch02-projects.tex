@@ -26,8 +26,8 @@ Das Datei-Menü enthält sieben projektbezogene Einträge:
   \item \textbf{Neues leeres Projekt}: ein Projekt mit nur dem Master-Bus.
   \item \textbf{Neu aus Vorlage...}: öffnet die Vorlagenauswahl, um mit einer Werks- oder Benutzervorlage zu beginnen.
   \item \textbf{Projekt öffnen / wiederherstellen...}: eine \texttt{.yeban}-Datei im Dateidialog auswählen.
-  \item \textbf{Projekt speichern (Cmd/Strg+S)}: das aktuelle Projekt in seine Datei zurückschreiben.
-  \item \textbf{Speichern unter (Cmd/Strg+Shift+S)}: unter einem anderen Namen oder an einem anderen Ort speichern.
+  \item \textbf{Projekt speichern (Cmd/Ctrl+S)}: das aktuelle Projekt in seine Datei zurückschreiben.
+  \item \textbf{Speichern unter (Cmd/Ctrl+Shift+S)}: unter einem anderen Namen oder an einem anderen Ort speichern.
   \item \textbf{Als Vorlage speichern...}: den aktuellen Projektstand als Benutzervorlage sichern.
   \item \textbf{Projekt umbenennen...}: den Namen des aktuellen Projekts ändern.
 \end{itemize}
@@ -238,11 +238,11 @@ Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ei
 Wiederholen bewegen sich nur entlang dieser Commit-Kette.
 
 \begin{itemize}
-  \item \textbf{Rückgängig}: Cmd/Strg+Z; \textbf{Wiederholen}: Cmd/Strg+Shift+Z (unter Windows/Linux wiederholt auch Ctrl+Y).
-  \item \textbf{Arrangement-Zeitmaschine (Undo-Tree)}: Bearbeiten $\to$ Arrangement-Zeitmaschine (Undo-Tree)...; Cmd/Strg+Shift+H öffnet sie ebenfalls.
+  \item \textbf{Rückgängig}: Cmd/Ctrl+Z; \textbf{Wiederholen}: Cmd/Ctrl+Shift+Z (unter Windows/Linux wiederholt auch Ctrl+Y).
+  \item \textbf{Arrangement-Zeitmaschine (Undo-Tree)}: Bearbeiten $\to$ Arrangement-Zeitmaschine (Undo-Tree)...; Cmd/Ctrl+Shift+H öffnet sie ebenfalls.
 \end{itemize}
 
-Gibt es nichts rückgängig zu machen und nichts zu wiederholen, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken: aktiv nutzt die Akzentfarbe des Themes, deaktiviert den gedimmten Token (\texttt{skin-text-dim}); auch die Standardaktion für Screenreader ist gesperrt, sie löst im deaktivierten Zustand nichts aus. Der Zustand wird nicht von der Oberfläche geraten: Nach jedem Commit schreibt der Host die beiden Wahrheitswerte „rückgängig möglich“ und „wiederholen möglich“ aus dem Undo-Stack, und die Schaltflächen folgen nur diesen Werten. Die Screenreader-Beschriftungen lauten ``Rückgängig (Cmd/Strg+Z) und ``Wiederholen (Cmd/Strg+Shift+Z / Ctrl+Y).
+Gibt es nichts rückgängig zu machen und nichts zu wiederholen, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken: aktiv nutzt die Akzentfarbe des Themes, deaktiviert den gedimmten Token (\texttt{skin-text-dim}); auch die Standardaktion für Screenreader ist gesperrt, sie löst im deaktivierten Zustand nichts aus. Der Zustand wird nicht von der Oberfläche geraten: Nach jedem Commit schreibt der Host die beiden Wahrheitswerte „rückgängig möglich“ und „wiederholen möglich“ aus dem Undo-Stack, und die Schaltflächen folgen nur diesen Werten. Die Screenreader-Beschriftungen lauten ``Rückgängig (Cmd/Ctrl+Z) und ``Wiederholen (Cmd/Ctrl+Shift+Z / Ctrl+Y).
 
 Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten: Klicken Sie auf einen gezeichneten Versionsknoten,
 um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zweigen werden nicht gezeichnet. Wenn zu viele ältere Versionen nicht passen,
@@ -300,4 +300,4 @@ Rückgängig ist Versionierung: die Zeitmaschine & \texttt{project-undo-tree} \\
 
 \paragraph{Was Sie danach können} Ein Projekt erstellen, öffnen, speichern und wiederverwenden, mit der Zeitmaschine zu jeder historischen Version zurückkehren und erklären, was ein \texttt{.yeban}-Container enthält.
 
-\paragraph{Praktische Übung} Erstellen Sie ein Projekt aus einer Vorlage, setzen Sie Tempo auf 96 BPM und Taktart auf 3/4; speichern Sie es und dann als Vorlage; machen Sie mehrere Bearbeitungen, nehmen Sie mit Cmd/Strg+Z zurück und springen Sie mit der Zeitmaschine zur frühesten Version; beenden Sie schließlich die App, öffnen Sie das Projekt über „Zuletzt geöffnet“ in der Startauswahl und prüfen Sie, ob die Einstellungen erhalten geblieben sind.
+\paragraph{Praktische Übung} Erstellen Sie ein Projekt aus einer Vorlage, setzen Sie Tempo auf 96 BPM und Taktart auf 3/4; speichern Sie es und dann als Vorlage; machen Sie mehrere Bearbeitungen, nehmen Sie mit Cmd/Ctrl+Z zurück und springen Sie mit der Zeitmaschine zur frühesten Version; beenden Sie schließlich die App, öffnen Sie das Projekt über „Zuletzt geöffnet“ in der Startauswahl und prüfen Sie, ob die Einstellungen erhalten geblieben sind.
