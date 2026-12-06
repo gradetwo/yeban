@@ -48,6 +48,8 @@ sha2 = { version = "0.11.0" }
 # ⭐ T-FIX-542：`yeban-mcp/src/domain/lock.rs` 是**两个 crate 共享**的实现文件
 # （`yeban-app/src/project_lock.rs` 用 `#[path]` 装进来），因此两个 crate 都必须
 # 声明同一条直接依赖；版本从根清单继承（G08：成员不得自带裸版本）。
+# 出处：T-FIX-470 引入（锁文件用 `same_file::Handle` 比设备 + inode；T-ISS-MWX2YP1L）；
+# 1.0.6 早已在树里（walkdir 的传递依赖 + yeban-mcp 的直接依赖），登记到根表不新增包。
 same-file = "1.0"
 # 救援面板逐条原因要复制到系统剪贴板；`arboard` 已由 slint/winit 传递引入，
 # 这里只补一条直接边（版本仍由本清单唯一持有）。
@@ -61,6 +63,7 @@ libm = { version = "0.2.16" }
 # [ROAD-M2-001] 实时线程优先级（yeban-engine/src/rt_priority.rs）的平台 syscall 面：
 # `libc` 由管理侧 T-FIX-93 任务单明文裁决准许（2026-11-24，DAW 惯例），
 # 版本对齐 Cargo.lock 在树的 0.2.190；根清单登记、本 crate 经 workspace 继承（T-FIX-222，G08）。
+# 另由 yeban-mcp 在 Linux 目标上消费（取 `libc::O_NOFOLLOW`，T-FIX-369）。
 libc = { version = "0.2.190" }
 
 # T-FIX-2005300: OS native keychain backends (closes notes N1). `keyring-core` is the
@@ -79,10 +82,7 @@ zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rus
 # proptest 默认开启 fork/timeout (依赖 rusty-fork + 进程 fork), 对纯数据模型属性测试
 # 没有必要, 因此只保留 std。
 proptest = { version = "1.11.0", default-features = false, features = ["std"] }
-approx = { version = "0.5.1" }
 tempfile = { version = "3.27.0" }
-criterion = { version = "0.8.2" }
-iai-callgrind = { version = "0.16.1" }
 
 # --- 实时音频 / UI / 解码 (由后续能力切片引入, 现在仅登记) ---
 # slint 本体同样用 "=" 钉死: 1.19.0 (2026-11-16 发布) 与
@@ -111,19 +111,17 @@ midly = { version = "0.5.3", default-features = false }
 # licence MIT => already inside deny.toml allow. The `jack` feature is deliberately NOT
 # enabled (D6). Consumed only behind the `midi-input` feature of crates/yeban-midi-io.
 midir = { version = "=0.11.1", default-features = false }
-notify = { version = "8.2.0", default-features = false }
 zip = { version = "9.0.3", default-features = false }
 # 音源管理（line/sound-library-manager）：仓内此前**没有任何** HTTP 客户端，
 # 而可下载目录与音源包都在 https 地址上（TLS 必需、手写不可行）⇒ 引入 ureq
 # （rustls 后端）。许可 MIT OR Apache-2.0，传递依赖 rustls / ring / webpki-roots
 # 均在 deny.toml 白名单内（ring 的 clarify 豁免本就是为引入 TLS 预留的）。
-# 只被 yeban-app 消费（音源目录拉取与包下载），⛔ 不进任何引擎层 crate。
+# 消费方：yeban-app（音源目录拉取与包下载）、yeban-mcp（SVS 客户端 https 通道），⛔ 不进任何引擎层 crate。
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 flate2 = { version = "1.1.10", default-features = false }
-rstar = { version = "0.13.0", default-features = false }
 signalsmith-stretch = { version = "0.1.3", default-features = false }
 # 整曲总览图 STFT（4096 点实数 FFT）：yeban-dsp/src/song_overview.rs。
-# realfft 3.5.0 MIT，后端 rustfft 6.4.1 MIT/Apache-2.0；纯 Rust，确定性
+# realfft 3.5.1 MIT，后端 rustfft 6.4.1 MIT/Apache-2.0；纯 Rust，确定性
 # （同一输入同一输出，无随机性）。不用 ebur128：LUFS 已有树内 GatedLoudness。
 realfft = { version = "3.5.0", default-features = false }
 # T-FIX-2005108：MP3 / Ogg Vorbis **编码**（有损导出）。两个都是**纯 Rust、
@@ -171,11 +169,6 @@ getrandom = { version = "0.3.4" }
 # 终端信号处理（yeban-tui 的 SIGTERM/SIGHUP 正常退出路径用，Apache-2.0/MIT）。
 # 登记到根表让成员经 workspace 继承（G08 要求），版本与原成员声明一致。
 signal-hook = { version = "0.3.18" }
-# 文件身份校验（T-FIX-470 引入：yeban-mcp 的锁文件用 `same_file::Handle` 比设备 +
-# inode；T-ISS-MWX2YP1L：`src/project_lock.rs` 用 `#[path]` 把同一份 lock.rs 装进
-# yeban-app ⇒ app 也必须直接依赖它。Unlicense/MIT，1.0.6 早已在树里（walkdir 的
-# 传递依赖 + yeban-mcp 的直接依赖），登记到根表只是让两侧都能写 `workspace = true`
-# （G08 要求继承），不新增包。
 
 # 夜半自身 crate (workspace 内部路径依赖的唯一登记处)
 yeban-model = { path = "crates/yeban-model" }
