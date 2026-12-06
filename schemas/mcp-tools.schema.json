@@ -3445,6 +3445,7 @@
                 "minimum": 1,
                 "type": "integer"
               },
+              "minItems": 1,
               "type": "array"
             },
             "drumBackbeat": {
