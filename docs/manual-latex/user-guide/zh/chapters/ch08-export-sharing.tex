@@ -24,7 +24,7 @@
 
 \begin{itemize}
   \item \textbf{输出路径}：可用 Cmd/Ctrl+O 浏览选择。
-  \item \textbf{采样率}：不可指定，恒为工程采样率（界面显示 \texttt{auto}）。
+  \item \textbf{采样率}：\texttt{auto}（跟随工程采样率），或固定档 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定档必须与工程采样率一致；选了不同的采样率会响亮拒绝且不写文件，绝不静默重采样。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认 24 位。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。

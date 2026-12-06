@@ -29,7 +29,7 @@
 
 \begin{itemize}
   \item \textbf{출력 경로}: Cmd/Ctrl+O로 찾아볼 수 있다.
-  \item \textbf{샘플 레이트}: 직접 지정할 수 없으며, 항상 프로젝트를 따른다(\texttt{auto}로 표시).
+  \item \textbf{샘플 레이트}: \texttt{auto}(프로젝트를 따름) 또는 고정 값 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. 고정 값은 프로젝트의 샘플 레이트와 일치해야 하며, 다른 값을 선택하면 오류와 함께 거부되고 파일이 쓰이지 않으며, 조용히 리샘플링되지 않는다.
   \item \textbf{비트 뎁스}: \texttt{16} / \texttt{24} / \texttt{32f}, 기본값은 24비트이다.
   \item \textbf{길이(내보내기 길이)}: 초 단위로 지정한다.
   \item \textbf{마스터 리미터}: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.

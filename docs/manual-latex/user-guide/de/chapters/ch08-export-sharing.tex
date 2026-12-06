@@ -30,7 +30,7 @@ Der Dialog bietet:
 
 \begin{itemize}
   \item \textbf{Ausgabepfad}: mit Cmd/Ctrl+O durchsuchen.
-  \item \textbf{Sample-Rate}: kann nicht angegeben werden; immer die des Projekts (angezeigt als \texttt{auto}).
+  \item \textbf{Sample-Rate}: \texttt{auto} (die Rate des Projekts) oder eine feste Rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Eine feste Rate muss der Rate des Projekts entsprechen; eine abweichende Rate wird mit einem Fehler abgelehnt und es wird keine Datei geschrieben, niemals still resampelt.
   \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, standardmäßig 24.
   \item \textbf{Dauer}: in Sekunden.
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
