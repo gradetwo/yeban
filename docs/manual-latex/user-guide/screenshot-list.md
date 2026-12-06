@@ -1,12 +1,11 @@
 # 夜半用户手册 — 全册截图清单
 
-共 26 项登记，按章序、按图名去重，九语共用同一组图名（`figures/` 实测已入库 24 张，未入库 2 项：`main-window-overview`、`ch08-stems-toast`）。
+共 25 项登记，按章序、按图名去重，九语共用同一组图名（`figures/` 实测已入库 24 张，未入库 1 项：`ch08-stems-toast`）。
 
 | 章 | 图名 | 说明（中文） |
 | :--- | :--- | :--- |
 | ch01-quickstart | `ch01-onboarding-tour` | 首次启动自动弹出的新手引导卡片，停留在「走带栏」一步 |
 | ch01-quickstart | `ch01-main-window` | 内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台 |
-| ch01-sample | `main-window-overview` | 主窗口全景总览，标注菜单栏、走带栏、编曲区、检查器与底部控制台（原六语引用，活尖端已移除该章） |
 | ch01-quickstart | `ch01-first-clip` | 空工程里第一条轨道上放好一个片段，播放头停在片段中部 |
 | ch01-quickstart | `ch01-export-dialog` | 导出对话框与导出后的回执/toast 提示 |
 | ch02-projects | `ch02-file-menu` | 文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项 |
@@ -17,7 +16,7 @@
 | ch03-tracks-clips | `ch03-track-header` | 轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量 |
 | ch03-tracks-clips | `ch03-clip-matrix` | Clip 激发矩阵，格子按轨排列，其中一格正在触发 |
 | ch04-piano-roll | `ch04-roll-overview` | 钢琴卷帘全景，标出时间标尺、音高车道与键标签、力度泳道 |
-| ch04-piano-roll | `ch04-humanize-dialog` | 人性化对话框，显示时间抖动、力度抖动与强度输入 |
+| ch04-piano-roll | `ch04-humanize-dialog` | 量化与人性化对话框：量化区有网格音符值、网格修饰、摇摆与强度；人性化区有时值抖动、力度抖动与基础种子 |
 | ch05-recording-audio | `ch05-audio-clip-edges` | 一个音频片段，标出左右可拖边缘与淡化手柄 |
 | ch05-recording-audio | `ch05-asset-pool` | 资产池面板，列出工程内音频资产与内容哈希 |
 | ch05-recording-audio | `ch05-record-panel` | 「设置 $\to$ 音频」对话框，含输入设备选择与实时输入电平（无 Arm 开关；Arm 在轨道头） |
@@ -30,5 +29,7 @@
 | ch09-shortcuts | `ch09-shortcuts-panel` | 「帮助 → 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空） |
 | ch10-entry-points | `ch10-mcp-modes` | MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载 |
 | ch11-troubleshooting | `ch11-silence-checklist` | 无声排查清单在帮助面板中的呈现 |
+
+历史注记：`main-window-overview`（主窗口全景总览）曾由原六语 ch01-sample 章引用，活尖端已随该章移除，文件未拍摄，不计入总数。
 
 图名即 `figures/` 下待管理侧回填的文件名（不含扩展名）。
