@@ -73,7 +73,7 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, Scro
 \subsection{Console inférieure et panneaux}
 
 \begin{description}
-  \item[P / F7] Piano roll (P ne fait que changer d'onglet ; F7 ouvre la console et bascule sur le piano roll) ; X / F8 Console de mixage ; D / F9 rack d’appareils (D ouvre la console et bascule sur le rack ; F9 ne fait que changer d’onglet et ne rouvre pas une console fermée); F3 pile de périphériques de la console.
+  \item[P / F7] Piano roll (P ne fait que changer d'onglet ; F7 ouvre la console et bascule sur le piano roll) ; X : ouvrir / fermer la console (onglet mixage) ; F8 : basculer sur l'onglet mixage sans rouvrir une console fermée ; D / F9 rack d’appareils (D ouvre la console et bascule sur le rack ; F9 ne fait que changer d’onglet et ne rouvre pas une console fermée); F3 pile de périphériques de la console.
   \item[Alt+S / Shift+Tab] Alt+S : pile de périphériques (même action que F3) ; Maj+Tab : rack de périphériques (même action que F9).
   \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room ; touche directe de la couche interface, pas une entrée du tableau des stratégies).
   \item[I] Afficher / masquer l'inspecteur de gauche.
@@ -88,21 +88,20 @@ Le champ de recherche de la colonne de gauche ne fait que filtrer l'affichage, s
 
 \begin{description}
   \item[R] Enregistrement en marche / arrêt.
-Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.01) ; pendant le compte à rebours d'enregistrement, il continue d'afficher des chiffres mesure.temps.tick ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
+Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
 
   \item[Cmd/Ctrl+Shift+H] Machine à remonter le temps.
   \item[Esc] Fermer la palette de commandes / la vue des zones actives.
   \item[F1/Ctrl+Q] Aucune liaison : n'ouvre pas l'aide et ne quitte pas le programme.
 \end{description}
 
-\subsection{Tableau complémentaire des raccourcis courants (37 entrées)}
+\subsection{Tableau complémentaire des raccourcis courants (44 entrées)}
 
-Le tableau ci-dessous énumère les 37 liaisons courantes déjà mises en œuvre qui ne figuraient pas encore dans ce
-chapitre ; les noms de touches conservent la notation canonique du tableau des stratégies, avec la même règle de
+Le tableau ci-dessous énumère les 44 liaisons courantes déjà mises en œuvre ; les noms de touches conservent la notation canonique du tableau des stratégies, avec la même règle de
 repli par plateforme. Pour la liste complète et l'état de mise en œuvre, se reporter à la référence in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{37 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common}\\
+\caption{44 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common}\\
 \toprule
 Touche & Action \\
 \midrule
@@ -123,6 +122,10 @@ Touche & Action \\
 \texttt{→} & Déplacer la sélection d'une grille vers la droite \\
 \texttt{Alt+←} & Déplacer la sélection de 1 tick vers la gauche \\
 \texttt{Alt+→} & Déplacer la sélection de 1 tick vers la droite \\
+\texttt{↑} & Monter la sélection d'un demi-ton \\
+\texttt{↓} & Descendre la sélection d'un demi-ton \\
+\texttt{Shift+↑} & Monter la sélection d'une octave \\
+\texttt{Shift+↓} & Descendre la sélection d'une octave \\
 \texttt{Shift+←} & Raccourcir la durée d'une grille (notes sélectionnées ; si la sélection est vide, sélectionne le clip) \\
 \texttt{Shift+→} & Allonger la durée d'une grille (notes sélectionnées ; si la sélection est vide, sélectionne le clip) \\
 \texttt{Cmd/Ctrl+Alt+↑} & Volume de la piste sélectionnée +1.0 dB \\
@@ -130,6 +133,7 @@ Touche & Action \\
 \texttt{Cmd/Ctrl+Alt+→} & Panoramique de la piste sélectionnée de 0.1 vers la droite (0.1 = 10 points de pourcentage dans la lecture PAN) \\
 \texttt{Cmd/Ctrl+Alt+←} & Panoramique de la piste sélectionnée de 0.1 vers la gauche (0.1 = 10 points de pourcentage dans la lecture PAN) \\
 \texttt{Cmd/Ctrl+Alt+A} & Ouvrir/fermer le tiroir IA \\
+\texttt{Cmd/Ctrl+Alt+M} & Agrandir la console en plein écran \\
 \texttt{Alt+↑} & Sélectionner la piste précédente \\
 \texttt{Alt+↓} & Sélectionner la piste suivante \\
 \texttt{Cmd/Ctrl+Shift+↑} & Déplacer la piste sélectionnée d'un cran vers le haut \\
@@ -145,9 +149,11 @@ Touche & Action \\
 \texttt{Alt+1} & Basculer vers la vue Session \\
 \texttt{Alt+2} & Basculer vers la vue Arrangement \\
 \texttt{Cmd/Ctrl+Alt+D} & Faire défiler le compte à rebours par paliers 0/1/2 mesures \\
+\texttt{Cmd/Ctrl+D} & Dupliquer la sélection vers la grille suivante \\
 \texttt{Cmd/Ctrl+M} & Couper le son du clip sélectionné \\
 \texttt{M} & Muet de la piste sélectionnée \\
 \texttt{S} & Solo de la piste sélectionnée \\
+\texttt{T} & Afficher / masquer les infobulles flottantes \\
 \bottomrule
 \end{longtable}
 
@@ -174,9 +180,9 @@ stratégies comporte deux colonnes distinctes qui expliquent la différence entr
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {Aide $\to$ Raccourcis};
   \node[box, right=of a] (b) {--print-shortcuts};
-  \node[box, below=of a] (c) {This chapter: by workflow};
+  \node[box, below=of a] (c) {Ce chapitre : par flux de travail};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
 \end{tikzpicture}
 \caption{La source faisant autorité est le tableau unique des stratégies derrière la référence in-app et \texttt{--print-shortcuts} ; ce chapitre n'est qu'un guide}
@@ -187,7 +193,7 @@ stratégies comporte deux colonnes distinctes qui expliquent la différence entr
 
 À côté du bouton de métronome dans la barre de transport se trouve un sélecteur à trois parties : \texttt{$-$} à gauche, la valeur au centre, \texttt{$+$} à droite (ids d'accessibilité \texttt{transport-metronome-volume} avec \texttt{-down} / \texttt{-readout}). La valeur va de \textbf{0--100} (pour cent) avec \textbf{100} par défaut ; chaque appui bouge de $\pm$5 et l'hôte borne à nouveau les valeurs hors plage. Le volume n'est qu'un champ du projet (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}) ; les changements passent par le même point de construction \texttt{Op::SetTransportConfig}, donc ils sont \textbf{annulables et enregistrés avec le projet}. Il ne change pas de moteur et n'arrête pas le transport : l'instantané du moteur multiplie le pourcentage dans le plan du métronome.
 
-Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
+Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:38432-38438} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
 
 \section{Cartographie des sujets d'aide}
 
@@ -206,7 +212,7 @@ Projets et édition & \texttt{shortcuts-project-edit} \\
 Arrangement et montage de clips & \texttt{shortcuts-arrange} \\
 Console inférieure et panneaux & \texttt{shortcuts-panels} \\
 Enregistrement et autres & \texttt{shortcuts-record-misc} \\
-Tableau complémentaire des raccourcis courants (37 entrées) & \texttt{shortcuts-policy-table} \\
+Tableau complémentaire des raccourcis courants (44 entrées) & \texttt{shortcuts-policy-table} \\
 Exception IME & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}
