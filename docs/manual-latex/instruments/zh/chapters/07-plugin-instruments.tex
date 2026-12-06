@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》}{别的山上的石头也能磨玉；第三方插件乐器能把外部音源接进来，但要先看清扫描、装载与离线导出的边界。}
 
-插件乐器是把第三方音源接进夜半：你扫描本机的 VST3，选中一个乐器类，把它装载到当前 MIDI 轨，工程里就多了一台“外部乐器”设备。它和内置合成器、SFZ 采样器不是同一套实现：参数不在夜半的设备卡上，实时播放也不执行它；真正的发声发生在离线导出与整曲预览。本章按这条真实链路写，不把“能扫描”写成“能实时弹”。
+插件乐器是把第三方音源接进夜半：你扫描本机的 VST3 与 CLAP，选中一个乐器类，把它装载到当前 MIDI 轨，工程里就多了一台“外部乐器”设备。它和内置合成器、SFZ 采样器不是同一套实现：参数不在夜半的设备卡上；VST3 乐器在实时播放中不执行，只在离线导出/整曲预览中发声，而 CLAP 效果器可以按下文所述实时执行。本章按这条真实链路写，不把“能扫描”写成“能实时弹”。
 
 \section{支持范围}
 
@@ -15,20 +15,20 @@
 格式 & 扫描 & 装载 & 执行 \\
 \hline
 VST3 乐器 & 支持 & 支持，落到 \texttt{ExternalInstrument} & 实时不执行；离线导出/整曲预览执行首台 \\
-VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 离线渲染时首台非旁通带绑定胜出（本章不展开） \\
-CLAP & 未提供 & 未提供 & 宿主文档写“VST3 先行，CLAP 随后”，当前没有 CLAP 入口 \\
-AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
+VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 离线 GUI：全部非旁通带绑定效果器按设备顺序串联执行；MCP 旧路径仍保留 first-effect \\
+CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 效果器每轨首台实时执行；VST3 仍只登记 \\
+AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \\
 \hline
 \end{tabular}
 \caption{插件格式与执行范围}
 \label{tab:plugin-formats}
 \end{table}
 
-界面只列 VST3：扫描、行状态、路径、目标轨、装载按钮都在“插件与 ARA”面板。CLAP 与 AU 不在当前面板里；不要因为架构文档提到 CLAP 许可，就以为界面已经能扫 CLAP。
+面板可见标题仍是“VST3 插件”，扫描按钮是“扫描”，无障碍标签为“扫描 VST3 插件”；但实际扫描会同时列出 VST3 与 CLAP 行。AU 不在当前面板里。CLAP 支持来自扫描/装载路径，不是架构文档的 CLAP 注记——那条注记是 GPLv3 §7 许可例外，不是格式支持声明。
 
 \section{入口与扫描}
 
-入口有两个：设备机架操作行的“插件”按钮，以及空设备链里的“+ 插件与 ARA…”。打开的是同一个“插件与 ARA”面板。
+入口有两个：下坞工具栏/标签栏的“插件”按钮，以及空设备链里的“+ 插件与 ARA…”。打开的是同一个插件面板（无障碍标签“打开插件与 ARA 面板”）。
 
 \begin{table}[htbp]
 \centering
@@ -38,7 +38,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
 控件 & 作用 & 取值 & 备注 \\
 \hline
 额外扫描目录 & 追加到默认搜索路径 & 多个用分号 \texttt{;} 分隔 & 只影响扫描；装载还过路径门 \\
-扫描 & 读取本机 VST3 并逐类出行 & — & 坏插件以红色失败行留下，不打断整面板 \\
+扫描 & 读取本机 VST3/CLAP 并逐类出行 & — & 坏插件以红色失败行留下，不打断整面板 \\
 行 & 一个类一行 & 类名/厂商/乐器或效果器/ARA/可用 & 模块级失败时类名为空 \\
 装载到当前轨 & 验证加载并写设备定义 & 只能选可用行 & 失败原文进结果行，不换默认插件 \\
 \hline
@@ -47,15 +47,15 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
 \label{tab:plugin-panel-controls}
 \end{table}
 
-默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
+VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 可追加。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
 
 扫描完成后面板状态行报计数，口径固定：“扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用”。可用不含已禁用；失败只算真正不能实例化的处理器，等于总数减可用、跳过与已禁用；控制器／兼容类单列跳过，不计入失败；已禁用也不计入失败。没有跳过也没有禁用时状态行只报“扫描 N 个类：X 可用，Y 失败”。额外目录里不存在的路径不会被静默吞掉：状态行在计数后面逐条点名，“M 个额外扫描目录不存在，已跳过：<路径>”；只点名额外目录，默认搜索路径里的空目录不点名。
 
-注意：扫描目录不等于允许装载目录。路径门认的根是 \texttt{YEBAN\_VST3\_PATHS} 环境变量加平台默认根；面板里临时填的额外目录只参与扫描，不在这个根集合里。要让额外目录里的插件能装载，先把目录写进 \texttt{YEBAN\_VST3\_PATHS}，再重启应用；否则会看到“扫描得到、装载被拒”。
+注意：扫描目录不等于允许装载目录。VST3 路径门认的根是 \texttt{YEBAN\_VST3\_PATHS} 环境变量加平台默认根；面板里临时填的额外目录只参与扫描，不在这个根集合里。要让额外目录里的 VST3 能装载，先把目录写进 \texttt{YEBAN\_VST3\_PATHS}，再重启应用；否则会看到“扫描得到、装载被拒”。CLAP 没有 VST3 根检查：选中的 \texttt{.clap} 只要求是真实存在的普通文件、可规范化、扩展名为 \texttt{.clap}。
 
 \section{装载契约}
 
-装载不是“把文件路径塞进工程”这么简单，它过三层门：
+VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门：
 
 \begin{enumerate}
   \item \textbf{形态}：只接受 \texttt{.vst3} 包或平台动态库扩展名。
@@ -63,29 +63,29 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
   \item \textbf{来源}：规范路径必须落在插件根内（\texttt{YEBAN\_VST3\_PATHS} ＋ 平台默认根）。
 \end{enumerate}
 
-过了门才验证加载：宿主打开模块、按类名（不给类名时按乐器类取首个）激活，失败返回原文，不回退到任何默认插件。成功后写进工程的是一台 \texttt{ExternalInstrument} 设备：
+过了门才验证加载：宿主打开模块、按类名（不给类名时按乐器类取首个）激活，失败返回原文，不回退到任何默认插件。CLAP 走单独的门：扩展名为 \texttt{.clap}、真实存在的普通文件、可规范化，不与 VST3 根比对。成功后写进工程的是一台 \texttt{ExternalInstrument} 设备：
 
 - 设备名 = 插件实例名；
 - \texttt{latency\_samples} = 插件上报的延迟，参与轨道 PDC；
 - \texttt{plugin} 绑定 = 路径、类名、装载时刻的状态快照；
 - \texttt{params} 为空——夜半不把插件参数映射成自己的 DeviceParam。
 
-状态快照是装载那一刻抓的：处理器状态与控制器 blob 一起编码进绑定。抓取失败不让装载失败，但工程会保存空状态，重开回插件默认；渲染恢复损坏状态会响亮失败，不按默认偷偷渲染。
+状态快照是装载那一刻抓的：处理器状态与控制器 blob 一起编码进绑定。抓取失败会响亮拒绝装载，工程绝不保存空状态、也绝不重开回插件默认；渲染恢复损坏状态会响亮失败，不按默认偷偷渲染。
 
-\section{执行：实时不弹，导出才弹}
+\section{执行：VST3 实时不弹，导出才弹}
 
-这是本章最重要的一条边界：\textbf{装载只登记，实时播放不执行插件}。实时引擎没有插件实例的无锁生命周期；它按轨上的内置音源（复音合成器、鼓机或 SFZ）出声。若一条轨只装了外部乐器、没有内置音源参数，实时听到的是默认复音合成器，不是插件音色——不要拿实时监听判断插件。
+这是本章最重要的一条边界：\textbf{VST3 装载只登记，实时播放不执行 VST3}。例外是 CLAP 效果器：GUI 在控制线程上装载并激活每轨首台，引擎实时执行它。实时引擎没有 VST3 实例的无锁生命周期；它按轨上的内置音源（复音合成器、鼓机或 SFZ）出声。若一条轨只装了外部乐器、没有内置音源参数，实时听到的是默认复音合成器，不是插件音色——不要拿实时监听判断插件。
 
-离线导出与整曲预览会执行插件：同轨首台非旁通、带绑定的外部乐器胜出，胜过引擎合成器与采样器绑定；第二台绑定设备与未绑定设备不会偷偷顶上，而是进渲染收据，标明“第二台绑定设备，首台胜出”或“未绑定插件”。带绑定但加载失败时，渲染响亮失败，不回退内置音源。
+离线导出与整曲预览会执行插件链：同轨首台非旁通、带绑定的外部乐器胜出，胜过引擎合成器与采样器绑定；随后全部非旁通、带绑定的外部效果器按设备顺序串联执行。第二台绑定乐器与未绑定设备不会偷偷顶上，而是进渲染收据，标明“第二台绑定设备，首台胜出”或“未绑定插件”。带绑定但加载失败时，渲染响亮失败，不回退内置音源。
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
-  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {扫描 VST3};
+  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {扫描 VST3/CLAP};
   \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {可用行\\选乐器};
   \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {路径门\\验证加载};
   \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\绑定+延迟+状态};
   \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {实时：不执行\\内置音源出声};
-  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {离线导出/整曲预览\\首台胜出};
+  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {离线导出/整曲预览\\全部效果器按序};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
   \draw[->] (gate) -- (dev);
@@ -96,7 +96,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
 
 \section{界面怎么用}
 
-\screenshot{plugin-panel-scan}{“插件与 ARA”面板打开，左侧 VST3 列表显示类名、厂商、乐器/效果器、可用/失败状态与路径。}
+\screenshot{plugin-panel-scan}{“VST3 插件”面板打开，左侧列表显示 VST3 与 CLAP 的类名、厂商、乐器/效果器、可用/失败状态与路径。}
 
 \screenshot{plugin-panel-load}{面板选中一个可用乐器行，底部显示“目标轨：<轨名>”，装载按钮可用，结果行显示“仅登记”提示。}
 
@@ -108,7 +108,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
 
 \section{VST3 精选目录}
 
-面板里另有“VST3 精选目录”：内置一份与 gradetwo/yeban-extras 的 plugins/plugins.json 同步的快照，离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。下载只走厂商官方地址，夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标红、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
+面板里另有“VST3 精选目录”：内置一份与 gradetwo/yeban-extras 的 plugins/plugins.json 同步的快照，离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。下载只走厂商官方地址，夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
 
 \section{禁用与重新启用}
 
@@ -117,14 +117,14 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
 \section{边界与风险}
 
 \begin{itemize}
-  \item \textbf{实时不执行。} 插件只在离线导出/整曲预览执行；实时听到的是内置音源，可能是默认复音合成器。
+  \item \textbf{VST3 实时不执行。} VST3 只在离线导出/整曲预览执行；实时听到的是内置音源，可能是默认复音合成器。例外是 CLAP 效果器，每轨首台实时执行。
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
-  \item \textbf{没有跨进程崩溃隔离。} 一期是应用进程内宿主；架构里的跨进程隔离/共享内存/看门狗是 phase 2。坏插件在扫描/离线渲染时可能影响应用进程，不要把它当沙箱。
-  \item \textbf{CLAP/AU 未提供。} 当前只列 VST3；不要按架构文档的许可声明推断格式支持。
-  \item \textbf{设备机架的“商业插件宿主 [v2.0.0 · 未实现]”是旧占位。} 它指未来的隔离商业宿主，不是当前 VST3 登记面板；真实入口是下坞“插件”/空链“+ 插件与 ARA…”。
-  \item \textbf{第二台外部乐器不会顶替第一台。} 首台非旁通带绑定胜出；其余进收据，不静默换源。
-  \item \textbf{额外扫描目录不等于可装载目录。} 要装载，目录必须进 \texttt{YEBAN\_VST3\_PATHS}。
+  \item \textbf{进程外隔离已在离线 VST3 渲染上线，扫描期仍无隔离。} 离线 VST3 导出/整曲预览在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程；不会静默回退到进程内宿主。扫描与 GUI 验证装载仍在应用进程内；CLAP GUI 实例也留在进程内。坏插件在扫描时仍可能影响应用进程，不要把整个应用当沙箱。
+  \item \textbf{AU 未提供。} 面板覆盖 VST3 与 CLAP；AU 没有入口。架构文档的 CLAP 注记是 GPLv3 §7 许可例外，不是格式支持声明。
+  \item \textbf{设备机架的“商业插件宿主 [v2.0.0 · 未实现]”是旧占位。} 它指未来的隔离商业宿主，不是当前插件登记面板；真实入口是下坞“插件”/空链“+ 插件与 ARA…”。
+  \item \textbf{第二台外部乐器不会顶替第一台。} 首台非旁通带绑定乐器胜出；其余进收据，不静默换源。
+  \item \textbf{额外扫描目录不等于 VST3 可装载目录。} 要装载 VST3，目录必须进 \texttt{YEBAN\_VST3\_PATHS}；CLAP 走上面的文件门。
 \end{itemize}
 
 \section{帮助主题映射}
@@ -139,7 +139,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板只列 VST3 \\
 支持范围 & \texttt{plugin-formats} \\
 入口与扫描 & \texttt{plugin-scan} \\
 装载契约 & \texttt{plugin-load-contract} \\
-执行：实时不弹，导出才弹 & \texttt{plugin-execution} \\
+执行：VST3 实时不弹，导出才弹 & \texttt{plugin-execution} \\
 界面怎么用 & \texttt{plugin-workflow} \\
 ARA 与插件乐器不是一回事 & \texttt{plugin-ara-boundary} \\
 边界与风险 & \texttt{plugin-limits} \\
@@ -151,5 +151,6 @@ ARA 与插件乐器不是一回事 & \texttt{plugin-ara-boundary} \\
 \section*{延伸阅读}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://github.com/gradetwo/yeban}——夜半仓库：按 README 与源码核对插件扫描、装载和离线导出的真实实现边界。
-\item \url{https://www.steinberg.net/cubase/}——Steinberg Cubase 页面：从 VST3 宿主的角度理解插件格式、扫描与工程兼容性。
+\item \url{https://steinbergmedia.github.io/vst3_dev_portal/}——VST3 Developer Portal：VST3 官方宿主/插件文档。
+\item \url{https://github.com/steinbergmedia/vst3sdk}——VST3 SDK：宿主集成的参考实现与 SDK 源码。
 \end{itemize}
