@@ -109,6 +109,29 @@ El contrato de efectos de Yeban tiene un grupo limitador independiente: umbral d
 
 La puerta y el expansor no tienen un grupo de efectos integrado correspondiente ni entrada en el rack. Pueden explicarse como conceptos, pero no pueden operarse como funciones existentes en este rack. Si se necesitan estos procesos, usa una ruta fuera de los contratos integrados actuales o espera a una versión posterior; el manual no escribe «debería existir» como «existe ahora».
 
+\section{Comparación de decisiones: compresión en serie y en paralelo}
+
+La compresión no es solo «cuánto». Con los mismos ajustes, la compresión en serie y en paralelo hacen trabajos distintos: la serie cambia la dinámica de toda la señal, mientras que la paralela conserva la original y solo añade una capa densa. Decida si necesita controlar los picos o preservar los transitorios.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventajas} & \textbf{Coste / límite} & \textbf{Preferencia de la industria y fundamento} & \textbf{Acceso en Yeban} \\
+\midrule
+Un solo compresor en serie & Pocos ajustes, comportamiento predecible; bueno para estabilizar primero la dinámica general. & Puede aplanar transitorios y detalles; los ajustes fuertes bombean. & Común para el control básico de voz y ritmo; su fundamento es la compresión en serie como controlador principal estándar. & Un Compressor en la pista; empiece solo con el umbral y la ratio. \\
+Varias etapas en serie & Cada etapa hace solo un poco; el conjunto es más suave, y los picos y el sustain pueden tratarse por separado. & Los parámetros interactúan y son más difíciles de depurar; una cadena larga acumula latencia y color. & Común en buses y máster: varias etapas suaves en lugar de una fuerte; su fundamento es la dinámica progresiva de bus. & Varios Compressor en una pista; asigne a cada etapa un solo trabajo. \\
+Compresión en paralelo & Conserva transitorios y detalles mientras añade densidad; útil en voces y baterías. & Necesita un retorno auxiliar para la mezcla dry/wet; compruebe la fase, el nivel y la latencia. & Común en el procesamiento de voces y baterías del pop moderno y el rock; su fundamento es la práctica establecida de la compresión en paralelo. & Envíe a un retorno auxiliar para la mezcla; no hay un botón dedicado a la compresión en paralelo ni un comando para duplicar pistas. \\
+\bottomrule
+\end{tabular}
+\caption{Compresión en serie y en paralelo}
+\label{tab:mix-serial-parallel}
+\end{table}
+
+\noindent\textbf{Conclusión:} en serie para la estabilidad, en paralelo para preservar los transitorios; si usa ambas, primero la base en serie y luego añada densidad en paralelo.
+
 \section{Orden de ajuste y errores comunes}
 
 \begin{enumerate}

@@ -79,17 +79,17 @@ Il n'y a pas de bouton « Insérer un compresseur » dans le rack. Ajoutez le co
 \small
 \begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
 \hline
-UI element & Actual behavior & Boundary \\
+Élément de l'interface & Comportement réel & Limite \\
 \hline
-"Insérer un compresseur sur la piste actuelle" (menu Piste) & Inserts the dynamics group with contract defaults & Multiple units can be inserted on one track \\
-Compressor readout & Shows threshold/ratio of the first device with \texttt{ratio} & Falls back to placeholder values when none is found \\
-Ratio cycle button & Changes only that device's \texttt{ratio} & Only the four values 2/4/8/20 \\
-GR readout & Always shows 0.0 dB & Not a live gain-reduction meter \\
-Compressor curve & Draws a hard-knee transfer curve from threshold + ratio & Ignores knee/\allowbreak detector/\allowbreak attack/\allowbreak release; not a soft-knee measurement \\
-Threshold/\allowbreak knee/\allowbreak detector/\allowbreak attack/\allowbreak release/\allowbreak makeup knobs & The contract has the parameters & The current rack has no separate controls; they cannot be dragged \\
+"Insérer un compresseur sur la piste actuelle" (menu Piste) & Insère le groupe de dynamique avec les valeurs par défaut du contrat & Plusieurs unités peuvent être insérées sur une même piste \\
+Lecture du compresseur & Affiche le seuil / le ratio du premier appareil avec \texttt{ratio} & Retombe sur des valeurs d'espace réservé quand aucun appareil n'est trouvé \\
+Bouton de cycle du ratio & Ne modifie que le \texttt{ratio} de cet appareil & Seules les quatre valeurs 2/4/8/20 \\
+Lecture GR & Affiche toujours 0,0 dB & N'est pas un mesureur de réduction de gain en direct \\
+Courbe du compresseur & Dessine une courbe de transfert à genou dur à partir du seuil et du ratio & Ignore le genou / le détecteur / l'attaque / la libération ; ce n'est pas une mesure à genou souple \\
+Boutons seuil / genou / détecteur / attaque / libération / makeup & Le contrat prévoit ces paramètres & Le rack actuel n'a pas de contrôles séparés ; ils ne peuvent pas être glissés \\
 \hline
 \end{tabular}
-\caption{What the compressor UI elements actually do}
+\caption{Ce que font réellement les éléments de l'interface du compresseur}
 \label{tab:comp-ui}
 \end{table}
 

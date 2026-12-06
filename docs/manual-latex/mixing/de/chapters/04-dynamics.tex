@@ -109,6 +109,29 @@ Der Effektvertrag von Yeban hat eine eigene Limiter-Gruppe: Threshold $-30$–$0
 
 Gate und Expander haben keine entsprechende eingebaute Effektgruppe und keinen Rack-Eintrag. Sie lassen sich als Konzepte erklären, aber nicht als vorhandene Funktionen in diesem Rack bedienen. Wer diese Prozesse braucht, nutzt einen Weg außerhalb der aktuellen eingebauten Verträge oder wartet auf eine spätere Version; das Handbuch schreibt „sollte es geben“ nicht als „gibt es jetzt“.
 
+\section{Entscheidungsvergleich: serielle und parallele Kompression}
+
+Kompression ist nicht nur „wie viel“. Bei gleichen Einstellungen leisten serielle und parallele Kompression unterschiedliche Arbeit: Die serielle verändert die Dynamik des gesamten Signals, während die parallele das Original behält und nur eine dichte Schicht hinzufügt. Entscheiden Sie, ob Sie Spitzenkontrolle oder den Erhalt der Transienten brauchen.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Ansatz} & \textbf{Vorteile} & \textbf{Kosten / Grenzen} & \textbf{Branchenpraxis und Grundlage} & \textbf{Zugang in Yeban} \\
+\midrule
+Ein einzelner serieller Kompressor & Wenige Einstellungen, vorhersehbares Verhalten; gut, um zuerst die Gesamtdynamik zu stabilisieren. & Kann Transienten und Details einebnen; starke Einstellungen pumpen. & Üblich für die grundlegende Stimm- und Rhythmus-Kontrolle; Grundlage ist die serielle Kompression als standardmäßiger Hauptregler. & Ein Compressor auf der Spur; beginnen Sie nur mit Threshold und Ratio. \\
+Mehrere serielle Stufen & Jede Stufe macht nur ein wenig; die Summe ist glatter, und Spitzen und Sustain können getrennt behandelt werden. & Parameter beeinflussen sich gegenseitig und sind schwerer zu debuggen; eine lange Kette sammelt Latenz und Färbung an. & Üblich auf Bussen und im Mastering: mehrere sanfte Stufen statt einer starken; Grundlage ist die progressive Bus-Dynamik. & Mehrere Compressors auf einer Spur; jede Stufe bekommt eine Aufgabe. \\
+Parallele Kompression & Behält Transienten und Details bei und fügt Dichte hinzu; nützlich für Stimmen und Schlagzeug. & Braucht einen Aux-Return für den Dry/Wet-Mix; Phase, Pegel und Latenz prüfen. & Üblich in der modernen Pop- und Rock-Verarbeitung von Stimmen und Schlagzeug; Grundlage ist die etablierte Praxis der parallelen Kompression. & Über einen Aux-Return für den Mix ansteuern; es gibt keinen eigenen Knopf für parallele Kompression und keinen Befehl zum Duplizieren von Spuren. \\
+\bottomrule
+\end{tabular}
+\caption{Serielle und parallele Kompression}
+\label{tab:mix-serial-parallel}
+\end{table}
+
+\noindent\textbf{Fazit:} Seriell für Stabilität, parallel für den Erhalt der Transienten; bei beidem zuerst die serielle Grundlage legen, dann parallele Dichte hinzufügen.
+
 \section{Aufbau-Reihenfolge und typische Fehler}
 
 \begin{enumerate}

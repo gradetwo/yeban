@@ -152,6 +152,29 @@ necessários, use um caminho fora dos contratos embutidos atuais ou aguarde
 uma versão posterior; o manual não escreve ``deveria existir'' como
 ``existe agora''.
 
+\section{Comparação de decisão: compressão serial versus paralela}
+
+Compressão não é só «quanto». Com os mesmos ajustes, a compressão serial e a paralela fazem trabalhos diferentes: a serial muda a dinâmica de todo o sinal, enquanto a paralela mantém o original e só acrescenta uma camada densa. Decida se você precisa de controle de picos ou de preservação de transientes.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência da indústria e fundamento} & \textbf{Acesso no Yeban} \\
+\midrule
+Um único compressor serial & Poucos ajustes, comportamento previsível; bom para estabilizar primeiro a dinâmica geral. & Pode achatar transientes e detalhes; ajustes fortes causam pumping. & Comum no controle básico de voz e ritmo; seu fundamento é a compressão serial como controlador principal padrão. & Um Compressor na faixa; comece apenas com threshold e ratio. \\
+Vários estágios seriais & Cada estágio faz só um pouco; a soma é mais suave, e picos e sustain podem ser tratados separadamente. & Os parâmetros interagem e são mais difíceis de depurar; uma cadeia longa acumula latência e cor. & Comum em buses e master: vários estágios suaves em vez de um forte; seu fundamento é a dinâmica progressiva de bus. & Vários Compressors em uma faixa; dê a cada estágio um único trabalho. \\
+Compressão paralela & Mantém transientes e detalhes enquanto adiciona densidade; útil em vozes e baterias. & Precisa de um retorno auxiliar para o mix dry/wet; verifique fase, nível e latência. & Comum no processamento de vozes e baterias do pop moderno e do rock; seu fundamento é a prática estabelecida da compressão paralela. & Envie para um retorno auxiliar para o mix; não há botão dedicado à compressão paralela nem comando para duplicar faixas. \\
+\bottomrule
+\end{tabular}
+\caption{Compressão serial e paralela}
+\label{tab:mix-serial-parallel}
+\end{table}
+
+\noindent\textbf{Conclusão:} serial para estabilidade, paralela para preservar transientes; ao usar ambas, primeiro a base serial e depois adicione densidade paralela.
+
 \section{Ordem de ajuste e erros comuns}
 
 \begin{enumerate}
