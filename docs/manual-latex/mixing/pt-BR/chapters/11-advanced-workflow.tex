@@ -29,7 +29,7 @@ Headroom sem limitador & cerca de 6 dB & margem para o limitador e o processamen
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-O limite do Yeban importa: o ``LUFS'' do mixer é uma leitura momentânea BS.1770 (com ponderação K, janela deslizante de 400 ms), e não o loudness integrado com gate da BS.1770, e não tem janela de curto prazo de 3 s; as células de LUFS integrado, LUFS de curto prazo de 3 s e dBTP da sala de controle são leituras vivas atualizadas em tempo de execução; a única leitura entregável continua sendo a linha medida pós-exportação. Para mirar $-14$ LUFS ou um teto de $-1$ dBTP na exportação, use a normalização de loudness / teto de true peak do CLI/MCP; o diálogo de exportação da interface não tem essas entradas. Não escreva ``observe a sala de controle até ler $-14$'' como uma operação.
+O limite do Yeban importa: o ``LUFS'' do mixer é uma leitura momentânea BS.1770 (com ponderação K, janela deslizante de 400 ms), e não o loudness integrado com gate da BS.1770, e não tem janela de curto prazo de 3 s; as células de LUFS integrado, LUFS de curto prazo de 3 s e dBTP da sala de controle são leituras vivas atualizadas em tempo de execução; a única leitura entregável continua sendo a linha medida pós-exportação. CLI e MCP não expõem os mesmos controles de teto: use \texttt{--loudness-target} na CLI ou \texttt{targetLufs} na chamada de render MCP para normalizar loudness; a CLI também tem um \texttt{--true-peak-ceiling} independente para \texttt{--export-wav}, enquanto a normalização MCP usa um limite fixo de $-1$ dBTP e não tem entrada de teto separada. O diálogo de exportação da interface não tem nenhuma dessas entradas. Não escreva ``observe a sala de controle até ler $-14$'' como uma operação.
 
 \subsection{Experimento 1: meça antes de decidir}
 
@@ -98,14 +98,14 @@ A \term{distorção harmônica} são as frequências múltiplas inteiras produzi
 
 O Yeban atualmente não tem roteamento separado de saturação paralela: não é possível enviar uma cópia de fita ``só-molhada'' por um retorno auxiliar, nem dividir o estágio de fita em caminhos de sinal seco/molhado independentes no cartão do dispositivo. Para aproximar a saturação paralela, coloque o mesmo material em outra faixa (se o projeto permitir duplicar uma faixa), colore a cópia de outro jeito e equilibre as duas; isso adiciona uma faixa real e não pode quebrar o arranjo original nem a exportação. Não leia \texttt{tape\_mix} como ``saturação paralela'': é a proporção seco/molhado dentro da cadeia, e a saída continua sendo uma só cadeia.
 
-A \term{monitoração de referência} não é ``colocar uma música boa de fundo''. É uma faixa de referência fixa, um nível de monitoração fixo e uma ordem de verificação fixa, para você ouvir os desvios da sua própria mixagem nas mesmas condições. No Yeban, coloque a referência em sua própria faixa de áudio, faça bypass nos efeitos dessa faixa e use-a só para A/B; ela não entra na exportação. Verifique pelo menos três condições: nível normal, nível atenuado por DIM e MONO/SIDE para os sinais mono e de diferença.
+A \term{monitoração de referência} não é ``colocar uma música boa de fundo''. É uma faixa de referência fixa, um nível de monitoração fixo e uma ordem de verificação fixa, para você ouvir os desvios da sua própria mixagem nas mesmas condições. No Yeban, coloque a referência em sua própria faixa de áudio e faça bypass nos efeitos dessa faixa, mas não existe uma marca de referência somente-monitoração: uma faixa normal não silenciada entra na exportação. Antes de exportar, silencie a faixa de referência ou desconecte sua rota de saída; silenciar também corta a monitoração ao vivo, então termine primeiro a escuta A/B, depois silencie (ou desconecte) a referência, exporte e restaure-a ao voltar à monitoração. Verifique pelo menos três condições: nível normal, nível atenuado por DIM e MONO/SIDE para os sinais mono e de diferença.
 
 \subsection{Experimento 5: A/B de coloração e monitoração de referência}
 
 \begin{enumerate}
   \item Escolha bateria ou baixo. Mova o drive de fita \texttt{tape\_drive} de 0 para 0.25, depois o \texttt{tape\_mix} de 0 para 0.5; use \texttt{tape\_trim\_db} para trazer o nível geral de volta ao nível pré-A/B.
   \item Faça A/B no mesmo nível de monitoração: primeiro ouça o amaciamento dos transientes, depois a espessura dos graves, e volte à mixagem completa e decida se é só mais alto.
-  \item Importe uma faixa de referência para sua própria faixa de áudio e faça bypass nos efeitos dela. Compare no mesmo nível de monitoração e na mesma ordem MONO/SIDE; não julgue o seu nível pelo loudness da referência.
+  \item Importe uma faixa de referência para sua própria faixa de áudio e faça bypass nos efeitos dela. Compare no mesmo nível de monitoração e na mesma ordem MONO/SIDE; não julgue o seu nível pelo loudness da referência. Antes de exportar, silencie a faixa de referência ou desconecte sua rota de saída; como silenciar também corta a monitoração ao vivo, mude do A/B de referência para a mixagem antes de renderizar.
   \item Escreva três notas: transientes, graves, ruído/sibilância. Se uma categoria não mudou, escreva ``sem mudança''; não invente uma sensação para encher a página.
 \end{enumerate}
 
@@ -155,7 +155,7 @@ Cada experimento muda uma variável e volta à mixagem completa. Escreva o resul
   \item Use um retorno auxiliar e um compressor para uma passada de compressão paralela; compare seco, paralelo e ``só mais alto''; registre o ganho do send.
   \item Escolha uma faixa com largura e compare \texttt{strip\_width}=0.6/1.0/1.4 no MONO (via MCP, se disponível); nunca use o nível de monitoração MONO como nível de exportação.
   \item Faça um A/B de saturação de fita, usando \texttt{tape\_trim\_db} para restaurar o nível; anote transientes, graves e ruído.
-  \item Verifique a mesma mixagem com faixa de referência, nível normal, DIM e MONO/SIDE; liste pelo menos dois desvios.
+  \item Verifique a mesma mixagem com faixa de referência, nível normal, DIM e MONO/SIDE; liste pelo menos dois desvios; depois silencie a faixa de referência ou desconecte sua rota de saída e exporte a mixagem, para que a referência não entre no render.
   \item Escreva uma ordem de verificação para cada um: embolamento, aspereza, cancelamento de fase e disputa de graves; mude só uma variável por passo.
   \item Transforme os sete itens acima em um relatório de remix de 8 compassos: para cada decisão, escreva ``sensação--evidência--mudança--reouvir'', e não apenas ``soa melhor''.
 \end{enumerate}
@@ -176,6 +176,7 @@ Sidechain, gate e compressão paralela & \texttt{mixing-dynamics-advanced} \\
 Delay, Haas e largura & \texttt{mixing-space-advanced} \\
 Coloração, saturação paralela e ambiente de monitoração & \texttt{mixing-coloration-advanced} \\
 Solução de problemas: embolamento, aspereza, fase e disputa de graves & \texttt{mixing-troubleshooting} \\
+Monitoração de referência & \texttt{mixing-reference-track} \\
 \hline
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 11}

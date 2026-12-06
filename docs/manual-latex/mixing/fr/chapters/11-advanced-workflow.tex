@@ -29,7 +29,7 @@ Unlimited headroom & about 6 dB & room for limiter and later processing \\
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-Les limites de Yeban sont importantes : les « LUFS » du compteur principal du mélangeur sont une lecture instantanée (momentary) BS.1770, pondérée K, fenêtre glissante de 400 ms ; elle ne doit pas être confondue avec l'intégrée à seuil BS.1770, et il n'y a pas de fenêtre courte de 3 s ; les cellules « LUFS intégré », « LUFS à court terme de 3 s » et « dBTP » de la salle de contrôle sont des lectures vivantes mises à jour à l'exécution ; la seule lecture livrable reste la ligne mesurée après exportation. Pour cibler $-14$ LUFS ou un plafond $-1$ dBTP sur l'exportation, utilisez la normalisation CLI/MCP de la sonorité et du plafond de vraies crêtes ; la boîte de dialogue d'exportation GUI n'a pas de telles entrées. Ne pas écrire « regarder la salle de contrôle jusqu'à ce qu'elle affiche $-14$ » comme une opération.
+Les limites de Yeban sont importantes : les « LUFS » du compteur principal du mélangeur sont une lecture instantanée (momentary) BS.1770, pondérée K, fenêtre glissante de 400 ms ; elle ne doit pas être confondue avec l'intégrée à seuil BS.1770, et il n'y a pas de fenêtre courte de 3 s ; les cellules « LUFS intégré », « LUFS à court terme de 3 s » et « dBTP » de la salle de contrôle sont des lectures vivantes mises à jour à l'exécution ; la seule lecture livrable reste la ligne mesurée après exportation. La CLI et le MCP n'exposent pas les mêmes contrôles de plafond : utilisez \texttt{--loudness-target} dans la CLI ou \texttt{targetLufs} dans l'appel de rendu MCP pour normaliser la sonorité ; la CLI possède aussi un \texttt{--true-peak-ceiling} indépendant pour \texttt{--export-wav}, tandis que la normalisation MCP utilise un plancher fixe de $-1$ dBTP sans entrée de plafond séparée. La boîte de dialogue d'exportation GUI n'a aucune de ces entrées. Ne pas écrire « regarder la salle de contrôle jusqu'à ce qu'elle affiche $-14$ » comme une opération.
 
 \subsection{Experiment 1: mesure avant décision}
 
@@ -98,14 +98,14 @@ Largeur en Yeban n'est pas un bouton à côté du fader. C'est le \texttt{strip\
 
 Yeban n'a actuellement aucun routage parallèle séparé : vous ne pouvez pas envoyer, par un envoi/retour, une copie « wet-only » qui ne passe que par l'étage de bande vers le bus principal, et vous ne pouvez pas diviser l'étage de bande en deux voies indépendantes sèche/humide dans la carte de périphérique. Pour obtenir une saturation parallèle approximative, mettez le même matériau sur une autre piste (si le projet supporte la duplication d'une piste), colorez la copie différemment et équilibrez les deux; cela ajoute une piste réelle et vous devez vérifier qu'elle ne casse pas l'arrangement ni l'exportation d'origine. Ne pas interpréter la présence de \texttt{tape\_mix} sur l'étage de bande comme une « saturation parallèle » : \texttt{tape\_mix} est le rapport sec/humide à l'intérieur de la chaîne, et la sortie reste la même chaîne.
 
-\term{Écoute de référence} (reference monitoring) n'est pas « mettre une belle chanson en fond sonore ». C'est une piste de référence fixe, un niveau d'écoute fixe et un ordre de vérification fixe, de sorte que vous pouvez entendre les écarts de votre propre mix dans les mêmes conditions. Dans Yeban, mettez la référence sur sa propre piste audio, contournez les effets de cette piste et utilisez-la uniquement pour A/B; elle ne pénètre pas dans l'exportation. Vérifiez au moins trois conditions : niveau normal, niveau après atténuation DIM et MONO/SIDE pour les signaux mono et les signaux de différence.
+\term{Écoute de référence} (reference monitoring) n'est pas « mettre une belle chanson en fond sonore ». C'est une piste de référence fixe, un niveau d'écoute fixe et un ordre de vérification fixe, de sorte que vous pouvez entendre les écarts de votre propre mix dans les mêmes conditions. Dans Yeban, mettez la référence sur sa propre piste audio et contournez les effets de cette piste, mais il n'existe pas de marqueur « référence en écoute seule » : une piste ordinaire non coupée entre dans l'exportation. Avant d'exporter, coupez la piste de référence ou déconnectez sa route de sortie ; couper coupe aussi l'écoute en direct, donc terminez d'abord l'écoute A/B, puis coupez (ou déconnectez) la référence, exportez, et rétablissez-la en revenant à l'écoute. Vérifiez au moins trois conditions : niveau normal, niveau après atténuation DIM et MONO/SIDE pour les signaux mono et les signaux de différence.
 
 \subsection{Experiment 5: coloration A/B et écoute de référence}
 
 \begin{enumerate}
 \item Choisissez les tambours ou les basses. Déplacez le \texttt{tape\_drive} de l'étage de bande de 0 à 0,25, puis \texttt{tape\_mix} de 0 à 0,5 ; utilisez \texttt{tape\_trim\_db} pour ramener le niveau global au niveau pré-A/B.
 \item A/B au même niveau d'écoute : d'abord écouter un adoucissement des transitoires, puis une épaisseur des basses, puis revenir au mélange complet et décider si c'est plus fort.
-\item Importer une piste de référence sur sa propre piste audio et contourner ses effets. Comparez au même niveau d'écoute et dans le même ordre MONO/SIDE ; ne jugez pas votre niveau par la sonorité de la référence.
+\item Importer une piste de référence sur sa propre piste audio et contourner ses effets. Comparez au même niveau d'écoute et dans le même ordre MONO/SIDE ; ne jugez pas votre niveau par la sonorité de la référence. Avant d'exporter, coupez la piste de référence ou déconnectez sa route de sortie ; comme couper coupe aussi l'écoute en direct, passez du A/B référence au mix avant le rendu.
 \item Écrivez trois notes : transitoires, basses fréquences et bruit/sibilance. Si une catégorie n'a pas changé, écrivez « pas de changement » ; n'inventez pas une sensation pour remplir la page.
 \end{enumerate}
 
@@ -155,7 +155,7 @@ Chaque expérience change une variable et revient au mélange complet. Écrivez 
 \item Utilisez un retour et un compresseur pour une passe de compression parallèle ; comparez sec, parallèle et « juste plus fort » ; enregistrez le gain d'envoi.
 \item Choisissez une piste avec largeur et comparez \texttt{strip\_width}=0.6/1.0/1.4 sous MONO (via MCP si disponible); n'utilisez jamais le niveau d'écoute MONO comme niveau d'exportation.
 \item Faites une saturation de bande A/B, en utilisant \texttt{tape\_trim\_db} pour rétablir le niveau ; notez les transitoires, les basses fréquences et le bruit.
-\item Vérifiez le même mélange sous la piste de référence, niveau normal, DIM et MONO/SIDE; énumérez au moins deux écarts.
+\item Vérifiez le même mélange sous la piste de référence, niveau normal, DIM et MONO/SIDE; énumérez au moins deux écarts; coupez ensuite la piste de référence ou déconnectez sa route de sortie et exportez le mix, pour que la référence n'entre pas dans le rendu.
 \item Écrivez une liste de vérification pour la boue, la dureté, l'annulation de phase et le conflit de basses fréquences ; changez une seule variable par étape.
 \item Transformez les sept éléments ci-dessus en un rapport de remixage de 8 mesures : pour chaque décision, écrivez « Sensation — preuve — changement — réécoute », et non « ça sonne mieux ».
 \end{enumerate}
@@ -176,6 +176,7 @@ Sidechain, porte et compression parallèle & \texttt{mixing-dynamics-advanced} \
 Delay, Haas et largeur & \texttt{mixing-space-advanced} \\
 Coloration, saturation parallèle et environnement d'écoute & \texttt{mixing-coloration-advanced} \\
 Dépannage : boue, dureté, phase et conflit de basses fréquences & \texttt{mixing-troubleshooting} \\
+Écoute de référence & \texttt{mixing-reference-track} \\
 \hline
 \end{tabular}
 \caption{Chapter 11 help-topic mapping}

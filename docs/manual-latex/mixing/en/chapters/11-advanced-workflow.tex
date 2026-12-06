@@ -29,7 +29,7 @@ Unlimited headroom & about 6 dB & room for limiter and later processing \\
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-Yeban's boundary matters: the mixer's ``LUFS'' is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not BS.1770 gated integrated loudness, and it has no 3 s short-term window; the control room's integrated LUFS, 3 s short-term LUFS and dBTP cells are live readings updated at runtime; the only deliverable reading is still the post-export measured line. To target $-14$ LUFS or a $-1$ dBTP ceiling on export, use the CLI/MCP loudness normalization/true-peak ceiling; the GUI export dialog has no such inputs. Do not write ``watch the control room until it reads $-14$'' as an operation.
+Yeban's boundary matters: the mixer's ``LUFS'' is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not BS.1770 gated integrated loudness, and it has no 3 s short-term window; the control room's integrated LUFS, 3 s short-term LUFS and dBTP cells are live readings updated at runtime; the only deliverable reading is still the post-export measured line. The CLI and MCP do not expose the same ceiling controls: use the CLI's \texttt{--loudness-target} or the MCP render call's \texttt{targetLufs} for loudness normalization; the CLI also has an independent \texttt{--true-peak-ceiling} for \texttt{--export-wav}, while MCP loudness normalization uses a fixed $-1$ dBTP fallback and has no separate ceiling input. The GUI export dialog has none of these inputs. Do not write ``watch the control room until it reads $-14$'' as an operation.
 
 \subsection{Experiment 1: measure before deciding}
 
@@ -98,14 +98,14 @@ Width in Yeban is not a knob beside the fader. It is the channel strip's \texttt
 
 Yeban currently has no separate parallel-saturation routing: you cannot send a ``wet-only tape'' copy through an aux return, and you cannot split the tape stage into independent dry/wet signal paths in the device card. To approximate parallel saturation, put the same material on another track (if the project supports duplicating a track), color the copy differently, and balance the two; this adds a real track and must not break the original arrangement or export. Do not read \texttt{tape\_mix} as ``parallel saturation'': it is the dry/wet ratio inside the chain, and the output is still one chain.
 
-\term{Reference monitoring} is not ``put on a nice song in the background.'' It is a fixed reference track, fixed monitoring level, and fixed check order, so you can hear your own mix's deviations under the same conditions. In Yeban, put the reference on its own audio track, bypass that track's effects, and use it only for A/B; it does not enter the export. Check at least three conditions: normal level, DIM-attenuated level, and MONO/SIDE for mono and difference signals.
+\term{Reference monitoring} is not ``put on a nice song in the background.'' It is a fixed reference track, fixed monitoring level, and fixed check order, so you can hear your own mix's deviations under the same conditions. In Yeban, put the reference on its own audio track and bypass that track's effects, but there is no monitor-only reference flag: an ordinary track that is not muted is included in the export. Before export, mute the reference track or disconnect its output route; muting also cuts live monitoring, so finish the A/B listening first, then mute (or disconnect) the reference, export, and restore it when you return to monitoring. Check at least three conditions: normal level, DIM-attenuated level, and MONO/SIDE for mono and difference signals.
 
 \subsection{Experiment 5: coloration A/B and reference monitoring}
 
 \begin{enumerate}
   \item Choose drums or bass. Move tape drive \texttt{tape\_drive} from 0 to 0.25, then \texttt{tape\_mix} from 0 to 0.5; use \texttt{tape\_trim\_db} to bring the overall level back to the pre-A/B level.
   \item A/B at the same monitoring level: first listen for transient softening, then low-end thickness, then return to the full mix and decide whether it is only louder.
-  \item Import a reference track to its own audio track and bypass its effects. Compare at the same monitoring level and in the same MONO/SIDE order; do not judge your level by the reference's loudness.
+  \item Import a reference track to its own audio track and bypass its effects. Compare at the same monitoring level and in the same MONO/SIDE order; do not judge your level by the reference's loudness. Before export, mute the reference track or disconnect its output route; because mute also cuts live monitoring, switch from reference A/B to the mix before rendering.
   \item Write three notes: transients, low end, noise/sibilance. If a category did not change, write ``no change''; do not invent a sensation to fill the page.
 \end{enumerate}
 
@@ -155,7 +155,7 @@ Every experiment changes one variable and returns to the full mix. Write the res
   \item Use an aux return and compressor for one parallel-compression pass; compare dry, parallel, and ``just louder''; record the send gain.
   \item Choose a track with width and compare \texttt{strip\_width}=0.6/1.0/1.4 under MONO (via MCP if available); never use the MONO monitoring level as the export level.
   \item Do a tape-saturation A/B, using \texttt{tape\_trim\_db} to restore level; note transients, low end, and noise.
-  \item Check the same mix under reference track, normal level, DIM, and MONO/SIDE; list at least two deviations.
+  \item Check the same mix under reference track, normal level, DIM, and MONO/SIDE; list at least two deviations; then mute the reference track or disconnect its output route and export the mix, so the reference cannot enter the render.
   \item Write one check order for each of mud, harshness, phase cancellation, and low-end fight; change only one variable per step.
   \item Turn the seven items above into an 8-bar remix report: for each decision write ``sensation--evidence--change--relisten,'' not just ``it sounds better.''
 \end{enumerate}
@@ -176,6 +176,7 @@ Sidechain, gate, and parallel compression & \texttt{mixing-dynamics-advanced} \\
 Delay, Haas, and width & \texttt{mixing-space-advanced} \\
 Coloration, parallel saturation, and monitoring & \texttt{mixing-coloration-advanced} \\
 Troubleshooting: mud, harshness, phase, and low-end fight & \texttt{mixing-troubleshooting} \\
+Reference monitoring & \texttt{mixing-reference-track} \\
 \hline
 \end{tabular}
 \caption{Chapter 11 help-topic mapping}

@@ -29,7 +29,7 @@ Unbegrenzter Headroom & etwa 6 dB & Reserve für Limiter und spätere Bearbeitun
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-Yebans Grenze ist wichtig: Die „LUFS“ des Mixers ist ein BS.1770-Momentanwert (K-gewichtet, 400-ms-Gleitfenster), nicht BS.1770-gated integrierte Lautheit, und sie hat kein 3-s-Kurzzeitfenster; die Zellen für integrierte LUFS, 3-s-Kurzzeit-LUFS und dBTP im Control Room sind Live-Anzeigen und werden zur Laufzeit aktualisiert; die einzige auslieferbare Messung bleibt die Messzeile nach dem Export. Um beim Export $-14$ LUFS oder ein $-1$ dBTP-Ceiling anzustreben, verwenden Sie die Lautheitsnormalisierung/True-Peak-Ceiling über CLI/MCP; der GUI-Exportdialog hat keine solchen Eingaben. Schreiben Sie nicht „beobachten Sie den Control Room, bis er $-14$ anzeigt“ als Operation.
+Yebans Grenze ist wichtig: Die „LUFS“ des Mixers ist ein BS.1770-Momentanwert (K-gewichtet, 400-ms-Gleitfenster), nicht BS.1770-gated integrierte Lautheit, und sie hat kein 3-s-Kurzzeitfenster; die Zellen für integrierte LUFS, 3-s-Kurzzeit-LUFS und dBTP im Control Room sind Live-Anzeigen und werden zur Laufzeit aktualisiert; die einzige auslieferbare Messung bleibt die Messzeile nach dem Export. CLI und MCP haben nicht dieselben Deckenregler: Für die Lautheitsnormalisierung verwenden Sie \texttt{--loudness-target} in der CLI oder \texttt{targetLufs} im MCP-Renderaufruf; die CLI hat zusätzlich ein unabhängiges \texttt{--true-peak-ceiling} für \texttt{--export-wav}, während die MCP-Lautheitsnormalisierung eine feste $-1$-dBTP-Rückfallgrenze nutzt und keine separate Deckeneingabe hat. Der GUI-Exportdialog hat keine dieser Eingaben. Schreiben Sie nicht „beobachten Sie den Control Room, bis er $-14$ anzeigt“ als Operation.
 
 \subsection{Experiment 1: Messen, bevor Sie entscheiden}
 
@@ -98,14 +98,14 @@ Breite in Yeban ist kein Regler neben dem Fader. Sie ist \texttt{strip\_width} d
 
 Yeban hat derzeit kein separates Routing für parallele Sättigung: Sie können keine „nur Wet“-Tape-Kopie über einen Aux-Return senden und die Tape-Stufe in der Gerätekarte nicht in unabhängige Dry-/Wet-Signalpfade aufteilen. Um parallele Sättigung anzunähern, legen Sie dasselbe Material auf eine andere Spur (wenn das Projekt das Duplizieren einer Spur unterstützt), färben die Kopie anders und balancieren beide; das fügt eine echte Spur hinzu und darf das Originalarrangement oder den Export nicht brechen. Lesen Sie \texttt{tape\_mix} nicht als „parallele Sättigung“: Es ist das Dry/Wet-Verhältnis innerhalb der Kette, und der Ausgang bleibt eine Kette.
 
-\term{Referenz-Monitoring} ist nicht „im Hintergrund einen schönen Song laufen lassen“. Es ist eine feste Referenzspur, ein fester Monitoring-Pegel und eine feste Prüfreihenfolge, damit Sie die Abweichungen Ihres eigenen Mixes unter denselben Bedingungen hören. In Yeban legen Sie die Referenz auf eine eigene Audiospur, bypassen die Effekte dieser Spur und verwenden sie nur für A/B; sie geht nicht in den Export ein. Prüfen Sie mindestens drei Bedingungen: normaler Pegel, DIM-abgesenkter Pegel und MONO/SIDE für Mono- und Differenzsignale.
+\term{Referenz-Monitoring} ist nicht „im Hintergrund einen schönen Song laufen lassen“. Es ist eine feste Referenzspur, ein fester Monitoring-Pegel und eine feste Prüfreihenfolge, damit Sie die Abweichungen Ihres eigenen Mixes unter denselben Bedingungen hören. In Yeban legen Sie die Referenz auf eine eigene Audiospur und bypassen die Effekte dieser Spur; es gibt jedoch keine Monitor-only-Markierung für Referenzspuren: Eine normale, nicht stummgeschaltete Spur geht in den Export ein. Schalten Sie die Referenzspur vor dem Export stumm oder trennen Sie ihre Ausgangsroute; Stummschalten schneidet auch das Live-Monitoring ab, also hören Sie zuerst das A/B fertig, schalten Sie dann die Referenz stumm (oder trennen Sie die Route), exportieren Sie und stellen Sie sie für das Monitoring wieder her. Prüfen Sie mindestens drei Bedingungen: normaler Pegel, DIM-abgesenkter Pegel und MONO/SIDE für Mono- und Differenzsignale.
 
 \subsection{Experiment 5: Klangfärbung A/B und Referenz-Monitoring}
 
 \begin{enumerate}
   \item Wählen Sie Drums oder Bass. Stellen Sie Tape-Drive \texttt{tape\_drive} von 0 auf 0.25 und dann \texttt{tape\_mix} von 0 auf 0.5; verwenden Sie \texttt{tape\_trim\_db}, um den Gesamtpegel wieder auf das Niveau vor dem A/B zu bringen.
   \item A/B beim gleichen Monitoring-Pegel: Hören Sie zuerst auf Transientenaufweichung, dann auf Tieftondichte, dann kehren Sie zum vollen Mix zurück und entscheiden Sie, ob er nur lauter ist.
-  \item Importieren Sie eine Referenzspur auf eine eigene Audiospur und bypassen Sie ihre Effekte. Vergleichen Sie beim gleichen Monitoring-Pegel und in derselben MONO/SIDE-Reihenfolge; beurteilen Sie Ihren Pegel nicht anhand der Lautheit der Referenz.
+  \item Importieren Sie eine Referenzspur auf eine eigene Audiospur und bypassen Sie ihre Effekte. Vergleichen Sie beim gleichen Monitoring-Pegel und in derselben MONO/SIDE-Reihenfolge; beurteilen Sie Ihren Pegel nicht anhand der Lautheit der Referenz. Schalten Sie die Referenzspur vor dem Export stumm oder trennen Sie ihre Ausgangsroute; da Stummschalten auch das Monitoring abschneidet, wechseln Sie vor dem Rendern vom Referenz-A/B zum Mix.
   \item Schreiben Sie drei Notizen: Transienten, Tiefton, Rauschen/Zischlaute. Wenn sich eine Kategorie nicht geändert hat, schreiben Sie „keine Änderung“; erfinden Sie keine Empfindung, um die Seite zu füllen.
 \end{enumerate}
 
@@ -155,7 +155,7 @@ Jedes Experiment ändert eine Variable und kehrt zum vollen Mix zurück. Schreib
   \item Verwenden Sie einen Aux-Return und einen Kompressor für einen Parallelkompressions-Durchgang; vergleichen Sie Dry, Parallel und „nur lauter“; notieren Sie den Send-Gain.
   \item Wählen Sie eine Spur mit Breite und vergleichen Sie \texttt{strip\_width}=0.6/1.0/1.4 unter MONO (über MCP, falls verfügbar); verwenden Sie den MONO-Monitoring-Pegel niemals als Exportpegel.
   \item Machen Sie ein Tape-Sättigungs-A/B und stellen Sie den Pegel mit \texttt{tape\_trim\_db} wieder her; notieren Sie Transienten, Tiefton und Rauschen.
-  \item Prüfen Sie denselben Mix mit Referenzspur, normalem Pegel, DIM und MONO/SIDE; listen Sie mindestens zwei Abweichungen auf.
+  \item Prüfen Sie denselben Mix mit Referenzspur, normalem Pegel, DIM und MONO/SIDE; listen Sie mindestens zwei Abweichungen auf; schalten Sie danach die Referenzspur stumm oder trennen Sie ihre Ausgangsroute und exportieren Sie den Mix, damit die Referenz nicht in den Render gelangt.
   \item Schreiben Sie je eine Prüfreihenfolge für Matsch, Härte, Phasenauslöschung und Tieftonkonflikt; ändern Sie pro Schritt nur eine Variable.
   \item Verwandeln Sie die sieben Punkte oben in einen 8-taktigen Remix-Bericht: Schreiben Sie für jede Entscheidung „Empfindung--Beleg--Änderung--erneut hören“, nicht nur „klingt besser“.
 \end{enumerate}
@@ -177,6 +177,7 @@ Sidechain, Gate und Parallelkompression & \texttt{mixing-dynamics-advanced} \\
 Delay, Haas und Breite & \texttt{mixing-space-advanced} \\
 Klangfärbung, parallele Sättigung und Monitoring & \texttt{mixing-coloration-advanced} \\
 Fehlersuche: Matsch, Härte, Phase und Tieftonkonflikt & \texttt{mixing-troubleshooting} \\
+Referenz-Monitoring & \texttt{mixing-reference-track} \\
 \hline
 \end{tabular}
 \caption{Hilfethemen-Zuordnung für Kapitel 11}
