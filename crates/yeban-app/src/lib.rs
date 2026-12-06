@@ -307,6 +307,8 @@ pub mod export_stems;
 // 与 `mcp_mount` 同一个 `cfg` 门：没有控制面就没有"会话侧"，也就没有要重投影的权威。
 // `--no-default-features` 构建里这个模块**不存在**；默认构建自 2026-11-12
 // 负责人裁决起含它（ADR-0072），产品二进制的依赖图随之包含 `yeban-mcp`。
+pub mod ui_latency;
+
 #[cfg(feature = "in-process-mcp")]
 pub mod reproject;
 

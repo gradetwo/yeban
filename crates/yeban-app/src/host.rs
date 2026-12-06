@@ -57831,6 +57831,7 @@ pub fn wire_aether_actions(
         #[cfg(feature = "in-process-mcp")]
         let last_stems_output_dir = Rc::clone(&last_stems_output_dir);
         move |cmd| {
+            let _input_latency_guard = crate::ui_latency::InputResponseGuard::start(cmd.as_str());
             if let Some(ui) = w.upgrade() {
                 #[cfg(feature = "in-process-mcp")]
                 let w = w.clone();
