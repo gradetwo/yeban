@@ -4216,3 +4216,12 @@ msgstr "Nombre nuevo del marcador"
 
 msgid "重命名标记"
 msgstr "Renombrar marcador"
+
+msgid "删除片段"
+msgstr "Eliminar clip"
+
+msgid "复制片段"
+msgstr "Copiar clip"
+
+msgid "合并相邻片段"
+msgstr "Fusionar clips"

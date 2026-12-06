@@ -4216,3 +4216,12 @@ msgstr "マーカーの新しい名前"
 
 msgid "重命名标记"
 msgstr "マーカーの名前を変更"
+
+msgid "删除片段"
+msgstr "クリップを削除"
+
+msgid "复制片段"
+msgstr "クリップをコピー"
+
+msgid "合并相邻片段"
+msgstr "クリップを結合"

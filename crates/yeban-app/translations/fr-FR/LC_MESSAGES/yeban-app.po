@@ -4216,3 +4216,12 @@ msgstr "Nouveau nom du repère"
 
 msgid "重命名标记"
 msgstr "Renommer le repère"
+
+msgid "删除片段"
+msgstr "Supprimer le clip"
+
+msgid "复制片段"
+msgstr "Copier le clip"
+
+msgid "合并相邻片段"
+msgstr "Fusionner les clips"

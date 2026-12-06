@@ -4216,3 +4216,12 @@ msgstr "New marker name"
 
 msgid "重命名标记"
 msgstr "Rename marker"
+
+msgid "删除片段"
+msgstr "Delete Clip"
+
+msgid "复制片段"
+msgstr "Copy Clip"
+
+msgid "合并相邻片段"
+msgstr "Merge Clips"

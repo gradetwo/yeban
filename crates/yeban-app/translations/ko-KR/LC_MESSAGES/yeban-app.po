@@ -4216,3 +4216,12 @@ msgstr "마커 새 이름"
 
 msgid "重命名标记"
 msgstr "마커 이름 바꾸기"
+
+msgid "删除片段"
+msgstr "클립 삭제"
+
+msgid "复制片段"
+msgstr "클립 복사"
+
+msgid "合并相邻片段"
+msgstr "클립 병합"

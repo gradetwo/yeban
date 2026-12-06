@@ -4216,3 +4216,12 @@ msgstr "Neuer Markenname"
 
 msgid "重命名标记"
 msgstr "Marke umbenennen"
+
+msgid "删除片段"
+msgstr "Clip löschen"
+
+msgid "复制片段"
+msgstr "Clip kopieren"
+
+msgid "合并相邻片段"
+msgstr "Clips zusammenführen"
