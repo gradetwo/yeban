@@ -1,4 +1,4 @@
-% Yeban User Guide — Chapter 6: Automation and Modulation (English)
+% Yeban User Guide — Chapter 6: Automation and Modulation (Français)
 % T-DOC-001 chapter-by-chapter delivery, written ahead of the CH06 task.
 % Sources: yeban-model/src/project.rs AutomationWriteMode, bridge.rs automation lanes,
 % cli.rs SHORTCUTS, yeban-dsp/src/oscillator.rs global LFO, docs/manual/05-mixer-effects.md.
@@ -20,8 +20,7 @@ et la limite réelle de modulation dans la construction actuelle.
 \subsection{Afficher les voies}
 
 Utilisez le commutateur d'automatisation du menu Affichage
-(Cmd/Ctrl+Shift+A) pour afficher les voies d'automatisation. Chaque piste non maître peut avoir sa propre
-les voies, classées par paramètre cible. Une voie tient une courbe faite de sommets
+(Cmd/Ctrl+Shift+A) pour afficher les voies d'automatisation. Chaque piste non maître peut avoir ses propres voies, classées par paramètre cible. Une voie tient une courbe faite de sommets
 connectés dans l'ordre chronologique ; son axe horizontal s'aligne sur la chronologie de l'arrangement, donc
 vous pouvez lire la courbe directement contre les positions du clip.
 
@@ -29,8 +28,8 @@ vous pouvez lire la courbe directement contre les positions du clip.
 
 \subsection{Dessiner et modifier la courbe}
 
-La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un donne au paramètre une valeur à un point dans le temps. Faites glisser un vertex pour changer son
-temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet ; à l'exportation, elles ne s'appliquent qu'aux cibles ayant un point de chute à l'export. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « non raccordée (export seulement) » et ne pilote pas le paramètre pendant la lecture. Les voies d'automatisation ciblant Macro ou MIDI CC sont marquées « non raccordées (export seulement) » pendant la lecture en temps réel lorsque la lecture est activée : elles n'affectent que l'exportation et ne pilotent jamais un paramètre en temps réel ; lorsque la lecture est désactivée, elles affichent à la place le badge « Lecture arrêt » et ne sont pas marquées « non raccordées ».
+La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un sommet donne au paramètre une valeur à un point dans le temps. Faites glisser un sommet pour changer son
+temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet ; à l'exportation, elles ne s'appliquent qu'aux cibles ayant un point de chute à l'export. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « Non appliqué (export uniquement) » et ne pilote pas le paramètre pendant la lecture. Les voies d'automatisation ciblant Macro ou MIDI CC sont marquées « Non appliqué (export uniquement) » pendant la lecture en temps réel lorsque la lecture est activée : elles n'affectent que l'exportation et ne pilotent jamais un paramètre en temps réel ; lorsque la lecture est désactivée, elles affichent à la place le badge « Lecture arrêt » et ne sont pas marquées « Non appliqué (export uniquement) ».
 
 Pendant la lecture, l'étiquette de la valeur actuelle de la voie suit la tête de lecture et se met à jour à chaque tique : la lecture est la valeur d'automatisation à la tique de la tête de lecture.
 
@@ -91,7 +90,7 @@ Latch & Aucun comportement réel (traité comme Touch) \\
 \end{tabular}
 \end{table}
 
-Une exception à Off : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
+Une exception à Off : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (de -60,0 à 12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
 
 \section{Liaison des paramètres et LFO}
 
@@ -105,7 +104,7 @@ L'exportation non plus n'est pas inconditionnelle : elle ne s'applique que si la
 \subsection{La vraie limite de LFO}
 
 Le noyau DSP de Yeban implémente un \textbf{LFO global} (oscillateur basse fréquence) : un LFO
-partagé par toutes les voix, évalué par bloc, avec des formes d'onde sélectionnables ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo) et \texttt{Cutoff} (balayage de filtre) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*} ; réglez-les via les clés d'instrument du JSON de projet ou une préconfiguration qui les contient (voir \texttt{crates/yeban-engine/src/synth.rs:447-450}).
+partagé par toutes les voix, évalué par bloc, avec des formes d'onde sélectionnables (Sinusoïdale, Triangulaire, Carrée, Dent de scie) ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo) et \texttt{Cutoff} (balayage de filtre) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*} ; réglez-les via les clés d'instrument du JSON de projet ou une préconfiguration qui les contient (voir \texttt{crates/yeban-engine/src/synth.rs:447-450}).
 
 \begin{figure}[htbp]
 \centering
@@ -148,7 +147,7 @@ La vraie limite de LFO & \texttt{modulation-lfo-boundary} \\
 \paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
 
 \begin{exercise}
-Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Off et la lecture en cours, utiliser le mode Touch pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Off, glisser un vertex manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*}).
+Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Off et la lecture en cours, utiliser le mode Touch pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Off, glisser un sommet manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo_*}).
 \end{exercise}
 
 \section*{Further Reading}
