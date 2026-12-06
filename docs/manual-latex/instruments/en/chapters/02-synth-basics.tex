@@ -3,10 +3,14 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{synth parameters have no single correct value; balance what you hear with what you feel.}[Neither too fast nor too slow — the hand finds it and the mind follows.]
 
-This chapter explains the built-in poly synth's signal chain, its nine
-projectable parameters, and the exact values of the six factory presets. The
-parameter names, ranges, and defaults come from the engine's device projection
-code; values are reproduced without any processing beyond rounding.
+This chapter explains the built-in poly synth's signal chain, the nine
+filter and oscillator parameters that shape the default instrument and the six
+factory presets, and the exact values of those presets. The engine now
+consumes 24 parameter names in total: the nine below plus four amplitude
+envelope keys, four global LFO keys, five filter-envelope keys, and the
+\texttt{cutoff} / \texttt{res} aliases. The parameter names, ranges, and
+defaults come from the engine's device projection code; values are reproduced
+without any processing beyond rounding.
 
 \section{Signal chain}
 
@@ -28,7 +32,7 @@ the branches are mixed before the low-pass and envelope.
   \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
-  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of filter] (env) {Amplitude envelope\\ADSR};
   \node[box, right=of env] (out) {Insert chain\\and bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -45,16 +49,27 @@ At drive 0 the distortion stage is bit-exactly bypassed; at 1 it is +36 dB of
 pre-gain, distributed evenly in dB in between. The output is self-compensated, so
 turning up drive changes harmonics rather than overall loudness.
 
-The amplitude envelope is a fixed ADSR: 5 ms attack, 80 ms decay, 0.7 sustain,
-and 50 ms release. The current interface exposes no adjustable ADSR knobs, and no
-LFO, modulation matrix, or separate envelope-stage controls. Do not apply control
-names from other synthesizers here. If these are wired later, find the
-corresponding parameter projection in the code first, then extend this chapter.
+The amplitude envelope defaults to 5 ms attack, 80 ms decay, 0.7 sustain,
+and 50 ms release when the project writes no envelope keys; those four values
+are defaults, not fixed behaviour. The project can override them with
+\texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain}, and
+\texttt{release\_s}, and the engine sounds the overridden values. A global LFO
+is wired too (\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz},
+\texttt{lfo\_depth}, \texttt{lfo\_target}), and the filter has its own
+five-key envelope (\texttt{filter\_env\_attack\_s},
+\texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain},
+\texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth}). The
+device card in the GUI exposes no dedicated ADSR knobs, but that is a property
+of the interface, not of the engine: do not conclude from the missing knobs
+that the capability does not exist. There is still no modulation matrix; keep
+it separate from the LFO and envelopes, which are wired. Do not apply control
+names from other synthesizers here.
 
-\section{The nine projectable parameters}
+\section{The nine filter and oscillator parameters}
 
 The built-in synth reads device-chain parameter names case-insensitively. The
-table lists the nine parameters, their valid ranges, and defaults. ``Absent'' and
+table lists the nine filter and oscillator parameters, their valid
+ranges, and defaults. ``Absent'' and
 ``written as 0'' are different: an absent \texttt{osc2\_level} means the second
 branch is off, and an explicit 0 also means off; an absent \texttt{cutoff\_hz}
 bypasses the whole filter, while an explicit 0 is clamped to 20 Hz by the device.
@@ -77,11 +92,11 @@ Parameter & Meaning & Valid range & Default when absent \\
 \texttt{osc2\_detune\_cents} & Second-branch detune & ±4800 cents & 0.0 \\
 \hline
 \end{tabular}
-\caption{The nine parameters of the built-in poly synth}
+\caption{The nine filter and oscillator parameters of the built-in poly synth}
 \label{tab:synth-params}
 \end{table}
 
-\screenshot{synth-device-params}{Synth nine parameters and device-card readout}
+\screenshot{synth-device-params}{Synth filter and oscillator parameters and device-card readout}
 
 The wavetable index mapping is fixed: 0 = \texttt{hollow}, 1 = \texttt{organ},
 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. Non-finite or
@@ -91,7 +106,7 @@ executes no samples at all; this is a bit-exact bypass, not a multiply by zero.
 
 \section{Parameter values of the six factory presets}
 
-The two tables below give all nine parameters for each preset. There is no
+The two tables below give all nine filter and oscillator parameters for each preset. There is no
 ``envelope'' or ``LFO'' column because the current presets contain no such
 parameters.
 
@@ -148,9 +163,9 @@ A parameter table tells you what is there now; it does not tell you why to play 
 
 \textbf{The Minimoog (1970)} packed the room-sized modular Moog into a portable instrument: three oscillators, a ladder low-pass, and no recallable presets. Its lesson is not ``more parameters are better'', but ``every branch needs a job''. This chapter has only two branches, which is exactly the exercise: let \texttt{osc1} establish the line, then use \texttt{osc2}'s level and detune for thickness; leave the third layer to arrangement instead of forcing it into one patch. Yeban's Sub Bass, with a 420 Hz low-pass and one organ branch, is another way of writing ``less''.
 
-\textbf{The Juno-60/Juno-106 (1982/1984)} used DCOs and chorus to turn ``thin'' into ``wide''. Its chorus does not add a real third oscillator; it modulates time and stereo placement. This chapter has no chorus effect, so you can only use small detune between two branches of the same table, say $\pm5$ to $\pm9$ cents, and leave the rest of the width to later effects. Do not claim this equals the Juno chorus; it is an approximation with the available parameters, not a replica.
+\textbf{The Juno-60/Juno-106 (1982/1984)} used DCOs and chorus to turn ``thin'' into ``wide''. Its chorus does not add a real third oscillator; it modulates time and stereo placement. This chapter has no chorus effect, so you can only use small detune between two branches of the same table, say $\pm5$ to $\pm9$ cents, and leave the rest of the width to the built-in delay and reverb, or to later effects. Do not claim this equals the Juno chorus; it is an approximation with the available parameters, not a replica.
 
-\textbf{The TB-303 (1981)} was designed as a single-oscillator-plus-filter bass instrument for bass players, but the dance floor turned it into an acid lead. It reminds us that resonance and cutoff are not decoration: they change pitch perception and groove. Push \texttt{resonance} from 0.2 to 0.5 and the harmonics around cutoff are emphasised, so the melodic centre of gravity moves; that is not volume, and \texttt{drive} should not be used to compensate. Yeban has no 303 glide or accent controls; what you can practise is the judgment of ``one line plus one filter''.
+\textbf{The TB-303 (1981)} was designed as a single-oscillator-plus-filter bass instrument for bass players, but the dance floor turned it into an acid lead. It reminds us that resonance and cutoff are not decoration: they change pitch perception and groove. Push \texttt{resonance} from 0.2 to 0.5 and the harmonics around cutoff are emphasised, so the melodic centre of gravity moves; that is not volume, and \texttt{drive} should not be used to compensate. Yeban has no dedicated 303-style glide or accent controls, but note-level slide and pitch bend do sound: a note's \texttt{slide} moves it towards a target pitch and its \texttt{pitch\_bend\_curve} bends it over time; what you can practise is the judgment of ``one line plus one filter''.
 
 The common lesson: make one line clear first, then add the second; listen to phase and detune before talking about thickness. Parameters are hands; listening is the ear. Do not let a preset name listen for you.
 
@@ -169,14 +184,14 @@ A synth is not only “turn a knob”. The synthesis path determines which harmo
 \midrule
 Subtractive & Intuitive structure: oscillator, filter, envelope; easy to adjust and teach. & The filter bounds the timbre; complex harmonics require layering. & Common in classic synths and pop/electronic sound; basis is subtractive synthesis as the foundational path. & The built-in Yeban synth follows this path; six factory presets share one engine. \\
 FM & A few operators produce metallic, bell-like and complex sidebands efficiently. & Parameter relationships are unintuitive; one ratio change alters the character, and precise targeting is hard. & Common in electric pianos, bells and digital timbres; basis is FM’s standard place in digital synthesis. & No FM engine is built in; use it as selection knowledge and substitute samples or another source. \\
-Wavetable & Scans different waveforms over time for evolving digital textures. & Depends on the wavetable assets; poor design becomes a sweep effect. & Common in modern electronic and game audio; basis is wavetable’s role in dynamic digital timbre. & No wavetable engine is built in; use samples or an external plug-in when needed. \\
+Wavetable & Scans different waveforms over time for evolving digital textures. & Depends on the wavetable assets; poor design becomes a sweep effect. & Common in modern electronic and game audio; basis is wavetable’s role in dynamic digital timbre. & The built-in synth is itself a wavetable multi-oscillator with five fixed tables (\texttt{hollow}, \texttt{organ}, \texttt{vocal}, \texttt{metallic}, \texttt{glass}); what it has no engine for is scanning between tables over time, so use samples or an external plug-in when you need that. \\
 \bottomrule
 \end{tabular}
 \caption{Subtractive, FM and wavetable}
 \label{tab:inst-synth-paths-en}
 \end{table}
 
-\noindent\textbf{Takeaway:} Yeban currently centres on the subtractive path; FM and wavetable are selection knowledge, not built-in engines.
+\noindent\textbf{Takeaway:} Yeban currently centres on the subtractive path; FM and time-scanning wavetable are selection knowledge, not built-in engines.
 
 \section{Help-topic mapping for this chapter}
 
