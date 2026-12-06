@@ -46879,7 +46879,10 @@ pub fn clip_fade_ops_for_many(
     Ok(ops)
 }
 
-/// GUI fade 步进（tick）：1/4 拍 @ 480 PPQ。界面与宿主共用这一个常量。
+/// GUI fade 步进（tick）：1/8 拍 @ 960 PPQ（`PPQ = 960`，120 tick = 1/8 拍）。
+/// Slint 侧以 ±120 字面量发步进（Slint 无法引用 Rust 常量）；宿主侧的步进量
+/// 以本常量为准（见 `clip_fade_step_clamps_and_clears` 与
+/// `clip_fade_step_ticks_constant_is_one_eighth_beat`）。
 pub const CLIP_FADE_STEP_TICKS: u64 = 120;
 
 /// 选中摆放 + 一侧 + 步进 ⇒ 新的淡值（`None` = 清除）。
@@ -63215,19 +63218,21 @@ mod clip_fade_carry_tests {
     }
 
     /// ③ 步进夹紧：单侧 ≤ 时值、且淡入 + 淡出 ≤ 时值；减到 0 = 清除（`None`），
-    /// 不是模型里非法的 `Some(0)`。
+    /// 不是模型里非法的 `Some(0)`。步进量以 `CLIP_FADE_STEP_TICKS` 为准
+    ///（T-FIX-2006921：此前此处用 120 字面量，常量本身 0 引用）。
     #[test]
     fn clip_fade_step_clamps_and_clears() {
         let (mut project, _track_ulid, selected_ulid) = region_fade_audio_fixture();
+        let step = super::CLIP_FADE_STEP_TICKS as i64;
         assert_eq!(
             super::clip_fade_step_ticks(
                 &project,
                 selected_ulid.as_str(),
                 super::ClipFadeSide::In,
-                120
+                step
             )
             .expect("基线必须可读"),
-            Some(120)
+            Some(super::CLIP_FADE_STEP_TICKS)
         );
         set_placement_fades(&mut project, selected_ulid.as_str(), Some(120), Some(120));
         set_region_card_placement(&mut project, selected_ulid.as_str(), 0, 240);
@@ -63236,10 +63241,10 @@ mod clip_fade_carry_tests {
                 &project,
                 selected_ulid.as_str(),
                 super::ClipFadeSide::In,
-                120
+                step
             )
             .expect("夹具必须可读"),
-            Some(120),
+            Some(super::CLIP_FADE_STEP_TICKS),
             "时值已用完：淡入 + 淡出 = 240 时上限就是 120"
         );
         assert_eq!(
@@ -63247,12 +63252,21 @@ mod clip_fade_carry_tests {
                 &project,
                 selected_ulid.as_str(),
                 super::ClipFadeSide::In,
-                -120
+                -step
             )
             .expect("夹具必须可读"),
             None,
             "减到 0 必须返回 None（清除），⛔ 不是 Some(0)"
         );
+    }
+
+    /// T-FIX-2006921：GUI fade 步进常量 = 1/8 拍 @ 960 PPQ。Slint 侧以 ±120
+    /// 字面量发步进（见 `gui_region_card_exposes_and_wires_explicit_fade` 的
+    /// 钉值）；宿主侧步进量以本常量为准。
+    #[test]
+    fn clip_fade_step_ticks_constant_is_one_eighth_beat() {
+        assert_eq!(super::CLIP_FADE_STEP_TICKS, 120);
+        assert_eq!(super::CLIP_FADE_STEP_TICKS, yeban_model::PPQ / 8);
     }
 
     /// T-FIX-2004312 ①：4 小节片段（15360 tick @4/4）点「前一半」⇒

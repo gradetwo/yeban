@@ -597,7 +597,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             }
             // ⭐ T-FIX-2002201：唯一 GUI 显式 fade 写入口（音频片段才有）。
             // 修前这里什么都没有 ⇒ 自动交叉淡化的启动门槛（轨道上至少一条显式 fade）
-            // 在 GUI 永远不成立；重叠片段只能按硬叠加播。步进 120 tick（1/4 拍 @ 480 PPQ）。
+            // 在 GUI 永远不成立；重叠片段只能按硬叠加播。步进 120 tick（1/8 拍 @ 960 PPQ）。
             if root.show-group-region && root.has-region && root.region-fade-available : Rectangle {
                 height: root.region-overlap-hint == "" ? 74px : 106px;
                 background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
