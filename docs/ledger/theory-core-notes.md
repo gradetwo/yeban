@@ -12,8 +12,10 @@
 ## 0. 一句话结论
 
 `crates/yeban-theory` 从 scaffold 变成了**可编译、可测试、纯函数**的乐理内核：
-7 个模块、**94 条测试**（71 单元 + 22 属性/集成 + 1 文档测试）全绿，
+13 个模块、**381 条 `#[test]` 判据**（313 单元 + 68 集成/属性）+ 2 文档测试，全绿，
 `clippy -p yeban-theory --all-targets -- -D warnings` 零告警，`cargo fmt --check` 通过。
+
+> **测量（2026-12-06，基线 `b14d4435` pack68）**：模块数 = `crates/yeban-theory/src/lib.rs` 的 `pub mod` 行数（13，`:156`–`:168`，全 crate 仅此一处有 `pub mod`）；测试数 = 全 crate `#[test]` 属性行数（381 = `src/` 313 + `tests/` 68），口径为行首 `#[test]` 属性；裸 grep 得 385，多算的 4 处是 `tests/scan_guards.rs` 里的非属性提及（`:420`、`:651` 两处文档注释 + `:425`、`:897` 两处字符串字面量）；另有 2 个文档测试（`src/drum.rs` 的两段 ``` 示例）。旧值「7 个模块、94 条测试（71 单元 + 22 属性/集成 + 1 文档测试）」为 2026-10 工作线落点时的历史读数，不再作现行断言；§7 的 `71 passed` / `22 passed` / `1 passed` 与 §8 的「22 条属性/集成判据」同为该时点的历史记录，原文保留。
 
 **流派规则库当前 182 条**（规范正文写的是 "159 种"）。全部条目都是本 crate
 依据公有领域乐理与地区性通行实践**自行编码**的规则数据，来源标记逐条可查（见 §3）。
@@ -288,7 +290,7 @@ reggaeton, amapiano
    若集成者要改，请开 ADR（`docs/adr/`）。
 2. **规范/文案里的 "159 种"**：见 §4。本工作线无权修改规范与根级文案。
 3. **`docs/DEVELOPMENT_LEDGER.md`**：本 crate 的测量数字（182 条规则、
-   94 条测试）按纪律应记入根账本，但该文件由集成者独占，故只登记在本文件。
+   381 条 `#[test]` 判据 + 2 文档测试）按纪律应记入根账本，但该文件由集成者独占，故只登记在本文件。
 
 ### pending（本工作线明确**没有**做的事）
 
@@ -428,7 +430,7 @@ reggaeton, amapiano
 
 ```bash
 cd .worktrees/theory-core
-bash scripts/dev/cargo-local.sh test -p yeban-theory        # 94 条判据
+bash scripts/dev/cargo-local.sh test -p yeban-theory        # 381 条 #[test] 判据 + 2 文档测试
 bash scripts/gates/run-gates.sh crate yeban-theory          # fmt + 红线守卫 + clippy + test
 bash scripts/dev/ci-verdict.sh line/theory-core             # 只有 CI 的判决算绿
 ```
