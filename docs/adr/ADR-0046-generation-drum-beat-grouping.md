@@ -4,7 +4,7 @@
 - 日期：2026-10-28
 - 关联：`ADR-0041`（N3 明写"把 `grouping` 入参化"是下一条轴）、`ADR-0036`（`onsetsPerBar` 从拍号导出）、
   `ADR-0043`/`ADR-0044`（同族鼓线两键：落点与底鼓口径）、`ADR-0016`（键缺席逐字节兼容）、
-  `AGENTS.md` §6（先测后改）与 §6.3（"绿"的防伪）、规则第 19 条（先 grep 消费点）
+  `AGENTS.md` §6（先测后改）与 §6.3（"绿"的防伪）、先 grep 消费点的做法
 
 ## 背景（先测后改，AGENTS.md §6）
 
@@ -12,9 +12,13 @@
 （单位 = 每小节的击点条数 / `(拍序号)` 落点集合 / 重音档条数）；③ 合法形状随什么移动（单位 = 拍号）。
 全部现读，⛔ 凭记忆。
 
-1. **两处写死，且都是 `None`**：`crates/yeban-theory/src/genre.rs:525` 的 `GenreRule::drum_pattern`
+1. **两处写死，且都是 `None`（写票时；现已接线）**：`crates/yeban-theory/src/genre.rs:515` 的 `GenreRule::drum_pattern`
    （薄封装）把第 5 个实参固定为 `None`；`crates/yeban-mcp/src/domain/section_build.rs` 的
-   `theory_drum_pattern` 在显式路径与兜底路径**各自**再写一次 `None`。理论侧的机制早就存在 ——
+   `theory_drum_pattern` 在显式路径与兜底路径**各自**再写一次 `None`。**现行口径**：两处
+   `None` 已换成 `grouping`（`section_build.rs:2452` 显式路径、`section_build.rs:2471`
+   兜底路径；触发条件是
+   四元组 `(rulers.swing, rulers.backbeat, rulers.style, rulers.grouping)`，见 `:2440`），
+   薄封装那一支仍按设计传 `None`（`genre.rs:520`）。理论侧的机制早就存在 ——
    `swung_styled_drum_pattern(meter, bars, onsets, permille, grouping, backbeat, style)` 的第 5 实参
    与 `rhythm::BeatGrouping` 全套（构造、`is_group_start`、`metric_weight_grouped`）都已公开且有测试；
    缺的只是**调用方入口**。
@@ -65,9 +69,13 @@
   语义面另加 `beatsPerBar`，⛔ `reason`、⛔ `range`）。⛔ 静默夹紧、⛔ 降级成缺省。
   也要**先于** theory 判掉：`BeatGrouping::new` 返回 `Option`（⛔ 错误），放下去只会落到兜底分支
   那句不点名本键的"拍号推不出鼓组型"。
-- **D3 — 消费耦合与 `swingPermille`/`drumBackbeat`/`drumStyle` 同一支**：要求
-  `materialSource:"theory"` **且** `includeDrums:true`，两个报文分别点名 `materialSource` / `includeDrums`；
+- **D3 — 消费耦合与 `swingPermille`/`drumBackbeat`/`drumStyle` 同一支**：只要求
+  `includeDrums:true`（鼓轨在场），**材料源不作要求** —— `theory` 与 `project` 两条材料源
+  同口径消费本键（`section_build.rs:3175` theory 路径、`:3240` project 路径）；缺鼓轨时
+  响亮拒绝，报文点名 `includeDrums`（`section_build.rs:2909-2917`）。
   ⚠ **反钉**：`includeMelody:false` 时必须放行（本键⛔ 读旋律）。
+  ⚠ 历史：写票时本条曾要求材料源为 theory；审计 340 证实该要求从未生效
+  （两源都在消费），本条按现行口径改写。
 - **D4 — `DrumRulers` 加第 7 个字段 `grouping: Option<&'a [u64]>`**（前六个：`density`/`onsets_per_bar`/
   `ladder`/`swing`/`backbeat`/`style`），结构因此带生命周期参数 `DrumRulers<'a>`；⛔ 再走"加第 8 个
   位置参数"（`theory_drum_pattern` 现在 4 个参数，两处都仍 < 7）。字段存**原始读数**而⛔ `BeatGrouping`：
@@ -75,7 +83,8 @@
 - **D5 — 契约的形状面**：`type: array`、`items: {type: integer, minimum: 1}`、`minItems: 1`；
   ⛔ 逐项 `maximum`、⛔ 数组级 `maxItems`、⛔ `default` —— 三者的上界都是**该拍号的拍数**
   （4/4 = 4、3/4 = 3、6/8 = 2），写死一个数字会对窄拍号报出"契约说能、本层拒"的矛盾。
-  `items` 由 `tools.rs` 的 `beat_grouping_items()` 生成 ⇒ 广播面（`tools/list` 的 `inputSchema`）
+  `items` 由 `tools.rs` 的 `beat_grouping_items()` 生成、数组级 `minItems` 由
+  `beat_grouping_extra_schema()` 生成 ⇒ 广播面（`tools/list` 的 `inputSchema`）
   与契约文件同源，⛔ 手抄第二份。
 - **D6 — 接线只换那一个实参**：`theory_drum_pattern` 的两处 `None` 换成 `grouping`；薄封装那一支
   的**触发条件**从三元组扩成四元组 `(swing, backbeat, style, grouping)`，四者全 `None` 才走
@@ -93,7 +102,8 @@
 - `N3` **分组对非底鼓/吊镲鼓件的约束**：`accent` 是格级读数 ⇒ 3/4 的 `[1,1,1]` 会顺带改军鼓力度档
   （读数 4）。要让"分组只动底鼓与吊镲"成立就得拆 `accent` 的语义 —— 那是 `drum.rs` 的读数模型，
   ⛔ 本票顺手改。
-- `N4` **旋律动机**：`GAPS.md:139` 五轴里唯一未交付那一轴的半片，仍卡在 `§0.6.3` 的人类裁决。
+- `N4` **旋律动机**：`docs/DEVELOPMENT_LEDGER.md:236`（`G8` 行）五轴里唯一未交付那一轴的半片，
+  仍卡在 `§0.6.3` 的人类裁决。
 - `N5` **分组粒度 = 拍（`felt_beats_per_bar`），⛔ 细分到复合拍内部**：`rhythm.rs` 的
   `BeatGrouping` 只切**拍**，而 6/8 的 `felt_beats_per_bar` = `numerator / 3` = 2 ⇒ `[2]` 与 `[1,1]`
   是**全部**合法形状，`3+3`（两个复合拍）与 `2+2+2`（三个二拍）在 felt=2 的网格上**不可区分**。
@@ -109,8 +119,9 @@
    和声与旋律逐字节不变；并断言夹具**真的**用到下档力度（否则重音读数无从对照）。
 3. `illegal_groupings_are_rejected_naming_the_key` —— 空表 / `[0]` / `[3]` / `[3,2]` / `[5]` / `[1,1,1]`
    ⇒ 拒绝并带 `beatsPerBar: 4`；`[300]` ⇒ 类型面拒绝（⛔ `beatsPerBar`）；`[4]`/`[2,2]`/`[1,1,1,1]` 放行。
-4. `the_grouping_key_requires_the_theory_source_and_the_drum_part` —— 脱离 theory 与
-   `includeDrums:false` 各一条拒绝（`hint` 点名对应键）；⚠ 反钉 `includeMelody:false` 必须放行。
+4. `the_grouping_key_requires_the_drum_part_on_either_source` —— `project` 源加鼓轨
+   放行（`theory` 源同口径）；缺鼓轨时拒绝，`hint` 点名 `includeDrums`；⚠ 反钉
+   `includeMelody:false` 必须放行。
 5. `the_legal_shape_moves_with_the_meter` —— 3/4 夹具上 `[3,2]`/`[4]` 被拒且 `beatsPerBar: 3`、
    `[2,1]`/`[3]`/`[1,1,1]` 放行；两个拍号上键缺席都放行；**并在 3/4 上再钉一次**"缺省 ≡ `[3]`"
    （⛔ 把 `[2,2]` 当跨拍号常量）。

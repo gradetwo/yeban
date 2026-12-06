@@ -33,6 +33,9 @@ fn skeleton(value: &Value) -> Value {
         "maximum",
         "minLength",
         "maxLength",
+        // T-FIX-2014060（审计 340 A30）：`minItems` 也要同源比对 —— 它曾只在
+        // Documented 面手写了一份，Registered 面与广播双双缺失而本护栏仍绿。
+        "minItems",
     ];
     match value {
         Value::Object(map) => {

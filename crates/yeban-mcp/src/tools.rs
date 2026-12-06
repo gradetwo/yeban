@@ -774,6 +774,32 @@ const fn array_param(
     }
 }
 
+/// `array` 参数，带 item schema 与数组级约束广播（如 `minItems`）。
+///
+/// 与 `array_param` 同款函数指针做法，保持 `ParamSpec: Copy + const`。
+/// 数组级约束不能走 `min_len`（那条只映射 `minLength`，是字符串语义）；
+/// 它们走 [`ParamSpec::extra_schema`]，由 `input_schema()` 原样并入广播。
+const fn array_param_extra(
+    name: &'static str,
+    required: bool,
+    doc: &'static str,
+    items: fn() -> Value,
+    extra_schema: fn() -> Value,
+) -> ParamSpec {
+    ParamSpec {
+        name,
+        json_type: "array",
+        required,
+        min_len: None,
+        max_len: None,
+        items: Some(items),
+        enum_values: None,
+        extra_schema: Some(extra_schema),
+        aliases: &[],
+        doc,
+    }
+}
+
 /// `string` 参数：合法值由单一真相在调用时生成，广播成 JSON Schema 的 `enum`。
 ///
 /// 这里**只**加 schema 广播，⛔ 不动 `validate_arguments`：未知值仍由领域层
@@ -985,6 +1011,16 @@ pub fn sample_rate_enum_schema() -> Value {
 #[must_use]
 pub fn beat_grouping_items() -> Value {
     serde_json::json!({ "type": "integer", "minimum": 1 })
+}
+
+/// `beatGrouping` 的数组级约束广播（`ADR-0046` D5）：空表在任何拍号上都
+/// 不合法 ⇒ `minItems: 1` 必须由注册表发出，与契约两面同源（审计 340 A30）。
+///
+/// ⛔ 写数组级 `maxItems`：组数的上界是该拍号的拍数，写死会对窄拍号报出
+/// "契约说能、本层拒"的矛盾（与 `items` 的 `maximum` 同一条纪律）。
+#[must_use]
+pub fn beat_grouping_extra_schema() -> Value {
+    serde_json::json!({ "minItems": 1 })
 }
 
 /// `materialClipIds`/`partTracks` 这类**身份数组**的 item schema
@@ -1407,11 +1443,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "鼓的**底鼓口径** [ADR-0044]: 单位 = 档位名 (⛔ 数字、⛔ 枚举下标)。`\"metric\"` = 底鼓落在**组起点**; `\"four-on-the-floor\"` = 底鼓落在**每一个拍的起点**。候选 = theory 的 `DrumStyle` 词表 (契约 `enum` 与错误载荷 `accepted` 同源生成)。⛔ 没有固定缺省值: 不给 = 不覆盖该流派登记的口径 ⇒ 契约里不写 `default`。消费点: 仅鼓轨, 要求与 `includeDrums:true` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`); 未知取值同码 (带 `accepted`), ⛔ 静默降级成 `metric`。本键只动底鼓。与 `drumBackbeat`/`swingPermille`/`onsetsPerBar`/`drumDensity` 是不同的轴",
             ),
-            array_param(
+            array_param_extra(
                 "beatGrouping",
                 false,
                 "鼓网格的拍内分组 [ADR-0046]：单位 = 拍数序列，逐项 = 该组拍数（非 tick、非 \"每小节打几下\"); item = 正整数。缺省不给 = 不覆盖拍号自身的度量层级 ⇒ 契约里不写 `default`。合法形状随拍号移动: 逐项 >= 1 且总和 == 该拍号的拍数 (4/4 ⇒ `[4]`/`[2,2]`/`[1,1,1,1]`), 唯一判者是 theory 的 `BeatGrouping::new` ⇒ 契约里不写 `maximum`; 不合法 ⇒ `INVALID_PARAMETER_RANGE` (带 `field`+`value`+`beatsPerBar`), ⛔ 夹紧、⛔ 静默降级。消费点: 仅鼓轨, 要求与 `includeDrums:true` 同给。本键改分派与重量 (组起点决定底鼓与吊镲落点、重音档跟着变), ⛔ 不改网格",
                 crate::tools::beat_grouping_items,
+                crate::tools::beat_grouping_extra_schema,
             ),
             array_param(
                 "materialClipIds",

@@ -476,6 +476,9 @@ fn the_legal_shape_moves_with_the_meter() {
 /// ⭐ 契约⛔ 登记 `default`（缺省是"不覆盖拍号自身的度量层级"）、⛔ 登记逐项 `maximum`、
 /// ⛔ 登记 `maxItems`（三者的上界都是该拍号的拍数，写死会对窄拍号报出"契约说能、本层拒"的矛盾）。
 /// 类型必须是 array，且 item 形状必须声明"正整数"（工具面的"非数组 / 非整数"由这道类型闸承担）。
+/// ⭐ T-FIX-2014060（审计 340 A30）：`minItems: 1` 必须在**三个面**同源 —— Documented 面、
+/// Registered 面与运行期广播（`tools/list` 的 `inputSchema`）缺一不可；只查 Documented 面
+/// 会让 Registered 面与广播的缺口漏网（`minItems` 曾只在 Documented 面手写了一份）。
 #[test]
 fn drum_grouping_is_declared_on_both_param_surfaces_without_default_or_maximum() {
     let spec = TOOLS
@@ -491,6 +494,9 @@ fn drum_grouping_is_declared_on_both_param_surfaces_without_default_or_maximum()
     let contract: Value = serde_json::from_str(&text).expect("契约必须是合法 JSON");
     let declared = &contract["definitions"]["DocumentedToolArguments"]["$defs"]["yeban_propose_section"]
         ["properties"];
+    let registered = &contract["definitions"]["RegisteredToolArguments"]["$defs"]["yeban_propose_section"]
+        ["properties"];
+    let broadcast = spec.input_schema();
     let param = spec
         .param("beatGrouping")
         .expect("参数表必须声明 `beatGrouping`");
@@ -504,38 +510,48 @@ fn drum_grouping_is_declared_on_both_param_surfaces_without_default_or_maximum()
         "参数说明必须写清单位与出处: {}",
         param.doc
     );
-    let property = &declared["beatGrouping"];
-    assert!(
-        !property.is_null(),
-        "契约 JSON 必须登记 `beatGrouping` 的属性: {text}"
-    );
-    assert_eq!(property["type"], json!("array"));
-    assert_eq!(
-        property["items"]["type"],
-        json!("integer"),
-        "item 形状必须声明整数: {property}"
-    );
-    assert_eq!(
-        property["items"]["minimum"],
-        json!(1),
-        "item 下界不随拍号移动 ⇒ 必须登记 `minimum: 1`: {property}"
-    );
-    assert_eq!(
-        property["minItems"],
-        json!(1),
-        "空表在任何拍号上都不合法 ⇒ 必须登记 `minItems: 1`: {property}"
-    );
-    assert!(
-        property.get("maxItems").is_none(),
-        "本键⛔ 写 `maxItems`：组数的上界 = 该拍号的拍数（4/4 是 4、6/8 是 2），\
-         写一个固定数字会对窄拍号报出\"契约说能、本层拒\"的矛盾（`ADR-0046` D5）: {property}"
-    );
-    assert!(
-        property.get("default").is_none(),
-        "本键⛔ 写固定 `default`：缺省语义是\"不覆盖拍号自身的度量层级\"，而那条口径随拍号移动: {property}"
-    );
-    assert!(
-        property["items"].get("maximum").is_none(),
-        "逐项⛔ 写 `maximum`：上界 = 该拍号的拍数: {property}"
-    );
+    // 三个面的形状断言同一套：类型、item 形状、`minItems: 1`，且⛔ `default` /
+    // `maxItems` / 逐项 `maximum`。描述文字各面自有写法，不在此比对。
+    let check_shape = |surface: &str, property: &Value| {
+        assert!(
+            !property.is_null(),
+            "{surface} 必须登记 `beatGrouping` 的属性"
+        );
+        assert_eq!(
+            property["type"],
+            json!("array"),
+            "{surface} 类型必须是 array"
+        );
+        assert_eq!(
+            property["items"]["type"],
+            json!("integer"),
+            "{surface} 的 item 形状必须声明整数: {property}"
+        );
+        assert_eq!(
+            property["items"]["minimum"],
+            json!(1),
+            "{surface} 的 item 下界不随拍号移动 ⇒ 必须登记 `minimum: 1`: {property}"
+        );
+        assert_eq!(
+            property["minItems"],
+            json!(1),
+            "{surface} 的空表在任何拍号上都不合法 ⇒ 必须登记 `minItems: 1`: {property}"
+        );
+        assert!(
+            property.get("maxItems").is_none(),
+            "{surface} ⛔ 写 `maxItems`：组数的上界 = 该拍号的拍数（4/4 是 4、6/8 是 2），\
+             写一个固定数字会对窄拍号报出\"契约说能、本层拒\"的矛盾（`ADR-0046` D5）: {property}"
+        );
+        assert!(
+            property.get("default").is_none(),
+            "{surface} ⛔ 写固定 `default`：缺省语义是\"不覆盖拍号自身的度量层级\"，而那条口径随拍号移动: {property}"
+        );
+        assert!(
+            property["items"].get("maximum").is_none(),
+            "{surface} 的逐项⛔ 写 `maximum`：上界 = 该拍号的拍数: {property}"
+        );
+    };
+    check_shape("Documented 面", &declared["beatGrouping"]);
+    check_shape("Registered 面", &registered["beatGrouping"]);
+    check_shape("广播 inputSchema", &broadcast["properties"]["beatGrouping"]);
 }
