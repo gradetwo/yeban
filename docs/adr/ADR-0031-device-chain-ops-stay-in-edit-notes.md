@@ -17,7 +17,7 @@
 参数名须精确（`reverb_size` / `reverb_damp` / `reverb_wet`、`threshold_db` / `ratio` /
 `attack_s` / `release_s` / `makeup_db`），而 `reverb_mix` / `reverb_width` **不认**。
 
-于是 G14 有两个可分的候选答案：① 新增一台专用工具（第 26 台）；② 把"该写什么拼写"
+于是 G14 有两个可分的候选答案：① 新增一台专用工具（落地时第 26 台）；② 把"该写什么拼写"
 送到调用方手里。
 
 ## 决定
@@ -27,8 +27,8 @@
 设备链的增删旁通继续住在 `yeban_edit_notes` 的 op 词汇里。理由，按绑定强度排：
 
 1. **op 词汇是唯一权威面**。`yeban-model::Op` 已经是这四个变体的**唯一**载体
-   （`ops.rs:730 InsertDevice` / `:739 RemoveDevice` / `:499 SetDeviceBypassed` /
-   `:530 SetDeviceName`），任何"设备工具"要么重复发射同一批 `Op`
+   （`ops.rs:1036 InsertDevice` / `:1045 RemoveDevice` / `:595 SetDeviceBypassed` /
+   `:657 SetDeviceName`），任何"设备工具"要么重复发射同一批 `Op`
    （= 第二套写入路径，撤销/提案/合并/多父语义要重新对账一遍），要么发明 `Op` 之外的
    直接改写（违反 [ARCH-OPS-001] 的操作日志契约）。
 2. **批语义正是设备链需要的**。8 台混响 + 1 台压缩 + 改名是一次 `ops[]` 数组、
@@ -37,7 +37,7 @@
 3. **提案/合并路径只有一条**。`edit_notes` 自带 `pendingMerge` / `autoMerge` /
    `warnings[]` / CAS 校验。新工具要复制这套控制面，才有可用的等价物。
 4. 规范侧没有授权：`MCP-TOOL-001..010` 是文档化十工具，扩展工具按 ADR 逐个登记
-   （现 15 台，`ADR-0030` 刚加过分轨导出）。**"混在音符编辑工具里"是命名给人的
+   （现 44 台扩展工具，`ADR-0030` 加过分轨导出）。**"混在音符编辑工具里"是命名给人的
    错觉，不是能力缺失** —— `edit_notes` 的 `ops` 覆盖的是模型层全部编辑动作，
    设备链本来就和音符同属 `Op` 家族。
 
@@ -59,7 +59,7 @@
 
 ### D3 如实登记的边界（本 ADR 不解决，只点名）
 
-- **参数值插入后没有 `Op` 可改**：`ops.rs:479` / `:512` 的注释写明设备参数唯一入口是
+- **参数值插入后没有 `Op` 可改**：`ops.rs:574-575` / `:607-609` 的注释写明设备参数唯一入口是
   `InsertDevice`（整台 `DeviceDefinition` 一次性给全）；要改一个旋钮的**曲线**只有
   `yeban_edit_automation` 的 `DeviceParam` 目标。想"改一个标量值"Today 的做法是
   `removeDevice` + `insertDevice` 同批重放。这不是本票引入的，也不由本票修改。
@@ -80,6 +80,6 @@
 ## 影响
 
 G14 的**拼写发现**一半当场消除；**"没有设备专用工具"**一半被裁决为**有意保持现状**
-（状态词沿用 `docs/ledger/feature-alignment.md` 的 `有意不做`，加注见落地后的台账轮）。
+（状态词沿用 `docs/ledger/feature-alignment.md` 该行的 `PENDING`，加注见落地后的台账轮）。
 若将来出现"必须逐设备寻址才能表达"的真实需求（例如改单条曲线的锚点之外的东西），
 那是一次新的规范缺口，需另开 ADR，不由本 ADR 预留。
