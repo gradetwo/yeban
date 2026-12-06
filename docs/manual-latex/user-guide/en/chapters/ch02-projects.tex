@@ -45,7 +45,7 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 When you launch without specifying a project, the startup project chooser appears.
 It groups entry points into \textbf{Recent Projects}, \textbf{Demo Projects},
 \textbf{Factory Templates}, \textbf{User Templates}, and an empty-project entry left
-on the ``New Project'' tab. A demo must be downloaded first (23--269 MB); once downloaded it opens automatically and lets you look around without touching your work;
+on the ``New Project'' tab. A demo must be downloaded first (40--269 MB); once downloaded it opens automatically and lets you look around without touching your work;
 a recent project returns you to where you left off.
 
 \screenshot{ch02-startup-chooser}{The startup project chooser with its four category tabs and the ``New Project'' tab}
@@ -192,7 +192,7 @@ value; the current GUI has no meter-change editor --- writes come through the MC
 \texttt{setTimeSignaturePoint} call or a MIDI / Logic import. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview's note beat axis still uses the top-level meter; a non-empty map
-shows the ``meter gap'' notice. This is a registered limitation, not a failure.
+shows a notice about the meter gap. This is a registered limitation, not a failure.
 
 Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots --- ``001.02.240'' means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.
 
@@ -265,7 +265,7 @@ If you edit after undoing, the edit forks a new branch: the versions you had und
 
 A node's label is the commit message --- not a version number, a date, or an index; commits with identical or empty messages are indistinguishable on the graph. Reopening a project puts the cursor back at the head of the active branch: a state undone but not yet redone before closing cannot be redone after reopening. A new project starts with an empty history, and opening another project swaps in that project's own graph; there is no ``clear history'' action. The panel's ``rollback not wired'' does not contradict the manual's ``click a node to return to that version'': clicking a node only moves the cursor --- older commits stay redoable --- while ``rollback'' in the panel means submitting a rollback or branch-switch action, which is not wired. The 10,000-step cap on a single undo or redo applies only to the MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} \texttt{steps} parameter; the GUI cannot reach it (node jumps are at most 6 steps, keyboard moves one step at a time).
 
-When there is nothing to undo or redo, the buttons stay clickable; pressing them shows a refusal receipt instead of silently doing nothing or being disabled.
+When there is nothing to undo or redo, the \textbf{Undo} and \textbf{Redo} buttons in the transport bar dim and cannot be clicked.
 
 \screenshot{ch02-undo-tree}{The Undo Tree graph with a historical node selected and highlighted}
 

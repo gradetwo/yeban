@@ -45,7 +45,7 @@ Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{
 Lorsque vous lancez un projet sans en spécifier un, le sélecteur de projet de démarrage apparaît.
 Elle regroupe les points d'entrée \textbf{Projets récents}, \textbf{Projets de démonstration},
 \textbf{Modèles d'usine}, \textbf{Modèles d'utilisateur}, et une entrée de projet vide gauche
-sur l'onglet «Nouveau projet». Une démo doit d'abord être téléchargée (23--269 Mo) ; une fois téléchargée, elle s'ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
+sur l'onglet «Nouveau projet». Une démo doit d'abord être téléchargée (40--269 Mo) ; une fois téléchargée, elle s'ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
 Un projet récent vous renvoie là où vous avez quitté.
 
 \screenshot{ch02-startup-chooser}{Le choix du projet de démarrage avec ses quatre onglets de catégorie et l'onglet "Nouveau projet"}
@@ -210,8 +210,7 @@ affichent toujours la valeur supérieure ; l'interface actuelle n'a pas d'édite
 changement de mesure --- l'écriture passe par l'appel MCP \texttt{setTimeSignaturePoint}
 ou un import MIDI / Logic. Un changement de mesure ne modifie pas la durée audio ni la
 longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
-panorama utilise encore la mesure supérieure ; une carte non vide affiche l'avis
-« lacune de mesure ». C'est une limitation enregistrée, pas une panne.
+panorama utilise encore la mesure supérieure ; une carte non vide affiche un avis sur la lacune de mesure. C'est une limitation enregistrée, pas une panne.
 
 Les lectures de timecode sont à largeur fixe : 3 chiffres pour la mesure (dès 1), 2 pour le temps (dès 1) et 3 pour le tick dans le temps (dès 0), séparés par des points --- « 001.02.240 » désigne mesure 1, temps 2, tick 240. Un numéro de mesure de plus de trois chiffres est écrit en entier, sans troncature.
 
@@ -271,8 +270,7 @@ Si vous modifiez après avoir annulé, la modification ouvre une nouvelle branch
 
 L'étiquette d'un nœud est le message du commit, et non un numéro de version, une date ou un rang ; deux commits au message identique ou vide sont indiscernables sur le graphe. À la réouverture, le curseur revient à la tête de la branche active : un état annulé mais non rétabli avant la fermeture ne peut plus être rétabli après la réouverture. Un nouveau projet part d'un historique vide, et ouvrir un autre projet bascule sur le graphe de ce projet ; il n'existe aucune action « effacer l'historique ». Le libellé « annulation non câblée » du panneau ne contredit pas le manuel : cliquer sur un nœud déplace seulement le curseur — les anciens commits restent rétablissables — alors que « annulation » dans le panneau désignerait la soumission d'une action d'annulation ou de bascule de branche, qui n'est pas câblée. La limite de 10\,000 pas par action d'annulation ou de rétablissement ne concerne que les appels MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} : l'interface graphique ne peut pas l'atteindre (saut de nœud limité à 6 pas, clavier pas à pas).
 
-Lorsqu'il n'y a rien à annuler ou à rétablir, les boutons restent cliquables ; un clic
-affiche un reçu de refus au lieu de ne rien faire en silence ou d'être désactivé.
+Lorsqu'il n'y a rien à annuler ou à rétablir, les boutons \textbf{Annuler} et \textbf{Refaire} de la barre de transport s'assombrissent et ne sont pas cliquables.
 
 \screenshot{ch02-undo-tree}{Le graphique Undo Tree avec un noeud historique sélectionné et surligné}
 
