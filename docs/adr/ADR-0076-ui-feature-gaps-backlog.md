@@ -4,7 +4,7 @@
   自行立项推进）**。本 ADR 只做**现状取证 + 实现要点 + 依赖**登记；每项的落地按
   独立能力切片推进，⛔ 不把"标注示意"当已修。
 - **决定者**: 人类授权立项，Agent 排期实施
-- **关联**: `~/work/qoder/未修复问题清单-0f181bd.md`；`ADR-0073`（Q2 文件对话框族）、
+- **关联**: 2026-11-16 私有问题清单（已归档；本 ADR 复述其结论，外部读者以本 ADR 的公开证据为准）；`ADR-0073`（Q2 文件对话框族）、
   `ADR-0074`（P2-1 死代码）；`AGENTS.md §5.7/§6.4`
 - **日期**: 2026-11-16
 
@@ -16,7 +16,7 @@
 | B2 | BUS COMP 仍「示意」 | **已落地**：`ui/left_panel.slint` 的 `text: root.comp-curve-svg != "" ? "BUS COMP" : @tr("BUS COMP · 示意")` —— 有压缩器画**真实传递曲线**，无压缩器才降级「示意」；曲线由 `bridge::project_compressor_curve` 注入 |
 | B3 | 复制 / 粘贴 / 剪切 = 0 | **已落地**：`host.rs` 有 `"edit-copy"` / `"edit-paste"` / `"edit-cut"` 三个命令臂，与键盘**同一组函数**（代码注释逐字：「同一组函数 ⇒ 键盘与菜单不可能分叉」） |
 | B4 | 菜单无「退出」 | **已落地**：`ui/app.slint` 的「退出 Yeban」菜单项 → `command-execute("app-quit")`；`host.rs` 走 `slint::quit_event_loop()` |
-| B5 | 分轨导出仅 CLI | **已落地**：`ui/app.slint` 菜单「导出分轨 (Stems)...」→ `export-stems`；`host.rs` 命令臂 → 工作线程调 `crate::export_stems::export_stems`（与 CLI / MCP **同一份**）。「请用 CLI」文案 0 处 |
+| B5 | 分轨导出仅 CLI | **已落地**：`ui/app.slint` 菜单「导出分轨 (Stems)...」→ `export-stems`；`host.rs` 命令臂 → 工作线程调 `crate::export_stems::export_stems_with_progress_cancellable`（与 CLI / MCP **同一份**）。「请用 CLI」文案 0 处 |
 | B6 | 多选框选未触及 | **已落地**：`host.rs` 的 `pub fn clip_marquee_hits` ＋ `ui.on_clip_marquee_select`；`ui/app.slint` 的 `callback clip-marquee-select`；`ui/arrangement.slint` 的 `marquee-x0/y0/x1/y1` ＋ **4 px 阈值**（未越过 4 px 按点击处理（选轨加定位）、越过才起框、拖拽滚动已不启用 —— 即产品裁决以阈值形式落地） |
 
 ## 已落地（本次）
@@ -32,11 +32,11 @@
 artifact `golden-linux`）：
 
 - artifact 的 5 张 PNG 与仓库**哈希完全相同**（`SAME` ×5）；
-- artifact 的 `MANIFEST.txt` 仍记录 **2026-10-07** 的旧 run `37695374534`；
+- artifact 的 `MANIFEST.txt` 首段仍记录 **2026-10-07** 的旧 run `37695374534`，但文件后部已有 **2026-12-01** `T-FIX-2003635` 的再录记录（`arrangement-full` 的 sha256 已更新）；
 ⇒ **上传的是仓库 checkout 里的旧图**，测试没有写出新图。
 
 根因：
-1. `regenerate_golden_if_asked` 只在 `src/test_port_adapter.rs:159`（截图路径）被调用，
+1. `regenerate_golden_if_asked` 由 `src/test_port_adapter.rs` 的 `write_png`（截图路径）调用，
    而 `real_ui_tier1.rs` **没有任何截图调用** ⇒ 该测试不产生图；
 2. `assert_matches_golden` 里 `GOLDEN_COMPARE_ENABLED = false`（2026-11-12 Wang 定、
    UI 重构期禁用）⇒ 即使图变了也不比对。
@@ -95,17 +95,18 @@ artifact `golden-linux`）：
 ### B4 菜单「退出」（小-中）
 - 需：确定关闭语义。Slint 1.18 可用 `slint::quit_event_loop()`（使 `ComponentHandle::run`
   返回）；或 `ui.window().hide()`。
-- **依赖裁决**：未保存改动的确认弹窗（`unsaved-changes` 状态已有？需核）——
-  ⛔ 不能静默丢数据。建议先做「有未保存改动 ⇒ 提示，否则直接退」。
+- **已落地（2026-12-07 复核）**：`dirty_guard::current_is_dirty` 已由 host 的 `app-quit` 与关窗路径共同使用；脏时先弹确认，⛔ 不静默丢数据。
 - 验收：菜单项存在 + 命令臂调用退出 API（判据钉接线）；真机验证退出。
 
 ### B5 分轨导出 GUI（中，2026-11-16 降级：后端已存在）
-- **核验结论**：`in-process-mcp` 自 2026-11-12 起**默认开**（`crates/yeban-app/Cargo.toml` 的 `default` 键
-  `= ["in-process-mcp"]`；⚠ 原文写的根 `Cargo.toml:270` 已失效 —— 该文件现 185 行，键在**子 crate** 清单里）；`rfd = "0.17.2"` 已是依赖；**后端现成**：
-  `crate::export_stems::export_stems(...)`（与 MCP `yeban_export_stems` 同一份）。
+- **核验结论**：`in-process-mcp` 自 2026-11-12 起**默认开**（`crates/yeban-app/Cargo.toml` 的
+  `[features] default = ["in-process-mcp", "midi-input"]`，`midi-input` 默认开见 `ADR-0006`；工作区成员
+  `yeban-app` 由根 `Cargo.toml` 的 `[workspace.dependencies]` 接入——符号锚点，⛔ 不写行号）；
+  `rfd = "0.17.2"` 已是依赖；**后端现成**：
+  `crate::export_stems::export_stems_with_progress_cancellable(...)`（与 MCP `yeban_export_stems` 同一份）。
 - 实现（**2026-11-19 复核的现状**）：命令臂 `export-stems` → 按 `stems_output_dir()` 推导固定落点
   （Windows `%USERPROFILE%\Documents\Yeban\stems`，其它平台退回 `TEMP/yeban-stems`）→ 工作线程调
-  `crate::export_stems::export_stems` → toast 回执。⛔ 不再只是「请用 CLI」。
+  `crate::export_stems::export_stems_with_progress_cancellable` → toast 回执。⛔ 不再只是「请用 CLI」。
   ⚠ **仍未做**：`rfd` 目录选择器（本节草案里写的那个）；现落点是**推导**的，不是用户选的。
 
 ### B6 多选框选（**已落地，2026-11-19 复核**）
