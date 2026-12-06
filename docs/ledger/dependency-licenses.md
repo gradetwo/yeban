@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `6b099c75b4036d82`
+- `Cargo.lock` SHA-256（前 16 位）: `540f7b9d4e9533a9`
 - 外部依赖包数: **741**（不含 31 个 workspace 成员）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -784,12 +784,12 @@
 | `zerocopy-derive` | `0.8.59` | `BSD-2-Clause OR Apache-2.0 OR MIT` | 传递 | — |
 | `zerofrom` | `0.1.8` | `Unicode-3.0` | 传递 | — |
 | `zerofrom-derive` | `0.1.8` | `Unicode-3.0` | 传递 | — |
-| `zeroize` | `1.9.1` | `Apache-2.0 OR MIT` | 传递 | — |
+| `zeroize` | `1.9.1` | `Apache-2.0 OR MIT` | 直接 | `yeban-model` |
 | `zeroize_derive` | `1.5.0` | `Apache-2.0 OR MIT` | 传递 | — |
 | `zerotrie` | `0.2.5` | `Unicode-3.0` | 传递 | — |
 | `zerovec` | `0.11.8` | `Unicode-3.0` | 传递 | — |
 | `zerovec-derive` | `0.11.6` | `Unicode-3.0` | 传递 | — |
-| `zip` | `9.6.1` | `MIT` | 直接 | `yeban-app`, `yeban-diagnostics` |
+| `zip` | `9.6.1` | `MIT` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-tui` |
 | `zlib-rs` | `0.6.8` | `Zlib` | 传递 | — |
 | `zmij` | `1.0.23` | `MIT` | 传递 | — |
 | `zopfli` | `0.8.4` | `Apache-2.0` | 传递 | — |
