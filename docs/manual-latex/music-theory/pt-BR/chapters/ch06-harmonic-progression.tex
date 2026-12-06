@@ -180,7 +180,7 @@ Para a condução de vozes, mantenha as notas comuns e mova o resto pela menor d
 \begin{enumerate}
   \item Abra o item de menu da faixa de acordes na área de arranjo (comando \texttt{toggle-chord-lane}) ou o botão de expandir/recolher acima dos cabeçalhos de faixa. Aparece uma faixa global de acordes.
   \item A faixa é uma demonstração fixa de cinco blocos: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} e \texttt{Cm11}, com rótulos funcionais i9, VI7, iv11, V7\sharpsym9 e i11. Clicar num bloco ou em seu botão de audição envia NoteOn/Off ao motor apenas para aquele acorde; não toca o projeto inteiro.
-  \item Ouça primeiro a ordem: i--VI--iv--V--i, exatamente o loop menor deste capítulo. Lembre-se de que é uma demonstração e não segue os acordes realmente escritos no projeto.
+  \item Ouça primeiro a ordem: i--VI--iv--V--i, exatamente o loop menor deste capítulo. Lembre-se de que é uma demonstração e não segue os acordes realmente escritos no projeto. Os rótulos funcionais (i9, VI7, iv11, V7\sharpsym9, i11) também são fixos em dó menor e não seguem a tonalidade do projeto.
   \item Para escrever sua própria progressão, abra o Piano Roll (P/F7) e empilhe as notas do acorde na mesma batida. Para ii--V--I em dó maior: Dm em D4, F4, A4; G em G4, B4, D5; C em C4, E4, G4.
   \item Pressione Space e ouça primeiro o baixo, depois a terça e a quinta. Copie o mesmo compasso e mude apenas os dois últimos acordes para comparar um fechamento autêntico com um deceptivo.
   \item Para ouvir só o grave, use o Solo [S] no cabeçalho da faixa e mantenha apenas a faixa de pad ou de baixo; julgue se o baixo está lamacento. Não coloque todas as notas graves na mesma oitava.
@@ -188,7 +188,7 @@ Para a condução de vozes, mantenha as notas comuns e mova o resto pela menor d
 
 \screenshot{piano-roll-ii-v-i}{Progressão ii–V–I disposta no Piano Roll}{Progressão ii–V–I disposta no Piano Roll}
 
-\textbf{Nota de escopo:} o Yeban atualmente não tem análise funcional automática, detecção de cadência ou de modulação, nem edição de faixa de acordes ou ação de ``soletrar um acorde pelo nome''. Os cinco blocos da faixa de acordes são dados fixos de demonstração, não acordes editáveis do projeto. O analisador de audição cobre apenas tríades básicas e acordes de sétima comuns: \texttt{Cm9}, \texttt{Fm11} e \texttt{Cm11} soam de fato como tríades menores, e \texttt{G7\sharpsym9} soa de fato como uma tríade maior de sol; as extensões 9/11/\sharpsym{}9 não são somadas automaticamente. Para ouvir as extensões completas, empilhe você mesmo as notas no Piano Roll. Toda a análise e as decisões de modulação aqui são de ouvido e no papel; o aplicativo não as faz por você.
+\textbf{Nota de escopo:} o Yeban atualmente não tem análise funcional automática, detecção de cadência ou de modulação, nem edição de faixa de acordes ou ação de ``soletrar um acorde pelo nome''. Os cinco blocos da faixa de acordes são dados fixos de demonstração, não acordes editáveis do projeto. O analisador de audição expande a qualidade do acorde diretamente, incluindo extensões: \texttt{Cm9} soa C--E$\flat$--G--B$\flat$--D; \texttt{Fm11} soa F--A$\flat$--C--E$\flat$--G--B$\flat$; \texttt{G7\sharpsym9} soa G--B--D--F--A$\sharp$; e \texttt{Cm11} soa C--E$\flat$--G--B$\flat$--D--F. As extensões 9/11/\sharpsym{}9 já soam; não é preciso empilhá-las você mesmo no Piano Roll. Toda a análise e as decisões de modulação aqui são de ouvido e no papel; o aplicativo não as faz por você.
 
 \section{Progressões de acordes em músicas reais}
 
@@ -213,8 +213,8 @@ Para a condução de vozes, mantenha as notas comuns e mova o resto pela menor d
   \par\noindent Resposta: emprestados de dó menor como iv, VI e bVII; Fm escurece a subdominante, Ab acrescenta peso, Bb amplia e pode voltar direto para C.
   \item Qual acorde é o pivô em C--Am--D7--G, e para qual tonalidade ele conduz?
   \par\noindent Resposta: Am (vi em dó e ii em sol); conduz a sol maior, com D7 como V7 de sol.
-  \item Na faixa de acordes do Yeban, clique em Cm9, AbMaj7, Fm11, G7\sharpsym9 e Cm11, em ordem. Escreva o caminho funcional e explique por que G7\sharpsym9 não soa seu \sharpsym{}9.
-  \par\noindent Resposta: i--VI--iv--V--i; o analisador de audição para nas tríades/sétimas básicas, então \texttt{G7\sharpsym9} soa de fato como uma tríade maior de sol e a extensão não é somada automaticamente (veja a nota de escopo no Capítulo 5 e o issue \texttt{ISS-MWW4F0LZ-C8939F}).
+  \item Na faixa de acordes do Yeban, clique em Cm9, AbMaj7, Fm11, G7\sharpsym9 e Cm11, em ordem. Escreva o caminho funcional e identifique qual nota é a \sharpsym{}9 em G7\sharpsym9.
+  \par\noindent Resposta: i--VI--iv--V--i; \texttt{G7\sharpsym9} soa G--B--D--F--A$\sharp$, então A$\sharp$ é a \sharpsym{}9; o analisador de audição já faz soar a extensão (veja a nota de escopo deste capítulo).
 \end{enumerate}
 \end{exercise}
 
