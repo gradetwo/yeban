@@ -366,6 +366,114 @@ pub const MAX_PDC_DELAY_FRAMES: usize = 8192;
 /// [`MAX_PDC_DELAY_FRAMES`] 同一条"容量线必须有读数"的规则。
 pub const MAX_PHASE_DELAY_FRAMES: usize = 2 * PHASE_ALIGN_MAX_ABS_SAMPLES as usize;
 
+/// 音频回调执行耗时的**直方图**（T-FIX-2012351：M1-D4 残余）。
+///
+/// 位置：`EngineRuntime` 的普通字段（与 `xrun_count` 同族：音频线程独占、无原子量）。
+/// 回调内只做**预分配桶自增**（零分配/零锁/零 I/O/零日志 [红线 7]）；分位在
+/// [`EngineStats`] 里以标量形式读出（见 [`EngineStats::callback_time_p50_ns`]）。
+///
+/// # 桶设计
+///
+/// - 桶宽 [`CALLBACK_TIME_BUCKET_WIDTH_NS`] = 100 µs；共
+///   [`CALLBACK_TIME_BUCKETS`] = 32 桶。
+/// - 0–30 号桶是有限桶：`i` 号桶覆盖 `[i·100µs, (i+1)·100µs)`。
+/// - 31 号桶是**溢出桶**：`[3.1 ms, ∞)`。128 帧 @ 48 kHz 的预算是 2.667 ms，
+///   落在 26 号桶里；只有超过 3.1 ms 的极端耗时才会进溢出桶。
+///
+/// # 分位口径
+///
+/// 名次法：`rank = ceil(permille × samples / 1000)`（1-based）；取累计计数首次
+/// ≥ `rank` 的桶。有限桶报**桶中点**（误差 ≤ 50 µs）；溢出桶报下界 3.1 ms；
+/// 0 样本报 0。
+///
+/// # 预算口径
+///
+/// `budget_ns = 本次调用帧数 × 1e9 / armed_sample_rate`（设备腿上等于设备缓冲帧数 /
+/// 设备率；离线/控制泵送按本次调用帧数计）。率未知（首个重武装前）时预算为 0，
+/// 此时超预算计数跳过（不编假数）。
+pub const CALLBACK_TIME_BUCKET_WIDTH_NS: u64 = 100_000;
+/// 回调耗时直方图的桶数（末桶为溢出桶）。
+pub const CALLBACK_TIME_BUCKETS: usize = 32;
+
+/// 音频回调执行耗时的直方图快照（`Copy`；诊断/判据用）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CallbackTimeHistogram {
+    /// 各桶的累计样本数（下标 = 桶号；31 号桶是溢出桶）。
+    pub buckets: [u64; CALLBACK_TIME_BUCKETS],
+    /// 累计样本数（`process_quantum` 调用次数）。
+    pub samples: u64,
+    /// 观测到的最大单次耗时（纳秒；0 = 尚未观测）。
+    pub max_ns: u64,
+    /// 超预算次数（`elapsed_ns > budget_ns`，且预算已知）。
+    pub over_budget: u64,
+    /// 超 70% 预算次数（`elapsed_ns > budget_ns × 7 / 10`，且预算已知）。
+    pub over_70pct_budget: u64,
+    /// 最近一次观测的预算（纳秒；0 = 率未知）。
+    pub budget_ns: u64,
+}
+
+impl CallbackTimeHistogram {
+    /// 桶号（含溢出桶钳制）：`ns / 100µs`，超过 30 号桶的进 31 号溢出桶。
+    #[must_use]
+    pub const fn bucket_index(elapsed_ns: u64) -> usize {
+        let index = (elapsed_ns / CALLBACK_TIME_BUCKET_WIDTH_NS) as usize;
+        if index >= CALLBACK_TIME_BUCKETS - 1 {
+            CALLBACK_TIME_BUCKETS - 1
+        } else {
+            index
+        }
+    }
+
+    /// 记一次观测（纯算术；零分配/零锁/零 I/O）。
+    pub fn record(&mut self, elapsed_ns: u64, frames: usize, sample_rate: u32) {
+        let budget_ns = if sample_rate > 0 && frames > 0 {
+            (frames as u64).saturating_mul(1_000_000_000) / u64::from(sample_rate)
+        } else {
+            0
+        };
+        self.budget_ns = budget_ns;
+        self.samples = self.samples.saturating_add(1);
+        if elapsed_ns > self.max_ns {
+            self.max_ns = elapsed_ns;
+        }
+        let index = Self::bucket_index(elapsed_ns);
+        self.buckets[index] = self.buckets[index].saturating_add(1);
+        if budget_ns > 0 {
+            if elapsed_ns > budget_ns {
+                self.over_budget = self.over_budget.saturating_add(1);
+            }
+            if elapsed_ns > budget_ns.saturating_mul(7) / 10 {
+                self.over_70pct_budget = self.over_70pct_budget.saturating_add(1);
+            }
+        }
+    }
+
+    /// `permille`（‰，1..=1000）分位数的估计值（纳秒）。
+    #[must_use]
+    pub fn quantile_ns(&self, permille: u32) -> u64 {
+        if self.samples == 0 {
+            return 0;
+        }
+        let permille = u64::from(permille.clamp(1, 1000));
+        let rank = permille.saturating_mul(self.samples).div_ceil(1000);
+        let rank = rank.max(1);
+        let mut cumulative = 0u64;
+        for (index, count) in self.buckets.iter().enumerate() {
+            cumulative = cumulative.saturating_add(*count);
+            if cumulative >= rank {
+                if index >= CALLBACK_TIME_BUCKETS - 1 {
+                    // 溢出桶：只报下界（诚实口径：真实分位 ≥ 这个数）。
+                    return (index as u64) * CALLBACK_TIME_BUCKET_WIDTH_NS;
+                }
+                return (index as u64) * CALLBACK_TIME_BUCKET_WIDTH_NS
+                    + CALLBACK_TIME_BUCKET_WIDTH_NS / 2;
+            }
+        }
+        // 正常情况下到不了这里（rank ≤ samples = 全部桶之和）；兜底报溢出下界。
+        ((CALLBACK_TIME_BUCKETS - 1) as u64) * CALLBACK_TIME_BUCKET_WIDTH_NS
+    }
+}
+
 /// 渲染驱动的累计统计（音频线程写入，非实时线程读取 —— 只用于诊断/UI）。
 ///
 /// 刻意**不派生 `Eq`**：`quanta_per_second` 是 `f32`（浮点没有全序），
@@ -935,6 +1043,27 @@ pub struct EngineStats {
     /// 与 [`Self::xrun_count`] 同源：每次跳跃取 `max`，不回绕、不重置。
     /// 单位是帧（设备率）⇒ 与设备协商结果的 `sample_rate` 一起读。
     pub max_gap_frames: u64,
+    /// **音频回调执行耗时 p50**（纳秒；T-FIX-2012351）。
+    ///
+    /// 直方图分位（见 [`CallbackTimeHistogram`]）：名次法取桶中点，误差 ≤ 50 µs；
+    /// 0 = 尚未观测到任何回调。读它对照 [`Self::callback_time_budget_ns`]：
+    /// p50 远小于预算 = 回调普遍轻松；p50 接近预算 = 余量不足。
+    pub callback_time_p50_ns: u64,
+    /// **音频回调执行耗时 p99**（纳秒；T-FIX-2012351）。口径同上。
+    pub callback_time_p99_ns: u64,
+    /// **音频回调执行耗时 p99.9**（纳秒；T-FIX-2012351）。口径同上；任务单点名的
+    /// 对照量：p99.9 对照缓冲预算（[`Self::callback_time_budget_ns`]）。
+    pub callback_time_p999_ns: u64,
+    /// **音频回调执行耗时最大值**（纳秒；0 = 尚未观测）。
+    pub callback_time_max_ns: u64,
+    /// **音频回调超预算次数**（`elapsed > budget` 的回调数；预算未知时不记）。
+    pub callback_time_over_budget: u64,
+    /// **音频回调超 70% 预算次数**（`elapsed > 70% × budget` 的回调数；预算未知时不记）。
+    pub callback_time_over_70pct_budget: u64,
+    /// **音频回调耗时已观测样本数**（`process_quantum` 调用次数）。
+    pub callback_time_samples: u64,
+    /// **最近一次回调的预算**（纳秒 = 本次调用帧数 × 1e9 / 武装采样率；0 = 率未知）。
+    pub callback_time_budget_ns: u64,
     /// **节拍器累计触发过的咔哒声次数**（[`crate::metronome`]）。
     ///
     /// 与 [`Self::pdc_processed_blocks`] 同族：它把"节拍器真的在打拍子"变成可读的
@@ -4786,6 +4915,11 @@ pub struct EngineRuntime {
     ftz_ready: bool,
     /// 与 [`EngineStats::quanta_per_second`] 同源（实时侧只写一次, 控制面只读）。
     armed_quanta_per_second: Option<f32>,
+    /// 与 [`EngineStats::callback_time_budget_ns`] 同源：重武装时抓取的快照采样率
+    /// （T-FIX-2012351；`0` = 尚未武装 ⇒ 预算未知）。
+    armed_sample_rate: u32,
+    /// 音频回调执行耗时直方图（T-FIX-2012351；音频线程独占，见 [`CallbackTimeHistogram`]）。
+    callback_time: CallbackTimeHistogram,
     /// 与 [`EngineStats::scheduled_notes`] 同源（武装快照时抓取）。
     armed_scheduled_notes: u64,
     /// 与 [`EngineStats::note_schedule_drops`] 同源（武装快照时抓取）。
@@ -5557,6 +5691,8 @@ impl EngineRuntime {
             put!(ftz, None);
             put!(ftz_ready, false);
             put!(armed_quanta_per_second, None);
+            put!(armed_sample_rate, 0);
+            put!(callback_time, CallbackTimeHistogram::default());
             put!(armed_scheduled_notes, 0);
             put!(armed_note_schedule_drops, 0);
         }
@@ -6133,6 +6269,9 @@ impl EngineRuntime {
     ///
     /// 本函数是实时路径：零分配、零锁、零阻塞 I/O [红线 7]。
     pub fn process_quantum(&mut self, output: &mut [f32], channels: u16) {
+        // T-FIX-2012351：本次回调的执行耗时从这里开始量（`Instant` 是 vDSO 时钟，
+        // 零分配/零锁/零 I/O；判据 `tests/rt_zero_alloc.rs` 实测）。
+        let started = std::time::Instant::now();
         self.arm_fpu_once();
         // ⭐ 输入监听交接（T-FIX-2005449）：量子开头先装待装接收端（无锁交接 + 旧端退役；
         // 旁通与否不影响安装 —— 安装本身不碰输出，混入仍由下面的 `!monitor_bypass` 块门控）。
@@ -6228,6 +6367,10 @@ impl EngineRuntime {
         // 位置取"本回调全部量子都渲染完之后"而不是每个量子中间：镜像的读者是控制面，
         // 它要的是"现在引擎处在什么状态"，中间的过渡值对它没有意义；而一次回调发布
         // 一次也把原子存的总量压到最低。发布本身只做原子存（零分配/零锁/零 I/O）。
+        // 收尾记账（T-FIX-2012351）：本次回调的执行耗时进直方图；预算 = 本次帧数 /
+        // 武装采样率。位置取"发布镜像之前" ⇒ 镜像里读到的分位与本次回调一致。
+        let elapsed_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.record_callback_time(elapsed_ns, total_frames);
         let stats = self.stats();
         self.stats_mirror.publish(&stats);
     }
@@ -6248,6 +6391,25 @@ impl EngineRuntime {
         if gap_frames > self.max_gap_frames {
             self.max_gap_frames = gap_frames;
         }
+    }
+
+    /// **记录一次音频回调的执行耗时**（T-FIX-2012351；`process_quantum` 出口调用）。
+    ///
+    /// `elapsed_ns` 是本次 `process_quantum` 调用的墙上耗时；`frames` 是本次调用的
+    /// 帧数（预算 = `frames × 1e9 / armed_sample_rate`）。纯算术记账：桶自增 +
+    /// 计数器自增 —— **零分配、零锁、零 I/O、零日志** [红线 7]。
+    ///
+    /// 公开出来是为了让判据能以**模拟耗时**喂数（不依赖墙上时钟的抖动）：分位与超限
+    /// 计数的正确性由 `tests/callback_time_budget.rs` 用确定性输入钉住。
+    pub fn record_callback_time(&mut self, elapsed_ns: u64, frames: usize) {
+        self.callback_time
+            .record(elapsed_ns, frames, self.armed_sample_rate);
+    }
+
+    /// 音频回调执行耗时直方图的当前快照（`Copy`；诊断/判据用）。
+    #[must_use]
+    pub fn callback_time_histogram(&self) -> CallbackTimeHistogram {
+        self.callback_time
     }
 
     /// 当前累计统计（**只读快照**：无锁、零分配；读它不会影响渲染路径）。
@@ -6352,6 +6514,14 @@ impl EngineRuntime {
             engine_output_latency_frames: self.engine_output_latency_frames,
             xrun_count: self.xrun_count,
             max_gap_frames: self.max_gap_frames,
+            callback_time_p50_ns: self.callback_time.quantile_ns(500),
+            callback_time_p99_ns: self.callback_time.quantile_ns(990),
+            callback_time_p999_ns: self.callback_time.quantile_ns(999),
+            callback_time_max_ns: self.callback_time.max_ns,
+            callback_time_over_budget: self.callback_time.over_budget,
+            callback_time_over_70pct_budget: self.callback_time.over_70pct_budget,
+            callback_time_samples: self.callback_time.samples,
+            callback_time_budget_ns: self.callback_time.budget_ns,
             metronome_clicks: self.metronome.clicks(),
             drum_hits: self.synth.drum_hits(),
             // 鼓机器件**自己**的四个计数器：与上面那条只差一次字段汇总
@@ -7676,6 +7846,7 @@ impl EngineRuntime {
                 // 不支持的采样率 ⇒ 计量器保持未武装，主总线帧的响度字段为负无穷）。
                 bank.set_sample_rate(current.sample_rate() as f32);
                 self.armed_quanta_per_second = Some(quanta_per_second);
+                self.armed_sample_rate = current.sample_rate();
                 *armed_revision = Some(revision);
 
                 // --- 2a-cc) ⭐ `<control> set_ccN=` 的**播种**（任务单 `#110`）---
@@ -10863,10 +11034,39 @@ mod tests {
             out_toggled, out_untouched,
             "开过再关的输出须与从未碰过逐位相同"
         );
+        // 回调耗时是墙上时钟的读数，两次独立渲染必然不同，不属于“开关留痕”；
+        // 比较统计时先把 8 个回调耗时字段归零，只守音频/统计不变；计时本身
+        // 另行断言（两次各 3 个样本、同一预算）。
+        let mut stats_toggled = toggled.runtime.stats();
+        let mut stats_untouched = untouched.runtime.stats();
+        for stats in [&mut stats_toggled, &mut stats_untouched] {
+            stats.callback_time_p50_ns = 0;
+            stats.callback_time_p99_ns = 0;
+            stats.callback_time_p999_ns = 0;
+            stats.callback_time_max_ns = 0;
+            stats.callback_time_over_budget = 0;
+            stats.callback_time_over_70pct_budget = 0;
+            stats.callback_time_samples = 0;
+            stats.callback_time_budget_ns = 0;
+        }
         assert_eq!(
-            toggled.runtime.stats(),
-            untouched.runtime.stats(),
+            stats_toggled, stats_untouched,
             "开过再关的统计须与从未碰过逐位相同"
+        );
+        assert_eq!(
+            toggled.runtime.stats().callback_time_samples,
+            3,
+            "开关往返的三次量子仍须记 3 个回调耗时样本"
+        );
+        assert_eq!(
+            untouched.runtime.stats().callback_time_samples,
+            3,
+            "从未碰过的三次量子仍须记 3 个回调耗时样本"
+        );
+        assert_eq!(
+            toggled.runtime.stats().callback_time_budget_ns,
+            untouched.runtime.stats().callback_time_budget_ns,
+            "两次渲染的预算须相同"
         );
     }
 
@@ -14257,5 +14457,103 @@ mod tests {
             second_l[0], out_l[0],
             "第二块的第一帧必须与第一块不同（平滑器在继续收敛）"
         );
+    }
+}
+
+#[cfg(test)]
+mod callback_time_histogram_tests {
+    use super::*;
+
+    /// 128 帧 @ 48 kHz 的预算（纳秒；整数除法）：128 × 1e9 / 48000 = 2_666_666。
+    const BUDGET_128F_48K: u64 = 2_666_666;
+
+    #[test]
+    fn cold_histogram_reports_zero_quantiles() {
+        let hist = CallbackTimeHistogram::default();
+        assert_eq!(hist.samples, 0);
+        assert_eq!(hist.max_ns, 0);
+        assert_eq!(hist.budget_ns, 0);
+        assert_eq!(hist.quantile_ns(500), 0);
+        assert_eq!(hist.quantile_ns(990), 0);
+        assert_eq!(hist.quantile_ns(999), 0);
+        assert_eq!(hist.quantile_ns(1000), 0);
+    }
+
+    #[test]
+    fn bucket_boundaries_put_each_sample_in_exactly_one_bucket() {
+        let mut hist = CallbackTimeHistogram::default();
+        hist.record(0, 128, 48_000);
+        hist.record(99_999, 128, 48_000);
+        hist.record(100_000, 128, 48_000);
+        hist.record(199_999, 128, 48_000);
+        hist.record(3_099_999, 128, 48_000);
+        hist.record(3_100_000, 128, 48_000);
+        hist.record(10_000_000, 128, 48_000);
+        assert_eq!(hist.samples, 7);
+        assert_eq!(hist.buckets[0], 2);
+        assert_eq!(hist.buckets[1], 2);
+        assert_eq!(hist.buckets[30], 1);
+        assert_eq!(hist.buckets[31], 2);
+        assert_eq!(hist.max_ns, 10_000_000);
+        assert_eq!(hist.budget_ns, BUDGET_128F_48K);
+    }
+
+    #[test]
+    fn quantiles_follow_the_rank_rule() {
+        // 9 个 50µs（0 号桶，中点 50_000）+ 1 个 150µs（1 号桶，中点 150_000）。
+        let mut hist = CallbackTimeHistogram::default();
+        for _ in 0..9 {
+            hist.record(50_000, 128, 48_000);
+        }
+        hist.record(150_000, 128, 48_000);
+        assert_eq!(hist.samples, 10);
+        // rank(p50) = ceil(500×10/1000) = 5 → 0 号桶 → 50_000。
+        assert_eq!(hist.quantile_ns(500), 50_000);
+        // rank(p99) = ceil(990×10/1000) = 10 → 1 号桶 → 150_000。
+        assert_eq!(hist.quantile_ns(990), 150_000);
+        // rank(p99.9) = ceil(999×10/1000) = 10 → 1 号桶 → 150_000。
+        assert_eq!(hist.quantile_ns(999), 150_000);
+    }
+
+    #[test]
+    fn overflow_bucket_quantile_reports_its_lower_bound() {
+        let mut hist = CallbackTimeHistogram::default();
+        hist.record(10_000_000, 128, 48_000);
+        assert_eq!(hist.quantile_ns(500), 3_100_000);
+        assert_eq!(hist.quantile_ns(990), 3_100_000);
+        assert_eq!(hist.quantile_ns(999), 3_100_000);
+    }
+
+    #[test]
+    fn over_budget_counts_follow_the_budget() {
+        let mut hist = CallbackTimeHistogram::default();
+        // 等于预算：不超预算，但已超 70% 预算（全预算样本必然超过 70% 线）；
+        // 等于 70% 预算：不超 70%。
+        hist.record(BUDGET_128F_48K, 128, 48_000);
+        hist.record(BUDGET_128F_48K * 7 / 10, 128, 48_000);
+        assert_eq!(hist.over_budget, 0);
+        assert_eq!(hist.over_70pct_budget, 1);
+        // 预算 +1ns：超预算（同时超 70%）；70% 预算 +1ns：只超 70%。
+        hist.record(BUDGET_128F_48K + 1, 128, 48_000);
+        hist.record(BUDGET_128F_48K * 7 / 10 + 1, 128, 48_000);
+        assert_eq!(hist.over_budget, 1);
+        assert_eq!(hist.over_70pct_budget, 3);
+        assert_eq!(hist.samples, 4);
+    }
+
+    #[test]
+    fn unknown_rate_means_no_budget_accounting() {
+        // 率未知（首个重武装前）：预算 0，超限计数跳过，但样本与最大值照记。
+        let mut hist = CallbackTimeHistogram::default();
+        hist.record(1_000_000, 128, 0);
+        assert_eq!(hist.budget_ns, 0);
+        assert_eq!(hist.over_budget, 0);
+        assert_eq!(hist.over_70pct_budget, 0);
+        assert_eq!(hist.samples, 1);
+        assert_eq!(hist.max_ns, 1_000_000);
+        // 帧数为 0 也一样（预算无定义）。
+        hist.record(1_000_000, 0, 48_000);
+        assert_eq!(hist.budget_ns, 0);
+        assert_eq!(hist.samples, 2);
     }
 }

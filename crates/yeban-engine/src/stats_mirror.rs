@@ -243,6 +243,22 @@ pub struct EngineStatsMirror {
     xrun_count: AtomicU64,
     /// 见 `EngineStats::max_gap_frames`。
     max_gap_frames: AtomicU64,
+    /// 见 `EngineStats::callback_time_p50_ns`。
+    callback_time_p50_ns: AtomicU64,
+    /// 见 `EngineStats::callback_time_p99_ns`。
+    callback_time_p99_ns: AtomicU64,
+    /// 见 `EngineStats::callback_time_p999_ns`。
+    callback_time_p999_ns: AtomicU64,
+    /// 见 `EngineStats::callback_time_max_ns`。
+    callback_time_max_ns: AtomicU64,
+    /// 见 `EngineStats::callback_time_over_budget`。
+    callback_time_over_budget: AtomicU64,
+    /// 见 `EngineStats::callback_time_over_70pct_budget`。
+    callback_time_over_70pct_budget: AtomicU64,
+    /// 见 `EngineStats::callback_time_samples`。
+    callback_time_samples: AtomicU64,
+    /// 见 `EngineStats::callback_time_budget_ns`。
+    callback_time_budget_ns: AtomicU64,
     metronome_clicks: AtomicU64,
     drum_hits: AtomicU64,
     drum_triggers: AtomicU64,
@@ -348,6 +364,14 @@ impl EngineStatsMirror {
             engine_output_latency_frames: AtomicU32::new(0),
             xrun_count: AtomicU64::new(0),
             max_gap_frames: AtomicU64::new(0),
+            callback_time_p50_ns: AtomicU64::new(0),
+            callback_time_p99_ns: AtomicU64::new(0),
+            callback_time_p999_ns: AtomicU64::new(0),
+            callback_time_max_ns: AtomicU64::new(0),
+            callback_time_over_budget: AtomicU64::new(0),
+            callback_time_over_70pct_budget: AtomicU64::new(0),
+            callback_time_samples: AtomicU64::new(0),
+            callback_time_budget_ns: AtomicU64::new(0),
             metronome_clicks: AtomicU64::new(0),
             drum_hits: AtomicU64::new(0),
             drum_triggers: AtomicU64::new(0),
@@ -530,6 +554,22 @@ impl EngineStatsMirror {
         self.xrun_count.store(stats.xrun_count, Ordering::Relaxed);
         self.max_gap_frames
             .store(stats.max_gap_frames, Ordering::Relaxed);
+        self.callback_time_p50_ns
+            .store(stats.callback_time_p50_ns, Ordering::Relaxed);
+        self.callback_time_p99_ns
+            .store(stats.callback_time_p99_ns, Ordering::Relaxed);
+        self.callback_time_p999_ns
+            .store(stats.callback_time_p999_ns, Ordering::Relaxed);
+        self.callback_time_max_ns
+            .store(stats.callback_time_max_ns, Ordering::Relaxed);
+        self.callback_time_over_budget
+            .store(stats.callback_time_over_budget, Ordering::Relaxed);
+        self.callback_time_over_70pct_budget
+            .store(stats.callback_time_over_70pct_budget, Ordering::Relaxed);
+        self.callback_time_samples
+            .store(stats.callback_time_samples, Ordering::Relaxed);
+        self.callback_time_budget_ns
+            .store(stats.callback_time_budget_ns, Ordering::Relaxed);
         self.metronome_clicks
             .store(stats.metronome_clicks, Ordering::Relaxed);
         self.drum_hits.store(stats.drum_hits, Ordering::Relaxed);
@@ -679,6 +719,16 @@ impl EngineStatsMirror {
             engine_output_latency_frames: self.engine_output_latency_frames.load(Ordering::Relaxed),
             xrun_count: self.xrun_count.load(Ordering::Relaxed),
             max_gap_frames: self.max_gap_frames.load(Ordering::Relaxed),
+            callback_time_p50_ns: self.callback_time_p50_ns.load(Ordering::Relaxed),
+            callback_time_p99_ns: self.callback_time_p99_ns.load(Ordering::Relaxed),
+            callback_time_p999_ns: self.callback_time_p999_ns.load(Ordering::Relaxed),
+            callback_time_max_ns: self.callback_time_max_ns.load(Ordering::Relaxed),
+            callback_time_over_budget: self.callback_time_over_budget.load(Ordering::Relaxed),
+            callback_time_over_70pct_budget: self
+                .callback_time_over_70pct_budget
+                .load(Ordering::Relaxed),
+            callback_time_samples: self.callback_time_samples.load(Ordering::Relaxed),
+            callback_time_budget_ns: self.callback_time_budget_ns.load(Ordering::Relaxed),
             metronome_clicks: self.metronome_clicks.load(Ordering::Relaxed),
             drum_hits: self.drum_hits.load(Ordering::Relaxed),
             drum_triggers: self.drum_triggers.load(Ordering::Relaxed),
@@ -816,6 +866,14 @@ mod tests {
             engine_output_latency_frames: 46,
             xrun_count: 70,
             max_gap_frames: 71,
+            callback_time_p50_ns: 101,
+            callback_time_p99_ns: 102,
+            callback_time_p999_ns: 103,
+            callback_time_max_ns: 104,
+            callback_time_over_budget: 105,
+            callback_time_over_70pct_budget: 106,
+            callback_time_samples: 107,
+            callback_time_budget_ns: 108,
             metronome_clicks: 25,
             drum_hits: 26,
             drum_triggers: 47,
