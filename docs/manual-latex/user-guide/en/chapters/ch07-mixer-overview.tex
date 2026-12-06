@@ -20,22 +20,15 @@ watch master monitoring and loudness. The most-used effect parameters are summar
 
 \subsection{Open the mixer console}
 
-Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name (gold border when selected), the pan reading (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the track colour swatch, the automation badge (\texttt{READ} / \texttt{AUTO}, empty when the track has no lane), mute M, solo S, the level meter (peak and RMS with a dBFS readout taken from the engine's live levels), the fader (88 pixels tall, drag vertically, double-click for 0 dB), the dB readout plate, the SFZ sampler path (a text field plus SET / CLR), and the octave override (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader is not at the top: it sits below the meter, with the SFZ path and octave override below it. Console tab 2 — the mixer tab in the lower dock — shows these strips and reads the same project state.
+Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name with its track-colour badge (the selected strip takes the accent border), the input-gain (trim) row (only when the console is maximized), the insert slots, the EQ curve preview (only when maximized), the aux sends, M / S / R with the pan readout (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the fader beside the level meter (one 88-pixel unit, drag vertically, double-click for 0 dB), and the centred dB readout plate. The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader sits beside the meter, not below it. The mixer tab — and the stacked tab — in the lower dock show these strips and read the same project state.
 
-The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the \texttt{IN:} numeric field on the strip is its read/write entry. It is the very first stage, after the fader and before the insert chain, multiplying the signal by $10^{dB/20}$ before the inserts; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
+The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the trim row appears on the strip and its text field is the read/write entry (accessible id \texttt{track-N-trim}); the field carries no visible label. It is the very first stage, after the fader and before the insert chain, multiplying the signal by $10^{dB/20}$ before the inserts; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
 
 
 Mix $\to$ Reset Master Fader to 0 dB zeroes the master fader in one step — that is a
-shortcut for the master bus and does not touch any track fader. The left inspector (I)
-shows the same channel-strip details for the selected track; it is the same state as
-the mixer, so changes in either place agree.
+shortcut for the master bus and does not touch any track fader. The left inspector (I) gives a summary of the selected track instead of the mixer's full strip: an SFZ load report, the region and track groups, and a condensed channel view (inserts, EQ thumbnail, pan, fader and meter). It reads the same project state, so the values shown agree with the mixer.
 
-The READ / AUTO badge on a channel strip reports whether automation is being read:
-READ means any automation lane on the track has reading enabled (read_enabled), so the fader
-position and dB readout come from the automation value at the playhead; AUTO means a
-lane exists but reading is off, so the readout is still the project's static value;
-no badge means the track has no lane yet. The badge only reports state and changes
-no parameter.
+No badge on a channel strip reports automation reading. Each automation lane in the arrangement carries a corner mark instead (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``\texttt{●} Touch'' (or the armed mode). The mark only reports state and changes no parameter. While reading is enabled, the fader position and dB readout come from the automation value at the playhead; while it is off, the readout is still the project's static value.
 
 For "tweak while listening" to actually land in the project, check the write mode
 first: it defaults to Off (not recording), and in that state a parameter change
@@ -65,7 +58,7 @@ while other tracks are soloed (for example a reverb return).
 
 The master strip also has M and S buttons; one click is one undoable mute / solo toggle.
 Master mute silences the whole bus; master solo only toggles the master bus's own solo
-flag. It does not count towards \texttt{any\_solo} and does not silence the other tracks.
+flag. It does not count towards the project-wide solo scan (\texttt{any\_solo\_excluding\_master}) and does not silence the other tracks.
 
 \subsection{Device chain: instruments first, effects after}
 
@@ -151,21 +144,21 @@ still toggled one at a time.
 \subsection{Sends and aux buses}
 
 A send routes a copy of one path's signal to another path; an aux bus track (Track
-$\to$ New Aux Bus Track) receives those sends for summing or group processing. Sends
+$\to$ + New Aux Bus Track) receives those sends for summing or group processing. Sends
 can be created and removed from the interface and their gain adjusted; when creation
 conditions are not met, the interface states the reason rather than failing silently.
 
-The auxiliary bus is \textbf{fixed at one level}: a send may only go from a MIDI or audio track to an aux-bus track (\texttt{bridge.rs:2804-2806}), and an aux-bus track's output may only land on the master bus (\texttt{bridge.rs:2808-2810}, otherwise \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} is raised). \textbf{Bus-to-bus sends are therefore not supported} — to feed one aux bus into another, route through an insert effect or add another track. That reason string is exactly what the interface shows when it refuses.
+The auxiliary bus is \textbf{fixed at one level}: a send may only go from a MIDI or audio track to an aux-bus track, and an aux-bus track's output may only land on the master bus (\texttt{bridge.rs} \texttt{route\_connect\_ops} edge-kind match; otherwise \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} is raised for a bus output and \texttt{ROUTE\_SEND\_DEST\_REASON} for a send). \textbf{Bus-to-bus sends are therefore not supported} — to feed one aux bus into another, route through an insert effect or add another track. That reason string is exactly what the interface shows when it refuses.
 
-Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits.
+Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{crates/yeban-model/src/automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits.
 
-No aux-bus track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux bus already exists, just pick the destination in the selector (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} calls \texttt{send\_create\_ops\_for}).
+No aux-bus track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux bus already exists, just pick the destination in the selector (\texttt{lower\_dock.slint:76} \texttt{send-create-onestep}, \texttt{host.rs:10309} calls \texttt{send\_create\_ops\_for}).
 
-Send and bus connections can also be edited on the routing graph: the graph in the lower-dock send area (\texttt{routing\_graph.slint}, callbacks wired through \texttt{host::wire\_routing\_graph}) draws each track's connections to aux buses and the master bus; you can inspect, disconnect and rewire them, and those changes go through undo as well.
+Send and bus connections can also be edited on the routing graph: the graph in the lower-dock routing tab (\texttt{routing\_graph.slint}, callbacks wired through \texttt{host::wire\_routing\_graph}) draws each track's connections to aux buses and the master bus; you can inspect, disconnect and rewire them, and those changes go through undo as well.
 
 \screenshot{ch07-sends}{The sends and track-routing area inside the lower dock's Devices tab, showing destination buses, gain and create/remove entries}
 
-You do not need an aux return track first: when the project has no aux return track at all, the button changes to ``New send (auto-create aux return)'' (\texttt{lower\_dock.slint:1339}). One click creates the aux return track first and then the send, in the same batch of operations (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}), and undoing takes a single step.
+You do not need an aux return track first: when the project has no aux return track at all, the button changes to ``New send (auto-create aux return)'' (\texttt{lower\_dock.slint:1350}). One click creates the aux return track first and then the send, in the same batch of operations (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs:10309}), and undoing takes a single step.
 
 The lower dock also has a ``Routing graph'' tab showing the whole routing as nodes and edges (\texttt{routing\_graph.slint}): disconnect an edge, rewire an edge to a new destination (clicking the destination submits immediately), or add a new connection for the current track (output or send). An invalid connection is rejected by the model at submit time, with the reason in the status line; sidechain edges cannot be rewired here.
 
@@ -187,7 +180,7 @@ To create an edge, select the source track, then use Set as output or Add send o
 
 \subsection{Master-bus and aux-bus controls}
 
-The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it to return to 0 dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux bus track from Track $\to$ + New Aux Bus Track; when no aux bus track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
+The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it for 0 dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux bus track from Track $\to$ + New Aux Bus Track; when no aux bus track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
 
 The send strip lives in the bottom Device Rack tab (F9): one row per send, showing the destination bus ($\to$ destination name), a gain fader and a remove button ($\times$); the create area has a destination selector and the New Send button, and the panel states the reason when creation conditions are not met.
 
@@ -206,8 +199,9 @@ The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK
 Every channel strip and the master have a meter bar whose height is \textbf{that frame's peak folded to a $0$--$1$ fraction}: even an overload only pins the bar at $1.0$ instead of bursting it. Colours come in three tiers (and they are not the same thresholds):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Master bar: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the master turns colour earlier than the strips, deliberately so. (Architecture anchor ARCH-METER-001, see \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
+\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2890}).
+\item Mixer master strip: the same $0.8$ threshold as the channel strips (\texttt{lower\_dock.slint:3717/:3735}); overload $\to$ alert red, otherwise above $0.8$ $\to$ warning amber, else normal.
+\item Control Room master meter: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the Control Room turns colour earlier than the mixer strips, deliberately so. (Architecture anchor ARCH-METER-001, see \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
 \end{itemize}
 
 \textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs:105-108} defines it, \texttt{:715-723} latches, \texttt{:747-752} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.
@@ -220,7 +214,7 @@ The master channel strip carries mute (\texttt{dock-master-mute}) and solo (\tex
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{Master mute}: muting folds the master gain to \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — it mutes only live monitoring: silence in the speakers, but the meters still show the true signal; export auto-bypasses master mute (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), so the exported file is unaffected.
-\item \textbf{Master solo}: the button state toggles, but by the Logic Pro rule the master is \textbf{excluded from the project-wide \texttt{any\_solo} scan} (\texttt{host.rs:4221-4226}: all callers must use \texttt{any\_solo\_excluding\_master}). Pressing master solo therefore does \textbf{not} silence the other tracks, and must not raise the ``other tracks are soloed'' warning.
+\item \textbf{Master solo}: the button state toggles, but by the Logic Pro rule the master is \textbf{excluded from the project-wide solo scan} (\texttt{host.rs:4220-4232}; the predicate is \texttt{YebanProjectV1::any\_solo\_excluding\_master}, \texttt{project.rs:2993}: all callers must use it). Pressing master solo therefore does \textbf{not} silence the other tracks, and must not raise the ``other tracks are soloed'' warning.
 \item Rule of thumb: master mute = silence the monitoring (export unaffected); master solo = the lamp changes, not who is heard.
 \end{itemize}
 
@@ -290,7 +284,7 @@ the six factory presets become audible and applicable again.
 A saved preset is written to the user preset library, not into the project container; open
 another project and the same user library is still there. This version has no favourites.
 
-The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``applied `<X>' to track-...''; if anything was skipped it appends ``skipped sends: a, b'' and ``skipped macros: N'' (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}.
+The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``已应用「<X>」到 track-...'' — a Chinese hardcoded string, ``applied <X> to track-...'' (\texttt{host.rs:32458}); if anything was skipped it appends ``；跳过发送：a, b'' and ``；跳过宏：N 个'' (\texttt{host.rs:32460/:32463}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}.
 
 
 \section{Division of Labour with the Mixing Manual}
