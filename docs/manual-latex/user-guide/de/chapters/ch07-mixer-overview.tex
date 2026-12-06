@@ -234,6 +234,9 @@ Ein gespeichertes Preset landet in der Benutzer-Preset-Bibliothek, nicht im Proj
 ein anderes Projekt öffnen und dieselbe Benutzerbibliothek ist weiterhin da. Diese Version hat
 keine Favoriten.
 
+Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Oberfläche zeichnet nur und scannt weder Platte noch Dateinamen. „Anwenden`` je Zeile schickt die \texttt{id} nach oben, nutzt dieselbe \texttt{build\_apply\_ops} wie das MCP-Tool \texttt{yeban\_apply\_preset} und committet über \texttt{commit\_ops} — also \textbf{rückgängig machbar}. Der Erfolg lautet „`<X>' auf track-... Angewendet``; wurde etwas übersprungen, folgt „übersprungene Sends: a, b`` und „übersprungene Makros: N`` (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{Übersprungen ist kein Fehler} — die Spur hatte kein passendes Send bzw. Makro, der Rest wurde angewendet. Fehlt die Sample-Bibliothek, Die Liste wird durch einen strukturierten Hinweis „Sample-Bibliothek fehlt`` mit Ein-Klick-Download ersetzt; das Panel öffnet trotzdem, statt Zeilen vorzutäuschen. Die Barrierefreiheits-ID der Tafel lautet \texttt{preset-library-dialog}.
+
+
 \section{Arbeitsteilung mit dem Misch-Handbuch}
 
 Dieses Kapitel ist nur eine Übersicht: wo man Steuerelemente findet, grob wie ein

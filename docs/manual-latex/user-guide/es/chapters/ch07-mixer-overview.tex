@@ -236,6 +236,9 @@ panel y los seis presets de fábrica volverán a ser audibles y aplicables.
 Un preset guardado se escribe en la biblioteca de usuario, no en el contenedor del proyecto;
 abra otro proyecto y la misma biblioteca de usuario seguirá ahí. Esta versión no tiene favoritos.
 
+El host proyecta las filas desde \texttt{list\_presets\_json("all", None)}; la interfaz solo dibuja y no recorre el disco ni interpreta nombres de archivo. El «Aplicar» de cada fila envía el \texttt{id}; usa el mismo \texttt{build\_apply\_ops} que la herramienta MCP \texttt{yeban\_apply\_preset} y confirma con \texttt{commit\_ops}, así que es \textbf{deshacible}. El éxito dice «aplicado `<X>' a track-...»; si se omitió algo, añade «envíos omitidos: a, b» y «macros omitidos: N» (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{Omitir no es fallar}: esa pista no tenía envío o macro que encajar, y el resto sí se aplicó. Si falta la biblioteca de samples, la lista se sustituye por un aviso estructurado de «biblioteca de samples ausente» con descarga en un clic; el panel se abre igual en vez de fingir filas. El id de accesibilidad del panel es \texttt{preset-library-dialog}.
+
+
 \section{Reparto de trabajo con el manual de mezcla}
 
 Este capítulo es solo una vista general: dónde encontrar los controles, a grandes

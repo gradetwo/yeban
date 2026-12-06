@@ -202,6 +202,9 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 另存的预制写进用户预制库，不写进工程容器；换一个工程打开，同一份用户库照样可用。
 本版本没有收藏夹。
 
+列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。
+
+
 \section{与混音手册的分工}
 
 本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。

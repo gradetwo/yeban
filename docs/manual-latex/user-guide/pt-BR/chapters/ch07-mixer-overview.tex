@@ -230,6 +230,9 @@ o painel e os seis presets de fábrica voltarão a ser audíveis e aplicáveis.
 Um preset salvo vai para a biblioteca de presets do usuário, não para o contêiner do projeto;
 abra outro projeto e a mesma biblioteca de usuário continuará lá. Esta versão não tem favoritos.
 
+O host projeta as linhas de \texttt{list\_presets\_json("all", None)}; a interface só desenha e não varre o disco nem interpreta nomes de arquivo. O «Aplicar» de cada linha envia o \texttt{id}; usa o mesmo \texttt{build\_apply\_ops} da ferramenta MCP \texttt{yeban\_apply\_preset} e confirma via \texttt{commit\_ops}, portanto é \textbf{desfazível}. O sucesso diz «aplicado `<X>' a track-...»; se algo foi ignorado, acrescenta «sends ignorados: a, b» e «macros ignorados: N» (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{Ignorar não é falhar} — a faixa não tinha send ou macro correspondente, e o resto foi aplicado. Se a biblioteca de samples faltar, a lista é trocada por um aviso estruturado de «biblioteca de samples ausente» com download em um clique; o painel abre mesmo assim, sem fingir linhas. O id de acessibilidade do painel é \texttt{preset-library-dialog}.
+
+
 \section{Divisão de trabalho com o manual de mixagem}
 
 Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um

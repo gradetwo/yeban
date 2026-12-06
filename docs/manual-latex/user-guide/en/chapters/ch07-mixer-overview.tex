@@ -226,6 +226,9 @@ the six factory presets become audible and applicable again.
 A saved preset is written to the user preset library, not into the project container; open
 another project and the same user library is still there. This version has no favourites.
 
+The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``applied `<X>' to track-...''; if anything was skipped it appends ``skipped sends: a, b'' and ``skipped macros: N'' (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}.
+
+
 \section{Division of Labour with the Mixing Manual}
 
 This chapter is an overview only: where to find controls, roughly how a signal flows,

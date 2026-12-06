@@ -216,6 +216,9 @@ Un préréglage enregistré est écrit dans la bibliothèque utilisateur, pas da
 projet ; ouvrez un autre projet et la même bibliothèque utilisateur est toujours là. Cette version
 n'a pas de favoris.
 
+L'hôte projette les lignes depuis \texttt{list\_presets\_json("all", None)} ; l'interface ne fait que dessiner, sans scanner le disque ni interpréter les noms de fichiers. Le « Appliquer » de chaque ligne remonte l'\texttt{id}, utilise le même \texttt{build\_apply\_ops} que l'outil MCP \texttt{yeban\_apply\_preset} et valide via \texttt{commit\_ops} : c'est donc \textbf{annulable}. Le succès dit « `<X>' appliqué à track-... » ; si des éléments ont été sautés, il ajoute « envois ignorés : a, b » et « macros ignorées : N » (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{Un saut n'est pas un échec} : cette piste n'avait pas d'envoi ou de macro correspondant, le reste a bien été appliqué. Si la bibliothèque d'échantillons manque, la liste est remplacée par un message structuré « bibliothèque d'échantillons absente » avec téléchargement en un clic ; le panneau s'ouvre quand même au lieu de feindre des lignes. L'identifiant d'accessibilité du panneau est \texttt{preset-library-dialog}.
+
+
 \section{Division du travail avec le manuel de mixage}
 
 Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Les paramètres, les plages et les usages typiques de chaque effet font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».
