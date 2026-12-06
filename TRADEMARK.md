@@ -4,6 +4,8 @@
 
 “夜半”、“Yeban”、“Yeban DAW” 以及相关徽标系夜半开源项目的项目标识。
 
+项目仓库：<https://github.com/gradetwo/yeban>。
+
 本文档及代码库中提及的所有第三方商标、服务标记、注册商标及商业外观，均属于其各自合法持有者的独立财产。本项目使用这些名称仅用于技术事实描述、协议兼容性说明或历史工业标准指引，绝不代表、暗示或构成本项目受其赞助、从属、背书或与其存在任何商业合资关系。
 
 ## 2. 第三方商标声明清单 (Third-Party Trademarks List)
@@ -18,8 +20,8 @@
 | **Studio One** | PreSonus Audio Electronics, Inc. | 仅用于指称全局拖拽编排与集成母带工程交互设计参考 |
 | **VST / VST3 / ASIO** | Steinberg Media Technologies GmbH | 仅用于指称行业标准插件接口与底层音频驱动接口 |
 | **CLAP** | CLAP Project / Free Software Community | 仅用于指称现代化开源开放音频插件格式 |
-| **TR-808 / TR-909** | Roland Corporation | 内部模型命名为 `classic-808-style` / `classic-909-style`，仅指称经典模拟模拟鼓机电路风格 |
-| **Solid State Logic / SSL** | Solid State Logic | 内部算法命名为 `bus_comp_model`，UI 避免直接使用专有商标 |
+| **TR-808 / TR-909** | Roland Corporation | 仅用于指称经典模拟鼓机电路风格；本文不声称内部模型名称 |
+| **Solid State Logic / SSL** | Solid State Logic | 仅用于指称总线压缩风格；UI 避免直接使用专有商标，本文不声称内部算法名称 |
 | **SoundFont / SF2** | E-mu Systems / Creative Technology | 仅指称 SoundFont 兼容之 SF2 开放音色库规范 |
 
 ## 3. 商标使用规范 (Use of Yeban Trademarks)
@@ -31,4 +33,4 @@
 2. **禁止的使用**：
    - 严禁将“夜半”或“Yeban”作为您自己的商业闭源产品名称或公司名称的一部分；
    - 严禁误导用户使之认为您的派生版本是由夜半官方团队维护、测试或发布的；
-   - 严禁在修改后的派生二进制发布物中直接保留未经修改的官方夜半商标与图标，除非获得明确书面授权。
+   - 严禁在修改后的派生二进制发布物中直接保留未经修改的官方夜半商标与图标，除非获得明确书面授权。书面授权请联系：<yeban@wangda.today>。
