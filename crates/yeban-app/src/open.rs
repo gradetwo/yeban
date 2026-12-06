@@ -2014,7 +2014,7 @@ mod tests {
                         && text.contains(UPGRADE_URL),
                     "{lang:?} 升级提示必须带两侧版本与下载地址；实际: {text}"
                 );
-                if lang != Language::ZhCn {
+                if lang != Language::ZhCn && lang != Language::JaJp {
                     assert!(
                         !has_cjk(&text),
                         "{lang:?} 升级提示不得残留中文；实际: {text}"
