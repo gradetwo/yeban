@@ -37,24 +37,26 @@
 
 | # | theory API（文件:行） | 签名 | 本线怎么用（MCP 侧行号） |
 | :--- | :--- | :--- | :--- |
-| 1 | `crates/yeban-theory/src/genre.rs:2474` | `pub fn get(id: &str) -> Result<&'static GenreRule, TheoryError>` | `preset_parts` 判"风格是否存在"：`section_build.rs:441`；`GenreNotFound` → 契约码 `STYLE_NOT_FOUND`（**语义未放松**） |
-| 2 | `crates/yeban-theory/src/genre.rs:2490` | `pub fn ids() -> Vec<&'static str>` | `available_presets()`（`section_build.rs:353`）= 错误响应 `data.availablePresets` 的**唯一来源** |
-| 3 | `crates/yeban-theory/src/genre.rs:2458` | `pub const fn len() -> usize` | 错误响应 `data.presetCount`（182） |
-| 4 | `crates/yeban-theory/src/genre.rs:2452` | `pub const fn all() -> &'static [GenreRule]` | 判据 ② 的全库遍历（MCP 生产路径不需要它；它让判据能独立复算） |
-| 5 | `crates/yeban-theory/src/genre.rs:113` | `pub fn primary_scale(&self, tonic: PitchClass) -> Result<Scale, TheoryError>` | `genre_voice_count`（`section_build.rs:374`）用固定参考主音 `PitchClass::C`（`REFERENCE_TONIC`）取该流派的音阶，用来把它的典型走向展开成真实和弦 |
-| 6 | `crates/yeban-theory/src/progression.rs:413` | `pub fn parse(text: &str) -> Result<Self, TheoryError>` | 同上：把 `GenreRule.typical_progressions` 的罗马数字文本解析成走向 |
-| 7 | `crates/yeban-theory/src/progression.rs:557` | `pub fn chords(&self, key: &Scale) -> Vec<Chord>` | 同上：走向 → 真实和弦序列 |
-| 8 | `crates/yeban-theory/src/chord.rs:457` | `pub fn pitch_classes(&self) -> Vec<PitchClass>` | 同上：和弦 → 构成音数（三和弦 3 / 七和弦 4）⇒ **声部数** |
-| 9 | `crates/yeban-theory/src/scale.rs:209` | `pub fn parse(text: &str) -> Result<Self /*ScaleKind*/, TheoryError>` | `parse_scale`（`section_build.rs:483`）判调式：接受面（`minor` / `natural_minor` / `自然小调` / `aeolian` / …）与语义**都由 theory 决定** |
-| 10 | `crates/yeban-theory/src/scale.rs:159` | `pub const fn name(self) -> &'static str` | 公开调式名（`mode_names()`，`section_build.rs:195`）与 `Scale::canonical()` 的调式文本 |
-| 11 | `crates/yeban-theory/src/scale.rs:288` | `pub const fn new(tonic: PitchClass, kind: ScaleKind) -> Self` | `Scale::theory_scale()`（`section_build.rs:337`）：MCP 的 `Scale` → theory 的音阶视图 |
-| 12 | `crates/yeban-theory/src/scale.rs:361` | `pub fn contains(&self, pc: PitchClass) -> bool` | `snap_into_scale`（`section_build.rs:532`）：音阶内容（有哪些音级）的**唯一判据** |
-| 13 | `crates/yeban-theory/src/pitch.rs:251` | `pub const fn new(value: u8) -> Result<PitchClass, TheoryError>` | 音级构造（音名表 → `PitchClass`，以及收拢候选音级） |
-| 14 | `crates/yeban-theory/src/pitch.rs:267` | `pub const fn semitones(self) -> u8` | 移调量 `delta = (tonic.semitones() + 12 - material.root_pc) % 12` |
-| 15 | `crates/yeban-theory/src/pitch.rs:418` | `pub const C: Self` | `REFERENCE_TONIC`（只用于"和弦构成音数"——该量与主音无关，见 §5.4） |
-| 16 | `crates/yeban-theory/src/error.rs:110` | `enum TheoryError { …, GenreNotFound, … }` | `preset_parts` 的映射依据（`GenreNotFound` ↔ `STYLE_NOT_FOUND`） |
+| 1 | `crates/yeban-theory/src/genre.rs:3033` | `pub fn get(id: &str) -> Result<&'static GenreRule, TheoryError>` | `preset_parts` 判"风格是否存在"：`section_build.rs:661`；`GenreNotFound` → 契约码 `STYLE_NOT_FOUND`（**语义未放松**） |
+| 2 | `crates/yeban-theory/src/genre.rs:3049` | `pub fn ids() -> Vec<&'static str>` | `available_presets()`（`section_build.rs:512`）= 错误响应 `data.availablePresets` 的**唯一来源** |
+| 3 | `crates/yeban-theory/src/genre.rs:3017` | `pub const fn len() -> usize` | 错误响应 `data.presetCount`（182） |
+| 4 | `crates/yeban-theory/src/genre.rs:3011` | `pub const fn all() -> &'static [GenreRule]` | 判据 ② 的全库遍历（MCP 生产路径不需要它；它让判据能独立复算） |
+| 5 | `crates/yeban-theory/src/genre.rs:157` | `pub fn primary_scale(&self, tonic: PitchClass) -> Result<Scale, TheoryError>` | `genre_voice_count`（`section_build.rs:533`）用固定参考主音 `PitchClass::C`（`REFERENCE_TONIC`）取该流派的音阶，用来把它的典型走向展开成真实和弦 |
+| 6 | `crates/yeban-theory/src/progression.rs:431` | `pub fn parse(text: &str) -> Result<Self, TheoryError>` | 同上：把 `GenreRule.typical_progressions` 的罗马数字文本解析成走向 |
+| 7 | `crates/yeban-theory/src/progression.rs:570` | `pub fn chords(&self, key: &Scale) -> Vec<Chord>` | 同上：走向 → 真实和弦序列 |
+| 8 | `crates/yeban-theory/src/chord.rs:484` | `pub fn pitch_classes(&self) -> Vec<PitchClass>` | 同上：和弦 → 构成音数（三和弦 3 / 七和弦 4）⇒ **声部数** |
+| 9 | `crates/yeban-theory/src/scale.rs:209` | `pub fn parse(text: &str) -> Result<Self /*ScaleKind*/, TheoryError>` | `parse_scale`（`section_build.rs:751`）判调式：接受面（`minor` / `natural_minor` / `自然小调` / `aeolian` / …）与语义**都由 theory 决定** |
+| 10 | `crates/yeban-theory/src/scale.rs:159` | `pub const fn name(self) -> &'static str` | 公开调式名（`mode_names()`，`section_build.rs:334`）与 `Scale::canonical()` 的调式文本 |
+| 11 | `crates/yeban-theory/src/scale.rs:288` | `pub const fn new(tonic: PitchClass, kind: ScaleKind) -> Self` | `Scale::theory_scale()`（`section_build.rs:495`）：MCP 的 `Scale` → theory 的音阶视图 |
+| 12 | `crates/yeban-theory/src/scale.rs:363` | `pub fn contains(&self, pc: PitchClass) -> bool` | `snap_into_scale`（`section_build.rs:901`）：音阶内容（有哪些音级）的**唯一判据** |
+| 13 | `crates/yeban-theory/src/pitch.rs:245` | `pub const fn new(value: u8) -> Result<PitchClass, TheoryError>` | 音级构造（音名表 → `PitchClass`，以及收拢候选音级） |
+| 14 | `crates/yeban-theory/src/pitch.rs:261` | `pub const fn semitones(self) -> u8` | 移调量 `delta = (tonic.semitones() + 12 - material.root_pc) % 12` |
+| 15 | `crates/yeban-theory/src/pitch.rs:416` | `pub const C: Self` | `REFERENCE_TONIC`（只用于"和弦构成音数"——该量与主音无关，见 §5.4） |
+| 16 | `crates/yeban-theory/src/error.rs:14` | `enum TheoryError { …, GenreNotFound, … }` | `preset_parts` 的映射依据（`GenreNotFound` ↔ `STYLE_NOT_FOUND`） |
 | 17 | `crates/yeban-theory/src/scale.rs:96` | `pub const fn intervals(self) -> &'static [u8]` | **不直接调用**，但它是 #9/#12 的语义来源（音阶间隔表在 theory 里，MCP 不复制） |
-| 18 | `crates/yeban-theory/src/genre.rs:126` / `:145` | `pub fn sketch(&self, tonic: PitchClass, bars: u32) -> Result<Vec<ChordSpan>, TheoryError>` / `pub fn chords(&self, tonic) -> Result<Vec<Chord>, TheoryError>` | **未调用**（生产路径与判据都不用；`sketch` 只取**第一条**典型走向，会丢掉 `funk` 的七和弦 ⇒ 本线改用"全部走向 + `Progression::chords`"，见 §3.2。它只出现在设计探针与一条注释里） |
+| 18 | `crates/yeban-theory/src/genre.rs:176` / `:197` | `pub fn sketch(&self, tonic: PitchClass, bars: u32) -> Result<Vec<ChordSpan>, TheoryError>` / `pub fn chords(&self, tonic) -> Result<Vec<Chord>, TheoryError>` | **未调用**（生产路径与判据都不用；`sketch` 只取**第一条**典型走向，会丢掉 `funk` 的七和弦 ⇒ 本线改用"全部走向 + `Progression::chords`"，见 §3.2。它只出现在设计探针与一条注释里） |
+
+> （2026-12-06 订正，基线 `ead98f0`：本节 26 处锚点逐项重测，22 处漂移已改、4 处仍成立；旧读数逐项对照见 T-FIX-2013620 回执。）
 
 **"没有复制逻辑"的机械证据**（本机真跑）：
 
