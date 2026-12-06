@@ -7,7 +7,7 @@
 \begin{description}
   \item[project] The user's work, stored as a \texttt{.yeban} container holding tracks, clips, notes, device chains and assets. 工程.
   \item[asset pool] The collection of samples/materials embedded in a project, addressed by content hash. 资产池.
-  \item[asset hash] The SHA-256 identity of an asset in the pool. 资产哈希.
+  \item[content hash] The SHA-256 identity of an asset in the pool. 内容哈希.
   \item[track] One row/path in the arrangement area, carrying clips and a device chain. 轨道.
   \item[master bus] The special track to which all tracks sum; it produces no file in stem export but is named in the skipped list. 主总线.
   \item[clip] A segment of MIDI notes or audio on the timeline. 片段.
@@ -15,18 +15,24 @@
   \item[scene] A set of clips launched together; modeled by SceneV3. 场景.
   \item[take] One recorded version of a passage; modeled by TakeGroup / TakeSegment. 录制片段.
   \item[piano roll] A MIDI note editor with time on the horizontal axis and pitch on the vertical axis. 钢琴卷帘.
+  \item[MIDI] The Musical Instrument Digital Interface: the format for note, velocity and controller data; the notes in a clip are MIDI events. MIDI.
   \item[note] A MIDI event with pitch, velocity and start/end time. 音符.
   \item[velocity] The strength value of a note. 力度.
+  \item[grid] The evenly spaced time divisions on the timeline (1/1 to 1/64, seven steps, default 1/16); quantize and snap align to the grid. 网格.
   \item[quantize] Snapping note timing to the grid. 量化.
+  \item[snap] Snapping a move or drop point to the nearest grid line; off means free movement. 吸附.
   \item[step editing] Entering notes one fixed step at a time. 步进编辑.
   \item[playhead] The time cursor marking the current playback/edit position. 播放头.
   \item[transport bar] The top bar with play/pause, stop, return to start, cycle, metronome and tempo controls. 走带栏.
-  \item[cycle] Repeated playback over a selected range; key C. 循环.
   \item[punch-in / punch-out] The punch range on the transport bar: recording starts at the punch-in point and stops at the punch-out point; punch-in-ticks of -1 means no punch is set. 打点入 / 打点出.
   \item[metronome / count-in] The metronome is a continuous beat during playback (toggled with Cmd/Ctrl+Alt+N); the count-in is a pre-record count (toggled with Cmd/Ctrl+Alt+D, ToggleCountIn). The two are controlled separately. 节拍器与预备拍.
+  \item[cycle / loop] Repeated playback over a selected range; key C. 循环.
   \item[tempo] Playback speed expressed in BPM. 速度.
+  \item[beat] The basic musical time unit; the time signature counts beats per bar and their value. 拍.
   \item[time signature] Beats per bar and the beat value. 拍号.
   \item[bar] A time unit defined by the time signature. 小节.
+  \item[tick] The smallest timecode unit; timecode reads BBB.BB.TTT and the last group is ticks, at PPQ 960. tick.
+  \item[timecode] A BBB.BB.TTT position readout: bar (3 digits), beat (2 digits), tick (3 digits). 时间码.
   \item[arrangement area] The central workspace with tracks as rows and time as columns. 编曲区.
   \item[workspace] One of four personas — Yeban Overview (YebanDefault), Live Launch (AbletonLive), Linear Arrangement (LogicPro) and Mixer Console (CubasePro) — switched from the command palette; no number-key binding; bare 1--5 select piano-roll tools. 工作区.
   \item[inspector] Upper-left pane showing the selected track's channel strip and device parameters; I toggles it. 检查器.
@@ -42,8 +48,8 @@
   \item[drum machine] A step-grid editor for percussion notes; pattern length sets the loop length. 鼓机.
   \item[preset] A saved and reloadable combination of device parameters. 预设.
   \item[SFZ] A sampled-instrument description format; Yeban can load SFZ files. SFZ.
-  \item[JSFX / ysfx] A scripted audio-effect format; the Yeban GUI can inject a \texttt{.jsfx} file for ysfx to render. JSFX.
   \item[plugin] An external instrument or effect module. 插件.
+  \item[ARA] Audio Random Access: the interface letting a plugin read and write host audio directly; see the plugin panel. ARA.
   \item[mixer console] A bottom tab with one channel strip per track; opened with X / F8. 混音控制台.
   \item[channel strip] The volume, pan, inserts and sends controls for one path in the mixer. 通道条.
   \item[insert chain] Effects placed in series on a channel's signal path. 插入链.
@@ -54,21 +60,25 @@
   \item[mute / solo] Track-header switches: silence the track / listen only to the track. 静音 / 独奏.
   \item[automation] A recorded and replayed parameter-over-time curve; Cmd/Ctrl+Shift+A shows its lane. 自动化.
   \item[clip launch matrix] The Live Launch Workspace (Session view), triggering clips from a grid; Tab switches views when the main canvas is focused, F5 only shows the Session view. Clip 激发矩阵.
+  \item[lane] One horizontal row for a single parameter, e.g. an automation lane or the velocity lane; each lane draws one curve. 泳道.
+  \item[slot] One (scene, track) cell in the Session view; it stores only a reference to a clip, never a copy. 槽位.
   \item[Time Machine] A panel that draws the undo commit chain as a graph and returns to any version. 时光机.
   \item[history DAG] The directed acyclic graph formed by every edit commit. 提交图谱.
-  \item[operations log] Yeban's append-only log of every edit. 操作日志.
+  \item[snapshot] A periodic engine state digest; used only as a deterministic check, with no restore path from a snapshot. 快照.
   \item[fade-in / fade-out] A gradual gain change at the head/tail of a clip. 淡入 / 淡出.
   \item[crossfade] A gain transition across the overlap of two adjacent clips. 交叉淡化.
   \item[stems] Audio files exported one per track. 分轨.
+  \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
   \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; checked against the target on export. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
   \item[project archiving] Packaging a project with the materials it needs. 工程打包.
+  \item[import] Reading an external MIDI or audio file into the project as a clip or an asset. 导入.
+  \item[project archive] Packaging a project with the materials it needs. 工程打包.
   \item[template] A reusable project skeleton used for New from Template or Save As Template. 模板.
   \item[recent projects] The locally recorded list of recently opened projects. 最近工程.
   \item[MissingSample] An SFZ or sample file on disk that cannot be found when saving or exporting (not found, unreadable, path escape, unsupported format), or a legacy path-mapping reuse failure; recorded as sfz_missing / sample_missing, the save is not refused, and the receipt names the missing count and first reason. 缺失样本.
   \item[receipt] The measured-summary output produced after an operation, e.g.\ a stem-export receipt. 回执.
-  \item[test criterion] An automated, assertable verification item. 判据.
   \item[TUI] The terminal-user-interface entry point. TUI.
   \item[CLI] The command-line entry point, e.g.\ \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI.
   \item[MCP] The Model Context Protocol entry point exposing Yeban's \texttt{yeban_*} tool set. MCP.

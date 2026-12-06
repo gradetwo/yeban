@@ -7,7 +7,7 @@
 \begin{description}
   \item[工程（project）] 作品文件，扩展名 \texttt{.yeban}；一个容器装着轨道、片段、音符、设备链与所用素材。
   \item[资产池（asset pool）] 工程内嵌的样本/素材集合，按内容哈希寻址，保存与导出时与工程同行。
-  \item[资产哈希（AssetHash）] 资产在池中的 SHA-256 身份。
+  \item[内容哈希（content hash）] 资产在池中的 SHA-256 身份。
   \item[轨道（track）] 编曲区里的一行/一路，承载片段与设备链。
   \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
   \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
@@ -15,9 +15,12 @@
   \item[场景（scene）] 一组可一键激发的片段组合；模型为 SceneV3。
   \item[录制片段（take）] 一次录制产出的片段版本；模型为 TakeGroup / TakeSegment。
   \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
+  \item[MIDI] 一种数字乐器接口标准，传输音符、力度与控制器数据；片段里的音符就是 MIDI 事件。
   \item[音符（note）] 卷帘里的一条 MIDI 事件，含音高、力度、起止时间。
   \item[力度（velocity）] 音符的强弱值。
+  \item[网格（grid）] 时间轴上的等距刻度线（1/1 至 1/64 七档，缺省 1/16）；量化与吸附都以网格为基准。
   \item[量化（quantize）] 把音符时间吸附到网格。
+  \item[吸附（snap）] 把移动或落点自动对齐到最近网格线的开关；关掉则自由移动。
   \item[步进编辑（step editing）] 按固定步长逐格录入音符。
   \item[播放头（playhead）] 指示当前播放/编辑位置的时间游标。
   \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
@@ -25,8 +28,11 @@
   \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；punch-in-ticks 为 -1 表示未设打点。
   \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍，预备拍是录音前的计数；两者分开控制：节拍器开关是 Cmd/Ctrl+Alt+N，预备拍开关是 Cmd/Ctrl+Alt+D（ToggleCountIn）。
   \item[速度（tempo）] 以 BPM 表示的播放速度。
+  \item[拍（beat）] 音乐的基本时间单位；拍号规定每小节有几拍、每拍多长。
   \item[拍号（time signature）] 每小节拍数与拍值。
   \item[小节（bar / measure）] 按拍号划分的时间单位。
+  \item[tick] 时间码里的最小单位；时间码形如 BBB.BB.TTT，末段即 tick，PPQ 为 960。
+  \item[时间码（timecode）] BBB.BB.TTT 格式的位置读数：小节（3 位）、拍（2 位）、tick（3 位）。
   \item[编曲区（arrangement area）] 中部按行排列轨道、按列展开时间的主工作区。
   \item[工作区（workspace）] 四种 persona 布局：夜半全景（YebanDefault）、现场激发（AbletonLive）、线性编曲（LogicPro）、混音控制台（CubasePro），经命令面板切换；切换无数字键绑定，裸 1--5 是钢琴卷帘工具。
   \item[检查器（inspector）] 左栏上半，显示选中轨的通道条与设备参数；I 显隐。
@@ -42,8 +48,8 @@
   \item[鼓机（drum machine）] 步进网格编辑器：按步长逐格录入打击乐音符，pattern length 决定循环长度。
   \item[预设（preset）] 可保存与加载的设备参数组合。
   \item[SFZ] 一种采样乐器描述格式；夜半支持加载 SFZ 文件。
-  \item[JSFX / ysfx] 一种脚本化音频效果格式；夜半 GUI 支持注入 \texttt{.jsfx} 文件交由 ysfx 渲染。
   \item[插件（plugin）] 外部乐器或效果模块。
+  \item[ARA] 音频随机访问接口：插件直接读写宿主音频数据的绑定方式，见插件面板。
   \item[混音控制台（mixer console）] 底部页签，每轨一条通道条；X / F8 打开。
   \item[通道条（channel strip）] 混音台里一路的音量、声像、插入与发送控制。
   \item[插入链（insert chain）] 串接在通道信号路径上的效果器。
@@ -54,15 +60,19 @@
   \item[静音 / 独奏（mute / solo）] 轨道头的两个开关：屏蔽该轨 / 只听该轨。
   \item[自动化（automation）] 参数随时间变化的记录与回放；Cmd/Ctrl+Shift+A 显示泳道。
   \item[Clip 激发矩阵（Clip Launch Matrix）] Live Launch Workspace（Session 视图），以格子触发片段；Tab 在主画布聚焦时切换视图，F5 只显示会话视图。
+  \item[泳道（lane）] 编曲区里按参数分开的一条横道，如自动化泳道、力度泳道；每条泳道只画一种参数的曲线。
+  \item[槽位（slot）] Session 视图里（场景，轨道）格子：只保存对片段的引用，不复制片段。
   \item[时光机（Time Machine）] 把撤销提交链画成图谱并回到任意版本的面板。
   \item[提交图谱（history DAG）] 由每次编辑提交构成的有向无环图。
-  \item[操作日志（ops log）] 夜半把每次编辑记录为追加操作的日志。
+  \item[快照（snapshot）] 引擎在固定间隔记下的一份状态摘要；只作确定性核对，不能从快照恢复。
   \item[淡入 / 淡出（fade-in / fade-out）] 片段首尾增益的渐变。
   \item[交叉淡化（crossfade）] 相邻片段重叠区间的增益过渡。
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
+  \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
   \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；导出时按目标响度与真峰值上限校验。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
+  \item[导入（import）] 把外部的 MIDI 或音频文件读进工程，成为片段或资产。
   \item[工程打包（project archiving）] 把工程与所需素材打包归档。
   \item[模板（template）] 可复用的工程骨架，可从模板新建或另存为模板。
   \item[最近工程（recent projects）] 本机记录的近期打开工程列表。
