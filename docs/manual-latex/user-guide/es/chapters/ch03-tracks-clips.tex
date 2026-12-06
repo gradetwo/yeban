@@ -38,7 +38,7 @@ las operaciones de esa pista). Silencio enmudece la pista. Solo no significa «e
 
 La preparación para grabar (Arm) solo se aplica a pistas de audio. En la cabecera, a la derecha de Silencio/Solo y a la izquierda del volumen, hay un pequeño botón Arm: vacío cuando está apagado; un clic lo pone rojo y muestra \texttt{R}, lo que indica que esa pista de audio recibirá la grabación; otro clic lo cancela. Cada clic es una edición deshacible que se guarda con el proyecto. En el mismo sitio de una pista MIDI o auxiliar no cambia nada. Arm no tiene atajo propio: la tecla \texttt{R} sola es la tecla de grabación de la barra de transporte (iniciar/detener), no este botón.
 
-El panorama no está en la cabecera de pista del arreglo; la lectura y la superficie de arrastre de la misma pista están en la tira de canal del mezclador (capítulo 7). Bajo el nombre de la pista, la tira muestra siempre un valor como \texttt{PAN C}, \texttt{PAN L50} o \texttt{PAN R50}: \texttt{C} es el centro, \texttt{L}/\texttt{R} izquierda/derecha, y el número es el porcentaje de desviación del centro (0--100, calculado a partir del valor de panorama del proyecto en milésimas). Pulsa sobre esa lectura y arrastra horizontalmente para cambiar el panorama; unos 36 píxeles recorren toda la gama y los extremos se recortan. El cambio se confirma al soltar como una edición deshacible; al hacer doble clic en la lectura vuelve a \texttt{C}. La lectura también es un control deslizante de accesibilidad que se puede ajustar directamente de -100 a 100.
+El panorama está en la cabecera de pista del arreglo: la lectura («P» + valor) y la superficie de arrastre de la misma pista están en la propia cabecera. Bajo el nombre de la pista, la cabecera muestra siempre un valor como \texttt{PAN C}, \texttt{PAN L50} o \texttt{PAN R50}: \texttt{C} es el centro, \texttt{L}/\texttt{R} izquierda/derecha, y el número es el porcentaje de desviación del centro (0--100, calculado a partir del valor de panorama del proyecto en milésimas). Pulsa sobre esa lectura y arrastra horizontalmente para cambiar el panorama; unos 36 píxeles recorren toda la gama y los extremos se recortan. El cambio se confirma al soltar como una edición deshacible; al hacer doble clic en la lectura vuelve a \texttt{C}. La tira de canal del mezclador (capítulo 7) muestra la lectura PAN y un control deslizante de accesibilidad que se puede ajustar directamente de -100 a 100; su área de toque sirve para seleccionar la pista, no para arrastrar el panorama.
 
 El borde izquierdo de la cabecera también lleva una barra de color de 3,5 px (5 px si la pista está seleccionada), en el color de proyecto de la pista: es la «etiqueta de color de pista» que se describe abajo.
 
@@ -73,19 +73,19 @@ Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y 
 
 Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs:1988}).
 
-La pista padre de visualización vive en el campo \texttt{folder\_id} de la pista (\texttt{project.rs:2100}); \texttt{None} significa que la pista no está plegada en ninguna carpeta, es decir, es una pista raíz. Establecer o limpiar la pista padre usa la operación de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): solo escribe el campo \texttt{folder\_id} y no toca ningún campo con semántica de audio (\texttt{ops.rs:5222}). Cada pista tiene como máximo una pista padre, así que las relaciones padre-hija siempre forman un bosque.
+La pista padre de visualización vive en el campo \texttt{folder\_id} de la pista (\texttt{project.rs:2100}); \texttt{None} significa que la pista no está plegada en ninguna carpeta, es decir, es una pista raíz. Establecer o limpiar la pista padre usa la operación de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1485}): solo escribe el campo \texttt{folder\_id} y no toca ningún campo con semántica de audio (\texttt{ops.rs:5342}). Cada pista tiene como máximo una pista padre, así que las relaciones padre-hija siempre forman un bosque.
 
-Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio: una pista padre inexistente informa \texttt{TrackNotFound}; una pista padre que es la propia pista informa \texttt{FolderCycle}; subir por la cadena de padres y volver a la propia pista (un ciclo indirecto) informa el mismo \texttt{FolderCycle} (precondición en \texttt{ops.rs:3129}; comprobación de referencia colgante en \texttt{project.rs:3131}, comprobación de ciclo en \texttt{:3223}).
+Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio: una pista padre inexistente informa \texttt{TrackNotFound}; una pista padre que es la propia pista informa \texttt{FolderCycle}; subir por la cadena de padres y volver a la propia pista (un ciclo indirecto) informa el mismo \texttt{FolderCycle} (precondición en \texttt{ops.rs:3188}; comprobación de referencia colgante en \texttt{project.rs:3131}, comprobación de ciclo en \texttt{:3223}).
 
 La versión actual no tiene ninguna entrada de interfaz para establecer una pista padre: ni menú de agrupación, ni botón, ni flecha de plegado, y la superficie de herramientas MCP tampoco tiene un formulario para ello; la entrada y el comportamiento de la flecha de plegado se documentarán cuando aterrice T-FIX-2005609. Esta sección documenta solo el comportamiento de modelo que ya ha aterrizado.
 
 \section{Crear, mover, copiar y dividir clips}
 
-Recolorear solo pasa por MCP: el color lo escribe la forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
+Recolorear solo pasa por MCP: el color lo escribe la forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4236}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
 
 El tipo de pista se muestra solo con una insignia de texto y una banda de color: la cabecera lleva una pastilla de tipo (MIDI oro, AUD oro profundo, AUX color de acento) con una insignia \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} encima (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); no hay glifo de icono aparte.
 
-Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}); la interfaz no puede cambiarlas.
+Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}); la interfaz no puede cambiarlas.
 
 \subsection{Crear un clip}
 
@@ -133,7 +133,7 @@ arrastre sin dejar un estado a medio terminar.
 
 \subsection{Renombrar un clip}
 
-Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Intro para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6041}, \texttt{:6048})
+Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Intro para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6164}, \texttt{:6171})
 
 \subsection{Menú contextual del clip en el arreglo}
 
@@ -212,7 +212,7 @@ La tarjeta «Región» del inspector ofrece tres entradas bajo «Región de bucl
 
 Las tres entradas editan un solo clip cada vez: con varios clips seleccionados, una entrada informa de que hay que «seleccionar un solo clip para editar la región de bucle» y no hace nada. Los rangos ilegales se informan igual de ruidosamente: el inicio debe ser menor que el fin, y el fin no debe superar la duración de la colocación; activar un bucle con un rango ilegal también se rechaza. Un rechazo siempre muestra su motivo en pantalla; nada falla en silencio.
 
-El bucle de clip y el bucle de transporte son dos cosas distintas. El bucle de clip es un campo del modelo: viaja con el archivo de proyecto y la pila de deshacer. El bucle de transporte (cycle) es solo estado de interfaz (\texttt{cycle\_start/end\_ticks} más un interruptor): hace que el cabezal de reproducción repita sobre el rango de transporte y nunca se escribe en un clip. La opción «región de bucle actual» del selector de rango de exportación se refiere al bucle de transporte; cuando no hay bucle de transporte disponible, el botón de exportación se desactiva en lugar de recaer en silencio sobre toda la canción.
+El bucle de clip y el bucle de transporte son dos cosas distintas. El bucle de clip es un campo del modelo: viaja con el archivo de proyecto y la pila de deshacer. El bucle de transporte (cycle) es solo estado de interfaz (\texttt{cycle\_start/end\_ticks} más un interruptor): hace que el cabezal de reproducción repita sobre el rango de transporte y nunca se escribe en un clip. La opción «región de bucle actual» del selector de rango de exportación se refiere al bucle de transporte; cuando no hay bucle de transporte disponible, la opción «región de bucle actual» queda atenuada (no disponible) en el selector de rango, en lugar de recaer en silencio sobre toda la canción. El botón de exportación nunca se desactiva por ese motivo.
 
 Las repeticiones en reproducción y en exportación se renderizan a partir del mismo plan de expansión de bucle: las notas dentro del rango se cortan al final del rango en cada pasada, y la última pasada se corta de nuevo al final de la colocación; el audio se expande pasada a pasada de la misma manera. Lo que se oye es, por tanto, lo que contiene el WAV exportado — la expansión del bucle forma parte del resultado renderizado, no es un efecto solo de reproducción.
 
@@ -246,11 +246,11 @@ Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenci
 
 \begin{itemize}[leftmargin=1.5em]
 \item Selecciona el clip y pulsa \texttt{Cmd+M} (\texttt{Ctrl+M} en Windows/Linux) para alternar el silencio.
-\item El clip silenciado se dibuja con el \textbf{fondo hundido} y el nombre de la cabecera lleva la etiqueta \texttt{(Silenciado)}; deshacer elimina ambos.
+\item El clip silenciado se dibuja con el \textbf{fondo hundido}; la etiqueta \texttt{(Silenciado)} aparece solo en la etiqueta de accesibilidad, no como texto visible en la cabecera; deshacer elimina ambos.
 \item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
 \end{itemize}
 
-Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:43352-43370}); si el modelo rechaza, no se reintenta.
+Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:46453-46468}); si el modelo rechaza, no se reintenta.
 
 \subsection{Lanzamiento de escena por fila y ranuras}
 
@@ -321,10 +321,11 @@ vacía. El diálogo «Plugins y ARA» muestra VST3 a la izquierda y ARA a la der
   \item \textbf{Cargar}: seleccione una fila «Disponible» y pulse «Cargar en la
         pista actual». La carga hace una carga de validación; el error original
         aparece en la fila roja y no se sustituye por otro plugin predeterminado.
-  \item \textbf{Límite en tiempo real}: el panel dice «Solo registro: la
-        reproducción en tiempo real no ejecuta este plugin; la exportación offline
-        y la previsualización completa ejecutan la cadena cargada». «Cargado» no
-        significa que la interpretación en vivo ya pasa por el plugin.
+  \item \textbf{Límite en tiempo real}: el panel dice «Los efectos CLAP se
+        ejecutan durante la reproducción en directo (el primero por pista);
+        VST3 solo se registra y no se ejecuta en directo; la exportación sin
+        conexión y la vista previa ejecutan la cadena de plugins cargados (un
+        instrumento + todos los efectos por pista)».
   \item \textbf{ARA}: a la derecha, rellene ruta del plugin, WAV de entrada, tempo
         (BPM), repeticiones y silencio opcional, y pulse «Vincular»; seleccione una
         sesión y «Consultar» muestra estado del análisis, regiones, cabeza/cola y
@@ -527,7 +528,7 @@ Un nombre de parámetro mal escrito falla de forma audible al escribir cuando es
         totales. Los archivos que no son zip (por ejemplo \texttt{.tar.xz}) se marcan
         como «descarga manual».
   \item \textbf{Borrar}: los id integrados no se pueden borrar. Una biblioteca de
-        usuario pide confirmación en dos pasos; al confirmar se elimina
+        usuario pide una confirmación; al confirmar se elimina
         recursivamente todo el directorio bajo la raíz de la biblioteca, incluidos los
         bytes de samples, y no se puede deshacer. Si hay pistas del proyecto que la
         usan, el recibo nombra esas pistas y avisa que quedarán mudas, filtra la lista
@@ -549,7 +550,7 @@ directos.
 
 Si faltan samples referenciados por un SFZ, la entrada de carga \textbf{rechaza la
 carga}: el recibo dice «samples SFZ incompletos: faltan N archivos (se nombran los
-5 primeros)» y ofrece «descargar la biblioteca de samples / corregir las rutas
+8 primeros)» y ofrece «descargar la biblioteca de samples / corregir las rutas
 sample= / cambiar de instrumento»; un instrumento a medias nunca se engancha a una
 pista, y el proyecto sigue abriéndose. La prueba antes de cargar usa una senoide de
 440 Hz en memoria: solo responde «¿sonará esta nota?», no al timbre real.
@@ -574,7 +575,8 @@ Dónde está el conmutador: esta versión elige el modo con el ajuste \texttt{sc
 \section{Congelar una pista: qué se bloquea y qué sigue funcionando}
 
 El campo \texttt{frozen} de una pista es \textbf{de tres estados}: si falta, la
-pista no está congelada; \texttt{true} significa congelada. Un proyecto antiguo
+pista no está congelada; un \texttt{false} explícito significa lo mismo que la
+ausencia (no congelada); \texttt{true} significa congelada. Un proyecto antiguo
 sin esa clave se lee como \emph{no congelada} (\texttt{TrackV3::is\_frozen()}).
 
 Al congelar, Yeban renderiza la pista fuera de línea en una señal de audio
@@ -600,10 +602,6 @@ inyecta ningún bake. La pista vuelve a su fuente en vivo en lugar de quedar en
 silencio, y el informe nombra la pista y el motivo exacto. Un bake ausente es,
 por tanto, un estado visible, no una pérdida silenciosa de datos.
 
-
-\section{Agrupación y plegado de pistas}
-
-La agrupación de pistas cambia solo la **relación padre-hijo de visualización** (\texttt{TrackV3.folder\_id}); no tiene semántica de audio y nunca toca mute, solo, volumen, enrutamiento ni clips. La capa de modelo fija o borra un padre con \texttt{Op::SetTrackFolder}; el padre debe existir y no puede ser la propia pista, y un padre ausente o un ciclo se rechazan antes de escribir como \texttt{TrackNotFound} o \texttt{FolderCycle}. La entrada de la interfaz aún no está implementada (su ruta se documentará cuando llegue T-FIX-2005609).
 
 \section{Mapa de temas de ayuda}
 
