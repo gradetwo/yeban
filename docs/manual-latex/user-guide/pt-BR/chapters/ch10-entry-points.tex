@@ -86,7 +86,7 @@ implementação de domínio:
 A escuta de rede vincula somente o endereço de loopback, nunca \texttt{0.0.0.0} — uma linha
 vermelha de segurança. O \texttt{mcp-http} do próprio \texttt{yeban-mcp} nunca está em seus recursos padrão: para abri-lo, é preciso compilá-lo explicitamente com \texttt{--features mcp-http} e depois passar \texttt{--enable-mcp-http} em tempo de execução — o binário traz seu próprio interruptor; a forma A fica igualmente controlada pelo interruptor do host quando montada pelo \texttt{yeban-app}.
 
-\screenshot{ch10-mcp-modes}{As duas formas do MCP: montagem no aplicativo por HTTP de loopback, binário autônomo por stdio}
+\screenshot{ch10-mcp-modes}{Painel de status do MCP: conexão, modo, escuta e solicitações em andamento; aqui, para a montagem HTTP interna somente leitura da forma A}
 
 \begin{figure}[htbp]
 \centering

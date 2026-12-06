@@ -65,7 +65,7 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 네트워크 수신 대기는 안전 마지노선으로서 오직 루프백 주소에만 바인딩하며, 절대 \texttt{0.0.0.0}에 바인딩하지 않는다. \texttt{yeban-mcp} 자체의 \texttt{mcp-http}는 기본 피처에 절대 포함되지 않는다. 열려면 \texttt{--features mcp-http}로 명시적으로 빌드한 뒤 실행 시 \texttt{--enable-mcp-http}을 지정해야 한다. 바이너리 자체가 이 스위치를 가지고 있으며, 형태 A도 \texttt{yeban-app}에 마운트될 때 마찬가지로 호스트 스위치로 제어된다.
 
-\screenshot{ch10-mcp-modes}{두 가지 MCP 형태: 루프백 HTTP를 통한 앱 내부 마운트와 stdio를 통한 독립 실행형 바이너리}
+\screenshot{ch10-mcp-modes}{MCP 상태 패널: 연결, 모드, 수신 대기, 처리 중 요청의 네 항목. 여기에는 형태 A의 프로세스 내 읽기 전용 HTTP 마운트가 표시된다}
 
 \begin{figure}[htbp]
 \centering

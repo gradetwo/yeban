@@ -85,7 +85,7 @@ mise en œuvre:
 L'écoute réseau ne relie que l'adresse loopback, jamais \texttt{0.0.0.0} — une sécurité
 ligne rouge. Le \texttt{mcp-http} propre de \texttt{yeban-mcp} n'est jamais dans ses fonctionnalités par défaut : pour l'ouvrir, il faut le compiler explicitement avec \texttt{--features mcp-http} puis passer \texttt{--enable-mcp-http} au lancement — le binaire possède son propre commutateur ; la forme A est également contrôlée par le commutateur de l'hôte quand elle est montée par \texttt{yeban-app}.
 
-\screenshot{ch10-mcp-modes}{Les deux formulaires MCP : montage in-app sur loopback HTTP, binaire autonome sur stdio}
+\screenshot{ch10-mcp-modes}{Panneau d'état MCP : connexion, mode, écoute et requêtes en cours ; ici pour le montage HTTP interne en lecture seule de la forme A}
 
 \begin{figure}[htbp]
 \centering

@@ -10,13 +10,13 @@
 
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
-| user-guide | 26 | 22 | 4 |
+| user-guide | 26 | 23 | 3 |
 | instruments | 15 | 14 | 1 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 21 | 2 |
 
-总计：84 个图名；77 张实图入库；7 项不可达并逐项登记。所有入库图按 SHA-256 去重，77 个哈希两两不同。
+总计：84 个图名；78 张实图入库；6 项不可达并逐项登记。所有入库图按 SHA-256 去重，78 个哈希两两不同。
 
 ## 纯 TikZ 章（无截图需求，不计入上表）
 
@@ -55,6 +55,7 @@
 | `ch07-sends` | 560×315 | `6b3bff841b4bf133…` |
 | `ch08-export-wav-dialog` | 560×315 | `fbff715197f46418…` |
 | `ch09-shortcuts-panel` | 560×315 | `32ba1ead6dd6e421…` |
+| `ch10-mcp-modes` | 560×315 | `564b41ddf8c45c7d…` |
 
 ### instruments
 
@@ -135,7 +136,6 @@
 
 - `user-guide/main-window-overview` — blocked（待拍）：主窗口全景图由 T-FIX-2006452 拍摄单跟踪；原六语 `ch01-sample` 引用已随活尖端移除
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
-- `user-guide/ch10-mcp-modes` — blocked：产品内无 MCP 模式面板
 - `user-guide/ch11-silence-checklist` — done（已拍）：帮助 → 静音排查清单真实界面（nightly g435244e），四项检查与汇总可见；560×315；SHA-256 `ba93ea5be99b8405…`
 - `instruments/sfz-load-report` — blocked（待重拍）：`module-receipt-line` 已加「详情」展开面板（T-FIX-2005131），显示 regions 数量、样本来源、缺失样本/include 清单与 probe 帧数/能量；数据只解析已有 `module-status`，截图待管理侧另派重拍
 - `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
@@ -143,7 +143,7 @@
 
 编译时 `\screenshot` 对缺失图输出 `!! yeban-manual: MISSING SCREENSHOT` 与 `PackageWarning`，并保留灰框占位；不复制其他图充数。
 
-> 2026-12-03 T-FIX-2005132：`user-guide/ch10-mcp-modes` 的产品界面已落地——诊断菜单 →「MCP 状态面板...」显示连接/模式/监听/在途请求四格，读数来自真实 `InProcessMcp` 挂载与 `HttpServer::active_connections`。截图本身**仍未重拍**，本行不改上面的阻塞计数，重拍由管理侧另派。
+> 2026-12-03 T-FIX-2005132 落地面板；2026-12-06 T-FIX-2008067 用活尖端 `1ea67b3` 的 Nightly Windows 构建完成 `user-guide/ch10-mcp-modes` 重拍——诊断菜单 →「MCP 状态面板...」四格为「已连接 / 形态 A · 进程内 HTTP · 只读 / 监听中 · http://127.0.0.1:9755/mcp / 当前没有请求」，560×315，SHA-256 `564b41ddf8c45c7d…`。用户指南阻塞 4→3、总计 7→6。
 
 > 2026-12-02 T-FIX-2004297：ch03 的「多选三片段」截图九语章节引用已全部移除（仍未拍到，未用假图），该图不再计入需求；需求 26→25、总计 84→83、阻塞 6→5 / 10→9。
 

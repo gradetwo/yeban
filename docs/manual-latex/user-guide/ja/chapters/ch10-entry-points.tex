@@ -83,7 +83,7 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 ネットワーク待受はループバックアドレスのみにバインドし、\texttt{0.0.0.0} には決してバインドしない——これは
 安全上のレッドラインである。\texttt{yeban-mcp} 自身の \texttt{mcp-http} はデフォルト feature に含まれることはない。開くには \texttt{--features mcp-http} で明示的にビルドしたうえで、実行時に \texttt{--enable-mcp-http} を指定する——バイナリ自体がこのスイッチを持っている。形態 A も \texttt{yeban-app} にマウントされる際は同様にホスト側のスイッチで制御される。
 
-\screenshot{ch10-mcp-modes}{MCP の2つの形態：ループバック HTTP 越しのアプリ内マウントと、stdio 越しのスタンドアロンバイナリ}
+\screenshot{ch10-mcp-modes}{MCP ステータスパネル：接続・モード・リスン・実行中リクエストの4項目。ここでは形態 A のプロセス内読み取り専用 HTTP マウントを表示}
 
 \begin{figure}[htbp]
 \centering

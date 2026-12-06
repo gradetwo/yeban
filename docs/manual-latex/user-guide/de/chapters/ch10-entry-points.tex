@@ -85,7 +85,7 @@ Implementierung teilen:
 Netzwerk-Lauschen bindet nur die Loopback-Adresse, niemals \texttt{0.0.0.0} — eine Sicherheits-
 rote Linie. Das eigene \texttt{mcp-http} von \texttt{yeban-mcp} ist nie in seinen Standard-Features: Um es zu öffnen, muss es explizit mit \texttt{--features mcp-http} gebaut und zur Laufzeit mit \texttt{--enable-mcp-http} eingeschaltet werden — das Binary bringt seinen eigenen Schalter mit; Form A wird beim Mounten durch \texttt{yeban-app} ebenso vom Host-Schalter gesteuert.
 
-\screenshot{ch10-mcp-modes}{Die beiden MCP-Formen: In-App-Mount über Loopback-HTTP, eigenständiges Binary über stdio}
+\screenshot{ch10-mcp-modes}{MCP-Statuspanel: Verbindung, Modus, Listener und laufende Anfragen; hier für den prozessinternen Nur-Lese-HTTP-Mount von Form A}
 
 \begin{figure}[htbp]
 \centering

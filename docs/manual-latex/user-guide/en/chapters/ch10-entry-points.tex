@@ -85,7 +85,7 @@ implementation:
 Network listening binds only the loopback address, never \texttt{0.0.0.0} — a safety
 red line. \texttt{yeban-mcp}'s own \texttt{mcp-http} is never in its default features: to open it, build explicitly with \texttt{--features mcp-http} and then pass \texttt{--enable-mcp-http} at runtime — the binary carries its own switch; form A is likewise controlled by the host switch when mounted by \texttt{yeban-app}.
 
-\screenshot{ch10-mcp-modes}{The two MCP forms: in-app mount over loopback HTTP, standalone binary over stdio}
+\screenshot{ch10-mcp-modes}{MCP status panel: connection, mode, listener, and in-flight requests; shown here for Form A's in-process read-only HTTP mount}
 
 \begin{figure}[htbp]
 \centering

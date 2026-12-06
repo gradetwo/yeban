@@ -90,7 +90,7 @@ implementación de dominio:
 La escucha de red se vincula solo a la dirección de loopback, nunca a
 \texttt{0.0.0.0} — una línea roja de seguridad. El \texttt{mcp-http} propio de \texttt{yeban-mcp} nunca está en sus características por defecto: para abrirlo hay que compilarlo explícitamente con \texttt{--features mcp-http} y luego pasar \texttt{--enable-mcp-http} en tiempo de ejecución — el binario trae su propio interruptor; la forma A queda igualmente controlada por el interruptor del host cuando la monta \texttt{yeban-app}.
 
-\screenshot{ch10-mcp-modes}{Las dos formas de MCP: montaje en la aplicación sobre HTTP de loopback, binario independiente sobre stdio}
+\screenshot{ch10-mcp-modes}{Panel de estado de MCP: conexión, modo, escucha y solicitudes en curso; aquí para el montaje HTTP interno de solo lectura de la forma A}
 
 \begin{figure}[htbp]
 \centering

@@ -79,7 +79,7 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 
 网络监听只绑环回地址，不绑 \texttt{0.0.0.0}——这是安全红线。\texttt{yeban-mcp} 自身的 \texttt{mcp-http} 绝不进它的默认 feature：要开必须先用 \texttt{--features mcp-http} 显式构建，运行时再给 \texttt{--enable-mcp-http} 开关——二进制自带这个开关；形态 A 由 \texttt{yeban-app} 挂载时同样受宿主开关控制。
 
-\screenshot{ch10-mcp-modes}{MCP 两形态示意：GUI 进程内挂载走环回 HTTP，独立二进制走 stdio}
+\screenshot{ch10-mcp-modes}{MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载}
 
 \begin{figure}[htbp]
 \centering
