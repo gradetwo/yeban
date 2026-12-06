@@ -6625,7 +6625,22 @@ pub fn apply_stored_sample_rate(
 /// 面板改写“不支持切换”文案（见 [`audio_sample_rate_unsupported_text`]）。
 #[must_use]
 pub fn audio_sample_rate_labels(supported: &[u32], project_rate: u32) -> Vec<String> {
-    let mut labels = vec![format!("跟随工程（{project_rate} Hz）")];
+    let mut labels = vec![crate::trf!("跟随工程（{} Hz）", project_rate)];
+    labels.extend(supported.iter().map(|rate| format!("{rate} Hz")));
+    labels
+}
+
+/// 指定语言版本（定向测试用；线上路径走 [`audio_sample_rate_labels`] 的当前语言）。
+#[must_use]
+pub fn audio_sample_rate_labels_in(
+    supported: &[u32],
+    project_rate: u32,
+    lang: Language,
+) -> Vec<String> {
+    let mut labels = vec![crate::i18n::render(
+        &crate::i18n::tr_in(lang, "跟随工程（{} Hz）"),
+        &[project_rate.to_string()],
+    )];
     labels.extend(supported.iter().map(|rate| format!("{rate} Hz")));
     labels
 }
@@ -6661,8 +6676,28 @@ pub fn audio_sample_rate_text(project_rate: Option<u32>, device_rate: Option<u32
 pub fn audio_sample_rate_notice(project_rate: Option<u32>, device_rate: Option<u32>) -> String {
     match (project_rate, device_rate) {
         (Some(project), Some(device)) if project != device => {
-            format!("采样率不一致：工程 {project} Hz，设备 {device} Hz，正在实时转换")
+            crate::trf!(
+                "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换",
+                project,
+                device
+            )
         }
+        _ => String::new(),
+    }
+}
+
+/// 指定语言版本（定向测试用；线上路径走 [`audio_sample_rate_notice`] 的当前语言）。
+#[must_use]
+pub fn audio_sample_rate_notice_in(
+    project_rate: Option<u32>,
+    device_rate: Option<u32>,
+    lang: Language,
+) -> String {
+    match (project_rate, device_rate) {
+        (Some(project), Some(device)) if project != device => crate::i18n::render(
+            &crate::i18n::tr_in(lang, "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换"),
+            &[project.to_string(), device.to_string()],
+        ),
         _ => String::new(),
     }
 }
@@ -6673,9 +6708,25 @@ pub fn audio_sample_rate_notice(project_rate: Option<u32>, device_rate: Option<u
 #[must_use]
 pub fn audio_sample_rate_unsupported_text(has_device: bool, supported_count: usize) -> String {
     if !has_device {
-        "无输出设备，无法切换采样率".to_owned()
+        crate::tr!("无输出设备，无法切换采样率")
     } else if supported_count < 2 {
-        "此设备不支持切换采样率".to_owned()
+        crate::tr!("此设备不支持切换采样率")
+    } else {
+        String::new()
+    }
+}
+
+/// 指定语言版本（定向测试用；线上路径走 [`audio_sample_rate_unsupported_text`] 的当前语言）。
+#[must_use]
+pub fn audio_sample_rate_unsupported_text_in(
+    has_device: bool,
+    supported_count: usize,
+    lang: Language,
+) -> String {
+    if !has_device {
+        crate::i18n::tr_in(lang, "无输出设备，无法切换采样率")
+    } else if supported_count < 2 {
+        crate::i18n::tr_in(lang, "此设备不支持切换采样率")
     } else {
         String::new()
     }

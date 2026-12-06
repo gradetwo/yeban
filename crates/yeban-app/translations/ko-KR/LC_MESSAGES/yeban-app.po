@@ -4228,3 +4228,17 @@ msgstr "클립 복사"
 
 msgid "合并相邻片段"
 msgstr "클립 병합"
+
+# --- host.rs: audio sample-rate selector runtime text (T-FIX-2007613) ---
+msgid "跟随工程（{} Hz）"
+msgstr "프로젝트 따르기({} Hz)"
+
+msgid "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换"
+msgstr "샘플 레이트 불일치: 프로젝트 {} Hz, 장치 {} Hz, 실시간 변환 중"
+
+msgid "无输出设备，无法切换采样率"
+msgstr "출력 장치가 없어 샘플 레이트를 전환할 수 없습니다"
+
+msgid "此设备不支持切换采样率"
+msgstr "이 장치는 샘플 레이트 전환을 지원하지 않습니다"
+

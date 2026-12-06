@@ -4228,3 +4228,17 @@ msgstr "Copy Clip"
 
 msgid "合并相邻片段"
 msgstr "Merge Clips"
+
+# --- host.rs: audio sample-rate selector runtime text (T-FIX-2007613) ---
+msgid "跟随工程（{} Hz）"
+msgstr "Follow project ({} Hz)"
+
+msgid "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换"
+msgstr "Sample-rate mismatch: project {} Hz, device {} Hz; converting in real time"
+
+msgid "无输出设备，无法切换采样率"
+msgstr "No output device; the sample rate cannot be switched"
+
+msgid "此设备不支持切换采样率"
+msgstr "This device does not support switching the sample rate"
+

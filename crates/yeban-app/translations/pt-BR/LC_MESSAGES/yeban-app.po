@@ -4228,3 +4228,17 @@ msgstr "Copiar clip"
 
 msgid "合并相邻片段"
 msgstr "Mesclar clipes"
+
+# --- host.rs: audio sample-rate selector runtime text (T-FIX-2007613) ---
+msgid "跟随工程（{} Hz）"
+msgstr "Seguir o projeto ({} Hz)"
+
+msgid "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换"
+msgstr "Taxa de amostragem diferente: projeto {} Hz, dispositivo {} Hz; conversão em tempo real"
+
+msgid "无输出设备，无法切换采样率"
+msgstr "Sem dispositivo de saída; não é possível trocar a taxa de amostragem"
+
+msgid "此设备不支持切换采样率"
+msgstr "Este dispositivo não suporta troca da taxa de amostragem"
+
