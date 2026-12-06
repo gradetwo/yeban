@@ -26,9 +26,12 @@ offers:
 \begin{itemize}
   \item \textbf{Output path}: browse with Cmd/Ctrl+O.
   \item \textbf{Sample rate}: cannot be specified; always the project's (shown as \texttt{auto}).
-  \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, 24 by default.
+  \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, following the current project's bit depth (24 when no project is open).
   \item \textbf{Duration}: in seconds.
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
+  \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
+  \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).
+  \item \textbf{ADM data directory}: empty by default, which writes plain WAV; a filled directory writes BW64 carrying the ADM blocks.
 \end{itemize}
 
 The output file suffix selects the container: \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0) are supported in addition to WAV. There is no format selector in the dialog; type the suffix manually in the path field, because browsing only produces \texttt{.wav}. Bit depth and TPDF dither, and the 88.2/96/192 kHz sample-rate options, apply to WAV only; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
@@ -43,7 +46,7 @@ The output file suffix selects the container: \texttt{.mp3} (MPEG-1/2 Layer III,
         path is lossless: an empty ADM data directory writes WAV, a filled one writes
         BW64 (changing the suffix alone does not select BW64).
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, default
-        \texttt{24}. A bare \texttt{32} is rejected: 32-bit has only a floating-point
+        the current project's bit depth (24 when no project is open). A bare \texttt{32} is rejected: 32-bit has only a floating-point
         container here, so \texttt{32f} is the unambiguous spelling.
   \item \textbf{Dither}: 16/24-bit integer output always gets TPDF dither, with no
         off switch; \texttt{32f} passes through untouched.
@@ -78,7 +81,7 @@ The export receipt gives measured readings: frame count, true peak and the limit
 workload, plus the output location. These numbers come from the actual render, not
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
-Note: true-peak and limiter readings appear only in the GUI receipt; the CLI `exported-wav:` line has neither.
+Note: true-peak and limiter readings appear only in the GUI receipt; the CLI \texttt{exported-wav:} line has neither.
 
 \section{Export Presets and Batch Export}
 
@@ -86,7 +89,7 @@ Export presets live only on the command line: the graphical interface has no exp
 
 \subsection{Loudness target, true-peak ceiling and mastering clipper}
 
-Giving \texttt{--export-wav} these three switches is the export preset (same definition as MCP \texttt{render\_master}):
+Giving \texttt{--export-wav} these three switches is the export preset (same definition as MCP \texttt{yeban\_render\_master}):
 
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}: loudness normalisation target, $-70$ to $0$; gain is applied after rendering to reach it, and a miss beyond $0.5$ LU fails loudly without writing a file; leave it out and nothing is normalised.
@@ -255,7 +258,7 @@ to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
 guaranteed to fit into SMF; keep using the \texttt{.yeban} container when you
 need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.
 
-This GUI entry has no file picker and follows the module-path convention: a saved
+This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name; cancelling writes nothing. The module path is only the headless/test (NoPicker) fallback: a saved
 project writes into its project directory; an unsaved project writes to
 \texttt{Yeban/} under the documents directory, with the file name
 \texttt{ui-export.mid}. Override it with
@@ -291,7 +294,7 @@ empty project. To name the source file directly, use
 
 \subsection{Experimental Logic and ALS export}
 
-Both routes exist only in the CLI and behind non-default features. A default build
+Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. A default build
 treats the switch as a usage error (exit code 2), and the message names the feature
 to enable. Both print the mapping-loss table line by line to stdout; do not stop at
 "export complete".
@@ -346,7 +349,7 @@ One work has three exits: something to listen to, something to revise, and somet
 \midrule
 Full-mix WAV & One file to listen to and send; most direct for delivery and reference. & No per-track revision; a mixer/mastering engineer must start over. & Common for final delivery and reference; basis is the WAV mixdown’s delivery role. & File → Export Audio (WAV); verify frames, true peak and output path. \\
 Stems & One file per signal-producing track (source-node tracks + content-bearing bus/group tracks (AuxReturn skipped by default); master bus, empty and no-path tracks are skipped); mixers, mastering and collaborators can revise. & Many files and large size; verify the manifest and skipped counts. & Common for mixing/mastering handoff; basis is the stems workflow. & File → Export Stems; read the receipt and stems-manifest.json. \\
-Project archive & Keeps the session, routing and device state; revisable and auditable. & Largest and version-sensitive; the recipient needs the same Yeban version. & Common for production archive and handoff; basis is the project archive’s recoverability. & File → Save/Archive Project; deliver with assets and a version note. \\
+Project archive & Keeps the session, routing and device state; revisable and auditable. & Largest and version-sensitive; the recipient needs the same Yeban version. & Common for production archive and handoff; basis is the project archive’s recoverability. & File → Save Project / Save As; deliver with assets and a version note. \\
 \bottomrule
 \end{tabular}
 \caption{Full mix, stems and project archive}
@@ -392,7 +395,7 @@ Cross-DAW delivery first decides whether to send notes or a session. MIDI is uni
 \toprule
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
-MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and loop_config are not exported. & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File → Export MIDI; verify track mapping and drum notes. \\
+MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and \texttt{loop\_config} are not exported. & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File → Export MIDI; verify track mapping and drum notes. \\
 Logic project & Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 ALS & Keeps Ableton Live session and devices; convenient for electronic collaboration. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 \bottomrule
@@ -407,7 +410,7 @@ ALS & Keeps Ableton Live session and devices; convenient for electronic collabor
 
 \begin{table}[htbp]
 \centering
-\caption{Sections of this chapter $\to$ help topics (outside the app)}
+\caption{Sections of this chapter $\to$ in-app help anchors}
 \label{tab:ch08-help}
 \begin{tabular}{ll}
 \hline
