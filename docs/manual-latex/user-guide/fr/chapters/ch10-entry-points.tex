@@ -25,6 +25,8 @@ préfèrent travailler dans un terminal, sans ouvrir une fenêtre; les panneaux 
 les offres sont documentées par l'aide propre de ce point d'entrée, non-copié à la main ici où ils
 Ça pourrait être une impasse.
 
+On le lance avec \texttt{yeban-tui [projet.yeban]} (sans argument, le projet de démonstration s'ouvre) ; \texttt{yeban-tui --help} affiche l'usage et un résumé des touches, et la table complète des touches figure dans le README du crate. La TUI partage l'hôte moteur, la lecture/écriture de projets et la table de politique de raccourcis avec l'interface graphique ; seule la couche de présentation diffère.
+
 \begin{table}[htbp]
 \centering
 \caption{À quoi convient chaque point d'entrée}
@@ -53,8 +55,8 @@ chapitre est un guide, pas un remplacement. Entrées communes:
   \item[\texttt{--export-wav}] Exporter le mélange complet; couple avec \texttt{--loudness-target} et \texttt{--true-peak-ceiling} pour la maîtrise. Une cible manquée de plus de 0,5 LU échoue bruyamment et n'écrit aucun fichier ; lorsque le plafond de crête réelle limite le gain, ne pas atteindre la cible est attendu et l'export réussit avec un reçu indiquant \texttt{bound=TruePeakCeiling} — jamais une dégradation silencieuse.
   \item[\texttt{--export-stems <dir>}] Exporter les tiges avec le même moteur que l'outil MCP; les commutateurs de sélection des pistes peuvent limiter les pistes nommées.
   \item[\texttt{--apply-ops}] Commit un fichier d'opérations d'édition en un seul lot.
-  \item[\texttt{--export-song-overview}] Exporter l'ensemble de la chanson (énergie/fréquence/densité/émotion avec un résumé d'anomalie).
-  \item[\texttt{--print-shortcuts}] Imprimer la table de politique de raccourci (la même source que l'aide de l'interface graphique) $\to$ Raccourcis).
+  \item[\texttt{--export-song-overview}] Exporter l'ensemble de la chanson (ordre des colonnes selon l'implémentation : tension, densité de notes, bandes de fréquence, avec un résumé d'anomalie).
+  \item[\texttt{--print-shortcuts}] Imprimer la table de politique de raccourci (le résultat évalué de la même table de politique de raccourci que l'aide de l'interface graphique $\to$ Raccourcis).
   \item[\texttt{--headless}] Exécuter sur une machine sans affichage.
 \end{description}
 
@@ -66,7 +68,7 @@ besoin \texttt{--enable-mcp-http} ou la variable environnementale
 \texttt{YEBAN\_MCP\_HTTP=1}. Avec \texttt{--no-default-features}, appeler une barrière
 switch produit une erreur d'utilisation nommant la fonction (code de sortie 2), jamais un silence ignorer.
 Exportations expérimentales telles que \texttt{--export-als} et \texttt{--export-logic} sont éteints
-par défaut et compiler uniquement sur demande.
+par défaut et compiler uniquement sur demande. Il existe une troisième porte distincte : le plan de contrôle de l'interface utilise \texttt{--enable-ui-mcp-http} (espace de noms \texttt{ui/*}, point de terminaison \texttt{/ui-mcp}), un commutateur différent du \texttt{--enable-mcp-http} du MCP de domaine (\texttt{yeban_*}, \texttt{/mcp}).
 
 \section{MCP}
 

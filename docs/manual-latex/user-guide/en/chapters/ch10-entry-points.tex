@@ -25,6 +25,8 @@ prefer working in a terminal, without opening a window; the panels and keys it a
 offers are documented by that entry point's own help, not hand-copied here where they
 could go stale.
 
+Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo project); \texttt{yeban-tui --help} prints usage and a key summary, and the full keymap table lives in the crate's README. The TUI shares the engine host, project read/write and shortcut policy table with the GUI; only the presentation layer differs.
+
 \begin{table}[htbp]
 \centering
 \caption{What each entry point suits}
@@ -53,8 +55,8 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{--export-wav}] Export the full mix; pair with \texttt{--loudness-target} and \texttt{--true-peak-ceiling} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
   \item[\texttt{--export-stems <dir>}] Export stems with the same backend as the MCP tool; track-selection switches can limit it to named tracks.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
-  \item[\texttt{--export-song-overview}] Export the whole-song overview (energy/frequency/density/emotion with an anomaly summary).
-  \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the same source as the GUI's Help $\to$ Shortcuts).
+  \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary).
+  \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Shortcuts).
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
 
@@ -66,7 +68,7 @@ still need \texttt{--enable-mcp-http} or the environment variable
 \texttt{YEBAN\_MCP\_HTTP=1}. With \texttt{--no-default-features}, calling a gated
 switch yields a usage error naming the feature (exit code 2), never a silent ignore.
 Experimental exports such as \texttt{--export-als} and \texttt{--export-logic} are off
-by default and only compile when requested.
+by default and only compile when requested. There is a separate third gate: the UI control plane uses \texttt{--enable-ui-mcp-http} (the \texttt{ui/*} namespace, \texttt{/ui-mcp} endpoint), a different switch from the domain MCP's \texttt{--enable-mcp-http} (\texttt{yeban_*}, \texttt{/mcp}).
 
 \section{MCP}
 

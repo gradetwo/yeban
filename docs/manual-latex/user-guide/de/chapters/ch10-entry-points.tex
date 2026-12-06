@@ -25,6 +25,8 @@ lieber im Terminal arbeiten, ohne ein Fenster zu öffnen; die tatsächlich angeb
 Panels und Tasten sind in der eigenen Hilfe dieses Einstiegs dokumentiert, nicht hier handschriftlich kopiert, wo sie
 veralten könnten.
 
+Start mit \texttt{yeban-tui [Projekt.yeban]} (ohne Argument öffnet sich das Demo-Projekt); \texttt{yeban-tui --help} zeigt Verwendung und eine Tastenübersicht, die vollständige Tastentabelle steht in der README des Crates. Die TUI teilt sich Engine-Host, Projekt-Lesen/Schreiben und Kurzbefehl-Richtlinientabelle mit der GUI; nur die Darstellungsschicht unterscheidet sich.
+
 \begin{table}[htbp]
 \centering
 \caption{Wofür welcher Einstieg passt}
@@ -53,8 +55,8 @@ Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
   \item[\texttt{--export-wav}] Den vollen Mix exportieren; für Mastering mit \texttt{--loudness-target} und \texttt{--true-peak-ceiling} kombinieren. Ein Ziel, das um mehr als 0,5 LU verfehlt wird, scheitert laut und schreibt keine Datei; wenn die True-Peak-Obergrenze den Gain begrenzt, ist das Verfehlen erwartet und der Export gelingt mit einem Beleg, der \texttt{bound=TruePeakCeiling} meldet — nie eine stille Herabstufung.
   \item[\texttt{--export-stems <dir>}] Stems mit demselben Backend wie das MCP-Werkzeug exportieren; Spur-Auswahlschalter können ihn auf benannte Spuren begrenzen.
   \item[\texttt{--apply-ops}] Eine Datei mit Bearbeitungsoperationen als einen Batch festschreiben.
-  \item[\texttt{--export-song-overview}] Die Übersicht des ganzen Songs exportieren (Energie/Frequenz/Dichte/Emotion mit einer Anomaliezusammenfassung).
-  \item[\texttt{--print-shortcuts}] Die Richtlinientabelle der Kurzbefehle ausgeben (dieselbe Quelle wie Hilfe $\to$ Kurzbefehle in der GUI).
+  \item[\texttt{--export-song-overview}] Die Übersicht des ganzen Songs exportieren (Spaltenfolge wie in der Implementierung: Spannung, Notendichte, Frequenzbänder, mit einer Anomaliezusammenfassung).
+  \item[\texttt{--print-shortcuts}] Die Richtlinientabelle der Kurzbefehle ausgeben (das ausgewertete Ergebnis derselben Kurzbefehl-Richtlinientabelle wie Hilfe $\to$ Kurzbefehle in der GUI).
   \item[\texttt{--headless}] Auf einem Rechner ohne Display laufen.
 \end{description}
 
@@ -66,7 +68,7 @@ weiterhin \texttt{--enable-mcp-http} oder die Umgebungsvariable
 \texttt{YEBAN\_MCP\_HTTP=1}. Mit \texttt{--no-default-features} liefert der Aufruf eines geschützten
 Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals ein stilles Ignorieren.
 Experimentelle Exporte wie \texttt{--export-als} und \texttt{--export-logic} sind standardmäßig aus
-und kompilieren nur auf Anfrage.
+und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steuerungsebene nutzt \texttt{--enable-ui-mcp-http} (Namensraum \texttt{ui/*}, Endpunkt \texttt{/ui-mcp}) — ein anderer Schalter als das \texttt{--enable-mcp-http} des Domänen-MCP (\texttt{yeban_*}, \texttt{/mcp}).
 
 \section{MCP}
 

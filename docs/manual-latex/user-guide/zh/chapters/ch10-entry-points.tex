@@ -22,9 +22,11 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 图形桌面、或习惯在终端里工作的场景使用，不必开窗口；具体可用的面板与键位以
 该入口自身的帮助为准，本章不在此手抄一份可能过期的清单。
 
+启动时敲 \texttt{yeban-tui [工程文件.yeban]}（无参数打开演示工程）；\texttt{yeban-tui --help} 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。
+
 \begin{table}[htbp]
 \centering
-\caption{三种入口各适合什么}
+\caption{四种入口各适合什么}
 \label{tab:ch10-entry-compare}
 \begin{tabular}{ll}
 \hline
@@ -50,8 +52,8 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--export-wav}] 导出整轨 WAV，可配 \texttt{--loudness-target} 与 \texttt{--true-peak-ceiling} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端导出分轨；可配选轨开关只导点名的轨。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
-  \item[\texttt{--export-song-overview}] 导出整曲概览（能量/频率/密度/情绪四层与异常摘要）。
-  \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 → 快捷键速查」同源）。
+  \item[\texttt{--export-song-overview}] 导出整曲概览（实现列序：情绪张力、疏密、频段，另附异常摘要）。
+  \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 → 快捷键速查」同为一份快捷键策略表的判定结果）。
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
 
@@ -62,7 +64,7 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 或环境变量 \texttt{YEBAN\_MCP\_HTTP=1} 才会监听。用 \texttt{--no-default-features}
 构建时，调用被门控的开关会得到点名 feature 的用法错误（退出码 2），而不是静默
 忽略。实验性导出（如 \texttt{--export-als}、\texttt{--export-logic}）默认关闭，
-给了开关才编译。
+给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban_*}、\texttt{/mcp}）是两条开关，不是同一条。
 
 \section{MCP}
 

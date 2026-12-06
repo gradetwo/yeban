@@ -24,6 +24,8 @@ Yeban はターミナルユーザーインターフェース（TUI）の入口�
 ターミナル内で作業したいユーザーに向けたものである。実際に提供されるパネルやキーバインドは
 その入口自身のヘルプで文書化されており、古くなりやすい手書きの一覧はここには転記しない。
 
+\texttt{yeban-tui [プロジェクト.yeban]} で起動する（引数なしではデモプロジェクトが開く）。\texttt{yeban-tui --help} で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。
+
 \begin{table}[htbp]
 \centering
 \caption{各入口に適した用途}
@@ -52,8 +54,8 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
   \item[\texttt{--export-wav}] フルミックスを書き出す。\texttt{--loudness-target} および \texttt{--true-peak-ceiling} と組み合わせることでマスタリングを行う。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチで指定トラックのみに絞ることもできる。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
-  \item[\texttt{--export-song-overview}] 楽曲全体の概要（エネルギー／周波数／密度／エモーションの4層と異常サマリー）を書き出す。
-  \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同一ソース）。
+  \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。
+  \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同じショートカットポリシー表の判定結果）。
   \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。
 \end{description}
 
@@ -65,7 +67,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 \texttt{YEBAN\_MCP\_HTTP=1} が必要である。\texttt{--no-default-features} でビルドした場合、ゲートされた
 スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
 \texttt{--export-als} や \texttt{--export-logic} などの実験的な書き出しはデフォルトで無効であり、
-明示的に指定したときのみコンパイルされる。
+明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban_*}、\texttt{/mcp}）とは別のスイッチである。
 
 \section{MCP}
 

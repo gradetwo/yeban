@@ -27,6 +27,8 @@ gráfico, o para usuarios que prefieren trabajar en una terminal, sin abrir una
 ventana; los paneles y teclas que ofrece realmente los documenta la ayuda de ese
 propio punto de entrada, no copiados a mano aquí donde podrían quedar obsoletos.
 
+Se inicia con \texttt{yeban-tui [proyecto.yeban]} (sin argumento abre el proyecto de demostración); \texttt{yeban-tui --help} muestra el uso y un resumen de teclas, y la tabla completa de teclas está en el README del crate. La TUI comparte el host del motor, la lectura/escritura de proyectos y la tabla de política de atajos con la GUI; solo cambia la capa de presentación.
+
 \begin{table}[htbp]
 \centering
 \caption{Para qué sirve cada punto de entrada}
@@ -56,8 +58,8 @@ habituales:
   \item[\texttt{--export-wav}] Exportar la mezcla completa; combínalo con \texttt{--loudness-target} y \texttt{--true-peak-ceiling} para masterizar. Un objetivo fallado por más de 0,5 LU falla de forma ruidosa y no escribe archivo; cuando el techo de pico verdadero limita la ganancia, no alcanzar el objetivo es esperado y la exportación termina con un recibo que indica \texttt{bound=TruePeakCeiling}, nunca una degradación silenciosa.
   \item[\texttt{--export-stems <dir>}] Exportar stems con el mismo backend que la herramienta MCP; los interruptores de selección de pista pueden limitarlo a pistas nombradas.
   \item[\texttt{--apply-ops}] Confirmar un archivo de operaciones de edición como un solo lote.
-  \item[\texttt{--export-song-overview}] Exportar la vista general de toda la canción (energía/frecuencia/densidad/emoción con un resumen de anomalías).
-  \item[\texttt{--print-shortcuts}] Imprimir la tabla de política de atajos (la misma fuente que Ayuda $\to$ Atajos de la interfaz).
+  \item[\texttt{--export-song-overview}] Exportar la vista general de toda la canción (orden de columnas según la implementación: tensión, densidad de notas, bandas de frecuencia, con un resumen de anomalías).
+  \item[\texttt{--print-shortcuts}] Imprimir la tabla de política de atajos (el resultado evaluado de la misma tabla de política de atajos que Ayuda $\to$ Atajos de la interfaz).
   \item[\texttt{--headless}] Ejecutar en una máquina sin pantalla.
 \end{description}
 
@@ -71,7 +73,7 @@ todavía necesitas \texttt{--enable-mcp-http} o la variable de entorno
 interruptor condicionado produce un error de uso que nombra la característica
 (código de salida 2), nunca una omisión silenciosa. Las exportaciones
 experimentales como \texttt{--export-als} y \texttt{--export-logic} están
-desactivadas por defecto y solo se compilan cuando se solicitan.
+desactivadas por defecto y solo se compilan cuando se solicitan. Hay una tercera puerta independiente: el plano de control de la UI usa \texttt{--enable-ui-mcp-http} (espacio de nombres \texttt{ui/*}, punto de conexión \texttt{/ui-mcp}), un interruptor distinto del \texttt{--enable-mcp-http} del MCP de dominio (\texttt{yeban_*}, \texttt{/mcp}).
 
 \section{MCP}
 

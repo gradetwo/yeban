@@ -26,6 +26,8 @@ a usuários que preferem trabalhar no terminal, sem abrir uma janela; os painéi
 que ele realmente oferece são documentados pela própria ajuda desse ponto de entrada, não
 copiados à mão aqui, onde poderiam ficar desatualizados.
 
+Inicie com \texttt{yeban-tui [projeto.yeban]} (sem argumento abre o projeto de demonstração); \texttt{yeban-tui --help} mostra o uso e um resumo de teclas, e a tabela completa de teclas está no README do crate. A TUI compartilha o host do motor, a leitura/escrita de projetos e a tabela de política de atalhos com a GUI; só a camada de apresentação difere.
+
 \begin{table}[htbp]
 \centering
 \caption{Para que serve cada ponto de entrada}
@@ -54,8 +56,8 @@ capítulo é um guia, não um substituto. Entradas comuns:
   \item[\texttt{--export-wav}] Exportar a mixagem completa; combine com \texttt{--loudness-target} e \texttt{--true-peak-ceiling} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
   \item[\texttt{--export-stems <dir>}] Exportar stems com o mesmo backend da ferramenta MCP; chaves de seleção de faixa podem limitá-lo a faixas nomeadas.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
-  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (energia/frequência/densidade/emoção com um resumo de anomalias).
-  \item[\texttt{--print-shortcuts}] Imprimir a tabela de política de atalhos (a mesma fonte da Ajuda $\to$ Atalhos da GUI).
+  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (ordem de colunas conforme a implementação: tensão, densidade de notas, bandas de frequência, com um resumo de anomalias).
+  \item[\texttt{--print-shortcuts}] Imprimir a tabela de política de atalhos (o resultado avaliado da mesma tabela de política de atalhos da Ajuda $\to$ Atalhos da GUI).
   \item[\texttt{--headless}] Executar em uma máquina sem monitor.
 \end{description}
 
@@ -67,7 +69,7 @@ Algumas chaves são controladas por recursos de compilação. Em uma compilaçã
 variável de ambiente \texttt{YEBAN\_MCP\_HTTP=1}. Com \texttt{--no-default-features}, chamar
 uma chave controlada produz um erro de uso nomeando o recurso (código de saída 2), nunca uma
 ignorância silenciosa. Exportações experimentais como \texttt{--export-als} e
-\texttt{--export-logic} estão desligadas por padrão e só compilam quando solicitadas.
+\texttt{--export-logic} estão desligadas por padrão e só compilam quando solicitadas. Há uma terceira porta independente: o plano de controle da UI usa \texttt{--enable-ui-mcp-http} (espaço de nomes \texttt{ui/*}, ponto de extremidade \texttt{/ui-mcp}), uma chave diferente do \texttt{--enable-mcp-http} do MCP de domínio (\texttt{yeban_*}, \texttt{/mcp}).
 
 \section{MCP}
 

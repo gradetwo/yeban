@@ -14,6 +14,8 @@
 
 Yeban은 터미널 사용자 인터페이스(TUI) 진입점을 제공하며, 소스 코드는 \texttt{crates/yeban-tui}에 있다. 그래픽 데스크톱이 없는 환경이나 창을 열지 않고 터미널에서 작업하기를 선호하는 사용자를 위한 진입점이다. 실제로 제공하는 패널과 키는 해당 진입점 자체의 도움말에 문서화되어 있으며, 내용이 낡을 수 있으므로 여기에 수기로 옮겨 적지 않는다.
 
+\texttt{yeban-tui [프로젝트.yeban]}로 실행한다(인수 없으면 데모 프로젝트가 열린다). \texttt{yeban-tui --help}는 사용법과 키 요약을 보여 주며, 전체 키맵 표는 해당 크레이트의 README에 있다. TUI는 GUI와 엔진 호스트, 프로젝트 읽기/쓰기, 단축키 정책 표를 공유하고, 표현 계층만 다르다.
+
 \begin{table}[htbp]
 \centering
 \caption{각 진입점에 적합한 용도}
@@ -41,14 +43,14 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
   \item[\texttt{--export-wav}] 전체 믹스를 내보낸다. 마스터링을 위해 \texttt{--loudness-target} 및 \texttt{--true-peak-ceiling}과 함께 사용한다. 목표치를 0.5 LU 이상 벗어나면 명시적으로 실패하고 파일을 쓰지 않는다. 반면 True Peak 상한이 게인을 제한하면 목표 미달은 예상된 결과이며, \texttt{bound=TruePeakCeiling}을 보고하는 영수증과 함께 내보내기는 성공한다. 조용히 품질을 낮추지는 않는다.
   \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 내보낸다. 트랙 선택 스위치를 사용해 지정한 트랙으로만 제한할 수 있다.
   \item[\texttt{--apply-ops}] 편집 작업 파일을 하나의 배치로 커밋한다.
-  \item[\texttt{--export-song-overview}] 곡 전체 개요(에너지/주파수/밀도/감정 및 이상 징후 요약)를 내보낸다.
-  \item[\texttt{--print-shortcuts}] 단축키 정책 표를 출력한다(GUI의 도움말 $\to$ 단축키와 동일한 원본).
+  \item[\texttt{--export-song-overview}] 곡 전체 개요(구현의 열 순서: 긴장감, 음의 소밀, 주파수 대역 및 이상 징후 요약)를 내보낸다.
+  \item[\texttt{--print-shortcuts}] 단축키 정책 표를 출력한다(GUI의 도움말 $\to$ 단축키와 동일한 단축키 정책 표의 판정 결과).
   \item[\texttt{--headless}] 디스플레이가 없는 머신에서 실행한다.
 \end{description}
 
 \subsection{피처 게이트 이해하기}
 
-일부 스위치는 빌드 피처(feature)로 제어된다. 기본 빌드에서는 MCP 관련 \texttt{in-process-mcp}가 켜져 있지만, ``컴파일에 포함됨''이 곧 ``수신 대기 중''을 뜻하지는 않는다. 런타임에 여전히 \texttt{--enable-mcp-http} 또는 환경 변수 \texttt{YEBAN\_MCP\_HTTP=1}이 필요하다. \texttt{--no-default-features}로 빌드한 상태에서 게이트로 막힌 스위치를 호출하면 조용히 무시하지 않고 해당 피처 이름을 알려 주는 사용법 오류(종료 코드 2)를 반환한다. \texttt{--export-als} 및 \texttt{--export-logic} 같은 실험적 내보내기는 기본적으로 꺼져 있으며 요청할 때만 컴파일된다.
+일부 스위치는 빌드 피처(feature)로 제어된다. 기본 빌드에서는 MCP 관련 \texttt{in-process-mcp}가 켜져 있지만, ``컴파일에 포함됨''이 곧 ``수신 대기 중''을 뜻하지는 않는다. 런타임에 여전히 \texttt{--enable-mcp-http} 또는 환경 변수 \texttt{YEBAN\_MCP\_HTTP=1}이 필요하다. \texttt{--no-default-features}로 빌드한 상태에서 게이트로 막힌 스위치를 호출하면 조용히 무시하지 않고 해당 피처 이름을 알려 주는 사용법 오류(종료 코드 2)를 반환한다. \texttt{--export-als} 및 \texttt{--export-logic} 같은 실험적 내보내기는 기본적으로 꺼져 있으며 요청할 때만 컴파일된다. 별도의 세 번째 게이트가 있다. UI 제어 평면은 \texttt{--enable-ui-mcp-http}(\texttt{ui/*} 네임스페이스, \texttt{/ui-mcp} 엔드포인트)를 사용하며, 도메인 MCP의 \texttt{--enable-mcp-http}(\texttt{yeban_*}, \texttt{/mcp})와는 별개의 스위치이다.
 
 \section{MCP}
 
