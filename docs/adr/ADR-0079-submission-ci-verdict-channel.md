@@ -1,4 +1,4 @@
-# ADR-0079 提交级 CI 判决的取数通道（Synapse 子任务单的 fmt/clippy/test）
+# ADR-0079 — 提交级 CI 判决的取数通道（Synapse 子任务单的 fmt/clippy/test）
 
 - **状态**：Proposed（待人类裁决；本票**不改任何 workflow**，只定口径与契约）
 - **日期**：2026-11-29

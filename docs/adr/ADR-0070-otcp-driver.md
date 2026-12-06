@@ -1,4 +1,4 @@
-# ADR-0070：OTCP 音高校正驱动（yeban-otcp）
+# ADR-0070 — OTCP 音高校正驱动（yeban-otcp）
 
 | 字段 | 值 |
 | :--- | :--- |
