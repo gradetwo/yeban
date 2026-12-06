@@ -39,7 +39,9 @@
 文件尺寸上限、错误如实映射、上限可注入。
 
 > **修订（`line/app-no-compat`，D43）**：下表覆盖的是**纯函数**入口（`open_project_archive` /
-> `open_project_bytes`）与文件入口的容器侧裁决，**全部仍然成立**。变化只发生在文档入口
+> `open_project_bytes`）与文件入口的容器侧裁决，**容器侧裁决仍然全部成立**；下表另补
+> 一行 app 侧校验（`OpenError::MissingAsset`，非容器裁决 —— `OpenError::container()` 为
+> `None`，见 `open.rs:200`）。变化只发生在文档入口
 > `open_project_document_file`：它曾经"顺便接受裸 `project.json`"（`DocumentFormat::BareProjectJson`），
 > 该兼容路径已按 D43 **整段删除** —— 非容器输入现在得到 `OpenError::NotAYebanContainer`
 > （"不是 `.yeban` 容器" + 容器原裁决）。详见
@@ -61,6 +63,7 @@
 | 多出 `notes.txt` | `UnexpectedContainerEntry { name }` | 同上 | 同上 |
 | 缺 `project.json` | `MissingProjectJson` | 同上 | 同上 |
 | `project.json` 是坏 JSON | `InvalidProjectJson { detail }` | 同上（**带底层描述**） | 同上 |
+| 工程引用了资产池里没有的资产哈希（文件入口 + 严格形态 `strict_missing_assets`） | —（非容器裁决：`audit_project_assets` 检出，`OpenError::container()` 为 `None`） | `Err(MissingAsset { hash, referenced_by, missing_count })`；默认形态照常打开，缺口记进 `load_notes` / `asset_audit` | `missing_audio_asset_is_a_strict_open_error_and_a_default_load_note`（`tests/missing_asset_refs.rs`） |
 | 文件字节数 > `max_file_bytes` | —（在读之前拦下） | `FileTooLarge { path, len, max }` | `file_entry_reports_success_limits_and_missing_files` |
 | 路径不存在 | — | `Io { path, source }` | 同上 |
 | `Display` | — | 必须含容器**原文**（`容器被拒绝: … per-entry limit`） | `open_errors_are_self_describing` |
@@ -86,13 +89,16 @@
 | `ClipPoolEntry::id` | `clip_id` | — | —（可回溯用） | `canonical_lines()` 的 `clip=` |
 | `MidiNote::start_tick` | `start_tick` / `x` | `x = tick_to_px(start_tick, tpp)`（`tick / tpp` 向下取整） | `note-positions[i]` | Tier-1：x 随 tick **严格递增** |
 | `MidiNote::duration_ticks` | `end_tick`（`checked_add`）/ `duration_ticks` / `width` | `width = max(1, tick_to_px(end) − tick_to_px(start))` | `note-widths[i]` | `canonical_lines()` 的 `end=` / `width=` |
-| `MidiNote::pitch` | `pitch` / `row` / `y` | `row = PITCH_LANE_COUNT−1 − min(pitch−PITCH_LANE_BASE, 15)`；`y = 14px × row + 6px` | `note-ys[i]` | Tier-1：y 随音高**严格递减** |
+| `MidiNote::pitch` | `pitch` / `row` / `y` | `row = PITCH_LANE_COUNT−1 − min(pitch−PITCH_LANE_BASE, 15)`；投影基值 `y = 14px × row + 2px`（`bridge::pitch_lane_y`，`PITCH_LANE_HEIGHT_PX = 14.0`，`NOTE_INSET_Y_PX = 2.0`）；渲染值 `y = y × clamp(root.v-zoom, 1.0, 2.0)`（`piano_roll.slint:886`，行高 `row-height = 14px ×` 同系数，`:237`） | `note-ys[i]` | Tier-1：y 随音高**严格递减** |
 | `MidiNote::velocity` | `velocity` / `velocity_normalized` | `÷127`（夹到 0–127） | `note-velocities[i]` | `velocity-{i}-bar` 柱高 |
 
 **口径（与 clips 完全同源，没有第二套换算）**：
 `tick_to_px` / `px_to_tick` 就是 `app-binding` 建立的那两个函数；音符只是多了一个调用点。
 音高是**钳制**而不是绕回：`pitch < 60` 落最下面一条车道、`pitch ≥ 76` 落最上面一条
 （真正的视口滚动 / 裁剪是 `[UI-NOTE-001]`，仍是未实现项）。
+纵向缩放另有一层：`note-ys` 只是投影基值，`.slint` 渲染时 `y` 与行高都再乘
+`clamp(v-zoom, 1.0, 2.0)`（缺省 `1.0`），所以表里的 `14px × row + 2px` 是
+`v-zoom = 1.0` 时的值，不是最终像素。
 
 ### 3.2 ② `TrackV3::color` → 投影 → `.slint` → 控件树
 
@@ -290,21 +296,23 @@ running 4 tests   →  test result: ok. 4 passed; 0 failed      # tests/live_ui_
 | 2 | **卷帘的作用域** | 注入的仍是**片段池的全部 MIDI 音符**，不是"当前编辑片段"；音符的 `clip_id` 已进投影，为将来的作用域过滤留了抓手 | "当前片段"属会话运行态，`app-binding` §8.2 已登记 |
 | 3 | **音符时值的可视化宽度** | `width` 已按整数像素差给出（有 1px 地板），但**最小可视宽度 ≤ 3px 时不画**（`[UI-NOTE-001]` 的裁剪语义）未做 —— 亚像素宽的音符可能仍在树里但看不见 | 同上 |
 | 4 | **段落 / 场景色标** | ✅ **已实现**（2026-10-30，`line/integrate-ui`，提交见 `crates/yeban-app/tests/section_color_swatch.rs` / `scene_color_swatch.rs` 的引入批次）：编曲视图 `section-{i}-color-swatch`（3px 竖条）、Session 视图 `scene-{i}-color-swatch`（12×12 色块），复用 `track_color_or_default`（唯一解析点）；5 张 Linux 基准随之重录（run `40975904306`） | 已闭合 |
-| 5 | **混音台通道条** | `mixer_console.slint` 仍是 `for track_index in 6` + 内联 `FADER_LEVELS`；默认视图里它隐藏（`console-tab = 0`），因此不在运行时树里 | `[ARCH-UI-002]` 电平 SPSC；`app-binding` needs-1 |
-| 6 | **推子 / 声相 / 音量拖拽回写** | 投影只**读**；没有 UI → 模型方向（`Op` 日志 / 引擎调度） | `yeban-engine` + `yeban-model::Op` |
+| 5 | **混音台通道条** | ✅ **已实现**（`mixer_console.slint`）：`for track_name[track_index] in root.track-names` 循环，规模由工程决定，不再刻死 6 条；推子位置取投影 `TrackV3::volume_db`（`track-volume-fractions`），电平柱高取引擎发布的 `MeterFrame`（`track-meter-levels`），两者已分开；默认视图里它仍隐藏（`console-tab = 0`），因此不在运行时树里 | `[ARCH-UI-002]` 电平 SPSC；`app-binding` needs-1 |
+| 6 | **推子 / 声相 / 音量拖拽回写** | ✅ **已实现**：`host::commit_mixer_fader_volume`（`host.rs:4956`）与 `host::commit_mixer_pan`（`host.rs:5029`）以 `Op::SetParam`（`AutomationTarget::TrackVolume` / `TrackPan`）提交工程，拖动 / 双击 / UIA `set-value` 走同一条落点；播放中拖动还可同时记一笔自动化触点 | `yeban-engine` + `yeban-model::Op` |
 | 7 | **自动化曲线 / 宏 / 设备链** | ✅ **自动化曲线已进视图**（2026-10-05，`line/app-automation-ui`，载体见 `app-binding-notes.md` 同行的更正）；**宏 / 设备链仍未进视图**。原表述（`automation_lanes` / `macros` / `devices` 仍未进视图）是**当时的**状态；`device_rack.slint` 用 `scene::DEVICE_NAMES` 常量 | `[UI-NOTE-004]`；设备机架应由 `devices` 驱动 |
-| 8 | **走带位置 / 当前分支** | 仍是 `SESSION_TIMECODE` / `SESSION_BRANCH_NAME` 占位常量（不属 `YebanProjectV1`） | `yeban-engine::EngineSnapshot` + `CommitGraph` |
-| 9 | **`.yeban` 打开接进 CLI / 会话** | 入口是**纯函数 + 公开入口**（`yeban_app::open`），**没有**接进 `main.rs` 的事件循环 —— 按任务书要求（红线 6 与"控制面/事件循环共用线程"是独立裁决） | 集成者 / 控制面线；见 §7 needs |
-| 10 | **`.yeban` 的写出方向** | 本线只做"打开"；`write_project_container` 在容器层有，但 app 侧没有"另存 / 保存"入口（那要接 Op 日志与 `ARCH-SEC-004` 原子落盘） | `yeban-mcp::domain::store` + 会话层 |
+| 8 | **走带位置 / 当前分支** | ✅ **已实现**：走带由 `host::apply_transport` 从引擎的 `TransportMirror` 原子读数写 `playing` / `timecode` / `playhead-ticks`；分支名由 `UndoDisplay::branch_label()` 经 `apply_undo` / 心跳调 `apply_branch_name` 写入 `branch-name`，只读展示、不可切换。`SESSION_TIMECODE` / `SESSION_BRANCH_NAME` 两个占位常量已不存在 | `TransportMirror`（`yeban-engine::transport`）+ `UndoDisplay`（`undo`） |
+| 9 | **`.yeban` 打开接进 CLI / 会话** | ✅ **已实现**：`--open <path>` 已接进 CLI（`cli.rs` 的 `open: Option<PathBuf>`）与活窗口装配（`main.rs` 调 `host::wire_open_project`，复用 `open::open_project_file` / `UndoPort::open_project_session` / `host::apply_view`）；`--open` 只读文件、投影、注入，走纯 Rust 层，不改变"控制面 / 事件循环共用线程"的结论 | 已闭合；见 §7 needs-1 |
+| 10 | **`.yeban` 的写出方向** | ✅ **已实现**：app 侧保存入口已在 —— `save::save_project_file`（`save.rs:432`）落盘容器，`host::on_save_project`（`host.rs:18718`）与 `on_save_project_as`（`host.rs:19038`）接进界面（含目标路径记忆、未命名走「另存为」链、录音中拒绝保存）；含音频片段的工程仍由 `save_project_file` 以 `SaveError::RequiresArchive` 响亮拒绝（T-FIX-329） | 已闭合 |
 | 11 | **颜色语法未进规范** | 模型只说"界面色标"；本线取"可选 `#` + 3/6 位十六进制"（CSS 惯例），其余回退 | needs-2（建议 ADR） |
 
 ---
 
 ## 7. needs（需要别人做 / 需要人类裁决）
 
-1. **`.yeban` 打开接进 CLI**（`--open <path>`）：入口已在 `yeban_app::open`（零 Slint、
-   有 27 条本机判据覆盖），但**接线必须避开**红线 6 与"控制面/事件循环共用线程"的裁决 ——
-   需要集成者决定它落在 `main.rs` 的参数解析、还是活窗口装配那条路径（`live_surface.rs`）。
+1. **`.yeban` 打开接进 CLI**（`--open <path>`）：✅ **接线已完成** —— `--open` 已进 CLI
+   参数解析（`cli.rs` 的 `open: Option<PathBuf>`），活窗口由 `main.rs` 的
+   `host::wire_open_project` 装配（复用 `open::open_project_file` /
+   `UndoPort::open_project_session` / `host::apply_view`）；`--open` 只读文件、投影、
+   注入，不改变红线 6 与"控制面 / 事件循环共用线程"的结论。本条闭合。
 2. **`TrackV3::color` 的语法规范缺口**：建议在 ADR-0001 增一条 D 编号裁决，把
    "可选 `#` + 3/6 位 ASCII 十六进制；大小写不敏感；3 位按 CSS 展开；其余拒绝并回退到
    `Tokens.line-strong`"写成契约（含"回退必须可判据化"）。本线已按此实现并两侧对账。
