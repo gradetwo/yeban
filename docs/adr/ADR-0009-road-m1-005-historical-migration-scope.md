@@ -14,8 +14,10 @@
 
 三条规范把同一件事说成了两个方向：
 
-1. `ROAD-M1-005` 逐字：「**历史数据迁移器**：交付 `crates/yeban-model/src/migration/` 模块，
-   将历史工程**无损升格**为合法 v1.0.0 AST。」
+1. `ROAD-M1-005` 在本 ADR 写成时（2026-10-16）逐字：「**历史数据迁移器**：交付 `crates/yeban-model/src/migration/` 模块，
+   将历史工程**无损升格**为合法 v1.0.0 AST。」⚠ 该原文已不在路线图该处：`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:194-195`
+   现为「**历史数据迁移器（本阶段有意不做，条目保留为路线图记录）**」，并注明按 `ADR-0009` 建议（状态 Proposed，
+   待人类裁决，登记为 `HD-64`）本阶段有意不做、路径仅预留——即路线图自己已不再要求"交付迁移器、无损升格"。
 2. `ADR-0001` **D43**（负责人 2026-10-04 **明确授权**）逐字：「在发布 **1.0.0 正式版**之前，
    我们**不要有任何历史包袱和旧版本兼容之类的需求**……**直接推翻之前的设计和代码就好**」，
    并逐字给出执行口径：「**凡是"为了读旧文件/旧格式"而存在的分支，一律删除**」，
@@ -25,7 +27,7 @@
    所以"迁移兼容"**没有对象**」，随后在代价栏留口：「**若确实存在外部 v3 文档**，需补一个迁移器
    （`ROAD-M1-005` 已预留 `src/migration/`）」。
 
-⇒ ⚠ **本条是两种冲突叠在一起**（`AGENTS.md` §5.7 的第 269 条三分法）：
+⇒ ⚠ **本条是两种冲突叠在一起**（三分法见 `docs/ledger/phase-status.md` 第 269 条；"一条规范可以同时是②与③"的细化见同台账第 277 条——原引"`AGENTS.md` §5.7 的第 269 条"出处与条号均错，`AGENTS.md` 全文 189 行，无"269"/"三分法"）：
 **条目本身是②（规范与规范冲突）**，**它预设的输入对象是③（规范没覆盖）**。
 ⚠ 这两问必须**分开**回答：只答其中一个会得到错误的动作（答②会去建一个空注册表，
 答③会去解析一个没人承认的格式）。
@@ -33,15 +35,18 @@
 ## 事实（任务单 `#105` 的实测读数，逐条可复核）
 
 1. **Yeban 侧的"历史文档" ＝ 0 份。** `SCHEMA_VERSION = READER_SCHEMA_VERSION = MIN_READER_VERSION = 1`
-   （`project.rs:71/74/77`）；`check_readable()` 只有**两条拒绝规则**、**没有任何接受或迁移分支**；
-   `ModelError` 只有 2 个版本臂（`SchemaVersionTooNew` / `ReaderTooOld`）。
+   （`project.rs:71` 是 `SCHEMA_VERSION`、`:74` 是 `MIN_READER_VERSION`、`:77` 才是 `READER_SCHEMA_VERSION`；另新增
+   `MIN_SCHEMA_VERSION = 1`，`:81`）；`check_readable()` 有**三条拒绝规则**（第 0 条 `schema_version < MIN_SCHEMA_VERSION` →
+   `SchemaVersionTooOld`，`project.rs:3028`／`:3036`）、**没有任何接受或迁移分支**；
+   `ModelError` 有 3 个版本臂（`SchemaVersionTooOld` `error.rs:261`／`SchemaVersionTooNew` `:270`／`ReaderTooOld` `:279`）。
 2. **`OpOrigin::Migration` 的生产者 ＝ 0 个、消费者 ＝ 0 个**（非测试代码口径）：
-   5 处代码命中里 1 处是枚举定义、3 处是测试、1 处是 `Display` 表（`crates/yeban-app/src/import_audio.rs:177`），
+   5 处代码命中里 1 处是枚举定义、3 处是测试、1 处是 `Display` 表（`crates/yeban-app/src/import_audio.rs:188`），
    外加 1 处契约 `schemas/ops.schema.json:24`。对照：`OpOrigin::MidiInput` 有真生产者
-   （`midi_notes.rs:473`、`import_midi.rs:257`）。
+   （`crates/yeban-app/src/import_midi.rs:265`、`:277`；原引 `midi_notes.rs:473` 是文档注释、`import_midi.rs:257` 是 `splice`，均非生产者）。
 3. **`crates/yeban-model/src/migration/` 不存在**（`ls` ⇒ `No such file or directory`；`find -name 'migration*'` ⇒ 0 命中）。
 4. **仓库内的旧工程夹具 ＝ 0 个**：`git ls-files | grep -cE '\.groove$'` ⇒ 0；`\.yeban$` ⇒ 0；
-   `git grep -n "groove-project"` ⇒ 0 命中；`git grep -n "groove-package"` ⇒ 0 命中。
+   `git grep -l "groove-project"` ⇒ 9 个文件；`git grep -l "groove-package"` ⇒ 8 个文件
+   （迁移器 `migrate_groove.rs` 2026-10-17 落地后，代码与文档开始出现这两个格式名；写成本 ADR 时的 0 命中已过期）。
 5. **磁盘上确有旧工程文件，但它们不是 Yeban 文档。** 全盘 `find`（剪掉 `node_modules`/`Library`/`.git` 等）
    命中的 `.groove` ＝ **6 个**，全部在 `/Users/crow/Downloads`。其中：
    - **1 个**是真旧 Groove Web 工程（`假如时光能够倒流.groove`，**19111 字节**，顶层 `format = "groove-project"`，
@@ -61,13 +66,13 @@
    旧 section 的 `slot`／`bars`／`mute`／`overrides` 全无落点）。
    ⚠ 步进网格那一族最典型的量：8 条 lane × 16 格 ＝ **128** 个步进格（非零 **23**），
    `YebanProjectV1` 里**没有**落点字段（`grep -rin "swing|resolution|step_count|genre|favorite|song_chain|song_mode|active_slot" crates/yeban-model/src/` ⇒ 0 命中）。
-7. **正对照（证明上一条的对照方法不是空转）**：`project.bpm = 84`（int）↔ `YebanProjectV1.bpm: f64`（`project.rs:1593`），
-   单位同为 BPM，可逐值搬运；`timeSignature = "4/4"` ↔ `TimeSignature { numerator: 4, denominator: 4 }`（`:1595`），
+7. **正对照（证明上一条的对照方法不是空转）**：`project.bpm = 84`（int）↔ `YebanProjectV1.bpm: f64`（`project.rs:2761`），
+   单位同为 BPM，可逐值搬运；`timeSignature = "4/4"` ↔ `TimeSignature { numerator: 4, denominator: 4 }`（`:2765`），
    表示法不同但语义同一。
 8. **损失表形状已存在一份，且依赖方向不允许复用**：`yeban_render::als::AlsLoss`
-   （`crates/yeban-render/src/als.rs:143`）＋ 两个机器可读前缀（`LOSS_UNMAPPED_PREFIX = "未映射:"` `:120`、
-   `LOSS_NOT_EQUIVALENT_PREFIX = "非等价:"` `:123`）。⚠ `yeban-model` **不**依赖 `yeban-render`，
-   反向依赖存在（`crates/yeban-render/Cargo.toml:37`）⇒ 住在 `yeban-model/src/migration/`（条目指定路径）
+   （`crates/yeban-render/src/als.rs:143`）＋ 两个机器可读前缀（`LOSS_UNMAPPED_PREFIX = "未映射:"` `:121`、
+   `LOSS_NOT_EQUIVALENT_PREFIX = "非等价:"` `:124`）。⚠ `yeban-model` **不**依赖 `yeban-render`，
+   反向依赖存在（`crates/yeban-render/Cargo.toml:50`）⇒ 住在 `yeban-model/src/migration/`（条目指定路径）
    的迁移器**不能**引用 `AlsLoss`。
 9. **旧实现自己的政策与本仓相反**（如实登记，供比较）：旧 Groove Web 的 `.groove` 是**加法兼容**的
    （`project.ts:99-105` 逐字：「The reader treats a missing arrangement as "one clip, no sections" …
