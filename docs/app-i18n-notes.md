@@ -3,7 +3,7 @@
 负责人定案（Wang 2026-11-17）：夜半开分支完成九语 i18n。语言 = zh-CN（默认）
 ＋ en-US、fr-FR、es-ES、pt-BR、ja-JP、ko-KR、ru-RU、de-DE；运行时可切换、
 不重启生效；选择持久化、启动按优先级自动选语言。产品口径对齐偃师 web 端
-i18n：单一词表按中文原文精确匹配、默认中文、其余八语显式切换、开关在顶栏、
+i18n：单一词表按中文原文精确匹配、默认中文、其余八语显式切换、入口在系统主菜单「设置 → 语言」、
 日志与诊断不翻译、覆盖判据守漏词条。
 
 ## 1. 普查（基线 c6729977d，词法级提取，已剔注释）
@@ -28,10 +28,12 @@ i18n：单一词表按中文原文精确匹配、默认中文、其余八语显�
 | ui/dialogs/macro_panel.slint | 7 | 6 | ui/workspace/session_view.slint | 15 | 11 |
 |  |  |  | ui/workspace/song_overview_panel.slint | 30 | 28 |
 
-> ⚠ 死文件提示（T-FIX-230）：上表中的 `ui/module_actions.slint`（16）、`ui/sidebar.slint`（13）、
-> `ui/transport.slint`（18）、`ui/workspace/arrangement_view.slint`（25）、
-> `ui/workspace/song_overview_panel.slint`（30）**均已不在活树中**（从未被 `app.slint` import），
-> 这些 `@tr` 串不进入任何活界面、也不会出现在运行时语言包里。清单与替换表见 `docs/DEAD-SLINT-FILES.md`。
+> ⚠ 死文件提示（T-FIX-230，2026-12-06 复核订正）：上表中的 `ui/module_actions.slint`（16）、`ui/sidebar.slint`（13）、
+> `ui/transport.slint`（18）、`ui/workspace/arrangement_view.slint`（25）**均已不在活树中**（从未被 `app.slint` import），
+> 这些 `@tr` 串不进入任何活界面。清单与替换表见 `docs/DEAD-SLINT-FILES.md`（死文件 4 个，与该清单一致）。
+> 注意：`ui/workspace/song_overview_panel.slint`（30）**不是**死文件——`app.slint:16` 已 import 并在 `:3890` 实例化
+> `SongOverviewPanel`，属活树。其余未 import 文件的 `@tr` msgid 仍在八份 `.po` 内，bundled 词表按 `.po` 全量编译，
+> 故死文件 `@tr` 串仍在运行时语言包里（只是永不渲染），不得再断言死文件 @tr 不进运行时语言包。`ui/sidebar.slint` 已删除（T-FIX-218）。
 
 形态分类（按唯一串计）：
 
@@ -51,7 +53,7 @@ i18n：单一词表按中文原文精确匹配、默认中文、其余八语显�
 其内容多为带数值的诊断与结果汇报，同属诊断类，本期排除并在此明写；
 （例外：状态栏选区 / 音频配置两格是**常驻显示**而非瞬时提示，收尾复核时
 改判须译，见 §9 补记。）
-界面静态文案全部住在 .slint 侧，本期范围即 §1.1 的 585 条。
+界面静态文案主要住在 .slint 侧，本期范围即 §1.1 的 585 条；例外是宿主闭集显示标签（§9 与 §13–§20 的十二处），其文案由 Rust 侧按当前语言渲染，不走 `.slint`。
 
 ## 2. 机制选型
 
@@ -269,9 +271,13 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   ko-KR、ru-RU、de-DE，共九语八份目标词表，各 565 条、零空译（判据 ②
   八语对账＋逐语删 `选区 无` 变异点名）。
 - 词表翻译：七份新词表各由一轮翻译写成（msgid 集与 en-US 逐条对齐、
-  占位符 `{}`/`%s` 两侧一致；与英文相同者逐语 17–21 条，逐条核查均
-  为行业借词或同形词，如 Piano Roll / Reverb / Preset / Clip /
-  Transport，无懒复制）。
+  占位符 `{}`/`%s` 两侧一致；与英文相同者逐语 7–48 条（2026-12-06，
+  活尖端 b14d44354、1318 条基数实测：fr-FR 39、es-ES 35、pt-BR 35、
+  ja-JP 7、ko-KR 10、ru-RU 9、de-DE 48；测法：逐条比对各语 msgstr 与
+  en-US 同 msgid 的 msgstr 是否逐字符相等；其中 6 条为全语一致的技术
+  标识符 apply / maxLagMs / OTCP keyRoot / mode / scale / tuningHz，
+  其余均为行业借词或同形词，如 Piano Roll / Reverb / Preset / Clip /
+  Transport，无懒复制；旧文 17–21 条为 565 条基数时的快照）。
 - 宿主闭集九语化：`Language` 九变体（规范名、别名、自称名、bundled
   selector）；状态栏选区格（空选区九串、前缀九串、重标九语互认）与
   音频配置格（后缀九串，含日语 `目標` 与中文 `目标` 简繁同义不同形）；
@@ -320,7 +326,7 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   （内容选择状态）；左栏总线条显隐（静态装饰开关）。
 - 坏数据降级（逐字段，`settings.rs` 单测钉住）：尺寸缺失/类型错 ⇒
   默认值，有数字 ⇒ 钳回拖拽界；标签页只认闭集、控制台标签只认
-  0–=3，界外落回默认；窗口几何四数全有且在理智界内才整份采纳
+  0–3，界外落回默认；窗口几何四数全有且在理智界内才整份采纳
   （半份几何可能把窗口丢到屏幕外）；`layout` 不是对象 ⇒ 当作没有
   已存布局。语言字段在任何布局损坏下不受影响。
 - 恢复与写回：`main.rs` 在 `apply_language` 之后、事件循环之前经
@@ -400,6 +406,10 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
 - 顺带发现（不在本单范围）：`src/sfz_doctor.rs:275` 另有硬编码中文
   「检查完成，但记录未能保存，下次可能再次提示」，是否用户可见未核实，
   供管理侧另行判断。
+- **已修补记（2026-12-06，T-FIX-2006683）**：上条已由 §15（T-FIX-454）修入九语模板表——
+  `src/sfz_doctor.rs:622` `format_doctor_readout_in` 按当前语言渲染，记录落盘失败尾巴
+  「检查完成，但记录未能保存，下次可能再次提示」住在该文件九语模板表内（中文模板 `:812`），
+  由单测逐语看守；本节“顺带发现”登记就此关闭。
 
 ## 15. SFZ Doctor 体检读数 i18n 补记（T-FIX-454，2026-11-26）
 
@@ -425,6 +435,10 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   「无法保存……的跳过状态（……），下次仍会提示」，以及新鲜扫描警告
   `announce_sound_installed_warnings` 的两条记录损坏提示；供管理侧另行
   判断。
+- **补记（2026-12-06，T-FIX-2006683）**：`host::DoctorRunStatus` 已由本节的三变体扩至五变体——
+  新增 `Cancelling`（用户点了取消、正在等下一个检查点停下，T-FIX-628）与
+  `Refused`（执行层守卫拒绝，T-FIX-618），锚点 `src/host.rs:28713-28725`；九语模板表随之扩充，
+  由单测逐语看守。
 
 ## 16. SFZ Doctor 拒绝回调与记录损坏提示 i18n 补记（T-FIX-455，2026-11-26）
 
@@ -564,7 +578,7 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
   「按选区设循环」（按钮文案兼 accessible-label）、「把选中片段的范围设为循环区间」
   （悬停提示）、「循环区间」（区间读数的 accessible-label）。
 - 修法：与 §13/§14 同款的 `.slint @tr` + 八份 `.po` 同步 —— 每份 839 → 842
-  条 msgid（`i18n_coverage` 判据 ②：@tr 集合与每份 .po 的 msgid 集合逐字相等、
+  条 msgid（快照基线 32e499a0，见编号说明；`i18n_coverage` 判据 ②：@tr 集合与每份 .po 的 msgid 集合逐字相等、
   msgstr 非空、无重复）。读数本身（`"{start} - {end}"` 纯数字 tick、未设时 `"—"`）
   语言无关，不进词表。
 - Rust 侧三档通知文案（`host::apply_loop_range_from_selection` 经 `report_notice`
@@ -578,7 +592,7 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
 
 - 本单新增的用户可见文案只有两条 `.slint` 字符串，都在人性化对话框：
   「清除微时值」（按钮文本）与「清除选中范围内的微时值」（无障碍标签），
-  均走 `@tr`，已同步进全部八份 `.po` 词表（各 +2，en-US 876 → 878）。
+  均走 `@tr`，已同步进全部八份 `.po` 词表（各 +2；绝对数 876 → 878 系任务分支基线快照，不可与 §21 的 842 直接比较，当前计数见 §9）。
   微时值标记本身是纯视觉竖条（`Tokens.warn-amber`），没有文案。
 - 宿主侧「作用范围内没有带微时值的音符」等失败行沿用 `wire_humanize_dialog`
   邻行的硬编码中文形态（与「没有需要改动的音符」等同款），不在本单另起
