@@ -36115,6 +36115,7 @@ pub fn wire_module_actions_with_shared(
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }
+                    let has_output = result.is_ok();
                     let (
                         receipt,
                         ok,
@@ -36387,10 +36388,10 @@ pub fn wire_module_actions_with_shared(
                                 receipt,
                                 true,
                                 String::new(),
-                                Some("WAV 导出已取消（未写入目标文件）".to_owned()),
-                                String::new(),
-                                String::new(),
-                                String::new(),
+                                None,
+                                "未测出（导出已取消，未写入目标文件）".to_owned(),
+                                "WAV 导出已取消（未写入目标文件）".to_owned(),
+                                "预检已取消 · 未写入目标文件".to_owned(),
                             )
                         }
                         Err(error) => {
@@ -36416,6 +36417,12 @@ pub fn wire_module_actions_with_shared(
                             )
                         }
                     };
+                    // 终局四态先于任何回执/提示写入：回执辅助函数或提示条即使出错，
+                    // 也不得把对话框留在“正在测量”。成功、失败、取消三路的值均非空。
+                    ui.set_export_wav_measurement(measurement.into());
+                    ui.set_export_wav_result(result_line.into());
+                    ui.set_export_wav_preflight(preflight_line.into());
+                    ui.set_export_wav_has_output(has_output);
                     apply_module_receipt_with_clipping_warning(
                         &ui,
                         &receipt,
@@ -36425,12 +36432,6 @@ pub fn wire_module_actions_with_shared(
                     if let Some(line) = &success_line {
                         report_export_success(&ui, line);
                     }
-                    if !measurement.is_empty() {
-                        ui.set_export_wav_measurement(measurement.into());
-                    }
-                    ui.set_export_wav_result(result_line.into());
-                    ui.set_export_wav_preflight(preflight_line.into());
-                    ui.set_export_wav_has_output(ok);
                     module_trace("export-wav", started, &receipt);
                 });
                 // T-FIX-1163：无事件循环代理时（如 Tier-1 软件平台）闭包不会执行，

@@ -115,8 +115,8 @@ fn wav_export_percent_progress_shows_and_resets_on_cancel() {
         .unwrap_or_else(|| panic!("导出中对话框必须有百分比节点 `export-wav-progress`"));
     let value = node.value.clone().unwrap_or_default();
     assert!(
-        value.contains('%'),
-        "百分比节点的值必须为 `N%` 形，实得 `{value}`"
+        value.chars().any(|c| c.is_ascii_digit()) && value.ends_with('%'),
+        "百分比节点的值必须是真实 `N%`，不得显示字面模板 `{{root.progress}}%`，实得 `{value}`"
     );
 
     // ③ 取消 → 终局复位 -1，取消回执，不落盘。
@@ -141,6 +141,20 @@ fn wav_export_percent_progress_shows_and_resets_on_cancel() {
         -1,
         "终局后百分比必须复位为 -1（未知），不留过期百分比"
     );
+    assert!(
+        !ui.get_export_wav_measurement().is_empty(),
+        "取消必须收敛 measurement，不得留空或停在正在测量"
+    );
+    assert!(
+        ui.get_export_wav_result().contains("取消"),
+        "取消必须收敛 result，实得 `{}`",
+        ui.get_export_wav_result()
+    );
+    assert!(
+        !ui.get_export_wav_preflight().is_empty(),
+        "取消必须收敛 preflight，不得停在正在测量"
+    );
+    assert!(!ui.get_export_wav_has_output(), "取消后不得启用打开目录");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

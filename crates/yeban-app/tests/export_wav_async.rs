@@ -53,3 +53,25 @@ fn export_wav_receipt_is_written_on_the_ui_thread() {
         "回执写入必须在 upgrade_in_event_loop 闭包内（UI 线程），⛔ 不能在导出线程里碰 UI"
     );
 }
+
+#[test]
+fn terminal_state_is_written_before_receipt_helpers() {
+    let region = export_region(HOST);
+    let terminal = region
+        .find("ui.set_export_wav_measurement(measurement.into())")
+        .expect("终局必须无条件写 measurement");
+    let receipt = region
+        .find("apply_module_receipt_with_clipping_warning(")
+        .expect("必须有回执");
+    assert!(
+        terminal < receipt,
+        "终局四态必须先于回执辅助函数落 UI，否则辅助函数失败会把对话框留在正在测量"
+    );
+    for setter in [
+        "ui.set_export_wav_result(result_line.into())",
+        "ui.set_export_wav_preflight(preflight_line.into())",
+        "ui.set_export_wav_has_output(has_output)",
+    ] {
+        assert!(region.contains(setter), "缺少终局写点 {setter}");
+    }
+}

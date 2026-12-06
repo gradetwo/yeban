@@ -1231,13 +1231,13 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: text;
                 accessible-id: "export-wav-progress";
                 accessible-label: "WAV export progress percent";
-                accessible-value: "{root.progress}%";
+                accessible-value: root.progress < 0 ? "unknown" : root.progress + "%";
                 UiText {
                     x: 0;
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: "{root.progress}%";
+                    text: root.progress < 0 ? "unknown" : root.progress + "%";
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
                     horizontal-alignment: center;

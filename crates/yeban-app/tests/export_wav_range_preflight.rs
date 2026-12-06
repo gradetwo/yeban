@@ -516,6 +516,12 @@ fn cycle_range_exports_exact_frames_and_shows_the_result() {
         "结果区必须显示落盘路径: {result}"
     );
     assert!(ui.get_export_wav_has_output(), "成功导出后必须启用打开目录");
+    assert!(
+        !ui.get_export_wav_measurement().is_empty()
+            && !ui.get_export_wav_measurement().contains("尚未导出"),
+        "成功必须收敛 measurement，实得 `{}`",
+        ui.get_export_wav_measurement()
+    );
     assert_zh(ui.get_export_wav_preflight().as_str(), "预检真峰值");
     assert_zh(ui.get_export_wav_preflight().as_str(), "未触发自动限制器");
     assert!(
@@ -762,6 +768,18 @@ fn selection_range_without_selection_is_loud_and_writes_nothing() {
     );
     assert!(!ui.get_export_wav_has_output(), "失败后打开目录必须禁用");
     assert_zh(ui.get_export_wav_result().as_str(), "导出失败");
+    assert!(
+        !ui.get_export_wav_measurement().is_empty()
+            && !ui.get_export_wav_measurement().contains("尚未导出"),
+        "失败必须收敛 measurement，实得 `{}`",
+        ui.get_export_wav_measurement()
+    );
+    assert!(
+        !ui.get_export_wav_preflight().is_empty()
+            && !ui.get_export_wav_preflight().contains("正在测量"),
+        "失败必须收敛 preflight，实得 `{}`",
+        ui.get_export_wav_preflight()
+    );
     report_line("export-wav-range: missing selection loud error ok");
     std::fs::remove_dir_all(&dir).ok();
 }
