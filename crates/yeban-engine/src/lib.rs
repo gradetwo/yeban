@@ -186,7 +186,7 @@ pub mod transport;
 
 /// 本 crate 实现的规范需求 ID（规格 → 测试映射的单一事实源，测试里逐条引用）。
 ///
-/// 与 `docs/ledger/engine-rt-notes.md` §3 的判据表一一对应。
+/// 与 `docs/ledger/engine-rt-notes.md` §4 的判据表一一对应。
 pub const IMPLEMENTED_SPEC_IDS: &[&str] = &[
     "ARCH-RT-001",   // 零分配/零锁/零阻塞 I/O + rtrb 批量 API
     "ARCH-RT-002",   // EngineSnapshot 原子交换 + 退役回收队列

@@ -2,9 +2,10 @@
 
 - **台账类型**：API 事实核验 / 公共契约 / 判据清单 / 未决项（**不是规范**）
 - **记录时刻**：2026-10-05（第 2 轮；对应 CI run 37221166111 的红点复盘 + 集成者 ADR-0001 D19/D21 落地）
+- **订正时刻**：2026-12-06（审计 T-AUDIT-20261206-070，活尖端 `435244ee`；历史记录保留原日期与当时读数）
 - **工作线**：`line/engine-rt`（worktree `yeban/.worktrees/engine-rt`）
 - **所有者目录**：`crates/yeban-engine/**`（本台账是唯一新增的文档文件）
-- **落地范围**：`block` / `fpu` / `graph` / `ring` / `snapshot` / `meter` / `rt` / `device` 八个模块
+- **落地范围**：`crates/yeban-engine/src/lib.rs` 当前 **28 个 `pub mod`**：`audio_clip`、`bend_state`、`block`、`cc_state`、`device`、`drums`、`external`、`fpu`、`graph`、`input_monitor`、`insert`、`latency`、`level`、`meter`、`metronome`、`mixer`、`param`、`resample`、`ring`、`routing`、`rt`、`rt_priority`、`rt_probe`、`sfz_instrument`、`snapshot`、`stats_mirror`、`synth`、`transport`；`record` 是对 `yeban-record` 的 `pub use` 别名，不计入 28。详见 §1.1 的门控清单。
 - **规范来源**：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §3、§0.1；
   `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` `ROAD-M2-001..004`、`ROAD-M2-007..008`
 
@@ -20,29 +21,38 @@
 
 | 依赖 | 版本 | 来源 | 备注 |
 | :--- | :--- | :--- | :--- |
-| `cpal` | `0.18.2` | 根登记（`default-features = false`） | **optional**，由 feature `device` 打开 |
+| `cpal` | `0.18.2` | 根登记（`default-features = false`） | **optional**，由 `device` 打开 |
 | `rtrb` | `0.4.0` | 根登记（`default-features = false`） | 无条件 |
 | `thiserror` | `2.0.21` | 根登记 | 无条件 |
-| `yeban-model` | `0.0.1`（path） | 根登记 | `workspace = true` |
+| `libc` | `0.2.190` | 根登记 | 无条件；`ROAD-M2-001` 的 Linux/macOS 线程优先级 |
+| `yeban-dsp` | `0.0.1`（path） | 根登记 | 无条件；电平口径唯一实现，本 crate 只 `pub use` |
+| `yeban-mix` | `0.0.1`（path） | 根登记 | 无条件；插入链投影唯一实现 |
+| `libm` | `0.2.16` | 根登记 | 无条件；L1 确定性要求纯 Rust libm |
+| `yeban-model` | `0.0.1`（path） | 根登记 | 无条件；工程/路由/延迟事实源 |
+| `yeban-sfz` | `0.0.1`（path） | 根登记 | 无条件；SFZ v2 唯一实现，引擎只做适配 |
+| `yeban-record` | `0.0.1`（path） | 根登记 | 无条件；录音环实现，`record` 是 `pub use` 别名 |
+| `windows` | `0.62.2` | 根登记 | **optional**，只在 `cfg(windows)` 声明；`device` 打开，供 WASAPI 输出腿 |
 
-**没有新增任何未登记依赖，因此没有需要 hoist 的新 crate。**
+**成员依赖共 11 项，全部从根 `[workspace.dependencies]` 继承；没有新增未登记依赖，因此没有需要 hoist 的新 crate。**
 
 按 [ADR-0001 D19]，设备 I/O 与 PDC 算法在**cargo feature 层面**分开：
 
 ```toml
 [features]
 default = ["device"]
-device = ["dep:cpal"]
+device = ["dep:cpal", "dep:windows"]
 ```
 
 | 构建 | 编译进产物的模块 | 用途 |
 | :--- | :--- | :--- |
-| `yeban-engine`（默认） | 全部（含 `device`） | 实时引擎 |
-| `yeban-engine` + `default-features = false` | `block` `fpu` `graph` `ring` `snapshot` `meter` `rt` | `yeban-render` 离线渲染复用同一份 PDC 算法，**不编译 cpal** |
+| `yeban-engine`（默认） | 28 个 `pub mod` 全量（含 `device`；Windows 上另编 `windows` 绑定） | 实时引擎 |
+| `yeban-engine` + `default-features = false` | 除 `device` 外的 **27 个 `pub mod`**：`audio_clip` `bend_state` `block` `cc_state` `drums` `external` `fpu` `graph` `input_monitor` `insert` `latency` `level` `meter` `metronome` `mixer` `param` `resample` `ring` `routing` `rt` `rt_priority` `rt_probe` `sfz_instrument` `snapshot` `stats_mirror` `synth` `transport`；另有 `record` 别名 | `yeban-render` 离线渲染复用同一份 PDC/混音/音源算法，**不编译 cpal 或 windows** |
 
-代码级门控只有两处：`#[cfg(feature = "device")] pub mod device;`（`lib.rs`）与
-`rt.rs` 里那条断言 `NullBackend: Send` 的测试。`graph.rs` **零 cpal 引用**（已逐行核验：
-除 `device.rs` 外，`cpal` 只出现在文档正文里）。
+> ⚠ **审计读数偏差（响亮记录）**：审计 070 称“无 device 模块清单已扩至 **14 项**”。2026-12-06 在 `435244ee` 逐行核对 `lib.rs`，只有 `device` 一个 `#[cfg(feature = "device")]` 模块门，`28 − 1 = 27`；不存在 14 的源码依据。本表按源码列 **27**，不按 14 抄；若后续另有“14 项”口径，须先给出名单与门控依据。
+
+代码级门控只有两处：`#[cfg(feature = "device")] pub mod device;`（`lib.rs:160`）与 `rt.rs:10180` 的
+`NullBackend: Send` 测试；`windows` 依赖另由 `cfg(windows)` 限定。`graph.rs` **零 cpal 引用**（PDC 合同可在
+`default-features = false` 下被 `yeban-render` 直接消费）。
 
 ### 1.2 核验过的 API 签名（逐条给出出处）
 
@@ -132,8 +142,10 @@ error[wildcard]: found 2 wildcard dependencies for crate 'yeban-engine'
 ## 2. PDC 公共契约（**给 `yeban-render` 机械替换用的精确签名**）
 
 模块路径：`yeban_engine::graph`（**无条件编译**，不引用 cpal；`default-features = false` 时可用）。
-类型都实现 `Clone + Debug`（`PdcError` 另有 `PartialEq + Eq`；`LatencyTable`/`PdcPlan` 另有
-`Default + PartialEq + Eq`）。`EntityId` / `RoutingGraph` / `TrackV3` / `YebanProjectV1` 都来自
+`PdcError` 实现 `Clone + Debug + PartialEq + Eq`；`LatencyTable`/`PdcPlan` 另实现
+`Default + PartialEq + Eq`；`CompensationBank`/`DelayLine` 实现 `Clone + Debug`；
+`EdgeBank`/`PhaseBank` 是绑定了延迟线状态的运行时预分配池，**不实现 `Clone` 或 `Debug`**，只能由
+控制线程在快照边界重新武装。`EntityId` / `RoutingGraph` / `TrackV3` / `YebanProjectV1` 都来自
 `yeban_model`（渲染线已有该依赖）。
 
 ```rust
@@ -148,6 +160,7 @@ impl LatencyTable {
     pub fn new() -> Self;
     pub fn set(&mut self, node: EntityId, latency_samples: u32);
     pub fn get(&self, node: &EntityId) -> u32;          // 未登记 = 0
+    pub fn add(&mut self, node: EntityId, extra_samples: u32); // 饱和相加；0 是空操作（D44(b) 限制器 33 帧）
     pub fn len(&self) -> usize;
     pub fn is_empty(&self) -> bool;
     pub fn iter(&self) -> impl Iterator<Item = (&EntityId, &u32)>;
@@ -162,8 +175,15 @@ impl PdcPlan {
     pub fn order(&self) -> &[EntityId];                          // 全图拓扑序（确定性）
     pub fn latency(&self, node: &EntityId) -> Option<u32>;        // L(v)
     pub fn arrival(&self, node: &EntityId) -> Option<u32>;        // L(v)+own(v)；不可达 master 时 None
-    pub fn compensation(&self, node: &EntityId) -> Option<u32>;   // D(v)=L_max-arrival(v)；不可达时 None
-    pub fn total_latency(&self) -> u32;                          // L_max
+    pub fn compensation(&self, node: &EntityId) -> Option<u32>;   // 全局式 D(v)=L_max-arrival(v)；不可达时 None
+    pub fn total_latency(&self) -> u32;                          // L_max（支路对齐基准，不含 master 自身）
+    pub fn output_latency(&self) -> u32;                         // arrival(master)=L_max+own(master)；限制器开启时多 33 帧
+    pub fn downstream(&self, node: &EntityId) -> Option<u32>;    // 到 master 求和输入端的剩余内在延迟
+    pub fn chain_compensation(&self, node: &EntityId) -> Option<u32>; // 下游求和式 D_chain(v)；实时侧自 stage 22 起按此武装
+    pub fn chain_compensations(&self) -> impl Iterator<Item = (&EntityId, &u32)>;
+    pub fn edge_compensation(&self, from: &EntityId, to: &EntityId) -> Option<u32>; // 逐边 D(u→s)；不在计划则 None
+    pub fn edge_compensations(&self) -> impl Iterator<Item = ((&EntityId, &EntityId), &u32)>;
+    pub fn max_edge_compensation(&self) -> u32;                  // 0 = 全表直通
     pub fn excluded(&self) -> &[EntityId];                       // 不可达 master 的节点（按键升序）
     pub fn compensated_len(&self) -> usize;
 }
@@ -178,6 +198,7 @@ impl DelayLine {
     pub fn is_passthrough(&self) -> bool;                  // delay == 0
     pub fn process_in_place(&mut self, buf: &mut [f32]);
     pub fn process(&mut self, input: &[f32], output: &mut [f32]);   // 按较短者工作
+    pub fn process_pair_in_place(&mut self, left: &mut [f32], right: &mut [f32]); // 左右同一个游标，状态只推进一次
 }
 
 pub struct RearmShortfall;                     // Clone + Copy + Debug + Default + PartialEq + Eq
@@ -201,30 +222,75 @@ impl CompensationBank {
     pub fn rearm(&mut self, plan: &PdcPlan) -> RearmShortfall;  // 回调内只写节点键 + `set_delay`：零分配 / 零 `Drop`
     pub fn slots(&self) -> usize;                              // 预分配槽位数（与武装条数无关）
     pub const fn processed_blocks(&self) -> u64;               // 见证：真的施加过**非零**延迟的"节点·块"次数（`delay == 0` 不计）
+    pub const fn rebindings(&self) -> u64;                      // 见证：槽位换主人的累计次数（清线分支真的走到过）
+    pub fn apply_pair(&mut self, node: &EntityId, left: &mut [f32], right: &mut [f32]) -> bool; // 左右同一游标；未武装 false
+}
+
+pub struct EdgeBank;                           // 运行时预分配池；键是路由图的有向边 (from,to)，不是模型边 id
+impl EdgeBank {
+    pub fn preallocated(slots: usize, max_delay_samples: usize) -> Self;
+    pub fn rearm(&mut self, plan: &PdcPlan) -> RearmShortfall;   // 按 plan.edge_compensations() 逐边武装
+    pub fn len(&self) -> usize;                                  // 已武装条数
+    pub fn slots(&self) -> usize;
+    pub fn is_empty(&self) -> bool;
+    pub const fn processed_blocks(&self) -> u64;
+    pub const fn rebindings(&self) -> u64;
+    pub fn delay_of(&self, from: &EntityId, to: &EntityId) -> Option<usize>;
+    pub fn apply_pair(&mut self, from: &EntityId, to: &EntityId,
+                      left: &mut [f32], right: &mut [f32]) -> bool; // 一条边一个游标
+}
+
+pub struct PhaseBank;                          // 手动相位对齐池：事实源是 TrackV3.delay_samples/invert_polarity，不是 PdcPlan
+impl PhaseBank {
+    pub fn preallocated(slots: usize, max_delay_samples: usize) -> Self;
+    pub fn rearm(&mut self, phases: &[(EntityId, i32, bool)]) -> RearmShortfall; // 最小值平移；恒等轨不占槽
+    pub fn slots(&self) -> usize;
+    pub fn len(&self) -> usize;
+    pub fn is_empty(&self) -> bool;
+    pub const fn processed_blocks(&self) -> u64;
+    pub const fn rebindings(&self) -> u64;
+    pub fn apply(&mut self, node: &EntityId, buf: &mut [f32]) -> bool;
+    pub fn apply_pair(&mut self, node: &EntityId, left: &mut [f32], right: &mut [f32]) -> bool;
+    pub fn effective_delay(&self, node: &EntityId) -> Option<usize>;
+    pub fn invert(&self, node: &EntityId) -> Option<bool>;
+    pub fn line(&self, node: &EntityId) -> Option<&DelayLine>;
 }
 ```
 
-**`CompensationBank` 的契约现在是加性的（`3502353`）**：`preallocated` / `rearm` / `slots` /
-`processed_blocks` 四条与 `RearmShortfall` 类型是**新增**；上面已登记的六个方法
+**`CompensationBank` 的契约是加性的**：`preallocated` / `rearm` / `slots` / `processed_blocks` /
+`rebindings` / `apply_pair` 与 `RearmShortfall` 类型是新增；原有六个方法
 （`from_plan` / `len` / `is_empty` / `max_capacity` / `apply` / `line`）**签名与语义一位未改**
-（`3502353` 只是在 bank 内部给 `apply`/`line` 的查找窗口加了一条 `armed` 上界；`from_plan` 仍按计划精确分配）——
-`yeban-render` 的机械替换按原样使用那六个方法即可，**不需要**为了实时路径改写已有调用。
+（内部只是给查找窗口加了一条 `armed` 上界；`from_plan` 仍按计划精确分配）。
+`apply_pair` 是 `apply` 的**立体声镜像**：左右共用同一个延迟线游标，只推进一次状态；
+`yeban-render` 的机械替换按原样使用原有方法即可，不需要为实时路径改写调用。
 `rearm` 的两个上限（槽位不足、容量钳制）都**回报**给调用方（`RearmShortfall`），不静默欠补偿。
+
+`EdgeBank` 是**逐边**补偿池：`chain_compensation` 对节点的所有出边取 `max`，出边下游求和点不同时
+短边会被拖多补/少补；`EdgeBank` 让每条边拿自己的 `D(u→s)`，键是路由图的有向边 `(from,to)`，
+**不是**模型侧一条边一个 `EntityId` 的身份。`PhaseBank` 不消费 `PdcPlan`：它的事实源是
+`TrackV3.delay_samples` / `invert_polarity` 投影出的 `(轨, 延时, 反转)` 表，做手动相位对齐；
+两池都在构造期预分配、快照边界 `rearm`、处理期零分配。
 
 **语义与不变量（替换时必须保持）**：
 
-1. `L(v) = max over 前驱 p of arrival(p)`，`arrival(v) = L(v) + own_latency(v)`，
-   `L_max = arrival(master)`；
+1. `L(v) = max over 前驱 p of arrival(p)`，`arrival(v) = L(v) + own_latency(v)`；
+   `L_max = max arrival(v)` **在 master 求和输入端**截取，不含 master 自身处理延迟；
 2. **定义性不变量**：`∀ v ∈ Reachable(master): arrival(v) + D(v) == L_max`，
-   其中 `D(v) = L_max - arrival(v)`；
-3. 不可达 master 的节点进 `excluded()`，**没有**补偿语义（`arrival`/`compensation` 返回 `None`）；
-4. 成环 ⇒ `Err(PdcError::Cycle)`，**不死循环**；
-5. 节点自身延迟**唯一来源**：`DeviceDefinition::latency_samples`
-   （未旁通设备饱和求和；`0` = 未上报，不做推断）。
+   其中全局式 `D(v) = L_max - arrival(v)`；
+3. 实时侧下游求和式 `D_chain(v) = max over 后继 s of (L(s) − arrival(v))`；
+   逐边不变量为 `arrival(u) + D(u→s) == L(s)`，由 `EdgeBank` 按边键兑现；
+4. **输出总延迟** `output_latency() = arrival(master) = L_max + own_latency(master)`；
+   母线限制器开启时 `own_latency(master) = BUS_LIMITER_LATENCY_FRAMES = 33`，默认档为 0，
+   此时 `output_latency() == total_latency()`；
+5. 不可达 master 的节点进 `excluded()`，**没有**补偿语义（`arrival`/`compensation` 返回 `None`）；
+6. 成环 ⇒ `Err(PdcError::Cycle)`，**不死循环**；
+7. 节点自身延迟**唯一来源**：`DeviceDefinition::latency_samples`
+   （未旁通设备饱和求和；`0` = 未上报，不做推断）。`LatencyTable::add` 只追加引擎自己知道的
+   固定延迟（当前唯一调用点是 D44(b) 的 33 帧限制器），不构成第三个设备延迟来源。
 
 ---
 
-## 3. 落地清单（文件 → 规范 ID → feature）
+## 3. 核心落地清单（8 条主线；全集见 §1.1 的 28 个 `pub mod`）
 
 | 文件 | 内容 | 规范 ID | feature |
 | :--- | :--- | :--- | :--- |
@@ -274,10 +340,15 @@ impl CompensationBank {
 
 ## 5. 边界 / needs / pending
 
-### 5.1 明确**没有**做到的（不要误读）
+### 5.1 明确边界（含 2026-12-06 已纠正的旧说法与仍未做到的事）
 
-1. **不能发声**：`process_quantum` 只做"事件出队 → 快照切换 → 清空输出块 → 电平上报"。
-   测试里"输出全零"是**设计事实**，不是引擎正常的证据。
+1. **引擎渲染路径已能出声**（2026-12-06 订正；2026-10-05 的“不能发声”记录保留为历史）：
+   `EngineRuntime::process_quantum`（`rt.rs:6095`）按 `DEFAULT_BLOCK_FRAMES` 调
+   `render_block`（`rt.rs:6105`），后者按快照里的合成器/鼓机/SFZ/采样与路由、插入、混音、
+   限制器真的生成样本；判据 `a_note_on_in_the_first_block_actually_sounds` 与
+   `a_live_note_sounds_while_no_events_stays_exactly_silent`（`rt.rs:11695` / `:11791`）
+   直接断言活音符 `peak > 0.0`（`:11817`）。**边界**：这不等于每种音源/插件/设备路径都已接线，
+   也不覆盖真 cpal 回调线程（见 §5.1 第 2 条）。
 2. **实时线程优先级 [ROAD-M2-001] 模块已实现，产品线程尚未接线**：
    平台调度在 `src/rt_priority.rs`（Linux `sched_setscheduler` / macOS
    `thread_policy_set(THREAD_TIME_CONSTRAINT_POLICY)`，`libc` 依赖经 T-FIX-93
@@ -314,29 +385,38 @@ impl CompensationBank {
   **电平取样之后、`sum_into_bus` 之前** `apply`（规范 §3.4 第 3 条的"进入总线求和节点前"）。
   行为判据：`tests/pdc_mix_path.rs` 的 P1/P2
   （`pdc_compensation_is_applied_on_the_real_mix_path_sample_exactly`、
-  `pdc_lines_up_a_parallel_diamond_sample_exactly_at_the_summing_node`；
-  `test result: ok. 2 passed`），零分配判据：`tests/rt_zero_alloc.rs` 场景 ⑰
-  （`[MUST-GATE-001] 判据汇总: 34 / 34 通过`）。[ARCH-DET-002] 要求的按 `EntityId`
-  字典序**串行**累加由 `PdcPlan::order()` 提供（未变）。**这次关闭没有消除的边界**：
-  `D44②` 未回填（限制器 33 帧未进 `LatencyTable`，master 输出带 `L_max + 33`）；
-  池容量是实现边界而**不是规范常数**，装不下时由 `EngineStats::pdc_unarmed_nodes` /
-  `pdc_clamped_frames` 如实计数；判据跑的是**回调函数体**，不是 cpal 回调线程。
-- `EngineEvent` 的 `SetParam`/`NoteOn`/`NoteOff`/`Transport` 目前只计数，未接渲染；
-  接入时配一阶低通参数平滑（τ≈5ms，[ARCH-DSP-001]）。
-- `MeterBoard` 未接 Slint Property 更新（属于 `yeban-app` 的地盘）。
+  `pdc_lines_up_a_parallel_diamond_sample_exactly_at_the_summing_node`），零分配判据：
+  `tests/rt_zero_alloc.rs` 场景 ⑰（当时记录 `34 / 34`，是 2026-10-05 历史读数；现值以
+  `docs/ledger/gate-status.md` 的现行读数为准，**不把历史数写成现值**）。`PdcPlan::order()`
+  仍按 `EntityId` 字典序提供**串行**累加。**后续切片已接线**：`EdgeBank`（逐边补偿，`rt.rs:4205` /
+  `:5258`）与 `PhaseBank`（手动相位，`rt.rs:4223` / `:5268`）都进入 `render_block`；`D44②`
+  已由 `snapshot.rs:1080-1082` 的 `latencies.add(master, BUS_LIMITER_LATENCY_FRAMES)` 回填，
+  `EngineStats::engine_output_latency_frames` 由 `PdcPlan::output_latency()` 提供（`rt.rs:889`）。
+  **仍未消除的边界**：池容量是实现边界而**不是规范常数**，装不下时由
+  `EngineStats::pdc_unarmed_nodes` / `pdc_clamped_frames` 如实计数；判据跑的是**回调函数体**，
+  不是 cpal 回调线程。
+- ✅ **已关闭（2026-12-06 复核）**：`EngineEvent` 的 `SetParam` / `Transport` / `NoteOn` /
+  `NoteOff` 已接渲染 —— `SetParam` 在 `rt.rs:7300` 分流到声相/参数平滑表，`Transport` 在
+  `rt.rs:7435` 调 `transport.apply`（含 seek 后重对齐），`NoteOn`/`NoteOff` 在 `rt.rs:8577` /
+  `rt.rs:8593`（无快照分支 `:9023` / `:9032`）进入 `synth.note_on_with_sources` /
+  `note_off_with_sources`。参数平滑仍是 §4 判据范围，不等于所有自动化语义已完整。
+- ✅ **已关闭（2026-12-06 复核）**：`MeterBoard` 已接 Slint —— `crates/yeban-app/src/meters.rs`
+  `MeterRuntime::poll` → `MeterSnapshot`，`host::apply_meters`（`host.rs:11211` 起）写
+  `track-meter-peaks` / `-rmss` / `-levels` / `-overs` 与 master 电平 Property；`.slint` 侧
+  `mixer_console.slint:276` / `app.slint:584` 消费这些属性。生产侧仍是引擎的 meter SPSC。
 - **`yeban-render` 侧那份最小同构 PDC 必须在合并后退役**（ADR-0001 D19 写明由集成者
   保证合并顺序）⇒ 本文件 §2 就是给那次替换用的契约。
 
 ---
 
-## 6. 本机与 CI 执行记录（**只记录真的跑过的**）
+## 6. 本机与 CI 执行记录（**只记录真的跑过的**；6.1/6.2 是 2026-10-05/06 历史，计数是当时读数，**不是现值**）
 
 ### 6.1 本机（M2，只做零编译的事）
 
 | 命令 | 结果 | 备注 |
 | :--- | :--- | :--- |
 | `bash scripts/dev/cargo-local.sh fmt --all` | ✅ | rustfmt 会拒绝非法语法 ⇒ 顺带是语法检查 |
-| `bash scripts/gates/run-gates.sh light` | ✅ | fmt + 12 条守卫 + 文档门禁 + 许可清单对账；**文档门禁在本工作树里是空跑**（见 §6.3 缺口 2） |
+| `bash scripts/gates/run-gates.sh light` | ✅ | fmt + 12 条守卫 + 文档门禁 + 许可清单对账；**当时文档门禁在工作树里空跑**（2026-10-05 历史；现行已关闭，见 §6.3） |
 | `check_docs_links.py` 的 `LINK_RE` **手工**跑在本文件上 | ✅ 0 命中 | 空跑的工作树门禁的替代自查（第 1 轮就是漏了这一步） |
 | `cargo metadata --format-version 1`（经 `local-env.sh`） | ✅ | 重新生成 `Cargo.lock` |
 | `python3 scripts/gates/license_inventory.py` / `--check` | ✅ | 外部依赖包数 579 → 591，与依赖图一致 |
@@ -354,13 +434,19 @@ impl CompensationBank {
 > 因为本次是 rebase 后的 force-push，`plan` 推导出工作区全量。判决更强（整仓 clippy+test），
 > 但也就无法从矩阵腿名字直接看出"只有 yeban-engine 被验"；本行如实记录。
 
-### 6.3 ⚠️ 两个门禁缺口（**发现，需要集成者修 `scripts/**`**）
+### 6.3 ✅ 两个门禁缺口（2026-10-05 发现，2026-12-06 复核**均已关闭**；历史记录保留）
 
 **缺口 1 —— 重依赖检测认不出工作区继承写法。**
 `run-gates.sh` 的重依赖正则是 `(…|cpal|…)[[:space:]]*=`，而实际写法是
 `cpal = { workspace = true, optional = true }`（`cpal` 后面不是 `=`）。实测在该 crate 的
 `Cargo.toml` 上 `grep` 退出码为 1（无匹配）⇒ `gate_crate` 不会 SKIP，
 会在 M2 上真的编译 cpal（正是用户硬性禁止的事）。本线因此**没有**执行该命令。
+
+**✅ 已关闭（2026-12-06 复核现行机制）**：`run-gates.sh:34` 的 `HEAVY_RE` 同时匹配
+`name =` 与 `name.workspace =` 两种写法；`:181-190` 用 `scripts/dev/heavy-deps.py` 判**传递**
+重依赖；`:174-179` 对 `yeban-engine` 选 `--no-default-features` 轻量变体；`:221-239` 的
+`gate_crate` 在发现重依赖且存在轻量变体时**真跑该变体**，否则才 SKIP。因此工作区继承写法
+不会再骗过门禁，engine 在本机也不会被默认 feature 拖去编译 cpal。
 
 **缺口 2 —— 工作树里文档链接门禁是空跑（并且真的让我多花了一轮 CI）。**
 `check_docs_links.py` 的 `markdown_files()` 用**绝对**路径分量过滤 `SKIP_DIRS`，
@@ -369,6 +455,15 @@ impl CompensationBank {
 第 1 轮 CI 的文档门禁是在 CI（非工作树）里才第一次真正扫到本文件并变红。
 **临时对策**：本线改为用该脚本的 `LINK_RE` 正则手工扫自己的文件（§6.1）。
 建议把过滤改成"相对 `REPO` 的路径分量"。
+
+**✅ 已关闭（2026-12-06 复核现行机制）**：`check_docs_links.py:40-51` 的 `rel_parts()` 用
+`path.resolve().relative_to(REPO.resolve())` 取**相对仓库根**的分量；`:70-87` 的
+`markdown_files()` 先用 `os.walk` 剪枝再按相对分量过滤；`:230-245` 在扫描 0 个文件或
+扫描集里看不见已知 `README.md` 时**直接非零退出**，不再打印“通过（0 个文件）”。
+工作树中的文档门禁因此不再空跑，且有正/负防空对照。
+**本次复核实跑（2026-12-06，`435244ee` 工作树）**：`python3 scripts/gates/check_docs_links.py`
+退出码 **0**，逐字 `note: 扫描 310 个 markdown 文件，检查 350 个相对链接`，末行
+`文档检查通过（310 个文件，6 条保护文件警告（不阻断））`。
 
 ---
 
