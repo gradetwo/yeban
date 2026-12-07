@@ -41,8 +41,9 @@
 | `amp_velcurve_100` | `crates/yeban-sfz/src/instrument.rs:990`（`amp_velcurve_N` 点表） | 判成未知 |
 | `effect1..4` | `instrument.rs:3129` `EFFECT_SEND_KEYS` | 只看字面量会漏掉 `effect3` |
 
-实测：语料 836 个不同名字里，**按字面量比对会有 588 个「假未知」**（占 70%），
-其中 160 个是 `*_ccN/_onccN/_curveccN` 后缀族。⇒ 本文的族表按**语法**归类，
+实测：语料 836 个不同名字里，**按本文件 §6 第 1 条的字面量比对会有 726 个「假未知」**
+（占 **86.8%**），其中 496 个是 `*_ccN/_onccN/_curveccN/_smoothccN` 后缀族
+（`_ccN` 262、`_onccN` 171、`_curveccN` 61、`_smoothccN` 2）。⇒ 本文的族表按**语法**归类，
 计数由脚本复算（§5），支持与否按 §3 的代码锚点逐族落地。
 
 ### §2.3 三处权威入口
@@ -75,14 +76,14 @@
 | `egN_*`（`pitch_eg` 族） | A | `pitch_eg.rs:215-230`；越界下标「按无该族退休」 | 14 / 1730 |
 | `velcurve`（`amp_velcurve_N`） | A | `instrument.rs:990-999`（点表，缺省两端 `0` / `1`） | 61 / 14503 |
 | `lfoN_*` ＋ v1 三族（`amplfo/fillfo/pitchlfo`） | **A（有上限）** | `sfz_instrument.rs:4207-4215`：`LFO_OSC_CAP = 8`，**超出的 `lfoN` 引擎不产出运行束**（B 档退化，如实登记、不 panic） | 105 / 605 |
-| `filter`（`cutoff` / `cutoff2` / `resonance` / `resonance2` / `fil2_*`） | A | `instrument.rs:645-1331`、`playback::filter_cutoff_hz`；`fil2_*` 族 T-FIX-279 | 22 / 259 |
+| `filter`（`cutoff` / `cutoff2` / `resonance` / `resonance2` / `fil_*` / `fil2_*` 及 `_ccN` / `_onccN` / `_curveccN` 调制） | A | `instrument.rs:645-1331`、`playback::filter_cutoff_hz`；`fil2_*` 族 T-FIX-279 | 24 / 265 |
 | `offset` / `end` / `direction` / `offset_random` | A | `sfz_instrument.rs:62`（步 3：三条路共用 `reduce_span`）、`:847-850`（触发期随机位移） | 3 / 7550 |
 | `hirand` / `lorand` | A | `sfz_instrument.rs:801-829`（随机轮替） | 2 / 24686 |
 | `effect1..4`（aux 发送） | A | `instrument.rs:3129` `EFFECT_SEND_KEYS`；`sfz_instrument.rs:4732`（`effect_sends: [f32; 4]`）、`:7384`（`region_effect_sends`）、`:11287`／`:11367`（逐声部发出） | — / — |
 | 混音（`volume`/`gain`/`pan`/`width`/`position`/`note_polyphony`） | A | `volume`/`gain` 同键：`sfz_instrument.rs:1595-1601`；`pan`/`width`/`position`：`sfz_instrument.rs:4751-4768`（分声道渲染 ＋ `centered_pan_gains`）；`note_polyphony`：`#100` | 8 / 10565 |
 | 调制项 `*_ccN` / `*_onccN` / `*_curveccN` / `*_smoothccN` | A | `modulation.rs`（`parse_modulation_name`）、`#104`、`#119`、`#121`、T-FIX-281A/B/C | 159 / 22108 |
-| **`eqN_*`（EQ 段）** | **C（真缺口）** | ⛔ 全仓没有任何 `eq{N}_…` 键构造（`git grep '"eq'` 在 `yeban-sfz` / `yeban-engine` 只命中注释与统计表）⇒ 全部落 `UnknownOpcode`，EQ **不出声** | 14 / 120 |
-| **region 级 `delay`** | **C（真缺口）** | `instrument.rs:1129-1132` 自陈「本仓没有 region 级 `delay`（审计 C11 未做）」；引擎只有 `ampeg_delay` | 5 / 7250 中的 `delay`、`delay_cc1` 两名字 2943 处 |
+| **`eqN_*`（EQ 段）** | **A（已接线）** | `instrument.rs:3642-3650`（`EQ_FREQ_KEYS` / `EQ_BW_KEYS` / `EQ_GAIN_KEYS` / `EQ_VEL2FREQ_KEYS` / `EQ_VEL2GAIN_KEYS` 五组键常量）、`:3729`（`read_eq_bands`）、`:4397`（`build_region` 调用）、`:1595`（`Region.eq`）；`sfz_instrument.rs:5536`（`PreparedRegion.eq`）、`:2002`（`ThreeBandEq`） | 14 / 120 |
+| **region 级 `delay`** | **A（已接线）** | `instrument.rs:1450`（`Region.delay`）、`:1457`（`delay_ccs`）、`:2258`（`delay_seconds_at`）；`sfz_instrument.rs:3210`（触发期 `delay_frames` 推迟发声）、`:5600`（`PreparedRegion::delay_frames`） | 5 / 7250 中的 `delay`、`delay_cc1` 两名字 2943 处 |
 | `meta`（`label` / `set_*` / `v000` / `label_ccN`） | 非音频 opcode | `label.rs`（标签）、`control.rs`（`set_*`）；不影响发声 | 221 / 3141 |
 
 > `effect1..4` 与 `meta` 两行的语料计数由 §5 的族划分归到别处（前者并入 `mod`/`meta` 边界），
@@ -113,8 +114,8 @@
 | `pitcheg` | `fileg_*` / `pitcheg_*` |
 | `velcurve` | `velcurve`（`amp_velcurve_N`） |
 | `lfoN` | `lfoN_*` ＋ v1 三族（`amplfo/fillfo/pitchlfo`） |
-| `eqN` | **`eqN_*`（EQ 段）**（C 档） |
-| `filter` | `filter`（`cutoff` / `cutoff2` / `resonance` / `resonance2` / `fil2_*`） |
+| `eqN` | **`eqN_*`（EQ 段）**（A 档） |
+| `filter` | `cutoff` / `cutoff2` / `resonance` / `resonance2` / `fil_*` / `fil2_*` 及 `_ccN` / `_onccN` / `_curveccN` 调制 |
 | `slice` | `offset` / `end` / `direction` / `offset_random` |
 | `rand` | `hirand` / `lorand` |
 | `effect` | `effect1..4`（aux 发送） |
@@ -128,9 +129,10 @@
 1. **未知 opcode 不会让装载失败**：`Warning::UnknownOpcode` 走告警通道，`SfzFile` 照常返回 `Ok`。
    静默的是「名字被丢掉」这件事，**不是**整份音色被拒。⚠ 但对用户而言两者体感相同（声音没变化），
    所以 GUI 是否把告警显示出来才是关键 —— 见 `out2003045` 报告里登记的 `ISS-MX3G7IZ1-A53E3B`。
-2. **`eqN_*` 是当前最大的一整块「语料有、代码无」**：14 个名字 / 120 处，且 `eq*_gain_onccN`
-   曾被明确排除在 `volume` 族之外（`sfz_instrument.rs:1623` 的统计段）—— 排除是对的，但读者会
-   误以为「EQ 只是没做调制」，实际是**整段没做**。
+2. **`eqN_*` 已接线，不再是缺口**：14 个名字 / 120 处全部被消费；静态 freq/bw/gain/vel2freq/vel2gain
+   五组键与 `_ccN` / `_onccN` 调制见 `instrument.rs:3642-3650`、`:3729`，引擎侧由
+   `ThreeBandEq` 出声（`sfz_instrument.rs:2002`）。`eq*_gain_onccN` 仍被明确排除在 `volume`
+   族之外（`sfz_instrument.rs:1628` 的统计段）—— 那是调制族分类边界，不是“EQ 没做”。
 3. **`lfoN` 的第 9 台起是 B 档**：解析照常、`GenericLfo::value_at` 可求值，引擎只给 `LFO_OSC_CAP = 8`
    个名额（`sfz_instrument.rs:4207`）。语料里 `lfoN_*` 有 105 个名字，但**单区域超过 8 台**才退化 —— 未在语料里实测到，登记为风险而非事实。
 4. **`off_shape` / `off_curve` 已不是缺口**：`sfz-opcode-gaps-notes.md` §5.3 与 §2 的「仍未做」是
@@ -204,7 +206,7 @@ git grep -n "<name>" f6cc5399 -- crates/yeban-engine/tests/sfz_instrument.rs
 | 3. 同文件说 region 级 `effect1`/`effect2` 仍不读 | ✅ **不成立**：`EFFECT_SEND_KEYS` 四个全读；已在 §5.5「边界」段后追加修订段并给解析层＋引擎层锚点 |
 | 4. 同文件说引擎侧没有读取与 DSP | ✅ **不成立**：`PreparedRegion::effect_sends`／`region_effect_sends`／`SfzAuxBank::send_for` 全线在位；已在 §5.5「追加」段后追加修订段 |
 | 5. 没有文档列出未识别名字、各库分布与次数，也没说明「未知只 warning」 | ✅ 本文 §1／§2.1 明写语义；§5 与 `docs/ledger/sfz-support-census.md` 给可复算的分族计数与 residual 的**各库分布** |
-| 「76 个未识别名字 / 5,343 次」 | ⚠ **无法复现**：该读数未附脚本与口径。本文给出两种可复算口径：字面量比对 ⇒ 588 个假未知（§2.2）；族语法 ＋ 字面量 ⇒ 6 个真未知 / 17 处。分母同为 1398 份 `*.sfz` ⇒ 差异来自口径，⛔ 不是语料变了 |
+| 「76 个未识别名字 / 5,343 次」 | ⚠ **无法复现**：该读数未附脚本与口径。本文给出两种可复算口径：字面量比对 ⇒ 726 个假未知（§2.2）；族语法 ＋ 字面量 ⇒ **0 个真未知**；另有 6 个已逐个处置的名字 / 17 处（`varNN_*` 与 `bend_smooth` 明确不支持，`pitch` 为 `tune` 别名已接线）。分母同为 1398 份 `*.sfz` ⇒ 差异来自口径，⛔ 不是语料变了 |
 
 > 一句总结：issue 的 5 个点分三类 ——
 > ① **第 1、2 点**：台账确实还挂着过期结论，属实，已就地加指针；

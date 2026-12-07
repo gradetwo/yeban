@@ -12,10 +12,10 @@
 //! | [`the_matrix_covers_every_family_that_the_census_measures`] | 普查脚本里每个族名都在矩阵 §3 出现（族表与脚本不许各说各话） |
 //! | [`the_two_ledgers_point_at_the_matrix`] | 两份台账都带本单的追加修订段，且修订段点名 stage 29 / 矩阵 |
 //! | [`the_gap_ledger_keeps_its_original_text`] | 台账纪律：`off_shape` 那一行的**原文仍在**（⛔ 只许追加，不许删旧结论） |
-//! | [`the_matrix_is_honest_about_the_eq_family`] | `eqN_*` 必须被标成 C 档真缺口（语料有、代码无） |
+//! | [`the_matrix_is_honest_about_eq_and_region_delay`] | `eqN_*` 与 region 级 `delay` 必须标 A 档，并钉住关键接线锚点 |
 //!
 //! 红对照：删掉矩阵 §3 里任意一族 ⇒ 判据 2 红；删掉台账的追加段 ⇒ 判据 3 红；
-//! 把 `off_shape` 那行原文改成「已做」 ⇒ 判据 4 红；把 `eqN_*` 行降级成 A ⇒ 判据 5 红。
+//! 把 `off_shape` 那行原文改成「已做」 ⇒ 判据 4 红；把 `eqN_*` 或 region `delay` 行改回 C ⇒ 判据 5 红。
 
 use std::path::PathBuf;
 
@@ -146,23 +146,53 @@ fn the_gap_ledger_keeps_its_original_text() {
 }
 
 #[test]
-fn the_matrix_is_honest_about_the_eq_family() {
+fn the_matrix_is_honest_about_eq_and_region_delay() {
     let doc = matrix();
     let row = doc
         .lines()
         .find(|line| line.contains("`eqN_*`（EQ 段）"))
         .expect("矩阵必须有 `eqN_*` 这一行");
     assert!(
-        row.contains("**C（真缺口）**"),
-        "`eqN_*` 必须标 C 档：语料 14 个名字 / 120 处，代码里没有任何 `eq{{N}}_…` 键构造：{row}"
+        row.contains("**A（已接线）**"),
+        "`eqN_*` 必须标 A 档（已接线）：语料 14 个名字 / 120 处全部被消费：{row}"
     );
-    // region 级 `delay` 同理：`instrument.rs` 自陈未做，语料里却真有 `delay`。
+    for anchor in ["EQ_FREQ_KEYS", "read_eq_bands", "Region.eq", "ThreeBandEq"] {
+        assert!(
+            row.contains(anchor),
+            "`eqN_*` 的 A 档必须钉住接线锚点 `{anchor}`：{row}"
+        );
+    }
+    for stale in ["C（真缺口）", "不出声", "整段没做"] {
+        assert!(
+            !row.contains(stale),
+            "`eqN_*` 行不得保留过期断言 `{stale}`：{row}"
+        );
+    }
+
+    // region 级 `delay` 同样已从 C 档升到 A 档：解析字段与引擎推迟发声均在位。
     let delay_row = doc
         .lines()
         .find(|line| line.contains("region 级 `delay`"))
         .expect("矩阵必须有 region 级 `delay` 这一行");
     assert!(
-        delay_row.contains("**C（真缺口）**"),
-        "region 级 `delay` 必须标 C 档：{delay_row}"
+        delay_row.contains("**A（已接线）**"),
+        "region 级 `delay` 必须标 A 档：{delay_row}"
     );
+    for anchor in [
+        "Region.delay",
+        "delay_ccs",
+        "delay_seconds_at",
+        "delay_frames",
+    ] {
+        assert!(
+            delay_row.contains(anchor),
+            "region 级 `delay` 的 A 档必须钉住接线锚点 `{anchor}`：{delay_row}"
+        );
+    }
+    for stale in ["C（真缺口）", "本仓没有", "只有 `ampeg_delay`"] {
+        assert!(
+            !delay_row.contains(stale),
+            "region 级 `delay` 行不得保留过期断言 `{stale}`：{delay_row}"
+        );
+    }
 }
