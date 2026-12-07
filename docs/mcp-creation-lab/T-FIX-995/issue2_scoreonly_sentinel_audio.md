@@ -1,3 +1,9 @@
+> **已修复（T-FIX-1132）。** 修复提交：`be1dc221f`（活尖端祖先）。
+>
+> 现行行为：`get_song_overview {scoreOnly:true}` 回执省略音频派生字段（`bar_series[]` 的 `lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu`），并回执 `audioUnavailable:true`；哨兵值不再冒充测量值。实现锚点：`strip_audio_fields_for_score_only`（`crates/yeban-mcp/src/domain/song_overview.rs:704`，`:873` 调用）与 `audioUnavailable` 插入（`:722`）。
+>
+> 下文为 T-FIX-995 当时的原始记录，保留用于证据链；其中“仍带音频字段”描述的是修复前行为。
+
 ## 问题：get_song_overview 的 scoreOnly 模式仍输出音频哨兵读数，易被误读为"全静音"
 
 - 发现场景：T-FIX-995 用 MCP 实测曲风总览能力。
@@ -23,4 +29,4 @@
 3. 保留 `provider:"score-only"` 是好设计，建议把它提升为调用方必须检查的显式契约并在工具 description 写明。
 
 ### 证据
-`05_日志/calls.jsonl`：scoreOnly step（label=`get_song_overview.scoreOnly`）与 full step（label=`get_song_overview.full`），两调用紧邻、同一工程文件；脚本 `seq_phase3.json` / `seq_phase5.json`。
+本目录 `calls.jsonl`（仓库路径 `docs/mcp-creation-lab/T-FIX-995/calls.jsonl`）：scoreOnly step（label=`get_song_overview.scoreOnly`）与 full step（label=`get_song_overview.full`），两调用紧邻、同一工程文件；输入序列文件 `seq_phase3.json` / `seq_phase5.json` 未入仓。

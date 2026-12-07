@@ -1,8 +1,21 @@
 #!/usr/bin/env python3
-"""翻页拉全 tools/list，统计工具总数与每页大小。"""
-import json, sys, subprocess
+"""翻页拉全 tools/list，统计工具总数与每页大小。
 
-MCP = sys.argv[1]
+用法：python3 probe_all_tools.py <yeban-mcp 可执行文件> [--out-dir <目录>]
+输出 tools_all.json 缺省写到脚本所在目录（仓库内相对路径），不再写仓库外绝对路径。
+"""
+import argparse
+import json
+import os
+import subprocess
+
+ap = argparse.ArgumentParser(description="翻页拉全 tools/list，统计工具总数与每页大小。")
+ap.add_argument("mcp", help="yeban-mcp 可执行文件路径")
+ap.add_argument("--out-dir", default=os.path.dirname(os.path.abspath(__file__)),
+                help="tools_all.json 输出目录（缺省为脚本所在目录）")
+args = ap.parse_args()
+
+MCP = args.mcp
 proc = subprocess.Popen([MCP, "--stdio"], stdin=subprocess.PIPE,
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                         text=True, bufsize=1)
@@ -40,7 +53,9 @@ print("total tools:", len(all_tools))
 names = [t.get("name") for t in all_tools]
 print("unique:", len(set(names)))
 print("names:", ", ".join(names))
-with open("/workspace/t-fix-995/05_日志/tools_all.json", "w", encoding="utf-8") as f:
+out_path = os.path.join(args.out_dir, "tools_all.json")
+with open(out_path, "w", encoding="utf-8") as f:
     json.dump(all_tools, f, ensure_ascii=False, indent=1)
+print("wrote:", out_path)
 proc.stdin.close()
 proc.wait(timeout=10)
