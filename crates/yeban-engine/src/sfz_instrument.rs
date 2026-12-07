@@ -1759,7 +1759,21 @@
 //! ⛔ `SfzVoicePool` 仍 **1712 B**、⛔ `EngineRuntime` 仍 **180144 B**（余量 `16464`）。
 //! ⭐ `SfzPlan` **88 → 240 B** 与 `PreparedSfz` **88 → 240 B** 两支**整条有效**（与本单无关）。
 //!
-//! ## ⚠ 已知边界（如实登记，⛔ 不静默）
+//! ⭐ ⭐ **追加修订段（`T-FIX-2012540` / OPT-03）—— 被修订的是上一段
+//! `PreparedSfz` 的尺寸**（⛔ 原文一字未删）：`PreparedSfz` **424 → 432 B**
+//! （＋8 ＝ 一个 `Box<KeyIndex>` 指针）。索引本体在堆上：两组 `[u32; 129]` 端点
+//! （note-on 键掩码与**释放键掩码**各一组）＋两组 `u16` 下标 ＋ `off_by` 组掩码表。
+//! 构造期两遍扫描建好；实时触发只按 `note` 取本键的桶，⛔ 不扫全表。
+//! 释放族必须用**它自己的** `release_key_mask` 索引（`release_key` 与 `key` 可不同）；
+//! CC 直触发不是键选择 ⇒ 仍扫全表（口径见 [`Self::trigger_note`]）。
+//!
+//! ⭐ ⭐ **追加修订段（rebase 到 `6344a68a`）—— 上一段的 `Box<KeyIndex>` 已被新尖端
+//! `f33715afa` 的 `Box<RegionKeyIndex>` 取代（同一优化、独立实现，`ranges` ＋ `Vec` 布局，
+//! 另带 CC 触发桶）：`PreparedSfz` 仍只多一个 `Box` 指针；CC 直触发在新尖端同样走索引桶
+//! （⛔ 不再扫全表）；`T-FIX-2012540` 仅移植 `choke_groups` 预聚合（`lane_choke_split`
+//! 查表）与 `regions_for_key` / `regions_for_release_key` 测试访问器（委派给新尖端方法）。
+//!
+//! //! ## ⚠ 已知边界（如实登记，⛔ 不静默）
 //!
 //! 1. **会话表是"一张"**（[`crate::cc_state`]）：多条轨各带 `set_ccN` 时，
 //!    播种按 `EngineSnapshot::sfz()` 的 `BTreeMap` 顺序（[MODEL-AST-003]）**先到先得**
@@ -7116,6 +7130,7 @@ pub enum BusKind {
 ///
 /// 让实时回调 `trigger_event` 与 `round_robin_fallback` 从 O(全表区域数) 降到
 /// O(该键候选区域数)，零分配且与全表顺序扫描**逐位一致**。
+/// 另带 `off_by` 组键掩码并集表（T-FIX-2012540 移植），`lane_choke_split` 查表代替全表扫描。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RegionKeyIndex {
     note_on_ranges: [(u32, u32); 128],
@@ -7123,6 +7138,9 @@ struct RegionKeyIndex {
     release_ranges: [(u32, u32); 128],
     release_indices: Vec<u16>,
     cc_indices: Vec<u16>,
+    /// `off_by` 组 → 该组全部区域的键掩码并集（按 `group` 升序、二分查找）。
+    /// T-FIX-2012540 移植：`lane_choke_split` 的内层全表扫描降成一次查表＋按位展开。
+    choke_groups: Box<[(u32, [u64; 2])]>,
 }
 
 impl RegionKeyIndex {
@@ -7130,6 +7148,8 @@ impl RegionKeyIndex {
         let mut note_on_counts = [0u32; 128];
         let mut release_counts = [0u32; 128];
         let mut cc_indices = Vec::new();
+        let mut groups: std::collections::BTreeMap<u32, [u64; 2]> =
+            std::collections::BTreeMap::new();
         for (idx, region) in regions.iter().enumerate() {
             let Ok(idx_u16) = u16::try_from(idx) else {
                 break;
@@ -7150,6 +7170,11 @@ impl RegionKeyIndex {
             }
             if !region.cc_trigger_gates().is_empty() {
                 cc_indices.push(idx_u16);
+            }
+            if region.group() != 0 {
+                let entry = groups.entry(region.group()).or_insert([0; 2]);
+                entry[0] |= region.key_mask()[0];
+                entry[1] |= region.key_mask()[1];
             }
         }
         let mut note_on_ranges = [(0u32, 0u32); 128];
@@ -7201,6 +7226,7 @@ impl RegionKeyIndex {
             release_ranges,
             release_indices,
             cc_indices,
+            choke_groups: groups.into_iter().collect(),
         }
     }
 
@@ -7219,6 +7245,15 @@ impl RegionKeyIndex {
     #[inline]
     fn cc_triggers(&self) -> &[u16] {
         &self.cc_indices
+    }
+
+    /// `off_by` 组键掩码的并集（构造期预聚合；`group` 不存在 ⇒ 全 0）。
+    /// T-FIX-2012540 移植。
+    #[inline]
+    fn choke_victim_key_mask(&self, group: u32) -> [u64; 2] {
+        self.choke_groups
+            .binary_search_by_key(&group, |(id, _)| *id)
+            .map_or([0; 2], |index| self.choke_groups[index].1)
     }
 }
 
@@ -8175,6 +8210,31 @@ impl PreparedSfz {
     #[inline]
     fn cc_trigger_region_indices(&self) -> &[u16] {
         self.key_index.cc_triggers()
+    }
+
+    /// `off_by` 组键掩码的并集（构造期预聚合；`group` 不存在 ⇒ 全 0）。
+    /// T-FIX-2012540 移植（`rt::lane_choke_split` 的唯一调用点）。
+    #[must_use]
+    pub(crate) fn choke_victim_key_mask(&self, group: u32) -> [u64; 2] {
+        self.key_index.choke_victim_key_mask(group)
+    }
+
+    /// 某个 MIDI 键命中的区域下标（**原始顺序**；构造期预建、实时 O(1) 定位）。
+    /// T-FIX-2012540 的访问器名，委派给新尖端的 `note_on_for`（同一张桶、同一顺序；
+    /// 暴力过滤对拍测试覆盖新尖端索引）。仅测试用：生产路径走新尖端私有访问器。
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn regions_for_key(&self, key: u8) -> &[u16] {
+        self.key_index.note_on_for(key)
+    }
+
+    /// 释放族某个键命中的区域下标（**`release_key_mask`** 的索引桶）。
+    /// T-FIX-2012540 的访问器名，委派给新尖端的 `release_for`（同一张桶、同一顺序）。
+    /// 仅测试用：生产路径走新尖端私有访问器。
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn regions_for_release_key(&self, key: u8) -> &[u16] {
+        self.key_index.release_for(key)
     }
 
     /// ⭐ **参与轮替的区域数**（`seq_length > 1` 的条数；**现算**，O(区域数)）。
@@ -11757,9 +11817,7 @@ impl SfzVoicePool {
             // ⚠ 位置在 `accepts()` **之后**（先做纯位测试，便宜的判据在前）、
             // `off_by` 关断**之前** —— 被轮替跳过的区域**不发声**，因此它⛔ 不该
             // 去关掉别人（与上面 `cc_gates_ok` 那条同一条理由）。
-            if !region.selects_occurrence(occurrence)
-                && rr_fallback != u16::try_from(region_index).ok()
-            {
+            if !region.selects_occurrence(occurrence) && rr_fallback != Some(raw_region_index) {
                 continue;
             }
             // ⭐ 随机轮替筛选（`lorand` / `hirand`）：与轮替筛选同一条理由
@@ -11789,11 +11847,6 @@ impl SfzVoicePool {
             if region.off_by != 0 {
                 self.stop_off_by_victims(plan, region.off_by, active_before);
             }
-            // ⭐ 区域下标进 `u16`（`flatten_regions` 走 `ParseLimits::default()` ⇒
-            // 区域数 ≤ `DEFAULT_MAX_REGIONS = 65_536` ⇒ 下标必落在 `u16` 内）。
-            let Ok(region_index) = u16::try_from(region_index) else {
-                continue;
-            };
             // ⭐ 缺样本（`NO_SAMPLE`）⇒ 与 `span_bounds() == None` **同径**：⛔ 不建声部
             // （引擎⛔ 不发明替代内容 —— 那是控制侧的决定；归属裁决见台账 R711 的 `needs-7`）。
             let Some(sample) = plan.sample(region.sample_index) else {
@@ -11849,7 +11902,7 @@ impl SfzVoicePool {
                 rate,
                 voice_gain,
                 region.sample_index,
-                region_index,
+                raw_region_index,
                 source_start,
                 source_end,
                 end_sample,
@@ -13477,7 +13530,7 @@ impl SfzVoicePool {
                 return None;
             }
             if first.is_none() {
-                first = u16::try_from(index).ok();
+                first = Some(raw_index);
             }
         }
         first
@@ -13820,6 +13873,149 @@ mod tests {
         )
         .expect("单区域必须解析成功");
         assert_eq!(one.region_count(), 1, "单区域 ⇒ 1");
+    }
+
+    /// ⭐ `T-FIX-2012540` / OPT-03：128 键位索引桶与暴力过滤**逐项相同**，
+    /// 且桶内保持原始 `region_index` 顺序（轮替/随机/off_by 语义的承重前提）。
+    #[test]
+    fn key_index_buckets_match_the_brute_force_filter_in_original_order() {
+        const SFZ: &str = "<region> sample=a.wav key=60\n                           <region> sample=b.wav key=61\n                           <region> sample=c.wav key=64\n                           <region> sample=d.wav key=60 group=1\n                           <region> sample=e.wav key=64 group=1\n                           <region> sample=f.wav key=62 group=2\n";
+        let instrument =
+            SfzInstrument::load(SFZ.to_owned(), &ParseLimits::default()).expect("解析必须成功");
+        let sample = InMemorySample::sine(440.0, 48_000.0, 64);
+        let prepared = PreparedSfz::prepare(&instrument, &sample, 48_000.0).expect("摊平");
+        for key in 0u8..=127 {
+            let expected: Vec<u16> = prepared
+                .regions()
+                .iter()
+                .enumerate()
+                .filter(|(_, region)| {
+                    let mask = region.key_mask();
+                    mask[usize::from(key >= 64)] & (1u64 << (key % 64)) != 0
+                })
+                .filter_map(|(index, _)| u16::try_from(index).ok())
+                .collect();
+            assert_eq!(
+                prepared.regions_for_key(key),
+                expected.as_slice(),
+                "键 {key} 的 note-on 索引桶必须与暴力过滤逐项相同"
+            );
+            let expected_release: Vec<u16> = prepared
+                .regions()
+                .iter()
+                .enumerate()
+                .filter(|(_, region)| {
+                    let mask = region.release_key_mask();
+                    mask[usize::from(key >= 64)] & (1u64 << (key % 64)) != 0
+                })
+                .filter_map(|(index, _)| u16::try_from(index).ok())
+                .collect();
+            assert_eq!(
+                prepared.regions_for_release_key(key),
+                expected_release.as_slice(),
+                "键 {key} 的 release 索引桶必须与暴力过滤逐项相同"
+            );
+        }
+        let group1 = prepared.choke_victim_key_mask(1);
+        assert_eq!(group1[0], 1u64 << 60, "组 1 的键并集（60）");
+        assert_eq!(group1[1], 1u64 << (64 - 64), "组 1 的键并集（64）");
+        assert_eq!(
+            prepared.choke_victim_key_mask(2),
+            [1u64 << 62, 0],
+            "组 2 只有 62"
+        );
+        assert_eq!(
+            prepared.choke_victim_key_mask(99),
+            [0, 0],
+            "不存在的组必须全 0"
+        );
+    }
+
+    /// ⭐ `T-FIX-2012540` 对拍指纹：同一随机序列下，索引化实现与基线必须输出
+    /// **逐字节相同的**每步“活声部数 ＋ 活声部区域下标异或和”。（测试体在基线
+    /// worktree 里原样复制运行，`diff` 两份 stdout。）
+    #[test]
+    #[ignore = "对拍指纹：与基线 stdout diff"]
+    fn t2012540_voice_fingerprint_against_baseline() {
+        let mut sfz = String::new();
+        for key in 0..100u8 {
+            for layer in 0..30u32 {
+                let lo = (layer * 127 / 30 + 1).min(127);
+                let hi = ((layer + 1) * 127 / 30).min(127);
+                sfz.push_str(&format!(
+                    "<region> sample=a.wav key={key} lovel={lo} hivel={hi} seq_length=3 seq_position={}\n",
+                    layer % 3 + 1
+                ));
+            }
+        }
+        sfz.push_str("<region> sample=a.wav key=60 trigger=release\n");
+        let instrument =
+            SfzInstrument::load(sfz, &ParseLimits::default()).expect("对拍夹具必须解析");
+        let sample = InMemorySample::sine(440.0, 48_000.0, 64);
+        let plan = PreparedSfz::prepare_with_samples(
+            &instrument,
+            &[("a.wav".to_owned(), sample)],
+            48_000.0,
+        )
+        .expect("摊平");
+        let mut pool = SfzVoicePool::empty();
+        let mut state = 0x1234_5678u32;
+        for step in 0..100u32 {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let note = 55 + ((state >> 16) % 11) as u8;
+            let velocity = 30 + ((state >> 8) % 90) as u8;
+            pool.trigger_note(&plan, note, velocity, u64::from(step) * 480, 1.0, None);
+            if step % 5 == 0 {
+                pool.release_note(&plan, note, u64::from(step) * 480 + 120);
+            }
+            let mut checksum = 0u64;
+            for voice in &pool.voices {
+                if voice.is_active() {
+                    checksum ^= u64::from(voice.region_index()).wrapping_mul(u64::from(step) + 1);
+                }
+            }
+            println!(
+                "T2012540_FP step={step} active={} checksum={checksum}",
+                pool.active_count()
+            );
+        }
+    }
+
+    /// ⭐ `T-FIX-2012540` 性能探针（**只打印、不设阈值**；`cargo test --release -- --ignored`）。
+    /// 3000 区域 ＝ 100 键 × 30 力度层；触发 key=60/vel=127，旧实现扫全表，
+    /// 新实现只扫该键的 30 条。样本数写进回执。
+    #[test]
+    #[ignore = "性能探针：只打印读数"]
+    fn t2012540_perf_note_on_3000_regions() {
+        let mut sfz = String::new();
+        for key in 0..100u8 {
+            for layer in 0..30u32 {
+                let lo = (layer * 127 / 30 + 1).min(127);
+                let hi = ((layer + 1) * 127 / 30).min(127);
+                sfz.push_str(&format!(
+                    "<region> sample=missing.wav key={key} lovel={lo} hivel={hi}\n"
+                ));
+            }
+        }
+        let instrument =
+            SfzInstrument::load(sfz, &ParseLimits::default()).expect("3000 区域夹具必须解析成功");
+        let plan = PreparedSfz::prepare_with_samples(&instrument, &[], 48_000.0).expect("摊平");
+        assert_eq!(plan.region_count(), 3000);
+        let mut pool = SfzVoicePool::empty();
+        let iterations = 200u32;
+        let start = std::time::Instant::now();
+        for _ in 0..iterations {
+            pool.trigger_note(&plan, 60, 127, 1 << 20, 1.0, None);
+        }
+        let elapsed = start.elapsed();
+        println!(
+            "T2012540_PERF note_on: regions={} bucket={} iterations={} total_us={} avg_us={:.2}",
+            plan.region_count(),
+            plan.regions_for_key(60).len(),
+            iterations,
+            elapsed.as_micros(),
+            elapsed.as_micros() as f64 / f64::from(iterations),
+        );
     }
 
     /// ⭐ 判据（sw_up 口径统一）：纯 `sw_up` 区域在摊平侧与 `keyswitch_ok` 两侧同判。

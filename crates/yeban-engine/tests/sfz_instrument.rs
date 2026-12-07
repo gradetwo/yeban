@@ -296,8 +296,9 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 // T-FIX-2005372: 输入监听片再 +32 B ⇒ 52_784 B（EngineRuntime 新增 input_monitor: Arc<InputMonitorControls> 8 B ＋ input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，8 B 落进既有对齐填充；字段探针实测：Arc<InputMonitorControls> 8 B、Option<RecordReceiver> 32 B）。
 // T-FIX-2005449: 交接片再 +128 B ⇒ 57_488 B（EngineRuntime 新增 input_monitor_handover: Option<InputMonitorHandoverConsumer> 24 B ＋ input_monitor_retire: Option<InputMonitorRetireProducer> 24 B ＋ input_monitor_staged / input_monitor_pending_retire: Option<RecordReceiver> 各 32 B ＋ input_monitor_handover_stats 24 B；字段本体 136 B，8 B 落进既有对齐填充；字段探针实测）。
 // T-FIX-2006223: 右声道键抽头池再 +16 B ⇒ 57_504 B（key_taps_r: Box<[[f32; 128]; 16]> 瘦指针 8 B ＋ 布局对齐填充 8 B，实测；堆上 8192 B 不计入值尺寸）。红线 204800 不变，余量 147296 B。⚠ 基线 94c8ba102 实测已是 57_360 B（旧钉在基线上已红）：相对 2005372 交货时的 52_784 B，+4,576 B 来自其间合入 —— T-FIX-2005298 +4,560 B（归因见 rt_new_boxed.rs）与 T-FIX-2005372 的字段在新基线上 +48 B（其自有基线上为 +32 B，对齐填充随基线不同）；本单未动那些字段。
-// T-FIX-2012515 修订: EngineRuntime 现读 57_840 B = 57_536（既有）＋ 512 B（每轨 16 槽 × AmpegShape 32 B）（新增 3 个响亮计数器 insert_strip_capacity_drops / insert_sample_delay_capacity_drops / insert_lane_multi_device_drops，各 u64 8 B ＝ 24 B，布局对齐填充 8 B；实测）。红线 204800 不变，余量 147264 B。
-const ENGINE_RUNTIME_BYTES: usize = 57_840;
+// T-FIX-2012515 修订: EngineRuntime 现读 57_840 B = 57_536（既有）＋ 304 B（T-FIX-2012351 回调耗时直方图，实测；原 +512 B（每轨 16 槽 × AmpegShape 32 B）记法不闭合，57_536 + 512 = 58_048 ≠ 57_840）。
+// T-FIX-2012500: 调制效果池再 +64 B ⇒ 57_904 B（57_536 + 304 + 64；pack122 组装树实测 57904，pack123 树无件改 EngineRuntime 尺寸；门禁 sfz-instrument 复核）。红线 204800 不变，余量 146896 B。
+const ENGINE_RUNTIME_BYTES: usize = 57_904;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [
@@ -9328,16 +9329,16 @@ fn s91_the_110_registration_the_bound_and_the_sizes_are_judgeable() {
     // （`88 + seed_table`）在**基线自己漂了**的时候不会响（内层原有 88 若变成别的数，
     // 增量腿仍绿）⇒ 这里同时钉绝对值。
     assert_eq!(
-        prepared_sfz, 448,
-        "⭐ `PreparedSfz` 的**绝对值**基线（`88 + 152 + 24 + 24`；⭐ **包络族片修订：`eg_defs: Vec<EgDef>` 再 ＋24 ⇒ 288**；⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 ⇒ 312**；⭐ **`ADR-0077` D5 的四条总线表 `buses: [Option<BusEffect>; 4]` ＋8 ⇒ 320**；⭐ **`ADR-0077` D12（`set_ccN` 旋钮）把 `BusEffect` 带到 `32 B`（`order/kind` ＋ 三个 `Option<f32>`）⇒ `＋104` ⇒ 424**；⭐ **T-FIX-2012515：`var_defs: Vec<BakedVariableMod>` 再 ＋24 ⇒ 448**；基线漂了本腿必须响）"
+        prepared_sfz, 456,
+        "⭐ `PreparedSfz` 的**绝对值**基线（`88 + 152 + 24 + 24`；⭐ **包络族片修订：`eg_defs: Vec<EgDef>` 再 ＋24 ⇒ 288**；⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 ⇒ 312**；⭐ **`ADR-0077` D5 的四条总线表 `buses: [Option<BusEffect>; 4]` ＋8 ⇒ 320**；⭐ **`ADR-0077` D12（`set_ccN` 旋钮）把 `BusEffect` 带到 `32 B`（`order/kind` ＋ 三个 `Option<f32>`）⇒ `＋104` ⇒ 424**；⭐ **T-FIX-2012515：`var_defs: Vec<BakedVariableMod>` 再 ＋24 ⇒ 448**；⭐ 新尖端 `f33715afa` 的 `Box<RegionKeyIndex>` 指针 8 B ⇒ **456**；`RegionKeyIndex` 本体（`ranges` ＋ `Vec` 布局 ＋ CC 触发桶）在堆上，⛔ 不按表头收费（`T-FIX-2012540` 仅向其中移植 `choke_groups` 预聚合）；基线漂了本腿必须响）"
     );
     assert_eq!(
-        plan, 448,
-        "⭐ `SfzPlan` 的**绝对值**基线（它按值内联 `PreparedSfz` ⇒ 与内层同长；包络族片后同为 288；LFO 片后同为 312；T-FIX-2012515 变量表后同为 448）"
+        plan, 456,
+        "⭐ `SfzPlan` 的**绝对值**基线（它按值内联 `PreparedSfz` ⇒ 与内层同长；包络族片后同为 288；LFO 片后同为 312；T-FIX-2012515 变量表后同为 448；新尖端 `f33715afa`（`Box<RegionKeyIndex>`）后同为 456）"
     );
     assert_eq!(
         prepared_sfz,
-        88 + seed_table + 24 + 24 + 24 + 24 + 112,
+        88 + seed_table + 24 + 24 + 24 + 24 + 112 + 8,
         "⭐ `PreparedSfz` 的增量 ＝ `size_of::<CcSeedTable>()` ＋ pitch_egs 24 B（摊平表长大，⛔ 不进实时对象）；\
          ⭐ **包络族片修订：`eg_defs: Vec<EgDef>` 再 ＋24 B（式子尾加一个 `+ 24`）**；\
          ⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 B（式子尾再加一个 `+ 24`）**；⭐ **T-FIX-2012515：`var_defs: Vec<BakedVariableMod>` 再 ＋24 B（式子尾再加一个 `+ 24`）**；\
@@ -9345,7 +9346,7 @@ fn s91_the_110_registration_the_bound_and_the_sizes_are_judgeable() {
     );
     assert_eq!(
         plan,
-        88 + seed_table + 24 + 24 + 24 + 24 + 112,
+        88 + seed_table + 24 + 24 + 24 + 24 + 112 + 8,
         "⭐ `SfzPlan` 的增量 ＝ 内层的增量（它按值内联 `PreparedSfz`）；\
          ⭐ **包络族片修订同内层：`eg_defs` 再 ＋24 B**；\
          ⭐ **LFO 片修订同内层：`lfo_defs` 再 ＋24 B**；\

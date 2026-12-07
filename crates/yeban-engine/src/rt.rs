@@ -2627,16 +2627,10 @@ fn lane_choke_split(
         }
         set
     };
-    const FAST_GROUPS: usize = 64;
-    let mut group_masks = [0u32; FAST_GROUPS];
     let mut has_any_off_by = false;
     for region in prepared.regions() {
         if region.off_by() != 0 {
             has_any_off_by = true;
-        }
-        let g = region.group() as usize;
-        if g > 0 && g < FAST_GROUPS {
-            group_masks[g] |= assignment_set(region.key_mask());
         }
     }
     if !has_any_off_by {
@@ -2651,17 +2645,11 @@ fn lane_choke_split(
         if trigger_set == 0 {
             continue;
         }
-        let victim_set = if (off_by as usize) < FAST_GROUPS {
-            group_masks[off_by as usize]
-        } else {
-            let mut set = 0u32;
-            for victim in prepared.regions() {
-                if victim.group() == off_by {
-                    set |= assignment_set(victim.key_mask());
-                }
-            }
-            set
-        };
+        // ⭐ `T-FIX-2012540` / OPT-03：受害者组的键掩码并集在构造期预聚合
+        // （`KeyIndex::choke_groups`），这里只做一次二分查找 ＋ 按位展开，
+        // 内层不再是 O(区域数) 全表扫描。
+        let victim_mask = prepared.choke_victim_key_mask(off_by);
+        let victim_set = assignment_set(victim_mask);
         if victim_set != 0 && (trigger_set | victim_set).count_ones() > 1 {
             return true;
         }
@@ -14732,5 +14720,78 @@ mod callback_time_histogram_tests {
         hist.record(1_000_000, 0, 48_000);
         assert_eq!(hist.budget_ns, 0);
         assert_eq!(hist.samples, 2);
+    }
+}
+
+#[cfg(test)]
+mod t2012540_perf_probe {
+    use super::*;
+    use crate::sfz_instrument::{PreparedSfz, SfzInstrument};
+    use crate::snapshot::LaneGroupParams;
+    use yeban_model::LaneChainDef;
+    use yeban_sfz::ParseLimits;
+
+    fn fixture() -> PreparedSfz {
+        let mut sfz = String::new();
+        for key in 0..100u8 {
+            for layer in 0..30u32 {
+                let lo = (layer * 127 / 30 + 1).min(127);
+                let hi = ((layer + 1) * 127 / 30).min(127);
+                let group = if key < 50 { 1 } else { 2 };
+                let off_by = if key >= 50 { " off_by=1" } else { "" };
+                sfz.push_str(&format!(
+                    "<region> sample=missing.wav key={key} lovel={lo} hivel={hi} group={group}{off_by}\n"
+                ));
+            }
+        }
+        let instrument =
+            SfzInstrument::load(sfz, &ParseLimits::default()).expect("3000 区域夹具必须解析");
+        PreparedSfz::prepare_with_samples(&instrument, &[], 48_000.0).expect("摊平")
+    }
+
+    #[test]
+    #[ignore = "性能探针：只打印读数"]
+    fn t2012540_perf_lane_choke_split_3000_regions() {
+        let plan = fixture();
+        assert_eq!(plan.region_count(), 3000);
+        let groups = [
+            LaneGroupParams::from_chain(
+                &LaneChainDef {
+                    keys: (0..50).collect(),
+                    name: "a".to_owned(),
+                    devices: Vec::new(),
+                    pan: None,
+                    gain_db: None,
+                },
+                48_000,
+                120.0,
+            ),
+            LaneGroupParams::from_chain(
+                &LaneChainDef {
+                    keys: (50..100).collect(),
+                    name: "b".to_owned(),
+                    devices: Vec::new(),
+                    pan: None,
+                    gain_db: None,
+                },
+                48_000,
+                120.0,
+            ),
+        ];
+        let iterations = 100u32;
+        let start = std::time::Instant::now();
+        let mut any = false;
+        for _ in 0..iterations {
+            any |= lane_choke_split(&plan, &groups);
+        }
+        let elapsed = start.elapsed();
+        println!(
+            "T2012540_PERF lane_choke_split: regions={} groups={} iterations={} total_us={} avg_us={:.2} any={any}",
+            plan.region_count(),
+            groups.len(),
+            iterations,
+            elapsed.as_micros(),
+            elapsed.as_micros() as f64 / f64::from(iterations),
+        );
     }
 }
