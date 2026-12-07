@@ -53,7 +53,6 @@ use yeban_model::{
 
 use super::error::{Fault, from_model};
 use super::section::ops_to_value;
-use crate::tools::ErrorCode;
 use yeban_model::ids::macro_cascade_point_id;
 
 /// 一次已校验的宏规划（**只读计算的产物**）。
@@ -123,8 +122,7 @@ pub fn plan_set_macro_mappings(
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
     if macro_index >= track.macros.len() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::IndexOutOfBounds,
+        return Err(Fault::index_out_of_bounds(
             format!(
                 "宏下标 {macro_index} 越界: 音轨 {track_id} 只有 {} 个宏",
                 track.macros.len()
@@ -138,8 +136,7 @@ pub fn plan_set_macro_mappings(
     }
     for mapping in &new_mappings {
         if !mapping.depth.is_finite() {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("映射 depth 必须有限, 实际 {}", mapping.depth),
                 serde_json::json!({ "depth": mapping.depth }),
             ));
@@ -225,8 +222,7 @@ fn valid_macro_range(count: usize) -> String {
 
 impl MacroPlan {
     fn index_out_of_bounds(track_id: &EntityId, macro_index: usize, macro_count: usize) -> Fault {
-        Fault::domain_with_data(
-            ErrorCode::IndexOutOfBounds,
+        Fault::index_out_of_bounds(
             format!(
                 "宏下标 {macro_index} 越界: 音轨 {track_id} 只有 {macro_count} 个宏\
                  （合法下标 {}）",
@@ -266,8 +262,7 @@ fn plan_inner(
         ));
     }
     if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(Fault::out_of_range(
             format!("宏值必须在 0.0..=1.0 且有限, 实际 {value}"),
             serde_json::json!({ "value": value }),
         ));
@@ -392,6 +387,7 @@ fn plan_inner(
 mod tests {
     use super::*;
     use crate::domain::ids::deterministic_id;
+    use crate::tools::ErrorCode;
     use yeban_model::samples::filled_project;
 
     /// 样本里那个带宏与映射的音轨（`filled_project` 的 lead）。

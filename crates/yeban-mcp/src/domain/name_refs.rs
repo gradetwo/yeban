@@ -121,8 +121,7 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
         .filter(|section| section.name == name)
         .collect();
     match matches.len() {
-        0 => Err(Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        0 => Err(Fault::entity_not_found(
             format!("没有名为 `{name}` 的段落"),
             serde_json::json!({
                 "reason": "sectionNotFoundByName",
@@ -131,8 +130,7 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
             }),
         )),
         1 => Ok(matches[0].id),
-        _ => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        _ => Err(Fault::invalid_param(
             format!(
                 "段落名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
                 matches.len()
@@ -217,8 +215,7 @@ fn combine(
                     .iter()
                     .map(|(id, _)| id.to_canonical_string())
                     .collect();
-                Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                Err(Fault::invalid_param(
                     format!(
                         "并存的 {kind} 引用指向不同实体（不猜）：{}",
                         given.join(" / ")
@@ -313,8 +310,7 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
         .filter(|track| track.name == name)
         .collect();
     match matches.len() {
-        0 => Err(Fault::domain_with_data(
-            ErrorCode::TrackNotFound,
+        0 => Err(Fault::track_not_found(
             format!("没有名为 `{name}` 的音轨"),
             serde_json::json!({
                 "reason": "trackNotFoundByName",
@@ -325,8 +321,7 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
         1 => Ok(matches[0].id),
         _ => {
             let display = project.display_track_ids();
-            Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            Err(Fault::invalid_param(
                 format!(
                     "音轨名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
                     matches.len()
@@ -353,9 +348,7 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
 fn resolve_track_by_index(project: &YebanProjectV1, index: usize) -> Result<EntityId, Fault> {
     let ids = project.display_track_ids();
     ids.get(index).copied().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::IndexOutOfBounds,
-            format!("trackIndex {index} 越界：显示顺序只有 {} 条轨", ids.len()),
+        Fault::index_out_of_bounds(format!("trackIndex {index} 越界：显示顺序只有 {} 条轨", ids.len()),
             serde_json::json!({
                 "reason": "trackIndexOutOfBounds",
                 "trackIndex": index,
@@ -374,8 +367,7 @@ fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId
         .filter(|entry| entry.name == name)
         .collect();
     match matches.len() {
-        0 => Err(Fault::domain_with_data(
-            ErrorCode::ClipNotFound,
+        0 => Err(Fault::clip_not_found(
             format!("没有名为 `{name}` 的片段"),
             serde_json::json!({
                 "reason": "clipNotFoundByName",
@@ -384,8 +376,7 @@ fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId
             }),
         )),
         1 => Ok(matches[0].id),
-        _ => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        _ => Err(Fault::invalid_param(
             format!(
                 "片段名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
                 matches.len()

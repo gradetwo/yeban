@@ -41,7 +41,6 @@ use crate::domain::phase_align_auto::{
     MeasurementConfidence, PhaseAlignAutoProvider, PhaseDelayMeasurement,
 };
 use crate::song_overview_provider::{RealSongOverviewProvider, SharedProviderContext};
-use crate::tools::ErrorCode;
 
 /// 真实 provider 的自述名（进响应 `data.provider`；stub 的是 `"stub"`）。
 pub const PROVIDER_NAME: &str = "real";
@@ -95,8 +94,7 @@ impl PhaseAlignAutoProvider for RealPhaseAlignAutoProvider {
             max_lag_samples,
         )
         .map_err(|error| {
-            Fault::domain_with_data(
-                ErrorCode::RenderFailed,
+            Fault::render_failed(
                 format!("相位测量失败: {error}"),
                 json!({
                     "reason": "renderFailed",

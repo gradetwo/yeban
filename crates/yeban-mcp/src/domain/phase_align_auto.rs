@@ -226,8 +226,7 @@ fn parse_required_entity_id(call: &ToolCall, key: &str) -> Result<EntityId, Faul
 /// `maxLagMs` 值域校验（MCP 与 GUI 共用同一套错误原文）。
 pub fn max_lag_samples_from_ms(value: f64, sample_rate_hz: u32) -> Result<usize, Fault> {
     if !value.is_finite() || value <= 0.0 {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`maxLagMs` 须为有限正数，实际收到 {value}"),
             serde_json::json!({
                 "reason": "maxLagOutOfRange",
@@ -237,8 +236,7 @@ pub fn max_lag_samples_from_ms(value: f64, sample_rate_hz: u32) -> Result<usize,
     }
     let samples = (value * f64::from(sample_rate_hz) / 1000.0).round();
     if samples > f64::from(PHASE_ALIGN_MAX_ABS_SAMPLES) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`maxLagMs` {value} ms 在 {sample_rate_hz} Hz 下是 {samples} 采样，超出补偿窗 ±{PHASE_ALIGN_MAX_ABS_SAMPLES} 采样"
             ),
@@ -312,8 +310,7 @@ pub fn measure_phase_alignment(
     let sample_rate_hz = project.audio_config.sample_rate.hz();
     let max_lag_samples = max_lag_samples_from_ms(max_lag_ms, sample_rate_hz)?;
     let reference_track = project.tracks.get(&reference).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::TrackNotFound,
+        Fault::track_not_found(
             format!("基准轨 {reference} 不在工程里"),
             serde_json::json!({
                 "reason": "trackNotFound",
@@ -322,8 +319,7 @@ pub fn measure_phase_alignment(
         )
     })?;
     let target_track = project.tracks.get(&target).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::TrackNotFound,
+        Fault::track_not_found(
             format!("目标轨 {target} 不在工程里"),
             serde_json::json!({
                 "reason": "trackNotFound",
@@ -332,8 +328,7 @@ pub fn measure_phase_alignment(
         )
     })?;
     if reference == target {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "`referenceTrackId` 与 `targetTrackId` 不能是同一条轨：自己与自己没有时差可测",
             serde_json::json!({
                 "reason": "sameReferenceAndTarget",
@@ -346,8 +341,7 @@ pub fn measure_phase_alignment(
     let mut data = measurement_data(provider.name(), reference, target, max_lag_ms, &measurement);
     let data_object = data.as_object_mut().expect("measurement_data 恒为对象");
     if apply && lag != 0 && measurement.correlation.abs() < APPLY_MIN_CORRELATION {
-        return Err(Fault::domain_with_data(
-            ErrorCode::Conflict,
+        return Err(Fault::conflict(
             format!(
                 "相关系数 |ρ| = {:.2} < {:.2}，峰值不可信，不施加补偿（apply: false 可只取测量）",
                 measurement.correlation.abs(),
@@ -376,8 +370,7 @@ pub fn measure_phase_alignment(
             .unwrap_or(0);
         let new_delay = old_delay + compensation;
         if !(-PHASE_ALIGN_MAX_ABS_SAMPLES..=PHASE_ALIGN_MAX_ABS_SAMPLES).contains(&new_delay) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(Fault::conflict(
                 format!(
                     "补偿后 {delay_track_name} 的轨延时会是 {new_delay} 采样，超出 ±{PHASE_ALIGN_MAX_ABS_SAMPLES} 采样窗"
                 ),
@@ -466,8 +459,7 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
     let _ = max_lag_samples_from_ms(max_lag_ms, sample_rate_hz)?;
     let apply = arg_bool(call, "apply", true);
     if !project.tracks.contains_key(&reference) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::TrackNotFound,
+        return Err(Fault::track_not_found(
             format!("基准轨 {reference} 不在工程里"),
             serde_json::json!({
                 "reason": "trackNotFound",
@@ -476,8 +468,7 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
         ));
     }
     if !project.tracks.contains_key(&target) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::TrackNotFound,
+        return Err(Fault::track_not_found(
             format!("目标轨 {target} 不在工程里"),
             serde_json::json!({
                 "reason": "trackNotFound",
@@ -486,8 +477,7 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
         ));
     }
     if reference == target {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "`referenceTrackId` 与 `targetTrackId` 不能是同一条轨：自己与自己没有时差可测",
             serde_json::json!({
                 "reason": "sameReferenceAndTarget",
@@ -518,8 +508,7 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
         });
     }
     let provider = domain.phase_align_auto_provider().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::Conflict,
+        Fault::conflict(
             "本会话没有相位测量 provider：宿主既没有注入 provider、也没有装上本 crate \
              自带的真实 provider，yeban_auto_align_tracks 无法测量。",
             serde_json::json!({

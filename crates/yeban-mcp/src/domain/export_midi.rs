@@ -258,8 +258,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
 /// 会让 Agent 知道"失败了"却不知道"下一步做什么"（T-FIX-1090）。
 fn map_export_error(error: &MidiExportError) -> Fault {
     match error {
-        MidiExportError::NoMidiContent => Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        MidiExportError::NoMidiContent => Fault::render_failed(
             "工程里没有任何可导出的 MIDI 音符 (没有非主总线轨道含非静音 MIDI 摆放)",
             json!({
                 "reason": "noMidiContent",
@@ -275,8 +274,7 @@ fn map_export_error(error: &MidiExportError) -> Fault {
                 },
             }),
         ),
-        MidiExportError::DanglingClip { track, clip } => Fault::domain_with_data(
-            ErrorCode::ClipNotFound,
+        MidiExportError::DanglingClip { track, clip } => Fault::clip_not_found(
             format!("轨道 {track} 的摆放引用了不存在的片段 {clip} (工程不合法)"),
             json!({
                 "reason": "danglingClip",
@@ -297,8 +295,7 @@ fn map_export_error(error: &MidiExportError) -> Fault {
                 },
             }),
         ),
-        MidiExportError::UnsupportedTimeSignature { denominator } => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        MidiExportError::UnsupportedTimeSignature { denominator } => Fault::invalid_param(
             format!("拍号分母 {denominator} 不是 2 的幂, SMF 的拍号元事件表达不出来"),
             json!({
                 "reason": "unsupportedTimeSignature",
@@ -320,8 +317,7 @@ fn map_export_error(error: &MidiExportError) -> Fault {
                 },
             }),
         ),
-        MidiExportError::PpqUnrepresentable { ppq } => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        MidiExportError::PpqUnrepresentable { ppq } => Fault::invalid_param(
             format!("工程的 PPQ {ppq} 装不进 SMF 的时间分度字段"),
             json!({
                 "reason": "ppqUnrepresentable",
@@ -337,8 +333,7 @@ fn map_export_error(error: &MidiExportError) -> Fault {
                 ),
             }),
         ),
-        MidiExportError::PpqMismatch { project, encoder } => Fault::domain_with_data(
-            ErrorCode::Conflict,
+        MidiExportError::PpqMismatch { project, encoder } => Fault::conflict(
             format!(
                 "工程 PPQ {project} 与编码器默认 PPQ {encoder} 不一致 —— 拒绝导出 (不许偷偷换算)"
             ),
@@ -354,8 +349,7 @@ fn map_export_error(error: &MidiExportError) -> Fault {
                 ),
             }),
         ),
-        MidiExportError::Encode(error) => Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        MidiExportError::Encode(error) => Fault::render_failed(
             format!("SMF 编码被拒绝: {error}"),
             json!({
                 "reason": "encoderRejected",

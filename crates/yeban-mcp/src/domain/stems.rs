@@ -101,8 +101,7 @@ fn path_length_fault(path: &Path, out_dir: &Path, max_utf16_units: usize) -> Opt
     if units <= max_utf16_units {
         return None;
     }
-    Some(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Some(Fault::invalid_param(
         format!(
             "分轨输出完整路径超出 Windows MAX_PATH 上限: {} 个 UTF-16 单元 (上限 {}): {}",
             units,
@@ -201,8 +200,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let out_dir = match arguments.get("outDir") {
         Some(Value::String(text)) if !text.trim().is_empty() => PathBuf::from(text),
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "`outDir` 必须是非空目录路径字符串 (分轨要写 N 个文件; 目录不存在时会在写盘阶段创建)",
                 json!({
                     "field": "outDir",
@@ -214,8 +212,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
         None => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "`outDir` 是必填目录路径: 分轨导出会写 N 个文件, 不接受缺省目录",
                 json!({
                     "field": "outDir",
@@ -232,8 +229,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     // 让只读规划产生落盘副作用。已存在但不是目录仍响亮拒绝（把文件当目录
     // 继续写，只会得到更晚、更糊的 IO 错误）。
     if out_dir.exists() && !out_dir.is_dir() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`outDir` 不是目录: {}（它已存在但是文件）",
                 out_dir.display()
@@ -254,8 +250,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             // 空数组 ⛔ 不是「全部轨」也不是「零条也算成功」：它只可能来自
             // 调用方把筛选条件算空了。响亮拒绝，让它在渲染之前就暴露
             // （缺省选全部的唯一拼法是**省略** `trackIds` 或给 `null`）。
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "`trackIds` 不能为空数组: 省略它 (或给 null) 才是导出全部轨",
                 json!({ "field": "trackIds", "received": [] }),
             ));
@@ -264,15 +259,13 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             let mut ids = Vec::with_capacity(items.len());
             for item in items {
                 let text = item.as_str().ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    Fault::invalid_param(
                         "`trackIds` 的每一项必须是 26 字符 ULID 字符串",
                         json!({ "received": item }),
                     )
                 })?;
                 let id = EntityId::from_str(text).map_err(|error| {
-                    Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    Fault::invalid_param(
                         format!("`trackIds` 里有一项不是合法 ULID: {error}"),
                         json!({ "received": text }),
                     )
@@ -284,8 +277,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             Some(ids)
         }
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "`trackIds` 必须是字符串数组",
                 json!({ "field": "trackIds", "received": other }),
             ));
@@ -296,8 +288,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "`includeBuses` 必须是布尔值",
                 json!({ "field": "includeBuses", "received": other }),
             ));
@@ -1189,8 +1180,7 @@ fn export_with_sink(
             .map(|id| id.to_canonical_string())
             .collect::<Vec<_>>();
         if !unknown.is_empty() {
-            return Err(Fault::domain_with_data(
-                ErrorCode::TrackNotFound,
+            return Err(Fault::track_not_found(
                 "`trackIds` 里有工程中不存在的音轨",
                 json!({
                     "unknownTrackIds": unknown,
@@ -1344,8 +1334,7 @@ fn export_with_sink(
             .ok()
             .is_some_and(|tail| tail.components().count() == 1 && tail.file_name().is_some());
         if !within_out_dir {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("分轨文件名逃出了 outDir: {}", path.display()),
                 serde_json::json!({
                     "rule": "stemFileEscapedOutDir",
@@ -1960,8 +1949,7 @@ fn write_failed(
     // T-FIX-691：已落盘文件的持久化警告同样进部分成功回执（条件键，无警告不加）。
     let mut data = Value::Object(data);
     insert_durability_warnings(&mut data, durability_warnings);
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!(
             "分轨落盘在第 {} 条失败: {} (前 {} 条已保留在盘上)",
             completed.len() + 1,
@@ -1981,8 +1969,7 @@ fn write_failed(
 /// （`store::guard_file_output` 的工程/锁文件同路径仍是 `INVALID_PARAMETER_RANGE`：
 /// 那是参数指向受保护文件，与占用无关，且是多条导出路径共用的守卫。）
 fn collisions_fault(paths: &[&PathBuf], why: &str) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::Conflict,
+    Fault::conflict(
         format!("分轨落点冲突: {why} (⛔ 不做隐式改名, 也不覆盖既有文件)"),
         json!({
             "conflictingPaths": paths

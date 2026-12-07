@@ -46,8 +46,6 @@ use yeban_midi::musicxml_export::{MusicXmlExportError, export_musicxml, project_
 use yeban_model::AssetHash;
 use yeban_model::project::YebanProjectV1;
 
-use crate::tools::ErrorCode;
-
 use super::error::Fault;
 
 /// `data.encoding` 的取值（唯一字面量，判据从它派生）。
@@ -183,24 +181,21 @@ pub fn plan(project: &YebanProjectV1) -> Result<MusicXmlExportArtifact, Fault> {
 /// 会让 Agent 知道"失败了"却不知道"下一步做什么"（T-FIX-1090）。
 fn map_export_error(error: &MusicXmlExportError) -> Fault {
     match error {
-        MusicXmlExportError::ZeroDivisions => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        MusicXmlExportError::ZeroDivisions => Fault::invalid_param(
             "MusicXML 导出被拒绝：divisions 必须 > 0",
             json!({ "hint": "检查工程的时间分度设置" }),
         ),
         MusicXmlExportError::DivisionsNotDivisibleByBeat {
             divisions,
             denominator,
-        } => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        } => Fault::invalid_param(
             format!("MusicXML 导出被拒绝：divisions {divisions} 不能被拍号分母 {denominator} 整除"),
             json!({ "hint": "检查工程的拍号分母与时间分度设置" }),
         ),
         MusicXmlExportError::InvalidTimeSignature {
             numerator,
             denominator,
-        } => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        } => Fault::invalid_param(
             format!("MusicXML 导出被拒绝：拍号 {numerator}/{denominator} 非法"),
             json!({ "hint": "检查工程的拍号设置（分子 > 0，分母须为 1/2/4/8/16/32）" }),
         ),

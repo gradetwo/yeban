@@ -75,8 +75,7 @@ pub const SNAPSHOT_MISMATCH_REASON: &str = "snapshotMismatch";
 /// 读一份快照实参：缺失或形状非法 ⇒ `INVALID_PARAMETER_RANGE`。
 fn arg_snapshot(call: &ToolCall, name: &str) -> Result<SongOverview, Fault> {
     let Some(value) = call.arguments.get(name) else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`{name}` 是必填参数：须给一份 `get_song_overview` 的 `data`（SongOverview，schema 1.1）"
             ),
@@ -88,8 +87,7 @@ fn arg_snapshot(call: &ToolCall, name: &str) -> Result<SongOverview, Fault> {
         ));
     };
     serde_json::from_value::<SongOverview>(value.clone()).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!("`{name}` 不是一份合法的 SongOverview：{error}"),
             serde_json::json!({
                 "reason": INVALID_SNAPSHOT_REASON,
@@ -105,8 +103,7 @@ fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
     let mut seen = BTreeSet::new();
     for row in &overview.bar_series {
         if row.bar == 0 {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "`bar_series` 里小节号必须 ≥ 1",
                 serde_json::json!({
                     "reason": INVALID_SNAPSHOT_REASON,
@@ -116,8 +113,7 @@ fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
             ));
         }
         if !seen.insert(row.bar) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("`bar_series` 里小节号 {} 出现了两次", row.bar),
                 serde_json::json!({
                     "reason": INVALID_SNAPSHOT_REASON,
@@ -138,8 +134,7 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
     match (&a.project_id, &b.project_id) {
         (Some(a_id), Some(b_id)) if a_id == b_id => {}
         (Some(a_id), Some(b_id)) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("两版快照来自不同工程：A 是 {a_id:?}，B 是 {b_id:?}"),
                 serde_json::json!({
                     "reason": SNAPSHOT_MISMATCH_REASON,
@@ -151,8 +146,7 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
             ));
         }
         _ => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 "快照缺少工程身份（project_id），无法证明两份快照来自同一工程；\
                  请用当前版本重新采集两份快照",
                 serde_json::json!({
@@ -166,8 +160,7 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
         }
     }
     if a.schema_version != b.schema_version {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "两版快照的 schema_version 必须相等：A 是 {:?}，B 是 {:?}",
                 a.schema_version, b.schema_version
@@ -183,8 +176,7 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
         ));
     }
     if a.band_definitions_hz != b.band_definitions_hz {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "两版快照的 band_definitions_hz 必须相等（频段定义不同时 8 列的含义不同）",
             serde_json::json!({
                 "reason": SNAPSHOT_MISMATCH_REASON,
@@ -196,8 +188,7 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
     let a_beat = a.bar_series.iter().any(|row| row.beat.is_some());
     let b_beat = b.bar_series.iter().any(|row| row.beat.is_some());
     if a_beat || b_beat {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "Diff 只比小节级快照（设计稿 §11）：拍级快照请先取小节级总览再比",
             serde_json::json!({
                 "reason": SNAPSHOT_MISMATCH_REASON,

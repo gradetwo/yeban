@@ -162,15 +162,13 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
     };
     let base_url = raw.trim_end_matches('/').to_owned();
     let (scheme, _) = base_url.split_once("://").ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!("`service_url` 必须是 http(s) 地址: {raw}"),
             serde_json::json!({ "field": "service_url", "reason": "serviceUrlNotHttp" }),
         )
     })?;
     if scheme != "http" && scheme != "https" {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`service_url` 只支持 http/https 地址: {base_url}"),
             serde_json::json!({ "field": "service_url", "reason": "serviceUrlNotHttp" }),
         ));
@@ -180,8 +178,7 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
         // 实参来源 ⇒ 只许环回。判定在建连接之前：被拒的地址根本不会
         // 收到带 API key 的请求（也不收到任何请求）。
         if !is_loopback_host(&target.host) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!(
                     "工具实参 `service_url` 只允许环回地址（localhost / 127.0.0.0/8 / ::1），\
                      收到: {base_url}；远端 SVS 地址请由操作者在服务端环境变量 \
@@ -299,8 +296,7 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
         .chars()
         .any(|c| c.is_control() || c.is_whitespace())
     {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`service_url` 含控制字符或空白: {base_url:?}"),
             serde_json::json!({ "field": "service_url", "reason": "serviceUrlControlChars" }),
         ));
@@ -313,8 +309,7 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
         None => (rest, String::new()),
     };
     if authority.is_empty() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`service_url` 没有 host: {base_url}"),
             serde_json::json!({ "field": "service_url", "reason": "serviceUrlNoHost" }),
         ));
@@ -330,8 +325,7 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
             Some((host, port_text)) => {
                 // 冒号后有东西：它只能是端口；非数字或空都不能静默当成 host 的一部分。
                 if port_text.is_empty() || !port_text.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(Fault::invalid_param(
                         format!("`service_url` 的端口非法: {base_url}"),
                         serde_json::json!({ "field": "service_url", "reason": "serviceUrlBadPort" }),
                     ));
@@ -361,8 +355,7 @@ fn parse_port(text: &str, base_url: &str) -> Result<u16, Fault> {
         .ok()
         .filter(|port| *port > 0)
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            Fault::invalid_param(
                 format!("`service_url` 的端口非法: {base_url}"),
                 serde_json::json!({ "field": "service_url", "reason": "serviceUrlBadPort" }),
             )
@@ -445,8 +438,7 @@ impl SvsClient {
     /// 不可达 / 超时 / 非 2xx / 坏 JSON ⇒ `IO_ERROR`（见模块头失败语义）。
     pub fn synthesize(&self, parts: &Value) -> Result<Value, Fault> {
         let body = serde_json::to_vec(&serde_json::json!({ "parts": parts })).map_err(|error| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("提交载荷序列化失败: {error}"),
                 serde_json::json!({ "reason": "svsRequestEncodeFailed" }),
             )
@@ -475,8 +467,7 @@ impl SvsClient {
             MAX_JSON_RESPONSE_BYTES,
         )?;
         if response.status == 404 {
-            return Err(Fault::domain_with_data(
-                ErrorCode::EntityNotFound,
+            return Err(Fault::entity_not_found(
                 format!("SVS 服务上没有任务 {job_id}"),
                 serde_json::json!({ "reason": "svsJobNotFound", "job_id": job_id }),
             ));
@@ -499,15 +490,13 @@ impl SvsClient {
             MAX_JSON_RESPONSE_BYTES,
         )?;
         if response.status == 404 {
-            return Err(Fault::domain_with_data(
-                ErrorCode::EntityNotFound,
+            return Err(Fault::entity_not_found(
                 format!("SVS 服务上没有任务 {job_id}"),
                 serde_json::json!({ "reason": "svsJobNotFound", "job_id": job_id }),
             ));
         }
         if response.status == 409 {
-            return Err(Fault::domain_with_data(
-                ErrorCode::IoError,
+            return Err(Fault::io_error(
                 format!("任务 {job_id} 尚未完成，回执未写出（先用 want=status 轮询）"),
                 serde_json::json!({
                     "reason": "receiptNotReady",
@@ -533,8 +522,7 @@ impl SvsClient {
         );
         let response = self.request("GET", &path, None, AUDIO_TIMEOUT, MAX_AUDIO_RESPONSE_BYTES)?;
         if response.status == 404 {
-            return Err(Fault::domain_with_data(
-                ErrorCode::IoError,
+            return Err(Fault::io_error(
                 format!("任务 {job_id} 的音频缺失（part={part} take={take}）"),
                 serde_json::json!({
                     "reason": "svsAudioNotFound",
@@ -568,8 +556,7 @@ impl SvsClient {
             .to_socket_addrs()
             .map_err(|error| io_fault("解析服务地址", &error))?;
         let socket_addr = resolved.next().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("SVS 服务地址解析不到任何地址: {addr}"),
                 serde_json::json!({ "reason": "serviceUnreachable" }),
             )
@@ -650,16 +637,14 @@ impl SvsClient {
                 request.call()
             }
             (other, _) => {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param(
                     format!("SVS https 不支持的方法/载荷组合: {other}"),
                     serde_json::json!({ "reason": "svsUnsupportedMethod" }),
                 ));
             }
         }
         .map_err(|error| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("SVS https 请求失败：{error}"),
                 serde_json::json!({ "reason": "serviceHttpsError" }),
             )
@@ -672,14 +657,12 @@ impl SvsClient {
             .read_to_vec()
             .map_err(|error| {
                 if error.to_string().to_lowercase().contains("limit") {
-                    Fault::domain_with_data(
-                        ErrorCode::IoError,
+                    Fault::io_error(
                         format!("SVS 服务响应超过 {max_response_bytes} 字节上限，已拒绝读取"),
                         serde_json::json!({ "reason": "serviceResponseTooLarge" }),
                     )
                 } else {
-                    Fault::domain_with_data(
-                        ErrorCode::IoError,
+                    Fault::io_error(
                         format!("读取 SVS https 响应失败：{error}"),
                         serde_json::json!({ "reason": "serviceHttpsError" }),
                     )
@@ -697,8 +680,7 @@ impl SvsClient {
             return Err(http_fault(&response, context));
         }
         serde_json::from_slice(&response.body).map_err(|error| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("{context}：服务端返回的不是合法 JSON: {error}"),
                 serde_json::json!({ "reason": "serviceBadJson" }),
             )
@@ -722,8 +704,7 @@ fn read_capped<R: Read>(reader: R, max_bytes: u64) -> Result<Vec<u8>, Fault> {
         .read_to_end(&mut raw)
         .map_err(|error| io_fault("读取 SVS 响应", &error))?;
     if raw.len() as u64 > max_bytes {
-        return Err(Fault::domain_with_data(
-            ErrorCode::IoError,
+        return Err(Fault::io_error(
             format!(
                 "SVS 服务响应超过 {max_bytes} 字节上限，已拒绝读取\
                  （上限是防无界响应用尽内存的护栏，不是服务契约）"
@@ -740,8 +721,7 @@ fn parse_response(raw: &[u8]) -> Result<HttpResponse, Fault> {
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 "SVS 服务返回的响应没有完整的头",
                 serde_json::json!({ "reason": "serviceBadResponse" }),
             )
@@ -755,8 +735,7 @@ fn parse_response(raw: &[u8]) -> Result<HttpResponse, Fault> {
         .nth(1)
         .and_then(|code| code.parse().ok())
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("SVS 服务返回的状态行无法解析: {status_line}"),
                 serde_json::json!({ "reason": "serviceBadResponse" }),
             )
@@ -793,8 +772,7 @@ fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, Fault> {
             .windows(2)
             .position(|window| window == b"\r\n")
             .ok_or_else(|| {
-                Fault::domain_with_data(
-                    ErrorCode::IoError,
+                Fault::io_error(
                     "SVS 服务返回的分块体截断（无块大小行）",
                     serde_json::json!({ "reason": "serviceBadResponse" }),
                 )
@@ -802,8 +780,7 @@ fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, Fault> {
         let size_text = String::from_utf8_lossy(&body[..line_end]);
         let size_text = size_text.split(';').next().unwrap_or("").trim();
         let size = usize::from_str_radix(size_text, 16).map_err(|_| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("SVS 服务返回的分块大小无法解析: {size_text}"),
                 serde_json::json!({ "reason": "serviceBadResponse" }),
             )
@@ -813,8 +790,7 @@ fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, Fault> {
             break;
         }
         if body.len() < size {
-            return Err(Fault::domain_with_data(
-                ErrorCode::IoError,
+            return Err(Fault::io_error(
                 "SVS 服务返回的分块体截断（块数据不足）",
                 serde_json::json!({ "reason": "serviceBadResponse" }),
             ));
@@ -823,8 +799,7 @@ fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, Fault> {
         body = &body[size..];
         // 块后必有一行 `\r\n`（缺了也按截断处理）。
         body = body.strip_prefix(b"\r\n").ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 "SVS 服务返回的分块体截断（块后无换行）",
                 serde_json::json!({ "reason": "serviceBadResponse" }),
             )
@@ -841,8 +816,7 @@ fn io_fault(context: &str, error: &std::io::Error) -> Fault {
         ConnectionRefused | NotFound => "serviceUnreachable",
         _ => "serviceIoError",
     };
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!("{context}失败：{error}"),
         serde_json::json!({ "reason": reason }),
     )
@@ -850,8 +824,7 @@ fn io_fault(context: &str, error: &std::io::Error) -> Fault {
 
 /// 非 2xx 响应 ⇒ `IO_ERROR`（状态码 + 体前 500 字节摘要，与 `svs_client.py` 同口径）。
 fn http_fault(response: &HttpResponse, context: &str) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!(
             "{context}：服务返回 HTTP {}：{}",
             response.status,
@@ -917,8 +890,7 @@ pub struct SvsJobArgs {
 
 /// 参数错误（`INVALID_PARAMETER_RANGE` + `field` + `reason`，绝不静默丢弃）。
 fn param_fault(field: &str, reason: &str, message: String) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param(
         message,
         serde_json::json!({ "field": field, "reason": reason }),
     )
@@ -1566,8 +1538,7 @@ pub fn plan_placement(
 /// 任务失败的响亮错误（服务端 `error` 原文照带；门耗尽同属这一条）。
 fn job_failed_fault(job_id: &str, error: &Value) -> Fault {
     let text = error.as_str().unwrap_or("任务失败（服务端未给原因）");
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!("SVS 任务 {job_id} 已失败：{text}"),
         serde_json::json!({
             "reason": "svsJobFailed",
@@ -1580,9 +1551,7 @@ fn job_failed_fault(job_id: &str, error: &Value) -> Fault {
 /// 状态摘要（snake_case ⇒ camelCase；缺键 ⇒ `serviceBadJson`，⛔ 不编缺省）。
 fn status_summary(status: &Value) -> Result<Value, Fault> {
     let bad = || {
-        Fault::domain_with_data(
-            ErrorCode::IoError,
-            "服务端任务状态缺字段（job_id / status / parts_total / takes_total / parts_completed / takes_completed）"
+        Fault::io_error("服务端任务状态缺字段（job_id / status / parts_total / takes_total / parts_completed / takes_completed）"
                 .to_owned(),
             serde_json::json!({ "reason": "serviceBadJson" }),
         )
@@ -1625,8 +1594,7 @@ fn status_summary(status: &Value) -> Result<Value, Fault> {
 /// 从状态全文里读任务状态字符串（缺失 ⇒ `serviceBadJson`）。
 fn status_state(status: &Value) -> Result<&str, Fault> {
     status.get("status").and_then(Value::as_str).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::IoError,
+        Fault::io_error(
             "服务端任务状态缺 `status` 字段".to_owned(),
             serde_json::json!({ "reason": "serviceBadJson" }),
         )
@@ -1667,8 +1635,7 @@ pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let client = SvsClient::new(&config)?;
     let submitted = client.synthesize(&parts)?;
     let bad = || {
-        Fault::domain_with_data(
-            ErrorCode::IoError,
+        Fault::io_error(
             "服务端提交回执缺字段（job_id / status / parts_total / takes_total）".to_owned(),
             serde_json::json!({ "reason": "serviceBadJson" }),
         )
@@ -1769,8 +1736,7 @@ fn plan_svs_audio(
         ));
     }
     if state != "completed" {
-        return Err(Fault::domain_with_data(
-            ErrorCode::IoError,
+        return Err(Fault::io_error(
             format!(
                 "任务 {} 尚未完成（当前 {state}），音频未生成；先用 want=status 轮询",
                 args.job_id
@@ -1789,8 +1755,7 @@ fn plan_svs_audio(
         .and_then(Value::as_array)
         .cloned()
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!(
                     "任务 {} 的回执里 part={part} take={take} 没有 alignment 数组",
                     args.job_id
@@ -1942,15 +1907,13 @@ fn receipt_take<'a>(
         .get("parts")
         .and_then(Value::as_object)
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("任务 {job_id} 的回执没有 parts 对象"),
                 serde_json::json!({ "reason": "serviceBadJson" }),
             )
         })?;
     let entry = parts.get(part).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        Fault::entity_not_found(
             format!("任务 {job_id} 的回执里没有 part {part}"),
             serde_json::json!({
                 "reason": "svsPartNotInReceipt",
@@ -1969,8 +1932,7 @@ fn receipt_take<'a>(
         .get("takes")
         .and_then(Value::as_array)
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::IoError,
+            Fault::io_error(
                 format!("任务 {job_id} 的回执里 part={part} 没有 takes 数组",),
                 serde_json::json!({ "reason": "serviceBadJson" }),
             )
@@ -1980,8 +1942,7 @@ fn receipt_take<'a>(
         .find(|entry| entry.get("take").and_then(Value::as_u64) == Some(take));
     match found {
         Some(entry) => Ok((model, entry)),
-        None => Err(Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        None => Err(Fault::entity_not_found(
             format!("任务 {job_id} 的回执里 part={part} 没有 take={take}"),
             serde_json::json!({
                 "reason": "svsTakeNotInReceipt",

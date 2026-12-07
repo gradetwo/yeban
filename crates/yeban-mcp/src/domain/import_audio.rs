@@ -390,13 +390,11 @@ pub fn plan(
     let path_arg = arguments.get("path").and_then(Value::as_str);
     let source = extension_pure::select_import_source(asset_hash_arg, path_arg).map_err(
         |error| match error {
-            extension_pure::SourceSelectionError::Neither => Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            extension_pure::SourceSelectionError::Neither => Fault::invalid_param(
                 error.message(),
                 serde_json::json!({ "reason": "sourceMissing" }),
             ),
-            extension_pure::SourceSelectionError::Both => Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            extension_pure::SourceSelectionError::Both => Fault::invalid_param(
                 error.message(),
                 serde_json::json!({ "reason": "sourceAmbiguous" }),
             ),
@@ -410,8 +408,7 @@ pub fn plan(
         .get("license")
         .and_then(Value::as_str)
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            Fault::invalid_param(
                 "`license` 必须是字符串 (资产许可标识, MUST-GATE-014 要求逐条可查)",
                 serde_json::json!({
                     "field": "license",
@@ -435,15 +432,13 @@ pub fn plan(
         ImportSource::AssetPool => {
             let text = asset_hash_arg.unwrap_or_default();
             let hash = AssetHash::parse(text).map_err(|error| {
-                Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                Fault::invalid_param(
                     format!("`assetHash` 不是合法 SHA-256: {error}"),
                     serde_json::json!({ "field": "assetHash" }),
                 )
             })?;
             let Some(existing) = assets.asset(&hash) else {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::EntityNotFound,
+                return Err(Fault::entity_not_found(
                     format!(
                         "会话资产池里没有资产 {} —— 先用 `path` 导入磁盘文件, \
                          或确认容器里真的有 assets/{}",
@@ -527,8 +522,7 @@ pub fn plan(
     // `yeban_render_master` 才 RENDER_FAILED，且失败载荷只带资产哈希。
     // 这里在**任何 op 之前**拒绝，工程一位不改。
     if facts.channels > 2 {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "素材是 {} 声道，渲染层只支持 1–2 声道（导入即拒，工程未改动）",
                 facts.channels
@@ -550,8 +544,7 @@ pub fn plan(
             // 逐字段相同 ⇒ 不重复登记。
         }
         Some(existing) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(Fault::conflict(
                 format!("片段池里已有身份 {clip_id}, 但内容不同"),
                 serde_json::json!({
                     "clipId": clip_id.to_canonical_string(),
@@ -572,8 +565,7 @@ pub fn plan(
                 // 逐字段相同 ⇒ 不重复摆放。
             }
             Some(existing) => {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::Conflict,
+                return Err(Fault::conflict(
                     format!(
                         "音轨 {} 上已有身份 {}, 但摆放内容不同",
                         request.track, request.placement.id
@@ -613,8 +605,7 @@ pub fn plan(
     } else if let Some(existing) = project.assets.get(&asset) {
         // ⚠ 已经声明过：**逐字段**比对，⛔ 不静默覆盖别人的许可留痕。
         if *existing != index {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(Fault::conflict(
                 format!(
                     "工程已声明过资产 {}, 但索引项与本次导入不同 \
                      (许可/原路径/字节数是留痕, ⛔ 不静默覆盖)",
@@ -698,8 +689,7 @@ fn plan_placement(
             .into_iter()
             .find(|name| arguments.contains_key(*name))
         {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!(
                     "给了 `{name}` 却没有给 `trackId` —— 没有目标音轨就无处摆放; \
                      要么给出 `trackId`, 要么去掉这四个摆放实参"
@@ -725,8 +715,7 @@ fn plan_placement(
     let (duration_ticks, duration_derived) =
         match parse_optional_u64("durationTicks", duration_raw)? {
             Some(0) => {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param(
                     "`durationTicks` 必须 >= 1 (模型层拒绝零时值的摆放)",
                     serde_json::json!({ "field": "durationTicks", "value": 0 }),
                 ));
@@ -740,8 +729,7 @@ fn plan_placement(
                     facts.sample_rate,
                 )
                 .ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    Fault::invalid_param(
                         "工程 BPM 或素材采样率无法把帧数换算成 tick ⇒ 必须显式给出 `durationTicks`",
                         serde_json::json!({
                             "reason": "tempoUnusable",
@@ -803,8 +791,7 @@ fn parse_optional_u64(field: &str, raw: Option<&Value>) -> Result<Option<u64>, F
         return Ok(None);
     };
     value.as_u64().map(Some).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!("`{field}` 必须是 >= 0 的整数"),
             serde_json::json!({ "field": field, "value": value.clone() }),
         )
@@ -817,8 +804,7 @@ fn parse_optional_bool(field: &str, raw: Option<&Value>) -> Result<Option<bool>,
         return Ok(None);
     };
     value.as_bool().map(Some).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!("`{field}` 必须是布尔值"),
             serde_json::json!({ "field": field, "value": value.clone() }),
         )
@@ -898,8 +884,7 @@ fn repo_root() -> std::path::PathBuf {
 
 /// 白名单不可用（读不到／结构不对）⇒ **结构化拒绝**（⛔ 绝不放行）。
 fn whitelist_unavailable(detail: &str) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param(
         format!("许可白名单不可用 ⇒ 拒绝本次导入: {detail}"),
         serde_json::json!({
             "reason": "licenseWhitelistUnavailable",
@@ -921,8 +906,7 @@ pub fn require_allowed_licence(licence: &str) -> Result<(), Fault> {
     if allowed.iter().any(|entry| entry == licence) {
         return Ok(());
     }
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(Fault::invalid_param(
         format!("许可 `{licence}` 不在白名单里, 拒绝本次导入"),
         serde_json::json!({
             "reason": "licenseNotAllowed",
@@ -949,8 +933,7 @@ fn decode_and_measure(bytes: &[u8], context: &str) -> Result<DecodeFactsValue, F
 fn decode_fault(context: &str, error: &DecodeError) -> Fault {
     match error {
         DecodeError::Io(io) => error::from_io(context, io),
-        DecodeError::Budget(violation) => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        DecodeError::Budget(violation) => Fault::invalid_param(
             format!("{context} 超出解码预算 (PcmBudget): {violation}"),
             serde_json::json!({
                 "budget": true,
@@ -959,8 +942,7 @@ fn decode_fault(context: &str, error: &DecodeError) -> Fault {
                 "budgetGate": budget_value(),
             }),
         ),
-        other => Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        other => Fault::render_failed(
             format!("{context} 解码失败: {other}"),
             serde_json::json!({
                 "reason": "assetDecodeFailed",
@@ -983,8 +965,7 @@ fn parse_gain(arguments: &Map<String, Value>) -> Result<f32, Fault> {
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
     if !value.is_finite() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`gainDb` 必须有限, 实际 {value}"),
             // 与 `automation::parse_point` 同一口径：`reason` 让"是**哪一道**闸门拒的"
             // 机器可读（`InvalidParameterRange` 还被别的闸门共用）。
@@ -1032,8 +1013,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
     if let Some(bytes) = &import.bytes {
         let hash = domain.put_asset(bytes.clone())?;
         if hash != import.asset {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(Fault::conflict(
                 "登记进 CAS 池的字节与计划里的资产哈希不符",
                 serde_json::json!({
                     "planned": import.asset.as_str(),
@@ -1079,8 +1059,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
             .ok_or_else(super::no_active_project)?;
         let actual = digest_of(project)?;
         if import.digest_after.as_deref() != Some(actual.as_str()) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(Fault::conflict(
                 "音频登记后的工程摘要与只读规划的预测不一致 (预览会撒谎)",
                 serde_json::json!({
                     "predicted": import.digest_after.clone(),

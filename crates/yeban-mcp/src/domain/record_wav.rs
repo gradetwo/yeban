@@ -278,8 +278,7 @@ pub fn validate(
         ));
     }
     if seconds > MAX_SECONDS {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`seconds` 超出单次上限 ({MAX_SECONDS} 秒), 实际 {seconds}"),
             serde_json::json!({
                 "reason": "secondsExceedCap",
@@ -304,8 +303,7 @@ pub fn validate(
     if yeban_model::SampleRate::from_hz(sample_rate).is_err() {
         let allowed = yeban_model::SampleRate::ALL.map(yeban_model::SampleRate::hz);
         let min_rate = allowed[0];
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`sampleRate` 必须是工程支持的采样率之一 ({allowed:?} Hz), 实际收到 {sample_rate}"
             ),
@@ -321,8 +319,7 @@ pub fn validate(
     }
     let requested_frames = (seconds * f64::from(sample_rate)) as u64;
     if requested_frames > MAX_TOTAL_FRAMES {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`seconds × sampleRate` 派生总帧数超出单次上限 ({MAX_TOTAL_FRAMES} 帧), 实际 {requested_frames} 帧 ({seconds} 秒 @ {sample_rate} Hz)"
             ),
@@ -366,8 +363,7 @@ pub fn validate(
             })?,
     };
     if capacity_frames > MAX_CAPACITY_FRAMES {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`capacityFrames` 超出上限 ({MAX_CAPACITY_FRAMES} 帧), 实际 {capacity_frames}"),
             serde_json::json!({
                 "reason": "capacityFramesExceedCap",
@@ -392,8 +388,7 @@ pub fn validate(
             })?,
     };
     if drain_batch > MAX_DRAIN_BATCH {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`drainBatch` 超出上限 ({MAX_DRAIN_BATCH} 帧), 实际 {drain_batch}"),
             serde_json::json!({
                 "reason": "drainBatchExceedCap",
@@ -616,8 +611,7 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
     // 先用可失败预留预探同尺寸；rtrb 0.15 没有 try_new，真正分配仍不可失败，
     // 但上界已把最大环压到 ~15 MB，再预探一次可把明显 OOM 变成结构化错误。
     record_channel_preflight(request.capacity_frames, request.channels).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        Fault::render_failed(
             format!("录音环容量预留失败: {error}"),
             serde_json::json!({
                 "reason": "recordRingCapacityReserveFailed",
@@ -685,8 +679,7 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
 
 /// 抽干失败 ⇒ `IO_ERROR`（联集里的既有码）。
 fn io_fault(error: &std::io::Error) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!("录音抽干失败: {error}"),
         serde_json::json!({ "reason": "recordDrainFailed", "ioError": error.kind().to_string() }),
     )

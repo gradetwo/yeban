@@ -38,7 +38,7 @@ use serde_json::{Map, Value, json};
 use super::error::Fault;
 use super::store;
 use super::{Domain, Plan};
-use crate::tools::{ErrorCode, ToolCall, ToolResponse};
+use crate::tools::{ToolCall, ToolResponse};
 
 /// `.logicx` bundle 的扩展名（与 GUI 侧 `LOGIC_BUNDLE_EXTENSION` 同一取值）。
 pub const LOGIC_BUNDLE_EXTENSION: &str = ".logicx";
@@ -134,7 +134,7 @@ fn parent_dir(path: &Path) -> PathBuf {
 }
 
 fn invalid(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::InvalidParameterRange, message, data)
+    Fault::invalid_param(message, data)
 }
 
 fn next_step(action: &str, tool: &str) -> Value {
@@ -218,8 +218,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
                     .components()
                     .any(|component| matches!(component, std::path::Component::ParentDir))
             {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::RenderFailed,
+                return Err(Fault::render_failed(
                     format!("bundle 内相对路径逃出目标目录: {relative}"),
                     json!({
                         "errorKind": "bundlePathEscape",
@@ -267,8 +266,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
     #[cfg(not(feature = "experimental-logic-export"))]
     {
         let _ = (project, project_path, directory);
-        Err(Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        Err(Fault::render_failed(
             "本构建未启用 Logic 导出（yeban-render 的 `experimental-logic-export` 未编译）",
             json!({
                 "errorKind": "featureNotCompiled",
@@ -312,8 +310,7 @@ pub fn apply(artifact: &LogicArtifact) -> Result<ToolResponse, Fault> {
         {
             if let Err(source) = std::fs::create_dir_all(parent) {
                 cleanup_new_files(&created_files, &created_dirs);
-                return Err(Fault::domain_with_data(
-                    ErrorCode::IoError,
+                return Err(Fault::io_error(
                     format!("创建 bundle 子目录失败: {}", parent.display()),
                     json!({
                         "errorKind": "createDirectoryFailed",

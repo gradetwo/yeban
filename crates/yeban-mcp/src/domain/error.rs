@@ -65,6 +65,46 @@ impl Fault {
         }
     }
 
+    pub(crate) fn invalid_param(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::InvalidParameterRange, message, data)
+    }
+
+    pub(crate) fn io_error(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::IoError, message, data)
+    }
+
+    pub(crate) fn conflict(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::Conflict, message, data)
+    }
+
+    pub(crate) fn render_failed(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::RenderFailed, message, data)
+    }
+
+    pub(crate) fn entity_not_found(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::EntityNotFound, message, data)
+    }
+
+    pub(crate) fn out_of_range(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::OutOfRange, message, data)
+    }
+
+    pub(crate) fn track_not_found(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::TrackNotFound, message, data)
+    }
+
+    pub(crate) fn index_out_of_bounds(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::IndexOutOfBounds, message, data)
+    }
+
+    pub(crate) fn clip_not_found(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::ClipNotFound, message, data)
+    }
+
+    pub(crate) fn busy(message: impl Into<String>, data: Value) -> Self {
+        Self::domain_with_data(ErrorCode::Busy, message, data)
+    }
+
     /// 实现级状况。
     #[must_use]
     pub const fn implementation(error: ErrorObject) -> Self {

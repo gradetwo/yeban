@@ -183,15 +183,13 @@ fn read_limit(arguments: &Map<String, Value>) -> Result<Option<u64>, Fault> {
     let expected = format!("1..={MAX_LIMIT}");
     match value.as_u64() {
         Some(number) if number >= 1 => Ok(Some(number)),
-        Some(number) => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Some(number) => Err(Fault::invalid_param(
             format!(
                 "`{NAME}` 必须是 {expected} 的整数（要空结果请用 offset 越界）, 实际收到 {number}"
             ),
             serde_json::json!({ "parameter": NAME, "expected": expected, "received": number }),
         )),
-        None => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        None => Err(Fault::invalid_param(
             format!("`{NAME}` 必须是 {expected} 的整数, 实际收到 {value}"),
             serde_json::json!({ "parameter": NAME, "expected": expected, "received": value }),
         )),

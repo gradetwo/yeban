@@ -215,8 +215,7 @@ pub(crate) fn missing_audio_assets_fault(missing: &BTreeSet<AssetHash>) -> Fault
         .map(AssetHash::as_str)
         .map(str::to_owned)
         .collect();
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!(
             "工程含 {} 项悬空音频资产 (clip_pool 引用的哈希不在 project.assets / CAS 字节池) ⇒ 拒绝保存: {hashes:?}",
             missing.len()
@@ -419,8 +418,7 @@ pub fn container_fault(path: &Path, error: &ContainerError) -> Fault {
             }),
         );
     }
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!(
             "`{}` 不是可接受的 .yeban 容器 [{} / {}]: {error}",
             path.display(),
@@ -449,8 +447,7 @@ pub fn container_fault(path: &Path, error: &ContainerError) -> Fault {
 #[must_use]
 pub fn not_a_container_fault(path: &Path, error: &ContainerError) -> Fault {
     let rejection = container_rejection(error);
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!(
             "`{}` 不是 `.yeban` 容器 (容器裁决: {error})",
             path.display()
@@ -731,8 +728,7 @@ pub fn max_container_file_bytes(limits: &ContainerLimits) -> u64 {
 
 /// 文件**太大，连读都不读**（`MUST-GATE-007` 的 I/O 层闸门）。
 fn oversized_file_fault(path: &Path, len: u64, max: u64) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!(
             "`{}` 有 {len} 字节, 超过容器文件上限 {max} 字节 —— 在读进内存之前就拒绝 (MUST-GATE-007)",
             path.display()
@@ -901,8 +897,7 @@ pub(super) fn decode_proposals(
         return Ok(BTreeMap::new());
     };
     super::proposal::restore_proposals(raw).map_err(|detail| {
-        Fault::domain_with_data(
-            ErrorCode::IoError,
+        Fault::io_error(
             format!("工程的提案段无法恢复 ({}): {detail}", path.display()),
             serde_json::json!({
                 "containerEntry": yeban_model::container::PROPOSALS_JSON_NAME,
@@ -923,8 +918,7 @@ fn decode_history_dag(path: &Path, raw: &[u8]) -> Result<Option<CommitGraph>, Fa
         return Ok(None);
     }
     let graph: CommitGraph = serde_json::from_slice(raw).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::IoError,
+        Fault::io_error(
             format!(
                 "`history.dag` 不是合法的 CommitGraph JSON ({}): {error}",
                 path.display()
@@ -939,8 +933,7 @@ fn decode_history_dag(path: &Path, raw: &[u8]) -> Result<Option<CommitGraph>, Fa
         return Ok(None);
     }
     if !graph.branches.contains_key(MAIN_BRANCH) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::IoError,
+        return Err(Fault::io_error(
             format!(
                 "`history.dag` 有 {} 条提交但没有 `{MAIN_BRANCH}` 分支 ({})",
                 graph.commits.len(),
@@ -1024,8 +1017,7 @@ pub fn container_bytes_with_proposals(
     proposals: Option<&[u8]>,
 ) -> Result<Vec<u8>, Fault> {
     let history_dag = serde_json::to_vec(graph).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::IoError,
+        Fault::io_error(
             format!("序列化提交图谱失败: {error}"),
             serde_json::json!({ "specId": "ARCH-OPS-002" }),
         )
@@ -1403,8 +1395,7 @@ pub(crate) fn guard_directory_output(
     if let Ok(metadata) = fs::metadata(output)
         && !metadata.is_dir()
     {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("输出目录不是目录: {}", output.display()),
             serde_json::json!({
                 "rule": "outputPathIsNotDirectory",
@@ -1446,8 +1437,7 @@ fn extension_fault(output: &Path, expected: &[&str], resolved: &Path) -> Fault {
         .extension()
         .map(|extension| format!(".{}", extension.to_string_lossy()))
         .unwrap_or_else(|| "<无扩展名>".to_owned());
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param(
         format!(
             "输出路径扩展名与产物不符: {} (期望 {expected_display}, 实际 {received})",
             output.display()
@@ -1467,8 +1457,7 @@ fn extension_fault(output: &Path, expected: &[&str], resolved: &Path) -> Fault {
 }
 
 fn directory_fault(output: &Path) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param(
         format!("输出路径本身是目录, 不能当文件覆写: {}", output.display()),
         serde_json::json!({
             "rule": "outputPathIsDirectory",
@@ -1485,8 +1474,7 @@ fn protected_fault(
     protected: Option<&Path>,
     hint: &str,
 ) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param(
         format!(
             "输出路径命中受保护目标 ({target_kind}): {}",
             output.display()
@@ -1576,8 +1564,7 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 }
 
 fn io_fault(path: &Path, reason: &str) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::IoError,
+    Fault::io_error(
         format!("解析输出路径失败 {}: {reason}", path.display()),
         serde_json::json!({
             "field": "path",

@@ -35,7 +35,6 @@ use yeban_model::project::{MAX_BPM, MIN_BPM};
 use yeban_model::{EntityId, LaunchQuantization, TimeSignature, YebanProjectV1};
 
 use super::error::Fault;
-use crate::tools::ErrorCode;
 
 /// 会话内**最多**积压多少条尚未被宿主取走的场景启动请求。
 ///
@@ -125,9 +124,7 @@ impl ResolvedScene {
 /// - 场景 tempo 覆盖非有限 / 越出模型区间 ⇒ `OUT_OF_RANGE`（`reason: "sceneTempoOutOfRange"`）。
 pub fn resolve(project: &YebanProjectV1, scene_id_text: &str) -> Result<ResolvedScene, Fault> {
     let scene_id = EntityId::from_str(scene_id_text).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            format!("`sceneId` 不是合法 ULID: {error}"),
+        Fault::invalid_param(format!("`sceneId` 不是合法 ULID: {error}"),
             serde_json::json!({
                 "reason": "invalidSceneId",
                 "sceneId": scene_id_text,
@@ -136,8 +133,7 @@ pub fn resolve(project: &YebanProjectV1, scene_id_text: &str) -> Result<Resolved
         )
     })?;
     let Some(scene_index) = project.scenes.keys().position(|id| *id == scene_id) else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        return Err(Fault::entity_not_found(
             format!(
                 "场景 `{scene_id_text}` 不在当前工程里（共 {} 个场景）",
                 project.scenes.len()
@@ -156,8 +152,7 @@ pub fn resolve(project: &YebanProjectV1, scene_id_text: &str) -> Result<Resolved
         None => (project.bpm, "project"),
     };
     if !tempo_bpm.is_finite() || !(MIN_BPM..=MAX_BPM).contains(&tempo_bpm) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(Fault::out_of_range(
             format!("场景启动的 tempo 必须在 {MIN_BPM:?}..={MAX_BPM:?} 且有限（实测 {tempo_bpm}）"),
             serde_json::json!({
                 "reason": "sceneTempoOutOfRange",
@@ -183,6 +178,7 @@ pub fn resolve(project: &YebanProjectV1, scene_id_text: &str) -> Result<Resolved
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     fn project_with_scene() -> (YebanProjectV1, EntityId) {
         let mut project = yeban_model::samples::filled_project();

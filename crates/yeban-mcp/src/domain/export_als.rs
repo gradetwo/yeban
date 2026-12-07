@@ -26,7 +26,7 @@ use serde_json::{Map, Value, json};
 use super::error::Fault;
 use super::store;
 use super::{Domain, Plan};
-use crate::tools::{ErrorCode, ToolCall, ToolResponse};
+use crate::tools::{ToolCall, ToolResponse};
 
 /// 一次已生成、等待 `apply` 落盘的 ALS 导出。
 #[derive(Clone, Debug)]
@@ -69,7 +69,7 @@ fn parent_dir(path: &Path) -> PathBuf {
 }
 
 fn invalid(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::InvalidParameterRange, message, data)
+    Fault::invalid_param(message, data)
 }
 
 fn next_step(action: &str, tool: &str) -> Value {
@@ -130,8 +130,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
         ));
     }
     if !parent.is_dir() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::IoError,
+        return Err(Fault::io_error(
             format!("`path` 的父目录不存在: {}", parent.display()),
             json!({
                 "field": "path",
@@ -146,8 +145,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
     #[cfg(feature = "experimental-als-export")]
     {
         let export = yeban_render::als::export_project(project).map_err(|error| {
-            Fault::domain_with_data(
-                ErrorCode::RenderFailed,
+            Fault::render_failed(
                 format!(".als 映射/封装失败: {error}"),
                 json!({
                     "errorKind": "alsExportFailed",
@@ -180,8 +178,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
     #[cfg(not(feature = "experimental-als-export"))]
     {
         let _ = project;
-        Err(Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        Err(Fault::render_failed(
             "本构建未启用 ALS 导出（yeban-render 的 `experimental-als-export` 未编译）",
             json!({
                 "errorKind": "featureNotCompiled",

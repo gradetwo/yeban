@@ -7018,23 +7018,23 @@ fn parse_key_signature(value: &Value) -> Result<Option<KeySignature>, Fault> {
 }
 
 fn invalid_param_fault(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::InvalidParameterRange, message, data)
+    Fault::invalid_param(message, data)
 }
 
 fn entity_not_found_fault(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::EntityNotFound, message, data)
+    Fault::entity_not_found(message, data)
 }
 
 fn out_of_range_fault(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::OutOfRange, message, data)
+    Fault::out_of_range(message, data)
 }
 
 fn conflict_fault(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::Conflict, message, data)
+    Fault::conflict(message, data)
 }
 
 fn clip_not_found_fault(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::ClipNotFound, message, data)
+    Fault::clip_not_found(message, data)
 }
 
 /// 通用的"只认这几个键"检查（⛔ 多写一个键不静默丢弃）。

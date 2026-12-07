@@ -400,8 +400,7 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         ));
     };
     let canonical = extension_pure::canonical_curve(text).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!("未知曲线形状 `{text}`"),
             serde_json::json!({
                 "field": format!("{context}.curve"),
@@ -417,8 +416,7 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         "Logarithmic" => CurveType::Logarithmic,
         "SCurve" => CurveType::SCurve,
         other => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("纯逻辑层的曲线名表与模型不同步: `{other}`"),
                 serde_json::json!({ "allowed": extension_pure::CURVE_NAMES }),
             ));
@@ -440,8 +438,7 @@ pub fn parse_target(
         .and_then(Value::as_str)
         .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`lane` 必须是字符串"))?;
     let kind = LaneKind::parse(lane_text).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!("未知自动化目标 `{lane_text}`"),
             serde_json::json!({
                 "field": "lane",
@@ -490,8 +487,7 @@ pub fn parse_target(
         // 模型字段是 `u8`：>255 是**形状**错误，在本层拒绝；128..=255 能装进
         // `u8`，交给模型 `validate_against` 的既有 0..=127 判定拒绝。
         if raw > u64::from(u8::MAX) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("`controller` 超出 u8 表示范围: {raw}"),
                 serde_json::json!({ "field": "controller", "value": raw }),
             ));
@@ -623,8 +619,7 @@ fn param_index_out_of_range(
     index: usize,
     names: &[String],
 ) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::OutOfRange,
+    Fault::out_of_range(
         format!(
             "设备参数寻址越界: 音轨 {track_text} 第 {slot_index} 槽的设备\
              没有第 {index} 个参数（共 {} 个，合法下标 {}）",
@@ -676,8 +671,7 @@ pub fn resolve_device_param_address(
 ) -> Result<(usize, String), Fault> {
     let track_text = track_id.to_canonical_string();
     let track = project.tracks.get(&track_id).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        Fault::entity_not_found(
             format!("设备参数寻址失败: 音轨 {track_text} 不存在"),
             serde_json::json!({
                 "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
@@ -688,9 +682,7 @@ pub fn resolve_device_param_address(
     })?;
     let slot_count = track.devices.len();
     let device = track.devices.get(slot_index).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::OutOfRange,
-            format!(
+        Fault::out_of_range(format!(
                 "设备参数寻址越界: 音轨 {track_text} 的第 {slot_index} 槽不存在\
                  （该轨共 {slot_count} 台设备，合法槽位 {}）",
                 valid_range_text(slot_count)
@@ -718,8 +710,7 @@ pub fn resolve_device_param_address(
             .collect()
     });
     let name_not_found = |name: &str| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             format!(
                 "设备参数寻址失败: 音轨 {track_text} 第 {slot_index} 槽的设备 ({device_id}) \
                  没有名为 `{name}` 的参数"
@@ -750,8 +741,7 @@ pub fn resolve_device_param_address(
         (None, Some(name)) => match name_matches.as_slice() {
             [] => Err(name_not_found(name)),
             [only] => Ok((*only, names[*only].clone())),
-            multiple => Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            multiple => Err(Fault::invalid_param(
                 format!(
                     "设备参数寻址有歧义: 音轨 {track_text} 第 {slot_index} 槽的设备 ({device_id}) \
                      有 {} 个参数都叫 `{name}`, 按名无法定到唯一一个",
@@ -780,8 +770,7 @@ pub fn resolve_device_param_address(
             if name_matches.is_empty() {
                 return Err(name_not_found(name));
             }
-            Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            Err(Fault::invalid_param(
                 format!(
                     "设备参数寻址自相矛盾: `paramIndex` {index} 指向参数 `{at_index}`, \
                      而 `paramName` `{name}` 指向下标 {name_matches:?}"
@@ -1030,8 +1019,7 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
     };
     if items.len() > MAX_READ_TICKS {
         let actual = items.len();
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`ticks` 最多 {MAX_READ_TICKS} 个 (实际 {actual}) —— 一次读几万个值会撑爆 Agent 上下文"
             ),
@@ -1070,8 +1058,7 @@ fn tick_fault(
     if let Some(point) = template.get_mut("point").and_then(Value::as_object_mut) {
         point.insert("tick".to_owned(), Value::from(0));
     }
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param(
         message,
         serde_json::json!({
             "field": "point.tick",
@@ -1213,8 +1200,7 @@ fn parse_point(
     })?;
     let tick = parse_point_tick(arguments, object.get("tick"))?;
     let value = object.get("value").and_then(Value::as_f64).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             "`point.value` 必须是数字",
             serde_json::json!({ "field": "point.value" }),
         )
@@ -1223,8 +1209,7 @@ fn parse_point(
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
     if !value.is_finite() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(Fault::out_of_range(
             format!("`point.value` 必须有限, 实际 {value}"),
             // `reason` 与本仓库其余闸门同一条口径：让"是**哪一道**闸门拒的"机器可读。
             // 这一道与下面那道值域闸门的契约码**相同**（都是 `OUT_OF_RANGE`），
@@ -1240,8 +1225,7 @@ fn parse_point(
     if let Some((min, max)) = domain
         && (value < min || value > max)
     {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(Fault::out_of_range(
             format!("`point.value` {value} 越出本泳道的有效取值域 [{min}, {max}]"),
             serde_json::json!({
                 "field": "point.value",
@@ -1337,8 +1321,7 @@ pub fn apply(
             .ok_or_else(super::no_active_project)?;
         let actual = digest_of(project)?;
         if edit.digest_after.as_deref() != Some(actual.as_str()) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(Fault::conflict(
                 "自动化写入后的工程摘要与只读规划的预测不一致 (预览会撒谎)",
                 serde_json::json!({
                     "predicted": edit.digest_after.clone(),
@@ -1358,8 +1341,7 @@ pub fn apply(
                 actual_readings.push(AutomationReading::read(project, &edit.target, *tick)?);
             }
             if &actual_readings != predicted {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::Conflict,
+                return Err(Fault::conflict(
                     "自动化写入后的读数与只读规划的预测不一致 (预览会撒谎)",
                     serde_json::json!({
                         "predicted": predicted.iter().map(|r| r.to_value()).collect::<Vec<_>>(),

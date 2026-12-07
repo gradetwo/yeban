@@ -1654,8 +1654,7 @@ impl LoudnessTarget {
                 ),
             },
         };
-        Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        Fault::render_failed(
             message,
             serde_json::json!({
                 "reason": "loudnessTargetMissed",
@@ -2300,8 +2299,7 @@ fn parse_adm_metadata(value: Option<&Value>, format: &str) -> Result<AdmMetadata
         }
     };
     if format != "bw64" {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "ADM 元数据块（axml/bxml/sxml/chna）只能写入 BW64 容器",
             serde_json::json!({
                 "field": "adm",
@@ -2371,9 +2369,7 @@ pub fn validate_with_sample_rate(
         .position(|known| *known == format)
         .ok_or_else(|| {
             if format_value.is_none() {
-                return Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
-                    format!("缺少 `format`：合法输出格式只有 {}", FORMATS.join(" / ")),
+                return Fault::invalid_param(format!("缺少 `format`：合法输出格式只有 {}", FORMATS.join(" / ")),
                     serde_json::json!({
                         "field": "format",
                         "reason": "missingRenderFormat",
@@ -2383,9 +2379,7 @@ pub fn validate_with_sample_rate(
                     }),
                 );
             }
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
-                format!(
+            Fault::invalid_param(format!(
                     "不支持的输出格式 `{format}`：合法值只有 {}",
                     FORMATS.join(" / ")
                 ),
@@ -2410,8 +2404,7 @@ pub fn validate_with_sample_rate(
         if let Some(rate) = requested
             && !yeban_render::lossy::supports_sample_rate(format, rate)
         {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!(
                     "`{format}` 不支持 {rate} Hz：MP3 只接受 MPEG 九种采样率 (8/11.025/12/16/22.05/24/32/44.1/48 kHz), ⛔ 不重采样"
                 ),
@@ -2467,8 +2460,7 @@ pub fn validate_with_sample_rate(
             let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
             let [low, high] = TARGET_LUFS_RANGE;
             if !value.is_finite() || value < low || value > high {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param(
                     format!("`targetLufs` 必须在 {low}..={high} LUFS 之间且有限, 实际收到 {value}"),
                     serde_json::json!({
                         "minLufs": low,
@@ -2611,8 +2603,7 @@ pub fn validate_with_sample_rate(
             // `as_f64` 覆盖整数与浮点两种 JSON 形状（与 `targetLufs` 同一收窄口径）。
             let seconds = number.as_f64().unwrap_or(f64::NAN);
             if !seconds.is_finite() || seconds <= 0.0 {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param(
                     format!("`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {seconds}"),
                     serde_json::json!({
                         "field": "durationSeconds",
@@ -2640,8 +2631,7 @@ pub fn validate_with_sample_rate(
         (Some(frames), Some(derived)) => {
             if derived < 1.0 || derived as u64 != frames {
                 let seconds = duration_seconds_bits.map_or(0.0, f64::from_bits);
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param(
                     format!(
                         "`frames` = {frames} 与 `durationSeconds` = {seconds} 冲突: \
                          按 sampleRate = {} Hz 换算得到 {derived} 帧; 只给一个, \
@@ -2684,8 +2674,7 @@ pub fn validate_with_sample_rate(
     if let (Some(start), Some(end)) = (start_tick, end_tick)
         && start >= end
     {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
             ),
@@ -2709,8 +2698,7 @@ pub fn validate_with_sample_rate(
     // ⭐ `T-FIX-2005108`：逐轨贡献对基线的做法是"解回 24-bit PCM 负载逐样本做差"
     // （`decode_master_payload`），有损编码解不回那条负载 ⇒ 响亮拒绝，⛔ 不假装量过。
     if contributions && yeban_render::lossy::is_lossy(FORMATS[format_index]) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 是有损编码, 无法解回样本做逐轨差值",
                 FORMATS[format_index]
@@ -2725,8 +2713,7 @@ pub fn validate_with_sample_rate(
         ));
     }
     if contributions && (start_tick.is_some() || end_tick.is_some()) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "`contributions` 与 `startTick` / `endTick` 不能同时给: 逐轨贡献按全程口径逐轨渲染, 部分渲染只交付一个区间",
             serde_json::json!({
                 "contributions": true,
@@ -5127,8 +5114,7 @@ pub fn build(
             settings,
         )
         .map_err(|error| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            Fault::invalid_param(
                 format!("`{}` 编码失败: {error}", request.format()),
                 serde_json::json!({
                     "field": "format",
@@ -6640,8 +6626,7 @@ fn decode_fault(hash: &AssetHash, error: &DecodeError) -> Fault {
         "specId": "MODEL-AST-007",
     });
     match error {
-        DecodeError::Io(_) => Fault::domain_with_data(
-            ErrorCode::IoError,
+        DecodeError::Io(_) => Fault::io_error(
             format!("音频资产 {} 读取失败: {error}", hash.as_str()),
             data,
         ),
@@ -7666,7 +7651,7 @@ fn hex(bytes: &[u8; 32]) -> String {
 
 /// `RENDER_FAILED` 的简写（带结构化原因，便于调用方自纠）。
 fn render_failed(message: impl Into<String>, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::RenderFailed, message, data)
+    Fault::render_failed(message, data)
 }
 
 /// ⭐ T-FIX-345：把工程里保存的插件状态恢复到**刚装载**的实例。

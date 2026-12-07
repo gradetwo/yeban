@@ -51,7 +51,6 @@
 use serde_json::{Map, Value, json};
 
 use crate::domain::error::Fault;
-use crate::tools::ErrorCode;
 
 /// `seconds` 的缺省值（与工具文档一致）。
 pub const PROBE_DEFAULT_SECONDS: f64 = 3.0;
@@ -116,7 +115,7 @@ impl ProbeReport {
 /// `"reason"` 字面量；在助手里拼字符串会让这些 reason **游离在词表之外**
 ///（改了没有任何东西会红）。
 fn unavailable(message: String, data: Value) -> Fault {
-    Fault::domain_with_data(ErrorCode::Conflict, message, data)
+    Fault::conflict(message, data)
 }
 
 /// 解析实参（**纯函数**：⛔ 不碰硬件、⛔ 不读时钟）。
@@ -134,8 +133,7 @@ pub fn parse_arguments(arguments: &Map<String, Value>) -> Result<ProbeRequest, F
         Some(Value::String(text)) => {
             let trimmed = text.trim();
             if trimmed.is_empty() {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param(
                     "`port` 不得是空串: 空串会匹配**任意**端口名, 属于歧义而不是\"随便挑一个\""
                         .to_owned(),
                     json!({
@@ -148,8 +146,7 @@ pub fn parse_arguments(arguments: &Map<String, Value>) -> Result<ProbeRequest, F
             Some(trimmed.to_owned())
         }
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("`port` 必须是字符串 (十进制下标或端口名子串), 实际收到 {other}"),
                 json!({ "reason": "midiInputPortTypeMismatch", "field": "port" }),
             ));
@@ -159,16 +156,14 @@ pub fn parse_arguments(arguments: &Map<String, Value>) -> Result<ProbeRequest, F
         None | Some(Value::Null) => PROBE_DEFAULT_SECONDS,
         Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::NAN),
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("`seconds` 必须是数字, 实际收到 {other}"),
                 json!({ "reason": "midiInputSecondsTypeMismatch", "field": "seconds" }),
             ));
         }
     };
     if !seconds.is_finite() || seconds <= 0.0 || seconds > PROBE_MAX_SECONDS {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("`seconds` 必须在 (0, {PROBE_MAX_SECONDS}] 秒内, 实际收到 {seconds}"),
             json!({
                 "reason": "midiInputSecondsOutOfRange",
@@ -376,8 +371,7 @@ fn resolve_port_index(
         if ports.len() == 1 {
             return Ok(ports[0].index);
         }
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!(
                 "枚举到 {} 个 MIDI 输入端口 ⇒ 必须用 `port` 点名 (下标或名字子串)",
                 ports.len()
@@ -398,8 +392,7 @@ fn resolve_port_index(
         {
             return Ok(index);
         }
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             format!("没有下标为 `{requested}` 的 MIDI 输入端口"),
             json!({
                 "reason": "midiInputNoSuchPortIndex",
@@ -416,8 +409,7 @@ fn resolve_port_index(
         .collect();
     match matched.as_slice() {
         [only] => Ok(only.index),
-        [] => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        [] => Err(Fault::invalid_param(
             format!("没有端口名含 `{requested}` 的 MIDI 输入端口"),
             json!({
                 "reason": "midiInputUnknownPort",
@@ -426,8 +418,7 @@ fn resolve_port_index(
                 "ports": candidates(),
             }),
         )),
-        many => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        many => Err(Fault::invalid_param(
             format!(
                 "`{requested}` 匹配到 {} 个 MIDI 输入端口 ⇒ 换一个更长的子串或给下标",
                 many.len()

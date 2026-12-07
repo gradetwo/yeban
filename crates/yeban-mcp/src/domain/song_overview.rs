@@ -660,8 +660,7 @@ fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
         return Ok(BTreeMap::new());
     };
     let object = value.as_object().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param(
             "`expected_levels` 必须是段落名到期望等级（1–5）的对象，如 {\"Chorus\": 5}",
             serde_json::json!({
                 "reason": "invalidExpectedLevels",
@@ -675,8 +674,7 @@ fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
             .as_u64()
             .filter(|&v| (1..=5).contains(&v))
             .ok_or_else(|| {
-                Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                Fault::invalid_param(
                     format!("`expected_levels[\"{section}\"]` 必须是 1–5 的整数，实际收到 {level}"),
                     serde_json::json!({
                         "reason": "invalidExpectedLevels",
@@ -738,8 +736,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         None | Some("bar") => Resolution::Bar,
         Some("beat") => Resolution::Beat,
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("`resolution` 只接受 \"bar\" 或 \"beat\"，实际收到 \"{other}\""),
                 serde_json::json!({
                     "reason": "unknownResolution",
@@ -751,9 +748,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     let profile = match arg_str(call, "profile") {
         None => Profile::Default,
         Some(name) => Profile::from_name(name).ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
-                format!(
+            Fault::invalid_param(format!(
                     "`profile` 只接受 \"default\"、\"orchestral\" 或 \"electronic\"，实际收到 \"{name}\""
                 ),
                 serde_json::json!({
@@ -767,8 +762,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         None | Some("json") => OverviewFormat::Json,
         Some("html") => OverviewFormat::Html,
         Some(other) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param(
                 format!("`format` 只接受 \"json\" 或 \"html\"、实际收到 \"{other}\""),
                 serde_json::json!({
                     "reason": "unknownFormat",
@@ -787,8 +781,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     // 的 ScoreOnly 同一条口径）；它们仍在上面被解析校验，非法值照样响亮拒绝。
     let score_only = arg_bool(call, "scoreOnly", false);
     if format == OverviewFormat::Html && include_png_path {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param(
             "`include_png_path` 只对 `format: \"json\"` 生效：HTML 报告没有 `pngPath` 槽位",
             serde_json::json!({
                 "reason": "includePngPathRequiresJson",
@@ -805,8 +798,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         (overview, "score-only", false)
     } else {
         let provider = domain.song_overview_provider().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::Conflict,
+            Fault::conflict(
                 "本会话没有总览分析 provider：宿主既没有注入 provider、也没有装上本 crate \
                  自带的真实 provider，get_song_overview 无法计算总览。",
                 serde_json::json!({

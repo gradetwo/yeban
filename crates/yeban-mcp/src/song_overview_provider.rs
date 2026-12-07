@@ -114,7 +114,6 @@ use crate::output_schema::{
     FrequencyClashEntry, FrequencyClashSummary, RepeatedPassage, RepetitionSummary, SongMeta,
     SongOverview as McpSongOverview, StructuralSummary,
 };
-use crate::tools::ErrorCode;
 
 /// 真实 provider 的自述名（进响应 `data.provider`；stub 的是 `"stub"`）。
 pub const PROVIDER_NAME: &str = "real";
@@ -472,8 +471,7 @@ impl SongOverviewProvider for RealSongOverviewProvider {
                     .unwrap_or_else(|| ArmedSfzInput::empty(raw))
             })
             .map_err(|error| {
-                Fault::domain_with_data(
-                    ErrorCode::RenderFailed,
+                Fault::render_failed(
                     format!("总览渲染失败: {error}"),
                     json!({
                         "reason": "renderFailed",
@@ -483,8 +481,7 @@ impl SongOverviewProvider for RealSongOverviewProvider {
             })?;
         let beats = score_input_from_project(project)
             .map_err(|error| {
-                Fault::domain_with_data(
-                    ErrorCode::RenderFailed,
+                Fault::render_failed(
                     format!("谱面投影失败: {error}"),
                     json!({"reason": "loopExpansionTooLarge", "cause": error.to_string()}),
                 )
@@ -533,8 +530,7 @@ pub fn score_only_overview_with_resolution(
     resolution: Resolution,
 ) -> Result<McpSongOverview, Fault> {
     let score = score_input_from_project(project).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::RenderFailed,
+        Fault::render_failed(
             format!("谱面投影失败: {error}"),
             json!({"reason": "loopExpansionTooLarge", "cause": error.to_string()}),
         )
@@ -562,11 +558,7 @@ fn sampler_fault(raw: &str, detail: String, resolved: Option<String>) -> Fault {
     {
         object.insert("resolvedPath".to_owned(), Value::from(resolved));
     }
-    Fault::domain_with_data(
-        ErrorCode::RenderFailed,
-        format!("总览渲染失败：采样器 `{raw}`：{detail}"),
-        data,
-    )
+    Fault::render_failed(format!("总览渲染失败：采样器 `{raw}`：{detail}"), data)
 }
 
 /// 一份 [`Fault`] 的人话信息（领域失败取 `message`；实现级状况取错误对象
@@ -837,6 +829,7 @@ fn expand_to_beats(bar_series: Vec<BarRow>, beats_per_bar: u32, base_bpm: f64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
     use yeban_model::SamplerBinding;
     use yeban_model::samples::demo_project;
     use yeban_render::song_overview::{

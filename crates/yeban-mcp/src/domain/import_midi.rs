@@ -106,31 +106,25 @@ pub(super) struct ScoreImportConfig {
 pub(super) fn map_import_error_for(format_label: &str, err: MidiImportError) -> Fault {
     let next = err.next_action();
     match err {
-        MidiImportError::Read(detail) => Fault::domain_with_data(
-            ErrorCode::IoError,
+        MidiImportError::Read(detail) => Fault::io_error(
             format!("{format_label} 文件读取失败: {detail}"),
             json!({ "next": next }),
         ),
-        MidiImportError::Parse(detail) => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        MidiImportError::Parse(detail) => Fault::invalid_param(
             format!("{format_label} 解析失败: {detail}"),
             json!({ "next": next }),
         ),
-        MidiImportError::NoDestination(detail) => Fault::domain_with_data(
-            ErrorCode::TrackNotFound,
+        MidiImportError::NoDestination(detail) => Fault::track_not_found(
             format!("没有可导入的 {format_label} 目标: {detail}"),
             json!({ "next": next }),
         ),
-        MidiImportError::Empty(detail) => Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        MidiImportError::Empty(detail) => Fault::invalid_param(
             format!("{format_label} 文件为空: {detail}"),
             json!({ "next": next }),
         ),
-        MidiImportError::Refused(detail) => Fault::domain_with_data(
-            ErrorCode::Conflict,
-            format!("导入被拒绝: {detail}"),
-            json!({ "next": next }),
-        ),
+        MidiImportError::Refused(detail) => {
+            Fault::conflict(format!("导入被拒绝: {detail}"), json!({ "next": next }))
+        }
     }
 }
 
