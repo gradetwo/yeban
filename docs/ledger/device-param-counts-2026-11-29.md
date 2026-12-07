@@ -32,9 +32,9 @@ dsp 合流表 137 拼写 vs 自动化名单 133 拼写，差额恰为采样延�
 | --- | --- | --- | --- |
 | `docs/adr/ADR-0050-device-param-table-dedup-and-seen-semantics.md:93` | `FROZEN_COUNTS = (41, 6, 11)` | 现行判据 `crates/yeban-engine/tests/device_param_spellings_pinned.rs:60` 已是 `(61, 9, 12, 20)`（四元组；注释写明历次棘轮：通道条 51→53→61、卷积 11→12、混响 6→9、磁带 10→20） | ADR 是历史裁决原文，不改写；棘轮以判据文件为准 |
 | 同上 `:29` | `IR_SHAPE_NAMES: [&str; 3]` | 现行判据同文件 `:43` 已是 4 键（`conv_ir_decay_s` / `conv_ir_decay` / `conv_ir_seed` / `conv_ir_stereo`） | 同上 |
-| `docs/ledger/feature-alignment.md:152`（G14b 注） | `recognised_names()` "58 个拼写 = 32 规范名 + 26 别名" | 现为 **141 拼写**（86 条目名 + 55 别名） | 2026-10-27 的就地加注原文，不改写 |
+| `docs/ledger/feature-alignment.md:153`（G14b 注） | `recognised_names()` "58 个拼写 = 32 规范名 + 26 别名" | 现为 **141 拼写**（86 条目名 + 55 别名） | 2026-10-27 的就地加注原文，不改写 |
 | `docs/ledger/phase-status.md:13120` | "`recognised_names().len() = 58` = 32＋26" | 同上，**141** | 历史读数原文，不改写 |
-| `docs/DEVELOPMENT_LEDGER.md:15475` | 以 `FROZEN_COUNTS = (41, 6, 11)` 为棘轮 | 现行棘轮 `(61, 9, 12, 20)`，见上 | 历史登记原文，不改写 |
+| `docs/DEVELOPMENT_LEDGER.md:15485` | 以 `FROZEN_COUNTS = (41, 6, 11)` 为棘轮 | 现行棘轮 `(61, 9, 12, 20)`，见上 | 历史登记原文，不改写 |
 | `docs/ledger/app-zimmer-ui-notes.md:545` 引用的旧模块注释 | "78 个拼写 = 43 个字段" | 现为 **133/81**（自动化名单） | 旧模块注释本身已被更新；此处引文是历史，不改写 |
 
 简报所载历史读数 41/55/78：41 见 ADR-0050 `:93` 的 `FROZEN_COUNTS`
@@ -75,6 +75,6 @@ dsp 合流表 137 拼写 vs 自动化名单 133 拼写，差额恰为采样延�
 
 ## 核对方法（本次）
 
-- 全部数字由 `check_t2006649.py` 对开工活尖端 `b14d4435` 机械实测产出（正则提取引号内名字去重后计数，`ALL`/`SPELLINGS` 表逐表求和），非人工目测，未手抄审计数字。
+- 全部数字由 `check_t2006649.py`（仓外一次性脚本，未随仓库提交）对开工活尖端 `b14d4435` 机械实测产出（正则提取引号内名字去重后计数，`ALL`/`SPELLINGS` 表逐表求和），非人工目测，未手抄审计数字。
 - `APPLIED` 143 经判据 `:3864` 的求和式交叉核对一致；dsp 143 经 11 张 `SPELLINGS` 表求和交叉核对一致；字段 86 经 11 个 `ALL` 表求和交叉核对一致（通道条 35、混响 6、卷积 4、延迟 9、采样延迟 2、磁带 10、限制器 5、削波 5、瞬态 2、碾碎 3、噪声 5）。
 - `recognised_names()` 147 = 89 条目名 + 58 别名（`EFFECT_GROUPS` 15 组：通道条 10、EQ 10、滤波 3、动态 7、动态 EQ 5、混响 6、卷积 7、延迟 9、磁带 10、限制器 5、削波 5、采样延迟 2、瞬态 2、碾碎 3、噪声 5）。
