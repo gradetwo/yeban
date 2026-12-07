@@ -118,7 +118,7 @@ pub fn plan(
                 parsed,
                 (
                     score.divisions,
-                    score.parts,
+                    score.parts.len(),
                     score.ignored_elements,
                     score.unsupported_elements,
                 ),
