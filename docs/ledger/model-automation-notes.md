@@ -319,7 +319,7 @@ NOMINAL_GAIN_MIN_DB / NOMINAL_GAIN_MAX_DB
 | ③b | `remove_automation_lane_is_a_true_inverse_byte_for_byte` | 删除的真逆 |
 | ③c | `implicit_lane_lifecycle_is_exactly_reversible` | 隐式建/收 + 属性泳道保留 |
 | ④a | `serde_round_trip_of_the_full_shape` | 文档级往返 + 两次序列化逐字节 |
-| ④b | `value_domain_and_write_mode_json_shape_is_stable` | 取值域排序/默认值不落盘/非法输入被拒 |
+| ④b | `value_domain_and_write_mode_json_shape_is_stable` | 取值域排序/默认值不落盘（仅 `domain`；`read_enabled`/`write_mode` 总是落盘，D43）/非法输入被拒 |
 | ⑤a | ~~`legacy_lane_json_reads_with_defaults_and_reserializes_byte_identically`~~ → **`lane_missing_read_enabled_write_mode_or_points_is_rejected`**（`automation.rs:928`） | ⚠ **已替换**（D43，审计 439 E-01）：旧泳道 JSON 缺 `read_enabled`/`write_mode`/`points` 之一即被拒，错误逐字段点名；显式写全两个必需开关的泳道往返后逐字节不变。旧判据名**已不存在**（文件内 grep 零命中）。测试文件内本节注释现为"⑤ [ADR-0001 D43] 反序列化严格性（取代旧的'旧工程兼容'判据）"。 |
 | ⑤b | ~~`legacy_project_document_without_the_new_fields_is_still_readable`~~ → **`project_document_with_a_legacy_shaped_lane_is_rejected`**（`automation.rs:998`） | ⚠ **已替换**（D43，审计 439 E-01）：整个旧形状工程文档现被拒绝。旧判据名**已不存在**（文件内 grep 零命中）。 |
 | ⑥a | `evaluation_is_bitwise_deterministic_across_repeated_calls` | 逐位确定性 |

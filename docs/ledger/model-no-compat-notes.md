@@ -90,12 +90,14 @@ cargo test -p yeban-model 全绿：**107**（lib）+ **28**（automation）+ **5
 
 测法：对基线 `632b0c0` 与工作树分别 `grep -c '^\s*#\[serde(default'`。
 
-| 文件 | 基线 `632b0c0` | 复审后 | 删掉 | 保留 |
-| :--- | ---: | ---: | ---: | ---: |
-| `crates/yeban-model/src/project.rs` | 49 | 11 | **38** | 11 |
-| `crates/yeban-model/src/music.rs` | 7 | 7 | **0** | 7 |
-| `crates/yeban-model/src/commit.rs` | 3 | 0 | **3** | 0 |
-| **合计** | **59** | **18** | **41** | **18** |
+| 文件 | 基线 `632b0c0` | 复审后 | 删掉 | 保留 | 现况 `96b50323b` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `crates/yeban-model/src/project.rs` | 49 | 11 | **38** | 11 | 50 |
+| `crates/yeban-model/src/music.rs` | 7 | 7 | **0** | 7 | 8 |
+| `crates/yeban-model/src/commit.rs` | 3 | 0 | **3** | 0 | 3 |
+| **合计** | **59** | **18** | **41** | **18** | **61** |
+
+现况列为 2026-12-07 复测（live tip `96b50323b`，T-FIX-2012801）：`music.rs` 7→8 是 `MidiNote::channel`（#348，在 `632b0c0` 之后、`8122b3f5c` 之前加入，当时三文件共 60 处）；`project.rs` 49→50 是 T-FIX-2012323 补的 `PluginBinding::class` 属性（`757e8b966`）。删掉/保留两列只描述基线→复审后的变化。
 
 三分类（互斥且穷尽，41 + 13 + 5 = 59）：
 
@@ -115,9 +117,9 @@ cargo test -p yeban-model 全绿：**107**（lib）+ **28**（automation）+ **5
 
    | 测法 | 结果 | 含义 |
    | :--- | :--- | :--- |
-   | `grep -rc 'serde(default, skip_serializing_if' src/` | **15**（`project.rs` 8 + `music.rs` 7 + `commit.rs` 0） | 这 15 个字段**会**在默认值上被省略，因此**必须**保留 `default`；它们全是 `Option::is_none`（13 处）或 `Vec::is_empty`（2 处：`pitch_bend_curve` / `phonemes`） |
-   | `grep -rn '    #\[serde(default)\]' src/` | **3**（`ProjectMetadata::description` / `::tags` / `YebanProjectV1::author`） | 这 3 个字段**总是**写出（`""` / `[]`），但读取器仍接受缺失 |
-   | 15 + 3 | **18** = §2.1 的保留总数 | 每一个被省略的键都保留着宽容读；反过来，**没有任何"必需字段"带 `skip_serializing_if`** —— 那会写出自己都读不了的文件（注入 3 实测） |
+   | `grep -rc 'serde(default, skip_serializing_if' src/` | **61**（三文件：`project.rs` 51 + `music.rs` 8 + `commit.rs` 2；全 `src/` 共 **91** 行） | 这 61 个字段**会**在默认值上被省略，因此**必须**保留 `default`。实属性 55 个：`Option::is_none` 44 处、`Vec::is_empty` 8 处、`BTreeMap::is_empty` 3 处（复审时为 15 处，全是 `Option::is_none` 13 处或 `Vec::is_empty` 2 处；现 61 行中 5 行为 `project.rs` 的文档注释引文、1 行为 `commit.rs` 的文档注释引文；三文件之外另有 `local_config.rs` 2 + `ops.rs` 5 + `preset.rs` 23 行） |
+   | `grep -rn '    #\[serde(default)\]' src/` | **11**（实属性 9 个 + 测试字面量 2 行） | 这 9 个字段**总是**写出（无 `skip_serializing_if`），但读取器仍接受缺失：`project.rs` 的 `ProjectMetadata::description` / `::tags`、`PlaybackMarker::label`、`YebanProjectV1::author`，`commit.rs` 的 `pruned_total`，`local_config.rs` 的 `arguments` / `input_ports` / `output_ports`，`preset.rs` 的 `scope`；另 2 行为 `project.rs` 测试里的字符串字面量（`7834` / `7993` 行），不是属性 |
+   | 61 + 11 | **72** 行（实属性 55 + 9 = **64** 个）；复审时的 15 + 3 = 18 为当时的保留总数 | 每一个被省略的键都保留着宽容读；反过来，**没有任何"必需字段"带 `skip_serializing_if`** —— 那会写出自己都读不了的文件（注入 3 实测） |
 
 2. **前任删掉的两个辅助函数没有留下死代码**：`default_true()` / `is_true()` 已连同 `#[serde(default = "default_true", skip_serializing_if = "is_true")]` 一起删除（`grep -rn 'default_true\|is_true' src/` = 0 命中）；`AutomationWriteMode::is_off()` 保留，因为 `AutomationLane::validate()` 仍在调用它（实测 `grep -rn 'is_off()' src/` = 1 处调用，定义在 `impl` 内），不是死代码。
 
@@ -238,7 +240,7 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 > ### ⚠ 两条同样重要：§5.1–§5.3 是"该收紧的"，**§5.4 是"绝不能收紧的"**
 >
 > 集成者明确要求把豁免清单放在显眼位置（原话：**豁免比收紧更容易出错：收紧了语义上可选的字段就是 bug**）。
-> 因此：**§5.4 的字段一律不得进任何 `required`** —— 今天共 **45** 项（历史 18 项 ＋ 任务单 `#76`
+> 因此：**§5.4 的字段一律不得进任何 `required`** —— 今天共 **50** 项（历史 18 项 ＋ 任务单 `#76`
 > 新增的 `tracks[*].sampler` ＋ 采样内嵌线新增的根 `embedded_samples` ＋ UI 轨道交互线新增的根
 > `track_order` ＋ 夜半原生预制线新增的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线新增的根 `lyrics`
 > ＋ 音名八度统一线阶段 2 新增的 `tracks[*].sampler.note_octave_override`
@@ -246,28 +248,32 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 > ＋ 多 take 线新增的根 `take_groups` 与其 `comp_regions`
 > ＋ T-FIX-2004534 新增的 `tracks[*].tune_offset_cents`、`scenes[*].slots`
 > 与 `tracks[*].lane_chains[*].gain_db` 3 条 ＋ 冻结 S1 线（T-FIX-2005087）新增的 `tracks[*].frozen` 1 条
-> ＋ 录音待命/punch 线新增的 `tracks[*].armed`、`transport.punch_in_tick` / `punch_out_tick` 3 条 ＋ T-FIX-2006185 新增的 `transport.playhead_ticks` 1 条），其中 42 个本写入器**会在默认值上省略**
+> ＋ 录音待命/punch 线新增的 `tracks[*].armed`、`transport.punch_in_tick` / `punch_out_tick` 3 条 ＋ T-FIX-2006185 新增的 `transport.playhead_ticks` 1 条
+> ＋ 手动相位对齐线新增的 `tracks[*].delay_samples` / `invert_polarity` / `tracks[*].clips[*].offset_samples` 3 条
+> ＋ T-FIX-374 新增的 `tracks[*].clips[*].fade_in_ticks` / `fade_out_ticks` 2 条），其中 47 个本写入器**会在默认值上省略**
 > （`Option::None` 或空集 + `skip_serializing_if`），另 3 个（`author` / `description` / `tags`）本写入器总是写出但**读取器接受缺失**。
-> （注：常量 `D43_EXEMPT_REQUIRED_PATHS` 另含 `#348` 的 `channel` 与任务单 `#350` 的 `key_signature`
-> 两项未入本表 —— 此前已漂移，本线只标注、不替旧账改数。）
+> （注：§5.4 表现列 **58** 项 —— 上列 50 项 ＋ T-FIX-2012323 新增的 plugin / MidiCc `channel` 8 条；常量 `D43_EXEMPT_REQUIRED_PATHS` 现亦为 **58** 项。
+> 两者集合差仅两处：本表的 fade 两字段不在常量里，常量的 `#.key_signature` 与 `#.clip_pool.*.content.Midi.notes.*.channel` 未入本表。）
 > 一旦把 §5.4 的字段写进 `required`，本写入器自己的输出就会被 schema 判为非法。判据 ④（§4）是这条原则的机械形式。
 
 ### 5.1 根对象 `required` 应新增（7 项）
 
 **要新增的 7 个键**：`rng_seed`、`metadata`、`transport`、`sections`、`master_bus_track_id`、`scenes`、`assets`。
-**保持不动的 11 个键**：`schema_version`、`min_reader_version`、`writer_version`、`id`、`title`、`bpm`、`time_signature`、`audio_config`、`tracks`、`clip_pool`、`routing_graph`。
+**保持不动的 13 个键**：`schema_version`、`min_reader_version`、`writer_version`、`id`、`title`、`bpm`、`tempo_map`、`time_signature`、`time_signature_map`、`audio_config`、`tracks`、`clip_pool`、`routing_graph`。
 
-改完之后的根 `required`（按实现的结构体声明序，作为建议顺序）：
+改完之后的根 `required`（按实现的结构体声明序，作为建议顺序；现 20 键）：
 
 ```json
 "required": [
   "schema_version", "min_reader_version", "writer_version", "id", "title",
-  "bpm", "time_signature", "audio_config",
+  "bpm", "tempo_map", "time_signature", "time_signature_map", "audio_config",
   "rng_seed", "metadata", "transport", "sections",
   "tracks", "master_bus_track_id", "routing_graph",
   "scenes", "clip_pool", "assets"
 ]
 ```
+
+（2026-12-07 T-FIX-2012801 复核：根 `required` 现 20 键；`tempo_map` / `time_signature_map` 由 #349（`c34679a53`）新增，不在 D43 清单里。）
 
 `tracks` / `clip_pool` / `routing_graph` 此前是"**契约要求必需、实现却 `#[serde(default)]` 静默违反契约**"，这一轮已对齐：实现现在与契约一致，无需再改这三个键。
 
@@ -299,9 +305,9 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 >
 > `schemas/project.schema.json` 的收紧**已落地**：分支 `line/model-schema-d43` @ **`9d60b827`**，
 > CI run **37248121161 = success**（含 `rust (workspace 全量)` 真跑），已合并进 main。
-> 结果：根 `required` **11 → 18 键**；补齐 `metadata`/`transport`/`sections`/`scenes`/`assets` +
+> 结果：根 `required` **11 → 20 键**（18 键为 D43 落地时；后由 #349 增 `tempo_map`、`time_signature_map`）；补齐 `metadata`/`transport`/`sections`/`scenes`/`assets` +
 > `tracks[*].{color,devices,macros,automation_lanes,clips}` + `clip_pool[*]`（原空壳）+ `routing_graph.edges[*]`；
-> 各对象 required 共 **23 个路径**；**§5.4 的 28 项豁免由机器审计逐条确认未进任何 required**。
+> 各对象 required 共 **34 个路径**（23 条为 D43 落地时；同口径复测现 34 条——新增 `KeySignature`、`time_signature_map`、`sampler`、`devices[].plugin`、`lane_chains` 及其 `devices` / `params` / `plugin` 4 条、`take_groups` / `comp_regions`、`lyrics`）；**§5.4 的 28 项豁免由机器审计逐条确认未进任何 required**。
 > 合并后复跑核心判据：`export_schema_samples` + `validate_schemas.py --repo-assets --samples-dir` **通过**。
 >
 > ⇒ **下面这一节保留为"当时的清单"（历史原样），不再是待办。**
@@ -313,7 +319,7 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 | 对象 | 实现类型 | 形态要点 |
 | :--- | :--- | :--- |
 | `properties.metadata` | `ProjectMetadata` | 4 个键；`created_at_unix_ms`/`modified_at_unix_ms` 为 `integer`（`minimum: 0`） |
-| `properties.transport` | `TransportConfig` | `launch_quantization` 的枚举 = `["Off","Bar","TwoBars","FourBars","EightBars"]`；`count_in_bars` 为 `integer`（`minimum: 0`） |
+| `properties.transport` | `TransportConfig` | `launch_quantization` 的枚举 = `["Off","Bar","TwoBars","FourBars","EightBars","HalfBeat","QuarterBeat","EighthBeat","SixteenthBeat"]`（9 值；实现与 schema 一致）；`count_in_bars` 为 `integer`（`minimum: 0`） |
 | `properties.sections` | `BTreeMap<EntityId, SectionV3>` | 键为 ULID 文本；`additionalProperties` 见 5.2 |
 | `properties.scenes` | `BTreeMap<EntityId, SceneV3>` | `tempo` 为 `["number","null"]` 且 `20.0..=999.0`；`color` 为 `["string","null"]` |
 | `properties.assets` | `BTreeMap<AssetHash, AssetMetadata>` | `media_kind` 枚举 = `["Audio","Midi","ImpulseResponse"]` |
@@ -324,7 +330,7 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 
 顺带：`properties.tracks.additionalProperties.properties.solo_safe` 已存在（作为可选属性），**只需把它加进 required 即可**。
 
-### 5.4 ⚠ **绝不能**加进任何 `required` 的字段（D43 豁免集，18 项 ＋ 3；T-FIX-374 fade 两字段另列，不计入现常量）
+### 5.4 ⚠ **绝不能**加进任何 `required` 的字段（D43 豁免集，本表 58 项；T-FIX-374 fade 两字段另列，不计入现常量）
 
 这些字段**本写入器会在默认值上省略**（`Option::None` + `skip_serializing_if`，或空集）。一旦 schema 要求它们，**本写入器自己的输出就会被 schema 判为非法** —— 那比"漏检"更糟：它会制造一批"实现与契约互相指责"的假事故。
 
@@ -429,7 +435,7 @@ schema_ratchet 13/0）。不登记进 `D43_EXEMPT_REQUIRED_PATHS` 就会**变红
 
 ⚠ **T-FIX-374 fade 两字段的边界**：`tracks[*].clips[*].fade_in_ticks` / `fade_out_ticks` 同样是
 `Option` 省略字段，但当前 `schemas/project.schema.json` 与 `tests/schema_ratchet.rs` 的
-`D43_EXEMPT_REQUIRED_PATHS`（现 49 项）都还没有它们；本行只登记模型写入侧的省略语义，
+`D43_EXEMPT_REQUIRED_PATHS`（现 58 项）都还没有它们；本行只登记模型写入侧的省略语义，
 **不声称** schema / 棘轮已声明。补齐 schema 与常量需另立 schema 票。
 
 一句话记忆法：**"写入器会省略的键，schema 一律不得 required"**；反过来，"schema required 的键，写入器必须总是写出、读取器必须要求存在"。判据 ④ 是这条原则的机械形式。
@@ -512,7 +518,7 @@ schema_ratchet 13/0）。不登记进 `D43_EXEMPT_REQUIRED_PATHS` 就会**变红
 | `crates/yeban-model/src/music.rs` | `+10 −0` | 前任（仅新增说明注释；**7 处 default 全部保留**） |
 | `crates/yeban-model/src/samples.rs` | `+4 −3` | 接手者（订正"旧工程可以完全没有它们"的过期注释） |
 | `crates/yeban-model/tests/automation.rs` | `+66 −34` | 接手者（④b 改断言方向；⑤a/⑤b 反转为 D43 判据；文件头与节标题） |
-| `crates/yeban-model/tests/no_compat.rs` | **新增 678 行** | 接手者（8 条判据 + 1 条 `#[ignore]` 生成器） |
+| `crates/yeban-model/tests/no_compat.rs` | **新增 696 行**（`7243409` 创建时 678 行） | 接手者（8 条判据 + 1 条 `#[ignore]` 生成器） |
 | **代码合计** | **+960 −119**（5 改 1 增） | |
 
 前任遗留的 3 文件 `+161 −61` 全部包含在上面（未回退任何一处分类决策）。
@@ -527,7 +533,7 @@ schema_ratchet 13/0）。不登记进 `D43_EXEMPT_REQUIRED_PATHS` 就会**变红
 ### 8.2 提交前复核（L24/L26/L28 纪律）
 
 - `git add -A` **之前**先看 `git diff --cached --stat`，并确认行数与本节一致（行数异常 = 数据丢失，立刻停）。**已执行**：`+960 −119` / 6 文件 / 无 `Cargo.*`、无 `scripts/**`、无 `schemas/**`、无 `crates/yeban-app/**`。
-- 提交后立刻 `git show --name-only 7243409` 与 `wc -l` 复核关键文件。**已执行**：文件清单 = 上面 6 个；`git show 7243409:crates/yeban-model/src/{project,commit,music}.rs | grep -c '^\s*#\[serde(default'` = **11 / 0 / 7**；`no_compat.rs` = **678** 行。
+- 提交后立刻 `git show --name-only 7243409` 与 `wc -l` 复核关键文件。**已执行**：文件清单 = 上面 6 个；`git show 7243409:crates/yeban-model/src/{project,commit,music}.rs | grep -c '^\s*#\[serde(default'` = **11 / 0 / 7**；`no_compat.rs` = **696** 行（`7243409` 时 678 行；T-FIX-2012801 复测现 696 行）。
 - **零新增依赖**：本线**没有**改 `Cargo.toml` / `Cargo.lock` / `THIRD_PARTY_LICENSES.md` / `docs/ledger/dependency-licenses.md`（merge 之后 `Cargo.lock` 与许可清单出现 diff，已按"先查清"逐条归属到 main，见 §8.4）。
 
 ### 8.3 CI 判决（**已读回**，不是 pending）
@@ -568,7 +574,7 @@ run id  : 37246707068   （line/model-no-compat, push 触发, tip 7243409）
 | :--- | :--- |
 | **本线的代码提交 `7243409` 没有碰依赖** | `git show --name-only 7243409` = 6 个文件，全部在 `crates/yeban-model/` 下；无 `Cargo.toml` / `Cargo.lock` / 许可清单 |
 | `Cargo.lock` 的 +1 行来自 **main** | `git diff 632b0c0..origin/main -- Cargo.lock` = `yeban-mcp` 的依赖清单新增 `"yeban-decode"`（**workspace 内部 crate**，来自 `line/audio-render` 的"音频片段真进母带"），**没有新增任何外部第三方包** |
-| 许可清单只改了 `Cargo.lock` 的哈希 | `dependency-licenses.md` 的唯一改动是 `Cargo.lock` SHA-256 前 16 位 `99fda2dd47a2c6f6` → `03bcf6fb3c36b54d`；外部依赖包数仍是 **618** |
+| 许可清单只改了 `Cargo.lock` 的哈希 | `dependency-licenses.md` 的唯一改动是 `Cargo.lock` SHA-256 前 16 位 `99fda2dd47a2c6f6` → `03bcf6fb3c36b54d`；外部依赖包数现为 **741**（该轮合并时 618；T-FIX-2012801 复测：`Cargo.lock` 772 包 − 31 个 workspace 成员） |
 | 机械核对 | `run-gates.sh light` 的 `license_inventory.py --check` = ✅「依赖许可清单与依赖图一致 (679 行)」（merge 后复跑） |
 | 仍然零新增依赖 | ✅ 本线引入的第三方依赖 = **0**；`proptest`/`serde_json` 等均为既有 dev/regular 依赖，未改 `Cargo.toml` |
 
