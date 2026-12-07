@@ -263,7 +263,7 @@ impl core::fmt::Display for EngineHostError {
             Self::NoEngine => write!(formatter, "还没有一代引擎 (reload 从未成功过)"),
             Self::Device(error) => write!(formatter, "音频设备打开失败: {error}"),
             Self::Sfz(error) => write!(formatter, "SFZ 摊平失败: {error}"),
-            Self::ExternalPlugin(error) => write!(formatter, "CLAP 插件实时装载失败: {error}"),
+            Self::ExternalPlugin(error) => write!(formatter, "插件实时装载失败: {error}"),
         }
     }
 }
@@ -1375,6 +1375,10 @@ pub struct EngineHost {
         String,
         std::sync::Arc<yeban_engine::external::ExternalEffectSlot>,
     )>,
+    /// ⭐ T-FIX-2012319：已激活的 VST3 效果器（增量发布复用同一子进程）。
+    vst3_live: Option<crate::vst3_live::LiveVst3>,
+    /// VST3 故障上一次已投递的状态（避免每跳重复弹同一条）。
+    vst3_notice_seen: crate::vst3_live::Vst3LiveStatus,
     /// **快照版本号**（`EngineSnapshot::revision` 的唯一来源）：每次
     /// [`EngineHost::reload`] 或 [`EngineHost::publish_project`] `+1`。
     ///
@@ -2325,6 +2329,10 @@ impl EngineHost {
         let (snapshot, clap_live) =
             crate::clap_live::arm_first_clap_effect(project, snapshot, None)
                 .map_err(EngineHostError::ExternalPlugin)?;
+        // ⭐ T-FIX-2012319：VST3 首台效果器同样在控制线程启动隔离子进程。
+        let (snapshot, vst3_live) =
+            crate::vst3_live::arm_first_vst3_effect(project, snapshot, None)
+                .map_err(EngineHostError::ExternalPlugin)?;
         // ⭐ ⭐ 第 1.4 步（T-FIX-2005088，冻结 S2）：已冻结轨的烘焙 PCM 注入
         //    （离线渲染 ⇒ `with_frozen_audio`）。位置与第 1.3 步**同一条纪律**：
         //    投影/摊平/音频注入之后、关设备腿之前；失败**不**换代（某轨无烘焙 ＋
@@ -2416,6 +2424,8 @@ impl EngineHost {
         self.pending_expectation = None;
         self.generation = generation;
         self.clap_live = clap_live;
+        self.vst3_live = vst3_live;
+        self.vst3_notice_seen = crate::vst3_live::Vst3LiveStatus::Healthy;
         self.snapshot_revision = revision;
         self.last_project = Some(project.clone());
         // 新运行时 ⇒ 新 `ParamTable`（默认值）⇒ 去重缓存清掉，下一跳全量重发。
@@ -2707,6 +2717,10 @@ impl EngineHost {
         let (snapshot, clap_live) =
             crate::clap_live::arm_first_clap_effect(project, snapshot, self.clap_live.as_ref())
                 .map_err(EngineHostError::ExternalPlugin)?;
+        // ⭐ T-FIX-2012319：发布路径复用已激活的 VST3 子进程；首次启动失败响亮返回。
+        let (snapshot, vst3_live) =
+            crate::vst3_live::arm_first_vst3_effect(project, snapshot, self.vst3_live.as_ref())
+                .map_err(EngineHostError::ExternalPlugin)?;
         // ⭐ ⭐ T-FIX-2005088（冻结 S2）的**第二个**接线点：与 `reload` 走**同一个**
         //    `arm_frozen_tracks_into_snapshot` ⇒ 冻结 / 解冻 / 撤销 / 重做发布的新快照
         //    **仍然带烘焙**（PCM 不在工程模型里 ⇒ 每个修订都要重注入；缓存保证同一份
@@ -2733,6 +2747,7 @@ impl EngineHost {
         }
         self.snapshot_revision = revision;
         self.clap_live = clap_live;
+        self.vst3_live = vst3_live;
         self.last_mark = Some(mark);
         self.last_project = Some(project.clone());
         Ok(PublishOutcome::Published(revision))
@@ -3198,6 +3213,28 @@ impl EngineHost {
             retire_pending: self.retire.as_ref().map_or(0, RetireQueue::pending),
             monitor_retired,
         }
+    }
+
+    /// ⭐ T-FIX-2012319：取一次**新**的 VST3 故障状态（同一条只返回一次）。
+    ///
+    /// 音频线程只写原子；本方法在 UI 心跳里读，并把状态转成响亮文案。
+    /// `None` = 健康，或这条故障已经投递过。
+    pub fn take_new_vst3_fault(&mut self) -> Option<&'static str> {
+        let status = self.vst3_live.as_ref().map_or(
+            crate::vst3_live::Vst3LiveStatus::Healthy,
+            |(_, _, monitor, _)| monitor.status(),
+        );
+        if status == self.vst3_notice_seen {
+            return None;
+        }
+        self.vst3_notice_seen = status;
+        status.notice()
+    }
+
+    /// 当前 VST3 实时延迟（插件自报 + 一块传输；无 VST3 ⇒ None）。
+    #[must_use]
+    pub fn vst3_live_latency(&self) -> Option<u32> {
+        self.vst3_live.as_ref().map(|(_, _, _, latency)| *latency)
     }
 
     /// **R55：把已开启的 `TrackVolume` 自动化泳道采样成 `SetParam` 并下发**。

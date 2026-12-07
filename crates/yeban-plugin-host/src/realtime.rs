@@ -49,7 +49,7 @@ use std::time::{Duration, Instant};
 use crate::error::HostError;
 #[cfg(unix)]
 use crate::probe::{PROBE_BIN_ENV, PROBE_BIN_NAME};
-use crate::types::{PluginInstance, PluginKind};
+use crate::types::{PluginInstance, PluginKind, PluginState};
 
 /// 实时环默认槽数（一块在途 + 一块完成 + 余量）。
 pub const DEFAULT_SLOTS: usize = 4;
@@ -633,7 +633,31 @@ impl RealtimeHost {
         frames: usize,
         slots: usize,
     ) -> Result<Self, HostError> {
-        Self::spawn_command(ProbeMode::Plugin { path, class, kind }, frames, slots)
+        Self::spawn_command(ProbeMode::Plugin { path, class, kind }, frames, slots, None)
+    }
+
+    /// 启动真实 VST3，并在子进程 `LOAD` 后、`ACT` 前恢复工程里保存的插件状态。
+    ///
+    /// 没有状态时与 [`Self::spawn`] 逐字相同；`state` 走既有 `RESTORE` 文本通道，
+    /// 只在控制线程执行，⛔ 不进入音频回调。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::spawn`]；状态恢复失败 ⇒ [`HostError::IsolationChildFailed`]。
+    pub fn spawn_with_state(
+        path: &str,
+        class: Option<&str>,
+        kind: PluginKind,
+        frames: usize,
+        slots: usize,
+        state: Option<&PluginState>,
+    ) -> Result<Self, HostError> {
+        Self::spawn_command(
+            ProbeMode::Plugin { path, class, kind },
+            frames,
+            slots,
+            state,
+        )
     }
 
     /// 启动一个**测试/诊断**桩子进程（真进程、真 shm、真看门狗，不加载 VST3）。
@@ -651,20 +675,25 @@ impl RealtimeHost {
                 "未知实时桩场景 `{scenario}`（只支持 gain/latency/crash/sleep）"
             )));
         }
-        Self::spawn_command(ProbeMode::Stub { scenario }, frames, slots)
+        Self::spawn_command(ProbeMode::Stub { scenario }, frames, slots, None)
     }
 
-    fn spawn_command(mode: ProbeMode<'_>, frames: usize, slots: usize) -> Result<Self, HostError> {
+    fn spawn_command(
+        mode: ProbeMode<'_>,
+        frames: usize,
+        slots: usize,
+        state: Option<&PluginState>,
+    ) -> Result<Self, HostError> {
         #[cfg(not(unix))]
         {
             // 非 Unix：探测参数无处可读，显式消费各字段（行为不变，仍报不支持），
             // 否则 `ProbeMode` 字段在 Windows 下成死代码；末尾表达式作函数返回值。
             match mode {
                 ProbeMode::Plugin { path, class, kind } => {
-                    let _ = (path, class, kind, frames, slots);
+                    let _ = (path, class, kind, frames, slots, state);
                 }
                 ProbeMode::Stub { scenario } => {
-                    let _ = (scenario, frames, slots);
+                    let _ = (scenario, frames, slots, state);
                 }
             }
             Err(HostError::IsolationUnavailable(
@@ -734,6 +763,21 @@ impl RealtimeHost {
                 return Err(HostError::IsolationChildFailed(format!(
                     "实时子进程 LOAD 失败: {load}"
                 )));
+            }
+            if let Some(state) = state {
+                let restore = handshake(
+                    &mut child,
+                    &mut stdin,
+                    &rx,
+                    &format!("RESTORE\t{}", hex_ascii(&state.encode())),
+                )?;
+                if restore != "OK" {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(HostError::IsolationChildFailed(format!(
+                        "实时子进程 RESTORE 失败: {restore}"
+                    )));
+                }
             }
             let activate = handshake(
                 &mut child,
@@ -964,6 +1008,17 @@ impl Drop for RealtimeHost {
             let _ = handle.join();
         }
     }
+}
+
+/// 十六进制编码（只给控制线程的 RESTORE 文本通道用；音频回调不调用）。
+#[cfg(unix)]
+fn hex_ascii(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 
 enum ProbeMode<'a> {

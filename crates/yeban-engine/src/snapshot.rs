@@ -936,6 +936,10 @@ pub struct EngineSnapshot {
     /// 因 [`MAX_NOTES_PER_TRACK`] 容量上限而被丢弃的音符条数（构造期计数）。
     note_schedule_drops: u64,
     pdc: PdcPlan,
+    /// 构造这份 PDC 计划的路由图（VST3 实时通道追加一块传输延迟时按同一拓扑重算）。
+    routing_graph: RoutingGraph,
+    /// 构造这份 PDC 计划时用的逐节点自身延迟（见 [`Self::with_external_effect_slot_and_latency`]）。
+    latencies: LatencyTable,
     /// ⭐ **母线限制器是否在这份快照里真的跑**（任务单 `#302`；默认 `false`）。
     ///
     /// [ARCH-PDC-001] / [ADR-0001 D44(b)] 要求"链路上每一段延迟都可被 PDC 看见"。
@@ -1334,6 +1338,8 @@ impl EngineSnapshot {
             scheduled_notes: 0,
             note_schedule_drops: 0,
             pdc,
+            routing_graph: routing.clone(),
+            latencies: latencies.clone(),
             limiter_enabled: false,
             routing: routing_plan,
             metronome: None,
@@ -1459,6 +1465,33 @@ impl EngineSnapshot {
             .retain(|existing| existing.track() != slot.track());
         self.external_effects.push(slot);
         self
+    }
+
+    /// 同 [`Self::with_external_effect_slot`]，但把**实时通道额外延迟**（例如 VST3
+    /// 子进程的一块传输）追加到该节点自身延迟，并按同一路由拓扑重算逐边 PDC。
+    ///
+    /// `extra_samples` 只应是"模型里还没有的那一段"；插件自报延迟已经在设备链的
+    /// `latency_samples` 里，⛔ 不要重复加。重算失败 ⇒ 原快照不变、错误上传。
+    ///
+    /// # Errors
+    ///
+    /// 路由图/延迟表重算 PDC 失败（与 [`Self::from_parts`] 同一组错误）。
+    pub fn with_external_effect_slot_and_latency(
+        mut self,
+        slot: std::sync::Arc<crate::external::ExternalEffectSlot>,
+        extra_samples: u32,
+    ) -> Result<Self, SnapshotError> {
+        if extra_samples > 0 {
+            let track = slot.track();
+            let mut latencies = self.latencies.clone();
+            latencies.add(track, extra_samples);
+            self.pdc = PdcPlan::compute(&self.routing_graph, self.master, &latencies)?;
+            self.latencies = latencies;
+        }
+        self.external_effects
+            .retain(|existing| existing.track() != slot.track());
+        self.external_effects.push(slot);
+        Ok(self)
     }
 
     /// 本快照里的外置效果器槽（只读；音频线程按节点线性扫描）。

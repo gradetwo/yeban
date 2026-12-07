@@ -1,0 +1,372 @@
+//! ⭐ T-FIX-2012319：GUI 的 **VST3 实时执行适配器**。
+//!
+//! VST3 效果器不在 UI 进程里直接跑：`RealtimeHost` 把实例放进隔离子进程，
+//! 父进程只经预分配 shm 送块、收上一块结果。适配器在实时回调里只做
+//! `copy_from_slice` / `copy_to_slice`，不分配、不加锁、不做 I/O、不等待。
+//! 子进程故障 ⇒ 本块起直接**旁通**（输入原样留在输出），引擎进程不受影响。
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
+use yeban_engine::external::ExternalEffect;
+use yeban_model::project::YebanProjectV1;
+use yeban_plugin_host::realtime::{DEFAULT_SLOTS, RealtimeBlock, RealtimeHost};
+use yeban_plugin_host::{PluginKind, PluginState};
+
+/// 子进程状态（只给控制面读；实时回调只做 `store`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Vst3LiveStatus {
+    /// 正常。
+    #[default]
+    Healthy,
+    /// 子进程崩溃。
+    Crashed,
+    /// 子进程处理超时。
+    TimedOut,
+    /// 子进程协议错误或插件处理错误。
+    WorkerError,
+}
+
+impl Vst3LiveStatus {
+    fn code(self) -> u8 {
+        match self {
+            Self::Healthy => 0,
+            Self::Crashed => 1,
+            Self::TimedOut => 2,
+            Self::WorkerError => 3,
+        }
+    }
+
+    fn from_code(code: u8) -> Self {
+        match code {
+            1 => Self::Crashed,
+            2 => Self::TimedOut,
+            3 => Self::WorkerError,
+            _ => Self::Healthy,
+        }
+    }
+
+    /// 响亮的用户文案（控制面/心跳用，⛔ 音频线程不调用）。
+    #[must_use]
+    pub const fn notice(self) -> Option<&'static str> {
+        match self {
+            Self::Healthy => None,
+            Self::Crashed => Some("VST3 实时插件崩溃，已旁通该轨；请检查插件或替换版本"),
+            Self::TimedOut => Some("VST3 实时插件处理超时，已旁通该轨；请检查插件是否挂死"),
+            Self::WorkerError => Some("VST3 实时插件处理失败，已旁通该轨；请检查插件日志"),
+        }
+    }
+}
+
+/// 控制面可读的故障标记（音频线程只写一个原子）。
+#[derive(Default)]
+pub struct Vst3LiveMonitor {
+    code: AtomicU8,
+}
+
+impl Vst3LiveMonitor {
+    /// 当前状态。
+    #[must_use]
+    pub fn status(&self) -> Vst3LiveStatus {
+        Vst3LiveStatus::from_code(self.code.load(Ordering::Acquire))
+    }
+}
+
+/// 实时回调中的 VST3 适配器。
+pub struct Vst3LiveEffect {
+    name: String,
+    host: RealtimeHost,
+    /// 预分配输入/输出平面（与 `DEFAULT_BLOCK_FRAMES` 等长，实时路径不复用 `Vec`）。
+    in_l: Vec<f32>,
+    in_r: Vec<f32>,
+    out_l: Vec<f32>,
+    out_r: Vec<f32>,
+    faulted: bool,
+    monitor: Arc<Vst3LiveMonitor>,
+}
+
+impl Vst3LiveEffect {
+    /// 插件自报延迟 + 一块传输延迟（PDC 的可见总延迟）。
+    #[must_use]
+    pub fn latency_samples(&self) -> u32 {
+        self.host.latency().total_samples
+    }
+}
+
+impl ExternalEffect for Vst3LiveEffect {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn process(
+        &mut self,
+        frames: usize,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), String> {
+        let frames = frames.min(DEFAULT_BLOCK_FRAMES);
+        if frames == 0 || frames > self.in_l.len() || frames > left.len() || frames > right.len() {
+            return Ok(());
+        }
+        if self.faulted {
+            // 旁通：输入原样留在输出，不再碰子进程。
+            return Ok(());
+        }
+        self.in_l[..frames].copy_from_slice(&left[..frames]);
+        self.in_r[..frames].copy_from_slice(&right[..frames]);
+        match self.host.process_audio(
+            &self.in_l[..frames],
+            &self.in_r[..frames],
+            &mut self.out_l[..frames],
+            &mut self.out_r[..frames],
+        ) {
+            RealtimeBlock::Ok => {
+                left[..frames].copy_from_slice(&self.out_l[..frames]);
+                right[..frames].copy_from_slice(&self.out_r[..frames]);
+            }
+            RealtimeBlock::Underrun => {
+                // 首块 / 上一块在途：本块静音，下一块由 PDC 对齐。
+                left[..frames].fill(0.0);
+                right[..frames].fill(0.0);
+            }
+            RealtimeBlock::Fault(fault) => {
+                self.faulted = true;
+                let status = match fault {
+                    yeban_plugin_host::realtime::RealtimeFault::Crashed => Vst3LiveStatus::Crashed,
+                    yeban_plugin_host::realtime::RealtimeFault::TimedOut => {
+                        Vst3LiveStatus::TimedOut
+                    }
+                    _ => Vst3LiveStatus::WorkerError,
+                };
+                self.monitor.code.store(status.code(), Ordering::Release);
+                // 本块直接旁通，输入已在 `left/right`，无需写回。
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 工程里**首台**非旁通的 `.vst3` 效果器（按轨、按设备顺序）。
+#[must_use]
+pub fn first_vst3_effect(
+    project: &YebanProjectV1,
+) -> Option<(yeban_model::EntityId, String, Option<String>, Vec<u8>)> {
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            if device.bypassed || !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
+                continue;
+            }
+            let Some(binding) = &device.plugin else {
+                continue;
+            };
+            if !binding.path.to_ascii_lowercase().ends_with(".vst3") {
+                continue;
+            }
+            return Some((
+                *track_id,
+                binding.path.clone(),
+                binding.class.clone(),
+                binding.state.clone(),
+            ));
+        }
+    }
+    None
+}
+
+/// 已激活的 VST3 实例（缓存键 + 效果槽 + 控制面监视器）。
+pub type LiveVst3 = (
+    String,
+    Arc<yeban_engine::external::ExternalEffectSlot>,
+    Arc<Vst3LiveMonitor>,
+    u32,
+);
+
+/// 装载首台 VST3 效果器并交给快照；坏路径/装载失败 ⇒ 响亮错误。
+pub fn arm_first_vst3_effect(
+    project: &YebanProjectV1,
+    snapshot: yeban_engine::snapshot::EngineSnapshot,
+    cached: Option<&LiveVst3>,
+) -> Result<(yeban_engine::snapshot::EngineSnapshot, Option<LiveVst3>), String> {
+    let Some((track, path, class, state_bytes)) = first_vst3_effect(project) else {
+        return Ok((snapshot, None));
+    };
+    let state = if state_bytes.is_empty() {
+        None
+    } else {
+        Some(
+            PluginState::decode(&state_bytes)
+                .map_err(|error| format!("VST3 插件状态解码失败（{path}）：{error}"))?,
+        )
+    };
+    let key = format!(
+        "{path}|{}|{}",
+        class.as_deref().unwrap_or(""),
+        state
+            .as_ref()
+            .map_or(0, |state| state.processor.len() + state.controller.len())
+    );
+    if let Some((cached_key, slot, monitor, latency)) = cached
+        && cached_key == &key
+        && slot.track() == track
+    {
+        let snapshot = snapshot
+            .with_external_effect_slot_and_latency(Arc::clone(slot), DEFAULT_BLOCK_FRAMES as u32)
+            .map_err(|error| format!("VST3 实时 PDC 重算失败（{path}）：{error}"))?;
+        return Ok((
+            snapshot,
+            Some((key, Arc::clone(slot), Arc::clone(monitor), *latency)),
+        ));
+    }
+    let plugin_path = Path::new(&path);
+    if !plugin_path.is_file() && !plugin_path.is_dir() {
+        return Err(format!("VST3 插件路径不存在：{path}"));
+    }
+    if snapshot.sample_rate() != 48_000 {
+        return Err(format!(
+            "VST3 实时宿主固定 48000 Hz，工程采样率 {} Hz 不能装载；请把工程重采样到 48 kHz 或改用离线渲染",
+            snapshot.sample_rate()
+        ));
+    }
+    let host = RealtimeHost::spawn_with_state(
+        &path,
+        class.as_deref(),
+        PluginKind::Effect,
+        DEFAULT_BLOCK_FRAMES,
+        DEFAULT_SLOTS,
+        state.as_ref(),
+    )
+    .map_err(|error| format!("VST3 实时宿主启动失败（{path}）：{error}"))?;
+    let latency = host.latency().total_samples;
+    let transport = host.latency().transport_samples;
+    let monitor = Arc::new(Vst3LiveMonitor::default());
+    let effect = Vst3LiveEffect {
+        name: format!(
+            "VST3 {}",
+            Path::new(&path)
+                .file_name()
+                .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned(),)
+        ),
+        host,
+        in_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
+        in_r: vec![0.0; DEFAULT_BLOCK_FRAMES],
+        out_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
+        out_r: vec![0.0; DEFAULT_BLOCK_FRAMES],
+        faulted: false,
+        monitor: Arc::clone(&monitor),
+    };
+    let slot = Arc::new(yeban_engine::external::ExternalEffectSlot::new(
+        track,
+        Box::new(effect),
+        false,
+    ));
+    let snapshot = snapshot
+        .with_external_effect_slot_and_latency(Arc::clone(&slot), transport)
+        .map_err(|error| format!("VST3 实时 PDC 重算失败（{path}）：{error}"))?;
+    Ok((snapshot, Some((key, slot, monitor, latency))))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn effect_from_stub(scenario: &str) -> (Vst3LiveEffect, Arc<Vst3LiveMonitor>) {
+        let host = RealtimeHost::spawn_stub(scenario, DEFAULT_BLOCK_FRAMES, DEFAULT_SLOTS)
+            .expect("实时桩宿主");
+        let monitor = Arc::new(Vst3LiveMonitor::default());
+        let effect = Vst3LiveEffect {
+            name: "stub".into(),
+            host,
+            in_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            in_r: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            out_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            out_r: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            faulted: false,
+            monitor: Arc::clone(&monitor),
+        };
+        (effect, monitor)
+    }
+
+    #[test]
+    fn crash_bypasses_the_track_without_taking_down_the_host() {
+        // 单元测试的 target 根有两套（工作区自定义 target-dir ＋ 常规 target）；
+        // 探针没构建则跳过，避免在裸环境里制造假红。
+        let candidates = [
+            std::env::var("YEBAN_PLUGIN_PROBE_BIN")
+                .map(std::path::PathBuf::from)
+                .ok(),
+            Some(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../target/debug/yeban-plugin-probe"),
+            ),
+            std::env::current_exe().ok().and_then(|path| {
+                path.ancestors()
+                    .find(|ancestor| ancestor.file_name() == Some(std::ffi::OsStr::new("debug")))
+                    .map(|debug| debug.join("yeban-plugin-probe"))
+            }),
+        ];
+        let Some(probe) = candidates.into_iter().flatten().find(|path| path.is_file()) else {
+            eprintln!("skip: 未构建 yeban-plugin-probe");
+            return;
+        };
+        // SAFETY: 本测试二进制只在本测试里写这个进程级 env。
+        unsafe {
+            std::env::set_var(yeban_plugin_host::probe::PROBE_BIN_ENV, &probe);
+            std::env::set_var("YEBAN_RT_PLUGIN_TIMEOUT_MS", "500");
+        }
+        let (mut effect, monitor) = effect_from_stub("crash");
+        let mut left = [0.25_f32; DEFAULT_BLOCK_FRAMES];
+        let mut right = [0.25_f32; DEFAULT_BLOCK_FRAMES];
+        assert!(
+            effect
+                .process(DEFAULT_BLOCK_FRAMES, &mut left, &mut right)
+                .is_ok()
+        );
+        let mut crashed = false;
+        for _ in 0..80 {
+            if monitor.status() == Vst3LiveStatus::Crashed {
+                crashed = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            let _ = effect.process(DEFAULT_BLOCK_FRAMES, &mut left, &mut right);
+        }
+        assert!(crashed, "看门狗必须把崩溃上报到控制面");
+        left.fill(0.25);
+        right.fill(0.25);
+        assert!(
+            effect
+                .process(DEFAULT_BLOCK_FRAMES, &mut left, &mut right)
+                .is_ok()
+        );
+        assert!(left.iter().all(|v| *v == 0.25), "故障后必须原样旁通");
+        assert!(right.iter().all(|v| *v == 0.25));
+        assert_eq!(
+            monitor.status().notice(),
+            Some("VST3 实时插件崩溃，已旁通该轨；请检查插件或替换版本")
+        );
+    }
+
+    #[test]
+    fn realtime_callback_has_no_allocation_lock_or_blocking_io() {
+        let source = include_str!("vst3_live.rs");
+        let start = source.find("    fn process(").expect("process 入口");
+        let end = source[start..].find("\n    }\n").expect("process 结束") + start + 6;
+        let body = &source[start..end];
+        for forbidden in [
+            "Vec::new",
+            "vec![",
+            "format!",
+            ".lock()",
+            "Mutex::lock",
+            "thread::sleep",
+            "std::io::",
+            "write_all",
+            "try_recv",
+        ] {
+            assert!(!body.contains(forbidden), "实时回调不得出现 {forbidden}");
+        }
+        assert!(body.contains("copy_from_slice"), "必须走预分配平面拷贝");
+    }
+}

@@ -12924,6 +12924,7 @@ impl ProductionLoop {
         // ⛔ 它**不是**第 5 个"必做步骤"：它只写一个 Slint 属性（无 I/O、无分配上限、
         //   不阻塞），即使失败也不影响前三步的读数。
         let clip_launching = engine.is_clip_launching();
+        let vst3_fault_notice = engine.take_new_vst3_fault();
         drop(engine);
         // ⭐ `T-FIX-268`：发布 / 心跳之后读同一份注入报告（修订号没变 ⇒ 不重复弹）。
         // `project` 只在"标记变了"的那一跳是 `Some`；没有工程可发布时不读报告。
@@ -12973,6 +12974,9 @@ impl ProductionLoop {
                 (None, None) => EnginePublishOutcome::Unchanged,
             },
         );
+        if let Some(notice) = vst3_fault_notice {
+            report_notice(ui, notice, true);
+        }
         // ⭐ `#228`：**播放推进期间时间码跟着走**。读数是上面在借内取好的
         // （`drop(engine)` 之后才写界面 ⇒ ⛔ 不重新引入持借写界面，`#212` 的崩法）。
         // 每一跳都写：播放中数字每帧变；停止后 `position_ticks` 保留 ⇒ 显示与引擎一致。

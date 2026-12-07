@@ -140,6 +140,15 @@ fn run_rt_instance(
                 }
             }
             "LAT" => reply(&mut out, &format!("{}", instance.latency_samples())),
+            "RESTORE" => {
+                let decoded = from_hex(a).and_then(|bytes| {
+                    PluginState::decode(&bytes).map_err(|e| HostError::Other(e.to_string()))
+                });
+                match decoded.and_then(|state| instance.restore_state(&state)) {
+                    Ok(()) => reply(&mut out, "OK"),
+                    Err(error) => reply(&mut out, &format!("E\t{error}")),
+                }
+            }
             "RTBEGIN" => {
                 reply(&mut out, "OK");
                 run_realtime_worker(&shm, instance.as_mut(), frames);
