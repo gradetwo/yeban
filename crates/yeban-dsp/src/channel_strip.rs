@@ -590,6 +590,8 @@ pub struct ChannelStrip {
     output_mean_square: f64,
     /// 自上次 `reset` 起处理过的**帧**数（RMS 的分母）。
     frames: u64,
+    /// 全级滤波/包络/计量均为精确零态：全零块可直接跳过 10 级 DSP 仅推进帧计数。
+    idle_silent: bool,
 }
 
 /// 把一只 biquad 配成低切（或旁通时置为单位变换）。
@@ -838,6 +840,7 @@ impl ChannelStrip {
         configure_ms_mid(&mut ms_mid, sample_rate, params);
         Self {
             input_gain: db_to_gain(params.input_gain_db),
+            idle_silent: true,
             output_gain: db_to_gain(params.output_gain_db),
             hpf_l,
             hpf_r,
@@ -981,6 +984,7 @@ impl ChannelStrip {
         self.output_peak = 0.0;
         self.output_mean_square = 0.0;
         self.frames = 0;
+        self.idle_silent = true;
     }
 
     /// 当前参数（已钳制后的副本）。
@@ -1011,6 +1015,19 @@ impl ChannelStrip {
     /// - 逐样本**零堆分配**（EQ 的中间缓冲是栈数组）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
         let frames = left.len().min(right.len());
+        if self.idle_silent {
+            let all_zero = left[..frames]
+                .iter()
+                .zip(right[..frames].iter())
+                .all(|(&l, &r)| finite_or_zero(l) == 0.0 && finite_or_zero(r) == 0.0);
+            if all_zero {
+                left[..frames].fill(0.0);
+                right[..frames].fill(0.0);
+                self.frames = self.frames.saturating_add(frames as u64);
+                return frames;
+            }
+            self.idle_silent = false;
+        }
         // EQ 的中间缓冲：栈上定长，**不是** `Vec`。
         let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
         let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
@@ -1075,6 +1092,7 @@ impl ChannelStrip {
         key_left: &[f32],
         key_right: &[f32],
     ) -> usize {
+        self.idle_silent = false;
         let frames = left
             .len()
             .min(right.len())
@@ -1145,6 +1163,15 @@ impl ChannelStrip {
     /// 产出**逐位相同**的样本（判据 `mono_path_matches_a_duplicated_stereo_pair`）。
     pub fn process_mono(&mut self, samples: &mut [f32]) -> usize {
         let frames = samples.len();
+        if self.idle_silent {
+            let all_zero = samples.iter().all(|&s| finite_or_zero(s) == 0.0);
+            if all_zero {
+                samples.fill(0.0);
+                self.frames = self.frames.saturating_add(frames as u64);
+                return frames;
+            }
+            self.idle_silent = false;
+        }
         let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
         let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
         let mut start = 0usize;
@@ -1188,6 +1215,7 @@ impl ChannelStrip {
     /// （与节目块同帧对齐）。`compressor_enabled` 为假时键被忽略，输出与
     /// [`Self::process_mono`] 一位不动。
     pub fn process_mono_with_key(&mut self, samples: &mut [f32], key: &[f32]) -> usize {
+        self.idle_silent = false;
         let frames = samples.len().min(key.len());
         let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
         let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
