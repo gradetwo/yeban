@@ -6,8 +6,8 @@
 
 \section*{Ce que vous pouvez faire après ce chapitre}
 \begin{itemize}
-\item Avec deux noms de notes, indiquez combien de demi-tones les séparent et quel intervalle ils forment (C4--E4 est un tiers majeur).
-\item Séparer le ``nombre'' d'un intervalle de ``qualité'' et arrêter de confondre ``un tiers'' avec ``trois demi-tonnes''.
+\item Avec deux noms de notes, indiquez combien de demi-tones les séparent et quel intervalle ils forment (C4--E4 est une tierce majeure).
+\item Séparer le ``nombre'' d'un intervalle de ``qualité'' et arrêter de confondre ``une tierce'' avec ``trois demi-tonnes''.
 \item Juger les intervalles communs comme consonnes ou dissonantes, et savoir que le même intervalle peut changer la fonction avec le contexte harmonique.
 \item Mesurez la distance de ligne de deux notes dans le rouleau de piano d'Yeban et utilisez la transposition plus la lecture pour l'entraînement par intervalles.
 \end{itemize}
@@ -16,10 +16,10 @@
 
 Un intervalle est la distance de pas entre deux notes. Son unité la plus bétonnée est la demi-tonne : sur un piano, les touches adjacentes (y compris les touches noires) sont séparées par une demi-tonne ; dans le rouleau de piano, les rangées adjacentes sont séparées par une demi-tonne. Un ton entier est deux demi-tonnes.
 
-Le nombre de semi-tons seul ne suffit pas. C4--E4 est quatre demi-tonnes, et C4--F\flatsym4 est aussi quatre demi-tonnes, mais le premier est un tiers majeur et le second un quatrième diminué; dans un tempérament égal, ils sonnent de même, mais leur orthographe et leur sens harmonique diffèrent. Un nom d'intervalle complet comporte donc deux parties:
+Le nombre de semi-tons seul ne suffit pas. C4--E4 est quatre demi-tonnes, et C4--F\flatsym4 est aussi quatre demi-tonnes, mais le premier est une tierce majeure et le second une quarte diminuée; dans un tempérament égal, ils sonnent de même, mais leur orthographe et leur sens harmonique diffèrent. Un nom d'intervalle complet comporte donc deux parties:
 
 \begin{itemize}
-\item \textbf{Quantity} : compter de la première note à la seconde, y compris les deux extrémités. C--D est un deuxième, C--E un troisième, C--G un cinquième, C--C (une octave en haut) une octave.
+\item \textbf{Quantity} : compter de la première note à la seconde, y compris les deux extrémités. C--D est une deuxième, C--E une tierce, C--G une quinte, C--C (une octave en haut) une octave.
 \item \textbf{Qualité} : majeure, mineure, parfaite, augmentée ou diminuée ; elle décrit la différence de demi-tonne dans la même quantité.
 \end{itemize}
 
@@ -37,19 +37,19 @@ Le nombre de semi-tons seul ne suffit pas. C4--E4 est quatre demi-tonnes, et C4-
     node[midway,below=4pt] {perfect fifth: 7};
 \end{tikzpicture}
 
-\small Figure 3-1. A semitone ruler from C4 to C5. Numbers below every second tick are semitone counts; quantity counts both ends, quality compares semitones within the same quantity.
+\small Figure 3-1. Une règle de demi-tonnes de C4 à C5. Les nombres sous une graduation sur deux sont des nombres de demi-tonnes ; la quantité compte les deux extrémités, la qualité compare les demi-tonnes dans la même quantité.
 \end{center}
 
 \section{Count la quantité et fixant la qualité}
 
-Veuillez toujours inclure la note de départ pour compter la quantité : C à E est C(1), D(2), E(3), un tiers. Compter seulement les notes "in between" donne un trop peu. L'octave fonctionne de la même manière : C4 à C5 couvre huit noms de lettres incluant les deux extrémités, donc c'est une octave, pas un septième.
+Veuillez toujours inclure la note de départ pour compter la quantité : C à E est C(1), D(2), E(3), une tierce. Compter seulement les notes "in between" donne un trop peu. L'octave fonctionne de la même manière : C4 à C5 couvre huit noms de lettres incluant les deux extrémités, donc c'est une octave, pas une septième.
 
 La qualité utilise l'échelle naturelle majeure comme référence. En C majeur:
 
 \begin{itemize}
 \item C--D, C--E, C--A, C--B sont les deuxièmes majeures, troisièmes majeures, sixièmes majeures, septièmes majeures.
-\item Abaissez un intervalle majeur par une demi-tonne et il devient mineur : C--E\flatsym{} est un troisième mineur, C--A\flatsym{} un sixième mineur.
-\item Unison, quatrième, cinquième et octave utilisent ``parfait'': C--C est un unison parfait, C--F un quatrième parfait, C--G un cinquième parfait, C--C (octave) une octave parfaite.
+\item Abaissez un intervalle majeur par une demi-tonne et il devient mineur : C--E\flatsym{} est une tierce mineure, C--A\flatsym{} une sixte mineure.
+\item Unison, quatrième, cinquième et octave utilisent ``parfait'': C--C est un unison parfait, C--F une quarte parfaite, C--G une quinte parfaite, C--C (octave) une octave parfaite.
 \item Élargir un intervalle parfait par une demi-tonne pour obtenir augmenté, la restreindre par une demi-tonne pour obtenir diminué; les mêmes mots s'appliquent lors de l'élargissement/rétroaction des intervalles majeurs/mineurs.
 \end{itemize}
 
@@ -57,27 +57,27 @@ La qualité utilise l'échelle naturelle majeure comme référence. En C majeur:
 \small
 \begin{tabular}{llcl}
 \toprule
-Interval & Semitones & Example from C4 & Quality \\
+Intervalle & Demi-tonnes & Exemple depuis C4 & Qualité \\
 \midrule
-minor second & 1 & C4--D\flatsym4 & minor \\
-major second & 2 & C4--D4 & major \\
-minor third & 3 & C4--E\flatsym4 & minor \\
-major third & 4 & C4--E4 & major \\
-perfect fourth & 5 & C4--F4 & perfect \\
-augmented fourth / diminished fifth & 6 & C4--F\sharpsym4 / C4--G\flatsym4 & aug. / dim. (tritone) \\
-perfect fifth & 7 & C4--G4 & perfect \\
-minor sixth & 8 & C4--A\flatsym4 & minor \\
-major sixth & 9 & C4--A4 & major \\
-minor seventh & 10 & C4--B\flatsym4 & minor \\
-major seventh & 11 & C4--B4 & major \\
-perfect octave & 12 & C4--C5 & perfect \\
+seconde mineure & 1 & C4--D\flatsym4 & mineure \\
+seconde majeure & 2 & C4--D4 & majeure \\
+tierce mineure & 3 & C4--E\flatsym4 & mineure \\
+tierce majeure & 4 & C4--E4 & majeure \\
+quarte parfaite & 5 & C4--F4 & parfaite \\
+quarte augmentée / quinte diminuée & 6 & C4--F\sharpsym4 / C4--G\flatsym4 & aug. / dim. (triton) \\
+quinte parfaite & 7 & C4--G4 & parfaite \\
+sixte mineure & 8 & C4--A\flatsym4 & mineure \\
+sixte majeure & 9 & C4--A4 & majeure \\
+septième mineure & 10 & C4--B\flatsym4 & mineure \\
+septième majeure & 11 & C4--B4 & majeure \\
+octave parfaite & 12 & C4--C5 & parfaite \\
 \bottomrule
 \end{tabular}
 
 Tableau 3-1. Les douze intervalles de base dans une octave. La tritone à six sémitons a deux orthographes enharmoniques : la quatrième augmentée et la cinquième diminuée.
 \end{center}
 
-Les intervalles supérieurs à une octave sont composés : un neuvième est une octave plus une seconde, un dixième une octave plus un tiers. Vous pouvez dire ``grand neuvième'' ou ``une octave plus une seconde majeure''; les deux décrivent la même relation de tangage.
+Les intervalles supérieurs à une octave sont composés : une neuvième est une octave plus une seconde, une dixième une octave plus une tierce. Vous pouvez dire ``grand neuvième'' ou ``une octave plus une seconde majeure''; les deux décrivent la même relation de tangage.
 
 \section{Consonance et dissonance}
 
@@ -85,7 +85,7 @@ La consonance et la dissonance sont des catégories d'écoute, et non des jugeme
 
 \begin{itemize}
 \item \textbf{Consonance parfaite}: unison parfait, octave, cinquième; le quatrième parfait est traditionnellement classé comme une parfaite consonance, mais dans l'écoute/l'orchestration moderne, il est parfois entendu comme un «quartier sensible», selon le contexte.
-\item \textbf{Consonance par imperfection}: majeur/mineur tiers et sixièmes. Ils portent plus de couleur que des consonances parfaites mais se mélangent toujours facilement.
+\item \textbf{Consonance par imperfection}: majeures/mineures tierces et sixtes. Ils portent plus de couleur que des consonances parfaites mais se mélangent toujours facilement.
 \item \textbf{Dissonance}: secondes, septièmes et tritone. Ils créent des tensions qui veulent généralement une résolution, ou sont délibérément soutenues.
 \end{itemize}
 
@@ -123,7 +123,7 @@ Déplacer la note inférieure d'un intervalle au-dessus de la note supérieure (
 \small Figure 3-2. C4-E4 (troisième majeure) s'invertit en E4-C5 (sixième mineure); quantités 3 + 6 = 9, demi-tonnes 4 + 8 = 12.
 \end{figure}
 
-L'orthographe enharmonique est une matière différente : la même clé/pitch écrite avec différents noms de notes. Les C\sharpsym{} et D\flatsym{} sont enharmoniques; un quatrième C--F\sharpsym{} augmenté et un cinquième C--G\flatsym{} diminué sont des intervalles enharmoniques. Dans un tempérament égal, leurs fréquences correspondent, mais dans la notation, la fonction d'accord, et l'écriture mélodie, elles ne sont pas interchangeables : si vous écrivez F\sharpsym{} ou G\flatsym{} dépend de la note à laquelle il doit se résoudre.
+L'orthographe enharmonique est une matière différente : la même clé/pitch écrite avec différents noms de notes. Les C\sharpsym{} et D\flatsym{} sont enharmoniques; une quarte C--F\sharpsym{} augmentée et une quinte C--G\flatsym{} diminuée sont des intervalles enharmoniques. Dans un tempérament égal, leurs fréquences correspondent, mais dans la notation, la fonction d'accord, et l'écriture mélodie, elles ne sont pas interchangeables : si vous écrivez F\sharpsym{} ou G\flatsym{} dépend de la note à laquelle il doit se résoudre.
 
 \section{ Intervalles d'écoute et de chant}
 
@@ -131,8 +131,8 @@ Ne commencez pas l'entraînement d'oreille par intervalles en mémorisant une ta
 
 \begin{enumerate}
 \item Calibrer avec une octave familière : C4 à C5 est douze demi-tonnes, double la fréquence.
-\item Ensuite, entendre un cinquième parfait (sept demi-tonnes) et un quatrième parfait (cinq); ce sont les deux intervalles les plus stables en dehors de l'octave.
-\item Un tiers majeur (quatre demi-tonnes) et un tiers mineur (trois) diffèrent d'un demi-ton, mais la différence de couleur est ``bright'' par rapport ``soft''; jouer C--E et C--E\flatsym{} à partir de la même racine.
+\item Ensuite, entendre une quinte parfaite (sept demi-tonnes) et une quarte parfaite (cinq); ce sont les deux intervalles les plus stables en dehors de l'octave.
+\item Une tierce majeure (quatre demi-tonnes) et une tierce mineure (trois) diffèrent d'un demi-ton, mais la différence de couleur est ``bright'' par rapport ``soft''; jouer C--E et C--E\flatsym{} à partir de la même racine.
 \item Enfin pratique dissonance: majeur deuxième, mineur septième, tritone. Ne vous précipitez pas pour l'appeler « mauvais » ; d'abord, dites-vous si elle veut une résolution.
 \end{enumerate}
 
@@ -166,14 +166,14 @@ Lorsque vous chantez, passez de racine en cible avec un solfège mobile ou fixe,
 \begin{exercise}
 \begin{enumerate}
 \item Quelle quantité et combien de demi-tonnes est C4--G4? Quelle qualité ?\\
-\emph{answer:} Un cinquième, sept demi-tonnes, parfait cinquième.
+\emph{answer:} Une quinte, sept demi-tonnes, quinte parfaite.
 \item Combien de semi-tons séparent les C4--A4 et les C4--A\flatsym4? Qu'est-ce qu'ils sont ?\\
-\emph{answer:} Une demi-tonne; C4-A4 est un sixième majeur (9 semitones), C4--A\flatsym4 un sixième mineur (8 semitones).
-\item Qu'est-ce qu'un troisième majeur se retourne vers, et comment les demi-tones changent-ils ?\\
-\emph{answer:} Un sixième mineur; quatre demi-tonnes deviennent huit.
-\item Pourquoi un quatrième et un cinquième son augmentés sont-ils identiques, mais ne peuvent-ils pas être librement échangés en notation ?\\
+\emph{answer:} Une demi-tonne; C4-A4 est une sixte majeure (9 semitones), C4--A\flatsym4 une sixte mineure (8 semitones).
+\item Qu'est-ce qu'une tierce majeure se retourne vers, et comment les demi-tones changent-ils ?\\
+\emph{answer:} Une sixte mineure; quatre demi-tonnes deviennent huit.
+\item Pourquoi une quarte et une quinte son augmentées sont-ils identiques, mais ne peuvent-ils pas être librement échangés en notation ?\\
 \emph{answer:} Dans un tempérament égal, ils sont enharmoniques (deux six semi-tonnes), mais leur notation, leur fonction et leur direction de résolution diffèrent; l'échange change la signification harmonique.
-\item Dans Yeban, écrivez C4--E4 et écoutez l'intervalle harmonique; puis baissez E4 à E\flatsym4 et entendez la différence de couleur entre les tiers majeurs et mineurs.\\
+\item Dans Yeban, écrivez C4--E4 et écoutez l'intervalle harmonique; puis baissez E4 à E\flatsym4 et entendez la différence de couleur entre les tierces majeures et mineures.\\
 \emph{Hint:} Alignez les lignes C4 et E4 et confirmez une distance de quatre rangées; après abaissement, la distance devient trois.
 \end{enumerate}
 \end{exercise}
