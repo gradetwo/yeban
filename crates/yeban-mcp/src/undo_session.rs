@@ -312,7 +312,13 @@ impl UndoState {
             guard -= 1;
             let commit = graph.commit(&id).map_err(model_refusal)?;
             for stamped in commit.ops.iter().rev() {
-                if op_is_applied(&stamped.op, project) {
+                // ⭐ `T-FIX-2013503`：相对位移（`MoveNote`）的 `invert().is_ok()`
+                // 撤销前后都合法，不能当"已应用"证据。与 `redo` 同一条口径：
+                // 不可判定 ⇒ 不参与启发式判定（这里按"未应用"计一步，
+                // 让撤销→保存→重开后的游标仍能继续 redo）。
+                if !op_applied_state_is_indeterminate(&stamped.op)
+                    && op_is_applied(&stamped.op, project)
+                {
                     break 'chain;
                 }
                 skip += 1;
@@ -3401,6 +3407,66 @@ mod tests {
             session.project_bytes().expect("字节"),
             moved,
             "重做后必须逐字节回到撤销前"
+        );
+    }
+
+    /// ⭐ `T-FIX-2013503`：撤销 `MoveNote` 后保存重开，`align_with` 不得把
+    /// 不可判定的相对位移当成"已应用"证据。回归必须**先红后绿**：
+    /// 旧实现 `invert().is_ok()` 在撤销前后都恒真 ⇒ 推导 skip = 0。
+    #[test]
+    fn align_after_reopen_does_not_count_an_undone_note_move_as_applied() {
+        let (mut session, _fixture) = session();
+        let (track_id, clip_id, note_id) = {
+            let doc = session.project();
+            doc.tracks
+                .iter()
+                .find_map(|(track_id, track)| {
+                    track.clips.values().find_map(|placement| {
+                        let entry = doc.clip_pool.get(&placement.clip_id)?;
+                        let notes = entry.content.notes()?;
+                        let (note_id, _) = notes.iter().find(|(_, note)| note.start_tick >= 240)?;
+                        Some((*track_id, placement.clip_id, *note_id))
+                    })
+                })
+                .expect("夹具必须有可右移一拍的音符")
+        };
+        let before = session.project_bytes().expect("字节");
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "移动音符".to_owned(),
+                ops: vec![Op::MoveNote {
+                    track_id,
+                    clip_id,
+                    note_id,
+                    delta_tick: 240,
+                    delta_pitch: 0,
+                }],
+            })
+            .expect("提交");
+        let moved = session.project_bytes().expect("字节");
+        session.undo_steps(1).expect("撤销");
+        assert_eq!(session.project_bytes().expect("字节"), before, "撤销回原位");
+
+        // —— 模拟"保存 → 重开"：只拿（文档, 图谱）重推游标 ——
+        let project = (*session.project()).clone();
+        let graph = session.graph().clone();
+        let mut derived = UndoState::new("yeban-app");
+        assert_eq!(
+            derived.align_with(&graph, &project).expect("重开后推导"),
+            1,
+            "撤销掉的 MoveNote 必须计 1 步，不能被 invert().is_ok() 误判为已应用"
+        );
+
+        // 推导游标仍可重做，且逐字节回到移动后的工程。
+        let mut redone_project = project;
+        let outcome = redo(&graph, &mut redone_project, &mut derived, 1).expect("重做必须可执行");
+        assert_eq!(outcome.steps, 1);
+        assert_eq!(
+            canonical_project_bytes(&redone_project).expect("字节"),
+            moved,
+            "推导游标的重做必须逐字节回到撤销前"
         );
     }
 }
