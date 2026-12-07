@@ -1,8 +1,10 @@
 # `mixer-horizontal-scroll` 工作线台账 —— 调音台通道条的横向可达（N-UI-1 的混音面）
 
+> **历史归档（2026-12-07，T-FIX-2011811，审计 437）：本台账记的是旧 `MixerConsole` 的横向 `Flickable` 滚动方案（提交 `73a2db88`），现已停用。**旧控制台被 `crates/yeban-app/ui/app.slint:5524` 的 `if false : console_tabs := ConsoleTabs {` 门关着，不进运行时树；活混音台在 `crates/yeban-app/ui/lower_dock.slint`（`active-tab == "mixer"` 分支，82px 固定通道条按 6px 间距排在 `HorizontalLayout` 里，**没有横向滚动容器**）。活判据是 `crates/yeban-app/tests/mixer_horizontal_scroll.rs` 的 5 条新判据（见 §3），由 **T-FIX-2005093**（2026-12-04 复核）按活表面改写；旧 5 条滚轮判据与 `scroll_strips_right` / `scroll_strips_left` / `Rig::assert_overflows` 助手均已删除。**索引：T-FIX-356（旧 `MixerConsole` 的替代工作）、T-FIX-2005093（2026-12-04 复核，改写判据文件）。**下文除特别注明外均为当时的历史记录，不代表活尖端状态。
+
 - **台账类型**：交付映射 / 判据清单 / 边界与未决（**不是规范**）
 - **工作线**：`line/mixer-horizontal-scroll`（worktree `yeban/.worktrees/mixer-horizontal-scroll`，基线 origin/main `b008fd49`）
-- **所有者目录**：`crates/yeban-app/ui/console/mixer_console.slint` + `crates/yeban-app/tests/mixer_horizontal_scroll.rs` + 本文件
+- **所有者目录**：`crates/yeban-app/ui/console/mixer_console.slint` + `crates/yeban-app/tests/mixer_horizontal_scroll.rs` + 本文件（**活混音台已迁至 `crates/yeban-app/ui/lower_dock.slint`，见顶部归档提示**）
 - **本机纪律**：只跑了 `rustfmt --edition 2024`（新测试文件与 `.slint` 注释）；**没有**在本机编译 Slint
   —— 构建 / clippy / 判据全部交给 GitHub Actions。
 - **规范来源**：`[UI-TEST-001..003]`（语义 ID 寻址 / 事件注入 / 无头运行）、`[UI-GRID-002]`（响应式断点）、
@@ -21,11 +23,15 @@
 改之后：横向流程里的全部（导出 MIDI 面板 / 打开工程面板 / 素材池 + 通道条 `for` 循环）包进一个
 `Flickable`，`content-width` 由宿主同一组几何常量给出；主控通道条留在容器**外面**（钉在
 `root.width - 112`，属于视口而不是内容）。演示工程（6 轨）内容不溢出 ⇒ 偏移恒 0 ⇒ 默认帧、
-golden、`tests/pane_no_overlap.rs` 的 73 控件预算逐位不变。
+golden、`tests/pane_no_overlap.rs` 的 42 控件预算逐位不变。
+
+（历史：以上"改之前 / 改之后"描述的是旧 `Flickable` 方案；活面为 82px 固定通道条，15 轨全可见，无横向滚动、无偏移。控件预算现为 **42**，非 73——`pane_no_overlap.rs` 的 `MIXER_CONTROLS` 共 42 条，见 §3。）
 
 ---
 
 ## 1. 缺陷的算术（报告读数与本票夹具）
+
+（历史：以下算术描述的是旧 `Flickable` 容器的几何；活面无横向滚动容器、无偏移，算术不适用。）
 
 | 量 | 口径 | 1440 档 / 15 轨夹具 |
 | :--- | :--- | :--- |
@@ -43,7 +49,9 @@ golden、`tests/pane_no_overlap.rs` 的 73 控件预算逐位不变。
 - `crates/yeban-app/ui/console/mixer_console.slint`：新增横向 `Flickable` 容器（原 261..894 行整体缩进
   进容器；文件 1144 → 1173 行，花括号配平已机械核对：容器深度 1、主控条 `Rectangle` 深度 1）。
   **没有**改任何既有控件的 x/y/宽/高表达式，也没有新增语义 ID。
+  （历史：该容器现为休眠声明——`mixer_console.slint` 现为 **1393 行**，`Flickable` 在 **342..1187 行**（当时为 261..894 行）；旧控制台被 `if false` 门关着，不进运行时树。）
 - `crates/yeban-app/tests/mixer_horizontal_scroll.rs`：新增判据文件（5 个 `#[test]`）。
+  （历史：该文件已由 T-FIX-2005093 按活表面改写，旧 5 条滚轮判据已删除，见 §3。）
 - 本文件。
 
 `content-*` 而不是 `viewport-*`：后者是 `@deprecated` 别名，而上游 `flickable` 编译 pass 跑在
@@ -54,7 +62,19 @@ golden、`tests/pane_no_overlap.rs` 的 73 控件预算逐位不变。
 
 ## 3. 判据映射
 
+**活判据（T-FIX-2005093 改写后，`crates/yeban-app/tests/mixer_horizontal_scroll.rs`，5 个 `#[test]`）：**
+
+| 判据 | `#[test]` | 证的事 |
+| :--- | :--- | :--- |
+| ① | `all_fifteen_channel_strips_are_addressable_in_the_live_mixer` | 15 轨 ⇒ 15 条 `track-{0..14}-channel-strip` 全可达，每条 82×258，x 按 88px 步进，末条右沿 ≤ 窗口宽 |
+| ② | `the_live_mixer_uses_a_fixed_strip_layout_without_horizontal_scroll` | 活面为固定 `HorizontalLayout`，无横向滚动容器；`lower_dock.slint` 唯一 `Flickable` 是发送面板（`content-width: self.width`） |
+| ③ | `the_last_strip_controls_and_the_master_are_addressable` | 第 0 / 14 条的 `dock-fader` / `mixer-mute-button` / `mixer-solo-button` / `mixer-arm-button` / `pan` 全在树里；主控 `dock-master-fader` / `dock-master-mono` 在树里 |
+| ④ | `few_tracks_keep_every_strip_visible` | 演示工程 6 轨全可达，模型 6 行，不因轨数少而漂移；旧 `track-{i}-fader` 不许在活树里 |
+| ⑤ | `the_legacy_console_scroll_surface_stays_dead` | 旧 `mixer-console` / `mixer-master-strip` / `module-export-midi-button` 不在树里；旧 `mixer_console.slint` 的 `Flickable` / `content-width` 公式仍是休眠声明，`if false` 门未误开 |
+
 判据全部从**运行时控件树的快照交集**读，⛔ 不假设控制台在窗口原点、⛔ 不硬编码视口宽。
+
+**历史：旧判据映射（T-FIX-2005093 改写前，滚轮语义，现已删除，仅作留痕）：**
 
 | 判据 | `#[test]` | 证的缺口 |
 | :--- | :--- | :--- |
@@ -65,11 +85,13 @@ golden、`tests/pane_no_overlap.rs` 的 73 控件预算逐位不变。
 | ⑦ | `Rig::assert_overflows`（前三条的前置） | 内容宽高出视口且最大偏移 > 单次滚动量 —— 没有它，滚轮语义根本不成立（防伪：把"注入断了"与"容器没接住滚轮"分得开） |
 | ⑧ | `few_tracks_do_not_scroll` | 演示工程 6 轨内容不溢出 ⇒ 偏移恒 0，默认帧不漂移 |
 
-符号：上游把 `content-x` 夹在 `[视口宽 − 内容宽, 0]` 且 `new_pos = current + delta` **不取反**
+符号（历史：旧 `Flickable` 的 scroll-x 语义，活面无此容器）：上游把 `content-x` 夹在 `[视口宽 − 内容宽, 0]` 且 `new_pos = current + delta` **不取反**
 ⇒ 静止位上正的 `delta_x` 被夹回 0。判据因此用 `scroll_strips_right`（送**负** delta）/
 `scroll_strips_left` 两个具名助手把符号收在一处。
 
 ## 4. 边界（不许当成已证）
+
+（历史：以下边界描述的是旧 `Flickable` 方案；活面没有横向滚动容器，上述边界不适用。）
 
 - ⛔ **没有滚动条**：裸 `Flickable` 不生成滚动条（上游只有 `ScrollView` 会加），本片只接滚轮。
   产品面是否需要可见的横向滚动条 / 通道条计数，待负责人裁决。
@@ -86,6 +108,8 @@ golden、`tests/pane_no_overlap.rs` 的 73 控件预算逐位不变。
   ⇒ 无动画、下一次抓树即可读几何。若上游改成带动量的 `flicked`，交集位移仍成立但"逐位复原"要重核。
 
 ## 5. 判决状态
+
+（历史判决记录：下表 5 条具名判据为旧滚轮判据，现已删除；活判据见 §3。）
 
 | 提交 | 内容 | CI run | 判决 |
 | :--- | :--- | :--- | :--- |
