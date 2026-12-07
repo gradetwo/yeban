@@ -6559,7 +6559,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 56] = [
+pub const SLINT_MANIFEST: [&str; 55] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -6569,7 +6569,7 @@ pub const SLINT_MANIFEST: [&str; 56] = [
     // 主题层: 规范缺口, 由本工作线登记 (不在 ADR-0001 D2 的 11 个之内)
     "tokens.slint",
     "workspace/session_view.slint",
-    "workspace/arrangement_view.slint",
+    // `workspace/arrangement_view.slint` 已删（死文件，内容已全部迁入活视图 `arrangement.slint`）。
     // T-FIX-130：总览面板重新接回活树（T-FIX-670 曾按死文件删除；现由 app.slint
     // import 并实例化在底部坞上方）。
     "workspace/song_overview_panel.slint",

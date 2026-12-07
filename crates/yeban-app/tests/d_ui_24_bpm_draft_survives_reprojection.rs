@@ -430,7 +430,6 @@ fn enter_resolves_the_draft_on_both_the_reject_and_the_accept_path() {
 #[test]
 fn the_canvas_layers_take_no_focus_so_a_click_cannot_leave_the_text_field() {
     for relative in [
-        "ui/workspace/arrangement_view.slint",
         "ui/console/piano_roll.slint",
         "ui/workspace/session_view.slint",
     ] {

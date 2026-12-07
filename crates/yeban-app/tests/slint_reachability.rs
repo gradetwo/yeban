@@ -12,11 +12,7 @@ use std::path::{Component, Path, PathBuf};
 /// 已登记为死文件的白名单（⛔ 不是"允许新增死文件"的口子）。
 /// 每增加一项都必须同时更新 `docs/DEAD-SLINT-FILES.md`；反向断言保证它们
 /// 真的从 `app.slint` 不可达（把死文件接回活树时必须把这里删掉）。
-const DEAD_FILES: &[&str] = &[
-    "module_actions.slint",
-    "transport.slint",
-    "workspace/arrangement_view.slint",
-];
+const DEAD_FILES: &[&str] = &["module_actions.slint", "transport.slint"];
 
 fn ui_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("ui")
