@@ -50,9 +50,9 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 \begin{description}
   \item[\texttt{--open <路径>}] 直接打开指定工程（GUI 或批处理都可接）。
   \item[\texttt{--export-wav}] 导出整轨 WAV，可配 \texttt{--loudness-target} 与 \texttt{--true-peak-ceiling} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
-  \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端导出分轨；可配选轨开关只导点名的轨。
+  \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端导出分轨；可配选轨开关（\texttt{--stems-track-ids}）只导按 ULID 列出的轨。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
-  \item[\texttt{--export-song-overview}] 导出整曲概览（实现列序：情绪张力、疏密、频段，另附异常摘要）。
+  \item[\texttt{--export-song-overview}] 导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）。
   \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 $\to$ 快捷键速查」同为一份快捷键策略表的判定结果）。
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
