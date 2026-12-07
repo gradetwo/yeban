@@ -336,7 +336,7 @@ Erro & Comportamento real \\
 ``Pan é largura'' & O pan move a faixa inteira; a largura escala apenas o side, deixando o mid sozinho \\
 ``Centro significa 0 dB na curva'' & O centro é identidade a 0 dB; sair do centro cai na curva, um degrau de $3,01$ dB para a lei padrão \\
 ``Largura 0 é o mesmo que mono-maker em 120 Hz'' & Largura 0 é mono de banda total; o mono-maker só atenua o side de baixas frequências em segunda ordem \\
-``Se um arquivo SFZ diz width, ele precisa ser audível'' & Aplica-se apenas a samples estéreo; samples mono o ignoram \\
+``Se um arquivo SFZ diz width, ele precisa ser audível'' & Na versão atual, todos os samples SFZ são PCM mono, então width/position nunca se aplicam às regiões SFZ; a fórmula é apenas o contrato do dispositivo, não um efeito audível \\
 ``MONO também deixa a exportação mono'' & As chaves de monitoração desviam da exportação \\
 ``A largura do channel strip pode ser arrastada como um fader'' & Não existe botão de largura; use parâmetros de dispositivo/MCP ou o arquivo do projeto \\
 \hline

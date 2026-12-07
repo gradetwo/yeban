@@ -219,7 +219,7 @@ Error & Comportamiento real \\
 «El panorama es la anchura» & El panorama mueve toda la pista; la anchura solo escala el side, dejando el mid intacto \\
 «El centro significa 0 dB en la curva» & El centro es identidad a 0 dB; salir del centro cae sobre la curva, un salto de $3,01$ dB para la ley predeterminada \\
 «Anchura 0 es lo mismo que mono-maker a 120 Hz» & Anchura 0 es mono de banda completa; el mono-maker solo atenúa el side de bajas frecuencias en segundo orden \\
-«Si un archivo SFZ dice anchura, debe ser audible» & Solo se aplica a muestras estéreo; las muestras mono lo ignoran \\
+«Si un archivo SFZ dice anchura, debe ser audible» & En la versión actual, todas las muestras SFZ son PCM mono, así que width/position nunca se aplican a las regiones SFZ; la fórmula es solo el contrato del dispositivo, no un efecto audible \\
 «MONO también hace mono la exportación» & Los interruptores de monitorización omiten la exportación \\
 «La anchura de la tira de canal se puede arrastrar como un fader» & No existe mando de anchura; usa parámetros de dispositivo/MCP o el archivo del proyecto \\
 \hline

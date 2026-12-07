@@ -219,7 +219,7 @@ Mistake & Actual behaviour \\
 ``Pan is width'' & Pan moves the whole track; width scales only side, leaving mid alone \\
 ``Centre means 0 dB on the curve'' & Centre is identity at 0 dB; leaving centre drops onto the curve, a $3.01$ dB step for the default law \\
 ``Width 0 is the same as mono-maker at 120 Hz'' & Width 0 is full-band mono; mono-maker only rolls off low-frequency side at second order \\
-``If an SFZ file says width, it must be audible'' & It applies only to stereo samples; mono samples ignore it \\
+``Si un fichier SFZ indique width, il doit être audible'' & Dans la version actuelle, tous les échantillons SFZ sont en PCM mono ; width/position ne s'appliquent jamais aux régions SFZ : la formule est le contrat du périphérique, pas un effet audible \\
 ``MONO also makes the export mono'' & Monitor switches bypass export \\
 ``Channel-strip width can be dragged like a fader'' & No width knob exists; use device parameters/MCP or the project file \\
 \hline
