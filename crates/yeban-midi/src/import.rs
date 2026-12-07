@@ -3733,6 +3733,45 @@ pub mod tests {
         );
     }
 
+    /// CC 64 在通道 2 上导入 ⇒ 落进 `MidiCc{64, channel:Some(2)}` 泳道
+    /// （T-FIX-2014075：导入半边；保持半边由 yeban-engine 的 P8 钉住）。
+    #[test]
+    fn a_cc64_on_channel_two_lands_on_a_channel_specific_midi_cc_lane() {
+        let project = yeban_model::samples::filled_project();
+        let mut parsed = parsed(960, vec![note(60, 100, 0, 960)]);
+        parsed.control_changes = vec![cc_in_channel(2, 0, 64, 127), cc_in_channel(2, 960, 64, 0)];
+        let read = parsed.control_changes.len();
+        let parsed = recording(parsed, MidiAuxEventKind::ControlChange, read);
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
+
+        let rows = lane_ops(&plan);
+        assert_eq!(rows.len(), 1);
+        let (target, lane, _) = &rows[0];
+        let AutomationTarget::MidiCc {
+            controller,
+            channel,
+            ..
+        } = *target
+        else {
+            panic!("CC 64 必须落在 MidiCc 目标上，实得 {target:?}");
+        };
+        assert_eq!(controller, 64);
+        assert_eq!(channel, Some(2), "夹具的 CC 在 2 通道");
+        assert_eq!(
+            lane_points(lane),
+            vec![(0, 127.0), (960, 0.0)],
+            "踏板按下/抬起原样进泳道"
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::ControlChange],
+            MidiLossCount {
+                read: 2,
+                dropped: 0
+            }
+        );
+    }
+
     /// ⭐ ADR-0015 D2 判据 e（拆分归属）：`split_tracks = true` 时第二条 `MTrk` 的 CC
     /// 必须落进**那条轨新建出来的**音轨，且泳道 op 排在它的 `AddTrack` **之后**
     /// （前置条件要求目标音轨此刻存在）。

@@ -71,7 +71,7 @@
 //! - **只支持单个读者**：`SnapshotReader` 的"单线程顺序块"前提是安全证明的一部分。
 //!   多读者需要换成真正的 hazard pointer 数组。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::ThreadId;
@@ -81,8 +81,9 @@ use yeban_dsp::math::{db_to_gain, note_to_hz};
 use yeban_model::project::DEFAULT_BPM;
 use yeban_model::time_math::TempoMap;
 use yeban_model::{
-    AssetHash, AutomationLane, AutomationTarget, BlockSize, ClipContent, EntityId, LaneChainDef,
-    MidiNote, ModelError, RoutingGraph, TrackKind, TrackV3, YebanProjectV1,
+    AssetHash, AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, BlockSize,
+    ClipContent, CurveType, EntityId, LaneChainDef, MidiNote, ModelError, RoutingGraph, TrackKind,
+    TrackV3, YebanProjectV1,
 };
 use yeban_sfz::modulation::tune_ratio_from_cents;
 
@@ -2110,17 +2111,67 @@ pub const SUSTAIN_PEDAL_ON_THRESHOLD: f32 = 64.0;
 /// `read_enabled == false` ⇒ 引擎求值入口返回"无自动化值"（与
 /// `yeban-model` 的 `automation_value_at` 同一条口径）⇒ 踏板视为不存在；
 /// 空泳道同理。`None` ⇒ 本轨音符行为与接线前逐位相同。
-fn sustain_pedal_lane(track: &TrackV3) -> Option<&AutomationLane> {
-    let lane = track.automation_lanes.get(&AutomationTarget::MidiCc {
-        track_id: track.id,
-        controller: SUSTAIN_PEDAL_CC,
-        channel: None,
-    })?;
-    if lane.read_enabled && !lane.points.is_empty() {
-        Some(lane)
-    } else {
-        None
+///
+/// ⭐ **多通道合并规则（T-FIX-2014075，ADR-0071 D1）**：同一轨上所有 CC64 泳道
+/// （`channel:None` 与各 `channel:Some(ch)`，含导入的通道泳道与画出/工具创建的
+/// 无通道泳道）中，取读通且有点的，按 tick 逐点取最大值合并为一条等效踏板曲线
+/// （并集 tick；每 tick 的值 = 各泳道在该 tick 的 `value_at` 插值之最大值；点间
+/// 线性）。语义：任一通道踩下即踏板踩下，抬起以最后抬起的通道为准；不丢弃任何
+/// 通道的数据。单条泳道时直接克隆返回（与修前逐位相同）。
+fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
+    let lanes: Vec<&AutomationLane> = track
+        .automation_lanes
+        .values()
+        .filter(|lane| {
+            matches!(
+                lane.target,
+                AutomationTarget::MidiCc {
+                    controller: SUSTAIN_PEDAL_CC,
+                    ..
+                }
+            )
+        })
+        .filter(|lane| lane.read_enabled && !lane.points.is_empty())
+        .collect();
+    if lanes.is_empty() {
+        return None;
     }
+    if lanes.len() == 1 {
+        return Some(lanes[0].clone());
+    }
+    // 多通道合并：并集 tick 上逐点取最大值（各泳道的插值，不丢弃任一通道）。
+    let mut ticks: BTreeSet<u64> = BTreeSet::new();
+    for lane in &lanes {
+        ticks.extend(lane.points.values().map(|point| point.tick));
+    }
+    let mut points: BTreeMap<EntityId, AutomationPoint> = BTreeMap::new();
+    for tick in ticks {
+        let value = lanes
+            .iter()
+            .filter_map(|lane| lane.value_at(tick))
+            .fold(f32::NEG_INFINITY, f32::max);
+        let id = EntityId::new();
+        points.insert(
+            id,
+            AutomationPoint {
+                id,
+                tick,
+                value,
+                curve: CurveType::Linear,
+            },
+        );
+    }
+    Some(AutomationLane {
+        target: AutomationTarget::MidiCc {
+            track_id: track.id,
+            controller: SUSTAIN_PEDAL_CC,
+            channel: None,
+        },
+        points,
+        read_enabled: true,
+        write_mode: AutomationWriteMode::Off,
+        domain: None,
+    })
 }
 
 /// ⭐ **延音踏板保持终点**（ADR-0071）：音符在 `note_end_tick` 松键时，CC64 泳道
@@ -2390,7 +2441,7 @@ fn project_schedules(
                         // （`ratchet` 细分节奏不糊）；终点在 tick 域延、再换算成帧。
                         // 无踏板泳道时 `pedal_lane` 为 `None` ⇒ 这一行不执行。
                         let end_tick = if pulse + 1 == ratchet {
-                            pedal_lane.map_or(end_tick, |lane| {
+                            pedal_lane.as_ref().map_or(end_tick, |lane| {
                                 pedal_hold_end_tick(lane, end_tick, track_end_tick)
                             })
                         } else {
@@ -4400,6 +4451,16 @@ mod tests {
         points: &[(u64, f32)],
         read_enabled: bool,
     ) -> AutomationLane {
+        pedal_lane_for_channel(track_id, points, read_enabled, None)
+    }
+
+    /// 同上，另指定泳道通道（`Some(ch)` = 导入的通道泳道）。
+    fn pedal_lane_for_channel(
+        track_id: EntityId,
+        points: &[(u64, f32)],
+        read_enabled: bool,
+        channel: Option<u8>,
+    ) -> AutomationLane {
         let mut lane_points = BTreeMap::new();
         for (tick, value) in points {
             let id = EntityId::new();
@@ -4417,7 +4478,7 @@ mod tests {
             target: AutomationTarget::MidiCc {
                 track_id,
                 controller: SUSTAIN_PEDAL_CC,
-                channel: None,
+                channel,
             },
             points: lane_points,
             read_enabled,
@@ -4425,6 +4486,10 @@ mod tests {
             domain: None,
         }
     }
+
+    /// 踏板泳道规约：(点位，`read_enabled`，通道)。
+    /// 通道 `None` = 画出/工具创建的无通道泳道；`Some(ch)` = 导入的通道泳道。
+    type PedalLaneSpec<'a> = (&'a [(u64, f32)], bool, Option<u8>);
 
     /// 一条 MIDI 轨 + 一个片段（起点 0、时值 = 最长音符末 tick）+ 可选的 CC64 泳道。
     ///
@@ -4434,6 +4499,18 @@ mod tests {
     fn pedal_project(
         notes: &[(u64, u64, u8, Option<u8>)],
         pedal: Option<(&[(u64, f32)], bool)>,
+    ) -> (YebanProjectV1, EntityId) {
+        let lanes: Vec<PedalLaneSpec<'_>> = pedal
+            .map(|(points, read_enabled)| vec![(points, read_enabled, None)])
+            .unwrap_or_default();
+        pedal_project_lanes(notes, &lanes)
+    }
+
+    /// `pedal_project` 的多泳道版：`lanes` 每项 =（点位，`read_enabled`，通道）。
+    /// 通道 `None` = 画出/工具创建的无通道泳道；`Some(ch)` = 导入的通道泳道。
+    fn pedal_project_lanes(
+        notes: &[(u64, u64, u8, Option<u8>)],
+        lanes: &[PedalLaneSpec<'_>],
     ) -> (YebanProjectV1, EntityId) {
         let mut project = simple_project();
         project.bpm = 120.0;
@@ -4492,8 +4569,8 @@ mod tests {
                 source_start_samples: None,
             },
         );
-        if let Some((points, read_enabled)) = pedal {
-            let lane = pedal_lane_for(track_id, points, read_enabled);
+        for (points, read_enabled, channel) in lanes {
+            let lane = pedal_lane_for_channel(track_id, points, *read_enabled, *channel);
             track.automation_lanes.insert(lane.target, lane);
         }
         project.validate().expect("夹具必须合法");
@@ -4612,6 +4689,73 @@ mod tests {
             scheduled_spans(&project, track_id),
             vec![(0, 12_000), (12_000, 48_000)],
             "第一脉冲 0..480 tick 不动；第二脉冲延到踏板抬起"
+        );
+    }
+
+    /// ADR-0071 判据 P8（T-FIX-2014075，导入半边）：通道 2 的 CC64 泳道
+    /// （导入的 `channel:Some(2)`）同样延长音符 —— 投影不再只查 `channel:None`。
+    #[test]
+    fn channel_specific_pedal_lane_holds_the_note() {
+        let (project, track_id) = pedal_project_lanes(
+            &[(0, 960, 69, None)],
+            &[(&[(0, 127.0), (1920, 127.0), (1921, 0.0)], true, Some(2))],
+        );
+        assert_eq!(
+            scheduled_spans(&project, track_id),
+            vec![(0, 48_000)],
+            "通道 2 踏板 1920 抬起 ⇒ 48000 样本"
+        );
+    }
+
+    /// ADR-0071 判据 P9（T-FIX-2014075，多通道合并）：ch0 在 960 抬起、ch2
+    /// 保持到 1920 ⇒ 合并后延到最后抬起的通道（1920），不丢弃任一通道。
+    #[test]
+    fn two_channel_pedal_lanes_merge_last_lift_wins() {
+        let (project, track_id) = pedal_project_lanes(
+            &[(0, 960, 69, None)],
+            &[
+                (&[(0, 127.0), (960, 127.0), (961, 0.0)], true, Some(0)),
+                (&[(0, 127.0), (1920, 127.0), (1921, 0.0)], true, Some(2)),
+            ],
+        );
+        assert_eq!(
+            scheduled_spans(&project, track_id),
+            vec![(0, 48_000)],
+            "ch0 960 抬起、ch2 1920 抬起 ⇒ 延到 1920"
+        );
+    }
+
+    /// ADR-0071 判据 P10（T-FIX-2014075）：通道泳道 `read_enabled = false`
+    /// ⇒ 不参与合并，视为不存在。
+    #[test]
+    fn read_disabled_channel_specific_pedal_lane_is_ignored() {
+        let (project, track_id) = pedal_project_lanes(
+            &[(0, 960, 69, None)],
+            &[(&[(0, 127.0), (1920, 127.0), (1921, 0.0)], false, Some(2))],
+        );
+        assert_eq!(
+            scheduled_spans(&project, track_id),
+            vec![(0, 24_000)],
+            "读关的通道泳道不延长"
+        );
+    }
+
+    /// ADR-0071 判据 P11（T-FIX-2014075）：`channel:None`（画出）与
+    /// `channel:Some`（导入）共存时合并 —— None 在 960 抬起、Some(3) 保持
+    /// 到 1920 ⇒ 延到 1920。
+    #[test]
+    fn channel_none_and_channel_specific_lanes_merge() {
+        let (project, track_id) = pedal_project_lanes(
+            &[(0, 960, 69, None)],
+            &[
+                (&[(0, 127.0), (960, 127.0), (961, 0.0)], true, None),
+                (&[(0, 127.0), (1920, 127.0), (1921, 0.0)], true, Some(3)),
+            ],
+        );
+        assert_eq!(
+            scheduled_spans(&project, track_id),
+            vec![(0, 48_000)],
+            "None 960 抬起、ch3 1920 抬起 ⇒ 延到 1920"
         );
     }
 
