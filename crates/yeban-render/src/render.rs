@@ -666,7 +666,14 @@ impl InputStage {
             }
             None => {
                 if self.gain != 1.0 {
-                    for sample in &mut out[..frames * channels] {
+                    let slice = &mut out[..frames * channels];
+                    if self.gain.is_finite()
+                        && self.gain >= 0.0
+                        && slice.iter().all(|&s| s.to_bits() == 0)
+                    {
+                        return;
+                    }
+                    for sample in slice {
                         *sample *= self.gain;
                     }
                 }
