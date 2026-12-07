@@ -141,7 +141,7 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
   \item 9・11・13 のテンション音は性質の後に続く。\texttt{Cm9} や \texttt{Fm11} など。七度の上にさらに音を積み、その効果は声部の配置と文脈に依存する。
 \end{itemize}
 
-機能分析ではローマ数字を使う。長調では I, ii, iii, IV, V, vi, vii°、短調では i, ii°, III, iv, v/V, VI, vii°。C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = Bdim。ローマ数字を見れば、その和音が主機能・属機能・下属機能のどれかがひと目で分かり、和音名を暗記するより役立つ。
+機能分析ではローマ数字を使う。長調では I, ii, iii, IV, V, vi, vii°、自然短音階では i, ii°, III, iv, v, VI, VII、和声短音階では i, ii°, III+, iv, V, VI, vii°。C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = Bdim。ローマ数字を見れば、その和音が主機能・属機能・下属機能のどれかがひと目で分かり、和音名を暗記するより役立つ。
 
 \section{よく使われる進行と声部進行}
 
@@ -149,8 +149,8 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
 
 \begin{itemize}
   \item \textbf{I–V–vi–IV}（C–G–Am–F）：ポップでもっとも一般的なループの一つ。主・属・下中・下属が、安定→明るい→柔らかいへと動く。
-  \item \textbf{ii–V–I}（Dm–G–C）：ジャズと機能和声の背骨。ii が準備し、V が緊張を作り、I が解決する。短調では ii°–V–i や ii–V–i として現れることが多い。
-  \item \textbf{i–VI–iv–V}（Cm–A\flatsym–Fm–G）：荘厳さやポップ感のある短調の進行。Yeban のコードレーンのデモはまさにこの系統（Cm9、A\flatsym Maj7、Fm11、G7\sharpsym9、Cm11）である。
+  \item \textbf{ii–V–I}（Dm–G–C）：ジャズと機能和声の背骨。ii が準備し、V が緊張を作り、I が解決する。短調では ii°–V–i として現れることが多い。
+  \item \textbf{i–VI–iv–V}（Cm–A\flatsym–Fm–G）：荘厳さやポップ感のある短調の進行。Yeban のコードレーンのデモはまさにこの系統（Cm9、A\flatsym Maj7、Fm11、G7\#9、Cm11）である。
 \end{itemize}
 
 つながりを支配する二つの規則がある。可能なときは共通音を保持し、残りの音はできるだけ小さく動かす。これが声部進行である。C から Am へは、C の C と E を Am の C と E に残し、G を A へ動かせる。C から F へは、共通の C を残し、E を F へ、G を A へ、低音 C を F へ動かす。すべての声部が一度に跳ね上がるようにしてはいけない。
@@ -161,7 +161,7 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
 
 \begin{enumerate}
   \item 編曲エリアで「コードトラックを表示／非表示」メニュー項目（またはトラックヘッダー上のコード展開／折りたたみトグル）を使う。グローバルなコードレーンが現れる。
-  \item このレーンは固定の五ブロックのデモである：\texttt{Cm9}（i9）、\texttt{AbMaj7}（VI7）、\texttt{Fm11}（iv11）、\texttt{G7\sharpsym9}（V7\sharpsym9）、\texttt{Cm11}（i11）。ブロックをクリックすると試聴のために NoteOn/Off がエンジンへ送られる。プロジェクト全体は再生されない。
+  \item このレーンは固定の五ブロックのデモである：\texttt{Cm9}（i9）、\texttt{AbMaj7}（VI7）、\texttt{Fm11}（iv11）、\texttt{G7\#9}（V7\sharpsym9）、\texttt{Cm11}（i11）。ブロックをクリックすると試聴のために NoteOn/Off がエンジンへ送られる。プロジェクト全体は再生されない。
   \item 自分の和音を書くには、ピアノロール（\texttt{P}/\texttt{F7}）を開き、同じ拍に半音距離に対応する行へ根音・第三音・第五音を置く。C の長三和音なら C4 行、E4 行（+4）、G4 行（+7）。C の短三和音なら E4 の代わりに E\flatsym4（+3）を使う。
   \item 第 1 転回形にするには、いちばん低い C4 を \texttt{Shift+↑} で一オクターブ上げて C5 にする。音は E4--G4--C5 になり、低音が C から E へ移る。第 2 転回形はさらに E4 を一オクターブ上げて G4--C5--E5 にする。
   \item \texttt{Space} を押し、まず低音だけを、次に第三音と第五音を聞く。基本形と転回形を比べるには、小節をコピーして最低音だけを変え、他は固定しておく。
@@ -210,7 +210,7 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
 \toprule
-節 & アプリ内のヘルプアンカー & 備考 \\
+節 & ヘルプアンカー & 備考 \\
 \midrule
 \endhead
 和音と根音 & \texttt{music-theory-chord-root} & 概念 \\
