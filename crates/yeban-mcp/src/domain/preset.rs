@@ -17,6 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
@@ -42,6 +43,26 @@ pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
 
 /// 五类应用开关（设计稿 §2.5）：`instrument` / `strip` / `effects` / `sends` / `macros`。
 pub const PRESET_CATEGORIES: [&str; 5] = ["instrument", "strip", "effects", "sends", "macros"];
+
+/// 工厂预制已声明的样本路径索引（由 `declared_sample_paths` 对仓库内
+/// 六份 SFZ 的完整解析结果生成，键 = `instrument_sfz`）。
+///
+/// 这是一份**只读派生快照**，不是第二套 SFZ 解析器：它只去掉每次
+/// `yeban_list_presets` 重复解析六份 SFZ（鼓组一份就要解析 4466 个
+/// region）的固定成本，路径解析、存在性判断与缺样本口径仍走原实现。
+/// 生成/对账判据见本模块 `embedded_declared_samples_match_factory_presets`。
+const DECLARED_PRESET_SAMPLES_JSON: &str = include_str!("../../data/declared-preset-samples.json");
+
+static DECLARED_PRESET_SAMPLES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
+    serde_json::from_str(DECLARED_PRESET_SAMPLES_JSON)
+        .expect("内置 declared-preset-samples.json 必须是合法的 string→string[] 映射")
+});
+
+fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> {
+    DECLARED_PRESET_SAMPLES
+        .get(instrument_sfz)
+        .map(|samples| samples.as_slice())
+}
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌）。
 const FACTORY_PRESETS: [(&str, &str); 6] = [
@@ -425,6 +446,47 @@ fn display_sample_path(candidate: &Path, repo_root: Option<&Path>) -> String {
     }
 }
 
+/// Lexically normalise `.` / `..` without touching the filesystem.
+fn normalize_dot_components(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Resolve a declared sample path for the **read-only status check** without
+/// canonicalising every one of the 4466 drum samples individually.
+///
+/// `base` and `root` are canonicalised once per SFZ by the caller. The returned
+/// path is lexical and already checked to stay under the SFZ library root;
+/// `present_files`/`is_file` still do the actual existence check. Invalid paths
+/// (absolute, `..` escape, NUL) keep the old behaviour: they are skipped.
+fn status_candidate_with_base(base: &Path, root: &Path, sample: &str) -> Option<PathBuf> {
+    if sample.is_empty() || sample.contains('\0') {
+        return None;
+    }
+    let normalized = sample.replace('\\', "/");
+    if normalized.is_empty() || Path::new(&normalized).is_absolute() {
+        return None;
+    }
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return None;
+    }
+    let candidate = normalize_dot_components(&base.join(normalized));
+    if !candidate.starts_with(root) {
+        return None;
+    }
+    Some(candidate)
+}
+
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
 ///
 /// 口径与 `yeban_list_instruments` 的目录条目完全同源：声明样本按
@@ -461,26 +523,40 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     }
     let mut declared_samples: std::collections::BTreeSet<PathBuf> =
         std::collections::BTreeSet::new();
-    match super::sfz::declared_sample_paths(&resolved) {
-        Ok(samples) => {
-            for sample in samples {
-                if let Ok(candidate) = super::sfz::resolve_sample_path(&resolved, &sample) {
-                    declared_samples.insert(candidate);
-                }
+    let parsed_samples = if embedded_declared_samples(instrument_sfz).is_none() {
+        match super::sfz::declared_sample_paths(&resolved) {
+            Ok(samples) => Some(samples),
+            Err(fault) => {
+                return serde_json::json!({
+                    "sfzPath": instrument_sfz,
+                    "resolvedSfzPath": resolved.display().to_string(),
+                    "sfzPresent": true,
+                    "sampleLibraryRoot": library_root.display().to_string(),
+                    "declaredSampleCount": Value::Null,
+                    "presentSampleCount": Value::Null,
+                    "missingSampleCount": Value::Null,
+                    "missingSampleExamples": Value::Array(Vec::new()),
+                    "parseError": format!("{fault:?}"),
+                });
             }
         }
-        Err(fault) => {
-            return serde_json::json!({
-                "sfzPath": instrument_sfz,
-                "resolvedSfzPath": resolved.display().to_string(),
-                "sfzPresent": true,
-                "sampleLibraryRoot": library_root.display().to_string(),
-                "declaredSampleCount": Value::Null,
-                "presentSampleCount": Value::Null,
-                "missingSampleCount": Value::Null,
-                "missingSampleExamples": Value::Array(Vec::new()),
-                "parseError": format!("{fault:?}"),
-            });
+    } else {
+        None
+    };
+    let samples = embedded_declared_samples(instrument_sfz)
+        .or(parsed_samples.as_deref())
+        .unwrap_or_default();
+    // 样本根与 SFZ 父目录各 canonicalize 一次；逐样本只做词法路径归一，
+    // 不重复 canonicalize（鼓组 4466 个样本 × 10 余次 readlinkat 的主要成本）。
+    let canonical_base = resolved.parent().and_then(|path| path.canonicalize().ok());
+    let canonical_root = yeban_sfz::instrument::library_root_for_sfz(&resolved)
+        .canonicalize()
+        .ok();
+    for sample in samples {
+        if let (Some(base), Some(root)) = (canonical_base.as_deref(), canonical_root.as_deref())
+            && let Some(candidate) = status_candidate_with_base(base, root, sample)
+        {
+            declared_samples.insert(candidate);
         }
     }
     // ⛔ 不逐条 `is_file()`：鼓组一件就声明 8016 个样本，在 FUSE 上 8016 次 stat
@@ -1984,6 +2060,29 @@ mod tests {
             display_sample_path(candidate, None),
             "/very/long/checkout/root/assets/samples/karoryfer-bigcat-cello/Samples/a.wav"
         );
+    }
+
+    /// 内置声明索引必须与完整 SFZ 解析结果逐条相同；改动工厂 SFZ 或资产时，
+    /// 重新生成 `data/declared-preset-samples.json`，否则这条判据会红。
+    #[test]
+    fn embedded_declared_samples_match_factory_presets() {
+        assert_eq!(DECLARED_PRESET_SAMPLES.len(), 6);
+        for preset in factory_presets() {
+            let resolved = resolved_sfz_path(&preset.instrument_sfz).expect("工厂 SFZ 可解析");
+            let parsed =
+                crate::domain::sfz::declared_sample_paths(&resolved).expect("工厂 SFZ 可解析");
+            let parsed: BTreeSet<String> = parsed.into_iter().collect();
+            let embedded: BTreeSet<String> = embedded_declared_samples(&preset.instrument_sfz)
+                .unwrap_or_else(|| panic!("缺内置声明索引: {}", preset.instrument_sfz))
+                .iter()
+                .cloned()
+                .collect();
+            assert_eq!(
+                embedded, parsed,
+                "内置声明索引漂移: {}",
+                preset.instrument_sfz
+            );
+        }
     }
 
     /// T-FIX-2004197：真实 `sample_status` 的示例路径已是仓库相对形式。
