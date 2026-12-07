@@ -43,13 +43,14 @@ pub use yeban_dsp::clipper::ClipperParams;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 pub use yeban_dsp::delay::DelayParams;
 pub use yeban_dsp::limiter::LimiterParams;
+pub use yeban_dsp::modulation::{ModulationKind, ModulationParams};
 pub use yeban_dsp::noise_source::NoiseParams;
 pub use yeban_dsp::reverb::ReverbParams;
 pub use yeban_dsp::sample_delay::SampleDelayParams;
 pub use yeban_dsp::shaping::{CrushParams, TransientParams};
 pub use yeban_dsp::tape::TapeParams;
 
-use yeban_dsp::device_param::{DelayStageParams, delay_params_from_stage};
+use yeban_dsp::device_param::{DelayStageParams, ModulationField, delay_params_from_stage};
 
 /// 参数名拼写表的**唯一事实源**（dsp `device_param`）再导出。
 ///
@@ -199,6 +200,7 @@ pub struct InsertProjection {
     pub transient: Vec<TransientParams>,
     pub crusher: Vec<CrushParams>,
     pub noise: Vec<NoiseParams>,
+    pub modulation: Vec<ModulationParams>,
 }
 
 impl InsertProjection {
@@ -217,6 +219,7 @@ impl InsertProjection {
             transient: Vec::new(),
             crusher: Vec::new(),
             noise: Vec::new(),
+            modulation: Vec::new(),
         }
     }
 
@@ -246,6 +249,7 @@ impl InsertProjection {
         let mut transient = Vec::new();
         let mut crusher = Vec::new();
         let mut noise = Vec::new();
+        let mut modulation = Vec::new();
         for device in devices {
             if device.bypassed || device.kind != DeviceKind::InternalEffect {
                 continue;
@@ -283,6 +287,9 @@ impl InsertProjection {
             if let Some(params) = noise_of(device) {
                 noise.push(params.sanitised());
             }
+            if let Some(params) = modulation_of(device) {
+                modulation.push(params.sanitised());
+            }
         }
         Self {
             strip,
@@ -296,6 +303,7 @@ impl InsertProjection {
             transient,
             crusher,
             noise,
+            modulation,
         }
     }
 
@@ -313,6 +321,7 @@ impl InsertProjection {
             && self.transient.is_empty()
             && self.crusher.is_empty()
             && self.noise.is_empty()
+            && self.modulation.is_empty()
     }
 }
 
@@ -799,4 +808,118 @@ pub fn noise_of(device: &DeviceDefinition) -> Option<NoiseParams> {
         }
     }
     if seen { Some(params) } else { None }
+}
+
+/// 单台设备 → 调制效果参数（合唱 / 镶边 / 颤音共用一套 DSP）。
+///
+/// 参数名按族前缀区分：`chorus_*` / `flanger_*` / `vibrato_*`。同一前缀下接受
+/// `rate_hz`／`rate`、`depth_ms`／`depth`、`delay_ms`／`delay`、`feedback`／`fb`、
+/// `mix`／`wet`、`stereo_phase`／`phase`；大小写不敏感，同名后者胜。
+/// 一台设备同时写两个族的前缀时，按设备参数出现顺序**第一个族**胜（不混参数）。
+#[must_use]
+pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
+    let mut kind: Option<ModulationKind> = None;
+    let mut matched = false;
+    let mut params = ModulationParams::for_kind(ModulationKind::Chorus);
+    for param in &device.params {
+        let Some((candidate, field)) = ModulationField::from_name(&param.name) else {
+            continue;
+        };
+        if kind.is_none() {
+            kind = Some(candidate);
+            params = ModulationParams::for_kind(candidate);
+        }
+        if kind != Some(candidate) {
+            // 另一族的前缀混在同一台设备上：不把参数搬到当前族。
+            continue;
+        }
+        matched = true;
+        field.store(&mut params, param.value);
+    }
+    if matched {
+        Some(params.sanitised())
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod modulation_projection_tests {
+    use super::*;
+    use yeban_model::{EntityId, ParameterValue};
+
+    fn device(params: &[(&str, f32)]) -> DeviceDefinition {
+        DeviceDefinition {
+            id: EntityId::new(),
+            name: "Mod".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: params
+                .iter()
+                .map(|(name, value)| ParameterValue {
+                    name: (*name).to_owned(),
+                    value: *value,
+                    unit: None,
+                })
+                .collect(),
+            latency_samples: 0,
+            plugin: None,
+        }
+    }
+
+    #[test]
+    fn chorus_flanger_vibrato_project_and_keep_family_defaults() {
+        let chorus = modulation_of(&device(&[
+            ("chorus_rate", 0.7),
+            ("chorus_depth_ms", 6.0),
+            ("chorus_mix", 0.35),
+        ]))
+        .expect("chorus");
+        assert_eq!(chorus.kind, ModulationKind::Chorus);
+        assert_eq!(chorus.rate_hz.to_bits(), 0.7f32.to_bits());
+        assert_eq!(chorus.depth_ms.to_bits(), 6.0f32.to_bits());
+        assert_eq!(chorus.mix.to_bits(), 0.35f32.to_bits());
+        assert_eq!(
+            chorus.delay_ms.to_bits(),
+            ModulationParams::for_kind(ModulationKind::Chorus)
+                .delay_ms
+                .to_bits()
+        );
+
+        let flanger = modulation_of(&device(&[
+            ("FLANGER_RATE_HZ", 0.25),
+            ("flanger_feedback", 0.6),
+            ("flanger_wet", 0.5),
+        ]))
+        .expect("flanger");
+        assert_eq!(flanger.kind, ModulationKind::Flanger);
+        assert_eq!(flanger.rate_hz.to_bits(), 0.25f32.to_bits());
+        assert_eq!(flanger.feedback.to_bits(), 0.6f32.to_bits());
+        assert_eq!(flanger.mix.to_bits(), 0.5f32.to_bits());
+
+        let vibrato = modulation_of(&device(&[("vibrato_rate", 4.0), ("vibrato_depth", 3.0)]))
+            .expect("vibrato");
+        assert_eq!(vibrato.kind, ModulationKind::Vibrato);
+        assert_eq!(vibrato.mix.to_bits(), 1.0f32.to_bits());
+    }
+
+    #[test]
+    fn bypassed_non_internal_and_unknown_names_do_not_project() {
+        assert!(modulation_of(&device(&[("chorus_rate", 1.0)])).is_some());
+        let mut bypassed = device(&[("chorus_rate", 1.0)]);
+        bypassed.bypassed = true;
+        assert!(
+            InsertProjection::from_devices(&[bypassed], 48_000, 120.0)
+                .modulation
+                .is_empty()
+        );
+        let mut instrument = device(&[("chorus_rate", 1.0)]);
+        instrument.kind = DeviceKind::InternalInstrument;
+        assert!(
+            InsertProjection::from_devices(&[instrument], 48_000, 120.0)
+                .modulation
+                .is_empty()
+        );
+        assert!(modulation_of(&device(&[("delay_time_s", 0.2)])).is_none());
+    }
 }

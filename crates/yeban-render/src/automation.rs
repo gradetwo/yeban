@@ -1329,6 +1329,13 @@ fn static_insert_field_value(track: &TrackV3, field: DeviceParamField) -> Option
             let params = crate::inserts::sample_delay_source_params(track)?;
             Some(field.sanitise(field.read(&params)))
         }
+        DeviceParamField::Modulation(kind, field) => {
+            let params = crate::inserts::modulation_source_params(track)?;
+            if params.kind != kind {
+                return None;
+            }
+            Some(field.sanitise(kind, field.read(&params)))
+        }
     }
 }
 
@@ -1397,6 +1404,9 @@ fn applicable_device_param(
         DeviceParamFamily::Noise => crate::inserts::noise_source_slot(track) == Some(slot_index),
         DeviceParamFamily::SampleDelay => {
             crate::inserts::sample_delay_source_slot(track) == Some(slot_index)
+        }
+        DeviceParamFamily::Modulation => {
+            crate::inserts::modulation_source_slot(track) == Some(slot_index)
         }
     };
     if !slot_is_source {
@@ -1996,6 +2006,9 @@ pub fn forced_insert_instances(
                 }
                 DeviceParamFamily::SampleDelay => {
                     forced.sample_delay.insert(*track_id);
+                }
+                DeviceParamFamily::Modulation => {
+                    forced.modulation.insert(*track_id);
                 }
             }
         }

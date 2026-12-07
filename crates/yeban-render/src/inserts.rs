@@ -1,4 +1,4 @@
-//! **每轨插入链**的离线投影与运行态：[通道条（增益 → EQ → 低通）] ＋ [磁带饱和] ＋ [Freeverb] ＋ [卷积混响] ＋ [乒乓延迟]。
+//! **每轨插入链**的离线投影与运行态：[通道条（增益 → EQ → 低通）] ＋ [调制（合唱/镶边/颤音）] ＋ [磁带饱和] ＋ [Freeverb] ＋ [卷积混响] ＋ [乒乓延迟]。
 //!
 //! ## 0. 这一份是**副本** —— 必须下移到 `yeban-dsp`（待办）
 //!
@@ -169,7 +169,7 @@
 //!
 //! `yeban_dsp::noise_source` 的噪声源自本线起进链。它是全链唯一的
 //! **加性源**（静音输入也产出信号），级序（`process` 与 `process_with_key`
-//! 同序）：采样延迟 → **噪声源** → 通道条 → 瞬态塑形 → 磁带 → 比特碾碎
+//! 同序）：采样延迟 → **噪声源** → 通道条 → **调制（合唱/镶边/颤音）** → 瞬态塑形 → 磁带 → 比特碾碎
 //! → 削波 → 混响 → 卷积 → 延迟 → 限制器。
 //!
 //! - 放在链头（采样延迟之后）：黑胶底噪与爆裂声是"录在素材里的"成分，
@@ -186,6 +186,21 @@
 //!   不建器件（与瞬态塑形同理）；
 //! - 与 D3/D4 同一先例：本线只接离线/渲染侧（含逐件链），实时引擎
 //!   `insert.rs` 不接噪声族。
+//!
+//! ## 7. 调制效果（合唱/镶边/颤音）
+//!
+//! `yeban_dsp::modulation` 的唯一实现在离线与实时共用。级序见 §5/§6 的两条
+//! 链序：通道条之后、瞬态塑形与磁带之前。理由：调制是短延迟梳状/相位
+//! 处理，必须先于磁带柔化与瞬态包络（否则 LFO 的相位差被磁带自身的
+//! wow/flutter 再调制一次，两侧不再同口径）；混响/延迟吃的是调制后的干声，
+//! 尾巴不再被 LFO 二次扫动。
+//!
+//! - 建成门：`mix = 0` 时不推进状态（调用点守门，器件自身也早返回）；
+//!   但**投影仍保留**，块边界自动化可从 0 拉起（`ForcedInsertInstances::modulation`）。
+//! - 参数名：`chorus_*` / `flanger_*` / `vibrato_*`，拼写表唯一住在
+//!   `yeban_dsp::device_param::ModulationField`，投影与自动化共用。
+//! - 延迟线容量 40 ms（30 ms 基延迟 + 10 ms 深度），48 kHz 构造期分配，
+//!   192 kHz 仍在 [`yeban_dsp::modulation::MAX_DELAY_SAMPLES`] 内。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -194,6 +209,7 @@ use yeban_dsp::clipper::{Clipper, ClipperParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
+use yeban_dsp::modulation::{Modulation, ModulationParams};
 use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
 use yeban_dsp::oversample::{OS_LATENCY, OS_TAPS};
 use yeban_dsp::reverb::{Reverb, ReverbParams};
@@ -207,7 +223,7 @@ use yeban_model::{DeviceDefinition, DeviceKind, EntityId, TrackV3, YebanProjectV
 pub use yeban_mix::ConvolutionPlan;
 pub use yeban_mix::convolution_ir_frames;
 
-/// 一条轨的**插入链投影**（通道条、瞬态塑形、磁带、比特碾碎、削波、Freeverb、
+/// 一条轨的**插入链投影**（通道条、调制、瞬态塑形、磁带、比特碾碎、削波、Freeverb、
 /// 卷积混响、乒乓延迟、采样延迟、限制器）。
 ///
 /// 四件**各自独立**取来源（与引擎 `InsertParams::from_devices` 同口径）：同一台设备
@@ -237,6 +253,8 @@ pub struct InsertChain {
     /// [`Self::force_sample_delay`] 强制建器件（与 `#293` 同理），
     /// 否则恒等静态链丢掉器件会让泳道"报 applied 却静默无效"。
     sample_delay: Vec<SampleDelayParams>,
+    /// 调制效果参数（合唱 / 镶边 / 颤音）；空 = 本轨没有调制效果。
+    modulation: Vec<ModulationParams>,
     /// 插入式限制器参数；空 = 本轨没有限制器。
     ///
     /// ⚠ 它的前瞻延迟（[`LimiterParams::latency_frames`]）**不走模型声明**：
@@ -321,6 +339,7 @@ impl InsertChain {
             convolution: Vec::new(),
             delay: Vec::new(),
             sample_delay: Vec::new(),
+            modulation: Vec::new(),
             limiter: Vec::new(),
             clipper: Vec::new(),
             transient: Vec::new(),
@@ -364,6 +383,7 @@ impl InsertChain {
             convolution: p.convolution,
             delay: p.delay,
             sample_delay: p.sample_delay,
+            modulation: p.modulation,
             limiter: p.limiter,
             clipper: p.clipper,
             transient: p.transient,
@@ -571,6 +591,7 @@ impl InsertChain {
             && self.convolution.is_empty()
             && self.delay.is_empty()
             && self.sample_delay.is_empty()
+            && self.modulation.is_empty()
             && self.limiter.is_empty()
             && self.clipper.is_empty()
             && self.transient.is_empty()
@@ -759,6 +780,8 @@ pub struct ForcedInsertInstances {
     pub noise: BTreeSet<EntityId>,
     /// 需要强制实例化采样延迟的轨（手动相位对齐第一层）。
     pub sample_delay: BTreeSet<EntityId>,
+    /// 需要为调制效果保有实例的轨（`T-FIX-2012500`；静态 `mix = 0` 也可由泳道拉起）。
+    pub modulation: BTreeSet<EntityId>,
 }
 
 impl ForcedInsertInstances {
@@ -776,6 +799,7 @@ impl ForcedInsertInstances {
             && self.crusher.is_empty()
             && self.noise.is_empty()
             && self.sample_delay.is_empty()
+            && self.modulation.is_empty()
     }
 }
 
@@ -1540,6 +1564,26 @@ pub fn sample_delay_source_params(track: &TrackV3) -> Option<SampleDelayParams> 
     sample_delay_of(&track.devices[slot])
 }
 
+/// 本轨第一台调制效果设备的参数（按设备链顺序；旁通/非内置效果器不算）。
+#[must_use]
+pub fn modulation_source_params(track: &TrackV3) -> Option<ModulationParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::modulation_of)
+}
+
+/// 本轨调制效果来源的下标（与 [`modulation_source_params`] 同一个扫描顺序）。
+#[must_use]
+pub fn modulation_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::modulation_of(device).is_some()
+    })
+}
+
 /// 一条链的**运行态**（每个渲染节点一份）。
 ///
 /// 构造期把全部缓冲与器件状态准备好；逐块处理**零分配**。器件状态跨块存活，
@@ -1565,6 +1609,8 @@ pub(crate) struct InsertRuntime {
     sample_delay: Vec<SampleDelay>,
     /// 采样延迟当前参数（块边界自动化改这一份；`process` 每块读它）。
     sample_delay_params: Vec<SampleDelayParams>,
+    /// 调制效果状态（合唱 / 镶边 / 颤音）。
+    modulation: Vec<Modulation>,
     /// 插入式限制器状态；`None` = 本轨没有限制器。
     limiter: Vec<InsertLimiter>,
     /// 限制器当前参数（块边界自动化改这一份，再 `configure` 成器件配置）。
@@ -1723,6 +1769,18 @@ impl InsertRuntime {
                 delay_params.push(params);
             }
         }
+        let modulation = chain
+            .modulation
+            .iter()
+            .filter_map(|&params| {
+                if !params.is_active() {
+                    return None;
+                }
+                let mut state = Modulation::new(sample_rate_f32);
+                state.set_params(params);
+                Some(state)
+            })
+            .collect::<Vec<_>>();
         let mut limiter = Vec::new();
         let mut limiter_params = Vec::new();
         let limiter_source: Vec<LimiterParams> =
@@ -1834,6 +1892,7 @@ impl InsertRuntime {
             delay_params,
             sample_delay,
             sample_delay_params,
+            modulation,
             limiter,
             limiter_params,
             clipper,
@@ -1873,6 +1932,9 @@ impl InsertRuntime {
         }
         for sample_delay in &mut self.sample_delay {
             sample_delay.reset();
+        }
+        for modulation in &mut self.modulation {
+            modulation.reset();
         }
         for limiter in &mut self.limiter {
             limiter.reset();
@@ -1985,6 +2047,15 @@ impl InsertRuntime {
                     field.store(params, value);
                 }
             }
+            DeviceParamField::Modulation(kind, field) => {
+                if let Some(device) = self.modulation.first_mut() {
+                    let mut params = device.params();
+                    if params.kind == kind {
+                        field.store(&mut params, value);
+                        device.set_params(params);
+                    }
+                }
+            }
             // 延迟的 5 个器件字段直接写进运行参数（`Delay::process` 每块读它）；
             // 同步四字段是**投影期输入**，块边界没有 `bpm` 可重算 ⇒ 这里不改
             // `time_s`（同步泳道仍报 applied、仍强制建器件，见 ADR-0061）。
@@ -2029,6 +2100,7 @@ impl InsertRuntime {
             delay_params,
             sample_delay,
             sample_delay_params,
+            modulation,
             limiter,
             clipper,
             transient,
@@ -2065,6 +2137,10 @@ impl InsertRuntime {
         }
         for strip in strip {
             strip.process_stereo(&mut left[..frames], &mut right[..frames]);
+        }
+        // 调制效果（合唱/镶边/颤音）在通道条之后、瞬态塑形/磁带之前。
+        for modulation in modulation.iter_mut() {
+            modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
         // 瞬态塑形在通道条之后、磁带之前（模块头 §5）：包络跟随器看磁带
         // 柔化前的信号。
@@ -2154,6 +2230,7 @@ impl InsertRuntime {
             sample_delay_params,
             left,
             right,
+            modulation,
             limiter,
             clipper,
             transient,
@@ -2195,6 +2272,9 @@ impl InsertRuntime {
                 &key_left[..frames],
                 &key_right[..frames],
             );
+        }
+        for modulation in modulation.iter_mut() {
+            modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
         // 瞬态塑形与比特碾碎读节目、不读键（键只喂通道条检波器），
         // 位置与 `process` 同序（模块头 §5）。
@@ -2377,6 +2457,8 @@ mod tests {
             DeviceParamField::Noise(NoiseField::Seed) => 2026.0,
             DeviceParamField::SampleDelay(SampleDelayField::Samples) => 240.0,
             DeviceParamField::SampleDelay(SampleDelayField::Invert) => 1.0,
+            // 三族调制默认都在合法域里，0.5 对每个字段都成立（含反馈的 ±0.9）。
+            DeviceParamField::Modulation(_, _) => 0.5,
         }
     }
 
@@ -2515,6 +2597,17 @@ mod tests {
                     assert_eq!(
                         sample_delay_field.read(&projected).to_bits(),
                         sample_delay_field.sanitise(value).to_bits(),
+                        "{name} 的投影值与恒等判定值必须同一个"
+                    );
+                }
+                DeviceParamField::Modulation(modulation_kind, modulation_field) => {
+                    // 调制与延迟同款：投影只搬家，族判定用 `kind` 的同一份 `sanitise`。
+                    let projected = yeban_mix::modulation_of(&device(&[(name, value)]))
+                        .unwrap_or_else(|| panic!("{name}={value} 必须被 modulation_of 认出来"));
+                    assert_eq!(projected.kind, modulation_kind);
+                    assert_eq!(
+                        modulation_field.read(&projected).to_bits(),
+                        modulation_field.sanitise(modulation_kind, value).to_bits(),
                         "{name} 的投影值与恒等判定值必须同一个"
                     );
                 }
@@ -3783,5 +3876,56 @@ mod tests {
         let input = sine.clone();
         runtime.process(&mut sine);
         assert_ne!(sine, input, "16 位量化必须真改低位样本");
+    }
+}
+
+#[cfg(test)]
+mod modulation_tests {
+    use super::*;
+    use yeban_model::ParameterValue;
+
+    fn device(params: &[(&str, f32)]) -> DeviceDefinition {
+        DeviceDefinition {
+            id: EntityId::default(),
+            name: "chorus".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: params
+                .iter()
+                .map(|(name, value)| ParameterValue {
+                    name: (*name).to_owned(),
+                    value: *value,
+                    unit: None,
+                })
+                .collect(),
+            latency_samples: 0,
+            plugin: None,
+        }
+    }
+
+    #[test]
+    fn modulation_projects_into_offline_chain_and_changes_audio() {
+        let chain = InsertChain::from_devices(
+            &[device(&[
+                ("chorus_rate", 1.0),
+                ("chorus_depth_ms", 8.0),
+                ("chorus_mix", 0.5),
+            ])],
+            48_000,
+            120.0,
+        );
+        assert!(!chain.is_empty());
+        assert_eq!(chain.modulation.len(), 1);
+        let mut runtime = InsertRuntime::new(&chain, 48_000, 512);
+        let mut block = vec![0.0f32; 1024];
+        for frame in 0..512 {
+            let v = 0.25 * (std::f32::consts::TAU * 440.0 * frame as f32 / 48_000.0).sin();
+            block[2 * frame] = v;
+            block[2 * frame + 1] = v;
+        }
+        let dry = block.clone();
+        runtime.process(&mut block);
+        assert_ne!(block, dry, "chorus 必须进入离线链并改变样本");
+        assert!(block.iter().all(|sample| sample.is_finite()));
     }
 }

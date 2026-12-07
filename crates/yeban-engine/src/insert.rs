@@ -445,6 +445,8 @@ pub use yeban_dsp::sample_delay::SampleDelay as DspSampleDelay;
 // 磁带饱和的**唯一实现**住在 `yeban-dsp`（`crates/yeban-dsp/src/tape.rs`）。
 // 本模块只转发：类型 + 参数类型（`ADR-0062`）。
 pub use yeban_dsp::tape::{TapeParams, TapeSaturation};
+// 调制效果（合唱 / 镶边 / 颤音）的唯一实现住在 `yeban-dsp::modulation`。
+pub use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
 // IR 合成本身**不是**本模块的发明：白噪声源是 `yeban_dsp::noise::Rng`（xorshift32，
 // 显式播种、跨运行同序），本模块**不**定义第二份 PRNG。
 // IR 合成/白名单/来源选择已下移 yeban_mix；这里只 re-export 类型与 getter 供既有调用点。
@@ -504,6 +506,9 @@ pub struct InsertParams {
     /// 且 `invert = false` 的链仍投影为一台（与乒乓延迟同口径），运行态按恒等门
     /// 决定建不建器件。
     sample_delay: Vec<SampleDelayParams>,
+    /// 本轨的**调制效果参数**（合唱 / 镶边 / 颤音；按设备链顺序）。
+    /// 空 = 本轨没有调制效果，实时侧那段跳过。
+    modulation: Vec<ModulationParams>,
 }
 
 // [T-FIX-1546] ConvolutionPlan / IR 合成 / 卷积白名单已下移 yeban_mix。
@@ -539,6 +544,7 @@ impl InsertParams {
             convolution: Vec::new(),
             delay: Vec::new(),
             sample_delay: Vec::new(),
+            modulation: Vec::new(),
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
@@ -565,6 +571,7 @@ impl InsertParams {
             convolution: p.convolution,
             delay: p.delay,
             sample_delay: p.sample_delay,
+            modulation: p.modulation,
         }
     }
 
@@ -627,6 +634,12 @@ impl InsertParams {
         &self.sample_delay
     }
 
+    /// 本轨的**调制效果参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn modulation(&self) -> &[ModulationParams] {
+        &self.modulation
+    }
+
     /// 本轨通道条的**动态级**参数（`ChannelStripParams::compressor` 的直读）。
     ///
     /// 存在的理由与 `c792fdc` 的同类读数一样：把"投影出来的那个数"变成可读的，
@@ -648,6 +661,7 @@ impl InsertParams {
             && self.convolution.is_empty()
             && self.delay.is_empty()
             && self.sample_delay.is_empty()
+            && self.modulation.is_empty()
     }
 }
 
@@ -1845,5 +1859,52 @@ mod tests {
             source.contains("pub use yeban_dsp::sample_delay::{SampleDelay, SampleDelayParams};"),
             "engine 的 insert.rs 必须把 dsp 采样延迟的**类型与参数类型**都再导出"
         );
+    }
+}
+
+#[cfg(test)]
+mod modulation_insert_tests {
+    use super::*;
+    use yeban_model::{DeviceKind, EntityId, ParameterValue};
+
+    fn device(params: &[(&str, f32)]) -> DeviceDefinition {
+        DeviceDefinition {
+            id: EntityId::new(),
+            name: "mod".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: params
+                .iter()
+                .map(|(name, value)| ParameterValue {
+                    name: (*name).to_owned(),
+                    value: *value,
+                    unit: None,
+                })
+                .collect(),
+            latency_samples: 0,
+            plugin: None,
+        }
+    }
+
+    #[test]
+    fn modulation_projects_into_the_engine_insert_chain() {
+        let insert = InsertParams::from_devices(
+            &[device(&[
+                ("flanger_rate", 0.5),
+                ("flanger_feedback", 0.4),
+                ("flanger_mix", 0.6),
+            ])],
+            48_000,
+            120.0,
+        );
+        assert_eq!(insert.modulation().len(), 1);
+        assert_eq!(insert.modulation()[0].kind, ModulationKind::Flanger);
+        assert!(!insert.is_empty());
+        // 只写调制参数不武装其他五件。
+        assert!(insert.strip().is_empty());
+        assert!(insert.reverb().is_empty());
+        assert!(insert.delay().is_empty());
+        assert!(insert.sample_delay().is_empty());
+        assert!(insert.saturation().is_empty());
     }
 }

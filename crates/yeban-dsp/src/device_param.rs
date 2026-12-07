@@ -37,6 +37,7 @@ use crate::convolution_reverb::{
     ConvolutionReverbParams, MAX_IR_GAIN_DB, MAX_PRE_DELAY_SECONDS, MIN_IR_GAIN_DB,
 };
 use crate::delay::{DelayParams, MAX_DELAY_SECONDS};
+use crate::modulation::{ModulationKind, ModulationParams};
 use crate::noise_source::NoiseParams;
 use crate::reverb::{REVERB_MAX_DECAY_S, REVERB_MAX_PREDELAY_S, ReverbKind, ReverbParams};
 use crate::sample_delay::{MAX_SAMPLE_DELAY_SAMPLES, SampleDelayParams};
@@ -1671,6 +1672,8 @@ pub enum DeviceParamField {
     Noise(NoiseField),
     /// 采样延迟字段（手动相位对齐第一层）。
     SampleDelay(SampleDelayField),
+    /// 调制效果字段（`T-FIX-2012500`；族 + 字段）。
+    Modulation(ModulationKind, ModulationField),
 }
 
 /// 强制实例化按**器件族**分开。
@@ -1698,6 +1701,8 @@ pub enum DeviceParamFamily {
     Noise,
     /// 采样延迟（手动相位对齐第一层）。
     SampleDelay,
+    /// 调制效果（合唱 / 镶边 / 颤音）。
+    Modulation,
 }
 
 impl DeviceParamField {
@@ -1718,6 +1723,9 @@ impl DeviceParamField {
             .or_else(|| CrusherField::from_name(name).map(Self::Crusher))
             .or_else(|| NoiseField::from_name(name).map(Self::Noise))
             .or_else(|| SampleDelayField::from_name(name).map(Self::SampleDelay))
+            .or_else(|| {
+                ModulationField::from_name(name).map(|(kind, field)| Self::Modulation(kind, field))
+            })
     }
 
     /// 规范名。
@@ -1735,6 +1743,7 @@ impl DeviceParamField {
             Self::Crusher(field) => field.canonical_name(),
             Self::Noise(field) => field.canonical_name(),
             Self::SampleDelay(field) => field.canonical_name(),
+            Self::Modulation(kind, field) => field.canonical_name(kind),
         }
     }
 
@@ -1753,6 +1762,7 @@ impl DeviceParamField {
             Self::Crusher(_) => DeviceParamFamily::Crusher,
             Self::Noise(_) => DeviceParamFamily::Noise,
             Self::SampleDelay(_) => DeviceParamFamily::SampleDelay,
+            Self::Modulation(..) => DeviceParamFamily::Modulation,
         }
     }
 
@@ -1771,6 +1781,7 @@ impl DeviceParamField {
             Self::Crusher(field) => field.sanitise(value),
             Self::Noise(field) => field.sanitise(value),
             Self::SampleDelay(field) => field.sanitise(value),
+            Self::Modulation(kind, field) => field.sanitise(kind, value),
         }
     }
 }
@@ -2066,5 +2077,116 @@ mod tests {
         let mut params = NoiseParams::DEFAULT;
         NoiseField::Level.store(&mut params, 0.035);
         assert_eq!(NoiseField::Level.read(&params), 0.035);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 调制效果（合唱 / 镶边 / 颤音）
+// ---------------------------------------------------------------------------
+
+/// 调制效果的一个参数落点（`T-FIX-2012500`）。
+///
+/// 名字分三族：`chorus_*` / `flanger_*` / `vibrato_*`；每族共享同一组
+/// 后缀（`rate_hz`/`rate`、`depth_ms`/`depth`、`delay_ms`/`delay`、
+/// `feedback`/`fb`、`mix`/`wet`、`stereo_phase`/`phase`）。本表是
+/// `yeban_mix::modulation_of` 的**唯一拼写源**，⛔ 投影侧不再写第二份。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ModulationField {
+    /// LFO 速率（Hz）。
+    RateHz,
+    /// 调制深度（ms）。
+    DepthMs,
+    /// 基延迟（ms）。
+    DelayMs,
+    /// 反馈量（−0.9..=0.9）。
+    Feedback,
+    /// 干湿比（0..=1）。
+    Mix,
+    /// 右声道 LFO 相位偏移（周期数）。
+    StereoPhase,
+}
+
+impl ModulationField {
+    /// 解析一个**带族前缀**的参数名（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<(crate::modulation::ModulationKind, Self)> {
+        use crate::modulation::ModulationKind;
+        let lowered = name.to_ascii_lowercase();
+        let (kind, suffix) = [
+            (ModulationKind::Chorus, "chorus_"),
+            (ModulationKind::Flanger, "flanger_"),
+            (ModulationKind::Vibrato, "vibrato_"),
+        ]
+        .iter()
+        .find_map(|(kind, prefix)| lowered.strip_prefix(prefix).map(|rest| (*kind, rest)))?;
+        let field = match suffix {
+            "rate_hz" | "rate" => Self::RateHz,
+            "depth_ms" | "depth" => Self::DepthMs,
+            "delay_ms" | "delay" => Self::DelayMs,
+            "feedback" | "fb" => Self::Feedback,
+            "mix" | "wet" => Self::Mix,
+            "stereo_phase" | "phase" => Self::StereoPhase,
+            _ => return None,
+        };
+        Some((kind, field))
+    }
+
+    /// 把绝对值写进参数结构；非有限/越界由 `ModulationParams::sanitised` 统一收口。
+    /// 规范名（带族前缀）。
+    #[must_use]
+    pub const fn canonical_name(self, kind: ModulationKind) -> &'static str {
+        match (kind, self) {
+            (ModulationKind::Chorus, Self::RateHz) => "chorus_rate_hz",
+            (ModulationKind::Chorus, Self::DepthMs) => "chorus_depth_ms",
+            (ModulationKind::Chorus, Self::DelayMs) => "chorus_delay_ms",
+            (ModulationKind::Chorus, Self::Feedback) => "chorus_feedback",
+            (ModulationKind::Chorus, Self::Mix) => "chorus_mix",
+            (ModulationKind::Chorus, Self::StereoPhase) => "chorus_stereo_phase",
+            (ModulationKind::Flanger, Self::RateHz) => "flanger_rate_hz",
+            (ModulationKind::Flanger, Self::DepthMs) => "flanger_depth_ms",
+            (ModulationKind::Flanger, Self::DelayMs) => "flanger_delay_ms",
+            (ModulationKind::Flanger, Self::Feedback) => "flanger_feedback",
+            (ModulationKind::Flanger, Self::Mix) => "flanger_mix",
+            (ModulationKind::Flanger, Self::StereoPhase) => "flanger_stereo_phase",
+            (ModulationKind::Vibrato, Self::RateHz) => "vibrato_rate_hz",
+            (ModulationKind::Vibrato, Self::DepthMs) => "vibrato_depth_ms",
+            (ModulationKind::Vibrato, Self::DelayMs) => "vibrato_delay_ms",
+            (ModulationKind::Vibrato, Self::Feedback) => "vibrato_feedback",
+            (ModulationKind::Vibrato, Self::Mix) => "vibrato_mix",
+            (ModulationKind::Vibrato, Self::StereoPhase) => "vibrato_stereo_phase",
+        }
+    }
+
+    /// 从参数结构读这个字段。
+    #[must_use]
+    pub fn read(self, params: &ModulationParams) -> f32 {
+        match self {
+            Self::RateHz => params.rate_hz,
+            Self::DepthMs => params.depth_ms,
+            Self::DelayMs => params.delay_ms,
+            Self::Feedback => params.feedback,
+            Self::Mix => params.mix,
+            Self::StereoPhase => params.stereo_phase,
+        }
+    }
+
+    /// 与器件同一份 `sanitised` 钳制（先按族取默认，再写入、钳制、读回）。
+    #[must_use]
+    pub fn sanitise(self, kind: ModulationKind, value: f32) -> f32 {
+        let mut params = ModulationParams::for_kind(kind);
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
+    }
+
+    /// 把原生绝对值写进参数结构（钳制在 `sanitised`）。
+    pub fn store(self, params: &mut crate::modulation::ModulationParams, value: f32) {
+        match self {
+            Self::RateHz => params.rate_hz = value,
+            Self::DepthMs => params.depth_ms = value,
+            Self::DelayMs => params.delay_ms = value,
+            Self::Feedback => params.feedback = value,
+            Self::Mix => params.mix = value,
+            Self::StereoPhase => params.stereo_phase = value,
+        }
     }
 }

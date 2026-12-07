@@ -265,8 +265,8 @@ use crate::input_monitor::{
 };
 use crate::insert::{
     ChannelStrip, ChannelStripParams, CompressorParams, ConvolutionReverb, ConvolutionReverbParams,
-    Delay, DelayParams, Reverb, ReverbParams, SampleDelay, SampleDelayParams, TapeParams,
-    TapeSaturation,
+    Delay, DelayParams, Modulation, Reverb, ReverbParams, SampleDelay, SampleDelayParams,
+    TapeParams, TapeSaturation,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -1886,6 +1886,10 @@ struct BranchShare<'a> {
     /// 各槽位武装进去的延迟参数（`Delay` 没有 `set_params`／`params()`，
     /// `process` 每块收参 ⇒ 参数必须另有一张表）。
     armed_delay_params: &'a mut [DelayParams],
+    /// 调制效果池（合唱 / 镶边 / 颤音；与 `delay_pool` 同款借用视图）。
+    modulation_pool: &'a mut [Modulation],
+    armed_modulations: &'a mut [(EntityId, bool)],
+    armed_modulation_slots: &'a mut usize,
     /// 乒乓延迟的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
     delay_scratch: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     armed_pan_l: &'a mut [ParamSmoother],
@@ -1959,6 +1963,10 @@ struct BranchShare<'a> {
     armed_lane_delays: &'a mut [bool],
     /// 各统一槽位武装进去的 lane 延迟参数（与 `armed_delay_params` 同一条理由）。
     armed_lane_delay_params: &'a mut [DelayParams],
+    /// lane 调制效果池（合唱/镶边/颤音；统一槽位同下标）。
+    lane_modulation_pool: &'a mut [Modulation],
+    /// 各统一槽位的 lane 调制效果是否武装。
+    armed_lane_modulations: &'a mut [bool],
     /// ⭐ 本快照**整轨 lane 化生效**的轨（武装期算好；只读借用）。
     lane_active_tracks: &'a [EntityId],
     /// lane 组渲染暂存（左/右，逐组复用）。
@@ -2147,6 +2155,28 @@ fn process_insert_chain(
             *detector_db = measured_detector_db;
         }
         seen = true;
+    }
+
+    // --- ①b 调制效果级（合唱/镶边/颤音）：逐样本 ---
+    // 位置：通道条之后、磁带饱和之前；立体声入口左右各一条线。
+    // `mix = 0` 的器件在武装期仍占槽，但这里按 `is_active()` 守门 ⇒ 状态不推进。
+    for index in 0..*share.armed_modulation_slots {
+        if !share.armed_modulations[index].1 || share.armed_modulations[index].0 != track {
+            continue;
+        }
+        let device = &mut share.modulation_pool[index];
+        if !device.is_active() {
+            continue;
+        }
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            device.process_stereo(left, right);
+        } else {
+            device.process_mono(&mut share.track_scratch[..frames]);
+        }
     }
 
     // --- ② 磁带饱和级：逐样本（器件的接口是立体声块）---
@@ -2463,6 +2493,23 @@ fn process_lane_insert_chain(
             *detector_db = measured_detector_db;
         }
         seen = true;
+    }
+
+    // --- ①b 调制效果级（合唱/镶边/颤音）：组链接前段、通道条之后 ---
+    if share
+        .armed_lane_modulations
+        .get(slot)
+        .copied()
+        .unwrap_or(false)
+    {
+        let device = &mut share.lane_modulation_pool[slot];
+        if device.params().is_active() {
+            let (left, right) = (
+                &mut share.lane_scratch[..frames],
+                &mut share.lane_scratch_r[..frames],
+            );
+            device.process_stereo(left, right);
+        }
     }
 
     // --- ② 磁带饱和级（立体声入口：左右各一份状态、一次推进）---
@@ -4747,6 +4794,12 @@ pub struct EngineRuntime {
     ///
     /// 复用一个定长缓冲（与 [`Self::track_scratch`] 同一个形状）⇒ 零分配。
     delay_scratch: [[f32; DEFAULT_BLOCK_FRAMES]; 2],
+    /// **调制效果池**（合唱 / 镶边 / 颤音）：每槽一台，构造期建好固定延迟线。
+    modulation_pool: Box<[Modulation]>,
+    /// 本快照武装的调制效果 `(轨道, 是否武装)`；前 `armed_modulation_slots` 项有效。
+    armed_modulations: Box<[(EntityId, bool)]>,
+    /// 本快照武装的调制效果条数（前 `n` 项有效）。
+    armed_modulation_slots: usize,
     /// 累计被**插入器件的动态级**压过的帧数（与 [`EngineStats::insert_gain_reductions`] 同源）。
     insert_gain_reductions: u64,
     /// 插入器件累计最大衰减（dB；与 [`EngineStats::insert_max_reduction_db`] 同源）。
@@ -4849,6 +4902,11 @@ pub struct EngineRuntime {
     armed_lane_delays: Box<[bool]>,
     /// 各统一槽位武装进去的 lane 延迟参数（与 [`Self::armed_delay_params`] 同一条理由）。
     armed_lane_delay_params: Box<[DelayParams]>,
+    /// **lane 调制效果池**：每统一槽位一台，构造期按初始快照采样率建好（纪律同
+    /// [`Self::modulation_pool`]）。
+    lane_modulation_pool: Box<[Modulation]>,
+    /// 本快照各统一槽位的 lane 调制效果是否武装。
+    armed_lane_modulations: Box<[bool]>,
     /// ⭐ 本快照里**整轨 lane 化生效**的轨（武装期算好：组全武装 + 带链组
     /// 全有槽 + SFZ 扼流组未被切分跨组）。逐轨循环只查本表（前
     /// [`Self::lane_active_track_count`] 项），⛔ 不在逐块路径上重算资格。
@@ -5282,8 +5340,18 @@ impl EngineRuntime {
             lane_delay_pool.push(delay);
         }
         let lane_delay_pool = lane_delay_pool.into_boxed_slice();
+        let mut lane_modulation_pool: Vec<Modulation> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            lane_modulation_pool.push(Modulation::new(armed_reverb_sample_rate as f32));
+        }
+        let lane_modulation_pool = lane_modulation_pool.into_boxed_slice();
         // 参数目标表：同样在**构造期**按初始快照的采样率建满（每个平滑器的 `α`
         // 含一次 `exp`；回调内一次也不重算 —— 采样率不变时 `set_sample_rate` 直接返回）。
+        let mut modulation_pool: Vec<Modulation> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            modulation_pool.push(Modulation::new(armed_reverb_sample_rate as f32));
+        }
+        let modulation_pool = modulation_pool.into_boxed_slice();
         let params = ParamTable::with_slots(armed_reverb_sample_rate as f32, track_slots);
         let armed_master = slot.current().master();
         // ⭐ 就地写字段的**唯一**入口：它同时是"字段清单 == 结构体定义"的**编译期断言**。
@@ -5586,6 +5654,12 @@ impl EngineRuntime {
                 vec![DelayParams::default(); INSERT_SLOTS].into_boxed_slice()
             );
             put!(delay_scratch, [[0.0; DEFAULT_BLOCK_FRAMES]; 2]);
+            put!(modulation_pool, modulation_pool);
+            put!(
+                armed_modulations,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_modulation_slots, 0);
             put!(insert_gain_reductions, 0);
             put!(insert_max_reduction_db, 0.0);
             put!(insert_current_reduction_db, 0.0);
@@ -5647,6 +5721,11 @@ impl EngineRuntime {
             put!(
                 armed_lane_delay_params,
                 vec![DelayParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_modulation_pool, lane_modulation_pool);
+            put!(
+                armed_lane_modulations,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(
                 lane_active_tracks,
@@ -7327,6 +7406,9 @@ impl EngineRuntime {
             armed_delay_sample_rate,
             armed_delay_params,
             delay_scratch,
+            modulation_pool,
+            armed_modulations,
+            armed_modulation_slots,
             insert_delay_frames,
             insert_delay_rate_rejects,
             insert_delay_capacity_drops,
@@ -7346,6 +7428,8 @@ impl EngineRuntime {
             lane_delay_pool,
             armed_lane_delays,
             armed_lane_delay_params,
+            lane_modulation_pool,
+            armed_lane_modulations,
             lane_active_tracks,
             lane_active_track_count,
             lane_scratch,
@@ -8200,6 +8284,33 @@ impl EngineRuntime {
                     }
                 }
 
+                // --- 2c') 每轨插入器件的**调制效果级**（合唱/镶边/颤音）---
+                // 与通道条同一个槽位表形状：构造期已按固定容量建好延迟线；这里
+                // 只 `set_params`（标量赋值）与换主人时的 `reset`（填零）⇒ 零分配。
+                // 默认口径：`insert.modulation()` 空 ⇒ 本段不武装、逐样本段整段跳过。
+                *armed_modulation_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.modulation().iter().copied() {
+                        if *armed_modulation_slots >= PDC_SLOTS && *id != master {
+                            *insert_strip_capacity_drops =
+                                insert_strip_capacity_drops.wrapping_add(1);
+                            continue;
+                        }
+                        let slot = *armed_modulation_slots;
+                        let (existing, was_armed) = armed_modulations[slot];
+                        if existing == *id && was_armed {
+                            modulation_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            modulation_pool[slot].set_params(params);
+                        } else {
+                            modulation_pool[slot].reset();
+                            modulation_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            modulation_pool[slot].set_params(params);
+                            armed_modulations[slot] = (*id, true);
+                        }
+                        *armed_modulation_slots += 1;
+                    }
+                }
+
                 // --- 2c''') 每轨插入器件的**混响级**：与通道条同一个槽位表形状 ---
                 // [crate::insert]。延迟线在 `Self::new` 里就按**初始快照的采样率**
                 // 分配好了（`Reverb::set_sample_rate` 是本器件唯一的分配点）⇒ 这里
@@ -8554,6 +8665,7 @@ impl EngineRuntime {
                                 insert.sample_delay().len(),
                                 insert.saturation().len(),
                                 insert.delay().len(),
+                                insert.modulation().len(),
                             ] {
                                 if n > 1 {
                                     *insert_lane_multi_device_drops =
@@ -8716,6 +8828,23 @@ impl EngineRuntime {
                                 // 整级采样率守卫未过 ⇒ 本槽延迟不武装（同混响级
                                 // 的理由：⛔ 不留上一修订的旧武装位）。
                                 armed_lane_delays[slot] = false;
+                            }
+                            // ⑦ 调制效果级（合唱/镶边/颤音；同身份只换参数保状态；lane 只取首台，见上）。
+                            match insert.modulation().first().copied() {
+                                Some(params) => {
+                                    if same_identity && armed_lane_modulations[slot] {
+                                        lane_modulation_pool[slot].set_params(params);
+                                    } else {
+                                        lane_modulation_pool[slot]
+                                            .set_sample_rate(*armed_reverb_sample_rate as f32);
+                                        lane_modulation_pool[slot].reset();
+                                        lane_modulation_pool[slot].set_params(params);
+                                        armed_lane_modulations[slot] = true;
+                                    }
+                                }
+                                None => {
+                                    armed_lane_modulations[slot] = false;
+                                }
                             }
                             *armed_lane_slots += 1;
                         }
@@ -8913,6 +9042,9 @@ impl EngineRuntime {
                     armed_delays: &mut *armed_delays,
                     armed_delay_slots: &mut *armed_delay_slots,
                     armed_delay_params: &mut *armed_delay_params,
+                    modulation_pool: &mut *modulation_pool,
+                    armed_modulations: &mut *armed_modulations,
+                    armed_modulation_slots: &mut *armed_modulation_slots,
                     delay_scratch: &mut *delay_scratch,
                     armed_pan_l: &mut *armed_pan_l,
                     armed_pan_r: &mut *armed_pan_r,
@@ -8961,6 +9093,8 @@ impl EngineRuntime {
                     lane_delay_pool: &mut *lane_delay_pool,
                     armed_lane_delays: &mut *armed_lane_delays,
                     armed_lane_delay_params: &mut *armed_lane_delay_params,
+                    lane_modulation_pool: &mut *lane_modulation_pool,
+                    armed_lane_modulations: &mut *armed_lane_modulations,
                     lane_active_tracks: &lane_active_tracks[..*lane_active_track_count],
                     lane_scratch: &mut *lane_scratch,
                     lane_scratch_r: &mut *lane_scratch_r,
@@ -13357,6 +13491,9 @@ mod tests {
                 armed_delay_slots,
                 armed_delay_params,
                 delay_scratch,
+                modulation_pool,
+                armed_modulations,
+                armed_modulation_slots,
                 armed_pan_l,
                 armed_pan_r,
                 armed_pan_slots,
@@ -13401,6 +13538,8 @@ mod tests {
                 lane_delay_pool,
                 armed_lane_delays,
                 armed_lane_delay_params,
+                lane_modulation_pool,
+                armed_lane_modulations,
                 lane_active_tracks,
                 lane_active_track_count,
                 lane_scratch,
@@ -13460,6 +13599,9 @@ mod tests {
                 armed_delay_slots,
                 armed_delay_params,
                 delay_scratch,
+                modulation_pool,
+                armed_modulations,
+                armed_modulation_slots,
                 armed_pan_l,
                 armed_pan_r,
                 armed_pan_slots,
@@ -13507,6 +13649,8 @@ mod tests {
                 lane_delay_pool,
                 armed_lane_delays,
                 armed_lane_delay_params,
+                lane_modulation_pool,
+                armed_lane_modulations,
                 lane_active_tracks: &lane_active_tracks[..*lane_active_track_count],
                 lane_scratch,
                 lane_scratch_r,
