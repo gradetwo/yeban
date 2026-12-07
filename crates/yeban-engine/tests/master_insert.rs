@@ -492,12 +492,14 @@ impl yeban_engine::external::ExternalEffect for DoubleGain {
     fn name(&self) -> &str {
         "DoubleGain"
     }
+    // 同 trait 方法的豁免理由（见 external.rs）：桩在实时渲染里执行。
+    #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
         frames: usize,
         left: &mut [f32],
         right: &mut [f32],
-    ) -> Result<(), String> {
+    ) -> Result<(), yeban_engine::external::ExternalEffectError> {
         for index in 0..frames {
             left[index] *= 2.0;
             right[index] *= 2.0;

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use yeban_engine::external::ExternalEffect;
+use yeban_engine::external::{ExternalEffect, ExternalEffectError};
 use yeban_model::project::YebanProjectV1;
 use yeban_plugin_host::clap::{ClapInstance, ClapModule};
 use yeban_plugin_host::{PluginInstance, PluginKind};
@@ -22,15 +22,25 @@ impl ExternalEffect for ClapLiveEffect {
         &self.name
     }
 
+    // 同 trait 方法的豁免理由（见 external.rs）：适配器在音频线程返回该错误。
+    #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
         _frames: usize,
         left: &mut [f32],
         right: &mut [f32],
-    ) -> Result<(), String> {
+    ) -> Result<(), ExternalEffectError> {
+        // ⛔ 音频线程不做格式化分配：错误码 + 详情进内联固定缓冲（零分配），完整消息
+        // 由控制线程在 ExternalEffectSlot::last_error 里格式化。
         self.instance
             .process_audio_in_place(left, right)
-            .map_err(|error| format!("CLAP 实时处理失败（{}）：{error}", self.name))
+            .map_err(|error| {
+                ExternalEffectError::from_display(
+                    yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
+                    "CLAP 实时处理失败",
+                    &error,
+                )
+            })
     }
 }
 
