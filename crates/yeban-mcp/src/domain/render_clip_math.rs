@@ -117,52 +117,8 @@ pub fn combined_gain_db(clip_gain_db: f32, track_volume_db: f32, audible: bool) 
 
 /// 素材声道数 → 母线声道数的映射方式。
 ///
-/// 这张表就是"支持矩阵"里**声道那一维**的可执行形式：
-/// 只有 [`Self::Identity`] / [`Self::MonoToAll`] / [`Self::StereoToMono`] 三种，
-/// 其余组合（例如 6 声道素材进立体声母线）返回 `None` —— 那时**拒绝**，
-/// 而不是悄悄丢声道（丢声道是不可闻的错误，正是"不许静默出错"要消灭的东西）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChannelLayout {
-    /// 声道数相同：逐声道一一对应。
-    Identity,
-    /// 单声道素材：复制到每一个母线声道。
-    MonoToAll,
-    /// 双声道素材进单声道母线：`(L + R) / 2`。
-    StereoToMono,
-}
-
-impl ChannelLayout {
-    /// 进响应的规范名字。
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Identity => "identity",
-            Self::MonoToAll => "mono-to-all",
-            Self::StereoToMono => "stereo-to-mono",
-        }
-    }
-}
-
-/// 判定声道布局；不支持的组合返回 `None`。
-///
-/// 支持：`asset == out`（恒等）、`asset == 1`（单声道复制到任意母线）、
-/// `asset == 2 && out == 1`（双声道折叠）。
-#[must_use]
-pub fn channel_layout(asset_channels: u16, out_channels: usize) -> Option<ChannelLayout> {
-    if asset_channels == 0 || out_channels == 0 {
-        return None;
-    }
-    if usize::from(asset_channels) == out_channels {
-        return Some(ChannelLayout::Identity);
-    }
-    if asset_channels == 1 {
-        return Some(ChannelLayout::MonoToAll);
-    }
-    if asset_channels == 2 && out_channels == 1 {
-        return Some(ChannelLayout::StereoToMono);
-    }
-    None
-}
+/// 素材声道数 → 母线声道数的映射方式及判定函数（重导出 `yeban_render::clip_source` 唯一实现）。
+pub use yeban_render::clip_source::{ChannelLayout, channel_layout};
 
 /// 素材采样率是否必须转换才能进这条渲染管线。
 ///

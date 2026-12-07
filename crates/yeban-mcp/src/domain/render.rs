@@ -5947,22 +5947,7 @@ fn audible_end_tick(track: &TrackV3) -> Option<u64> {
 }
 
 /// 一个音频片段摆放的**帧区间 + 左右增益**（tick→帧的换算已在构造时做完）。
-#[derive(Clone, Debug, PartialEq)]
-struct ClipSpan {
-    /// 起始帧（含）。
-    start: i64,
-    /// 结束帧（不含）。
-    end: i64,
-    /// 素材里的起始帧（`#241`）：循环重复时每一遍只搬循环区间那一段素材。
-    /// 未裁剪/旧工程的非循环摆放为 `0` ⇒ 与加循环展开之前逐位相同。
-    source_offset: i64,
-    /// 左声道增益（片段 `gain_db` + 音轨 `volume_db` → 线性，× 等功率声相）。
-    gain_l: f32,
-    /// 右声道增益。
-    gain_r: f32,
-    /// T-FIX-374：等功率淡入淡出窗口（绝对帧；`None` = 无 fade，旧行为）。
-    fade_window: Option<Arc<ClipFadeWindow>>,
-}
+use yeban_render::clip_source::{ClipPcm, ClipSpan};
 
 /// 一个**已经解码（必要时已重采样）**的音频资产的共享载体。
 ///
@@ -5978,149 +5963,22 @@ struct PreparedAsset {
     frames: i64,
 }
 
-/// 音频片段源：把一份**已经解码好**的 PCM 按 placement 的帧区间搬进母带。
-///
-/// 语义（全部是刻意的、可判据化的）：
-///
-/// - **累加**（不是覆写）：调用方负责先把缓冲清零（引擎源自己 `fill(0.0)`，
-///   本类型只往上加）；
-/// - **块无关**：某帧的取值只由 `帧号 - 片段起点` 决定，与块边界、块大小、
-///   线程数、块的到达顺序都无关 ⇒ 母带逐位可复现；
-/// - **硬切**：`placement.duration_ticks` 换算出的区间之外一律不加，
-///   素材比区间长就截断、比区间短就留静音（没有淡入淡出 —— 本模型版本
-///   没有交叉淡化字段，凭空造一个是发明规范）；
-/// - **重叠相加**：同一素材的多个摆放重叠时按 `(start, end, gain 位型)` 全序
-///   依次累加（[ARCH-DET-002]：浮点加法不满足结合律，顺序必须与输入顺序无关）。
-struct AudioClipSource {
-    asset: Arc<PreparedAsset>,
-    /// 对齐拉伸后的替代 PCM（[ADR-0067] Pre-Insert warped 缓存，与 app
-    /// 侧 `AudioClipSource::warped` 同一语义）。`Some` 时渲染读它；
-    /// `None`（默认）时行为与旧版逐位相同。调用方保证同采样率、同声道数。
-    warped: Option<Arc<PreparedAsset>>,
-    /// 声道布局（素材声道数 → 母线声道数）。
-    layout: clip_math::ChannelLayout,
-    /// 摆放区间，**已按 `(start, end, gain)` 全序排好**。
-    spans: Vec<ClipSpan>,
-}
-
-impl AudioClipSource {
-    /// 装上对齐拉伸后的替代 PCM（链式调用用）。
-    /// 当前仅测试调用：声乐导入管线（后续接线）将在 Pre-Insert 阶段调用它。
-    #[allow(dead_code)]
-    fn with_warped(mut self, warped: Arc<PreparedAsset>) -> Self {
-        self.warped = Some(warped);
-        self
-    }
-    /// 把每个区间夹进 `[0, frames)`（母带长度在构造之后才知道）。
-    fn clamp_to(&mut self, frames: u64) {
-        let limit = i64::try_from(frames).unwrap_or(i64::MAX);
-        for span in &mut self.spans {
-            span.start = span.start.clamp(0, limit);
-            span.end = span.end.clamp(0, limit);
-        }
-        self.spans.retain(|span| span.start < span.end);
+impl ClipPcm for PreparedAsset {
+    fn samples(&self) -> &[f32] {
+        &self.samples
     }
 
-    /// 按 `[ARCH-DET-002]` 的固定全序排好区间。
-    fn sort_spans(&mut self) {
-        self.spans.sort_by(|a, b| {
-            a.start
-                .cmp(&b.start)
-                .then(a.end.cmp(&b.end))
-                .then(a.source_offset.cmp(&b.source_offset))
-                .then(a.gain_l.to_bits().cmp(&b.gain_l.to_bits()))
-                .then(a.gain_r.to_bits().cmp(&b.gain_r.to_bits()))
-        });
+    fn source_channels(&self) -> u16 {
+        self.source_channels
     }
 
-    /// 本块内某一帧在**素材**里的下标（超出素材则 `None`）。
-    fn asset_frame(asset: &PreparedAsset, span: &ClipSpan, global: i64) -> Option<usize> {
-        let offset = global
-            .saturating_sub(span.start)
-            .saturating_add(span.source_offset);
-        if offset < 0 || offset >= asset.frames {
-            return None;
-        }
-        usize::try_from(offset).ok()
+    fn frames(&self) -> i64 {
+        self.frames
     }
 }
 
-impl AudioSource for AudioClipSource {
-    /// ⭐ 第五份报告 B-1：本源按 `context.first_frame` **绝对寻址**
-    /// （片段区间与素材偏移都是绝对帧算术），没有顺序播放头 ⇒
-    /// 定位恒成功；跨过区间起点已开始的片段照常出它在区间内的部分
-    /// （与引擎音符的冷启动不同 —— 片段是录音材料，起点是切口不是
-    /// 触发点）。
-    fn seek_to(&mut self, _frame: u64) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
-        let channels = context.channels;
-        // Warped 替代优先（与 app 侧同一语义）。
-        let asset = self.warped.as_ref().unwrap_or(&self.asset);
-        if channels == 0 || self.spans.is_empty() || asset.frames <= 0 {
-            return Ok(());
-        }
-        let source_channels = usize::from(asset.source_channels);
-        let block_start = i64::try_from(context.first_frame).unwrap_or(i64::MAX);
-        let block_end =
-            block_start.saturating_add(i64::try_from(context.frames).unwrap_or(i64::MAX));
-        for span in &self.spans {
-            // spans 按 start 升序: 一旦起点已经在块之后, 后面的也不可能落进来。
-            if span.start >= block_end {
-                break;
-            }
-            if span.end <= block_start {
-                continue;
-            }
-            let from = span.start.max(block_start);
-            let to = span.end.min(block_end);
-            for global in from..to {
-                let Some(asset_frame) = Self::asset_frame(asset, span, global) else {
-                    continue;
-                };
-                let source_base = asset_frame * source_channels;
-                let fade_gain = span.fade_window.as_deref().map_or(1.0, |window| {
-                    window.gain_at(u64::try_from(global).unwrap_or(0))
-                });
-                let index = usize::try_from(global - block_start).unwrap_or(0);
-                let out_base = index * channels;
-                match self.layout {
-                    clip_math::ChannelLayout::Identity => {
-                        for channel in 0..channels {
-                            let gain = channel_gain(span, channel);
-                            out[out_base + channel] +=
-                                asset.samples[source_base + channel] * gain * fade_gain;
-                        }
-                    }
-                    clip_math::ChannelLayout::MonoToAll => {
-                        let value = asset.samples[source_base];
-                        for channel in 0..channels {
-                            let gain = channel_gain(span, channel);
-                            out[out_base + channel] += value * gain * fade_gain;
-                        }
-                    }
-                    clip_math::ChannelLayout::StereoToMono => {
-                        let mixed =
-                            (asset.samples[source_base] + asset.samples[source_base + 1]) * 0.5;
-                        out[out_base] += mixed * span.gain_l * fade_gain;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// 某一输出声道的增益（第 0 声道左、第 1 声道右，其余不参与）。
-fn channel_gain(span: &ClipSpan, channel: usize) -> f32 {
-    match channel {
-        0 => span.gain_l,
-        1 => span.gain_r,
-        _ => 0.0,
-    }
-}
+/// 音频片段源（复用 `yeban_render::clip_source::AudioClipSource` 唯一实现）。
+type AudioClipSource = yeban_render::clip_source::AudioClipSource<PreparedAsset>;
 
 /// 一条音轨的复合源：**MIDI 合成 ⊕ 音频片段**（固定顺序相加）。
 ///

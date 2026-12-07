@@ -99,6 +99,7 @@ pub mod dither;
 // 两个导出（MCP 的 `yeban_render_master` 与 app 的 `--export-wav`）共用这一份。
 pub mod audio_clip_transform;
 pub mod automation;
+pub mod clip_source;
 // 母带导出的**LRA 测量**与**响度归一化预设**（本 crate 新增; 补 `yeban-dsp` 侧
 // `N4`（LRA 未实现）与仓库里"没有响度归一化"这两个缺口, 见该模块头的规范状态一节）。
 pub mod mastering;
