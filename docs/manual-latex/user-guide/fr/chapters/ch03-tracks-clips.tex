@@ -69,11 +69,11 @@ Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null}
 
 \subsection{Regroupement et repli des pistes}
 
-Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1988}).
+Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1994}).
 
-La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs:2100}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs:5222}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
+La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs:2106}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1485}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs:5362}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
 
-Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs:3129} ; contrôle de référence pendante dans \texttt{project.rs:3131}, contrôle de cycle dans \texttt{:3223}).
+Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs:3208} ; contrôle de référence pendante dans \texttt{project.rs:3137}, contrôle de cycle dans \texttt{:3232}).
 
 La version actuelle n'a aucune entrée d'interface pour définir une piste parente : ni menu de regroupement, ni bouton, ni flèche de repli, et la surface d'outils MCP n'a pas non plus de formulaire pour cela ; l'entrée et le comportement de la flèche de repli seront documentés une fois T-FIX-2005609 livré. Cette section documente uniquement le comportement de modèle déjà livré.
 
@@ -81,9 +81,9 @@ La version actuelle n'a aucune entrée d'interface pour définir une piste paren
 
 Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme \texttt{setTrackColor} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
 
-Le type de piste n'est indiqué que par un badge texte et une bande de couleur : l'en-tête porte une pastille de type (MIDI or, AUD or profond, AUX couleur d'accent) surmontée d'un badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}) ; aucun glyphe d'icône séparé n'existe.
+L'en-tête de piste n'affiche ni pastille de type ni badge de type : le type de piste se distingue par le contenu de la piste et par l'entrée du menu de création de piste.
 
-Les pastilles de section, de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : la pastille de section est sur la barre de section de l'arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), celle de scène sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}) ; l'interface ne peut pas les modifier.
+Les pastilles de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : celle de scène est sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}) ; l'interface ne peut pas les modifier.
 
 \subsection{Créer un clip}
 
@@ -124,7 +124,7 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 
 \subsection{Renommer un clip}
 
-Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:5902}, \texttt{:5909})
+Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host.rs:2926}, \texttt{crates/yeban-app/src/elements.rs:6179}, \texttt{:6186})
 
 \subsection{Menu contextuel du clip dans l'arrangement}
 
@@ -226,17 +226,17 @@ Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que 
 
 \begin{itemize}[leftmargin=1.5em]
 \item Sélectionnez le clip et appuyez sur \texttt{Cmd+M} (\texttt{Ctrl+M} sous Windows/Linux) pour basculer le muet.
-\item Un clip muet est dessiné avec un \textbf{fond enfoncé} et le nom de l'en-tête reçoit l'étiquette \texttt{(Muet)} ; l'annulation retire les deux.
+\item Un clip muet ne se distingue que par l'étiquette de gain \texttt{Muted} (\texttt{crates/yeban-app/src/bridge.rs:10077}) : le nom ne reçoit aucun suffixe et l'en-tête n'a pas de fond propre au muet ; l'annulation retire l'étiquette.
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}
 
-Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:948-953} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:43352-43370}) ; si le modèle refuse, l'application ne réessaie pas.
+Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:958-959} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:46854}) ; si le modèle refuse, l'application ne réessaie pas.
 
 \subsection{Mettre un clip en sourdine}
 
 Un clip sélectionné se met en sourdine avec \texttt{Cmd/Ctrl+M}, et une seconde pression rétablit le son. Le raccourci n'agit que dans la vue Arrangement (dans la vue Session, la sélection n'est que la dernière lecture laissée par l'autre vue, et le raccourci ne modifiera pas un objet que vous ne voyez pas). En sélection multiple, chaque clip bascule selon sa propre valeur actuelle, tout le lot est validé atomiquement et annulé en une seule étape ; la sélection reste (sourdine n'est pas suppression), une seconde pression rétablit donc le son.
 
-L'état se voit dans l'arrangement : le fond de l'en-tête du clip s'assombrit et la ligne du nom reçoit le suffixe « (muet) ». La sourdine de clip est indépendante du mute/solo de piste : le mute de piste coupe toute la piste, la sourdine de clip ne touche que ce placement et les autres clips de la piste continuent de sonner ; les deux se cumulent, et chacun a sa propre annulation.
+L'état se voit dans l'arrangement : seul le libellé de gain affiche \texttt{Muted} (masqué quand le bloc fait moins de 110 px de large). La sourdine de clip est indépendante du mute/solo de piste : le mute de piste coupe toute la piste, la sourdine de clip ne touche que ce placement et les autres clips de la piste continuent de sonner ; les deux se cumulent, et chacun a sa propre annulation.
 
 Le repère affiché n'est qu'une projection en lecture seule : la seule source de vérité est \texttt{ClipPlacement::muted} dans le projet, l'interface n'en garde pas une seconde copie ; à la validation de \texttt{SetClipPlacementMuted}, \texttt{old\_muted} doit être égal, valeur par valeur, à l'état courant du projet (chaque clip utilise la sienne dans un lot), sinon une seule annulation basculerait le mauvais état.
 
@@ -287,12 +287,7 @@ d'emplacements. L'état de la table de mixage n'en fait pas partie.
 
 Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.
 
-Quand le groupe est refusé, la barre d'état en donne la raison : si un membre sortirait
-de la plage des pistes, « Glisser-déposer du groupe refusé : un membre sortirait de la
-plage des pistes (tous les clips restent en place) » ; si un membre franchirait le début
-de la timeline, « Glisser-déposer du groupe refusé : un membre franchirait le début de la
-timeline (espacements internes conservés) », avec le texte d'état « Groupe non déplacé »
-en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
+Quand le groupe est refusé, la barre d'état en donne la raison (texte de l'interface en chinois, \texttt{crates/yeban-app/src/host.rs:48734}, \texttt{:48736}) : si un membre sortirait de la plage des pistes, « 整组拖动被拒：有成员会越出轨道范围（已保持原轨原位） » ; si un membre franchirait le début de la timeline, « 整组拖动被拒：有成员会越过时间轴起点（已保持组内间距） », avec le texte d'état « 整组未移动 » (\texttt{host.rs:48739}) en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
 ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'affiche. Le critère est que les indices de ligne des pistes membres doivent tous pouvoir être lus : s'il manque ne serait-ce qu'un seul indice de ligne, le décalage vertical est ramené à zéro.
 
 \section{Plugins, SFZ et bibliothèque d'échantillons}
@@ -304,7 +299,7 @@ L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage
 \begin{enumerate}
   \item \textbf{Balayage} : dans « Répertoires de balayage supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Balayer ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas tout le balayage : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
   \item \textbf{Chargement} : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d'échec, le message d'erreur d'origine s'affiche sur une ligne d'erreur rouge, sans qu'un autre plugin par défaut soit substitué.
-  \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Enregistrement uniquement : ce plugin n'est pas exécuté pendant la lecture en direct ; l'export hors ligne et la prévisualisation du morceau complet exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) ». Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin.
+  \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (\texttt{crates/yeban-app/src/plugin\_panel.rs:66}). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin.
   \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
 \end{enumerate}
 
@@ -578,9 +573,7 @@ et le rapport nomme la piste et la raison exacte. Un bake absent est donc un ét
 visible, pas une perte silencieuse de données.
 
 
-\section{Groupes de pistes et repli}
-
-Le groupement de pistes ne change que la **relation parent-enfant d'affichage** (\texttt{TrackV3.folder\_id}) ; il n'a aucune sémantique audio et ne touche ni mute, ni solo, ni volume, ni routage, ni clips. La couche modèle pose ou efface un parent avec \texttt{Op::SetTrackFolder} ; le parent doit exister et ne peut pas être la piste elle-même, un parent absent ou un cycle étant refusé avant écriture par \texttt{TrackNotFound} ou \texttt{FolderCycle}. L'entrée graphique n'est pas encore implémentée (son chemin sera documenté quand T-FIX-2005609 arrivera).
+Pour le regroupement et le repli des pistes, voir la section « Regroupement et repli des pistes ».
 
 \section{Cartographie des sujets d'aide}
 
