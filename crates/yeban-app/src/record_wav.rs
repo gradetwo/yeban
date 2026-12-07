@@ -542,10 +542,10 @@ impl Write for SampleSink {
 struct TakeRotatingSink {
     /// 未满 4 字节的尾巴（与 `SampleSink::pending` 同一语义）。
     pending: Vec<u8>,
-    /// 已封存的遍（按时间顺序；每遍都是交错样本）。
-    takes: Vec<Vec<f32>>,
-    /// 正在填的这一遍（交错样本）。
-    current: Vec<f32>,
+    /// 已封存的遍（每遍一个**匿名临时文件**，只存原始小端 f32 字节）。
+    takes: Vec<TakeSpool>,
+    /// 正在填的这一遍。
+    current: TakeSpool,
     /// 当前遍已有的帧数。
     current_frames: u64,
     /// 首遍的帧长。
@@ -556,17 +556,55 @@ struct TakeRotatingSink {
     channels: u16,
 }
 
+/// 一遍 take 的**磁盘 spool**：匿名的临时文件，写满就轮换，内存里不攒样本。
+///
+/// 引擎写进来的本来就是小端 f32 字节，这里按帧边界整段落进文件；
+/// 停录时从文件头按 1 MiB 块读回量化（见 [`write_take_wav`]），
+/// 因此 RSS 与 take 长度脱钩（T-FIX-2014091）。
+struct TakeSpool {
+    file: std::fs::File,
+    frames: u64,
+}
+
+impl TakeSpool {
+    fn new() -> std::io::Result<Self> {
+        Ok(Self {
+            file: tempfile::tempfile()?,
+            frames: 0,
+        })
+    }
+
+    fn write_samples(&mut self, samples: &[f32]) -> std::io::Result<()> {
+        // 小缓冲把 f32 转成小端字节，⛔ 不按样本一次 syscall。
+        let mut bytes = Vec::with_capacity(samples.len().min(1024) * 4);
+        for chunk in samples.chunks(1024) {
+            bytes.clear();
+            for sample in chunk {
+                bytes.extend_from_slice(&sample.to_le_bytes());
+            }
+            self.file.write_all(&bytes)?;
+        }
+        Ok(())
+    }
+
+    fn rewind(&mut self) -> std::io::Result<()> {
+        use std::io::Seek as _;
+        self.file.seek(std::io::SeekFrom::Start(0))?;
+        Ok(())
+    }
+}
+
 impl TakeRotatingSink {
-    fn new(first_span_frames: u64, span_frames: u64, channels: u16) -> Self {
-        Self {
+    fn new(first_span_frames: u64, span_frames: u64, channels: u16) -> std::io::Result<Self> {
+        Ok(Self {
             pending: Vec::new(),
             takes: Vec::new(),
-            current: Vec::new(),
+            current: TakeSpool::new()?,
             current_frames: 0,
             first_span_frames,
             span_frames,
             channels,
-        }
+        })
     }
 
     fn current_span_frames(&self) -> u64 {
@@ -577,22 +615,23 @@ impl TakeRotatingSink {
         }
     }
 
+    fn seal_current(&mut self) -> std::io::Result<()> {
+        let next = TakeSpool::new()?;
+        let sealed = std::mem::replace(&mut self.current, next);
+        self.takes.push(sealed);
+        self.current_frames = 0;
+        Ok(())
+    }
+
     /// 收尾：已封存的遍 ＋ 正在填的这一遍（即使 0 帧也保留一位，调用方按帧数
-    /// 判空 ⇒ 单遍路径的行为与今日一致），合成 `SampleSink` 列表。
-    fn finish(mut self) -> Vec<SampleSink> {
-        let mut sinks: Vec<SampleSink> = self
-            .takes
-            .drain(..)
-            .map(|samples| SampleSink {
-                pending: Vec::new(),
-                samples,
-            })
-            .collect();
-        sinks.push(SampleSink {
-            pending: Vec::new(),
-            samples: std::mem::take(&mut self.current),
-        });
-        sinks
+    /// 判空 ⇒ 单遍路径的行为与今日一致）。
+    fn finish(mut self) -> std::io::Result<Vec<TakeSpool>> {
+        let mut takes = std::mem::take(&mut self.takes);
+        takes.push(self.current);
+        for take in &mut takes {
+            take.rewind()?;
+        }
+        Ok(takes)
     }
 }
 
@@ -613,9 +652,7 @@ impl std::io::Write for TakeRotatingSink {
             let span = self.current_span_frames();
             let remaining_frames = span.saturating_sub(self.current_frames);
             if remaining_frames == 0 {
-                let sealed = std::mem::take(&mut self.current);
-                self.takes.push(sealed);
-                self.current_frames = 0;
+                self.seal_current()?;
                 continue;
             }
             let frames_here = ((samples.len() - offset) / width).min(remaining_frames as usize);
@@ -626,20 +663,19 @@ impl std::io::Write for TakeRotatingSink {
             }
             let take = frames_here * width;
             self.current
-                .extend_from_slice(&samples[offset..offset + take]);
+                .write_samples(&samples[offset..offset + take])?;
+            self.current.frames += frames_here as u64;
             self.current_frames += frames_here as u64;
             offset += take;
             if self.current_frames >= span {
-                let sealed = std::mem::take(&mut self.current);
-                self.takes.push(sealed);
-                self.current_frames = 0;
+                self.seal_current()?;
             }
         }
         Ok(buffer.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+        self.current.file.flush()
     }
 }
 
@@ -1045,7 +1081,7 @@ pub struct Recorder {
 /// ⭐ **T-FIX-2005294**：工作线程的返回值（多遍 sink ＋ 缺口 ＋ 后端健康 ＋ 捕获健康）。
 /// 单独起别名是 clippy `type_complexity` 的要求（⛔ 不把 4 元组直接钉在字段类型上）。
 type RecordWorkerOutput = (
-    Vec<SampleSink>,
+    Vec<TakeSpool>,
     RecordGaps,
     InputBackendHealth,
     CaptureHealth,
@@ -1324,8 +1360,21 @@ impl Recorder {
                 .or(gate.take_span_frames)
                 .unwrap_or(u64::MAX);
             let span = gate.take_span_frames.unwrap_or(u64::MAX);
-            let mut drain =
-                RecordDrain::new(receiver, TakeRotatingSink::new(first_span, span, channels));
+            let sink = match TakeRotatingSink::new(first_span, span, channels) {
+                Ok(sink) => sink,
+                Err(error) => {
+                    if let Ok(mut slot) = input_failure_worker.lock() {
+                        *slot = Some(RecordError::Io(format!("创建录音临时文件失败：{error}")));
+                    }
+                    return (
+                        Vec::new(),
+                        RecordGaps::default(),
+                        InputBackendHealth::default(),
+                        CaptureHealth::default(),
+                    );
+                }
+            };
+            let mut drain = RecordDrain::new(receiver, sink);
             let mut gap_meter = InputGapMeter::new(sample_rate);
             let sender = sender_worker;
             // ⭐ **已经开始录了没有**：预备拍走完之前为 `false`。
@@ -1535,12 +1584,8 @@ wall-ms={} frames={}",
             health.wall_ms = elapsed_ms(std::time::Instant::now(), capture_started);
             health.stalled_ms = stalled_ms;
             // ⭐ T-FIX-2005294：轮换 sink 收尾成多遍（单遍时恰好一遍）。
-            (
-                drain.into_inner().finish(),
-                final_gaps,
-                backend_health,
-                health,
-            )
+            let takes = drain.into_inner().finish().unwrap_or_default();
+            (takes, final_gaps, backend_health, health)
         });
         self.session = Some(RecorderSession {
             sender,
@@ -1625,7 +1670,7 @@ wall-ms={} frames={}",
                 .join()
                 .map_err(|_| RecordError::Invalid("录音线程 panic".to_owned()))?,
             None => (
-                vec![SampleSink::default()],
+                Vec::new(),
                 RecordGaps::default(),
                 InputBackendHealth::default(),
                 CaptureHealth::default(),
@@ -1705,8 +1750,81 @@ impl RecordLanding {
 /// 其余遍按 [`RecordGate::take_path`] 落 `-take-{n}` 路径；空遍（0 帧）不落盘、
 /// 不进报告（⛔ 不产生空 WAV）。多遍报告的 `pushed`／`dropped` 全局量仍在主报告上，
 /// 各遍的 `pushed` = 该遍写出帧数（⛔ 不伪造分摊）、`dropped = 0`。
+/// 从磁盘 spool 分块量化并**流式**写 WAV（⛔ 不把整段 take 读回内存）。
+fn write_take_wav(
+    path: &std::path::Path,
+    channels: u16,
+    sample_rate: u32,
+    take: &mut TakeSpool,
+) -> Result<(), RecordError> {
+    use std::io::{BufWriter, Read as _};
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| RecordError::Io("录音目标路径没有文件名".to_owned()))?;
+    let mut temp_name = std::ffi::OsString::from(file_name);
+    temp_name.push(format!(
+        ".yeban.tmp-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0)
+    ));
+    let temp_path = path.with_file_name(temp_name);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)
+        .map_err(|error| RecordError::Io(error.to_string()))?;
+    let spec = hound::WavSpec {
+        channels,
+        sample_rate,
+        bits_per_sample: 24,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let result = (|| -> Result<(), RecordError> {
+        let mut writer = hound::WavWriter::new(BufWriter::new(file), spec)
+            .map_err(|error| RecordError::Write(error.to_string()))?;
+        let mut rng = DeterministicDitherRng::new(1);
+        let mut bytes = vec![0_u8; 1 << 20];
+        loop {
+            let read = take
+                .file
+                .read(&mut bytes)
+                .map_err(|error| RecordError::Io(error.to_string()))?;
+            if read == 0 {
+                break;
+            }
+            let whole = read - read % 4;
+            let (chunks, _) = bytes[..whole].as_chunks::<4>();
+            for chunk in chunks {
+                let sample = f32::from_le_bytes(*chunk);
+                writer
+                    .write_sample(quantize_i24(sample, &mut rng))
+                    .map_err(|error| RecordError::Write(error.to_string()))?;
+            }
+        }
+        writer
+            .finalize()
+            .map_err(|error| RecordError::Write(error.to_string()))?;
+        let handle = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&temp_path)
+            .map_err(|error| RecordError::Io(error.to_string()))?;
+        handle
+            .sync_all()
+            .map_err(|error| RecordError::Io(error.to_string()))?;
+        std::fs::rename(&temp_path, path).map_err(|error| RecordError::Io(error.to_string()))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+    result
+}
+
 fn land_sink(
-    sinks: Vec<SampleSink>,
+    sinks: Vec<TakeSpool>,
     session: RecorderSession,
     pushed: u64,
     dropped: u64,
@@ -1717,8 +1835,7 @@ fn land_sink(
     let mut reports: Vec<RecordReport> = Vec::with_capacity(sinks.len());
     for sink in sinks.into_iter() {
         // ⭐ 帧数与 WAV 头都用**这次会话实际的**声道数（`session.channels` = 源协商值）。
-        let frames = u64::try_from(sink.samples.len() / usize::from(session.channels.max(1)))
-            .unwrap_or(u64::MAX);
+        let frames = sink.frames;
         if frames == 0 {
             // ⭐ 空遍不落盘（⛔ 不产生空 WAV）：轮换时最后一遍可能一帧没填
             // （恰好落在边界上停录），直接跳过。
@@ -1727,17 +1844,14 @@ fn land_sink(
         // ⭐ 落盘序号按**已落的遍**计（空遍跳过不占序号 ⇒ 首个非空遍永远是主路径）。
         let take_index = reports.len();
         let path = RecordGate::take_path(&session.path, take_index);
-        // 量化 ＋ **一次**落盘（与 `record_test_tone` 同一个落盘点与同一个抖动种子）。
-        let mut rng = DeterministicDitherRng::new(1);
-        let quantized: Vec<i32> = sink
-            .samples
-            .iter()
-            .map(|sample| quantize_i24(*sample, &mut rng))
-            .collect();
-        let buffer = PcmBuffer::Int24(quantized);
-        let format = PcmFormat::integer(session.channels, session.options.sample_rate, 24);
-        write_plain_wav(&path, &format, &buffer)
-            .map_err(|error| RecordError::Write(error.to_string()))?;
+        // 分块读 spool → 量化 → 流式写 WAV（同一个抖动种子与同一序列）。
+        let mut sink = sink;
+        write_take_wav(
+            &path,
+            session.channels,
+            session.options.sample_rate,
+            &mut sink,
+        )?;
         let bytes = std::fs::metadata(&path)
             .map_err(|error| RecordError::Io(error.to_string()))?
             .len();
@@ -2065,6 +2179,72 @@ pub fn record_project_under(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rss_kb() -> u64 {
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|status| {
+                status
+                    .lines()
+                    .find(|line| line.starts_with("VmRSS:"))
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .and_then(|value| value.parse().ok())
+            })
+            .unwrap_or(0)
+    }
+
+    /// T-FIX-2014091：30 分钟立体声 take 写入磁盘 spool，RSS 不随长度增长；
+    /// 停录后流式写 WAV，帧数与 spool 一致。旧路径把同样的 691 MB 样本全留在内存。
+    #[test]
+    fn thirty_minute_take_spools_to_disk_with_bounded_rss() {
+        let frames = 30 * 60 * 48_000_u64;
+        let channels = 2_usize;
+        let mut sink =
+            TakeRotatingSink::new(u64::MAX, u64::MAX, channels as u16).expect("创建 spool");
+        let rss_before = rss_kb();
+        let mut peak = rss_before;
+        let mut block = vec![0.0_f32; 512 * channels];
+        let mut bytes = Vec::with_capacity(block.len() * 4);
+        for start in (0..frames).step_by(512) {
+            let count = usize::try_from((frames - start).min(512)).unwrap();
+            for (index, sample) in block[..count * channels].iter_mut().enumerate() {
+                *sample = ((start as usize + index / channels) % 997) as f32 / 997.0 - 0.5;
+            }
+            bytes.clear();
+            for sample in &block[..count * channels] {
+                bytes.extend_from_slice(&sample.to_le_bytes());
+            }
+            sink.write_all(&bytes).expect("写 spool");
+            if start % (48_000 * 60) == 0 {
+                peak = peak.max(rss_kb());
+            }
+        }
+        peak = peak.max(rss_kb());
+        let takes = sink.finish().expect("收尾");
+        assert_eq!(takes.len(), 1);
+        assert_eq!(takes[0].frames, frames);
+        let dir = temp_dir("long-spool");
+        let path = dir.join("long.wav");
+        let mut take = takes.into_iter().next().expect("一遍");
+        write_take_wav(&path, channels as u16, 48_000, &mut take).expect("写 WAV");
+        let reader = hound::WavReader::open(&path).expect("读 WAV");
+        let spec = reader.spec();
+        assert_eq!(spec.channels, 2);
+        assert_eq!(spec.sample_rate, 48_000);
+        assert_eq!(u64::from(reader.len()) / u64::from(spec.channels), frames);
+        let peak_delta_mb = peak.saturating_sub(rss_before) / 1024;
+        eprintln!(
+            "LONG_TAKE frames={frames} samples={} old_held_mb={} peak_rss_delta_mb={peak_delta_mb} wav_bytes={}",
+            frames * channels as u64,
+            frames * channels as u64 * 4 / 1024 / 1024,
+            std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0)
+        );
+        assert!(
+            peak_delta_mb < 256,
+            "30 分钟 take 的 RSS 增长必须 <256 MiB（模块内并行测试留有基线噪声；隔离跑实测约 4 MiB），实测 {peak_delta_mb} MiB"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

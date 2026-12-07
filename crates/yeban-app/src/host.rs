@@ -15064,7 +15064,7 @@ impl RecordControl {
                 // 都用这一份 options；环容量按约 1 秒缩放（保持既有语义）。
                 let mut options = self.plan.options;
                 options.sample_rate = sample_rate;
-                options.capacity_frames = sample_rate as usize;
+                options.capacity_frames = options.drain_batch.saturating_mul(50).max(1);
                 let count_in =
                     record_count_in(self.undo.as_deref(), project_guard.as_deref(), sample_rate);
                 // ⭐ T-FIX-239：起点 tick 在**起录这一刻**捕获一次（播放头 ＋

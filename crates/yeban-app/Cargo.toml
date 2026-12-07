@@ -29,6 +29,7 @@ same-file.workspace = true
 # ⭐ T-FIX-2005108：有损导出（MP3 / OGG）的 `CreateNew` 排他发布用 `TempPath::persist_noclobber`
 # （与 `yeban-render/src/wav.rs` 的 WAV 发布器同一条范式；包已由 render 带入 lock）。
 tempfile.workspace = true
+hound.workspace = true
 # 救援面板「复制原因」写系统剪贴板；包已由 slint/winit 带入 lock，不新增第三方包。
 arboard = { workspace = true, default-features = false }
 yeban-midi = { workspace = true }
