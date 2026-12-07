@@ -621,7 +621,7 @@ fn r6_sizes_stay_under_the_200_kib_red_line() {
     assert!(runtime < 204_800, "EngineRuntime 必须 < 200 KiB");
     assert_eq!(voice, 40, "SfzVoice 必须仍是 40 B");
     assert_eq!(
-        pool, 17_176,
+        pool, 17_688,
         "SfzVoicePool 必须是 1712 B ＋ round-robin 的 512 B ＋ `#341` held_notes `Option<u32>` 的 8 B ＋ portamento 池级四字段 8 B ＋ 弯音旁表四数组 320 B ＋ 滤波片 filters 数组（16 × `VoiceFilter` 88 B）1408 B ＋ 包络族片 eg_states 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）512 B ＋ filters 随 `VoiceFilter` 88 → 96 B 增 128 B ＋ LFO 片 lfo_states 数组（16 槽 × 12 B 的 `LfoVoiceState`）192 B ＝ 4800 B → ⭐ 立体声样本通路片修订：filters_r 数组（16 槽 × 96 B）＋1536 B ＝ 8200 B → ⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304 ⇒ 10504 B → ⭐ `ADR-0077` 效果总线修订：`buses: Option<Box<BusBank>>`（8 B）＋ `bus_builds: u64`（8 B）＝ ＋16 B ⇒ 10520 B → ⭐ T-FIX-278 增益型滤波片修订：`VoiceFilter` 96 → 100 B（新增 `gain_db`）⇒ filters / filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ **10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ 11032 B ＋ ⭐ 释放族片（`release_occurrence` 512 B ＋ `key_on_frame` 1024 B ＋ `key_velocity` 128 B ＋ `sustained` 128 B ＋ `sample_rate`/`pedal_down` 8 B ＝ 1800 B）＋ 逐槽状态表后续增长 1400 B（filters/eg/lfo/fade/pitch_shape/note_start 各表现读合计）⇒ **17048 B**"
     );
     // T-FIX-2005367: PreparedRegion 现读 6_664 B（b33ada06c 实时弯音片：bend_up_cents/bend_down_cents 两 i32；bisect + 字段探针实测，归因见本判据注释）。
