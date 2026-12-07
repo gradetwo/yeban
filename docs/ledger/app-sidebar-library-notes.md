@@ -3,8 +3,9 @@
 - **台账类型**：报告条目 ↔ 代码落点 ↔ 判据 ↔ 未决项（**不是规范**）
 - **工作线**：`line/sidebar-library`（worktree `.worktrees/sidebar-library`）
 - **规范来源**：`UI-GRID-001`（视口/断点下的内容真实性）、`UI-TEST-001`（语义 ID 寻址）、
-  `UI-A11Y-004`（屏读文案与点击源同落点）、`MODEL-ISO-001`（视图态与工程内容隔离）、
+  `UI-A11Y-004`（色盲友好与高对比度支持）、`UI-A11Y-003`（屏读文案与点击源同落点）、`MODEL-ISO-001`（视图态与工程内容隔离）、
   `UI-MCP-003`（分平台基准）
+- **2026-12-07 刷新（审计 392 → T-FIX-2014208）**：`ui/sidebar.slint` 已由 T-FIX-218 删除，侧栏注册表族随之删除；§1/§3 中因此过期的表述已按活尖端 `18378f50` 订正，历史经过（§2）保持原样。
 
 ---
 
@@ -12,22 +13,26 @@
 
 `ui/sidebar.slint` 此前是**内联演示数据**：`for item_index in 8`（文件头注释自己写着
 "真实资源索引要等扫描器落地"）。⇒ 界面上那 8 条与工程/库里真实存在的东西**无关**，
-点哪一条都只写一个下标。
+点哪一条都只写一个下标。（以上是历史陈述；该文件已由 T-FIX-218 删除，见下表
+`ui/sidebar.slint` 行。）
 
 | 落点 | 改动 | 判据 |
 | :--- | :--- | :--- |
-| `src/bridge.rs` | `SidebarCategoryContent` ＋ `sidebar_category_content(view, category)`：分类 0 = 内置乐器库扫描、1 = 素材池（工程音频素材）、2 = 空态理由（模型/扫描缺号，⛔ 不发明条目） | 条数与投影**同源**由 `elements.rs` 的 `model_driven_families_scope_is_exact` 末尾派生断言钉住 |
-| `src/host.rs` | 新 `wire_sidebar_contents(ui, Rc<RefCell<ViewState>>)`：分类点击 ⇒ 写 `sidebar-category` ＋ **重注入** `sidebar-items` / `sidebar-empty-reason` ＋ 把 `sidebar-item` 钳到**新集合**；条目点击 ⇒ 按**当次投影条数**钳位后写 `sidebar-item`。⇒ 这两条回调从 `wire_view_callbacks` 搬出（同一回调只有一个注册者）；旧常量 `SIDEBAR_ITEM_COUNT = 8` **删除** | `tests/sidebar_category.rs::clicking_a_sidebar_category_switches_the_view_state_and_the_highlight`、`tests/sidebar_item.rs::sidebar_items_are_the_projection_and_clicking_one_moves_only_the_view_state` |
-| `ui/sidebar.slint` | 数组驱动（`for item_text[item_index] in root.items`）＋ `sidebar-empty` 理由节点 | 同上 |
-| `src/main.rs` / `src/live_surface.rs` | 产品进程与无头装配调**同一个** `wire_sidebar_contents`（装配视图快照作回落） | 判据里注入的点击与真实点击同落点 |
-| `src/elements.rs` | `("sidebar-item-", "")` 进 `EMPTY_DYNAMIC_TEMPLATES_ALLOWED`（**单段**模板 = 后缀空串） | 防陈旧检查复用同源形态判据 |
+| `src/bridge.rs` | `SidebarCategoryContent` ＋ `sidebar_category_content(view, category)`：分类 0 = 内置乐器库扫描、1 = 素材池（工程音频素材）、2 = 空态理由（模型/扫描缺号，⛔ 不发明条目） | 现行判据：注册表里一个 `sidebar-*` 都不剩（`elements.rs:7583/:7587` 断言，T-FIX-218）；投影链路（`sidebar_category_content` → `inject_sidebar` → `MainWindow.sidebar-items`）由 `tests/sidebar_*.rs` 的契约面判据钉住。原派生断言（条数与投影同源）已随旧面板删除，见 `elements.rs:7573-7581` 注释 |
+| `src/host.rs` | 新 `wire_sidebar_contents(ui, Rc<RefCell<ViewState>>)`：分类点击 ⇒ 写 `sidebar-category` ＋ **重注入** `sidebar-items` / `sidebar-empty-reason` ＋ 把 `sidebar-item` 钳到**新集合**；条目点击 ⇒ 按**当次投影条数**钳位后写 `sidebar-item`；搜索框每敲一个字 ⇒ 经 `filter_sidebar_content` 重算投影并重注入（`on_sidebar_search_changed`，`host.rs:16090`）。⇒ 这三条回调从 `wire_view_callbacks` 搬出（同一回调只有一个注册者）；旧常量 `SIDEBAR_ITEM_COUNT = 8` **删除** | 判据名仍在（`tests/sidebar_category.rs::clicking_a_sidebar_category_switches_the_view_state_and_the_highlight`、`tests/sidebar_item.rs::sidebar_items_are_the_projection_and_clicking_one_moves_only_the_view_state`），但 T-FIX-218 已把两者重写为声明＋注册字符串检查（读 `ui/app.slint` 含 `callback select-sidebar-*`、读 `src/host.rs` 含 `select_sidebar_*`）；点击切换视图态/高亮的行为级覆盖改由 aether_* 判据承担（`tests/sidebar_category.rs:41` 注释） |
+| `ui/sidebar.slint` | **已删除（T-FIX-218，`9da071451`）**：尖端没有任何 `.slint` 渲染 `sidebar-items` 或 `sidebar-empty-reason`（仅 `app.slint:1324/:1326` 两处属性声明）；可见的左栏浏览器页（`left_panel.slint:335-342` 的 `browser-items`）画的是 5 条静态演示数据，无 Rust 写者 | 见上（`tests/sidebar_*.rs` 契约面判据；旧面板的视觉判据已随删除失效） |
+| `src/main.rs` / `src/live_surface.rs` | 产品进程与无头装配调**同一个** `wire_sidebar_contents`，且拿的是**同一格**活投影（`D-UI-31`；`live_surface.rs:2584-2585`） | 判据里注入的点击与真实点击同落点 |
+| `src/elements.rs` | 模板例外 `("sidebar-item-", "")` 已随 `ui/sidebar.slint` 删除（T-FIX-218；`elements.rs:7117-7120` 注释写明留着会触发机械检查） | 该例外已删；现行清单见 `elements.rs:7121` 起 |
 
-⚠ **为什么 `("sidebar-item-", "")` 是登记而非放行**：CI / 无头机器的采样库根没有下载
-⇒ 分类 0 今天**确实** 0 条 ⇒ 模板实例化 0 次，与 `#165` 的
-`instrument-install-*-button` 完全同构。空态另有 `sidebar-empty` 注册与判据。
+⚠ **为什么这条曾经是登记而非放行（历史）**：CI / 无头机器的采样库根没有下载
+⇒ 分类 0 今天**确实** 0 条（`bridge.rs:6310` 的 `starts_with(library)` 过滤器；
+库根未下载时仓内条目全被挡掉）。模板已随 `ui/sidebar.slint` 删除，"实例化次数"
+的说法已无所指；空态的 `sidebar-empty` 注册也已随旧面板删除（`elements.rs`
+只剩删除注释，见 `:193` / `:7573`）。
 
-**像素面**：默认帧**会变**（8 条演示字 ⇒ 真实投影 / 空态理由块）⇒ 本片**必须**重录
-Linux 基准（`[UI-MCP-003]`），⛔ 与"零视觉新增元素"的那些片子不同。
+**像素面**：默认帧已随删除改变——面板是被删掉而非切到真实投影；基准已由后续轮次
+重录三次（2026-10-09 / 10-11 / 12-01，最新 `cdde37513`），尖端 5 张 PNG 是
+12-01 重录的产物（`[UI-MCP-003]`）。
 
 ## 2. 与主线漂移的合流（`1000fa00`，2026-11-01）
 
@@ -49,7 +54,7 @@ Linux 基准（`[UI-MCP-003]`），⛔ 与"零视觉新增元素"的那些片子
 
 | 项 | 状态 |
 | :--- | :--- |
-| 合流后的 CI 判决（本分支 tip） | `pending` —— ⛔ 写成通过之前必须读回 `conclusion` 并数 `Running tests/` 里**有** `sidebar_item.rs` / `sidebar_category.rs` |
+| 合流后的 CI 判决（本分支 tip） | 已关闭——分支已于 2026-11-01 落地（`983080d23`），"本分支 tip pending"作为现状已无所指；计数规则本身仍成立（读回 `conclusion`、数 `Running tests/` 里有 `sidebar_item.rs` / `sidebar_category.rs`，见 AGENTS.md §5.5/§6.3） |
 | 上一票为何不算数 | `b6eed1ca` 的 run 死在**链接期** `ld … signal 7 [Bus error]`（job `124408326215`）⇒ 按 §6.3 第 4 条那是"没跑到"，既不是失败也不是通过 |
-| 基准重录 | **未做**。`tests/golden/linux/` 那 5 张是本分支对**旧 main** 录的；main 之后改了 `transport.slint` / `app.slint` / `console/mixer_console.slint` / `console/piano_roll.slint` ⇒ 默认帧字节必变。路径：`gates-manual.yml` 的 `gate=goldens`（`YEBAN_WRITE_GOLDEN=1 cargo test -p yeban-app --locked --test real_ui_tier1`）在 Linux 上生成 → 下载 artifact `golden-linux` → 复核后入库。本机生成不了（Linux 基准只能在 Linux 上录，macOS 走 CoreText 字形不同） |
-| 与另两条线的顺序 | ⛔ 不与 `line/arrangement-scroll` / `line/mixer-horizontal-scroll` 并发推 `host.rs` 相关批次；那两条落地后本分支还要再并一次 main（增量很小），再走 `gate=goldens` |
+| 基准重录 | **已做**——重录三次：2026-10-09（run `37874676733`，`a062c38`）、2026-10-11（run `38135994642`，`4f6cdfec`）、2026-12-01（`T-FIX-2003635`，`cdde37513`）；尖端 5 张 PNG 是 12-01 重录的产物。路径不变：`gates-manual.yml` 的 `gate=goldens`（`YEBAN_WRITE_GOLDEN=1 cargo test -p yeban-app --locked --test real_ui_tier1`）在 Linux 上生成 → 下载 artifact `golden-linux` → 复核后入库。本机生成不了（Linux 基准只能在 Linux 上录，macOS 走 CoreText 字形不同）。⚠ 续发观察（未证实）：12-01 重录之后 `transport.slint` / `piano_roll.slint` / `app.slint` / `mixer_console.slint` 四份文件又改了（12-03–12-06），基准可能再次过期——须在 Linux 上重跑 `gate=goldens` 逐像素比对后裁决，本单不下结论 |
+| 与另两条线的顺序 | 已关闭——两条线已于 2026-11-01 同日落地（`fec6bd1b7` arrangement-scroll、`4c0d3153a` mixer-horizontal-scroll），本分支自身也已于同日落地（`983080d23`）；"再并一次 main"已无所指 |

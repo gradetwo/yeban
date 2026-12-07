@@ -16027,7 +16027,7 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
 /// | 读 / 写 | 事实源 |
 /// | :--- | :--- |
 /// | 写 | `sidebar-items` / `sidebar-empty-reason` / `sidebar-category` / `sidebar-item`（唯一写者 = 这里与 [`apply_view`]，两处都只调**同一个** [`inject_sidebar`]，过滤串是它的**必填形参** —— 想漏掉过滤就编译不过） |
-/// | 读 | `.slint` 的 `for item_text[item_index] in root.items`（数组驱动）＋ `sidebar-empty` 文本节点（理由驱动）＋ `MainWindow.sidebar-search`（搜索框的字，写者只有输入框） |
+/// | 读 | `.slint` 侧没有任何消费方：`sidebar-items` / `sidebar-empty-reason` 仅剩 `app.slint:1324/:1326` 两处属性声明；可见的左栏浏览器页（`left_panel.slint:335-342` 的 `browser-items`）画的是 5 条静态演示数据，无 Rust 写者；`MainWindow.sidebar-search`（搜索框的字，写者只有输入框） |
 /// | 不进 | `Op` / `.yeban` / 撤销栈 —— 分类、选中、搜索串都是视图态（`MODEL-ISO-001` 的挥发性层） |
 ///
 /// ## 为什么它从 [`wire_view_callbacks`] 里单独出来
