@@ -804,6 +804,27 @@ pub fn clip_marker_color(track: RgbColor) -> RgbColor {
     hsv_to_rgb(h, s / 3.0, 0.99)
 }
 
+/// ⭐ 片段淡入/淡出范围着色（T-FIX-2008095）：从片段**实色底**派生，
+/// 供编曲区用不透明 `Rectangle` 绘制。⛔ 不在 `.slint` 对片段色叠
+/// alpha：内容区必须是实色。派生式 = 底色与同色相浅色版按 28% 混合，
+/// 按 50% 混合，既保留底色相又能在 1:1 下看出范围；颜色由 Rust 唯一计算。
+#[must_use]
+pub fn clip_fade_color(track: RgbColor) -> RgbColor {
+    const FADE_SHADE_WEIGHT: f32 = 0.50;
+    let base = clip_base_color(track);
+    let shade = clip_marker_color(track);
+    let mix = |base: u8, shade: u8| -> u8 {
+        (f32::from(base) * (1.0 - FADE_SHADE_WEIGHT) + f32::from(shade) * FADE_SHADE_WEIGHT)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    RgbColor::new(
+        mix(base.red, shade.red),
+        mix(base.green, shade.green),
+        mix(base.blue, shade.blue),
+    )
+}
+
 /// 投影过程中可恢复的输入问题。
 ///
 /// 刻意**不**用 `panic!`：工程文档来自磁盘 / 归档，属不可信输入
@@ -1930,6 +1951,15 @@ pub struct ClipView {
     pub end_tick: u64,
     /// 摆放时值 (tick)。
     pub duration_ticks: u64,
+    /// 淡入时长 (tick，`ClipPlacement::fade_in_ticks`，未设置 ⇒ 0)。
+    ///
+    /// T-FIX-2006628：投影层此前丢了它，编曲区画不出淡化范围；与
+    /// `TimelineBlockData::fade_in_ticks` 同源（同一摆放的同一值）。
+    pub fade_in_ticks: u64,
+    /// 淡出时长 (tick，`ClipPlacement::fade_out_ticks`，未设置 ⇒ 0)。
+    ///
+    /// T-FIX-2006628：见 `fade_in_ticks`。
+    pub fade_out_ticks: u64,
     /// 时间轴相对 x（逻辑像素，0 = tick 0）。
     pub x: f32,
     /// 块宽（逻辑像素，下限 [`MIN_BLOCK_WIDTH_PX`]）。
@@ -10051,6 +10081,10 @@ fn clip_view(
         start_tick,
         end_tick,
         duration_ticks: placement.duration_ticks,
+        // T-FIX-2006628：淡入/淡出时长随投影带出（未设置 ⇒ 0；MIDI 摆放
+        // 同样带出，界面只在音频块上画淡化区）。
+        fade_in_ticks: placement.fade_in_ticks.unwrap_or(0),
+        fade_out_ticks: placement.fade_out_ticks.unwrap_or(0),
         x,
         width: (x_end - x).max(MIN_BLOCK_WIDTH_PX),
         y,
@@ -16902,6 +16936,90 @@ mod tests {
             };
             assert_ne!(edge.source_node, key_bus, "辅助返回轨不得成为侧链键源");
         }
+    }
+
+    /// T-FIX-2006628：`ClipView` 携带淡入/淡出时长（`ClipPlacement` 的
+    /// `fade_in_ticks / fade_out_ticks`，未设置 ⇒ 0）。
+    #[test]
+    fn clip_view_carries_fade_ticks_from_placement() {
+        let mut project = filled_project();
+        // 找一条音频摆放（淡化只对音频生效；投影层对 MIDI 摆放同样带出，
+        // 界面只在音频块上画淡化区）。
+        let (track_id, placement_id) = {
+            let mut found = None;
+            for (track_id, track) in &project.tracks {
+                for (placement_id, placement) in &track.clips {
+                    let is_audio = project
+                        .clip_pool
+                        .get(&placement.clip_id)
+                        .is_some_and(|entry| matches!(entry.content, ClipContent::Audio { .. }));
+                    if is_audio {
+                        found = Some((*track_id, *placement_id));
+                        break;
+                    }
+                }
+                if found.is_some() {
+                    break;
+                }
+            }
+            found.expect("filled_project 有音频摆放")
+        };
+        let duration = project
+            .tracks
+            .get(&track_id)
+            .expect("轨")
+            .clips
+            .get(&placement_id)
+            .expect("摆放")
+            .duration_ticks;
+        assert!(
+            duration >= 960,
+            "夹具音频摆放时值须 ≥ 960 tick，实测 {duration}"
+        );
+        // 未设置 ⇒ 0。
+        let view = ViewState::from_project(&project).expect("投影");
+        let clip = view
+            .clips
+            .iter()
+            .find(|clip| clip.placement_id == placement_id.to_canonical_string())
+            .expect("摆放必须进视图");
+        assert_eq!(clip.fade_in_ticks, 0, "未设置的淡入必须投影为 0");
+        assert_eq!(clip.fade_out_ticks, 0, "未设置的淡出必须投影为 0");
+        // 显式设置 ⇒ 原样带出（240 + 480 ≤ 时值）。
+        let placement = project
+            .tracks
+            .get_mut(&track_id)
+            .expect("轨")
+            .clips
+            .get_mut(&placement_id)
+            .expect("摆放");
+        placement.fade_in_ticks = Some(240);
+        placement.fade_out_ticks = Some(480);
+        let view = ViewState::from_project(&project).expect("投影");
+        let clip = view
+            .clips
+            .iter()
+            .find(|clip| clip.placement_id == placement_id.to_canonical_string())
+            .expect("摆放必须进视图");
+        assert_eq!(clip.fade_in_ticks, 240);
+        assert_eq!(clip.fade_out_ticks, 480);
+    }
+
+    /// T-FIX-2008095：淡入/淡出范围色由片段实色底派生，且与底色/标记色
+    /// 的 50% 混合式逐通道一致；`RgbColor` 没有 alpha，产出即不透明。
+    #[test]
+    fn clip_fade_color_is_derived_opaque_from_base() {
+        let track = RgbColor::new(0x4a, 0x80, 0xce);
+        let base = clip_base_color(track);
+        let shade = clip_marker_color(track);
+        let fade = clip_fade_color(track);
+        let mix = |base: u8, shade: u8| -> u8 {
+            (f32::from(base) * 0.5 + f32::from(shade) * 0.5).round() as u8
+        };
+        assert_eq!(fade.red, mix(base.red, shade.red));
+        assert_eq!(fade.green, mix(base.green, shade.green));
+        assert_eq!(fade.blue, mix(base.blue, shade.blue));
+        assert_ne!(fade, base, "范围色必须可从底色的 alpha 叠加中辨识");
     }
 }
 

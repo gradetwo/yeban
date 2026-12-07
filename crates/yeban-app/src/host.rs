@@ -597,7 +597,11 @@ fn timeline_blocks_equal(current: &ModelRc<TimelineBlockData>, next: &[TimelineB
             && a.text_color == b.text_color
             && a.guide_color == b.guide_color
             && a.marker_color == b.marker_color
+            && a.fade_color == b.fade_color
             && a.note_count == b.note_count
+            // T-FIX-2006628：淡入/淡出时长是块内容的一部分，改了必须重注。
+            && a.fade_in_ticks == b.fade_in_ticks
+            && a.fade_out_ticks == b.fade_out_ticks
             && a.waveform_peaks.row_count() == b.waveform_peaks.row_count()
             && (0..b.waveform_peaks.row_count())
                 .all(|j| a.waveform_peaks.row_data(j) == b.waveform_peaks.row_data(j))
@@ -53757,6 +53761,152 @@ mod tests {
         );
         forget_saved_project();
     }
+
+    /// 找 `filled_project` 里第一条音频摆放（轨 id，摆放 id）。
+    fn audio_placement_id(
+        project: &yeban_model::YebanProjectV1,
+    ) -> (yeban_model::EntityId, yeban_model::EntityId) {
+        for (track_id, track) in &project.tracks {
+            for (placement_id, placement) in &track.clips {
+                let is_audio = project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .is_some_and(|entry| {
+                        matches!(
+                            entry.content,
+                            yeban_model::project::ClipContent::Audio { .. }
+                        )
+                    });
+                if is_audio {
+                    return (*track_id, *placement_id);
+                }
+            }
+        }
+        panic!("filled_project 有音频摆放")
+    }
+
+    /// T-FIX-2006628：时间线块投影携带淡入/淡出时长，且 `timeline_blocks_equal`
+    /// 对淡化变化敏感（改了淡值必须重注）。
+    #[test]
+    fn timeline_blocks_carry_fade_ticks_and_equal_is_fade_sensitive() {
+        let mut project = yeban_model::samples::filled_project();
+        let (track_id, placement_id) = audio_placement_id(&project);
+        let duration = project
+            .tracks
+            .get(&track_id)
+            .expect("轨")
+            .clips
+            .get(&placement_id)
+            .expect("摆放")
+            .duration_ticks;
+        assert!(
+            duration >= 960,
+            "夹具音频摆放时值须 ≥ 960 tick，实测 {duration}"
+        );
+        // 未设置 ⇒ 0。
+        let view = super::ViewState::from_project(&project).expect("投影");
+        let blocks = super::view_to_timeline_blocks(&view);
+        let block = blocks
+            .iter()
+            .find(|b| b.clip_ulid.as_str() == placement_id.to_canonical_string())
+            .expect("摆放必须进时间线块");
+        assert_eq!(block.fade_in_ticks, 0, "未设置的淡入必须投影为 0");
+        assert_eq!(block.fade_out_ticks, 0, "未设置的淡出必须投影为 0");
+        // 显式设置 ⇒ 原样带出（各取时值的 1/4，和不超长）。
+        let fade = duration / 4;
+        let placement = project
+            .tracks
+            .get_mut(&track_id)
+            .expect("轨")
+            .clips
+            .get_mut(&placement_id)
+            .expect("摆放");
+        placement.fade_in_ticks = Some(fade);
+        placement.fade_out_ticks = Some(fade);
+        let view = super::ViewState::from_project(&project).expect("投影");
+        let blocks = super::view_to_timeline_blocks(&view);
+        let block = blocks
+            .iter()
+            .find(|b| b.clip_ulid.as_str() == placement_id.to_canonical_string())
+            .expect("摆放必须进时间线块");
+        assert_eq!(
+            block.fade_in_ticks,
+            i32::try_from(fade).expect("淡值在 i32 范围内")
+        );
+        assert_eq!(
+            block.fade_out_ticks,
+            i32::try_from(fade).expect("淡值在 i32 范围内")
+        );
+        // 相同工程再投影 ⇒ 相等。
+        let blocks_again = super::view_to_timeline_blocks(&view);
+        assert!(
+            super::timeline_blocks_equal(
+                &super::ModelRc::new(super::VecModel::from(blocks.clone())),
+                &blocks_again
+            ),
+            "同一工程两次投影必须相等"
+        );
+        // 只改淡入 ⇒ 不等（必须重注）。
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("轨")
+            .clips
+            .get_mut(&placement_id)
+            .expect("摆放")
+            .fade_in_ticks = Some(fade + 120);
+        let view = super::ViewState::from_project(&project).expect("投影");
+        let changed = super::view_to_timeline_blocks(&view);
+        assert!(
+            !super::timeline_blocks_equal(
+                &super::ModelRc::new(super::VecModel::from(blocks)),
+                &changed
+            ),
+            "只改淡入时长必须触发重注"
+        );
+    }
+
+    /// T-FIX-2006628：拖动预览值与松手提交值同一口径——两者都走
+    /// `clip_fade_ticks_for_drag`，同一输入必须得同一值（预览终值 = 提交值）。
+    #[test]
+    fn fade_drag_preview_value_matches_commit_value() {
+        let project = yeban_model::samples::filled_project();
+        let (_track_id, placement_id) = audio_placement_id(&project);
+        let duration = project
+            .tracks
+            .iter()
+            .find_map(|(_, track)| track.clips.get(&placement_id))
+            .expect("摆放")
+            .duration_ticks;
+        let ulid = placement_id.to_canonical_string();
+        // 10 px × 30 tick/px = 300 tick（在 cap 内：淡入 + 淡出 ≤ 时值）。
+        let tpp = 30_u64;
+        let first =
+            super::clip_fade_ticks_for_drag(&project, &ulid, super::ClipFadeSide::In, 10.0, tpp);
+        let second =
+            super::clip_fade_ticks_for_drag(&project, &ulid, super::ClipFadeSide::In, 10.0, tpp);
+        assert_eq!(first, second, "同一拖动输入必须得同一淡值");
+        let expected = 300_u64.min(duration);
+        assert_eq!(first, Some(expected).filter(|v| *v > 0), "位移换算不漂移");
+        // 压到上限 ⇒ 夹到时值；再拖也不越界。
+        let huge = super::clip_fade_ticks_for_drag(
+            &project,
+            &ulid,
+            super::ClipFadeSide::In,
+            1_000_000.0,
+            tpp,
+        );
+        assert_eq!(huge, Some(duration).filter(|v| *v > 0), "淡入不得超过时值");
+        // 反向拖到 0 以下 ⇒ 归零（清除口径，与提交一致）。
+        let cleared = super::clip_fade_ticks_for_drag(
+            &project,
+            &ulid,
+            super::ClipFadeSide::In,
+            -1_000_000.0,
+            tpp,
+        );
+        assert_eq!(cleared, None, "拖回 0 必须是清除");
+    }
 }
 
 #[cfg(test)]
@@ -60423,6 +60573,7 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
             // 算（bridge::clip_*_color 唯一实现）。
             let base_rgb = crate::bridge::clip_base_color(track_rgb);
             let marker_rgb = crate::bridge::clip_marker_color(track_rgb);
+            let fade_rgb = crate::bridge::clip_fade_color(track_rgb);
             let is_audio = clip.content == "audio";
             let note_count = if is_audio {
                 0
@@ -60444,11 +60595,16 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
                 text_color: to_color(crate::bridge::clip_text_color(base_rgb)),
                 guide_color: to_color(marker_rgb),
                 marker_color: to_color(marker_rgb),
+                fade_color: to_color(fade_rgb),
                 note_count,
                 // ⭐ ADR-0076 B1 第二步：按资产哈希查**会话峰值缓存**（`crate::waveform_cache`）。
                 // 缓存未就绪 / 字节不在资产池 / 解码失败 ⇒ 空数组 ⇒ 界面画回
                 // 「波形待分析 · 示意」的基准线（诚实降级，⛔ 不编形状）。
                 waveform_peaks: ModelRc::new(VecModel::from(waveform_peaks_for(clip))),
+                // T-FIX-2006628：淡入/淡出时长随投影带出（未设置 ⇒ 0）；
+                // 界面按它画淡化区，拖动预览另走 `clip-fade-drag-preview-ticks`。
+                fade_in_ticks: i32::try_from(clip.fade_in_ticks).unwrap_or(i32::MAX),
+                fade_out_ticks: i32::try_from(clip.fade_out_ticks).unwrap_or(i32::MAX),
             }
         })
         .collect()

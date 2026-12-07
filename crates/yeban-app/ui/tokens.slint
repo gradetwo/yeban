@@ -1564,10 +1564,18 @@ export struct TimelineBlockData {
     /// 派生（H 不变、V = 0.99、S × 1/3），照 Logic 波形色，
     /// 由 `bridge::clip_marker_color` 算，⛔ 不再用纯白。
     marker_color: color,
+    /// 淡入/淡出范围实色（T-FIX-2008095）：由片段底色在 Rust 侧派生。
+    /// ⛔ 不得对片段底色叠 alpha；本字段已是可直接填充的不透明色。
+    fade_color: color,
     note_count: int,
     /// 真实波形峰值（每柱 0..1；空 = 尚未分析 ⇒ 界面不画，保持「示意」标注）。
     /// 由 `bridge::compute_waveform_peaks` 从解码 PCM 算出（ADR-0076 B1）。
     waveform_peaks: [float],
+    /// 淡入时长（tick；T-FIX-2006628：投影层此前不带它，编曲区画不出淡化范围）。
+    /// 与 `ClipView::fade_in_ticks` 同源（同一摆放的同一值）；未设置 ⇒ 0。
+    fade_in_ticks: int,
+    /// 淡出时长（tick；T-FIX-2006628：见 `fade_in_ticks`）。
+    fade_out_ticks: int,
 }
 
 // 原生预制库的一行（`yeban_mcp::domain::preset::list_presets_json` 的界面投影）。

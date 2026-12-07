@@ -3060,6 +3060,17 @@ export component ArrangementViewport inherits Rectangle {
                                             Rectangle { x: 0; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
                                             Rectangle { x: parent.width - 8px; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
 
+                                            // T-FIX-2006628：淡化范围 shading——淡入/淡出覆盖区按提交值
+                                            // 着色，拖动中被拖的一侧跟随预览值；宽度 = tick 数 / 当前
+                                            // 缩放（浮点除法，24 tick 最小步进在默认缩放下仍可见）；
+                                            // 无淡化时宽 0，不画假范围。波形峰值仍是源峰值，不动。
+                                            property <float> eff-fade-in-ticks: (root.clip-fade-drag-ulid == blk.clip-ulid && root.clip-fade-drag-edge == "in") ? root.clip-fade-drag-preview-ticks : blk.fade-in-ticks * 1.0;
+                                            property <float> eff-fade-out-ticks: (root.clip-fade-drag-ulid == blk.clip-ulid && root.clip-fade-drag-edge == "out") ? root.clip-fade-drag-preview-ticks : blk.fade-out-ticks * 1.0;
+                                            property <length> fade-in-px: Math.min(Math.max(0px, (eff-fade-in-ticks / Math.max(1, root.ticks-per-pixel)) * 1px), Math.max(0px, self.width - 16px));
+                                            property <length> fade-out-px: Math.min(Math.max(0px, (eff-fade-out-ticks / Math.max(1, root.ticks-per-pixel)) * 1px), Math.max(0px, self.width - 16px - fade-in-px));
+                                            Rectangle { x: 8px; y: 0; width: parent.fade-in-px; height: parent.height; background: blk.fade-color; visible: parent.fade-in-px > 0px; }
+                                            Rectangle { x: parent.width - 8px - parent.fade-out-px; y: 0; width: parent.fade-out-px; height: parent.height; background: blk.fade-color; visible: parent.fade-out-px > 0px; }
+
                                             // 0 dB Centerline（基准线，不是编造的包络；十版：
                                             // 色由 blk.guide-color 给——与峰值柱同出投影层
                                             // 派生（轨道色同色相浅色版，bridge::clip_marker_color）
