@@ -257,9 +257,12 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
         }
         let low = frame.saturating_sub(10);
         let high = (frame + 10).min(n_frames - 1);
-        let mut window_flux: Vec<f32> = flux[low..=high].to_vec();
-        window_flux.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-        let median = window_flux[window_flux.len() / 2];
+        let slice = &flux[low..=high];
+        let mut window_flux = [0.0f32; 21];
+        let len = slice.len();
+        window_flux[..len].copy_from_slice(slice);
+        window_flux[..len].sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        let median = window_flux[len / 2];
         let threshold = (median * options.threshold_factor).max(energy_floor);
         if flux[frame] <= threshold {
             continue;

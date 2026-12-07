@@ -2822,23 +2822,17 @@ impl EngineHost {
         //    **仍然带烘焙**（PCM 不在工程模型里 ⇒ 每个修订都要重注入；缓存保证同一份
         //    工程字节只渲染一次）。失败 ⇒ 该轨无烘焙、实时回退 live 源（响亮报告）。
         let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
-        // ⭐ `ADR-0077` D8：发布前把"有 `<effect>` 的轨"的计划抄一份（控制线程），
-        // 发布后立刻在**同一条线程**上预热总线 ⇒ 渲染回调里不再发生第一次分配。
-        let sfz_warm: Vec<(yeban_model::EntityId, SfzPlan)> = snapshot
-            .sfz()
-            .iter()
-            .map(|(track, plan)| (*track, plan.clone()))
-            .collect();
-        let track_ids: Vec<yeban_model::EntityId> = snapshot.tracks().keys().copied().collect();
-        let sample_rate = snapshot.sample_rate();
-        // 复用槽自己的写者路径（`publish` 就是本函数的包装）。
-        slot.publish_arc(std::sync::Arc::new(snapshot));
+        // 复用槽自己的写者路径（`publish` 就是本函数的包装）；直接共享同一份 `Arc<EngineSnapshot>`，
+        // 避免仅在无头测试 `runtime.is_some()` 时才用的 `SfzPlan` 克隆与两份 `Vec` 分配。
+        let published = std::sync::Arc::new(snapshot);
+        slot.publish_arc(std::sync::Arc::clone(&published));
         if let Some(runtime) = self.runtime.as_deref_mut() {
-            for track in &track_ids {
-                runtime.reserve_sfx_slot(sample_rate, *track);
+            let sample_rate = published.sample_rate();
+            for &track in published.tracks().keys() {
+                runtime.reserve_sfx_slot(sample_rate, track);
             }
-            for (track, plan) in &sfz_warm {
-                runtime.warm_sfz_buses(*track, plan.prepared(), DEFAULT_BLOCK_FRAMES);
+            for (&track, plan) in published.sfz() {
+                runtime.warm_sfz_buses(track, plan.prepared(), DEFAULT_BLOCK_FRAMES);
             }
         }
         self.snapshot_revision = revision;
