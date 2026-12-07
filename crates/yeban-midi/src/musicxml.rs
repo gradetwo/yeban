@@ -38,6 +38,9 @@
 //! | `note/tie`（优先）与 `note/notations/tied` | `stop` 合并进同 `(voice, staff, key)` 且**恰好相接**的前一个音符 |
 //! | `note/voice` + `note/staff` | 逐音符登记；也是延音配对的键 |
 //! | `backup/duration` | cursor 回退（回退过头 ⇒ 明确 `Err`） |
+//! | `forward/duration` | cursor 前进（T-FIX-2012322；空 forward 与 duration 0 不移动） |
+//! | `attributes/transpose` | 移调量 = `chromatic` 半音数 + 12 × `octave-change`（T-FIX-2012322；逐 part，缺省 0） |
+//! | `note/grace` | 装饰音发声：落在自身 start_tick，时值恒为 1 tick，不推进 cursor（T-FIX-2012322） |
 //! | 其它标签 | **容错跳过并登记**在 [`MusicXmlScore::ignored_elements`](crate::musicxml::MusicXmlScore::ignored_elements) |
 //!
 //! `divisions` 的缺省值 **1** 有出处：上游 W3C 社区组测试套件
@@ -78,15 +81,17 @@
 //!
 //! 2. ⛔ **导出**：本模块只读。`.musicxml` 写出不存在。
 //! 3. ⛔ **接线**：引擎 / MCP / 界面**都不**调用本模块（集成者裁决）。
-//! 4. ⛔ **`forward` / `grace` / `transpose`**：不实现，逐次登记在
-//!    [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)。语义后果**明说**：
-//!    - `forward` 被忽略 ⇒ 用了它的文件，其后 tick **会偏移**（不是"无影响"）；
-//!    - `grace` 音符不发声、**不**推进 cursor；
+//! 4. ✅ **`forward` / `grace` / `transpose`**（T-FIX-2012322）：已实现，不再登记在
+//!    [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)：
+//!    - `forward` 按 `<duration>` 推进 cursor（与 `backup` 对称）；
+//!    - `grace` 音符发声：落在自身 start_tick，时值恒为 1 tick、**不**推进 cursor
+//!      （时值不取写时值：写时值不可信，`u64::MAX` 也不报错）；
 //!    - `unpitched` 音符按 `<display-step>` / `<display-octave>` 落地为音符；无 display 音高时不发声、按 `duration` 推进 cursor，并以 `unpitched-without-display-pitch` 计数；
-//!    - `transpose` 被忽略 ⇒ 移调乐器按**记谱音高**读入，与听到的音高相差 `chromatic`。
+//!    - `transpose` 按 `chromatic` 半音数 + 12 × `octave-change` 换算实际音高
+//!      （移调乐器按实际音高落谱；`<diatonic>` 只影响拼写，不参与 key 计算，仍进 `ignored_elements`）。
 //! 5. ⛔ **完整 MusicXML 4.0 语义**：`key` / `clef` / `lyric` / `beam` / `slur` /
 //!    `articulations` / 反复与跳转（`repeat` / `ending` / `segno` / `coda`）/
-//!    装饰音语义都不实现；每次出现的 `<divisions>` 都生效（T-FIX-2012513）。
+//!    其它装饰音语义（`mordent` / `turn` / `trill` 等）都不实现；每次出现的 `<divisions>` 都生效（T-FIX-2012513）。
 //!    力度只支持常见 `<dynamics>` 记号与 `<sound dynamics>` 百分比；渐变
 //!    （`crescendo` / `diminuendo`）、`<other-dynamics>` 的自由文本仍不实现，并逐次登记在
 //!    [`MusicXmlScore::ignored_elements`](crate::musicxml::MusicXmlScore::ignored_elements)。
@@ -205,7 +210,7 @@ pub struct MusicXmlScore {
     /// 白名单**之外**的元素名 ⇒ 出现次数（出现即容错跳过，只登记）。
     pub ignored_elements: BTreeMap<String, u64>,
     /// **已知但本 MVP 未实现**的元素名 ⇒ 出现次数
-    /// （`forward` / `grace` / `transpose`；不重复计入 `ignored_elements`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
+    /// （`key` / `clef`；不重复计入 `ignored_elements`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
     pub unsupported_elements: BTreeMap<String, u64>,
 }
 
@@ -330,7 +335,7 @@ pub struct MusicXmlSkippedElement {
 ///
 /// 由 [`parse_musicxml_with_report`] 返回；[`parse_musicxml`] 保持原签名不变。
 /// `ignored` 对应白名单之外的元素，`unsupported` 对应已知但本 MVP 未实现的元素
-/// （`forward` / `grace` / `transpose`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
+/// （`key` / `clef`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MusicXmlImportReport {
     /// 白名单之外、被容错跳过的元素。
@@ -897,6 +902,18 @@ struct Parser<'a> {
     note: Option<NoteBuilder>,
     in_backup: bool,
     backup_duration: u64,
+    /// 当前 `<forward>` 内（`</forward>` 时把累积的时值推进 cursor）。
+    in_forward: bool,
+    /// 当前 `<forward>` 内累积的 `<duration>`（`divisions` 单位）。
+    forward_duration: u64,
+    /// 当前 `<transpose>` 内。
+    in_transpose: bool,
+    /// 当前 `<transpose>` 内的 `<chromatic>`（半音数）；缺失 ⇒ `None`。
+    transpose_chromatic: Option<i32>,
+    /// 当前 `<transpose>` 内的 `<octave-change>`（八度数）；缺失 ⇒ `None`。
+    transpose_octave_change: Option<i32>,
+    /// 当前 `<part>` 的移调量（半音数；`<transpose>` 每次出现都重算）。
+    transpose_semitones: i32,
     beats: Option<u8>,
     beat_type: Option<u32>,
     in_dynamics: bool,
@@ -934,6 +951,12 @@ impl<'a> Parser<'a> {
             note: None,
             in_backup: false,
             backup_duration: 0,
+            in_forward: false,
+            forward_duration: 0,
+            in_transpose: false,
+            transpose_chromatic: None,
+            transpose_octave_change: None,
+            transpose_semitones: 0,
             beats: None,
             beat_type: None,
             in_dynamics: false,
@@ -1062,6 +1085,14 @@ impl<'a> Parser<'a> {
                 self.last_note_start = 0;
                 self.in_dynamics = false;
                 self.current_velocity = DEFAULT_VELOCITY;
+                // T-FIX-2012322：移调量逐 part 独立；`<forward>` / `<transpose>`
+                // 的进行中状态不跨 part。
+                self.in_forward = false;
+                self.forward_duration = 0;
+                self.in_transpose = false;
+                self.transpose_chromatic = None;
+                self.transpose_octave_change = None;
+                self.transpose_semitones = 0;
             }
             "measure" => {
                 self.measure_seq = self.measure_seq.saturating_add(1);
@@ -1098,7 +1129,15 @@ impl<'a> Parser<'a> {
                     note.unpitched = true;
                 }
             }
-            "forward" | "transpose" => {}
+            "forward" => {
+                self.in_forward = true;
+                self.forward_duration = 0;
+            }
+            "transpose" => {
+                self.in_transpose = true;
+                self.transpose_chromatic = None;
+                self.transpose_octave_change = None;
+            }
             "backup" => {
                 self.in_backup = true;
                 self.backup_duration = 0;
@@ -1200,11 +1239,46 @@ impl<'a> Parser<'a> {
                 self.in_backup = false;
                 self.backup_duration = 0;
             }
-            "forward" => {}
+            "forward" => {
+                // T-FIX-2012322：`forward` 推进 cursor（与 `backup` 对称）；
+                // 空 `<forward/>` 与 `<duration>0</duration>` 不移动。
+                let amount = ticks_from_units(self.forward_duration, self.divisions)?;
+                self.cursor = tick_add(self.cursor, amount)?;
+                self.in_forward = false;
+                self.forward_duration = 0;
+            }
+            "chromatic" => {
+                if self.in_transpose {
+                    let value = self.parse_i32("chromatic")?;
+                    self.transpose_chromatic = Some(value);
+                }
+            }
+            "octave-change" => {
+                if self.in_transpose {
+                    let value = self.parse_i32("octave-change")?;
+                    self.transpose_octave_change = Some(value);
+                }
+            }
+            "transpose" => {
+                // T-FIX-2012322：移调量 = chromatic 半音数 + 12 × octave-change；
+                // 两者皆缺 ⇒ 元素无信息，保持原值不变。
+                if let Some(chromatic) = self.transpose_chromatic {
+                    let octave_change = self.transpose_octave_change.unwrap_or(0);
+                    self.transpose_semitones =
+                        chromatic.saturating_add(octave_change.saturating_mul(12));
+                } else if let Some(octave_change) = self.transpose_octave_change {
+                    self.transpose_semitones = octave_change.saturating_mul(12);
+                }
+                self.in_transpose = false;
+                self.transpose_chromatic = None;
+                self.transpose_octave_change = None;
+            }
             "duration" => {
                 let value = self.parse_u64("duration")?;
                 if self.in_backup {
                     self.backup_duration = value;
+                } else if self.in_forward {
+                    self.forward_duration = value;
                 } else if let Some(note) = self.note.as_mut() {
                     note.duration = value;
                 }
@@ -1348,11 +1422,14 @@ impl<'a> Parser<'a> {
         let Some(note) = self.note.take() else {
             return Ok(());
         };
-        if note.grace {
-            // 未实现：`grace` 不发声、不推进 cursor（见模块文档）。
-            return Ok(());
-        }
-        let duration = ticks_from_units(note.duration, self.divisions)?;
+        // T-FIX-2012322：`grace` 发声 —— 落在自身 `start_tick`，时值恒为 1 tick
+        // （不取写时值：写时值不可信，`u64::MAX` 也不得报 `TickOverflow`；
+        // 也不推进 cursor：装饰音不占时值）。
+        let duration = if note.grace {
+            1
+        } else {
+            ticks_from_units(note.duration, self.divisions)?
+        };
         // M1-D8：零时值音符不产生（见 `MusicXmlNote.duration_ticks` 的文档）——
         // 不进 `notes`，也不移动光标、不更新 `last_note_start`；零时值休止符
         // 同样不推进（推进 0 本就是无操作）。
@@ -1366,12 +1443,12 @@ impl<'a> Parser<'a> {
             if note.unpitched {
                 self.count_unsupported("unpitched-without-display-pitch");
             }
-            if !note.chord {
+            if !note.chord && !note.grace {
                 self.cursor = tick_add(self.cursor, duration)?;
             }
             return Ok(());
         };
-        let key = pitch_to_key(step, alter, octave)?;
+        let key = apply_transpose(step, alter, octave, self.transpose_semitones)?;
         let tie_stop = note.is_tie_stop();
         let part = self
             .parts
@@ -1403,7 +1480,7 @@ impl<'a> Parser<'a> {
         self.last_note_start = note.start_tick;
         if note.chord {
             self.cursor = self.cursor.max(end);
-        } else {
+        } else if !note.grace {
             self.cursor = end;
         }
         Ok(())
@@ -1488,6 +1565,16 @@ impl<'a> Parser<'a> {
             })
     }
 
+    fn parse_i32(&self, element: &'static str) -> Result<i32, MusicXmlError> {
+        self.pending
+            .trim()
+            .parse::<i32>()
+            .map_err(|_| MusicXmlError::InvalidNumber {
+                element,
+                text: self.pending.trim().to_owned(),
+            })
+    }
+
     fn parse_u32(&self, element: &'static str) -> Result<u32, MusicXmlError> {
         self.pending
             .trim()
@@ -1535,6 +1622,8 @@ fn is_text_element(name: &str) -> bool {
             | "beats"
             | "beat-type"
             | "part-name"
+            | "chromatic"
+            | "octave-change"
     )
 }
 
@@ -1544,8 +1633,9 @@ fn is_text_element(name: &str) -> bool {
 /// 而是**有乐理后果**的未实现项——调号不参与升降会让读谱差半音，谱号决定
 /// 音高映射的参照。落在 `ignored` 里与 `<print>` 这类排版标签同档，等于把
 /// "这份谱可能被读错了"降级成"这份谱有点脏"。
+/// T-FIX-2012322：`forward` / `grace` / `transpose` 已实现，不再登记。
 fn is_unsupported_element(name: &str) -> bool {
-    matches!(name, "forward" | "grace" | "transpose" | "key" | "clef")
+    matches!(name, "key" | "clef")
 }
 
 /// 白名单：本 MVP 会**按其位置决定行为**的元素。
@@ -1578,6 +1668,11 @@ fn is_whitelisted(name: &str) -> bool {
             | "voice"
             | "staff"
             | "backup"
+            | "forward"
+            | "grace"
+            | "transpose"
+            | "chromatic"
+            | "octave-change"
             | "sound"
             | "dynamics"
             | "notations"
@@ -1672,6 +1767,26 @@ fn pitch_to_key(step: u8, alter: i32, octave: i32) -> Result<u8, MusicXmlError> 
     }
 }
 
+/// 记谱音高 ⇒ 实际音高：先按 [`pitch_to_key`] 算记谱音高，再加当前移调半音数
+/// （T-FIX-2012322；移调乐器按实际音高落谱，参照 Logic Pro 导入口径）。
+///
+/// # Errors
+///
+/// 移调后不在 `0..=127`（报记谱音高，不静默钳制）。
+fn apply_transpose(step: u8, alter: i32, octave: i32, semitones: i32) -> Result<u8, MusicXmlError> {
+    let written = pitch_to_key(step, alter, octave)?;
+    let shifted = i64::from(written) + i64::from(semitones);
+    if (0..=127).contains(&shifted) {
+        Ok(shifted as u8)
+    } else {
+        Err(MusicXmlError::PitchOutOfRange {
+            step: step_letter(step),
+            alter,
+            octave,
+        })
+    }
+}
+
 /// 音级下标 ⇒ 字母（错误上报用）。
 const fn step_letter(step: u8) -> char {
     match step {
@@ -1753,17 +1868,18 @@ mod tests {
 
     #[test]
     fn report_lists_unsupported_elements_with_measure_and_marks_them() {
-        let xml = r#"<score-partwise><part id="P1"><measure number="7"><attributes><divisions>1</divisions></attributes><forward><duration>1</duration></forward></measure></part></score-partwise>"#;
+        // T-FIX-2012322：`forward` 已实现，改用仍未实现的 `<clef/>` 作示例元素。
+        let xml = r#"<score-partwise><part id="P1"><measure number="7"><attributes><divisions>1</divisions></attributes><clef/></measure></part></score-partwise>"#;
         let (_score, report) = parse_musicxml_with_report(xml.as_bytes()).expect("解析应当成功");
-        let forward = report
+        let clef = report
             .unsupported
             .iter()
-            .find(|element| element.name == "forward")
-            .expect("forward 必须在 unsupported 里");
-        assert_eq!(forward.count, 1);
-        assert_eq!(forward.measures[0].number, "7");
-        assert!(report.summary().contains("未支持 forward×1"));
-        assert!(report.detail().contains("unsupported forward×1"));
+            .find(|element| element.name == "clef")
+            .expect("clef 必须在 unsupported 里");
+        assert_eq!(clef.count, 1);
+        assert_eq!(clef.measures[0].number, "7");
+        assert!(report.summary().contains("未支持 clef×1"));
+        assert!(report.detail().contains("unsupported clef×1"));
     }
 
     #[test]
@@ -1961,19 +2077,29 @@ mod tests {
         );
     }
 
+    /// 判据 (T-FIX-2012322 改写)：`transpose` / `forward` / `grace` 已实现，
+    /// 不再进 `unsupported_elements`；仍未实现的 `<clef/>` 仍单独登记。
+    /// 夹具演算（divisions=1 ⇒ 1 unit = 960 tick）：transpose chromatic -2；
+    /// forward 1 unit ⇒ cursor 0 → 960；grace C4 记谱 → 实际 Bb3 = 58，
+    /// 落在 start 960、时值 1 tick；无 display 音高的 `<unpitched/>` 不发声、
+    /// 按 duration 推进 cursor（960 → 1920）。
     #[test]
     fn unsupported_elements_are_registered_separately() {
         let xml = "<score-partwise><part id=\"P1\"><measure>\
              <attributes><divisions>1</divisions><transpose><chromatic>-2</chromatic></transpose>\
              </attributes>\
              <forward><duration>1</duration></forward>\
+             <clef/>\
              <note><grace/><pitch><step>C</step><octave>4</octave></pitch></note>\
              <note><unpitched/><duration>1</duration></note>\
              </measure></part></score-partwise>";
         let parsed = score(xml);
-        assert_eq!(parsed.unsupported_elements.get("transpose"), Some(&1));
-        assert_eq!(parsed.unsupported_elements.get("forward"), Some(&1));
-        assert_eq!(parsed.unsupported_elements.get("grace"), Some(&1));
+        // 仍未实现的元素单独登记。
+        assert_eq!(parsed.unsupported_elements.get("clef"), Some(&1));
+        // 已实现的三项不再登记。
+        assert_eq!(parsed.unsupported_elements.get("transpose"), None);
+        assert_eq!(parsed.unsupported_elements.get("forward"), None);
+        assert_eq!(parsed.unsupported_elements.get("grace"), None);
         // T-FIX-2012513：`unpitched` 本身已实现，不再进 unsupported；本夹具的
         // `<unpitched/>` 无 display 音高 ⇒ 不发声、按 duration 推进，
         // 以 `unpitched-without-display-pitch` 计数。
@@ -1984,9 +2110,83 @@ mod tests {
                 .get("unpitched-without-display-pitch"),
             Some(&1)
         );
-        // `grace` 不发声、无 display 音高的 `unpitched` 不发声（但按 duration 推进）⇒ 零音符。
-        assert_eq!(parsed.note_count(), 0);
-        assert_eq!(parsed.ignored_elements.get("chromatic"), Some(&1));
+        // `chromatic` 已被读取，不再进 ignored。
+        assert_eq!(parsed.ignored_elements.get("chromatic"), None);
+        assert!(parsed.ignored_elements.is_empty());
+        // 只有 grace 音符发声（移调后 key 58，start 960，时值 1 tick）。
+        assert_eq!(parsed.note_count(), 1);
+        let note = &parsed.parts[0].notes[0];
+        assert_eq!(note.start_tick, 960);
+        assert_eq!(note.key, 58);
+        assert_eq!(note.duration_ticks, 1);
+        assert_eq!(parsed.tick_range(), Some((960, 961)));
+    }
+
+    /// 判据 (T-FIX-2012322)：`<transpose>` 按 `chromatic` 半音数换算实际音高；
+    /// 移调量逐 part 独立（第二 part 无 transpose ⇒ 记谱音高原样）。
+    #[test]
+    fn transpose_shifts_written_pitch_by_chromatic() {
+        let xml = "<score-partwise><part-list>\
+             <score-part id=\"P1\"><part-name>Clarinet</part-name></score-part>\
+             <score-part id=\"P2\"><part-name>Piano</part-name></score-part></part-list>\
+             <part id=\"P1\"><measure>\
+             <attributes><divisions>1</divisions><transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose></attributes>\
+             <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>\
+             </measure></part>\
+             <part id=\"P2\"><measure>\
+             <attributes><divisions>1</divisions></attributes>\
+             <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>\
+             </measure></part></score-partwise>";
+        let parsed = score(xml);
+        assert_eq!(parsed.parts[0].notes[0].key, 58, "C4 记谱 → Bb3");
+        assert_eq!(
+            parsed.parts[1].notes[0].key, 60,
+            "无 transpose 的 part 不移调"
+        );
+        assert!(parsed.unsupported_elements.is_empty());
+        // `<diatonic>` 只影响拼写，不参与 key 计算，仍登记为忽略。
+        assert_eq!(parsed.ignored_elements.get("diatonic"), Some(&1));
+    }
+
+    /// 判据 (T-FIX-2012322)：`<octave-change>` 额外移 12 半音／八度。
+    #[test]
+    fn transpose_with_octave_change_shifts_twelve_more() {
+        let xml = "<score-partwise><part id=\"P1\"><measure>\
+             <attributes><divisions>1</divisions><transpose><diatonic>-1</diatonic><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose></attributes>\
+             <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>\
+             </measure></part></score-partwise>";
+        let parsed = score(xml);
+        assert_eq!(
+            parsed.parts[0].notes[0].key, 46,
+            "C4 记谱 → -2 半音 -1 八度 = 46"
+        );
+        assert!(parsed.unsupported_elements.is_empty());
+    }
+
+    /// 判据 (T-FIX-2012322)：装饰音发声 —— 落在自身 start_tick，时值恒为 1 tick，
+    /// 不推进 cursor；其后主音符仍从同一 cursor 起。
+    #[test]
+    fn grace_note_sounds_for_one_tick_without_advancing_cursor() {
+        let xml = "<score-partwise><part id=\"P1\"><measure>\
+             <attributes><divisions>1</divisions></attributes>\
+             <note><grace/><pitch><step>C</step><octave>4</octave></pitch></note>\
+             <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration></note>\
+             </measure></part></score-partwise>";
+        let parsed = score(xml);
+        assert_eq!(parsed.note_count(), 2);
+        let grace = &parsed.parts[0].notes[0];
+        assert_eq!(
+            (grace.start_tick, grace.key, grace.duration_ticks),
+            (0, 60, 1)
+        );
+        let main = &parsed.parts[0].notes[1];
+        assert_eq!(
+            (main.start_tick, main.key, main.duration_ticks),
+            (0, 62, 960)
+        );
+        assert_eq!(parsed.tick_range(), Some((0, 960)));
+        assert!(parsed.unsupported_elements.is_empty());
+        assert!(parsed.ignored_elements.is_empty());
     }
 
     /// 判据 (T-FIX-2012513)：带 `<display-step>` / `<display-octave>` 的
@@ -2734,6 +2934,8 @@ mod tests {
     /// 判据 (类别: 核对次序): **装饰音在时值换算之前短路** —— 一颗 `grace` 音符即使带着
     /// 会溢出 `u64` 的 `duration`，整个文档也照常解析（不报 `TickOverflow`）。
     ///
+    /// T-FIX-2012322 改写：装饰音发声（时值恒为 1 tick，写时值根本不参与换算）——
+    /// 短路比原来更强：`ticks_from_units` 对装饰音完全不调用；不推进 cursor 的性质不变。
     /// 补的是哪个缺口（本票注入实测）：把 `ticks_from_units(note.duration, divisions)?`
     /// 挪到 `if note.grace { return Ok(()) }` **之前**（注入 ORD10）后全部判据**保持绿**
     /// —— 既有装饰音夹具的 `duration` 都是小值 ⇒ 短路与换算的**先后**不可观测。
@@ -2748,8 +2950,10 @@ mod tests {
             u64::MAX
         );
         let parsed = score(&xml);
-        assert_eq!(parsed.note_count(), 0, "装饰音不发声");
-        assert_eq!(parsed.tick_range(), None, "装饰音也不推进 cursor");
+        assert_eq!(parsed.note_count(), 1, "装饰音发声（时值恒为 1 tick）");
+        let note = &parsed.parts[0].notes[0];
+        assert_eq!((note.start_tick, note.key, note.duration_ticks), (0, 60, 1));
+        assert_eq!(parsed.tick_range(), Some((0, 1)), "装饰音不推进 cursor");
     }
 
     /// **编译期穷举探针**：`MusicXmlError` 的每个变体一个唯一编号 ⇒ 新增变体会让这个

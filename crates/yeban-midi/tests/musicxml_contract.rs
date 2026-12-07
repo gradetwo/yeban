@@ -79,8 +79,10 @@
 //!   `mxl_malformed_readings_are_pinned_by_offset_and_detail` 的文档），其中 **3** 个
 //!   在 **32 位**目标上可达而本机（aarch64、64 位）跑不到 ⇒ 那是**已知缺口**，不是"通过"。
 //! - ⛔ 不证明导出、引擎接线、界面可用：都不存在。
-//! - ⛔ 不证明完整 MusicXML 4.0 语义：`forward` / `grace` / `unpitched` / `transpose`
-//!   只证明"被登记为未实现"，不证明语义正确。
+//! - ⛔ 不证明完整 MusicXML 4.0 语义：`key` / `clef` / `unpitched-without-display-pitch`
+//!   只证明"被登记为未实现"，不证明语义正确；`forward` / `grace` / `transpose`
+//!   已实现（T-FIX-2012322），语义由 `forward_advances_cursor_and_later_ticks_align` 与
+//!   `forward_transpose_grace_fixture_aligns_ticks_and_pitches` 证明。
 //! - ⛔ 不证明"任意字节不 panic"是**穷尽**的：它是**探针**（对本目录夹具的变形），
 //!   不是形式化证明。跑的次数在测试里数出来。
 
@@ -1677,15 +1679,13 @@ fn mxl_container_fuzz_never_panics() {
 }
 
 // ---------------------------------------------------------------------------
-// `<forward>`: **今天被忽略的代价**（钉住读数，不是承诺）
+// `<forward>`：T-FIX-2012322 已实现（时间推进）。
 //
-// 本票**没有**实现 `forward`。原因不是"做不到"（修法是 `on_end("forward")` 里一行：
-// 把 `<duration>` 换算成 tick 后前进 cursor，与 `backup` 完全对称），而是它**必然**
-// 改掉一条**既有判据**的期望值：`crates/yeban-midi/src/musicxml.rs` 的单元测试
-// `unsupported_elements_are_registered_separately` 断言
-// `unsupported_elements.get("forward") == Some(&1)`（那个文件里现位于第 1505 行）
-// —— 实现了就不再登记。本票纪律是"不许改既有判据期望值（要改 ⇒ 停下报告）"
-// ⇒ 本票只把**代价**钉成读数，把红行交给下一票。
+// 旧注（本票之前）：本票没有实现 `forward`，只把"被忽略的代价"钉成读数，
+// 把红行交给下一票。本票（T-FIX-2012322）就是下一票：`on_end("forward")`
+// 把 `<duration>` 换算成 tick 后前进 cursor，与 `backup` 对称；
+// 空 `<forward/>` 与 `<duration>0</duration>` 不移动；`forward` 不再登记在
+// `unsupported_elements` 里。本条按旧注的指示改写（不断言旧读数，不删除）。
 //
 // ⛔ 公开语料里没有 `forward` 用例：已提交的 5 个 W3C 夹具与 2 个自造夹具里
 // `forward` 的出现次数都是 **0**（测法：对 `tests/fixtures/*.musicxml` 逐文件数
@@ -1721,8 +1721,8 @@ fn forward_fixture() -> Vec<u8> {
     .to_vec()
 }
 
-/// 判据（⚠️ **钉住今天的读数，不是承诺**）: `<forward>` 被忽略 ⇒ 它之后的每个
-/// `start_tick` 都**少了 `forward` 的那一段**。
+/// 判据（T-FIX-2012322 改写）: `<forward>` 按声明推进 cursor ⇒ 其后每个
+/// `start_tick` 都对齐。
 ///
 /// ## 量什么（单位 = tick，960 PPQ）
 ///
@@ -1730,19 +1730,10 @@ fn forward_fixture() -> Vec<u8> {
 /// 接着一个 `forward` 声明 8 unit（= 1920 tick）；再一个四分音符。
 /// 读数 = 那个音符的 `start_tick`。
 ///
-/// - **今天**（`forward` 未实现）: `1920 → 0`、`2880 → 960`
+/// - C4 在 0；E4 在 1920（8 unit 推进）；G4 在 2880
 ///   （两个空 `forward` 不声明 duration，本来就不该移动 ⇒ 它们的读数不变）。
-/// - **实现之后**（cursor 前进）应当是: `(0, 1920, 2880)`。
-///
-/// 注入证据（本票实测，两个方向都跑过）: 把本票写好的 `on_end("forward")` 前进逻辑
-/// 放进 `src/musicxml.rs` 后，本条的字面红行正是
-/// `left: [(0, 60, 1, 1, 960), (0, 64, 2, 1, 960), (960, 67, 2, 1, 960)]` 对
-/// `right: [(0, 60, 1, 1, 960), (1920, 64, 2, 1, 960), (2880, 67, 2, 1, 960)]`。
-///
-/// ⚠️ 本条会在 `forward` 被实现时**变红**。那时**应当改写**本条（改成断言正确的
-/// tick，并把 `unsupported_elements` 的断言去掉），⛔ 不要删掉它。
 #[test]
-fn forward_is_ignored_and_shifts_every_later_tick() {
+fn forward_advances_cursor_and_later_ticks_align() {
     let bytes = forward_fixture();
     let score = parse("forward_fixture", &bytes);
     assert_eq!(score.divisions, 4, "夹具声明 divisions=4");
@@ -1751,22 +1742,109 @@ fn forward_is_ignored_and_shifts_every_later_tick() {
     assert_eq!(
         actual,
         vec![
-            (0, 60, 1, 1, 960),   // C4：四分音符
-            (0, 64, 2, 1, 960),   // E4：今天在 tick 0 —— forward 的 8 unit 被丢掉
-            (960, 67, 2, 1, 960), // G4：今天在 960 —— 两个空 forward 不动 cursor
+            (0, 60, 1, 1, 960),    // C4：四分音符
+            (1920, 64, 2, 1, 960), // E4：forward 8 unit 推进后
+            (2880, 67, 2, 1, 960), // G4：两个空 forward 不动 cursor
         ],
-        "已知缺陷: <forward> 被忽略 ⇒ 其后 tick 少了 forward 的那一段"
+        "forward 按声明推进 cursor"
     );
-    // `forward` 今天登记在"已知未实现"表里（3 次出现 = 夹具里的 3 个 `<forward>`）。
-    assert_eq!(score.unsupported_elements.get("forward"), Some(&3));
+    // `forward` 已实现，不再登记在"已知未实现"表里。
+    assert!(
+        score.unsupported_elements.is_empty(),
+        "未实现表: {:?}",
+        score.unsupported_elements
+    );
     // 夹具里没有白名单外的元素。
     assert!(
         score.ignored_elements.is_empty(),
         "白名单外的元素: {:?}",
         score.ignored_elements
     );
-    assert_eq!(score.tick_range(), Some((0, 1920)));
+    assert_eq!(score.tick_range(), Some((0, 3840)));
     // 确定性 [ARCH-DET-001]：同一份字节两次解析相同。
+    assert_eq!(parse_musicxml(&bytes), Ok(score));
+}
+
+/// 自造夹具：`forward` + `transpose` + `grace` 同在一份谱里（T-FIX-2012322）。
+///
+/// 构造配方就在本函数里，没有第二个来源。`divisions=4` ⇒ 1 unit = 240 tick。
+/// P1 是移调声部（`<transpose>` diatonic -1、chromatic -2 ⇒ 记谱音高减 2 半音）。
+fn forward_transpose_grace_fixture() -> Vec<u8> {
+    concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+",
+        "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" ",
+        "\"http://www.musicxml.org/dtds/partwise.dtd\">
+",
+        "<score-partwise version=\"4.0\">
+",
+        "  <part-list><score-part id=\"P1\"><part-name>Clarinet</part-name></score-part></part-list>
+",
+        "  <part id=\"P1\"><measure number=\"1\">
+",
+        "    <attributes><divisions>4</divisions><transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose></attributes>
+",
+        "    <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration>",
+        "<voice>1</voice></note>
+",
+        "    <forward><duration>4</duration><voice>1</voice></forward>
+",
+        "    <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration>",
+        "<voice>1</voice></note>
+",
+        "    <note><grace/><pitch><step>G</step><octave>4</octave></pitch><voice>1</voice></note>
+",
+        "    <note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration>",
+        "<voice>1</voice></note>
+",
+        "  </measure></part>
+",
+        "</score-partwise>
+",
+    )
+    .as_bytes()
+    .to_vec()
+}
+
+/// 判据（T-FIX-2012322）: `forward` / `transpose` / `grace` 同在一份谱里，
+/// 导入后 tick 与音高逐项对齐。
+///
+/// 演算（`divisions=4` ⇒ 1 unit = 240 tick）：
+/// - C4 记谱 → 实际 Bb3 = 58，start 0，时值 960；cursor → 960；
+/// - forward 4 unit（= 960 tick）推进 ⇒ cursor → 1920；
+/// - E4 记谱 → 实际 D4 = 62，start 1920，时值 960；cursor → 2880；
+/// - grace G4 记谱 → 实际 F4 = 65，start 2880，时值 1 tick，不推进 cursor；
+/// - A4 记谱 → 实际 G4 = 67，start 2880（与 grace 同起点），时值 960。
+/// - `<diatonic>` 只影响拼写、不参与 key 计算，仍进 `ignored_elements`；
+///   `forward` / `transpose` / `grace` / `chromatic` 均已实现，不再登记。
+#[test]
+fn forward_transpose_grace_fixture_aligns_ticks_and_pitches() {
+    let bytes = forward_transpose_grace_fixture();
+    let score = parse("forward_transpose_grace_fixture", &bytes);
+    assert_eq!(score.divisions, 4, "夹具声明 divisions=4");
+    let actual: Vec<(u64, u8, u16, u16, u64)> = score.parts[0].notes.iter().map(literal).collect();
+    assert_eq!(
+        actual,
+        vec![
+            (0, 58, 1, 1, 960),    // C4 记谱 → Bb3：移调 -2
+            (1920, 62, 1, 1, 960), // E4 记谱 → D4：forward 推进后
+            (2880, 65, 1, 1, 1),   // grace G4 记谱 → F4：发声 1 tick，不推进 cursor
+            (2880, 67, 1, 1, 960), // A4 记谱 → G4：与 grace 同起点
+        ],
+        "forward/transpose/grace 逐项对齐"
+    );
+    assert!(
+        score.unsupported_elements.is_empty(),
+        "未实现表: {:?}",
+        score.unsupported_elements
+    );
+    assert_eq!(
+        score.ignored_elements.get("diatonic"),
+        Some(&1),
+        "diatonic 只影响拼写，仍登记为忽略"
+    );
+    assert_eq!(score.ignored_elements.len(), 1);
+    assert_eq!(score.tick_range(), Some((0, 3840)));
     assert_eq!(parse_musicxml(&bytes), Ok(score));
 }
 
