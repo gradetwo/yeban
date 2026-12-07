@@ -19817,8 +19817,38 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     if !crate::dirty_guard::is_installed() {
         return;
     }
-    crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-    if crate::dirty_guard::current_is_dirty(port.display().head) {
+    let display = port.display();
+    let head = display.head;
+    let saved = crate::dirty_guard::saved_head();
+    // 正常正向编辑（undone == 0 且 head != saved）直接走 O(1) head 比对，
+    // 避免每次按键/拖动都全量序列化整份工程并算 SHA-256；撤销/重做或 head 相等时
+    // 按 (head, undone) 缓存指纹，确保 T-FIX-736 撤销回保存点判据 100% 精确。
+    let fp = if display.undone == 0 && head != saved {
+        None
+    } else {
+        thread_local! {
+            static LAST_FP: std::cell::RefCell<Option<(Option<yeban_model::EntityId>, usize, Option<String>)>> =
+                const { std::cell::RefCell::new(None) };
+        }
+        let cached = LAST_FP.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .filter(|(h, u, _)| *h == head && *u == display.undone)
+                .map(|(_, _, fp)| fp.clone())
+        });
+        match cached {
+            Some(fp) => fp,
+            None => {
+                let fresh = port.fingerprint();
+                LAST_FP.with(|cell| {
+                    *cell.borrow_mut() = Some((head, display.undone, fresh.clone()));
+                });
+                fresh
+            }
+        }
+    };
+    crate::dirty_guard::set_current_fingerprint(fp);
+    if crate::dirty_guard::current_is_dirty(head) {
         ui.set_save_status("有未保存改动（尚未写盘）".into());
         ui.set_save_succeeded(false);
         return;
@@ -37840,9 +37870,8 @@ pub fn wire_module_actions_with_shared(
             let target = paths.borrow().export_als.clone();
             ensure_default_parent_dir(&target);
             // ⭐ T-FIX-2005472 F-05：GUI 的 ALS 导出走与 CLI 同一份烘焙助手，
-            // 先把有器件轨烘成真实 sidecar WAV 再注入 `.als`（⛔ 不再只写
-            // `bounced_to_audio` 标记而没有音频）。烘焙失败响亮失败。
-            let mut bake_lines: Vec<String> = Vec::new();
+            // 先把有器件轨烘成真实 sidecar WAV 再注入 `.als`。离线烘焙与 gzip 写盘
+            // 放到后台线程执行，避免大工程导出时 UI 主线程假死。
             let bake_assets: Vec<_> = project
                 .clip_pool
                 .values()
@@ -37854,49 +37883,63 @@ pub fn wire_module_actions_with_shared(
                 .into_iter()
                 .filter_map(|asset| port.asset_bytes(&asset).map(|bytes| (asset, bytes)))
                 .collect();
-            let bakes = match crate::cli::als_bake_sidecars(
-                &project,
-                &bake_assets,
-                &target,
-                &mut bake_lines,
-            ) {
-                Ok(bakes) => bakes,
-                Err(error) => {
-                    let receipt = module_receipt(
-                        "export-als",
-                        &export_error_fields("export-als", "als-bake-failed", &error.to_string()),
-                    );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("export-als", started, &receipt);
-                    return;
-                }
-            };
-            let (receipt, ok, success_line) =
-                match crate::export_als::export_project_to_file_with_bakes(
-                    &project, &target, &bakes,
+            let weak2 = weak.clone();
+            let worker = std::thread::spawn(move || {
+                let mut bake_lines: Vec<String> = Vec::new();
+                let (receipt, ok, success_line) = match crate::cli::als_bake_sidecars(
+                    &project,
+                    &bake_assets,
+                    &target,
+                    &mut bake_lines,
                 ) {
-                    Ok(report) => {
-                        let success_line = als_export_success_line(&report);
-                        (
-                            module_receipt("export-als", &als_export_receipt_fields(&report)),
-                            true,
-                            Some(success_line),
-                        )
-                    }
+                    Ok(bakes) => match crate::export_als::export_project_to_file_with_bakes(
+                        &project, &target, &bakes,
+                    ) {
+                        Ok(report) => {
+                            let success_line = als_export_success_line(&report);
+                            (
+                                module_receipt("export-als", &als_export_receipt_fields(&report)),
+                                true,
+                                Some(success_line),
+                            )
+                        }
+                        Err(error) => (
+                            module_receipt(
+                                "export-als",
+                                &export_error_fields(
+                                    "export-als",
+                                    error.code(),
+                                    &error.to_string(),
+                                ),
+                            ),
+                            false,
+                            None,
+                        ),
+                    },
                     Err(error) => (
                         module_receipt(
                             "export-als",
-                            &export_error_fields("export-als", error.code(), &error.to_string()),
+                            &export_error_fields(
+                                "export-als",
+                                "als-bake-failed",
+                                &error.to_string(),
+                            ),
                         ),
                         false,
                         None,
                     ),
                 };
-            apply_module_receipt(&ui, &receipt, ok);
-            if let Some(line) = &success_line {
-                report_export_success(&ui, line);
+                let _ = weak2.upgrade_in_event_loop(move |ui| {
+                    apply_module_receipt(&ui, &receipt, ok);
+                    if let Some(line) = &success_line {
+                        report_export_success(&ui, line);
+                    }
+                    module_trace("export-als", started, &receipt);
+                });
+            });
+            if let Ok(mut pending) = PENDING_EXPORT_WORKER.lock() {
+                *pending = Some(worker);
             }
-            module_trace("export-als", started, &receipt);
         });
     }
 
@@ -37960,30 +38003,45 @@ pub fn wire_module_actions_with_shared(
                 return;
             };
             let target = paths.borrow().export_logic.clone();
-            let (receipt, ok, success_line) =
-                match crate::export_logic::export_project_to_bundle(&project, &target) {
-                    Ok(report) => {
-                        let success_line = logic_export_success_line(&report);
-                        (
-                            module_receipt("export-logic", &logic_export_receipt_fields(&report)),
-                            true,
-                            Some(success_line),
-                        )
-                    }
-                    Err(error) => (
-                        module_receipt(
-                            "export-logic",
-                            &export_error_fields("export-logic", error.code(), &error.to_string()),
+            let weak2 = weak.clone();
+            let worker = std::thread::spawn(move || {
+                let (receipt, ok, success_line) =
+                    match crate::export_logic::export_project_to_bundle(&project, &target) {
+                        Ok(report) => {
+                            let success_line = logic_export_success_line(&report);
+                            (
+                                module_receipt(
+                                    "export-logic",
+                                    &logic_export_receipt_fields(&report),
+                                ),
+                                true,
+                                Some(success_line),
+                            )
+                        }
+                        Err(error) => (
+                            module_receipt(
+                                "export-logic",
+                                &export_error_fields(
+                                    "export-logic",
+                                    error.code(),
+                                    &error.to_string(),
+                                ),
+                            ),
+                            false,
+                            None,
                         ),
-                        false,
-                        None,
-                    ),
-                };
-            apply_module_receipt(&ui, &receipt, ok);
-            if let Some(line) = &success_line {
-                report_export_success(&ui, line);
+                    };
+                let _ = weak2.upgrade_in_event_loop(move |ui| {
+                    apply_module_receipt(&ui, &receipt, ok);
+                    if let Some(line) = &success_line {
+                        report_export_success(&ui, line);
+                    }
+                    module_trace("export-logic", started, &receipt);
+                });
+            });
+            if let Ok(mut pending) = PENDING_EXPORT_WORKER.lock() {
+                *pending = Some(worker);
             }
-            module_trace("export-logic", started, &receipt);
         });
     }
 

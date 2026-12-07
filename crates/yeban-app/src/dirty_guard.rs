@@ -182,6 +182,12 @@ pub fn is_installed() -> bool {
     ACTIVE_SAVED_HEAD.with(|slot| slot.borrow().is_some())
 }
 
+/// 当前保存点的提交头指针（未安装或尚未保存时为 `None`）。
+#[must_use]
+pub fn saved_head() -> Option<EntityId> {
+    ACTIVE_SAVED_HEAD.with(|slot| slot.borrow().as_ref().and_then(|head| head.saved()))
+}
+
 /// 当前头相对保存点是否脏（app-quit / 关窗判定用）。未安装 ⇒ false（不拦）。
 ///
 /// T-FIX-736：从线程槽现读装配层刚写入的当前指纹（[`set_current_fingerprint`]），
