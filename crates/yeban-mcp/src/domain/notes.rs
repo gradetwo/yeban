@@ -6755,56 +6755,6 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
     }
 }
 
-/// 拒绝 `setRoutingGain` 操作对象里 [`SET_ROUTING_GAIN_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_clip_fields`] / [`reject_track_flag_fields`] 同一口径
-/// （"拼错的键必须被拒绝, 不能静默忽略"）：最像"写对了"的错法是把目标写成
-/// 工具顶层的 `trackId` 或把增益写成 `gainDb` —— 两者都会被静默忽略，
-/// 而调用方以为发送增益已经改了。
-///
-/// # Errors
-///
-/// 出现 `kind` / `edgeId` / `value` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRoutingGainField"`）。
-fn reject_routing_gain_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &SET_ROUTING_GAIN_FIELDS,
-        SET_ROUTING_GAIN_KIND,
-        "unknownRoutingGainField",
-        "supportedRoutingGainFields",
-        Some(
-            "增益字段是 `value` (不是 `gainDb`); 路由边由操作对象自带的 \
-                     `edgeId` 寻址, 嵌套的 `trackId` 不会被读取",
-        ),
-    )
-}
-
-/// 拒绝 `disconnectRouting` 操作对象里 [`DISCONNECT_ROUTING_FIELDS`] 之外的键。
-///
-/// 与 [`reject_routing_gain_fields`] / [`reject_remove_clip_fields`] 同一口径
-/// （"拼错的键必须被拒绝, 不能静默忽略"）：最像"写对了"的错法是**把上一条形态的
-/// 键搬过来** —— 把目标写成工具顶层的 `trackId`，或以为要报告"断开前的值"而多写
-/// `value` / `gainDb`。三种都会被静默忽略，而调用方以为边已经断了。
-///
-/// # Errors
-///
-/// 出现 `kind` / `edgeId` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownDisconnectRoutingField"`）。
-fn reject_disconnect_routing_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &DISCONNECT_ROUTING_FIELDS,
-        DISCONNECT_ROUTING_KIND,
-        "unknownDisconnectRoutingField",
-        "supportedDisconnectRoutingFields",
-        Some(
-            "本形态的载荷是空的 (只认 `kind` 与 `edgeId`); 断开前的整条边由 \
-                     `compile` 从当前文档读, 不需要 (也不接受) 调用方声明",
-        ),
-    )
-}
-
 /// 非音频片段用 `setClipPlacementFade` 改淡值时的结构化拒绝。
 ///
 /// 复用既有 `placementFieldNotApplicable`（“字段已知、但这个目标上不适用”）：
@@ -6923,59 +6873,6 @@ fn parse_note_batch(
     Ok(notes)
 }
 
-/// 拒绝 `setNoteTiming` 里 [`SET_NOTE_TIMING_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
-/// 最像"写对了"的错法是把旧值（`oldStartTick` / `oldDurationTicks`）也写进来 ——
-/// 那会被静默忽略，而调用方以为前置条件由自己声明。
-fn reject_set_note_timing_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_NOTE_TIMING_FIELDS,
-        SET_NOTE_TIMING_KIND,
-        "unknownSetNoteTimingField",
-    )
-}
-
-/// 拒绝 `setNoteExpression` 里 [`SET_NOTE_EXPRESSION_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
-/// 最像"写对了"的错法是把三个旧值（`oldProbability` 等）也写进来 —— 那会被静默忽略，
-/// 而调用方以为前置条件由自己声明。
-fn reject_set_note_expression_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_NOTE_EXPRESSION_FIELDS,
-        SET_NOTE_EXPRESSION_KIND,
-        "unknownSetNoteExpressionField",
-    )
-}
-
-/// 拒绝 `setNotePitchShape` 里 [`SET_NOTE_PITCH_SHAPE_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
-/// 最像"写对了"的错法是把**旧值**（`oldPitchBendCurve` / `oldSlide`）写进载荷 ——
-/// 它们由 [`compile`] 从当前文档读，写在这里只会被静默忽略，而调用方以为前置条件
-/// 由自己声明（与 `setNoteExpression` 的 `oldProbability` 是同一条教训）；
-/// 其次是 `add` 的内层键名（`pitchBendCurve` / `slide`）或简称（`newBend`）。
-fn reject_set_note_pitch_shape_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_NOTE_PITCH_SHAPE_FIELDS,
-        SET_NOTE_PITCH_SHAPE_KIND,
-        "unknownSetNotePitchShapeField",
-    )
-}
-
-fn reject_set_track_color_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TRACK_COLOR_FIELDS,
-        SET_TRACK_COLOR_KIND,
-        "unknownSetTrackColorField",
-    )
-}
-
 /// 读 `setTrackSampler` 的 `sampler` 值 ⇒ 模型绑定（`None` = 解绑）。
 ///
 /// 三种形状（见 [`SET_TRACK_SAMPLER_SAMPLER_FIELD`] 文档）：字符串（只给
@@ -7056,35 +6953,6 @@ fn read_sampler_octave_override(binding: &Map<String, Value>) -> Result<Option<i
     }
 }
 
-/// 拒绝 `setClipPlacementLoop` 里 [`SET_CLIP_PLACEMENT_LOOP_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
-/// 最像"写对了"的错法是把**旧值**写进载荷（`oldLoopConfig` / `oldEnabled` /
-/// `oldStartTick` / `oldEndTick`）—— 它们由 [`compile`] 从当前文档读，写在这里只会被
-/// 静默忽略，而调用方以为前置条件由自己声明（`#334` 的 `oldPitchBendCurve` /
-/// `oldSlide` 与 `setNoteExpression` 的 `oldProbability` 是同一条教训）。
-fn reject_set_clip_placement_loop_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_PLACEMENT_LOOP_FIELDS,
-        SET_CLIP_PLACEMENT_LOOP_KIND,
-        "unknownSetClipPlacementLoopField",
-    )
-}
-
-/// 拒绝 `setLyrics` 里 [`SET_LYRICS_FIELDS`] 之外的键。
-///
-/// 最像"写对了"的错法是把旧值写进载荷（`oldLines` / `old_lines`）—— 旧表由
-/// [`compile`] 从当前文档读，写在这里只会被静默忽略 ⇒ **响亮拒绝**。
-fn reject_set_lyrics_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_LYRICS_FIELDS,
-        SET_LYRICS_KIND,
-        "unknownSetLyricsField",
-    )
-}
-
 /// 解析 `setLyrics` 的 `lines` 数组（每行 `{startTick, text}`，整体替换）。
 ///
 /// 本层只判**形状**（数组 / 对象 / 键集合 / 字段类型）；值域（空文本、
@@ -7125,43 +6993,6 @@ fn parse_lyric_lines(raw: &Value) -> Result<Vec<yeban_model::lyrics::LyricLine>,
         });
     }
     Ok(lines)
-}
-
-/// 拒绝 `setTimeSignature` 里 [`SET_TIME_SIGNATURE_FIELDS`] 之外的键。
-///
-/// 最像"写对了"的错法是把旧值也写进载荷（`oldTimeSignature` / `oldNumerator` …）——
-/// 那会被静默忽略，而调用方以为前置条件由自己声明 ⇒ 本形态**响亮拒绝**。
-fn reject_set_time_signature_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TIME_SIGNATURE_FIELDS,
-        SET_TIME_SIGNATURE_KIND,
-        "unknownSetTimeSignatureField",
-    )
-}
-
-/// 拒绝 `setKeySignature` 里 [`SET_KEY_SIGNATURE_FIELDS`] 之外的键。
-fn reject_set_key_signature_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_KEY_SIGNATURE_FIELDS,
-        SET_KEY_SIGNATURE_KIND,
-        "unknownSetKeySignatureField",
-    )
-}
-
-/// 拒绝 `setTempoPoint` 里 [`SET_TEMPO_POINT_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
-/// 最像"写对了"的错法是把旧值写进载荷（`oldBpm`）—— 它由 [`compile`] 从当前文档读，
-/// 写在这里只会被静默忽略，而调用方以为前置条件由自己声明。
-fn reject_set_tempo_point_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TEMPO_POINT_FIELDS,
-        SET_TEMPO_POINT_KIND,
-        "unknownSetTempoPointField",
-    )
 }
 
 /// 解析 `setKeySignature` 的 `keySignature` 字段。
@@ -7265,6 +7096,186 @@ fn reject_unknown_keys(
     reject_unknown_keys_full(object, allowed, kind, reason, "supportedFields", None)
 }
 
+macro_rules! define_key_rejectors {
+    ($(($name:ident, $allowed:expr, $kind:expr, $reason:expr);)*) => {
+        $(
+            fn $name(object: &Map<String, Value>) -> Result<(), Fault> {
+                reject_unknown_keys(object, $allowed, $kind, $reason)
+            }
+        )*
+    };
+    (full $(($name:ident, $allowed:expr, $kind:expr, $reason:expr, $supported_key:expr, $hint:expr);)*) => {
+        $(
+            fn $name(object: &Map<String, Value>) -> Result<(), Fault> {
+                reject_unknown_keys_full(object, $allowed, $kind, $reason, $supported_key, $hint)
+            }
+        )*
+    };
+}
+
+define_key_rejectors! {
+    (reject_set_note_timing_fields, &SET_NOTE_TIMING_FIELDS,
+        SET_NOTE_TIMING_KIND,
+        "unknownSetNoteTimingField");
+    (reject_set_note_expression_fields, &SET_NOTE_EXPRESSION_FIELDS,
+        SET_NOTE_EXPRESSION_KIND,
+        "unknownSetNoteExpressionField");
+    (reject_set_note_pitch_shape_fields, &SET_NOTE_PITCH_SHAPE_FIELDS,
+        SET_NOTE_PITCH_SHAPE_KIND,
+        "unknownSetNotePitchShapeField");
+    (reject_set_track_color_fields, &SET_TRACK_COLOR_FIELDS,
+        SET_TRACK_COLOR_KIND,
+        "unknownSetTrackColorField");
+    (reject_set_clip_placement_loop_fields, &SET_CLIP_PLACEMENT_LOOP_FIELDS,
+        SET_CLIP_PLACEMENT_LOOP_KIND,
+        "unknownSetClipPlacementLoopField");
+    (reject_set_lyrics_fields, &SET_LYRICS_FIELDS,
+        SET_LYRICS_KIND,
+        "unknownSetLyricsField");
+    (reject_set_time_signature_fields, &SET_TIME_SIGNATURE_FIELDS,
+        SET_TIME_SIGNATURE_KIND,
+        "unknownSetTimeSignatureField");
+    (reject_set_key_signature_fields, &SET_KEY_SIGNATURE_FIELDS,
+        SET_KEY_SIGNATURE_KIND,
+        "unknownSetKeySignatureField");
+    (reject_set_tempo_point_fields, &SET_TEMPO_POINT_FIELDS,
+        SET_TEMPO_POINT_KIND,
+        "unknownSetTempoPointField");
+    (reject_set_section_fields, &SET_SECTION_FIELDS,
+        SET_SECTION_KIND,
+        "unknownSetSectionField");
+}
+
+define_key_rejectors! { full
+    (reject_routing_gain_fields, &SET_ROUTING_GAIN_FIELDS,
+        SET_ROUTING_GAIN_KIND,
+        "unknownRoutingGainField",
+        "supportedRoutingGainFields",
+        Some(
+            "增益字段是 `value` (不是 `gainDb`); 路由边由操作对象自带的 \
+                     `edgeId` 寻址, 嵌套的 `trackId` 不会被读取",
+        ));
+    (reject_disconnect_routing_fields, &DISCONNECT_ROUTING_FIELDS,
+        DISCONNECT_ROUTING_KIND,
+        "unknownDisconnectRoutingField",
+        "supportedDisconnectRoutingFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `edgeId`); 断开前的整条边由 \
+                     `compile` 从当前文档读, 不需要 (也不接受) 调用方声明",
+        ));
+    (reject_connect_routing_fields, &CONNECT_ROUTING_FIELDS,
+        CONNECT_ROUTING_KIND,
+        "unknownConnectRoutingField",
+        "supportedConnectRoutingFields",
+        Some(
+            "本形态是**平铺**的 (⛔ 不嵌套 `edge: {{...}}` 对象): \
+                     `edgeId`/`sourceNode`/`destinationNode`/`edgeKind` 四个必填, \
+                     `gainDb` 可选 (`null` 或省略都 = 单位增益)",
+        ));
+    (reject_add_track_fields, &ADD_TRACK_FIELDS,
+        ADD_TRACK_KIND,
+        "unknownAddTrackField",
+        "supportedAddTrackFields",
+        Some(
+            "本形态只收 `kind`/`trackId`/`name`/`trackKind` 四个键; 四个集合 \
+                     (devices/macros/automationLanes/clips) 与 folderId/color 以及五个 \
+                     混音标量**不在**载荷里 —— 新实体用**空形状** (见本形态的文档)",
+        ));
+    (reject_add_routing_node_fields, &ADD_ROUTING_NODE_FIELDS,
+        ADD_ROUTING_NODE_KIND,
+        "unknownAddRoutingNodeField",
+        "supportedAddRoutingNodeFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份由 \
+                     `yeban_query_project` 的 `routing_graph.nodes` 报出 —— ⚠ 模型**不要求**\
+                     它对应一条真实音轨 (只查节点不重复、且每条边的两端都在 `nodes` 里), \
+                     所以存量音轨要先 `addRoutingNode` 才成为节点 (`addTrack` 新建的轨已自动接线); 边由 `edgeId` \
+                     寻址 (节点与边是两种实体)",
+        ));
+    (reject_remove_routing_node_fields, &REMOVE_ROUTING_NODE_FIELDS,
+        REMOVE_ROUTING_NODE_KIND,
+        "unknownRemoveRoutingNodeField",
+        "supportedRemoveRoutingNodeFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份取自 \
+                     `yeban_query_project` 的 `routing_graph.nodes`, 边由 `edgeId` 寻址 \
+                     (那个键属于 `setRoutingGain` / `disconnectRouting`)",
+        ));
+    (reject_remove_section_fields, &REMOVE_SECTION_FIELDS,
+        REMOVE_SECTION_KIND,
+        "unknownRemoveSectionField",
+        "supportedRemoveSectionFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `sectionId` / `sectionName`，后两者二选一); 段落身份取自 \
+                     `yeban_query_project` 的 `entities[]` 里 `kind == \"section\"` 的条目, \
+                     撤销载荷 `previousSection` 由服务端从当前文档读 (不接受调用方声明)",
+        ));
+    (reject_remove_scene_fields, &REMOVE_SCENE_FIELDS,
+        REMOVE_SCENE_KIND,
+        "unknownRemoveSceneField",
+        "supportedRemoveSceneFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `sceneId`); 场景身份取自 \
+                     `yeban_query_project` 的 `entities[]` 里 `kind == \"scene\"` 的条目, \
+                     撤销载荷 `previousScene` 由服务端从当前文档读 (不接受调用方声明)",
+        ));
+    (reject_remove_track_fields, &REMOVE_TRACK_FIELDS,
+        REMOVE_TRACK_KIND,
+        "unknownRemoveTrackField",
+        "supportedRemoveTrackFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `trackId`); 音轨身份取自 \
+                     `yeban_query_project` 的 `tracks` 字段, 撤销载荷 `previousTrack` \
+                     由服务端从当前文档读 (不接受调用方声明)",
+        ));
+    (reject_remove_device_fields, &REMOVE_DEVICE_FIELDS,
+        REMOVE_DEVICE_KIND,
+        "unknownRemoveDeviceField",
+        "supportedRemoveDeviceFields",
+        Some(
+            "本形态只认 `kind` / `trackId` / `deviceId`; 设备身份取自 \
+                     `yeban_query_engine_state` 的 `tracks[].devices[].deviceId`, \
+                     撤销载荷 `previousDevice` 由服务端从当前文档读 (不接受调用方声明)",
+        ));
+    (reject_move_device_fields, &MOVE_DEVICE_FIELDS,
+        MOVE_DEVICE_KIND,
+        "unknownMoveDeviceField",
+        "supportedMoveDeviceFields",
+        Some(
+            "本形态只认 `kind` / `trackId` / `fromSlot` / `toSlot`; 槽位来自 \
+                     `yeban_query_engine_state` 的 `tracks[].devices[].slotIndex`",
+        ));
+    (reject_set_scene_op_fields, &SET_SCENE_OP_FIELDS,
+        SET_SCENE_KIND,
+        "unknownSetSceneOpField",
+        "supportedSetSceneOpFields",
+        Some(
+            "寻址与属性都在 `scene` 对象里 (与 `removeScene` 不同: 那个把 \
+                     `sceneId` 放在操作对象顶层)",
+        ));
+    (reject_set_asset_fields, &SET_ASSET_FIELDS,
+        SET_ASSET_KIND,
+        "unknownSetAssetField",
+        "supportedSetAssetFields",
+        Some(
+            "可改的只有 `license` / `originalPath`; \
+                     `hash`/`byteLen`/`mediaKind` 是**内容身份或内容事实**, ⛔ 不可改",
+        ));
+    (reject_remove_asset_fields, &REMOVE_ASSET_FIELDS,
+        REMOVE_ASSET_KIND,
+        "unknownRemoveAssetField",
+        "supportedRemoveAssetFields",
+        Some(
+            "本形态**自带寻址**: 资产身份写在操作对象的 `assetHash` 上 \
+                     (⛔ 不是工具顶层的 `trackId`/`clipId`)",
+        ));
+    (reject_remove_clip_fields, &REMOVE_CLIP_FIELDS,
+        REMOVE_CLIP_KIND,
+        "unknownRemoveClipField",
+        "supportedRemoveClipFields",
+        Some("要取走的片段池条目是工具顶层的 `clipId` (这个形态自带空载荷)"));
+}
+
 /// 读一个**必填**的有限 `f64`（必须是 JSON 数字）。
 fn read_required_finite_f64(object: &Map<String, Value>, field: &str) -> Result<f64, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
@@ -7304,22 +7315,6 @@ fn read_required_string(object: &Map<String, Value>, field: &str) -> Result<Stri
             }),
         )
     })
-}
-
-/// 拒绝 `connectRouting` 里 [`CONNECT_ROUTING_FIELDS`] 之外的键。
-fn reject_connect_routing_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &CONNECT_ROUTING_FIELDS,
-        CONNECT_ROUTING_KIND,
-        "unknownConnectRoutingField",
-        "supportedConnectRoutingFields",
-        Some(
-            "本形态是**平铺**的 (⛔ 不嵌套 `edge: {{...}}` 对象): \
-                     `edgeId`/`sourceNode`/`destinationNode`/`edgeKind` 四个必填, \
-                     `gainDb` 可选 (`null` 或省略都 = 单位增益)",
-        ),
-    )
 }
 
 /// 读一个**必填**的路由类型名（取值与线协议逐字相同，⛔ 不发明拼写）。
@@ -7403,26 +7398,6 @@ fn read_optional_finite_f32(
         ));
     }
     Ok(Some(narrowed))
-}
-
-/// 拒绝 `addTrack` 里 [`ADD_TRACK_FIELDS`] 之外的键。
-///
-/// ⚠ **四个集合与 `folderId`/`color`/五个混音标量都**不在**支持集合里** —— 那是
-/// **决定**（理由见 [`ADD_TRACK_FIELDS`] 与 [`NoteOp::AddTrack`] 的文档）：新实体
-/// 无内容可清。多写一个键是**响亮失败**，⛔ 不静默丢弃。
-fn reject_add_track_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &ADD_TRACK_FIELDS,
-        ADD_TRACK_KIND,
-        "unknownAddTrackField",
-        "supportedAddTrackFields",
-        Some(
-            "本形态只收 `kind`/`trackId`/`name`/`trackKind` 四个键; 四个集合 \
-                     (devices/macros/automationLanes/clips) 与 folderId/color 以及五个 \
-                     混音标量**不在**载荷里 —— 新实体用**空形状** (见本形态的文档)",
-        ),
-    )
 }
 
 /// 读一个**必填**的非空字符串（⛔ 空串不做真值强转，直接拒绝）。
@@ -7596,130 +7571,6 @@ fn read_optional_add_track_id(
     })
 }
 
-/// 拒绝 `addRoutingNode` 里 [`ADD_ROUTING_NODE_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_routing_node_fields`] 同形，但 `reason` **不同名**
-/// （`unknownAddRoutingNodeField`）：两条形态虽然载荷同型，但它们做的是**相反**的事，
-/// 共用一个 `reason` 会让"是哪一次调用被拒"从 `reason` 上读不出来。
-fn reject_add_routing_node_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &ADD_ROUTING_NODE_FIELDS,
-        ADD_ROUTING_NODE_KIND,
-        "unknownAddRoutingNodeField",
-        "supportedAddRoutingNodeFields",
-        Some(
-            "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份由 \
-                     `yeban_query_project` 的 `routing_graph.nodes` 报出 —— ⚠ 模型**不要求**\
-                     它对应一条真实音轨 (只查节点不重复、且每条边的两端都在 `nodes` 里), \
-                     所以存量音轨要先 `addRoutingNode` 才成为节点 (`addTrack` 新建的轨已自动接线); 边由 `edgeId` \
-                     寻址 (节点与边是两种实体)",
-        ),
-    )
-}
-
-fn reject_remove_routing_node_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_ROUTING_NODE_FIELDS,
-        REMOVE_ROUTING_NODE_KIND,
-        "unknownRemoveRoutingNodeField",
-        "supportedRemoveRoutingNodeFields",
-        Some(
-            "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份取自 \
-                     `yeban_query_project` 的 `routing_graph.nodes`, 边由 `edgeId` 寻址 \
-                     (那个键属于 `setRoutingGain` / `disconnectRouting`)",
-        ),
-    )
-}
-
-/// 拒绝 `removeSection` 操作对象里 [`REMOVE_SECTION_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_routing_node_fields`] / [`reject_disconnect_routing_fields`]
-/// 同一口径（"拼错的键必须被拒绝, 不能静默忽略"）：最像"写对了"的三种错法是把
-/// **别的实体的**寻址搬过来（`nodeId` / `edgeId` / 嵌套的 `clipId`）、把目标写成
-/// 工具顶层的 `trackId`、或以为要报告"段落取走前的状态"而多写 `previousSection`
-/// —— 三种都会被静默忽略，而调用方以为段落已经取走。
-///
-/// # Errors
-///
-/// 出现 `kind` / `sectionId` / `sectionName` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRemoveSectionField"`）。
-fn reject_remove_section_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_SECTION_FIELDS,
-        REMOVE_SECTION_KIND,
-        "unknownRemoveSectionField",
-        "supportedRemoveSectionFields",
-        Some(
-            "本形态的载荷是空的 (只认 `kind` 与 `sectionId` / `sectionName`，后两者二选一); 段落身份取自 \
-                     `yeban_query_project` 的 `entities[]` 里 `kind == \"section\"` 的条目, \
-                     撤销载荷 `previousSection` 由服务端从当前文档读 (不接受调用方声明)",
-        ),
-    )
-}
-
-/// 拒绝 `removeScene` 操作对象里 [`REMOVE_SCENE_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_section_fields`] / [`reject_remove_routing_node_fields`]
-/// 同一口径（"拼错的键必须被拒绝, 不能静默忽略"）：最像"写对了"的三种错法是把
-/// **别的实体的**寻址搬过来（`sectionId` / `nodeId` / `edgeId` / 嵌套的 `clipId`）、
-/// 把目标写成工具顶层的 `trackId`、或以为要报告"场景取走前的状态"而多写
-/// `previousScene` —— 三种都会被静默忽略，而调用方以为场景已经取走。
-///
-/// # Errors
-///
-/// 出现 `kind` / `sceneId` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRemoveSceneField"`）。
-fn reject_remove_scene_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_SCENE_FIELDS,
-        REMOVE_SCENE_KIND,
-        "unknownRemoveSceneField",
-        "supportedRemoveSceneFields",
-        Some(
-            "本形态的载荷是空的 (只认 `kind` 与 `sceneId`); 场景身份取自 \
-                     `yeban_query_project` 的 `entities[]` 里 `kind == \"scene\"` 的条目, \
-                     撤销载荷 `previousScene` 由服务端从当前文档读 (不接受调用方声明)",
-        ),
-    )
-}
-
-/// 拒绝 `removeTrack` 操作对象里 [`REMOVE_TRACK_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_scene_fields`] / [`reject_remove_section_fields`] /
-/// [`reject_remove_routing_node_fields`] 同一口径（"拼错的键必须被拒绝, 不能静默忽略"）：
-/// 最像"写对了"的几种错法是给一个**别的实体**的寻址（`sceneId` / `sectionId` /
-/// `nodeId` / `edgeId`）、给一个**工具顶层**的 `clipId`（那是"目标片段"，不是音轨）、
-/// 或以为要报告"音轨取走前的状态"而多写 `previousTrack` —— 三种都会被静默忽略，
-/// 而调用方以为音轨已经取走。
-///
-/// ⚠ 顶层 `trackId` 与操作对象自带的 `trackId` **不是同一个东西**：后者是本形态的
-/// 寻址（被取走的那条音轨），前者是"目标片段所在的音轨"（[`compile`] 的入口拿它查
-/// 音轨与片段池）。两者都叫 `trackId`，但一个在信封里、一个在操作对象里，
-/// 因此本函数不会把顶层那个键当成"未知键" —— 它根本不在操作对象里。
-///
-/// # Errors
-///
-/// 出现 `kind` / `trackId` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRemoveTrackField"`）。
-fn reject_remove_track_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_TRACK_FIELDS,
-        REMOVE_TRACK_KIND,
-        "unknownRemoveTrackField",
-        "supportedRemoveTrackFields",
-        Some(
-            "本形态的载荷是空的 (只认 `kind` 与 `trackId`); 音轨身份取自 \
-                     `yeban_query_project` 的 `tracks` 字段, 撤销载荷 `previousTrack` \
-                     由服务端从当前文档读 (不接受调用方声明)",
-        ),
-    )
-}
-
 /// 拒绝 `insertDevice` 操作对象里 [`INSERT_DEVICE_FIELDS`] 之外的键。
 ///
 /// 与 [`reject_remove_track_fields`] 同一口径（"拼错的键必须被拒绝, 不能静默忽略"）：
@@ -7757,50 +7608,6 @@ fn reject_insert_device_fields(object: &Map<String, Value>) -> Result<(), Fault>
             "supportedDeviceFields": DEVICE_FIELDS,
         }),
     ))
-}
-
-/// 拒绝 `removeDevice` 操作对象里 [`REMOVE_DEVICE_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_track_fields`] 同一口径：最像"写对了"的错法是把设备定义整份
-/// 搬过来（`device` —— 那是 `insertDevice` 的形状）、或以为要报告"取走前的状态"而多写
-/// `previousDevice` —— 两者都会被静默忽略，而调用方以为设备已经取走。
-///
-/// # Errors
-///
-/// 出现 `kind` / `trackId` / `deviceId` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRemoveDeviceField"`）。
-fn reject_remove_device_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_DEVICE_FIELDS,
-        REMOVE_DEVICE_KIND,
-        "unknownRemoveDeviceField",
-        "supportedRemoveDeviceFields",
-        Some(
-            "本形态只认 `kind` / `trackId` / `deviceId`; 设备身份取自 \
-                     `yeban_query_engine_state` 的 `tracks[].devices[].deviceId`, \
-                     撤销载荷 `previousDevice` 由服务端从当前文档读 (不接受调用方声明)",
-        ),
-    )
-}
-
-/// 拒绝 `moveDevice` 操作对象里 [`MOVE_DEVICE_FIELDS`] 之外的键。
-///
-/// # Errors
-/// 出现 `kind` / `trackId` / `fromSlot` / `toSlot` 之外的键 ⇒ `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownMoveDeviceField"`）。
-fn reject_move_device_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &MOVE_DEVICE_FIELDS,
-        MOVE_DEVICE_KIND,
-        "unknownMoveDeviceField",
-        "supportedMoveDeviceFields",
-        Some(
-            "本形态只认 `kind` / `trackId` / `fromSlot` / `toSlot`; 槽位来自 \
-                     `yeban_query_engine_state` 的 `tracks[].devices[].slotIndex`",
-        ),
-    )
 }
 
 /// 把 `device` 载荷对象解析成 [`DeviceDefinition`]。
@@ -8233,16 +8040,6 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
     Ok(ParameterValue { name, value, unit })
 }
 
-/// 拒绝 `setSection` 载荷里 [`SET_SECTION_FIELDS`] 之外的键。
-fn reject_set_section_fields(payload: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        payload,
-        &SET_SECTION_FIELDS,
-        SET_SECTION_KIND,
-        "unknownSetSectionField",
-    )
-}
-
 /// 读一个**可选**的非负整数（缺省 = 保留现值）。
 fn read_optional_index(value: &Value, field: &str) -> Result<u64, Fault> {
     value.as_u64().ok_or_else(|| {
@@ -8295,20 +8092,6 @@ fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fau
         end_tick,
         color,
     })
-}
-
-fn reject_set_scene_op_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &SET_SCENE_OP_FIELDS,
-        SET_SCENE_KIND,
-        "unknownSetSceneOpField",
-        "supportedSetSceneOpFields",
-        Some(
-            "寻址与属性都在 `scene` 对象里 (与 `removeScene` 不同: 那个把 \
-                     `sceneId` 放在操作对象顶层)",
-        ),
-    )
 }
 
 /// 拒绝 `setScene` 的 `scene` **载荷对象**里 [`SET_SCENE_FIELDS`] 之外的键。
@@ -9313,69 +9096,6 @@ fn reject_point_removal_op_fields(object: &Map<String, Value>) -> Result<(), Fau
             ),
         }),
     ))
-}
-
-/// 拒绝 `removeClip` 操作对象里 [`REMOVE_CLIP_FIELDS`] 之外的键。
-///
-/// 与 [`reject_point_removal_op_fields`] 同一口径（"拼错的键必须被拒绝, 不能静默忽略"）：
-/// 本形态的载荷是**空**的，目标片段是工具顶层的 `clipId`；嵌套写一个 `clipId`
-/// （或任何别的键）若被静默忽略，调用方会以为取走的是另一个片段。
-/// 拒绝 `setAsset` 操作对象里 [`SET_ASSET_FIELDS`] 之外的键。
-///
-/// ⚠ 最像"写对了"的错法是给 `byteLen` / `mediaKind` / `hash` —— ⛔ 那三个**不可改**，
-/// 因此必须**响亮拒绝**（而不是静默忽略，让调用方以为改成了）。
-///
-/// # Errors
-///
-/// 出现 [`SET_ASSET_FIELDS`] 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownSetAssetField"`）。
-fn reject_set_asset_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &SET_ASSET_FIELDS,
-        SET_ASSET_KIND,
-        "unknownSetAssetField",
-        "supportedSetAssetFields",
-        Some(
-            "可改的只有 `license` / `originalPath`; \
-                     `hash`/`byteLen`/`mediaKind` 是**内容身份或内容事实**, ⛔ 不可改",
-        ),
-    )
-}
-
-/// 拒绝 `removeAsset` 操作对象里 [`REMOVE_ASSET_FIELDS`] 之外的键。
-///
-/// 与 [`reject_remove_clip_fields`] 同一口径：最像"写对了"的错法是把寻址写成
-/// 工具顶层的 `trackId`／`clipId`（那是别的形态的实参）—— 那会被静默忽略，
-/// 而调用方以为资产已经取走了。
-///
-/// # Errors
-///
-/// 出现 `kind` / `assetHash` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRemoveAssetField"`）。
-fn reject_remove_asset_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_ASSET_FIELDS,
-        REMOVE_ASSET_KIND,
-        "unknownRemoveAssetField",
-        "supportedRemoveAssetFields",
-        Some(
-            "本形态**自带寻址**: 资产身份写在操作对象的 `assetHash` 上 \
-                     (⛔ 不是工具顶层的 `trackId`/`clipId`)",
-        ),
-    )
-}
-
-fn reject_remove_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys_full(
-        object,
-        &REMOVE_CLIP_FIELDS,
-        REMOVE_CLIP_KIND,
-        "unknownRemoveClipField",
-        "supportedRemoveClipFields",
-        Some("要取走的片段池条目是工具顶层的 `clipId` (这个形态自带空载荷)"),
-    )
 }
 
 /// 拒绝 `ops[].point` 对象里 [`REMOVE_POINT_FIELDS`] 之外的键。
