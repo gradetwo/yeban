@@ -312,6 +312,28 @@ fn all_registered_aether_callbacks_reach_real_handlers_in_a_live_window() {
         format!("工程 solo 集合 {before:?} -> {after:?}")
     );
 
+    // 11 track-toggle-polarity -> Op::SetTrackPolarity(工程 invert_polarity 集合变化)
+    let before: Vec<bool> = undo
+        .try_project()
+        .unwrap()
+        .tracks
+        .values()
+        .map(|t| t.invert_polarity.unwrap_or(false))
+        .collect();
+    ui.invoke_track_toggle_polarity(1);
+    let after: Vec<bool> = undo
+        .try_project()
+        .unwrap()
+        .tracks
+        .values()
+        .map(|t| t.invert_polarity.unwrap_or(false))
+        .collect();
+    hit!(
+        "track-toggle-polarity",
+        before != after,
+        format!("工程极性反转集合 {before:?} -> {after:?}")
+    );
+
     // The installed record control only arms audio tracks. Use the same
     // display order as the host and check the specific row toggles both ways.
     let arm_row = project
