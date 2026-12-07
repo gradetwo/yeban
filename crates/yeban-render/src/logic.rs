@@ -4702,7 +4702,7 @@ impl LogicBuilder {
         let clip_entity = format!("clip:{}#{}", entry.name, entry.id.to_canonical_string());
 
         match &entry.content {
-            ClipContent::Audio { asset, gain_db } => {
+            ClipContent::Audio { asset, gain_db, .. } => {
                 self.loss(
                     clip_entity,
                     format!(
