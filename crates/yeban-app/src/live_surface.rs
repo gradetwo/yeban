@@ -100,8 +100,6 @@
 //!    哪天要把它变成产品路径，做法是"加一个非默认 feature + 把依赖从 dev 段挪到
 //!    `[dependencies]` 的 optional 段"，而不是让测试目标继续当它的唯一编译者。
 
-#![allow(rust_2018_idioms)]
-
 /// `ElementRegistry` → `ControlTree` 的**唯一**实现（同一份文件被本机探针复用）。
 #[path = "registry_tree.rs"]
 mod registry_tree;
