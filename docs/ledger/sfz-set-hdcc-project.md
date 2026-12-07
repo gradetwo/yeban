@@ -1,7 +1,8 @@
 # 立项：`set_hdccN`（ARIA 浮点 CC 初值）
 
-> 状态：**已实现（2026-11-16）**。语料 10 处（`ixox-flute` 9 处宏形态 ＋
-> `salamander-grand` 1 处 `set_hdcc10=0.5`），规范页可用
+> 状态：**已实现（2026-11-16，2026-11-18 补 `set_ccN` 小数口径）**。语料 10 份 `.sfz`、
+> 宏展开后 66 处 `set_hdcc*`（`ixox-flute` 11、`salamander-grand` 7、8 份 MTG Solo
+> Saxophones 各 6），规范页可用
 > （<https://sfzformat.com/opcodes/set_hdccN/>）：`<control>` 段的**浮点** CC 初值。
 > 落地：`control.rs` 解析（含废弃别名 `set_realccN`）→ `parser.rs` 单独收表、
 > `finish()` 用 `entry().or_insert()` 合并（`set_ccN` 赢）→ 引擎 `CcSeedTable` 既有通路。
@@ -22,8 +23,8 @@
 
 | 件 | 现状 |
 | :--- | :--- |
-| `yeban-sfz` `<control>` | ✅ `set_ccN`（整数 0..=127、非整数告警丢弃）已在 `control.rs` |
-| `yeban-sfz` 缝 | ⛔ `set_hdccN` / `set_realccN` 不识别（未知 opcode 静默忽略） |
+| `yeban-sfz` `<control>` | ✅ `set_ccN`：整数 0..=127；0..=127 的有限小数按 `round` 取整为种子（`control.rs:252-266`，2026-11-18 修订）；非数值/越界告警丢弃 |
+| `yeban-sfz` 缝 | ✅ `set_hdccN` / `set_realccN` 已实现：名字解析 `control.rs:285-295`，声明换算 `:322`，`parser.rs:1516-1536` 收表，`finish()` 让 `set_ccN` 赢 |
 | 引擎 `CcSeedTable` | ✅ 按 `Instrument::cc_defaults()` 播种（`#110`）；初值域是 `u8` |
 
 ## §3 需要裁决的两点
@@ -47,9 +48,10 @@
 
 ## §5 语料实读（2026-11-16）
 
-- `assets/samples/salamander-grand/Salamander Grand Piano V3.sfz:44`：`set_hdcc10=0.5`
-- `assets/samples/ixox-flute/Ixox Flute.sfz:74-84`：`set_hdcc10=0.5` ＋ 9 处宏形态
-  （`set_hdcc$EXP=1`、`set_hdcc$F1_VOL=0.5` …，宏展开后是 `set_hdcc<数字>`）
+- `assets/samples/salamander-grand/Salamander Grand Piano V3.sfz:44`（至 `:50`）：7 处（1 个数字 + 6 个宏）
+- `assets/samples/ixox-flute/Ixox Flute.sfz:74-84`：11 处（1 个数字 + 10 个宏）
+- `assets/samples/mtg-solo-sax/MTG Solo Saxophones/`: 8 份文件，各 6 处（1 个数字 + 5 个宏）
+- 合计：**10 份 `.sfz`、宏展开后 66 处 `set_hdcc*`**。
 - ⚠ 宏展开依赖 `#define`，探针必须在**展开后**的文本上数（与 `#123` 的口径同源）。
 
 ## §6 不在本片范围
