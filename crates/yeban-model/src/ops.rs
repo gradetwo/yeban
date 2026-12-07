@@ -5862,6 +5862,26 @@ fn read_automation_point<'a>(
 
 #[cfg(test)]
 mod tests {
+    fn plain_placement(
+        id: EntityId,
+        clip_id: EntityId,
+        start_tick: u64,
+        duration_ticks: u64,
+    ) -> ClipPlacement {
+        ClipPlacement {
+            id,
+            clip_id,
+            start_tick,
+            duration_ticks,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        }
+    }
+
     use super::*;
     use crate::music::splitmix64;
     use crate::project::CompRegion;
@@ -6085,33 +6105,11 @@ mod tests {
         let merge_right_clip = empty_midi_clip(fixture_id(602));
         lead.clips.insert(
             fixture_id(603),
-            ClipPlacement {
-                id: fixture_id(603),
-                clip_id: fixture_id(601),
-                start_tick: 3840,
-                duration_ticks: 480,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
+            plain_placement(fixture_id(603), fixture_id(601), 3840, 480),
         );
         lead.clips.insert(
             fixture_id(604),
-            ClipPlacement {
-                id: fixture_id(604),
-                clip_id: fixture_id(602),
-                start_tick: 4320,
-                duration_ticks: 480,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
+            plain_placement(fixture_id(604), fixture_id(602), 4320, 480),
         );
 
         let mut project = YebanProjectV1 {
@@ -6236,18 +6234,7 @@ mod tests {
             .clips
             .insert(
                 fixture_id(508),
-                ClipPlacement {
-                    id: fixture_id(508),
-                    clip_id: fixture_id(509),
-                    start_tick: 1920,
-                    duration_ticks: 960,
-                    loop_config: LoopConfig::default(),
-                    muted: false,
-                    offset_samples: None,
-                    fade_in_ticks: None,
-                    fade_out_ticks: None,
-                    source_start_samples: None,
-                },
+                plain_placement(fixture_id(508), fixture_id(509), 1920, 960),
             );
         // 一条常驻标记点：让 `DeletePlaybackMarker` 在标准夹具上单步可达。
         project.markers.push(PlaybackMarker {
@@ -6274,18 +6261,7 @@ mod tests {
         let fresh_section = fixture_id(506);
         let fresh_scene = fixture_id(507);
 
-        let new_placement = ClipPlacement {
-            id: fresh_placement,
-            clip_id: f.audio_clip,
-            start_tick: 1920,
-            duration_ticks: 960,
-            loop_config: LoopConfig::default(),
-            muted: false,
-            offset_samples: None,
-            fade_in_ticks: None,
-            fade_out_ticks: None,
-            source_start_samples: None,
-        };
+        let new_placement = plain_placement(fresh_placement, f.audio_clip, 1920, 960);
         let new_edge = RoutingEdge {
             id: fresh_edge,
             source_node: f.bass,
@@ -6501,18 +6477,7 @@ mod tests {
             Op::RemoveClipPlacement {
                 track_id: f.lead,
                 placement_id: f.placement,
-                previous_placement: ClipPlacement {
-                    id: f.placement,
-                    clip_id: f.clip,
-                    start_tick: 0,
-                    duration_ticks: 3840,
-                    loop_config: LoopConfig::default(),
-                    muted: false,
-                    offset_samples: None,
-                    fade_in_ticks: None,
-                    fade_out_ticks: None,
-                    source_start_samples: None,
-                },
+                previous_placement: plain_placement(f.placement, f.clip, 0, 3840),
             },
             Op::MoveClipPlacement {
                 track_id: f.lead,
@@ -7063,43 +7028,10 @@ mod tests {
             Op::MergeClipPlacements {
                 track_id: f.lead,
                 old_placements: vec![
-                    ClipPlacement {
-                        id: fixture_id(603),
-                        clip_id: fixture_id(601),
-                        start_tick: 3840,
-                        duration_ticks: 480,
-                        loop_config: LoopConfig::default(),
-                        muted: false,
-                        offset_samples: None,
-                        fade_in_ticks: None,
-                        fade_out_ticks: None,
-                        source_start_samples: None,
-                    },
-                    ClipPlacement {
-                        id: fixture_id(604),
-                        clip_id: fixture_id(602),
-                        start_tick: 4320,
-                        duration_ticks: 480,
-                        loop_config: LoopConfig::default(),
-                        muted: false,
-                        offset_samples: None,
-                        fade_in_ticks: None,
-                        fade_out_ticks: None,
-                        source_start_samples: None,
-                    },
+                    plain_placement(fixture_id(603), fixture_id(601), 3840, 480),
+                    plain_placement(fixture_id(604), fixture_id(602), 4320, 480),
                 ],
-                new_placement: ClipPlacement {
-                    id: fixture_id(606),
-                    clip_id: fixture_id(605),
-                    start_tick: 3840,
-                    duration_ticks: 960,
-                    loop_config: LoopConfig::default(),
-                    muted: false,
-                    offset_samples: None,
-                    fade_in_ticks: None,
-                    fade_out_ticks: None,
-                    source_start_samples: None,
-                },
+                new_placement: plain_placement(fixture_id(606), fixture_id(605), 3840, 960),
                 new_clip: empty_midi_clip(fixture_id(605)),
             },
             // 工程注记：夹具的 `metadata` 是 `ProjectMetadata::default()`（描述空串、
@@ -7530,33 +7462,11 @@ mod tests {
         );
         doc.track_mut(&track_id).expect("lead").clips.insert(
             left_placement,
-            ClipPlacement {
-                id: left_placement,
-                clip_id: left_clip,
-                start_tick: 6000,
-                duration_ticks: 960,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
+            plain_placement(left_placement, left_clip, 6000, 960),
         );
         doc.track_mut(&track_id).expect("lead").clips.insert(
             right_placement,
-            ClipPlacement {
-                id: right_placement,
-                clip_id: right_clip,
-                start_tick: 6960,
-                duration_ticks: 480,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
+            plain_placement(right_placement, right_clip, 6960, 480),
         );
 
         let old_placements = vec![
@@ -7579,18 +7489,7 @@ mod tests {
                 notes: merged_notes,
             },
         };
-        let new_placement = ClipPlacement {
-            id: merged_placement,
-            clip_id: merged_clip,
-            start_tick: 6000,
-            duration_ticks: 1440,
-            loop_config: LoopConfig::default(),
-            muted: false,
-            offset_samples: None,
-            fade_in_ticks: None,
-            fade_out_ticks: None,
-            source_start_samples: None,
-        };
+        let new_placement = plain_placement(merged_placement, merged_clip, 6000, 1440);
         let op = Op::MergeClipPlacements {
             track_id,
             old_placements: old_placements.clone(),
@@ -7636,18 +7535,7 @@ mod tests {
             doc.tracks[&track_id].clips[&fixture_id(604)],
         ];
         let new_clip = empty_midi_clip(fixture_id(730));
-        let new_placement = ClipPlacement {
-            id: fixture_id(731),
-            clip_id: fixture_id(730),
-            start_tick: 4000,
-            duration_ticks: 960,
-            loop_config: LoopConfig::default(),
-            muted: false,
-            offset_samples: None,
-            fade_in_ticks: None,
-            fade_out_ticks: None,
-            source_start_samples: None,
-        };
+        let new_placement = plain_placement(fixture_id(731), fixture_id(730), 4000, 960);
         let op = Op::MergeClipPlacements {
             track_id,
             old_placements: old.clone(),
@@ -7737,18 +7625,7 @@ mod tests {
         add_clip.apply(&mut chain).expect("新建片段");
         let place = Op::AddClipPlacement {
             track_id: f.bass,
-            placement: ClipPlacement {
-                id: fixture_id(601),
-                clip_id: fresh_clip,
-                start_tick: 0,
-                duration_ticks: 960,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
+            placement: plain_placement(fixture_id(601), fresh_clip, 0, 960),
         };
         place.apply(&mut chain).expect("摆放新建的片段");
         place.apply_inverse(&mut chain).expect("撤销摆放");
@@ -11009,18 +10886,7 @@ mod tests {
         );
         let error = Op::AddClipPlacement {
             track_id: f.bass,
-            placement: ClipPlacement {
-                id: fixture_id(998),
-                clip_id: ghost,
-                start_tick: 0,
-                duration_ticks: 960,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
+            placement: plain_placement(fixture_id(998), ghost, 0, 960),
         }
         .apply(&mut doc)
         .expect_err("指向池外片段的摆放必须被拒");
