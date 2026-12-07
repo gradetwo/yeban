@@ -1,16 +1,17 @@
 # 歌词汇聚工作线台账（`line/lyrics-converge`）
 
 - **台账类型**：小设计说明 + 交付映射（**不是规范**）。
-- **工作线**：`line/lyrics-converge`，基线 `origin/main` `52a9c3149`。
+- **工作线**：`line/lyrics-converge`（已合入 `e4833cc7f`），基线 `origin/main` `52a9c3149`。
 - **所有者目录**：`crates/yeban-model/src/lyrics.rs`、`crates/yeban-app/src/lyrics_export.rs`。
 
-## 1. 问题
+## 1. 问题（汇聚前；已由汇聚线修复）
 
-`--export-lyrics` 只读工程歌词时间轴 `YebanProjectV1::lyrics`。
-`MidiNote::syllable` 不汇聚。
-只用音节写词的工程导出结果是 `lines=0`。
-完整歌词导不出来。
-外评 C 条已核实属实（见 2026-11-15 记忆日志）。
+以下四条是汇聚落地前的问题陈述，现已全部修复（`e4833cc7f`），仅留作历史记录：
+
+1. `--export-lyrics` 曾只读工程歌词时间轴 `YebanProjectV1::lyrics`——现改走 `lyrics_to_lrc_converged`（`lyrics_export.rs:104`）。
+2. `MidiNote::syllable` 曾不汇聚——现由 `converged_lyric_lines` 收集已摆放音符的音节。
+3. 只用音节写词的工程曾导出 `lines=0`——现能导完整歌词（模块文档原话：“只用音节写词的工程也能导完整歌词，不再是 `lines=0`”）。
+4. 完整歌词曾导不出来——见第 3 条。
 
 ## 2. 设计（实现前定稿，实现照此执行）
 
@@ -28,7 +29,7 @@
    原因是未摆放的片段不在工程时间轴上发声。
 
 优先级只有一条：时间轴高于音节汇聚。
-冲突取舍见 §2.3。
+冲突取舍见 §2.5。
 
 存储口径不变。
 时间轴仍是唯一落盘的歌词结构。
@@ -52,7 +53,8 @@
 5. 摆放只取 MIDI 片段。
    片段缺失时跳过该摆放。
    合法工程不会出现片段缺失。
-6. 片段内每个音符按 `ClipPlacement::note_copies` 展开。
+6. 片段内每个音符按 `ClipPlacement::note_copies_limited` 展开。
+   物化上限 `MAX_MATERIALIZED_NOTE_COPIES = 65_536`（`loop_plan.rs:35`）；超限响亮报 `LoopExpansionTooLarge`。无界版 `note_copies`（`loop_plan.rs:111`）存在，但汇聚不调它。
    循环摆放的重复遍次各自产生一次出现。
    每次出现的绝对 tick 是 `placement.start_tick + copy_start_tick`。
    计算用饱和加法。
