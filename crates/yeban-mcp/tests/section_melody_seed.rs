@@ -507,8 +507,9 @@ fn non_integer_or_negative_is_rejected_naming_the_key() {
     }
 }
 
-/// ⭐ 判据 5（D3 的消费面）：脱离 `materialSource:"theory"` ⇒ 拒且 `hint` 点名
-/// `materialSource`；`includeMelody:false` ⇒ 拒且 `hint` 点名 `includeMelody`；
+/// ⭐ 判据 5（D3 的消费面）：`materialSource` 可为 `theory` 或 `project`
+/// （`project` 源 + 旋律在场 + 显式 `scale` ⇒ 放行）；`includeMelody:false` ⇒ 拒且
+/// `hint` 点名 `includeMelody`；
 /// ⚠ **反钉**：`includeDrums:false` 时必须放行（本键⛔ 读鼓）。
 #[test]
 fn the_seed_key_requires_a_melody_part_on_either_source() {

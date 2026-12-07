@@ -1,8 +1,9 @@
 # ADR-0045 — 生成旋律的取音种子：把 `melody_contents` 里写死的 `section_seed(section_id)` 实参开放为 `melodySeed`（缺省 = 不覆盖派生种子 ⇒ 契约⛔ 写 `default`，且⛔ 写 `maximum`）
 
 - 状态：**Accepted（集成者依 2026-10-25 人类常设授权裁定；暂记缺口 `G8m`）**
+- **决定者**：集成者
 - 日期：2026-10-28
-- 关联：`ADR-0017`（D3 派生种子的出处）、`ADR-0016`（键缺席逐字节兼容）、`ADR-0038`/`ADR-0039`（旋律那三把标尺与 `MelodyRulers`）、`ADR-0041`/`ADR-0043`/`ADR-0044`（同族的"派生值不可覆盖"三张鼓票）、`AGENTS.md` §6 与 §6.3、先 grep 消费点的做法
+- 关联：`ADR-0017`（旋律声部 opt-in 的出处；其 D3 只管音符身份派生与整图无环）、`ADR-0016`（键缺席逐字节兼容）、`ADR-0038`/`ADR-0039`（旋律那三把标尺与 `MelodyRulers`）、`ADR-0041`/`ADR-0043`/`ADR-0044`（同族的"派生值不可覆盖"三张鼓票）、`AGENTS.md` §6 与 §6.3、先 grep 消费点的做法
 
 ## 背景（先测后改，AGENTS.md §6）
 
@@ -12,14 +13,16 @@
 
 1. **覆盖点只有一处，且写死为派生值**：`crates/yeban-mcp/src/domain/section_build.rs` 的
    `melody_contents` 调 `melody_over_chords(&theory.scale, spans, &grid, MelodyConstraints { … },
-   section_seed(section_id))` —— 第 **5** 个实参。`section_seed`（同文件 `:2076`）把 `EntityId`
-   的 128 位 ULID 拆成 `low ^ high` 两个 `u64` 再亦或 ⇒ **段落身份决定旋律**。
-   `ADR-0017` D3 明写这是有意的（"同一 `section_id` ⇒ 同一条旋律"）。
+   section_seed(section_id))` —— 第 **5** 个实参。`section_seed`（同文件 `:2738`）把 `EntityId`
+   的 128 位 ULID 拆成 `low ^ high` 两个 `u64` 再亦或 ⇒ **段落身份决定旋律**：
+   同一 `section_id` ⇒ 同一个派生种子 ⇒ 同一条旋律（本票 D1/D5 的结构保证）。
+   ⚠ `ADR-0017` D3 只管音符身份的确定性派生与整图无环，⛔ 是本条的出处。
 2. **种子的消费面比想象的小、但⛔ 只到音高**：`crates/yeban-theory/src/melody.rs` 里 `seed` 只经
    `pick_within_leap`（`:387..411`）走到 `crate::derive_index`（SplitMix64，纯 64 位整数），
    作用是**在满足跳进上界的可行候选里确定性地取一个音高**；节奏与 `onset` 来自
    `GenreRule::rhythm_grid`，⛔ 读种子 ⇒ **换种子换的是 `start_tick`/`duration_ticks` 之外的两样**：
-   `pitch` 与由它派生的 `chord_tone`（`melody.rs` 结尾 `chord_tone: chord_mask[(pitch % 12)]`）。
+   `pitch` 与由它派生的 `chord_tone`（`melody.rs:371`，`melody_over_chords` 内逐音构造处：
+   `chord_tone: chord_mask[(pitch % 12) as usize]`）。
    ⚠ **`chord_tone` 是 MCP 层力度阶梯的开关**（`section_build.rs` 的
    `if note.chord_tone { ladder.1 } else { ladder.0 }`，`ADR-0037`）⇒ **力度档也会跟着换**，
    判据⛔ 能声称"只换音高"。另外 `pick_within_leap` 的可行性依赖 `previous`（上一个音高）
@@ -44,8 +47,9 @@
 - **D2 — ⛔ 在 MCP 层校验"这个种子好不好"**：种子没有合法/非法之分（只有"类型对不对"，那是
   `arg_u64` 那一条），可行性与音级正确性全归 theory（`melody.rs` 的既有保证）。本层唯一的
   额外判定是 D3 的消费耦合。⛔ 抄一张"推荐种子表"，⛔ 做"这个种子会产生无聊旋律"的判断。
-- **D3 — 消费校验只要求 `materialSource:"theory"` 且 `includeMelody:true`**：与 `ADR-0041` D3 /
-  `ADR-0043` D3 同一支（两个报文分别点名 `materialSource` / `includeMelody`），
+- **D3 — 消费校验只要求 `includeMelody:true` 在场**：`materialSource` 可为 `theory` 或
+  `project`（`project` 源上旋律另需显式 `scale`；与 `ADR-0038` D3 / `ADR-0039` D3 同一支，
+  四键共用 `register_given` 一条校验）；拒绝只点名 `includeMelody`，⛔ 再按材料源拒绝；
   ⛔ 与鼓那三键的 `includeDrums` 折成同一个 `is_some()`；⚠ **反钉**：`includeDrums:false`
   时必须放行（本键⛔ 读鼓）。
 - **D4 — `MelodyRulers` 加字段 `seed: u64`**（`ADR-0039` D6 的那个结构，现有 `register`/`leap`/`ladder`），
@@ -57,7 +61,7 @@
   `rulers.seed`；`section_seed` 的调用点**上移一处**到构造 `MelodyRulers` 的地方（同一函数内），
   这样"键缺席 ⇒ 传入 `section_seed(section_id)`"是**结构**保证而⛔ 判据保证。其余两支
   （`MelodyConstraints` 的三个字段、`theory_invalid(..., "melody_over_chords", ...)` 转发）不动。
-- **D6 — ⛔ 新增故障词**：D3 的两个拒绝复用既有 `InvalidParameterRange` + `field`/`value`/`hint`
+- **D6 — ⛔ 新增故障词**：D3 的拒绝复用既有 `InvalidParameterRange` + `field`/`value`/`hint`
   载荷形状，⛔ `reason` 键；D1 的类型越界复用 `arg_u64` 现成报文 ⇒ `fault_vocabulary` 词表不变。
 - **D7 — ⛔ 把 `melodySeed` 说成"随机种子"**：它是**确定性**取音的输入（`ARCH-DET` L1/L2 语义），
   同一 `(section_id, melodySeed, progression, …)` ⇒ 同一份字节。文档与 `tools.rs` 的 `param`
@@ -90,9 +94,9 @@
    ⇒ 比**排序后的形状表**，且分两张：格位表 `(start, dur)` 与音高表 `pitch`（多一个力度表做"可变"记录）。
 4. `non_integer_or_negative_is_rejected_naming_the_key` —— `-1` / `1.5` / `"7"` ⇒
    `INVALID_PARAMETER_RANGE` 且报文点名 `melodySeed`；端点 `0` 与 `u64::MAX` 必须放行（读数 4）。
-5. `the_seed_key_requires_the_theory_source_and_the_melody_part` —— 脱离 `materialSource:"theory"`
-   ⇒ 拒且 `hint` 点名 `materialSource`；`includeMelody:false` ⇒ 拒且 `hint` 点名 `includeMelody`；
-   ⚠ **反钉**：`includeDrums:false` 时必须放行。
+5. `the_seed_key_requires_a_melody_part_on_either_source` —— `materialSource` 可为 `theory` 或
+   `project`（`project` 源 + 旋律在场 + 显式 `scale` ⇒ 放行）；`includeMelody:false` ⇒ 拒且
+   `hint` 点名 `includeMelody`；⚠ **反钉**：`includeDrums:false` 时必须放行。
 6. `melody_seed_is_declared_on_both_param_surfaces_without_default_or_maximum` —— `tools.rs` 的
    `param("melodySeed", …)` 与 `schemas/mcp-tools.schema.json` 的 `properties.melodySeed`
    同时在场，契约里⛔ `default`、⛔ `maximum`，且 `tools.rs` 的文档⛔ 出现"随机"这类词（D7）。

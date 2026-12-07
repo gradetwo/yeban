@@ -541,8 +541,7 @@ use yeban_render::automation::{
 };
 use yeban_render::inserts::{
     hosted_external_device_indices, lane_chain_has_unhandled_dsp,
-    project_inserts_with_forced_instances, resolve_device_param, strip_source_slot,
-    track_has_unhandled_dsp,
+    project_inserts_with_forced_instances, resolve_device_param, track_has_unhandled_dsp,
 };
 use yeban_render::mastering;
 use yeban_render::render::{

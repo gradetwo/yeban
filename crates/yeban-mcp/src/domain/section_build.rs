@@ -1351,7 +1351,8 @@ pub struct PlanOptions<'a> {
     /// ⚠ 可行性也随种子移动（`pick_within_leap` 依赖 `previous`）⇒ 同参数换个种子，
     /// `NoFeasibleVoicing` 可能出现也可能消失；本层⛔ 判定种子好坏（D2），把它留给 theory。
     /// ⚠ 消费点是**旋律轨** ⇒ 耦合口径与 `melodyLower`/`melodyUpper`/`melodyMaxLeap`
-    /// **同一支**（要 theory 材料源且 `includeMelody: true`，D3）。
+    /// **同一支**（只要求 `includeMelody: true` 在场；`materialSource` 可为 `theory`
+    /// 或 `project`，D3）。
     pub melody_seed: Option<u64>,
     /// ⭐ 审计 `N3`：和声**编排种子**（单位 = `u64`，界 `0..=u64::MAX`）。
     /// `None` = 逐字节维持既有输出（走向取流派 `progression_at(0)`、音阶取
@@ -2732,7 +2733,8 @@ fn melody_contents(
     Ok(notes)
 }
 
-/// 旋律生成的确定性种子（`ADR-0017` D3：同一 `section_id` ⇒ 同一条旋律）。
+/// 旋律生成的确定性种子（同一 `section_id` ⇒ 同一条旋律：种子由 `section_id` 的
+/// `EntityId` 派生，`ADR-0045` D1/D5）。
 /// ⭐ `ADR-0045` D5：现在**只**在 `plan_with_options` 里 `melodySeed` 缺席时被调用
 /// （唯一调用点见 `MelodyRulers { seed: … }`）⇒ 派生路径⛔ 藏在生成器内部。
 fn section_seed(section_id: EntityId) -> u64 {
