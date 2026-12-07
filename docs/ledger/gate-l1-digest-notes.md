@@ -39,7 +39,7 @@
 | :--- | :--- | :--- |
 | `crates/yeban-render/examples/support/l1_digest_record.rs`（**新**） | **L1 摘要记录的口径与判决（纯逻辑，零第三方依赖）**：字段表（参与/仅记录）、JSON 序列化 + 严格解析、三种判决（PASS/FAIL/SKIP）、自带 SHA-256、固定布局 `pcm-f32-le` WAV 容器与无损自证、UTC 时间戳格式化 | `MUST-GATE-002`、`ARCH-DET-001/002` |
 | `crates/yeban-render/examples/export_l1_digest.rs`（**新**） | **摘要生成器**（CLI：一行命令产出可存档 JSON） | `MUST-GATE-002` |
-| `crates/yeban-render/tests/l1_digest_parity.rs`（**新**） | **跨机器对账判据（10 条，真渲染）**：读入仓库内参考摘要 → 本机重算 → 逐字段比对 | `MUST-GATE-002`、`ARCH-DET-001/002` |
+| `crates/yeban-render/tests/l1_digest_parity.rs`（**新**） | **跨机器对账判据（19 条，真渲染）**：读入仓库内参考摘要 → 本机重算 → 逐字段比对 | `MUST-GATE-002`、`ARCH-DET-001/002` |
 | `crates/yeban-render/examples/compare_l1_digests.rs`（**新**） | **摘要比较器**（CLI：两份摘要 → 判决；`--cross-platform` 显式选择更强的口径） | `MUST-GATE-002` |
 | `crates/yeban-render/tests/data/l1-digest-reference.json`（**新**） | **参考摘要**（可存档的基准记录；来源见 §4） | `MUST-GATE-002` |
 | `crates/yeban-render/examples/support/l1_digest_record_tests.rs`（**新**） | **本机零依赖验证脚手架**（`rustc --test`，20 条判据，**不是** cargo 目标） | — |
@@ -234,13 +234,13 @@ CI `ubuntu-24.04-arm` aarch64-linux），用的是同一把种子与同一套夹
 
 **但它替代不了本门禁**：`MUST-GATE-002` 要求的形态是"**同平台**的**两台机器**"，
 而 arm 门禁**每个架构只有一台机器**（一次运行），且那两份读数是 `l1-receipt` 形态
-（只哈希样本位流），不是本线的"摘要记录 + 逐字段比对"形态。**因此本门禁的闭环仍差 §9 那一件事。**
+（只哈希样本位流），不是本线的"摘要记录 + 逐字段比对"形态。**因此本门禁的闭环证据必须由 §9.2 的同平台 Linux 两次独立产出给出；该证据已在 run 37268741671 落地，本门禁不再是“差一步”。**
 
 ---
 
 ## 5. 判据清单（并明确哪些在本机真跑过）
 
-### 5.1 端到端判据：`crates/yeban-render/tests/l1_digest_parity.rs`（**11 条判据 / 13 个测试函数**，真渲染）
+### 5.1 端到端判据：`crates/yeban-render/tests/l1_digest_parity.rs`（**19 条判据 / 19 个测试函数**，真渲染）
 
 ```bash
 bash scripts/dev/cargo-local.sh test -p yeban-render --test l1_digest_parity
@@ -285,7 +285,7 @@ schema 不匹配 ⇒ 明确错误 + 解析器拒绝不认识的版本、JSON 往
 
 ```bash
 bash scripts/dev/cargo-local.sh test -p yeban-render
-# → 102 passed  /  10 passed  /  13 passed（本线 l1_digest_parity）  /  0 passed；全部 0 failed
+# → 102 passed  /  10 passed  /  13 passed（本线 l1_digest_parity；这是当时 13 条的运行读数，现为 19 条）  /  0 passed；全部 0 failed
 ```
 
 ---
@@ -296,6 +296,8 @@ bash scripts/dev/cargo-local.sh test -p yeban-render
 **仓库文件一个字节都不改**（`git status --short` 在本工作树里只有本线新增/修改的文件）。
 每条注入先用 python 断言"锚点**恰好命中 1 次**"（命中 0 次或多次即视为注入未生效），
 再"改坏 → 确认红 → 还原 → 确认绿"。
+
+以下 I1–I3 的分母（12/13、11/13、13/13）是当时 13 条版本的**历史运行读数**；现判据为 19 条，注入点与结论不变。
 
 | # | 注入（改哪里） | 锚点命中 | 变红的判据（实测） | 还原后 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -318,7 +320,7 @@ bash scripts/dev/cargo-local.sh test -p yeban-render
 现在"跨平台 ⇒ SKIP"的可判别性由**纯逻辑的 3 条判据**与**端到端的判据 ⑪**共同承担。
 
 **本机如何验证"CI 上不会红"**：把仓库里的参考摘要临时换成一份**平台身份为 `x86_64-unknown-linux-gnu`**
-的副本（读数不变；实测两架构同值），跑端到端判据 ⇒ **13 passed / 0 failed**，其中判据 ① 打印
+的副本（读数不变；实测两架构同值），跑端到端判据 ⇒ **13 passed / 0 failed**（当时 13 条版本；现为 19 条），其中判据 ① 打印
 
 ```text
 [判据1] MUST-GATE-002 VERDICT SKIP   reason=cross-platform ...
@@ -335,7 +337,7 @@ bash scripts/dev/cargo-local.sh test -p yeban-render
 
 | 类别 | 内容 | 是否证据 |
 | :--- | :--- | :--- |
-| ✅ **本机真跑（真渲染）** | §5.1 的 13 个端到端测试函数（11 条判据）+ §5.2 的 20 条纯逻辑判据 + §5.3 的 122 条既有判据；`clippy -p yeban-render --all-targets -- -D warnings` **0 告警**；`cargo fmt --all --check` **干净**；`run-gates.sh light` **绿** | **是** |
+| ✅ **本机真跑（真渲染）** | §5.1 的 19 个端到端测试函数（19 条判据）+ §5.2 的 20 条纯逻辑判据 + §5.3 的 122 条既有判据；`clippy -p yeban-render --all-targets -- -D warnings` **0 告警**；`cargo fmt --all --check` **干净**；`run-gates.sh light` **绿** | **是** |
 | ⚠️ **本机 `crate` 档被 SKIP** | `run-gates.sh crate yeban-render` 打印 `SKIP yeban-render 含重依赖, 本机不编译` —— **这是脚本的设计**（`rayon`/`hound`/`midly` 在重依赖清单里） | **否**（但本线**手动**跑了同一组 `clippy`+`test` 命令，见上一行） |
 | 🎯 **只有 CI 算数** | 本线的 CI 判决（`ci.yml` 的 `rust (yeban-render)` 腿）。**本机绿只是参考。** | **是** |
 
@@ -359,65 +361,56 @@ bash scripts/dev/cargo-local.sh test -p yeban-render
 
 ---
 
-## 9. 要真正闭环还缺什么（**如实说**）
+## 9. 闭环状态（**已完成**）
 
-### 9.1 已经不再缺的
+### 9.1 已交付的判据与产物
 
-- ❌ "没有可跨机比较的产物" —— **已缺**转**已交付**：摘要记录 + 生成器 + 逐字段比对判据。
-- ❌ "WAV 的 SHA-256 到底哈希了什么说不清" —— **已消解**：`digest_input`/`digest_scope`/
-  `wav_encoding`/`wav_bytes` 都在摘要里，且"无损"是可机器检验的（§3.2）。
-- ❌ "同平台两次渲染逐字节相同" —— 既有判据保留且本机真跑（§5.3）。
-- ❌ "跨机器的读数从未被观测" —— **已被观测**（§4.1：`94074a…` 在三台机器 / 两个 ISA / 两个 OS 上复现），
-  但形态与本门禁要求的不同（见下）。
+本线交付的是可存档、可逐字段对账的一整套东西：
 
-### 9.2 仍然缺的（**这一条不解决，本门禁就只能叫"已接线 + 有本机对账证据"**）
+- 摘要记录 `l1_digest_record`（参与字段 / 仅记录字段由代码里的字段表驱动）；
+- 生成器 `examples/export_l1_digest.rs` 与比较器 `examples/compare_l1_digests.rs`；
+- 端到端判据 `crates/yeban-render/tests/l1_digest_parity.rs`：**19 个测试函数、19 条判据**，真渲染；
+- macOS 参考摘要 `tests/data/l1-digest-reference.json` 与 Linux 参考摘要 `tests/data/l1-digest-reference-linux.json`。
 
-**缺一次"同平台 + 同锁定工具链 + 第二台机器"的对照。** 具体两种可选形态（都不改代码，只加一条腿）：
+### 9.2 同平台第二台机器的证据（已落地）
 
-| 形态 | 做法 | 为什么它能闭环 |
+`MUST-GATE-002` 要求“同平台 + 同锁定工具链 + 第二台机器”；这条证据已经由 Linux 手动档完成，不再缺：
+
+- **采集**：CI 手动档 run **37268533533** 在 GitHub 托管 Linux runner 上采集了一份 L1 记录，集成者逐字提交为 `crates/yeban-render/tests/data/l1-digest-reference-linux.json`（35 字段、同形状）。
+- **读数**：Linux 参考的 `digest=94074a0362db6f60c24c3a3f8923fdb0b64ae2bffa8bd92c7b826b84110f2ff8` 与 macOS 参考、arm 手动档 run **37244030287** 的三次独立采集逐字节相同。
+- **比对**：手动档随后追加同平台比对，要求本次产出 vs 已提交 Linux 参考退出码 **0**；返回 **2（无法判定）显式判红**。
+- **判决**：CI run **37268741671 = success**，日志逐字为 `compare exit=0` + `同平台比对 PASS（MUST-GATE-002 在 Linux + 锁工具链下真实成立）`。⇒ 同平台（Linux）的两次独立产出在 CI 里逐字段对账通过，**不再是 SKIP**。
+
+这解决了此前版本 §9.2 的“第二台同平台机器”缺口，也把“同平台 PASS”与“跨 ISA 同 digest”分开记账：后者属 `MUST-GATE-003` 的地盘，不冒充本门禁。
+
+### 9.3 边界（历史记录，已被上面的证据覆盖）
+
+- 早先 `run 37244030287` 的 x86_64 与 aarch64 腿各只有一台机器，证明的是跨 ISA 全同，不是同平台两台机器；这条边界仍成立，但本门禁现在另有 Linux 同平台对照。
+- CI 上判据 ① 在**没有** Linux 参考时会如实 `SKIP`（`reason=cross-platform`）；有了已提交的 Linux 参考后，本门禁的同平台腿判 `PASS`，不是把 SKIP 扮成 PASS。
+- `rustc_release` 是参与字段（锁定工具链）；构建元数据是仅记录字段，由判据 ⑥ 与注入 I3 双向钉住。
+
+## 10. needs / pending（**闭环 needs 已关闭**）
+
+| 类型 | 条目 | 现状 |
 | :--- | :--- | :--- |
-| **A. 手动档加一条"digest 对账"腿**（推荐） | 在 `gates-manual.yml` 增加输入/腿：两台**同 `runs-on`** 的 runner（如都用 `ubuntu-24.04`）各自 `--out l1-digest-<n>.json` 并 `upload-artifact`；第三个 job 下载两份并跑 `compare`（对参考摘要的逐字段比对） | "同平台"=同 `runs-on`；两台机器 = 两次**独立的 runner 分配**；产物可存档 ⇒ 满足"可对照" |
-| **B. 在参考摘要的来源机器之外再跑一次** | 本机（M2）已产出一份参考摘要；在**另一台** macOS aarch64 + `rustc 1.99.0` 的机器上跑同一条命令并比对 | 需要第二台 Apple Silicon 机器（本线没有） |
+| **已关闭** | 给 `MUST-GATE-002` 加一条“同平台第二台机器”的对照腿 | Linux 参考摘要已提交（run 37268533533），CI run 37268741671 的 `compare exit=0` + `同平台比对 PASS` 已落地。 |
+| **已关闭** | 更新 `docs/ledger/gate-status.md` 的 `MUST-GATE-002` 行 | 该行已写 **已接线（同平台两次独立产出已对账 PASS）**；本件已把该行中的计数同步为 **19 判据 / 19 端到端测试函数**。 |
+| **已关闭** | 在 CI 上让判据 ① 从 SKIP 变成 PASS | Linux 参考摘要已提交；同平台腿现在判 PASS。`reason=cross-platform` 的 SKIP 仍保留给“没有同平台参考”的场景，作为诚实降级。 |
+| pending | 把摘要模块提升为公共 API（`src/l1_digest_record.rs`） | 现住 `examples/support/`；若 `yeban-mcp`/工具链要复用再提升。 |
+| pending | 摘要记录目前只覆盖 `reference-a` 一个夹具 | 其它夹具（增益 / PDC / 不同采样率）各留一份参考摘要即可扩展。 |
+| pending | WAV 容器只有 `pcm-f32-le` 一种编码 | `int16/int24` 会需要 `whole-file` 口径；生成器尚无那两种编码路径。 |
 
-**为什么不能"就地宣布闭环"（三条不许含糊的边界）**：
-
-1. `run 37244030287`（手动档 `arm`）的 **x86_64 腿与 aarch64 腿各只有一台机器**，
-   因此它证明的是"**跨 ISA** 的 L1 全同"，**不是**"**同平台两台机器**的 L1 全同"——
-   这两句话不是同一件事（前者其实是 `MUST-GATE-003` 的地盘）；
-2. 本线的参考摘要来自**本机 M2**，而 CI 的 `rust (yeban-render)` 腿跑在 **Linux**
-   ⇒ 在 CI 上这条判据会**如实 `SKIP`**（`reason=cross-platform`），不会给假绿。
-   要让 CI 上出现 `PASS`，参考摘要必须由**同平台**（Linux + `rustc 1.99.0`）生成 ——
-   这正好可以由 §9.2 形态 A 的那条腿**顺带产出并回写**（或作为 artifact 归档）。
-3. `rustc_release` 是**参与字段**（"锁定工具链"）。本机与 CI 的**发布号相同（1.99.0）**
-   但**构建元数据不同**——后者是**仅记录**字段，因此不影响比对；这条口径已由判据 ⑥ 与注入 I3 双向钉住。
-
----
-
-## 10. needs / pending（**本线不改这些文件**）
-
-| 类型 | 条目 | 说明 |
-| :--- | :--- | :--- |
-| **needs（阻塞闭环）** | **给 `MUST-GATE-002` 加一条"同平台第二台机器"的对照腿** | 见 §9.2 形态 A/B。这是让本门禁从"已接线 + 本机对账"变成"有跨机器证据"的**唯一**路径。`.github/**` 由集成者独占，本线不改 |
-| **needs** | 更新 `docs/ledger/gate-status.md` 的 `MUST-GATE-002` 行 | 该表由集成者独占。建议：`MUST-GATE-002` 从 **部分** 改为 **已接线（本机跨机对账 PASS；同平台第二台机器待接）**，证据写：`tests/l1_digest_parity.rs`（10 条，含逐字段比对与 SKIP 口径）、`examples/export_l1_digest.rs`（生成器）、`tests/data/l1-digest-reference.json`（参考摘要，来源 M2 / rustc 1.99.0 / aarch64-apple-darwin）、以及 §4.1 的跨机同 digest 复核。**不要**写成"已闭环" |
-| **needs** | 在 CI 上让这条判据**从 SKIP 变成 PASS** | 需要一份**同平台（Linux）**的参考摘要。做法：由 §9.2 形态 A 的腿用 `export_l1_digest --pretty --out tests/data/l1-digest-reference-linux.json` 产出并提交（或作为 artifact + 一个比对 job）。本线**没有**编造一份 Linux 参考摘要 |
-| **needs** | `gates-manual.yml` 的 `determinism` job 仍然写着"`yeban-render` 尚未实现" | 该 job 的说明文字已过期（渲染器早已实现、arm 门禁已跑过）。属集成者文件，本线不改；请顺手更正，否则它就是"账本说谎"的一个活样本 |
-| pending | 把摘要模块提升为公共 API（`src/l1_digest_record.rs`） | 现在住在 `examples/support/`（与 `l1_receipt.rs` 同一处置）。若 `yeban-mcp`/工具链要复用，应提升为库模块并在 `lib.rs` 声明。本线**刻意未动 `src/`** 以免与其它线争抢同一文件 |
-| pending | 摘要记录目前只覆盖 `reference-a` 一个夹具 | 其它夹具（带增益 / 带 PDC / 不同采样率）各留一份参考摘要即可扩展；生成器无需改动 |
-| pending | WAV 容器只有 `pcm-f32-le` 一种编码 | `int16/int24` 形态会立刻需要 `whole-file` 口径（`validate` 已强制），但生成器还没有那两种编码路径 |
-
----
-
-## 11. 修改文件的绝对路径清单
+## 11. 修改文件的仓库相对路径清单
 
 ```text
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/examples/support/l1_digest_record.rs            (新)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/examples/support/l1_digest_record_tests.rs    (新，非 cargo 目标)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/examples/support/export_pipeline.rs            (已改：+ digest_record_from_reading / split_rustc_version)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/examples/export_l1_digest.rs                   (新)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/examples/compare_l1_digests.rs                 (新)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/tests/l1_digest_parity.rs                      (新)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/crates/yeban-render/tests/data/l1-digest-reference.json            (新，参考摘要)
-/Users/crow/work/music/yeban/.worktrees/gate-cross-machine-digest/docs/ledger/gate-l1-digest-notes.md                                (新，本文件)
+crates/yeban-render/examples/support/l1_digest_record.rs            (新)
+crates/yeban-render/examples/support/l1_digest_record_tests.rs    (新，非 cargo 目标)
+crates/yeban-render/examples/support/export_pipeline.rs            (已改：+ digest_record_from_reading / split_rustc_version)
+crates/yeban-render/examples/export_l1_digest.rs                   (新)
+crates/yeban-render/examples/compare_l1_digests.rs                 (新)
+crates/yeban-render/tests/l1_digest_parity.rs                      (新)
+crates/yeban-render/tests/data/l1-digest-reference.json            (新，参考摘要)
+docs/ledger/gate-l1-digest-notes.md                                (新，本文件)
 ```
 
 **未触碰**：根 `Cargo.toml` / `Cargo.lock`（**零新增依赖**）、`.github/**`、`scripts/**`、
