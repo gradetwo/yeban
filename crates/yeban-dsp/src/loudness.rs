@@ -239,6 +239,12 @@ impl Biquad {
         self.z2 = 0.0;
     }
 
+    /// 递推状态是否全为零。
+    #[inline]
+    pub(crate) fn is_state_zero(&self) -> bool {
+        self.z1 == 0.0 && self.z2 == 0.0
+    }
+
     /// 处理一个样本（`f64` 进出，便于两级级联不丢精度）。
     pub fn process(&mut self, x: f64) -> f64 {
         let [b0, b1, b2, a1, a2] = self.coeffs;
@@ -304,6 +310,16 @@ impl KWeighting {
         for stage in &mut self.right {
             stage.reset();
         }
+    }
+
+    #[inline]
+    pub(crate) fn is_mono_state_zero(&self) -> bool {
+        self.left[0].is_state_zero() && self.left[1].is_state_zero()
+    }
+
+    #[inline]
+    pub(crate) fn is_stereo_state_zero(&self) -> bool {
+        self.is_mono_state_zero() && self.right[0].is_state_zero() && self.right[1].is_state_zero()
     }
 
     /// 处理一个立体声帧，返回 `(left, right)` 的 K 加权输出。
@@ -401,6 +417,10 @@ impl LoudnessMeter {
 
     /// 喂入一段**单声道**样本（通道权重 1）。
     pub fn add_mono(&mut self, samples: &[f32]) {
+        if self.k.is_mono_state_zero() && samples.iter().all(|&s| s.to_bits() == 0) {
+            self.frames += samples.len() as u64;
+            return;
+        }
         for &sample in samples {
             let y = self.k.process_mono(clean(sample));
             self.sum_squares += y * y;
@@ -411,6 +431,13 @@ impl LoudnessMeter {
     /// 喂入一段**立体声**样本；长度不等时按较短者工作（**不 panic**）。
     pub fn add_stereo(&mut self, left: &[f32], right: &[f32]) {
         let frames = left.len().min(right.len());
+        if self.k.is_stereo_state_zero()
+            && left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            self.frames += frames as u64;
+            return;
+        }
         for index in 0..frames {
             let (l, r) = self
                 .k

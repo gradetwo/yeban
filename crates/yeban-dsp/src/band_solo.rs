@@ -157,6 +157,12 @@ impl BandSoloFilter {
             return;
         }
         let frames = left.len().min(right.len());
+        if self.filter.is_state_zero()
+            && left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            return;
+        }
         // ⭐ T-FIX-941：二阶递推的 `v1`/`v2` 是**跨样本历史**。一个 `NaN`/`±∞`
         // 样本写进去后，`v = x − a1·v1 − a2·v2` 会把非有限值永远留在状态里，
         // 后续干净输入也救不回来（与 `shaping` 的三级 biquad 同一条理由）。
