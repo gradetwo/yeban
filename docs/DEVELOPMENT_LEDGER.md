@@ -68,7 +68,7 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | 项 | 结果 | 命令 |
 | :--- | :--- | :--- |
 | 工作区规模 | 14 个产品 crate + 9 个 spike crate，全部为 glob 成员 | `ls crates spikes` |
-| `yeban-model` 测试 | **11 passed / 0 failed** | `bash scripts/dev/cargo-local.sh test -p yeban-model` |
+| `yeban-model` 测试 | **11 passed / 0 failed** | `bash scripts/dev/cargo-local.sh test -p yeban-model` ⭐ **2026-12-07 订正（审计 510 A09）**：本行是 2026-10-05 sprint 的读数，现已过期——活尖端静态计数 `grep -rn '#\[test\]'` 为 src 407 + tests 359 = 766 个 `#[test]` 函数，另 `#[tokio::test]` 2 个、examples 1 个，合计 769 个测试函数（不含 doctest；未执行 `cargo test`，执行读数以 CI 为准）。 |
 | clippy（23 个轻量 crate） | **0 warning**（`-D warnings`） | `cargo clippy <23 × -p> --all-targets -- -D warnings` |
 | 格式 | **clean** | `cargo fmt --all --check` |
 | 机械红线守卫 | **11/11 通过** | `python3 scripts/guards/policy_check.py` |
@@ -77,7 +77,7 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | 首次 CI（run 37216800773） | **22/23 job 绿**；唯一红的是 `deny`，原因是 `deny.toml` 的 TOML 表位置错误（见第 6 节），已修复 | `gh run view 37216800773` |
 | 修复后 CI（run 37217037266） | **27/27 job 全绿**：plan / checks / lockfile / deny + 23 条 rust 矩阵腿 | `gh run view 37217037266` |
 | `yeban-theory` 落地（run 37217942685） | **27/27 全绿**；94 条测试（71 单元 + 22 属性 + 1 doctest）；流派规则库 **182 条**（规范正文写 159，见 ADR-0001 D14） | `gh run view 37217942685` |
-| `yeban-dsp` 落地（run 37217904082） | **27/27 全绿**；108 单元测试 + 1 doctest；13 个模块（含 2 个新写、11 个从 `synth-core` MIT 移植改写） | `gh run view 37217904082` |
+| `yeban-dsp` 落地（run 37217904082） | **27/27 全绿**；108 单元测试 + 1 doctest；13 个模块（含 2 个新写、11 个从 `synth-core` MIT 移植改写） | `gh run view 37217904082` ⭐ **2026-12-07 订正（审计 510 A11）**：本行是 run 37217904082 时的读数，现已过期——活尖端静态计数 `grep -rn '#\[test\]'` 为 src 630 + tests 365 = 995 个 `#[test]` 函数；模块数 `lib.rs` 计 45 条 `mod` 声明（`drums/` 内另有 anatomy/voice 2 个子模块），非 13 个。doctest 数未静态复核；未执行 `cargo test`，执行读数以 CI 为准。 |
 | 引入 Slint 后的依赖规模 | 外部包 **62 → 579**；许可族新增 `BSL-1.0`（2 个 Windows-only 包）与 `GPL-3.0-only OR LicenseRef-Slint-*`（14 个 slint 包，取 GPL-3.0-only 分支）；无一包缺 license 字段 | `cargo metadata` + `scripts/gates/license_inventory.py` |
 | `yeban-app` 首次真的编译 Slint（run 37218433961） | **`rust (yeban-app)` = success**：13 个 `.slint` 全部编译通过，`slint_build::compile` 生成代码可用，`slint::include_modules!()` 在嵌套模块里可行，clippy `-D warnings` 零告警，40 条单元测试绿 | `gh run view 37218433961` |
 | `yeban-app` 全绿（run 37218791723，round 3） | **success**：含 `checks` 里新接的"依赖许可清单漂移检查"（该门禁第一次变红就抓到了 Slint 引入后清单未重生成） | `gh run view 37218791723` |
@@ -91,7 +91,7 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | 跨语言契约对账（本机实测全链路） | `cargo run -p yeban-model --example export_schema_samples` → 4 份样本 → `validate_schemas.py --samples-dir` → **4/4 通过**（ops 样本 23 变体 oneOf 对账通过） | 见 `docs/ledger/model-core-provenance.md` §4 |
 | 官网分支首次 CI（run 37217762431，branch `website`） | **绿**：站点契约检查通过；部署步骤按设计"缺凭据 → 优雅跳过" | `gh run view 37217762431` |
 | 品牌资产 | 母版拆出 **10 个 SVG 变体** + 10 个 PNG（深/浅 × 512/256/128/64/32） | `assets/brand/` |
-| `Cargo.lock` | 已生成并提交（MUST-GATE-005 要求）；`cargo metadata --locked` 通过；**不含** slint/cpal/symphonia 等重依赖（spike 的重依赖暂时注释） | `git ls-files Cargo.lock`, `cargo metadata --locked` |
+| `Cargo.lock` | 已生成并提交（MUST-GATE-005 要求）；`cargo metadata --locked` 通过；**不含** slint/cpal/symphonia 等重依赖（spike 的重依赖暂时注释） | `git ls-files Cargo.lock`, `cargo metadata --locked` ⭐ **2026-12-07 订正（审计 510 A12）**：「不含 slint/cpal/symphonia 等重依赖」不再成立——活尖端 `Cargo.lock` 内有 slint 1.18.1、cpal 0.18.2、symphonia 0.6.1，三者现为产品依赖（`yeban-app`/`yeban-engine`/`yeban-decode` 的 `Cargo.toml`）；本台账 §2 依赖表亦已登记 symphonia 0.6.1。 |
 
 ### 已知的本地无法验证项（必须由 CI 判定）
 
@@ -139,10 +139,10 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | `scripts/dev/ci-verdict.sh` | 仓库还没有任何 workflow run，脚本尚未真实取回过一次判决 |
 | `site-deploy.yml` 的真实部署路径 | 需要 Cloudflare 凭据，当前只验证了"缺凭据 → 优雅跳过"这条分支 |
 | **硬件往返时延（BASELINE-005 ≤ 5.5ms @64 采样）** | **CI 上永远无法验证**：GitHub runner 没有声卡。规范要求"硬件回环"实测（macOS `kAudioDevicePropertyLatency` / `kAudioStreamPropertyLatency`；Windows `IAudioClient::GetStreamLatency`；Linux PipeWire/JACK 回环）。这需要**有音频设备的机器 + 回环**（物理环回线，或 BlackHole/Loopback 这类虚拟设备）。这条无法靠"绕行"消除，只能由人或有声卡的机器完成 —— 已列入待人类清单，而不是记成 pending 了事。 |
-| **`yeban-ui-test-port` 仍未落地** | 该线已迭代 5 轮（clippy/夹具/控件树/SSIM 各修一轮），最新一轮只剩一个 `clippy::useless_conversion`（`render.rs:794`）。**Tier-1 截图的"非零尺寸 + 非全黑"与 SSIM≥0.98 尚未在任何一轮里同时成立** —— 即"DAW 界面从未被渲染器看过"这一条**仍然成立**。 |
+| **`yeban-ui-test-port` 仍未落地** | 该线已迭代 5 轮（clippy/夹具/控件树/SSIM 各修一轮），最新一轮只剩一个 `clippy::useless_conversion`（`render.rs:794`）。**Tier-1 截图的"非零尺寸 + 非全黑"与 SSIM≥0.98 尚未在任何一轮里同时成立** —— 即"DAW 界面从未被渲染器看过"这一条**仍然成立**。 ⭐ **2026-12-07 订正（审计 510 A13）**：「仍未落地」已关闭——`crates/yeban-ui-test-port/` 已存在（`Cargo.toml`/`build.rs`/`src/`/`tests/`/`ui/`），`crates/yeban-app/src/test_port_adapter.rs` 已编译（run 37224871698 绿，本节 :688），判据经 `tests/real_ui_tier1.rs` 进入默认门禁；真实界面已渲染（本节 :695-702）。诚实残余：中文 tofu 检查尚未触发（本节 :703-704）。 |
 | cargo-fuzz（MUST-GATE-011） | `crates/yeban-sfz/fuzz/` 目标已就位，但**从未执行**（本机禁止重活，CI 手动档尚未加 fuzz job）。sfz 工作线给了手动档命令，接线属集成者待办 |
 | "RT 路径零分配"的机械证明 | 目前只有结构保证 + 容量不变量（`yeban-sfz` 的 voice_pool）与纪律，**没有**分配器计数的机械证明（MUST-GATE-001/012 仍未接线） |
-| **DAW 界面从未被人眼或渲染器看过** | Slint 只是**编译通过**。没有截图、没有 SSIM、没有控件树断言 —— 那属于 `yeban-ui-test-port`（`UI-TEST-001/003`、`MUST-GATE-015`），尚未开始。布局比例、CJK 字体回退、无障碍树内容目前都只是"编译层面成立"。**这是本项目当前最大的未验证面。** |
+| **DAW 界面从未被人眼或渲染器看过** | Slint 只是**编译通过**。没有截图、没有 SSIM、没有控件树断言 —— 那属于 `yeban-ui-test-port`（`UI-TEST-001/003`、`MUST-GATE-015`），尚未开始。布局比例、CJK 字体回退、无障碍树内容目前都只是"编译层面成立"。**这是本项目当前最大的未验证面。** ⭐ **2026-12-07 订正（审计 510 A14）**：本条已关闭，见本节 :702——真实界面已渲染（三张 1920×1080 PNG，run 37224871698，人眼核对），「从未被渲染器看过」不再成立；诚实残余同 A13（中文 tofu 未触发，:703-704）。 |
 | `gates-manual.yml` 的 `determinism` / `bench` | 目标功能未实现，只有 PENDING 说明路径 |
 
 ---
@@ -465,6 +465,8 @@ SKILL 规则 10：**把自己的错误连同它产生的规则一起记下来**�
 
 ## 7. 工作线合并台账 (Merge Ledger)
 
+> ⭐ **2026-12-07 消歧注记（审计 510 A27）**：本台账含 5 个同名 `## 7. 工作线合并台账` 块（:467 第 14 轮、:516 第 5 轮、:555 第 4 轮、:591 本轮结束时、:625 无轮次标注）与 2 个同名 `## 8. 裁决执行清单` 块（:1476 较新，17 条 HD 行，含 HD-20 与 D43-收紧行；:2740 较旧，16 条 HD 行，缺上述两行）——各块内容不同，均为历史快照；裸写「§7」/「§8」指代不明，现行引用须带块起始行，如「§7（:625 块）」「§8（:1476 块）」。
+
 `scripts/dev/worktree.sh land` 会用统一的 `merge(<line>): 工作线落地` 作为合并提交信息（自动化优先），
 因此**每条工作线的详细内容摘要记在这里**，不依赖提交信息的措辞。顺序 = 合并顺序。
 
@@ -659,13 +661,13 @@ SKILL 规则 10：**把自己的错误连同它产生的规则一起记下来**�
   它是一张真实的软件光栅化渲染图（色块 + 真实文字 "1.1.0"，非全黑、非空白）。
   实测数字（工作线报告）：非黑像素 24000/24000 = 100%、62 种颜色、两次截图逐字节相同、
   **两次不同 runner 上指纹一致**（`7b25ded60810171f`）—— 即 Tier-1 光栅化在同一字体环境下是确定的。
-- **但它渲染的是"测试夹具"，不是 DAW 界面。**  `yeban-app` 的 13 个 `.slint` 至今**从未被渲染过**。
+- **但它渲染的是"测试夹具"，不是 DAW 界面。**  `yeban-app` 的 13 个 `.slint` 至今**从未被渲染过**。 ⭐ **2026-12-07 订正（审计 510 A23）**：本句写于仅夹具被渲染的那一轮，当时成立；现已过期——真实界面已渲染（本节 :695-702，三张 1920×1080 PNG，run 37224871698，人眼核对），13 个 `.slint` 不再是「从未被渲染过」。
   根因是构建期 debug info 缺失（见 ADR-0001 D22）：没有它，真实界面的控件树恒为空、不报错，
   于是 `ARCH-UI-005` / §12.3 / §12.4 / §12.5 一条都执行不了。
 - **已落地的修复**：`crates/yeban-app/build.rs` 改为 `compile_with_config(..., with_debug_info(true))`；
   CI workspace 腿新增 `cargo test -p yeban-app --features ui-test-port`（该测试带 `required-features`，
   此前从未被执行）。**这条判据的首次真实执行就是它的第一次判决** —— 在看到绿之前，
-  "DAW 界面被渲染器看过"仍然**不成立**。
+  "DAW 界面被渲染器看过"仍然**不成立**。 ⭐ **2026-12-07 订正（审计 510 A26）**：本句写于判据首次执行之前，当时成立；现已过期——判据已在 run 37224871698 执行并变绿（本节 :688），真实界面已渲染（:695-702），「仍然不成立」不再成立。
 - **SSIM 的量化限定**见 ADR-0001 D23（0.98 对细长条/等亮度换色几乎免疫）。
 
 ### 待修复：真实界面的内省判据**编译不过**（已开工作线，main 暂不启用该步）
@@ -1471,6 +1473,8 @@ D24 的结论不变（不捆绑字体），但**理由要改成"依赖系统字�
   因此 `yeban-mcp` 的穷举映射与 `deny.toml` 都无需变动 —— 这正是"边界写清楚"带来的省事。
 
 ## 8. 裁决执行清单（负责人 2026-10-04 追认全部 42 项之后）
+
+> ⭐ **2026-12-07 消歧注记（审计 510 A27）**：本台账另有一同名 `## 8` 块在 :2740（较旧快照，16 条 HD 行，缺 HD-20 与 D43-收紧行）；引用须带块起始行，全表见 §7（:467 块）注记。
 
 追认不等于"改一句话"。42 项按**载体**分三类，逐条落到下面三张表里（这也是"追认之后还剩什么"的唯一去处）。
 
