@@ -1409,7 +1409,7 @@
                             },
                             "duration_ticks": {
                               "type": "integer",
-                              "minimum": 0
+                              "minimum": 1
                             },
                             "pitch": {
                               "type": "integer",
@@ -1469,7 +1469,7 @@
                                   "properties": {
                                     "duration_ticks": {
                                       "type": "integer",
-                                      "minimum": 0
+                                      "minimum": 1
                                     },
                                     "target_pitch": {
                                       "type": "integer",
