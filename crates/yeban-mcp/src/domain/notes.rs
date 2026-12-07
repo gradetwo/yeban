@@ -16199,7 +16199,8 @@ mod tests {
     ///   `slotOutOfRange` / `paramIndexOutOfRange`（⛔ 本层不新造词）。
     ///
     /// 夹具：`filled_project` 的 lead 第 0 槽是 `InternalInstrument`，
-    /// `params[0] = cutoff`（不在白名单）、`params[1] = resonance`（在白名单）。
+    /// `params[0]` 改名成 `unused_knob`（不在白名单；原本的 `cutoff` 自 T-FIX-2012502
+    /// 起由合成器真实消费，不能再当反例）、`params[1] = resonance`（在白名单）。
     ///
     /// 注入（实测红）：删掉 `compile` 里对 `resolve_set_param_device` 的调用 ⇒
     /// 不支持的名字也会被接受（`paramNotSupported` 断言红）；把 `old_val` 改成
@@ -16209,6 +16210,8 @@ mod tests {
     fn set_param_writes_a_whitelisted_device_parameter_and_rejects_the_rest() {
         let mut project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
+        project.tracks.get_mut(&track_id).expect("音轨").devices[0].params[0].name =
+            "unused_knob".to_owned();
         let device_id = project.track(&track_id).expect("音轨").devices[0].id;
         let before = project.track(&track_id).expect("音轨").devices[0].params[1].value;
         assert_eq!(before, 0.35, "夹具的 resonance 初值");
@@ -16264,7 +16267,7 @@ mod tests {
             "逆操作必须逐字节回原值"
         );
 
-        // ① 名字不在白名单（`cutoff` 是乐器旋钮，不是渲染器消费的 `cutoff_hz`）。
+        // ① 名字不在白名单（`unused_knob` 是设备上的自定义旋钮，没有 DSP 消费）。
         let ops = parse_ops(&serde_json::json!([
             {"kind": "setParam", "lane": "DeviceParam",
              "slotIndex": 0, "paramIndex": 0, "value": 0.5}
@@ -16275,7 +16278,7 @@ mod tests {
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let data = lane_fault_data(&fault);
         assert_eq!(data["reason"], "paramNotSupported", "{data}");
-        assert_eq!(data["paramName"], "cutoff", "{data}");
+        assert_eq!(data["paramName"], "unused_knob", "{data}");
         assert_eq!(data["deviceId"], device_id.to_canonical_string(), "{data}");
 
         // ② `slotIndex` 越界（render 的 `UnresolvedReason` 原样抬上来）。
@@ -16309,12 +16312,14 @@ mod tests {
     /// - `paramName` 不是字符串 ⇒ 解析期 `paramNameMustBeString`；
     /// - 两个都不给 ⇒ 与旧口径相同的缺字段错误（指 `paramIndex`）。
     ///
-    /// 夹具与上一条判据相同：lead 第 0 槽 `params[0] = cutoff`（不在白名单）、
+    /// 夹具与上一条判据相同：lead 第 0 槽 `params[0] = unused_knob`（不在白名单）、
     /// `params[1] = resonance`（在白名单）。
     #[test]
     fn set_param_addresses_a_device_parameter_by_name() {
         let mut project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
+        project.tracks.get_mut(&track_id).expect("音轨").devices[0].params[0].name =
+            "unused_knob".to_owned();
 
         // 按名编译 ⇒ 与按下标记编出的 op 逐字相同。
         let by_name = parse_ops(&serde_json::json!([
@@ -16359,13 +16364,13 @@ mod tests {
         // 名字存在于设备但不在渲染白名单 ⇒ 仍走 paramNotSupported (与下标路径同口径)。
         let ops = parse_ops(&serde_json::json!([
             {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": "cutoff", "value": 0.5}
+             "slotIndex": 0, "paramName": "unused_knob", "value": 0.5}
         ]))
         .expect("形状合法");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("白名单外必须拒绝");
         let data = lane_fault_data(&fault);
         assert_eq!(data["reason"], "paramNotSupported", "{data}");
-        assert_eq!(data["paramName"], "cutoff", "{data}");
+        assert_eq!(data["paramName"], "unused_knob", "{data}");
 
         // 名字不存在 ⇒ paramNameNotFound + 全集。
         let ops = parse_ops(&serde_json::json!([
@@ -16379,7 +16384,7 @@ mod tests {
         assert_eq!(data["reason"], "paramNameNotFound", "{data}");
         assert_eq!(
             data["availableParamNames"],
-            serde_json::json!(["cutoff", "resonance"]),
+            serde_json::json!(["unused_knob", "resonance"]),
             "{data}"
         );
 
@@ -16392,7 +16397,7 @@ mod tests {
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("双给不一致必须拒绝");
         let data = lane_fault_data(&fault);
         assert_eq!(data["reason"], "paramNameIndexMismatch", "{data}");
-        assert_eq!(data["paramNameAtIndex"], "cutoff", "{data}");
+        assert_eq!(data["paramNameAtIndex"], "unused_knob", "{data}");
         assert_eq!(data["paramNameIndices"], serde_json::json!([1]), "{data}");
 
         // 双给一致 ⇒ 通过。

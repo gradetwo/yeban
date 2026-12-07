@@ -166,6 +166,7 @@
 use yeban_dsp::envelope::AdsrStage;
 use yeban_dsp::filter::LadderFilter;
 use yeban_dsp::math::db_to_gain;
+use yeban_dsp::modal::{ModalExcitation, ModalModel, ModalParams, ModalVoice};
 use yeban_dsp::oscillator::{GLASS, HOLLOW, LfoWave, METALLIC, ORGAN, VOCAL};
 use yeban_dsp::polysynth::{
     LfoTarget, NoteEvent, PolySynth, PolySynthParams, PolySynthTables, phase_increment,
@@ -180,6 +181,9 @@ use yeban_sfz::modulation::tune_ratio_from_cents;
 use crate::drums::{DRUM_SLOTS, DrumHit, DrumMachine, DrumNoteMap, DrumVoice, DrumsParams};
 use crate::sfz_instrument::{PreparedSfz, SfzVoicePool};
 use crate::snapshot::{EngineSnapshot, SnapshotError};
+
+/// 每个轨道槽的**模态**声部数（4 ⇒ 可弹四音和弦；定长数组，无堆分配）。
+const MODAL_VOICES_PER_TRACK: usize = 4;
 
 /// 每个轨道槽的声部数（复音上限）。
 ///
@@ -424,6 +428,81 @@ fn wave_index(value: Option<f32>) -> u8 {
     }
 }
 
+/// 模态乐器（`yeban-dsp` 的 [`ModalVoice`]）的引擎侧投影。
+///
+/// 与 [`ToneParams`] 的 PolySynth 字段并列：`modal_model` 是本乐器的**识别键**；
+/// 一旦设备写了它，本设备就是模态音源，PolySynth 字段整体旁通。
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ModalTone {
+    model: ModalModel,
+    excitation: ModalExcitation,
+    params: ModalParams,
+}
+
+impl ModalTone {
+    fn from_projection(tone: DeviceTone) -> Self {
+        let params = ModalParams::default();
+        let mut modal = Self {
+            model: modal_model(tone.modal_model),
+            excitation: modal_excitation(tone.modal_excitation),
+            params,
+        };
+        // 每个参数独立 sanitise：非有限 ⇒ 器件默认；有限 ⇒ 钳到器件能接受的范围。
+        // 这些钳位在**控制线程**（`from_devices`）上做，⛔ 不进逐样本路径。
+        if let Some(value) = tone.modal_damping.filter(|value| value.is_finite()) {
+            modal.params.damping = value.clamp(0.000_1, 1.0);
+        }
+        if let Some(value) = tone.modal_damping_slope.filter(|value| value.is_finite()) {
+            modal.params.damping_slope = value.clamp(0.0, 10.0);
+        }
+        if let Some(value) = tone.modal_stiffness.filter(|value| value.is_finite()) {
+            modal.params.stiffness = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = tone.modal_mix.filter(|value| value.is_finite()) {
+            modal.params.mix = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = tone.modal_aspect.filter(|value| value.is_finite()) {
+            modal.params.aspect = value.clamp(0.1, 10.0);
+        }
+        if let Some(value) = tone.modal_excitation_x.filter(|value| value.is_finite()) {
+            modal.params.excitation_x = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = tone.modal_excitation_y.filter(|value| value.is_finite()) {
+            modal.params.excitation_y = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = tone.modal_pickup_x.filter(|value| value.is_finite()) {
+            modal.params.pickup_x = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = tone.modal_pickup_y.filter(|value| value.is_finite()) {
+            modal.params.pickup_y = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = tone.modal_coupling.filter(|value| value.is_finite()) {
+            modal.params.coupling = value.clamp(0.0, 0.2);
+        }
+        if let Some(value) = tone.modal_coupling_ratio.filter(|value| value.is_finite()) {
+            modal.params.coupling_ratio = value.clamp(0.25, 4.0);
+        }
+        modal
+    }
+}
+
+fn modal_model(value: Option<f32>) -> ModalModel {
+    match value.filter(|value| value.is_finite()).map(f32::round) {
+        Some(0.0) => ModalModel::String,
+        Some(1.0) => ModalModel::Beam,
+        Some(2.0) => ModalModel::Membrane,
+        Some(3.0) => ModalModel::Plate,
+        _ => ModalModel::String,
+    }
+}
+
+fn modal_excitation(value: Option<f32>) -> ModalExcitation {
+    match value.filter(|value| value.is_finite()).map(f32::round) {
+        Some(0.0) => ModalExcitation::NoiseBurst,
+        _ => ModalExcitation::Mallet,
+    }
+}
+
 /// [`ToneParams::from_devices`] 的**每设备**投影中间量（私有）。
 ///
 /// 十七个 `Option` 字段各对应一个参数名；`None` = 本设备**没写**这个参数
@@ -454,6 +533,20 @@ struct DeviceTone {
     filter_env_sustain: Option<f32>,
     filter_env_release_s: Option<f32>,
     filter_env_depth: Option<f32>,
+    /// 模态乐器（`modal_model` 是识别键，其余是旋钮）。
+    modal_model: Option<f32>,
+    modal_excitation: Option<f32>,
+    modal_damping: Option<f32>,
+    modal_damping_slope: Option<f32>,
+    modal_stiffness: Option<f32>,
+    modal_mix: Option<f32>,
+    modal_aspect: Option<f32>,
+    modal_excitation_x: Option<f32>,
+    modal_excitation_y: Option<f32>,
+    modal_pickup_x: Option<f32>,
+    modal_pickup_y: Option<f32>,
+    modal_coupling: Option<f32>,
+    modal_coupling_ratio: Option<f32>,
 }
 
 impl DeviceTone {
@@ -481,6 +574,7 @@ impl DeviceTone {
             || self.osc1_detune_cents.is_some()
             || self.osc2_level.is_some()
             || self.osc2_detune_cents.is_some()
+            || self.modal_model.is_some()
     }
 }
 
@@ -643,6 +737,9 @@ pub struct ToneParams {
     filter_env_sustain: f32,
     filter_env_release_s: f32,
     filter_env_depth: f32,
+    /// 模态乐器：`Some` ⇒ 本轨由 [`ModalVoicePool`] 发声，PolySynth 只保留其
+    /// **旁通**形状（滤波器不参与）。
+    modal: Option<ModalTone>,
 }
 
 impl ToneParams {
@@ -681,6 +778,7 @@ impl ToneParams {
             filter_env_sustain: TONE_DEFAULT_FILTER_ENV_SUSTAIN,
             filter_env_release_s: TONE_DEFAULT_FILTER_ENV_RELEASE_S,
             filter_env_depth: TONE_DEFAULT_FILTER_ENV_DEPTH,
+            modal: None,
         }
     }
 
@@ -730,6 +828,7 @@ impl ToneParams {
             filter_env_sustain: TONE_DEFAULT_FILTER_ENV_SUSTAIN,
             filter_env_release_s: TONE_DEFAULT_FILTER_ENV_RELEASE_S,
             filter_env_depth: TONE_DEFAULT_FILTER_ENV_DEPTH,
+            modal: None,
         }
     }
 
@@ -930,10 +1029,26 @@ impl ToneParams {
                     "filter_env_sustain" => tone.filter_env_sustain = Some(param.value),
                     "filter_env_release_s" => tone.filter_env_release_s = Some(param.value),
                     "filter_env_depth" => tone.filter_env_depth = Some(param.value),
+                    "modal_model" => tone.modal_model = Some(param.value),
+                    "modal_excitation" => tone.modal_excitation = Some(param.value),
+                    "modal_damping" => tone.modal_damping = Some(param.value),
+                    "modal_damping_slope" => tone.modal_damping_slope = Some(param.value),
+                    "modal_stiffness" => tone.modal_stiffness = Some(param.value),
+                    "modal_mix" => tone.modal_mix = Some(param.value),
+                    "modal_aspect" => tone.modal_aspect = Some(param.value),
+                    "modal_excitation_x" => tone.modal_excitation_x = Some(param.value),
+                    "modal_excitation_y" => tone.modal_excitation_y = Some(param.value),
+                    "modal_pickup_x" => tone.modal_pickup_x = Some(param.value),
+                    "modal_pickup_y" => tone.modal_pickup_y = Some(param.value),
+                    "modal_coupling" => tone.modal_coupling = Some(param.value),
+                    "modal_coupling_ratio" => tone.modal_coupling_ratio = Some(param.value),
                     _ => {}
                 }
             }
             if tone.is_source() {
+                if tone.modal_model.is_some() {
+                    return Self::bypass().with_modal(ModalTone::from_projection(tone));
+                }
                 return Self::from_projection(tone);
             }
             // 第一条**不是**音色来源的乐器设备 ⇒ 继续找下一条。
@@ -985,6 +1100,25 @@ impl ToneParams {
             tone.filter_env_depth
                 .unwrap_or(TONE_DEFAULT_FILTER_ENV_DEPTH),
         )
+    }
+
+    /// 挂上模态乐器投影（构造期；`modal_model` 是识别键 ⇒ PolySynth 旁通）。
+    #[must_use]
+    const fn with_modal(mut self, modal: ModalTone) -> Self {
+        self.modal = Some(modal);
+        self
+    }
+
+    /// 本轨的模态乐器投影（`None` ⇒ 本轨不是模态音源）。
+    #[must_use]
+    const fn modal(&self) -> Option<ModalTone> {
+        self.modal
+    }
+
+    /// 本轨是否是模态音源。
+    #[must_use]
+    pub const fn is_modal(&self) -> bool {
+        self.modal.is_some()
     }
 
     /// 是否旁通。
@@ -1708,6 +1842,212 @@ impl NoteSchedule {
 /// `pub use` 同形。逐位一致的强度是构造性的：算式、运算顺序、状态初值都是
 /// 上移前的那一串字符（见 `crates/yeban-dsp/src/polysynth.rs` §0–§5）。
 ///
+#[derive(Clone, Debug)]
+struct ModalVoiceSlot {
+    voice: ModalVoice,
+    active: bool,
+    /// `u64::MAX` = 实时按键（由 `note_off` 收 gate）；有限值 = 时间轴音符终点。
+    gate_end: u64,
+    /// gate 是否已经被松键/踏板**明确关闭**（实时松键时走带可能停着，`now` 不再
+    /// 前进，不能只靠 `now >= gate_end` 判尾音结束）。
+    gate_closed: bool,
+    pitch: u8,
+    /// 输出增益（**不含力度**；力度已在 `ModalVoice` 内部定激励强度）。
+    gain: f32,
+    quiet_frames: u32,
+}
+
+/// 每轨的模态声部池（`[ModalVoice; 4]`，定长 ⇒ 实时路径零分配）。
+///
+/// 与 [`PolySynth`] 并列的**第三种音源**（优先级：鼓机 ＞ SFZ ＞ 模态 ＞ 复音）。
+/// `armed()` 只在 [`ToneParams::modal`] 为 `Some` 时为真。
+#[derive(Clone, Debug)]
+struct ModalVoicePool {
+    voices: [ModalVoiceSlot; MODAL_VOICES_PER_TRACK],
+    tone: Option<ModalTone>,
+    sample_rate: f32,
+    next: usize,
+    steals: u64,
+    quiet_limit: u32,
+}
+
+impl ModalVoicePool {
+    fn new(sample_rate: f32) -> Self {
+        let sample_rate = sanitise_sample_rate(sample_rate as u32);
+        let excitation = ModalExcitation::Mallet;
+        Self {
+            voices: std::array::from_fn(|_| ModalVoiceSlot {
+                voice: ModalVoice::idle(excitation),
+                active: false,
+                gate_end: u64::MAX,
+                gate_closed: false,
+                pitch: 0,
+                gain: 0.0,
+                quiet_frames: 0,
+            }),
+            tone: None,
+            sample_rate,
+            next: 0,
+            steals: 0,
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            quiet_limit: (sample_rate * 0.05).max(64.0) as u32,
+        }
+    }
+
+    const fn armed(&self) -> bool {
+        self.tone.is_some()
+    }
+
+    fn set_sample_rate(&mut self, sample_rate: f32) {
+        let sample_rate = sanitise_sample_rate(sample_rate as u32);
+        if (sample_rate - self.sample_rate).abs() > f32::EPSILON {
+            self.sample_rate = sample_rate;
+            self.silence();
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            {
+                self.quiet_limit = (sample_rate * 0.05).max(64.0) as u32;
+            }
+        }
+    }
+
+    fn set_params(&mut self, tone: Option<ModalTone>) {
+        let shape_changed = match (self.tone, tone) {
+            (Some(old), Some(new)) => old.model != new.model || old.excitation != new.excitation,
+            (None, Some(_)) | (Some(_), None) => true,
+            (None, None) => false,
+        };
+        self.tone = tone;
+        if shape_changed {
+            // 换型号/换激励是**构造期**语义：旧声部的共振器参数不再成立 ⇒ 丢掉尾巴，
+            // 下一次 note-on 用新配置。只拧阻尼/耦合等旋钮**不**重置（下一次生效）。
+            self.silence();
+        }
+    }
+
+    fn silence(&mut self) {
+        for slot in &mut self.voices {
+            slot.active = false;
+            slot.gate_end = u64::MAX;
+            slot.gate_closed = false;
+            slot.gain = 0.0;
+            slot.quiet_frames = 0;
+        }
+    }
+
+    fn has_active(&self) -> bool {
+        self.voices.iter().any(|slot| slot.active)
+    }
+
+    fn has_live(&self) -> bool {
+        self.voices
+            .iter()
+            .any(|slot| slot.active && slot.gate_end == u64::MAX)
+    }
+
+    fn holds(&self, pitch: u8) -> bool {
+        self.voices
+            .iter()
+            .any(|slot| slot.active && slot.gate_end == u64::MAX && slot.pitch == pitch)
+    }
+
+    fn note_off_live(&mut self, pitch: u8, position: u64) -> bool {
+        let mut released = false;
+        for slot in &mut self.voices {
+            if slot.active && slot.gate_end == u64::MAX && slot.pitch == pitch {
+                slot.gate_end = position;
+                slot.gate_closed = true;
+                released = true;
+            }
+        }
+        released
+    }
+
+    fn release_all(&mut self, pitch: u8, position: u64) -> usize {
+        let mut released = 0;
+        for slot in &mut self.voices {
+            if slot.active && slot.pitch == pitch {
+                slot.gate_end = position.min(slot.gate_end);
+                slot.gate_closed = true;
+                released += 1;
+            }
+        }
+        released
+    }
+
+    fn note_on(
+        &mut self,
+        gate_end: u64,
+        pitch: u8,
+        velocity: u8,
+        freq_hz: f32,
+        output_gain: f32,
+    ) -> bool {
+        let Some(tone) = self.tone else {
+            return false;
+        };
+        if velocity == 0 || output_gain == 0.0 || !output_gain.is_finite() {
+            return false;
+        }
+        let mut stole = false;
+        let index = self
+            .voices
+            .iter()
+            .position(|slot| !slot.active)
+            .unwrap_or_else(|| {
+                stole = true;
+                let index = self.next % MODAL_VOICES_PER_TRACK;
+                self.next = self.next.wrapping_add(1);
+                self.steals = self.steals.saturating_add(1);
+                index
+            });
+        let slot = &mut self.voices[index];
+        if slot.voice.excitation() != tone.excitation {
+            slot.voice = ModalVoice::idle(tone.excitation);
+        }
+        slot.voice.note_on_hz(
+            self.sample_rate,
+            tone.model,
+            freq_hz,
+            velocity,
+            &tone.params,
+        );
+        slot.active = true;
+        slot.gate_end = gate_end;
+        slot.gate_closed = false;
+        slot.pitch = pitch;
+        slot.gain = output_gain;
+        slot.quiet_frames = 0;
+        stole
+    }
+
+    /// 把本池的活动声部**累加**进 `out`（不清零；调用方负责起始 0）。
+    fn render(&mut self, position: u64, out: &mut [f32]) {
+        for (frame, sample) in out.iter_mut().enumerate() {
+            let now = position.saturating_add(frame as u64);
+            let mut sum = 0.0f32;
+            for slot in &mut self.voices {
+                if !slot.active {
+                    continue;
+                }
+                let voice_sample = slot.voice.process() * slot.gain;
+                sum += voice_sample;
+                if slot.gate_closed || now >= slot.gate_end {
+                    if voice_sample.abs() < 1e-6 {
+                        slot.quiet_frames = slot.quiet_frames.saturating_add(1);
+                        if slot.quiet_frames >= self.quiet_limit {
+                            slot.active = false;
+                            slot.gain = 0.0;
+                        }
+                    } else {
+                        slot.quiet_frames = 0;
+                    }
+                }
+            }
+            *sample += sum;
+        }
+    }
+}
+
 /// 一个轨道槽：身份 + 游标 + 本轨音色参数 + **DSP 器件实例**（每轨一台合成器）。
 #[derive(Debug)]
 struct TrackSlot {
@@ -1725,6 +2065,8 @@ struct TrackSlot {
     tone: ToneParams,
     /// 本轨的合成器器件：定长声部池 + 本轨音色（**实时侧唯一的状态拥有者**）。
     synth: PolySynth<VOICES_PER_TRACK>,
+    /// 模态乐器声部池（`modal_model` 为识别键的音源；优先级在鼓机/SFZ 之后、复音之前）。
+    modal: ModalVoicePool,
     /// ⭐ **与力度无关**的增益门（可闻门 × 推子）⇒ 活音符的
     /// `gain = velocity_gain(velocity) * gain_scale`（⭐ 与已调度音符同一个来源）。
     ///
@@ -1779,6 +2121,7 @@ impl TrackSlot {
             cursor: 0,
             tone: ToneParams::bypass(),
             synth: PolySynth::new(sample_rate),
+            modal: ModalVoicePool::new(sanitise_sample_rate(sample_rate)),
             // ⭐ 空槽/释放后的**归零**（⛔ 不是残值）。
             gain_scale: 0.0,
             // ⭐ 空池（定长数组 ⇒ 零分配；`active` 全 `false` ⇒ 不产生任何样本）。
@@ -2525,6 +2868,21 @@ impl SynthEngine {
         }
 
         let freq_hz = yeban_dsp::math::note_to_hz(f32::from(pitch));
+        if self.slots[index].modal.armed() {
+            self.slots[index].pedal_pending[usize::from(pitch)] = false;
+            let retriggered = self.slots[index].modal.note_off_live(pitch, self.position);
+            let stole = self.slots[index].modal.note_on(
+                u64::MAX,
+                pitch,
+                velocity,
+                freq_hz,
+                self.slots[index].gain_scale,
+            );
+            if velocity > 0 && self.slots[index].gain_scale > 0.0 {
+                self.notes_triggered = self.notes_triggered.saturating_add(1);
+            }
+            return stole || retriggered;
+        }
         // ⭐ 键又按下了 ⇒ 它不再是"等踏板放掉"的挂起键（T-FIX-274）。
         self.slots[index].pedal_pending[usize::from(pitch)] = false;
         // ⭐ 池满 ⇒ 这一次会走窃取路径（⭐ 触发**之前**量，⭐ 触发之后就不是"满"了）。
@@ -2574,10 +2932,13 @@ impl SynthEngine {
             //
             // ⚠ 返回值口径**不变**：只有"确实有同频声部被这次松键挂住"才算命中。
             // 否则调用方会把它记成孤儿松键（`orphan_note_offs` 是诊断读数，⛔ 不虚增）。
-            if self.slots[index].synth.holds(freq_hz) {
+            if self.slots[index].modal.holds(pitch) || self.slots[index].synth.holds(freq_hz) {
                 self.slots[index].pedal_pending[usize::from(pitch)] = true;
                 released = true;
             }
+        } else if self.slots[index].modal.note_off_live(pitch, self.position) {
+            released = true;
+            self.slots[index].pedal_pending[usize::from(pitch)] = false;
         } else if self.slots[index].synth.note_off_live(freq_hz) > 0 {
             released = true;
             // 没踩踏板时不该有挂起位；顺手清掉（轨道换过音源、早前的踏板没抬起来
@@ -2686,6 +3047,7 @@ impl SynthEngine {
             self.slots[index].pedal_pending[usize::from(pitch)] = false;
             let freq_hz = yeban_dsp::math::note_to_hz(f32::from(pitch));
             self.slots[index].synth.release_all(freq_hz);
+            self.slots[index].modal.release_all(pitch, self.position);
         }
         // 踏板松开 ②：SFZ 支路 —— 逐个放掉挂起的键（原样）。
         let now = self.position;
@@ -3072,6 +3434,7 @@ impl SynthEngine {
         for slot in &mut self.slots {
             slot.synth.reset();
             slot.sfz.silence();
+            slot.modal.silence();
             // ⭐ 定位 = 全部声部放掉 ⇒ 踏板的挂起表也没有意义了（T-FIX-274）：
             // 不清就会在**下一次**踏板抬起时放掉一批早已被 `reset` 的键位（无害但
             // 会让"挂起表已清空"的读数说谎），并且让 `pedal_down` 与真实演奏脱节。
@@ -3091,6 +3454,7 @@ impl SynthEngine {
             || (self.slots[index].live_drum
                 && self.drum_slots[index].is_some()
                 && self.drums[index].active_slots() > 0)
+            || self.slots[index].modal.has_live()
     }
 
     /// 判断某轨是否存在由实时 `EngineEvent::NoteOn` 触发的活跃试听声部
@@ -3140,10 +3504,12 @@ impl SynthEngine {
         }
         let position = self.position;
         let has_poly = has_live_poly_voice(&self.slots[index].synth);
+        let has_modal = self.slots[index].modal.has_active();
         let is_drum = self.slots[index].live_drum && self.drum_slots[index].is_some();
         let is_sfz = self.slots[index].live_sfz && self.slots[index].sfz.has_active_voices();
 
         if is_drum {
+            self.slots[index].modal.silence();
             let live_pos = self.slots[index].live_position;
             self.drums[index].render(live_pos, out);
             self.slots[index].live_position = live_pos.saturating_add(out.len() as u64);
@@ -3156,6 +3522,7 @@ impl SynthEngine {
             return;
         }
         if is_sfz {
+            self.slots[index].modal.silence();
             if let Some(plan) = sfz {
                 let live_pos = self.slots[index].live_position;
                 self.slots[index]
@@ -3176,6 +3543,9 @@ impl SynthEngine {
         }
         if has_poly {
             self.slots[index].synth.render(&self.tables, position, out);
+        }
+        if has_modal {
+            self.slots[index].modal.render(position, out);
         }
     }
 
@@ -3318,12 +3688,15 @@ impl SynthEngine {
                 // （可能被判据覆盖成 0 = 硬窃取）原样下推 ⇒ 两条音源**同一条口径**。
                 slot.sfz.set_sample_rate(sample_rate);
                 slot.sfz.set_steal_fade_frames(steal_fade_frames);
+                slot.modal.set_sample_rate(sample_rate);
             }
             if sample_rate_changed || tone != slot.tone {
                 slot.tone = tone;
                 // 系数在**构造期**算（`tan`，超越函数类）；旁通时系数无意义但仍算一份，
                 // 让"参数 → 系数"只有一条路径。
                 slot.synth.set_params(tone.poly_synth_params(), tables);
+                // 模态池与 PolySynth 同一条边界：只在这里换配置，渲染路径只读。
+                slot.modal.set_params(tone.modal());
             }
         }
 
@@ -4129,6 +4502,24 @@ impl SynthEngine {
                                     *notes_triggered = notes_triggered.saturating_add(1);
                                 }
                             }
+                            None if slot.modal.armed() => {
+                                let velocity_gain = velocity_gain(note.velocity());
+                                let output_gain = if velocity_gain > 0.0 {
+                                    note.gain() / velocity_gain
+                                } else {
+                                    0.0
+                                };
+                                let _ = slot.modal.note_on(
+                                    note.end_sample(),
+                                    note.pitch(),
+                                    note.velocity(),
+                                    note.freq_hz(),
+                                    output_gain,
+                                );
+                                if note.velocity() > 0 && output_gain > 0.0 {
+                                    *notes_triggered = notes_triggered.saturating_add(1);
+                                }
+                            }
                             None => {
                                 // ⭐ **时间轴排音刻意直调**（T-FIX-389：理由与边界钉在这里）。
                                 //
@@ -4177,6 +4568,7 @@ impl SynthEngine {
             // ⚠ SFZ 池在这里被**释放**：本轨的音源是鼓机 ⇒ ⛔ 不留采样尾巴。
             Some(_) => {
                 slot.sfz.silence();
+                slot.modal.silence();
                 match out_r.as_deref_mut() {
                     Some(right) if !has_live_poly_voice(&slot.synth) => {
                         drum_machine.render_stereo(position, out, right);
@@ -4194,6 +4586,7 @@ impl SynthEngine {
                 // 才传探针 ⇒ 同一份 `cents_at`）；分段渲染路缺席时的兜底支路，
                 // 两条路的弯音语义必须一致（⛔ 不许一条生效一条静默）。
                 Some(plan) => {
+                    slot.modal.silence();
                     // ⚠ 闭包先绑定在本臂作用域里再取 `&dyn`（探针要活过整个调用）。
                     let bend_probe = |shape: u16, local: u64| {
                         schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
@@ -4208,6 +4601,10 @@ impl SynthEngine {
                         .render_into_with_probes(plan, position, out, cc, pitch_probe);
                 }
                 // 复音：整数相位 + ADSR + 可选低通（器件内）。
+                None if slot.modal.armed() => {
+                    slot.sfz.silence();
+                    slot.modal.render(position, out);
+                }
                 None => {
                     slot.sfz.silence();
                     // ⭐ `#311b`：有音高形状才传探针。探针把"形状下标 ＋ 音符局部
@@ -4432,7 +4829,7 @@ pub fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool)
 /// [`PolySynthParams::with_filter_env`] 把它们送进器件（深度 `0` 时器件不推进
 /// 第二只包络 ⇒ 输出与接线前逐位相同，但键**确实**被求值）。数组长度因此从
 /// 19 变成 24；判据同上。
-pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 24] = [
+pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 37] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -4457,6 +4854,19 @@ pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 24] = [
     "filter_env_sustain",
     "filter_env_release_s",
     "filter_env_depth",
+    "modal_model",
+    "modal_excitation",
+    "modal_damping",
+    "modal_damping_slope",
+    "modal_stiffness",
+    "modal_mix",
+    "modal_aspect",
+    "modal_excitation_x",
+    "modal_excitation_y",
+    "modal_pickup_x",
+    "modal_pickup_y",
+    "modal_coupling",
+    "modal_coupling_ratio",
 ];
 
 /// [`CONSUMED_INSTRUMENT_PARAMS`] 的成员判定 **∪** 鼓机键位/旋钮名
@@ -4602,6 +5012,116 @@ mod tests {
         assert_eq!(
             tick_to_sample(168, samples_per_tick(60.0, 44_100)),
             Some(7_718)
+        );
+    }
+
+    fn modal_device(model: f32) -> DeviceDefinition {
+        DeviceDefinition {
+            id: EntityId::new(),
+            name: "Modal".to_owned(),
+            kind: DeviceKind::InternalInstrument,
+            bypassed: false,
+            params: yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS
+                .iter()
+                .map(|(name, value, unit)| yeban_model::ParameterValue {
+                    name: (*name).to_owned(),
+                    value: if *name == "modal_model" {
+                        model
+                    } else {
+                        *value
+                    },
+                    unit: unit.map(str::to_owned),
+                })
+                .collect(),
+            latency_samples: 0,
+            plugin: None,
+        }
+    }
+
+    fn render_modal_model(model: f32, pitch: u8) -> Vec<f32> {
+        let id = EntityId::new();
+        let tone = ToneParams::from_devices(&[modal_device(model)]);
+        assert!(tone.is_modal(), "modal_model 必须是模态音源识别键");
+        let schedule = NoteSchedule::from_sorted(vec![note(0, 4_800, pitch, 127, 48_000.0)]);
+        let mut engine = SynthEngine::new(48_000);
+        engine.begin_snapshot(48_000, &[id], [(&id, &tone)], []);
+        let mut rendered = Vec::new();
+        for _ in 0..40 {
+            rendered.extend(render(&mut engine, id, &schedule, 128));
+        }
+        rendered
+    }
+
+    /// 判据：四种模态模型（弦/梁/膜/板）都真的发声，且输出互不相同。
+    #[test]
+    fn four_modal_models_are_audible_and_distinct() {
+        let mut outputs = Vec::new();
+        for model in 0..4 {
+            let rendered = render_modal_model(model as f32, 69);
+            let energy: f64 = rendered.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
+            let rms = (energy / rendered.len() as f64).sqrt();
+            assert!(rms > 1e-4, "model {model} 必须可闻，实际 RMS {rms}");
+            outputs.push(rendered);
+        }
+        for left in 0..outputs.len() {
+            for right in (left + 1)..outputs.len() {
+                let bits_left: Vec<u32> = outputs[left].iter().map(|s| s.to_bits()).collect();
+                let bits_right: Vec<u32> = outputs[right].iter().map(|s| s.to_bits()).collect();
+                assert_ne!(bits_left, bits_right, "模型 {left} 与 {right} 必须不同");
+            }
+        }
+    }
+
+    /// 判据：同一模态音色、同一音符/力度/增益，**实时试听与时间轴离线**逐位一致。
+    #[test]
+    fn modal_live_and_offline_paths_produce_the_same_samples() {
+        let id = EntityId::new();
+        let tone = ToneParams::from_devices(&[modal_device(1.0)]);
+        let schedule = NoteSchedule::from_sorted(vec![note(0, u64::MAX, 69, 127, 48_000.0)]);
+
+        let mut offline = SynthEngine::new(48_000);
+        offline.begin_snapshot(48_000, &[id], [(&id, &tone)], []);
+        let mut offline_samples = Vec::new();
+        for _ in 0..40 {
+            offline_samples.extend(render(&mut offline, id, &schedule, 128));
+        }
+
+        let mut live = SynthEngine::new(48_000);
+        live.begin_snapshot(48_000, &[id], [(&id, &tone)], []);
+        live.slots[0].gain_scale = 1.0;
+        assert!(!live.note_on_with_sources(id, 69, 127, None, None, false));
+        let mut live_samples = Vec::new();
+        for _ in 0..40 {
+            let mut out = vec![0.0f32; 128];
+            live.render_live_voices(id, &mut out);
+            live.advance(128);
+            live_samples.extend(out);
+        }
+
+        let offline_bits: Vec<u32> = offline_samples.iter().map(|s| s.to_bits()).collect();
+        let live_bits: Vec<u32> = live_samples.iter().map(|s| s.to_bits()).collect();
+        assert_eq!(live_bits, offline_bits, "实时与离线必须逐位同声");
+    }
+
+    /// 走带停着时松键：尾音必须继续衰减并最终回收声部（`now` 不前进也不能漏）。
+    #[test]
+    fn modal_live_release_tail_retires_with_transport_stopped() {
+        let id = EntityId::new();
+        let tone = ToneParams::from_devices(&[modal_device(1.0)]);
+        let mut engine = SynthEngine::new(48_000);
+        engine.begin_snapshot(48_000, &[id], [(&id, &tone)], []);
+        engine.slots[0].gain_scale = 1.0;
+        assert!(!engine.note_on_with_sources(id, 69, 127, None, None, false));
+        let mut out = vec![0.0f32; 256];
+        engine.render_live_voices(id, &mut out);
+        assert!(engine.slots[0].modal.has_active(), "按下后声部必须活跃");
+        assert!(engine.note_off_with_sources(id, 69, None, false));
+        for _ in 0..600 {
+            engine.render_live_voices(id, &mut out);
+        }
+        assert!(
+            !engine.slots[0].modal.has_active(),
+            "停走带 + 松键 600 块（约 3.2 s）后尾音必须已回收"
         );
     }
 
@@ -5033,22 +5553,31 @@ mod tests {
             ("osc1_detune_cents", 0.0),
             ("osc2_level", 0.0),
             ("osc2_detune_cents", 0.0),
-            // ⭐ `T-FIX-273`：四条包络键进底座（值 = 默认）。注入值 `0.5` 对四个字段
-            // 都远离默认（0.005 / 0.08 / 0.7 / 0.05）⇒ "必须改变"分支不空转。
             ("attack_s", 0.005),
             ("decay_s", 0.08),
             ("sustain", 0.7),
             ("release_s", 0.05),
-            // ⭐ `T-FIX-277`：四条 LFO 键进底座（值 = 默认）。注入值 `0.5` 对四个字段
-            // 都远离默认：波形下标 `0.5` 四舍五入到 `1`（三角 ≠ 正弦）、速率
-            // `0.5 ≠ 5.0`、深度 `0.5 ≠ 0.0`、目标下标 `0.5` 四舍五入到 `1`
-            // （振幅 ≠ 音高）⇒ "必须改变"分支不空转。
             ("lfo_wave", 0.0),
             ("lfo_rate_hz", 5.0),
             ("lfo_depth", 0.0),
             ("lfo_target", 0.0),
         ];
-        let device_with = |name: &str, value: f32| {
+        let modal_base = [
+            ("modal_model", 0.0),
+            ("modal_excitation", 1.0),
+            ("modal_damping", 0.005),
+            ("modal_damping_slope", 0.02),
+            ("modal_stiffness", 0.0005),
+            ("modal_mix", 0.0),
+            ("modal_aspect", 1.0),
+            ("modal_excitation_x", 0.5),
+            ("modal_excitation_y", 0.5),
+            ("modal_pickup_x", 0.5),
+            ("modal_pickup_y", 0.5),
+            ("modal_coupling", 0.0),
+            ("modal_coupling_ratio", 1.0),
+        ];
+        let device_with = |base: &[(&str, f32)], name: &str, value: f32| {
             let mut params: Vec<yeban_model::ParameterValue> = base
                 .iter()
                 .map(|(n, v)| yeban_model::ParameterValue {
@@ -5072,17 +5601,39 @@ mod tests {
                 plugin: None,
             }
         };
-        let baseline = ToneParams::from_devices(std::slice::from_ref(&device_with(
+        let synth_baseline = ToneParams::from_devices(std::slice::from_ref(&device_with(
+            &base,
             "definitely_not_a_real_knob",
             0.5,
         )));
+        let modal_baseline = ToneParams::from_devices(std::slice::from_ref(&device_with(
+            &modal_base,
+            "definitely_not_a_real_knob",
+            0.5,
+        )));
+        assert!(modal_baseline.is_modal());
         for name in CONSUMED_INSTRUMENT_PARAMS {
             assert!(
                 is_consumed_instrument_param(name),
                 "清单里的名字必须被谓词承认: {name}"
             );
+            let baseline = if name.starts_with("modal_") {
+                &modal_baseline
+            } else {
+                &synth_baseline
+            };
+            let value = match name {
+                "modal_model" => 0.5,
+                _ if name.starts_with("modal_") => 0.25,
+                _ => 0.5,
+            };
+            let device = if name.starts_with("modal_") {
+                device_with(&modal_base, name, value)
+            } else {
+                device_with(&base, name, value)
+            };
             assert_ne!(
-                ToneParams::from_devices(std::slice::from_ref(&device_with(name, 0.5))),
+                &ToneParams::from_devices(std::slice::from_ref(&device)),
                 baseline,
                 "`{name}` 在清单里 ⇒ `from_devices` 必须真的消费它（清单与 match 漂移）"
             );

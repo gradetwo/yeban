@@ -11116,9 +11116,21 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
         if device.kind != DeviceKind::InternalInstrument {
             return;
         }
+        // 本设备若写了模态识别键，参数词表就是模态那 13 个；否则沿用合成器
+        // 那 24 个。⛔ 不做"任一乐器词表"的并集：模态设备上的 `cutoff` 不生效，
+        // 必须照实报未知，而不是被合成器词表豁免。
+        let consumed: fn(&str) -> bool = if device
+            .params
+            .iter()
+            .any(|param| yeban_model::builtin_instrument::is_modal_source_param(&param.name))
+        {
+            yeban_model::builtin_instrument::is_consumed_modal_param
+        } else {
+            yeban_model::builtin_instrument::is_consumed_synth_param
+        };
         for name in yeban_model::drums::unknown_kit_param_names(device)
             .into_iter()
-            .filter(|name| !yeban_model::builtin_instrument::is_consumed_synth_param(name))
+            .filter(|name| !consumed(name))
         {
             warnings.push(serde_json::json!({
                 "code": "unrecognisedInstrumentParam",

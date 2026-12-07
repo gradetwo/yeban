@@ -1874,7 +1874,7 @@ fn assert_drum_machine(device: &yeban_model::DeviceDefinition) {
         !device
             .params
             .iter()
-            .any(|param| yeban_model::builtin_instrument::is_synth_source_param(&param.name)),
+            .any(|param| yeban_model::builtin_instrument::is_instrument_source_param(&param.name)),
         "鼓机不得带合成器音源识别键（否则它是普通合成器，不是鼓机）: {device:?}"
     );
 }

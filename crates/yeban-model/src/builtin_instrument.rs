@@ -88,6 +88,97 @@ pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 24] = [
     "filter_env_depth",
 ];
 
+/// 模态乐器（`ModalVoice`）的设备名。
+pub const BUILTIN_MODAL_NAME: &str = "模态共振器";
+
+/// 模态乐器的默认参数：`modal_model` 是**识别键**（0 弦 / 1 梁 / 2 膜 / 3 板）。
+///
+/// 其余 12 个旋钮都用 `yeban-dsp::modal::ModalParams` 的默认值；`modal_excitation`
+/// 默认 1（mallet），0 是噪声 burst。
+pub const BUILTIN_MODAL_PARAMS: [(&str, f32, Option<&str>); 13] = [
+    ("modal_model", 0.0, None),
+    ("modal_excitation", 1.0, None),
+    ("modal_damping", 0.005, None),
+    ("modal_damping_slope", 0.02, None),
+    ("modal_stiffness", 0.0005, None),
+    ("modal_mix", 0.0, None),
+    ("modal_aspect", 1.0, None),
+    ("modal_excitation_x", 0.5, None),
+    ("modal_excitation_y", 0.5, None),
+    ("modal_pickup_x", 0.5, None),
+    ("modal_pickup_y", 0.5, None),
+    ("modal_coupling", 0.0, None),
+    ("modal_coupling_ratio", 1.0, None),
+];
+
+/// 模态乐器的音源识别键（只有它能让设备成为模态音源）。
+pub const MODAL_SOURCE_PARAM_NAMES: [&str; 1] = ["modal_model"];
+
+/// 模态路径**真实求值**的参数名（镜像 `yeban-engine::synth::CONSUMED_INSTRUMENT_PARAMS`
+/// 里的 `modal_*` 段）。
+pub const CONSUMED_MODAL_PARAM_NAMES: [&str; 13] = [
+    "modal_model",
+    "modal_excitation",
+    "modal_damping",
+    "modal_damping_slope",
+    "modal_stiffness",
+    "modal_mix",
+    "modal_aspect",
+    "modal_excitation_x",
+    "modal_excitation_y",
+    "modal_pickup_x",
+    "modal_pickup_y",
+    "modal_coupling",
+    "modal_coupling_ratio",
+];
+
+/// 参数名是否被模态乐器路径求值。
+#[must_use]
+pub fn is_consumed_modal_param(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    CONSUMED_MODAL_PARAM_NAMES.contains(&lower.as_str())
+}
+
+/// 参数名是不是一台内置乐器（合成器或模态）的音源识别键。
+#[must_use]
+pub fn is_instrument_source_param(name: &str) -> bool {
+    is_synth_source_param(name) || is_modal_source_param(name)
+}
+
+/// 参数名是不是模态音源识别键。
+#[must_use]
+pub fn is_modal_source_param(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    MODAL_SOURCE_PARAM_NAMES.contains(&lower.as_str())
+}
+
+/// 参数名是否被**任一**内置乐器路径求值（合成器 ∪ 模态 ∪ 鼓机由调用方另判）。
+#[must_use]
+pub fn is_consumed_instrument_param(name: &str) -> bool {
+    is_consumed_synth_param(name) || is_consumed_modal_param(name)
+}
+
+/// 一台可以直接发声的模态乐器（参数 = [`BUILTIN_MODAL_PARAMS`]）。
+#[must_use]
+pub fn builtin_modal_device(id: EntityId) -> DeviceDefinition {
+    DeviceDefinition {
+        id,
+        name: BUILTIN_MODAL_NAME.to_owned(),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: BUILTIN_MODAL_PARAMS
+            .iter()
+            .map(|(name, value, unit)| ParameterValue {
+                name: (*name).to_owned(),
+                value: *value,
+                unit: unit.map(str::to_owned),
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+    }
+}
+
 /// 参数名是否被引擎合成器路径求值（见 [`CONSUMED_SYNTH_PARAM_NAMES`]）。
 #[must_use]
 pub fn is_consumed_synth_param(name: &str) -> bool {
@@ -229,6 +320,51 @@ mod tests {
                 .iter()
                 .any(|param| is_synth_source_param(&param.name)),
             "默认乐器必须至少带一个音源识别键"
+        );
+    }
+
+    /// 模态乐器：13 键、`modal_model` 是唯一识别键、其余 12 键都被消费。
+    #[test]
+    fn modal_params_have_one_source_key_and_twelve_consumed_knobs() {
+        assert_eq!(BUILTIN_MODAL_PARAMS.len(), 13);
+        assert_eq!(MODAL_SOURCE_PARAM_NAMES, ["modal_model"]);
+        assert_eq!(CONSUMED_MODAL_PARAM_NAMES.len(), 13);
+        for (name, value, _) in BUILTIN_MODAL_PARAMS {
+            assert!(value.is_finite(), "{name} 必须有限");
+            assert!(is_consumed_modal_param(name), "{name} 必须被模态路径承认");
+            assert_eq!(
+                is_modal_source_param(name),
+                name == "modal_model",
+                "{name} 的识别键属性"
+            );
+        }
+        assert!(!is_modal_source_param("modal_damping"));
+        assert!(is_instrument_source_param("modal_model"));
+        assert!(is_instrument_source_param("cutoff_hz"));
+        assert!(!is_instrument_source_param("modal_damping"));
+        assert!(is_consumed_instrument_param("modal_coupling"));
+        assert!(is_consumed_instrument_param("attack_s"));
+    }
+
+    /// 构造出的模态设备：名、类、13 键、有限值、模型校验通过。
+    #[test]
+    fn builtin_modal_device_is_a_soundable_instrument() {
+        let id = EntityId::new();
+        let device = builtin_modal_device(id);
+        assert_eq!(device.id, id);
+        assert_eq!(device.name, BUILTIN_MODAL_NAME);
+        assert_eq!(device.kind, DeviceKind::InternalInstrument);
+        assert!(!device.bypassed);
+        assert_eq!(device.params.len(), 13);
+        assert_eq!(device.latency_samples, 0);
+        assert!(device.plugin.is_none());
+        device.validate().expect("默认模态乐器必须通过模型层校验");
+        assert!(
+            device
+                .params
+                .iter()
+                .any(|param| is_modal_source_param(&param.name)),
+            "模态设备必须带 modal_model 识别键"
         );
     }
 

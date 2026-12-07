@@ -308,6 +308,23 @@ pub struct ModalResonator {
 }
 
 impl ModalResonator {
+    /// 未配置的空共振器（0 个模态 ⇒ `process` 恒 0）。
+    ///
+    /// 引擎的每轨声部池在 `SynthEngine::new` 里一次建 1024 槽 × 4 声部；若每个都调
+    /// [`Self::configure`]，光建引擎就要算几十万次三角函数。空声部只在真正 note-on
+    /// 时配置 ⇒ 启动成本回到常数级，音频路径仍零分配。
+    fn idle() -> Self {
+        Self {
+            filters: [ModalBiquad::IDENTITY; MAX_MODES],
+            in_coupling: [0.0; MAX_MODES],
+            out_coupling: [0.0; MAX_MODES],
+            gains: [0.0; MAX_MODES],
+            active: 0,
+            excitation_gain: 1.0,
+            excitation_target: 1.0,
+        }
+    }
+
     /// 按模型与基频配置全部模态（⛔ 配置期才调用；逐样本路径不碰）。
     pub fn configure(
         sample_rate: f32,
@@ -570,6 +587,30 @@ impl ModalVoice {
         }
     }
 
+    /// 空声部（**不配置**任何模态；`process` 恒 0，第一次 `note_on` 才配置）。
+    ///
+    /// 与 [`Self::new`] 的区别只在构造成本：引擎为 1024 个槽各建 4 个声部，
+    /// 不能让建引擎变成几十万次三角函数的启动税。
+    #[must_use]
+    pub fn idle(excitation: ModalExcitation) -> Self {
+        Self {
+            resonator: ModalResonator::idle(),
+            resonator_b: ModalResonator::idle(),
+            noise: NoiseBurst::new(0x9E37_79B9, 512, 0.995),
+            mallet: MalletExciter::new(64, 0.5),
+            excitation,
+            coupling: 0.0,
+            last_a: 0.0,
+            last_b: 0.0,
+        }
+    }
+
+    /// 本声部当前使用的激励类型（换激励必须重建声部）。
+    #[must_use]
+    pub const fn excitation(&self) -> ModalExcitation {
+        self.excitation
+    }
+
     /// note-on：按 MIDI 音高 / velocity 配置两只共振器与激励（⛔ 不是逐样本路径）。
     pub fn note_on(
         &mut self,
@@ -581,6 +622,26 @@ impl ModalVoice {
     ) {
         let semitones = i32::from(midi_note) - 69;
         let f0 = 440.0 * libm::powf(2.0, semitones as f32 / 12.0);
+        self.note_on_hz(sample_rate, model, f0, velocity, params);
+    }
+
+    /// note-on：直接给基频（引擎排音已算好 `freq_hz`，含调律与弯音）。
+    ///
+    /// 与 [`Self::note_on`] 的差别只是基频来源；两者共用同一份配置路径。
+    /// `f0_hz` 非有限 / 非正 ⇒ 钳到 1 Hz（与 [`ModalResonator::configure`] 同口径）。
+    pub fn note_on_hz(
+        &mut self,
+        sample_rate: f32,
+        model: ModalModel,
+        f0_hz: f32,
+        velocity: u8,
+        params: &ModalParams,
+    ) {
+        let f0 = if f0_hz.is_finite() && f0_hz > 0.0 {
+            f0_hz
+        } else {
+            1.0
+        };
         let ratio = params
             .coupling_ratio
             .clamp(COUPLING_RATIO_MIN, COUPLING_RATIO_MAX);

@@ -102,8 +102,9 @@ fn tools_list_publishes_one_branch_per_parser_kind() {
         effect_params::EFFECT_GROUPS
             .iter()
             .map(|group| group.params.len())
-            .sum::<usize>(),
-        "每个引擎参数一个 branch"
+            .sum::<usize>()
+            + yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS.len(),
+        "每个引擎效果参数与每个模态乐器旋钮各一个 branch"
     );
     assert!(
         !branches.is_empty(),

@@ -34,8 +34,9 @@
 //!
 //! ## 效果器参数
 //!
-//! `insertDevice.device.params.items` 引用 [`crate::effect_params::param_schema_branches`]
-//! —— 名字、类型、范围、单位、缺省值全部机器可读。
+//! `insertDevice.device.params.items` 是**效果参数** [`crate::effect_params::param_schema_branches`]
+//! ＋**内置乐器参数** [`modal_param_schema_branches`] 的并集 —— 名字、类型、范围、
+//! 缺省值全部机器可读；外部 Agent 不需要从 description 里抄 `modal_*` 拼写。
 
 use serde_json::{Map, Value, json};
 
@@ -301,10 +302,67 @@ fn note_object() -> Value {
 }
 
 /// `device` 对象（`parse_device` 的字段全集；`params.items` 是效果器参数契约）。
+/// 内置乐器（模态）参数分支：13 个名字各自一个 `oneOf` 分支。
+///
+/// 名字/缺省值读 `BUILTIN_MODAL_PARAMS`（与 `builtin_modal_device` 同一份），
+/// 范围读引擎 `ModalTone::from_projection` 的钳位端点。⛔ 不在 schema 另抄一张
+/// 与引擎可能漂移的名字表。
+fn modal_param_schema_branches() -> Vec<Value> {
+    yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS
+        .iter()
+        .map(|(name, default, _unit)| {
+            let (min, max, doc) = match *name {
+                "modal_model" => (0.0, 3.0, "模态模型：0 弦 / 1 梁 / 2 膜 / 3 板"),
+                "modal_excitation" => (0.0, 1.0, "激励：0 噪声 burst / 1 木槌"),
+                "modal_damping" => (0.000_1, 1.0, "阻尼（越界由引擎钳到端点）"),
+                "modal_damping_slope" => (0.0, 10.0, "阻尼斜率"),
+                "modal_stiffness" => (0.0, 1.0, "刚度"),
+                "modal_mix" => (0.0, 1.0, "双共振器混合"),
+                "modal_aspect" => (0.1, 10.0, "膜/板长宽比"),
+                "modal_excitation_x" => (0.0, 1.0, "激励点 X"),
+                "modal_excitation_y" => (0.0, 1.0, "激励点 Y"),
+                "modal_pickup_x" => (0.0, 1.0, "拾取点 X"),
+                "modal_pickup_y" => (0.0, 1.0, "拾取点 Y"),
+                "modal_coupling" => (0.0, 0.2, "双共振器耦合"),
+                "modal_coupling_ratio" => (0.25, 4.0, "耦合频率比"),
+                _ => (0.0, 0.0, "未知模态旋钮"),
+            };
+            json!({
+                "type": "object",
+                "title": format!("模态乐器 · {name}"),
+                "description": format!("{doc}；值域 {min}..={max}；无量纲"),
+                "required": ["name", "value"],
+                "properties": {
+                    "name": {"enum": [name]},
+                    "value": {
+                        "type": "number",
+                        "minimum": min,
+                        "maximum": max,
+                        "default": default,
+                        "description": doc,
+                    },
+                    "unit": {"type": ["string", "null"], "description": "可选注记单位（引擎不读）"},
+                },
+                "additionalProperties": false,
+            })
+        })
+        .collect()
+}
+
+/// `device.params.items` 的 `oneOf`：效果参数 ∪ 模态乐器参数。
+fn device_param_schema_branches() -> Value {
+    let mut branches = effect_params::param_schema_branches()
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    branches.extend(modal_param_schema_branches());
+    Value::Array(branches)
+}
+
 fn device_object() -> Value {
     json!({
         "type": "object",
-        "description": "设备定义。`kind` 必须是 `InternalEffect` 且 `bypassed:false` 才会武装引擎内置效果器; `params` 的已识别名字见 items (名字大小写不敏感)。拼错的 `name` (与已识别拼写编辑距离 ≤ 2) 会被**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownEffectParam`, 带最近邻建议); 更远的未识别名字仍会被存储但**不生效**, 并在 `warnings[]` 与 `inserts[].unrecognisedParams` 里出现",
+        "description": "设备定义。`kind:\"InternalEffect\"` + `bypassed:false` 武装内置效果器；`kind:\"InternalInstrument\"` + `params` 写 `modal_model`（0 弦 / 1 梁 / 2 膜 / 3 板）即成为**模态乐器**，其余 12 个 `modal_*` 旋钮见 items。已识别名字大小写不敏感；拼错的 `name`（与已识别拼写编辑距离 ≤ 2）被**响亮拒绝**（`unknownEffectParam`，带最近邻建议）；更远的未识别名字仍被存储但**不生效**，并在 `warnings[]` 与 `inserts[].unrecognisedParams` 里出现",
         "required": [
             "name",
             "kind",
@@ -333,7 +391,7 @@ fn device_object() -> Value {
                 "type": "array",
                 "description": "效果器参数。每个元素 {name, value, unit?}；`name` 的已识别拼写、单位、值域与缺省值见 items（0 个元素 = 不武装）。拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
                 "items": {
-                    "oneOf": effect_params::param_schema_branches(),
+                    "oneOf": device_param_schema_branches(),
                 },
             },
         },

@@ -115,7 +115,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use yeban_model::builtin_instrument::{builtin_instrument_device, is_synth_source_param};
+use yeban_model::builtin_instrument::{builtin_instrument_device, is_instrument_source_param};
 use yeban_model::drums::{consumes_drum_param, default_drum_device, incomplete_drum_note_map};
 use yeban_model::music::{MIDI_PITCH_MAX, MIDI_VELOCITY_MAX};
 use yeban_model::{
@@ -1558,7 +1558,7 @@ fn existing_sound_source(track: &TrackV3) -> Option<(String, Option<EntityId>, O
         if device
             .params
             .iter()
-            .any(|param| is_synth_source_param(&param.name))
+            .any(|param| is_instrument_source_param(&param.name))
         {
             return Some((
                 format!("instrument: {}", device.name),

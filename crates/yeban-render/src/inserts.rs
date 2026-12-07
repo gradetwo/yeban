@@ -983,6 +983,10 @@ fn is_supported_param(name: &str) -> bool {
             name,
             "conv_ir_decay_s" | "conv_ir_decay" | "conv_ir_seed" | "conv_ir_stereo"
         )
+        // 内置乐器参数：PolySynth 与模态都由 `ToneParams::from_devices` 在每次
+        // 快照构造时重新投影 ⇒ setParam 写入会改变导出声音。名单读引擎的权威
+        // 常量（含 24 个 PolySynth 键 + 13 个 modal_* 键），⛔ 不在渲染层另抄。
+        || yeban_engine::synth::CONSUMED_INSTRUMENT_PARAMS.contains(&name)
 }
 
 /// 本轨通道条的**来源设备下标**：`from_devices` 的"首个含已识别通道条名字的设备"规则。
