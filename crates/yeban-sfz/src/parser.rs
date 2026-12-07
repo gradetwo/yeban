@@ -504,8 +504,9 @@ pub enum Warning {
     /// * `UnsupportedOpcode` ＝ 已查过规范页、确认存在，但本仓没有对应子系统
     ///   （或跨播放器语义未定），因此**响亮地**登记为“明确不支持”，⛔ 不静默吞。
     ///
-    /// 当前登记：ARIA `varNN_*`（变量调制族，需要变量/扩展 CC 子系统）与
-    /// `bend_smooth`（SFZ v2 弯音平滑，需要逐声部弯音惯性状态）。
+    /// 当前登记：`bend_smooth`（SFZ v2 弯音平滑，需要逐声部弯音惯性状态）；
+    /// **未实现的 `varNN_*` 目标**（`cutoff` / `pitch` / `volume` 已由
+    /// T-FIX-2012515 消费，其余目标名仍走本变体，⛔ 不静默）。
     UnsupportedOpcode {
         /// 1-based 行号（与 [`Self::UnknownOpcode`] 同一口径）。
         line: usize,
@@ -1836,9 +1837,10 @@ impl<'a> Parser<'a> {
 
     /// 已查规范页、但本仓明确不实现的 ARIA/扩展 opcode 登记表。
     ///
-    /// * `varNN_*`：ARIA 变量调制（`var01_cutoff` 设定变量目标、`var01_mod`
-    ///   设定 `add`/`mult`、`varNN_onccX` 提供取值）。需要变量表 ＋ 扩展 CC
-    ///   子系统，当前没有；⛔ 不把名字当噪声静默丢掉。
+    /// * `varNN_*`：ARIA 变量调制族。**已实现** `varNN_cutoff` / `varNN_pitch`
+    ///   / `varNN_tune` / `varNN_volume` ＋ `varNN_mod` ＋ `varNN_onccX` /
+    ///   `varNN_curveccX`（T-FIX-2012515，解析层消费）；**其余目标名**仍在
+    ///   本表登记为明确不支持，⛔ 不把名字当噪声静默丢掉。
     /// * `bend_smooth`：SFZ v2 弯音平滑（毫秒），需要逐声部弯音惯性状态；
     ///   当前弯音按块直接求值，没有平滑状态。
     fn unsupported_opcode_reason(name: &str) -> Option<&'static str> {
@@ -1852,7 +1854,7 @@ impl<'a> Parser<'a> {
                     .iter()
                     .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
             {
-                return Some("ARIA varNN_* variable modulation");
+                return Some("ARIA varNN_* target not implemented (only cutoff/pitch/volume)");
             }
         }
         if name == "bend_smooth" {
@@ -4176,10 +4178,17 @@ mod tests {
     }
 
     #[test]
-    fn aria_var_and_bend_smooth_are_explicitly_unsupported() {
-        let text = "<region>sample=a.wav var01_cutoff=4800 var01_mod=mult \
-                    var02_cutoff=9000 var02_mod=add bend_smooth=40";
+    fn aria_var_is_consumed_and_bend_smooth_remains_unsupported() {
+        // T-FIX-2012515：`varNN_*` 三个目标已实现 ⇒ 这里**不再**登记 unsupported；
+        // `bend_smooth` 仍不在本单范围，必须继续逐名响亮登记。
+        let text = "<region>sample=a.wav var01_cutoff=4800 var01_mod=mult var01_oncc1=1 \
+                    var02_cutoff=9000 var02_mod=add var02_oncc1=1 bend_smooth=40";
         let instrument = parse_text(text, &ParseLimits::default()).expect("parse");
+        assert_eq!(
+            instrument.regions()[0].var_mods.len(),
+            2,
+            "两条 varNN 必须被消费成区域变量"
+        );
         let warnings = instrument.warnings();
         let unsupported: std::collections::BTreeSet<&str> = warnings
             .iter()
@@ -4190,22 +4199,10 @@ mod tests {
             .collect();
         assert_eq!(
             unsupported,
-            [
-                "bend_smooth",
-                "var01_cutoff",
-                "var01_mod",
-                "var02_cutoff",
-                "var02_mod"
-            ]
-            .into_iter()
-            .collect(),
-            "五个明确不支持的拼写必须逐名登记"
+            ["bend_smooth"].into_iter().collect(),
+            "`bend_smooth` 必须仍逐名登记，varNN 不得再登记"
         );
-        assert_eq!(
-            warnings.len(),
-            5,
-            "五个明确不支持的拼写各产一条警告，空集合上的 .all() 恒真不算证据"
-        );
+        assert_eq!(warnings.len(), 1, "本夹具只应剩 `bend_smooth` 一条警告");
         assert!(
             warnings
                 .iter()

@@ -2341,6 +2341,210 @@ impl BakedCurve {
     }
 }
 
+// ---------------------------------------------------------------------------
+// ⭐ ARIA 变量调制（`varNN_*`；T-FIX-2012515）
+// ---------------------------------------------------------------------------
+
+/// ARIA 变量可以调制的目标（本单只接线三个；其余目标仍走
+/// [`crate::parser::Warning::UnsupportedOpcode`]，⛔ 不静默忽略）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum VarTarget {
+    /// 截止频率偏移，单位**音分**（`varNN_cutoff=4800` ⇒ 打开约 4 个八度）。
+    Cutoff,
+    /// 音高偏移，单位**音分**。
+    Pitch,
+    /// 音量偏移，单位 **dB**。
+    Volume,
+}
+
+impl VarTarget {
+    /// 名字（`cutoff` / `pitch` / `volume`）。
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Cutoff => "cutoff",
+            Self::Pitch => "pitch",
+            Self::Volume => "volume",
+        }
+    }
+
+    /// 从 opcode 后缀解析（`tune` 是 `pitch` 的 ARIA 别名）。
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "cutoff" => Some(Self::Cutoff),
+            "pitch" | "tune" => Some(Self::Pitch),
+            "volume" => Some(Self::Volume),
+            _ => None,
+        }
+    }
+}
+
+/// 变量的合成方式（`varNN_mod`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum VarMode {
+    /// 各来源的归一化值**相加**（规范默认；音量/截止等调制目标的默认行为）。
+    #[default]
+    Add,
+    /// 各来源的归一化值**相乘**（规范 `mult`，1 为满量程）。
+    Mult,
+}
+
+impl VarMode {
+    /// 从 opcode 取值解析。
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "add" => Some(Self::Add),
+            "mult" => Some(Self::Mult),
+            _ => None,
+        }
+    }
+}
+
+/// 一条变量的 CC 来源（解析层形状；`curve` 是下标）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VariableSource {
+    /// 控制器号。
+    pub cc: u8,
+    /// 归一化权重（规范域 `0..=1`）。
+    pub weight: f32,
+    /// 曲线下标（`0..=255`；缺省 0 ＝ 线性）。
+    pub curve: u8,
+}
+
+/// 一条解析层的 ARIA 变量定义（`varNN_*`）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct VariableMod {
+    /// 变量号（`var01_*` ⇒ 1）。
+    pub number: u8,
+    /// 被调制目标。
+    pub target: VarTarget,
+    /// 合成方式。
+    pub mode: VarMode,
+    /// 目标量（单位随目标：cutoff/pitch ＝ 音分，volume ＝ dB）。
+    pub amount: f32,
+    /// 来源列表（按 CC 号升序）。
+    pub sources: Vec<VariableSource>,
+}
+
+/// 摊平层的一条变量来源（曲线已烘焙成定长形状）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct BakedVariableSource {
+    /// 控制器号。
+    pub cc: u8,
+    /// 归一化权重。
+    pub weight: f32,
+    /// 已烘焙曲线。
+    pub curve: BakedCurve,
+}
+
+/// 摊平层的一条变量定义；由 [`bake_variable_mods`] 产生。
+#[derive(Clone, Debug, PartialEq)]
+pub struct BakedVariableMod {
+    /// 变量号。
+    pub number: u8,
+    /// 被调制目标。
+    pub target: VarTarget,
+    /// 合成方式。
+    pub mode: VarMode,
+    /// 目标量（单位随目标）。
+    pub amount: f32,
+    /// 来源列表。
+    pub sources: Vec<BakedVariableSource>,
+}
+
+impl BakedVariableMod {
+    /// 在给定 CC 探针下的变量值；第二个返回值是**曲线不可解析**的来源数。
+    ///
+    /// * `add`：`amount × Σ(weight × curve(cc))`（内建线性曲线在 `cc = 127` 处为 1）；
+    /// * `mult`：`amount × Π(weight × curve(cc))`（满量程 1）；
+    /// * 没有来源 ⇒ `(0.0, 0)`（无贡献）；
+    /// * 曲线不可解析的来源**不贡献**且计入返回值（⛔ 不当成 0 悄悄乘掉）。
+    #[must_use]
+    pub fn value_with(&self, probe: &dyn Fn(u8) -> u8) -> (f32, usize) {
+        if self.sources.is_empty() {
+            return (0.0, 0);
+        }
+        let mut acc = match self.mode {
+            VarMode::Add => 0.0f32,
+            VarMode::Mult => 1.0f32,
+        };
+        let mut resolved = 0usize;
+        let mut unresolved = 0usize;
+        for source in &self.sources {
+            if !source.curve.is_resolved() {
+                unresolved += 1;
+                continue;
+            }
+            let normalized = source.weight * source.curve.value_at(f32::from(probe(source.cc)));
+            match self.mode {
+                VarMode::Add => acc += normalized,
+                VarMode::Mult => acc *= normalized,
+            }
+            resolved += 1;
+        }
+        if resolved == 0 {
+            return (0.0, unresolved);
+        }
+        (acc * self.amount, unresolved)
+    }
+}
+
+/// 把解析层的变量表烘成摊平层（曲线经 `resolve` 查 `<curve>` 段）。
+#[must_use]
+pub fn bake_variable_mods(
+    mods: &[VariableMod],
+    mut resolve: impl FnMut(u8) -> Option<Curve>,
+) -> Vec<BakedVariableMod> {
+    mods.iter()
+        .map(|item| BakedVariableMod {
+            number: item.number,
+            target: item.target,
+            mode: item.mode,
+            amount: item.amount,
+            sources: item
+                .sources
+                .iter()
+                .map(|source| BakedVariableSource {
+                    cc: source.cc,
+                    weight: source.weight,
+                    curve: resolve(source.curve)
+                        .map_or(BakedCurve::UNRESOLVED, |curve| BakedCurve::bake(&curve)),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// 给定目标与探针，汇总变量产生的偏移量（单位随目标）。
+///
+/// 同一目标的多条变量按**变量号升序**相加（摊平表按解析序保存）。
+#[must_use]
+pub fn variable_offset_with(
+    target: VarTarget,
+    mods: &[BakedVariableMod],
+    probe: &dyn Fn(u8) -> u8,
+) -> f32 {
+    let mut total = 0.0f32;
+    for item in mods.iter().filter(|item| item.target == target) {
+        total += item.value_with(probe).0;
+    }
+    total
+}
+
+/// 变量目标为 `cutoff` / `pitch` 时的线性乘子：`2^(音分/1200)`。
+#[must_use]
+pub fn variable_cents_ratio(cents: f32) -> f32 {
+    (cents / 1200.0).exp2()
+}
+
+/// 变量目标为 `volume` 时的线性乘子：`2^(dB × log2(10)/20)`（与既有 dB 换算同一份）。
+#[must_use]
+pub fn variable_db_ratio(db: f32) -> f32 {
+    (f64::from(db) * std::f64::consts::LOG2_10 / 20.0).exp2() as f32
+}
+
 /// ⭐ **调制求值的唯一实现**（任务单 `#115` 起按 [`ModTarget`] 过滤）：
 /// `base + Σ delta × curve(probe(cc))`。
 ///

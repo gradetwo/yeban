@@ -2018,9 +2018,10 @@ use yeban_sfz::lfo::{GenericLfo, V1Lfo};
 // ⭐⭐ 任务单 `#119`：第三个被推广的目标 `volume`（**dB** → 线性增益乘子），换算本体是
 // [`volume_ratio_with_baked`]（同样是 `yeban-sfz` 的**同一份**实现）。
 use yeban_sfz::modulation::{
-    AMPEG_MOD_CAP, AmpegParam, BakedCcMod, ModTarget, bake_cc_mods, cc_value_with_baked,
-    cc_value_with_baked_and_vel2, pan_value_with_baked, position_value_with_baked,
-    tune_ratio_from_cents, tune_ratio_with_baked, volume_ratio_with_baked, width_value_with_baked,
+    AMPEG_MOD_CAP, AmpegParam, BakedCcMod, BakedVariableMod, ModTarget, VarTarget, bake_cc_mods,
+    bake_variable_mods, cc_value_with_baked, cc_value_with_baked_and_vel2, pan_value_with_baked,
+    position_value_with_baked, tune_ratio_from_cents, tune_ratio_with_baked, variable_cents_ratio,
+    variable_db_ratio, variable_offset_with, volume_ratio_with_baked, width_value_with_baked,
 };
 // ⚠ 这两个是 **lib 构建**就需要的（`load` / `with_instrument` 都调用它们）⇒ ⛔ 不能放在 `#[cfg(test)]` 下，
 // 否则非测试构建会报 "cannot find type `ParseLimits`"（本批实测过一次：三项门全红）。
@@ -3074,14 +3075,26 @@ impl SfzInstrument {
                         instrument.modulation_curve(index)
                     })
                 });
+                // ⭐ ARIA 变量（T-FIX-2012515）：与 CC 调制表各自烘焙、同一份曲线解析器。
+                let baked_vars = cc.map(|_| {
+                    bake_variable_mods(&region.var_mods, |index| instrument.modulation_curve(index))
+                });
                 // ⭐⭐ `tune` 调制（任务单 `#116`）：`playback_rate` 已含**静态** `tune`，
                 // 再乘上 `yeban-sfz` 的 [`tune_ratio_with_baked`]（**同一份**换算，
                 // 与摊平表 `render_block_into_with_cc`、实时 `slot_readings` 共用）。
                 // ⚠ `cc == None` ⇒ 乘子恰 `1.0` ⇒ `rate × 1.0` 与接线前**逐位相同**。
                 // ⭐⭐ B8 轨级调律：再乘轨偏移的同一份换算
                 // [`tune_ratio_from_cents`]（`0.0` ⇒ 恰 `1.0` ⇒ 缺省轨逐位不变）。
+                let vars = baked_vars.as_deref().unwrap_or(&[]);
+                let variable_pitch = match cc {
+                    Some(probe) if !vars.is_empty() => {
+                        variable_cents_ratio(variable_offset_with(VarTarget::Pitch, vars, probe))
+                    }
+                    _ => 1.0,
+                };
                 let rate = region.playback_rate(note, rates)
                     * tune_ratio_with_baked(baked.as_deref().unwrap_or(&[]), cc)
+                    * variable_pitch
                     * tune_ratio_from_cents(tune_cents);
                 let amplitude_gain = cc_value_with_baked_and_vel2(
                     region.amplitude,
@@ -3097,6 +3110,13 @@ impl SfzInstrument {
                 // [`volume_ratio_with_baked`]）⇒ 三条路逐位一致（判据 `S114`）。
                 // 缺省（无 `volume_*ccN`）⇒ 乘子恰 `1.0` ⇒ 乘它**逐位不变**。
                 let volume_ratio = volume_ratio_with_baked(baked.as_deref().unwrap_or(&[]), cc);
+                // ⭐ ARIA 变量音量（T-FIX-2012515）：最外层、紧接既有 volume_ratio。
+                let variable_volume = match cc {
+                    Some(probe) if !vars.is_empty() => {
+                        variable_db_ratio(variable_offset_with(VarTarget::Volume, vars, probe))
+                    }
+                    _ => 1.0,
+                };
                 // ⭐ 本片：随机音量（`amp_random`）是**最外层**乘子；缺省 `0 dB` ⇒ 乘子
                 // 恰 `1.0` ⇒ 既有读数逐位不变（IEEE：`x * 1.0 == x`）。
                 // ⭐ 释放族再乘 `rt_decay`（按住时长 = `rt_decay_held_frames` / 引擎采样率）；
@@ -3112,6 +3132,7 @@ impl SfzInstrument {
                 let gain = region.playback_spec_with(&query, rates).total_gain()
                     * amplitude_gain
                     * volume_ratio
+                    * variable_volume
                     * region.amp_random_gain(rand.unwrap_or(0.0))
                     * rt_decay;
                 // ⭐⭐ `#117`：速率守卫的唯一谓词（三条路同一量、同一谓词）。
@@ -3280,12 +3301,23 @@ impl SfzInstrument {
                 // ⛔ 不在音频回调里）⇒ 与摊平路共用 `cutoff_hz_with_baked` 这一份求值。
                 let cutoff_delta_hz = match (base_hz, cc) {
                     (Some(base), Some(probe)) => {
-                        // 复用本函数前面已经烘好的那份表（⛔ 不第二次烘焙、⛔ 不第二次解曲线）
-                        yeban_sfz::modulation::cutoff_hz_with_baked(
+                        // 复用本函数前面已经烘好的两份表（⛔ 不第二次烘焙、⛔ 不第二次解曲线）
+                        let cc_delta = yeban_sfz::modulation::cutoff_hz_with_baked(
                             base,
                             baked.as_deref().unwrap_or(&[]),
                             Some(probe),
-                        ) - base
+                        ) - base;
+                        // ⭐ ARIA 变量：按音分乘开（`base × 2^(cents/1200)`），返回相对 base 的增量。
+                        let ratio = if vars.is_empty() {
+                            1.0
+                        } else {
+                            variable_cents_ratio(variable_offset_with(
+                                VarTarget::Cutoff,
+                                vars,
+                                probe,
+                            ))
+                        };
+                        base * ratio - base + cc_delta
                     }
                     _ => 0.0,
                 };
@@ -3964,6 +3996,39 @@ pub fn seconds_to_frames(seconds: f32, engine_hz: f32) -> u32 {
     } else {
         raw.round() as u32
     }
+}
+
+/// ⭐ **`ampeg_dynamic=0` 的段级形状缓存**（T-FIX-2012515）。
+///
+/// 规范：`ampeg_dynamic=0` 时 "durations and sustain level calculated only at start
+/// of particular envelope segment" ⇒ 段位不变时复用上一段算出的七参数；
+/// CC 在段中跃变**不**改形状。`dynamic=1` 走逐块现算，⛔ 不读本缓存。
+#[derive(Debug, Clone, Copy)]
+struct AmpegShape {
+    values: [f32; AmpegParam::COUNT],
+    /// 计算该形状时的段位字节；`255` ＝ 尚未计算（哨兵）。
+    stage: u8,
+}
+
+impl AmpegShape {
+    const EMPTY: Self = Self {
+        values: [0.0; AmpegParam::COUNT],
+        stage: u8::MAX,
+    };
+}
+
+/// 七参数 → [`AmpegRun`]（与 [`ampeg_run_from`] 同一份构造）。
+fn ampeg_run_from_values(values: &[f32; AmpegParam::COUNT], engine_hz: f32) -> Option<AmpegRun> {
+    ampeg_run_from(
+        values[AmpegParam::Attack.index()],
+        values[AmpegParam::Hold.index()],
+        values[AmpegParam::Decay.index()],
+        values[AmpegParam::Sustain.index()],
+        values[AmpegParam::Release.index()],
+        values[AmpegParam::Delay.index()],
+        values[AmpegParam::Start.index()],
+        engine_hz,
+    )
 }
 
 /// ⭐ **包络归约的唯一实现**（任务单 `#92`）：把 `ampeg_*` 的**秒 / 百分比**
@@ -5178,6 +5243,13 @@ pub struct PreparedRegion {
     ampeg_delay: f32,
     /// ⭐ **起始电平**（`ampeg_start`，**百分比** 0..=100；规范缺省 **0**）。
     ampeg_start: f32,
+    /// ⭐ **`ampeg_dynamic`**（ARIA；缺省 `0`）：`true` ⇒ 每块按当前 CC 重算包络；
+    /// `false` ⇒ 只在段位变化时重算（见 `AmpegShapeCache`）。
+    ampeg_dynamic: bool,
+    /// ⭐ **变量定义段起点**（[`PreparedSfz::var_defs`] 下标；`u16::MAX` ＝ 无）。
+    var_first: u16,
+    /// ⭐ **变量定义段条数**（`0` ＝ 无）。
+    var_count: u16,
     /// ⭐ **CC 调制项**（任务单 `#104`；⭐ `#115` 起目标由 [`ModTarget`] 区分）：
     /// `ccN` / `_ccN` / `_onccN` / `_curveccN` 的归约结果，**曲线已烘进本结构**
     /// （[`BakedCcMod`] / [`BakedCurve`]）⇒ 求值不再需要 `Instrument`，
@@ -5924,6 +5996,21 @@ impl PreparedRegion {
     /// * 下界已在那个函数里钳到 `0`；上界（`SampleRate/2`）由 `yeban-dsp` 的系数钳制接住。
     #[must_use]
     pub fn cutoff_cc_delta_hz(&self, note: u8, velocity: u8, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
+        self.cutoff_cc_delta_hz_with_vars(note, velocity, cc, &[])
+    }
+
+    /// ⭐ [`Self::cutoff_cc_delta_hz`] ＋ **ARIA 变量截止调制**（T-FIX-2012515）。
+    ///
+    /// 变量把截止按音分乘开（`base × 2^(cents/1200)`），再叠加既有 `cutoff_*ccN`
+    /// 的 Hz 增量；返回的是"相对配置时的 `base` 还应再加多少 Hz"，消费方
+    /// 仍是 `base + delta`。空表 ⇒ 与 [`Self::cutoff_cc_delta_hz`] 逐位相同。
+    pub fn cutoff_cc_delta_hz_with_vars(
+        &self,
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+        vars: &[BakedVariableMod],
+    ) -> f32 {
         let Some(base) = self.base_cutoff_hz(note, velocity) else {
             return 0.0;
         };
@@ -5931,7 +6018,14 @@ impl PreparedRegion {
             Some(probe) => probe,
             None => return 0.0,
         };
-        yeban_sfz::modulation::cutoff_hz_with_baked(base, self.cc_modulations(), Some(probe)) - base
+        let cc_cutoff =
+            yeban_sfz::modulation::cutoff_hz_with_baked(base, self.cc_modulations(), Some(probe));
+        let var_ratio = if vars.is_empty() {
+            1.0
+        } else {
+            variable_cents_ratio(variable_offset_with(VarTarget::Cutoff, vars, probe))
+        };
+        (base * var_ratio + (cc_cutoff - base)) - base
     }
 
     /// T-FIX-2003217：第二级静态有效截止（与 [`Self::voice_filter2`] 同一份折算）。
@@ -6449,6 +6543,21 @@ impl PreparedRegion {
     /// **零分配、无锁、无 I/O、无日志**：只读定长数组与探针 [MUST-GATE-001]。
     #[must_use]
     pub fn gain_at_with_cc(&self, note: u8, velocity: u8, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
+        self.gain_at_with_cc_and_vars(note, velocity, cc, &[])
+    }
+
+    /// ⭐ [`Self::gain_at_with_cc`] ＋ **ARIA 变量音量调制**（T-FIX-2012515）。
+    ///
+    /// `vars` 是 `PreparedSfz::var_defs` 里本区域那一段；空切片 ⇒ 与
+    /// [`Self::gain_at_with_cc`] **逐位相同**。变量音量是**最外层**乘子
+    /// `2^(dB × log2(10)/20)`，与既有 `volume_ratio` 同一位置、再乘在其后。
+    pub fn gain_at_with_cc_and_vars(
+        &self,
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+        vars: &[BakedVariableMod],
+    ) -> f32 {
         let n = note as usize;
         let v = velocity as usize;
         let base = self.volume_gain * self.velocity_gain[v];
@@ -6472,8 +6581,18 @@ impl PreparedRegion {
         // ⭐⭐ 音量调制（任务单 `#119`）：**新的最外层**线性乘子；缺省（无 `volume_*ccN`）
         // ⇒ 因子恰 `1.0` ⇒ 同样**逐位不变**。结合序与离线那条路**逐字相同**
         // （`(… × amplitude_gain) × volume_ratio`，判据 `S114`）。
-        (((base * crossfade) * self.keytrack_gain(note)) * self.amplitude_gain_with_cc(cc))
-            * self.volume_ratio_with_cc(cc)
+        let gain = (((base * crossfade) * self.keytrack_gain(note))
+            * self.amplitude_gain_with_cc(cc))
+            * self.volume_ratio_with_cc(cc);
+        // ⭐ ARIA 变量音量（T-FIX-2012515）：只有**有探针且有变量**时才乘 ——
+        // 空表 ⇒ 一个浮点乘都不加（与接线前逐位相同）。
+        match cc {
+            Some(probe) if !vars.is_empty() => {
+                let db = variable_offset_with(VarTarget::Volume, vars, probe);
+                gain * variable_db_ratio(db)
+            }
+            _ => gain,
+        }
     }
 
     /// ⭐ 本区域承载的 CC 轴交叉淡化段数（判据用：`0` ＝ 这条区域没有该轴）。
@@ -6653,7 +6772,25 @@ impl PreparedRegion {
     /// ⚠ **零分配、零锁、零 I/O**（纯算术 ＋ 定长切片 ＋ 一次 `exp2`）⇒ 可逐块调用。
     #[must_use]
     pub fn tune_ratio_with_cc(&self, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
-        tune_ratio_with_baked(self.cc_modulations(), cc)
+        self.tune_ratio_with_cc_and_vars(cc, &[])
+    }
+
+    /// ⭐ [`Self::tune_ratio_with_cc`] ＋ **ARIA 变量音高调制**（T-FIX-2012515）。
+    ///
+    /// 变量音高偏移（音分）与 `tune`／`pitch` 的 CC 增量**相加**，再走同一份
+    /// `2^(cents/1200)`；空表 ⇒ 与 [`Self::tune_ratio_with_cc`] 逐位相同。
+    pub fn tune_ratio_with_cc_and_vars(
+        &self,
+        cc: Option<&dyn Fn(u8) -> u8>,
+        vars: &[BakedVariableMod],
+    ) -> f32 {
+        let base = tune_ratio_with_baked(self.cc_modulations(), cc);
+        match cc {
+            Some(probe) if !vars.is_empty() => {
+                base * variable_cents_ratio(variable_offset_with(VarTarget::Pitch, vars, probe))
+            }
+            _ => base,
+        }
     }
 
     /// ⭐⭐ **`pan` 调制的有效声相**（本片 stage 3）：`base ＋ Σ delta × curve(cc)`，钳 `±100`。
@@ -6988,6 +7125,11 @@ pub struct PreparedSfz {
     /// 摊平期按需 push（没有 LFO opcode 的语料 ⇒ 表为空），与 `eg_defs`
     /// 同款**不进** `byte_usage` 的三项读数（区域表读数 ＝ `size_of × N`）。
     lfo_defs: Vec<LfoDef>,
+    /// ⭐ **ARIA 变量调制定义表**（`varNN_*`；T-FIX-2012515）。
+    ///
+    /// 区域用 `(var_first, var_count)` 指进来；与 `eg_defs` / `lfo_defs`
+    /// 同款**不进** `byte_usage` 的区域表读数（那是 `size_of × N`）。
+    var_defs: Vec<BakedVariableMod>,
     /// 建表口径：`true` ⇒ 单样本重载 [`Self::prepare`] 的**广播**路径（⛔ 内容错，已登记）。
     /// ⭐ **本乐器声明的效果总线**（`<effect bus=fxN type=...>`；`ADR-0077` D1/D3）。
     ///
@@ -7422,7 +7564,7 @@ impl PreparedSfz {
         // 广播：只有**一份**样本（路径身份为空串），所有区域都指它。
         let samples = vec![PreparedSample::from_in_memory(String::new(), source)];
         let sample_hz = source.sample_hz;
-        let (regions, cc_seeds, builtin_silent_regions, pitch_egs, eg_defs, lfo_defs) =
+        let (regions, cc_seeds, builtin_silent_regions, pitch_egs, eg_defs, lfo_defs, var_defs) =
             flatten_regions(instrument, engine_hz, |_region| (0u16, sample_hz))?;
         let has_round_robin = regions.iter().any(|region| region.seq_length > 1);
         let has_release = regions
@@ -7442,6 +7584,7 @@ impl PreparedSfz {
             pitch_egs,
             eg_defs,
             lfo_defs,
+            var_defs,
             broadcast: true,
             // ⭐ `#217`：广播重载也**不**把内建静音 region 指向 `samples[0]` ——
             // `flatten_regions` 已把它们标成 `NO_SAMPLE`，这里只把计数带出来。
@@ -7499,7 +7642,7 @@ impl PreparedSfz {
         // ⚠ 这里只数**缺样本**的区域；内建静音由 `flatten_regions` 另行计数
         // （两者在 `Self::silent_region_count` 里相加，`missing` 只收前者）。
         let mut missing_regions = 0usize;
-        let (regions, cc_seeds, builtin_silent_regions, pitch_egs, eg_defs, lfo_defs) =
+        let (regions, cc_seeds, builtin_silent_regions, pitch_egs, eg_defs, lfo_defs, var_defs) =
             flatten_regions(instrument, engine_hz, |region| {
                 let path = region.sample_path();
                 // 已 materialize 过 ⇒ 直接复用（**去重**：同一路径只解码/只 clone 一次）。
@@ -7542,6 +7685,7 @@ impl PreparedSfz {
             pitch_egs,
             eg_defs,
             lfo_defs,
+            var_defs,
             broadcast: false,
             // ⭐ 两类静音分开数、报告里合并：`silent = 缺样本 + 内建静音`；
             // `missing_samples` **只**收缺样本的路径（`#217`：`*silence` 绝不在其中）。
@@ -7721,9 +7865,10 @@ impl PreparedSfz {
         velocity: u8,
         cc: Option<&dyn Fn(u8) -> u8>,
     ) -> f32 {
-        self.regions()
-            .get(index)
-            .map_or(0.0, |region| region.cutoff_cc_delta_hz(note, velocity, cc))
+        let Some(region) = self.regions.get(index) else {
+            return 0.0;
+        };
+        region.cutoff_cc_delta_hz_with_vars(note, velocity, cc, self.region_var_mods(region))
     }
 
     /// ⭐⭐ **静态有效截止**（stage 5）：按区域下标取
@@ -7875,6 +8020,19 @@ impl PreparedSfz {
     /// 摊平后的区域表。
     pub fn regions(&self) -> &[PreparedRegion] {
         &self.regions
+    }
+
+    /// ⭐ **本区域的 ARIA 变量定义段**（T-FIX-2012515）。
+    ///
+    /// `var_first == u16::MAX` 或 `var_count == 0` ⇒ 空切片（⛔ 越界、⛔ panic）。
+    #[must_use]
+    pub fn region_var_mods(&self, region: &PreparedRegion) -> &[BakedVariableMod] {
+        if region.var_first == u16::MAX || region.var_count == 0 {
+            return &[];
+        }
+        let start = usize::from(region.var_first);
+        let end = start.saturating_add(usize::from(region.var_count));
+        self.var_defs.get(start..end).unwrap_or(&[])
     }
 
     /// ⭐ **参与轮替的区域数**（`seq_length > 1` 的条数；**现算**，O(区域数)）。
@@ -8079,7 +8237,7 @@ impl PreparedSfz {
             // ⚠ 非法速率（乘子上溢/下溢）**沿用下面那条既有守卫**（⛔ 不加第二条谓词）。
             // ⭐⭐ B8 轨级调律：再乘轨偏移的同一份换算（`0.0` ⇒ 恰 `1.0` ⇒ 缺省轨逐位不变）。
             let rate = region.rate_per_note[n]
-                * region.tune_ratio_with_cc(cc)
+                * region.tune_ratio_with_cc_and_vars(cc, self.region_var_mods(region))
                 * tune_ratio_from_cents(tune_cents);
             // ⭐⭐ `#117`：速率守卫的唯一谓词（三条路同一量、同一谓词）。
             if !rate_is_usable(rate) || pcm.is_empty() {
@@ -8090,7 +8248,8 @@ impl PreparedSfz {
             };
             // ⭐ 增益（任务单 `#108`）：CC 轴交叉淡化按**同一**探针求值
             // （`cc == None` ⇒ `gain_at` 的老口径，逐位不变）。
-            let gain = region.gain_at_with_cc(note, velocity, cc);
+            let gain =
+                region.gain_at_with_cc_and_vars(note, velocity, cc, self.region_var_mods(region));
             // ⭐ 循环窗口（本单）：归约已把模式／退化／越界三条判完（`None` ⇒ 不循环）。
             let loop_window = region.loop_window(sample.frames(), sample.loop_points());
             // ⭐ **播放方向**（任务单 `#113`）：与离线/实时两条路**同一份**归约
@@ -8179,7 +8338,12 @@ impl PreparedSfz {
                 &mut egs,
                 &mut lfos,
                 filter_base_hz,
-                region.cutoff_cc_delta_hz(note, velocity, cc),
+                region.cutoff_cc_delta_hz_with_vars(
+                    note,
+                    velocity,
+                    cc,
+                    self.region_var_mods(region),
+                ),
                 // ⭐ T-FIX-280：`resonance_onccN` 的增量（`cc == None` ⇒ 0.0）。
                 region.resonance_cc_delta_db(cc),
                 Filter2Modulation::from_region(region, note, velocity, cc),
@@ -8214,6 +8378,7 @@ type FlattenedRegions = (
     Vec<PitchEg>,
     Vec<EgDef>,
     Vec<LfoDef>,
+    Vec<BakedVariableMod>,
 );
 
 fn flatten_regions(
@@ -8237,6 +8402,8 @@ fn flatten_regions(
         // ⭐ LFO 定义表（SFZ LFO 片）：与 `eg_defs` 同款——只有静态不透明的
         // 定义才 push，区域用 `(lfo_first, lfo_count)` 指进来。
         let mut lfo_defs: Vec<LfoDef> = Vec::new();
+        // ⭐ ARIA 变量调制侧表（T-FIX-2012515）。
+        let mut var_defs: Vec<BakedVariableMod> = Vec::new();
         // ⭐ 任务单 `#217`：内建静音伪样本（`sample=*silence`）的区域数。
         // 它在**调用方的解析闭包之前**被截住 ⇒ 既⛔ 不会被当成文件路径去查提供表
         // （⇒ 不进 `missing`），也不受广播重载影响（⇒ 广播它也不会播 `samples[0]`）。
@@ -8438,6 +8605,22 @@ fn flatten_regions(
             for (slot, item) in cc_mods.iter_mut().zip(baked) {
                 *slot = item;
             }
+            // ⭐ ARIA 变量调制（T-FIX-2012515）：曲线与 CC 调制同一份解析器
+            // （`parsed.modulation_curve`），侧表按区域顺序 push，区域用
+            // `(var_first, var_count)` 指进来。空表 ⇒ 三条路一项运算都不加。
+            let baked_vars =
+                bake_variable_mods(&region.var_mods, |index| parsed.modulation_curve(index));
+            let (var_first, var_count) = if baked_vars.is_empty() {
+                (u16::MAX, 0)
+            } else if var_defs.len().saturating_add(baked_vars.len()) <= usize::from(u16::MAX) {
+                let first = u16::try_from(var_defs.len()).unwrap_or(u16::MAX);
+                let count = u16::try_from(baked_vars.len()).unwrap_or(0);
+                var_defs.extend(baked_vars);
+                (first, count)
+            } else {
+                // 65535 条变量定义是结构性上界；越界按"无变量"退休（⛔ 不 panic）。
+                (u16::MAX, 0)
+            };
 
             regions.push(PreparedRegion {
                 bend_up_cents: region.bend_up,
@@ -8487,6 +8670,9 @@ fn flatten_regions(
                 // ⭐ 延迟／起始（SFZ 包络族片）：与五参同款原样搬运。
                 ampeg_delay: region.ampeg_delay,
                 ampeg_start: region.ampeg_start,
+                ampeg_dynamic: region.ampeg_dynamic,
+                var_first,
+                var_count,
                 // ⭐ CC 调制（任务单 `#104`；⭐ `#115` 起目标由 `ModTarget` 区分）：
                 // 归约结果（含烘好的曲线）搬进摊平表。
                 // 它是**区域参数**、不是声部状态 ⇒ `SfzVoice` 尺寸不变，⛔ 不进实时对象。
@@ -8602,6 +8788,7 @@ fn flatten_regions(
             pitch_egs,
             eg_defs,
             lfo_defs,
+            var_defs,
         )
     })
 }
@@ -10199,6 +10386,12 @@ impl SfzVoice {
         env_stage_of(self.env_stage)
     }
 
+    /// ⭐ **原始段位字节**（含释放位；T-FIX-2012515 的包络形状缓存键用）。
+    #[must_use]
+    pub(crate) const fn envelope_stage_byte(&self) -> u8 {
+        self.env_stage
+    }
+
     /// ⭐ **该声部的包络段内计数**（自触发起的帧数；释放/等回绕期冻结）。
     #[must_use]
     pub const fn envelope_counter(&self) -> u32 {
@@ -10344,6 +10537,9 @@ pub struct SfzVoicePool {
     /// （`bend_up` / `bend_down` 的 `bend` 范围因此生效）；`None` ⇒ 不加任何乘子，
     /// 与接线前逐位相同。
     pitch_wheel: Option<u8>,
+    /// ⭐ **`ampeg_dynamic=0` 的段级包络形状缓存**（T-FIX-2012515；每槽 28 B
+    /// 七参数 ＋ 1 B 段位键）。`ampeg_dynamic=1` 的声部⛔ 不读它。
+    ampeg_shapes: [AmpegShape; SFZ_VOICES_PER_TRACK],
     /// 定长声部表（下标稳定 ⇒ 触发分配是确定性的：取最低空闲槽 [ARCH-DET-001]）。
     voices: [SfzVoice; SFZ_VOICES_PER_TRACK],
     /// 每槽**挂起**的待接管声部（淡出窗口里与 victim 共用一个槽 ⇒ 定容池也能同时
@@ -10937,6 +11133,7 @@ impl SfzVoicePool {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             pitch_wheel: None,
+            ampeg_shapes: [AmpegShape::EMPTY; SFZ_VOICES_PER_TRACK],
             voices: [SfzVoice::EMPTY; SFZ_VOICES_PER_TRACK],
             pending: [SfzVoice::EMPTY; SFZ_VOICES_PER_TRACK],
             pending_active: [false; SFZ_VOICES_PER_TRACK],
@@ -11453,6 +11650,8 @@ impl SfzVoicePool {
                     self.order_counter = self.order_counter.wrapping_add(1);
                     self.order[index] = self.order_counter;
                     self.voices[index] = voice;
+                    // ⭐ 新声部的包络形状缓存从哨兵重算（⛔ 不继承旧声部）。
+                    self.ampeg_shapes[index] = AmpegShape::EMPTY;
                     // ⭐ 弯音伴随状态与声部**同刻**安装（形状下标 ＋ 起始帧）；
                     // 挂起侧复位为哨兵（该槽此刻没有挂起声部）。
                     self.pitch_shape[index] = pitch_shape;
@@ -11881,6 +12080,8 @@ impl SfzVoicePool {
         self.stolen = self.stolen.saturating_add(1);
         if !fade.is_fading() {
             self.voices[victim] = voice;
+            // ⭐ 硬窃取换声部 ⇒ 包络形状缓存回哨兵（⛔ 不继承 victim）。
+            self.ampeg_shapes[victim] = AmpegShape::EMPTY;
             // ⭐ 弯音伴随状态随声部一起换（硬窃取：新声部立刻是活声部；
             // 挂起侧复位为哨兵）。
             self.pitch_shape[victim] = pitch_shape;
@@ -12421,6 +12622,9 @@ impl SfzVoicePool {
         // --- 2) 提升：淡出走完 **或** victim 提前静音 ⇒ 挂起者接管这一槽 ---
         if self.pending_active[index] && (!self.fade[index].is_fading() || victim_stopped) {
             self.voices[index] = self.pending[index];
+            // ⭐ 挂起者接管 ⇒ 包络形状缓存回哨兵（挂起期不持缓存；这保证
+            // 提升后的第一块按当前段位与 CC 重建一次）。
+            self.ampeg_shapes[index] = AmpegShape::EMPTY;
             // ⭐ 弯音伴随状态随挂起声部一起提升（形状下标 ＋ 起始帧）。
             self.pitch_shape[index] = self.pending_pitch_shape[index];
             self.note_start[index] = self.pending_note_start[index];
@@ -12697,6 +12901,9 @@ impl SfzVoicePool {
         if let Some(run) = env {
             // ⭐ 包络状态**跨块延续**：段位 / 段内计数 / note-off↔释放 epoch。
             run.write_back(&mut self.voices[index]);
+            // ⭐ `ampeg_dynamic=0`：本块推进后的段位成为下一块的缓存键，
+            // ⛔ 不因此重算形状（T-FIX-2012515：段中 CC 跃变不改形状）。
+            self.ampeg_shapes[index].stage = self.voices[index].env_stage;
         }
         // ⭐ 调制包络状态**跨块延续**（段位/计数/释放起点/调谐点回池侧）。
         if let Some(fil) = &egs.fil {
@@ -12744,7 +12951,7 @@ impl SfzVoicePool {
     ///   两处都**只**影响取值，⛔ 不参与 `region.accepts(...)`
     ///   （区域选择仍在摊平期，见模块头的门控登记）。
     fn slot_readings(
-        &self,
+        &mut self,
         plan: &PreparedSfz,
         slot: usize,
         voice: SfzVoice,
@@ -12761,7 +12968,12 @@ impl SfzVoicePool {
         // `voice.track_gain`（触发期抄下）。`note` / `velocity` / `region_index` 早就在
         // `SfzVoice` 里 ⇒ ⛔ **没有新的逐声部字段**（`SfzVoice` 仍 40 B，判据 `S9`）。
         // `cc == None` ⇒ 与接线前的 `voice.gain` **逐位相同**（同一个求值点同一个因子）。
-        let gain = region.gain_at_with_cc(voice.note(), voice.velocity(), cc) * voice.track_gain();
+        let gain = region.gain_at_with_cc_and_vars(
+            voice.note(),
+            voice.velocity(),
+            cc,
+            plan.region_var_mods(region),
+        ) * voice.track_gain();
         // ⭐⭐ `tune` 调制（任务单 `#116`）：**逐块现算**本声部的步进 ——
         // 基准速率 `voice.rate()`（触发期抄下，含静态 `tune`）乘上
         // [`PreparedRegion::tune_ratio_with_cc`]（音分增量 → 线性乘子）。
@@ -12770,7 +12982,7 @@ impl SfzVoicePool {
         // ⚠ 乘子的**唯一**实现是 `yeban-sfz` 的 [`tune_ratio_with_baked`]（离线／摊平
         // 两条路调的是**同一份**）⇒ 三条路逐位一致（判据 `S109`）。
         // `cc == None` ⇒ 乘子恰 `1.0` ⇒ `voice.rate() × 1.0` 与接线前**逐位相同**。
-        let tune_ratio = region.tune_ratio_with_cc(cc);
+        let tune_ratio = region.tune_ratio_with_cc_and_vars(cc, plan.region_var_mods(region));
         // ⭐⭐ **退化输入的守卫**（任务单 `#116`）：多个 `tune` 项代数相加后可让
         // `2^x` 上溢成 `Inf`（`|Σ delta| > 153600` 音分）或下溢成 `0`
         // ⇒ 本块速率会变成非有限／零。⭐ 口径**不是新发明的**：摊平期
@@ -12811,7 +13023,22 @@ impl SfzVoicePool {
         // ⭐ ⭐ CC 调制（任务单 `#107`）：探针由调用方沿 `render_into_with_cc` 交下来
         // （`EngineRuntime` 的会话运行态表；`None` ⇒ 没有 CC 事件 ⇒ 逐位同接线前）。
         // 两者是**两支独立输入**，相加顺序由 `yeban_sfz::modulation` 定义（⛔ 不改）。
-        let env = region.ampeg_run_with_cc_and_velocity(engine_hz, voice.velocity(), cc);
+        let env = if region.ampeg_dynamic || cc.is_none() {
+            region.ampeg_run_with_cc_and_velocity(engine_hz, voice.velocity(), cc)
+        } else {
+            // ⭐ `ampeg_dynamic=0`：段位不变时复用上一段算出的七参数（T-FIX-2012515）。
+            let stage = voice.envelope_stage_byte();
+            if self.ampeg_shapes[slot].stage != stage {
+                let mut values = [0.0f32; AmpegParam::COUNT];
+                for param in AmpegParam::ALL {
+                    values[param.index()] = region
+                        .ampeg_value_with_cc_and_velocity(param, voice.velocity(), cc)
+                        .0;
+                }
+                self.ampeg_shapes[slot] = AmpegShape { values, stage };
+            }
+            ampeg_run_from_values(&self.ampeg_shapes[slot].values, engine_hz)
+        };
         let end_sample = if region.ignores_note_off() || env.is_some() {
             u64::MAX
         } else {
@@ -12920,6 +13147,8 @@ impl SfzVoicePool {
         self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
         // ⭐ LFO 状态一并退休（理由同上）。
         self.lfo_states[index] = LfoVoiceState::INERT;
+        // ⭐ 包络形状缓存一并退休（T-FIX-2012515；段位键回哨兵）。
+        self.ampeg_shapes[index] = AmpegShape::EMPTY;
     }
 
     /// 释放**全部**声部（`seek` / 换音源 ⇒ ⛔ 不留上一件音源的尾巴）。

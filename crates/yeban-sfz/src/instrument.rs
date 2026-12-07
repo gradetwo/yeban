@@ -41,7 +41,8 @@ use crate::lfo::{GenericLfo, LfoCcMod, LfoWave, V1Lfo};
 use crate::midi::MidiSection;
 use crate::modulation::{
     AMPEG_MOD_CAP, AmpegParam, CcMod, MAX_MODULATION_CC, MAX_MODULATION_CURVE_INDEX, ModTarget,
-    ModUnit, ModulationForm, bake_cc_mods, parse_modulation_name,
+    ModUnit, ModulationForm, VarMode, VarTarget, VariableMod, VariableSource, bake_cc_mods,
+    parse_modulation_name,
 };
 use crate::parser::Warning;
 use crate::parser::{OpcodeMap, OpcodeValue, parse_int};
@@ -1366,6 +1367,22 @@ pub struct Region<'a> {
     /// 等价于 `attack = 0` 且 attack 并入 hold）。attack 段自本电平线性升到 1；
     /// 释放段**仍归零**（幅度包络的既有口径，本片⛔ 不改）。
     pub ampeg_start: f32,
+    /// ⭐ **包络参数是否随 CC 消息动态重算**（`ampeg_dynamic`，ARIA；缺省 **0**）。
+    ///
+    /// 规范逐字（<https://sfzformat.com/opcodes/ampeg_dynamic/>）：`1` ⇒ 收到
+    /// 调制包络的 MIDI CC 时重算段时长与 sustain；`0` ⇒ 只在**当前段开始时**
+    /// 计算一次。本仓在三条渲染路上把 `1` 实现为每块按当前探针重算，
+    /// `0` 实现为段位不变时复用上一段算出的参数（见引擎的 `AmpegShapeCache`）。
+    pub ampeg_dynamic: bool,
+    /// ⭐ **ARIA 变量调制**（`varNN_*`；T-FIX-2012515）。
+    ///
+    /// 每条记录一个变量号的目标、`add`/`mult` 合成方式、目标量（cutoff/pitch
+    /// ＝ 音分、volume ＝ dB）与 CC 来源表。空 `Vec` ＝ 没有变量调制
+    /// （⇒ 三条渲染路一项运算都不加，与接线前逐位相同）。
+    ///
+    /// 解析期只保存**曲线下标**；曲线本体在摊平期经
+    /// [`crate::modulation::bake_variable_mods`] 烘焙（与既有 CC 调制同口径）。
+    pub var_mods: Vec<VariableMod>,
     /// ⭐ **CC 调制项**（`ccN` / `_ccN` / `_onccN` / `_curveccN`；任务单 `#104`，
     /// ⭐ `#115` 把目标从五个 `ampeg_*` 推广成 [`ModTarget`]）。
     ///
@@ -4152,6 +4169,14 @@ pub(crate) fn build_region<'a>(
     // 负值 `FloatOutOfRange`，与 sustain 同款）。
     let ampeg_delay = read_ampeg_time(&scopes, "ampeg_delay", AMPEG_TIME_DEFAULT_SECONDS)?;
     let ampeg_start = read_ampeg_sustain(&scopes, "ampeg_start", AMPEG_START_DEFAULT_PERCENT)?;
+    // ⭐ 动态包络开关（`ampeg_dynamic`，ARIA；Default 0）。
+    let ampeg_dynamic = match scopes.get("ampeg_dynamic") {
+        Some(value) => value.as_int(0, 1)? == 1,
+        None => false,
+    };
+    // ⭐ ARIA 变量调制（`varNN_*`；T-FIX-2012515）：与 CC 调制表**分开**归约
+    // （变量可以多来源乘/加，不能压成一条 `delta × curve`）。
+    let var_mods = read_variable_mods(&scopes, line, &mut warnings)?;
     // ⭐ CC 调制（`ampeg_*ccN` / `_onccN` / `_curveccN` ＋ `#115` 的 `amplitude_*`）：
     // 与基准值**分开**归约（调制量不是取值；缺失 ⇒ 空表 ⇒ 无调制）。
     let cc_mods = read_cc_mods(&scopes, line, &mut warnings)?;
@@ -4584,6 +4609,8 @@ pub(crate) fn build_region<'a>(
             ampeg_release,
             ampeg_delay,
             ampeg_start,
+            ampeg_dynamic,
+            var_mods,
             cc_mods,
             ampeg_vel2,
             fileg,
@@ -5597,6 +5624,188 @@ fn read_delay_ccs(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<DelayCc>, 
 /// **越界**那一支**（⛔ 原文一字未删，口径同台账第 278 条）：力度调制量与
 /// CC 调制量是同一类量 ⇒ 越界随 [`read_modulation_delta`] 改为**钳位 ＋
 /// 告警**；畸形逐字未变、仍是明确 `Err`。
+/// 归约 ARIA 变量调制（`varNN_*`；T-FIX-2012515）。
+///
+/// 语法（<https://sfzformat.com/opcodes/varNN_/>、`varNN_mod`、`varNN_onccX`、
+/// `varNN_curveccX`）：
+///
+/// * `varNN_mod=add|mult`（缺省 `add`）；
+/// * `varNN_<target>=<amount>`：本单支持 `cutoff` / `pitch` / `tune` / `volume`；
+///   单位随目标（cutoff/pitch ＝ 音分，volume ＝ dB）；
+/// * `varNN_onccX=<weight>`：权重 `0..=1`；`varNN_curveccX=<index>`：曲线 `0..=255`。
+///
+/// 作用域链 `global → master → group → region` 后者胜；同一变量的同一 CC
+/// 的权重与曲线各自合并。只出现来源、没有目标的变量**不生效**且响亮登记
+/// （`UnsupportedOpcode`，⛔ 不静默吞掉）。目标名不在本单三个目标内时也按
+/// unsupported 走解析器的通用告警（本函数⛔ 不消费该名字）。
+fn read_variable_mods(
+    scopes: &Scopes<'_, '_>,
+    line: usize,
+    warnings: &mut Vec<Warning>,
+) -> Result<Vec<VariableMod>, SfzError> {
+    #[derive(Default)]
+    struct Build {
+        target: Option<(VarTarget, f32)>,
+        mode: Option<VarMode>,
+        sources: BTreeMap<u8, (Option<f32>, Option<u8>)>,
+    }
+    let mut table: BTreeMap<u8, Build> = BTreeMap::new();
+    let mut first_without_target: Option<String> = None;
+    for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
+        for (name, value) in map {
+            let name = name.as_ref();
+            let Some((number, suffix)) = split_var_opcode(name) else {
+                continue;
+            };
+            let typed = OpcodeValue::new(name, value.clone(), line);
+            let suffix = suffix.as_str();
+            if suffix == "mod" {
+                let mode =
+                    VarMode::parse(typed.as_str()).ok_or_else(|| SfzError::InvalidOption {
+                        line,
+                        opcode: name.to_string(),
+                        value: typed.as_str().to_string(),
+                        allowed: "add,mult",
+                    })?;
+                scopes.note_consumed(name);
+                table.entry(number).or_default().mode = Some(mode);
+                continue;
+            }
+            if let Some(target) = VarTarget::parse(suffix) {
+                let amount = typed.as_f32()?;
+                let (min, max) = match target {
+                    // 与既有 cutoff 调制量同域（±24000 Hz 等价的音分口径放宽到
+                    // 四个八度；语料最大 9000）。
+                    VarTarget::Cutoff => (-24000.0, 24000.0),
+                    VarTarget::Pitch => (-9600.0, 9600.0),
+                    VarTarget::Volume => (-144.0, 48.0),
+                };
+                if !(min..=max).contains(&amount) {
+                    return Err(SfzError::FloatOutOfRange {
+                        line,
+                        opcode: name.to_string(),
+                        value: amount,
+                        min,
+                        max,
+                    });
+                }
+                scopes.note_consumed(name);
+                table.entry(number).or_default().target = Some((target, amount));
+                continue;
+            }
+            if let Some(cc_digits) = suffix.strip_prefix("oncc") {
+                let cc = parse_var_cc(cc_digits, name, line)?;
+                let weight = typed.as_f32()?;
+                if !(0.0..=1.0).contains(&weight) {
+                    return Err(SfzError::FloatOutOfRange {
+                        line,
+                        opcode: name.to_string(),
+                        value: weight,
+                        min: 0.0,
+                        max: 1.0,
+                    });
+                }
+                scopes.note_consumed(name);
+                let entry = table.entry(number).or_default();
+                entry.sources.entry(cc).or_default().0 = Some(weight);
+                continue;
+            }
+            if let Some(cc_digits) = suffix.strip_prefix("curvecc") {
+                let cc = parse_var_cc(cc_digits, name, line)?;
+                let curve = typed.as_int(0, i64::from(u8::MAX))? as u8;
+                scopes.note_consumed(name);
+                let entry = table.entry(number).or_default();
+                entry.sources.entry(cc).or_default().1 = Some(curve);
+                continue;
+            }
+            // 合法 `varNN_*` 形状但目标不在本单范围（或其拼写不认识）：
+            // ⛔ 不 note_consumed ⇒ 解析器的通用 unsupported/unknown 扫描会响亮登记。
+            if first_without_target.is_none() {
+                first_without_target = Some(name.to_string());
+            }
+        }
+    }
+    let mut mods = Vec::new();
+    for (number, build) in table {
+        let Some((target, amount)) = build.target else {
+            if build.mode.is_some() || !build.sources.is_empty() {
+                let name = first_without_target
+                    .clone()
+                    .unwrap_or_else(|| format!("var{number:02}_"));
+                warnings.push(Warning::UnsupportedOpcode {
+                    line,
+                    name,
+                    feature: "ARIA varNN_* variable without a supported target",
+                });
+            }
+            continue;
+        };
+        // 只有 `oncc` 提供权重的来源才产生调制；只有 `curvecc` 的来源
+        // 没有权重 ⇒ 不产生项（与 `_curveccN` 只有曲线的既有口径同形）。
+        let sources: Vec<VariableSource> = build
+            .sources
+            .into_iter()
+            .filter_map(|(cc, (weight, curve))| {
+                let weight = weight?;
+                Some(VariableSource {
+                    cc,
+                    weight,
+                    curve: curve.unwrap_or(0),
+                })
+            })
+            .collect();
+        if sources.is_empty() {
+            continue;
+        }
+        mods.push(VariableMod {
+            number,
+            target,
+            mode: build.mode.unwrap_or_default(),
+            amount,
+            sources,
+        });
+    }
+    Ok(mods)
+}
+
+/// 拆 `varNN_<suffix>`：`NN` 必须是两位 ASCII 数字，`suffix` 非空。
+fn split_var_opcode(name: &str) -> Option<(u8, String)> {
+    let rest = name.strip_prefix("var")?;
+    let bytes = rest.as_bytes();
+    if bytes.len() < 4
+        || !bytes[0].is_ascii_digit()
+        || !bytes[1].is_ascii_digit()
+        || bytes[2] != b'_'
+    {
+        return None;
+    }
+    let number = (bytes[0] - b'0') * 10 + (bytes[1] - b'0');
+    let suffix = &rest[3..];
+    if suffix.is_empty() {
+        return None;
+    }
+    Some((number, suffix.to_string()))
+}
+
+/// 变量来源的 CC 号：规范扩展 CC 允许 `0..=255`（与既有调制 CC 同域）。
+fn parse_var_cc(digits: &str, name: &str, line: usize) -> Result<u8, SfzError> {
+    let cc = crate::parser::parse_int(digits).ok_or_else(|| SfzError::InvalidInteger {
+        line,
+        opcode: name.to_string(),
+        value: digits.to_string(),
+    })?;
+    if !(0..=i64::from(MAX_MODULATION_CC)).contains(&cc) {
+        return Err(SfzError::IntegerOutOfRange {
+            line,
+            opcode: name.to_string(),
+            value: cc,
+            min: 0,
+            max: i64::from(MAX_MODULATION_CC),
+        });
+    }
+    Ok(cc as u8)
+}
+
 fn read_ampeg_vel2_mods(
     scopes: &Scopes<'_, '_>,
     line: usize,
@@ -6554,6 +6763,8 @@ mod tests {
             ampeg_release: AMPEG_RELEASE_DEFAULT_SECONDS,
             ampeg_delay: AMPEG_TIME_DEFAULT_SECONDS,
             ampeg_start: AMPEG_START_DEFAULT_PERCENT,
+            ampeg_dynamic: false,
+            var_mods: Vec::new(),
             cc_mods: Vec::new(),
             amplitude: AMPLITUDE_DEFAULT_PERCENT,
             ampeg_vel2: [None; AmpegParam::COUNT],

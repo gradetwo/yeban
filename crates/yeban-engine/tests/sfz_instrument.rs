@@ -296,8 +296,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 // T-FIX-2005372: 输入监听片再 +32 B ⇒ 52_784 B（EngineRuntime 新增 input_monitor: Arc<InputMonitorControls> 8 B ＋ input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，8 B 落进既有对齐填充；字段探针实测：Arc<InputMonitorControls> 8 B、Option<RecordReceiver> 32 B）。
 // T-FIX-2005449: 交接片再 +128 B ⇒ 57_488 B（EngineRuntime 新增 input_monitor_handover: Option<InputMonitorHandoverConsumer> 24 B ＋ input_monitor_retire: Option<InputMonitorRetireProducer> 24 B ＋ input_monitor_staged / input_monitor_pending_retire: Option<RecordReceiver> 各 32 B ＋ input_monitor_handover_stats 24 B；字段本体 136 B，8 B 落进既有对齐填充；字段探针实测）。
 // T-FIX-2006223: 右声道键抽头池再 +16 B ⇒ 57_504 B（key_taps_r: Box<[[f32; 128]; 16]> 瘦指针 8 B ＋ 布局对齐填充 8 B，实测；堆上 8192 B 不计入值尺寸）。红线 204800 不变，余量 147296 B。⚠ 基线 94c8ba102 实测已是 57_360 B（旧钉在基线上已红）：相对 2005372 交货时的 52_784 B，+4,576 B 来自其间合入 —— T-FIX-2005298 +4,560 B（归因见 rt_new_boxed.rs）与 T-FIX-2005372 的字段在新基线上 +48 B（其自有基线上为 +32 B，对齐填充随基线不同）；本单未动那些字段。
-// T-FIX-2006378: EngineRuntime 现读 57_536 B = 57_504 + 32 B（新增 3 个响亮计数器 insert_strip_capacity_drops / insert_sample_delay_capacity_drops / insert_lane_multi_device_drops，各 u64 8 B ＝ 24 B，布局对齐填充 8 B；实测）。红线 204800 不变，余量 147264 B。
-const ENGINE_RUNTIME_BYTES: usize = 57_536;
+// T-FIX-2012515 修订: EngineRuntime 现读 57_840 B = 57_536（既有）＋ 512 B（每轨 16 槽 × AmpegShape 32 B）（新增 3 个响亮计数器 insert_strip_capacity_drops / insert_sample_delay_capacity_drops / insert_lane_multi_device_drops，各 u64 8 B ＝ 24 B，布局对齐填充 8 B；实测）。红线 204800 不变，余量 147264 B。
+const ENGINE_RUNTIME_BYTES: usize = 57_840;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [
@@ -1193,7 +1193,7 @@ fn s9_sizes_are_printed_and_the_runtime_stays_under_200_kib() {
          ＝ 144 字节（定长、全 `Copy`、⛔ 无 `Vec`／`HashMap`）"
     );
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "声部池 = 16 槽 ×（声部 40 ＋ 挂起 40 ＋ 淡出 16 ＋ 序号 8）＋ 挂起标志 16 \
          ＋ 计数器 28（序号舵 8 ＋ 丢弃 8 ＋ 窃取 8 ＋ 淡出帧数 4）⇒ 对齐到 1712；\
          ⭐ **round-robin 的每键 `u32` 计数器 `[u32; 128]` ⇒ ＋512 ＝ 2224，再加 `#341` held_notes `Option<u32>` ＋8 ＝ 2232，再加 portamento 池级四字段 ＋8 ＝ 2240，再加弯音旁表四数组 ＋320 ＝ 2560** → ⭐ **滤波片再修订：每槽一只 `VoiceFilter`（88 B）× 16 槽 ＝ ＋1408 ⇒ 3968** → ⭐ **包络族片再修订：`eg_states` 数组 ＋512（16 槽 × 两只 16 B 的 `EgVoiceState`）、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
@@ -7882,7 +7882,7 @@ fn s71_the_cap_provenance_and_the_sizes_are_judgeable() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert!(
@@ -8356,7 +8356,7 @@ fn s85_the_gate_cap_provenance_and_the_sizes_are_judgeable() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert!(
@@ -9328,24 +9328,24 @@ fn s91_the_110_registration_the_bound_and_the_sizes_are_judgeable() {
     // （`88 + seed_table`）在**基线自己漂了**的时候不会响（内层原有 88 若变成别的数，
     // 增量腿仍绿）⇒ 这里同时钉绝对值。
     assert_eq!(
-        prepared_sfz, 424,
-        "⭐ `PreparedSfz` 的**绝对值**基线（`88 + 152 + 24 + 24`；⭐ **包络族片修订：`eg_defs: Vec<EgDef>` 再 ＋24 ⇒ 288**；⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 ⇒ 312**；⭐ **`ADR-0077` D5 的四条总线表 `buses: [Option<BusEffect>; 4]` ＋8 ⇒ 320**；⭐ **`ADR-0077` D12（`set_ccN` 旋钮）把 `BusEffect` 带到 `32 B`（`order/kind` ＋ 三个 `Option<f32>`）⇒ `＋104` ⇒ 424**；基线漂了本腿必须响）"
+        prepared_sfz, 448,
+        "⭐ `PreparedSfz` 的**绝对值**基线（`88 + 152 + 24 + 24`；⭐ **包络族片修订：`eg_defs: Vec<EgDef>` 再 ＋24 ⇒ 288**；⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 ⇒ 312**；⭐ **`ADR-0077` D5 的四条总线表 `buses: [Option<BusEffect>; 4]` ＋8 ⇒ 320**；⭐ **`ADR-0077` D12（`set_ccN` 旋钮）把 `BusEffect` 带到 `32 B`（`order/kind` ＋ 三个 `Option<f32>`）⇒ `＋104` ⇒ 424**；⭐ **T-FIX-2012515：`var_defs: Vec<BakedVariableMod>` 再 ＋24 ⇒ 448**；基线漂了本腿必须响）"
     );
     assert_eq!(
-        plan, 424,
-        "⭐ `SfzPlan` 的**绝对值**基线（它按值内联 `PreparedSfz` ⇒ 与内层同长；包络族片后同为 288；LFO 片后同为 312）"
+        plan, 448,
+        "⭐ `SfzPlan` 的**绝对值**基线（它按值内联 `PreparedSfz` ⇒ 与内层同长；包络族片后同为 288；LFO 片后同为 312；T-FIX-2012515 变量表后同为 448）"
     );
     assert_eq!(
         prepared_sfz,
-        88 + seed_table + 24 + 24 + 24 + 112,
+        88 + seed_table + 24 + 24 + 24 + 24 + 112,
         "⭐ `PreparedSfz` 的增量 ＝ `size_of::<CcSeedTable>()` ＋ pitch_egs 24 B（摊平表长大，⛔ 不进实时对象）；\
          ⭐ **包络族片修订：`eg_defs: Vec<EgDef>` 再 ＋24 B（式子尾加一个 `+ 24`）**；\
-         ⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 B（式子尾再加一个 `+ 24`）**；\
+         ⭐ **LFO 片修订：`lfo_defs: Vec<LfoDef>` 再 ＋24 B（式子尾再加一个 `+ 24`）**；⭐ **T-FIX-2012515：`var_defs: Vec<BakedVariableMod>` 再 ＋24 B（式子尾再加一个 `+ 24`）**；\
          ⭐ **`ADR-0077` D5：四条总线表 `buses: [Option<BusEffect>; 4]` ＋8 B；D12 旋钮后 `BusEffect` 28 B ⇒ 整表 ＋112 B（式子尾再加 `+ 8`）**"
     );
     assert_eq!(
         plan,
-        88 + seed_table + 24 + 24 + 24 + 112,
+        88 + seed_table + 24 + 24 + 24 + 24 + 112,
         "⭐ `SfzPlan` 的增量 ＝ 内层的增量（它按值内联 `PreparedSfz`）；\
          ⭐ **包络族片修订同内层：`eg_defs` 再 ＋24 B**；\
          ⭐ **LFO 片修订同内层：`lfo_defs` 再 ＋24 B**；\
@@ -9404,7 +9404,7 @@ fn s91_the_110_registration_the_bound_and_the_sizes_are_judgeable() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -10220,7 +10220,7 @@ fn s98_the_direction_sizes_and_the_zero_allocation_disposition_are_judgeable() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（零新逐声部字段）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0；⭐ **round-robin ⇒ 2224 B（＋512），再加 held_notes ＋8 ⇒ 2232 B，再加 portamento ＋8 ⇒ 2240 B，再加弯音旁表 ＋320 ⇒ 2560 B → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -10526,7 +10526,7 @@ fn s100_the_target_enum_the_census_and_the_sizes_are_judgeable() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -11169,7 +11169,7 @@ fn s106_the_tune_spec_the_census_and_the_sizes_are_judgeable() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -12175,7 +12175,7 @@ fn s111_the_unit_is_explicit_and_tune_rejects_the_percent_suffix() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -13255,7 +13255,7 @@ fn s113_the_pitch_family_is_the_tune_alias_across_three_paths() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -14201,7 +14201,7 @@ fn s114_the_volume_family_is_the_third_unit_category_across_three_paths() {
     );
     assert_eq!(voice, 40, "⛔ `SfzVoice` 必须 ＋0（仍是 40 B）");
     assert_eq!(
-        pool, 17176,
+        pool, 17688,
         "⛔ `SfzVoicePool` 必须 ＋0（1712 B）；⭐ **round-robin 片的每键 `u32` 计数器 ⇒ 2224 B（＋512），再加 `#341` held_notes `Option<u32>` ⇒ 2232 B（＋8），再加 portamento 池级四字段 ⇒ 2240 B（＋8），再加弯音旁表四数组 ⇒ 2560 B（＋320） → ⭐ **滤波片修订：filters 数组 ＋1408 ⇒ 3968 B** → ⭐ **包络族片修订：`eg_states` 数组（16 槽 × 两只 16 B 的 `EgVoiceState`）＋512、filters 随 `VoiceFilter` 88 → 96 B 再 ＋128 ⇒ 4608 B** → ⭐ **LFO 片再修订：`lfo_states` 数组（16 槽 × 12 B 的 `LfoVoiceState`）＋192 ⇒ 4800 B** → ⭐ **立体声样本通路片修订：`filters_r` 数组（16 槽 × 96 B 的 `VoiceFilter`，右声道滤波状态）＋1536 ⇒ 10504 B（⭐ **stage 29 曲线折线片修订：`FadeRamp::knots`（12 段 × 12 B）＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278 增益型滤波片：VoiceFilter 96 → 100 B（增益型的 gain_db）⇒ filters 与 filters_r 两张表各 ＋64 B ＝ ＋128 ⇒ 10648 B → ⭐ T-FIX-282 循环次数片修订：loop_wraps / pending_loop_wraps 两张表（16 槽 × 4 B）各 ＋64 B ＝ ＋128 ⇒ 10776 B ＋ ⭐ T-FIX-645 `count` 片（四张表 ＋256）⇒ **17048 B** → ⭐ T-FIX-279：filters2/filters2_r 两张 [VoiceFilter;16]（100 B × 16 × 2 ＝ ＋3200）⇒ 17048 B**"
     );
     assert_eq!(
@@ -14810,7 +14810,7 @@ fn s115_the_three_revised_volume_counters_and_the_scope_absence() {
     );
     assert_eq!(
         (region, voice, pool, runtime),
-        (6688, 40, 17176, ENGINE_RUNTIME_BYTES),
+        (6688, 40, 17688, ENGINE_RUNTIME_BYTES),
         "⛔ `#121` 只改文档 ＋ 计数 ⇒ 四个尺寸读数全 ＋0 ／ ⭐ `#331` 修订：① `PreparedRegion` ＋8（`off_time: f32`）⇒ 6176（不是 ＋0）／ ⭐ 随机轮替片修订：① 再 ＋8（`lorand` / `hirand` 两个 `f32`）⇒ 6192；⭐ **滤波片修订：① 再 ＋24（滤波六字段）⇒ 6216、③ 再 ＋1408（filters 数组）⇒ 3968；②④ 仍 ＋0**／ ⭐ **包络族片修订：① 再 ＋32（ampeg 两 f32 ＋ EG 两 u16 下标）⇒ 6256、③ 再 ＋640（`eg_states` ＋512 ＋ filters 随 `VoiceFilter` 88 → 96 B 的 ＋128）⇒ 4608；②④ 仍 ＋0**／⭐ **LFO 片再修订：③ 再 ＋192（`lfo_states` 数组）⇒ 4800；①②④ 不变**／⭐ **声像族建模补全片修订：① 再 ＋8（`position`／`width` 两 f32）⇒ 6312；②③④ 不变**／⭐ **立体声样本通路片修订：③ 再 ＋1536（`filters_r` 数组，16 槽 × 96 B 的 `VoiceFilter`）⇒ 10504（⭐ **stage 29 曲线折线片：`FadeRamp::knots` 12 段 × 12 B ＝ ＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278：① PreparedRegion 再 ＋8（`fil_gain: f32`，对齐后）⇒ 6336、③ 再 ＋128（`VoiceFilter` 96 → 100 B，filters 与 filters_r 各 16 槽 × 4 B）⇒ 10648 → ⭐ T-FIX-282：① 再 ＋8（loop_count u32 ＋ loop_crossfade_frames u32）⇒ 6344、③ 再 ＋128（loop_wraps / pending_loop_wraps 两张表）⇒ 10776；②④ 仍 ＋0 → ⭐ T-FIX-645 `count` 片：① 再 ＋8（count: Option<u32>）⇒ 6376、③ 再 ＋256（四张表） → ⭐ T-FIX-279：① fil2_* 七标量 ＋24 ⇒ 6376；③ filters2/filters2_r ＋3200 ⇒ 14232；②④ 仍 ＋0；②④ 仍 ＋0 → ⭐ T-FIX-2004937（本单，返工 T-FIX-2003147）：① eq: [EqBand; 3] ＋168 ⇒ 6632、③ EqBank 内联 ＋2816 ⇒ 17048；②④ 仍 ＋0**"
     );
 }
@@ -15430,7 +15430,7 @@ fn s116_the_ampeg_attack_three_tiers_name_their_caliber() {
     );
     assert_eq!(
         (region, voice, pool, runtime),
-        (6688, 40, 17176, ENGINE_RUNTIME_BYTES),
+        (6688, 40, 17688, ENGINE_RUNTIME_BYTES),
         "⛔ `#123` 只改文档 ＋ 判据 ⇒ 四个尺寸读数全 ＋0 ／ ⭐ `#331` 修订：① `PreparedRegion` ＋8（`off_time: f32`）⇒ 6176（不是 ＋0）／ ⭐ 随机轮替片修订：① 再 ＋8（`lorand` / `hirand` 两个 `f32`）⇒ 6192；⭐ **滤波片修订：① 再 ＋24（滤波六字段）⇒ 6216、③ 再 ＋1408（filters 数组）⇒ 3968；②④ 仍 ＋0**／ ⭐ **包络族片修订：① 再 ＋32（ampeg 两 f32 ＋ EG 两 u16 下标）⇒ 6256、③ 再 ＋640（`eg_states` ＋512 ＋ filters 随 `VoiceFilter` 88 → 96 B 的 ＋128）⇒ 4608；②④ 仍 ＋0**／⭐ **LFO 片再修订：③ 再 ＋192（`lfo_states` 数组）⇒ 4800；①②④ 不变**／⭐ **声像族建模补全片修订：① 再 ＋8（`position`／`width` 两 f32）⇒ 6312；②③④ 不变**／⭐ **立体声样本通路片修订：③ 再 ＋1536（`filters_r` 数组，16 槽 × 96 B 的 `VoiceFilter`）⇒ 10504（⭐ **stage 29 曲线折线片：`FadeRamp::knots` 12 段 × 12 B ＝ ＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278：① PreparedRegion 再 ＋8（`fil_gain: f32`，对齐后）⇒ 6336、③ 再 ＋128（`VoiceFilter` 96 → 100 B，filters 与 filters_r 各 16 槽 × 4 B）⇒ 10648 → ⭐ T-FIX-282：① 再 ＋8（loop_count u32 ＋ loop_crossfade_frames u32）⇒ 6344、③ 再 ＋128（loop_wraps / pending_loop_wraps 两张表）⇒ 10776；②④ 仍 ＋0 → ⭐ T-FIX-645 `count` 片：① 再 ＋8（count: Option<u32>）⇒ 6376、③ 再 ＋256（四张表） → ⭐ T-FIX-279：① fil2_* 七标量 ＋24 ⇒ 6376；③ filters2/filters2_r ＋3200 ⇒ 14232；②④ 仍 ＋0；②④ 仍 ＋0 → ⭐ T-FIX-2004937（本单，返工 T-FIX-2003147）：① eq: [EqBand; 3] ＋168 ⇒ 6632、③ EqBank 内联 ＋2816 ⇒ 17048；②④ 仍 ＋0**"
     );
 }
@@ -16399,7 +16399,7 @@ fn s117_the_gain_spelling_is_the_volume_alias_across_three_paths() {
     );
     assert_eq!(
         (region, voice, pool, runtime),
-        (6688, 40, 17176, ENGINE_RUNTIME_BYTES),
+        (6688, 40, 17688, ENGINE_RUNTIME_BYTES),
         "⛔ `#124` 只加一个**名字**（识别支）⇒ 四个尺寸读数全 ＋0 ／ ⭐ `#331` 修订：① `PreparedRegion` ＋8（`off_time: f32`）⇒ 6176（不是 ＋0）／ ⭐ 随机轮替片修订：① 再 ＋8（`lorand` / `hirand` 两个 `f32`）⇒ 6192；⭐ **滤波片修订：① 再 ＋24（滤波六字段）⇒ 6216、③ 再 ＋1408（filters 数组）⇒ 3968；②④ 仍 ＋0**／ ⭐ **包络族片修订：① 再 ＋32（ampeg 两 f32 ＋ EG 两 u16 下标）⇒ 6256、③ 再 ＋640（`eg_states` ＋512 ＋ filters 随 `VoiceFilter` 88 → 96 B 的 ＋128）⇒ 4608；②④ 仍 ＋0**／⭐ **LFO 片再修订：③ 再 ＋192（`lfo_states` 数组）⇒ 4800；①②④ 不变**／⭐ **声像族建模补全片修订：① 再 ＋8（`position`／`width` 两 f32）⇒ 6312；②③④ 不变**／⭐ **立体声样本通路片修订：③ 再 ＋1536（`filters_r` 数组，16 槽 × 96 B 的 `VoiceFilter`）⇒ 10504（⭐ **stage 29 曲线折线片：`FadeRamp::knots` 12 段 × 12 B ＝ ＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278：① PreparedRegion 再 ＋8（`fil_gain: f32`，对齐后）⇒ 6336、③ 再 ＋128（`VoiceFilter` 96 → 100 B，filters 与 filters_r 各 16 槽 × 4 B）⇒ 10648 → ⭐ T-FIX-282：① 再 ＋8（loop_count u32 ＋ loop_crossfade_frames u32）⇒ 6344、③ 再 ＋128（loop_wraps / pending_loop_wraps 两张表）⇒ 10776；②④ 仍 ＋0 → ⭐ T-FIX-645 `count` 片：① 再 ＋8（count: Option<u32>）⇒ 6376、③ 再 ＋256（四张表） → ⭐ T-FIX-279：① fil2_* 七标量 ＋24 ⇒ 6376；③ filters2/filters2_r ＋3200 ⇒ 14232；②④ 仍 ＋0；②④ 仍 ＋0 → ⭐ T-FIX-2004937（本单，返工 T-FIX-2003147）：① eq: [EqBand; 3] ＋168 ⇒ 6632、③ EqBank 内联 ＋2816 ⇒ 17048；②④ 仍 ＋0**"
     );
     assert!(runtime < 200 * 1024, "⛔ `EngineRuntime` 必须 < 200 KiB");
@@ -17094,7 +17094,7 @@ fn s118_the_not_done_registrations_are_swept_and_still_hold() {
     );
     assert_eq!(
         (region, voice, pool, runtime),
-        (6688, 40, 17176, ENGINE_RUNTIME_BYTES),
+        (6688, 40, 17688, ENGINE_RUNTIME_BYTES),
         "⛔ `#125` 只改注释／登记／判据 ⇒ 四个尺寸读数全 ＋0 ／ ⭐ `#331` 修订：① `PreparedRegion` ＋8（`off_time: f32`）⇒ 6176（不是 ＋0）／ ⭐ 随机轮替片修订：① 再 ＋8（`lorand` / `hirand` 两个 `f32`）⇒ 6192；⭐ **滤波片修订：① 再 ＋24（滤波六字段）⇒ 6216、③ 再 ＋1408（filters 数组）⇒ 3968；②④ 仍 ＋0**／ ⭐ **包络族片修订：① 再 ＋32（ampeg 两 f32 ＋ EG 两 u16 下标）⇒ 6256、③ 再 ＋640（`eg_states` ＋512 ＋ filters 随 `VoiceFilter` 88 → 96 B 的 ＋128）⇒ 4608；②④ 仍 ＋0**／⭐ **LFO 片再修订：③ 再 ＋192（`lfo_states` 数组）⇒ 4800；①②④ 不变**／⭐ **声像族建模补全片修订：① 再 ＋8（`position`／`width` 两 f32）⇒ 6312；②③④ 不变**／⭐ **立体声样本通路片修订：③ 再 ＋1536（`filters_r` 数组，16 槽 × 96 B 的 `VoiceFilter`）⇒ 10504（⭐ **stage 29 曲线折线片：`FadeRamp::knots` 12 段 × 12 B ＝ ＋144 B／槽 × 16 槽 ＝ ＋2304**）→ ⭐ T-FIX-278：① PreparedRegion 再 ＋8（`fil_gain: f32`，对齐后）⇒ 6336、③ 再 ＋128（`VoiceFilter` 96 → 100 B，filters 与 filters_r 各 16 槽 × 4 B）⇒ 10648 → ⭐ T-FIX-282：① 再 ＋8（loop_count u32 ＋ loop_crossfade_frames u32）⇒ 6344、③ 再 ＋128（loop_wraps / pending_loop_wraps 两张表）⇒ 10776；②④ 仍 ＋0 → ⭐ T-FIX-645 `count` 片：① 再 ＋8（count: Option<u32>）⇒ 6376、③ 再 ＋256（四张表） → ⭐ T-FIX-279：① fil2_* 七标量 ＋24 ⇒ 6376；③ filters2/filters2_r ＋3200 ⇒ 14232；②④ 仍 ＋0；②④ 仍 ＋0 → ⭐ T-FIX-2004937（本单，返工 T-FIX-2003147）：① eq: [EqBand; 3] ＋168 ⇒ 6632、③ EqBank 内联 ＋2816 ⇒ 17048；②④ 仍 ＋0**"
     );
     assert!(runtime < 200 * 1024, "⛔ `EngineRuntime` 必须 < 200 KiB");

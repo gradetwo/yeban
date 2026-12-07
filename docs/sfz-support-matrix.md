@@ -69,9 +69,10 @@
 | `trigger` / `rt_decay` | A | `instrument.rs:921`（`trigger_by_note`）、`:971`（`rt_decay`） | 5 / 7250 |
 | `sw_*`（keyswitch） | A | `sfz_instrument.rs:8153-8167`（`keyswitch_ok`，`sw_last` 无 `sw_default` ⇒ 严格策略） | 6 / 10220 |
 | `loccN` / `hiccN` / `xfin_*` / `xfout_*` | A | `control.rs:16-17`（门控）、`crossfade.rs:9-45`（等功率交叉淡化） | 83 / 10337 |
-| **`varNN_*`（ARIA 变量调制）** | **C（明确不支持）** | `parser.rs` 的 `unsupported_opcode_reason` → `Warning::UnsupportedOpcode`（变量表 ＋ 扩展 CC 子系统未实现；⛔ 不静默） | 12 / 30 |
+| **`varNN_*`（ARIA 变量调制）** | **A（cutoff / pitch / volume）** | T-FIX-2012515：`instrument.rs` 的 `read_variable_mods` ＋ `modulation.rs` 的 `BakedVariableMod`／`variable_offset_with`；三个目标已接离线／摊平／实时三路，未实现目标仍走 `UnsupportedOpcode`（⛔ 不静默） | 12 / 30 |
 | **`bend_smooth`（SFZ v2 弯音平滑）** | **C（明确不支持）** | 同上（逐声部弯音惯性状态未实现；⛔ 不静默） | 1 / 2 |
 | `ampeg_*` | A | `instrument.rs:1106`（`ampeg_attack` 起头一族）、`EgDef`；`#92`、`#104`、`#106` | 71 / 9173 |
+| `ampeg_dynamic` | A | T-FIX-2012515：`instrument.rs` 的 `ampeg_dynamic` 归约 ＋ 引擎 `AmpegShape` 段级缓存（`0` 段中冻结、`1` 逐块按 CC 重算） | — |
 | `fileg_*` / `pitcheg_*` | A | `instrument.rs:1179-1186`（`Region::fileg` 全族）、`sfz_instrument.rs` `eg_run_from`；判据 `tests/sfz_eg.rs` E13-E15 | 17 / 90、2 / 10 |
 | `egN_*`（`pitch_eg` 族） | A | `pitch_eg.rs:215-230`；越界下标「按无该族退休」 | 14 / 1730 |
 | `velcurve`（`amp_velcurve_N`） | A | `instrument.rs:990-999`（点表，缺省两端 `0` / `1`） | 61 / 14503 |
@@ -106,7 +107,7 @@
 | `sample` | `sample` / `default_path` |
 | `key` | `key`（`lokey/hikey/key/pitch_keycenter/pitch_keytrack/transpose/tune/pitch/…`） |
 | `cc-gate` | `loccN` / `hiccN` / `xfin_*` / `xfout_*` |
-| `varN` | `varNN_*`（ARIA 变量调制；C 档，`UnsupportedOpcode`） |
+| `varN` | `varNN_*`（ARIA 变量调制；cutoff / pitch / volume 为 A 档，其余目标 `UnsupportedOpcode`） |
 | `bend-smooth` | `bend_smooth`（SFZ v2 弯音平滑；C 档，`UnsupportedOpcode`） |
 | `egN` | `egN_*`（`pitch_eg` 族） |
 | `ampeg` | `ampeg_*` |
@@ -167,8 +168,9 @@ python3 tools/sfz_support_census.py --json     # 机器可读
   在 `yeban-sfz` 里有字面量（属族划分没覆盖到，⛔ 不是未知）。
 - `var01_cutoff` / `var01_mod` / `var02_cutoff` / `var02_mod` / `bend_smooth` / `pitch` 六个名字
   （17 处，5 个库）已在 `ISS-MX3GL1Y3-A72B2D` 中逐个查规范页并处置：
-  `pitch` 是 `tune` 的 ARIA 别名，已接线（`read_i32_alias`）；`varNN_*` 与 `bend_smooth`
-  明确不支持，解析期改为 `Warning::UnsupportedOpcode`（⛔ 不再落 generic `UnknownOpcode`，
+  `pitch` 是 `tune` 的 ARIA 别名，已接线（`read_i32_alias`）；`varNN_*` 的
+  cutoff / pitch / volume 三目标已由 T-FIX-2012515 接线，其余目标与 `bend_smooth`
+  仍在解析期走 `Warning::UnsupportedOpcode`（⛔ 不再落 generic `UnknownOpcode`，
   ⛔ 也不静默）；census 相应新增 `varN` / `bend-smooth` 两族。
 - **各库分布**：`--residual` 的每条都带「库（次数）」，最多三个库，超出标「等 N 个库」
   （库标签＝`assets/samples/<库>/…` 的第二级）。
@@ -206,7 +208,7 @@ git grep -n "<name>" f6cc5399 -- crates/yeban-engine/tests/sfz_instrument.rs
 | 3. 同文件说 region 级 `effect1`/`effect2` 仍不读 | ✅ **不成立**：`EFFECT_SEND_KEYS` 四个全读；已在 §5.5「边界」段后追加修订段并给解析层＋引擎层锚点 |
 | 4. 同文件说引擎侧没有读取与 DSP | ✅ **不成立**：`PreparedRegion::effect_sends`／`region_effect_sends`／`SfzAuxBank::send_for` 全线在位；已在 §5.5「追加」段后追加修订段 |
 | 5. 没有文档列出未识别名字、各库分布与次数，也没说明「未知只 warning」 | ✅ 本文 §1／§2.1 明写语义；§5 与 `docs/ledger/sfz-support-census.md` 给可复算的分族计数与 residual 的**各库分布** |
-| 「76 个未识别名字 / 5,343 次」 | ⚠ **无法复现**：该读数未附脚本与口径。本文给出两种可复算口径：字面量比对 ⇒ 726 个假未知（§2.2）；族语法 ＋ 字面量 ⇒ **0 个真未知**；另有 6 个已逐个处置的名字 / 17 处（`varNN_*` 与 `bend_smooth` 明确不支持，`pitch` 为 `tune` 别名已接线）。分母同为 1398 份 `*.sfz` ⇒ 差异来自口径，⛔ 不是语料变了 |
+| 「76 个未识别名字 / 5,343 次」 | ⚠ **无法复现**：该读数未附脚本与口径。本文给出两种可复算口径：字面量比对 ⇒ 726 个假未知（§2.2）；族语法 ＋ 字面量 ⇒ **0 个真未知**；另有 6 个已逐个处置的名字 / 17 处（`varNN_*` 的 cutoff/pitch/volume 已接线、其余目标与 `bend_smooth` 明确不支持，`pitch` 为 `tune` 别名已接线）。分母同为 1398 份 `*.sfz` ⇒ 差异来自口径，⛔ 不是语料变了 |
 
 > 一句总结：issue 的 5 个点分三类 ——
 > ① **第 1、2 点**：台账确实还挂着过期结论，属实，已就地加指针；

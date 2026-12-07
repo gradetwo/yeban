@@ -72,11 +72,10 @@ fn eq_cc_delta_is_not_applied_without_a_probe() {
 }
 
 #[test]
-fn var01_is_explicitly_unsupported_and_non_peak_eq_type_stays_unknown() {
-    // var01_* 在当前 main 上不再是 generic UnknownOpcode：aa6614e24 起
-    // parser.rs 的 unsupported_opcode_reason 登记表把它归为
-    // Warning::UnsupportedOpcode（已查规范、明确不实现），仍响亮可见、不静默。
-    let instrument = parse_one("<region> sample=a.wav key=60 var01_mod=1 eq1_type=lsh\n");
+fn var01_unimplemented_target_is_explicitly_unsupported_and_non_peak_eq_type_stays_unknown() {
+    // T-FIX-2012515 起 `varNN_cutoff/pitch/volume` 已实现；这里改判**未实现目标**
+    // （`var01_eg1depth`）仍归 Warning::UnsupportedOpcode，响亮可见、不静默。
+    let instrument = parse_one("<region> sample=a.wav key=60 var01_eg1depth=1 eq1_type=lsh\n");
     let unsupported_names: Vec<&str> = instrument
         .warnings()
         .iter()
@@ -94,11 +93,11 @@ fn var01_is_explicitly_unsupported_and_non_peak_eq_type_stays_unknown() {
         })
         .collect();
     assert!(
-        unsupported_names.contains(&"var01_mod"),
-        "var01_* 未实现时必须保留可见警告（现为 UnsupportedOpcode）: {unsupported_names:?}"
+        unsupported_names.contains(&"var01_eg1depth"),
+        "var01_* 未实现目标必须保留可见警告（现为 UnsupportedOpcode）: {unsupported_names:?}"
     );
     assert!(
-        !unknown_names.contains(&"var01_mod"),
+        !unknown_names.contains(&"var01_eg1depth"),
         "已查规范的 var01_mod 不得再落 generic UnknownOpcode: {unknown_names:?}"
     );
     assert!(
