@@ -519,7 +519,7 @@ rust 腿在 lib 就停了（见 §4.1）。
 
 §2 的表是这条线**首轮**的产物，规范里没有的方法（写面扩展）当时一条也没有，因此
 表里现在缺 7 行。**注册表 `methods::METHODS` 才是唯一权威**（`ui/methods` 就是它的内容，
-判据 `registry_counts` 钉 `METHOD_COUNT == 21`、只读 7 条 / 会改状态 14 条）。补齐：
+判据 `method_names_are_unique_and_well_formed`（`METHOD_COUNT == 21`）与 `every_mutating_method_declares_dry_run_and_no_read_only_method_does`（只读 7 条 / 会改状态 14 条）。补齐：
 
 | 方法名 | 参数 | scope / 权限层 | 出处与裁决 |
 | :--- | :--- | :--- | :--- |

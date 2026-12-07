@@ -6,7 +6,7 @@
 > 本票改记 **`ADR-0064`**。裁决内容一字未改。
 
 - **状态**: **Proposed（待人类批准；⛔ 集成者代签）**
-  —— 本票**不是**零代码票：实现已落在工作线 `line/zimmer-ui-write-surface`（未合流），
+  —— 本票**不是**零代码票：实现已合流（提交 `70511e5f9`，2026-11-01），
   理由是「模拟人类 UI 模式创作」这条路在当前能力面上走不通（见"为什么现在必须定"）。
   若人类否决 B，撤回的是**方法面**（`ui/dispatch_key_chord` 一条 + 其预览/判据），
   端口层的数据形状（`KeyChord`/`ChordKey`/`KeyChordModifiers`）可留作后续实现的底座。
@@ -15,7 +15,7 @@
   注意该文档整体于 2026-10-06 降级为 **Advisory**）；
   台账缺口 `docs/ledger/ui-mcp-dryrun-ime-notes.md` 行 **N2**（"chord 注入属 `UI-MCP-001`
   签名扩展，需人类裁决"）；
-  `crates/yeban-ui-test-port/src/port.rs`（`KeyCode::ShiftEnter` 是**唯一**组合变体）、
+  `crates/yeban-ui-test-port/src/port.rs`（`KeyCode::ShiftEnter`、`ShiftF10` 是**仅有的两个**组合变体）、
   `crates/yeban-ui-test-port/src/render.rs`（`dispatch_key_press_impl` 的 Shift 序列）、
   `crates/yeban-app/src/live_surface.rs`（`dispatch_key_chord_impl` 新落点、
   `chord_resolution`）、`crates/yeban-app/src/host.rs`（`wire_keys` → `on_key_action`）、
@@ -31,7 +31,7 @@
    「`dispatch_key_press(key_code)`：分发 `Tab`、`Shift+Enter`（采纳 AI 提案）、`Esc` 等热键」——
    签名里只有**一个** `key_code`，却要求分发一个**组合键**。
    实现照签名办：`KeyCode` 枚举把 `ShiftEnter` 做成**一个具名变体**
-   （另有两个裸修饰键 `Shift`/`Control`，注释自称"裸修饰键"）。
+   （另有四个裸修饰键 `Shift`/`Control`/`Alt`/`Meta`）。
    ⇒ 缺口不是"漏实现"，而是**签名表达不了 chord**：每支持一个新组合就得新增一个枚举变体
    ＋改一次 `dispatch_key_press_impl` 的 match ＋改一次 `parse`/`name`。
 2. **现有组合走的是平台事件序列**：`render.rs` 的 `KeyCode::ShiftEnter` 分支依次
@@ -56,9 +56,9 @@
 
 目标之一是**用模拟人类 UI 的方式创作一首 3 分钟作品**并核验它。实测口径：
 
-- 默认 `ticks_per_pixel` = 30，卷帘/编曲视口原点在 168px 一处 ⇒ 默认可见跨度约 **13.7 小节**；
+- 默认 `ticks_per_pixel` = 30，卷帘/编曲视口原点在 168px 一处 ⇒ 默认可见跨度约 **13.7 小节**（1920px 窗宽）；
 - 剪辑（clip）在本工程创建路径上**恒为 4 小节、恒从 tick 0 起**；
-- 编曲面**没有**横向滚动（`ui/arrangement_view.slint` 的注释自证"编曲视图故意不带 host scroll-x"）；
+- 编曲面横向滚动**已补齐**（2026-11-07，`wire_arrangement_hscroll`，见 `crates/yeban-app/src/host.rs:2809`；轮盘横滚在 `ui/workspace/arrangement_view.slint:619-626`）；
 - 卷帘有拖拽滚动（`piano-roll-scroll-area` → `on_scroll_requested` → `apply_view`），
   但 `apply_view` 只用 `scroll_x` 更新 `visible_notes_scoped` 与 `set_roll_scroll_x`
   —— **剪辑位置不受影响** ⇒ 滚卷帘不会把编曲面后面的小节带进视野；
@@ -71,7 +71,7 @@
 
 ## 三个选项（⛔ Agent 不代选）
 
-- **A 维持现状**：只保留 `KeyCode::ShiftEnter` 一个组合变体，需要新 chord 时逐个加变体。
+- **A 维持现状**：只保留 `KeyCode::ShiftEnter`、`ShiftF10` 两个组合变体，需要新 chord 时逐个加变体。
   成本：每个组合一次跨 crate 改动（枚举 + `parse` + `name` + `dispatch_key_press_impl` 的 match），
   且新变体仍走**平台事件序列**那条"Shift+Z 与 z 不可区分"的路 ⇒ 大部分组合加进来也是错的。
   本票**不推荐**，但它是零风险项。
@@ -81,7 +81,7 @@
   落地机制会让**同一个方法名对应两种事件语义**（平台事件 vs 回调直调），"注入了什么"
   将不可从方法名读出。分开一条，`ui/methods` 的注册表里两者的 `port_operation` 也各自可追。
   代价：**这是签名扩展** ⇒ 需人类批准（N2 的原话），且 `METHOD_COUNT` 17→18、
-  `Operation::ALL` 10→11、mutating 方法 10→11（三处计数各有一条判据钉住，改时同步）。
+  `Operation::ALL` 10→11、mutating 方法 10→11（三处计数各有一条判据钉住，改时同步；2026-12-07 现读：`METHOD_COUNT` 21、mutating 14、只读 7、`Operation::ALL` 12，扩表提交 `1f5c167d4`）。
 - **C 扩展 `dispatch_key_press` 加可选修饰键参数**：不新增方法名，但同样要改规范签名，
   并把"平台事件/回调直调"两种机制藏在同一方法名后。比 B 省一行方法名，语义更糊 ⇒ 否。
 
@@ -105,7 +105,7 @@
    与 `set_track_height_impl` / `open_project_impl` 同款。`PortAdapter` 因此**无需**转发改动。
 5. **dryRun 双面对齐**：真实面与假面的 `preview_effect` 都报 `chord`/`isComposing`/`focus`/`resolution`，
    其中 IME 那一格读**同一份**输入状态（`[UI-A11Y-002]` 的两格口径不变）。
-6. **不碰已文档化的方法**：§12.4 列出的 10 条 `ui/*` 一字未改，本票是纯加法。
+6. **不碰已文档化的方法**：§12.4 列出的 4 条 `ui/*` 一字未改（本票落地时；该节后经 `820218ef8` 改写，现列 8 条 `LivePort` 口径），本票是纯加法。
 
 ## 判据（怎么证明它真的做了事，⛔ 不靠"看起来接上了"）
 
@@ -114,8 +114,8 @@
 | 端口 | `every_named_chord_key_round_trips_and_carries_one_char` | 每个具名键 `parse→text→parse` 稳定、`text()` 恰一个码点、别名可用、组合名（`"shift+z"`）在 `ChordKey` 层被拒 |
 | 端口 | `chord_name_lists_modifiers_in_the_documented_order` | 名字顺序 `Cmd+Ctrl+Alt+Shift+<键>`；裸键无分隔符；`NONE.is_bare()` |
 | 端口 | `chord_injection_shares_the_key_permission_gate` | 权限与 `DispatchKey` 同；ReadOnly ⇒ `PermissionDenied`；默认实现 ⇒ `Rejected` |
-| 方法面 | `dry_run_preview_matches_the_effect_of_the_real_call`（既有判据扩一格） | 预览的 `chord` == 真做之后的名字、`isComposing` == 夹具读数、`resolution` 为放行 |
-| 方法面 | `registry_counts`（既有） | `METHOD_COUNT == 18`、`mutating` 11 条 |
+| 方法面 | `dry_run_preview_predicts_exactly_what_the_real_call_does`（既有判据扩一格） | 预览的 `chord` == 真做之后的名字、`isComposing` == 夹具读数、`resolution` 为放行 |
+| 方法面 | `method_names_are_unique_and_well_formed` + `every_mutating_method_declares_dry_run_and_no_read_only_method_does`（既有） | `METHOD_COUNT == 21`、`mutating` 14 条、只读 7 条（本票落地时 18 / 11，扩表 `1f5c167d4`） |
 | 真实载体 | `crates/yeban-app/tests/d_ui_3_chord_injection.rs` | ①词表同源；②注入 `Shift+Z` 后 `get_roll_ticks_per_pixel()` 真的变成 `ceil(跨度/视口)`；③未绑定的组合 `consumed == false` 且一位状态没动 |
 
 ## 若批准 A（否决 B），需要一并处理
