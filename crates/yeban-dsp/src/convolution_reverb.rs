@@ -457,6 +457,15 @@ impl ConvolutionReverb {
 
     /// 处理一个**至多** [`CONV_BLOCK_FRAMES`] 帧的子块（`chunk.len() == 2 · frames`）。
     fn process_chunk(&mut self, chunk: &mut [f32], frames: usize) {
+        if self.pre_len == 0
+            && self.kernels.is_idle_silent()
+            && chunk.iter().all(|&s| s.to_bits() == 0)
+        {
+            self.pre[0][0] = 0.0;
+            self.pre[1][0] = 0.0;
+            self.pre_index = 0;
+            return;
+        }
         // T-FIX-1006：入口逐样本消毒。下面的预延迟环、四通路卷积与干路混音都读
         // `chunk`，一处消毒覆盖全部三条去路；有限输入逐位恒等。
         for sample in chunk.iter_mut() {
