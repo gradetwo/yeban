@@ -94,7 +94,7 @@ Der Hörtest für die Rough-Balance: In Strophe 1 ist jedes Wort des Lead-Gesang
 
 Die erste EQ-Regel lautet „erst absenken, dann anheben“. Das EQ-Gerät von Yeban hat vier Bänder: Low Shelf, Mid Peak, zweiter Mid-Peak und High Shelf. Die Bereiche sind Low-Shelf-Gain $-18$ bis $+18$ dB und Low-Shelf-Eckfrequenz $20$ bis $1000$ Hz; Mid-Gain $-18$ bis $+18$ dB, Mittenfrequenz $200$ bis $8000$ Hz und $Q$ $0.3$ bis $6$; Zweiter-Mid-Gain $-18$ bis $+18$ dB, Mittenfrequenz $200$ bis $8000$ Hz und $Q$ $0.3$ bis $6$; High-Shelf-Gain $-18$ bis $+18$ dB und Eckfrequenz $1000$ bis $16000$ Hz. Die Standardwerte sind alle $0$ dB, mit Low Shelf bei $200$ Hz, Mid bei $1000$ Hz mit $Q=0.9$, zweitem Mid-Peak bei $3000$ Hz mit $Q=0.9$ und High Shelf bei $4000$ Hz.
 
-Die GUI zeigt jedoch nur einen Low-Shelf-Gain-Slider. Nach dem Einfügen eines EQ lässt sich im Geräte-Rack \texttt{eq\_low\_gain} ziehen; die Low-Shelf-Eckfrequenz bleibt beim Standard $200$ Hz. Mid, High, Frequenz und $Q$ haben keine GUI-Bedienelemente und müssen über MCP oder das Projekt-JSON geschrieben werden. Lesen Sie „EQ einfügen“ nicht als „alle vier Bänder sind in der GUI einstellbar“; es gibt keine vier Regler und keine Frequenzanzeige.
+Die GUI zeigt jedoch nur einen Low-Shelf-Gain-Slider. Nach dem Einfügen eines EQ lässt sich im Geräte-Rack \texttt{eq\_low\_gain} ziehen; die Low-Shelf-Eckfrequenz bleibt beim Standard $200$ Hz. Mid, High, Frequenz und $Q$ haben keine GUI-Bedienelemente und müssen über MCP oder das Projekt-JSON geschrieben werden. Lesen Sie „EQ laden“ nicht als „alle vier Bänder sind in der GUI einstellbar“; es gibt keine vier Regler und keine Frequenzanzeige.
 
 Also muss der rein GUI-basierte EQ-Durchgang schmal bleiben: Verwenden Sie $1$ bis $3$ dB Low-Shelf-Gain und beurteilen Sie, ob der Tiefton klarer oder nur matschiger wird. Wenn das Ziel der Bass-Tiefton bei $80$ bis $120$ Hz ist, ist das $200$-Hz-Shelf der GUI nicht dieselbe Bewegung; ändern Sie entweder \texttt{eq\_low\_freq} über MCP oder akzeptieren Sie, dass diese GUI-Version das nicht kann. Für enge Probleme wie Härte, Zischlaute oder Nasalität beginnen Sie mit einem $1$ bis $2$ dB Mid-Peak-Cut und $Q=0.9$; verwenden Sie kein breites Low Shelf, um sie zu erschlagen.
 
@@ -301,7 +301,7 @@ Dither & dither & Master-Bus & master bus \\
 Shot-Name & UI-Zustand & Schritte \\
 \hline
 \texttt{walkthrough-console} & Mischpult mit mindestens sechs Spuren; Fader, Panorama, Spur-Pegelanzeigen und Master-Pegelanzeige in einer Ansicht & X oder F8 drücken, Strophe 1 abspielen, aufnehmen \\
-\texttt{walkthrough-eq-low} & EQ-Panel im Geräte-Rack, das nur den Low-Shelf-Gain-Slider zeigt & Gesangsspur wählen, EQ einfügen, Low-Shelf-Gain ziehen, aufnehmen \\
+\texttt{walkthrough-eq-low} & EQ-Panel im Geräte-Rack, das nur den Low-Shelf-Gain-Slider zeigt & Gesangsspur wählen, EQ laden, Low-Shelf-Gain ziehen, aufnehmen \\
 \texttt{walkthrough-\allowbreak compressor} & Kompressor-Zeile mit Schwelle, Verhältnis und dem GR-String & Kompressor aus dem Spurmenü einfügen, Zeile anklicken, um das Verhältnis zu durchlaufen, aufnehmen \\
 \texttt{walkthrough-\allowbreak automation} & Lautstärke-Automatisierungsspur im Arrangement mit Abschnittspunkten; Gesangsspur und Refrain-Grenze sichtbar & Cmd/Ctrl+Shift+A drücken, Spur anklicken, um Punkte hinzuzufügen oder zu bearbeiten, aufnehmen \\
 \texttt{walkthrough-export} & WAV-Exportdialog mit fünf Bedienelementen und der Messzeile nach dem Export & Dateimenü, WAV exportieren, einmal exportieren, aufnehmen \\

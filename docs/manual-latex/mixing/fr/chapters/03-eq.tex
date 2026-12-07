@@ -35,7 +35,7 @@ Un balayage courant : poussez le gain médian à +9–12 dB, déplacez le centre
 
 \section{L'égaliseur de modelage à quatre bandes de Yeban}
 
-Cliquez sur « Insérer EQ » dans le rack d'appareils pour ajouter un égaliseur à quatre bandes à la chaîne de périphériques de la piste actuelle. Il s'agit de quatre biquads RBJ en série : plateau bas, pic médian, deuxième pic médian (high-mid, paramètres \texttt{eq\_mid2\_*}), plateau haut. Quand le gain d'une bande est de 0 dB, cette bande est mathématiquement l'identité ; quand les quatre sont à 0 dB, l'ensemble de l'EQ est un vrai contournement, pas un contournement approximatif.
+Cliquez sur « Charger un EQ » dans le rack d'appareils pour ajouter un égaliseur à quatre bandes à la chaîne de périphériques de la piste actuelle. Il s'agit de quatre biquads RBJ en série : plateau bas, pic médian, deuxième pic médian (high-mid, paramètres \texttt{eq\_mid2\_*}), plateau haut. Quand le gain d'une bande est de 0 dB, cette bande est mathématiquement l'identité ; quand les quatre sont à 0 dB, l'ensemble de l'EQ est un vrai contournement, pas un contournement approximatif.
 
 \begin{table}[htbp]
 \centering
@@ -60,7 +60,7 @@ Paramètre & Rôle & Plage & Défaut \\
 \label{tab:eq-params}
 \end{table}
 
-Le graphique de réponse dans le rack d'appareils est calculé à partir des paramètres réels, et non une décoration. L'axe horizontal va de 20 Hz à 20 kHz en échelle logarithmique, l'axe vertical de $\pm18$ dB, et la ligne centrale est à 0 dB. L'étiquette d'accessibilité du graphique indique « courbe de réponse de l'EQ à 4 bandes », et cela correspond désormais à la mise en œuvre : plateau bas, pic médian, deuxième pic médian et plateau haut. Les quatre bandes sont bien dans la chaîne de traitement, mais seules trois zones se déplacent directement sur le graphique (plateau bas, pic médian, plateau haut) ; le deuxième pic médian n'a pas de point déplaçable et ne se règle qu'en valeurs numériques dans l'éditeur d'EQ de canal. La ligne de lecture sous la courbe liste plateau bas, médium et plateau haut, la valeur de \(Q\) étant attachée au médium.
+Le graphique de réponse dans le rack d'appareils est calculé à partir des paramètres réels, et non une décoration. L'axe horizontal va de 20 Hz à 20 kHz en échelle logarithmique, l'axe vertical de $\pm18$ dB, et la ligne centrale est à 0 dB. L'étiquette d'accessibilité du graphique indique « Courbe de réponse EQ 4 bandes », et cela correspond désormais à la mise en œuvre : plateau bas, pic médian, deuxième pic médian et plateau haut. Les quatre bandes sont bien dans la chaîne de traitement, mais seules trois zones se déplacent directement sur le graphique (plateau bas, pic médian, plateau haut) ; le deuxième pic médian n'a pas de point déplaçable et ne se règle qu'en valeurs numériques dans l'éditeur d'EQ de canal. La ligne de lecture sous la courbe liste plateau bas, médium et plateau haut, la valeur de \(Q\) étant attachée au médium.
 
 Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un clic ne déplace qu'un seul appareil et compte pour une étape annulable, donc une annulation restaure l'ordre précédent. Le déplacement cible l'appareil par son identité, pas par la ligne qu'il occupe. Si l'appareil est déjà en tête ou en queue, le bouton correspondant s'atténue et le clic renvoie un refus (l'appareil est déjà à cette extrémité et ne peut plus bouger) sans modifier la chaîne. La chaîne du bus principal utilise les mêmes boutons et se réorganise de la même façon.
 

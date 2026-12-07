@@ -35,7 +35,7 @@ Ein üblicher Sweep: die Mittenverstärkung auf +9–12 dB schieben, die Mittenf
 
 \section{Der vierteilige Formungs-EQ von Yeban}
 
-Klicken Sie im Geräterack auf „EQ einfügen“, um einen vierteiligen Formungs-EQ in die Gerätekette der aktuellen Spur zu legen. Es sind vier RBJ-Biquads in Reihe: Low-Shelf, Mid-Peak, zweiter Mid-Peak (High-Mid, Parameter \texttt{eq\_mid2\_*}) und High-Shelf. Bei 0 dB Verstärkung ist ein Band mathematisch die Identität; stehen alle vier auf 0 dB, ist der ganze EQ ein echter Bypass, kein ungefährer.
+Klicken Sie im Geräterack auf „EQ laden“, um einen vierteiligen Formungs-EQ in die Gerätekette der aktuellen Spur zu legen. Es sind vier RBJ-Biquads in Reihe: Low-Shelf, Mid-Peak, zweiter Mid-Peak (High-Mid, Parameter \texttt{eq\_mid2\_*}) und High-Shelf. Bei 0 dB Verstärkung ist ein Band mathematisch die Identität; stehen alle vier auf 0 dB, ist der ganze EQ ein echter Bypass, kein ungefährer.
 
 \begin{table}[htbp]
 \centering
@@ -60,7 +60,7 @@ Parameter & Rolle & Bereich & Standard \\
 \label{tab:eq-params}
 \end{table}
 
-Das Frequenzgang-Diagramm im Geräterack wird aus echten Parametern berechnet, es ist keine Dekoration. Die waagerechte Achse ist 20 Hz–20 kHz logarithmisch, die senkrechte $\pm18$ dB, die Mittellinie 0 dB. Das Barrierefreiheits-Label des Diagramms sagt „4-band EQ response“, und das passt jetzt zur Implementierung: Low-Shelf, Mid-Peak, zweiter Mid-Peak und High-Shelf. Alle vier Bänder liegen in der Verarbeitungskette, aber nur drei Zonen lassen sich direkt im Diagramm ziehen (Low-Shelf, Mid-Peak, High-Shelf); der zweite Mid-Peak hat keinen ziehbaren Punkt und lässt sich nur numerisch im Kanal-EQ-Editor ändern. Die Ablesezeile unter der Kurve listet Low-Shelf, Mitten und High-Shelf, wobei der \(Q\)-Wert am Mitten-Eintrag hängt.
+Das Frequenzgang-Diagramm im Geräterack wird aus echten Parametern berechnet, es ist keine Dekoration. Die waagerechte Achse ist 20 Hz–20 kHz logarithmisch, die senkrechte $\pm18$ dB, die Mittellinie 0 dB. Das Barrierefreiheits-Label des Diagramms sagt „4-Band-EQ-Frequenzgangkurve“, und das passt jetzt zur Implementierung: Low-Shelf, Mid-Peak, zweiter Mid-Peak und High-Shelf. Alle vier Bänder liegen in der Verarbeitungskette, aber nur drei Zonen lassen sich direkt im Diagramm ziehen (Low-Shelf, Mid-Peak, High-Shelf); der zweite Mid-Peak hat keinen ziehbaren Punkt und lässt sich nur numerisch im Kanal-EQ-Editor ändern. Die Ablesezeile unter der Kurve listet Low-Shelf, Mitten und High-Shelf, wobei der \(Q\)-Wert am Mitten-Eintrag hängt.
 
 Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick verschiebt genau ein Gerät und zählt als ein widerrufbarer Schritt, ein Rückgängig stellt die vorherige Reihenfolge wieder her. Verschoben wird über die Geräteidentität, nicht über die Zeile, in der es gerade steht. Steht ein Gerät schon am Anfang oder Ende, wird die passende Taste blasser und der Klick meldet eine Ablehnung (das Gerät steht bereits an diesem Ende und kann nicht weiter bewegt werden), die Kette bleibt unverändert. Die Gerätekette des Hauptbusses nutzt dieselben Tasten und lässt sich genauso umordnen.
 

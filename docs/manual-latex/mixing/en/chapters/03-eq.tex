@@ -35,7 +35,7 @@ A common sweep: push the mid gain to +9–12 dB, move the center slowly, stop at
 
 \section{Yeban's four-band shaping EQ}
 
-Click "Insert EQ" in the device rack to add a four-band shaping EQ to the current track's device chain. It is four series RBJ biquads: low shelf, mid peak, a second mid peak (high-mid, parameter names \texttt{eq\_mid2\_*}), and high shelf. When a band's gain is 0 dB, that band is mathematically identity; when all four are 0 dB, the whole EQ is a true bypass, not an approximate one.
+Click "Load EQ" in the device rack to add a four-band shaping EQ to the current track's device chain. It is four series RBJ biquads: low shelf, mid peak, a second mid peak (high-mid, parameter names \texttt{eq\_mid2\_*}), and high shelf. When a band's gain is 0 dB, that band is mathematically identity; when all four are 0 dB, the whole EQ is a true bypass, not an approximate one.
 
 \begin{table}[htbp]
 \centering
@@ -60,7 +60,7 @@ Parameter & Role & Range & Default \\
 \label{tab:eq-params}
 \end{table}
 
-The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The graph's accessibility label says "4-band EQ response", and that now matches the implementation: low shelf, mid peak, second mid peak and high shelf. All four bands are in the processing chain, but only three zones can be dragged directly on the graph (low shelf, mid peak, high shelf); the second mid peak has no draggable point and can only be changed numerically in the channel EQ editor. The read-out line under the curve lists low shelf, mid and high shelf, with the \(Q\) value attached to the mid entry.
+The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The graph's accessibility label says "4-Band EQ Response Curve", and that now matches the implementation: low shelf, mid peak, second mid peak and high shelf. All four bands are in the processing chain, but only three zones can be dragged directly on the graph (low shelf, mid peak, high shelf); the second mid peak has no draggable point and can only be changed numerically in the channel EQ editor. The read-out line under the curve lists low shelf, mid and high shelf, with the \(Q\) value attached to the mid entry.
 
 Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
 
