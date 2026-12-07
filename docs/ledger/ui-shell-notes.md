@@ -8,6 +8,36 @@
 
 ---
 
+## 0. 数字口径与刷新记录（2026-12-07 现测，活尖端 `96b50323`）
+
+本节是全文数字的**唯一出处**。下面每个数都能用同一行的命令在活尖端逐值复现；
+正文里的数字只引用本节，不再各自硬编码。
+
+| # | 指标 | 现值 | 测量命令（在仓库根执行） |
+| --: | :--- | :--- | :--- |
+| 0.1 | `.slint` 文件数 | **56** | `find crates/yeban-app/ui -name '*.slint' \| wc -l`；并与 `grep -n 'SLINT_MANIFEST: \[&str; ' crates/yeban-app/src/elements.rs` 的声明数字比对（现读 `[&str; 56]`，`elements.rs:6525`，清单条目与磁盘逐条一致） |
+| 0.2 | `accessible-id` 处数（`crates/yeban-app/ui` 下全部 `.slint`） | **828** | `git grep -o 'accessible-id:' -- crates/yeban-app/ui \| wc -l` |
+| 0.3 | 注册表条目数 | **691** | `sed -n '1,/^#\[cfg(test)\]/p' crates/yeban-app/src/elements.rs \| grep -c 'registry\.add('`（`#[cfg(test)]` 现读 `elements.rs:6616`；全文 693，差 2 条在测试模块内） |
+| 0.4 | 动态区数（`registry.add` 第 5 位置参数 `dynamic_region: true`） | **15** | 同 0.3 的截断后按调用拆分、取末参为 `true` 的调用数（清单见本节末） |
+| 0.5 | `input.rs` 判据数 | **51** | `grep -c '#\[test\]' crates/yeban-app/src/input.rs` |
+| 0.6 | `host.rs` 行数 | **66995** | `wc -l crates/yeban-app/src/host.rs` |
+| 0.7 | `YebanTheme` 支数 | **8** | `sed -n '/export enum YebanTheme/,/}/p' crates/yeban-app/ui/tokens.slint`（声明在 `tokens.slint:78`） |
+| 0.8 | `wcag_cases` 配对数 | **18** | `grep -n 'fn wcag_cases' crates/yeban-app/tests/theme_selection.rs`（现读 `; 18]`，`tests/theme_selection.rs:420`） |
+| 0.9 | 断点 | **1180** | `grep -n 'BREAKPOINT_FULL_HD' crates/yeban-app/src/scene.rs`（`:56`）；`is_compact` 在 `scene.rs:235` |
+| 0.10 | `for _[` 写法 | **3 处** | `git grep -n 'for _\[' -- crates/yeban-app/ui`（`arrangement_view.slint:642` / `:1049` / `:1312`） |
+| 0.11 | `rid` 在 `crates/yeban-app/src` | **0 命中** | `git grep -nw 'rid' -- crates/yeban-app/src \| wc -l` |
+| 0.12 | `tests/splitter_drag.rs` | **存在** | `git ls-files 'crates/yeban-app/tests/splitter_drag.rs'` |
+
+动态区 15 个（0.4 的清单）：`transport-timecode` / `transport-timecode-readout` /
+`status-bar-selection` / `status-bar-chord` / `status-bar-save-status` / `status-bar-device` /
+`arrangement-playhead` / `track-reorder-insertion-line` / `clip-drag-target-line` /
+`song-overview-playhead` / `song-overview-hover-readout` / `piano-roll-playhead` /
+`track-{track_index}-meter` / `mixer-master-meter` / `device-rack-eq-curve`。
+
+刷新方式：改任何数字前先跑对应命令，把**日期 + 活尖端 sha** 一起写进本节；正文不再写裸数字而不指本节。
+
+---
+
 ## 1. 交付物 ↔ 规范 ID 映射
 
 | 交付物 | 规范 ID | 说明 |
@@ -16,7 +46,7 @@
 | `ui/app.slint` | `UI-GRID-001` `UI-GRID-002` `UI-GRID-003` `UI-GRID-004` `ARCH-UI-001` `ARCH-TOP-002` `ARCH-UI-003` | 主窗口 + 全局网格 + 覆盖层（compact 抽屉 / Musical PR / 时光机） |
 | `ui/transport_bar.slint`（`TransportHeaderBar`） | `UI-GRID-001`（48px 顶栏）`UI-TEST-001` `UI-A11Y-003` `ARCH-UI-002` | 走带 / BPM / 时间码 / 工具切换 / 面板开关 / 工作区按钮 / 打点 |
 | `ui/status_bar.slint` | `UI-GRID-001`（24px 状态栏）`UI-A11Y-003` | ADR-0001 D2 新增的组件 |
-| `ui/sidebar.slint` | `UI-GRID-001` `UI-GRID-002`（36px 图标导轨）`UI-TEST-001` | 左侧资源栏 / 分类 / 资源条目 |
+| `ui/sidebar.slint` | ~~`UI-GRID-001` `UI-GRID-002`（36px 图标导轨）`UI-TEST-001`~~ | **已删除**（`T-FIX-218`；旧侧栏被 `ui/left_panel.slint` 的浏览器页取代、无人 `import`）。墓碑注释见 `elements.rs` 里 `// ⭐ T-FIX-218：\`sidebar.slint\` 已删` |
 | `ui/workspace/session_view.slint` | 规范 §2.2 §2.3 `UI-TEST-001` | 剪辑矩阵 + 场景激发 + Back to Arrangement |
 | `ui/workspace/arrangement_view.slint` | 规范 §4.3 `UI-TEST-001` `UI-MCP-002` | 轨道包头 + 标尺 + 章节卡片 + 走带光标（循环选区骨架已于 2026-10-30 删除：模型无走带循环载体） |
 | `ui/console/console_tabs.slint` | `UI-GRID-001`（底部控制台 35–45%）`UI-TEST-001` | Tab 导轨 + 三页叠放 |
@@ -25,15 +55,17 @@
 | `ui/console/device_rack.slint` | 规范 §5.1 §5.3 `UI-NOTE-004` `UI-MCP-002` | 4 段 EQ + 设备卡片 + 插件宿主占位 |
 | `ui/dialogs/musical_pr_drawer.slint` | 规范 §9.1 §10 `UI-A11Y-004` `UI-TEST-001` | AI 提案审核抽屉 + 视觉 Diff 图例（色相 + 几何双编码） |
 | `ui/dialogs/undo_tree_modal.slint` | 规范 §10 `UI-A11Y-001` `UI-A11Y-003` `UI-TEST-001` | 版本 DAG 弹窗 |
-| `src/input.rs` | `UI-A11Y-001` `UI-A11Y-002` `UI-A11Y-003` | 物理键 + IME 屏蔽状态机（纯 Rust，22 条判据） |
-| `src/elements.rs` | `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` | 语义元素注册表（184 条 / 14 个动态遮罩区域）+ 与 `.slint` 的双向契约判据 |
+| `src/input.rs` | `UI-A11Y-001` `UI-A11Y-002` `UI-A11Y-003` | 物理键 + IME 屏蔽状态机（纯 Rust，**51 条判据**·§0.5） |
+| `src/elements.rs` | `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` | 语义元素注册表（**691 条 / 15 个动态区**·§0.3/§0.4）+ 与 `.slint` 的双向契约判据 |
 | `src/scene.rs` | `UI-GRID-002` `MODEL-AST-001`（ULID 文本形式） | 演示数据 + 断点函数 + ULID 校验 |
 | `src/main.rs` | `ARCH-UI-003` `UI-TEST-003` `ARCH-TOP-002` | `--headless` 握手 / `--dump-elements` / `--print-shortcuts` / GUI 路径 |
 | `build.rs` | ADR-0001 D2 | `slint_build::compile("ui/app.slint")` |
 
-文件数核对：UI/UX §8 列 11 个 `.slint`，ADR-0001 D2 加 `status_bar.slint` = 12，本次再加
-`tokens.slint`（主题层） = **13**。这条清单由
-`elements::tests::slint_manifest_matches_adr_0001_d2` 机械钉死。
+文件数核对：UI/UX §8 列 11 个 `.slint`，ADR-0001 D2 加 `status_bar.slint` = 12，本条线再加
+`tokens.slint`（主题层） = **13**（**2026-10-05 的历史读数**；2026-12-07 现测已是
+**56 个**·§0.1，清单由
+`elements::tests::slint_manifest_matches_adr_0001_d2` 机械钉死，见 `elements.rs:6928`）。
+下文凡出现"13 个 `.slint`"的句子都是当时读数，不再改写成现值。
 
 ---
 
@@ -105,7 +137,7 @@
 | 生成代码是否本身 lint 干净 | **已证实干净**（至少对 `clippy::all` + `missing_docs` 而言） | 同上；`allow` 仍保留，因为它同时还挡住了未来版本生成代码的漂移 |
 | 生成组件的可见路径（`yeban_app::ui::MainWindow` 而非 `ui::App::MainWindow`） | **已证实** | 同上，`main.rs` 的 `use yeban_app::ui::MainWindow;` 编译通过 |
 | `ComponentHandle::run(&ui)` 的 UFCS 写法 | **已证实** | 同上（用了 UFCS 以避免 `unused_import` 与 `-D warnings` 打架） |
-| `accessible-orientation: horizontal/vertical`、`overflow: elide`、`accessible-*` 各属性名与类型 | **已证实** | 全部 13 个 `.slint` 编译通过 |
+| `accessible-orientation: horizontal/vertical`、`overflow: elide`、`accessible-*` 各属性名与类型 | **已证实** | 当时清单的全部 13 个 `.slint` 编译通过（2026-10 读数；现 56 个·§0.1） |
 | 主题层（`export global` + `.with-alpha()` + 字符串拼接 + `length * int` 等） | **已证实** | 同上 |
 | 8 位十六进制的通道顺序 | **仍未核验**（也不需要） | 实现完全不用 8 位十六进制：只用 6 位不透明色 + `.with-alpha()` |
 | `i-slint-backend-testing` 的 `init_*` 函数名（`init_no_event_loop()` 等） | **仍未核验** | 本 crate **不依赖**该 crate；留给 `yeban-ui-test-port` 线 |
@@ -165,12 +197,12 @@
 2. 元素 `id`（`foo := Rectangle {}`）—— 由 `ElementHandle::find_by_element_id` 查，键是
    `组件名::局部名`。
 
-`ui/` 下 79 处 `accessible-id` 全部按 §12.2 的四个族命名：
+`ui/` 下 **828 处** `accessible-id`（2026-12-07 现测·§0.2）全部按 §12.2 的四个族命名：
 `track-{i}-fader` / `note-{ulid}-rect` / `clip-{ulid}-header` / `tab-{name}-button`，
 其余部件用 `transport-*` / `sidebar-*` / `session-*` / `arrangement-*` / `mixer-*` / `device-*` /
 `musical-pr-*` / `undo-tree-*` / `status-bar-*` / `ai-rail-*` 这类同族命名。
 
-**为什么还要一个 Rust 侧注册表**（`src/elements.rs`，184 条）：`accessible-id` 只在**有窗口实例**
+**为什么还要一个 Rust 侧注册表**（`src/elements.rs`，**691 条 / 15 个动态区**·§0.3/§0.4）：`accessible-id` 只在**有窗口实例**
 时才存在，而无头路径故意不构造窗口。注册表是纯 Rust、零 Slint 依赖的事实源，让 CI 能在没有显示器、
 没有渲染后端的情况下断言"元素该在的都在、ID 都合法、动态区域都登记了"。有窗口实例时，
 `yeban-ui-test-port` 用 `accessible_id()` / `find_by_element_id` 与它交叉核对。
@@ -427,7 +459,7 @@ error[rejected]: failed to satisfy license requirements
 1. **"能编译"未证实**：本机禁止编译 slint，`.slint` 语法、`slint_build` 生成代码、
    `main.rs` 对接生成 API 全部只经过文档核验 + 静态 linter。**编译与测试由 CI 判定。**
 2. **从未在真实显示器上看过界面**：没有截图、没有 SSIM、没有控件树断言。无头路径故意不构造窗口。
-3. **真实绑定现状（2026-12-04 实测；旧记“无任何真实绑定：全部是演示数据”已过期）**：已接线——走带（`host::apply_transport`，`host.rs:11556`）、Op 归约（`UndoPort::commit_ops`，`host.rs` 内 `commit_ops(` 91 处）、AI 采纳（`accept-ai-proposal` / `reject-ai-proposal` 由 `wire_proposal_drawer` 注册，`host.rs:14777`，`on_accept_ai_proposal` 在 `:14820`）、撤销栈（`host::apply_undo`，`host.rs:36176`）、电平 SPSC（`host::apply_meters`，`host.rs:9905`）、960 PPQ 吸附（`bridge::ViewState::snapped_tick_at`）；未接线——R-Tree（全仓 0 命中；卷帘视口裁剪由 Slint `clip: true` 承担）、指针捕获状态机（`input.rs`/`host.rs` 中 `DragState`/`capture` 0 命中，无独立状态机）、双重 rid 焦点闭环（`UI-A11Y-003`；`rid` 一词在 `src/` 中 0 命中，未核实到对应实现）。
+3. **真实绑定现状（2026-12-04 实测，2026-12-07 复核；旧记“无任何真实绑定：全部是演示数据”已过期）**：已接线——走带（`host::apply_transport`，定位：`grep -n 'fn apply_transport' crates/yeban-app/src/host.rs`，2026-12-07 现读 `:12974`）、Op 归约（`UndoPort::commit_ops`，`grep -c 'commit_ops(' crates/yeban-app/src/host.rs` ⇒ 107）、AI 采纳（`accept-ai-proposal` / `reject-ai-proposal` 由 `wire_proposal_drawer` 注册，`grep -n 'fn wire_proposal_drawer'` ⇒ `:16387`；`grep -n 'on_accept_ai_proposal'` ⇒ `:16430` 的 `ui.on_accept_ai_proposal({`）、撤销栈（`host::apply_undo`，`grep -n 'fn apply_undo'` ⇒ `:40465`）、电平 SPSC（`host::apply_meters`，`grep -n 'fn apply_meters'` ⇒ `:11289`）、960 PPQ 吸附（`bridge::ViewState::snapped_tick_at`）；未接线——R-Tree（2026-12-07 现测：`git grep -niE 'r-?tree'` 全仓 **5 处文本命中且全是注释** —— `bridge.rs:7124`「这**不是** R-Tree」、`bridge.rs:8774`、`piano_roll.slint:5`/`:13`「有意未采用，改用按 x 排序的二分索引」、`arrangement_view.slint:20` 仍写「仍未实现 … R-Tree 视口裁剪」；**结论仍是"未实现"**，但两处注释互相矛盾，需一次裁决统一口径）、指针捕获状态机（`DragState` / `set_capture` 在 `crates/yeban-app/src` **0 命中**；`capture` 一词在 `host.rs` 有 59 行命中但全属"录制/导出捕获"语义，如 `capture_start_tick` ⇒ 仍无独立指针捕获状态机）、双重 rid 焦点闭环（`UI-A11Y-003`；§0.11 现测 0 命中，未核实到对应实现）。
    （2026-10-30 splitter 切片：`拖拽 splitter（UI-GRID-002）`已从本条**删除** ——
    指针状态机 + `220..=600` 宿主钳位 + 真实高度读数已落地，判据 `tests/splitter_drag.rs`。）
 4. **演示 ULID / 轨道名在两处重复**：`ui/workspace/arrangement_view.slint` 与
@@ -439,8 +471,7 @@ error[rejected]: failed to satisfy license requirements
 6. **`accessible-id` 在重复元素上的唯一性**：规范要求 `for` 循环里每个实例给不同的 `accessible-id`
    （官方例子 `"btn-" + i`），本实现全部用索引/ULID 拼接，因此**结构上**唯一；
    但"运行时确实唯一"没有实测（需要窗口实例）。
-7. **`AiRail` 被实例化两次**（常驻列 + compact 抽屉），两者 `visible` 条件互斥，
-   因此无障碍树里同一时刻只有一个 `ai-rail`；这一点没有实测。
+7. ~~**`AiRail` 被实例化两次**（常驻列 + compact 抽屉）~~ —— **已不成立（2026-12-07 复核）**：`git grep -n 'AiRail' -- crates/yeban-app/ui` **0 命中**，右栏整体退役；`app.slint` 里只剩 `if false : Rectangle { accessible-id: "ai-rail" … }` 的占位（4 处文本命中），永不进运行时树。原记录保留：当时两处 `visible` 条件互斥，无障碍树同一时刻只有一个 `ai-rail`，但**没有实测**。
 8. **`ARCH-UI-004` 的内省服务（`127.0.0.1` + 会话 Token + 三级权限）未实现**，
    属于 `yeban-ui-mcp` 线；本工作线只提供 `--dump-elements` 的离线清单。
 9. **未启用 `renderer-skia`**：规范 §12.1 提到的 Skia 软件后端会拖入 LLVM/clang；本次用
@@ -463,15 +494,16 @@ error[rejected]: failed to satisfy license requirements
 - **pending 5（"演示 ULID/轨道名两处重复"）**：已解决。演示常量降级为**判据锚点**，
   `demo()` = `from_view(ViewState::demo())`，与 `from_project()` 走同一条路径。
   回归证据：切回演示的截图指纹与改造前**逐字节相同**。
-- 注册表条目数**未变**（184 条 / 14 个动态区）—— 本线的改造没有偷偷改变语义寻址面。
+- 注册表条目数在当时**未变**（当时记为 184 条 / 14 个动态区）——**2026-12-07 现测为 691 条 / 15 个动态区**（§0.3/§0.4），
+  本线的改造当时没有偷偷改变语义寻址面；之后的增长记在各自主线名下。
 
 ---
 
 ## 追加（2026-11-03，`line/ui-id-closure`）：`[TEST-SPEC-006]` 的 ID 闭环 + 一条会静默少测的钉
 
 **先说指标**（单位与对象，避免"看起来有"）：本节数的两个数字，单位＝**个**；
-① 对象＝`theme_selection.rs` 里 `wcag_cases` 的**前景/背景配对条目数**（现读 `; 18]` ⇒ **18 对**，
-逐支重算 4 副调色板）；② 对象＝`crates/*/tests/*` 里出现字符串 `TEST-SPEC-006` 的**文件数**
+① 对象＝`crates/yeban-app/tests/theme_selection.rs`（**`tests/` 下，不是 `src/`**；`wcag_cases` 在 `:420`，2026-12-07 复核）里
+`wcag_cases` 的**前景/背景配对条目数**（现读 `; 18]` ⇒ **18 对**，逐支重算 4 副调色板）；② 对象＝`crates/*/tests/*` 里出现字符串 `TEST-SPEC-006` 的**文件数**
 （改造前 `git grep -l TEST-SPEC-006 main -- 'crates/*'` ⇒ **0**）。
 
 1. **`[TEST-SPEC-006]`「WCAG 2.1 AA 对比度自动化校验」的自动化其实早已存在，缺的是 ID 标注**。
@@ -487,7 +519,7 @@ error[rejected]: failed to satisfy license requirements
 2. **差点加进去的 5 对配对是**虚构覆盖**，已否决并留下证据**：`bg-head` / `bg-control` /
    `bg-lane` / `bg-lane2` 在 `crates/yeban-app/ui/**` 里**从不**作为 `background:` 出现
    （`grep -rn -E "background: Tokens\.(bg-head|bg-control|bg-lane2?)" crates/yeban-app/ui/` ⇒
-   **0 命中**），`bg-shell` 作为背景的落点只有 `app.slint:1479` 一处且该块内无文字。
+   **0 命中**），`bg-shell` 作为背景的落点当时只有 `app.slint` 一处且该块内无文字 **（2026-12-07 复核：这条证据句已过期 —— `git grep -n 'bg-shell' -- crates/yeban-app/ui crates/yeban-app/src` 现为 **71 处**，含 `app.slint:60` 的三元背景、`arrangement.slint:1003`、`clip_matrix.slint:31` 等；"该面是否作为文字底"必须逐点重核，**本台账不再声称"从不出现"**。当时的结论（不把 `bg-*` 写进 `wcag_cases`）不变，因为改结论要重新逐点取色，不属于记账）。
    `wcag_cases` 的既有约定是「表里每一对都是**真实存在**的配对」⇒ 把这些面写进表＝给界面里
    不存在的配对造判据，正是 `line/honesty` 系列在防的形状。**未采纳**，理由记在此处。
 
@@ -498,9 +530,12 @@ error[rejected]: failed to satisfy license requirements
    这是**防未来漂移**，不改变当前测到的数字（两侧现均为 3）。
 
 4. **`[UI-A11Y-004]` 第 2 条仍未实现，且本线不代为补齐**：该条要求"提供经过 WCAG 2.1 AAA
-   级认证的**高对比度模式**"。现读 `ui/tokens.slint` 的 `enum YebanTheme { brand, yeban,
-   inkmoor, plume }` —— **没有任何高对比度分支**（全仓 `high.?contrast` 在 `crates/yeban-app`
-   下只命中 golden PNG 的二进制噪声）。补它必须**新增一组颜色取值**，而调色板是负责人下发的
+   级认证的**高对比度模式**"。现读 `ui/tokens.slint` 的 `enum YebanTheme`（声明在 `tokens.slint:78`）有
+   **8 支**（§0.7）：`brand` / `yeban` / `inkmoor` / `plume` / `material` / `fluent` / `cupertino` / `native`
+   —— **没有任何一支是高对比度分支**。证据（2026-12-07 复核）：`git grep -niE 'high.?contrast' -- crates/yeban-app/src crates/yeban-app/ui crates/yeban-app/tests`
+   只有 **4 处源码注释**（`arrangement.slint:1029`、`transport_bar.slint:1984`、`:2918`、`:2977`，
+   都是"High-contrast WCAG AA"这类标注），没有对应取值或分支；条文里原来的"只命中 golden PNG 二进制噪声"已过期。
+   补它必须**新增一组颜色取值**，而调色板是负责人下发的
    权威输入：`ui/tokens.slint` §6e 已就 `ink-2` 霜灰写明「这是负责人调色板自身的缺口 ⇒
    登记为 `OWNER_TEXT_FAINT_SHORTFALL` 并给出数字, **不悄悄改色**」，同一条纪律适用于新建皮肤。
    ⇒ **属人类裁决项**，按 `AGENTS.md` §5.7 登记不补。
