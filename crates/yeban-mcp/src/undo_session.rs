@@ -1934,6 +1934,463 @@ mod tests {
         assert!(!session.state().can_undo(session.graph()));
     }
 
+    /// T-FIX-2006124：撤销到栈空后再撤销 ⇒ 明确拒绝 + **工程与游标逐字段不变**。
+    ///
+    /// 复现（ISS-MXA4N7V7-5E6559）：单 op 提交 → undo → redo → undo 到栈空
+    /// （skip>0）→ 再 undo。边界那次必须返回 `NoHistory`，且工程字节、指纹、
+    /// 游标（undone）、头提交、can_undo/can_redo 全部等于调用前；连续 5 次
+    /// 边界撤销都必须如此（上报称约 2/5 次边界点击损坏会话）。
+    #[test]
+    fn undo_at_empty_stack_refuses_and_leaves_everything_untouched() {
+        let (mut session, fixture) = session();
+        commit_fixture(&mut session, &fixture);
+        session.undo_steps(1).expect("撤销");
+        session.redo_steps(1).expect("重做");
+        session.undo_steps(1).expect("撤销到栈空");
+        assert_eq!(session.state().undone(), 1);
+        assert!(!session.state().can_undo(session.graph()));
+        assert!(session.state().can_redo());
+        let before = session.project_bytes().expect("字节");
+        let fingerprint = session.fingerprint().expect("指纹");
+        let head = session.state().head(session.graph()).expect("头");
+        for _ in 0..5 {
+            assert_eq!(
+                session.undo_steps(1).unwrap_err(),
+                UndoRefusal::NoHistory { undoable: 0 }
+            );
+            assert_eq!(session.project_bytes().expect("字节"), before);
+            assert_eq!(session.fingerprint().expect("指纹"), fingerprint);
+            assert_eq!(session.state().undone(), 1);
+            assert_eq!(session.state().head(session.graph()).expect("头"), head);
+            assert!(!session.state().can_undo(session.graph()));
+            assert!(session.state().can_redo());
+        }
+    }
+
+    /// T-FIX-2006124（静音变体）：同一边界序列，op 为 `SetTrackMute`
+    /// （ISS-MXA4N7V7-5E6559 上报的正是静音翻转）。边界撤销同样必须
+    /// `NoHistory` 且工程（含 mute 位）与游标逐字段不变，随后 redo
+    /// 必须能正常恢复静音。
+    #[test]
+    fn undo_at_empty_stack_with_mute_op_refuses_and_redo_still_works() {
+        let (mut session, fixture) = session();
+        let old_mute = session.project().track(&fixture.track_id).expect("轨").mute;
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 静音".to_owned(),
+                ops: vec![Op::SetTrackMute {
+                    track_id: fixture.track_id,
+                    old_mute,
+                    new_mute: !old_mute,
+                }],
+            })
+            .expect("提交静音");
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            !old_mute
+        );
+        session.undo_steps(1).expect("撤销");
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            old_mute
+        );
+        session.redo_steps(1).expect("重做");
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            !old_mute
+        );
+        session.undo_steps(1).expect("撤销到栈空");
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            old_mute
+        );
+        assert_eq!(session.state().undone(), 1);
+        assert!(session.state().can_redo());
+        let before = session.project_bytes().expect("字节");
+        let fingerprint = session.fingerprint().expect("指纹");
+        for _ in 0..5 {
+            assert_eq!(
+                session.undo_steps(1).unwrap_err(),
+                UndoRefusal::NoHistory { undoable: 0 }
+            );
+            assert_eq!(session.project_bytes().expect("字节"), before);
+            assert_eq!(session.fingerprint().expect("指纹"), fingerprint);
+            assert_eq!(session.state().undone(), 1);
+            assert!(session.state().can_redo());
+            assert_eq!(
+                session.project().track(&fixture.track_id).expect("轨").mute,
+                old_mute
+            );
+        }
+        // 随后 redo 必须正常恢复改动（静音翻转回来）。
+        session.redo_steps(1).expect("边界拒绝后重做仍可恢复");
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            !old_mute
+        );
+        assert_eq!(session.state().undone(), 0);
+    }
+
+    /// T-FIX-2006124（多提交变体）：三条提交（改力度、静音、改名）→ 逐一撤销到
+    /// 栈空 → 边界撤销必须 `NoHistory` 且工程与游标逐字段不变，随后 redo
+    /// 必须能逐一恢复；再交错 undo/redo 后边界仍干净拒绝。
+    #[test]
+    fn undo_at_empty_stack_with_three_commits_refuses_cleanly() {
+        let (mut session, fixture) = session();
+        let old_mute = session.project().track(&fixture.track_id).expect("轨").mute;
+        let old_name = session
+            .project()
+            .track(&fixture.track_id)
+            .expect("轨")
+            .name
+            .clone();
+        commit_fixture(&mut session, &fixture);
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 2,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 静音".to_owned(),
+                ops: vec![Op::SetTrackMute {
+                    track_id: fixture.track_id,
+                    old_mute,
+                    new_mute: !old_mute,
+                }],
+            })
+            .expect("提交静音");
+        let renamed = format!("{old_name} (renamed)");
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 3,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 改名".to_owned(),
+                ops: vec![Op::SetTrackName {
+                    track_id: fixture.track_id,
+                    old_name: old_name.clone(),
+                    new_name: renamed.clone(),
+                }],
+            })
+            .expect("提交改名");
+        // 撤销全部三步到栈空（skip=3），逐次经过位置缓存命中路径。
+        session.undo_steps(1).expect("撤销改名");
+        session.undo_steps(1).expect("撤销静音");
+        session.undo_steps(1).expect("撤销力度");
+        assert_eq!(session.state().undone(), 3);
+        assert!(!session.state().can_undo(session.graph()));
+        assert!(session.state().can_redo());
+        let before = session.project_bytes().expect("字节");
+        let fingerprint = session.fingerprint().expect("指纹");
+        let head = session.state().head(session.graph()).expect("头");
+        for _ in 0..5 {
+            assert_eq!(
+                session.undo_steps(1).unwrap_err(),
+                UndoRefusal::NoHistory { undoable: 0 }
+            );
+            assert_eq!(session.project_bytes().expect("字节"), before);
+            assert_eq!(session.fingerprint().expect("指纹"), fingerprint);
+            assert_eq!(session.state().undone(), 3);
+            assert_eq!(session.state().head(session.graph()).expect("头"), head);
+            assert!(!session.state().can_undo(session.graph()));
+            assert!(session.state().can_redo());
+        }
+        // 随后 redo 必须逐一恢复三条改动。
+        session.redo_steps(1).expect("重做力度");
+        session.redo_steps(1).expect("重做静音");
+        session.redo_steps(1).expect("重做改名");
+        assert_eq!(session.state().undone(), 0);
+        assert_eq!(current_velocity(&session, &fixture), 42);
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            !old_mute
+        );
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").name,
+            renamed
+        );
+        // 交错：撤销 2 步、重做 1 步、撤销 2 步到栈空，边界仍干净拒绝。
+        session.undo_steps(1).expect("撤销改名");
+        session.undo_steps(1).expect("撤销静音");
+        session.redo_steps(1).expect("重做静音");
+        session.undo_steps(1).expect("撤销静音");
+        session.undo_steps(1).expect("撤销力度");
+        assert_eq!(session.state().undone(), 3);
+        let before = session.project_bytes().expect("字节");
+        assert_eq!(
+            session.undo_steps(1).unwrap_err(),
+            UndoRefusal::NoHistory { undoable: 0 }
+        );
+        assert_eq!(session.project_bytes().expect("字节"), before);
+        assert_eq!(session.state().undone(), 3);
+        assert!(session.state().can_redo());
+    }
+
+    /// T-FIX-2006124（性质测试）：随机交错提交/撤销/重做/多步撤销/重做、
+    /// 撤销后提交（派生匿名分支），每一步后校验不变量：
+    /// (a) 任何拒绝（NoHistory/NoRedo/StateMismatch/RolledBack）都必须
+    /// 工程与游标一位不变；(b) 工程字节恒等于影子工程；
+    /// (c) can_undo/can_redo 与 undoable/undone 读数一致；
+    /// (d) 栈空时的撤销必为 NoHistory 且不变。
+    /// 若会话层在"任意动作次数/路径组合"下有缺口，本测试应以确定性种子抓到它。
+    #[test]
+    fn random_undo_redo_sequences_never_corrupt_the_session() {
+        /// 确定性 LCG，避免引入 rand 依赖。
+        struct Rng(u64);
+        impl Rng {
+            fn next(&mut self) -> u64 {
+                self.0 = self
+                    .0
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                self.0 >> 33
+            }
+            fn below(&mut self, n: usize) -> usize {
+                (self.next() as usize) % n
+            }
+        }
+        for seed in [1u64, 7, 42, 1234, 20261206] {
+            let mut rng = Rng(seed);
+            let (mut session, fixture) = session();
+            let mut shadow = session.project().clone();
+            // 每条提交的 ops（影子按同一顺序施加/回退）。
+            let mut history: Vec<Vec<Op>> = Vec::new();
+            let mut applied: usize = 0;
+            let mut counter: u64 = 0;
+            for _step in 0..300 {
+                let choice = rng.below(10);
+                match choice {
+                    // 0..=3: 提交一条新 op（力度 / 静音 / 独奏 / 改名 轮换，
+                    // 偶尔两条子 op 一批；撤销后提交会走派生匿名分支路径）。
+                    0..=3 => {
+                        counter += 1;
+                        let kind = rng.below(5);
+                        let ops: Vec<Op> = match kind {
+                            0 => {
+                                let new_vel = [7u8, 42, 90, 120][rng.below(4)];
+                                vec![velocity_op(&session, &fixture, new_vel)]
+                            }
+                            1 => {
+                                let old_mute =
+                                    session.project().track(&fixture.track_id).expect("轨").mute;
+                                vec![Op::SetTrackMute {
+                                    track_id: fixture.track_id,
+                                    old_mute,
+                                    new_mute: !old_mute,
+                                }]
+                            }
+                            2 => {
+                                let old_solo =
+                                    session.project().track(&fixture.track_id).expect("轨").solo;
+                                vec![Op::SetTrackSolo {
+                                    track_id: fixture.track_id,
+                                    old_solo,
+                                    new_solo: !old_solo,
+                                }]
+                            }
+                            3 => {
+                                let old_name = session
+                                    .project()
+                                    .track(&fixture.track_id)
+                                    .expect("轨")
+                                    .name
+                                    .clone();
+                                vec![Op::SetTrackName {
+                                    track_id: fixture.track_id,
+                                    old_name,
+                                    new_name: format!("t{counter}"),
+                                }]
+                            }
+                            _ => {
+                                let new_vel = [7u8, 42, 90, 120][rng.below(4)];
+                                let vop = velocity_op(&session, &fixture, new_vel);
+                                let old_mute =
+                                    session.project().track(&fixture.track_id).expect("轨").mute;
+                                vec![
+                                    vop,
+                                    Op::SetTrackMute {
+                                        track_id: fixture.track_id,
+                                        old_mute,
+                                        new_mute: !old_mute,
+                                    },
+                                ]
+                            }
+                        };
+                        let before = session.project_bytes().expect("字节");
+                        let undone_before = session.state().undone();
+                        let result = session.commit(CommitRequest {
+                            now_ms: NOW + counter,
+                            origin: OpOrigin::UserUi,
+                            message: format!("性质夹具 {counter}"),
+                            ops: ops.clone(),
+                        });
+                        match result {
+                            Ok(_) => {
+                                // 提交后游标归零、分支上只剩新提交之后的链：
+                                // 影子把已撤销的尾巴截掉再追加本批。
+                                history.truncate(applied);
+                                for op in &ops {
+                                    op.apply(&mut shadow).expect("影子施加");
+                                }
+                                history.push(ops);
+                                applied = history.len();
+                                assert_eq!(
+                                    session.state().undone(),
+                                    0,
+                                    "seed {seed} 提交后游标归零"
+                                );
+                            }
+                            Err(refusal) => {
+                                // 拒绝的提交必须一位不动。
+                                assert_eq!(
+                                    session.project_bytes().expect("字节"),
+                                    before,
+                                    "seed {seed} 拒绝的提交改了工程: {refusal:?}"
+                                );
+                                assert_eq!(
+                                    session.state().undone(),
+                                    undone_before,
+                                    "seed {seed} 拒绝的提交改了游标"
+                                );
+                            }
+                        }
+                    }
+                    // 4..=6: 撤销 1 步（偶尔 2 步）。
+                    4..=6 => {
+                        let steps = if rng.below(4) == 0 { 2 } else { 1 };
+                        let before = session.project_bytes().expect("字节");
+                        let undone_before = session.state().undone();
+                        let fingerprint = session.fingerprint().expect("指纹");
+                        let result = session.undo_steps(steps);
+                        match result {
+                            Ok(outcome) => {
+                                for _ in 0..outcome.steps {
+                                    applied -= 1;
+                                    for op in history[applied].iter().rev() {
+                                        op.apply_inverse(&mut shadow).expect("影子逆操作");
+                                    }
+                                }
+                                assert_eq!(session.state().undone(), undone_before + outcome.steps);
+                            }
+                            Err(refusal) => {
+                                assert_eq!(
+                                    session.project_bytes().expect("字节"),
+                                    before,
+                                    "seed {seed} 拒绝的撤销改了工程: {refusal:?}"
+                                );
+                                assert_eq!(
+                                    session.fingerprint().expect("指纹"),
+                                    fingerprint,
+                                    "seed {seed} 拒绝的撤销改了指纹"
+                                );
+                                assert_eq!(
+                                    session.state().undone(),
+                                    undone_before,
+                                    "seed {seed} 拒绝的撤销改了游标"
+                                );
+                            }
+                        }
+                    }
+                    // 7..=8: 重做 1 步（偶尔 2 步）。
+                    7 | 8 => {
+                        let steps = if rng.below(4) == 0 { 2 } else { 1 };
+                        let before = session.project_bytes().expect("字节");
+                        let undone_before = session.state().undone();
+                        let fingerprint = session.fingerprint().expect("指纹");
+                        let result = session.redo_steps(steps);
+                        match result {
+                            Ok(outcome) => {
+                                for _ in 0..outcome.steps {
+                                    for op in &history[applied] {
+                                        op.apply(&mut shadow).expect("影子重做");
+                                    }
+                                    applied += 1;
+                                }
+                                assert_eq!(session.state().undone(), undone_before - outcome.steps);
+                            }
+                            Err(refusal) => {
+                                assert_eq!(
+                                    session.project_bytes().expect("字节"),
+                                    before,
+                                    "seed {seed} 拒绝的重做改了工程: {refusal:?}"
+                                );
+                                assert_eq!(
+                                    session.fingerprint().expect("指纹"),
+                                    fingerprint,
+                                    "seed {seed} 拒绝的重做改了指纹"
+                                );
+                                assert_eq!(
+                                    session.state().undone(),
+                                    undone_before,
+                                    "seed {seed} 拒绝的重做改了游标"
+                                );
+                            }
+                        }
+                    }
+                    // 9: 边界撤销——撤销到栈空再多撤一次，必须 NoHistory 且一位不动。
+                    _ => {
+                        while session.state().can_undo(session.graph()) {
+                            let r = session.undo_steps(1);
+                            assert!(r.is_ok(), "seed {seed} 栈空前撤销不应失败: {r:?}");
+                            applied -= 1;
+                            for op in history[applied].iter().rev() {
+                                op.apply_inverse(&mut shadow).expect("影子逆操作");
+                            }
+                        }
+                        assert!(!session.state().can_undo(session.graph()));
+                        let before = session.project_bytes().expect("字节");
+                        let undone_before = session.state().undone();
+                        assert_eq!(
+                            session.undo_steps(1).unwrap_err(),
+                            UndoRefusal::NoHistory { undoable: 0 },
+                            "seed {seed} 栈空撤销必须 NoHistory"
+                        );
+                        assert_eq!(
+                            session.project_bytes().expect("字节"),
+                            before,
+                            "seed {seed} 边界撤销改了工程"
+                        );
+                        assert_eq!(
+                            session.state().undone(),
+                            undone_before,
+                            "seed {seed} 边界撤销改了游标"
+                        );
+                    }
+                }
+                // 每步后：工程恒等于影子；读数自洽。
+                let shadow_bytes = canonical_project_bytes(&shadow).expect("影子序列化");
+                assert_eq!(
+                    session.project_bytes().expect("字节"),
+                    shadow_bytes,
+                    "seed {seed} 工程与影子分叉"
+                );
+                let display = session.display();
+                assert_eq!(
+                    display.undone,
+                    session.state().undone(),
+                    "seed {seed} undone 读数不一致"
+                );
+                assert_eq!(
+                    display.can_redo,
+                    session.state().undone() > 0,
+                    "seed {seed} can_redo 不一致"
+                );
+                assert_eq!(
+                    display.can_undo,
+                    display.undoable > 0,
+                    "seed {seed} can_undo 不一致"
+                );
+                assert_eq!(
+                    display.undone + display.undoable,
+                    session
+                        .state()
+                        .reachable_ops(session.graph())
+                        .expect("可达"),
+                    "seed {seed} undone+undoable != 链上 op 数"
+                );
+            }
+        }
+    }
+
     /// T-FIX-2002224：多步撤销在第 2 步失败 ⇒ **整批回滚**，工程与游标回到批前。
     ///
     /// 构造：先提交"改名"，再提交"改力度"（最新）；随后绕开 Ops Log 把轨名改掉，
@@ -2242,6 +2699,148 @@ mod tests {
             reopened.project_bytes().expect("字节"),
             edited_bytes,
             "重开之后重做 ⇒ 回到保存前编辑过的状态"
+        );
+    }
+
+    /// T-FIX-2006124（相对 op 变体）：`MoveNote` 是增量 op，前置条件无法判定
+    /// 重复施加（模型层文档）。同一边界序列下，边界撤销必须 `NoHistory`
+    /// 且音符位置与游标一位不动；随后 redo 必须恰好恢复一次增量。
+    #[test]
+    fn undo_at_empty_stack_with_move_note_refuses_cleanly() {
+        let (mut session, fixture) = session();
+        let start_tick = session
+            .project()
+            .clip_pool
+            .get(&fixture.clip_id)
+            .and_then(|entry| entry.content.notes())
+            .and_then(|notes| notes.get(&fixture.note_id))
+            .expect("音符")
+            .start_tick;
+        let move_op = Op::MoveNote {
+            track_id: fixture.track_id,
+            clip_id: fixture.clip_id,
+            note_id: fixture.note_id,
+            delta_tick: 96,
+            delta_pitch: 0,
+        };
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 移音符".to_owned(),
+                ops: vec![move_op],
+            })
+            .expect("提交移音符");
+        let note_tick = |session: &UndoSession| {
+            session
+                .project()
+                .clip_pool
+                .get(&fixture.clip_id)
+                .and_then(|entry| entry.content.notes())
+                .and_then(|notes| notes.get(&fixture.note_id))
+                .expect("音符")
+                .start_tick
+        };
+        assert_eq!(note_tick(&session), start_tick + 96);
+        session.undo_steps(1).expect("撤销");
+        assert_eq!(note_tick(&session), start_tick);
+        session.redo_steps(1).expect("重做");
+        assert_eq!(note_tick(&session), start_tick + 96);
+        session.undo_steps(1).expect("撤销到栈空");
+        assert_eq!(note_tick(&session), start_tick);
+        assert_eq!(session.state().undone(), 1);
+        assert!(session.state().can_redo());
+        let before = session.project_bytes().expect("字节");
+        for _ in 0..5 {
+            assert_eq!(
+                session.undo_steps(1).unwrap_err(),
+                UndoRefusal::NoHistory { undoable: 0 }
+            );
+            assert_eq!(session.project_bytes().expect("字节"), before);
+            assert_eq!(note_tick(&session), start_tick);
+            assert_eq!(session.state().undone(), 1);
+            assert!(session.state().can_redo());
+        }
+        session.redo_steps(1).expect("边界拒绝后重做仍可恢复");
+        assert_eq!(note_tick(&session), start_tick + 96);
+        assert_eq!(session.state().undone(), 0);
+    }
+
+    /// T-FIX-2006124（重开变体）：静音提交 → 撤销（skip=1）→ 保存 → 重开。
+    /// 重开后游标必须由 (文档, 图谱) 推导出 undone=1、can_redo=true；
+    /// 随后 redo 恢复静音、undo 回到撤销态、边界撤销 NoHistory 且一位不动。
+    /// 若 `align_with` 对 setter op 推导偏一步，重开后的 live 序列即复现上报症状。
+    #[test]
+    fn reopen_after_mute_undo_derives_cursor_and_boundary_still_refuses() {
+        let (mut session, fixture) = session();
+        let old_mute = session.project().track(&fixture.track_id).expect("轨").mute;
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 静音".to_owned(),
+                ops: vec![Op::SetTrackMute {
+                    track_id: fixture.track_id,
+                    old_mute,
+                    new_mute: !old_mute,
+                }],
+            })
+            .expect("提交静音");
+        session.undo_steps(1).expect("撤销静音");
+        assert_eq!(session.state().undone(), 1);
+        assert_eq!(
+            session.project().track(&fixture.track_id).expect("轨").mute,
+            old_mute
+        );
+        // 保存 = 真实字节；重开 = 先 decode 再 open_with_graph。
+        let dag = yeban_model::encode_history_dag(session.graph());
+        let saved_project = session.project().clone();
+        let graph = yeban_model::decode_history_dag(&dag)
+            .expect("保存的 history.dag 必须能解码")
+            .expect("非空图谱");
+        let mut reopened =
+            UndoSession::open_with_graph("<reopen>", "yeban-app", saved_project, graph, NOW + 10)
+                .expect("必须能重开");
+        assert_eq!(
+            reopened.state().undone(),
+            1,
+            "重开后游标必须推导出 undone=1"
+        );
+        assert!(reopened.state().can_redo(), "重开后 can_redo 必须为 true");
+        assert!(
+            !reopened.state().can_undo(reopened.graph()),
+            "重开后 can_undo 必须为 false"
+        );
+        // 重开后的 live 序列：redo → undo → 边界撤销。
+        reopened.redo_steps(1).expect("重开后重做");
+        assert_eq!(
+            reopened
+                .project()
+                .track(&fixture.track_id)
+                .expect("轨")
+                .mute,
+            !old_mute
+        );
+        reopened.undo_steps(1).expect("重开后撤销到栈空");
+        assert_eq!(reopened.state().undone(), 1);
+        let before = reopened.project_bytes().expect("字节");
+        let fingerprint = reopened.fingerprint().expect("指纹");
+        assert_eq!(
+            reopened.undo_steps(1).unwrap_err(),
+            UndoRefusal::NoHistory { undoable: 0 }
+        );
+        assert_eq!(reopened.project_bytes().expect("字节"), before);
+        assert_eq!(reopened.fingerprint().expect("指纹"), fingerprint);
+        assert_eq!(reopened.state().undone(), 1);
+        assert!(reopened.state().can_redo());
+        reopened.redo_steps(1).expect("边界拒绝后重做仍可恢复");
+        assert_eq!(
+            reopened
+                .project()
+                .track(&fixture.track_id)
+                .expect("轨")
+                .mute,
+            !old_mute
         );
     }
 
