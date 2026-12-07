@@ -212,6 +212,59 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 \item 요약: 마스터 음소거 = 모니터링을 0으로(내보내기에는 영향 없음), 마스터 솔로 = 램프만 바뀌고 누가 들리는지는 그대로.
 \end{itemize}
 
+
+\subsection{실용적인 믹싱 순서}
+대략적인 밸런스를 먼저 잡고, 주파수 충돌은 EQ로 정리한 뒤, 공간 계열은 공유 버스로 보내고, 마지막에 Control Room의 라우드니스로 확인합니다.
+
+\begin{enumerate}
+  \item 각 트랙의 음량을 먼저 대략 맞춥니다. 작은 소리는 볼륨으로 올리지 말고, 먼저 밸런스를 잡은 뒤 필요하면 입력 게인(trim)으로 보정합니다.
+  \item EQ로 같은 대역을 차지하는 트랙을 정리합니다. 컷이 부스트보다 우선이며, 넓은 완만한 곡선부터 좁힙니다.
+  \item 리버브·딜레이 같은 공간 효과는 aux 버스에 한 번만 두고 여러 트랙이 함께 보냅니다. 트랙마다 따로 넣으면 자원도 공간감도 제각각이 됩니다.
+  \item 마지막에 Control Room의 EBU R128 라우드니스(INTEGRATED / TRUE PEAK)를 보고 마스터 fader로 마무리합니다. 클리핑 표시가 남으면 fader를 내리고 다시 확인합니다.
+\end{enumerate}
+
+\subsection{장치 매개변수 요약}
+범위는 클램프 구간이지 거부 구간이 아닙니다. 범위를 벗어난 값은 엔진이 끝점으로 클램프하며, \texttt{volume\_db}와 \texttt{pan}만 \texttt{Op::SetParam}에서 거부됩니다.
+
+{\small
+\begin{longtable}{@{}p{4.1cm}p{1.4cm}p{1.2cm}p{1.2cm}p{1.4cm}@{}}
+\caption{제7장 장치 매개변수 요약(\texttt{effect\_params.rs} 기준)}\label{tab:ch07-effect-params-ko}\\
+\toprule
+매개변수 & 단위 & 최솟값 & 최댓값 & 기본값 \\
+\midrule
+\endfirsthead
+\toprule
+매개변수 & 단위 & 최솟값 & 최댓값 & 기본값 \\
+\midrule
+\endhead
+\multicolumn{5}{l}{\textbf{채널 스트립}} \\
+\texttt{input\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
+\texttt{output\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
+\texttt{hpf\_hz} & Hz & $0$ & $1000$ & $0$ \\
+\texttt{strip\_width} & --- & $0$ & $2$ & $1$ \\
+\multicolumn{5}{l}{\textbf{EQ}} \\
+\texttt{eq\_low\_gain} & dB & $-18$ & $18$ & $0$ \\
+\texttt{eq\_low\_freq} & Hz & $20$ & $1000$ & $200$ \\
+\texttt{eq\_mid\_gain} & dB & $-18$ & $18$ & $0$ \\
+\texttt{eq\_mid\_freq} & Hz & $200$ & $8000$ & $1000$ \\
+\texttt{eq\_mid\_q} & Q & $0.3$ & $6.0$ & $0.9$ \\
+\texttt{eq\_high\_gain} & dB & $-18$ & $18$ & $0$ \\
+\texttt{eq\_high\_freq} & Hz & $1000$ & $16000$ & $4000$ \\
+\multicolumn{5}{l}{\textbf{다이내믹(컴프레서)}} \\
+\texttt{threshold\_db} & dBFS & $-120$ & $24$ & $-12$ \\
+\texttt{ratio} & :1 & $1$ & $1000$ & $4$ \\
+\texttt{attack\_s} & s & $0.0001$ & $10$ & $0.01$ \\
+\texttt{release\_s} & s & $0.0001$ & $10$ & $0.1$ \\
+\texttt{makeup\_db} & dB & $-24$ & $24$ & $0$ \\
+\multicolumn{5}{l}{\textbf{리버브(Freeverb)}} \\
+\texttt{reverb\_wet} & --- & $0$ & $1$ & $0.25$ \\
+\texttt{reverb\_size} & --- & $0$ & $1$ & $0.45$ \\
+\texttt{reverb\_decay\_s} & s & $0$ & $10$ & $0$ \\
+\texttt{reverb\_damp} & --- & $0$ & $1$ & $0.35$ \\
+\texttt{reverb\_predelay} & s & $0$ & $0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+}
 \section{네이티브 프리셋 라이브러리}
 
 「파일 → 네이티브 프리셋 라이브러리...」를 열면 독립된 프리셋 패널이 열립니다. 패널에서는 네 가지를

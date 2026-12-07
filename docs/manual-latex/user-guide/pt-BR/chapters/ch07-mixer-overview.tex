@@ -228,6 +228,59 @@ A tira de canal master também tem botões de mudo (\texttt{dock-master-mute}) e
 \item Regra prática: mudo master = monitoração em zero (sem efeito na exportação); solo master = muda a luz, não quem soa.
 \end{itemize}
 
+
+\subsection{Ordem prática de mixagem}
+Comece pelo equilíbrio aproximado, corrija conflitos de frequência com EQ, envie os efeitos espaciais para um bus compartilhado e termine conferindo a loudness na Sala de Controle.
+
+\begin{enumerate}
+  \item Equilibre primeiro o volume de cada faixa. Não aumente o volume de um som pequeno para "resolvê-lo": ajuste o balanço e, se necessário, corrija com o ganho de entrada (trim).
+  \item Use o EQ para separar faixas que disputam a mesma banda. Corte antes de impulsionar; comece por curvas largas e suaves e estreite só quando necessário.
+  \item Coloque reverberação e delay em um bus auxiliar compartilhado por várias faixas. Um efeito por faixa gasta mais e dispersa a sensação de espaço.
+  \item Por último, leia a loudness EBU R128 da Sala de Controle (INTEGRATED / TRUE PEAK) e finalize com o fader master. Se o indicador de clipping continuar aceso, abaixe o fader e confira de novo.
+\end{enumerate}
+
+\subsection{Resumo dos parâmetros dos dispositivos}
+Os intervalos são faixas de clamp, não de rejeição. Valores fora do intervalo são levados ao extremo pelo mecanismo; somente \texttt{volume\_db} e \texttt{pan} são recusados em \texttt{Op::SetParam}.
+
+{\small
+\begin{longtable}{@{}p{4.1cm}p{1.4cm}p{1.2cm}p{1.2cm}p{1.4cm}@{}}
+\caption{Resumo dos parâmetros dos dispositivos do capítulo 7 (segundo \texttt{effect\_params.rs})}\label{tab:ch07-effect-params-pt}\\
+\toprule
+Parâmetro & Unidade & Mín. & Máx. & Padrão \\
+\midrule
+\endfirsthead
+\toprule
+Parâmetro & Unidade & Mín. & Máx. & Padrão \\
+\midrule
+\endhead
+\multicolumn{5}{l}{\textbf{Channel strip}} \\
+\texttt{input\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
+\texttt{output\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
+\texttt{hpf\_hz} & Hz & $0$ & $1000$ & $0$ \\
+\texttt{strip\_width} & --- & $0$ & $2$ & $1$ \\
+\multicolumn{5}{l}{\textbf{EQ}} \\
+\texttt{eq\_low\_gain} & dB & $-18$ & $18$ & $0$ \\
+\texttt{eq\_low\_freq} & Hz & $20$ & $1000$ & $200$ \\
+\texttt{eq\_mid\_gain} & dB & $-18$ & $18$ & $0$ \\
+\texttt{eq\_mid\_freq} & Hz & $200$ & $8000$ & $1000$ \\
+\texttt{eq\_mid\_q} & Q & $0.3$ & $6.0$ & $0.9$ \\
+\texttt{eq\_high\_gain} & dB & $-18$ & $18$ & $0$ \\
+\texttt{eq\_high\_freq} & Hz & $1000$ & $16000$ & $4000$ \\
+\multicolumn{5}{l}{\textbf{Dinâmica (compressor)}} \\
+\texttt{threshold\_db} & dBFS & $-120$ & $24$ & $-12$ \\
+\texttt{ratio} & :1 & $1$ & $1000$ & $4$ \\
+\texttt{attack\_s} & s & $0.0001$ & $10$ & $0.01$ \\
+\texttt{release\_s} & s & $0.0001$ & $10$ & $0.1$ \\
+\texttt{makeup\_db} & dB & $-24$ & $24$ & $0$ \\
+\multicolumn{5}{l}{\textbf{Reverb (Freeverb)}} \\
+\texttt{reverb\_wet} & --- & $0$ & $1$ & $0.25$ \\
+\texttt{reverb\_size} & --- & $0$ & $1$ & $0.45$ \\
+\texttt{reverb\_decay\_s} & s & $0$ & $10$ & $0$ \\
+\texttt{reverb\_damp} & --- & $0$ & $1$ & $0.35$ \\
+\texttt{reverb\_predelay} & s & $0$ & $0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+}
 \section{Biblioteca nativa de presets}
 
 «Arquivo $\rightarrow$ Biblioteca nativa de presets...» abre um painel de presets independente. O
