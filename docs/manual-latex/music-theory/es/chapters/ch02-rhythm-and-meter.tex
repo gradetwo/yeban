@@ -44,7 +44,6 @@ A 120 BPM un tiempo dura 0,5 s; un compás de 4/4 dura 2 s y uno de 3/4 dura 1,5
   \node[anchor=west] at (-0.1,1.2) {\textbf{3/4} (three beats per bar: strong--weak--weak)};
   \foreach \i in {0,...,5} {\draw[black!25] (\i,0) rectangle ++(1,0.65);}
   \fill[blue!28] (0,0) rectangle (1,0.65);
-  \fill[blue!16] (2,0) rectangle (3,0.65);
   \fill[blue!28] (3,0) rectangle (4,0.65);
   \node at (0.5,0.33) {strong};
   \draw[thick] (3,-0.1) -- (3,0.75); \node[font=\tiny] at (3,-0.30) {bar line};
@@ -145,10 +144,10 @@ No cambies tempo, metro y síncopa a la vez. Cambia una variable cada vez: cuent
 
 \begin{enumerate}
   \item Al crear un proyecto, ajusta el tempo (BPM), la indicación de compás y la frecuencia de muestreo en los detalles de la página de inicio. El numerador de la indicación de compás avanza de 1 a 32; el denominador ofrece 1/2/4/8/16/32. Una vez creado el proyecto, la regla dibuja compases y líneas de tiempo a partir de ese metro.
-  \item El transporte muestra un campo de BPM; cambiarlo actualiza tanto la velocidad de reproducción como el ancho de compás. Empieza entre 90 y 120 BPM, donde puedas contar con claridad.
+  \item El transporte muestra un campo de BPM; cambiarlo actualiza la velocidad de reproducción y la duración del compás. Empieza entre 90 y 120 BPM, donde puedas contar con claridad.
   \item El menú tiene un interruptor de «metrónomo». Enciéndelo y cuenta con el clic: cuatro por compás en 4/4, tres en 3/4, seis en 6/8. El clic acentúa solo el primer tiempo de cada compás; el 6/8 puede sentirse como dos grupos de tres, pero el inicio del segundo grupo no lo marca el clic, así que la agrupación tienes que contarla tú. Primero sigue de oído sin mirar la pantalla.
   \item En el área de arreglo, lee la regla: las líneas verticales son líneas de compás y los números son números de compás; acerca el zoom para ver las líneas de tiempo y las subdivisiones. Antes de escribir un clip, confirma en qué compás empieza y termina.
-  \item En el Piano Roll, usa la herramienta de dibujo (tecla numérica \texttt{2}); la rejilla se ajusta a la cuantización actual, así que la escritura rápida no se desvía. Para corregir la temporización tocada a mano, usa «Editar $\rightarrow$ Cuantizar notas (1/16)».
+  \item En el Piano Roll, usa la herramienta de dibujo (tecla numérica \texttt{2}); la rejilla se ajusta a la cuantización actual, así que la escritura rápida no se desvía. Para corregir la temporización tocada a mano, usa «Editar $\rightarrow$ Cuantizar notas (Quantize)...» y selecciona la rejilla de 1/16 en el diálogo.
   \item Pulsa \texttt{Espacio} y cuenta con el transporte. Si los acentos siguen cayendo a contratiempo, comprueba primero si las notas están en la segunda mitad de cada tiempo; no culpes primero a la monitorización.
 \end{enumerate}
 
