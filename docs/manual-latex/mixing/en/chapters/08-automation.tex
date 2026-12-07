@@ -60,8 +60,8 @@ In the arrangement view a track can have several automation lanes. Multiple lane
 \hline
 UI element & Fact \\
 \hline
-Lane label & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Read/write badge & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+Lane label & Labels follow the UI language (nine-language templates): Chinese, the default language, shows “音量”／“声相”／“发送 <边 ID>”; English shows “Volume”／“Pan”／“Send <edge ID>”; a device parameter shows its name, a macro its name, MIDI CC shows “CC <number>” \\
+Read/write badge & The badge follows the UI language: read off shows “读关” in Chinese (“Read off” in English); a non-\texttt{Off} write mode shows “\ensuremath{\bullet} 触碰” in Chinese (“\ensuremath{\bullet} Touch” in English) \\
 Curve colour & bright when read is on; dim when read is off, but the points remain \\
 Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\
 Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\
@@ -71,11 +71,11 @@ Empty lane & a lane with no points is not persisted; the UI draws only lanes tha
 \label{tab:automation-display}
 \end{table}
 
-When the declared name is absent, the device-parameter lane falls back to \texttt{device \{slot\} param \{index\}} and the macro lane to \texttt{macro \{index\}}; the numbers are slot/parameter/macro indices, not user-given names.
+When the declared name is absent, the device-parameter lane falls back to a nine-language template — English shows \texttt{device \{slot\} param \{index\}} (Chinese shows “设备 \{slot\} 参数 \{index\}”) — and the macro lane to \texttt{macro \{index\}} (Chinese “宏 \{index\}”); the numbers are slot/parameter/macro indices, not user-given names.
 
 \screenshot{automation-lane-overview}{Arrangement view with several automation lanes visible, including volume, pan and device-parameter bands with read/write badges}
 
-Clicking a lane band adds or edits a point at that position: the horizontal position becomes a tick, the vertical position becomes a value in the lane's effective display range, and a new point defaults to linear. If an existing point lies within 8 pixels of the click, its value is updated and its original curve and identity are preserved; a second point at the same tick is not created. This click entry point can only edit points on an existing lane; it cannot create a lane. A hit point can also be dragged: nothing is committed while dragging, and on release one write-back sets the new tick and value with the curve unchanged; Alt+click deletes the hit point; Ctrl+click only cycles that point's curve (Linear → Exponential → Logarithmic → SCurve) without changing tick or value.
+Clicking a lane band adds or edits a point at that position: the horizontal position becomes a tick, the vertical position becomes a value in the lane's effective display range, and a new point defaults to linear. If an existing point lies within a tick tolerance of 8 pixels of the click — the tolerance applies to the tick axis only; the click's vertical position is not compared with the point's value — its value is updated and its original curve and identity are preserved; an ordinary click does not create a second point at the same tick (Shift+click always creates one — see below). This click entry point can only edit points on an existing lane; it cannot create a lane. A hit point can also be dragged: nothing is committed while dragging, and on release one write-back sets the new tick and value with the curve unchanged; Alt+click deletes the hit point; Ctrl+click only cycles that point's curve (Linear → Exponential → Logarithmic → SCurve) without changing tick or value.
 
 Shift+clicking the same spot takes the ``explicit add'' route: a point is created whether or not the
 click falls inside the 8 px tolerance of an existing point, and that point keeps its value -- this is
@@ -91,8 +91,8 @@ into the status bar and a floating toast, while a successful drag, delete or cur
 only failures (point outside the tolerance, lane hidden, commit rejected) are reported.
 
 The axis label at the lane head is ``unit + range'': a fixed range has no suffix, an adaptive range
-taken from the curve's extremes carries the literal suffix ``\ 自适应'' from the UI, and a degenerate
-range carries ``\ 退化'', e.g. \texttt{dB [-60.0, 12.0]} or \texttt{[200.0, 4000.0]}\ 自适应.
+taken from the curve's extremes carries a localized suffix (``\ 自适应'' in Chinese, ``\ adaptive'' in English), and a degenerate
+range carries the localized ``\ 退化'' / ``\ degenerate'', e.g. \texttt{dB [-60.0, 12.0]} or \texttt{[200.0, 4000.0]}\ adaptive.
 The range affects only vertical mapping and the axis text; it is not a write clamp.
 
 \begin{table}[htbp]
@@ -161,7 +161,7 @@ Boundary rules:
 \begin{itemize}
   \item Before the first point the first value is held; after the last point the last value is held. There is no extrapolation.
   \item An empty lane has no automation value; playback and export fall back to the static value.
-  \item If several points share a tick, the point with the largest point ID wins. The UI updates an existing point, so normal editing does not create duplicates at one tick.
+  \item If several points share a tick, the point with the largest point ID wins. An ordinary click updates an existing point, so normal editing does not create duplicates at one tick; Shift+click explicitly adds a point and can create a second point at the same tick.
   \item A value outside the display range is kept by the model; the UI clamps only the pixel position. Do not infer ``the value was clamped'' from a curve that touches the top of the band.
 \end{itemize}
 
@@ -186,7 +186,7 @@ Write mode & Designed meaning & Current implementation \\
 \label{tab:automation-write-modes}
 \end{table}
 
-For legacy projects whose lane already stores \texttt{Write} or \texttt{Latch}, the write-mode button treats it as \texttt{Touch} on the first click; a second click turns it \texttt{Off}.
+For legacy projects whose lane already stores \texttt{Write} or \texttt{Latch}, the button displays the stored mode as \texttt{Touch}, but the first click turns it directly \texttt{Off}; there is no intermediate ``treated as Touch'' step.
 
 The UI paints read state as a badge only: there is no read switch and no record arm. Write mode does have an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``\ensuremath{\bullet} Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
 
