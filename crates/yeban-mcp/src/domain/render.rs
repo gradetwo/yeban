@@ -4728,10 +4728,7 @@ pub fn build(
             ),
             None => Box::new(source),
         };
-        let boxed: Box<dyn AudioSource> = Box::new(PeakTap {
-            inner: boxed,
-            peak_bits,
-        });
+        let boxed: Box<dyn AudioSource> = Box::new(PeakTap::new(boxed, peak_bits));
         registry.insert(node, boxed);
     }
     // 8. 真编译 + 真执行。
@@ -6098,37 +6095,7 @@ struct TrackSource {
 /// `a_compressed_track_source_peak_is_taken_before_the_insert_chain`）：**会执行压缩的
 /// 源轨**把声相搬到了输出级 ⇒ 这类轨的 `sources[].peak` 是**声相之前**的读数
 /// （`pan == 0` 时与搬前逐位相同）。插入链在探针之后 ⇒ **压缩本身**永远不改这个数。
-struct PeakTap {
-    /// 内层源（轨源，或包了效果器的轨源；⛔ 不是“必为 TrackSource”）。
-    inner: Box<dyn AudioSource>,
-    /// 峰值位型（非负有限 `f32` 的位型与数值同序 ⇒ `fetch_max` 就是"取更大"）。
-    peak_bits: Arc<AtomicU32>,
-}
-
-impl AudioSource for PeakTap {
-    /// ⭐ 第五份报告 B-1：定位转发给内层源（探针本身无位置状态）。
-    fn seek_to(&mut self, frame: u64) -> Result<(), String> {
-        self.inner.seek_to(frame)
-    }
-
-    /// ⭐ 逐件＋侧链落点修复（2026-11-19）：探针只读、不持状态，
-    /// lane 键路由转发给内层源（与 `seek_to` 同一条转发纪律）。
-    /// 缺这层转发时，每个被探针包住的源都会被 `execute` 误判成
-    /// "不是逐件分组源"—— 出厂侧链预置（trap/phonk）端到端渲染
-    /// 正是这样被假拒绝的。
-    fn attach_lane_keys(&mut self, routes: &[LaneKeyRoute]) -> bool {
-        self.inner.attach_lane_keys(routes)
-    }
-
-    fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
-        self.inner.render_block(context, out)?;
-        let peak = math::peak_of(out);
-        if peak > 0.0 {
-            self.peak_bits.fetch_max(peak.to_bits(), Ordering::Relaxed);
-        }
-        Ok(())
-    }
-}
+use yeban_render::clip_source::PeakTap;
 
 impl TrackSource {
     /// 把音频片段的区间夹进母带长度（母带长度在构造之后才知道）。

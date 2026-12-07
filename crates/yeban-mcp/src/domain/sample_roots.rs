@@ -44,7 +44,7 @@ mod tests {
         );
         assert_eq!(
             linux_default,
-            PathBuf::from("/home/crow/.local/share/yeban/samples")
+            PathBuf::from("/Users/crow/.local/share/yeban/samples")
         );
         assert_eq!(linux_none, PathBuf::from("yeban/samples"));
         assert_eq!(

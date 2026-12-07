@@ -307,43 +307,7 @@ impl AudioSource for CancelSource {
     }
 }
 
-struct PeakTap {
-    /// 真正的音源（引擎乐器 / SFZ / 最小音源 ＋ 音频片段）。
-    inner: Box<dyn AudioSource>,
-    /// 峰值位型（见类型文档）。
-    peak_bits: Arc<AtomicU32>,
-}
-
-impl AudioSource for PeakTap {
-    /// ⭐ 第五份报告 B-1（app 侧补齐）：定位转发给内层源（探针本身
-    /// 无位置状态；与 MCP 的 `PeakTap::seek_to` 同形）。峰值读数不因
-    /// 定位清零 —— 定位发生在任何一块渲染之前，读数本就还是 0。
-    fn seek_to(&mut self, frame: u64) -> Result<(), String> {
-        self.inner.seek_to(frame)
-    }
-
-    /// ⭐ 逐件＋侧链落点修复（2026-11-19）：探针只读、不持状态，
-    /// lane 键路由转发给内层源。缺这层转发时每个被探针包住的源
-    /// 都会被 `execute` 误判成"不是逐件分组源"（与 MCP 的
-    /// `PeakTap` 同一条缝，两个构造器各中一次）。
-    fn attach_lane_keys(&mut self, routes: &[LaneKeyRoute]) -> bool {
-        self.inner.attach_lane_keys(routes)
-    }
-
-    fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
-        self.inner.render_block(context, out)?;
-        let mut peak = 0.0_f32;
-        for sample in out.iter() {
-            if sample.is_finite() {
-                peak = peak.max(sample.abs());
-            }
-        }
-        if peak > 0.0 {
-            self.peak_bits.fetch_max(peak.to_bits(), Ordering::Relaxed);
-        }
-        Ok(())
-    }
-}
+use yeban_render::clip_source::PeakTap;
 
 /// 一条轨的**引擎层轨增益门**（可闻门 ＝ 静音/独奏 × 推子 × …）——⭐ **引擎的同一个算子**。
 ///
@@ -1659,10 +1623,7 @@ fn render_project_f32_with_plans_under_impl(
     for (track_id, source) in std::mem::take(&mut sources) {
         let bits = Arc::new(AtomicU32::new(0));
         peak_bits.insert(track_id, Arc::clone(&bits));
-        let tapped_source: Box<dyn AudioSource> = Box::new(PeakTap {
-            inner: source,
-            peak_bits: bits,
-        });
+        let tapped_source: Box<dyn AudioSource> = Box::new(PeakTap::new(source, bits));
         let tapped_source: Box<dyn AudioSource> = match &cancel {
             Some(cancel) => Box::new(CancelSource {
                 inner: tapped_source,
@@ -2830,10 +2791,7 @@ mod tests {
         check(&seen, &calls);
         // 峰值探针。
         let (stub, seen, calls) = make(false);
-        let mut source = PeakTap {
-            inner: Box::new(stub),
-            peak_bits: std::sync::Arc::new(AtomicU32::new(0)),
-        };
+        let mut source = PeakTap::new(Box::new(stub), std::sync::Arc::new(AtomicU32::new(0)));
         source.seek_to(48_000).expect("探针定位必须成功");
         check(&seen, &calls);
         // 子源拒绝 ⇒ 整体拒绝，错误原文透传。

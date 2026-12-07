@@ -5,10 +5,11 @@
 //! 并把区间有效边界裁剪与无淡入淡出快路径提到逐帧循环外（逐位等价，零逐帧 `Option` 分支）。
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use yeban_model::clip_fade::ClipFadeWindow;
 
-use crate::render::{AudioSource, BlockContext, RenderError};
+use crate::render::{AudioSource, BlockContext, LaneKeyRoute, RenderError};
 
 /// 素材声道数 → 母线声道数的映射方式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -267,6 +268,47 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+/// 音源峰值探针：透传内层 [`AudioSource`] 渲染并原子记录最大绝对样本峰值位型。
+///
+/// 由 `yeban-app` 离线导出与 `yeban-mcp` 母带渲染共用，避免重复实现 `seek_to` 与
+/// `attach_lane_keys` 转发。
+pub struct PeakTap {
+    inner: Box<dyn AudioSource>,
+    peak_bits: Arc<AtomicU32>,
+}
+
+impl PeakTap {
+    /// 包装一个音源并共享峰值原子槽。
+    #[must_use]
+    pub fn new(inner: Box<dyn AudioSource>, peak_bits: Arc<AtomicU32>) -> Self {
+        Self { inner, peak_bits }
+    }
+}
+
+impl AudioSource for PeakTap {
+    fn seek_to(&mut self, frame: u64) -> Result<(), String> {
+        self.inner.seek_to(frame)
+    }
+
+    fn attach_lane_keys(&mut self, routes: &[LaneKeyRoute]) -> bool {
+        self.inner.attach_lane_keys(routes)
+    }
+
+    fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
+        self.inner.render_block(context, out)?;
+        let mut peak = 0.0_f32;
+        for &sample in out.iter() {
+            if sample.is_finite() {
+                peak = peak.max(sample.abs());
+            }
+        }
+        if peak > 0.0 {
+            self.peak_bits.fetch_max(peak.to_bits(), Ordering::Relaxed);
         }
         Ok(())
     }

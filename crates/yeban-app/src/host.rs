@@ -11043,19 +11043,33 @@ fn macro_value_from_fraction(fraction: f32) -> f32 {
     (fraction.clamp(0.0, 1.0) * 100.0).round() / 100.0
 }
 
-/// 拖动期的**视觉预览**：只改 `macro-values` / `macro-value-labels` 里那一格，⛔ 不碰工程。
+/// 拖动期的**视觉预览**：就地改 `macro-values` / `macro-value-labels` 里那一格，⛔ 不碰工程、不重建 VecModel。
 fn preview_macro_value(ui: &MainWindow, macro_index: usize, value: f32) {
-    let mut values = read_lengths(&ui.get_macro_values());
-    let Some(slot) = values.get_mut(macro_index) else {
+    let values_model = ui.get_macro_values();
+    if macro_index >= values_model.row_count() {
         return;
-    };
-    *slot = value;
-    let mut labels = read_strings(&ui.get_macro_value_labels());
-    if let Some(label) = labels.get_mut(macro_index) {
-        *label = crate::bridge::macro_value_display(value);
     }
-    ui.set_macro_values(lengths(&values));
-    ui.set_macro_value_labels(strings(&labels));
+    if let Some(vec_model) = values_model.as_any().downcast_ref::<VecModel<f32>>() {
+        vec_model.set_row_data(macro_index, value);
+    } else {
+        let mut values = read_lengths(&values_model);
+        values[macro_index] = value;
+        ui.set_macro_values(lengths(&values));
+    }
+    let labels_model = ui.get_macro_value_labels();
+    if macro_index < labels_model.row_count() {
+        let display = crate::bridge::macro_value_display(value);
+        if let Some(vec_model) = labels_model
+            .as_any()
+            .downcast_ref::<VecModel<slint::SharedString>>()
+        {
+            vec_model.set_row_data(macro_index, display.into());
+        } else {
+            let mut labels = read_strings(&labels_model);
+            labels[macro_index] = display;
+            ui.set_macro_value_labels(strings(&labels));
+        }
+    }
 }
 
 /// 宏面板的**写入面**：一个滑块手势 = **恰好一次** [`UndoPort::commit_ops`]
@@ -11738,16 +11752,25 @@ enum SendGainGesture {
 /// 换掉、下标漂移，也不会把预览写到另一条发送上（找不到就不写）。
 fn preview_send_gain(ui: &MainWindow, edge_id: yeban_model::EntityId, value_db: f32) {
     let edge_id = edge_id.to_canonical_string();
-    let ids = read_strings(&ui.get_send_edge_ids());
-    let Some(index) = ids.iter().position(|id| *id == edge_id) else {
+    let ids_model = ui.get_send_edge_ids();
+    let Some(index) = (0..ids_model.row_count()).find(|&i| {
+        ids_model
+            .row_data(i)
+            .is_some_and(|id| id.as_str() == edge_id)
+    }) else {
         return;
     };
-    let mut gains = read_lengths(&ui.get_send_gain_dbs());
-    let Some(slot) = gains.get_mut(index) else {
+    let gains_model = ui.get_send_gain_dbs();
+    if index >= gains_model.row_count() {
         return;
-    };
-    *slot = value_db;
-    ui.set_send_gain_dbs(lengths(&gains));
+    }
+    if let Some(vec_model) = gains_model.as_any().downcast_ref::<VecModel<f32>>() {
+        vec_model.set_row_data(index, value_db);
+    } else {
+        let mut gains = read_lengths(&gains_model);
+        gains[index] = value_db;
+        ui.set_send_gain_dbs(lengths(&gains));
+    }
 }
 
 /// `[string]` 属性 → `Vec<String>`（读回视图态；写方向是 [`strings`]）。
