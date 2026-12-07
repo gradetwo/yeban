@@ -909,8 +909,8 @@
 //!   导出侧 `yeban-app::sfz_load::SfzTrackSource` 在 note-on 段之后叠这一段。
 //! * **尺寸**：`PreparedRegion` 6256 → **6296**（＋40）；`SfzVoicePool` 4800 → **6464**
 //!   （＋1664）；`SfzVoice` 40 / `EngineRuntime` 45888 **＋0**。
-//! * **仍未做**：延音踏板状态（`TriggerEvent` 的 `pedal_down` 已就绪、引擎无来源）、
-//!   `rt_decayN`、"对应 attack region" 判定 —— 逐条登记在
+//! * **已接线**：延音踏板状态（`pedal_down` ＋ `sustained[128]`，`SynthEngine::set_sustain_pedal` 见 `synth.rs:2655`；判据 `tests/sfz_sustain_pedal.rs` P1～P3）；
+//!   `rt_decayN`、"对应 attack region" 判定仍未做 —— 逐条登记在
 //!   `docs/ledger/sfz-release-samples-notes.md` §6。
 //! * 判据：`tests/sfz_release_trigger.rs` 的 T1～T5。
 //!

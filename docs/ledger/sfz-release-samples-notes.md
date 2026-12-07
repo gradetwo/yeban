@@ -7,7 +7,7 @@
 
 ## §1 缺口与语料（2026-11-16 实测）
 
-**指标**：`git ls-files -z` 的 1 398 份 `assets/samples/**/*.sfz`（剥 `//` 与 `/* */`），
+**指标**：`git ls-files -z` 的 1 397 份 `assets/samples/**/*.sfz`（剥 `//` 与 `/* */`），
 按 `(?:^|[\s])([A-Za-z_][A-Za-z_0-9]*)\s*=` 取 opcode 名；单位＝文件数／次数。
 
 | opcode | 文件数 | 次数 | 修前行为 |
@@ -49,7 +49,7 @@
 | D1 | **释放声部的力度 = 该键最近一次 note-on 的力度** | 规范的 `trigger` 页对释放声部的力度来源**没有**规定；MIDI note-off 的力度在多数 DAW 里是 0（用它 ⇒ 释放采样全静音）。池里记 `key_velocity[128]`（128 B）。 |
 | D2 | **两张掩码分开**：note-on 掩码 / 释放掩码 | 一条区域的"可播范围"在两侧本来就不同（事件族是静态事实）；共用一格必然有一侧错（修前正是 note-on 掩码把释放族清零）。代价 `＋32 B/区域`。 |
 | D3 | **释放族用独立的轮替计数**（`release_occurrence[128]`） | 同一条区域表上两族可以各有自己的 `seq_position` 组；共用一格会让两族的"第 n 次"互相推进。代价 `＋512 B/池`。 |
-| D4 | **延音踏板不在引擎建模**：note-off 一律按 `pedal_down = false` 处理 | 引擎没有踏板状态（现读 `synth.rs` 零处）；`release` 与 `release_key` 因此都在**键松开**时发声。⚠ 与 `ADR-0071`（踏板进自动化泳道）不冲突：那是控制面。**登记为待接**（见 §6）。 |
+| D4 | **延音踏板已接线**：`SfzVoicePool` 持有 `pedal_down` ＋ `sustained[128]`；`SynthEngine::set_sustain_pedal` 在踩下时只响 `release_key` 并挂起，松开时逐个 `release` | 现读 `crates/yeban-engine/src/sfz_instrument.rs:882-885` 的 `pedal_down`/`sustained[128]`，`crates/yeban-engine/src/synth.rs:2655` 的 `set_sustain_pedal`，判据 `tests/sfz_sustain_pedal.rs` P1～P3。⚠ 与 `ADR-0071`（踏板进自动化泳道）不冲突：那是控制面。 |
 | D5 | 释放声部 **`end_sample = u64::MAX`**（没有后续 note-off 停它） | 规范"as if `loop_mode=one_shot`" ⇒ 播到样本尾；`release_note` 对 `one_shot` 本来就忽略。 |
 | D6 | 离线 `rt_decay` 用**调用方给的 `held_frames`**；实时用 `off_frame − key_on_frame` | 两条路都有"按住时长"的原始事实 ⇒ ⛔ 不引入第二套时间基准。 |
 
@@ -67,9 +67,9 @@
 | 离线 | `SfzInstrument::render_release_into_from_samples(.., held_frames, ..)` | 从 `out[held_frames]` 起写；`NoteInputs` 增 `event` / `frame_offset` / `rt_decay_held_frames` |
 | 导出 | `yeban-app::sfz_load::SfzTrackSource::ensure_rendered` | note-on 段之后叠释放段，按需扩容（重渲染不拼接） |
 
-**尺寸**：`PreparedRegion` `6256 → 6296`（＋40 ＝ 两张 `[u64;2]` 掩码 32 ＋ `rt_decay` 与对齐 8）；
-`SfzVoicePool` `4800 → 6464`（＋1664 ＝ `key_on_frame` 1024 ＋ `release_occurrence` 512 ＋
-`key_velocity` 128 ＋ 对齐）；`SfzVoice` 40 / `EngineRuntime` 45888 **＋0**。
+**尺寸**：当前代码注释口径 `PreparedRegion` **6456 B**（`crates/yeban-engine/src/sfz_instrument.rs:5199`）、
+`SfzVoicePool` **6600 B**（同文件 `:886`）、`EngineRuntime` **200112 B**（同文件 `:761-762`）；
+`SfzVoice` **40 B** 仍准确。以上取自代码注释，不是本片重新 `size_of` 实测。
 
 ---
 
@@ -92,10 +92,9 @@
 
 ## §6 仍未做 / 已知边界（如实登记）
 
-1. **延音踏板**：引擎没有踏板状态 ⇒ `trigger=release` 在踏板踩下时也会跟着**键**松开
-   发声（规范要求等踏板松开）。要接需要会话运行态的 CC64 与"延迟 note-off"语义；
-   `TriggerEvent::NoteOff { pedal_down }` 这一层**已经就绪**（`yeban-sfz` 的谓词已判），
-   只差引擎的踏板状态来源。
+1. **延音踏板（已落地）**：`SfzVoicePool` 已有 `pedal_down` ＋ `sustained[128]`（`crates/yeban-engine/src/sfz_instrument.rs:882-885`），
+   `SynthEngine::set_sustain_pedal` 已在 `crates/yeban-engine/src/synth.rs:2655` 接线；`TriggerEvent::NoteOff { pedal_down }` 与 `PedalUp` 谓词生效。
+   判据 `tests/sfz_sustain_pedal.rs` P1～P3：踩下只响 `release_key`、松开只响 `release`、重触发清挂起位。
 2. **`rt_decayN`**（ARIA 扩展，按时间区间选不同衰减率）：语料 **0** 处，未做。
 3. **"对应的 attack region"判定**（ARIA / DropZone 要求存在对应起音区域才响）：
    规范自陈 "varies considerably between SFZ players"，本片**不发明**（与
