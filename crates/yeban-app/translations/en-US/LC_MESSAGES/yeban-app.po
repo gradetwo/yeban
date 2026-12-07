@@ -1042,6 +1042,9 @@ msgstr "Invert polarity of this track"
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Track {} Meter — Peak {} RMS {} dBFS"
 
+msgid "轨道 {} 电平表 峰值 {} dBFS"
+msgstr "Track {} Meter — Peak {} dBFS"
+
 msgid "轨道 {} 推子"
 msgstr "Track {} Fader"
 
@@ -1074,6 +1077,9 @@ msgstr "Master Solo"
 
 msgid "主控电平表 峰值 {} RMS {} dBFS"
 msgstr "Master Meter — Peak {} RMS {} dBFS"
+
+msgid "主控电平表 峰值 {} dBFS"
+msgstr "Master Meter — Peak {} dBFS"
 
 msgid "主控推子"
 msgstr "Master Fader"
@@ -3368,6 +3374,21 @@ msgstr "MIDI Input..."
 
 msgid "MIDI 输入设置"
 msgstr "MIDI Input Settings"
+
+msgid "MIDI 学习"
+msgstr "MIDI Learn"
+
+msgid "学习音量"
+msgstr "Learn volume"
+
+msgid "学习音量…"
+msgstr "Learning volume…"
+
+msgid "学习声相"
+msgstr "Learn pan"
+
+msgid "学习声相…"
+msgstr "Learning pan…"
 
 msgid "停用 MIDI 输入"
 msgstr "Disable MIDI Input"

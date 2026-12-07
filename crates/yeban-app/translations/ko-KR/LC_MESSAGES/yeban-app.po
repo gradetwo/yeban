@@ -1042,6 +1042,9 @@ msgstr "이 트랙의 극성 반전"
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "트랙 {} 미터 — 피크 {} RMS {} dBFS"
 
+msgid "轨道 {} 电平表 峰值 {} dBFS"
+msgstr "트랙 {} 미터 — 피크 {} dBFS"
+
 msgid "轨道 {} 推子"
 msgstr "트랙 {} 페이더"
 
@@ -1074,6 +1077,9 @@ msgstr "마스터 솔로"
 
 msgid "主控电平表 峰值 {} RMS {} dBFS"
 msgstr "마스터 미터 — 피크 {} RMS {} dBFS"
+
+msgid "主控电平表 峰值 {} dBFS"
+msgstr "마스터 미터 — 피크 {} dBFS"
 
 msgid "主控推子"
 msgstr "마스터 페이더"
@@ -3368,6 +3374,21 @@ msgstr "MIDI 입력..."
 
 msgid "MIDI 输入设置"
 msgstr "MIDI 입력 설정"
+
+msgid "MIDI 学习"
+msgstr "MIDI 학습"
+
+msgid "学习音量"
+msgstr "볼륨 학습"
+
+msgid "学习音量…"
+msgstr "볼륨 학습 중…"
+
+msgid "学习声相"
+msgstr "팬 학습"
+
+msgid "学习声相…"
+msgstr "팬 학습 중…"
 
 msgid "停用 MIDI 输入"
 msgstr "MIDI 입력 끄기"

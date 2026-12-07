@@ -1042,6 +1042,9 @@ msgstr "Invertir la polaridad de esta pista"
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Medidor de la pista {}: pico {} RMS {} dBFS"
 
+msgid "轨道 {} 电平表 峰值 {} dBFS"
+msgstr "Medidor de la pista {}: pico {} dBFS"
+
 msgid "轨道 {} 推子"
 msgstr "Fader de la pista {}"
 
@@ -1074,6 +1077,9 @@ msgstr "Solo maestro"
 
 msgid "主控电平表 峰值 {} RMS {} dBFS"
 msgstr "Medidor maestro: pico {} RMS {} dBFS"
+
+msgid "主控电平表 峰值 {} dBFS"
+msgstr "Medidor maestro: pico {} dBFS"
 
 msgid "主控推子"
 msgstr "Fader maestro"
@@ -3368,6 +3374,21 @@ msgstr "Entrada MIDI..."
 
 msgid "MIDI 输入设置"
 msgstr "Configuración de entrada MIDI"
+
+msgid "MIDI 学习"
+msgstr "Aprendizaje MIDI"
+
+msgid "学习音量"
+msgstr "Aprender volumen"
+
+msgid "学习音量…"
+msgstr "Aprendiendo volumen…"
+
+msgid "学习声相"
+msgstr "Aprender panorama"
+
+msgid "学习声相…"
+msgstr "Aprendiendo panorama…"
 
 msgid "停用 MIDI 输入"
 msgstr "Desactivar entrada MIDI"

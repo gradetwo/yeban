@@ -1042,6 +1042,9 @@ msgstr "Инвертировать полярность этой дорожки"
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Измеритель дорожки {}: пик {} RMS {} dBFS"
 
+msgid "轨道 {} 电平表 峰值 {} dBFS"
+msgstr "Измеритель дорожки {}: пик {} dBFS"
+
 msgid "轨道 {} 推子"
 msgstr "Фейдер дорожки {}"
 
@@ -1074,6 +1077,9 @@ msgstr "Соло мастера"
 
 msgid "主控电平表 峰值 {} RMS {} dBFS"
 msgstr "Мастер-измеритель: пик {} RMS {} dBFS"
+
+msgid "主控电平表 峰值 {} dBFS"
+msgstr "Мастер-измеритель: пик {} dBFS"
 
 msgid "主控推子"
 msgstr "Мастер-фейдер"
@@ -3368,6 +3374,21 @@ msgstr "Вход MIDI..."
 
 msgid "MIDI 输入设置"
 msgstr "Настройки входа MIDI"
+
+msgid "MIDI 学习"
+msgstr "Обучение MIDI"
+
+msgid "学习音量"
+msgstr "Обучить громкость"
+
+msgid "学习音量…"
+msgstr "Идёт обучение громкости…"
+
+msgid "学习声相"
+msgstr "Обучить панораму"
+
+msgid "学习声相…"
+msgstr "Идёт обучение панорамы…"
 
 msgid "停用 MIDI 输入"
 msgstr "Отключить вход MIDI"

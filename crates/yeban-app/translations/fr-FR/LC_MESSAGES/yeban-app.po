@@ -1042,6 +1042,9 @@ msgstr "Inverser la polarité de cette piste"
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Mesureur de la piste {} — crête {} RMS {} dBFS"
 
+msgid "轨道 {} 电平表 峰值 {} dBFS"
+msgstr "Mesureur de la piste {} — crête {} dBFS"
+
 msgid "轨道 {} 推子"
 msgstr "Fader de la piste {}"
 
@@ -1074,6 +1077,9 @@ msgstr "Solo master"
 
 msgid "主控电平表 峰值 {} RMS {} dBFS"
 msgstr "Mesureur master — crête {} RMS {} dBFS"
+
+msgid "主控电平表 峰值 {} dBFS"
+msgstr "Mesureur master — crête {} dBFS"
 
 msgid "主控推子"
 msgstr "Fader master"
@@ -3368,6 +3374,21 @@ msgstr "Entrée MIDI..."
 
 msgid "MIDI 输入设置"
 msgstr "Paramètres d’entrée MIDI"
+
+msgid "MIDI 学习"
+msgstr "Apprentissage MIDI"
+
+msgid "学习音量"
+msgstr "Apprendre le volume"
+
+msgid "学习音量…"
+msgstr "Apprentissage du volume…"
+
+msgid "学习声相"
+msgstr "Apprendre le panoramique"
+
+msgid "学习声相…"
+msgstr "Apprentissage du panoramique…"
 
 msgid "停用 MIDI 输入"
 msgstr "Désactiver l’entrée MIDI"

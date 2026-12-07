@@ -1042,6 +1042,9 @@ msgstr "このトラックの極性を反転"
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "トラック{}メーター ピーク{} RMS {} dBFS"
 
+msgid "轨道 {} 电平表 峰值 {} dBFS"
+msgstr "トラック{}メーター ピーク{} dBFS"
+
 msgid "轨道 {} 推子"
 msgstr "トラック{}フェーダー"
 
@@ -1074,6 +1077,9 @@ msgstr "マスターソロ"
 
 msgid "主控电平表 峰值 {} RMS {} dBFS"
 msgstr "マスターメーター ピーク{} RMS {} dBFS"
+
+msgid "主控电平表 峰值 {} dBFS"
+msgstr "マスターメーター ピーク{} dBFS"
 
 msgid "主控推子"
 msgstr "マスターフェーダー"
@@ -3368,6 +3374,21 @@ msgstr "MIDI 入力..."
 
 msgid "MIDI 输入设置"
 msgstr "MIDI 入力設定"
+
+msgid "MIDI 学习"
+msgstr "MIDI ラーン"
+
+msgid "学习音量"
+msgstr "音量を学習"
+
+msgid "学习音量…"
+msgstr "音量学習中…"
+
+msgid "学习声相"
+msgstr "パンを学習"
+
+msgid "学习声相…"
+msgstr "パン学習中…"
 
 msgid "停用 MIDI 输入"
 msgstr "MIDI 入力を無効化"
