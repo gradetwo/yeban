@@ -33,7 +33,7 @@ de cada uno:
   \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
 \end{enumerate}
 
-\textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: ¿hay alguna pista (o el bus maestro) en solo o en silencio que corte el sonido? ¿Es normal el estado de escucha de la exportación de stems? ¿Existe la ruta de salida y es correcto el formato? No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
+\textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: ¿hay alguna pista (o el bus maestro) en solo o en silencio que corte el sonido? ¿afectan el solo o el silencio a la exportación de stems? ¿Existe la ruta de salida y es correcto el formato? No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
 
 \screenshot{ch11-silence-checklist}{La lista de comprobación de silencio tal como se presenta en el panel de ayuda}
 
@@ -74,35 +74,22 @@ $\cdot$ búfer ...~», el valor en Hz es la frecuencia que el dispositivo **nego
 no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
 dispositivo aún puede reproducir, la línea añade «~proyecto X Hz, conversión en tiempo real~»,
 es decir, el audio se convierte justo antes de la salida. Ajustes $\to$ Audio tiene un
-selector de frecuencia: la primera entrada, «~Seguir al proyecto (X Hz)~», borra la
-excepción y pide la frecuencia del proyecto; las demás son las frecuencias estándar que
+selector de frecuencia: la primera entrada pide seguir la frecuencia del proyecto y borra la
+excepción; las demás son las frecuencias estándar que
 declara el dispositivo.
 
 Elegir una frecuencia solo cambia la frecuencia solicitada **del lado del dispositivo**,
 nunca \texttt{audio\_config.sample\_rate} del proyecto; si el dispositivo no puede dar la
 frecuencia elegida, la aplicación recurre a su frecuencia preferida y pasa a conversión en
-tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura dice «~Proyecto X
-$\cdot$ Dispositivo Y~», y si no coinciden aparece debajo «~Frecuencias incoherentes: proyecto
-X Hz, dispositivo Y Hz, conversión en tiempo real~». Sin dispositivo de salida, no se muestra el selector y el panel dice «~Sin dispositivo de salida: no se puede cambiar la frecuencia de muestreo~» ; con dispositivo pero menos de dos frecuencias estándar declaradas, no se muestra el selector y el panel dice «~Este dispositivo no admite cambiar de frecuencia de muestreo~».
+tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra las
+frecuencias del proyecto y del dispositivo, y si no coinciden indica aparte que no coinciden
+y que el audio se convierte en tiempo real. Sin dispositivo de salida, no se muestra el selector y el panel indica que no hay dispositivo de salida y no se puede cambiar la frecuencia de muestreo; con dispositivo pero menos de dos frecuencias estándar declaradas, no se muestra el selector y el panel indica que el dispositivo no admite cambiar de frecuencia de muestreo.
 
 Al elegir otra salida y no poder abrirse la nueva, la aplicación revierte tres lugares a la
 vez — la entrada del dispositivo en el archivo de ajustes, el valor vivo de la salida en
-marcha y el índice seleccionado en el panel — y avisa «~Error al cambiar la salida: ...; se
-volvió al dispositivo anterior~». Un cambio fallido nunca deja el estado a medias en el que
+marcha y el índice seleccionado en el panel — y avisa de que no se pudo cambiar la salida y
+se volvió al dispositivo anterior. Un cambio fallido nunca deja el estado a medias en el que
 los ajustes dicen A y en realidad suena B.
-
-En la línea de estado «Salida actual: dispositivo · Hz · canales · búfer …», el valor en
-Hz es la tasa negociada con el dispositivo y puede diferir de la tasa del proyecto. El selector
-de tasa de muestreo de los ajustes de audio empieza por «Seguir proyecto (tasa del proyecto)» y
-luego lista las tasas estándar que admite el dispositivo; si no hay dispositivo de salida, el panel muestra «Sin dispositivo de salida: no se puede cambiar la frecuencia de muestreo» en lugar del selector; si admite menos de dos, el panel
-muestra «Este dispositivo no admite cambiar la tasa de muestreo» en lugar del selector, y si
-proyecto y dispositivo difieren el panel lo indica aparte. Si falla el cambio de dispositivo de
-salida, la aplicación revierte a la vez el archivo de ajustes, el valor vivo de la producción y
-el índice en pantalla al dispositivo anterior, y muestra el toast «Error al cambiar el
-dispositivo de salida: …; se ha vuelto al dispositivo anterior», de modo que un dispositivo
-ausente en ese momento nunca queda como mal valor por defecto en el próximo arranque.
-
-Elegir una frecuencia solo cambia la frecuencia solicitada del lado del dispositivo, nunca 	exttt{audio\_config.sample\_rate} del proyecto.
 
 \subsection{Valores seguros por defecto}
 
@@ -131,8 +118,7 @@ de vinculación.
 El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 4 GB,
 \texttt{cargo test -p yeban-app} es eliminado por el kernel (SIGKILL de rustc) a
 aproximadamente los 35 minutos, sin dar resultados; mover el mismo tipo de
-afirmaciones a un crate más ligero (\texttt{yeban-model}) compiló en aproximadamente
-1m39s y se ejecutó en aproximadamente 1s. El umbral práctico para la verificación del
+afirmaciones a un crate más ligero (\texttt{yeban-model}) se compiló y se ejecutó con normalidad. El umbral práctico para la verificación del
 lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de
 la aplicación solo puede ser cambios estáticos — no afirmes que se ejecutaron
 pruebas.
