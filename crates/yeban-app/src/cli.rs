@@ -911,7 +911,7 @@ pub fn usage_text() -> String {
                            只为本机自动化验收存在; 真实用户会话不应打开。
   --open-plugin-editor <path>
                            打开指定 VST3 插件 (.vst3 路径) 的原生 GUI 编辑器 (macOS 一期;
-                           需 `--features experimental-vst3` 构建)。
+                           VST3 宿主随常规构建无条件编译，无需任何 Cargo 特性开关)。
 
 运行形态:
   yeban-app                启动 GUI (需要显示器; 进入阻塞事件循环)
@@ -9413,6 +9413,10 @@ mod tests {
         assert!(
             help.contains("--open-plugin-editor <path>") && help.contains("macOS 一期"),
             "--help 必须列出 --open-plugin-editor <path> 并注明 macOS 一期"
+        );
+        assert!(
+            !help.contains("experimental-vst3") && help.contains("无需任何 Cargo 特性开关"),
+            "--help 不得要求不存在的 experimental-vst3 特性，并须说明常规构建直接可用"
         );
         assert!(
             help.contains("--project-sample <default|demo|filled|empty>"),
