@@ -403,45 +403,6 @@ fn bake_request(
     }
 }
 
-/// 非侧链音频边（与分轨 `audio_edges` 同一条过滤：侧链不载音频）。
-fn audio_edges(project: &YebanProjectV1) -> Vec<(EntityId, EntityId)> {
-    project
-        .routing_graph
-        .edges
-        .values()
-        .filter(|edge| edge.kind != RoutingKind::Sidechain)
-        .map(|edge| (edge.source_node, edge.destination_node))
-        .collect()
-}
-
-/// 沿音频边**反向**可达的节点集（含起点自身；与分轨 `reachable_reverse` 同式）。
-fn reachable_reverse(edges: &[(EntityId, EntityId)], start: EntityId) -> BTreeSet<EntityId> {
-    let mut seen = BTreeSet::from([start]);
-    let mut frontier = vec![start];
-    while let Some(node) = frontier.pop() {
-        for &(source, destination) in edges {
-            if destination == node && seen.insert(source) {
-                frontier.push(source);
-            }
-        }
-    }
-    seen
-}
-
-/// 沿音频边**正向**可达的节点集（含起点自身；与分轨 `reachable_forward` 同式）。
-fn reachable_forward(edges: &[(EntityId, EntityId)], start: EntityId) -> BTreeSet<EntityId> {
-    let mut seen = BTreeSet::from([start]);
-    let mut frontier = vec![start];
-    while let Some(node) = frontier.pop() {
-        for &(source, destination) in edges {
-            if source == node && seen.insert(destination) {
-                frontier.push(destination);
-            }
-        }
-    }
-    seen
-}
-
 /// 判定一条轨是不是**可烘焙的总线轨**（与分轨 `bus_stem_kind` 同一条判据）：
 /// 在路由图里、有音频入边、能沿音频边到达主总线、且祖先集（含自身）里至少
 /// 一个节点自带内容（片段或采样器）。上游全空的总线输出恒为静音 ⇒ `None`。
@@ -449,15 +410,15 @@ fn bus_bake_kind(project: &YebanProjectV1, track_id: EntityId) -> Option<BakeKin
     if !project.routing_graph.nodes.contains(&track_id) {
         return None;
     }
-    let edges = audio_edges(project);
+    let edges = project.routing_graph.audio_edges();
     if !edges
         .iter()
         .any(|&(_, destination)| destination == track_id)
     {
         return None;
     }
-    let ancestors = reachable_reverse(&edges, track_id);
-    let descendants = reachable_forward(&edges, track_id);
+    let ancestors = yeban_model::RoutingGraph::reachable_reverse(&edges, track_id);
+    let descendants = yeban_model::RoutingGraph::reachable_forward(&edges, track_id);
     if !descendants.contains(&project.master_bus_track_id) {
         return None;
     }
@@ -481,8 +442,9 @@ fn bus_bake_kind(project: &YebanProjectV1, track_id: EntityId) -> Option<BakeKin
 /// `mute` 处理：`mute` 会把它的输出级一并归零、连**路过**它的目标信号也
 /// 消掉；正确做法是只摘掉它自己的片段 / 采样器、保留总线通路。
 fn content_bus_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
-    let edges = audio_edges(project);
-    let reach_master = reachable_reverse(&edges, project.master_bus_track_id);
+    let edges = project.routing_graph.audio_edges();
+    let reach_master =
+        yeban_model::RoutingGraph::reachable_reverse(&edges, project.master_bus_track_id);
     project
         .routing_graph
         .nodes
@@ -621,8 +583,8 @@ fn neutralize_master(clone: &mut YebanProjectV1) {
 /// 声相 / 相位中和，另加器件清空、片段 / 采样器摘除（实时侧烘焙流经它们时
 /// 这些仍会 live 施加，烘焙里含了就是两遍）。
 fn neutralize_downstream(clone: &mut YebanProjectV1, track_id: EntityId) {
-    let edges = audio_edges(clone);
-    let downstream = reachable_forward(&edges, track_id);
+    let edges = clone.routing_graph.audio_edges();
+    let downstream = yeban_model::RoutingGraph::reachable_forward(&edges, track_id);
     for node in downstream {
         if node == track_id || node == clone.master_bus_track_id {
             continue;
@@ -655,8 +617,8 @@ fn neutralize_downstream(clone: &mut YebanProjectV1, track_id: EntityId) {
 ///
 /// 同时删掉指向已删发送边的 `SendGain` 泳道（边没了，泳道就是悬空引用）。
 fn normalize_outgoing_edges(clone: &mut YebanProjectV1, track_id: EntityId) {
-    let edges = audio_edges(clone);
-    let downstream = reachable_forward(&edges, track_id);
+    let edges = clone.routing_graph.audio_edges();
+    let downstream = yeban_model::RoutingGraph::reachable_forward(&edges, track_id);
     let mut deleted_send_edges: BTreeSet<EntityId> = BTreeSet::new();
     clone.routing_graph.edges.retain(|_, edge| {
         if edge.kind == RoutingKind::SendToAux

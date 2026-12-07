@@ -2511,6 +2511,52 @@ impl RoutingGraph {
         true
     }
 
+    /// 路由图里的非侧链音频边 `(source_node, destination_node)`（`Sidechain` 不载音频）。
+    #[must_use]
+    pub fn audio_edges(&self) -> Vec<(EntityId, EntityId)> {
+        self.edges
+            .values()
+            .filter(|edge| edge.kind != RoutingKind::Sidechain)
+            .map(|edge| (edge.source_node, edge.destination_node))
+            .collect()
+    }
+
+    /// 沿给定音频边集**反向**可达的节点集（含起点自身）。
+    #[must_use]
+    pub fn reachable_reverse(
+        edges: &[(EntityId, EntityId)],
+        start: EntityId,
+    ) -> BTreeSet<EntityId> {
+        let mut seen = BTreeSet::from([start]);
+        let mut frontier = vec![start];
+        while let Some(node) = frontier.pop() {
+            for &(source, destination) in edges {
+                if destination == node && seen.insert(source) {
+                    frontier.push(source);
+                }
+            }
+        }
+        seen
+    }
+
+    /// 沿给定音频边集**正向**可达的节点集（含起点自身）。
+    #[must_use]
+    pub fn reachable_forward(
+        edges: &[(EntityId, EntityId)],
+        start: EntityId,
+    ) -> BTreeSet<EntityId> {
+        let mut seen = BTreeSet::from([start]);
+        let mut frontier = vec![start];
+        while let Some(node) = frontier.pop() {
+            for &(source, destination) in edges {
+                if source == node && seen.insert(destination) {
+                    frontier.push(destination);
+                }
+            }
+        }
+        seen
+    }
+
     /// 校验图自洽性。
     ///
     /// 检查项：节点列表无重复；每条边的键与 `id` 一致；边的两端节点都存在；

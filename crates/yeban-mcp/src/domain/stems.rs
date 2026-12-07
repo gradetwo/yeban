@@ -869,46 +869,6 @@ enum StemKind {
     },
 }
 
-/// 路由图里的**音频**边（源, 目的）：`Sidechain` 是键输入、不载音频求和，
-/// 与渲染层 `edge_ids()` 的口径一致（`#337`）。
-fn audio_edges(project: &YebanProjectV1) -> Vec<(EntityId, EntityId)> {
-    project
-        .routing_graph
-        .edges
-        .values()
-        .filter(|edge| edge.kind != RoutingKind::Sidechain)
-        .map(|edge| (edge.source_node, edge.destination_node))
-        .collect()
-}
-
-/// 沿音频边**反向**可达的节点集（含起点自身）。
-fn reachable_reverse(edges: &[(EntityId, EntityId)], start: EntityId) -> BTreeSet<EntityId> {
-    let mut seen = BTreeSet::from([start]);
-    let mut frontier = vec![start];
-    while let Some(node) = frontier.pop() {
-        for &(source, destination) in edges {
-            if destination == node && seen.insert(source) {
-                frontier.push(source);
-            }
-        }
-    }
-    seen
-}
-
-/// 沿音频边**正向**可达的节点集（含起点自身）。
-fn reachable_forward(edges: &[(EntityId, EntityId)], start: EntityId) -> BTreeSet<EntityId> {
-    let mut seen = BTreeSet::from([start]);
-    let mut frontier = vec![start];
-    while let Some(node) = frontier.pop() {
-        for &(source, destination) in edges {
-            if source == node && seen.insert(destination) {
-                frontier.push(destination);
-            }
-        }
-    }
-    seen
-}
-
 /// 判定一条轨是不是**可出 stem 的总线轨**，是则给出它的隔离集。
 ///
 /// 条件（全部是图与内容的事实，⛔ 不看轨名/轨类型字符串）：在路由图里、
@@ -919,15 +879,15 @@ fn bus_stem_kind(project: &YebanProjectV1, track_id: EntityId) -> Option<StemKin
     if !project.routing_graph.nodes.contains(&track_id) {
         return None;
     }
-    let edges = audio_edges(project);
+    let edges = project.routing_graph.audio_edges();
     if !edges
         .iter()
         .any(|&(_, destination)| destination == track_id)
     {
         return None;
     }
-    let ancestors = reachable_reverse(&edges, track_id);
-    let descendants = reachable_forward(&edges, track_id);
+    let ancestors = yeban_model::RoutingGraph::reachable_reverse(&edges, track_id);
+    let descendants = yeban_model::RoutingGraph::reachable_forward(&edges, track_id);
     if !descendants.contains(&project.master_bus_track_id) {
         return None;
     }
@@ -952,8 +912,9 @@ fn bus_stem_kind(project: &YebanProjectV1, track_id: EntityId) -> Option<StemKin
 /// 它的输出级一并归零、连**路过**它的目标信号也消掉；正确做法是只摘掉
 /// 它自己的片段/采样器、保留总线通路（见渲染步）。
 fn bus_source_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
-    let edges = audio_edges(project);
-    let reach_master = reachable_reverse(&edges, project.master_bus_track_id);
+    let edges = project.routing_graph.audio_edges();
+    let reach_master =
+        yeban_model::RoutingGraph::reachable_reverse(&edges, project.master_bus_track_id);
     project
         .routing_graph
         .nodes

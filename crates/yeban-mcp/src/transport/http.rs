@@ -197,7 +197,9 @@ impl HttpError {
         }
     }
 
-    fn outcome(&self) -> HttpResponse {
+    /// 将协议层错误转换为结构化 JSON 错误响应（供 `yeban-mcp` 与 `yeban-ui-mcp` 共用）。
+    #[must_use]
+    pub fn outcome(&self) -> HttpResponse {
         HttpResponse::json(
             self.http_status(),
             error_body(self.kind(), &self.to_string()),
@@ -1027,19 +1029,27 @@ impl HttpServer {
             .map_err(|source| HttpError::Io { source })
     }
 
-    /// 只读头并解析出请求行 / 头（体留空）。
+    /// 只读头并解析出请求行 / 头（体留空），供环回 HTTP 服务共用。
     ///
     /// 一并返回读头时多读到的体字节（见 [`Self::read_head`]）：调用方必须先消费它们再读 socket。
-    fn read_head_request(stream: &mut TcpStream) -> Result<(HttpRequest, Vec<u8>), HttpError> {
+    ///
+    /// # Errors
+    ///
+    /// socket I/O 失败、请求头超限或请求行格式非法。
+    pub fn read_head_request(stream: &mut TcpStream) -> Result<(HttpRequest, Vec<u8>), HttpError> {
         let (head_bytes, leftover) = Self::read_head(&mut *stream)?;
         let head = String::from_utf8_lossy(&head_bytes).into_owned();
         parse_head(&head).map(|request| (request, leftover))
     }
 
-    /// 按 `Content-Length` 读体（**先判长度再分配**）。
+    /// 按 `Content-Length` 读体（**先判长度再分配**），供环回 HTTP 服务共用。
     ///
     /// `leftover` 是读头时同一批读到的体字节：先消费它们，不足的部分再从 socket 补。
-    fn read_body(
+    ///
+    /// # Errors
+    ///
+    /// 缺少/非法 `Content-Length`、体超限或 socket I/O 失败。
+    pub fn read_body(
         stream: &mut TcpStream,
         request: &mut HttpRequest,
         leftover: Vec<u8>,

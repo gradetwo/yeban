@@ -29,22 +29,19 @@
 //! `http.rs` 文件头明确列出的同款边界 —— 环回 + 单用户开发场景，
 //! **不要**把它绑到非环回地址上。
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Mutex, MutexGuard};
 
 use yeban_mcp::security::{BearerToken, Channel};
 use yeban_mcp::transport::http::{
-    BEARER_CHALLENGE, DYNAMIC_PORT, HttpError, HttpRequest, HttpResponse, LOOPBACK_IPV4,
-    MAX_REQUEST_BODY_BYTES, MAX_REQUEST_HEAD_BYTES, SUPPORTED_METHOD, assert_loopback,
-    assert_loopback_peer, parse_head, split_message,
+    BEARER_CHALLENGE, DYNAMIC_PORT, HttpError, HttpRequest, HttpResponse, HttpServer,
+    LOOPBACK_IPV4, MAX_REQUEST_BODY_BYTES, SUPPORTED_METHOD, assert_loopback, assert_loopback_peer,
+    parse_head, split_message,
 };
 
 use crate::service::UiService;
 use crate::transport::UI_MCP_PATH;
-
-/// 头 / 体分隔符。
-const HEAD_TERMINATOR: &[u8] = b"\r\n\r\n";
 
 /// 泵形态（[`UiHttpServer::try_serve_once`]）下**单个连接**的读/写超时。
 ///
@@ -160,26 +157,26 @@ impl UiHttpServer {
     ///
     /// socket I/O 失败（协议层错误会被翻译成错误响应，不在此返回）。
     pub fn handle_stream(&self, stream: &mut TcpStream) -> Result<(), HttpError> {
-        let response = match read_head_request(stream) {
+        let response = match HttpServer::read_head_request(stream) {
             // 方法与端点先判: 否则一个不带 `Content-Length` 的 `GET` 会先撞上 411,
             // 让人以为"服务器要求 body"而不是"服务器不接受这个方法"。
             Ok((mut request, leftover)) => {
                 // 安全校验必须先于方法/路径判断：非法 Host/Origin 打到不存在的
                 // 路径时要回答 403，而不是先泄露“这个路径不存在”的 404。
                 if let Err(error) = request.validate_loopback_security() {
-                    outcome_of(&error)
+                    error.outcome()
                 } else if request.method != SUPPORTED_METHOD {
                     method_not_allowed(&request.method)
                 } else if !matches!(request.path(), UI_MCP_PATH | "/") {
                     unknown_path(&request.target)
                 } else {
-                    match read_body(stream, &mut request, leftover) {
+                    match HttpServer::read_body(stream, &mut request, leftover) {
                         Ok(()) => self.respond(&request),
-                        Err(error) => outcome_of(&error),
+                        Err(error) => error.outcome(),
                     }
                 }
             }
-            Err(error) => outcome_of(&error),
+            Err(error) => error.outcome(),
         };
         stream
             .write_all(&response.to_bytes())
@@ -298,16 +295,8 @@ impl UiHttpServer {
     }
 }
 
-/// 协议层错误 → 响应。
-///
-/// `yeban_mcp::transport::http::HttpError::outcome()` 是**私有**的，所以这四行必须自己写；
-/// 状态码与错误种类仍然来自那边的公开访问器（`http_status()` / `kind()`），
-/// 因此两条 MCP 的错误码形状不会漂移。
 fn outcome_of(error: &HttpError) -> HttpResponse {
-    HttpResponse::json(
-        error.http_status(),
-        error_body(error.kind(), &error.to_string()),
-    )
+    error.outcome()
 }
 
 /// `405 Method Not Allowed`（带 `Allow: POST`）。
@@ -338,125 +327,12 @@ fn error_body(kind: &str, detail: &str) -> String {
     serde_json::json!({"error": {"kind": kind, "detail": detail}}).to_string()
 }
 
-/// 只读头并解析出请求行 / 头（体留空）。
-///
-/// 一并返回读头时多读到的体字节（见 [`read_head`]）：调用方必须先消费它们再读 socket。
 /// 把已 accept 的连接切回阻塞，并给读、写各一个 [`CONNECTION_TIMEOUT`]。
-///
-/// 监听 socket 是非阻塞的（`accept` 要靠它轮询），连接会继承这个标志 ——
-/// 不切回阻塞，第一次 `read` 就立刻 `WouldBlock`。而**不给超时**的代价更大：
-/// 一个"只连不说"的客户端能把单线程的 [`UiHttpServer::serve_forever`] 永久卡死
-/// （T-FIX-38）。两条路径（[`UiHttpServer::try_serve_once`] 与本函数）共用同一套边界。
 fn prepare_connection(stream: &TcpStream) -> std::io::Result<()> {
     stream
         .set_nonblocking(false)
         .and_then(|()| stream.set_read_timeout(Some(CONNECTION_TIMEOUT)))
         .and_then(|()| stream.set_write_timeout(Some(CONNECTION_TIMEOUT)))
-}
-
-fn read_head_request(stream: &mut TcpStream) -> Result<(HttpRequest, Vec<u8>), HttpError> {
-    let (head_bytes, leftover) = read_head(stream)?;
-    let head = String::from_utf8_lossy(&head_bytes).into_owned();
-    parse_head(&head).map(|request| (request, leftover))
-}
-
-/// 按 `Content-Length` 读体（**先判长度再分配**）。
-///
-/// `leftover` 是读头时同一批读到的体字节：先消费它们，不足的部分再从 socket 补。
-fn read_body(
-    stream: &mut TcpStream,
-    request: &mut HttpRequest,
-    leftover: Vec<u8>,
-) -> Result<(), HttpError> {
-    let length = request
-        .parse_content_length()?
-        .ok_or(HttpError::MissingContentLength)?;
-    if length > MAX_REQUEST_BODY_BYTES {
-        return Err(HttpError::BodyTooLarge {
-            declared: length,
-            limit: MAX_REQUEST_BODY_BYTES,
-        });
-    }
-    if length > 0 {
-        let mut body = vec![0_u8; length];
-        let from_leftover = leftover.len().min(length);
-        body[..from_leftover].copy_from_slice(&leftover[..from_leftover]);
-        if from_leftover < length {
-            stream
-                .read_exact(&mut body[from_leftover..])
-                .map_err(|source| HttpError::Io { source })?;
-        }
-        request.body = String::from_utf8_lossy(&body).into_owned();
-    }
-    Ok(())
-}
-
-/// 在累积的头字节中找**第一个**头终止符（[`HEAD_TERMINATOR`] 或 `b"\n\n"`），
-/// 返回终止符末尾（不含）的位置。
-///
-/// 与逐字节 `head.ends_with(…)` 判据等价：逐字节版在终止符的最后一个字节到达时停下，
-/// 也就是流中第一个完整终止符的末尾；两种终止符不会互相嵌套（`\r\n\r\n` 里没有相邻的 `\n\n`），
-/// 因此按位置取最早出现者即等价。
-fn find_head_terminator(head: &[u8]) -> Option<usize> {
-    let mut i = 0;
-    while i + 1 < head.len() {
-        if head[i] == b'\n' && head[i + 1] == b'\n' {
-            return Some(i + 2);
-        }
-        if i + HEAD_TERMINATOR.len() <= head.len()
-            && &head[i..i + HEAD_TERMINATOR.len()] == HEAD_TERMINATOR
-        {
-            return Some(i + HEAD_TERMINATOR.len());
-        }
-        i += 1;
-    }
-    None
-}
-
-/// 批量读到头 / 体分隔符（上限 [`MAX_REQUEST_HEAD_BYTES`]）。
-///
-/// 每次 `read` 取 4 KiB 以减少 syscall 次数；返回 `(head, leftover)`：
-/// `head` 恰好截止于第一个头终止符末尾，`leftover` 是同一批读到的、
-/// 终止符之后的字节（体），调用方必须先消费它，否则流水线写入的体会被吞掉。
-/// 判据在累积 buffer 上检查，跨 read 边界的 [`HEAD_TERMINATOR`] 仍能识别，
-/// 与逐字节版逐字节等价（见 [`find_head_terminator`]）。
-fn read_head(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>), HttpError> {
-    let mut head: Vec<u8> = Vec::with_capacity(256);
-    let mut buf = [0_u8; 4096];
-    loop {
-        let n = stream
-            .read(&mut buf)
-            .map_err(|source| HttpError::Io { source })?;
-        if n == 0 {
-            break;
-        }
-        head.extend_from_slice(&buf[..n]);
-        // ⚠ **先找终止符、再判上限**（与旧的逐字节版同序）：上限只管**头**。
-        // 一次读是 4 KiB，同一批里可能已经带上**体**的前缀 ⇒ 若先按
-        // `head.len()` 判上限，一个合法的长头会被 431 误拒（实测注入：头 13000
-        // 字节 + 体 5000 字节、读在最后一批把两者连续读回 ⇒ 旧版 200、先判上限的版本 431）。
-        if let Some(end) = find_head_terminator(&head) {
-            if end > MAX_REQUEST_HEAD_BYTES {
-                return Err(HttpError::HeadTooLarge {
-                    limit: MAX_REQUEST_HEAD_BYTES,
-                });
-            }
-            let leftover = head.split_off(end);
-            return Ok((head, leftover));
-        }
-        // 还没见到终止符 ⇒ 累积的每一个字节都是头字节，超出上限与旧的逐字节版同判。
-        if head.len() > MAX_REQUEST_HEAD_BYTES {
-            return Err(HttpError::HeadTooLarge {
-                limit: MAX_REQUEST_HEAD_BYTES,
-            });
-        }
-    }
-    if head.is_empty() {
-        return Err(HttpError::MalformedRequest {
-            detail: "连接在收到任何字节之前就关闭了".to_owned(),
-        });
-    }
-    Ok((head, Vec::new()))
 }
 
 #[cfg(test)]

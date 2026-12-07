@@ -6360,24 +6360,46 @@ fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument>
 /// [`installable_builtin_instruments`] 同一条纪律）。下载完成 ⇒ 安装戳出现 ⇒ 键变 ⇒
 /// **同进程**下一次投影就重扫（⛔ 不要求重启）。⚠ 手工把样本拷进库根但**没有**安装戳
 /// ⇒ 键不变 ⇒ 本进程可能仍显示旧读数；重启进程后恢复（与既有的诚实边界同款）。
-#[must_use]
-pub fn library_instruments() -> Vec<LibraryInstrument> {
+struct LibraryCacheEntry {
+    instruments: Vec<LibraryInstrument>,
+    names: Vec<String>,
+    installed: bool,
+    root_display: String,
+}
+
+fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
     type CacheKey = (std::path::PathBuf, Option<(u64, u128)>);
-    static CACHE: std::sync::Mutex<Option<(CacheKey, Vec<LibraryInstrument>)>> =
+    static CACHE: std::sync::Mutex<Option<(CacheKey, LibraryCacheEntry)>> =
         std::sync::Mutex::new(None);
     let library = crate::samples::library_root();
-    let key: CacheKey = (library.clone(), crate::samples::stamp_signature());
+    let stamp = crate::samples::stamp_signature();
+    let key: CacheKey = (library.clone(), stamp);
     let mut guard = CACHE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((cached, instruments)) = guard.as_ref()
+    if let Some((cached, entry)) = guard.as_ref()
         && *cached == key
     {
-        return instruments.clone();
+        return f(entry);
     }
     let instruments = scan_library_instruments(&library);
-    *guard = Some((key, instruments.clone()));
-    instruments
+    let names: Vec<String> = instruments.iter().map(|i| i.name.clone()).collect();
+    let installed = stamp.is_some() || !names.is_empty();
+    let root_display = library.display().to_string();
+    let entry = LibraryCacheEntry {
+        instruments,
+        names,
+        installed,
+        root_display,
+    };
+    let out = f(&entry);
+    *guard = Some((key, entry));
+    out
+}
+
+#[must_use]
+pub fn library_instruments() -> Vec<LibraryInstrument> {
+    with_library_cache(|entry| entry.instruments.clone())
 }
 
 /// 第 `index` 份**库内可装**的乐器（越界 ⇒ `None`，⛔ 不 panic、⛔ 不猜一份）。
@@ -7503,21 +7525,20 @@ impl ViewState {
         let (instrument_install_available, instrument_install_reason) =
             instrument_install_availability_on(display);
         let instrument_label = instrument_label(display);
-        // ⭐ 任务单 `#210`：按钮行 = **库内全部**可装乐器（`manifest.json` × 库根），
-        // ⛔ 不再是 2 份硬编码候选（那两份仍在 `BUILTIN_INSTRUMENTS` 里，供既有判据用）。
-        let instrument_names = library_instrument_names();
-        // ⭐ 任务单 `#196`／`#210`：采样库读数**与按钮清单同一份来源**
-        // （`library_instruments` 的候选根就是库根）⇒ 不会出现
-        // "清单非空但界面说未安装"的自相矛盾。
-        let sample_library_installed =
-            crate::samples::is_library_installed() || !instrument_names.is_empty();
+        let (instrument_names, sample_library_installed, sample_library_root) =
+            with_library_cache(|entry| {
+                (
+                    entry.names.clone(),
+                    entry.installed,
+                    entry.root_display.clone(),
+                )
+            });
         let sample_library_notice = if sample_library_installed {
             String::new()
         } else {
             crate::samples::SAMPLE_LIBRARY_NOT_INSTALLED_HINT.to_owned()
         };
         let sample_library_download_visible = instrument_names.is_empty();
-        let sample_library_root = crate::samples::library_root().display().to_string();
 
         // 发送条（任务单 `#159`）：与设备机架**同一条**展示轨（`display`，
         // ⭐ `#192` 起是"选中轨 or 兜底"）。条目逐条来自 `RoutingGraph::edges` 的
