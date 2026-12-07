@@ -3652,8 +3652,8 @@ msgstr "Aktueller Exportbereich"
 msgid "总输出静音 (导出不受影响)"
 msgstr "Master-Mute (Export nicht betroffen)"
 
-msgid "总输出静音： 只静音监听，电平表仍显示信号，导出自动旁通"
-msgstr "Master-Mute: nur Abhören stumm; Meter zeigen Signal; Export umgeht ihn"
+msgid "总输出静音： 监听与电平表归零，导出自动旁通"
+msgstr "Master-Mute: Abhören und Meter gehen auf null; Export umgeht ihn"
 
 msgid "打开工程前要先保存吗？直接打开会丢掉这次未保存的改动。"
 msgstr "Vor dem Öffnen speichern? Direkt öffnen verwirft Änderungen."

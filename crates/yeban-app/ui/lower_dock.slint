@@ -3534,7 +3534,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         mouse-cursor: MouseCursor.pointer;
                                         clicked => { root.execute-action("master-mute-toggle"); }
                                     }
-                                    TooltipBubble { text: @tr("总输出静音： 只静音监听，电平表仍显示信号，导出自动旁通"); is-visible: master_mute_touch.has-hover; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("总输出静音： 监听与电平表归零，导出自动旁通"); is-visible: master_mute_touch.has-hover; tip-offset-y: -22px; }
                                 }
                                 // T-FIX-2006362：主输出独奏按钮。状态来自工程主总线 solo
                                 // （可撤销，进工程）；只换灯，不参与 any_solo，不静音轨道。

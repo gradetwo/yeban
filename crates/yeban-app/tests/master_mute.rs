@@ -49,6 +49,8 @@ fn mute_button_undo_and_export_bypass_are_wired() {
     assert!(dock.contains("accessible-id: \"dock-master-mute\""));
     assert!(dock.contains("accessible-checked: root.master-mute"));
     assert!(dock.contains("root.execute-action(\"master-mute-toggle\")"));
+    assert!(dock.contains("总输出静音： 监听与电平表归零，导出自动旁通"));
+    assert!(!dock.contains("电平表仍显示信号"));
 
     let app = include_str!("../ui/app.slint");
     assert!(app.contains("master-mute: root.master-mute;"));
