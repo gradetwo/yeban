@@ -19826,8 +19826,10 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     let fp = if display.undone == 0 && head != saved {
         None
     } else {
+        type EditFingerprintCache =
+            Option<(Option<yeban_model::EntityId>, usize, Option<String>)>;
         thread_local! {
-            static LAST_FP: std::cell::RefCell<Option<(Option<yeban_model::EntityId>, usize, Option<String>)>> =
+            static LAST_FP: std::cell::RefCell<EditFingerprintCache> =
                 const { std::cell::RefCell::new(None) };
         }
         let cached = LAST_FP.with(|cell| {
