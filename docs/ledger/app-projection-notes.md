@@ -38,7 +38,11 @@
 后半句（时间码没读它）成立。本线按"needs 的**现象**成立、**归因**过时"处理，
 并把结论登记在 §6 的 N5（那份台账属另一条线，本线不改）。
 
-### 1.2 Slint 侧 IME 事件源：**确实未接**（判断成立）—— 但上游**有**信号，只缺注入面
+### 1.2 Slint 侧 IME 事件源：**当时确实未接**（判断成立）—— 但上游**有**信号，只缺注入面
+
+> 下表 `transport.slint` 的行号只记录**改动前**的原始形状；现役事件源是
+> `ui/transport_bar.slint` 的 `bpm-input`（`ImeAwareTextInput`），见 §2/§3。
+> `ui/transport.slint` 自述不在 `app.slint` import 图，`build.rs` 只编译 `app.slint`。
 
 | 事实 | 行号（改动前） | 原文 |
 | :--- | :--- | :--- |
@@ -82,13 +86,15 @@
 | `crates/yeban-app/src/bridge.rs` | 新增 `TimecodeGrid`（拍号 → 每拍 / 每小节 tick）与 `timecode_for_ticks(grid, ticks)`（`BBB.BB.TTT` 的**唯一实现**）；`ViewState::timecode_grid()` / `timecode_at()` | `[MODEL-AST-001]` `[MODEL-ISO-001]` ADR-0001 D28（投影层零 Slint） |
 | `crates/yeban-app/src/host.rs` | 删掉 `const BEATS_PER_BAR = 4` 与写死的 `timecode_for_ticks`；`apply_view` 注入 `timecode-ticks-{beat,bar}`；`apply_transport` 用投影网格格式化；新增 `wire_input`（IME 事件源 → `InputContext`） | `[UI-A11Y-002]` `[ARCH-UI-002]` D28 |
 | `crates/yeban-app/ui/app.slint` | `MainWindow` 加两个注入属性 `timecode-ticks-beat/bar`、两个回调 `ime-composition-changed` / `ime-focus-changed`，并把 `Transport` 的同名回调转发上来 | `[UI-GRID-001]` `[UI-A11Y-002]` |
-| `crates/yeban-app/ui/transport.slint` | BPM 占位矩形里放**真的** `TextInput`（`bpm-input`）：`changed preedit-text` / `changed has-focus` 通知两个回调；编辑面**不挂** `accessible-id`（不进运行时树，`ui/coverage` 不受影响） | `[UI-A11Y-002]` §7.2、`[UI-TEST-001]` §12.2 |
+| `crates/yeban-app/ui/transport_bar.slint` | 现役顶栏 `bpm-input := ImeAwareTextInput`：`text <=> bpm-draft`，`accepted => root.bpm-commit(root.bpm-draft)`；编辑面不另挂语义 `accessible-id`，语义节点仍是外层 `transport-bpm-field` | `[UI-A11Y-002]` §7.2、`[UI-TEST-001]` §12.2 |
+| `crates/yeban-app/ui/transport.slint` | **只保留为原始形状记录**：同名的 `bpm-input` / `changed preedit-text` 仅为历史参照；该文件不在 `app.slint` import 图，⛔ 不是现役事件源 | `[UI-A11Y-002]` §7.2 历史锚点 |
 | `crates/yeban-app/src/live_surface.rs` | 装配时 `host::wire_input(&window, Rc::clone(&input))`（与 `input_context()` / `ui/property isComposing` 共用**同一个** `Rc`）；新增 `LiveUi::ui()`（判据在真事件源上注入的驱动点） | `[UI-A11Y-002]`、D28 |
 | `crates/yeban-app/src/main.rs` | 生产路径也接上事件源（`wire_input` + `N2` 裁决 (1) 的 `wire_keys`，带真 `UndoPort`）；§6 N2 的消费者缺口已闭环，残余写在那一行 | `[UI-A11Y-002]` |
 | `crates/yeban-app/src/test_port_adapter.rs` | 4 条新 Tier-1 判据（时间码 ×3 + IME ×2 见 §4）；旧的 `host::timecode_for_ticks(..)` 调用改成与**投影**对账 | `[UI-TEST-001]` `[UI-A11Y-002]` |
 | `crates/yeban-app/tests/live_ui_mcp.rs` | 1 条新判据（判据 14b）：从**事件源**驱动，经 `ui/property` / `ui/dispatch_key_press` 观测 | `[UI-A11Y-002]` `[UI-MCP-001]` |
 
-**零新增依赖**：`Cargo.toml` / `Cargo.lock` 一行未改（`git diff --stat` 里没有它们）。
+**零新增依赖（本线提交时）**：`Cargo.toml` / `Cargo.lock` 一行未改（`git diff --stat` 里没有它们）。
+⚠ 这是**本线提交时**的快照，不是当前依赖图陈述；当前依赖图以最终树的 `Cargo.toml` / `Cargo.lock` 为准。
 时间码的算术复用模型层已有的 `yeban_model::SessionRuntimeState::ticks_per_bar`
 （`crates/yeban-model/src/session.rs:239-250`）与 `ticks_per_beat()`
 （`session.rs:232`）—— 没有第二份"一小节多少 tick"。
@@ -134,7 +140,9 @@ CARGO_TARGET_DIR=/Users/crow/work/music/yeban/target \
       (`WindowEvent` 无合成变体; `InternalKeyEvent`/`KeyEventType` 未被再导出;
        `WindowInner::process_key_input` 是 pub(crate); 加 `i-slint-core` 依赖被本线约束禁止)
       ⇒ 判据覆盖到 `.slint` 回调这一格; 上游信号本身的接线证据 =
-      ui/transport.slint 的 `changed preedit-text`（本线源码级核验），平台级注入记为 needs
+      `ui/transport_bar.slint` 的 `bpm-input`（`ImeAwareTextInput`）的
+      `changed preedit-text` / `changed has-focus`（本线源码级核验；
+      `ui/transport.slint` 的同名控件只是原始形状记录，不在编译图），平台级注入记为 needs
 ```
 
 ---
@@ -195,7 +203,7 @@ Tier-1 / 契约判据。本线**没有**做 Slint 的首次全量构建：`CARGO
   （本机是复用暖 target 的等价检查，`-p yeban-app` 而非 `--workspace`）；
 - 其它 crate 的判据（本线只碰 `crates/yeban-app/**`，且没有改任何公共契约的形状
   —— `host::timecode_for_ticks` 是**删掉**而不是改签名，只有本 crate 的调用点）；
-- `deny.toml` / 依赖图（本线零新增依赖，`Cargo.toml`、`Cargo.lock` 未改）；
+- `deny.toml` / 依赖图（**本线提交时**零新增依赖：`Cargo.toml`、`Cargo.lock` 未改；该句不是当前依赖图陈述）；
 - 平台级 IME preedit 的端到端（上游无公开注入面，见 §6 N1）。
 
 ---
@@ -206,7 +214,7 @@ Tier-1 / 契约判据。本线**没有**做 Slint 的首次全量构建：`CARGO
 | :--- | :--- | :--- |
 | N1 | **平台级 IME preedit 注入面**：Slint 1.18.1 有合成信号（`TextInput.preedit-text`），但没有公开注入面（§1.2 三条事实）。要端到端覆盖"平台事件 → preedit → 回调"，需要二选一：<br>(a) 集成者批准给 `yeban-app` 加 `i-slint-core = "=1.18.1"` 的 **dev-dependency**（新依赖，超出本线"零新增依赖"约束，故未做）；<br>(b) 上游把 `InternalKeyEvent` / `KeyEventType` 再导出（`slint::platform` 下）。<br>在此之前，判据覆盖到 `.slint` 回调这一格，并由判据 ⑥ 当场打印原因 | **pending（集成者裁决）**。本线不造假信号、不加依赖 |
 | N2 | **GUI 路径上的键盘源**（原题：`InputContext` 还没有读者；根因：Slint 不暴露物理键码）—— ✅ **已闭环（2026-10-06，按 `open-questions.md` 问题 1 的裁决 (1) 执行）**。<br>**裁决**：**GUI 绑逻辑键**；无头端口**保留物理码判据**；残余逐条记录（本行）。<br>**GUI 现在覆盖什么**：`ui/app.slint` 的 `forward-focus: key-handler;` + `key-handler := FocusScope { key-pressed(event) => root.key-action(event.text, 四个修饰位) }` 是**唯一**键盘事件源；`host::wire_keys` → `input::LogicalKey::from_text`（词表取自 Slint 的 `key_codes`：`\t`/`\n`/`\u{1b}`/`\u{7f}`/`\u{f708}`/`\u{f709}`/空格/可打印字符，统一小写化）→ `InputContext::resolve_logical` → `host::apply_action`。`InputContext::resolve`（物理入口）**就是** `resolve_logical(key.logical(), ..)` ⇒ 只有一张策略表（反漂移判据 `physical_and_logical_entries_resolve_identically`）。生产 `main.rs` 传真 `UndoPort`（撤销族经 `undo::dispatch_key` 唯一下发点，与 D45 的按钮同一条链）；无头执行面 `live_surface.rs` 传 `None`（无撤销会话 ⇒ 如实 `reject`）。**判据**：`tests/live_ui_mcp.rs` 判据 16（端口注入逻辑键 `"3"` ⇒ `active-tool` 真的变 3；注入 `Tab` ⇒ 切视图且被消费；未绑定键与无会话的 `Cmd+Z` 如实 `reject`；负向实测：摘掉 `wire_keys` 即变红）+ 零 Slint 的 `undo.rs::the_logical_key_chain_really_rolls_the_project_back`。<br>**端口物理码判据仍覆盖的情形**（逻辑绑定**结构上**表达不了，因此一条都没删）：① **与布局无关的键位意图** —— `PhysicalKey::KeyZ` 在 AZERTY 上仍是"Z 那个**键位**"，按下去照旧触发同一动作；逻辑绑定看到的是该布局打出来的**字符**（`w`），无法表达"键位"；② **Shift 改变了字符的键** —— 美式 `Shift+1` 的 `text` 是 `"!"`，逻辑词表**刻意不折回** `"1"`（`LogicalKey::from_text` 的文档与判据 `logical_keys_are_parsed_from_the_slint_text_vocabulary` 钉住这一点），因此 `Alt+1`/`Alt+2` 这类组合在逻辑路径上可能解析不出来，只有物理码判据能稳定覆盖；③ **物理修饰键身份**（`Shift+Enter` 这类 chord、裸修饰键的按下/释放状态由平台给出，不经文本推断）。承载它们的判据：`src/live_surface.rs::physical_key_of` + `key_resolution`（`ui/dispatch_key_press` 的 `dryRun.resolution`）、`src/test_port_adapter.rs` 的 IME 门控与 `active-tool` 判据、`src/undo.rs::perform_key` 的物理码整链判据 —— **全部原样通过**。<br>**如实登记的残余**：① 键盘源需要 Slint 焦点 —— `forward-focus` 在窗口建立时把焦点给到 `key-handler`（判据 16 的端口注入就是这一点的机械证据：**不需要先点界面**）；焦点被 BPM 敲入框拿走时，单键快捷键按 §7.1/§7.2 **归文本控件**（那是规范语义，不是缺口），回到这里靠 Slint 的焦点轮转（`Tab`）或程序性 `focus()`，**没有**"自动回焦"的判据（留给后续 need）。② 逻辑键路径**不覆盖** `[UI-NOTE-005]` 的方向键等尚未接线的键（`from_text` 返回 `None` ⇒ 不消费） | **已闭环**（裁决 (1) 已执行；判据可失败（负向实测）；残余写在这里，不假装全绿） |
-| N3 | `bpm-input` 的数值校验 / 提交回模型（`edited` → `bpm`）未接线 —— 上一版注释里"随模型线落地"的那半句仍然成立 | **pending**（属模型写入线） |
+| N3 | `bpm-input` 的数值校验 / 提交回模型（`edited` → `bpm`） | **已接线**。现役 `transport_bar.slint:2170-2189` 的 `bpm-input` 在 `accepted` 时调 `root.bpm-commit(root.bpm-draft)`；`app.slint` 原样转发 `bpm-commit`，`host.rs:18501-18563` 的 `wire_bpm_commit` 是**唯一** `on_bpm_commit` 注册点（解析、`MIN_BPM..=MAX_BPM` 校验、`Op::SetTempo` 提交、拒绝提示都在这里）；生产与无头装配分别在 `host.rs:59152`、`live_surface.rs:2615` 调同一函数。行为判据见 `tests/ui_bpm_field.rs`（恰好一次提交 / 四条不提交）与 `tests/transport_bar_bpm_editable.rs`（现役 `transport_bar.slint` 文本接线）。 |
 | N4 | 复合拍号的小节内**分组**（如 6/8 = 2 组 × 3 个八分）显示口径未定义：本线采用"一拍 = 一个分母音符"（6/8 的一小节 = 6 拍）。规范没有钉死，本线不擅自发明 | **pending（人类裁决）**，现状已在 §3 留痕 |
 | N5 | 两份别的线的台账里，本线闭环的那条 need 需要**由集成者**标注闭环：`docs/ledger/transport-engine-notes.md:335`（need 6，理由已过时，见 §1.1）与 `docs/ledger/ui-mcp-dryrun-ime-notes.md` 的 N1（"Slint 平台的 IME 事件尚未接到 InputContext"） | **禁改**（一树一线 / 一个写者），请集成者更新 |
 | N6 | `.slint` 里新 `TextInput` 的**视觉回归**：本机只断言了"截图非全黑 / 交互改变像素"，没有按 `[UI-MCP-003]` 的分平台 Golden 复核 BPM 编辑面的排版（CI 才有 Golden 腿） | **pending（CI）** |
