@@ -594,8 +594,8 @@ msgstr "アレンジトラックとビューのコンテキストメニュー"
 msgid "全局和弦轨"
 msgstr "グローバルコードトラック"
 
-msgid "智能和声声学"
-msgstr "スマートハーモニー音響"
+msgid "和弦轨演示"
+msgstr "コードトラックデモ"
 
 msgid "▶ 试听"
 msgstr "▶ 試聴"

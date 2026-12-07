@@ -594,8 +594,8 @@ msgstr "편곡 트랙 및 보기 컨텍스트 메뉴"
 msgid "全局和弦轨"
 msgstr "글로벌 코드 트랙"
 
-msgid "智能和声声学"
-msgstr "스마트 하모니 어쿠스틱"
+msgid "和弦轨演示"
+msgstr "코드 트랙 데모"
 
 msgid "▶ 试听"
 msgstr "▶ 미리 듣기"

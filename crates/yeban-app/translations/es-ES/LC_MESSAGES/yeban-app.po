@@ -594,8 +594,8 @@ msgstr "Menú contextual de pistas y vista de arreglo"
 msgid "全局和弦轨"
 msgstr "Pista global de acordes"
 
-msgid "智能和声声学"
-msgstr "Acústica de armonía inteligente"
+msgid "和弦轨演示"
+msgstr "Demostración de pista de acordes"
 
 msgid "▶ 试听"
 msgstr "▶ Escuchar"

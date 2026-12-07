@@ -594,8 +594,8 @@ msgstr "Arrangement-Spuren- & Ansichts-Kontextmenü"
 msgid "全局和弦轨"
 msgstr "Globale Akkordspur"
 
-msgid "智能和声声学"
-msgstr "Intelligente Harmonie-Akustik"
+msgid "和弦轨演示"
+msgstr "Akkordspur-Demo"
 
 msgid "▶ 试听"
 msgstr "▶ Anhören"

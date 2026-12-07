@@ -594,8 +594,8 @@ msgstr "Menu de contexto de faixas e exibição do arranjo"
 msgid "全局和弦轨"
 msgstr "Faixa global de acordes"
 
-msgid "智能和声声学"
-msgstr "Acústica de harmonia inteligente"
+msgid "和弦轨演示"
+msgstr "Demonstração da faixa de acordes"
 
 msgid "▶ 试听"
 msgstr "▶ Ouvir prévia"

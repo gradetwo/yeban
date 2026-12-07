@@ -594,8 +594,8 @@ msgstr "Arrangement Track & View Context Menu"
 msgid "全局和弦轨"
 msgstr "Global Chord Track"
 
-msgid "智能和声声学"
-msgstr "Smart Harmony Acoustics"
+msgid "和弦轨演示"
+msgstr "Chord Track Demo"
 
 msgid "▶ 试听"
 msgstr "▶ Preview"
