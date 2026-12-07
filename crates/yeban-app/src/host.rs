@@ -87,7 +87,29 @@ use crate::undo::{ActionOutcome, UiAction, UndoPort};
 /// 而退回的那一份现在也是**此刻**的工程（共享句柄上的现读），不是装配时刻的旧版。
 /// 这是**有意的语义变化**：旧快照在"会话丢了、工程却改了"时写出旧版还不声不响；
 /// 新形状写出的是此刻的工程（与活会话那一版一致）。
+macro_rules! upgrade_ui {
+    ($weak:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            }
+        }
+    };
+    ($weak:expr, $ret:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return $ret;
+            }
+        }
+    };
+}
+
 #[derive(Debug, Clone)]
+
 pub struct SaveStatus {
     /// 保存目标（`None` = 这个会话没有磁盘对应物，保存会从此如实报错）。
     pub target: Option<std::path::PathBuf>,
@@ -1611,10 +1633,7 @@ pub fn wire_scene_launch(
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
     ui.on_scene_launch(move |scene_index| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // 下标来自 `.slint` 的导航循环 ⇒ 先按**当前**投影解析成身份与 tempo。
         let Ok(index) = usize::try_from(scene_index) else {
             set_scene_launch_status(&ui, "场景下标非法：没有启动任何场景");
@@ -1703,10 +1722,7 @@ pub fn wire_clip_launch(
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
     ui.on_clip_launch(move |track_index, scene_index| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let (Ok(track_index), Ok(scene_index)) =
             (usize::try_from(track_index), usize::try_from(scene_index))
         else {
@@ -2256,10 +2272,7 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_track_height_grab({
         let weak = weak.clone();
         move |index, pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             begin_track_height_drag(&ui, index, pointer_y);
         }
     });
@@ -2267,10 +2280,7 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some((track_id, px)) = track_height_drag_target_px(&ui, index, pointer_y) else {
                 // 没有进行中的手势 / 下标不是开始那一行 ⇒ **什么都不做**。
                 // 这是"粘住的拖拽态"的第一道防线：一个孤立的 move 永远改不动几何。
@@ -2286,10 +2296,7 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_track_height_release({
         let weak = weak.clone();
         move |_index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 松手 / 离开窗口都是"这一拖算数"：值已经在视图态里，这里只收尾。
             end_track_height_drag(&ui, false);
         }
@@ -2582,10 +2589,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |zoom_in| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
         }
     });
@@ -2594,10 +2598,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |zoom_in| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in, None);
         }
     });
@@ -2606,10 +2607,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |fraction| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
             let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
             if set_roll_ticks_per_pixel(&ui, target) {
@@ -2622,10 +2620,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |fraction| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if set_track_height_percent(&ui, zoom_v_percent(fraction)) {
                 reproject_track_heights(&ui, &port);
             }
@@ -2639,10 +2634,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |axis, zoom_in| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if axis == 0 {
                 zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
                 return;
@@ -2655,10 +2647,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_roll_y_zoom(1.0);
             if set_roll_ticks_per_pixel(&ui, crate::bridge::DEFAULT_TICKS_PER_PIXEL) {
                 reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
@@ -2722,10 +2711,7 @@ pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_track_reorder_grab({
         let weak = weak.clone();
         move |index, pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
             };
@@ -2741,10 +2727,7 @@ pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_track_reorder_drag({
         let weak = weak.clone();
         move |index, pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
                 return;
             }
@@ -2771,10 +2754,7 @@ pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
                 return;
             }
@@ -2822,10 +2802,7 @@ pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, direction| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
             };
@@ -2912,10 +2889,7 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let scroll_cache = Rc::clone(&scroll_cache);
         move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if shift && alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
                 zoom_horizontal_step(&ui, Some(port.as_ref()), delta > 0.0, Some(anchor_px));
@@ -2960,10 +2934,7 @@ pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let scroll_cache = Rc::clone(&scroll_cache);
         move |target_px| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let content_px = ui.get_arrangement_content_px();
             let viewport = arrangement_scroll_viewport_px(&ui);
             let next = clamp_hscroll_target(target_px, content_px, viewport);
@@ -3010,10 +2981,7 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 下标 → 身份：唯一查表（与行高拖拽共用 `track_id_at`）。
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
@@ -5539,10 +5507,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |index, pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 // 按下落在没有身份的格子上 ⇒ **不留手势**：标志与记录一起归零。
                 end_mixer_gesture(&ui, &gesture);
@@ -5570,10 +5535,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |index, pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             apply_track_fader_drag(&ui, &gesture, index, pointer_y, false);
         }
     });
@@ -5583,10 +5545,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |index, pointer_y, fine| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             apply_track_fader_drag(&ui, &gesture, index, pointer_y, fine);
         }
     });
@@ -5595,10 +5554,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 收尾走**唯一清零点**（与 `Escape` 的取消路径共用）：标志与记录一起归零，
             // 因此 `Escape` 已经取消过之后，这一松手读到的是 `Idle` ⇒ 什么都不提交。
             let taken = end_mixer_gesture(&ui, &gesture);
@@ -5657,10 +5613,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, text| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 report_rejected(&ui, "音量输入");
                 return;
@@ -5696,10 +5649,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, text| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 report_rejected(&ui, "输入增益");
                 return;
@@ -5768,10 +5718,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |index, pointer_x| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 // 按下落在没有身份的格子上 ⇒ **不留手势**（同推子）。
                 end_mixer_gesture(&ui, &gesture);
@@ -5799,10 +5746,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |index, pointer_x| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 标志是第一道防线（理由同推子的 `drag`）。
             if !ui.get_mixer_drag_active() {
                 return;
@@ -5848,10 +5792,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 收尾走唯一清零点（理由同推子）：`Escape` 取消过之后这一松手读到 `Idle`。
             let taken = end_mixer_gesture(&ui, &gesture);
             let MixerGesture::Pan {
@@ -5905,10 +5846,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
                 // 工程没有主总线（`master_bus_track_id` 是 nil 或不在 `tracks` 里）
                 // ⇒ **不留手势**：标志与记录一起归零。
@@ -5937,10 +5875,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |pointer_y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !ui.get_mixer_drag_active() {
                 return;
             }
@@ -5971,10 +5906,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 收尾走唯一清零点（理由同推子）。
             let taken = end_mixer_gesture(&ui, &gesture);
             let MixerGesture::Fader {
@@ -6016,10 +5948,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, units| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
             };
@@ -6043,10 +5972,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
             };
@@ -6075,10 +6001,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
             };
@@ -6105,10 +6028,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |units| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
                 return;
             };
@@ -6132,10 +6052,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
                 return;
             };
@@ -6166,10 +6083,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
                 return;
             };
@@ -6197,10 +6111,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |pointer_x| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
                 end_mixer_gesture(&ui, &gesture);
                 return;
@@ -6227,10 +6138,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |pointer_x| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !ui.get_mixer_drag_active() {
                 return;
             }
@@ -6265,10 +6173,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let taken = end_mixer_gesture(&ui, &gesture);
             let MixerGesture::Pan {
                 target: MixerTarget::Master { track_id },
@@ -6316,10 +6221,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             end_mixer_gesture(&ui, &gesture);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
@@ -6337,10 +6239,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             end_mixer_gesture(&ui, &gesture);
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
@@ -6359,10 +6258,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             end_mixer_gesture(&ui, &gesture);
             let Some(track_id) = master_track_id(&port) else {
                 // 工程没有主总线 ⇒ 不猜身份（与主控 `grab` 同款：不留手势、不提交）。
@@ -6381,10 +6277,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             end_mixer_gesture(&ui, &gesture);
             let Some(track_id) = master_track_id(&port) else {
                 return;
@@ -6409,10 +6302,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move || -> bool {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return false;
-            };
+            let ui = upgrade_ui!(weak, false);
             cancel_mixer_gesture(&ui, &gesture)
         }
     });
@@ -6455,10 +6345,7 @@ fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index| -> bool {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return false;
-            };
+            let ui = upgrade_ui!(weak, false);
             let Some(track_id_text) = track_id_at(&ui, index) else {
                 report_rejected_with_reason(&ui, "装入通道 EQ", "轨道下标在投影里不存在");
                 return false;
@@ -6504,10 +6391,7 @@ fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, band, gain_text, freq_text, q_text| -> bool {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return false;
-            };
+            let ui = upgrade_ui!(weak, false);
             let Some(track_id_text) = track_id_at(&ui, index) else {
                 report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道下标在投影里不存在");
                 return false;
@@ -6629,10 +6513,7 @@ fn wire_mixer_sampler(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, path| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⛔ 空文本不落到 `Some("")`（那会被引擎当成一条读不到的文件路径）。
             // 只报"这一下没有提交"，不假装做过什么。
             //
@@ -6651,10 +6532,7 @@ fn wire_mixer_sampler(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             commit_sampler_binding(&ui, &port, index, None, "clear track sampler");
         }
     });
@@ -6663,10 +6541,7 @@ fn wire_mixer_sampler(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |index, delta| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             commit_sampler_octave(&ui, &port, index, delta);
         }
     });
@@ -6700,10 +6575,7 @@ fn wire_mixer_sampler(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_mixer_sampler_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker::FilePicker>) {
     let weak = ui.as_weak();
     ui.on_mixer_sampler_browse(move |index| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let request =
             crate::file_picker::PickerRequest::open("选择 SFZ 音色文件").with_extensions(["sfz"]);
         // ⚠ 取消 ⇒ 一位不动（⛔ 不把"我不想"写成一条错误）。
@@ -6733,10 +6605,7 @@ pub fn wire_mixer_sampler_browse(ui: &MainWindow, picker: Rc<dyn crate::file_pic
 pub fn wire_plugin_jsfx_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker::FilePicker>) {
     let weak = ui.as_weak();
     ui.on_pick_plugin_jsfx(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let request = crate::file_picker::PickerRequest::open("选择 ysfx 的 JSFX 文件")
             .with_extensions(["jsfx"]);
         let Some(path) = picker.choose_open(&request) else {
@@ -6782,10 +6651,7 @@ pub fn wire_plugin_jsfx_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picke
 pub fn wire_export_wav_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker::FilePicker>) {
     let weak = ui.as_weak();
     ui.on_browse_export_wav_path(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // 建议名 / 起始目录取**当前框里的值**（⛔ 不猜一个与眼前无关的固定路径）：
         // 空 ⇒ 用与 CLI / `ModulePaths` 同名的 `ui-export.wav`；非空 ⇒ 用它的文件名与父目录。
         let current = ui.get_export_wav_path().to_string();
@@ -7888,10 +7754,7 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         ui.on_open_audio_settings(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             refresh_audio_panel(&ui, &production, &state, &port);
             restart_audio_input_test(&ui, &state);
             ui.set_audio_settings_open(true);
@@ -7963,10 +7826,7 @@ pub fn wire_audio_settings(
         let weak = ui.as_weak();
         let state = Rc::clone(&state);
         ui.on_close_audio_settings(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let was_open = ui.get_audio_settings_open();
             ui.set_audio_settings_open(false);
             {
@@ -7988,10 +7848,7 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         ui.on_audio_output_picked(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let name = {
                 let state_ref = state.borrow();
                 let Some(entry) = state_ref.output_names.get(index as usize) else {
@@ -8089,10 +7946,7 @@ pub fn wire_audio_settings(
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
         ui.on_audio_input_picked(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let name = {
                 let state_ref = state.borrow();
                 let Some(entry) = state_ref.input_names.get(index as usize) else {
@@ -8121,10 +7975,7 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         ui.on_audio_buffer_size_picked(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
                 .get(index as usize)
                 .copied()
@@ -8210,10 +8061,7 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         ui.on_audio_sample_rate_picked(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let rate = if index == 0 {
                 None
             } else {
@@ -8290,10 +8138,7 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         ui.on_audio_refresh_devices(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             refresh_audio_panel(&ui, &production, &state, &port);
             restart_audio_input_test(&ui, &state);
         });
@@ -8303,10 +8148,7 @@ pub fn wire_audio_settings(
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
         ui.on_audio_play_test_tone(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let name = production.borrow().audio_output_device().map(str::to_owned);
             let fail = |ui: &MainWindow, error: &dyn std::fmt::Display| {
                 let text = format!("播放测试音失败：{error}");
@@ -8335,10 +8177,7 @@ pub fn wire_audio_settings(
         // 非法值响亮拒绝并保留原文本（⛔ 不静默当成 0）。
         let weak = ui.as_weak();
         ui.on_audio_input_latency_edited(move |text: slint::SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             match parse_input_latency_text(text.as_str()) {
                 Ok(ms) => {
                     crate::settings::save_input_latency_ms(ms);
@@ -8578,10 +8417,7 @@ fn wire_mixer_master_switch(
     let weak = weak.clone();
     let port = Rc::clone(port);
     let handler = move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let Some(Some((id, old_mute, old_solo))) = port.with_project(|project| {
             crate::bridge::master_device_track(project)
                 .map(|master| (master.id, master.mute, master.solo))
@@ -8635,10 +8471,7 @@ fn wire_track_solo_safe(ui: &MainWindow, port: &Rc<UndoPort>, weak: &slint::Weak
     let weak = weak.clone();
     let port = Rc::clone(port);
     ui.on_track_solo_safe_toggle(move |id: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // 界面轨道头传的是 `TrackData.id`（1 起），`track_id_at` 收 0 起下标。
         // M/S 在各自转发处已经做 `id - 1`；SS 原先漏了这一步，导致点第 N 轨
         // 切换第 N+1 轨。两处 SS 块（普通 / 右侧轨道头）共用这一条回调，故在此统一转换。
@@ -8688,10 +8521,7 @@ fn wire_mixer_polarity_toggle(
     let weak = weak.clone();
     let port = Rc::clone(port);
     ui.on_mixer_polarity_toggle(move |index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let Some(track_id) = track_id_at(&ui, index) else {
             report_rejected(&ui, "极性反转");
             return;
@@ -8726,10 +8556,7 @@ fn wire_mixer_switch(
     let weak = weak.clone();
     let port = Rc::clone(port);
     let handler = move |index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let Some(track_id) = track_id_at(&ui, index) else {
             return;
         };
@@ -9201,10 +9028,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |device_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 // 身份无法解析 ⇒ **Δ0**，⛔ 不退回按下标找一台替代品。
                 // ⭐ T-ISS-MWXSQI25-D8B45B（普查 F2）：守卫臂也响亮（桌面用户看不到 stderr）。
@@ -9221,10 +9045,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             bypass_all_devices(&ui, &port);
         }
     });
@@ -9232,10 +9053,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |device_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 // ⭐ 普查 F2：守卫臂也响亮。
                 if let Some(ui) = weak.upgrade() {
@@ -9391,10 +9209,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         let handler = move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             insert_builtin_device(&ui, &port, effect, DeviceTarget::DisplayTrack);
         };
         match callback {
@@ -9411,10 +9226,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |device_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 report_rejected_with_reason(&ui, "删除设备", "设备身份不是合法的 ULID 文本");
                 return;
@@ -9451,10 +9263,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |slot_index: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !port.has_project() {
                 report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
                 return;
@@ -9511,10 +9320,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |device_id: SharedString, direction: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 report_rejected_with_reason(&ui, "调整设备顺序", "设备身份不是合法的 ULID 文本");
                 return;
@@ -9553,10 +9359,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         let handler = move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             insert_builtin_device(&ui, &port, effect, DeviceTarget::Master);
         };
         match callback {
@@ -9571,10 +9374,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |device_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 report_rejected_with_reason(&ui, "删除设备", "设备身份不是合法的 ULID 文本");
                 return;
@@ -9608,10 +9408,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |device_id: SharedString, direction: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 report_rejected_with_reason(&ui, "调整设备顺序", "设备身份不是合法的 ULID 文本");
                 return;
@@ -9674,10 +9471,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let state = instrument_probe.clone();
         let port = Rc::clone(port);
         ui.on_instrument_probe_drain_requested(move || {
-            let Some(ui) = weak_for_drain.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak_for_drain);
             apply_pending_instrument_probe(&ui, &state, Some(&port));
         });
     }
@@ -9686,10 +9480,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let port = Rc::clone(port);
         let state = instrument_probe.clone();
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 自愈：先排空上一次的结果（即使上次没有事件循环来排空）。
             apply_pending_instrument_probe(&ui, &state, Some(&port));
             let Some(instrument) = usize::try_from(index)
@@ -9766,10 +9557,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let state = sample_download.clone();
         let port = Rc::clone(port);
         ui.on_sample_library_download_drain_requested(move || {
-            let Some(ui) = weak_for_drain.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak_for_drain);
             apply_pending_sample_library_download(&ui, &state, &port);
         });
     }
@@ -9778,10 +9566,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let state = sample_download.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 自愈：先排空上一次的结果（即使上次没有事件循环来排空）。
             apply_pending_sample_library_download(&ui, &state, &port);
             if state.is_in_flight() {
@@ -9828,10 +9613,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = ui.as_weak();
         let state = sample_download.clone();
         ui.on_sample_library_cancel(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if state.cancel() {
                 ui.set_sample_library_status("正在取消采样库下载…".into());
             } else {
@@ -10092,10 +9874,7 @@ impl DeviceEqWiring {
     }
 
     fn drag(&self, weak: &slint::Weak<MainWindow>, fraction: f32) {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // ⭐ `#212`：**借的作用域只包住状态本身** —— 记下这一移的新值，然后**放借**，
         // 再调界面（`set_gain` 是 `ui.set_*`）。持借调界面正是 `#212` 的崩法：
         // 界面写入若回调到同一份 `RefCell`，`borrow_mut()` 就会 panic。
@@ -10127,10 +9906,7 @@ impl DeviceEqWiring {
     ///
     /// ⭐ 任务单 `#182`：身份查不到 ⇒ 拒绝（Δ0 ＋ 逐字原因）并重投影。
     fn release(&self, weak: &slint::Weak<MainWindow>) {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let taken = std::mem::replace(&mut *self.gesture.borrow_mut(), DeviceEqGesture::Idle);
         let DeviceEqGesture::Dragging {
             device_id,
@@ -10484,10 +10260,7 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⭐ `#192`：片段摆到**选中轨 or 兜底**上（与设备架 / 发送条同一条）。
             let Some(ops_res) = port.with_project(|project| {
                 crate::bridge::clip_create_ops_on(project, display_track(&ui, project))
@@ -10639,10 +10412,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |_edge_id: SharedString, fraction: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⭐ `#212`：借的作用域只包住状态本身；**先放借，再写界面**
             // （`preview_send_gain` 会 `ui.set_*`）。持借调界面 = 重入 panic 的形态。
             let (edge_id, next_db) = {
@@ -10675,10 +10445,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |_edge_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let taken = std::mem::replace(&mut *gesture.borrow_mut(), SendGainGesture::Idle);
             let SendGainGesture::Dragging {
                 edge_id,
@@ -10761,10 +10528,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let destination = ui.get_send_aux_selected_id();
             // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
             let Some(planned) = port.with_project(|project| {
@@ -10816,10 +10580,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |edge_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(edge_id) = edge_id.parse::<yeban_model::EntityId>() else {
                 report_rejected_with_reason(&ui, "删除发送", "边身份不是合法的 ULID 文本");
                 return;
@@ -10883,10 +10644,7 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |edge_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(ops_res) =
                 port.with_project(|project| crate::bridge::route_disconnect_ops(project, &edge_id))
             else {
@@ -10920,10 +10678,7 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |edge_id: SharedString, dest_id: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(ops_res) = port.with_project(|project| {
                 crate::bridge::route_rewire_ops(project, &edge_id, &dest_id)
             }) else {
@@ -10957,10 +10712,7 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |dest_id: SharedString, kind: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⭐ `#192`：源 = 选中轨 or 兜底，与投影同一份口径。
             let Some(planned) = port.with_project(|project| {
                 let track = display_track(&ui, project)?;
@@ -11112,10 +10864,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Ok(macro_index) = usize::try_from(macro_index) else {
                 return;
             };
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(Some((track_id, start_value))) = port.with_project(|project| {
                 let track = display_track(&ui, project)?;
                 let macro_parameter = track.macros.get(macro_index)?;
@@ -11143,10 +10892,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
         move |_macro_index: i32, fraction: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 借的作用域只包住状态本身；**先放借，再写界面**（重入 panic 的形态）。
             // ⛔ 不信回调里的下标：手势握着自己的那一格（投影若在拖动期被换掉，
             // 下标漂移会把预览写到另一条宏上）。
@@ -11178,10 +10924,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let gesture = Rc::clone(&gesture);
         let port = Rc::clone(port);
         move |_macro_index: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let taken = std::mem::replace(&mut *gesture.borrow_mut(), MacroGesture::Idle);
             let MacroGesture::Dragging {
                 track_id,
@@ -11272,10 +11015,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |macro_index: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if macro_index < 0 {
                 return;
             }
@@ -11289,10 +11029,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_macro_mapping_select({
         let weak = weak.clone();
         move |selected: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_macro_mapping_selected(if selected < 0 { -1 } else { selected });
         }
     });
@@ -11303,10 +11040,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Ok(mapping_index) = usize::try_from(mapping_index) else {
                 return;
             };
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             commit_macro_mapping_edit(
                 &ui,
                 &port,
@@ -11320,10 +11054,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |key: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(macro_index) = usize::try_from(ui.get_macro_mapping_edit_macro()) else {
                 return;
             };
@@ -11370,10 +11101,7 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_macro_mapping_close({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             clear_macro_mapping_editor(&ui);
         }
     });
@@ -11550,10 +11278,7 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             create_track(&ui, &port, crate::bridge::NewTrackKind::Midi);
         }
     });
@@ -11561,10 +11286,7 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             create_track(&ui, &port, crate::bridge::NewTrackKind::Audio);
         }
     });
@@ -11572,10 +11294,7 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             create_track(&ui, &port, crate::bridge::NewTrackKind::AuxReturn);
         }
     });
@@ -11585,10 +11304,7 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(project) = port.try_project() else {
                 eprintln!("[yeban-app] 删除轨：权威会话此刻没有活跃工程");
                 report_notice(&ui, "删除轨道没有生效：当前没有打开工程。", true);
@@ -13851,10 +13567,7 @@ fn wire_transport_with_wiring(
         let locate_engine = Rc::clone(&engine);
         let locate_undo = undo.clone();
         ui.on_toast_locate_playhead(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = locate_undo.as_ref() else {
                 report_notice(&ui, "工程未就绪，无法定位播放头", true);
                 return;
@@ -14048,10 +13761,7 @@ fn wire_transport_with_wiring(
     let jump_to_loop_start_engine = Rc::clone(&engine);
     let jump_to_loop_start_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_jump_to_loop_start(move || {
-        let Some(ui) = jump_to_loop_start_ui.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(jump_to_loop_start_ui);
         let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
         let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
         if !loop_range_is_valid(start, end) {
@@ -14089,10 +13799,7 @@ fn wire_transport_with_wiring(
     let metronome_undo = undo.clone();
     let metronome_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_toggle_metronome(move || {
-        let Some(ui) = metronome_ui.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(metronome_ui);
         // ⭐ `D-UI-29`：**有权威会话**这一支⛔ 不借宿主 —— 落点是改文档，发声交给既有的
         // 60 Hz 发布腿（`ProductionLoop::tick` → `publish_project`）。少借一次 `RefCell`
         // 也少一类重入面（`#212`），而播放位置连漂移都没有。
@@ -14134,10 +13841,7 @@ fn wire_transport_with_wiring(
     let monitor_engine = Rc::clone(&engine);
     let monitor_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_toggle_input_monitor(move || {
-        let Some(ui) = monitor_ui.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(monitor_ui);
         let next = {
             let host = monitor_engine.borrow();
             !host.input_monitor_controls().enabled()
@@ -14164,10 +13868,7 @@ fn wire_transport_with_wiring(
     let metronome_volume_undo = undo.clone();
     let metronome_volume_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_set_metronome_volume(move |value| {
-        let Some(ui) = metronome_volume_ui.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(metronome_volume_ui);
         let Some(port) = metronome_volume_undo.as_deref() else {
             eprintln!("[yeban-app] 忽略 set-metronome-volume：没有权威会话 ⇒ 音量无处落盘");
             return;
@@ -16569,20 +16270,14 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     ui.on_toggle_view({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_arrangement_view(!ui.get_arrangement_view());
         }
     });
     ui.on_toggle_ai_drawer({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_ai_drawer_open(!ui.get_ai_drawer_open());
         }
     });
@@ -16592,10 +16287,7 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     ui.on_console_maximize_toggle({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_console_maximized(!ui.get_console_maximized());
         }
     });
@@ -16605,10 +16297,7 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     ui.on_console_height_requested({
         let weak = weak.clone();
         move |px| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_console_height_px(px.clamp(CONSOLE_HEIGHT_MIN_PX, CONSOLE_HEIGHT_MAX_PX));
         }
     });
@@ -16616,10 +16305,7 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     ui.on_console_height_reset({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_console_height_px(0);
         }
     });
@@ -16634,10 +16320,7 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     ui.on_back_to_arrangement({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_arrangement_view(true);
         }
     });
@@ -16681,10 +16364,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
         let weak = weak.clone();
         let view = Rc::clone(&view);
         move |category| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let clamped = category.clamp(0, SIDEBAR_CATEGORY_COUNT - 1);
             ui.set_sidebar_category(clamped);
             // ⭐ 换分类**不**清空搜索串：那一句是用户敲的，⛔ 不是分类的一部分。
@@ -16700,10 +16380,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
         let weak = weak.clone();
         let view = Rc::clone(&view);
         move |item| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let shown = sidebar_shown(&ui, &view.borrow());
             // 越界请求（`99` / `-5`）落不到界面上；没有条目时**一位不写**（⛔ 不写幻影选中）。
             // ⚠ 钳位的分母是**过滤后**的条数 —— 拿全量条数钳位会允许"选中一行根本不存在的
@@ -16720,10 +16397,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
         let weak = weak.clone();
         let view = Rc::clone(&view);
         move |query| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 用**回调带进来的那份字**过滤，⛔ 不读 `get_sidebar_search()`：那一刻那条
             // 两向绑定是否已经传播完没有上游保证，读到旧值 = 过滤器永远慢一个字。
             inject_sidebar(
@@ -16971,10 +16645,7 @@ pub fn wire_audition_toggle(
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
     ui.on_audition_toggle(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return false;
-        };
+        let ui = upgrade_ui!(weak, false);
         audition_toggle_for(&ui, &engine, &source)
     });
 }
@@ -17021,10 +16692,7 @@ pub fn wire_proposal_drawer(ui: &MainWindow, source: crate::proposals::ProposalS
         let source = source.clone();
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             apply_proposal_drawer(&ui, &source, DrawerIntent::default());
             ui.set_musical_pr_open(true);
         }
@@ -17036,10 +16704,7 @@ pub fn wire_proposal_drawer(ui: &MainWindow, source: crate::proposals::ProposalS
         let source = source.clone();
         let weak = weak.clone();
         move |id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⭐ **不**在这里直接 `set_musical_pr_selected_id`：那九个属性的**唯一**写者是
             // `apply_proposal_drawer`（判据逐个数 `set_musical_pr_*`），而"什么算选中"的
             // 夹紧口径只有 `drawer_values` 一处 ⇒ 把身份作为**来意**交进去，写那一张的
@@ -17060,10 +16725,7 @@ pub fn wire_proposal_drawer(ui: &MainWindow, source: crate::proposals::ProposalS
         let source = source.clone();
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             resolve_proposal(
                 &ui,
                 &source,
@@ -17076,10 +16738,7 @@ pub fn wire_proposal_drawer(ui: &MainWindow, source: crate::proposals::ProposalS
 
     // 「放弃」：只翻转记录（领域的 `apply_reject` **绝不**删除那条提案）。
     ui.on_reject_ai_proposal(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         resolve_proposal(
             &ui,
             &source,
@@ -17770,10 +17429,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     let undo_for_marquee = undo.clone();
     ui.on_clip_select(move |clip_ulid| {
         use slint::Model as _;
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // ⭐ T-FIX-1088：点剪辑包头 ⇒ 最后编辑面记 "arrangement"（`DeleteSelection`
         //    空音符选区时的剪辑回落吃它）。放在最前面：身份非法那条早退臂也是编曲里的点击。
         ui.set_last_edit_surface("arrangement".into());
@@ -17956,10 +17612,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let drag_state = Rc::clone(&cycle_drag);
         let view = Rc::clone(&view_for_cycle);
         move |edge: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !x.is_finite() {
                 return;
             }
@@ -17993,10 +17646,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let weak = ui.as_weak();
         let drag_state = Rc::clone(&cycle_drag);
         move |x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(mut drag) = *drag_state.borrow() else {
                 return;
             };
@@ -18028,10 +17678,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let drag_state = Rc::clone(&cycle_drag);
         let port = undo_for_cycle.clone();
         move |x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(drag) = drag_state.borrow_mut().take() else {
                 return;
             };
@@ -18060,10 +17707,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let weak = ui.as_weak();
         let drag_state = Rc::clone(&cycle_drag);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if let Some(drag) = drag_state.borrow_mut().take() {
                 apply_cycle_ticks(&ui, drag.origin_start, drag.origin_end);
             }
@@ -18475,10 +18119,7 @@ pub fn wire_ruler_seek(
     let click_engine = Rc::clone(&engine);
     let click_view = Rc::clone(&view);
     ui.on_ruler_seek(move |x: f32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // 网格右缘与小节边界来自**投影自己**的读数，⛔ 不在这里重算 `bar_count`
         // 或拍号（那两条公式在 `bridge` 里，重算一遍就是第二个事实源）。
         // ⭐ T-FIX-1442：吸附网格用逐段 `bar_ticks`（拍号图），⛔ 不再用单一 bar。
@@ -18511,10 +18152,7 @@ pub fn wire_ruler_seek(
     let step_engine = Rc::clone(&engine);
     let step_view = Rc::clone(&view);
     ui.on_ruler_step(move |steps: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let current = step_engine.borrow().transport().position_ticks;
         let tick = {
             let state = step_view.borrow();
@@ -18543,10 +18181,7 @@ pub fn wire_ruler_seek(
     let bar_engine = Rc::clone(&engine);
     let bar_view = Rc::clone(&view);
     ui.on_ruler_seek_bar(move |value: SharedString| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let tick = {
             let state = bar_view.borrow();
             let lines = state.bar_positions.len();
@@ -18586,10 +18221,7 @@ pub fn wire_section_seek(
 ) {
     let weak = ui.as_weak();
     ui.on_section_seek(move |index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         let Ok(index) = usize::try_from(index) else {
             return;
         };
@@ -18798,10 +18430,7 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
     ui.on_bpm_commit(move |text| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // ⭐ `D-UI-24`：**回车本身就解决草稿** ⇒ 编辑保护在本条路上让路（清零后
         // 下面那一个 `refresh_undo_window` 会照常写 `bpm-display`）：合法值归一化成
         // `{:.2}` 读数、非法 / 同值写回权威读数 —— `ui/transport.slint` 那条既有口径
@@ -18868,10 +18497,7 @@ pub fn wire_timecode_commit(
     let weak = ui.as_weak();
     let commit_engine = Rc::clone(&engine);
     ui.on_timecode_commit(move |text: SharedString| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // 回车 = 编辑结束 ⇒ 焦点还给快捷键层（与 wire_bpm_commit 同款纪律）。
         ui.invoke_focus_shortcut_layer();
         let bar_ticks = u64::try_from(ui.get_roll_grid_bar_ticks().max(0)).unwrap_or(0);
@@ -19096,10 +18722,7 @@ pub fn wire_keys(
         }
     });
     ui.on_key_action(move |text, shift, ctrl, alt, meta| -> bool {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return false;
-        };
+        let ui = upgrade_ui!(weak, false);
         // 一次按键只携带一个字符；非按键文本（多字符 / 裸修饰键 / 尚未接线的键）
         // 一律 `None` ⇒ 不消费，交给焦点系统。
         //
@@ -19386,10 +19009,7 @@ pub fn wire_save_with_engine(
     let title_live_save_as = live_port.clone();
     let weak = ui.as_weak();
     ui.on_save_project(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // T-FIX-2007619：回调的结局必须**显式**登记（取消 / 失败 / 成功各记一格），
         // 于是「先保存」能分清"用户取消"与"入口未接线"，不必再靠"状态栏是否为空"猜。
         mark_save_entry(SaveEntrySignal::Started);
@@ -19716,10 +19336,7 @@ pub fn wire_save_with_engine(
     {
         let weak = ui.as_weak();
         ui.on_save_project_as(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // T-FIX-738：另存为同属保存区，录音中同样先拒绝（⛔ 不先弹对话框）。
             if refuse_save_while_recording(&ui) {
                 return;
@@ -21919,10 +21536,7 @@ pub fn wire_open_project(
         let open_state = open_state.clone();
         let open_picker = Rc::clone(&open_picker);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             // 在飞 / 已登记一跳 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队 —— 与采样库下载同一口径）。
             // 第一次点击只置 `pending`，直到 begin 返回（含 picker 与 spawn）才清；
@@ -21959,10 +21573,7 @@ pub fn wire_open_project(
         let port = port.map(Rc::clone);
         let weak = weak.clone();
         ui.on_open_project(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 与退出 / 新建同一口径：现读指纹再比。
             if let Some(port) = &port {
                 crate::dirty_guard::set_current_fingerprint(port.fingerprint());
@@ -22399,10 +22010,7 @@ pub fn wire_new_project(
         let picker = Rc::clone(&picker);
         let runtime = Rc::clone(&runtime);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             // ⭐ ① **没有对话框**不是"用户取消"：新工程的落点只能来自对话框 ⇒ 如实报错。
             if !picker.can_prompt() {
@@ -22536,10 +22144,7 @@ pub fn wire_new_project(
         let port = port.clone();
         let weak = weak.clone();
         ui.on_new_project(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // T-FIX-736：与退出判定同一口径 —— 现读指纹再比。
             if let Some(port) = &port {
                 crate::dirty_guard::set_current_fingerprint(port.fingerprint());
@@ -22711,10 +22316,7 @@ pub fn wire_project_templates(
         let roots_open = roots.clone();
         let search_open = Rc::clone(&search_query);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let listing = crate::templates::list_templates(&roots_open);
             if !listing.diagnostics.is_empty() {
                 ui.set_toast_message(
@@ -22739,10 +22341,7 @@ pub fn wire_project_templates(
         let port = live_port.clone();
         let proceed = Rc::clone(&proceed_from_template);
         ui.on_new_from_template(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if let Some(port) = &port {
                 crate::dirty_guard::set_current_fingerprint(port.fingerprint());
                 if crate::dirty_guard::current_is_dirty(port.display().head) {
@@ -22806,10 +22405,7 @@ pub fn wire_project_templates(
         let entries_search = Rc::clone(&entries);
         let search_search = Rc::clone(&search_query);
         ui.on_template_search_changed(move |query| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 用**回调带进来的那份字**过滤，⛔ 不读 `get_template_chooser_search_text()`：
             // 那一刻那条两向绑定是否已经传播完没有上游保证，读到旧值 = 过滤器永远慢一个字。
             // 也不写回那份字（写者只有输入框）。
@@ -22823,10 +22419,7 @@ pub fn wire_project_templates(
         let weak = ui.as_weak();
         let entries_pick = Rc::clone(&entries);
         ui.on_template_selected(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let entry = entries_pick
                 .borrow()
@@ -22920,10 +22513,7 @@ pub fn wire_project_templates(
         let roots_manage = roots.clone();
         let search_manage = Rc::clone(&search_query);
         ui.on_template_manage_delete(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let entry = entries_manage
                 .borrow()
@@ -22967,10 +22557,7 @@ pub fn wire_project_templates(
         let roots_manage = roots.clone();
         let search_manage = Rc::clone(&search_query);
         ui.on_template_manage_rename(move |index, new_name| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let entry = entries_manage
                 .borrow()
@@ -23025,10 +22612,7 @@ pub fn wire_project_templates(
         let roots_save = roots.clone();
         let last_open = Rc::clone(&last_category);
         ui.on_save_as_template(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             if let Err(message) = crate::templates::ensure_user_template_root(&roots_save.user) {
                 let receipt = module_receipt(
@@ -23076,10 +22660,7 @@ pub fn wire_project_templates(
         let roots_confirm = roots.clone();
         let last_confirm = Rc::clone(&last_category);
         ui.on_confirm_save_as_template(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             save_template_from_dialog(
                 &ui,
                 &port_confirm,
@@ -23095,10 +22676,7 @@ pub fn wire_project_templates(
         let roots_overwrite = roots;
         let last_overwrite = last_category;
         ui.on_confirm_template_overwrite(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             save_template_from_dialog(
                 &ui,
                 &port_overwrite,
@@ -24631,10 +24209,7 @@ fn wire_startup_chooser_with_scan(
         let data_nav = Rc::clone(&data);
         let search_nav = Rc::clone(&search_query);
         ui.on_startup_category_selected(move |category| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 换分类不清空搜索串：那一句是用户敲的，⛔ 不是分类的一部分。
             resolve_demo_cover_states(&mut data_nav.borrow_mut());
             apply_startup_category(&ui, &data_nav.borrow(), category, &search_nav.borrow());
@@ -24647,10 +24222,7 @@ fn wire_startup_chooser_with_scan(
         let data_search = Rc::clone(&data);
         let search_search = Rc::clone(&search_query);
         ui.on_startup_search_changed(move |query| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 用**回调带进来的那份字**过滤，⛔ 不读 `get_startup_search_text()`：
             // 那一刻那条两向绑定是否已经传播完没有上游保证，读到旧值 = 过滤器永远慢一个字。
             // 也不写回那份字（写者只有输入框）。
@@ -24677,10 +24249,7 @@ fn wire_startup_chooser_with_scan(
         let open_load_entry = open_load.clone();
         let open_pending_entry = Rc::clone(&open_pending);
         ui.on_startup_entry_activated(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let category = ui.get_startup_category();
             let fail = |ui: &MainWindow, code: &str, message: &str| {
@@ -24843,10 +24412,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let untitled = untitled_for_new;
         ui.on_startup_new_project(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let tempo_text = ui.get_startup_tempo_text();
             let Ok(bpm) = tempo_text.trim().parse::<f64>() else {
@@ -24934,10 +24500,7 @@ fn wire_startup_chooser_with_scan(
         let open_load_file = open_load.clone();
         let open_pending_file = Rc::clone(&open_pending);
         ui.on_startup_open_existing(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let picked = picker.choose_open(
                 &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
             );
@@ -24962,10 +24525,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let taps_tap = Rc::clone(&taps);
         ui.on_startup_tap_tempo(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             taps_tap
                 .borrow_mut()
                 .push(yeban_model::project::now_unix_ms());
@@ -24979,10 +24539,7 @@ fn wire_startup_chooser_with_scan(
     {
         let weak = ui.as_weak();
         ui.on_startup_cycle_key(move |delta| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let next = (ui.get_startup_key_index() + delta)
                 .rem_euclid(crate::startup_chooser::KEY_CHOICE_COUNT);
             ui.set_startup_key_index(next);
@@ -25000,10 +24557,7 @@ fn wire_startup_chooser_with_scan(
     {
         let weak = ui.as_weak();
         ui.on_startup_cancel(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 装载中按 Esc / ✕ / 页脚「取消」：先取消后台读盘/解码，
             // 原工程一位不动；等排空写 `outcome=cancelled` 后再由用户决定是否关。
             if load_for_cancel.is_in_flight() {
@@ -25571,28 +25125,19 @@ pub fn wire_asset_pool_placement(ui: &MainWindow, port: Rc<UndoPort>) {
     let weak_current = ui.as_weak();
     let port_current = Rc::clone(&port);
     ui.on_module_audio_place_current(move || {
-        let Some(ui) = weak_current.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak_current);
         place_imported_audio_clip(&ui, &port_current, AudioPlacementMode::Current);
     });
     let weak_new_track = ui.as_weak();
     let port_new_track = Rc::clone(&port);
     ui.on_module_audio_place_new_track(move || {
-        let Some(ui) = weak_new_track.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak_new_track);
         place_imported_audio_clip(&ui, &port_new_track, AudioPlacementMode::NewTrack);
     });
 
     let weak_pool = ui.as_weak();
     ui.on_asset_pool_place(move |index| {
-        let Some(ui) = weak_pool.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak_pool);
         place_asset_pool_clip(&ui, &port, index);
     });
 }
@@ -25606,10 +25151,7 @@ pub fn wire_import_audio(
     let weak = ui.as_weak();
     let port_import = Rc::clone(&port);
     ui.on_import_audio(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // ① 已有导入在跑 ⇒ 同一个按钮当取消键（⛔ 不叠第二个文件对话框）。
         if cancel_active_audio_import(&ui) {
             return;
@@ -29799,10 +29341,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_for_seed = port.clone();
         ui.on_open_humanize(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             seed_humanize_fields(&ui, port_for_seed.as_ref());
             ui.set_humanize_error("".into());
             ui.set_humanize_focus_section(0);
@@ -29816,10 +29355,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_for_seed = port.clone();
         ui.on_open_quantize(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             seed_humanize_fields(&ui, port_for_seed.as_ref());
             ui.set_humanize_error("".into());
             ui.set_humanize_focus_section(1);
@@ -29833,10 +29369,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_close_humanize(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // `D-UI-19` 同款：只在**真的开 → 关**那一次复位回快捷键层。
             let was_open = ui.get_humanize_open();
             ui.set_humanize_open(false);
@@ -29850,10 +29383,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port = port.clone();
         ui.on_apply_humanize(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // T-FIX-1128：重入直接拦回（⛔ 不依赖按钮是否真的被点到）；守卫在
             // 作用域结束（包括所有提前 return）时复位 `humanize-applying`。
             if ui.get_humanize_applying() {
@@ -29947,10 +29477,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port = port.clone();
         ui.on_apply_quantize(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // T-FIX-1128：重入直接拦回；守卫在作用域结束时复位 `humanize-applying`。
             if ui.get_humanize_applying() {
                 return;
@@ -30057,10 +29584,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port = port.clone();
         ui.on_apply_clear_micro(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = port.as_ref() else {
                 ui.set_humanize_error("没有撤销会话，无法应用".into());
                 return;
@@ -33675,10 +33199,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_open = port.clone();
         let generation = std::sync::Arc::clone(&generation);
         ui.on_open_preset_library(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_preset_error("".into());
             refresh(&ui, port_open.as_ref(), &generation);
             ui.set_preset_library_open(true);
@@ -34211,10 +33732,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_for_seed = port.clone();
         let draft_for_open = Rc::clone(&draft);
         ui.on_open_drum_gen(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 重开 = 新的预听会话：忘掉上一次的草稿身份（上一次关窗时留下的片段
             // 已算用户内容，⛔ 不在下次预听里被替换）。
             *draft_for_open.borrow_mut() = None;
@@ -34230,10 +33748,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_style_picked(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Ok(styles) = yeban_theory::factory_drum_styles() else {
                 ui.set_drum_gen_error("出厂风格预置读取失败".into());
                 return;
@@ -34256,10 +33771,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_loop_picked(move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !usize::try_from(index)
                 .ok()
                 .is_some_and(|i| i < yeban_theory::DrumLoopRole::ALL.len())
@@ -34276,10 +33788,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_close_drum_gen(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let was_open = ui.get_drum_gen_open();
             ui.set_drum_gen_open(false);
             if was_open {
@@ -34293,10 +33802,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_for_open = port.clone();
         let draft_for_open = Rc::clone(&draft);
         ui.on_open_drum_pattern(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = port_for_open.as_ref() else {
                 ui.set_drum_gen_error("没有撤销会话，无法编辑步进".into());
                 return;
@@ -34323,10 +33829,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_close_drum_pattern(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_drum_pattern_open(false);
             ui.invoke_focus_drum_gen_dialog();
         });
@@ -34336,10 +33839,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_for_bar = port.clone();
         let draft_for_bar = Rc::clone(&draft);
         ui.on_drum_pattern_bar_picked(move |bar| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_drum_pattern_bar(bar);
             // 翻页只重投影，不改工程。
             let port_for_refresh = port_for_bar.clone();
@@ -34357,10 +33857,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_for_change = port.clone();
         let draft_for_change = Rc::clone(&draft);
         ui.on_drum_pattern_length_changed(move |new_bars| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = port_for_change.as_ref() else {
                 ui.set_drum_pattern_error("没有撤销会话，无法调整长度".into());
                 return;
@@ -34405,10 +33902,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_for_toggle = port.clone();
         let draft_for_toggle = Rc::clone(&draft);
         ui.on_drum_pattern_step_toggle(move |gm_key, bar, step, on| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = port_for_toggle.as_ref() else {
                 ui.set_drum_pattern_error("没有撤销会话，无法编辑步进".into());
                 return;
@@ -34473,10 +33967,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_complexity_text_edited(move |text| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if let Some(value) = drum_gen_knob_value(text.as_str()) {
                 ui.set_drum_gen_complexity_value(value);
             }
@@ -34485,10 +33976,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_intensity_text_edited(move |text| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if let Some(value) = drum_gen_knob_value(text.as_str()) {
                 ui.set_drum_gen_intensity_value(value);
             }
@@ -34497,10 +33985,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_complexity_knob_changed(move |value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let value = value.clamp(0.0, 100.0).round();
             ui.set_drum_gen_complexity_value(value);
             ui.set_drum_gen_complexity(format!("{value:.0}").into());
@@ -34509,10 +33994,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_intensity_knob_changed(move |value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let value = value.clamp(0.0, 100.0).round();
             ui.set_drum_gen_intensity_value(value);
             ui.set_drum_gen_intensity(format!("{value:.0}").into());
@@ -34522,10 +34004,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_complexity_knob_committed(move |_value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_drum_gen_preview_once(true);
             ui.invoke_apply_drum_gen();
         });
@@ -34533,10 +34012,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_drum_gen_intensity_knob_committed(move |_value| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_drum_gen_preview_once(true);
             ui.invoke_apply_drum_gen();
         });
@@ -34547,10 +34023,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port = port.clone();
         let draft_for_apply = Rc::clone(&draft);
         ui.on_apply_drum_gen(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 选风格触发的预听只让成功路径不关窗；一次性标记在任何提前返回前消费。
             let preview_once = ui.get_drum_gen_preview_once();
             ui.set_drum_gen_preview_once(false);
@@ -35254,10 +34727,7 @@ fn wire_sound_library_dialog_inner(
         let last_installed = last_installed.clone();
         let start_catalog_fetch = start_catalog_fetch.clone();
         ui.on_open_sound_library(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_sound_library_status("".into());
             ui.set_sound_library_status_is_error(false);
             publish_library_target(&ui);
@@ -35293,10 +34763,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let state = state.clone();
         ui.on_sound_library_cancel_scan(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if state.cancel_installed_scan() {
                 ui.set_sound_library_status(
                     SoundLibraryScanStatus::Cancelling
@@ -35316,10 +34783,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let state = state.clone();
         ui.on_close_sound_library(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // T-FIX-434：关面板即作废在飞扫描；重开由打开回调重新起代号。
             state.cancel_installed();
             // ⭐ T-FIX-1045：体检在飞时关面板，必须先置取消标志 —— 否则工作线程
@@ -35365,10 +34829,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let start_catalog_fetch = start_catalog_fetch.clone();
         ui.on_sound_library_refresh_catalog(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_sound_catalog_state(0);
             start_catalog_fetch();
         });
@@ -35379,10 +34840,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let last_catalog = last_catalog.clone();
         ui.on_sound_library_filter_changed(move |text| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let catalog = last_catalog.borrow().clone();
             if let Some(catalog) = catalog {
                 let filter = text.to_string();
@@ -35397,10 +34855,7 @@ fn wire_sound_library_dialog_inner(
         let state = state.clone();
         let last_catalog = last_catalog.clone();
         ui.on_sound_library_download(move |pack_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let pack = last_catalog.borrow().as_ref().and_then(|catalog| {
                 catalog
                     .packs
@@ -35582,10 +35037,7 @@ fn wire_sound_library_dialog_inner(
         let state = state.clone();
         let last_catalog = last_catalog.clone();
         ui.on_sound_library_download_all(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(catalog) = last_catalog.borrow().clone() else {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::CatalogLoading
@@ -35643,10 +35095,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let state = state.clone();
         ui.on_smart_download_confirm(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let plan = take_smart_plan();
             if plan.is_empty() {
                 // 没有待下的包 ⇒ 这次点击的语义就是"看完了，关框"。
@@ -35670,10 +35119,7 @@ fn wire_sound_library_dialog_inner(
     {
         let weak = ui.as_weak();
         ui.on_smart_download_cancel(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_smart_download_open(false);
             ui.set_smart_download_running(false);
             // 「取消」= 回到现有手工救援页（要求第 3 条）。
@@ -35698,10 +35144,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let state = state.clone();
         ui.on_sound_library_cancel_download(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if state.request_cancel() {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::Cancelling
@@ -35721,10 +35164,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let state = state.clone();
         ui.on_sound_library_pause_download(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if state.request_pause() {
                 ui.set_sound_library_status(
                     "正在暂停…（当前件的断点会保留，可点「继续」接着下）".into(),
@@ -35738,10 +35178,7 @@ fn wire_sound_library_dialog_inner(
     {
         let weak = ui.as_weak();
         ui.on_sound_library_resume_download(move |pack_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 继续 = 同一件重新起跑；断点在暂存区里，`Range` 会接着要。
             ui.invoke_sound_library_download(pack_id);
         });
@@ -35750,10 +35187,7 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let state = state.clone();
         ui.on_sound_library_cancel_pack_download(move |pack_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if state.request_cancel() {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::Cancelling
@@ -35788,10 +35222,7 @@ fn wire_sound_library_dialog_inner(
         let installed_scan = installed_scan.clone();
         let last_installed = last_installed.clone();
         ui.on_sound_library_delete(move |library_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 删除前的显示名（状态行要用；删完就查不到了）。
             let ids: Vec<String> = ui
                 .get_sound_installed_ids()
@@ -35885,10 +35316,7 @@ fn wire_sound_library_dialog_inner(
         let state = state.clone();
         let last_installed = last_installed.clone();
         ui.on_sound_library_doctor_check(move |library_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // T-FIX-434：按已发布快照找位置，⛔ 不再为点一次体检重扫全库。
             let Some((library_name, library_path)) =
                 cached_installed_library(&last_installed, library_id.as_str())
@@ -36002,10 +35430,7 @@ fn wire_sound_library_dialog_inner(
         let state = state.clone();
         let last_installed = last_installed.clone();
         ui.on_sound_library_doctor_cancel(move |library_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !state.request_doctor_cancel() {
                 return;
             }
@@ -36031,10 +35456,7 @@ fn wire_sound_library_dialog_inner(
         let installed_scan = installed_scan.clone();
         let last_installed = last_installed.clone();
         ui.on_sound_library_doctor_decline(move |library_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let library = cached_installed_library(&last_installed, library_id.as_str());
             if let Some((library_name, library_path)) = library {
                 // T-FIX-306：跳过记录落盘失败必须如实报错 —— 之前 `mark_declined`
@@ -36077,10 +35499,7 @@ fn wire_sound_library_dialog_inner(
         let last_catalog = last_catalog.clone();
         let last_installed = last_installed.clone();
         ui.on_sound_library_drain_requested(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let (
                 catalog_outcome,
                 progress,
@@ -36303,10 +35722,7 @@ fn wire_sound_library_dialog_inner(
         let port = port.clone();
         let last_catalog = last_catalog.clone();
         ui.on_sound_library_use_pack(move |pack_id| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = port.clone() else {
                 ui.set_sound_library_status(
                     SoundLibraryUsePackStatus::NoUndoSession
@@ -36433,10 +35849,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port = port.clone();
         ui.on_open_rename_project(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let current_title = port
                 .as_ref()
                 .and_then(|live| live.with_project(|project| project.title.clone()))
@@ -36450,10 +35863,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_close_rename_project(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_rename_project_open(false);
             ui.set_rename_project_error("".into());
             ui.invoke_focus_shortcut_layer();
@@ -36462,10 +35872,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_confirm_rename_project(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let raw = ui.get_rename_project_draft().to_string();
             let trimmed = raw.trim().to_owned();
@@ -36552,10 +35959,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port = port.clone();
         ui.on_open_project_info(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let snapshot = port.as_ref().and_then(|live| {
                 live.with_project(|project| {
                     (
@@ -36586,10 +35990,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_close_project_info(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_project_info_open(false);
             ui.set_project_info_error("".into());
             ui.invoke_focus_shortcut_layer();
@@ -36598,10 +35999,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         ui.on_confirm_project_info(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let new_author = ui.get_project_info_author().to_string().trim().to_owned();
             let new_description = ui
@@ -36752,10 +36150,7 @@ pub fn wire_module_actions_with_shared(
         let paths = Rc::clone(&paths);
         let port_for_seed = port.clone();
         ui.on_open_export_wav(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⭐ `T-FIX-2006155`：缺省文件名由工程名派生、位深格跟随工程位深 ——
             // 两处都读同一份当前工程（`port_for_seed` 的权威读数）；无工程 ⇒
             // 保持既有缺省（`ui-export.wav` / "24"），⛔ 不编假名、假数。
@@ -36836,10 +36231,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         ui.on_close_export_wav(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let was_open = ui.get_export_wav_open();
             ui.set_export_wav_open(false);
             if was_open {
@@ -36851,10 +36243,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         ui.on_cancel_export_wav(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if cancel_wav_export() {
                 // 终局回写会覆盖这条；只表达「已收到取消」，⛔ 不提前说文件已停止。
                 ui.set_module_status_text("正在取消 WAV 导出…".into());
@@ -36882,10 +36271,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
         ui.on_confirm_export_wav_overwrite(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             ui.set_export_wav_overwrite_prompt(false);
             let target = std::path::PathBuf::from(ui.get_export_wav_overwrite_target().to_string());
             *wav_overwrite_confirmed.borrow_mut() = Some(target);
@@ -36896,10 +36282,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
         ui.on_cancel_export_wav_overwrite(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             ui.set_export_wav_overwrite_prompt(false);
             *wav_overwrite_confirmed.borrow_mut() = None;
@@ -36921,10 +36304,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let port = port.clone();
         ui.on_select_export_range(move |requested: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(port) = port.as_ref() else {
                 report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的范围事实源", true);
                 return;
@@ -36949,10 +36329,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         ui.on_select_export_channels(move |requested: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             match parse_wav_export_channels_text(requested.as_str()) {
                 Ok(Some(channels)) => {
                     ui.set_export_wav_channels(channels.to_string().into());
@@ -36968,10 +36345,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let last_output = std::sync::Arc::clone(&last_output);
         ui.on_open_export_output_directory(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(path) = last_output.lock().ok().and_then(|guard| guard.clone()) else {
                 ui.set_export_wav_preflight("尚无成功导出结果；先完成一次导出再打开目录".into());
                 return;
@@ -37004,10 +36378,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         ui.on_open_stems_output_directory(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let directory = STEMS_CONFLICT_DIR.lock().ok().and_then(|slot| slot.clone());
             let Some(directory) = directory else {
                 report_notice(
@@ -37043,10 +36414,7 @@ pub fn wire_module_actions_with_shared(
         let paths = Rc::clone(&paths);
         let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
         ui.on_export_wav(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             // ⭐ `T-FIX-2006155`：对话框被清空 / 仍是旧版缺省时的回落目标，文件名
             // 由当前工程名派生（与打开时播种同一条 helper）；无工程 ⇒ `ui-export.wav`。
@@ -37751,10 +37119,7 @@ pub fn wire_module_actions_with_shared(
         // T-FIX-2002236：MIDI 导出也要有「保存到哪」的对话框能力面。
         let picker = Rc::clone(&picker);
         ui.on_export_midi(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
@@ -37923,10 +37288,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         ui.on_export_als(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             report_module_failure(
                 &ui,
                 "export-als",
@@ -37942,10 +37304,7 @@ pub fn wire_module_actions_with_shared(
         let port = port.clone();
         let paths = Rc::clone(&paths);
         ui.on_export_als(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
@@ -38058,10 +37417,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         ui.on_export_logic(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             report_module_failure(
                 &ui,
                 "export-logic",
@@ -38077,10 +37433,7 @@ pub fn wire_module_actions_with_shared(
         let port = port.clone();
         let paths = Rc::clone(&paths);
         ui.on_export_logic(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
@@ -38272,10 +37625,7 @@ pub fn wire_module_actions_with_shared(
         let paths_midi = Rc::clone(&paths);
         let picker_midi = Rc::clone(&picker);
         ui.on_import_midi(move || {
-            let Some(ui) = weak_midi.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak_midi);
             let default_path = paths_midi.borrow().import_midi.clone();
             run_score_import(
                 &ui,
@@ -38307,10 +37657,7 @@ pub fn wire_module_actions_with_shared(
         let paths_xml = Rc::clone(&paths);
         let picker_xml = Rc::clone(&picker);
         ui.on_import_musicxml(move || {
-            let Some(ui) = weak_xml.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak_xml);
             let default_path = paths_xml.borrow().import_musicxml.clone();
             run_score_import(
                 &ui,
@@ -38358,10 +37705,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let paths = Rc::clone(&paths);
         ui.on_load_sfz(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let source = paths.borrow().load_sfz.clone();
             // ⭐ 审计 P0-2：这条入口原来**永远**读一个写死的 `ui-instrument.sfz`
@@ -38572,10 +37916,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let paths = Rc::clone(&paths);
         ui.on_record_wav(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let target = paths.borrow().record_wav.clone();
             let seconds = paths.borrow().record_seconds;
@@ -38698,18 +38039,12 @@ pub fn wire_module_actions_with_shared(
             let state = state.clone();
             let port = port.clone();
             ui.on_midi_in_drain_requested(move || {
-                let Some(ui) = weak.upgrade() else {
-                    debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                    return;
-                };
+                let ui = upgrade_ui!(weak);
                 apply_pending_midi_in(&ui, &state, port.as_deref());
             });
         }
         ui.on_midi_in(move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let wanted = paths.borrow().midi_in_port.clone();
             let seconds = paths.borrow().midi_in_seconds;
@@ -41775,10 +41110,7 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_tool_select(ui: &MainWindow, undo: Option<Rc<UndoPort>>) {
     let weak = slint::ComponentHandle::as_weak(ui);
     ui.on_tool_selected(move |tool_index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         // 界面报的是行号（1..5）；出界的行号不是工具 ⇒ 拒绝，不猜。
         let Ok(digit) = u8::try_from(tool_index) else {
             return;
@@ -42693,28 +42025,19 @@ pub fn apply_roll_grid_selection(ui: &MainWindow, note_index: i32, mode_index: i
 pub fn wire_roll_grid(ui: &MainWindow) {
     let weak = ui.as_weak();
     ui.on_roll_grid_note_picked(move |note_index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         apply_roll_grid_selection(&ui, note_index, ui.get_roll_grid_mode());
     });
     let weak = ui.as_weak();
     ui.on_roll_grid_mode_picked(move |mode_index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         apply_roll_grid_selection(&ui, ui.get_roll_grid_note(), mode_index);
     });
     // T-FIX-2003530：菜单和网格弹层共用一个开关回调；关掉后编辑路径读
     // `roll_snap_ticks_from_ui` 得 0（不吸附），量化仍读原始网格。
     let weak = ui.as_weak();
     ui.on_roll_snap_toggle(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
+        let ui = upgrade_ui!(weak);
         ui.set_roll_snap_enabled(!ui.get_roll_snap_enabled());
         ui.set_roll_edit_status("".into());
     });
@@ -43802,10 +43125,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
     let port_for_marquee = port.clone();
     let dispatch: Rc<dyn Fn(f32, f32, bool, bool)> =
         Rc::new(move |x: f32, y: f32, double_click: bool, additive: bool| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // ⭐ T-FIX-1088：指针落在卷帘里 ⇒ 最后编辑面记 "roll"（`DeleteSelection`
             //    空音符选区时的剪辑回落不吃它）。放在派发器最前面：琴键列试听那条早退臂也是
             //    卷帘里的交互，同样算数。
@@ -45618,10 +44938,7 @@ fn install_roll_note_drag(
         let view = Rc::clone(&fallback_view);
         let port = port.clone();
         move |x, y, lane_top| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return false;
-            };
+            let ui = upgrade_ui!(weak, false);
             // T-FIX-673：活卷帘在每次指针按下把力度车道顶沿（PianoRoll 本地坐标）随
             // grab 上报。写在派发之前：`clicked` / `double-clicked` / `move` / `release`
             // 都复用这次按下留下的缓存；一次手势内布局不会变。
@@ -45635,10 +44952,7 @@ fn install_roll_note_drag(
         let weak = weak.clone();
         let view = Rc::clone(&fallback_view);
         move |x, y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             preview_note_drag(&ui, &view, x, y);
             preview_velocity_drag(&ui, y);
         }
@@ -45648,10 +44962,7 @@ fn install_roll_note_drag(
         let view = Rc::clone(&fallback_view);
         let port = port.clone();
         move |x, y| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             commit_sweep_drag(&ui, port.as_ref(), x, y);
             commit_note_drag(&ui, &view, port.as_ref(), x, y);
             commit_velocity_drag(&ui, port.as_ref(), x, y);
@@ -45660,10 +44971,7 @@ fn install_roll_note_drag(
     ui.on_note_drag_cancel({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             cancel_note_drag(&ui);
             cancel_velocity_drag(&ui);
         }
@@ -46134,10 +45442,7 @@ pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !port.has_project() {
                 report_notice(&ui, "循环开关没有生效：没有打开工程", true);
                 return;
@@ -46168,10 +45473,7 @@ pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !port.has_project() {
                 report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
                 return;
@@ -46202,10 +45504,7 @@ pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |edge: SharedString, delta_ticks: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if !port.has_project() {
                 report_notice(&ui, "循环步进没有生效：没有打开工程", true);
                 return;
@@ -48520,10 +47819,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |side: SharedString, delta_ticks: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let side = match side.as_str() {
                 "in" => ClipFadeSide::In,
                 "out" => ClipFadeSide::Out,
@@ -48560,10 +47856,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |side: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let side = match side.as_str() {
                 "in" => ClipFadeSide::In,
                 "out" => ClipFadeSide::Out,
@@ -48608,10 +47901,7 @@ pub fn wire_clip_audio_transform(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |side: SharedString, delta_steps: i32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let selected = ui.get_selected_clip_ulid().to_string();
             let Some(resolved) = port.with_project(|project| {
                 let Some((_track_id, _placement_id, placement)) =
@@ -50308,10 +49598,7 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32, y: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return false;
-            };
+            let ui = upgrade_ui!(weak, false);
             begin_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y)
         }
     });
@@ -50319,10 +49606,7 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32, y: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             preview_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y);
         }
     });
@@ -50330,20 +49614,14 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32, y: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             commit_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y);
         }
     });
     ui.on_clip_drag_cancel({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             cancel_clip_drag(&ui);
         }
     });
@@ -50353,10 +49631,7 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, edge: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return false;
-            };
+            let ui = upgrade_ui!(weak, false);
             begin_clip_trim(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
         }
     });
@@ -50364,10 +49639,7 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             preview_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
         }
     });
@@ -50375,20 +49647,14 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             commit_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
         }
     });
     ui.on_clip_trim_cancel({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             cancel_clip_trim(&ui);
         }
     });
@@ -50501,10 +49767,7 @@ fn install_roll_scroll(
         let fallback_view = Rc::clone(&fallback_view);
         let projection_cache = Rc::clone(&projection_cache);
         move |delta| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             // 下限 0：不滚到时间轴之前；上限暂不设（内容长度由投影决定, 见账本第 199 轮）。
             let next = advance_scroll(ui.get_roll_scroll_x(), delta);
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
@@ -50522,10 +49785,7 @@ fn install_roll_scroll(
         let fallback_view = Rc::clone(&fallback_view);
         let projection_cache = Rc::clone(&projection_cache);
         move |delta_x, delta_y, shift, alt| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             if alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
                 zoom_horizontal_step(&ui, port.as_deref(), delta > 0.0, None);
@@ -50590,10 +49850,7 @@ fn install_roll_scroll(
 /// `reproject` 为 `false` 时只回写显示态：`toggle-undo-tree` 不改工程，
 /// 重新投影一遍是白费（而且 `apply_view` 会重置电平快照）。
 fn refresh_undo(weak: &slint::Weak<MainWindow>, port: &UndoPort, reproject: bool) {
-    let Some(ui) = weak.upgrade() else {
-        debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-        return;
-    };
+    let ui = upgrade_ui!(weak);
     refresh_undo_window(&ui, port, reproject);
 }
 
@@ -62911,10 +62168,7 @@ pub fn wire_missing_sounds_dialog(
         let weak = ui.as_weak();
         let rows = Rc::clone(&rows);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(row) = rows
                 .borrow()
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
@@ -62950,10 +62204,7 @@ pub fn wire_missing_sounds_dialog(
         let rows = Rc::clone(&rows);
         let port = Rc::clone(&port);
         move |index, path, name| {
-            let Some(ui) = weak.upgrade() else {
-                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-                return;
-            };
+            let ui = upgrade_ui!(weak);
             let Some(row) = rows
                 .borrow()
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
