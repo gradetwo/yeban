@@ -39283,14 +39283,19 @@ fn marker_target_for_delete(
 /// the other `ModelRc` projections), so a steady re-projection does not make
 /// the Slint Repeater rebuild the whole list. With no live project the list
 /// is cleared instead of keeping stale markers.
-fn refresh_marker_list(ui: &MainWindow, port: &UndoPort) {
-    let next: Vec<MarkerListItem> = port
-        .try_project()
-        .map(|project| markers_to_list_items(&project.markers))
-        .unwrap_or_default();
-    write_slice_if_changed(ui.get_marker_list(), &next, |model| {
+/// 标记跳转列表的写动作（与 [`refresh_marker_list`] 共用）。
+fn write_marker_list(ui: &MainWindow, next: &[MarkerListItem]) {
+    write_slice_if_changed(ui.get_marker_list(), next, |model| {
         ui.set_marker_list(model);
     });
+}
+
+fn refresh_marker_list(ui: &MainWindow, port: &UndoPort) {
+    // T-FIX-2014084：借用式读（Local 后端零克隆）；旧实现整工程深拷贝（`try_project`）每调一次拷一份。
+    let next: Vec<MarkerListItem> = port
+        .with_project(|project| markers_to_list_items(&project.markers))
+        .unwrap_or_default();
+    write_marker_list(ui, &next);
 }
 
 #[derive(Clone, Copy)]
@@ -45750,12 +45755,19 @@ pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
 ///
 /// 只读：不写工程、不 commit。找不到身份 / 拍号非法就如实清空（见 [`clear_region_card`]）。
-fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, placement_ulid: &str) {
-    let Some((title, detail)) = region_card_text(project, placement_ulid) else {
+/// 片段卡的写动作（T-FIX-2014084：纯读与写分离 —— 借用式重投影先算 owned 快照、
+/// 释放借用后再调本函数写界面；`fill_region_card` 是同一写动作的“现算现写”版）。
+fn apply_region_card(
+    ui: &MainWindow,
+    text: Option<(String, String)>,
+    fade: RegionFadeView,
+    loop_view: RegionLoopView,
+    transform_view: RegionAudioTransformView,
+) {
+    let Some((title, detail)) = text else {
         clear_region_card(ui);
         return;
     };
-    let fade = region_fade_view(project, placement_ulid);
     ui.set_region_title(title.into());
     ui.set_region_detail(detail.into());
     ui.set_region_count(1);
@@ -45765,16 +45777,22 @@ fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, plac
     ui.set_region_fade_out_label(region_fade_label(fade.fade_out_ticks).into());
     ui.set_region_hard_overlap(fade.hard_overlap);
     ui.set_region_overlap_hint(fade.hint.into());
-    let loop_view = region_loop_view(project, placement_ulid);
     ui.set_region_loop_available(loop_view.available);
     ui.set_region_loop_enabled(loop_view.enabled);
     ui.set_region_loop_state_label(loop_view.state_label.into());
     ui.set_region_loop_start_label(loop_view.start_label.into());
     ui.set_region_loop_end_label(loop_view.end_label.into());
-    let transform_view = region_audio_transform_view(project, placement_ulid);
     ui.set_audio_transform_available(transform_view.available);
     ui.set_audio_stretch_label(transform_view.stretch_label.into());
     ui.set_audio_pitch_label(transform_view.pitch_label.into());
+}
+
+fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, placement_ulid: &str) {
+    let text = region_card_text(project, placement_ulid);
+    let fade = region_fade_view(project, placement_ulid);
+    let loop_view = region_loop_view(project, placement_ulid);
+    let transform_view = region_audio_transform_view(project, placement_ulid);
+    apply_region_card(ui, text, fade, loop_view, transform_view);
 }
 
 /// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
@@ -50389,6 +50407,19 @@ fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
 ///
 /// 抽出来的理由不是省一次 `upgrade`：两条入口必须回写**同一批**属性与投影，
 /// 否则"按钮撤销"和"快捷键撤销"会在界面上留下不同的显示态。
+/// `refresh_undo_window` 的借用期快照（T-FIX-2014084）：`with_project` 闭包里
+/// 只做纯读、产出 owned 数据；界面写全部在借用释放后做。
+struct UndoRefreshSnapshot {
+    transport: yeban_model::TransportConfig,
+    markers: Vec<MarkerListItem>,
+    region_text: Option<(String, String)>,
+    region_fade: RegionFadeView,
+    region_loop: RegionLoopView,
+    region_transform: RegionAudioTransformView,
+    alive: std::collections::BTreeSet<String>,
+    view: Result<ViewState, crate::bridge::BridgeError>,
+}
+
 fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     refresh_save_status_after_edit(ui, port);
     apply_undo(ui, port);
@@ -50405,23 +50436,48 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     if !reproject {
         return;
     }
-    // 权威会话可能被控制面关掉工程 ⇒ `try_project` 如实返回 `None`，
+    // T-FIX-2014084：借用式读（Local 后端零克隆）—— 旧实现在此深拷贝
+    // 整份工程（`try_project`），`refresh_marker_list` 内又拷贝一次。借用期内只做纯读、产出 owned 快照；
+    // 全部界面写都在借用释放后做（⛔ 不在借用闭包里调任何可能重入端口的回调）。
+    // 权威会话可能被控制面关掉工程 ⇒ `with_project` 如实返回 `None`，
     // 那时**出声不画**，而不是在一个 Slint 回调里 panic。
-    let Some(project) = port.try_project() else {
+    let placement_ulid = ui.get_selected_clip_ulid().to_string();
+    let Some(snapshot) = port.with_project(|project| UndoRefreshSnapshot {
+        transport: project.transport,
+        markers: markers_to_list_items(&project.markers),
+        region_text: region_card_text(project, &placement_ulid),
+        region_fade: region_fade_view(project, &placement_ulid),
+        region_loop: region_loop_view(project, &placement_ulid),
+        region_transform: region_audio_transform_view(project, &placement_ulid),
+        alive: project
+            .clip_pool
+            .values()
+            .filter_map(|entry| entry.content.notes())
+            .flat_map(|notes| notes.keys())
+            .map(|id| id.to_canonical_string())
+            .collect(),
+        view: project_with_view_state(project, ui),
+    }) else {
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
-    sync_punch_view(ui, project.transport);
+    sync_punch_view(ui, snapshot.transport);
     // T-FIX-2006457：工程变了 ⇒ 走带栏标记跳转列表按新工程重投（添加 / 删除 /
     // 撤销 / 重做都走本漏斗；与 `sync_punch_view` 同一条路）。
-    refresh_marker_list(ui, port);
+    write_marker_list(ui, &snapshot.markers);
     // ⭐ T-FIX-1489：工程变了 ⇒ 选中片段的检查器读数跟着变。`fill_region_card`
     // 此前只在选中回调（`on_clip_select`）里调一次，延长 / 撤销 / 重做之后
     // 旧读数会一直留着；这里是提交后统一重投影的漏斗，顺手把当前选中片段的
     // 卡片按新工程重填。找不到身份（空选中 / 陈旧身份）时 `fill_region_card`
     // 如实清空 —— 与删除 / 剪切那两处的显式清空同一条路。写入点住在这里而
     // 不是 `apply_view`（见本函数头：`apply_view` 的属性写入点预算是 93）。
-    fill_region_card(ui, &project, ui.get_selected_clip_ulid().as_str());
+    apply_region_card(
+        ui,
+        snapshot.region_text,
+        snapshot.region_fade,
+        snapshot.region_loop,
+        snapshot.region_transform,
+    );
     // 鼓机步进网格开着时，撤销 / 重做也要把格子刷回工程真值。
     refresh_drum_pattern_from_ui(ui, port);
     // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
@@ -50430,23 +50486,16 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     // 已消失的剔除并同步读数。
     {
         use slint::Model as _;
-        let alive: std::collections::BTreeSet<String> = project
-            .clip_pool
-            .values()
-            .filter_map(|entry| entry.content.notes())
-            .flat_map(|notes| notes.keys())
-            .map(|id| id.to_canonical_string())
-            .collect();
         let kept: Vec<slint::SharedString> = ui
             .get_selected_ulids()
             .iter()
-            .filter(|id| alive.contains(id.as_str()))
+            .filter(|id| snapshot.alive.contains(id.as_str()))
             .collect();
         ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
         ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(kept)));
     }
     // 撤销只改工程，**不该**丢掉视图态：行高布局与横向缩放从窗口读回来（与 `scroll_x` 同款）。
-    match project_with_view_state(&project, ui) {
+    match snapshot.view {
         Ok(view) => {
             // 复用当前偏移：撤销**不应**把卷帘滚回起点（账本第 200 轮记录的缺陷）。
             let scroll_x = ui.get_roll_scroll_x();
@@ -64409,8 +64458,8 @@ mod clip_fade_carry_tests {
             .next()
             .expect("refresh_undo_window 函数体必须能截取");
         assert!(
-            body.contains("fill_region_card("),
-            "refresh_undo_window 必须调用 fill_region_card 重填片段卡片"
+            body.contains("apply_region_card("),
+            "refresh_undo_window 必须调用 apply_region_card 重填片段卡片"
         );
     }
 

@@ -254,17 +254,18 @@ impl ActionOutcome {
 /// 一次界面动作的**记录**（动作日志的一行）。
 ///
 /// 这是"接线"的可机械验证证据：判据不需要看控件树，只需要看这一行里
-/// 指纹前后是否真的变了、游标是否真的前移了。
+/// 提交身份与修订号前后是否真的变了、游标是否真的前移了。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UiActionRecord {
     /// 动作名（[`UiAction::name`]）。
     pub action: &'static str,
     /// 后果。
     pub outcome: ActionOutcome,
-    /// 动作前的工程指纹（模型容器字节的 SHA-256）。
-    pub fingerprint_before: Option<String>,
-    /// 动作后的工程指纹。
-    pub fingerprint_after: Option<String>,
+    /// 动作前的提交身份（活跃分支头；T-FIX-2014084：指纹改提交 id + 修订号判定，
+    /// perform 不再每动作算两次整工程指纹）。
+    pub head_before: Option<EntityId>,
+    /// 动作后的提交身份。
+    pub head_after: Option<EntityId>,
     /// 动作前已撤销步数。
     pub undone_before: usize,
     /// 动作后已撤销步数。
@@ -284,8 +285,8 @@ impl UiActionRecord {
     #[must_use]
     pub fn changed_project(&self) -> bool {
         self.outcome.changed()
-            && self.fingerprint_before.is_some()
-            && self.fingerprint_before != self.fingerprint_after
+            && (self.head_before, self.commits_before, self.undone_before)
+                != (self.head_after, self.commits_after, self.undone_after)
     }
 }
 
@@ -940,8 +941,8 @@ impl UndoPort {
     /// **这是所有撤销类 UI 事件的唯一落点**（`main.rs` 的 `Cmd+Z` 与时光机按钮、
     /// `input.rs` 的策略表都汇到这里）。
     pub fn perform(&self, action: UiAction) -> ActionOutcome {
-        let before_fingerprint = self.fingerprint();
         let display_before = self.display();
+        let head_before = display_before.head;
         let undone_before = display_before.undone;
         let commits_before = display_before.commit_count;
 
@@ -1044,7 +1045,6 @@ impl UndoPort {
             }
         };
 
-        let after_fingerprint = self.fingerprint();
         let display_after =
             if !outcome.changed() && matches!(&*self.session.borrow(), UndoBackend::Local(_)) {
                 display_before
@@ -1052,6 +1052,7 @@ impl UndoPort {
                 // The mounted authority can receive changes independently of this action.
                 self.display()
             };
+        let head_after = display_after.head;
         let mut actions = self.actions.borrow_mut();
         if actions.len() == ACTION_LOG_CAPACITY {
             actions.pop_front();
@@ -1059,8 +1060,8 @@ impl UndoPort {
         actions.push_back(UiActionRecord {
             action: action.name(),
             outcome: outcome.clone(),
-            fingerprint_before: before_fingerprint,
-            fingerprint_after: after_fingerprint,
+            head_before,
+            head_after,
             undone_before,
             undone_after: display_after.undone,
             undoable_after: display_after.undoable,
@@ -1352,6 +1353,7 @@ mod tests {
         port.commit_ops(NOW + 1, "判据夹具", vec![op])
             .expect("提交");
         let edited = port.fingerprint().expect("指纹");
+        let edited_head = port.display().head;
         assert_ne!(pristine, edited, "夹具必须真的改了工程");
         assert_eq!(port.display().undoable, 1, "提交之后可撤 1 步");
 
@@ -1374,8 +1376,8 @@ mod tests {
         let record = port.last_record().expect("动作日志");
         assert_eq!(record.action, "undo");
         assert!(record.changed_project(), "动作日志必须证明工程真的变了");
-        assert_eq!(record.fingerprint_before.as_deref(), Some(edited.as_str()));
-        assert_eq!(record.fingerprint_after.as_deref(), Some(pristine.as_str()));
+        assert_eq!(record.head_before, edited_head, "撤销不换分支头");
+        assert_eq!(record.head_after, edited_head, "撤销不换分支头");
         assert_eq!(record.undone_before, 0);
         assert_eq!(record.undone_after, 1);
         assert_eq!(record.undoable_after, 0);
@@ -1417,7 +1419,7 @@ mod tests {
         );
         let record = port.last_record().expect("日志");
         assert!(!record.changed_project(), "拒绝路径不得声称改了工程");
-        assert_eq!(record.fingerprint_before, record.fingerprint_after);
+        assert_eq!(record.head_before, record.head_after);
         assert_eq!(port.fingerprint().expect("指纹"), before);
         assert_eq!(record.undone_after, 0);
     }

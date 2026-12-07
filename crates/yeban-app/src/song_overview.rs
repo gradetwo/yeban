@@ -90,7 +90,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::bridge::ViewState;
-use crate::engine_host::EngineHost;
+use crate::engine_host::{EditMark, EngineHost};
 use crate::host::{apply_transport, apply_view, project_with_view_state, set_roll_ticks_per_pixel};
 use crate::sfz_load::{
     SfzRoots, build_region_samples, load_sfz_with_instrument, resolve_sampler_path,
@@ -819,8 +819,10 @@ pub struct SongOverviewCore {
     pub generation: u64,
     /// 是否有任务在飞（供判据读；UI 回调不依赖它做阻塞）。
     pub in_flight: bool,
-    /// 最近一次已发布分析对应的工程内容哈希（T-FIX-2004995）；用于识别工程内容变化。
-    pub analyzed_project_hash: Option<[u8; 32]>,
+    /// 最近一次已发布分析对应的编辑标记（T-FIX-2004995 / T-FIX-2014084）；
+    /// 用于识别工程内容变化 —— 提交身份 + 已撤销步数（[`EditMark`]），
+    /// ⛔ 不再每跳算整工程内容哈希（500 轨夹具上一次约 193 ms）。
+    pub analyzed_edit_mark: Option<EditMark>,
     /// 工程内容已变化但尚未完成新分析（等待用户点击刷新或下一次分析完成）。
     pub stale: bool,
 }
@@ -833,6 +835,9 @@ pub struct SongOverviewAnalysisJob {
     pub generation: u64,
     /// 启动时的活工程快照；`None` ⇒ 画静音。
     pub project: Option<yeban_model::YebanProjectV1>,
+    /// 快照时的编辑标记（[`EditMark`]，取自端口显示态，零序列化）；
+    /// 分析完成即代表“该标记对应的工程内容”已分析。`None` ⇒ 无端口。
+    pub mark: Option<EditMark>,
     /// 启动时的视图投影（用于把 dsp 结果映射成面板 view-model）。
     pub view: ViewState,
     /// SFZ 磁盘解析根。
@@ -894,8 +899,8 @@ pub struct SongOverviewAnalysisOutcome {
     pub report: RefreshReport,
     /// SFZ 缺口（已按静音渲染；只进日志，不改回执）。
     pub failures: Vec<String>,
-    /// 本次分析所基于的工程内容哈希（无活工程时为 `None`）。
-    pub project_hash: Option<[u8; 32]>,
+    /// 本次分析所基于的编辑标记（无活工程时为 `None`）。
+    pub edit_mark: Option<EditMark>,
 }
 
 /// 真空工程（无任何可渲染片段摆放）的中性空状态文案。
@@ -903,12 +908,6 @@ pub const EMPTY_PROJECT_STATUS: &str = "工程为空：暂无可渲染内容";
 
 /// 工程内容已变化但尚未完成新一轮总览分析时的中性等待文案（T-FIX-2004995）。
 pub const STALE_WAITING_STATUS: &str = "工程已变更：等待分析（点击刷新）";
-
-/// 计算工程内容的确定性哈希（独立于曲风预设/等级），用于判断工程内容是否变化。
-fn project_content_hash(project: &yeban_model::YebanProjectV1) -> [u8; 32] {
-    let settings = RenderSettings::new(project.audio_config.sample_rate.hz(), 0);
-    yeban_render::song_overview::song_overview_hash(project, &settings, &AnalysisOptions::default())
-}
 
 /// 工程是否真的为空（所有轨道均无片段摆放）。
 fn project_is_truly_empty(project: &yeban_model::YebanProjectV1) -> bool {
@@ -922,7 +921,7 @@ fn project_is_truly_empty(project: &yeban_model::YebanProjectV1) -> bool {
 
 /// 工程内容变化时失效旧总览分析（T-FIX-2004995）。
 ///
-/// - 工程内容哈希与最近一次已发布分析一致且未过期 ⇒ 不动面板，返回 `false`；
+/// - 编辑标记与最近一次已发布分析一致且未过期 ⇒ 不动面板，返回 `false`；
 /// - 工程内容已变化：推进 `generation` 以丢弃在途旧分析，并按当前工程是否真为空更新状态：
 ///   - 真空工程（无片段摆放）⇒ 显示 [`EMPTY_PROJECT_STATUS`]，标记非过期；
 ///   - 非空工程 ⇒ 标记 `stale = true`，显示中性 [`STALE_WAITING_STATUS`]（提供点击刷新入口），
@@ -930,25 +929,25 @@ fn project_is_truly_empty(project: &yeban_model::YebanProjectV1) -> bool {
 pub fn invalidate_song_overview_on_project_change(
     ui: &MainWindow,
     project: &yeban_model::YebanProjectV1,
+    mark: EditMark,
     state: &Rc<RefCell<SongOverviewLive>>,
 ) -> bool {
-    let current_hash = project_content_hash(project);
     let empty = project_is_truly_empty(project);
     let core_arc = Arc::clone(&state.borrow().core);
     let mut core = core_arc
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if core.analyzed_project_hash == Some(current_hash) && !core.stale {
+    if core.analyzed_edit_mark == Some(mark) && !core.stale {
         return false;
     }
     core.generation = core.generation.saturating_add(1);
     core.in_flight = false;
     if empty {
         core.stale = false;
-        core.analyzed_project_hash = Some(current_hash);
+        core.analyzed_edit_mark = Some(mark);
     } else {
         core.stale = true;
-        core.analyzed_project_hash = None;
+        core.analyzed_edit_mark = None;
     }
     drop(core);
     ui.set_song_overview_score_only(false);
@@ -1144,6 +1143,12 @@ fn snapshot_analysis_job(
         core.generation
     };
     let project = live.port.as_ref().and_then(|port| port.try_project());
+    // 快照时的编辑标记（零序列化）：与上面那份工程快照同一时刻取，
+    // 分析完成即代表该标记的工程内容已分析。
+    let mark = live
+        .port
+        .as_ref()
+        .map(|port| EditMark::from_display(&port.display()));
     let options = {
         let core = live
             .core
@@ -1157,6 +1162,7 @@ fn snapshot_analysis_job(
     let job = SongOverviewAnalysisJob {
         generation,
         project,
+        mark,
         view: view.clone(),
         project_dir: live.project_dir.clone(),
         options,
@@ -1185,10 +1191,9 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 meter_gap: None,
             },
             failures: Vec::new(),
-            project_hash: None,
+            edit_mark: None,
         };
     };
-    let project_hash = Some(project_content_hash(project));
     // T-FIX-850：拍号变化是已知缺口 —— 只要映射非空，回执就必须带上，
     // 之后所有带工程臂都用同一值（无活工程臂没有工程 ⇒ false）。
     let meter_gap = meter_gap_notice(project);
@@ -1217,7 +1222,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                         meter_gap,
                     },
                     failures,
-                    project_hash,
+                    edit_mark: job.mark,
                 };
             }
         };
@@ -1239,7 +1244,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 meter_gap,
             },
             failures,
-            project_hash,
+            edit_mark: job.mark,
         };
     }
     let mut cache = job
@@ -1284,7 +1289,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                     meter_gap,
                 },
                 failures,
-                project_hash,
+                edit_mark: job.mark,
             }
             .with_bars()
         }
@@ -1305,7 +1310,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                         meter_gap,
                     },
                     failures,
-                    project_hash,
+                    edit_mark: job.mark,
                 }
                 .with_bars();
             }
@@ -1339,7 +1344,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                     meter_gap,
                 },
                 failures,
-                project_hash,
+                edit_mark: job.mark,
             }
             .with_bars()
         }
@@ -1369,7 +1374,7 @@ fn publish_analysis_outcome(
     }
     core.in_flight = false;
     core.stale = false;
-    core.analyzed_project_hash = outcome.project_hash;
+    core.analyzed_edit_mark = outcome.edit_mark;
     core.data = outcome.data.clone();
     drop(core);
     apply_song_overview(ui, &outcome.data);
@@ -1782,7 +1787,7 @@ pub fn wire_song_overview_with_hooks(
         compare: AbCompare::default(),
         generation: 0,
         in_flight: false,
-        analyzed_project_hash: None,
+        analyzed_edit_mark: None,
         stale: false,
     }));
     let cache = Arc::new(Mutex::new(SongOverviewCache::new()));
@@ -2249,6 +2254,7 @@ mod tests {
         let job = SongOverviewAnalysisJob {
             generation: 1,
             project: Some(project),
+            mark: None,
             view,
             project_dir: None,
             options: yeban_render::song_overview::AnalysisOptions::default(),
@@ -2375,6 +2381,7 @@ mod tests {
         let job = SongOverviewAnalysisJob {
             generation: 1,
             project: Some(project),
+            mark: None,
             view,
             project_dir: None,
             options: yeban_render::song_overview::AnalysisOptions::default(),
@@ -2416,6 +2423,7 @@ mod tests {
         SongOverviewAnalysisJob {
             generation: 1,
             project: Some(project),
+            mark: None,
             view,
             project_dir: None,
             options: AnalysisOptions::default(),
@@ -2539,6 +2547,7 @@ mod tests {
         SongOverviewAnalysisJob {
             generation: 1,
             project: Some(project),
+            mark: None,
             view,
             project_dir: None,
             options: AnalysisOptions::default(),

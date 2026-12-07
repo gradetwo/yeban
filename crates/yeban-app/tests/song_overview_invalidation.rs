@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use yeban_app::bridge::ViewState;
-use yeban_app::engine_host::EngineHost;
+use yeban_app::engine_host::{EditMark, EngineHost};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::song_overview::{
@@ -90,7 +90,12 @@ fn empty_project_shows_empty_state_and_adding_notes_invalidates_to_waiting_then_
     // 未改工程内容时再调失效检查 ⇒ 幂等返回 false，仍保持空状态。
     let unchanged = undo.project();
     assert!(
-        !invalidate_song_overview_on_project_change(&ui, &unchanged, &state),
+        !invalidate_song_overview_on_project_change(
+            &ui,
+            &unchanged,
+            EditMark::from_display(&undo.display()),
+            &state
+        ),
         "内容未变化时不得重复失效"
     );
     assert_eq!(
@@ -200,7 +205,12 @@ fn empty_project_shows_empty_state_and_adding_notes_invalidates_to_waiting_then_
 
     // 工程内容变化 ⇒ 旧分析失效，状态转中性等待态，不再沿用「工程为空」。
     assert!(
-        invalidate_song_overview_on_project_change(&ui, &updated, &state),
+        invalidate_song_overview_on_project_change(
+            &ui,
+            &updated,
+            EditMark::from_display(&undo.display()),
+            &state
+        ),
         "加入轨与音符后必须触发旧分析失效"
     );
     let waiting = ui.get_song_overview_analysis_status().to_string();
@@ -263,7 +273,12 @@ fn empty_project_shows_empty_state_and_adding_notes_invalidates_to_waiting_then_
     .expect("删除片段");
     let emptied = undo.project();
     assert!(
-        invalidate_song_overview_on_project_change(&ui, &emptied, &state),
+        invalidate_song_overview_on_project_change(
+            &ui,
+            &emptied,
+            EditMark::from_display(&undo.display()),
+            &state
+        ),
         "删空片段后必须触发失效"
     );
     assert_eq!(

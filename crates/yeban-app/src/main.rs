@@ -1030,7 +1030,7 @@ fn run_gui(
                     #[cfg(feature = "in-process-mcp")]
                     if let Some(overview) = song_overview_tick.borrow().as_ref() {
                         yeban_app::song_overview::invalidate_song_overview_on_project_change(
-                            &ui_tick, project, overview,
+                            &ui_tick, project, mark, overview,
                         );
                     }
                 }

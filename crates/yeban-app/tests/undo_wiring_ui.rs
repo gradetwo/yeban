@@ -79,6 +79,7 @@ fn a_click_really_rolls_the_project_back() {
     let pristine = port.fingerprint().expect("指纹");
     commit_fixture(&port);
     let edited = port.fingerprint().expect("指纹");
+    let edited_head = port.display().head;
     assert_ne!(pristine, edited);
 
     // 这就是"点了 `undo-tree-undo-button`"落到的那一个动作。
@@ -97,8 +98,8 @@ fn a_click_really_rolls_the_project_back() {
         record.changed_project(),
         "动作日志必须证明工程真的变了: {record:?}"
     );
-    assert_eq!(record.fingerprint_before.as_deref(), Some(edited.as_str()));
-    assert_eq!(record.fingerprint_after.as_deref(), Some(pristine.as_str()));
+    assert_eq!(record.head_before, edited_head, "撤销不换分支头");
+    assert_eq!(record.head_after, edited_head, "撤销不换分支头");
     assert_eq!(port.fingerprint().expect("指纹"), pristine);
     // 二次点击（没有历史了）⇒ 拒绝，但**照样留痕**。
     assert!(matches!(
