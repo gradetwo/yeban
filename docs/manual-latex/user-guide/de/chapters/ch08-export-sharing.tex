@@ -296,6 +296,54 @@ Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerdiagnosepaket
 kein Audio des Werks; hängen Sie es an, wenn Sie jemanden bitten, ein defektes
 Projekt zu prüfen.
 
+\section{Entscheidungsvergleich: WAV, Stems und Projektarchiv}
+
+Ein Werk hat drei Ausgänge: einen zum Anhören, einen zum Überarbeiten und einen, der die Session wiederherstellt. Fragen Sie zuerst, was der Empfänger als Nächstes tun wird, dann wählen Sie den Ausgang.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Ansatz} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
+\midrule
+Gesamtmix-WAV & Eine Datei zum Anhören und Verschicken; die direkteste Lieferung und Referenz. & Keine Überarbeitung pro Spur; Mixer/Mastering muss von vorn anfangen. & Üblich für Endlieferung und Referenz; Grundlage ist die Lieferrolle des WAV-Mixdowns. & Datei $\to$ Audio exportieren (WAV)...; Frames, True Peak und Ausgabepfad prüfen. \\
+Stems & Jede signalführende Spur in einer eigenen Datei (Quellknoten-Spuren + inhaltsführende Bus-/Gruppen-Spuren (AuxReturn wird standardmäßig übersprungen); Master-Bus, leere und weglose Spuren werden übersprungen); Mixer, Mastering und Kollaborateure können überarbeiten. & Viele Dateien, großes Volumen; Manifest und übersprungene Zählung prüfen. & Üblich für die Übergabe Mix/Mastering; Grundlage ist der Stems-Arbeitsablauf. & Datei $\to$ Stems exportieren...; Quittung und stems-manifest.json lesen. \\
+Projektarchiv & Behält Projekt, Routing und Gerätestatus; überarbeitbar und nachprüfbar. & Größtes Volumen; der Empfänger braucht dieselbe Yeban-Version. & Üblich für Produktionsarchiv und Übergabe; Grundlage ist die Wiederherstellbarkeit des Projektarchivs. & Datei $\to$ Projekt speichern / archivieren; mit Materialien und Versionshinweis liefern. \\
+\bottomrule
+\end{tabular}
+\caption{Gesamtmix, Stems und Projektarchiv}
+\label{tab:ug-export-three-de}
+\end{table}
+
+\noindent\textbf{Fazit:} WAV zum Anhören/Veröffentlichen, Stems zum Mischen/Mastern, Projektarchiv zum Überarbeiten/Archivieren; schicken Sie nicht eine WAV und bitten Sie jemanden, „eine Spur zu reparieren“.
+
+
+\section{Entscheidungsvergleich: Nur Audio, Projekt plus Audio oder Manifest dazu}
+
+Liefern heißt nicht nur, Dateien zu verschicken; es entscheidet, ob der Empfänger das Werk reproduzieren kann. Nur Audio ist am leichtesten, Projekt plus Audio ist überarbeitbar, und ein Manifest macht es auditierbar.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Ansatz} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
+\midrule
+Nur gerendertes Audio & Am kleinsten und universellsten; jedes Gerät kann es abspielen. & Editierbarkeit geht verloren; der Empfänger kann nur aus dem Fertigprodukt rückschließen. & Üblich für Release und Kundenabnahme; Grundlage ist die Universalität gerenderter Audio-Lieferung. & WAV/Stems exportieren; Quittung und Versionsnummer beilegen. \\
+Projekt + Audio & Anhörbar und editierbar; geeignet für Übergabe und Archiv in der Produktion. & Großes Volumen, versionsabhängig; Materialpfade und Plug-ins dokumentieren. & Üblich bei Produktionsfirmen und Kollaborationen; Grundlage ist die Übergabepraxis Session-plus-Audio. & Projekt speichern und WAV/Stems exportieren; Materialien und Hinweise verpacken. \\
+Projekt + Audio + Manifest & Auditierbar und reproduzierbar; geeignet für Langzeitarchiv und Teamarbeit. & Höchster Pflegeaufwand; Manifest und Dateien müssen synchron bleiben. & Üblich für professionelles Archiv und Lieferung; Grundlage ist der Auditwert eines Liefer-Manifests. & Projekt, Audio, stems-manifest.json und Versionshinweis als ein Paket liefern. \\
+\bottomrule
+\end{tabular}
+\caption{Nur Audio, Projekt plus Audio, mit Manifest}
+\label{tab:ug-delivery-depth-de}
+\end{table}
+
+\noindent\textbf{Fazit:} Nur Audio für die Kundenabnahme, Projekt plus Audio für die Produktionsübergabe, für das Langzeitarchiv Manifest und Versionshinweis dazulegen.
+
+
 \section{Entscheidungsvergleich: MIDI, Logic und ALS}
 
 Beim Cross-DAW-Austausch zuerst entscheiden, ob Noten oder eine Session übergeben werden. MIDI ist universell, verliert aber Audio und Geräte; Logic/ALS behalten die Session, binden den Empfänger aber an diese DAW und Version.

@@ -290,6 +290,54 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 「診断 $\to$ プロジェクト診断レポートを書き出し」（Diagnostics $\to$ Export Project Diagnostic Bundle）が生成するのは
 トラブルシューティング用のバンドルであり、作品オーディオではない。破損したプロジェクトの調査を依頼する際に添付しよう。
 
+\section{判断比較：フルミックス WAV、ステム、プロジェクトアーカイブ}
+
+一つの作品には三つの出口があります。聴くためのもの、修正するためのもの、セッションを復元するためのものです。まず受け手が次に何をするかを尋ね、それから出口を選びます。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
+\midrule
+フルミックス WAV & 1 ファイルで聴けて送れる。納品と試聴に最も直接的。 & トラック単位の修正はできない。ミキシング／マスタリング担当は最初からやり直すことになる。 & 最終納品と試聴で一般的。根拠は WAV ミックスダウンの納品としての地位。 & 「ファイル $\to$ オーディオを書き出し (WAV)…」。フレーム数、トゥルーピーク、出力先を確認する。 \\
+ステム & 信号を出せる各トラックを個別のファイルに（ソースノード・トラック＋内容のあるバス／グループ・トラック（AuxReturn は既定でスキップ）。マスターバス、空のトラック、経路のないトラックはスキップ）。ミキシング、マスタリング、共同作業者が修正できる。 & ファイル数が多く、容量も大きい。manifest とスキップ数を確認すること。 & ミキシング／マスタリングの引き渡しで一般的。根拠はステムの協業フロー。 & 「ファイル $\to$ ステムを書き出し…」。レシートと stems-manifest.json を読む。 \\
+プロジェクトアーカイブ & プロジェクト、ルーティング、デバイス状態を保持。修正でき、検証もできる。 & 容量が最大でバージョン依存。受け手に同じバージョンの Yeban が必要。 & 制作アーカイブと引き渡しで一般的。根拠はプロジェクトアーカイブの復元可能性。 & 「ファイル $\to$ プロジェクトを保存／アーカイブ」。素材とバージョン注記を添えて渡す。 \\
+\bottomrule
+\end{tabular}
+\caption{フルミックス、ステム、プロジェクトアーカイブ}
+\label{tab:ug-export-three-ja}
+\end{table}
+
+\noindent\textbf{結論：} 試聴・公開には WAV、ミキシング／マスタリングにはステム、修正・アーカイブにはプロジェクトアーカイブ。WAV を 1 本だけ送って「1 トラックだけ直してほしい」と頼んではいけません。
+
+
+\section{判断比較：オーディオのみ、プロジェクト＋オーディオ、あるいはマニフェストを追加}
+
+「納品する」とはファイルを送るだけではありません。受け手がその作品を再現できるかどうかを決めることです。オーディオのみが最も軽く、プロジェクト＋オーディオは修正でき、マニフェストがあれば監査できます。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
+\midrule
+レンダリング済みオーディオのみ & 最も小さく、最も汎用的。どの機器でも聴ける。 & 編集可能性を失う。受け手は完成品から推測するしかない。 & リリースとクライアント試聴で一般的。根拠はレンダリング済みオーディオ納品の汎用性。 & WAV／ステムを書き出し、レシートとバージョン番号を添える。 \\
+プロジェクト＋オーディオ & 聴けて編集もできる。制作引き渡しとアーカイブに適している。 & 容量が大きく、バージョン依存。素材パスとプラグインを明記すること。 & 制作会社と協業プロジェクトで一般的。根拠はセッション＋オーディオの引き渡し慣行。 & プロジェクトを保存して WAV／ステムを書き出し、素材と説明をまとめる。 \\
+プロジェクト＋オーディオ＋マニフェスト & 監査可能で再現可能。長期アーカイブと複数人での作業に適している。 & 保守コストが最も高い。マニフェストとファイルを同期させ続けること。 & 専門的なアーカイブと納品で一般的。根拠は納品マニフェストの監査価値。 & プロジェクト、オーディオ、stems-manifest.json、バージョン注記を一つのパッケージとして渡す。 \\
+\bottomrule
+\end{tabular}
+\caption{オーディオのみ、プロジェクト＋オーディオ、マニフェスト付き}
+\label{tab:ug-delivery-depth-ja}
+\end{table}
+
+\noindent\textbf{結論：} クライアント試聴にはオーディオのみ、制作引き渡しにはプロジェクト＋オーディオ、長期アーカイブにはマニフェストとバージョン注記を追加する。
+
+
 \section{判断比較：MIDI、Logic、ALS}
 
 DAW 間の受け渡しでは、まず「音符を渡すか、セッションを渡すか」を決めます。MIDI は汎用的ですがオーディオとデバイスを失います。Logic/ALS はセッションを保持しますが、受け手をその DAW とバージョンに縛ります。

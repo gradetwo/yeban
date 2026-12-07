@@ -294,6 +294,54 @@ Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto produce un paqu
 solución de problemas, no audio artístico; adjúntalo cuando pidas a alguien que mire
 un proyecto roto.
 
+\section{Comparación de decisiones: WAV de mezcla completa, stems y archivo del proyecto}
+
+Una obra tiene tres salidas: algo para escuchar, algo para revisar y algo que restaura la sesión. Pregunta primero qué hará el destinatario a continuación y luego elige la salida.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia del sector y base} & \textbf{Entrada en Yeban} \\
+\midrule
+WAV de mezcla completa & Un archivo para escuchar y enviar; la entrega y la escucha más directas. & Sin revisión por pista; el ingeniero de mezcla/mastering debe empezar de cero. & Habitual en la entrega final y la escucha de referencia; base: el papel de entrega del mixdown WAV. & Archivo $\to$ Exportar audio (WAV)...; verifica tramas, pico real y ruta de salida. \\
+Stems & Cada pista capaz de producir señal en su propio archivo (pistas de nodo fuente + bus/grupo con contenido (AuxReturn se omite por defecto); bus maestro, pistas vacías y sin ruta se omiten); mezcla, mastering y colaboradores pueden revisar. & Muchos archivos y gran volumen; hay que verificar el manifest y los conteos de omitidos. & Habitual en la entrega de mezcla/mastering; base: el flujo de trabajo con stems. & Archivo $\to$ Exportar stems...; lee el recibo y stems-manifest.json. \\
+Archivo del proyecto & Conserva el proyecto, el enrutado y el estado de dispositivos; revisable y auditable. & El mayor volumen, sensible a la versión; el destinatario necesita la misma versión de Yeban. & Habitual en el archivo y la entrega de producción; base: la recuperabilidad del archivo del proyecto. & Archivo $\to$ Guardar proyecto / archivar; entrega con materiales y nota de versión. \\
+\bottomrule
+\end{tabular}
+\caption{Mezcla completa, stems y archivo del proyecto}
+\label{tab:ug-export-three-es}
+\end{table}
+
+\noindent\textbf{Conclusión:} WAV para escuchar/publicar, stems para mezclar/masterizar, archivo del proyecto para revisar/archivar; no envíes un solo WAV pidiendo que alguien «arregle una pista».
+
+
+\section{Comparación de decisiones: solo audio, proyecto más audio, o añadir un manifest}
+
+Entregar no es solo enviar archivos; decide si el destinatario puede reproducir el trabajo. Solo audio es lo más ligero, proyecto más audio es revisable, y un manifest lo hace auditable.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia del sector y base} & \textbf{Entrada en Yeban} \\
+\midrule
+Solo audio renderizado & Lo más pequeño y universal; cualquier dispositivo puede escucharlo. & Se pierde la editabilidad; el destinatario solo puede deducir a partir del producto final. & Habitual en el lanzamiento y la revisión del cliente; base: la universalidad de la entrega de audio renderizado. & Exporta WAV/stems; adjunta un recibo y un número de versión. \\
+Proyecto + audio & Escuchable y editable; adecuado para la entrega de producción y el archivo. & Gran volumen, dependencia de versión; documenta las rutas de materiales y los plugins. & Habitual en productoras y colaboraciones; base: la práctica de entrega de sesión más audio. & Guarda el proyecto y exporta WAV/stems; empaqueta materiales y notas. \\
+Proyecto + audio + manifest & Auditable y reproducible; adecuado para el archivo a largo plazo y el trabajo de varias personas. & El mayor coste de mantenimiento; el manifest y los archivos deben mantenerse sincronizados. & Habitual en el archivo profesional y la entrega; base: el valor de auditoría de un manifest de entrega. & Entrega proyecto, audio, stems-manifest.json y nota de versión en un solo paquete. \\
+\bottomrule
+\end{tabular}
+\caption{Solo audio, proyecto más audio, con manifest}
+\label{tab:ug-delivery-depth-es}
+\end{table}
+
+\noindent\textbf{Conclusión:} Solo audio para la escucha del cliente, proyecto más audio para la entrega de producción, añade manifest y nota de versión para el archivo a largo plazo.
+
+
 \section{Comparación de decisiones: MIDI, Logic y ALS}
 
 La entrega entre DAW decide primero si se envían notas o una sesión. MIDI es universal pero pierde audio y dispositivos; Logic/ALS conservan la sesión pero atan al destinatario a ese DAW y versión.
