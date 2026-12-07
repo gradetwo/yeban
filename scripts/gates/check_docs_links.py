@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -67,16 +68,57 @@ LINK_RE = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 INLINE_CODE_RE = re.compile(r"(`+)(?!\s)(.+?)(?<!\s)\1")
 
 
+def nested_worktree_dirs() -> set[str]:
+    """git 登记的、落在仓库根目录下的 worktree 顶层目录名（主 worktree 本身除外）。
+
+    为什么需要：已交付任务的遗留 worktree（例：T-FIX-2014317 里的 `wt-2006641` /
+    `wt-2006657`，直接落在仓库根目录下）会被 `markdown_files()` 的 os.walk 当成主树文档
+    扫进来；它们里面的 `file://` 链接指向别台机器的复核路径，门禁因此变红 —— 但那些
+    文件根本不是主树跟踪内容，改链接目标也验证不了，只能移除 worktree 或跳过扫描。
+    只跳过 **git 登记**的 worktree 目录：手写同名目录仍会被扫到（不静默放过未知内容）；
+    `.worktrees/` 下的 worktree 已由 SKIP_DIRS 覆盖，这里只补根目录下的 `wt-*` 形态。
+    git 调用失败时返回空集（fail-open：门禁退回旧口径，绝不因跳过逻辑本身变红）。
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(REPO), "worktree", "list", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if proc.returncode != 0:
+        return set()
+    out: set[str] = set()
+    repo_resolved = REPO.resolve()
+    for line in proc.stdout.splitlines():
+        if not line.startswith("worktree "):
+            continue
+        try:
+            rel = Path(line[len("worktree "):].strip()).resolve().relative_to(repo_resolved)
+        except ValueError:
+            continue  # 落在仓库根之外的 worktree 不可能被 os.walk 扫到
+        if rel.parts:
+            out.add(rel.parts[0])
+    return out
+
+
 def markdown_files() -> list[Path]:
     """遍历时剪枝 SKIP_DIRS（target/ 可有 11G / 3.6 万文件）。
 
     ⛔ 不能 `REPO.rglob("*.md")` 之后再过滤：rglob 会先把整棵树走一遍，
     本仓实测 target/ 11G ⇒ 门禁 60s 不返回。用 os.walk 在进入目录前剪枝。
     每个候选仍过 rel_parts()（内部 resolve），保留原有的去重语义。
+    另剪掉嵌套 worktree 目录（见 nested_worktree_dirs）：只在仓库根这一层剪，
+    深层同名目录不受影响。
     """
+    nested = nested_worktree_dirs()
     out: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(REPO):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        if Path(dirpath).resolve() == REPO.resolve():
+            dirnames[:] = [d for d in dirnames if d not in nested]
         for name in filenames:
             if not name.endswith(".md"):
                 continue
