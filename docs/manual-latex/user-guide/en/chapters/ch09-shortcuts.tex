@@ -98,15 +98,14 @@ The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.01); du
 
 % Start on a fresh page so the longtable caption/header never collide with the running head.
 \clearpage
-\subsection{Thirty-seven-key completion table}
+\subsection{Forty-four-key completion table}
 
-The table below lists the 37 implemented bindings that were previously absent from
-this chapter. Key names keep the policy-table canonical form; platform folding is
+The table below lists the 44 implemented bindings. Key names keep the policy-table canonical form; platform folding is
 the same as above. The in-app reference remains authoritative for the full table
 and implementation status.
 
 \begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
-\caption{Thirty-seven implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common}\\
+\caption{Forty-four implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common}\\
 \toprule
 Key & Action \\
 \midrule
@@ -127,6 +126,10 @@ Key & Action \\
 \texttt{→} & Nudge selection right by one grid \\
 \texttt{Alt+←} & Nudge selection left by 1 tick \\
 \texttt{Alt+→} & Nudge selection right by 1 tick \\
+\texttt{↑} & Nudge selection up one semitone \\
+\texttt{↓} & Nudge selection down one semitone \\
+\texttt{Shift+↑} & Nudge selection up one octave \\
+\texttt{Shift+↓} & Nudge selection down one octave \\
 \texttt{Shift+←} & Shorten duration by one grid (selected notes; selected clip if the note selection is empty) \\
 \texttt{Shift+→} & Lengthen duration by one grid (selected notes; selected clip if the note selection is empty) \\
 \texttt{Cmd/Ctrl+Alt+↑} & Selected track volume +1.0 dB \\
@@ -134,6 +137,7 @@ Key & Action \\
 \texttt{Cmd/Ctrl+Alt+→} & Selected track pan right 0.1 (0.1 = 10 percentage points in the PAN readout) \\
 \texttt{Cmd/Ctrl+Alt+←} & Selected track pan left 0.1 (0.1 = 10 percentage points in the PAN readout) \\
 \texttt{Cmd/Ctrl+Alt+A} & Toggle AI drawer \\
+\texttt{Cmd/Ctrl+Alt+M} & Maximize the console \\
 \texttt{Alt+↑} & Select the previous track \\
 \texttt{Alt+↓} & Select the next track \\
 \texttt{Cmd/Ctrl+Shift+↑} & Move the selected track up one slot \\
@@ -149,9 +153,11 @@ Key & Action \\
 \texttt{Alt+1} & Switch to the Session view \\
 \texttt{Alt+2} & Switch to the Arrangement view \\
 \texttt{Cmd/Ctrl+Alt+D} & Cycle count-in bars 0/1/2 \\
+\texttt{Cmd/Ctrl+D} & Duplicate to the next grid \\
 \texttt{Cmd/Ctrl+M} & Mute the selected clip \\
 \texttt{M} & Mute the selected track \\
 \texttt{S} & Solo the selected track \\
+\texttt{T} & Toggle hover tips \\
 \bottomrule
 \end{longtable}
 
@@ -209,7 +215,7 @@ Projects and editing & \texttt{shortcuts-project-edit} \\
 Arranging and clips & \texttt{shortcuts-arrange} \\
 Console and panels & \texttt{shortcuts-panels} \\
 Recording and other & \texttt{shortcuts-record-misc} \\
-Thirty-seven-key completion table & \texttt{shortcuts-policy-table} \\
+Forty-four-key completion table & \texttt{shortcuts-policy-table} \\
 IME exception & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}
