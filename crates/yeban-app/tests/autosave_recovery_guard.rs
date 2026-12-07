@@ -8,6 +8,8 @@ const APP: &str = include_str!("../ui/app.slint");
 const LIB: &str = include_str!("../src/lib.rs");
 const SAVE: &str = include_str!("../src/save.rs");
 const RECOVERY: &str = include_str!("../src/recovery.rs");
+// L-02：草稿的**重活**（打包/压缩/落盘）搬到了单通道后台线程，写盘调用点随之搬家。
+const WORKER: &str = include_str!("../src/autosave_worker.rs");
 
 #[test]
 fn pure_layer_covers_interval_draft_sweep_quarantine() {
@@ -27,8 +29,8 @@ fn pure_layer_covers_interval_draft_sweep_quarantine() {
 #[test]
 fn writes_draft_through_existing_atomic_primitive() {
     assert!(
-        HOST.contains("crate::autosave::save_draft_unless_recovery_pending("),
-        "草稿必须经恢复待处理门写盘（门内复用原子落盘原语）"
+        WORKER.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        "草稿必须经恢复待处理门写盘（门内复用原子落盘原语；L-02 起该调用点在后台写盘线程）"
     );
     assert!(
         AUTOSAVE.contains("crate::save::save_archive_file(archive, draft_path)"),
@@ -119,8 +121,15 @@ fn pending_recovery_candidate_is_not_overwritten_by_the_draft_timer() {
         .expect("一跳实现缺失");
     assert!(
         tick.contains("let pending_recovery = recovery_paths_snapshot();")
-            && tick.contains("crate::autosave::save_draft_unless_recovery_pending("),
-        "定时器每一跳必须带恢复清单快照，不能绕过门直接写"
+            && tick.contains(".any(|candidate| candidate == &draft_path)"),
+        "定时器每一跳必须带恢复清单快照，并在投递前就判让路门"
+    );
+    // L-02：门在**两处**都在 —— 投递前（不把必被丢弃的作业塞进槽位）与工作线程
+    // 写盘前（纵深防御，快照里带着同一份 `pending_recovery`）。
+    assert!(
+        WORKER.contains("crate::autosave::save_draft_unless_recovery_pending(")
+            && WORKER.contains("&job.pending_recovery"),
+        "后台写盘线程写盘前必须再过一次同一条让路门"
     );
     let wiring = HOST
         .split("pub fn wire_autosave_and_recovery(")
@@ -130,9 +139,10 @@ fn pending_recovery_candidate_is_not_overwritten_by_the_draft_timer() {
         wiring.contains("autosave_draft_tick(&ui, &port, &last_written, &last_generation)"),
         "定时器闭包必须每跳调唯一的一跳实现（让路门才在每跳路径上）"
     );
+    // L-02：`Deferred` 的落点从 tick 搬到了后台写盘线程（工作线程写盘前再判一次门），
+    // 但"让路必须响亮"不变：回执文案仍在宿主侧由 `reason=recovery-pending` 拼出。
     assert!(
-        tick.contains("autosave::DraftSaveOutcome::Deferred")
-            && HOST.contains("reason=recovery-pending"),
+        WORKER.contains("DraftSaveOutcome::Deferred") && HOST.contains("reason=recovery-pending"),
         "让路必须有响亮回执（⛔ 不静默跳过，也不静默覆盖）"
     );
     assert!(

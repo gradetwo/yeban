@@ -3765,6 +3765,85 @@ fn autosave_draft_recording_skip_receipt() -> String {
 
 /// 恢复候选未处置时的跳过回执：点名候选路径，让用户知道这一跳为什么没写，
 /// 而不是以为自动保存坏了或候选已经被覆盖（T-FIX-2005335）。
+/// 心跳轮询：取走后台写盘线程已完成的事件，回写 `last_written` / 回执 / 状态行。
+///
+/// 返回本次处理的事件数（判据用它做确定性排空，⛔ 不 sleep 猜时序）。
+///
+/// 为什么用轮询而不是 `invoke_from_event_loop`：产品路径与判据（没有事件循环的平台）
+/// 走**同一条**回传，不需要在测试里另起一套"假装有事件循环"的假件；250 ms 的唤醒
+/// 成本远小于被搬走的写盘重活。
+pub fn poll_autosave_events(
+    ui: &MainWindow,
+    last_written: &std::rc::Rc<std::cell::RefCell<Option<String>>>,
+) -> usize {
+    let mut handled = 0;
+    for event in crate::autosave_worker::drain_events() {
+        handled += 1;
+        match event {
+            crate::autosave_worker::DraftEvent::Written {
+                path,
+                revision,
+                bytes,
+                generation,
+            } => {
+                // 写盘期间用户手动保存过（代际前进）⇒ 这份草稿比磁盘工程旧，
+                // 必须丢弃，⛔ 不许留着当下次启动的恢复候选，也⛔ 不许抬基线。
+                if generation != crate::autosave::save_generation() {
+                    let _ = crate::autosave::discard(&path);
+                    let receipt = module_receipt(
+                        "autosave",
+                        &[
+                            "outcome=discarded".to_owned(),
+                            "reason=manual-save-during-write".to_owned(),
+                            format!("path={}", path.display()),
+                        ],
+                    );
+                    apply_module_receipt(ui, &receipt, true);
+                    continue;
+                }
+                last_written.borrow_mut().replace(revision);
+                let receipt = module_receipt(
+                    "autosave",
+                    &[
+                        "outcome=saved".to_owned(),
+                        format!("path={}", path.display()),
+                        format!("bytes={bytes}"),
+                    ],
+                );
+                apply_module_receipt(ui, &receipt, true);
+            }
+            crate::autosave_worker::DraftEvent::Deferred { path, .. } => {
+                let receipt = autosave_draft_recovery_skip_receipt(&path);
+                apply_module_receipt(ui, &receipt, true);
+                ui.set_module_status(slint::SharedString::from(format!(
+                    "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+                    path.display()
+                )));
+                ui.set_module_status_succeeded(true);
+            }
+            crate::autosave_worker::DraftEvent::Failed {
+                path,
+                revision,
+                generation,
+                message,
+            } => {
+                // 失败 ⇒ 基线不能抬：下一跳必须还能再试同一份内容。
+                let _ = (&path, &revision, generation);
+                let receipt = module_receipt(
+                    "autosave",
+                    &["outcome=error".to_owned(), format!("message={message}")],
+                );
+                apply_module_receipt(ui, &receipt, false);
+                ui.set_module_status(slint::SharedString::from(format!(
+                    "自动保存草稿失败: {message}"
+                )));
+                ui.set_module_status_succeeded(false);
+            }
+        }
+    }
+    handled
+}
+
 fn autosave_draft_recovery_skip_receipt(path: &std::path::Path) -> String {
     module_receipt(
         "autosave",
@@ -3825,6 +3904,10 @@ pub enum DraftTick {
     SkippedUnchanged,
     /// 恢复候选未处置（T-FIX-2005335）⇒ 整跳让路，候选字节原样保留（⛔ 不是失败）。
     DeferredRecoveryPending,
+    /// L-02：快照已投给后台写盘线程（写盘结果稍后经心跳轮询回执）。
+    Queued,
+    /// L-02：上一份还在写 ⇒ 本跳跳过（⛔ 不排队堆积）。
+    SkippedInFlight,
     /// 写盘失败（消息面向用户）。
     Failed(String),
 }
@@ -3889,66 +3972,89 @@ pub fn autosave_draft_tick(
         announce_autosave_paused(ui);
         return DraftTick::SkippedNoTarget;
     };
-    // ⭐ T-FIX-2003155 规则 3 的反面：刚成功保存过 ⇒ 磁盘上就是这份工程，重取基线即可，
-    // ⛔ 不立刻再写一份「已经存过」的草稿给下次启动当恢复候选。
+    // ⭐ L-02：规则 3 的反面（刚成功保存过 ⇒ 重取基线即可）与规则 1（没变不写）
+    // 现在都按**单调修订键**判，不再每跳把整份工程序列化成指纹。
+    // 修订键 = `保存代际:头节点身份`：任何编辑都产生一次提交（头随之变），
+    // 撤销/重做同样改头，因此"变了没有"不需要 O(工程大小) 的 SHA-256。
+    let revision = port.revision_key();
     if crate::autosave::save_generation() != last_generation.get() {
-        last_written
-            .borrow_mut()
-            .clone_from(&crate::undo::project_fingerprint(&project).ok());
+        last_written.borrow_mut().clone_from(&revision);
         last_generation.set(crate::autosave::save_generation());
         return DraftTick::SkippedUnchanged;
     }
-    // ⭐ T-FIX-2003155 规则 1：指纹没变 ⇒ 草稿已是最新，跳过。指纹算不出 ⇒ 跳过这一跳
-    // （算不出就不写，⛔ 不猜）。
-    let Some(fingerprint) = crate::undo::project_fingerprint(&project).ok() else {
+    // 修订键算不出 ⇒ 跳过这一跳（算不出就不写，⛔ 不猜）。
+    let Some(revision) = revision else {
         return DraftTick::SkippedUnchanged;
     };
-    if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &fingerprint) {
+    if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &revision) {
         return DraftTick::SkippedUnchanged;
     }
-    let graph = port.graph_arc();
-    let archive = autosave_archive(project, &graph, port.assets());
     // ⭐ T-FIX-2005335：恢复候选（就是同一条 `.yeban.autosave`）在用户
     // accept/discard 之前不许被本跳覆盖。只看候选清单，不靠 dirty：
     // 用户处置前先编辑，同样必须让路。保存成功后的重复写由上面的
     // `save_generation` 基线门挡住，两件事不互相替代。
+    // L-02：让路门在**投递之前**先判一次（不把必被丢弃的作业塞进槽位）；
+    // 工作线程写盘前还会用同一条 `pending_recovery` 再判一次（纵深防御）。
     let pending_recovery = recovery_paths_snapshot();
-    match crate::autosave::save_draft_unless_recovery_pending(
-        &archive,
-        &draft_path,
-        &pending_recovery,
-    ) {
-        Ok(crate::autosave::DraftSaveOutcome::Written(report)) => {
-            last_written.borrow_mut().replace(fingerprint);
-            let receipt = module_receipt(
-                "autosave",
-                &[
-                    "outcome=saved".to_owned(),
-                    format!("path={}", report.path.display()),
-                    format!("bytes={}", report.bytes),
-                ],
-            );
-            apply_module_receipt(ui, &receipt, true);
-            DraftTick::Written(report.path)
-        }
-        Ok(crate::autosave::DraftSaveOutcome::Deferred) => {
-            let receipt = autosave_draft_recovery_skip_receipt(&draft_path);
-            apply_module_receipt(ui, &receipt, true);
-            ui.set_module_status(slint::SharedString::from(format!(
-                "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
-                draft_path.display()
-            )));
-            ui.set_module_status_succeeded(true);
-            DraftTick::DeferredRecoveryPending
-        }
-        Err(error) => {
-            let receipt = module_receipt(
-                "autosave",
-                &["outcome=error".to_owned(), format!("message={error:?}")],
-            );
-            apply_module_receipt(ui, &receipt, false);
-            DraftTick::Failed(format!("{error:?}"))
-        }
+    if pending_recovery
+        .iter()
+        .any(|candidate| candidate == &draft_path)
+    {
+        let receipt = autosave_draft_recovery_skip_receipt(&draft_path);
+        apply_module_receipt(ui, &receipt, true);
+        ui.set_module_status(slint::SharedString::from(format!(
+            "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+            draft_path.display()
+        )));
+        ui.set_module_status_succeeded(true);
+        return DraftTick::DeferredRecoveryPending;
+    }
+    // ⭐ L-02 单飞：上一份还在写 ⇒ **这一跳跳过**并如实记账，⛔ 不排队、⛔ 不叠批。
+    // 排队会让"越改越多、越写越慢"，最后一笔的落盘被无限推后；跳过则永远只写最新。
+    if crate::autosave_worker::is_in_flight() {
+        crate::autosave_worker::note_skipped_in_flight();
+        let receipt = module_receipt(
+            "autosave",
+            &[
+                "outcome=skipped".to_owned(),
+                "reason=in-flight".to_owned(),
+                format!("revision={revision}"),
+            ],
+        );
+        apply_module_receipt(ui, &receipt, true);
+        return DraftTick::SkippedInFlight;
+    }
+    // ⭐ L-02：UI 线程只做"指针克隆 + 投递"。重活（容器编码 / zstd / 原子写）
+    // 在工作线程上做，当帧不再被钉住。
+    let graph = port.graph_arc();
+    let archive = autosave_archive(project, &graph, port.assets_for_save());
+    let job = crate::autosave_worker::DraftJob {
+        path: draft_path.clone(),
+        revision: revision.clone(),
+        archive,
+        pending_recovery,
+        generation: crate::autosave::save_generation(),
+    };
+    let outcome = crate::autosave_worker::submit(job);
+    let receipt = module_receipt(
+        "autosave",
+        &[
+            "outcome=queued".to_owned(),
+            format!("path={}", draft_path.display()),
+            format!("revision={revision}"),
+            match outcome {
+                crate::autosave_worker::SubmitOutcome::Accepted => "slot=accepted".to_owned(),
+                crate::autosave_worker::SubmitOutcome::Replaced => "slot=replaced".to_owned(),
+                crate::autosave_worker::SubmitOutcome::SkippedInFlight => {
+                    "slot=in-flight".to_owned()
+                }
+            },
+        ],
+    );
+    apply_module_receipt(ui, &receipt, true);
+    match outcome {
+        crate::autosave_worker::SubmitOutcome::SkippedInFlight => DraftTick::SkippedInFlight,
+        _ => DraftTick::Queued,
     }
 }
 
@@ -3967,6 +4073,7 @@ pub fn wire_autosave_and_recovery(
 
     thread_local! {
         static AUTOSAVE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+        static AUTOSAVE_EVENTS_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     }
 
     // ⭐ T-FIX-2005072（返工 T-FIX-2005336；issue ISS-MX6HD6EH-3A16AA）：落点为空**不再早退**。
@@ -4154,17 +4261,21 @@ pub fn wire_autosave_and_recovery(
     let port = Rc::clone(port);
     // 装配时刻的指纹即基线：刚打开的工程与磁盘一致，第一跳不写。
     // 装配时取不到工程（无活跃工程）⇒ 基线为空，第一跳会写一次（安全方向）。
-    let last_written: Rc<std::cell::RefCell<Option<String>>> = Rc::new(std::cell::RefCell::new(
-        port.try_project()
-            .and_then(|project| crate::undo::project_fingerprint(&project).ok()),
-    ));
+    // ⭐ L-02：基线用**修订键**（头节点 + 保存代际），不再把整份工程序列化成指纹。
+    let last_written: Rc<std::cell::RefCell<Option<String>>> =
+        Rc::new(std::cell::RefCell::new(port.revision_key()));
     let last_generation = Rc::new(std::cell::Cell::new(crate::autosave::save_generation()));
+    // 心跳回传用的基线句柄必须在**第一个定时器闭包把它 move 走之前**克隆好。
+    let heartbeat_written = Rc::clone(&last_written);
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(interval.secs),
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            // ⭐ L-02：先排空上一跳的后台写盘结果（回执 / 状态行 / `last_written`），
+            // 再判这一跳要不要写 —— 否则基线永远抬不起来，会每跳重投。
+            poll_autosave_events(&ui, &last_written);
             // 一跳 = 一次 [`autosave_draft_tick`]（同一份实现，判据直接调它）。
             if let DraftTick::Failed(message) =
                 autosave_draft_tick(&ui, &port, &last_written, &last_generation)
@@ -4177,6 +4288,24 @@ pub fn wire_autosave_and_recovery(
         },
     );
     AUTOSAVE_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+
+    // ---- 后台写盘的心跳回传（L-02）----
+    //
+    // 写盘在工作线程上跑完只把事件压进队列；这里每 250 ms 取走一次，把
+    // `outcome=saved` / `outcome=error` 回执与状态行、以及 `last_written` 基线
+    // 在 UI 线程上落地（⛔ 让工作线程直接摸 Slint 属性）。250 ms 的唤醒成本
+    // 远小于被搬走的写盘重活，而且回执不必等到下一个 60 s 周期才出现。
+    let weak = ui.as_weak();
+    let events_timer = slint::Timer::default();
+    events_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(250),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            poll_autosave_events(&ui, &heartbeat_written);
+        },
+    );
+    AUTOSAVE_EVENTS_TIMER.with(|slot| *slot.borrow_mut() = Some(events_timer));
 }
 
 // 混音台（控制台 Tab 2）的**写入面**：推子 / 声相 / 静音 / 独奏

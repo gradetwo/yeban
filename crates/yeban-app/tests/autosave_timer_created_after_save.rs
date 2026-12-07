@@ -249,10 +249,19 @@ fn an_unopened_session_writes_a_draft_once_a_target_appears() {
 
     // ③ 同一个一跳实现现在必须真的写出草稿
     let written = host::autosave_draft_tick(ui, &undo, &last_written, &last_generation);
-    let DraftTick::Written(path) = written.clone() else {
-        panic!("落点确立后这一跳必须写出草稿，实得 {written:?}");
+    // ⭐ L-02：写盘已搬到后台线程 —— 这一跳只**投递**（Queued），落盘在下一格。
+    let DraftTick::Queued = written.clone() else {
+        panic!("落点确立后这一跳必须把草稿投给后台写盘线程，实得 {written:?}");
     };
-    assert_eq!(path, draft, "草稿必须落在 <工程>.yeban.autosave");
+    assert!(
+        yeban_app::autosave_worker::wait_until_idle(std::time::Duration::from_secs(30)),
+        "后台写盘必须在 30s 内排空"
+    );
+    assert_eq!(
+        yeban_app::autosave::current_draft_path().as_deref(),
+        Some(draft.as_path()),
+        "草稿必须落在 <工程>.yeban.autosave"
+    );
     assert!(draft.exists(), "草稿文件必须真的存在: {}", draft.display());
 
     // ④ 写出的必须是**可解码的工程容器**，不是随便一串字节

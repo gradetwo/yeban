@@ -120,9 +120,18 @@ fn the_sixty_second_writer_reads_the_target_every_tick() {
         tick.contains("crate::autosave::current_draft_path()"),
         "一跳实现必须从共享落点取路径（每跳现读）"
     );
+    // L-02：写盘搬到单通道后台线程 —— 一跳只**投递**，门仍在（工作线程写盘前再判一次）。
     assert!(
-        tick.contains("crate::autosave::save_draft_unless_recovery_pending("),
-        "草稿写盘仍走原子原语，并经恢复待处理门"
+        tick.contains("crate::autosave_worker::submit("),
+        "一跳必须把快照投给后台写盘线程（⛔ 不许在 UI 线程同步写盘）"
+    );
+    let worker = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/autosave_worker.rs"),
+    )
+    .expect("读 autosave_worker.rs");
+    assert!(
+        worker.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        "后台写盘仍走原子原语，并经恢复待处理门"
     );
 }
 

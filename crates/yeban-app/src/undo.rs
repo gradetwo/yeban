@@ -761,6 +761,28 @@ impl UndoPort {
             .expect("撤销端口必须有一份工程（权威会话此刻没有活跃工程）")
     }
 
+    /// 单调**修订键**（L-02 / T-FIX-2012209）：`<保存代际>:<头节点身份>`。
+    ///
+    /// 自动保存的"变了没有"判据用它取代 [`project_fingerprint`]（后者每次都要把
+    /// 整份工程序列化再 SHA-256，20 MB 工程上就是每 60 s 一次的固定卡顿）。
+    ///
+    /// 为什么**头节点**够用：界面来的编辑一律走 [`Self::commit_ops`]（一次编辑一条
+    /// 提交，头随之变）；撤销/重做改的是游标与头；保存成功会抬保存代际。三者任一
+    /// 变化都会让键变化，因此"键相同 ⇒ 磁盘上的草稿就是当前内容"仍成立。
+    ///
+    /// `None` = 没有活跃工程 / 图谱读不到（调用方跳过这一跳，⛔ 不猜）。
+    #[must_use]
+    pub fn revision_key(&self) -> Option<String> {
+        let graph = self.graph_arc();
+        let branch = graph.active_branch.clone()?;
+        let head = graph.branch_head(&branch).ok()?.head;
+        Some(format!(
+            "{}:{}",
+            crate::autosave::save_generation(),
+            head.to_canonical_string()
+        ))
+    }
+
     /// Shared history snapshot for read-only consumers such as save and recovery.
     #[must_use]
     pub fn graph_arc(&self) -> Arc<CommitGraph> {

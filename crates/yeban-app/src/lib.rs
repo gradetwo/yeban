@@ -98,6 +98,8 @@ pub mod debug_out;
 // ⭐ 工程脏标记的**纯逻辑层**（T-FIX-208）：saved_head 保存点 + 头指针脏判定。
 // 零 Slint 依赖，因此判据能在本机真跑；Slint 属性 / 三选对话框接线都在 host / main。
 pub mod autosave;
+/// 草稿写盘的单通道后台线程（L-02 / T-FIX-2012209）。
+pub mod autosave_worker;
 pub mod dirty_guard;
 pub mod elements;
 pub mod engine_host;
