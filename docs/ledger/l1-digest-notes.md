@@ -1,5 +1,10 @@
 # l1-digest 工作线账本
 
+> **归档说明（后记，2026-12-07）**：本文件是 `line/l1-digest` 工作线在基线 `b8fe21e` 上的交付账本，
+> 记录的是当时的状态，**不是活台账**。其阻塞式 needs（`arm` 手动档腿与 `gate-status.md`
+> 的 `MUST-GATE-002/003` 行更新）均已闭环：`MUST-GATE-003` 与 `MUST-GATE-002` 现均为
+> **已接线**，以 `docs/ledger/gate-status.md:19-20` 为准（后继判决见 §12 后记）。
+
 > 分支 `line/l1-digest`，工作树 `.worktrees/l1-digest`（main `b8fe21e`），地盘
 > `crates/yeban-render/**`。本文件只由本工作线维护；`docs/DEVELOPMENT_LEDGER.md`、
 > `docs/ledger/gate-status.md`、根 `Cargo.toml`、`scripts/**`、`.github/**` 均由**集成者独占**，
@@ -11,7 +16,7 @@
 
 ## 1. 这一线要解决的真实阻塞：不是硬件，是产物
 
-`MUST-GATE-003` 一直以 `PENDING` 挂在 `docs/ledger/gate-status.md`，理由从来是"需要 x86_64 与
+`MUST-GATE-003` 曾以 `PENDING` 挂在 `docs/ledger/gate-status.md`（现已接线，见 §12 后记），当时的理由是"需要 x86_64 与
 AArch64 两条真跑后对账"。GitHub 现在提供 `ubuntu-24.04-arm` runner —— **缺的不是第二个架构**，
 缺的是一份**规范化的、可跨机比较的 L1 读数**，以及一个**能被 CI 直接调用的比较器**。
 
@@ -255,7 +260,7 @@ echo $?   # 0 = 通过（L1-bit-exact 或 L2-within-budget）; 1 = FAIL; 2 = 无
 
 ### 6.2 接进 CI（**由集成者做**，本线不改 `.github/**`）
 
-建议在 `gates-manual.yml` 增加一个手动档（`workflow_dispatch` 输入 `arm`），
+建议在 `gates-manual.yml` 增加一个手动档（`workflow_dispatch` 输入 `arm`；已落地，见 §12 后记），
 两腿分别 `runs-on: ubuntu-24.04` / `ubuntu-24.04-arm`，各自 `--out receipt-<arch>.txt`
 并 `actions/upload-artifact`；然后在**任意一腿**（或第三个 job，跑在 x86_64 上就够，
 比较器与架构无关）下载两份 artifact 并跑 `compare_l1_receipts`：
@@ -368,7 +373,8 @@ clippy-driver --edition 2024 --test -D warnings -D clippy::all -D clippy::dbg_ma
 ## 10. 未实现 / 边界（本线**没有**证明什么）
 
 - **没有**任何真实跨架构对账结果：本机只有 aarch64-apple-darwin 一份读数（且本机不跑渲染），
-  因此 `MUST-GATE-003` 在拿到两份**真实**收据之前**仍然是 `PENDING`**。
+  因此 `MUST-GATE-003` 在拿到两份**真实**收据之前是 `PENDING`；两份真实收据现已拿到
+  （`arm` 手动档 run `37244030287`，两架构读数逐字节相同），见 §12 后记。
 - 收据的样本表是"全量、无压缩"的文本：默认 8192 帧约 300 KB；`--frames 1440000`（30 秒）约 37 MB。
   没有实现二进制/压缩载体（"自包含、可 git diff"的优先级更高）。
 - 收据的类别是**每样本一个字母**（`E`/`T`），没有区分"某个样本受几个超越函数影响"。
@@ -383,12 +389,12 @@ clippy-driver --edition 2024 --test -D warnings -D clippy::all -D clippy::dbg_ma
 
 | 类型 | 条目 | 说明 |
 | :--- | :--- | :--- |
-| **needs（阻塞式）** | **ARM 手动档门禁** | 请集成者在 `gates-manual.yml` 增加 `arm` 输入/腿（`runs-on: ubuntu-24.04-arm`），两腿各产出一份收据 artifact，再跑 `compare_l1_receipts`。**这是让 `MUST-GATE-003` 从 PENDING 变成有证据的唯一路径**；本线不改 `.github/**` |
-| **needs** | 更新 `docs/ledger/gate-status.md` 的 `MUST-GATE-002` / `MUST-GATE-003` 行 | 该表由集成者独占。建议：`003` 在拿到两份真实收据前保持 `PENDING`，但把"缺什么"改成"缺两份收据 + 一条 arm 腿"（本线已交付格式与比较器）；`002` 可补上 `tests/l1_digest_contract.rs` 的线程不变性/确定性判据作为证据 |
+| **已闭环** | **ARM 手动档门禁** | 已落地：`gates-manual.yml` 的 `arm` 档（`runs-on: ubuntu-24.04-arm`），两腿各产出一份收据 artifact 再跑 `compare_l1_receipts`；run `37244030287` = success，`MUST-GATE-003` 已有真实跨架构读数（`gate-status.md:20`）。本线不改 `.github/**`（当时） |
+| **已闭环** | 更新 `docs/ledger/gate-status.md` 的 `MUST-GATE-002` / `MUST-GATE-003` 行 | 已更新：`003` 为已接线（两份真实收据 + 一条 `arm` 腿，run `37244030287`）；`002` 为已接线（同平台两次独立产出对账 PASS，run `37268741671`）。见 `gate-status.md:19-20`。 |
 | **needs** | D32 的 4096 ulp 与 `MUST-GATE-003` 的 `1e-6` 口径若冲突 | 比较器**同时**施加两条预算（更严）。若真实读数落在两者之间，需人类裁决以哪条为准 |
 | pending | 把收据格式模块提升为公共 API | 目前它在 `examples/support/`（任务书只允许在 `examples/**`、`tests/**` 新建文件）。若集成者希望 `yeban-mcp`/工具链复用，应提升为 `crates/yeban-render/src/l1_receipt.rs` 并在 `lib.rs` 声明（**本线刻意未动 `src/`**，避免与其它线争抢同一个文件） |
 | pending | `bench_render` 的 `BENCH` 行加 `fixture`/`gain_db` 字段 | 现在 `bench_render` 与收据共用夹具，但基准行没有标注夹具版本；可选增强 |
-| 记录（不是待办） | `MUST-GATE-002` 的"跨机器 SHA-256 全同"仍未做成门禁 | 收据给出了可比较的载体；同目标两份收据相同 ⇒ `L1-bit-exact`，这正是 `002` 的跨机器形态 |
+| **已闭环** | `MUST-GATE-002` 的"跨机器 SHA-256 全同"已做成门禁 | 已接线：`gate-status.md:19`（同平台两次独立产出对账 PASS，run `37268741671`）；收据仍是可比较的载体，同目标两份收据相同 ⇒ `L1-bit-exact`，这正是 `002` 的跨机器形态 |
 
 ---
 
@@ -412,7 +418,7 @@ clippy-driver --edition 2024 --test -D warnings -D clippy::all -D clippy::dbg_ma
 
 **这一轮证明的**：收据导出器/比较器/CI 判据**在真实工具链上编译零告警并全部通过**。
 **这一轮没有证明的**：任何**跨架构**读数 —— `MUST-GATE-003` 需要两份不同 `target_triple`
-的真实收据，那要等 §11 的 `arm` 腿落地。
+的真实收据；`arm` 腿现已落地（run `37244030287`），两份真实收据已拿到并对账通过，见 §12 后记。
 
 ### 第 2 轮（文档提交 `6982828`）—— run [37243008800](https://github.com/gradetwo/yeban/actions/runs/37243008800)：**全绿 ✅**
 
@@ -427,18 +433,32 @@ clippy-driver --edition 2024 --test -D warnings -D clippy::all -D clippy::dbg_ma
 
 ---
 
-## 13. 修改文件的绝对路径清单
+### 后记（2026-12-07）：本账本已归档，后继判决见 `gate-status.md`
+
+本文件在第 2 轮之后停止回写（见上），是 `line/l1-digest` 在基线 `b8fe21e` 上的历史快照，
+不追踪此后的门禁状态。后继闭环（均以 `docs/ledger/gate-status.md` 为准）：
+
+- `MUST-GATE-003`：`arm` 手动档落地（`gates-manual.yml` 的 `arm` 档），run `37244030287` =
+  success，两架构（x86_64 / aarch64）收据逐字节相同，判决 `L1-bit-exact`，门禁已接线
+  （`gate-status.md:20`）。
+- `MUST-GATE-002`：同平台两次独立产出对账 PASS（run `37268741671`，`compare exit=0`），
+  门禁已接线（`gate-status.md:19`）；后继 `inventory` 手动档 run `37325063628` 亦为 success，
+  加 DSP 依赖后对拍仍通过。
+
+---
+
+## 13. 修改文件的路径清单（仓库相对路径）
 
 ```text
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/bench_render.rs          (已改：引用共用夹具)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/export_l1_receipt.rs     (新)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/compare_l1_receipts.rs   (新)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/support/l1_receipt.rs    (新)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/support/reference_project_a.rs (新)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/support/export_pipeline.rs     (新)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/examples/support/l1_receipt_tests.rs    (新，非 cargo 目标)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/crates/yeban-render/tests/l1_digest_contract.rs        (新)
-/Users/crow/work/music/yeban/.worktrees/l1-digest/docs/ledger/l1-digest-notes.md                        (新，本文件)
+crates/yeban-render/examples/bench_render.rs                               (已改：引用共用夹具)
+crates/yeban-render/examples/export_l1_receipt.rs                          (新)
+crates/yeban-render/examples/compare_l1_receipts.rs                        (新)
+crates/yeban-render/examples/support/l1_receipt.rs                         (新)
+crates/yeban-render/examples/support/reference_project_a.rs              (新)
+crates/yeban-render/examples/support/export_pipeline.rs                  (新)
+crates/yeban-render/examples/support/l1_receipt_tests.rs                 (新，非 cargo 目标)
+crates/yeban-render/tests/l1_digest_contract.rs                          (新)
+docs/ledger/l1-digest-notes.md                                           (新，本文件)
 ```
 
 未触碰：根 `Cargo.toml`、`Cargo.lock`、`.github/**`、`scripts/**`、`deny.toml`、
