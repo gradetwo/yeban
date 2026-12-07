@@ -188,12 +188,13 @@ por el literal \texttt{\$HOME}.
 \subsection{Conoce el umbral}
 
 El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 4 GB,
-\texttt{cargo test -p yeban-app} es eliminado por el kernel (SIGKILL de rustc) a
-aproximadamente los 35 minutos, sin dar resultados; mover el mismo tipo de
+\texttt{cargo test -p yeban-app} es eliminado por el kernel (SIGKILL de rustc)
+sin dar resultados; mover el mismo tipo de
 afirmaciones a un crate más ligero (\texttt{yeban-model}) se compiló y se ejecutó con normalidad. El umbral práctico para la verificación del
 lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de
 la aplicación solo puede ser cambios estáticos — no afirmes que se ejecutaron
-pruebas.
+pruebas. Las cifras de tiempo de reloj y de memoria máxima varían según la máquina
+y la versión de la cadena de herramientas, así que este capítulo no fija otros números.
 
 \subsection{Un conjunto mínimo de verificación cuando los recursos son escasos}
 

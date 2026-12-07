@@ -187,7 +187,7 @@ ersetzt.
 Das App-Testziel ist schwer: Auf einem 4-GB-Rechner wird \texttt{cargo test -p yeban-app}
 vom Kernel beendet (rustc SIGKILL) ohne Ergebnis; dieselbe Art von
 Assertions in eine leichtere Crate (\texttt{yeban-model}) zu verschieben, kompilierte und lief. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
-8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen.
+8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen. Laufzeit- und Spitzenlastwerte hängen von Rechner und Toolchain-Version ab; deshalb legt dieses Kapitel keine weiteren Zahlen fest.
 
 \subsection{Ein minimaler Verifikationssatz bei knappen Ressourcen}
 

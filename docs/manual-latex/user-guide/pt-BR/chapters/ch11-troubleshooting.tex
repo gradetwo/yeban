@@ -168,10 +168,11 @@ chave de tempo de execução — não mude o endereço de vinculação.
 \subsection{Conheça o limiar}
 
 O alvo de teste do aplicativo é pesado: medido em uma máquina de 4 GB, o \texttt{cargo test -p yeban-app}
-é encerrado pelo kernel (SIGKILL do rustc) em cerca de 35 minutos, sem produzir resultados; mover
+é encerrado pelo kernel (SIGKILL do rustc) sem produzir resultados; mover
 o mesmo tipo de asserções para um crate mais leve (\texttt{yeban-model}) compilou e executou. O limiar prático para verificação no lado do aplicativo é de
 pelo menos 8 GB; abaixo disso, o trabalho no lado do aplicativo só pode ser de alterações
-estáticas — não afirme que os testes foram executados.
+estáticas — não afirme que os testes foram executados. Os tempos de relógio e o pico de memória variam com a máquina
+e a versão da cadeia de ferramentas, então este capítulo não fixa outros números.
 
 \subsection{Um conjunto mínimo de verificação quando os recursos são escassos}
 
