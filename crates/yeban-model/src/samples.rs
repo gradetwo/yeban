@@ -22,7 +22,7 @@
 //! | :--- | :--- |
 //! | `project.default.json` / `project.filled.json` | `schemas/project.schema.json` |
 //! | `project.phase-align.json` | `schemas/project.schema.json` |
-//! | `ops.default.json` / `ops.filled.json` | `schemas/ops.schema.json` |
+//! | `ops.default.json` / `ops.filled.json` / `ops.mcp-edit.json` | `schemas/ops.schema.json` |
 //!
 //! 样本里刻意使用**确定性 ULID**（`fixture_id`）而不是 `EntityId::new()`：
 //! 样本因此逐字节稳定，可以被 diff、被缓存、被 CI 断言"两次导出完全一致"。
@@ -88,6 +88,12 @@ pub const OPS_DEFAULT_FILE: &str = "ops.default.json";
 
 /// `ops` 样本：最丰富 `StampedOp` 信封（`McpProposal` 来源 + 原子 `Batch`）。
 pub const OPS_FILLED_FILE: &str = "ops.filled.json";
+
+/// `ops` 样本：`McpEdit` 来源（MCP 直接编辑、**无提案身份**）。
+///
+/// 契约 `origin.oneOf[2]` 的独立承载样本；`ops.filled.json` 只覆盖
+/// `McpProposal` 分支，Python 侧此前吃不到 `McpEdit` 字节。
+pub const OPS_MCP_EDIT_FILE: &str = "ops.mcp-edit.json";
 
 /// 样本里统一使用的时间戳（2025-10-05T00:00:00Z 附近的一个整数毫秒值）。
 pub const SAMPLE_TIMESTAMP: u64 = 1_760_000_000_000;
@@ -674,7 +680,30 @@ pub fn default_out_dir() -> PathBuf {
     target.join(SAMPLES_DIR_NAME)
 }
 
-/// 把五份规范样本写到 `out_dir`，返回实际写出的文件路径（顺序固定）。
+/// `ops` 样本：`McpEdit` 来源（无 `proposal_id`；与 `ops.filled` 的 McpProposal 对照）。
+#[must_use]
+pub fn mcp_edit_stamped_op() -> StampedOp {
+    let section_id = fixture_id(71);
+    StampedOp::new(
+        OpOrigin::McpEdit {
+            agent_name: "yeban-agent".to_owned(),
+        },
+        SAMPLE_TIMESTAMP,
+        Op::SetSection {
+            section_id,
+            old_section: None,
+            new_section: SectionV3 {
+                id: section_id,
+                name: "McpEdit".to_owned(),
+                start_tick: 0,
+                end_tick: 7680,
+                color: None,
+            },
+        },
+    )
+}
+
+/// 把六份规范样本写到 `out_dir`，返回实际写出的文件路径（顺序固定）。
 ///
 /// 写之前先做 **Rust 侧结构校验**（工程样本 `validate()` + `check_readable()`，
 /// op 样本检查"恰好一个变体键"），因此磁盘上永远不会出现一份连自己都不合法的样本。
@@ -694,11 +723,12 @@ pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
         )?,
         write_stamped_op(out_dir, OPS_DEFAULT_FILE, &default_stamped_op())?,
         write_stamped_op(out_dir, OPS_FILLED_FILE, &filled_stamped_op())?,
+        write_stamped_op(out_dir, OPS_MCP_EDIT_FILE, &mcp_edit_stamped_op())?,
     ];
     Ok(written)
 }
 
-/// 把五份规范样本写到 [`default_out_dir`]。
+/// 把六份规范样本写到 [`default_out_dir`]。
 ///
 /// # Errors
 ///
@@ -1816,13 +1846,13 @@ mod tests {
     }
 
     #[test]
-    fn export_all_writes_five_byte_stable_samples() {
+    fn export_all_writes_six_byte_stable_samples() {
         let dir = std::env::temp_dir().join(format!(
             "yeban-model-schema-samples-test-{}",
             std::process::id()
         ));
         let written = export_all(&dir).expect("导出样本");
-        assert_eq!(written.len(), 5, "必须写出 5 份样本: {written:?}");
+        assert_eq!(written.len(), 6, "必须写出 6 份样本: {written:?}");
         let names: Vec<String> = written
             .iter()
             .filter_map(|path| path.file_name())
@@ -1836,6 +1866,7 @@ mod tests {
                 PROJECT_PHASE_ALIGN_FILE.to_owned(),
                 OPS_DEFAULT_FILE.to_owned(),
                 OPS_FILLED_FILE.to_owned(),
+                OPS_MCP_EDIT_FILE.to_owned(),
             ]
         );
 

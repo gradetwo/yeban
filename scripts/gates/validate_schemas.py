@@ -472,7 +472,7 @@ def main() -> int:
         if not samples_dir.is_dir():
             problems.append(f"样本目录不存在: {samples_dir}")
         else:
-            samples = sorted(samples_dir.glob("*.json"))
+            samples = sorted(samples_dir.rglob("*.json"))
             if not samples:
                 problems.append(
                     f"样本目录为空: {samples_dir} —— Rust 侧应导出规范样本, 否则这条判据是空转"

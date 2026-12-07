@@ -366,7 +366,7 @@ panicked at crates/yeban-model/src/ops.rs:2773:9:
 | :-- | :--- | :--- | :--- |
 | 1 | `crates/yeban-mcp/src/domain/automation.rs:288`（**生产响应载荷**） | `"note": "MCP 直接编辑 (不创建提案) ⇒ OpOrigin::McpEdit; 契约 origin.oneOf 尚未承认该分支 (needs)"` —— 追平后这半句已是**假话**，会随每个 `yeban_edit_automation` 响应发给 MCP 客户端 | MCP 线或集成者把 note 改成「契约 `origin.oneOf[2]` 已承认该分支」。无测试断言该字符串（`extension_tools.rs:470` 只断言 `kind`），所以它**不会**让 CI 红 —— 正因如此更容易烂掉 |
 | 2 | `crates/yeban-mcp/src/domain/automation.rs:46`、`import_audio.rs:36`（模块文档） | 同样写着「契约 `origin.oneOf` 尚未承认该分支」 | 随 #1 一并改文档 |
-| 3 | CI 的跨实现对账覆盖（可选） | `validate_schemas.py --samples-dir` 目前**看不到** `McpEdit` 字节（4 份样本里没有它；见 §5.2） | 若要 Python jsonschema 真吃一遍，需新增第 5 份样本，并同步 `samples.rs:817` / `project.rs:2655` / `no_compat.rs:641` 三处「恒 4 份」的期望值。**本线不擅自改**，请集成者裁决 |
+| 3 | CI 的跨实现对账覆盖（可选） | ⭐ `T-FIX-2012709` 已闭合：新增 `ops.mcp-edit.json`，`validate_schemas.py` 改 `rglob("*.json")`；`samples.rs` / `project.rs` / `no_compat.rs` 三处期望值同步为 **6 份** | `ops.mcp-edit.json` 通过 `ops.schema.json`；`McpProposal` 仍由 `ops.filled.json` 覆盖 |
 | 4 | `docs/ledger/op-origin-mcp-notes.md` §7 的 needs-1 | 该 need（「请契约线给 `McpEdit` 一个对象分支」）**已满足** | 由该 notes 的维护者（op-origin-mcp 线 / 集成者）在自己的文件里记为已闭环；本线不改别人的 ledger |
 | 5 | 判据②的**位置脆弱性**（观察，不是错误） | 它按 `oneOf[0]` / `oneOf[1]` 硬下标读契约（§1.2）。它**不会静默**：下标挪动 ⇒ `.expect` 当场 panic（§2 实测）。所以我不认为它「写错了」，也**没有**改它 | 若要更稳，可另开一线把它改成**按标签名**定位（本线新增的判据已经这么做）；这属于改既有判据的语义，需集成者裁决，本线不擅自做 |
 

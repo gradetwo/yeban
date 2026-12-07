@@ -21,7 +21,7 @@
 //! | ④ | [`production_writer_bytes_round_trip_exactly`] | 本写入器产出的字节 → 读回 → 再写出，**逐字节相同**（宽容读与省略写成对） |
 //! | ⑤ | [`yeban_container_round_trips_the_strict_project`] | `.yeban` 容器往返（工程 + `history.dag` + 写入确定性） |
 //! | ⑥ | [`schema_version_mismatch_is_rejected_and_never_migrated`] | `schema_version` / `min_reader_version` 不匹配 ⇒ 明确拒绝 |
-//! | ⑦ | [`canonical_samples_are_still_legal_and_byte_stable`] | `samples::export_all` 的五份规范样本仍然全部合法且逐字节稳定 |
+//! | ⑦ | [`canonical_samples_are_still_legal_and_byte_stable`] | `samples::export_all` 的**六份**规范样本仍然全部合法且逐字节稳定（`T-FIX-2012709` 追加 `ops.mcp-edit.json`） |
 
 use std::collections::BTreeMap;
 use std::str::FromStr as _;
@@ -630,7 +630,7 @@ fn schema_version_mismatch_is_rejected_and_never_migrated() {
 // ⑦ 规范样本仍然全部合法
 // ---------------------------------------------------------------------------
 
-/// ⑦ `samples::export_all` 的五份规范样本：写盘成功（内含 `validate()` +
+/// ⑦ `samples::export_all` 的**六份**规范样本：写盘成功（内含 `validate()` +
 /// `check_readable()`）、可逐份读回、且两次导出逐字节相同。
 #[test]
 fn canonical_samples_are_still_legal_and_byte_stable() {
@@ -640,7 +640,7 @@ fn canonical_samples_are_still_legal_and_byte_stable() {
 
     let first = export_all(&first_dir).expect("规范样本必须全部合法");
     let second = export_all(&second_dir).expect("第二次导出必须同样合法");
-    assert_eq!(first.len(), 5, "规范样本恒为五份");
+    assert_eq!(first.len(), 6, "规范样本恒为六份");
 
     for (left, right) in first.iter().zip(second.iter()) {
         let left_bytes = std::fs::read(left).expect("读第一个样本");
@@ -667,7 +667,7 @@ fn canonical_samples_are_still_legal_and_byte_stable() {
         );
     }
 
-    // 第五份（`project.phase-align.json`）同样必须能读回并合法；但它**不**要求
+    // `project.phase-align.json` 同样必须能读回并合法；但它**不**要求
     // "再序列化逐字节稳定"：样本里显式写出的 `"channel": null` 在类型化工程里是
     // `None`，写入器会省略本键，因此再序列化必然丢掉这个键——这是有意的
     // （`None` 与显式 `null` 在读取器看来同义，样本的存在就是为了证明 schema
