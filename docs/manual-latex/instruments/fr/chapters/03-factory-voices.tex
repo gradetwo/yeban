@@ -33,7 +33,7 @@ de vérité. \begin{center}
 \end{center}
 
 Aucun des six ne contient de matrice de modulation, de DAM, de DAM ou de DAM réglable.
-les étapes séparées de l'enveloppe. Il n'y a que neuf paramètres :
+les étapes séparées de l'enveloppe. Il n'y a que neuf paramètres de préréglage modifiables :
 
 \begin{itemize}
   \item Filtre ~: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -187,10 +187,12 @@ un préréglage pour couvrir la conception de la basse entière.
 \section{Choix et limites de sauvegarde des préréglages}
 
 Les six préréglages d'usine sont des combinaisons de paramètres du synthé intégré, non
-préréglages d'instruments dans la bibliothèque utilisateur. Une piste de synthé intégrée n'a pas de portable
-identité de l'instrument et ne peut pas être sauvegardé comme un instrument prédéfini par ``Save
-La piste actuelle est preset''. Pour conserver une configuration de piste entière, utilisez un instantané de piste ou
-« Enregistrer comme modèle ». Le chapitre 1 couvrait cette limite; ce chapitre ne se répète pas
+préréglages d'instruments dans la bibliothèque utilisateur. Une piste de synthé intégrée n'a pas d'identité
+d'instrument portable et ne peut pas être sauvegardée comme un préréglage d'instrument. « Enregistrer
+la piste actuelle comme préréglage » fonctionne quand même sur une telle piste : le bouton choisit la
+portée selon le contenu réel de la piste, donc la piste (avec sa chaîne d'effets) est sauvegardée
+comme un instantané de piste. « Enregistrer comme modèle » est l'autre moyen de conserver une
+configuration de piste entière. Le chapitre 1 couvrait cette limite; ce chapitre ne se répète pas
 - En détail.
 
 \section{Mappage topique d'aide pour ce chapitre}
