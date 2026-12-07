@@ -1,7 +1,9 @@
 # SFZ 记谱注册表（生成物）
 
-> **状态**：生成物；不要手工编辑。唯一事实源是 `assets/samples/**/*.sfz` 与
-> `assets/samples/manifest.json`，生成器在 `scripts/dev/sfz_notation_registry.py`。
+> **状态**：手工维护的口径文档。唯一事实源是 `assets/samples/**/*.sfz` 与
+> `assets/samples/manifest.json`，生成器在 `scripts/dev/sfz_notation_registry.py`，
+> 只写 CSV 与 report（`docs/ledger/sfz-notation-registry.csv` 与
+> `docs/ledger/sfz-notation-registry-report.md`），不写本文件。
 
 ## 口径
 
@@ -17,7 +19,7 @@
 - 1,394 个只有数字写法、没有音名写法的 SFZ 不计入本注册表；它们不能提供八度拼写证据，
   只在报告中计数（全库数字 key 声明 77,167 个）。
 - `resolution_mode`：记录 sample 引用落到 manifest 路径的方式（`manifest-exact` / `manifest-casefold` / `manifest-unique-basename` / `manifest-unique-basename-global`）。`manifest-unique-basename*` 是 basename 唯一回退，不能当作精确路径证据。
-  `manifest-exact` 的「精确」是对**解析后**的 manifest id 精确，不是对 SFZ 原文 `sample=` 字面串精确：解析器从 SFZ 所在目录起逐级拼父目录，再与扁平化后的 manifest id 比对。因此 `105-Sitar.sfz` 的 `sample=105-Sitar/Str01.flac` 与 `105-Sitar/Sitar.sfz` 的 `sample=Str01.flac` 会落到同一个 manifest id（`.../Melodic/105-Sitar/Str01.flac`），两者都判 `manifest-exact`。本仓当前 468 行 `manifest-exact` 即这两个文件各 234 行。反例是 `SitarSliding.sfz` 的 19 行 `sample=IndianStrings/Sitar/SsldNN.flac`：这些相对路径在 manifest 中不存在，按 basename 唯一回退到 `105-Sitar/SsldNN.flac`，判 `manifest-unique-basename`。按 SFZ 相对路径铺字节与按 manifest id 铺字节可能落到不同路径，验收时不得把 `manifest-exact` 当作 SFZ 相对路径的证据。
+  `manifest-exact` 的「精确」是对**解析后**的 manifest id 精确，不是对 SFZ 原文 `sample=` 字面串精确：解析器从 SFZ 所在目录起逐级拼父目录，再与扁平化后的 manifest id 比对。因此 `105-Sitar.sfz` 的 `sample=105-Sitar/Str01.flac` 与 `105-Sitar/Sitar.sfz` 的 `sample=Str01.flac` 会落到同一个 manifest id（`.../Melodic/105-Sitar/Str01.flac`），两者都判 `manifest-exact`。本仓当前 468 行 `manifest-exact` 即这两个文件各 234 行。反例是 `SitarSliding.sfz` 的 57 行（19 个 region × `pitch_keycenter` / `lokey` / `hikey` 3 个音名键；19 是 region 数，不是表行数）：该文件 19 个 region 的 `sample=IndianStrings/Sitar/SsldNN.flac` 相对路径在 manifest 中不存在，按 basename 唯一回退到 `105-Sitar/SsldNN.flac`，判 `manifest-unique-basename`。按 SFZ 相对路径铺字节与按 manifest id 铺字节可能落到不同路径，验收时不得把 `manifest-exact` 当作 SFZ 相对路径的证据。
 - `spelling`：只允许 `name` / `number`。数字写法一律 `number`，不得用作八度证据。
 - `octave_shift`：只允许 `-24` / `-12` / `0` / `+12` / `+24` 或 `null`（未判定）。
 - `sample_root_midi`：只取 WAV `smpl` 的 `dwMIDIUnityNote`；没有音频字节或没有该字段时为 `null`。
