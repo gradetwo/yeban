@@ -174,9 +174,11 @@ fn shift_click_adds_a_point_and_plain_click_hit_shows_a_notice() {
         "新增后既有点值必须保持 {domain_max} 不变，实际 {}",
         kept.value
     );
+    // T-FIX-2014246：Shift+单击与普通单击同口径 —— 落点先过 snap_tick(960)，
+    // 2040 落在 1920 网格线（不是新增前的 2040 原值）。
     assert!(
-        points.iter().any(|p| p.tick == 2040),
-        "新增点的 tick 必须是点击位置 2040"
+        points.iter().any(|p| p.tick == 1920),
+        "新增点的 tick 必须吸附到 960 网格线 1920"
     );
 }
 

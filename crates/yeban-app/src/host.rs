@@ -3146,6 +3146,7 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                 scroll_x,
                 view.ticks_per_pixel,
                 height_px,
+                roll_snap_ticks_from_ui(&ui),
             );
             if !ops.is_empty() {
                 // ⭐ T-FIX-1438：命中分支是「原位改值」——提交成功后必须留一条
@@ -3258,6 +3259,7 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
                 scroll_x,
                 view.ticks_per_pixel,
                 height_px,
+                roll_snap_ticks_from_ui(&ui),
             );
             if !ops.is_empty() {
                 if port
@@ -3324,6 +3326,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 ui.get_roll_scroll_x(),
                 view.ticks_per_pixel,
                 height,
+                roll_snap_ticks_from_ui(&ui),
             )
             .is_some()
         }
@@ -3354,6 +3357,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 ui.get_roll_scroll_x(),
                 view.ticks_per_pixel,
                 height,
+                roll_snap_ticks_from_ui(&ui),
             );
             if !ops.is_empty()
                 && port

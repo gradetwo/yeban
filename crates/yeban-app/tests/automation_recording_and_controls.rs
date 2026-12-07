@@ -106,6 +106,7 @@ fn automation_lane_click_and_point_editing() {
         0.0,
         ticks_per_pixel,
         height_px,
+        0,
     );
     assert_eq!(ops.len(), 1, "一次点击必须恰好一条 SetAutomationPoint");
     match &ops[0] {

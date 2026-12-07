@@ -1819,6 +1819,7 @@ mod tests {
             0.0,
             DEFAULT_TICKS_PER_PIXEL,
             height,
+            0,
         );
         let bottom = crate::bridge::automation_lane_click_ops(
             &project,
@@ -1828,6 +1829,7 @@ mod tests {
             0.0,
             DEFAULT_TICKS_PER_PIXEL,
             height,
+            0,
         );
         let top_value = top
             .iter()
@@ -1892,6 +1894,7 @@ mod tests {
             0.0,
             DEFAULT_TICKS_PER_PIXEL,
             height,
+            0,
         );
         let bottom = crate::bridge::automation_lane_click_ops(
             &project,
@@ -1901,6 +1904,7 @@ mod tests {
             0.0,
             DEFAULT_TICKS_PER_PIXEL,
             height,
+            0,
         );
         let top_value = top
             .iter()

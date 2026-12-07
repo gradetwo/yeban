@@ -11536,6 +11536,7 @@ fn nearest_point_in_tolerance(
 /// 命中才返回 `(目标, 原始点)` 供拖动；未命中返回 `None`，宿主据此保持
 /// 原有片段拖动 / 框选手势，⛔ 不抢手势、不静默忽略。
 #[must_use]
+#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_hit(
     project: &YebanProjectV1,
     lane_index: usize,
@@ -11544,6 +11545,7 @@ pub fn automation_lane_drag_hit(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
     height_px: f32,
+    grid_ticks: u64,
 ) -> Option<(AutomationTarget, AutomationPoint)> {
     let view = ViewState::from_project(project).ok()?;
     let lane_view = view.automation_lanes.get(lane_index)?;
@@ -11551,7 +11553,10 @@ pub fn automation_lane_drag_hit(
     let track = project.tracks.get(&target.track_id())?;
     let lane = track.automation_lanes.get(&target)?;
     let abs_x = (x_px + scroll_x_px).max(0.0);
-    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let tick = snap_tick(
+        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
+        grid_ticks,
+    );
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
     let existing = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks)?;
     let axis = crate::automation::AutomationAxis::new(
@@ -11568,9 +11573,10 @@ pub fn automation_lane_drag_hit(
 /// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
 ///
 /// `grab_*` 为按下落点（用于复核命中的是哪一个原始点），`drop_*` 为松手落点；
-/// 两者都按同一滚动/像素口径换算。原始点取自当前工程，拖动期间不改工程，
+/// 两者都按同一滚动/像素/网格口径换算（落点 tick 过 [`snap_tick`]，grid=0 不吸附）。原始点取自当前工程，拖动期间不改工程，
 /// 因此提交恰好一次、撤销逐字复原。未命中既有点 ⇒ 空 Vec（不提交）。
 #[must_use]
+#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_ops(
     project: &YebanProjectV1,
     lane_index: usize,
@@ -11579,6 +11585,7 @@ pub fn automation_lane_drag_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
     height_px: f32,
+    grid_ticks: u64,
 ) -> Vec<Op> {
     let Some((target, old)) = automation_lane_drag_hit(
         project,
@@ -11588,6 +11595,7 @@ pub fn automation_lane_drag_ops(
         scroll_x_px,
         ticks_per_pixel,
         height_px,
+        grid_ticks,
     ) else {
         return Vec::new();
     };
@@ -11598,7 +11606,10 @@ pub fn automation_lane_drag_ops(
         return Vec::new();
     };
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
-    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let tick = snap_tick(
+        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
+        grid_ticks,
+    );
     let axis = crate::automation::AutomationAxis::new(
         lane_view.domain_min,
         lane_view.domain_max,
@@ -11670,13 +11681,15 @@ pub fn delete_automation_point_ops(
 
 /// 点击自动化车道添加或编辑自动化点 (G-A1)。
 ///
-/// 坐标经由 `px_to_tick` 与 `AutomationAxis::value_at_y` 双向还原。
+/// 坐标经由 `px_to_tick` → [`snap_tick`]（与钢琴卷帘 `snapped_tick_at` 同口径，
+/// `grid_ticks == 0` 不吸附）与 `AutomationAxis::value_at_y` 还原。
 /// 若点击位置靠近既有点 (8 像素容差对应 ticks)，则原位修改该点的值；否则创建新点。
 ///
 /// T-FIX-1438：命中分支的改值不再静默——宿主提交成功后写改值回执提示
 /// （状态栏 + 浮动 toast，写明 tick 与旧值→新值）；容差内想**新增**点
 /// 请走 `automation_lane_add_point_ops`（Shift+单击的落点）。
 #[must_use]
+#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_click_ops(
     project: &YebanProjectV1,
     lane_index: usize,
@@ -11685,6 +11698,7 @@ pub fn automation_lane_click_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
     height_px: f32,
+    grid_ticks: u64,
 ) -> Vec<Op> {
     let Ok(view) = ViewState::from_project(project) else {
         return Vec::new();
@@ -11700,7 +11714,10 @@ pub fn automation_lane_click_ops(
     };
 
     let abs_x = (click_x_px + scroll_x_px).max(0.0);
-    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let tick = snap_tick(
+        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
+        grid_ticks,
+    );
 
     let axis = crate::automation::AutomationAxis::new(
         lane_view.domain_min,
@@ -11756,9 +11773,10 @@ pub fn automation_lane_click_ops(
 /// （命中 ⇒ 改值，宿主另写改值回执提示；未命中 ⇒ 新增）。
 ///
 /// 其余口径与 `automation_lane_click_ops` 逐字一致：同 tick 换算
-/// （`px_to_tick`，同一滚动/缩放口径）、同纵轴值换算
+/// （`px_to_tick` → `snap_tick`，同一滚动/缩放/网格口径；grid=0 不吸附）、同纵轴值换算
 /// （`AutomationAxis::value_at_y`）、同 `Linear` 新曲线；空 Vec 表
 /// 「没算出 op」（投影失败 / 泳道越界），由宿主按既有口径处理。
+#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_add_point_ops(
     project: &YebanProjectV1,
     lane_index: usize,
@@ -11767,6 +11785,7 @@ pub fn automation_lane_add_point_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
     height_px: f32,
+    grid_ticks: u64,
 ) -> Vec<Op> {
     let Ok(view) = ViewState::from_project(project) else {
         return Vec::new();
@@ -11778,7 +11797,10 @@ pub fn automation_lane_add_point_ops(
     let target = lane_view.target;
 
     let abs_x = (click_x_px + scroll_x_px).max(0.0);
-    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let tick = snap_tick(
+        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
+        grid_ticks,
+    );
 
     let axis = crate::automation::AutomationAxis::new(
         lane_view.domain_min,
