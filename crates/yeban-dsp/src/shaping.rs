@@ -832,6 +832,19 @@ impl TransientShaper {
         *self = Self::new();
     }
 
+    /// 全部内部状态是否为零（零字节静音快速路径条件）。
+    #[inline]
+    fn is_state_zero(&self) -> bool {
+        self.rect[0][0] == 0.0
+            && self.rect[0][1] == 0.0
+            && self.rect[1][0] == 0.0
+            && self.rect[1][1] == 0.0
+            && self.fast[0] == 0.0
+            && self.fast[1] == 0.0
+            && self.slow[0] == 0.0
+            && self.slow[1] == 0.0
+    }
+
     /// 渲染湿（被塑形）信号到 `out_*`；干/湿交叉淡化是调用方的事。
     #[inline(never)]
     pub fn process(
@@ -845,6 +858,14 @@ impl TransientShaper {
     ) {
         let frames = in_l.len().min(in_r.len()).min(out_l.len()).min(out_r.len());
         if frames == 0 {
+            return;
+        }
+        if self.is_state_zero()
+            && in_l[..frames].iter().all(|&s| s.to_bits() == 0)
+            && in_r[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            out_l[..frames].fill(0.0);
+            out_r[..frames].fill(0.0);
             return;
         }
         let sample_rate = sanitise_sample_rate(sample_rate);
@@ -906,6 +927,12 @@ impl TransientShaper {
     ) {
         let frames = left.len().min(right.len());
         if frames == 0 {
+            return;
+        }
+        if self.is_state_zero()
+            && left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
             return;
         }
         let sample_rate = sanitise_sample_rate(sample_rate);
