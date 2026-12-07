@@ -750,6 +750,16 @@ impl UndoPort {
         }
     }
 
+    /// 当前会话是否存在活跃工程（`Local` 后端零克隆，替代 `try_project().is_some()`）。
+    #[must_use]
+    pub fn has_project(&self) -> bool {
+        match &*self.session.borrow() {
+            UndoBackend::Local(_) => true,
+            #[cfg(feature = "in-process-mcp")]
+            UndoBackend::Authority(authority) => authority.project().is_some(),
+        }
+    }
+
     /// 权威工程的一份拷贝（界面重投影用）。
     ///
     /// # Panics

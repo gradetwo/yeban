@@ -611,12 +611,22 @@ impl LaneGroupParams {
 /// `note.pitch()` 命中第一组，未命中归余量（最后一张）；每张分表继承整轨的
 /// `track_gain` / `tune_cents` 与**整张**音高形状旁表（下标是轨内共享的）。
 fn split_lane_schedule(schedule: &NoteSchedule, groups: &[LaneGroupParams]) -> Vec<NoteSchedule> {
-    let mut parts: Vec<Vec<ScheduledNote>> = vec![Vec::new(); groups.len() + 1];
+    let fallback = groups.len();
+    let mut pitch_to_part = [fallback; 128];
+    // 逆序写入以保持“命中第一组”语义，使每条音符的归组查找降为 O(1)。
+    for (part_idx, group) in groups.iter().enumerate().rev() {
+        for &key in group.keys() {
+            if let Some(slot) = pitch_to_part.get_mut(usize::from(key)) {
+                *slot = part_idx;
+            }
+        }
+    }
+    let mut parts: Vec<Vec<ScheduledNote>> = vec![Vec::new(); fallback + 1];
     for note in schedule.notes() {
-        let part = groups
-            .iter()
-            .position(|group| group.keys().contains(&note.pitch()))
-            .unwrap_or(groups.len());
+        let part = pitch_to_part
+            .get(usize::from(note.pitch()))
+            .copied()
+            .unwrap_or(fallback);
         parts[part].push(*note);
     }
     parts

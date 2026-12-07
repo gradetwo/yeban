@@ -35,12 +35,6 @@
     "runtime_signals": 4,
     "shell_tests": 4
   },
-  "assertion_bounds_audit.rs": {
-    "class": "shell_only",
-    "markers": 0,
-    "runtime_signals": 0,
-    "shell_tests": 1
-  },
   "asset_pool_panel.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 4,

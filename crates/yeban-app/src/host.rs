@@ -3374,26 +3374,28 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             if !ui.get_automation_visible() {
                 return false;
             }
-            let Some(project) = port.try_project() else {
-                return false;
-            };
-            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
-                return false;
-            };
-            let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
-                return false;
-            };
-            crate::bridge::automation_lane_drag_hit(
-                &project,
-                lane_idx,
-                x,
-                local_y,
-                ui.get_roll_scroll_x(),
-                view.ticks_per_pixel,
-                height,
-                roll_snap_ticks_from_ui(&ui),
-            )
-            .is_some()
+            let scroll_x = ui.get_roll_scroll_x();
+            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            port.with_project(|project| {
+                let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                    return false;
+                };
+                let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
+                    return false;
+                };
+                crate::bridge::automation_lane_drag_hit(
+                    project,
+                    lane_idx,
+                    x,
+                    local_y,
+                    scroll_x,
+                    view.ticks_per_pixel,
+                    height,
+                    snap_ticks,
+                )
+                .is_some()
+            })
+            .unwrap_or(false)
         }
     });
     ui.on_automation_lane_drag_release({
@@ -3403,27 +3405,31 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let scroll_x = ui.get_roll_scroll_x();
+            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            let Some(ops) = port
+                .with_project(|project| {
+                    let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                        return None;
+                    };
+                    let (lane_idx, grab_local_y, height) = automation_lane_at(&view, grab_y)?;
+                    // 松手点的 y 已在内容帧；拖前点的 y 需换回同一带内局部坐标。
+                    let drop_local_y = drop_y - (view.automation_lanes[lane_idx].band_y - 42.0);
+                    Some(crate::bridge::automation_lane_drag_ops(
+                        project,
+                        lane_idx,
+                        (grab_x, grab_local_y),
+                        (drop_x, drop_local_y),
+                        scroll_x,
+                        view.ticks_per_pixel,
+                        height,
+                        snap_ticks,
+                    ))
+                })
+                .flatten()
+            else {
                 return;
             };
-            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
-                return;
-            };
-            let Some((lane_idx, grab_local_y, height)) = automation_lane_at(&view, grab_y) else {
-                return;
-            };
-            // 松手点的 y 已在内容帧；拖前点的 y 需换回同一带内局部坐标。
-            let drop_local_y = drop_y - (view.automation_lanes[lane_idx].band_y - 42.0);
-            let ops = crate::bridge::automation_lane_drag_ops(
-                &project,
-                lane_idx,
-                (grab_x, grab_local_y),
-                (drop_x, drop_local_y),
-                ui.get_roll_scroll_x(),
-                view.ticks_per_pixel,
-                height,
-                roll_snap_ticks_from_ui(&ui),
-            );
             if !ops.is_empty()
                 && port
                     .commit_ops_with_origin(
@@ -4335,7 +4341,7 @@ pub fn wire_autosave_and_recovery(
             publish_recovery_paths(&ui, &remaining);
             ui.set_recovery_prompt_open(!remaining.is_empty());
             // 恢复出来的内容以当前 head 为保存点：不把恢复误判成未保存改动。
-            if port.try_project().is_some() {
+            if port.has_project() {
                 crate::dirty_guard::mark_saved(port.display().head);
             }
             // 恢复成功后立即消费被接受的草稿，避免下次启动重复提示。
@@ -4949,13 +4955,15 @@ fn preview_target_pan(ui: &MainWindow, target: &MixerTarget, pan: f32) {
 /// 口径与模型校验同源：`YebanProjectV1::validate`（`project.rs:1646-1665`）要求
 /// 非空工程里 `master_bus_track_id` 必须指向一条 `TrackKind::Master`。
 fn master_track_id(port: &UndoPort) -> Option<String> {
-    let project = port.try_project()?;
-    let id = project.master_bus_track_id;
-    if id.is_nil() {
-        return None;
-    }
-    project.tracks.get(&id)?;
-    Some(id.to_canonical_string())
+    port.with_project(|project| {
+        let id = project.master_bus_track_id;
+        if id.is_nil() {
+            return None;
+        }
+        project.tracks.get(&id)?;
+        Some(id.to_canonical_string())
+    })
+    .flatten()
 }
 
 /// **推子拖动**的唯一实现（粗拖与 Shift 细调共用）。
@@ -5267,22 +5275,34 @@ fn commit_mixer_fader_volume(
         new_val: new_db,
     }];
     let mut is_auto_record = false;
-    if matches!(target, MixerTarget::Track { .. })
-        && let Some(project) = port.try_project()
-        && ui.get_playing()
-    {
+    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
         let tick = playhead_tick(ui);
-        let auto_ops =
-            crate::bridge::record_automation_touch_ops(&project, &automation_target, tick, new_db);
+        let auto_ops = port
+            .with_project(|project| {
+                crate::bridge::record_automation_touch_ops(
+                    project,
+                    &automation_target,
+                    tick,
+                    new_db,
+                )
+            })
+            .unwrap_or_default();
         if !auto_ops.is_empty() {
             ops.extend(auto_ops);
             is_auto_record = true;
         }
     }
     if !is_auto_record
-        && let Some(project) = port.try_project()
-        && let Some(lane_op) =
-            crate::bridge::fader_shift_volume_lane_op(&project, automation_target, old_db, new_db)
+        && let Some(lane_op) = port
+            .with_project(|project| {
+                crate::bridge::fader_shift_volume_lane_op(
+                    project,
+                    automation_target,
+                    old_db,
+                    new_db,
+                )
+            })
+            .flatten()
     {
         // T-FIX-2005340：推子落盘必须同时平移已读启用的音量自动化曲线。
         // 渲染侧按 R55 比率保留静态推子的贡献；只改 volume_db 而泳道不动时，
@@ -5340,13 +5360,18 @@ fn commit_mixer_pan(
         new_val: new_pan,
     }];
     let mut is_auto_record = false;
-    if matches!(target, MixerTarget::Track { .. })
-        && let Some(project) = port.try_project()
-        && ui.get_playing()
-    {
+    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
         let tick = playhead_tick(ui);
-        let auto_ops =
-            crate::bridge::record_automation_touch_ops(&project, &automation_target, tick, new_pan);
+        let auto_ops = port
+            .with_project(|project| {
+                crate::bridge::record_automation_touch_ops(
+                    project,
+                    &automation_target,
+                    tick,
+                    new_pan,
+                )
+            })
+            .unwrap_or_default();
         if !auto_ops.is_empty() {
             ops.extend(auto_ops);
             is_auto_record = true;
@@ -50041,7 +50066,7 @@ pub fn cancel_clip_fade_drag(ui: &MainWindow) -> bool {
 /// 与 [`wire_roll_edit`] 同一取向：装配时没有活跃工程 ⇒ **不接**（否则一个"没有端口"
 /// 的窗口会把每次按下都当单击。端口后来有了工程，装配方会重新调用本函数）。
 pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
-    if port.try_project().is_none() {
+    if !port.has_project() {
         return;
     }
     let weak = ui.as_weak();
@@ -57260,11 +57285,20 @@ pub fn sync_aether_display(ui: &MainWindow) {
     if ui.get_timecode_text() != timecode {
         ui.set_timecode_text(timecode);
     }
-    let bpm = ui
-        .get_bpm_display()
-        .as_str()
-        .parse::<f32>()
-        .unwrap_or(120.0) as i32;
+    thread_local! {
+        static BPM_DISPLAY_CACHE: std::cell::RefCell<(SharedString, i32)> =
+            std::cell::RefCell::new((SharedString::new(), 120));
+    }
+    let bpm_display = ui.get_bpm_display();
+    let bpm = BPM_DISPLAY_CACHE.with(|cache| {
+        let mut slot = cache.borrow_mut();
+        if slot.0 != bpm_display {
+            let parsed = bpm_display.as_str().parse::<f32>().unwrap_or(120.0) as i32;
+            slot.0 = bpm_display;
+            slot.1 = parsed;
+        }
+        slot.1
+    });
     if ui.get_bpm_val() != bpm {
         ui.set_bpm_val(bpm);
     }

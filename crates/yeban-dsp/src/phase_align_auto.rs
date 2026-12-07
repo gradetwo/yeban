@@ -226,28 +226,67 @@ fn lags_by_abs_asc(max_lag: i32) -> Vec<i32> {
     lags
 }
 
-/// 原始互相关（f32 累加，粗筛用）：`Σ x[i]·y[i+lag]`，`lag` 可正可负。
-fn raw_correlation(reference: &[f32], target: &[f32], lag: i32) -> f32 {
-    let mut acc = 0.0_f32;
-    if lag >= 0 {
-        let lag = lag as usize;
-        let overlap = reference.len().saturating_sub(lag).min(target.len());
-        for index in 0..overlap {
-            acc += reference[index] * target[index + lag];
-        }
-    } else {
-        let lag = (-lag) as usize;
-        let overlap = target.len().saturating_sub(lag).min(reference.len());
-        for index in 0..overlap {
-            acc += reference[index + lag] * target[index];
-        }
+/// 基于基 2 FFT 的全 lag 原始互相关（粗筛用，O(N log N)）：
+/// 对任意 `|lag| <= max_lag`，`result[lag]` 等价于 `Σ x[i]·y[i+lag]`。
+/// 复数谱乘法 `conj(FFT(ref)) * FFT(target)` 经 IFFT 后：
+/// - `lag >= 0` 落在 `out[lag]`；
+/// - `lag < 0`（令 `k = -lag`）落在 `out[n_fft - k]`。
+///
+/// 全程走 `crate::math::fft`（纯 `libm`，`ARCH-DET-001` 确定性）。
+fn coarse_cross_correlation_fft(reference: &[f32], target: &[f32]) -> Vec<f64> {
+    let n_ref = reference.len();
+    let n_tgt = target.len();
+    let n_fft = (n_ref + n_tgt).next_power_of_two().max(2);
+    let mut ref_re = vec![0.0_f64; n_fft];
+    let mut ref_im = vec![0.0_f64; n_fft];
+    for (slot, &sample) in ref_re.iter_mut().zip(reference.iter()) {
+        *slot = f64::from(sample);
     }
-    acc
+    crate::math::fft(&mut ref_re, &mut ref_im, false);
+
+    let mut tgt_re = vec![0.0_f64; n_fft];
+    let mut tgt_im = vec![0.0_f64; n_fft];
+    for (slot, &sample) in tgt_re.iter_mut().zip(target.iter()) {
+        *slot = f64::from(sample);
+    }
+    crate::math::fft(&mut tgt_re, &mut tgt_im, false);
+
+    // Z[k] = conj(X[k]) * Y[k]
+    for k in 0..n_fft {
+        let xr = ref_re[k];
+        let xi = ref_im[k];
+        let yr = tgt_re[k];
+        let yi = tgt_im[k];
+        ref_re[k] = xr * yr + xi * yi;
+        ref_im[k] = xr * yi - xi * yr;
+    }
+    crate::math::fft(&mut ref_re, &mut ref_im, true);
+    ref_re
+}
+
+/// 信号平方前缀和（`prefix[i] = Σ_{0..i} signal[j]^2`，f64 累加），
+/// 使任意重叠区间的能量查询降为 O(1)。
+fn energy_prefix(signal: &[f32]) -> Vec<f64> {
+    let mut prefix = Vec::with_capacity(signal.len() + 1);
+    prefix.push(0.0_f64);
+    let mut acc = 0.0_f64;
+    for &sample in signal {
+        let v = f64::from(sample);
+        acc += v * v;
+        prefix.push(acc);
+    }
+    prefix
 }
 
 /// 逐 lag 归一化相关系数（f64 累加，精修用）：分子是重叠区的互相关，
-/// 分母是重叠区各自能量的几何均值（重叠区随 lag 变化，分母必须逐 lag 算）。
-fn normalized_correlation(reference: &[f32], target: &[f32], lag: i32) -> f32 {
+/// 分母由平方前缀和在 O(1) 内给出（与逐采样累加能量数学等价）。
+fn normalized_correlation_with_prefix(
+    reference: &[f32],
+    target: &[f32],
+    ref_prefix: &[f64],
+    tgt_prefix: &[f64],
+    lag: i32,
+) -> f32 {
     let (ref_offset, target_offset, overlap) = if lag >= 0 {
         let lag = lag as usize;
         (
@@ -266,19 +305,18 @@ fn normalized_correlation(reference: &[f32], target: &[f32], lag: i32) -> f32 {
     if overlap == 0 {
         return 0.0;
     }
-    let mut numerator = 0.0_f64;
-    let mut ref_energy = 0.0_f64;
-    let mut target_energy = 0.0_f64;
-    for index in 0..overlap {
-        let x = f64::from(reference[ref_offset + index]);
-        let y = f64::from(target[target_offset + index]);
-        numerator += x * y;
-        ref_energy += x * x;
-        target_energy += y * y;
-    }
+    let ref_energy = (ref_prefix[ref_offset + overlap] - ref_prefix[ref_offset]).max(0.0);
+    let target_energy = (tgt_prefix[target_offset + overlap] - tgt_prefix[target_offset]).max(0.0);
     if ref_energy == 0.0 || target_energy == 0.0 {
         return 0.0;
     }
+    let ref_slice = &reference[ref_offset..ref_offset + overlap];
+    let tgt_slice = &target[target_offset..target_offset + overlap];
+    let numerator: f64 = ref_slice
+        .iter()
+        .zip(tgt_slice.iter())
+        .map(|(&x, &y)| f64::from(x) * f64::from(y))
+        .sum();
     (numerator / (ref_energy * target_energy).sqrt()) as f32
 }
 
@@ -348,18 +386,35 @@ pub fn measure_delay(
     let reference = remove_mean(ref_window);
     let target = remove_mean(target_window);
 
-    // 粗筛：8 倍抽取后算原始互相关，峰值（绝对值最大）定粗 lag。
+    // 粗筛：8 倍抽取后用 FFT 一次算出全部 lag 的原始互相关，峰值（绝对值最大）定粗 lag。
     let max_lag = max_lag_samples as i32;
     let coarse_max = max_lag / DECIMATION as i32;
     let ref_coarse = decimate(&reference);
     let target_coarse = decimate(&target);
+    let coarse_corr = coarse_cross_correlation_fft(&ref_coarse, &target_coarse);
+    let n_fft = coarse_corr.len();
+    let max_pos_lag = target_coarse.len();
+    let max_neg_lag = ref_coarse.len();
     let mut best_coarse_lag = 0_i32;
-    let mut best_coarse_abs = f32::NEG_INFINITY;
+    let mut best_coarse_abs = f64::NEG_INFINITY;
     for lag in lags_by_abs_asc(coarse_max) {
-        let value = raw_correlation(&ref_coarse, &target_coarse, lag).abs();
+        let value = if lag >= 0 {
+            let idx = lag as usize;
+            if idx < max_pos_lag {
+                coarse_corr[idx].abs()
+            } else {
+                0.0
+            }
+        } else {
+            let k = (-lag) as usize;
+            if k < max_neg_lag {
+                coarse_corr[n_fft - k].abs()
+            } else {
+                0.0
+            }
+        };
         // 相对容差内的“并列”按最小 |lag| 裁决：周期信号的正峰与反相 trough
-        // 在实数算术里严格相等，只差 f32 累加噪声（实测：480 周期正弦的
-        // 15 与 45 两处 |raw| 只差累加舍入，严格 > 会误取 45 → 终值 360）。
+        // 在实数算术里严格相等，只差累加舍入噪声。
         // 容差 1e-4 远小于真实相邻峰差（≥ 2e-4 量级），只吞舍入噪声。
         if value > best_coarse_abs * (1.0 + 1e-4) {
             best_coarse_abs = value;
@@ -370,12 +425,15 @@ pub fn measure_delay(
     // 精修：粗 lag 附近 ±16 采样内逐 lag 归一化，取绝对值最大的极值。
     let refine_low = (best_coarse_lag * DECIMATION as i32 - REFINE_RADIUS as i32).max(-max_lag);
     let refine_high = (best_coarse_lag * DECIMATION as i32 + REFINE_RADIUS as i32).min(max_lag);
+    let ref_prefix = energy_prefix(&reference);
+    let tgt_prefix = energy_prefix(&target);
     let mut best_lag = 0_i32;
     let mut best_rho = 0.0_f32;
     let mut best_abs = f32::NEG_INFINITY;
     let mut rho_by_lag = std::collections::BTreeMap::new();
     for lag in lags_in_range_asc(refine_low, refine_high) {
-        let rho = normalized_correlation(&reference, &target, lag);
+        let rho =
+            normalized_correlation_with_prefix(&reference, &target, &ref_prefix, &tgt_prefix, lag);
         rho_by_lag.insert(lag, rho);
         // 与粗筛同一条并列裁决（容差按 f64 累加的舍入取 1e-6；抛物线插值
         // 会把 1 采样内的取舍误差抹平，终值仍落在真峰附近）。
