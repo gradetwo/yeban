@@ -2884,6 +2884,7 @@ fn scroll_arrangement_fast(
     apply_scroll_view(ui, &view, width, next.max(0.0));
 }
 
+/// 编曲视图滚轮接线（水平滚动走缓存投影快路径，Option/Alt 走缩放）。
 pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     #[allow(clippy::type_complexity)]
