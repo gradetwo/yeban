@@ -337,6 +337,8 @@ fn prepare_connection(stream: &TcpStream) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
+
     use super::*;
     use crate::service::ELEMENT_NOT_FOUND;
     use crate::testing::{FakeSurface, fixture_tree, shared};

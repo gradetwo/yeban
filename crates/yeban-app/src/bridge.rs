@@ -6397,6 +6397,7 @@ fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
     out
 }
 
+/// 当前采样库中可装乐器的有序清单（命中缓存时避免重复扫描目录与解析清单）。
 #[must_use]
 pub fn library_instruments() -> Vec<LibraryInstrument> {
     with_library_cache(|entry| entry.instruments.clone())
@@ -6405,7 +6406,7 @@ pub fn library_instruments() -> Vec<LibraryInstrument> {
 /// 第 `index` 份**库内可装**的乐器（越界 ⇒ `None`，⛔ 不 panic、⛔ 不猜一份）。
 #[must_use]
 pub fn library_instrument(index: usize) -> Option<LibraryInstrument> {
-    library_instruments().get(index).cloned()
+    with_library_cache(|entry| entry.instruments.get(index).cloned())
 }
 
 /// ⭐ 任务单 `#211`：一次“哪些能装”的**只读**读数 —— 库内 28 条逐条跑字节探针。

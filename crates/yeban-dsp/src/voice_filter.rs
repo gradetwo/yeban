@@ -831,6 +831,13 @@ impl ThreeBandEq {
         *self = ThreeBandEq::BYPASSED;
     }
 
+    /// 三段 EQ 是否处于完全直通状态（`active == 0`）。
+    #[inline]
+    #[must_use]
+    pub const fn is_bypassed(&self) -> bool {
+        self.active == 0
+    }
+
     /// 逐样本处理单声道输入；直通时**原样返回**。
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {

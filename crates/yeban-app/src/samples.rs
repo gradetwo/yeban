@@ -56,7 +56,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 /// 覆盖库根的环境变量：设置成**非空**路径即以它为准（判据用它指向临时目录）。
-pub const SAMPLE_LIBRARY_ENV: &str = "YEBAN_SAMPLE_LIBRARY";
+pub use yeban_sfz::sample_roots::{
+    LibraryPlatform, SAMPLE_LIBRARY_ENV, library_root, preset_library_root,
+};
 
 /// ⭐ 未安装时**逐字**显示在设备架"装乐器"区的提示（任务单 `#196` 的原文）。
 ///
@@ -223,94 +225,6 @@ pub fn resolve_interpreter() -> Result<Interpreter, DownloadError> {
         return Ok(Interpreter::new(raw.to_string_lossy().into_owned()));
     }
     first_working(&interpreter_candidates(), interpreter_runs)
-}
-
-/// 预设库根的**平台形状**（判据要在同一台机器上读三档读数）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LibraryPlatform {
-    /// macOS：`<home>/Library/Application Support/dev.yeban.app/Samples`。
-    MacOs,
-    /// Linux：`$XDG_DATA_HOME/yeban/samples`，缺省 `<home>/.local/share/yeban/samples`。
-    Linux,
-    /// Windows：`%APPDATA%\yeban\samples`。
-    Windows,
-}
-
-impl LibraryPlatform {
-    /// 当前进程所在平台的形状（`cfg!` 只在这里出现一次）。
-    #[must_use]
-    pub const fn current() -> Self {
-        if cfg!(target_os = "macos") {
-            Self::MacOs
-        } else if cfg!(target_os = "windows") {
-            Self::Windows
-        } else {
-            Self::Linux
-        }
-    }
-}
-
-/// ⭐ **预设库根的唯一公式**（纯函数：判据可在任意平台上读三档读数）。
-///
-/// 参数是三个平台各自的**环境事实**（`None` = 该变量缺失）：
-///
-/// | 平台 | 主变量 | 缺省 |
-/// | :--- | :--- | :--- |
-/// | macOS | `home` | ——（没有 home 时用相对路径 `<cwd>/Library/Application Support/dev.yeban.app/Samples`） |
-/// | Linux | `xdg_data_home` | `<home>/.local/share` |
-/// | Windows | `appdata` | ——（没有 `%APPDATA%` 时用相对路径 `yeban/samples`） |
-///
-/// ⚠ 返回值**不创建目录**、⛔ 不查存在性：它只是路径公式。
-#[must_use]
-pub fn preset_library_root(
-    platform: LibraryPlatform,
-    home: Option<&Path>,
-    xdg_data_home: Option<&Path>,
-    appdata: Option<&Path>,
-) -> PathBuf {
-    match platform {
-        LibraryPlatform::MacOs => home
-            .map_or_else(PathBuf::new, Path::to_path_buf)
-            .join("Library/Application Support/dev.yeban.app/Samples"),
-        LibraryPlatform::Linux => {
-            if let Some(xdg) = xdg_data_home {
-                xdg.join("yeban/samples")
-            } else if let Some(home) = home {
-                home.join(".local/share/yeban/samples")
-            } else {
-                PathBuf::from("yeban/samples")
-            }
-        }
-        LibraryPlatform::Windows => appdata
-            .map_or_else(PathBuf::new, Path::to_path_buf)
-            .join("yeban/samples"),
-    }
-}
-
-/// ⭐ **采样库根**（一处实现）：`YEBAN_SAMPLE_LIBRARY` 非空 ⇒ 用它；否则按平台惯例。
-///
-/// ⚠ **每次调用都重读环境变量**（⛔ 不 `OnceLock` 缓存）：判据在同一进程里换临时库根，
-/// 且"用户在会话中改环境变量"不该被上一份缓存盖住。代价只是一次 `getenv`，可忽略。
-///
-/// ⚠ 本函数**不创建目录**：下载脚本在真正落盘时 `mkdir -p`；只读路径的探针不会产生副作用。
-#[must_use]
-pub fn library_root() -> PathBuf {
-    if let Some(raw) = std::env::var_os(SAMPLE_LIBRARY_ENV)
-        && !raw.is_empty()
-    {
-        return PathBuf::from(raw);
-    }
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from);
-    let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
-    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
-    preset_library_root(
-        LibraryPlatform::current(),
-        home.as_deref(),
-        xdg.as_deref(),
-        appdata.as_deref(),
-    )
 }
 
 /// 库根下的安装戳路径（`<库根>/.yeban-samples-installed.json`）。

@@ -9984,6 +9984,78 @@ pub(crate) fn mix_span_into<'a>(
     // ⭐ LFO 在场判别在**循环外**算一次（逐样本只读布尔，⛔ 不逐样本扫表）。
     let lfo_active = !lfos.is_empty();
     let lfo_has_pitch = lfo_active && lfos.has_pitch();
+    // ⭐ 无调制纯线性插值快路径（逐位等价于下方通用循环）：常见无滤波/无 LFO/无循环/
+    // 无发送/无淡出声部跳过逐样本 ~15 次分支与直通 DSP 调用，让 LLVM 将热循环收进寄存器。
+    if !reverse
+        && loop_bounds.is_none()
+        && plays_total <= 1
+        && !lfo_active
+        && egs.fil.is_none()
+        && egs.pitch.is_none()
+        && cutoff_delta_hz == 0.0
+        && resonance_delta_db == 0.0
+        && filter.is_bypassed()
+        && filter2.is_bypassed()
+        && eq.is_bypassed()
+        && !fade.fading
+        && fade.gain == 1.0
+        && bus.is_none()
+    {
+        let max_next = (source_end.min(frames as u64)).min(usize::MAX as u64) as usize;
+        let mut pos = *position;
+        let mut written = 0usize;
+        if let Some(run) = env.as_mut() {
+            let abs_base = run.abs_base;
+            for slot in out.iter_mut() {
+                let index = pos as usize;
+                let next = index.saturating_add(1);
+                if next >= max_next {
+                    break;
+                }
+                let Some(env_gain) = run.advance(abs_base + written as u64) else {
+                    break;
+                };
+                let frac = pos - index as f32;
+                let sample = pcm[index * stride + src_channel] * (1.0 - frac)
+                    + pcm[next * stride + src_channel] * frac;
+                *slot += sample * gain * env_gain;
+                pos += rate_now;
+                rate_now += rate_step;
+                written += 1;
+            }
+        } else if stride == 1 && src_channel == 0 {
+            for slot in out.iter_mut() {
+                let index = pos as usize;
+                let next = index.saturating_add(1);
+                if next >= max_next {
+                    break;
+                }
+                let frac = pos - index as f32;
+                let sample = pcm[index] * (1.0 - frac) + pcm[next] * frac;
+                *slot += sample * gain;
+                pos += rate_now;
+                rate_now += rate_step;
+                written += 1;
+            }
+        } else {
+            for slot in out.iter_mut() {
+                let index = pos as usize;
+                let next = index.saturating_add(1);
+                if next >= max_next {
+                    break;
+                }
+                let frac = pos - index as f32;
+                let sample = pcm[index * stride + src_channel] * (1.0 - frac)
+                    + pcm[next * stride + src_channel] * frac;
+                *slot += sample * gain;
+                pos += rate_now;
+                rate_now += rate_step;
+                written += 1;
+            }
+        }
+        *position = pos;
+        return written;
+    }
     let mut written = 0usize;
     for slot in out.iter_mut() {
         // ⭐ 逐样本的引擎**绝对**帧（包络的释放进度 `k = abs − epoch` 靠它算；

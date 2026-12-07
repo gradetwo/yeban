@@ -2249,60 +2249,16 @@ impl SfzDecodeReport {
 // ⭐ 任务单 `#168`：SFZ 资产根的**唯一**解析
 // ---------------------------------------------------------------------------
 
-/// ⭐ T-FIX-1979：发行包里没有源码树 ⇒ ⛔ 不能用编译期 `CARGO_MANIFEST_DIR` 当仓库根。
-/// 按序试：显式环境变量 → 可执行文件同目录 → 安装资源目录 → 安装前缀 → cwd →
-/// 编译期源码根（**仅当它真有清单时**，开发期兼容；发行包里它不存在 ⇒ 绝不出现在错误信息里）。
-/// 一个都没找到时返回相对根 `.`，让错误信息只给出 `./assets/samples/manifest.json` 而不是构建机绝对路径。
+/// ⭐ T-FIX-1979：运行时资产根（委托 [`yeban_sfz::sample_roots`] 唯一实现）。
+#[cfg(test)]
 fn runtime_asset_root_for_exe(exe: Option<&Path>) -> PathBuf {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(root) = std::env::var("YEBAN_ASSETS_ROOT")
-        && !root.is_empty()
-    {
-        candidates.push(PathBuf::from(root));
-    }
-    if let Some(dir) = exe.and_then(Path::parent) {
-        candidates.push(dir.to_path_buf());
-        candidates.push(dir.join("Resources"));
-        candidates.push(dir.join("resources"));
-        // macOS .app: Contents/MacOS/yeban-app -> Contents/Resources
-        candidates.push(dir.join("../Resources"));
-        // Linux DEB: /usr/bin/yeban -> /usr/share/yeban, /usr/lib/yeban/yeban-app -> /usr/share/yeban
-        candidates.push(dir.join("../share/yeban"));
-        candidates.push(dir.join("../../share/yeban"));
-        candidates.push(dir.join(".."));
-        candidates.push(dir.join("../.."));
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd);
-    }
-    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    for candidate in candidates {
-        let path = candidate.join(crate::builtin_sounds::MANIFEST_RELATIVE);
-        if path.is_file() {
-            return candidate.canonicalize().unwrap_or(candidate);
-        }
-    }
-    // 没找到也⛔ 不把构建机绝对路径交给调用方（错误里只出现相对路径）。
-    PathBuf::from(".")
+    yeban_sfz::sample_roots::runtime_asset_root_for_exe(exe)
 }
 
-fn runtime_asset_root() -> PathBuf {
-    let exe = std::env::current_exe().ok();
-    runtime_asset_root_for_exe(exe.as_deref())
-}
-/// ⭐ **仓库根目录**（`CARGO_MANIFEST_DIR/../..`）—— 内置 SFZ 清单相对路径的契约根。
-///
-/// 它是 [`resolve_sampler_path`] 的**仓库根**候选（顺序见该函数的规则 2），也是**唯一**一份
-/// "仓库根"取值：
-/// 探测（`bridge::sfz_samples_present`）与渲染（[`arm_pending_sfz`]）都经
-/// [`resolve_sampler_path`] 取它，⛔ 不各自写 `join("../..")`。
-///
-/// 优先 `canonicalize`（把 `..` 与符号链接消掉，错误信息里读得到真实的根）；
-/// 失败时退回**未规范化**的那条路径（宁可给出带 `..` 的根，也不静默换一个根）。
+/// ⭐ **仓库根目录**（委托 [`yeban_sfz::sample_roots::repo_root`] 唯一实现）。
 #[must_use]
 pub fn repo_root() -> &'static Path {
-    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    ROOT.get_or_init(runtime_asset_root).as_path()
+    yeban_sfz::sample_roots::repo_root()
 }
 
 /// ⭐ 解析一条 SFZ 路径时**按序试**的几个根（任务单 `#168`）。

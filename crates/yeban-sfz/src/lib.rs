@@ -360,6 +360,7 @@ pub mod notation;
 pub mod parser;
 pub mod pitch_eg;
 pub mod playback;
+pub mod sample_roots;
 pub mod velocity;
 pub mod voice_pool;
 

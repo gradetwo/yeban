@@ -4852,15 +4852,30 @@ fn preview_track_volume(ui: &MainWindow, index: i32, volume_db: f32) {
     let Ok(index) = usize::try_from(index) else {
         return;
     };
-    let mut volumes = read_strings(&ui.get_track_volumes());
-    let mut fractions = read_lengths(&ui.get_track_volume_fractions());
-    if index >= volumes.len() || index >= fractions.len() {
+    let volumes_model = ui.get_track_volumes();
+    let fractions_model = ui.get_track_volume_fractions();
+    if index >= volumes_model.row_count() || index >= fractions_model.row_count() {
         return;
     }
-    volumes[index] = volume_display_of(volume_db);
-    fractions[index] = crate::bridge::volume_fraction(volume_db);
-    ui.set_track_volumes(strings(&volumes));
-    ui.set_track_volume_fractions(lengths(&fractions));
+    let display = volume_display_of(volume_db);
+    let fraction = crate::bridge::volume_fraction(volume_db);
+    if let Some(vec_model) = volumes_model
+        .as_any()
+        .downcast_ref::<VecModel<slint::SharedString>>()
+    {
+        vec_model.set_row_data(index, display.into());
+    } else {
+        let mut volumes = read_strings(&volumes_model);
+        volumes[index] = display;
+        ui.set_track_volumes(strings(&volumes));
+    }
+    if let Some(vec_model) = fractions_model.as_any().downcast_ref::<VecModel<f32>>() {
+        vec_model.set_row_data(index, fraction);
+    } else {
+        let mut fractions = read_lengths(&fractions_model);
+        fractions[index] = fraction;
+        ui.set_track_volume_fractions(lengths(&fractions));
+    }
     // 就地更新 VecModel 单行，避免 ui.set_tracks(..) 重建 Repeater 并丢失指针抓取。
     let rounded_db = (volume_db * 10.0).round() / 10.0;
     let tracks_model = ui.get_tracks();
@@ -4877,15 +4892,17 @@ fn preview_track_volume(ui: &MainWindow, index: i32, volume_db: f32) {
 /// 播放期的**推子跟随**写入面：把每一轨的当前 dB 一次写进三个消费面
 /// （`track-volumes` 文本 / `track-volume-fractions` 位置 / repeater 行的 `volume_db`）。
 ///
-/// 为什么不用 [`preview_track_volume`] 逐轨循环：那个函数每次都会重读并重写整份数组、
-/// 还把行值量化到 0.1 dB；播放跟随要保留**模型求值原值**（停止时应逐位回到静态值），
-/// 也不能让 N 条轨在同一跳里重复写 N 次数组。这里只写**值真的变了**的行，数组整份写一次。
+/// 为什么不用 [`preview_track_volume`] 逐轨循环：那个函数会把行值量化到 0.1 dB；
+/// 播放跟随要保留**模型求值原值**（停止时应逐位回到静态值）。
+/// 这里直接就地更新 `VecModel` 里**值真的变了**的单行，零整表克隆、零 `VecModel` 重建。
 ///
 /// 长度不一致时**什么都不做**（投影与界面正在换工程，等下一跳对齐；⛔ 不猜下标）。
 fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
-    let mut volumes = read_strings(&ui.get_track_volumes());
-    let mut fractions = read_lengths(&ui.get_track_volume_fractions());
-    if volumes.len() != volumes_db.len() || fractions.len() != volumes_db.len() {
+    let volumes_model = ui.get_track_volumes();
+    let fractions_model = ui.get_track_volume_fractions();
+    if volumes_model.row_count() != volumes_db.len()
+        || fractions_model.row_count() != volumes_db.len()
+    {
         return;
     }
     let tracks_model = ui.get_tracks();
@@ -4898,6 +4915,42 @@ fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
     if tracks.row_count() != volumes_db.len() {
         return;
     }
+    if let (Some(volumes_vec), Some(fractions_vec)) = (
+        volumes_model
+            .as_any()
+            .downcast_ref::<VecModel<slint::SharedString>>(),
+        fractions_model.as_any().downcast_ref::<VecModel<f32>>(),
+    ) {
+        for (index, volume_db) in volumes_db.iter().enumerate() {
+            if !volume_db.is_finite() {
+                continue;
+            }
+            let display = volume_display_of(*volume_db);
+            if volumes_vec
+                .row_data(index)
+                .is_none_or(|cur| cur.as_str() != display)
+            {
+                volumes_vec.set_row_data(index, display.into());
+            }
+            let fraction = crate::bridge::volume_fraction(*volume_db);
+            if fractions_vec
+                .row_data(index)
+                .is_none_or(|cur| cur.to_bits() != fraction.to_bits())
+            {
+                fractions_vec.set_row_data(index, fraction);
+            }
+            let Some(mut row) = tracks.row_data(index) else {
+                continue;
+            };
+            if row.volume_db.to_bits() != volume_db.to_bits() {
+                row.volume_db = *volume_db;
+                tracks.set_row_data(index, row);
+            }
+        }
+        return;
+    }
+    let mut volumes = read_strings(&volumes_model);
+    let mut fractions = read_lengths(&fractions_model);
     let mut strings_changed = false;
     let mut fractions_changed = false;
     for (index, volume_db) in volumes_db.iter().enumerate() {
@@ -4935,18 +4988,31 @@ fn preview_track_pan(ui: &MainWindow, index: i32, pan: f32) {
     let Ok(index) = usize::try_from(index) else {
         return;
     };
-    let mut pans = read_strings(&ui.get_track_pans());
-    if index >= pans.len() {
+    let pans_model = ui.get_track_pans();
+    if index >= pans_model.row_count() {
         return;
     }
     let clamped = pan.clamp(-1.0, 1.0);
     let pan_label = crate::bridge::pan_display(pan_millis_of(clamped));
-    pans[index] = pan_label.clone();
-    ui.set_track_pans(strings(&pans));
-    let mut pan_values = read_lengths(&ui.get_track_pan_values());
-    if index < pan_values.len() {
-        pan_values[index] = clamped;
-        ui.set_track_pan_values(lengths(&pan_values));
+    if let Some(vec_model) = pans_model
+        .as_any()
+        .downcast_ref::<VecModel<slint::SharedString>>()
+    {
+        vec_model.set_row_data(index, pan_label.as_str().into());
+    } else {
+        let mut pans = read_strings(&pans_model);
+        pans[index] = pan_label.clone();
+        ui.set_track_pans(strings(&pans));
+    }
+    let pan_values_model = ui.get_track_pan_values();
+    if index < pan_values_model.row_count() {
+        if let Some(vec_model) = pan_values_model.as_any().downcast_ref::<VecModel<f32>>() {
+            vec_model.set_row_data(index, clamped);
+        } else {
+            let mut pan_values = read_lengths(&pan_values_model);
+            pan_values[index] = clamped;
+            ui.set_track_pan_values(lengths(&pan_values));
+        }
     }
     // 就地更新 VecModel 单行，同步检查器/编排轨/调音台全部视图且保持拖动抓取。
     let tracks_model = ui.get_tracks();
