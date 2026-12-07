@@ -12,6 +12,75 @@
   inventory for byte-exact consumers. No cargo, no build, no test run
   (doc-only audit).
 
+## Current status — 2026-12-07 (live tip `96b50323b`, T-FIX-2012906)
+
+> The body below (from `## Verdict` onward) is the 2026-11-30 audit
+> verbatim, measured at baseline `ec7ee7dc`. Its readings are historical,
+> not current. This section states the current readings, measured at live
+> tip `96b50323b` on 2026-12-07. Where a number below differs from the
+> audit text, the number below governs.
+
+### Finding 1 — FIXED
+
+Finding 1 (§2) is fixed. Commit `21f16245f` ("Pin logic-donor byte-exact
+fixtures with per-file -text rules") added 11 per-file `-text` rules to
+`.gitattributes`, one per fixture file — deliberately per-file, not a
+directory wildcard, because the same directories also hold text files
+(`PROVENANCE.md`, `LICENSE`, `README.md`) that must not be pinned:
+
+- `crates/yeban-render/assets/logic-donor-owner/furelise-1track/ProjectData -text`
+- `crates/yeban-render/assets/logic-donor-owner/furelise-1track/export.mid -text`
+- `crates/yeban-render/assets/logic-donor-owner/furelise-2tracks/ProjectData -text`
+- `crates/yeban-render/assets/logic-donor-owner/furelise-2tracks/export.mid -text`
+- `crates/yeban-render/assets/logic-donor-owner/track3-3tracks/MetaData.plist -text`
+- `crates/yeban-render/assets/logic-donor-owner/track3-3tracks/ProjectData -text`
+- `crates/yeban-render/assets/logic-donor-owner/track3-3tracks/ProjectInformation.plist -text`
+- `crates/yeban-render/assets/logic-donor-owner/track3-3tracks/export.mid -text`
+- `crates/yeban-render/assets/logic-donor/Alternatives/000/MetaData.plist -text`
+- `crates/yeban-render/assets/logic-donor/Alternatives/000/ProjectData -text`
+- `crates/yeban-render/assets/logic-donor/Resources/ProjectInformation.plist -text`
+
+### Current counts (measured at live tip `96b50323b`)
+
+| Item | 2026-11-30 audit | Now (2026-12-07) | How measured |
+|---|---|---|---|
+| Rules in `.gitattributes` | 4 | 15 | `grep -vc '^\s*\(#\|$\)' .gitattributes` |
+| Files matched by rules | 17 (2 `.json` + 7 `.musicxml` + 5 `.mxl` + 3 `.mid`) | 28 (2 `.json` + 7 `.musicxml` + 5 `.mxl` + 6 `.mid` + 8 extensionless/`.plist` donor files) | `git ls-files \| git check-attr --stdin text \| grep -vc ': unspecified'` |
+| Tracked files | 3417 | 4732 | `git ls-files \| wc -l` |
+| Same-type files (`.json`/`.musicxml`/`.mxl`/`.mid`/`.midi`) | 57 (17 covered + 40 not) | 72 (54 `.json` + 7 `.musicxml` + 5 `.mxl` + 6 `.mid` + 0 `.midi`; 20 covered + 52 not) | `git ls-files \| grep -E '\.(json\|musicxml\|mxl\|mid\|midi)$'` |
+| Same-type files outside the rules | 40 (37 `.json` text + 3 `.mid` binary — Finding 1) | 52, all `.json` | Same-type list piped to `git check-attr --stdin text`, count `: unspecified` |
+| `.mid` files | 6 total, 3 covered | 6 total, all 6 `text: unset` | `git ls-files '*.mid' \| git check-attr --stdin text` |
+| `.gitattributes` files in tree | 1 (root only) | 1 (root only) | `git ls-files '.gitattributes' '**/.gitattributes'` |
+
+### `logic.rs` `include_bytes!` lines re-pinned (live tip)
+
+| File | Audit line (2026-11-30) | Live-tip line |
+|---|---|---|
+| `logic-donor/Alternatives/000/ProjectData` | — (not cited) | `logic.rs:1887` |
+| `logic-donor-owner/furelise-1track/ProjectData` | :2107 | :2125 |
+| `logic-donor-owner/furelise-2tracks/ProjectData` | :2111 | :2129 |
+| `logic-donor-owner/furelise-1track/export.mid` | :2115 | :2133 |
+| `logic-donor-owner/furelise-2tracks/export.mid` | :2119 | :2137 |
+| `logic-donor-owner/track3-3tracks/ProjectData` | :2338 | :2356 |
+| `logic-donor-owner/track3-3tracks/export.mid` | :2342 | :2360 |
+| `logic-donor-owner/track3-3tracks/MetaData.plist` | :2350 | :2368 |
+| `logic-donor-owner/track3-3tracks/ProjectInformation.plist` | :2365 | :2383 |
+
+Consumption form, stated precisely: 9 of the 11 pinned files are
+`include_bytes!`-embedded at the lines above. The other two —
+`logic-donor/Alternatives/000/MetaData.plist` and
+`logic-donor/Resources/ProjectInformation.plist` — are read from the bundle
+at runtime (`read_bplist` on `bundle.files[...]`, `logic.rs:6382, 6471,
+6533`; path listed at `logic.rs:1859`), not `include_bytes!`-embedded.
+The `-text` rules still protect their checkout bytes either way; the
+audit's "also `include_bytes!`-consumed" phrasing for those two was
+imprecise.
+
+§1 spot checks re-verified unchanged at live tip:
+`l1_digest_parity.rs:897` still asserts `raw.ends_with("}\n")` (same line);
+the JSON fixtures are still 1330 B / 1213 B with 0 CRLF;
+`handmade_mvp_partwise.musicxml` is still 2716 B.
+
 ## Verdict
 
 **1 inconsistency found (low severity, no live corruption), 2 observations.
