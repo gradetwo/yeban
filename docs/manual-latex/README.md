@@ -1,14 +1,17 @@
 # Yeban manuals (LaTeX)
 
-Five volumes, Chinese and English first. Other languages start only
-after Wang says so.
+Five volumes, shipped as nine language source trees: `zh`, `en`, `fr`,
+`de`, `es`, `pt-BR`, `ja`, `ko`, `ru`.
 
 ## Layout
 
 - `common/yeban-manual.sty` — shared style (XeLaTeX; zh uses ctex).
-- `common/build.sh <volume> <zh|en>` — build one PDF.
+- `common/build.sh <volume> <language-dir>` — build one PDF for any
+  shipped language directory (`zh`, `en`, `fr`, `de`, `es`, `pt-BR`,
+  `ja`, `ko`, `ru`).
 - `common/glossary-zh.tex`, `common/glossary-en.tex` — shared glossary seed.
-- `<volume>/zh/`, `<volume>/en/` — `main.tex` plus `chapters/`.
+- `<volume>/<language-dir>/` — `main.tex` plus `chapters/`; `<volume>/figures/`
+  holds shared figures.
 
 Volumes: `user-guide`, `instruments`, `music-theory`, `arrangement`,
 `mixing`.
