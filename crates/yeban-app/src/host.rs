@@ -4867,19 +4867,21 @@ fn apply_track_fader_drag(
 /// 身份来自界面注入的 `track-ids`（`host::track_id_at`），因此这里按同一个口径回查模型：
 /// 找不到就是 `None`（工程被换掉 / 控制面关掉了工程），调用方**什么都不做**，不猜。
 fn mixer_track_state(port: &UndoPort, track_id: &str) -> Option<MixerTrackState> {
-    let project = port.try_project()?;
-    project
-        .tracks
-        .values()
-        .find(|track| track.id.to_canonical_string() == track_id)
-        .map(|track| MixerTrackState {
-            volume_db: track.volume_db,
-            pan: track.pan,
-            mute: track.mute,
-            solo: track.solo,
-            solo_safe: track.solo_safe,
-            invert_polarity: track.invert_polarity.unwrap_or(false),
-        })
+    port.with_project(|project| {
+        project
+            .tracks
+            .values()
+            .find(|track| track.id.to_canonical_string() == track_id)
+            .map(|track| MixerTrackState {
+                volume_db: track.volume_db,
+                pan: track.pan,
+                mute: track.mute,
+                solo: track.solo,
+                solo_safe: track.solo_safe,
+                invert_polarity: track.invert_polarity.unwrap_or(false),
+            })
+    })
+    .flatten()
 }
 
 /// [`mixer_track_state`] 的读数（四格，全是模型字段的原文）。
@@ -7190,35 +7192,49 @@ fn open_input_monitor_probe() -> Result<Box<dyn crate::record_wav::InputSource +
     .map_err(|error| format!("输入设备打不开：{error}"))
 }
 
-/// 抽一次电平（最多 8 块，避免 50 ms 拍里无限读）。输入源环空返回 0 ⇒ 表保持
-/// `-∞`，⛔ 不补静音冒充“有信号”。
+// 抽一次电平（最多 8 块，避免 50 ms 拍里无限读）。输入源环空返回 0 ⇒ 表保持
+// `-∞`，⛔ 不补静音冒充“有信号”。
+thread_local! {
+    // 输入监听每跳复用的采样缓冲（4096 个交错样本）。
+    // 这是 UI 计时器线程的常驻缓冲区：首跳之后不再分配；⛔ 不跨线程共享，
+    // 也 ⛔ 不进入实时音频回调。
+    static INPUT_MONITOR_SCRATCH: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+}
+
 fn read_input_monitor_peak(source: &mut (dyn crate::record_wav::InputSource + Send)) -> f32 {
     let channels = usize::from(source.channels().max(1));
-    let mut buffer = vec![0.0_f32; 4096];
-    let mut peak = 0.0_f32;
-    for _ in 0..8 {
-        let max_frames = (buffer.len() / channels).min(2048);
-        let frames = source.next_block(max_frames, &mut buffer);
-        if frames == 0 {
-            break;
+    INPUT_MONITOR_SCRATCH.with(|scratch| {
+        let mut buffer = scratch.borrow_mut();
+        if buffer.len() < 4096 {
+            buffer.resize(4096, 0.0);
         }
-        for sample in &buffer[..frames * channels] {
-            peak = peak.max(sample.abs());
+        let buffer = buffer.as_mut_slice();
+        let mut peak = 0.0_f32;
+        for _ in 0..8 {
+            let max_frames = (buffer.len() / channels).min(2048);
+            let frames = source.next_block(max_frames, buffer);
+            if frames == 0 {
+                break;
+            }
+            for sample in &buffer[..frames * channels] {
+                peak = peak.max(sample.abs());
+            }
         }
-    }
-    peak
+        peak
+    })
 }
 
 /// 工程里是否至少有一条**音频轨**处于录音准备（Arm）——引擎 `armed` 的聚合口径。
 fn input_monitor_armed_from_current_port() -> bool {
     let port = INPUT_MONITOR_PORT.with(|slot| slot.borrow().as_ref().map(Rc::clone));
     port.is_some_and(|port| {
-        port.try_project().is_some_and(|project| {
+        port.with_project(|project| {
             project
                 .tracks
                 .values()
                 .any(|track| track.kind == yeban_model::TrackKind::Audio && track.is_armed())
         })
+        .unwrap_or(false)
     })
 }
 
@@ -44210,13 +44226,7 @@ fn begin_note_drag(
 ///
 /// ⛔ 这里**不碰工程、不碰撤销栈** —— 这正是"拖动期不记录任何撤销记录"的落点。
 /// 没有进行中的手势时**什么都不做**：一个孤立的 `move` 改不动任何东西。
-fn preview_note_drag(
-    ui: &MainWindow,
-    fallback_view: &ViewState,
-    port: Option<&Rc<UndoPort>>,
-    x: f32,
-    y: f32,
-) {
+fn preview_note_drag(ui: &MainWindow, fallback_view: &ViewState, x: f32, y: f32) {
     if !ui.get_note_drag_active() || ui.get_note_drag_ulid().is_empty() {
         return;
     }
@@ -44253,11 +44263,7 @@ fn preview_note_drag(
     ui.set_note_drag_preview_dy(dy);
     if !is_resize && i32::from(delta_pitch) != prev_delta_pitch {
         let note_ulid = ui.get_note_drag_ulid().to_string();
-        let fresh = port
-            .and_then(|p| p.try_project())
-            .and_then(|p| ViewState::from_project(&p).ok());
-        let view = fresh.as_ref().unwrap_or(fallback_view);
-        if let Some(note) = view.notes.iter().find(|n| n.id == note_ulid) {
+        if let Some(note) = fallback_view.notes.iter().find(|n| n.id == note_ulid) {
             let preview_pitch =
                 (i32::from(note.pitch) + i32::from(delta_pitch)).clamp(0, 127) as u8;
             // T-FIX-1087：拖动预览走**不提交**的试听回调
@@ -44957,13 +44963,12 @@ fn install_roll_note_drag(
     ui.on_note_drag_move({
         let weak = weak.clone();
         let view = Rc::clone(&fallback_view);
-        let port = port.clone();
         move |x, y| {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            preview_note_drag(&ui, &view, port.as_ref(), x, y);
+            preview_note_drag(&ui, &view, x, y);
             preview_velocity_drag(&ui, y);
         }
     });
@@ -60192,6 +60197,13 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let engine = Rc::clone(&engine);
         let port = Rc::clone(&port);
+        // 拖动预览每跨一格泳道都会触发一次试听。试听目标只由「选中轨 + 工程修订」
+        // 决定；同一修订内反复解析会重复整工程快照/投影（审计 T-FIX-2014086）。
+        // `prepare=false` 不提交工程，所以这个缓存不会跨修订留下可变事实。
+        type Revision = (Option<String>, Option<yeban_model::EntityId>, usize, usize);
+        type Target = Option<(yeban_model::EntityId, Option<&'static str>)>;
+        type TargetCache = Option<(Revision, Target)>;
+        let target_cache: Rc<RefCell<TargetCache>> = Rc::new(RefCell::new(None));
         move |key, row| {
             let Some(ui) = w.upgrade() else {
                 return;
@@ -60226,9 +60238,25 @@ pub fn wire_aether_actions(
             let pitch = parse_pitch_name(key.as_str()).unwrap_or_else(|| {
                 crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0)
             });
-            let Some((track, warning)) =
-                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], false)
-            else {
+            let display = port.display();
+            let revision = (
+                selected_track_id(&ui),
+                display.head,
+                display.commit_count,
+                display.undone,
+            );
+            let cached = target_cache
+                .borrow()
+                .as_ref()
+                .filter(|(cached, _)| cached == &revision)
+                .map(|(_, target)| *target);
+            let target = cached.unwrap_or_else(|| {
+                let target =
+                    resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], false);
+                *target_cache.borrow_mut() = Some((revision, target));
+                target
+            });
+            let Some((track, warning)) = target else {
                 return;
             };
             dispatch_aether_audition(&ui, &engine, track, &[pitch], 100, "拖动试听", warning);
