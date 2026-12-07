@@ -215,15 +215,27 @@ impl SampleDelay {
             }
             return;
         }
+        let mut idx = self.index;
+        let mut read = if idx >= delay {
+            idx - delay
+        } else {
+            idx + capacity - delay
+        };
         for i in 0..len {
-            let read = (self.index + capacity - delay) % capacity;
             let l_in = finite_or_zero(left[i]);
             let r_in = finite_or_zero(right[i]);
             let l_out = self.lines[0][read];
             let r_out = self.lines[1][read];
-            self.lines[0][self.index] = l_in;
-            self.lines[1][self.index] = r_in;
-            self.index = (self.index + 1) % capacity;
+            self.lines[0][idx] = l_in;
+            self.lines[1][idx] = r_in;
+            idx += 1;
+            if idx == capacity {
+                idx = 0;
+            }
+            read += 1;
+            if read == capacity {
+                read = 0;
+            }
             if params.invert {
                 left[i] = -l_out;
                 right[i] = -r_out;
@@ -232,6 +244,7 @@ impl SampleDelay {
                 right[i] = r_out;
             }
         }
+        self.index = idx;
     }
 
     /// ⭐ **stage 14**：处理**一对**声道（原地），参数取武装期 [`Self::set_params`]
@@ -264,14 +277,27 @@ impl SampleDelay {
             }
             return;
         }
+        let mut idx = self.index;
+        let mut read = if idx >= delay {
+            idx - delay
+        } else {
+            idx + capacity - delay
+        };
         for sample in mono.iter_mut() {
-            let read = (self.index + capacity - delay) % capacity;
             let input = finite_or_zero(*sample);
             let out = self.lines[0][read];
-            self.lines[0][self.index] = input;
-            self.index = (self.index + 1) % capacity;
+            self.lines[0][idx] = input;
+            idx += 1;
+            if idx == capacity {
+                idx = 0;
+            }
+            read += 1;
+            if read == capacity {
+                read = 0;
+            }
             *sample = if params.invert { -out } else { out };
         }
+        self.index = idx;
     }
 }
 
