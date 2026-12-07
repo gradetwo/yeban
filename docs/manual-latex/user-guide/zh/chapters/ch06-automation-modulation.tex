@@ -107,7 +107,7 @@ Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读�
 \subsection{LFO 的真实边界}
 
 夜半的 DSP 核心里确实实现了一个\textbf{全局 LFO}（低频振荡器）：所有声部共用
-一份，按块求值，波形可选；它\textbf{已经接进合成器的调制入口}，通过四个设备
+一份，波形可选；其相位按发声帧推进，Pitch 与 Cutoff 在 64 采样网格应用，Amplitude 按采样应用；它\textbf{已经接进合成器的调制入口}，通过四个设备
 参数控制：\texttt{lfo\_wave}（波形）、\texttt{lfo\_rate\_hz}（速率，默认
 5.0\,Hz）、\texttt{lfo\_depth}（深度，默认 0.0，即关闭）、\texttt{lfo\_target}
 （目标）。目标有三种：\texttt{Pitch}（颤音，深度单位为音分，0--1200）、

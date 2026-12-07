@@ -92,7 +92,7 @@ Yeban のモデルは4つのオートメーション書き込みモードを定�
 
 \subsection{LFO の実際の限界}
 
-Yeban の DSP コアには\textbf{グローバル LFO}（低周波発振器）が実装されています。すべてのボイスで共有され、ブロック単位で評価され、波形を選べます。そしてそれは\textbf{シンセサイザーの変調入力へすでに配線されています}。4つのデバイスパラメータで制御します。\texttt{lfo\_wave}（波形）、\texttt{lfo\_rate\_hz}（速度、既定値 5.0\,Hz）、\texttt{lfo\_depth}（深さ、既定値 0.0、すなわちオフ）、\texttt{lfo\_target}（対象）です。対象は3種類あります。\texttt{Pitch}（ビブラート、深さの単位はセント、0--1200）、\texttt{Amplitude}（トレモロ）、\texttt{Cutoff}（フィルターのうねり）です。深さが 0 より大きい間、LFO は有効です。GUI には専用の LFO つまみはありません。この4つのデバイスパラメータを設定してください。
+Yeban の DSP コアには\textbf{グローバル LFO}（低周波発振器）が実装されています。すべてのボイスで共有され、波形を選べます。位相は発声フレームごとに1ステップ進み、PitchとCutoffは64サンプルグリッドで適用され、Amplitudeはサンプルごとに適用されます。そしてそれは\textbf{シンセサイザーの変調入力へすでに配線されています}。4つのデバイスパラメータで制御します。\texttt{lfo\_wave}（波形）、\texttt{lfo\_rate\_hz}（速度、既定値 5.0\,Hz）、\texttt{lfo\_depth}（深さ、既定値 0.0、すなわちオフ）、\texttt{lfo\_target}（対象）です。対象は3種類あります。\texttt{Pitch}（ビブラート、深さの単位はセント、0--1200）、\texttt{Amplitude}（トレモロ）、\texttt{Cutoff}（フィルターのうねり）です。深さが 0 より大きい間、LFO は有効です。GUI には専用の LFO つまみはありません。この4つのデバイスパラメータを設定してください。
 
 \begin{figure}[htbp]
 \centering

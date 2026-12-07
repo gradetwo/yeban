@@ -109,8 +109,7 @@ La exportación tampoco es incondicional: solo se aplica si el objetivo tiene un
 \subsection{El límite real del LFO}
 
 El núcleo DSP de Yeban sí implementa un \textbf{LFO global} (oscilador de baja
-frecuencia): uno compartido por todas las voces, evaluado por bloque, con formas de
-onda seleccionables; y \textbf{sí está conectado a las entradas de modulación del sintetizador}, a través de cuatro parámetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidad, 5,0\,Hz por defecto), \texttt{lfo\_depth} (profundidad, 0,0 por defecto, es decir, apagado) y \texttt{lfo\_target} (objetivo). Hay tres objetivos: \texttt{Pitch} (vibrato, profundidad en cents, 0--1200), \texttt{Amplitude} (trémolo) y \texttt{Cutoff} (barrido de filtro); el LFO está activo mientras la profundidad sea mayor que 0. No hay un mando de LFO dedicado en la interfaz — ajusta estos cuatro parámetros de dispositivo.
+frecuencia): uno compartido por todas las voces, con formas de onda seleccionables; su fase avanza un paso por fotograma sonoro, Pitch y Cutoff se aplican en una rejilla de 64 muestras y Amplitude por muestra; y \textbf{sí está conectado a las entradas de modulación del sintetizador}, a través de cuatro parámetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidad, 5,0\,Hz por defecto), \texttt{lfo\_depth} (profundidad, 0,0 por defecto, es decir, apagado) y \texttt{lfo\_target} (objetivo). Hay tres objetivos: \texttt{Pitch} (vibrato, profundidad en cents, 0--1200), \texttt{Amplitude} (trémolo) y \texttt{Cutoff} (barrido de filtro); el LFO está activo mientras la profundidad sea mayor que 0. No hay un mando de LFO dedicado en la interfaz — ajusta estos cuatro parámetros de dispositivo.
 
 \begin{figure}[htbp]
 \centering
