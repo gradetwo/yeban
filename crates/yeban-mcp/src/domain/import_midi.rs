@@ -13,7 +13,7 @@
 //! 目标片段必须存在且为空；导入产生的所有音符与元数据变更在同一次提交中原子落盘，
 //! 保证一次撤销即可完全还原。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
@@ -21,7 +21,7 @@ use yeban_midi::import::{
     MODEL_PPQ, MidiImportError, MidiImportLosses, MidiImportOptions, MidiLyricCounts, destination,
     import_target_is_empty, plan_midi_import,
 };
-use yeban_midi::midi::{MidiAuxEventKind, parse_smf};
+use yeban_midi::midi::{MidiAuxEventKind, ParsedMidi, parse_smf};
 use yeban_model::project::YebanProjectV1;
 use yeban_model::{ClipContent, EntityId, Op, OpOrigin};
 
@@ -95,27 +95,35 @@ pub struct MidiImport {
     pub created_tracks: Vec<CreatedTrackInfo>,
 }
 
-fn map_import_error(err: MidiImportError) -> Fault {
+/// 共享的乐谱导入格式配置（`import_midi` 与 `import_musicxml` 共用唯一规划内核）。
+pub(super) struct ScoreImportConfig {
+    pub format_label: &'static str,
+    pub clip_id_prefix: &'static str,
+    pub default_clip_name: &'static str,
+    pub allow_split_tracks: bool,
+}
+
+pub(super) fn map_import_error_for(format_label: &str, err: MidiImportError) -> Fault {
     let next = err.next_action();
     match err {
         MidiImportError::Read(detail) => Fault::domain_with_data(
             ErrorCode::IoError,
-            format!("MIDI 文件读取失败: {detail}"),
+            format!("{format_label} 文件读取失败: {detail}"),
             json!({ "next": next }),
         ),
         MidiImportError::Parse(detail) => Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
-            format!("MIDI 解析失败: {detail}"),
+            format!("{format_label} 解析失败: {detail}"),
             json!({ "next": next }),
         ),
         MidiImportError::NoDestination(detail) => Fault::domain_with_data(
             ErrorCode::TrackNotFound,
-            format!("没有可导入的 MIDI 目标: {detail}"),
+            format!("没有可导入的 {format_label} 目标: {detail}"),
             json!({ "next": next }),
         ),
         MidiImportError::Empty(detail) => Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
-            format!("MIDI 文件为空: {detail}"),
+            format!("{format_label} 文件为空: {detail}"),
             json!({ "next": next }),
         ),
         MidiImportError::Refused(detail) => Fault::domain_with_data(
@@ -126,8 +134,45 @@ fn map_import_error(err: MidiImportError) -> Fault {
     }
 }
 
+#[cfg(test)]
+fn map_import_error(err: MidiImportError) -> Fault {
+    map_import_error_for("MIDI", err)
+}
+
 /// 只读规划：从磁盘读取 MIDI 文件，校验目标音轨与片段，产出编辑操作。
 pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<MidiImport, Fault> {
+    let (import, ()) = plan_with_parser(
+        project,
+        arguments,
+        ScoreImportConfig {
+            format_label: "MIDI",
+            clip_id_prefix: "import-midi-clip",
+            default_clip_name: "Imported MIDI",
+            allow_split_tracks: true,
+        },
+        |path, bytes| {
+            let parsed = parse_smf(bytes).map_err(|err| {
+                Fault::domain(
+                    ErrorCode::InvalidParameterRange,
+                    format!("failed to parse MIDI file '{}': {err}", path.display()),
+                )
+            })?;
+            Ok((parsed, ()))
+        },
+    )?;
+    Ok(import)
+}
+
+/// 共享的乐谱导入规划内核（`import_midi` 与 `import_musicxml` 共用，消除重复实现）。
+pub(super) fn plan_with_parser<M, F>(
+    project: &YebanProjectV1,
+    arguments: &Map<String, Value>,
+    cfg: ScoreImportConfig,
+    parse: F,
+) -> Result<(MidiImport, M), Fault>
+where
+    F: FnOnce(&Path, &[u8]) -> Result<(ParsedMidi, M), Fault>,
+{
     let raw_path = arguments
         .get("path")
         .and_then(Value::as_str)
@@ -147,10 +192,14 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
 
     let track_id_opt = super::parse_optional_entity_id(arguments, "trackId")?;
     let clip_id_opt = super::parse_optional_entity_id(arguments, "clipId")?;
-    let split_tracks = arguments
-        .get("splitTracks")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
+    let split_tracks = if cfg.allow_split_tracks {
+        arguments
+            .get("splitTracks")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    } else {
+        true
+    };
 
     if let Some(track_id) = track_id_opt
         && !project.tracks.contains_key(&track_id)
@@ -222,14 +271,16 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
         // 同一个派生身份，`AddClip` 会与池里已有的片段撞身份 —— 后缀递增，
         // 仍是确定性的（⛔ 不取墙钟/随机数）。
         let mut clip_id = deterministic_id(&format!(
-            "import-midi-clip:{}:{}",
+            "{}:{}:{}",
+            cfg.clip_id_prefix,
             auto_track.to_canonical_string(),
             path.to_string_lossy()
         ));
         let mut suffix = 2u32;
         while project.clip_pool.contains_key(&clip_id) {
             clip_id = deterministic_id(&format!(
-                "import-midi-clip:{}:{}:{}",
+                "{}:{}:{}:{}",
+                cfg.clip_id_prefix,
                 auto_track.to_canonical_string(),
                 path.to_string_lossy(),
                 suffix
@@ -244,7 +295,7 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
         let entry = yeban_model::ClipPoolEntry {
             id: clip_id,
             name: path.file_stem().map_or_else(
-                || "Imported MIDI".to_owned(),
+                || cfg.default_clip_name.to_owned(),
                 |stem| stem.to_string_lossy().into_owned(),
             ),
             content: ClipContent::Midi {
@@ -271,7 +322,7 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
             split_tracks,
         },
     )
-    .map_err(map_import_error)?;
+    .map_err(|err| map_import_error_for(cfg.format_label, err))?;
 
     let clip = project_view.clip_pool.get(&clip_id).ok_or_else(|| {
         Fault::domain(
@@ -302,12 +353,7 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
 
     let bytes = super::store::read_bounded(&path, 32 * 1024 * 1024, &path.display().to_string())?;
 
-    let parsed = parse_smf(&bytes).map_err(|err| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("failed to parse MIDI file '{}': {err}", path.display()),
-        )
-    })?;
+    let (parsed, extra) = parse(&path, &bytes)?;
 
     // 自建摆放的时值必须覆盖整段内容：短了渲染会按摆放裁剪导入的音符。
     let mut auto_placement_value: Option<yeban_model::ClipPlacement> = None;
@@ -368,7 +414,7 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
             split_tracks,
         },
     )
-    .map_err(map_import_error)?;
+    .map_err(|err| map_import_error_for(cfg.format_label, err))?;
 
     // 自建的落点必须排在音符之前：`AddNote` 依赖片段已经在池子里。
     if !auto_ops.is_empty() {
@@ -531,33 +577,36 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
         }
     }
 
-    Ok(MidiImport {
-        path,
-        byte_len: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-        format: plan.losses.format.number(),
-        source_ppq: plan.ppq,
-        target_ppq: MODEL_PPQ,
-        track_id,
-        clip_id,
-        note_count: plan.notes,
-        audible_notes: plan.audible_notes,
-        clipped_notes: plan.clipped_notes,
-        target_duration_ticks: plan.target_duration_ticks,
-        required_duration_ticks: plan.required_duration_ticks,
-        lyric_counts: plan.lyrics,
-        losses: plan.losses,
-        adopted_tempo_bpm,
-        adopted_time_signature,
-        adopted_tempo_map: (!adopted_tempo_map.is_empty()).then_some(adopted_tempo_map),
-        adopted_time_signature_map: (!adopted_time_signature_map.is_empty())
-            .then_some(adopted_time_signature_map),
-        adopted_key_signature,
-        adopted_track_name,
-        adopted_title,
-        adopted_copyright,
-        ops: plan.ops,
-        created_tracks,
-    })
+    Ok((
+        MidiImport {
+            path,
+            byte_len: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            format: plan.losses.format.number(),
+            source_ppq: plan.ppq,
+            target_ppq: MODEL_PPQ,
+            track_id,
+            clip_id,
+            note_count: plan.notes,
+            audible_notes: plan.audible_notes,
+            clipped_notes: plan.clipped_notes,
+            target_duration_ticks: plan.target_duration_ticks,
+            required_duration_ticks: plan.required_duration_ticks,
+            lyric_counts: plan.lyrics,
+            losses: plan.losses,
+            adopted_tempo_bpm,
+            adopted_time_signature,
+            adopted_tempo_map: (!adopted_tempo_map.is_empty()).then_some(adopted_tempo_map),
+            adopted_time_signature_map: (!adopted_time_signature_map.is_empty())
+                .then_some(adopted_time_signature_map),
+            adopted_key_signature,
+            adopted_track_name,
+            adopted_title,
+            adopted_copyright,
+            ops: plan.ops,
+            created_tracks,
+        },
+        extra,
+    ))
 }
 
 /// 把规划产物格式化为结构化 JSON 视图。
@@ -614,10 +663,14 @@ pub fn describe(import: &MidiImport) -> Value {
     })
 }
 
-/// 执行 MIDI 导入：原子提交所有 ops 到撤销历史中。
-pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResponse, Fault> {
-    super::undo_session::check_batch_size(import.ops.len())
-        .map_err(super::undo_refusal_to_fault)?;
+/// 共享的乐谱导入原子提交实现（`import_midi` 与 `import_musicxml` 共用）。
+pub(super) fn apply_with_payload(
+    domain: &mut super::Domain,
+    message: String,
+    ops: &[Op],
+    mut payload: Value,
+) -> Result<ToolResponse, Fault> {
+    super::undo_session::check_batch_size(ops.len()).map_err(super::undo_refusal_to_fault)?;
     let now_ms = domain.now_ms();
     let commit_id = {
         let super::Domain {
@@ -636,8 +689,8 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
                 origin: OpOrigin::McpEdit {
                     agent_name: super::AGENT_NAME.to_owned(),
                 },
-                message: format!("import_midi {}", import.path.display()),
-                ops: import.ops.clone(),
+                message,
+                ops: ops.to_vec(),
             },
         )
         .map_err(super::undo_refusal_to_fault)?
@@ -655,13 +708,22 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
             )
         })?;
 
-    let mut payload = describe(import);
     if let Value::Object(ref mut map) = payload {
         map.insert("commit".to_owned(), super::commit_summary(&record));
         map.insert("applied".to_owned(), Value::Bool(true));
         map.insert("commitCount".to_owned(), Value::from(domain.commit_count()));
     }
     Ok(ToolResponse::success(payload))
+}
+
+/// 执行 MIDI 导入：原子提交所有 ops 到撤销历史中。
+pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResponse, Fault> {
+    apply_with_payload(
+        domain,
+        format!("import_midi {}", import.path.display()),
+        &import.ops,
+        describe(import),
+    )
 }
 
 #[cfg(test)]
