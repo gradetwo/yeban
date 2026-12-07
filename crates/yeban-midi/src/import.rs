@@ -1343,9 +1343,10 @@ fn track_name_adoption_op(
 
 /// `FF 03` 轨名 → `TrackV3::name`（导入的**唯一**落点音轨）。
 ///
-/// **去重规则**：把所有 `MTrk` 的轨名当**一个集合**看；集合里**恰一个**非空、
-/// 严格 UTF-8 名字时采用它（多个 `MTrk` 同名 = 同一个名字，不算冲突）。
-/// 多个不同名字 / 空名 / 非 UTF-8 一律**不挑**（⛔ 拿第一条冒充整份文件）。
+/// **采纳规则**：只看来源轨（首轨，即 `track_names` 里最小编号的轨）的 `FF 03`
+///（同 [`adopt_track_name_for_track`]）：来源轨上**恰一个**非空、严格 UTF-8
+/// 名字时采用它（来源轨上多条同名事件 = 同一个名字，不算冲突）；其它轨的
+/// 名字不参与采纳。来源轨上多个不同名字 / 只有空名 / 只有非 UTF-8 一律**不挑**。
 /// **不做截断**：模型的 `name` 是 `String`，没有长度上限 ⇒ 字节原样保留。
 pub fn adopt_track_name(
     parsed: &ParsedMidi,
@@ -1508,7 +1509,8 @@ pub fn adopt_track_name_for_track(
 pub const DEFAULT_CONDUCTOR_NAME: &str = "Yeban Conductor";
 
 /// 第 0 轨（conductor）上"去重后恰一个非空、严格 UTF-8、且不等于 `reject`"的文本；
-/// 轨 0 上没有事件时回退到**全部轨**（ADR-0013 的"第 0 轨或全部轨"口径）。
+/// 轨 0 上没有事件时回退到**全部轨**（conductor 轨元数据机制的回退口径，
+/// 由本函数实现、供 `adopt_title` / `adopt_copyright` 共用；ADR-0013 未规定此回退）。
 /// 多个互不相同的候选 ⇒ 歧义，`None`（⛔ 不挑第一条）。
 fn unique_conductor_text(events: &[ParsedTrackName], reject: Option<&str>) -> Option<String> {
     let on_conductor: Vec<&ParsedTrackName> =
