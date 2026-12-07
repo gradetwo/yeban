@@ -1,0 +1,262 @@
+\chapter{Supplement: Textur, Rhythmusgruppe und zusammenfassende Selbstprüfung}
+\label{ch:supplement-texture-groove-capstone}
+
+Dieses Kapitel ergänzt drei Bereiche, die die ersten neun Kapitel nicht ausgeführt haben: Textur, Rhythmusgruppe und Drum-Patterns sowie kapitelübergreifende Übungen. Es ist kein Neuschreiben und kein Ersatz für ein bestehendes Kapitel; die Grundlagen (Tonhöhe, Rhythmus, Intervalle, Tonleitern, Akkorde, Funktion, Melodie, Form, Notenlesen) bleiben in ihren ursprünglichen Kapiteln maßgeblich. Das Supplement fügt nur Material hinzu und schreibt die Produktgrenzen klar: Yeban hat bereits einen Dialog des Drum-Generators und Style-Presets; Einstiegspunkte und Parameter gehören zum Band Instrumente/Arrangement. Yeban hat derzeit keine automatische Akkorderkennung und keine automatische Melodie- oder Progressionsgenerierung; solche Fähigkeiten werden durchgehend als „noch nicht verfügbar“ markiert.
+
+\section{Textur: von einer Linie zu mehreren Schichten}
+
+\textbf{Textur} ist die vertikale Organisation von Musik: wie viele Linien gleichzeitig klingen, ob diese Linien Melodie oder Begleitung sind und wie sie einander Platz machen. Sie unterscheidet sich von der Form: Die Form gliedert die Zeit in Abschnitte, die Textur beschreibt die Schichten in einem Moment.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Vier gängige Texturen}
+  \label{tab:texture-types}
+  \begin{tabular}{p{0.20\linewidth}p{0.33\linewidth}p{0.33\linewidth}}
+    \toprule
+    Textur & Klang und Schreibweise & Häufiges Risiko \\
+    \midrule
+    \textbf{Monophone Textur} & Nur eine Melodielinie; eine Solostimme, ein Soloinstrument oder mehrere Instrumente im Unisono & Wenige Schichten; lange Passagen werden leicht flach; Rhythmus, Klangfarbe und Dynamik müssen sie tragen \\
+    \textbf{Homophone Textur} & Eine Hauptmelodie + Akkord-/Rhythmusbegleitung; in Popsongs am häufigsten & Die Begleitung übertönt die Melodie, der Bass wird zu dick, alle Stimmen springen gleichzeitig \\
+    \textbf{Polyphone Textur} & Zwei oder mehr voneinander unabhängige Melodielinien mit kontrapunktischem Bezug & Stimmen verdecken einander, Rhythmen kollidieren, keine klare Priorität \\
+    \textbf{Heterophone Textur} & Mehrere Linien mit im Wesentlichen derselben Quelle, aber jeweils mit Verzierungen, Varianten oder Verschiebungen & Zu viele Verzierungen werden unübersichtlich; ein klares Gerüst ist nötig \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+    % Monophon
+    \draw (0,0) rectangle (3.4,3.0);
+    \node at (1.7,2.6) {Monophon};
+    \draw[thick,color=yebanblue] (0.35,1.0) .. controls (0.8,1.8) and (1.2,1.0) .. (1.7,1.5)
+      .. controls (2.2,2.0) and (2.7,1.3) .. (3.05,1.7);
+    \foreach \x/\y in {0.35/1.0,0.95/1.45,1.7/1.5,2.35/1.7,3.05/1.7} {
+      \fill[yebanblue] (\x,\y) circle (0.07);
+    }
+    % Homophon
+    \draw (4.2,0) rectangle (7.6,3.0);
+    \node at (5.9,2.6) {Homophon};
+    \draw[thick,color=yebanblue] (4.55,1.9) .. controls (5.0,2.3) and (5.3,1.8) .. (5.8,2.1)
+      .. controls (6.3,2.4) and (6.9,2.0) .. (7.25,2.2);
+    \foreach \x in {4.6,5.35,6.1,6.85} {
+      \draw[fill=black!12] (\x,0.55) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.15) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.75) rectangle ++(0.32,0.40);
+    }
+    % Polyphon
+    \draw (8.4,0) rectangle (11.8,3.0);
+    \node at (10.1,2.6) {Polyphon};
+    \draw[thick,color=yebanblue] (8.75,1.0) -- (9.4,1.7) -- (10.0,1.2) -- (10.6,2.0) -- (11.35,1.6);
+    \draw[thick,color=orange] (8.75,2.0) -- (9.4,1.35) -- (10.0,2.1) -- (10.6,1.15) -- (11.35,1.9);
+    \draw[thick,color=black!55] (8.75,1.5) -- (9.4,1.95) -- (10.0,1.55) -- (10.6,1.65) -- (11.35,1.2);
+  \end{tikzpicture}
+  \caption{Monophone, homophone und polyphone Vertikalorganisation; Heterophonie ist „gleiche Quelle, andere Verzierungen“ und wird hier nicht gezeichnet}
+  \label{fig:texture-types}
+\end{figure}
+
+\subsection{Dichte: vertikal, horizontal und klanglich}
+
+\textbf{Texturdichte} heißt nicht „je mehr Noten, desto besser“, sondern: wie viele Schichten gleichzeitig klingen, wie dicht jede Schicht ist und wie breit das Register ist. Bei der Analyse vier Größen getrennt betrachten:
+
+\begin{itemize}
+  \item \textbf{Vertikale Schichten}: die Anzahl der gleichzeitig klingenden unabhängigen Stimmen oder Instrumentengruppen.
+  \item \textbf{Horizontale Dichte}: in wie kleine Notenwerte ein Takt unterteilt ist; ein Sechzehntel-Raster ist dichter als ein Viertel-Raster.
+  \item \textbf{Harmonische Dichte}: wie viele Töne jeder Akkord verwendet, ob Septimen/Nonen/Erweiterungen hinzukommen und ob Oktaven verdoppelt werden.
+  \item \textbf{Register und Klangfarbe}: wie viel Tiefe, Mitte und Höhe besetzt sind; dieselbe Melodie auf einem anderen Instrument verändert auch das Dichtegefühl.
+\end{itemize}
+
+Dichte ist relativ: vier Schichten in der Strophe, sechs im Refrain — der Refrain wirkt „voller“; liegen aber alle sechs Schichten im Bass, klingt es nur matschig. Entscheiden Sie beim Schreiben zuerst, „welche Schicht die Hauptlinie trägt und welche nur stützt“, und fügen Sie dann Schichten hinzu oder nehmen Sie sie weg, statt jede Spur vollzustopfen.
+
+\section{Die Rhythmusgruppe: Drum-Patterns lesen und schreiben}
+
+Die \textbf{Rhythmusgruppe} ist die Gruppe von Instrumenten, die das Zeitgerüst trägt: Schlagzeug, Bass sowie Rhythmusgitarre/-keyboard und Ähnliches. Ein Drum-Pattern ist nicht „einfach auf den Takt klopfen“: Mit wenigen festen Rollen macht es Taktart, Backbeat und Abschnittsenergie hörbar.
+
+\subsection{Rollen im Drum-Kit}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Gängige Rollen im Drum-Kit}
+  \label{tab:drum-roles}
+  \begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+    \toprule
+    Rolle & Hauptaufgabe & Schreibhinweis \\
+    \midrule
+    \textbf{Kick} & Markiert den Schwerpunkt des Takts; Pop/Rock oft auf 1 und 3, Dance oft auf jedem Schlag & Nicht mit dem Bass um dieselbe tiefe Position kämpfen; zuerst entscheiden, „wer den tiefen Puls führt“ \\
+    \textbf{Snare} & Spielt den Backbeat (2 und 4) oder Ghost-Notes/Fills & Der Backbeat ist das Gerüst des Popsongs; eine zu dichte Snare schwächt den Backbeat \\
+    \textbf{Hi-Hat} & Hält das Achtel-/Sechzehntel-Raster und vermittelt „das Gefühl kontinuierlicher Zeit“ & Der Unterschied zwischen geradem Spiel und Swing ist oft zuerst in der Hi-Hat zu hören \\
+    \textbf{Crash-Becken} & Abschnittsbeginn und -ende, Akzente auf starken Schlägen, Übergänge & Nicht jeden Takt anschlagen; für Abschnittsgrenzen aufsparen \\
+    \textbf{Toms} & Fills, Übergänge, Läufe von tief nach hoch & Ein Fill dauert meist ein bis zwei Schläge; nicht den ersten Schlag des nächsten Abschnitts stehlen \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Pocket} bezeichnet das stabile Verhältnis der Stimmen auf dem Raster: Schlagzeug, Bass und Melodie spielen nicht jede für sich, sondern teilen ein gemeinsames Zeitgefühl. Pocket beurteilt man nicht an einer einzelnen Note, sondern daran, „ob die Akzente in derselben Gruppe liegen, ob die Pausen übereinstimmen und ob das Tempo dieselbe Spannung hat“. Es ist keine Magie; Raster und Wiedergabe können es prüfen.
+
+\subsection{Das 16-Zellen-Drum-Pattern}
+
+Teilt man einen 4/4-Takt in 16 Sechzehntel-Zellen, lässt sich ein Drum-Pattern als „Rasterpartitur“ schreiben. Hier ist das grundlegendste gerade Pattern:
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.46cm,y=0.55cm,font=\scriptsize]
+    \foreach \x in {0,...,16} {
+      \draw[black!25] (\x,0) -- (\x,3);
+    }
+    \foreach \y in {0,...,3} {
+      \draw[black!25] (0,\y) -- (16,\y);
+    }
+    \foreach \x in {0,...,15} {
+      \node[above] at (\x+0.5,3.05) {\x};
+    }
+    \node[left] at (0,2.5) {Kick};
+    \node[left] at (0,1.5) {Snare};
+    \node[left] at (0,0.5) {Hi-Hat};
+    % Kick auf 1 und 3 (Sechzehntel-Positionen 0 und 8)
+    \foreach \x in {0,8} {
+      \fill[yebanblue] (\x+0.5,2.5) circle (0.16);
+    }
+    % Snare auf 2 und 4 (Positionen 4 und 12)
+    \foreach \x in {4,12} {
+      \fill[orange] (\x+0.5,1.5) circle (0.16);
+    }
+    % Hi-Hat auf jeder Achtel (Positionen 0,2,4,...,14)
+    \foreach \x in {0,2,4,6,8,10,12,14} {
+      \fill[black!55] (\x+0.5,0.5) circle (0.10);
+    }
+    \node[right] at (16.1,2.5) {\tiny 1, 3};
+    \node[right] at (16.1,1.5) {\tiny 2, 4};
+    \node[right] at (16.1,0.5) {\tiny Achtel};
+  \end{tikzpicture}
+  \caption{Gerader 4/4-Groove: Kick auf 1/3, Snare auf 2/4, Hi-Hat auf Achteln}
+  \label{fig:drum-grid}
+\end{figure}
+
+Lesart: Zuerst die 16 Zellen zählen, dann sehen, in welchen Zellen jede Zeile einen schwarzen Punkt hat; die Lücken dazwischen sind Pausen. Beim Schreiben zuerst das Gerüst aus Kick und Snare legen, dann die Hi-Hat ergänzen; nicht gleich alle 16 Zellen füllen.
+
+\subsection{Swing-Verhältnis}
+
+Gerade Achtel sind 50:50; Swing spielt die zwei Achtel eines Schlags als „lang–kurz“, üblicherweise im Verhältnis 2:1, also die lange Note etwa 66,7\,\% und die kurze etwa 33,3\,\%. In Promille geschrieben ist das 667:333; in Prozent etwa 67/33. Dieses Verhältnis ist keine Änderung der Taktart: Die Partitur notiert weiterhin Achtelnoten, und Spielweise oder Nachbearbeitung realisieren das Verhältnis.
+
+\textbf{Swing-Verhältnis} beschreibt nur die Zeitaufteilung, nicht ob „ein Stil gut ist“. Je näher das Verhältnis an 50:50 liegt, desto gerader; je näher an 2:1, desto swingender; über 2:1 hinaus nähert es sich dem „Schleppen“ und braucht stilistische Stützung. Yeban hat bereits einen Dialog des Drum-Generators und Style-Presets; Kapitel 2 ordnet den Swing-Parameter des Drum-Generators dem Band Instrumente/Arrangement zu. Dieser Band behandelt nur Lesen und Schreiben; Einstiegspunkte und Parameter stehen in jenem Band, hier wird kein zweiter Satz von Knöpfen geschrieben.
+
+\subsection{Stilgrenzen}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Vier gängige Drum-Stile (nur das Gerüst, keine Stilvorlagen)}
+  \label{tab:drum-styles}
+  \begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+    \toprule
+    Stil & Kick & Snare/Hi-Hat & Klang \\
+    \midrule
+    Rock/Pop & Vor allem 1 und 3 & Snare auf 2/4; Hi-Hat in geraden Achteln & Stabil, klarer Backbeat \\
+    Funk & 1 und synkopierte schwache Positionen & Ghost-Notes auf der Snare; Hi-Hat in Sechzehnteln & Fragmentiert, treibend, viele Pausen \\
+    Jazz & „Kicks“ auf schwachen Schlägen und Snare-Sweeps & Ride-Becken hält den Swing; Snare nicht fest auf 2/4 & Locker, swingend, interaktiv \\
+    Electronic & Puls auf jedem oder jedem halben Schlag & Snare/Clap auf 2/4; synkopierte Hat & Mechanisch, dicht, starker Bass \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Ein Stil heißt nicht, die Tabelle ins Projekt zu kopieren: Dasselbe Gerüst klingt anders, wenn Klangfarbe, Swing-Verhältnis und Fill-Länge wechseln. Yeban hat bereits einen Dialog des Drum-Generators, Style-Presets und Generierungsparameter; Einstiegspunkte, Preset-Namen und Parameterskalen stehen im Band Instrumente/Arrangement. Dieser Band erklärt nur, „wie man ein Drum-Pattern liest und sein Gerüst schreibt“, und kopiert keine zweite Bedienungsanleitung.
+
+\section{Zusammenfassende Übungen: hören, analysieren, schreiben}
+
+Dieser Abschnitt verbindet die Fähigkeiten der ersten neun Kapitel. Die Übungen führen keine neue Funktion ein; es genügen die bereits dokumentierten Piano-Rollen-Bedienung, Akkordsymbole und Formtabellen der Kapitel 1–9.
+
+\subsection{Transkription nach Gehör}
+
+Suchen Sie eine Aufnahme von vier Takten mit nur einer Melodie (oder spielen Sie sie auf einem Instrument), und schreiben Sie sie ohne Noten in dieser Reihenfolge auf:
+
+\begin{enumerate}
+  \item Mit Klatschen oder einem Metronom Taktart und Tempo bestätigen; die schweren Schläge jedes Takts notieren.
+  \item Zuerst das rhythmische Gerüst notieren: wie viele Noten pro Schlag, wo Pausen sind, wo Synkopen sind; sich nicht zuerst um Notennamen kümmern.
+  \item Dann die Tonhöhen notieren: Mit dem Grundton oder der ersten Note als Bezug relative Intervalle schreiben und schließlich in Notennamen/MIDI umwandeln.
+  \item Zur Kontrolle abspielen: jeweils nur eine falsche Note oder einen falschen Notenwert korrigieren und noch einmal hören; nicht die ganze Passage neu schreiben.
+\end{enumerate}
+
+Selbstprüfung: Haben alle vier Takte dieselbe Schlagzahl? Liegen die Akzente in derselben Gruppe? Stimmen Notennamen und MIDI-Nummern überein? Wenn alle drei Antworten „ja“ sind, ist die Transkription im Wesentlichen richtig.
+
+\subsection{Vier Takte analysieren}
+
+Gegeben sind vier Takte: C–Am–F–G (4/4, C-Dur). Der Reihe nach beantworten:
+
+\begin{enumerate}
+  \item Die römischen Ziffern jedes Takts notieren: I–vi–IV–V.
+  \item Die Kadenz bestimmen: Der Schluss auf V ist ein Halbschluss; er geht nicht „nach Hause“ und eignet sich für die Mitte eines Abschnitts.
+  \item Gemeinsame Töne finden: C→Am kann C und E behalten; C-Akkord C/E/G zu Am A/C/E — C und E können bleiben; F→G hat keinen gemeinsamen Ton und bewegt sich in kleinsten Schritten.
+  \item Eine mögliche Änderung markieren: F durch F/A ersetzen; der Bass geht von F nach A und dann nach G, die Basslinie wird glatter.
+\end{enumerate}
+
+Mit Dm–G–C–C ist es ii–V–I–I, am Ende eine authentische Kadenz; die beiden Verläufe haben ein unterschiedliches „Schlussgefühl“ — bei der Analyse zuerst die Funktion benennen, dann die Stimmung.
+
+\subsection{Acht Takte schreiben}
+
+Mit ii–V–I acht Takte schreiben, 4/4, C-Dur:
+
+\begin{enumerate}
+  \item Takt 1–4: Dm–G–C–C; Takt 5–8: Dm–G–C–C, oder das zweite C durch C/E ersetzen, um den Bass zu variieren.
+  \item Zuerst ein viertaktiges Motiv schreiben (2–5 Noten), die zweite Phrase als Sequenz, Umkehrung oder rhythmische Variante; kein unzusammenhängendes neues Material beginnen.
+  \item Auf starken Schlägen Akkordtöne setzen, auf schwachen Durchgangs- und Wechseltöne; Phrasen auf dem Grundton oder der Dominante enden lassen, nicht jede Phrase auf einem Spannungston.
+  \item Nach dem Schreiben die Melodie mit dem Finger auf der Partitur nachsingen; wo es sich nicht singen lässt, zuerst die Melodie korrigieren und nicht zuerst den Akkord beschuldigen.
+\end{enumerate}
+
+\section{Selbstprüfung und nächste Schritte}
+
+\subsection{Selbstprüfungsliste für den ganzen Band}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Selbstprüfungsliste zur Musiktheorie}
+  \label{tab:self-check}
+  \begin{tabular}{p{0.06\linewidth}p{0.62\linewidth}p{0.22\linewidth}}
+    \toprule
+    Nr. & Prüfpunkt & Bestehenskriterium \\
+    \midrule
+    1 & Notennamen, Frequenzen und MIDI gegenseitig umrechnen & Aus zwei gegebenen Größen die dritte finden; wissen, dass C4 = 60 und A4 = 440 Hz \\
+    2 & Oktave, Halbton, Cent & 2:1, 100 Cent/Halbton, 1200 Cent/Oktave erklären können \\
+    3 & Intervallgrad und -qualität & Grade zählen, groß/klein/rein/vermindert/vergrößert bestimmen, Halbtonzahl nicht mit Grad verwechseln \\
+    4 & Dur/Moll, Modi, Tonarten & Tonleitern schreiben, Tonarten lesen, parallele und relative Dur/Moll unterscheiden \\
+    5 & Drei-/Septakkorde und Umkehrungen & Halbtonformeln und Slash-Bass schreiben, Grundstellung und Umkehrung hörend unterscheiden \\
+    6 & Funktion und Kadenzen & I–vi–IV–V und ii–V–I beziffern; Halbschluss und authentische Kadenz erklären \\
+    7 & Stimmführung & Gemeinsame Töne bevorzugen, in kleinsten Schritten bewegen; Risiko paralleler Quinten/Oktaven benennen \\
+    8 & Rhythmus und Drum-Patterns & 16 Zellen zählen, Kick-/Snare-/Hi-Hat-Gerüst lesen, Swing-Verhältnis erklären \\
+    9 & Form und Textur & AABA/Strophe–Refrain gliedern; monophon/homophon/polyphon/heterophon unterscheiden \\
+    10 & Produktgrenzen & Wissen, dass Drum-Generator und Style-Presets zum Band Instrumente/Arrangement gehören; automatische Akkorderkennung und automatische Melodie-/Progressionsgenerierung sind noch nicht verfügbar; Demodaten nicht für Funktionen halten \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Jeder Punkt kann nur mit „kann ich selbstständig / brauche Notizen / kann ich noch nicht“ beantwortet werden. Wenn mehr als drei Punkte in der zweiten oder dritten Gruppe liegen, kehren Sie zu den Übungen des entsprechenden Kapitels zurück, statt neue Konzepte zu stapeln.
+
+\subsection{Nächste Schritte}
+
+- Wer weiter Songs schreiben will: ins »Arrangement-Handbuch« gehen und das Theoriegerüst auf Spuren, Register, Instrumentierung und Abschnitte anwenden.
+- Wer weiter mit Klang arbeiten will: ins »Handbuch Instrumente und Synthesizer« gehen; zuerst Instrumentenrollen und Klangfarbe lernen, dann Sounddesign.
+- Wer weiter an Postproduktion arbeiten will: ins »Mixing-Handbuch« gehen, beginnend mit Panorama, Dynamik und Bus.
+- Bei unsicheren Begriffen: in den Terminologie-Anhang zurückkehren; „klingt ungefähr gleich“ ersetzt keine Definition.
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker & Hinweis \\
+\midrule
+\endhead
+Texturtypen & \texttt{music-theory-texture-types} & Tabelle 10-1 \\
+Texturdichte & \texttt{music-theory-texture-density} & Konzept \\
+Rollen im Drum-Kit und Pocket & \texttt{music-theory-drum-kit-roles} & Tabelle 10-2 \\
+16-Zellen-Drum-Pattern & \texttt{music-theory-drum-patterns} & Abbildung 10-2 \\
+Swing-Verhältnis & \texttt{music-theory-swing-ratio} & Konzept \\
+Stilgrenzen & \texttt{music-theory-drum-styles} & Tabelle 10-3 \\
+Transkription nach Gehör & \texttt{music-theory-capstone-transcribe} & Abschnitt \\
+Vier Takte analysieren & \texttt{music-theory-capstone-analyze} & Abschnitt \\
+Acht Takte schreiben & \texttt{music-theory-capstone-compose} & Abschnitt \\
+Selbstprüfung für den ganzen Band & \texttt{music-theory-self-check} & Tabelle 10-4 \\
+Nächste Schritte & \texttt{music-theory-next-steps} & Abschnitt \\
+\bottomrule
+\end{longtable}
+\end{center}
