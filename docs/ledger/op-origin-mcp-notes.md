@@ -28,7 +28,7 @@
 
 改动前 `grep -rn 'OpOrigin::' crates/ | wc -l` = **40**（本线复核过）：
 
-> ⚠ **过期标注（2026-12-07）[N-02]**：开工实测 `grep -rn 'OpOrigin::' crates/ | wc -l` = **210**（43 个文件）；下表分文件计数亦已漂移（`ops.rs` 15→29，`undo_session.rs` 6→16，`domain/mod.rs` 3→6，`automation.rs` 2→5，`undo.rs` 2→4，`proposal.rs` 1→2，`import_audio.rs` 1→3；`samples.rs` 8、`commit.rs` 1、`undo_wiring.rs` 1 未变；另新增 33 个文件）。
+> ⚠ **过期标注（2026-12-07）[N-02]**：开工实测 `grep -rn 'OpOrigin::' crates/ | wc -l` = **210**（41 个文件）；下表分文件计数亦已漂移（`ops.rs` 15→29，`undo_session.rs` 6→16，`domain/mod.rs` 3→6，`automation.rs` 2→5，`undo.rs` 2→4，`proposal.rs` 1→2，`import_audio.rs` 1→3；`samples.rs` 8、`commit.rs` 1、`undo_wiring.rs` 1 未变；另新增 31 个文件）。
 
 | 文件 | 命中数 | 是否受影响 | 说明 |
 | :--- | :--- | :--- | :--- |
