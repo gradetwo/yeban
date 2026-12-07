@@ -156,6 +156,7 @@ pub struct Modulation {
     right: Vec<f32>,
     write: usize,
     phase: f32,
+    idle_silent: bool,
 }
 
 impl Modulation {
@@ -173,6 +174,7 @@ impl Modulation {
             right: vec![0.0; MAX_DELAY_SAMPLES],
             write: 0,
             phase: 0.0,
+            idle_silent: true,
         }
     }
 
@@ -200,6 +202,7 @@ impl Modulation {
         self.right.fill(0.0);
         self.write = 0;
         self.phase = 0.0;
+        self.idle_silent = true;
     }
 
     /// 本件是否会产生可听变化。
@@ -217,8 +220,19 @@ impl Modulation {
         if frames == 0 {
             return;
         }
-        let mut phase = self.phase;
         let inc = self.phase_increment();
+        let input_silent = buffer.iter().all(|&s| s.to_bits() == 0);
+        if self.idle_silent && input_silent {
+            self.write = (self.write + frames) & (MAX_DELAY_SAMPLES - 1);
+            if inc != 0.0 {
+                self.phase = (self.phase + inc * frames as f32).rem_euclid(core::f32::consts::TAU);
+            }
+            return;
+        }
+        if !input_silent {
+            self.idle_silent = false;
+        }
+        let mut phase = self.phase;
         let delay = self.delay_frames();
         let depth = self.depth_frames();
         let feedback = self.params.feedback;
@@ -242,8 +256,20 @@ impl Modulation {
         if frames == 0 {
             return;
         }
-        let mut phase = self.phase;
         let inc = self.phase_increment();
+        let input_silent = left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0);
+        if self.idle_silent && input_silent {
+            self.write = (self.write + frames) & (MAX_DELAY_SAMPLES - 1);
+            if inc != 0.0 {
+                self.phase = (self.phase + inc * frames as f32).rem_euclid(core::f32::consts::TAU);
+            }
+            return;
+        }
+        if !input_silent {
+            self.idle_silent = false;
+        }
+        let mut phase = self.phase;
         let delay = self.delay_frames();
         let depth = self.depth_frames();
         let feedback = self.params.feedback;
@@ -258,7 +284,7 @@ impl Modulation {
             let at = self.write;
             self.left[at] = in_l + wet_l * feedback;
             self.right[at] = in_r + wet_r * feedback;
-            self.write = (at + 1) % MAX_DELAY_SAMPLES;
+            self.write = (at + 1) & (MAX_DELAY_SAMPLES - 1);
             left[frame] = in_l * (1.0 - mix) + wet_l * mix;
             right[frame] = in_r * (1.0 - mix) + wet_r * mix;
             phase = advance(phase, inc);
@@ -287,14 +313,14 @@ impl Modulation {
         let i1 = i0 + 1;
         let index = |offset: usize| {
             let at = self.write + MAX_DELAY_SAMPLES - offset;
-            line[at % MAX_DELAY_SAMPLES]
+            line[at & (MAX_DELAY_SAMPLES - 1)]
         };
         index(i0) * (1.0 - frac) + index(i1) * frac
     }
 
     fn write_left(&mut self, value: f32) {
         self.left[self.write] = value;
-        self.write = (self.write + 1) % MAX_DELAY_SAMPLES;
+        self.write = (self.write + 1) & (MAX_DELAY_SAMPLES - 1);
     }
 }
 

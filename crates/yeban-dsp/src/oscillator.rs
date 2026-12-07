@@ -318,11 +318,22 @@ impl Wavetable {
     pub fn sample(&self, level: usize, phase: f32) -> f32 {
         let table = &self.levels[level.min(self.levels.len().saturating_sub(1))];
         let len = table.len();
-        let position = phase.rem_euclid(1.0) * len as f32;
+        let wrapped = if (0.0..1.0).contains(&phase) {
+            phase
+        } else {
+            phase.rem_euclid(1.0)
+        };
+        let position = wrapped * len as f32;
         let index = position as usize;
         let fraction = position - index as f32;
-        let a = table[index % len];
-        let b = table[(index + 1) % len];
+        let (a, b) = if len.is_power_of_two() {
+            let mask = len - 1;
+            (table[index & mask], table[(index + 1) & mask])
+        } else {
+            let first = index % len;
+            let second = if first + 1 == len { 0 } else { first + 1 };
+            (table[first], table[second])
+        };
         a + (b - a) * fraction
     }
 }

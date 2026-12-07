@@ -201,9 +201,12 @@ impl Delay {
         while position < 0.0 {
             position += len as f32;
         }
-        let first = position as usize % len;
-        let second = (first + 1) % len;
-        let fraction = position - position.floor();
+        let mut first = position as usize;
+        if first >= len {
+            first %= len;
+        }
+        let second = if first + 1 == len { 0 } else { first + 1 };
+        let fraction = position - (position as usize) as f32;
         line[first] * (1.0 - fraction) + line[second] * fraction
     }
 
@@ -298,7 +301,8 @@ impl Delay {
             *dry_l = input_l + delayed_l * mix;
             *dry_r = input_r + delayed_r * mix;
 
-            self.index = (self.index + 1) % len;
+            let next_index = self.index + 1;
+            self.index = if next_index == len { 0 } else { next_index };
             self.samples += (self.target - self.samples) * TIME_SLEW;
         }
     }
