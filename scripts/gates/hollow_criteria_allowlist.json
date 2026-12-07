@@ -276,8 +276,8 @@
     {
       "path": "crates/yeban-app/tests/live_ui_mcp.rs",
       "reasons": [
-        "migration_hollow_marker(56/65)",
-        "isomorphic_grep_clone(56/65)",
+        "migration_hollow_marker(55/65)",
+        "isomorphic_grep_clone(55/65)",
         "name_body_mismatch(28/65)"
       ],
       "tracking": "未编号",
