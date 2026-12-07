@@ -706,14 +706,6 @@
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
     },
     {
-      "path": "crates/yeban-dsp/tests/r77_hard_assertion_audit.rs",
-      "reasons": [
-        "name_body_mismatch(1/20)"
-      ],
-      "tracking": "未编号",
-      "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
       "path": "crates/yeban-engine/tests/sfz_instrument.rs",
       "reasons": [
         "name_body_mismatch(1/128)"
@@ -731,14 +723,6 @@
     },
     {
       "path": "crates/yeban-mcp/tests/sampler_source_single_path.rs",
-      "reasons": [
-        "unregistered_source_grep(1/1)"
-      ],
-      "tracking": "未编号",
-      "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
-      "path": "crates/yeban-sfz/tests/assertion_discipline.rs",
       "reasons": [
         "unregistered_source_grep(1/1)"
       ],

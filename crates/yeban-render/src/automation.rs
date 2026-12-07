@@ -2338,7 +2338,7 @@ impl CcProbe {
         if let Some(seeds) = &self.seeds {
             seeds.for_each(|cc, value| table[usize::from(cc)] = value);
         }
-        for lane in &self.lanes {
+        for lane in &mut self.lanes {
             let base = lane.lane.as_ref().and_then(|curve| curve.value_at(tick));
             let offset = lane.cascade.offset_at(tick);
             let value = match base {
