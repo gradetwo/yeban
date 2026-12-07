@@ -12,6 +12,7 @@ use yeban_app::engine_host::EngineHost;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
+use yeban_engine::transport::TransportState;
 use yeban_model::{EntityId, LaunchQuantization};
 use yeban_ui_test_port::render::LivePort;
 use yeban_ui_test_port::{Permission, PointerButton, Size, UiTestPort as _};
@@ -271,4 +272,63 @@ fn an_empty_cell_click_is_loud_and_never_arms() {
         "空槽位不许武装任何激发"
     );
     assert!(!fixture.pump(2), "空槽位之后推量子也不许响");
+}
+
+#[test]
+fn stop_clears_clip_launch_busy_and_same_slot_can_retrigger() {
+    let mut fixture = Fixture::new();
+    fixture.click(fixture.occupied_track, fixture.occupied_scene);
+    assert!(fixture.pump(4), "Off 档首击必须在极少量子内真的开始播放");
+    assert_eq!(
+        fixture.engine.borrow().is_clip_launching(),
+        Some(true),
+        "首击之后镜面必须报正在播放"
+    );
+    assert!(
+        fixture.engine.borrow().is_auditioning(),
+        "逐格激发用 audition 分支 ⇒ 忙碌位也必须为真"
+    );
+
+    let reading = fixture.engine.borrow_mut().stop();
+    assert_eq!(
+        reading.state,
+        TransportState::Stopped,
+        "Stop 必须落到停住态（本单不插入 Seek，既有走带语义不变）"
+    );
+    assert_eq!(
+        fixture.engine.borrow().is_clip_launching(),
+        Some(false),
+        "Stop 之后镜面必须报未在播放（格位不许继续显示正在播放）"
+    );
+    assert!(
+        !fixture.engine.borrow().is_auditioning(),
+        "Stop 必须同步结束 audition 忙碌位"
+    );
+    {
+        let mut engine = fixture.engine.borrow_mut();
+        let runtime = engine.runtime_for_criteria().expect("控制驱动档");
+        assert!(
+            !runtime.is_clip_launching(),
+            "运行时原字段 clip_launch_active 必须为 false，⛔ 不能只靠镜面派生"
+        );
+        assert!(
+            !runtime.is_auditioning(),
+            "运行时 audition_active 必须为 false"
+        );
+        assert_eq!(runtime.clip_launch_end_frame(), None, "结束帧必须清掉");
+    }
+
+    // 同一格再次点击：不得被 Busy 拒绝；完整走一遍触发→停止→再触发。
+    fixture.click(fixture.occupied_track, fixture.occupied_scene);
+    let status = fixture.port.ui().get_session_clip_launch_status();
+    assert!(
+        status.starts_with("已排队") && status.contains(&fixture.clip_label),
+        "Stop 后同一格必须能重新排队，实测 {status:?}"
+    );
+    assert!(fixture.pump(4), "Stop 后同一格必须能再次真的开始播放");
+    assert_eq!(
+        fixture.engine.borrow().is_clip_launching(),
+        Some(true),
+        "再触发之后镜面必须回到正在播放"
+    );
 }

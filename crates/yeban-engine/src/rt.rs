@@ -7652,12 +7652,25 @@ impl EngineRuntime {
                 // ⭐ T-FIX-837：**走带停住/暂停即取消未生效的场景启动**。
                 // 用户按下停止（或空格停住）之后，排队的场景启动不许再在后续量子
                 // 静默生效：停止是一条明确的"不要动"命令。取消是幂等的；已经生效的
-                // 启动早已把 `pending_launch` 清回 `None`，所以这里不会误伤"已生效"。
+                // 启动早已把 `pending_launch` 清回 `None`。Stop 还要额外结束已生效的
+                // 逐格激发，见紧随其后的块；Pause 只处理本块的未生效启动。
                 if matches!(
                     command,
                     crate::ring::TransportCommand::Stop | crate::ring::TransportCommand::Pause
                 ) {
                     *pending_launch = None;
+                }
+                if matches!(command, crate::ring::TransportCommand::Stop) {
+                    // ⭐ T-FIX-2009103：Stop 不仅取消**未生效**的场景启动，也必须结束
+                    // **已生效**的逐格片段激发。四个 clip-launch 字段与 `audition_active`
+                    //（它承载同一根第二分支的忙碌位）在同一个量子边界一起清；否则镜面
+                    // 会继续报"正在播放"，下一次点格会被 `ClipLaunchRefusal::Busy` 拒绝。
+                    // ⛔ 不 seek：Stop 的"位置保留"语义一位不改；Pause 的行为保持原样。
+                    *audition_active = false;
+                    *clip_launch_active = false;
+                    *clip_launch_started = false;
+                    *clip_launch_start_transport = false;
+                    *clip_launch_end_frame = None;
                 }
                 if let TransportEffect::Seeked { frames, .. } = transport.apply(command) {
                     synth.seek(frames);
