@@ -153,7 +153,7 @@ Three progressions worth practising first:
   \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): an epic/pop minor progression; Yeban's chord-lane demo is exactly this family (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
-Two rules govern the connection: keep common tones when possible, and move the rest by the smallest practical distance. That is voice leading. For C to Am, the E and G of C can stay on E and G of Am while C moves to A. For C to F, keep the common C, move E to F and G to A, and move the bass C to F; do not make every voice leap at once.
+Two rules govern the connection: keep common tones when possible, and move the rest by the smallest practical distance. That is voice leading. For C to Am, the C and E of C can stay on C and E of Am while G moves to A. For C to F, keep the common C, move E to F and G to A, and move the bass C to F; do not make every voice leap at once.
 
 The low register needs care: root and fifth low can anchor the harmony, but do not put the third very low as well, or the bass turns muddy. Thirds, sevenths, and extensions sit better in the middle and upper register. There is no single frequency limit; judge by whether the monitoring sounds clear and the low end does not fight itself.
 
@@ -170,7 +170,7 @@ The low register needs care: root and fifth low can anchor the harmony, but do n
 
 \screenshot{piano-roll-c-major-triad}{C major triad stacked in the piano roll}{C major triad stacked in the piano roll}
 
-\textbf{Scope note:} Yeban currently has no chord recognition, no chord-lane editing, and no ``spell a chord by name'' action. The five chord-lane blocks are fixed demo data, and auditioning sends NoteOn/Off to the engine. The audition parser covers only triads and common seventh chords (major / minor / diminished / augmented, dominant / major / minor / half-diminished / diminished seventh, and sus); labels such as \texttt{Cm9}, \texttt{Fm11}, and \texttt{Cm11} audition as the basic triad, and \texttt{G7\sharpsym9} auditions as a dominant seventh, so the extension notes are not added automatically. To hear an extension, stack the notes yourself in the roll; do not treat the label as complete chord data.
+\textbf{Scope note:} Yeban currently has no chord recognition, no chord-lane editing, and no ``spell a chord by name'' action. The five chord-lane blocks are fixed demo data, and auditioning sends NoteOn/Off to the engine. The audition parser parses the full symbol, including extensions (9/11/13, \sharpsym9, 6/9) and sus, and auditioning sounds every pitch class of the label; do not treat the label as complete chord data.
 
 \section{Chord colour in real songs}
 

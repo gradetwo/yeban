@@ -153,7 +153,7 @@ Trois progressions qui méritent d'être pratiquées en premier :
 \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): une progression épique/pop mineure; la démo de la chaîne d'accord d'Yeban est exactement cette famille (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
-Deux règles régissent la connexion : garder des tons communs lorsque possible, et déplacer le reste par la plus petite distance pratique. C'est la voix qui mène. Pour C à Am, les E et G de C peuvent rester sur E et G de Am pendant que C passe à A. Pour C à F, gardez le C commun, déplacez E à F et G à A, et déplacez la basse C à F; ne faites pas sauter chaque voix à la fois.
+Deux règles régissent la connexion : garder des tons communs lorsque possible, et déplacer le reste par la plus petite distance pratique. C'est la voix qui mène. Pour C à Am, les C et E de C peuvent rester sur C et E de Am pendant que G passe à A. Pour C à F, gardez le C commun, déplacez E à F et G à A, et déplacez la basse C à F; ne faites pas sauter chaque voix à la fois.
 
 Le registre faible a besoin de soins: racine et cinquième bas peuvent ancrer l'harmonie, mais ne mettent pas le troisième très bas aussi bien, ou la basse tourne boueux. Les troisièmes, septièmes et extensions s'assoient mieux dans le registre du milieu et du haut. Il n'y a pas de limite de fréquence unique; jugez si le contrôle semble clair et si le bas de gamme ne se bat pas.
 
@@ -170,7 +170,7 @@ Le registre faible a besoin de soins: racine et cinquième bas peuvent ancrer l'
 
 \screenshot{piano-roll-c-major-triad}{C triade majeure empilée dans le rouleau de piano}{C triade majeure empilée dans le rouleau de piano}
 
-\textbf{Note de portée:} Yeban n'a actuellement aucune reconnaissance d'accord, aucune modification de la chaîne d'accord et aucune action « épeller un accord par nom ». Les cinq blocs de la chaîne d'accords sont des données de démonstration fixes, et l'audition envoie NoteOn/Off au moteur. L'analyseur d'audition ne couvre que les triades et les septièmes accords communs (major / minor / diminué / augmenté, dominant / majeur / minor / demi-diminué / diminué septième, et sus); les étiquettes telles que \texttt{Cm9}, \texttt{Fm11}, et \texttt{Cm11} audition comme triade de base, et \texttt{G7\sharpsym9} auditions comme septième dominant, de sorte que les notes d'extension ne sont pas automatiquement ajoutées. Pour entendre une extension, empilez les notes vous-même dans le rouleau; ne traitez pas l'étiquette comme des données d'accords complètes.
+\textbf{Note de portée:} Yeban n'a actuellement aucune reconnaissance d'accord, aucune modification de la chaîne d'accord et aucune action « épeller un accord par nom ». Les cinq blocs de la chaîne d'accords sont des données de démonstration fixes, et l'audition envoie NoteOn/Off au moteur. L'analyseur d'audition interprète le symbole complet, avec les extensions (9/11/13, \sharpsym9, 6/9) et les accords suspendus, et l'audition fait entendre toutes les classes de hauteur de l'étiquette ; ne traitez pas l'étiquette comme des données d'accords complètes.
 
 \section{Châtain dans les chansons réelles}
 

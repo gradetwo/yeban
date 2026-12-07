@@ -154,7 +154,7 @@ Três progressões que vale a pena praticar primeiro:
   \item \textbf{i–VI–iv–V} (Cm–Ab–Fm–G): uma progressão menor épica/pop; a demonstração da faixa de acordes do Yeban é exatamente desta família (Cm9, AbMaj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
-Duas regras governam a ligação: manter as notas comuns quando possível e mover o resto pela menor distância prática. Isso é condução de vozes. De C para Am, o E e o G de C podem ficar em E e G de Am enquanto C se move para A. De C para F, mantenha o C comum, mova E para F e G para A, e mova o baixo de C para F; não faça todas as vozes saltarem ao mesmo tempo.
+Duas regras governam a ligação: manter as notas comuns quando possível e mover o resto pela menor distância prática. Isso é condução de vozes. De C para Am, o C e o E de C podem ficar em C e E de Am enquanto G se move para A. De C para F, mantenha o C comum, mova E para F e G para A, e mova o baixo de C para F; não faça todas as vozes saltarem ao mesmo tempo.
 
 O registro grave precisa de cuidado: fundamental e quinta graves podem ancorar a harmonia, mas não coloque a terça muito grave também, ou o baixo fica lamacento. Terças, sétimas e extensões ficam melhor no registro médio e agudo. Não há um único limite de frequência; julgue se a monitoração soa clara e se o grave não briga consigo mesmo.
 
@@ -171,7 +171,7 @@ O registro grave precisa de cuidado: fundamental e quinta graves podem ancorar a
 
 \screenshot{piano-roll-c-major-triad}{Tríade de dó maior empilhada no Piano Roll}{Tríade de dó maior empilhada no Piano Roll}
 
-\textbf{Nota de escopo:} o Yeban atualmente não tem reconhecimento de acordes, edição de faixa de acordes nem ação de ``soletrar um acorde pelo nome''. Os cinco blocos da faixa de acordes são dados fixos de demonstração, e a audição envia NoteOn/Off ao motor. O analisador de audição cobre apenas tríades e acordes de sétima comuns (maior / menor / diminuta / aumentada, dominante / maior / menor / meio-diminuta / diminuta, e sus); rótulos como \texttt{Cm9}, \texttt{Fm11} e \texttt{Cm11} soam como a tríade básica, e \texttt{G7\sharpsym9} soa como uma sétima de dominante, então as notas de extensão não são somadas automaticamente. Para ouvir uma extensão, empilhe você mesmo as notas no Piano Roll; não trate o rótulo como dados completos do acorde.
+\textbf{Nota de escopo:} o Yeban atualmente não tem reconhecimento de acordes, edição de faixa de acordes nem ação de ``soletrar um acorde pelo nome''. Os cinco blocos da faixa de acordes são dados fixos de demonstração, e a audição envia NoteOn/Off ao motor. O analisador de audição interpreta o símbolo completo, com extensões (9/11/13, \sharpsym9, 6/9) e suspensos, e a audição soa todas as classes de altura do rótulo; não trate o rótulo como dados completos do acorde.
 
 \section{Cor de acorde em músicas reais}
 

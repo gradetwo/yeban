@@ -191,7 +191,7 @@ Drei Akkordfolgen, die sich zuerst zu üben lohnen:
 
 Zwei Regeln bestimmen die Verbindung: gemeinsame Töne möglichst halten und die
 übrigen um den kleinsten praktikablen Abstand bewegen. Das ist Stimmführung. Beim Übergang von C
-nach Am können E und G von C auf E und G von Am bleiben, während C nach A wandert.
+nach Am können C und E von C auf C und E von Am bleiben, während G nach A wandert.
 Beim Übergang von C nach F halten Sie das gemeinsame C, bewegen E nach F und G nach A und den
 Bass von C nach F; lassen Sie nicht alle Stimmen gleichzeitig springen.
 
@@ -217,13 +217,9 @@ die Abhöre klar klingt und der Bassbereich nicht mit sich selbst kämpft.
 \textbf{Hinweis zum Umfang:} Yeban hat derzeit keine Akkorderkennung, keine
 Bearbeitung der Akkordspur und keine Aktion „einen Akkord nach Namen
 ausschreiben“. Die fünf Blöcke der Akkordspur sind feste Demo-Daten; das Anhören
-sendet NoteOn/Off an die Engine. Der Anhör-Parser deckt nur Dreiklänge und gängige
-Septakkorde ab (Dur / Moll / vermindert / übermäßig, Dominant- / großer / kleiner
-/ halbverminderter / verminderter Septakkord sowie sus); Bezeichnungen wie
-\texttt{Cm9}, \texttt{Fm11} und \texttt{Cm11} werden als Basisdreiklang angehört,
-\texttt{G7\sharpsym9} als Dominantseptakkord; die Erweiterungstöne werden also
-nicht automatisch hinzugefügt. Um eine Erweiterung zu hören, schichten Sie die
-Noten selbst in der Piano-Rolle; behandeln Sie die Bezeichnung nicht als
+sendet NoteOn/Off an die Engine. Der Anhör-Parser liest das vollständige Symbol, einschließlich Erweiterungen
+(9/11/13, \sharpsym9, 6/9) und sus-Akkorde, und das Anhören spielt alle
+Tonklassen der Bezeichnung; behandeln Sie die Bezeichnung nicht als
 vollständige Akkorddaten.
 
 \section{Akkordfarbe in echten Songs}
