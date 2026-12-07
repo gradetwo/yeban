@@ -10,13 +10,13 @@
 
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
-| user-guide | 26 | 24 | 2 |
+| user-guide | 26 | 25 | 1 |
 | instruments | 15 | 14 | 1 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
-| mixing | 23 | 21 | 2 |
+| mixing | 23 | 23 | 0 |
 
-总计：84 个图名；79 张实图入库；5 项不可达并逐项登记。所有入库图按 SHA-256 去重，79 个哈希两两不同。
+总计：84 个图名；82 张实图入库；2 项不可达并逐项登记。所有入库图按 SHA-256 去重，82 个哈希两两不同。
 
 ## 纯 TikZ 章（无截图需求，不计入上表）
 
@@ -43,7 +43,7 @@
 | `ch02-template-dialog` | 560×315 | `90f014ae8ad73d35…` |
 | `ch02-undo-tree` | 560×315 | `e3ea171b36f471a5…` |
 | `ch03-clip-matrix` | 560×315 | `e3d2303d4bbfda93…` |
-| `ch03-track-header` | 560×315 | `6E2D84912C4E022C…` |
+| `ch03-track-header` | 560×315 | `6e2d84912c4e022c…` |
 | `ch04-humanize-dialog` | 560×315 | `3c221fd18a99a17b…` |
 | `ch04-roll-overview` | 560×315 | `1796ee19d865e963…` |
 | `ch05-audio-clip-edges` | 560×315 | `82e94c88e50d4d73…` |
@@ -57,6 +57,7 @@
 | `ch08-stems-toast` | 560×315 | `b651180c156c2e5d…` |
 | `ch09-shortcuts-panel` | 560×315 | `32ba1ead6dd6e421…` |
 | `ch10-mcp-modes` | 560×315 | `564b41ddf8c45c7d…` |
+| `ch11-silence-checklist` | 560×315 | `ba93ea5be99b8405…` |
 
 ### instruments
 
@@ -114,6 +115,7 @@
 | `automation-device-param` | 560×315 | `b77189cedcec67dc…` |
 | `automation-lane-overview` | 560×315 | `de056f1d24ac5969…` |
 | `automation-point-edit` | 560×315 | `8142d5c1962c0077…` |
+| `bus-aux-send` | 560×315 | `eff7589864fed24b…` |
 | `control-room-mono-side` | 560×315 | `ff056ee76e98fddf…` |
 | `control-room` | 560×315 | `1a656bedf7a899e9…` |
 | `device-rack-clipper-crusher` | 560×315 | `a86775e4dd158624…` |
@@ -127,6 +129,7 @@
 | `mixer-channel-strip` | 560×315 | `a466fb340b7ce14b…` |
 | `mixer-console` | 560×315 | `6735e1781081135e…` |
 | `mixer-pan-strip` | 560×315 | `bd8b5977cddeda0b…` |
+| `send-aux-reverb` | 560×315 | `02b383041646b9ed…` |
 | `walkthrough-automation` | 560×315 | `358cd456c73efd7b…` |
 | `walkthrough-compressor` | 560×315 | `a0f2f1347bfd55eb…` |
 | `walkthrough-console` | 560×315 | `a52fab563b133b77…` |
@@ -136,11 +139,7 @@
 ## 不可达项
 
 - `user-guide/main-window-overview` — blocked（待拍）：主窗口全景图由 T-FIX-2006452 拍摄单跟踪；原六语 `ch01-sample` 引用已随活尖端移除
-- `user-guide/ch08-stems-toast` — done（已拍）：Nightly gead98f0（BUILD-INFO source `ead98f00`）真实分轨导出完成浮条「[导出] 分轨完成：3 条（跳过 6）→ …」；560×315；SHA-256 `b651180c156c2e5d…`
-- `user-guide/ch11-silence-checklist` — done（已拍）：帮助 → 静音排查清单真实界面（nightly g435244e），四项检查与汇总可见；560×315；SHA-256 `ba93ea5be99b8405…`
 - `instruments/sfz-load-report` — blocked（待重拍）：`module-receipt-line` 已加「详情」展开面板（T-FIX-2005131），显示 regions 数量、样本来源、缺失样本/include 清单与 probe 帧数/能量；数据只解析已有 `module-status`，截图待管理侧另派重拍
-- `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
-- `mixing/send-aux-reverb` — done：发送混响活界面重拍（T-FIX-2005129）
 
 编译时 `\screenshot` 对缺失图输出 `!! yeban-manual: MISSING SCREENSHOT` 与 `PackageWarning`，并保留灰框占位；不复制其他图充数。
 
@@ -151,3 +150,5 @@
 > 2026-12-03 T-FIX-2005134：`instruments/device-rack-plugin-instrument` 已用真实 VST3 乐器拍到——TAL-NoiseMaker（官方 5.0.6，`https://tal-software.com/downloads/plugins/install_TAL-NoiseMaker.zip`，VST3 64bit，装进标准根 `C:\Program Files\Common Files\VST3`）。装到示例工程「铺底」轨后按 F9 打开设备机架拍摄：设备卡只显示插件名 `TAL-NoiseMaker` 与 `延迟 0 采样`（外置插件无参数行，无旋钮）。原始帧 1920×1080，入库按既有口径缩为 560×315。本单同时补了设备卡延迟投影与两处装载缺陷（v1/v2 类名别名匹配、`getState` 的 `kNotImplemented` 属合法缺省），否则该图在 main 尖端无法拍出。
 
 > 2026-12-07 T-FIX-2006450：`user-guide/ch08-stems-toast` 已用活尖端 Nightly `gead98f0`（BUILD-INFO source `ead98f00`）在 Windows 真机重拍。真实执行「文件 → 导出分轨 (Stems)...」并完成导出，浮条逐字为「[导出] 分轨完成：3 条（跳过 6）→ …」，输出目录同屏；入库 560×315，SHA-256 `b651180c156c2e5d…`。该图与既有 24 张 PNG 哈希逐一不同；九语 `ch08-export-sharing.tex` 引用均可解析。用户指南阻塞 3→2、总计 6→5。
+
+> 2026-12-07 T-FIX-2010702：在活尖端 `96b50323` 重数登记清单与 `*/figures/*.png` 实物。实测 25/14/9/11/23，总 82 张；订正前登记行 79 条，差分恰为 `user-guide/ch11-silence-checklist`、`mixing/bus-aux-send`、`mixing/send-aux-reverb` 三张已入库图。三行已按 PNG 实测尺寸与 SHA-256 前 16 位补入清单，原先标 done 的阻塞项移出不可达清单；保留 `user-guide/main-window-overview` 与 `instruments/sfz-load-report` 两项 blocked。总计改为 84 个图名 / 82 张实图 / 2 项不可达。
