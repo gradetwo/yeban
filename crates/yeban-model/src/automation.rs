@@ -64,7 +64,7 @@ pub const NOMINAL_GAIN_MIN_DB: f32 = -60.0;
 pub const NOMINAL_GAIN_MAX_DB: f32 = 12.0;
 
 impl AutomationTarget {
-    /// 本目标所属的音轨身份（五个变体都有音轨）。
+    /// 本目标所属的音轨身份（六个变体都有音轨）。
     ///
     /// 自动化泳道永远挂在音轨上（`: TrackV3::automation_lanes`），
     /// 因此这是"泳道在文档里的位置"的唯一推导口径。
