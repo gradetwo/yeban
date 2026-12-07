@@ -74,7 +74,7 @@ Following mode has no shortcut: Classic Catch is the default, Scroll in Play is 
 \subsection{Bottom console and panels}
 
 \begin{description}
-  \item[P / F7] Piano roll (P only switches the tab; F7 opens the console and switches to the piano roll); X / F8 mixer console; D / F9 device rack (D opens the console and switches to the device rack; F9 only switches the tab and does not reopen a closed console); F3 console device stack.
+  \item[P / F7] Piano roll (P toggles the editor: with the piano roll showing it collapses the lower console, otherwise it switches to the piano-roll tab and expands the console; F7 opens the console and switches to the piano roll); X / F8 mixer console (X toggles the mixer: with the mixer showing it collapses the lower console, otherwise it opens the console on the mixer tab; F8 only selects the mixer tab); D / F9 device rack (D opens the console and switches to the device rack; F9 only switches the tab and does not reopen a closed console); F3 console device stack.
   \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab device rack (same as F9).
   \item[F4] Toggle the right-hand Control Room panel (UI-layer direct key, not a policy-table entry).
   \item[I] Toggle the left inspector.
@@ -94,7 +94,7 @@ The left sidebar search box only filters the display and does not write to the p
   \item[F1/Ctrl+Q] Unbound: does not open Help and does not quit the application.
 \end{description}
 
-The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.01); during the record count-in it keeps showing bar.beat.tick numbers; this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock).
+The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in the visible timecode shows ``预备'' instead of bar.beat.tick numbers, and a status label shows the remaining seconds; once the count-in ends it returns to bar.beat.tick. This version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 % Start on a fresh page so the longtable caption/header never collide with the running head.
 \clearpage
@@ -102,7 +102,7 @@ The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.01); du
 
 The table below lists the 44 implemented bindings. Key names keep the policy-table canonical form; platform folding is
 the same as above. The in-app reference remains authoritative for the full table
-and implementation status.
+and implementation status. The volume and pan rows are re-listed here for completeness even though they already appear under Arranging and editing clips.
 
 \begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
 \caption{Forty-four implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common}\\
@@ -164,7 +164,7 @@ Key & Action \\
 \subsection{The IME exception}
 
 Two different rules apply, depending on whether an IME is composing text
-(\texttt{input.rs:1483--1500}):
+(\texttt{input.rs:1477--1501}):
 
 While an IME is composing, every key is intercepted as a whole
 (\texttt{ConsumedByIme}) — not even Save As gets through; press the key again
@@ -194,9 +194,9 @@ explaining "canvas focus" versus "text input + IME composition".
 
 \subsection{Metronome Volume and Count-In Positions}
 
-Next to the metronome button in the transport bar sits a three-part stepper: \texttt{$-$} on the left, a readout in the middle, \texttt{$+$} on the right (accessibility ids \texttt{transport-metronome-volume} plus \texttt{-down} / \texttt{-readout}). The readout spans \textbf{0--100} (percent) with a default of \textbf{100}; each press moves by $\pm$5 and the host clamps out-of-range values once more. The volume is only a project field (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); changes go through the same \texttt{Op::SetTransportConfig} construction point, so they are \textbf{undoable and saved with the project}. It does not swap engines or stop the transport — the engine snapshot multiplies the percentage into the metronome plan.
+Next to the metronome button in the transport bar sits a three-part stepper: \texttt{$-$} on the left, a readout in the middle, \texttt{$+$} on the right (accessibility ids \texttt{transport-metronome-volume} plus \texttt{-down} / \texttt{-readout}). The readout spans \textbf{0--100} (percent) with a default of \textbf{100}; each press moves by $\pm$5 and the host clamps out-of-range values once more. The volume is only a project field (\texttt{TransportConfig.metronome\_volume}, \texttt{crates/yeban-model/src/project.rs:473}); the default of 100 comes from the separate constant \texttt{METRONOME_VOLUME_DEFAULT} (\texttt{crates/yeban-model/src/project.rs:424}); changes go through the same \texttt{Op::SetTransportConfig} construction point, so they are \textbf{undoable and saved with the project}. It does not swap engines or stop the transport — the engine snapshot multiplies the percentage into the metronome plan.
 
-Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
+Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars}, \texttt{host.rs:38574}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
 
 \section{Help Topic Mapping}
 
