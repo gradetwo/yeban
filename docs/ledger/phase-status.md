@@ -3486,7 +3486,7 @@ cargo tree -p yeban-app -e normal --locked --features ui-mcp-http
 | ⭐ 3 | ⭐ 物理架构解耦（⭐ 引擎层禁 GUI 依赖）| ⚠ **未查** | ⭐ ⚠ **候选**（⭐ 可查各引擎 crate 的依赖树有无 slint／winit／gl）|
 | ⭐ ⭐ **4** | ⭐ **确定性状态（⭐ 禁 `HashMap`／⭐ `HashSet`）** | ⭐ ⭐ **✅ 有（⭐ 本轮）** | ⭐ ⭐ **生产 0 ＋ ⭐ 判据 ⑭** |
 | ⭐ 5 | ⭐ 网络监听（⭐ 禁 `0.0.0.0`）| ⚠ **未查**（⭐ 但见线索: ⭐ `security.rs` 与 `ui-mcp` 的 `assert_loopback`）| ⭐ ⚠ **候选**（⭐ 可能已有守卫）|
-| ⭐ 6 | ⭐ 发行特性（⭐ 默认 release 禁开六个 feature）| ⭐ ✅ **有**（⭐ R513）| ⭐ ⭐ **`policy_check.py:56 FORBIDDEN_DEFAULT_FEATURES` ＋ ⭐ `check_release_defaults.sh`** |
+| ⭐ 6 | ⭐ 发行特性（⭐ 默认 release 禁开六个 feature）| ⭐ ✅ **有**（⭐ R513）| ⭐ ⭐ **`policy_check.py:90 FORBIDDEN_DEFAULT_FEATURES` ＋ ⭐ `check_release_defaults.sh`** |
 | ⭐ 7 | ⭐ 实时音频安全（⭐ 零分配／⭐ 释放／⭐ 锁／⭐ 阻塞／⭐ panic）| ⭐ ✅ **有**（⭐ R516 ＋ ⭐ R531）| ⭐ ⭐ **见证型判据 ＋ ⭐ `rt.rs` 零 unwrap／⭐ expect** |
 | ⭐ 8 | ⭐ 内存安全（⭐ `forbid(unsafe_code)`）| ⭐ **部分**（⭐ R515 查了 `unsafe` 的 SAFETY）| ⭐ ⚠ **"⭐ `forbid` 是否在四个 crate 里都开着"**未查** |
 | ⭐ 9 | ⭐ 资产合规（⭐ >10MB 未注册二进制／⭐ 未登记 SHA-256）| ⚠ **未查** | ⭐ ⚠ **候选**（⭐ 有 `assets/manifest.json` ＋ ⭐ `ASSET_*` 族判据可查）|

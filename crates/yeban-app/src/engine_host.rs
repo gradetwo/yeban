@@ -55,7 +55,7 @@
 //!   （[`EngineHost::open_device`] 走 `device::open_output` + `play()`）。原文写
 //!   「本切片不调用 `yeban_engine::device`（红线 6 与 D19 都要求设备 I/O 单独裁决）」
 //!   —— 复核两条裁决的**原文**后，这个理由是**不成立**的：
-//!   `AGENTS.md` §2 红线 6 是「**发行特性安全红线**：官方默认 release 构建中严禁默认开启
+//!   `AGENTS.md` §2 红线 6（裁决前原文）是「**发行特性安全红线**：官方默认 release 构建中严禁默认开启
 //!   `mcp-http`、`ui-mcp`、`asio`、`experimental-vst3`、`experimental-als-export` 或
 //!   `experimental-logic-export`」；ADR-0001 **D19** 是「实时引擎与离线渲染**共用 PDC 算法**，
 //!   但离线侧不得被迫拖入 cpal」（裁决 = cpal 走 `yeban-engine` 的 `device` feature、
