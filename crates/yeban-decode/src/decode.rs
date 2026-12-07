@@ -1554,8 +1554,9 @@ where
 mod tests {
     use super::*;
     use crate::testfix::{
-        FlacSpec, WavExtensibleSpec, WavFormat, WavSpec, encode_f32_samples, encode_int_samples,
-        flac_constant, flac_constant_with_broken_frame_crc, flac_constant_with_reserved_subframes,
+        FlacSpec, WAV_ADPCM_IMA_MONO_FRAMES_PER_BLOCK, WavAdpcmImaMonoBlock, WavExtensibleSpec,
+        WavFormat, WavSpec, encode_f32_samples, encode_int_samples, flac_constant,
+        flac_constant_with_broken_frame_crc, flac_constant_with_reserved_subframes,
         fmt_body_offset, ogg_vorbis_silence_with_tags, wav, wav_extensible,
         wav_extensible_with_junk, wav_with_chunks_before_fmt, wav_with_declared_len,
     };
@@ -4889,6 +4890,129 @@ mod tests {
             "the fixture's floor is unused, so every sample must be exactly zero"
         );
         assert!(asset.samples().len() == usize::try_from(asset.frame_count()).unwrap());
+    }
+
+    /// 判据（审计 404 A55/A113b）：**最小 WAV IMA ADPCM 流解码成静音**。
+    ///
+    /// 量什么：`decode_bytes` 对 [`crate::testfix::wav_adpcm_ima_mono`] 生成的 2 块
+    /// 全零单声道 IMA ADPCM 流的返回值 —— 这是本 crate 第一个 ADPCM 判据；此前
+    /// `decode.rs` 里 `adpcm` 只有 1 处分发引用（模块文档的"已启用"登记），没有任何
+    /// ADPCM 解码判据。
+    ///
+    /// 夹具（2 块 × 3 帧 = 6 帧，44_100 Hz，单声道）：每块都是 `predictor = 0`、
+    /// `step_index = 0`、nibble 字节 `0x00` —— IMA 解码里步进为 7、增量为 0，
+    /// 预测值恒为 0，因此全部样本必须**精确等于** `0.0`。
+    ///
+    /// 读数（本机、debug 构建）：`channels = 1`、`sample_rate = 44100`、`frames = 6`、
+    /// `pcm_format = S32`（ADPCM 解码器出 i32 缓冲）、全部样本 `== 0.0`。
+    #[test]
+    fn a_minimal_wav_adpcm_ima_stream_decodes_to_silence() {
+        let bytes = crate::testfix::wav_adpcm_ima_mono(
+            44_100,
+            &[
+                WavAdpcmImaMonoBlock {
+                    predictor: 0,
+                    step_index: 0,
+                    nibbles: 0x00,
+                },
+                WavAdpcmImaMonoBlock {
+                    predictor: 0,
+                    step_index: 0,
+                    nibbles: 0x00,
+                },
+            ],
+        );
+        let asset = decode_bytes(&bytes, &DecodeOptions::default())
+            .expect("a minimal but legal WAV IMA ADPCM stream must decode");
+        assert_eq!(asset.channels(), 1);
+        assert_eq!(asset.sample_rate(), 44_100);
+        assert_eq!(asset.pcm_format(), PcmFormat::S32);
+        assert_eq!(asset.frame_count(), 2 * WAV_ADPCM_IMA_MONO_FRAMES_PER_BLOCK);
+        assert!(
+            asset.samples().iter().all(|sample| *sample == 0.0),
+            "the fixture's predictor and nibbles are all zero, so every sample must be exactly zero"
+        );
+        assert!(asset.samples().len() == usize::try_from(asset.frame_count()).unwrap());
+    }
+
+    /// 判据（审计 404 A55/A113b）：**最小 WAV IMA ADPCM 流解出期望的样本值**。
+    ///
+    /// 量什么：同一条最小流，但两块的 `predictor` / nibble 非零 —— 判据断言**每一个
+    /// 采样点的期望值**，而不只是"能解出来"。期望值是按上游 IMA 算法手算的
+    /// （`symphonia-codec-adpcm-0.6.1` `common_ima.rs`：`diff = ((2 * delta + 1) * step) >> 3`，
+    /// 步进表 `IMA_STEP_TABLE`、索引表 `IMA_INDEX_TABLE`；i32 → f32 是
+    /// `s as f64 / 2_147_483_648.0`，而解码器存的是 `predictor << 16`，所以期望 f32 =
+    /// `predictor_i16 / 32768.0`，全部是精确的二进制有理数，用 `assert_eq!` 不用容差；
+    /// 期望数组写成 `predictor / 32768.0` 的除法（而不是十进制展开），既保持精确、
+    /// 又不触发 `clippy::excessive_precision`）：
+    ///
+    /// - 块 1：`predictor = 16384`、`step_index = 0`、nibbles `0x77`。
+    ///   第 0 帧 `16384 / 32768 = 0.5`；低 nibble 7：`step = 7`，`diff = 105 >> 3 = 13`，
+    ///   预测值 `16397`，索引 0 → 8；高 nibble 7：`step = 16`，`diff = 240 >> 3 = 30`，
+    ///   预测值 `16427`。⇒ `[0.5, 0.500396728515625, 0.501312255859375]`。
+    /// - 块 2：`predictor = -16384`、`step_index = 0`、nibbles `0x87`。
+    ///   第 0 帧 `-0.5`；低 nibble 7：`diff = 13`，预测值 `-16371`；高 nibble 8（带符号位，
+    ///   `delta = 0`）：`step = 16`，`diff = 16 >> 3 = 2`，预测值 `-16373`。
+    ///   ⇒ `[-0.5, -0.499603271484375, -0.499664306640625]`。
+    ///
+    /// 注入（红对照）：把块 1 的 `predictor` 低字节由 `0x00` 改成 `0x01`
+    /// （`16384` → `16385`）⇒ 第 0 帧变成 `16385 / 32768`，本条以样本值不等变红。
+    #[test]
+    fn a_minimal_wav_adpcm_ima_stream_decodes_to_expected_samples() {
+        let bytes = crate::testfix::wav_adpcm_ima_mono(
+            44_100,
+            &[
+                WavAdpcmImaMonoBlock {
+                    predictor: 16384,
+                    step_index: 0,
+                    nibbles: 0x77,
+                },
+                WavAdpcmImaMonoBlock {
+                    predictor: -16384,
+                    step_index: 0,
+                    nibbles: 0x87,
+                },
+            ],
+        );
+        let asset = decode_bytes(&bytes, &DecodeOptions::default())
+            .expect("a minimal but legal WAV IMA ADPCM stream must decode");
+        assert_eq!(asset.channels(), 1);
+        assert_eq!(asset.sample_rate(), 44_100);
+        assert_eq!(asset.pcm_format(), PcmFormat::S32);
+        assert_eq!(asset.frame_count(), 2 * WAV_ADPCM_IMA_MONO_FRAMES_PER_BLOCK);
+        let expected: &[f32] = &[
+            16384.0 / 32768.0,
+            16397.0 / 32768.0,
+            16427.0 / 32768.0,
+            -16384.0 / 32768.0,
+            -16371.0 / 32768.0,
+            -16373.0 / 32768.0,
+        ];
+        assert_eq!(asset.samples(), expected);
+    }
+
+    /// 判据（审计 404 A55/A113b / [ARCH-SEC-003]）：**步进索引非法的 IMA ADPCM 流被响亮拒绝，
+    /// 而不是崩溃**。
+    ///
+    /// 量什么：`decode_bytes` 对首块 `step_index = 89`（上游上限是 88）的同一条最小流
+    /// 的返回值。上游 `read_preamble` 以
+    /// `decode_error("adpcm (ima): invalid step index")` 拒绝该包；本 crate 把解码失败的
+    /// 包当 idle 跳过，流随即以 0 帧结束 ⇒ `decode_bytes` 返回 `Err`
+    /// （`DecodeError::EmptyStream`），进程不 panic、不产出半份资产。
+    #[test]
+    fn a_wav_adpcm_ima_stream_with_an_invalid_step_index_is_refused_not_a_panic() {
+        let bytes = crate::testfix::wav_adpcm_ima_mono(
+            44_100,
+            &[WavAdpcmImaMonoBlock {
+                predictor: 0,
+                step_index: 89,
+                nibbles: 0x00,
+            }],
+        );
+        assert!(
+            decode_bytes(&bytes, &DecodeOptions::default()).is_err(),
+            "a step index above 88 must be refused loudly, not decoded and not panicked"
+        );
     }
 
     /// 判据（串联物理流 / [ARCH-SEC-003]）：**两条物理流串联**的 Ogg 必须以

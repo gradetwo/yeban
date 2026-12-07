@@ -184,6 +184,83 @@ pub fn fmt_body_offset(bytes: &[u8]) -> Option<usize> {
     None
 }
 
+/// WAV IMA ADPCM（`wFormatTag = 0x0011`）单声道块：最小合法块是 5 字节、3 帧。
+///
+/// 布局（上游 `symphonia-format-riff-0.6.1` `wave/chunks.rs` `read_adpcm_fmt` 与
+/// `symphonia-codec-adpcm-0.6.1` `codec_ima_wav.rs` `decode_mono` 实测出来的约束，
+/// 不是可选的）：
+/// - `fmt ` 块体 20 字节：16 字节标准字段 + `cbSize = 2` + `samples_per_block`；
+///   `bits_per_sample` 必须为 4，否则上游在 `fmt ` 解析时就报错；
+/// - `block_align = 5` 是单声道最小值：`frames_per_block =
+///   (8 * (block_align - 4 * channels)) / (4 * channels) + 1 = 3`；
+/// - 块体：`predictor`（i16 小端）+ `step_index`（u8，必须 ≤ 88）+ 保留字节 +
+///   1 个 nibble 字节（低 nibble 先解、高 nibble 后解），共 3 帧；
+/// - `data` 块必须是整块的倍数，否则上游 `next_packet` 丢掉尾块、声明帧数与实解
+///   帧数对不上（本 crate 的时长对账容差是 0）。
+///   `fact` 块不需要：上游只在它存在时才读，声明帧数一律由 `data` 长度推导。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WavAdpcmImaMonoBlock {
+    /// 块首预测值（i16）；解出后第 0 帧就是它（归一化为 `predictor / 32768.0`）。
+    pub predictor: i16,
+    /// IMA 步进索引（0..=88）；> 88 时上游解码该包失败
+    /// （`decode_error("adpcm (ima): invalid step index")`），本 crate 随即把该包
+    /// 当 idle 跳过。
+    pub step_index: u8,
+    /// 2 个 nibble：低 4 位是第 1 帧、高 4 位是第 2 帧（第 0 帧是 `predictor` 本身）。
+    pub nibbles: u8,
+}
+
+/// 单声道 IMA ADPCM 每块的帧数（`block_align = 5` 时的最小合法值）。
+pub const WAV_ADPCM_IMA_MONO_FRAMES_PER_BLOCK: u64 = 3;
+
+/// 单声道 IMA ADPCM 的 `block_align`（字节/块）。
+pub const WAV_ADPCM_IMA_MONO_BLOCK_ALIGN: u16 = 5;
+
+/// 生成一个单声道 WAV IMA ADPCM 的 RIFF/WAVE 文件：`fmt `（8 + 20）+ `data`
+/// （8 + `blocks.len() * 5`）；RIFF 尺寸按最终真实长度回填。
+///
+/// `sample_rate` 只进 `fmt ` 声明（解码路径不依赖它）；`blocks` 为空时 `data` 块
+/// 长度为 0 —— 那是空流夹具，不是合法 ADPCM 流，判据不得拿它断言"能解出"。
+#[must_use]
+pub fn wav_adpcm_ima_mono(sample_rate: u32, blocks: &[WavAdpcmImaMonoBlock]) -> Vec<u8> {
+    let mut data = Vec::with_capacity(blocks.len() * usize::from(WAV_ADPCM_IMA_MONO_BLOCK_ALIGN));
+    for block in blocks {
+        data.extend_from_slice(&block.predictor.to_le_bytes());
+        data.push(block.step_index);
+        data.push(0); // 保留字节：上游读掉，不参与解码。
+        data.push(block.nibbles);
+    }
+    let byte_rate = sample_rate * u32::from(WAV_ADPCM_IMA_MONO_BLOCK_ALIGN);
+    let mut out = Vec::with_capacity(12 + 8 + 20 + 8 + data.len());
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&0u32.to_le_bytes()); // 占位，最后回填真实长度
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&20u32.to_le_bytes());
+    out.extend_from_slice(&0x0011u16.to_le_bytes()); // WAVE_FORMAT_ADPCM_IMA
+    out.extend_from_slice(&1u16.to_le_bytes()); // 单声道
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&WAV_ADPCM_IMA_MONO_BLOCK_ALIGN.to_le_bytes());
+    out.extend_from_slice(&4u16.to_le_bytes()); // bits_per_sample：ADPCM 固定 4
+    out.extend_from_slice(&2u16.to_le_bytes()); // cbSize：IMA 必须是 2
+    out.extend_from_slice(
+        &u16::try_from(WAV_ADPCM_IMA_MONO_FRAMES_PER_BLOCK)
+            .expect("frames per block fits u16")
+            .to_le_bytes(),
+    ); // samples_per_block：上游读掉忽略，照实填
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(
+        &u32::try_from(data.len())
+            .expect("fixture data fits u32")
+            .to_le_bytes(),
+    );
+    out.extend_from_slice(&data);
+    let riff_len = u32::try_from(out.len() - 8).expect("fixture fits u32");
+    out[4..8].copy_from_slice(&riff_len.to_le_bytes());
+    out
+}
+
 /// `WAVE_FORMAT_EXTENSIBLE`（tag `0xFFFE`）WAV 的参数：40 字节 `fmt ` 块体。
 ///
 /// 存在的理由：上游 `read_ext_fmt` 之后调用 `fix_wave_channel_mask`，其中
