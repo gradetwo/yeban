@@ -456,6 +456,12 @@ impl EditMark {
 /// `released` / `retired` / `retire_pending` 是**条数**（`released` / `retired` 是**本次**
 /// 释放 / 排空的条数，其余是**此刻**的长度）。它们全部来自
 /// `yeban-engine` 的快照槽与退役队列，不是从工程推算的。
+///
+/// 退役排空的三条新读数（T-FIX-2007163 返工，审计 T-AUDIT-20261206-418 O-05）：
+/// `retire_drain_interval_quanta` / `retire_quanta_since_drain` /
+/// `retire_reconciliation` 只在心跳内计算，量子以 [`EngineStats::quanta`]（音频时钟）
+/// 为准 —— `retired` 是**本次**排空的条数，而"量子差"量的是两次**非空**排空之间
+/// 音频时钟走过的量子数，不是墙钟、不是心跳跳数。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeartbeatReadings {
     /// 累计发布次数（`SnapshotSlot::published()`）。
@@ -472,6 +478,71 @@ pub struct HeartbeatReadings {
     pub retire_pending: usize,
     /// **本次**监听退役队列排空真的 `Drop` 掉的旧接收端条数（T-FIX-2005449）。
     pub monitor_retired: usize,
+    /// **本次**非空排空与**上一次**非空排空之间的量子差（`EngineStats::quanta` 之差）。
+    ///
+    /// 本次无排空 ⇒ `None`；首个非空排空没有前驱 ⇒ `None`；其后才是
+    /// `Some(本次量子 − 上次排空量子)`。换代（`reload` / `open_device_on`）后
+    /// 前驱清零 ⇒ 首个非空排空重新回到 `None`。
+    pub retire_drain_interval_quanta: Option<u64>,
+    /// 自最近一次非空排空以来走过的量子数。
+    ///
+    /// 排空后那一跳是 `Some(0)`，之后随音频时钟推进；从未排空过 ⇒ `None`。
+    /// 本跳无排空时它照常推进（不是"本次无排空就 `None`"——那是
+    /// `retire_drain_interval_quanta` 的口径）。
+    pub retire_quanta_since_drain: Option<u64>,
+    /// 静止点上的退役对账（宿主读数 vs [`EngineStats`] 退役字段）。
+    ///
+    /// 只在**本跳无新排空、队列为空、且排空后已跨过一个量子**时才给
+    /// `Some`；其余跳（包括刚排空的那一跳）都是 `None`。`None` ≠ 不一致，
+    /// 只是"还没到可以下结论的静止点"。
+    pub retire_reconciliation: Option<RetireReconciliation>,
+}
+
+/// 静止点上的一次退役对账：宿主侧读数 vs 引擎侧 [`EngineStats`] 退役字段。
+///
+/// 两边数的都是**同一条退役回收**的两面 —— 宿主在心跳里亲眼排空的累计条数
+/// （`EngineHost::retire_drained_observed`，私有字段），与引擎统计面累计真正出队并
+/// `Drop` 的条数（`EngineStats::retire_drained`，即 `RetireQueue::dropped()`）；
+/// 以及宿主精确读到的队列余量（`RetireQueue::pending()`）与引擎镜像的余量
+/// （`EngineStats::retire_pending`，静止点上与精确读恒等，见 `rt.rs` 的字段文档）。
+///
+/// 只有两对数**同时**相等才算对上。任一对不等 ⇒ [`Self::assert_matched`] 响亮失败
+/// （panic，带两对数）—— 对账是判据，不是摆设；生产路径的心跳本身**不**在这里
+/// panic（`heartbeat` 只如实报告 `matched == false`，由调用方 / 判据决定怎么响）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RetireReconciliation {
+    /// 宿主侧累计已排空的旧快照条数（心跳 + `drain_retired` 一并计数）。
+    pub host_drained: u64,
+    /// 引擎统计面累计真正出队并 `Drop` 的旧快照条数。
+    pub engine_drained: u64,
+    /// 宿主精确读到的退役队列余量（静止点上应为 0）。
+    pub host_pending: usize,
+    /// 引擎镜像的退役队列余量（静止点上应与精确读恒等）。
+    pub engine_pending: u64,
+}
+
+impl RetireReconciliation {
+    /// 两对读数是否同时相等。
+    #[must_use]
+    pub const fn matched(self) -> bool {
+        self.host_drained == self.engine_drained && self.host_pending as u64 == self.engine_pending
+    }
+
+    /// 对不上就响亮失败（panic，带两对数与"哪一对不等"）。
+    ///
+    /// 判据用它证明"不一致会被抓住"（`#[should_panic]`）；生产路径不调它，
+    /// 心跳只把 `matched == false` 的读数原样交出去。
+    pub fn assert_matched(self) {
+        assert!(
+            self.matched(),
+            "retire reconciliation mismatch: host_drained={} vs engine_drained={}; \
+             host_pending={} vs engine_pending={}",
+            self.host_drained,
+            self.engine_drained,
+            self.host_pending,
+            self.engine_pending,
+        );
+    }
 }
 
 /// 快照槽的计数读数（[`EngineHost::snapshot_counts`]，没有引擎时是 `None`）。
@@ -1392,6 +1463,21 @@ pub struct EngineHost {
     /// 跟着 `180144 B` 走 ⇒ GUI 链每一层都多背一份（台账 R725 逐帧实测）。
     runtime: Option<Box<EngineRuntime>>,
     retire: Option<RetireQueue>,
+    /// ⭐ **最近一次非空排空发生的引擎量子**（T-FIX-2007163 返工）。
+    ///
+    /// 量子以 [`EngineStats::quanta`]（音频时钟）为准。`reload` /
+    /// `open_device_on` 换代时重置为 `None`（新一代的引擎统计从 0 起，前驱不得
+    /// 跨代沿用）；心跳在非空排空的那一跳把它记成当时的量子。
+    last_retire_drain_quanta: Option<u64>,
+    /// ⭐ **宿主侧累计已排空的旧快照条数**（T-FIX-2007163 返工）。
+    ///
+    /// 心跳（[`EngineHost::heartbeat`]）与 [`EngineHost::drain_retired`]
+    ///（`pump` / `reload` 尾巴）**共用同一条计数**：两条路排的都是同一条
+    /// `RetireQueue`，只数心跳那一条会把 `pump` 的合法排空误判成"对账不一致"。
+    /// 换代时与 `last_retire_drain_quanta` 一起清零（新一代的
+    /// `EngineStats::retire_drained` 也是从 0 起）。静止点上拿它与
+    /// `EngineStats::retire_drained` 对账，见 [`RetireReconciliation`]。
+    retire_drained_observed: u64,
     /// ⭐ **A/B 盲听的分支句柄**（T-FIX-259，`[ARCH-RT-005]`）：
     /// [`crate::audition::project_branch`] 产物里的槽数组 + 提案快照句柄。
     ///
@@ -2416,6 +2502,11 @@ impl EngineHost {
         self.slot = Some(slot);
         self.runtime = Some(runtime);
         self.retire = Some(retire);
+        // ⭐ T-FIX-2007163 返工：换代重置退役排空 bookkeeping（新一代的引擎统计从 0
+        // 起，排空前驱与宿主累计不得跨代沿用；尾巴的 `drain_retired()` 排的是新
+        // 队列，本来就是 0，重置放它前面才干净）。
+        self.last_retire_drain_quanta = None;
+        self.retire_drained_observed = 0;
         self.events = Some(events);
         self.transport_mirror = Some(mirror);
         self.stats_mirror = Some(stats_mirror);
@@ -2616,6 +2707,10 @@ impl EngineHost {
         // ⭐ **stage 25**：运行时已经 move 进回调 ⇒ 统计只剩这份镜像可读。
         self.stats_mirror = Some(stats_mirror);
         self.retire = Some(retire);
+        // ⭐ T-FIX-2007163 返工：换代重置退役排空 bookkeeping（与 `reload` 同一条
+        // 口径：新一代的引擎统计从 0 起，前驱与宿主累计不得跨代沿用）。
+        self.last_retire_drain_quanta = None;
+        self.retire_drained_observed = 0;
         let endpoint_probe = handle.endpoint_probe();
         self.device = Some(handle);
         // 端点枚举移出 UI：专用线程立即在后台轮询，`device_health` 只读槽。
@@ -3187,6 +3282,9 @@ impl EngineHost {
                 retired: 0,
                 retire_pending: 0,
                 monitor_retired: 0,
+                retire_drain_interval_quanta: None,
+                retire_quanta_since_drain: None,
+                retire_reconciliation: None,
             };
         };
         let released = slot.prune();
@@ -3204,15 +3302,86 @@ impl EngineHost {
         if let Some(tap) = self.input_monitor_tap.as_ref() {
             tap.retry_pending();
         }
+        let retire_pending = self.retire.as_ref().map_or(0, RetireQueue::pending);
+        // ⭐ 借用顺序：`slot` 借的是 `self.slot`，而下面的两步要 `&mut self` ——
+        // 先把槽的三个读数取到局部变量里，再做可变借用（否则 E0502）。
+        let published = slot.published();
+        let pending_len = slot.pending_len();
+        let pruned = slot.pruned();
+        // ⭐ T-FIX-2007163 返工：退役排空的三条读数都在心跳内算（见
+        // `retire_drain_readings` 的口径）。没有引擎统计（`engine_stats()` 是
+        // `None`）时三条全是 `None` —— 不编造量子数。
+        self.note_retire_drain(retired);
+        let (retire_drain_interval_quanta, retire_quanta_since_drain, retire_reconciliation) =
+            match self.engine_stats() {
+                Some(stats) => self.retire_drain_readings(retired, retire_pending, stats),
+                None => (None, None, None),
+            };
         HeartbeatReadings {
-            published: slot.published(),
-            pending_len: slot.pending_len(),
-            pruned: slot.pruned(),
+            published,
+            pending_len,
+            pruned,
             released,
             retired,
-            retire_pending: self.retire.as_ref().map_or(0, RetireQueue::pending),
+            retire_pending,
             monitor_retired,
+            retire_drain_interval_quanta,
+            retire_quanta_since_drain,
+            retire_reconciliation,
         }
+    }
+
+    /// 宿主侧排空计数：心跳与 [`Self::drain_retired`] 共用的唯一记账点。
+    ///
+    /// 两条路排的都是同一条 `RetireQueue`，只数其中一条会把另一条的合法排空
+    /// 误判成对账不一致（`pump` / `reload` 尾巴的排空是生产路径的一部分）。
+    /// 饱和加法：累计量只增不减，溢出时钉在 `u64::MAX` 而不是回绕。
+    fn note_retire_drain(&mut self, drained: usize) {
+        self.retire_drained_observed = self.retire_drained_observed.saturating_add(drained as u64);
+    }
+
+    /// 心跳内算退役排空的三条读数（T-FIX-2007163 返工；量子 = 音频时钟）。
+    ///
+    /// 口径（简报原文，逐条兑现）：
+    /// * 本跳有非空排空 ⇒ `interval` 是本次量子 − 上次排空量子（首个非空排空
+    ///   无前驱 ⇒ `None`），`since_drain` 是 `Some(0)`，并把本次量子记成新的
+    ///   前驱；对账是 `None`（刚排空不是静止点）。
+    /// * 本跳无排空 ⇒ `interval` 是 `None`；`since_drain` 是当前量子 − 上次
+    ///   排空量子（从未排空 ⇒ `None`），随量子推进；**静止点**（队列为空、且
+    ///   排空后已跨过一个量子，即 `since_drain >= 1`）才给 `Some` 对账 ——
+    ///   跨过一个量子的等待是给设备腿的统计镜像留出追赶时间（镜像每量子发布一次，
+    ///   静止点上它与精确读恒等，见 `EngineStats::retire_pending` 的字段文档）。
+    /// * 对账比较宿主累计排空（[`Self::retire_drained_observed`]）与
+    ///   `EngineStats::retire_drained`、宿主精确余量与镜像余量；只报告，不 panic。
+    fn retire_drain_readings(
+        &mut self,
+        retired: usize,
+        retire_pending: usize,
+        stats: EngineStats,
+    ) -> (Option<u64>, Option<u64>, Option<RetireReconciliation>) {
+        let quanta = stats.quanta;
+        if retired > 0 {
+            let interval = self
+                .last_retire_drain_quanta
+                .map(|previous| quanta.saturating_sub(previous));
+            self.last_retire_drain_quanta = Some(quanta);
+            return (interval, Some(0), None);
+        }
+        let Some(previous) = self.last_retire_drain_quanta else {
+            return (None, None, None);
+        };
+        let since_drain = quanta.saturating_sub(previous);
+        let reconciliation = if retire_pending == 0 && since_drain >= 1 {
+            Some(RetireReconciliation {
+                host_drained: self.retire_drained_observed,
+                engine_drained: stats.retire_drained,
+                host_pending: retire_pending,
+                engine_pending: stats.retire_pending,
+            })
+        } else {
+            None
+        };
+        (None, Some(since_drain), reconciliation)
     }
 
     /// ⭐ T-FIX-2012319：取一次**新**的 VST3 故障状态（同一条只返回一次）。
@@ -4929,10 +5098,17 @@ impl EngineHost {
     ///
     /// 返回本次释放的条数。生产路径的正规调用点是 60Hz 心跳（[`Self::heartbeat`]）；
     /// 保留本函数是因为 [`Self::pump`]（走带路径）与 [`Self::reload`] 末尾也要它。
+    ///
+    /// ⭐ T-FIX-2007163 返工：这里排空的条数同样计进宿主侧累计（与心跳共用
+    /// [`Self::note_retire_drain`]）—— 否则 `pump` 的合法排空会在静止点对账里
+    /// 被误判成"宿主少记了"。它**不**碰排空的量子前驱（间隔只在心跳内算）。
     pub fn drain_retired(&mut self) -> usize {
-        self.retire
+        let drained = self
+            .retire
             .as_mut()
-            .map_or(0, |queue| queue.drain(RETIRE_CAPACITY))
+            .map_or(0, |queue| queue.drain(RETIRE_CAPACITY));
+        self.note_retire_drain(drained);
+        drained
     }
 }
 
@@ -5190,6 +5366,174 @@ mod tests {
         assert_eq!(host.drain_retired(), 0, "没有引擎时是 0");
         host.reload(&demo_project(), 2).expect("重建");
         assert_eq!(host.drain_retired(), 0, "同线程内换快照不产生退役项");
+    }
+
+    /// ⭐ T-FIX-2007163 返工：排空间隔读数会更新，静止点对账会出现且对得上。
+    ///
+    /// 驱动（控制腿，量子数全程手算）：`reload(.., 0)` ⇒ 量子 0；两次"改音量 →
+    /// 发布 → 推 1 个量子 → 心跳"各排空 1 条旧快照（量子 1 与量子 2）；再推 2 个
+    /// 量子到量子 4，心跳到静止点；最后 `reload` 换代，三条读数回到 `None`。
+    #[test]
+    fn retire_drain_interval_and_quiescent_reconciliation_update() {
+        let (port, mut host, track_id, before_db) = mixer_fixture();
+
+        // —— 第 1 次排空（量子 1）：发布后、读者还没换快照 ⇒ 本跳无排空。
+        commit_volume(&port, track_id, before_db, before_db - 6.0, 0);
+        let mark = EditMark::from_display(&port.display());
+        let outcome = host
+            .publish_project(&port.project(), mark)
+            .expect("增量发布");
+        assert_eq!(outcome, PublishOutcome::Published(2), "版本号 = 1 + 1");
+        let tick = host.heartbeat();
+        assert_eq!(tick.retired, 0, "读者还没走过新纪元 ⇒ 本跳无排空");
+        assert_eq!(
+            tick.retire_drain_interval_quanta, None,
+            "无排空 ⇒ interval None"
+        );
+        assert_eq!(
+            tick.retire_quanta_since_drain, None,
+            "从未排空 ⇒ since None"
+        );
+        assert_eq!(tick.retire_reconciliation, None, "无排空 ⇒ 没有对账");
+
+        assert_eq!(host.drive_audio(1), 1, "推 1 个量子（量子 0 → 1）");
+        assert_eq!(host.engine_stats().expect("统计").quanta, 1);
+        let tick = host.heartbeat();
+        assert_eq!(tick.retired, 1, "读者交出的旧快照由心跳排空");
+        assert_eq!(
+            tick.retire_drain_interval_quanta, None,
+            "首个非空排空无前驱"
+        );
+        assert_eq!(tick.retire_quanta_since_drain, Some(0), "排空后那一跳是 0");
+        assert_eq!(tick.retire_reconciliation, None, "刚排空不是静止点");
+        assert_eq!(host.engine_stats().expect("统计").retire_drained, 1);
+
+        // —— 第 2 次排空（量子 2）：间隔 = 2 − 1 = 1；排空前那一跳 since 仍是 0。
+        commit_volume(&port, track_id, before_db - 6.0, before_db - 12.0, 1);
+        let mark = EditMark::from_display(&port.display());
+        let outcome = host
+            .publish_project(&port.project(), mark)
+            .expect("增量发布");
+        assert_eq!(outcome, PublishOutcome::Published(3), "版本号 = 2 + 1");
+        let tick = host.heartbeat();
+        assert_eq!(tick.retired, 0, "读者还没换到第 3 版 ⇒ 本跳无排空");
+        assert_eq!(
+            tick.retire_drain_interval_quanta, None,
+            "无排空 ⇒ interval None"
+        );
+        assert_eq!(
+            tick.retire_quanta_since_drain,
+            Some(0),
+            "量子没动 ⇒ since 仍是 0"
+        );
+        assert_eq!(
+            tick.retire_reconciliation, None,
+            "还没跨过一个量子 ⇒ 没有对账"
+        );
+
+        assert_eq!(host.drive_audio(1), 1, "推 1 个量子（量子 1 → 2）");
+        let tick = host.heartbeat();
+        assert_eq!(tick.retired, 1, "第 2 条旧快照由心跳排空");
+        assert_eq!(tick.retire_drain_interval_quanta, Some(1), "间隔 = 2 − 1");
+        assert_eq!(tick.retire_quanta_since_drain, Some(0), "排空后那一跳是 0");
+        assert_eq!(tick.retire_reconciliation, None, "刚排空不是静止点");
+        assert_eq!(host.engine_stats().expect("统计").retire_drained, 2);
+
+        // —— 静止点（量子 4）：无新排空、队列为空、排空后跨过 2 个量子 ⇒ 对账出现且对上。
+        assert_eq!(host.drive_audio(2), 2, "推 2 个量子（量子 2 → 4）");
+        let tick = host.heartbeat();
+        assert_eq!(tick.retired, 0, "静止点本跳无新排空");
+        assert_eq!(
+            tick.retire_drain_interval_quanta, None,
+            "无排空 ⇒ interval None"
+        );
+        assert_eq!(tick.retire_quanta_since_drain, Some(2), "since 随量子推进");
+        let reconciliation = tick
+            .retire_reconciliation
+            .expect("静止点必须给对账（无排空 + 队列空 + 跨过一个量子）");
+        assert_eq!(reconciliation.host_drained, 2, "宿主累计排空 2 条");
+        assert_eq!(reconciliation.engine_drained, 2, "引擎累计排空 2 条");
+        assert_eq!(reconciliation.host_pending, 0, "静止点队列为空");
+        assert_eq!(reconciliation.engine_pending, 0, "镜像余量与精确读恒等");
+        assert!(reconciliation.matched(), "两对数都对上");
+        reconciliation.assert_matched();
+
+        // —— 换代重置：`reload` 之后三条读数回到 `None`（前驱与累计不清零会串代）。
+        host.reload(&demo_project(), 0).expect("重建");
+        let tick = host.heartbeat();
+        assert_eq!(tick.retired, 0, "新一代没有退役项");
+        assert_eq!(
+            tick.retire_drain_interval_quanta, None,
+            "换代后 interval 回到 None"
+        );
+        assert_eq!(
+            tick.retire_quanta_since_drain, None,
+            "换代后 since 回到 None"
+        );
+        assert_eq!(tick.retire_reconciliation, None, "换代后对账回到 None");
+        assert_eq!(
+            host.engine_stats().expect("统计").retire_drained,
+            0,
+            "新一代统计从 0 起"
+        );
+    }
+
+    /// ⭐ T-FIX-2007163 返工：对账不一致会响亮失败。
+    ///
+    /// 对不上的两种形态（累计排空数不等 / 队列余量不等）各自都必须让
+    /// `assert_matched()` panic，且 panic 信息里带两对数；对得上的那一份调
+    /// `assert_matched()` 必须安静通过（不是"一律 panic"）。
+    #[test]
+    fn retire_reconciliation_mismatch_fails_loudly() {
+        let matched = RetireReconciliation {
+            host_drained: 2,
+            engine_drained: 2,
+            host_pending: 0,
+            engine_pending: 0,
+        };
+        assert!(matched.matched(), "两对数相等 ⇒ 对得上");
+        matched.assert_matched();
+
+        let mismatches = [
+            (
+                "累计排空数不等",
+                RetireReconciliation {
+                    host_drained: 2,
+                    engine_drained: 3,
+                    host_pending: 0,
+                    engine_pending: 0,
+                },
+            ),
+            (
+                "队列余量不等",
+                RetireReconciliation {
+                    host_drained: 2,
+                    engine_drained: 2,
+                    host_pending: 0,
+                    engine_pending: 1,
+                },
+            ),
+        ];
+        for (label, reconciliation) in mismatches {
+            assert!(!reconciliation.matched(), "{label}：必须判为对不上");
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                reconciliation.assert_matched();
+            }));
+            let error = caught.expect_err(&format!("{label}：不一致必须响亮失败"));
+            let message = error
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| error.downcast_ref::<&str>().copied())
+                .unwrap_or("");
+            assert!(
+                message.contains("retire reconciliation mismatch"),
+                "{label}：panic 信息必须点名对账不一致，实得 {message:?}",
+            );
+            assert!(
+                message.contains("host_drained=2") && message.contains("engine_drained="),
+                "{label}：panic 信息必须带两对数，实得 {message:?}",
+            );
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -5645,6 +5989,10 @@ mod tests {
                 retired: 0,
                 retire_pending: 0,
                 monitor_retired: 0,
+                // ⭐ T-FIX-2007163 返工：没有引擎时三条退役排空读数全是 `None`。
+                retire_drain_interval_quanta: None,
+                retire_quanta_since_drain: None,
+                retire_reconciliation: None,
             }
         );
         assert!(host.snapshot_counts().is_none());
