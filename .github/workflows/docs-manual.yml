@@ -45,8 +45,8 @@ jobs:
 
       - name: Run manual quality gates
         # Note on screenshot placeholders (coordinated with ISS-MWZOOCKV-60321E):
-        # Currently all 170 screenshot sites are placeholders until real UI captures
-        # land in figures/. This gate reports the exact placeholder/image counts loudly;
+        # Real UI captures have landed in figures/ for most screenshot sites; a few
+        # placeholders remain. This gate reports the exact placeholder/image counts loudly;
         # enable --strict-screenshots once real figures are committed.
         run: |
           python3 scripts/gates/check_manual_quality.py \

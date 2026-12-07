@@ -108,7 +108,7 @@
   「诊断包已写出：<完整路径>（<字节数> 字节；包含工程文档 JSON / 不含工程文件（默认隐私口径））」，
   即路径、字节数与是否含工程 JSON 三样都在弹窗里（回执句子由
   `crates/yeban-app/src/undo.rs:974-984` 构造并 `eprintln!`，经
-  `crates/yeban-app/src/host.rs:40089-40109` 的 `show_diagnostics_export`
+  `crates/yeban-app/src/host.rs:40557-40577` 的 `show_diagnostics_export`
   用 `report_notice` 原样显示到 Toast）；失败时改为
   「诊断包导出失败：<原因>」（`crates/yeban-app/src/undo.rs:994-995`），
   并同样进 Toast 与 stderr。
