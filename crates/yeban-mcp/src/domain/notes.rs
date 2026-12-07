@@ -6767,30 +6767,17 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
 /// 出现 `kind` / `edgeId` / `value` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRoutingGainField"`）。
 fn reject_routing_gain_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !SET_ROUTING_GAIN_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{SET_ROUTING_GAIN_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {SET_ROUTING_GAIN_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRoutingGainField",
-            "unsupportedFields": unknown,
-            "supportedRoutingGainFields": SET_ROUTING_GAIN_FIELDS,
-            "hint": "增益字段是 `value` (不是 `gainDb`); 路由边由操作对象自带的 \
+    reject_unknown_keys_full(
+        object,
+        &SET_ROUTING_GAIN_FIELDS,
+        SET_ROUTING_GAIN_KIND,
+        "unknownRoutingGainField",
+        "supportedRoutingGainFields",
+        Some(
+            "增益字段是 `value` (不是 `gainDb`); 路由边由操作对象自带的 \
                      `edgeId` 寻址, 嵌套的 `trackId` 不会被读取",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `disconnectRouting` 操作对象里 [`DISCONNECT_ROUTING_FIELDS`] 之外的键。
@@ -6805,30 +6792,17 @@ fn reject_routing_gain_fields(object: &Map<String, Value>) -> Result<(), Fault> 
 /// 出现 `kind` / `edgeId` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownDisconnectRoutingField"`）。
 fn reject_disconnect_routing_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !DISCONNECT_ROUTING_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{DISCONNECT_ROUTING_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {DISCONNECT_ROUTING_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownDisconnectRoutingField",
-            "unsupportedFields": unknown,
-            "supportedDisconnectRoutingFields": DISCONNECT_ROUTING_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `edgeId`); 断开前的整条边由 \
+    reject_unknown_keys_full(
+        object,
+        &DISCONNECT_ROUTING_FIELDS,
+        DISCONNECT_ROUTING_KIND,
+        "unknownDisconnectRoutingField",
+        "supportedDisconnectRoutingFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `edgeId`); 断开前的整条边由 \
                      `compile` 从当前文档读, 不需要 (也不接受) 调用方声明",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 非音频片段用 `setClipPlacementFade` 改淡值时的结构化拒绝。
@@ -7248,11 +7222,13 @@ fn parse_key_signature(value: &Value) -> Result<Option<KeySignature>, Fault> {
 }
 
 /// 通用的"只认这几个键"检查（⛔ 多写一个键不静默丢弃）。
-fn reject_unknown_keys(
+fn reject_unknown_keys_full(
     object: &Map<String, Value>,
     allowed: &[&str],
     kind: &str,
     reason: &str,
+    supported_key: &str,
+    hint: Option<&str>,
 ) -> Result<(), Fault> {
     let mut unknown: Vec<&str> = object
         .keys()
@@ -7263,18 +7239,30 @@ fn reject_unknown_keys(
         return Ok(());
     }
     unknown.sort_unstable();
+    let mut data = Map::new();
+    data.insert("reason".to_owned(), Value::from(reason));
+    data.insert("unsupportedFields".to_owned(), serde_json::json!(unknown));
+    data.insert(supported_key.to_owned(), serde_json::json!(allowed));
+    if let Some(h) = hint {
+        data.insert("hint".to_owned(), Value::from(h));
+    }
     Err(Fault::domain_with_data(
         ErrorCode::InvalidParameterRange,
         format!(
             "`{kind}` 操作里有不支持的键: {} (支持集合只有 {allowed:?})",
             unknown.join(", ")
         ),
-        serde_json::json!({
-            "reason": reason,
-            "unsupportedFields": unknown,
-            "supportedFields": allowed,
-        }),
+        Value::Object(data),
     ))
+}
+
+fn reject_unknown_keys(
+    object: &Map<String, Value>,
+    allowed: &[&str],
+    kind: &str,
+    reason: &str,
+) -> Result<(), Fault> {
+    reject_unknown_keys_full(object, allowed, kind, reason, "supportedFields", None)
 }
 
 /// 读一个**必填**的有限 `f64`（必须是 JSON 数字）。
@@ -7320,31 +7308,18 @@ fn read_required_string(object: &Map<String, Value>, field: &str) -> Result<Stri
 
 /// 拒绝 `connectRouting` 里 [`CONNECT_ROUTING_FIELDS`] 之外的键。
 fn reject_connect_routing_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !CONNECT_ROUTING_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{CONNECT_ROUTING_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {CONNECT_ROUTING_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownConnectRoutingField",
-            "unsupportedFields": unknown,
-            "supportedConnectRoutingFields": CONNECT_ROUTING_FIELDS,
-            "hint": "本形态是**平铺**的 (⛔ 不嵌套 `edge: {{...}}` 对象): \
+    reject_unknown_keys_full(
+        object,
+        &CONNECT_ROUTING_FIELDS,
+        CONNECT_ROUTING_KIND,
+        "unknownConnectRoutingField",
+        "supportedConnectRoutingFields",
+        Some(
+            "本形态是**平铺**的 (⛔ 不嵌套 `edge: {{...}}` 对象): \
                      `edgeId`/`sourceNode`/`destinationNode`/`edgeKind` 四个必填, \
                      `gainDb` 可选 (`null` 或省略都 = 单位增益)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 读一个**必填**的路由类型名（取值与线协议逐字相同，⛔ 不发明拼写）。
@@ -7436,31 +7411,18 @@ fn read_optional_finite_f32(
 /// **决定**（理由见 [`ADD_TRACK_FIELDS`] 与 [`NoteOp::AddTrack`] 的文档）：新实体
 /// 无内容可清。多写一个键是**响亮失败**，⛔ 不静默丢弃。
 fn reject_add_track_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !ADD_TRACK_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{ADD_TRACK_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {ADD_TRACK_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownAddTrackField",
-            "unsupportedFields": unknown,
-            "supportedAddTrackFields": ADD_TRACK_FIELDS,
-            "hint": "本形态只收 `kind`/`trackId`/`name`/`trackKind` 四个键; 四个集合 \
+    reject_unknown_keys_full(
+        object,
+        &ADD_TRACK_FIELDS,
+        ADD_TRACK_KIND,
+        "unknownAddTrackField",
+        "supportedAddTrackFields",
+        Some(
+            "本形态只收 `kind`/`trackId`/`name`/`trackKind` 四个键; 四个集合 \
                      (devices/macros/automationLanes/clips) 与 folderId/color 以及五个 \
                      混音标量**不在**载荷里 —— 新实体用**空形状** (见本形态的文档)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 读一个**必填**的非空字符串（⛔ 空串不做真值强转，直接拒绝）。
@@ -7640,61 +7602,35 @@ fn read_optional_add_track_id(
 /// （`unknownAddRoutingNodeField`）：两条形态虽然载荷同型，但它们做的是**相反**的事，
 /// 共用一个 `reason` 会让"是哪一次调用被拒"从 `reason` 上读不出来。
 fn reject_add_routing_node_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !ADD_ROUTING_NODE_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{ADD_ROUTING_NODE_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {ADD_ROUTING_NODE_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownAddRoutingNodeField",
-            "unsupportedFields": unknown,
-            "supportedAddRoutingNodeFields": ADD_ROUTING_NODE_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份由 \
+    reject_unknown_keys_full(
+        object,
+        &ADD_ROUTING_NODE_FIELDS,
+        ADD_ROUTING_NODE_KIND,
+        "unknownAddRoutingNodeField",
+        "supportedAddRoutingNodeFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份由 \
                      `yeban_query_project` 的 `routing_graph.nodes` 报出 —— ⚠ 模型**不要求**\
                      它对应一条真实音轨 (只查节点不重复、且每条边的两端都在 `nodes` 里), \
                      所以存量音轨要先 `addRoutingNode` 才成为节点 (`addTrack` 新建的轨已自动接线); 边由 `edgeId` \
                      寻址 (节点与边是两种实体)",
-        }),
-    ))
+        ),
+    )
 }
 
 fn reject_remove_routing_node_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_ROUTING_NODE_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_ROUTING_NODE_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_ROUTING_NODE_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveRoutingNodeField",
-            "unsupportedFields": unknown,
-            "supportedRemoveRoutingNodeFields": REMOVE_ROUTING_NODE_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份取自 \
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_ROUTING_NODE_FIELDS,
+        REMOVE_ROUTING_NODE_KIND,
+        "unknownRemoveRoutingNodeField",
+        "supportedRemoveRoutingNodeFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `nodeId`); 节点身份取自 \
                      `yeban_query_project` 的 `routing_graph.nodes`, 边由 `edgeId` 寻址 \
                      (那个键属于 `setRoutingGain` / `disconnectRouting`)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `removeSection` 操作对象里 [`REMOVE_SECTION_FIELDS`] 之外的键。
@@ -7710,31 +7646,18 @@ fn reject_remove_routing_node_fields(object: &Map<String, Value>) -> Result<(), 
 /// 出现 `kind` / `sectionId` / `sectionName` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRemoveSectionField"`）。
 fn reject_remove_section_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_SECTION_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_SECTION_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_SECTION_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveSectionField",
-            "unsupportedFields": unknown,
-            "supportedRemoveSectionFields": REMOVE_SECTION_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `sectionId` / `sectionName`，后两者二选一); 段落身份取自 \
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_SECTION_FIELDS,
+        REMOVE_SECTION_KIND,
+        "unknownRemoveSectionField",
+        "supportedRemoveSectionFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `sectionId` / `sectionName`，后两者二选一); 段落身份取自 \
                      `yeban_query_project` 的 `entities[]` 里 `kind == \"section\"` 的条目, \
                      撤销载荷 `previousSection` 由服务端从当前文档读 (不接受调用方声明)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `removeScene` 操作对象里 [`REMOVE_SCENE_FIELDS`] 之外的键。
@@ -7750,31 +7673,18 @@ fn reject_remove_section_fields(object: &Map<String, Value>) -> Result<(), Fault
 /// 出现 `kind` / `sceneId` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRemoveSceneField"`）。
 fn reject_remove_scene_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_SCENE_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_SCENE_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_SCENE_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveSceneField",
-            "unsupportedFields": unknown,
-            "supportedRemoveSceneFields": REMOVE_SCENE_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `sceneId`); 场景身份取自 \
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_SCENE_FIELDS,
+        REMOVE_SCENE_KIND,
+        "unknownRemoveSceneField",
+        "supportedRemoveSceneFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `sceneId`); 场景身份取自 \
                      `yeban_query_project` 的 `entities[]` 里 `kind == \"scene\"` 的条目, \
                      撤销载荷 `previousScene` 由服务端从当前文档读 (不接受调用方声明)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `removeTrack` 操作对象里 [`REMOVE_TRACK_FIELDS`] 之外的键。
@@ -7796,31 +7706,18 @@ fn reject_remove_scene_fields(object: &Map<String, Value>) -> Result<(), Fault> 
 /// 出现 `kind` / `trackId` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRemoveTrackField"`）。
 fn reject_remove_track_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_TRACK_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_TRACK_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_TRACK_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveTrackField",
-            "unsupportedFields": unknown,
-            "supportedRemoveTrackFields": REMOVE_TRACK_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `trackId`); 音轨身份取自 \
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_TRACK_FIELDS,
+        REMOVE_TRACK_KIND,
+        "unknownRemoveTrackField",
+        "supportedRemoveTrackFields",
+        Some(
+            "本形态的载荷是空的 (只认 `kind` 与 `trackId`); 音轨身份取自 \
                      `yeban_query_project` 的 `tracks` 字段, 撤销载荷 `previousTrack` \
                      由服务端从当前文档读 (不接受调用方声明)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `insertDevice` 操作对象里 [`INSERT_DEVICE_FIELDS`] 之外的键。
@@ -7873,31 +7770,18 @@ fn reject_insert_device_fields(object: &Map<String, Value>) -> Result<(), Fault>
 /// 出现 `kind` / `trackId` / `deviceId` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRemoveDeviceField"`）。
 fn reject_remove_device_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_DEVICE_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_DEVICE_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_DEVICE_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveDeviceField",
-            "unsupportedFields": unknown,
-            "supportedRemoveDeviceFields": REMOVE_DEVICE_FIELDS,
-            "hint": "本形态只认 `kind` / `trackId` / `deviceId`; 设备身份取自 \
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_DEVICE_FIELDS,
+        REMOVE_DEVICE_KIND,
+        "unknownRemoveDeviceField",
+        "supportedRemoveDeviceFields",
+        Some(
+            "本形态只认 `kind` / `trackId` / `deviceId`; 设备身份取自 \
                      `yeban_query_engine_state` 的 `tracks[].devices[].deviceId`, \
                      撤销载荷 `previousDevice` 由服务端从当前文档读 (不接受调用方声明)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `moveDevice` 操作对象里 [`MOVE_DEVICE_FIELDS`] 之外的键。
@@ -7906,30 +7790,17 @@ fn reject_remove_device_fields(object: &Map<String, Value>) -> Result<(), Fault>
 /// 出现 `kind` / `trackId` / `fromSlot` / `toSlot` 之外的键 ⇒ `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownMoveDeviceField"`）。
 fn reject_move_device_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !MOVE_DEVICE_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{MOVE_DEVICE_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {MOVE_DEVICE_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownMoveDeviceField",
-            "unsupportedFields": unknown,
-            "supportedMoveDeviceFields": MOVE_DEVICE_FIELDS,
-            "hint": "本形态只认 `kind` / `trackId` / `fromSlot` / `toSlot`; 槽位来自 \
+    reject_unknown_keys_full(
+        object,
+        &MOVE_DEVICE_FIELDS,
+        MOVE_DEVICE_KIND,
+        "unknownMoveDeviceField",
+        "supportedMoveDeviceFields",
+        Some(
+            "本形态只认 `kind` / `trackId` / `fromSlot` / `toSlot`; 槽位来自 \
                      `yeban_query_engine_state` 的 `tracks[].devices[].slotIndex`",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 把 `device` 载荷对象解析成 [`DeviceDefinition`]。
@@ -8427,30 +8298,17 @@ fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fau
 }
 
 fn reject_set_scene_op_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !SET_SCENE_OP_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{SET_SCENE_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {SET_SCENE_OP_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownSetSceneOpField",
-            "unsupportedFields": unknown,
-            "supportedSetSceneOpFields": SET_SCENE_OP_FIELDS,
-            "hint": "寻址与属性都在 `scene` 对象里 (与 `removeScene` 不同: 那个把 \
+    reject_unknown_keys_full(
+        object,
+        &SET_SCENE_OP_FIELDS,
+        SET_SCENE_KIND,
+        "unknownSetSceneOpField",
+        "supportedSetSceneOpFields",
+        Some(
+            "寻址与属性都在 `scene` 对象里 (与 `removeScene` 不同: 那个把 \
                      `sceneId` 放在操作对象顶层)",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `setScene` 的 `scene` **载荷对象**里 [`SET_SCENE_FIELDS`] 之外的键。
@@ -9472,29 +9330,17 @@ fn reject_point_removal_op_fields(object: &Map<String, Value>) -> Result<(), Fau
 /// 出现 [`SET_ASSET_FIELDS`] 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownSetAssetField"`）。
 fn reject_set_asset_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !SET_ASSET_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{SET_ASSET_KIND}` 操作里有不支持的键: {} (支持集合只有 {SET_ASSET_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownSetAssetField",
-            "unsupportedFields": unknown,
-            "supportedSetAssetFields": SET_ASSET_FIELDS,
-            "hint": "可改的只有 `license` / `originalPath`; \
+    reject_unknown_keys_full(
+        object,
+        &SET_ASSET_FIELDS,
+        SET_ASSET_KIND,
+        "unknownSetAssetField",
+        "supportedSetAssetFields",
+        Some(
+            "可改的只有 `license` / `originalPath`; \
                      `hash`/`byteLen`/`mediaKind` 是**内容身份或内容事实**, ⛔ 不可改",
-        }),
-    ))
+        ),
+    )
 }
 
 /// 拒绝 `removeAsset` 操作对象里 [`REMOVE_ASSET_FIELDS`] 之外的键。
@@ -9508,56 +9354,28 @@ fn reject_set_asset_fields(object: &Map<String, Value>) -> Result<(), Fault> {
 /// 出现 `kind` / `assetHash` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRemoveAssetField"`）。
 fn reject_remove_asset_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_ASSET_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_ASSET_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_ASSET_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveAssetField",
-            "unsupportedFields": unknown,
-            "supportedRemoveAssetFields": REMOVE_ASSET_FIELDS,
-            "hint": "本形态**自带寻址**: 资产身份写在操作对象的 `assetHash` 上 \
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_ASSET_FIELDS,
+        REMOVE_ASSET_KIND,
+        "unknownRemoveAssetField",
+        "supportedRemoveAssetFields",
+        Some(
+            "本形态**自带寻址**: 资产身份写在操作对象的 `assetHash` 上 \
                      (⛔ 不是工具顶层的 `trackId`/`clipId`)",
-        }),
-    ))
+        ),
+    )
 }
 
 fn reject_remove_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let mut unknown: Vec<&str> = object
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !REMOVE_CLIP_FIELDS.contains(key))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
-        format!(
-            "`{REMOVE_CLIP_KIND}` 操作里有不支持的键: {} \
-             (支持集合只有 {REMOVE_CLIP_FIELDS:?})",
-            unknown.join(", ")
-        ),
-        serde_json::json!({
-            "reason": "unknownRemoveClipField",
-            "unsupportedFields": unknown,
-            "supportedRemoveClipFields": REMOVE_CLIP_FIELDS,
-            "hint": "要取走的片段池条目是工具顶层的 `clipId` (这个形态自带空载荷)",
-        }),
-    ))
+    reject_unknown_keys_full(
+        object,
+        &REMOVE_CLIP_FIELDS,
+        REMOVE_CLIP_KIND,
+        "unknownRemoveClipField",
+        "supportedRemoveClipFields",
+        Some("要取走的片段池条目是工具顶层的 `clipId` (这个形态自带空载荷)"),
+    )
 }
 
 /// 拒绝 `ops[].point` 对象里 [`REMOVE_POINT_FIELDS`] 之外的键。
