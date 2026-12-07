@@ -338,6 +338,7 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 | P1（承接 `tools-domain`） | "十工具领域实现未接线" | **本轮关闭**：`yeban_render_master` 的渲染本体已接线，**本 crate 的工具路径上不再有任何实现级出口** |
 | P8 | `BUSY` 不可达 | 仍 pending（异步渲染管线**已落地**；渲染路径本身无并发门，故仍不发 `BUSY` —— 不可达的理由已变，不是架构未落地） |
 | 已退役（`#221`） | 采样器绑定那个键 | **不再登记** —— SFZ 采样器现已可用（`TrackV3.sampler` → 引擎 SFZ 支路）。本条保留为历史；现行全集以 `KNOWN_UNSUPPORTED_KEYS` 为唯一事实源 |
+| 已退役（`T-FIX-2012331`） | `sfzTuneCcModulation` / `sfzVolumeCcModulation` | **不再登记** —— `tune` / `volume` 族 CC 调制已由 `with_cc(project)` 接成离线 CC 探针并真的乘进播放速率/增益；正向判据 `volume_and_tune_cc_modulation_reach_the_offline_wave`。现行全集 10 → 8 项，以 `KNOWN_UNSUPPORTED_KEYS` 为唯一事实源 |
 | pending | `noteRatchet` 展开 / `probability` 确定性触发 / 弯音曲线 / 滑音 / 歌词-音素歌声合成 | `noteRatchet` 与 `probability` **已实现**（连击按引擎格点展开；概率触发走 `MidiNote::triggers` 确定性判定，`rng_seed` 为唯一熵输入；两者已不在 `unsupported` 里）；弯音曲线 / 滑音 / 歌词-音素歌声合成**仍未实现** |
 | ~~pending~~ | ~~placement 循环的第二遍及以后~~ | **已关闭**（`#241`：循环重复在渲染层展开，`clipLoopRepetition` 已退役） |
 

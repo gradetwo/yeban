@@ -6754,44 +6754,10 @@ fn the_known_unsupported_list_is_not_decoration() {
             }
         }),
     ));
-    // ⑯ `sfzTuneCcModulation`：命中区域声明了 `tune_oncc1`（CC 调制，本层没有 CC 状态）。
-    triggers.push((
-        "sfzTuneCcModulation",
-        Box::new({
-            let scratch = &scratch;
-            move || {
-                let dir = scratch.join("tune-cc-sfz");
-                fs::create_dir_all(&dir).expect("建目录");
-                write_constant_wav(&dir.join("t.wav"), 0.5, 480, 48_000);
-                fs::write(
-                    dir.join("t.sfz"),
-                    "<region> sample=t.wav key=69 tune_oncc1=50\n",
-                )
-                .expect("写带 tune_oncc 的 sfz");
-                let path = dir.join("t.sfz").display().to_string();
-                render_or_ok(&project_with_sampler(Some(&path)), "sfz-tune-cc")
-            }
-        }),
-    ));
-    // ⑰ `sfzVolumeCcModulation`：命中区域声明了 `volume_oncc1`（CC 调制，本层没有 CC 状态）。
-    triggers.push((
-        "sfzVolumeCcModulation",
-        Box::new({
-            let scratch = &scratch;
-            move || {
-                let dir = scratch.join("volume-cc-sfz");
-                fs::create_dir_all(&dir).expect("建目录");
-                write_constant_wav(&dir.join("v.wav"), 0.5, 480, 48_000);
-                fs::write(
-                    dir.join("v.sfz"),
-                    "<region> sample=v.wav key=69 volume_oncc1=-6\n",
-                )
-                .expect("写带 volume_oncc 的 sfz");
-                let path = dir.join("v.sfz").display().to_string();
-                render_or_ok(&project_with_sampler(Some(&path)), "sfz-volume-cc")
-            }
-        }),
-    ));
+    // ⑯ `sfzTuneCcModulation` / ⑰ `sfzVolumeCcModulation` **已退役**
+    //    （T-FIX-2012331）：`with_cc(project)` 把这两族 CC 调制接成离线探针，
+    //    `note_wave` 真的乘进播放速率/增益；正向判据见 `domain/sfz.rs` 的
+    //    `volume_and_tune_cc_modulation_reach_the_offline_wave`。清单只剩 8 项。
     // 清单与触发器**逐条重合**（两方向都查：少一个触发器 ⇒ 清单腐烂；多一个 ⇒ 清单漏登记）。
     let listed: Vec<&str> = KNOWN_UNSUPPORTED_KEYS.to_vec();
     let covered: Vec<&str> = triggers.iter().map(|(key, _)| *key).collect();

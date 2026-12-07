@@ -58,8 +58,8 @@
 //! | `busTrackClips` | 非源节点（总线/主轨）上的片段没有渲染（只有源节点有音源） |
 //! | `sidechainRouting` | 侧链边是**键输入**的数据形态，本渲染器**有键输入消费面（v1）**：压缩器的检波器可读键信号（`Compressor::process_gain_with_key`），离线 `RenderPlan::attach_key_armed_nodes` 按目的武装 / 源在保留子图 / 源层号 ≤ 目的层号（同层按拓扑序求值，成环边整组落选） / 每目的边身份升序第一条合格边挂接。⚠ `#315`：**这个键的判据是"图里有没有这种数据"**（一条两端都到不了 master 的悬挂边也照报），**说不出"发生了什么事"**。`#337` 起侧链边**不再**被当成普通音频边求和（修前平行时会 +6.0206 dB），因此"实际发生了什么"要看三个读数：`data.sidechainEdgesSummedAsOrdinaryAudio`（**真的被当成普通音频边求和进母带了几条**，修后恒 `0`）、`data.sidechainEdgesInRoutingGraph`（声明了几条）、以及 `data.sidechainEdgesDeclaredWithoutKeyInput`（**声明了、但没有键输入路径**的条数）。`0 / 0 / 0` = 没有侧链；`0 / N / K` = N 条侧链声明了、K 条没有被求值（K = N 时一条都没有被求值）；`0 / N / 0` = 全部求值。修前 `#315` 的两个数**都不存在** ⇒ "报不支持却悄悄 +6.0206 dB"在响应里连一个字都没有（`#314` 的缺陷） |
 //! | `sfzAmplitude` | ⭐ `#274`：命中区域的 **`amplitude_oncc*`（CC 调制那一半）** 没有求值 —— 静态 `amplitude` 已由引擎的 SFZ 支路应用；CC 增量需要 CC 状态，本层没有。**只**在真的声明了 CC 调制时出现（静态 `amplitude=50` ⇒ ⛔ 不报） |
-//! | `sfzTuneCcModulation` | ⭐ `#223`：命中区域的 **`tune` 的 CC 调制**（`tune*ccN`，`pitch*ccN` 亦归此族）没有求值 —— 基准 `tune` 已烘进 `pitch_ratio`，CC 增量需要 CC 状态，本层没有。只在真的声明时出现 |
-//! | `sfzVolumeCcModulation` | ⭐ `#223`：命中区域的 **`volume` 的 CC 调制**（`volume*ccN` / `gain_ccN`）没有求值 —— 基准 `volume` 已折进 `total_gain()`，CC 增量（dB）需要 CC 状态，本层没有。只在真的声明时出现 |
+//! | ~~`sfzTuneCcModulation`~~ | ⭐ **已退役（T-FIX-2012331）**：`tune` / `pitch` 族的 CC 调制已由 `with_cc(project)` 接成离线 CC 探针，`note_wave` 用它乘进播放速率；`volume` / `gain` 族同理乘进增益。判据 `volume_and_tune_cc_modulation_reach_the_offline_wave`（`domain/sfz.rs`）钉住真的消费，报它就是假话 |
+//! | ~~`sfzVolumeCcModulation`~~ | ⭐ **已退役（T-FIX-2012331）**：见上一行；`volume_oncc*` 已乘进 `volume_ratio_with_baked`，`unsupported` 不再登记 |
 //!
 //! ⚠ **`sfzSampler` 这个键已经退役**（`#221`）：`#220` 的第 324 条指出，模块文档
 //! 曾承诺"会把 `sfzSampler` 放进 `unsupported`"，而代码里**没有任何地方读 `sampler`**
@@ -936,8 +936,11 @@ pub const PLUGIN_MIXED_SOURCE_KIND: &str = "plugin-instrument+audio-clip";
 ///
 /// ⚠ `sfzAmplitude` **收窄不退役**：静态 `amplitude` 已由引擎应用，但
 /// `amplitude_oncc*` 需要 CC 状态（本层没有）⇒ 只有 **CC 那一半**仍登记。
-/// `sfzTuneCcModulation` / `sfzVolumeCcModulation` 同理（模型没有 CC 状态）。
-pub const KNOWN_UNSUPPORTED_KEYS: [&str; 10] = [
+/// ⭐ `sfzTuneCcModulation` / `sfzVolumeCcModulation` **已退役**（T-FIX-2012331）：
+/// `tune` / `volume` 族的 CC 调制已由 `with_cc(project)` 接成离线 CC 探针并真的
+/// 乘进播放速率与增益（判据 `volume_and_tune_cc_modulation_reach_the_offline_wave`）；
+/// 再报它们就是把已经消费的东西说成没消费。
+pub const KNOWN_UNSUPPORTED_KEYS: [&str; 8] = [
     "audioClips",
     "automationLanes",
     "busTrackClips",
@@ -946,8 +949,6 @@ pub const KNOWN_UNSUPPORTED_KEYS: [&str; 10] = [
     "noteLyrics",
     "sidechainRouting",
     "sfzAmplitude",
-    "sfzTuneCcModulation",
-    "sfzVolumeCcModulation",
 ];
 
 /// 资产字节的只读提供者（`ARCH-SEC-003` 的 `assets/{sha256}` 会话 CAS 池）。
@@ -1700,7 +1701,7 @@ fn json_f32(value: Option<f32>) -> Value {
 ///
 /// ## 为什么走 `warnings[]` 而不是 `unsupported`
 ///
-/// `unsupported` / `KNOWN_UNSUPPORTED_KEYS`（`#221`/`#223`，现 10 项）的口径是
+/// `unsupported` / `KNOWN_UNSUPPORTED_KEYS`（`#221`/`#223`，现 8 项）的口径是
 /// "**我们会静默少做什么**"（第 324 条：清单必须逐项可触发）。削波不是"少做了什么"
 /// —— 渲染把工程里的一切都算对了，**结果本身**就是过载的。把它塞进
 /// `KNOWN_UNSUPPORTED_KEYS` 会让那份清单的含义漂移（"不支持削波"？说不通），
@@ -7600,12 +7601,9 @@ fn build_source(
             if sampler_runs && survey.notes_with_amplitude_cc > 0 {
                 note_unsupported(unsupported, counts, "sfzAmplitude");
             }
-            if sampler_runs && survey.notes_with_tune_cc > 0 {
-                note_unsupported(unsupported, counts, "sfzTuneCcModulation");
-            }
-            if sampler_runs && survey.notes_with_volume_cc > 0 {
-                note_unsupported(unsupported, counts, "sfzVolumeCcModulation");
-            }
+            // ⭐ T-FIX-2012331：`tune` / `volume` 族的 CC 调制已由 `with_cc(project)`
+            // 接成离线 CC 探针并真的乘进播放速率/增益 ⇒ 不再登记两个退役键。
+            // `sfzAmplitude` 的 CC 半仍保留，因为幅度曲线的 CC 求值仍不完整。
             Some(SamplerReport {
                 path: binding.path.clone(),
                 resolved_path: summary.resolved_path.display().to_string(),

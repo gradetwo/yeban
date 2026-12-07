@@ -5154,9 +5154,11 @@ pub(super) struct SamplerSurvey {
     /// ⭐ `#274`：静态 `amplitude` 已由引擎应用 ⇒ **不再**计入这个键；只有 CC 那一半
     /// （本层没有 CC 状态）仍登记 `sfzAmplitude`。
     pub notes_with_amplitude_cc: u64,
-    /// 命中区域里声明了 **`tune` 的 CC 调制**的个数（本层没有 CC 状态）。
+    /// 命中区域里声明了 **`tune` 的 CC 调制**的个数（读数保留；渲染已由
+    /// `with_cc(project)` 真的消费，⛔ 不再登记 `sfzTuneCcModulation`）。
     pub notes_with_tune_cc: u64,
-    /// 命中区域里声明了 **`volume` 的 CC 调制**的个数（本层没有 CC 状态）。
+    /// 命中区域里声明了 **`volume` 的 CC 调制**的个数（读数保留；渲染已由
+    /// `with_cc(project)` 真的消费，⛔ 不再登记 `sfzVolumeCcModulation`）。
     pub notes_with_volume_cc: u64,
     /// **多于一条**区域命中同一音符的音符数（引擎叠加全部 —— ⭐ `#274` 起不再是
     /// "已知分叉"，只是读数）。
