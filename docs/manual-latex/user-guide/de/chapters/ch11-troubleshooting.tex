@@ -42,7 +42,7 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
 „Einstellungen $\to$ Audio..." enthält die Eingangsgerät-Auswahl und den Eingangspegel
 (wird angezeigt, solange das Panel geöffnet ist), sodass Sie bestätigen können, dass ein Signal
 ankommt, bevor Sie tatsächlich aufnehmen. Es gibt kein gesondertes Aufnahmefenster und keinen
-Eingangstest; die einzige Testtaste betrifft den Ausgang (Testton). Der Aufnahmepfad verwendet die
+Eingangstest; die einzige Testtaste betrifft den Ausgang (Testton: 1 kHz, etwa 1 Sekunde, auf dem gewählten Ausgabegerät). Der Aufnahmepfad verwendet die
 Sample-Rate des Projekts (standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste
 Aufnahme das neue Gerät. Die Pufferzeit in der Statusleiste stammt aus \texttt{nominal\_latency\_ms}
 und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz-Feld
@@ -86,6 +86,48 @@ gemeinsam zurück — den Geräteeintrag in der Einstellungsdatei, den Live-Wert
 Ausgabe und den gewählten Index im Panel — und meldet „Ausgabegerät wechseln fehlgeschlagen:
 ...; auf das vorherige Ausgabegerät zurückgefallen``. Ein gescheiterter Wechsel hinterlässt
 also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt; ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
+
+
+Auch der Wechsel der Puffergröße rollt zurück: Öffnet sich die neue Stufe nicht, setzt die App drei Stellen gemeinsam zurück — den Puffergrößen-Eintrag in der Einstellungsdatei, den gewählten Index im Panel und die Pufferanzeige in der Transportleiste — und meldet „Puffergröße wechseln fehlgeschlagen: …; auf die vorherige Puffergröße zurückgefallen“. Ein gescheiterter Wechsel hinterlässt also nie eine nie wirksam gewordene Stufe als schlechten Standard beim nächsten Start. Bei Erfolg meldet sie „Puffergröße auf N Frames gewechselt (wirksam und gespeichert)“.
+
+\subsection{Kein Ausgabegerät verfügbar}
+
+Findet die App kein verwendbares Audio-Ausgabegerät (etwa weil es von einem anderen Programm belegt ist, abgezogen wurde oder sein Treiber nicht bereit ist), bleibt die Wiedergabe stumm, und die App meldet „Kein Audio-Ausgabegerät verfügbar (möglicherweise von einem anderen Programm belegt) — die Wiedergabe bleibt stumm; Bearbeiten, Rendern und Exportieren bleiben unberührt“. Das ist eine Herabstufung der Umgebung, kein beschädigtes Projekt: Bearbeiten, Rendern und Exportieren funktionieren weiter. Prüfen Sie zuerst, ob das Gerät angeschlossen ist und ob kein anderes Programm es belegt, wählen Sie dann unter Einstellungen $\to$ Audio ein anderes Gerät oder lesen Sie die Geräte mit Refresh neu ein.
+
+Wenn Sie in den Einstellungen ein Ausgabegerät namentlich gewählt haben und es gerade nicht da ist, fällt die App niemals still auf das Standardgerät zurück, sondern nennt das Gerät: „Namentlich gewähltes Ausgabegerät „Name“ nicht vorhanden — die Wiedergabe bleibt stumm; verfügbare Ausgabegeräte: …; bitte unter Einstellungen $\to$ Audio ein anderes wählen; Bearbeiten, Rendern und Exportieren bleiben unberührt“. Wählen Sie dann ein vorhandenes Gerät.
+
+\subsection{Aufzählungsfehler und Geräteherabstufung}
+
+Schlägt die Aufzählung der Ausgabegeräte (oder Eingabegeräte) fehl, schreibt die Statuszeile das hin — „Aufzählung der Ausgabegeräte fehlgeschlagen: …“ (Eingabeseite entsprechend) — und lässt niemals nur eine Zeile „Systemstandard“ stehen. Lesen Sie zuerst mit Refresh die Geräte neu ein; schlägt das weiter fehl, prüfen Sie Treiber und System-Audioeinstellungen.
+
+Lässt sich die Standardkonfiguration eines Geräts nicht lesen, verschwindet das Gerät nicht aus der Liste, sondern wird als herabgestuft geführt: „Gerät herabgestuft: … Standardkonfiguration nicht lesbar (Grund), nach unterstütztem Bereich / Namen aufgeführt (Einzelheiten in der Debug-Ausgabe)“. Ein herabgestuftes Gerät lässt sich weiterhin innerhalb seines unterstützten Bereichs öffnen; den genauen Grund finden Sie in der Debug-Ausgabe.
+
+\subsection{Gerätefehler: die zwölf Fälle}
+
+Öffnet sich ein Gerät nicht, meldet die App einen der zwölf \texttt{DeviceError}-Fälle (niemals ein Panic; alles sind Rückgabewerte). Ein namentlich gewähltes Gerät, das fehlt, fällt niemals still auf das Standardgerät zurück — der Fehler nennt immer das Gerät:
+
+\begin{itemize}
+  \item \texttt{NoDefaultOutputDevice}: kein Standard-Ausgabegerät auf dem System (CI-Container, Server ohne Soundkarte, Gerät abgezogen).
+  \item \texttt{NoDefaultInputDevice}: kein Standard-Eingabegerät (Aufnahmeseite).
+  \item \texttt{NamedOutputDeviceUnavailable}: das namentlich gewählte Ausgabegerät ist nicht da (abgezogen, umbenannt, Treiber nicht bereit); verweigert den stillen Rückfall auf das Standardgerät und nennt das Gerät.
+  \item \texttt{NamedInputDeviceUnavailable}: das namentlich gewählte Eingabegerät ist nicht da; gleiche Regel, niemals stiller Rückfall auf das Standard-Eingabegerät.
+  \item \texttt{NoSupportedConfigs}: das Gerät meldet keine unterstützte Ausgabekonfiguration.
+  \item \texttt{NoSupportedInputConfigs}: das Gerät meldet keine unterstützte Eingabekonfiguration (Aufnahmeseite).
+  \item \texttt{UnsupportedConfig}: die gewünschte Kanalzahl / Samplerate liegt außerhalb der Gerätefähigkeit.
+  \item \texttt{UnsupportedSampleFormat}: das Gerät unterstützt das \texttt{f32}-Sample-Format nicht.
+  \item \texttt{SampleRateMismatch}: das Gerät unterstützt die gewünschte Samplerate nicht (in der Schnittstelle erhalten; der Live-Pfad rechnet Sampleraten bereits in Echtzeit um, die Verhandlung akzeptiert also die Geräterate und rechnet um — weder Stille noch falsche Tonhöhe).
+  \item \texttt{ExclusiveModeUnsupported}: Exklusivmodus wurde angefordert, aber das Backend unterstützt ihn nicht.
+  \item \texttt{Backend}: ein vom Backend zurückgegebener Fehler (Gerät beschäftigt, keine Berechtigung, Konfiguration ungültig, …).
+  \item \texttt{OwnerThread}: der Thread, der den Stream besitzt, ist fehlgeschlagen (Thread-Erstellung fehlgeschlagen, der Thread ist vor dem Melden von Messwerten abgestürzt, oder der Thread ist beendet, sodass Steuerbefehle nicht mehr zugestellt werden können); vom Backend-Fehler getrennt — ein Backend-Fehler heißt „das Gerät hat abgelehnt“, dieser heißt „unser eigener Host-Thread ist weg“.
+\end{itemize}
+
+Lesen Sie den Fall, den Sie sehen, und folgen Sie ihm: Ein namentlich gewähltes Gerät, das fehlt, heißt ein vorhandenes Gerät wählen; kein Standardgerät heißt zuerst ein Gerät anschließen; eine Konfiguration außerhalb der Gerätefähigkeit heißt auf eine Kanalzahl / Samplerate zurückgehen, die das Gerät unterstützt.
+
+\subsection{Backend-Fehlerzähler}
+
+Gibt es einen Backend-Fehlerzweig, schreibt die Statuszeile immer „Backend-Fehler N“ (auch 0 — worauf es ankommt, ist ob die Zahl da ist und ob sie sich bewegt); ohne Backend-Fehlerzweig wird sie weggelassen. Sie wird getrennt von der Xrun-Ablesung gezählt, niemals zu einer Zahl vermischt.
+
+Wächst die Zahl, zeigt die App eine Fehlermeldung: „Audio-Backend meldete N Fehler (Einzelheiten in der Debug-Ausgabe)“; bleibt die Zahl gleich oder fällt sie zurück (nach einem Stream-Neuaufbau zählt sie ab 0 neu), gibt es keine Störung. Ein Backend-Fehler ist ein echter Fehler, kein neutraler Hinweis „stellt sich automatisch wieder her“: Steigt die Zahl weiter, prüfen Sie die Debug-Ausgabe, dann Backend- und Gerätestatus.
 
 \subsection{Sichere Standardwerte}
 

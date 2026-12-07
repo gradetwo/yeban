@@ -41,7 +41,7 @@ Work through these in order, changing only one thing per step and listening afte
 
 Settings $\to$ Audio... has input-device selection and a live input level (shown
 while the panel is open), so you can confirm a signal arrives before actually
-recording. The recording path uses the project's sample rate (48 kHz by default); after changing devices, the next recording uses the new input device, still at the project sample rate.
+recording. The recording path uses the project's sample rate (48 kHz by default); after changing devices, the next recording uses the new input device, still at the project sample rate. There is no separate recording panel and no input test; the only test button is the output test tone: it plays a test tone (1 kHz, about 1 second) on the selected output device.
 
 \subsection{Limits of MIDI input}
 
@@ -99,6 +99,48 @@ buffer milliseconds are a nominal value obtained by dividing the buffer frame co
 sample rate, not a measured round-trip latency.
 
 Choosing a sample rate only changes the device-side requested rate, never the project's 	exttt{audio\_config.sample\_rate}.
+
+
+Choosing a different buffer size rolls back the same way: if the new slot fails to open, the app rolls three places back together — the buffer-size entry in the settings file, the selected index in the panel, and the buffer readout in the transport bar — and reports ``Switching buffer size failed: ...; reverted to the previous buffer size''. A failed switch therefore never leaves a slot that never took effect as a bad default for the next launch. On success it reports ``Buffer size switched to N frames (in effect and saved)''.
+
+\subsection{No output device available}
+
+When the app cannot find a usable audio output device (for example it is occupied by another program, unplugged, or its driver is not ready), playback goes silent and the app reports ``No audio output device available (possibly occupied by another program) --- playback will be silent; editing, rendering and export are unaffected''. This is an environment downgrade, not a broken project: editing, rendering and export keep working. First check that the device is connected and that no other program is occupying it, then pick another device under Settings $\to$ Audio, or use Refresh to re-enumerate.
+
+If you named a specific output device in settings and it is currently absent, the app never silently falls back to the default device; instead it names the device: ``Named output device ``name'' is not present --- playback will be silent; available output devices: ...; please pick another device under Settings $\to$ Audio; editing, rendering and export are unaffected''. When you see this message, pick a device that is present.
+
+\subsection{Enumeration failure and device degradation}
+
+If enumerating output devices (or input devices) fails, the panel status line says so — ``Output device enumeration failed: ...'' (input side likewise) — and never leaves only a ``System default'' row. When you see this message, first use Refresh to re-enumerate; if it still fails, check the driver and the system audio settings.
+
+If a device's default configuration cannot be read, the device is not dropped from the list; it is listed as degraded: ``Device degraded: ... default configuration unreadable (reason), listed by supported range / name (see debug output for details)''. A degraded device can still be opened within its supported range; see the debug output for the exact reason.
+
+\subsection{Device errors: the twelve cases}
+
+When a device fails to open, the app reports one of the twelve \texttt{DeviceError} cases (never a panic; all are return values). A named device that is absent never silently falls back to the default — the error always names the device:
+
+\begin{itemize}
+  \item \texttt{NoDefaultOutputDevice}: no default output device on the system (CI container, headless server, device unplugged).
+  \item \texttt{NoDefaultInputDevice}: no default input device (recording side).
+  \item \texttt{NamedOutputDeviceUnavailable}: the named output device is absent (unplugged, renamed, driver not ready); refuses to fall back to the default silently and names the device.
+  \item \texttt{NamedInputDeviceUnavailable}: the named input device is absent; same rule, never silently falls back to the default input device.
+  \item \texttt{NoSupportedConfigs}: the device reports no supported output configuration.
+  \item \texttt{NoSupportedInputConfigs}: the device reports no supported input configuration (recording side).
+  \item \texttt{UnsupportedConfig}: the requested channel count / sample rate is outside the device's capability.
+  \item \texttt{UnsupportedSampleFormat}: the device does not support the \texttt{f32} sample format.
+  \item \texttt{SampleRateMismatch}: the device does not support the requested sample rate (kept in the interface; the live path already converts sample rates in real time, so negotiation accepts the device rate and converts — neither silence nor wrong pitch).
+  \item \texttt{ExclusiveModeUnsupported}: exclusive mode was requested, but the backend does not support it.
+  \item \texttt{Backend}: an error returned by the backend (device busy, permission denied, configuration invalid, ...).
+  \item \texttt{OwnerThread}: the stream-owner thread failed (thread creation failed, the thread panicked before reporting readings, or the thread has exited so control commands cannot be delivered); kept separate from backend errors — a backend error means ``the device refused'', this one means ``our own host thread is gone''.
+\end{itemize}
+
+Read whichever case you see and follow it: a named device that is absent means picking a device that is present; no default device means connecting a device first; a configuration outside the device's capability means going back to a channel count / sample rate the device supports.
+
+\subsection{Backend error count}
+
+When there is a backend-error leg, the status line always writes ``Backend errors N'' (even 0 — what matters is whether the count is there and whether it moves); with no backend-error leg it is omitted. It is counted separately from the xrun reading, never merged into one number.
+
+When the count grows, the app shows an error-level notice: ``Audio backend reported errors N times (see debug output for details)''; when the count is unchanged or falls back (it restarts from 0 after the stream is rebuilt) there is no disturbance. A backend error is a real error, not a neutral ``recovering automatically'' notice: when the count keeps rising, check the debug output, then the backend and device state.
 
 \subsection{Safe defaults}
 

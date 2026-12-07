@@ -43,7 +43,7 @@ Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após c
 «Configurações $\to$ Áudio...» tem a seleção de dispositivo de entrada e o nível de entrada
 (exibido em tempo real enquanto o painel está aberto), então é possível confirmar que um sinal
 chega antes de gravar de fato. Não há um painel de gravação separado nem um teste de entrada; o
-único botão de teste é o tom de teste de saída. O caminho de gravação usa a taxa de amostragem
+único botão de teste é o tom de teste de saída (1 kHz, cerca de 1 segundo, no dispositivo de saída selecionado). O caminho de gravação usa a taxa de amostragem
 do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima gravação usa o novo. Os
 milissegundos de buffer na barra de status vêm de \texttt{nominal\_latency\_ms} e são um valor
 nominal, não uma latência de ida e volta medida. O campo de latência de entrada
@@ -101,6 +101,48 @@ dispositivo anterior», de modo que um dispositivo apenas ausente agora nunca vi
 na próxima inicialização.
 
 Escolher uma taxa só muda a taxa solicitada do lado do dispositivo, nunca o 	exttt{audio\_config.sample\_rate} do projeto.
+
+
+Trocar o tamanho do buffer também reverte: se o novo nível não abrir, o app reverte três lugares juntos — o item do tamanho do buffer no arquivo de configurações, o índice selecionado no painel e a leitura do buffer na barra de transporte — e avisa «Falha ao trocar o tamanho do buffer: …; revertido para o tamanho de buffer anterior». Uma troca falha nunca deixa um nível que nunca chegou a valer como padrão ruim na próxima inicialização. Se der certo, avisa «Tamanho do buffer alterado para N quadros (aplicado e salvo)».
+
+\subsection{Sem dispositivo de saída disponível}
+
+Quando o app não encontra nenhum dispositivo de saída de áudio utilizável (por exemplo porque está ocupado por outro programa, desconectado ou seu driver não está pronto), a reprodução fica em silêncio e o app avisa «Sem dispositivo de saída de áudio disponível (possivelmente ocupado por outro programa) — a reprodução ficará em silêncio; editar, renderizar e exportar não são afetados». Isso é uma degradação do ambiente, não um projeto danificado: editar, renderizar e exportar continuam funcionando. Verifique primeiro se o dispositivo está conectado e se nenhum outro programa o ocupa; depois escolha outro dispositivo em Configurações $\to$ Áudio ou use Refresh para enumerar novamente.
+
+Se você designou um dispositivo de saída pelo nome nas configurações e ele não está presente agora, o app nunca recai silenciosamente no dispositivo padrão; ele nomeia o dispositivo: «O dispositivo de saída designado «nome» não está presente — a reprodução ficará em silêncio; dispositivos de saída disponíveis: …; escolha outro em Configurações $\to$ Áudio; editar, renderizar e exportar não são afetados». Escolha então um dispositivo presente.
+
+\subsection{Falha de enumeração e degradação de dispositivo}
+
+Se a enumeração dos dispositivos de saída (ou de entrada) falhar, a linha de status indica — «Falha na enumeração dos dispositivos de saída: …» (igual no lado de entrada) — e nunca deixa só uma linha «Padrão do sistema». Use primeiro Refresh para enumerar novamente; se continuar falhando, verifique o driver e as configurações de áudio do sistema.
+
+Se a configuração padrão de um dispositivo não puder ser lida, o dispositivo não some da lista; ele fica listado como degradado: «Dispositivo degradado: … configuração padrão ilegível (motivo), listado por faixa admitida / nome (veja a saída de depuração para mais detalhes)». Um dispositivo degradado ainda pode ser aberto dentro de sua faixa admitida; o motivo exato está na saída de depuração.
+
+\subsection{Erros de dispositivo: os doze casos}
+
+Quando um dispositivo não abre, o app informa um dos doze casos \texttt{DeviceError} (nunca um panic; todos são valores de retorno). Um dispositivo designado pelo nome e ausente nunca recai silenciosamente no dispositivo padrão — o erro sempre nomeia o dispositivo:
+
+\begin{itemize}
+  \item \texttt{NoDefaultOutputDevice}: não há dispositivo de saída padrão no sistema (contêiner CI, servidor sem placa de som, dispositivo desconectado).
+  \item \texttt{NoDefaultInputDevice}: não há dispositivo de entrada padrão (lado de gravação).
+  \item \texttt{NamedOutputDeviceUnavailable}: o dispositivo de saída designado pelo nome não está (desconectado, renomeado, driver não pronto); recusa-se a recair silenciosamente no dispositivo padrão e nomeia o dispositivo.
+  \item \texttt{NamedInputDeviceUnavailable}: o dispositivo de entrada designado pelo nome não está; a mesma regra, nunca recai silenciosamente no dispositivo de entrada padrão.
+  \item \texttt{NoSupportedConfigs}: o dispositivo não informa nenhuma configuração de saída admitida.
+  \item \texttt{NoSupportedInputConfigs}: o dispositivo não informa nenhuma configuração de entrada admitida (lado de gravação).
+  \item \texttt{UnsupportedConfig}: o número de canais / a taxa solicitada está fora da capacidade do dispositivo.
+  \item \texttt{UnsupportedSampleFormat}: o dispositivo não admite o formato de amostra \texttt{f32}.
+  \item \texttt{SampleRateMismatch}: o dispositivo não admite a taxa solicitada (mantido na interface; o caminho em tempo real já converte taxas em tempo real, então a negociação aceita a taxa do dispositivo e converte — nem silêncio nem tom errado).
+  \item \texttt{ExclusiveModeUnsupported}: o modo exclusivo foi pedido, mas o backend não o admite.
+  \item \texttt{Backend}: um erro devolvido pelo backend (dispositivo ocupado, permissão negada, configuração inválida, …).
+  \item \texttt{OwnerThread}: a thread proprietária do fluxo falhou (não foi possível criar a thread, a thread falhou antes de informar leituras, ou a thread terminou e os comandos de controle não podem mais ser entregues); separado dos erros do backend — um erro do backend significa «o dispositivo recusou», este significa «nossa própria thread hospedeira sumiu».
+\end{itemize}
+
+Leia o caso que você vir e siga-o: um dispositivo designado pelo nome e ausente significa escolher um presente; nenhum dispositivo padrão significa conectar primeiro um dispositivo; uma configuração fora da capacidade do dispositivo significa voltar a um número de canais / uma taxa que o dispositivo admita.
+
+\subsection{Contador de erros do backend}
+
+Quando há um ramo de erros do backend, a linha de status sempre escreve «Erros de backend N» (mesmo 0 — o que importa é se o número está lá e se ele se move); sem ramo de erros do backend, ele é omitido. Ele é contado separadamente da leitura xrun, nunca fundido em um só número.
+
+Quando o contador cresce, o app mostra um aviso de nível de erro: «O backend de áudio informou N erros (veja a saída de depuração para mais detalhes)»; quando não muda ou recua (volta a contar do 0 depois de reconstruir o fluxo) não incomoda. Um erro do backend é um erro de verdade, não um aviso neutro de «recuperação automática»: se o contador continuar subindo, consulte a saída de depuração e depois o estado do backend e do dispositivo.
 
 \subsection{Padrões seguros}
 

@@ -44,7 +44,7 @@ Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant
 « Paramètres $\to$ Audio... » propose le choix du périphérique d'entrée et le « Niveau d'entrée »
 (affiché en temps réel pendant que le panneau est ouvert) : vérifiez que le signal arrive avant
 d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet
-(48 kHz par défaut) ; après un changement de périphérique, l'enregistrement suivant utilise le nouveau.
+(48 kHz par défaut) ; après un changement de périphérique, l'enregistrement suivant utilise le nouveau. Il n'y a pas de panneau d'enregistrement séparé ni de test d'entrée ; le seul bouton de test est la tonalité de test de sortie : elle joue une tonalité de test (1 kHz, environ 1 seconde) sur le périphérique de sortie sélectionné.
 
 \subsection{Limites de l’entrée MIDI}
 
@@ -105,6 +105,48 @@ jamais un mauvais choix par défaut au prochain démarrage. Les millisecondes de
 valeur nominale (nombre de trames divisé par le taux), pas une latence aller-retour mesurée.
 
 Choisir un taux ne change que le taux demandé côté périphérique, jamais 	exttt{audio\_config.sample\_rate} du projet.
+
+
+Changer de taille de tampon recule de la même façon : si le nouveau palier ne s'ouvre pas, l'application rétablit ensemble trois endroits — l'entrée de taille de tampon dans le fichier de réglages, l'indice sélectionné dans le panneau et la lecture du tampon dans la barre de transport — et affiche « Échec du changement de taille de tampon : … ; retour à la taille de tampon précédente ». Un échec ne laisse donc jamais un palier jamais appliqué comme mauvais choix par défaut au prochain démarrage. En cas de réussite, elle affiche « Taille de tampon passée à N images (appliquée et enregistrée) ».
+
+\subsection{Aucun périphérique de sortie disponible}
+
+Quand l'application ne trouve aucun périphérique de sortie audio utilisable (par exemple parce qu'il est occupé par un autre programme, débranché, ou que son pilote n'est pas prêt), la lecture reste muette et l'application signale « Aucun périphérique de sortie audio disponible (peut-être occupé par un autre programme) — la lecture restera muette ; l'édition, le rendu et l'export ne sont pas affectés ». Il s'agit d'une dégradation de l'environnement, pas d'un projet corrompu : l'édition, le rendu et l'export continuent de fonctionner. Vérifiez d'abord que le périphérique est branché et qu'aucun autre programme ne l'occupe, puis choisissez un autre périphérique sous Réglages $\to$ Audio, ou utilisez Refresh pour ré-énumérer.
+
+Si vous avez désigné un périphérique de sortie par son nom dans les réglages et qu'il est absent pour le moment, l'application ne retombe jamais silencieusement sur le périphérique par défaut ; elle nomme le périphérique : « Périphérique de sortie nommé « nom » absent — la lecture restera muette ; périphériques de sortie disponibles : … ; veuillez en choisir un autre sous Réglages $\to$ Audio ; l'édition, le rendu et l'export ne sont pas affectés ». Choisissez alors un périphérique présent.
+
+\subsection{Échec d'énumération et dégradation de périphérique}
+
+Si l'énumération des périphériques de sortie (ou d'entrée) échoue, la ligne d'état l'indique — « Échec de l'énumération des périphériques de sortie : … » (côté entrée de même) — et ne laisse jamais une seule ligne « Par défaut du système ». Utilisez d'abord Refresh pour ré-énumérer ; si l'échec persiste, vérifiez le pilote et les réglages audio du système.
+
+Si la configuration par défaut d'un périphérique ne peut pas être lue, le périphérique ne disparaît pas de la liste : il est listé comme dégradé — « Périphérique dégradé : … configuration par défaut illisible (raison), listé selon la plage prise en charge / le nom (voir la sortie de débogage pour les détails) ». Un périphérique dégradé peut toujours être ouvert dans sa plage prise en charge ; la raison exacte figure dans la sortie de débogage.
+
+\subsection{Erreurs de périphérique : les douze cas}
+
+Quand un périphérique ne s'ouvre pas, l'application signale l'un des douze cas \texttt{DeviceError} (jamais un panic ; ce sont tous des valeurs de retour). Un périphérique désigné par son nom et absent ne retombe jamais silencieusement sur le périphérique par défaut — l'erreur nomme toujours le périphérique :
+
+\begin{itemize}
+  \item \texttt{NoDefaultOutputDevice} : aucun périphérique de sortie par défaut sur le système (conteneur CI, serveur sans carte son, périphérique débranché).
+  \item \texttt{NoDefaultInputDevice} : aucun périphérique d'entrée par défaut (côté enregistrement).
+  \item \texttt{NamedOutputDeviceUnavailable} : le périphérique de sortie désigné par son nom est absent (débranché, renommé, pilote pas prêt) ; refuse de retomber silencieusement sur le périphérique par défaut et nomme le périphérique.
+  \item \texttt{NamedInputDeviceUnavailable} : le périphérique d'entrée désigné par son nom est absent ; même règle, jamais de repli silencieux sur le périphérique d'entrée par défaut.
+  \item \texttt{NoSupportedConfigs} : le périphérique ne déclare aucune configuration de sortie prise en charge.
+  \item \texttt{NoSupportedInputConfigs} : le périphérique ne déclare aucune configuration d'entrée prise en charge (côté enregistrement).
+  \item \texttt{UnsupportedConfig} : le nombre de canaux / le taux d'échantillonnage demandé est hors de la capacité du périphérique.
+  \item \texttt{UnsupportedSampleFormat} : le périphérique ne prend pas en charge le format d'échantillon \texttt{f32}.
+  \item \texttt{SampleRateMismatch} : le périphérique ne prend pas en charge le taux demandé (conservé dans l'interface ; le chemin temps réel convertit déjà les taux en temps réel, la négociation accepte donc le taux du périphérique et convertit — ni silence ni hauteur fausse).
+  \item \texttt{ExclusiveModeUnsupported} : le mode exclusif a été demandé, mais le backend ne le prend pas en charge.
+  \item \texttt{Backend} : une erreur renvoyée par le backend (périphérique occupé, permission refusée, configuration invalide, …).
+  \item \texttt{OwnerThread} : le thread propriétaire du flux a échoué (création du thread impossible, le thread a planté avant de rapporter des mesures, ou le thread s'est terminé et les commandes de contrôle ne peuvent plus être remises) ; séparé des erreurs backend — une erreur backend signifie « le périphérique a refusé », celle-ci signifie « notre propre thread hôte a disparu ».
+\end{itemize}
+
+Lisez le cas que vous voyez et suivez-le : un périphérique désigné par son nom et absent signifie en choisir un présent ; aucun périphérique par défaut signifie brancher d'abord un périphérique ; une configuration hors de la capacité du périphérique signifie revenir à un nombre de canaux / un taux que le périphérique prend en charge.
+
+\subsection{Compteur d'erreurs backend}
+
+Quand il existe une branche d'erreurs backend, la ligne d'état écrit toujours « Erreurs backend N » (même 0 — ce qui compte, c'est que le nombre soit là et qu'il bouge) ; sans branche d'erreurs backend, il est omis. Il est compté séparément de la lecture xrun, jamais fusionné en un seul nombre.
+
+Quand le compteur augmente, l'application affiche un avis de niveau erreur : « Le backend audio a signalé N erreurs (voir la sortie de débogage pour les détails) » ; quand il est inchangé ou retombe (il repart de 0 après une reconstruction du flux), il n'y a pas de dérangement. Une erreur backend est une vraie erreur, pas un avis neutre de « récupération automatique » : si le compteur continue de monter, consultez la sortie de débogage, puis l'état du backend et du périphérique.
 
 \subsection{Valeurs sûres par défaut}
 

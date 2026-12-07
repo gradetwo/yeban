@@ -44,7 +44,7 @@ de cada uno:
 «Ajustes $\to$ Audio...» tiene la selección de dispositivo de entrada y el nivel de entrada
 (se muestra en tiempo real mientras el panel está abierto), así que puedes confirmar que llega una
 señal antes de grabar realmente. No hay un panel de grabación independiente ni una prueba de entrada;
-el único botón de prueba es el tono de prueba de salida. La ruta de grabación usa la frecuencia
+el único botón de prueba es el tono de prueba de salida (1 kHz, aproximadamente 1 segundo, en el dispositivo de salida seleccionado). La ruta de grabación usa la frecuencia
 de muestreo del proyecto (48 kHz por defecto); después de cambiar de dispositivo, la siguiente
 grabación usa el nuevo. Los milisegundos de búfer en la barra de estado provienen de
 \texttt{nominal\_latency\_ms} y son un valor nominal, no una latencia de ida y vuelta medida. El campo
@@ -90,6 +90,48 @@ vez — la entrada del dispositivo en el archivo de ajustes, el valor vivo de la
 marcha y el índice seleccionado en el panel — y avisa de que no se pudo cambiar la salida y
 se volvió al dispositivo anterior. Un cambio fallido nunca deja el estado a medias en el que
 los ajustes dicen A y en realidad suena B.
+
+
+Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Si tiene éxito, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)».
+
+\subsection{Sin dispositivo de salida disponible}
+
+Cuando la aplicación no encuentra ningún dispositivo de salida de audio utilizable (por ejemplo porque está ocupado por otro programa, desconectado o su controlador no está listo), la reproducción queda en silencio y la aplicación avisa «Sin dispositivo de salida de audio disponible (posiblemente ocupado por otro programa) — la reproducción quedará en silencio; editar, renderizar y exportar no se ven afectados». Esto es una degradación del entorno, no un proyecto dañado: editar, renderizar y exportar siguen funcionando. Compruebe primero que el dispositivo está conectado y que ningún otro programa lo ocupa; luego elija otro dispositivo en Ajustes $\to$ Audio o use Refresh para volver a enumerar.
+
+Si en los ajustes designó un dispositivo de salida por su nombre y ahora no está, la aplicación nunca recae silenciosamente en el dispositivo predeterminado; nombra el dispositivo: «El dispositivo de salida designado «nombre» no está presente — la reproducción quedará en silencio; dispositivos de salida disponibles: …; elija otro en Ajustes $\to$ Audio; editar, renderizar y exportar no se ven afectados». Elija entonces un dispositivo presente.
+
+\subsection{Fallo de enumeración y degradación de dispositivo}
+
+Si la enumeración de los dispositivos de salida (o de entrada) falla, la línea de estado lo indica — «Error de enumeración de dispositivos de salida: …» (igual en el lado de entrada) — y nunca deja solo una fila «Predeterminado del sistema». Use primero Refresh para volver a enumerar; si sigue fallando, revise el controlador y los ajustes de audio del sistema.
+
+Si la configuración predeterminada de un dispositivo no se puede leer, el dispositivo no desaparece de la lista; se muestra como degradado: «Dispositivo degradado: … configuración predeterminada ilegible (motivo), listado según rango admitido / nombre (véase la salida de depuración para más detalles)». Un dispositivo degradado aún se puede abrir dentro de su rango admitido; el motivo exacto está en la salida de depuración.
+
+\subsection{Errores de dispositivo: los doce casos}
+
+Cuando un dispositivo no se abre, la aplicación informa de uno de los doce casos \texttt{DeviceError} (nunca un pánico; todos son valores de retorno). Un dispositivo designado por su nombre y ausente nunca recae silenciosamente en el dispositivo predeterminado — el error siempre nombra el dispositivo:
+
+\begin{itemize}
+  \item \texttt{NoDefaultOutputDevice}: no hay dispositivo de salida predeterminado en el sistema (contenedor CI, servidor sin tarjeta de sonido, dispositivo desconectado).
+  \item \texttt{NoDefaultInputDevice}: no hay dispositivo de entrada predeterminado (lado de grabación).
+  \item \texttt{NamedOutputDeviceUnavailable}: el dispositivo de salida designado por su nombre no está (desconectado, renombrado, controlador no listo); se niega a recaer silenciosamente en el dispositivo predeterminado y nombra el dispositivo.
+  \item \texttt{NamedInputDeviceUnavailable}: el dispositivo de entrada designado por su nombre no está; la misma regla, nunca recae silenciosamente en el dispositivo de entrada predeterminado.
+  \item \texttt{NoSupportedConfigs}: el dispositivo no informa de ninguna configuración de salida admitida.
+  \item \texttt{NoSupportedInputConfigs}: el dispositivo no informa de ninguna configuración de entrada admitida (lado de grabación).
+  \item \texttt{UnsupportedConfig}: el número de canales / la frecuencia solicitada está fuera de la capacidad del dispositivo.
+  \item \texttt{UnsupportedSampleFormat}: el dispositivo no admite el formato de muestra \texttt{f32}.
+  \item \texttt{SampleRateMismatch}: el dispositivo no admite la frecuencia solicitada (se conserva en la interfaz; el camino en tiempo real ya convierte frecuencias en tiempo real, así que la negociación acepta la frecuencia del dispositivo y convierte — ni silencio ni tono equivocado).
+  \item \texttt{ExclusiveModeUnsupported}: se pidió el modo exclusivo, pero el backend no lo admite.
+  \item \texttt{Backend}: un error devuelto por el backend (dispositivo ocupado, permiso denegado, configuración no válida, …).
+  \item \texttt{OwnerThread}: falló el hilo propietario del flujo (no se pudo crear el hilo, el hilo falló antes de informar de lecturas, o el hilo terminó y ya no se pueden entregar comandos de control); separado de los errores del backend — un error del backend significa «el dispositivo se negó», este significa «nuestro propio hilo anfitrión desapareció».
+\end{itemize}
+
+Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente significa elegir uno presente; ningún dispositivo predeterminado significa conectar primero un dispositivo; una configuración fuera de la capacidad del dispositivo significa volver a un número de canales / una frecuencia que el dispositivo admita.
+
+\subsection{Contador de errores del backend}
+
+Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores de backend N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
+
+Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El backend de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
 
 \subsection{Valores seguros por defecto}
 
