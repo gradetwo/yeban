@@ -71,7 +71,7 @@ Velocity response comes from \texttt{amp\_veltrack} (default 100\%, range $-100$
 
 Akai and Roger Linn released the MPC60 in 1988: 12-bit sampling, sixteen velocity-sensitive pads, a built-in sequencer and swing. DJ Premier, Pete Rock and J Dilla all used MPC series instruments over long careers; what changed music was not ``it can sample'', but that sampling, performance and sequencing became one instrument.
 
-The lesson for SFZ is direct: a region is not ``a sound file'', it is one trigger. Which root and velocity layer the sample uses decides what you hear when you hit that pad; the pad's feel comes from performance and timing, not from the file format. Yeban's SFZ only handles the mapping of key range, root, velocity and sample; it does not handle MPC swing. For an MPC-style drag, solve it in MIDI/drum-machine timing (Chapter 9 covers \texttt{micro\_timing\_ticks}); do not expect a change to an SFZ region to deliver it.
+The lesson for SFZ is direct: a region is not ``a sound file'', it is one trigger. Which root and velocity layer the sample uses decides what you hear when you hit that pad; the pad's feel comes from performance and timing, not from the file format. Yeban's SFZ only handles the mapping of key range, root, velocity and sample; it does not handle MPC swing. For an MPC-style drag, solve it in MIDI/drum-machine timing (Chapter 6 covers swing and step sequencing; the per-note offset is \texttt{micro\_timing\_ticks} on the MIDI note); do not expect a change to an SFZ region to deliver it.
 
 So when building a sampled instrument, do two things first: choose the right root and velocity layers so each pad ``feels like that instrument'' when pressed; then treat performance (velocity, timing, repetition) as part of the arrangement. An ``MPC feel'' is not a sample pack; it is sample selection plus pad performance plus timing.
 
@@ -136,7 +136,7 @@ Yeban manages a single sample-library root outside the project directory. When n
 
 A pack is verified by SHA-256 and size before installation; a failed check writes nothing and leaves no half-installed directory. Deleting a library lists the tracks still bound to it and warns that they will lose their source; deletion is explicit, not "cache cleanup". Paths inside the library are stored relative to the library root as \texttt{assets/samples/...}, so they survive a machine change as long as the root is in the same place. Absolute paths outside the library are not migrated and may break elsewhere.
 
-\screenshot{sfz-load-report}{The load receipt is expanded, showing the region count, sample source, and the probe's frame count and energy; on failure, a missing or include list is visible.}
+To inspect a loaded SFZ, click ``Details'' on the module receipt line to expand the SFZ load details: the receipt shows the region count, the sample source, and the probe's frame count and energy; on failure, a missing-sample or include list is visible.
 
 \section{Troubleshooting}
 
