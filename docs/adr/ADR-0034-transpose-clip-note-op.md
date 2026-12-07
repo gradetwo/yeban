@@ -17,11 +17,11 @@
 | 事实 | 证据 |
 | --- | --- |
 | MIDI 移调 op **已存在**：`Op::MoveNote { track_id, clip_id, note_id, delta_tick: i64, delta_pitch: i8 }` | `yeban-model/src/ops.rs:195-206` |
-| 它是全集中两个相对变换 op 之一（另一个是 `Op::MoveDevice`，提交 `721613708`；就地改音高、保留 `note_id`、`apply`/`inverse`/前置条件齐备） | `ops.rs:183-194`、`:3936`（apply）、`:4874`（inverse）、`:2115`（前置） |
+| 它是全集中两个相对变换 op 之一（另一个是 `Op::MoveDevice`，提交 `721613708`；就地改音高、保留 `note_id`、`apply`/`inverse`/前置条件齐备） | `ops.rs:1058-1065`、`:3898`（apply）、`:3934`（inverse）、`:2088`（前置） |
 | 音域硬校验 `0..=127`，越界拒 | `ops.rs:1825-1833`；MCP 侧 `OUT_OF_RANGE` `notes.rs:15040-15051` |
-| MCP **已暴露**：`yeban_edit_notes` 的 `ops[].kind:"move"` + `deltaPitch` | `notes.rs:4332-4336`、编译 `:8177-8215`；item schema `op_schema.rs:401-407` |
-| N 条 op **已经**折叠成恰好一条 `Op::Batch`（一步撤销） | `ops.rs:1163`、`domain/mod.rs:1972-1981`（`merge_batch`） |
-| **没有** clip 级"整表替换音符"的 op：唯一写全音符表的是 `Op::AddClip`，且仅创建 | `ops.rs:409`、`notes.rs:10006`；`setClipNotes` / `replaceClip` **未找到** |
+| MCP **已暴露**：`yeban_edit_notes` 的 `ops[].kind:"move"` + `deltaPitch` | `notes.rs:5512-5516`、编译 `:11117-11124`；item schema `op_schema.rs:516-532` |
+| N 条 op **已经**折叠成恰好一条 `Op::Batch`（一步撤销） | `ops.rs:1761-1766`、`domain/mod.rs:3515-3524`（`merge_batch`） |
+| **没有** clip 级"整表替换音符"的 op：唯一写全音符表的是 `Op::AddClip`，且仅创建 | `ops.rs:448-451`；`notes.rs` 中 `setClipNotes` / `replaceClip` **未找到**（全文件 grep 0 命中） |
 
 ⇒ 今天的真实摩擦不是"不能转调"，而是**调用方必须自己数音符**：先 `query_project` 取该
 片段 `notes` 的**全部 noteId**，再逐条写 `{"kind":"move","noteId":…,"deltaPitch":d}`。
@@ -45,30 +45,30 @@
   `Op::MoveNote { delta_tick: 0, delta_pitch: }`；起点/时值/velocity/`note_id` 一位不动。
 - 展开在**服务端**做（`compile`），调用方⛔ 不需要知道音符 id，也不必先查询。
 - `deltaPitch` 是 `i8`（半音，可负）；越出 `0..=127` 的音符在 `apply` 前置校验里
-  响亮失败（沿用 `ops.rs:1221-1228` 的既有拒绝），⇒ **整批原子**，不会留下"半个片段转好了"。
+  响亮失败（沿用 `ops.rs:2127-2131` 的既有拒绝），⇒ **整批原子**，不会留下"半个片段转好了"。
 - 空音符表 ⇒ **展开成 0 条 `Op`、⛔ 不是错误**（判据 6 钉的是 `compile` 返回
   `Ok(vec![])` 这一层；"0 条 op 的提案在工具层回执长什么样"由既有的空 `ops` 口径承重，
   本票不另立，也⛔ 顺手给它编一个错误码）。
 - **⛔ 不新增 `Op` 枚举变体**。理由：`Op::MoveNote` 已完备（apply/inverse/前置/撤销都有），
   本票要的只是"一次描述、逐音展开"的**表达层**。加 `Op` 变体要动
-  `ops.rs:155/1252/1343/2297/2882`、`schemas/ops.schema.json` 的 `oneOf`（`:634` 要求覆盖全变体）、
+  `ops.rs:155/1252/1343/2297/2882`、`schemas/ops.schema.json` 的 `oneOf`（`:82` 要求覆盖全变体）、
   `op_schema.rs`、`notes.rs` 的 `OP_KINDS/parse_one/compile` —— 换来的语义与 `MoveNote` 重复。
 
 ### D2 只保证**十二平均律位移**，⛔ 不 promises "换调后仍在调内"
 
 `transposeClip` 是**色高**（chromatic）变换：`deltaPitch = 目标主音 - 原主音 (mod 12)` 由
-调用方自己算。生成期已有的 `shift_bytes`（八度折叠，`section_build.rs:789`）与
-`snap_into_scale`（`:761`）**不**接进 edit 期，因为"把 F 大调的旋律挪到 D 小调时每个音
+调用方自己算。生成期已有的 `shift_bytes`（八度折叠，`section_build.rs:929`）与
+`snap_into_scale`（`:901`）**不**接进 edit 期，因为"把 F 大调的旋律挪到 D 小调时每个音
 该落到哪个调内音"没有唯一答案 —— 那是**规范缺口**，⛔ 私自选一套听感规则（AGENTS.md §5.7）。
 需要调内收拢的调用方，今天就有一条不假的路：转调后再逐音 `edit_notes` 修正。
 
 ### D3 段级**没有**地方存新调号：本片如实不动
 
-实测 `SectionV3 { id, name, start_tick, end_tick, color }`（`yeban-model/src/project.rs:1373-1385`）
-**无** `scale` / `key` 字段；调号只有工程级 `YebanProjectV1::key_signature`（`:1656`，
-`KeySignature{sharps_flats,is_minor}` `:137`），可写入口只有 `Op::SetKeySignature`（`ops.rs:921`）
-/ MCP `setKeySignature`（`notes.rs:1946`）。而 `yeban_propose_section` 的 `scale` **只在生成期消费**
-（`section_build.rs:1520/1602`、id 种子 `:1185/1649`），⛔ 不持久化。
+实测 `SectionV3 { id, name, start_tick, end_tick, color }`（`yeban-model/src/project.rs:2328-2340`）
+**无** `scale` / `key` 字段；调号只有工程级 `YebanProjectV1::key_signature`（`:2770`，
+`KeySignature{sharps_flats,is_minor}` `:149`），可写入口只有 `Op::SetKeySignature`（`ops.rs:1284-1289`）
+/ MCP `setKeySignature`（`notes.rs:2235`）。而 `yeban_propose_section` 的 `scale` **只在生成期消费**
+（`section_build.rs:1606/1825`、id 种子 `:2737/3195`），⛔ 不持久化。
 ⇒ 本票**不**动数据模型，也⛔ 悄悄写全局 `keySignature`（那会把"转调"和"改谱面调号"两件事混成一件）。
 段级 key 字段要不要存在 **D4**。
 
