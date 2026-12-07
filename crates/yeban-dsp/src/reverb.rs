@@ -452,6 +452,8 @@ pub struct Reverb {
     /// 分开存的原因：未配置时没有长度可言，布局只能在配置后成立。
     layout_kind: ReverbKind,
     configured: bool,
+    /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
+    idle_silent: bool,
 }
 
 impl Reverb {
@@ -512,6 +514,7 @@ impl Reverb {
             },
             layout_kind: ReverbKind::Room,
             configured: false,
+            idle_silent: true,
         }
     }
 
@@ -568,6 +571,7 @@ impl Reverb {
         }
         self.layout_kind = self.params.kind;
         self.configured = true;
+        self.idle_silent = true;
         // `decay_s` 的标定反馈依赖**真实线长**：参数若在配置之前就已
         // 设好（`set_params` 时线长还是占位值），在这里按真实长度重算
         // 一次。旧路径（`decay_s == 0`）的反馈只依赖参数本身，配置前后
@@ -755,6 +759,7 @@ impl Reverb {
             line.fill(0.0);
         }
         self.pre_index = 0;
+        self.idle_silent = true;
     }
 
     /// 立体声块的原地湿/干混合。
@@ -768,6 +773,22 @@ impl Reverb {
         };
         if !self.configured || self.pre[0].is_empty() || mix <= 1e-4 {
             return;
+        }
+        if self.idle_silent {
+            let mut all_zero = true;
+            for (&l, &r) in left.iter().zip(right.iter()) {
+                if finite_or_zero(l) != 0.0 || finite_or_zero(r) != 0.0 {
+                    all_zero = false;
+                    break;
+                }
+            }
+            if all_zero {
+                let n = left.len().min(right.len());
+                left[..n].fill(0.0);
+                right[..n].fill(0.0);
+                return;
+            }
+            self.idle_silent = false;
         }
         let dry = 1.0 - mix;
         let width = if self.params.width.is_finite() {
