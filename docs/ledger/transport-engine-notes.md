@@ -64,14 +64,14 @@
 ```text
 Stopped  ── Play ──►  Playing          Stop/Pause: Playing ──► Stopped（**位置保留**）
    ▲                     │               SeekTicks(t): 任何状态 ⇒ 位置**恰好** t（状态不变）
-   └──── Stop/Pause ─────┘               Recording: 枚举里预留，**没有任何入口**（录音未实现）
+   └──── Stop/Pause ─────┘               Recording: Transport 枚举档位预留、无走带入口；app 侧录音入口 RecordControl 已实现（枚举无入口 ≠ 录音未实现）
 ```
 
 - 位置：`position_ticks: u64`（960 PPQ，[MODEL-AST-001]）+ `position_frames: u64`（两者同一量子内
   描述同一瞬间；Running 时同步前进，Stopped 时一起冻结）。
 - "回到起始点"**不是** `Stop` 的语义（这是本线对 `ring.rs` 既有文档的一处更正）：
   它是 `Stop` + `SeekTicks(0)` 两条命令，UI 的停止按钮发的就是这两条
-  （`EngineHost::stop_and_rewind`，`engine_host.rs:377`；⚠ 行号已漂移 ⇒ 现为 `crates/yeban-app/src/engine_host.rs:971`，更正依据见 §4.1 图后的「后续更正（2026-10-08）」）—— 于是"引擎的停止"与"界面停止按钮的标签"
+  （`EngineHost::stop_and_rewind`，`crates/yeban-app/src/engine_host.rs:4565`，按 §4.1 表复核）—— 于是"引擎的停止"与"界面停止按钮的标签"
   各自都诚实。
 - 命令**只有一条通道**：既有的 UI→音频无锁 SPSC `ring::EngineEvent::Transport`
   （`[ARCH-RT-001]` / `[ROAD-M2-007]` 的批量 API），不再造第二条。实时侧在**量子边界**
@@ -91,12 +91,10 @@ Stopped  ── Play ──►  Playing          Stop/Pause: Playing ──► S
 tick → 帧（seek 用）    frames = round(tick × tick_den / tick_num)      （= floor((2·tick·den + num)/(2·num))）
 ```
 
-代码：`transport.rs:353`（`advance_frames`）、`transport.rs:176/185`（`ticks_for` / `frames_for`）。
-`samples_per_tick` 侧（`synth.rs:1170` 的投影层）用的是同一关系的 `f64` 形态，seek 的**四舍五入**
+代码：`transport.rs:497`（`advance_frames`）、`transport.rs:583/589`（`ticks_for_frames` / `frames_for_tick`）。
+`samples_per_tick` 侧（`crates/yeban-engine/src/synth.rs:4325` 的投影层）用的是同一关系的 `f64` 形态，seek 的**四舍五入**
 与它同口径（`tick_to_sample` 也是 `.round()`）—— 因此"定位到 tick t"落在投影层给 t 处音符安排的
 同一个样本上。
-
-> ⚠ **就地更正（2026-10-08，R6c）**：上一段的 `synth.rs:1170` 是**复音合成器上移（`4f6e2eb`）之前**的行号，原文保留。上移后目标句在 `crates/yeban-engine/src/synth.rs:889`（`pub fn samples_per_tick`；同法实测：`4f6e2eb^` 时该函数在 `:1170`，上移后 `crates/yeban-engine/src/synth.rs` 由 1,449 行缩到 1,175 行）。
 
 ### 2.3 为什么整数精确、为什么不随采样率漂移（论证）
 
@@ -121,7 +119,7 @@ tick → 帧（seek 用）    frames = round(tick × tick_den / tick_num)      �
 
 ### 2.4 BPM / 采样率变化为什么不跳变
 
-`Transport::arm`（`transport.rs:284`）在快照边界重算有理数：
+`Transport::arm`（`transport.rs:416`）在快照边界重算有理数：
 
 - `tick_den` **不含 bpm** ⇒ 改 BPM 只换分子，**相位余数逐位保留**（连换算都不需要）；
 - 换采样率才换分母，此时余数按 `floor(rem_old × den_new / den_old)` **精确换算**
@@ -192,31 +190,31 @@ tick → 帧（seek 用）    frames = round(tick × tick_den / tick_num)      �
 ### 4.1 接线图（唯一路径，D28 风格）
 
 ```text
-ui/transport.slint:107  stop_area.clicked ─┐
-ui/transport.slint:74   play_area.clicked ─┤
+ui/transport.slint:184  stop_area.clicked ─┐
+ui/transport.slint:152  play_area.clicked ─┤
                                            ▼
-ui/app.slint:173/176  MainWindow.callback toggle-play() / stop()   （**不再自翻转 playing**）
+ui/app.slint:503/1974  MainWindow.callback toggle-play() / stop()   （**不再自翻转 playing**）
                                            ▼
-src/host.rs:256  host::wire_transport(ui, Rc<RefCell<EngineHost>>)   ← 唯一接线实现
+src/host.rs:13188  host::wire_transport(ui, Rc<RefCell<EngineHost>>)   ← 唯一接线实现
                                            ▼
-src/engine_host.rs:385 toggle_play() / :377 stop_and_rewind()
+src/engine_host.rs:4581 toggle_play() / :4565 stop_and_rewind()
    ├─ 命令 → 既有 SPSC（EngineEvent::Transport）→ EngineRuntime 量子边界（rt.rs:497）
-   └─ pump(1) 让命令在边界生效（engine_host.rs:349）
+   └─ pump(1) 让命令在边界生效（engine_host.rs:4342）
                                            ▼
-src/host.rs:230  apply_transport(ui, reading)   ← **唯一**写 playing / timecode 的地方
-   （读的是 src/engine_host.rs:294 transport() → TransportMirror 原子读数）
+src/host.rs:12974  apply_transport(ui, reading)   ← **唯一**写 playing / timecode 的地方
+   （读的是 src/engine_host.rs:3552 transport() → TransportMirror 原子读数）
 ```
 
 **【后续更正（2026-10-08，设备腿 `5d528b7` 之后）】**：上图与 §2.1 的 `engine_host.rs` 行号**全部已漂移**（该文件此后大幅增长），原文按 dated record 纪律**保留不改**。实测更正表（量法：`grep -n '<符号>' crates/yeban-app/src/engine_host.rs`，单位 = 行号）：
 
 | 原文行号 | 符号 | 实测行号 |
 | :--- | :--- | :--- |
-| `src/engine_host.rs:385` | `toggle_play()` | `crates/yeban-app/src/engine_host.rs:979` |
-| `engine_host.rs:377` / `:377` | `stop_and_rewind()` | `crates/yeban-app/src/engine_host.rs:971` |
-| `engine_host.rs:349` | `pump()` | `crates/yeban-app/src/engine_host.rs:929` |
-| `src/engine_host.rs:294` | `transport()` | `crates/yeban-app/src/engine_host.rs:829` |
+| `src/engine_host.rs:4581` | `toggle_play()` | `crates/yeban-app/src/engine_host.rs:4581` |
+| `engine_host.rs:4565` | `stop_and_rewind()` | `crates/yeban-app/src/engine_host.rs:4565` |
+| `engine_host.rs:4342` | `pump()` | `crates/yeban-app/src/engine_host.rs:4342` |
+| `src/engine_host.rs:3552` | `transport()` | `crates/yeban-app/src/engine_host.rs:3552` |
 
-⚠ 上图里还有 `src/host.rs:256` / `src/host.rs:230` / `rt.rs:497` / `main.rs:128/135/137/139` / `ui/transport.slint:107,74` / `ui/app.slint:173/176` 等行号：它们**不在本票的核对口径内**（本票只核 `device.rs` 与 `engine_host.rs`），**未核实**，不得据本表推断为对或错。
+⚠ 上图的 `src/host.rs:13188` / `src/host.rs:12974` / `ui/transport.slint:184,152` / `ui/app.slint:503,1974` 已按活尖端重取；`rt.rs:497` / `main.rs:128/135/137/139` 不在本票逐项清单内，仍按原文保留，不得据本表推断为对或错。
 
 `main.rs:128/135/137/139`：GUI 路径真的建一代引擎（`reload(project, 0)` → 显式 `stop()` →
 `apply_transport` → `wire_callbacks`）。**没有第二套状态源**：界面的 `playing` 不再被 `.slint`
@@ -278,9 +276,14 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out
 
 ## 6. 本机真跑 vs CI 的严格区分
 
-### 6.1 本机真跑（M2，命令与结果都留痕）
+> ⚠ **历史快照（2026 年交付时点，非当前判决）**：§6.1 的 129 / 8 等测试数与 §6.4 的 CI run
+> `37253348002` / head `69c153d` 是 `line/transport-engine` 的历史读数。本单只刷新文档，
+> **未复跑**这些测试，也**不得**把它们当作 `96b50323` 活尖端的当前结果。当前判决以集成者
+> 在本单之后重跑的 CI/本机门禁为准。
 
-| 命令 | 结果 |
+### 6.1 本机真跑（M2，命令与结果都留痕；**历史读数，未复跑**）
+
+| 命令 | 历史结果（未复跑，不得作当前判决） |
 | :--- | :--- |
 | `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --lib` | **129 passed; 0 failed**（基线 119 + 本线 10） |
 | `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features` | 全部目标绿：lib 129 / latency 5 / limiter 7 / mix 6 / steal 4 / synth_filter 7 / synth_render 9 / **transport_contract 8** / 3 个 `harness = false` 探针以退出码 0 通过 |
@@ -291,7 +294,7 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out
 | `bash scripts/gates/run-gates.sh crate yeban-app` | **SKIP**（脚本判定"含重依赖，本机不编译，交给 CI"）—— 即 `yeban-app` 的**门禁档**只有 CI 能判；本线额外跑的是它的 `cargo test`（§6.2） |
 | `bash scripts/dev/cargo-local.sh fmt --all` | 已跑 |
 
-CI 那一侧的判决读数见 §6.4（run `37253348002`，失败 job 数 0）。
+CI 那一侧**历史快照**见 §6.4（run `37253348002`，失败 job 数 0；非当前判决）。
 
 ### 6.2 ⚠ 一次**越过 M2 纪律**的动作（如实登记，不掩饰）
 
@@ -322,7 +325,7 @@ CARGO_TARGET_DIR=/Users/crow/work/music/yeban/target bash scripts/dev/cargo-loca
   本线跑的是自动发现的 `tests/real_ui_tier1.rs`，两者共用同一份判据源码）；
 - Tier-1 Golden/SSIM 分平台基准（需人类先提交基准，本线不产出基准图）。
 
-### 6.4 CI 判决（**已读回**，不是 pending）
+### 6.4 CI 历史快照（**已读回，非当前判决**）
 
 ```text
 $ bash scripts/dev/ci-verdict.sh line/transport-engine
@@ -337,9 +340,9 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 失败 job 数: 0
 ```
 
-也就是说：`yeban-engine`（含 `device` feature 的 cpal 路径与三个 `harness = false` 探针）与
-`yeban-app`（Slint + Tier-1 软件光栅化 + `ui-screenshots-yeban-app` 产物）两条腿都由
-**CI 判决为绿**；本机的"参考绿"（§6.1 / §6.2）不是绿的定义，CI 的这一次才是。
+⚠ 这是 `line/transport-engine` 在 run `37253348002` / head `69c153d` 的历史快照，**不是**
+`96b50323` 活尖端的当前判决；本机 §6.1 的 129 / 8 同样未复跑。两者都只能作为历史对照，
+不得复用为“当前绿”。
 
 ---
 
@@ -349,8 +352,8 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 | :--- | :--- | :--- | :--- |
 | 1 | **节拍器**（`TransportConfig::metronome_enabled`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：`transport.metronome_enabled` 投影成快照里的 `MetronomePlan`（点击波形与拍栅格构造期算好），实时侧比对 tick 混短包络；判据见 `tests/metronome_render.rs`（7 条）。本表原写“引擎无音频路径”已过期。 | —— |
 | 2 | **预备拍 count-in**（`count_in_bars`） | ⭐ **已实现（2026-11-29，T-FIX-748）**：起录时 app 侧 `RecordControl` 武装预备拍（强制节拍器计划 + 启动走带），预备拍点击在渲染输出里可观测，边界自动进入录音、恢复起录前状态；引擎本层仍不持有预备拍状态。 | —— |
-| 3 | **录音**（`ARCH-REC-*`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：入口为 `RecordControl::toggle`（`host.rs`），Recorder 落盘 + 起录 tick 判据齐全（`record_landing_start_tick_and_target` 8 条）。本表原写“没有任何入口”已过期。 | —— |
-| 4 | **循环播放 / Back to Arrangement**（`ClipPlacement::loop_config`） | 未实现：走带是线性时钟 | `ROAD-M3-005`；需要"循环区间"进快照 + 走带回绕语义 |
+| 3 | **录音**（`ARCH-REC-*`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：入口为 `RecordControl`（`host.rs:13316`、`:13331` 的走带/录音接线），Recorder 落盘 + 起录 tick 判据齐全（`record_landing_start_tick_and_target` **11 条**）。`TransportState::Recording` 枚举档位仍是预留；**枚举无入口 ≠ 录音未实现**。 | —— |
+| 4 | **循环播放**（`ClipPlacement::loop_config`） | ⭐ **已落地**：MIDI 侧 `snapshot.rs:2244-2255` 的 `#246` 段由 `loop_repeat` / `note_copies` 展开；音频侧 `audio_clip.rs:66-75` 的 `#249` 段用 `source_offset` 接通逐遍循环。走带本身仍是**线性时钟** —— 这只描述 Transport 的全局时间轴，不等于循环播放未实现。 | —— |
 | 5 | **BPM 自动化 / 速度曲线** | 未实现：走带支持**常速度**（快照边界 `arm`），不支持速度自动化 | 模型侧 `tempo_map` / `TempoMap` / `Op::SetTempoPoint` / MCP `setTempoPoint` **已存在**，离线渲染已消费；剩余待办是实时走带接线与速度曲线编辑 UI，不是模型容器 |
 | 6 | **拍号（时间码口径）** | ⭐ **已完成（projection + TimecodeGrid 已消费）**：`time_signature` 已投影进 `ViewState`（`bridge.rs` 三字段 `time_signature_numerator` / `time_signature_denominator` / `time_signature_display` + `bar_length_ticks`），`TimecodeGrid`（`bridge.rs:1114`）消费投影，`timecode_for_ticks` 按投影的拍号格式化（唯一换算在投影层）。 | —— |
 | 7 | **由 cpal 设备回调驱动** | 未实现：本切片与 `engine_host` 的既有边界一致 —— 命令后由控制面显式 `pump(1)` | **代价**：点一次播放会推进 1 个量子（128 帧 ≈ 2.7 ms）。设备接管后由设备时钟推进，**命令通道不变** |
@@ -371,5 +374,5 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 "回调经唯一注入面真的驱动引擎、显示态从引擎读数回写"——
 `docs/ledger/feature-alignment.md` 的"走带"行与错位 7 里登记的那条链
 （"控件存在 ≠ 回调接线"）现在有了**动作记录**级证据，而不是控件树级证据。
-循环 / BPM 自动化仍未实现，逐条登记在 §7；节拍器、count-in、录音已实现（§7 第 1–3 行，2026-11-29 登记）。
+循环播放已落地（MIDI `#246` + 音频 `#249`）；BPM 自动化仍未实现，逐条登记在 §7。节拍器、count-in、录音已实现（§7 第 1–3 行，2026-11-29 登记）。
 > **集成者登记（第 69 轮）**：本条 need 已由 `line/app-projection`（CI run **37273921613 = success**）闭环 —— 时间码已按**投影的** `time_signature` 格式化（唯一换算搬进投影层 `bridge::timecode_for_ticks`/`TimecodeGrid`），Slint 的 `preedit-text`/`has-focus` 事件源已接进 `InputContext`（`ui/property isComposing` 读到同一个实例）。**归因更正**：本条 need 原写「`TimeSignature` 未投影进 `ViewState`」与事实相反 —— 它**早已投影**（`bridge.rs` 三字段 + `bar_length_ticks`）；真缺口是「**投影了但没消费**」。现象成立、理由不成立。
