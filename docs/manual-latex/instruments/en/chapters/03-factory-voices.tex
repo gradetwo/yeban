@@ -33,7 +33,7 @@ of truth. \begin{center}
 \end{center}
 
 None of the six contains an adjustable ADSR, LFO, modulation matrix, or
-separate envelope stages. There are only nine parameters:
+separate envelope stages. There are only nine editable preset parameters:
 
 \begin{itemize}
   \item Filter: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -188,10 +188,12 @@ one preset to cover the whole bass design.
 
 The six factory presets are parameter combinations of the built-in synth, not
 instrument presets in the user library. A built-in synth track has no portable
-instrument identity and cannot be saved as an instrument preset through ``Save
-current track as preset''. To keep a whole-track setup, use a track snapshot or
-``Save as Template''. Chapter 1 covered this boundary; this chapter does not repeat
-it in detail.
+instrument identity and cannot be saved as an Instrument preset. ``Save
+current track as preset'' still works on such a track: the button picks the
+scope from the track's actual content, so the track (with its device chain) is
+saved as a Track snapshot. ``Save as Template'' is the other way to keep a
+whole-track setup. Chapter 1 covered this boundary; this chapter does not
+repeat it in detail.
 
 \section{Help-topic mapping for this chapter}
 
