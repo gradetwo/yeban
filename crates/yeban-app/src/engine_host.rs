@@ -118,7 +118,9 @@ use crate::audition::{self, AuditionBranch};
 use crate::record_device::InputMonitorTap;
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::cc_state::ControlChangeState;
-use yeban_engine::device::{DeviceError, EngineConfig, OutputStreamHandle, ShareMode};
+use yeban_engine::device::{
+    DeviceError, EndpointHealth, EndpointProbe, EngineConfig, OutputStreamHandle, ShareMode,
+};
 use yeban_engine::input_monitor::{
     INPUT_MONITOR_HANDOVER_CAPACITY, INPUT_MONITOR_RETIRE_CAPACITY, InputMonitorControls,
     InputMonitorHandoverConsumer, InputMonitorRetireProducer, InputMonitorRetireQueue,
@@ -1233,6 +1235,69 @@ impl LoopPlan {
     }
 }
 
+/// 设备腿的**后台端点探针**：把 `OutputStreamHandle::poll_endpoint` 从 UI 心跳线程
+/// 搬到专用看护线程。UI 侧只读最近一次判决（`try_read`，永不等待设备枚举）。
+///
+/// 生命周期跟 `EngineHost` 的 `device_health` 字段绑定：`close_device`/宿主 drop 置
+/// `stop`，线程在下一次醒来时退出。线程可能仍在 `poll_endpoint` 里等后端回执，
+/// 但这里不 join ⇒ 关设备绝不阻塞 UI。
+struct DeviceHealthWatch {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    latest: std::sync::Arc<std::sync::RwLock<Option<EndpointHealth>>>,
+}
+
+impl DeviceHealthWatch {
+    /// 起线程并**立即在后台种第一帧**：`open_device_on` 本身一次设备枚举都不做，
+    /// 第一跳 `watch_device` 读到 `Unknown` 也不会重建（Unknown 要连续 3 拍才行动，
+    /// 后台线程在这之前已把真实判决写进来）。
+    fn start(probe: EndpointProbe) -> Self {
+        Self::start_with(move || probe.poll_endpoint())
+    }
+
+    /// `start` 的注入版：`poll` 是后台线程唯一会阻塞的动作。判据用它模拟
+    /// "设备枚举 300 ms"，验证 UI 侧 `read()` 不被拖住。
+    fn start_with<F>(poll: F) -> Self
+    where
+        F: Fn() -> EndpointHealth + Send + 'static,
+    {
+        let latest = std::sync::Arc::new(std::sync::RwLock::new(Some(EndpointHealth::Unknown)));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let thread_latest = std::sync::Arc::clone(&latest);
+        let thread_stop = std::sync::Arc::clone(&stop);
+        let _ = std::thread::Builder::new()
+            .name("yeban-device-health".to_owned())
+            .spawn(move || {
+                loop {
+                    let health = poll();
+                    if let Ok(mut slot) = thread_latest.write() {
+                        *slot = Some(health);
+                    }
+                    // 1 Hz 与 `DEVICE_WATCH_PERIOD` 同拍；按 100 ms 片睡，drop 置位后
+                    // 最多 100 ms 退出（关设备不 join，不阻塞 UI）。
+                    for _ in 0..10 {
+                        if thread_stop.load(std::sync::atomic::Ordering::Acquire) {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                }
+            });
+        Self { stop, latest }
+    }
+
+    /// **non-blocking**：worker 正在写时返回 `None`（调用方按 Unknown 处理），
+    /// ⛔ 不在 UI 线程等 `RwLock`，更不在这里调 `poll_endpoint`。
+    fn read(&self) -> Option<EndpointHealth> {
+        self.latest.try_read().ok().and_then(|slot| slot.clone())
+    }
+}
+
+impl Drop for DeviceHealthWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
 /// 引擎宿主：持有"当前这一代"的全部引擎侧对象。
 ///
 /// 字段全部私有 + 只有 [`EngineHost::reload`] 能换掉它们 —— "换引擎"这条路径只有一条，
@@ -1421,6 +1486,9 @@ pub struct EngineHost {
     /// 它必须在**音频线程**上活着）；同一时刻只有一种驱动形态，见模块文档。
     /// 丢掉这个句柄 = cpal 的 `Drop` 停流 ⇒ 引擎回到"没有运行时"的形态。
     device: Option<OutputStreamHandle>,
+    /// 设备腿的端点看护线程（`Some` 只在 `device` 也 `Some` 时成立）。
+    /// UI 的 `device_health` 只读它的最近判决，⛔ 不再在 60 Hz 心跳里等设备枚举。
+    device_health: Option<DeviceHealthWatch>,
     /// 走带动作日志（控制线程私有；判据的注入点，见 [`TransportActionRecord`]）。
     journal: Vec<TransportActionRecord>,
     /// ⭐ `T-FIX-271`：上一次 [`EngineHost::send_transport`] 批次的**如实落点**
@@ -1666,21 +1734,29 @@ impl EngineHost {
     /// 调用点：① [`EngineHost::reload`] 的开头（换代必然换驱动形态，同一时刻只允许
     /// 一个驱动）；② 窗口关闭时宿主整体 `Drop`（`OutputStreamHandle` 的 `Drop` 停流）。
     pub fn close_device(&mut self) -> bool {
+        // 先停看护（drop 只置位，不 join）：后台线程下一次醒来就退出。
+        self.device_health = None;
         self.device.take().is_some()
     }
 
     /// 设备腿的**端点健康**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）。
     ///
     /// `None` = 还没有设备腿（控制驱动形态）—— 那种形态没有端点可谈，调用方
-    /// 不该据此做任何事。有设备腿 ⇒ 走
-    /// [`OutputStreamHandle::poll_endpoint`]：流自报失效 / 系统默认端点换了 /
-    /// 点名设备不在场，三者任一都会让本函数返回 `needs_rebuild() == true` 的值。
+    /// 不该据此做任何事。有设备腿 ⇒ 读 [`DeviceHealthWatch`] 的最近判决：
+    /// 流自报失效 / 系统默认端点换了 / 点名设备不在场，三者任一都会让本函数返回
+    /// `needs_rebuild() == true` 的值。
     ///
-    /// ⚠ **控制面**读数（会枚举输出设备，有分配）⇒ 只在 UI 心跳的 1 Hz 闸门里调，
-    /// ⛔ 不进音频回调、⛔ 不进每帧路径。
+    /// ⚠ **绝不阻塞 UI**：真正的设备枚举由 `yeban-device-health` 线程按 1 Hz 调
+    /// [`OutputStreamHandle::poll_endpoint`]；本函数只 `try_read` 最近一帧，
+    /// worker 恰好在写 ⇒ 返回 `Unknown`（⛔ 不等锁、⛔ 不在 60 Hz 心跳里枚举）。
     #[must_use]
-    pub fn device_health(&self) -> Option<yeban_engine::device::EndpointHealth> {
-        self.device.as_ref().map(OutputStreamHandle::poll_endpoint)
+    pub fn device_health(&self) -> Option<EndpointHealth> {
+        let Some(watch) = self.device_health.as_ref() else {
+            // 兼容直接塞 `device` 的判据夹具 / 旧构造：仍能读到真实端点，但这条路径
+            // 不在产品心跳上（产品在 `open_device_on` 里一定建 watch）。
+            return self.device.as_ref().map(OutputStreamHandle::poll_endpoint);
+        };
+        Some(watch.read().unwrap_or(EndpointHealth::Unknown))
     }
 
     /// ⭐ ⭐ **把快照里的待摊平表 arm 成摊平表**（任务单 `#80`：`#79` 登记的
@@ -2457,7 +2533,10 @@ impl EngineHost {
         // ⭐ **stage 25**：运行时已经 move 进回调 ⇒ 统计只剩这份镜像可读。
         self.stats_mirror = Some(stats_mirror);
         self.retire = Some(retire);
+        let endpoint_probe = handle.endpoint_probe();
         self.device = Some(handle);
+        // 端点枚举移出 UI：专用线程立即在后台轮询，`device_health` 只读槽。
+        self.device_health = Some(DeviceHealthWatch::start(endpoint_probe));
         // 新运行时 ⇒ 新 `ParamTable`（默认值）⇒ 去重缓存清掉，下一跳全量重发。
         self.automation_last_values.clear();
         // 设备腿接管了时钟 ⇒ 墙钟泵送的锚点与余帧清掉（本函数之后 `runtime` 是
@@ -6331,5 +6410,25 @@ mod tests {
             "关掉的主总线声相泳道不得下发"
         );
         assert_eq!(params.len(), 3, "鼓音量 1 ＋ 贝斯声相 2（主总线 0 条）");
+    }
+    #[test]
+    fn device_health_read_never_waits_for_a_slow_probe() {
+        use std::time::{Duration, Instant};
+
+        let watch = super::DeviceHealthWatch::start_with(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            super::EndpointHealth::Ok
+        });
+        let started = Instant::now();
+        for _ in 0..5 {
+            let read = watch.read();
+            assert!(read.is_some(), "槽里始终有一个判决，⛔ 不返回 None");
+            assert!(
+                started.elapsed() < Duration::from_millis(100),
+                "UI 读端点槽被后台枚举拖住了: {:?}",
+                started.elapsed()
+            );
+        }
+        drop(watch);
     }
 }

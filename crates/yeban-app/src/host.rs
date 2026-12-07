@@ -12244,32 +12244,21 @@ impl ProductionLoop {
     /// ## 节流与退避
     ///
     /// - **1 Hz**：`poll_endpoint` 会枚举输出设备（有分配），不能每帧问；
+    ///   ⭐ T-FIX-2012211：它已由 `EngineHost` 的 `yeban-device-health` 后台线程执行，
+    ///   本函数只 `try_read` 最近判决 ⇒ 300 ms 的慢枚举不占这 16 ms 心跳；
     /// - **失败退避** 1 s → 2 s → 4 s … 封顶 30 s：设备一时半会儿回不来时，
     ///   不要把 CPU 和系统设备枚举打满；成功一次就归零；
     /// - 重建成功/失败都在**状态变化时**打一行 `DEVICE-ENDPOINT ...`（控制面日志，
     ///   ⛔ 不在音频回调里、⛔ 不逐跳刷屏）。
     ///
-    /// ## ⚠ 已知阻塞（本机实测，2026-11-24，T-FIX-225 回执）
+    /// ## 重建时的线程边界（T-FIX-2012211）
     ///
-    /// **检测这一半是好的，重建这一半在 Windows 上会被 COM 公寓拦住**：本机
-    /// （Clouddesk VM / DPI 144 / cpal 0.18.2）用「停掉 `audiosrv`」制造真实流失效，
-    /// 看护依次报出 `state=unknown` → `state=stalled` → `action=reopen ok=0`，前几次是
-    /// `no_default_output_device_available`（预期，服务不在），服务启回来之后变成：
-    ///
-    /// ```text
-    /// error=音频设备打开失败:_audio_backend_error:_Failed_to_get_audio_client:
-    ///   无法在设置线程模式后对其加以更改。_(os_error_-2147417850)
-    /// ```
-    ///
-    /// `-2147417850` = `0x80010106` = `RPC_E_CHANGED_MODE`：`IMMDevice::Activate` 要求
-    /// 调用线程的 COM 公寓与当前的不一致。cpal 的 `host/com.rs` 用 **STA**
-    /// （`COINIT_APARTMENTTHREADED`）初始化并**容忍** `RPC_E_CHANGED_MODE`，所以这条
-    /// 错误不是"初始化失败"，而是"激活音频客户端时公寓不对"。
-    ///
-    /// 关键证据：同一会话里**既有的**面板输入测试（T-FIX-71 的代码，不是本票的）
-    /// 也报同一条错误 ⇒ 这不是本函数的调用时机问题，而是"在事件循环线程上重开
-    /// WASAPI 流"这件事本身的平台级障碍。**因此本票不声称"端点变更后自动恢复出声"**：
-    /// 需要先解决公寓/线程模型（或改用 cpal 之外的路），见回执的 blocked 说明。
+    /// 判定 `rebuild` 后的 `open_device` 仍在本函数里调用一次，但它只发生在**端点状态
+    /// 变化**的那一拍，⛔ 不在 60 Hz 每跳路径上。真正的 cpal 枚举 / 协商 / `Activate`
+    /// / 建流由 `yeban_engine::device::open_output_boxed_named` 投递到
+    /// `yeban-audio-backend` 线程（`crates/yeban-engine/src/device.rs:2527-2557`），
+    /// 因此不会在事件循环线程的 STA 公寓里碰 WASAPI；完成后本函数才回写状态行与
+    /// 非阻断提示（`apply_device_watch_notice`），⛔ 不在回调里写 UI。
     ///
     /// ## 它不改什么
     ///

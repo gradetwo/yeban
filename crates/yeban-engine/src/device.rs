@@ -2001,6 +2001,49 @@ where
     })
 }
 
+/// [`OutputStreamHandle::endpoint_probe`] 的产物：端点看护线程只拿这三个值，
+/// 不再持有 `OutputStreamHandle`（流句柄必须留在控制面 / 后端会话里）。
+///
+/// `poll_endpoint` 仍然把真正的设备枚举投递到 `yeban-audio-backend` 线程
+/// （cpal 要求同公寓），因此本探针可以从任意非实时线程调用。
+#[derive(Clone)]
+pub struct EndpointProbe {
+    device_id: Option<String>,
+    opened_default: bool,
+    backend_errors: std::sync::Arc<BackendErrorLog>,
+}
+
+impl EndpointProbe {
+    /// 与 [`OutputStreamHandle::poll_endpoint`] 逐字同源的端点判决。
+    #[must_use]
+    pub fn poll_endpoint(&self) -> EndpointHealth {
+        let (lost, lost_kind) = self.backend_errors.endpoint_losses();
+        // `lost > 0` 但种类编号还是 0 不可能发生（同一函数里先存编号后自增），
+        // 为了不给"读到半拍"留歧义，这里把编号也当判据。
+        let lost_kind = (lost > 0 && lost_kind != 0).then_some(lost_kind);
+
+        if lost_kind.is_some() {
+            // 已经失效 ⇒ 不必再枚举设备（省一次分配，也让判决不依赖 host 状态）。
+            return classify_endpoint(
+                self.device_id.as_deref(),
+                self.opened_default,
+                None,
+                true,
+                lost_kind,
+            );
+        }
+
+        // ⚠ 下面这段要读默认端点 / 枚举设备清单 —— `Devices::new()` 用的正是 cpal 的
+        // 进程级枚举器，所以必须走后端线程（同公寓），否则后台线程的每次枚举都会
+        // 把枚举器钉在错误的 COM 公寓上，重建流时跨公寓炸 `RPC_E_CHANGED_MODE`。
+        let device_id = self.device_id.clone();
+        let opened_default = self.opened_default;
+        backend::dispatch(move || poll_endpoint_here(device_id.as_deref(), opened_default))
+            // 后端线程不在 ⇒ 读不出来，按 Unknown 处理（⛔ 不当成 Ok）。
+            .unwrap_or(EndpointHealth::Unknown)
+    }
+}
+
 /// 已打开的输出流句柄。
 ///
 /// ⭐ **T-FIX-225 返工（`RPC_E_CHANGED_MODE`）之后，本句柄不再持有 `cpal::Stream`。**
@@ -2098,33 +2141,23 @@ impl OutputStreamHandle {
     ///    某些后端上不报错，于是界面看起来"在播、没声"。
     ///
     /// ⚠ 本函数会枚举输出设备（`output_devices()` 有分配），所以**只在控制面**调，
-    /// 不要在回调或高频 tick 里调。
+    /// 不要在回调或高频 tick 里调。需要把它移出 UI 心跳线程时，先取
+    /// [`Self::endpoint_probe`]：探针只持有判决所需的 `Arc`，可在后台线程反复调用。
     #[must_use]
     pub fn poll_endpoint(&self) -> EndpointHealth {
-        let (lost, lost_kind) = self.backend_errors.endpoint_losses();
-        // `lost > 0` 但种类编号还是 0 不可能发生（同一函数里先存编号后自增），
-        // 为了不给"读到半拍"留歧义，这里把编号也当判据。
-        let lost_kind = (lost > 0 && lost_kind != 0).then_some(lost_kind);
+        self.endpoint_probe().poll_endpoint()
+    }
 
-        if lost_kind.is_some() {
-            // 已经失效 ⇒ 不必再枚举设备（省一次分配，也让判决不依赖 host 状态）。
-            return classify_endpoint(
-                self.device_id.as_deref(),
-                self.opened_default,
-                None,
-                true,
-                lost_kind,
-            );
+    /// 一条端点判决探针：只复制 `device_id` / `opened_default` / 错误日志 `Arc`，
+    /// 不克隆流句柄。`Send + 'static`，供后台看护线程按 1 Hz 轮询；
+    /// [`Self::poll_endpoint`] 与它共用同一份判决实现，⛔ 不维护第二套分类。
+    #[must_use]
+    pub fn endpoint_probe(&self) -> EndpointProbe {
+        EndpointProbe {
+            device_id: self.device_id.clone(),
+            opened_default: self.opened_default,
+            backend_errors: std::sync::Arc::clone(&self.backend_errors),
         }
-
-        // ⚠ 下面这段要读默认端点 / 枚举设备清单 —— `Devices::new()` 用的正是 cpal 的
-        // 进程级枚举器，所以必须走后端线程（同公寓），否则这里每 1 Hz 一次枚举就会
-        // 把枚举器钉在界面线程上，重建流时跨公寓炸 `RPC_E_CHANGED_MODE`。
-        let device_id = self.device_id.clone();
-        let opened_default = self.opened_default;
-        backend::dispatch(move || poll_endpoint_here(device_id.as_deref(), opened_default))
-            // 后端线程不在 ⇒ 读不出来，按 Unknown 处理（⛔ 不当成 Ok）。
-            .unwrap_or(EndpointHealth::Unknown)
     }
 
     /// 这条流打开时所用的设备稳定标识（`"wasapi:{...}"`；后端不报 id 时 `None`）。
