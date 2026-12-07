@@ -2534,7 +2534,7 @@ mod tests {
                 ("points", macro_path_project(false, true)),
                 ("both", both.clone()),
             ] {
-                let automation = TrackGainAutomation::new(&project, track_id, 48_000);
+                let mut automation = TrackGainAutomation::new(&project, track_id, 48_000);
                 let reading = automation
                     .composed_db_at(tick)
                     .unwrap_or_else(|| panic!("{label} 在 tick {tick} 必须有读数"));
