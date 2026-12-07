@@ -39,9 +39,9 @@ ni en el panel de grabación ni en Ajustes $\to$ Audio...; ajusta la ganancia en
 ganancia de entrada del canal (primera etapa de la cadena de inserts).
 
 \paragraph{Sobre la monitorización de entrada: el motor tiene ruta, y la barra de monitorización tiene un interruptor}
-El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host.rs:7217}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{host.rs:7248}), y el armado se deriva de las pistas armadas (\texttt{host.rs:7080}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor (T-FIX-2005372). Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
+El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host.rs:7217}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{host.rs:7248}), y el armado se deriva de las pistas armadas (\texttt{host.rs:7080}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor. Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
 
-Al abrir Ajustes → Audio..., la app abre un flujo temporal de prueba de
+Al abrir Ajustes $\to$ Audio..., la app abre un flujo temporal de prueba de
 entrada para la entrada elegida y la lectura muestra primero «Prueba de
 entrada en curso · -∞ dBFS»: -∞ significa que aún no se ha leído ningún pico,
 no que no haya señal; la lectura numérica aparece en cuanto se lee el primer
@@ -165,6 +165,11 @@ para no poner material en la pista equivocada o en la posición equivocada.
 
 \subsection{Recortar y fundir}
 
+Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su
+extensión temporal: recortar el silencio inicial o el exceso final es la limpieza de
+audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un
+fundido de salida deja que la cola se apague; un fundido cruzado automático sobre la superposición de dos clips adyacentes elimina una costura brusca solo cuando al menos un clip de la misma pista ya tiene un fundido de entrada o salida explícito; de lo contrario, la superposición se suma en seco.
+
 \subsection{Qué es realmente un fundido}
 
 Un fundido no es una curva de envolvente de ganancia que se dibuja libremente: cada clip
@@ -174,16 +179,9 @@ interfaz no ofrece ningún control para redibujarla. Cuando las ventanas de dos 
 adyacentes se solapan, el render completa el fundido cruzado con esa misma curva. Un
 fundido cambia solo la ganancia de reproducción y nunca los bytes originales del banco.
 
-Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su
-extensión temporal: recortar el silencio inicial o el exceso final es la limpieza de
-audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un
-fundido de salida deja que la cola se apague; un fundido cruzado automático sobre la superposición de dos clips adyacentes elimina una costura brusca solo cuando al menos un clip de la misma pista ya tiene un fundido de entrada o salida explícito; de lo contrario, la superposición se suma en seco.
-
 Las entradas de fundido son fijas: cada clip de audio tiene un tirador de 8 px en cada extremo, por encima del borde de recorte. Un clic sin arrastrar fija ese lado en exactamente 24 ticks (valor absoluto nuevo, no un incremento; si ya está en 24, volver a hacer clic no hace nada); arrastrar en horizontal cambia el valor de forma continua por píxeles y confirma una vez al soltar. El valor se detiene en el tope (un lado $\leq$ duración del clip; fundido de entrada + salida $\leq$ duración).
 
 Clic derecho en el clip: «Fundido de entrada 1 pulso», «Fundido de salida 1 pulso», «Fundido de entrada 1 compás», «Fundido de salida 1 compás» fijan ese lado según el compás actual y conservan el otro; «Quitar fundidos» pone ambos a cero. Los fundidos solo se aplican a clips de audio; un clip MIDI se rechaza de forma explícita, sin interruptor falso.
-
-Los fundidos se editan en clips de audio: en los bordes izquierdo y derecho de cada clip hay un tirador de 8 px cerca de la esquina superior. Un clic fija ese lado en 24 ticks (valor absoluto, no un incremento); arrastrar lo ajusta de forma continua.
 
 Hay dos tamaños de paso deliberadamente distintos: el botón de paso de fundido en la tarjeta de clip del inspector avanza 120 ticks por pulsación (un octavo de pulso a 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), mientras que un clic en el tirador de fundido coloca en 24 ticks (valor absoluto). Los dos caminos no son intercambiables y la interfaz no ofrece conversión.
 

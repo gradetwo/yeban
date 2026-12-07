@@ -39,9 +39,9 @@ Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den 
 Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
 
 \paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter}
-Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet: \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) schreibt \texttt{EngineHost::set\_input\_monitor\_enabled} im selben Takt (\texttt{host.rs:6875}), und der Arm-Zustand leitet sich von den scharfen Spuren ab (\texttt{host.rs:6810}); der Schalter steht standardmäßig aus. Ihn einzuschalten öffnet nur die residente Sonde und ihr Pegelmeter — das heißt noch nicht, dass man den Eingang hört; ob der Klang tatsächlich vom Eingangsbus des Motors zu hören ist, liegt auf der Motorseite (T-FIX-2005372). Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
+Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet: \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) schreibt \texttt{EngineHost::set\_input\_monitor\_enabled} im selben Takt (\texttt{host.rs:6875}), und der Arm-Zustand leitet sich von den scharfen Spuren ab (\texttt{host.rs:6810}); der Schalter steht standardmäßig aus. Ihn einzuschalten öffnet nur die residente Sonde und ihr Pegelmeter — das heißt noch nicht, dass man den Eingang hört; ob der Klang tatsächlich vom Eingangsbus des Motors zu hören ist, liegt auf der Motorseite. Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
 
-Beim Öffnen des Dialogs Einstellungen → Audio... öffnet die App einen
+Beim Öffnen des Dialogs Einstellungen $\to$ Audio... öffnet die App einen
 temporären Eingangstest-Stream für den gewählten Eingang; die Anzeige zeigt
 zunächst „Eingangstest läuft · -∞ dBFS“: -∞ heißt, dass noch kein Spitzenwert
 gelesen wurde, nicht dass kein Signal anliegt; die Zahlenanzeige erscheint,
@@ -163,6 +163,10 @@ dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Posit
 
 \subsection{Kürzen und Ein-/Ausblenden}
 
+Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
+Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
+den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine automatische Überblendung über die Überlappung zweier benachbarter Clips entsteht nur, wenn mindestens ein Clip auf derselben Spur bereits ein explizites Ein- oder Ausblenden hat; sonst wird die Überlappung hart summiert.
+
 \subsection{Was ein Fade tatsächlich ist}
 
 Ein Fade ist keine frei zeichenbare Gain-Hüllkurve: jeder Audioclip hat genau zwei
@@ -172,15 +176,9 @@ umzuzeichnen. Überlappen sich die Fenster zweier benachbarter Clips, führt das
 die Überblendung auf derselben Kurve aus. Ein Fade ändert nur die Wiedergangsverstärkung
 und nie die Originalbytes im Asset-Pool.
 
-Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
-Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
-den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine automatische Überblendung über die Überlappung zweier benachbarter Clips entsteht nur, wenn mindestens ein Clip auf derselben Spur bereits ein explizites Ein- oder Ausblenden hat; sonst wird die Überlappung hart summiert.
-
 Die Fade-Einstiege sind fest: Jeder Audioclip hat am linken und rechten Ende einen 8-px-Griff oberhalb der Trim-Kante. Ein Klick ohne Ziehen setzt diese Seite auf genau 24 Ticks (neuer absoluter Wert, kein Zuwachs; steht sie schon auf 24, bewirkt ein weiterer Klick nichts); horizontales Ziehen ändert den Wert pixelweise und übernimmt beim Loslassen einmal. Der Wert stoppt an der Obergrenze (eine Seite $\leq$ Clipdauer; Einblenden + Ausblenden $\leq$ Dauer).
 
 Rechtsklick auf den Clip: „Einblenden 1 Schlag“, „Ausblenden 1 Schlag“, „Einblenden 1 Takt“, „Ausblenden 1 Takt“ setzen diese Seite nach dem aktuellen Metrum und behalten die andere; „Fades entfernen“ setzt beide auf null. Fades gelten nur für Audioclips; ein MIDI-Clip wird ausdrücklich abgelehnt, kein Scheinschalter.
-
-Ein-/Ausblendungen werden an Audioclips bearbeitet: an der linken und rechten Kante jedes Clips sitzt nahe der oberen Ecke ein 8 px breiter Fade-Griff. Ein Klick setzt diese Seite auf 24 Ticks (absoluter Wert, keine Addition); Ziehen passt sie kontinuierlich an.
 
 Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der Clip-Karte im Inspektor rückt pro Druck um 120 Ticks vor (eine Achtelnote bei 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), während ein Klick auf den Fade-Griff auf 24 Ticks setzt (absoluter Wert). Die beiden Wege sind nicht austauschbar, und die Oberfläche bietet keine Umrechnung.
 
