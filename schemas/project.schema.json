@@ -619,7 +619,12 @@
                       },
                       "kind": {
                         "type": "string",
-                        "description": "DeviceKind spelling (InternalInstrument / InternalEffect / ExternalInstrument / ExternalEffect); kept a plain string here so the schema vocabulary registry is unchanged."
+                        "enum": [
+                          "InternalInstrument",
+                          "InternalEffect",
+                          "ExternalInstrument",
+                          "ExternalEffect"
+                        ]
                       },
                       "bypassed": {
                         "type": "boolean"
@@ -1181,7 +1186,7 @@
                 },
                 "duration_ticks": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 1
                 },
                 "loop_config": {
                   "type": "object",

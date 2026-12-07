@@ -2,7 +2,7 @@
 """s36/s38：`schemas/project.schema.json` 里每一处手抄的模型名册，必须与模型**集合相等**。
 
 数什么（单位：**处** = 一个 schema `enum` 数组 ↔ 一个模型侧生产者）：
-  `schemas/project.schema.json` 全文现读共 **14** 处 `enum` 数组，本守卫给每一处登记
+  `schemas/project.schema.json` 全文现读共 **15** 处 `enum` 数组，本守卫给每一处登记
   一条「模型侧怎么抽出同一份词汇」的规格，逐处判 **① 实现侧 == ② 契约侧**（集合等式），
   并要求每一侧各自 ≥ 该处登记的**下界**。
   ⛔ 只写下界会在「两边同时删一格」时空绿 ⇒ 等式是主判据，下界只补"成对删空"那一刀。
@@ -18,7 +18,7 @@
 
 三类生产者（同一份词汇在模型里有三种写法，抽取器必须三种都会读）：
   **A `variants`** — 派生 serde 的 `pub enum`：变体名逐字 == JSON 名（前提：无 `rename`）。
-      覆盖 **10** 处（`TrackKind`/`DeviceKind`/`RoutingKind`/`BitDepth`/`PanLaw`/
+      覆盖 **11** 处（`TrackKind`/`DeviceKind`（音轨设备链与逐件链设备链**两处**）/`RoutingKind`/`BitDepth`/`PanLaw`/
       `LaunchQuantization`/`AutomationWriteMode`/`MediaKind`，以及同一个 `CurveType` 的**两个**站点）。
   **B `int_serde`** — **手写** `Serialize`/`Deserialize` 的整数枚举（`SampleRate`/`BlockSize`）：
       文档注释明写「契约要求整数，派生枚举会写成字符串」⇒ 变体名（`Hz44100`）与 JSON 值（44100）
@@ -76,6 +76,14 @@ SITES: list[tuple[str, str, str, tuple[str, ...], str, int]] = [
         "crates/yeban-model/src/project.rs",
         ("DeviceKind",),
         "properties.tracks.additionalProperties.properties.devices.items.properties.kind.enum",
+        4,
+    ),
+    (
+        "DeviceKind(lane_chains)",
+        "variants",
+        "crates/yeban-model/src/project.rs",
+        ("DeviceKind",),
+        "properties.tracks.additionalProperties.properties.lane_chains.items.properties.devices.items.properties.kind.enum",
         4,
     ),
     (

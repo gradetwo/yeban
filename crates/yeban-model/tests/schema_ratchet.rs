@@ -1785,6 +1785,29 @@ fn phase_align_and_lane_chain_schema_matches_model_bounds() {
     );
 }
 
+/// 契约中的 `ClipPlacement.duration_ticks` 下界与模型层一致
+/// [MODEL-AST-002]：`ClipPlacement::validate` 拒绝时值为零
+/// （`ModelError::ZeroDuration`），故 schema `minimum` 为 1 而不是 0
+///（T-FIX-2013801；M1-D10 残余）。
+#[test]
+fn clip_placement_duration_ticks_minimum_is_one() {
+    let schema = load_schema();
+    let duration_spec = schema
+        .pointer(
+            "/properties/tracks/additionalProperties/properties/clips/additionalProperties/properties/duration_ticks",
+        )
+        .expect("契约 clips.* 中必须存在 duration_ticks 属性定义");
+    assert_eq!(
+        duration_spec.get("type").and_then(Value::as_str),
+        Some("integer")
+    );
+    assert_eq!(
+        duration_spec.get("minimum").and_then(Value::as_i64),
+        Some(1),
+        "ClipPlacement.duration_ticks 的 schema 下界必须为 1（模型层拒绝 0）"
+    );
+}
+
 #[test]
 fn tempo_map_and_time_signature_map_are_in_contract_and_model() {
     let schema = load_schema();
