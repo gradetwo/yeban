@@ -70,9 +70,7 @@ o trabalho do outro.
 O pan da faixa é limitado a $-1$--$+1$: $-1$ é totalmente à esquerda, $0$
 é o centro, $+1$ é totalmente à direita. A interface converte o inteiro
 em milésimos em leituras como \texttt{C}, \texttt{L50} e \texttt{R50}: o
-centro mostra \texttt{C}, valores negativos mostram \texttt{L} mais uma
-porcentagem inteira, valores positivos mostram \texttt{R} mais uma
-porcentagem. A célula de pan da faixa do Mixer, o inspetor e o arranjo
+\texttt{C} aparece somente quando esse inteiro é exatamente $0$; valores negativos mostram \texttt{L} mais uma porcentagem inteira, positivos \texttt{R} mais uma porcentagem, e nunca \texttt{C} só porque a porcentagem arredonda para $0\%$ (por exemplo, $-5$ mostra \texttt{L0} e $+5$ mostra \texttt{R0}). A célula de pan da faixa do Mixer, o inspetor e o arranjo
 compartilham um só valor.
 
 O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
@@ -113,8 +111,7 @@ No centro exato, o Yeban não usa o centro da curva. Ele usa identidade:
 $\texttt{pan}=0$ or non-finite $\Rightarrow (1.0,1.0)$; otherwise \texttt{pan\_gains}.
 \end{center}
 
-Assim, uma faixa lendo \texttt{C} multiplica os dois lados por um, e a
-monitoração e a exportação concordam bit a bit. Assim que o pan sai do
+Assim, somente quando o pan subjacente é exatamente $0,0$ — a leitura é então \texttt{C} — a faixa multiplica os dois lados por um, e a monitoração e a exportação concordam bit a bit. Assim que o pan sai do
 centro, ele cai na curva selecionada. Para a lei padrão de $-3$ dB,
 $\mathrm{pan}=\pm\epsilon$ dá cerca de $0,7071$ em cada lado, $3,01$ dB
 abaixo do centro; o degrau é de $6,02$ dB para a lei linear, cerca de
@@ -123,10 +120,7 @@ existente do Yeban, não um erro de digitação: o centro precisa se alinhar
 com o caso offline de ``pan intocado'', e o preço é um degrau audível
 entre o centro exato e um pan não zero minúsculo.
 
-A leitura da interface arredonda para milésimos, então um pan não zero
-muito pequeno pode exibir \texttt{C} enquanto o processamento já segue a
-curva. Não infira ``identidade'' de um \texttt{C} exibido; para restaurar
-com exatidão, escreva o valor de volta para $0$.
+A interface quantiza o pan em milésimos inteiros; somente o valor $0$ exibe \texttt{C}. Valores $-1$ a $-9$ exibem \texttt{L0} e $+1$ a $+9$ exibem \texttt{R0}, e o processamento já saiu do centro para a lei escolhida. \texttt{C} é o zero exato; para identidade DSP, escreva o pan subjacente de volta para $0,0$ e não trate \texttt{L0}/\texttt{R0} como ``quase centralizado''.
 
 \subsection{Faixas, buses e automação}
 
@@ -259,9 +253,7 @@ A ordem é \texttt{pan} → \texttt{width} → \texttt{position}.
 a voz de um sample mono não entra no caminho de canais divididos e os
 valores não são aplicados. A combinação padrão (\texttt{width=100},
 \texttt{position=0}) faz um curto-circuito bit a bit e não executa nenhum
-trabalho de ponto flutuante. Os três são limitados a $-100$--$100$ no
-carregamento; valores fora da faixa levantam um aviso
-\texttt{ClampedStaticValue}. No entanto, na versão atual os samples SFZ são achatados para PCM mono e este caminho estéreo de width/position não está conectado, de modo que a fórmula é apenas o contrato do dispositivo e não é audível atualmente para as regiões SFZ.
+trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. No entanto, na versão atual os samples SFZ são achatados para PCM mono e este caminho estéreo de width/position não está conectado, de modo que a fórmula é apenas o contrato do dispositivo e não é audível atualmente para as regiões SFZ.
 
 O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
 não tem editor de imagem de região SFZ; esses valores existem somente no
@@ -367,8 +359,8 @@ harmonias, e verifique em mono.
 
 \begin{exercise}
 \begin{enumerate}
-  \item Mova o pan de uma faixa de \texttt{C} para \texttt{L50}, e depois para \texttt{R50}; volte à mixagem completa depois de cada movimento e ouça o centro e os lados.
-  \item Escreva o pan de volta para um $0$ verdadeiro e confirme que a exibição lê \texttt{C}. Não infira processamento de identidade de uma exibição ``C''.
+  \item Mova o pan de uma faixa do zero exato (leitura \texttt{C}) para \texttt{L50}, e depois para \texttt{R50}; volte à mixagem completa depois de cada movimento e ouça o centro e os lados.
+  \item Escreva o pan subjacente de volta para $0,0$ e confirme que a exibição lê \texttt{C}; se ler \texttt{L0} ou \texttt{R0}, o valor é não zero e o processamento já saiu do centro, então não o trate como centralizado.
   \item Verifique a faixa com MONO/SIDE da sala de controle; registre o que se perde em mono, e não use o nível de monitoração como o nível de exportação.
 \end{enumerate}
 \end{exercise}
