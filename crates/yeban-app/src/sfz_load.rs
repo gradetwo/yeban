@@ -2249,12 +2249,6 @@ impl SfzDecodeReport {
 // ⭐ 任务单 `#168`：SFZ 资产根的**唯一**解析
 // ---------------------------------------------------------------------------
 
-/// ⭐ T-FIX-1979：运行时资产根（委托 [`yeban_sfz::sample_roots`] 唯一实现）。
-#[cfg(test)]
-fn runtime_asset_root_for_exe(exe: Option<&Path>) -> PathBuf {
-    yeban_sfz::sample_roots::runtime_asset_root_for_exe(exe)
-}
-
 /// ⭐ **仓库根目录**（委托 [`yeban_sfz::sample_roots::repo_root`] 唯一实现）。
 #[must_use]
 pub fn repo_root() -> &'static Path {
