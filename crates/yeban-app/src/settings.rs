@@ -189,7 +189,7 @@ pub enum SettingsWarning {
     },
 }
 
-/// `record_save_failure` 的事项闭集（八个事项；语言有显式选择与
+/// `record_save_failure` 的事项闭集（语言有显式选择与
 /// 首次自动检测两个入口，共用同一事项）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveFailureSubject {
