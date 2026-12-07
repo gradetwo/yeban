@@ -56,7 +56,7 @@ Die vertikalen Linien markieren nur die ersten Partialpositionen; Amplituden sin
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parameter & Bedeutung & Bereich & Standard \\
+Parameter & Bedeutung & Empfohlener Bereich & Standard \\
 \hline
 \texttt{damping} & Basis-Dämpfungsverhältnis $\zeta_0$ & 0,0001–1 & 0,005 \\
 \texttt{damping\_slope} & Dämpfungssteigung gegen Frequenzverhältnis $\zeta_1$ & 0–10 & 0,02 \\
@@ -73,6 +73,8 @@ Parameter & Bedeutung & Bereich & Standard \\
 \label{tab:modal-params}
 \end{table}
 
+Die Bereiche in dieser Tabelle sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
+
 Dämpfung beantwortet „wie lange klingt es nach“: Ein größeres $\zeta_0$ klingt schneller ab, und $\zeta_1$ lässt hohe Partialtöne schneller abklingen als tiefe. Anregungs- und Abnehmpositionen werden nach Modenform gewichtet: genau auf einem Knoten unterdrückt diese Mode. Das ist Geometrie, kein Filter. Zweidimensionale Modelle brauchen $x$ und $y$, weil Membran- und Plattenknotenlinien zweidimensional sind.
 
 Zwei-Resonator-Kopplung ist die Fähigkeit der zweiten Stufe: zwei federgekoppelte Oszillatoren spalten ihre Eigenfrequenzen. Bei $k=0$ degeneriert es zu einem einzelnen Resonator, und der zweite schweigt; wächst $k$, wird die Aufspaltung deutlich. \texttt{coupling\_ratio} setzt die Tonhöhe des zweiten Resonators relativ zum Grundton; nahe 1 bedeutet Verstimmung. Es ist für „ein Objekt mit zwei gekoppelten Hohlräumen“, nicht für zwei unabhängig gestapelte Instrumente.
@@ -81,17 +83,17 @@ Zwei-Resonator-Kopplung ist die Fähigkeit der zweiten Stufe: zwei federgekoppel
 
 Yeban hat zwei Anregungen: \texttt{NoiseBurst} (ein Noise-Burst mit deterministischem Seed und Per-Sample-Decay) und \texttt{Mallet} (ein kurzer Impuls plus Ein-Pol-Tiefpass; höhere \texttt{hardness} ist heller und kürzer). Die Anregungsstärke wird aus der Velocity gemappt und bei Note-on gesetzt; der Per-Sample-Pfad glättet sie nur. Der Noise-Seed ist fest, sodass dieselbe Eingabe zweimal bitidentisch rendert — nützlich für Assertions, aber nicht bei jedem Anschlag zufällig variiert.
 
-Die Partial-Obergrenze ist 64. Die Konfiguration füllt von niedrigem Index aufwärts und stoppt, wenn die Frequenz $0{,}495\times$ Samplerate erreicht, sodass die aktive Zahl meist unter 64 liegt; zweidimensionale Modelle zählen in deterministischer Reihenfolge $(1,1),(2,1),(2,2),(3,1),\dots$ auf. Die Gain-Kompensationsgrenze der Membran ist 64, die der anderen drei 32; das ist ein Kompensations-Clamp für lange Decays, nicht „nur 32 Partialtöne“.
+Die Partial-Obergrenze ist 64 pro Resonator. Die Konfiguration füllt von niedrigem Index aufwärts und stoppt, wenn die Frequenz $0{,}495\times$ Samplerate erreicht, sodass die aktive Zahl pro Resonator meist unter 64 liegt; bei Zwei-Resonator-Kopplung kann eine Stimme insgesamt bis zu $2\times64$ Partialtöne halten; zweidimensionale Modelle zählen in deterministischer Reihenfolge $(1,1),(2,1),(2,2),(3,1),\dots$ auf. Die Gain-Kompensationsgrenze der Membran ist 64, die der anderen drei 32; das ist ein Kompensations-Clamp für lange Decays, nicht „nur 32 Partialtöne“.
 
 \section{Aktueller Stand: nur der DSP-Kern}
 
-Vor dem Schreiben geprüft: `yeban-dsp/src/modal.rs` enthält \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, Zwei-Resonator-Kopplung und die 64-Partial-Grenze. Aber `yeban-app`, `yeban-engine`, `yeban-model` und `yeban-mcp` enthalten keinen Verweis auf \texttt{yeban\_dsp::modal} oder \texttt{ModalModel}. Das heißt:
+Vor dem Schreiben geprüft: `yeban-dsp/src/modal.rs` enthält \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, Zwei-Resonator-Kopplung und die 64-Partial-Grenze pro Resonator. Aber `yeban-app`, `yeban-engine`, `yeban-model` und `yeban-mcp` enthalten keinen Verweis auf \texttt{yeban\_dsp::modal} oder \texttt{ModalModel}. Das heißt:
 
 \begin{itemize}
   \item Es gibt kein Gerät oder Quellentyp „Physical-Modeling-Instrument“, das auf eine Spur gelegt werden kann;
   \item Es gibt keine GUI-Parameterfläche; die UI hat keine Damping-/Stiffness-/Aspect-Regler;
   \item Es gibt keine Factory-Presets und keine Instrumentenidentität für „als Preset speichern“;
-  \item Die nutzbaren Instrumente bleiben Poly-Synth, SFZ-Sampler und Drum Machine; Physical Modeling gehört nicht dazu.
+  \item Die eingebauten Instrumente sind nur Poly-Synth, SFZ-Sampler und Drum Machine; VST3-Plugin-Instrumente können zusätzlich über die GUI geladen werden; Physical Modeling gehört weiterhin nicht zur eingebauten Liste.
 \end{itemize}
 
 Dieses Kapitel kann daher keine Bedienungsanleitung sein. Der Instrumenteneintrag im Geräterack hat keine Kategorie „Physical Modeling“; erscheint etwas Ähnliches, prüfe zuerst, ob es eine andere Quelle ist, und drehe keine nicht existierenden Regler nach dieser Parametertabelle.

@@ -72,7 +72,7 @@ mudando o espaçamento entre as duas direções.
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parâmetro & Significado & Intervalo & Padrão \\
+Parâmetro & Significado & Intervalo sugerido & Padrão \\
 \hline
 \texttt{damping} & Razão de amortecimento base $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & Inclinação de amortecimento vs. razão de frequência $\zeta_1$ & 0–10 & 0.02 \\
@@ -88,6 +88,8 @@ Parâmetro & Significado & Intervalo & Padrão \\
 \caption{Parâmetros compartilhados do ressonador modal}
 \label{tab:modal-params}
 \end{table}
+
+Os intervalos desta tabela são intervalos de funcionamento sugeridos, não limites impostos: o DSP não limita os limites superiores de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (apenas um limite inferior se aplica); os intervalos das demais linhas são impostos no código.
 
 Damping responde "quanto tempo ele ressoa": um $\zeta_0$ maior decai mais rápido, e $\zeta_1$ faz os parciais
 altos decaírem mais rápido que os baixos. As posições de excitação e captação são ponderadas pela forma do modo:
@@ -108,8 +110,8 @@ brilhante e mais curto). A força de excitação é mapeada a partir da velocida
 por sample apenas a suaviza. A seed de ruído é fixa, então a mesma entrada é renderizada bit a bit duas vezes —
 útil para asserções, mas não varia aleatoriamente a cada golpe.
 
-O teto de parciais é 64. A configuração preenche a partir do índice baixo para cima e para quando a frequência
-atinge $0,495\times$ a taxa de amostragem, então a contagem ativa geralmente fica abaixo de 64; modelos
+O teto de parciais é 64 por ressonador. A configuração preenche a partir do índice baixo para cima e para quando a frequência
+atinge $0,495\times$ a taxa de amostragem, então a contagem ativa por ressonador geralmente fica abaixo de 64; com acoplamento de dois ressonadores, uma voz pode conter até $2\times64$ parciais no total; modelos
 bidimensionais enumeram na ordem determinística $(1,1),(2,1),(2,2),(3,1),\dots$. O teto de compensação de ganho
 da membrana é 64 e o dos outros três é 32; isso é um limite de compensação para decaimentos longos, não "apenas
 32 parciais".
@@ -117,7 +119,7 @@ da membrana é 64 e o dos outros três é 32; isso é um limite de compensação
 \section{Estado atual: apenas núcleo DSP}
 
 Verificado antes de escrever: `yeban-dsp/src/modal.rs` tem \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
-\texttt{ModalParams}, \texttt{ModalVoice}, acoplamento de dois ressonadores e o teto de 64 parciais. Mas `yeban-app`,
+\texttt{ModalParams}, \texttt{ModalVoice}, acoplamento de dois ressonadores e o teto de 64 parciais por ressonador. Mas `yeban-app`,
 `yeban-engine`, `yeban-model` e `yeban-mcp` não contêm referência a \texttt{yeban\_dsp::modal} ou \texttt{ModalModel}.
 Isso significa:
 
@@ -125,7 +127,7 @@ Isso significa:
   \item não há dispositivo ou tipo de fonte de "instrumento de modelagem física" que possa ser colocado em uma faixa;
   \item não há superfície de parâmetros na GUI; a interface não tem knobs de damping/stiffness/aspect;
   \item não há presets de fábrica nem identidade de instrumento para "salvar como preset";
-  \item os instrumentos utilizáveis continuam sendo o polysynth, o sampler SFZ e a drum machine; a modelagem física não está entre eles.
+  \item os instrumentos embutidos são apenas o polysynth, o sampler SFZ e a drum machine; instrumentos plugin VST3 também podem ser carregados pela GUI; a modelagem física continua fora da lista embutida.
 \end{itemize}
 
 Este capítulo, portanto, não pode ser um guia de operação. A entrada de instrumento no rack de dispositivos não

@@ -56,7 +56,7 @@ Les lignes verticales ne marquent que les premières positions partielles; l'amp
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parameter & Meaning & Range & Default \\
+Parameter & Meaning & Suggested range & Default \\
 \hline
 \texttt{damping} & Base damping ratio $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & Damping slope vs frequency ratio $\zeta_1$ & 0–10 & 0.02 \\
@@ -73,6 +73,8 @@ Parameter & Meaning & Range & Default \\
 \label{tab:modal-params}
 \end{table}
 
+Les plages de ce tableau sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
+
 L'amortissement répond à "la durée des anneaux" : un $\zeta_0$ plus grand se désintègre plus rapidement, et $\zeta_1$ rend la désintégration des partiels plus rapide que les plus faibles. Les positions d'excitation et de ramassage sont pondérées par la forme du mode : exactement sur un nœud supprime ce mode. C'est de la géométrie, pas un filtre. Les modèles bidimensionnels ont besoin de $x$ et $y$, car les lignes de nodales membrane et plaque sont bidimensionnelles.
 
 Le couplage à deux résonateurs est la capacité de deuxième étape : deux oscillateurs à ressorts se répartissent les fréquences normales. À $k=0$, il dégénère en un seul résonateur et le second est silencieux; à mesure que $k$ grandit, la division devient évidente. \texttt{coupling\_ratio} définit la hauteur du deuxième résonateur par rapport au fondamental; près de 1 signifie détune. Il s'agit d'un objet avec deux cavités couplées, et non de deux instruments indépendants empilés.
@@ -81,17 +83,17 @@ Le couplage à deux résonateurs est la capacité de deuxième étape : deux osc
 
 Yeban a deux excitations : \texttt{NoiseBurst} (un bruit déterministe de graines éclatant avec la désintégration par échantillon) et \texttt{Mallet} (une impulsion courte plus un passage bas à un pôle; \texttt{hardness} plus élevé est plus lumineux et plus court). La force d'excitation est cartographiée à partir de la vitesse et réglée à la note; le chemin par échantillon ne fait que le lisser. La graine de bruit est fixée, donc la même entrée rend bit-identically deux fois - utile pour les assertions, mais il ne varie pas au hasard sur chaque coup.
 
-Le plafond partiel est de 64. La configuration se remplit à partir de l'indice bas vers le haut et s'arrête lorsque la fréquence atteint le taux d'échantillonnage $0.495\times$, de sorte que le nombre actif est généralement inférieur à 64; les modèles bidimensionnels énumérent dans l'ordre déterministe $(1,1),(2,1),(2,2),(3,1),\dots$. Le plafond de gain-compensation de membrane est de 64 et les trois autres sont 32; c'est une pince de compensation pour les longues caries, pas seulement 32 partiels.
+Le plafond partiel est de 64 par résonateur. La configuration se remplit à partir de l'indice bas vers le haut et s'arrête lorsque la fréquence atteint le taux d'échantillonnage $0.495\times$, de sorte que le nombre actif par résonateur est généralement inférieur à 64 ; avec un couplage à deux résonateurs, une voix peut contenir jusqu'à $2\times64$ partiels au total ; les modèles bidimensionnels énumérent dans l'ordre déterministe $(1,1),(2,1),(2,2),(3,1),\dots$. Le plafond de gain-compensation de membrane est de 64 et les trois autres sont 32; c'est une pince de compensation pour les longues caries, pas seulement 32 partiels.
 
 \section{État actuel : noyau DSP seulement}
 
-Vérification avant rédaction: `yeban-dsp/src/modal.rs` a \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, couplage à deux résonateurs, et le plafond 64-partiel. Mais `yeban-app`, `yeban-engine`, `yeban-modèle` et `yeban-mcp` ne contiennent aucune référence à \texttt{yeban\_dsp::modal} ou \texttt{ModalModel}. Cela signifie :
+Vérification avant rédaction: `yeban-dsp/src/modal.rs` a \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, couplage à deux résonateurs, et le plafond 64-partiel par résonateur. Mais `yeban-app`, `yeban-engine`, `yeban-modèle` et `yeban-mcp` ne contiennent aucune référence à \texttt{yeban\_dsp::modal} ou \texttt{ModalModel}. Cela signifie :
 
 \begin{itemize}
 \item il n'y a pas de "instrument de modélisation physique" ou de type source qui puisse être placé sur une piste;
 \item il n'y a pas de surface de paramètre GUI; l'interface utilisateur n'a pas de boutons d'amortissement/de serrage/d'inspection;
 \item il n'y a pas de préréglages d'usine et aucune identité d'instrument pour "enregistrer comme préréglage";
-\item les instruments utilisables restent le polysynthétiseur, échantillonneur SFZ et la boîte à rythmes; la modélisation physique n'est pas parmi eux.
+\item les instruments intégrés sont seulement le polysynthétiseur, l'échantillonneur SFZ et la boîte à rythmes ; les instruments plugins VST3 peuvent aussi être chargés via l'interface graphique ; la modélisation physique ne fait toujours pas partie de la liste intégrée.
 \end{itemize}
 
 Ce chapitre ne peut donc pas être un guide d'opération. L'entrée de l'instrument dans le rack de l'appareil n'a pas de catégorie de "modélisation physique"; si quelque chose de similaire apparaît, vérifiez si c'est une autre source d'abord, et ne tournez pas les commandes inexistantes selon ce tableau de paramètres.

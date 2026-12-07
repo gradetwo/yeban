@@ -80,7 +80,7 @@ entre las dos direcciones.
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parámetro & Significado & Rango & Predeterminado \\
+Parámetro & Significado & Rango sugerido & Predeterminado \\
 \hline
 \texttt{damping} & Relación de amortiguación base $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & Pendiente de amortiguación frente a la relación de frecuencias $\zeta_1$ & 0–10 & 0.02 \\
@@ -96,6 +96,8 @@ Parámetro & Significado & Rango & Predeterminado \\
 \caption{Parámetros compartidos del resonador modal}
 \label{tab:modal-params}
 \end{table}
+
+Los rangos de esta tabla son rangos de funcionamiento sugeridos, no límites impuestos: el DSP no limita los límites superiores de \texttt{damping}, \texttt{damping\_slope} ni \texttt{stiffness} (solo se aplica un límite inferior); los rangos de las demás filas se imponen en el código.
 
 La amortiguación responde a ``cuánto tiempo suena'': un $\zeta_0$ mayor decae más
 rápido, y $\zeta_1$ hace que los parciales altos decaigan más rápido que los bajos.
@@ -121,9 +123,9 @@ muestra solo la suaviza. La semilla de ruido es fija, así que la misma entrada 
 renderiza dos veces idéntica bit a bit — útil para aserciones, pero no varía de
 forma aleatoria en cada golpe.
 
-El techo de parciales es 64. La configuración se rellena desde el índice bajo hacia
+El techo de parciales es 64 por resonador. La configuración se rellena desde el índice bajo hacia
 arriba y se detiene cuando la frecuencia alcanza $0.495\times$ la frecuencia de
-muestreo, así que el recuento activo suele estar por debajo de 64; los modelos
+muestreo, así que el recuento activo por resonador suele estar por debajo de 64; con acoplamiento de dos resonadores una voz puede contener hasta $2\times64$ parciales en total; los modelos
 bidimensionales enumeran en el orden determinista $(1,1),(2,1),(2,2),(3,1),\dots$. El
 techo de compensación de ganancia de la membrana es 64 y el de los otros tres es 32;
 es un límite de compensación para caídas largas, no ``solo 32 parciales''.
@@ -133,7 +135,7 @@ es un límite de compensación para caídas largas, no ``solo 32 parciales''.
 Comprobado antes de escribir: `yeban-dsp/src/modal.rs` tiene
 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
 \texttt{ModalParams}, \texttt{ModalVoice}, acoplamiento de dos resonadores y el
-techo de 64 parciales. Pero `yeban-app`, `yeban-engine`, `yeban-model` y
+techo de 64 parciales por resonador. Pero `yeban-app`, `yeban-engine`, `yeban-model` y
 `yeban-mcp` no contienen ninguna referencia a \texttt{yeban\_dsp::modal} ni a
 \texttt{ModalModel}. Eso significa:
 
@@ -144,8 +146,8 @@ techo de 64 parciales. Pero `yeban-app`, `yeban-engine`, `yeban-model` y
         amortiguación/rigidez/aspecto;
   \item no hay presets de fábrica ni identidad de instrumento para ``guardar como
         preset'';
-  \item los instrumentos utilizables siguen siendo el polisintetizador, el sampler
-        SFZ y la caja de ritmos; el modelado físico no está entre ellos.
+  \item los instrumentos integrados son solo el polisintetizador, el sampler
+        SFZ y la caja de ritmos; los instrumentos plugin VST3 también pueden cargarse a través de la GUI; el modelado físico sigue sin estar en la lista integrada.
 \end{itemize}
 
 Este capítulo, por tanto, no puede ser una guía de operación. La entrada de

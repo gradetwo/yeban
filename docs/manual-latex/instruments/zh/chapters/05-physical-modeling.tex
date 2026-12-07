@@ -56,7 +56,7 @@
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-参数 & 含义 & 范围 & 默认 \\
+参数 & 含义 & 建议范围 & 默认 \\
 \hline
 \texttt{damping} & 基础阻尼比 $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & 阻尼随频率比的斜率 $\zeta_1$ & 0–10 & 0.02 \\
@@ -73,6 +73,8 @@
 \label{tab:modal-params}
 \end{table}
 
+本表所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
+
 阻尼决定“响多久”：$\zeta_0$ 越大衰减越快，$\zeta_1$ 让高分音比低分音衰减得更快。激励位置和拾取位置用模态形状加权：正好落在节点上，该模态会被抑制；这不是滤波器，而是几何。二维模型还要分别给 $x$、$y$ 两个位置，因为膜和板的节线是二维的。
 
 双共振器耦合是第二期的能力：两只弹簧耦合振子的简正频率会分裂，$k=0$ 时退化为单共振器，第二只不出声；$k$ 越大，分裂越明显。\texttt{coupling\_ratio} 控制第二只相对基频的音高，接近 1 时就是失谐。它适合做“同一物体有两个耦合腔”的复杂音色，不是两个独立乐器叠加。
@@ -81,17 +83,17 @@
 
 夜半有两种激励：\texttt{NoiseBurst}（确定性种子的噪声 burst，带逐样本衰减）和 \texttt{Mallet}（短脉冲 + 一阶低通，\texttt{hardness} 越高越亮、越短）。激励强度由力度映射，note-on 时设置目标，逐样本只做一阶平滑。噪声 burst 的种子固定，因此同一输入两次渲染逐位一致——这便于判据，也意味着它不会每次随机变化。
 
-分音上限是 64。配置时从低序号往上排，频率达到 $0.495\times$ 采样率就停止，所以实际启用数通常少于 64；二维模型按 $(1,1),(2,1),(2,2),(3,1),\dots$ 的确定顺序枚举。膜模型的增益补偿上限是 64，其他三模型是 32；这是长衰减时的补偿钳位，不是“只能有 32 个分音”。
+分音上限是每只共振器 64。配置时从低序号往上排，频率达到 $0.495\times$ 采样率就停止，所以每只共振器的实际启用数通常少于 64；双共振器耦合时整个声部最多可有 $2\times64$ 个分音；二维模型按 $(1,1),(2,1),(2,2),(3,1),\dots$ 的确定顺序枚举。膜模型的增益补偿上限是 64，其他三模型是 32；这是长衰减时的补偿钳位，不是“只能有 32 个分音”。
 
 \section{夜半现状：只有 DSP 核心}
 
-开写前逐项复核：`yeban-dsp/src/modal.rs` 已有 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与 64 分音上限；但 `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` 都没有引用 \texttt{yeban\_dsp::modal} 或 \texttt{ModalModel}。也就是说：
+开写前逐项复核：`yeban-dsp/src/modal.rs` 已有 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与每只共振器 64 分音的上限；但 `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` 都没有引用 \texttt{yeban\_dsp::modal} 或 \texttt{ModalModel}。也就是说：
 
 \begin{itemize}
   \item 没有可挂到轨道上的“物理建模乐器”设备或音源类型；
   \item 没有 GUI 参数面，界面上没有 damping/stiffness/aspect 这些旋钮；
   \item 没有工厂预置，也没有“另存为预制”的乐器身份；
-  \item 当前可用乐器仍是复音合成器、SFZ 采样器和鼓机；物理建模不在其中。
+  \item 内置乐器只有复音合成器、SFZ 采样器和鼓机；VST3 插件乐器也可通过 GUI 加载；物理建模仍不在内置列表中。
 \end{itemize}
 
 因此本章不能写成操作指南。设备机架的乐器入口里找不到“物理建模”分类；如果看到类似界面，先核对它是不是别的音源，不要按本章的参数表去拧不存在的控件。

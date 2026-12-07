@@ -56,7 +56,7 @@ The vertical lines only mark the first few partial positions; amplitude is not d
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parameter & Meaning & Range & Default \\
+Parameter & Meaning & Suggested range & Default \\
 \hline
 \texttt{damping} & Base damping ratio $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & Damping slope vs frequency ratio $\zeta_1$ & 0–10 & 0.02 \\
@@ -73,6 +73,8 @@ Parameter & Meaning & Range & Default \\
 \label{tab:modal-params}
 \end{table}
 
+The ranges in this table are suggested operating ranges, not enforced limits: the DSP does not clamp the upper bounds of \texttt{damping}, \texttt{damping\_slope}, or \texttt{stiffness} (only a lower floor applies); the ranges of the other rows are enforced in code.
+
 Damping answers "how long it rings": a larger $\zeta_0$ decays faster, and $\zeta_1$ makes high partials decay faster than low ones. Excitation and pickup positions are weighted by mode shape: exactly on a node suppresses that mode. This is geometry, not a filter. Two-dimensional models need both $x$ and $y$, because membrane and plate nodal lines are two-dimensional.
 
 Two-resonator coupling is the second-stage capability: two spring-coupled oscillators split their normal frequencies. At $k=0$ it degenerates to a single resonator and the second one is silent; as $k$ grows, the split becomes obvious. \texttt{coupling\_ratio} sets the second resonator's pitch relative to the fundamental; close to 1 means detune. It is for "one object with two coupled cavities", not two independent instruments stacked.
@@ -81,17 +83,17 @@ Two-resonator coupling is the second-stage capability: two spring-coupled oscill
 
 Yeban has two excitations: \texttt{NoiseBurst} (a deterministic-seed noise burst with per-sample decay) and \texttt{Mallet} (a short impulse plus a one-pole low-pass; higher \texttt{hardness} is brighter and shorter). Excitation strength is mapped from velocity and set at note-on; the per-sample path only smooths it. The noise seed is fixed, so the same input renders bit-identically twice — useful for assertions, but it does not vary randomly on every hit.
 
-The partial ceiling is 64. Configuration fills from low index upward and stops when frequency reaches $0.495\times$ sample rate, so the active count is usually below 64; two-dimensional models enumerate in the deterministic order $(1,1),(2,1),(2,2),(3,1),\dots$. The membrane gain-compensation ceiling is 64 and the other three are 32; that is a compensation clamp for long decays, not "only 32 partials".
+The partial ceiling is 64 per resonator. Configuration fills from low index upward and stops when frequency reaches $0.495\times$ sample rate, so the active count per resonator is usually below 64; with two-resonator coupling a voice can hold up to $2\times64$ partials in total; two-dimensional models enumerate in the deterministic order $(1,1),(2,1),(2,2),(3,1),\dots$. The membrane gain-compensation ceiling is 64 and the other three are 32; that is a compensation clamp for long decays, not "only 32 partials".
 
 \section{Current state: DSP core only}
 
-Checked before writing: `yeban-dsp/src/modal.rs` has \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial ceiling. But `yeban-app`, `yeban-engine`, `yeban-model`, and `yeban-mcp` contain no reference to \texttt{yeban\_dsp::modal} or \texttt{ModalModel}. That means:
+Checked before writing: `yeban-dsp/src/modal.rs` has \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial-per-resonator ceiling. But `yeban-app`, `yeban-engine`, `yeban-model`, and `yeban-mcp` contain no reference to \texttt{yeban\_dsp::modal} or \texttt{ModalModel}. That means:
 
 \begin{itemize}
   \item there is no "physical-modeling instrument" device or source type that can be placed on a track;
   \item there is no GUI parameter surface; the UI has no damping/stiffness/aspect knobs;
   \item there are no factory presets and no instrument identity for "save as preset";
-  \item the usable instruments remain the poly synth, SFZ sampler, and drum machine; physical modeling is not among them.
+  \item the built-in instruments are only the poly synth, SFZ sampler, and drum machine; VST3 plugin instruments can also be loaded through the GUI; physical modeling is still not in the built-in list.
 \end{itemize}
 
 This chapter therefore cannot be an operation guide. The instrument entry in the device rack has no "physical modeling" category; if something similar appears, check whether it is another source first, and do not turn nonexistent controls according to this parameter table.
