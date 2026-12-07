@@ -214,17 +214,17 @@ La version actuelle fait \textbf{not fournir une analyse automatique de monocomp
 \small
 \begin{tabular}{@{}p{0.38\linewidth}p{0.52\linewidth}@{}}
 \hline
-Mistake & Actual behaviour \\
+Erreur & Comportement réel \\
 \hline
-``Pan is width'' & Pan moves the whole track; width scales only side, leaving mid alone \\
-``Centre means 0 dB on the curve'' & Centre is identity at 0 dB; leaving centre drops onto the curve, a $3.01$ dB step for the default law \\
-``Width 0 is the same as mono-maker at 120 Hz'' & Width 0 is full-band mono; mono-maker only rolls off low-frequency side at second order \\
+``Le panoramique, c'est la largeur'' & Le panoramique déplace toute la piste ; la largeur ne module que le side, en laissant le mid intact \\
+``Le centre, c'est 0 dB sur la courbe'' & Le centre est l'identité à 0 dB ; quitter le centre fait retomber sur la courbe, un pas de $3.01$ dB pour la loi par défaut \\
+``Largeur 0, c'est pareil que le mono-maker à 120 Hz'' & Largeur 0, c'est du mono pleine bande ; le mono-maker ne fait qu'atténuer le side des basses fréquences au second ordre \\
 ``Si un fichier SFZ indique width, il doit être audible'' & Dans la version actuelle, tous les échantillons SFZ sont en PCM mono ; width/position ne s'appliquent jamais aux régions SFZ : la formule est le contrat du périphérique, pas un effet audible \\
-``MONO also makes the export mono'' & Monitor switches bypass export \\
-``Channel-strip width can be dragged like a fader'' & No width knob exists; use device parameters/MCP or the project file \\
+``MONO rend aussi l'export mono'' & Les commutateurs de contrôle n'affectent pas l'export \\
+``La largeur de la tranche de console se tire comme un fader'' & Il n'existe pas de bouton de largeur ; utilisez les paramètres de périphérique/MCP ou le fichier de projet \\
 \hline
 \end{tabular}
-\caption{Common mistakes about pan and stereo}
+\caption{Erreurs courantes sur le panoramique et la stéréo}
 \label{tab:stereo-mistakes}
 \end{table}
 
