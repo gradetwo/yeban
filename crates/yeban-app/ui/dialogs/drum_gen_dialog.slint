@@ -27,6 +27,7 @@
 
 import { Tokens, UiText, UiTitleText, DrumStyleRow, ImeAwareTextInput } from "../tokens.slint";
 import { Knob } from "../controls/knob.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export component DrumGenDialog inherits Rectangle {
     // ---- 宿主写的风格行（出厂预置投影；顺序 = 预置登记顺序）--------------
@@ -79,8 +80,8 @@ export component DrumGenDialog inherits Rectangle {
     callback complexity-knob-committed(float);
     callback intensity-knob-committed(float);
 
-    // T-FIX-1140：两列铺开全部出厂风格（⛔ 不删、不改成联网入口），
-    // 固定面板内一眼可见、无需滚动；键盘/无障碍/点击共用这一入口。
+    // T-FIX-1140：两列铺开全部出厂风格（⛔ 不删、不改成联网入口）；
+    // T-FIX-2014321：26 种风格已超出一屏，风格区改为可滚动（见下），
     function pick-style(i: int) {
         // T-FIX-2002235：清单加载时已预检 sfz_path，缺失的风格不可选；
         // 点击只在错误行给出原因，⛔ 不进入生成/播放才失败。
@@ -91,6 +92,30 @@ export component DrumGenDialog inherits Rectangle {
         }
         root.error = "";
         root.style-picked(i);
+    }
+
+    /// T-FIX-2014321：选中行滚进风格区可视范围所需的滚动偏移（0 = 顶）。
+    /// content-y 为负值：0 = 顶，-(content-height - height) = 底。
+    function reveal-offset(i: int) -> length {
+        if (i < 0 || i >= root.rows.length) {
+            return -style-scroll.content-y;
+        }
+        // 选中行顶边已在可视区上方 ⇒ 滚到行顶。
+        if (Math.floor(i / 2) * 36px < -style-scroll.content-y) {
+            return Math.floor(i / 2) * 36px;
+        }
+        // 选中行底边已超出可视区下方 ⇒ 滚到行底贴可视区底边。
+        if (Math.floor(i / 2) * 36px + 35px > -style-scroll.content-y + style-scroll.height) {
+            return Math.floor(i / 2) * 36px + 35px - style-scroll.height;
+        }
+        // 已在可视区内 ⇒ 不动。
+        return -style-scroll.content-y;
+    }
+
+    // T-FIX-2014321：键盘 / 宿主 / 无障碍改选后，把选中行滚进风格区可视范围；
+    // 鼠标点选时行已在可视区内，reveal-offset 原样返回当前偏移。
+    changed style-index => {
+        style-scroll.content-y = -root.reveal-offset(root.style-index);
     }
 
     background: Tokens.mask-black.with-alpha(0.65);
@@ -234,66 +259,81 @@ export component DrumGenDialog inherits Rectangle {
                 accessible-label: root.selected-summary.is-empty ? @tr("风格（选一）") : root.selected-summary;
             }
 
-            // 乐句在已选风格摘要下方。紧凑行高让 26 种风格在窄窗仍一屏可见。
-            for row in root.rows : Rectangle {
-                x: Tokens.space-6 + Math.mod(row.style-index, 2) * 136px;
-                y: 112px + Math.floor(row.style-index / 2) * 36px;
-                width: 132px;
-                height: 35px;
-                background: Tokens.texture-physical ? (row.style-index == root.style-index ? Tokens.raised-brush : Tokens.void-brush) : (row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void);
-                border-radius: Tokens.radius-md;
-                border-width: 1px;
-                border-color: row.style-index == root.style-index ? Tokens.gold : Tokens.gold-deep;
-                // T-FIX-2002235：预检不通过的风格整行置灰（含子控件），但保留
-                // accessible-id 与说明文字，便于读屏用户听到"为什么不可用"。
-                opacity: row.available ? 1 : 0.45;
-                accessible-role: button;
-                accessible-id: "drum-gen-style-" + row.style-index;
-                accessible-label: !row.available
-                    ? @tr("{}（不可用：{}）", row.label, row.unavailable-reason)
-                    : row.style-index == root.style-index ? @tr("已选：{}", row.label) : row.label;
-                accessible-enabled: row.available;
-                accessible-action-default => { root.pick-style(row.style-index); }
+            // T-FIX-2014321：风格网格可滚动 —— 26 种风格分 13 行，行区共需 467px，
+            // 已超出风格区可视高 326px（y=112→438，止于成功回执行上方），故行区装进
+            // ScrollView；滚轮 / 拖动滚动条可到末行。行高 36px 与两列布局不变。
+            // content-height 必须显式写出：for 循环生成的子元素不参与 Flickable
+            // 的内容尺寸自动计算（slint #407）。
+            style-scroll := ScrollView {
+                x: Tokens.space-6;
+                y: 112px;
+                width: 272px;
+                height: 326px;
+                content-width: 272px;
+                // 行数 = (n+1)/2 向上取整（26 种风格 → 13 行 → 468px）；
+                // 整数除法下恰好取整，浮点除法下多半行空白，均不影响末行可达。
+                content-height: (root.rows.length + 1) / 2 * 36px;
 
-                UiText {
-                    x: 6px;
-                    y: 1px;
-                    width: parent.width - 26px;
-                    height: 15px;
-                    text: row.label;
-                    color: !row.available ? Tokens.ink-2 : (row.style-index == root.style-index ? Tokens.gold-bright : Tokens.ink-1);
-                    font-size: 8px;
-                    wrap: word-wrap;
-                }
+                for row in root.rows : Rectangle {
+                    x: Math.mod(row.style-index, 2) * 136px;
+                    y: Math.floor(row.style-index / 2) * 36px;
+                    width: 132px;
+                    height: 35px;
+                    background: Tokens.texture-physical ? (row.style-index == root.style-index ? Tokens.raised-brush : Tokens.void-brush) : (row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void);
+                    border-radius: Tokens.radius-md;
+                    border-width: 1px;
+                    border-color: row.style-index == root.style-index ? Tokens.gold : Tokens.gold-deep;
+                    // T-FIX-2002235：预检不通过的风格整行置灰（含子控件），但保留
+                    // accessible-id 与说明文字，便于读屏用户听到"为什么不可用"。
+                    opacity: row.available ? 1 : 0.45;
+                    accessible-role: button;
+                    accessible-id: "drum-gen-style-" + row.style-index;
+                    accessible-label: !row.available
+                        ? @tr("{}（不可用：{}）", row.label, row.unavailable-reason)
+                        : row.style-index == root.style-index ? @tr("已选：{}", row.label) : row.label;
+                    accessible-enabled: row.available;
+                    accessible-action-default => { root.pick-style(row.style-index); }
 
-                UiText {
-                    x: 6px;
-                    y: 15px;
-                    width: parent.width - 12px;
-                    height: 20px;
-                    text: row.detail;
-                    color: Tokens.ink-1;
-                    font-size: 9px;
-                    wrap: word-wrap;
-                }
+                    UiText {
+                        x: 6px;
+                        y: 1px;
+                        width: parent.width - 26px;
+                        height: 15px;
+                        text: row.label;
+                        color: !row.available ? Tokens.ink-2 : (row.style-index == root.style-index ? Tokens.gold-bright : Tokens.ink-1);
+                        font-size: 8px;
+                        wrap: word-wrap;
+                    }
 
-                // 选中标记：不靠颜色区分（读屏与色觉障碍都读得到）。
-                if row.available && row.style-index == root.style-index : UiText {
-                    x: parent.width - 18px;
-                    y: 1px;
-                    width: 12px;
-                    height: 15px;
-                    text: "✓";
-                    color: Tokens.gold-bright;
-                    font-size: Tokens.font-size-xs;
-                    horizontal-alignment: center;
-                }
+                    UiText {
+                        x: 6px;
+                        y: 15px;
+                        width: parent.width - 12px;
+                        height: 20px;
+                        text: row.detail;
+                        color: Tokens.ink-1;
+                        font-size: 9px;
+                        wrap: word-wrap;
+                    }
 
-                TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    width: parent.width;
-                    height: parent.height;
-                    clicked => { root.pick-style(row.style-index); }
+                    // 选中标记：不靠颜色区分（读屏与色觉障碍都读得到）。
+                    if row.available && row.style-index == root.style-index : UiText {
+                        x: parent.width - 18px;
+                        y: 1px;
+                        width: 12px;
+                        height: 15px;
+                        text: "✓";
+                        color: Tokens.gold-bright;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.pick-style(row.style-index); }
+                    }
                 }
             }
 

@@ -1,12 +1,15 @@
 //! T-FIX-1140：鼓机生成面板的固定高度内，全部出厂风格可达可选。
+//! T-FIX-2014321：风格区改为可滚动后，“全部同时可见”改为“逐行可达可选”。
 //!
 //! | # | 判据 | 用例 |
 //! | :--- | :--- | :--- |
 //! | ① | 1600×948 / 1024×700 两档下，最后一行风格在选中后**几何上落在面板内**（不被 clip 裁掉） | `last_style_row_is_inside_panel_at_both_window_sizes` |
 //! | ② | 键盘连续切换能到达最后一行，且该行始终落在面板可见区 | `keyboard_down_reaches_last_style_and_keeps_it_visible` |
 //! | ③ | 每一行的无障碍默认动作仍可触发（最后一行也能选） | `accessible_action_still_reaches_last_style` |
+//! | ④ | 全部 26 行都可被逐个选中并滚进面板可见区 | `assert_each_style_reachable`（由 ① 调用） |
 //!
-//! 布局前提：乐句在风格摘要下方，两列风格行在窄窗可完整显示。
+//! 布局前提：乐句在风格摘要下方；风格区为可滚动区（26 行分 13 行），
+//! 选中行自动滚进可视区 —— 不再要求全部行同时可见。
 //! 语言前提：只断言语义 ID / 几何 / 下标，不断言 UI 文案，故与当前语言无关。
 
 use std::cell::RefCell;
@@ -46,8 +49,8 @@ fn last_index() -> i32 {
         .expect("风格数可表达")
 }
 
-/// 选中最后一行后，它的包围盒必须完整落在 `drum-gen-panel` 的包围盒内。
-fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
+/// 选中行后，它的包围盒必须完整落在 `drum-gen-panel` 的包围盒内。
+fn assert_row_visible(port: &mut LivePort<MainWindow>, index: i32) {
     port.refresh_tree(None).expect("树可重抓");
     let panel = port
         .tree()
@@ -55,13 +58,13 @@ fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
         .expect("面板节点")
         .bounds
         .expect("面板几何");
-    let id = format!("drum-gen-style-{}", last_index());
+    let id = format!("drum-gen-style-{index}");
     let row = port
         .tree()
         .find_by_id(&id)
         .unwrap_or_else(|| panic!("控件树里必须有 {id}"))
         .bounds
-        .expect("最后一行几何");
+        .expect("风格卡几何");
     let (ry, rw, rh) = (row.y as f32, row.width as f32, row.height as f32);
     let (py, ph) = (panel.y as f32, panel.height as f32);
     assert!(rw > 0.0 && rh > 0.0, "{id} 几何为零");
@@ -71,8 +74,25 @@ fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
     );
 }
 
-/// 所有出厂风格和乐句都必须同时出现在面板内。
-fn assert_all_styles_visible(port: &mut LivePort<MainWindow>) {
+/// 选中最后一行后，它的包围盒必须完整落在 `drum-gen-panel` 的包围盒内。
+fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
+    assert_row_visible(port, last_index());
+}
+
+/// 每一行都必须能被滚进面板可见区：逐个选中，断言选中行落在面板内。
+/// （T-FIX-2014321：26 行已超出一屏，风格区改为可滚动 —— 不再要求全部行
+/// 同时可见，只要求每一行都可达可选。）
+fn assert_each_style_reachable(port: &mut LivePort<MainWindow>) {
+    for index in 0..=last_index() {
+        port.ui().invoke_drum_gen_style_picked(index);
+        assert_eq!(
+            port.ui().get_drum_gen_style_index(),
+            index,
+            "选中 {index} 后下标必须跟随"
+        );
+        assert_row_visible(port, index);
+    }
+    // 乐句行固定在风格区上方，必须同时在面板内。
     port.refresh_tree(None).expect("树可重抓");
     let panel = port
         .tree()
@@ -80,20 +100,6 @@ fn assert_all_styles_visible(port: &mut LivePort<MainWindow>) {
         .expect("面板节点")
         .bounds
         .expect("面板几何");
-    let (py, ph) = (panel.y as f32, panel.height as f32);
-    for index in 0..=last_index() {
-        let id = format!("drum-gen-style-{index}");
-        let row = port
-            .tree()
-            .find_by_id(&id)
-            .unwrap_or_else(|| panic!("控件树里必须有 {id}"))
-            .bounds
-            .expect("风格卡几何");
-        assert!(
-            row.y as f32 >= py - 1.0 && row.y as f32 + row.height as f32 <= py + ph + 1.0,
-            "{id} 不在面板可见区: row={row:?} panel={panel:?}"
-        );
-    }
     for index in 0..yeban_theory::DrumLoopRole::ALL.len() {
         let id = format!("drum-gen-loop-{index}");
         let bounds = port
@@ -116,15 +122,15 @@ fn last_style_row_is_inside_panel_at_both_window_sizes() {
     // 平台每线程只能装一次 ⇒ 同一窗口 resize 到两档，不建第二个 LivePort。
     let mut port = open(Size::new(1600, 948));
     let last = last_index();
-    port.ui().invoke_drum_gen_style_picked(last);
-    assert_all_styles_visible(&mut port);
+    // T-FIX-2014321：风格区可滚动 —— 每一行都必须可达；末行在两档窗宽下选中后可见。
+    assert_each_style_reachable(&mut port);
     assert_last_row_visible(&mut port);
     assert_eq!(port.ui().get_drum_gen_style_index(), last);
 
     port.window()
         .resize(Size::new(1024, 700))
         .expect("可缩到 1024×700");
-    assert_all_styles_visible(&mut port);
+    assert_each_style_reachable(&mut port);
     assert_last_row_visible(&mut port);
     assert_eq!(port.ui().get_drum_gen_style_index(), last, "缩窗后选中保持");
 }
@@ -156,10 +162,10 @@ fn accessible_action_still_reaches_last_style() {
 }
 
 #[test]
-fn screenshots_at_1600_and_narrow_capture_all_styles() {
+fn screenshots_at_1600_and_narrow_capture_scrolled_last_style() {
     let mut port = open(Size::new(1600, 948));
     port.ui().invoke_drum_gen_style_picked(last_index());
-    assert_all_styles_visible(&mut port);
+    assert_last_row_visible(&mut port);
     std::fs::create_dir_all("evidence").expect("evidence dir");
     std::fs::write(
         "evidence/drum-gen-1600x948.png",
@@ -170,7 +176,7 @@ fn screenshots_at_1600_and_narrow_capture_all_styles() {
     port.window()
         .resize(Size::new(1024, 700))
         .expect("可缩到 1024×700");
-    assert_all_styles_visible(&mut port);
+    assert_last_row_visible(&mut port);
     std::fs::write(
         "evidence/drum-gen-1024x700.png",
         port.capture_png().expect("1024×700 截图"),
