@@ -3296,8 +3296,7 @@ impl LaneTargetSpec {
             .get(SET_AUTOMATION_LANE_FIELD)
             .ok_or_else(|| missing(SET_AUTOMATION_LANE_FIELD, "字符串"))?;
         let text = raw.as_str().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!("`{SET_AUTOMATION_LANE_FIELD}` 必须是字符串, 实际收到 {raw}"),
                 serde_json::json!({
                     "field": SET_AUTOMATION_LANE_FIELD,
@@ -3307,8 +3306,7 @@ impl LaneTargetSpec {
             )
         })?;
         let Some(kind) = LaneKind::parse(text) else {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!("未知自动化目标 `{text}`"),
                 serde_json::json!({
                     "field": SET_AUTOMATION_LANE_FIELD,
@@ -3321,8 +3319,7 @@ impl LaneTargetSpec {
         };
         let edge_id = if kind.needs_edge_id() {
             let value = lane.get("edgeId").ok_or_else(|| {
-                Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                invalid_param_fault(
                     "`SendGain` 目标必须给定 `edgeId` (路由边身份)",
                     serde_json::json!({ "field": "edgeId", "reason": "edgeIdRequired" }),
                 )
@@ -3363,8 +3360,7 @@ impl LaneTargetSpec {
             // `validate_against` 的既有 0..=127 判定（与 `yeban_edit_automation`
             // 的 `parse_target` 同一分工）。
             if raw > usize::from(u8::MAX) {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!("`controller` 超出 u8 表示范围: {raw}"),
                     serde_json::json!({ "field": "controller", "value": raw }),
                 ));
@@ -5427,8 +5423,7 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
         errors.push(Value::Object(detail));
     }
     let count = errors.len();
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    invalid_param_fault(
         format!("ops 有 {count} 处可定位错误；按 errors[] 逐条修正后重试"),
         serde_json::json!({
             "reason": "opsValidationFailed",
@@ -5456,8 +5451,7 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
 fn missing_kind(object: &Map<String, Value>) -> Fault {
     const BARE_NOTE_KEYS: [&str; 3] = ["startTick", "pitch", "durationTicks"];
     if BARE_NOTE_KEYS.iter().any(|key| object.contains_key(*key)) {
-        return Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return invalid_param_fault(
             "ops 元素缺少 `kind`：该对象含有音符字段（startTick/pitch/durationTicks），看起来是裸音符对象；音符须包成 `{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}` 再传，裸音符对象不是合法的操作形态",
             serde_json::json!({
                 "reason": "bareNoteNeedsAddWrapper",
@@ -5544,8 +5538,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             let grid_ticks = read_u64(object, QUANTIZE_CLIP_GRID_FIELD)?;
             if grid_ticks == 0 {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!("`{QUANTIZE_CLIP_GRID_FIELD}` 必须非零 (0 网格不是网格)"),
                     serde_json::json!({
                         "reason": "quantizeGridMustBeNonZero",
@@ -5557,8 +5550,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 None => 1000u16,
                 Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
                 Some(value) => {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!("`{QUANTIZE_CLIP_STRENGTH_FIELD}` 越界: {value} 不在 0..=1000"),
                         serde_json::json!({
                             "field": QUANTIZE_CLIP_STRENGTH_FIELD,
@@ -5587,8 +5579,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     Some(u8::try_from(value).unwrap_or(MIDI_PITCH_MAX))
                 }
                 Some(value) => {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "`{INVERT_CLIP_AXIS_FIELD}` 越界: {value} 不在 0..={MIDI_PITCH_MAX}"
                         ),
@@ -5695,8 +5686,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     Some(value) if value <= u64::from(MIDI_VELOCITY_MAX) => {
                         Ok(u8::try_from(value).unwrap_or(MIDI_VELOCITY_MAX))
                     }
-                    Some(value) => Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    Some(value) => Err(out_of_range_fault(
                         format!("`{field}` 越界: {value} 不在 0..={MIDI_VELOCITY_MAX}"),
                         serde_json::json!({
                             "field": field,
@@ -5712,8 +5702,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     None => 1000u16,
                     Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
                     Some(value) => {
-                        return Err(Fault::domain_with_data(
-                            ErrorCode::OutOfRange,
+                        return Err(out_of_range_fault(
                             format!(
                                 "`{}` 越界: {value} 不在 0..=1000",
                                 VELOCITY_SHAPE_CLIP_STRENGTH_FIELD
@@ -5733,8 +5722,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     u8::try_from(value).unwrap_or(yeban_model::clip_ops::MAX_SHAPE_JITTER)
                 }
                 Some(value) => {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "`{}` 越界: {value} 不在 0..={}",
                             VELOCITY_SHAPE_CLIP_JITTER_FIELD,
@@ -5781,8 +5769,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             let stagger_ticks = read_u64(object, CHORD_STAGGER_CLIP_STAGGER_FIELD)?;
             if !(1..=yeban_model::clip_ops::MAX_STAGGER_TICKS).contains(&stagger_ticks) {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::OutOfRange,
+                return Err(out_of_range_fault(
                     format!(
                         "`{}` 越界: {stagger_ticks} 不在 1..={}",
                         CHORD_STAGGER_CLIP_STAGGER_FIELD,
@@ -5810,8 +5797,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 None => 0,
                 Some(value) if value <= MICRO_TIMING_MAX_ABS as u64 => value,
                 Some(value) => {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "`{}` 越界: {value} 不在 0..={MICRO_TIMING_MAX_ABS}",
                             CHORD_STAGGER_CLIP_JITTER_FIELD
@@ -5862,8 +5848,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             let duration_ticks = read_optional_u64(object, DUPLICATE_CLIP_DURATION_FIELD)?;
             // 摆放是二元组：只给 `trackId` 或只给 `startTick` 都撑不起一条摆放。
             if track_id.is_some() != start_tick.is_some() {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{DUPLICATE_CLIP_KIND}` 的摆放需要 `{DUPLICATE_CLIP_TRACK_FIELD}` 与 \
                          `{DUPLICATE_CLIP_START_FIELD}` **同时**给出 (只给一个无法摆放)"
@@ -6019,8 +6004,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             // `pointAddressRequired` 同一口径（⛔ 不猜调用方想要哪个单位）。
             let (delay_samples, delay_ms) = match (delay_samples, delay_ms) {
                 (Some(_), Some(_)) => {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         "`delaySamples` 与 `delayMs` 只能给一个（两个单位二选一）".to_owned(),
                         serde_json::json!({
                             "field": SET_TRACK_DELAY_KIND,
@@ -6030,8 +6014,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     ));
                 }
                 (None, None) => {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         "`delaySamples` 与 `delayMs` 必须给一个（两个单位二选一）".to_owned(),
                         serde_json::json!({
                             "field": SET_TRACK_DELAY_KIND,
@@ -6313,15 +6296,13 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 object.get(SET_LYRICS_LINES_FIELD),
                 object.get(SET_LYRICS_LRC_FIELD),
             ) {
-                (Some(_), Some(_)) => Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                (Some(_), Some(_)) => Err(invalid_param_fault(
                     format!(
                         "`{SET_LYRICS_LINES_FIELD}` 与 `{SET_LYRICS_LRC_FIELD}` 必须**恰好给一个**（两个都给了）"
                     ),
                     serde_json::json!({ "reason": "lyricsFormAmbiguous" }),
                 )),
-                (None, None) => Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                (None, None) => Err(invalid_param_fault(
                     format!(
                         "`{SET_LYRICS_LINES_FIELD}` 与 `{SET_LYRICS_LRC_FIELD}` 必须**恰好给一个**（两个都没给）"
                     ),
@@ -6392,8 +6373,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     if !(yeban_model::project::MIN_BPM..=yeban_model::project::MAX_BPM)
                         .contains(&bpm)
                     {
-                        return Err(Fault::domain_with_data(
-                            ErrorCode::InvalidParameterRange,
+                        return Err(invalid_param_fault(
                             format!(
                                 "速度映射点必须在 {}..={} BPM, 实际收到 {bpm}",
                                 yeban_model::project::MIN_BPM,
@@ -6467,8 +6447,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     .ok_or_else(|| missing(REMOVE_ASSET_HASH_FIELD, "SHA-256 十六进制"))?,
             )
             .map_err(|error| {
-                Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                invalid_param_fault(
                     format!("`{REMOVE_ASSET_HASH_FIELD}` 不是合法 SHA-256: {error}"),
                     serde_json::json!({ "field": REMOVE_ASSET_HASH_FIELD }),
                 )
@@ -6499,8 +6478,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             // （与 `setScene` 的 `sceneNameRequiredWhenCreating` 同一条纪律：
             //  让"我以为我改了"在编译期就变成错误）。
             if patch.is_empty() {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{SET_ASSET_KIND}` 至少要给一个可改字段 \
                          (`{SET_ASSET_LICENSE_FIELD}` 或 `{SET_ASSET_ORIGINAL_PATH_FIELD}`)"
@@ -6528,8 +6506,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         .ok_or_else(|| missing(REMOVE_ASSET_HASH_FIELD, "SHA-256 十六进制"))?,
                 )
                 .map_err(|error| {
-                    Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    invalid_param_fault(
                         format!("`{REMOVE_ASSET_HASH_FIELD}` 不是合法 SHA-256: {error}"),
                         serde_json::json!({ "field": REMOVE_ASSET_HASH_FIELD }),
                     )
@@ -6645,8 +6622,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 }
             };
             if has_id && section_name.is_some() {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     "`removeSection` 只能给 `sectionId` 与 `sectionName` 其中一个（并存时不猜）"
                         .to_owned(),
                     serde_json::json!({
@@ -6694,8 +6670,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             // 与 `setScene` 的 `create` 分支**同一条理由**：模型的 `SectionV3::name`
             // 没有校验, 空名会静默落盘 (而段落名是用户在编曲视图里唯一能读到的标签)。
             if create && patch.name.is_none() {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{SET_SECTION_KIND}` 且 `{SECTION_CREATE_FIELD}: true` 时必须给出 \
                          `{SECTION_NAME_FIELD}`: 模型的 `SectionV3::name` 没有校验, \
@@ -6726,8 +6701,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             let create = read_optional_scene_bool(payload, SCENE_CREATE_FIELD)?.unwrap_or(false);
             let patch = parse_scene_patch(payload)?;
             if create && patch.name.is_none() {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{SET_SCENE_KIND}` 且 `{SCENE_CREATE_FIELD}: true` 时必须给出 \
                          `{SCENE_NAME_FIELD}`: 模型的 `SceneV3::name` 没有校验, \
@@ -6747,8 +6721,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 patch,
             })
         }
-        other => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        other => Err(invalid_param_fault(
             format!("未知 `kind`: `{other}`"),
             serde_json::json!({ "supportedKinds": OP_KINDS }),
         )),
@@ -6761,8 +6734,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
 /// MIDI / 乐器片段的排程路径不读 `fade_in_ticks` / `fade_out_ticks`，接了只会持久化
 /// 一个永远不生效的旋钮。⛔ 不新增 `reason` 名。
 fn reject_set_clip_placement_fade_on_non_audio(clip_id: &EntityId) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    invalid_param_fault(
         format!(
             "`{SET_CLIP_PLACEMENT_FADE_KIND}` 只适用于**音频**片段: 片段 {clip_id} 是 MIDI/乐器内容，渲染路径不使用淡入淡出"
         ),
@@ -6802,8 +6774,7 @@ fn parse_note_batch(
         .and_then(Value::as_array)
         .ok_or_else(|| missing(field, "数组"))?;
     if array.is_empty() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{kind}` 的 `{field}` 不得为空数组（空操作不是一次编辑请求）"),
             serde_json::json!({
                 "reason": "emptyNoteBatch",
@@ -6829,8 +6800,7 @@ fn parse_note_batch(
                 && other.pitch == note.pitch
                 && other.duration_ticks == note.duration_ticks
         }) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "`{kind}` 的 `{field}[{index}]` 与同批另一音符的 \
                      (startTick, pitch, durationTicks) 完全相同，会派生出同一个音符身份"
@@ -6851,8 +6821,7 @@ fn parse_note_batch(
         let anchor = notes[0].start_tick;
         for (note_index, note) in notes.iter().enumerate() {
             if note.start_tick != anchor {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{kind}` 第 {op_index} 组（ops[{op_index}]）的起点不齐：\
                          第 {note_index} 个音符起点 {} ≠ 同组起点 {anchor}",
@@ -6939,8 +6908,7 @@ fn read_sampler_octave_override(binding: &Map<String, Value>) -> Result<Option<i
     let step = value.as_i64().and_then(|raw| i32::try_from(raw).ok());
     match step {
         Some(step) if SamplerBinding::is_valid_octave_override(step) => Ok(Some(step)),
-        _ => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        _ => Err(invalid_param_fault(
             format!(
                 "`setTrackSampler.sampler.noteOctaveOverride` 必须是八度步整数（-24/-12/0/12/24）或 null, 实际收到 {value}"
             ),
@@ -6960,8 +6928,7 @@ fn read_sampler_octave_override(binding: &Map<String, Value>) -> Result<Option<i
 /// [`compile`] 里判，⛔ 不在这里复制。
 fn parse_lyric_lines(raw: &Value) -> Result<Vec<yeban_model::lyrics::LyricLine>, Fault> {
     let items = raw.as_array().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{SET_LYRICS_LINES_FIELD}` 必须是数组, 实际收到 {raw}"),
             serde_json::json!({
                 "field": SET_LYRICS_LINES_FIELD,
@@ -6972,8 +6939,7 @@ fn parse_lyric_lines(raw: &Value) -> Result<Vec<yeban_model::lyrics::LyricLine>,
     let mut lines = Vec::with_capacity(items.len());
     for item in items {
         let object = item.as_object().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!("`{SET_LYRICS_LINES_FIELD}` 的每一行必须是对象, 实际收到 {item}"),
                 serde_json::json!({
                     "field": SET_LYRICS_LINES_FIELD,
@@ -7024,8 +6990,7 @@ fn parse_key_signature(value: &Value) -> Result<Option<KeySignature>, Fault> {
         )
     })?;
     if !(-7..=7).contains(&sf) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("`{KEY_SIGNATURE_SHARPS_FLATS_FIELD}` 越界: {sf} 不在 -7..=7"),
             serde_json::json!({
                 "field": KEY_SIGNATURE_SHARPS_FLATS_FIELD,
@@ -7050,6 +7015,26 @@ fn parse_key_signature(value: &Value) -> Result<Option<KeySignature>, Fault> {
     };
     ks.validate().map_err(|e| from_model("调号校验", &e))?;
     Ok(Some(ks))
+}
+
+fn invalid_param_fault(message: impl Into<String>, data: Value) -> Fault {
+    Fault::domain_with_data(ErrorCode::InvalidParameterRange, message, data)
+}
+
+fn entity_not_found_fault(message: impl Into<String>, data: Value) -> Fault {
+    Fault::domain_with_data(ErrorCode::EntityNotFound, message, data)
+}
+
+fn out_of_range_fault(message: impl Into<String>, data: Value) -> Fault {
+    Fault::domain_with_data(ErrorCode::OutOfRange, message, data)
+}
+
+fn conflict_fault(message: impl Into<String>, data: Value) -> Fault {
+    Fault::domain_with_data(ErrorCode::Conflict, message, data)
+}
+
+fn clip_not_found_fault(message: impl Into<String>, data: Value) -> Fault {
+    Fault::domain_with_data(ErrorCode::ClipNotFound, message, data)
 }
 
 /// 通用的"只认这几个键"检查（⛔ 多写一个键不静默丢弃）。
@@ -7077,8 +7062,7 @@ fn reject_unknown_keys_full(
     if let Some(h) = hint {
         data.insert("hint".to_owned(), Value::from(h));
     }
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{kind}` 操作里有不支持的键: {} (支持集合只有 {allowed:?})",
             unknown.join(", ")
@@ -7280,15 +7264,13 @@ define_key_rejectors! { full
 fn read_required_finite_f64(object: &Map<String, Value>, field: &str) -> Result<f64, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是数字, 实际收到 {raw}"),
             serde_json::json!({ "field": field, "reason": "valueMustBeNumber" }),
         )
     })?;
     if !number.is_finite() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{field}` 必须有限, 实际收到 {number}"),
             serde_json::json!({
                 "field": field,
@@ -7305,8 +7287,7 @@ fn read_required_finite_f64(object: &Map<String, Value>, field: &str) -> Result<
 fn read_required_string(object: &Map<String, Value>, field: &str) -> Result<String, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "字符串"))?;
     raw.as_str().map(str::to_owned).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -7326,8 +7307,7 @@ fn read_required_routing_kind(
         .get(field)
         .ok_or_else(|| missing(field, "路由类型名"))?;
     let text = raw.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -7341,8 +7321,7 @@ fn read_required_routing_kind(
         "BusToMaster" => Ok(RoutingKind::BusToMaster),
         "SendToAux" => Ok(RoutingKind::SendToAux),
         "Sidechain" => Ok(RoutingKind::Sidechain),
-        other => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        other => Err(invalid_param_fault(
             format!(
                 "`{field}` 不是规范的路由类型: {other} \
                  (规范名与线协议逐字相同: TrackToBus / BusToMaster / SendToAux / Sidechain)"
@@ -7374,8 +7353,7 @@ fn read_optional_finite_f32(
         return Ok(None);
     }
     let number = raw.as_f64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是数字或 null, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -7386,8 +7364,7 @@ fn read_optional_finite_f32(
     })?;
     let narrowed = number as f32;
     if !narrowed.is_finite() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{field}` 的增益必须有限, 实际收到 {number}"),
             serde_json::json!({
                 "field": field,
@@ -7409,8 +7386,7 @@ fn read_required_non_empty_string(
         .get(field)
         .ok_or_else(|| missing(field, "非空字符串"))?;
     let text = raw.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是非空字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -7420,8 +7396,7 @@ fn read_required_non_empty_string(
         )
     })?;
     if text.is_empty() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{field}` 不能是空字符串 (模型的 `TrackV3::validate` 不查空名 ⇒ 空名会静默落盘)"
             ),
@@ -7438,9 +7413,7 @@ fn read_required_non_empty_string(
 /// 读一个**必填**的音轨类型名（取值与线协议逐字相同，⛔ 不发明拼写）。
 fn read_required_track_kind(object: &Map<String, Value>, field: &str) -> Result<TrackKind, Fault> {
     let raw = object.get(field).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            format!(
+        invalid_param_fault(format!(
                 "`addTrack` 缺少 `{field}`：请给音轨类型，合法值 {}",
                 TRACK_KINDS.join(" / ")
             ),
@@ -7454,8 +7427,7 @@ fn read_required_track_kind(object: &Map<String, Value>, field: &str) -> Result<
         )
     })?;
     let text = raw.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -7469,8 +7441,7 @@ fn read_required_track_kind(object: &Map<String, Value>, field: &str) -> Result<
         "Audio" => Ok(TrackKind::Audio),
         "AuxReturn" => Ok(TrackKind::AuxReturn),
         "Master" => Ok(TrackKind::Master),
-        other => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        other => Err(invalid_param_fault(
             format!(
                 "`{field}` 不是规范的音轨类型: {other} \
                  (规范名与线协议逐字相同: Midi / Audio / AuxReturn / Master)"
@@ -7540,8 +7511,7 @@ fn read_optional_add_track_id(
     };
     let field = format!("ops[{batch_index}].{}", ADD_TRACK_TRACK_FIELD);
     let text = value.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是字符串, 实际收到 {value}"),
             serde_json::json!({
                 "field": field,
@@ -7553,9 +7523,7 @@ fn read_optional_add_track_id(
         )
     })?;
     EntityId::from_str(text).map(Some).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            format!(
+        invalid_param_fault(format!(
                 "`{field}` 不是合法 ULID: {error} \
                  (期望 26 字符 Crockford Base32 ULID; 省略该键则由服务端确定性派生)"
             ),
@@ -7592,8 +7560,7 @@ fn reject_insert_device_fields(object: &Map<String, Value>) -> Result<(), Fault>
         return Ok(());
     }
     unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{INSERT_DEVICE_KIND}` 操作里有不支持的键: {} \
              (支持集合只有 {INSERT_DEVICE_FIELDS:?})",
@@ -7681,8 +7648,7 @@ fn parse_device(
         .collect();
     if !unknown.is_empty() {
         unknown.sort_unstable();
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{DEVICE_PAYLOAD_FIELD}` 里有不支持的键: {} \
                  (支持集合只有 {DEVICE_FIELDS:?})",
@@ -7706,8 +7672,7 @@ fn parse_device(
     let name = match payload.get("name") {
         Some(Value::String(text)) if !text.is_empty() => text.clone(),
         Some(Value::String(_)) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 "`device.name` 不得为空串".to_owned(),
                 serde_json::json!({
                     "field": format!("{DEVICE_PAYLOAD_FIELD}.name"),
@@ -7739,8 +7704,7 @@ fn parse_device(
             "ExternalInstrument" => DeviceKind::ExternalInstrument,
             "ExternalEffect" => DeviceKind::ExternalEffect,
             other => {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!("未知 `device.kind`: `{other}`"),
                     serde_json::json!({
                         "reason": "unknownDeviceKind",
@@ -7773,8 +7737,7 @@ fn parse_device(
                 )
             })?;
             u32::try_from(number).map_err(|_| {
-                Fault::domain_with_data(
-                    ErrorCode::OutOfRange,
+                out_of_range_fault(
                     format!("`device.latencySamples` 越界: {number} 不在 0..=4294967295"),
                     serde_json::json!({
                         "field": "device.latencySamples",
@@ -7864,8 +7827,7 @@ fn reject_incomplete_drum_note_map(device: &DeviceDefinition) -> Result<(), Faul
         .copied()
         .filter(|name| !missing.contains(name))
         .collect();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`device.params` 的鼓机键位映射不完整（设备 `{}`）: 缺 {}。\
              引擎只在五个键位名 {} 全部写出且取值有限时才把一台 \
@@ -7948,8 +7910,7 @@ fn reject_misspelled_effect_params(
         .iter()
         .flat_map(|(name, similar)| similar.iter().map(move |spelling| spelling.to_value(name)))
         .collect();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`device.params` 里有引擎不认的**拼错**名字（设备 `{device_name}`）: {}。{} \
              引擎不认的拼写写进设备也**不会生效**, 因此本次调用响亮失败 (⛔ 不再静默通过)。\
@@ -7998,8 +7959,7 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
         .collect();
     if !unknown.is_empty() {
         unknown.sort_unstable();
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`device.params` 的元素里有不支持的键: {} \
                  (支持集合只有 {DEVICE_PARAM_FIELDS:?})",
@@ -8043,8 +8003,7 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
 /// 读一个**可选**的非负整数（缺省 = 保留现值）。
 fn read_optional_index(value: &Value, field: &str) -> Result<u64, Fault> {
     value.as_u64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{SECTION_PAYLOAD_FIELD}.{field}` 必须是非负整数, 实际收到 {value}"),
             serde_json::json!({
                 "field": format!("{SECTION_PAYLOAD_FIELD}.{field}"),
@@ -8116,8 +8075,7 @@ fn reject_set_scene_fields(payload: &Map<String, Value>) -> Result<(), Fault> {
         return Ok(());
     }
     unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{SET_SCENE_KIND}` 的 `{SCENE_PAYLOAD_FIELD}` 对象里有不支持的键: {} \
              (支持集合只有 {SET_SCENE_FIELDS:?})",
@@ -8163,8 +8121,7 @@ fn parse_scene_patch(payload: &Map<String, Value>) -> Result<ScenePatch, Fault> 
         None => None,
         Some(Value::Null) => Some(None),
         Some(value) => Some(Some(value.as_f64().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!(
                     "`{SCENE_PAYLOAD_FIELD}.{SCENE_TEMPO_FIELD}` 必须是数字或 null, \
                      实际收到 {value}"
@@ -8207,8 +8164,7 @@ fn read_non_empty_string(
     reason: &str,
 ) -> Result<String, Fault> {
     let text = value.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!(
                 "`{payload_field}.{field}` 必须是字符串, 实际收到 {value} \
                  (模型的 `SceneV3` / `SectionV3` 对文本字段没有校验, \
@@ -8222,8 +8178,7 @@ fn read_non_empty_string(
         )
     })?;
     if text.is_empty() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{payload_field}.{field}` 不得为空串"),
             serde_json::json!({
                 "field": format!("{payload_field}.{field}"),
@@ -8244,8 +8199,7 @@ fn read_optional_scene_bool(
     match payload.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!("`{SCENE_PAYLOAD_FIELD}.{field}` 必须是布尔, 实际收到 {value}"),
                 serde_json::json!({
                     "field": format!("{SCENE_PAYLOAD_FIELD}.{field}"),
@@ -8297,8 +8251,7 @@ fn read_optional_param_name(object: &Map<String, Value>) -> Result<Option<String
     raw.as_str()
         .map(|text| Some(text.to_owned()))
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!("`{SET_PARAM_PARAM_NAME_FIELD}` 必须是字符串, 实际收到 {raw}"),
                 serde_json::json!({
                     "field": SET_PARAM_PARAM_NAME_FIELD,
@@ -8329,9 +8282,7 @@ fn read_optional_param_name(object: &Map<String, Value>) -> Result<Option<String
 /// 共用 [`super::automation::resolve_device_param_address`] 一份实现）。
 fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
     let raw = object.get(SET_PARAM_LANE_FIELD).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            format!(
+        invalid_param_fault(format!(
                 "`setParam` 缺少 `{}`：可写目标只有 {}",
                 SET_PARAM_LANE_FIELD,
                 StaticLane::NAMES.join(" / ")
@@ -8346,8 +8297,7 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
         )
     })?;
     let text = raw.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{SET_PARAM_LANE_FIELD}` 必须是字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": SET_PARAM_LANE_FIELD,
@@ -8357,8 +8307,7 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
         )
     })?;
     let Some(kind) = LaneKind::parse(text) else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("未知静态目标 `{text}`"),
             serde_json::json!({
                 "field": SET_PARAM_LANE_FIELD,
@@ -8389,8 +8338,7 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
             },
             param_name: read_optional_param_name(object)?,
         }),
-        LaneKind::SendGain => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        LaneKind::SendGain => Err(invalid_param_fault(
             "`setParam` 不接受目标 `SendGain`: `SendGain` 的取值是 `Option<f32>` \
              (`None` = 单位增益), `Op::SetParam` 明文拒绝它; 发送增益必须走 `Op::SetRoutingGain`",
             serde_json::json!({
@@ -8400,8 +8348,7 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
                 "allowed": StaticLane::NAMES,
             }),
         )),
-        LaneKind::Macro => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        LaneKind::Macro => Err(invalid_param_fault(
             format!(
                 "`{SET_PARAM_KIND}` 不接受目标 `{}`: 本形态写音轨静态音量/声相与设备参数; \
                  宏的静态写入在工具面没有通路",
@@ -8414,8 +8361,7 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
                 "allowed": StaticLane::NAMES,
             }),
         )),
-        LaneKind::MidiCc => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        LaneKind::MidiCc => Err(invalid_param_fault(
             format!(
                 "`{SET_PARAM_KIND}` 不接受目标 `{}`: `MidiCc` 没有静态参数可写 \
                  (它的值就是泳道曲线本身); 控制器自动化走 `yeban_edit_automation` 的 `MidiCc` 泳道",
@@ -8473,8 +8419,7 @@ fn resolve_set_param_device(
         Ok(resolved) => resolved,
         Err(reason) => {
             return Err(match reason {
-                UnresolvedReason::TrackNotFound => Fault::domain_with_data(
-                    ErrorCode::EntityNotFound,
+                UnresolvedReason::TrackNotFound => entity_not_found_fault(
                     format!("`{SET_PARAM_KIND}` 的设备参数寻址失败: 音轨 {track_text} 不存在"),
                     serde_json::json!({
                         "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
@@ -8482,8 +8427,7 @@ fn resolve_set_param_device(
                         "trackId": track_text,
                     }),
                 ),
-                UnresolvedReason::SlotOutOfRange => Fault::domain_with_data(
-                    ErrorCode::OutOfRange,
+                UnresolvedReason::SlotOutOfRange => out_of_range_fault(
                     format!(
                         "`{SET_PARAM_KIND}` 的设备参数寻址越界: 音轨 {track_text} 的第 \
                          {slot_index} 槽不存在"
@@ -8496,8 +8440,7 @@ fn resolve_set_param_device(
                         "paramIndex": param_index,
                     }),
                 ),
-                UnresolvedReason::ParamIndexOutOfRange => Fault::domain_with_data(
-                    ErrorCode::OutOfRange,
+                UnresolvedReason::ParamIndexOutOfRange => out_of_range_fault(
                     format!(
                         "`{SET_PARAM_KIND}` 的设备参数寻址越界: 音轨 {track_text} 第 \
                          {slot_index} 槽的设备没有第 {param_index} 个参数"
@@ -8514,8 +8457,7 @@ fn resolve_set_param_device(
         }
     };
     if let Some(reason) = resolved.unresolved_reason() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{SET_PARAM_KIND}` 不接受设备参数 `{}` (设备 {}): 该名字不在离线渲染器\
                  消费的参数名白名单里, 写进去导出的声音不会变",
@@ -8574,8 +8516,7 @@ fn parse_track_flag_value(
     let aliased = object.get(alias);
     let (field, raw) = match (canonical, aliased) {
         (Some(_), Some(_)) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "`ops[{index}]` 的 `{kind}` 同时给了 `{TRACK_FLAG_VALUE_FIELD}` 与读回键 \
                      `{alias}`；同一开关只能给一个（两种写法等价，留一个即可）"
@@ -8594,8 +8535,7 @@ fn parse_track_flag_value(
         (Some(raw), None) => (TRACK_FLAG_VALUE_FIELD, raw),
         (None, Some(raw)) => (alias, raw),
         (None, None) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "`ops[{index}]` 的 `{kind}` 缺少布尔值：写规范键 `{TRACK_FLAG_VALUE_FIELD}`，\
                      或照 query 回读抄 `{alias}`"
@@ -8608,8 +8548,7 @@ fn parse_track_flag_value(
         }
     };
     raw.as_bool().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!(
                 "`ops[{index}]` 的 `{kind}.{field}` 必须是布尔, 实际收到 {raw} \
                  (开关不做真假值强转: `1` / `\"true\"` 都不是布尔)"
@@ -8652,8 +8591,7 @@ fn reject_track_flag_fields(
         return Ok(());
     }
     unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`ops[{index}]` 的 `{kind}` 音轨开关操作里有不支持的键: {} \
              (支持集合只有 {supported:?})",
@@ -8687,8 +8625,7 @@ fn reject_transport_config_fields(object: &Map<String, Value>) -> Result<(), Fau
         return Ok(());
     }
     unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "走带配置操作里有不支持的键: {} (支持集合只有 {TRANSPORT_CONFIG_FIELDS:?})",
             unknown.join(", ")
@@ -8705,8 +8642,7 @@ fn reject_transport_config_fields(object: &Map<String, Value>) -> Result<(), Fau
 fn read_required_bool(object: &Map<String, Value>, field: &str) -> Result<bool, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "布尔"))?;
     raw.as_bool().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是布尔, 实际收到 {raw} (不做真假值强转)"),
             serde_json::json!({
                 "field": field,
@@ -8732,8 +8668,7 @@ fn read_required_optional_u64(
         return Ok(None);
     }
     raw.as_u64().map(Some).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是非负整数或 null, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -8756,8 +8691,7 @@ fn read_required_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fa
         .get(field)
         .ok_or_else(|| missing(field, "非负整数"))?;
     raw.as_u64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是非负整数, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -8781,8 +8715,7 @@ fn read_required_u64_at_least_one(object: &Map<String, Value>, field: &str) -> R
         .ok_or_else(|| missing(field, "≥ 1 的整数"))?;
     match raw.as_u64() {
         Some(number) if number >= 1 => Ok(number),
-        Some(0) => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Some(0) => Err(invalid_param_fault(
             format!("`{field}` 必须是 {EXPECTED} 的整数, 实际收到 0"),
             serde_json::json!({
                 "field": field,
@@ -8792,8 +8725,7 @@ fn read_required_u64_at_least_one(object: &Map<String, Value>, field: &str) -> R
                 "received": 0,
             }),
         )),
-        Some(number) => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Some(number) => Err(invalid_param_fault(
             format!("`{field}` 必须是 {EXPECTED} 的整数, 实际收到 {number}"),
             serde_json::json!({
                 "field": field,
@@ -8802,8 +8734,7 @@ fn read_required_u64_at_least_one(object: &Map<String, Value>, field: &str) -> R
                 "received": number,
             }),
         )),
-        None => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        None => Err(invalid_param_fault(
             format!("`{field}` 必须是 {EXPECTED} 的整数, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -8820,8 +8751,7 @@ fn read_required_u8(object: &Map<String, Value>, field: &str) -> Result<u8, Faul
         .get(field)
         .ok_or_else(|| missing(field, "0..=255 的整数"))?;
     let value = raw.as_u64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是 0..=255 的整数, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -8831,8 +8761,7 @@ fn read_required_u8(object: &Map<String, Value>, field: &str) -> Result<u8, Faul
         )
     })?;
     u8::try_from(value).map_err(|_| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 超出 0..=255, 实际收到 {value}"),
             serde_json::json!({
                 "field": field,
@@ -8853,8 +8782,7 @@ fn read_required_launch_quantization(
         .get(field)
         .ok_or_else(|| missing(field, "启动量化名"))?;
     let text = raw.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -8873,8 +8801,7 @@ fn read_required_launch_quantization(
         "QuarterBeat" => Ok(LaunchQuantization::QuarterBeat),
         "EighthBeat" => Ok(LaunchQuantization::EighthBeat),
         "SixteenthBeat" => Ok(LaunchQuantization::SixteenthBeat),
-        other => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        other => Err(invalid_param_fault(
             format!(
                 "`{field}` 不是规范的启动量化名: {other}                  (规范名与线协议逐字相同: Off / Bar / TwoBars / FourBars / EightBars / HalfBeat / QuarterBeat / EighthBeat / SixteenthBeat)"
             ),
@@ -8939,8 +8866,7 @@ fn parse_lane_edit(object: &Map<String, Value>) -> Result<LaneEdit, Fault> {
     let remove = read_optional_lane_bool(lane, LANE_REMOVE_FIELD)?.unwrap_or(false);
     let patch = parse_lane_patch(lane)?;
     if remove && !patch.is_empty() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             "`remove: true` 与属性键 (readEnabled/writeMode/domain) 不能同给: \
              「把这条泳道取走」与「把它改成什么」是两件事",
             serde_json::json!({
@@ -8979,8 +8905,7 @@ fn reject_unknown_lane_fields(lane: &Map<String, Value>) -> Result<(), Fault> {
         return Ok(());
     }
     unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{SET_AUTOMATION_LANE_FIELD}` 里有不支持的键: {} \
              (支持集合: {SET_AUTOMATION_LANE_FIELDS:?})",
@@ -9031,8 +8956,7 @@ fn parse_point_removal(
         point.get(REMOVE_POINT_ID_FIELD),
     ) {
         (Some(_), Some(_)) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "`{REMOVE_POINT_TICK_FIELD}` 与 `{REMOVE_POINT_ID_FIELD}` 不能同给: \
                      要取走的是哪一个点必须**恰好**由其中一个决定"
@@ -9047,8 +8971,7 @@ fn parse_point_removal(
         (Some(_), None) => PointAddress::Tick(read_u64(point, REMOVE_POINT_TICK_FIELD)?),
         (None, Some(_)) => PointAddress::Id(read_id(point, REMOVE_POINT_ID_FIELD)?),
         (None, None) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "必须给定 `{REMOVE_POINT_TICK_FIELD}` (文档里落在该 tick 的那个点) 或 \
                      `{REMOVE_POINT_ID_FIELD}` (点的显式身份), 二者恰好一个"
@@ -9079,8 +9002,7 @@ fn reject_point_removal_op_fields(object: &Map<String, Value>) -> Result<(), Fau
         return Ok(());
     }
     unknown.sort_unstable();
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{REMOVE_AUTOMATION_POINT_KIND}` 操作里有不支持的键: {} \
              (支持集合只有 {REMOVE_POINT_OP_FIELDS:?})",
@@ -9120,8 +9042,7 @@ fn reject_point_fields(point: &Map<String, Value>) -> Result<(), Fault> {
         .filter(|key| SET_AUTOMATION_LANE_FIELDS.contains(key))
         .collect();
     if !not_applicable.is_empty() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{REMOVE_POINT_FIELD}` 里有本形态不适用的泳道属性键: {} \
                  (取走一个点不改泳道的读开关 / 写模式 / 取值域; 那些走 `{SET_AUTOMATION_LANE_KIND}`)",
@@ -9134,8 +9055,7 @@ fn reject_point_fields(point: &Map<String, Value>) -> Result<(), Fault> {
             }),
         ));
     }
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{REMOVE_POINT_FIELD}` 里有不支持的键: {} (支持集合: {REMOVE_POINT_FIELDS:?})",
             unknown.join(", ")
@@ -9171,8 +9091,7 @@ fn read_optional_lane_bool(lane: &Map<String, Value>, field: &str) -> Result<Opt
     match lane.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!("`{field}` 必须是布尔, 实际收到 {value}"),
                 serde_json::json!({
                     "field": format!("{SET_AUTOMATION_LANE_FIELD}.{field}"),
@@ -9192,8 +9111,7 @@ fn read_optional_write_mode(
         return Ok(None);
     };
     let text = raw.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{LANE_WRITE_MODE_FIELD}` 必须是字符串, 实际收到 {raw}"),
             serde_json::json!({
                 "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
@@ -9210,8 +9128,7 @@ fn read_optional_write_mode(
         "Touch" => AutomationWriteMode::Touch,
         "Latch" => AutomationWriteMode::Latch,
         other => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!("未知写模式 `{other}`"),
                 serde_json::json!({
                     "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
@@ -9232,8 +9149,7 @@ fn read_optional_write_mode(
 /// "端点按定义排序"这条不变量**只有一份**实现，本层不自己 `min`/`max`。
 fn parse_lane_domain(value: &Value) -> Result<AutomationValueDomain, Fault> {
     let object = value.as_object().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!(
                 "`{LANE_DOMAIN_FIELD}` 必须是对象 {{\"min\":…,\"max\":…}} 或 null, \
                  实际收到 {value}"
@@ -9278,8 +9194,7 @@ pub fn write_mode_name(mode: AutomationWriteMode) -> String {
 fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是数字, 实际收到 {raw}"),
             serde_json::json!({ "field": field, "reason": "valueMustBeNumber" }),
         )
@@ -9289,8 +9204,7 @@ fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
     #[allow(clippy::cast_possible_truncation)]
     let value = number as f32;
     if !value.is_finite() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{field}` 收窄到 f32 后不是有限数: 输入 {number}, f32 {value}"),
             serde_json::json!({
                 "field": field,
@@ -9333,9 +9247,7 @@ fn parse_note(object: &Map<String, Value>) -> Result<MidiNote, Fault> {
     let duration_ticks = object
         .get("durationTicks")
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
-                "`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）",
+            invalid_param_fault("`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）",
                 serde_json::json!({
                     "field": "durationTicks",
                     "reason": "missingNoteDuration",
@@ -9396,8 +9308,7 @@ fn reject_unknown_note_fields(object: &Map<String, Value>) -> Result<(), Fault> 
     else {
         return Ok(());
     };
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!("`note` 不接受字段 `{unknown}`（不是可选项缺失, 而是拼写/不支持）"),
         serde_json::json!({
             "field": unknown,
@@ -9427,8 +9338,7 @@ fn read_channel(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
         )
     })?;
     if !(0..=i64::from(MIDI_CHANNEL_MAX)).contains(&number) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("`{CHANNEL_FIELD}` 越界: {number} 不在 0..={MIDI_CHANNEL_MAX}"),
             serde_json::json!({
                 "field": CHANNEL_FIELD,
@@ -9516,8 +9426,7 @@ fn read_ratchet(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
         )
     })?;
     if !(i64::from(RATCHET_MIN)..=i64::from(RATCHET_MAX)).contains(&number) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("`{RATCHET_FIELD}` 越界: {number} 不在 {RATCHET_MIN}..={RATCHET_MAX}"),
             serde_json::json!({
                 "field": RATCHET_FIELD,
@@ -9547,8 +9456,7 @@ fn read_micro_timing(object: &Map<String, Value>) -> Result<Option<i16>, Fault> 
     })?;
     let bound = i64::from(MICRO_TIMING_MAX_ABS);
     if !(-bound..=bound).contains(&number) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!(
                 "`{MICRO_TIMING_FIELD}` 越界: {number} 不在 {}..={}",
                 -bound, bound
@@ -9572,8 +9480,7 @@ fn read_micro_timing(object: &Map<String, Value>) -> Result<Option<i16>, Fault> 
 /// 坐标（⛔ 不发明一个新的 `reason` 词 —— 那会把 `fault_vocabulary` 的冻结面
 /// 为一条普通形状错误扩一次）。
 fn pitch_bend_shape_error(field: &str, index: usize, detail: String) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    invalid_param_fault(
         detail,
         serde_json::json!({
             "field": field,
@@ -9639,8 +9546,7 @@ fn read_required_pitch_bend_curve(
 ///   且与 `ops` 数组本身"没有条数上限"的既有口径不一致。
 fn read_pitch_bend_curve_value(value: &Value, field: &str) -> Result<Vec<(u64, i16)>, Fault> {
     let Some(pairs) = value.as_array() else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{field}` 必须是 [tick, cents] 数组, 实际收到 {value}"),
             serde_json::json!({
                 "field": field,
@@ -9694,8 +9600,7 @@ fn read_pitch_bend_curve_value(value: &Value, field: &str) -> Result<Vec<(u64, i
         let (previous, _) = raw[index - 1];
         let (tick, _) = raw[index];
         if tick <= previous {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "`{field}[{index}]` 的 tick 必须严格大于前一个 tick: {tick} 不大于 {previous}"
                 ),
@@ -9713,8 +9618,7 @@ fn read_pitch_bend_curve_value(value: &Value, field: &str) -> Result<Vec<(u64, i
     let mut curve = Vec::with_capacity(raw.len());
     for (index, (tick, cents)) in raw.into_iter().enumerate() {
         if !(-bound..=bound).contains(&cents) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::OutOfRange,
+            return Err(out_of_range_fault(
                 format!(
                     "`{field}[{index}][1]` 的 cents 越界: {cents} 不在 {}..={}",
                     -bound, bound
@@ -9756,8 +9660,7 @@ fn read_required_pitch_bend_cents(
         return Ok(None);
     }
     let cents = raw.as_i64().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 必须是整数音分, 实际收到 {raw}"),
             serde_json::json!({
                 "field": field,
@@ -9768,8 +9671,7 @@ fn read_required_pitch_bend_cents(
     })?;
     let bound = i64::from(PITCH_BEND_CENTS_MAX_ABS);
     if !(-bound..=bound).contains(&cents) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!(
                 "`{field}` 的 cents 越界: {cents} 不在 {}..={}",
                 -bound, bound
@@ -9830,8 +9732,7 @@ fn read_required_nullable_slide(
 ///   （名字表 `extension_pure::CURVE_NAMES`），⛔ 不复制第二套。
 fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
     let Some(slide) = value.as_object() else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{field}` 必须是对象 {{durationTicks, targetPitch, curve?}}, 实际收到 {value}"
             ),
@@ -9845,8 +9746,7 @@ fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
         .keys()
         .find(|key| !SLIDE_FIELDS.contains(&key.as_str()))
     {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("`{field}` 不接受字段 `{unknown}`（不是可选项缺失, 而是拼写/不支持）"),
             serde_json::json!({
                 "field": format!("{field}.{unknown}"),
@@ -9880,8 +9780,7 @@ fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
     })?;
     // 顺序照抄 `SlideConfig::validate`：先 targetPitch，再 durationTicks。
     if !(0..=i64::from(MIDI_PITCH_MAX)).contains(&target) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!(
                 "`{field}.{SLIDE_TARGET_PITCH_FIELD}` 越界: {target} 不在 0..={MIDI_PITCH_MAX}"
             ),
@@ -9894,8 +9793,7 @@ fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
         ));
     }
     if duration == 0 {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("`{field}.{SLIDE_DURATION_FIELD}` 越界: 0 不在 1..=u64::MAX"),
             serde_json::json!({
                 "field": format!("{field}.{SLIDE_DURATION_FIELD}"),
@@ -9930,8 +9828,7 @@ fn read_probability(object: &Map<String, Value>) -> Result<Option<f32>, Fault> {
         )
     })?;
     if raw.is_nan() || raw < f64::from(PROBABILITY_MIN) || raw > f64::from(PROBABILITY_MAX) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             // `{:?}` 对 f32 打印 `0.0` / `1.0`（Display 会打印 `0` / `1`）⇒ 报文逐字不变。
             format!(
                 "`{PROBABILITY_FIELD}` 越界: {raw} 不在 {PROBABILITY_MIN:?}..={PROBABILITY_MAX:?}"
@@ -10070,8 +9967,7 @@ fn expand_clip_level_op(
                 // 展开成 delete+add 对（克隆 `MidiNote` 只改 `pitch`）。
                 let mirrored = 2 * i16::from(axis) - i16::from(note.pitch);
                 if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&mirrored) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "倒影后音高越界: axis={axis} 把 {} 映到 {mirrored} (不在 0..={MIDI_PITCH_MAX})",
                             note.pitch
@@ -10620,8 +10516,7 @@ fn compile_inner(
                                 deleted.contains(&(target_clip, *note_id))
                             }) =>
                     {
-                        return Err(Fault::domain_with_data(
-                            ErrorCode::Conflict,
+                        return Err(conflict_fault(
                             format!("音符 {note_id} 已在当前活跃历史中被删除，不能重复删除"),
                             serde_json::json!({
                                 "reason": "noteAlreadyDeleted",
@@ -10659,8 +10554,7 @@ fn compile_inner(
                 // 而不是让模型层的 OpStateMismatch 冒泡成 CONFLICT。
                 let shifted_pitch = i16::from(current.pitch) + i16::from(*delta_pitch);
                 if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&shifted_pitch) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "平移后音高越界: {} + {} = {shifted_pitch}",
                             current.pitch, delta_pitch
@@ -10670,8 +10564,7 @@ fn compile_inner(
                 }
                 let shifted_tick = i128::from(current.start_tick) + i128::from(*delta_tick);
                 if !(0..=i128::from(u64::MAX)).contains(&shifted_tick) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "平移后 tick 越界: {} + {} = {shifted_tick}",
                             current.start_tick, delta_tick
@@ -10722,8 +10615,7 @@ fn compile_inner(
                     ))
                 });
                 if project.clip_pool.contains_key(&new_id) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!("片段池里已经有身份 {new_id}, `duplicateClip` 不覆盖既有片段"),
                         serde_json::json!({
                             "clipId": new_id.to_canonical_string(),
@@ -10884,8 +10776,7 @@ fn compile_inner(
                 // `OpStateMismatch`，而本层能给出**带 tick 的结构化理由**
                 // （与 `setTempoPoint` 的 `tempoPointNotFound` 同口径）。
                 if old_cents.is_none() && cents.is_none() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    return Err(entity_not_found_fault(
                         format!("音符 {note_id} 的弯音曲线在 tick {tick} 没有点, 没有东西可以删除"),
                         serde_json::json!({
                             "reason": "pitchBendPointNotFound",
@@ -11075,8 +10966,7 @@ fn compile_inner(
                     || !(yeban_model::project::MIN_BPM..=yeban_model::project::MAX_BPM)
                         .contains(new_bpm)
                 {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         format!(
                             "速度必须在 {}..={} BPM 且有限, 实际收到 {new_bpm}",
                             yeban_model::project::MIN_BPM,
@@ -11110,8 +11000,7 @@ fn compile_inner(
             } => {
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，值比较）。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改长度"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11121,8 +11010,7 @@ fn compile_inner(
                     )
                 })?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::ClipNotFound,
+                    clip_not_found_fault(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11148,8 +11036,7 @@ fn compile_inner(
                 // 撤销载荷来自**当前文档**（与 `SetClipPlacementDuration` 同一条，模型只查
                 // "陈旧载荷"这一条，值比较）。寻址失败的错误码与 `hint` 与长度形态**同一份**。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改偏移"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11159,8 +11046,7 @@ fn compile_inner(
                     )
                 })?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::ClipNotFound,
+                    clip_not_found_fault(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11185,8 +11071,7 @@ fn compile_inner(
                 ..
             } => {
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改淡入淡出"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11196,8 +11081,7 @@ fn compile_inner(
                     )
                 })?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::ClipNotFound,
+                    clip_not_found_fault(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11208,8 +11092,7 @@ fn compile_inner(
                     )
                 })?;
                 let entry = project.clip_pool.get(&placement.clip_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::ClipNotFound,
+                    clip_not_found_fault(
                         format!(
                             "摆放 {placement_id} 引用的片段 {} 不在片段池里, 不能改淡入淡出",
                             placement.clip_id
@@ -11234,8 +11117,7 @@ fn compile_inner(
                         .checked_add(fade_out)
                         .is_none_or(|total| total > placement.duration_ticks)
                 {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "摆放淡入淡出越界: fadeIn={fade_in}, fadeOut={fade_out}，摆放长度={} (每端必须 > 0 且两端之和 <= 长度)",
                             placement.duration_ticks
@@ -11265,8 +11147,7 @@ fn compile_inner(
                 // 撤销载荷来自**当前文档**（模型的前置条件只查"陈旧载荷"这一条，
                 // `Option<SamplerBinding>` 逐字节比对）。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有采样器可以绑"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11306,8 +11187,7 @@ fn compile_inner(
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，值比较）。
                 // ⚠ 模型本实体有**专用**错误 `ClipPlacementNotFound`（与 `MoveClipPlacement` 同一条）。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以切换静音"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11317,8 +11197,7 @@ fn compile_inner(
                     )
                 })?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::ClipNotFound,
+                    clip_not_found_fault(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11345,8 +11224,7 @@ fn compile_inner(
                 // 是 `PartialEq + Eq` ⇒ 逐字段值比较）。⛔ 不信调用方 —— 线上没有
                 // 旧值键可给（`reject_set_clip_placement_loop_fields` 会拒）。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改循环"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11356,8 +11234,7 @@ fn compile_inner(
                     )
                 })?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::ClipNotFound,
+                    clip_not_found_fault(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11383,8 +11260,7 @@ fn compile_inner(
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，值比较）。
                 // ⚠ 与 [`Self::RemoveDevice`] / [`Self::SetDeviceName`] **同一形状**。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有设备链可以切换旁通"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11398,8 +11274,7 @@ fn compile_inner(
                     .iter()
                     .find(|device| device.id == *device_id)
                     .ok_or_else(|| {
-                        Fault::domain_with_data(
-                            ErrorCode::EntityNotFound,
+                        entity_not_found_fault(
                             format!("音轨 {track_id} 的设备链里没有身份 {device_id} 的设备"),
                             serde_json::json!({
                                 "trackId": track_id.to_canonical_string(),
@@ -11426,8 +11301,7 @@ fn compile_inner(
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，逐字节比较）。
                 // ⚠ 与 [`Self::RemoveDevice`] **同一形状**：按 id 找、缺失报 `deviceNotFound`。
                 let track = project.track(track_id).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {track_id} 的音轨, 没有设备链可以改名"),
                         serde_json::json!({
                             "trackId": track_id.to_canonical_string(),
@@ -11441,8 +11315,7 @@ fn compile_inner(
                     .iter()
                     .find(|device| device.id == *device_id)
                     .ok_or_else(|| {
-                        Fault::domain_with_data(
-                            ErrorCode::EntityNotFound,
+                        entity_not_found_fault(
                             format!("音轨 {track_id} 的设备链里没有身份 {device_id} 的设备"),
                             serde_json::json!({
                                 "trackId": track_id.to_canonical_string(),
@@ -11528,8 +11401,7 @@ fn compile_inner(
                         project.audio_config.sample_rate.hz(),
                     )
                     .map_err(|error| {
-                        Fault::domain_with_data(
-                            ErrorCode::InvalidParameterRange,
+                        invalid_param_fault(
                             format!("`{SET_LYRICS_LRC_FIELD}` 解析失败: {error}"),
                             serde_json::json!({ "reason": "lyricsParseFailed" }),
                         )
@@ -11578,8 +11450,7 @@ fn compile_inner(
                 // ⚠ tick 0 在 `compile` 里**重查**（与 `setTempo` 重查区间同一条口径）：
                 // 手工构造的 `NoteOp`（判据会这么用）也不许编译出一条 `apply` 必被拒的 op。
                 if *tick == 0 {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         format!(
                             "`{SET_TEMPO_POINT_TICK_FIELD}` 必须 ≥ 1: tick 0 的时间点由 `{SET_TEMPO_KIND}` 形态写"
                         ),
@@ -11596,8 +11467,7 @@ fn compile_inner(
                             .contains(&bpm)
                 }) {
                     let bpm = new_bpm.unwrap_or(f64::NAN);
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         format!(
                             "速度映射点必须在 {}..={} BPM 且有限, 实际收到 {bpm}",
                             yeban_model::project::MIN_BPM,
@@ -11619,8 +11489,7 @@ fn compile_inner(
                 // 而本层能给出**带 tick 的结构化理由**（与 `removeAutomationPoint`
                 // 的 `automationLaneNotFound` 同口径）。
                 if old_bpm.is_none() && new_bpm.is_none() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    return Err(entity_not_found_fault(
                         format!(
                             "工程的 `tempo_map` 里 tick {tick} 没有速度映射点, 没有东西可以删除"
                         ),
@@ -11644,8 +11513,7 @@ fn compile_inner(
             } => {
                 // ⚠ tick 0 在 `compile` 里**重查**（与 `setTempoPoint` 同口径）。
                 if *tick == 0 {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         format!(
                             "`{SET_TIME_SIGNATURE_POINT_TICK_FIELD}` 必须 ≥ 1: tick 0 的拍号由 `{SET_TIME_SIGNATURE_KIND}` 形态写"
                         ),
@@ -11663,8 +11531,7 @@ fn compile_inner(
                 }
                 let old_time_signature = project.time_signature_map.get(tick).copied();
                 if old_time_signature.is_none() && new_time_signature.is_none() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    return Err(entity_not_found_fault(
                         format!(
                             "工程的 `time_signature_map` 里 tick {tick} 没有拍号映射点, 没有东西可以删除"
                         ),
@@ -11712,8 +11579,7 @@ fn compile_inner(
                 match edit.change {
                     LaneChange::Remove => {
                         let previous_lane = current.ok_or_else(|| {
-                            Fault::domain_with_data(
-                                ErrorCode::EntityNotFound,
+                            entity_not_found_fault(
                                 format!("这条自动化泳道不存在, 没有东西可以取走: {target:?}"),
                                 serde_json::json!({
                                     "lane": edit.spec.kind.as_str(),
@@ -11749,8 +11615,7 @@ fn compile_inner(
                     .automation_lanes
                     .get(&target)
                     .ok_or_else(|| {
-                        Fault::domain_with_data(
-                            ErrorCode::EntityNotFound,
+                        entity_not_found_fault(
                             format!("这条自动化泳道不存在, 没有点可以取走: {target:?}"),
                             serde_json::json!({
                                 "lane": spec.kind.as_str(),
@@ -11768,8 +11633,7 @@ fn compile_inner(
                     PointAddress::Tick(tick) => unique_point_at(lane, *tick, spec.kind)?,
                 };
                 let previous_point = lane.points.get(&point_id).copied().ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!(
                             "这条泳道上没有身份 {point_id} 的点 (取走必须指向一个**存在**的点)"
                         ),
@@ -11807,8 +11671,7 @@ fn compile_inner(
                 // 模型的前置条件在"文档里是单位增益"的边上失败（`OpStateMismatch`
                 // ⇒ `CONFLICT`），也就是改不了最常见的那一类边。
                 let edge = project.routing_graph.edge(edge_id).ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {edge_id} 的路由边, 没有增益可以写"),
                         serde_json::json!({
                             "edgeId": edge_id.to_canonical_string(),
@@ -11840,8 +11703,7 @@ fn compile_inner(
                 // **模型没有**这条 ⇒ 本层不发明。
                 for endpoint in [*source_node, *destination_node] {
                     if !project.routing_graph.nodes.contains(&endpoint) {
-                        return Err(Fault::domain_with_data(
-                            ErrorCode::EntityNotFound,
+                        return Err(entity_not_found_fault(
                             format!(
                                 "工程的 routing_graph.nodes 里没有身份 {endpoint} 的节点, \
                                  不能连边"
@@ -11859,8 +11721,7 @@ fn compile_inner(
                     }
                 }
                 if project.routing_graph.edges.contains_key(edge_id) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!("工程的 routing_graph.edges 里已经有身份 {edge_id} 的边"),
                         serde_json::json!({
                             "edgeId": edge_id.to_canonical_string(),
@@ -11887,8 +11748,7 @@ fn compile_inner(
                         && existing.source_lane.is_none()
                         && existing.dest_lane.is_none()
                 }) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!(
                             "工程的 routing_graph 里已经有 {} → {} 的 {:?} 边 (身份 {}), \
                              不能用新 edgeId {} 再连一条相同连接",
@@ -11932,8 +11792,7 @@ fn compile_inner(
                         .edge(edge_id)
                         .copied()
                         .ok_or_else(|| {
-                            Fault::domain_with_data(
-                                ErrorCode::EntityNotFound,
+                            entity_not_found_fault(
                                 format!("工程里没有身份 {edge_id} 的路由边, 没有边可以断开"),
                                 serde_json::json!({
                                     "edgeId": edge_id.to_canonical_string(),
@@ -11979,8 +11838,7 @@ fn compile_inner(
                 // 派生身份已在上面的递增序列里避开既有身份，因此这里只会命中**显式**
                 // 给出的重复身份。
                 if project.tracks.contains_key(&track.id) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!("工程的 tracks 里已经有身份 {} 的音轨", track.id),
                         serde_json::json!({
                             "trackId": track.id.to_canonical_string(),
@@ -12112,8 +11970,7 @@ fn compile_inner(
                          若你以为它是一条还没进图的音轨, 请先确认 `tracks` 里\
                          确实有它 —— 模型**不**要求节点对应真实音轨"
                     };
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!("工程的 routing_graph.nodes 里已经有身份 {node_id} 的节点"),
                         serde_json::json!({
                             "nodeId": node_id.to_canonical_string(),
@@ -12145,8 +12002,7 @@ fn compile_inner(
                 // "没有任何边引用它"**不在这里**复制：那是 `Op::validate` 的
                 // `RoutingNodeInUse`（带 `edge_count`），由提案模拟报出。
                 if !project.routing_graph.nodes.contains(node_id) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    return Err(entity_not_found_fault(
                         format!("工程的 routing_graph.nodes 里没有身份 {node_id} 的节点"),
                         serde_json::json!({
                             "nodeId": node_id.to_canonical_string(),
@@ -12157,8 +12013,7 @@ fn compile_inner(
                     ));
                 }
                 if *node_id == project.master_bus_track_id {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!(
                             "身份 {node_id} 是工程的主总线, 模型要求主总线留在 \
                              routing_graph.nodes 里, 不能取走"
@@ -12197,8 +12052,7 @@ fn compile_inner(
                 // `RemoveRoutingNode` 不同 —— 那两条的模型前置条件真的存在，本层不复制）。
                 let previous_section =
                     project.sections.get(section_id).cloned().ok_or_else(|| {
-                        Fault::domain_with_data(
-                            ErrorCode::EntityNotFound,
+                        entity_not_found_fault(
                             format!("工程里没有身份 {section_id} 的曲式段落, 没有段落可以取走"),
                             serde_json::json!({
                                 "sectionId": section_id.to_canonical_string(),
@@ -12223,8 +12077,7 @@ fn compile_inner(
                     require_allowed_licence(license)?;
                 }
                 let current = project.assets.get(asset_hash).cloned().ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!(
                             "工程的 assets 索引里没有身份 {} 的资产",
                             asset_hash.as_str()
@@ -12258,8 +12111,7 @@ fn compile_inner(
                 //    `YebanProjectV1::validate` **不查**这条（实测：`project.rs` 里
                 //    `assets.get` / `assets.contains_key` 零命中）⇒ ⛔ 模型不会替我们拦。
                 let current = project.assets.get(asset_hash).cloned().ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!(
                             "工程的 assets 索引里没有身份 {} 的资产",
                             asset_hash.as_str()
@@ -12281,8 +12133,7 @@ fn compile_inner(
                     .map(|entry| entry.id.to_canonical_string())
                     .collect();
                 if !referencing.is_empty() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!(
                             "资产 {} 还被 {} 条片段引用, 不能取走它的索引项",
                             asset_hash.as_str(),
@@ -12314,8 +12165,7 @@ fn compile_inner(
                 // "还被谁引用"这一类前置条件要查（与 `RemoveClip` / `RemoveRoutingNode`
                 // 不同 —— 那两条的模型前置条件真的存在，本层不复制）。
                 let previous_scene = project.scenes.get(scene_id).cloned().ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {scene_id} 的场景, 没有场景可以取走"),
                         serde_json::json!({
                             "sceneId": scene_id.to_canonical_string(),
@@ -12343,8 +12193,7 @@ fn compile_inner(
                 let current = project.sections.get(section_id).cloned();
                 if *create {
                     if current.is_some() {
-                        return Err(Fault::domain_with_data(
-                            ErrorCode::Conflict,
+                        return Err(conflict_fault(
                             format!(
                                 "工程里已经有身份 {section_id} 的段落, \
                                  `{SECTION_CREATE_FIELD}: true` 不覆盖既有段落"
@@ -12358,8 +12207,7 @@ fn compile_inner(
                         ));
                     }
                 } else if current.is_none() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    return Err(entity_not_found_fault(
                         format!(
                             "工程里没有身份 {section_id} 的段落, 没有段落可以更新 \
                              (新建请给 `{SECTION_CREATE_FIELD}: true`)"
@@ -12402,8 +12250,7 @@ fn compile_inner(
                 let current = project.scenes.get(scene_id).cloned();
                 if *create {
                     if current.is_some() {
-                        return Err(Fault::domain_with_data(
-                            ErrorCode::Conflict,
+                        return Err(conflict_fault(
                             format!(
                                 "工程里已经有身份 {scene_id} 的场景, `{SCENE_CREATE_FIELD}: true` \
                                  不覆盖既有场景"
@@ -12416,8 +12263,7 @@ fn compile_inner(
                         ));
                     }
                 } else if current.is_none() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    return Err(entity_not_found_fault(
                         format!(
                             "工程里没有身份 {scene_id} 的场景, 没有场景可以更新 \
                              (新建请给 `{SCENE_CREATE_FIELD}: true`)"
@@ -12477,8 +12323,7 @@ fn compile_inner(
                     && *target == project.master_bus_track_id
                     && !target.is_nil()
                 {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!(
                             "身份 {target} 是工程的主总线 (名字 `{}`), 模型要求主总线留在 \
                              `tracks` 里, 不能取走",
@@ -12495,8 +12340,7 @@ fn compile_inner(
                     ));
                 }
                 let previous_track = current.cloned().ok_or_else(|| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {target} 的音轨, 没有音轨可以取走"),
                         serde_json::json!({
                             "trackId": target.to_canonical_string(),
@@ -12534,8 +12378,7 @@ fn compile_inner(
                 // 换成 `RemoveDevice`，两个载荷本来就都在插入这一条上），因此本层
                 // 不需要从文档读任何"旧状态"；要读的是**前**置条件。
                 let track = project.track(&target).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {target} 的音轨, 没有设备链可以插入"),
                         serde_json::json!({
                             "trackId": target.to_canonical_string(),
@@ -12549,8 +12392,7 @@ fn compile_inner(
                 // 位置算，位置错了相位就错了。
                 let resolved = slot_index.unwrap_or(track.devices.len());
                 if resolved > track.devices.len() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::OutOfRange,
+                    return Err(out_of_range_fault(
                         format!(
                             "`{DEVICE_SLOT_FIELD}` 越界: {resolved} 不在 0..={} (链长)",
                             track.devices.len()
@@ -12604,8 +12446,7 @@ fn compile_inner(
                 // `DuplicateEntityId`）。显式身份仍在这里响亮拒绝；派生身份
                 // 已按上面的确定性序列避开既有身份。
                 if let Some(existing) = track.devices.iter().position(|it| it.id == device.id) {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::Conflict,
+                    return Err(conflict_fault(
                         format!(
                             "音轨 {target} 的第 {existing} 槽已经有身份 {} 的设备",
                             device.id
@@ -12628,8 +12469,7 @@ fn compile_inner(
                 // 这里再判一次是因为**设备对象也可能由别的路径构造**，
                 // 而这条闸门是"进提案之前"的最后一道。
                 device.validate().map_err(|error| {
-                    Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    invalid_param_fault(
                         format!("设备定义不合法: {error}"),
                         serde_json::json!({
                             "reason": "invalidDeviceDefinition",
@@ -12652,8 +12492,7 @@ fn compile_inner(
                 // T-FIX-652：逐条 `ops[].trackId` 优先；省略回退顶层 `trackId`。
                 let target = op_track_id.unwrap_or(*track_id);
                 let track = project.track(&target).map_err(|_| {
-                    Fault::domain_with_data(
-                        ErrorCode::EntityNotFound,
+                    entity_not_found_fault(
                         format!("工程里没有身份 {target} 的音轨, 没有设备链可以取走"),
                         serde_json::json!({
                             "trackId": target.to_canonical_string(),
@@ -12672,8 +12511,7 @@ fn compile_inner(
                     .find(|(_slot, device)| device.id == *device_id)
                     .map(|(slot, device)| (slot, device.clone()))
                     .ok_or_else(|| {
-                        Fault::domain_with_data(
-                            ErrorCode::EntityNotFound,
+                        entity_not_found_fault(
                             format!("音轨 {target} 的设备链里没有身份 {device_id} 的设备"),
                             serde_json::json!({
                                 "trackId": target.to_canonical_string(),
@@ -12728,8 +12566,7 @@ fn unique_point_at(lane: &AutomationLane, tick: u64, kind: LaneKind) -> Result<E
         .collect();
     match candidates.as_slice() {
         [only] => Ok(*only),
-        [] => Err(Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        [] => Err(entity_not_found_fault(
             format!("这条泳道上没有落在 tick {tick} 上的点"),
             serde_json::json!({
                 "lane": kind.as_str(),
@@ -12737,8 +12574,7 @@ fn unique_point_at(lane: &AutomationLane, tick: u64, kind: LaneKind) -> Result<E
                 "reason": "automationPointNotFound",
             }),
         )),
-        many => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        many => Err(invalid_param_fault(
             format!(
                 "这条泳道上有 {} 个点落在 tick {tick} 上, `tick` 不足以指名一个点 \
                  (请改用 `{REMOVE_POINT_ID_FIELD}`)",
@@ -12779,8 +12615,7 @@ pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Res
         };
         let target = edit.spec.target(*track_id);
         if seen.contains(&target) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "同一次调用里同一条自动化泳道被写了两次: {} \
                      (批内每条的撤销载荷都从调用前的文档读, 第二条必然对不上状态)",
@@ -12818,8 +12653,7 @@ pub fn reject_duplicate_scene_targets(ops: &[NoteOp]) -> Result<(), Fault> {
             continue;
         };
         if seen.contains(scene_id) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "同一次调用里同一个场景被写了两次: {scene_id} \
                      (批内每条的撤销载荷都从调用前的文档读, 第二条必然对不上状态)"
@@ -12856,8 +12690,7 @@ pub fn reject_duplicate_scene_targets(ops: &[NoteOp]) -> Result<(), Fault> {
 pub fn reject_remove_clip_conflicts(ops: &[NoteOp], placement_present: bool) -> Result<(), Fault> {
     let removing_clip = matches!(ops, [NoteOp::RemoveClip]);
     if ops.iter().any(|op| matches!(op, NoteOp::RemoveClip)) && !removing_clip {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             "`removeClip` 只能**单独**出现: 同一次调用不能既编辑一条片段又把它取走",
             serde_json::json!({
                 "reason": "removeClipTakesNoOtherOps",
@@ -12867,8 +12700,7 @@ pub fn reject_remove_clip_conflicts(ops: &[NoteOp], placement_present: bool) -> 
         ));
     }
     if removing_clip && placement_present {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             "`removeClip` 与 `placement` 不能同给: 前者取走池里的材料, 后者动时间轴上的摆放",
             serde_json::json!({
                 "reason": "removeClipIsNotPlacement",
@@ -12907,8 +12739,7 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
         return Ok(());
     };
     if ops.len() > 1 {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             "`removeTrack` 只能**单独**出现: 同一次调用不能既取走一条音轨、又对它\
              (或对别的东西) 做别的编辑",
             serde_json::json!({
@@ -12921,8 +12752,7 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
         ));
     }
     if placement_present {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             "`removeTrack` 与 `placement` 不能同给: 前者取走整条音轨, 后者在音轨上动摆放",
             serde_json::json!({
                 "reason": "removeTrackIsNotPlacement",
@@ -12972,8 +12802,7 @@ fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Op
         } => {
             // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，逐字节比较）。
             let track = project.track(track_id).map_err(|_| {
-                Fault::domain_with_data(
-                    ErrorCode::EntityNotFound,
+                entity_not_found_fault(
                     format!("工程里没有身份 {track_id} 的音轨, 没有名字可以改"),
                     serde_json::json!({
                         "trackId": track_id.to_canonical_string(),
@@ -12995,8 +12824,7 @@ fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Op
         } => {
             // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，`Option` 比对）。
             let track = project.track(track_id).map_err(|_| {
-                Fault::domain_with_data(
-                    ErrorCode::EntityNotFound,
+                entity_not_found_fault(
                     format!("工程里没有身份 {track_id} 的音轨, 没有色标可以改"),
                     serde_json::json!({
                         "trackId": track_id.to_canonical_string(),
@@ -13055,8 +12883,7 @@ pub fn mint_create_clip_id(track_id: &EntityId, ops: &[NoteOp]) -> EntityId {
 /// T-FIX-1392：把一颗音符放进新片段，重复身份响亮拒绝（整批不建片段）。
 fn insert_new_note(notes: &mut BTreeMap<EntityId, MidiNote>, note: MidiNote) -> Result<(), Fault> {
     if notes.insert(note.id, note.clone()).is_some() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!("两个 `add` 用了同一个音符身份 {}", note.id),
             serde_json::json!({
                 "reason": "duplicateNoteId",
@@ -13069,8 +12896,7 @@ fn insert_new_note(notes: &mut BTreeMap<EntityId, MidiNote>, note: MidiNote) -> 
 
 /// T-FIX-1392：`create: true` 的内容依赖形态统一拒绝口径（含回执 `supportedKindsWhenCreating`）。
 fn create_requires_add_ops_fault(received: &str) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    invalid_param_fault(
         format!(
             "`create: true` 时 `ops` 只允许 `add`/`addNotes`/`addChord`、\
              纯音轨元数据 (`setTrackName`/`setTrackColor`) 与不依赖片段内容的音轨级 \
@@ -13096,8 +12922,7 @@ fn validate_track_level_param(
     value: f32,
 ) -> Result<(), Fault> {
     if !value.is_finite() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             "音轨级参数值必须是有限浮点数",
             serde_json::json!({"reason": "nonFiniteParamValue"}),
         ));
@@ -13114,8 +12939,7 @@ fn validate_track_level_param(
     if ok {
         Ok(())
     } else {
-        Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        Err(invalid_param_fault(
             format!("音轨级参数值 {value} 超出值域"),
             serde_json::json!({"reason": "paramValueOutOfRange", "value": value}),
         ))
@@ -13155,8 +12979,7 @@ pub fn compile_create(
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
     if project.clip_pool.contains_key(clip_id) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::Conflict,
+        return Err(conflict_fault(
             format!("片段池里已经有身份 {clip_id}, `create: true` 不覆盖既有片段"),
             serde_json::json!({
                 "clipId": clip_id.to_canonical_string(),
@@ -13175,8 +12998,7 @@ pub fn compile_create(
             // （`emptyNoteBatch`），这里只防住"展开后为空"的退化路径。
             NoteOp::AddChord { notes: batch } | NoteOp::AddNotes { notes: batch } => {
                 if batch.is_empty() {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         "批量加音的音符数组为空".to_owned(),
                         serde_json::json!({"reason": "emptyNoteBatch"}),
                     ));
@@ -13311,8 +13133,7 @@ pub fn parse_placement_edit(
     let kind = match object.get(PLACEMENT_KIND_FIELD) {
         None => PLACEMENT_KIND_ADD,
         Some(value) => value.as_str().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!(
                     "`{PLACEMENT_FIELD}.{PLACEMENT_KIND_FIELD}` 必须是字符串, 实际收到 {value}"
                 ),
@@ -13331,8 +13152,7 @@ pub fn parse_placement_edit(
             reject_placement_fields(object, PLACEMENT_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
             let Some(new_start_tick) = read_optional_u64(object, "startTick")? else {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_MOVE}` 形态必须给出 `startTick` \
                          (它是**目标**起点)"
@@ -13352,8 +13172,7 @@ pub fn parse_placement_edit(
                 PLACEMENT_KIND_MOVE,
             )?;
             if found.start_tick == new_start_tick {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::Conflict,
+                return Err(conflict_fault(
                     format!("摆放 {placement_id} 的起点已经是 {new_start_tick}, 没有可提交的改动"),
                     serde_json::json!({
                         "reason": "placementAlreadyAtStartTick",
@@ -13390,8 +13209,7 @@ pub fn parse_placement_edit(
             reject_placement_fields(object, PLACEMENT_RESIZE_FIELDS, PLACEMENT_KIND_RESIZE)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_RESIZE)?;
             let Some(new_duration_ticks) = read_optional_u64(object, "durationTicks")? else {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_RESIZE}` 形态必须给出 `durationTicks`"
                     ),
@@ -13403,8 +13221,7 @@ pub fn parse_placement_edit(
                 ));
             };
             if new_duration_ticks == 0 {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     "摆放时长 `durationTicks` 必须 ≥ 1".to_owned(),
                     serde_json::json!({
                         "reason": "zeroPlacementDuration",
@@ -13435,8 +13252,7 @@ pub fn parse_placement_edit(
             let placement_id = require_placement_id(object, PLACEMENT_KIND_SOURCE_START)?;
             let Some(source_start_samples) = read_optional_u64(object, SOURCE_START_SAMPLES_FIELD)?
             else {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_SOURCE_START}` 形态必须给出                          `{SOURCE_START_SAMPLES_FIELD}` (素材内起点, 帧)"
                     ),
@@ -13459,8 +13275,7 @@ pub fn parse_placement_edit(
                 .get(clip_id)
                 .is_some_and(|entry| matches!(entry.content, ClipContent::Audio { .. }));
             if !audio {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     format!(
                         "`{PLACEMENT_FIELD}.{SOURCE_START_SAMPLES_FIELD}` 只对音频片段有意义;                          片段 {clip_id} 不是音频"
                     ),
@@ -13473,8 +13288,7 @@ pub fn parse_placement_edit(
                 ));
             }
             if found.source_start_samples == Some(source_start_samples) {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::Conflict,
+                return Err(conflict_fault(
                     format!(
                         "摆放 {placement_id} 的素材内起点已经是 {source_start_samples}, 没有可提交的改动"
                     ),
@@ -13493,8 +13307,7 @@ pub fn parse_placement_edit(
                 source_start_samples,
             }))
         }
-        other => Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        other => Err(invalid_param_fault(
             format!("`{PLACEMENT_FIELD}.{PLACEMENT_KIND_FIELD}` 不支持 `{other}`"),
             serde_json::json!({
                 "reason": "unknownPlacementKind",
@@ -13540,8 +13353,7 @@ pub fn placement_target_track(
         return Ok(None);
     };
     let text = value.as_str().ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!(
                 "`{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}` 必须是字符串, 实际收到 {value}"
             ),
@@ -13552,8 +13364,7 @@ pub fn placement_target_track(
         )
     })?;
     let target = text.parse::<EntityId>().map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}` 不是合法 ULID: {error}"),
             serde_json::json!({
                 "reason": "invalidPlacementTrackId",
@@ -13565,8 +13376,7 @@ pub fn placement_target_track(
     if let Some(envelope) = envelope
         && *envelope != target
     {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}` ({target}) 与顶层 `trackId` \
                  ({envelope}) 不一致: 两处身份必须指向同一条音轨, ⛔ 不静默取一"
@@ -13717,8 +13527,7 @@ pub fn parse_placement_for_create(
     let track_id = &resolved_track;
     if let Some(value) = object.get(PLACEMENT_KIND_FIELD) {
         let kind = value.as_str().ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            invalid_param_fault(
                 format!(
                     "`{PLACEMENT_FIELD}.{PLACEMENT_KIND_FIELD}` 必须是字符串, 实际收到 {value}"
                 ),
@@ -13729,8 +13538,7 @@ pub fn parse_placement_for_create(
             )
         })?;
         if kind != PLACEMENT_KIND_ADD {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 format!(
                     "`create: true` 时 `{PLACEMENT_FIELD}.{PLACEMENT_KIND_FIELD}` 只能是 \
                      `{PLACEMENT_KIND_ADD}`: 新片段还没有可平移 / 取走的摆放"
@@ -13786,8 +13594,7 @@ fn build_placement(
     let start_tick = read_optional_u64(object, "startTick")?.unwrap_or(0);
     let duration_ticks = match read_optional_u64(object, "durationTicks")? {
         Some(0) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            return Err(invalid_param_fault(
                 "`placement.durationTicks` 必须 >= 1 (模型层拒绝零时值的摆放)",
                 serde_json::json!({
                     "field": format!("{PLACEMENT_FIELD}.durationTicks"),
@@ -13802,8 +13609,7 @@ fn build_placement(
         None => match content_extent {
             Some(extent) if extent > 0 => extent,
             _ => {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
+                return Err(invalid_param_fault(
                     "这个片段推不出长度 (非 MIDI 片段或空 MIDI 片段) ⇒ 必须显式给出 \
                      `placement.durationTicks`",
                     serde_json::json!({
@@ -13826,8 +13632,7 @@ fn build_placement(
         // 与 `reject_placement_fields` 同一句：字段**已知**，但在"循环关闭"这个
         // 形态下不适用。复用既有 `reason`（不新增一个词表外的值）。
         let reason = "placementFieldNotApplicable";
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "`{PLACEMENT_FIELD}.{LOOP_START_TICK_FIELD}` / `{LOOP_END_TICK_FIELD}` 只在 \
                  `{LOOP_ENABLED_FIELD}: true` 时有意义"
@@ -13893,8 +13698,7 @@ fn build_placement(
         source_start_samples: match read_optional_u64(object, SOURCE_START_SAMPLES_FIELD)? {
             Some(value) => {
                 if !is_audio {
-                    return Err(Fault::domain_with_data(
-                        ErrorCode::InvalidParameterRange,
+                    return Err(invalid_param_fault(
                         format!(
                             "`{PLACEMENT_FIELD}.{SOURCE_START_SAMPLES_FIELD}` 只对音频片段有意义; 片段 {clip_id} 不是音频"
                         ),
@@ -13920,8 +13724,7 @@ fn build_placement(
     match track.clips.get(&placement.id) {
         None => {}
         Some(existing) if *existing == placement => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(conflict_fault(
                 format!(
                     "音轨 {track_id} 上已经有这条摆放 {} (逐字段相同), 没有可提交的改动",
                     placement.id
@@ -13935,8 +13738,7 @@ fn build_placement(
             ));
         }
         Some(existing) => {
-            return Err(Fault::domain_with_data(
-                ErrorCode::Conflict,
+            return Err(conflict_fault(
                 format!(
                     "音轨 {track_id} 上已有摆放身份 {}, 但内容不同",
                     placement.id
@@ -13986,8 +13788,7 @@ fn reject_fade_on_non_audio_clip(
     else {
         return Ok(());
     };
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{PLACEMENT_FIELD}.{field}` 只适用于**音频**片段: 这个片段是 MIDI/乐器内容, \
              渲染路径根本不读 fade (放进来只会持久化一个永远不生效的旋钮)"
@@ -14048,8 +13849,7 @@ fn reject_placement_fields(
     } else {
         "unknownPlacementField"
     };
-    Err(Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    Err(invalid_param_fault(
         format!(
             "`{PLACEMENT_FIELD}` 的 `{kind}` 形态不接受字段 `{unknown}` \
              (不是可选项缺失, 而是拼写/不支持/本形态不适用)"
@@ -14077,8 +13877,7 @@ fn reject_placement_fields(
 fn require_placement_id(object: &Map<String, Value>, kind: &str) -> Result<EntityId, Fault> {
     let Some(value) = object.get("placementId") else {
         return Err(match kind {
-            "move" => Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            "move" => invalid_param_fault(
                 format!("`{PLACEMENT_FIELD}` 的 `{kind}` 形态必须给出 `placementId`"),
                 serde_json::json!({
                     "reason": "moveRequiresPlacementId",
@@ -14087,8 +13886,7 @@ fn require_placement_id(object: &Map<String, Value>, kind: &str) -> Result<Entit
                     "hint": "`placementId` 缺省派生只属于 `add` 形态; `move`/`remove` 必须指名已有摆放",
                 }),
             ),
-            _ => Fault::domain_with_data(
-                ErrorCode::InvalidParameterRange,
+            _ => invalid_param_fault(
                 format!("`{PLACEMENT_FIELD}` 的 `{kind}` 形态必须给出 `placementId`"),
                 serde_json::json!({
                     "reason": "removeRequiresPlacementId",
@@ -14136,8 +13934,7 @@ fn existing_placement(
         .track(track_id)
         .map_err(|error| from_model("摆放编辑的目标音轨", &error))?;
     let Some(found) = track.clips.get(placement_id) else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::EntityNotFound,
+        return Err(entity_not_found_fault(
             format!("音轨 {track_id} 上没有摆放 {placement_id}"),
             serde_json::json!({
                 "reason": "placementNotFound",
@@ -14150,8 +13947,7 @@ fn existing_placement(
         ));
     };
     if found.clip_id != *clip_id {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        return Err(invalid_param_fault(
             format!(
                 "摆放 {placement_id} 引用的是片段 {}, 不是调用方给出的 `clipId` {clip_id}",
                 found.clip_id
@@ -14198,8 +13994,7 @@ fn read_optional_u16_bounded(
         return Ok(None);
     };
     if value < u64::from(min) || value > u64::from(max) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("`{field}` 越界: {value} 不在 {min}..={max}"),
             serde_json::json!({
                 "field": field,
@@ -14290,8 +14085,7 @@ pub fn check_polyphony(
         .unwrap_or_default();
     let peak = peak_polyphony(notes);
     if peak > MAX_POLYPHONY {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("片段 {clip_id} 的发声数峰值 {peak} 超过上限 {MAX_POLYPHONY}"),
             serde_json::json!({ "clipId": clip_id.to_canonical_string(), "peak": peak, "limit": MAX_POLYPHONY }),
         ));
@@ -14305,8 +14099,7 @@ pub fn check_polyphony(
 /// `missingField`，`data.field` 点名实际缺失的键。调用方因此不必解析文案就能把
 /// 「缺 `loopEnabled`」与「缺 `loopStartTick`」分开处理。
 fn missing(field: &str, expected: &str) -> Fault {
-    Fault::domain_with_data(
-        ErrorCode::InvalidParameterRange,
+    invalid_param_fault(
         format!("缺少 `{field}`（期望 {expected}）"),
         serde_json::json!({
             "reason": "missingField",
@@ -14318,8 +14111,7 @@ fn missing(field: &str, expected: &str) -> Fault {
 /// 读 `0..=max` 的整数。
 fn read_range(object: &Map<String, Value>, field: &str, min: u8, max: u8) -> Result<u8, Fault> {
     let value = object.get(field).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("缺少 `{field}`（期望整数；合法值域 {min}..={max}）"),
             serde_json::json!({
                 "field": field,
@@ -14338,8 +14130,7 @@ fn read_range(object: &Map<String, Value>, field: &str, min: u8, max: u8) -> Res
         )
     })?;
     if !(i64::from(min)..=i64::from(max)).contains(&number) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        return Err(out_of_range_fault(
             format!("`{field}` 越界: {number} 不在 {min}..={max}"),
             serde_json::json!({ "field": field, "value": number, "min": min, "max": max }),
         ));
@@ -14368,8 +14159,7 @@ fn read_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fault> {
 fn read_usize(object: &Map<String, Value>, field: &str) -> Result<usize, Fault> {
     let value = read_u64(object, field)?;
     usize::try_from(value).map_err(|_| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
+        invalid_param_fault(
             format!("`{field}` 超出本机 usize 表示范围: {value}"),
             serde_json::json!({
                 "field": field,
@@ -14395,8 +14185,7 @@ fn read_i64(object: &Map<String, Value>, field: &str) -> Result<i64, Fault> {
 fn read_i8(object: &Map<String, Value>, field: &str) -> Result<i8, Fault> {
     let number = read_i64(object, field)?;
     i8::try_from(number).map_err(|_| {
-        Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        out_of_range_fault(
             format!("`{field}` 越界: {number} 不在 -128..=127"),
             serde_json::json!({ "field": field, "value": number }),
         )
@@ -14408,8 +14197,7 @@ fn read_i8(object: &Map<String, Value>, field: &str) -> Result<i8, Fault> {
 fn read_required_i32(object: &Map<String, Value>, field: &str) -> Result<i32, Fault> {
     let number = read_i64(object, field)?;
     i32::try_from(number).map_err(|_| {
-        Fault::domain_with_data(
-            ErrorCode::OutOfRange,
+        out_of_range_fault(
             format!("`{field}` 越界: {number} 不在 -2147483648..=2147483647"),
             serde_json::json!({ "field": field, "value": number }),
         )
