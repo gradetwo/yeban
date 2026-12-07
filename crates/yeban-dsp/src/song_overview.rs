@@ -1353,6 +1353,8 @@ struct BeatFeatures {
 fn beat_feature_at(
     beat: usize,
     score: &ScoreInput,
+    active_indices: &[usize],
+    onset_indices: &[usize],
     tempo: &TempoMap,
     loudness: &LoudnessTrack,
     has_audio: bool,
@@ -1366,21 +1368,13 @@ fn beat_feature_at(
     let win_beats = (win_end - win_start).max(0.0);
     let win_seconds = (tempo.beat_to_sec(win_end) - tempo.beat_to_sec(win_start)).max(0.0);
 
-    let active: Vec<&NoteEvent> = score
-        .notes
-        .iter()
-        .filter(|n| n.start_beat < win_end && note_end(n) > win_start)
-        .collect();
+    let active: Vec<&NoteEvent> = active_indices.iter().map(|&i| &score.notes[i]).collect();
     let pitched: Vec<&NoteEvent> = active
         .iter()
         .copied()
         .filter(|n| !n.is_percussion)
         .collect();
-    let onsets: Vec<&NoteEvent> = score
-        .notes
-        .iter()
-        .filter(|n| n.start_beat >= win_start && n.start_beat < win_end)
-        .collect();
+    let onsets: Vec<&NoteEvent> = onset_indices.iter().map(|&i| &score.notes[i]).collect();
 
     // 响度分量：有音频时取短时 LUFS（未满 3 s 时取瞬时）；无音频时回退到谱面代理。
     let lufs = if has_audio {
@@ -2386,6 +2380,27 @@ fn analyze_impl(
     let bands_per_beat = band_energies_per_beat(audio, &tempo, total_beats);
 
     // -- 每拍特征（1 小节滑窗、1 拍步进；窗以该拍为中心）--
+    // 单趟预分桶（O(Notes × avg_window) 替代 O(Beats × Notes)），保持原音符下标顺序，结果逐位一致。
+    let half = bpb_f / 2.0;
+    let mut active_by_beat: Vec<Vec<usize>> = vec![Vec::new(); total_beats];
+    let mut onsets_by_beat: Vec<Vec<usize>> = vec![Vec::new(); total_beats];
+    if total_beats > 0 {
+        for (idx, note) in score.notes.iter().enumerate() {
+            let end = note_end(note);
+            let b_lo = (note.start_beat - half).floor().max(0.0) as usize;
+            let b_hi = ((end + half).ceil().max(0.0) as usize).min(total_beats);
+            for b in b_lo..b_hi {
+                let win_start = (b as f32 - half).max(0.0);
+                let win_end = (b as f32 + half).min(total_beats as f32);
+                if note.start_beat < win_end && end > win_start {
+                    active_by_beat[b].push(idx);
+                }
+                if note.start_beat >= win_start && note.start_beat < win_end {
+                    onsets_by_beat[b].push(idx);
+                }
+            }
+        }
+    }
     let has_audio = audio.is_some();
     let mut beat_features: Vec<BeatFeatures> = (0..total_beats)
         .into_par_iter()
@@ -2393,6 +2408,8 @@ fn analyze_impl(
             beat_feature_at(
                 beat,
                 score,
+                &active_by_beat[beat],
+                &onsets_by_beat[beat],
                 &tempo,
                 &loudness,
                 has_audio,

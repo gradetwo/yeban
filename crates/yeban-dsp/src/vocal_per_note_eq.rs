@@ -169,6 +169,8 @@ pub struct PerNoteEq {
     sample_rate: u32,
     /// 已建好的 EQ 条目（按表内顺序串联）。
     entries: Vec<Entry>,
+    /// 构造期预分配的活跃条目下标缓存（`process` 零分配）。
+    active_indices: Vec<usize>,
     /// 已处理采样数（位置，跨调用连续；`reset` 后归零）。
     position: u64,
     /// 累计处理采样数（覆盖度自检用；`reset` **不**清零 —— 累计口径）。
@@ -260,9 +262,11 @@ impl PerNoteEq {
             });
             applied += 1;
         }
+        let active_indices = Vec::with_capacity(entries.len());
         Self {
             sample_rate,
             entries,
+            active_indices,
             position: 0,
             processed_samples: 0,
             receipt: PerNoteEqReceipt {
@@ -277,38 +281,58 @@ impl PerNoteEq {
     /// 零分配：本函数内无 `Vec`／`Box`／堆操作；全部状态在构造时建好。
     /// 位置跨调用连续推进；输出长度不足输入时只处理前 `output.len()` 个采样。
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) -> usize {
+        const SUB_BLOCK: usize = 4096;
         let n = input.len().min(output.len());
         if n == 0 {
             return 0;
         }
-        let block_start = self.position;
-        if self.entries.iter().all(|e| block_start >= e.end) {
+        if self.entries.is_empty() {
             output[..n].copy_from_slice(&input[..n]);
             self.position += n as u64;
             self.processed_samples += n as u64;
             return n;
         }
-        for i in 0..n {
-            let pos = block_start + i as u64;
-            let mut y = input[i];
-            for entry in &mut self.entries {
-                // 区间结束后 `envelope(pos)` 永久为 0.0（直到 `reset()`），跳过 biquad 与旧实现逐位一致。
-                if pos >= entry.end {
-                    continue;
-                }
-                // 湿路入口过 finite_or_zero（干路原样透传）：递归 biquad
-                // 一旦吃进 NaN 就永久中毒；干路的 NaN 在区间外逐位保留。
-                let wet = entry.filter.process_sample(finite_or_zero(y));
-                let env = entry.envelope(pos);
-                if env == 0.0 {
-                    // 区间外：分支直通，⛔ 不走乘加（乘 0 会改写 -0.0 的符号位）。
-                } else if env == 1.0 {
-                    y = wet;
-                } else {
-                    y = y * (1.0 - env) + wet * env;
+        // 1.0 s 有界预热：2 阶峰值 biquad 1 秒脉冲响应衰减 < 1e-11（低于 f32 精度），
+        // 既保证进入区间时无咔嗒声，又把长人声全轨 O(Samples × Bands) 降到 O(Samples × Active)。
+        let preroll = u64::from(self.sample_rate);
+        let mut offset = 0usize;
+        while offset < n {
+            let chunk = (n - offset).min(SUB_BLOCK);
+            let sub_start = self.position + offset as u64;
+            let sub_end = sub_start + chunk as u64;
+            self.active_indices.clear();
+            for (idx, entry) in self.entries.iter().enumerate() {
+                if sub_start < entry.end && sub_end.saturating_add(preroll) > entry.start {
+                    self.active_indices.push(idx);
                 }
             }
-            output[i] = y;
+            if self.active_indices.is_empty() {
+                output[offset..offset + chunk].copy_from_slice(&input[offset..offset + chunk]);
+            } else {
+                for i in 0..chunk {
+                    let pos = sub_start + i as u64;
+                    let mut y = input[offset + i];
+                    for &idx in &self.active_indices {
+                        let entry = &mut self.entries[idx];
+                        if pos >= entry.end || pos.saturating_add(preroll) < entry.start {
+                            continue;
+                        }
+                        // 湿路入口过 finite_or_zero（干路原样透传）：递归 biquad
+                        // 一旦吃进 NaN 就永久中毒；干路的 NaN 在区间外逐位保留。
+                        let wet = entry.filter.process_sample(finite_or_zero(y));
+                        let env = entry.envelope(pos);
+                        if env == 0.0 {
+                            // 区间外：分支直通，⛔ 不走乘加（乘 0 会改写 -0.0 的符号位）。
+                        } else if env == 1.0 {
+                            y = wet;
+                        } else {
+                            y = y * (1.0 - env) + wet * env;
+                        }
+                    }
+                    output[offset + i] = y;
+                }
+            }
+            offset += chunk;
         }
         self.position += n as u64;
         self.processed_samples += n as u64;
