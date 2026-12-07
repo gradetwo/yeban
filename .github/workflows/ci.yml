@@ -55,7 +55,7 @@ env:
   # 为什么是这 5 个而不是 app 声明的全部 7 个: 见该守卫的 `AUTO_CI_EXCLUDED`
   # (`ui-test-port` 由 dev-dependency + 自动发现的测试目标覆盖; `ui-mcp-http` 由手动档
   #  `gates-manual.yml` 的 `all-features` 覆盖)。
-  APP_FEATURES: "experimental-als-export,experimental-logic-export,experimental-logic-import,in-process-mcp,midi-input"
+  APP_FEATURES: "experimental-als-export,experimental-logic-export,experimental-logic-import,in-process-mcp,midi-input,midi-output"
 
 jobs:
   # ---------------------------------------------------------------------------
