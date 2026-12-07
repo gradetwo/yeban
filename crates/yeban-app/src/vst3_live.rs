@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
-use yeban_engine::external::ExternalEffect;
+use yeban_engine::external::{ExternalEffect, ExternalEffectError};
 use yeban_model::project::YebanProjectV1;
 use yeban_plugin_host::realtime::{DEFAULT_SLOTS, RealtimeBlock, RealtimeHost};
 use yeban_plugin_host::{PluginKind, PluginState};
@@ -100,12 +100,14 @@ impl ExternalEffect for Vst3LiveEffect {
         &self.name
     }
 
+    // 同 trait 方法的豁免理由（见 external.rs）：适配器在音频线程返回该错误。
+    #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
         frames: usize,
         left: &mut [f32],
         right: &mut [f32],
-    ) -> Result<(), String> {
+    ) -> Result<(), ExternalEffectError> {
         let frames = frames.min(DEFAULT_BLOCK_FRAMES);
         if frames == 0 || frames > self.in_l.len() || frames > left.len() || frames > right.len() {
             return Ok(());
