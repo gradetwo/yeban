@@ -26,7 +26,7 @@ the panel is open) to confirm a signal is coming in. Then arm the target track w
 the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
 transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
-stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File → Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
+stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
 
 \screenshot{ch05-record-panel}{The Settings $\to$ Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)}
 
@@ -44,9 +44,9 @@ There is no input-gain control on the recording panel or in Settings $\to$ Audio
 adjust gain at the channel strip's input gain (the first stage of the insert chain).
 
 \paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
-The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up: \texttt{wire\_input\_monitor} (\texttt{host.rs:7217}) writes \texttt{EngineHost::set\_input\_monitor\_enabled} in the same beat (\texttt{host.rs:7248}), and armed is derived from the armed tracks (\texttt{host.rs:7080}); the switch defaults to off. Turning it on only opens the resident probe and its level meter — it is not the same as hearing the input; whether sound is actually heard from the engine input bus is the engine side's job (T-FIX-2005372). To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
+The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up: \texttt{wire\_input\_monitor} (\texttt{host.rs:7217}) writes \texttt{EngineHost::set\_input\_monitor\_enabled} in the same beat (\texttt{host.rs:7248}), and armed is derived from the armed tracks (\texttt{host.rs:7080}); the switch defaults to off. Turning it on only opens the resident probe and its level meter — it is not the same as hearing the input; whether sound is actually heard from the engine input bus is the engine side's job. To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
 
-When the Settings → Audio... panel opens, the app opens a temporary input test
+When the Settings $\to$ Audio... panel opens, the app opens a temporary input test
 stream for the selected input, and the readout first shows “Input test running
 · -∞ dBFS”: -∞ means no peak has been read yet, not that there is no signal;
 the numeric readout appears once the first peak is read. If the input cannot
@@ -168,6 +168,11 @@ The landing point follows the playhead and the selected track, so check both bef
 placing to avoid putting material on the wrong track or at the wrong position.
 
 \subsection{Trim and fade}
+
+Once placed, dragging a clip's left or right edge changes its time span: trimming
+leading silence or trailing excess is the most common audio cleanup. A fade-in brings
+the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.
+
 \subsection{What a fade actually is}
 
 A fade is not a gain-envelope curve you can freely draw: each audio clip has exactly two
@@ -177,16 +182,9 @@ it. When the windows of two adjacent clips overlap, the renderer completes the c
 on the same equal-power curve. A fade changes only playback gain and never touches the
 original bytes in the asset pool.
 
-
-Once placed, dragging a clip's left or right edge changes its time span: trimming
-leading silence or trailing excess is the most common audio cleanup. A fade-in brings
-the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.
-
 Fade entry points are fixed: each audio clip has an 8 px handle at its left and right end, above the trim edge. A click without dragging sets that side to exactly 24 ticks (a new absolute value, not an increment; clicking again when it is already 24 does nothing); a horizontal drag changes it continuously by pixels and commits once on release. The value stops at the cap (one side $\leq$ clip duration; fade-in + fade-out $\leq$ duration).
 
 Right-click the clip and choose Fade In 1 Beat / Fade Out 1 Beat / Fade In 1 Bar / Fade Out 1 Bar; each sets that side from the current meter and keeps the other side, while Remove Fades clears both. Fades apply to audio clips only; a MIDI clip is refused explicitly, not given a fake switch.
-
-Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip's left and right edge. A single click sets that side to 24 ticks (an absolute value, not an increment); dragging adjusts it continuously.
 
 Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (1/8 of a beat at 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.
 
