@@ -50104,6 +50104,8 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
             ui.set_status_device(text.into());
         }
+        // 总览拍号缺口段：状态串里可能还拼着动态渲染失败原因，只替换该段。
+        crate::song_overview::relabel_song_overview_meter_gap_status(ui, previous, lang);
         // T-FIX-1018：调式读数按**稳定身份**重标，不解析上一语言的显示词。
         if let Some(key) = parse_scale_key_token(ui.get_scale_key_token().as_str()) {
             ui.set_scale_text(key_signature_label(key, lang).into());

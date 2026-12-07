@@ -36,7 +36,7 @@
 //!   拍号。段落标记的小节号来自拍号图。
 //!
 //!   ⚠ 这是**响亮登记的已知缺口**，不是静默行为：只要
-//!   `time_signature_map` 非空，[`meter_gap_notice`] 必须返回提示，产品总览
+//!   `time_signature_map` 非空，[`meter_gap_notice`] 必须返回触发事实，产品总览
 //!   面板必须把它显示在分析状态里；静默吞掉该映射即为缺陷。
 //!
 //! ## (a) 逐小节拍号进入 `ScoreInput` 的可立线规格（待立线）
@@ -71,22 +71,28 @@ use crate::music::MidiNote;
 use crate::project::{ClipContent, KeySignature, TrackV3, YebanProjectV1};
 use yeban_dsp::song_overview::{NoteEvent, ScoreInput, SectionMarker, TempoChange};
 
-/// 非空 `time_signature_map` 的总览已知缺口提示（唯一文案）。
+/// 非空 `time_signature_map` 的总览已知缺口事实（不含界面文案）。
 ///
 /// 当前 dsp 契约只收单值 `beats_per_bar`，音符拍轴不随拍号变化；任何 UI
-/// 展示总览分析结果前都必须把它响亮显示出来，⛔ 不得静默。
-pub const METER_GAP_NOTICE: &str =
-    "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）";
+/// 展示总览分析结果前都必须把它响亮显示出来，⛔ 不得静默。文案由 app 侧按
+/// 界面语言取词，模型只保留触发事实，避免把中文串漏到非中文界面。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeterGap {
+    /// 拍号图存在但无法构造小节网格。
+    InvalidMap,
+    /// 拍号图合法；音符拍轴仍按顶层拍号。
+    TopLevelMeter,
+}
 
-/// 工程是否触发 [`METER_GAP_NOTICE`]：非空 `time_signature_map` ⇒ `Some`。
+/// 工程是否触发 [`MeterGap`]：非空 `time_signature_map` ⇒ `Some`。
 #[must_use]
-pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<&'static str> {
+pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<MeterGap> {
     if project.time_signature_map.is_empty() {
         None
     } else if crate::BarGrid::new(project.time_signature, &project.time_signature_map).is_none() {
-        Some("拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号")
+        Some(MeterGap::InvalidMap)
     } else {
-        Some(METER_GAP_NOTICE)
+        Some(MeterGap::TopLevelMeter)
     }
 }
 

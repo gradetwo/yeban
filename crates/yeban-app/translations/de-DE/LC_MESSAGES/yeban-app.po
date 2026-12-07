@@ -3225,6 +3225,12 @@ msgstr "Übersichts-Panel: Vollbild / Vollbild beenden"
 msgid "刷新总览分析"
 msgstr "Übersicht-Analyse aktualisieren"
 
+msgid "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）"
+msgstr "Taktwechsel: Die Noten-Zeitachse der Übersicht verwendet weiterhin den übergeordneten Takt; nach einem Wechselpunkt folgt die Taktzuordnung der Noten nicht dem neuen Takt (bekannte Lücke)"
+
+msgid "拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号"
+msgstr "Ungültige Taktkarte: Die Übersicht kann keine Abschnittstakte markieren; die Noten-Zeitachse verwendet weiterhin den übergeordneten Takt"
+
 msgid "对比"
 msgstr "Vergleichen"
 

@@ -102,7 +102,7 @@ use yeban_dsp::song_overview::{
     AnalysisOptions, DENSITY_ANCHOR_NOTES_PER_SEC, NO_ENVELOPE, NO_LOUDNESS_READING_LUFS,
     TensionProfile, analyze_song_overview_with_options,
 };
-use yeban_model::song_overview::{METER_GAP_NOTICE, meter_gap_notice, score_input_from_project};
+use yeban_model::song_overview::{MeterGap, meter_gap_notice, score_input_from_project};
 use yeban_render::engine_source::{ArmedSfzInput, ArmedSfzSample};
 use yeban_render::song_overview::{
     RenderSettings, SongOverviewCache, SongOverviewError, cached_overview, song_overview_hash,
@@ -759,8 +759,9 @@ pub struct RefreshReport {
     pub empty_project: bool,
     /// 失败 / 回退的原因（成功且全量时为 `None`；回退时记渲染失败原文）。
     pub error: Option<String>,
-    /// 有拍号变化时 `true`——面板必须把 [`METER_GAP_NOTICE`] 响亮显示出来。
-    pub meter_gap: bool,
+    /// 有拍号变化时的触发事实——面板必须把它响亮显示出来；文案在 app 侧
+    /// 按 `current_language` 取词，模型不携带中文串。
+    pub meter_gap: Option<MeterGap>,
 }
 
 /// A/B 快照：两次「存快照」各自捕获的完整 MCP 总览（`schema_version` 同版）。
@@ -948,6 +949,7 @@ pub fn invalidate_song_overview_on_project_change(
     }
     drop(core);
     ui.set_song_overview_score_only(false);
+    ui.set_song_overview_meter_gap_kind(0);
     if empty {
         ui.set_song_overview_analysis_status(EMPTY_PROJECT_STATUS.into());
     } else {
@@ -1087,7 +1089,7 @@ pub fn refresh_song_overview(
             score_only: false,
             empty_project: false,
             error: Some("总览刷新结果已被更新的请求代次取代".to_owned()),
-            meter_gap: false,
+            meter_gap: None,
         },
     )
 }
@@ -1114,9 +1116,11 @@ pub fn request_song_overview_refresh(
         drop(core);
         let message = format!("总览后台任务投递失败：{error}");
         eprintln!("[yeban-app] {message}");
+        ui.set_song_overview_meter_gap_kind(0);
         ui.set_song_overview_analysis_status(message.into());
         return generation;
     }
+    ui.set_song_overview_meter_gap_kind(0);
     ui.set_song_overview_analysis_status("分析中…".into());
     generation
 }
@@ -1175,7 +1179,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 score_only: false,
                 empty_project: false,
                 error: Some("没有活工程：总览面板画静音（不留旧工程数据）".to_string()),
-                meter_gap: false,
+                meter_gap: None,
             },
             failures: Vec::new(),
             project_hash: None,
@@ -1184,7 +1188,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
     let project_hash = Some(project_content_hash(project));
     // T-FIX-850：拍号变化是已知缺口 —— 只要映射非空，回执就必须带上，
     // 之后所有带工程臂都用同一值（无活工程臂没有工程 ⇒ false）。
-    let meter_gap = meter_gap_notice(project).is_some();
+    let meter_gap = meter_gap_notice(project);
     let settings = RenderSettings::new(project.audio_config.sample_rate.hz(), 0);
     let roots = match job.project_dir.as_ref() {
         Some(dir) => SfzRoots::under_project(dir),
@@ -1446,6 +1450,7 @@ fn spawn_song_overview_capture_worker(
 pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
     ui.set_song_overview_score_only(report.score_only);
     ui.set_song_overview_analysis_status(analysis_status_text(report).into());
+    ui.set_song_overview_meter_gap_kind(meter_gap_code(report.meter_gap));
     // T-ISS-MWU7T9Q0：渲染失败回退必须让用户看见（面板文案之外再发 toast；
     // 此时能量/频率是谱面代理，不是真实测量）。
     if let Some(error) = report.error.as_deref() {
@@ -1460,6 +1465,20 @@ pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
 /// 各段用「；」拼：回退/谱面代理段与拍号缺口段互不吞没 —— 带拍号变化的
 /// 回退回执必须同时点名回退与已知缺口。
 fn analysis_status_text(report: &RefreshReport) -> String {
+    analysis_status_text_with(report, report.meter_gap.map(meter_gap_text))
+}
+
+/// 测试 / 显式语言入口：按 `lang` 取拍号缺口文案（生产走
+/// [`analysis_status_text`] 的当前语言路径）。
+#[cfg(test)]
+fn analysis_status_text_in(lang: crate::cli::Language, report: &RefreshReport) -> String {
+    analysis_status_text_with(
+        report,
+        report.meter_gap.map(|gap| meter_gap_text_in(lang, gap)),
+    )
+}
+
+fn analysis_status_text_with(report: &RefreshReport, gap_text: Option<String>) -> String {
     // T-FIX-815：空工程是中性空状态 —— 不点名回退、不带失败原因。
     if report.empty_project {
         return EMPTY_PROJECT_STATUS.to_owned();
@@ -1471,10 +1490,75 @@ fn analysis_status_text(report: &RefreshReport) -> String {
         parts.push("纯谱面分析（工程较大）：能量/频率为谱面代理值".to_owned());
     }
     // T-FIX-850：拍号变化是响亮登记的已知缺口，⛔ 不得静默。
-    if report.meter_gap {
-        parts.push(METER_GAP_NOTICE.to_owned());
+    if let Some(text) = gap_text {
+        parts.push(text);
     }
     parts.join("；")
+}
+
+/// 拍号缺口事实 → 面板文案（当前界面语言）。
+fn meter_gap_text(gap: MeterGap) -> String {
+    match gap {
+        MeterGap::InvalidMap => {
+            crate::tr!("拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号")
+        }
+        MeterGap::TopLevelMeter => crate::tr!(
+            "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）"
+        ),
+    }
+}
+
+/// 拍号缺口事实 → 指定语言文案（测试与显式语言路径）。
+fn meter_gap_text_in(lang: crate::cli::Language, gap: MeterGap) -> String {
+    match gap {
+        MeterGap::InvalidMap => crate::i18n::tr_in(
+            lang,
+            "拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号",
+        ),
+        MeterGap::TopLevelMeter => crate::i18n::tr_in(
+            lang,
+            "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）",
+        ),
+    }
+}
+
+fn meter_gap_code(gap: Option<MeterGap>) -> i32 {
+    match gap {
+        None => 0,
+        Some(MeterGap::InvalidMap) => 1,
+        Some(MeterGap::TopLevelMeter) => 2,
+    }
+}
+
+fn meter_gap_from_code(code: i32) -> Option<MeterGap> {
+    match code {
+        1 => Some(MeterGap::InvalidMap),
+        2 => Some(MeterGap::TopLevelMeter),
+        _ => None,
+    }
+}
+
+/// 语言切换时重写已显示的拍号缺口段：只替换该段，回退 / 代理段原样保留。
+///
+/// 状态文本可能还包含动态渲染失败原因，不能整串重算；这里按上一语言的
+/// 精确缺口文案定位并替换。没有缺口事实或当前状态不含该段 ⇒ no-op。
+pub fn relabel_song_overview_meter_gap_status(
+    ui: &MainWindow,
+    previous: crate::cli::Language,
+    lang: crate::cli::Language,
+) {
+    let Some(gap) = meter_gap_from_code(ui.get_song_overview_meter_gap_kind()) else {
+        return;
+    };
+    let old = meter_gap_text_in(previous, gap);
+    let new = meter_gap_text_in(lang, gap);
+    if old == new {
+        return;
+    }
+    let status = ui.get_song_overview_analysis_status().to_string();
+    if status.contains(&old) {
+        ui.set_song_overview_analysis_status(status.replace(&old, &new).into());
+    }
 }
 
 /// 走带定位的提交口（与 `host::commit_seek` 同一条路，只是那一个函数是私有的）。
@@ -2114,7 +2198,7 @@ mod tests {
             score_only: true,
             empty_project: false,
             error: Some("渲染失败（missing sample），回退到纯谱面分析".to_owned()),
-            meter_gap: false,
+            meter_gap: None,
         };
         let text = analysis_status_text(&failed);
         assert!(text.contains("纯谱面回退"), "必须点名回退: {text}");
@@ -2127,7 +2211,7 @@ mod tests {
             score_only: true,
             empty_project: false,
             error: None,
-            meter_gap: false,
+            meter_gap: None,
         };
         let text = analysis_status_text(&large);
         assert!(text.contains("纯谱面分析"), "工程较大也要说清: {text}");
@@ -2139,7 +2223,7 @@ mod tests {
             score_only: false,
             empty_project: false,
             error: None,
-            meter_gap: false,
+            meter_gap: None,
         };
         assert_eq!(analysis_status_text(&full), "", "全量成功必须清空提示");
     }
@@ -2169,7 +2253,95 @@ mod tests {
             )),
         };
         let outcome = compute_song_overview(&job);
-        assert!(outcome.report.meter_gap, "工程有映射 ⇒ 回执必须带缺口事实");
+        assert_eq!(
+            outcome.report.meter_gap,
+            Some(MeterGap::TopLevelMeter),
+            "工程有映射 ⇒ 回执必须带缺口事实"
+        );
+    }
+
+    /// 验收：九语词表都必须有拍号缺口文案，不能悄悄回落到中文源串。
+    #[test]
+    fn meter_gap_notices_are_non_empty_in_all_nine_languages() {
+        for gap in [MeterGap::InvalidMap, MeterGap::TopLevelMeter] {
+            let source = meter_gap_text_in(crate::cli::Language::ZhCn, gap);
+            for lang in crate::cli::Language::ALL {
+                let text = meter_gap_text_in(lang, gap);
+                assert!(!text.trim().is_empty(), "{lang:?} 的 {gap:?} 文案不得为空");
+                if lang != crate::cli::Language::ZhCn {
+                    assert_ne!(text, source, "{lang:?} 的 {gap:?} 文案不得回落到中文");
+                }
+            }
+        }
+    }
+
+    /// 验收：英文状态不得含中文常量；两个事实各自都有英文文案。
+    #[test]
+    fn english_meter_gap_status_contains_no_chinese() {
+        for gap in [MeterGap::InvalidMap, MeterGap::TopLevelMeter] {
+            let report = RefreshReport {
+                bars: 16,
+                cache_hit: true,
+                score_only: false,
+                empty_project: false,
+                error: None,
+                meter_gap: Some(gap),
+            };
+            let text = analysis_status_text_in(crate::cli::Language::EnUs, &report);
+            assert!(!text.trim().is_empty(), "英文 {gap:?} 文案不得为空");
+            assert!(
+                !text
+                    .chars()
+                    .any(|ch| ('\u{3400}'..='\u{9fff}').contains(&ch)),
+                "英文 {gap:?} 状态不得含中文字符: {text}"
+            );
+            assert!(
+                text.contains("Meter") || text.contains("meter"),
+                "英文 {gap:?} 文案必须真的译出: {text}"
+            );
+        }
+    }
+
+    /// 验收：空映射不显示拍号缺口段（回执无事实 ⇒ 状态为空）。
+    #[test]
+    fn an_empty_meter_map_adds_no_meter_gap_status() {
+        let report = RefreshReport {
+            bars: 4,
+            cache_hit: true,
+            score_only: false,
+            empty_project: false,
+            error: None,
+            meter_gap: None,
+        };
+        let text = analysis_status_text_in(crate::cli::Language::EnUs, &report);
+        assert_eq!(text, "", "空映射不得凭空出现拍号缺口提示: {text}");
+    }
+
+    /// 界面属性保留的是小整数码；两种缺口事实都必须可逆，避免语言切换时丢段。
+    #[test]
+    fn meter_gap_codes_round_trip() {
+        assert_eq!(meter_gap_code(None), 0);
+        assert_eq!(meter_gap_from_code(0), None);
+        for gap in [MeterGap::InvalidMap, MeterGap::TopLevelMeter] {
+            assert_eq!(meter_gap_from_code(meter_gap_code(Some(gap))), Some(gap));
+        }
+    }
+
+    /// 验收：回退段与拍号缺口段同时出现，互不吞没。
+    #[test]
+    fn fallback_and_meter_gap_segments_can_coexist() {
+        let report = RefreshReport {
+            bars: 8,
+            cache_hit: false,
+            score_only: true,
+            empty_project: false,
+            error: Some("渲染失败（missing sample），回退到纯谱面分析".to_owned()),
+            meter_gap: Some(MeterGap::TopLevelMeter),
+        };
+        let text = analysis_status_text_in(crate::cli::Language::ZhCn, &report);
+        assert!(text.contains("纯谱面回退"), "回退段必须保留: {text}");
+        assert!(text.contains("拍号变化"), "拍号段必须保留: {text}");
+        assert!(text.contains("；"), "两段必须以分隔符拼在一起: {text}");
     }
 
     #[test]
@@ -2262,7 +2434,7 @@ mod tests {
             score_only: false,
             error: None,
             empty_project: true,
-            meter_gap: false,
+            meter_gap: None,
         };
         let text = analysis_status_text(&empty);
         assert_eq!(

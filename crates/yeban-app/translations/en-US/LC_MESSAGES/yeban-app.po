@@ -3225,6 +3225,12 @@ msgstr "Full Screen / Exit Full Screen Overview Panel"
 msgid "刷新总览分析"
 msgstr "Refresh Overview Analysis"
 
+msgid "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）"
+msgstr "Meter change: the overview note beat axis still uses the top-level meter; after a change point, note bar assignment does not follow the new meter (known gap)"
+
+msgid "拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号"
+msgstr "Invalid meter map: the overview cannot mark section bars; the note beat axis still uses the top-level meter"
+
 msgid "对比"
 msgstr "Compare"
 

@@ -378,7 +378,7 @@ fn solo_gates_the_score_the_way_the_mix_does() {
 /// 拍号”的已知缺口；空映射不打扰。
 #[test]
 fn meter_changes_are_reported_as_a_known_score_axis_gap() {
-    use yeban_model::song_overview::{METER_GAP_NOTICE, meter_gap_notice};
+    use yeban_model::song_overview::{MeterGap, meter_gap_notice};
 
     let project = YebanProjectV1 {
         time_signature: TimeSignature {
@@ -394,9 +394,7 @@ fn meter_changes_are_reported_as_a_known_score_axis_gap() {
         )]),
         ..YebanProjectV1::default()
     };
-    assert_eq!(meter_gap_notice(&project), Some(METER_GAP_NOTICE));
-    assert!(METER_GAP_NOTICE.contains("拍号变化"));
-    assert!(METER_GAP_NOTICE.contains("已知缺口"));
+    assert_eq!(meter_gap_notice(&project), Some(MeterGap::TopLevelMeter));
 
     // 当前契约仍是单值：ScoreInput 只看到顶层 4/4；缺口必须由 UI 提示承担。
     let score = score_input_from_project(&project).expect("谱面投影");

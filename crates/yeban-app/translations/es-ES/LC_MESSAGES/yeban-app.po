@@ -3225,6 +3225,12 @@ msgstr "Panel de vista general a pantalla completa / salir de pantalla completa"
 msgid "刷新总览分析"
 msgstr "Actualizar el análisis de la vista general"
 
+msgid "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）"
+msgstr "Cambio de compás: el eje de pulsos de las notas del resumen sigue usando el compás superior; tras un punto de cambio, la asignación de notas a compases no sigue el nuevo compás (limitación conocida)"
+
+msgid "拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号"
+msgstr "Mapa de compases no válido: el resumen no puede marcar los compases de sección; el eje de pulsos de las notas sigue usando el compás superior"
+
 msgid "对比"
 msgstr "Comparar"
 
