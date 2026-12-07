@@ -60265,13 +60265,6 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let engine = Rc::clone(&engine);
         let port = Rc::clone(&port);
-        // 拖动预览每跨一格泳道都会触发一次试听。试听目标只由「选中轨 + 工程修订」
-        // 决定；同一修订内反复解析会重复整工程快照/投影（审计 T-FIX-2014086）。
-        // `prepare=false` 不提交工程，所以这个缓存不会跨修订留下可变事实。
-        type Revision = (Option<String>, Option<yeban_model::EntityId>, usize, usize);
-        type Target = Option<(yeban_model::EntityId, Option<&'static str>)>;
-        type TargetCache = Option<(Revision, Target)>;
-        let target_cache: Rc<RefCell<TargetCache>> = Rc::new(RefCell::new(None));
         move |key, row| {
             let Some(ui) = w.upgrade() else {
                 return;
@@ -60299,6 +60292,13 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let engine = Rc::clone(&engine);
         let port = Rc::clone(&port);
+        // 拖动预览每跨一格泳道都会触发一次试听。试听目标只由「选中轨 + 工程修订」
+        // 决定；同一修订内反复解析会重复整工程快照/投影（审计 T-FIX-2014086）。
+        // `prepare=false` 不提交工程，所以这个缓存不会跨修订留下可变事实。
+        type Revision = (Option<String>, Option<yeban_model::EntityId>, usize, usize);
+        type Target = Option<(yeban_model::EntityId, Option<&'static str>)>;
+        type TargetCache = Option<(Revision, Target)>;
+        let target_cache: Rc<RefCell<TargetCache>> = Rc::new(RefCell::new(None));
         move |key, row| {
             let Some(ui) = w.upgrade() else {
                 return;
