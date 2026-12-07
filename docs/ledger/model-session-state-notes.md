@@ -107,7 +107,7 @@ crates/yeban-model/src/
 | 类型 | 是什么 | 能不能落盘 | 证据 |
 | :--- | :--- | :--- | :--- |
 | `SecretRef` | **条目名**（指针），字段私有，`new()` 校验（非空、≤128 字节、禁空白与控制字符） | 能（且**只**有它能） | 序列化形状是一个 JSON 字符串；判据 ⑦ 断言 `is_string()` |
-| `SecretMaterial` | **密钥本体**，`from_bytes` / `from_text` / `expose()` | **不能** | 无 `Serialize` / `Deserialize`（`compile_fail` doc-test）；`Debug` 只打印长度（`SecretMaterial(<redacted N bytes>)`）；`Drop` 用安全代码 `slice::fill(0)` 做 best-effort 清零 |
+| `SecretMaterial` | **密钥本体**，`from_bytes` / `from_text` / `expose()` | **不能** | 无 `Serialize` / `Deserialize`（`compile_fail` doc-test）；`Debug` 只打印长度（`SecretMaterial(<redacted N bytes>)`）；`Drop` 由 `zeroize::Zeroizing` 负责（判据 `secret_material_is_wiped_on_drop` 用计数探针证明 Drop 调用 `Zeroize::zeroize`，见 §5） |
 | `SecretStore` | 后端边界（`put` / `get` / `delete` / `backend_name`） | — | trait；默认实现 `UnavailableSecretStore` 每个方法都返回明确错误 |
 
 ---
@@ -139,8 +139,8 @@ compile_fail: fn assert_serializable<T: serde::Serialize>() {}
 
 | 样本 | 冻结 SHA-256 |
 | :--- | :--- |
-| `serde_json::to_vec(default_project())` | `6bd76fcba2ad050dad2f3d5d8e9b92399d23636a2d2fd79911f42f29f61430f0` |
-| `serde_json::to_vec(filled_project())` | `0218fa7d620d48e23363f3a49621d8af647f6abb10f8423feeaebafce057265b` |
+| `serde_json::to_vec(default_project())` | `83c2a5da9adca5857d9432304ea5bc3bc43eb5b192e7ad75aec8920cc1d35e74` |
+| `serde_json::to_vec(filled_project())` | `49ffa9265b5c1602c5187db4d80b458079ed1871eaf30273828eebc1fd3ccb66` |
 
 同时断言 `to_vec` 与 `to_string` 的输出逐字节一致（防止"两套序列化入口"）。
 **重新冻结的唯一入口**是 `#[ignore]` 的 `print_frozen_isolation_table`：
@@ -156,9 +156,9 @@ bash scripts/dev/cargo-local.sh test -p yeban-model --test model_isolation -- --
 
 | 项 | 冻结值 |
 | :--- | :--- |
-| 顶层键（19 个，已排序） | `assets` `audio_config` `author` `bpm` `clip_pool` `id` `master_bus_track_id` `metadata` `min_reader_version` `rng_seed` `routing_graph` `scenes` `schema_version` `sections` `time_signature` `title` `tracks` `transport` `writer_version` |
-| 递归键路径数量 | 223 |
-| 递归键路径集合 SHA-256 | `067b6c04205ba26cc1ff049c8bccd03938841b7e81736194ac18b4413febdfbc` |
+| 顶层键（23 个，已排序） | `assets` `attribution` `audio_config` `author` `bpm` `clip_pool` `id` `license` `master_bus_track_id` `metadata` `min_reader_version` `rng_seed` `routing_graph` `scenes` `schema_version` `sections` `tempo_map` `time_signature` `time_signature_map` `title` `tracks` `transport` `writer_version` |
+| 递归键路径数量 | 235 |
+| 递归键路径集合 SHA-256 | `a54071f460e6325e7db3b1b690b38c8c52dd0bcddac511c3613930f8366ed6e4` |
 
 "递归键路径"= 对象键用 `.` 连接、数组元素折叠成 `[]` 的路径集合。
 它拦得住**嵌套**字段（顶层键判据拦不住的那种）。这两条判据**自带反空洞对照**：
@@ -223,8 +223,12 @@ bash scripts/dev/cargo-local.sh test -p yeban-model --test model_isolation -- --
    类型层能保证的是"**结构上只有一个字符串出口**"，不能保证"这个字符串的内容不是密钥"。
    缓解手段（校验：非空、≤128 字节、禁空白与控制字符）只能拦住"多行 PEM 之类"的形态，
    见 needs N5。
-2. `SecretMaterial` 的 `Drop` 清零是 **best-effort**：编译器优化、swap、换页都可能留下副本。
-   密码学意义的擦除需要 `zeroize` 类依赖 ⇒ 人类裁决，本线不引入。
+2. `SecretMaterial` 的 `Drop` 清零由 `zeroize::Zeroizing` 承担：`SecretMaterial.bytes`
+   是 `Zeroizing<Vec<u8>>`，判据 `secret_material_is_wiped_on_drop`
+   （`model_isolation.rs:1310-1350`）用计数探针证明 `Drop` 时确实调用了
+   `Zeroize::zeroize`。残余边界：swap / 换页仍可能留下副本 —— `Zeroizing` 只清零堆上
+   的分配，清不到操作系统可能已换出的页；密码学意义的彻底擦除仍需系统级保障，
+   不在本线断言。
 3. 本线**没有**任何真实 keychain 读写 —— 这是刻意的（见 §6）。
 
 ---
@@ -260,13 +264,17 @@ pub trait SecretStore {
 
 ---
 
-## 7. 判据清单（`crates/yeban-model/tests/model_isolation.rs`，19 条 + 1 条 `#[ignore]`）
+## 7. 判据清单（`crates/yeban-model/tests/model_isolation.rs`，55 条 `#[test]`，其中 1 条 `#[ignore]` 取证入口）
+
+> 演进注：下表列出交付时的 20 条原始判据；文件此后演进至 55 条测试（新增本机配置
+> 落盘语义、会话写入器、密钥引用行为、ops 字节样本、边界 / 形状表对抗臂等），
+> 总数以本节标题为准；冻结常量以 `model_isolation.rs` 内 `FROZEN_*` 常量为准。
 
 | # | 判据（函数名） | 钉住什么 | 反空洞对照 |
 | :-- | :--- | :--- | :--- |
 | ① | `three_layers_live_in_three_distinct_modules` | 三层是三个模块（`type_name` 断言） | 三个模块名互不相同 |
-| ② | `project_json_top_level_keys_are_frozen` | 工程顶层键集合 = 19 个冻结键 | — |
-| ③ | `project_json_recursive_key_paths_are_frozen` | 递归键路径计数 223 + 集合 SHA-256 | 合成插入一个会话键 ⇒ 必须变红 |
+| ② | `project_json_top_level_keys_are_frozen` | 工程顶层键集合 = 23 个冻结键 | — |
+| ③ | `project_json_recursive_key_paths_are_frozen` | 递归键路径计数 235 + 集合 SHA-256（`a54071f4…`） | 合成插入一个会话键 ⇒ 必须变红 |
 | ④ | `project_json_byte_samples_are_frozen` | 两个样本的逐字节 SHA-256；`to_vec` 与 `to_string` 一致 | 改工程 `title` ⇒ 必须变红 |
 | ⑤ | `session_mutation_cannot_move_project_bytes` | 改会话（含 `undo_cursor.skip`）后工程字节/文本一位不变 | 改工程 `bpm` ⇒ 必须变红 |
 | ⑥ | `session_state_has_no_serde_surface` | `session.rs` 真代码零 `serde` / `Serialize` / `HashMap` / `HashSet` | 对 `project.rs`、`local_config.rs` 的正向命中 + 5 条合成输入对照 |
@@ -420,12 +428,12 @@ bash scripts/dev/ci-verdict.sh --watch line/model-session-state
 
 | 文件 | 状态 | 行数 |
 | :--- | :--- | :--- |
-| `crates/yeban-model/src/session.rs` | 新增 | 389 |
-| `crates/yeban-model/src/local_config.rs` | 新增 | 828 |
-| `crates/yeban-model/tests/model_isolation.rs` | 新增 | 1412（含 Windows 修复新增的 136 行）→ 1628（T-FIX-2005300：判据行 +216） |
+| `crates/yeban-model/src/session.rs` | 新增 | 426 |
+| `crates/yeban-model/src/local_config.rs` | 新增 | 1079 |
+| `crates/yeban-model/tests/model_isolation.rs` | 新增 | 1412（含 Windows 修复新增的 136 行）→ 4140（后继演进，判据 55 条） |
 | `crates/yeban-model/src/lib.rs` | 修改 | +18 / -2 |
 | `docs/ledger/model-session-state-notes.md` | 新增 | 本文件 |
-| 合计 | — | 约 +2866 行（其中判据 1628 行） |
+| 合计 | — | 约 +5660 行（其中判据 4140 行） |
 
 **新增依赖（T-FIX-2005300，N1 关闭）**：根 `Cargo.toml` 登记 `keyring-core 1.1.0` +
 `apple-native-keyring-store 1.0.3` + `windows-native-keyring-store 1.1.0` +
@@ -441,7 +449,7 @@ bash scripts/dev/ci-verdict.sh --watch line/model-session-state
 | # | 需要什么 | 属于谁 | 为什么必须由它裁决 |
 | :-- | :--- | :--- | :--- |
 | **N1** | **真实 OS Keychain 后端**（macOS Keychain / Windows Credential Manager / Secret Service） | ~~人类 / 集成者~~ → **已关闭：T-FIX-2005300** | 依赖定案：`keyring-core` + 各平台原生 store（不用 `keyring` 门面：全局默认 store 无法注 mock）；`SecretStore` **不加** `Send + Sync`（实现体本身是 `Send + Sync` 的，但 trait 不替调用方承诺）；句柄：`KeyringSecretStore` 持 `Arc<dyn CredentialStore>`，条目按调用 `build`；测试策略：mock store 做确定性往返（⑱⑲）+ 真实后端自适应判据（⑳），CI 无真 keychain 时走响亮错误分支 |
-| **N2** | `SecretMaterial` 的**密码学擦除** | 人类 / 集成者 | `zeroize` 是外部依赖；当前只有安全代码的 best-effort 清零 |
+| **N2** | `SecretMaterial` 的**密码学擦除** | ~~人类 / 集成者~~ → **已关闭** | `zeroize` 已引入为 `yeban-model` 依赖；`SecretMaterial.bytes` 为 `Zeroizing<Vec<u8>>`，判据 `secret_material_is_wiped_on_drop`（`model_isolation.rs:1310-1350`）用计数探针证明 `Drop` 调用 `Zeroize::zeroize`；残余边界（swap / 换页副本）见 §5 |
 | **N3** | **`D45` 撤销入口接第 2 层** | `crates/yeban-store` / MCP 线 | `UndoCursor` 的**唯一合法容器现在是 `SessionRuntimeState::undo_cursor`**。撤销入口应持有 `SessionRuntimeState`（进程内），**不得**把 `skip` 写进 `Commit` / 快照。`yeban_model::UndoCursor` 的公开 API 未变，所以那条线只需换"把游标放哪儿" |
 | **N4** | **走带接第 2 层** | `crates/yeban-engine` + app 层 | `Transport` 的 `playhead` / `is_playing` 是**引擎实例**的事实；会话态是**文档会话**的事实。建议方向：app 层作为镜像写入方（`SessionRuntimeState::seek_ticks` / `set_playing`），`yeban-model` **不得**反向依赖 `yeban-engine`（否则第 2 层会被拖进实时线程语义）。`yeban-engine` 若需要自己的运行时镜像，应**复制**而非依赖本 crate |
 | **N5** | **UI 边界的密钥形态校验** | app / MCP 线 | 类型层只能保证"`SecretRef` 是一个字符串"。若用户把真实密钥当条目名粘进来，需要在输入边界加启发式校验（PEM 块、长随机串）并提示"这里要填的是条目名" |
@@ -456,7 +464,7 @@ bash scripts/dev/ci-verdict.sh --watch line/model-session-state
 | :--- | :--- |
 | Windows 平台编译与测试 | **本机未验证**（无 Windows），**并且已经真实红过一次**（run `37268168161`，见 §9.2）。首次红的根因是**夹具写死 macOS 路径**，已修并新增判据 ⑯ 显式钉住平台语义。**这次红同时提供了 Windows 侧的正向证据**：同一次运行里 `model_isolation` 的 12 条判据（键集合 / 递归键路径 / 逐字节样本 / 会话态 / 容器 / 密钥引用 / 后端错误 / BTreeSet 顺序 / forbid(unsafe) / 三层模块）在 Windows 上**全绿**，Windows 腿的 `clippy -D warnings` 也通过 ⇒ 平台分支（`#[cfg(unix)]` / `#[cfg(not(unix))]`）与跨平台字节稳定性**已被真机验证过**，只剩修复后的复跑 |
 | 真实 keychain 读写 | **已实现（T-FIX-2005300，N1 关闭）**：`KeyringSecretStore` 接 macOS Keychain / Windows Credential Manager / Secret Service；Linux 上无守护进程时初始化失败 → 占位实现报 `BackendUnavailable`（本机实测）。macOS / Windows 真机往返尚未验证（无真机）；`DEFAULT_SECRET_BACKEND` 仍保持 `unavailable`（显式点名才碰 OS 密钥链，改默认是另一条变更） |
-| 密码学擦除 | **刻意未实现**（N2），只有 best-effort |
+| 密码学擦除 | **已实现（N2 关闭）**：`SecretMaterial.bytes` 为 `Zeroizing<Vec<u8>>`，判据 `secret_material_is_wiped_on_drop` 探针证明 `Drop` 调用 `Zeroize::zeroize`；残余边界见 §5（swap / 换页副本） |
 | 权限位在其它 Unix（Linux CI）上的行为 | 本机（macOS）实测绿；Linux 行为由 CI 的 ubuntu 腿判定 —— `OpenOptions::mode` + `set_permissions` 都是 POSIX 语义，理论上一致 |
 | `writer_version` 导致字节样本合法变红 | 已在失败信息里写明判别步骤（§3.2） |
 | 判据 ⑪ 的"假密钥"探针 | 探针是**合成字符串**，不是真实凭据；它证明的是"material 没有落盘路径"，不是"某个真实 key 没被写" |
