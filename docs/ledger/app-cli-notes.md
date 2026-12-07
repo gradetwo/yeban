@@ -96,8 +96,8 @@
 
 ### 2.4 报告格式（诚实输出）
 
-`key=value` 逐行（唯一自由文本字段是行尾 `title="…"`，最小转义）。**两个 counts 行的键不重名**，
-所以脚本可以直接按键取值，不必先判断行归属：
+`key=value` 逐行（唯一自由文本字段是行尾 `title="…"`，最小转义）。除 `scenes` / `sections` 在两行里都有、取这两个键须先定行外，其余键不重名，
+所以脚本取其余键可以直接按键取值，取 `scenes` / `sections` 须先判断行归属：
 
 ```text
 headless ok
@@ -137,7 +137,7 @@ run `37242779089` 的 `rust (yeban-app)` job 里有一行原始日志
 
 ```text
 $ yeban-app --version
-yeban-app 0.0.1
+yeban-app 0.0.1+g<12 位短 SHA>
 exit=0
 
 $ yeban-app --headless
@@ -196,6 +196,8 @@ $ unzip -l /tmp/demo.yeban                          # 写出来的是**标准 ZI
     96044  01-01-1980 00:00   assets/1ed3429f42993c602a51cd1dc1ccdac69f935fe81d672d35ffe3bebb79995396
 ```
 
+> **2026-12-07 补注（T-FIX-2013914，审计 383 F-01）**：`--version` 的真实输出恒带构建元数据后缀（`yeban-app 0.0.1+g<12 位短 SHA>`，短 SHA 随构建而变，故上文写占位形），永不是裸 `0.0.1`；`version_text()` 取 `DEFAULT_WRITER_VERSION`（`build.rs` 注入 `{package_version}+{build_id}`），判据 ② 已同步改写。
+
 ---
 
 ## 4. 判据清单
@@ -212,15 +214,17 @@ $ unzip -l /tmp/demo.yeban                          # 写出来的是**标准 ZI
 | 门禁 light | `bash scripts/gates/run-gates.sh light` | ✅ **门禁通过 (mode=light)** |
 | **真二进制**判据（CI 唯一能判的那一半） | `cargo test -p yeban-app --all-targets --locked`（CI run **37242779089** 的 `rust (yeban-app)` job，3m56s） | ✅ **`tests/cli_contract.rs`: 12 passed; 0 failed**（CI 日志原文）；同 job 里 lib 单元判据 `110 passed; 0 failed`；`cargo clippy -p yeban-app --all-targets -- -D warnings` 零告警 |
 
-> 探针用 `env CARGO_PKG_VERSION=<根 Cargo.toml 里读出的 workspace 版本>` 编译 —— 生产构建里这个值由
-> Cargo 从**同一份清单**注入，因此 `env!("CARGO_PKG_VERSION")` 在两条路上是同一个事实源。
+> 探针用 `env CARGO_PKG_VERSION=<根 Cargo.toml 里读出的 workspace 版本>` 编译 —— 探针没有 build script，
+> `DEFAULT_WRITER_VERSION` 回退到包版本（裸 `0.0.1`）；生产构建由 `build.rs` 注入
+> `YEBAN_BUILD_VERSION={package_version}+{build_id}`，因此两条路的输出**不同**：探针是裸包版本，
+> 生产恒带构建元数据后缀。判据 ② 断言的正是生产路的后缀。
 
 判据编号（`cli.rs` 单元判据 29–41，`tests/cli_contract.rs` B1–B11）：
 
 | # | 判据 | 断言 |
 | :--- | :--- | :--- |
 | ① 29 / B1 | `--help` 覆盖全部新开关 + 短路 | 用法含每个开关与每个退出码；`--help --bogus` 仍 `0`；不打印握手行（按**独立成行**判定，因为用法文本里本来就引用了它） |
-| ② 30 / B1 | `--version` 与 `Cargo.toml` 一致 | `version_text() == "yeban-app {CARGO_PKG_VERSION}"` **且**直接读根清单的 `[workspace.package] version` 对账 |
+| ② 30 / B1 | `--version` 与 `Cargo.toml` 一致 | `version_text() == "yeban-app {DEFAULT_WRITER_VERSION}"`（`DEFAULT_WRITER_VERSION` = `{package_version}+{build_id}`，恒带构建元数据后缀；裸 `yeban-app {CARGO_PKG_VERSION}` 会被判据明确拒绝）**且**直接读根清单的 `[workspace.package] version` 对账 |
 | ③ 31 / B3 | 真容器 ⇒ `--open` 的读数与工程一致 | `tracks-all` / `midi-notes` 由测试**独立数一遍**模型结构再比；`view-counts: notes` 同口径；`history-bytes` / `asset-blobs` / `format=` |
 | ④ 32 / B4 | 截断容器 / 空文件 / 垃圾 / 随机字节 / 缺失文件 / **目录** | 退出码 `3`；stderr 带**精确**原因（容器裁决或"不是 `.yeban` 容器"）；stdout 为空；`code != 101`（不是 panic）；**绝不**退化成空工程 |
 | ⑤ 33 / B5 | `--save-as` 写出的文件能被 `open_project_file` 读回 | 工程逐字段相等；**归档**（`history.dag` + 资产池）逐字段相等；打印 `bytes=` == 实际落盘字节 |
@@ -313,11 +317,9 @@ $ unzip -l /tmp/demo.yeban                          # 写出来的是**标准 ZI
 - 控制面：`live_surface` 的 `ui/force_save` → `save::save_project_file`（app-mixer 线的接线，未改）
 - 两者共用 `save::write_file_atomically`（**唯一**的"临时文件 → fsync → rename → 刷目录"实现）。
 
-### 5.4 GUI 里改了工程再 `--save-as` 目前**不存在**
+### 5.4 GUI 里改了工程再保存**可以走保存入口**（`--save-as` 开关本身仍走批处理）
 
-`main.rs` 的 UI 回调仍未接线（`wire_callbacks` 只打 stderr），而且在 GUI 路径上 `--save-as`
-**不适用**：`--save-as` 会让进程走无窗口批处理（`Options::batch`）。因此 Quick Start 里
-**只能**写"打开 → 另存/导出"这条路，**不能**写"在界面里改一改再保存"。这条已登记为未实现项。
+`main.rs` 的 `wire_callbacks` 已是真实接线（`host::wire_transport` / `host::wire_view_callbacks` / `host::wire_sidebar_contents` / `host::wire_proposal_drawer` 等），UI 动作经 Op 写模型；保存走 `Cmd/Ctrl+S` / 保存按钮（`save::save_project_file`，见 §5.3 与本节后续更正段）。`--save-as` 开关本身在 GUI 路径上仍**不适用**：`--save-as` 会让进程走无窗口批处理（`Options::batch`）。因此 Quick Start 里"打开 → 另存/导出"不再是唯一真话，"在界面里改一改再保存"也可以写（走保存入口，不是 `--save-as` 开关）。
 
 **【后续更正（本次切片，2026-10-31，`line/keyboard-save`）—— 保存有了键盘入口】**
 
@@ -499,7 +501,7 @@ SLINT_BACKEND=headless yeban-app --headless
 | `yeban-app --print-shortcuts` | ✅ | 判据 B11 |
 | `yeban-app --project-sample filled --save-as <f>` | ✅ | 判据 37（`filled` 与 `default` 产出不同工程） |
 | `yeban-app --open <path>`（**GUI**） | 🖥 只能写"需要显示器" | 无自动化判据（CI 无显示器）—— 见 needs-1 |
-| 任何"在界面里改一改再保存"的流程 | ❌ **不要写** | UI→模型写入未接线（红线：不写没做到的） |
+| 任何"在界面里改一改再保存"的流程 | ✅ **可写** | 界面编辑经 Op 写模型（`wire_callbacks` 已接线），保存走 `Cmd/Ctrl+S` / 保存按钮；`--save-as` 开关本身仍走无窗口批处理 |
 
 **必须写进文档的诚实说明（建议逐字采用）**：
 
@@ -523,24 +525,24 @@ SLINT_BACKEND=headless yeban-app --headless
 | 3 | **`--open` 的 CLI 侧上限注入** | 命令行走 `ProjectOpenOptions::default()`（4 GiB + 容器默认闸门）；没有 `--max-bytes` 之类的开关 | 有需要再加；不要为了"看起来完整"凭空造开关 |
 | 4 | **`.yeban` 以外的导入格式** | 只有 `.yeban` 容器（裸 `project.json` 读路径已随 D43 删除）；没有 `.mid` / `.als` / 音频导入 | 别的工作线（`yeban-decode` / `[ARCH-FMT-002]`）|
 | 5 | **`--export-elements` 的格式开关（JSON / 过滤）** | 只有一种稳定文本格式（每行一个元素），与 `--dump-elements` 逐行相同 | 等 `[UI-TEST-001]` 的消费者（MCP / AI 工具）提出真实需求 |
-| 6 | **GUI 里的 `--save-as`** | `--save-as` 一律走无窗口批处理；"界面改完再存"需要 UI→模型写入先接线 | 见 §5.4 与 §7 第 1 条 |
-| 7 | **`--version` 的构建元数据** | 只有 `yeban-app <semver>`，没有 commit / 构建时间 | 需要构建期注入（`build.rs` 读 git）⇒ 会牵动 Cargo/cargo-deny 面，留给集成者裁决 |
+| 6 | **GUI 里的 `--save-as`** | `--save-as` 一律走无窗口批处理；"界面改完再存"走保存入口（`Cmd/Ctrl+S` / 保存按钮），UI→模型写入已接线 | 见 §5.4 与 §7 第 1 条 |
+| 7 | **`--version` 的构建元数据** | 输出含 commit 短 SHA 构建标识（`yeban-app 0.0.1+g<短 SHA>`），仍无构建时间 | 构建期注入已落地（`yeban-model/build.rs` 注入 `YEBAN_BUILD_VERSION={package_version}+{build_id}`；`build_id` 取 `YEBAN_BUILD_ID` / git HEAD 短 SHA / `unknown` 三档） |
 
 ---
 
 ## 8. needs（需要人类 / 其它线裁决）
 
 1. **【集成者 / 文档】README 与官网的 Quick Start**：请引用 §6 的 ✅ 清单与"必须写进文档的诚实说明"。
-   本线**不改** `README*.md` 与官网（集成者独占）。**关键**：不要写"在界面里改一改再保存"。
+   本线**不改** `README*.md` 与官网（集成者独占）。**关键**："在界面里改一改再保存"现在可写（走保存入口，见 §6；`--save-as` 开关本身仍走批处理）。
 2. ~~**【yeban-model / 人类裁决】`write_project_container` 的资产入参形态**：它要
    `&BTreeMap<AssetHash, Vec<u8>>`，而 `ProjectArchive::assets` 是 `Vec<(AssetHash, Vec<u8>)>`
    ⇒ `--save-as` 对大资产池多一次拷贝。建议加一个 `&[(AssetHash, &[u8])]` 形态的写出面
    （或让 `ProjectArchive` 直接带一个写出方法）。本线**不改** `yeban-model`。~~
    **已满足（T-FIX-460）**：借用写出面 `write_project_container_with_proposals_borrowed`
-   （`crates/yeban-model/src/container/mod.rs:712`，资产入参 `&[(&AssetHash, &[u8])]`）已存在；
+   （`crates/yeban-model/src/container/mod.rs:767`，资产入参 `&[(&AssetHash, &[u8])]`）已存在；
    生产保存路径已走它——命令行 `--save-as` 经 `save_archive_parts_file_with`
-   （`crates/yeban-app/src/save.rs:523`，`borrowed_assets_deduped` 只搬运引用、不复制资产字节），
-   MCP 侧经 `container_bytes_with_proposals`（`crates/yeban-mcp/src/domain/store.rs:802`，
+   （`crates/yeban-app/src/save.rs:649`，`borrowed_assets_deduped` 只搬运引用、不复制资产字节），
+   MCP 侧经 `container_bytes_with_proposals`（`crates/yeban-mcp/src/domain/store.rs:1018`，
    由 `save_material` 调用）。同一输入的写出字节与旧实现逐字节相同。
    ✔ 这条不再是 needs —— 见 §5.2。
 3. **【人类裁决】CLI 是否是 stable interface**：退出码 `0..5`、报告字段名、`headless ok`
