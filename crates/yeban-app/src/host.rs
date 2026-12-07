@@ -74,6 +74,21 @@ use crate::ui::{
 // 改为无条件导入。
 use crate::undo::{ActionOutcome, UiAction, UndoPort};
 
+macro_rules! try_upgrade_ui {
+    ($weak:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => return,
+        }
+    };
+    ($weak:expr, $ret:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => return $ret,
+        }
+    };
+}
+
 macro_rules! upgrade_ui {
     ($weak:expr) => {
         match $weak.upgrade() {
@@ -660,9 +675,7 @@ fn install_window_height_signal(ui: &MainWindow) {
 
     let weak = ui.as_weak();
     let push = Rc::new(move || {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(weak);
         // ⚠ `Window::size()` 是**物理**像素，而 `.slint` 布局按逻辑点排 ⇒ 必须除掉缩放比，
         // 否则 1.5 倍屏上注入 1050 而不是 700。
         let scale = ui.window().scale_factor();
@@ -3042,9 +3055,7 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
     ui.on_track_rename(move |index: i32, new_name: slint::SharedString| {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(weak);
         let Some(track_id) = track_id_at(&ui, index) else {
             return;
         };
@@ -3109,9 +3120,7 @@ pub fn wire_clip_gain_apply(ui: &MainWindow, port: &Rc<UndoPort>) {
     let port = Rc::clone(port);
     ui.on_clip_gain_apply(
         move |clip_ulid: slint::SharedString, gain_text: slint::SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             clip_menu_set_gain(&ui, &port, clip_ulid.as_str(), gain_text.as_str());
         },
     );
@@ -3130,9 +3139,7 @@ pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     let port = Rc::clone(port);
     ui.on_clip_rename(
         move |clip_ulid: slint::SharedString, new_name: slint::SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Ok(placement_id) = clip_ulid.parse::<yeban_model::EntityId>() else {
                 return;
             };
@@ -3171,9 +3178,7 @@ pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_track_arm(ui: &MainWindow) {
     let weak = ui.as_weak();
     ui.on_track_arm_toggle(move |index: i32| {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(weak);
         let Some(index) = usize::try_from(index).ok() else {
             return;
         };
@@ -3209,9 +3214,7 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |click_x, click_y| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
                 return;
             }
@@ -3271,9 +3274,7 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_automation_lane_hit({
         let weak = weak.clone();
         move |_x, y| {
-            let Some(ui) = weak.upgrade() else {
-                return false;
-            };
+            let ui = try_upgrade_ui!(weak, false);
             if !ui.get_automation_visible() {
                 return false;
             }
@@ -3308,9 +3309,7 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |click_x, click_y| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
                 return;
             }
@@ -3374,9 +3373,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |x, y| -> bool {
-            let Some(ui) = weak.upgrade() else {
-                return false;
-            };
+            let ui = try_upgrade_ui!(weak, false);
             if !ui.get_automation_visible() {
                 return false;
             }
@@ -3408,9 +3405,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |grab_x, grab_y, drop_x, drop_y| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(ops) = port
@@ -3463,9 +3458,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |click_x, click_y| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
                 report_rejected(&ui, "自动化曲线切换：泳道未显示");
                 return;
@@ -3533,9 +3526,7 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |lane_index: i32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
                 report_rejected(&ui, "自动化写入模式：泳道未显示");
                 return;
@@ -3620,9 +3611,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |click_x, click_y| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
                 report_rejected(&ui, "自动化点删除：泳道未显示");
                 return;
@@ -7549,9 +7538,7 @@ pub fn wire_input_monitor(
         let runtime = Rc::clone(&runtime);
         let engine = engine.clone();
         ui.on_input_monitor_toggle(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let enabled = {
                 let mut state = runtime.borrow_mut();
                 state.enabled = !state.enabled;
@@ -7590,9 +7577,7 @@ pub fn wire_input_monitor(
         let runtime = Rc::clone(&runtime);
         let engine = engine.clone();
         ui.on_input_monitor_retry(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let enabled = runtime.borrow().enabled;
             if !enabled {
                 report_notice(&ui, "输入监听是关的；先打开监听再重试输入设备", true);
@@ -7628,12 +7613,8 @@ pub fn wire_input_monitor(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(50),
         move || {
-            let Some(ui) = tick_weak.upgrade() else {
-                return;
-            };
-            let Some(runtime) = tick_runtime.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(tick_weak);
+            let runtime = try_upgrade_ui!(tick_runtime);
             if !runtime.borrow().enabled {
                 return;
             }
@@ -7767,15 +7748,11 @@ pub fn wire_audio_settings(
                 slint::TimerMode::Repeated,
                 std::time::Duration::from_millis(50),
                 move || {
-                    let Some(ui) = tick_weak.upgrade() else {
-                        return;
-                    };
+                    let ui = try_upgrade_ui!(tick_weak);
                     if !ui.get_audio_settings_open() {
                         return;
                     }
-                    let Some(state) = tick_state.upgrade() else {
-                        return;
-                    };
+                    let state = try_upgrade_ui!(tick_state);
                     let mut peak = 0.0_f32;
                     let mut has_source = false;
                     let mut tone_finished = false;
@@ -9154,9 +9131,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let project = port.project();
             let display = display_track(&ui, &project);
             let Some(track) = display else {
@@ -9178,9 +9153,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let weak = weak.clone();
         let port = Rc::clone(port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let project = port.project();
             let display = display_track(&ui, &project);
             let Some(track) = display else {
@@ -10030,9 +10003,7 @@ impl EqCurveWiring {
     }
 
     fn drag(&self, weak: &slint::Weak<MainWindow>, norm_x: f32, norm_y: f32) {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(weak);
         let selected = selected_track_id(&ui);
         let (p_name, target_val, opt_sec) =
             crate::bridge::resolve_eq_curve_drag_params(norm_x, norm_y);
@@ -10123,9 +10094,7 @@ impl EqCurveWiring {
     }
 
     fn release(&self, weak: &slint::Weak<MainWindow>) {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(weak);
         let taken = std::mem::replace(&mut *self.gesture.borrow_mut(), EqCurveGesture::Idle);
         let EqCurveGesture::Dragging {
             track_id,
@@ -10498,9 +10467,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |destination: SharedString| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(valid_aux) = port.with_project(|project| {
                 !destination.is_empty()
                     && crate::bridge::send_aux_target_by_id(project, &destination).is_some()
@@ -13523,9 +13490,7 @@ fn wire_transport_with_wiring(
     let quantization_ui = slint::ComponentHandle::as_weak(ui);
     let quantization_undo = undo.clone();
     ui.on_transport_set_launch_quantization(move |index| {
-        let Some(ui) = quantization_ui.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(quantization_ui);
         let Some(value) = launch_quantization_from_index(index) else {
             report_notice(&ui, &format!("启动量化档位无效（{index}）"), true);
             return;
@@ -14772,9 +14737,7 @@ impl RecordControl {
 
     /// ⭐ **T-FIX-1909**：读一次 live 快照并写进界面。⛔ 只读，绝不在这里停录。
     fn refresh_record_live_status(&self) {
-        let Some(ui) = self.ui.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(self.ui);
         // ⭐ T-FIX-2006051：100 ms live 轮询里的监听镜面（变化守卫在
         // `sync_input_monitor_view` 内，只在（开关，状态文本）变化时写界面）。
         // 接住 GUI 事件之外的变化：撤销/重做改武装（`Op::SetTrackArmed` 不经
@@ -15147,9 +15110,7 @@ impl RecordControl {
         latency_ms: Option<f32>,
         compensation: Option<TakeCompensation>,
     ) {
-        let Some(ui) = self.ui.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(self.ui);
         let Some(comp) = compensation else {
             return;
         };
@@ -15233,9 +15194,7 @@ impl RecordControl {
 
     /// ⭐ T-ISS-MX6IZQJT：把引擎当前走带读数推给界面（读不到就跳过，⛔ 不编读数）。
     fn publish_record_transport(&self, port: &dyn CountInEnginePort) {
-        let Some(ui) = self.ui.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(self.ui);
         if let Some(reading) = port.transport_reading() {
             apply_transport(&ui, reading);
         }
@@ -15640,9 +15599,7 @@ impl RecordControl {
     /// 闭包传一次就被移走）。
     fn resolve_target(&self) -> crate::record_landing::RecordTarget {
         use crate::record_landing::RecordTarget;
-        let Some(ui) = self.ui.upgrade() else {
-            return RecordTarget::NoSelection;
-        };
+        let ui = try_upgrade_ui!(self.ui, RecordTarget::NoSelection);
         // UI 读数先取好（⛔ 不在工程借用里读 UI）：待录数组／行／选中轨。
         let arms: Vec<bool> = ui.get_track_arms().iter().collect();
         let rows: Vec<_> = ui.get_tracks().iter().collect();
@@ -17515,9 +17472,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let weak = ui.as_weak();
         move |x1, y1, x2, y2, additive, subtractive| {
             use slint::Model as _;
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             ui.set_last_edit_surface("arrangement".into());
             let compute_marquee = |project: Option<&yeban_model::YebanProjectV1>| {
                 let fresh = project.and_then(|p| project_with_view_state(p, &ui).ok());
@@ -17575,9 +17530,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     ui.on_clip_double_click({
         let weak = ui.as_weak();
         move |clip_ulid| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             ui.invoke_clip_select(clip_ulid);
             // ⭐ T-FIX-1088：双击打开卷帘 ⇒ 最后编辑面记 "roll"，盖掉上面
             //    `on_clip_select` 写的 "arrangement"（用户接下来是在卷帘里干活）。
@@ -17592,9 +17545,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     ui.on_set_loop_from_selection({
         let weak = ui.as_weak();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let fresh = undo_for_loop.as_ref().and_then(|port| {
                 port.with_project(|project| project_with_view_state(project, &ui).ok())
                     .flatten()
@@ -18589,9 +18540,7 @@ pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
     ui.on_time_signature_commit(move |text| {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(weak);
         let playhead = playhead_tick(&ui);
         let Some(ops_res) =
             port.with_project(|project| time_signature_commit_ops_for(project, &text, playhead))
@@ -21486,9 +21435,7 @@ pub fn wire_open_project(
         let state = drain_state.clone();
         let runtime = Rc::clone(&drain_runtime);
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             apply_pending_open_project(&ui, &state, &runtime);
         });
     });
@@ -21497,9 +21444,7 @@ pub fn wire_open_project(
     let progress_state = state.clone();
     let progress_weak = ui.as_weak();
     ui.on_open_project_progress_requested(move || {
-        let Some(ui) = progress_weak.upgrade() else {
-            return;
-        };
+        let ui = try_upgrade_ui!(progress_weak);
         apply_open_project_progress(&ui, &progress_state);
     });
     // ③ 取消（加载行的按钮）：只置标志 —— 工作线程在阶段之间检查它；
@@ -21590,9 +21535,7 @@ pub fn wire_open_project(
         let start_open = Rc::clone(&start_open);
         let w = ui.as_weak();
         ui.on_open_project_save_and_continue(move || {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             // 与 save_first / 退出 / 新建保护同款：先清读数 → 触发那一个保存回调 → 读结果。
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
@@ -24998,12 +24941,8 @@ fn import_audio_path_with_placement(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(50),
         move || {
-            let Some(ui) = tick_weak.upgrade() else {
-                return;
-            };
-            let Some(state) = tick_state.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(tick_weak);
+            let state = try_upgrade_ui!(tick_state);
             poll_audio_import(&ui, &tick_port, &state);
         },
     );
@@ -25094,9 +25033,7 @@ pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
     let port = Rc::clone(port);
     ui.on_drop_files(
         move |data: slint::private_unstable_api::re_exports::DataTransfer| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let paths: Vec<_> = match data.file_paths() {
                 Ok(iter) => iter.collect(),
                 Err(_) => {
@@ -33144,9 +33081,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     {
                         return;
                     }
-                    let Some(ui) = weak.upgrade() else {
-                        return;
-                    };
+                    let ui = try_upgrade_ui!(weak);
                     match result {
                         Ok((rows, skipped, missing, message)) => {
                             if let Some(message) = skipped {
@@ -33211,9 +33146,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_apply = port.clone();
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_apply(move |preset_id| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = port_apply.as_ref() else {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
@@ -33265,9 +33198,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_save = port.clone();
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_save(move |name, _scope| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = port_save.as_ref() else {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
@@ -33314,9 +33245,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_delete = port.clone();
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_delete(move |preset_id| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = port_delete.as_ref() else {
                 return fail(&ui, "当前没有可提交的工程会话".to_owned());
             };
@@ -33386,9 +33315,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_rename = port.clone();
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_rename(move |preset_id, name| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = port_rename.as_ref() else {
                 return fail(&ui, "当前没有可提交的工程会话".to_owned());
             };
@@ -33464,9 +33391,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let port_bypass = port.clone();
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_bypass_toggle(move |bypassed| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = port_bypass.as_ref() else {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
@@ -42751,9 +42676,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let view = Rc::clone(&view);
         move |index, text| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let new_vel = match parse_velocity_text(text.as_str()) {
                 Ok(value) => value,
                 Err(reason) => {
@@ -42814,9 +42737,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let w = weak.clone();
         let port = Rc::clone(port);
         move |text| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let new_vel = match parse_velocity_text(text.as_str()) {
                 Ok(value) => value,
                 Err(reason) => {
@@ -42886,9 +42807,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = ui.as_weak();
         let port = Rc::clone(port);
         ui.on_note_channel_step(move |step: i32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if step == 0 {
                 return;
             }
@@ -43557,9 +43476,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
         let selection = selection_for_marquee;
         let port = port_for_marquee;
         ui.on_roll_marquee(move |x1, y1, x2, y2, additive| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             // ⭐ T-FIX-1088：卷帘框选 ⇒ 最后编辑面记 "roll"（与单击派发器同款）。
             ui.set_last_edit_surface("roll".into());
             // ⭐ T-FIX-213（204 复验否决 V1）：选区事实源是界面属性 `selected-ulids`，
@@ -49665,9 +49582,7 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |x: f32, y: f32| -> SharedString {
-            let Some(ui) = weak.upgrade() else {
-                return SharedString::default();
-            };
+            let ui = try_upgrade_ui!(weak, SharedString::default());
             let Some(Ok(view)) = port.with_project(|project| project_with_view_state(project, &ui))
             else {
                 return SharedString::default();
@@ -56550,9 +56465,7 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     ui.on_piano_note_select({
         let w = weak.clone();
         move |id| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let count = ui.get_note_ulids().row_count();
             let selected: Vec<bool> = (1..=count).map(|n| n as i32 == id).collect();
             let hits = selected.iter().filter(|v| **v).count();
@@ -56574,9 +56487,7 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     ui.on_browser_item_load({
         let w = weak.clone();
         move |name| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             ui.set_sidebar_search(name.clone());
             ui.invoke_sidebar_search_changed(name.clone());
             let lower = name.as_str().to_ascii_lowercase();
@@ -56631,9 +56542,7 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     ui.on_ara_bind_drain_requested({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
                 return;
             };
@@ -58642,9 +58551,7 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |ulid, side| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let side = match side.as_str() {
                 "in" => ClipFadeSide::In,
                 "out" => ClipFadeSide::Out,
@@ -58678,9 +58585,7 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, edge: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                return false;
-            };
+            let ui = try_upgrade_ui!(weak, false);
             begin_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
         }
     });
@@ -58688,9 +58593,7 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             preview_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), x);
         }
     });
@@ -58698,18 +58601,14 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |clip_ulid: SharedString, x: f32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             commit_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), x);
         }
     });
     ui.on_clip_fade_drag_cancel({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             cancel_clip_fade_drag(&ui);
         }
     });
@@ -58804,9 +58703,7 @@ pub fn wire_aether_actions(
         let weak = weak.clone();
         let last = Rc::clone(&last_stems_output_dir);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(dir) = last.borrow().clone() else {
                 // 按钮只在有目录时可见，这条是兜底（判据直接调回调时可达）：
                 // 中性说明，不报错 —— 没有可开的目录不是一次失败。
@@ -58874,9 +58771,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32, db: f32| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(track_id) = track_id_at(&ui, id - 1) else {
                 return;
             };
@@ -58902,9 +58797,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32, pan: f32| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let clamped = pan.clamp(-1.0, 1.0);
             let Some(track_id) = track_id_at(&ui, id - 1) else {
                 return;
@@ -58935,9 +58828,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32, inst: SharedString| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let inst_str = inst.as_str();
             match inst_str {
                 "fx:eq" => {
@@ -59071,9 +58962,7 @@ pub fn wire_aether_actions(
     ui.on_track_instrument_preview({
         let w = weak.clone();
         move |_id: i32, inst: SharedString| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let inst_str = inst.as_str();
             let known = crate::bridge::synth_preset_definition(inst_str).is_some()
                 || matches!(
@@ -59099,9 +58988,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32, inst: SharedString, label: SharedString| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let before = port.revision_key();
             ui.invoke_track_instrument_change(id, inst.clone());
             if port.revision_key() == before {
@@ -59190,9 +59077,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |row: i32, step: i32| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let pitch =
                 crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0);
             let start_tick = u64::try_from(step.max(0)).unwrap_or(0) * 240;
@@ -59827,9 +59712,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |text| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let new_key_signature = if text.as_str().starts_with("key:") {
                 // T-FIX-1018：界面回送的是稳定身份 token；认不出就响亮报错并拒绝提交。
                 match parse_scale_key_token(text.as_str()) {
@@ -59865,9 +59748,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |device, param, value| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let preferred = ui.get_selected_track_id();
             let Some(Some((track_id, slot_index, param_index, old_val))) =
                 port.with_project(|project| {
@@ -59900,9 +59781,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         let view = Rc::clone(&view);
         move |id| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(Some((track_id, clip_id, note_id, previous_note))) =
                 port.with_project(|project| {
                     let borrowed = view.borrow();
@@ -59931,9 +59810,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         let view = Rc::clone(&view);
         move |id, velocity| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(Some((track_id, clip_id, note_id, note))) = port.with_project(|project| {
                 let borrowed = view.borrow();
                 aether_note_ref(&ui, &borrowed, project, id)
@@ -59962,9 +59839,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         let view = Rc::clone(&view);
         move |id| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(Some((track_id, clip_id, _note_id, note))) = port.with_project(|project| {
                 let borrowed = view.borrow();
                 aether_note_ref(&ui, &borrowed, project, id)
@@ -60003,9 +59878,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |row, step| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(project) = port.try_project() else {
                 return;
             };
@@ -60135,9 +60008,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let view = Rc::clone(&view);
         move |track_id, clip_idx| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(track_index) = usize::try_from(track_id)
                 .ok()
                 .and_then(|id| id.checked_sub(1))
@@ -60188,9 +60059,7 @@ pub fn wire_aether_actions(
         let engine = Rc::clone(&engine);
         let port = Rc::clone(&port);
         move |chord| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let pitches = match parse_chord_pitches(chord.as_str()) {
                 Ok(pitches) => pitches,
                 Err(err) => {
@@ -60214,9 +60083,7 @@ pub fn wire_aether_actions(
         let engine = Rc::clone(&engine);
         let port = Rc::clone(&port);
         move |key, row| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let pitch = parse_pitch_name(key.as_str()).unwrap_or_else(|| {
                 crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0)
             });
@@ -60248,9 +60115,7 @@ pub fn wire_aether_actions(
         type TargetCache = Option<(Revision, Target)>;
         let target_cache: Rc<RefCell<TargetCache>> = Rc::new(RefCell::new(None));
         move |key, row| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let pitch = parse_pitch_name(key.as_str()).unwrap_or_else(|| {
                 crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0)
             });
@@ -60288,9 +60153,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         let active_keys = Rc::clone(&active_pressed_keys);
         move |lane| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let Some(pitch) = crate::bridge::pitch_for_roll_row_with_base(lane, roll_base_pitch(&ui))
             else {
                 // T-FIX-764：行号越界必须响亮拒绝，不静默吞掉。
@@ -60349,9 +60212,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         let active_keys = Rc::clone(&active_pressed_keys);
         move |lane| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let target = active_keys.borrow_mut().remove(&lane).or_else(|| {
                 let pitch =
                     crate::bridge::pitch_for_roll_row_with_base(lane, roll_base_pitch(&ui))?;
@@ -60379,9 +60240,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |delta| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             let current = i32::from(roll_base_pitch(&ui));
             if (delta < 0 && current <= 24) || (delta > 0 && current >= 96) {
                 return;
@@ -60489,9 +60348,7 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move || {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(w);
             ui.set_track_height_percent(100);
             ui.set_track_height_override_ids(ModelRc::new(VecModel::from(
                 Vec::<SharedString>::new(),
@@ -62258,9 +62115,7 @@ pub fn wire_missing_sounds_dialog(
         let weak = ui.as_weak();
         let rows = Rc::clone(&rows);
         move |index, pack_id, pack_name| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if pack_id.is_empty() {
                 return;
             }
@@ -62288,9 +62143,7 @@ pub fn wire_missing_sounds_dialog(
         let weak = ui.as_weak();
         let rows = Rc::clone(&rows);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(row) = rows
                 .borrow()
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
@@ -62322,9 +62175,7 @@ pub fn wire_missing_sounds_dialog(
         let weak = ui.as_weak();
         let rows = Rc::clone(&rows);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             // 行号必须仍对应一条现存轨：回调是槽位制的，删行后旧点击不能打开空面板。
             if rows
                 .borrow()
@@ -62343,9 +62194,7 @@ pub fn wire_missing_sounds_dialog(
     ui.on_missing_close({
         let weak = ui.as_weak();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let was_open = ui.get_missing_sounds_open();
             ui.set_missing_sounds_open(false);
             if was_open {
@@ -62691,9 +62540,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let port = port.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             ui.set_plugin_panel_open(true);
             ui.set_plugin_target_label(plugin_target_label(&ui, port.as_deref()).into());
             ui.set_plugin_error("".into());
@@ -62731,9 +62578,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if state.borrow().scan_rx.is_some() {
                 ui.set_plugin_scan_status("扫描尚未结束…".into());
                 return;
@@ -62758,9 +62603,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let received = {
                 let mut state = state.borrow_mut();
                 let Some(rx) = state.scan_rx.as_ref() else {
@@ -62794,9 +62637,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move |index: i32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Ok(index) = usize::try_from(index) else {
                 return;
             };
@@ -62821,9 +62662,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(row) = state
                 .borrow()
                 .rows
@@ -62882,9 +62721,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let state = Rc::clone(&state);
         let load_state = load_state.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = port.as_deref() else {
                 ui.set_plugin_error("没有撤销会话，插件装载未提交".into());
                 return;
@@ -62987,9 +62824,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let port = port.clone();
         let load_state = load_state.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             apply_pending_plugin_load(&ui, &load_state, port.as_deref());
         }
     });
@@ -63014,9 +62849,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move |index: i32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let Ok(index) = usize::try_from(index) else {
                 return;
             };
@@ -63034,9 +62867,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let plugin_path = ui.get_ara_plugin_path().to_string();
             let wav_path = ui.get_ara_wav_path().to_string();
             if plugin_path.trim().is_empty() {
@@ -63198,9 +63029,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let id = {
                 let state_borrow = state.borrow();
                 state_borrow
@@ -63243,9 +63072,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             if state.borrow().render_rx.is_some() {
                 ui.set_ara_status("ARA 渲染尚未结束…".into());
                 return;
@@ -63328,9 +63155,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = try_upgrade_ui!(weak);
             let message = {
                 let mut state_borrow = state.borrow_mut();
                 let Some(rx) = state_borrow.render_rx.as_ref() else {
