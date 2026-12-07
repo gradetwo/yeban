@@ -1492,7 +1492,7 @@ D24 的结论不变（不捆绑字体），但**理由要改成"依赖系统字�
 
 | HD | 要做什么 | 地盘 | 状态 |
 | :--- | :--- | :--- | :--- |
-| HD-20 | **删除裸 JSON 兼容读路径**（`yeban-mcp` 的 `bare-json` + `yeban-app` 的 `DocumentFormat::ProjectJson`）；容器成为唯一格式 | `yeban-app`（**进行中**：`line/app-no-compat`） / `yeban-mcp`（排队：等 `audio-render` 让出） | 进行中 + 排队 |
+| HD-20 | **删除裸 JSON 兼容读路径**（`yeban-mcp` 的 `bare-json` + `yeban-app` 的 `DocumentFormat::ProjectJson`）；容器成为唯一格式 | `yeban-app`（**进行中**：`line/app-no-compat`） / `yeban-mcp`（排队：等 `audio-render` 让出） | 进行中 + 排队（⚠ **2026-12-07 注**：两条线均已落地 —— app-no-compat CI run 37245680897 success；mcp-no-compat CI run 37247658327 success，活尖端 `store.rs` 0 命中） |
 | D43-收紧 | **`yeban-model` 的 40 处 `#[serde(default)]` 逐项复审**（必需 ⇒ 要求它；天然可选 ⇒ 保留）+ 随之**收紧 `schemas/project.schema.json`** | `yeban-model`（**进行中**：`line/model-no-compat`） / `schemas/**`（集成者） | 进行中 |
 | HD-21 | 新增 JSON-RPC **`-32010 ACTION_FAILED`**（"已接线但执行失败"档）并把管理动作的失败如实归到它 | `yeban-ui-mcp` + `yeban-mcp` | **排队**（等 `engine-mix` / `audio-render` 让出这两处） |
 | HD-23 | `history.dag` 版本信封 —— **D43 之后判定为不必要**（版本只用于**拒绝不匹配**，不用于兼容多版本） | — | **已关闭**（依 D43） |
@@ -1577,6 +1577,9 @@ D24 的结论不变（不捆绑字体），但**理由要改成"依赖系统字�
 - **两条线都遵守了"证据反转"纪律**：删除兼容后不是"没人测了"，而是把原判据**反转**成
   "必须被明确拒绝"——**删掉一条路要有机械证据证明它真的关上了**。
 - 仍未做（排队）：`yeban-mcp` 侧的 `bare-json` 分派（等 `mcp-no-compat`）与本轮已派发的全量验证。
+  （⚠ **2026-12-07 注**：`mcp-no-compat` 已落地并合入 main（CI run 37247658327 @ 0be9921 =
+  success），`store.rs` 的 `looks_like_container` / `ProjectFormat` / `bare-json` /
+  `load_bare_json` 在活尖端 `b5411f52` 均为 0 命中 —— 此项已完成，不再是"仍未做"。）
 
 ### L30 — 我的"本机真跑"曾经**测的不是被测对象**（两条独立的仪器缺陷）
 

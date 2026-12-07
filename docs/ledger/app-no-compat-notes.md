@@ -11,14 +11,15 @@
 - **相关规范 (Normative)**：`[ARCH-SEC-003]`（容器）、`[ARCH-SEC-004]`（原子落盘）、
   `[MUST-GATE-006]`（Zip-Slip）、`[MUST-GATE-007]`（解压炸弹）、`[MODEL-AST-002]`、
   D30（容器读法歧义用"拒绝"或"明示"消除）。
-- **地盘**：`crates/yeban-app/**` + 本台账。**没有**改其它 `crates/**`（尤其**没有**碰
+- **地盘**：`crates/yeban-app/**` + 本台账 + `docs/ledger/app-cli-notes.md` 与
+  `docs/ledger/app-completion-notes.md`（两份修订台账，见 §1.1）。**没有**改其它 `crates/**`（尤其**没有**碰
   `crates/yeban-mcp/**` —— 那边的同一条 `bare-json` 路径由另一条线处理）、根 `Cargo.toml` /
   `Cargo.lock`（**零新增依赖**）、`.github/**`、`scripts/**`、`deny.toml`、
   `docs/DEVELOPMENT_LEDGER.md`、`docs/adr/**`、`docs/YEBAN_*.md`、`schemas/**`、
   `spikes/**`、法务文件、`README*.md`。
 - 本台账**读过但未改** `docs/ledger/store-container-notes.md` §4（裸 JSON 兼容的删除条件）：
-  它描述的是 **`yeban-mcp` 的 store**，归那条线；D43 已经把 §4 的三条删除条件一次性作废
-  （不是"满足条件"，是**不再需要条件**）。
+  它描述的是 **`yeban-mcp` 的 store**，归那条线；§4.2 的三条删除条件处置如下：
+  条件 1 **已满足**，条件 2/3 **不需要**（D43：1.0.0 之前不存在兼容需求）。
 
 ---
 
@@ -52,14 +53,16 @@
 | **判据小计** | | | **+122 行** |
 | 文档 | `docs/ledger/app-cli-notes.md`（修订） | +51 / −25 | +26 |
 | 文档 | `docs/ledger/app-completion-notes.md`（修订） | +7 / −0 | +7 |
-| 文档 | 本台账（新增） | +231 / −0 | +231 |
+| 文档 | 本台账（新增） | +233 / −0 | +233 |
 
 **口径说明（防止误读）**：这条工作线的**生产代码净删 74 行**（兼容分支、形态枚举、错误变体、
 封装函数、文档承诺整段消失）。判据与文档净增是**任务本身的要求**（判据要**反转并扩容**，
 notes 是新交付物）—— 不是"没删掉"。全仓 `git diff --cached --stat` 为
-`8 files changed, 594 insertions(+), 282 deletions(-)`；**没有任何一份未打算删的文件出现净删**
-（逐文件核对：唯一的删除集中在 `src/open.rs`（−193）与 `docs/ledger/app-cli-notes.md`（−25，
-是我自己改写的 §5.1 旧文本），见 §6 的提交前检查）。
+`8 files changed, 596 insertions(+), 282 deletions(-)`；**没有任何一份未打算删的文件出现净删**
+（逐文件核对：按**净值**计，唯一的净删在 `src/open.rs`（−12）；毛删除则分布在六处：
+`src/open.rs`（−193）、`src/cli.rs`（−38）、`docs/ledger/app-cli-notes.md`（−25，
+是我自己改写的 §5.1 旧文本）、`tests/cli_contract.rs`（−23）、`src/lib.rs`（−2）、
+`src/main.rs`（−1），见 §6 的提交前检查）。
 
 ### 1.2 **保留**的东西（D43 不解除的部分）
 
@@ -222,9 +225,10 @@ exit=3
 
 ### 7.1 边界（如实登记）
 
-- **`yeban-mcp` 的同一条路径不在本条线**：`crates/yeban-mcp/src/domain/store.rs` 的
-  `looks_like_container` / `ProjectFormat` / `bare-json` 由另一条线按 D43 处理。
-  在那条线落地之前，**MCP 侧仍然能读裸 JSON** —— 这是**已知的暂时不一致**，不是静默降级。
+- **`yeban-mcp` 的同一条路径已由另一条线按 D43 删除**（`line/mcp-no-compat`，
+  见 [`mcp-no-compat-notes.md`](mcp-no-compat-notes.md)）：`crates/yeban-mcp/src/domain/store.rs` 的
+  `looks_like_container` / `ProjectFormat` / `bare-json` / `load_bare_json` 在活尖端
+  均为 **0 命中**。本节原登记的"暂时不一致"**已关闭**（2026-12-07 复核，活尖端 `b5411f52`）。
 - **`.yeban` 以外的导入格式**（`.mid` / `.als` / 音频）仍然没有；本条线只删兼容。
 
 ### 7.2 needs
@@ -232,7 +236,7 @@ exit=3
 | # | 需要谁 | 事项 |
 | :-- | :--- | :--- |
 | needs-1 | 集成者 / 文档 | README / 官网不要再写"可以打开散落的 `project.json`"；`app-cli-notes.md` §6 的诚实说明已加"非容器被明确拒绝"一条 |
-| needs-2 | 另一条线（`yeban-mcp`） | 按 D43 删掉 store 的裸 JSON 读路径，让"容器是唯一格式"在**进程边界**上也成立 |
+| needs-2 | 另一条线（`yeban-mcp`） | ~~按 D43 删掉 store 的裸 JSON 读路径，让"容器是唯一格式"在**进程边界**上也成立~~ **已关闭**（2026-12-07 复核：`store.rs` 0 命中，见 `mcp-no-compat-notes.md`） |
 | needs-3 | 集成者 | `docs/DEVELOPMENT_LEDGER.md` / `gate-status.md` 若要登记"`--open` 对非容器文件精确拒绝"，请引用本台账；本线**不改**这些共享文件 |
 
 ### 7.3 pending
