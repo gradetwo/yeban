@@ -76,7 +76,7 @@ Na interface gráfica, ao clicar em Exportar com um arquivo de mesmo nome já no
   \item Clicar em «Cancelar»: nada acontece — nem renderização nem escrita, o arquivo de destino fica exatamente como estava; o recibo registra uma linha \texttt{outcome=cancelled} e um aviso diz que a exportação WAV foi cancelada e o arquivo de destino não foi escrito.
 \end{itemize}
 
-A confirmação é de uso único: exportar novamente para o mesmo destino pergunta de novo, e mudar o caminho com a camada aberta faz o novo destino perguntar de novo. A linha de comando \texttt{--export-wav} não tem interruptor de sobrescrita: um destino existente falha diretamente com um erro pedindo outro nome de arquivo ou caminho (o texto do erro é chinês em todos os idiomas) e nada é escrito. Para stems, veja a seção de stems deste capítulo: um arquivo de destino existente rejeita todo o lote — sem renomear nem sobrescrever. Nenhuma via de exportação acrescenta jamais um número de série automático: para manter o arquivo antigo, escolha antes outro nome ou caminho.
+A confirmação é de uso único: exportar novamente para o mesmo destino pergunta de novo, e mudar o caminho com a camada aberta faz o novo destino perguntar de novo. A linha de comando \texttt{--export-wav} não tem interruptor de sobrescrita: um destino existente falha diretamente com um erro pedindo outro nome de arquivo ou caminho (o texto do erro é chinês em todos os idiomas) e nada é escrito. Para stems, veja a seção de stems deste capítulo: o MCP e a linha de comando rejeitam todo o lote assim que existe um arquivo de destino; na GUI, no diretório padrão, a exportação primeiro pede confirmação de sobrescrita e, após a confirmação, apaga os arquivos existentes antes de continuar; se você escolher outro diretório na GUI, essa verificação prévia é ignorada e o backend rejeita todo o lote. Nenhuma via de exportação acrescenta jamais um número de série automático: para manter o arquivo antigo, escolha antes outro nome ou caminho.
 
 \subsection{Ler o recibo de exportação}
 
@@ -208,6 +208,17 @@ a exportação recai em um diretório fixo:
         diretório temporário do sistema. Os arquivos ali podem ser removidos pela limpeza do
         sistema, então mova a tempo os stems que quiser guardar.
 \end{itemize}
+
+\subsection{Quando os destinos de stems já existem: a confirmação de sobrescrita}
+
+Na GUI, iniciar uma exportação de stems enquanto algum arquivo de destino já existe na pasta padrão de stems abre um diálogo de confirmação antes do seletor de pastas. Seu título é ``Os arquivos de destino dos stems já existem''; ele lista os arquivos existentes e pergunta ``Os seguintes arquivos de stems já existem. Sobrescrever?''
+
+\begin{itemize}
+  \item Clique em ``Sobrescrever'': os arquivos antigos listados são apagados e a exportação continua até o seletor de pastas. A confirmação é lembrada pelo resto da sessão --- as exportações de stems seguintes não perguntam de novo até reiniciar o aplicativo.
+  \item Clique em ``Cancelar'': nada é gravado e a exportação é cancelada; iniciar a exportação de novo pergunta de novo.
+\end{itemize}
+
+Se não existir nenhum arquivo de destino, a exportação vai direto ao seletor de pastas sem diálogo. O diálogo cobre apenas a pasta padrão de stems: se você escolher outra pasta no seletor e já existirem destinos lá, não há uma segunda confirmação --- o backend rejeita todo o lote com um erro de conflito.
 
 \subsection{Confira o recibo, não apenas ``concluído''}
 

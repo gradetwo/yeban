@@ -72,7 +72,7 @@ Dans l'interface graphique, cliquer sur Exporter alors qu'un fichier du même no
   \item Cliquer sur « Annuler » : il ne se passe rien — ni rendu ni écriture, le fichier cible reste exactement tel quel ; le reçu note une ligne \texttt{outcome=cancelled} et un toast indique que l'export WAV a été annulé et que le fichier cible n'a pas été écrit.
 \end{itemize}
 
-La confirmation est à usage unique : exporter à nouveau vers la même cible redemande, et changer le chemin pendant que la couche est ouverte fait redemander pour la nouvelle cible. La ligne de commande \texttt{--export-wav} n'a pas d'option d'écrasement : une cible existante échoue directement avec une erreur demandant un autre nom de fichier ou chemin (le texte de l'erreur est en chinois dans toutes les langues) et rien n'est écrit. Pour les stems, voir la section des stems de ce chapitre : un fichier cible existant rejette tout le lot — ni renommage ni écrasement. Aucune voie d'export n'ajoute jamais de numéro de série automatique : pour garder l'ancien fichier, choisissez d'abord un autre nom ou chemin.
+La confirmation est à usage unique : exporter à nouveau vers la même cible redemande, et changer le chemin pendant que la couche est ouverte fait redemander pour la nouvelle cible. La ligne de commande \texttt{--export-wav} n'a pas d'option d'écrasement : une cible existante échoue directement avec une erreur demandant un autre nom de fichier ou chemin (le texte de l'erreur est en chinois dans toutes les langues) et rien n'est écrit. Pour les stems, voir la section des stems de ce chapitre : MCP et la ligne de commande rejettent tout le lot dès qu'un fichier cible existe ; dans l'interface, dans le répertoire par défaut, l'export demande d'abord confirmation d'écrasement et, après confirmation, supprime les fichiers existants avant de continuer ; si vous choisissez un autre répertoire dans l'interface, cette vérification préalable est ignorée et le backend rejette tout le lot. Aucune voie d'export n'ajoute jamais de numéro de série automatique : pour garder l'ancien fichier, choisissez d'abord un autre nom ou chemin.
 
 \subsection{Lire le reçu d'exportation}
 
@@ -203,6 +203,17 @@ par MCP), l'exportation retombe sur un répertoire fixe :
         répertoire temporaire du système. Les fichiers qui s'y trouvent peuvent être supprimés
         par le nettoyage du système — déplacez à temps les stems que vous voulez garder.
 \end{itemize}
+
+\subsection{Quand des cibles de stems existent déjà : la confirmation d'écrasement}
+
+Dans l'interface, lancer un export de stems alors qu'un fichier de destination existe déjà dans le dossier de stems par défaut ouvre une boîte de dialogue de confirmation avant le sélecteur de dossier. Son titre est ``Les fichiers de destination des stems existent déjà'' ; elle énumère les fichiers existants et demande ``Les fichiers de stems suivants existent déjà. Écraser ?''
+
+\begin{itemize}
+  \item Cliquer sur ``Écraser'' : les anciens fichiers énumérés sont supprimés et l'export continue vers le sélecteur de dossier. La confirmation est mémorisée pour le reste de la session --- les exports de stems ultérieurs ne redemandent plus jusqu'au redémarrage de l'application.
+  \item Cliquer sur ``Annuler'' : rien n'est écrit et l'export est abandonné ; relancer l'export redemande.
+\end{itemize}
+
+Si aucun fichier cible n'existe, l'export passe directement au sélecteur de dossier sans dialogue. La boîte de dialogue ne couvre que le dossier de stems par défaut : si vous choisissez un autre dossier dans le sélecteur et que des cibles y existent déjà, il n'y a pas de seconde confirmation --- le backend rejette tout le lot avec une erreur de conflit.
 
 \subsection{Vérifier le reçu, pas seulement « terminé »}
 

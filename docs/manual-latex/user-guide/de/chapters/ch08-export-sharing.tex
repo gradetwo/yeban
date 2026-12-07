@@ -219,6 +219,17 @@ der Export auf ein festes Verzeichnis zurück:
         entfernt werden — verschieben Sie Stems, die Sie behalten wollen, rechtzeitig.
 \end{itemize}
 
+\subsection{Wenn Stem-Ziele bereits existieren: die Überschreibbestätigung}
+
+Beginnt in der GUI ein Stem-Export, während im Standard-Stems-Ordner bereits eine Stem-Zieldatei existiert, so öffnet sich vor der Ordnerauswahl ein Bestätigungsdialog. Sein Titel lautet ``Stem-Zieldateien existieren bereits''; er listet die vorhandenen Dateien und fragt ``Die folgenden Stem-Dateien existieren bereits. Überschreiben?''
+
+\begin{itemize}
+  \item Klick auf ``Überschreiben'': Die aufgeführten alten Dateien werden gelöscht und der Export fährt mit der Ordnerauswahl fort. Die Bestätigung gilt für den Rest der Sitzung --- spätere Stem-Exporte fragen bis zum Neustart der App nicht erneut.
+  \item Klick auf ``Abbrechen'': Es wird nichts geschrieben und der Export abgebrochen; ein erneuter Start des Exports fragt erneut.
+\end{itemize}
+
+Existiert keine Zieldatei, geht der Export ohne Dialog direkt zur Ordnerauswahl. Der Dialog deckt nur den Standard-Stems-Ordner ab: Wählt man im Dialog einen anderen Ordner und existieren dort bereits Ziele, gibt es keine zweite Bestätigung --- stattdessen lehnt das Backend den ganzen Stapel mit einem Konfliktfehler ab.
+
 \subsection{Die Quittung prüfen, nicht nur „fertig“}
 
 Die Stem-Quittung ist eine Gruppe strukturierter Felder (outcome/dir/stems/skipped/bytes/manifest und Audio-Clip-Anzahlen…); die lesbare Zeile lautet „Stem-Export abgeschlossen · N Stems (M übersprungen) → Ausgabeverzeichnis“. Das Präfix \texttt{exported-stems:} steht nur in der Kommandozeilen-Quittung, nicht in der GUI-Quittung. Neben der Anzahl

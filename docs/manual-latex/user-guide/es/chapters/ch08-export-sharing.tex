@@ -217,6 +217,17 @@ El directorio fijo sólo es un respaldo de la ruta de la GUI sin selector de car
         limpieza del sistema, así que mueva a tiempo los stems que quiera conservar.
 \end{itemize}
 
+\subsection{Cuando los destinos de stems ya existen: la confirmación de sobrescritura}
+
+En la GUI, iniciar una exportación de stems mientras algún archivo de destino ya existe en la carpeta predeterminada de stems abre un diálogo de confirmación antes del selector de carpetas. Su título es ``Los archivos de destino de stems ya existen''; enumera los archivos existentes y pregunta ``Los siguientes archivos de stems ya existen. ¿Sobrescribir?''
+
+\begin{itemize}
+  \item Haga clic en ``Sobrescribir'': los archivos viejos enumerados se borran y la exportación continúa hasta el selector de carpetas. La confirmación se recuerda durante el resto de la sesión --- las exportaciones de stems posteriores no vuelven a preguntar hasta reiniciar la aplicación.
+  \item Haga clic en ``Cancelar'': no se escribe nada y la exportación se cancela; volver a iniciar la exportación vuelve a preguntar.
+\end{itemize}
+
+Si no existe ningún archivo de destino, la exportación pasa directamente al selector de carpetas sin diálogo. El diálogo solo cubre la carpeta predeterminada de stems: si elige otra carpeta en el selector y ya existen destinos allí, no hay una segunda confirmación --- el backend rechaza todo el lote con un error de conflicto.
+
 \subsection{Comprueba el recibo, no solo «completo»}
 
 El recibo de stems es un conjunto de campos estructurados (outcome/dir/stems/skipped/bytes/manifest y recuentos de clips de audio…); la línea legible dice «Exportación de stems completada · N stems (M omitidos) → directorio de salida». El prefijo \texttt{exported-stems:} aparece solo en el recibo de la línea de comandos, no en el de la interfaz. Más allá del recuento de

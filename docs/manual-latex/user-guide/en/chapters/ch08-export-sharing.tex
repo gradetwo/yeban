@@ -74,7 +74,7 @@ In the graphical interface, clicking Export when a file with the same name alrea
   \item Click ``Cancel'': nothing happens — no render, no write, the target file is left exactly as it was; the receipt records one \texttt{outcome=cancelled} line, with a toast saying the WAV export was cancelled and the target file was not written.
 \end{itemize}
 
-Confirmation is one-shot: exporting to the same target again asks again, and changing the path while the layer is open makes the new target ask again. The command line \texttt{--export-wav} has no overwrite switch: an existing target fails outright with a target-already-exists error asking for a different file name or path (the error text is Chinese in every locale), and nothing is written. For stems, see the stems section of this chapter: an existing target file rejects the whole batch — no renaming, no overwriting. No export path ever auto-renames with a serial number — to keep the old file, pick a different name or path first.
+Confirmation is one-shot: exporting to the same target again asks again, and changing the path while the layer is open makes the new target ask again. The command line \texttt{--export-wav} has no overwrite switch: an existing target fails outright with a target-already-exists error asking for a different file name or path (the error text is Chinese in every locale), and nothing is written. For stems, see the stems section of this chapter: MCP and the command line reject the whole batch as soon as a target file exists; in the GUI, in the default directory, the export first asks for overwrite confirmation and, after confirmation, deletes the existing files before continuing; if you pick another directory in the GUI, that pre-check is skipped and the backend rejects the whole batch. No export path ever auto-renames with a serial number — to keep the old file, pick a different name or path first.
 
 \subsection{Read the export receipt}
 
@@ -208,6 +208,17 @@ export falls back to a fixed directory:
         \texttt{yeban-stems} folder. Files there can be removed by system cleanup, so
         move stems you want to keep.
 \end{itemize}
+
+\subsection{When stem targets already exist: the overwrite confirmation}
+
+In the GUI, starting a stem export while any stem target file already exists in the default stems folder opens a confirmation dialog before the folder picker. Its title is ``Stem target files already exist''; it lists the existing files and asks ``The following stem files already exist. Overwrite?''
+
+\begin{itemize}
+  \item Click ``Overwrite'': the listed old files are deleted and the export continues to the folder picker. The confirmation is remembered for the rest of the session --- later stem exports do not ask again until the app is restarted.
+  \item Click ``Cancel'': nothing is written and the export is aborted; starting the export again asks again.
+\end{itemize}
+
+If no target file exists, the export goes straight to the folder picker with no dialog. The dialog only covers the default stems folder: if you pick another folder in the picker and targets already exist there, there is no second confirmation --- the backend rejects the whole batch with a conflict error instead.
 
 \subsection{Check the receipt, not just "complete"}
 
