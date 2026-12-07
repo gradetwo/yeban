@@ -177,7 +177,9 @@ yeban/
 ├── docs/                   # 见 docs/README.md 的效力分级
 │   ├── adr/                # 裁决留痕
 │   └── ledger/             # 复用审计等账本附件
-└── .github/workflows/      # 自动档 ci.yml / 手动档 gates-manual.yml / 官网 site-deploy.yml
+└── .github/workflows/      # ci.yml (自动主门禁) / gates-manual.yml (手动+每日定时重活)
+                            #   / docs-manual.yml (手册与文档门禁, 路径触发) / nightly.yml (夜间构建)
+                            #   / release.yml (标签触发发布打包) / site-deploy.yml (官网, website 分支)
 ```
 
 **`crates/` 与 `spikes/` 下的每个目录都必须含合法 `Cargo.toml`**——glob 成员要求如此，
@@ -255,9 +257,19 @@ yeban/
 ④ **`git push origin --tags`**（否则归档标签只在本地，而它正是"删掉分支后历史仍在"的唯一凭据）。
 实测两处漏洞：`line/engine-mix` **已合并却从未打归档标签**（我正在清理工作树时才发现，已补 `8b36e30`）；
 `line-archive/phase-status` 与 `line-archive/schema-ratchet` **打了但从未推送**（远程没有）。
-⇒ 现在归档标签本地 **54 个**（2026-12-06 现测，`git tag -l 'line-archive/*' | wc -l`；远程并无归档标签，`git ls-remote --tags origin` 只见 `nightly` 与 `verify-c6729977`——「远程与本地一致」不成立，第 ④ 件仍待补推），本地 `line/*` 分支只剩**活跃线**。
-**核对口径**（三方一致才算干净）：`git worktree list | grep -c 'line/'` == `git branch --list 'line/*' | wc -l`
-== 远程 `line/*` 的条数。
+⇒ 现在归档标签本地 **54 个**（2026-12-06 现测，`git tag -l 'line-archive/*' | wc -l`；远程并无归档标签，`git ls-remote --tags origin` 只见 `nightly` 与 `verify-c6729977`——「远程与本地一致」不成立，第 ④ 件仍待补推）。
+
+**本地与远程不是一回事**：本地 `line/*` 分支只剩**活跃线**；origin 上退役线的 `line/*` 名字还在
+（退役四件事只删本地分支与工作树，不删远程）。⇒ 不要把本地口径套到远程，也不要把条数写成常量：
+2026-12-07 复核，`git ls-remote --heads origin 'refs/heads/line/*' | wc -l` = 24，GitHub API
+`/branches?per_page=100` 分页统计同值；审计 `T-AUDIT-20261206-180` 记的 496 条在本机复现不出来。
+条数是漂移量，引用时必须带命令与日期。
+
+**核对口径**（两层，不是一个等式）：
+1. **活跃线本地一致**：`git worktree list --porcelain | grep -c 'refs/heads/line/'` == `git branch --list 'line/*' | wc -l`
+   == 其中**已推送**的远程同名分支条数。只比活跃线，退役线不进这个等式。
+2. **退役线远程残留**：`bash scripts/dev/branch-hygiene.sh`（只读）列出「已并入 main 却仍在 origin」的 `line/*`
+   并打印删除命令；目标 **0 条**。它不为 0，说明退役只完成了本地三步，远程卫生还没做。
 
 ### 开线之前的"三问"（第 49 轮加的）
 
@@ -402,17 +414,22 @@ yeban/
    `yeban-render`）⇒ 判据文件仍然只能靠 CI（第 3 条照旧适用）。
 3. 提交前若无法覆盖，就在提交信息里明说"该 crate 的测试目标未在本机验证" —— 含混的"已验证"比不验证更糟。
 
-## 推送节奏：`ci.yml` 现在**每次 main run 自成一组** ⇒ 队列会累积（第 222 轮）
+## 推送节奏：同一 ref 的新推送**取消**在飞 run（按现行 `ci.yml`）
 
-**背景**：第 149 轮把并发组改成每次 main run 唯一，用来修掉"连推取消排队 run"（三个坑中的 cancel-in-progress）。
-**副作用**（第 222 轮实测）：run **不再互相取消**，于是**每次推送都排一条完整 CI** —— 若连续推 5 个切片，就会有 5 条
-排队等待，而它们的判决要**很久才读得到**。
+**现行规则**（`.github/workflows/ci.yml:28-36`）：并发组是 `ci-${{ github.workflow }}-${{ github.ref }}`，
+`cancel-in-progress: true`，注释里写明「旧规则(main 各自成组、不取消)已撤销」。⇒ **同一 ref 只保留最新一轮**：
+新推送到达时，在飞的上一轮被取消。**被取消的 run 不是判决**（`AGENTS.md` §6.3）——它既不是绿也不是红。
+第 222 轮记录的是旧并发组的读数（当时 main 每次推送各占一个独立组，互不取消），该规则已随 `ci.yml` 的注释一起撤销。
 
 **由此定的规矩**：
 
-1. **相关的小改合并成一次推送**：一个提交里放"实现 + 它的判据 + 记账"是合适的粒度（本会话里若干提交正是如此）；
-2. **不要把"记账提交"单独推**：文档变更也会排一条全量 CI。可以把它们**攒到下一个代码提交一起推**；
-3. **未读判决不得当成已验证**（本会话反复坚持的那条）：队列深时，本机证据（`light` + `--all-targets` clippy +
-   feature 门控判据）**只能**主张到它覆盖的范围；
-4. 若队列积压到影响判断，**优先读最新的那条**：它覆盖的代码比旧的多（旧 run 的价值主要在于定位"哪一次引入"）。
+1. **取消不等于都有判决**：连推 N 次只留下最后一轮，前 N-1 次的改动**没有各自的判决**。
+   要让每批改动都有判决，就**攒成一次推送**，不能靠"多条 run 排队"。
+2. **相关的小改合并成一次推送**：一个提交里放"实现 + 它的判据 + 记账"是合适的粒度（本会话里若干提交正是如此）。
+3. **不要把"记账提交"单独推**：文档变更也会排一条全量 CI，并取消在飞的 main run。把它们**攒到下一个代码提交一起推**。
+4. **未读判决不得当成已验证**（本会话反复坚持的那条）：被取消的 run 记为 `pending`，不许写成"通过"；
+   队列深时，本机证据（`light` + `--all-targets` clippy + feature 门控判据）**只能**主张到它覆盖的范围。
+5. **读判决先核对 head sha**：只有 head 等于当前 main 头的 run 才算 main 的绿；旧 run 的价值只在于定位"哪一次引入"。
+
+"推之前先看队列"那一侧的纪律见 §5「推 main 的纪律」；本节只讲并发组怎么算。
 
