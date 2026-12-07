@@ -97,6 +97,24 @@ fn startup_detection_and_loud_disposition() {
         "草稿写成功/失败都要进回执"
     );
     assert!(HOST.contains("autosave-recovery"), "恢复结果必须进模块回执");
+    // ⭐ LAT-B09：恢复单击**只读一遍**草稿 —— 回执要的 history/assets 事实随打开那一遍
+    // 带回（`open_runtime_facts`）；恢复处理器里不许再出现第二次 `read_project_container`。
+    let accept_start = HOST
+        .find("ui.on_recovery_accept")
+        .expect("恢复处理器必须还在 on_recovery_accept");
+    let discard_start = HOST
+        .find("ui.on_recovery_discard")
+        .expect("丢弃处理器必须还在 on_recovery_discard");
+    assert!(accept_start < discard_start, "两个处理器顺序不得颠倒");
+    let recovery_handler = &HOST[accept_start..discard_start];
+    assert!(
+        recovery_handler.contains("open_runtime_facts(&ui, &path)"),
+        "恢复必须走带回事实的单读入口（LAT-B09）"
+    );
+    assert!(
+        !recovery_handler.contains("read_project_container("),
+        "恢复处理器不许再为拼回执二次解析草稿（LAT-B09）"
+    );
     assert!(
         HOST.contains("crate::dirty_guard::mark_saved(port.display().head)"),
         "恢复后必须重设保存点，避免误报脏"

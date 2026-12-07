@@ -4143,38 +4143,26 @@ pub fn wire_autosave_and_recovery(
                 quanta,
                 after: Rc::new(|_, _, _| Ok(())),
             };
-            let history_status = std::fs::read(&path)
-                .ok()
-                .and_then(|bytes| {
-                    yeban_model::container::read_project_container(
-                        &bytes,
-                        &yeban_model::container::ContainerLimits::default(),
-                    )
-                    .ok()
-                })
-                .map_or(("history=unknown", "assets=unknown"), |archive| {
-                    (
-                        recovery_history_status(&archive),
-                        if archive.assets.is_empty() {
-                            "assets=absent"
-                        } else {
-                            "assets=included"
-                        },
-                    )
-                });
-            let result = runtime.open_runtime(&ui, &path);
-            if let Err(message) = &result {
-                let receipt = module_receipt(
-                    "autosave-recovery",
-                    &[
-                        "outcome=error".to_owned(),
-                        format!("path={}", path.display()),
-                        format!("message={message}"),
-                    ],
-                );
-                apply_module_receipt(&ui, &receipt, false);
-                return;
-            }
+            // ⭐ LAT-B09：修前这里先 `std::fs::read` + `read_project_container` 只为了
+            // 拼 `history=` / `assets=` 两行回执，随后 `open_runtime` 又把同一个文件
+            // 完整读一遍并解析（500MB 草稿 = 双份全量读 + 双份解析，单击掉帧的主因）。
+            // 现在**只读一遍**：事实随打开那一遍带回（`open_runtime_facts`），
+            // 归档搬进会话后再也读不到的那两个字段不再需要第二遍读盘。
+            let facts = match runtime.open_runtime_facts(&ui, &path) {
+                Ok(facts) => facts,
+                Err(message) => {
+                    let receipt = module_receipt(
+                        "autosave-recovery",
+                        &[
+                            "outcome=error".to_owned(),
+                            format!("path={}", path.display()),
+                            format!("message={message}"),
+                        ],
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    return;
+                }
+            };
             // ⭐ T-FIX-2005335：这一份候选已处置（内容已装进当前会话），从待恢复
             // 清单里移除，解除草稿定时器的让路门；失败则保留（上面已 return）。
             RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
@@ -4197,8 +4185,9 @@ pub fn wire_autosave_and_recovery(
                     "outcome=recovered".to_owned(),
                     format!("path={}", path.display()),
                     // T-FIX-1485：草稿带没带历史必须说出来；资产不随草稿保存。
-                    history_status.0.to_owned(),
-                    history_status.1.to_owned(),
+                    // LAT-B09：读数来自打开那一遍（`OpenArchiveFacts`），⛔ 不再二次读盘。
+                    facts.history_status().to_owned(),
+                    facts.assets_status().to_owned(),
                     draft_state,
                 ],
             );
@@ -19492,6 +19481,53 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
 ///
 /// ⚠ `open_runtime` **不**问对话框：路径由调用方（[`wire_open_project`]）给出 ——
 /// 那样"对话框被问了几次"与"路径被打开了没有"是两件可分别断言的事。
+/// 打开一份归档之后、回执要用的**事实读数**（LAT-B09）。
+///
+/// 这些事实只在「读盘 + 解析」那一遍里存在（`ProjectArchive::history_dag` /
+/// `assets`），读完之后就 move 进会话了。恢复路径此前为了拼 `history=` /
+/// `assets=` 两行回执，在 `open_runtime` 之前**自己又读了一遍**同一个文件
+/// （500MB 草稿 ⇒ 多一次全量读 + 解析）。本结构把那一遍的读数带回来，
+/// 于是回执不再需要第二遍读盘。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenArchiveFacts {
+    /// 归档里带没带 `history.dag`（撤销栈能否继续）；`None` ⇒ 读不到（如实写 unknown）。
+    pub history_restored: Option<bool>,
+    /// 归档里有没有内嵌资产字节；`None` ⇒ 读不到（如实写 unknown）。
+    pub assets_included: Option<bool>,
+}
+
+impl OpenArchiveFacts {
+    /// 事实不可得（测试替身 / 非产品实现）：回执如实写 `unknown`。
+    pub const UNKNOWN: Self = Self {
+        history_restored: None,
+        assets_included: None,
+    };
+
+    /// 回执行：`history=restored` / `history=absent` / `history=unknown`。
+    #[must_use]
+    pub const fn history_status(self) -> &'static str {
+        match self.history_restored {
+            Some(true) => "history=restored",
+            Some(false) => "history=absent",
+            None => "history=unknown",
+        }
+    }
+
+    /// 回执行：`assets=included` / `assets=absent` / `assets=unknown`。
+    #[must_use]
+    pub const fn assets_status(self) -> &'static str {
+        match self.assets_included {
+            Some(true) => "assets=included",
+            Some(false) => "assets=absent",
+            None => "assets=unknown",
+        }
+    }
+}
+
+/// 「打开一个工程」的可替换入口。
+///
+/// ⚠ `open_runtime` **不**问对话框：路径由调用方（[`wire_open_project`]）给出 ——
+/// 那样"对话框被问了几次"与"路径被打开了没有"是两件可分别断言的事。
 pub trait OpenProjectRuntime {
     /// 打开**已经挑好**的那个路径。
     ///
@@ -19499,6 +19535,20 @@ pub trait OpenProjectRuntime {
     ///
     /// 给用户看的完整原因（**非空**）。调用方原样写进 `module-status` 回执。
     fn open_runtime(&self, ui: &MainWindow, path: &std::path::Path) -> Result<(), String>;
+
+    /// 与 [`Self::open_runtime`] 同一动作，另外**带回**回执要用的归档事实（LAT-B09）。
+    ///
+    /// 默认实现只为既有实现（测试替身）保留旧口径：事实记 [`OpenArchiveFacts::UNKNOWN`]，
+    /// 调用方按"不知道"写回执 —— ⛔ 不假装读过。产品实现（[`PortOpenProject`]）
+    /// 覆盖它，把「读盘那一遍」的读数直接带回来，因此恢复路径**不需要第二遍读**。
+    fn open_runtime_facts(
+        &self,
+        ui: &MainWindow,
+        path: &std::path::Path,
+    ) -> Result<OpenArchiveFacts, String> {
+        self.open_runtime(ui, path)?;
+        Ok(OpenArchiveFacts::UNKNOWN)
+    }
 
     /// 把一份**已经在手里的归档**换进界面（T-FIX-428：后台加载的排空腿）。
     ///
@@ -19629,6 +19679,15 @@ pub struct PortOpenProject {
 
 impl OpenProjectRuntime for PortOpenProject {
     fn open_runtime(&self, ui: &MainWindow, path: &std::path::Path) -> Result<(), String> {
+        // LAT-B09：读盘只有一遍 —— 事实带回来只为回执，动作与 `open_runtime_facts` 同一条。
+        self.open_runtime_facts(ui, path).map(|_| ())
+    }
+
+    fn open_runtime_facts(
+        &self,
+        ui: &MainWindow,
+        path: &std::path::Path,
+    ) -> Result<OpenArchiveFacts, String> {
         // ① 读盘（唯一读取核心）。读失败 ⇒ 到这里就返回：下面一个字节都没改。
         //
         // ⭐ 任务单 `#132`：读的是**全保真归档**（工程 ＋ `history.dag` ＋ 资产池），
@@ -19665,6 +19724,7 @@ impl OpenProjectRuntime for PortOpenProject {
         // 只有这一句委托：固定动作只留一份（[`Self::open_archive_runtime`]），
         // trait 方法是后台排空腿的调用口径，⛔ 不复制第二份实现。
         self.open_archive_runtime(ui, label, archive, project_dir, source_path)
+            .map(|_| ())
     }
 }
 
@@ -19713,7 +19773,7 @@ impl PortOpenProject {
         // T-FIX-310：真实来源路径（打开/文件型 demo 给出）；内置 demo / 未命名
         // 新建没有磁盘来源 ⇒ `None`，`after` 只拿到显示用的 `label`。
         source_path: Option<&std::path::Path>,
-    ) -> Result<(), String> {
+    ) -> Result<OpenArchiveFacts, String> {
         // ⭐ T-FIX-391：录音进行中**拦住**工程切换（口径 b）。
         // 录音器由 wire_record_at 的局部 Rc 持有，旧 take 的落点绑定当前
         // UndoPort/工程；一旦换会话，停录会把旧 take 落到新工程。选口径 b：
@@ -19735,6 +19795,12 @@ impl PortOpenProject {
         // ⭐ T-FIX-735：`history.dag` 不再随归档 drop —— 它进
         // [`UndoPort::open_project_session`]，与 `--open` 启动装配同一条配方
         // （合法 ⇒ 恢复图谱 + 推导游标；非法 ⇒ 响亮报错，⛔ 不静默降级）。
+        // LAT-B09：回执事实**在这一次读取里**取走 —— 归档随后 move 进会话，再想读
+        // 就得重新读盘（修前 `on_recovery_accept` 正是那样多读了一遍 500MB 草稿）。
+        let facts = OpenArchiveFacts {
+            history_restored: Some(!archive.history_dag.is_empty()),
+            assets_included: Some(!archive.assets.is_empty()),
+        };
         let yeban_model::container::ProjectArchive {
             project,
             assets,
@@ -20025,7 +20091,7 @@ impl PortOpenProject {
         if let Some(path) = source_path {
             retarget_autosave_target(ui, path);
         }
-        Ok(())
+        Ok(facts)
     }
 }
 
@@ -21135,9 +21201,9 @@ fn apply_startup_open_result(
             let archive = document.archive;
             let label = display.clone();
             let result = match request.via {
-                StartupOpenVia::Template => {
-                    untitled.open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
-                }
+                StartupOpenVia::Template => untitled
+                    .open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
+                    .map(|_| ()),
                 StartupOpenVia::Recent | StartupOpenVia::File => {
                     titled.open_archive(ui, &label, archive, path.parent(), Some(&path))
                 }
@@ -23227,13 +23293,15 @@ fn demo_sound_open_pending(
     let Some(archive) = pending.archive else {
         return Err("这次打开的归档已经被取走，无法再次打开".to_owned());
     };
-    untitled.open_archive_runtime(
-        ui,
-        &pending.label,
-        archive,
-        pending.project_dir.as_deref(),
-        pending.source_path.as_deref(),
-    )
+    untitled
+        .open_archive_runtime(
+            ui,
+            &pending.label,
+            archive,
+            pending.project_dir.as_deref(),
+            pending.source_path.as_deref(),
+        )
+        .map(|_| ())
 }
 
 /// 写一条 `startup-chooser` 回执（成功 / 失败都走同一个通道）。
@@ -24273,7 +24341,7 @@ fn wire_startup_chooser_with_scan(
                 load_notes: Vec::new(),
             };
             match untitled.open_archive_runtime(&ui, "new-project", archive, None, None) {
-                Ok(()) => {
+                Ok(_) => {
                     ui.set_startup_empty_selected(false);
                     ui.set_startup_chooser_open(false);
                     let receipt = module_receipt(

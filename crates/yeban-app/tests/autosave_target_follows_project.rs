@@ -194,7 +194,11 @@ fn all_three_retarget_points_are_wired() {
         "打开成功必须重定向落点（文件型打开给出真实路径）"
     );
     let open_hook = open.find("retarget_autosave_target(ui, path);").unwrap();
-    let ok_tail = open.rfind("Ok(())").unwrap();
+    // LAT-B09：打开成功改为带回事实（`Ok(facts)`），成功出口仍是函数末尾那一个。
+    let ok_tail = open
+        .rfind("Ok(facts)")
+        .or_else(|| open.rfind("Ok(())"))
+        .expect("打开函数缺成功出口");
     assert!(
         open_hook < ok_tail,
         "重定向必须发生在**返回 Ok 之前**（失败路径不许挪落点）"
