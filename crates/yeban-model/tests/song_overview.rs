@@ -455,6 +455,11 @@ fn section_markers_follow_the_time_signature_map() {
 fn huge_loop_expansion_fails_loudly_while_normal_loop_still_maps() {
     let normal = fixture_project();
     let score = score_input_from_project(&normal).expect("正常循环应可投影");
+    // 下界（R56）：先钉死谱面非空，否则下面的 `.any()` 在空集合上恒假、失败原因失真。
+    assert!(
+        !score.notes.is_empty(),
+        "正常工程应产出音符（否则第二遍断言无从谈起）"
+    );
     assert!(
         score.notes.iter().any(|event| event.start_beat > 4.0),
         "正常循环第二遍必须仍在谱面里"
