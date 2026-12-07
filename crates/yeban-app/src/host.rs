@@ -2437,6 +2437,25 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
     let Some(needed) = port.with_project(audio_asset_hashes) else {
         return;
     };
+    // 打开工程：先查会话缓存（peaks/is_cached），未命中的再查内容寻址磁盘缓存。
+    // 磁盘命中直接装进会话缓存并重投影；损坏/版本/校验失败已在 waveform_cache 里
+    // 响亮记录并返回 false ⇒ 该资产继续走下面的后台解码，⛔ 不画假波形。
+    let mut disk_hits = 0usize;
+    for hash in &needed {
+        if !crate::waveform_cache::is_cached(hash)
+            && !crate::waveform_cache::is_failed(hash)
+            && crate::waveform_cache::load_from_disk(hash)
+        {
+            disk_hits += 1;
+        }
+    }
+    if disk_hits > 0 {
+        eprintln!(
+            "[yeban-app] 波形磁盘缓存：命中 {disk_hits}/{} 条 ⇒ 免解码并重投影",
+            needed.len()
+        );
+        reproject_now(ui, port);
+    }
     let mut jobs = Vec::new();
     for hash in needed {
         if crate::waveform_cache::is_cached(&hash) || crate::waveform_cache::is_failed(&hash) {
