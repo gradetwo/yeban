@@ -102,6 +102,22 @@ macro_rules! unwrap_ops_or_reject {
     };
 }
 
+macro_rules! on_ui {
+    ($ui:expr, $on:ident, $weak:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $weak.clone();
+            $cb
+        });
+    };
+    ($ui:expr, $on:ident, $weak:ident, $port:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $weak.clone();
+            let $port = Rc::clone(&$port);
+            $cb
+        });
+    };
+}
+
 macro_rules! upgrade_ui {
     ($weak:expr) => {
         match $weak.upgrade() {
@@ -2294,16 +2310,15 @@ fn reproject_track_heights(ui: &MainWindow, port: &UndoPort) {
 /// 本函数只做接线，不做像素算术（算术在 [`dragged_track_base_px`] 里，可单独判据）。
 pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_track_height_grab({
-        let weak = weak.clone();
-        move |index, pointer_y| {
-            let ui = upgrade_ui!(weak);
-            begin_track_height_drag(&ui, index, pointer_y);
-        }
+    on_ui!(ui, on_track_height_grab, weak, move |index, pointer_y| {
+        let ui = upgrade_ui!(weak);
+        begin_track_height_drag(&ui, index, pointer_y);
     });
-    ui.on_track_height_drag({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_track_height_drag,
+        weak,
+        port,
         move |index, pointer_y| {
             let ui = upgrade_ui!(weak);
             let Some((track_id, px)) = track_height_drag_target_px(&ui, index, pointer_y) else {
@@ -2317,14 +2332,11 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             reproject_track_heights(&ui, &port);
         }
-    });
-    ui.on_track_height_release({
-        let weak = weak.clone();
-        move |_index| {
-            let ui = upgrade_ui!(weak);
-            // 松手 / 离开窗口都是"这一拖算数"：值已经在视图态里，这里只收尾。
-            end_track_height_drag(&ui, false);
-        }
+    );
+    on_ui!(ui, on_track_height_release, weak, move |_index| {
+        let ui = upgrade_ui!(weak);
+        // 松手 / 离开窗口都是"这一拖算数"：值已经在视图态里，这里只收尾。
+        end_track_height_drag(&ui, false);
     });
 }
 
@@ -2610,73 +2622,49 @@ fn audio_asset_hashes(project: &yeban_model::YebanProjectV1) -> Vec<String> {
 /// 滑块 fraction 在那里同步 ⇒ 按钮与滑块不可能分叉），再重投影。
 pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_zoom_h_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |zoom_in| {
-            let ui = upgrade_ui!(weak);
-            zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+    on_ui!(ui, on_zoom_h_step, weak, port, move |zoom_in| {
+        let ui = upgrade_ui!(weak);
+        zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_zoom_v_step, weak, port, move |zoom_in| {
+        let ui = upgrade_ui!(weak);
+        zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in, None);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_zoom_h_slider, weak, port, move |fraction| {
+        let ui = upgrade_ui!(weak);
+        let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
+        let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
+        if set_roll_ticks_per_pixel(&ui, target) {
+            reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
         }
     });
     let weak = ui.as_weak();
-    ui.on_zoom_v_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |zoom_in| {
-            let ui = upgrade_ui!(weak);
-            zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in, None);
-        }
-    });
-    let weak = ui.as_weak();
-    ui.on_zoom_h_slider({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |fraction| {
-            let ui = upgrade_ui!(weak);
-            let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
-            let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
-            if set_roll_ticks_per_pixel(&ui, target) {
-                reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
-            }
-        }
-    });
-    let weak = ui.as_weak();
-    ui.on_zoom_v_slider({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |fraction| {
-            let ui = upgrade_ui!(weak);
-            if set_track_height_percent(&ui, zoom_v_percent(fraction)) {
-                reproject_track_heights(&ui, &port);
-            }
+    on_ui!(ui, on_zoom_v_slider, weak, port, move |fraction| {
+        let ui = upgrade_ui!(weak);
+        if set_track_height_percent(&ui, zoom_v_percent(fraction)) {
+            reproject_track_heights(&ui, &port);
         }
     });
     // T-FIX-1130：卷帘标尺右端的专用缩放按钮。横向与既有 `zoom_horizontal_step`
     // 同一条算法（只从卷帘入口进入）；纵向只改窗口的 `roll-y-zoom`，⛔ 不动
     // `track-height-*`（编曲轨高与卷帘音高车道是两份视图态）。
     let weak = ui.as_weak();
-    ui.on_roll_zoom_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |axis, zoom_in| {
-            let ui = upgrade_ui!(weak);
-            if axis == 0 {
-                zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
-                return;
-            }
-            step_roll_y_zoom(&ui, zoom_in);
+    on_ui!(ui, on_roll_zoom_step, weak, port, move |axis, zoom_in| {
+        let ui = upgrade_ui!(weak);
+        if axis == 0 {
+            zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+            return;
         }
+        step_roll_y_zoom(&ui, zoom_in);
     });
     let weak = ui.as_weak();
-    ui.on_roll_zoom_reset({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_roll_y_zoom(1.0);
-            if set_roll_ticks_per_pixel(&ui, crate::bridge::DEFAULT_TICKS_PER_PIXEL) {
-                reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
-            }
+    on_ui!(ui, on_roll_zoom_reset, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_roll_y_zoom(1.0);
+        if set_roll_ticks_per_pixel(&ui, crate::bridge::DEFAULT_TICKS_PER_PIXEL) {
+            reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
         }
     });
 }
@@ -2733,99 +2721,90 @@ const TRACK_REORDER_DRAG_THRESHOLD_PX: f32 = 4.0;
 /// 包头无障碍动作（上移 / 下移）的落点，直接提交。
 pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_track_reorder_grab({
-        let weak = weak.clone();
-        move |index, pointer_y| {
-            let ui = upgrade_ui!(weak);
-            let Some(track_id) = track_id_at(&ui, index) else {
-                return;
-            };
-            ui.set_track_reorder_active(true);
-            ui.set_track_reorder_index(index);
-            ui.set_track_reorder_track(track_id.into());
-            ui.set_track_reorder_start_y(pointer_y);
+    on_ui!(ui, on_track_reorder_grab, weak, move |index, pointer_y| {
+        let ui = upgrade_ui!(weak);
+        let Some(track_id) = track_id_at(&ui, index) else {
+            return;
+        };
+        ui.set_track_reorder_active(true);
+        ui.set_track_reorder_index(index);
+        ui.set_track_reorder_track(track_id.into());
+        ui.set_track_reorder_start_y(pointer_y);
+        ui.set_track_reorder_preview_index(-1);
+        ui.set_track_reorder_preview_y(0.0);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_track_reorder_drag, weak, move |index, pointer_y| {
+        let ui = upgrade_ui!(weak);
+        if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
+            return;
+        }
+        if (pointer_y - ui.get_track_reorder_start_y()).abs() < TRACK_REORDER_DRAG_THRESHOLD_PX {
             ui.set_track_reorder_preview_index(-1);
-            ui.set_track_reorder_preview_y(0.0);
+            return;
         }
+        use slint::Model as _;
+        let tops: Vec<f32> = ui.get_track_ys().iter().collect();
+        let heights: Vec<f32> = ui.get_track_heights().iter().collect();
+        let insertion = reorder_insertion_index(&tops, &heights, pointer_y);
+        ui.set_track_reorder_preview_index(i32::try_from(insertion).unwrap_or(i32::MAX));
+        let line_y = if insertion < tops.len() {
+            tops[insertion]
+        } else {
+            tops.last().copied().unwrap_or(0.0) + heights.last().copied().unwrap_or(0.0)
+        };
+        ui.set_track_reorder_preview_y(line_y);
     });
     let weak = ui.as_weak();
-    ui.on_track_reorder_drag({
-        let weak = weak.clone();
-        move |index, pointer_y| {
-            let ui = upgrade_ui!(weak);
-            if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
-                return;
-            }
-            if (pointer_y - ui.get_track_reorder_start_y()).abs() < TRACK_REORDER_DRAG_THRESHOLD_PX
-            {
-                ui.set_track_reorder_preview_index(-1);
-                return;
-            }
-            use slint::Model as _;
-            let tops: Vec<f32> = ui.get_track_ys().iter().collect();
-            let heights: Vec<f32> = ui.get_track_heights().iter().collect();
-            let insertion = reorder_insertion_index(&tops, &heights, pointer_y);
-            ui.set_track_reorder_preview_index(i32::try_from(insertion).unwrap_or(i32::MAX));
-            let line_y = if insertion < tops.len() {
-                tops[insertion]
-            } else {
-                tops.last().copied().unwrap_or(0.0) + heights.last().copied().unwrap_or(0.0)
-            };
-            ui.set_track_reorder_preview_y(line_y);
+    on_ui!(ui, on_track_reorder_release, weak, port, move |index| {
+        let ui = upgrade_ui!(weak);
+        if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
+            return;
         }
+        let preview = ui.get_track_reorder_preview_index();
+        let track_id = ui.get_track_reorder_track().to_string();
+        ui.set_track_reorder_active(false);
+        ui.set_track_reorder_preview_index(-1);
+        if preview < 0 {
+            return;
+        }
+        // 插入位置按**当前**顺序重算（`preview` 是对当前行几何算的，`position` 是
+        // 该轨在当前 `track-ids` 里的下标）：拖动期间顺序若变了（撤销 / 控制面写入），
+        // 也不按拖动开始时的旧下标提交。按下时的下标只用于"这个 release 属于哪一次
+        // 按下"的归属判断（上面已验过），不进下标算术。
+        let insertion = preview as usize;
+        let ids = read_strings(&ui.get_track_ids());
+        let Some(position) = ids.iter().position(|id| id.as_str() == track_id) else {
+            return;
+        };
+        if insertion == position || insertion == position + 1 {
+            return;
+        }
+        let new_index = if insertion > position {
+            insertion - 1
+        } else {
+            insertion
+        };
+        let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+            return;
+        };
+        let op = yeban_model::Op::MoveTrack {
+            track_id: id,
+            old_index: position,
+            new_index,
+        };
+        if port.commit_ops(now_ms(), "move track", vec![op]).is_err() {
+            report_rejected(&ui, "移动轨道");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
     });
     let weak = ui.as_weak();
-    ui.on_track_reorder_release({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index| {
-            let ui = upgrade_ui!(weak);
-            if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
-                return;
-            }
-            let preview = ui.get_track_reorder_preview_index();
-            let track_id = ui.get_track_reorder_track().to_string();
-            ui.set_track_reorder_active(false);
-            ui.set_track_reorder_preview_index(-1);
-            if preview < 0 {
-                return;
-            }
-            // 插入位置按**当前**顺序重算（`preview` 是对当前行几何算的，`position` 是
-            // 该轨在当前 `track-ids` 里的下标）：拖动期间顺序若变了（撤销 / 控制面写入），
-            // 也不按拖动开始时的旧下标提交。按下时的下标只用于"这个 release 属于哪一次
-            // 按下"的归属判断（上面已验过），不进下标算术。
-            let insertion = preview as usize;
-            let ids = read_strings(&ui.get_track_ids());
-            let Some(position) = ids.iter().position(|id| id.as_str() == track_id) else {
-                return;
-            };
-            if insertion == position || insertion == position + 1 {
-                return;
-            }
-            let new_index = if insertion > position {
-                insertion - 1
-            } else {
-                insertion
-            };
-            let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
-                return;
-            };
-            let op = yeban_model::Op::MoveTrack {
-                track_id: id,
-                old_index: position,
-                new_index,
-            };
-            if port.commit_ops(now_ms(), "move track", vec![op]).is_err() {
-                report_rejected(&ui, "移动轨道");
-                return;
-            }
-            refresh_undo_window(&ui, &port, true);
-        }
-    });
-    let weak = ui.as_weak();
-    ui.on_track_reorder_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_track_reorder_step,
+        weak,
+        port,
         move |index, direction| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
@@ -2833,7 +2812,7 @@ pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             commit_move_track_by_id(&ui, &port, &track_id, direction);
         }
-    });
+    );
 }
 
 /// `Escape`（`Action::Cancel`）在**有重排手势在手**时的收尾：丢弃草稿（⛔ 不提交）。
@@ -3002,62 +2981,58 @@ pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 缩放"同一条取向）。
 pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_track_select({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index| {
-            let ui = upgrade_ui!(weak);
-            // 下标 → 身份：唯一查表（与行高拖拽共用 `track_id_at`）。
-            let Some(track_id) = track_id_at(&ui, index) else {
-                return;
-            };
-            // T-ISS-MWXO97II：选轨同样改变卷帘作用域（roll_focus_on_track +
-            // apply_view）—— 旧轨的音符即使不再可见，也可能还留在 `selected-ulids`
-            // 里被 DeleteSelection 直接读到。同轨再点也清（保持与 T-FIX-765
-            // 的 clip 作用域同一个单一写者口径，⛔ 不在 Delete 臂里另猜可见性）。
-            {
-                let empty: Vec<slint::SharedString> = Vec::new();
-                ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
-                ui.set_selected_note_count(0);
+    on_ui!(ui, on_track_select, weak, port, move |index| {
+        let ui = upgrade_ui!(weak);
+        // 下标 → 身份：唯一查表（与行高拖拽共用 `track_id_at`）。
+        let Some(track_id) = track_id_at(&ui, index) else {
+            return;
+        };
+        // T-ISS-MWXO97II：选轨同样改变卷帘作用域（roll_focus_on_track +
+        // apply_view）—— 旧轨的音符即使不再可见，也可能还留在 `selected-ulids`
+        // 里被 DeleteSelection 直接读到。同轨再点也清（保持与 T-FIX-765
+        // 的 clip 作用域同一个单一写者口径，⛔ 不在 Delete 臂里另猜可见性）。
+        {
+            let empty: Vec<slint::SharedString> = Vec::new();
+            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+            ui.set_selected_note_count(0);
+        }
+        // 同一条轨再点一次：身份不变，但**仍要联动**（用户点轨道 = 想看到该轨
+        // 音区；见下方 roll_focus_on_track）。⛔ 早前的「同轨直接 return 不重投影」
+        // 会把精准联动一并吞掉（`on_track_selected` 先设 index 再 invoke 本回调）。
+        let same_track = selected_track_id(&ui).as_deref() == Some(track_id.as_str());
+        if !same_track {
+            ui.set_selected_track_id(track_id.clone().into());
+        }
+        if ui.get_selected_track_index() != index + 1 {
+            ui.set_selected_track_index(index + 1);
+        }
+        // 权威会话可能被控制面关掉工程（`try_project` 如实返回 `None`）——
+        // 那时**出声不画**：选中态已经记在窗口上，下一次投影会带上它。
+        let Some(projected) = port.with_project(|project| {
+            let res = project_with_view_state(project, &ui);
+            if res.is_ok() {
+                // ⭐ 精准联动（用户需求）：选轨后把卷帘滚到该轨首个 MIDI 片段、
+                // 并把音域对齐到该轨音符范围 —— 低音轨自动显示低音区，
+                // ⛔ 不再复用上一轨的偏移/音域（那会让音符停在窗外、看不见）。
+                let _ = roll_focus_on_track(&ui, project, track_id.as_str());
             }
-            // 同一条轨再点一次：身份不变，但**仍要联动**（用户点轨道 = 想看到该轨
-            // 音区；见下方 roll_focus_on_track）。⛔ 早前的「同轨直接 return 不重投影」
-            // 会把精准联动一并吞掉（`on_track_selected` 先设 index 再 invoke 本回调）。
-            let same_track = selected_track_id(&ui).as_deref() == Some(track_id.as_str());
-            if !same_track {
-                ui.set_selected_track_id(track_id.clone().into());
+            res
+        }) else {
+            eprintln!("[yeban-app] 选轨：权威会话此刻没有活跃工程（选中态已记下）");
+            return;
+        };
+        match projected {
+            Ok(view) => {
+                let width =
+                    viewport_width_or_fallback(&ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
+                let scroll_x = ui.get_roll_scroll_x();
+                apply_view(&ui, &view, width, scroll_x);
+                // 选区读数与状态栏同源更新（清空后必须报"无选区"）。
+                publish_status_bar(&ui, &view);
             }
-            if ui.get_selected_track_index() != index + 1 {
-                ui.set_selected_track_index(index + 1);
-            }
-            // 权威会话可能被控制面关掉工程（`try_project` 如实返回 `None`）——
-            // 那时**出声不画**：选中态已经记在窗口上，下一次投影会带上它。
-            let Some(projected) = port.with_project(|project| {
-                let res = project_with_view_state(project, &ui);
-                if res.is_ok() {
-                    // ⭐ 精准联动（用户需求）：选轨后把卷帘滚到该轨首个 MIDI 片段、
-                    // 并把音域对齐到该轨音符范围 —— 低音轨自动显示低音区，
-                    // ⛔ 不再复用上一轨的偏移/音域（那会让音符停在窗外、看不见）。
-                    let _ = roll_focus_on_track(&ui, project, track_id.as_str());
-                }
-                res
-            }) else {
-                eprintln!("[yeban-app] 选轨：权威会话此刻没有活跃工程（选中态已记下）");
-                return;
-            };
-            match projected {
-                Ok(view) => {
-                    let width =
-                        viewport_width_or_fallback(&ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
-                    let scroll_x = ui.get_roll_scroll_x();
-                    apply_view(&ui, &view, width, scroll_x);
-                    // 选区读数与状态栏同源更新（清空后必须报"无选区"）。
-                    publish_status_bar(&ui, &view);
-                }
-                Err(error) => {
-                    // 投影失败**出声**：选中态在内存里已经变了，但这一帧画不出来。
-                    eprintln!("[yeban-app] 选轨后重新投影失败: {error}");
-                }
+            Err(error) => {
+                // 投影失败**出声**：选中态在内存里已经变了，但这一帧画不出来。
+                eprintln!("[yeban-app] 选轨后重新投影失败: {error}");
             }
         }
     });
@@ -3223,9 +3198,11 @@ pub fn wire_track_arm(ui: &MainWindow) {
 pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    ui.on_automation_lane_click({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    on_ui!(
+        ui,
+        on_automation_lane_click,
+        weak,
+        port,
         move |click_x, click_y| {
             let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
@@ -3281,31 +3258,28 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window(&ui, &port, true);
             }
         }
-    });
+    );
     // T-FIX-2005411：片段拖动面与泳道带重叠时，片段单击先探测是否落在泳道带。
     // 只读 UI 投影几何，不碰工程；false 必须让片段单击继续走选中路径。
-    ui.on_automation_lane_hit({
-        let weak = weak.clone();
-        move |_x, y| {
-            let ui = try_upgrade_ui!(weak, false);
-            if !ui.get_automation_visible() {
-                return false;
-            }
-            let tops = ui.get_automation_lane_band_ys();
-            let heights = ui.get_automation_lane_band_heights();
-            let count = tops.row_count().min(heights.row_count());
-            (0..count).any(|index| {
-                let Some(top) = tops.row_data(index) else {
-                    return false;
-                };
-                let Some(height) = heights.row_data(index) else {
-                    return false;
-                };
-                // 与点编辑/拖动命中同一口径：band_y - 42px 是行区帧顶沿。
-                let lane_top = top - 42.0;
-                y >= lane_top && y < lane_top + height
-            })
+    on_ui!(ui, on_automation_lane_hit, weak, move |_x, y| {
+        let ui = try_upgrade_ui!(weak, false);
+        if !ui.get_automation_visible() {
+            return false;
         }
+        let tops = ui.get_automation_lane_band_ys();
+        let heights = ui.get_automation_lane_band_heights();
+        let count = tops.row_count().min(heights.row_count());
+        (0..count).any(|index| {
+            let Some(top) = tops.row_data(index) else {
+                return false;
+            };
+            let Some(height) = heights.row_data(index) else {
+                return false;
+            };
+            // 与点编辑/拖动命中同一口径：band_y - 42px 是行区帧顶沿。
+            let lane_top = top - 42.0;
+            y >= lane_top && y < lane_top + height
+        })
     });
 }
 
@@ -3318,9 +3292,11 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    ui.on_automation_lane_add_point({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    on_ui!(
+        ui,
+        on_automation_lane_add_point,
+        weak,
+        port,
         move |click_x, click_y| {
             let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
@@ -3359,7 +3335,7 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window(&ui, &port, true);
             }
         }
-    });
+    );
 }
 
 /// 由内容帧 y 找到所在泳道，返回 `(泳道序号, 带内局部 y, 带高)`。
@@ -3382,9 +3358,11 @@ fn automation_lane_at(view: &crate::bridge::ViewState, y: f32) -> Option<(usize,
 pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    ui.on_automation_lane_drag_hit({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    on_ui!(
+        ui,
+        on_automation_lane_drag_hit,
+        weak,
+        port,
         move |x, y| -> bool {
             let ui = try_upgrade_ui!(weak, false);
             if !ui.get_automation_visible() {
@@ -3413,10 +3391,12 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             })
             .unwrap_or(false)
         }
-    });
-    ui.on_automation_lane_drag_release({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    );
+    on_ui!(
+        ui,
+        on_automation_lane_drag_release,
+        weak,
+        port,
         move |grab_x, grab_y, drop_x, drop_y| {
             let ui = try_upgrade_ui!(weak);
             let scroll_x = ui.get_roll_scroll_x();
@@ -3458,7 +3438,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 /// 连接自动化车道「修饰键单击切换曲线」(T-FIX-715)。
@@ -3467,9 +3447,11 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    ui.on_automation_lane_cycle_curve({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    on_ui!(
+        ui,
+        on_automation_lane_cycle_curve,
+        weak,
+        port,
         move |click_x, click_y| {
             let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
@@ -3519,7 +3501,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 // ===========================================================================
@@ -3535,9 +3517,11 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    ui.on_automation_lane_cycle_write_mode({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    on_ui!(
+        ui,
+        on_automation_lane_cycle_write_mode,
+        weak,
+        port,
         move |lane_index: i32| {
             let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
@@ -3609,7 +3593,7 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 /// 连接自动化泳道「Alt+单击删除单个点」(T-FIX-1436 / ISS-MX0GK0ON-A65904)。
@@ -3620,9 +3604,11 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
 pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    ui.on_automation_lane_delete({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
+    on_ui!(
+        ui,
+        on_automation_lane_delete,
+        weak,
+        port,
         move |click_x, click_y| {
             let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
@@ -3673,7 +3659,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 // ===========================================================================
@@ -5610,34 +5596,30 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     // 落点与拖动 / 双击 / UIA `set-value` **同一条** [`commit_mixer_fader_volume`]：
     // 文本先过 [`fader_db_from_text`]（同一条 clamp + 0.1 dB 量化），解析不了就
     // **响亮拒绝**（toast + stderr）且一个字节都不写 —— ⛔ 不把 `abc` 当 0 dB。
-    ui.on_mixer_fader_text({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index, text| {
-            let ui = upgrade_ui!(weak);
-            let Some(track_id) = track_id_at(&ui, index) else {
-                report_rejected(&ui, "音量输入");
-                return;
-            };
-            let Some(state) = mixer_track_state(&port, &track_id) else {
-                report_rejected(&ui, "音量输入");
-                return;
-            };
-            let Some(next_db) = fader_db_from_text(&text) else {
-                report_rejected(&ui, "音量输入");
-                return;
-            };
-            let target = MixerTarget::Track { index, track_id };
-            commit_mixer_fader_volume(
-                &ui,
-                &port,
-                &target,
-                state.volume_db,
-                next_db,
-                "mixer: set track volume",
-                "音量输入",
-            );
-        }
+    on_ui!(ui, on_mixer_fader_text, weak, port, move |index, text| {
+        let ui = upgrade_ui!(weak);
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "音量输入");
+            return;
+        };
+        let Some(state) = mixer_track_state(&port, &track_id) else {
+            report_rejected(&ui, "音量输入");
+            return;
+        };
+        let Some(next_db) = fader_db_from_text(&text) else {
+            report_rejected(&ui, "音量输入");
+            return;
+        };
+        let target = MixerTarget::Track { index, track_id };
+        commit_mixer_fader_volume(
+            &ui,
+            &port,
+            &target,
+            state.volume_db,
+            next_db,
+            "mixer: set track volume",
+            "音量输入",
+        );
     });
 
     // ⭐ T-FIX-2005675：通道条链首 trim 数值入口（投影 `input_gain_db`）。
@@ -5646,71 +5628,67 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     // `AutomationTarget::DeviceParam`，槽位 / 参数下标由设备身份在权威工程里
     // 重解析 ⇒ 一条提交、可撤销、⛔ 不另造轨道级模型字段。
     // 越界**钳位并告警**、非法文本**响亮拒绝且一个字节都不写**（⛔ 不静默）。
-    ui.on_mixer_trim_set({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index, text| {
-            let ui = upgrade_ui!(weak);
-            let Some(track_id) = track_id_at(&ui, index) else {
-                report_rejected(&ui, "输入增益");
-                return;
-            };
-            let Some((value, was_clamped)) = trim_db_from_text(&text) else {
-                report_rejected(&ui, "输入增益");
-                return;
-            };
-            if was_clamped {
-                let reason = format!(
-                    "输入增益超出 {}…{} dB，已钳到 {value:.1} dB",
-                    TRIM_MIN_DB, TRIM_MAX_DB
-                );
-                eprintln!("[yeban-app] WARN: {reason}");
-                report_notice(&ui, &reason, false);
-            }
-            let Some(resolved) = port.with_project(|project| {
-                let Some(track) = project
-                    .tracks
-                    .values()
-                    .find(|track| track.id.to_canonical_string() == track_id)
-                else {
-                    return Err(None);
-                };
-                let canonical_id = track.id;
-                match find_device_param_exact(track, "channel strip", "input_gain_db", false) {
-                    Some((slot_index, param_index, old_val)) => {
-                        Ok((canonical_id, slot_index, param_index, old_val))
-                    }
-                    None => Err(Some(
-                        "这条轨没有通道条输入增益参数（Channel Strip / input_gain_db）",
-                    )),
-                }
-            }) else {
-                report_rejected(&ui, "输入增益");
-                return;
-            };
-            let (canonical_id, slot_index, param_index, old_val) = match resolved {
-                Ok(v) => v,
-                Err(Some(reason)) => {
-                    // 这条轨没有暴露 trim ⇒ 响亮拒绝（⛔ 不静默当 0 dB 写进去）。
-                    report_rejected_with_reason(&ui, "输入增益", reason);
-                    return;
-                }
-                Err(None) => {
-                    report_rejected(&ui, "输入增益");
-                    return;
-                }
-            };
-            let op = yeban_model::Op::SetParam {
-                target: yeban_model::project::AutomationTarget::DeviceParam {
-                    track_id: canonical_id,
-                    slot_index,
-                    param_index,
-                },
-                old_val,
-                new_val: value,
-            };
-            aether_commit(&ui, &port, vec![op], "aether: 通道条输入增益");
+    on_ui!(ui, on_mixer_trim_set, weak, port, move |index, text| {
+        let ui = upgrade_ui!(weak);
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "输入增益");
+            return;
+        };
+        let Some((value, was_clamped)) = trim_db_from_text(&text) else {
+            report_rejected(&ui, "输入增益");
+            return;
+        };
+        if was_clamped {
+            let reason = format!(
+                "输入增益超出 {}…{} dB，已钳到 {value:.1} dB",
+                TRIM_MIN_DB, TRIM_MAX_DB
+            );
+            eprintln!("[yeban-app] WARN: {reason}");
+            report_notice(&ui, &reason, false);
         }
+        let Some(resolved) = port.with_project(|project| {
+            let Some(track) = project
+                .tracks
+                .values()
+                .find(|track| track.id.to_canonical_string() == track_id)
+            else {
+                return Err(None);
+            };
+            let canonical_id = track.id;
+            match find_device_param_exact(track, "channel strip", "input_gain_db", false) {
+                Some((slot_index, param_index, old_val)) => {
+                    Ok((canonical_id, slot_index, param_index, old_val))
+                }
+                None => Err(Some(
+                    "这条轨没有通道条输入增益参数（Channel Strip / input_gain_db）",
+                )),
+            }
+        }) else {
+            report_rejected(&ui, "输入增益");
+            return;
+        };
+        let (canonical_id, slot_index, param_index, old_val) = match resolved {
+            Ok(v) => v,
+            Err(Some(reason)) => {
+                // 这条轨没有暴露 trim ⇒ 响亮拒绝（⛔ 不静默当 0 dB 写进去）。
+                report_rejected_with_reason(&ui, "输入增益", reason);
+                return;
+            }
+            Err(None) => {
+                report_rejected(&ui, "输入增益");
+                return;
+            }
+        };
+        let op = yeban_model::Op::SetParam {
+            target: yeban_model::project::AutomationTarget::DeviceParam {
+                track_id: canonical_id,
+                slot_index,
+                param_index,
+            },
+            old_val,
+            new_val: value,
+        };
+        aether_commit(&ui, &port, vec![op], "aether: 通道条输入增益");
     });
 
     // ---------------------------------------------------------------- 声相
@@ -5945,9 +5923,11 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     // 落点 = 上面两个 release 回调用的同一个 [`commit_mixer_fader_volume`]：
     // 一条 `Op::SetParam { AutomationTarget::TrackVolume }`，不另开改增益路径。
     // `units` = 0.1 dB 的单位数（方向键 ±1、PageUp/PageDown ±10）。
-    ui.on_mixer_fader_a11y_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_mixer_fader_a11y_step,
+        weak,
+        port,
         move |index, units| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
@@ -5968,10 +5948,12 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "音量调整",
             );
         }
-    });
-    ui.on_mixer_fader_a11y_set_value({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_mixer_fader_a11y_set_value,
+        weak,
+        port,
         move |index, value| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
@@ -5995,12 +5977,14 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "音量设置",
             );
         }
-    });
+    );
     // UIA `SetValue`：声相（百分比 -100..100）→ 归一化声相 → 与拖动收尾同一个
     // [`commit_mixer_pan`]。⛔ 不新增第二条声相写入路径。
-    ui.on_mixer_pan_a11y_set_value({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_mixer_pan_a11y_set_value,
+        weak,
+        port,
         move |index, value| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = track_id_at(&ui, index) else {
@@ -6024,10 +6008,12 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "声相设置",
             );
         }
-    });
-    ui.on_mixer_master_fader_a11y_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_mixer_master_fader_a11y_step,
+        weak,
+        port,
         move |units| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
@@ -6048,10 +6034,12 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "主控音量调整",
             );
         }
-    });
-    ui.on_mixer_master_fader_a11y_set_value({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_mixer_master_fader_a11y_set_value,
+        weak,
+        port,
         move |value| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
@@ -6075,14 +6063,16 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "主控音量设置",
             );
         }
-    });
+    );
 
     // ---------------------------------------------------------------- 主控声相
     // UIA `SetValue`：主控声相同款；身份从权威工程取（`master_track_id`），
     // 提交落点与拖动收尾同一个 [`commit_mixer_pan`]。
-    ui.on_mixer_master_pan_a11y_set_value({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_mixer_master_pan_a11y_set_value,
+        weak,
+        port,
         move |value| {
             let ui = upgrade_ui!(weak);
             let Some(track_id) = master_track_id(&port) else {
@@ -6106,7 +6096,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 "主控声相设置",
             );
         }
-    });
+    );
     ui.on_mixer_master_pan_grab({
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
@@ -6342,132 +6332,129 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// `channel_eq_band_ops` 返回逐字错误，界面在编辑面里显示“未接入”，⛔ 不静默假装可用。
 fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_mixer_eq_enable({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index| -> bool {
-            let ui = upgrade_ui!(weak, false);
-            let Some(track_id_text) = track_id_at(&ui, index) else {
-                report_rejected_with_reason(&ui, "装入通道 EQ", "轨道下标在投影里不存在");
-                return false;
+    on_ui!(ui, on_mixer_eq_enable, weak, port, move |index| -> bool {
+        let ui = upgrade_ui!(weak, false);
+        let Some(track_id_text) = track_id_at(&ui, index) else {
+            report_rejected_with_reason(&ui, "装入通道 EQ", "轨道下标在投影里不存在");
+            return false;
+        };
+        let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+            report_rejected_with_reason(&ui, "装入通道 EQ", "轨道身份不是合法 ULID");
+            return false;
+        };
+        let ops = port.with_project(|project| {
+            let Some(track) = project.tracks.get(&track_id) else {
+                return Err("轨道在权威工程里不存在".to_owned());
             };
-            let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
-                report_rejected_with_reason(&ui, "装入通道 EQ", "轨道身份不是合法 ULID");
-                return false;
-            };
-            let ops = port.with_project(|project| {
-                let Some(track) = project.tracks.get(&track_id) else {
-                    return Err("轨道在权威工程里不存在".to_owned());
-                };
-                if crate::bridge::channel_eq_device(track).is_some() {
-                    return Err("这条轨已经有通道 EQ 设备（未重复装入）".to_owned());
-                }
-                crate::bridge::device_insert_ops_on(Some(track), crate::bridge::BuiltinEffect::Eq)
-                    .map_err(ToOwned::to_owned)
-            });
-            let ops = match ops {
-                Some(Ok(ops)) => ops,
-                Some(Err(reason)) => {
-                    report_rejected_with_reason(&ui, "装入通道 EQ", &reason);
-                    return false;
-                }
-                None => {
-                    report_rejected_with_reason(&ui, "装入通道 EQ", "没有活跃工程");
-                    return false;
-                }
-            };
-            if port
-                .commit_ops(now_ms(), "insert mixer channel eq", ops)
-                .is_err()
-            {
-                report_rejected(&ui, "装入通道 EQ");
+            if crate::bridge::channel_eq_device(track).is_some() {
+                return Err("这条轨已经有通道 EQ 设备（未重复装入）".to_owned());
+            }
+            crate::bridge::device_insert_ops_on(Some(track), crate::bridge::BuiltinEffect::Eq)
+                .map_err(ToOwned::to_owned)
+        });
+        let ops = match ops {
+            Some(Ok(ops)) => ops,
+            Some(Err(reason)) => {
+                report_rejected_with_reason(&ui, "装入通道 EQ", &reason);
                 return false;
             }
-            refresh_undo_window(&ui, &port, true);
-            reproject_now(&ui, &port);
-            true
+            None => {
+                report_rejected_with_reason(&ui, "装入通道 EQ", "没有活跃工程");
+                return false;
+            }
+        };
+        if port
+            .commit_ops(now_ms(), "insert mixer channel eq", ops)
+            .is_err()
+        {
+            report_rejected(&ui, "装入通道 EQ");
+            return false;
         }
+        refresh_undo_window(&ui, &port, true);
+        reproject_now(&ui, &port);
+        true
     });
-    ui.on_mixer_eq_band_apply({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index, band, gain_text, freq_text, q_text| -> bool {
-            let ui = upgrade_ui!(weak, false);
-            let Some(track_id_text) = track_id_at(&ui, index) else {
-                report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道下标在投影里不存在");
+    on_ui!(ui, on_mixer_eq_band_apply, weak, port, move |index,
+                                                         band,
+                                                         gain_text,
+                                                         freq_text,
+                                                         q_text|
+          -> bool {
+        let ui = upgrade_ui!(weak, false);
+        let Some(track_id_text) = track_id_at(&ui, index) else {
+            report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道下标在投影里不存在");
+            return false;
+        };
+        let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+            report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道身份不是合法 ULID");
+            return false;
+        };
+        let band = match usize::try_from(band) {
+            Ok(band) if band < crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() => band,
+            _ => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 4 段）");
                 return false;
-            };
-            let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
-                report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道身份不是合法 ULID");
+            }
+        };
+        let gain = match parse_eq_number("增益（dB）", gain_text.as_str()) {
+            Ok(value) => value,
+            Err(reason) => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
                 return false;
-            };
-            let band = match usize::try_from(band) {
-                Ok(band) if band < crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() => band,
-                _ => {
-                    report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 4 段）");
-                    return false;
-                }
-            };
-            let gain = match parse_eq_number("增益（dB）", gain_text.as_str()) {
-                Ok(value) => value,
+            }
+        };
+        let freq = match parse_eq_number("频率（Hz）", freq_text.as_str()) {
+            Ok(value) => value,
+            Err(reason) => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                return false;
+            }
+        };
+        let q_name = crate::bridge::CHANNEL_EQ_BAND_PARAMS[band].2;
+        let q = if q_name.is_some() {
+            match parse_eq_number("Q", q_text.as_str()) {
+                Ok(value) => Some(value),
                 Err(reason) => {
                     report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
                     return false;
                 }
-            };
-            let freq = match parse_eq_number("频率（Hz）", freq_text.as_str()) {
-                Ok(value) => value,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
-                    return false;
-                }
-            };
-            let q_name = crate::bridge::CHANNEL_EQ_BAND_PARAMS[band].2;
-            let q = if q_name.is_some() {
-                match parse_eq_number("Q", q_text.as_str()) {
-                    Ok(value) => Some(value),
-                    Err(reason) => {
-                        report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
-                        return false;
-                    }
-                }
-            } else {
-                None
-            };
-            let result = port.with_project(|project| {
-                crate::bridge::channel_eq_band_ops(project, track_id, band, gain, freq, q)
-            });
-            let ops = match result {
-                Some(Ok(ops)) => ops,
-                Some(Err(reason)) => {
-                    report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
-                    return false;
-                }
-                None => {
-                    report_rejected_with_reason(&ui, "通道 EQ 写入", "没有活跃工程");
-                    return false;
-                }
-            };
-            if ops.is_empty() {
-                // 读数没变 ⇒ 不制造一步“什么也没改”的撤销历史；也不静默（日志一行）。
-                eprintln!("[yeban-app] 通道 EQ 第 {} 段读数未变 ⇒ 没有提交", band + 1);
-                return true;
             }
-            if port
-                .commit_ops(
-                    now_ms(),
-                    &format!("set mixer channel eq band {}", band + 1),
-                    ops,
-                )
-                .is_err()
-            {
-                report_rejected(&ui, "通道 EQ 写入");
+        } else {
+            None
+        };
+        let result = port.with_project(|project| {
+            crate::bridge::channel_eq_band_ops(project, track_id, band, gain, freq, q)
+        });
+        let ops = match result {
+            Some(Ok(ops)) => ops,
+            Some(Err(reason)) => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
                 return false;
             }
-            refresh_undo_window(&ui, &port, true);
-            reproject_now(&ui, &port);
-            true
+            None => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "没有活跃工程");
+                return false;
+            }
+        };
+        if ops.is_empty() {
+            // 读数没变 ⇒ 不制造一步“什么也没改”的撤销历史；也不静默（日志一行）。
+            eprintln!("[yeban-app] 通道 EQ 第 {} 段读数未变 ⇒ 没有提交", band + 1);
+            return true;
         }
+        if port
+            .commit_ops(
+                now_ms(),
+                &format!("set mixer channel eq band {}", band + 1),
+                ops,
+            )
+            .is_err()
+        {
+            report_rejected(&ui, "通道 EQ 写入");
+            return false;
+        }
+        refresh_undo_window(&ui, &port, true);
+        reproject_now(&ui, &port);
+        true
     });
 }
 
@@ -6510,42 +6497,36 @@ fn parse_eq_number(label: &str, text: &str) -> Result<f32, String> {
 /// 在任何入口下都成立 —— 与静音 / 独奏的 `"toggle track mute"` 同款。
 fn wire_mixer_sampler(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_mixer_sampler_set({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index, path| {
-            let ui = upgrade_ui!(weak);
-            // ⛔ 空文本不落到 `Some("")`（那会被引擎当成一条读不到的文件路径）。
-            // 只报"这一下没有提交"，不假装做过什么。
-            //
-            // ⚠ 界面侧对路径做两处规范化：去掉首尾空白（粘贴常常带一个换行），
-            // 再经存入归一化（库根下绝对路径 ⇒ `assets/samples/` ＋ 库根下相对部分，
-            // 与 CLI 同一条规则）；其余原样（⛔ 不查存在性、⛔ 不判扩展名）。
-            let trimmed = path.trim();
-            if trimmed.is_empty() {
-                eprintln!("[yeban-app] SFZ 路径是空的 ⇒ 没有提交（解绑请用 Clear）");
-                return;
-            }
-            commit_sampler_binding(&ui, &port, index, Some(trimmed), "set track sampler");
+    on_ui!(ui, on_mixer_sampler_set, weak, port, move |index, path| {
+        let ui = upgrade_ui!(weak);
+        // ⛔ 空文本不落到 `Some("")`（那会被引擎当成一条读不到的文件路径）。
+        // 只报"这一下没有提交"，不假装做过什么。
+        //
+        // ⚠ 界面侧对路径做两处规范化：去掉首尾空白（粘贴常常带一个换行），
+        // 再经存入归一化（库根下绝对路径 ⇒ `assets/samples/` ＋ 库根下相对部分，
+        // 与 CLI 同一条规则）；其余原样（⛔ 不查存在性、⛔ 不判扩展名）。
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            eprintln!("[yeban-app] SFZ 路径是空的 ⇒ 没有提交（解绑请用 Clear）");
+            return;
         }
+        commit_sampler_binding(&ui, &port, index, Some(trimmed), "set track sampler");
     });
-    ui.on_mixer_sampler_clear({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |index| {
-            let ui = upgrade_ui!(weak);
-            commit_sampler_binding(&ui, &port, index, None, "clear track sampler");
-        }
+    on_ui!(ui, on_mixer_sampler_clear, weak, port, move |index| {
+        let ui = upgrade_ui!(weak);
+        commit_sampler_binding(&ui, &port, index, None, "clear track sampler");
     });
     // ⭐ 阶段 2：八度覆盖步进（与 SET/CLR 同一条提交路径：`Op::SetTrackSampler`）。
-    ui.on_mixer_sampler_octave_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_mixer_sampler_octave_step,
+        weak,
+        port,
         move |index, delta| {
             let ui = upgrade_ui!(weak);
             commit_sampler_octave(&ui, &port, index, delta);
         }
-    });
+    );
 }
 
 /// ⭐ **③ 选 SFZ 路径 —— 原生对话框那一条入口**（任务单 `#86` 乙）。
@@ -9013,9 +8994,11 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
     //
     // ⭐ 任务单 `#182`：两个回调的参数都是**设备身份**（`DeviceDefinition::id` 的 26 字符
     // 文本），⛔ 不是行下标 —— 下标在"投影之后、点击之前"会随增删漂移。
-    ui.on_device_bypass_toggle({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_device_bypass_toggle,
+        weak,
+        port,
         move |device_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
@@ -9029,18 +9012,16 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             };
             bypass_device(&ui, &port, DeviceTarget::DisplayTrack, device_id);
         }
+    );
+    on_ui!(ui, on_device_bypass_all, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        bypass_all_devices(&ui, &port);
     });
-    ui.on_device_bypass_all({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            bypass_all_devices(&ui, &port);
-        }
-    });
-    ui.on_master_device_bypass_toggle({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_master_device_bypass_toggle,
+        weak,
+        port,
         move |device_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
@@ -9053,7 +9034,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             };
             bypass_device(&ui, &port, DeviceTarget::Master, device_id);
         }
-    });
+    );
 
     // ---------------------------------------------------------------- ② EQ 低架增益
     //
@@ -9140,46 +9121,38 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
     });
 
     // ------------------------------------------------- ②c 侧链与动态控制交互（⭐ G-S1 / G-D6）
-    ui.on_sidechain_cycle({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = try_upgrade_ui!(weak);
-            let project = port.project();
-            let display = display_track(&ui, &project);
-            let Some(track) = display else {
-                return;
-            };
-            let ops = crate::bridge::sidechain_cycle_ops(&project, track.id);
-            if !ops.is_empty()
-                && port
-                    .commit_ops(now_ms(), "cycle sidechain key source", ops)
-                    .is_err()
-            {
-                // 审计 P0-4：`let _ = commit_ops` 吞掉拒绝 ⇒ 按了没反应。现在出声。
-                report_rejected(&ui, "侧链源切换");
-            }
+    on_ui!(ui, on_sidechain_cycle, weak, port, move || {
+        let ui = try_upgrade_ui!(weak);
+        let project = port.project();
+        let display = display_track(&ui, &project);
+        let Some(track) = display else {
+            return;
+        };
+        let ops = crate::bridge::sidechain_cycle_ops(&project, track.id);
+        if !ops.is_empty()
+            && port
+                .commit_ops(now_ms(), "cycle sidechain key source", ops)
+                .is_err()
+        {
+            // 审计 P0-4：`let _ = commit_ops` 吞掉拒绝 ⇒ 按了没反应。现在出声。
+            report_rejected(&ui, "侧链源切换");
         }
     });
 
-    ui.on_compressor_cycle_ratio({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = try_upgrade_ui!(weak);
-            let project = port.project();
-            let display = display_track(&ui, &project);
-            let Some(track) = display else {
-                return;
-            };
-            let ops = crate::bridge::compressor_cycle_ratio_ops(&project, track.id);
-            if !ops.is_empty()
-                && port
-                    .commit_ops(now_ms(), "cycle compressor ratio", ops)
-                    .is_err()
-            {
-                report_rejected(&ui, "压缩比切换");
-            }
+    on_ui!(ui, on_compressor_cycle_ratio, weak, port, move || {
+        let ui = try_upgrade_ui!(weak);
+        let project = port.project();
+        let display = display_track(&ui, &project);
+        let Some(track) = display else {
+            return;
+        };
+        let ops = crate::bridge::compressor_cycle_ratio_ops(&project, track.id);
+        if !ops.is_empty()
+            && port
+                .commit_ops(now_ms(), "cycle compressor ratio", ops)
+                .is_err()
+        {
+            report_rejected(&ui, "压缩比切换");
         }
     });
 
@@ -9207,9 +9180,11 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
     //
     // 携带**设备身份**（`device-id` 数组，⛔ 不是行下标）：宿主按身份在权威工程的展示轨里
     // 重新寻址；一次点击 = **恰好一次** `commit_ops`（一个 `Op::RemoveDevice`）。
-    ui.on_device_remove({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_device_remove,
+        weak,
+        port,
         move |device_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
@@ -9229,7 +9204,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // --------------------------------------- ④a2 通道条插槽行内移除（T-FIX-2005343）
     //
@@ -9237,49 +9212,45 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
     // 再走与 `device-remove` **同一条** `device_remove_ops_on`（⛔ 没有第二套删除实现）。
     // 一次点击 = 恰好一次 `commit_ops`（一个 `Op::RemoveDevice`，可撤销）；
     // 成功有可见回执（"已移除插槽…可撤销"），越界 / 无轨都可见拒绝。
-    ui.on_insert_remove({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |slot_index: i32| {
-            let ui = upgrade_ui!(weak);
-            if !port.has_project() {
-                report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
-                return;
-            }
-            let Ok(index) = usize::try_from(slot_index) else {
-                report_rejected_with_reason(
-                    &ui,
-                    "移除插槽",
-                    crate::bridge::INSERT_REMOVE_OUT_OF_RANGE_REASON,
-                );
-                refresh_undo_window(&ui, &port, true);
-                return;
-            };
-            let Some((slot_name, ops_res)) = port.with_project(|project| {
-                let track = display_track(&ui, project);
-                let slot_name = track
-                    .and_then(|track| track.devices.get(index))
-                    .map(|device| device.name.clone());
-                (slot_name, crate::bridge::insert_remove_ops_on(track, index))
-            }) else {
-                report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
-                return;
-            };
-            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "移除插槽");
-            if port.commit_ops(now_ms(), "remove insert", ops).is_err() {
-                report_rejected(&ui, "移除插槽");
-            } else {
-                report_notice(
-                    &ui,
-                    &format!(
-                        "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）",
-                        slot_name.unwrap_or_else(|| format!("#{}", index + 1))
-                    ),
-                    false,
-                );
-            }
-            refresh_undo_window(&ui, &port, true);
+    on_ui!(ui, on_insert_remove, weak, port, move |slot_index: i32| {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
+            return;
         }
+        let Ok(index) = usize::try_from(slot_index) else {
+            report_rejected_with_reason(
+                &ui,
+                "移除插槽",
+                crate::bridge::INSERT_REMOVE_OUT_OF_RANGE_REASON,
+            );
+            refresh_undo_window(&ui, &port, true);
+            return;
+        };
+        let Some((slot_name, ops_res)) = port.with_project(|project| {
+            let track = display_track(&ui, project);
+            let slot_name = track
+                .and_then(|track| track.devices.get(index))
+                .map(|device| device.name.clone());
+            (slot_name, crate::bridge::insert_remove_ops_on(track, index))
+        }) else {
+            report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
+            return;
+        };
+        let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "移除插槽");
+        if port.commit_ops(now_ms(), "remove insert", ops).is_err() {
+            report_rejected(&ui, "移除插槽");
+        } else {
+            report_notice(
+                &ui,
+                &format!(
+                    "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）",
+                    slot_name.unwrap_or_else(|| format!("#{}", index + 1))
+                ),
+                false,
+            );
+        }
+        refresh_undo_window(&ui, &port, true);
     });
 
     // -------------------------------------------- ④b 重排设备链（展示轨）
@@ -9287,9 +9258,11 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
     // 携带**设备身份** + 方向（`-1` 上移 / `+1` 下移）：宿主按身份在权威工程的展示轨里
     // 现查 `from_slot`，生成**一条** `Op::MoveDevice`（相对变换，框架精确求逆）。
     // 一次手势 = 恰好一次 `commit_ops`；端点 / 过期身份都可见拒绝，工程 Δ0。
-    ui.on_device_move({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_device_move,
+        weak,
+        port,
         move |device_id: SharedString, direction: i32| {
             let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
@@ -9308,7 +9281,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // ------------------------------------------------- ③b / ④b 主总线设备（⭐ `#180`）
     //
@@ -9334,9 +9307,11 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
 
     // 携带**设备身份**（`master-device-ids`，⛔ 不是行下标）：宿主按身份在权威工程的
     // **主总线**设备链里重新寻址；一次点击 = 恰好一次 `commit_ops`。
-    ui.on_master_device_remove({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_master_device_remove,
+        weak,
+        port,
         move |device_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
@@ -9358,12 +9333,14 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // -------------------------------------- 重排主总线设备链（与展示轨同一份实现体）
-    ui.on_master_device_move({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_master_device_move,
+        weak,
+        port,
         move |device_id: SharedString, direction: i32| {
             let ui = upgrade_ui!(weak);
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
@@ -9385,7 +9362,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // ---------------------------------------------------------------- ⑤ 装乐器（⭐ `#164`）
     //
@@ -10202,24 +10179,20 @@ fn insert_builtin_device(
 /// （时长 = 4 × 工程拍号的小节长度，⛔ 界面与宿主都不写 tick 字面量）。
 pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_clip_create({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            // ⭐ `#192`：片段摆到**选中轨 or 兜底**上（与设备架 / 发送条同一条）。
-            let Some(ops_res) = port.with_project(|project| {
-                crate::bridge::clip_create_ops_on(project, display_track(&ui, project))
-            }) else {
-                report_rejected_with_reason(&ui, "新建片段", "此刻没有活跃工程");
-                return;
-            };
-            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "新建片段");
-            if port.commit_ops(now_ms(), "create midi clip", ops).is_err() {
-                report_rejected(&ui, "新建片段");
-            }
-            refresh_undo_window(&ui, &port, true);
+    on_ui!(ui, on_clip_create, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        // ⭐ `#192`：片段摆到**选中轨 or 兜底**上（与设备架 / 发送条同一条）。
+        let Some(ops_res) = port.with_project(|project| {
+            crate::bridge::clip_create_ops_on(project, display_track(&ui, project))
+        }) else {
+            report_rejected_with_reason(&ui, "新建片段", "此刻没有活跃工程");
+            return;
+        };
+        let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "新建片段");
+        if port.commit_ops(now_ms(), "create midi clip", ops).is_err() {
+            report_rejected(&ui, "新建片段");
         }
+        refresh_undo_window(&ui, &port, true);
     });
 }
 
@@ -10434,9 +10407,11 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
     });
 
-    ui.on_send_aux_select({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_send_aux_select,
+        weak,
+        port,
         move |destination: SharedString| {
             let ui = try_upgrade_ui!(weak);
             let Some(valid_aux) = port.with_project(|project| {
@@ -10458,64 +10433,61 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.set_send_aux_selected_id(destination);
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // ---------------------------------------------------------------- ② 新建发送
-    ui.on_send_create({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            let destination = ui.get_send_aux_selected_id();
-            // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
-            let Some(planned) = port.with_project(|project| {
-                let Some(track) = display_track(&ui, project) else {
-                    return Err((
-                        crate::bridge::SEND_CREATE_NO_TRACK_REASON.to_owned(),
-                        false,
-                        false,
-                    ));
-                };
-                match crate::bridge::send_create_ops_for(project, track, &destination) {
-                    Ok(ops) => Ok(ops),
-                    Err(reason) => {
-                        let clear_selected = reason
-                            == crate::bridge::SEND_CREATE_INVALID_AUX_REASON
-                            && crate::bridge::send_aux_target(project).is_none();
-                        Err((reason, clear_selected, true))
-                    }
-                }
-            }) else {
-                report_rejected_with_reason(&ui, "新建发送", "此刻没有活跃工程");
-                return;
+    on_ui!(ui, on_send_create, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        let destination = ui.get_send_aux_selected_id();
+        // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
+        let Some(planned) = port.with_project(|project| {
+            let Some(track) = display_track(&ui, project) else {
+                return Err((
+                    crate::bridge::SEND_CREATE_NO_TRACK_REASON.to_owned(),
+                    false,
+                    false,
+                ));
             };
-            let ops = match planned {
-                Ok(ops) => ops,
-                Err((reason, clear_selected, should_refresh)) => {
-                    report_rejected_with_reason(&ui, "新建发送", &reason);
-                    if clear_selected {
-                        ui.set_send_aux_selected_id(SharedString::default());
-                    }
-                    if should_refresh {
-                        refresh_undo_window(&ui, &port, true);
-                    }
-                    return;
+            match crate::bridge::send_create_ops_for(project, track, &destination) {
+                Ok(ops) => Ok(ops),
+                Err(reason) => {
+                    let clear_selected = reason == crate::bridge::SEND_CREATE_INVALID_AUX_REASON
+                        && crate::bridge::send_aux_target(project).is_none();
+                    Err((reason, clear_selected, true))
                 }
-            };
-            if port.commit_ops(now_ms(), "create send", ops).is_err() {
-                report_rejected(&ui, "新建发送");
             }
-            refresh_undo_window(&ui, &port, true);
+        }) else {
+            report_rejected_with_reason(&ui, "新建发送", "此刻没有活跃工程");
+            return;
+        };
+        let ops = match planned {
+            Ok(ops) => ops,
+            Err((reason, clear_selected, should_refresh)) => {
+                report_rejected_with_reason(&ui, "新建发送", &reason);
+                if clear_selected {
+                    ui.set_send_aux_selected_id(SharedString::default());
+                }
+                if should_refresh {
+                    refresh_undo_window(&ui, &port, true);
+                }
+                return;
+            }
+        };
+        if port.commit_ops(now_ms(), "create send", ops).is_err() {
+            report_rejected(&ui, "新建发送");
         }
+        refresh_undo_window(&ui, &port, true);
     });
 
     // ---------------------------------------------------------------- ③ 删除发送（⭐ 任务单 `#160`）
     //
     // `#159` 登记过"没删发送"；这里是那一条的落点。一次点击 = **恰好一次**
     // `commit_ops`（一个 `Op::DisconnectRouting`）⇒ 一步可撤销的编辑。
-    ui.on_send_remove({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_send_remove,
+        weak,
+        port,
         move |edge_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Ok(edge_id) = edge_id.parse::<yeban_model::EntityId>() else {
@@ -10559,7 +10531,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 // ===========================================================================
@@ -10577,9 +10549,11 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
 
     // ---------------------------------------------------------------- ① 断开一条边
-    ui.on_route_disconnect({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_route_disconnect,
+        weak,
+        port,
         move |edge_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Some(ops_res) =
@@ -10608,12 +10582,14 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // ---------------------------------------------------------------- ② 改线
-    ui.on_route_rewire({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_route_rewire,
+        weak,
+        port,
         move |edge_id: SharedString, dest_id: SharedString| {
             let ui = upgrade_ui!(weak);
             let Some(ops_res) = port.with_project(|project| {
@@ -10642,12 +10618,14 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 
     // ---------------------------------------------------------------- ③ 新建连接
-    ui.on_route_connect({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_route_connect,
+        weak,
+        port,
         move |dest_id: SharedString, kind: SharedString| {
             let ui = upgrade_ui!(weak);
             // ⭐ `#192`：源 = 选中轨 or 兜底，与投影同一份口径。
@@ -10686,7 +10664,7 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 /// 只写路由图的状态行（`routing-status`）；投影不覆盖它（与 `roll-edit-status` 同口径）。
@@ -10948,9 +10926,11 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
     // ---------------------------------------------------------------- ④ 映射编辑（T-FIX-257）
     // 建立 / 改绑 / 删除的唯一路径：面板只报"打开哪条宏、选哪一行、点了哪个目标键"，
     // 宿主按**当时**的工程重解析目标，再交 [`yeban_model::Op::SetMacroMappings`]。
-    ui.on_macro_mapping_open({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_macro_mapping_open,
+        weak,
+        port,
         move |macro_index: i32| {
             let ui = upgrade_ui!(weak);
             if macro_index < 0 {
@@ -10961,18 +10941,17 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.set_macro_mapping_status(SharedString::from(""));
             refresh_macro_mapping_editor(&ui, &port);
         }
-    });
+    );
     // 选中一行 = "下一次点目标是改绑这一行"；选中 -1 = "下一次点目标是新增"。
-    ui.on_macro_mapping_select({
-        let weak = weak.clone();
-        move |selected: i32| {
-            let ui = upgrade_ui!(weak);
-            ui.set_macro_mapping_selected(if selected < 0 { -1 } else { selected });
-        }
+    on_ui!(ui, on_macro_mapping_select, weak, move |selected: i32| {
+        let ui = upgrade_ui!(weak);
+        ui.set_macro_mapping_selected(if selected < 0 { -1 } else { selected });
     });
-    ui.on_macro_mapping_remove({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_macro_mapping_remove,
+        weak,
+        port,
         move |mapping_index: i32| {
             let Ok(mapping_index) = usize::try_from(mapping_index) else {
                 return;
@@ -10986,10 +10965,12 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 |current| crate::bridge::remove_macro_mapping(current, mapping_index),
             );
         }
-    });
-    ui.on_macro_mapping_target({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_macro_mapping_target,
+        weak,
+        port,
         move |key: SharedString| {
             let ui = upgrade_ui!(weak);
             let Ok(macro_index) = usize::try_from(ui.get_macro_mapping_edit_macro()) else {
@@ -11034,13 +11015,10 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 );
             }
         }
-    });
-    ui.on_macro_mapping_close({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            clear_macro_mapping_editor(&ui);
-        }
+    );
+    on_ui!(ui, on_macro_mapping_close, weak, move || {
+        let ui = upgrade_ui!(weak);
+        clear_macro_mapping_editor(&ui);
     });
 }
 
@@ -11211,44 +11189,28 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
 
     // ---------------------------------------------------------------- ① 新建轨
-    ui.on_track_create_midi({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            create_track(&ui, &port, crate::bridge::NewTrackKind::Midi);
-        }
+    on_ui!(ui, on_track_create_midi, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        create_track(&ui, &port, crate::bridge::NewTrackKind::Midi);
     });
-    ui.on_track_create_audio({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            create_track(&ui, &port, crate::bridge::NewTrackKind::Audio);
-        }
+    on_ui!(ui, on_track_create_audio, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        create_track(&ui, &port, crate::bridge::NewTrackKind::Audio);
     });
-    ui.on_track_create_aux({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            create_track(&ui, &port, crate::bridge::NewTrackKind::AuxReturn);
-        }
+    on_ui!(ui, on_track_create_aux, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        create_track(&ui, &port, crate::bridge::NewTrackKind::AuxReturn);
     });
 
     // ---------------------------------------------------------------- ② 删除展示轨
-    ui.on_track_delete({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 删除轨：权威会话此刻没有活跃工程");
-                report_notice(&ui, "删除轨道没有生效：当前没有打开工程。", true);
-                return;
-            };
-            delete_current_track(&ui, &port, &project);
-        }
+    on_ui!(ui, on_track_delete, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        let Some(project) = port.try_project() else {
+            eprintln!("[yeban-app] 删除轨：权威会话此刻没有活跃工程");
+            report_notice(&ui, "删除轨道没有生效：当前没有打开工程。", true);
+            return;
+        };
+        delete_current_track(&ui, &port, &project);
     });
 }
 
@@ -16181,47 +16143,32 @@ const CONSOLE_HEIGHT_MAX_PX: i32 = 600;
 /// 因此那一条仍写在组件里（本函数不发明这条回调）。
 pub fn wire_view_callbacks(ui: &MainWindow) {
     let weak = ui.as_weak();
-    ui.on_toggle_view({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_arrangement_view(!ui.get_arrangement_view());
-        }
+    on_ui!(ui, on_toggle_view, weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_arrangement_view(!ui.get_arrangement_view());
     });
-    ui.on_toggle_ai_drawer({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_ai_drawer_open(!ui.get_ai_drawer_open());
-        }
+    on_ui!(ui, on_toggle_ai_drawer, weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_ai_drawer_open(!ui.get_ai_drawer_open());
     });
     // ⭐ 控制台右上角 ⤢：与键盘 `Cmd/Ctrl+Alt+M`（`apply_action` 的
     // `Action::ToggleConsoleMaximize`）写的是**同一个**属性 ⇒ 点击与按键不可能分叉。
     // 纯视图态（`MODEL-ISO-001` 的挥发性层）⇒ 不改工程、不需要 `UndoPort`。
-    ui.on_console_maximize_toggle({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_console_maximized(!ui.get_console_maximized());
-        }
+    on_ui!(ui, on_console_maximize_toggle, weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_console_maximized(!ui.get_console_maximized());
     });
     // ⭐ 拖 splitter：界面按"实测高 + 指针位移"报目标高度（px），**钳位与写属性都在这里**
     // （唯一写者）。越界请求落在边界上（`220..=600` = `UI-GRID-002` 的硬限）；`0` 是
     // "未拖拽"哨兵，只有 `console-height-reset` 写它。
-    ui.on_console_height_requested({
-        let weak = weak.clone();
-        move |px| {
-            let ui = upgrade_ui!(weak);
-            ui.set_console_height_px(px.clamp(CONSOLE_HEIGHT_MIN_PX, CONSOLE_HEIGHT_MAX_PX));
-        }
+    on_ui!(ui, on_console_height_requested, weak, move |px| {
+        let ui = upgrade_ui!(weak);
+        ui.set_console_height_px(px.clamp(CONSOLE_HEIGHT_MIN_PX, CONSOLE_HEIGHT_MAX_PX));
     });
     // ⭐ 双击 splitter：清零 ⇒ `states [console-pinned]` 退出、布局回到 3:2 弹性比。
-    ui.on_console_height_reset({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_console_height_px(0);
-        }
+    on_ui!(ui, on_console_height_reset, weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_console_height_px(0);
     });
     // `open-musical-pr` **不在本函数里**：它现在既要写 `musical-pr-open`，又要从唯一
     // 可变权威**现读**未合并提案清单（`crate::proposals`），而本函数拿不到权威句柄
@@ -16231,12 +16178,9 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     // ⭐ Session 视图「→ 编曲」：**写 `true`**，不是翻转 —— 按钮的语义是"回到编曲视图"，
     // 已经在那里时再按也不该把用户踢回 Session。纯视图态（`MODEL-ISO-001` 的挥发性层）。
     // 播放权从场景回归时间轴的引擎侧语义不在本切片（`session_view.slint` 头注已登记）。
-    ui.on_back_to_arrangement({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_arrangement_view(true);
-        }
+    on_ui!(ui, on_back_to_arrangement, weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_arrangement_view(true);
     });
     // ⭐ 左侧资源栏的分类 / 条目点击**不在这里**：两者都要按**当前投影**算出条目集合
     // （分类 0 = 库扫描、1 = 素材池、2 = 模型缺口），因此需要一份投影 ——
@@ -44806,13 +44750,10 @@ fn install_roll_note_drag(
             commit_velocity_drag(&ui, port.as_ref(), x, y);
         }
     });
-    ui.on_note_drag_cancel({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            cancel_note_drag(&ui);
-            cancel_velocity_drag(&ui);
-        }
+    on_ui!(ui, on_note_drag_cancel, weak, move || {
+        let ui = upgrade_ui!(weak);
+        cancel_note_drag(&ui);
+        cancel_velocity_drag(&ui);
     });
 }
 
@@ -45276,71 +45217,65 @@ fn apply_gui_clip_loop_edit(
 /// `Op::SetClipPlacementLoop`。非法区间由 op 层整批拒绝并通过 toast 响亮报出。
 pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_clip_loop_toggle({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            if !port.has_project() {
-                report_notice(&ui, "循环开关没有生效：没有打开工程", true);
-                return;
-            }
-            if ui.get_region_count() > 1 {
-                report_notice(&ui, "请选择一个片段编辑循环区间", true);
-                return;
-            }
-            let selected = ui.get_selected_clip_ulid().to_string();
-            let Some(edit_res) =
-                port.with_project(|project| gui_clip_loop_toggle_edit(project, selected.as_str()))
-            else {
-                report_notice(&ui, "循环开关没有生效：没有打开工程", true);
-                return;
-            };
-            let edit = match edit_res {
-                Ok(edit) => edit,
-                Err(reason) => {
-                    eprintln!("[yeban-app] 循环开关被拒绝：{reason}");
-                    report_notice(&ui, &format!("循环开关没有生效：{reason}"), true);
-                    return;
-                }
-            };
-            apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "循环开关");
+    on_ui!(ui, on_clip_loop_toggle, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            report_notice(&ui, "循环开关没有生效：没有打开工程", true);
+            return;
         }
-    });
-    ui.on_clip_loop_half({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move || {
-            let ui = upgrade_ui!(weak);
-            if !port.has_project() {
-                report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
-                return;
-            }
-            if ui.get_region_count() > 1 {
-                report_notice(&ui, "请选择一个片段编辑循环区间", true);
-                return;
-            }
-            let selected = ui.get_selected_clip_ulid().to_string();
-            let Some(edit_res) =
-                port.with_project(|project| gui_clip_loop_half_edit(project, selected.as_str()))
-            else {
-                report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
-                return;
-            };
-            let edit = match edit_res {
-                Ok(edit) => edit,
-                Err(reason) => {
-                    eprintln!("[yeban-app] 循环前一半被拒绝：{reason}");
-                    report_notice(&ui, &format!("循环前一半没有生效：{reason}"), true);
-                    return;
-                }
-            };
-            apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "设置循环前一半");
+        if ui.get_region_count() > 1 {
+            report_notice(&ui, "请选择一个片段编辑循环区间", true);
+            return;
         }
+        let selected = ui.get_selected_clip_ulid().to_string();
+        let Some(edit_res) =
+            port.with_project(|project| gui_clip_loop_toggle_edit(project, selected.as_str()))
+        else {
+            report_notice(&ui, "循环开关没有生效：没有打开工程", true);
+            return;
+        };
+        let edit = match edit_res {
+            Ok(edit) => edit,
+            Err(reason) => {
+                eprintln!("[yeban-app] 循环开关被拒绝：{reason}");
+                report_notice(&ui, &format!("循环开关没有生效：{reason}"), true);
+                return;
+            }
+        };
+        apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "循环开关");
     });
-    ui.on_clip_loop_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(ui, on_clip_loop_half, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
+            return;
+        }
+        if ui.get_region_count() > 1 {
+            report_notice(&ui, "请选择一个片段编辑循环区间", true);
+            return;
+        }
+        let selected = ui.get_selected_clip_ulid().to_string();
+        let Some(edit_res) =
+            port.with_project(|project| gui_clip_loop_half_edit(project, selected.as_str()))
+        else {
+            report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
+            return;
+        };
+        let edit = match edit_res {
+            Ok(edit) => edit,
+            Err(reason) => {
+                eprintln!("[yeban-app] 循环前一半被拒绝：{reason}");
+                report_notice(&ui, &format!("循环前一半没有生效：{reason}"), true);
+                return;
+            }
+        };
+        apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "设置循环前一半");
+    });
+    on_ui!(
+        ui,
+        on_clip_loop_step,
+        weak,
+        port,
         move |edge: SharedString, delta_ticks: i32| {
             let ui = upgrade_ui!(weak);
             if !port.has_project() {
@@ -45373,7 +45308,7 @@ pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "循环步进");
         }
-    });
+    );
 }
 
 /// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
@@ -47653,9 +47588,11 @@ pub fn clip_fade_ticks_for_drag(
 /// [`clip_fade_ops_for_many`] 这一个 op 构造点，一次点击恰好一次 `commit_ops`。
 pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_clip_fade_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_clip_fade_step,
+        weak,
+        port,
         move |side: SharedString, delta_ticks: i32| {
             let ui = upgrade_ui!(weak);
             let side = match side.as_str() {
@@ -47689,10 +47626,12 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
-    ui.on_clip_fade_clear({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_fade_clear,
+        weak,
+        port,
         move |side: SharedString| {
             let ui = upgrade_ui!(weak);
             let side = match side.as_str() {
@@ -47724,7 +47663,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 /// 检查器「弹性 · 拉伸 / 音高」的唯一 GUI 写入口（T-FIX-2005297）。
@@ -47735,9 +47674,11 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 红字报出原因，⛔ 不静默吞掉。
 pub fn wire_clip_audio_transform(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_clip_audio_transform_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_clip_audio_transform_step,
+        weak,
+        port,
         move |side: SharedString, delta_steps: i32| {
             let ui = upgrade_ui!(weak);
             let selected = ui.get_selected_clip_ulid().to_string();
@@ -47803,7 +47744,7 @@ pub fn wire_clip_audio_transform(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
 }
 
 /// 多选毫秒微移的**批构造**：逐条复用 [`clip_ms_nudge_ops_for`]，整批一次提交、一步撤销。
@@ -49432,89 +49373,93 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         return;
     }
     let weak = ui.as_weak();
-    ui.on_clip_drag_grab({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_clip_drag_grab,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32, y: f32| {
             let ui = upgrade_ui!(weak, false);
             begin_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y)
         }
-    });
-    ui.on_clip_drag_move({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_drag_move,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32, y: f32| {
             let ui = upgrade_ui!(weak);
             preview_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y);
         }
-    });
-    ui.on_clip_drag_release({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_drag_release,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32, y: f32| {
             let ui = upgrade_ui!(weak);
             commit_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y);
         }
-    });
-    ui.on_clip_drag_cancel({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            cancel_clip_drag(&ui);
-        }
+    );
+    on_ui!(ui, on_clip_drag_cancel, weak, move || {
+        let ui = upgrade_ui!(weak);
+        cancel_clip_drag(&ui);
     });
     // 片段左右缘裁剪把手：按下 / 移动 / 松手 / 取消。与拖动面互斥，草稿在
     // `clip-trim-*` 上，宿主只在松手时提交一次。
-    ui.on_clip_trim_grab({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_clip_trim_grab,
+        weak,
+        port,
         move |clip_ulid: SharedString, edge: SharedString, x: f32| {
             let ui = upgrade_ui!(weak, false);
             begin_clip_trim(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
         }
-    });
-    ui.on_clip_trim_move({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_trim_move,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32| {
             let ui = upgrade_ui!(weak);
             preview_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
         }
-    });
-    ui.on_clip_trim_release({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_trim_release,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32| {
             let ui = upgrade_ui!(weak);
             commit_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
         }
-    });
-    ui.on_clip_trim_cancel({
-        let weak = weak.clone();
-        move || {
-            let ui = upgrade_ui!(weak);
-            cancel_clip_trim(&ui);
-        }
+    );
+    on_ui!(ui, on_clip_trim_cancel, weak, move || {
+        let ui = upgrade_ui!(weak);
+        cancel_clip_trim(&ui);
     });
     // ⭐ T-FIX-975：自动化泳道画在片段之上，落在片段上的按下先到泳道的 TouchArea。
     // 宿主用与框选同一套命中函数（`clip_marquee_hits`）判断该点是否落在片段上，
     // 是则返回片段 ULID 让泳道把这一手势转交拖动；否则返回空串，泳道保留
     // T-FIX-714/888 的单击 / 框选语义。命中口径与框选逐字相同，⛔ 不另立一套。
-    ui.on_clip_ulid_at({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
-        move |x: f32, y: f32| -> SharedString {
-            let ui = try_upgrade_ui!(weak, SharedString::default());
-            let Some(Ok(view)) = port.with_project(|project| project_with_view_state(project, &ui))
-            else {
-                return SharedString::default();
-            };
-            // 零面积矩形也命中：`clip_marquee_hits` 用严格不等式，这里给 ±0.5px 窗口。
-            let hits = clip_marquee_hits(&view, x - 0.5, y - 0.5, x + 0.5, y + 0.5);
-            hits.first()
-                .map(|id| SharedString::from(id.as_str()))
-                .unwrap_or_default()
-        }
+    on_ui!(ui, on_clip_ulid_at, weak, port, move |x: f32,
+                                                  y: f32|
+          -> SharedString {
+        let ui = try_upgrade_ui!(weak, SharedString::default());
+        let Some(Ok(view)) = port.with_project(|project| project_with_view_state(project, &ui))
+        else {
+            return SharedString::default();
+        };
+        // 零面积矩形也命中：`clip_marquee_hits` 用严格不等式，这里给 ±0.5px 窗口。
+        let hits = clip_marquee_hits(&view, x - 0.5, y - 0.5, x + 0.5, y + 0.5);
+        hits.first()
+            .map(|id| SharedString::from(id.as_str()))
+            .unwrap_or_default()
     });
 }
 
@@ -56461,110 +56406,105 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     });
 
     // T-FIX-352：后台绑定腿的排空（生产由 upgrade_in_event_loop 触发）。
-    ui.on_ara_bind_drain_requested({
-        let weak = weak.clone();
-        move || {
-            let ui = try_upgrade_ui!(weak);
-            let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
+    on_ui!(ui, on_ara_bind_drain_requested, weak, move || {
+        let ui = try_upgrade_ui!(weak);
+        let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
+            return;
+        };
+        let message = {
+            let mut state_borrow = state.borrow_mut();
+            let Some(rx) = state_borrow.bind_rx.as_ref() else {
                 return;
             };
-            let message = {
-                let mut state_borrow = state.borrow_mut();
-                let Some(rx) = state_borrow.bind_rx.as_ref() else {
-                    return;
-                };
-                match rx.try_recv() {
-                    Ok(message) => {
-                        state_borrow.bind_rx = None;
-                        Some(message)
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        state_borrow.bind_rx = None;
-                        ui.set_ara_progress(0.0);
-                        ui.set_ara_status("ARA 绑定线程异常结束；会话未登记".into());
-                        return;
-                    }
+            match rx.try_recv() {
+                Ok(message) => {
+                    state_borrow.bind_rx = None;
+                    Some(message)
                 }
-            };
-            let Some(message) = message else {
-                return;
-            };
-            let stale = match &message {
-                AraBindMessage::Done { generation, .. }
-                | AraBindMessage::Failed { generation, .. }
-                | AraBindMessage::Cancelled { generation } => {
-                    *generation != state.borrow().generation
-                }
-            };
-            if stale {
-                ui.set_ara_progress(0.0);
-                return;
-            }
-            match message {
-                AraBindMessage::Done {
-                    id,
-                    session,
-                    bytes,
-                    summary,
-                    ..
-                } => {
-                    // 取消可能在解码期间到达 ⇒ 落界面前再判一次，⛔ 不把
-                    // 用户已经取消的会话塞进 registry。
-                    if state
-                        .borrow()
-                        .bind_cancel
-                        .load(std::sync::atomic::Ordering::SeqCst)
-                    {
-                        ui.set_ara_progress(0.0);
-                        ui.set_ara_status("ARA 绑定已取消（会话未登记）".into());
-                        return;
-                    }
-                    let mut state_borrow = state.borrow_mut();
-                    state_borrow.ara.adopt(id.clone(), *session, bytes);
-                    state_borrow.ara_rows.push(AraRowState {
-                        id: id.clone(),
-                        factory: format!(
-                            "{} v{} · {}Hz · {} 帧",
-                            summary.factory_name,
-                            summary.factory_version,
-                            summary.sample_rate,
-                            summary.frames
-                        ),
-                        state: "已绑定".to_owned(),
-                        detail: String::new(),
-                    });
-                    let index = state_borrow.ara_rows.len() - 1;
-                    state_borrow.selected_ara = Some(index);
-                    ui.set_ara_rows(ModelRc::new(VecModel::from(ara_ui_rows(
-                        &state_borrow.ara_rows,
-                    ))));
-                    ui.set_ara_selected_row(index as i32);
-                    ui.set_ara_progress(1.0);
-                    ui.set_ara_status(format!("已绑定 {id}").into());
-                    ui.set_ara_query_result("".into());
-                    ui.set_ara_result(
-                        format!(
-                            "{} v{} · {} 帧 @ {} Hz · 循环 {} · {}",
-                            summary.factory_name,
-                            summary.factory_version,
-                            summary.frames,
-                            summary.sample_rate,
-                            summary.loop_iterations,
-                            if summary.muted { "静音" } else { "非静音" }
-                        )
-                        .into(),
-                    );
-                }
-                AraBindMessage::Failed { error, .. } => {
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    state_borrow.bind_rx = None;
                     ui.set_ara_progress(0.0);
-                    ui.set_ara_status(error.into());
-                    ui.set_ara_result("".into());
+                    ui.set_ara_status("ARA 绑定线程异常结束；会话未登记".into());
+                    return;
                 }
-                AraBindMessage::Cancelled { .. } => {
+            }
+        };
+        let Some(message) = message else {
+            return;
+        };
+        let stale = match &message {
+            AraBindMessage::Done { generation, .. }
+            | AraBindMessage::Failed { generation, .. }
+            | AraBindMessage::Cancelled { generation } => *generation != state.borrow().generation,
+        };
+        if stale {
+            ui.set_ara_progress(0.0);
+            return;
+        }
+        match message {
+            AraBindMessage::Done {
+                id,
+                session,
+                bytes,
+                summary,
+                ..
+            } => {
+                // 取消可能在解码期间到达 ⇒ 落界面前再判一次，⛔ 不把
+                // 用户已经取消的会话塞进 registry。
+                if state
+                    .borrow()
+                    .bind_cancel
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
                     ui.set_ara_progress(0.0);
                     ui.set_ara_status("ARA 绑定已取消（会话未登记）".into());
+                    return;
                 }
+                let mut state_borrow = state.borrow_mut();
+                state_borrow.ara.adopt(id.clone(), *session, bytes);
+                state_borrow.ara_rows.push(AraRowState {
+                    id: id.clone(),
+                    factory: format!(
+                        "{} v{} · {}Hz · {} 帧",
+                        summary.factory_name,
+                        summary.factory_version,
+                        summary.sample_rate,
+                        summary.frames
+                    ),
+                    state: "已绑定".to_owned(),
+                    detail: String::new(),
+                });
+                let index = state_borrow.ara_rows.len() - 1;
+                state_borrow.selected_ara = Some(index);
+                ui.set_ara_rows(ModelRc::new(VecModel::from(ara_ui_rows(
+                    &state_borrow.ara_rows,
+                ))));
+                ui.set_ara_selected_row(index as i32);
+                ui.set_ara_progress(1.0);
+                ui.set_ara_status(format!("已绑定 {id}").into());
+                ui.set_ara_query_result("".into());
+                ui.set_ara_result(
+                    format!(
+                        "{} v{} · {} 帧 @ {} Hz · 循环 {} · {}",
+                        summary.factory_name,
+                        summary.factory_version,
+                        summary.frames,
+                        summary.sample_rate,
+                        summary.loop_iterations,
+                        if summary.muted { "静音" } else { "非静音" }
+                    )
+                    .into(),
+                );
+            }
+            AraBindMessage::Failed { error, .. } => {
+                ui.set_ara_progress(0.0);
+                ui.set_ara_status(error.into());
+                ui.set_ara_result("".into());
+            }
+            AraBindMessage::Cancelled { .. } => {
+                ui.set_ara_progress(0.0);
+                ui.set_ara_status("ARA 绑定已取消（会话未登记）".into());
             }
         }
     });
@@ -58469,9 +58409,11 @@ pub fn wire_meter_over_clear(ui: &MainWindow) {
 /// 值合法性 / 音频片段限制 / 越界全走 [`clip_fade_ops_for_many`]，⛔ 不另造判据。
 pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_clip_fade_handle_step({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_clip_fade_handle_step,
+        weak,
+        port,
         move |ulid, side| {
             let ui = try_upgrade_ui!(weak);
             let side = match side.as_str() {
@@ -58501,38 +58443,41 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
         }
-    });
+    );
     // T-FIX-2005389：fade 把手拖动四回调，与单击步进共用 `clip_fade_ops_for_many`。
-    ui.on_clip_fade_drag_grab({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_clip_fade_drag_grab,
+        weak,
+        port,
         move |clip_ulid: SharedString, edge: SharedString, x: f32| {
             let ui = try_upgrade_ui!(weak, false);
             begin_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
         }
-    });
-    ui.on_clip_fade_drag_move({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_fade_drag_move,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32| {
             let ui = try_upgrade_ui!(weak);
             preview_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), x);
         }
-    });
-    ui.on_clip_fade_drag_release({
-        let weak = weak.clone();
-        let port = Rc::clone(port);
+    );
+    on_ui!(
+        ui,
+        on_clip_fade_drag_release,
+        weak,
+        port,
         move |clip_ulid: SharedString, x: f32| {
             let ui = try_upgrade_ui!(weak);
             commit_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), x);
         }
-    });
-    ui.on_clip_fade_drag_cancel({
-        let weak = weak.clone();
-        move || {
-            let ui = try_upgrade_ui!(weak);
-            cancel_clip_fade_drag(&ui);
-        }
+    );
+    on_ui!(ui, on_clip_fade_drag_cancel, weak, move || {
+        let ui = try_upgrade_ui!(weak);
+        cancel_clip_fade_drag(&ui);
     });
 }
 
@@ -58657,31 +58602,19 @@ pub fn wire_aether_actions(
     // T-FIX-2006457：装配期把活工程的标记投影到跳转列表（打开工程后同一条路重投，
     // 见 `refresh_undo_window`）。
     refresh_marker_list(ui, &port);
-    ui.on_set_punch_in({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                edit_punch_markers(&ui, &port, PunchEdit::SetIn);
-            }
+    on_ui!(ui, on_set_punch_in, weak, port, move || {
+        if let Some(ui) = weak.upgrade() {
+            edit_punch_markers(&ui, &port, PunchEdit::SetIn);
         }
     });
-    ui.on_set_punch_out({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                edit_punch_markers(&ui, &port, PunchEdit::SetOut);
-            }
+    on_ui!(ui, on_set_punch_out, weak, port, move || {
+        if let Some(ui) = weak.upgrade() {
+            edit_punch_markers(&ui, &port, PunchEdit::SetOut);
         }
     });
-    ui.on_clear_punch({
-        let weak = weak.clone();
-        let port = Rc::clone(&port);
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                edit_punch_markers(&ui, &port, PunchEdit::Clear);
-            }
+    on_ui!(ui, on_clear_punch, weak, port, move || {
+        if let Some(ui) = weak.upgrade() {
+            edit_punch_markers(&ui, &port, PunchEdit::Clear);
         }
     });
 
@@ -62487,12 +62420,9 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         }
     });
 
-    ui.on_plugin_close({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_plugin_panel_open(false);
-            }
+    on_ui!(ui, on_plugin_close, weak, move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_plugin_panel_open(false);
         }
     });
 
