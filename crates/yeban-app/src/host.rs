@@ -2428,12 +2428,7 @@ fn arrangement_scroll_viewport_px(ui: &MainWindow) -> f32 {
     sanitize_px(window_width - headers - 5.0 - WINDOW_ROOT_INSET_PX)
 }
 
-/// 用**给定的**横向偏移重投影（滚轮 / 滚动条的共用落点）。
-///
-/// 与 [`install_roll_scroll`] 的 `on_scroll_requested` 同一条链（端口在场 ⇒ 用此刻
-/// 的工程投影；没有活跃工程 ⇒ 什么都不做，⛔ 不 panic）。滚轮路径沿用既有的
-/// 下界 0（`advance_scroll` 有自己的节奏与跟播语义）；滚动条路径在进入本函数前
-/// 已经过 [`reproject_with_scroll_clamped`] 的内容末端夹紧。
+/// 用**给定的**横向偏移重投影（全量重投影入口）。
 fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     // ⭐ T-FIX-431：滚动/滚轮是高频路径，⛔ 不再走「克隆整份工程」的读入口
     // （Local 后端每事件一次深拷贝，每秒几十次）。`with_project` 只借
@@ -2446,18 +2441,6 @@ fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     };
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view(ui, &view, width, next.max(0.0));
-}
-
-/// 横向滚动条专用：把目标夹到 `[0, content-px − timeline-width]` 再重投影。
-///
-/// 滚动条拖到 thumb 行程之外、`+∞`、`NaN` 都在这里收敛成合法目标；坏读数
-/// ⛔ 不进 `apply_view`（WIN-097 的 `euclid::Size2D::cast` panic 即由越界滚动的
-/// 负数/溢出尺寸触发）。越界不是"没事件"：仍会投影到内容末端。
-fn reproject_with_scroll_clamped(ui: &MainWindow, port: &UndoPort, next: f32) {
-    let content_px = ui.get_arrangement_content_px();
-    let viewport = arrangement_scroll_viewport_px(ui);
-    let next = clamp_hscroll_target(next, content_px, viewport);
-    reproject_with_scroll(ui, port, next);
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
@@ -2487,7 +2470,11 @@ pub fn reproject_now(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 资产池里没有这条哈希的字节（外部引用 / 只在控制面）⇒ 跳过，
 /// 界面停在「波形待分析 · 示意」的基准线。⛔ 不去磁盘上按路径猜（那是另一份事实源）。
 pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
+    thread_local! {
+        static SETTLED_REV: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    }
     if crate::waveform_cache::take_finished() {
+        SETTLED_REV.with(|cell| *cell.borrow_mut() = None);
         // 可观测性（本轮实测教训：整条波形链**一条日志都没有**，界面上看不出包络时
         // 无法区分"没分析 / 分析完没画 / 画了被盖住"）。只在**一批真的结束**时打一行，
         // 稳态（空闲）零输出。
@@ -2495,6 +2482,12 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
         reproject_now(ui, port);
     }
     if !crate::waveform_cache::is_idle() {
+        return;
+    }
+    let rev = port.revision_key();
+    if let Some(ref key) = rev
+        && SETTLED_REV.with(|cell| cell.borrow().as_deref() == Some(key.as_str()))
+    {
         return;
     }
     let Some(needed) = port.with_project(audio_asset_hashes) else {
@@ -2520,10 +2513,12 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
         reproject_now(ui, port);
     }
     let mut jobs = Vec::new();
+    let mut all_settled = true;
     for hash in needed {
         if crate::waveform_cache::is_cached(&hash) || crate::waveform_cache::is_failed(&hash) {
             continue;
         }
+        all_settled = false;
         let Ok(parsed) = yeban_model::AssetHash::parse(hash.clone()) else {
             continue;
         };
@@ -2537,6 +2532,8 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
             jobs.len()
         );
         crate::waveform_cache::spawn_batch(jobs);
+    } else if all_settled {
+        SETTLED_REV.with(|cell| *cell.borrow_mut() = rev);
     }
 }
 
@@ -2846,11 +2843,57 @@ pub fn cancel_track_reorder(ui: &MainWindow) -> bool {
 /// - `Option+Shift+滚轮` ⇒ 横向缩放（同上）。
 ///
 /// `delta-x` 今天不用（触控板横向滚轮事件经 `shift` 位走同一条路；竖井滚轮没有横向分量）。
+/// 编曲视图纯横向滚动快路径：工程修订键 / 窗口宽 / 缩放不变时复用缓存的 `ViewState`，
+/// 只走轻量 `apply_scroll_view`，避免滚轮与滚动条拖动在每帧重算全工程投影与重建 60+ UI 模型。
+#[allow(clippy::type_complexity)]
+fn scroll_arrangement_fast(
+    ui: &MainWindow,
+    port: &UndoPort,
+    next: f32,
+    cache: &Rc<std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>>,
+) {
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let key = port.revision_key();
+    let cached = {
+        let borrow = cache.borrow();
+        if let Some((cached_key, cached_width, cached_zoom, view)) = borrow.as_ref()
+            && *cached_key == key
+            && (*cached_width - width).abs() < 0.5
+            && (*cached_zoom - zoom).abs() < f32::EPSILON
+        {
+            Some(Rc::clone(view))
+        } else {
+            None
+        }
+    };
+    let view = match cached {
+        Some(view) => view,
+        None => {
+            let Some(fresh) = port
+                .with_project(|project| project_with_view_state(project, ui).ok())
+                .flatten()
+            else {
+                return;
+            };
+            let view = Rc::new(fresh);
+            *cache.borrow_mut() = Some((key, width, zoom, Rc::clone(&view)));
+            view
+        }
+    };
+    apply_scroll_view(ui, &view, width, next.max(0.0));
+}
+
 pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
+    #[allow(clippy::type_complexity)]
+    let scroll_cache: Rc<
+        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
+    > = Rc::new(std::cell::RefCell::new(None));
     ui.on_arrangement_wheel({
         let weak = weak.clone();
         let port = Rc::clone(port);
+        let scroll_cache = Rc::clone(&scroll_cache);
         move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -2876,7 +2919,7 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 };
                 if horiz_delta != 0.0 {
                     let next = advance_scroll(ui.get_roll_scroll_x(), -horiz_delta);
-                    reproject_with_scroll(&ui, &port, next);
+                    scroll_arrangement_fast(&ui, &port, next, &scroll_cache);
                 }
             }
         }
@@ -2886,21 +2929,28 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 把编曲视图底部的横向滚动条接到宿主（2026-11-07 ③：按钮路）。
 ///
 /// 回调 `arrangement-scroll-to(length)`：`.slint` 的滑块按 fraction 换算出的**绝对**
-/// 目标 px；`.slint` 只按自己的 span 夹一次，宿主在
-/// [`reproject_with_scroll_clamped`] 里按**同一个** `content-px − timeline-width`
-/// 再夹一次（拖出 thumb 行程、`+∞`、`NaN` 都收敛到合法末端）。
+/// 目标 px；`.slint` 只按自己的 span 夹一次，宿主按**同一个**
+/// `content-px − timeline-width` 再夹一次（拖出 thumb 行程、`+∞`、`NaN` 都收敛到合法末端）。
 /// 内容总长（`arrangement-content-px`）由 `apply_view` 每次注入 ⇒ 缩放一变滑块同步更新。
 pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
+    #[allow(clippy::type_complexity)]
+    let scroll_cache: Rc<
+        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
+    > = Rc::new(std::cell::RefCell::new(None));
     ui.on_arrangement_scroll_to({
         let weak = weak.clone();
         let port = Rc::clone(port);
+        let scroll_cache = Rc::clone(&scroll_cache);
         move |target_px| {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            reproject_with_scroll_clamped(&ui, &port, target_px);
+            let content_px = ui.get_arrangement_content_px();
+            let viewport = arrangement_scroll_viewport_px(&ui);
+            let next = clamp_hscroll_target(target_px, content_px, viewport);
+            scroll_arrangement_fast(&ui, &port, next, &scroll_cache);
         }
     });
 }
@@ -13190,16 +13240,20 @@ impl ProductionLoop {
             };
             if let Some(next) = next {
                 let width = slint::ComponentHandle::window(ui).size().width as f32;
-                apply_view(ui, view, width, next);
+                // 播放跟随滚动只改横向偏移：走轻量 `apply_scroll_view`，避免 60 Hz 全量重建 UI 模型与文件系统 stat。
+                apply_scroll_view(ui, view, width, next);
                 self.follow.commit(next);
             }
         }
         // ⭐ `D-UI-29`：**节拍器镜面跟着这一跳换上的那一代快照**（与 `apply_transport`
         // 同一处、同一条"借外写界面"的纪律）。`None`（标记没变 / 发布失败）⇒ 一位不动。
         apply_metronome_mirror(ui, snapshot_metronome, snapshot_metronome_volume);
-        // ⭐ 自动化标签的落点：与时间码同一次读数（⛔ 不另读一次走带位置）。
+        // ⭐ 自动化标签的落点：与时间码同一次读数（⛔ 不另读一次走带位置）；长度一致时原地更新，避免 60 Hz 重建 VecModel。
         if let Some(labels) = cursor_labels {
-            ui.set_automation_lane_labels(strings(&labels));
+            let existing = ui.get_automation_lane_labels();
+            if !update_string_model_in_place(&existing, &labels) {
+                ui.set_automation_lane_labels(strings(&labels));
+            }
         }
         ProductionTick {
             transport_at_end,
@@ -20327,8 +20381,8 @@ impl PortOpenProject {
                                 .adopt(rebuild.collector);
                             // 与装配点**逐字同款**：新引擎沿用"自由跑"默认值，而界面此刻应当停在
                             // 停止态（`ProductionLoop::start` 的文档第 ① 条）。⛔ 不 stop 会让
-                            // `playing: false` 的界面背后真的在跑。
-                            engine.borrow_mut().stop();
+                            // `playing: false` 的界面背后真的在跑。非阻塞版本避免 UI 线程等待音频回调。
+                            engine.borrow_mut().stop_nonblocking();
                             // ⭐ `T-FIX-268`：换工程后的第一份注入报告也要进界面；这里还在
                             // `with_project` 闭包里，`project` 是端口借出的那一份，只读。
                             production
@@ -20368,7 +20422,7 @@ impl PortOpenProject {
                             if let Some(saved) =
                                 project.transport.playhead_ticks.filter(|tick| *tick > 0)
                             {
-                                let _ = engine.borrow_mut().seek(saved);
+                                let _ = engine.borrow_mut().seek_nonblocking(saved);
                             }
                             let reading = engine.borrow().transport();
                             apply_transport(ui, reading);
@@ -50363,7 +50417,8 @@ fn scroll_projection(
 ) -> Rc<ViewState> {
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let zoom = ui.get_roll_ticks_per_pixel() as f32;
-    let key = port.and_then(|port| port.fingerprint());
+    // O(1) 修订键替代全工程序列化 + SHA-256（`fingerprint()` 在每次滚轮事件上都会拖卡 UI 线程）。
+    let key = port.and_then(|port| port.revision_key());
     if let Some((cached_key, cached_width, cached_zoom, view)) = cache.borrow().as_ref()
         && *cached_key == key
         && (*cached_width - width).abs() < 0.5
@@ -50817,7 +50872,7 @@ struct UndoRefreshSnapshot {
     region_fade: RegionFadeView,
     region_loop: RegionLoopView,
     region_transform: RegionAudioTransformView,
-    alive: std::collections::BTreeSet<String>,
+    alive: Option<std::collections::BTreeSet<String>>,
     view: Result<ViewState, crate::bridge::BridgeError>,
 }
 
@@ -50843,6 +50898,10 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     // 权威会话可能被控制面关掉工程 ⇒ `with_project` 如实返回 `None`，
     // 那时**出声不画**，而不是在一个 Slint 回调里 panic。
     let placement_ulid = ui.get_selected_clip_ulid().to_string();
+    let has_selected_notes = {
+        use slint::Model as _;
+        ui.get_selected_ulids().row_count() > 0
+    };
     let Some(snapshot) = port.with_project(|project| UndoRefreshSnapshot {
         transport: project.transport,
         markers: markers_to_list_items(&project.markers),
@@ -50850,13 +50909,15 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         region_fade: region_fade_view(project, &placement_ulid),
         region_loop: region_loop_view(project, &placement_ulid),
         region_transform: region_audio_transform_view(project, &placement_ulid),
-        alive: project
-            .clip_pool
-            .values()
-            .filter_map(|entry| entry.content.notes())
-            .flat_map(|notes| notes.keys())
-            .map(|id| id.to_canonical_string())
-            .collect(),
+        alive: has_selected_notes.then(|| {
+            project
+                .clip_pool
+                .values()
+                .filter_map(|entry| entry.content.notes())
+                .flat_map(|notes| notes.keys())
+                .map(|id| id.to_canonical_string())
+                .collect()
+        }),
         view: project_with_view_state(project, ui),
     }) else {
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
@@ -50885,12 +50946,12 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     // `apply_view` 不清理选区，故在这里（单一写者）**按现存身份修剪**选区：
     // 身份还在的保留（连续 Shift+←/→ 调时值不该第一下就丢选区），
     // 已消失的剔除并同步读数。
-    {
+    if let Some(alive) = snapshot.alive.as_ref() {
         use slint::Model as _;
         let kept: Vec<slint::SharedString> = ui
             .get_selected_ulids()
             .iter()
-            .filter(|id| snapshot.alive.contains(id.as_str()))
+            .filter(|id| alive.contains(id.as_str()))
             .collect();
         ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
         ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(kept)));
@@ -59740,9 +59801,9 @@ pub fn wire_aether_actions(
             let Some(ui) = w.upgrade() else {
                 return;
             };
-            let before = port.fingerprint();
+            let before = port.revision_key();
             ui.invoke_track_instrument_change(id, inst.clone());
-            if port.fingerprint() == before {
+            if port.revision_key() == before {
                 return;
             }
             let expected = instrument_display_label(inst.as_str());

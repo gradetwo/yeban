@@ -1451,7 +1451,7 @@ impl ChannelStrip {
     ///
     /// ⚠ 这是**压缩器检波器**看到的电平，即滤波级之后的电平（§2 顺序的直接后果）。
     #[must_use]
-    pub const fn detector_level_db(&self) -> f32 {
+    pub fn detector_level_db(&self) -> f32 {
         self.compressor.level_db()
     }
 

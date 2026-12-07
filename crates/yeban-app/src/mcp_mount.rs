@@ -648,6 +648,19 @@ impl ProjectAuthorityHandle {
             .host_domain(|domain| domain.active_project().cloned())
     }
 
+    /// 借用式读权威工程（零深拷贝）：在宿主域锁内运行纯读闭包。
+    pub fn with_project<R>(&self, f: impl FnOnce(&YebanProjectV1) -> R) -> Option<R> {
+        self.server
+            .host_domain(|domain| domain.active_project().map(f))
+    }
+
+    /// 权威会话此刻是否存在活跃工程（零克隆）。
+    #[must_use]
+    pub fn has_project(&self) -> bool {
+        self.server
+            .host_domain(|domain| domain.active_project().is_some())
+    }
+
     /// 权威的**施加修订号**：每施加一个可能改工程的计划 +1（只读调用不推进）。
     ///
     /// 宿主拿它当"要不要重投影"的开关，因此界面刷新是**事件驱动**的，而不是

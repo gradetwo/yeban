@@ -746,17 +746,17 @@ impl UndoPort {
         match &*self.session.borrow() {
             UndoBackend::Local(session) => Some(f(&session.project())),
             #[cfg(feature = "in-process-mcp")]
-            UndoBackend::Authority(authority) => authority.project().map(|p| f(&p)),
+            UndoBackend::Authority(authority) => authority.with_project(f),
         }
     }
 
-    /// 当前会话是否存在活跃工程（`Local` 后端零克隆，替代 `try_project().is_some()`）。
+    /// 当前会话是否存在活跃工程（`Local` 与 `Authority` 后端均零克隆）。
     #[must_use]
     pub fn has_project(&self) -> bool {
         match &*self.session.borrow() {
             UndoBackend::Local(_) => true,
             #[cfg(feature = "in-process-mcp")]
-            UndoBackend::Authority(authority) => authority.project().is_some(),
+            UndoBackend::Authority(authority) => authority.has_project(),
         }
     }
 
