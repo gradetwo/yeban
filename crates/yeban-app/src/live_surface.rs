@@ -632,7 +632,8 @@ impl LiveAdminSurface {
             .reload(&self.project, self.engine_quanta)
             .map_err(LiveWiringError::from)?;
         // ⭐ 作用域纪律：**先放借、再碰界面**（`apply_transport` 写属性 = 求值 Slint 绑定）。
-        let parked = self.engine.borrow_mut().stop();
+        // L-01：换代收尾的“先停住”也不在 UI 线程等设备回调；乐观帧由下一次心跳校正。
+        let parked = self.engine.borrow_mut().stop_nonblocking();
         host::apply_transport(&self.window, parked);
         Ok(rebuild)
     }

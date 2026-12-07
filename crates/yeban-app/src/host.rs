@@ -12745,9 +12745,14 @@ impl ProductionLoop {
         // 其余各跳传的是 `None`；`EngineHost` 缓存最近一份工程 ⇒ 采样**每一跳都进行**。
         // 在这里判 `Some` 会让自动化只在工程改动的那一跳生效（静默丢失）。
         engine.publish_automation(project);
-        // ⭐ `#228`：**走带读数**（`Copy` 的一帧，一次原子镜面读）。
+        // ⭐ L-01：**GUI 走带帧**。待确认窗口内取乐观读数（命令已写进 SPSC、
+        // 回调还没做出后置条件），镜面确认后取真实读数，超过 1 s 未确认则回弹
+        // 真实读数并置 `timed_out`（下面在借外写状态栏告警）。
         // ⛔ 在借内只读、不写界面：界面写入一律在 `drop(engine)` 之后（`#212`）。
-        let transport = engine.transport();
+        let gui_transport = engine.gui_transport_frame();
+        let transport = gui_transport.reading;
+        let transport_timed_out = gui_transport.timed_out;
+        let transport_waited = gui_transport.waited;
         // ⭐ T-FIX-1122：播放越过工程结尾 ⇒ 停住（位置保留，视图不跑）。
         // 判定用引擎的**音频时钟**读数（`transport.position_ticks`）与投影算好的
         // `view.content_end_tick`（同源标尺末尾），⛔ 不用墙钟、⛔ 不在 UI 线程重算工程。
@@ -12766,7 +12771,9 @@ impl ProductionLoop {
             && !loop_plan.is_active()
             && playback_end_reached(transport.position_ticks, view.content_end_tick)
         {
-            let _ = engine.stop();
+            // L-01：自动停也是 GUI 生产路径，⛔ 不在 UI 线程等设备回调；
+            // 乐观态由本跳的 `gui_transport` / 后续心跳校正。
+            let _ = engine.stop_nonblocking();
             self.end_stop_fired = true;
             end_stop_at = Some(transport.position_ticks);
             // 自动停的这一跳就把结尾态置真：⛔ 不让界面/读数空一拍。
@@ -12874,6 +12881,26 @@ impl ProductionLoop {
         // （`drop(engine)` 之后才写界面 ⇒ ⛔ 不重新引入持借写界面，`#212` 的崩法）。
         // 每一跳都写：播放中数字每帧变；停止后 `position_ticks` 保留 ⇒ 显示与引擎一致。
         apply_transport(ui, transport);
+        if transport_timed_out {
+            // L-01：1 s 未确认 ⇒ 已回弹真实读数；状态栏必须响亮说明，
+            // ⛔ 不静默把按钮从乐观态换回去（那会被当成"自己又停住了"）。
+            let waited_ms = transport_waited.map_or(1_000, |waited| waited.as_millis());
+            let message = format!(
+                "走带命令 {} ms 未确认，已回弹到引擎实际读数（请检查音频设备是否卡住）",
+                waited_ms
+            );
+            ui.set_status_selection(message.clone().into());
+            let receipt = module_receipt(
+                "transport",
+                &[
+                    "outcome=optimistic-rollback".to_owned(),
+                    "reason=confirmation-timeout".to_owned(),
+                    format!("waited_ms={waited_ms}"),
+                ],
+            );
+            apply_module_receipt(ui, &receipt, true);
+            report_notice(ui, &message, true);
+        }
         // ⭐ T-FIX-2004162：结尾态**持久可读**（停住才为真；Restart/Seek 后下一跳归零）。
         ui.set_transport_at_end(transport_at_end);
         // 推子镜像与时间码同一次读数：`fader-values` 已经在引擎借内算好，
@@ -13468,6 +13495,9 @@ fn wire_transport_with_wiring(
     let toggle_ui = slint::ComponentHandle::as_weak(ui);
     let toggle_head = Rc::clone(&head_stop);
     ui.on_toggle_play(move || {
+        // ⭐ L-01：这里必须记录“输入到界面响应”的耗时；同步自旋的 250 ms 会
+        // 直接落进这条记录里（guard 在函数末尾 drop 时写 ui_latency）。
+        let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-play");
         // ⭐ T-FIX-348 / T-FIX-519：空格是走带命令，不只是引擎命令。录音中按空格必须先结束 take：
         // · 先停录再停走带 ⇒ 落地读到的播放头仍是用户按下空格这一刻的位置（⛔ 不是回起点后的 0）；
         // · 录音器与走带从此只有一个“结束 take”的入口（[`RecordControl::stop_if_recording`]）。
@@ -13499,33 +13529,32 @@ fn wire_transport_with_wiring(
             .upgrade()
             .is_some_and(|ui| ui.get_transport_at_end());
         let now = std::time::Instant::now();
-        let reading = match head_command_at_end(
-            engine.transport().state.is_running(),
-            toggle_head.get(),
-            now,
-            at_end,
-        ) {
-            HeadCommand::Stop => {
-                // 停住时刻只在这里写：它是"连按"的另一半。
-                toggle_head.set(Some(now));
-                engine.stop()
-            }
-            HeadCommand::RewindToStart => {
-                // 已经停住 ⇒ 只需要定位；清掉时刻，因此**下一下** `Space` 是新的第一次
-                //（否则用户会被困在"回起点"里，永远起播不了）。
-                toggle_head.set(None);
-                engine.seek(0)
-            }
-            HeadCommand::Restart => {
-                // 结尾停住 ⇒ 一次 `Space` 回起点并起播（同一条批量，⛔ 无自停中间态）。
-                toggle_head.set(None);
-                engine.restart_from_start()
-            }
-            HeadCommand::Play => {
-                toggle_head.set(None);
-                engine.play()
-            }
-        };
+        // ⭐ L-01：状态判断也用**界面所见**的乐观帧（否则快速连点第二下会按
+        // 镜面旧状态再发一次 Play，而不是 Stop）。
+        let current_state = engine.gui_transport_frame().reading.state;
+        let reading =
+            match head_command_at_end(current_state.is_running(), toggle_head.get(), now, at_end) {
+                HeadCommand::Stop => {
+                    // 停住时刻只在这里写：它是"连按"的另一半。
+                    toggle_head.set(Some(now));
+                    engine.stop_nonblocking()
+                }
+                HeadCommand::RewindToStart => {
+                    // 已经停住 ⇒ 只需要定位；清掉时刻，因此**下一下** `Space` 是新的第一次
+                    //（否则用户会被困在"回起点"里，永远起播不了）。
+                    toggle_head.set(None);
+                    engine.seek_nonblocking(0)
+                }
+                HeadCommand::Restart => {
+                    // 结尾停住 ⇒ 一次 `Space` 回起点并起播（同一条批量，⛔ 无自停中间态）。
+                    toggle_head.set(None);
+                    engine.restart_from_start_nonblocking()
+                }
+                HeadCommand::Play => {
+                    toggle_head.set(None);
+                    engine.play_nonblocking()
+                }
+            };
         // ⭐ 作用域纪律：**先放借，再碰界面**（`apply_transport` 写两个属性；将来若有人在
         // 属性变更里回调引擎，这里也不会重入）。`#212` 的根因就是"持借调界面"。
         // ⭐ `T-FIX-240`：借里同时取走本批的**落点**——界面要如实告诉用户"命令没进环"。
@@ -13551,6 +13580,7 @@ fn wire_transport_with_wiring(
     // 否则播放头在 001 而排列仍停在第 4 小节（用户失去“回到开头”的参照）。
     let stop_undo = undo.clone();
     ui.on_stop(move || {
+        let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-stop");
         // ⭐ T-FIX-348 / T-FIX-519：停止按钮先结束**当前**录音 take（与录音键同一个入口），
         // 再停走带回起点。顺序不能反：落地要把片段摆在“按下停止”这一刻的播放头，回起点后只剩 0。
         if stop.try_borrow().is_ok() {
@@ -13578,7 +13608,7 @@ fn wire_transport_with_wiring(
         });
         let cancelled_pending =
             pending_in_engine == Some(true) || (pending_in_engine.is_none() && pending_status);
-        let reading = engine.stop_and_rewind();
+        let reading = engine.stop_and_rewind_nonblocking();
         // ⭐ `#227`：停止按钮已经**回起点** ⇒ 清掉"待配对的停住时刻"。否则用户在
         // 按下停止按钮之后 1.5 s 内按 `Space`，会被当成"连按的第二次"而**只是**再定位一次，
         // 看起来像"按了播放却不动"。
@@ -14375,9 +14405,9 @@ impl CountInEnginePort for EngineCountInPort {
         }
         // 1) 走带：停住才启动（已在播放 ⇒ 不动它）。
         if !was_playing {
-            let _ = engine.play();
+            let _ = engine.play_nonblocking();
             let dispatch = engine.last_transport_dispatch();
-            if !dispatch.is_success() {
+            if !dispatch.is_accepted() {
                 // 启动失败 ⇒ 刚发的强制计划滚回去：⛔ 不许把节拍器留在强制开的状态。
                 if !metronome_already_on {
                     let _ = engine.publish_metronome_override(None);
@@ -14409,9 +14439,9 @@ impl CountInEnginePort for EngineCountInPort {
             );
         }
         if !prior.was_playing {
-            let _ = engine.stop();
+            let _ = engine.stop_nonblocking();
             let dispatch = engine.last_transport_dispatch();
-            if !dispatch.is_success() {
+            if !dispatch.is_accepted() {
                 eprintln!(
                     "[yeban-app] 预备拍结束停住走带失败（channel:{} written:{}/{} confirmed:{}）",
                     dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
@@ -14432,9 +14462,9 @@ impl CountInEnginePort for EngineCountInPort {
         if engine.transport().state.is_running() {
             return Ok(false);
         }
-        let _ = engine.play();
+        let _ = engine.play_nonblocking();
         let dispatch = engine.last_transport_dispatch();
-        if !dispatch.is_success() {
+        if !dispatch.is_accepted() {
             return Err(format!(
                 "起录启动走带失败（channel:{} written:{}/{} confirmed:{}）",
                 dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
@@ -14449,9 +14479,9 @@ impl CountInEnginePort for EngineCountInPort {
             eprintln!("[yeban-app] 停录还原走带失败：引擎正被同一线程借用（走带可能仍在跑）");
             return;
         };
-        let _ = engine.stop();
+        let _ = engine.stop_nonblocking();
         let dispatch = engine.last_transport_dispatch();
-        if !dispatch.is_success() {
+        if !dispatch.is_accepted() {
             eprintln!(
                 "[yeban-app] 停录还原走带失败（channel:{} written:{}/{} confirmed:{}）",
                 dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
@@ -17901,11 +17931,12 @@ fn ruler_span_ticks_grid(bar_lines: usize, bar_grid: &yeban_model::BarGrid) -> u
 /// 借不到就**降级**（一行 eprintln，走带与界面一位不动），⛔ 不 panic、⛔ 不 abort。
 /// 作用域纪律：**先放借、再碰界面**（`apply_transport` 写三个属性）。
 fn commit_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u64, source: &str) {
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-seek");
     let Ok(mut engine) = engine.try_borrow_mut() else {
         eprintln!("[yeban-app] 忽略 {source}：引擎正被同一线程借用（重入）⇒ 本次定位无效");
         return;
     };
-    let reading = engine.seek(tick);
+    let reading = engine.seek_nonblocking(tick);
     // ⭐ `T-FIX-240`：定位也是走带命令 —— 没进环就必须让用户看见。
     let dispatch = engine.last_transport_dispatch();
     drop(engine);

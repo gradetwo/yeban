@@ -1566,11 +1566,12 @@ pub fn relabel_song_overview_meter_gap_status(
 /// 引擎借不到（同一线程重入）⇒ 降级（一行 `eprintln`，走带与界面一位不动），
 /// ⛔ 不 panic、⛔ 不 abort。
 fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u64) {
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-seek");
     let Ok(mut engine) = engine.try_borrow_mut() else {
         eprintln!("[yeban-app] 忽略总览图定位：引擎正被同一线程借用（重入）⇒ 本次定位无效");
         return;
     };
-    let reading = engine.seek(tick);
+    let reading = engine.seek_nonblocking(tick);
     drop(engine);
     apply_transport(ui, reading);
 }

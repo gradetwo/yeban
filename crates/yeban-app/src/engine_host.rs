@@ -177,6 +177,14 @@ const DEVICE_COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_mi
 /// 设备腿轮询确认的间隔（控制线程；不是实时路径）。
 const DEVICE_COMMAND_POLL: std::time::Duration = std::time::Duration::from_millis(1);
 
+/// **GUI 走带派发的乐观确认窗口**（L-01 / T-FIX-2012208）。
+///
+/// 点击 Play / Stop / Seek 时命令只投进 SPSC 就返回；界面先按后置条件画“乐观态”，
+/// 由 60 Hz 心跳读设备镜面校正。超过这个窗口仍没做到后置条件 ⇒ 回弹到镜面真实读数
+/// 并在状态栏告警。1 s 与 [`PENDING_TRANSPORT_TIMEOUT`] 同一量级：正常声卡回调
+/// 3–10 ms，60 跳 ≈ 1 s 足够覆盖一次换设备/重载造成的停顿。
+const GUI_TRANSPORT_CONFIRM_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1_000);
+
 /// ⭐ `T-FIX-240`：环满时留在宿主 pending 队列里的走带事件**上限**（条）。
 ///
 /// 走带批次本身只有几条命令；64 条已是"用户在满环上连按几十下"的极端。超过的部分
@@ -1132,6 +1140,16 @@ impl TransportDispatch {
     pub const fn is_hard_dropped(&self) -> bool {
         self.channel && self.written + self.pending < self.requested
     }
+
+    /// ⭐ L-01：命令是否**已被接收**（通道在，且没有任何一条彻底丢在环外）。
+    ///
+    /// 非阻塞 GUI 路径的 `confirmed` 在设备腿还没走完回调时必然为 `false`；
+    /// 起录 / 预备拍这类只关心“命令有没有送出去”的生产路径应看这一格，
+    /// 而不是 `is_success()`（后者要求后置条件已成立，会拒绝正常的乐观派发）。
+    #[must_use]
+    pub const fn is_accepted(&self) -> bool {
+        self.channel && self.written + self.pending >= self.requested
+    }
 }
 
 /// ⭐ 任务单 `T-FIX-271`：一批走带命令的**后置条件**（⛔ 不是计数器）。
@@ -1178,6 +1196,53 @@ impl TransportExpectation {
         });
         state_ok && position_ok
     }
+
+    /// 把镜面真实读数投影成“命令已生效”的乐观读数（只改可观察的状态/位置）。
+    ///
+    /// ⚠ 保留原读数的计数器与帧位置：这里**不是**伪造引擎事实，只是界面在命令
+    /// 送达前的临时显示；心跳要么用真实镜面替换它，要么在 1 s 后回弹并告警。
+    fn optimistic_reading(self, actual: TransportReading) -> TransportReading {
+        let state = self.state.unwrap_or(actual.state);
+        let position = if state == TransportState::Playing {
+            actual.position_ticks
+        } else {
+            self.position_ticks.unwrap_or(actual.position_ticks)
+        };
+        TransportReading {
+            state,
+            position_ticks: position,
+            ..actual
+        }
+    }
+}
+
+/// **GUI 走带派发的待确认槽**（L-01 / T-FIX-2012208）。
+///
+/// 与 `pending_transport_expectation` 区分：后者是“环满没写进去的尾巴”的补写期望，
+/// 本结构是“已经写进环、但设备回调还没做出后置条件”的 GUI 乐观态。二者可以同时
+/// 存在（先环满、补写后再等回调），但确认判定互不影响。
+#[derive(Clone, Copy, Debug)]
+struct PendingTransportExpectation {
+    expectation: TransportExpectation,
+    /// 命令送达前界面先显示的读数。
+    optimistic: TransportReading,
+    /// 发起时刻（回执/诊断用）。
+    sent_at: std::time::Instant,
+    /// 超过它仍未满足后置条件 ⇒ 回弹并告警。
+    deadline: std::time::Instant,
+}
+
+/// 60 Hz 心跳给 GUI 的走带帧。
+#[derive(Clone, Copy, Debug)]
+pub struct GuiTransportFrame {
+    /// 本帧应显示的读数：待确认时是乐观读数；确认/超时后是镜面真实读数。
+    pub reading: TransportReading,
+    /// 是否仍在乐观待确认窗口内（`true` = 镜面尚未做出后置条件）。
+    pub pending: bool,
+    /// 是否刚刚超过 1 s 未确认并已回弹（状态栏据此告警一次）。
+    pub timed_out: bool,
+    /// 从发起到本帧的等待时长（`pending` 时为 `None`）。
+    pub waited: Option<std::time::Duration>,
 }
 
 /// 频段独奏（Songmap follow-ons (a)）：独奏请求**真的落到哪条腿上** —— 如实报告，不假装成功。
@@ -1495,6 +1560,9 @@ pub struct EngineHost {
     /// （写进环几条 / 后置条件是否成立）。⛔ 不是计数器：旧事件的 `commands_applied`
     /// 推过目标也不构成"本批已生效"。
     last_transport_dispatch: TransportDispatch,
+    /// ⭐ L-01：GUI 走带派发的**非阻塞待确认槽**（已经写进环、等设备镜面做后置条件）。
+    /// `None` = 没有待确认的 GUI 命令；写者只有非阻塞派发/心跳确认。
+    pending_expectation: Option<PendingTransportExpectation>,
     /// ⭐ `T-FIX-240`：环满时**没能写进事件环**的走带事件（命令原文，⛔ 不是索引）。
     ///
     /// 写者只有 [`EngineHost::dispatch_transport`]（环满时入队），读者只有
@@ -2343,6 +2411,9 @@ impl EngineHost {
         self.events = Some(events);
         self.transport_mirror = Some(mirror);
         self.stats_mirror = Some(stats_mirror);
+        // L-01：换代后旧的待确认槽属于上一代镜面，必须清掉（⛔ 不让旧 Play/Stop 的
+        // 乐观态跨代回弹到新引擎上）。
+        self.pending_expectation = None;
         self.generation = generation;
         self.clap_live = clap_live;
         self.snapshot_revision = revision;
@@ -2530,6 +2601,8 @@ impl EngineHost {
         self.slot = Some(new_slot);
         self.events = Some(events);
         self.transport_mirror = Some(mirror);
+        // L-01：新设备腿 = 新镜面；旧待确认槽不得跨代。
+        self.pending_expectation = None;
         // ⭐ **stage 25**：运行时已经 move 进回调 ⇒ 统计只剩这份镜像可读。
         self.stats_mirror = Some(stats_mirror);
         self.retire = Some(retire);
@@ -3900,6 +3973,22 @@ impl EngineHost {
         reading
     }
 
+    /// ⭐ L-01：**GUI 专用**非阻塞走带派发。
+    ///
+    /// 只把命令写进 SPSC（环满时进 pending 队列）就返回，⛔ 不再在看不见的
+    /// `instant` 上 `sleep` 等设备回调。返回的是**乐观读数**（按命令后置条件投影），
+    /// 由 [`Self::gui_transport_frame`] 在 60 Hz 心跳里用镜面校正；1 s 未确认则回弹。
+    ///
+    /// 判据契约：设备镜面不推进时本函数也必须 `< 1 ms` 返回（不读时钟等确认）。
+    pub fn send_transport_nonblocking(
+        &mut self,
+        commands: &[TransportCommand],
+    ) -> TransportReading {
+        let (dispatch, reading) = self.dispatch_transport_nowait(commands);
+        self.last_transport_dispatch = dispatch;
+        reading
+    }
+
     /// ⭐ `T-FIX-271`：上一次走带批次的如实落点。
     ///
     /// 判据与将来的界面都用它区分三种"没有生效"：没有通道（冷读）、环满丢命令
@@ -3933,8 +4022,27 @@ impl EngineHost {
         &mut self,
         commands: &[TransportCommand],
     ) -> (TransportDispatch, TransportReading) {
+        self.dispatch_transport_impl(commands, true)
+    }
+
+    /// 非阻塞实现：写环 + 排队，设备腿**不等**回调；后置条件交给心跳。
+    fn dispatch_transport_nowait(
+        &mut self,
+        commands: &[TransportCommand],
+    ) -> (TransportDispatch, TransportReading) {
+        self.dispatch_transport_impl(commands, false)
+    }
+
+    /// `wait` 只对设备腿有意义：控制腿本来就在本线程量子边界落地。
+    fn dispatch_transport_impl(
+        &mut self,
+        commands: &[TransportCommand],
+        wait: bool,
+    ) -> (TransportDispatch, TransportReading) {
         let requested = commands.len();
         if self.events.is_none() {
+            // 没有通道 ⇒ 任何旧的待确认乐观态都没有镜面可校正，必须清掉。
+            self.pending_expectation = None;
             return (
                 TransportDispatch {
                     channel: false,
@@ -3996,21 +4104,48 @@ impl EngineHost {
             pending = enqueue;
         }
         let expectation = TransportExpectation::of(commands);
-        let confirmed = written == requested && {
+        let mut actual_after_dispatch = self.transport();
+        let confirmed = if written == requested {
             if control {
                 // 控制腿：命令已经在本线程的量子边界应用 ⇒ 直接读读数。
-                expectation.satisfied_by(&self.transport())
+                expectation.satisfied_by(&actual_after_dispatch)
+            } else if wait {
+                // 兼容路径（无头 CLI / 判据）：等回调把后置条件做出来（有界）。
+                let confirmed = self.await_device_commands(&expectation);
+                // 等待期间镜面可能已经前进 ⇒ 回执/动作日志必须用等待后的真实读数。
+                actual_after_dispatch = self.transport();
+                confirmed
             } else {
-                // 设备腿：等回调把后置条件做出来（有界；超时如实返回 false）。
-                self.await_device_commands(&expectation)
+                // GUI 路径：先看镜面有没有已经做出后置条件；没有就交给心跳。
+                expectation.satisfied_by(&actual_after_dispatch)
             }
+        } else {
+            false
         };
-        let reading = self.transport();
+        let mut reading = actual_after_dispatch;
+        if confirmed {
+            // 任何一次真实确认都让旧的乐观槽退场（避免旧 Play 的乐观态压住新 Stop）。
+            self.pending_expectation = None;
+        } else if !control && !wait && written + pending >= requested && requested > 0 {
+            let now = std::time::Instant::now();
+            let optimistic = expectation.optimistic_reading(actual_after_dispatch);
+            self.pending_expectation = Some(PendingTransportExpectation {
+                expectation,
+                optimistic,
+                sent_at: now,
+                deadline: now + GUI_TRANSPORT_CONFIRM_TIMEOUT,
+            });
+            reading = optimistic;
+        } else if !control && !wait {
+            // 一条都没接收（硬丢）⇒ 旧的乐观槽已不代表本批，清掉让界面看真实读数。
+            self.pending_expectation = None;
+        }
+        // 动作日志只记**真实镜面**读数（乐观态是界面显示，⛔ 不是引擎事实）。
         for command in commands {
             self.journal.push(TransportActionRecord {
                 command: *command,
-                state_after: reading.state,
-                position_ticks_after: reading.position_ticks,
+                state_after: actual_after_dispatch.state,
+                position_ticks_after: actual_after_dispatch.position_ticks,
                 quanta_pumped: pumped,
             });
         }
@@ -4088,6 +4223,55 @@ impl EngineHost {
                 .pending_transport_expectation
                 .as_ref()
                 .is_none_or(|expectation| expectation.satisfied_by(&self.transport()))
+    }
+
+    /// ⭐ L-01：60 Hz 心跳取一帧 GUI 走带读数。
+    ///
+    /// - 没有待确认槽 ⇒ 返回镜面真实读数；
+    /// - 镜面已做出后置条件 ⇒ 清槽，返回真实读数；
+    /// - 超过 [`GUI_TRANSPORT_CONFIRM_TIMEOUT`] ⇒ 清槽，返回真实读数且 `timed_out=true`
+    ///   （调用方据此写状态栏告警，⛔ 不再让乐观态压住真实状态）；
+    /// - 否则返回乐观读数（`pending=true`），让界面在声音真正出来前就有响应。
+    pub fn gui_transport_frame(&mut self) -> GuiTransportFrame {
+        self.gui_transport_frame_at(std::time::Instant::now())
+    }
+
+    /// 判据可注入 `now` 的版本（避免测试真的 `sleep` 1 s）。
+    fn gui_transport_frame_at(&mut self, now: std::time::Instant) -> GuiTransportFrame {
+        let actual = self.transport();
+        let Some(pending) = self.pending_expectation else {
+            return GuiTransportFrame {
+                reading: actual,
+                pending: false,
+                timed_out: false,
+                waited: None,
+            };
+        };
+        let waited = now.saturating_duration_since(pending.sent_at);
+        if pending.expectation.satisfied_by(&actual) {
+            self.pending_expectation = None;
+            return GuiTransportFrame {
+                reading: actual,
+                pending: false,
+                timed_out: false,
+                waited: Some(waited),
+            };
+        }
+        if now >= pending.deadline {
+            self.pending_expectation = None;
+            return GuiTransportFrame {
+                reading: actual,
+                pending: false,
+                timed_out: true,
+                waited: Some(waited),
+            };
+        }
+        GuiTransportFrame {
+            reading: pending.optimistic,
+            pending: true,
+            timed_out: false,
+            waited: None,
+        }
     }
 
     /// ⭐ `T-FIX-240` 的判据缝：给**没有运行时**的宿主装一条事件环，并把读者交出去。
@@ -4553,6 +4737,11 @@ impl EngineHost {
         self.send_transport(&[TransportCommand::Play])
     }
 
+    /// ⭐ L-01：GUI 播放（非阻塞；返回乐观读数，心跳确认/回弹）。
+    pub fn play_nonblocking(&mut self) -> TransportReading {
+        self.send_transport_nonblocking(&[TransportCommand::Play])
+    }
+
     /// ⭐ 把**任意引擎事件**（音符开/关、参数、走带）写进**既有的** UI→引擎通道。
     ///
     /// ⛔ 本函数**不新建通道**、⛔ 不新造第二条路径：[`Self::send_transport`] 用的就是这一条
@@ -4639,10 +4828,20 @@ impl EngineHost {
         self.send_transport(&[TransportCommand::Stop])
     }
 
+    /// ⭐ L-01：GUI 停住（非阻塞；返回乐观读数，心跳确认/回弹）。
+    pub fn stop_nonblocking(&mut self) -> TransportReading {
+        self.send_transport_nonblocking(&[TransportCommand::Stop])
+    }
+
     /// 停止并回到 tick 0：**一条批量里的两条命令**（`Stop` + `SeekTicks(0)`），
     /// 因此它们在**同一个量子边界**按 FIFO 一起生效 —— 不存在"停住了但还在半路"的中间态。
     pub fn stop_and_rewind(&mut self) -> TransportReading {
         self.send_transport(&[TransportCommand::Stop, TransportCommand::SeekTicks(0)])
+    }
+
+    /// ⭐ L-01：GUI 停止并回起点（非阻塞）。
+    pub fn stop_and_rewind_nonblocking(&mut self) -> TransportReading {
+        self.send_transport_nonblocking(&[TransportCommand::Stop, TransportCommand::SeekTicks(0)])
     }
 
     /// ⭐ T-FIX-2004162：**从起点重新起播**（结尾态按一次 `Space` 的落点）。
@@ -4651,6 +4850,11 @@ impl EngineHost {
     /// ⛔ 不发两条命令，否则存在"先 Play 到结尾、下一跳再 Seek"的自停中间态。
     pub fn restart_from_start(&mut self) -> TransportReading {
         self.send_transport(&[TransportCommand::SeekTicks(0), TransportCommand::Play])
+    }
+
+    /// ⭐ L-01：GUI 从起点重新起播（非阻塞）。
+    pub fn restart_from_start_nonblocking(&mut self) -> TransportReading {
+        self.send_transport_nonblocking(&[TransportCommand::SeekTicks(0), TransportCommand::Play])
     }
 
     /// 播放 / 停住的切换（界面 `toggle-play` 的落点）。
@@ -4665,9 +4869,23 @@ impl EngineHost {
         }
     }
 
+    /// ⭐ L-01：GUI 播放/暂停切换（非阻塞；判断用乐观帧，连点也按界面所见切换）。
+    pub fn toggle_play_nonblocking(&mut self) -> TransportReading {
+        if self.gui_transport_frame().reading.state.is_running() {
+            self.stop_nonblocking()
+        } else {
+            self.play_nonblocking()
+        }
+    }
+
     /// 定位到 `tick`（960 PPQ），播放状态不变。
     pub fn seek(&mut self, tick: u64) -> TransportReading {
         self.send_transport(&[TransportCommand::SeekTicks(tick)])
+    }
+
+    /// ⭐ L-01：GUI 定位（非阻塞；返回乐观位置，心跳确认/回弹）。
+    pub fn seek_nonblocking(&mut self, tick: u64) -> TransportReading {
+        self.send_transport_nonblocking(&[TransportCommand::SeekTicks(tick)])
     }
 
     /// 主线程腿：把退役队列里的旧快照真正 **Drop** 掉（[`RetireQueue::drain`]）。
@@ -6213,6 +6431,126 @@ mod tests {
             transport.state(),
             TransportState::Playing,
             "满环上的 Play 必须**最终生效**（缺陷单的核心要求）"
+        );
+    }
+
+    /// ⭐ L-01 判据：设备镜面**不推进**时，GUI 非阻塞派发也必须 `< 5 ms` 返回，
+    /// 当帧显示乐观态；超过 1 s 后由心跳回弹镜面真实读数并 `timed_out`。
+    #[test]
+    fn gui_transport_dispatch_is_immediate_and_rolls_back_when_mirror_stalls() {
+        use std::sync::Arc;
+        use yeban_engine::transport::TransportMirror;
+
+        let (sender, _receiver) = event_channel(2);
+        let mirror = Arc::new(TransportMirror::new());
+        let mut host = EngineHost::new();
+        host.events = Some(sender);
+        host.transport_mirror = Some(Arc::clone(&mirror));
+
+        let started = std::time::Instant::now();
+        let reading = host.send_transport_nonblocking(&[TransportCommand::Play]);
+        let elapsed = started.elapsed();
+        let dispatch = host.last_transport_dispatch();
+
+        assert!(
+            elapsed < std::time::Duration::from_millis(5),
+            "GUI 派发不得等待设备回调：实际 {elapsed:?}"
+        );
+        assert_eq!(dispatch.written, 1, "一条命令应写进环");
+        assert!(
+            !dispatch.confirmed,
+            "镜面还没推进 ⇒ 本批后置条件尚未成立（不能假装成功）"
+        );
+        assert_eq!(
+            reading.state,
+            TransportState::Playing,
+            "当帧必须给界面乐观态（按钮先亮）"
+        );
+        assert!(
+            host.pending_expectation.is_some(),
+            "乐观态必须进待确认槽，交心跳校正"
+        );
+
+        // 镜面仍停在 Stopped：窗口内心跳继续显示乐观态。
+        let frame = host.gui_transport_frame_at(std::time::Instant::now());
+        assert!(frame.pending, "1 s 内仍待确认");
+        assert_eq!(frame.reading.state, TransportState::Playing);
+
+        // 注入 1 s 之后的时刻（不真的 sleep）：回弹真实读数并置 timed_out。
+        let frame = host.gui_transport_frame_at(
+            std::time::Instant::now() + std::time::Duration::from_millis(1_100),
+        );
+        assert!(frame.timed_out, "超时必须回弹，⛔ 不能永远乐观");
+        assert!(!frame.pending);
+        assert_eq!(
+            frame.reading.state,
+            TransportState::Stopped,
+            "回弹的必须是镜面真实读数（镜面没推进 ⇒ 仍是 Stopped）"
+        );
+        assert!(host.pending_expectation.is_none(), "回弹后槽必须清空");
+    }
+
+    /// ⭐ L-01 判据：镜面真的做出后置条件 ⇒ 下一帧转真实读数并清槽（不误报超时）。
+    #[test]
+    fn gui_transport_frame_confirms_when_the_mirror_reaches_the_post_condition() {
+        use std::sync::Arc;
+        use yeban_engine::transport::{Transport, TransportMirror};
+
+        let (sender, _receiver) = event_channel(2);
+        let mirror = Arc::new(TransportMirror::new());
+        let mut host = EngineHost::new();
+        host.events = Some(sender);
+        host.transport_mirror = Some(Arc::clone(&mirror));
+
+        let _ = host.send_transport_nonblocking(&[TransportCommand::Play]);
+        assert!(host.pending_expectation.is_some());
+
+        let mut transport = Transport::stopped(48_000, 120.0);
+        transport.apply(TransportCommand::Play);
+        transport.publish(&mirror);
+
+        let frame = host.gui_transport_frame_at(std::time::Instant::now());
+        assert!(!frame.pending);
+        assert!(!frame.timed_out);
+        assert_eq!(frame.reading.state, TransportState::Playing);
+        assert!(frame.waited.is_some(), "确认帧应带等待时长回执");
+        assert!(host.pending_expectation.is_none());
+    }
+
+    /// ⭐ L-01 回执用的**改动前后耗时**：旧同步路径在设备腿不推进时必须等满
+    /// `DEVICE_COMMAND_TIMEOUT`；新 GUI 路径同场景 `< 5 ms`。
+    #[test]
+    fn gui_transport_dispatch_receipt_measures_before_and_after() {
+        use std::sync::Arc;
+        use yeban_engine::transport::TransportMirror;
+
+        let make_host = || {
+            let (sender, _receiver) = event_channel(2);
+            let mirror = Arc::new(TransportMirror::new());
+            let mut host = EngineHost::new();
+            host.events = Some(sender);
+            host.transport_mirror = Some(mirror);
+            host
+        };
+
+        let mut old = make_host();
+        let started = std::time::Instant::now();
+        let _ = old.send_transport(&[TransportCommand::Play]);
+        let before = started.elapsed();
+
+        let mut new = make_host();
+        let started = std::time::Instant::now();
+        let _ = new.send_transport_nonblocking(&[TransportCommand::Play]);
+        let after = started.elapsed();
+
+        println!("L-01 timing: before(blocking)={before:?}, after(nonblocking)={after:?}");
+        assert!(
+            before >= DEVICE_COMMAND_TIMEOUT,
+            "旧路径应等满设备确认超时，实测 {before:?}"
+        );
+        assert!(
+            after < std::time::Duration::from_millis(5),
+            "新 GUI 路径必须 < 5 ms，实测 {after:?}"
         );
     }
 
