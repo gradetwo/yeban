@@ -483,39 +483,39 @@ impl TapeSaturation {
         wow + flutter
     }
 
-    /// 从延迟线读 `delay` 样本之前的样本（线性插值；`delay ≥ 0`）。
-    ///
-    /// 调用方保证 `delay ≤ MOD_BUFFER_LEN − 2`（`apply_modulation` 钳过）。
-    fn read_delayed(&self, channel: usize, delay: f32) -> f32 {
-        let whole = delay.floor();
-        let frac = delay - whole;
-        let back = whole as usize;
-        let here = (self.delay_pos + MOD_BUFFER_LEN - back) % MOD_BUFFER_LEN;
-        let older = (here + MOD_BUFFER_LEN - 1) % MOD_BUFFER_LEN;
-        let a = self.delay_line[channel][here];
-        let b = self.delay_line[channel][older];
-        a + (b - a) * frac
-    }
-
     /// 把一对已下采样的声道块送进调制延迟线（两声道同调制，见模块文档）。
     ///
     /// 逐帧先写后读：当前帧先入线、再按当帧延迟读回 ⇒ 延迟恒 ≥ 0 且
     /// 读点永远落在已写入的历史里（最小延迟 = [`MOD_MARGIN_MS`]）。
     fn apply_modulation(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let center = self.modulation_center_ms() * self.sample_rate / 1000.0;
+        const MASK: usize = MOD_BUFFER_LEN - 1;
+        let ms_to_samples = self.sample_rate / 1000.0;
+        let center = self.modulation_center_ms() * ms_to_samples;
         // 兜底钳制：中心延迟在合法采样率（≤ 768 kHz）下恒 < MOD_BUFFER_LEN − 2，
         // 此钳只对病态采样率生效，防的是环形缓冲回绕读错位，不是参数口径。
         let max_delay = (MOD_BUFFER_LEN - 2) as f32;
+        let mut pos = self.delay_pos;
+        let mut frame = self.frame;
         for i in 0..left.len() {
-            self.delay_line[0][self.delay_pos] = left[i];
-            self.delay_line[1][self.delay_pos] = right[i];
-            let offset = self.modulation_offset_ms(self.frame) * self.sample_rate / 1000.0;
+            self.delay_line[0][pos] = left[i];
+            self.delay_line[1][pos] = right[i];
+            let offset = self.modulation_offset_ms(frame) * ms_to_samples;
             let delay = (center + offset).clamp(0.0, max_delay);
-            left[i] = self.read_delayed(0, delay);
-            right[i] = self.read_delayed(1, delay);
-            self.delay_pos = (self.delay_pos + 1) % MOD_BUFFER_LEN;
-            self.frame += 1;
+            let back = delay as usize;
+            let frac = delay - back as f32;
+            let here = (pos + MOD_BUFFER_LEN - back) & MASK;
+            let older = (here + MASK) & MASK;
+            let a0 = self.delay_line[0][here];
+            let b0 = self.delay_line[0][older];
+            left[i] = a0 + (b0 - a0) * frac;
+            let a1 = self.delay_line[1][here];
+            let b1 = self.delay_line[1][older];
+            right[i] = a1 + (b1 - a1) * frac;
+            pos = (pos + 1) & MASK;
+            frame += 1;
         }
+        self.delay_pos = pos;
+        self.frame = frame;
     }
 
     /// 清空全部时间状态（过采样历史、滤波器状态、调制延迟线与帧计数），
