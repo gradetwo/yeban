@@ -3,8 +3,8 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `540f7b9d4e9533a9`
-- 外部依赖包数: **741**（不含 31 个 workspace 成员）
+- `Cargo.lock` SHA-256（前 16 位）: `8c953d8e7ac49748`
+- 外部依赖包数: **742**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
@@ -12,7 +12,7 @@
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
 | `MIT OR Apache-2.0` | 350 |
-| `MIT` | 152 |
+| `MIT` | 153 |
 | `Apache-2.0 OR MIT` | 56 |
 | `Unicode-3.0` | 27 |
 | `Apache-2.0` | 22 |
@@ -51,7 +51,7 @@
 | `Unlicense` | 1 |
 | `Zlib OR MIT OR Apache-2.0` | 1 |
 
-> 多许可表达式（`A OR B`）只要有一个分支在白名单内即通过 `cargo deny`；`AND` 则要求每一侧都被允许。`deny.toml` 的 `allow` 列表是唯一策略来源。
+> 多许可表达式（`A OR B`）只要有一个分支在白名单内即通过 `cargo deny`；`AND` 则要求每一侧都被允许。`deny.toml` 的 `[licenses].allow` 是**许可表达式白名单**（不在表内的许可一律拒绝）；另有 `[licenses.clarify]`（逐 crate 修正表达式）、`[licenses.private]`（私有包豁免）与 `[bans]`（版本/通配符/禁用库）三类配套机制，⛔ 不能把 `allow` 说成唯一策略来源。
 
 ## 全量清单
 
@@ -108,8 +108,8 @@
 | `autocfg` | `1.5.1` | `Apache-2.0 OR MIT` | 传递 | — |
 | `base64` | `0.23.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `bincode` | `2.0.1` | `MIT` | 传递 | — |
-| `bindgen` | `0.70.1` | `BSD-3-Clause` | 直接 | `signalsmith-stretch` |
-| `bindgen` | `0.72.1` | `BSD-3-Clause` | 直接 | `signalsmith-stretch` |
+| `bindgen` | `0.70.1` | `BSD-3-Clause` | 传递 | — |
+| `bindgen` | `0.72.1` | `BSD-3-Clause` | 传递 | — |
 | `bit-set` | `0.10.0` | `Apache-2.0 OR MIT` | 传递 | — |
 | `bit-vec` | `0.9.1` | `Apache-2.0 OR MIT` | 传递 | — |
 | `bitflags` | `1.3.2` | `MIT/Apache-2.0` | 传递 | — |
@@ -132,7 +132,7 @@
 | `calloop-wayland-source` | `0.3.0` | `MIT` | 传递 | — |
 | `castaway` | `0.2.4` | `MIT` | 传递 | — |
 | `cbc` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
-| `cc` | `1.6.0` | `MIT OR Apache-2.0` | 直接 | `signalsmith-stretch` |
+| `cc` | `1.6.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `cesu8` | `1.1.0` | `Apache-2.0/MIT` | 传递 | — |
 | `cexpr` | `0.6.0` | `Apache-2.0/MIT` | 传递 | — |
 | `cfg-if` | `1.0.5` | `MIT OR Apache-2.0` | 传递 | — |
@@ -164,7 +164,7 @@
 | `coremidi` | `0.9.2` | `MIT` | 传递 | — |
 | `coremidi-sys` | `3.2.1` | `MIT` | 传递 | — |
 | `countme` | `3.0.1` | `MIT OR Apache-2.0` | 传递 | — |
-| `cpal` | `0.18.2` | `Apache-2.0` | 直接 | `signalsmith-stretch`, `yeban-engine` |
+| `cpal` | `0.18.2` | `Apache-2.0` | 直接 | `yeban-engine` |
 | `cpubits` | `0.1.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `cpufeatures` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `crc32fast` | `1.5.2` | `MIT OR Apache-2.0` | 传递 | — |
@@ -183,7 +183,7 @@
 | `darling` | `0.24.1` | `MIT` | 传递 | — |
 | `darling_core` | `0.24.1` | `MIT` | 传递 | — |
 | `darling_macro` | `0.24.1` | `MIT` | 传递 | — |
-| `dasp` | `0.11.0` | `MIT OR Apache-2.0` | 直接 | `signalsmith-stretch` |
+| `dasp` | `0.11.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `dasp_envelope` | `0.11.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `dasp_frame` | `0.11.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `dasp_interpolate` | `0.11.0` | `MIT OR Apache-2.0` | 传递 | — |
@@ -282,7 +282,7 @@
 | `hex` | `0.4.3` | `MIT OR Apache-2.0` | 传递 | — |
 | `hkdf` | `0.13.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `hmac` | `0.13.0` | `MIT OR Apache-2.0` | 传递 | — |
-| `hound` | `3.5.1` | `Apache-2.0` | 直接 | `signalsmith-stretch`, `yeban-render` |
+| `hound` | `3.5.1` | `Apache-2.0` | 直接 | `yeban-render` |
 | `htmlparser` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `http` | `1.5.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `httparse` | `1.10.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -560,6 +560,7 @@
 | `signal-hook` | `0.3.18` | `Apache-2.0/MIT` | 直接 | `yeban-tui` |
 | `signal-hook-mio` | `0.2.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `signal-hook-registry` | `1.4.8` | `MIT OR Apache-2.0` | 传递 | — |
+| `signalsmith-stretch` | `0.1.3` | `MIT` | 直接 | `yeban-dsp` |
 | `simd-adler32` | `0.3.10` | `MIT` | 传递 | — |
 | `simd_cesu8` | `1.2.0` | `Apache-2.0 OR MIT` | 传递 | — |
 | `simdutf8` | `0.1.5` | `MIT OR Apache-2.0` | 传递 | — |

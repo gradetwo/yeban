@@ -72,9 +72,20 @@ def metadata() -> dict:
     return json.loads(proc.stdout)
 
 
+def workspace_ids(meta: dict) -> set[str]:
+    """`cargo metadata` 的权威 workspace 成员集合。
+
+    ⚠ 不能用 `source is None` 代替：vendored 路径依赖（`vendor/signalsmith-stretch`）
+    的 `source` 也是 `None`，但它**不是** workspace 成员。旧口径因此把 30 个成员
+    数成 31，还把这个外部包从"外部依赖"计数里漏掉（审计 406 F-01）。
+    """
+    return set(meta["workspace_members"])
+
+
 def direct_usage(meta: dict) -> dict[str, set[str]]:
     """哪些 workspace 成员**直接**依赖了这个包（用于区分直接/传递依赖）。"""
-    members = {p["id"]: p["name"] for p in meta["packages"] if p["source"] is None}
+    ids = workspace_ids(meta)
+    members = {p["id"]: p["name"] for p in meta["packages"] if p["id"] in ids}
     usage: dict[str, set[str]] = {}
     for pkg in meta["packages"]:
         if pkg["id"] not in members:
@@ -85,8 +96,9 @@ def direct_usage(meta: dict) -> dict[str, set[str]]:
 
 
 def render(meta: dict) -> str:
-    external = [p for p in meta["packages"] if p["source"] is not None]
-    members = sorted(p["name"] for p in meta["packages"] if p["source"] is None)
+    ids = workspace_ids(meta)
+    external = [p for p in meta["packages"] if p["id"] not in ids]
+    members = sorted(p["name"] for p in meta["packages"] if p["id"] in ids)
     usage = direct_usage(meta)
 
     lines: list[str] = []
@@ -96,7 +108,10 @@ def render(meta: dict) -> str:
     lines.append("> CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。")
     lines.append("")
     lines.append(f"- `Cargo.lock` SHA-256（前 16 位）: `{lock_digest()}`")
-    lines.append(f"- 外部依赖包数: **{len(external)}**（不含 {len(members)} 个 workspace 成员）")
+    lines.append(
+        f"- 外部依赖包数: **{len(external)}**（不含 {len(members)} 个 workspace 成员；"
+        "vendored 路径依赖按外部包计入）"
+    )
     lines.append("- 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）")
     lines.append("")
 
@@ -114,7 +129,10 @@ def render(meta: dict) -> str:
     lines.append("")
     lines.append(
         "> 多许可表达式（`A OR B`）只要有一个分支在白名单内即通过 `cargo deny`；"
-        "`AND` 则要求每一侧都被允许。`deny.toml` 的 `allow` 列表是唯一策略来源。"
+        "`AND` 则要求每一侧都被允许。`deny.toml` 的 `[licenses].allow` 是**许可表达式白名单**"
+        "（不在表内的许可一律拒绝）；另有 `[licenses.clarify]`（逐 crate 修正表达式）、"
+        "`[licenses.private]`（私有包豁免）与 `[bans]`（版本/通配符/禁用库）三类配套机制，"
+        "⛔ 不能把 `allow` 说成唯一策略来源。"
     )
     lines.append("")
 
