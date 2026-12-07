@@ -16,7 +16,7 @@ Les auteurs de chansons demandent souvent « quelle longueur doit faire le coupl
 
 En dessinant ces trois choses sur un graphique dont l'axe horizontal est la mesure et l'axe vertical l'énergie, on obtient la courbe d'énergie de ce volume. Ce n'est pas un dessin esthétique destiné aux autres, mais un plan de chantier pour l'arrangement : il indique où ajouter des voix, où laisser du vide, où changer de texture.
 
-\section{La fonction des cinq types de sections}
+\section{La fonction des six types de sections}
 \label{sec:section-functions}
 
 Les sections les plus courantes d'une chanson pop sont l'intro, le couplet, le \term{pré-refrain}{pre-chorus}, le refrain, le \term{pont}{bridge} et l'\term{outro}{outro}. Elles n'apparaissent pas forcément toutes, mais chacune a un travail précis.
@@ -159,11 +159,11 @@ Pour inscrire la structure dans un projet Yeban, procédez dans cet ordre :
 \item \textbf{Aligner les clips dans la zone d'arrangement.} Au-dessus de la zone d'arrangement se trouvent une règle numérotée par mesures et des \term{marqueurs de section}{section-marker} ; faites tomber le premier clip de chaque section sur la mesure cible, et les copies suivantes ne déborderont pas.
 \item \textbf{Faire la soustraction avec Mute.} Posez d'abord toutes les couches selon le budget d'instrumentation, puis coupez section par section les couches qui ne devraient pas sonner, pour entendre si l'ensemble « redescend » vraiment ; ne supprimez pas les pistes directement, sinon la comparaison devient impossible.
 \item \textbf{Vérifier le protagoniste avec Solo.} Dans le refrain, écoutez surtout la mélodie principale et la voix ; si la mélodie seule ne tient pas, retravaillez-la au lieu d'ajouter des cordes pour la couvrir.
-\item \textbf{Regarder le panneau Vue d'ensemble.} Le panneau Vue d'ensemble de Yeban montre d'un coup d'œil la distribution de l'énergie et de la structure sur toute la chanson ; comparez-le à la courbe tracée sur papier, les erreurs de longueur ou de densité deviennent évidentes.
+\item \textbf{Regarder le panneau Vue d'ensemble.} Le panneau Vue d'ensemble de Yeban montre d'un coup d'œil les sections, la tension, les LUFS et la densité sur toute la chanson ; comparez-le à la courbe tracée sur papier, les erreurs de longueur ou de densité deviennent évidentes.
 \item \textbf{Changer l'instrumentation lors des copies.} Copier une section (\texttt{Ctrl+C} / \texttt{Ctrl+V}) ne règle que la position des notes, pas la question « cette section doit-elle être identique ? » ; après la copie, changez au moins un point d'instrumentation, de densité ou de registre.
 \end{enumerate}
 
-\screenshot{arrangement-song-structure-overview}{Règle des mesures et marqueurs de section dans la zone d'arrangement, comparés au panneau Vue d'ensemble : voir le début, la fin et la distribution d'énergie de chaque section}
+\screenshot{arrangement-song-structure-overview}{Règle des mesures et marqueurs de section dans la zone d'arrangement, comparés au panneau Vue d'ensemble : voir le début, la fin et les valeurs de tension, LUFS et densité de chaque section}
 
 \section{Erreurs courantes et corrections}
 \label{sec:structure-mistakes}
@@ -224,7 +224,7 @@ Choisissez une chanson pop de 3--5 minutes que vous connaissez bien et qui conti
 Section & Ancrage d'aide \\
 \midrule
 La structure est une carte d'énergie & \texttt{arrangement-structure-map} \\
-La fonction des cinq types de sections & \texttt{arrangement-section-functions} \\
+La fonction des six types de sections & \texttt{arrangement-section-functions} \\
 Dessiner l'énergie sous forme de courbe & \texttt{arrangement-energy-curve} \\
 Le budget d'instrumentation & \texttt{arrangement-instrumentation-budget} \\
 Les quatre procédés de liaison & \texttt{arrangement-transitions} \\

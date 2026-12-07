@@ -16,7 +16,7 @@
 
 この 3 点を横軸に小節、縦軸にエネルギーを取って描けばエネルギー曲線になる。曲線は観客に見せる図ではなく編曲の設計図であり、どのセクションにパートを増やし、どこに余白を置き、どこでテクスチャを切り替えるかを教えてくれる。
 
-\section{5 つのセクションの役割}
+\section{6 つのセクションの役割}
 \label{sec:section-functions}
 
 ポピュラー音楽で最も一般的なセクションは、イントロ、ヴァース、\term{プリコーラス}{pre-chorus}、コーラス、\term{ブリッジ}{bridge}、そして\term{アウトロ}{outro}である。すべてが登場する必要はないが、それぞれに明確な仕事がある。
@@ -162,11 +162,11 @@ Yeban プロジェクトに構成を落とし込むときは、次の順序で�
 \item \textbf{編曲エリアでクリップを整列させる。}編曲エリア上部の小節ルーラーと\term{セクションマーカー}{section-marker}が小節番号を示す。各セクションの先頭クリップを目標小節に置けば、あとで複製してもずれない。
 \item \textbf{ミュートで引き算する。}予算表どおりに全レイヤーを置いたあと、各セクションで鳴らすべきでない層をミュートし、全体が本当に落ちるか聴く。トラックを即座に削除しない——削除すると A/B 比較が難しくなる。
 \item \textbf{ソロで主役を点検する。}コーラスでは特にリードとボーカルを聴く。ソロにしたとき単体で成立しないならメロディを直すべきであり、ストリングスで覆い隠してはならない。
-\item \textbf{概要パネルを見る。}Yeban の全曲概要パネルはエネルギーと構成分布を一覧表示する。紙の曲線と見比べれば、セクション長や密度の誤りが一目でわかる。
+\item \textbf{概要パネルを見る。}Yeban の全曲概要パネルはセクション、テンション、LUFS、密度を一覧表示する。紙の曲線と見比べれば、セクション長や密度の誤りが一目でわかる。
 \item \textbf{複製したあとで編成を変える。}セクション複製（Ctrl+C / Ctrl+V）が解決するのは音符配置だけであり、「同じままでよいか」ではない。複製後は編成・密度・音域の少なくとも 1 つを変える。
 \end{enumerate}
 
-\screenshot{arrangement-song-structure-overview}{編曲エリアの小節ルーラー／セクションマーカーと全曲概要パネル：各セクションの境界とエネルギー分布を確認する}
+\screenshot{arrangement-song-structure-overview}{編曲エリアの小節ルーラー／セクションマーカーと全曲概要パネル：各セクションの境界とテンション／LUFS／密度を確認する}
 
 \section{よくある失敗と修正法}
 \label{sec:structure-mistakes}
@@ -227,7 +227,7 @@ Yeban プロジェクトに構成を落とし込むときは、次の順序で�
 節 & ヘルプアンカー \\
 \midrule
 構成は公式ではなくエネルギー地図である & \texttt{arrangement-structure-map} \\
-5 つのセクションの役割 & \texttt{arrangement-section-functions} \\
+6 つのセクションの役割 & \texttt{arrangement-section-functions} \\
 エネルギーを曲線として描く & \texttt{arrangement-energy-curve} \\
 配器予算 & \texttt{arrangement-instrumentation-budget} \\
 セクションをつなぐ 4 つの手法 & \texttt{arrangement-transitions} \\
