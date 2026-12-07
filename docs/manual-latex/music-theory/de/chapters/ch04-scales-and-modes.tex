@@ -80,7 +80,7 @@ Ihr Tonvorrat ist genau der von C-Dur; nur die Tonika hat sich von C nach A vers
 
 Das harmonische Moll erhöht die siebte Stufe um einen Halbton: Das harmonische a-Moll ist A B C D E F G\sharpsym{} A. Das hat zwei Folgen: G\sharpsym{} zu A wird ein Halbton und stellt den Leitton wieder her; und F zu G\sharpsym{} wird drei Halbtöne, was die charakteristische übermäßige Sekunde erzeugt. Dieses Intervall klingt spannungsreich und wird oft als melodische Signatur in Moll verwendet.
 
-Das melodische Moll geht noch weiter und erhöht die sechste und die siebte Stufe: aufsteigend werden sowohl F als auch G erhöht (A B C D E F\sharpsym{} G\sharpsym{} A), was die Melodie glättet; absteigend kehrt die Tonleiter üblicherweise zum natürlichen F und G zurück. Lehrbücher unterscheiden sich beim Abstieg, aber „aufsteigend 6 und 7 erhöhen, absteigend wieder zurücknehmen“ ist die gängige Praxis.
+Das melodische Moll geht noch weiter und erhöht die sechste und die siebte Stufe: aufsteigend werden sowohl F als auch G erhöht (A B C D E F\sharpsym{} G\sharpsym{} A), was die Melodie glättet. Die aktuelle Implementierung bietet nur den aufsteigenden Tonsatz; die absteigende Rückkehr ist nicht implementiert.
 
 \begin{center}
 \small
@@ -90,7 +90,7 @@ Typ & Tonleiter auf A & Tonartunterschied \\
 \midrule
 Natürliches Moll & A B C D E F G & siebte Stufe ist Subtonika; keine übermäßige Sekunde \\
 Harmonisches Moll & A B C D E F G\sharpsym & erhöhte siebte Stufe; F--G\sharpsym{} übermäßige Sekunde \\
-Melodisches Moll & aufsteigend A B C D E F\sharpsym{} G\sharpsym; absteigend zurück zu F, G & 6 und 7 aufsteigend erhöht; absteigend oft zurückgenommen \\
+Melodisches Moll & aufsteigend A B C D E F\sharpsym{} G\sharpsym & 6 und 7 aufsteigend erhöht; absteigende Rückkehr nicht implementiert \\
 \bottomrule
 \end{tabular}
 

@@ -79,7 +79,7 @@ Its note set is exactly that of C major; only the tonic has moved from C to A. T
 
 Harmonic minor raises the seventh degree by a semitone: A harmonic minor is A B C D E F G\sharpsym{} A. This has two effects: G\sharpsym{} to A becomes a semitone, restoring the leading tone; and F to G\sharpsym{} becomes three semitones, producing the characteristic augmented second. That interval sounds tense and is often used for a minor-key melodic signature.
 
-Melodic minor goes further with the sixth and seventh: ascending, both F and G are raised (A B C D E F\sharpsym{} G\sharpsym{} A), which smooths the melody; descending, the scale usually returns to the natural F and G. Textbooks differ on the descent, but ``raise 6 and 7 ascending, restore descending'' is the common practice.
+Melodic minor goes further with the sixth and seventh: ascending, both F and G are raised (A B C D E F\sharpsym{} G\sharpsym{} A), which smooths the melody. The current implementation provides only the ascending pitch set; descending restoration is not implemented.
 
 \begin{center}
 \small
@@ -89,7 +89,7 @@ Type & Scale on A & Key difference \\
 \midrule
 Natural minor & A B C D E F G & seventh is subtonic; no augmented second \\
 Harmonic minor & A B C D E F G\sharpsym & raised seventh; F--G\sharpsym{} augmented second \\
-Melodic minor & ascending A B C D E F\sharpsym{} G\sharpsym; descending back to F, G & raised 6 and 7 ascending; often restored descending \\
+Melodic minor & ascending A B C D E F\sharpsym{} G\sharpsym & raised 6 and 7 ascending; descending restoration not implemented \\
 \bottomrule
 \end{tabular}
 

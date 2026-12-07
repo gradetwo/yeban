@@ -80,7 +80,7 @@ Seu conjunto de notas é exatamente o de dó maior; só a tônica mudou de C par
 
 A menor harmônica eleva o sétimo grau em um semitom: lá menor harmônica é A B C D E F G\sharpsym{} A. Isso tem dois efeitos: de G\sharpsym{} a A passa a ser um semitom, restaurando a sensível; e de F a G\sharpsym{} passa a ser três semitons, produzindo a segunda aumentada característica. Esse intervalo soa tenso e costuma ser usado como assinatura melódica de tonalidade menor.
 
-A menor melódica vai além com a sexta e a sétima: na ascensão, tanto F quanto G são elevados (A B C D E F\sharpsym{} G\sharpsym{} A), o que suaviza a melodia; na descida, a escala geralmente retorna ao F e ao G naturais. Os livros divergem sobre a descida, mas ``elevar 6 e 7 na subida, restaurar na descida'' é a prática comum.
+A menor melódica vai além com a sexta e a sétima: na ascensão, tanto F quanto G são elevados (A B C D E F\sharpsym{} G\sharpsym{} A), o que suaviza a melodia. A implementação atual oferece apenas o conjunto ascendente; a restauração na descida não está implementada.
 
 \begin{center}
 \small
@@ -90,7 +90,7 @@ Tipo & Escala em lá & Diferença principal \\
 \midrule
 Menor natural & A B C D E F G & a sétima é subtônica; sem segunda aumentada \\
 Menor harmônica & A B C D E F G\sharpsym & sétima elevada; segunda aumentada F--G\sharpsym{} \\
-Menor melódica & subida A B C D E F\sharpsym{} G\sharpsym; descida de volta a F, G & 6 e 7 elevados na subida; muitas vezes restaurados na descida \\
+Menor melódica & subida A B C D E F\sharpsym{} G\sharpsym & 6 e 7 elevados na subida; restauração na descida não implementada \\
 \bottomrule
 \end{tabular}
 

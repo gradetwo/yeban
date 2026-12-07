@@ -79,7 +79,7 @@ Son ensemble de notes est exactement celui de C major; seul le tonique a changé
 
 Le mineur harmonique élève le septième degré par une demi-tonne : Un mineur harmonique est A B C D E F G\sharpsym{} A. Cela a deux effets : G\sharpsym{} à A devient une demi-tonne, rétablissant la tonalité de tête; et F à G\sharpsym{} devient trois demi-tonnes, produisant la seconde augmentée caractéristique. Cet intervalle semble tendu et est souvent utilisé pour une signature mélodique à clé mineure.
 
-Le mineur mélodique va plus loin avec les sixième et septième : ascendant, F et G sont élevés (A B C D E F\sharpsym{} G\sharpsym{} A), ce qui lisse la mélodie ; descendant, l'échelle revient généralement à la F et G naturelle. Les manuels diffèrent sur la descente, mais la pratique courante est la « montée 6 et 7 ascendant, restaurer descendant ».
+Le mineur mélodique va plus loin avec les sixième et septième : ascendant, F et G sont élevés (A B C D E F\sharpsym{} G\sharpsym{} A), ce qui lisse la mélodie. L'implémentation actuelle ne fournit que l'ensemble ascendant ; le retour descendant n'est pas implémenté.
 
 \begin{center}
 \small
@@ -89,7 +89,7 @@ Type & Scale on A & Key difference \\
 \midrule
 Natural minor & A B C D E F G & seventh is subtonic; no augmented second \\
 Harmonic minor & A B C D E F G\sharpsym & raised seventh; F--G\sharpsym{} augmented second \\
-Melodic minor & ascending A B C D E F\sharpsym{} G\sharpsym; descending back to F, G & raised 6 and 7 ascending; often restored descending \\
+Melodic minor & ascending A B C D E F\sharpsym{} G\sharpsym & raised 6 and 7 ascending; descending restoration not implemented \\
 \bottomrule
 \end{tabular}
 
