@@ -19,27 +19,27 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
 
 | 侧 | 入口 | 行号（本提交） |
 | :--- | :--- | :--- |
-| MCP | 工具注册（`yeban_undo` / `yeban_redo` 两条 `ToolSpec`） | `crates/yeban-mcp/src/tools.rs:605`、`:622`；`TOOL_COUNT` 在 `:61` |
-| MCP | 工具名 → 计划（`plan` 分发） | `crates/yeban-mcp/src/domain/mod.rs:1064`、`:1065` |
-| MCP | 只读规划 `plan_undo` / `plan_redo` | `crates/yeban-mcp/src/domain/mod.rs:1100`、`:1118` |
-| MCP | 施加 `apply_undo` / `apply_redo` | `crates/yeban-mcp/src/domain/mod.rs:1480`、`:1516` |
-| MCP | 契约错误码映射（`INDEX_OUT_OF_BOUNDS` 等） | `crates/yeban-mcp/src/domain/mod.rs:920`（`undo_refusal_to_fault`） |
-| MCP | **唯一执行者**：`undo_session::undo` → `graph.undo_with(..)` | `crates/yeban-mcp/src/undo_session.rs:624`、`:634` |
-| MCP | 重做（正向 `Op::apply`） | `crates/yeban-mcp/src/undo_session.rs:651` |
+| MCP | 工具注册（`yeban_undo` / `yeban_redo` 两条 `ToolSpec`） | `crates/yeban-mcp/src/tools.rs:1766`、`crates/yeban-mcp/src/tools.rs:1784`；`TOOL_COUNT` 在 `:129` |
+| MCP | 工具名 → 计划（`plan` 分发） | `crates/yeban-mcp/src/domain/mod.rs:3602`、`crates/yeban-mcp/src/domain/mod.rs:3603` |
+| MCP | 只读规划 `plan_undo` / `plan_redo` | `crates/yeban-mcp/src/domain/mod.rs:3711`、`crates/yeban-mcp/src/domain/mod.rs:3735` |
+| MCP | 施加 `apply_undo` / `apply_redo` | `crates/yeban-mcp/src/domain/mod.rs:9501`、`crates/yeban-mcp/src/domain/mod.rs:9544` |
+| MCP | 契约错误码映射（`INDEX_OUT_OF_BOUNDS` 等） | `crates/yeban-mcp/src/domain/mod.rs:3188`（`undo_refusal_to_fault`） |
+| MCP | **唯一执行者**：`undo_session::undo` → `graph.undo_with(..)` | `crates/yeban-mcp/src/undo_session.rs:937`、`crates/yeban-mcp/src/undo_session.rs:952` |
+| MCP | 重做（正向 `Op::apply`） | `crates/yeban-mcp/src/undo_session.rs:991` |
 | MCP | 契约登记（工具名 + 扩展参数约束） | `schemas/mcp-tools.schema.json` 的 `definitions.ToolCall.properties.name.enum` 与 `definitions.ExtensionToolArguments` |
-| UI | 时光机弹窗：动作回调 + 模型读数属性 | `crates/yeban-app/ui/dialogs/undo_tree_modal.slint:33`（`can-undo`）、`:41`（`callback undo-step()`）、按钮元素 ID 在 `:174`（`undo-tree-undo-button`） |
-| UI | MainWindow：注入面 + 回调 + 转发 | `crates/yeban-app/ui/app.slint:170`（`undo-can-undo`）、`:190`（`callback undo-step()`）、`:503` 起（转发进弹窗） |
-| UI | 界面 → 会话的**唯一入口** | `crates/yeban-app/src/undo.rs:274`（`UndoPort::perform`） |
-| UI | 键盘链（策略表 → 动作 → 工程回退） | `crates/yeban-app/src/undo.rs:102`（`perform_key`）、`:84`（`dispatch_key`） |
-| UI | Slint 接线（两条回调 + 显示态注入） | `crates/yeban-app/src/host.rs:325`（`wire_undo`）、`:295`（`apply_undo`） |
-| UI | `main.rs` 里的调用点 | `crates/yeban-app/src/main.rs:164`（建会话测）、`:180`（`wire_undo`）、`:182`（`apply_undo`） |
-| UI | 语义元素登记 | `crates/yeban-app/src/elements.rs:851`（`undo-tree-undo-button`） |
-| 判据 | MCP 侧端到端 | `crates/yeban-mcp/tests/undo_wiring.rs`（17 条） |
+| UI | 时光机弹窗：动作回调 + 模型读数属性 | `crates/yeban-app/ui/dialogs/undo_tree_modal.slint:67`（`can-undo`）、`crates/yeban-app/ui/dialogs/undo_tree_modal.slint:79`（`callback undo-step()`）、按钮元素 ID 在 `crates/yeban-app/ui/dialogs/undo_tree_modal.slint:373`（`undo-tree-undo-button`） |
+| UI | MainWindow：注入面 + 回调 + 转发 | `crates/yeban-app/ui/app.slint:1513`（`undo-can-undo`）、`crates/yeban-app/ui/app.slint:2017`（`callback undo-step()`）、`crates/yeban-app/ui/app.slint:4449` 起（转发进弹窗） |
+| UI | 界面 → 会话的**唯一入口** | `crates/yeban-app/src/undo.rs:920`（`UndoPort::perform`） |
+| UI | 键盘链（策略表 → 动作 → 工程回退） | `crates/yeban-app/src/undo.rs:183`（`perform_key`）、`crates/yeban-app/src/undo.rs:163`（`dispatch_key`） |
+| UI | Slint 接线（两条回调 + 显示态注入） | `crates/yeban-app/src/host.rs:40478`（`wire_undo`）、`crates/yeban-app/src/host.rs:40354`（`apply_undo`） |
+| UI | `main.rs` 里的调用点 | `crates/yeban-app/src/main.rs:536` / `crates/yeban-app/src/main.rs:543`（建会话，`open_undo_session` 两分支）、`crates/yeban-app/src/main.rs:1540`（`wire_undo`）、`crates/yeban-app/src/main.rs:574` / `crates/yeban-app/src/main.rs:1623`（`apply_undo`） |
+| UI | 语义元素登记 | `crates/yeban-app/src/elements.rs:3943`（`undo-tree-undo-button`） |
+| 判据 | MCP 侧端到端 | `crates/yeban-mcp/tests/undo_wiring.rs`（18 条） |
 | 判据 | UI 侧端到端 | `crates/yeban-app/tests/undo_wiring_ui.rs`（10 条） |
-| 判据 | 两侧各跑一遍的共享判据 | `crates/yeban-mcp/src/undo_session.rs` 的 `#[cfg(test)]`（17 条） |
+| 判据 | 两侧各跑一遍的共享判据 | `crates/yeban-mcp/src/undo_session.rs` 的 `#[cfg(test)]`（30 条） |
 
-行号取法：`grep -n` 在本提交的树上实测（`grep -n 'name: "yeban_undo"' …` 一类），
-不是凭记忆写的。
+行号取法：`grep -n` 在本提交的树上实测（`grep -n 'name: "yeban_undo"'` 一类），
+不是凭记忆写的；2026-12-07 按活尖端 `73de43d5` 全表重核。
 
 ## 2. "共用同一实现"的机械证据（三层）
 
@@ -66,47 +66,127 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
 本提交树上的实测读数（脚本口径与判据一致）：
 
 ```
-生产区命中计数: apply_inverse=0  structural_inverse=0  invert(=1  .undo_with(=1  .undo(=0
+生产区命中计数: apply_inverse=0  structural_inverse=0  invert(=2  .undo_with(=1  .undo(=0
 ```
 
-- `.undo_with(` 的 1 处 = `undo_session.rs:634`（共享实现里唯一一处）；
-- `invert(` 的 1 处 = `undo_session.rs:395` 的 `op_is_applied`：**只读**地构造逆操作来
-  判断"这条 op 是否已作用在文档上"（用于把游标从"文档 + 图谱"推导出来），**不施加**任何东西。
+- `.undo_with(` 的 1 处 = `undo_session.rs:952`（共享实现里唯一一处）；
+- `invert(` 的 2 处 = `undo_session.rs:602` 的 `op_is_applied`（函数在 `:599`）：**只读**地构造逆操作来
+  判断"这条 op 是否已作用在文档上"（用于把游标从"文档 + 图谱"推导出来），**不施加**任何东西；
+  与 `undo_session.rs:754` 的 `let rollback = batch.invert(project)`：`commit` 在就地施加之前先取结构化逆操作作回滚。
 
 ### 2.3 集成者预审的 16 处 `apply_inverse`：逐条分类
 
-`grep -rn 'apply_inverse' crates/yeban-mcp/src crates/yeban-app/src` 在本提交树上共 **16** 行
-（集成者那次看到 15 行，是因为管道里的 `grep -v test` 又滤掉了 `undo_session.rs:1665`
-—— 那行是判据里的**夹具字符串**，`diff` 已核。逐条如下：
+`grep -rn 'apply_inverse' crates/yeban-mcp/src crates/yeban-app/src` 在活尖端树上共 **93** 行
+（2026-12-07 按 `73de43d5` 重测；原 16 行是本线基线 `225629981` 时的读数，增量多为后续新增的
+`#[cfg(test)]` 对账调用。按守卫口径（`undo_session.rs: production_region`：`#[cfg(test)]`
+属性行之前、注释行不计）生产区仍为 **0**，守卫结论未变。逐条如下（类别按守卫口径划分；
+判据代码 75 行、注释 12 行、判据夹具字符串 5 行、守卫词表 1 行）：
 
-| # | 位置 | 类别 | 本线新增？ |
+| # | 位置 | 类别 | 行内容（截断） |
 | :--- | :--- | :--- | :--- |
-| 1 | `undo_session.rs:32` | 注释：解释"撤销由模型内的 `op.apply_inverse` 完成" | 新增（文档） |
-| 2 | `undo_session.rs:977` | 注释：解释判据为什么豁免测试区 | 新增（文档） |
-| 3 | `undo_session.rs:991` | 注释：判据规则 1 的说明 | 新增（文档） |
-| 4 | `undo_session.rs:997` | 注释：判据规则的补充说明 | 新增（文档） |
-| 5 | `undo_session.rs:1012` | **生产代码**：判据的**匹配词表字符串**（不是反向应用） | 新增（守卫本身） |
-| 6 | `undo_session.rs:1637` | 判据代码：对行做 `contains` 过滤 | 新增（判据） |
-| 7 | `undo_session.rs:1649` | 判据夹具字符串："看似等价的独立实现"样例 | 新增（判据） |
-| 8 | `undo_session.rs:1653` | 判据断言字符串 | 新增（判据） |
-| 9 | `undo_session.rs:1662` | 注释：反例 3 的说明 | 新增（文档） |
-| 10 | `undo_session.rs:1665` | 判据夹具字符串（`#[cfg(test)]` 区内） | 新增（判据） |
-| 11 | `undo_session.rs:1672` | 判据夹具字符串（注释样例） | 新增（判据） |
-| 12 | `domain/section.rs:246` | 既有：`#[cfg(test)]`（`section.rs:103` 之后）提案骨架可逆性判据 | 未改动 |
-| 13 | `domain/mod.rs:20` | 既有：模块文档（"逆操作一律由 `Op` 提供"） | 未改动 |
-| 14 | `domain/mod.rs:2455` | 既有：`#[cfg(test)]`（`:2020` 之后）`edit_notes` 可逆性判据 | 未改动 |
-| 15 | `domain/macros.rs:271` | 既有：`#[cfg(test)]`（`:169` 之后）宏可逆性判据 | 未改动 |
-| 16 | `domain/section_build.rs:1537` | 既有：`#[cfg(test)]`（`:1075` 之后）骨架可逆性判据 | 未改动 |
+| 1 | `crates/yeban-app/src/host.rs:53888` | 判据代码 | `add_op.apply_inverse(&mut mutated).expect("撤销须成功");` |
+| 2 | `crates/yeban-app/src/host.rs:54093` | 判据代码 | `batch.apply_inverse(&mut doc).expect("一步撤销必须整批回来");` |
+| 3 | `crates/yeban-app/src/host.rs:54245` | 判据代码 | `batch.apply_inverse(&mut doc).expect("一步撤销必须整批撤掉");` |
+| 4 | `crates/yeban-app/src/host.rs:54624` | 判据代码 | `batch.apply_inverse(&mut doc).expect("一步撤销必须整批回来");` |
+| 5 | `crates/yeban-app/src/host.rs:54639` | 注释 | `/// 整批一次 'apply' / 'apply_inverse'（一步撤销）。` |
+| 6 | `crates/yeban-app/src/host.rs:54721` | 判据代码 | `.apply_inverse(&mut doc)` |
+| 7 | `crates/yeban-app/src/host.rs:54749` | 判据代码 | `.apply_inverse(&mut doc)` |
+| 8 | `crates/yeban-app/src/host.rs:54829` | 判据代码 | `.apply_inverse(&mut doc)` |
+| 9 | `crates/yeban-mcp/src/domain/automation.rs:1752` | 判据代码 | `write.op.apply_inverse(&mut simulated).expect("撤销");` |
+| 10 | `crates/yeban-mcp/src/domain/automation.rs:1818` | 判据代码 | `write.op.apply_inverse(&mut after).expect("撤销");` |
+| 11 | `crates/yeban-mcp/src/domain/automation_audit.rs:14` | 注释 | `//! 扫 'apply_inverse'/'.undo('），本模块是它的**第二个实例**，扫描对象是自动化求值。` |
+| 12 | `crates/yeban-mcp/src/domain/import_audio.rs:1201` | 判据代码 | `fn apply_inverse_ops(project: &mut YebanProjectV1, import: &` |
+| 13 | `crates/yeban-mcp/src/domain/import_audio.rs:1203` | 判据代码 | `op.apply_inverse(project).expect("撤销");` |
+| 14 | `crates/yeban-mcp/src/domain/import_audio.rs:1439` | 判据代码 | `apply_inverse_ops(&mut after, &first);` |
+| 15 | `crates/yeban-mcp/src/domain/import_audio.rs:1590` | 判据代码 | `apply_inverse_ops(&mut undone, &import);` |
+| 16 | `crates/yeban-mcp/src/domain/import_audio.rs:2072` | 判据代码 | `apply_inverse_ops(&mut reverted, &import);` |
+| 17 | `crates/yeban-mcp/src/domain/macros.rs:629` | 判据代码 | `op.apply_inverse(&mut again).expect("可逆");` |
+| 18 | `crates/yeban-mcp/src/domain/mod.rs:20` | 注释 | `//! ['yeban_model::Op']，撤销一律由 ['Op::invert'] / ['Op::apply_i` |
+| 19 | `crates/yeban-mcp/src/domain/mod.rs:15499` | 判据代码 | `stamped.apply_inverse(&mut undone).expect("逆操作");` |
+| 20 | `crates/yeban-mcp/src/domain/mod.rs:15640` | 注释 | `/// 自己的 'apply_inverse' 逐步退回去。` |
+| 21 | `crates/yeban-mcp/src/domain/mod.rs:15761` | 判据代码 | `stamped.apply_inverse(&mut undone).expect("逆操作");` |
+| 22 | `crates/yeban-mcp/src/domain/mod.rs:15768` | 注释 | `/// 没了，而那条提案自带的 'ops' 能用模型自己的 'apply_inverse' 退回原状。` |
+| 23 | `crates/yeban-mcp/src/domain/mod.rs:15837` | 判据代码 | `stamped.apply_inverse(&mut undone).expect("逆操作");` |
+| 24 | `crates/yeban-mcp/src/domain/mod.rs:15843` | 注释 | `/// 没了，而那条提案自带的 'ops' 能用模型自己的 'apply_inverse' 退回原状。` |
+| 25 | `crates/yeban-mcp/src/domain/mod.rs:15913` | 判据代码 | `stamped.apply_inverse(&mut undone).expect("逆操作");` |
+| 26 | `crates/yeban-mcp/src/domain/mod.rs:15919` | 注释 | `/// 'project.scenes' 里，而那条提案自带的 'ops' 能用模型自己的 'apply_inverse` |
+| 27 | `crates/yeban-mcp/src/domain/mod.rs:16024` | 判据代码 | `stamped.apply_inverse(&mut undone).expect("逆操作");` |
+| 28 | `crates/yeban-mcp/src/domain/notes.rs:15769` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 29 | `crates/yeban-mcp/src/domain/notes.rs:15893` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 30 | `crates/yeban-mcp/src/domain/notes.rs:15996` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 31 | `crates/yeban-mcp/src/domain/notes.rs:16260` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 32 | `crates/yeban-mcp/src/domain/notes.rs:17604` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 33 | `crates/yeban-mcp/src/domain/notes.rs:17626` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 34 | `crates/yeban-mcp/src/domain/notes.rs:18131` | 判据代码 | `clear[0].apply_inverse(&mut project).expect("逆操作");` |
+| 35 | `crates/yeban-mcp/src/domain/notes.rs:18138` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 36 | `crates/yeban-mcp/src/domain/notes.rs:18226` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 37 | `crates/yeban-mcp/src/domain/notes.rs:18499` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 38 | `crates/yeban-mcp/src/domain/notes.rs:18943` | 判据代码 | `latch[0].apply_inverse(&mut project).expect("逆操作");` |
+| 39 | `crates/yeban-mcp/src/domain/notes.rs:18975` | 判据代码 | `remove[0].apply_inverse(&mut project).expect("逆操作");` |
+| 40 | `crates/yeban-mcp/src/domain/notes.rs:18988` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 41 | `crates/yeban-mcp/src/domain/notes.rs:19200` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 42 | `crates/yeban-mcp/src/domain/notes.rs:19491` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 43 | `crates/yeban-mcp/src/domain/notes.rs:19722` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 44 | `crates/yeban-mcp/src/domain/notes.rs:19773` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 45 | `crates/yeban-mcp/src/domain/notes.rs:20075` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 46 | `crates/yeban-mcp/src/domain/notes.rs:20086` | 判据代码 | `op.apply_inverse(&mut project).expect("逆操作");` |
+| 47 | `crates/yeban-mcp/src/domain/notes.rs:20360` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 48 | `crates/yeban-mcp/src/domain/notes.rs:20638` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 49 | `crates/yeban-mcp/src/domain/notes.rs:20911` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 50 | `crates/yeban-mcp/src/domain/notes.rs:20960` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 51 | `crates/yeban-mcp/src/domain/notes.rs:21399` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 52 | `crates/yeban-mcp/src/domain/notes.rs:21480` | 判据代码 | `batch.apply_inverse(&mut doc).expect("整批逆操作");` |
+| 53 | `crates/yeban-mcp/src/domain/notes.rs:22019` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 54 | `crates/yeban-mcp/src/domain/notes.rs:22048` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 55 | `crates/yeban-mcp/src/domain/notes.rs:22221` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 56 | `crates/yeban-mcp/src/domain/notes.rs:24644` | 判据代码 | `.apply_inverse(&mut project)` |
+| 57 | `crates/yeban-mcp/src/domain/notes.rs:25083` | 判据代码 | `batch(&ops).apply_inverse(&mut back).expect("回退");` |
+| 58 | `crates/yeban-mcp/src/domain/notes.rs:25288` | 判据代码 | `.apply_inverse(&mut back_from_move)` |
+| 59 | `crates/yeban-mcp/src/domain/notes.rs:25335` | 判据代码 | `.apply_inverse(&mut back_from_remove)` |
+| 60 | `crates/yeban-mcp/src/domain/notes.rs:27346` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 61 | `crates/yeban-mcp/src/domain/notes.rs:27517` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 62 | `crates/yeban-mcp/src/domain/notes.rs:27883` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 63 | `crates/yeban-mcp/src/domain/notes.rs:28196` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 64 | `crates/yeban-mcp/src/domain/notes.rs:28297` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 65 | `crates/yeban-mcp/src/domain/notes.rs:28383` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 66 | `crates/yeban-mcp/src/domain/notes.rs:28469` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 67 | `crates/yeban-mcp/src/domain/notes.rs:28632` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 68 | `crates/yeban-mcp/src/domain/notes.rs:28917` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 69 | `crates/yeban-mcp/src/domain/notes.rs:28968` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 70 | `crates/yeban-mcp/src/domain/notes.rs:29121` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 71 | `crates/yeban-mcp/src/domain/notes.rs:29147` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 72 | `crates/yeban-mcp/src/domain/notes.rs:29171` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 73 | `crates/yeban-mcp/src/domain/notes.rs:29327` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 74 | `crates/yeban-mcp/src/domain/notes.rs:29380` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 75 | `crates/yeban-mcp/src/domain/notes.rs:29406` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 76 | `crates/yeban-mcp/src/domain/notes.rs:29602` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 77 | `crates/yeban-mcp/src/domain/notes.rs:29767` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 78 | `crates/yeban-mcp/src/domain/notes.rs:29814` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 79 | `crates/yeban-mcp/src/domain/notes.rs:30107` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 80 | `crates/yeban-mcp/src/domain/notes.rs:30315` | 判据代码 | `compiled[0].apply_inverse(&mut project).expect("逆操作");` |
+| 81 | `crates/yeban-mcp/src/domain/section.rs:290` | 判据代码 | `.apply_inverse(&mut simulated)` |
+| 82 | `crates/yeban-mcp/src/domain/section_build.rs:4295` | 判据代码 | `.apply_inverse(&mut after)` |
+| 83 | `crates/yeban-mcp/src/undo_session.rs:32` | 注释 | `//! - 撤销：['CommitGraph::undo_with']（模型内 'op.apply_inverse(do` |
+| 84 | `crates/yeban-mcp/src/undo_session.rs:1497` | 注释 | `/// 而为了对账在测试里调一次 'apply_inverse' 是正当的。` |
+| 85 | `crates/yeban-mcp/src/undo_session.rs:1517` | 注释 | `/// 1. 除本文件外，任何**生产**代码里出现 'apply_inverse' / 'structural_inv` |
+| 86 | `crates/yeban-mcp/src/undo_session.rs:1523` | 注释 | `/// 因此测试里为了对账而调用 'apply_inverse' 不会被误伤。` |
+| 87 | `crates/yeban-mcp/src/undo_session.rs:1537` | 生产代码：判据的匹配词表字符串（不是反向应用） | `for needle in ["apply_inverse", "structural_inverse", "inver` |
+| 88 | `crates/yeban-mcp/src/undo_session.rs:2551` | 判据夹具字符串 | `.any(\|line\| line.contains("apply_inverse")),` |
+| 89 | `crates/yeban-mcp/src/undo_session.rs:2563` | 判据夹具字符串 | `"pub fn undo_alt(doc: &mut YebanProjectV1, ops: &[StampedOp]` |
+| 90 | `crates/yeban-mcp/src/undo_session.rs:2567` | 判据夹具字符串 | `assert!(violations[0].contains("apply_inverse"));` |
+| 91 | `crates/yeban-mcp/src/undo_session.rs:2576` | 注释 | `// 反例 3: 测试区里的 'apply_inverse' **不算**生产代码（本仓库判据写在文件尾部）。` |
+| 92 | `crates/yeban-mcp/src/undo_session.rs:2579` | 判据夹具字符串 | `"pub fn ok() {}\n#[cfg(test)]\nmod tests {\n    fn t() { sta` |
+| 93 | `crates/yeban-mcp/src/undo_session.rs:2619` | 判据夹具字符串 | `"//! 本模块不写 apply_inverse，撤销一律走 undo_session\n".to_owned(),` |
 
-⇒ **生产侧真正"施加逆操作"的地方只有一处**：`undo_session.rs:634` 的
-`graph.undo_with(..)`（模型内 `op.apply_inverse`）。本线新增的 `apply_inverse`
-**只有**两条：一条是判据自己的匹配词表（第 5 条），其余全是注释与判据夹具字符串。
-因此**没有任何一处"自己拼的撤销"**，不需要按 D45 改。
+⇒ 生产侧施加逆操作走两处入口：`undo_session.rs:952` 的 `graph.undo_with(..)`（模型内
+`op.apply_inverse`，撤销本身）与 `:754` 的 `batch.invert(project)`（`commit` 先取结构化
+逆操作作回滚，见 §2.2）。93 行里生产区（守卫口径）为 0——75 行判据代码、12 行注释、
+5 行判据夹具字符串、1 行守卫自己的匹配词表字符串。两处入口都在共享文件自身内，守卫豁免
+本文件。因此**没有任何一处"自己拼的撤销"**，不需要按 D45 改。
 
-为什么本线能保证这一点而不是靠自觉：`undo_session::commit` **不需要**回滚 ——
-它先在克隆体上施加整批（`Op::Batch` 自己也是原子试跑），提交写成之后才替换权威工程。
-第一版实现曾在提交失败路径上写 `batch.apply_inverse(project)`（合法的自愈），
-被这条守卫当场拒绝，于是改成"克隆体 + 最后替换" ⇒ 连那一处也消失了。
+当前 `commit` 的做法（T-FIX-2003171 起）：就地施加整批之前先取结构化逆操作
+（`batch.invert(project)`，`undo_session.rs:754`）作回滚；失败时用该逆操作回滚，
+而不是先克隆再整体替换。守卫豁免共享文件自身的这两处命中（§2.2），"无第二份撤销实现"的结论未变。
 
 ### 2.4 行为级：两侧同一串字节
 
@@ -123,7 +203,7 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
 ## 3. 游标为什么不落盘（逐字节证据）
 
 `UndoCursor` 由模型**刻意**不实现 `Serialize`/`Deserialize`
-（`crates/yeban-model/src/commit.rs:178` 的文档："属于会话运行态，不是持久化文档层"）。
+（`crates/yeban-model/src/commit.rs:250` 的文档："属于会话运行态，不是持久化文档层"）。
 本线的会话态 `UndoState`（游标 + 活跃分支）因此也不可能出现在 `.yeban` 里。
 
 判据 ⑦的实测证据（`crates/yeban-mcp/tests/undo_wiring.rs::the_cursor_never_reaches_the_project_container`）：
@@ -138,7 +218,7 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
 文档停在被撤销后的状态而 `history.dag` 里那条提交还在 ⇒ 重开后的第一次 `Cmd+Z`
 会去撤销一条**本来就没应用**的 op（模型会如实拒绝 `OpStateMismatch`，用户看到的是"撤销坏了"）。
 处置**不是**把游标序列化，而是**推导**它：`UndoState::align_with`
-（`undo_session.rs:229`）只读地从（文档, 图谱）算出"头上已经有几步没被应用"
+（`undo_session.rs:298`）只读地从（文档, 图谱）算出"头上已经有几步没被应用"
 （判据：`op.invert(doc)` 的前置条件成立 ⇔ 该 op 已生效；`Op::Batch` 递归到子 op）。
 于是重开之后：`undone = 1`（推导出来的）、`redo` 仍然可用，而工程里一个字节都没有游标。
 判据：`the_cursor_is_derivable_from_the_document_and_the_graph` 与
@@ -185,9 +265,10 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
   "点了它 ⇒ 工程真的回退了一版"，而不是"控件树里有这个元素"。
 - `main.rs`：`--open` / 样本装载之后建会话（打开 = 新会话），注入显示态并接线；
   报告行如实打印"可撤销 N 步 · 已撤销 M 步 · 分支 X · 实现 = undo_session"。
-- **"编辑入口"边界（如实登记）**：本线**只**接撤销。`UndoPort::commit_ops` 是留给
-  未来编辑面的入口（本线未接任何产生 `Op` 的交互），因此生产会话的初始撤销深度是 **0**，
-  界面显示"无历史可撤"；判据通过该入口注入一个真 `Op` 来断言"点了它真的回退一版"。
+- **"编辑入口"边界（已接线）**：`UndoPort::commit_ops` / `commit_ops_with_origin` 已由真实
+  UI/CLI 交互调用（见 §9"生产侧'编辑入口'"行：移轨、改名轨/片段、混音通道 EQ 插入、混音台复位/
+  推子/声像、`--track-sampler` 等），真实编辑后撤销深度不再恒为 0；"无历史可撤"只是全新工程的
+  初始态。判据通过该入口注入一个真 `Op` 来断言"点了它真的回退一版"。
 
 **UI 动作真的执行撤销的实测输出**（本机真跑，判据断言；不是控件树证据）：
 
@@ -377,18 +458,18 @@ D:\a\yeban\yeban\crates\yeban-mcp\..\..\crates\yeban-mcp\src\undo_session.rs:634
 
 | 编号 | 事项 | 为什么不在本线 | 类型 |
 | :--- | :--- | :--- | :--- |
-| needs-1 | `feature-alignment.md` 需要点名 `yeban_undo` / `yeban_redo` | 该文件在本线的**禁改清单**里（集成者独占）。而 `scripts/gates/check_feature_alignment.py` 的判据 1 要求 schema 里的每个工具名都出现在该表里 ⇒ 本线的 `light`（以及 CI 的 checks job）会因此红 | 跨线耦合（**本线唯一的红**） |
-| needs-2 | `history.dag` 的公开编解码面 | ✅ **已解决（2026-12-04 销账）**：`decode_history_dag` 已提到 `yeban-model`（`crates/yeban-model/src/commit.rs:1333`）；UI 经 `yeban_model::decode_history_dag` 从容器恢复提交图谱（`crates/yeban-app/src/open.rs:830`、`undo.rs:317`）。app 的 `serde_json` 依赖（`Cargo.toml:188`）只为 `#[path]` 共享的 `.yeban.lock`，未新增包 | 已解决 |
-| needs-3 | OS 键事件源 | `undo::perform_key` 已经把"策略表 → 动作 → 工程回退"整条链做完并可判据化，但本进程**还没有**把键盘事件喂进 `input.rs` 的事件源（Slint 不暴露物理扫描码；`[UI-A11Y-001]` 要求扫描码绑定） | 既有缺口（非本线引入） |
-| 未实现 | 生产侧"编辑入口" | ✅ **已实现（2026-12-04 销账；2026-12-06 贴合 `435244ee` 重核行号）**：`UndoPort::commit_ops` / `commit_ops_with_origin` 已由真实 UI/CLI 交互调用，例如 `host.rs:2524`（移轨）、`:2866`（改名轨）、`:2961`（改名片段）、`:6051`（混音通道 EQ 插入）、`host.rs:4941` / `:5011` / `:5073`（混音台复位 / 推子 / 声像），`cli.rs:7525`（`--track-sampler`），`engine_host.rs:4867`、`apply_ops.rs:341`。真实编辑后撤销深度不再恒为 0；"无历史可撤"只是全新工程的初始态 | 已实现 |
+| needs-1 | `feature-alignment.md` 需要点名 `yeban_undo` / `yeban_redo` | ✅ **已解决（2026-12-07 按活尖端重核）**：`docs/ledger/feature-alignment.md:90` 与 `:114` 行均已点名两工具，状态"四方齐全"（MCP 列为"有"，UI/MCP/状态三侧齐全）。`light` 的 `feature-alignment` 步随之不再因此红（本次纯静态订正未重跑 gates，未实测 light 全绿） | 已解决 |
+| needs-2 | `history.dag` 的公开编解码面 | ✅ **已解决（2026-12-04 销账）**：`decode_history_dag` 已提到 `yeban-model`（`crates/yeban-model/src/commit.rs:1333`）；UI 经 `yeban_model::decode_history_dag` 从容器恢复提交图谱（`crates/yeban-app/src/open.rs:831`、`undo.rs:317`）。app 的 `serde_json` 依赖（`Cargo.toml:188`）只为 `#[path]` 共享的 `.yeban.lock`，未新增包 | 已解决 |
+| needs-3 | OS 键事件源 | ✅ **已接通（2026-12-07 按活尖端重核）**：`resolve` / `resolve_logical` 已有真实调用者（`host.rs:18497` 的 `resolve_logical`、`live_surface.rs:488` 的 `resolve` / `:512` 的 `resolve_logical`、`undo.rs:204` 的 `resolve_logical`），`perform_key` 链路已通。`[UI-A11Y-001]` 扫描码绑定层不在本单口径，不另作判断 | 已接通 |
+| 未实现 | 生产侧"编辑入口" | ✅ **已实现（2026-12-04 销账；2026-12-07 贴合 `73de43d5` 重核行号）**：`UndoPort::commit_ops` / `commit_ops_with_origin` 已由真实 UI/CLI 交互调用，例如 `host.rs:2524`（移轨）、`host.rs:2866`（改名轨）、`host.rs:2961`（改名片段）、`host.rs:6054`（混音通道 EQ 插入）、`host.rs:4942` / `host.rs:5012` / `host.rs:5074`（混音台复位 / 推子 / 声像），`cli.rs:7533`（`--track-sampler`），`engine_host.rs:4886`、`apply_ops.rs:341`（`commit_ops_with_origin`）。真实编辑后撤销深度不再恒为 0；"无历史可撤"只是全新工程的初始态 | 已实现 |
 | 未实现 | 时光机 **DAG 图形** | 6 个节点仍是硬编码示意；真实版本树要画匿名分支/合并（`ARCH-OPS-002`）。本线接线的是"状态行 + 撤销一步按钮" | 已登记 |
 | 未实现 | 多步撤销的 UI 交互（点节点回滚） | 需要"节点 ↔ 撤销步数"的映射与选择语义（含分叉/合并），本线只做了 `UndoMany(steps)` 这一层动作与判据 | 已登记 |
 | 未实现 | redo 栈容量策略 | 本线**不需要** redo 栈：重做 = 把游标往回一格的 op 按正向 `Op::apply` 再打一次（游标本身就是栈指针）。容量/裁剪策略在"无限撤销历史"那一层，本线不引入 | 有意不做 |
 | 未实现 | 计时器/时钟注入 | 会话的 `now_ms` 由调用方注入（模型纪律）；UI 侧用 `SystemTime`，MCP 侧沿用既有 `set_now_ms` | 有意不做 |
-| 边界 | 焦点闭环（`[UI-A11Y-003]` §7.3） | ✅ **已闭环（line/undo-focus）**：`app.slint` 的 `undo_tree_trap := FocusScope` 打开时 `focus()`、关闭时复位到唯一键盘事件源 `key-handler`，`Tab` 在模态内被吞；两个 `has-focus` 镜像成 `undo-tree-focus-trapped` / `shortcut-layer-focused`，判据 `tests/undo_tree_focus_trap.rs`。模态内的按钮仍非 `FocusScope` ⇒ "控件之间的 Tab 顺序"不在本条口径内 | 已完成 |
+| 边界 | 焦点闭环（`[UI-A11Y-003]` §7.3） | ✅ **已闭环（line/undo-focus）**：`undo_tree_modal.slint:127` 的 `undo-tree-trap := FocusScope` 打开时 `focus()`、关闭时复位到唯一键盘事件源 `key-handler`，`Tab` 在模态内被吞；两个 `has-focus` 镜像成 `undo-tree-focus-trapped` / `shortcut-layer-focused`，判据 `tests/undo_tree_focus_trap.rs`。模态内的按钮仍非 `FocusScope` ⇒ "控件之间的 Tab 顺序"不在本条口径内 | 已完成 |
 | 边界 | 时光机 × 关闭只写界面属性 | 端口仍记着"开着" ⇒ 下一次撤销的 `apply_undo` 按端口把弹窗**复活**。本线改为 `close-undo-tree` 回调 → `UiAction::CloseUndoTree`（与 `Esc` 同动作、同回写路径），判据 `tests/undo_tree_close_button.rs`（真点击 + 再 `apply_undo` 不复活 + 焦点复位） | 已完成 |
 
-**needs-1 的精确修法**（集成者 10 秒可关）：在 `docs/ledger/feature-alignment.md`
+**needs-1 的精确修法**（✅ 已解决，2026-12-07 重核：`feature-alignment.md:90` 与 `:114` 已点名，状态四方齐全；下述为当时的提议，现作历史记录；集成者 10 秒可关）：在 `docs/ledger/feature-alignment.md`
 的"执行撤销 / 重做"那一行里点名两个工具并更新三侧标记与状态，例如把该行的
 "计划：新开一条线**同时**接 UI（…）与 MCP（工具或 `ui/*` 方法）"改成
 "MCP 工具 `yeban_undo` / `yeban_redo` 与 UI 的 `Cmd+Z` / 时光机按钮**共用**
@@ -415,7 +496,7 @@ D:\a\yeban\yeban\crates\yeban-mcp\..\..\crates\yeban-mcp\src\undo_session.rs:634
  crates/yeban-mcp/tests/tools_e2e.rs               |   12 +-
  crates/yeban-mcp/tests/undo_wiring.rs             |  901 +++++    (新增)
  schemas/mcp-tools.schema.json                     |   95 +-
- 16 files changed, 4519 insertions(+), 78 deletions(-)   （净 +4441）
+ 17 files changed, 4919 insertions(+), 78 deletions(-)   （净 +4841）
 ```
 
 没有出现在清单里的关键文件（= **没动**）：`crates/yeban-model/**`、
