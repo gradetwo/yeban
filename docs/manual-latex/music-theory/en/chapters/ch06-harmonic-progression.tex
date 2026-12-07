@@ -204,12 +204,12 @@ Hybrid & Verse pushes functionally, chorus rests in a mode; direction plus atmos
   \item Open the arrangement area's chord-lane menu item (command \texttt{toggle-chord-lane}), or the expand/collapse toggle above the track headers. A global chord lane appears.
   \item The lane is a fixed five-block demo: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9}, and \texttt{Cm11}, with functional labels i9, VI7, iv11, V7\sharpsym9, and i11. Clicking a block or its audition button sends NoteOn/Off to the engine for that chord only; it does not play the whole project.
   \item Listen to the order first: i--VI--iv--V--i, exactly the minor loop of this chapter. Remember that it is a demo and does not follow chords actually written in the project. The functional labels (i9, VI7, iv11, V7\sharpsym9, i11) are also hard-wired to C minor and do not follow the project key.
-  \item To write your own progression, switch to the piano-roll tab (P/F7) and stack chord tones in the same beat. For ii--V--I in C major: Dm on D4, F4, A4; G on G4, B4, D5; C on C4, E4, G4.
+  \item To write your own progression, switch to the piano-roll tab (P/F7) and stack chord tones in the same beat. For ii--V--I in C major: Dm on D4, F4, A4; G on G4, B4, D5; C on C4, E4, G4. The figure below shows the progression as a single-note line outlining the three chords; a figure showing the chord tones stacked on each beat is still to be added.
   \item Press Space and listen to the bass first, then the third and fifth. Copy the same bar and change only the last two chords to compare an authentic close with a deceptive one.
   \item To hear the low end alone, use the track header's Solo [S] and keep only the pad or bass track; judge whether the bass is muddy. Do not put all low notes in the same octave.
 \end{enumerate}
 
-\screenshot{piano-roll-ii-v-i}{ii–V–I progression laid out in the piano roll}{ii–V–I progression laid out in the piano roll}
+\screenshot{piano-roll-ii-v-i}{ii–V–I progression as a single-note line in the piano roll}{ii–V–I progression as a single-note line in the piano roll}
 
 \textbf{Scope note:} Yeban currently has no automatic functional analysis, cadence detection, or modulation detection, and no chord-lane editing or ``spell a chord by name'' action. The five chord-lane blocks are fixed demo data, not editable project chords. The audition parser expands chord quality directly, including extensions: \texttt{Cm9} sounds C--E$\flat$--G--B$\flat$--D; \texttt{Fm11} sounds F--A$\flat$--C--E$\flat$--G--B$\flat$; \texttt{G7\sharpsym9} sounds G--B--D--F--A$\sharp$; and \texttt{Cm11} sounds C--E$\flat$--G--B$\flat$--D--F. The 9/11/\sharpsym{}9 extensions are already sounded; you do not need to stack them yourself in the roll. All analysis and modulation decisions here are by ear and on paper; the app does not do them for you.
 

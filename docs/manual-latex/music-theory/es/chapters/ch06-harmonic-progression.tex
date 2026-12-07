@@ -181,12 +181,12 @@ Para la conducción de voces, mantén los tonos comunes y mueve el resto por la 
   \item Abre el elemento de menú del carril de acordes del área de arreglo (comando \texttt{toggle-chord-lane}), o el interruptor de expandir/contraer sobre las cabeceras de pista. Aparece un carril global de acordes.
   \item El carril es una demo fija de cinco bloques: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} y \texttt{Cm11}, con etiquetas funcionales i9, VI7, iv11, V7\sharpsym9 e i11. Las etiquetas funcionales son fijas y no siguen la tonalidad del proyecto. Al hacer clic en un bloque o en su botón de audición se envían NoteOn/Off al motor solo para ese acorde; no reproduce todo el proyecto.
   \item Escucha primero el orden: i--VI--iv--V--i, exactamente el bucle menor de este capítulo. Recuerda que es una demo y no sigue los acordes realmente escritos en el proyecto.
-  \item Para escribir tu propia progresión, abre el Piano Roll (P/F7) y apila las notas del acorde en el mismo tiempo. Para ii--V--I en do mayor: Dm en D4, F4, A4; G en G4, B4, D5; C en C4, E4, G4.
+  \item Para escribir tu propia progresión, abre el Piano Roll (P/F7) y apila las notas del acorde en el mismo tiempo. Para ii--V--I en do mayor: Dm en D4, F4, A4; G en G4, B4, D5; C en C4, E4, G4. La figura siguiente muestra la progresión como una línea de una sola nota que perfila los tres acordes; aún falta añadir una figura con las notas del acorde apiladas en cada tiempo.
   \item Pulsa Espacio y escucha primero el bajo, luego la tercera y la quinta. Copia el mismo compás y cambia solo los dos últimos acordes para comparar un cierre auténtico con uno roto.
   \item Para oír solo los graves, usa el Solo [S] de la cabecera de pista y mantén solo la pista de pad o de bajo; juzga si el bajo está embarrado. No pongas todas las notas graves en la misma octava.
 \end{enumerate}
 
-\screenshot{piano-roll-ii-v-i}{Progresión ii–V–I dispuesta en el Piano Roll}{Progresión ii–V–I dispuesta en el Piano Roll}
+\screenshot{piano-roll-ii-v-i}{Progresión ii–V–I como línea de una sola nota en el Piano Roll}{Progresión ii–V–I como línea de una sola nota en el Piano Roll}
 
 \textbf{Nota de alcance:} Yeban no tiene actualmente análisis funcional automático, detección de cadencias ni detección de modulación, y tampoco edición del carril de acordes ni acción de «deletrear un acorde por su nombre». Los cinco bloques del carril de acordes son datos de demo fijos, no acordes editables del proyecto. El analizador de audición también resuelve las extensiones: \texttt{Cm9}, \texttt{Fm11} y \texttt{Cm11} suenan con sus notas de 9.ª y 11.ª, y \texttt{G7\sharpsym9} suena con su \sharpsym{}9; las extensiones forman parte de lo que se oye. Para omitir una extensión o disponerla de otro modo, apila tú mismo las notas en el Piano Roll. Todo el análisis y todas las decisiones de modulación aquí son de oído y sobre el papel; la app no las hace por ti.
 
