@@ -5408,6 +5408,7 @@ mod tests {
         // 前缀和按原分段顺序累加，查询答案与线性实现逐位相同。
         "src/time_math.rs::SegmentPrefix::bpms",
         "src/time_math.rs::SegmentPrefix::cum",
+        "src/automation.rs::CompiledAutomationLane::first_value",
     ];
 
     /// 一个数值字段的判定探针：`Err(理由)` 表示判定不成立。
@@ -5715,6 +5716,11 @@ mod tests {
             "src/time_math.rs::SegmentPrefix::cum",
             "派生缓存（非持久化）：按原分段顺序累加的未取整量；查询答案与线性实现逐位相同",
             probe_tempo_map_segment_prefix,
+        ),
+        (
+            "src/automation.rs::CompiledAutomationLane::first_value",
+            "派生缓存（非持久化）：由首个胜出顶点派生，求值与 AutomationLane::value_at 逐位一致",
+            probe_compiled_automation_lane,
         ),
         (
             "src/time_math.rs::TempoMap::base_bpm",
@@ -6900,6 +6906,33 @@ mod tests {
         let tempo = crate::time_math::TempoMap::constant(120.0);
         if tempo.frames_at_tick(960, crate::PPQ, 48_000) != Some(24_000) {
             return Err("120 BPM 下 tick 960 必须是 24 000 帧".to_owned());
+        }
+        Ok(())
+    }
+
+    fn probe_compiled_automation_lane() -> Result<(), String> {
+        let mut lane = crate::project::AutomationLane::implicit(
+            crate::project::AutomationTarget::TrackVolume {
+                track_id: EntityId::new(),
+            },
+        );
+        let id = EntityId::new();
+        lane.points.insert(
+            id,
+            crate::project::AutomationPoint {
+                id,
+                tick: 960,
+                value: -6.0,
+                curve: crate::project::CurveType::Linear,
+            },
+        );
+        let mut compiled = crate::automation::CompiledAutomationLane::from_lane(&lane);
+        for t in [0u64, 480, 960, 1920] {
+            let a = lane.value_at(t).map(f32::to_bits);
+            let b = compiled.value_at(t).map(f32::to_bits);
+            if a != b {
+                return Err(format!("CompiledAutomationLane mismatch at tick {t}"));
+            }
         }
         Ok(())
     }

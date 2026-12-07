@@ -5493,13 +5493,23 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         ADD_CHORD_KIND => {
-            reject_add_chord_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &ADD_CHORD_FIELDS,
+                ADD_CHORD_KIND,
+                "unknownAddChordField",
+            )?;
             Ok(NoteOp::AddChord {
                 notes: parse_note_batch(object, ADD_CHORD_KIND, index, true)?,
             })
         }
         ADD_NOTES_KIND => {
-            reject_add_notes_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &ADD_NOTES_FIELDS,
+                ADD_NOTES_KIND,
+                "unknownAddNotesField",
+            )?;
             Ok(NoteOp::AddNotes {
                 notes: parse_note_batch(object, ADD_NOTES_KIND, index, false)?,
             })
@@ -5515,13 +5525,23 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             delta_pitch: read_i8(object, "deltaPitch")?,
         }),
         TRANSPOSE_CLIP_KIND => {
-            reject_transpose_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &TRANSPOSE_CLIP_FIELDS,
+                TRANSPOSE_CLIP_KIND,
+                "unknownTransposeClipField",
+            )?;
             Ok(NoteOp::TransposeClip {
                 delta_pitch: read_i8(object, TRANSPOSE_CLIP_DELTA_FIELD)?,
             })
         }
         QUANTIZE_CLIP_KIND => {
-            reject_quantize_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &QUANTIZE_CLIP_FIELDS,
+                QUANTIZE_CLIP_KIND,
+                "unknownQuantizeClipField",
+            )?;
             let grid_ticks = read_u64(object, QUANTIZE_CLIP_GRID_FIELD)?;
             if grid_ticks == 0 {
                 return Err(Fault::domain_with_data(
@@ -5555,7 +5575,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         INVERT_CLIP_KIND => {
-            reject_invert_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &INVERT_CLIP_FIELDS,
+                INVERT_CLIP_KIND,
+                "unknownInvertClipField",
+            )?;
             let axis_pitch = match read_optional_u64(object, INVERT_CLIP_AXIS_FIELD)? {
                 None => None,
                 Some(value) if value <= u64::from(MIDI_PITCH_MAX) => {
@@ -5579,11 +5604,21 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             Ok(NoteOp::InvertClip { axis_pitch })
         }
         RETROGRADE_CLIP_KIND => {
-            reject_retrograde_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &RETROGRADE_CLIP_FIELDS,
+                RETROGRADE_CLIP_KIND,
+                "unknownRetrogradeClipField",
+            )?;
             Ok(NoteOp::RetrogradeClip)
         }
         HUMANIZE_CLIP_KIND => {
-            reject_humanize_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &HUMANIZE_CLIP_FIELDS,
+                HUMANIZE_CLIP_KIND,
+                "unknownHumanizeClipField",
+            )?;
             // `model` 缺省 = 旧均匀；未知值响亮拒绝（不引新 reason 字串）。
             let model = match read_optional_string(object, HUMANIZE_CLIP_MODEL_FIELD)? {
                 None => HumanizeModel::Uniform,
@@ -5645,7 +5680,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         VELOCITY_SHAPE_CLIP_KIND => {
-            reject_velocity_shape_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &VELOCITY_SHAPE_CLIP_FIELDS,
+                VELOCITY_SHAPE_CLIP_KIND,
+                "unknownVelocityShapeClipField",
+            )?;
             // 五个带端各自只判 0..=127；带顺序由 `VelocityShapeParams::validate`
             // 一次判（交叉字段，不造新 reason 字串）。
             let defaults = VelocityShapeParams::default();
@@ -5733,7 +5773,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         CHORD_STAGGER_CLIP_KIND => {
-            reject_chord_stagger_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &CHORD_STAGGER_CLIP_FIELDS,
+                CHORD_STAGGER_CLIP_KIND,
+                "unknownChordStaggerClipField",
+            )?;
             let stagger_ticks = read_u64(object, CHORD_STAGGER_CLIP_STAGGER_FIELD)?;
             if !(1..=yeban_model::clip_ops::MAX_STAGGER_TICKS).contains(&stagger_ticks) {
                 return Err(Fault::domain_with_data(
@@ -5796,7 +5841,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         DUPLICATE_CLIP_KIND => {
-            reject_duplicate_clip_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &DUPLICATE_CLIP_FIELDS,
+                DUPLICATE_CLIP_KIND,
+                "unknownDuplicateClipField",
+            )?;
             let new_clip_id = read_optional_id(object, DUPLICATE_CLIP_NEW_ID_FIELD)?;
             let name = match object.get(DUPLICATE_CLIP_NAME_FIELD) {
                 None | Some(Value::Null) => None,
@@ -5886,7 +5936,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_PITCH_BEND_POINT_KIND => {
-            reject_set_pitch_bend_point_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_PITCH_BEND_POINT_FIELDS,
+                SET_PITCH_BEND_POINT_KIND,
+                "unknownSetPitchBendPointField",
+            )?;
             Ok(NoteOp::SetNotePitchBendPoint {
                 note_id: read_id(object, SET_PITCH_BEND_POINT_NOTE_FIELD)?,
                 tick: read_required_u64(object, SET_PITCH_BEND_POINT_TICK_FIELD)?,
@@ -5897,7 +5952,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
         SET_PARAM_KIND => {
             // ⚠ 未知键拒绝**先**跑：拼错的 `paramNmae` / `laneName` 等必须响亮失败，
             // ⛔ 不能被静默忽略后回退到顶层或缺省值。
-            reject_set_param_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_PARAM_FIELDS,
+                SET_PARAM_KIND,
+                "unknownSetParamField",
+            )?;
             Ok(NoteOp::SetParam {
                 lane: parse_static_lane(object)?,
                 value: read_number(object, SET_PARAM_VALUE_FIELD)?,
@@ -5947,7 +6007,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TRACK_DELAY_KIND => {
-            reject_set_track_delay_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TRACK_DELAY_FIELDS,
+                SET_TRACK_DELAY_KIND,
+                "unknownSetTrackDelayField",
+            )?;
             let delay_samples = read_optional_i32(object, SET_TRACK_DELAY_SAMPLES_FIELD)?;
             let delay_ms = read_optional_finite_f64(object, SET_TRACK_DELAY_MS_FIELD)?;
             // ⚠ 两个单位**二选一**：与 `removeAutomationPoint` 的 `pointAddressIsAmbiguous` /
@@ -5984,7 +6049,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TRACK_TUNE_KIND => {
-            reject_set_track_tune_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TRACK_TUNE_FIELDS,
+                SET_TRACK_TUNE_KIND,
+                "unknownSetTrackTuneField",
+            )?;
             Ok(NoteOp::SetTrackTune {
                 track_id: read_optional_id(object, TRACK_FLAG_TRACK_FIELD)?,
                 // ⚠ `old_tune_cents` 是**占位**：真值由 `compile` 从当前文档读（⛔ 不信调用方）。
@@ -5993,7 +6063,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TEMPO_KIND => {
-            reject_set_tempo_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TEMPO_FIELDS,
+                SET_TEMPO_KIND,
+                "unknownSetTempoField",
+            )?;
             Ok(NoteOp::SetTempo {
                 // ⚠ `old_bpm` 是**占位**：真值由 `compile` 从当前文档读（⛔ 不信调用方）。
                 old_bpm: 0.0,
@@ -6001,7 +6076,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_CLIP_PLACEMENT_DURATION_KIND => {
-            reject_set_clip_placement_duration_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_PLACEMENT_DURATION_FIELDS,
+                SET_CLIP_PLACEMENT_DURATION_KIND,
+                "unknownSetClipPlacementDurationField",
+            )?;
             Ok(NoteOp::SetClipPlacementDuration {
                 track_id: read_id(object, SET_CLIP_PLACEMENT_DURATION_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_DURATION_PLACEMENT_FIELD)?,
@@ -6014,7 +6094,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_CLIP_PLACEMENT_OFFSET_KIND => {
-            reject_set_clip_placement_offset_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_PLACEMENT_OFFSET_FIELDS,
+                SET_CLIP_PLACEMENT_OFFSET_KIND,
+                "unknownSetClipPlacementOffsetField",
+            )?;
             Ok(NoteOp::SetClipPlacementOffset {
                 track_id: read_id(object, SET_CLIP_PLACEMENT_OFFSET_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_OFFSET_PLACEMENT_FIELD)?,
@@ -6027,7 +6112,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_CLIP_PLACEMENT_FADE_KIND => {
-            reject_set_clip_placement_fade_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_PLACEMENT_FADE_FIELDS,
+                SET_CLIP_PLACEMENT_FADE_KIND,
+                "unknownSetClipPlacementFadeField",
+            )?;
             Ok(NoteOp::SetClipPlacementFade {
                 track_id: read_id(object, SET_CLIP_PLACEMENT_FADE_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD)?,
@@ -6063,7 +6153,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TRACK_SAMPLER_KIND => {
-            reject_set_track_sampler_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TRACK_SAMPLER_FIELDS,
+                SET_TRACK_SAMPLER_KIND,
+                "unknownSetTrackSamplerField",
+            )?;
             Ok(NoteOp::SetTrackSampler {
                 track_id: read_id(object, SET_TRACK_SAMPLER_TRACK_FIELD)?,
                 // ⚠ `old_sampler` 是**占位**：真值由 `compile` 从当前文档读。
@@ -6081,7 +6176,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_CLIP_PLACEMENT_MUTED_KIND => {
-            reject_set_clip_placement_muted_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_PLACEMENT_MUTED_FIELDS,
+                SET_CLIP_PLACEMENT_MUTED_KIND,
+                "unknownSetClipPlacementMutedField",
+            )?;
             Ok(NoteOp::SetClipPlacementMuted {
                 track_id: read_id(object, SET_CLIP_PLACEMENT_MUTED_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_MUTED_PLACEMENT_FIELD)?,
@@ -6108,7 +6208,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_DEVICE_BYPASSED_KIND => {
-            reject_set_device_bypassed_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_DEVICE_BYPASSED_FIELDS,
+                SET_DEVICE_BYPASSED_KIND,
+                "unknownSetDeviceBypassedField",
+            )?;
             Ok(NoteOp::SetDeviceBypassed {
                 track_id: read_id(object, DEVICE_TRACK_FIELD)?,
                 device_id: read_id(object, DEVICE_ID_FIELD)?,
@@ -6118,7 +6223,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_DEVICE_NAME_KIND => {
-            reject_set_device_name_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_DEVICE_NAME_FIELDS,
+                SET_DEVICE_NAME_KIND,
+                "unknownSetDeviceNameField",
+            )?;
             Ok(NoteOp::SetDeviceName {
                 track_id: read_id(object, DEVICE_TRACK_FIELD)?,
                 device_id: read_id(object, DEVICE_ID_FIELD)?,
@@ -6128,7 +6238,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_CLIP_NAME_KIND => {
-            reject_set_clip_name_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_NAME_FIELDS,
+                SET_CLIP_NAME_KIND,
+                "unknownSetClipNameField",
+            )?;
             Ok(NoteOp::SetClipName {
                 clip_id: read_id(object, SET_CLIP_NAME_CLIP_FIELD)?,
                 // ⚠ `old_name` 是**占位**：真值由 `compile` 从当前文档读。
@@ -6137,7 +6252,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_CLIP_GAIN_KIND => {
-            reject_set_clip_gain_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_GAIN_FIELDS,
+                SET_CLIP_GAIN_KIND,
+                "unknownSetClipGainField",
+            )?;
             Ok(NoteOp::SetClipGain {
                 clip_id: read_id(object, SET_CLIP_GAIN_CLIP_FIELD)?,
                 // ⚠ `old_gain_db` 是**占位**：真值由 `compile` 从当前文档读
@@ -6148,7 +6268,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TRACK_NAME_KIND => {
-            reject_set_track_name_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TRACK_NAME_FIELDS,
+                SET_TRACK_NAME_KIND,
+                "unknownSetTrackNameField",
+            )?;
             Ok(NoteOp::SetTrackName {
                 track_id: read_id(object, SET_TRACK_NAME_TRACK_FIELD)?,
                 // ⚠ `old_name` 是**占位**：真值由 `compile` 从当前文档读。
@@ -6157,7 +6282,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_AUTHOR_KIND => {
-            reject_set_author_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_AUTHOR_FIELDS,
+                SET_AUTHOR_KIND,
+                "unknownSetAuthorField",
+            )?;
             Ok(NoteOp::SetAuthor {
                 // ⚠ `old_author` 是**占位**：真值由 `compile` 从当前文档读。
                 old_author: String::new(),
@@ -6165,7 +6295,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TITLE_KIND => {
-            reject_set_title_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TITLE_FIELDS,
+                SET_TITLE_KIND,
+                "unknownSetTitleField",
+            )?;
             Ok(NoteOp::SetTitle {
                 // ⚠ `old_title` 是**占位**：真值由 `compile` 从当前文档读。
                 old_title: String::new(),
@@ -6283,7 +6418,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TIME_SIGNATURE_POINT_KIND => {
-            reject_set_time_signature_point_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_TIME_SIGNATURE_POINT_FIELDS,
+                SET_TIME_SIGNATURE_POINT_KIND,
+                "unknownSetTimeSignaturePointField",
+            )?;
             let tick = read_required_u64_at_least_one(object, SET_TIME_SIGNATURE_POINT_TICK_FIELD)?;
             let value = object
                 .get(SET_TIME_SIGNATURE_POINT_TS_FIELD)
@@ -6537,7 +6677,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_SECTION_KIND => {
-            reject_set_section_op_fields(object)?;
+            reject_unknown_keys(
+                object,
+                &SET_SECTION_OP_FIELDS,
+                SET_SECTION_KIND,
+                "unknownSetSectionOpField",
+            )?;
             let payload = object
                 .get(SECTION_PAYLOAD_FIELD)
                 .and_then(Value::as_object)
@@ -6686,77 +6831,6 @@ fn reject_disconnect_routing_fields(object: &Map<String, Value>) -> Result<(), F
     ))
 }
 
-/// 拒绝 `removeRoutingNode` 操作对象里 [`REMOVE_ROUTING_NODE_FIELDS`] 之外的键。
-///
-/// 与 [`reject_disconnect_routing_fields`] / [`reject_routing_gain_fields`] 同一口径
-/// （"拼错的键必须被拒绝, 不能静默忽略"）：最像"写对了"的两种错法是把**边的**寻址
-/// （`edgeId`）搬过来，或把目标写成工具顶层的 `trackId` —— 两种都会被静默忽略，
-/// 而调用方以为节点已经取走。
-///
-/// # Errors
-///
-/// 出现 `kind` / `nodeId` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownRemoveRoutingNodeField"`）。
-/// 拒绝 `setTempo` 里 [`SET_TEMPO_FIELDS`] 之外的键。
-fn reject_set_tempo_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TEMPO_FIELDS,
-        SET_TEMPO_KIND,
-        "unknownSetTempoField",
-    )
-}
-
-/// 拒绝 `setAuthor` 里 [`SET_AUTHOR_FIELDS`] 之外的键。
-fn reject_set_clip_placement_duration_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_PLACEMENT_DURATION_FIELDS,
-        SET_CLIP_PLACEMENT_DURATION_KIND,
-        "unknownSetClipPlacementDurationField",
-    )
-}
-
-/// 拒绝 `setTrackDelay` 里 [`SET_TRACK_DELAY_FIELDS`] 之外的键。
-fn reject_set_track_delay_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TRACK_DELAY_FIELDS,
-        SET_TRACK_DELAY_KIND,
-        "unknownSetTrackDelayField",
-    )
-}
-
-/// 拒绝 `setTrackTune` 里 [`SET_TRACK_TUNE_FIELDS`] 之外的键。
-fn reject_set_track_tune_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TRACK_TUNE_FIELDS,
-        SET_TRACK_TUNE_KIND,
-        "unknownSetTrackTuneField",
-    )
-}
-
-/// 拒绝 `setClipPlacementOffset` 里 [`SET_CLIP_PLACEMENT_OFFSET_FIELDS`] 之外的键。
-fn reject_set_clip_placement_offset_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_PLACEMENT_OFFSET_FIELDS,
-        SET_CLIP_PLACEMENT_OFFSET_KIND,
-        "unknownSetClipPlacementOffsetField",
-    )
-}
-
-/// 拒绝 `setClipPlacementFade` 里 [`SET_CLIP_PLACEMENT_FADE_FIELDS`] 之外的键。
-fn reject_set_clip_placement_fade_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_PLACEMENT_FADE_FIELDS,
-        SET_CLIP_PLACEMENT_FADE_KIND,
-        "unknownSetClipPlacementFadeField",
-    )
-}
-
 /// 非音频片段用 `setClipPlacementFade` 改淡值时的结构化拒绝。
 ///
 /// 复用既有 `placementFieldNotApplicable`（“字段已知、但这个目标上不适用”）：
@@ -6776,102 +6850,6 @@ fn reject_set_clip_placement_fade_on_non_audio(clip_id: &EntityId) -> Fault {
             "clipContent": "midi",
             "hint": "MIDI 片段没有可淡的音频包络；要淡入淡出就把音频片段摆上来，或改用音频片段",
         }),
-    )
-}
-
-/// 拒绝 `transposeClip` 里 [`TRANSPOSE_CLIP_FIELDS`] 之外的键。
-///
-/// ⚠ 为什么本形态**必须**有关键集守卫，而 `move` / `delete` 没有：那两个形态是
-/// `ADR-0034` 之前就在线上的（加守卫会改它们的报文 ⇒ 另立一票）；本形态是**新**的，
-/// 从第一天起就按"拼错的键必须被拒绝、⛔ 不能静默忽略"的现口径走。
-/// ⚠ 最像"写对了"的错法是把 `noteId` 也写进来（逐条 `move` 的键）—— 那正是
-/// 本形态**要取代**的写法，报出来比猜有用。
-fn reject_transpose_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &TRANSPOSE_CLIP_FIELDS,
-        TRANSPOSE_CLIP_KIND,
-        "unknownTransposeClipField",
-    )
-}
-
-/// 拒绝 `quantizeClip` 里 [`QUANTIZE_CLIP_FIELDS`] 之外的键。
-fn reject_quantize_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &QUANTIZE_CLIP_FIELDS,
-        QUANTIZE_CLIP_KIND,
-        "unknownQuantizeClipField",
-    )
-}
-
-/// 拒绝 `invertClip` 里 [`INVERT_CLIP_FIELDS`] 之外的键。
-fn reject_invert_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &INVERT_CLIP_FIELDS,
-        INVERT_CLIP_KIND,
-        "unknownInvertClipField",
-    )
-}
-
-/// 拒绝 `retrogradeClip` 里 [`RETROGRADE_CLIP_FIELDS`] 之外的键。
-fn reject_retrograde_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &RETROGRADE_CLIP_FIELDS,
-        RETROGRADE_CLIP_KIND,
-        "unknownRetrogradeClipField",
-    )
-}
-
-/// 拒绝 `humanizeClip` 里 [`HUMANIZE_CLIP_FIELDS`] 之外的键。
-fn reject_humanize_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &HUMANIZE_CLIP_FIELDS,
-        HUMANIZE_CLIP_KIND,
-        "unknownHumanizeClipField",
-    )
-}
-
-/// 拒绝 `velocityShapeClip` 里 [`VELOCITY_SHAPE_CLIP_FIELDS`] 之外的键。
-fn reject_velocity_shape_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &VELOCITY_SHAPE_CLIP_FIELDS,
-        VELOCITY_SHAPE_CLIP_KIND,
-        "unknownVelocityShapeClipField",
-    )
-}
-
-/// 拒绝 `chordStaggerClip` 里 [`CHORD_STAGGER_CLIP_FIELDS`] 之外的键。
-fn reject_chord_stagger_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &CHORD_STAGGER_CLIP_FIELDS,
-        CHORD_STAGGER_CLIP_KIND,
-        "unknownChordStaggerClipField",
-    )
-}
-
-/// 拒绝 `addChord` 里 [`ADD_CHORD_FIELDS`] 之外的键。
-fn reject_add_chord_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &ADD_CHORD_FIELDS,
-        ADD_CHORD_KIND,
-        "unknownAddChordField",
-    )
-}
-
-/// 拒绝 `addNotes` 里 [`ADD_NOTES_FIELDS`] 之外的键。
-fn reject_add_notes_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &ADD_NOTES_FIELDS,
-        ADD_NOTES_KIND,
-        "unknownAddNotesField",
     )
 }
 
@@ -6971,30 +6949,6 @@ fn parse_note_batch(
     Ok(notes)
 }
 
-/// 拒绝 `duplicateClip` 里 [`DUPLICATE_CLIP_FIELDS`] 之外的键。
-fn reject_duplicate_clip_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &DUPLICATE_CLIP_FIELDS,
-        DUPLICATE_CLIP_KIND,
-        "unknownDuplicateClipField",
-    )
-}
-
-/// 拒绝 `setParam` 里 [`SET_PARAM_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
-/// 最像"写对了"的错法是写错 `paramName` / `slotIndex` / `lane` 的拼法，
-/// 旧行为会静默忽略并回退到顶层或缺省值，调用方却以为参数已经写进去了。
-fn reject_set_param_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_PARAM_FIELDS,
-        SET_PARAM_KIND,
-        "unknownSetParamField",
-    )
-}
-
 /// 拒绝 `setNoteTiming` 里 [`SET_NOTE_TIMING_FIELDS`] 之外的键。
 ///
 /// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
@@ -7039,41 +6993,12 @@ fn reject_set_note_pitch_shape_fields(object: &Map<String, Value>) -> Result<(),
     )
 }
 
-/// 拒绝 `setPitchBendPoint` 里 [`SET_PITCH_BEND_POINT_FIELDS`] 之外的键。
-///
-/// 与同族 `reject_*_fields` 同一口径：最像"写对了"的错法是把曲线**数组**写进
-/// `newPitchBendCurve`（那是 `setNotePitchShape` 的载荷），或把旧值 `oldCents`
-/// 写进来 —— 它们由 [`compile`] 从当前文档读，写在这里只会被静默忽略。
-fn reject_set_pitch_bend_point_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_PITCH_BEND_POINT_FIELDS,
-        SET_PITCH_BEND_POINT_KIND,
-        "unknownSetPitchBendPointField",
-    )
-}
-
 fn reject_set_track_color_fields(object: &Map<String, Value>) -> Result<(), Fault> {
     reject_unknown_keys(
         object,
         &SET_TRACK_COLOR_FIELDS,
         SET_TRACK_COLOR_KIND,
         "unknownSetTrackColorField",
-    )
-}
-
-/// 拒绝 `setTrackSampler` 里 [`SET_TRACK_SAMPLER_FIELDS`] 之外的键。
-///
-/// 与 [`reject_set_track_color_fields`] 同一口径（"拼错的键必须被拒绝，⛔ 不能静默
-/// 忽略"）：最像"写对了"的两种错法是把工具**顶层**的 `trackId` 当成载荷的一部分
-/// 再写一遍，或把路径写成 `path` / `sfzPath` —— 两种都会被静默忽略，而调用方以为
-/// 采样器已经绑上（这正是 `#220` 缺陷 ① 的形状：**静默不生效**）。
-fn reject_set_track_sampler_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TRACK_SAMPLER_FIELDS,
-        SET_TRACK_SAMPLER_KIND,
-        "unknownSetTrackSamplerField",
     )
 }
 
@@ -7157,15 +7082,6 @@ fn read_sampler_octave_override(binding: &Map<String, Value>) -> Result<Option<i
     }
 }
 
-fn reject_set_clip_placement_muted_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_PLACEMENT_MUTED_FIELDS,
-        SET_CLIP_PLACEMENT_MUTED_KIND,
-        "unknownSetClipPlacementMutedField",
-    )
-}
-
 /// 拒绝 `setClipPlacementLoop` 里 [`SET_CLIP_PLACEMENT_LOOP_FIELDS`] 之外的键。
 ///
 /// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
@@ -7179,71 +7095,6 @@ fn reject_set_clip_placement_loop_fields(object: &Map<String, Value>) -> Result<
         &SET_CLIP_PLACEMENT_LOOP_FIELDS,
         SET_CLIP_PLACEMENT_LOOP_KIND,
         "unknownSetClipPlacementLoopField",
-    )
-}
-
-fn reject_set_device_bypassed_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_DEVICE_BYPASSED_FIELDS,
-        SET_DEVICE_BYPASSED_KIND,
-        "unknownSetDeviceBypassedField",
-    )
-}
-
-fn reject_set_device_name_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_DEVICE_NAME_FIELDS,
-        SET_DEVICE_NAME_KIND,
-        "unknownSetDeviceNameField",
-    )
-}
-
-fn reject_set_clip_name_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_NAME_FIELDS,
-        SET_CLIP_NAME_KIND,
-        "unknownSetClipNameField",
-    )
-}
-
-/// 拒绝 `setClipGain` 里 [`SET_CLIP_GAIN_FIELDS`] 之外的键。
-fn reject_set_clip_gain_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_CLIP_GAIN_FIELDS,
-        SET_CLIP_GAIN_KIND,
-        "unknownSetClipGainField",
-    )
-}
-
-fn reject_set_track_name_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TRACK_NAME_FIELDS,
-        SET_TRACK_NAME_KIND,
-        "unknownSetTrackNameField",
-    )
-}
-
-fn reject_set_author_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_AUTHOR_FIELDS,
-        SET_AUTHOR_KIND,
-        "unknownSetAuthorField",
-    )
-}
-
-/// 拒绝 `setTitle` 里 [`SET_TITLE_FIELDS`] 之外的键。
-fn reject_set_title_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TITLE_FIELDS,
-        SET_TITLE_KIND,
-        "unknownSetTitleField",
     )
 }
 
@@ -7336,19 +7187,6 @@ fn reject_set_tempo_point_fields(object: &Map<String, Value>) -> Result<(), Faul
         &SET_TEMPO_POINT_FIELDS,
         SET_TEMPO_POINT_KIND,
         "unknownSetTempoPointField",
-    )
-}
-
-/// 拒绝 `setTimeSignaturePoint` 里 [`SET_TIME_SIGNATURE_POINT_FIELDS`] 之外的键。
-///
-/// 与 [`reject_set_tempo_point_fields`] 同口径：`oldTimeSignature` 写进载荷是**未知键**，
-/// 响亮拒绝（撤销载荷由 [`compile`] 从当前文档读）。
-fn reject_set_time_signature_point_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_TIME_SIGNATURE_POINT_FIELDS,
-        SET_TIME_SIGNATURE_POINT_KIND,
-        "unknownSetTimeSignaturePointField",
     )
 }
 
@@ -8522,26 +8360,6 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
         }
     };
     Ok(ParameterValue { name, value, unit })
-}
-
-/// 拒绝 `setScene` **操作对象**里 [`SET_SCENE_OP_FIELDS`] 之外的键。
-///
-/// 与 [`reject_point_removal_op_fields`] 同一口径：寻址与属性都在载荷对象里，
-/// 因此操作对象顶层只认 `kind` 与 `scene`。最像"写对了"的错法是把 `sceneId`
-/// 直接放在顶层（那是 `removeScene` 的形状）—— 那会被静默忽略，
-/// 而调用方以为场景已经改好了。
-///
-/// # Errors
-///
-/// 出现 `kind` / `scene` 之外的键 → `INVALID_PARAMETER_RANGE`
-/// （`data.reason = "unknownSetSceneOpField"`）。
-fn reject_set_section_op_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    reject_unknown_keys(
-        object,
-        &SET_SECTION_OP_FIELDS,
-        SET_SECTION_KIND,
-        "unknownSetSectionOpField",
-    )
 }
 
 /// 拒绝 `setSection` 载荷里 [`SET_SECTION_FIELDS`] 之外的键。
