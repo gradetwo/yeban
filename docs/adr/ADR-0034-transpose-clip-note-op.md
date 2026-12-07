@@ -50,9 +50,12 @@
   `Ok(vec![])` 这一层；"0 条 op 的提案在工具层回执长什么样"由既有的空 `ops` 口径承重，
   本票不另立，也⛔ 顺手给它编一个错误码）。
 - **⛔ 不新增 `Op` 枚举变体**。理由：`Op::MoveNote` 已完备（apply/inverse/前置/撤销都有），
-  本票要的只是"一次描述、逐音展开"的**表达层**。加 `Op` 变体要动
-  `ops.rs:155/1252/1343/2297/2882`、`schemas/ops.schema.json` 的 `oneOf`（`:82` 要求覆盖全变体）、
-  `op_schema.rs`、`notes.rs` 的 `OP_KINDS/parse_one/compile` —— 换来的语义与 `MoveNote` 重复。
+  本票要的只是"一次描述、逐音展开"的**表达层**。加 `Op` 变体要动 `ops.rs` 的 4 处穷举 `match self`（`name:1994`、
+  `precondition:2089`、`structural_inverse:3935`、`commit:4799`），另有 1 处辅助
+  `match self`（`reject_if_edge_touches_frozen_track:3775`）因 `:3884` 通配臂 `_ =>`
+  无需改动、只需复核新变体的归类；此外还要动 `schemas/ops.schema.json` 的
+  `oneOf`（`:82` 要求覆盖全变体）、`op_schema.rs`、`notes.rs` 的
+  `OP_KINDS/parse_one/compile` —— 换来的语义与 `MoveNote` 重复。
 
 ### D2 只保证**十二平均律位移**，⛔ 不 promises "换调后仍在调内"
 
