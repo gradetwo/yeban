@@ -208,7 +208,12 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
                     (ChannelLayout::Identity, 2) => {
                         let s_slice = &samples[first_asset * 2..(first_asset + count) * 2];
                         let d_slice = &mut out[first_out * 2..(first_out + count) * 2];
-                        for (src, dst) in s_slice.chunks_exact(2).zip(d_slice.chunks_exact_mut(2)) {
+                        for (src, dst) in s_slice
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .zip(d_slice.as_chunks_mut::<2>().0.iter_mut())
+                        {
                             dst[0] += src[0] * gl;
                             dst[1] += src[1] * gr;
                         }
@@ -216,7 +221,10 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
                     (ChannelLayout::MonoToAll, 2) => {
                         let s_slice = &samples[first_asset..first_asset + count];
                         let d_slice = &mut out[first_out * 2..(first_out + count) * 2];
-                        for (&value, dst) in s_slice.iter().zip(d_slice.chunks_exact_mut(2)) {
+                        for (&value, dst) in s_slice
+                            .iter()
+                            .zip(d_slice.as_chunks_mut::<2>().0.iter_mut())
+                        {
                             dst[0] += value * gl;
                             dst[1] += value * gr;
                         }
@@ -224,7 +232,8 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
                     (ChannelLayout::StereoToMono, 1) => {
                         let s_slice = &samples[first_asset * 2..(first_asset + count) * 2];
                         let d_slice = &mut out[first_out..first_out + count];
-                        for (src, dst) in s_slice.chunks_exact(2).zip(d_slice.iter_mut()) {
+                        for (src, dst) in s_slice.as_chunks::<2>().0.iter().zip(d_slice.iter_mut())
+                        {
                             let mixed = (src[0] + src[1]) * 0.5;
                             *dst += mixed * gl;
                         }

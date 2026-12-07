@@ -224,6 +224,12 @@ pub struct NoiseGate {
     alpha_release: f32,
     alpha_det_peak: f32,
     alpha_det_ms: f32,
+    // 预计算的线性/功率阈值与保持帧数，避免逐样本 log10f 与浮点乘法
+    open_thresh_lin: f32,
+    open_thresh_pow: f32,
+    close_thresh_lin: f32,
+    close_thresh_pow: f32,
+    hold_samples: u32,
 }
 
 #[inline]
@@ -265,6 +271,11 @@ impl NoiseGate {
             alpha_release: 0.0,
             alpha_det_peak: 0.0,
             alpha_det_ms: 0.0,
+            open_thresh_lin: 0.0,
+            open_thresh_pow: 0.0,
+            close_thresh_lin: 0.0,
+            close_thresh_pow: 0.0,
+            hold_samples: 0,
         };
         gate.update_filter_coefficients();
         gate.update_ballistics_coefficients();
@@ -351,6 +362,11 @@ impl NoiseGate {
         self.alpha_det_peak = (1.0 - libm::expf(-1.0 / (sr * 0.005))).clamp(0.0001, 1.0);
         // 对称 RMS 平均窗口取 10ms
         self.alpha_det_ms = (1.0 - libm::expf(-dt / 0.010)).clamp(0.0001, 1.0);
+        self.open_thresh_lin = db_to_gain(self.params.threshold_db);
+        self.open_thresh_pow = self.open_thresh_lin * self.open_thresh_lin;
+        self.close_thresh_lin = db_to_gain(self.params.threshold_db - self.params.hysteresis_db);
+        self.close_thresh_pow = self.close_thresh_lin * self.close_thresh_lin;
+        self.hold_samples = (self.params.hold_s * sr) as u32;
     }
 
     fn update_filter_coefficients(&mut self) {
@@ -397,8 +413,8 @@ impl NoiseGate {
         kl = finite_or_zero(kl);
         kr = finite_or_zero(kr);
 
-        // ③ 电平检波
-        let level_db = match self.params.detector {
+        // ③ 电平检波（在线性/功率域直接比较阈值，仅在斜率衰减分支才惰性求 log10f）
+        let (above_open, above_close, det_val, is_rms) = match self.params.detector {
             GateDetector::Peak => {
                 let peak_in = kl.abs().max(kr.abs());
                 // 瞬态快速上升，5 ms 平滑释放（覆盖音频周期防过零震荡，同时不滞后关门）
@@ -408,28 +424,42 @@ impl NoiseGate {
                     self.detector_peak += self.alpha_det_peak * (peak_in - self.detector_peak);
                 }
                 let peak = self.detector_peak.max(1e-6);
-                gain_to_db(peak)
+                (
+                    peak >= self.open_thresh_lin,
+                    peak >= self.close_thresh_lin,
+                    peak,
+                    false,
+                )
             }
             GateDetector::Rms => {
                 let ms_in = (kl * kl).max(kr * kr);
                 self.detector_ms += self.alpha_det_ms * (ms_in - self.detector_ms);
                 let ms = self.detector_ms.max(1e-12);
-                10.0 * libm::log10f(ms)
+                (
+                    ms >= self.open_thresh_pow,
+                    ms >= self.close_thresh_pow,
+                    ms,
+                    true,
+                )
+            }
+        };
+        let level_db = || {
+            if is_rms {
+                10.0 * libm::log10f(det_val)
+            } else {
+                gain_to_db(det_val)
             }
         };
 
         // ⑤ 静态曲线、迟滞与 Hold 计算目标增益
         let target_gain_db = match self.params.mode {
             GateMode::Gate => {
-                let open_thresh = self.params.threshold_db;
-                let close_thresh = open_thresh - self.params.hysteresis_db;
-
-                if level_db >= open_thresh {
+                if above_open {
                     self.is_open = true;
-                    self.hold_remaining_samples = (self.params.hold_s * self.sample_rate) as u32;
+                    self.hold_remaining_samples = self.hold_samples;
                     0.0
                 } else if self.is_open {
-                    if level_db >= close_thresh || self.hold_remaining_samples > 0 {
+                    if above_close || self.hold_remaining_samples > 0 {
                         if self.hold_remaining_samples > 0 {
                             self.hold_remaining_samples -= 1;
                         }
@@ -441,7 +471,7 @@ impl NoiseGate {
                 } else {
                     // 门处于关闭态：若 ratio > 1.0 且有限，计算斜率衰减，否则到底
                     if self.params.ratio > 1.0 {
-                        let diff = level_db - open_thresh; // 负数
+                        let diff = level_db() - self.params.threshold_db; // 负数
                         let slope_att = diff * (self.params.ratio - 1.0);
                         slope_att.clamp(self.params.range_db, 0.0)
                     } else {
@@ -450,32 +480,28 @@ impl NoiseGate {
                 }
             }
             GateMode::Expander => {
-                let thresh = self.params.threshold_db;
-                if level_db >= thresh {
+                if above_open {
                     self.is_open = true;
-                    self.hold_remaining_samples = (self.params.hold_s * self.sample_rate) as u32;
+                    self.hold_remaining_samples = self.hold_samples;
                     0.0
                 } else if self.hold_remaining_samples > 0 {
                     self.hold_remaining_samples -= 1;
                     0.0
                 } else {
                     self.is_open = false;
-                    let diff = level_db - thresh; // 负数
+                    let diff = level_db() - self.params.threshold_db; // 负数
                     let att = diff * (self.params.ratio - 1.0);
                     att.clamp(self.params.range_db, 0.0)
                 }
             }
             GateMode::Ducker => {
                 // G-S3: 键信号高于阈值时闪避压低
-                let duck_thresh = self.params.threshold_db;
-                let release_thresh = duck_thresh - self.params.hysteresis_db;
-
-                if level_db >= duck_thresh {
+                if above_open {
                     self.is_open = true; // "激活闪避"
-                    self.hold_remaining_samples = (self.params.hold_s * self.sample_rate) as u32;
+                    self.hold_remaining_samples = self.hold_samples;
                     self.params.range_db
                 } else if self.is_open {
-                    if level_db >= release_thresh || self.hold_remaining_samples > 0 {
+                    if above_close || self.hold_remaining_samples > 0 {
                         if self.hold_remaining_samples > 0 {
                             self.hold_remaining_samples -= 1;
                         }
@@ -509,9 +535,16 @@ impl NoiseGate {
                 }
             }
         };
+        let prev_gain_db = self.current_gain_db;
         self.current_gain_db += alpha * (target_gain_db - self.current_gain_db);
         self.current_gain_db = self.current_gain_db.clamp(self.params.range_db, 0.0);
-        self.linear_gain = db_to_gain(self.current_gain_db);
+        if self.current_gain_db.to_bits() != prev_gain_db.to_bits() {
+            self.linear_gain = if self.current_gain_db == 0.0 {
+                1.0
+            } else {
+                db_to_gain(self.current_gain_db)
+            };
+        }
         self.linear_gain
     }
 
