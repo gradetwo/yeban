@@ -568,6 +568,9 @@ pub struct ChooserRow {
     pub enabled: bool,
     /// 不可点原因（`enabled == false` 且是模板条目行时非空；标题行为空）。
     pub invalid_reason: String,
+    /// 这一行是否可在选择器里管理（改名 / 删除）。只有**用户模板**条目为 `true`：
+    /// 工厂模板随应用分发、只读，⛔ 不给管理入口（T-FIX-2005644 / 审计 198 F3）。
+    pub manageable: bool,
 }
 
 /// 把模板清单摊平成选择器的**分组列表**行模型。
@@ -632,6 +635,7 @@ pub fn build_chooser_rows_matching(
                 entry_index: None,
                 enabled: false,
                 invalid_reason: String::new(),
+                manageable: false,
             });
             current_source = Some(entry.source);
             current_style = None;
@@ -644,6 +648,7 @@ pub fn build_chooser_rows_matching(
                 entry_index: None,
                 enabled: false,
                 invalid_reason: String::new(),
+                manageable: false,
             });
             current_style = Some((entry.source, entry.style.as_str()));
             current_substyle = None;
@@ -655,6 +660,7 @@ pub fn build_chooser_rows_matching(
                 entry_index: None,
                 enabled: false,
                 invalid_reason: String::new(),
+                manageable: false,
             });
             current_substyle = Some((entry.source, entry.style.as_str(), entry.substyle.as_str()));
         }
@@ -664,9 +670,85 @@ pub fn build_chooser_rows_matching(
             entry_index: Some(index),
             enabled: entry.valid,
             invalid_reason: entry.invalid_reason.clone().unwrap_or_default(),
+            manageable: entry.source == TemplateSource::User,
         });
     }
     rows
+}
+
+/// 把一条**用户模板**条目解析成可安全改动的绝对路径。
+///
+/// 只接受 [`TemplateSource::User`]；路径必须落在 `user_root` 之下、扩展名是
+/// `.yeban`。工厂模板只读，调用方即便传进来也在这里被响亮拒绝，⛔ 不碰工厂根。
+fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result<PathBuf, String> {
+    if entry.source != TemplateSource::User {
+        return Err(format!(
+            "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名",
+            entry.name
+        ));
+    }
+    let root = std::fs::canonicalize(user_root)
+        .map_err(|error| format!("用户模板根 `{}` 不可访问：{error}", user_root.display()))?;
+    let path = std::fs::canonicalize(&entry.path)
+        .map_err(|error| format!("用户模板 `{}` 不可访问：{error}", entry.path.display()))?;
+    if !path.starts_with(&root) {
+        return Err(format!(
+            "用户模板 `{}` 不在用户模板根 `{}` 之下，拒绝改动",
+            entry.path.display(),
+            root.display()
+        ));
+    }
+    if path.extension().and_then(std::ffi::OsStr::to_str) != Some("yeban") {
+        return Err(format!(
+            "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动",
+            entry.path.display()
+        ));
+    }
+    Ok(path)
+}
+
+/// 删除一份**用户模板**（审计 198 F3）。
+///
+/// 只删 `user_root` 之下的 `.yeban`；工厂模板、根外路径、非 yeban 后缀全部
+/// 拒绝并回完整原因。删除确认由界面负责（选择器里两次点击），本函数只执行。
+///
+/// # Errors
+///
+/// 来源不是用户模板、路径越界、文件缺失或删除失败。
+pub fn delete_user_template(user_root: &Path, entry: &TemplateEntry) -> Result<(), String> {
+    let path = resolve_user_template_path(user_root, entry)?;
+    std::fs::remove_file(&path)
+        .map_err(|error| format!("删除用户模板 `{}` 失败：{error}", path.display()))
+}
+
+/// 把一份**用户模板**改名（同一「曲风 / 子曲风」目录内换文件名，审计 198 F3）。
+///
+/// 新名走 [`validate_template_name`]；目标已存在时响亮拒绝，⛔ 不静默覆盖。
+/// 返回新文件路径；分类目录不变。
+///
+/// # Errors
+///
+/// 来源不是用户模板、路径越界、新名非法、目标已存在或改名失败。
+pub fn rename_user_template(
+    user_root: &Path,
+    entry: &TemplateEntry,
+    new_name: &str,
+) -> Result<PathBuf, String> {
+    let path = resolve_user_template_path(user_root, entry)?;
+    let name = validate_template_name(new_name)?;
+    let target = path.with_file_name(format!("{name}.yeban"));
+    if target == path {
+        return Ok(path);
+    }
+    if target.exists() {
+        return Err(format!(
+            "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字",
+            target.display()
+        ));
+    }
+    std::fs::rename(&path, &target)
+        .map_err(|error| format!("用户模板 `{}` 改名失败：{error}", path.display()))?;
+    Ok(target)
 }
 
 /// 「另存为模板」对话框的分类提示：用户模板里已有的「曲风 / 子曲风」组合
@@ -1138,6 +1220,133 @@ mod tests {
 
     /// T-FIX-298：按安装包形态解析出的工厂根必须真的被选择器扫描到；
     /// 只断言路径存在还不够，这里放一份三级 `.yeban` 走 [`super::list_templates`]。
+    /// T-FIX-2005644 / 审计 198 F3：用户模板删除只动用户根。
+    #[test]
+    fn delete_user_template_removes_only_user_owned_files() {
+        let root = scratch_root("delete-user-template");
+        let style = root.join("电子").join("氛围");
+        std::fs::create_dir_all(&style).expect("创建分类目录失败");
+        let path = style.join("夜航.yeban");
+        std::fs::write(&path, b"template").expect("写模板失败");
+        let entry = super::TemplateEntry {
+            source: super::TemplateSource::User,
+            style: "电子".to_owned(),
+            substyle: "氛围".to_owned(),
+            name: "夜航".to_owned(),
+            path: path.clone(),
+            valid: true,
+            invalid_reason: None,
+        };
+        super::delete_user_template(&root, &entry).expect("删除用户模板必须成功");
+        assert!(!path.exists(), "删除后文件必须不存在");
+
+        let factory_entry = super::TemplateEntry {
+            source: super::TemplateSource::Factory,
+            ..entry.clone()
+        };
+        let error =
+            super::delete_user_template(&root, &factory_entry).expect_err("工厂模板必须拒绝删除");
+        assert!(
+            error.contains("工厂模板只读"),
+            "错误必须写明原因，实得 {error}"
+        );
+
+        let outside = scratch_root("delete-outside");
+        let outside_path = outside.join("别家.yeban");
+        std::fs::write(&outside_path, b"x").expect("写根外文件失败");
+        let outside_entry = super::TemplateEntry {
+            source: super::TemplateSource::User,
+            path: outside_path.clone(),
+            ..entry
+        };
+        let error =
+            super::delete_user_template(&root, &outside_entry).expect_err("根外路径必须拒绝");
+        assert!(
+            error.contains("不在用户模板根"),
+            "错误必须写明越界，实得 {error}"
+        );
+        assert!(outside_path.exists(), "拒绝时不得动根外文件");
+        cleanup(&root);
+        cleanup(&outside);
+    }
+
+    /// T-FIX-2005644：改名目标已存在时响亮拒绝，不静默覆盖。
+    #[test]
+    fn rename_user_template_renames_in_place_and_refuses_existing_target() {
+        let root = scratch_root("rename-user-template");
+        let dir = root.join("电子").join("氛围");
+        std::fs::create_dir_all(&dir).expect("创建分类目录失败");
+        let path = dir.join("旧名.yeban");
+        std::fs::write(&path, b"old").expect("写旧模板失败");
+        let entry = super::TemplateEntry {
+            source: super::TemplateSource::User,
+            style: "电子".to_owned(),
+            substyle: "氛围".to_owned(),
+            name: "旧名".to_owned(),
+            path: path.clone(),
+            valid: true,
+            invalid_reason: None,
+        };
+        let renamed = super::rename_user_template(&root, &entry, "新名").expect("改名必须成功");
+        assert_eq!(renamed, dir.join("新名.yeban"), "必须落在同一分类目录");
+        assert!(!path.exists(), "旧文件必须消失");
+        assert!(renamed.exists(), "新文件必须存在");
+
+        std::fs::write(&path, b"old2").expect("写回旧名占位");
+        let error = super::rename_user_template(
+            &root,
+            &super::TemplateEntry {
+                path: renamed.clone(),
+                name: "新名".to_owned(),
+                ..entry
+            },
+            "旧名",
+        )
+        .expect_err("目标已存在必须拒绝");
+        assert!(
+            error.contains("已存在"),
+            "错误必须写明目标已存在，实得 {error}"
+        );
+        assert!(renamed.exists(), "拒绝时不得动源文件");
+        cleanup(&root);
+    }
+
+    /// 行模型的 `manageable` 只对用户模板条目为真，标题行恒假。
+    #[test]
+    fn chooser_rows_mark_only_user_entries_manageable() {
+        let factory = super::TemplateEntry {
+            source: super::TemplateSource::Factory,
+            style: "工厂".to_owned(),
+            substyle: "默认".to_owned(),
+            name: "工厂模板".to_owned(),
+            path: PathBuf::from("/factory/工厂/默认/工厂模板.yeban"),
+            valid: true,
+            invalid_reason: None,
+        };
+        let user = super::TemplateEntry {
+            source: super::TemplateSource::User,
+            style: "我的".to_owned(),
+            substyle: "默认".to_owned(),
+            name: "我的模板".to_owned(),
+            path: PathBuf::from("/user/我的/默认/我的模板.yeban"),
+            valid: true,
+            invalid_reason: None,
+        };
+        let rows = super::build_chooser_rows(&[factory, user], ZhCn);
+        let entries: Vec<_> = rows
+            .iter()
+            .filter(|row| row.kind == super::ChooserRowKind::Entry)
+            .collect();
+        assert_eq!(entries.len(), 2, "必须两条条目行");
+        assert!(!entries[0].manageable, "工厂模板条目不得显示管理入口");
+        assert!(entries[1].manageable, "用户模板条目必须可管理");
+        assert!(
+            rows.iter()
+                .filter(|row| row.kind != super::ChooserRowKind::Entry)
+                .all(|row| !row.manageable)
+        );
+    }
+
     #[test]
     fn installed_factory_root_is_read_by_template_scanner() {
         let root = scratch_root("scan");

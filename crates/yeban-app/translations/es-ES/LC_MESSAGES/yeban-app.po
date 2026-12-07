@@ -4285,9 +4285,23 @@ msgstr "Medio"
 msgid "低通"
 msgstr "Paso bajo"
 
-
 msgid "导出目标已存在：{}。请更换文件名或路径。"
 msgstr "El destino de exportación ya existe: {}. Cambie el nombre de archivo o la ruta."
 
 msgid "WAV 导出已取消（未写入目标文件）"
 msgstr "Exportación WAV cancelada (archivo de destino no escrito)"
+
+msgid "模板新名称"
+msgstr "Nombre de la plantilla"
+
+msgid "确定改名"
+msgstr "Renombrar"
+
+msgid "重命名用户模板"
+msgstr "Renombrar plantilla de usuario"
+
+msgid "确认删除用户模板"
+msgstr "Confirmar eliminación de la plantilla de usuario"
+
+msgid "删除用户模板"
+msgstr "Eliminar plantilla de usuario"

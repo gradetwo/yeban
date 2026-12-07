@@ -21853,6 +21853,7 @@ fn apply_template_chooser_rows(
             entry_index: row.entry_index.map(|index| index as i32).unwrap_or(-1),
             enabled: row.enabled,
             invalid_reason: row.invalid_reason.clone().into(),
+            manageable: row.manageable,
         })
         .collect();
     ui.set_template_chooser_rows(ModelRc::new(VecModel::from(model)));
@@ -22126,6 +22127,116 @@ pub fn wire_project_templates(
             }
             apply_module_receipt(&ui, &receipt, ok);
             module_trace("new-from-template", started, &receipt);
+        });
+    }
+
+    // ---- 用户模板管理：删除 / 改名（审计 198 F3 / T-FIX-2005644） --------
+    //
+    // 只动 `roots.user`：`templates::delete_user_template` / `rename_user_template`
+    // 自己复核来源与路径（工厂模板、根外路径、非 .yeban 一律拒绝）。界面负责
+    // 删除二次确认；这里只执行 + 响亮回报 + 重扫刷新行模型（搜索串保持）。
+    {
+        let weak = ui.as_weak();
+        let entries_manage = Rc::clone(&entries);
+        let roots_manage = roots.clone();
+        let search_manage = Rc::clone(&search_query);
+        ui.on_template_manage_delete(move |index| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let entry = entries_manage
+                .borrow()
+                .entries
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned();
+            let Some(entry) = entry else {
+                let receipt = module_receipt(
+                    "template-manage",
+                    &module_error_fields(
+                        "template-index",
+                        &format!("删除用户模板：选择器下标 {index} 不在当前清单里"),
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("template-manage", started, &receipt);
+                return;
+            };
+            match crate::templates::delete_user_template(&roots_manage.user, &entry) {
+                Ok(()) => {
+                    let listing = crate::templates::list_templates(&roots_manage);
+                    let query = search_manage.borrow().clone();
+                    *entries_manage.borrow_mut() = listing;
+                    apply_template_chooser_rows(&ui, &entries_manage.borrow(), &query);
+                    ui.set_toast_message(format!("[模板] 已删除用户模板 `{}`", entry.name).into());
+                }
+                Err(message) => {
+                    let receipt = module_receipt(
+                        "template-manage",
+                        &module_error_fields("delete-template", &message),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    module_trace("template-manage", started, &receipt);
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let entries_manage = Rc::clone(&entries);
+        let roots_manage = roots.clone();
+        let search_manage = Rc::clone(&search_query);
+        ui.on_template_manage_rename(move |index, new_name| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let entry = entries_manage
+                .borrow()
+                .entries
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned();
+            let Some(entry) = entry else {
+                let receipt = module_receipt(
+                    "template-manage",
+                    &module_error_fields(
+                        "template-index",
+                        &format!("重命名用户模板：选择器下标 {index} 不在当前清单里"),
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("template-manage", started, &receipt);
+                return;
+            };
+            match crate::templates::rename_user_template(&roots_manage.user, &entry, &new_name) {
+                Ok(path) => {
+                    let listing = crate::templates::list_templates(&roots_manage);
+                    let query = search_manage.borrow().clone();
+                    *entries_manage.borrow_mut() = listing;
+                    apply_template_chooser_rows(&ui, &entries_manage.borrow(), &query);
+                    ui.set_toast_message(
+                        format!(
+                            "[模板] 已把用户模板 `{}` 改名为 `{}`（{}）",
+                            entry.name,
+                            path.file_stem()
+                                .and_then(std::ffi::OsStr::to_str)
+                                .unwrap_or("?"),
+                            path.display()
+                        )
+                        .into(),
+                    );
+                }
+                Err(message) => {
+                    let receipt = module_receipt(
+                        "template-manage",
+                        &module_error_fields("rename-template", &message),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    module_trace("template-manage", started, &receipt);
+                }
+            }
         });
     }
 

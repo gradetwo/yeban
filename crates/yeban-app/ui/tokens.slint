@@ -1615,6 +1615,8 @@ export struct TemplateChooserRow {
     enabled: bool,
     // 不可点原因（enabled=false 的模板条目行非空；标题行为空串）。
     invalid-reason: string,
+    // 是否可在选择器里改名 / 删除。只有用户模板条目为 true；工厂模板只读。
+    manageable: bool,
 }
 
 // 演示卡片「详情」展开区里的一行（`crate::startup_chooser::

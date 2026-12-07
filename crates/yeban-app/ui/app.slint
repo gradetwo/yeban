@@ -1975,6 +1975,8 @@ export component MainWindow inherits Window {
     callback jump-to-loop-start();
     callback template-selected(int);
     callback template-search-changed(string);
+    callback template-manage-delete(int);
+    callback template-manage-rename(int, string);
     callback open-preset-library();
     callback preset-apply(string);
     callback preset-save(string, string);
@@ -4630,6 +4632,8 @@ export component MainWindow inherits Window {
             search-text <=> root.template-chooser-search-text;
             template-selected(i) => { root.template-selected(i); }
             search-changed(q) => { root.template-search-changed(q); }
+            template-manage-delete(i) => { root.template-manage-delete(i); }
+            template-manage-rename(i, n) => { root.template-manage-rename(i, n); }
             close => { root.template-chooser-open = false; }
         }
 

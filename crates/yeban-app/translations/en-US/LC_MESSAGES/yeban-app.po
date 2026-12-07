@@ -4285,9 +4285,23 @@ msgstr "Mid"
 msgid "低通"
 msgstr "Low pass"
 
-
 msgid "导出目标已存在：{}。请更换文件名或路径。"
 msgstr "The export target already exists: {}. Choose a different file name or path."
 
 msgid "WAV 导出已取消（未写入目标文件）"
 msgstr "WAV export canceled (target file not written)"
+
+msgid "模板新名称"
+msgstr "Template name"
+
+msgid "确定改名"
+msgstr "Rename"
+
+msgid "重命名用户模板"
+msgstr "Rename user template"
+
+msgid "确认删除用户模板"
+msgstr "Confirm deleting user template"
+
+msgid "删除用户模板"
+msgstr "Delete user template"

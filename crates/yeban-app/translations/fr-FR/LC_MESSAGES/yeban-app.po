@@ -4285,9 +4285,23 @@ msgstr "Médium"
 msgid "低通"
 msgstr "Passe-bas"
 
-
 msgid "导出目标已存在：{}。请更换文件名或路径。"
 msgstr "La cible d’exportation existe déjà : {}. Choisissez un autre nom de fichier ou un autre chemin."
 
 msgid "WAV 导出已取消（未写入目标文件）"
 msgstr "Exportation WAV annulée (fichier cible non écrit)"
+
+msgid "模板新名称"
+msgstr "Nom du modèle"
+
+msgid "确定改名"
+msgstr "Renommer"
+
+msgid "重命名用户模板"
+msgstr "Renommer le modèle utilisateur"
+
+msgid "确认删除用户模板"
+msgstr "Confirmer la suppression du modèle utilisateur"
+
+msgid "删除用户模板"
+msgstr "Supprimer le modèle utilisateur"

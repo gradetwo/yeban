@@ -4936,6 +4936,38 @@ impl ElementRegistry {
                 &format!("模板选择器第 {row_index} 行"),
                 false,
             );
+            // T-FIX-2005644 / 审计 198 F3：用户模板行内的改名 / 删除入口。
+            // 与行族同一条纪律：只枚举代表窗口；工厂模板行不渲染这组控件
+            // （`manageable` 假 ⇒ 模板实例化时零成员），所以先登记成员、
+            // 由运行时条件决定可见性。
+            registry.add(
+                &format!("template-row-rename-{row_index}"),
+                ElementKind::Button,
+                "dialogs/template_chooser.slint",
+                &format!("模板选择器第 {row_index} 行改名按钮（仅用户模板）"),
+                false,
+            );
+            registry.add(
+                &format!("template-row-rename-field-{row_index}"),
+                ElementKind::TextInput,
+                "dialogs/template_chooser.slint",
+                &format!("模板选择器第 {row_index} 行新名称输入（仅用户模板）"),
+                false,
+            );
+            registry.add(
+                &format!("template-row-rename-confirm-{row_index}"),
+                ElementKind::Button,
+                "dialogs/template_chooser.slint",
+                &format!("模板选择器第 {row_index} 行确认改名（仅用户模板）"),
+                false,
+            );
+            registry.add(
+                &format!("template-row-delete-{row_index}"),
+                ElementKind::Button,
+                "dialogs/template_chooser.slint",
+                &format!("模板选择器第 {row_index} 行删除按钮（仅用户模板，两次点击确认）"),
+                false,
+            );
         }
         // 命令面板行（`modals.slint` 的 `"command-palette-" + cmd.id`，命令表写死在该文件）。
         for cmd_id in [
