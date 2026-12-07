@@ -65,9 +65,12 @@ export component PhaseAlignDialog inherits Rectangle {
     in-out property <string> max-lag-ms: "";
     in-out property <bool> apply: true;
     in-out property <string> status: "";
+    // T-FIX-2014082：测量进行中（MainWindow 的 phase-align-running 单向传入）。
+    in property <bool> running: false;
 
     callback close();
     callback run();
+    callback cancel();
 
     background: Tokens.mask-black.with-alpha(0.65);
     clip: true;
@@ -258,7 +261,14 @@ export component PhaseAlignDialog inherits Rectangle {
                         text: root.apply ? @tr("测量并应用") : @tr("只测量");
                         accent: root.apply;
                         a11y-id: "phase-align-run-button";
-                        clicked => { root.run(); }
+                        // T-FIX-2014082：运行期禁用（Slint 层守卫；Rust 层单飞位为后备）。
+                        clicked => { if (!root.running) { root.run(); } }
+                    }
+                    // T-FIX-2014082：仅运行期可见的取消按钮。
+                    if root.running : PhaseButton {
+                        text: @tr("取消");
+                        a11y-id: "phase-align-cancel-button";
+                        clicked => { root.cancel(); }
                     }
                     Rectangle {
                         horizontal-stretch: 1;

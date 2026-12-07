@@ -2316,6 +2316,14 @@ impl ElementRegistry {
             "测量并应用",
             false,
         );
+        // T-FIX-2014082：仅运行期可见的取消按钮。
+        registry.add(
+            "phase-align-cancel-button",
+            ElementKind::Button,
+            "dialogs/phase_align_dialog.slint",
+            "取消",
+            false,
+        );
         registry.add(
             "phase-align-status",
             ElementKind::Text,

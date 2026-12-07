@@ -8,14 +8,20 @@
 //! | ① | 基准轨 / 目标轨输入后根属性等于键入文本 | 四行实例绑定不是单向 |
 //! | ② | maxLagMs 键入 `75` 后根属性等于 `75`，运行按它测量 | 参数通路到宿主运行路径 |
 //! | ③ | maxLagMs 非数字 ⇒ 运行报原文错误 | 既有错误语义保留 |
-//! | ④ | apply 复选框点击后根属性翻面，运行只测量不提交 | 开关通路 |
-//! | ⑤ | 再点 apply ⇒ 运行测量并提交补偿 | 打开态真的提交 |
+//! | ④ | apply 复选框点击后根属性翻面，运行只测量不提交 | 开关通路；T-FIX-2014082：Run 只给立即反馈（进行中 + running 位 + 取消按钮），终局状态要等 worker 跑完 + drain 排空才落地；重复点击响亮拒绝 |
+//! | ⑤ | 再点 apply ⇒ 运行测量并提交补偿 | 打开态真的提交（同 ④ 的异步终局） |
 //! | ⑥ | 关掉再打开对话框，根属性仍是用户改后的值 | 不出现「改了又变回初值」 |
+//! | ⑦ | 取消：Run 后点取消 ⇒ 终局「已取消，工程未变」，工程不变 | T-FIX-2014082 取消终态可见且工程哈希不变 |
 //!
 //! ## 平台约束
 //!
 //! `slint::platform::set_platform` 是线程局部的，且每个线程只能装配一次 ⇒
 //! 本文件只有一个 `#[test]`（与 `tests/ui_export_dialog.rs` 同款）。
+//!
+//! Tier-1 平台没有事件循环代理：`upgrade_in_event_loop` 失败，结果留槽，
+//! 判据用 `wait_for_pending_phase_align()` join 后直接
+//! `invoke_phase_align_drain_requested()` 排空（T-FIX-2014082；
+//! instrument probe 同款「判据排空」）。
 
 use std::rc::Rc;
 
@@ -104,6 +110,23 @@ fn type_chars(port: &mut LivePort<MainWindow>, element_id: &str, text: &str) {
     port.refresh_tree(None).expect("键入后必须能重抓树");
 }
 
+/// 取消按钮是否在控件树里（仅运行期可见）。
+fn cancel_button_visible(port: &mut LivePort<MainWindow>) -> bool {
+    port.refresh_tree(None).expect("查取消按钮前必须能重抓树");
+    port.tree()
+        .find_by_id("phase-align-cancel-button")
+        .is_some()
+}
+
+/// 等测量 worker 跑完并排空终局（Tier-1 下 drain 不会自动发生，判据直接排空）。
+fn join_and_drain(ui: &MainWindow) {
+    assert!(
+        phase_align_gui::wait_for_pending_phase_align(),
+        "必须能 join 到测量 worker"
+    );
+    ui.invoke_phase_align_drain_requested();
+}
+
 #[test]
 fn phase_align_dialog_inputs_write_back_and_drive_measurement() {
     // 两轨同源、目标轨晚 LAG_SAMPLES：测量值可精确断言（渲染侧 `phase_align_auto` 同款夹具）。
@@ -178,6 +201,8 @@ fn phase_align_dialog_inputs_write_back_and_drive_measurement() {
     );
 
     // ④ 关掉 apply ⇒ 只测量，工程不变。
+    // T-FIX-2014082：Run 点击后只给立即反馈（进行中状态 + running 位 + 取消按钮），
+    // 终局状态要等 worker 跑完 + drain 排空才落地。
     let before: Vec<i32> = [drums, lead]
         .iter()
         .map(|id| project.tracks[id].delay_samples.unwrap_or(0))
@@ -190,8 +215,45 @@ fn phase_align_dialog_inputs_write_back_and_drive_measurement() {
     click_center(&mut port, "phase-align-run-button");
     let status = ui.get_phase_align_status().to_string();
     assert!(
+        status.contains("正在测量相位"),
+        "Run 点击后必须立即给进行中反馈，实际状态: {status}"
+    );
+    assert!(
+        ui.get_phase_align_running(),
+        "测量进行中时 phase-align-running 必须为真"
+    );
+    assert!(
+        phase_align_gui::phase_align_in_flight(),
+        "测量进行中时在途标志必须为真"
+    );
+    assert!(
+        cancel_button_visible(&mut port),
+        "测量进行中时取消按钮必须出现在控件树里"
+    );
+    // 重复点击必须响亮拒绝（直接 invoke，绕过 Slint 层 Run 守卫）。
+    ui.invoke_run_phase_align();
+    let status = ui.get_phase_align_status().to_string();
+    assert!(
+        status.contains("正在测量相位对齐，请等这次完成后再运行"),
+        "重复点击必须响亮拒绝，实际状态: {status}"
+    );
+    join_and_drain(&ui);
+    let status = ui.get_phase_align_status().to_string();
+    assert!(
         status.contains("只测量（未改工程）") && status.contains("lag 2400 采样"),
         "apply 关时必须按键入的 maxLagMs 测出 2400 且不提交，实际状态: {status}"
+    );
+    assert!(
+        !ui.get_phase_align_running(),
+        "终局后 phase-align-running 必须复位"
+    );
+    assert!(
+        !phase_align_gui::phase_align_in_flight(),
+        "终局后在途标志必须清零"
+    );
+    assert!(
+        !cancel_button_visible(&mut port),
+        "终局后取消按钮必须从控件树里消失"
     );
     let measured = undo.try_project().expect("撤销端口里有工程");
     for id in [drums, lead] {
@@ -210,6 +272,16 @@ fn phase_align_dialog_inputs_write_back_and_drive_measurement() {
         "再点 apply 必须把根属性翻回 true"
     );
     click_center(&mut port, "phase-align-run-button");
+    let status = ui.get_phase_align_status().to_string();
+    assert!(
+        status.contains("正在测量相位"),
+        "Run 点击后必须立即给进行中反馈，实际状态: {status}"
+    );
+    assert!(
+        ui.get_phase_align_running(),
+        "测量进行中时 phase-align-running 必须为真"
+    );
+    join_and_drain(&ui);
     let status = ui.get_phase_align_status().to_string();
     assert!(
         status.contains("已测量并补偿") && status.contains("提交"),
@@ -242,4 +314,35 @@ fn phase_align_dialog_inputs_write_back_and_drive_measurement() {
         "重开后 maxLagMs 不得回到初值"
     );
     assert!(ui.get_phase_align_apply(), "重开后 apply 不得回到初值");
+
+    // ⑦ 取消：Run 后点取消 ⇒ 终局「已取消，工程未变」，工程不变（T-FIX-2014082）。
+    let before_project = undo.try_project().expect("撤销端口里有工程");
+    click_center(&mut port, "phase-align-run-button");
+    assert!(ui.get_phase_align_running(), "取消前测量必须在途");
+    assert!(cancel_button_visible(&mut port), "取消前取消按钮必须出现");
+    click_center(&mut port, "phase-align-cancel-button");
+    let status = ui.get_phase_align_status().to_string();
+    assert!(
+        status.contains("正在取消"),
+        "点取消后必须立即给「正在取消…」反馈，实际状态: {status}"
+    );
+    join_and_drain(&ui);
+    let status = ui.get_phase_align_status().to_string();
+    assert!(
+        status.contains("已取消，工程未变"),
+        "取消终局必须可见，实际状态: {status}"
+    );
+    assert!(
+        !ui.get_phase_align_running(),
+        "取消终局后 phase-align-running 必须复位"
+    );
+    assert!(
+        !phase_align_gui::phase_align_in_flight(),
+        "取消终局后在途标志必须清零"
+    );
+    let after_project = undo.try_project().expect("撤销端口里有工程");
+    assert_eq!(
+        after_project, before_project,
+        "取消后工程必须逐字段不变（哈希不变）"
+    );
 }

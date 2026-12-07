@@ -986,6 +986,8 @@ export component MainWindow inherits Window {
     in-out property <string> phase-align-max-lag-ms: "";
     in-out property <bool> phase-align-apply: true;
     in-out property <string> phase-align-status: "";
+    // T-FIX-2014082：测量进行中（Rust 侧置位/复位；运行期 Run 按钮禁用、取消按钮可见）。
+    in-out property <bool> phase-align-running: false;
     in-out property <int> humanize-focus-section: 0;
     in-out property <int> humanize-focused-control: humanize-dialog.focused-control;
     in-out property <int> humanize-focused-field: humanize-dialog.focused-field;
@@ -1855,6 +1857,8 @@ export component MainWindow inherits Window {
     callback open-phase-align();
     callback close-phase-align();
     callback run-phase-align();
+    callback cancel-phase-align();
+    callback phase-align-drain-requested();
     // 音源管理（line/sound-library-manager）：菜单命令 `open-sound-library`
     // 打开；其余四个是对话框发回宿主的动作与异步排空 ping（接线见
     // `host::wire_sound_library_dialog`）。
@@ -4455,8 +4459,10 @@ export component MainWindow inherits Window {
             max-lag-ms <=> root.phase-align-max-lag-ms;
             apply <=> root.phase-align-apply;
             status: root.phase-align-status;
+            running: root.phase-align-running;
             close => { root.close-phase-align(); }
             run => { root.run-phase-align(); }
+            cancel => { root.cancel-phase-align(); }
         }
 
         // Visible Undo Tree Time-Machine Modal Dialog
