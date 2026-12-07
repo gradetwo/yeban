@@ -125,7 +125,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - 编写 `LEGAL.md`，明确阐明 Ableton/Steinberg/FL Studio 商标非附属声明、Slint GPLv3/商业双轨授权属性及第三方 Fork 合规责任；
    - 建立 `CONTRIBUTING.md`（DCO 1.1 开发者签名规范）与 `SECURITY.md`（漏洞披露机制）。
 2. **[ROAD-M-1-002] 依赖库协议审计与精细化白名单 (`deny.toml`)** ：
-   - 配置 `cargo-deny`，明确锁定许可范围：MIT, Apache-2.0, GPL-3.0, MPL-2.0, BSD-2-Clause, BSD-3-Clause；
+   - 配置 `cargo-deny`，明确锁定许可范围（与 `deny.toml` `[licenses] allow` 全量一致，共 17 项）：MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, GPL-3.0, GPL-3.0-only, GPL-3.0-or-later, MPL-2.0, CC0-1.0, CC-BY-4.0, OFL-1.1, BSL-1.0, Unlicense, CDLA-Permissive-2.0；
    - **[ROAD-M-1-003]** 明确锁定 VST3 依赖版本为 3.8.0+。**Steinberg 已于 2025 年 10 月 20 日将 VST3 SDK 从 GPLv3/专有双许可正式切换为 MIT 许可**，GPLv3 与专有双许可已终止。夜半项目优先走 MIT 路径彻底消除上游许可证传染风险；
    - **[ROAD-M-1-004] ASIO SDK 合规策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。但为降低 Windows 用户的构建门槛，**官方默认构建仍首选 WASAPI 独占模式**；ASIO 支持作为可选特性，须在法务确认 GPLv3 条款兼容性后方可启用。**严禁将 ASIO SDK 头文件与源码打包入仓库**；
    - 移除所有未授权专有格式解析代码（NKI, EXS24, RVC 等私有模型），仅保留开放的 SFZ v2 与标准 PCM WAV/FLAC。
@@ -145,7 +145,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 #### 攻坚目标与 Go / No-Go 准入标准
 1. **[ROAD-M0-001] Spike 1: `cpal` 原生多平台音频流稳定性与延迟验证**
    - *目标*：验证在 Linux (ALSA/PipeWire)、macOS (CoreAudio) 与 Windows (WASAPI/ASIO) 下以 64 ~ 128 采样点缓冲稳定运行的能力。
-   - *Go 准入*：连续回放 30 分钟无音频欠载（Underrun / XRun），硬件往返时延 ≤ 5.0ms。
+   - *Go 准入*：连续回放 30 分钟无音频欠载（Underrun / XRun），硬件往返时延 ≤ 5.5ms（现行门限 5.5ms，与 BASELINE-005 口径统一）。
 2. **[ROAD-M0-002] Spike 2: 纯 Rust 无锁 SPSC 环形队列实时通信与退役回收队列**
    - *目标*：主线程（Producer）向实时音频回调线程（Consumer）高频发送控制事件，音频线程向主线程通过退役队列释放旧快照。
    - *Go 准入*：100,000 事件/秒吞吐下零死锁、零堆内存分配（Zero Malloc），单事件传递耗时 < 0.05ms，音频线程零 drop。
@@ -156,8 +156,8 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - *目标*：验证基于 ULID 的 BTreeMap 结构与可逆操作在连续 10,000 步撤销重做下的确定性。
    - *Go 准入*：状态恢复准确率 100%，单步执行耗时 < 0.2ms，序列化结果二进制严格全同。
 5. **[ROAD-M0-005] Spike 5: 自研 UI 测试端点抽象与无头内省验证 (`yeban-ui-test-port`)**
-   - *目标*：验证在无窗口环境下以自定义 Platform 或 Headless 后端启动，通过自研 `yeban-ui-test-port` 暴露轻量 HTTP JSON-RPC 接口，供 AI Agent 查询控件树与抓取截屏。
-   - *Go 准入*：无物理显示器环境下成功启动，本地 JSON-RPC 查询响应 ≤ 15ms，截图导出时间 ≤ 50ms。
+   - *目标*：验证在无窗口环境下以自定义 Platform 或 Headless 后端启动，通过自研 `yeban-ui-test-port` 提供进程内调用面与权限判定（⛔ 不实现网络服务；HTTP JSON-RPC 接口与会话 Token 属于 `crates/yeban-ui-mcp`），供 AI Agent 查询控件树与抓取截屏。
+   - *Go 准入*：无物理显示器环境下成功启动，本地进程内查询响应 ≤ 15ms，截图导出时间 ≤ 50ms。
 6. **[ROAD-M0-006] Spike 6: 虚拟化钢琴卷帘渲染基准与多视口压力测试**
    - *目标*：使用 Slint 自定义渲染/视口裁剪渲染 100,000 个密集音符，测试高频水平与垂直缩放滚动。
    - *Go 准入*：视口平滑移动；**绘制回调耗时（不含呈现）p99 ≤ 2ms**（规格 `[UI-NOTE-001]` 步骤 ④ 的预算），无内存泄漏。（墙钟帧周期**另记为环境读数**、不作门限：自适应刷新率面板的节奏不是产品开销。）
@@ -210,7 +210,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - 为提前到流的短路径音轨自动插入样本环形延迟缓冲（Delay Buffer），实现全总线微秒级绝对同相累加。
 3. **[ROAD-M2-005] 静态预分配声部池与 SFZ 引擎 (`crates/yeban-sfz`)** ：
    - 落地 `crates/yeban-sfz` 零拷贝解析器与预分配语音池（Voice Allocation Pool），实时处理中彻底禁绝堆内存分配；
-   - **[ROAD-M2-006]** 实现 5.0ms 升余弦声学自愈平滑淡出，消除语音偷取（Voice Stealing）瞬态爆音；加载内置原声乐器与 PolySynth，实现单轨音符触发低时延稳定发声（规范目标 323 款原声乐器，现已登记 30 款，差 293 款）。
+   - **[ROAD-M2-006]** 实现 3ms 升余弦声学自愈平滑淡出（`STEAL_RELEASE_SECONDS = 0.003` 秒，`crates/yeban-dsp/src/envelope.rs:31`），消除语音偷取（Voice Stealing）瞬态爆音；加载内置原声乐器与 PolySynth，实现单轨音符触发低时延稳定发声（规范目标 323 款原声乐器，现已登记 30 款，差 293 款）。
 4. **[ROAD-M2-007] 批量无锁环形队列与计量解耦**：
    - 主线程与音频线程间批量数据交换强制遵循 `rtrb` 批量 API（`bulk_push` / `bulk_pop` 结合栈分配 `[f32; 128]`）；
    - **[ROAD-M2-008]** VU / 峰值电平计量独立走专门的高容量 SPSC 队列，UI 主线程以 60Hz 频率批量抽干（Drain）更新，禁止阻塞音频线程。
@@ -224,7 +224,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - 基于 Slint 语法构建视网膜高清自适应工作区（顶部走带条、左侧资产库、中间编曲区、底部多标签控制台）；
    - **[ROAD-M3-002]** 编写高性能虚拟化视口组件，驱动钢琴卷帘与时间轴在 100,000+ 音符下达到绘制回调 p99 ≤ 2 ms（目标口径；门禁 BASELINE-003 仍为 PENDING，参考机读数未达标，⛔ 非恒定维持 120 FPS）；
    - 完整支持选择、铅笔、剪刀、力度柱调节、橡皮擦与音符即时试听反馈；
-   - **[ROAD-M3-003]** Linux Wayland 平台下集成 `xdg-positioner` 悬浮子表面降级适配。
+   - **[ROAD-M3-003]** Linux Wayland 平台下 `xdg-positioner` 悬浮子表面降级适配（⛔ 未实现：全仓无该项代码，见 `docs/ledger/phase-status.md` ROAD-M3-003 PENDING）。
 2. **[ROAD-M3-004] 走带不停即时 A/B 盲听切换**：
    - 快捷键 `[` / `]` 在当前主线与 AI 提案分支之间无缝盲听切换；
    - 切换时刻自动对齐至下一音乐拍，采用 30ms 等功率（sin/cos）交叉淡化，预滚缓冲下限为 2048 采样点（48 kHz 口径），实际值按采样率放大到 2 的幂（96 kHz 实得 4096），音乐连续不卡顿。
@@ -308,7 +308,7 @@ flowchart TD
 | **RSK-08** | ASIO 专有 SDK 源码污染开源仓库 | 低 | 高 | ASIO SDK 已提供 GPLv3 选项但**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；Windows 默认首选低时延 WASAPI 独占模式；ASIO 支持作为可选动态加载模块，须法务确认 | 仓库检测到 Steinberg 专有头文件 |
 | **RSK-09** | 音频线程因旧快照 Drop 触发隐式内存释放导致实时爆音 | 高 | 高 | 引入 `rtrb` 退役回收队列，音频线程将旧快照推回主线程释放，音频线程绝对零 dealloc | 实时音频线程检测到内存释放操作 |
 | **RSK-10** | `.yeban` ZIP 归档导入遭受 Zip-Slip 路径穿越或解压炸弹攻击 | 中 | 高 | 解包时用纯函数 `normalize_entry_name` 做词法规范化、拒绝危险条目（⛔ 容器层不调用 `fs::canonicalize`，解包前目标文件尚不存在）；设定单文件 2GB 上限与 100:1 膨胀比率上限 | 探测到包含 `..` 相对路径或解包超限 |
-| **RSK-11** | Linux Wayland 环境下弹窗和菜单无法设置绝对屏幕坐标 | 高 | 中 | 基于 `xdg-positioner` 与 Slint/winit subsurface 机制相对父窗口定位，不支持时降级为内部平铺悬浮窗 | Wayland 弹窗定位发生协议错误 |
+| **RSK-11** | Linux Wayland 环境下弹窗和菜单无法设置绝对屏幕坐标 | 高 | 中 | （⛔ 未实现：全仓无 `xdg-positioner` 代码）规划基于 `xdg-positioner` 与 Slint/winit subsurface 机制相对父窗口定位，不支持时降级为内部平铺悬浮窗 | Wayland 弹窗定位发生协议错误 |
 | **RSK-12** | AI 编曲模型权重或训练数据版权污染开源协议 | 低 | 高 | 严格隔离算法逻辑与外置模型；内核仅集成确定性符号乐理规则库（`yeban-theory`）；神经音频模型以可选独立包分发 | 发现未授权商用权重或数据集 |
 | **RSK-13** | 无头视觉回归测试因动态元素（电平表、走带指针）发生误报抖动 | 高 | 中 | 截图比对前对 VU 电平表、走带光标与时间码区域应用动态遮罩（Masking），主要断言 UI 控件树与静态布局 | 相同代码在不同机器视觉测试报红 |
 | **RSK-14** | 原声乐器采样音色素材再分发侵权风险（规范目标 323 款，现已登记 30 款） | 中 | 高 | 建立 `assets/samples/ATTRIBUTION.md` 逐条核验资产指纹，仅限 CC0 / CC-BY / MIT 资产，CI 校验全匹配 | 采样素材指纹与开源许可不符 |
@@ -324,15 +324,15 @@ flowchart TD
 | **RSK-24** | 第三方图标与字体资产存在未声明版权风险 | 低 | 高 | 界面图标统一采用 MIT 开源 Lucide 图标集；字体锁定 SIL OFL 开源字体并附带完整 LICENSE | 静态扫描发现专有字体/图标嵌入 |
 | **RSK-25** | 本地不受信恶意进程探测并窃取 MCP 会话 Token | 低 | 高 | Token 文件权限锁定为 POSIX `0600` / Windows 仅当前用户；网络强制且仅绑定 `127.0.0.1` | 检测到无 Authorization 请求尝试 |
 | **RSK-26** | 大体积工程 ZIP 打包落盘引发瞬时 I/O 阻塞主线程 | 中 | 中 | 工程落盘移交独立后台 I/O 线程池异步执行；音频与 UI 线程零磁盘 I/O 阻塞 | UI 帧耗时突增 > 16.6ms |
-| **RSK-27** | 历史残留 Web / Wasm 依赖被意外引入 PR | 低 | 高 | `deny.toml` 禁用 `wasm-bindgen`、`web-sys`、`js-sys`；CI 检测到 Web 依赖直接阻断 | 构建清单出现 Web 专用 crate |
+| **RSK-27** | 历史残留 Web / Wasm 依赖被意外引入 PR | 低 | 高 | 守卫脚本 `scripts/guards/policy_check.py`（G11）禁用 `wasm-bindgen`、`web-sys`、`js-sys`、`wasm-bindgen-futures`（⛔ 非 `deny.toml`：该文件无 wasm 条目）；CI 检测到 Web 依赖直接阻断 | 构建清单出现 Web 专用 crate |
 | **RSK-28** | 专有商业 CLAP/VST3 插件段错误崩溃拖垮宿主进程 | 中 | 高 | v2.0.0 前通过弹窗提示；v2.0.0 全面交付独立子进程隔离宿主 (`crates/yeban-plugin-host`) | 子进程 SIGSEGV 信号捕获 |
-| **RSK-29** | 极速 BPM 变动（如 20 跳转至 999）导致乐理与时钟 Tick 溢出 | 低 | 中 | BPM 硬限制于 20.0 ~ 300.0 区间；时间转换采用 `u64` 整数防溢出计算 | BPM 越界输入被拒绝 |
+| **RSK-29** | 极速 BPM 变动（如 20 跳转至 999）导致乐理与时钟 Tick 溢出 | 低 | 中 | BPM 硬限制于 20.0 ~ 999.0 区间（`MIN_BPM` / `MAX_BPM`，`crates/yeban-model/src/project.rs:95/:98`）；时间转换采用 `u64` 整数防溢出计算 | BPM 越界输入被拒绝 |
 | **RSK-30** | A/B 盲听交叉淡化在高能量低频信号下产生短暂正相位叠加破音 | 低 | 中 | 交叉淡化采用精确等功率正弦/余弦曲线（$\sin^2 + \cos^2 = 1$），总线挂载真峰值限制器兜底 | 交叉淡化瞬间触发峰值红灯 |
-| **RSK-31** | 自动化包络点密集轰炸导致实时插值计算过载 | 中 | 中 | 实施 Ramer-Douglas-Peucker 算法对冗余自动化点在线抽取；最低采样间隔限制为 16 采样点 | 单一自动化曲线点数 > 100,000 |
-| **RSK-32** | MIDI 弯音与高频 CC 连发导致 SPSC 环形队列溢出 | 中 | 中 | 扩展 SPSC 队列容量至 4096 节点；对高频 CC 实施音频块边界抽样合并 | SPSC 抛出 BufferFull 报警 |
-| **RSK-33** | Rayon 离线母带导出并发线程数超限耗尽系统资源 | 低 | 中 | 限制最大工作线程数为 CPU 物理核心数；I/O 读写与 DSP 计算分离 | 线程池创建发生资源耗尽 |
+| **RSK-31** | 自动化包络点密集轰炸导致实时插值计算过载 | 中 | 中 | （⛔ 未实现：全仓无 Ramer-Douglas-Peucker 算法实现）规划对冗余自动化点在线抽取；最低采样间隔限制为 16 采样点 | 单一自动化曲线点数 > 100,000 |
+| **RSK-32** | MIDI 弯音与高频 CC 连发导致 SPSC 环形队列溢出 | 中 | 中 | （⛔ 未证实：活尖端无 4096 节点容量证据，SPSC 容量均为参数化构造）规划扩展 SPSC 队列容量；对高频 CC 实施音频块边界抽样合并 | SPSC 抛出 BufferFull 报警 |
+| **RSK-33** | Rayon 离线母带导出并发线程数超限耗尽系统资源 | 低 | 中 | 默认工作线程数为可用并行度（`std::thread::available_parallelism()`，`crates/yeban-render/src/render.rs:93` `default_thread_count()`；显式 `threads` 仍优先）；I/O 读写与 DSP 计算分离 | 线程池创建发生资源耗尽 |
 | **RSK-34** | 声卡硬件时钟与系统高精度时钟物理漂移导致长时录音失步 | 低 | 中 | 走带与录音时间基准严格锁定声卡采样点计数（Sample Clock），不依赖操作系统墙上时间 | 录音时间与采样点换算不吻合 |
-| **RSK-35** | `nih-plug` 处于 maintenance mode，长期维护风险影响 `yeban-vst` 模块 | 高 | 中 | **监控 `nih-plug` 上游活跃度**；评估社区 fork（如 `glittercowboy/nih-plug`）的维护状态；备选方案：自研最小 VST3/CLAP 包装层，或锁定当前稳定版本并仅在必要时打补丁 | 上游超过 6 个月无 commit 或新 issue 无响应 |
+| **RSK-35** | `nih-plug` 处于 maintenance mode，长期维护风险影响 `yeban-vst` 模块 | 高 | 中 | **监控 `nih-plug` 上游活跃度**；`crates/yeban-vst` 当前无 nih-plug 依赖（`[dependencies]` 为空）；评估社区 fork（如 `glittercowboy/nih-plug`）的维护状态；备选方案：自研最小 VST3/CLAP 包装层；v2.0.0 打包路线待评估 | 上游超过 6 个月无 commit 或新 issue 无响应 |
 | **RSK-36** | `i-slint-backend-testing` 内部 crate 在任意 patch 版本引入破坏性变更 | 中 | 中 | Cargo.toml 强制使用精确版本匹配 `=x.y.z`；CI 中锁定 Slint 版本；升级 Slint 时同步升级 testing 后端并全量回归 | Slint 版本升级后测试构建报错 |
 | **RSK-37** | ASIO SDK GPLv3 许可条款与夜半 GPLv3 发布许可证兼容性未经法务确认 | 低 | 高 | Phase -1 新增人类法务专家确认节点；在法务确认前 Windows 默认仅启用 WASAPI，ASIO 编译特性标记为 `unverified` | 法务未确认前 CI 检测到 ASIO 特性被启用 |
 | **RSK-38** | 视觉回归 Golden 图由 Testing Backend 产出导致无像素可供比对 | 低 | 高 | **MUST-GATE-015 强制校验**：CI 中增加断言，Golden 图必须由 `SoftwareRenderer` + Framebuffer 捕获产出；Testing Backend 仅用于属性断言 | Golden 图尺寸为 0 或全黑 |
@@ -346,7 +346,7 @@ flowchart TD
 ### 5.1 基准参考环境定义 (Reference Baselines)
 - **参考工程 A (基准合成工程)** ：32 轨独立音频/乐器轨，包含 16 个 PolySynth 减法合成器、8 轨 TR-808/909 模拟鼓机，每轨挂载 4-Band EQ 与压缩器，总线挂载真峰值限制器，全曲时长 3 分钟（180 秒）。
 - **参考工程 B (大型管弦原声工程)** ：32 轨原声乐器轨，加载 16 款 SFZ 多速度分层原声乐器音色库，全曲时长 3 分钟（180 秒）。
-- **基准测试硬件**：Apple M2 Pro (12-Core CPU, 16GB RAM) / AMD Ryzen 7 7840HS (8-Core / 16-Thread, 32GB RAM, NVMe SSD)。
+- **基准测试硬件**：MacBook Pro M2 Max / AMD Ryzen 7 7840HS (8-Core / 16-Thread, 32GB RAM, NVMe SSD)。
 
 ### 5.2 核心质量验收指标矩阵 (Single Source of Truth)
 
@@ -399,7 +399,7 @@ flowchart TD
 #### 三、专项/手工/CI自动化测试 (Specialized & Automated Tests) —— 持续验证与专项覆盖
 1. **[TEST-SPEC-001]** `proptest` 状态树随机操作逆向幂等性测试；
 2. **[TEST-SPEC-002]** `cargo-fuzz` 音色与工程解析模糊测试；
-3. **[TEST-SPEC-003]** 跨架构对账测试 (L2 Parity)；
+3. **[TEST-SPEC-003]** 跨架构对账测试 (L2 Parity)（⛔ L2 专项未实现：活尖端无跨架构渲染并断言 L2 样本差分 < 1e-6 的测试产物；现有跨架构对账为 L1 摘要对账（`l1_digest_parity.rs`，MUST-GATE-003 run 37244030287 两架构读数逐字节相同），L2 预算路径仅由 `l1_digest_contract.rs` 本地夹具判据覆盖——见 `docs/ledger/gate-status.md` MUST-GATE-003 行）；
 4. **[TEST-SPEC-004]** 无头视觉回归测试（动态屏蔽电平表与走带指针后，比对 UI 元素树 JSON 与关键页面 Framebuffer 截图）；
 5. **[TEST-SPEC-005]** 屏幕阅读器集成测试（至少 3 个用例：控件无障碍名称遍历、Tab 焦点顺序校验、模态对话框焦点陷阱验证）；
 6. **[TEST-SPEC-006]** WCAG 2.1 AA 对比度自动化校验（所有文本与背景对比度 ≥ 4.5:1）。
@@ -419,7 +419,7 @@ AI Agent 必须执行八重自动化质量保障防线：
 4. **全平台 Bare-metal 性能回归基准**：
    - 在固定硬件频率的自动化 Runner 上定期运行渲染吞吐与 Slint 视口帧率打点；目前不存在 5% 衰退阻断阈值，现行 3% 阈值在托管 runner 上不可判定（见 ARCH §4.2）。
 5. **开源合规审计自动化 (`cargo-deny`)** ：
-   - 集成 `cargo-deny` 自动化扫描全依赖树，配置 MIT / Apache-2.0 / GPL-3.0 / MPL-2.0 许可证白名单；针对 `crates/yeban-vst` 拆分独立 Cargo features（`vst3` 与 `clap`），并在 `deny.toml` 中精细化配置排除规则，确保宿主与内核合规。
+   - 集成 `cargo-deny` 自动化扫描全依赖树，配置许可证白名单（与 `deny.toml` `[licenses] allow` 全量一致，共 17 项：MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / Zlib / Unicode-3.0 / GPL-3.0 / GPL-3.0-only / GPL-3.0-or-later / MPL-2.0 / CC0-1.0 / CC-BY-4.0 / OFL-1.1 / BSL-1.0 / Unlicense / CDLA-Permissive-2.0）；针对 `crates/yeban-vst` 拆分独立 Cargo features（`vst3` 与 `clap`），并在 `deny.toml` 中精细化配置排除规则，确保宿主与内核合规。
 6. **基于 `i-slint-backend-testing` 的无窗口交互单元测试**：
    - 使用 Slint 官方测试后端，在内存模拟窗口系统与事件循环中自动化分发点击、拖拽与按键事件，断言响应式属性与模型同步，零物理窗口依赖；
    - **版本锁定铁律**：Cargo.toml 中必须使用精确版本匹配 `i-slint-backend-testing = "=x.y.z"`，升级 Slint 时同步升级并全量回归；
@@ -477,7 +477,7 @@ AI Agent 必须执行八重自动化质量保障防线：
 | - 商业插件跨进程独立崩溃隔离宿主 (`crates/yeban-plugin-host`，非操作系统级安全沙箱)，基于 `clack` / POSIX shm 实现崩溃完全隔离|
 | - 商业插件原生 OS 视窗呼出 (Win32 HWND / macOS NSWindow / Linux X11)                                 |
 | - 本地神经歌声合成 (SVS)：本地打字即唱，支持真实发音、滑音与微表情包络推理                            |
-| - 利用 Rust `nih-plug` 将 `yeban-dsp` 反向打包为 VST3 / CLAP 插件对外输出 (`crates/yeban-vst`)       |
+| - `crates/yeban-vst` 当前无 nih-plug 依赖；将 `yeban-dsp` 反向打包为 VST3 / CLAP 插件对外输出的 v2.0.0 路线待评估 (RSK-35) |
 |   ⚠️ 注意：`nih-plug` 处于 maintenance mode (RSK-35)，v2.0.0 前须评估社区 fork 或自研最小包装层         |
 +----------------------------------------------------------------------------------------------------+
 ```
