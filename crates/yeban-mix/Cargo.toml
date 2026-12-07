@@ -20,6 +20,8 @@ yeban-model.workspace = true
 yeban-dsp.workspace = true
 # IR 合成的指数走纯 Rust libm（跨架构逐位一致 [ARCH-DET-001]）。
 libm.workspace = true
+# 真实 IR 文件导入只复用离线重采样入口（rubato 配置与 yeban-decode 同源）。
+yeban-decode.workspace = true
 
 [lints]
 workspace = true

@@ -16,8 +16,9 @@
 //!
 //! # 边界
 //!
-//! - 本 crate 只做**构造期投影**：名字 → 字段、逐台串联投影、IR 合成、参数集。
-//!   全部是控制线程上的纯函数，⛔ 不碰音频线程、不碰运行态。
+//! - 本 crate 只做**构造期投影**：名字 → 字段、逐台串联投影、IR 合成、真实 IR 文件
+//!   导入烘焙、参数集。除 `bake_impulse_response` 的一次性文件 I/O 外都是控制线程上的
+//!   纯函数；全部 ⛔ 不碰音频线程、不碰运行态。
 //! - **运行态与离线调度留在各自 crate**：`yeban-engine` 的快照/池、
 //!   `yeban-render` 的 `force_*` 强制实例化与 `RenderPlan`。
 //! - 参数名拼写表不在本 crate 复制：strip/reverb/tape/conv 的四个手写 match
@@ -61,6 +62,9 @@ pub use yeban_dsp::device_param::{
     ReverbField, SampleDelayField, StripField, TapeField, TransientField,
 };
 use yeban_dsp::noise::Rng;
+
+mod ir_file;
+pub use ir_file::{BakedImpulseResponse, IrImportError, bake_impulse_response};
 
 // ---------------------------------------------------------------------------
 // 卷积 IR 合成的常量与函数（原 engine/render 逐字同式）
@@ -665,6 +669,30 @@ pub fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Con
         ir_r,
         silence,
         ir_hash,
+    })
+}
+
+/// 单台设备 + 已烘焙的真实 IR → 既有卷积计划。
+///
+/// 标量参数仍来自设备的 `ConvolutionField` / `conv_ir_*` 投影；IR 帧数据改由
+/// [`BakedImpulseResponse`] 提供（单声道文件 `ir_r = None`，立体声文件两路都带）。
+/// `conv_ir_stereo` 只影响合成 IR，对真实文件不伪造第二路。
+#[must_use]
+pub fn convolution_of_baked(
+    device: &DeviceDefinition,
+    ir: &BakedImpulseResponse,
+) -> Option<ConvolutionPlan> {
+    let (params, _, _, _) = convolution_projection(device)?;
+    let frames = ir.frames();
+    if frames == 0 {
+        return None;
+    }
+    Some(ConvolutionPlan {
+        params,
+        ir: ir.left().to_vec(),
+        ir_r: ir.right().map(<[f32]>::to_vec),
+        silence: vec![0.0f32; frames],
+        ir_hash: ir.ir_hash(),
     })
 }
 
