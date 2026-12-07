@@ -4194,8 +4194,8 @@ pub struct EngineRuntime {
     ///   开关打开时每块多至 3 次逐样本乘加（SIDE 差分、MONO 下混、DIM 增益），
     ///   原子读每块一次（`Relaxed`），零分配、零锁、零 I/O [MUST-GATE-001]。
     /// * **尺寸**：`Arc` 8 B ＋ `bool` 1 B，实测 **＋0 B**（全落进既有对齐填充，
-    ///   `size_of::<EngineRuntime>()` 仍是 47 920 B（T-FIX-238 加上回调观测的两个
-    ///   `u64` 后从 47 904 升到 47 920），见 `tests/bus_insert.rs` 的
+    ///   `size_of::<EngineRuntime>()` 现为 57840 B（T-FIX-238 时为 47 920 B；其后 P2 轨道槽可配
+    ///   降至 45 648 B，回调时间直方图（T-FIX-2012351，＋304 B）等字段又增至 57840 B），见 `tests/bus_insert.rs` 的
     ///   `b5_sizes_stay_under_the_192_kib_red_line` 钉数）；仍远低于 200 KiB 红线。
     monitor: Arc<MonitorControls>,
     /// ⭐ **监听旁通（T-FIX-190）**：离线渲染（`EngineHost::render_into`）在自己的

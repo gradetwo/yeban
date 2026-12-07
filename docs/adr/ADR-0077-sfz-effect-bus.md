@@ -1,6 +1,6 @@
 # ADR-0077 — SFZ `<effect>` 与效果总线：最小 DSP 集、发送语义、实时落点
 
-- **状态**: **Proposed**（待人类批准；⛔ 本票**未实施任何 DSP**，只定方案与落点，理由见 §5）
+- **状态**: **Proposed**（待人类批准；§7.4 已落地 fx1..fx4 混响总线与 `sfz_effect_bus.rs` 判据，见 §7.4；本票事实陈述已按实现刷新，理由见 §5）
 - **决定者**: 待人类
 - **关联**: `crates/yeban-sfz/src/effect.rs`（声明层，已登记但无 DSP）、
   `crates/yeban-sfz/src/instrument.rs`（`Region` / `FilterType` / 触发与混音面）、
@@ -17,7 +17,7 @@
 即：**规范只给了"总线下有哪些 opcode"（`bus` / `type` / `dsp_order` / `effect1..4` /
 `param_offset`），没有给"某个 `type` 该听成什么声音"**。同一条 `type=reverb`，在不同
 播放器里可以是卷积、可以是 Schroeder、也可以完全忽略；`param1..paramN` 的编号在
-ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**建模 `paramN`）。
+ARIA 与厂商自定义之间也不通用（本仓已建模 `paramN`：`effect.rs` 的 `params: [Option<f32>; PARAM_COUNT]`；`reverb` 的 param1/param2/param4 映射到 size/damp/predelay，见 D4 修订）。
 
 ⇒ 这件事的正确形态是**自定一套可复现的最小语义并留痕**，⛔ 不是"补齐规范"。
 本仓已有同类先例（ADR-0061 乒乓延迟：器件零改动、投影结构自定、缺省值逐条写死）。
@@ -55,19 +55,18 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
 
 | `type` 的取值（大小写不敏感，去空白） | 处理 |
 | :--- | :--- |
-| 含 `reverb` 的子串（`reverb` / `com.mda.Reverb` / `Reverb2` …） | 建一台 `yeban_dsp::reverb::Reverb`（参数走 D4 的缺省） |
-| 其余一切（`chorus` / `delay` / `eq` / `filter` / 厂商自定义） | ⛔ 旁路，并产一条 `Warning::EffectTypeNotSupported { line, bus, type }`（新增变体） |
+| 含 `reverb` 的子串（`reverb` / `com.mda.Reverb` / `Reverb2` …） | 建一台 `yeban_dsp::reverb::Reverb`（参数走 D4：显式 `paramN` 优先，其余走缺省） |
+| 其余一切（`chorus` / `delay` / `eq` / `filter` / 厂商自定义） | ⛔ 旁路，并产一条 `Warning::EffectNotProcessed { line, bus, kind }`（`parser.rs:543,1743-1747` 已落地） |
 
 理由：`Reverb` 是本仓唯一**已经过判据**的成品器件（Freeverb 拓扑、`ReverbParams` 有
 `size/damp/mix/width/predelay/kind/decay_s` 七个可复现参数）；`chorus` 需要"调制延迟线"
 新器件（`delay.rs` 是固定延迟，不具 LFO 调制面），`eq`/`compressor` 在器件层有
-（`shaping` / `compressor`），但它们在 SFZ 侧的参数映射（`paramN`）本仓未建模 ⇒
+（`shaping` / `compressor`），但它们在 SFZ 侧的参数映射（`paramN`）除 `reverb` 外尚无已验证映射 ⇒
 先做一台、跑通总线，再按同一形状加第二台。⛔ 一次铺四台 = 四套未验证的参数映射。
 
-### D4 参数：**不读 vendor `paramN`**，`reverb` 用固定缺省，唯一可调量是发送量
+### D4 参数（修订）：`reverb` 的 param1/param2/param4 映射到 size/damp/predelay，显式 `paramN` 优先于 `<control> set_ccN`
 
-- 本仓 `<effect>` 段未建模 `param1..paramN`（`effect.rs` 的登记表里没有它们），
-  ⇒ 任何"按 param 编号映射到 `ReverbParams`"的方案都是**发明**，本票不做。
+- 本仓 `<effect>` 段已建模 `param1..paramN`（`effect.rs` 的 `params: [Option<f32>; PARAM_COUNT]`，判据 `params_are_modeled_per_slot`）；`reverb` 的 param1/param2/param4 分别映射到 size/damp/predelay（`sfz_instrument.rs:7342-7345`），显式 `paramN` 优先于 `<control> set_ccN`（判据 `sfz_effect_bus.rs:1025` 起 `reverb_paramn_sets_knobs_and_beats_set_cc_defaults`）；`param3` 无对应旋钮；其余 `type` 不因此建 DSP。
 - 缺省值（写死，可复现）：`ReverbParams { size: 0.45, damp: 0.35, mix: 1.0, width: 0.8,
   predelay: 0.012, kind: Room, decay_s: 0.0 }`。⚠ 与 `ReverbParams::default()` 的差别只有
   `mix`：器件缺省 0.25 是"通道条里干湿混合"语义，总线上要的是**纯湿**（干声已在主输出），
@@ -101,7 +100,7 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
 | :--- | :--- | :--- |
 | `SFX-1` | `bus_send_zero_is_bit_exact` | `sends` 全 0 ⇒ 输出 `to_bits` 与接线前全等 |
 | `SFX-2` | `reverb_bus_audible` | `send=100` 的脉冲：总线输出在 note 结束后仍有拖尾（能量 > 干声） |
-| `SFX-3` | `unsupported_type_is_loud` | `type=chorus` ⇒ 旁路 + `EffectTypeNotSupported` 告警，⛔ 静默 |
+| `SFX-3` | `unsupported_type_is_loud` | `type=chorus` ⇒ 旁路 + `EffectNotProcessed` 告警，⛔ 静默 |
 | `SFX-4` | `dsp_order_sorts_chain` | 两条 `fx1` 声明按 `dsp_order` 排序（同序保持文件顺序） |
 | `SFX-5` | `engine_runtime_memory_budget` | 追加后 `EngineRuntime` 仍 ≤ 196608 B（重测并更新钉数） |
 | `SFX-6` | `buses_do_not_leak_across_blocks` | 上一块的总线残留不清零 ⇒ 红（`clear` 必须在每块开头） |
@@ -120,10 +119,8 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
    `read_f32` 同族；`effect1` 在 v1 语义下是 region 级 —— 与本仓"`<effect>` 段不写继承链"的
    既有裁决**不冲突**：段级 opcode 与 region 级同名 opcode 语义不同，`effect.rs` 模块头已登记）。
 2. `yeban-sfz/src/playback.rs`：`PlaybackSpec::sends`（离线面同源）。
-3. `yeban-sfz/src/parser.rs`：新增 `Warning::EffectTypeNotSupported { line, bus, kw_type }`；
-   `finalize_effect` 里按 D3 分类：可处理 ⇒ 只留 `EffectNotProcessed` 的旧文案改成"will be
-   processed in this build"不再成立 ⇒ 改为**仅对不支持的类型**告警（旧变体改名或改义，
-  需在同一提交里改两处判据的期望，见补丁 `0002` 的同类做法）。
+3. `yeban-sfz/src/parser.rs`：沿用 `Warning::EffectNotProcessed { line, bus, kind }`（`parser.rs:543,1743-1747` 已落地）；
+   `finalize_effect` 里按 D3 分类：仅对不支持的类型告警（`fx1..fx4` ＋ `type` 含 `reverb` ⇒ 不再告警，其余仍响亮告警）。
 4. `yeban-engine/src/sfz_instrument.rs`：`PreparedEffect { bus: u8, order: i64, kind: ReverbKind }`、
    `PreparedRegion::sends`、`PreparedSfz::buses`、`SfzVoicePool::buses`、`apply_buses()`、
    `mix_span_into` 增加 `bus: Option<&mut [f32]>` + `send: f32` 两个参数（`None / 0.0` 时行为逐位不变）。
@@ -135,10 +132,10 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
 | :--- | :--- |
 | A. 把 `<effect>` 映射到轨道插入链（`insert.rs`） | 一条 SFZ 文件不该改写工程结构；插入链是**工程状态**（可撤销、可序列化），SFZ 是**音源内部**。混在一起会让"打开一个 sfz"产生 Undo 步 |
 | B. 只对 `<effect bus=main>` 加效果（跳过发送） | `bus=main` 是"主输出"不是"效果链"，给主输出整体加混响等于给整个工程加混响，语义错误 |
-| C. 一次铺 `reverb`/`chorus`/`eq`/`compressor` 四台 | 四套未验证的 `paramN` 映射（本仓未建模）＝四份发明；且 `chorus` 需新器件。先一台跑通总线，按同一形状加第二台 |
-| D. 读 `param1..paramN` 映射到 `ReverbParams` | 编号与含义跨播放器不一致，本仓无该表 ⇒ 属"凭空发明"，违反 `AGENTS.md` §5.7 |
+| C. 一次铺 `reverb`/`chorus`/`eq`/`compressor` 四台 | 四套未验证的 `paramN` 映射（仅 `reverb` 的 param1/param2/param4 已落地映射，见 D4 修订）＝四份发明；且 `chorus` 需新器件。先一台跑通总线，按同一形状加第二台 |
+| D. 读 `param1..paramN` 映射到 `ReverbParams` | 编号与含义跨播放器不一致，除 `reverb` 外本仓无已验证映射表 ⇒ 全量映射仍属"凭空发明"，违反 `AGENTS.md` §5.7 |
 
-## 5. 为什么本票**只到 ADR**（⛔ 没写代码）
+## 5. 为什么本票当初只到 ADR（裁决时的范围说明；§7.4 已落地）
 
 `AGENTS.md` §5.7：**规范缺口不得私自发明答案，裁决写进 ADR 标 `Proposed`，由人类批准**。
 本票的 D2/D3/D4 都是"规范没给、必须自定"的量（发送是否扣干声、缺省 mix、支持哪些 type），
@@ -221,7 +218,7 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
   `SfzVoicePool::warm_buses(plan, frames)`（控制线程）；
   `EngineRuntime::warm_sfz_buses(track, plan, frames)` 把它转给某轨的槽；
   **宿主已接线**：`EngineHost::reload` 与 `publish_project` 都在发布快照后、
-  播放前逐轨预热（`engine_host.rs`）。`synth.rs` 渲染入口另有兜底
+  播放前逐轨预热（`crates/yeban-app/src/engine_host.rs`，`reload` :2229、`publish_project` :2601）。`synth.rs` 渲染入口另有兜底
   （`frames`／器件表未变时**严格空操作**，不会逐块重建）。
 * **告警口径收紧**（D3 修订）：`fx1..fx4` ＋ `type` 含 `reverb` ⇒ **不再**
   `Warning::EffectNotProcessed`；其余（`main`/`aux*`/`midi`、非 reverb）**仍然响亮告警**
@@ -244,7 +241,7 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
 
 `PreparedSfz` **320 B**（＋8：四槽器件表）、`PreparedRegion` **6328 B**（＋16：
 四路发送）、`SfzVoicePool` **10520 B**（＋8：`Option<Box<BusBank>>`；＋8：判据仪器 `bus_builds: u64`）、
-`EngineRuntime` **47888 B**（未变，余量 156912 ≥ 8192）。
+`EngineRuntime` **57840 B**（红线 204800 B，余量 146960 B；三处独立实测一致，见 REPORT §3）。
 `bus_insert.rs` 与 `sfz_instrument.rs` 里 7 处尺寸钉已同步（每处都写明＋B 的来源）。
 
 #### 7.4.9 D12 运行期半边：CC 每块热改旋钮（不重建）
@@ -327,7 +324,7 @@ ARIA 与厂商自定义之间也不通用（本仓的 `<effect>` 段**没有**�
 
 1. **`dsp_order` 排序**：每条总线本片只接一台器件 ⇒ 排序位**不可观测**，⛔ 未落地判据。
 2. **`aux*`/`main`/`midi` 总线**：D1 已否决，继续**只告警**。
-3. **`paramN`**：D4 决定不读 ⇒ 混响参数是固定缺省。
+3. **`paramN`**：D4 修订已读 —— `reverb` 的 param1/param2/param4 映射到 size/damp/predelay，显式 `paramN` 优先于 `set_ccN`；未给出的仍走固定缺省。
 4. ~~立体声腿不接总线~~ ⇒ **已接**（见 §7.4.5 / D9）。判据 SFX-8 已从
    "缺口钉"翻成**功能判据**：`effect1=0` 两声道逐位不变；`effect1=100` 两声道
    都在 7..12 块出现尾巴，且居中源的左右尾巴逐位相同。
