@@ -6,7 +6,7 @@
 Yeban's "drum machine" has two entries: a \textbf{generation path} (pick a style, generate a new clip) and a \textbf{16-step grid editor} (edit an existing drum pattern). On the generation path you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing, then what Yeban can actually do and what it cannot.
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 correction}: there are \textbf{26} factory styles (not the old 14), registered in \texttt{FACTORY\_SOURCES}. The family table lists only the original 14; 12 newer styles are anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage and tech-house.
+  \item \textbf{T-FIX-2005552 correction}: there are \textbf{26} factory styles (not the old 14), registered in \texttt{FACTORY\_SOURCES}. The family table lists all 26; the 12 newer styles are anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage and tech-house.
   \item Landing rule: GUI/TUI drum generation \textbf{always creates a new drum track} (project BPM preserved, no SetTempo in the batch). "Selected MIDI track receives the result" is obsolete; only MCP with an explicit \texttt{trackId} lands on an existing MIDI track.
   \item Under the style list the dialog has a row of \textbf{loop-role buttons} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) deciding which loop phrase is generated.
 \end{itemize}
@@ -30,7 +30,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
-One track can host only one source, so acoustic and electronic cannot run in parallel on the same track. To use both a sampled kit and the synth drum machine, use two tracks. The electronic key map is GM percussion: core 36 kick, 38 snare, 39 clap, 42 closed hat, 46 open hat; optional 37 rim, 43/45/48 low/mid/high tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 independent 808 bass.
+The engine selects exactly one source per track, in the priority order drum machine, then SFZ, then polyphonic synth. The model is not limited to one source: several may coexist on the same track, but only the selected one sounds and the UI reports which sources are ignored. Consequently acoustic and electronic cannot sound in parallel on one track; to use both a sampled kit and the synth drum machine, use two tracks. The electronic key map is GM percussion: core 36 kick, 38 snare, 39 clap, 42 closed hat, 46 open hat; optional 37 rim, 43/45/48 low/mid/high tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 independent 808 bass.
 
 The acoustic key map follows the bound SFZ program; do not apply the electronic 46 open-hat rule blindly. Some acoustic programs fold the open hat into 42 and control it with CC4 pedal; which map Yeban's default basic kit uses depends on the actual SFZ file, not on this chapter's electronic table.
 
@@ -51,13 +51,13 @@ Hi-hat & Six inharmonic square waves summed → band-pass approximation → very
 Clap & Band-passed white noise × multiple short onsets; the last onset carries a long tail & Edges, burst count, burst spacing/decay, tail decay \\
 \hline
 \end{tabular}
-\caption{Synthesis structures of the five core voices}
+\caption{Synthesis structures of the five core voices (closed and open hi-hat share one row and one recipe)}
 \label{tab:drum-core-voices}
 \end{table}
 
 The "band-pass" here is an approximation built from low-pass stages: \texttt{hihat\_highpass\_hz} is the corner of that low-pass stage, not a band-pass lower edge; the effective passband is narrower than the name suggests. The snare's \texttt{tone\_level} and \texttt{noise\_level} are levels of two components, not an RMS ratio. Treating these names as hardware physical quantities will turn the controls the wrong way.
 
-The other nine voices are three toms (low/mid/high, sharing one tom parameter set), rim, shaker, cowbell, crash, ride, and independent 808 bass. Each has its own frequency, decay, level, and pan, but the structure is still "waveform/noise + envelope + filter", a recipe rather than a circuit model. Kick, snare, and 808 are strictly centered in every factory style; the other voices' panning is style-specific, not global.
+The other nine voices are three toms (low/mid/high), rim, shaker, cowbell, crash, ride, and independent 808 bass. Each voice has its own frequency; the three toms share one decay/level/pan set, while rim, shaker, cowbell, crash, ride, and 808 bass each have independent decay, level, and pan. The structure is still "waveform/noise + envelope + filter", a recipe rather than a circuit model. Kick, snare, and 808 are strictly centered in every factory style; the other voices' panning is style-specific, not global.
 
 The drum machine has 16 slots. A 17th simultaneous trigger steals a sounding slot; a closed-hat trigger fades out all sounding open hats (the reverse is not true: open hat does not choke closed hat). There are no other choke groups, no per-voice independent outputs, and no per-voice sends.
 
@@ -131,7 +131,7 @@ The entry is "Edit → Drum Generation (Drums)...". The dialog's left column lis
 \hline
 Control & Meaning & Range & Default \\
 \hline
-Style & Factory preset, choose one & 26 items & first item \\
+Style & Factory preset, choose one & 26 items & first available; last valid on reopen \\
 Complexity & Density/layers & 0–100 & 50 \\
 Intensity & Velocity scaling & 0–100 & 80 \\
 Swing & Odd-sixteenth delay (per-mille) & UI 500–700 & preset value \\
@@ -144,11 +144,13 @@ Last-bar fill & Replace last bar with fill & on/off & on \\
 \label{tab:drum-dialog}
 \end{table}
 
-Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
+The Style default is not blindly the first item. On the first open, the dialog selects the first available style; on a later open it keeps the last valid selection, and if that style has become unavailable it falls back to the first available one. A style whose required SFZ assets are missing is never selected.
+
+Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Picking a style also generates a preview loop immediately through the same generation path and replaces the previous preview draft, so styles can be compared without stacking loops; the dialog stays open for that comparison. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
 
 \screenshot{drum-gen-dialog}{The "Drum Generation" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.}
 
-\screenshot{drum-track-device-rack}{The generated electronic drum track in the device rack shows the synth drum machine, channel strip, reverb, and optional delay; parameters are read-only.}
+\screenshot{drum-track-device-rack}{The generated electronic drum track in the device rack shows the synth drum machine, channel strip, reverb, and optional delay. The synth drum machine's timbre parameters are read-only.}
 
 \screenshot{drum-clip-piano-roll}{The generated drum clip appears as a column of MIDI notes in the piano roll, editable by key and velocity.}
 
@@ -167,11 +169,11 @@ The entry is Edit $\to$ Drum Step Grid (Pattern)... . It edits a drum clip that 
 \section{What Yeban does not have}
 
 \begin{itemize}
-  \item \textbf{No save entry for custom kits/styles.} The 26 styles are factory read-only; the device card shows drum parameters but cannot turn kick tune or snare decay.
+  \item \textbf{No dedicated save entry for custom drum kits or styles.} The 26 styles are factory read-only; the device card shows the drum machine's timbre parameters read-only. A general track preset can still save the drum track together with its kit and settings.
   \item \textbf{No 808/909 circuit modeling.} The 14 voices are synthesis recipes; "808/909" is a parameter-level recipe, not transistor-level analog modeling, and there is no component spread.
   \item \textbf{No per-voice independent outputs, per-voice sends, or parallel compression.} The drum machine is a summed output (with per-voice pan), not a box with separate outputs.
   \item \textbf{No second choke group.} Only closed hat chokes open hat; crash, toms, and others have no choke.
-  \item \textbf{No second synth drum machine on the same track.} One track, one source; to layer acoustic and electronic, use two tracks.
+  \item \textbf{No second audible synth drum machine on the same track.} The engine selects one source per track (drum machine, then SFZ, then polyphonic synth); multiple sources may coexist in the model, but only the selected one sounds, with an ignore hint. To layer acoustic and electronic, use two tracks.
 \end{itemize}
 
 \section{Help-topic mapping}
