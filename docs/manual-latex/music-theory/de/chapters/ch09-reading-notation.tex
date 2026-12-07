@@ -28,10 +28,10 @@ Die fünf Linien des Bassschlüssels sind von unten nach oben G2, B2, D3, F3 und
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
   \foreach \y in {0,1,2,3,4} {\draw[gray] (0,\y) -- (10,\y);}
   \draw[gray] (0,-1) -- (10,-1);
-  \node[left,font=\tiny] at (0,4) {fifth line};
-  \node[left,font=\tiny] at (0,0) {first line};
-  \node[left,font=\tiny] at (0,-1) {ledger};
-  \node[below,font=\tiny] at (0.3,-1.55) {treble clef};
+  \node[left,font=\tiny] at (0,4) {fünfte Linie};
+  \node[left,font=\tiny] at (0,0) {erste Linie};
+  \node[left,font=\tiny] at (0,-1) {Hilfslinie};
+  \node[below,font=\tiny] at (0.3,-1.55) {Violinschlüssel};
   \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
     \fill (\x,\y) ellipse (0.10 and 0.07);
     \node[above=1pt,font=\tiny] at (\x,\y) {\n};
@@ -56,13 +56,13 @@ Eine Pause bedeutet ``hier kein Klang'', mit Dauern, die den Notennamen entsprec
 \begin{minipage}{0.94\linewidth}
 \centering
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
-  \foreach \r/\lab/\w in {0/whole/4,1/half/2,2/quarter/1,3/eighth/0.5} {
+  \foreach \r/\lab/\w in {0/Ganze Note/4,1/Halbe Note/2,2/Viertelnote/1,3/Achtelnote/0.5} {
     \draw[fill=gray!10] (0,-\r*0.8) rectangle ++(\w,0.45);
     \node[left,font=\tiny] at (0,-\r*0.8+0.22) {\lab};
-    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} beat(s)};
+    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} Schlag(e)};
   }
   \foreach \x in {0,1,2,3,4} {\draw[gray!35] (\x,0.1) -- (\x,-2.5);}
-  \node[below,font=\tiny] at (2,-2.55) {4/4, four beats per bar};
+  \node[below,font=\tiny] at (2,-2.55) {4/4, vier Schläge pro Takt};
 \end{tikzpicture}
 
 Abbildung 9-2: Proportionale Längen von vier gängigen Notenwerten in 4/4. Die Länge folgt der Schlagzahl, nicht der sichtbaren Größe des Notenkopfes.
