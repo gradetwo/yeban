@@ -34466,6 +34466,12 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
             let weak = weak.clone();
             let name = entry.name.clone();
             std::thread::spawn(move || {
+                // T-FIX-2014203 / LAT-U15：进度投递节流。`download_installer`
+                // 每 64KB 回调一次，旧代码每次都唤醒事件循环；这里只在百分点
+                // 变化或满 100ms 时投递。终态由线程结束后的另一次
+                // `invoke_from_event_loop` 单独投递，不经过这道门。
+                let mut last_percent = -1_i32;
+                let mut last_emit = std::time::Instant::now();
                 let result =
                     crate::vst3_catalog::download_installer(&target, &dir, |received, total| {
                         let fraction = total.map_or(0.0, |total| {
@@ -34475,6 +34481,16 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
                                 received as f32 / total as f32
                             }
                         });
+                        let percent = (fraction * 100.0) as i32;
+                        if !crate::vst3_catalog::should_emit_vst3_download_progress(
+                            percent,
+                            last_percent,
+                            last_emit.elapsed().as_millis(),
+                        ) {
+                            return;
+                        }
+                        last_percent = percent;
+                        last_emit = std::time::Instant::now();
                         let weak = weak.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = weak.upgrade() {

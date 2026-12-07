@@ -260,6 +260,24 @@ pub struct InstallFailure {
     pub message: String,
 }
 
+/// VST3 下载进度投递节流（T-FIX-2014203 / LAT-U15）：两次投递至少隔 100ms，
+/// 或进度前进 ≥1 个百分点就立刻投递。终态（成功/失败）由下载线程结束后的
+/// 另一次 `invoke_from_event_loop` 单独投递，不经过这道门。
+pub const VST3_DOWNLOAD_PROGRESS_INTERVAL_MS: u64 = 100;
+
+/// VST3 下载进度是否值得投递一次（纯函数，合成时间可测）。
+///
+/// 规则与 `sound_library::should_emit_progress` 同形：百分点变化立刻发，
+/// 否则至少隔 [`VST3_DOWNLOAD_PROGRESS_INTERVAL_MS`] 再发。
+#[must_use]
+pub fn should_emit_vst3_download_progress(
+    percent: i32,
+    last_percent: i32,
+    elapsed_ms: u128,
+) -> bool {
+    percent != last_percent || elapsed_ms >= u128::from(VST3_DOWNLOAD_PROGRESS_INTERVAL_MS)
+}
+
 /// 从官方地址下载安装包到 dir：.part → 成功改名，失败删除半成品并返回响亮原因。
 ///
 /// # Errors
@@ -442,5 +460,20 @@ mod tests {
             failure.message
         );
         assert!(!dir.join("never.zip").exists(), "失败不得留下目标文件");
+    }
+
+    /// T-FIX-2014203 / LAT-U15 判据：VST3 下载进度节流门 —— 百分点变化立刻发，
+    /// 否则至少隔 100ms；合成时间钉边界。
+    #[test]
+    fn vst3_download_progress_emit_is_throttled_by_percent_or_time() {
+        // 百分点变化 ⇒ 立刻发（哪怕刚发过）；首发（last = -1）也立刻发。
+        assert!(should_emit_vst3_download_progress(11, 10, 0));
+        assert!(should_emit_vst3_download_progress(0, -1, 0));
+        // 百分点没变且时间未到 ⇒ 不发（这正是无节流时洪泛的根源）。
+        assert!(!should_emit_vst3_download_progress(10, 10, 0));
+        assert!(!should_emit_vst3_download_progress(10, 10, 99));
+        // 到了 100ms ⇒ 发。
+        assert!(should_emit_vst3_download_progress(10, 10, 100));
+        assert!(should_emit_vst3_download_progress(10, 10, 500));
     }
 }
