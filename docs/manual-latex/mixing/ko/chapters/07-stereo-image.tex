@@ -168,7 +168,7 @@ SFZ 파라미터 & 의미 & 범위 & 기본값 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-순서는 \texttt{pan} → \texttt{width} → \texttt{position}이다. \texttt{width}와 \texttt{position}은 스테레오 샘플에만 적용된다. 모노 샘플의 보이스는 분리 채널 경로로 들어가지 않으므로 값이 적용되지 않는다. 기본 조합(\texttt{width=100}, \texttt{position=0})은 비트 단위로 단락되어 부동소수 연산을 하지 않는다. 세 값 모두 로드 시 $-100$--$100$으로 클램프되며, 범위를 벗어난 값은 \texttt{ClampedStaticValue} 경고를 낸다.
+순서는 \texttt{pan} → \texttt{width} → \texttt{position}이다. \texttt{width}와 \texttt{position}은 스테레오 샘플에만 적용된다. 모노 샘플의 보이스는 분리 채널 경로로 들어가지 않으므로 값이 적용되지 않는다. 기본 조합(\texttt{width=100}, \texttt{position=0})은 비트 단위로 단락되어 부동소수 연산을 하지 않는다. 세 값 모두 로드 시 $-100$--$100$으로 클램프되며, 범위를 벗어난 값은 \texttt{ClampedStaticValue} 경고를 낸다. 그러나 현재 버전에서는 SFZ 샘플이 모노 PCM으로 평탄화되고 이 스테레오 width/position 경로는 연결되지 않았으므로, 위 식은 장비 계약일 뿐이며 SFZ 리전에서는 현재 들리지 않는다.
 
 Yeban은 모노와 스테레오 샘플 파일을 읽을 수 있지만 UI에는 SFZ 리전 이미지 편집기가 없다. 이 값들은 SFZ 파일에만 존재한다. 현재 버전은 리전 \texttt{pan}/\texttt{width}/\texttt{position}의 그래픽 편집기를 \textbf{제공하지 않는다}.
 

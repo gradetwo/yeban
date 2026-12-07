@@ -261,7 +261,7 @@ valores não são aplicados. A combinação padrão (\texttt{width=100},
 \texttt{position=0}) faz um curto-circuito bit a bit e não executa nenhum
 trabalho de ponto flutuante. Os três são limitados a $-100$--$100$ no
 carregamento; valores fora da faixa levantam um aviso
-\texttt{ClampedStaticValue}.
+\texttt{ClampedStaticValue}. No entanto, na versão atual os samples SFZ são achatados para PCM mono e este caminho estéreo de width/position não está conectado, de modo que a fórmula é apenas o contrato do dispositivo e não é audível atualmente para as regiões SFZ.
 
 O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
 não tem editor de imagem de região SFZ; esses valores existem somente no

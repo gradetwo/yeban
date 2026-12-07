@@ -168,7 +168,7 @@ SFZ パラメータ & 意味 & 範囲 & 初期値 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-順序は \texttt{pan} → \texttt{width} → \texttt{position} である。\texttt{width} と \texttt{position} はステレオサンプルにだけ適用される。モノサンプルのボイスは分割チャンネル経路へ入らず、値は適用されない。初期の組み合わせ（\texttt{width=100}、\texttt{position=0}）はビット単位で短絡し、浮動小数点演算を行わない。三つとも読み込み時に $-100$〜$100$ へクランプされる。範囲外の値は \texttt{ClampedStaticValue} 警告を出す。\texttt{width=0} のとき両チャンネルは $(L+R)\cdot\sqrt{2}/2$ となり、$+3$ dB の合算補償を内包した合成モノになる。チャンネルストリップの幅 $0$ がミッド $0.5(L+R)$ だけを残すのとは異なる。
+順序は \texttt{pan} → \texttt{width} → \texttt{position} である。\texttt{width} と \texttt{position} はステレオサンプルにだけ適用される。モノサンプルのボイスは分割チャンネル経路へ入らず、値は適用されない。初期の組み合わせ（\texttt{width=100}、\texttt{position=0}）はビット単位で短絡し、浮動小数点演算を行わない。三つとも読み込み時に $-100$〜$100$ へクランプされる。範囲外の値は \texttt{ClampedStaticValue} 警告を出す。\texttt{width=0} のとき両チャンネルは $(L+R)\cdot\sqrt{2}/2$ となり、$+3$ dB の合算補償を内包した合成モノになる。チャンネルストリップの幅 $0$ がミッド $0.5(L+R)$ だけを残すのとは異なる。ただし現行バージョンでは SFZ サンプルはモノラル PCM へ平坦化され、このステレオ width/position 経路は配線されていないため、上記の式はデバイスの契約にすぎず、SFZ リージョンでは現在聴こえない。
 
 Yeban はモノとステレオのサンプルファイルを読めるが、UI に SFZリージョンのイメージエディタはない。これらの値は SFZ ファイル内にだけ存在する。現行版はリージョンの \texttt{pan}／\texttt{width}／\texttt{position} のグラフィカルエディタを\textbf{提供しない}。
 
