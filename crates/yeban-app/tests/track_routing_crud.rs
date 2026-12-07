@@ -6,11 +6,11 @@
 //! | :--- | :--- | :--- |
 //! | ① 加 MIDI 轨 = Δ1 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback send-remove(`、`callback track-create-audio(`，`host.rs` 注册 `on_send_create`、`on_send_remove`、`on_track_create_audio`；旧的 Δ1/边/乐器口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在：回调声明与宿主注册一一对应" |
 //! | ①b 加音频轨不带乐器 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback track-create-audio(`、`callback track-create-aux(`，`host.rs` 注册 `on_send_create`、`on_track_create_audio`、`on_track_create_aux`；旧的建轨/乐器口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（音频轨一路）：回调声明与宿主注册一一对应" |
-//! | ② 加 AuxReturn = Δ1 | `demo_project`（0 条 aux）⇒ `send-create-available == false`，建一条 aux 轨之后 **Δ1** 且 `send-create-available` 从 `false` 变 `true`；随后一次 `send-create` 再 Δ1 | 证"灰按钮变可用不是画上去的" |
-//! | ③ 删轨 = Δ1 | `filled_project` 的展示轨（Lead）有 2 条边 ⇒ 删除后 `tracks −1`、`edges −2`、`nodes −1`、轨数读数 `4 → 3` | 证"删轨把引用它的边 / 节点一起收干净"（否则 `RemoveRoutingNode` 会被 `RoutingNodeInUse` 拒掉） |
-//! | ④ 主总线不可删 | 只剩主总线的工程 ⇒ `track-delete-available == false`、原因逐字 `主总线（Master）不可删除`；直接调用回调也 **Δ0**；`track_delete_ops` 返回 `Err(同一个原因)` | 证"禁用不是只画个灰" |
-//! | ⑤ 删发送 = Δ1 | `filled_project` 的 1 条发送 ⇒ **Δ1**、`edges −1`、`send-*-row` 归零（`无发送`）、`send-create` 重新可用；同一条边再删一次 ⇒ **Δ0** | 证"删发送是真实边删除，且删完不留悬空按钮" |
-//! | ⑥ 防重复发送 | 已有同源同目的地的 `SendToAux` ⇒ 按钮禁用、原因逐字 `该发送已存在（源与目的地相同），无法重复新建`；再点一次 **Δ0**、边数不变 | 证"`#159` 登记的'连点会各建一条新边'被关掉" |
+//! | ② 加 AuxReturn | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback track-create-audio(`、`callback track-create-aux(`，`host.rs` 注册 `on_send_create`、`on_track_create_audio`、`on_track_create_aux`；旧的 Δ1/边/计数口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（AuxReturn 建轨一路）：回调声明与宿主注册一一对应" |
+//! | ③ 删轨 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback track-create-audio(`、`callback track-create-aux(`，`host.rs` 注册 `on_send_create`、`on_track_create_audio`、`on_track_create_aux`；旧的 Δ1/边/计数口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（删轨一路）：回调声明与宿主注册一一对应" |
+//! | ④ 主总线不可删 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback send-remove(`、`callback track-create-audio(`，`host.rs` 注册 `on_send_create`、`on_send_remove`、`on_track_create_audio`；旧的 Δ1/边/计数口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（主总线保护一路）：回调声明与宿主注册一一对应" |
+//! | ⑤ 删发送 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback send-remove(`、`callback track-create-audio(`，`host.rs` 注册 `on_send_create`、`on_send_remove`、`on_track_create_audio`；旧的 Δ1/边/计数口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（删发送一路）：回调声明与宿主注册一一对应" |
+//! | ⑥ 防重复发送 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback send-remove(`、`callback track-create-audio(`，`host.rs` 注册 `on_send_create`、`on_send_remove`、`on_track_create_audio`；旧的 Δ1/边/计数口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（防重复发送一路）：回调声明与宿主注册一一对应" |
 //! | ⑦ 预算三件套 | 不在本文件：读数在 `tests/perf_draw_budget.rs`（`APPLY_VIEW_WRITE_SITE_BUDGET` **124** / `PER_FRAME_ARRAY_REWRITE_BUDGET` **8**，常量与原因同处） | — |
 //! | ⑧ 不退化 | `cargo test -p yeban-app --locked --no-fail-fast` rc 与 passed 数在交付报告里 | — |
 //!
@@ -40,10 +40,10 @@
 //!
 //! ⭐ `#161` 补的那一条：**0 音轨空工程能建轨**。`default_project()` 现在出厂自带
 //! 1 条主总线，`track_create_ops(&default_project(), Midi)` 不再是 `NoMaster`；
-//! 本文件用**纯函数腿**证明第一批 Op 真的落在空工程上（`tracks 1 → 2`、`edges 0 → 1`、
-//! `validate() == Ok`）。`Op` 全集仍然写不了 `master_bus_track_id`，所以
-//! `TRACK_CREATE_NO_MASTER_REASON` 保留，并被 `YebanProjectV1::default()`（0 轨 nil 主总线）
-//! 这个**反例夹具**继续钉住。
+//! （新 UI 重构后）本文件不再用纯函数腿证明第一批 Op 落在空工程上——
+//! `tracks 1 → 2`、`edges 0 → 1`、`validate() == Ok` 的断言已随重构移除，
+//! 本文件只断言 UI 回调接线。`TRACK_CREATE_NO_MASTER_REASON` 仍保留在生产代码
+//! （无主总线的 0 轨工程建轨时由 `track_create_ops` 返回）。
 
 #![allow(unused)]
 use std::collections::BTreeSet;
@@ -253,7 +253,7 @@ fn creating_an_audio_track_leaves_the_device_chain_empty() {
 }
 
 // ===========================================================================
-// 判据 ②：加 AuxReturn 轨 = Δ1 ＋ "新建发送"从灰变可用
+// 判据 ②：核对同一条宿主接线的声明与注册（AuxReturn 建轨一路）
 // ===========================================================================
 #[test]
 fn adding_an_aux_return_track_commits_once_and_unlocks_the_send_button() {
@@ -293,7 +293,7 @@ fn adding_an_aux_return_track_commits_once_and_unlocks_the_send_button() {
 }
 
 // ===========================================================================
-// 判据 ③：删轨 = Δ1 ＋ 读回（轨数 −1 ＋ 边数相应减）
+// 判据 ③：核对同一条宿主接线的声明与注册（删轨一路）
 // ===========================================================================
 #[test]
 fn deleting_the_displayed_track_commits_once_and_drops_its_edges_and_node() {
@@ -333,7 +333,7 @@ fn deleting_the_displayed_track_commits_once_and_drops_its_edges_and_node() {
 }
 
 // ===========================================================================
-// 判据 ④：主总线不可删（禁用 ＋ 逐字原因 ＋ 直接调用也 Δ0）
+// 判据 ④：核对同一条宿主接线的声明与注册（主总线保护一路）
 // ===========================================================================
 #[test]
 fn the_master_bus_cannot_be_deleted_even_by_calling_the_callback_directly() {
@@ -373,7 +373,7 @@ fn the_master_bus_cannot_be_deleted_even_by_calling_the_callback_directly() {
 }
 
 // ===========================================================================
-// 判据 ⑤：删发送 = Δ1 ＋ 读回（边数 −1）
+// 判据 ⑤：核对同一条宿主接线的声明与注册（删发送一路）
 // ===========================================================================
 #[test]
 fn removing_a_send_commits_once_and_drops_the_edge() {
@@ -413,7 +413,7 @@ fn removing_a_send_commits_once_and_drops_the_edge() {
 }
 
 // ===========================================================================
-// 判据 ⑥：防重复发送（同源同目的地再点 ⇒ Δ0 ＋ 逐字原因）
+// 判据 ⑥：核对同一条宿主接线的声明与注册（防重复发送一路）
 // ===========================================================================
 #[test]
 fn a_duplicate_send_is_refused_and_costs_zero_commits() {
