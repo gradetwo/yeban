@@ -302,12 +302,14 @@ Web 音乐创作先驱（如 BandLab [1]、Soundtrap [2]）虽然实现了浏览
 | **`clack` (CLAP)** | MIT / Apache-2.0 | `yeban-plugin-host` CLAP 宿主 | 极低（现代开放友好许可）。针对宿主加载专有 CLAP 插件的法律争议，夜半在 `LICENSE` 中显式附加了 GPLv3 §7 允许的 CLAP 专有插件动态加载例外条款。 |
 | **`nih-plug`** | GPL-3.0 / MPL-2.0 | `yeban-vst` (对外插件包装) | 物理隔离于独立 crate `yeban-vst`；拆分独立 Cargo features（`vst3` 与 `clap`），默认不启用 `vst3`；在 `cargo-deny` 的 `deny.toml` 中精细化配置排除规则。**⚠️ 维护模式风险**：`nih-plug` 处于 maintenance mode，须评估社区 fork 或自研最小包装层 (RSK-35)。 |
 | **`symphonia`** | MPL-2.0 | `yeban-decode` 全局解码 | 低，作为独立 crate 引用，不修改其内部源码，符合 MPL-2.0 隔离要求。 |
-| **`hound`, `midly`** | MIT / Apache-2.0 | WAV 读写与 MIDI 解析 | 零风险，直接静态编译。 |
-| **`rubato`, `biquad`** | MIT | 重采样与参数滤波 | 零风险，直接静态编译。 |
+| **`hound` 3.5.1** | Apache-2.0 | WAV 读写 | 零风险，直接静态编译。 |
+| **`midly` 0.5.3** | Unlicense（作者 negamartin） | MIDI 解析 | 零风险，直接静态编译。 |
+| **`rubato` 5.0.1** | MIT OR Apache-2.0 | 高精 sinc 重采样 | 零风险，直接静态编译。 |
+| **`biquad`（当前未引入）** | MIT OR Apache-2.0 | 参数滤波（规划） | 机器清单 `Cargo.lock` 无此包；crates.io 最新 0.6.0 的 Cargo.toml 声明 MIT OR Apache-2.0，当前未进入编译。 |
 | **`signalsmith-stretch`** | MIT | 弹性拉伸与变调 | 零风险（采用宽松 MIT 替代 GPL 的 Rubber Band）。 |
 | **`rstar`** | MIT / Apache-2.0 | 钢琴卷帘空间索引 | 零风险，宽松双许可，纯 safe Rust 实现。 |
 | **`yrs` (Yjs Rust)** | MIT | 多 Agent 协同编曲 (v1.5.0) | 零风险，宽松 MIT 许可，与 Yjs 二进制协议兼容。 |
-| **`rtrb`** | Apache-2.0 | SPSC 无锁环形队列 | 零风险，Apache-2.0 宽松许可，实时安全。 |
+| **`rtrb` 0.4.0** | MIT OR Apache-2.0 | SPSC 无锁环形队列 | 零风险，MIT/Apache-2.0 双许可，实时安全。 |
 | **`cpal`** | Apache-2.0 / MIT | 跨平台音频 I/O | 零风险，宽松双许可，RustAudio 组织维护。 |
 | **`midir`** | MIT | 物理 MIDI 输入 | 零风险，宽松 MIT 许可。 |
 | **`Noto Sans CJK` / 开源字体** | SIL Open Font License 1.1 | 界面中英文字符渲染 | 零风险，符合开源字体分发要求，字体许可声明保存于 `assets/fonts/LICENSES.md`。 |
