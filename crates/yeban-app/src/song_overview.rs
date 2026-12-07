@@ -703,6 +703,9 @@ fn bools(values: &[bool]) -> ModelRc<bool> {
 /// 它是 `hover-requested` 回调的写面，不是数据注入面。
 pub fn apply_song_overview(ui: &MainWindow, overview: &SongOverview) {
     ui.set_song_overview_total_bars(i32::try_from(overview.total_bars).unwrap_or(i32::MAX));
+    // L-07：总览画布最多 128 个像素桶，节点数锁定常数级（⛔ 随数百分小节线性增长）。
+    let bucket_count = overview.total_bars.min(128);
+    ui.set_song_overview_bucket_count(i32::try_from(bucket_count).unwrap_or(i32::MAX));
     ui.set_song_overview_span_ticks(i32::try_from(overview.span_ticks).unwrap_or(i32::MAX));
     ui.set_song_overview_key_signature(overview.key_signature.clone().into());
     ui.set_song_overview_tension(floats(&overview.tension));

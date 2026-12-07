@@ -235,6 +235,16 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     ui.set_bar_count(bar_count);
     ui.set_bar_width_px(bar_width_px);
     let density = grid_density(bar_width_px, i32::from(view.time_signature_numerator));
+    // L-07：标尺刻度只投可见窗口；.slint 单层 for 消费（⛔ 无三层 for / 幽灵节点）。
+    let ruler_ticks = arrangement_ruler_ticks(
+        &view.bar_positions,
+        bar_start,
+        bar_count,
+        bar_width_px,
+        density,
+        i32::from(view.time_signature_numerator),
+    );
+    ui.set_ruler_ticks(slint::ModelRc::new(slint::VecModel::from(ruler_ticks)));
     ui.set_grid_label_stride(density.label_stride_bars);
     ui.set_grid_line_unit(density.line_unit_bars);
     ui.set_grid_show_beat_ticks(density.show_beat_ticks);
@@ -253,6 +263,16 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     ui.set_roll_grid_first_tick(tick_to_i32_saturating(first_tick));
     ui.set_roll_grid_bar_ticks(tick_to_i32_saturating(view.bar_length_ticks));
     ui.set_roll_grid_beat_ticks(tick_to_i32_saturating(beat_ticks));
+    // L-07：纵向网格线只铺可见宽度（+3 条余量），⛔ 不再固定 240 条后靠 visible 过滤。
+    let grid_px = (step_ticks as f32 / view.ticks_per_pixel.max(1) as f32).max(1.0);
+    let grid_line_count = if viewport_width.is_finite() && viewport_width > 0.0 {
+        ((viewport_width / grid_px).ceil() as i32)
+            .saturating_add(3)
+            .clamp(0, 4096)
+    } else {
+        0
+    };
+    ui.set_roll_grid_line_count(grid_line_count);
     // `[ROAD-M3-002 / BASELINE-003]` **视口裁剪**：只注入可见窗口内的音符。
     // 七个平行数组（ulids / velocities / positions / widths / ys / has_micro_timing / labels）必须共用**同一**索引集，
     // 否则语义 ID 与力度会和几何错位 —— 所以用 `visible_notes` 一次取走，而不是各数组各裁一遍。
@@ -400,6 +420,63 @@ fn reset_horizontal_view_to_start(ui: &MainWindow, undo: Option<&UndoPort>) {
             ui.set_bar_start_index(0);
         }
     }
+}
+
+/// L-07：把编曲标尺的可见刻度（小节 / 拍 / 细分）扁平化成 `RulerTick` 模型。
+///
+/// 只投影 `bar_ruler_readout` 已经裁出的窗口（可见小节 + 2），隐藏刻度不再实例化；
+/// 几何口径与旧 `.slint` 三层 for 逐位一致：小节宽来自 `bar_positions` 相邻差，
+/// 拍/细分按同一小节宽等分。⛔ 不在界面里再做一层 `visible:false` 过滤。
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn arrangement_ruler_ticks(
+    bar_positions: &[f32],
+    bar_start: i32,
+    bar_count: i32,
+    bar_width_px: f32,
+    density: GridDensity,
+    beats_per_bar: i32,
+) -> Vec<RulerTick> {
+    if bar_count <= 0 || bar_width_px <= 0.0 || !bar_width_px.is_finite() {
+        return Vec::new();
+    }
+    let beats = beats_per_bar.max(1);
+    let mut ticks = Vec::new();
+    for offset in 0..bar_count {
+        let absolute = bar_start.saturating_add(offset);
+        // 小节刻度只在线条单位的整数倍上画（与 grid_density 同一读数）。
+        if absolute % density.line_unit_bars.max(1) != 0 {
+            continue;
+        }
+        let index = usize::try_from(absolute).unwrap_or(usize::MAX);
+        let bar_x = bar_positions
+            .get(index)
+            .copied()
+            .filter(|x| x.is_finite())
+            .unwrap_or(absolute as f32 * bar_width_px);
+        ticks.push(RulerTick { x: bar_x, kind: 0 });
+        if !density.show_beat_ticks {
+            continue;
+        }
+        let beat_px = bar_width_px / beats as f32;
+        for beat in 1..beats {
+            ticks.push(RulerTick {
+                x: bar_x + beat as f32 * beat_px,
+                kind: 1,
+            });
+        }
+        if density.subdiv_per_beat > 0 {
+            let subdiv = density.subdiv_per_beat as f32;
+            for beat in 0..beats {
+                for sub in 1..density.subdiv_per_beat {
+                    ticks.push(RulerTick {
+                        x: bar_x + beat as f32 * beat_px + sub as f32 * beat_px / subdiv,
+                        kind: 2,
+                    });
+                }
+            }
+        }
+    }
+    ticks
 }
 
 fn bar_ruler_readout(bar_positions: &[f32], viewport_width: f32, scroll_x: f32) -> (i32, i32, f32) {
@@ -55808,7 +55885,7 @@ mod pencil_op_tests {
     }
 }
 
-use crate::ui::{EqTrackData, TimelineBlockData, TrackData};
+use crate::ui::{EqTrackData, RulerTick, TimelineBlockData, TrackData};
 
 // ===========================================================================
 // 重构 UI(Aether) 的交互回调 —— 新组件树触发的回调名

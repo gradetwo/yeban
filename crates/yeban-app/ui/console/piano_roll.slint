@@ -185,7 +185,11 @@ export component PianoRoll inherits Rectangle {
     // ⭐ T-FIX-1130：卷帘顶部独立小节/拍号标尺。横向刻度与投影的
     // `bar-start-index` / `bar-width-px` 同一份读数 ⇒ 标尺、网格、音符不会各算一套。
     in property <int> bar-start-index: 0;
+    // L-07：只投可见小节窗口（host 的 bar_ruler_readout：可见数 + 2）。
+    in property <int> bar-count: 0;
     in property <length> bar-width-px: 0px;
+    // L-07：纵向网格线可见条数（host 按 step / viewport 算；⛔ 固定 240 条）。
+    in property <int> grid-line-count: 240;
     in property <int> beats-per-bar: 4;
     in property <string> meter-label: "4/4";
     // ⭐ T-FIX-1130：卷帘专用缩放状态。横向走宿主窗口的 `roll-ticks-per-pixel`，
@@ -581,7 +585,7 @@ export component PianoRoll inherits Rectangle {
         }
 
         // 每小节一格：左沿一条实线 + 小节号；格内按 `beats-per-bar` 画拍线。
-        for bar_i in 96 : Rectangle {
+        for bar_i in root.bar-count : Rectangle {
             x: Tokens.space-5 + bar_i * root.bar-px - root.bar-phase;
             y: 0;
             width: max(0px, root.bar-px);
@@ -735,77 +739,82 @@ export component PianoRoll inherits Rectangle {
         accessible-id: "piano-roll-keys";
         accessible-label: @tr("钢琴键列");
 
-        // 白键之间的分隔：只有当本行与下一行都是白键时才是"两颗白键贴着"
+        // L-07：键列从 6 个平行 `for key_index` 收成**单一行循环**（同一行内按状态
+        // 画分隔线 / 黑键帽 / 试听高亮 / C 锚点 / 音名）。节点仍按 roll-rows 线性，
+        // 但不再为每种状态各跑一遍、各实例化一遍整列。
         for key_index in root.roll-rows : Rectangle {
-            visible: root.row-is-white(key_index);
             x: 0px;
-            y: root.row-height * key_index + root.row-height - 1px;
+            y: root.row-height * key_index;
             width: parent.width;
-            height: 1px;
-            background: Tokens.roll-key-split;
-        }
+            height: root.row-height;
+            background: transparent;
 
-        // 短黑键：宽度只有白键的 6 成，纵向留缝 ⇒ 看得出是"夹在白键中间"
-        // 2026-11-19 实机复核：原来是 9px 高 + 3px 圆角，在 14px 音高车道上渲染成
-        // 一颗**胶囊开关**（6× 帧里就是两个悬空的圆角深色药丸），不像琴键 ——
-        // 琴键列是创作者的音高地图，形状读错就没法当参照。改成 12px 高、1px 圆角，
-        // 键帽顶到车道上下各留 1px 缝，读起来才是"压在白键上的黑键"。
-        for key_index in root.roll-rows : Rectangle {
-            visible: !root.row-is-white(key_index);
-            x: 0px;
-            y: root.row-height * key_index + 1px;
-            width: 30px;
-            height: 12px * Math.max(1.0, Math.min(2.0, root.v-zoom));
-            border-radius: 1px;
-            background: root.audition-active-row == key_index ? Tokens.selection : (Tokens.texture-physical ? Tokens.roll-key-cap-brush : Tokens.roll-key-black-brush);
-            border-width: 1px;
-            border-color: root.audition-active-row == key_index ? Tokens.selection : Tokens.roll-key-edge;
-
-            // 键帽受光面（只拟物，扁平不描高光）
-            if Tokens.texture-physical : Rectangle {
-                x: 1px;
-                y: 1px;
-                width: parent.width - 3px;
-                height: 2px;
-                background: Tokens.bevel-light;
+            // 白键分隔线：只有本行是白键才画（与下一行白键贴合）。
+            Rectangle {
+                visible: root.row-is-white(key_index);
+                x: 0px;
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Tokens.roll-key-split;
             }
-        }
 
-        // 试听/敲击时整行提亮（白键行同样显示）
-        for key_index in root.roll-rows : Rectangle {
-            visible: root.audition-active-row == key_index && root.row-is-white(key_index);
-            x: 0px;
-            y: root.row-height * key_index;
-            width: parent.width;
-            height: root.row-height;
-            background: Tokens.selection.with-alpha(0.55);
-        }
+            // 短黑键：宽度只有白键的 6 成，纵向留缝。
+            Rectangle {
+                visible: !root.row-is-white(key_index);
+                x: 0px;
+                y: 1px;
+                width: 30px;
+                height: 12px * Math.max(1.0, Math.min(2.0, root.v-zoom));
+                border-radius: 1px;
+                background: root.audition-active-row == key_index ? Tokens.selection : (Tokens.texture-physical ? Tokens.roll-key-cap-brush : Tokens.roll-key-black-brush);
+                border-width: 1px;
+                border-color: root.audition-active-row == key_index ? Tokens.selection : Tokens.roll-key-edge;
 
-        // C 音（八度锚点）标示点
-        for key_index in root.roll-rows : Rectangle {
-            visible: root.row-pitch(key_index).mod(12) == 0;
-            x: 6px;
-            y: root.row-height * key_index + 6px * root.v-zoom;
-            width: 4px;
-            height: 4px;
-            border-radius: 2px;
-            background: Theme.track-synth;
-        }
+                if Tokens.texture-physical : Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 3px;
+                    height: 2px;
+                    background: Tokens.bevel-light;
+                }
+            }
 
-        // 音名：投影给的前 16 行照旧显示，展开出来的行只画键面（不造假标签）
-        for key_index in root.roll-rows : UiMonoText {
-            // 信息降噪（2026-11-18）：整列只标 C 音锚点，其余音名靠键面形状识别。
-            visible: key_index < root.lane-key-labels.length && root.row-pitch(key_index).mod(12) == 0;
-            x: 36px;
-            y: root.row-height * key_index;
-            width: parent.width - 38px;
-            height: root.row-height;
-            text: key_index < root.lane-key-labels.length ? root.lane-key-labels[key_index] : "";
-            color: Tokens.roll-key-ink;
-            font-size: 9px;
-            font-weight: 400;
-            horizontal-alignment: right;
-            vertical-alignment: center;
+            // 试听/敲击时整行提亮（白键行同样显示）。
+            Rectangle {
+                visible: root.audition-active-row == key_index && root.row-is-white(key_index);
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                background: Tokens.selection.with-alpha(0.55);
+            }
+
+            // C 音（八度锚点）标示点。
+            Rectangle {
+                visible: root.row-pitch(key_index).mod(12) == 0;
+                x: 6px;
+                y: 6px * root.v-zoom;
+                width: 4px;
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.track-synth;
+            }
+
+            // 音名：投影给的前 16 行照旧显示，展开出来的行只画键面（不造假标签）。
+            UiMonoText {
+                visible: key_index < root.lane-key-labels.length && root.row-pitch(key_index).mod(12) == 0;
+                x: 36px;
+                y: 0px;
+                width: parent.width - 38px;
+                height: parent.height;
+                text: key_index < root.lane-key-labels.length ? root.lane-key-labels[key_index] : "";
+                color: Tokens.roll-key-ink;
+                font-size: 9px;
+                font-weight: 400;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
         }
     }
     // ---------------------------------------------------------------- 卷帘网格 (高对比黑白键背景 + 清晰格线)
@@ -855,7 +864,7 @@ export component PianoRoll inherits Rectangle {
         // 下 1/16 = 240 tick = 8px；60 tpp 时自动升为 480 tick（半拍）才保持 8px 线距。
         // 240 条仍按可视宽度铺满（1920px / 8px），scroll 后第一条线取 step 的整数倍，
         // 与音符共用 `tick_to_px`，不会相对音符漂移。
-        for grid_index in 240 : Rectangle {
+        for grid_index in root.grid-line-count : Rectangle {
             property <int> grid-step: Math.max(1, root.grid-step-ticks);
             property <int> grid-tick: root.grid-first-tick + grid_index * grid-step;
             x: Tokens.space-5 + (grid-tick * 1px / Math.max(1, root.ticks-per-pixel)) - root.scroll-x * 1px;

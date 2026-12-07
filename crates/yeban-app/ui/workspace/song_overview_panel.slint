@@ -56,6 +56,14 @@ export component SongOverviewPanel inherits Rectangle {
 
     // ---- 数据输入（src/song_overview.rs 注入，列式形状见 §8.2）----
     in property <int> total-bars: 0;
+    // L-07：像素桶数（host 设 min(total-bars, 128)）；所有逐小节图层按桶绘制。
+    in property <int> bucket-count: 0;
+    /// 桶 → 源小节（取桶左沿对应的真实小节；⛔ 只用于取色/取标签，几何用桶宽）。
+    pure function bucket-source(bucket: int) -> int {
+        root.bucket-count <= 0 || root.total-bars <= 0
+            ? 0
+            : Math.min(root.total-bars - 1, Math.floor(bucket * root.total-bars / root.bucket-count))
+    }
     in property <[float]> tension: [];
     in property <[color]> tension-colors: [];
     in property <[float]> lufs: [];
@@ -245,23 +253,23 @@ export component SongOverviewPanel inherits Rectangle {
             width: parent.width;
             height: parent.height / 8 + 1px;
             visible: root.show-bands;
-            for bar in root.total-bars : Rectangle {
-                x: bar * parent.width / root.total-bars;
+            for bucket in root.bucket-count : Rectangle {
+                x: bucket * parent.width / root.bucket-count;
                 y: 0;
-                width: parent.width / root.total-bars + 1px;
+                width: parent.width / root.bucket-count + 1px;
                 height: parent.height;
-                background: root.band-colors[bar * 8 + (7 - band-row)];
+                background: root.band-colors[root.bucket-source(bucket) * 8 + (7 - band-row)];
             }
         }
 
         // ---- 中层：能量层半透明面积（冰青色 Alpha 0.22，LUFS −36..−6 映射全高）----
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
             // 柱顶 = 画布底 − 归一化高度 × 画布高（`self.height` 不在同一绑定里用，
             // 用显式公式避免自引用）。
-            y: parent.height - max(0.0, min(1.0, (root.lufs[bar] + 36.0) / 30.0)) * parent.height;
-            width: parent.width / root.total-bars + 1px;
-            height: max(0.0, min(1.0, (root.lufs[bar] + 36.0) / 30.0)) * parent.height;
+            y: parent.height - max(0.0, min(1.0, (root.lufs[root.bucket-source(bucket)] + 36.0) / 30.0)) * parent.height;
+            width: parent.width / root.bucket-count + 1px;
+            height: max(0.0, min(1.0, (root.lufs[root.bucket-source(bucket)] + 36.0) / 30.0)) * parent.height;
             background: Tokens.selection;
             opacity: 0.22;
             visible: root.show-energy;
@@ -270,10 +278,10 @@ export component SongOverviewPanel inherits Rectangle {
         // ---- Phase 2（设计稿 §5.1）：谱面力度细虚线（近白 Tokens.skin-text-strong，1.5 px），叠在
         // LUFS 面积上，与能量层同显隐（`show-energy`）。每小节一段居中短线（55%
         // 宽），小节间留白即虚线断点；纵轴与张力线同一 0–1 量程，形状可直接对照。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars + 0.225 * parent.width / root.total-bars;
-            y: (1.0 - root.score-dyn[bar]) * (parent.height - 1.5px);
-            width: 0.55 * parent.width / root.total-bars;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count + 0.225 * parent.width / root.bucket-count;
+            y: (1.0 - root.score-dyn[root.bucket-source(bucket)]) * (parent.height - 1.5px);
+            width: 0.55 * parent.width / root.bucket-count;
             height: 1.5px;
             background: Tokens.skin-text-strong;
             visible: root.show-energy;
@@ -282,46 +290,46 @@ export component SongOverviewPanel inherits Rectangle {
         // ---- Phase 2（设计稿 §3.5）：期望结构包络带（浅灰 Tokens.ink-1，Alpha 0.20）。
         // 每小节一格，纵向 = [envelope-lo, envelope-hi]；无等级（哨兵 −1）不画。
         // 画在能量层之后、张力线之前；带是张力期望，随 `show-tension` 显隐。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
-            y: (1.0 - root.envelope-hi[bar]) * parent.height;
-            width: parent.width / root.total-bars + 1px;
-            height: max(0.0, (root.envelope-hi[bar] - root.envelope-lo[bar])) * parent.height;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
+            y: (1.0 - root.envelope-hi[root.bucket-source(bucket)]) * parent.height;
+            width: parent.width / root.bucket-count + 1px;
+            height: max(0.0, (root.envelope-hi[root.bucket-source(bucket)] - root.envelope-lo[root.bucket-source(bucket)])) * parent.height;
             background: Tokens.ink-1;
             opacity: 0.20;
-            visible: root.show-tension && root.envelope-lo[bar] >= 0.0;
+            visible: root.show-tension && root.envelope-lo[root.bucket-source(bucket)] >= 0.0;
         }
 
         // ---- Phase 2（设计稿 §3.5）：偏离告警高亮（琥珀 Tokens.skin-mute，Alpha 0.18，
         // 贯穿画布全高）。只在 `envelope-alert` 为真的小节画，与期望带同显隐。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
             y: 0;
-            width: parent.width / root.total-bars + 1px;
+            width: parent.width / root.bucket-count + 1px;
             height: parent.height;
             background: Tokens.skin-mute;
             opacity: 0.18;
-            visible: root.show-tension && root.envelope-alert[bar];
+            visible: root.show-tension && root.envelope-alert[root.bucket-source(bucket)];
         }
 
         // ---- 顶层：情绪起伏线（2.5 px + 4 px 深色描边护城河，随调式效价变色）----
         // 护城河：比线宽 8 px 的深色底衬（线上下各 4 px），先画。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
-            y: max(0px, (1.0 - root.tension[bar]) * (parent.height - 2.5px) - 4px);
-            width: parent.width / root.total-bars + 1px;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
+            y: max(0px, (1.0 - root.tension[root.bucket-source(bucket)]) * (parent.height - 2.5px) - 4px);
+            width: parent.width / root.bucket-count + 1px;
             height: 10.5px;
             background: Tokens.skin-inset;
             opacity: 0.55;
             visible: root.show-tension;
         }
         // 线本体：按小节的阶梯段（见文件头注释）。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
-            y: (1.0 - root.tension[bar]) * (parent.height - 2.5px);
-            width: parent.width / root.total-bars + 1px;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
+            y: (1.0 - root.tension[root.bucket-source(bucket)]) * (parent.height - 2.5px);
+            width: parent.width / root.bucket-count + 1px;
             height: 2.5px;
-            background: root.tension-colors[bar];
+            background: root.tension-colors[root.bucket-source(bucket)];
             visible: root.show-tension;
         }
 
@@ -532,29 +540,29 @@ export component SongOverviewPanel inherits Rectangle {
 
         // ---- 上方 14 px：旋律/打击双行疏密脉冲条码 ----
         // 旋律行（8 px）：竖线密度编码 Onset 率，底色饱和度编码长音占空比。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
             y: 0;
-            width: parent.width / root.total-bars;
+            width: parent.width / root.bucket-count;
             height: 8px;
             background: Tokens.skin-meter-low;
-            opacity: root.density-duty[bar] * 0.25;
+            opacity: root.density-duty[root.bucket-source(bucket)] * 0.25;
             visible: root.show-density;
         }
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
-            y: 8px - root.density-pitched[bar] * 8px;
-            width: parent.width / root.total-bars;
-            height: root.density-pitched[bar] * 8px;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
+            y: 8px - root.density-pitched[root.bucket-source(bucket)] * 8px;
+            width: parent.width / root.bucket-count;
+            height: root.density-pitched[root.bucket-source(bucket)] * 8px;
             background: Tokens.skin-meter-low;
             visible: root.show-density;
         }
         // 打击行（6 px）：珊瑚橙竖线，底对齐。
-        for bar in root.total-bars : Rectangle {
-            x: bar * parent.width / root.total-bars;
-            y: 14px - root.density-perc[bar] * 6px;
-            width: parent.width / root.total-bars;
-            height: root.density-perc[bar] * 6px;
+        for bucket in root.bucket-count : Rectangle {
+            x: bucket * parent.width / root.bucket-count;
+            y: 14px - root.density-perc[root.bucket-source(bucket)] * 6px;
+            width: parent.width / root.bucket-count;
+            height: root.density-perc[root.bucket-source(bucket)] * 6px;
             background: Tokens.skin-mute;
             visible: root.show-density;
         }
@@ -571,12 +579,12 @@ export component SongOverviewPanel inherits Rectangle {
         }
 
         // ---- 下方 8 px：小节号与段落结构标签尺（标签由 Rust 算好）----
-        for bar in root.total-bars : UiText {
-            x: bar * parent.width / root.total-bars + 2px;
+        for bucket in root.bucket-count : UiText {
+            x: bucket * parent.width / root.bucket-count + 2px;
             y: 14px;
-            width: parent.width / root.total-bars;
+            width: parent.width / root.bucket-count;
             height: 8px;
-            text: root.ruler-labels[bar];
+            text: root.ruler-labels[root.bucket-source(bucket)];
             color: Tokens.gold;
             font-size: 8px;
             overflow: elide;

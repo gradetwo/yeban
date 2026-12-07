@@ -1,9 +1,9 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 // ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
 // `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
 // `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
 // `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
 export { MarkerListItem } from "transport_bar.slint";
@@ -755,6 +755,10 @@ export component MainWindow inherits Window {
     in-out property <int> bar-start-index: 0;
     in-out property <int> bar-count: 0;
     in-out property <length> bar-width-px: 0px;
+    // L-07：卷帘纵向网格线的可见条数（host 按 step/viewport 算；⛔ 界面不再固定 240 条）。
+    in-out property <int> roll-grid-line-count: 240;
+    // L-07：标尺刻度由 host 只投可见小节窗口（Rust 侧扁平模型；⛔ .slint 不再三层 for）。
+    in-out property <[RulerTick]> ruler-ticks: [];
     in-out property <string> roll-meter-label: "4/4";
     // T-FIX-1130：卷帘纵向专用缩放（1.0..2.0；只缩卷帘音高车道，⛔ 不改编曲轨高）。
     in-out property <float> roll-y-zoom: 1.0;
@@ -1392,6 +1396,8 @@ export component MainWindow inherits Window {
     in-out property <[float]> song-overview-tension: [];
     in-out property <[color]> song-overview-tension-colors: [];
     in-out property <int> song-overview-total-bars: 0;
+    // L-07：总览按像素桶降采样，最多 128 桶；节点数不再随小节线性增长。
+    in-out property <int> song-overview-bucket-count: 0;
     in-out property <int> startup-category: 0;
     in-out property <bool> startup-chooser-open: false;
     // T-ISS：启动器「打开工程」后台加载三格（读盘/解码/核对期间可见、可取消）。
@@ -3070,6 +3076,7 @@ export component MainWindow inherits Window {
                     bar-start-index: root.bar-start-index;
                     bar-count: root.bar-count;
                     bar-width-px: root.bar-width-px;
+                    ruler-ticks: root.ruler-ticks;
                     section-names: root.section-names;
                     section-colors: root.section-colors;
                     section-positions: root.section-positions;
@@ -3496,7 +3503,9 @@ export component MainWindow inherits Window {
                 playhead-ticks: root.playhead-ticks;
                 ticks-per-pixel: root.roll-ticks-per-pixel;
                 bar-start-index: root.bar-start-index;
+                bar-count: root.bar-count;
                 bar-width-px: root.bar-width-px;
+                roll-grid-line-count: root.roll-grid-line-count;
                 beats-per-bar: root.beats-per-bar;
                 meter-label: root.roll-meter-label;
                 roll-y-zoom: root.roll-y-zoom;
@@ -3978,6 +3987,7 @@ export component MainWindow inherits Window {
                 time-origin-x: root.song-overview-fullscreen ? 0px : Tokens.left-rail-width + 168px;
                 right-reserve: root.song-overview-fullscreen ? 0px : (root.compact ? 0px : Tokens.right-rail-width);
                 total-bars: root.song-overview-total-bars;
+                bucket-count: root.song-overview-bucket-count;
                 tension: root.song-overview-tension;
                 tension-colors: root.song-overview-tension-colors;
                 lufs: root.song-overview-lufs;
