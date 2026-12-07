@@ -1,24 +1,25 @@
-//! **T-FIX-647/-704 的判据**：第二台通道条设备被来源规则忽略时，编辑侧与分轨导出侧
-//! 都必须响亮预警 —— 复用母带那条 `ignoredStripDevices` 判定（同一函数；提案侧
-//! 把插入造成的遮挡提为 `blocking:true`，母带/分轨保持非阻断），不是第二条规则。
+//! **T-FIX-2014226 的判据**（原 T-FIX-647/-704 的口径已随多源执行而废止）：
+//! 第二台通道条设备**不再**预警 —— 多源已执行（T-FIX-2006378），投影逐台串联执行；
+//! 自动化仍只落来源设备。本文件钉新口径：编辑侧与分轨导出侧都不再出现
+//! `ignoredStripDevices` / `stripWarning`；`strip_warning()` 辅助只用于断言缺席。
 //!
 //! 判据全部走真实 `tools/call` 管线。夹具是 **2 条 MIDI 源轨（`Lead` / `Pad`）→ Master**，
-//! 每条轨各一个带 1 个音符的片段（⇒ 有声，`deviceOnSilentTrack` 不应出现，警告只能
-//! 来自通道条遮挡这一条原因）。
+//! 每条轨各一个带 1 个音符的片段（⇒ 有声，`deviceOnSilentTrack` 不应出现；
+//! 本单后 `warnings[]` 应为空）。
 //!
 //! | 判据 | 对象 | 读数 |
 //! | :--- | :--- | :--- |
 //! | [`the_first_insert_carries_no_strip_warning`] | 首台 EQ 的 `insertDevice` 响应 | `warnings[]` 为空 |
-//! | [`the_second_insert_with_strip_params_warns_and_names_device_and_params`] | 再插压缩器（`threshold_db` + `ratio`）的响应 | 1 条 `ignoredStripDevices`，点名轨 / 槽位 1 / 设备 / 两参数；`blocking:true`；等级变化不改采纳规则（提案/提交计数仍各 +1，可合并） |
-//! | [`the_second_insert_warning_is_blocking_and_names_the_remedy`] | 第二台压缩器的提案警告 | `blocking:true`；hint 写明来源规则、并入首台 / 调整顺序 / 撤回插入 |
+//! | [`the_second_insert_with_strip_params_carries_no_strip_warning`] | 再插压缩器（`threshold_db` + `ratio`）的响应 | `warnings[]` 为空（多源已执行，不再预警）；等级变化不改采纳规则（提案/提交计数仍各 +1，可合并） |
+//! | [`the_second_insert_carries_no_blocking_strip_warning`] | 第二台压缩器的提案警告 | 无 `ignoredStripDevices` 警告（故无阻断级遮挡警告）；`status` 仍 success |
 //! | [`a_second_device_without_strip_params_does_not_warn`] | 再插混响（只有 `reverb_size`，非通道条族） | `warnings[]` 为空 |
 //! | [`a_bypassed_second_device_does_not_warn`] | 再插旁通压缩器（带通道条参数） | `warnings[]` 为空（旁通不算被忽略） |
-//! | [`dry_run_preview_carries_the_same_strip_warning`] | `dryRun:true` 的 `preview.warnings` | 与真实响应逐字相同 |
-//! | [`removing_the_first_device_unmasks_the_second`] | 删首台 EQ 后 | `warnings[]` 为空（压缩器转正为来源） |
-//! | [`removing_a_later_ignored_device_keeps_the_warning_non_blocking`] | 删第三台后 | 第二台仍被点名，但 `blocking:false`（删除不被提为阻断级） |
-//! | [`a_third_insert_names_both_ignored_devices`] | 再插第三台（带 `threshold_db`） | 1 条警告，`count` 2，`devices[]` 点名槽位 1 与 2 |
-//! | [`export_stems_carries_the_strip_warning_on_the_affected_row`] | `dryRun` 分轨导出 | `Lead` 行有 `stripWarning`（同一 `code` / 形状），`Pad` 行没有这个键 |
-//! | [`export_stems_real_write_agrees_with_dry_run`] | 真实落盘 | `stripWarning` 与预览逐字相同；`sha256` / `bytes` 与预览相同（警告只读不改字节） |
+//! | [`dry_run_preview_carries_no_strip_warning_and_matches_the_written_response`] | `dryRun:true` 的 `preview.warnings` | 预览与真实响应逐字相同（均无遮挡预警）；`dryRun` 不创建提案 |
+//! | [`removing_the_first_device_unmasks_the_second`] | 删首台 EQ 后 | `warnings[]` 为空（遮挡预警已删除；压缩器转正为来源也仍成立） |
+//! | [`removing_a_later_device_leaves_no_strip_warning`] | 删第三台后 | `warnings[]` 为空（不再有遮挡预警可提级） |
+//! | [`a_third_insert_carries_no_strip_warning`] | 再插第三台（带 `threshold_db`） | `warnings[]` 为空 |
+//! | [`export_stems_carries_no_strip_warning_on_any_row`] | `dryRun` 分轨导出 | `Lead` / `Pad` 行都没有 `stripWarning` 键 |
+//! | [`export_stems_real_write_agrees_with_dry_run`] | 真实落盘 | 预览与真实落盘均无 `stripWarning`；`sha256` / `bytes` 与预览相同 |
 //! | [`export_stems_clean_project_has_no_strip_warning`] | 干净工程的分轨导出 | 没有任何一行带 `stripWarning` |
 //!
 //! 复跑读数：`cargo test -p yeban-mcp --test strip_device_warning -- --nocapture`
@@ -339,6 +340,7 @@ fn warnings_of(response: &Value) -> Vec<Value> {
 }
 
 /// 在 `warnings[]` 里找 `code` 为 `ignoredStripDevices` 的那条（0 条或 1 条）。
+/// （T-FIX-2014226：本单后应永远是 `None`；本辅助只用于断言缺席。）
 fn strip_warning(warnings: &[Value]) -> Option<&Value> {
     let found: Vec<&Value> = warnings
         .iter()
@@ -365,11 +367,14 @@ fn the_first_insert_carries_no_strip_warning() {
     );
 }
 
-/// 判据 ②：第二台压缩器（带通道条参数）⇒ 1 条 `ignoredStripDevices`，点名轨 /
-/// 槽位 / 设备 / 被忽略参数；插入触达的提案警告为 `blocking:true`。等级变化不改
-/// 采纳规则：提案与提交计数仍各 +1，合并后设备仍在链上。
+/// 判据 ②（T-FIX-2014226）：第二台压缩器（带通道条参数）⇒ **不再**预警。
+///
+/// 多源已执行（T-FIX-2006378）：第二台的通道条参数由投影逐台串联执行。
+/// 旧口径（1 条 `ignoredStripDevices`，点名轨 / 槽位 1 / 设备 / 两参数，
+/// `blocking:true`）已随判据删除而废止。等级变化不改采纳规则：提案与提交计数
+/// 仍各 +1，合并后设备仍在链上。
 #[test]
-fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
+fn the_second_insert_with_strip_params_carries_no_strip_warning() {
     let fixture = fixture(false);
     let (mut dispatcher, auth) = dispatcher(&fixture.project);
     insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
@@ -385,26 +390,14 @@ fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
     );
     assert_eq!(written["status"], "success", "{written}");
     let warnings = warnings_of(&written);
-    let warning = strip_warning(&warnings).expect("第二台设备必须出遮挡预警");
-    assert_eq!(warning["severity"], "warning", "{warning}");
-    assert_eq!(warning["blocking"], true, "{warning}");
-    assert_eq!(warning["count"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["track"], "Lead", "{warning}");
-    assert_eq!(warning["devices"][0]["slot"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
+    assert!(
+        strip_warning(&warnings).is_none(),
+        "第二台设备的参数已由投影执行 ⇒ 不得再出遮挡预警: {warnings:?}"
+    );
     assert_eq!(
-        warning["devices"][0]["ignoredParams"],
-        json!(["threshold_db", "ratio"]),
-        "{warning}"
-    );
-    let hint = warning["hint"].as_str().expect("hint 是字符串");
-    assert!(
-        hint.contains("首台设备"),
-        "修法提示必须点名来源规则里的首台设备: {warning}"
-    );
-    assert!(
-        hint.contains("调整设备顺序"),
-        "修法提示必须给出调整顺序的补救: {warning}"
+        written["data"]["warnings"],
+        json!([]),
+        "第二台设备不该有任何警告: {written}"
     );
 
     // 等级变化不改采纳规则：两次计数各 +1，且合并仍成功（服务端不替客户端拒稿）。
@@ -426,10 +419,10 @@ fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
     assert_eq!(merged["status"], "success", "{merged}");
 }
 
-/// 判据 ②-bis（T-FIX-704）：第二台通道条设备的提案警告必须是阻断级，文案点名
-/// 来源规则与两种补救；不是 success 旁边一条容易被客户端忽略的非阻断提示。
+/// 判据 ②-bis（T-FIX-2014226，原 T-FIX-704）：第二台通道条设备的提案**不再**带
+/// 阻断级遮挡警告 —— 预警面已删除；`status` 仍为 success，插入照常放行。
 #[test]
-fn the_second_insert_warning_is_blocking_and_names_the_remedy() {
+fn the_second_insert_carries_no_blocking_strip_warning() {
     let fixture = fixture(false);
     let (mut dispatcher, auth) = dispatcher(&fixture.project);
     insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
@@ -443,28 +436,13 @@ fn the_second_insert_warning_is_blocking_and_names_the_remedy() {
     assert_eq!(written["status"], "success", "{written}");
 
     let warnings = warnings_of(&written);
-    let warning = strip_warning(&warnings).expect("第二台设备必须出遮挡预警");
-    assert_eq!(warning["code"], "ignoredStripDevices", "{warning}");
-    assert_eq!(warning["blocking"], true, "插入遮挡必须阻断级: {warning}");
-    assert_eq!(warning["count"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
-    assert_eq!(
-        warning["devices"][0]["ignoredParams"],
-        json!(["threshold_db", "ratio"]),
-        "{warning}"
-    );
-    let hint = warning["hint"].as_str().expect("hint 是字符串");
     assert!(
-        hint.contains("通道条来源规则只认每轨首台"),
-        "hint 必须写明来源规则: {warning}"
+        strip_warning(&warnings).is_none(),
+        "第二台设备不再预警 ⇒ 不得有阻断级遮挡警告: {warnings:?}"
     );
     assert!(
-        hint.contains("把参数并进每轨首台设备") && hint.contains("调整设备顺序"),
-        "hint 必须给出两种补救: {warning}"
-    );
-    assert!(
-        hint.contains("撤回这台设备的插入"),
-        "hint 必须说明无法调整时撤回插入: {warning}"
+        warnings.iter().all(|warning| warning["blocking"] != true),
+        "不得有任何阻断级警告: {warnings:?}"
     );
 }
 
@@ -504,9 +482,9 @@ fn a_bypassed_second_device_does_not_warn() {
     );
 }
 
-/// 判据 ⑤：`dryRun` 预览的警告与真实响应逐字相同。
+/// 判据 ⑤（T-FIX-2014226）：`dryRun` 预览与真实响应逐字相同（均无遮挡预警）。
 #[test]
-fn dry_run_preview_carries_the_same_strip_warning() {
+fn dry_run_preview_carries_no_strip_warning_and_matches_the_written_response() {
     let fixture = fixture(false);
     let (mut dispatcher, auth) = dispatcher(&fixture.project);
     insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
@@ -529,8 +507,8 @@ fn dry_run_preview_carries_the_same_strip_warning() {
         .as_array()
         .expect("preview.warnings 必须是数组");
     assert!(
-        strip_warning(preview_warnings).is_some(),
-        "dryRun 预览必须带遮挡预警: {preview_warnings:?}"
+        strip_warning(preview_warnings).is_none(),
+        "dryRun 预览不得带遮挡预警: {preview_warnings:?}"
     );
 
     let written = insert_device_on(
@@ -547,7 +525,10 @@ fn dry_run_preview_carries_the_same_strip_warning() {
     );
 }
 
-/// 判据 ⑥：删掉首台 EQ ⇒ 压缩器转正为来源 ⇒ 不再报（`RemoveDevice` 同样走判定）。
+/// 判据 ⑥（T-FIX-2014226）：删掉首台 EQ ⇒ 压缩器转正为来源 ⇒ 不再报。
+///
+/// （本单后遮挡预警已删除：`warnings[]` 为空既因为无预警可报，也因为压缩器
+/// 转正为来源；`RemoveDevice` 同样走判定。）
 #[test]
 fn removing_the_first_device_unmasks_the_second() {
     let fixture = fixture(false);
@@ -577,10 +558,10 @@ fn removing_the_first_device_unmasks_the_second() {
     );
 }
 
-/// 判据 ⑥-bis（T-FIX-704）：只做 `RemoveDevice` 的提案不该把剩余遮挡提为阻断级；
-/// 删除本身就是“调整顺序”的补救动作，等级保持非阻断，但遮挡仍被点名。
+/// 判据 ⑥-bis（T-FIX-2014226，原 T-FIX-704）：删第三台后 `warnings[]` 为空 ——
+/// 遮挡预警已删除，不再有“剩余遮挡”可提级；删除本身照常成功。
 #[test]
-fn removing_a_later_ignored_device_keeps_the_warning_non_blocking() {
+fn removing_a_later_device_leaves_no_strip_warning() {
     let fixture = fixture(false);
     let (mut dispatcher, auth) = dispatcher(&fixture.project);
     insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
@@ -609,19 +590,23 @@ fn removing_a_later_ignored_device_keeps_the_warning_non_blocking() {
     );
     assert_eq!(removed["status"], "success", "{removed}");
     let warnings = warnings_of(&removed);
-    let warning = strip_warning(&warnings).expect("删第三台后第二台仍是遮挡");
-    assert_eq!(
-        warning["blocking"], false,
-        "删除不应被提为阻断级: {warning}"
+    assert!(
+        strip_warning(&warnings).is_none(),
+        "删第三台后不得再有遮挡预警: {warnings:?}"
     );
-    assert_eq!(warning["count"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["slot"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
+    assert_eq!(
+        removed["data"]["warnings"],
+        json!([]),
+        "删第三台后不该有任何警告: {removed}"
+    );
 }
 
-/// 判据 ⑦：第三台（带通道条参数）⇒ 同一条警告 `count` 2，`devices[]` 点名槽位 1 与 2。
+/// 判据 ⑦（T-FIX-2014226）：第三台（带通道条参数）⇒ **不再**预警。
+///
+/// 旧口径（同一条警告 `count` 2，`devices[]` 点名槽位 1 与 2）已随判据删除而废止；
+/// 三台的参数都由投影逐台串联执行。
 #[test]
-fn a_third_insert_names_both_ignored_devices() {
+fn a_third_insert_carries_no_strip_warning() {
     let fixture = fixture(false);
     let (mut dispatcher, auth) = dispatcher(&fixture.project);
     insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
@@ -635,16 +620,14 @@ fn a_third_insert_names_both_ignored_devices() {
     );
     assert_eq!(written["status"], "success", "{written}");
     let warnings = warnings_of(&written);
-    let warning = strip_warning(&warnings).expect("第三台设备必须出遮挡预警");
-    assert_eq!(warning["count"], 2, "{warning}");
-    assert_eq!(warning["devices"][0]["slot"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
-    assert_eq!(warning["devices"][1]["slot"], 2, "{warning}");
-    assert_eq!(warning["devices"][1]["device"], "Compressor 2", "{warning}");
+    assert!(
+        strip_warning(&warnings).is_none(),
+        "第三台设备的参数已由投影执行 ⇒ 不得再出遮挡预警: {warnings:?}"
+    );
     assert_eq!(
-        warning["devices"][1]["ignoredParams"],
-        json!(["threshold_db"]),
-        "{warning}"
+        written["data"]["warnings"],
+        json!([]),
+        "第三台设备不该有任何警告: {written}"
     );
 }
 
@@ -753,41 +736,27 @@ fn stem_row<'a>(data: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("找不到 {name} 的分轨行: {data}"))
 }
 
-/// 判据 ⑧：`dryRun` 分轨导出 ⇒ `Lead` 行带 `stripWarning`（与母带同一 `code` /
-/// 同一形状），`Pad` 行没有这个键。
+/// 判据 ⑧（T-FIX-2014226）：`dryRun` 分轨导出 ⇒ `Lead` / `Pad` 行都没有
+/// `stripWarning` 键 —— 分轨预警面已随母带判据删除。
 #[test]
-fn export_stems_carries_the_strip_warning_on_the_affected_row() {
+fn export_stems_carries_no_strip_warning_on_any_row() {
     let fixture = fixture(true);
     let scratch = Scratch::new("dry-run");
     let (mut dispatcher, auth) = stems_dispatcher(&fixture.project, &scratch.project_path());
     let data = export_stems(&mut dispatcher, &auth, &scratch.stems_dir(), true);
-    let lead = stem_row(&data, "Lead");
-    let warning = lead
-        .get("stripWarning")
-        .expect("Lead 行必须带 stripWarning");
-    assert_eq!(warning["code"], "ignoredStripDevices", "{warning}");
-    assert_eq!(warning["severity"], "warning", "{warning}");
-    assert_eq!(warning["blocking"], false, "{warning}");
-    assert_eq!(warning["count"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["track"], "Lead", "{warning}");
-    assert_eq!(warning["devices"][0]["slot"], 1, "{warning}");
-    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
-    assert_eq!(
-        warning["devices"][0]["ignoredParams"],
-        json!(["threshold_db", "ratio"]),
-        "{warning}"
-    );
-    assert!(
-        !stem_row(&data, "Pad")
-            .as_object()
-            .expect("Pad 行是对象")
-            .contains_key("stripWarning"),
-        "干净的 Pad 行必须没有 stripWarning: {data}"
-    );
+    for name in ["Lead", "Pad"] {
+        assert!(
+            !stem_row(&data, name)
+                .as_object()
+                .expect("行是对象")
+                .contains_key("stripWarning"),
+            "{name} 行必须没有 stripWarning: {data}"
+        );
+    }
 }
 
-/// 判据 ⑨：真实落盘的 `stripWarning` 与预览逐字相同，且 `sha256` / `bytes` 与预览
-/// 相同 —— 警告只读不改字节（与母带削波预警同一条纪律）。
+/// 判据 ⑨（T-FIX-2014226）：真实落盘与预览均无 `stripWarning`，且 `sha256` /
+/// `bytes` 与预览相同 —— 分轨字节不受预警面删除影响。
 #[test]
 fn export_stems_real_write_agrees_with_dry_run() {
     let fixture = fixture(true);
@@ -797,22 +766,28 @@ fn export_stems_real_write_agrees_with_dry_run() {
     let written = export_stems(&mut dispatcher, &auth, &scratch.stems_dir(), false);
     let preview_lead = stem_row(&preview, "Lead");
     let written_lead = stem_row(&written, "Lead");
-    // 先钉存在：否则下面那条"一致"在两边同缺时也会空通过（红控 B 曾抓到这条）。
-    assert_eq!(
-        written_lead["stripWarning"]["code"], "ignoredStripDevices",
-        "真实落盘必须带遮挡预警: {written_lead}"
+    // 两边同缺才算一致：任一边带 stripWarning 都是回归。
+    assert!(
+        !preview_lead
+            .as_object()
+            .expect("Lead 行是对象")
+            .contains_key("stripWarning"),
+        "dryRun 预览不得带 stripWarning: {preview_lead}"
     );
-    assert_eq!(
-        preview_lead["stripWarning"], written_lead["stripWarning"],
-        "dryRun 与真实落盘的 stripWarning 必须逐字相同"
+    assert!(
+        !written_lead
+            .as_object()
+            .expect("Lead 行是对象")
+            .contains_key("stripWarning"),
+        "真实落盘不得带 stripWarning: {written_lead}"
     );
     assert_eq!(
         preview_lead["sha256"], written_lead["sha256"],
-        "警告不得改动音频字节"
+        "预警面删除不得改动音频字节"
     );
     assert_eq!(
         preview_lead["bytes"], written_lead["bytes"],
-        "警告不得改动音频字节数"
+        "预警面删除不得改动音频字节数"
     );
     // 文件真的落了盘。
     let path = written_lead["path"].as_str().expect("path 是字符串");

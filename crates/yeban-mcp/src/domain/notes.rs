@@ -13281,8 +13281,7 @@ fn compile_inner(
                         }),
                     )
                 })?;
-                // 后槽位通道条参数被遮挡时不硬拒绝：提案侧 `proposal_warnings`
-                // 发 blocking 的 `ignoredStripDevices` 警告（T-FIX-704 口径），
+                // 后槽位通道条参数不硬拒绝（T-FIX-2014226：多源已执行，提案侧遮挡警告已删除）：
                 // 编译照常产出 InsertDevice。
                 Op::InsertDevice {
                     track_id: target,
@@ -30789,10 +30788,10 @@ mod tests {
         assert_eq!(value["error"]["data"]["reason"], "duplicateNoteId");
     }
 
-    // ---- T-FIX-1111/T-FIX-704：后槽位通道条参数不硬拒绝，靠提案侧 blocking 警告 ----
+    // ---- T-FIX-1111/T-FIX-704/T-FIX-2014226：后槽位通道条参数不硬拒绝 ----
 
     #[test]
-    fn t1111_later_slot_strip_params_compile_and_rely_on_proposal_warning() {
+    fn t1111_later_slot_strip_params_compile_and_execute() {
         use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
 
         let mut project = filled_project();
@@ -30831,7 +30830,7 @@ mod tests {
         }]);
         let ops = parse_ops(&later_slot).expect("形状合法");
         let compiled = compile(&project, &track, &clip_id, &ops)
-            .expect("后槽位插入必须编译成功（遮挡由提案侧 blocking 警告点名，不硬拒绝）");
+            .expect("后槽位插入必须编译成功（多源已执行，不硬拒绝）");
         assert!(
             matches!(&compiled[0], Op::InsertDevice { slot_index: 1, .. }),
             "必须产出槽 1 的 InsertDevice: {:?}",
@@ -30869,50 +30868,6 @@ mod tests {
         assert!(
             compile(&project, &track, &clip_id, &ops_front).is_ok(),
             "插到首槽成为来源设备必须放行"
-        );
-
-        // ⭐ T-FIX-2005124：提案侧与渲染侧的警告都带结构化 nextStep，且按 nextStep
-        // 执行 setParam 后参数落到被采纳设备（不是只断言形状）。
-        let mut warned = project.clone();
-        warned
-            .tracks
-            .get_mut(&track)
-            .expect("音轨")
-            .devices
-            .push(DeviceDefinition {
-                id: EntityId::new(),
-                name: "Drum EQ".to_owned(),
-                kind: DeviceKind::InternalEffect,
-                bypassed: false,
-                params: vec![ParameterValue {
-                    name: "hpf_hz".to_owned(),
-                    value: 800.0,
-                    unit: None,
-                }],
-                latency_samples: 0,
-                plugin: None,
-            });
-        let warning = super::super::render::ignored_strip_devices_warning(&warned.tracks, &[track])
-            .expect("后槽位设备必须出预警");
-        let step = &warning["nextStep"];
-        assert_eq!(step["tool"], "yeban_edit_notes");
-        // 提案侧包装只改 blocking 与 hint，nextStep 原样过。
-        let proposed = super::super::proposal_strip_warning(warning.clone(), true);
-        assert_eq!(proposed["blocking"], true);
-        assert_eq!(proposed["nextStep"], *step);
-        // 按 nextStep 执行：解析 + 编译 + 施加，值必须落到被采纳设备（槽 0）。
-        let step_ops = step["arguments"]["ops"].clone();
-        let note_ops = parse_ops(&step_ops).expect("nextStep 的 ops 必须可解析");
-        let compiled =
-            compile(&warned, &track, &clip_id, &note_ops).expect("nextStep 的 setParam 必须可编译");
-        let mut fixed = warned.clone();
-        for op in &compiled {
-            op.apply(&mut fixed).expect("施加 nextStep 的 setParam");
-        }
-        assert!(
-            (fixed.tracks[&track].devices[0].params[0].value - 800.0).abs() < 1e-6,
-            "按 nextStep 执行后，来源设备（槽 0）的 hpf_hz 必须是 800.0: {:?}",
-            fixed.tracks[&track].devices[0].params
         );
     }
 

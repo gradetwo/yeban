@@ -30,7 +30,7 @@ use yeban_render::automation::{
     compressing_nodes_with_lanes, device_param_automations, forced_insert_instances,
 };
 use yeban_render::inserts::{
-    InsertChain, ignored_strip_devices, project_inserts, project_inserts_with_forced_instances,
+    InsertChain, project_inserts, project_inserts_with_forced_instances,
     project_inserts_with_forced_strips, statically_compressing_nodes, strip_source_params,
     strip_source_slot, track_has_unhandled_dsp,
 };
@@ -2090,13 +2090,15 @@ fn delay_projection_uses_the_project_bpm() {
     assert_eq!(chain_120.delay().first().expect("延迟").time_s, 1.5);
 }
 
-/// 判据：第二台带通道条名字的设备必须被标记 —— 名字受支持 ≠ 被采纳。
+/// 判据（T-FIX-2014226）：第二台带通道条名字的设备**不再**被标记 —— 多源已执行。
 ///
-/// 来源规则（`strip_source_slot`）只认首台；第二台的通道条参数没有任何离线
-/// 路径执行。修前：`track_has_unhandled_dsp` 对全受支持名字返回 `false`，
-/// 第二台被静默忽略；修后：必须登记。
+/// 来源规则（`strip_source_slot`）仍只认首台，但那只决定自动化落点与静态投影基值；
+/// 第二台的通道条参数由投影逐台串联执行（T-FIX-2006378），不再是“没有离线路径执行”。
+/// 旧口径（`ignored_strip_devices` 返回恰一台、`track_has_unhandled_dsp` 为真）已随判据删除而废止；
+/// 本测试钉新口径：两台的参数都被消费 ⇒ 不登记 `deviceChainDsp`。
+/// （第二台真的执行，由 `two_strip_devices_in_series_each_contribute_to_the_output` 钉住。）
 #[test]
-fn second_strip_device_is_reported_not_silently_ignored() {
+fn second_strip_device_executes_and_is_not_reported() {
     let two_strips = track(vec![
         effect(&[("eq_low_gain", 6.0)]),
         effect(&[("eq_high_gain", 3.0), ("output_gain_db", -2.0)]),
@@ -2104,55 +2106,53 @@ fn second_strip_device_is_reported_not_silently_ignored() {
     assert_eq!(
         strip_source_slot(&two_strips),
         Some(0),
-        "首台仍是来源：本修复不改单源语义"
-    );
-    let ignored = ignored_strip_devices(&two_strips);
-    assert_eq!(ignored.len(), 1, "恰一台被忽略的设备");
-    assert_eq!(ignored[0].slot, 1);
-    assert_eq!(
-        ignored[0].ignored_params,
-        vec!["eq_high_gain".to_owned(), "output_gain_db".to_owned()],
-        "被忽略的参数要点名"
+        "首台仍是来源：本修复不改单源语义（自动化仍只落首台）"
     );
     assert!(
-        track_has_unhandled_dsp(&two_strips),
-        "第二台设备的参数没人消费 ⇒ 必须登记 deviceChainDsp"
+        !track_has_unhandled_dsp(&two_strips),
+        "两台设备的参数都被离线路径消费 ⇒ 不登记 deviceChainDsp"
     );
 }
 
-/// 判据：`ignored_strip_devices` 的边界 —— 单台 / 顺序 / 旁通 / 别族 / 空参数。
+/// 判据（T-FIX-2014226）：`track_has_unhandled_dsp` 的边界 —— 单台 / 顺序 / 旁通 / 别族 / 空参数。
+///
+/// 旧 `ignored_strip_devices` 已删除：多源已执行，第二台及之后的同类设备参数都被消费，
+/// 不再有“被忽略的通道条设备”这一类。本测试只钉 `track_has_unhandled_dsp` 的剩余分支。
 #[test]
-fn ignored_strip_devices_boundary_cases() {
-    // 单台来源 ⇒ 空，且仍被消费。
+fn track_has_unhandled_dsp_boundary_cases() {
+    // 单台来源 ⇒ 仍被消费。
     let single = track(vec![effect(&[("eq_low_gain", 6.0)])]);
-    assert!(ignored_strip_devices(&single).is_empty());
     assert!(!track_has_unhandled_dsp(&single), "单台来源仍被消费");
 
-    // 来源不在下标 0：第一台无通道条名，第二台才是来源 ⇒ 空。
+    // 来源不在下标 0：第一台无通道条名，第二台才是来源 ⇒ 仍被消费。
     let reverb_first = track(vec![
         effect(&[("reverb_decay_s", 1.2)]),
         effect(&[("eq_low_gain", 6.0)]),
     ]);
     assert_eq!(strip_source_slot(&reverb_first), Some(1));
-    assert!(ignored_strip_devices(&reverb_first).is_empty());
+    assert!(
+        !track_has_unhandled_dsp(&reverb_first),
+        "两台的参数都被消费"
+    );
 
     // 第二台旁通 ⇒ 不算（旁通本来就不进信号链）。
     let mut bypassed = effect(&[("eq_high_gain", 3.0)]);
     bypassed.bypassed = true;
     let bypassed_second = track(vec![effect(&[("eq_low_gain", 6.0)]), bypassed]);
-    assert!(ignored_strip_devices(&bypassed_second).is_empty());
     assert!(!track_has_unhandled_dsp(&bypassed_second));
 
-    // 第二台只有混响名 ⇒ 不是被忽略的通道条设备（混响走各自的来源规则）。
+    // 第二台只有混响名 ⇒ 混响走各自的来源规则，同样被消费。
     let reverb_second = track(vec![
         effect(&[("eq_low_gain", 6.0)]),
         effect(&[("reverb_decay_s", 1.2)]),
     ]);
-    assert!(ignored_strip_devices(&reverb_second).is_empty());
+    assert!(
+        !track_has_unhandled_dsp(&reverb_second),
+        "混响参数同样被消费"
+    );
 
-    // 第二台空参数 ⇒ 已有空参数规则登记，但不进 strip 忽略表（没有通道条名可忽略）。
+    // 第二台空参数 ⇒ 仍由空参数规则登记（与通道条口径无关）。
     let empty_second = track(vec![effect(&[("eq_low_gain", 6.0)]), effect(&[])]);
-    assert!(ignored_strip_devices(&empty_second).is_empty());
     assert!(
         track_has_unhandled_dsp(&empty_second),
         "空参数设备仍由既有规则登记"

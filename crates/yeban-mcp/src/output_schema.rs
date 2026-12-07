@@ -473,12 +473,11 @@ fn undo_display_schema() -> Value {
 /// `scripts/guards/check_warning_codes.py`：实现侧构造点与该名册必须**集合相等**）；
 /// 这里的子集由**调用链现读**得来（台账 §22.16）：`proposal_warnings`（`domain/mod.rs`，=
 /// `effect_param_warnings` ＋ `device_on_silent_track_warnings` ＋
-/// `ignored_strip_devices_warnings` ＋ `instrument_param_warnings` ＋
+/// `instrument_param_warnings` ＋
 /// `containment_overlap_no_crossfade_warnings` ＋ `same_name_clip_warnings`）的唯一调用点是 `propose_draft`，而 `propose_draft`
 /// 的读数经 `apply_propose` 拼装点同时喂给 `propose_section` / `edit_notes` /
-/// `set_macro` ⇒ 这三个工具的 `warnings[].code` 只会发这六枚（T-FIX-647：
-/// `ignoredStripDevices` 由提案侧与母带侧**共用** —— 同一判定、同一形状，母带那枚
-/// 登记不变；`sampler_binding_warnings` 同批也挂进 `warnings[]`，但它用的是 `kind`
+/// `set_macro` ⇒ 这三个工具的 `warnings[].code` 只会发这五枚（T-FIX-2014226：
+/// `ignoredStripDevices` 已删除——多源已执行；`sampler_binding_warnings` 同批也挂进 `warnings[]`，但它用的是 `kind`
 /// 不是 `code`，⛔ 不进这个名册）。
 /// 名册里不广播的 SFZ 四枚（`sfzSamplesUnreadable` / `sfzCcGatedSilence` /
 /// `sfzSampleBudgetTruncated` / `sfzParserWarning`）⛔ 不在任何子集里
@@ -486,32 +485,30 @@ fn undo_display_schema() -> Value {
 /// `budget_truncation_warning` / `cc_gate_warning`，经 `all_warnings` 装配），
 /// 而 `for_tool` 对扩展工具返回 `None`（不广播 outputSchema，常驻判据
 /// `a_missing_schema_is_none_not_an_empty_object` 就在钉这条）⇒ 它们由契约名册兜住，⛔ 不许为凑等式造假 schema。
-const PROPOSAL_WARNING_CODES: [&str; 6] = [
+const PROPOSAL_WARNING_CODES: [&str; 5] = [
     // T-FIX-2002200 / T-FIX-2005392：包含式重叠被规划器故意跳过 XF 时回执点名
     // "无 XF + duck"；随 `proposal_warnings` 一起广播，⛔ 不可漏登记。
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
-    "ignoredStripDevices",
     "sameNameClipExists",
     "unrecognisedEffectParam",
     // T-FIX-746：乐器设备（鼓机）里引擎不认的键位/旋钮名。
     "unrecognisedInstrumentParam",
 ];
 
-/// `data.warnings[].code` 的逐工具子集（母带）。八条来源 `clipping_warning` +
-/// `missing_audio_assets_warning` + `silent_sources_warning` + `ignored_strip_devices_warning` +
+/// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
+/// `missing_audio_assets_warning` + `silent_sources_warning` +
 /// `incomplete_drum_note_map_warning` + `unrouted_tracks_warning` +
 /// `master_fader_warning` + `normalize_true_peak_unverified_warning` 只在
-/// `domain/render.rs` 的同一处 `warnings` 装配里链起来（全库现读：这七个函数
+/// `domain/render.rs` 的同一处 `warnings` 装配里链起来（全库现读：这六个函数
 /// 各只有一个调用点，都在那一条 `let warnings =` 上）⇒ 只有 `yeban_render_master`
-/// 发这八枚（台账 §22.16 的现读；`incompleteDrumNoteMap` 为 P2-3 补登记、
+/// 发这七枚（台账 §22.16 的现读；`incompleteDrumNoteMap` 为 P2-3 补登记、
 /// `unroutedTracks` 为未入路由图告警补登记，`masterFaderAboveUnity` 为
 /// 第五份报告 A-4 补登记，`missingAudioAssets` 为 T-FIX-367 补登记，
 /// 与契约 enum 同属新警告码注册链）。
-const RENDER_WARNING_CODES: [&str; 9] = [
+const RENDER_WARNING_CODES: [&str; 8] = [
     "exportClipping",
     "exportTruePeak",
-    "ignoredStripDevices",
     "incompleteDrumNoteMap",
     "masterFaderAboveUnity",
     "missingAudioAssets",
@@ -520,37 +517,13 @@ const RENDER_WARNING_CODES: [&str; 9] = [
     "unroutedTracks",
 ];
 
-/// 通道条遮挡预警的 `nextStep` 形状（T-FIX-2005124）：`yeban_edit_notes` 的
-/// setParam 修正。`arguments` 缺席 = 没有可执行的修正（来源无法确定，见
-/// `action` / `reason`）；`targets[]` 逐条点名来源设备。内层 `ops` 不再往下钉
-/// （op 形状的名册在 `op_schema::ops_items`，⛔ 不在这里抄第二份）。
-#[must_use]
-fn strip_next_step_schema() -> Value {
-    json!({
-        "type": "object",
-        "required": ["tool", "action"],
-        "properties": {
-            "tool": {"type": "string"},
-            "action": {"type": "string"},
-            "reason": {"type": "string"},
-            "arguments": {"type": "object"},
-            "targets": {"type": "array", "items": {"type": "object"}}
-        }
-    })
-}
-
 /// 提案族 `warnings[]` 的**逐条形状** —— 三个工具共用一份，因为它们的读数来自同一拼装点
 /// （⛔ 不是三份手抄：`edit_notes` 原本内联了这一份，只是 `code` 没带名册）。
 ///
-/// `required` 只放 `code` + `hint`：**四条**构造点都带这两个键，其余键随 code 变化
-/// （未识别参数四键 / 静音轨六键 / 通道条遮挡四键 / 同名片段五键）⇒ 取**并集**逐个声明类型，但 ⛔ 不声明 `additionalProperties: false`
+/// `required` 只放 `code` + `hint`：**三条**构造点都带这两个键，其余键随 code 变化
+/// （未识别参数四键 / 静音轨六键 / 同名片段五键）⇒ 取**并集**逐个声明类型，但 ⛔ 不声明 `additionalProperties: false`
 /// （那会把另一条形如实地判成违规）。并集里每个键的取值都是**非空具体值**（`DeviceDefinition.name: String`、
 /// `recognised_names(): Vec<&'static str>`、`TrackPlayableSurvey.sounding_placements: usize`）⇒ 类型可以放心核。
-/// 通道条遮挡那条的 `devices[]` 只声明到"对象数组"这一层（元素内键与母带那条同形，
-/// 见 `domain::render::ignored_strip_devices_warning` —— 元素键逐字取自拼装点，
-/// 但本 schema 与母带 schema 一样只核到 `code` + `hint` 的并集层，不再往下钉）。
-/// 通道条遮挡那条的 `nextStep`（T-FIX-2005124）只声明到对象这一层（`tool` + `action`
-/// 必带；`arguments` / `targets` / `reason` 随可定位与否变化），同样不再往下钉。
 #[must_use]
 fn proposal_warning_items() -> Value {
     json!({
@@ -575,7 +548,6 @@ fn proposal_warning_items() -> Value {
             "blocking": {"type": "boolean"},
             "count": {"type": "integer"},
             "devices": {"type": "array", "items": {"type": "object"}},
-            "nextStep": strip_next_step_schema(),
             "hint": {"type": "string"}
         }
     })
@@ -606,9 +578,6 @@ fn missing_sample_items() -> Value {
 /// 走 `json_f32(Option<f32>)`，缺读数时是 `null`（顶层那两条正是这么声明的），
 /// 而 `silentSources` 一条都不带它们 ⇒ 按并集声明会把真实响应**自己拒掉**。
 /// 假广播比弱广播更糟，所以这里宁可弱。
-/// 唯一的例外是通道条遮挡那条的 `nextStep`（T-FIX-2005124）：它是**可选**键，
-/// 只有 `ignoredStripDevices` 这一条带，其余七条一律不带 ⇒ 声明它不会把别条拒掉，
-/// 反而让这条的修正形状真的被广播核对。
 #[must_use]
 fn render_warning_items() -> Value {
     json!({
@@ -616,7 +585,6 @@ fn render_warning_items() -> Value {
         "required": ["code", "hint"],
         "properties": {
             "code": {"type": "string", "enum": RENDER_WARNING_CODES.to_vec()},
-            "nextStep": strip_next_step_schema(),
             "hint": {"type": "string"}
         }
     })
@@ -3307,83 +3275,6 @@ mod tests {
         .expect("两条构造点的真实形状必须通过");
     }
 
-    /// T-FIX-647：第三条构造点（通道条遮挡预警）的**真实形状**也必须通过提案族自己的
-    /// 广播 —— 提案侧与母带侧共用同一判定、同一形状，`code` 进了 `PROPOSAL_WARNING_CODES`
-    /// 还不够，`severity` / `blocking` / `count` / `devices[]` 各键的类型声明也必须
-    /// 与真实值对得上，否则广播会把自家响应拒掉。
-    /// T-FIX-2005124：真实形状带 `nextStep`（可执行的 setParam 修正，目标指向来源
-    /// 设备）—— `nextStep` 的类型声明必须与真实值对得上。
-    #[test]
-    fn the_strip_warning_shape_passes_the_proposal_broadcast() {
-        let warnings =
-            for_tool("yeban_edit_notes").expect("schema")["properties"]["warnings"].clone();
-        check_declared_field(
-            &warnings,
-            &json!([{
-                "code": "ignoredStripDevices", "severity": "warning", "blocking": false,
-                "count": 1,
-                "devices": [{"track": "Lead", "trackNode": "01J8ZR00000000000000000002",
-                             "slot": 1, "device": "Compressor",
-                             "deviceId": "01J8ZR00000000000000000051",
-                             "ignoredParams": ["threshold_db", "ratio"]}],
-                "hint": "本次渲染里有 1 台设备的通道条参数**没有被采纳**",
-                "nextStep": {
-                    "tool": "yeban_edit_notes",
-                    "action": "把被忽略的通道条参数并进每轨首台被采纳的通道条来源设备",
-                    "arguments": {"ops": [{"kind": "setParam", "lane": "DeviceParam",
-                                            "trackId": "01J8ZR00000000000000000002",
-                                            "slotIndex": 0, "paramName": "threshold_db",
-                                            "value": -12.0}]},
-                    "targets": [{"track": "Lead",
-                                 "trackNode": "01J8ZR00000000000000000002",
-                                 "sourceSlot": 0,
-                                 "sourceDeviceId": "01J8ZR00000000000000000050",
-                                 "paramName": "threshold_db", "value": -12.0,
-                                 "locatable": true}]
-                }
-            }]),
-            "$.warnings",
-        )
-        .expect("真实通道条遮挡预警必须通过提案广播");
-    }
-
-    /// T-FIX-2005124：同一条带 `nextStep` 的真实形状也必须通过母带自己的广播 ——
-    /// 提案侧与母带侧共用同一判定、同一形状，两边的 `nextStep` 声明必须同时在，
-    /// 否则其中一边会把自家响应拒掉。
-    #[test]
-    fn the_strip_warning_with_next_step_passes_the_render_broadcast() {
-        let warnings =
-            for_tool("yeban_render_master").expect("schema")["properties"]["warnings"].clone();
-        check_declared_field(
-            &warnings,
-            &json!([{
-                "code": "ignoredStripDevices", "severity": "warning", "blocking": false,
-                "count": 1,
-                "devices": [{"track": "Lead", "trackNode": "01J8ZR00000000000000000002",
-                             "slot": 1, "device": "Compressor",
-                             "deviceId": "01J8ZR00000000000000000051",
-                             "ignoredParams": ["threshold_db", "ratio"]}],
-                "hint": "本次渲染里有 1 台设备的通道条参数**没有被采纳**",
-                "nextStep": {
-                    "tool": "yeban_edit_notes",
-                    "action": "把被忽略的通道条参数并进每轨首台被采纳的通道条来源设备",
-                    "arguments": {"ops": [{"kind": "setParam", "lane": "DeviceParam",
-                                            "trackId": "01J8ZR00000000000000000002",
-                                            "slotIndex": 0, "paramName": "threshold_db",
-                                            "value": -12.0}]},
-                    "targets": [{"track": "Lead",
-                                 "trackNode": "01J8ZR00000000000000000002",
-                                 "sourceSlot": 0,
-                                 "sourceDeviceId": "01J8ZR00000000000000000050",
-                                 "paramName": "threshold_db", "value": -12.0,
-                                 "locatable": true}]
-                }
-            }]),
-            "$.warnings",
-        )
-        .expect("带 nextStep 的真实通道条遮挡预警必须通过母带广播");
-    }
-
     /// T-FIX-827：同名片段预警的**真实形状**也必须通过提案族自己的广播 ——
     /// `code` 进了 `PROPOSAL_WARNING_CODES` 还不够，`clipName` / `clipId` /
     /// `sameNameClipIds[]` 各键的类型声明也必须与真实值对得上，否则广播会把
@@ -3457,7 +3348,7 @@ mod tests {
                 .iter()
                 .map(|code| code.as_str().expect("code 是字符串").to_owned())
                 .collect();
-        assert_eq!(contract.len(), 19, "契约名册现读 19 枚: {contract:?}");
+        assert_eq!(contract.len(), 18, "契约名册现读 18 枚: {contract:?}");
 
         let broadcast = |tool: &str| -> std::collections::BTreeSet<String> {
             let schema = for_tool(tool).expect("schema");

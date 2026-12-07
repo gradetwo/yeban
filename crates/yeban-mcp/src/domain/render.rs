@@ -263,9 +263,10 @@
 //!   [`missing_audio_assets_warning`]）；③ 可闻、排了内容、却**一个非零样本都没出**
 //!   的源 ⇒ **一条** `code:"silentSources"` 逐源点名（见 [`silent_sources_warning`]）。
 //!   三条都不出现时是**空数组**。
-//!   （其后另有 `ignoredStripDevices` / `incompleteDrumNoteMap` / `unroutedTracks`
-//!   三条同通道来源，各自的函数文档里写明判据；`unroutedTracks` 点名排了内容
-//!   却不在路由子图里的轨，见 [`unrouted_tracks_warning`]。）
+//!   （其后另有 `incompleteDrumNoteMap` / `unroutedTracks`
+//!   两条同通道来源，各自的函数文档里写明判据；`unroutedTracks` 点名排了内容
+//!   却不在路由子图里的轨，见 [`unrouted_tracks_warning`]。
+//!   T-FIX-2014226：`ignoredStripDevices` 已删除——多源已执行，第二台设备不再预警。）
 //!   为什么**不**进 `unsupported` / [`KNOWN_UNSUPPORTED_KEYS`]：那份清单的口径是
 //!   "我们会静默少做什么"（第 324 条：清单里的每一项都必须在一个具体输入下真的
 //!   出现）。削波不是"少做了什么"—— 渲染把工程算对了，**结果本身**过载。塞进去会
@@ -539,7 +540,7 @@ use yeban_render::automation::{
     forced_insert_instances, lane_key_layouts, macro_cascade_reaches, send_gain_automations,
 };
 use yeban_render::inserts::{
-    hosted_external_device_indices, ignored_strip_devices, lane_chain_has_unhandled_dsp,
+    hosted_external_device_indices, lane_chain_has_unhandled_dsp,
     project_inserts_with_forced_instances, resolve_device_param, strip_source_slot,
     track_has_unhandled_dsp,
 };
@@ -2091,202 +2092,6 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
     Some(warning)
 }
 
-/// ⭐ 本修复：通道条来源规则忽略的设备预警（`data.warnings[]` 的一条来源）。
-///
-/// 来源规则只认每轨首台带通道条名字的设备；其余同类设备的通道条参数没有任何
-/// 离线路径执行（名字受支持 ≠ 被采纳，见 [`ignored_strip_devices`]）。
-/// 作用域与 `deviceChainDsp` 登记一致：只看渲染源节点（`source_nodes`），
-/// 不看未进渲染图的轨。
-/// ⛔ 只生成 JSON：不改样本 / 不改 `bytes` / 不改 `sha256`（与削波预警同一条纪律）。
-/// 空 ⇒ `None`（**没有这条预警**，不是恒报）。
-///
-/// T-FIX-647：同一判定也被提案侧（`domain::proposal_warnings`，逐条被设备链
-/// 编辑触及的轨）与分轨侧（`domain::stems::StemRow::strip_warning`，逐条出文件
-/// 的轨）复用 —— ⛔ 不另写第二条规则，`code` / `devices[]` 明细同源。
-///
-/// T-FIX-704：提案侧只在“本批插入造成遮挡”时把包装后的 `blocking` 提为 true
-/// 并换提案口径 hint；本函数与母带/分轨仍返回 `blocking:false`（兼容既有消费方）。
-pub(crate) fn ignored_strip_devices_warning(
-    tracks: &BTreeMap<EntityId, TrackV3>,
-    source_nodes: &[EntityId],
-) -> Option<Value> {
-    let mut devices: Vec<Value> = Vec::new();
-    for node in source_nodes {
-        let Some(track) = tracks.get(node) else {
-            continue;
-        };
-        for ignored in ignored_strip_devices(track) {
-            let device = &track.devices[ignored.slot];
-            devices.push(serde_json::json!({
-                "track": track.name,
-                "trackNode": node.to_canonical_string(),
-                "slot": ignored.slot,
-                "device": device.name,
-                "deviceId": device.id.to_canonical_string(),
-                "ignoredParams": ignored.ignored_params,
-            }));
-        }
-    }
-    if devices.is_empty() {
-        return None;
-    }
-    let count = devices.len();
-    let hint = format!(
-        "本次渲染里有 {count} 台设备的通道条参数**没有被采纳**：通道条来源规则只认每轨首台 \
-         带通道条名字的设备，其余同类设备的通道条参数没有任何离线路径执行（名字在白名单里 \
-         不等于被采纳）。请逐条检查：把参数并进每轨首台设备，或调整设备顺序； \
-         ⛔ 本工具**不自动修**，音频一个字节都没动。"
-    );
-    Some(serde_json::json!({
-        "code": "ignoredStripDevices",
-        "severity": "warning",
-        "blocking": false,
-        "count": count,
-        "devices": devices,
-        "hint": hint,
-        "nextStep": ignored_strip_devices_next_step(tracks, source_nodes),
-    }))
-}
-
-/// 通道条遮挡预警的**结构化修正下一步**（T-FIX-2005124）：把被忽略参数并进
-/// 每轨首台被采纳的通道条来源设备。
-///
-/// 形状沿用本仓既有 nextStep 先例（`{tool, action, arguments}`，见
-/// `domain::automation` 的可重放 nextStep；T-FIX-1103 口径：`arguments` 只填
-/// 真实值，⛔ 不得把占位符当字面参数）：
-/// - 可定位：`tool: "yeban_edit_notes"`，`arguments.ops` 逐条是
-///   `setParam` / `DeviceParam`（`trackId` 逐条自带 ⇒ 无需顶层 `trackId` /
-///   `clipId`，见 `NoteOp::addresses_own_track`），`slotIndex` = 来源设备槽位，
-///   `paramName` = 被忽略参数名，`value` = 被忽略设备上同名参数的现值；
-///   `targets[]` 逐条点名来源设备（轨 / `trackNode` / 来源槽位 /
-///   `sourceDeviceId` / 参数名 / 值 / 是否可定位）。
-/// - 来源无法确定（本轨没有通道条来源设备，或来源设备上没有同名参数）：
-///   对应条目不进 `ops`，`targets[]` 里 `locatable: false` 并在 `action` 里
-///   逐条点名；一条都不可定位时 `arguments` 缺席（= 不可执行）并带 `reason`，
-///   ⛔ 不编造目标。
-///
-/// 与 [`ignored_strip_devices_warning`] 同源（同一份 `ignored_strip_devices` +
-/// [`strip_source_slot`] 判定，⛔ 不是第二条规则）；预警不存在时不调用本函数。
-fn ignored_strip_devices_next_step(
-    tracks: &BTreeMap<EntityId, TrackV3>,
-    source_nodes: &[EntityId],
-) -> Value {
-    let mut ops: Vec<Value> = Vec::new();
-    let mut targets: Vec<Value> = Vec::new();
-    let mut no_source_tracks: Vec<String> = Vec::new();
-    let mut missing_params: Vec<String> = Vec::new();
-    for node in source_nodes {
-        let Some(track) = tracks.get(node) else {
-            continue;
-        };
-        let ignored_here = ignored_strip_devices(track);
-        if ignored_here.is_empty() {
-            continue;
-        }
-        let source_slot = strip_source_slot(track);
-        if source_slot.is_none() {
-            no_source_tracks.push(track.name.clone());
-        }
-        let source_device = source_slot.and_then(|slot| track.devices.get(slot));
-        let track_node = node.to_canonical_string();
-        for ignored in &ignored_here {
-            let device = &track.devices[ignored.slot];
-            for param in &device.params {
-                if !ignored
-                    .ignored_params
-                    .iter()
-                    .any(|name| name.eq_ignore_ascii_case(&param.name))
-                {
-                    continue;
-                }
-                let param_name = param.name.clone();
-                let value = param.value;
-                let mut target = serde_json::json!({
-                    "track": track.name,
-                    "trackNode": track_node,
-                    "paramName": param_name,
-                    "value": value,
-                    "locatable": false,
-                });
-                if let (Some(slot), Some(source)) = (source_slot, source_device) {
-                    target["sourceSlot"] = serde_json::json!(slot);
-                    target["sourceDeviceId"] = serde_json::json!(source.id.to_canonical_string());
-                    if source
-                        .params
-                        .iter()
-                        .any(|source_param| source_param.name.eq_ignore_ascii_case(&param_name))
-                    {
-                        target["locatable"] = serde_json::json!(true);
-                        ops.push(serde_json::json!({
-                            "kind": "setParam",
-                            "lane": "DeviceParam",
-                            "trackId": track_node,
-                            "slotIndex": slot,
-                            "paramName": param_name,
-                            "value": value,
-                        }));
-                    } else {
-                        missing_params.push(format!("{}:{}", track.name, param_name));
-                    }
-                }
-                // 无来源设备时原因已记在 `no_source_tracks`，不再逐条记
-                // `missing_params`（同一条原因不在 `action` 里说两遍）。
-                targets.push(target);
-            }
-        }
-    }
-    let action = if ops.is_empty() {
-        let mut text = String::from("无法自动定位修正目标，本次未生成可执行的 setParam：");
-        if !no_source_tracks.is_empty() {
-            text.push_str(&format!(
-                "轨 {} 没有通道条来源设备（首台带通道条名字的设备不存在），请先把一台通道条设备插到首槽或调整设备顺序；",
-                no_source_tracks.join("、")
-            ));
-        }
-        if !missing_params.is_empty() {
-            text.push_str(&format!(
-                "参数 {} 在来源设备上没有同名参数，无法直接并过去，请先在来源设备上补同名参数或调整设备顺序；",
-                missing_params.join("、")
-            ));
-        }
-        text.push_str("⛔ 不要编造目标。");
-        text
-    } else {
-        let mut text = String::from(
-            "把被忽略的通道条参数并进每轨首台被采纳的通道条来源设备：按 arguments.ops 逐条调用 yeban_edit_notes（setParam/DeviceParam，值取自被忽略设备同名参数；ops 已自带 trackId，无需顶层 trackId/clipId）",
-        );
-        if !missing_params.is_empty() {
-            text.push_str(&format!(
-                "；其中参数 {} 在来源设备上没有同名参数，未生成对应 setParam，请先在来源设备上补同名参数或调整设备顺序",
-                missing_params.join("、")
-            ));
-        }
-        if !no_source_tracks.is_empty() {
-            text.push_str(&format!(
-                "；轨 {} 没有通道条来源设备，其被忽略参数未生成 setParam，请先把一台通道条设备插到首槽或调整设备顺序",
-                no_source_tracks.join("、")
-            ));
-        }
-        text.push('。');
-        text
-    };
-    let mut next_step = serde_json::json!({
-        "tool": "yeban_edit_notes",
-        "action": action,
-        "targets": targets,
-    });
-    if ops.is_empty() {
-        next_step["reason"] = serde_json::json!(if no_source_tracks.is_empty() {
-            "paramsNotOnSourceDevice"
-        } else {
-            "noStripSourceDevice"
-        });
-    } else {
-        next_step["arguments"] = serde_json::json!({ "ops": ops });
-    }
-    next_step
-}
-
 /// ⭐ P2-3：**鼓机键位不全**的设备预警（`data.warnings[]` 的一条来源）。
 ///
 /// 引擎只在五个键位名全部写出且取值有限时才把一台 `InternalInstrument`
@@ -2296,7 +2101,7 @@ fn ignored_strip_devices_next_step(
 /// 改过的工程文件）仍可能把不完整映射带到渲染这里 ⇒ 本预警是渲染侧的兜底
 /// 点名：逐台给轨 / 设备 / `missingNoteNames`。
 /// 判别与写入闸门共用 [`yeban_model::drums::incomplete_drum_note_map`]（⛔ 不许两处各写一份）。
-/// 作用域与 [`ignored_strip_devices_warning`] 一致：只看渲染源节点，且只看
+/// 作用域：只看渲染源节点，且只看
 /// **非旁通**设备（旁通设备本就不作音源，与引擎识别跳过旁通同一口径）。
 /// ⛔ 只生成 JSON：不改样本 / 不改 `bytes` / 不改 `sha256`（与削波预警同一条纪律）。
 /// 空 ⇒ `None`（**没有这条预警**，不是恒报）。
@@ -3880,8 +3685,6 @@ pub struct RenderArtifact {
     ///   `truePeakDbtp` / `suggestedTrimDb` / `loudestSource`）—— 见 [`clipping_warning`]；
     /// - `code:"silentSources"`（可闻、排了内容、却 `peak == 0.0` 的源逐条点名）——
     ///   见 [`silent_sources_warning`]；
-    /// - `code:"ignoredStripDevices"`（通道条来源规则未采纳的设备逐台点名）——
-    ///   见 [`ignored_strip_devices_warning`]；
     /// - `code:"incompleteDrumNoteMap"`（鼓机键位写了但没写全的设备逐台点名，
     ///   带 `missingNoteNames`）—— 见 [`incomplete_drum_note_map_warning`]。
     ///
@@ -5265,11 +5068,6 @@ pub fn build(
     .chain(missing_audio_assets_warning(&reports))
     // ⭐ G1：可闻、有内容、却一个非零样本都没出的源必须被点名（见 `silent_sources_warning`）。
     .chain(silent_sources_warning(&reports))
-    // ⭐ 本修复：通道条来源规则忽略的设备必须被点名（见 `ignored_strip_devices_warning`）。
-    .chain(ignored_strip_devices_warning(
-        &project.tracks,
-        &source_nodes,
-    ))
     // ⭐ P2-3：鼓机键位不全的设备必须被点名（见 `incomplete_drum_note_map_warning`）。
     .chain(incomplete_drum_note_map_warning(
         &project.tracks,
@@ -9065,142 +8863,6 @@ mod tests {
             value["tracks"][0]["lanes"][0]["resolvedDeviceId"],
             device_id.to_canonical_string(),
             "夹具必须真的解析到设备（否则本条只测了 null 那一支）"
-        );
-    }
-
-    /// 判据：回执的 `ignoredStripDevices` 预警必须点名第二台设备与被忽略参数。
-    ///
-    /// 只测预警 builder 本身（纯函数，不渲染音频）：两台通道条设备 ⇒ 预警出
-    /// 一条，点名轨 / 设备 / 参数；干净工程与源节点外 ⇒ `None`（不是恒报）。
-    #[test]
-    fn ignored_strip_devices_warning_names_device_and_params() {
-        let (project, track_id) = project_with(
-            vec![
-                device(node(11), &[("eq_low_gain", 6.0)]),
-                device(node(12), &[("eq_high_gain", 3.0), ("output_gain_db", -2.0)]),
-            ],
-            &[],
-        );
-        let warning = ignored_strip_devices_warning(&project.tracks, &[track_id])
-            .expect("第二台设备必须出预警");
-        assert_eq!(warning["code"], "ignoredStripDevices");
-        assert_eq!(warning["severity"], "warning");
-        assert_eq!(warning["blocking"], false);
-        assert_eq!(warning["count"], 1);
-        assert_eq!(warning["devices"][0]["track"], "Lead");
-        assert_eq!(warning["devices"][0]["slot"], 1);
-        assert_eq!(warning["devices"][0]["device"], "dev");
-        assert_eq!(warning["devices"][0]["ignoredParams"][0], "eq_high_gain");
-        assert_eq!(warning["devices"][0]["ignoredParams"][1], "output_gain_db");
-
-        // T-FIX-2005124：警告带结构化 nextStep。本夹具里来源设备（槽 0）只有
-        // `eq_low_gain`，被忽略的两个参数名在来源设备上都不存在 ⇒ 一条都不可定位：
-        // 不编造可执行 ops（`arguments` 缺席），但要响亮说明原因。
-        let step = &warning["nextStep"];
-        assert_eq!(step["tool"], "yeban_edit_notes");
-        assert!(
-            step.get("arguments").is_none(),
-            "不可定位时 arguments 必须缺席，不可执行：{step}"
-        );
-        assert_eq!(step["reason"], "paramsNotOnSourceDevice");
-        let targets = step["targets"].as_array().expect("targets 必须是数组");
-        assert_eq!(targets.len(), 2);
-        assert_eq!(targets[0]["paramName"], "eq_high_gain");
-        assert_eq!(targets[0]["track"], "Lead");
-        assert_eq!(targets[0]["trackNode"], track_id.to_canonical_string());
-        assert_eq!(targets[0]["sourceSlot"], 0);
-        assert_eq!(
-            targets[0]["sourceDeviceId"],
-            node(11).to_canonical_string(),
-            "目标必须指向来源设备（槽 0），不是被忽略设备"
-        );
-        assert_eq!(targets[0]["locatable"], false);
-        assert_eq!(targets[1]["paramName"], "output_gain_db");
-        assert_eq!(targets[1]["locatable"], false);
-
-        // 干净工程 ⇒ None。
-        let (clean, clean_id) = project_with(vec![device(node(11), &[("eq_low_gain", 6.0)])], &[]);
-        assert!(
-            ignored_strip_devices_warning(&clean.tracks, &[clean_id]).is_none(),
-            "单台来源不是预警"
-        );
-        // 轨不在源节点里 ⇒ None（作用域与 deviceChainDsp 登记一致）。
-        assert!(
-            ignored_strip_devices_warning(&project.tracks, &[]).is_none(),
-            "未进渲染图的轨不预警"
-        );
-    }
-
-    /// 判据（T-FIX-2005124）：来源设备上有同名参数时，nextStep 给出可执行的
-    /// setParam —— 目标指向来源设备槽位，值取自被忽略设备同名参数。
-    #[test]
-    fn ignored_strip_devices_next_step_targets_the_source_device() {
-        let (project, track_id) = project_with(
-            vec![
-                device(node(11), &[("hpf_hz", 400.0)]),
-                device(node(12), &[("hpf_hz", 800.0)]),
-            ],
-            &[],
-        );
-        let warning = ignored_strip_devices_warning(&project.tracks, &[track_id])
-            .expect("第二台设备必须出预警");
-        let step = &warning["nextStep"];
-        assert_eq!(step["tool"], "yeban_edit_notes");
-        assert!(step.get("reason").is_none(), "可定位时不带 reason：{step}");
-        let ops = step["arguments"]["ops"]
-            .as_array()
-            .expect("可定位时 arguments.ops 必须是数组");
-        assert_eq!(ops.len(), 1);
-        assert_eq!(ops[0]["kind"], "setParam");
-        assert_eq!(ops[0]["lane"], "DeviceParam");
-        assert_eq!(ops[0]["trackId"], track_id.to_canonical_string());
-        assert_eq!(ops[0]["slotIndex"], 0);
-        assert_eq!(ops[0]["paramName"], "hpf_hz");
-        assert_eq!(ops[0]["value"], 800.0);
-        let targets = step["targets"].as_array().expect("targets 必须是数组");
-        assert_eq!(targets.len(), 1);
-        assert_eq!(targets[0]["sourceSlot"], 0);
-        assert_eq!(
-            targets[0]["sourceDeviceId"],
-            node(11).to_canonical_string(),
-            "目标必须指向来源设备（槽 0），不是被忽略设备"
-        );
-        assert_eq!(targets[0]["paramName"], "hpf_hz");
-        assert_eq!(targets[0]["value"], 800.0);
-        assert_eq!(targets[0]["locatable"], true);
-    }
-
-    /// 判据（T-FIX-2005124）：被忽略参数全部取默认值时**没有**来源设备 ——
-    /// `strip_of` 只认"非默认值"的通道条参数（`output_gain_db = 0.0` 恰是
-    /// `ChannelStripParams::DEFAULT`），单台全默认值设备既进忽略名单又不当来源。
-    /// 此时 nextStep 必须响亮说明无法自动定位，不编造目标。
-    #[test]
-    fn ignored_strip_devices_next_step_without_source_device_says_so_loudly() {
-        let (project, track_id) =
-            project_with(vec![device(node(11), &[("output_gain_db", 0.0)])], &[]);
-        let warning =
-            ignored_strip_devices_warning(&project.tracks, &[track_id]).expect("单台设备也出预警");
-        let step = &warning["nextStep"];
-        assert_eq!(step["tool"], "yeban_edit_notes");
-        assert!(
-            step.get("arguments").is_none(),
-            "无来源设备时 arguments 必须缺席，不可执行：{step}"
-        );
-        assert_eq!(step["reason"], "noStripSourceDevice");
-        let targets = step["targets"].as_array().expect("targets 必须是数组");
-        assert_eq!(targets.len(), 1);
-        assert_eq!(targets[0]["paramName"], "output_gain_db");
-        assert_eq!(targets[0]["locatable"], false);
-        assert!(
-            targets[0].get("sourceSlot").is_none(),
-            "无来源设备时 targets 不带 sourceSlot：{step}"
-        );
-        assert!(
-            step["action"]
-                .as_str()
-                .expect("action 是字符串")
-                .contains("没有通道条来源设备"),
-            "action 必须响亮点名无来源设备：{step}"
         );
     }
 
