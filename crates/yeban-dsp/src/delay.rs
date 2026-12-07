@@ -120,6 +120,8 @@ pub struct Delay {
     target: f32,
     sample_rate: f32,
     ready: bool,
+    /// 延迟线与阻尼态全零且尚未收到非零输入：全零块可直接跳过逐样本插值与滤波。
+    idle_silent: bool,
 }
 
 impl Delay {
@@ -134,6 +136,7 @@ impl Delay {
             target: 0.0,
             sample_rate: 48_000.0,
             ready: false,
+            idle_silent: true,
         }
     }
 
@@ -154,6 +157,7 @@ impl Delay {
         self.sample_rate = sample_rate;
         self.damp_state = [0.0; 2];
         self.ready = true;
+        self.idle_silent = true;
     }
 
     /// 是否已经过 [`Self::configure`]。
@@ -180,6 +184,7 @@ impl Delay {
         self.index = 0;
         self.samples = 0.0;
         self.target = 0.0;
+        self.idle_silent = true;
     }
 
     /// 本实例能产生的最长延迟（秒）。
@@ -229,6 +234,24 @@ impl Delay {
             self.samples = target;
         }
         self.target = target;
+        if self.idle_silent {
+            let mut all_zero = true;
+            for (&l, &r) in left.iter().zip(right.iter()) {
+                if crate::math::finite_or_zero(l) != 0.0 || crate::math::finite_or_zero(r) != 0.0 {
+                    all_zero = false;
+                    break;
+                }
+            }
+            if all_zero {
+                let n = left.len().min(right.len());
+                left[..n].fill(0.0);
+                right[..n].fill(0.0);
+                // 与逐样本路径保持抽头位置同步（首次处理已设 self.samples = target）。
+                self.samples = target;
+                return;
+            }
+            self.idle_silent = false;
+        }
         let feedback = if params.feedback.is_finite() {
             params.feedback.clamp(0.0, 0.95)
         } else {
