@@ -7,17 +7,22 @@
 - **上游来源库**: `/Users/crow/work/music/synth/crates/synth-core`（单 crate、零依赖、MIT）
 - **上游审计结论**: [`legacy-reuse-audit.md`](legacy-reuse-audit.md) §2 复用纪律
 - **本次落地的目标 crate**: `crates/yeban-dsp`（13 模块，6,680 行，108 单元测试 + 1 文档测试）
-- ⚠ **就地更正（2026-10-08，R6c）**：上一行的「13 模块，6,680 行」是**记录时刻（2026-10-05）的读数**，本台账保留原文不改。复音合成器上移（`4f6e2eb`）之后该读数已陈旧；今天按同一方法读出的数与逐项差量见 §2.1 之后的更正注。
+- ⚠ **就地更正（2026-10-08，R6c）**：上一行的「13 模块，6,680 行」是**记录时刻（2026-10-05）的读数**，本台账保留原文不改。复音合成器上移（`4f6e2eb`）之后该读数已陈旧；**2026-10-08** 按同一方法读出的数与逐项差量见 §2.1 之后的更正注。
 
 > 本文件回答四个问题：**每一行代码从哪来**、**改了哪里以及为什么**、
 > **哪些来源文件被明确拒绝以及理由**、**许可归属要怎么写进 `THIRD_PARTY_LICENSES.md`**。
 >
-> 本文件由 `line/dsp-core` 这一条工作线撰写；`THIRD_PARTY_LICENSES.md` 是根级共享文件，
-> 由集成者独占，因此 §6 给出的是**待集成者粘贴的条目原文**，而不是直接改写它。
+> 本文件由 `line/dsp-core` 这一条工作线撰写；`THIRD_PARTY_LICENSES.md` 是根级共享文件。
+> 该文件的 synth-core 条目**已由集成者落地**（`THIRD_PARTY_LICENSES.md:74-88`）；
+> §6 保留当时的建议条目原文并回指该处，⛔ 不再要求粘贴。
 
 ---
 
 ## 1. 上游来源与许可
+
+> **当前规模指针（2026-12-07）**：当前规模与模块职责以 `crates/yeban-dsp/src/lib.rs`
+> 的模块地图为准；本文件第 9 行的「13 模块，6,680 行」只是 **2026-10-05** 的记录时刻
+> 历史读数，⛔ 不引用它作当前计数。
 
 | 项 | 值 |
 | :--- | :--- |
@@ -62,7 +67,7 @@ grep -l "Ported from synth-core (MIT, Copyright (c) 2026 GROOVE SYNTH GS-1 contr
 | `src/dsp/reverb.rs` | `reverb.rs` | 686 | 存储真实采样率（来源用 `44_100.0 * sr_scale` 反推，在 `[22.05k, 96k]` 之外是错的）；`process` 增加"未配置即直通"守卫；`set_params` 对非有限值回落默认值；`process` 改用 `zip` | 未配置实例在来源里会索引空 `Vec` 而 panic；一个 `NaN` 旋钮会把整个梳状组的反馈变成 `NaN` |
 | `src/fx_shaping.rs` | `shaping.rs` | 1260 | `gain_to_a` 收敛到 `math::db_to_gain` 的平方根；三个效果类型与三个参数结构补 `Default`；`process` 去掉冗余 `frames`；新增 `MAX_TRANSIENT_GAIN` 常量；**引擎层测试不移植**（见 §7） | `10^(db/40) == sqrt(10^(db/20))`，全 crate 只留一处 dB 换算；`yeban-dsp` 没有也不该有 `Engine` |
 | `src/dsp/fmath.rs` | —（`math.rs` 只吸收了 Padé `tanh` 思路） | — | **不移植**，见 §4 | 它是"wasm32 C/C++ shim 的无 libc 数学"，含 `*mut i32` 裸指针 API；夜半不是 `no_std`，`f32::sin/exp/log2` 由 std 提供且更准 |
-| `src/dsp/convolution.rs`、`src/dsp/sampler.rs`、`src/voice.rs` | — | — | **本次不移植**（非本次能力切片范围） | 按 `legacy-reuse-audit.md` §6：`sampler`/`convolution`/`voice` 应在 `yeban-sfz`/`yeban-engine` 就位后再移植；`voice.rs` 的 `MAX_VOICES = 32` 还必须按规范改为 512/1024 |
+| `src/dsp/convolution.rs`、`src/dsp/sampler.rs`、`src/voice.rs` | — | — | **不移植上游这三个文件**（非本次能力切片范围）；本 crate 的 `convolution.rs` 是**新写实现**（`crates/yeban-dsp/src/convolution.rs:1-10` 自述） | 按 `legacy-reuse-audit.md` §6：上游 `sampler`/`convolution`/`voice` 应在 `yeban-sfz`/`yeban-engine` 就位后再移植；`voice.rs` 的 `MAX_VOICES = 32` 还必须按规范改为 512/1024 |
 
 ### 2.1 本 crate **新写**（无上游来源）的模块
 
@@ -73,8 +78,8 @@ grep -l "Ported from synth-core (MIT, Copyright (c) 2026 GROOVE SYNTH GS-1 contr
 
 > ⚠ **就地更正（2026-10-08，R6c）：本节表格与 §1 的「13 模块，6,680 行」在复音合成器上移之后已陈旧。原文保留，这里逐项给出更正。**
 >
-> - **模块数**（量什么：`crates/yeban-dsp/src/` 顶层 `.rs` 文件数；怎么量：`ls -1 crates/yeban-dsp/src/*.rs | wc -l`；单位：个）：记录时刻 **14**（13 个模块 + `lib.rs`）⇒ 今天 **20**。按 `grep -c '^pub mod ' crates/yeban-dsp/src/lib.rs` 数也是 **20**（19 个顶层模块文件 + 目录模块 `drums/`）。
-> - **行数**（量什么：上述顶层 `.rs` 文件的总行数；怎么量：`cat crates/yeban-dsp/src/*.rs | wc -l`；单位：行）：记录时刻 **6,680** ⇒ 今天 **16,218**。记录时刻的数可在记录提交 `141ad13` 上用同法复现（`git ls-tree 141ad13 crates/yeban-dsp/src/ --name-only | wc -l` = 14，逐文件取行数合计 = 6,680）。
+> - **模块数**（量什么：`crates/yeban-dsp/src/` 顶层 `.rs` 文件数；怎么量：`ls -1 crates/yeban-dsp/src/*.rs | wc -l`；单位：个）：**2026-10-05 记录时刻 14**（13 个模块 + `lib.rs`）；**2026-10-08 读数 20**；**2026-12-07 开工实测 45**。当前模块职责以 `crates/yeban-dsp/src/lib.rs` 的模块地图为准，不用本行数字代替地图。
+> - **行数**（量什么：上述顶层 `.rs` 文件的总行数；怎么量：`cat crates/yeban-dsp/src/*.rs | wc -l`；单位：行）：**2026-10-05 记录时刻 6,680**；**2026-10-08 读数 16 218**；**2026-12-07 开工实测 51,114**。审计基线 `1f7271ce` 同法为 **51,053**；活尖端 `b5411f52d` 比它多 61 行，来自 `modal.rs` 新增的 61 行。记录时刻的数可在记录提交 `141ad13` 上用同法复现（`git ls-tree 141ad13 crates/yeban-dsp/src/ --name-only | wc -l` = 14，逐文件取行数合计 = 6,680）。
 > - **复音合成器上移（提交 `4f6e2eb`）贡献的那一格**：新增 `crates/yeban-dsp/src/polysynth.rs` = **1,482** 行（`wc -l`；该提交的 diff stat 同报 1482 insertions），模块数 **+1**。⇒「14 → 20 个文件」这个差**不能**全记在它名下：`channel_strip.rs` / `compressor.rs` / `limiter.rs` / `loudness.rs` / `meter.rs` / `drums/` 六个模块也在记录时刻之后落地（记录时刻的 13 个模块 + 这 6 个 + `polysynth.rs` = 20）。
 > - **表格的缺口，不是数字错**：`polysynth.rs` **没有** `synth-core` 上游来源（它从 `crates/yeban-engine/src/synth.rs` 上移进本 crate），因此不属 §2 的逐文件**来源**表；按本节标题它应进本节的"无上游来源"表，而本节表格（记录时刻 2026-10-05）还没有它一行。本表已列的两行行数**仍然准确**：`smoothing.rs` = **354**、`loop_window.rs` = **258**（`wc -l` 实测）。
 > - **§1 的第三个数字「108 单元测试 + 1 文档测试」本注不重报**：`#[test]` 出现次数与 `cargo test` 报的"单元测试"不是同一个量，且本票不跑全量测试 ⇒ **未核实**，不写数。
@@ -114,7 +119,7 @@ grep -l "Ported from synth-core (MIT, Copyright (c) 2026 GROOVE SYNTH GS-1 contr
 | `src/dsp/simd.rs` 的 `unsafe` 向量路径 | 丢弃 | 同上（`core::arch::wasm32` + `v128_load` 需要 `unsafe`）。只保留标量路径 → `block.rs` |
 | `src/dual_filter.rs` | 丢弃 | `#[cfg(test)]` 专用测试台（审计 §2 已记载） |
 | vendored `daisysp/`、`soundpipe/`、`c_bridge/` | 丢弃 | C/C++，与"纯血 Rust 原生"宪章冲突；且上游自己已经用 `dsp/ladder.rs`、`dsp/adsr.rs` 替换了其中会出问题的部分 |
-| `src/dsp/convolution.rs`、`src/dsp/sampler.rs`、`src/voice.rs` | 本次不移植 | 归属 `yeban-sfz`/`yeban-engine`，等它们就位（审计 §6 待办 1） |
+| `src/dsp/convolution.rs`、`src/dsp/sampler.rs`、`src/voice.rs` | 不移植**上游**这三个文件 | 归属 `yeban-sfz`/`yeban-engine`，等它们就位（审计 §6 待办 1）。**本 crate 的 `convolution.rs` 是新写实现**（`crates/yeban-dsp/src/convolution.rs:1-10` 自述），⛔ 不要据此认为本 crate 没有卷积 |
 
 ---
 
@@ -147,10 +152,11 @@ grep -l "Ported from synth-core (MIT, Copyright (c) 2026 GROOVE SYNTH GS-1 contr
 
 ---
 
-## 6. 许可与归属：请集成者写入 `THIRD_PARTY_LICENSES.md` 的条目原文
+## 6. 许可与归属：已落地到 `THIRD_PARTY_LICENSES.md` 的 synth-core 条目
 
-> `THIRD_PARTY_LICENSES.md` 是根级共享文件，由集成者独占（[DEV_WORKFLOW.md](../DEV_WORKFLOW.md)）。
-> 以下是建议条目，**逐字**粘贴即可；许可全文来自 `/Users/crow/work/music/synth/LICENSE`。
+> `THIRD_PARTY_LICENSES.md` 是根级共享文件（[DEV_WORKFLOW.md](../DEV_WORKFLOW.md)）。
+> synth-core 条目已于 **2026-12-07** 复核确认落在 **`THIRD_PARTY_LICENSES.md:74-88`**（MIT 全文同处）；
+> 下面的代码块保留为当初的建议条目原文，⛔ 不再要求集成者粘贴。许可全文来自 `/Users/crow/work/music/synth/LICENSE`。
 
 ```markdown
 ### synth-core (GROOVE SYNTH GS-1 DSP core)
@@ -189,9 +195,9 @@ SOFTWARE.
 ```
 ```
 
-**另外建议**（与本次移植相关但不属本工作线）：
+**落地状态（与本次移植相关但不属本工作线）**：
 `cargo deny check` 看不到源码级移植，因此 `THIRD_PARTY_LICENSES.md` 是本项目唯一的
-MIT 归属载体；请在合并 `line/dsp-core` 的同一个 PR 里加上该条目，否则会构成许可瑕疵。
+MIT 归属载体；synth-core 条目已在 **`THIRD_PARTY_LICENSES.md:74-88`** 落地（2026-12-07 复核），⛔ 不再有待粘贴项。
 
 `allow`/`deny` 配置**无需改动**：`deny.toml` 只审依赖图，本次移植**没有新增任何依赖**
 （`yeban-dsp` 的 `[dependencies]` 仍为空，只依赖 `std`）。
@@ -291,13 +297,13 @@ crate 内部模块），因此：
    `docs/DEVELOPMENT_LEDGER.md`、`THIRD_PARTY_LICENSES.md` 及任何法务/治理文件；
 2. 未改动其它 `crates/**`、`spikes/**`、`schemas/**`；
 3. 未新增 `docs/adr/` 条目（§5 的两处差异需要人类裁决后再落 ADR）；
-4. 未移植 `convolution.rs` / `sampler.rs` / `voice.rs`（归属别的 crate）；
+4. 未移植**上游** `convolution.rs` / `sampler.rs` / `voice.rs`（归属别的 crate）；本 crate 的 `convolution.rs` 是新写实现（见 §4）；
 5. `yeban-dsp` 仍是**纯数学**层：没有实现 `ARCH-PDC-001` 的总线级延迟对齐、
    `ARCH-DSP-002` 的采样率转换、`ARCH-DSP-004` 的弹性拉伸——这些需要上层编排。
 
 ### 8.3 needs（交给集成者 / 其它工作线）
 
-1. **必须**：把 §6 的条目原文加入 `THIRD_PARTY_LICENSES.md`（与合并同一个 PR）；
+1. **已完成**：§6 的 synth-core 条目已落在 `THIRD_PARTY_LICENSES.md:74-88`（2026-12-07 复核）；无需再次添加；
 2. **需要裁决**：§5.1 的 π / 2π 窗差异 —— 若产品意图是对称 Hann 窗，需改规范 §3.3 并落 ADR；
 3. 承接 §7.2 里七条引擎层测试（归属 `yeban-engine`）；
 4. `voice.rs` 的声部抢占（`MAX_VOICES = 32` → 512/1024）需要 `yeban-engine` 落地时，
