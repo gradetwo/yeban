@@ -431,20 +431,29 @@ impl Convolution {
         self.hist_im[base..base + CONV_BINS].copy_from_slice(&self.work_im[..CONV_BINS]);
 
         // Y = Σ_p H_p · X_{m−p}（一侧谱）。`p = 0` 是刚写进去的那个块。
-        self.work_re[..CONV_BINS].fill(0.0);
-        self.work_im[..CONV_BINS].fill(0.0);
-        for p in 0..self.partitions {
-            let past = (slot + self.partitions - p) % self.partitions;
+        // 切片外提消除逐 bin 边界检查，递减环形下标消除每分区取模，便于 LLVM 自动向量化。
+        let work_re = &mut self.work_re[..CONV_BINS];
+        let work_im = &mut self.work_im[..CONV_BINS];
+        work_re.fill(0.0);
+        work_im.fill(0.0);
+        let partitions = self.partitions;
+        let mut past = slot;
+        for p in 0..partitions {
             let h = p * CONV_BINS;
             let x = past * CONV_BINS;
+            let ir_re = &self.ir_re[h..h + CONV_BINS];
+            let ir_im = &self.ir_im[h..h + CONV_BINS];
+            let hist_re = &self.hist_re[x..x + CONV_BINS];
+            let hist_im = &self.hist_im[x..x + CONV_BINS];
             for k in 0..CONV_BINS {
-                let hr = self.ir_re[h + k];
-                let hi = self.ir_im[h + k];
-                let xr = self.hist_re[x + k];
-                let xi = self.hist_im[x + k];
-                self.work_re[k] += hr * xr - hi * xi;
-                self.work_im[k] += hr * xi + hi * xr;
+                let hr = ir_re[k];
+                let hi = ir_im[k];
+                let xr = hist_re[k];
+                let xi = hist_im[k];
+                work_re[k] += hr * xr - hi * xi;
+                work_im[k] += hr * xi + hi * xr;
             }
+            past = if past == 0 { partitions - 1 } else { past - 1 };
         }
 
         // 一侧谱 → 全谱（共轭对称）。高 bin 写在低 bin 之外，故可原地展开。

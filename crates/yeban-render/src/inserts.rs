@@ -2087,6 +2087,16 @@ impl InsertRuntime {
     /// ⚠ 延迟的 `mix = 0` 必须**整级跳过**、不能靠"乘零"混过去：`x + 0·w` 在
     /// `x = -0.0` 时符号翻转（`-0.0 + 0.0 = +0.0`）。门用钳制后 `mix`（非有限 ⇒ 0）。
     pub(crate) fn process(&mut self, buffer: &mut [f32]) {
+        self.process_impl(buffer, None);
+    }
+
+    /// 原地处理一个**立体声交错**块（键模式）：与 [`Self::process`] 共用同一条管线，
+    /// 唯通道条的动态级检波器输入取自 `key`（按 `key_gain` 缩放）。
+    pub(crate) fn process_with_key(&mut self, buffer: &mut [f32], key: &[f32], key_gain: f32) {
+        self.process_impl(buffer, Some((key, key_gain)));
+    }
+
+    fn process_impl(&mut self, buffer: &mut [f32], key: Option<(&[f32], f32)>) {
         let frames = buffer.len() / 2;
         if frames == 0 {
             return;
@@ -2112,21 +2122,30 @@ impl InsertRuntime {
             sample_rate,
             left,
             right,
+            key_left,
+            key_right,
             tape_upsampled,
             tape_scratch,
             ..
         } = self;
-        for frame in 0..frames {
-            left[frame] = buffer[2 * frame];
-            right[frame] = buffer[2 * frame + 1];
+        if let Some((key_buf, key_gain)) = key {
+            for frame in 0..frames {
+                left[frame] = buffer[2 * frame];
+                right[frame] = buffer[2 * frame + 1];
+                key_left[frame] = key_buf[2 * frame] * key_gain;
+                key_right[frame] = key_buf[2 * frame + 1] * key_gain;
+            }
+        } else {
+            for frame in 0..frames {
+                left[frame] = buffer[2 * frame];
+                right[frame] = buffer[2 * frame + 1];
+            }
         }
-        // ⓪ 采样延迟是链的**最前**一级（通道条之前）：纯时间平移，放在任何
-        // 音色处理之前才与"对齐波峰波谷"的语义相符。
+        // ⓪ 采样延迟是链的**最前**一级（通道条之前；键信号不延时）。
         for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
             sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
         }
-        // 噪声源在采样延迟之后、通道条之前（模块头 §6）：链头加性源，
-        // 底噪与爆裂声与节目一起被后续全部级处理。
+        // 噪声源在采样延迟之后、通道条之前（模块头 §6）。
         for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
             noise.process_in_place(
                 &mut left[..frames],
@@ -2135,15 +2154,25 @@ impl InsertRuntime {
                 *sample_rate,
             );
         }
-        for strip in strip {
-            strip.process_stereo(&mut left[..frames], &mut right[..frames]);
+        if key.is_some() {
+            for strip in strip {
+                strip.process_stereo_with_key(
+                    &mut left[..frames],
+                    &mut right[..frames],
+                    &key_left[..frames],
+                    &key_right[..frames],
+                );
+            }
+        } else {
+            for strip in strip {
+                strip.process_stereo(&mut left[..frames], &mut right[..frames]);
+            }
         }
         // 调制效果（合唱/镶边/颤音）在通道条之后、瞬态塑形/磁带之前。
         for modulation in modulation.iter_mut() {
             modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
-        // 瞬态塑形在通道条之后、磁带之前（模块头 §5）：包络跟随器看磁带
-        // 柔化前的信号。
+        // 瞬态塑形在通道条之后、磁带之前（模块头 §5）：包络跟随器看磁带柔化前的信号。
         for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
             transient.process_in_place(
                 &mut left[..frames],
@@ -2160,8 +2189,7 @@ impl InsertRuntime {
                 &mut tape_scratch[..OS_TAPS - 1 + 2 * frames],
             );
         }
-        // 比特碾碎在磁带之后、削波器之前（模块头 §5）：介质退化级，
-        // 削波与限制器仍在其后兜底峰值。
+        // 比特碾碎在磁带之后、削波器之前（模块头 §5）。
         for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
             crusher.process_in_place(
                 &mut left[..frames],
@@ -2194,138 +2222,6 @@ impl InsertRuntime {
             }
         }
         // 限制器是链上**最后**一级：它要看到全部前级处理之后的峰值。
-        // 它永远执行（没有 `mix` 概念），因此不走"按参数门控"的那条路。
-        for limiter in limiter {
-            limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
-        }
-        for frame in 0..frames {
-            buffer[2 * frame] = left[frame];
-            buffer[2 * frame + 1] = right[frame];
-        }
-    }
-
-    /// 原地处理一个**立体声交错**块（键模式）：与 [`Self::process`] 同形，
-    /// 唯通道条的动态级检波器输入取自 `key`（与节目块同帧对齐的交错键信号）。
-    /// 混响与卷积一律读节目；键不进混音。条不存在时与 [`Self::process`] 一位不动。
-    ///
-    /// `key_gain` 是这条侧链边的**键增益**（线性，来自边的 `gain_db`；`1.0` = 不缩放）。
-    /// 乘在去交错这一步，因此既不额外分配、也不改`key`本身的样本：同一个抽头缓冲
-    /// 可以按各自的增益喂多个目的。
-    ///
-    /// 调用方契约：`key.len() == buffer.len()`（`render_node` 传抽头缓冲的同宽切片）；
-    /// 块帧数恒 `<= block_size` ⇒ 键去交错缓冲不越界。
-    pub(crate) fn process_with_key(&mut self, buffer: &mut [f32], key: &[f32], key_gain: f32) {
-        let frames = buffer.len() / 2;
-        if frames == 0 {
-            return;
-        }
-        let Self {
-            strip,
-            saturation,
-            reverb,
-            convolution,
-            delay,
-            delay_params,
-            sample_delay,
-            sample_delay_params,
-            left,
-            right,
-            modulation,
-            limiter,
-            clipper,
-            transient,
-            transient_params,
-            crusher,
-            crusher_params,
-            noise,
-            noise_params,
-            sample_rate,
-            key_left,
-            key_right,
-            tape_upsampled,
-            tape_scratch,
-            ..
-        } = self;
-        for frame in 0..frames {
-            left[frame] = buffer[2 * frame];
-            right[frame] = buffer[2 * frame + 1];
-            key_left[frame] = key[2 * frame] * key_gain;
-            key_right[frame] = key[2 * frame + 1] * key_gain;
-        }
-        // ⓪ 采样延迟是链的**最前**一级（与 `process` 同一位；键信号不延时）。
-        for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
-            sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
-        }
-        // 噪声源与 `process` 同位（键只喂通道条检波器，噪声不读键）。
-        for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
-            noise.process_in_place(
-                &mut left[..frames],
-                &mut right[..frames],
-                *params,
-                *sample_rate,
-            );
-        }
-        for strip in strip {
-            strip.process_stereo_with_key(
-                &mut left[..frames],
-                &mut right[..frames],
-                &key_left[..frames],
-                &key_right[..frames],
-            );
-        }
-        for modulation in modulation.iter_mut() {
-            modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
-        }
-        // 瞬态塑形与比特碾碎读节目、不读键（键只喂通道条检波器），
-        // 位置与 `process` 同序（模块头 §5）。
-        for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
-            transient.process_in_place(
-                &mut left[..frames],
-                &mut right[..frames],
-                *params,
-                *sample_rate,
-            );
-        }
-        for saturation in saturation {
-            saturation.process(
-                &mut left[..frames],
-                &mut right[..frames],
-                &mut tape_upsampled[..2 * frames],
-                &mut tape_scratch[..OS_TAPS - 1 + 2 * frames],
-            );
-        }
-        for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
-            crusher.process_in_place(
-                &mut left[..frames],
-                &mut right[..frames],
-                *params,
-                *sample_rate,
-            );
-        }
-        // 削波器在磁带之后、限制器之前（C-1 母带链序，与 `process` 同一位）。
-        for clipper in clipper {
-            clipper.process(&mut left[..frames], &mut right[..frames]);
-        }
-        for reverb in reverb {
-            reverb.process(&mut left[..frames], &mut right[..frames]);
-        }
-        for convolution in convolution {
-            for frame in 0..frames {
-                buffer[2 * frame] = left[frame];
-                buffer[2 * frame + 1] = right[frame];
-            }
-            convolution.process(&mut buffer[..2 * frames]);
-            for frame in 0..frames {
-                left[frame] = buffer[2 * frame];
-                right[frame] = buffer[2 * frame + 1];
-            }
-        }
-        for (delay, params) in delay.iter_mut().zip(delay_params.iter()) {
-            if DelayField::Mix.sanitise(params.mix) != 0.0 {
-                delay.process(*params, &mut left[..frames], &mut right[..frames]);
-            }
-        }
-        // 键模式同样落在限制器上（它读节目、不读键 —— 键只喂检波器）。
         for limiter in limiter {
             limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
         }

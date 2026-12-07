@@ -42746,8 +42746,31 @@ pub fn delete_ops_for(
     project: &yeban_model::YebanProjectV1,
     selected_ulids: &[String],
 ) -> Vec<yeban_model::ops::Op> {
+    collect_selected_note_ops(
+        project,
+        selected_ulids,
+        |track_id, clip_id, note_id, note| yeban_model::ops::Op::DeleteNote {
+            track_id,
+            clip_id,
+            note_id,
+            previous_note: note.clone(),
+        },
+    )
+}
+
+/// 按片段池键序 → 音符键序遍历选中的音符并生成领域操作（`delete_ops_for` 与
+/// `duplicate_ops_for` 共用同一归属与排序逻辑）。
+fn collect_selected_note_ops(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+    mut build: impl FnMut(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        &yeban_model::MidiNote,
+    ) -> yeban_model::ops::Op,
+) -> Vec<yeban_model::ops::Op> {
     use std::collections::{BTreeMap, BTreeSet};
-    // 身份集合：`BTreeSet` 迭代确定（与红线 4 的取向一致），顺带自动去重。
     let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
         .iter()
         .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
@@ -42755,7 +42778,6 @@ pub fn delete_ops_for(
     if targets.is_empty() {
         return Vec::new();
     }
-    // "片段池条目 → 摆放它的第一条轨道"（`or_insert` ⇒ 第一次命中胜出, 键序确定）。
     let mut owner: BTreeMap<yeban_model::EntityId, yeban_model::EntityId> = BTreeMap::new();
     for (track_id, track) in &project.tracks {
         for placement in track.clips.values() {
@@ -42764,7 +42786,6 @@ pub fn delete_ops_for(
     }
     let fallback_track = project.tracks.keys().next().copied();
     let mut ops = Vec::new();
-    // 片段池键序 → 音符键序：与 `ViewState.notes` 的既有顺序同源（`bridge.rs` 的投影顺序）。
     for (clip_id, entry) in &project.clip_pool {
         let Some(notes) = entry.content.notes() else {
             continue;
@@ -42776,13 +42797,7 @@ pub fn delete_ops_for(
             let Some(track_id) = owner.get(clip_id).copied().or(fallback_track) else {
                 continue;
             };
-            ops.push(yeban_model::ops::Op::DeleteNote {
-                track_id,
-                clip_id: *clip_id,
-                note_id: *note_id,
-                // 自带撤销载荷：撤销不需要回放历史（`ops.rs` 的设计约束 2）。
-                previous_note: note.clone(),
-            });
+            ops.push(build(track_id, *clip_id, *note_id, note));
         }
     }
     ops
@@ -42907,47 +42922,20 @@ pub fn duplicate_ops_for(
     selected_ulids: &[String],
     grid_ticks: u64,
 ) -> Vec<yeban_model::ops::Op> {
-    use std::collections::{BTreeMap, BTreeSet};
-    // 身份集合：`BTreeSet` 迭代确定（与红线 4 的取向一致），顺带自动去重。
-    let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
-        .iter()
-        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
-        .collect();
-    if targets.is_empty() {
-        return Vec::new();
-    }
-    // "片段池条目 → 摆放它的第一条轨道"（`or_insert` ⇒ 第一次命中胜出, 键序确定）。
-    let mut owner: BTreeMap<yeban_model::EntityId, yeban_model::EntityId> = BTreeMap::new();
-    for (track_id, track) in &project.tracks {
-        for placement in track.clips.values() {
-            owner.entry(placement.clip_id).or_insert(*track_id);
-        }
-    }
-    let fallback_track = project.tracks.keys().next().copied();
-    let mut ops = Vec::new();
-    // 片段池键序 → 音符键序：与 `ViewState.notes` 的既有顺序同源（`bridge.rs` 的投影顺序）。
-    for (clip_id, entry) in &project.clip_pool {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
-        for (note_id, note) in notes {
-            if !targets.contains(note_id) {
-                continue;
-            }
-            let Some(track_id) = owner.get(clip_id).copied().or(fallback_track) else {
-                continue;
-            };
+    collect_selected_note_ops(
+        project,
+        selected_ulids,
+        |track_id, clip_id, _note_id, note| {
             let mut copy = note.clone();
             copy.id = yeban_model::EntityId::new();
             copy.start_tick = note.start_tick.saturating_add(grid_ticks);
-            ops.push(yeban_model::ops::Op::AddNote {
+            yeban_model::ops::Op::AddNote {
                 track_id,
-                clip_id: *clip_id,
+                clip_id,
                 note: copy,
-            });
-        }
-    }
-    ops
+            }
+        },
+    )
 }
 
 /// `Cmd/Ctrl+Alt+方向`：一格混音微调的**幅度**（音量 1.0 dB / 声相 0.1，唯一换算点）。
