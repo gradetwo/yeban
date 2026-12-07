@@ -175,7 +175,7 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
 
 \subsection{메트로놈 볼륨과 카운트인 단계}
 
-트랜스포트 바의 메트로놈 버튼 옆에 세 부분짜리 스테퍼가 있습니다. 왼쪽 \texttt{$-$}, 가운데 읽기값, 오른쪽 \texttt{$+$}(접근성 id \texttt{transport-metronome-volume} 와 \texttt{-down} / \texttt{-readout}). 읽기값 범위는 \textbf{0--100}(퍼센트)이고 기본값은 \textbf{100}이며, 한 번 누를 때마다 $\pm$5 움직이고 호스트가 범위를 한 번 더 클램프합니다. 볼륨은 프로젝트 필드일 뿐이며(\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}), 변경은 같은 \texttt{Op::SetTransportConfig} 생성 지점을 지나므로 \textbf{되돌릴 수 있고 프로젝트와 함께 저장}됩니다. 엔진을 갈아 끼우지 않고 트랜스포트도 멈추지 않으며, 소리는 엔진 스냅샷이 퍼센트를 메트로놈 계획에 곱해 냅니다.
+트랜스포트 바의 메트로놈 버튼 옆에 세 부분짜리 스테퍼가 있습니다. 왼쪽 \texttt{$-$}, 가운데 읽기값, 오른쪽 \texttt{$+$}(접근성 id \texttt{transport-metronome-volume} 와 \texttt{-down} / \texttt{-readout} / \texttt{-up}). 읽기값 범위는 \textbf{0--100}(퍼센트)이고 기본값은 \textbf{100}이며, 한 번 누를 때마다 $\pm$5 움직이고 호스트가 범위를 한 번 더 클램프합니다. 볼륨은 프로젝트 필드일 뿐이며(\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}), 변경은 같은 \texttt{Op::SetTransportConfig} 생성 지점을 지나므로 \textbf{되돌릴 수 있고 프로젝트와 함께 저장}됩니다. 엔진을 갈아 끼우지 않고 트랜스포트도 멈추지 않으며, 소리는 엔진 스냅샷이 퍼센트를 메트로놈 계획에 곱해 냅니다.
 
 카운트인은 스위치가 아니라 \textbf{0 → 1 → 2 → 0} 세 단계 순환입니다(\texttt{next\_count\_in\_bars}, \texttt{host.rs:38463-38469}: 2 다음은 1이 아니라 0). \textbf{녹음 시작 때만} 적용되며, 녹음 키가 \texttt{transport.count\_in\_bars} 를 읽어 앞 카운트 길이를 정합니다. 일반 재생은 이 필드를 읽지 않으므로 단계 때문에 기다리거나 시작 지점이 밀리지 않습니다.
 
