@@ -1,6 +1,6 @@
 # ADR-0003 — 顶栏保存按钮的槽位（挪徽章 vs 改规范序列）
 
-- **状态**: **Accepted（负责人已批准；决定 A 已落地）** —— ⚠ **本条状态行原本写 `Proposed（待人类裁决）`，于 2026-10-16 由集成者更正**：决定 A **已于 2026-10-06 由负责人批准并落地**（提交 `9c8d49d2`，提交信息逐字"ADR-0003 决定 A（负责人已批准）"），`crates/yeban-app/ui/transport.slint` 的 `transport-ai-proposal-badge` 现为 `x: 640px`（原 `588px`），逐像素遮挡由 48/56 px 降为 0（`#90` 的机械读数）。⇒ 状态行、`docs/ledger/human-decisions.md` 的 `HD-50` 行与代码**三者此前不一致**；本轮把前两者对齐到代码。
+- **状态**: **Accepted（负责人已批准；决定 A 已落地）** —— ⚠ **本条状态行旧值为“待裁决”，于 2026-10-16 由集成者更正**：决定 A **已于 2026-10-06 由负责人批准并落地**（提交 `9c8d49d2`，提交 subject 为英文 "fix(ui): ADR-0003 - the save button's top-bar occluder steps aside, 52px right"，正文首句才是 "ADR-0003 决定 A（负责人已批准）"），`crates/yeban-app/ui/transport.slint` 的 `transport-ai-proposal-badge` 现为 `x: 640px`（原 `588px`），逐像素遮挡由 48/56 px 降为 0（`#90` 的机械读数）。⇒ 状态行、`docs/ledger/human-decisions.md` 的 `HD-50` 行与代码**三者此前不一致**；本轮把前两者对齐到代码。
 - **决定者**: 集成者（Agent）在负责人授权范围内提出；最终口径归负责人 —— ⭐ **负责人已批准（2026-10-06）**
 - **关联**: `ROAD-M4-008`（用户够得到的保存入口）；`UI-MCP-003` / `MUST-GATE-015`（分平台 Golden 与视觉回归）；
   `UI-GRID-001`（UI/UX 规范 §1.1 的顶栏序列）；自 `d180bfb` 起持续变红的 CI run；
@@ -15,7 +15,7 @@
 ### (a) 基准是**过期**的，不是 flake
 
 Linux Golden（5 张 PNG，`crates/yeban-app/tests/golden/linux/`）由手动档 `gates-manual.yml` 的 `goldens` 档生成，
-其 `MANIFEST.txt` 记录 run id **`37341930317`**、生成时间(UTC) **`2026-10-05T16:36:00Z`**。
+裁决时其 `MANIFEST.txt` 记录 run id **`37341930317`**、生成时间(UTC) **`2026-10-05T16:36:00Z`**；当前清单已由 run **`37695374534`**、生成时间(UTC) **`2026-10-07T22:20:55Z`** 再生成（见该文件顶行）。
 保存按钮由 **`d180bfb`**（提交时间 `2026-10-06T20:06:19+08:00` = `2026-10-06T12:06Z`）引入
 ⇒ 基准比它**早约 20 小时**。因此从 `d180bfb` 起的红是**确定性的基准过期**，重跑不会绿。
 
@@ -45,14 +45,14 @@ Linux Golden（5 张 PNG，`crates/yeban-app/tests/golden/linux/`）由手动档
 **没有任何簇内位置装得下 56 px 的按钮**（最大的自由间隙只有 12 px）。
 
 右侧视图切换组锚在 `root.width - 304px`，1920 px 宽时起点为 **1616 px**；
-组内间隙 **4 / 8 / 8 px**、尾部 **24 px**。
+组内间隙 **4 / 8 / 8 px**、尾部 **24 px**。这一几何只在 1920 px 宽成立：宽度 ≤1063 px 时徽章 `x 640..760` 与视图组起点 `root.width - 304` 相交；实现已用 `visible: root.width >= 1064px` 在窄档隐藏徽章。
 
 ### (e) 规范序列里没有保存槽位
 
-UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
-`走带 / BPM / [Branch: main ▼] / [Commit ↺ ↻] / [🟣 AI提案 (1)] / 视图切换` —— **没有保存槽位**。
+UI/UX 规范 §1.1（当前第 76 行）给出的规范顶栏序列是
+`走带 / BPM / [Branch: main ▼] / [Commit ↺ ↻] / [🟣 AI提案 (1)] / 视图切换` —— **裁决前没有保存槽位**。
 这正是"规范对某个实现细节**没有**定义"的情形，因此按 `docs/adr/README.md` 的规则，
-裁决写在这里、明确标注 `Proposed`，**不改 Normative 正文**。
+裁决写在这里、明确标注当时待裁决，**不改 Normative 正文**。
 
 ### (f) 判据只比**原始编码字节**，本机绿没有意义
 
@@ -62,7 +62,9 @@ UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
 本仓库只有 `tests/golden/linux/`，**没有** `tests/golden/macos/`
 ⇒ 本机 macOS 上跑这条判据**什么都不判**，本机绿不是证据。
 
-## 决定（Proposed）
+另有一层全局禁用：`crates/yeban-app/src/test_port_adapter.rs` 的 `assert_matches_golden` 把 `GOLDEN_COMPARE_ENABLED` 设为 `false`（UI 重构期间），比对直接返回；因此当前本机绿、红都不构成判据。
+
+## 决定（Accepted）
 
 **A（最小改动）：改规范序列，按钮不动，挪徽章。**
 
@@ -75,9 +77,8 @@ UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
    到右锚视图组的 **1616** 之间余 **856 px** ⇒ **其它元素一个都不动**。
 
 **批准后唯一的代码 diff** 是 `crates/yeban-app/ui/transport.slint` 里徽章那一行 `x:`。
-`elements.rs`（`transport-save-button` 在 `:228`、`transport-ai-proposal-badge` 在 `:270`，
-两者只登记 ID 与无障碍标签，与坐标无关）、`app.slint`（`save-project` 回调与 `save-status` 的接线）、
-`host::wire_save`（`host.rs:470`）、`save_action::dispatch_save`（`save_action.rs:151`）
+`crates/yeban-app/src/elements.rs` 的 `transport-save-button`（当前 `:522`）与 `transport-ai-proposal-badge`（当前 `:822`），两者只登记 ID 与无障碍标签，与坐标无关；`app.slint`（`save-project` 回调与 `save-status` 的接线）、
+`crate::host::wire_save`（`crates/yeban-app/src/host.rs` 的 `pub fn wire_save`，当前 `:18672`）、`crate::save_action::dispatch_save`（`crates/yeban-app/src/save_action.rs` 的 `pub fn dispatch_save`，当前 `:341`）
 与 `save-status` 的写入侧（`host::apply_save_outcome`）**都不需要改**。
 
 ## 代价（必写）
@@ -100,7 +101,7 @@ UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
    且离文档级动作（分支 / 提交 / 回滚）很远，语义割裂。**否决**。
 4. **放进右侧视图切换组**：组内间隙只有 4 / 8 / 8 px、尾部 24 px，装 56 px 会**碰撞**；
    把整组左移又会改动 4 个已规范化的元素位置。**否决**。
-5. **把按钮移到状态栏，紧挨既有的 `status-bar-save-status`**（`crates/yeban-app/ui/status_bar.slint:96`）：
+5. **把按钮移到状态栏，紧挨既有的 `status-bar-save-status`**（`crates/yeban-app/ui/status_bar.slint` 的 `status-bar-save-status`，当前 `:269`）：
    顶栏因此保持规范原样，但**把主操作降级**到 24 px 高的状态栏（状态栏还可能有自己的规范），
    而保存是**文档级动作**，与走带 / 提交同一族。**否决**。
 6. **只留键盘快捷键，不要按钮**：不需要改规范，但会**削弱 `ROAD-M4-008` 选项 (a) 要求的
@@ -128,11 +129,11 @@ UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
 
 清单自己的正文把这次**入库**指派给**集成者在复核之后**执行。
 在拿到那次 run 之前，**任何 run id 与 sha256 都不得被写出来** ——
-清单现在仍带 **pre-`d180bfb`** 的旧哈希，并已明确标注，这是正确的状态。
+裁决时清单仍带决定 A 之前的旧哈希；当前清单已由 run **`37695374534`** 再生成，不再是旧哈希（见 `crates/yeban-app/tests/golden/linux/MANIFEST.txt` 顶行）。
 
 ## 这条修复将如何被判定（套用仓库自己的新规则）
 
-判"修复绿"必须按 `AGENTS.md` §6.3 的三条防伪规则来读：
+判"修复绿"必须按 `AGENTS.md` §6.3 的四条防伪规则来读：
 
 1. **读该提交自己的 run**：`gh run list` 里 `headSha` 必须是那个提交（tip 绿只覆盖 tip）；
 2. **计划器必须真的选中 `yeban-app`**：该 push run 的 planner 必须返回 `workspace_wide: true`，
@@ -141,6 +142,8 @@ UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
 3. **目标作业必须真的执行过**：测试步骤耗时**非零**，且日志里有 `test result:` 行。
    **跳过的作业不是绿，不构成证据。**
 
+4. **判据名没出现在日志里就是没跑到**：`cargo test` 默认 fail-fast；某个二进制先失败时，字母序在后的二进制不会执行，空白不是通过（见 `AGENTS.md` §6.3 第 4 条）。
+
 另外：**编码后的字节数 6,222,418 字节不能证明任何内容**。本仓的 PNG 写入器是**存储式 deflate**，
 长度 = `raw + ceil(raw/65535)×5 + 63`，1920 × 1080 恒为 **6,222,418 字节**
 ⇒ "基准 N 字节 / 当前 N 字节"这种比较**不含信息**；要判内容必须比**哈希**或**逐像素**
@@ -148,7 +151,7 @@ UI/UX 规范 §1.1（约第 67 行）给出的规范顶栏序列是
 
 ## 登记状态（供后续集成者接手）
 
-本 ADR 目前登记在 `docs/adr/README.md` 的索引表（状态 `Proposed`）。
+本 ADR 目前登记在 `docs/adr/README.md` 的索引表（状态 `Accepted`）。
 `docs/ledger/human-decisions.md` 的逐行计数与 `HD-01..HD-49` 区间由
 `scripts/gates/check_decisions.py` 机械对账；新增一个 `HD-50` 会牵动 **4 份活文档**
 （该清单自身的表头计数 + `docs/README.md`、`docs/ledger/phase-status.md`、
