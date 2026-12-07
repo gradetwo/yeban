@@ -16,8 +16,6 @@
 //! 就是钉这条的。
 use serde_json::{Map, Value, json};
 
-use crate::tools::ErrorCode;
-
 use super::error::Fault;
 use super::store;
 use super::{ToolResponse, engine_state, require_active};
@@ -36,10 +34,7 @@ fn bool_arg(arguments: &Map<String, Value>, key: &str) -> Result<bool, Fault> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(false),
         Some(Value::Bool(value)) => Ok(*value),
-        Some(_) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{key}` 必须是布尔"),
-        )),
+        Some(_) => Err(Fault::invalid_param_msg(format!("`{key}` 必须是布尔"))),
     }
 }
 
@@ -56,18 +51,14 @@ pub fn plan(
         Some(Value::String(s)) if !s.trim().is_empty() => {
             let path = std::path::PathBuf::from(s);
             if path.is_file() {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param_msg(
                     "`outDir` 指向一个已存在的**文件**；需要目录",
                 ));
             }
             Some(path)
         }
         Some(_) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`outDir` 必须是字符串",
-            ));
+            return Err(Fault::invalid_param_msg("`outDir` 必须是字符串"));
         }
     };
     if let Some(out_dir) = &out_dir {
@@ -98,12 +89,8 @@ pub fn apply(
     // 缺省临时目录也要过门；有活跃工程时把它的路径作为受保护目标一并判定。
     store::guard_directory_output(&out_dir, domain.active_path())?;
     if !out_dir.is_dir() {
-        std::fs::create_dir_all(&out_dir).map_err(|e| {
-            Fault::domain(
-                ErrorCode::IoError,
-                format!("创建输出目录失败 {}: {e}", out_dir.display()),
-            )
-        })?;
+        std::fs::create_dir_all(&out_dir)
+            .map_err(|e| Fault::io_msg(format!("创建输出目录失败 {}: {e}", out_dir.display())))?;
     }
 
     // 引擎/会话快照：有活跃工程就投影它；没有就**什么都不写**（不伪造状态）。
@@ -156,16 +143,14 @@ pub fn apply(
     // （没有活跃工程 / 序列化失败）⇒ 响亮报错，⛔ 不静默交一个"以为带了其实没带"的包。
     let project_files: Vec<(String, Vec<u8>)> = if planned.include_project {
         let project = require_active(domain).map_err(|_| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
+            Fault::invalid_param_msg(
                 "`includeProject=true` 但当前没有活跃工程；本次未写出任何诊断包",
             )
         })?;
         let bytes = serde_json::to_vec(project).map_err(|e| {
-            Fault::domain(
-                ErrorCode::IoError,
-                format!("`includeProject=true` 但工程文档序列化失败（{e}）；本次未写出任何诊断包"),
-            )
+            Fault::io_msg(format!(
+                "`includeProject=true` 但工程文档序列化失败（{e}）；本次未写出任何诊断包"
+            ))
         })?;
         vec![("project.json".to_owned(), bytes)]
     } else {
@@ -180,7 +165,7 @@ pub fn apply(
         project: &project_files,
     };
     let report = yeban_diagnostics::export_diagnostics(&out_dir, inputs)
-        .map_err(|e| Fault::domain(ErrorCode::IoError, format!("导出诊断包失败: {e}")))?;
+        .map_err(|e| Fault::io_msg(format!("导出诊断包失败: {e}")))?;
 
     let entries: Vec<Value> = report
         .entries

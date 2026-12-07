@@ -207,10 +207,9 @@ fn read_u64(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>, F
     if let Some(number) = value.as_u64() {
         return Ok(Some(number));
     }
-    Err(Fault::domain(
-        ErrorCode::InvalidParameterRange,
-        format!("`{name}` 必须是非负整数, 实际收到 {value}"),
-    ))
+    Err(Fault::invalid_param_msg(format!(
+        "`{name}` 必须是非负整数, 实际收到 {value}"
+    )))
 }
 
 /// 校验并归一化字段选择器（去重、保序）。
@@ -323,9 +322,8 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
 ///
 /// 工程无法序列化成 JSON（理论上不会）。
 pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value, Fault> {
-    let full = serde_json::to_value(project).map_err(|error| {
-        Fault::domain(ErrorCode::IoError, format!("序列化工程视图失败: {error}"))
-    })?;
+    let full = serde_json::to_value(project)
+        .map_err(|error| Fault::io_msg(format!("序列化工程视图失败: {error}")))?;
     let mut object = full.as_object().cloned().unwrap_or_default();
     // T-FIX-1425：既有字段不动（`trackCount` 在原始视图里根本不存在，这里补一个
     // 明确不含 Master 的计数，Master 仍由 `master_bus_track_id` 可查）。
@@ -379,10 +377,7 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
                 let mut timeline: Vec<Value> = Vec::with_capacity(project.sections.len());
                 for section in project.sections.values() {
                     timeline.push(serde_json::to_value(section).map_err(|error| {
-                        Fault::domain(
-                            ErrorCode::IoError,
-                            format!("序列化段落时间轴视图失败: {error}"),
-                        )
+                        Fault::io_msg(format!("序列化段落时间轴视图失败: {error}"))
                     })?);
                 }
                 timeline.sort_by(|left, right| {

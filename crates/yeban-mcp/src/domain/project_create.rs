@@ -99,7 +99,6 @@ use yeban_model::{
 use super::error::Fault;
 use super::ids::deterministic_id;
 use super::section_build;
-use crate::tools::ErrorCode;
 
 /// 本能力的规范 ID（只用于响应 `data` 与台账的注记，**不新增工具 ID**）。
 pub const SPEC_ID: &str = "MCP-TOOL-001";
@@ -659,10 +658,7 @@ pub fn seed_summary(created: &CreatedProject) -> Result<Value, Fault> {
     let mut seed_clips = Vec::new();
     for track_id in &created.seed_track_ids {
         let track = created.project.tracks.get(track_id).ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::TrackNotFound,
-                format!("新建工程的回执找不到种子轨 {track_id}"),
-            )
+            Fault::track_not_found_msg(format!("新建工程的回执找不到种子轨 {track_id}"))
         })?;
         let track_id = track_id.to_canonical_string();
         seed_tracks.push(serde_json::json!({
@@ -675,10 +671,10 @@ pub fn seed_summary(created: &CreatedProject) -> Result<Value, Fault> {
                 .clip_pool
                 .get(&placement.clip_id)
                 .ok_or_else(|| {
-                    Fault::domain(
-                        ErrorCode::ClipNotFound,
-                        format!("新建工程的种子摆放引用了不存在的片段 {}", placement.clip_id),
-                    )
+                    Fault::clip_not_found_msg(format!(
+                        "新建工程的种子摆放引用了不存在的片段 {}",
+                        placement.clip_id
+                    ))
                 })?;
             seed_clips.push(serde_json::json!({
                 "placementId": placement.id.to_canonical_string(),
@@ -747,12 +743,13 @@ pub fn seed_summary(created: &CreatedProject) -> Result<Value, Fault> {
 
 /// `INVALID_PARAMETER_RANGE` 的简写（`ADR-0001` D25 的 20 值联集里的既有码）。
 fn invalid(message: &str) -> Fault {
-    Fault::domain(ErrorCode::InvalidParameterRange, message)
+    Fault::invalid_param_msg(message)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     fn path() -> std::path::PathBuf {
         std::path::PathBuf::from("/tmp/yeban-create-unit/demo.yeban")

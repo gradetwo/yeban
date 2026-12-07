@@ -34,7 +34,6 @@ use yeban_model::{
 
 use super::error::{Fault, from_model};
 use super::ids::deterministic_id;
-use crate::tools::ErrorCode;
 
 /// 预制管理的设备名前缀：预制写进设备链的设备一律以此前缀开头，
 ///
@@ -112,7 +111,7 @@ pub fn factory_presets() -> Vec<Preset> {
 
 /// 预制解析失败 → 契约错误（格式问题是调用方参数问题，不是内部错误）。
 fn preset_fault(message: String) -> Fault {
-    Fault::domain(ErrorCode::InvalidParameterRange, message)
+    Fault::invalid_param_msg(message)
 }
 
 /// 按标识解析一份预制：系统预制查发行表，用户预制先查工程内嵌副本，
@@ -126,10 +125,7 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
     validate_preset_id(id).map_err(|error| preset_fault(error.to_string()))?;
     if id.starts_with("sys:") {
         return factory_preset(id).ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::EntityNotFound,
-                format!("发行预制表查不到系统预制 `{id}`，拒绝静默回干声"),
-            )
+            Fault::entity_not_found_msg(format!("发行预制表查不到系统预制 `{id}`，拒绝静默回干声"))
         });
     }
     if let Some(preset) = embedded.get(id) {
@@ -142,13 +138,10 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
         &format!("用户预制 {}", path.display()),
     )
     .map_err(|_| {
-        Fault::domain(
-            ErrorCode::EntityNotFound,
-            format!(
-                "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
-                path.display()
-            ),
-        )
+        Fault::entity_not_found_msg(format!(
+            "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
+            path.display()
+        ))
     })?;
     Preset::parse(&bytes).map_err(|error| preset_fault(format!("用户预制 `{id}` 损坏：{error}")))
 }
@@ -227,14 +220,14 @@ pub fn user_preset_path(id: &str) -> Result<PathBuf, Fault> {
     let name = format!("{file}.json");
     let current = user_preset_library_dir()
         .map(|dir| dir.join(&name))
-        .map_err(|message| Fault::domain(ErrorCode::IoError, message))?;
+        .map_err(Fault::io_msg)?;
     // 兼容：旧版本把用户预制写在 Logic 布局目录；存在时仍按 id 可读。
     if current.exists() {
         return Ok(current);
     }
     let legacy = legacy_user_preset_library_dir()
         .map(|dir| dir.join(&name))
-        .map_err(|message| Fault::domain(ErrorCode::IoError, message))?;
+        .map_err(Fault::io_msg)?;
     if legacy.exists() {
         return Ok(legacy);
     }
@@ -1490,12 +1483,9 @@ pub fn build_save_preset(
     let (id, path, overwritten) = match duplicate {
         Some((preset, path)) if overwrite => (preset.id.clone(), path.clone(), true),
         Some(_) => {
-            return Err(Fault::domain(
-                ErrorCode::Conflict,
-                format!(
-                    "用户库里已有同名预制 `{name}`，不静默覆盖（显式给 `overwrite: true` 才覆盖）"
-                ),
-            ));
+            return Err(Fault::conflict_msg(format!(
+                "用户库里已有同名预制 `{name}`，不静默覆盖（显式给 `overwrite: true` 才覆盖）"
+            )));
         }
         None => {
             let id = format!("user:{}", EntityId::new().to_canonical_string());
@@ -1621,14 +1611,9 @@ pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result
             bytes.len()
         )));
     }
-    let dir =
-        user_preset_library_dir().map_err(|message| Fault::domain(ErrorCode::IoError, message))?;
-    std::fs::create_dir_all(&dir).map_err(|error| {
-        Fault::domain(
-            ErrorCode::IoError,
-            format!("建用户预制库 {} 失败：{error}", dir.display()),
-        )
-    })?;
+    let dir = user_preset_library_dir().map_err(Fault::io_msg)?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Fault::io_msg(format!("建用户预制库 {} 失败：{error}", dir.display())))?;
     static PRESET_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = PRESET_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let file_name = path
@@ -1648,10 +1633,10 @@ pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result
     })();
     if let Err(error) = write_res {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(Fault::domain(
-            ErrorCode::IoError,
-            format!("写用户预制 {} 失败：{error}", path.display()),
-        ));
+        return Err(Fault::io_msg(format!(
+            "写用户预制 {} 失败：{error}",
+            path.display()
+        )));
     }
     Ok(())
 }
@@ -1669,28 +1654,22 @@ pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result
 /// 标识不是 `user:`、文件不存在、删除失败。
 pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
     if !id.starts_with("user:") {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("只能删除用户预制（`user:`），工厂预制 `{id}` 是内嵌发行表，不可删"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "只能删除用户预制（`user:`），工厂预制 `{id}` 是内嵌发行表，不可删"
+        )));
     }
-    validate_preset_id(id).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("预制标识 `{id}` 不合法"),
-        )
-    })?;
+    validate_preset_id(id)
+        .map_err(|_| Fault::invalid_param_msg(format!("预制标识 `{id}` 不合法")))?;
     let path = user_preset_path(id)?;
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Fault::domain(
-            ErrorCode::EntityNotFound,
-            format!("用户预制 `{id}` 不存在（{}）", path.display()),
-        )),
-        Err(error) => Err(Fault::domain(
-            ErrorCode::IoError,
-            format!("删除用户预制 {} 失败：{error}", path.display()),
-        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
+            Fault::entity_not_found_msg(format!("用户预制 `{id}` 不存在（{}）", path.display())),
+        ),
+        Err(error) => Err(Fault::io_msg(format!(
+            "删除用户预制 {} 失败：{error}",
+            path.display()
+        ))),
     }
 }
 
@@ -1706,47 +1685,35 @@ pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
 /// 非用户标识、文件不存在、新名为空、重名、读写盘失败、序列化超限。
 pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf), Fault> {
     if !id.starts_with("user:") {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("只能重命名用户预制（`user:`），工厂预制 `{id}` 是内嵌发行表，不可改"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "只能重命名用户预制（`user:`），工厂预制 `{id}` 是内嵌发行表，不可改"
+        )));
     }
-    validate_preset_id(id).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("预制标识 `{id}` 不合法"),
-        )
-    })?;
+    validate_preset_id(id)
+        .map_err(|_| Fault::invalid_param_msg(format!("预制标识 `{id}` 不合法")))?;
     let name = new_name.trim();
     if name.is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
     let path = user_preset_path(id)?;
     if !path.is_file() {
-        return Err(Fault::domain(
-            ErrorCode::EntityNotFound,
-            format!("用户预制 `{id}` 不存在（{}）", path.display()),
-        ));
+        return Err(Fault::entity_not_found_msg(format!(
+            "用户预制 `{id}` 不存在（{}）",
+            path.display()
+        )));
     }
     let bytes = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")?;
-    let mut preset = Preset::parse(&bytes).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("用户预制 `{id}` 解析失败：{error}"),
-        )
-    })?;
+    let mut preset = Preset::parse(&bytes)
+        .map_err(|error| Fault::invalid_param_msg(format!("用户预制 `{id}` 解析失败：{error}")))?;
     let (existing, _) = user_library_presets();
     if let Some((other, _)) = existing
         .iter()
         .find(|(candidate, _)| candidate.name == name && candidate.id != id)
     {
-        return Err(Fault::domain(
-            ErrorCode::Conflict,
-            format!(
-                "用户库里已有同名预制 `{name}`（{}），重命名会撞名",
-                other.id
-            ),
-        ));
+        return Err(Fault::conflict_msg(format!(
+            "用户库里已有同名预制 `{name}`（{}），重命名会撞名",
+            other.id
+        )));
     }
     preset.name = name.to_owned();
     write_user_preset_file(&path, &preset)?;
@@ -1811,25 +1778,18 @@ pub fn parse_embedded_presets(
     let mut map: BTreeMap<String, Preset> = BTreeMap::new();
     for (entry_name, bytes) in entries {
         let Some(id) = embedded_preset_id(entry_name) else {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("内嵌预制条目名非法：`{entry_name}`"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "内嵌预制条目名非法：`{entry_name}`"
+            )));
         };
         let preset = Preset::parse(bytes).map_err(|error| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("内嵌预制 `{id}` 解析失败：{error}"),
-            )
+            Fault::invalid_param_msg(format!("内嵌预制 `{id}` 解析失败：{error}"))
         })?;
         if preset.id != id {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!(
-                    "内嵌预制条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
-                    preset.id
-                ),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "内嵌预制条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
+                preset.id
+            )));
         }
         map.insert(id, preset);
     }

@@ -1837,15 +1837,12 @@ pub fn parse(text: &str) -> Result<Instrument<'_>, Fault> {
 /// SFZ 读不到 / 非 UTF-8 / 语法错 / include 循环等 ⇒ [`Fault`]。
 pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Fault> {
     let bytes = super::store::read_bounded(sfz_path, 16 * 1024 * 1024, "SFZ 文件")
-        .map_err(|error| Fault::domain(ErrorCode::IoError, format!("读取 SFZ 文件: {error:?}")))?;
+        .map_err(|error| Fault::io_msg(format!("读取 SFZ 文件: {error:?}")))?;
     let text = String::from_utf8(bytes).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "SFZ 文件不是合法 UTF-8 文本 (validUpTo={})",
-                error.utf8_error().valid_up_to()
-            ),
-        )
+        Fault::invalid_param_msg(format!(
+            "SFZ 文件不是合法 UTF-8 文本 (validUpTo={})",
+            error.utf8_error().valid_up_to()
+        ))
     })?;
     let Some((sources, _issues, _hits)) = resolve_include_sources(&text, sfz_path)? else {
         let instrument = parse(&text)?;
@@ -1885,15 +1882,12 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
 /// 是响亮拒绝还是交给渲染期守卫兜底）。
 pub(crate) fn choke_group_keys(sfz_path: &Path) -> Result<Vec<ChokeGroupKeys>, Fault> {
     let bytes = super::store::read_bounded(sfz_path, 16 * 1024 * 1024, "SFZ 文件")
-        .map_err(|error| Fault::domain(ErrorCode::IoError, format!("读取 SFZ 文件: {error:?}")))?;
+        .map_err(|error| Fault::io_msg(format!("读取 SFZ 文件: {error:?}")))?;
     let text = String::from_utf8(bytes).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "SFZ 文件不是合法 UTF-8 文本 (validUpTo={})",
-                error.utf8_error().valid_up_to()
-            ),
-        )
+        Fault::invalid_param_msg(format!(
+            "SFZ 文件不是合法 UTF-8 文本 (validUpTo={})",
+            error.utf8_error().valid_up_to()
+        ))
     })?;
     let keys_of = |lokey: i32, hikey: i32| -> Vec<u8> {
         (lokey.max(0)..=hikey.min(127))

@@ -61,7 +61,7 @@ use serde_json::Value;
 use yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES;
 use yeban_model::{EntityId, Op, YebanProjectV1};
 
-use crate::tools::{ErrorCode, ToolCall, ToolResponse};
+use crate::tools::{ToolCall, ToolResponse};
 
 use super::error::Fault;
 use super::{
@@ -215,10 +215,9 @@ impl PhaseAlignAutoProvider for StubPhaseAlignAutoProvider {
 fn parse_required_entity_id(call: &ToolCall, key: &str) -> Result<EntityId, Fault> {
     match parse_optional_entity_id(&call.arguments, key) {
         Ok(Some(id)) => Ok(id),
-        Ok(None) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{key}` 必填，必须是 26 字符 ULID"),
-        )),
+        Ok(None) => Err(Fault::invalid_param_msg(format!(
+            "`{key}` 必填，必须是 26 字符 ULID"
+        ))),
         Err(fault) => Err(fault),
     }
 }

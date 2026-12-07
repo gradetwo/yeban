@@ -61,7 +61,7 @@ use crate::output_schema::{
     BarDiff, BarRow, BestMatch, Change, DetectedAnomaly, DiffSummary, MetaChanges, RepeatedPassage,
     RepetitionChanges, SongOverview, SongOverviewDiff, StructuralChanges,
 };
-use crate::tools::{ErrorCode, ToolCall};
+use crate::tools::ToolCall;
 
 use super::error::Fault;
 use super::{Plan, song_overview};
@@ -476,10 +476,7 @@ pub fn plan_compare_song_snapshots(call: &ToolCall) -> Result<Plan, Fault> {
     let b = arg_snapshot(call, "snapshot_b")?;
     let diff = compare_snapshots(&a, &b)?;
     let data = serde_json::to_value(diff).map_err(|error| {
-        Fault::domain(
-            ErrorCode::IoError,
-            format!("Diff 序列化失败（实现级状况，不应发生）: {error}"),
-        )
+        Fault::io_msg(format!("Diff 序列化失败（实现级状况，不应发生）: {error}"))
     })?;
     Ok(Plan::CompareSongSnapshots { data })
 }

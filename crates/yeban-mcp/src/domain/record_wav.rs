@@ -57,7 +57,6 @@ use super::error::Fault;
 use super::render;
 use super::render_math as math;
 use super::store;
-use crate::tools::ErrorCode;
 
 /// 默认录制秒数（与 app 侧 `RecordOptions::default().seconds` 同值）。
 pub const DEFAULT_SECONDS: f64 = 2.0;
@@ -250,32 +249,20 @@ pub fn validate(
     let path = arguments
         .get("path")
         .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`path` 必须是字符串 (输出 WAV 路径)",
-            )
-        })?;
+        .ok_or_else(|| Fault::invalid_param_msg("`path` 必须是字符串 (输出 WAV 路径)"))?;
     if path.is_empty() {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`path` 不得为空串",
-        ));
+        return Err(Fault::invalid_param_msg("`path` 不得为空串"));
     }
     let seconds = match arguments.get("seconds") {
         None => DEFAULT_SECONDS,
         Some(value) => value.as_f64().ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`seconds` 必须是数字, 实际收到 {value}"),
-            )
+            Fault::invalid_param_msg(format!("`seconds` 必须是数字, 实际收到 {value}"))
         })?,
     };
     if !seconds.is_finite() || seconds <= 0.0 {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`seconds` 必须是有限正数, 实际收到 {seconds}"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`seconds` 必须是有限正数, 实际收到 {seconds}"
+        )));
     }
     if seconds > MAX_SECONDS {
         return Err(Fault::invalid_param(
@@ -294,10 +281,9 @@ pub fn validate(
             .and_then(|rate| u32::try_from(rate).ok())
             .filter(|rate| *rate > 0)
             .ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`sampleRate` 必须是 > 0 的整数 (Hz), 实际收到 {value}"),
-                )
+                Fault::invalid_param_msg(format!(
+                    "`sampleRate` 必须是 > 0 的整数 (Hz), 实际收到 {value}"
+                ))
             })?,
     };
     if yeban_model::SampleRate::from_hz(sample_rate).is_err() {
@@ -341,10 +327,9 @@ pub fn validate(
             .and_then(|channels| u16::try_from(channels).ok())
             .filter(|channels| matches!(channels, 1 | 2))
             .ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`channels` 只接受 1 (单声道) 或 2 (立体声), 实际收到 {value}"),
-                )
+                Fault::invalid_param_msg(format!(
+                    "`channels` 只接受 1 (单声道) 或 2 (立体声), 实际收到 {value}"
+                ))
             })?,
     };
     let capacity_frames = match arguments.get("capacityFrames") {
@@ -356,10 +341,9 @@ pub fn validate(
             .and_then(|frames| usize::try_from(frames).ok())
             .filter(|frames| *frames > 0)
             .ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`capacityFrames` 必须是 > 0 的整数 (帧), 实际收到 {value}"),
-                )
+                Fault::invalid_param_msg(format!(
+                    "`capacityFrames` 必须是 > 0 的整数 (帧), 实际收到 {value}"
+                ))
             })?,
     };
     if capacity_frames > MAX_CAPACITY_FRAMES {
@@ -381,10 +365,9 @@ pub fn validate(
             .and_then(|frames| usize::try_from(frames).ok())
             .filter(|frames| *frames > 0)
             .ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`drainBatch` 必须是 > 0 的整数 (帧), 实际收到 {value}"),
-                )
+                Fault::invalid_param_msg(format!(
+                    "`drainBatch` 必须是 > 0 的整数 (帧), 实际收到 {value}"
+                ))
             })?,
     };
     if drain_batch > MAX_DRAIN_BATCH {
@@ -403,16 +386,12 @@ pub fn validate(
         None => DEFAULT_TONE_HZ,
         Some(value) => {
             let hz = value.as_f64().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`toneHz` 必须是数字, 实际收到 {value}"),
-                )
+                Fault::invalid_param_msg(format!("`toneHz` 必须是数字, 实际收到 {value}"))
             })? as f32;
             if !hz.is_finite() || hz <= 0.0 {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`toneHz` 必须是有限正数 (Hz), 实际收到 {hz}"),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "`toneHz` 必须是有限正数 (Hz), 实际收到 {hz}"
+                )));
             }
             hz
         }
@@ -697,6 +676,7 @@ pub fn guard_output_path(output: &Path, project_path: &Path) -> Result<(), Fault
 #[cfg(test)]
 mod record_reason_tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     /// T-FIX-989（返工）：`secondsExceedCap` 的 fault 形状（与 `validate` 的
     /// `json!` 站点同一份契约）——reason 是稳定错误码，附带实测秒数与上限。

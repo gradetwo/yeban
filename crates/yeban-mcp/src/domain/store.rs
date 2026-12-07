@@ -798,10 +798,7 @@ pub(crate) fn read_bounded_io(path: &Path, max_bytes: u64) -> std::io::Result<Ve
 pub(crate) fn read_bounded(path: &Path, max_bytes: u64, what: &str) -> Result<Vec<u8>, Fault> {
     read_bounded_io(path, max_bytes).map_err(|error| {
         if error.kind() == std::io::ErrorKind::InvalidInput {
-            Fault::domain(
-                ErrorCode::IoError,
-                format!("`{what}` 体积超过允许上限 {max_bytes} 字节"),
-            )
+            Fault::io_msg(format!("`{what}` 体积超过允许上限 {max_bytes} 字节"))
         } else {
             from_io(&format!("读取 {what}"), &error)
         }
@@ -959,7 +956,7 @@ fn decode_history_dag(path: &Path, raw: &[u8]) -> Result<Option<CommitGraph>, Fa
 /// 序列化失败（理论上不会：`YebanProjectV1` 的字段全部可序列化）。
 pub fn serialize_project(project: &YebanProjectV1) -> Result<String, Fault> {
     let mut json = serde_json::to_string_pretty(project)
-        .map_err(|error| Fault::domain(ErrorCode::IoError, format!("序列化工程失败: {error}")))?;
+        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
     json.push('\n');
     Ok(json)
 }
@@ -1167,10 +1164,10 @@ pub fn write_project_atomic_with_durability(
 pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<AtomicWrite, Fault> {
     let parent = parent_dir(path);
     if !parent.is_dir() {
-        return Err(Fault::domain(
-            ErrorCode::IoError,
-            format!("目标父目录不存在: {}", parent.display()),
-        ));
+        return Err(Fault::io_msg(format!(
+            "目标父目录不存在: {}",
+            parent.display()
+        )));
     }
     let stem = path.file_name().map_or_else(
         || String::from("project"),

@@ -105,6 +105,34 @@ impl Fault {
         Self::domain_with_data(ErrorCode::Busy, message, data)
     }
 
+    pub(crate) fn invalid_param_msg(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::InvalidParameterRange, message)
+    }
+
+    pub(crate) fn io_msg(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::IoError, message)
+    }
+
+    pub(crate) fn clip_not_found_msg(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::ClipNotFound, message)
+    }
+
+    pub(crate) fn conflict_msg(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::Conflict, message)
+    }
+
+    pub(crate) fn entity_not_found_msg(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::EntityNotFound, message)
+    }
+
+    pub(crate) fn no_active_project(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::NoActiveProject, message)
+    }
+
+    pub(crate) fn track_not_found_msg(message: impl Into<String>) -> Self {
+        Self::domain(ErrorCode::TrackNotFound, message)
+    }
+
     /// 实现级状况。
     #[must_use]
     pub const fn implementation(error: ErrorObject) -> Self {

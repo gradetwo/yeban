@@ -70,7 +70,6 @@ use yeban_render::inserts::resolve_device_param;
 use super::error::{self, Fault};
 use super::extension_pure::{self, LaneKind};
 use super::ids::deterministic_id;
-use crate::tools::ErrorCode;
 
 /// 一次调用最多读取多少个 tick 的自动化值。
 ///
@@ -394,10 +393,9 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         return Ok(CurveType::Linear);
     };
     let Some(text) = value.as_str() else {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{context}.curve` 必须是字符串"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`{context}.curve` 必须是字符串"
+        )));
     };
     let canonical = extension_pure::canonical_curve(text).ok_or_else(|| {
         Fault::invalid_param(
@@ -436,7 +434,7 @@ pub fn parse_target(
     let lane_text = arguments
         .get("lane")
         .and_then(Value::as_str)
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`lane` 必须是字符串"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`lane` 必须是字符串"))?;
     let kind = LaneKind::parse(lane_text).ok_or_else(|| {
         Fault::invalid_param(
             format!("未知自动化目标 `{lane_text}`"),
@@ -452,10 +450,7 @@ pub fn parse_target(
             .get("edgeId")
             .and_then(Value::as_str)
             .ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    "`SendGain` 目标必须给定 `edgeId` (路由边身份)",
-                )
+                Fault::invalid_param_msg("`SendGain` 目标必须给定 `edgeId` (路由边身份)")
             })?;
         Some(parse_entity("edgeId", text)?)
     } else {
@@ -478,8 +473,7 @@ pub fn parse_target(
     };
     let controller = if kind.needs_controller() {
         if !arguments.contains_key("controller") {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param_msg(
                 "`MidiCc` 目标必须给定 `controller` (MIDI 控制器号)",
             ));
         }
@@ -509,8 +503,7 @@ pub fn parse_target(
         },
         LaneKind::SendGain => AutomationTarget::SendGain {
             track_id: call_track,
-            edge_id: edge
-                .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "缺少 `edgeId`"))?,
+            edge_id: edge.ok_or_else(|| Fault::invalid_param_msg("缺少 `edgeId`"))?,
         },
         LaneKind::DeviceParam => AutomationTarget::DeviceParam {
             track_id: call_track,
@@ -542,12 +535,8 @@ pub fn parse_target(
 /// 读一个 `EntityId` 实参。
 fn parse_entity(field: &str, text: &str) -> Result<EntityId, Fault> {
     use std::str::FromStr as _;
-    EntityId::from_str(text).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{field}` 不是合法 ULID: {error}"),
-        )
-    })
+    EntityId::from_str(text)
+        .map_err(|error| Fault::invalid_param_msg(format!("`{field}` 不是合法 ULID: {error}")))
 }
 
 /// 读一个非负整数实参（缺省 0）。
@@ -555,22 +544,15 @@ fn parse_index(arguments: &Map<String, Value>, field: &str) -> Result<u64, Fault
     match arguments.get(field) {
         None => Ok(0),
         Some(value) => value.as_u64().ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`{field}` 必须是非负整数, 实际收到 {value}"),
-            )
+            Fault::invalid_param_msg(format!("`{field}` 必须是非负整数, 实际收到 {value}"))
         }),
     }
 }
 
 /// `u64` → `usize`（宽度不足的平台上明确报错，不截断）。
 fn to_usize(field: &str, value: u64) -> Result<usize, Fault> {
-    usize::try_from(value).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{field}` 超出本平台 usize 表示范围"),
-        )
-    })
+    usize::try_from(value)
+        .map_err(|_| Fault::invalid_param_msg(format!("`{field}` 超出本平台 usize 表示范围")))
 }
 
 /// `DeviceParam` 按名寻址的实参名（`paramName`）。
@@ -728,8 +710,7 @@ pub fn resolve_device_param_address(
         )
     };
     match (param_index, param_name) {
-        (None, None) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
+        (None, None) => Err(Fault::invalid_param_msg(
             "设备参数寻址必须给 `paramIndex` 或 `paramName` 至少一个",
         )),
         (Some(index), None) => {
@@ -822,10 +803,7 @@ fn apply_param_name(
         return Ok((target, label));
     };
     let name = raw.as_str().ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{PARAM_NAME_FIELD}` 必须是字符串, 实际收到 {raw}"),
-        )
+        Fault::invalid_param_msg(format!("`{PARAM_NAME_FIELD}` 必须是字符串, 实际收到 {raw}"))
     })?;
     let explicit_index = arguments.contains_key("paramIndex").then_some(param_index);
     let (resolved_index, _) =
@@ -1012,10 +990,7 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
         return Ok(Vec::new());
     };
     let Some(items) = value.as_array() else {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`ticks` 必须是整数数组",
-        ));
+        return Err(Fault::invalid_param_msg("`ticks` 必须是整数数组"));
     };
     if items.len() > MAX_READ_TICKS {
         let actual = items.len();
@@ -1029,10 +1004,7 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
     let mut ticks = Vec::with_capacity(items.len());
     for item in items {
         ticks.push(item.as_u64().ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`ticks` 的元素必须是非负整数, 实际收到 {item}"),
-            )
+            Fault::invalid_param_msg(format!("`ticks` 的元素必须是非负整数, 实际收到 {item}"))
         })?);
     }
     Ok(extension_pure::read_ticks(&ticks))
@@ -1193,8 +1165,7 @@ fn parse_point(
     domain: Option<(f32, f32)>,
 ) -> Result<(EntityId, AutomationPoint), Fault> {
     let object = raw.as_object().ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
+        Fault::invalid_param_msg(
             "`point` 必须是对象, 形如 {\"tick\": 0, \"value\": -6.0, \"curve\": \"Linear\"}",
         )
     })?;
@@ -1238,12 +1209,9 @@ fn parse_point(
     let curve = parse_curve(object.get("curve"), "point")?;
     let point_id = match arguments.get("pointId") {
         Some(raw) => {
-            let text = raw.as_str().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    "`pointId` 必须是 26 字符 ULID 字符串",
-                )
-            })?;
+            let text = raw
+                .as_str()
+                .ok_or_else(|| Fault::invalid_param_msg("`pointId` 必须是 26 字符 ULID 字符串"))?;
             parse_entity("pointId", text)?
         }
         // 确定性派生: 同一 (目标, tick) ⇒ 同一点身份 ⇒ 重复写入是**更新**而不是堆积。
@@ -1564,6 +1532,7 @@ pub fn automation_overview_value(project: &YebanProjectV1, tick: u64) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
     use yeban_model::samples::filled_project;
 
     fn lead(project: &YebanProjectV1) -> EntityId {

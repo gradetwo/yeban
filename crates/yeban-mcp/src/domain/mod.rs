@@ -3190,7 +3190,7 @@ impl Plan {
 
 /// `NO_ACTIVE_PROJECT` 的简写。
 fn no_active_project() -> Fault {
-    Fault::domain(ErrorCode::NoActiveProject, "当前没有活跃工程")
+    Fault::no_active_project("当前没有活跃工程")
 }
 
 /// [`UndoRefusal`] → 契约错误码的**唯一**映射 [ADR-0001 **D25**：联集 20 值，不发明新码]。
@@ -3249,7 +3249,7 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
             }),
         ),
         UndoRefusal::Serialization { detail } => {
-            Fault::domain(ErrorCode::IoError, format!("工程容器写出失败: {detail}"))
+            Fault::io_msg(format!("工程容器写出失败: {detail}"))
         }
         // T-FIX-2003171：超大批次是参数范围问题，必须把 ops/max 与下一步回给调用方。
         //
@@ -3341,10 +3341,7 @@ fn arg_u64(call: &ToolCall, name: &str) -> Result<Option<u64>, Fault> {
     match call.arguments.get(name) {
         None => Ok(None),
         Some(value) => value.as_u64().map(Some).ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`{name}` 必须是非负整数, 实际收到 {value}"),
-            )
+            Fault::invalid_param_msg(format!("`{name}` 必须是非负整数, 实际收到 {value}"))
         }),
     }
 }
@@ -3388,19 +3385,17 @@ fn arg_u64_list(call: &ToolCall, name: &str) -> Result<Option<Vec<u64>>, Fault> 
             let mut values = Vec::with_capacity(items.len());
             for item in items {
                 let value = item.as_u64().ok_or_else(|| {
-                    Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!("`{name}` 的每一项都必须是非负整数, 实际收到 {item}"),
-                    )
+                    Fault::invalid_param_msg(format!(
+                        "`{name}` 的每一项都必须是非负整数, 实际收到 {item}"
+                    ))
                 })?;
                 values.push(value);
             }
             Ok(Some(values))
         }
-        Some(value) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{name}` 必须是整数数组, 实际收到 {value}"),
-        )),
+        Some(value) => Err(Fault::invalid_param_msg(format!(
+            "`{name}` 必须是整数数组, 实际收到 {value}"
+        ))),
     }
 }
 
@@ -3416,35 +3411,29 @@ fn arg_id_list(call: &ToolCall, name: &str) -> Result<Option<Vec<EntityId>>, Fau
             let mut ids = Vec::with_capacity(items.len());
             for item in items {
                 let text = item.as_str().ok_or_else(|| {
-                    Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!("`{name}` 的每一项都必须是 26 字符 ULID 字符串, 实际收到 {item}"),
-                    )
+                    Fault::invalid_param_msg(format!(
+                        "`{name}` 的每一项都必须是 26 字符 ULID 字符串, 实际收到 {item}"
+                    ))
                 })?;
                 ids.push(EntityId::from_str(text).map_err(|error| {
-                    Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!("`{name}` 的第 {} 项不是合法 ULID: {error}", ids.len()),
-                    )
+                    Fault::invalid_param_msg(format!(
+                        "`{name}` 的第 {} 项不是合法 ULID: {error}",
+                        ids.len()
+                    ))
                 })?);
             }
             Ok(Some(ids))
         }
-        Some(value) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{name}` 必须是 ULID 字符串数组, 实际收到 {value}"),
-        )),
+        Some(value) => Err(Fault::invalid_param_msg(format!(
+            "`{name}` 必须是 ULID 字符串数组, 实际收到 {value}"
+        ))),
     }
 }
 
 /// 读 `EntityId` 实参。
 fn arg_id(call: &ToolCall, name: &str) -> Result<EntityId, Fault> {
-    let text = arg_str(call, name).ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{name}` 必须是 26 字符 ULID 字符串"),
-        )
-    })?;
+    let text = arg_str(call, name)
+        .ok_or_else(|| Fault::invalid_param_msg(format!("`{name}` 必须是 26 字符 ULID 字符串")))?;
     parse_id(text, name)
 }
 
@@ -3455,12 +3444,8 @@ fn arg_id(call: &ToolCall, name: &str) -> Result<EntityId, Fault> {
 /// "什么算一个非法身份"上漂移 —— 而这类漂移只在生产环境看得见。
 fn parse_id(text: &str, name: &str) -> Result<EntityId, Fault> {
     use std::str::FromStr as _;
-    EntityId::from_str(text).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{name}` 不是合法 ULID: {error}"),
-        )
-    })
+    EntityId::from_str(text)
+        .map_err(|error| Fault::invalid_param_msg(format!("`{name}` 不是合法 ULID: {error}")))
 }
 
 /// ⭐ `#177` 坑④：**需要 `clipId` 的形态**缺它时**响亮拒绝**（不是含糊的 ULID 解析失败）。
@@ -3645,10 +3630,9 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
         // `ToolCall::from_params` 已按契约枚举把关, 因此这里不可达;
         // 用 CONFLICT 而不是 panic: 未知工具名不该让服务进程倒下。
-        other => Err(Fault::domain(
-            ErrorCode::Conflict,
-            format!("未接线到领域实现的工具 `{other}`"),
-        )),
+        other => Err(Fault::conflict_msg(format!(
+            "未接线到领域实现的工具 `{other}`"
+        ))),
     }
 }
 
@@ -3661,12 +3645,8 @@ fn parse_steps(call: &ToolCall) -> Result<usize, Fault> {
     // 与 schema 的上限同源（T-FIX-1824 / T-FIX-1107 同类残留）。
     let expected = format!("1..={}", crate::undo_session::MAX_STEPS);
     let raw = arg_u64_in(&call.arguments, "steps", 1, &expected)?.unwrap_or(1);
-    usize::try_from(raw).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`steps` 超出 usize 表示范围: {raw}"),
-        )
-    })
+    usize::try_from(raw)
+        .map_err(|_| Fault::invalid_param_msg(format!("`steps` 超出 usize 表示范围: {raw}")))
 }
 
 /// 从实参里解析可选的 26 字符 ULID 字符串。
@@ -3679,17 +3659,15 @@ pub fn parse_optional_entity_id(
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => {
             let id = EntityId::from_str(s).map_err(|err| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("parameter '{key}' is not a valid 26-character ULID: {err}"),
-                )
+                Fault::invalid_param_msg(format!(
+                    "parameter '{key}' is not a valid 26-character ULID: {err}"
+                ))
             })?;
             Ok(Some(id))
         }
-        Some(_) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("parameter '{key}' must be a string"),
-        )),
+        Some(_) => Err(Fault::invalid_param_msg(format!(
+            "parameter '{key}' must be a string"
+        ))),
     }
 }
 
@@ -3908,14 +3886,9 @@ fn plan_sample(
         .map_err(|error| error::from_model("内置样本结构校验", &error))?;
     let assets: BTreeMap<AssetHash, Vec<u8>> = sample.assets().into_iter().collect();
     let history = serde_json::to_vec(&CommitGraph::new())
-        .map_err(|error| Fault::domain(ErrorCode::IoError, format!("空图谱序列化失败: {error}")))?;
+        .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
     let bytes = yeban_model::container::write_project_container(&project, &history, &assets)
-        .map_err(|error| {
-            Fault::domain(
-                ErrorCode::IoError,
-                format!("内置样本的容器写出被拒: {error}"),
-            )
-        })?;
+        .map_err(|error| Fault::io_msg(format!("内置样本的容器写出被拒: {error}")))?;
     let json = store::serialize_project(&project)?;
     let digest = store::digest_of(json.as_bytes());
     let byte_count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
@@ -3963,12 +3936,8 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // 这正是本能力要关的那个缺口（旧行为：不存在的路径 ⇒ FILE_NOT_FOUND，
     // 而没有任何工具能建工程）。
     if create {
-        let path = path_arg.ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`create: true` 需要 `path` 字符串",
-            )
-        })?;
+        let path = path_arg
+            .ok_or_else(|| Fault::invalid_param_msg("`create: true` 需要 `path` 字符串"))?;
         return plan_create(domain, path, read_only, call);
     }
     // 只对 `create: true` 有意义的实参：在没有 `create` 时**响亮拒绝**，
@@ -4139,18 +4108,13 @@ fn plan_create(
     // `history.dag`：新工程从**空图谱**开始（与 `yeban-app --save-as` 的
     // 内置样本同一条路径：样本本来就没有归档历史层）。
     let history = serde_json::to_vec(&CommitGraph::new())
-        .map_err(|error| Fault::domain(ErrorCode::IoError, format!("空图谱序列化失败: {error}")))?;
+        .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
     let bytes = yeban_model::container::write_project_container(
         &created.project,
         &history,
         &BTreeMap::new(),
     )
-    .map_err(|error| {
-        Fault::domain(
-            ErrorCode::IoError,
-            format!("新建工程的容器写出被拒: {error}"),
-        )
-    })?;
+    .map_err(|error| Fault::io_msg(format!("新建工程的容器写出被拒: {error}")))?;
     let summary = project_create::seed_summary(&created)?;
     let byte_count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     Ok(Plan::Open(Box::new(OpenRequest {
@@ -4363,12 +4327,9 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
     // ⑤ 未合并提案段（T-FIX-43）：由保存这一刻的未合并集现导出 ——
     // merge / reject 之后已决议记录已不在集里，本次段自然不含它们
     // （落盘状态随保存同步清除）；序列化失败响亮拒绝保存，⛔ 不吞成无段。
-    let proposals = domain.proposals_segment().map_err(|error| {
-        Fault::domain(
-            ErrorCode::IoError,
-            format!("序列化未合并提案段失败: {error}"),
-        )
-    })?;
+    let proposals = domain
+        .proposals_segment()
+        .map_err(|error| Fault::io_msg(format!("序列化未合并提案段失败: {error}")))?;
     let proposals_digest = proposals
         .as_deref()
         .map_or_else(|| store::digest_of(&[]), store::digest_of);
@@ -4587,9 +4548,9 @@ fn propose_draft_impl(
     // `yeban_propose_section` 的 theory 路径因此不再恒发空数组。
     param_echoes: Vec<Value>,
 ) -> Result<Plan, Fault> {
-    let base_commit = domain.active_head().ok_or_else(|| {
-        Fault::domain(ErrorCode::Conflict, "主分支没有头提交（提交图谱未初始化）")
-    })?;
+    let base_commit = domain
+        .active_head()
+        .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
     // 模拟：整批 op 必须能在**当前**工程上干净地施加，否则这个提案不该被创建。
     let mut simulated = project.clone();
     Op::Batch {
@@ -4718,12 +4679,8 @@ fn propose_draft_with_sound_sources(
 
 /// `yeban_propose_section`。
 fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let section_name = arg_str(call, "sectionName").ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`sectionName` 必须是字符串",
-        )
-    })?;
+    let section_name = arg_str(call, "sectionName")
+        .ok_or_else(|| Fault::invalid_param_msg("`sectionName` 必须是字符串"))?;
     // ⭐ ISS-MX3CELS4-996885：公开契约写的是“非空”，但缺少这里的一道门会让
     // 空串/纯空白原样参与 deterministic_id 并写成空标题章节。`trim().is_empty()`
     // 判的是“全空白”，合法名称的首尾空格**保留原名**（不 trim 后写入），
@@ -4737,12 +4694,8 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             }),
         ));
     }
-    let style_preset = arg_str(call, "stylePreset").ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`stylePreset` 必须是字符串",
-        )
-    })?;
+    let style_preset = arg_str(call, "stylePreset")
+        .ok_or_else(|| Fault::invalid_param_msg("`stylePreset` 必须是字符串"))?;
     // T-FIX-2003912：风格存在性是无会话依赖的纯校验，先于 `require_active` 判，
     // 否则无工程时坏风格名一律被 NO_ACTIVE_PROJECT 掩盖（领域层的同一条
     // STYLE_NOT_FOUND 语义在这里前置复用，不改成功路径）。
@@ -5012,7 +4965,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let raw_ops = call
         .arguments
         .get("ops")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "缺少 `ops`"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("缺少 `ops`"))?;
     // `ops` 先解析（一次），因此"这一批到底要做什么"在**任何寻址之前**就已知：
     // 寻址自带的形态（`removeTrack` 与**逐条给了** `trackId` 的设备形态
     // `insertDevice` / `removeDevice`）自带 `trackId`，它们不需要顶层
@@ -5164,8 +5117,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             EntityId::default()
         } else {
             envelope_track.or(placement_track).ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
+                Fault::invalid_param_msg(
                     "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
                 )
             })?
@@ -5557,20 +5509,15 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
-    let macro_index = arg_u64(call, "macroIndex")?.ok_or_else(|| {
-        Fault::domain(ErrorCode::InvalidParameterRange, "`macroIndex` 是必填参数")
-    })?;
-    let macro_index = usize::try_from(macro_index).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`macroIndex` 超出 usize 表示范围",
-        )
-    })?;
+    let macro_index = arg_u64(call, "macroIndex")?
+        .ok_or_else(|| Fault::invalid_param_msg("`macroIndex` 是必填参数"))?;
+    let macro_index = usize::try_from(macro_index)
+        .map_err(|_| Fault::invalid_param_msg("`macroIndex` 超出 usize 表示范围"))?;
     let value = call
         .arguments
         .get("value")
         .and_then(Value::as_f64)
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`value` 必须是数字"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`value` 必须是数字"))?;
     // f64 → f32: 值域校验在 macros::plan 里, 这里只做宽度转换。
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
@@ -5676,13 +5623,9 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
     let new_index = arg_u64(call, "newIndex")?
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`newIndex` 是必填参数"))?;
-    let new_index = usize::try_from(new_index).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`newIndex` 超出 usize 表示范围",
-        )
-    })?;
+        .ok_or_else(|| Fault::invalid_param_msg("`newIndex` 是必填参数"))?;
+    let new_index = usize::try_from(new_index)
+        .map_err(|_| Fault::invalid_param_msg("`newIndex` 超出 usize 表示范围"))?;
     // 音轨存在性：`doc.track` 一臂（不存在 → TRACK_NOT_FOUND）。
     project
         .track(&track_id)
@@ -5930,15 +5873,10 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     // 仓库根 ⇒ cwd，与 renderer 同一个函数）＋ `sfz::probe_samples`（只读 SFZ 与样本
     // 文件头，不解码 PCM）。⛔ 不另写库根公式，也不静默换音色。
     let project_path = domain.active_path().unwrap_or_else(|| Path::new("."));
-    let style = arg_str(call, "style")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`style` 是必填参数"))?;
+    let style =
+        arg_str(call, "style").ok_or_else(|| Fault::invalid_param_msg("`style` 是必填参数"))?;
     let preset = yeban_theory::factory_drum_style(style)
-        .map_err(|error| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("风格预置 `{style}` 解析失败: {error}"),
-            )
-        })?
+        .map_err(|error| Fault::invalid_param_msg(format!("风格预置 `{style}` 解析失败: {error}")))?
         .ok_or_else(|| {
             Fault::domain_with_data(
                 ErrorCode::StyleNotFound,
@@ -5953,9 +5891,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         None => yeban_theory::DrumLoopRole::MainA,
         Some(value) => value.as_str()
             .and_then(yeban_theory::DrumLoopRole::from_name)
-            .ok_or_else(|| Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("未知鼓机乐句 loop={value}；可用角色为 intro/main_a/main_b/sparse/busy/breakdown/drop/fill_phrase"),
+            .ok_or_else(|| Fault::invalid_param_msg(format!("未知鼓机乐句 loop={value}；可用角色为 intro/main_a/main_b/sparse/busy/breakdown/drop/fill_phrase"),
             ))?,
     };
     let role_name = role.as_str();
@@ -5964,10 +5900,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     let knob = |name: &str, default: u64| -> Result<u8, Fault> {
         let raw = arg_u64(call, name)?.unwrap_or(default);
         u8::try_from(raw).ok().filter(|v| *v <= 100).ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`{name}` 必须是 0..=100 的整数, 实际收到 {raw}"),
-            )
+            Fault::invalid_param_msg(format!("`{name}` 必须是 0..=100 的整数, 实际收到 {raw}"))
         })
     };
     let complexity = knob("complexity", 50)?;
@@ -5978,10 +5911,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         .ok()
         .filter(|b| (1..=16).contains(b))
         .ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`bars` 必须是 1..=16 的整数, 实际收到 {bars_raw}"),
-            )
+            Fault::invalid_param_msg(format!("`bars` 必须是 1..=16 的整数, 实际收到 {bars_raw}"))
         })?;
     let swing = match arg_u64(call, "swingPermille")? {
         None => None,
@@ -5990,10 +5920,9 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 .ok()
                 .filter(|v| (500..=1000).contains(v))
                 .ok_or_else(|| {
-                    Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!("`swingPermille` 必须是 500..=1000 的整数, 实际收到 {raw}"),
-                    )
+                    Fault::invalid_param_msg(format!(
+                        "`swingPermille` 必须是 500..=1000 的整数, 实际收到 {raw}"
+                    ))
                 })?,
         ),
     };
@@ -6009,26 +5938,20 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             .iter()
             .map(|(role, key)| format!("{role}(key {key})"))
             .collect();
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "风格 `{style}` 的这些鼓道有击点但绑不到音色（生成会无声）: {}",
-                lanes.join(", ")
-            ),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "风格 `{style}` 的这些鼓道有击点但绑不到音色（生成会无声）: {}",
+            lanes.join(", ")
+        )));
     }
 
     // 逐件链生成校验（默认不能静默，与覆盖审计同一路线）：choke 组
     // 拆分 / 侧链声明（lane 级侧链求值期 4 才落地）⇒ 响亮拒绝。
     let lane_violations = yeban_theory::lane_chain_generation_violations(&preset);
     if !lane_violations.is_empty() {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "风格 `{style}` 的逐件链不可生成: {}",
-                lane_violations.join("; ")
-            ),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "风格 `{style}` 的逐件链不可生成: {}",
+            lane_violations.join("; ")
+        )));
     }
 
     // 目标轨：给 `trackId` 用既有轨；缺省新建鼓轨。
@@ -6436,13 +6359,10 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         let mut skipped: Vec<String> = Vec::new();
         for (seg_index, segment) in preset.automation.iter().enumerate() {
             let Some(landing) = segment.landing(&device_param_names) else {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!(
-                        "风格 `{style}` 的自动化目标 `{}` 在生成后的鼓轨上找不到落点（目标参数不在轨上器件中）",
-                        segment.target.describe()
-                    ),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "风格 `{style}` 的自动化目标 `{}` 在生成后的鼓轨上找不到落点（目标参数不在轨上器件中）",
+                    segment.target.describe()
+                )));
             };
             let auto_target = match landing {
                 yeban_theory::DrumAutomationLanding::TrackVolume => {
@@ -6534,17 +6454,11 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         },
         role,
     )
-    .map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("鼓型生成失败: {error}"),
-        )
-    })?;
+    .map_err(|error| Fault::invalid_param_msg(format!("鼓型生成失败: {error}")))?;
     if generated.is_empty() {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("风格 `{style}` 的 {role_name} 在当前参数下生成不出任何鼓点"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "风格 `{style}` 的 {role_name} 在当前参数下生成不出任何鼓点"
+        )));
     }
     let mut notes = std::collections::BTreeMap::new();
     for (index, note) in generated.iter().enumerate() {
@@ -6619,10 +6533,9 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
 fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
     let kind = arg_str(call, "kind").unwrap_or("all");
     if !matches!(kind, "system" | "user" | "all") {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`kind` 只认 system/user/all，实际收到 `{kind}`"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`kind` 只认 system/user/all，实际收到 `{kind}`"
+        )));
     }
     let instrument = arg_str(call, "instrument");
     Ok(Plan::Query {
@@ -6634,9 +6547,8 @@ fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
 ///
 /// 跳过的发送 / 宏不静默丢弃：写进提案描述（提案摘要随响应回传）。
 fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let preset_id = arg_str(call, "presetId").ok_or_else(|| {
-        Fault::domain(ErrorCode::InvalidParameterRange, "`presetId` 必须是字符串")
-    })?;
+    let preset_id = arg_str(call, "presetId")
+        .ok_or_else(|| Fault::invalid_param_msg("`presetId` 必须是字符串"))?;
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
     let categories = preset::parse_categories(call.arguments.get("categories"))?;
     // T-FIX-2003912：trackId / presetId / categories 的纯校验先于 NO_ACTIVE_PROJECT，
@@ -6806,16 +6718,15 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
-    let name = arg_str(call, "name")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`name` 必须是字符串"))?;
+    let name =
+        arg_str(call, "name").ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?;
     let scope = match arg_str(call, "scope").unwrap_or("instrument") {
         "instrument" => yeban_model::preset::PresetScope::Instrument,
         "track" => yeban_model::preset::PresetScope::Track,
         other => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`scope` 只认 instrument/track，实际收到 `{other}`"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`scope` 只认 instrument/track，实际收到 `{other}`"
+            )));
         }
     };
     let overwrite = arg_bool(call, "overwrite", false);
@@ -6867,9 +6778,7 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .arguments
         .get("bypassed")
         .and_then(Value::as_bool)
-        .ok_or_else(|| {
-            Fault::domain(ErrorCode::InvalidParameterRange, "`bypassed` 必须是布尔值")
-        })?;
+        .ok_or_else(|| Fault::invalid_param_msg("`bypassed` 必须是布尔值"))?;
     let (ops, sends_skipped, macros_skipped) =
         preset::build_bypass_ops(project, &track_id, bypassed, &domain.embedded_presets)?;
     let mut description = if bypassed {
@@ -7067,10 +6976,7 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
 /// `yeban_render_master_status`：按 `renderId` 找任务；未知 id 必须响亮失败。
 fn plan_render_master_status(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let render_id = arg_str(call, "renderId").ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "yeban_render_master_status 需要非空字符串 renderId",
-        )
+        Fault::invalid_param_msg("yeban_render_master_status 需要非空字符串 renderId")
     })?;
     if domain.render_tasks.get(render_id).is_none() {
         return Err(render_not_found(domain, render_id));
@@ -8188,51 +8094,37 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }),
         ));
     }
-    let plugin_path = arg_str(call, "pluginPath").ok_or_else(|| {
-        Fault::domain(ErrorCode::InvalidParameterRange, "`pluginPath` 是必填实参")
-    })?;
+    let plugin_path = arg_str(call, "pluginPath")
+        .ok_or_else(|| Fault::invalid_param_msg("`pluginPath` 是必填实参"))?;
     let plugin_id = arg_str(call, "pluginId").map(str::to_owned);
-    let wav_path = arg_str(call, "wavPath")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`wavPath` 是必填实参"))?;
+    let wav_path =
+        arg_str(call, "wavPath").ok_or_else(|| Fault::invalid_param_msg("`wavPath` 是必填实参"))?;
     let tempo_bpm = match call.arguments.get("tempoBpm") {
         None => 120.0,
-        Some(Value::Number(number)) => number.as_f64().ok_or_else(|| {
-            Fault::domain(ErrorCode::InvalidParameterRange, "`tempoBpm` 须为数字")
-        })?,
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .ok_or_else(|| Fault::invalid_param_msg("`tempoBpm` 须为数字"))?,
         Some(_) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`tempoBpm` 须为数字",
-            ));
+            return Err(Fault::invalid_param_msg("`tempoBpm` 须为数字"));
         }
     };
     // 有限正数：NaN 与 inf 都不是合法速度（JSON 极大指数可解析成 inf）。
     if !tempo_bpm.is_finite() || tempo_bpm <= 0.0 {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`tempoBpm` 须为有限正数",
-        ));
+        return Err(Fault::invalid_param_msg("`tempoBpm` 须为有限正数"));
     }
     // 与 `parse_steps` 同一条下界 1 口径：0 / 负数都点名 1..=4096，不写“非负整数”。
     let loop_expected = format!("1..={}", yeban_plugin_host::ara::MAX_LOOP_ITERATIONS);
     let loop_iterations =
         arg_u64_in(&call.arguments, "loopIterations", 1, &loop_expected)?.unwrap_or(1);
-    let loop_iterations = usize::try_from(loop_iterations).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`loopIterations` 超出范围",
-        )
-    })?;
+    let loop_iterations = usize::try_from(loop_iterations)
+        .map_err(|_| Fault::invalid_param_msg("`loopIterations` 超出范围"))?;
     // ⭐ T-FIX-351：上限与宿主共用**同一个常量**（`MAX_LOOP_ITERATIONS`）。
     // 在 plan 阶段就拒，避免 `apply` 里先展开十亿个 region 描述把进程打死。
     if loop_iterations > yeban_plugin_host::ara::MAX_LOOP_ITERATIONS {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "`loopIterations` 须 ≤ {}（收到 {loop_iterations}）",
-                yeban_plugin_host::ara::MAX_LOOP_ITERATIONS
-            ),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`loopIterations` 须 ≤ {}（收到 {loop_iterations}）",
+            yeban_plugin_host::ara::MAX_LOOP_ITERATIONS
+        )));
     }
     let muted = arg_bool(call, "muted", false);
     // P0-5：插件路径准入门必须早于 `decode_wav_to_pcm`。非法 `pluginPath`
@@ -8263,7 +8155,7 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// （PitchNet 无头流程从不发布 Notes 内容，见 `AraSession` 的分析门注释）。
 fn plan_ara_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`sessionId` 是必填实参"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`sessionId` 是必填实参"))?;
     let session = domain
         .ara_session(session_id)
         .ok_or_else(|| ara_session_not_found(domain, session_id))?;
@@ -8314,9 +8206,9 @@ fn plan_ara_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// （可选，缺省 1024，须在 1..=4096 内，与激活上限一致）。
 fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`sessionId` 是必填实参"))?;
-    let out_path = arg_str(call, "outPath")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`outPath` 是必填实参"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`sessionId` 是必填实参"))?;
+    let out_path =
+        arg_str(call, "outPath").ok_or_else(|| Fault::invalid_param_msg("`outPath` 是必填实参"))?;
     let out_path_buf = PathBuf::from(out_path);
     // T-FIX-1023：无活跃工程也必须过门 —— 盘上的 .yeban / .yeban.lock 与目录目标
     // 不因"没开工程"而失去保护；ARA 产物固定 WAV。放在会话查找之前，保证任何
@@ -8327,13 +8219,10 @@ fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let block_frames = arg_u64(call, "blockFrames")?.unwrap_or(1024);
     if !(1..=4096).contains(&block_frames) {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`blockFrames` 须在 1..=4096 内",
-        ));
+        return Err(Fault::invalid_param_msg("`blockFrames` 须在 1..=4096 内"));
     }
     let block_frames = usize::try_from(block_frames)
-        .map_err(|_| Fault::domain(ErrorCode::InvalidParameterRange, "`blockFrames` 超出范围"))?;
+        .map_err(|_| Fault::invalid_param_msg("`blockFrames` 超出范围"))?;
     Ok(Plan::AraRender {
         session_id: session_id.to_owned(),
         out_path: out_path_buf,
@@ -8347,7 +8236,7 @@ fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// 与 query / render 同款）。真正的 `remove` 在 `apply`（只动会话态 registry）。
 fn plan_ara_unbind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`sessionId` 是必填实参"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`sessionId` 是必填实参"))?;
     if domain.ara_session(session_id).is_none() {
         return Err(ara_session_not_found(domain, session_id));
     }
@@ -8886,8 +8775,7 @@ pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<Host
         }
         HostAction::Commit { ops, .. } => {
             if ops.is_empty() {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param_msg(
                     "宿主动作提交必须携带至少一个 op（空批不改工程）",
                 ));
             }
@@ -9021,13 +8909,10 @@ pub fn host_save_project(
     let (material, changed, session_path) = {
         let active = domain.active.as_ref().ok_or_else(no_active_project)?;
         if active.read_only {
-            return Err(Fault::domain(
-                ErrorCode::IoError,
-                format!(
-                    "工程 `{}` 是只读打开的, 宿主保存动作拒绝落盘",
-                    active.path.display()
-                ),
-            ));
+            return Err(Fault::io_msg(format!(
+                "工程 `{}` 是只读打开的, 宿主保存动作拒绝落盘",
+                active.path.display()
+            )));
         }
         let material = save_material(domain, true)?;
         // 与 `plan_save` 同一条变化口径：文档摘要或提案段摘要（T-FIX-43）。
@@ -9158,8 +9043,7 @@ fn apply_host_commit(
     ops: Vec<Op>,
 ) -> Result<ToolResponse, Fault> {
     if ops.is_empty() {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param_msg(
             "宿主动作提交必须携带至少一个 op（空批不改工程）",
         ));
     }

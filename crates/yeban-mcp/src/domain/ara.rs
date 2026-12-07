@@ -10,8 +10,6 @@ use yeban_decode::limits::{ara_decode_budget, ara_preflight};
 use yeban_decode::{DecodeOptions, decode_path};
 use yeban_plugin_host::PcmData;
 
-use crate::tools::ErrorCode;
-
 use super::error::Fault;
 
 /// 把 wav 文件解成 ARA 片段 PCM（交织 f32 → 非交错声道列）。
@@ -21,44 +19,28 @@ use super::error::Fault;
 /// 不足 ⇒ `IO_ERROR`（解码产物自相矛盾时响亮失败，不静默截断）。
 pub fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<(PcmData, u64), Fault> {
     let file_bytes = std::fs::metadata(path)
-        .map_err(|error| {
-            Fault::domain(
-                ErrorCode::IoError,
-                format!("音频文件 {} 读不了: {error}", path.display()),
-            )
-        })?
+        .map_err(|error| Fault::io_msg(format!("音频文件 {} 读不了: {error}", path.display())))?
         .len();
     // T-FIX-352：预算先行，超限时一个音频样本都不分配。
-    let estimated_bytes = ara_preflight(file_bytes, active_bytes).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("{error}: {}", path.display()),
-        )
-    })?;
+    let estimated_bytes = ara_preflight(file_bytes, active_bytes)
+        .map_err(|error| Fault::invalid_param_msg(format!("{error}: {}", path.display())))?;
     let options = DecodeOptions {
         budget: ara_decode_budget(),
         ..DecodeOptions::default()
     };
-    let asset = decode_path(path, &options).map_err(|error| {
-        Fault::domain(
-            ErrorCode::IoError,
-            format!("音频解码失败 {}: {error}", path.display()),
-        )
-    })?;
+    let asset = decode_path(path, &options)
+        .map_err(|error| Fault::io_msg(format!("音频解码失败 {}: {error}", path.display())))?;
     let channels = asset.channels() as usize;
     let frames = asset.frame_count() as usize;
     let samples = asset.samples();
     if channels == 0 || samples.len() < frames.saturating_mul(channels) {
-        return Err(Fault::domain(
-            ErrorCode::IoError,
-            format!(
-                "解码产物自相矛盾 {}: 声道 {} 帧 {} 样本 {}",
-                path.display(),
-                channels,
-                frames,
-                samples.len()
-            ),
-        ));
+        return Err(Fault::io_msg(format!(
+            "解码产物自相矛盾 {}: 声道 {} 帧 {} 样本 {}",
+            path.display(),
+            channels,
+            frames,
+            samples.len()
+        )));
     }
     let mut columns: Vec<Vec<f32>> = vec![Vec::with_capacity(frames); channels];
     for frame in 0..frames {
@@ -86,22 +68,18 @@ pub fn encode_f32_wav_stereo(
     sample_rate: u32,
 ) -> Result<Vec<u8>, Fault> {
     if left.len() != right.len() {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "左右声道不等长（{} vs {}），无法编码 WAV",
-                left.len(),
-                right.len()
-            ),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "左右声道不等长（{} vs {}），无法编码 WAV",
+            left.len(),
+            right.len()
+        )));
     }
     let frames = left.len();
     let (data_bytes, riff_size) = checked_wav_sizes(frames, sample_rate)?;
     let capacity = usize::try_from(data_bytes).map_err(|_| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("WAV 数据段 {data_bytes} 字节超出本机 usize 可表达范围"),
-        )
+        Fault::invalid_param_msg(format!(
+            "WAV 数据段 {data_bytes} 字节超出本机 usize 可表达范围"
+        ))
     })?;
     let mut out = Vec::with_capacity(capacity + 44);
     out.extend_from_slice(b"RIFF");
@@ -139,12 +117,9 @@ const RIFF_SIZE_MAX: u64 = u32::MAX as u64;
 /// 用 u64 算总长并响亮拒绝（T-FIX-38），避免 4 GiB 静默溢出 + OOM。
 fn checked_wav_sizes(frames: usize, sample_rate: u32) -> Result<(u32, u32), Fault> {
     let overflow = |what: &str| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "{what}超出 RIFF u32 可表达范围（帧 {frames}，采样率 {sample_rate}），拒绝编码 WAV"
-            ),
-        )
+        Fault::invalid_param_msg(format!(
+            "{what}超出 RIFF u32 可表达范围（帧 {frames}，采样率 {sample_rate}），拒绝编码 WAV"
+        ))
     };
     let frames_u64 = u64::try_from(frames).map_err(|_| overflow("帧数"))?;
     let data_bytes = frames_u64
@@ -154,12 +129,9 @@ fn checked_wav_sizes(frames: usize, sample_rate: u32) -> Result<(u32, u32), Faul
         .checked_add(RIFF_HEADER_BYTES)
         .ok_or_else(|| overflow("RIFF 总长"))?;
     if riff_size > RIFF_SIZE_MAX {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "WAV 总长 {riff_size} 字节超出 RIFF u32 上限 {RIFF_SIZE_MAX}（帧 {frames}），拒绝编码"
-            ),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "WAV 总长 {riff_size} 字节超出 RIFF u32 上限 {RIFF_SIZE_MAX}（帧 {frames}），拒绝编码"
+        )));
     }
     // `byteRate = sample_rate × 2 声道 × 4 字节` 也是 u32 字段，同样不许溢出。
     sample_rate
@@ -173,6 +145,7 @@ fn checked_wav_sizes(frames: usize, sample_rate: u32) -> Result<(u32, u32), Faul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     #[test]
     fn encodes_header_for_small_stereo_buffer() {

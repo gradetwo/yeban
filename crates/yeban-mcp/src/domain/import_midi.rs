@@ -25,7 +25,7 @@ use yeban_midi::midi::{MidiAuxEventKind, ParsedMidi, parse_smf};
 use yeban_model::project::YebanProjectV1;
 use yeban_model::{ClipContent, EntityId, Op, OpOrigin};
 
-use crate::tools::{ErrorCode, ToolResponse};
+use crate::tools::ToolResponse;
 use crate::undo_session::CommitRequest;
 
 use super::error::Fault;
@@ -146,10 +146,10 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
         },
         |path, bytes| {
             let parsed = parse_smf(bytes).map_err(|err| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("failed to parse MIDI file '{}': {err}", path.display()),
-                )
+                Fault::invalid_param_msg(format!(
+                    "failed to parse MIDI file '{}': {err}",
+                    path.display()
+                ))
             })?;
             Ok((parsed, ()))
         },
@@ -170,15 +170,9 @@ where
     let raw_path = arguments
         .get("path")
         .and_then(Value::as_str)
-        .ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "parameter 'path' must be a string",
-            )
-        })?;
+        .ok_or_else(|| Fault::invalid_param_msg("parameter 'path' must be a string"))?;
     if raw_path.is_empty() {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
+        return Err(Fault::invalid_param_msg(
             "parameter 'path' must not be empty",
         ));
     }
@@ -198,10 +192,9 @@ where
     if let Some(track_id) = track_id_opt
         && !project.tracks.contains_key(&track_id)
     {
-        return Err(Fault::domain(
-            ErrorCode::TrackNotFound,
-            format!("track '{track_id}' not found"),
-        ));
+        return Err(Fault::track_not_found_msg(format!(
+            "track '{track_id}' not found"
+        )));
     }
 
     // ⭐ T-FIX-41：目标轨**一条摆放都没有**（新轨的常态）时自建落点。
@@ -319,29 +312,22 @@ where
     .map_err(|err| map_import_error_for(cfg.format_label, err))?;
 
     let clip = project_view.clip_pool.get(&clip_id).ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::ClipNotFound,
-            format!("clip '{clip_id}' not found in clip pool"),
-        )
+        Fault::clip_not_found_msg(format!("clip '{clip_id}' not found in clip pool"))
     })?;
 
     match &clip.content {
         ClipContent::Midi { notes } => {
             if !notes.is_empty() {
-                return Err(Fault::domain(
-                    ErrorCode::Conflict,
-                    format!(
-                        "destination clip '{clip_id}' is not empty (contains {} notes)",
-                        notes.len()
-                    ),
-                ));
+                return Err(Fault::conflict_msg(format!(
+                    "destination clip '{clip_id}' is not empty (contains {} notes)",
+                    notes.len()
+                )));
             }
         }
         ClipContent::Audio { .. } => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("destination clip '{clip_id}' is an audio clip, not a MIDI clip"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "destination clip '{clip_id}' is an audio clip, not a MIDI clip"
+            )));
         }
     }
 
@@ -696,10 +682,7 @@ pub(super) fn apply_with_payload(
         .get(&commit_id)
         .cloned()
         .ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::EntityNotFound,
-                format!("commit {commit_id} not found after commit"),
-            )
+            Fault::entity_not_found_msg(format!("commit {commit_id} not found after commit"))
         })?;
 
     if let Value::Object(ref mut map) = payload {
@@ -723,6 +706,7 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     #[test]
     fn read_failure_is_an_io_error_with_a_next_step() {

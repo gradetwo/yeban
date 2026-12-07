@@ -121,7 +121,7 @@ use super::error::{self, Fault};
 use super::extension_pure::{self, ImportSource};
 use super::ids::deterministic_id;
 use super::render::AssetStore;
-use crate::tools::{ErrorCode, ToolResponse};
+use crate::tools::ToolResponse;
 
 /// 一次音频导入的**完整只读规划**（`dryRun` 与真做共用）。
 #[derive(Clone, Debug, PartialEq)]
@@ -223,8 +223,7 @@ impl AudioImport {
     fn asset_ref(&self) -> Result<(String, f32), Fault> {
         match &self.clip.content {
             ClipContent::Audio { asset, gain_db, .. } => Ok((asset.as_str().to_owned(), *gain_db)),
-            ClipContent::Midi { .. } => Err(Fault::domain(
-                ErrorCode::Conflict,
+            ClipContent::Midi { .. } => Err(Fault::conflict_msg(
                 "音频导入计划里出现了 MIDI 片段 (内部不变量被破坏)",
             )),
         }
@@ -385,7 +384,7 @@ pub fn plan(
     let name = arguments
         .get("name")
         .and_then(Value::as_str)
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`name` 必须是字符串"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?;
     let asset_hash_arg = arguments.get("assetHash").and_then(Value::as_str);
     let path_arg = arguments.get("path").and_then(Value::as_str);
     let source = extension_pure::select_import_source(asset_hash_arg, path_arg).map_err(
@@ -495,12 +494,9 @@ pub fn plan(
     // ---- 片段身份（显式或确定性派生） ----
     let clip_id = match arguments.get("clipId") {
         Some(raw) => {
-            let text = raw.as_str().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    "`clipId` 必须是 26 字符 ULID 字符串",
-                )
-            })?;
+            let text = raw
+                .as_str()
+                .ok_or_else(|| Fault::invalid_param_msg("`clipId` 必须是 26 字符 ULID 字符串"))?;
             parse_entity("clipId", text)?
         }
         None => deterministic_id(&extension_pure::clip_label(&source_ref, name, gain_db)),
@@ -699,12 +695,9 @@ fn plan_placement(
         }
         return Ok(None);
     };
-    let track_text = track_raw.as_str().ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`trackId` 必须是 26 字符 ULID 字符串",
-        )
-    })?;
+    let track_text = track_raw
+        .as_str()
+        .ok_or_else(|| Fault::invalid_param_msg("`trackId` 必须是 26 字符 ULID 字符串"))?;
     let track = parse_entity("trackId", track_text)?;
     // 目标音轨必须**真的存在**（`TrackNotFound`），且它的 `clips` 是摆放的落点。
     project
@@ -746,10 +739,7 @@ fn plan_placement(
     let placement_id = match placement_id_raw {
         Some(raw) => {
             let text = raw.as_str().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    "`placementId` 必须是 26 字符 ULID 字符串",
-                )
+                Fault::invalid_param_msg("`placementId` 必须是 26 字符 ULID 字符串")
             })?;
             parse_entity("placementId", text)?
         }
@@ -961,7 +951,7 @@ fn parse_gain(arguments: &Map<String, Value>) -> Result<f32, Fault> {
     };
     let value = raw
         .as_f64()
-        .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`gainDb` 必须是数字"))?;
+        .ok_or_else(|| Fault::invalid_param_msg("`gainDb` 必须是数字"))?;
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
     if !value.is_finite() {
@@ -982,12 +972,8 @@ fn parse_gain(arguments: &Map<String, Value>) -> Result<f32, Fault> {
 /// 读一个 `EntityId` 实参。
 fn parse_entity(field: &str, text: &str) -> Result<EntityId, Fault> {
     use std::str::FromStr as _;
-    EntityId::from_str(text).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{field}` 不是合法 ULID: {error}"),
-        )
-    })
+    EntityId::from_str(text)
+        .map_err(|error| Fault::invalid_param_msg(format!("`{field}` 不是合法 ULID: {error}")))
 }
 
 /// 工程内容摘要（与 `Domain::project_digest` 同口径）。
@@ -1083,6 +1069,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
     use std::collections::BTreeMap;
 
     use yeban_model::TrackKind;

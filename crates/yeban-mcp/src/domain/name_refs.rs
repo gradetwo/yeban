@@ -23,7 +23,6 @@ use serde_json::{Map, Value};
 use yeban_model::{EntityId, YebanProjectV1};
 
 use super::error::Fault;
-use crate::tools::ErrorCode;
 
 /// 一次引用解析的结果：解析出的身份 + 回显给 `resolvedIds` 的条目。
 ///
@@ -156,8 +155,7 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
 /// 至少给一个音轨引用时用的缺参错误（与既有 `arg_id` 的缺参口径同型，但点名三种写法）。
 #[must_use]
 pub fn missing_track_ref() -> Fault {
-    Fault::domain(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param_msg(
         "缺少音轨寻址：`trackId` / `trackName` / `trackIndex` 至少给一个 \
          （按 ULID、按名、按显示序号三选一）",
     )
@@ -166,8 +164,7 @@ pub fn missing_track_ref() -> Fault {
 /// 至少给一个片段引用时用的缺参错误。
 #[must_use]
 pub fn missing_clip_ref() -> Fault {
-    Fault::domain(
-        ErrorCode::InvalidParameterRange,
+    Fault::invalid_param_msg(
         "缺少片段寻址：`clipId` / `clipName` 至少给一个（按 ULID、按名二选一）",
     )
 }
@@ -243,16 +240,10 @@ fn read_ulid(args: &Map<String, Value>, name: &str) -> Result<Option<EntityId>, 
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
             let text = value.as_str().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`{name}` 必须是 26 字符 ULID 字符串"),
-                )
+                Fault::invalid_param_msg(format!("`{name}` 必须是 26 字符 ULID 字符串"))
             })?;
             EntityId::from_str(text).map(Some).map_err(|error| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`{name}` 不是合法 ULID: {error}"),
-                )
+                Fault::invalid_param_msg(format!("`{name}` 不是合法 ULID: {error}"))
             })
         }
     }
@@ -263,17 +254,11 @@ fn read_name(args: &Map<String, Value>, name: &str) -> Result<Option<String>, Fa
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
-            let text = value.as_str().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`{name}` 必须是字符串"),
-                )
-            })?;
+            let text = value
+                .as_str()
+                .ok_or_else(|| Fault::invalid_param_msg(format!("`{name}` 必须是字符串")))?;
             if text.is_empty() {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`{name}` 不得为空字符串"),
-                ));
+                return Err(Fault::invalid_param_msg(format!("`{name}` 不得为空字符串")));
             }
             Ok(Some(text.to_owned()))
         }
@@ -286,18 +271,12 @@ fn read_index(args: &Map<String, Value>, name: &str) -> Result<Option<usize>, Fa
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
-            let number = value.as_u64().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`{name}` 必须是非负整数"),
-                )
-            })?;
-            usize::try_from(number).map(Some).map_err(|_| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`{name}` 超出 usize 表示范围"),
-                )
-            })
+            let number = value
+                .as_u64()
+                .ok_or_else(|| Fault::invalid_param_msg(format!("`{name}` 必须是非负整数")))?;
+            usize::try_from(number)
+                .map(Some)
+                .map_err(|_| Fault::invalid_param_msg(format!("`{name}` 超出 usize 表示范围")))
         }
     }
 }
@@ -418,6 +397,7 @@ fn clip_placements(project: &YebanProjectV1, clip_id: &EntityId) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
     use yeban_model::samples::filled_project;
 
     /// 名字解析的最小读数：样板工程里 "Lead" 唯一、"Clip" 唯一、"Intro" 唯一。

@@ -49,7 +49,7 @@ use yeban_otcp::{
 use super::error::{self, Fault};
 use super::proposal::ProposalDraft;
 use super::{Domain, Plan, require_active};
-use crate::tools::{ErrorCode, ToolCall, ToolResponse};
+use crate::tools::{ToolCall, ToolResponse};
 
 /// 同时进行的 OTCP 校正任务上限。超过一律响亮拒绝，避免线程/子进程无界堆积。
 const MAX_CONCURRENT_OTCP_JOBS: usize = 4;
@@ -323,8 +323,7 @@ pub fn plan_correct_pitch_notes(domain: &Domain, call: &ToolCall) -> Result<Plan
         }
         (None, None, Some(content)) => find_receipt_by_content(&config, &content)?,
         _ => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
+            return Err(Fault::invalid_param_msg(
                 "须给 trackId + clipId 或 contentId，二选一（两者都给 / 都不给都不接受）",
             ));
         }
@@ -542,8 +541,7 @@ pub(crate) fn apply_deliver(
     let expected = AssetHash::of_bytes(&asset_bytes);
     let hash = domain.put_asset(asset_bytes)?;
     if hash != expected {
-        return Err(Fault::domain(
-            ErrorCode::IoError,
+        return Err(Fault::io_msg(
             "CAS 哈希不一致（内部错误：登记返回的哈希与计划时的哈希不同）",
         ));
     }
@@ -574,8 +572,7 @@ pub(crate) fn apply_deliver(
         _ => None,
     };
     let Some(proposal_id) = proposal_id else {
-        return Err(Fault::domain(
-            ErrorCode::IoError,
+        return Err(Fault::io_msg(
             "提案已创建，但响应里缺 proposalId（内部错误），交付收据未记",
         ));
     };
@@ -802,22 +799,16 @@ fn parse_key_root(call: &ToolCall) -> Result<u8, Fault> {
         .arguments
         .get("keyRoot")
         .and_then(Value::as_u64)
-        .ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`keyRoot` 必须是 0–11 的整数（C=0）",
-            )
-        })?;
+        .ok_or_else(|| Fault::invalid_param_msg("`keyRoot` 必须是 0–11 的整数（C=0）"))?;
     validate_key_root(value)
 }
 
 /// 与 [`parse_key_root`] 同一个值域与同一条错误原文（GUI 直接给整数时走这里）。
 pub fn validate_key_root(value: u64) -> Result<u8, Fault> {
     if value > 11 {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`keyRoot` 须在 0–11 之间，实际 {value}"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`keyRoot` 须在 0–11 之间，实际 {value}"
+        )));
     }
     Ok(u8::try_from(value).expect("已验 ≤ 11"))
 }
@@ -825,9 +816,7 @@ pub fn validate_key_root(value: u64) -> Result<u8, Fault> {
 /// `scale`：须在 `VALID_SCALES` 里。
 fn parse_scale(call: &ToolCall) -> Result<String, Fault> {
     let scale = super::arg_str(call, "scale").ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`scale` 必须是音阶名（major | minor | chromatic | harmonicMinor | dorian | mixolydian | pentatonicMajor | pentatonicMinor）",
+        Fault::invalid_param_msg("`scale` 必须是音阶名（major | minor | chromatic | harmonicMinor | dorian | mixolydian | pentatonicMajor | pentatonicMinor）",
         )
     })?;
     validate_scale(scale)
@@ -838,12 +827,9 @@ pub fn validate_scale(scale: &str) -> Result<String, Fault> {
     if VALID_SCALES.contains(&scale) {
         Ok(scale.to_owned())
     } else {
-        Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "`scale` 非法：{scale}（须为 major | minor | chromatic | harmonicMinor | dorian | mixolydian | pentatonicMajor | pentatonicMinor）"
-            ),
-        ))
+        Err(Fault::invalid_param_msg(format!(
+            "`scale` 非法：{scale}（须为 major | minor | chromatic | harmonicMinor | dorian | mixolydian | pentatonicMajor | pentatonicMinor）"
+        )))
     }
 }
 
@@ -861,22 +847,16 @@ pub const CORRECT_PITCH_MODES: [&str; 3] = ["snapNotes", "regenerate", "notesOnl
 /// 与 [`parse_mode`] 同一个值域与同一条错误原文。
 pub fn validate_mode(mode: &str) -> Result<String, Fault> {
     if !CORRECT_PITCH_MODES.contains(&mode) {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "`mode` 非法：{mode}（须为 {}）",
-                CORRECT_PITCH_MODES.join(" | ")
-            ),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`mode` 非法：{mode}（须为 {}）",
+            CORRECT_PITCH_MODES.join(" | ")
+        )));
     }
     match mode {
         "snapNotes" => Ok(mode.to_owned()),
-        _ => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "模式 {mode} 未在 v1 开放（只执行 snapNotes；regenerate / notesOnly 须先在无头环境探针验证，见设计稿 §9）"
-            ),
-        )),
+        _ => Err(Fault::invalid_param_msg(format!(
+            "模式 {mode} 未在 v1 开放（只执行 snapNotes；regenerate / notesOnly 须先在无头环境探针验证，见设计稿 §9）"
+        ))),
     }
 }
 
@@ -893,10 +873,9 @@ fn parse_tuning_hz(call: &ToolCall) -> Result<f32, Fault> {
 /// 与 [`parse_tuning_hz`] 同一个值域与同一条错误原文。
 pub fn validate_tuning_hz(value: f64) -> Result<f32, Fault> {
     if !value.is_finite() || value <= 0.0 || value > 20_000.0 {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`tuningHz` 须为 (0, 20000] 内的有限数，实际 {value}"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`tuningHz` 须为 (0, 20000] 内的有限数，实际 {value}"
+        )));
     }
     #[allow(clippy::cast_possible_truncation)]
     Ok(value as f32)
@@ -907,15 +886,12 @@ fn parse_note_ops(call: &ToolCall) -> Result<Vec<Value>, Fault> {
     let Some(raw) = call.arguments.get("noteOps") else {
         return Ok(Vec::new());
     };
-    let items = raw.as_array().ok_or_else(|| {
-        Fault::domain(ErrorCode::InvalidParameterRange, "`noteOps` 必须是对象数组")
-    })?;
+    let items = raw
+        .as_array()
+        .ok_or_else(|| Fault::invalid_param_msg("`noteOps` 必须是对象数组"))?;
     for item in items {
         if !item.is_object() {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`noteOps` 的每一项都必须是对象",
-            ));
+            return Err(Fault::invalid_param_msg("`noteOps` 的每一项都必须是对象"));
         }
     }
     Ok(items.clone())
@@ -923,40 +899,28 @@ fn parse_note_ops(call: &ToolCall) -> Result<Vec<Value>, Fault> {
 
 /// `job_id`：必填；只接受 `[A-Za-z0-9_-]{1,64}`（收据路径的目录名，⛔ 不接受 `/` 与 `..`）。
 fn parse_job_id(call: &ToolCall) -> Result<String, Fault> {
-    let job_id = super::arg_str(call, "job_id").ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`job_id` 必须是字符串（提交时返回的 job_id）",
-        )
-    })?;
+    let job_id = super::arg_str(call, "job_id")
+        .ok_or_else(|| Fault::invalid_param_msg("`job_id` 必须是字符串（提交时返回的 job_id）"))?;
     if job_id.is_empty()
         || job_id.len() > 64
         || !job_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`job_id` 非法：{job_id}（只接受 [A-Za-z0-9_-]，至多 64 字符）"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "`job_id` 非法：{job_id}（只接受 [A-Za-z0-9_-]，至多 64 字符）"
+        )));
     }
     Ok(job_id.to_owned())
 }
 
 /// 读一个 `EntityId` 实参值（`trackId` / `clipId` 的可选形态）。
 fn parse_id_arg(value: &Value, field: &str) -> Result<EntityId, Fault> {
-    let text = value.as_str().ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{field}` 必须是 26 字符 ULID 字符串"),
-        )
-    })?;
-    EntityId::from_str(text).map_err(|error| {
-        Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{field}` 不是合法 ULID: {error}"),
-        )
-    })
+    let text = value
+        .as_str()
+        .ok_or_else(|| Fault::invalid_param_msg(format!("`{field}` 必须是 26 字符 ULID 字符串")))?;
+    EntityId::from_str(text)
+        .map_err(|error| Fault::invalid_param_msg(format!("`{field}` 不是合法 ULID: {error}")))
 }
 
 // ===========================================================================
@@ -971,18 +935,18 @@ fn resolve_clip(
     track_id: &EntityId,
     clip_id: &EntityId,
 ) -> Result<(AssetHash, String), Fault> {
-    project.tracks.get(track_id).ok_or_else(|| {
-        Fault::domain(ErrorCode::TrackNotFound, format!("音轨 {track_id} 不存在"))
-    })?;
+    project
+        .tracks
+        .get(track_id)
+        .ok_or_else(|| Fault::track_not_found_msg(format!("音轨 {track_id} 不存在")))?;
     let clip = project
         .clip_pool
         .get(clip_id)
-        .ok_or_else(|| Fault::domain(ErrorCode::ClipNotFound, format!("片段 {clip_id} 不存在")))?;
+        .ok_or_else(|| Fault::clip_not_found_msg(format!("片段 {clip_id} 不存在")))?;
     let ClipContent::Audio { asset, .. } = &clip.content else {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("片段 {clip_id} 不是音频片段（OTCP 校正只接音频片段）"),
-        ));
+        return Err(Fault::invalid_param_msg(format!(
+            "片段 {clip_id} 不是音频片段（OTCP 校正只接音频片段）"
+        )));
     };
     let license = project.assets.get(asset).map(|meta| meta.license.clone());
     match license {
@@ -1500,9 +1464,9 @@ fn plan_succeeded_job(
         clip_id,
         track_id,
     } = delivery;
-    let base_commit = domain.active_head().ok_or_else(|| {
-        Fault::domain(ErrorCode::Conflict, "主分支没有头提交（提交图谱未初始化）")
-    })?;
+    let base_commit = domain
+        .active_head()
+        .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
     let base_digest = super::store::digest_of(super::store::serialize_project(project)?.as_bytes());
     let draft = ProposalDraft {
         kind: super::proposal::kinds::OTCP_CORRECT,

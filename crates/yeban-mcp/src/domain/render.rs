@@ -568,7 +568,6 @@ use super::sfz;
 /// 同一套缺省值，⛔ 不各写一份数字。
 pub use super::sfz::SampleLimits;
 use super::store;
-use crate::tools::ErrorCode;
 
 /// 允许的输出容器/编码。
 ///
@@ -1160,10 +1159,7 @@ impl RenderRequest {
     pub fn output_path(&self, project_path: &Path) -> Result<PathBuf, Fault> {
         if let Some(path) = &self.path {
             if path.as_os_str().is_empty() {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    "`path` 不能是空字符串",
-                ));
+                return Err(Fault::invalid_param_msg("`path` 不能是空字符串"));
             }
             return Ok(path.clone());
         }
@@ -2255,15 +2251,13 @@ fn parse_tick_argument(
     match arguments.get(name) {
         None => Ok(None),
         Some(Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"),
-            )
+            Fault::invalid_param_msg(format!(
+                "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"
+            ))
         }),
-        Some(other) => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"),
-        )),
+        Some(other) => Err(Fault::invalid_param_msg(format!(
+            "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"
+        ))),
     }
 }
 
@@ -2292,10 +2286,9 @@ fn parse_adm_metadata(value: Option<&Value>, format: &str) -> Result<AdmMetadata
         None | Some(Value::Null) => return Ok(AdmMetadata::empty()),
         Some(Value::Object(fields)) => fields,
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`adm` 必须是对象, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`adm` 必须是对象, 实际收到 {other}"
+            )));
         }
     };
     if format != "bw64" {
@@ -2314,16 +2307,14 @@ fn parse_adm_metadata(value: Option<&Value>, format: &str) -> Result<AdmMetadata
         let text = match value {
             Value::String(text) if !text.is_empty() => text,
             Value::String(_) => {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`adm.{key}` 不得为空字符串"),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "`adm.{key}` 不得为空字符串"
+                )));
             }
             other => {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`adm.{key}` 必须是非空字符串, 实际收到 {other}"),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "`adm.{key}` 必须是非空字符串, 实际收到 {other}"
+                )));
             }
         };
         let slot = match key.as_str() {
@@ -2332,17 +2323,15 @@ fn parse_adm_metadata(value: Option<&Value>, format: &str) -> Result<AdmMetadata
             "sxml" => &mut adm.sxml,
             "chna" => &mut adm.chna,
             other => {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`adm` 含未知块 `{other}` (合法键: axml / bxml / sxml / chna)"),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "`adm` 含未知块 `{other}` (合法键: axml / bxml / sxml / chna)"
+                )));
             }
         };
         if slot.is_some() {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`adm` 的块 `{key}` 重复给出"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`adm` 的块 `{key}` 重复给出"
+            )));
         }
         *slot = Some(text.as_bytes().to_vec());
     }
@@ -2422,8 +2411,7 @@ pub fn validate_with_sample_rate(
     let sample_rate = match arguments.get("sampleRate") {
         // 省略 ⇒ 回落工程采样率（唯一来源是 audio_config.sample_rate）。
         None => project_sample_rate.ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
+            Fault::invalid_param_msg(
                 "`sampleRate` 省略时需要工程采样率; 无工程上下文的直接调用必须显式给出",
             )
         })?,
@@ -2431,12 +2419,7 @@ pub fn validate_with_sample_rate(
             let sample_rate_hz = value
                 .as_u64()
                 .and_then(|hz| u32::try_from(hz).ok())
-                .ok_or_else(|| {
-                    Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        "`sampleRate` 必须是 32 位无符号整数",
-                    )
-                })?;
+                .ok_or_else(|| Fault::invalid_param_msg("`sampleRate` 必须是 32 位无符号整数"))?;
             SampleRate::from_hz(sample_rate_hz)
                 .map_err(|error| super::error::from_model("采样率校验", &error))?
         }
@@ -2445,10 +2428,9 @@ pub fn validate_with_sample_rate(
         None => false,
         Some(Value::Bool(flag)) => *flag,
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`normalize` 必须是布尔值, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`normalize` 必须是布尔值, 实际收到 {other}"
+            )));
         }
     };
     let target_lufs_bits = match arguments.get("targetLufs") {
@@ -2476,10 +2458,9 @@ pub fn validate_with_sample_rate(
             Some(value.to_bits())
         }
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`targetLufs` 必须是数字, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`targetLufs` 必须是数字, 实际收到 {other}"
+            )));
         }
     };
     // ⭐ C-1 遗留（2026-11-15，Wang 批准开入口）：`masteringClipper` —— 响度目标
@@ -2492,8 +2473,7 @@ pub fn validate_with_sample_rate(
         None | Some(Value::Null) => None,
         Some(Value::Object(fields)) => {
             if target_lufs_bits.is_none() {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
+                return Err(Fault::invalid_param_msg(
                     "`masteringClipper` 是响度目标施加级的削波段, 必须与 `targetLufs` 同给 (没给目标时没有施加级)",
                 ));
             }
@@ -2510,19 +2490,15 @@ pub fn validate_with_sample_rate(
                     "mix" => &mut params.mix,
                     "oversample" => &mut params.oversample,
                     other => {
-                        return Err(Fault::domain(
-                            ErrorCode::InvalidParameterRange,
-                            format!(
-                                "`masteringClipper` 含未知子键 `{other}` (合法子键: driveDb / ceilingDb / kneeDb / mix / oversample)"
-                            ),
-                        ));
+                        return Err(Fault::invalid_param_msg(format!(
+                            "`masteringClipper` 含未知子键 `{other}` (合法子键: driveDb / ceilingDb / kneeDb / mix / oversample)"
+                        )));
                     }
                 };
                 if !number.is_finite() {
-                    return Err(Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!("`masteringClipper.{key}` 必须是有限数字, 实际收到 {value}"),
-                    ));
+                    return Err(Fault::invalid_param_msg(format!(
+                        "`masteringClipper.{key}` 必须是有限数字, 实际收到 {value}"
+                    )));
                 }
                 *slot = number;
             }
@@ -2534,22 +2510,16 @@ pub fn validate_with_sample_rate(
                 ("mix", params.mix, 0.0, 1.0),
             ] {
                 if !(low..=high).contains(&value) {
-                    return Err(Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!(
-                            "`masteringClipper.{key}` 必须在 {low}..={high} 之间, 实际收到 {value}"
-                        ),
-                    ));
+                    return Err(Fault::invalid_param_msg(format!(
+                        "`masteringClipper.{key}` 必须在 {low}..={high} 之间, 实际收到 {value}"
+                    )));
                 }
             }
             if ![1.0, 2.0, 4.0, 8.0].contains(&params.oversample) {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!(
-                        "`masteringClipper.oversample` 必须是 1 / 2 / 4 / 8 之一, 实际收到 {}",
-                        params.oversample
-                    ),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "`masteringClipper.oversample` 必须是 1 / 2 / 4 / 8 之一, 实际收到 {}",
+                    params.oversample
+                )));
             }
             Some([
                 params.drive_db.to_bits(),
@@ -2560,20 +2530,18 @@ pub fn validate_with_sample_rate(
             ])
         }
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`masteringClipper` 必须是对象, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`masteringClipper` 必须是对象, 实际收到 {other}"
+            )));
         }
     };
     let path = match arguments.get("path") {
         None => None,
         Some(Value::String(text)) if !text.trim().is_empty() => Some(PathBuf::from(text)),
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`path` 必须是非空字符串, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`path` 必须是非空字符串, 实际收到 {other}"
+            )));
         }
     };
     // ⭐ `#252`：显式帧数 / 时长。两者都不给 ⇒ `None` ⇒ 仍按工程末端推导（默认路径）。
@@ -2584,17 +2552,15 @@ pub fn validate_with_sample_rate(
                 .as_u64()
                 .filter(|frames| *frames > 0)
                 .ok_or_else(|| {
-                    Fault::domain(
-                        ErrorCode::InvalidParameterRange,
-                        format!("`frames` 必须是 > 0 的整数, 实际收到 {number}"),
-                    )
+                    Fault::invalid_param_msg(format!(
+                        "`frames` 必须是 > 0 的整数, 实际收到 {number}"
+                    ))
                 })?,
         ),
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`frames` 必须是 > 0 的整数, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`frames` 必须是 > 0 的整数, 实际收到 {other}"
+            )));
         }
     };
     let duration_seconds_bits = match arguments.get("durationSeconds") {
@@ -2614,10 +2580,9 @@ pub fn validate_with_sample_rate(
             Some(seconds.to_bits())
         }
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {other}"
+            )));
         }
     };
     // 秒数 ⇒ 帧数用**请求的**采样率（⛔ 不是工程采样率）：渲染路径按它重采样。
@@ -2652,14 +2617,11 @@ pub fn validate_with_sample_rate(
     if let Some(frames) = frames {
         // 0 帧（秒数太小被 round 成 0）在参数层就是**非法**，⛔ 不交给渲染去"渲染 0 帧"。
         if frames == 0 {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!(
-                    "`durationSeconds` = {} 按 {} Hz 换算后是 0 帧; 需要至少 1 帧",
-                    duration_seconds_bits.map_or(0.0, f64::from_bits),
-                    sample_rate.hz()
-                ),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`durationSeconds` = {} 按 {} Hz 换算后是 0 帧; 需要至少 1 帧",
+                duration_seconds_bits.map_or(0.0, f64::from_bits),
+                sample_rate.hz()
+            )));
         }
         // 上限与工程末端推导**同一处**闸门（`RENDER_FAILED` + `maxFrames`）。
         frame_ceiling(frames)?;
@@ -2686,10 +2648,9 @@ pub fn validate_with_sample_rate(
         None => false,
         Some(Value::Bool(flag)) => *flag,
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`contributions` 必须是布尔值, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`contributions` 必须是布尔值, 实际收到 {other}"
+            )));
         }
     };
     // ⭐ 区间 × 逐轨贡献互斥：贡献按**全程**口径逐轨各渲一次（基线帧数钉成
@@ -2728,23 +2689,18 @@ pub fn validate_with_sample_rate(
         None => None,
         Some(Value::Number(n)) => match n.as_u64() {
             Some(t) if t >= 1 => Some(usize::try_from(t).map_err(|_| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`threads` 超出本机可表示范围, 实际收到 {n}"),
-                )
+                Fault::invalid_param_msg(format!("`threads` 超出本机可表示范围, 实际收到 {n}"))
             })?),
             _ => {
-                return Err(Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`threads` 必须是正整数, 实际收到 {n}"),
-                ));
+                return Err(Fault::invalid_param_msg(format!(
+                    "`threads` 必须是正整数, 实际收到 {n}"
+                )));
             }
         },
         Some(other) => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`threads` 必须是正整数, 实际收到 {other}"),
-            ));
+            return Err(Fault::invalid_param_msg(format!(
+                "`threads` 必须是正整数, 实际收到 {other}"
+            )));
         }
     };
     // ⭐ 样本读取预算：`maxSampleFiles` / `maxSampleFrames`（口径与 `yeban_load_sfz`
@@ -2783,10 +2739,7 @@ pub fn validate_with_sample_rate(
 /// 没有活跃工程。
 pub fn require_project(project: Option<&YebanProjectV1>) -> Result<(), Fault> {
     if project.is_none() {
-        return Err(Fault::domain(
-            ErrorCode::NoActiveProject,
-            "没有活跃工程, 无法渲染母带",
-        ));
+        return Err(Fault::no_active_project("没有活跃工程, 无法渲染母带"));
     }
     Ok(())
 }
@@ -7723,6 +7676,7 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     fn args(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()

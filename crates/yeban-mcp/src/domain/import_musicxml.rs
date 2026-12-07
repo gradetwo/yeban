@@ -14,7 +14,7 @@ use yeban_midi::mxl::parse_mxl;
 use yeban_model::project::YebanProjectV1;
 use yeban_model::{EntityId, Op};
 
-use crate::tools::{ErrorCode, ToolResponse};
+use crate::tools::ToolResponse;
 
 use super::error::Fault;
 use super::import_midi::{
@@ -105,13 +105,10 @@ pub fn plan(
                 parse_musicxml(bytes).map_err(|error| error.to_string())
             }
             .map_err(|message| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!(
-                        "failed to parse MusicXML file '{}': {message}",
-                        path.display()
-                    ),
-                )
+                Fault::invalid_param_msg(format!(
+                    "failed to parse MusicXML file '{}': {message}",
+                    path.display()
+                ))
             })?;
             let parsed = score_to_parsed_midi(&score);
             Ok((
@@ -222,6 +219,7 @@ pub fn apply(domain: &mut super::Domain, import: &MusicXmlImport) -> Result<Tool
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
     use yeban_midi::import::MidiImportError;
 
     #[test]

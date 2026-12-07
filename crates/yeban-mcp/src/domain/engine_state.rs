@@ -63,7 +63,6 @@ use yeban_model::{
 
 use super::error::Fault;
 use crate::effect_params;
-use crate::tools::ErrorCode;
 use crate::undo_session::UndoDisplay;
 
 /// 会话里保留多少条**最近**的引擎读数（游标窗口）。
@@ -633,12 +632,13 @@ fn enum_name<T: serde::Serialize>(value: &T) -> Value {
 /// 当前没有活跃工程时的**明确**错误（本工具需要工程才能报采样率与设备链）。
 #[must_use]
 pub fn needs_project() -> Fault {
-    Fault::domain(ErrorCode::NoActiveProject, "当前没有活跃工程")
+    Fault::no_active_project("当前没有活跃工程")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
     use yeban_model::samples::filled_project;
 
     fn lead(project: &YebanProjectV1) -> EntityId {

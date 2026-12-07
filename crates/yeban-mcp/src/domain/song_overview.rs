@@ -118,7 +118,7 @@ use crate::output_schema::{
     BAND_DEFINITIONS_HZ, BarRow, DetectedAnomaly, FrequencyClashSummary, RepetitionSummary,
     SongMeta, SongOverview, StructuralSummary,
 };
-use crate::tools::{ErrorCode, ToolCall};
+use crate::tools::ToolCall;
 
 use super::error::Fault;
 use super::{Domain, arg_bool, arg_str, require_active};
@@ -850,10 +850,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         });
     }
     let mut data = serde_json::to_value(&overview).map_err(|error| {
-        Fault::domain(
-            ErrorCode::IoError,
-            format!("总览序列化失败（实现级状况，不应发生）: {error}"),
-        )
+        Fault::io_msg(format!("总览序列化失败（实现级状况，不应发生）: {error}"))
     })?;
     let object = data.as_object_mut().expect("SongOverview 序列化后是对象");
     object.insert("provider".to_owned(), Value::from(provider_label));

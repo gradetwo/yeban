@@ -69,7 +69,7 @@ use yeban_model::PPQ;
 
 use super::error::Fault;
 use super::store;
-use crate::tools::{ErrorCode, ToolCall};
+use crate::tools::ToolCall;
 
 /// 本地缺省服务地址（规格：本地缺省 `http://127.0.0.1:8000`）。
 pub const DEFAULT_SERVICE_URL: &str = "http://127.0.0.1:8000";
@@ -228,10 +228,10 @@ fn write_svs_temp_file(cache_path: &Path, wav: &[u8]) -> Result<(), Fault> {
         if let Ok(meta) = std::fs::symlink_metadata(parent)
             && meta.file_type().is_symlink()
         {
-            return Err(Fault::domain(
-                ErrorCode::IoError,
-                format!("拒绝向符号链接 SVS 暂存目录写入: {}", parent.display()),
-            ));
+            return Err(Fault::io_msg(format!(
+                "拒绝向符号链接 SVS 暂存目录写入: {}",
+                parent.display()
+            )));
         }
         std::fs::create_dir_all(parent)
             .map_err(|error| super::error::from_io("创建 SVS 暂存目录", &error))?;
@@ -239,10 +239,10 @@ fn write_svs_temp_file(cache_path: &Path, wav: &[u8]) -> Result<(), Fault> {
     if let Ok(meta) = std::fs::symlink_metadata(cache_path)
         && meta.file_type().is_symlink()
     {
-        return Err(Fault::domain(
-            ErrorCode::IoError,
-            format!("拒绝覆盖符号链接 SVS 暂存文件: {}", cache_path.display()),
-        ));
+        return Err(Fault::io_msg(format!(
+            "拒绝覆盖符号链接 SVS 暂存文件: {}",
+            cache_path.display()
+        )));
     }
     static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1988,6 +1988,7 @@ pub fn apply_svs_audio(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ErrorCode;
 
     fn alignment_entry(lyric: &str, score: f64, measured: Option<f64>, dev: Option<f64>) -> Value {
         let mut entry = serde_json::json!({
