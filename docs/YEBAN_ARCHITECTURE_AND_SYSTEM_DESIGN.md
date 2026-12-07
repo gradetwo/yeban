@@ -724,7 +724,7 @@ pub struct Commit {
 
 ### 7.2 完整意图工具集规范 (yeban-mcp 核心工具)
 
-所有意图工具对应 JSON Schema 统一定义于 `schemas/mcp-tools.schema.json`。绝大多数工具声明 `dryRun: bool`（只读模拟校验）与 `idempotencyKey: String`（幂等重放校验），但**不是一律**：`DocumentedToolArguments` 分支下 `yeban_propose_section`、`yeban_edit_notes`、`yeban_render_master` 三者两者皆无（其余 54 个均声明两者）；实现侧的 `RegisteredToolArguments` 为这三个工具也给了两字段，调用方以 schema 声明为准，⛔ 不假定一定可用。三个例外在下表对应行原样登记，不改写其参数概要。登记口径：下表参数概要只列工具特有实参，共用的 `dryRun` / `idempotencyKey` 由 `ToolCall.properties` 一次声明，不逐行重复；005 行所列 `dryRun` 与 006 行所列 `idempotencyKey` 方向相反——两者皆为注册侧（`RegisteredToolArguments`）字段，文档化分支（`DocumentedToolArguments`）下三者两者皆无，调用方以 schema 声明为准，不假定一定可用；007 行原漏 `includeOps`，注册侧确有该字段，已补入该行。
+所有意图工具对应 JSON Schema 统一定义于 `schemas/mcp-tools.schema.json`。绝大多数工具声明 `dryRun: bool`（只读模拟校验）与 `idempotencyKey: String`（幂等重放校验），但**不是一律**：`DocumentedToolArguments` 分支下 `yeban_propose_section`、`yeban_edit_notes`、`yeban_render_master` 三者两者皆无（枚举共 54 个；除三者外其余 51 个不在 `DocumentedToolArguments/$defs` 中）；实现侧的 `RegisteredToolArguments` 为这三个工具也给了两字段，调用方以 schema 声明为准，⛔ 不假定一定可用。三个例外在下表对应行原样登记，不改写其参数概要。登记口径：下表参数概要只列工具特有实参，共用的 `dryRun` / `idempotencyKey` 由 `ToolCall.properties.arguments.properties` 一次声明，不逐行重复；005 行所列 `dryRun` 与 006 行所列 `idempotencyKey` 方向相反——两者皆为注册侧（`RegisteredToolArguments`）字段，文档化分支（`DocumentedToolArguments`）下三者两者皆无，调用方以 schema 声明为准，不假定一定可用；007 行原漏 `includeOps`，注册侧确有该字段，已补入该行。
 
 | 规范 ID | 工具名称 | 输入参数概要 | 领域语义与副作用 | 幂等性与错误码 |
 | :--- | :--- | :--- | :--- | :--- |
