@@ -7,9 +7,11 @@
 > `docs/DEVELOPMENT_LEDGER.md`、`docs/ledger/{gate-status,phase-status,feature-alignment,human-decisions}.md`、
 > 其它 `crates/**`。
 >
-> 规范原文（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:354` 逐字）：
+> 规范现行行（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:357`，2026-12-07 活尖端实测）：
 >
-> > | **[BASELINE-002]** | **常驻内存基线** | 空工程空闲内存占用 | 操作系统内存工作集（Working Set）统计 | **≤ 35 MB** | Phase 0 |
+> > | **[BASELINE-002]** | **常驻内存基线** | 空工程空闲内存占用 | 测量定义见 ADR-0056：release 官方缺省构建（不启用 `mcp-http` / `ui-mcp` / `experimental-*`）+ `--project-sample empty` + `--headless-idle`（真 MainWindow，一帧光栅化见证）+ `ru_maxrss` 峰值（`scripts/gates/measure_rss.py`）；判定硬件见 ADR-0002（待 HD-49/HD-58，托管读数只作量级证据） | **≤ 35 MB** | Phase 0 |
+>
+> （旧引文取自写作基线 `fe58fad` 时的快照；2026-10-31 由 `aad01b7ec` 按 ADR-0056 改写为现行测量定义。）
 >
 > 上一刀（`baseline-empty-sample`，已入 main）修好了「**空**工程」那一半；本刀修「**空闲常驻**」那一半：
 > 此前 `--headless` 走 `cli::run_batch`，而那个模块的第一句就是「零 Slint 依赖」——
@@ -158,19 +160,19 @@ $M --label idle6-empty      --timeout 180 -- $APP --project-sample empty --headl
 | 项 | 本机（M2，debug） | CI |
 | :--- | :--- | :--- |
 | `--headless-idle` 能跑 + 见证 | ✅ 本文件 §2 的原始输出 | ✅ 由新增集成判据在 `cargo test -p yeban-app` 里机械断言（真二进制） |
-| 并排读数 / 差 / 不攀升 | ✅ §3 / §4（`measure_rss.py`） | ❌ 本刀**未**接线到 `bench` 档（`scripts/**` 是集成者地盘，本线禁改）⇒ 见 §8 needs-1 |
-| **release** 列 | ⛔ **本机不可得**（release 需首次全量构建，违反本机纪律）⇒ **如实 SKIP** | 未取（需要 `bench`/`gates-manual` 档） |
-| 达标判定（≤35 MB） | 仅 debug：**34.3 MB**（空工程） | 待参考机复跑（规范原话要求） |
+| 并排读数 / 差 / 不攀升 | ✅ §3 / §4（`measure_rss.py`） | ✅ 已接线到 `bench` 档：`scripts/gates/measure_baseline_002.sh` + `.github/workflows/gates-manual.yml` BASELINE-002 作业（run `37293151145` = success）⇒ §8 needs-1 已闭环 |
+| **release** 列 | ⛔ **本机不可得**（release 需首次全量构建，违反本机纪律）⇒ 本机仍 SKIP | ✅ 已取：CI（Linux x86_64, release）空工程 `--headless-idle` = **20.50 MB**（within-target，run `37293151145`）；参考机空工程 `--headless-idle` = **25.91 MB**（门限 ≤35 MB） |
+| 达标判定（≤35 MB） | 仅 debug：**34.3 MB**（空工程） | ✅ 达标：CI **20.50 MB**、参考机 **25.91 MB**，均 ≤35 MB（`gate-status.md:39` 第 93/104 轮） |
 
 ---
 
 ## 8. needs（明确交出去，不假装闭环）
 
-1. **把 `--headless-idle` 接进 `measure_rss.py` 的调用点**（`bench` 档 / `gates-manual.yml`）——
-   `scripts/**` 与 `.github/**` 是集成者地盘，本线**一个字节都没碰**。建议标签与命令：
-   `--label app-idle-empty -- $APP --project-sample empty --headless-idle --idle-seconds N`（N 建议 ≥ 5，
-   让「空闲不攀升」在 CI 上也可读）。
-2. **release 列**：本机不可得（首次全量构建违反本机纪律）。需要 CI 上一条 release 构建 + 同一仪器。
+1. ✅ **已闭环**（集成者 `1343b68a5`，2026-10-05）：`--headless-idle` 已接进 `bench` 档 ——
+   `scripts/gates/measure_baseline_002.sh`（:48/:50 跑 `--headless-idle --idle-seconds ...`）由
+   `.github/workflows/gates-manual.yml` BASELINE-002 作业（:307，`TIMEOUT=900 bash scripts/gates/measure_baseline_002.sh -- ./target/release/yeban-app`）调用，
+   run `37293151145` = success。`scripts/**` 与 `.github/**` 是集成者地盘，本线**一个字节都没碰**。
+2. ✅ **已闭环**：release 列已取到 —— CI（Linux x86_64, release）空工程 `--headless-idle` = **20.50 MB**（run `37293151145`），参考机 = **25.91 MB**（门限 ≤35 MB，均达标；`gate-status.md:39` 第 93/104 轮）。本机仍不可得（首次全量构建违反本机纪律），故本机列仍 SKIP；历史 debug 读数（34.3 MB）不作 release 结论。
 3. **运行时控件树遍历**（元素数**从活的 Slint item tree** 数出来，而不是从 `ElementRegistry` 投影数）：
    那需要 `crates/yeban-ui-test-port` 的 testing backend（`i-slint-backend-testing`），
    属另一条线；本刀刻意不引（零新增依赖）。本刀的替代见证是**像素**（§2），它能证明「树真的被布局并光栅化」，
