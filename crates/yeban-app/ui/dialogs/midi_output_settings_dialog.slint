@@ -1,0 +1,160 @@
+// Physical MIDI output settings. The host owns enumeration, connections and errors.
+// (T-FIX-2012328: minimal outlet — port selection + switch, mirroring
+// MidiInputSettingsDialog without the MIDI learn section.)
+import { Tokens, UiText, UiTitleText } from "../tokens.slint";
+import { ConfirmDialogButton } from "confirm_dialog_button.slint";
+
+export component MidiOutputSettingsDialog inherits Rectangle {
+    in property <bool> available: false;
+    in property <[string]> ports: [];
+    in property <string> active-port: "";
+    in property <string> status: "";
+    private property <int> focused-control: 0;
+
+    callback close();
+    callback refresh();
+    callback pick(int);
+    callback disable();
+
+    accessible-role: region;
+    accessible-id: "midi-output-settings-dialog";
+    accessible-label: @tr("MIDI 输出设置");
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    public function focus-controls() {
+        root.focused-control = 0;
+        modal-focus.focus();
+    }
+
+    function move-focus(step: int) {
+        // Focus order: 0 close, 1 refresh, 2 disable, 3.. ports.
+        let count = root.available ? root.ports.length + 3 : 1;
+        root.focused-control = Math.mod(root.focused-control + count + step, count);
+        if (root.focused-control >= 3 && root.focused-control < root.ports.length + 3) {
+            let offset = (root.focused-control - 3) * 36px;
+            if (offset < -port-list.content-y) {
+                port-list.content-y = -offset;
+            } else if (offset + 32px > -port-list.content-y + port-list.height) {
+                port-list.content-y = -(offset + 32px - port-list.height);
+            }
+        }
+    }
+
+    function activate-focus() {
+        if (root.focused-control == 0) {
+            root.close();
+        } else if (root.available && root.focused-control == 1) {
+            root.refresh();
+        } else if (root.available && root.focused-control == 2) {
+            root.disable();
+        } else if (root.available && root.focused-control < root.ports.length + 3) {
+            root.pick(root.focused-control - 3);
+        }
+    }
+
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    modal-focus := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.text == "\u{1b}") {
+                root.close();
+                accept
+            } else if (event.text == "\u{9}" || event.text == "\u{19}") {
+                root.move-focus((event.modifiers.shift || event.text == "\u{19}") ? -1 : 1);
+                accept
+            } else if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                root.move-focus(event.text == Key.UpArrow ? -1 : 1);
+                accept
+            } else if (event.text == "\n" || event.text == " ") {
+                root.activate-focus();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        Rectangle {
+            width: Math.max(Tokens.modal-inset, Math.min(500px, parent.width - 2 * Tokens.modal-inset));
+            height: Math.max(Tokens.modal-inset, Math.min(340px, parent.height - 2 * Tokens.modal-inset));
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-width: 1px;
+            border-color: Tokens.line-strong;
+            border-radius: Tokens.radius-md;
+            background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+            clip: true;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+
+                UiTitleText {
+                    text: @tr("MIDI 输出设置");
+                    font-size: Tokens.font-size-lg;
+                }
+
+                UiText {
+                    text: root.status;
+                    color: Tokens.ink-1;
+                    height: 44px;
+                    font-size: Tokens.font-size-sm;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-id: "midi-output-settings-status";
+                    accessible-label: root.status;
+                }
+
+                port-list := Flickable {
+                    visible: root.available;
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: Math.max(self.height, root.ports.length * 36px);
+                    VerticalLayout {
+                        width: port-list.width;
+                        spacing: 4px;
+                        for name[index] in root.ports : ConfirmDialogButton {
+                            text: name == root.active-port ? "✓ " + name : name;
+                            primary: name == root.active-port;
+                            border-width: 1px;
+                            border-color: root.focused-control == index + 3 ? Tokens.gold : Tokens.line;
+                            accessible-id: "midi-output-port-" + index;
+                            activate => { root.pick(index); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    if root.available : ConfirmDialogButton {
+                        text: @tr("刷新设备");
+                        border-width: 1px;
+                        border-color: root.focused-control == 1 ? Tokens.gold : Tokens.line;
+                        accessible-id: "midi-output-refresh";
+                        activate => { root.refresh(); }
+                    }
+                    if root.available : ConfirmDialogButton {
+                        text: @tr("停用 MIDI 输出");
+                        border-width: 1px;
+                        border-color: root.focused-control == 2 ? Tokens.gold : Tokens.line;
+                        accessible-id: "midi-output-disable";
+                        activate => { root.disable(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    ConfirmDialogButton {
+                        text: @tr("关闭");
+                        border-width: 1px;
+                        border-color: root.focused-control == 0 ? Tokens.gold : Tokens.line;
+                        accessible-id: "midi-output-settings-close";
+                        activate => { root.close(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -333,12 +333,16 @@ test-support = []
 # 点名默认关；裁决记录见 ADR-0072。运行时第二道开关不变：不带
 # `--enable-mcp-http` / `YEBAN_MCP_HTTP=1` 不监听。
 # `--no-default-features` 仍可整组关掉。
-default = ["in-process-mcp", "midi-input"]
+default = ["in-process-mcp", "midi-input", "midi-output"]
 
 # T-FIX-2005101 implements the default-on follow-up in ADR-0006 D5.
 # Physical MIDI input is available through --midi-in and Settings.
 # The optional dependency can still be omitted with --no-default-features.
 midi-input = ["dep:yeban-midi-io", "yeban-midi-io/midi-input"]
+
+# Physical MIDI output is available through Settings (T-FIX-2012328).
+# The optional dependency can still be omitted with --no-default-features.
+midi-output = ["dep:yeban-midi-io", "yeban-midi-io/midi-output"]
 
 # `in-process-mcp`: 形态 A 的运行态挂载 (见上面的长注释与 `src/mcp_mount.rs`)。
 # ⭐ **在 `default` 里**（2026-11-12 负责人裁决，ADR-0072）—— 此前它是

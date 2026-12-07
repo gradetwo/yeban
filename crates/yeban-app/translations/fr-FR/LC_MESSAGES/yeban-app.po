@@ -3378,8 +3378,17 @@ msgstr "Fin"
 msgid "MIDI 输入..."
 msgstr "Entrée MIDI..."
 
+msgid "MIDI 输出..."
+msgstr "Sortie MIDI..."
+
 msgid "MIDI 输入设置"
 msgstr "Paramètres d’entrée MIDI"
+
+msgid "MIDI 输出设置"
+msgstr "Paramètres de sortie MIDI"
+
+msgid "停用 MIDI 输出"
+msgstr "Désactiver la sortie MIDI"
 
 msgid "MIDI 学习"
 msgstr "Apprentissage MIDI"

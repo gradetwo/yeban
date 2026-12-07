@@ -186,6 +186,8 @@ pub mod midi_notes;
 // 音量 / 声相的绑定表 + 映射 + 持久化形状（纯逻辑，不依赖 midi-input
 // feature，供 `settings.rs` 与 `midi_settings.rs` 共用）。
 pub mod midi_learn;
+/// Physical MIDI output settings (T-FIX-2012328, minimal outlet).
+pub mod midi_output;
 pub mod midi_settings;
 pub mod open;
 // ⭐ `[ARCH-REC-001]` 的最后一段：**真设备输入源** ＋ 可注入的工厂缝（任务单 `#88`）。

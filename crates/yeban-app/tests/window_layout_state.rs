@@ -115,6 +115,8 @@ fn reset_restores_defaults_clears_stored_layout_and_keeps_language() {
         audio_output_device: None,
         audio_input_device: None,
         midi_input_device: Some("Fixture MIDI Controller".to_owned()),
+        // T-FIX-2012328：Settings 加字段后的机械补位（未选过输出端口）。
+        midi_output_device: None,
         // T-FIX-2012511：Settings 加字段后的机械补位（未绑过控制器）。
         midi_learn_bindings: Vec::new(),
         scroll_in_play: false,

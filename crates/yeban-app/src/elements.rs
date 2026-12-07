@@ -4224,6 +4224,34 @@ impl ElementRegistry {
                 false,
             );
         }
+        // MIDI output settings (T-FIX-2012328): same five ids, own dialog file.
+        for (id, kind, label) in [
+            (
+                "midi-output-settings-dialog",
+                ElementKind::Region,
+                "MIDI 输出设置",
+            ),
+            (
+                "midi-output-settings-status",
+                ElementKind::Text,
+                "MIDI 输出状态",
+            ),
+            ("midi-output-refresh", ElementKind::Button, "刷新 MIDI 设备"),
+            ("midi-output-disable", ElementKind::Button, "停用 MIDI 输出"),
+            (
+                "midi-output-settings-close",
+                ElementKind::Button,
+                "关闭 MIDI 输出设置",
+            ),
+        ] {
+            registry.add(
+                id,
+                kind,
+                "dialogs/midi_output_settings_dialog.slint",
+                label,
+                false,
+            );
+        }
         // ⭐ T-FIX-2005443：采样率 / 位深由自由文本改为选择器；格式选择注册为新按钮。
         registry.add(
             "export-wav-format-wav",
@@ -7204,6 +7232,8 @@ mod tests {
         ("preset-delete-", ""),
         // MIDI device rows come from the machine, outside the project view.
         ("midi-input-port-", ""),
+        // MIDI output device rows come from the machine, outside the project view.
+        ("midi-output-port-", ""),
         // MIDI learn binding rows come from the machine-local settings file.
         ("midi-learn-binding-", ""),
         // 左栏预设行的试听 / 选择按钮（`preset-preview-` / `preset-pick-` + preset-id）：

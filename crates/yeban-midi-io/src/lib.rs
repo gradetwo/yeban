@@ -30,6 +30,11 @@
 //!   模拟回调体（[`input::MidiEventSender::handle_message`]）＋ 会话
 //!   （[`input::open_input`]／[`input::MidiInputSession`]）＋ `RSK-22` **临时**读数口径
 //!   （[`input::jitter_reading`]，⭐ 标注 `待裁`）。
+//! * ⭐ [`output`] 模块（T-FIX-2012328）：⭐ 端口枚举（[`output::enumerate_output_ports`]）＋
+//!   定长消息（[`output::MidiOutputMessage`]）＋ 发送端（[`output::MidiOutputSink`]）＋
+//!   回环（[`output::LoopbackSink`]）＋ 会话（[`output::open_output`]／
+//!   [`output::MidiOutputSession`]）。⭐ 发送路径零分配（栈上组装 ＋ 一次 sink 调用）；
+//!   ⭐ MIDI Clock（`0xF8`）与开始／继续／停止走同一条发送路径。
 //!
 //! ⚠ ⭐ **仍然断的地方（⛔ 不假装整条通）**：⭐ `midir` 的**真回调线程**在**本机与 CI
 //! 都跑不到**（⭐ CI 容器无 MIDI 硬件）⇒ ⭐ 判据覆盖的是**回调体的内核**
@@ -46,10 +51,17 @@
 //! 4. ⭐ ⚠ **`RSK-22` 的抖动量化口径尚未裁定**（⭐ 人类裁决：**留待实现期再裁**）⇒
 //!    ⭐ **接线前必须先给出可判定的抖动读数（p50／p99／max ＋ 样本量）**，
 //!    ⛔ 不得以"未裁"为由跳过读数。
+//!
+//! ⚠ ⭐ **输出侧仍然断的地方（与输入侧同款）**：⭐ `midir` 的
+//! `MidiOutput::connect → send` 在**本机与 CI 都无法覆盖**（⭐ CI 容器无 MIDI 硬件）⇒
+//! ⭐ 判据覆盖的是**发送路径的内核**（消息组装 ＋ 单条校验 ＋ 计数 ＋ 回环字节流），
+//! ⭐ 真端口发送与它**走同一段代码**，⭐ 但"⭐ OS 真的把字节送出去"这一层
+//! **只能在有声卡的机器上验**（真机验证需求见 T-FIX-2012328 回执）。
 
 #![forbid(unsafe_code)]
 
 pub mod input;
+pub mod output;
 
 pub use input::{
     DEFAULT_EVENT_CAPACITY, JitterReading, MidiEvent, MidiEventReceiver, MidiEventSender,
@@ -58,6 +70,11 @@ pub use input::{
 
 #[cfg(feature = "midi-input")]
 pub use input::{MidiInputSession, enumerate_input_ports, open_input};
+
+pub use output::{LoopbackSink, MidiOutputError, MidiOutputMessage, MidiOutputSink};
+
+#[cfg(feature = "midi-output")]
+pub use output::{MidiOutputSession, enumerate_output_ports, open_output, open_output_by_name};
 
 /// 内部时间基准：**每四分音符 960 Tick**（[`MODEL-AST-001`]）。
 pub const PPQ: u32 = 960;

@@ -18,6 +18,9 @@ path = "src/lib.rs"
 # `asio`/`experimental-*` 同族处理）。
 default = []
 midi-input = ["dep:midir"]
+# ⭐ 输出侧同款（T-FIX-2012328）：feature 名 = `midi-output`，**默认关**
+# （与 `midi-input` 同族处理；app 侧 `midi-output` 再把它打开）。
+midi-output = ["dep:midir"]
 
 [dependencies]
 # ⭐ ADR-0006 D1/D6：版本**钉死** `0.11.1`（写进根 `[workspace.dependencies]`）；许可证 MIT

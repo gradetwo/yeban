@@ -628,6 +628,9 @@ pub struct Settings {
     pub audio_input_device: Option<String>,
     /// Selected physical MIDI port on this machine. None disables GUI MIDI input.
     pub midi_input_device: Option<String>,
+    /// Selected physical MIDI output port on this machine (T-FIX-2012328).
+    /// None disables GUI MIDI output.
+    pub midi_output_device: Option<String>,
     /// MIDI learn bindings on this machine (T-FIX-2012511, gap MIO-G04):
     /// controller number → target kind (selected-track volume / pan).
     /// Machine-local, never enters the project file; empty = never bound.
@@ -951,6 +954,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         audio_output_device: parse_audio_device_name(&value, "audio_output_device"),
         audio_input_device: parse_audio_device_name(&value, "audio_input_device"),
         midi_input_device: parse_audio_device_name(&value, "midi_input_device"),
+        midi_output_device: parse_audio_device_name(&value, "midi_output_device"),
         // T-FIX-2012511：键缺失 / 不是数组 / 逐项损坏 ⇒ 空表（逐项容错，
         // 见 `midi_learn::parse_bindings`；坏条目不连累整张表）。
         midi_learn_bindings: crate::midi_learn::parse_bindings(&value),
@@ -1711,6 +1715,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             serde_json::Value::String(name.clone()),
         );
     }
+    if let Some(name) = &settings.midi_output_device {
+        object.insert(
+            "midi_output_device".to_owned(),
+            serde_json::Value::String(name.clone()),
+        );
+    }
     // T-FIX-2012511：空表不落键（缺键 = 从未绑过，与 `plugin_status` 同款）。
     if !settings.midi_learn_bindings.is_empty() {
         object.insert(
@@ -2466,6 +2476,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             midi_input_device: None,
+            midi_output_device: None,
             midi_learn_bindings: Vec::new(),
             scroll_in_play: false,
             smart_download: None,
@@ -3170,6 +3181,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             midi_input_device: None,
+            midi_output_device: None,
             midi_learn_bindings: Vec::new(),
             scroll_in_play: false,
             smart_download: None,
@@ -3420,6 +3432,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             midi_input_device: None,
+            midi_output_device: None,
             midi_learn_bindings: Vec::new(),
             scroll_in_play: false,
             smart_download: None,

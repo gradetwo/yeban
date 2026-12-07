@@ -3378,8 +3378,17 @@ msgstr "끝"
 msgid "MIDI 输入..."
 msgstr "MIDI 입력..."
 
+msgid "MIDI 输出..."
+msgstr "MIDI 출력..."
+
 msgid "MIDI 输入设置"
 msgstr "MIDI 입력 설정"
+
+msgid "MIDI 输出设置"
+msgstr "MIDI 출력 설정"
+
+msgid "停用 MIDI 输出"
+msgstr "MIDI 출력 끄기"
 
 msgid "MIDI 学习"
 msgstr "MIDI 학습"

@@ -922,6 +922,11 @@ fn run_gui(
     let midi_input_settings = yeban_app::midi_settings::wire(&ui);
     #[cfg(not(feature = "midi-input"))]
     yeban_app::midi_settings::wire(&ui);
+    // Physical MIDI output settings (T-FIX-2012328): the wire entry exists
+    // on both feature legs (the stub leg only installs a feature-disabled
+    // state); no tick is needed — presence is re-checked on dialog open
+    // and refresh.
+    yeban_app::midi_output::wire(&ui);
     // ⭐ **心跳的对齐基准是共享格**（任务单 `#93`）：心跳闭包在**装配期**建好，而工程可以在
     // **运行期**换（`host::wire_open_project`）⇒ 基准必须是"此刻那一份"。
     // ⛔ 用装配期的 `view.clone()` 会让换工程之后的电平表按**旧**工程的轨道数抽帧
