@@ -1845,6 +1845,14 @@ pub struct Region<'a> {
 /// （⛔ 不在这里偷偷发明振荡器）。登记语料（`~/Library/Application Support/dev.yeban.app/
 /// Samples` 的 1398 份 `.sfz`）里 `sample=*…` 共 **95 处、全部是 `*silence`**；
 /// `*sine` / `*saw` / … 各 **0 处**。
+///
+/// ⭐ ⭐ **追加修订段（T-FIX-2014335）** —— 被修订的是上面"其它 ARIA 合成波形
+/// **未实现**"那一句：六种波形本单已实现，见 [`builtin_waveform_sample`] /
+/// [`builtin_waveform_pcm`] / [`Region::builtin_waveform`]。生成发生在**装载期**
+/// （控制侧把生成的 PCM 放进提供表），实时回调只读已生成的 PCM，⛔ 不在回调里
+/// 合成；同一条波形路径只生成一份缓冲，按**首个**引用区域的 `pitch_keycenter`
+/// 定基频（与提供表"同一路径出现两次时首个为准"的口径一致）。`*silence` 的
+/// 口径本单未动。
 pub const BUILTIN_SILENCE_SAMPLE: &str = "*silence";
 
 /// 一个 `sample=` 值是不是**内建静音伪样本**（[`BUILTIN_SILENCE_SAMPLE`]）。
@@ -1859,6 +1867,128 @@ pub const BUILTIN_SILENCE_SAMPLE: &str = "*silence";
 #[must_use]
 pub fn is_builtin_silence_sample(sample: &str) -> bool {
     sample == BUILTIN_SILENCE_SAMPLE
+}
+
+/// ARIA 内建波形伪样本的种类（T-FIX-2014335；规范逐字见上面
+/// [`BUILTIN_SILENCE_SAMPLE`] 的文档：`sample=*sine` / `*saw` / `*square` /
+/// `*triangle` / `*tri` / `*noise`；`*tri` 是 `*triangle` 的别名）。
+///
+/// ⚠ 与 [`BUILTIN_SILENCE_SAMPLE`] 同口径：**逐字、大小写敏感** —— 规范只给出
+/// 小写；把 `*Sine` 也认成内建值会**重新解释**作者写下的一个文件名（本仓不发明语义）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltinWaveform {
+    /// 正弦波。
+    Sine,
+    /// 锯齿波（上升沿：相位 0 处 −1、相位 1 处回到 −1 之前为 +1）。
+    Saw,
+    /// 方波（占空比 50%：前半周期 +1、后半周期 −1）。
+    Square,
+    /// 三角波（相位 0 处 −1、0.5 处 +1、1 处 −1）。
+    Triangle,
+    /// 白噪声（确定性伪随机，见 [`builtin_waveform_pcm`]）。
+    Noise,
+}
+
+impl BuiltinWaveform {
+    /// 该波形的规范写法（`*tri` 归约成 `*triangle`）。
+    #[must_use]
+    pub const fn sample_name(self) -> &'static str {
+        match self {
+            Self::Sine => "*sine",
+            Self::Saw => "*saw",
+            Self::Square => "*square",
+            Self::Triangle => "*triangle",
+            Self::Noise => "*noise",
+        }
+    }
+}
+
+/// 一个 `sample=` 值是不是 ARIA **内建波形伪样本**（不是文件、不是 `*silence`）。
+///
+/// 返回 `Some(波形)` ⇒ 调用方应**生成**一段 PCM（见 [`builtin_waveform_pcm`]），
+/// ⛔ 不要当文件名去读盘；返回 `None` ⇒ 与本函数无关（文件样本或 `*silence`）。
+#[must_use]
+pub fn builtin_waveform_sample(sample: &str) -> Option<BuiltinWaveform> {
+    match sample {
+        "*sine" => Some(BuiltinWaveform::Sine),
+        "*saw" => Some(BuiltinWaveform::Saw),
+        "*square" => Some(BuiltinWaveform::Square),
+        "*triangle" | "*tri" => Some(BuiltinWaveform::Triangle),
+        "*noise" => Some(BuiltinWaveform::Noise),
+        _ => None,
+    }
+}
+
+/// ⭐ **内建波形噪声的固定种子**：`*noise` 必须是**确定性**的 —— 同一份 SFZ 在
+/// 两次装载、两台机器上必须生成逐位相同的 PCM（否则同一份工程在不同机器上
+/// 导出结果不一致，违反确定性契约）。种子是常量，⛔ 不是运行时刻度。
+const BUILTIN_NOISE_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// 生成一段 ARIA 内建波形 PCM（T-FIX-2014335）。
+///
+/// * 单声道，归一化到 `[-1, 1]`，**峰值 0.5**（与 `yeban-engine` 的
+///   `InMemorySample::sine` 判据/体验用正弦同一口径，留 6 dB  headroom 给层叠）；
+/// * `freq_hz` 是该缓冲的**固有基频** —— 调用方传引用区域的 `pitch_keycenter`
+///   音高（`440 × 2^((keycenter − 69)/12)`），于是既有
+///   `Region::playback_rate`（`pitch_ratio(note) × sample_hz/engine_hz`）
+///   不用改就能把波形 trans 到演奏音高；
+/// * 周期数取整（`round(freq_hz × frames / sample_hz)`，至少 1）⇒ 缓冲含
+///   **整数个周期**，首尾相接可无缝循环（`loop_end == frames` 整段循环）；
+/// * `*noise` 是均匀分布的白噪声，由固定种子 xorshift64 生成 —— 同参数两次
+///   调用逐位相同；
+/// * 非法 `freq_hz`（≤ 0 / 非有限）⇒ 回退 440 Hz；非法 `sample_hz` ⇒ 回退
+///   48 kHz；`frames == 0` ⇒ 空；
+/// * 纯函数：除返回的 `Vec` 外零分配（⛔ 无锁、无 I/O），**只许在装载期调用**，
+///   ⛔ 不许进实时回调（实时侧只读已生成的 PCM）。
+#[must_use]
+pub fn builtin_waveform_pcm(
+    waveform: BuiltinWaveform,
+    sample_hz: f32,
+    freq_hz: f32,
+    frames: usize,
+) -> Vec<f32> {
+    if frames == 0 {
+        return Vec::new();
+    }
+    let sample_hz = if sample_hz.is_finite() && sample_hz > 0.0 {
+        sample_hz
+    } else {
+        48_000.0
+    };
+    let freq_hz = if freq_hz.is_finite() && freq_hz > 0.0 {
+        freq_hz
+    } else {
+        440.0
+    };
+    let cycles = ((freq_hz * frames as f32) / sample_hz).round().max(1.0);
+    let mut noise_state = BUILTIN_NOISE_SEED;
+    let mut pcm = Vec::with_capacity(frames);
+    for index in 0..frames {
+        // 相位取小数部分再求值：正弦自变量恒落在 `[0, TAU)`，不随周期数变大丢精度。
+        let phase = cycles * index as f32 / frames as f32;
+        let frac = phase - phase.floor();
+        let value = match waveform {
+            BuiltinWaveform::Sine => (core::f32::consts::TAU * frac).sin(),
+            BuiltinWaveform::Saw => 2.0 * frac - 1.0,
+            BuiltinWaveform::Square => {
+                if frac < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            BuiltinWaveform::Triangle => 1.0 - 4.0 * (frac - 0.5).abs(),
+            BuiltinWaveform::Noise => {
+                noise_state ^= noise_state << 13;
+                noise_state ^= noise_state >> 7;
+                noise_state ^= noise_state << 17;
+                let unit = (noise_state >> 11) as f64 / 9_007_199_254_740_992.0;
+                (unit * 2.0 - 1.0) as f32
+            }
+        };
+        pcm.push(value * 0.5);
+    }
+    pcm
 }
 
 /// 找到 SFZ 文件的**库根**：最近的 `Programs/` 祖先目录的父目录。
@@ -2247,6 +2377,16 @@ impl<'a> Region<'a> {
     #[must_use]
     pub fn is_builtin_silence(&self) -> bool {
         is_builtin_silence_sample(self.sample.as_ref())
+    }
+
+    /// 本区域的 `sample=` 是不是 ARIA **内建波形伪样本**（T-FIX-2014335）。
+    ///
+    /// ⚠ 与 [`Self::is_builtin_silence`] 同口径：判 **`sample=` 的原始值**
+    /// （[`Self::sample`]），⛔ 不是 [`Self::sample_path`]：后者会拼上
+    /// `<control> default_path=` 前缀，而内建值不是相对路径。
+    #[must_use]
+    pub fn builtin_waveform(&self) -> Option<BuiltinWaveform> {
+        builtin_waveform_sample(self.sample.as_ref())
     }
 
     /// ⭐ **区域起播延迟的秒数**（`delay` ＋ `delay_ccN` 按当前 CC 求值）。
@@ -12949,7 +13089,8 @@ v127=1
     /// * `*silence` ⇒ `is_builtin_silence() == true`；
     /// * `*Silence` / `*SILENCE` ⇒ `false`（规范只给 lowercase；语料变体 0 处）；
     /// * `*sine` / `*saw` / `*square` / `*triangle` / `*tri` / `*noise` ⇒ `false`
-    ///   （同页的 ARIA 合成波形，本仓**未实现** ⇒ 仍按普通样本路径）；
+    ///   （同页的 ARIA 合成波形：它们**不是**静音 —— T-FIX-2014335 起由
+    ///   [`Region::builtin_waveform`] 识别并生成 PCM，⛔ 不再按普通样本路径）；
     /// * `silence.wav` / `*silence.wav` ⇒ `false`（不是"包含/前缀"匹配）。
     #[test]
     fn the_silence_pseudo_sample_is_recognized_verbatim_and_case_sensitively() {
@@ -13012,5 +13153,190 @@ v127=1
             region.is_builtin_silence(),
             "`default_path` 只作用于文件路径，⛔ 不改变内建值判定"
         );
+    }
+
+    /// ⭐ T-FIX-2014335：六种 ARIA 内建波形按**逐字写法**识别，大小写敏感，
+    /// `*tri` 是 `*triangle` 的别名；`*silence` 与文件样本都不属此类。
+    #[test]
+    fn builtin_waveform_names_are_recognized_verbatim_and_case_sensitively() {
+        use BuiltinWaveform::{Noise, Saw, Sine, Square, Triangle};
+        let cases: [(&str, Option<BuiltinWaveform>); 14] = [
+            ("*sine", Some(Sine)),
+            ("*saw", Some(Saw)),
+            ("*square", Some(Square)),
+            ("*triangle", Some(Triangle)),
+            ("*tri", Some(Triangle)),
+            ("*noise", Some(Noise)),
+            ("*Sine", None),
+            ("*SINE", None),
+            ("*Tri", None),
+            ("*TRI", None),
+            ("*silence", None),
+            ("*Silence", None),
+            ("sine.wav", None),
+            ("*sine.wav", None),
+        ];
+        for (sample, want) in cases {
+            assert_eq!(
+                builtin_waveform_sample(sample),
+                want,
+                "`sample={sample}` 的内建波形判定"
+            );
+            let text = format!("<region> key=60 sample={sample}");
+            let instrument = parse_text(&text, &Default::default())
+                .unwrap_or_else(|error| panic!("`{sample}` 必须可解析：{error}"));
+            let region = &instrument.regions()[0];
+            println!(
+                "[sfz/waveform] sample={sample} ⇒ builtin_waveform={:?} (want {want:?})",
+                region.builtin_waveform()
+            );
+            assert_eq!(
+                region.builtin_waveform(),
+                want,
+                "自由函数与 Region 方法必须同口径"
+            );
+            assert_eq!(
+                region.builtin_waveform().map(BuiltinWaveform::sample_name),
+                want.map(BuiltinWaveform::sample_name),
+                "`sample_name` 必须与识别互逆（`*tri` ⇒ `*triangle`）"
+            );
+        }
+    }
+
+    /// ⭐ T-FIX-2014335：与静音同口径 —— 判据是 **`sample=` 原值**，`default_path`
+    /// 不会把内建波形变成一条假路径。
+    #[test]
+    fn default_path_does_not_hide_the_builtin_waveform_value() {
+        let instrument = parse_text(
+            "<control> default_path=samples/\n<region> key=60 sample=*sine",
+            &Default::default(),
+        )
+        .expect("解析");
+        let region = &instrument.regions()[0];
+        println!(
+            "[sfz/waveform+default_path] sample={:?} sample_path={:?} builtin_waveform={:?}",
+            region.sample,
+            region.sample_path(),
+            region.builtin_waveform()
+        );
+        assert_eq!(region.sample_path(), "samples/*sine");
+        assert_eq!(
+            region.builtin_waveform(),
+            Some(BuiltinWaveform::Sine),
+            "`default_path` 只作用于文件路径，⛔ 不改变内建值判定"
+        );
+    }
+
+    /// 上升沿过零点计数 ⇒ 估计基频（Hz）：周期波每周期恰一次上升沿过零。
+    fn rising_zero_crossing_freq(pcm: &[f32], sample_hz: f32) -> f32 {
+        let mut crossings = 0usize;
+        for pair in pcm.windows(2) {
+            if pair[0] <= 0.0 && pair[1] > 0.0 {
+                crossings += 1;
+            }
+        }
+        crossings as f32 * sample_hz / pcm.len().max(1) as f32
+    }
+
+    /// ⭐ T-FIX-2014335：四种周期波形**发声且基频正确** —— 峰值 0.5、RMS 显著、
+    /// 上升沿过零估计的基频在目标 1% 以内；`*noise` 非静音、均值近 0、确定性。
+    #[test]
+    fn builtin_waveform_pcm_sounds_at_the_right_fundamental() {
+        const SAMPLE_HZ: f32 = 48_000.0;
+        const FRAMES: usize = 48_000;
+        const FREQ_HZ: f32 = 440.0;
+        for waveform in [
+            BuiltinWaveform::Sine,
+            BuiltinWaveform::Saw,
+            BuiltinWaveform::Square,
+            BuiltinWaveform::Triangle,
+        ] {
+            let pcm = builtin_waveform_pcm(waveform, SAMPLE_HZ, FREQ_HZ, FRAMES);
+            assert_eq!(pcm.len(), FRAMES, "帧数必须原样");
+            let peak = pcm.iter().fold(0.0f32, |acc, v| acc.max(v.abs()));
+            let rms = (pcm.iter().map(|v| v * v).sum::<f32>() / FRAMES as f32).sqrt();
+            let freq = rising_zero_crossing_freq(&pcm, SAMPLE_HZ);
+            println!(
+                "[sfz/waveform-pcm] {waveform:?} peak={peak:.4} rms={rms:.4} freq={freq:.2}Hz (want {FREQ_HZ})"
+            );
+            assert!(
+                (peak - 0.5).abs() < 0.01,
+                "{waveform:?} 峰值必须是 0.5：{peak}"
+            );
+            assert!(rms > 0.1, "{waveform:?} 必须出声（RMS 显著）：{rms}");
+            assert!(
+                (freq - FREQ_HZ).abs() / FREQ_HZ < 0.01,
+                "{waveform:?} 基频必须是 {FREQ_HZ}Hz（±1%）：{freq}"
+            );
+        }
+        // `*noise`：白噪声无周期可数 —— 判峰值/RMS/均值/确定性。
+        let noise = builtin_waveform_pcm(BuiltinWaveform::Noise, SAMPLE_HZ, FREQ_HZ, FRAMES);
+        let peak = noise.iter().fold(0.0f32, |acc, v| acc.max(v.abs()));
+        let rms = (noise.iter().map(|v| v * v).sum::<f32>() / FRAMES as f32).sqrt();
+        let mean = noise.iter().sum::<f32>() / FRAMES as f32;
+        let noise_again = builtin_waveform_pcm(BuiltinWaveform::Noise, SAMPLE_HZ, FREQ_HZ, FRAMES);
+        println!("[sfz/waveform-pcm] Noise peak={peak:.4} rms={rms:.4} mean={mean:.5}");
+        assert!(peak > 0.4, "噪声必须出声：peak={peak}");
+        assert!(peak <= 0.5 + 1e-6, "噪声峰值不得超过 0.5：{peak}");
+        assert!(
+            (rms - 0.5 / 3.0f32.sqrt()).abs() < 0.05,
+            "均匀白噪声 RMS 应 ≈ 0.5/√3：{rms}"
+        );
+        assert!(mean.abs() < 0.02, "白噪声均值应近 0：{mean}");
+        assert_eq!(noise, noise_again, "同参数两次生成必须逐位相同（确定性）");
+    }
+
+    /// ⭐ T-FIX-2014335：`*tri` 与 `*triangle` 生成**逐位相同**的 PCM。
+    #[test]
+    fn tri_is_an_alias_for_triangle() {
+        assert_eq!(
+            builtin_waveform_sample("*tri"),
+            builtin_waveform_sample("*triangle"),
+            "`*tri` 必须是 `*triangle` 的别名"
+        );
+        let tri = builtin_waveform_pcm(BuiltinWaveform::Triangle, 48_000.0, 261.63, 48_000);
+        let triangle = builtin_waveform_pcm(
+            builtin_waveform_sample("*tri").expect("别名必须识别"),
+            48_000.0,
+            261.63,
+            48_000,
+        );
+        assert_eq!(tri, triangle, "别名生成的 PCM 必须逐位相同");
+    }
+
+    /// ⭐ T-FIX-2014335：周期波形的缓冲含**整数个周期** ⇒ 首尾相接无缝循环：
+    /// 480 Hz @ 48 kHz ⇒ 周期恰好 100 帧，缓冲含 480 个整周期 —— 任意一帧与
+    /// 一个周期后的帧必须逐位（≈1e-5）相同；若周期数不是整数，相位会漂移，
+    /// 本判据立刻红（差值 ~1.0 量级）。
+    #[test]
+    fn builtin_waveform_pcm_loops_seamlessly() {
+        const FREQ: f32 = 480.0;
+        const FRAMES: usize = 48_000;
+        const PERIOD: usize = 100;
+        for waveform in [
+            BuiltinWaveform::Sine,
+            BuiltinWaveform::Saw,
+            BuiltinWaveform::Square,
+            BuiltinWaveform::Triangle,
+        ] {
+            let pcm = builtin_waveform_pcm(waveform, 48_000.0, FREQ, FRAMES);
+            let mut worst = 0.0f32;
+            for index in 0..PERIOD {
+                worst = worst.max((pcm[index] - pcm[index + PERIOD]).abs());
+            }
+            println!("[sfz/waveform-seam] {waveform:?} worst_period_drift={worst:.8}");
+            assert!(
+                worst < 1e-5,
+                "{waveform:?} 一个周期后的值必须与本帧相同：最坏漂移 {worst}"
+            );
+        }
+        // 非法入参不 panic：0 帧 ⇒ 空；非法频率/采样率 ⇒ 回退值仍出声。
+        assert!(
+            builtin_waveform_pcm(BuiltinWaveform::Sine, 48_000.0, 440.0, 0).is_empty(),
+            "0 帧 ⇒ 空"
+        );
+        let fallback = builtin_waveform_pcm(BuiltinWaveform::Sine, 48_000.0, -3.0, 4_800);
+        assert_eq!(fallback.len(), 4_800, "非法频率回退 440Hz，帧数不变");
+        assert!(fallback.iter().any(|v| v.abs() > 0.1), "回退后仍须出声");
     }
 }

@@ -150,6 +150,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use yeban_decode::{DecodeError, DecodeOptions, decode_path};
+use yeban_dsp::math::note_to_hz;
 use yeban_engine::sfz_instrument::{
     InMemorySample, NotationShiftSource, SampleLoop, SfzInstrument, SfzPlan,
 };
@@ -157,7 +158,7 @@ use yeban_engine::snapshot::EngineSnapshot;
 use yeban_model::EntityId;
 use yeban_render::wav::WavError;
 use yeban_sfz::error::SfzError;
-use yeban_sfz::instrument::is_builtin_silence_sample;
+use yeban_sfz::instrument::{BuiltinWaveform, builtin_waveform_pcm, is_builtin_silence_sample};
 use yeban_sfz::notation::{NotationDetection, NotationMissReason};
 use yeban_sfz::parser::Warning;
 use yeban_sfz::parser::{IncludeBase, IncludeHit, IncludeIssue, ParseLimits};
@@ -249,6 +250,38 @@ pub const SAMPLE_SOURCE: &str = "in-memory-sine(440Hz)";
 /// `file(<path> frames=… rate=…)`（真读到文件）、[`SAMPLE_SOURCE`]（回退正弦）、
 /// 以及带 `回退:` 的原因版。`*silence` 是规范内建值，⛔ 不是"读不到的文件"。
 pub const BUILTIN_SILENCE_SOURCE: &str = "builtin-silence(*silence)";
+
+/// ⭐ T-FIX-2014335：`source=` 里**内建波形伪样本**的文案前缀
+/// （完整形如 `builtin-waveform(*sine)`，与 [`BUILTIN_SILENCE_SOURCE`] 同形）。
+pub const BUILTIN_WAVEFORM_SOURCE_PREFIX: &str = "builtin-waveform";
+
+/// ⭐ T-FIX-2014335：内建波形生成缓冲的帧数 —— 1 秒 @ 48 kHz。1 秒足够让
+/// 整数个周期（最低可听基频也有数十个周期）无缝循环；单份缓冲 192 KB，
+/// 同一份表共享（`Arc`），不随区域数放大。
+const BUILTIN_WAVEFORM_FRAMES: usize = 48_000;
+
+/// ⭐ T-FIX-2014335：为一条 ARIA 内建波形生成共享表里的那份 [`InMemorySample`]。
+///
+/// 缓冲固有基频 = 引用区域的 `pitch_keycenter` 音高（[`note_to_hz`]），于是
+/// 既有 `Region::playback_rate` 不用改就能 trans 到演奏音高；`loop_points`
+/// 覆盖整段缓冲（整数个周期 ⇒ 无缝循环）。
+fn builtin_waveform_sample_data(waveform: BuiltinWaveform, keycenter: i32) -> InMemorySample {
+    let freq_hz = note_to_hz(keycenter as f32);
+    InMemorySample {
+        pcm: Arc::new(builtin_waveform_pcm(
+            waveform,
+            48_000.0,
+            freq_hz,
+            BUILTIN_WAVEFORM_FRAMES,
+        )),
+        channels: 1,
+        sample_hz: 48_000.0,
+        loop_points: Some(SampleLoop {
+            start: 0,
+            end: BUILTIN_WAVEFORM_FRAMES as u32,
+        }),
+    }
+}
 
 /// 探测音符的默认音高（A4）。
 pub const DEFAULT_PROBE_NOTE: u8 = 60;
@@ -1563,14 +1596,16 @@ pub fn sample_file_inventory(sfz_path: &Path) -> Result<SampleFileInventory, Str
                 (
                     region.sample_path().into_owned(),
                     region.is_builtin_silence(),
+                    // ⭐ T-FIX-2014335：内建波形不是文件 —— 不入库存、不记缺失。
+                    region.builtin_waveform().is_some(),
                 )
             })
             .collect::<Vec<_>>()
     }) else {
         return Err(format!("SFZ 区域读取失败：{}", sfz_path.display()));
     };
-    for (raw, silence) in items {
-        if silence {
+    for (raw, silence, waveform) in items {
+        if silence || waveform {
             continue;
         }
         if !inventory.paths.insert(raw.clone()) {
@@ -1618,6 +1653,11 @@ pub fn build_region_samples(
                     (
                         region.sample_path().into_owned(),
                         region.is_builtin_silence(),
+                        // ⭐ T-FIX-2014335：内建波形 + 首个引用区域的 `pitch_keycenter`
+                        //    （同一路径只生成一份缓冲，按首个为准 —— 与提供表
+                        //    "同一路径出现两次时首个为准"的口径一致）。
+                        region.builtin_waveform(),
+                        region.pitch_keycenter,
                     )
                 })
                 .collect::<Vec<_>>()
@@ -1628,7 +1668,7 @@ pub fn build_region_samples(
                 sfz_path.display()
             ))
         })?;
-    for (raw, silence) in items {
+    for (raw, silence, waveform, keycenter) in items {
         if table.contains_key(&raw) {
             continue;
         }
@@ -1640,7 +1680,14 @@ pub fn build_region_samples(
         // ⚠ 两条分支都只在**自己**里面赋值 ⇒ 这里用不带初值的 `let line: String;`，
         //    ⛔ 不再先 `String::new()` 再覆盖（那是"赋值后从未读取"的警告）。
         let line: String;
-        let in_memory = if silence {
+        let in_memory = if let Some(waveform) = waveform {
+            // ⭐ T-FIX-2014335：内建波形 —— 生成 PCM，⛔ 不读盘、⛔ 不记 `missing`。
+            line = format!(
+                "{BUILTIN_WAVEFORM_SOURCE_PREFIX}({})",
+                waveform.sample_name()
+            );
+            builtin_waveform_sample_data(waveform, keycenter)
+        } else if silence {
             // `#217`：内建静音 —— 空 PCM ＋ ⛔ 不走 `read_sample_file`（那会记一次
             // "解码尝试"并把一份健康文件登记成 `NotFound`）。
             line = BUILTIN_SILENCE_SOURCE.to_owned();
@@ -1779,8 +1826,9 @@ pub fn bypass_decode_report(
 ///   带原因）。修前这里被 `.ok().flatten()?` 吞成 `None`，与"没选中任何区域"混为一谈，
 ///   调用方无法区分失败；公开 API 不得保留这条静默吞错路径。
 /// - `Ok(None)`：没有匹配该音符/力度的 region（正常空结果，保持旧入口的 `None` 语义）。
-/// - `Ok(Some((sample, source)))`：匹配到区域 —— 文件样本、内建静音（`*silence`）或
-///   读不到时带原因的回退正弦（后两者的原因照旧写进 `source` 文案）。
+/// - `Ok(Some((sample, source)))`：匹配到区域 —— 文件样本、内建静音（`*silence`）、
+///   内建波形（T-FIX-2014335：生成 PCM）或读不到时带原因的回退正弦（后两者的原因
+///   照旧写进 `source` 文案）。
 ///
 /// 返回 `Result` 本身已带 `#[must_use]`，故此处不再重复标注（clippy `double_must_use`）。
 pub fn region_sample_for(
@@ -1789,7 +1837,10 @@ pub fn region_sample_for(
     note: u8,
     velocity: u8,
 ) -> Result<Option<(InMemorySample, String)>, String> {
-    // `Some(path)` ＝ 该 region 要读文件；`None` ＝ 该 region 是内建静音 `*silence`。
+    // `(文件路径, 内建波形)`：
+    //   `(Some(p), None)`               = 该 region 要读文件；
+    //   `(None, None)`                  = 该 region 是内建静音 `*silence`；
+    //   `(None, Some((波形, 根音)))`    = 该 region 是内建波形（T-FIX-2014335）。
     //
     // ⭐ T-FIX-2192：解析失败不再被 `.ok()` 吞成 `None` —— `.map_err` 透出带原因的
     // `Err`，调用方能区分「乐器文本解析失败」与「没有匹配的 region / 内建静音」。
@@ -1801,20 +1852,34 @@ pub fn region_sample_for(
                 .find(|region| region.matches_key(note) && region.matches_velocity(velocity))
                 .map(|region| {
                     if region.is_builtin_silence() {
-                        None
+                        (None, None)
+                    } else if let Some(waveform) = region.builtin_waveform() {
+                        (None, Some((waveform, region.pitch_keycenter)))
                     } else {
-                        Some(region.sample_path().into_owned())
+                        (Some(region.sample_path().into_owned()), None)
                     }
                 })
         })
         .map_err(|error| format!("SFZ 乐器文本解析失败: {error}"))?;
-    // `maybe_sample`: Option<Option<String>>
-    //   None          = 没有匹配的 region（正常空结果）
-    //   Some(None)    = 匹配到内建静音 `*silence`
-    //   Some(Some(p)) = 匹配到要读文件的 region
-    let Some(sample_opt) = maybe_sample else {
+    // `maybe_sample`: Option<(Option<String>, Option<(BuiltinWaveform, i32)>)>
+    //   None                          = 没有匹配的 region（正常空结果）
+    //   Some((None, None))            = 匹配到内建静音 `*silence`
+    //   Some((None, Some((w, kc))))   = 匹配到内建波形
+    //   Some((Some(p), None))         = 匹配到要读文件的 region
+    let Some((sample_opt, waveform_opt)) = maybe_sample else {
         return Ok(None);
     };
+    if let Some((waveform, keycenter)) = waveform_opt {
+        // ⭐ T-FIX-2014335：内建波形 —— 生成 PCM，⛔ 不走 `read_sample_file`
+        // （那会把它登记成 `NotFound`），⛔ 不回退正弦。
+        return Ok(Some((
+            builtin_waveform_sample_data(waveform, keycenter),
+            format!(
+                "{BUILTIN_WAVEFORM_SOURCE_PREFIX}({})",
+                waveform.sample_name()
+            ),
+        )));
+    }
     let Some(sample) = sample_opt else {
         // ⭐ `#217`：内建静音 —— 空 PCM ＋ 明说来源。⛔ 不走 `read_sample_file`
         // （那会记一次"解码尝试"并把它登记成 `NotFound`），⛔ 不回退正弦。
@@ -1904,7 +1969,10 @@ pub fn missing_sample_refs(path: &Path) -> Result<Vec<String>, SfzLoadError> {
             parsed
                 .regions()
                 .iter()
-                .filter(|region| !region.is_builtin_silence())
+                // ⭐ T-FIX-2014335：内建波形不是文件 —— 与 `*silence` 同理，不算缺失。
+                .filter(|region| {
+                    !region.is_builtin_silence() && region.builtin_waveform().is_none()
+                })
                 .map(|region| region.sample_path().into_owned())
                 .collect::<Vec<_>>()
         })
@@ -2557,6 +2625,23 @@ fn decode_sfz_plan_core(
     let referenced = instrument
         .referenced_sample_paths()
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    // ⭐ T-FIX-2014335：内建波形按 `sample=` **原值**识别（⛔ 不是 `sample_path()` ——
+    // 后者会拼上 `<control> default_path=` 前缀）。键仍是 `sample_path()` 字符串
+    // （与 `referenced` 同口径），值是（波形，首个引用区域的 `pitch_keycenter`）——
+    // 同一路径只生成一份缓冲，按首个为准（与提供表"同一路径出现两次时首个为准"
+    // 的口径一致）。
+    let builtin_waveforms: BTreeMap<String, (BuiltinWaveform, i32)> = instrument
+        .with_instrument(|parsed| {
+            let mut map = BTreeMap::new();
+            for region in parsed.regions() {
+                if let Some(waveform) = region.builtin_waveform() {
+                    map.entry(region.sample_path().into_owned())
+                        .or_insert((waveform, region.pitch_keycenter));
+                }
+            }
+            map
+        })
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
     // ④：逐个真读（复用 `decode_sample_classified`；解析规则与 `region_sample_for` 共用）。
     let mut provided: Vec<(String, InMemorySample)> = Vec::new();
     let mut unreadable_sample_reasons: Vec<UnreadableSample> = Vec::new();
@@ -2576,6 +2661,24 @@ fn decode_sfz_plan_core(
         // ③ ⛔ 不进提供表（引擎摊平期会把它标成 `NO_SAMPLE` 并计入 `silent`）。
         // ⚠ `referenced_sample_paths` 仍**逐字保留**它（那是事实记录，不是读取用的路径）。
         if is_builtin_silence_sample(raw) {
+            continue;
+        }
+        // ⭐ T-FIX-2014335：内建波形 —— 生成 PCM 进提供表，⛔ 不读盘、
+        // ⛔ 不进 `unreadable`。探测路径（`keep_pcm=false`）与文件样本同口径：
+        // 只保留解码成功这一事实与采样头，PCM 丢弃。
+        if let Some(&(waveform, keycenter)) = builtin_waveforms.get(raw) {
+            let generated = builtin_waveform_sample_data(waveform, keycenter);
+            let stored = if keep_pcm {
+                generated
+            } else {
+                InMemorySample {
+                    pcm: std::sync::Arc::new(Vec::new()),
+                    channels: generated.channels,
+                    sample_hz: generated.sample_hz,
+                    loop_points: generated.loop_points,
+                }
+            };
+            provided.push((raw.clone(), stored));
             continue;
         }
         // ⭐ T-FIX-126：逃逸 ⇒ **不解析**、不进提供表，但如实登记（理由可判别）。
@@ -4269,5 +4372,138 @@ mod tests {
         assert_ne!(left, right, "左右声道必须不同（⛔ 不是声道 0 复制）");
         assert_eq!(left, ref_left, "左输出必须逐位等于源声道 0");
         assert_eq!(right, ref_right, "右输出必须逐位等于源声道 1");
+    }
+
+    /// 上升沿过零点计数 ⇒ 估计基频（Hz）：周期波每周期恰一次上升沿过零。
+    /// （T-FIX-2014335；与 `yeban-sfz` 的同名判据辅助同口径。）
+    fn rising_zero_crossing_freq(pcm: &[f32], sample_hz: f32) -> f32 {
+        let mut crossings = 0usize;
+        for pair in pcm.windows(2) {
+            if pair[0] <= 0.0 && pair[1] > 0.0 {
+                crossings += 1;
+            }
+        }
+        crossings as f32 * sample_hz / pcm.len().max(1) as f32
+    }
+
+    /// ⭐ T-FIX-2014335：内建波形区域**生成样本、不记缺失** —— `decode_sfz_plan`
+    /// 的 `decoded_samples` 计入两份波形，`missing` 为空；共享表里 `*sine` /
+    /// `*saw` 都在，且 `*sine` 缓冲的固有基频是其 `pitch_keycenter` 60 的音高。
+    #[test]
+    fn builtin_waveform_regions_generate_samples_instead_of_missing() {
+        let dir = temp_dir("waveform-decode");
+        let sfz = dir.join("wave.sfz");
+        std::fs::write(
+            &sfz,
+            "<region> sample=*sine key=60 pitch_keycenter=60\n<region> sample=*saw key=64 pitch_keycenter=64\n",
+        )
+        .expect("写夹具 SFZ");
+        let (_plan, report) = decode_sfz_plan(&sfz, 48_000.0).expect("装载");
+        println!("[sfz/waveform-app] {}", report.summary());
+        assert_eq!(report.decoded_samples, 2, "两份波形都应进提供表");
+        assert!(
+            report.missing_sample_paths.is_empty(),
+            "内建波形 ⛔ 不算缺失：{:?}",
+            report.missing_sample_paths
+        );
+        assert!(
+            report.unreadable_samples.is_empty(),
+            "内建波形 ⛔ 不进 unreadable：{:?}",
+            report.unreadable_samples
+        );
+        let (_, instrument) = load_sfz_with_instrument(&sfz, None, 48_000.0).expect("重读乐器");
+        let table = build_region_samples(&instrument, &sfz).expect("建共享表");
+        assert!(
+            table.missing.is_empty(),
+            "共享表也不记缺失：{:?}",
+            table.missing
+        );
+        for name in ["*sine", "*saw"] {
+            let sample = table
+                .samples
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} 必须在表里"));
+            assert_eq!(sample.channels, 1, "{name} 单声道");
+            assert_eq!(sample.sample_hz, 48_000.0, "{name} 采样率 48k");
+            assert_eq!(sample.pcm.len(), 48_000, "{name} 1 秒缓冲");
+            assert_eq!(
+                sample.loop_points,
+                Some(SampleLoop {
+                    start: 0,
+                    end: 48_000
+                }),
+                "{name} 循环点覆盖整段缓冲"
+            );
+        }
+        let sine = table.samples.get("*sine").expect("sine 在表里");
+        let freq = rising_zero_crossing_freq(&sine.pcm, 48_000.0);
+        println!("[sfz/waveform-app] *sine freq={freq:.2}Hz (want 261.63)");
+        assert!(
+            (freq - 261.6256).abs() / 261.6256 < 0.01,
+            "`*sine` 缓冲基频必须是 keycenter 60 的 261.63Hz（±1%）：{freq}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ T-FIX-2014335：`region_sample_for` 对内建波形返回生成样本 +
+    /// `builtin-waveform(*square)` 文案；库存盘点与缺失引用都不把它算成文件。
+    #[test]
+    fn region_sample_for_returns_generated_waveform() {
+        let dir = temp_dir("waveform-region-sample");
+        let sfz = dir.join("wave.sfz");
+        std::fs::write(&sfz, "<region> sample=*square key=60 pitch_keycenter=60\n")
+            .expect("写夹具 SFZ");
+        let (_, instrument) = load_sfz_with_instrument(&sfz, None, 48_000.0).expect("重读乐器");
+        let (sample, source) = region_sample_for(&instrument, &sfz, 60, 100)
+            .expect("取样不得报错")
+            .expect("音符 60 必须匹配到区域");
+        println!("[sfz/waveform-app] source={source}");
+        assert_eq!(
+            source, "builtin-waveform(*square)",
+            "来源文案必须明说是内建波形"
+        );
+        assert_eq!(sample.pcm.len(), 48_000, "1 秒缓冲");
+        let freq = rising_zero_crossing_freq(&sample.pcm, 48_000.0);
+        assert!(
+            (freq - 261.6256).abs() / 261.6256 < 0.01,
+            "`*square` 基频必须是 keycenter 60 的 261.63Hz（±1%）：{freq}"
+        );
+        let inventory = sample_file_inventory(&sfz).expect("盘点");
+        assert_eq!(inventory.referenced, 0, "内建波形不入库存");
+        assert_eq!(inventory.missing, 0, "内建波形不记缺失");
+        assert!(
+            missing_sample_refs(&sfz).expect("缺失引用").is_empty(),
+            "内建波形不是缺失引用"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ T-FIX-2014335：波形、静音、文件三类区域共存 —— 波形进提供表、静音
+    /// 仍计入 `builtin_silent_region_count`、缺文件仍如实记 `missing`，互不干扰。
+    #[test]
+    fn waveform_silence_and_file_regions_coexist() {
+        let dir = temp_dir("waveform-coexist");
+        let sfz = dir.join("mix.sfz");
+        std::fs::write(
+            &sfz,
+            "<region> sample=*sine key=60 pitch_keycenter=60\n<region> sample=*silence key=62\n<region> sample=a.wav key=64\n",
+        )
+        .expect("写夹具 SFZ");
+        let (_plan, report) = decode_sfz_plan(&sfz, 48_000.0).expect("装载");
+        println!("[sfz/waveform-app] {}", report.summary());
+        assert_eq!(report.decoded_samples, 1, "只有 `*sine` 进提供表");
+        assert_eq!(report.builtin_silent_region_count, 1, "`*silence` 计 1 条");
+        assert_eq!(
+            report.missing_sample_paths,
+            vec!["a.wav:3".to_owned()],
+            "缺文件仍如实记 missing（带段头行）"
+        );
+        let (_, instrument) = load_sfz_with_instrument(&sfz, None, 48_000.0).expect("重读乐器");
+        let table = build_region_samples(&instrument, &sfz).expect("建共享表");
+        assert!(table.samples.contains_key("*sine"), "`*sine` 在共享表里");
+        assert!(table.samples.contains_key("a.wav"), "缺文件仍有 440Hz 回退");
+        assert_eq!(table.missing.len(), 1, "共享表 missing 只记 a.wav");
+        assert_eq!(table.missing[0].0, "a.wav", "missing 的是 a.wav");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
