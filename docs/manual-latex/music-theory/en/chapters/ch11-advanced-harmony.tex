@@ -16,7 +16,8 @@
 
 A seventh chord = triad + seventh. Its quality is fixed by the intervals from the root to the third, fifth and seventh:
 
-\begin{center}
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{clll}
 \toprule
@@ -29,9 +30,11 @@ Half-diminished & 3, 6, 10 & Xm7\(\flat\)5 & viiø7, iiø7 (minor) \\
 Diminished seventh & 3, 6, 9 & Xdim7 & passing/symmetric tension, rarely a stable tonic \\
 \bottomrule
 \end{tabular}
-\end{center}
+\caption{The five qualities of seventh chords}
+\label{tab:theory-seventh-qualities-en}
+\end{table}
 
-The most common functional cell is ii7--V7--Imaj7: ii7's minor seventh contains the tonic's sixth, V7's tritone (3 and \(\flat\)7) points at I, and Imaj7's major seventh pins the arrival. Do not treat V7's \(\flat\)7 as decoration: it must descend stepwise to the third of I, or the arrival feels suspended.
+The most common functional cell is ii7--V7--Imaj7: ii7's minor seventh is the tonic pitch itself (the tonic's sixth is ii7's fifth), V7's tritone (3 and \(\flat\)7) points at I, and Imaj7's major seventh pins the arrival. Do not treat V7's \(\flat\)7 as decoration: it must descend stepwise to the third of I, or the arrival feels suspended.
 
 \section{Voice leading: three hard rules and two soft rules}
 
@@ -54,13 +57,13 @@ Soft rules:
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=2.3cm,y=0.55cm,font=\scriptsize]
-  \foreach \x/\ch/\n in {0/Cmaj7/{C E G B},1/Fmaj7/{F A C E},2/G7/{G B D F},3/Cmaj7/{C E G B}} {
+  \foreach \x/\ch/\n in {0/Cmaj7/{C,E,G,B},1/Fmaj7/{F,A,C,E},2/G7/{G,B,D,F},3/Cmaj7/{C,E,G,B}} {
     \node at (\x,2.6) {\ch};
-    \foreach \i/\t in {0/C,1/E,2/G,3/B} { \node at (\x,1.6-\i*0.55) {\t}; }
+    \foreach \t [count=\i from 0] in \n { \node at (\x,1.6-\i*0.55) {\t}; }
   }
-  \draw[->,gray] (0.22,1.05)--(0.78,1.05);
+  \draw[->,gray] (0.22,1.05)--(0.78,1.6);
   \draw[->,gray] (1.22,0.5)--(1.78,0.5);
-  \draw[->,gray] (2.22,1.05)--(2.78,1.05);
+  \draw[->,gray] (2.22,-0.05)--(2.78,1.05);
 \end{tikzpicture}
 \caption*{Figure 11-1: Common tones and steps in Cmaj7--Fmaj7--G7--Cmaj7. Keep common tones when possible and move the rest by the smallest step; G7's F falls to Cmaj7's E, B rises to C.}
 \end{figure}
@@ -70,12 +73,12 @@ Soft rules:
 An inversion changes the bass (third, fifth or seventh), not the chord quality. Fix the bass line first, then choose the inversion:
 
 \begin{itemize}
-  \item \textbf{First inversion}: third in the bass; useful for stepwise bass (C--E--G--B).
+  \item \textbf{First inversion}: third in the bass; useful for a bass that moves by thirds (C--E--G--B).
   \item \textbf{Second inversion}: fifth in the bass; common as a passing chord or over a pedal.
   \item \textbf{Drop-2}: lower the second-highest voice by an octave for a more open keyboard/guitar voicing; check that it does not collide with the bass.
 \end{itemize}
 
-Example: C--F--G--C with bass C--F--G--C makes fourth leaps; C--F/A--G/B--C gives a stepwise C--A--B--C, but do not park F/A's second inversion for long.
+Example: C--F--G--C with bass C--F--G--C makes fourth leaps; C--F/A--G/B--C gives a C--A--B--C bass that is stepwise except for the opening C$\rightarrow$A leap, but do not park F/A's first inversion for long.
 
 \section{Reharmonisation: three ways with the same melody}
 
@@ -87,7 +90,8 @@ Reharmonisation is not ``replace everything with strange chords''; it changes ho
   \item \textbf{Sequential reharmonisation}: move the same motivic harmony down/up a second or third while preserving voice relationships; after two sequences, return, or it becomes an exercise.
 \end{enumerate}
 
-\begin{center}
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{clll}
 \toprule
@@ -98,7 +102,9 @@ I--IV--V--I & I--IV--ii--V & smoother, delays the tonic & count the ii--V sevent
 I--V--vi--IV & I--V--vi--IV (borrow Fm) & darker, pre-chorus contrast & Fm must return to C \\
 \bottomrule
 \end{tabular}
-\end{center}
+\caption{Three reharmonisation devices}
+\label{tab:theory-reharm-devices-en}
+\end{table}
 
 In Yeban: split eight bars in half, I--vi--IV--V then ii--V--I--V; solo each bar's bass. If the bass leaps more than a fourth, fix it with inversions before adding colour.
 
@@ -142,14 +148,14 @@ Voice-leading reharm & Rewrites harmony by moving voices; smooth and professiona
   \emph{Answer:} G B D F; F falls to E, B rises to C.
   \item Why may V7's third fall in an inner voice while the leading tone in an outer voice usually rises?\\
   \emph{Answer:} The outer-voice leading tone has the strongest pull; an inner voice may fall to the fifth to avoid voice crossing, but still may not leap.
-  \item Write a stepwise bass for C--F--G--C and mark the inversions.\\
-  \emph{Sample:} C--F/A--G/B--C; F in first inversion, G in first inversion.
+  \item Write a bass for C--F--G--C that moves mostly by step and mark the inversions.\\
+  \emph{Sample:} C--F/A--G/B--C; F in first inversion, G in first inversion. (The opening C$\rightarrow$A is a leap; A$\rightarrow$B$\rightarrow$C moves by step.)
   \item Change I--vi--IV--V to ii--V--I--vi and name every seventh that must resolve.\\
   \emph{Answer:} ii7's seventh falls to V7's third; V7's seventh then falls to I's third.
   \item Harmonise a four-bar C major melody over a pedal C; write the upper chords.\\
   \emph{Sample:} pedal C, upper Cmaj7--Fmaj7/C--Dm7/C--G7/C.
   \item In Yeban, lay eight bars of I--vi--IV--V with bass C--A--F--G, then change the first half to ii--V--I--vi; compare the bass leaps and seventh resolutions.\\
-  \emph{Sample:} the original bass C--A--F--G has third/fourth leaps; the rewrite C--D--C--A is more stepwise, but ii7's seventh must fall to V7's third, not stop on the bar line.
+  \emph{Sample:} the original bass C--A--F--G has third leaps; the rewrite C--D--C--A is more stepwise, but ii7's seventh must fall to V7's third, not stop on the bar line.
 \end{enumerate}
 \end{exercise}
 
