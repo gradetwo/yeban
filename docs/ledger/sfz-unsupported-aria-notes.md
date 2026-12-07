@@ -68,7 +68,7 @@ Issue 基线 `f6cc5399` 的 residual 桶里有六个名字既无族归属、也�
 - `crates/yeban-sfz/src/instrument.rs` 新增 `read_i32_alias`（主名优先、别名拼写仍
   登记为已消费，避免“主名在场时别名被报未知”）。
 - `Region::tune` 的读取改为：
-  `read_i32_alias(&scopes, "tune", -100, 100, "pitch", -2400, 2400, 0)`。
+  `read_i32_alias(&scopes, "tune", I32Range::new(-100, 100), "pitch", I32Range::new(-2400, 2400), 0)`。
 - 判据 `bare_pitch_is_a_tune_alias_and_is_consumed`：
   - `pitch=-1200` ⇒ `Region::tune == -1200`、零告警；
   - `tune=50 pitch=-1200` ⇒ 主名胜（`tune == 50`）、别名不报未知。
