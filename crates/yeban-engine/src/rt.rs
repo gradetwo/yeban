@@ -2627,6 +2627,21 @@ fn lane_choke_split(
         }
         set
     };
+    const FAST_GROUPS: usize = 64;
+    let mut group_masks = [0u32; FAST_GROUPS];
+    let mut has_any_off_by = false;
+    for region in prepared.regions() {
+        if region.off_by() != 0 {
+            has_any_off_by = true;
+        }
+        let g = region.group() as usize;
+        if g > 0 && g < FAST_GROUPS {
+            group_masks[g] |= assignment_set(region.key_mask());
+        }
+    }
+    if !has_any_off_by {
+        return false;
+    }
     for trigger in prepared.regions() {
         let off_by = trigger.off_by();
         if off_by == 0 {
@@ -2636,12 +2651,17 @@ fn lane_choke_split(
         if trigger_set == 0 {
             continue;
         }
-        let mut victim_set = 0u32;
-        for victim in prepared.regions() {
-            if victim.group() == off_by {
-                victim_set |= assignment_set(victim.key_mask());
+        let victim_set = if (off_by as usize) < FAST_GROUPS {
+            group_masks[off_by as usize]
+        } else {
+            let mut set = 0u32;
+            for victim in prepared.regions() {
+                if victim.group() == off_by {
+                    set |= assignment_set(victim.key_mask());
+                }
             }
-        }
+            set
+        };
         if victim_set != 0 && (trigger_set | victim_set).count_ones() > 1 {
             return true;
         }

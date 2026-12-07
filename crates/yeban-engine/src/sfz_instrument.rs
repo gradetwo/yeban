@@ -8351,7 +8351,8 @@ impl PreparedSfz {
     ) -> usize {
         let n = note as usize;
         let mut written = 0usize;
-        for region in &self.regions {
+        for &region_idx in self.key_index.note_on_for(note) {
+            let region = &self.regions[usize::from(region_idx)];
             if !region.accepts(note, velocity) {
                 continue;
             }
