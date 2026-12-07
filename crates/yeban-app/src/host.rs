@@ -89,6 +89,19 @@ macro_rules! try_upgrade_ui {
     };
 }
 
+macro_rules! unwrap_ops_or_reject {
+    ($res:expr, $ui:expr, $port:expr, $label:expr) => {
+        match $res {
+            Ok(ops) => ops,
+            Err(reason) => {
+                report_rejected_with_reason($ui, $label, reason);
+                refresh_undo_window($ui, $port, true);
+                return;
+            }
+        }
+    };
+}
+
 macro_rules! upgrade_ui {
     ($weak:expr) => {
         match $weak.upgrade() {
@@ -9210,14 +9223,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 report_rejected_with_reason(&ui, "删除设备", "权威会话此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "删除设备", reason);
-                    refresh_undo_window(&ui, &port, true);
-                    return;
-                }
-            };
+            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "删除设备");
             if port.commit_ops(now_ms(), "remove device", ops).is_err() {
                 report_rejected(&ui, "删除设备");
             }
@@ -9259,14 +9265,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 report_rejected_with_reason(&ui, "移除插槽", "权威会话此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "移除插槽", reason);
-                    refresh_undo_window(&ui, &port, true);
-                    return;
-                }
-            };
+            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "移除插槽");
             if port.commit_ops(now_ms(), "remove insert", ops).is_err() {
                 report_rejected(&ui, "移除插槽");
             } else {
@@ -9303,14 +9302,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 report_rejected_with_reason(&ui, "调整设备顺序", "权威会话此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "调整设备顺序", reason);
-                    refresh_undo_window(&ui, &port, true);
-                    return;
-                }
-            };
+            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "调整设备顺序");
             if port.commit_ops(now_ms(), "move device", ops).is_err() {
                 report_rejected(&ui, "调整设备顺序");
             }
@@ -9357,14 +9349,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 report_rejected_with_reason(&ui, "删除设备", "权威会话此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "删除设备", reason);
-                    refresh_undo_window(&ui, &port, true);
-                    return;
-                }
-            };
+            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "删除设备");
             if port
                 .commit_ops(now_ms(), "remove master device", ops)
                 .is_err()
@@ -9391,14 +9376,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 report_rejected_with_reason(&ui, "调整设备顺序", "权威会话此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "调整设备顺序", reason);
-                    refresh_undo_window(&ui, &port, true);
-                    return;
-                }
-            };
+            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "调整设备顺序");
             if port
                 .commit_ops(now_ms(), "move master device", ops)
                 .is_err()
@@ -10236,14 +10214,7 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
                 report_rejected_with_reason(&ui, "新建片段", "此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
-                Err(reason) => {
-                    report_rejected_with_reason(&ui, "新建片段", reason);
-                    refresh_undo_window(&ui, &port, true);
-                    return;
-                }
-            };
+            let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "新建片段");
             if port.commit_ops(now_ms(), "create midi clip", ops).is_err() {
                 report_rejected(&ui, "新建片段");
             }
@@ -11603,54 +11574,41 @@ pub fn apply_meters(ui: &MainWindow, snapshot: &MeterSnapshot) {
     }
 }
 
-fn update_string_model_in_place(model: &ModelRc<SharedString>, values: &[String]) -> bool {
-    let Some(vec) = slint::Model::as_any(model).downcast_ref::<VecModel<SharedString>>() else {
+fn update_model_in_place<T: Clone + 'static, V>(
+    model: &ModelRc<T>,
+    values: &[V],
+    eq: impl Fn(&T, &V) -> bool,
+    to_item: impl Fn(&V) -> T,
+) -> bool {
+    let Some(vec) = slint::Model::as_any(model).downcast_ref::<VecModel<T>>() else {
         return false;
     };
     if slint::Model::row_count(vec) != values.len() {
         return false;
     }
     for (index, value) in values.iter().enumerate() {
-        let changed = slint::Model::row_data(vec, index)
-            .is_none_or(|current| current.as_str() != value.as_str());
-        if changed {
-            vec.set_row_data(index, SharedString::from(value.as_str()));
+        if slint::Model::row_data(vec, index).is_none_or(|current| !eq(&current, value)) {
+            vec.set_row_data(index, to_item(value));
         }
     }
     true
+}
+
+fn update_string_model_in_place(model: &ModelRc<SharedString>, values: &[String]) -> bool {
+    update_model_in_place(
+        model,
+        values,
+        |c, v| c.as_str() == v.as_str(),
+        |v| SharedString::from(v.as_str()),
+    )
 }
 
 fn update_bool_model_in_place(model: &ModelRc<bool>, values: &[bool]) -> bool {
-    let Some(vec) = slint::Model::as_any(model).downcast_ref::<VecModel<bool>>() else {
-        return false;
-    };
-    if slint::Model::row_count(vec) != values.len() {
-        return false;
-    }
-    for (index, &value) in values.iter().enumerate() {
-        let changed = slint::Model::row_data(vec, index).is_none_or(|current| current != value);
-        if changed {
-            vec.set_row_data(index, value);
-        }
-    }
-    true
+    update_model_in_place(model, values, |c, v| c == v, |&v| v)
 }
 
 fn update_f32_model_in_place(model: &ModelRc<f32>, values: &[f32]) -> bool {
-    let Some(vec) = slint::Model::as_any(model).downcast_ref::<VecModel<f32>>() else {
-        return false;
-    };
-    if slint::Model::row_count(vec) != values.len() {
-        return false;
-    }
-    for (index, &value) in values.iter().enumerate() {
-        let changed = slint::Model::row_data(vec, index)
-            .is_none_or(|current| current.to_bits() != value.to_bits());
-        if changed {
-            vec.set_row_data(index, value);
-        }
-    }
-    true
+    update_model_in_place(model, values, |c, v| c.to_bits() == v.to_bits(), |&v| v)
 }
 
 // ===========================================================================
@@ -21493,8 +21451,7 @@ pub fn wire_open_project(
                         &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("open-project", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "open-project", started);
                 return;
             }
             pending.set(true);
@@ -21611,8 +21568,7 @@ fn begin_open_project(
                 &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
             ),
         );
-        apply_module_receipt(ui, &receipt, false);
-        module_trace("open-project", started, &receipt);
+        finish_module_receipt(ui, &receipt, false, "open-project", started);
         return;
     }
     // ② 先保存（可选）：唯一的保存入口就是那个回调。三态：成功才继续；
@@ -21632,15 +21588,13 @@ fn begin_open_project(
                 );
                 // 中性档：`outcome=cancelled` 的人话行是"已取消（未做改动）"，
                 // 且不是红色失败档（`module-status-succeeded = true`）。
-                apply_module_receipt(ui, &receipt, true);
-                module_trace("open-project", started, &receipt);
+                finish_module_receipt(ui, &receipt, true, "open-project", started);
                 return;
             }
             SaveFirstOutcome::Failed(message) => {
                 let receipt =
                     module_receipt("open-project", &module_error_fields("save-first", &message));
-                apply_module_receipt(ui, &receipt, false);
-                module_trace("open-project", started, &receipt);
+                finish_module_receipt(ui, &receipt, false, "open-project", started);
                 return;
             }
         }
@@ -21655,8 +21609,7 @@ fn begin_open_project(
                 &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
             ),
         );
-        apply_module_receipt(ui, &receipt, false);
-        module_trace("open-project", started, &receipt);
+        finish_module_receipt(ui, &receipt, false, "open-project", started);
         return;
     }
     // ⭐ 中间态：在 spawn 之前同步写 ⇒ 点击后立刻可观察（⛔ 不等工作线程的第一格进度）。
@@ -22379,8 +22332,7 @@ pub fn wire_project_templates(
                         ),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("new-from-template", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "new-from-template", started);
                 return;
             };
             if !entry.valid {
@@ -22399,8 +22351,7 @@ pub fn wire_project_templates(
                         ),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("new-from-template", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "new-from-template", started);
                 return;
             }
             ui.set_template_chooser_open(false);
@@ -22470,8 +22421,7 @@ pub fn wire_project_templates(
                         &format!("删除用户模板：选择器下标 {index} 不在当前清单里"),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("template-manage", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "template-manage", started);
                 return;
             };
             match crate::templates::delete_user_template(&roots_manage.user, &entry) {
@@ -22487,8 +22437,7 @@ pub fn wire_project_templates(
                         "template-manage",
                         &module_error_fields("delete-template", &message),
                     );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("template-manage", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, false, "template-manage", started);
                 }
             }
         });
@@ -22514,8 +22463,7 @@ pub fn wire_project_templates(
                         &format!("重命名用户模板：选择器下标 {index} 不在当前清单里"),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("template-manage", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "template-manage", started);
                 return;
             };
             match crate::templates::rename_user_template(&roots_manage.user, &entry, &new_name) {
@@ -22541,8 +22489,7 @@ pub fn wire_project_templates(
                         "template-manage",
                         &module_error_fields("rename-template", &message),
                     );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("template-manage", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, false, "template-manage", started);
                 }
             }
         });
@@ -22561,8 +22508,7 @@ pub fn wire_project_templates(
                     "save-as-template",
                     &module_error_fields("template-dir", &message),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("save-as-template", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "save-as-template", started);
                 return;
             }
             let listing = crate::templates::list_templates(&roots_save);
@@ -23139,8 +23085,7 @@ fn apply_demo_download_event(
                 "startup-chooser",
                 &module_error_fields("demo-download", &message),
             );
-            apply_module_receipt(ui, &receipt, false);
-            module_trace("startup-chooser", started, &receipt);
+            finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
             return;
         };
         entry.download = Some(state);
@@ -23956,8 +23901,7 @@ fn wire_startup_chooser_with_scan(
                     "startup-chooser",
                     &module_error_fields("demo-download", message),
                 );
-                apply_module_receipt(ui, &receipt, false);
-                module_trace("startup-chooser", started, &receipt);
+                finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
             };
             let idx = usize::try_from(index).unwrap_or(usize::MAX);
             let Some(entry) = data_dl.borrow().demos.get(idx).cloned() else {
@@ -24100,8 +24044,7 @@ fn wire_startup_chooser_with_scan(
                         ModuleFailureText::DownloadCancelNoInFlight.message(current_language()),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("startup-chooser", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
                 return;
             };
             flag.cancel();
@@ -24112,8 +24055,7 @@ fn wire_startup_chooser_with_scan(
                     "demo-download=cancel-requested".to_owned(),
                 ],
             );
-            apply_module_receipt(&ui, &receipt, true);
-            module_trace("startup-chooser", started, &receipt);
+            finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
         });
     }
 
@@ -24203,8 +24145,7 @@ fn wire_startup_chooser_with_scan(
                 }
                 let receipt =
                     module_receipt("startup-chooser", &module_error_fields(code, message));
-                apply_module_receipt(ui, &receipt, false);
-                module_trace("startup-chooser", started, &receipt);
+                finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
             };
             let idx = usize::try_from(index).unwrap_or(usize::MAX);
             match category {
@@ -24285,8 +24226,7 @@ fn wire_startup_chooser_with_scan(
                                     "demo-download=not-started".to_owned(),
                                 ],
                             );
-                            apply_module_receipt(&ui, &receipt, true);
-                            module_trace("startup-chooser", started, &receipt);
+                            finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
                             return;
                         }
                         crate::startup_chooser::DemoOpenGate::Downloading => {
@@ -24368,8 +24308,7 @@ fn wire_startup_chooser_with_scan(
                         ),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("startup-chooser", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
                 return;
             };
             let den_index = usize::try_from(ui.get_startup_time_den_index()).unwrap_or(2);
@@ -24394,8 +24333,7 @@ fn wire_startup_chooser_with_scan(
                 Err(error) => {
                     let receipt =
                         module_receipt("startup-chooser", &module_error_fields("tempo", &error));
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("startup-chooser", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
                     return;
                 }
             };
@@ -24421,16 +24359,14 @@ fn wire_startup_chooser_with_scan(
                             format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
                         ],
                     );
-                    apply_module_receipt(&ui, &receipt, true);
-                    module_trace("startup-chooser", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
                 }
                 Err(message) => {
                     let receipt = module_receipt(
                         "startup-chooser",
                         &module_error_fields("open-new", &message),
                     );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("startup-chooser", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
                 }
             }
         });
@@ -24620,8 +24556,7 @@ fn save_template_from_dialog(
                     format!("overwrite={overwrite}"),
                 ],
             );
-            apply_module_receipt(ui, &receipt, true);
-            module_trace("save-as-template", started, &receipt);
+            finish_module_receipt(ui, &receipt, true, "save-as-template", started);
         }
         Err(crate::templates::SaveTemplateError::Exists(_)) => {
             // 对话框不关、不写回执：`exists` 就是给用户的确认问句
@@ -24713,8 +24648,7 @@ fn audio_import_outcome_receipt(
                 "import-audio",
                 &module_error_fields("import-audio", &error.to_string()),
             );
-            apply_module_receipt(ui, &receipt, false);
-            module_trace("import-audio", started, &receipt);
+            finish_module_receipt(ui, &receipt, false, "import-audio", started);
         }
         crate::audio_import_async::AudioImportOutcome::Planned(plan) => {
             let current = port.fingerprint();
@@ -24728,8 +24662,7 @@ fn audio_import_outcome_receipt(
                         "message=\"工程在导入期间已切换，本次结果已丢弃（工程未改）\"".to_owned(),
                     ],
                 );
-                apply_module_receipt(ui, &receipt, false);
-                module_trace("import-audio", started, &receipt);
+                finish_module_receipt(ui, &receipt, false, "import-audio", started);
                 return;
             }
             let report = match crate::import_audio::commit_audio_plan(port, path, plan, now_ms()) {
@@ -24739,8 +24672,7 @@ fn audio_import_outcome_receipt(
                         "import-audio",
                         &module_error_fields("import-audio", &error.to_string()),
                     );
-                    apply_module_receipt(ui, &receipt, false);
-                    module_trace("import-audio", started, &receipt);
+                    finish_module_receipt(ui, &receipt, false, "import-audio", started);
                     return;
                 }
             };
@@ -24894,8 +24826,7 @@ fn import_audio_path_with_placement(
             "import-audio",
             &module_error_fields("import-audio", "撤销端口此刻没有活跃工程"),
         );
-        apply_module_receipt(ui, &receipt, false);
-        module_trace("import-audio", started, &receipt);
+        finish_module_receipt(ui, &receipt, false, "import-audio", started);
         return;
     };
     let started_fingerprint = port.fingerprint();
@@ -24918,8 +24849,7 @@ fn import_audio_path_with_placement(
                 "import-audio",
                 &module_error_fields("import-audio", &error.to_string()),
             );
-            apply_module_receipt(ui, &receipt, false);
-            module_trace("import-audio", started, &receipt);
+            finish_module_receipt(ui, &receipt, false, "import-audio", started);
             return;
         }
     };
@@ -26402,6 +26332,17 @@ mod export_wav_failure_next_tests {
 /// 成功分支以外，任何模块动作都不该留下上一条动作的读数（否则"打开工程"之后窗口里
 /// 还挂着旧工程的数字）。⭐ `#319`：两条行**互斥**，由这个唯一写入点保证
 /// （每次动作都同时写两条，没给的那一条写空串）。
+fn finish_module_receipt(
+    ui: &MainWindow,
+    receipt: &str,
+    ok: bool,
+    label: &str,
+    started: std::time::Instant,
+) {
+    apply_module_receipt(ui, receipt, ok);
+    module_trace(label, started, receipt);
+}
+
 fn apply_module_receipt(ui: &MainWindow, receipt: &str, ok: bool) {
     apply_module_receipt_with_alerts(ui, receipt, ok, "", "");
 }
@@ -35807,8 +35748,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     "rename-project",
                     &module_error_fields("rename-project", &message),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("rename-project", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
                 return;
             }
             let Some(live) = port.as_ref() else {
@@ -35818,8 +35758,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     "rename-project",
                     &module_error_fields("rename-project", &message),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("rename-project", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
                 return;
             };
             let Some(old_title) = live.with_project(|project| project.title.clone()) else {
@@ -35829,8 +35768,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     "rename-project",
                     &module_error_fields("rename-project", &message),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("rename-project", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
                 return;
             };
             if trimmed == old_title {
@@ -35854,8 +35792,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         "rename-project",
                         &["outcome=ok".to_owned(), format!("title={trimmed}")],
                     );
-                    apply_module_receipt(&ui, &receipt, true);
-                    module_trace("rename-project", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, true, "rename-project", started);
                 }
                 Err(error) => {
                     let message = format!("重命名被权威拒绝：{error}");
@@ -35864,8 +35801,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         "rename-project",
                         &module_error_fields("rename-project", &message),
                     );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("rename-project", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, false, "rename-project", started);
                 }
             }
         });
@@ -35939,8 +35875,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     "project-info",
                     &module_error_fields("project-info", &message),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("project-info", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "project-info", started);
                 return;
             };
             let Some((old_author, old_description, old_tags)) = live.with_project(|project| {
@@ -35956,8 +35891,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     "project-info",
                     &module_error_fields("project-info", &message),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("project-info", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "project-info", started);
                 return;
             };
             let mut ops = Vec::new();
@@ -36000,8 +35934,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             format!("tags={}", new_tags.len()),
                         ],
                     );
-                    apply_module_receipt(&ui, &receipt, true);
-                    module_trace("project-info", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, true, "project-info", started);
                 }
                 Err(error) => {
                     let message = format!("工程信息保存被权威拒绝：{error}");
@@ -36010,8 +35943,7 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         "project-info",
                         &module_error_fields("project-info", &message),
                     );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("project-info", started, &receipt);
+                    finish_module_receipt(&ui, &receipt, false, "project-info", started);
                 }
             }
         });
@@ -37054,8 +36986,7 @@ pub fn wire_module_actions_with_shared(
                         &export_open_project_next_in(current_language(), "MIDI"),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("export-midi", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "export-midi", started);
                 return;
             };
             // ⭐ 与 `export-wav` 同一条兜底：端口在、工程已被控制面关掉 ⇒ 如实拒绝
@@ -37071,8 +37002,7 @@ pub fn wire_module_actions_with_shared(
                         &crate::tr!("先打开或新建一个工程，再导出 MIDI。"),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("export-midi", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "export-midi", started);
                 return;
             };
             // ⭐ T-FIX-2002236：有对话框的装配先问一次「保存到哪」——建议名是
@@ -37238,8 +37168,7 @@ pub fn wire_module_actions_with_shared(
                         ModuleFailureText::UndoPortMissing.message(current_language()),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("export-als", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "export-als", started);
                 return;
             };
             let Some(project) = port.try_project() else {
@@ -37252,8 +37181,7 @@ pub fn wire_module_actions_with_shared(
                         ),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("export-als", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "export-als", started);
                 return;
             };
             let target = paths.borrow().export_als.clone();
@@ -37367,8 +37295,7 @@ pub fn wire_module_actions_with_shared(
                         ModuleFailureText::UndoPortMissing.message(current_language()),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("export-logic", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "export-logic", started);
                 return;
             };
             let Some(project) = port.try_project() else {
@@ -37381,8 +37308,7 @@ pub fn wire_module_actions_with_shared(
                         ),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("export-logic", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "export-logic", started);
                 return;
             };
             let target = paths.borrow().export_logic.clone();
@@ -37461,8 +37387,7 @@ pub fn wire_module_actions_with_shared(
                         &crate::tr!("请重新打开工程后再试"),
                     ),
                 );
-                apply_module_receipt(ui, &receipt, false);
-                module_trace(action, started, &receipt);
+                finish_module_receipt(ui, &receipt, false, action, started);
                 return;
             };
             let selected_clip_raw = ui
@@ -37481,8 +37406,7 @@ pub fn wire_module_actions_with_shared(
                         &crate::tr!("请先打开或新建一个工程，再重新导入"),
                     ),
                 );
-                apply_module_receipt(ui, &receipt, false);
-                module_trace(action, started, &receipt);
+                finish_module_receipt(ui, &receipt, false, action, started);
                 return;
             };
             let import_options = crate::import_midi::MidiImportOptions {
@@ -37674,8 +37598,7 @@ pub fn wire_module_actions_with_shared(
                     &module_error_fields("busy", busy),
                 );
                 report_notice(&ui, &format!("{busy}{}", sentence_terminal_in(lang)), true);
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("load-sfz", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "load-sfz", started);
                 return;
             }
             // 同步写出可见「加载中」状态，立即把控制权还给 UI 线程。
@@ -37985,8 +37908,7 @@ pub fn wire_module_actions_with_shared(
                         ),
                     ),
                 );
-                apply_module_receipt(&ui, &receipt, false);
-                module_trace("midi-in", started, &receipt);
+                finish_module_receipt(&ui, &receipt, false, "midi-in", started);
                 return;
             }
             // ⭐ **中间态**：在 spawn **之前**同步写 ⇒ 触发后立刻可观察，⛔ 不靠竞态。
