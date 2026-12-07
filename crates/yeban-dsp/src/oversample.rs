@@ -91,6 +91,13 @@ impl Oversampler2x {
         }
     }
 
+    /// 历史缓冲是否全为零（用于无状态开销的静音块快速路径）。
+    #[inline]
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.up_tail.iter().all(|&s| s == 0.0) && self.down_tail.iter().all(|&s| s == 0.0)
+    }
+
     /// 丢弃历史（例如模式被打开时：往返从静音重新开始，而不是把旧尾巴带过断点）。
     pub fn reset(&mut self) {
         self.up_tail = [0.0; OS_CENTRE];

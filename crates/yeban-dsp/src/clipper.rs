@@ -302,6 +302,16 @@ fn process_channel(
 ) {
     let params = params.sanitised();
     let stage_count = params.oversample_stages();
+    // 静音块快速路径：输入全为 +0.0 且启用中的过采样级历史全零 ⇒
+    // 线性相位 FIR 与 clipper_shape_mixed(0.0) = 0.0 均逐位保持零，直接跳过过采样往返。
+    if data.iter().all(|&s| s.to_bits() == 0)
+        && stages
+            .iter()
+            .take(stage_count)
+            .all(Oversampler2x::is_silent)
+    {
+        return;
+    }
     if stage_count == 0 {
         for slot in data.iter_mut() {
             *slot = clipper_shape_mixed(params, *slot);

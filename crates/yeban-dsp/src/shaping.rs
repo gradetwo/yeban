@@ -423,6 +423,11 @@ impl Biquad {
         }
     }
 
+    #[inline]
+    pub(crate) fn is_state_zero(&self) -> bool {
+        self.v[0][0] == 0.0 && self.v[0][1] == 0.0 && self.v[1][0] == 0.0 && self.v[1][1] == 0.0
+    }
+
     fn set(&mut self, b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) {
         let inv = 1.0 / a0;
         self.b0 = b0 * inv;
@@ -656,6 +661,17 @@ impl ShapingEq {
     ) {
         let frames = in_l.len().min(in_r.len()).min(out_l.len()).min(out_r.len());
         if frames == 0 {
+            return;
+        }
+        if self.low.is_state_zero()
+            && self.mid.is_state_zero()
+            && self.mid2.is_state_zero()
+            && self.high.is_state_zero()
+            && in_l[..frames].iter().all(|&s| s.to_bits() == 0)
+            && in_r[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            out_l[..frames].fill(0.0);
+            out_r[..frames].fill(0.0);
             return;
         }
         let sample_rate = sanitise_sample_rate(sample_rate);

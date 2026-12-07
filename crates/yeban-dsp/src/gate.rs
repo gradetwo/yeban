@@ -554,9 +554,56 @@ impl NoiseGate {
         self.process_gain_with_key(left, right)
     }
 
+    /// 零字节静音静止态检查：检波器、侧链滤波器、保持计数均已归零且当前增益已收敛到静音目标。
+    #[inline]
+    fn is_idle_silent(&self) -> bool {
+        if self.detector_peak != 0.0
+            || self.detector_ms != 0.0
+            || self.is_open
+            || self.hold_remaining_samples != 0
+            || !self.key_hpf[0].is_state_zero()
+            || !self.key_hpf[1].is_state_zero()
+            || !self.key_lpf[0].is_state_zero()
+            || !self.key_lpf[1].is_state_zero()
+        {
+            return false;
+        }
+        let (above_open, level_db) = match self.params.detector {
+            GateDetector::Peak => (1e-6_f32 >= self.open_thresh_lin, gain_to_db(1e-6)),
+            GateDetector::Rms => (
+                1e-12_f32 >= self.open_thresh_pow,
+                10.0 * libm::log10f(1e-12),
+            ),
+        };
+        if above_open {
+            return false;
+        }
+        let target_gain_db = match self.params.mode {
+            GateMode::Ducker => 0.0,
+            GateMode::Gate => {
+                if self.params.ratio > 1.0 {
+                    ((level_db - self.params.threshold_db) * (self.params.ratio - 1.0))
+                        .clamp(self.params.range_db, 0.0)
+                } else {
+                    self.params.range_db
+                }
+            }
+            GateMode::Expander => ((level_db - self.params.threshold_db)
+                * (self.params.ratio - 1.0))
+                .clamp(self.params.range_db, 0.0),
+        };
+        self.current_gain_db.to_bits() == target_gain_db.to_bits()
+    }
+
     /// 原地处理立体声块。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
         let frames = left.len().min(right.len());
+        if self.is_idle_silent()
+            && left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            return frames;
+        }
         for i in 0..frames {
             let gain = self.process_gain(left[i], right[i]);
             left[i] = finite_or_zero(left[i] * gain);
@@ -589,6 +636,9 @@ impl NoiseGate {
     /// 原地处理单声道。
     pub fn process_mono(&mut self, samples: &mut [f32]) -> usize {
         let frames = samples.len();
+        if self.is_idle_silent() && samples.iter().all(|&s| s.to_bits() == 0) {
+            return frames;
+        }
         for sample in samples.iter_mut() {
             let gain = self.process_gain(*sample, *sample);
             *sample = finite_or_zero(*sample * gain);

@@ -282,6 +282,9 @@ impl LadderFilter {
 
     /// 渲染一个块（引擎使用的块 ABI，原地）。
     pub fn process_block(&mut self, buffer: &mut [f32]) {
+        if self.state == [0.0; 4] && buffer.iter().all(|&s| s.to_bits() == 0) {
+            return;
+        }
         for sample in buffer.iter_mut() {
             *sample = self.process(*sample);
         }
