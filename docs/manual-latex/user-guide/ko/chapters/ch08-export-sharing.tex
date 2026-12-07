@@ -43,8 +43,10 @@
 
 \begin{itemize}
   \item \textbf{형식/컨테이너}: 무손실 컨테이너는 WAV / BW64 선택기로 명시적으로
-        고릅니다. WAV는 ADM 데이터 디렉터리를 비워야 하고 BW64는 채워야 하며,
-        불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 출력 경로가
+        고릅니다. WAV는 ADM 데이터 디렉터리를 비워야 하고 BW64는 채워야 합니다.
+        채워진 디렉터리에는 네 개의 ADM 파일 \texttt{axml}, \texttt{bxml},
+        \texttt{sxml}, \texttt{chna}가 들어 있습니다(파일 이름이 곧 블록
+        이름입니다). 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 출력 경로가
         \texttt{.mp3} / \texttt{.ogg}로 끝나면 접미사로 해당 손실 코덱을 선택하며,
         확장자만 바꿔서는 BW64를 고를 수 없습니다.
   \item \textbf{비트 깊이}: \texttt{16} / \texttt{24} / \texttt{32f}, 기본

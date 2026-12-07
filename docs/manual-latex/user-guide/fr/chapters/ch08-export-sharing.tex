@@ -40,8 +40,11 @@ L'extension du fichier choisit le codec avec perte : en plus du WAV, \texttt{.mp
 \begin{itemize}
   \item \textbf{Format/conteneur} : le conteneur sans perte se choisit explicitement
         avec le sélecteur WAV / BW64. WAV exige un répertoire ADM vide, BW64 un
-        répertoire rempli ; tout désaccord est refusé bruyamment avant le moindre
-        octet. Un chemin se terminant par \texttt{.mp3} / \texttt{.ogg} choisit le
+        répertoire rempli. Un répertoire rempli contient les quatre fichiers ADM
+        \texttt{axml}, \texttt{bxml}, \texttt{sxml} et \texttt{chna} (chaque nom de
+        fichier est son nom de bloc). Tout désaccord est refusé bruyamment avant
+        le moindre octet. Un chemin se terminant par \texttt{.mp3} / \texttt{.ogg}
+        choisit le
         codec avec perte correspondant ; changer le suffixe seul ne choisit pas BW64.
   \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f},
         par défaut \texttt{24}. Un \texttt{32} seul est refusé : le 32 bits n'a ici que

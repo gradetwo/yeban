@@ -43,7 +43,9 @@ The output file suffix selects the lossy codec: \texttt{.mp3} (MPEG-1/2 Layer II
 \begin{itemize}
   \item \textbf{Format/container}: the lossless container is chosen explicitly with
         the WAV / BW64 selector. WAV requires an empty ADM data directory, BW64 a
-        filled one; a mismatch is refused loudly before any byte is written. A path
+        filled one. A filled directory holds the four ADM files \texttt{axml},
+        \texttt{bxml}, \texttt{sxml} and \texttt{chna} (each file name is its block
+        name). A mismatch is refused loudly before any byte is written. A path
         ending in \texttt{.mp3} / \texttt{.ogg} selects that lossy codec by suffix;
         changing the suffix alone does not select BW64.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, default

@@ -45,8 +45,11 @@ A extensão do arquivo de saída escolhe o codec com perda: além do WAV, são a
 \begin{itemize}
   \item \textbf{Formato/contêiner}: o contêiner sem perda é escolhido explicitamente
         com o seletor WAV / BW64. WAV exige um diretório ADM vazio, BW64 um
-        preenchido; qualquer incoerência é recusada em voz alta antes de qualquer
-        byte. Um caminho terminado em \texttt{.mp3} / \texttt{.ogg} escolhe pelo
+        preenchido. Um diretório preenchido contém os quatro arquivos ADM
+        \texttt{axml}, \texttt{bxml}, \texttt{sxml} e \texttt{chna} (cada nome de
+        arquivo é o nome do bloco). Qualquer incoerência é recusada em voz alta
+        antes de qualquer byte. Um caminho terminado em \texttt{.mp3} / \texttt{.ogg}
+        escolhe pelo
         sufixo o codec com perda correspondente; mudar só o sufixo não escolhe BW64.
   \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f},
         padrão \texttt{24}. Um \texttt{32} sozinho é recusado: 32 bits aqui só tem
