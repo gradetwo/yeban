@@ -73,9 +73,7 @@
     **第二条更新只给新的**（游标 `1` ⇒ 只有修订 2）、以及"清空回未测量"也到得了客户端。
     **负向实测**：临时摘掉 `Domain::set_engine_readings` 里那一行"把读数交给会话"，判据立刻变红
     （`assertion left: Null, right: 128`，`test result: FAILED. 2 passed; 1 failed`；随后已还原）。
-  - **`MUST-GATE-009` 一条未动**：`in-process-mcp` 仍不在任何 `default` 里（`scripts/guards/policy_check.py`
-    的 `FORBIDDEN_DEFAULT_FEATURES` 点名），默认依赖树里 `yeban-mcp` 命中仍为 **0**，仍只绑环回 +
-    动态端口、仍必须 Bearer token、`ui:inject` 在生产模式下仍硬拒。
+  - **`MUST-GATE-009` 其余部分一条未动**：仍只绑环回 + 动态端口、仍必须 Bearer token、`ui:inject` 在生产模式下仍硬拒。**但 `in-process-mcp` 的默认状态已于 2026-11-12 由负责人裁决改为默认开**（ADR-0072）：`crates/yeban-app/Cargo.toml` 的 `default = ["in-process-mcp", "midi-input"]`；`scripts/guards/policy_check.py` 的 `FORBIDDEN_DEFAULT_FEATURES` 已不再点名它（仅余一行"曾在本名单"的注释）；`gate-status.md` 的 `MUST-GATE-009` 行记 app 依赖图断言已反转为默认命中 ≥1。2026-11-12 之前的旧状已失效。
 
 ## 3. `D47` —— MIDI 导出的"唯一出口 = app CLI"是否覆盖实验性 `.als`？ ✅ **已关闭（2026-10-06，按建议 (a) 执行）**
 - **(a) 建议（若要让导出器可用）**：加 `--export-als`，与 `--export-midi` 并列，并把损失报告写进日志。
@@ -90,9 +88,9 @@
 ## 4. `MUST-GATE-014` 素材 —— ✅ **已裁决（负责人，2026-10-06）**
 - **裁决**：素材**复用 `groove` 的 R2 镜像**，**不用重新入库**；原则与 `groove` 相同 —— **先从源下载，失败再 fallback 到 R2 镜像**。
 - 负责人明示：**这块不用查验了**。⇒ 不再对该块做进一步核验或准备。
-- ⇒ 因此本项的形态是"**按需取用 + 不入库**"：门禁仍保持"仓库内 0 字节被校验"，`MUST-GATE-014` 的机制/白名单/登记**已在位**，素材分发**不属于本仓库职责**。
+- ⇒ 因此本项的形态是"**按需取用 + 不入库**"：`MUST-GATE-014` 的机制/白名单/登记**已在位**，素材分发**不属于本仓库职责**。（2026-10-06 的旧读数已过期：B 类定义/文本素材已作为真字节入库并逐字节校验，见下行现状。）
 - 现状：机制、白名单、登记、校验入口**全部就绪**；`D54` 已授权复用 `groove` 的选择；过滤后登记 **30 款（27 CC0 + 3 CC-BY）**，
-  源为 33 SFZ / 21 505 文件 / 9.371 GiB；**仓库今天校验 0 字节**。
+  源为 33 SFZ / 21 505 文件 / 9.371 GiB；**B 类定义/文本素材已作为真字节入库并逐字节校验**：`assets/samples/` 下 1,585 个已跟踪文件、共 17,454,446 字节（2026-12-07 活尖端实测；审计尖端 1f7271ceb 时为 17,454,271 字节），`assets/samples/manifest.json` 登记 20,593 项、全部 `optional=true`；`gate-status.md:31` 同行记"磁盘上存在 1584 / 字节不符 0 / 实测入库 8.5 MB / 首批 1152/1152 sha256 一致"。
 - **(A) 建议**：**分发这 30 款** ⇒ 门禁从"仅机制"推进到**真字节**。
 - (B) **不入库** ⇒ 保持 0 字节，并把该理由记录为**已裁决**（`HD-31` 已预见这是正当答案）。
 
@@ -129,7 +127,7 @@
 - (c) 让挂载会话可写并取 `ExclusiveWrite` ⇒ 控制面成为真写者，GUI 保存路径须让位；委派运行刻意拒绝（会在没有单一权威接线时造出影子写者）。
 - **选 (a) 我做**：`Domain` 居中 + 两处改投影 + 加"经 MCP 变更 ⇒ UI 投影跟随"判据 + 重跑锁判据证明 `MUST-GATE-008` 仍成立。
 
-### 执行状态：🟡 **第 (b) 项已落地（2026-10-06），仍是「部分」** —— GUI 的**保存路径**已纳入同一把 `.yeban.lock`，**生产窗口也有了运行期重投影钩子**；缺的只剩"单一写者会话"
+### 执行状态：✅ **已完成（2026-10-06 ⑪）** —— GUI 的**保存路径**已纳入同一把 `.yeban.lock`，**生产窗口也有了运行期重投影钩子**；**单一写者会话已建**：`mcp_mount.rs` 的 `SessionSource::WritableFile` 取 `LockMode::ExclusiveWrite`、随挂载生命周期持有、`read_only = false`，为这份工程文档的**唯一**磁盘写者；判据 `crates/yeban-app/tests/single_writer_session.rs` 5 条（活尖端实测）。`phase-status.md:113` 的 `ROAD-M4-008` 行已升级为「已完成」。第 3 条（`UndoPort` 与 `Domain` 会话仍是两个类型）仍为结构性现状，见下「仍余」。
 
 **已做到（投影口 + 会红的判据）**
 
@@ -138,7 +136,7 @@
 - **界面成为投影（这一条是选项 (a) 的实质）**：`crates/yeban-app/src/live_surface.rs` 新增 `build_live_ui_from_authority` —— 它**不接受任何工程参数**，工程的唯一来源是控制面正在服务的那一个 `Domain`；`LiveUi::sync_authority` 只在修订号前进时重投影（因此不依赖"每条路径都记得调钩子"）。`LiveAdminSurface.project` 的角色从"另一份权威"改写为"**投影缓存**"。
 - **判据（有牙，且能失败）**：`crates/yeban-app/tests/live_ui_mcp.rs::an_mcp_mutation_reaches_the_live_ui_projection_through_the_single_authority` —— 真环回 socket + 真令牌发 `yeban_edit_automation`（在从没有泳道的 `TrackPan` 上写一个点）⇒ 修订号 0→1 ⇒ **同一个活窗口**的运行时控件树 84→**85** 个节点、新语义元素 `track-0-automation-pan-lane` 的 `accessible-label` **逐字等于权威工程的投影** ⇒ `ui/tree` / `ui/node` 端到端读到它；随后一次**只读** `yeban_query_project` ⇒ `AuthoritySync::Unchanged`（界面不是被查询刷新的）。配套：`crates/yeban-mcp/src/domain/mod.rs::only_plans_that_can_change_the_project_advance_the_apply_revision` 钉住推进口径（只读：修订号与工程字节逐字不变；写：恰好 +1 且字节真的变了）。
 - **负向实测两条（都是先红后还原）**：① 临时摘掉 `apply` 的修订号推进 ⇒ 红在「施加修订号 0→1」（`left: 0, right: 1`，`test result: FAILED. 0 passed; 1 failed`）；② 临时摘掉 `sync_authority` 里的重投影一步 ⇒ 红在控件树断言（`track-0-automation-pan-lane` 不在树里）。因此这条判据不是恒绿。
-- **`MUST-GATE-008` 一位没动**：控制面会话仍 `read_only = true`、仍取 `LockMode::SharedRead`，`crates/yeban-app/tests/in_process_mcp_lock.rs` 原样重跑全绿；默认依赖树里 `yeban-mcp` 命中仍为 **0**（加 feature 才 1）。
+- **`MUST-GATE-008` 一位没动**：控制面会话仍 `read_only = true`、仍取 `LockMode::SharedRead`，`crates/yeban-app/tests/in_process_mcp_lock.rs` 原样重跑全绿；默认依赖树里 `yeban-mcp` 命中**不再是 0**（2026-11-12 负责人裁决 `in-process-mcp` 默认开，ADR-0072；`gate-status.md` 的 `MUST-GATE-009` 行记 app 依赖图断言已反转为默认命中 ≥1）。
 
 **第二片（2026-10-06）：GUI 的写入口也落到该权威上**
 
@@ -150,16 +148,16 @@
 
 **第三片（2026-10-06）：GUI 的保存路径也纳入同一把 `.yeban.lock`**
 
-- **锁的同一份源码**：新增 `crates/yeban-app/src/project_lock.rs`，用 `#[path = "../../yeban-mcp/src/domain/lock.rs"]` 把领域 MCP 的锁实现装进 app（与 `undo.rs` 装 `undo_session.rs` 同款）⇒ 不写第二份锁协议，**也不新增 `yeban-mcp` 依赖边**（默认树里 `yeban-mcp` 命中仍为 **0**，加 feature 才 1）。代价只有一条**直接边**：那份源码用 `serde_json`（它**早就在**默认依赖图里：`yeban-model` → `serde_json`；默认树"唯一 name+version 集合"改动前后各 **296** 个、diff 为空，`Cargo.lock` 未变）。
+- **锁的同一份源码**：新增 `crates/yeban-app/src/project_lock.rs`，用 `#[path = "../../yeban-mcp/src/domain/lock.rs"]` 把领域 MCP 的锁实现装进 app（与 `undo.rs` 装 `undo_session.rs` 同款）⇒ 不写第二份锁协议，**也不新增 `yeban-mcp` 依赖边**（默认树里 `yeban-mcp` 命中**不再是 0**：2026-11-12 裁决 `in-process-mcp` 默认开，ADR-0072）。代价只有一条**直接边**：那份源码用 `serde_json`（它**早就在**默认依赖图里：`yeban-model` → `serde_json`；默认树"唯一 name+version 集合"改动前后各 **296** 个、diff 为空，`Cargo.lock` 未变）。
 - **两条工程保存入口各取一次 `ExclusiveWrite`**：`crates/yeban-app/src/save.rs` 的 `save_project_file`（`ui/force_save` 的落点）与 `save_archive_file`（`--save-as` 的落点）；拿不到锁 ⇒ 新增的 `SaveError::Locked`，**一个字节都不写**。`write_file_atomically` **仍然不取锁**：它写的是任意产物（元素清单 / `.mid` / `.als`），对它们取工程锁是**假保护**（`song.mid.lock` 与任何工程都不互斥）。改动前的写入口计数（除 `save.rs`）：`save_project_file(` **1**、`save_archive_file(` **2**（1 生产 + 1 单测）、`write_file_atomically(` **3**（全是导出）—— 取锁位置因此只有一处。
 - **判据（有牙，且能失败）**：`save.rs::a_held_project_lock_refuses_the_save_without_touching_the_file`（lib 单测：持锁 ⇒ 拒绝 + 旧文件逐字节未变 + 释放后同一份保存必须成功 + 不留残留锁）；`tests/cli_contract.rs::save_as_is_refused_while_the_project_lock_is_held`（**默认构建**的真二进制：持锁 ⇒ 退出 4、stderr 含"拒绝写入"、目标字节不变；释放 ⇒ 退出 0 且内容真的换了）；`tests/in_process_mcp_lock.rs` 新增两条 —— `…the_gui_save_paths_are_refused_while_another_process_holds_the_project_exclusively`（真子进程排他持有 ⇒ `save_project_file` 与 `--save-as` **两条**都被拒；`SIGKILL` 持有者后保存成功且不留残留锁）与 `…a_mounted_read_only_session_refuses_the_gui_save_on_the_same_file`（本进程的只读会话持 `SharedRead` 时 GUI 保存同样被拒 = fail-closed，登记事实）。
 - **负向实测两条（先红后还原，两个取锁点各测一次）**：① 摘掉 `save_project_file` 的取锁 ⇒ 单测 `持锁时保存必须被拒: SaveReport { … }`（`FAILED. 0 passed; 1 failed`）+ `in_process_mcp_lock` `FAILED. 3 passed; 2 failed`，而 B14 **保持绿**；② 摘掉 `save_archive_file` 的取锁 ⇒ B14 `left: 0 / right: 4` 且 `FAILED. 0 passed; 1 failed`，`in_process_mcp_lock` `left: Some(0) / right: Some(4)`，而判据 ④ **保持绿**。两条已还原（`grep -rn "NEGATIVE MEASUREMENT" crates/` = 0）。
 - **`read_only` / 锁模式仍然一位没改 —— 这一次是实测后的裁决**：临时把 `mcp_mount.rs` 翻成 `ExclusiveWrite` + `open_in_memory(.., false)` 跑一遍，`in_process_mcp.rs::the_round_trip_stops_leaving_nothing_listening` 立刻红在 `left: String("success") / right: "error"`（**控制面真的拿到了落盘路径**），`in_process_mcp_lock.rs` 三条红（`Some(ExclusiveWrite)` vs `Some(SharedRead)`，含"另一个只读形态不能共存"），合计 `FAILED. 2 passed; 3 failed` ⇒ 翻转换来的是"控制面能落盘 + GUI 保存仍被自己的锁挡住 + `MUST-GATE-008` 的共享读语义没了"。⇒ 本片**明确不翻**，把"单一写者会话（宿主保存动作）"登记为下一步；完整读数见 `m4-008-authority-notes.md` §7.4。
 - **运行期重投影（选项 (a) 剩下第 2 件事）：已由第 (b) 项关闭（2026-10-06）** —— 见 `m4-008-authority-notes.md` §8。`crates/yeban-mcp/src/transport/http.rs` 的 `HttpServer` 新增 `set_project_revision_sink`（观察者类型 `Fn(u64)`，拿不到 `Domain`），`respond` 在释放分发器锁之后、**写出响应之前**、且**只在本次请求真的推进了 `apply_revision`** 时通知一次；`crates/yeban-app/src/reproject.rs`（`cfg(in-process-mcp)`）的 `AuthorityMirror` 读权威（只读口）→ 投影 → `host::apply_view` 注入活窗口，生产驱动是 `slint::invoke_from_event_loop`（**不是**定时器、**不是**后台线程）；`run_gui` 在进事件循环之前装它，装不上**出声**。判据 `crates/yeban-app/tests/production_reprojection.rs::a_session_side_mutation_reaches_the_production_window_through_the_runtime_hook` 在**生产构造入口**建出来的窗口上跑：真环回 socket 改工程 ⇒ 钩子跑之前窗口**一位不动** ⇒ 跑掉事件循环里那一条排队调用 ⇒ 窗口泳道 1→2 条、标签逐字等于权威工程的投影；只读调用不刷新。四条负向实测（不装观察者 / 不注入 / 持强句柄成环 / 不 marshal 直接在服务线程上做）都会红，已还原。**登记一个元问题**：`docs/DEVELOPMENT_LEDGER.md:8962` 写的"the existing `invoke_from_event_loop` path already does for host calls"与实测不符 —— 改动前 `crates/` 全树 `invoke_from_event_loop` 调用点 **0** 个（该词只出现在 `docs/**` 与上游 slint 源码里）；那条路是本次第一次接起来的（该文件由集成者独占，本行不改它）。
 
-**没做到（因此本项仍是「部分」，不是「已关闭」）**
+**仍余一项结构性现状（不阻塞「已完成」）**
 
-1. **"单一写者会话"未建**（第三片 §7.4）：GUI 的保存落点与控制面会话在**同一个**工程文件上互斥（`flock` 在 fd 粒度仲裁，同进程另一个 fd 也冲突）⇒ 控制面存活时 GUI 的保存被**拒绝**（fail-closed）。今天不可观测（生产 `run_gui` 从不给 `ui/force_save` 配 `save_path`），但要让"人在 GUI 存"与"AI 经控制面读写"同时成立，必须给宿主加一个**保存动作**让会话成为唯一写者。注意这一条是**磁盘写者**的边界，与内存权威无关：内存里的唯一可变权威已经只有一个（第二片做的）。
+1. ~~"单一写者会话"（第三片 §7.4）~~ ⇒ **已建（2026-10-06 ⑪）**：`mcp_mount.rs` 的 `SessionSource::WritableFile` 取 `LockMode::ExclusiveWrite`、随挂载生命周期持有、`read_only = false`，为这份工程文档的**唯一**磁盘写者；`domain/mod.rs` 新增 `pub fn host_save_project` + `HostSaveOutcome`，`HttpServer::host_save_project`、`ProjectAuthorityHandle::{save_to, is_writable}`、`live_surface.rs::save_now`；判据 `crates/yeban-app/tests/single_writer_session.rs` 5 条（活尖端实测）与 `live_ui_mcp.rs::a_gui_force_save_while_mounted_writes_through_the_authority`；生产 `run_gui` 打开真工程文件时改用 `WritableFile`。原句后半仍成立：这一条是**磁盘写者**的边界，与内存权威无关——内存里的唯一可变权威已经只有一个（第二片做的）。
 2. ~~生产 GUI 仍没有运行期重投影~~ ⇒ **已关闭（第 (b) 项，2026-10-06）**：现在 `crates/yeban-app/src/reproject.rs` 是产品路径上的钩子，由控制面 `respond` 的通知驱动、经 `slint::invoke_from_event_loop` 在 UI 线程上执行；判据跑在**生产构造入口** `host::build_main_window` 建出来的窗口上。详见 `m4-008-authority-notes.md` §8。
 3. **`UndoPort` 与 `Domain` 的会话仍是两个类型**（结构性）：`crates/yeban-app/src/undo.rs` 用 `#[path]` 共享 `undo_session.rs`，而 `#[path]` 引入的是**另一个 crate 里的另一个类型** ⇒ "共享同一个实例"在类型系统里不成立。第二片因此走的是**委派**（`HostAction` → `Domain`），而不是"把同一个 `UndoSession` 交给两边"。
 
@@ -174,12 +172,12 @@
 
 | 项 | 现状证据 | 缺什么 | 对应的裁决 |
 | :--- | :--- | :--- | :--- |
-| `ROAD-M4-006` | RF64/BW64 写入器 + BEXT 元数据已落地（`crates/yeban-render/src/rf64.rs`）| **32 轨参考工程 ≥100× 实时**的**实测** | **不需要新裁决** —— 依 `HD-38`/`D50`（不投入自托管 runner）该实测**长期 PENDING**；若你改变 `D50`，我按第 361 轮简报的 (a) 执行 |
+| `ROAD-M4-006` | RF64/BW64 写入器 + BEXT 元数据已落地（`crates/yeban-render/src/rf64.rs`）| **32 轨参考工程 ≥100× 实时的实测已取到并达标**：`gate-status.md` 的 `BASELINE-001` 行第 104 轮——负责人指定参考机（MacBook Pro M2 Max / Mac14,5 / 12 核）上 `cargo run --release -p yeban-render --locked --example bench_render -- 32 30`，单线程 realtime_x = **231.6**（wall 129 ms）、Rayon auto = 102.0，门限 ≥100× ⇒ **达标**，两种线程模式 digest 逐字节相同 | **已取到，无需新裁决** —— 该实测已在参考机上完成并达标，待办状态已失效（`phase-status.md:111` 的 `ROAD-M4-006` 行记"本条「未做到」据此失效"）；`HD-38`/`D50`（不投入自托管 runner）仍成立，达标判定本就要求在规范指定的参考机上复跑 |
 | `ROAD-M4-007` | `.als` 导出器首片：模块 + 19 条损失表 + 4 条判据；**默认依赖树 0 命中 `flate2`**；**CI 全量腿 success**；**出口已接**：CLI `--export-als` 呈现损失表（问题 3 已关闭） | **参考 `.als`**（用于把"风格级"升级为"可在 Live 打开"）| **问题 5**（提供 / 不做）；出口形态已由 **问题 3**（`D47`）裁决并落地 |
-| `ROAD-M4-008` | UI 侧闭环真跑；依赖边与运行态挂载已落地（`4971549`）；跨形态锁已成立（`db1a667`）；**选项 (a) 第一片（2026-10-06）**：`Domain` 施加修订号 + 宿主只读投影口 `HttpServer::host_domain` + `build_live_ui_from_authority` / `LiveUi::sync_authority`；**选项 (a) 第二片（2026-10-06）**：`Plan::Host` + `apply_host_action` + `HttpServer::apply_host_action` 把 GUI 的**写**入口（撤销族 / 卷帘铅笔）落到那一个 `Domain` 上（`UndoPort` 的 `RefCell<UndoSession>` 命中 1→0）；**选项 (a) 第三片（2026-10-06）**：`src/project_lock.rs` 以 `#[path]` 共享 `yeban-mcp` 的锁实现，`save_project_file` / `save_archive_file` 各取一次 `ExclusiveWrite`（拿不到 ⇒ `SaveError::Locked`，一个字节都不写），判据 B14 + `in_process_mcp_lock.rs` 两条 + lib 单测，两条负向实测（两个取锁点各一条）都会红 | **"单一写者会话"未建**（GUI 保存与控制面会话在同一文件上互斥 ⇒ 控制面存活时 GUI 保存被拒；要同时成立须给宿主加保存动作，第三片 §7.4 有实测依据）；~~生产窗口没有运行期重投影~~ ⇒ **已关闭（第 (b) 项，2026-10-06）**：`crates/yeban-app/src/reproject.rs` + `HttpServer::set_project_revision_sink` + `run_gui` 的安装点；判据 `tests/production_reprojection.rs`（真环回 socket + 生产窗口 + 事件循环弹出排队调用 + 四条负向实测） | **无需新裁决** —— 方向已是**问题 6 (a)**（本项上方「执行状态」），剩下的是**执行**：建"单一写者会话"（宿主保存动作）—— 运行期重投影已由第 (b) 项关闭 |
+| `ROAD-M4-008` | UI 侧闭环真跑；依赖边与运行态挂载已落地（`4971549`）；跨形态锁已成立（`db1a667`）；**选项 (a) 第一片（2026-10-06）**：`Domain` 施加修订号 + 宿主只读投影口 `HttpServer::host_domain` + `build_live_ui_from_authority` / `LiveUi::sync_authority`；**选项 (a) 第二片（2026-10-06）**：`Plan::Host` + `apply_host_action` + `HttpServer::apply_host_action` 把 GUI 的**写**入口（撤销族 / 卷帘铅笔）落到那一个 `Domain` 上（`UndoPort` 的 `RefCell<UndoSession>` 命中 1→0）；**选项 (a) 第三片（2026-10-06）**：`src/project_lock.rs` 以 `#[path]` 共享 `yeban-mcp` 的锁实现，`save_project_file` / `save_archive_file` 各取一次 `ExclusiveWrite`（拿不到 ⇒ `SaveError::Locked`，一个字节都不写），判据 B14 + `in_process_mcp_lock.rs` 两条 + lib 单测，两条负向实测（两个取锁点各一条）都会红 | **"单一写者会话"已建（2026-10-06 ⑪）**：`SessionSource::WritableFile`（`ExclusiveWrite`、`read_only = false`）为这份工程文档的唯一磁盘写者，`phase-status.md:113` 的 `ROAD-M4-008` 行已升级为「已完成」；仅余第 3 条结构性现状（`UndoPort` 与 `Domain` 会话仍是两个类型），不阻塞「已完成」；~~生产窗口没有运行期重投影~~ ⇒ **已关闭（第 (b) 项，2026-10-06）**：`crates/yeban-app/src/reproject.rs` + `HttpServer::set_project_revision_sink` + `run_gui` 的安装点；判据 `tests/production_reprojection.rs`（真环回 socket + 生产窗口 + 事件循环弹出排队调用 + 四条负向实测） | **无需新裁决** —— 方向已是**问题 6 (a)**（本项上方「执行状态」）；"单一写者会话"已于 2026-10-06 ⑪ 建成，本行已完成，剩下第 3 条结构性现状（见上方「仍余」）—— 运行期重投影已由第 (b) 项关闭 |
 | `ROAD-M4-010` | V1/V2 Web 包袱已彻底删除；汇合项（`P4_Gate` 四个入边）| **它必然被其它项拖住**，不可单独提前判 | **无需单独裁决** —— 随 `M4-006/007/008` 与两项 PENDING 的处置而自然收口 |
 
-**读法**：上表四行里，`M4-006` 与 `M4-010` **不需要你新增裁决**（前者依既有 `D50` 裁决为长期 PENDING，后者是汇合项）；
+**读法**：上表四行里，`M4-006` 与 `M4-010` **不需要你新增裁决**（前者依既有 `D50` 裁决不投入自托管 runner；其实测已在参考机上取到并达标，见上表；后者是汇合项）；
 **问题 1**（`N2` 快捷键）、**问题 2**（响度传输）与**问题 3**（`D47`/`.als` 出口）**已关闭**
 （分别按建议 (1)/(a)/(a) 落地：GUI 绑逻辑键 + 无头端口判据；既有控制面的 `since` 游标 +
 `InProcessMcp::engine_readings_handle` 宿主注入口 + 真 socket 判据；CLI `--export-als` + 损失表可见）；
@@ -188,11 +186,11 @@
 
 ---
 
-## 7. Logic 导出器 · 多轨需要一份新供体 —— ✅ **唯一仍开放的问题**
+## 7. Logic 导出器 · 多轨需要一份新供体 —— ✅ **已解决（2026-10-18 供体已提供，多轨已实现）**
 
-**背景（一段话）**：Logic 导出器的**单轨**能力已被实测证明：本机 **Logic Pro 12.2** 能打开供体拼接产物（负责人，2026-10-06）。但**多轨**不行。原因是当前 MIT 供体 `F0_baseline` 是**紧凑形态**：参考规范 §10.6.3 要求的两张表在它里面**不存在**（所需偏移超出它的 10,756 字节 `gnoS`），且它的 363 条混音条带里**没有一条** UUID 全零（355 条是 `ee…` 占位符）。真实工程里**有**全零条带（`Swing!` 147/549、`ocean eyes` 814/1162、`MONTERO` 327/1089），所以**规范没错，是这份供体的形态不同**。
+**背景（一段话）**：Logic 导出器的**单轨**能力已被实测证明：本机 **Logic Pro 12.2** 能打开供体拼接产物（负责人，2026-10-06）。**多轨问题已于 2026-10-18 解决**：负责人当日提供了 `track3.logicx` ＋ `track3.mid`（`human-decisions.md` 的 `HD-52`），供体已入库（`crates/yeban-render/assets/logic-donor-owner/track3-3tracks/` 及 `furelise-2tracks/`，`logic.rs` 以 `include_bytes!` 嵌入），供体选择已实现（判据 `donor_selection_switches_at_two_midi_tracks`：1 轨及 0 轨走 MIT 那份，2 轨走 2 轨那份，3 轨起走 3 轨那份），多轨映射已实现（判据 `five_midi_tracks_all_map_and_clone_slots_are_loudly_registered`：5 条 MIDI 轨全部有 region、全部进编排摆放，`NumberOfTracks` = 5）。MIT 供体 `F0_baseline` 的形态描述本身仍成立：它是**紧凑形态**：参考规范 §10.6.3 要求的两张表在它里面**不存在**（所需偏移超出它的 10,756 字节 `gnoS`），且它的 363 条混音条带里**没有一条** UUID 全零（355 条是 `ee…` 占位符）。真实工程里**有**全零条带（`Swing!` 147/549、`ocean eyes` 814/1162、`MONTERO` 327/1089），所以**规范没错，是这份供体的形态不同**。
 
-**请你选一项**：
+**结论（2026-10-18 已有答案）**：负责人当日已提供 `track3.logicx` ＋ `track3.mid`（`HD-52`），供体选择与多轨映射均已实现；选项 (A) 的"新建工程删到只剩 1 条"与选项 (C) 的"多轨暂不做"均不再需要。下表是此前的提问原样，保留为历史切片，不再待选：
 
 | 选项 | 内容 | 成本 | 后果 |
 | :--- | :--- | :--- | :--- |
@@ -200,7 +198,7 @@
 | (B) | 提供**另一个 MIT 供体**（带全零 UUID 条带）| 取决于你 | 同上，但需再核对许可与形态 |
 | (C) | 明确"**多轨暂不做**" | 零 | 我把这条记入台账为**依裁决不做**，并保持单轨能力 |
 
-**说明**：选项 (A) 的供体是**你自己的作品**，不受第三方版权约束，我会照 `assets/logic-donor/` 的既有做法写明来源。
+**说明**：选项 (A) 的供体是**你自己的作品**，不受第三方版权约束，我会照 `crates/yeban-render/assets/logic-donor/` 的既有做法写明来源（该路径须带 `crates/yeban-render/` 前缀；不带前缀的写法在仓库历史中从未存在）。
 
 **为什么需要它**：参考规范 §10.6.1 的原话是"轨道**无法**从零合成"——新建通道会触发 Logic 的混音器与环境扩展，并重排整个 `OCuA` 块。规范给的方法就是"(A)"那条：建 N 条、删到只剩一条、保存。
 
