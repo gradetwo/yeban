@@ -407,6 +407,139 @@ fn value_at_ordered(ordered: &[AutomationPoint], tick: u64) -> (Option<f32>, usi
     )
 }
 
+/// 预编译的自动化泳道：构造时做一次排序与同 tick 胜者归约，
+/// 顺序走带求值 O(1) 均摊（回退 / 随机跳转自动走 O(log P) 二分），
+/// 且与 [`AutomationLane::value_at`] 在全部 tick 上**逐位一致**。
+#[derive(Clone, Debug, Default)]
+pub struct CompiledAutomationLane {
+    first_tick: u64,
+    first_value: f32,
+    /// 按 `tick` 严格递增，每个 tick 只保留 `(tick, id)` 最大的胜者。
+    winners: Vec<AutomationPoint>,
+    /// 单调游标：指向最近命中的下端点索引。
+    cursor: usize,
+}
+
+impl CompiledAutomationLane {
+    /// 从一条泳道预编译求值表。
+    ///
+    /// 关闭（`read_enabled == false`）或空泳道返回空表（求值恒为 `None`）。
+    #[must_use]
+    pub fn from_lane(lane: &AutomationLane) -> Self {
+        if !lane.read_enabled || lane.points.is_empty() {
+            return Self::default();
+        }
+        let ordered = lane.points_in_tick_order();
+        let first_tick = ordered[0].tick;
+        let first_value = ordered[0].value;
+        let mut winners: Vec<AutomationPoint> = Vec::with_capacity(ordered.len());
+        for point in ordered {
+            if let Some(last) = winners.last_mut()
+                && last.tick == point.tick
+            {
+                // `ordered` 按 `(tick, id)` 升序，后到的同 tick 点 `id` 更大，是胜者。
+                *last = point;
+            } else {
+                winners.push(point);
+            }
+        }
+        Self {
+            first_tick,
+            first_value,
+            winners,
+            cursor: 0,
+        }
+    }
+
+    /// 目标对账通过且泳道可求值时预编译，否则返回空表。
+    #[must_use]
+    pub fn from_project(project: &YebanProjectV1, target: &AutomationTarget) -> Self {
+        if target.validate_against(project).is_err() {
+            return Self::default();
+        }
+        match project.automation_lane(target) {
+            Some(lane) => Self::from_lane(lane),
+            None => Self::default(),
+        }
+    }
+
+    /// 重置单调游标（同一个 `RenderPlan` 重复执行时调用）。
+    pub fn reset(&mut self) {
+        self.cursor = 0;
+    }
+
+    /// 是否有可求值点。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.winners.is_empty()
+    }
+
+    /// 单调游标求值：顺序推进 O(1) 均摊，乱序 / 回退自动退化为 O(log P) 二分。
+    ///
+    /// 返回值与 [`AutomationLane::value_at`] 在所有 `tick` 上**逐位相同**。
+    #[must_use]
+    pub fn value_at(&mut self, tick: u64) -> Option<f32> {
+        let len = self.winners.len();
+        if len == 0 {
+            return None;
+        }
+        if tick < self.first_tick {
+            return Some(self.first_value);
+        }
+        let c = self.cursor;
+        if self.winners[c].tick <= tick {
+            if c + 1 == len {
+                return Some(self.winners[c].value);
+            }
+            if tick < self.winners[c + 1].tick {
+                return Some(interpolate(&self.winners[c], &self.winners[c + 1], tick));
+            }
+            // 顺序推进常见情形：刚好进入下一段。
+            let next = c + 1;
+            if next + 1 == len {
+                self.cursor = next;
+                return Some(self.winners[next].value);
+            }
+            if tick < self.winners[next + 1].tick {
+                self.cursor = next;
+                return Some(interpolate(
+                    &self.winners[next],
+                    &self.winners[next + 1],
+                    tick,
+                ));
+            }
+        }
+        // 大步跳转或回退：O(log P) 二分定位第一个 `tick > T`。
+        let idx = self.winners.partition_point(|p| p.tick <= tick);
+        let low = idx - 1;
+        self.cursor = low;
+        if idx == len {
+            Some(self.winners[low].value)
+        } else {
+            Some(interpolate(&self.winners[low], &self.winners[idx], tick))
+        }
+    }
+
+    /// 无状态二分求值（O(log P)，与 [`Self::value_at`] 逐位相同）。
+    #[must_use]
+    pub fn value_at_binary(&self, tick: u64) -> Option<f32> {
+        let len = self.winners.len();
+        if len == 0 {
+            return None;
+        }
+        if tick < self.first_tick {
+            return Some(self.first_value);
+        }
+        let idx = self.winners.partition_point(|p| p.tick <= tick);
+        let low = idx - 1;
+        if idx == len {
+            Some(self.winners[low].value)
+        } else {
+            Some(interpolate(&self.winners[low], &self.winners[idx], tick))
+        }
+    }
+}
+
 impl YebanProjectV1 {
     /// 取出目标对应的自动化泳道；音轨不存在或该目标没有泳道都返回 `None`。
     #[must_use]

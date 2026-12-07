@@ -4773,8 +4773,16 @@ impl LfoSpan<'_> {
             }
         }
         (
-            libm::exp2f(pitch_cents / 1200.0),
-            libm::powf(10.0, amp_db / 20.0),
+            if pitch_cents == 0.0 {
+                1.0
+            } else {
+                libm::exp2f(pitch_cents / 1200.0)
+            },
+            if amp_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, amp_db / 20.0)
+            },
             fil_cents,
             res_db,
         )
@@ -7104,10 +7112,122 @@ pub enum BusKind {
     Reverb,
 }
 
+/// 摊平期预构建的按 MIDI 键位与 CC 触发分组的区域下标索引（升序）。
+///
+/// 让实时回调 `trigger_event` 与 `round_robin_fallback` 从 O(全表区域数) 降到
+/// O(该键候选区域数)，零分配且与全表顺序扫描**逐位一致**。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RegionKeyIndex {
+    note_on_ranges: [(u32, u32); 128],
+    note_on_indices: Vec<u16>,
+    release_ranges: [(u32, u32); 128],
+    release_indices: Vec<u16>,
+    cc_indices: Vec<u16>,
+}
+
+impl RegionKeyIndex {
+    fn build(regions: &[PreparedRegion]) -> Self {
+        let mut note_on_counts = [0u32; 128];
+        let mut release_counts = [0u32; 128];
+        let mut cc_indices = Vec::new();
+        for (idx, region) in regions.iter().enumerate() {
+            let Ok(idx_u16) = u16::try_from(idx) else {
+                break;
+            };
+            let km = region.key_mask();
+            for key in 0..128usize {
+                if (km[key >> 6] & (1u64 << (key & 63))) != 0 {
+                    note_on_counts[key] += 1;
+                }
+            }
+            let rkm = region.release_key_mask();
+            if rkm != [0u64; 2] {
+                for key in 0..128usize {
+                    if (rkm[key >> 6] & (1u64 << (key & 63))) != 0 {
+                        release_counts[key] += 1;
+                    }
+                }
+            }
+            if !region.cc_trigger_gates().is_empty() {
+                cc_indices.push(idx_u16);
+            }
+        }
+        let mut note_on_ranges = [(0u32, 0u32); 128];
+        let mut note_on_cursor = [0usize; 128];
+        let mut total_note_on = 0u32;
+        for key in 0..128 {
+            let count = note_on_counts[key];
+            note_on_ranges[key] = (total_note_on, total_note_on + count);
+            note_on_cursor[key] = total_note_on as usize;
+            total_note_on += count;
+        }
+        let mut release_ranges = [(0u32, 0u32); 128];
+        let mut release_cursor = [0usize; 128];
+        let mut total_release = 0u32;
+        for key in 0..128 {
+            let count = release_counts[key];
+            release_ranges[key] = (total_release, total_release + count);
+            release_cursor[key] = total_release as usize;
+            total_release += count;
+        }
+        let mut note_on_indices = vec![0u16; total_note_on as usize];
+        let mut release_indices = vec![0u16; total_release as usize];
+        for (idx, region) in regions.iter().enumerate() {
+            let Ok(idx_u16) = u16::try_from(idx) else {
+                break;
+            };
+            let km = region.key_mask();
+            for key in 0..128usize {
+                if (km[key >> 6] & (1u64 << (key & 63))) != 0 {
+                    let pos = note_on_cursor[key];
+                    note_on_indices[pos] = idx_u16;
+                    note_on_cursor[key] = pos + 1;
+                }
+            }
+            let rkm = region.release_key_mask();
+            if rkm != [0u64; 2] {
+                for key in 0..128usize {
+                    if (rkm[key >> 6] & (1u64 << (key & 63))) != 0 {
+                        let pos = release_cursor[key];
+                        release_indices[pos] = idx_u16;
+                        release_cursor[key] = pos + 1;
+                    }
+                }
+            }
+        }
+        Self {
+            note_on_ranges,
+            note_on_indices,
+            release_ranges,
+            release_indices,
+            cc_indices,
+        }
+    }
+
+    #[inline]
+    fn note_on_for(&self, note: u8) -> &[u16] {
+        let (start, end) = self.note_on_ranges[usize::from(note & 0x7F)];
+        &self.note_on_indices[start as usize..end as usize]
+    }
+
+    #[inline]
+    fn release_for(&self, note: u8) -> &[u16] {
+        let (start, end) = self.release_ranges[usize::from(note & 0x7F)];
+        &self.release_indices[start as usize..end as usize]
+    }
+
+    #[inline]
+    fn cc_triggers(&self) -> &[u16] {
+        &self.cc_indices
+    }
+}
+
 /// **摊平后的 SFZ 表**（实时回调唯一能读的形态；字段文档见各字段注释与模块头）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedSfz {
     regions: Vec<PreparedRegion>,
+    /// 按键位与 CC 触发预建的候选区域下标表（Box 隔离，对 `PreparedSfz` 只加 8 字节）。
+    key_index: Box<RegionKeyIndex>,
     /// ⭐ **去重后的样本表**：每个被区域引用的 `sample_path` 至多一份。
     samples: Vec<PreparedSample>,
     /// ⭐ **portamento 的 pitch 包络表**（区域用 `u16` 下标指进来）。
@@ -7578,8 +7698,10 @@ impl PreparedSfz {
         let has_rand = regions.iter().any(|region| {
             region.has_rand_gate() || region.offset_random() > 0 || region.amp_random_db() > 0.0
         });
+        let key_index = Box::new(RegionKeyIndex::build(&regions));
         Ok(Self {
             regions,
+            key_index,
             samples,
             pitch_egs,
             eg_defs,
@@ -7679,8 +7801,10 @@ impl PreparedSfz {
         let has_rand = regions.iter().any(|region| {
             region.has_rand_gate() || region.offset_random() > 0 || region.amp_random_db() > 0.0
         });
+        let key_index = Box::new(RegionKeyIndex::build(&regions));
         Ok(Self {
             regions,
+            key_index,
             samples,
             pitch_egs,
             eg_defs,
@@ -8033,6 +8157,24 @@ impl PreparedSfz {
         let start = usize::from(region.var_first);
         let end = start.saturating_add(usize::from(region.var_count));
         self.var_defs.get(start..end).unwrap_or(&[])
+    }
+
+    /// 某 MIDI 键的 note-on 候选区域下标（升序，零分配）。
+    #[inline]
+    fn note_on_region_indices(&self, note: u8) -> &[u16] {
+        self.key_index.note_on_for(note)
+    }
+
+    /// 某 MIDI 键的 release 候选区域下标（升序，零分配）。
+    #[inline]
+    fn release_region_indices(&self, note: u8) -> &[u16] {
+        self.key_index.release_for(note)
+    }
+
+    /// CC 触发候选区域下标（升序，零分配）。
+    #[inline]
+    fn cc_trigger_region_indices(&self) -> &[u16] {
+        self.key_index.cc_triggers()
     }
 
     /// ⭐ **参与轮替的区域数**（`seq_length > 1` 的条数；**现算**，O(区域数)）。
@@ -11509,7 +11651,17 @@ impl SfzVoicePool {
         } else {
             None
         };
-        for (region_index, region) in plan.regions().iter().enumerate() {
+        let regions = plan.regions();
+        let candidate_indices: &[u16] = if is_note_on {
+            plan.note_on_region_indices(note)
+        } else if is_cc {
+            plan.cc_trigger_region_indices()
+        } else {
+            plan.release_region_indices(note)
+        };
+        for &raw_region_index in candidate_indices {
+            let region_index = usize::from(raw_region_index);
+            let region = &regions[region_index];
             // ⭐ 事件族决定读**哪一张**掩码（note-on / 释放）；再叠一次 `responds_to`
             // 是为了让"踏板语义"这一层留在**触发期**（掩码只编码事件族，不编码踏板）。
             let accepted = if is_note_on {
@@ -13229,7 +13381,15 @@ impl SfzVoicePool {
         event: yeban_sfz::instrument::TriggerEvent,
     ) -> Option<u16> {
         let mut first: Option<u16> = None;
-        for (index, region) in plan.regions().iter().enumerate() {
+        let regions = plan.regions();
+        let candidate_indices: &[u16] = if event == yeban_sfz::instrument::TriggerEvent::NoteOn {
+            plan.note_on_region_indices(note)
+        } else {
+            plan.release_region_indices(note)
+        };
+        for &raw_index in candidate_indices {
+            let index = usize::from(raw_index);
+            let region = &regions[index];
             // ⭐ 兜底与主循环**同一张**事件掩码（本片）：note-off 只在释放族里兜底。
             let accepted = if event == yeban_sfz::instrument::TriggerEvent::NoteOn {
                 region.accepts(note, velocity)

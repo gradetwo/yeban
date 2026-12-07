@@ -1096,53 +1096,80 @@ fn band_energies_per_beat(
 /// 并行（(c) 30 ms 线）：帧级 FFT 用 rayon 并行（每块自带 plan），每帧先算出
 /// 自己的 8 频段功率小计；归约恒按**帧序**顺序累加，且每帧内按 bin 升序累加
 /// ——与原顺序实现的浮点累加顺序逐字相同，结果逐位一致、与线程数无关。
-fn band_energies_for_beats(
-    audio: Option<&AudioInput<'_>>,
-    tempo: &TempoMap,
-    beats: &[usize],
-) -> Vec<[f32; 8]> {
-    let mut rows = vec![[BAND_DB_FLOOR; 8]; beats.len()];
-    let Some(audio) = audio else {
-        return rows;
-    };
-    if beats.is_empty() || audio.frames() < STFT_WINDOW {
-        return rows;
-    }
-    // 拍 → 结果行下标（同一拍在 `beats` 中只出现一次，调用方保证）。
-    let wanted: BTreeMap<usize, usize> = beats.iter().enumerate().map(|(i, &b)| (b, i)).collect();
-    let sample_rate = f64::from(audio.sample_rate);
-    // Hann 窗与其能量和（Parseval 归一化用）。
+/// 预计算 Hann 窗与其能量和（Parseval 归一化用）。
+fn build_hann_window() -> (Vec<f64>, f64) {
     let mut window = vec![0.0f64; STFT_WINDOW];
     for (n, slot) in window.iter_mut().enumerate() {
         *slot = 0.5
             * (1.0 - libm::cos(2.0 * std::f64::consts::PI * n as f64 / (STFT_WINDOW as f64 - 1.0)));
     }
     let window_power: f64 = window.iter().map(|w| w * w).sum();
-    // bin→频段表：每帧 2047 个 bin 各做一次 8 段线性查表太贵（约 1150 万次），
-    // 改为每采样率只算一次（2048 项），帧循环里只做数组下标。表内容与
-    // band_index_for_freq 逐位一致，数值不受影响。
+    (window, window_power)
+}
+
+/// 预计算 STFT bin → 8 频段下标表。
+fn build_bin_band(sample_rate: f64) -> [Option<usize>; STFT_WINDOW / 2] {
     let mut bin_band = [None; STFT_WINDOW / 2];
     for (k, slot) in bin_band.iter_mut().enumerate().skip(1) {
         *slot = band_index_for_freq(k as f64 * sample_rate / STFT_WINDOW as f64);
     }
-    // 帧序表与每帧归属的拍（帧中心时刻定拍，与 FFT 无关：不想要的拍的帧
-    // 直接跳过 FFT，这是增量重算只付变化小节成本的关键）。
-    let frames_total = audio.frames();
+    bin_band
+}
+
+/// 预计算每一 STFT 帧中心所属的拍号。
+fn build_frame_beat(frames_total: usize, sample_rate: f32, tempo: &TempoMap) -> Vec<usize> {
+    if frames_total < STFT_WINDOW {
+        return Vec::new();
+    }
     let num_frames = (frames_total - STFT_WINDOW) / STFT_HOP + 1;
-    let frame_beat: Vec<usize> = (0..num_frames)
+    (0..num_frames)
         .map(|frame| {
-            let center_sec = (frame * STFT_HOP + STFT_WINDOW / 2) as f32 / audio.sample_rate;
+            let center_sec = (frame * STFT_HOP + STFT_WINDOW / 2) as f32 / sample_rate;
             tempo.sec_to_beat(center_sec) as usize
         })
-        .collect();
+        .collect()
+}
+
+fn band_energies_for_beats(
+    audio: Option<&AudioInput<'_>>,
+    tempo: &TempoMap,
+    beats: &[usize],
+) -> Vec<[f32; 8]> {
+    let Some(audio) = audio else {
+        return vec![[BAND_DB_FLOOR; 8]; beats.len()];
+    };
+    if beats.is_empty() || audio.frames() < STFT_WINDOW {
+        return vec![[BAND_DB_FLOOR; 8]; beats.len()];
+    }
+    let (window, window_power) = build_hann_window();
+    let bin_band = build_bin_band(f64::from(audio.sample_rate));
+    let frame_beat = build_frame_beat(audio.frames(), audio.sample_rate, tempo);
+    band_energies_for_beats_prepared(audio, beats, &window, window_power, &bin_band, &frame_beat)
+}
+
+fn band_energies_for_beats_prepared(
+    audio: &AudioInput<'_>,
+    beats: &[usize],
+    window: &[f64],
+    window_power: f64,
+    bin_band: &[Option<usize>; STFT_WINDOW / 2],
+    frame_beat: &[usize],
+) -> Vec<[f32; 8]> {
+    let mut rows = vec![[BAND_DB_FLOOR; 8]; beats.len()];
+    if beats.is_empty() || audio.frames() < STFT_WINDOW {
+        return rows;
+    }
+    // 拍 → 结果行下标（同一拍在 `beats` 中只出现一次，调用方保证）。
+    let wanted: BTreeMap<usize, usize> = beats.iter().enumerate().map(|(i, &b)| (b, i)).collect();
+    let num_frames = frame_beat.len();
     let todo: Vec<usize> = (0..num_frames)
         .filter(|&frame| wanted.contains_key(&frame_beat[frame]))
         .collect();
     // 帧级并行：按块并行（每块一张自己的 realfft plan，块内复用输入/输出
     // 缓冲）；collect 保块序，块内保帧序 ⇒ 展开后恒为帧序。
     let samples = audio.samples;
-    let window_ref = &window;
-    let bin_band_ref = &bin_band;
+    let window_ref = window;
+    let bin_band_ref = bin_band;
     let chunks: Vec<Vec<(usize, [f64; 8])>> = todo
         .par_chunks(64)
         .map(|chunk| {
@@ -1654,19 +1681,6 @@ fn tempo_digest(score: &ScoreInput) -> u64 {
     hash
 }
 
-/// 某小节（0-based）内发声的轨道集合（有音符与之重叠即发声）。
-fn sounding_tracks(score: &ScoreInput, bar: usize) -> std::collections::BTreeSet<u32> {
-    let bpb = score.beats_per_bar();
-    let bar_start = bar as f32 * bpb as f32;
-    let bar_end = bar_start + bpb as f32;
-    score
-        .notes
-        .iter()
-        .filter(|note| note.start_beat < bar_end && note_end(note) > bar_start)
-        .map(|note| note.track)
-        .collect()
-}
-
 /// 全曲每小节的双键哈希（设计稿 §9.3 的小节级双键哈希表）。
 ///
 /// 小节数 = 谱面末端折算（音频时长不在本层视野：渲染侧以谱面小节为准，
@@ -1681,20 +1695,69 @@ fn sounding_tracks(score: &ScoreInput, bar: usize) -> std::collections::BTreeSet
 #[must_use]
 pub fn bar_hashes(score: &ScoreInput, track_fingerprints: &BTreeMap<u32, u64>) -> Vec<BarHashPair> {
     let bpb = score.beats_per_bar().max(1);
+    let bpb_f = bpb as f32;
     let score_end_beat = score
         .notes
         .iter()
         .fold(0.0f32, |max, note| max.max(note_end(note)));
-    let total_bars = (score_end_beat / bpb as f32).ceil().max(0.0) as usize;
-    let score_hashes: Vec<u64> = (0..total_bars)
-        .map(|bar| score_bar_hash(score, bar))
+    let total_bars = (score_end_beat / bpb_f).ceil().max(0.0) as usize;
+    if total_bars == 0 {
+        return Vec::new();
+    }
+    // 单趟分桶：把每条音符只挂到它覆盖的小节里（O(Notes) 替代 O(Bars × Notes)），
+    // 并按与 `score_bar_hash` 逐字相同的重叠谓词过滤，哈希逐位一致。
+    let mut bar_notes: Vec<Vec<&NoteEvent>> = vec![Vec::new(); total_bars];
+    let mut bar_tracks: Vec<std::collections::BTreeSet<u32>> =
+        vec![std::collections::BTreeSet::new(); total_bars];
+    for note in &score.notes {
+        let end = note_end(note);
+        if end <= 0.0 {
+            continue;
+        }
+        let first_bar = (note.start_beat / bpb_f).floor().max(0.0) as usize;
+        let last_bar_excl = (end / bpb_f).ceil().max(0.0) as usize;
+        let hi = last_bar_excl.min(total_bars);
+        for bar in first_bar..hi {
+            let bar_start = bar as f32 * bpb_f;
+            let bar_end = bar_start + bpb_f;
+            if note.start_beat < bar_end && end > bar_start {
+                bar_notes[bar].push(note);
+                bar_tracks[bar].insert(note.track);
+            }
+        }
+    }
+    let score_hashes: Vec<u64> = bar_notes
+        .into_iter()
+        .map(|mut notes| {
+            notes.sort_by(|a, b| {
+                a.start_beat
+                    .to_bits()
+                    .cmp(&b.start_beat.to_bits())
+                    .then(a.midi.cmp(&b.midi))
+                    .then(a.track.cmp(&b.track))
+                    .then(a.duration_beats.to_bits().cmp(&b.duration_beats.to_bits()))
+                    .then(a.velocity.cmp(&b.velocity))
+                    .then(a.is_percussion.cmp(&b.is_percussion))
+            });
+            let mut hash = FNV_OFFSET_BASIS;
+            hash = fnv_mix_u64(hash, notes.len() as u64);
+            for note in notes {
+                hash = fnv_mix_f32(hash, note.start_beat);
+                hash = fnv_mix_f32(hash, note.duration_beats);
+                hash = fnv_mix_u64(hash, u64::from(note.midi));
+                hash = fnv_mix_u64(hash, u64::from(note.velocity));
+                hash = fnv_mix_u64(hash, u64::from(note.track));
+                hash = fnv_mix_u64(hash, u64::from(note.is_percussion));
+            }
+            hash
+        })
         .collect();
     let tempo = tempo_digest(score);
     (0..total_bars)
         .map(|bar| {
-            let mut sounding = sounding_tracks(score, bar);
+            let mut sounding = bar_tracks[bar].clone();
             if bar > 0 {
-                sounding.extend(sounding_tracks(score, bar - 1));
+                sounding.extend(bar_tracks[bar - 1].iter().copied());
             }
             let mut audio = FNV_OFFSET_BASIS;
             audio = fnv_mix_u64(audio, score_hashes[bar]);
@@ -1812,6 +1875,14 @@ pub fn detect_frequency_clash_cached(
     // 双键：音频键提供 [k, k+1] 失效窗，指纹提供按轨失效。
     let fingerprints_by_track: BTreeMap<u32, u64> = BTreeMap::new();
     let hashes = bar_hashes(score, &fingerprints_by_track);
+    let tempo_hash = tempo_digest(score);
+    let empty_bar_hash = fnv_mix_u64(FNV_OFFSET_BASIS, 0);
+    // 跨分轨复用的 STFT 预计算表：Hann 窗只算一次，采样率/帧数相同的分轨共享 bin_band 与 frame_beat。
+    let mut hann_cache: Option<(Vec<f64>, f64)> = None;
+    let mut cached_sr_bits: Option<u32> = None;
+    let mut cached_bin_band: Option<[Option<usize>; STFT_WINDOW / 2]> = None;
+    let mut cached_frame_key: Option<(u32, usize)> = None;
+    let mut cached_frame_beat: Vec<usize> = Vec::new();
     let per_stem: Vec<Vec<[f32; 8]>> = stems
         .iter()
         .enumerate()
@@ -1821,29 +1892,30 @@ pub fn detect_frequency_clash_cached(
                 .copied()
                 .unwrap_or_else(|| stem_sample_fingerprint(&stem.audio));
             let mut rows = vec![[BAND_DB_FLOOR; 8]; total_beats];
+            // 把本轨所有缓存未命中的小节一次性合批送进 `band_energies_for_beats_prepared`，
+            // 避免每小节重复建 Hann 窗、扫全曲帧表、初始化 RealFftPlanner。
+            let mut missed_bars: Vec<(u32, u64, usize, usize)> = Vec::new();
+            let mut missed_beats: Vec<usize> = Vec::new();
             for bar in 0..total_bars {
                 let beat_start = bar * bpb;
                 let beat_end = ((bar + 1) * bpb).min(total_beats);
                 if beat_start >= beat_end {
                     continue;
                 }
-                // 小节键：音频键（谱面侧）+ 本轨指纹。谱面小节数可能小于
-                // 音频小节数（纯音频尾巴）：越界小节的音频键按空小节
-                // 谱面键现算，口径与 bar_hashes 的定义衔接。
                 let audio_key = if bar < hashes.len() {
                     hashes[bar].audio
                 } else {
+                    let prev_score = if bar > 0 && bar - 1 < hashes.len() {
+                        hashes[bar - 1].score
+                    } else if bar > 0 {
+                        empty_bar_hash
+                    } else {
+                        0
+                    };
                     let mut hash = FNV_OFFSET_BASIS;
-                    hash = fnv_mix_u64(hash, score_bar_hash(score, bar));
-                    hash = fnv_mix_u64(
-                        hash,
-                        if bar > 0 {
-                            score_bar_hash(score, bar - 1)
-                        } else {
-                            0
-                        },
-                    );
-                    hash = fnv_mix_u64(hash, tempo_digest(score));
+                    hash = fnv_mix_u64(hash, empty_bar_hash);
+                    hash = fnv_mix_u64(hash, prev_score);
+                    hash = fnv_mix_u64(hash, tempo_hash);
                     hash
                 };
                 let key = fnv_mix_u64(audio_key, fingerprint);
@@ -1856,11 +1928,41 @@ pub fn detect_frequency_clash_cached(
                     stats.reused_beats += beat_end - beat_start;
                     continue;
                 }
-                let beats: Vec<usize> = (beat_start..beat_end).collect();
-                let computed = band_energies_for_beats(Some(&stem.audio), &tempo, &beats);
-                rows[beat_start..beat_end].clone_from_slice(&computed);
-                cache.entries.insert(cache_key, (key, computed));
-                stats.computed_beats += beat_end - beat_start;
+                missed_bars.push((bar as u32, key, beat_start, beat_end));
+                missed_beats.extend(beat_start..beat_end);
+            }
+            if !missed_beats.is_empty() {
+                let (window, window_power) = hann_cache.get_or_insert_with(build_hann_window);
+                let sr_bits = stem.audio.sample_rate.to_bits();
+                if cached_sr_bits != Some(sr_bits) {
+                    cached_bin_band = Some(build_bin_band(f64::from(stem.audio.sample_rate)));
+                    cached_sr_bits = Some(sr_bits);
+                }
+                let frame_key = (sr_bits, stem.audio.frames());
+                if cached_frame_key != Some(frame_key) {
+                    cached_frame_beat =
+                        build_frame_beat(stem.audio.frames(), stem.audio.sample_rate, &tempo);
+                    cached_frame_key = Some(frame_key);
+                }
+                let computed_all = band_energies_for_beats_prepared(
+                    &stem.audio,
+                    &missed_beats,
+                    window,
+                    *window_power,
+                    cached_bin_band.as_ref().expect("bin_band initialized"),
+                    &cached_frame_beat,
+                );
+                let mut offset = 0usize;
+                for (bar_u32, key, beat_start, beat_end) in missed_bars {
+                    let count = beat_end - beat_start;
+                    let slice = &computed_all[offset..offset + count];
+                    rows[beat_start..beat_end].clone_from_slice(slice);
+                    cache
+                        .entries
+                        .insert((stem.track_id.to_string(), bar_u32), (key, slice.to_vec()));
+                    stats.computed_beats += count;
+                    offset += count;
+                }
             }
             rows
         })
@@ -2364,6 +2466,18 @@ fn analyze_impl(
     };
     let mut sorted_markers: Vec<&SectionMarker> = score.markers.iter().collect();
     sorted_markers.sort_by_key(|a| a.bar);
+    // 单趟预聚合每小节音符力度和与计数（O(Notes) 替代 O(Bars × Notes)）。
+    let mut bar_vel_sum = vec![0.0f32; total_bars];
+    let mut bar_vel_count = vec![0u32; total_bars];
+    for note in &score.notes {
+        if note.start_beat >= 0.0 {
+            let bar = (note.start_beat / bpb_f).floor() as usize;
+            if bar < total_bars {
+                bar_vel_sum[bar] += f32::from(note.velocity) / 127.0;
+                bar_vel_count[bar] += 1;
+            }
+        }
+    }
     for bar in 0..total_bars {
         let bar_start_beat = bar * bpb as usize;
         let bar_end_beat = ((bar + 1) * bpb as usize).min(total_beats);
@@ -2391,27 +2505,17 @@ fn analyze_impl(
         let bar_end_sec = tempo.beat_to_sec(bar_end_beat as f32);
         let bar_center_sec = tempo.beat_to_sec(bar_start_beat as f32 + bpb_f / 2.0);
         let (_, short_term) = loudness.at(bar_center_sec);
-        let momentary_max = loudness
-            .times
+        // `loudness.times` 单调递增：二分定位 [bar_start_sec, bar_end_sec) 窗口。
+        let lo_idx = loudness.times.partition_point(|&t| t < bar_start_sec);
+        let hi_idx = loudness.times.partition_point(|&t| t < bar_end_sec);
+        let momentary_max = loudness.momentary[lo_idx..hi_idx]
             .iter()
-            .zip(loudness.momentary.iter())
-            .filter(|(t, _)| **t >= bar_start_sec && **t < bar_end_sec)
-            .map(|(_, &m)| sanitize_lufs(m))
+            .map(|&m| sanitize_lufs(m))
             .fold(NO_LOUDNESS_READING_LUFS, f32::max);
-        let score_dyn = {
-            let velocities: Vec<f32> = score
-                .notes
-                .iter()
-                .filter(|n| {
-                    n.start_beat >= bar_start_beat as f32 && n.start_beat < bar_end_beat as f32
-                })
-                .map(|n| f32::from(n.velocity) / 127.0)
-                .collect();
-            if velocities.is_empty() {
-                0.0
-            } else {
-                velocities.iter().sum::<f32>() / velocities.len() as f32
-            }
+        let score_dyn = if bar_vel_count[bar] == 0 {
+            0.0
+        } else {
+            bar_vel_sum[bar] / bar_vel_count[bar] as f32
         };
         let bands = if bar_beats == 0 {
             [BAND_DB_FLOOR; 8]

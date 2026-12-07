@@ -278,11 +278,24 @@ impl PerNoteEq {
     /// 位置跨调用连续推进；输出长度不足输入时只处理前 `output.len()` 个采样。
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) -> usize {
         let n = input.len().min(output.len());
+        if n == 0 {
+            return 0;
+        }
+        let block_start = self.position;
+        if self.entries.iter().all(|e| block_start >= e.end) {
+            output[..n].copy_from_slice(&input[..n]);
+            self.position += n as u64;
+            self.processed_samples += n as u64;
+            return n;
+        }
         for i in 0..n {
-            let pos = self.position + i as u64;
-            let x = input[i];
-            let mut y = x;
+            let pos = block_start + i as u64;
+            let mut y = input[i];
             for entry in &mut self.entries {
+                // 区间结束后 `envelope(pos)` 永久为 0.0（直到 `reset()`），跳过 biquad 与旧实现逐位一致。
+                if pos >= entry.end {
+                    continue;
+                }
                 // 湿路入口过 finite_or_zero（干路原样透传）：递归 biquad
                 // 一旦吃进 NaN 就永久中毒；干路的 NaN 在区间外逐位保留。
                 let wet = entry.filter.process_sample(finite_or_zero(y));

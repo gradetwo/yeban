@@ -554,8 +554,10 @@ pub struct Compressor {
     alpha_release: f32,
     /// 光滑后的输入**均方**（线性功率，`≥` [`POWER_FLOOR`]）。弹道状态在这里。
     mean_square: f32,
-    /// 由 [`Self::mean_square`] 派生的输入电平（dBFS，`≥` [`MIN_LEVEL_DB`]）。
-    level_db: f32,
+    /// 下拐点以下的安全功率阈值（`10^((threshold - knee/2)/10) * 0.999`）。
+    /// `mean_square <= knee_low_power` 时静态曲线恒为 `0 dB`（线性目标恒 `1.0`），
+    /// 逐样本路径直接跳过 `log10f` 与 `exp2f`。
+    knee_low_power: f32,
     /// 本帧的压缩增益（线性，`[0, 1]`）。**弹道状态在这一级**。
     ///
     /// dB 读数（[`Self::gain_db`]）由它**按需**派生（`gain_to_db` 的 `log2`
@@ -585,6 +587,8 @@ impl Compressor {
     pub fn new(params: CompressorParams, sample_rate: f32) -> Self {
         let params = params.sanitised();
         let sample_rate = sanitise_sample_rate(sample_rate);
+        let knee_low_db = params.threshold_db - params.knee_db * 0.5;
+        let knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
         Self {
             params,
             sample_rate,
@@ -592,7 +596,7 @@ impl Compressor {
             alpha_attack: one_pole_alpha(params.attack_s, sample_rate),
             alpha_release: one_pole_alpha(params.release_s, sample_rate),
             mean_square: 0.0,
-            level_db: MIN_LEVEL_DB,
+            knee_low_power,
             gain_lin: 1.0,
             min_gain_lin: 1.0,
             makeup_gain: db_to_gain(params.makeup_db),
@@ -616,6 +620,8 @@ impl Compressor {
         self.alpha_detector = one_pole_alpha(self.params.detector_s, self.sample_rate);
         self.alpha_attack = one_pole_alpha(self.params.attack_s, self.sample_rate);
         self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
+        let knee_low_db = self.params.threshold_db - self.params.knee_db * 0.5;
+        self.knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
         self.makeup_gain = db_to_gain(self.params.makeup_db);
     }
 
@@ -631,7 +637,6 @@ impl Compressor {
     /// `gain_lin` 回到 1（⇒ [`Self::gain_db`] 回到 0 dB）。
     pub fn reset(&mut self) {
         self.mean_square = 0.0;
-        self.level_db = MIN_LEVEL_DB;
         self.gain_lin = 1.0;
         self.min_gain_lin = 1.0;
         self.max_reduction_db = 0.0;
@@ -667,8 +672,8 @@ impl Compressor {
 
     /// 由 [`Self::mean_square`] 派生的输入电平估计（dBFS，`≥` [`MIN_LEVEL_DB`]）。
     #[must_use]
-    pub const fn level_db(&self) -> f32 {
-        self.level_db
+    pub fn level_db(&self) -> f32 {
+        10.0 * libm::log10f(self.mean_square.max(POWER_FLOOR))
     }
 
     /// 当前**压缩**增益（dB，`≤ 0`）。**不含** makeup。
@@ -733,17 +738,19 @@ impl Compressor {
             0.0
         };
 
-        // ③ 电平：10·log10(ms)，均方先钳到 POWER_FLOOR ⇒ 结果恒 ≥ MIN_LEVEL_DB（§6）。
-        self.level_db = 10.0 * libm::log10f(self.mean_square.max(POWER_FLOOR));
-
-        // ④ 静态曲线（纯函数，无状态）。
-        let target_gain_db = gain_db_for(self.level_db, self.params);
-
-        // ⑤ 增益弹道：**线性增益域**一阶低通（模块注释 §3.3）。
-        //    目标是 db_to_gain(target)，它恒在 [0, 1]；增益向更小走用起振、
-        //    向更大走用释放。线性域保证 `t = τ` ⇒ 63.2%（幅度），且静音附近
-        //    的目标恰是 0.0，不会重现 §3.1 的 dB 斜率放大。
-        let target_gain = db_to_gain(target_gain_db);
+        // ③④⑤ 阈值下拐点以下直接免掉 `log10f` 与 `exp2f`（静态曲线恒为 0 dB ⇒ 目标增益恒 1.0）。
+        let ms_clamped = self.mean_square.max(POWER_FLOOR);
+        let target_gain = if ms_clamped <= self.knee_low_power {
+            1.0
+        } else {
+            let level_db = 10.0 * libm::log10f(ms_clamped);
+            let target_gain_db = gain_db_for(level_db, self.params);
+            if target_gain_db == 0.0 {
+                1.0
+            } else {
+                db_to_gain(target_gain_db)
+            }
+        };
         let alpha_gain = if target_gain < self.gain_lin {
             self.alpha_attack
         } else {

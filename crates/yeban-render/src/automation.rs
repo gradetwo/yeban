@@ -70,6 +70,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use yeban_dsp::channel_strip::ChannelStripParams;
 use yeban_dsp::smoothing::ParamSmoother;
 use yeban_engine::sfz_instrument::CcSeedTable;
+use yeban_model::automation::CompiledAutomationLane;
 use yeban_model::ids::macro_cascade_point_id;
 use yeban_model::time_math::TempoMap;
 use yeban_model::{AutomationLane, AutomationTarget, EntityId, PPQ, TrackV3, YebanProjectV1};
@@ -119,8 +120,12 @@ pub fn tick_at_frame(frame: u64, bpm: f64, sample_rate: u32) -> u64 {
 struct MacroLaneSource {
     /// 映射振幅，**目标单位**（[`yeban_model::MacroMapping::depth`]）。
     depth: f32,
-    /// 宏位置曲线（`0.0..=1.0`；`value_at` 是模型层的唯一插值）。
-    lane: AutomationLane,
+    /// 预编译的宏位置曲线（`0.0..=1.0`；与 `AutomationLane::value_at` 逐位一致）。
+    lane: CompiledAutomationLane,
+    /// 宏曲线原始点数（读数用）。
+    point_count: usize,
+    /// 宏曲线是否处处为 `0.0`（构造期一次判定）。
+    all_zero: bool,
 }
 
 /// 目标泳道上是否已有这条映射的**两个**确定性物化点。
@@ -198,7 +203,9 @@ impl MacroCascade {
                     {
                         sources.push(MacroLaneSource {
                             depth: mapping.depth,
-                            lane: lane.clone(),
+                            lane: CompiledAutomationLane::from_lane(lane),
+                            point_count: lane.points.len(),
+                            all_zero: lane.points.values().all(|point| point.value == 0.0),
                         });
                     }
                 }
@@ -213,9 +220,9 @@ impl MacroCascade {
     }
 
     /// 级联在 `tick` 处的偏移（**目标单位**）。
-    fn offset_at(&self, tick: u64) -> f32 {
+    fn offset_at(&mut self, tick: u64) -> f32 {
         let mut offset = 0.0_f32;
-        for source in &self.sources {
+        for source in &mut self.sources {
             if let Some(value) = source.lane.value_at(tick)
                 && value.is_finite()
             {
@@ -225,22 +232,24 @@ impl MacroCascade {
         offset
     }
 
+    /// 重置全部宏泳道游标。
+    fn reset(&mut self) {
+        for source in &mut self.sources {
+            source.lane.reset();
+        }
+    }
+
     /// 级联是否**处处**为 0（⇒ 目标可与没有宏泳道时逐位相同）。
     ///
     /// 分段插值在两端的点都为 0 时整段恒 0（边界是保持）⇒ 所有点都是 `0.0`
     /// 就是充要条件。
     fn is_zero(&self) -> bool {
-        self.sources
-            .iter()
-            .all(|source| source.lane.points.values().all(|point| point.value == 0.0))
+        self.sources.iter().all(|source| source.all_zero)
     }
 
     /// 宏曲线上的点数（读数用）。
     fn points(&self) -> usize {
-        self.sources
-            .iter()
-            .map(|source| source.lane.points.len())
-            .sum()
+        self.sources.iter().map(|source| source.point_count).sum()
     }
 }
 
@@ -268,16 +277,14 @@ pub fn macro_cascade_reaches(project: &YebanProjectV1, target: &AutomationTarget
 /// [`Self::apply_gain_block`]，它把静态主推子一起乘进来（主总线没有源可乘）。
 #[derive(Clone, Debug)]
 pub struct TrackGainAutomation {
-    /// 被自动化的目标（永远是 `TrackVolume`）。
-    target: AutomationTarget,
     /// 静态推子的 dB 值（`TrackV3::volume_db`）。
     static_db: f32,
     /// 静态推子的线性增益 = `db_to_linear(static_db)`。
     static_gain: f32,
     /// 曲线是否**处处**等于静态推子 ⇒ 恒等快路径。
     identity: bool,
-    /// 只含本轨的最小求值工程（见模块文档）。
-    evaluator: YebanProjectV1,
+    /// 预编译的目标泳道（构造期已完成目标对账与排序，顺序求值 O(1) 均摊）。
+    compiled_lane: CompiledAutomationLane,
     /// 5 ms 一阶低通。
     smoother: ParamSmoother,
     /// 工程速度表（tick ↔ 帧；空表 = 恒定 `project.bpm`，与接线前逐位相同）。
@@ -369,34 +376,16 @@ impl TrackGainAutomation {
         let identity = !target_exists || (lane_identity && macro_cascade.is_zero());
         let evaluable = target_exists && (evaluable || macro_cascade.has_sources());
         let points = points + macro_cascade.points();
-        // 最小求值工程：只放本轨，泳道键/值原样克隆（`automation_value_at` 的目标
-        // 对账只看 `tracks` 里有没有这条轨）。没有泳道时也放一条空轨，保证目标对账
-        // 与真实工程同解。`SendGain` 还要求那条**路由边**存在，因此克隆它（逐字段，
-        // 不改原工程）；没有这条边时 `target_exists` 已是 `false`，构造的工程不会
-        // 被求值（恒等快路径）。
-        let mut evaluator = YebanProjectV1::default();
-        let mut track = TrackV3 {
-            id: track_id,
-            volume_db: static_db,
-            ..TrackV3::default()
-        };
-        if let Some(track_ref) = project.tracks.get(&track_id) {
-            track.automation_lanes = track_ref.automation_lanes.clone();
-        }
-        evaluator.tracks.insert(track_id, track);
-        if let AutomationTarget::SendGain { edge_id, .. } = target
-            && let Some(edge) = project.routing_graph.edges.get(&edge_id)
-        {
-            evaluator.routing_graph.edges.insert(edge_id, *edge);
-        }
+        // 构造期完成目标对账与预编译（与 `YebanProjectV1::automation_value_at` 逐位一致），
+        // 块循环里 O(1) 均摊游标求值，不再克隆最小工程或逐块线性扫 `BTreeMap`。
+        let compiled_lane = CompiledAutomationLane::from_project(project, &target);
         #[allow(clippy::cast_precision_loss)]
         let smoother = ParamSmoother::with_default_time(sample_rate as f32);
         let mut automation = Self {
-            target,
             static_db,
             static_gain,
             identity,
-            evaluator,
+            compiled_lane,
             smoother,
             tempo: project.tempo(),
             sample_rate,
@@ -429,9 +418,9 @@ impl TrackGainAutomation {
     /// - 目标有可求值泳道 ⇒ 基值 = 泳道值；
     /// - 没有（无泳道 / 关掉 / 空泳道）但存在宏级联 ⇒ 基值 = 静态值；
     /// - 两者都没有 ⇒ `None`（下游走静态快路径）。
-    fn composed_db_at(&self, tick: u64) -> Option<f32> {
-        let lane_value = match self.evaluator.automation_value_at(&self.target, tick) {
-            Ok(Some(value)) if value.is_finite() => Some(value),
+    fn composed_db_at(&mut self, tick: u64) -> Option<f32> {
+        let lane_value = match self.compiled_lane.value_at(tick) {
+            Some(value) if value.is_finite() => Some(value),
             _ => None,
         };
         let offset = self.macro_cascade.offset_at(tick);
@@ -445,10 +434,12 @@ impl TrackGainAutomation {
 
     /// 复位到“全新构造”的状态（同一个计划连续执行时调用）。
     ///
-    /// 求值器本身只读、无跨执行状态；需要复位的是 5 ms 平滑器与读数计数器。
+    /// 重置游标、5 ms 平滑器与读数计数器。
     pub fn reset_for_execution(&mut self) {
         self.blocks = 0;
         self.last_db = None;
+        self.compiled_lane.reset();
+        self.macro_cascade.reset();
         self.snap_to_start();
     }
 
@@ -789,14 +780,12 @@ where
 /// 相同** ⇒ [`Self::is_identity`] 为真，调用方保持源侧静态声相、整段跳过。
 #[derive(Clone, Debug)]
 pub struct TrackPanAutomation {
-    /// 被自动化的目标（永远是 `TrackPan`）。
-    target: AutomationTarget,
     /// 静态声相位置（`TrackV3::pan`）。
     static_pan: f32,
     /// 曲线是否**处处**等于静态位置 ⇒ 恒等快路径。
     identity: bool,
-    /// 只含本轨的最小求值工程（与 [`TrackGainAutomation`] 同一手法）。
-    evaluator: YebanProjectV1,
+    /// 预编译的目标泳道（构造期已完成目标对账与排序，顺序求值 O(1) 均摊）。
+    compiled_lane: CompiledAutomationLane,
     /// 5 ms 一阶低通（平滑的是**声相位置**，不是增益）。
     smoother: ParamSmoother,
     /// 工程速度表（tick ↔ 帧；空表 = 恒定 `project.bpm`，与接线前逐位相同）。
@@ -844,24 +833,13 @@ impl TrackPanAutomation {
         let identity = lane_identity && macro_cascade.is_zero();
         let evaluable = evaluable || macro_cascade.has_sources();
         let points = points + macro_cascade.points();
-        // 最小求值工程：只放本轨（`automation_value_at` 的目标对账只看 `tracks`）。
-        let mut evaluator = YebanProjectV1::default();
-        let mut track = TrackV3 {
-            id: track_id,
-            pan: static_pan,
-            ..TrackV3::default()
-        };
-        if let Some(track_ref) = project.tracks.get(&track_id) {
-            track.automation_lanes = track_ref.automation_lanes.clone();
-        }
-        evaluator.tracks.insert(track_id, track);
+        let compiled_lane = CompiledAutomationLane::from_project(project, &target);
         #[allow(clippy::cast_precision_loss)]
         let smoother = ParamSmoother::with_default_time(sample_rate as f32);
         let mut automation = Self {
-            target,
             static_pan,
             identity,
-            evaluator,
+            compiled_lane,
             smoother,
             tempo: project.tempo(),
             sample_rate,
@@ -891,9 +869,9 @@ impl TrackPanAutomation {
     ///
     /// 宏级联存在时把结果钳到 `-1.0..=1.0`（位置值域）；没有宏级联时与接线前
     /// 逐位相同（⛔ 不因为本单去钳一条既有泳道）。
-    fn composed_pan_at(&self, tick: u64) -> Option<f32> {
-        let lane_value = match self.evaluator.automation_value_at(&self.target, tick) {
-            Ok(Some(value)) if value.is_finite() => Some(value),
+    fn composed_pan_at(&mut self, tick: u64) -> Option<f32> {
+        let lane_value = match self.compiled_lane.value_at(tick) {
+            Some(value) if value.is_finite() => Some(value),
             _ => None,
         };
         let offset = self.macro_cascade.offset_at(tick);
@@ -916,6 +894,8 @@ impl TrackPanAutomation {
     pub fn reset_for_execution(&mut self) {
         self.blocks = 0;
         self.last_pan = None;
+        self.compiled_lane.reset();
+        self.macro_cascade.reset();
         self.snap_to_start();
     }
 
@@ -982,6 +962,8 @@ impl TrackPanAutomation {
             return;
         }
         let mut offset = 0usize;
+        let mut cached_pan_bits: Option<u32> = None;
+        let mut cached_gains = (1.0_f32, 1.0_f32);
         while offset < frames {
             let chunk = (frames - offset).min(AUTOMATION_BLOCK_SIZE);
             let block_first = first_frame.saturating_add(offset as u64);
@@ -989,7 +971,15 @@ impl TrackPanAutomation {
             let block = &mut out[offset * channels..(offset + chunk) * channels];
             for frame in 0..chunk {
                 let pan = self.smoother.process();
-                let (left, right) = centered_pan_gains(pan, &curve);
+                let pan_bits = pan.to_bits();
+                let (left, right) = if cached_pan_bits == Some(pan_bits) {
+                    cached_gains
+                } else {
+                    let gains = centered_pan_gains(pan, &curve);
+                    cached_pan_bits = Some(pan_bits);
+                    cached_gains = gains;
+                    gains
+                };
                 if left == 1.0 && right == 1.0 {
                     continue;
                 }
@@ -1667,8 +1657,8 @@ pub struct DeviceParamAutomation {
     static_value: f32,
     /// 曲线是否**处处**等于静态值（或本就没有落点）⇒ 恒等快路径。
     identity: bool,
-    /// 只含本轨的最小求值工程（含设备链，`validate_against` 要按序数取）。
-    evaluator: YebanProjectV1,
+    /// 预编译的目标泳道（构造期已完成目标对账与排序，顺序求值 O(1) 均摊）。
+    compiled_lane: CompiledAutomationLane,
     /// 工程速度表（tick ↔ 帧；空表 = 恒定 `project.bpm`，与接线前逐位相同）。
     tempo: TempoMap,
     /// 采样率。
@@ -1730,18 +1720,7 @@ impl DeviceParamAutomation {
                 (true, lane.points.len(), identity)
             }
         };
-        // 最小求值工程：只放本轨，**设备链也克隆**（`validate_against` 要按序数取设备）。
-        // 泳道数据原样克隆 ⇒ 求值语义没有第二份。
-        let mut evaluator = YebanProjectV1::default();
-        let mut track = TrackV3 {
-            id: track_id,
-            ..TrackV3::default()
-        };
-        if let Some(track_ref) = project.tracks.get(&track_id) {
-            track.automation_lanes = track_ref.automation_lanes.clone();
-            track.devices = track_ref.devices.clone();
-        }
-        evaluator.tracks.insert(track_id, track);
+        let compiled_lane = CompiledAutomationLane::from_project(project, &target);
         // `#297`：宏级联是独立来源；全部宏点为 0 ⇒ 偏移恒 0，仍走恒等快路径
         // （不强制实例化器件、一个参数都不改）。
         let identity = !applicable || (curve_identity && macro_cascade.is_zero());
@@ -1755,7 +1734,7 @@ impl DeviceParamAutomation {
             field,
             static_value,
             identity,
-            evaluator,
+            compiled_lane,
             tempo: project.tempo(),
             sample_rate,
             evaluable,
@@ -1841,6 +1820,8 @@ impl DeviceParamAutomation {
     pub fn reset_for_execution(&mut self) {
         self.blocks = 0;
         self.last_value = None;
+        self.compiled_lane.reset();
+        self.macro_cascade.reset();
     }
 
     /// 一块开始：求一次曲线值（**块边界**调用一次，⛔ 不是逐样本）。
@@ -1858,8 +1839,8 @@ impl DeviceParamAutomation {
             .unwrap_or(0);
         // 唯一入口：目标对账 + `read_enabled` 闸 + 曲线插值都在模型层；
         // `#297` 的宏级联在同一处叠加（目标没有泳道时基值 = 静态值）。
-        let mut value = match self.evaluator.automation_value_at(&self.target, tick) {
-            Ok(Some(value)) if value.is_finite() => value,
+        let mut value = match self.compiled_lane.value_at(tick) {
+            Some(value) if value.is_finite() => value,
             _ => self.static_value,
         };
         value += self.macro_cascade.offset_at(tick);
