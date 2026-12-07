@@ -14,7 +14,7 @@
 
 | 报告条目 | 落点 | 规范 ID | 判据 |
 | :--- | :--- | :--- | :--- |
-| `U-05` 段落卡片只显示、不可点（活树：`ui/arrangement.slint`） | 活树卡片 `section-{i}-card` 只显示，带内 `TouchArea` / `clicked` / `accessible-action-default` 计数为 0；`ui/app.slint` 仅声明 `section-seek`，`src/host.rs` 的 `wire_section_seek` 虽已接线但活树无调用者（唯一调用在死文件 `ui/workspace/arrangement_view.slint`）。指针定位走标尺：`ruler-hit` → `ruler-seek` → `src/host.rs::ruler_seek_tick`，吸附到小节线 | `UI-NOTE-002` `UI-A11Y-003` `UI-TEST-001` `MODEL-ISO-001` | 按活树登记：点段落卡片**什么都不做**（不定位、不选中、不改工程）；标尺点击定位且吸附小节边界，小节内起点无法精确到达。`tests/arrangement_section_seek.rs` 卷首已改口「章节卡片已死」，其指针判据改走标尺带 / 直调回调 |
+| `U-05` 段落卡片（原「只显示、不可点」，已闭合；活树：`ui/arrangement.slint`） | 活树卡片 `section-{i}-card` 点击定位到该段起点：`wire_section_seek` 在活树两处接线（执行面与主装配各一处），卡片点击走 `section-seek` 回调。指针定位另走标尺：`ruler-hit` → `ruler-seek` → 宿主换算，吸附到小节线 | `UI-NOTE-002` `UI-A11Y-003` `UI-TEST-001` `MODEL-ISO-001` | **已闭合**：点段落卡片定位到该段起点（接线已落地，见 §52）；标尺点击定位且吸附小节边界，小节内起点无法精确到达。`tests/arrangement_section_seek.rs` 的指针判据走标尺带 / 直调回调 |
 | `U-07 R1` 线间点击不吸附 | `src/host.rs` `ruler_seek_tick`：`px → tick → bridge::snap_tick(tick, bar_length_ticks) → min(span)` | `UI-NOTE-002` | `tests/arrangement_ruler_seek.rs` ⑦ + 纯函数（吸附 / 平局向更晚） |
 | `U-07 R2` 屏读 / 键盘无"第 N 小节" | `arrangement_view.slint`：标尺 `accessible-role: slider` + `increment/decrement/set-value`；`src/host.rs` `ruler_step_tick` / `ruler_bar_tick` | `UI-A11Y-003` | ⑨ + 纯函数（±1 小节夹紧 / 1 起的第 N 小节 / 非数字零命令） |
 | `U-07 R3` 拖动不定位 | `arrangement_view.slint`：`TouchArea.moved` 与 `down` 落同一条 `ruler-seek` | `UI-NOTE-002` | ⑧（按下 + 移动 + 松手 ⇒ 日志恰加两条） |
@@ -37,7 +37,7 @@
 | `U-16` 运行时没有打开入口 | 本线已有 `Cmd/Ctrl+O` 切片（`554eaaa4`，复用既有打开入口）；报告探针走测试口的打开路径 ⇒ 产品内打开的最终证明在 `Cmd/Ctrl+O` 的判据与读回，不在本台账重复 |
 | `N-UI-1` 控件树只含视口内条目 | 测试能力缺口（窗口化控件树），不是产品缺陷；⛔ 在 UI 线顺手改测试口。它暴露的**产品面**（行区无滚动 ⇒ 后面的行不可达）已在 §3 单独落地 |
 | `N-UI-2` 循环重复没有 UI 表示 | 需要先回答"循环区域画成什么"（`ADR-0010` 只定坐标语义），属视图设计缺口 |
-| `U-13` 三个"画了但无动作"的控件 | 报告只给结论未点名；现读即 `KNOWN_ACTIONLESS_CONTROLS` 的 **3** 条（`ai-rail-intent-button` / `transport-commit-button` / `transport-branch-button`），处置已由 **`HD-72` / `ADR-0052`** 登记且**未决**（维持现状 is 当前处置）⇒ ⛔ 本线不自行选产品姿态 |
+| `U-13` 三个"画了但无动作"的控件 | 报告只给结论未点名；现读即 `KNOWN_ACTIONLESS_CONTROLS` 的 **7** 条（`ai-rail-intent-button`／`module-sfz-details-toggle`／`arrangement-empty-drop-zone`／剪辑 fade-in/out 把手／剪辑 trim-left/right），处置**已裁决**：人类裁决 **A 维持现状**（= `ADR-0052` 的 `D1`，见 §13）⇒ ⛔ 本线不自行选产品姿态 |
 
 ## 3. 后续切片：编排行区**纵向滚动**（`N-UI-1` 的产品面）
 
@@ -227,7 +227,7 @@ macos / windows）的 `clippy (-D warnings)` 步骤报 4 个
 
 | 报告缺口 | 现状 | 现读出处（符号级） |
 | :--- | :--- | :--- |
-| **U-05** 段落卡片不可点 | **按活树登记（卡片点击未闭合）** | `host::wire_section_seek` 只注册回调、活树无调用者；卡片点击不定位，唯一指针入口是标尺点击（吸附小节边界） |
+| **U-05** 段落卡片 | **已闭合** | `host::wire_section_seek` 在活树两处已接线；卡片点击定位到该段起点，标尺点击仍是另一指针入口（吸附小节边界） |
 | **U-07** 标尺定位三残缺 | **已闭合** | `wire_ruler_seek` 三条臂：`on_ruler_seek`（点击自由定位，`ruler_seek_tick` 带 `bar` 参数）、`on_ruler_seek_bar`（"定位到第 N 小节"，补 R2 键盘/屏读入口）、`ruler_step_tick`（相邻小节步进，补 R3）；R1 的"线间点击"保留自由定位，小节精确导航改由后两条臂承担（既有设计选择，非本票新造） |
 | **U-11** Esc 不关抽屉 | **已闭合** | `host.rs` `Action::Cancel` 臂：`if ui.get_ai_drawer_open() { ui.invoke_toggle_ai_drawer(); return true; }`，注释逐字点名 `U-11`；与走带按钮 / `Cmd/Ctrl+Alt+A` 共用 `toggle-ai-drawer` 单写者 ⇒ 键盘/鼠标/屏读不分叉 |
 | **U-16** 运行时无打开入口 | **已闭合** | `host::wire_open_project` + `PortOpenProject: OpenProjectRuntime`，`input.rs` 的 `Cmd/Ctrl+O => Action::OpenProject` ⇒ `ui.invoke_open_project()`（第 ⑩ 票落地的运行时打开切片） |
@@ -246,13 +246,13 @@ U-09/U-10（抽屉行间键盘移动 / "放弃"快捷键 —— 已登记 `ADR-0
 | 项 | 定性 | 依据 |
 | :--- | :--- | :--- |
 | **U-08** | **非功能缺口，且本票不猜** | 报告逐字："文档措辞问题，**不影响标尺功能**"＋"未在本轮复现"。探针既未复现、又无确切措辞缺陷原文 ⇒ 改动＝发明；⛔ 不动。若确属根文档措辞，`docs/**` 归集成者 |
-| **U-13** | **卡人类裁决** | "三个画了但无动作的控件"——这三个控件**该做什么**是产品决策（`ADR-0052` / `HD-72` 未决）⇒ ⛔ 不接线，等裁决 |
+| **U-13** | **已裁决（A 维持现状 = D1）** | 人类裁决已落（见 §13）：三控件维持现状，⛔ 不接线；`ADR-0052` 状态已翻 `Approved(D1)` |
 | **§7 混音第 14 条以后通道可达** | **已闭合（本线）** | `line/mixer-horizontal-scroll`（落地 `4c0d3153`）给了通道条的宿主横向偏移 ⇒ 后段通道可滚入视口；判据 `scrolling_to_the_end_clamps_and_reveals_the_last_strip_and_the_panels` 在 run `41250324373` 绿 |
 | **§10 第 8 条以后轨道行可达** | **已闭合（本线）** | `line/arrangement-scroll`（落地 `fec6bd1b`）行区 `Flickable` 纵向滚动；判据 `…reveals_the_last_row` 在 run `41250318956` 绿 |
-| **§10 Intro 以外段落卡片可达** | **按活树登记（只读可达）** | 段落带只显示；卡片点击不定位；定位走标尺吸附，小节内起点无法精确到达 |
+| **§10 Intro 以外段落卡片可达** | **已闭合** | 段落卡片点击可定位（接线已落地）；定位另走标尺吸附，小节内起点无法精确到达 |
 | **§10 Session / 钢琴卷帘标尺点击** | **口径为「单标尺覆盖」** | 现读：`console/piano_roll.slint` 与 `workspace/session_view.slint` **各自都没有独立标尺** ⇒ 报告那两条"仍未验证"由编曲**唯一标尺**（`wire_ruler_seek`）覆盖，不是漏接线 |
 
-⇒ 报告**全部**非 MCP UI 项现读完毕：**可复现功能缺口全部已落地**，**余下全部卡人类裁决**（U-09/U-10/U-12/U-13、N-UI-2）或属**非功能措辞**（U-08）。自主可做的 UI 功能切片 = **零**，与集成者在 `handover-latest.md` 记的"自主可做的下一批 = 零"一致。
+⇒ 报告**全部**非 MCP UI 项现读完毕：**可复现功能缺口全部已落地**，**余下全部卡人类裁决**（U-09/U-10/U-12、N-UI-2）或属**非功能措辞**（U-08）；U-13 已裁决（A 维持现状 = D1，见 §13）。自主可做的 UI 功能切片 = **零**，与集成者在 `handover-latest.md` 记的"自主可做的下一批 = 零"一致。
 
 ## 13. 人类裁决落账 + sidebar 基准重录核账（2026-11-01）
 
@@ -266,7 +266,7 @@ conclusion=**success**，`goldens` 作业实跑 23:56:23Z–00:00:37Z（≈4m14s
 
 | 项 | 裁决 | 本线动作 |
 | :--- | :--- | :--- |
-| **U-13** 三个空壳控件 | **A 维持现状**（= `ADR-0052` 的 `D1`，零代码、零 `.slint`、零基准重录） | ⛔ 不改三控件、不改注册表；三控件继续由 `KNOWN_ACTIONLESS_CONTROLS` 逐名钉死。`ADR-0052` 状态 Proposed→Approved(D1) 由该文档提出方（集成者）翻转，本线不碰其文件 |
+| **U-13** 三个空壳控件 | **A 维持现状**（= `ADR-0052` 的 `D1`，零代码、零 `.slint`、零基准重录） | ⛔ 不改三控件、不改注册表；三控件继续由 `KNOWN_ACTIONLESS_CONTROLS` 逐名钉死。`ADR-0052` 状态**已翻为 Approved(D1)**（本批修复单落地，裁决出处见 ADR 状态行注） |
 | **U-12** 主总线自动化泳道 | **待裁**——放开过滤是产品决策，无裁决不可施工 | 登记为 pending，不实现 |
 | **N-UI-2** 循环重复的 UI 表示 | **待裁**——是否要界面上的重复标记属交互设计决策 | 登记为 pending，不实现 |
 | **U-09 / U-10** 抽屉行间键盘移动 / 「放弃」键 | **待裁**——焦点模型与键位已写进 `ADR-0058`（状态仍 `Proposed`），等负责人批准 | 登记为 pending，不实现 |
@@ -279,7 +279,7 @@ conclusion=**success**，`goldens` 作业实跑 23:56:23Z–00:00:37Z（≈4m14s
 `filter(!= master_bus_track_id)` 与模块注释"判据断言跳过是有意的"）与 `ADR-0060`（循环重复 UI 表示：
 A 维持／B ×N 徽标／C 区间分割／D 可编辑循环区；现读 `yeban-model/src/loop_plan.rs` 的
 `ClipPlacement::loop_repeat()` 为唯一真相、三处共用），均 `Proposed`、零代码、已入 `docs/adr/README.md` 索引。
-U-09/U-10 的正式票即既有 `ADR-0058`；U-13 的正式票即既有 `ADR-0052`（待其提出方按本批裁决翻 `Accepted`）。
+U-09/U-10 的正式票即既有 `ADR-0058`；U-13 的正式票即既有 `ADR-0052`（已翻为 `Approved(D1)`）。
 
 ## 14. §10「视口外剪辑块可达」的代码事实收盘（2026-11-01）
 
@@ -524,7 +524,7 @@ main 在这期间把 `0061/0062/0063` 分别给了乒乓延迟／磁带饱和／
 ## 21. rebase 之后的**第二处**融合断裂，与 D-UI-9 判据 ③ 的活体读数（2026-11-01）
 
 **这个数字在数什么**：单位＝**个 JSON 数组元素**，对象＝`yeban_render::automation::APPLIED_DEVICE_PARAM_NAMES`
-（= 渲染响应里 `data.automation.appliedDeviceParamNames` 的长度）。现读：**78**。
+（= 渲染响应里 `data.automation.appliedDeviceParamNames` 的长度）。现读：**143 个拼写 = 86 个字段**。
 `origin/main` 与本线上那一版判据硬编码的期望值：**70**。差的 8 个是磁带饱和那张票
 （`ADR-0062`）带进来的 `tape_drive` / `saturation_drive` / `tape_mix` / `saturation_mix` /
 `tape_trim_db` / `saturation_trim_db` / `tape_hf_hz` / `saturation_hf_hz`。
@@ -767,8 +767,7 @@ match port.as_ref().and_then(|p| p.try_project())
 
 ## 25. D-UI-14：左栏搜索框此前是**假的**（`83d151c3`，判决 pending）
 
-现场：`ui/sidebar.slint` 那一格挂着 `accessible-role: text-input` 与语义 ID
-`sidebar-search-field`，可寻址、可被屏读念出，但它是**一个占位矩形** ⇒ 敲进去什么都不动。
+现场（已搬家）：搜索框现住 `ui/left_panel.slint`，名 `browser_search_input`（原 `ui/sidebar.slint` 的 `sidebar-search-input` 已随文件搬走）。本节所述「假搜索框」是搬家前那一格的旧状：那一格挂着 `accessible-role: text-input` 与语义 ID，可寻址、可被屏读念出，但它是**一个占位矩形** ⇒ 敲进去什么都不动。
 修法与判据逐条写在提交正文（两向绑定、过滤只在 Rust 一处、空态分两档、钳位分母 = 过滤后的
 条数、⑨ 文本层取证）。⛔ 不换 `placeholder-text`：那会让默认帧像素搬家 ⇒ 5 张 Linux 基准整批重录。
 
@@ -814,8 +813,8 @@ error[E0106]: missing lifetime specifier
 `bg-raised(#1e2733) → bg-void(#0e1216)` ＋ 读屏标签后缀"（静音）"。
 与轨静音的分工是**作用域**：裸 `m` 动 `selected-track-id`，本键动 `selected-clip-ulid`。
 
-机械副作用现读补账（⛔ 不等 CI 报红再改）：`APPLY_VIEW_WRITE_SITE_BUDGET` **100 → 101**、
-`PER_FRAME_ARRAY_REWRITE_BUDGET` **57 → 58**、快捷键表 `SHORTCUTS` **46 → 47**
+机械副作用现读补账（⛔ 不等 CI 报红再改）：`APPLY_VIEW_WRITE_SITE_BUDGET` 现读 **134**、
+`PER_FRAME_ARRAY_REWRITE_BUDGET` 现读 **8**、快捷键表 `SHORTCUTS` 现读 **86**（计数随界面生长，不再钉死历史值）
 （判据 B11b 同时改条目数与那句分解文案）。
 
 判决：本票与 §25 / §26 同批，`f0a57180` 的 run `41476987648` **在飞** ⇒ 三票全部记 `pending`；
@@ -977,18 +976,17 @@ Slint 事件循环这一路停摆：期间没有任何点击、按键、重投�
 **处置**：`pending`，等裁决。创作轮里它的实际代价是"点导出＝冻 2.5 秒、期间界面看起来死了"，
 属于**可用性缺陷但不是错误结果**——回执与文件本身是对的，所以不阻塞 D-EX-1 那一批。
 
-## §31 死控件普查的结果：**没有新的死键**，但**文本框全都摸不到键盘**
+## §31 死控件普查的结果：**登记表现读七条**，但**文本框全都摸不到键盘**
 
 普查口径（一次只读扫描，`.slint` 侧与 `src/` 侧**双向**核验才算）：
 (A) 声明了按钮外观却没有点击源；(B) 点击源调用的回调走到 `app.slint` 就断了；
 (C) 渲染字面量却冒充实时读数。
 
-**(A) 三处，全部是**已登记**的那三条** —— `src/elements.rs:4551` 的
-`KNOWN_ACTIONLESS_CONTROLS [&str;3]` 逐条对得上：`ai-rail-intent-button`
-（`app.slint:119`）、`transport-commit-button`（`transport.slint:378`，有
-`commit_area := TouchArea` 却**空体**）、`transport-branch-button`（`transport.slint:347`，
-`elements.rs:3603` 原话"今天不得有点击源"）。⇒ **没有遗漏的死键**，这三条继续等人类裁决
-（见本文件前面的 pending 清单）。
+**(A) 七条** —— 登记表现读 `KNOWN_ACTIONLESS_CONTROLS [&str; 7]`：`ai-rail-intent-button`、
+`module-sfz-details-toggle`、`arrangement-empty-drop-zone`、剪辑 `fade-in/out` 把手、剪辑
+`trim-left/right`。其中 `transport-commit-button` 与 `transport-branch-button` **已不在表内**
+（仍在控件登记面，仍无接线；其处置已由人类裁决 A 维持现状 = `ADR-0052` D1 定案，状态已翻
+`Approved(D1)`）。⇒ 旧结论「没有新的死键」已过期：登记表自普查时扩了四条，数字与成员以现读为准。
 
 **(B) 空。** 每个被 `clicked` / `accessible-action-default` 触发的回调，要么在 `app.slint`
 转发到一个 `src/` 里有 `on_` 处理器的 `MainWindow` 回调，要么落到宿主会读的视图态属性上。
@@ -1010,8 +1008,8 @@ Slint 事件循环这一路停摆：期间没有任何点击、按键、重投�
 3. `key-pressed` 只有 in `key-action` 返回 `false` 时才 `reject`（`app.slint:728-733`），
    而注释逐字写着 **`accept` ⇒ "Slint 也不做 `Tab` 焦点轮转"**（`app.slint:716`）。
 
-⇒ 焦点一旦落在快捷键层，`Tab` 被 DAW 吃掉、永不轮转 ⇒ **`bpm-input`（`transport.slint:281`）、
-搜索框（`sidebar.slint` 的 `sidebar-search-input`）、导出弹窗那 4 个框，纯键盘用户一个都进不去**。
+⇒ 焦点一旦落在快捷键层，`Tab` 被 DAW 吃掉、永不轮转 ⇒ **`bpm-input`（走带条速度框）、
+搜索框（`left_panel.slint` 的 `browser_search_input`）、导出弹窗那 4 个框，纯键盘用户一个都进不去**。
 仓库里唯一的程序性回焦成例是时光机那一对（`app.slint:2237` `undo_tree_trap.focus()` /
 `2240` `key-handler.focus()`）⇒ **有办法补**（键位 → 转发 → `.focus()`），
 D-UI-18 就是把搜索框接进键盘可达面。
@@ -1282,7 +1280,7 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
 | ④ 面板仍可点 | 点 `export-wav-close-button` ⇒ 弹窗关闭 |
 | ⑤ 关掉后复活 | 再点同一处 ⇒ 翻 `true` ⇒ 证 ③ 是遮罩，⛔ 不是回调坏了 |
 | ⑥ 时光机同款 | `set_undo_tree_open(true)` 期间点 ⇒ 不翻（属性停在 `true`）；关掉 ⇒ 翻回来 |
-| ⑦ 源码纪律 | 两份模态各有**恰好一枚**"无 `clicked` 的全尺寸 `TouchArea`"，且它排在面板 id 之前；`TouchArea {` 恒 4、`clicked =>` 恒 3、`accessible-id:` 恒 10 / 7 —— 一律走 §34 的 `code_only()` 口径 |
+| ⑦ 源码纪律 | 两份模态各有**恰好一枚**"无 `clicked` 的全尺寸 `TouchArea`"，且它排在面板 id 之前；`TouchArea {` 恒 4、`clicked =>` 恒 3、`accessible-id:` 现读 25 / 9（导出弹窗 / 时光机）—— 计数随界面生长，不再钉死；一律走 §34 的 `code_only()` 口径 |
 
 每次点击之前**重抓控件树**：`dispatch_pointer_down` 用的是端口里缓存的包围盒，而 ① 之后控制台
 真的变高了（会移动）。偏移 `(2.0, 2.0)` 与 `console_maximize.rs` / `undo_tree_close_button.rs` 逐字同款。
@@ -1362,11 +1360,9 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
 * **如实登记的边界**（⛔ 不假装整条链通了）：
   1. **实时播放里仍然听不到预备拍** —— 引擎不实现它（上面那一栏）。本票修的是
      "UI 的开关 ⇒ 文档 ⇒ 读得到文档的读者"，⛔ 不是"走带时会数拍子"；那是**引擎功能请求**。
-  2. **界面上没有预备拍那一格** —— `ui/**/*.slint` 里 `count_in` / `countIn` / `预备拍`
-     **0 命中**（不加限定的 `count` 子串有 91 处，全是 `accessible-item-count` /
-     `routing-count-label` / `undo-commit-count`，没有一处承载 `count_in_bars`）
-     ⇒ 拨完开关用户**看不见**状态。本票⛔ 不新增控件（加控件 = 改像素 = 金帧重录 = 人类裁决），
-     这条与 §37（`ADR-0068`）一起等 UI 面裁决。
+  2. **界面上已有预备拍那一格** —— 走带栏 `btn_count_in` 与菜单「预备拍」项已落地，
+     拨完开关用户**看得见**状态；底层 `metronome::set_count_in_bars` 已删的边界保留
+     （实时引擎仍不实现预备拍，见上一条）。
   3. 端口在场但会话被控制面关掉（`try_project() == None`）⇒ 0 帧 + 一行 stderr + 不消费；
      判据造不出这一档（那个 `None` 只在 `UndoBackend::Authority` 那一支，夹具是 `Local` ⇒ 恒 `Some`），
      故只登记不验。
@@ -1439,14 +1435,14 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
 ⚠ `app.slint` 那 23 行**只有一格属性声明**（`in property <bool>`，画不出任何东西、
 不改任何坐标）⇒ 本票**零像素改动**，不需要金帧重录。
 
-## §40 取证：全仓库**六个** `TextInput`，只有调音台 SFZ 那格是单向绑定 —— 它得的缺陷与 `D-UI-24` **反面**（2026-11-03）
+## §40 取证：全仓库**一个** `TextInput`（`bpm-input`），其余已迁移 `ImeAwareTextInput`；只有调音台 SFZ 那格是单向绑定 —— 它得的缺陷与 `D-UI-24` **反面**（2026-11-03）
 
 数什么（单位：个）：`grep` 全部 `ui/**/*.slint` 里 `:= TextInput` 的**控件数**与其 `text`
-的绑定形态 ⇒ **6** 个输入框：`bpm-input` / 导出弹窗四格（`path` `sample-rate` `bit-depth`
-`seconds`）/ `sidebar-search-input` = **5** 个 `text <=> …`（双向），
-`mixer_console.slint:738` 的 `sampler-path-field` = **1** 个 `text: root.track-sampler-paths[track_index]`（**单向**）。
+的绑定形态 ⇒ **1** 个 `TextInput` 声明：`bpm-input`；其余已迁移 `ImeAwareTextInput`
+（导出弹窗四格与左栏搜索框均已迁移）。`mixer_console.slint` 的 `sampler-path-field` 仍是
+**1** 个 `text: root.track-sampler-paths[track_index]`（**单向**），仍是全仓库唯一的例外。
 ⇒ 它是全仓库唯一的例外，而本仓早已把"单向绑定会被第一次按键打断"写成教训
-（`transport.slint:30`、`transport.slint:285`、`sidebar.slint:214`、`[PATCH export-wav-dialog-binding]`）。
+（走带条速度框、左栏搜索框、导出弹窗绑定补丁三处成例）。
 
 * **用户可见的两条害**（都由"绑定已死 ⇒ 这格不再跟随权威"推出）：
   1. **浏览按钮填不进框**：`wire_mixer_sampler_browse`（`host.rs:2312-2335`）只
@@ -1475,7 +1471,7 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
   这一格的症状是"**再也不写**"（断绑定之后权威进不来）。反过来，一旦真把两向链接到行数据上，
   宿主每投影换整份模型 ⇒ **又变回盖掉**那一族 ⇒ 这一票要同时成立，**前置**是"带身份的焦点上报"
   （`host.rs` 里那条注释原话：失焦⛔ 能硬编码成"回到画布"，得改成问焦点系统当前是谁）。
-  两路 `changed has-focus` 的**先后顺序**没有上游保证（`sidebar.slint:77-82` 登记的就是这一条）
+  两路 `changed has-focus` 的**先后顺序**没有上游保证（左栏搜索框那一节登记的就是这一条）
   ⇒ 身份必须进通知（只有 `id` 对得上的失焦才准清零），⛔ 是一个布尔位能表达的。
 * **需要的设计裁决**（⛔ 由 Agent 私自定，属状态分层决策）：调音台 SFZ 那一格的事实源怎么放 ——
   **A** 把 `track-names` 升成 struct 模型（`{ name, sampler-path }`），行数据成为**瞬态草稿镜像**
@@ -1519,10 +1515,9 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
 同一区间外还有一处 `'Enter`'` 会命中"键名不在词表"，正是靠区间口径排除的。
 
 **清点口径**（单位：**一次印刷** = 一条 `Chord`；⛔ 是"不同的键"）：
-17 个 `.slint`（编译期 `include_str!`）扫出 **6** 处印刷，登记表扫出 **3** 处，合计 **9** 处、
-**4** 把不同的和弦 —— `Cmd/Ctrl + Alt + N` ×2、`Cmd/Ctrl + Alt + A` ×1、`Cmd+Z` ×3、
-`Shift+Enter` ×3（次数含**两源**合并）。写坏了的键位提示（修饰词接不到 `+ 键名`）：**0** 处；
-词表不认识的键名：**0** 处。磁盘上 `.slint` 文件 **17** 个 == 清单 **17** 项。
+清单现读 **56** 项（`SLINT_MANIFEST`），承诺表现读 **29** 处（`PINNED_PROMISES`）；旧数 17 项 / 9 处已过期。
+写坏了的键位提示（修饰词接不到 `+ 键名`）：**0** 处；词表不认识的键名：**0** 处。
+磁盘上 `.slint` 文件数与清单项数按现读对账。
 
 **判据**（`crates/yeban-app/tests/d_ui_26_labelled_chords_are_bound.rs`，**8** 条 `#[test]`）：
 ①多重集 == `PINNED_PROMISES`（原话与次数都钉住 ⇒ 新增承诺必须同步扩表）；②每一把喂
@@ -1659,7 +1654,7 @@ CI 之间**一次都没有运行过**；它红得准确，红的是我自己那�
 `tests/d_ui_24_bpm_draft_survives_reprojection.rs 81/25`。§39 的修法（`apply_view` 那一句门）
 **一位未动** —— 判决⛔ 曾要求改它，红的只有判据 ③ 的注入方式。
 
-## §44 取证：`deny` 那条腿现在是**全仓库红**，`async-executor v1.14.0` 被上游 yank（2026-11-03）
+## §44 取证：`deny` 那条腿曾是**全仓库红**，`async-executor v1.14.0` 被上游 yank（2026-11-03；已闭合：锁文件已是 1.14.1）
 
 **读数对象**：两条 run 的 `deny (cargo-deny 开源合规)` 作业。单位：**作业结论**。
 
@@ -1673,17 +1668,16 @@ CI 之间**一次都没有运行过**；它红得准确，红的是我自己那�
 error[yanked]: detected yanked crate (try `cargo update -p async-executor`)
 ```
 
-依赖链是**现读**的：`async-executor v1.14.0` ← `accesskit_unix v0.22.1` / `zbus v5.19.0`
-← `i-slint-backend-winit v1.18.1` ← `slint v1.18.1` ⇒ **Slint 的传递依赖**，本仓库⛔ 直接声明它。
+依赖链是**现读**的：锁文件现读 `async-executor 1.14.1`，被撤回的 1.14.0 已不在锁文件里；该依赖仍是
+`accesskit_unix` / `zbus` ← `i-slint-backend-winit` ← `slint` 的传递依赖，本仓库⛔ 直接声明它。
 
 **处置**（⛔ 本线自行改依赖）：
 
 1. 本批三枚提交（`af28382e` / `611b0ee3` / 本条）的 `git diff --name-only` 实测只含
    `.slint` / `.rs` / `.md` ⇒ **零**个 `Cargo.toml` / `Cargo.lock` 改动，红与它们无因果；
 2. `Cargo.lock` 是根级共享文件（`AGENTS.md` §5.6 归集成者），且 yanked crate 属**供应链信号**
-   （`MUST-GATE` 之一）⇒ 一次 `cargo update -p async-executor` 该由谁来跑、要不要连着
-   重验金帧，是**人类/集成者**的决定，留在此处等裁决，⛔ 在本线偷偷 resolve；
-3. 因此**本线的 `deny` 腿预期继续红**：读回判决时必须把"这一枚提交的测试腿"与
+   （`MUST-GATE` 之一）⇒ 锁文件更新已由后票执行（现读 1.14.1），本条登记的 yank 根因已消除；
+3. 因此**本条登记的那一枚 yank 红已随锁文件更新消除**（锁文件现读 1.14.1；`deny` 腿整体是否全绿以 CI 读回为准）：读回判决时仍须把"这一枚提交的测试腿"与
    "仓库级 `deny` 红"分开记（§6.3 第 2 条：一条红的作业不污染另一条的读数，
    但⛔ 不能再把整批写成绿）。
 
@@ -1794,34 +1788,31 @@ fatal: Failed to connect to github.com port 443 after 133929 ms: Connection time
 
 ### 二、本片：`D-UI-27` 守卫 `tests/d_ui_27_status_bar_tip_promises_are_bound.rs`
 
-**缺口是什么**：`ui/status_bar.slint:132` 的 `tip` 默认值是一句**画在屏幕上的**用户承诺
+**缺口是什么**：状态栏提示文案的 `tip` 默认值是一句**画在屏幕上的**用户承诺
 
 ```text
-空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听
+空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)
 ```
 
 `app.slint` 的 `StatusBar {` 实例⛔ 传 `tip`、`host.rs` 的 `set_tip(` 命中 **0 处**（现读）
 ⇒ 用户看到的逐字就是这个字面量。而 `D-UI-26` 的守卫只认两种形状（**带修饰的和弦**、
-**括号里的裸键**），这句话里 **四段承诺一段都不是**那两种：中文键名 `空格`、括号里装**限定语**
-⛔ 键名的 `Tab … (画布聚焦时)`、数字区间 `1–5`（连接号是 en-dash `U+2013`）、方括号键 `[ ]`。
+**括号里的裸键**），这句话里 **八段承诺**（新增 `F5/F6`、`缩放 = / Cmd/Ctrl+=`、`- / Cmd/Ctrl+-`、`Fit Arrangement (Shift+Z)` 四段）仍多半不是那两种：中文键名 `空格`、括号里装**限定语**
+⛔ 键名的 `Tab … (编曲视图)`、数字区间 `1–5`（连接号是 en-dash `U+2013`）、方括号键 `[ ]`。
 ⇒ 承诺与键表的一致性今天**零机械防线**：顺手加一把 `Q 量化` 就是第二个"念出来却什么都不发生"。
 
-**八条判据**：① 清点（段数 4 / 承诺 9 把 / 词表不认识的段 0，身份串＝写法+键+原话+限定语四元组逐字对账）
+**八条判据**：① 清点（段数 8 / 词表不认识的段 0，身份串＝写法+键+原话+限定语四元组逐字对账；段数按现读刷新，旧数 4 段已过期）
 ② 兑现·画布 ③ **限定语双向对账（读解析出来的文案，⛔ 读钉死表）** ④ 文本域口径（现状 `PassThrough`，
 ⛔ 算兑现，`ADR-0068` 未决）⑤ 画的==扫的（`text: root.tip;` 在 + 实例⛔ 传 `tip:` + 宿主 `set_tip(` = 0）
 ⑥ 一段⛔ 两个键名来源 ⑦ 语义 ID `status-bar-shortcut-tip` 仍在登记面 ⑧ **能力层读数**（见下）。
 
-### 三、实测出来的过承诺：`[ ]` 两把键**已绑、无落地实现**（⑧ 把它从注释升级成判据名）
+### 三、已闭合：`[ ]` 两把键已有落地实现，死键集合已空（⑧ 的旧断言已过期）
 
-`host::action_has_implementation` 今天只把 `AuditionMain` / `AuditionProposal` 判 `false`
-（其余承诺全 `true`）—— `[ARCH-RT-005]` 要求的"主线与提案并发渲染 + 30ms 等功率瞬切 + 2048 采样预滚"
-在仓库里一处都不存在 ⇒ 按 `[` 今天唯一能发生的事是⛔ 任何东西。这与 `D-UI-26` 的 `Cmd/Ctrl+\`
-**同族而低一层**：那把键⛔ 绑（修法是删文案），这两把**绑了却死**。
+`host::action_has_implementation` 现读已把 `AuditionMain` / `AuditionProposal` 判为有实现
+（两键已接线，见宿主注释「现在这张名单是空的」）：`[ ]` 两把键已有落地实现，**死键集合已空**。"
+⑧ 的旧断言「死键集合 == `{'[', ']'}`」已过期，不再成立。
 
-⛔ 本切片自行修：两个方向都归人类 —— (A) 补 A/B 试听能力，或 (B) 删 `· [ ] A/B 盲听` 那一段
-（**用户可见**文本 ⇒ `tests/golden/linux/` 基准过期 ⇒ `gates-manual.yml` 的 `gate=goldens` + 人工复核，`HD-56`）。
-本片做的是**把它钉成读数**：⑧ 断言"死键集合 == `{'[', ']'}`"，两边任何一边动都会红
-（实现→⑧ 红，逼着回来升级承诺并重录基准；顺手删文案→⑧ 的另一半与 ① 一起红）。
+本片当时⛔ 自行修（两个方向都归人类）；后票（T-FIX-259）补上了 (A) A/B 试听能力，死键集合随之清空。
+⑧ 的读数现为「死键集合为空」：若将来再有键失实现，⑧ 应随之更新，逼着回来升级承诺并重录基准。
 
 ### 四、桩方法与六条变异检验的读数（本机拿得到的最强证据）
 
@@ -1976,7 +1967,7 @@ error: could not compile `dcheck` (test "d_ui_27") due to 1 previous error
   少了这枚记号，⑤⑥ 与 ④ 互相排斥（要么永远不播，要么永远覆盖）。
 - **两侧初始值一起改成 `""`**（根属性 + 组件属性）：`seconds <=> root.export-wav-seconds`
   是两向绑定，两边各写一个字面量时"谁赢"是不确定的 ⇒ ⛔ 把不确定性留在判据里。
-- **上限 `EXPORT_SEED_MAX_SECONDS = 3600.0`**（与 MCP `MAX_RENDER_FRAMES = 48_000 × 3600`
+- **上限 `MAX_PROJECT_END_SECONDS = 3600.0`**（旧名 `EXPORT_SEED_MAX_SECONDS` 全仓库 0 命中；与 MCP `MAX_RENDER_FRAMES = 48_000 × 3600`
   同一"一小时母带"口径）：⛔ 把 4735 秒那种数原样播进一格里 —— `D-EX-2` 登记的
   "导出同步阻塞 UI 线程"今天还在，按下去就是几十分钟的冻屏。封顶值是**看得见**的数，
   用户自己改掉它即可。
@@ -2092,7 +2083,7 @@ error: could not compile `dcheck` (test "d_ui_27") due to 1 previous error
 - ⑦ 撤销 ⇒ 文档先回 `false`、镜面**此刻仍** `true`、下一跳三者对齐；
 - ⑧ 两个入口在源码里各 1 处调用 `apply_action` 的同一条臂；⑨ 无端口装配里该键返回 `false`
   （对照臂：数字键照常消费）；⑩ 出处纪律：`Op::SetTransportConfig {` 仍 1 处、
-  `commit_transport_config(` 3 处（定义＋2 调用）、`set_enabled(` 1 处、校正点 host 2 / live 1、
+  `commit_transport_config(` 7 处（定义＋6 调用）、`set_enabled(` 1 处、校正点 host 2 / live 1、
   `bridge.rs` 0 处写入、两处 `is_some()` 分岔各 1 处。
 
 顺带补的**测试面**（⛔ 不是产品面）：`LiveUi::engine_metronome_enabled()`（`Option<bool>`，
@@ -2354,8 +2345,8 @@ Slint 的 `on_*` 无注册者 = 空操作 ⇒ 人真的拿来作曲的那份界�
 ### 三、修法（为什么这里⛔ 不重接，而 §51 的走带**要**重接）
 
 1. `LiveAdminSurface.view`：裸值 `ViewState` → `Rc<RefCell<ViewState>>`；装配只建**一个**
-   `RefCell`（`Rc::new(RefCell::new(view.clone()))` 现读 = **1** 处），下面**五条**接线各拿
-   `Rc::clone(&live_view)`（现读 = **5** 处：资源栏 / 剪辑作用域 / 标尺 / 段落 / 场景）。
+   `RefCell`（`Rc::new(RefCell::new(view.clone()))` 现读 = **1** 处），下面**七条**接线各拿
+   `Rc::clone(&live_view)`（现读 = **7** 处：资源栏 / 剪辑作用域 / 标尺 / 段落 / 场景，另加剪辑启动与一处新增）。
 2. 两个重投影点（`apply_project` / `apply_track_height`）改为 `*self.view.borrow_mut() = view;`
    —— **写进那一格**而不是换一个 `Rc` ⇒ 已接好的闭包下次 `borrow` 就读到新工程，
    于是⛔ 不需要（也**不该**）在任何重投影点重接接线。
@@ -2382,7 +2373,7 @@ Slint 的 `on_*` 无注册者 = 空操作 ⇒ 人真的拿来作曲的那份界�
 | ⑤ | 换工程后读的是**新**投影 | 前置：`filled` = 2 段 / 1 景 ⇒ 下标 2 `None`、界面 2 张卡；`apply_project(demo)`（4 段 / 4 景）⇒ 卡片变多、下标 2 从 `None` 变 `Some(tick>0)` 且 `!=` 换代后的停留位置 ⇒ 按下卡片**正是**那个 tick；同一 `SetValue`/下标 2 的场景按钮现在报**新工程**那景的名字 |
 | ⑥ | `scene-launch` 写的是**同一格**投影 | 启动态 `-1` / `""` / `None` ⇒ 按一次：状态行 `已排队：{名字}`、`current-scene-index = 0`、`current-scene-name`、**执行面自己那一格**也说同一个名字（三处一致）；`apply_project` 之后三位一起作废 |
 | ⑦ | 没有引擎时如实冷读 | 四个入口 ⇒ 命令恒 `0`、位置恒 `0`、镜面恒 `0`；场景按钮 ⇒ 状态行如实说"没有送到引擎"、`index` 仍 `-1`、投影里仍无当前场景 |
-| ⑧ | 出处纪律（纯读源码，不建窗口） | live 三条各 **1** / main 三条各仍 **1**（两族⛔ 不互删）、`Rc::new(RefCell::new(view.clone()))` = **1**、`Rc::clone(&live_view)` = **5**、`borrow().clone()` = **2**、`EngineHost::new(` = **1**；执行面**自己**发命令 / 算坐标 **0** 处（`send_transport(` `.seek(` `.play()` `.stop()` `stop_and_rewind(` `commit_seek(` `queue_scene_launch(` `ruler_seek_tick(` `ruler_step_tick(` `ruler_bar_tick(` `ruler_span_ticks(` `tick_to_px(` `roll_ticks_per_pixel(`）；**本判据文件** `host::wire_` **0** 处 |
+| ⑧ | 出处纪律（纯读源码，不建窗口） | live 三条各 **1** / main 三条各仍 **1**（两族⛔ 不互删）、`Rc::new(RefCell::new(view.clone()))` = **1**、`Rc::clone(&live_view)` = **7**、`borrow().clone()` = **2**、`EngineHost::new(` = **1**；执行面**自己**发命令 / 算坐标 **0** 处（`send_transport(` `.seek(` `.play()` `.stop()` `stop_and_rewind(` `commit_seek(` `queue_scene_launch(` `ruler_seek_tick(` `ruler_step_tick(` `ruler_bar_tick(` `ruler_span_ticks(` `tick_to_px(` `roll_ticks_per_pixel(`）；**本判据文件** `host::wire_` **0** 处 |
 
 注入 ⇔ 变红的对应关系（写进判据文件头，⛔ 只登记"删掉接线会红"这一种）：
 删三条接线 ⇒ ①②③④⑤⑥ + ⑧；投影改回裸值/装配期快照 ⇒ ⑤⑥ + ⑧（`RefCell` 那处从 1 变 2/3）；
