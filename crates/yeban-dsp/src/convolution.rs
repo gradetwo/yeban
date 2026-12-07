@@ -234,6 +234,8 @@ pub struct Convolution {
     ir_frames: usize,
     /// 是否已配置。未配置时 [`Self::process`] 是直通。
     configured: bool,
+    /// 连续零输入块计数；超过 `partitions` 时频域延迟线与 OLA 尾均为精确零，可跳过 FFT 与全部分区乘加。
+    silent_blocks: usize,
 }
 
 impl Convolution {
@@ -254,6 +256,7 @@ impl Convolution {
             partitions: 0,
             ir_frames: 0,
             configured: false,
+            silent_blocks: usize::MAX,
         }
     }
 
@@ -377,6 +380,7 @@ impl Convolution {
         self.hist_im.fill(0.0);
         self.ola.fill(0.0);
         self.head = 0;
+        self.silent_blocks = usize::MAX;
     }
 
     /// 拒绝一次配置：清掉 IR 频谱与全部历史，置回**未配置的直通**状态，返回 `0`。
@@ -410,25 +414,48 @@ impl Convolution {
             return n;
         }
 
-        // 输入补零到 CONV_FFT_FRAMES，正向变换，写进频域延迟线。
-        self.work_re.fill(0.0);
-        self.work_im.fill(0.0);
-        // T-FIX-1006：入口逐样本消毒。非有限输入若直接进 FFT，会让整个分区谱变成
-        // NaN，污染频域延迟线、OLA 尾及后续 partitions 个块的输出。有限输入逐位恒等。
-        for (dst, src) in self.work_re[..n].iter_mut().zip(block[..n].iter()) {
-            *dst = crate::math::finite_or_zero(*src);
+        // T-FIX-1006：入口逐样本消毒，同时检测是否全零块。
+        let mut all_zero = true;
+        for &src in &block[..n] {
+            if crate::math::finite_or_zero(src) != 0.0 {
+                all_zero = false;
+                break;
+            }
         }
-        fft_radix2(
-            &mut self.work_re,
-            &mut self.work_im,
-            &self.tw_re,
-            &self.tw_im,
-            false,
-        );
         let slot = self.head;
         let base = slot * CONV_BINS;
-        self.hist_re[base..base + CONV_BINS].copy_from_slice(&self.work_re[..CONV_BINS]);
-        self.hist_im[base..base + CONV_BINS].copy_from_slice(&self.work_im[..CONV_BINS]);
+        if all_zero {
+            if self.silent_blocks > self.partitions {
+                block[..n].fill(0.0);
+                self.head = if slot + 1 == self.partitions {
+                    0
+                } else {
+                    slot + 1
+                };
+                return n;
+            }
+            self.silent_blocks = self.silent_blocks.saturating_add(1);
+            // 零输入块的正向 FFT 恒为精确零，直接写零进频域延迟线。
+            self.hist_re[base..base + CONV_BINS].fill(0.0);
+            self.hist_im[base..base + CONV_BINS].fill(0.0);
+        } else {
+            self.silent_blocks = 0;
+            // 输入补零到 CONV_FFT_FRAMES，正向变换，写进频域延迟线。
+            self.work_re.fill(0.0);
+            self.work_im.fill(0.0);
+            for (dst, src) in self.work_re[..n].iter_mut().zip(block[..n].iter()) {
+                *dst = crate::math::finite_or_zero(*src);
+            }
+            fft_radix2(
+                &mut self.work_re,
+                &mut self.work_im,
+                &self.tw_re,
+                &self.tw_im,
+                false,
+            );
+            self.hist_re[base..base + CONV_BINS].copy_from_slice(&self.work_re[..CONV_BINS]);
+            self.hist_im[base..base + CONV_BINS].copy_from_slice(&self.work_im[..CONV_BINS]);
+        }
 
         // Y = Σ_p H_p · X_{m−p}（一侧谱）。`p = 0` 是刚写进去的那个块。
         // 切片外提消除逐 bin 边界检查，递减环形下标消除每分区取模，便于 LLVM 自动向量化。
