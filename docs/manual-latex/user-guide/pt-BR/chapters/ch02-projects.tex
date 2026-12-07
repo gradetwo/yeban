@@ -191,8 +191,7 @@ mudança de 4/4 para 3/4, a duração do compasso e o timecode seguem a nova fó
 a partir desse ponto. O indicador superior e o rótulo de compasso no piano roll
 continuam mostrando apenas o valor superior; mudanças de compasso podem ser gravadas de quatro formas: pela leitura de compasso na barra de transporte (clique para editar --- a fórmula de compasso superior muda junto, e o ponto de mudança cai logo após a próxima linha de compasso seguinte ao compasso do cursor de reprodução), pelas chamadas MCP \texttt{setTimeSignature} (fórmula superior) e \texttt{setTimeSignaturePoint} (ponto no mapa), pela importação MIDI (os pontos de compasso são adotados apenas em um projeto vazio; em um projeto não vazio são descartados por inteiro) e pela importação Logic. A mudança de compasso não altera a duração de
 áudio nem a duração dos clipes, e não move notas ou clipes existentes. O eixo de
-pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra o aviso
-``lacuna de compasso''. É uma limitação registrada, não uma falha.
+pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra um aviso de lacuna conhecida. É uma limitação registrada, não uma falha.
 
 As leituras de timecode têm largura fixa: 3 dígitos para o compasso (a partir de 1), 2 para o tempo (a partir de 1) e 3 para o tick dentro do tempo (a partir de 0), separados por pontos --- «001.02.240» significa compasso 1, tempo 2, tick 240. Um número de compasso com mais de três dígitos é escrito por inteiro, sem truncamento.
 
@@ -259,7 +258,7 @@ Se você editar depois de desfazer, a edição abre um novo ramo: as versões qu
 
 O rótulo de um nó é a mensagem do commit, e não um número de versão, uma data ou um índice; commits com mensagem idêntica ou vazia são indistinguíveis no grafo. Ao reabrir um projeto, o cursor volta para a cabeça da branch ativa: um estado desfeito mas ainda não refeito antes de fechar não pode ser refeito depois de reabrir. Um projeto novo começa com o histórico vazio, e abrir outro projeto troca para o grafo próprio daquele projeto; não existe nenhuma ação de «limpar histórico». O «reverter não conectado» do painel não contradiz o «clique em um nó para devolver o projeto a esse estado» do manual: clicar em um nó apenas move o cursor --- os commits antigos continuam refazíveis ---, enquanto «reverter» no painel significa enviar uma ação de reverter ou de troca de branch, que não está conectada. O limite de 10.000 passos por ação de desfazer ou refazer só afeta o parâmetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} via MCP; a GUI não consegue alcançá-lo (saltos de nó de no máximo 6 passos, teclado de um em um).
 
-Quando não há nada para desfazer ou refazer, os botões de desfazer um passo / refazer um passo do pop-up da Máquina do Tempo continuam clicáveis; ao pressioná-los, aparece um recibo de recusa em vez de não fazer nada em silêncio ou ficarem desabilitados. Já os botões Desfazer / Refazer da barra de transporte ficam escuros e não podem ser clicados.
+Quando não há nada para desfazer ou refazer, os botões de desfazer um passo / refazer um passo do pop-up da Máquina do Tempo mostram o rótulo de sem histórico e ficam esmaecidos, mas ao pressioná-los a ação de um passo ainda é despachada e, se o host recusar, ele avisa na linha de status e no recibo do módulo. Já os botões Desfazer / Refazer da barra de transporte ficam escuros e não podem ser clicados.
 
 \screenshot{ch02-undo-tree}{O grafo da Árvore de desfazer com um nó histórico selecionado e destacado}
 
