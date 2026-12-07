@@ -859,6 +859,14 @@ fn render_stems_for_targets<F>(
 where
     F: FnMut(EntityId, &str) -> ArmedSfzInput,
 {
+    // 侧链键来源轨不可剥离器件/采样器（即使被 mute，侧链键仍可能驱动目标轨压缩器）。
+    let sidechain_sources: std::collections::BTreeSet<EntityId> = project
+        .routing_graph
+        .edges
+        .values()
+        .filter(|edge| edge.kind == yeban_model::RoutingKind::Sidechain)
+        .map(|edge| edge.source_node)
+        .collect();
     let mut stems = Vec::with_capacity(targets.len());
     for &target in targets {
         let mut clone = project.clone();
@@ -871,11 +879,18 @@ where
             master.devices.clear();
         }
         // 只 mute 其余源节点：总线与 master 是目标信号的通路，不动。
+        // 非侧链键的被静音源轨顺带清空 sampler/devices/automation（保留 clips 维持全曲长度一致），
+        // 避免 T 轨分轨渲染时把 T-1 条静音轨的 SFZ/混响/压缩器重复装载与执行 T 遍（O(T²) → O(T)）。
         for &node in sources {
             if node != target
                 && let Some(track) = clone.tracks.get_mut(&node)
             {
                 track.mute = true;
+                if !sidechain_sources.contains(&node) {
+                    track.sampler = None;
+                    track.devices.clear();
+                    track.automation_lanes.clear();
+                }
             }
         }
         let audio = render_project_to_buffer(&clone, settings, &mut sfz_provider)?;

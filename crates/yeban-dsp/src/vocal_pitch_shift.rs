@@ -404,6 +404,59 @@ pub fn estimate_period(samples: &[f32], sample_rate: f32) -> Option<f32> {
     estimate_period_tracked(samples, sample_rate, DEFAULT_MIN_AUTOCORR_PEAK, None)
 }
 
+/// 基于 `realfft`（纯 `f64` 确定性实数 FFT）批量计算 `lo..=hi` 滞后的归一化自相关。
+///
+/// 依据 Wiener-Khinchin 定理：零填充至 `fft_len >= 2 * n` 后，
+/// `IRFFT(|RFFT(x)|²)[lag] / fft_len == Σ x[i]·x[i+lag]`，与 [`autocorr_at`]
+/// 在 `f64` 下误差 < `1e-13`（转 `f32` 基本逐位一致），复杂度从 `O(N × Lags)` 降至 `O(N log N)`。
+fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec<f32> {
+    use realfft::RealFftPlanner;
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    type CachedFft = (
+        Arc<dyn realfft::RealToComplex<f64>>,
+        Arc<dyn realfft::ComplexToReal<f64>>,
+    );
+
+    thread_local! {
+        static PLANS: RefCell<BTreeMap<usize, CachedFft>> = const { RefCell::new(BTreeMap::new()) };
+    }
+
+    let n = samples.len();
+    let fft_len = (n.saturating_mul(2)).next_power_of_two().max(64);
+    let (r2c, c2r) = PLANS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        if let Some(pair) = map.get(&fft_len) {
+            return (Arc::clone(&pair.0), Arc::clone(&pair.1));
+        }
+        let mut planner = RealFftPlanner::<f64>::new();
+        let fwd = planner.plan_fft_forward(fft_len);
+        let inv = planner.plan_fft_inverse(fft_len);
+        map.insert(fft_len, (Arc::clone(&fwd), Arc::clone(&inv)));
+        (fwd, inv)
+    });
+
+    let mut time = vec![0.0_f64; fft_len];
+    for (dst, &src) in time.iter_mut().zip(samples.iter()) {
+        *dst = f64::from(src);
+    }
+    let mut freq = r2c.make_output_vec();
+    r2c.process(&mut time, &mut freq)
+        .expect("realfft forward length matches plan");
+    for bin in &mut freq {
+        bin.re = bin.norm_sqr();
+        bin.im = 0.0;
+    }
+    c2r.process(&mut freq, &mut time)
+        .expect("realfft inverse length matches plan");
+    let inv_scale = 1.0 / (fft_len as f64 * f64::from(energy));
+    (lo..=hi)
+        .map(|lag| (time[lag] * inv_scale) as f32)
+        .collect()
+}
+
 /// 带跟踪提示的 [`estimate_period`]：`prev` 为上一周期估计值。
 pub fn estimate_period_tracked(
     samples: &[f32],
@@ -428,17 +481,25 @@ pub fn estimate_period_tracked(
         let lo = ((p * 0.75).round() as usize).max(min_lag);
         let hi = ((p * 1.33).round() as usize).min(max_lag);
         if hi > lo {
-            let values: Vec<f32> = (lo..=hi)
-                .map(|lag| autocorr_at(samples, energy, lag))
-                .collect();
+            let values: Vec<f32> = if hi - lo <= 64 {
+                (lo..=hi)
+                    .map(|lag| autocorr_at(samples, energy, lag))
+                    .collect()
+            } else {
+                autocorr_range_fft(samples, energy, lo, hi)
+            };
             if let Some(period) = pick_period(&values, lo, min_peak) {
                 return Some(period);
             }
         }
     }
-    let values: Vec<f32> = (min_lag..=max_lag)
-        .map(|lag| autocorr_at(samples, energy, lag))
-        .collect();
+    let values = if max_lag - min_lag <= 64 {
+        (min_lag..=max_lag)
+            .map(|lag| autocorr_at(samples, energy, lag))
+            .collect()
+    } else {
+        autocorr_range_fft(samples, energy, min_lag, max_lag)
+    };
     pick_period(&values, min_lag, min_peak)
 }
 
