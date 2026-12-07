@@ -71,7 +71,7 @@ curves you did not mean to:
 \begin{description}
   \item[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.
   \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch. Write and Latch are in the same state --- both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back --- but they are different modes.
-  \item[Touch] Writes only while you are physically touching the parameter; releasing stops immediately. Good for a single corrective nudge.
+  \item[Touch] On release, writes one point (tick, value) at the playhead position. Requires an existing lane, a write mode other than Off, and playback in progress. Good for a single corrective nudge.
   \item[Latch] Same state as Write, not the same behavior: the model defines this mode, but the UI does not offer it; a Latch mode read back from an old project has no real behavior and is treated as Touch. (In the model the two differ: Write writes whenever the parameter changes during playback, while Latch keeps writing until explicitly stopped.)
 \end{description}
 

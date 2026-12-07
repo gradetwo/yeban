@@ -70,7 +70,7 @@ vous ne vouliez pas :
 \begin{description}
   \item[Off] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
   \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Off $\leftrightarrow$ Touch ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. Write et Latch partagent le même état — les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touch à la relecture — mais ce sont deux modes différents.
-  \item[Touch] Écrit seulement pendant que vous touchez physiquement le paramètre; la libération s'arrête immédiatement. Bon pour un seul coup correct.
+  \item[Touch] À la libération, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Off et une lecture en cours. Bon pour un seul coup correct.
   \item[Latch] Même état que Write, pas le même comportement : le modèle définit ce mode, mais l'interface ne le propose pas ; un mode Latch relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. (Dans le modèle, les deux diffèrent : Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite.)
 \end{description}
 
