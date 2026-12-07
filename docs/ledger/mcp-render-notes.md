@@ -38,16 +38,18 @@
 | `src/tools.rs` | `MCP-TOOL-008` 新增可选参数 `path`；错误码列仍只写规范表格那一行（见 §4） | `MCP-TOOL-008` |
 | `src/dispatch.rs` | 幂等/`dryRun` 相关判据更新（幂等**不再**依赖 `-32005` 分支） | `MCP-TOOL-001..010` |
 | `src/transport/http.rs` | 501 那条判据改成"渲染已接线、采样率不一致 ⇒ 带内 `RENDER_FAILED`" | `MCP-TOOL-008` |
-| `src/domain/store.rs` | **未改**：`write_project_atomic`（tmp + `sync_all` + rename）被渲染复用 | `ARCH-SEC-004` |
-| `tests/render_master.rs` | **12 条端到端判据**（尺寸自洽、确定性+钉死哈希、归一化、`dryRun`、幂等、`IO_ERROR`、错误码、路径护栏、非静音、延迟来源、format、unsupported） | `MCP-TOOL-008`、`MUST-GATE-002` |
+| `src/domain/store.rs` | **未改**：`write_project_atomic_with_durability`（tmp + `sync_all` + rename）被渲染复用（落点：`apply_export_artifact`） | `ARCH-SEC-004` |
+| `tests/render_master.rs` | **124 条端到端判据**（活尖端 `96b50323b`，`grep -c '#[test]'`；下表列出原 12 条） | `MCP-TOOL-008`、`MUST-GATE-002` |
 | `verify/render_pure.rs` | **非 cargo 目标**的本机零依赖脚手架（`#[path]` 引入真实 `render_math.rs`） | — |
 | `Cargo.toml` | 新增 `yeban-render.workspace = true`、`libm.workspace = true`（**未改根 `Cargo.toml`**，**未引入新的第三方包**） | — |
 | `crates/yeban-render/**` | **一个字节都没改**（本线按任务书"用已有的导出能力"） | — |
 
-依赖方向：`yeban-mcp → yeban-render → {yeban-model, yeban-dsp, libm, sha2, rayon, midly, hound}`。
+依赖方向：`yeban-mcp → yeban-render → {yeban-model, yeban-dsp, yeban-engine（default-features = false）, yeban-midi, libm, sha2, rayon, midly, hound}`；
+另有 `yeban-mcp → yeban-decode`（解码留在调用方当 provider，**不**下移进 `yeban-render`）。
 新增的两条依赖边都已在根 `[workspace.dependencies]` 登记，`Cargo.lock` 里**没有新包**
 （`deny` / 许可清单不因此漂移；`D19` 关于"render 消费 engine 时 `default-features = false`"
-的前提在这里不成立：`yeban-render` **不**依赖 `yeban-engine`）。
+的前提**在这里成立**：`yeban-render` 依赖 `yeban-engine`（`crates/yeban-render/Cargo.toml:59`），
+见 `docs/adr/ADR-0011-render-depends-on-engine-for-the-sound-source.md`）。
 
 ---
 
@@ -59,12 +61,12 @@
 | :--- | :--- | :--- |
 | 参数白名单与模型层采样率集合 | `render::validate` | `src/domain/render.rs` 单元判据 + e2e `every_impossible_request_...` |
 | 输出路径规则（显式 `path` / 缺省 `<stem>.master.<format>`） | `RenderRequest::output_path` | 单元 `default_output_path_follows_the_documented_rule` + e2e `dry_run_...` |
-| 输出路径两条护栏（工程文件本身 / `.yeban.lock`） | `guard_output_path` | 单元 + e2e `output_path_may_not_be_the_project_or_the_lock_file` |
-| 帧数推导（tick→帧，四舍五入）与 1 小时上限 | `render_math::ticks_to_frames` | 纯逻辑 17 条（含整数有理数对账） |
+| 输出路径两条护栏（工程文件本身 / `.yeban.lock`） | `store::guard_file_output`（落点 `render.rs:4510`） | 单元 + e2e `output_path_may_not_be_the_project_or_the_lock_file` |
+| 帧数推导（tick→帧，四舍五入）与 1 小时上限 | `render_math::ticks_to_frames` | 纯逻辑 13 条（活尖端 `96b50323b`，`verify/render_pure.rs` 的 `#[test]` 计数；含整数有理数对账） |
 | **音频片段**（`ClipContent::Audio`）—— CAS 资产字节 → 解码 → 采样率转换 → 落位 → 门控 → PDC | `render::resolve_asset` + `AudioClipSource`（`line/audio-render` 补上） | `tests/render_audio_clips.rs` 13 条；台账见 [`audio-render-notes.md`](audio-render-notes.md) |
 | **重采样**（`sampleRate` ≠ 工程采样率） | `yeban_decode::resample_interleaved`（`rubato` sinc，`ADR-0001` D26） | 同上判据 4/5；旧的 `unwired = "resampler"` 拒绝**已退役** |
 | 路由图剪枝 / 源节点集合 | 探针编译 `RenderPlan::compile_with_latencies`（frames=1） | e2e 全绿 + `sources[].audible` |
-| MIDI 合成源（正弦基波 + 线性 5ms/10ms 包络） | `MidiSynthSource` | e2e `the_master_is_not_silent_and_panning_moves_the_image` |
+| MIDI 合成源（`yeban-engine` 的 `SynthEngine`，`ADR-0011`；`MidiSynthSource` **已退役**） | `yeban-render::engine_source` | e2e `the_master_is_not_silent_and_panning_moves_the_image` |
 | 音符字段：`start_tick`/`duration_ticks`/`pitch`(等程律)/`velocity`/`micro_timing_ticks` | `build_source` | 同上 + `master_is_not_silent` 的 RMS 断言 |
 | placement `start_tick` / `muted`、音轨 `volume_db`/`pan`(等功率 −3 dB)/`mute`/`solo`(源轨规则) | `build_source` | e2e 声相左右不对称 + 居中对称 |
 | 设备延迟**唯一来源** `DeviceDefinition::latency_samples` → PDC | `track_latencies`（`yeban-render`） | e2e `longest_path_latency_comes_from_the_device_definitions`（32+16=48，旁通不计） |
@@ -72,9 +74,9 @@
 | Master 轨 `volume_db` / `mute` | `build` 后乘 | 端到端字节自洽 |
 | TPDF 抖动 + 24-bit 量化（种子 = 工程 `rng_seed` × Master 身份） | `dither::quantize` + `rng::dither_rng_for` | e2e 确定性 + **钉死常量哈希** |
 | RIFF / RF64 / BW64 + `bext`，另有 MP3 / OGG 有损编码（工程 ULID、真实 `CodingHistory`） | `rf64`（复用） | e2e 三种容器 + 独立头部长度对账 |
-| 峰值归一化（目标满量程；全零信号为恒等） | `render_math::normalize_gain` | 纯逻辑 + e2e（±1e-6） |
-| **原子落盘**（同目录 tmp + `sync_all` + rename） | 复用 `store::write_project_atomic` | e2e 只读目录 ⇒ `IO_ERROR` 且旧产物逐字节不变、无残留 |
-| 实测可观测性（12 个字段） | `RenderArtifact::details` | e2e `one_second_...` 逐项断言 |
+| 峰值归一化（目标满量程；全零信号为恒等） | `render_math::normalize_gain` | 纯逻辑 + e2e（[0.99, 1.0+1e-6]） |
+| **原子落盘**（同目录 tmp + `sync_all` + rename） | 复用 `store::write_project_atomic_with_durability`（经 `apply_export_artifact`） | e2e 只读目录 ⇒ `IO_ERROR` 且旧产物逐字节不变、无残留 |
+| 实测可观测性（**55 个顶层键**：50 个常驻 + 5 个条件出现——`contributions`/`contributionsBasis`/`renderRange`/`pluginsExecuted`/`pluginsNotExecuted`；活尖端 `96b50323b`，数 `RenderArtifact::details()` 里的 `map.insert("…"`） | `RenderArtifact::details` | e2e `one_second_...` 逐项断言 |
 | 幂等（同 `idempotencyKey` 不重复渲染） | 复用 `dispatch` 第 6 步缓存 | e2e：inode/`mtime` 不变 + 删产物后重放**不重建** |
 | `dryRun`（同一**只读**渲染路径，不落盘） | `plan_render_master` + `Plan::describe` | e2e：目录**完全为空**、工程字节不变、预览给出路径/帧数/实测 SHA-256 |
 
@@ -82,16 +84,16 @@
 
 | 项 | 真做的 | 缩水的（口径写在响应 `unsupported` 里） |
 | :--- | :--- | :--- |
-| 音源 | 确定性的正弦基波 + 线性包络 | 不是 SFZ 采样器、没有多振荡器/滤波/效果器；**本模型版本的 `DeviceKind` 里也没有 SFZ 变体** ⇒ 当时 `sfzSampler` 登记为"能力不在本切片"；⚠ **该键已在 `#221` 退役**（SFZ 采样器现已可用），现行全集以 `crates/yeban-mcp/src/domain/render.rs` 的 `KNOWN_UNSUPPORTED_KEYS` 为唯一事实源 |
-| 设备链 | `latency_samples` 进了 PDC（相位对齐是真的） | 设备**参数**（cutoff/resonance…）没有求值 ⇒ `deviceChainDsp` |
+| 音源 | 引擎 `SynthEngine`（`yeban-render::engine_source`，`ADR-0011`），确定性音源 | 不是 SFZ 采样器、没有多振荡器/滤波/效果器；**本模型版本的 `DeviceKind` 里也没有 SFZ 变体** ⇒ 当时 `sfzSampler` 登记为"能力不在本切片"；⚠ **该键已在 `#221` 退役**（SFZ 采样器现已可用），现行全集以 `crates/yeban-mcp/src/domain/render.rs` 的 `KNOWN_UNSUPPORTED_KEYS` 为唯一事实源 |
+| 设备链 | `latency_samples` 进了 PDC（相位对齐是真的）；**有落点的设备参数已求值**（增益/EQ/低通/压缩 `#303`/Freeverb/卷积 + 引擎认下的乐器参数 `#268`） | 只有音源**不认**的参数名仍登记 ⇒ `deviceChainDsp` |
 | 外部插件 | 延迟照算 | 没有宿主、没有参数 ⇒ `externalPlugins` |
-| 自动化 | 工程里的自动化泳道被**如实登记** | 曲线没有求值（连静态值也不代偿） ⇒ `automationLanes` |
-| 循环 | placement 第一遍被渲染 | `loop_config` 的**重复**没有展开 ⇒ `clipLoopRepetition` |
+| 自动化 | 有落点的泳道**已求值**（`TrackVolume`/`TrackPan`/`SendGain`/`DeviceParam`/`Macro`，见 `data.automation`） | `automationLanes` 现为**残差桶**：仅登记有可求值点但本次无落点的泳道（空泳道与 `readEnabled:false` 不登记） |
+| 循环 | placement 的**重复已在渲染层展开**（`#241`，`ClipPlacement::loop_repeat`；MIDI 音符与音频片段共用同一展开） | `clipLoopRepetition` **已退役**（不再登记） |
 | 音频片段 | ~~摆放的时序被计入母带长度~~ ⇒ **已由 `line/audio-render` 补全**：真解码 + 重采样 + 落位 + 门控 + PDC（`tests/render_audio_clips.rs` 13 条判据） | `audioClips` 这个键**收窄**为"工程声明了资产、会话 CAS 池里没有字节"（**2026-10-04 更新**：裸 JSON 读路径已按 D43 删除，触发形态只剩 `Domain::open_in_memory` 的内存注入会话）才会出现；容器形态下不会出现。详见 [`audio-render-notes.md`](audio-render-notes.md) §3 |
-| `solo` | 源轨规则：`any_solo ⇒ 仅 solo || solo_safe 发声` | 辅助返回**总线**不参与 solo 判定（登记在 §7 边界） |
-| 包络 | 固定 5 ms 起音 / 10 ms 释音（线性） | 工程模型里没有 ADSR 字段可读；这是**本地常量**（`ATTACK_MS`/`RELEASE_MS`） |
+| `solo` | 源轨规则：`any_solo ⇒ 仅 solo || solo_safe 发声`；**自 B2 起也作用于辅助返回总线**（总线的 `mute`/`solo` 含 `solo_safe` 是静态字段，折进输出级增益；`any_solo` 扫全部轨，含主总线） | （无缩水） |
+| 包络 | 振幅包络走**引擎**（`attack_s`/`decay_s`/`sustain`/`release_s`，`T-FIX-273`） | 本线没有本地包络常量 |
 | 位深/声道/采样率 | 24-bit 立体声；采样率由 `rubato` sinc 转（**已接线**，见 [`audio-render-notes.md`](audio-render-notes.md)） | 位深/声道不可配（规范表格也没有这两个参数）；素材 >2 声道会被**拒绝**而不是静默降混 |
-| `bext` 响度 | 写哨兵 `UNKNOWN`（沿用 `yeban-render` 的裁决） | 归一化后的 **sample peak** 报了；**true peak / LUFS** 没有测量（真峰值需要过采样，`TruePeak` 在 `yeban-dsp`，本线未接） ⇒ 绝不写假 LUFS |
+| `bext` 响度 | 写哨兵 `UNKNOWN`（沿用 `yeban-render` 的裁决）；**真峰值与 LUFS 已测量并上报**（`details.truePeakDbtp`，16× 过采样，`TruePeakDetector` 来自 `yeban-dsp`；`details.loudness.measuredIntegratedLufs`，门控积分 LUFS） | `bext` 块本身仍写 `UNKNOWN` 哨兵（needs-5 的规范落点仍待裁决）⇒ 绝不写假 LUFS |
 | 性能 | 管线是真的、并行是真的 | **没有** `criterion` 打点 ⇒ 与 `BASELINE-001` 无关（见 §7） |
 
 ### 2.3 未接线（明确不在本切片）
@@ -99,10 +101,10 @@
 | 项 | 为什么 |
 | :--- | :--- |
 | ~~重采样（`ARCH-DSP-002`、ADR-0001 D26 的 `rubato`）~~ | **已接线**（`line/audio-render`）：请求采样率 ≠ 工程采样率时逐资产 `resample_interleaved`，响应报 `data.audio.resampler.method` |
-| 侧链**键控**语义 | `yeban-render` 的既有边界：侧链边按普通音频边处理；出现即登记 `sidechainRouting` |
-| Master 轨 `pan` | 总线节点的声相无法在源侧表达；出现即登记 `masterPan` |
+| 侧链**键控**语义 | 侧链边**不再**按普通音频边求和（`#337`；修后 `data.sidechainEdgesSummedAsOrdinaryAudio` 恒 0）；`sidechainRouting` 仍登记键输入的数据形态 |
+| Master 轨 `pan` | **已可表达**（`#296`，`masterPan` 已退役；`pan != 0` 真改母带左右声道） |
 | ~~音频解码（WAV/FLAC 资产）~~ | **已接线**（`line/audio-render`）：`yeban-mcp → yeban-decode`；仍不支持 MKV/AIFF/CAF/MP4/MP3/AAC/ALAC（feature 未启用）与 >2 声道素材 |
-| `BUSY` | 领域状态单线程同步 ⇒ "已有渲染在跑"的窗口不存在（**登记，不是遗漏**） |
+| `BUSY` | 渲染**已异步**（`yeban_render_master_start` 后台线程 + `yeban_render_master_status` 按 `renderId` 续查）；同步路径仍一次跑完，渲染路径本身**不发** `BUSY`（无并发门）—— 旧的"无在跑渲染"理由已过期 |
 | 更细的工程时间轴（自动化驱动的长度、`transport` 循环） | 母带长度 = 源节点上可闻 placement/音符的最大末端 tick（确定，可解释） |
 
 ---
@@ -129,8 +131,10 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 - **全零信号**（`peak == 0`）：`gain = 1.0`（恒等），响应里
   `normalize.applied = false` + `normalize.note` 说明"全零信号"。
   把 0 放大到任何目标都是在制造不存在的信号，因此刻意**不**报"成功归一化"；
-- 容差与理由：f32 的除法与乘法各一次舍入 ⇒ 实测 `|peak_after − 1.0| < 1e-6`
-  （相对误差上界 ~2⁻²⁴）。判据在 `tests/render_master.rs`；
+- 容差与理由：归一化后样本峰值 ∈ **[0.99, 1.0+1e-6]**（判据在 `tests/render_master.rs`：
+  `after >= 0.99` 且 `after <= 1.0 + 1.0e-6`）。f32 一次除法一次乘法的舍入只解释
+  上界；下界 0.99 来自**真峰值 trim**：过采样真峰值可能把样本峰值拉到 1.0 以下，
+  所以旧的"峰值与 1.0 的偏差小于 1e-6"口径已过期；
 - **抖动在归一化之后**：全零**浮点**母带经 TPDF 抖动后，文件里会出现 ±1 LSB 的量化噪声
   —— 这是正确的 dither 行为（判据断言 "≤ 2 LSB" 而不是"逐样本为 0"）。
 
@@ -148,17 +152,17 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 | `headerBytes`（RIFF） | 694（12 + `fmt ` 24 + `bext` 650 + `data` 头 8） |
 | `bytes`（RIFF） | 288 694 |
 | `bytes`（RF64 / BW64） | 288 730（多 36 字节 `ds64`） |
-| `masterDigest`（浮点样本位型 SHA-256） | `b242d510d581541732134d3c0e233a11d6045ffb65535675adc73501fb28eefb` |
-| 文件 `sha256`（RIFF） | `b9472fcd20086efd4953d457dde26169d1374f592bc90a0cf7b81304e0b69cc4` |
-| 文件 `sha256`（RF64） | `5427fabd34c65cebb732dc61e69163c6d82e72a155773f211d8c3a64f7c2c54b` |
-| 文件 `sha256`（BW64） | `c51db1def06ed2e0312aecfc0ab119dfa0d9fb547ad60cd8b45ba2242610adc2` |
+| `masterDigest`（浮点样本位型 SHA-256） | `17e3db373cd2815ae8fa43e0605654be36d37f47e027501174cd9b3c50834997`（`#268` 重钉；旧值是正弦源读数） |
+| 文件 `sha256`（RIFF） | `837db980db0866f8da53b968a124f1b45494e55b20c3ba86e5697b1e1e99d3b8`（`#214`/`#255` 重钉；旧值是正弦源读数） |
+| 文件 `sha256`（RF64 / BW64） | （**未钉死**：判据里没有这两个哈希；旧表里的值是正弦源读数，已过期，删去） |
 | `longestPathFrames`（无设备夹具） | 0 |
 | `durationSeconds` | 1.0 |
 
 `masterDigest` 与容器无关（三种无损 RIFF 容器相同；MP3 / OGG 另有编码结果）—— 这本身是一条判据
 （`the_requested_format_changes_the_container_but_not_the_audio`）。
-前三个哈希已**钉进判据**（`two_renders_of_the_same_project_are_byte_identical`）：
-夹具确定 ⇒ 它们是跨机器可比的常量（L1 位级一致的可比形式）。
+两个哈希（`masterDigest` + RIFF 文件字节）已**钉进判据**
+（`two_renders_of_the_same_project_are_byte_identical`）：夹具确定 ⇒ 它们是跨机器可比的常量
+（L1 位级一致的可比形式）。RF64/BW64 的文件哈希**没有**钉进判据。
 
 ---
 
@@ -186,8 +190,8 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 
 `src/tools.rs` 里 `MCP-TOOL-008` 的 `errors` 列**仍然只写规范表格那一行**
 （`RENDER_FAILED` / `BUSY`）：那一列的口径是"表格里列了什么"，而
-`tools.rs::per_tool_error_codes_cover_every_documented_code_exactly` 要求
-"全部工具声明的并集 == 表格的 16 个"。实现真实产出的额外码
+`tools.rs::error_code_catalog_covers_the_union_contract_exactly` 要求
+"全部工具声明的并集 == 表格的 16 个"（联集 20 + 实现级 `NOT_IMPLEMENTED` = 21）。实现真实产出的额外码
 （`NO_ACTIVE_PROJECT`/`INVALID_PARAMETER_RANGE`/`IO_ERROR`/`DISK_FULL`）**全在 D25 联集内**，
 由 `tests/tools_e2e.rs::every_emitted_error_code_is_inside_the_contract_enum` 兜住
 （与 `tools-domain-notes.md` 的 `boundary-7` 同一处置）。
@@ -196,13 +200,13 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 
 ## 5. 判据清单
 
-### 5.1 端到端（`crates/yeban-mcp/tests/render_master.rs`，12 条）
+### 5.1 端到端（`crates/yeban-mcp/tests/render_master.rs`，124 条；活尖端 `96b50323b`，`grep -c '#[test]'`。下表列出原 12 条）
 
 | # | 判据 | 断言的可观测量 |
 | :--- | :--- | :--- |
 | 1 | `one_second_of_stereo_master_is_header_plus_frames_times_channels_times_depth` | 文件字节 == **独立手算**的头 + 帧×声道×位深/8（+偶数补位）；`parse_container` 回读；`bext` 携带工程 ULID |
 | 2 | `two_renders_of_the_same_project_are_byte_identical` | 两次渲染逐字节相同 + **两个钉死的 SHA-256 常量** |
-| 3 | `normalize_hits_full_scale_and_leaves_all_zero_signal_alone` | 归一化后峰值 ∈ 1.0±1e-6、文件真的变了；全零信号 `applied=false` 且文件 ≤ 2 LSB |
+| 3 | `normalize_hits_full_scale_and_leaves_all_zero_signal_alone` | 归一化后峰值 ∈ [0.99, 1.0+1e-6]、文件真的变了；全零信号 `applied=false` 且文件 ≤ 2 LSB |
 | 4 | `dry_run_writes_nothing_and_says_where_it_would_write` | 目录**完全为空**、工程字节不变、预览给出路径/帧数/实测 SHA-256 |
 | 5 | `the_same_idempotency_key_does_not_render_twice` | `mtime`/inode 不变 + 删产物后重放**不重建** + 不同键真渲染 |
 | 6 | `read_only_output_directory_is_an_io_error_and_keeps_the_previous_file` | `IO_ERROR`、旧产物逐字节不变、无 `.tmp-` 残留 |
@@ -211,11 +215,11 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 | 9 | `the_master_is_not_silent_and_panning_moves_the_image` | 左/右 RMS（全左声相不对称、居中对称） |
 | 10 | `longest_path_latency_comes_from_the_device_definitions` | 0 / 48（32+16，旁通 999 不计）+ `deviceChainDsp` 登记 |
 | 11 | `the_requested_format_changes_the_container_but_not_the_audio` | 三种容器前缀 + 负载逐字节相同 + `masterDigest` 相同 |
-| 12 | `unsupported_features_are_named_and_counted_only_when_present` | 有循环才登记 `clipLoopRepetition`；干净工程 `unsupported == []` |
+| 12 | `unsupported_features_are_named_and_counted_only_when_present` | 循环已展开 ⇒ 不登记 `clipLoopRepetition`；触发器改用未消费的设备参数 ⇒ `deviceChainDsp`（计数 1）；干净工程 `unsupported == []` |
 
 ### 5.2 纯逻辑（`verify/render_pure.rs` + `render_math.rs` 单元，本机 `rustc --test`）
 
-17 条：整数有理数版 tick→帧对账（200+ 样本）、400 年日历往返（28 571 天）、
+13 条（活尖端 `96b50323b`，`verify/render_pure.rs` 的 `#[test]` 计数）：整数有理数版 tick→帧对账（200+ 样本）、400 年日历往返（28 571 天）、
 峰值/归一化暴力对账、显式分段包络对账（上千组）、输出命名、`bext` 时间戳单调与补零、
 毫秒换算自洽、病态输入返回 0、包络端点与"极短音符不被静音"、全零归一化恒等。
 
@@ -237,12 +241,12 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 
 | 命令 | 读数 |
 | :--- | :--- |
-| `rustc --edition 2024 --test -D warnings -W missing_docs crates/yeban-mcp/verify/render_pure.rs` | **17 通过 / 0 失败**（真实 `render_math.rs`） |
+| `rustc --edition 2024 --test -D warnings -W missing_docs crates/yeban-mcp/verify/render_pure.rs` | **13 通过 / 0 失败**（真实 `render_math.rs`；条数按活尖端 `96b50323b` 复核） |
 | `clippy-driver --edition 2024 --test -D warnings -D clippy::all -D rust_2018_idioms crates/yeban-mcp/verify/render_pure.rs` | **0 告警** |
 | `bash scripts/dev/cargo-local.sh fmt --all --check` | 通过 |
-| `bash scripts/gates/run-gates.sh light` | 通过（fmt + 13 条红线守卫 + 文档链接 + 许可清单漂移） |
+| `bash scripts/gates/run-gates.sh light` | 通过（fmt + 20 条红线守卫（G01..G21，G16 已废除） + 文档链接 + 许可清单漂移） |
 | `cargo metadata --offline`（重新生成 `Cargo.lock`） | 仅 +2 行：`yeban-mcp` 的依赖表加 `libm` / `yeban-render`（**没有新包**） |
-| `python3 scripts/gates/license_inventory.py` + `--check` | 重新生成后通过（679 行；`libm` 的"直接依赖方"多一个 `yeban-mcp`） |
+| `python3 scripts/gates/license_inventory.py` + `--check` | 重新生成后通过（807 行，活尖端 `96b50323b`，`wc -l`；`libm` 的"直接依赖方"多一个 `yeban-mcp`） |
 
 ### 6.2 **本机替代性验证**（必须如实说明，别当成"CI 已绿"）
 
@@ -307,9 +311,9 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 "32 轨参考工程 A ≥ 100× 实时"，需要 `criterion` + 参考硬件，属于别的所有者的 manual 档。
 本线只跑 1 秒夹具的功能判据，**不声明**任何吞吐/实时倍数。
 `gate-status.md` 的 `BASELINE-001` 与 `MUST-GATE-002` 状态**不需要**因为本线改动而变化：
-- `MUST-GATE-002`（同平台 bit-exact）仍是**部分**：本线新增的**钉死哈希**判据是
-  "同平台 + 同一实现"的位级判据（跨机器可比的**常量**），但"跨机器/跨架构 SHA-256 全同"
-  这条门禁仍不存在（`MUST-GATE-003` 依然 PENDING，需两条真跑的架构）。
+- `MUST-GATE-002`（同平台 bit-exact）**已接线**（同平台两次独立产出已对账 PASS）；
+  `MUST-GATE-003` **已接线**（有真实跨架构读数）。本线新增的**钉死哈希**判据是
+  "同平台 + 同一实现"的位级判据（跨机器可比的**常量**）。
 
 ---
 
@@ -321,21 +325,21 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 | :--- | :--- | :--- | :--- |
 | ~~**needs-1**~~ | ~~**音频片段渲染**（`ClipContent::Audio` 的 CAS 资产）~~ | **已关闭**（`line/audio-render`，`44a071a` 之后） | 解码 → 延迟裁剪 → `rubato` 重采样 → `AudioClipSource`；台账 [`audio-render-notes.md`](audio-render-notes.md) |
 | ~~**needs-2**~~ | ~~**重采样**（`sampleRate` ≠ 工程采样率）~~ | **已关闭**（`line/audio-render`） | `yeban_decode::resample_interleaved`（sinc/BlackmanHarris2/256/1024）；响应写清口径，按 `D32` **不**作跨架构位级承诺 |
-| **needs-3** | **设备链 DSP / 自动化求值** | 引擎层 | 需要 engine 线的参数求值与自动化曲线求值接口；本线只把 `latency_samples` 接进 PDC |
+| **needs-3** | **设备链 DSP / 自动化求值** | 引擎层 | 引擎参数求值与自动化曲线求值接口**已落地**（`#268` 乐器参数进引擎投影、`#303` 压缩、`automationLanes` 残差桶；见 §2.2）；余量：音源不认的参数名 + 无落点泳道 |
 | ~~**needs-4**~~ | ~~`Op` 全集缺 `AddClip`/`AddRoutingNode`（承接 `tools-domain` 的 needs-1）~~ | **已关闭**（`ADR-0001` **D27** 追认 `Op` 23 → 27；下游接线由 `line/propose-section` 于 2026-10-05 完成） | `yeban_propose_section` 现在真的产出骨架与声部连接（`AddClip` + `AddClipPlacement` + `AddRoutingNode` + `ConnectRouting`），`data.unwired` 改为从真实 `opKinds` 推导（为空）。台账 [`propose-section-notes.md`](propose-section-notes.md) |
 | **needs-5** | `bext` v2 响度哨兵 / 工程 ULID 的规范落点（承接 `render-master` 的 needs） | 需要人类裁决（EBU Tech 3285 PDF 不可机读） | 本线沿用 `Loudness::UNKNOWN` 与 `OriginatorReference`，并把 `CodingHistory` 换成**真实**参数（不再写 `<sample_rate>` 字面量） |
 | **needs-6** | `yeban-mcp` 的**性能回归**（`BASELINE-001` 之外：单次渲染时延） | 未打点 | 本线没有 `criterion`；若要门禁化，需要固定硬件 |
-| **needs-7** | `run-gates.sh crate yeban-mcp` 在本机会编译 `rayon/hound/midly` | 门禁口径 | 建议给 `run-gates.sh` 的 `heavy_deps_of` 增加"**传递**重依赖"识别（现在只看本 crate 清单），否则本线每次本机门禁都会真编译重依赖 —— 与 AGENTS.md §5.2 的纪律冲突 |
+| ~~**needs-7**~~ | ~~`run-gates.sh crate yeban-mcp` 在本机会编译 `rayon/hound/midly`~~ | **已关闭**（集成者落地：`heavy_deps_of` 现看**传递**依赖，`scripts/dev/heavy-deps.py`） | —— |
 
 ### pending
 
 | # | 项 | 状态 |
 | :--- | :--- | :--- |
 | P1（承接 `tools-domain`） | "十工具领域实现未接线" | **本轮关闭**：`yeban_render_master` 的渲染本体已接线，**本 crate 的工具路径上不再有任何实现级出口** |
-| P8 | `BUSY` 不可达 | 仍 pending（单线程同步架构；异步渲染管线落地后才可达） |
+| P8 | `BUSY` 不可达 | 仍 pending（异步渲染管线**已落地**；渲染路径本身无并发门，故仍不发 `BUSY` —— 不可达的理由已变，不是架构未落地） |
 | 已退役（`#221`） | 采样器绑定那个键 | **不再登记** —— SFZ 采样器现已可用（`TrackV3.sampler` → 引擎 SFZ 支路）。本条保留为历史；现行全集以 `KNOWN_UNSUPPORTED_KEYS` 为唯一事实源 |
-| pending | `noteRatchet` 展开 / `probability` 确定性触发（`rng_seed` 已就绪）/ 弯音曲线 / 滑音 / 歌词-音素歌声合成 | 都已**登记**为 `unsupported`，未实现；`probability` 的确定性 PRNG 基础设施（`yeban_dsp::noise::Rng` + `rng::dither_seed`）已在，接线成本低 |
-| pending | placement 循环的第二遍及以后 | 当前只渲染第一遍；展开需要"循环次数 × 内容"的长度语义（工程模型里有 `LoopConfig`，缺的是渲染语义） |
+| pending | `noteRatchet` 展开 / `probability` 确定性触发 / 弯音曲线 / 滑音 / 歌词-音素歌声合成 | `noteRatchet` 与 `probability` **已实现**（连击按引擎格点展开；概率触发走 `MidiNote::triggers` 确定性判定，`rng_seed` 为唯一熵输入；两者已不在 `unsupported` 里）；弯音曲线 / 滑音 / 歌词-音素歌声合成**仍未实现** |
+| ~~pending~~ | ~~placement 循环的第二遍及以后~~ | **已关闭**（`#241`：循环重复在渲染层展开，`clipLoopRepetition` 已退役） |
 
 ### TODO(hoist)
 
@@ -356,9 +360,10 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 **这一轮读数里最有价值的一条**：`rust (workspace 全量)` 跑的是**真实** `yeban-render`
 （Rayon 调度器 + PDC 延迟线），也就是说 §6.2 里"本机替身与真实实现对单源夹具逐字节等价"
 的**论证**，由这一轮 CI 用**真实实现**验证了：§3.3 里那两个**钉死的常量哈希**
-（`masterDigest=b242d510…eefb`、RIFF `sha256=b9472fcd…9cc4`）在 CI 上原样通过 ——
+（`masterDigest=17e3db37…4997`、RIFF `sha256=837db980…9d3b`）在 CI 上原样通过 ——
 即合成 → 母带增益 → 抖动 → 24-bit → 容器这条链在 macOS 本机与 Linux runner **逐位相同**
 （`ARTIFACT`/`BASELINE-001` 之外，本线不声明任何性能读数）。
+（注：第 1 轮当时钉的是正弦源旧值；`#268`/`#214`/`#255` 起重钉为现值。）
 
 > 本文件自身是**文档改动**：记录判决的这一次提交会再前进一格。它只改 `docs/ledger/**`，
 > 不触碰任何 `crates/**`，因此不影响 §5 的任何判据；但按纪律仍然读回判决（见下表）。

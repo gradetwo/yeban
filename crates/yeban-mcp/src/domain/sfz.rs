@@ -156,7 +156,7 @@ pub const SINE_FALLBACK_SCOPE: &str =
 /// 它描述的区域状态是 `builtin-silence(*silence)` —— ⛔ 不是 `unreadable(...)`。
 pub const BUILTIN_SILENCE_SOURCE: &str = "builtin-silence(*silence)";
 
-/// 每个音符末尾的淡出帧数（去咔哒；与 `render.rs` 的 `RELEASE_MS` 同族的最小实现）。
+/// 每个音符末尾的淡出帧数（去咔哒；与渲染侧振幅包络同族的最小实现——包络走引擎的 `release_s`）。
 const NOTE_FADE_FRAMES: u64 = 64;
 
 /// ⭐ `trigger=release` / `release_key` 的**离线尾巴长度**（秒）。
