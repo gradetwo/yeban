@@ -15953,12 +15953,21 @@ impl RecordControl {
             ui.set_recording(started.is_ok());
             ui.set_is_recording(started.is_ok());
             if started.is_ok() {
+                // ⭐ T-FIX-2012265：起录成功必须立刻把上一条“录音完成”换掉。
+                // 录音键此刻已经进入录音态；旧完成文案若留在模块状态栏，
+                // 会和红灯 / 按钮 / 缺口横幅互相打脸。
+                ui.set_module_status("录音中：停止后才会把这条 take 写进工程".into());
+                ui.set_module_status_text("录音中".into());
+                ui.set_module_status_succeeded(true);
                 // ⭐ T-FIX-753：这里立刻按 live 相位收一次红态；预备拍期间
                 // `refresh_record_live_status` 会把 `is-recording` 压回 false。
                 self.refresh_record_live_status();
             } else {
                 self.clear_record_live_status(&ui);
             }
+            // ⭐ T-FIX-2012265：仍把起录结果交给端口（观察端口要靠这一条记账），
+            // 但 `report(None)` 现在按 `recording` 区分起录/停录语义：录音中只写
+            // “录音中”，只有停录成功才写“录音完成”。⛔ 不再让起录回潮旧完成态。
             self.outcome
                 .report(&ui, started.err().map(|error| error.to_string()));
         }
@@ -16193,32 +16202,83 @@ enum RecordToggle {
 fn apply_record_outcome(ui: &MainWindow, error: Option<String>) {
     if let Some(reason) = error {
         eprintln!("[yeban-app] 录音: {reason}");
-        // ⭐ T-FIX-331：没有音频轨 ⇒ 响亮拒绝，文件仍在磁盘上，工程一位不动。
-        // ⭐ T-FIX-2008092：起录前目标预检的文案已经是完整、面向用户的下一步；
-        // 原样显示，⛔ 不再包一层“检查录音设备”，也⛔ 不说“文件仍在磁盘上”（此时根本没有 take）。
-        let human = if reason.starts_with("没有录音目标") {
-            reason
-        } else if reason.contains("没有音频轨") {
-            "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。".to_owned()
-        } else if reason.contains("没有进工程") {
-            "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。".to_owned()
-        } else if reason.contains("录音输入中断") {
-            "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。".to_owned()
-        } else if reason.contains("后端报告端点失效") {
-            "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。检查输入设备是否仍在，然后按一次「录音」重试。".to_owned()
-        } else if reason.contains("输入后端报告") {
-            "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。".to_owned()
-        } else if reason.contains("重入") {
-            "录音已经在进行中，不用再按一次。等这一条录完再看结果。".to_owned()
-        } else {
-            format!("录音没能开始：{reason}。检查一下录音设备是否可用，然后按一次「录音」重试。")
-        };
+        let human = record_failure_human(&reason);
         report_notice(ui, &human, true);
+        return;
+    }
+    // ⭐ T-FIX-2012265：`None` 有两种语义 —— 起录成功（录音器已在录）与
+    // 停录成功。录音中绝不能把模块栏写成“录音完成”，否则红灯和文案打脸。
+    if ui.get_recording() {
+        ui.set_module_status("录音中：停止后才会把这条 take 写进工程".into());
+        ui.set_module_status_text("录音中".into());
+        ui.set_module_status_succeeded(true);
         return;
     }
     ui.set_module_status("录音已经完成，文件已写进工程".into());
     ui.set_module_status_text("录音完成".into());
     ui.set_module_status_succeeded(true);
+}
+
+/// 把录音失败原因翻成**用户可见的原因类别 ＋ 下一步**。
+///
+/// ⭐ T-FIX-2012265：落盘失败先在调用方统一加“录音已落盘但没有进工程：”前缀，
+/// 因此不能再按这个前缀一刀切。下面先认两类**具体拒绝**（无目标轨 / 重叠），
+/// 再落到其它原因；⛔ 不再让重叠拒绝显示成“录音没能开始”（录音其实已经落盘）。
+fn record_failure_human(reason: &str) -> String {
+    // ⭐ T-FIX-2008092：起录前目标预检的文案已经是完整、面向用户的下一步；
+    // 原样显示，⛔ 不再包一层“检查录音设备”，也⛔ 不说“文件仍在磁盘上”
+    //（此时根本没有 take）。
+    if reason.starts_with("没有录音目标") {
+        return reason.to_owned();
+    }
+    // ⭐ T-FIX-2012265：多条音频轨但没有选中／待录（RecordLandingError::NoTargetTrack）。
+    if reason.contains("没有一条被选中／待录") || reason.contains("选中或待录一条音频轨后再录")
+    {
+        return "录音已经存成 WAV，但工程里没有选中的音频轨可放。\
+            请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，\
+            再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
+            .to_owned();
+    }
+    // ⭐ T-FIX-2012265：目标轨该时段已有会发声的摆放
+    //（RecordLandingError::OverlappingPlacements）。
+    if reason.contains("会发声的摆放") || reason.contains("静默叠加会让两条素材同时响")
+    {
+        return "录音已经存成 WAV，但目标音频轨在这段时间已有会发声的片段；\
+            为避免两条素材同时响，这次没有放进工程。\
+            请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；\
+            文件仍在磁盘上，不会丢。"
+            .to_owned();
+    }
+    // ⭐ T-FIX-331：没有音频轨 ⇒ 响亮拒绝，文件仍在磁盘上，工程一位不动。
+    if reason.contains("没有音频轨") {
+        return "这个工程里没有音频轨，录音没有进工程。\
+            先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。"
+            .to_owned();
+    }
+    if reason.contains("没有进工程") {
+        return "录音已经存成文件，但没能放进这个工程。\
+            文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。"
+            .to_owned();
+    }
+    if reason.contains("录音输入中断") {
+        return "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。\
+            这条 take 没有保存，检查设备后再按一次「录音」重试。"
+            .to_owned();
+    }
+    if reason.contains("后端报告端点失效") {
+        return "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。\
+            检查输入设备是否仍在，然后按一次「录音」重试。"
+            .to_owned();
+    }
+    if reason.contains("输入后端报告") {
+        return "录音已经保存，但输入设备的音频后端报告了错误；\
+            这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
+            .to_owned();
+    }
+    if reason.contains("重入") {
+        return "录音已经在进行中，不用再按一次。等这一条录完再看结果。".to_owned();
+    }
+    format!("录音没能开始：{reason}。检查一下录音设备是否可用，然后按一次「录音」重试。")
 }
 
 /// 左侧资源栏的分类数（3；旧 `ui/sidebar.slint`
