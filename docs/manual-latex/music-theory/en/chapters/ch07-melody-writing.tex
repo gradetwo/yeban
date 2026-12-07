@@ -17,7 +17,7 @@
 
 A motive is a short musical idea that can be remembered and reused, usually two to five notes or one striking rhythm. It does not need a complete meaning, but it needs a recognisable shape: contour, rhythm, accent, or register, with at least one of them standing out.
 
-Take C--D--E--G: the contour rises low--middle--high--higher, and the rhythm might be long--short--short--long. When D--E--F--A arrives, you hear ``the same sentence, moved up.'' When C--B--A--F arrives, you hear ``the direction is reversed, but the skeleton is still there.'' Here the inversion is a mirror by scale degrees in C major around C, not a strict chromatic inversion (which would give C--Bb--Ab--F): do not confuse the two conventions. That is a motive's identifying power.
+Take C--D--E--G: the contour rises low--middle--high--higher, and the rhythm might be long--short--short--long. When D--E--F\sharpsym--A arrives, you hear ``the same sentence, moved up.'' When C--B--A--F arrives, you hear ``the direction is reversed, but the skeleton is still there.'' Here the inversion is a mirror by scale degrees in C major around C, not a strict chromatic inversion (which would give C--Bb--Ab--F): do not confuse the two conventions. That is a motive's identifying power.
 
 A motive is not ``any four notes.'' If there is no repeatable contour or rhythm, the next phrase cannot recognise it. When writing a motive, ask what you want remembered: a leap, a rhythm, or a timbre. Protect that one thing; the rest may change.
 
@@ -92,12 +92,12 @@ Sequence is the easiest device to overuse: three or four rising sequences in a r
   }
   \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
 
-  % sequence: D E F A
-  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+  % sequence: D E F\sharpsym A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/5.7/F\sharpsym,3/6.4/A} {
     \fill (\x,\y) circle (1.6pt);
     \node[above=1pt] at (\x,\y) {\n};
   }
-  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  \draw (0,3) -- (1,3.9) -- (2,5.7) -- (3,6.4);
 
   % inversion: C B A F
   \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
@@ -166,7 +166,7 @@ When writing a rhythmic motive, clap or speak the accents first, then decide whi
 \begin{enumerate}
   \item Create a 4/4 project, select a MIDI instrument track, and switch to the piano-roll tab (P opens the editor; F7 jumps straight to the piano-roll tab).
   \item In bar 1, write a four-beat motive: C4, D4, E4, G4, with a long--short--short--long rhythm. Write only this bar first and press Space to hear the contour.
-  \item Use Copy Clip (Ctrl+C) and Paste Clip (Ctrl+V) to copy bar 1 into bar 2; select the four notes in bar 2 and move each up by two rows to get the D--E--F--A sequence.
+  \item Use Copy Clip (Ctrl+C) and Paste Clip (Ctrl+V) to copy bar 1 into bar 2; select the four notes in bar 2 and move each up by two semitones to get the D--E--F\sharpsym--A sequence.
   \item In bars 3--4, write the answer: catch the motive in the first two beats and end on C4. The question's second bar should end on G4, not C.
   \item Turn on the metronome and Loop Playback (C), then press Space to play. Listen repeatedly: at the end of the question, does the ear still want more? At the end of the answer, has it really landed?
   \item Make two variations: first change only rhythm (double the first note), then change only contour (turn the rise into an inversion); keep the chord tones and the final tonic.
@@ -190,7 +190,7 @@ When writing a rhythmic motive, clap or speak the accents first, then decide whi
 \begin{exercise}
 \begin{enumerate}
   \item Using C--D--E--G as the original, write a sequence up a second, an inversion around C, and a retrograde.
-  \par\noindent Answer: sequence D--E--F--A; inversion C--B--A--F; retrograde G--E--D--C.
+  \par\noindent Answer: sequence D--E--F\sharpsym--A; inversion C--B--A--F; retrograde G--E--D--C.
   \item Write a four-bar question and answer: the question ends on G4 in two bars, the answer returns to C4 in two bars. Explain why you closed it that way.
   \par\noindent Answer: not unique. A valid answer ends the question on a non-tonic tone and the answer on C4, and the answer audibly responds to the motive.
   \item Over a C major triad, what roles do C, E, G, D, F, A, and B play?
@@ -198,7 +198,7 @@ When writing a rhythmic motive, clap or speak the accents first, then decide whi
   \item With the same four notes, which is more likely to preserve the motive's identity: changing only rhythm or changing only pitch? Why?
   \par\noindent Answer: rhythm is usually more recognisable; contour also matters, and changing both at once loses the original most easily.
   \item In Yeban, copy the four-beat motive from bar 1 to bar 2 and make it a sequence. Which menu or shortcut did you use?
-  \par\noindent Answer: Copy Clip Ctrl+C and Paste Clip Ctrl+V; select the four notes in bar 2 and move them up two rows.
+  \par\noindent Answer: Copy Clip Ctrl+C and Paste Clip Ctrl+V; select the four notes in bar 2 and move them up two semitones.
 \end{enumerate}
 \end{exercise}
 

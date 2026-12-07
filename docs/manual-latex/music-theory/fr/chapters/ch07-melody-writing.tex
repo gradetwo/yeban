@@ -17,7 +17,7 @@
 
 Un motif est une courte idée musicale qui peut être rappelée et réutilisée, généralement de deux à cinq notes ou un rythme frappant. Il n'a pas besoin d'une signification complète, mais il a besoin d'une forme reconnaissable : contour, rythme, accent, ou registre, avec au moins l'un d'eux debout.
 
-Prenez C--D--E--G : le contour augmente bas--milieu--haut--plus haut, et le rythme peut être long--court--court--long. Lorsque D--E--F--A arrive, vous entendez "la même phrase, déplacée vers le haut". Quand C--B--A--F arrive, vous entendez "la direction est inversée, mais le squelette est toujours là". Ici, l'inversion est un miroir par degrés de la gamme de do majeur autour de do, et non une inversion chromatique stricte (qui donnerait C--Bb--Ab--F) : ne confondez pas les deux conventions.
+Prenez C--D--E--G : le contour augmente bas--milieu--haut--plus haut, et le rythme peut être long--court--court--long. Lorsque D--E--F\sharpsym--A arrive, vous entendez "la même phrase, déplacée vers le haut". Quand C--B--A--F arrive, vous entendez "la direction est inversée, mais le squelette est toujours là". Ici, l'inversion est un miroir par degrés de la gamme de do majeur autour de do, et non une inversion chromatique stricte (qui donnerait C--Bb--Ab--F) : ne confondez pas les deux conventions.
 
 Un motif n'est pas « quatre notes quelconques ». S'il n'y a pas de contour ou de rythme répétables, la phrase suivante ne peut pas le reconnaître. Quand vous écrivez un motif, demandez ce que vous voulez se rappeler : un saut, un rythme, ou un timbre. Protégez cette chose, le reste peut changer.
 
@@ -92,12 +92,12 @@ Séquence est le dispositif le plus facile à surutiliser : trois ou quatre séq
   }
   \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
   
-  % sequence: D E F A
-  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+  % sequence: D E F\sharpsym A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/5.7/F\sharpsym,3/6.4/A} {
     \fill (\x,\y) circle (1.6pt);
     \node[above=1pt] at (\x,\y) {\n};
   }
-  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  \draw (0,3) -- (1,3.9) -- (2,5.7) -- (3,6.4);
   
   % inversion: C B A F
   \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
@@ -166,7 +166,7 @@ Lorsque vous écrivez un motif rythmique, applaudissez ou parlez les accents d'a
 \begin{enumerate}
 \item Créez un projet 4/4, sélectionnez une piste d'instrument MIDI et ouvrez le rouleau de piano (P/F7).
 \item Dans la barre 1, écrivez un motif à quatre temps : C4, D4, E4, G4, avec un rythme long--court--court--long. Écrivez seulement cette barre d'abord et appuyez sur Espace pour entendre le contour.
-\item Utilisez Copier Clip (Ctrl+C) et Coller Clip (Ctrl+V) pour copier la barre 1 dans la barre 2 ; sélectionnez les quatre notes de la barre 2 et déplacez-les chacune par deux lignes pour obtenir la séquence D--E--F--A.
+\item Utilisez Copier Clip (Ctrl+C) et Coller Clip (Ctrl+V) pour copier la barre 1 dans la barre 2 ; sélectionnez les quatre notes de la barre 2 et déplacez-les chacune de deux demi-tons pour obtenir la séquence D--E--F\sharpsym--A.
 \item Dans les barres 3-4, écrivez la réponse : attraper le motif dans les deux premiers temps et terminer sur C4. La deuxième barre de la question devrait se terminer sur G4, et non sur C.
 \item Allumez le métronome et loopez avec Space ou Loop Playback (C). Écoutez à plusieurs reprises : à la fin de la question, l'oreille en veut-elle encore plus ? A la fin de la réponse, est-ce vraiment arrivé?
 \item Faire deux variations : d'abord changer seulement le rythme (double la première note), puis changer seulement le contour (tourner la montée en inversion); garder les tons de l'accord et le tonique final.
@@ -190,7 +190,7 @@ Lorsque vous écrivez un motif rythmique, applaudissez ou parlez les accents d'a
 \begin{exercise}
 \begin{enumerate}
 \item En utilisant C--D--E--G comme original, écrivez une séquence en haut d'une seconde, une inversion autour de C et un rétrograde.
-\par\noindent Réponse : séquence D--E--F--A; inversion C--B--A--F; rétrograde G--E--D--C.
+\par\noindent Réponse : séquence D--E--F\sharpsym--A; inversion C--B--A--F; rétrograde G--E--D--C.
 \item Rédigez une question et une réponse de quatre barres : la question se termine sur G4 en deux barres, la réponse revient à C4 en deux barres. Expliquez pourquoi vous l'avez fermé comme ça.
 \par\noindent Réponse : pas unique. Une réponse valide termine la question sur un ton non tonique et la réponse sur C4, et la réponse répond audiblement au motif.
 \item Sur une triade majeure en C, quels rôles jouent C, E, G, D, F, A et B ?
@@ -198,7 +198,7 @@ Lorsque vous écrivez un motif rythmique, applaudissez ou parlez les accents d'a
 \item Avec les mêmes quatre notes, qui est plus susceptible de préserver l'identité du mobile : changer seulement le rythme ou changer seulement le pas ? Pourquoi ?
 \par\noindent Réponse : le rythme est généralement plus reconnaissable ; le contour aussi est important, et changer les deux à la fois perd l'original le plus facilement.
 \item Dans Yeban, copiez le motif à quatre temps de la barre 1 à la barre 2 et faites-en une séquence. Quel menu ou quel raccourci avez-vous utilisé?
-\par\noindent Réponse : Copier Clip Ctrl+C et Coller Clip Ctrl+V ; sélectionnez les quatre notes de la barre 2 et déplacez-les deux lignes.
+\par\noindent Réponse : Copier Clip Ctrl+C et Coller Clip Ctrl+V ; sélectionnez les quatre notes de la barre 2 et déplacez-les de deux demi-tons.
 \end{enumerate}
 \end{exercise}
 

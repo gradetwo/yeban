@@ -18,7 +18,7 @@ Feeling issues forth in sound; when sound becomes patterned, it is called music.
 
 Um motivo é uma ideia musical curta que pode ser lembrada e reutilizada, geralmente de duas a cinco notas ou um ritmo marcante. Não precisa ter um sentido completo, mas precisa ter um formato reconhecível: contorno, ritmo, acento ou registro, com pelo menos um deles se destacando.
 
-Tome C--D--E--G: o contorno sobe de grave--médio--agudo--mais agudo, e o ritmo pode ser longo--curto--curto--longo. Quando chega D--E--F--A, você ouve ``a mesma frase, um tom acima.'' Quando chega C--B--A--F, você ouve ``a direção se inverteu, mas o esqueleto continua lá.'' Esse é o poder de identificação de um motivo.
+Tome C--D--E--G: o contorno sobe de grave--médio--agudo--mais agudo, e o ritmo pode ser longo--curto--curto--longo. Quando chega D--E--F\sharpsym--A, você ouve ``a mesma frase, um tom acima.'' Quando chega C--B--A--F, você ouve ``a direção se inverteu, mas o esqueleto continua lá.'' Esse é o poder de identificação de um motivo.
 
 Um motivo não é ``quaisquer quatro notas.'' Se não há contorno ou ritmo repetível, a frase seguinte não consegue reconhecê-lo. Ao escrever um motivo, pergunte o que você quer que seja lembrado: um salto, um ritmo ou um timbre. Proteja essa uma coisa; o resto pode mudar.
 
@@ -93,12 +93,12 @@ A sequência é o recurso mais fácil de usar em excesso: três ou quatro sequê
   }
   \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
   
-  % sequence: D E F A
-  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+  % sequence: D E F\sharpsym A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/5.7/F\sharpsym,3/6.4/A} {
     \fill (\x,\y) circle (1.6pt);
     \node[above=1pt] at (\x,\y) {\n};
   }
-  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  \draw (0,3) -- (1,3.9) -- (2,5.7) -- (3,6.4);
   
   % inversion: C B A F
   \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
@@ -167,7 +167,7 @@ Ao escrever um motivo rítmico, bata palmas ou fale os acentos primeiro e depois
 \begin{enumerate}
   \item Crie um projeto 4/4, selecione uma faixa de instrumento MIDI e abra o Piano Roll (P/F7).
   \item No compasso 1, escreva um motivo de quatro tempos: C4, D4, E4, G4, com ritmo longo--curto--curto--longo. Escreva primeiro só este compasso e pressione Space para ouvir o contorno.
-  \item Use Copiar Clip (Ctrl+C) e Colar Clip (Ctrl+V) para copiar o compasso 1 para o compasso 2; selecione as quatro notas do compasso 2 e mova cada uma duas linhas para cima para obter a sequência D--E--F--A.
+  \item Use Copiar Clip (Ctrl+C) e Colar Clip (Ctrl+V) para copiar o compasso 1 para o compasso 2; selecione as quatro notas do compasso 2 e mova cada uma dois semitons para cima para obter a sequência D--E--F\sharpsym--A.
   \item Nos compassos 3--4, escreva a resposta: retome o motivo nos dois primeiros tempos e termine em C4. O segundo compasso da pergunta deve terminar em G4, não em C.
   \item Ligue o metrônomo e repita em loop com Space ou Reprodução em Loop (C). Ouça repetidas vezes: no fim da pergunta, o ouvido ainda quer mais? No fim da resposta, ele realmente pousou?
   \item Faça duas variações: primeiro mude só o ritmo (dobre a primeira nota) e depois mude só o contorno (transforme a subida numa inversão); mantenha as notas do acorde e a tônica final.
@@ -191,7 +191,7 @@ Ao escrever um motivo rítmico, bata palmas ou fale os acentos primeiro e depois
 \begin{exercise}
 \begin{enumerate}
   \item Usando C--D--E--G como original, escreva uma sequência um grau acima, uma inversão em torno de C e um retrógrado.
-  \par\noindent Resposta: sequência D--E--F--A; inversão C--B--A--F; retrógrado G--E--D--C.
+  \par\noindent Resposta: sequência D--E--F\sharpsym--A; inversão C--B--A--F; retrógrado G--E--D--C.
   \item Escreva uma pergunta e resposta de quatro compassos: a pergunta termina em G4 em dois compassos e a resposta volta a C4 em dois compassos. Explique por que você a fechou dessa maneira.
   \par\noindent Resposta: não é única. Uma resposta válida termina a pergunta numa nota que não é a tônica e a resposta em C4, e a resposta responde audivelmente ao motivo.
   \item Sobre uma tríade de dó maior, que papéis desempenham C, E, G, D, F, A e B?
@@ -199,7 +199,7 @@ Ao escrever um motivo rítmico, bata palmas ou fale os acentos primeiro e depois
   \item Com as mesmas quatro notas, o que tem mais chance de preservar a identidade do motivo: mudar só o ritmo ou mudar só a altura? Por quê?
   \par\noindent Resposta: o ritmo geralmente é mais reconhecível; o contorno também importa, e mudar os dois ao mesmo tempo perde o original mais facilmente.
   \item No Yeban, copie o motivo de quatro tempos do compasso 1 para o compasso 2 e transforme-o numa sequência. Que menu ou atalho você usou?
-  \par\noindent Resposta: Copiar Clip Ctrl+C e Colar Clip Ctrl+V; selecione as quatro notas do compasso 2 e mova-as duas linhas para cima.
+  \par\noindent Resposta: Copiar Clip Ctrl+C e Colar Clip Ctrl+V; selecione as quatro notas do compasso 2 e mova-as dois semitons para cima.
 \end{enumerate}
 \end{exercise}
 

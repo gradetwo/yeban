@@ -18,7 +18,7 @@ Das Gefühl tritt im Klang hervor; wird der Klang geformt, heißt er Musik.}{The
 
 Ein Motiv ist ein kurzer musikalischer Gedanke, der behalten und wiederverwendet werden kann, meist zwei bis fünf Töne oder ein markanter Rhythmus. Es braucht keine vollständige Bedeutung, aber eine erkennbare Gestalt: Kontur, Rhythmus, Akzent oder Lage — mindestens eines davon muss herausstechen.
 
-Nehmen Sie C--D--E--G: Die Kontur steigt tief--mittel--hoch--höher, der Rhythmus könnte lang--kurz--kurz--lang sein. Erklingt D--E--F--A, hört man „derselbe Satz, nach oben versetzt“. Erklingt C--B--A--F, hört man „die Richtung ist umgedreht, aber das Skelett ist noch da“. Das ist die wiedererkennende Kraft eines Motivs.
+Nehmen Sie C--D--E--G: Die Kontur steigt tief--mittel--hoch--höher, der Rhythmus könnte lang--kurz--kurz--lang sein. Erklingt D--E--F\sharpsym--A, hört man „derselbe Satz, nach oben versetzt“. Erklingt C--B--A--F, hört man „die Richtung ist umgedreht, aber das Skelett ist noch da“. Das ist die wiedererkennende Kraft eines Motivs.
 
 Ein Motiv ist nicht „irgendwelche vier Töne“. Ohne wiederholbare Kontur oder Rhythmik kann die nächste Phrase es nicht wiedererkennen. Fragen Sie sich beim Schreiben eines Motivs, was im Gedächtnis bleiben soll: ein Sprung, ein Rhythmus oder eine Klangfarbe. Schützen Sie genau dieses eine; der Rest darf sich ändern.
 
@@ -93,12 +93,12 @@ Die Sequenz lässt sich am leichtesten überstrapazieren: drei oder vier aufstei
   }
   \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
   
-  % sequence: D E F A
-  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+  % sequence: D E F\sharpsym A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/5.7/F\sharpsym,3/6.4/A} {
     \fill (\x,\y) circle (1.6pt);
     \node[above=1pt] at (\x,\y) {\n};
   }
-  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  \draw (0,3) -- (1,3.9) -- (2,5.7) -- (3,6.4);
   
   % inversion: C B A F
   \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
@@ -167,7 +167,7 @@ Beim Schreiben eines rhythmischen Motivs klatschen oder sprechen Sie zuerst die 
 \begin{enumerate}
   \item Ein 4/4-Projekt anlegen, eine MIDI-Instrumentenspur wählen und die Piano-Rolle öffnen (P/F7).
   \item In Takt 1 ein viertaktiges Motiv schreiben: C4, D4, E4, G4, mit dem Rhythmus lang--kurz--kurz--lang. Zuerst nur diesen Takt schreiben und mit Leertaste die Kontur anhören.
-  \item Mit Clip kopieren (Strg+C) und Clip einfügen (Strg+V) Takt 1 nach Takt 2 kopieren; die vier Noten in Takt 2 auswählen und jede um zwei Zeilen nach oben verschieben, um die Sequenz D--E--F--A zu erhalten.
+  \item Mit Clip kopieren (Strg+C) und Clip einfügen (Strg+V) Takt 1 nach Takt 2 kopieren; die vier Noten in Takt 2 auswählen und jede um zwei Halbtöne nach oben verschieben, um die Sequenz D--E--F\sharpsym--A zu erhalten.
   \item In den Takten 3--4 die Antwort schreiben: das Motiv in den ersten zwei Schlägen aufgreifen und auf C4 enden. Der zweite Takt der Frage sollte auf G4 enden, nicht auf C.
   \item Das Metronom einschalten und mit Leertaste oder Schleife umschalten (C) loopen. Wiederholt hören: Will das Ohr am Ende der Frage noch mehr? Ist es am Ende der Antwort wirklich gelandet?
   \item Zwei Varianten machen: zuerst nur den Rhythmus ändern (die erste Note verdoppeln), dann nur die Kontur (den Aufstieg zur Umkehrung machen); Akkordtöne und die abschließende Tonika behalten.
@@ -191,7 +191,7 @@ Beim Schreiben eines rhythmischen Motivs klatschen oder sprechen Sie zuerst die 
 \begin{exercise}
 \begin{enumerate}
   \item Schreiben Sie mit C--D--E--G als Original eine Sequenz eine Sekunde höher, eine Umkehrung um C und einen Krebs.
-  \par\noindent Antwort: Sequenz D--E--F--A; Umkehrung C--B--A--F; Krebs G--E--D--C.
+  \par\noindent Antwort: Sequenz D--E--F\sharpsym--A; Umkehrung C--B--A--F; Krebs G--E--D--C.
   \item Schreiben Sie eine viertaktige Frage und Antwort: Die Frage endet nach zwei Takten auf G4, die Antwort kehrt nach zwei Takten zu C4 zurück. Erklären Sie, warum Sie so geschlossen haben.
   \par\noindent Antwort: nicht eindeutig. Eine gültige Antwort beendet die Frage auf einem tonikafremden Ton und die Antwort auf C4, und die Antwort reagiert hörbar auf das Motiv.
   \item Welche Rollen spielen C, E, G, D, F, A und B über einem C-Dur-Dreiklang?
@@ -199,7 +199,7 @@ Beim Schreiben eines rhythmischen Motivs klatschen oder sprechen Sie zuerst die 
   \item Was erhält die Identität des Motivs bei denselben vier Tönen eher: nur den Rhythmus ändern oder nur die Tonhöhe? Warum?
   \par\noindent Antwort: Der Rhythmus ist meist wiedererkennbarer; auch die Kontur zählt, und beides zugleich zu ändern verliert das Original am leichtesten.
   \item Kopieren Sie in Yeban das viertaktige Motiv aus Takt 1 nach Takt 2 und machen Sie daraus eine Sequenz. Welches Menü oder welchen Shortcut haben Sie benutzt?
-  \par\noindent Antwort: Clip kopieren Strg+C und Clip einfügen Strg+V; die vier Noten in Takt 2 auswählen und um zwei Zeilen nach oben verschieben.
+  \par\noindent Antwort: Clip kopieren Strg+C und Clip einfügen Strg+V; die vier Noten in Takt 2 auswählen und um zwei Halbtöne nach oben verschieben.
 \end{enumerate}
 \end{exercise}
 
