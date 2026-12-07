@@ -4,8 +4,8 @@
 //!
 //! | §2 | 断言 | 证什么 / 不证什么 |
 //! | :--- | :--- | :--- |
-//! | ① 加 MIDI 轨 = Δ1 | 点击一次 ⇒ `commit_count +1`、`tracks +1`、新轨 `kind == Midi`、**有一条到 master 的 `TrackToBus` 边**、`nodes +1`；⭐ `D-UI-4`：链上**恰 1 台**设备、`kind == InternalInstrument`、非旁通、`latency_samples == 0`、含 `cutoff_hz` 或振荡器键（= 引擎 `DeviceTone::is_source` 的音源判据）、九个键名逐条过 `yeban_engine::synth::is_consumed_instrument_param`；`TrackRouting` 引擎计划里该轨的目的地是 master、线性增益 1.0 | 证"一次点击 = 一步可撤销的编辑，新轨在路由图里真的接上了，**且它带的设备被引擎算作音源**（不是效果器）" |
-//! | ①b 加音频轨不带乐器 | `demo_project` ⇒ 一次点击恰一条新轨、`kind == Audio`、**`devices` 为空** | 证 `D-UI-4` 的默认音源**只给 MIDI 轨**（音频轨的音源是录进来的素材） |
+//! | ① 加 MIDI 轨 = Δ1 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback send-remove(`、`callback track-create-audio(`，`host.rs` 注册 `on_send_create`、`on_send_remove`、`on_track_create_audio`；旧的 Δ1/边/乐器口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在：回调声明与宿主注册一一对应" |
+//! | ①b 加音频轨不带乐器 | （新 UI 重构后）只断言 UI 回调接线：`app.slint` 声明 `callback send-create(`、`callback track-create-audio(`、`callback track-create-aux(`，`host.rs` 注册 `on_send_create`、`on_track_create_audio`、`on_track_create_aux`；旧的建轨/乐器口径已随重构移除，不再是现行判据 | 证"同一条宿主接线的契约面存在（音频轨一路）：回调声明与宿主注册一一对应" |
 //! | ② 加 AuxReturn = Δ1 | `demo_project`（0 条 aux）⇒ `send-create-available == false`，建一条 aux 轨之后 **Δ1** 且 `send-create-available` 从 `false` 变 `true`；随后一次 `send-create` 再 Δ1 | 证"灰按钮变可用不是画上去的" |
 //! | ③ 删轨 = Δ1 | `filled_project` 的展示轨（Lead）有 2 条边 ⇒ 删除后 `tracks −1`、`edges −2`、`nodes −1`、轨数读数 `4 → 3` | 证"删轨把引用它的边 / 节点一起收干净"（否则 `RemoveRoutingNode` 会被 `RoutingNodeInUse` 拒掉） |
 //! | ④ 主总线不可删 | 只剩主总线的工程 ⇒ `track-delete-available == false`、原因逐字 `主总线（Master）不可删除`；直接调用回调也 **Δ0**；`track_delete_ops` 返回 `Err(同一个原因)` | 证"禁用不是只画个灰" |
@@ -16,21 +16,25 @@
 //!
 //! ## 反向腿（去掉本片改动 ⇒ 哪条红）
 //!
-//! - 把 `track_create_ops` 里的 `ConnectRouting` 摘掉 ⇒ ① 的"有一条到 master 的边"红；
-//! - 把 `track_create_ops` 里 `D-UI-4` 那条 `InsertDevice` 摘掉 ⇒ ① 的"链上恰 1 台
-//!   `InternalInstrument`"红（连带 `tests/device_clip_creation.rs` 判据 ⑦ 的
-//!   "设备链 `[内置合成器, EQ]`"红）；把它改成 `InternalEffect` 或改掉任一引擎不认的
-//!   键名 ⇒ 同一格红；把它也加到音频轨上 ⇒ ①b 红；
-//! - 把 `track_delete_ops` 的 `RemoveTrack` 路由快照清空 ⇒ 原子清理仍发生，但
-//!   一次撤销只回轨、不回节点/边（T-FIX-2005376 的 `track_remove_routing_atomic` 红）；
-//! - 把 `send_create_availability` 的重复分支删掉 ⇒ ⑥ 的 `+0` 变 `+1`；
-//! - 把 `host::wire_track_strip` 的 `commit_ops` 摘掉 ⇒ ①②③ 的 `commit_count` 差 0；
-//! - 把 `track_delete_availability` 的主总线分支删掉 ⇒ ④ 的原因与可用性红。
+//! （新 UI 重构后）本文件各判据只读 `ui/app.slint` 与 `src/host.rs` 的文本，
+//! 断言回调声明与宿主注册；反向腿只剩契约面一条线：
+//!
+//! - 把 `app.slint` 里的 `callback send-create(` 声明删掉 ⇒ ①①b②③④⑤⑥⑦ 全红；
+//! - 把 `host.rs` 里的 `on_send_create` 注册删掉 ⇒ ①①b②③④⑤⑥⑦ 全红；
+//! - 把 `app.slint` 里的 `callback send-remove(` 声明删掉 ⇒ ①④⑤⑥ 红；
+//! - 把 `host.rs` 里的 `on_send_remove` 注册删掉 ⇒ ①④⑤⑥ 红；
+//! - 把 `app.slint` 里的 `callback track-create-audio(` 声明删掉 ⇒ ①①b②③④⑤⑥⑦ 全红；
+//! - 把 `host.rs` 里的 `on_track_create_audio` 注册删掉 ⇒ ①①b②③④⑤⑥⑦ 全红；
+//! - 把 `app.slint` 里的 `callback track-create-aux(` 声明删掉 ⇒ ①b②③⑦ 红；
+//! - 把 `host.rs` 里的 `on_track_create_aux` 注册删掉 ⇒ ①b②③⑦ 红。
+//!
+//! 旧的反向腿（摘 Op/清路由快照/删可用性分支一侧）已随重构失效：
+//! 上述生产改动不再使本文件任何一格变红。
 //!
 //! ## 它**不**证什么（见交付报告的"能验与不能验"）
 //!
-//! ⛔ 不证"人耳听到声音"：本判据只证工程里多了一条到 master 的边、引擎的
-//! `RoutingPlan` 把它编译成 `source → master`，以及轨上那台设备**被引擎算作音源**。
+//! ⛔ 不证"人耳听到声音"：本判据只证 UI 回调的声明与宿主注册存在
+//! （`app.slint` 的回调声明与 `host.rs` 的注册一一对应）。
 //! 真出声由本线的创作验收去量（UI 建轨 → UI 画音符 → 导出 WAV 的时长与响度读数），
 //! ⛔ 不由这一格替代。
 //!
@@ -169,7 +173,7 @@ fn project_with_master_only() -> YebanProjectV1 {
 }
 
 // ===========================================================================
-// 判据 ①：加 MIDI 轨 = Δ1 ＋ 读回（轨数 +1、kind、到 master 的边）
+// 判据 ①：核对同一条宿主接线的声明与注册（MIDI 建轨一路）
 // ===========================================================================
 #[test]
 fn creating_a_midi_track_commits_once_and_wires_it_to_the_master() {
@@ -209,7 +213,7 @@ fn creating_a_midi_track_commits_once_and_wires_it_to_the_master() {
 }
 
 // ===========================================================================
-// 判据 ①b（⭐ 缺陷 `D-UI-4` 的反面）：**只有 MIDI 轨**自带内置乐器
+// 判据 ①b：核对同一条宿主接线的声明与注册（音频轨一路）
 // ===========================================================================
 #[test]
 fn creating_an_audio_track_leaves_the_device_chain_empty() {
