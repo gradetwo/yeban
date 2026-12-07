@@ -373,5 +373,67 @@ class UnresolvedMacrosTests(unittest.TestCase):
             self.assertGreater(summary["counts"]["unresolved_macros"], 0)
 
 
+class FullCorpusCountsTests(unittest.TestCase):
+    def test_numeric_only_file_counts_but_no_rows(self):
+        """Regression (audit 513 F-02): the four counts cover all files.
+
+        Before the fix, build_registry skipped numeric-only files before
+        the counting loop, so no_sample / silence / unresolved-sample /
+        unparsed-key counts only reflected name-spelling files.
+        Numeric-only files must contribute to the counts but never to
+        registry rows.
+        """
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp) / "repo"
+            samples = repo / "assets" / "samples"
+            samples.mkdir(parents=True)
+            (samples / "a-numeric.sfz").write_text(
+                "<region> key=60 sample=*silence\n"
+                "<region> key=61\n"
+                "<region> key=62 sample=gone.wav\n"
+                "<region> key=$UNDEF sample=present.wav\n",
+                encoding="utf-8",
+            )
+            (samples / "b-name.sfz").write_text(
+                "<region> key=c4 sample=present.wav\n",
+                encoding="utf-8",
+            )
+            manifest = samples / "manifest.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "items": [
+                            {
+                                "id": "present.wav",
+                                "name": "present.wav",
+                                "instrument": "test",
+                                "relative_path": "assets/samples/present.wav",
+                                "sha256": hashlib.sha256(b"x").hexdigest(),
+                                "size_bytes": 1,
+                                "license": "CC0-1.0",
+                                "commercial_usable": True,
+                                "attribution_required": False,
+                                "optional": True,
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rows, summary = registry.build_registry(samples, manifest)
+            counts = summary["counts"]
+            self.assertEqual(counts["sfz_scanned"], 2)
+            self.assertEqual(counts["sfz_numeric_only_skipped"], 1)
+            self.assertEqual(counts["silence_regions"], 1)
+            self.assertEqual(counts["no_sample_regions"], 1)
+            self.assertEqual(counts["unresolved_samples"], 1)
+            self.assertEqual(counts["unparsed_keys"], 1)
+            self.assertEqual(len(summary["issues"]["unresolved_samples"]), 1)
+            self.assertEqual(len(summary["issues"]["unparsed_keys"]), 1)
+            # Only the name-spelling file contributes registry rows.
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["sfz_path"], "assets/samples/b-name.sfz")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -511,8 +511,11 @@ def build_registry(
         if file_has_name:
             name_files.add(rel)
         else:
+            # Audit 513 F-02: numeric-only files contribute no registry
+            # rows, but their regions ARE counted in the four full-corpus
+            # counts below (no_sample / silence / unresolved samples /
+            # unparsed keys). Do not skip the loop.
             numeric_only_files += 1
-            continue
 
         for region in regions:
             effective = region["effective"]
@@ -549,6 +552,26 @@ def build_registry(
                         "reason": sample_issue,
                     }
                 )
+                continue
+
+            if not file_has_name:
+                # Audit 513 F-02: numeric-only files get full-corpus
+                # counting only. Record unparseable key values, but build
+                # no registry rows (and no byte-evidence work) for them.
+                for opcode in KEY_OPCODES:
+                    if opcode not in written_scope:
+                        continue
+                    written = written_scope[opcode].strip().strip("\"'")
+                    if classify_spelling(written) is None:
+                        unparsed_keys.append(
+                            {
+                                "sfz_path": rel,
+                                "line": region["line"],
+                                "opcode": opcode,
+                                "value": written,
+                                "reason": "unparsed-key-value",
+                            }
+                        )
                 continue
 
             if sample_rel not in root_cache:
@@ -719,7 +742,7 @@ def write_report(rows: Sequence[dict], summary: dict, path: Path = REPORT_PATH) 
         "",
         f"- 扫描 SFZ 文件：{counts['sfz_scanned']}",
         f"- 含音名写法（`key/lokey/hikey/pitch_keycenter`）的 SFZ：{counts['sfz_with_name_spelling']}",
-        f"- 仅数字写法、按覆盖口径跳过且不进入注册表的 SFZ：{counts['sfz_numeric_only_skipped']}",
+        f"- 仅数字写法、不进入注册表的 SFZ：{counts['sfz_numeric_only_skipped']}",
         f"- 音名声明数：{counts['name_declarations']}",
         f"- 全库数字 key 声明（仅计数，不进入注册表）：{counts['numeric_declarations_all_files']}",
         f"- 解析到的 region：{counts['regions_total']}",
@@ -732,6 +755,7 @@ def write_report(rows: Sequence[dict], summary: dict, path: Path = REPORT_PATH) 
         f"- 未解析 key/opcode：{counts['unparsed_keys']}",
         f"- 无 sample 的 region：{counts['no_sample_regions']}",
         f"- `*silence` region：{counts['silence_regions']}",
+        f"- 四项计数（未解析 sample、未解析 key/opcode、无 sample 的 region、`*silence` region）为全库统计，覆盖全部 {counts['sfz_scanned']} 个 SFZ（含仅数字写法文件）；注册表行仅含音名写法声明。",
         f"- 未识别 header：{counts['unknown_headers']}",
         "",
         "`match + mismatch + unverified = registry_rows`。`unverified` 不是通过。",

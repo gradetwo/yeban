@@ -6,7 +6,7 @@
 
 - 扫描 SFZ 文件：1397
 - 含音名写法（`key/lokey/hikey/pitch_keycenter`）的 SFZ：3
-- 仅数字写法、按覆盖口径跳过且不进入注册表的 SFZ：1394
+- 仅数字写法、不进入注册表的 SFZ：1394
 - 音名声明数：525
 - 全库数字 key 声明（仅计数，不进入注册表）：77167
 - 解析到的 region：65362
@@ -18,7 +18,8 @@
 - 未解析 sample：0
 - 未解析 key/opcode：0
 - 无 sample 的 region：0
-- `*silence` region：0
+- `*silence` region：241
+- 四项计数（未解析 sample、未解析 key/opcode、无 sample 的 region、`*silence` region）为全库统计，覆盖全部 1397 个 SFZ（含仅数字写法文件）；注册表行仅含音名写法声明。
 - 未识别 header：0
 
 `match + mismatch + unverified = registry_rows`。`unverified` 不是通过。
