@@ -3146,24 +3146,6 @@ export component UnifiedLowerDock inherits Rectangle {
                                     border-radius: 2px;
                                     border-width: 1px;
                                     border-color: Tokens.skin-chip;
-                                    accessible-role: slider;
-                                    accessible-id: "dock-master-fader";
-                                    accessible-label: @tr("主控推子 (dB)");
-                                    accessible-orientation: vertical;
-                                    accessible-value-minimum: -60;
-                                    accessible-value-maximum: 6;
-                                    accessible-value-step: 0.1;
-                                    accessible-value: root.master-volume-display != ""
-                                        ? root.master-volume-display
-                                        : ("" + (Math.round(root.master-volume-db * 10.0) / 10.0));
-                                    accessible-action-increment => { root.mixer-master-fader-a11y-step(1); }
-                                    accessible-action-decrement => { root.mixer-master-fader-a11y-step(-1); }
-                                    accessible-action-set-value(v) => {
-                                        if v.is-float() {
-                                            root.mixer-master-fader-a11y-set-value(v.to-float());
-                                        }
-                                    }
-                                    forward-focus: master_fader_focus;
 
                                     Rectangle {
                                         x: 10px;
@@ -3588,6 +3570,24 @@ export component UnifiedLowerDock inherits Rectangle {
                                     border-radius: 2px;
                                     border-width: 1px;
                                     border-color: Tokens.skin-chip;
+                                    accessible-role: slider;
+                                    accessible-id: "dock-master-fader";
+                                    accessible-label: @tr("主控推子 (dB)");
+                                    accessible-orientation: vertical;
+                                    accessible-value-minimum: -60;
+                                    accessible-value-maximum: 6;
+                                    accessible-value-step: 0.1;
+                                    accessible-value: root.master-volume-display != ""
+                                        ? root.master-volume-display
+                                        : ("" + (Math.round(root.master-volume-db * 10.0) / 10.0));
+                                    accessible-action-increment => { root.mixer-master-fader-a11y-step(1); }
+                                    accessible-action-decrement => { root.mixer-master-fader-a11y-step(-1); }
+                                    accessible-action-set-value(v) => {
+                                        if v.is-float() {
+                                            root.mixer-master-fader-a11y-set-value(v.to-float());
+                                        }
+                                    }
+                                    forward-focus: master_fader_focus;
 
                                     Rectangle {
                                         x: 10px;
