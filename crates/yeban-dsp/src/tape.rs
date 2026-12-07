@@ -323,6 +323,8 @@ pub struct TapeSaturation {
     wet_bypass: bool,
     sample_rate: f32,
     ready: bool,
+    /// 过采样与低通历史全零且尚未收到非零音频：无调制时全零块可跳过 2× 过采样与饱和。
+    idle_silent: bool,
     /// wow/flutter 调制延迟线（每声道一条环形缓冲）。
     ///
     /// 只在任一调制深度 > 0 时才读写；深度全 0 时 `process` 根本不碰它
@@ -351,6 +353,7 @@ impl TapeSaturation {
             wet_bypass: true,
             sample_rate: 0.0,
             ready: false,
+            idle_silent: true,
             delay_line: [[0.0; MOD_BUFFER_LEN]; 2],
             delay_pos: 0,
             frame: 0,
@@ -365,6 +368,7 @@ impl TapeSaturation {
         self.reset();
         self.refresh_filter();
         self.ready = true;
+        self.idle_silent = true;
     }
 
     /// 是否已经过 [`Self::configure`]。
@@ -523,6 +527,7 @@ impl TapeSaturation {
         self.oversampler_l.reset();
         self.oversampler_r.reset();
         self.lp_state = [0.0; 2];
+        self.idle_silent = true;
         self.delay_line = [[0.0; MOD_BUFFER_LEN]; 2];
         self.delay_pos = 0;
         self.frame = 0;
@@ -613,6 +618,18 @@ impl TapeSaturation {
             if !sample.is_finite() {
                 *sample = 0.0;
             }
+        }
+        if self.idle_silent {
+            let all_zero =
+                left[..n].iter().all(|&s| s == 0.0) && right[..n].iter().all(|&s| s == 0.0);
+            if all_zero {
+                if !self.modulation_active() {
+                    return;
+                }
+                self.apply_modulation(&mut left[..n], &mut right[..n]);
+                return;
+            }
+            self.idle_silent = false;
         }
         self.oversampler_l
             .upsample(&left[..n], &mut upsampled[..n * 2], scratch);
