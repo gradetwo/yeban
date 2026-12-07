@@ -346,27 +346,43 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         crate::bridge::NOTE_BLOCK_HEIGHT_PX,
     );
     let flags = crate::input::flags_for_ids(&selected_ulids, &visible.ulids);
-    ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+    if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
+        ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+    }
     // 把偏移留在界面对象上：撤销刷新要复用同一个值（账本第 200/201 轮）。
     ui.set_roll_scroll_x(scroll_x);
     let (min_tick, max_tick) = view.visible_tick_range(scroll_x, roll_viewport_width);
     ui.set_roll_min_tick(tick_to_i32_saturating(min_tick));
     ui.set_roll_max_tick(tick_to_i32_saturating(max_tick));
-    ui.set_note_ulids(strings(&visible.ulids));
-    ui.set_note_velocities(lengths(&visible.velocities));
+    if !update_string_model_in_place(&ui.get_note_ulids(), &visible.ulids) {
+        ui.set_note_ulids(strings(&visible.ulids));
+    }
+    if !update_f32_model_in_place(&ui.get_note_velocities(), &visible.velocities) {
+        ui.set_note_velocities(lengths(&visible.velocities));
+    }
     // 力度数值框：重投影时按当前唯一选中音符的权威力度回填。
     // 没有选中 / 多选 ⇒ 空串（框仍可见，但不冒充某一颗的值）。
     let text = selected_velocity_number_text(view, &selected_ulids);
     if ui.get_velocity_number_text().as_str() != text {
         ui.set_velocity_number_text(text.into());
     }
-    ui.set_note_positions(lengths(&visible.positions));
-    ui.set_note_widths(lengths(&visible.widths));
-    ui.set_note_ys(lengths(&visible.ys));
+    if !update_f32_model_in_place(&ui.get_note_positions(), &visible.positions) {
+        ui.set_note_positions(lengths(&visible.positions));
+    }
+    if !update_f32_model_in_place(&ui.get_note_widths(), &visible.widths) {
+        ui.set_note_widths(lengths(&visible.widths));
+    }
+    if !update_f32_model_in_place(&ui.get_note_ys(), &visible.ys) {
+        ui.set_note_ys(lengths(&visible.ys));
+    }
     // T-FIX-675：微时值标记（第 6 个平行数组；`rows` 仍有意不注入，见上）。
-    ui.set_note_has_micro_timing(booleans(&visible.has_micro_timing));
+    if !update_bool_model_in_place(&ui.get_note_has_micro_timing(), &visible.has_micro_timing) {
+        ui.set_note_has_micro_timing(booleans(&visible.has_micro_timing));
+    }
     // T-FIX-2005216：人可读的无障碍标签（第七个平行数组，与其它数组同一索引集）。
-    ui.set_note_labels(strings(&visible.labels));
+    if !update_string_model_in_place(&ui.get_note_labels(), &visible.labels) {
+        ui.set_note_labels(strings(&visible.labels));
+    }
     // ── 注入块到此结束（T-FIX-494）：滚动快路径只写上面这些依赖偏移的属性。
 }
 
@@ -19826,8 +19842,7 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     let fp = if display.undone == 0 && head != saved {
         None
     } else {
-        type EditFingerprintCache =
-            Option<(Option<yeban_model::EntityId>, usize, Option<String>)>;
+        type EditFingerprintCache = Option<(Option<yeban_model::EntityId>, usize, Option<String>)>;
         thread_local! {
             static LAST_FP: std::cell::RefCell<EditFingerprintCache> =
                 const { std::cell::RefCell::new(None) };

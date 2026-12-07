@@ -201,6 +201,40 @@ pub fn bake_cache_key(project: &YebanProjectV1) -> Option<String> {
         .map(|bytes| AssetHash::of_bytes(&bytes).as_str().to_owned())
 }
 
+/// 按轨粒度的烘焙缓存键：只对影响该冻结轨声学输出的状态（本轨、本轨引用片段、
+/// 速度/拍号/音频配置）做序列化摘要；若该轨存在入边（总线或侧链目标）则保守回退整工程键。
+///
+/// 避免编辑任意其他无关音轨时导致所有已冻结轨被全部失效并在心跳里同步重烘焙。
+#[must_use]
+pub fn bake_cache_key_for_track(project: &YebanProjectV1, track_id: EntityId) -> Option<String> {
+    let has_incoming = project
+        .routing_graph
+        .edges
+        .values()
+        .any(|edge| edge.destination_node == track_id);
+    if has_incoming {
+        return bake_cache_key(project);
+    }
+    let track = project.tracks.get(&track_id)?;
+    let mut clips = std::collections::BTreeMap::new();
+    for placement in track.clips.values() {
+        if let Some(entry) = project.clip_pool.get(&placement.clip_id) {
+            clips.insert(placement.clip_id, entry);
+        }
+    }
+    let tuple = (
+        track,
+        &clips,
+        project.bpm.to_bits(),
+        &project.tempo_map,
+        &project.time_signature,
+        &project.audio_config,
+    );
+    serde_json::to_vec(&tuple)
+        .ok()
+        .map(|bytes| AssetHash::of_bytes(&bytes).as_str().to_owned())
+}
+
 /// 工程里已冻结的轨（除主总线外；`BTreeMap` 序 ⇒ 确定性）。
 #[must_use]
 pub fn frozen_tracks(project: &YebanProjectV1) -> Vec<EntityId> {

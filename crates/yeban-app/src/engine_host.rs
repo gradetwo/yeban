@@ -2280,10 +2280,11 @@ impl EngineHost {
             .map(|elapsed| elapsed.as_millis() as u64)
             .unwrap_or(0);
         let assets = self.bake_asset_map(project);
-        let cache_key = crate::freeze_bake::bake_cache_key(project);
         let mut snapshot = snapshot;
         for track in &frozen {
-            // 缓存命中 ⇒ 直接复用（同一份工程字节必得同一份烘焙，见模块文档）。
+            // 按轨粒度缓存键：编辑其他无关轨不再失效本冻结轨的已烘焙缓存。
+            let cache_key = crate::freeze_bake::bake_cache_key_for_track(project, *track);
+            // 缓存命中 ⇒ 直接复用。
             if let Some(key) = &cache_key
                 && let Some((cached_key, audio)) = self.frozen_bake_cache.get(track)
                 && cached_key == key
