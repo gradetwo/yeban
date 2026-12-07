@@ -1,5 +1,7 @@
 # T-FIX-1000 真人 UI 走查：新建 → 加轨 → 写音符 → 加效果 → 保存 → 重开 → 导出
 
+> ⚠ **历史记录**：本文档是 `be45e8d3c` 基线的真人走查记录，**不再描述当前行为**。步骤 2、6、7 的三个卡点在活尖端 `96b50323b`（2026-12-07 复核，T-FIX-2012705）已全部修复，见文末「后续状态」；`T-FIX-1000-issues.md` 三条状态已同步。步骤 1、3、4、5 的描述在活尖端仍成立。
+
 - 基线：`be45e8d3c`（任务单 main，开工 `git fetch origin main` 后的 HEAD）
 - 窗口：1920×1080 Slint 活窗口（`build_live_ui_with`，真实 MCP 指针注入，不是直接调回调）
 - 机器：hajimy-desktop / Linux，无头活窗口；原生文件选择器不可用（见“覆盖缺口”）
@@ -38,5 +40,13 @@
 - 本机没有 X/Windows 原生文件对话框，T-FIX-1000 的“新建工程”和“打开工程”原生 picker 分支没有真人点击；只用空白工程和 `open_project_file` 做了数据等价替代。
 - 没有可用的音频输出设备路径用于真实导出；导出入口本身已缺失，未生成 WAV，不把“命令可行”当成“UI 走查通过”。
 - 本报告只查不改产品代码；临时指针脚本不进入提交。
+
+## 后续状态（2026-12-07，活尖端 `96b50323b` 复核，T-FIX-2012705）
+
+- **步骤 2（加轨）已修复**：空态双击新增轨道已接线。`crates/yeban-app/ui/arrangement.slint:4275`（`drop_zone_touch` 的 `double-clicked => { root.add-track(); }`，T-FIX-1487）；可见文案已改为「在此区域拖拽音频、MIDI 文件或双击以新增轨道」（:4244）。旧文案「Click to Add A Track」已不存在。注意：单击仍不建轨是**有意的**（T-FIX-1487：一次双击的两次 click 各建一条轨，旧行为实测建两条），空态只认双击。
+- **步骤 6（重开）已修复**：主工作区顶栏右岛常显「打开工程」入口。`crates/yeban-app/ui/transport_bar.slint:2507`（`transport-open-project-button`，T-FIX-1158），落点复用 `open-project`（与启动选择器同一链）。无需再用 `open_project_file` 做数据读回替代。
+- **步骤 7（导出）已修复**：主窗口顶栏右岛常显导出 WAV 入口。`crates/yeban-app/ui/transport_bar.slint:2438`（`workspace-export-wav-button`，T-FIX-1162），落点 `open-export-wav()`。旧的 `module_actions.slint`（`module-export-wav-button`）仍定义，但从未被任何活 `.slint` import（`elements.rs:1143`），已不再是导出入口。
+- **步骤 1、3、4、5 仍成立**：启动页新建工程入口（`dialogs/startup_chooser.slint:440/448`「新建工程」）、铅笔工具（`console/piano_roll.slint:145-146`，`pencil`）、设备空态中文（`console/device_rack.slint:2042`「无设备（点上方「装 EQ」或「装混响」）」）、顶栏保存按钮（`transport_bar.slint:2540`，T-FIX-676）在活尖端均在。
+- **未在本单复核**：「感受与卡点」中加轨后排列区仍显示空态、切 dock 页签后才看到轨头/片段的疑似重绘时序问题，走查时仅为建议（另立判据复核），不是 FAIL；本文档历史化不改变该建议的状态。
 
 <!-- task_id: T-FIX-1000 -->
