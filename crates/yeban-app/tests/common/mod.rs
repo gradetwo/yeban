@@ -139,6 +139,11 @@ impl ScriptedPicker {
         *self.folder.borrow_mut() = answer;
     }
 
+    /// ⭐ 改下一次 `choose_open` 的答案（同一窗口连续「打开」腿用；`None` = 取消）。
+    pub fn set_open_answer(&self, answer: Option<PathBuf>) {
+        *self.open.borrow_mut() = answer;
+    }
+
     /// ⭐ 改下一次 `choose_save` 的答案（同一窗口连续两次「另存为」捕获请求用）。
     pub fn set_save_answer(&self, answer: Option<PathBuf>) {
         *self.save.borrow_mut() = answer;

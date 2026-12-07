@@ -19024,8 +19024,12 @@ pub fn wire_save_with_engine(
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
+        // T-FIX-2007619：回调的结局必须**显式**登记（取消 / 失败 / 成功各记一格），
+        // 于是「先保存」能分清"用户取消"与"入口未接线"，不必再靠"状态栏是否为空"猜。
+        mark_save_entry(SaveEntrySignal::Started);
         // T-FIX-738：录音中保存**先拒绝**（此时目标路径问不问都没有意义）。
         if refuse_save_while_recording(&ui) {
+            mark_save_entry(SaveEntrySignal::Failed);
             return;
         }
         // 默认构建里 `authority` 是那个**不可构造**的占位类型 ⇒ 这里恒为 `None`，
@@ -19079,6 +19083,7 @@ pub fn wire_save_with_engine(
                         },
                         false,
                     );
+                    mark_save_entry(SaveEntrySignal::Failed);
                     return;
                 }
                 // ⚠ 不能在这里 `ui.invoke_save_project_as()`：Slint 的回调重入在
@@ -19111,6 +19116,7 @@ pub fn wire_save_with_engine(
                             && path.exists()
                             && !picker.confirm_overwrite(&path)
                         {
+                            mark_save_entry(SaveEntrySignal::Cancelled);
                             return;
                         }
                         *chosen.borrow_mut() = Some(path.clone());
@@ -19121,6 +19127,8 @@ pub fn wire_save_with_engine(
             }
         };
         let Some(target) = target else {
+            // 用户取消（或覆盖确认里按了取消）—— 中性结局，不是"入口未接线"。
+            mark_save_entry(SaveEntrySignal::Cancelled);
             return;
         };
         // 保存的是**此刻**的活会话：工程 + 提交图谱 + ⭐ **会话资产池**
@@ -19183,6 +19191,7 @@ pub fn wire_save_with_engine(
                         },
                         false,
                     );
+                    mark_save_entry(SaveEntrySignal::Failed);
                     return;
                 }
             }
@@ -19251,6 +19260,10 @@ pub fn wire_save_with_engine(
         };
         let outcome = crate::save_action::dispatch_save(&request, authority);
         apply_save_outcome(&ui, &outcome, was_unnamed && !ui.get_project_title_explicit());
+        mark_save_entry(match &outcome {
+            crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
+            crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
+        });
         // ⭐ 任务单 `#170`：「另存为」落盘成功 ⇒ 工程目录跟着**这个文件**走（与「打开」
         //    那一跳同一条语义）。⛔ 取消（上面提前 return）与失败（`Failed`）都**不动**它 ——
         //    没有新工程文件就没有可跟的目录；挪过去会让当前工程按错的根解析相对样本。
@@ -21434,8 +21447,10 @@ fn apply_startup_open_result(
 /// `save_action::dispatch_save` —— 那会把 `wire_save` 的装配输入（目标路径 / 权威句柄 /
 /// 另存为对话框）复制成第二份，两份迟早漂移。
 ///
-/// 保存没落盘（没有目标路径 / 权威只读 / 入口未接线）⇒ **响亮**报 `error=save-first`，
-/// 且**当前工程与界面一位不动**（返回得比读新文件还早）。
+/// 保存成功才继续；**用户取消**（保存对话框 / 覆盖确认里按取消）⇒ 中性收尾：
+/// 不换工程、当前工程一位不动、回执写 `outcome=cancelled`（⛔ 不声称"入口未接线"）。
+/// 保存真失败（没有目标路径 / 权威只读 / 写盘出错）或入口未接线 ⇒ **响亮**报
+/// `error=save-first`，且**当前工程与界面一位不动**（返回得比读新文件还早）。
 ///
 /// ## 返回值
 ///
@@ -21656,12 +21671,35 @@ fn begin_open_project(
         module_trace("open-project", started, &receipt);
         return;
     }
-    // ② 先保存（可选）：唯一的保存入口就是那个回调。
-    if save_first && let Err(message) = save_first_through_the_existing_entry(ui) {
-        let receipt = module_receipt("open-project", &module_error_fields("save-first", &message));
-        apply_module_receipt(ui, &receipt, false);
-        module_trace("open-project", started, &receipt);
-        return;
+    // ② 先保存（可选）：唯一的保存入口就是那个回调。三态：成功才继续；
+    //    用户取消中性收尾（当前工程一位不动，⛔ 不报"入口未接线"）；真失败响亮。
+    if save_first {
+        match save_first_through_the_existing_entry(ui) {
+            SaveFirstOutcome::Saved => {}
+            SaveFirstOutcome::Cancelled => {
+                let receipt = module_receipt(
+                    "open-project",
+                    &[
+                        "outcome=cancelled".to_owned(),
+                        "error=cancelled".to_owned(),
+                        "message=\"用户取消了先保存（当前工程一位没动，也未打开新工程）\""
+                            .to_owned(),
+                    ],
+                );
+                // 中性档：`outcome=cancelled` 的人话行是"已取消（未做改动）"，
+                // 且不是红色失败档（`module-status-succeeded = true`）。
+                apply_module_receipt(ui, &receipt, true);
+                module_trace("open-project", started, &receipt);
+                return;
+            }
+            SaveFirstOutcome::Failed(message) => {
+                let receipt =
+                    module_receipt("open-project", &module_error_fields("save-first", &message));
+                apply_module_receipt(ui, &receipt, false);
+                module_trace("open-project", started, &receipt);
+                return;
+            }
+        }
     }
     if !open_state.begin(path.clone(), save_first) {
         // begin 自己的单飞位（与上面的检查同一口径 —— 同一线程上不可能
@@ -25196,29 +25234,85 @@ pub fn wire_import_audio(
     wire_asset_pool_placement(ui, port);
 }
 
+/// 「先保存」读到的**保存入口结局**。
+///
+/// 保存回调（[`wire_save`]）在每条出口上显式登记一格；`save_first` 因此不再靠
+/// "`save-status` 是否为空"猜测 —— 空状态既是**用户取消**的合法读数，也是
+/// **入口未接线**的读数，两者混在一起就会把取消误报成"未接线"。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SaveEntrySignal {
+    /// 本次「先保存」还没有调用保存回调（⇒ 入口未接线）。
+    NotInvoked,
+    /// 回调已进入，但还没有登记结局（⇒ 有分支没有说明结果，必须响亮）。
+    Started,
+    Saved,
+    Cancelled,
+    Failed,
+}
+
+thread_local! {
+    /// GUI 保存回调的结局只在装配它的那个线程上被读写（与 Slint 属性同一条线程约束）。
+    static LAST_SAVE_ENTRY: Cell<SaveEntrySignal> =
+        const { Cell::new(SaveEntrySignal::NotInvoked) };
+}
+
+fn mark_save_entry(signal: SaveEntrySignal) {
+    LAST_SAVE_ENTRY.with(|slot| slot.set(signal));
+}
+
+fn reset_save_entry() {
+    mark_save_entry(SaveEntrySignal::NotInvoked);
+}
+
+fn take_save_entry() -> SaveEntrySignal {
+    LAST_SAVE_ENTRY.with(|slot| slot.replace(SaveEntrySignal::NotInvoked))
+}
+
+/// [`save_first_through_the_existing_entry`] 的三态结局。
+#[derive(Debug, PartialEq, Eq)]
+enum SaveFirstOutcome {
+    Saved,
+    Cancelled,
+    Failed(String),
+}
+
 /// 「打开之前先保存」——**复用**已有的保存入口（`save-project` 回调 / [`wire_save`]）。
 ///
-/// 做法只有三步：清掉**上一次**的读数（否则"上次保存成功过"会被读成"这一次也成功了"）
-/// ⇒ 触发那**一个**回调 ⇒ 读它的结果。回调体（目标路径解析 / 权威分流 / 原子写 /
-/// 回执文本）**一位都不重复**。
+/// 做法只有三步：清掉**上一次**的读数与结局 ⇒ 触发那**一个**回调 ⇒ 读它登记的结局。
+/// 回调体（目标路径解析 / 权威分流 / 原子写 / 回执文本）**一位都不重复**。
 ///
-/// ⚠ 如实登记：本装配的保存入口**未接线**时，`invoke_save_project` 什么都不做，
-/// 于是这里如实拒绝换工程（⛔ 不把"没人管保存"当成"保存过了"）。
-fn save_first_through_the_existing_entry(ui: &MainWindow) -> Result<(), String> {
+/// 三态必须分开：保存成功才继续；用户取消是**中性**收尾（不换工程、不报"入口未接线"）；
+/// 真失败与入口未接线仍然**响亮**。取消之所以能从"空状态"里分出来，是因为
+/// [`wire_save`] 在每条出口上登记 [`SaveEntrySignal`]，而不是靠状态栏文本猜。
+fn save_first_through_the_existing_entry(ui: &MainWindow) -> SaveFirstOutcome {
     ui.set_save_succeeded(false);
     ui.set_save_status(SharedString::new());
+    reset_save_entry();
     ui.invoke_save_project();
-    if ui.get_save_succeeded() {
-        return Ok(());
+    match take_save_entry() {
+        SaveEntrySignal::Saved if ui.get_save_succeeded() => SaveFirstOutcome::Saved,
+        SaveEntrySignal::Saved => SaveFirstOutcome::Failed(
+            "保存入口报告已落盘，但界面没有给出成功读数 ⇒ 拒绝换工程（当前工程一位没动）"
+                .to_owned(),
+        ),
+        SaveEntrySignal::Cancelled => SaveFirstOutcome::Cancelled,
+        SaveEntrySignal::Failed => {
+            let status = ui.get_save_status().to_string();
+            SaveFirstOutcome::Failed(if status.is_empty() {
+                "保存入口报告失败但没有写出原因 ⇒ 拒绝换工程（当前工程一位没动）".to_owned()
+            } else {
+                format!("{status} ⇒ 拒绝换工程（当前工程一位没动）")
+            })
+        }
+        SaveEntrySignal::NotInvoked => SaveFirstOutcome::Failed(
+            "先保存当前工程**没有落盘**：本装配的保存入口未接线 ⇒ 拒绝换工程（当前工程一位没动）"
+                .to_owned(),
+        ),
+        SaveEntrySignal::Started => SaveFirstOutcome::Failed(
+            "保存入口返回时没有登记结局（有分支没有说明结果）⇒ 拒绝换工程（当前工程一位没动）"
+                .to_owned(),
+        ),
     }
-    let status = ui.get_save_status().to_string();
-    Err(if status.is_empty() {
-        "先保存当前工程**没有落盘**：本装配的保存入口未接线（或它没有可用的目标路径）\
-         ⇒ 拒绝换工程（当前工程一位没动）"
-            .to_owned()
-    } else {
-        format!("{status} ⇒ 拒绝换工程（当前工程一位没动）")
-    })
 }
 
 /// **模块入口的目标路径／参数** —— `host::wire_module_actions` 的唯一装配输入。
