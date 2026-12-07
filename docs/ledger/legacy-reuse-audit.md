@@ -2,6 +2,9 @@
 
 - **审计时刻**: 2026-10-05
 - **审计范围**: `/Users/crow/work/music/groove`、`/Users/crow/work/music/synth`（只读；未运行任何构建）
+
+> **2026-12-07 复核（audit 427）：** 上述路径是 2026-10-05 审计时的外部本机路径，仓内不可复核，仅作历史快照保留。
+
 - **目的**: 夜半是从头设计的项目，无历史包袱。历史代码**能用就直接用**，用不了就明确丢弃，
   并把"为什么"和**许可风险**留痕（SKILL「Reach outside before you invent」+「Licences are part of the design」）。
 
@@ -102,7 +105,10 @@
 
 1. 判定哪些 DSP 文件先进 `yeban-dsp`：建议 `util/fmath/noise/adsr/ladder/lfo/comb/delay/reverb/oversample/wavetable/fx_shaping` 首批，
    `sampler/convolution/voice` 等 `yeban-sfz`/`yeban-engine` 就位后再移植；
+   **2026-12-07 复核（audit 427）：已落地。** 活尖端 `96b50323` 下 12 个文件均已存在：`crates/yeban-dsp/src/block.rs:3`、`crates/yeban-dsp/src/comb.rs:3`、`crates/yeban-dsp/src/delay.rs:3`、`crates/yeban-dsp/src/envelope.rs:3`、`crates/yeban-dsp/src/filter.rs:3`、`crates/yeban-dsp/src/math.rs:3`、`crates/yeban-dsp/src/noise.rs:3`、`crates/yeban-dsp/src/oversample.rs:3`、`crates/yeban-dsp/src/reverb.rs:3`、`crates/yeban-dsp/src/shaping.rs:3`、`crates/yeban-dsp/src/oscillator.rs:3` 均有 `Ported from synth-core` 声明；`convolution.rs:3` 已落地且明确标注“本模块是新写的（无上游来源）”，不冒充移植。
 2. `THIRD_PARTY_LICENSES.md` 增补 `synth-core`（MIT, 2026, GROOVE SYNTH GS-1 contributors）与 Bravura（OFL-1.1）条目；
+   **2026-12-07 复核（audit 427）：已落地。** `THIRD_PARTY_LICENSES.md:74-88` 已登记 synth-core（MIT，Copyright (c) 2026 GROOVE SYNTH GS-1 contributors）；同文件 `:57` 已登记 Bravura（OFL-1.1，仍标注“尚未入库”候选）。
 3. 采样政策落到 `assets/samples/ATTRIBUTION.md` 时，只允许 CC0/CC-BY/CC-BY-SA/PD/OFL，**明令排除 CC-BY-NC**；
+   **2026-12-07 复核（audit 427）：已落地。** `assets/samples/ATTRIBUTION.md:7-10` 登记 30 款（27 款 CC0 + 3 款 CC-BY）；同文件 `:27` 明令严禁 CC-BY-NC / CC-BY-NC-SA 等带非商业限制的许可。
 4. `groove/docs/DAW_GAP_ARRANGEMENT.md`、`DAW_GAP_CREATION.md` 是可读的设计输入（每条断言都引了官方手册原文），
    建议在 UI 交互设计时对照阅读，但**不作为规范**。
