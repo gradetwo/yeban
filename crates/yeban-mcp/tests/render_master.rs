@@ -489,6 +489,12 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, arguments: Value) -> Value {
     call_tool(dispatcher, auth, "yeban_render_master", arguments)
 }
 
+macro_rules! mcp {
+    ($d:expr, $a:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $args)
+    };
+}
+
 /// 与 [`call`] 同一条管线，但返回 JSON-RPC 层错误 —— 供 schema 层先于域校验
 /// 拒掉的类型非法输入使用（域内拒绝走 [`assert_domain_error`]，不要混用）。
 /// 返回的第二项是 `data.detail`（点名参数的那句），没有 detail 时退回 message ——
@@ -728,9 +734,9 @@ fn one_second_of_stereo_master_is_header_plus_frames_times_channels_times_depth(
     let spec = Spec::default();
     let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("demo.yeban"));
     let out = scratch.join("master.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -777,14 +783,14 @@ fn two_renders_of_the_same_project_are_byte_identical() {
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let first_path = scratch.join("a.wav");
     let second_path = scratch.join("b.wav");
-    let first = call(
-        &mut dispatcher,
-        &auth,
+    let first = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": first_path.display().to_string()}),
     );
-    let second = call(
-        &mut dispatcher,
-        &auth,
+    let second = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": second_path.display().to_string()}),
     );
     assert_eq!(first["status"], "success", "{first}");
@@ -830,9 +836,9 @@ fn the_default_rendering_path_stays_bit_identical_with_an_explicit_frame_count()
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let out = scratch.join("master.wav");
-    let legacy = call(
-        &mut dispatcher,
-        &auth,
+    let legacy = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(legacy["status"], "success", "{legacy}");
@@ -843,9 +849,9 @@ fn the_default_rendering_path_stays_bit_identical_with_an_explicit_frame_count()
     assert_eq!(legacy["data"]["sha256"], DEFAULT_MASTER_SHA256);
 
     // 同一个输出路径 + 显式帧数 = 工程末端推导出的同一个数。
-    let explicit = call(
-        &mut dispatcher,
-        &auth,
+    let explicit = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -876,9 +882,9 @@ fn an_explicit_frame_count_really_sets_the_output_length() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let short_path = scratch.join("short.wav");
-    let short = call(
-        &mut dispatcher,
-        &auth,
+    let short = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -894,9 +900,9 @@ fn an_explicit_frame_count_really_sets_the_output_length() {
 
     // 秒数入口：0.5 s × 48 kHz = 24 000 帧 ⇒ 与上面**同一份**母带样本。
     let seconds_path = scratch.join("seconds.wav");
-    let by_seconds = call(
-        &mut dispatcher,
-        &auth,
+    let by_seconds = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -918,9 +924,9 @@ fn an_explicit_frame_count_really_sets_the_output_length() {
     assert_eq!(by_seconds["data"]["sha256"], short["data"]["sha256"]);
 
     // 与缺省（48 000 帧）比：长度、字节数、摘要都必须不同。
-    let default = call(
-        &mut dispatcher,
-        &auth,
+    let default = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "dryRun": true}),
     );
     assert_eq!(default["data"]["preview"]["wouldWrite"]["frames"], 48_000);
@@ -942,9 +948,9 @@ fn illegal_explicit_frames_are_refused_without_writing_a_file() {
     let out = scratch.join("master.wav");
     let path = out.display().to_string();
 
-    let zero = call(
-        &mut dispatcher,
-        &auth,
+    let zero = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "frames": 0, "path": path}),
     );
     assert_domain_error(&zero, "INVALID_PARAMETER_RANGE", "frames = 0");
@@ -953,9 +959,9 @@ fn illegal_explicit_frames_are_refused_without_writing_a_file() {
         "报文必须点名 `frames`: {zero}"
     );
 
-    let over = call(
-        &mut dispatcher,
-        &auth,
+    let over = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -966,9 +972,9 @@ fn illegal_explicit_frames_are_refused_without_writing_a_file() {
     assert_domain_error(&over, "RENDER_FAILED", "frames 超上限");
     assert_eq!(over["error"]["data"]["maxFrames"], 172_800_000);
 
-    let conflict = call(
-        &mut dispatcher,
-        &auth,
+    let conflict = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -982,9 +988,9 @@ fn illegal_explicit_frames_are_refused_without_writing_a_file() {
     assert_eq!(conflict["error"]["data"]["frames"], 48_000);
 
     // `dryRun` 也拒绝（同一条 `validate`），且同样不落盘。
-    let dry = call(
-        &mut dispatcher,
-        &auth,
+    let dry = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -1038,9 +1044,9 @@ fn a_middle_range_is_the_full_render_sliced_byte_for_byte() {
     let full_path = scratch.join("full.wav");
     let range_path = scratch.join("range.wav");
 
-    let full = call(
-        &mut dispatcher,
-        &auth,
+    let full = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": full_path.display().to_string()}),
     );
     assert_eq!(full["status"], "success", "{full}");
@@ -1057,9 +1063,9 @@ fn a_middle_range_is_the_full_render_sliced_byte_for_byte() {
         usize::try_from(full["data"]["headerBytes"].as_u64().expect("headerBytes")).expect("尺寸");
     let full_payload = &full_bytes[full_header..full_header + 48_000 * 6];
 
-    let ranged = call(
-        &mut dispatcher,
-        &auth,
+    let ranged = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000,
             "startTick": 480, "endTick": 1440,
@@ -1107,9 +1113,9 @@ fn a_middle_range_is_the_full_render_sliced_byte_for_byte() {
         "区间峰值 {ranged_peak} 必须 ≈ 窗口峰值 {window}"
     );
     // `dryRun` 预览同一口径：帧数与 renderRange 都是区间的。
-    let preview = call(
-        &mut dispatcher,
-        &auth,
+    let preview = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000,
             "startTick": 480, "endTick": 1440, "dryRun": true,
@@ -1174,9 +1180,9 @@ fn a_range_with_only_one_end_uses_the_project_edge_for_the_other() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project_with_note_at(960, 960), &scratch.join("demo.yeban"));
     let full_path = scratch.join("full.wav");
-    let full = call(
-        &mut dispatcher,
-        &auth,
+    let full = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": full_path.display().to_string()}),
     );
     assert_eq!(full["status"], "success", "{full}");
@@ -1184,9 +1190,9 @@ fn a_range_with_only_one_end_uses_the_project_edge_for_the_other() {
 
     // 只给起点 ⇒ 渲到工程尾。
     let tail_path = scratch.join("tail.wav");
-    let tail = call(
-        &mut dispatcher,
-        &auth,
+    let tail = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000, "startTick": 960,
             "path": tail_path.display().to_string(),
@@ -1264,14 +1270,14 @@ fn illegal_ranges_are_refused_without_writing_a_file() {
             .as_object_mut()
             .expect("对象")
             .extend(arguments.as_object().expect("对象").clone());
-        let refused = call(&mut dispatcher, &auth, full_arguments);
+        let refused = mcp!(dispatcher, auth, full_arguments);
         assert_domain_error(&refused, "INVALID_PARAMETER_RANGE", label);
     }
 
     // 渲染层：终点换算成帧后超出工程总长（1921 tick ⇒ 48 025 帧 > 48 000）。
-    let beyond = call(
-        &mut dispatcher,
-        &auth,
+    let beyond = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000, "endTick": 1921, "path": path,
         }),
@@ -1282,9 +1288,9 @@ fn illegal_ranges_are_refused_without_writing_a_file() {
     assert_eq!(beyond["error"]["data"]["endTick"], 1921);
 
     // 渲染层：起点恰好落在工程末端 ⇒ 换算后区间为空。
-    let empty = call(
-        &mut dispatcher,
-        &auth,
+    let empty = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000, "startTick": 1920, "path": path,
         }),
@@ -1402,9 +1408,9 @@ fn the_loudness_target_applies_to_the_slice_not_the_full_mix() {
     let path = |name: &str| scratch.join(name).display().to_string();
 
     // 全程实测响度（无目标，只测）。
-    let full = call(
-        &mut dispatcher,
-        &auth,
+    let full = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": path("full.wav")}),
     );
     assert_eq!(full["status"], "success", "{full}");
@@ -1414,9 +1420,9 @@ fn the_loudness_target_applies_to_the_slice_not_the_full_mix() {
         .expect("全程响度可测");
 
     // 前半（静的那半）单独渲：响度必须明显低于全程（夹具的前提，先验明）。
-    let quiet = call(
-        &mut dispatcher,
-        &auth,
+    let quiet = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000,
             "startTick": 0, "endTick": 1920, "path": path("quiet.wav"),
@@ -1433,9 +1439,9 @@ fn the_loudness_target_applies_to_the_slice_not_the_full_mix() {
     );
 
     // 对照：全程 + targetLufs = 全程实测 ⇒ 已达标，增益 ≈ 0。
-    let control = call(
-        &mut dispatcher,
-        &auth,
+    let control = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000,
             "targetLufs": full_lufs, "path": path("control.wav"),
@@ -1451,9 +1457,9 @@ fn the_loudness_target_applies_to_the_slice_not_the_full_mix() {
     );
 
     // 区间 + 同一个目标：施加于区间才可能达标。
-    let ranged = call(
-        &mut dispatcher,
-        &auth,
+    let ranged = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000,
             "startTick": 0, "endTick": 1920,
@@ -1496,9 +1502,9 @@ fn threads_param_is_guarded_and_changes_only_time_not_bytes() {
 
     // 整数越界（0 / 负数）走域校验：带内 INVALID_PARAMETER_RANGE。
     for (threads, label) in [(json!(0), "threads = 0"), (json!(-1), "threads = -1")] {
-        let refused = call(
-            &mut dispatcher,
-            &auth,
+        let refused = mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": 48000, "threads": threads, "path": path}),
         );
         assert_domain_error(&refused, "INVALID_PARAMETER_RANGE", label);
@@ -1533,9 +1539,9 @@ fn threads_param_is_guarded_and_changes_only_time_not_bytes() {
     // 缺省 vs threads = 4：摘要与文件字节逐位相同；回显如实（null vs 4）。
     let default_out = scratch.join("default.wav");
     let default_path = default_out.display().to_string();
-    let default = call(
-        &mut dispatcher,
-        &auth,
+    let default = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": default_path}),
     );
     assert!(
@@ -1549,9 +1555,9 @@ fn threads_param_is_guarded_and_changes_only_time_not_bytes() {
     );
     let threaded_out = scratch.join("threaded.wav");
     let threaded_path = threaded_out.display().to_string();
-    let threaded = call(
-        &mut dispatcher,
-        &auth,
+    let threaded = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "threads": 4, "path": threaded_path}),
     );
     assert!(
@@ -1602,7 +1608,7 @@ fn the_wall_clock_reaches_the_report_but_not_the_file() {
         "path": out.display().to_string(),
     });
 
-    let first = call(&mut dispatcher, &auth, arguments.clone());
+    let first = mcp!(dispatcher, auth, arguments.clone());
     assert_eq!(first["status"], "success", "{first}");
     assert_eq!(
         first["data"]["renderedAtUnixMs"], INJECTED_MS,
@@ -1617,7 +1623,7 @@ fn the_wall_clock_reaches_the_report_but_not_the_file() {
     // 换一个注入时钟（+1 天 +1 秒 ⇒ 修前这会让两条 BWF 戳都变）。
     const SHIFTED_MS: u64 = INJECTED_MS + 86_401_000; // 2025-10-10T08:53:21Z
     dispatcher.domain_mut().set_now_ms(SHIFTED_MS);
-    let second = call(&mut dispatcher, &auth, arguments);
+    let second = mcp!(dispatcher, auth, arguments);
     assert_eq!(second["status"], "success", "{second}");
     assert_eq!(second["data"]["renderedAtUnixMs"], SHIFTED_MS);
     assert_eq!(second["data"]["bwf"]["originationDate"], "2023-11-14");
@@ -1690,17 +1696,17 @@ fn two_renders_under_different_wall_clocks_are_byte_identical_chunk_by_chunk() {
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let first_path = scratch.join("a.wav");
     let second_path = scratch.join("b.wav");
-    let first = call(
-        &mut dispatcher,
-        &auth,
+    let first = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": first_path.display().to_string()}),
     );
     assert_eq!(first["status"], "success", "{first}");
     // 墙钟跨秒（修前 `bext` 的秒个位必变）。
     dispatcher.domain_mut().set_now_ms(INJECTED_MS + 86_401_000);
-    let second = call(
-        &mut dispatcher,
-        &auth,
+    let second = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": second_path.display().to_string()}),
     );
     assert_eq!(second["status"], "success", "{second}");
@@ -1827,9 +1833,9 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&quiet), &scratch.join("demo.yeban"));
     let plain_path = scratch.join("plain.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": plain_path.display().to_string()}),
     );
     let before = plain["data"]["peak"]["before"]
@@ -1843,9 +1849,9 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
     assert_eq!(plain["data"]["normalize"]["applied"], false);
 
     let normalized_path = scratch.join("normalized.wav");
-    let normalized = call(
-        &mut dispatcher,
-        &auth,
+    let normalized = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -1884,9 +1890,9 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&silent), &scratch.join("silent.yeban"));
     let silent_path = scratch.join("silent.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -1941,9 +1947,9 @@ fn normalize_caps_the_true_peak_at_or_below_zero() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&quiet), &scratch.join("demo.yeban"));
     let path = scratch.join("normalized.wav");
-    let normalized = call(
-        &mut dispatcher,
-        &auth,
+    let normalized = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2006,9 +2012,9 @@ fn loudness_reading_is_reported_on_the_default_path_without_a_target() {
     let scratch = Scratch::new("loudness-default");
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "dryRun": true}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -2056,9 +2062,9 @@ fn the_loudness_target_has_teeth() {
 
     // 1) 先拿到实测值（不给目标）。
     let probe_path = scratch.join("probe.wav");
-    let probe = call(
-        &mut dispatcher,
-        &auth,
+    let probe = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": probe_path.display().to_string()}),
     );
     assert_eq!(probe["status"], "success", "{probe}");
@@ -2069,9 +2075,9 @@ fn the_loudness_target_has_teeth() {
 
     // 2) 目标 = 实测 ⇒ 达标。
     let hit_path = scratch.join("hit.wav");
-    let hit = call(
-        &mut dispatcher,
-        &auth,
+    let hit = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2116,9 +2122,9 @@ fn the_loudness_target_has_teeth() {
     // 3) 目标 = 实测 − 6 LU ⇒ 伺服足额施加 −6 dB 后**达标**
     //    （只测不调的旧语义在这一步判 fail —— 新旧语义的分界线）。
     let pulled_path = scratch.join("pulled.wav");
-    let pulled = call(
-        &mut dispatcher,
-        &auth,
+    let pulled = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2161,9 +2167,9 @@ fn the_loudness_target_has_teeth() {
     let headroom = -1.0 - true_peak;
     let unreachable_target = (measured + headroom + 6.0).min(0.0);
     let miss_path = scratch.join("miss.wav");
-    let miss = call(
-        &mut dispatcher,
-        &auth,
+    let miss = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2246,9 +2252,9 @@ fn mastering_clipper_turns_a_ceiling_bound_miss_into_a_pass() {
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
 
     // 探测（带 normalize，与下面两边同一前级）。
-    let probe = call(
-        &mut dispatcher,
-        &auth,
+    let probe = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "normalize": true, "path": scratch.text("probe.wav")}),
     );
     assert_eq!(probe["status"], "success", "{probe}");
@@ -2262,9 +2268,9 @@ fn mastering_clipper_turns_a_ceiling_bound_miss_into_a_pass() {
 
     // 对照：只给目标 ⇒ 上限绑定未达标、不落盘。
     let plain_path = scratch.join("plain.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000, "normalize": true,
             "targetLufs": target, "path": plain_path.display().to_string(),
@@ -2280,9 +2286,9 @@ fn mastering_clipper_turns_a_ceiling_bound_miss_into_a_pass() {
 
     // 实验组：同目标 + 削波段（只给 driveDb / kneeDb / mix，其余子键走缺省）。
     let clipped_path = scratch.join("clipped.wav");
-    let clipped = call(
-        &mut dispatcher,
-        &auth,
+    let clipped = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav", "sampleRate": 48000, "normalize": true,
             "targetLufs": target,
@@ -2337,7 +2343,7 @@ fn mastering_clipper_rejects_detached_and_malformed_values() {
         json!({"format": "wav", "sampleRate": 48000, "targetLufs": -14.0, "masteringClipper": {"bogus": 1}, "path": path}),
     ];
     for (index, args) in cases.iter().enumerate() {
-        let result = call(&mut dispatcher, &auth, args.clone());
+        let result = mcp!(dispatcher, auth, args.clone());
         assert_domain_error(
             &result,
             "INVALID_PARAMETER_RANGE",
@@ -2386,9 +2392,9 @@ fn the_loudness_tolerance_boundary_sits_at_the_ceiling_reach() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
 
-    let probe = call(
-        &mut dispatcher,
-        &auth,
+    let probe = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": scratch.text("probe.wav")}),
     );
     assert_eq!(probe["status"], "success", "{probe}");
@@ -2400,9 +2406,9 @@ fn the_loudness_tolerance_boundary_sits_at_the_ceiling_reach() {
     let reachable = measured + headroom;
 
     // 可达点 + 0.4：增益被上限截断，但残差 0.4 在容差内 ⇒ pass。
-    let inside = call(
-        &mut dispatcher,
-        &auth,
+    let inside = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2431,9 +2437,9 @@ fn the_loudness_tolerance_boundary_sits_at_the_ceiling_reach() {
     );
 
     // 可达点 + 0.6：残差 0.6 超出容差 ⇒ fail，原因仍是上限绑定。
-    let outside = call(
-        &mut dispatcher,
-        &auth,
+    let outside = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2480,7 +2486,7 @@ fn the_target_changes_the_verdict_so_it_cannot_be_ignored() {
         if let Some(target) = target {
             arguments["targetLufs"] = json!(target);
         }
-        let result = call(&mut dispatcher, &auth, arguments);
+        let result = mcp!(dispatcher, auth, arguments);
         if index == 0 {
             // 用无目标响应的读数现算第三个（上限绑定不可达）目标。
             let measured = result["data"]["loudness"]["measuredIntegratedLufs"]
@@ -2532,9 +2538,9 @@ fn the_loudness_reading_follows_the_master_level() {
         let path = scratch.join(&format!("{tag}.wav"));
         let (mut dispatcher, auth) =
             dispatcher_with(&project(&spec), &scratch.join(&format!("{tag}.yeban")));
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": 48000, "path": path.display().to_string()}),
         );
         assert_eq!(result["status"], "success", "{result}");
@@ -2566,9 +2572,9 @@ fn an_impossible_loudness_target_is_an_invalid_parameter() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     for (index, target) in [-70.001f64, 0.001, -1000.0, 12.0].into_iter().enumerate() {
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({
                 "format": "wav",
                 "sampleRate": 48000,
@@ -2592,9 +2598,9 @@ fn an_impossible_loudness_target_is_an_invalid_parameter() {
     }
     // 边界值本身是**接受**的（闭区间）：两个端点都进入判定、都不报参数错，
     // 结论由施加语义决定（2026-11-13 前两者都判"未达标"，那是只测语义）。
-    let low = call(
-        &mut dispatcher,
-        &auth,
+    let low = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "targetLufs": -70.0, "dryRun": true}),
     );
     assert_eq!(
@@ -2605,9 +2611,9 @@ fn an_impossible_loudness_target_is_an_invalid_parameter() {
         low["data"]["preview"]["loudness"]["verdict"], "pass",
         "{low}"
     );
-    let high = call(
-        &mut dispatcher,
-        &auth,
+    let high = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "targetLufs": 0.0, "dryRun": true}),
     );
     assert_eq!(
@@ -2656,9 +2662,9 @@ fn a_silent_master_cannot_meet_a_loudness_target_and_never_reports_infinity() {
     let (mut dispatcher, auth) = dispatcher_with(&project(&silent), &scratch.join("silent.yeban"));
     // 不给目标：读数缺席，但**必须**有原因，且没有任何非有限数字流进响应。
     let plain_path = scratch.join("plain.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": plain_path.display().to_string()}),
     );
     assert_eq!(plain["status"], "success", "{plain}");
@@ -2672,9 +2678,9 @@ fn a_silent_master_cannot_meet_a_loudness_target_and_never_reports_infinity() {
         "缺席必须带原因: {plain}"
     );
     // 给目标：测不出 ⇒ 未达标（不是"假装达标"）。
-    let targeted = call(
-        &mut dispatcher,
-        &auth,
+    let targeted = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2716,9 +2722,9 @@ fn the_default_rendering_path_stays_bit_identical_with_a_loudness_target_attache
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let plain_path = scratch.join("plain.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": plain_path.display().to_string()}),
     );
     assert_eq!(plain["status"], "success", "{plain}");
@@ -2736,9 +2742,9 @@ fn the_default_rendering_path_stays_bit_identical_with_a_loudness_target_attache
         .as_f64()
         .expect("实测读数");
     let targeted_path = scratch.join("targeted.wav");
-    let targeted = call(
-        &mut dispatcher,
-        &auth,
+    let targeted = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2772,16 +2778,16 @@ fn dry_run_preview_and_the_real_call_agree_on_the_loudness_verdict() {
     let scratch = Scratch::new("loudness-dryrun");
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
-    let preview = call(
-        &mut dispatcher,
-        &auth,
+    let preview = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "targetLufs": -4.0, "dryRun": true}),
     );
     assert_eq!(preview["status"], "success", "{preview}");
     let preview_loudness = preview["data"]["preview"]["loudness"].clone();
-    let real = call(
-        &mut dispatcher,
-        &auth,
+    let real = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2809,9 +2815,9 @@ fn dry_run_writes_nothing_and_says_where_it_would_write() {
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let before =
         serde_json::to_string(dispatcher.domain().active_project().expect("工程")).expect("序列化");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "dryRun": true}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -2859,7 +2865,7 @@ fn the_same_idempotency_key_does_not_render_twice() {
         "path": out.display().to_string(),
         "idempotencyKey": "render-once",
     });
-    let first = call(&mut dispatcher, &auth, arguments.clone());
+    let first = mcp!(dispatcher, auth, arguments.clone());
     assert_eq!(first["status"], "success", "{first}");
     assert!(out.is_file(), "第一次必须真的落盘");
     let modified = fs::metadata(&out)
@@ -2872,7 +2878,7 @@ fn the_same_idempotency_key_does_not_render_twice() {
         fs::metadata(&out).expect("元数据").ino()
     };
 
-    let second = call(&mut dispatcher, &auth, arguments.clone());
+    let second = mcp!(dispatcher, auth, arguments.clone());
     assert_eq!(second["replayed"], true, "第二次必须命中幂等缓存");
     assert_eq!(
         second["response"]["result"], first,
@@ -2900,13 +2906,13 @@ fn the_same_idempotency_key_does_not_render_twice() {
     // 最强的一条: 删掉产物再重放同键 —— 文件**不会**被重建,
     // 因此第二次调用确实没有进入渲染路径, 而不是"渲染出一样的字节"。
     fs::remove_file(&out).expect("删掉产物");
-    let third = call(&mut dispatcher, &auth, arguments);
+    let third = mcp!(dispatcher, auth, arguments);
     assert_eq!(third["replayed"], true);
     assert!(!out.exists(), "同键重放不得重新渲染");
     // 不同键 ⇒ 真渲染（幂等不是"永远不渲"）。
-    let other = call(
-        &mut dispatcher,
-        &auth,
+    let other = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -2962,9 +2968,9 @@ fn read_only_output_directory_is_an_io_error_and_keeps_the_previous_file() {
         );
         return;
     }
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o755)).expect("恢复权限");
@@ -3011,7 +3017,7 @@ fn every_impossible_request_returns_a_contract_error_code() {
         ),
     ];
     for (context, arguments, expected) in cases {
-        let result = call(&mut dispatcher, &auth, arguments);
+        let result = mcp!(dispatcher, auth, arguments);
         assert_domain_error(&result, expected, context);
         assert!(!out.exists(), "{context} 失败时不许留下半成品");
     }
@@ -3019,9 +3025,9 @@ fn every_impossible_request_returns_a_contract_error_code() {
     // (ARCH-DSP-002 / ADR-0001 D26, 见 `line/audio-render`)。
     // 这里断言它真的产出一份 44.1 kHz 母带, 并如实报告重采样口径 ——
     // 上一版的 `data.unwired = "resampler"` 拒绝必须**退役**。
-    let mismatched = call(
-        &mut dispatcher,
-        &auth,
+    let mismatched = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 44100}),
     );
     assert_eq!(mismatched["status"], "success", "{mismatched}");
@@ -3050,9 +3056,9 @@ fn every_impossible_request_returns_a_contract_error_code() {
         ..Spec::default()
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&empty), &scratch.join("empty.yeban"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_domain_error(&result, "RENDER_FAILED", "0 帧");
@@ -3084,9 +3090,9 @@ fn output_path_may_not_be_the_project_or_the_lock_file() {
         PathBuf::from(format!("{}.lock", project_path.display())),
     ];
     for bad in cases {
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({
                 "format": "wav",
                 "sampleRate": 48000,
@@ -3112,9 +3118,9 @@ fn the_master_is_not_silent_and_panning_moves_the_image() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("demo.yeban"));
     let out = scratch.join("master.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -3151,9 +3157,9 @@ fn the_master_is_not_silent_and_panning_moves_the_image() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("c.yeban"));
     let centered_path = scratch.join("centered.wav");
-    let centered = call(
-        &mut dispatcher,
-        &auth,
+    let centered = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": centered_path.display().to_string()}),
     );
     let samples = verify_file_shape(&centered, &centered_path);
@@ -3191,9 +3197,9 @@ fn a_mute_written_through_the_tool_face_silences_the_source_in_the_master() {
 
     // 基线：未静音时那条源轨真的发声（判据必须有"能区分"的一侧）。
     let plain_path = scratch.join("plain.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": plain_path.display().to_string()}),
     );
     assert_eq!(plain["status"], "success", "{plain}");
@@ -3237,9 +3243,9 @@ fn a_mute_written_through_the_tool_face_silences_the_source_in_the_master() {
 
     // 母带说这一轨不发声，且浮点母带严格为 0（文件里只剩 TPDF 抖动）。
     let muted_path = scratch.join("muted.wav");
-    let muted = call(
-        &mut dispatcher,
-        &auth,
+    let muted = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": muted_path.display().to_string()}),
     );
     assert_eq!(muted["status"], "success", "{muted}");
@@ -3285,9 +3291,9 @@ fn a_mute_written_through_the_tool_face_silences_the_source_in_the_master() {
     );
     assert_eq!(merged["status"], "success", "{merged}");
     let unmuted_path = scratch.join("unmuted.wav");
-    let unmuted = call(
-        &mut dispatcher,
-        &auth,
+    let unmuted = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": unmuted_path.display().to_string()}),
     );
     assert_eq!(unmuted["status"], "success", "{unmuted}");
@@ -3358,9 +3364,9 @@ fn a_device_parameter_written_through_the_tool_face_changes_the_master() {
 
     // ---- 基线：参数 0.0 dB（链为空 ⇒ 不做任何插入处理）----
     let plain_path = scratch.join("plain-device.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": plain_path.display().to_string()}),
     );
     assert_eq!(plain["status"], "success", "{plain}");
@@ -3471,9 +3477,9 @@ fn a_device_parameter_written_through_the_tool_face_changes_the_master() {
 
     // ---- 它真的响吗：导出哈希与母带摘要必须变化 ----
     let changed_path = scratch.join("changed-device.wav");
-    let changed = call(
-        &mut dispatcher,
-        &auth,
+    let changed = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": changed_path.display().to_string()}),
     );
     assert_eq!(changed["status"], "success", "{changed}");
@@ -3526,9 +3532,9 @@ fn a_device_parameter_written_through_the_tool_face_changes_the_master() {
     );
     assert_eq!(merged["status"], "success", "{merged}");
     let restored_path = scratch.join("restored-device.wav");
-    let again = call(
-        &mut dispatcher,
-        &auth,
+    let again = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": restored_path.display().to_string()}),
     );
     assert_eq!(again["status"], "success", "{again}");
@@ -3656,9 +3662,9 @@ fn a_saturated_start_tick_from_the_tool_face_is_a_contract_error_not_a_panic() {
 
             // 真渲染: 必须是契约内的 RENDER_FAILED（帧数超出 1 小时上限），不是 panic。
             let out = scratch.join(&format!("{tag}.wav"));
-            let rendered = call(
-                &mut dispatcher,
-                &auth,
+            let rendered = mcp!(
+                dispatcher,
+                auth,
                 json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
             );
             assert_domain_error(&rendered, "RENDER_FAILED", &tag);
@@ -3720,9 +3726,9 @@ fn the_render_frame_ceiling_is_the_published_hour() {
     assert_eq!(merged["status"], "success", "{merged}");
 
     let out = scratch.join("over.wav");
-    let over = call(
-        &mut dispatcher,
-        &auth,
+    let over = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_domain_error(&over, "RENDER_FAILED", "帧数超限");
@@ -3779,9 +3785,9 @@ fn longest_path_latency_comes_from_the_device_definitions() {
     let scratch = Scratch::new("latency");
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": scratch.text("plain.wav")}),
     );
     assert_eq!(
@@ -3800,9 +3806,9 @@ fn longest_path_latency_comes_from_the_device_definitions() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("dev.yeban"));
     let out = scratch.join("dev.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -3837,14 +3843,14 @@ fn the_requested_format_changes_the_container_but_not_the_audio() {
         dispatcher_with(&project(&Spec::default()), &scratch.join("demo.yeban"));
     let wav_path = scratch.join("a.wav");
     let rf64_path = scratch.join("a.rf64");
-    let wav = call(
-        &mut dispatcher,
-        &auth,
+    let wav = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": wav_path.display().to_string()}),
     );
-    let rf64 = call(
-        &mut dispatcher,
-        &auth,
+    let rf64 = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "rf64", "sampleRate": 48000, "path": rf64_path.display().to_string()}),
     );
     assert_eq!(wav["data"]["container"], "RIFF");
@@ -3872,9 +3878,9 @@ fn the_requested_format_changes_the_container_but_not_the_audio() {
     assert_eq!(wav["data"]["masterDigest"], rf64["data"]["masterDigest"]);
     // bw64 也必须能写（本实现产出的是其 ds64 + fmt + bext 子集）。
     let bw64_path = scratch.join("a.bw64");
-    let bw64 = call(
-        &mut dispatcher,
-        &auth,
+    let bw64 = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "bw64", "sampleRate": 48000, "path": bw64_path.display().to_string()}),
     );
     assert_eq!(bw64["data"]["container"], "BW64");
@@ -3896,9 +3902,9 @@ fn offline_inserts_consume_gain_filter_and_the_compressor() {
         let (mut dispatcher, auth) =
             dispatcher_with(&project(spec), &scratch.join(&format!("{tag}.yeban")));
         let out = scratch.join(&format!("{tag}.wav"));
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
         );
         assert_eq!(result["status"], "success", "{result}");
@@ -4007,9 +4013,9 @@ fn unsupported_features_are_named_and_counted_only_when_present() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("demo.yeban"));
     let out = scratch.join("master.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -4036,9 +4042,9 @@ fn unsupported_features_are_named_and_counted_only_when_present() {
     // 干净的工程(无循环/无设备)的 unsupported 必须是空数组 —— 证明上面那条不是套话。
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("d.yeban"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": scratch.text("clean.wav")}),
     );
     assert_eq!(
@@ -4063,9 +4069,9 @@ fn render_with_loop(scratch: &Scratch, tag: &str, loop_config: LoopConfig) -> (V
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&spec), &scratch.join(&format!("{tag}.yeban")));
     let out = scratch.join(&format!("{tag}.wav"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{tag}: {result}");
@@ -4255,9 +4261,9 @@ fn a_loop_is_expanded_into_n_repetitions() {
     let project = project_with_loop_note(loop_config, 1_920, 0, 240);
     let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("loop.yeban"));
     let out = scratch.join("loop.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -4382,9 +4388,9 @@ fn render_probability(
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("p.yeban"));
     let out = scratch.join(&format!("{tag}.wav"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{tag}: {result}");
@@ -4572,9 +4578,9 @@ fn the_probability_decision_follows_the_note_identity_not_its_position() {
         }
         let (mut dispatcher, auth) = dispatcher_with(&fixture, &scratch.join("i.yeban"));
         let out = scratch.join(&format!("i{index}.wav"));
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
         );
         assert_eq!(result["status"], "success", "{result}");
@@ -4648,9 +4654,9 @@ fn render_note(
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&spec), &scratch.join(&format!("{tag}.yeban")));
     let out = scratch.join(&format!("{tag}.wav"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{tag}: {result}");
@@ -4908,9 +4914,9 @@ fn the_audio_export_carries_no_author_metadata() {
     let project_id = fixture.id.to_canonical_string();
     let (mut dispatcher, auth) = dispatcher_with(&fixture, &scratch.join("demo.yeban"));
     let out = scratch.join("no-author.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5003,9 +5009,9 @@ fn the_audio_export_never_embeds_the_project_author_bytes() {
     );
 
     let out = scratch.join("author-bytes.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5182,9 +5188,9 @@ fn a_clipping_master_reports_clipped_samples_and_true_peak() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&loud), &scratch.join("loud.yeban"));
     let path = scratch.join("loud.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5255,9 +5261,9 @@ fn a_normal_master_reports_zero_clipped_samples_and_no_overshoot() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("normal.yeban"));
     let path = scratch.join("normal.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5340,9 +5346,9 @@ fn a_clipping_master_gets_a_clipping_warning_with_a_trim_suggestion() {
     };
     let (mut dispatcher, auth) = dispatcher_with(&project(&loud), &scratch.join("loud.yeban"));
     let path = scratch.join("loud.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5447,9 +5453,9 @@ fn a_normal_master_reports_an_empty_warnings_array() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&Spec::default()), &scratch.join("normal.yeban"));
     let path = scratch.join("normal.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5486,9 +5492,9 @@ fn the_clipping_warning_does_not_change_a_single_byte() {
     let (mut dispatcher, auth) =
         dispatcher_with(&project(&loud), &scratch.join("loud-bytes.yeban"));
     let path = scratch.join("loud-bytes.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5528,9 +5534,9 @@ fn the_loudest_source_is_the_loudest_track() {
         &scratch.join("two.yeban"),
     );
     let path = scratch.join("two.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5676,9 +5682,9 @@ fn a_no_fader_project_gets_a_clipping_warning_through_the_tool_chain() {
     assert_eq!(merged_pins["status"], "success", "{merged_pins}");
 
     let wav = scratch.join("no-fader.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -5822,9 +5828,9 @@ fn project_with_sampler(sampler: Option<&str>) -> YebanProjectV1 {
 fn render_once(scratch: &Scratch, tag: &str, project: &YebanProjectV1) -> (String, f64, Value) {
     let (mut dispatcher, auth) = dispatcher_with(project, &scratch.join(&format!("{tag}.yeban")));
     let out = scratch.join(&format!("{tag}.wav"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{tag}: {result}");
@@ -5962,9 +5968,9 @@ fn an_unreadable_sampler_path_is_a_loud_failure_not_a_silent_sine() {
     let project = project_with_sampler(Some(&missing));
     let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("missing.yeban"));
     let out = scratch.join("missing.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_domain_error(&result, "RENDER_FAILED", "采样器路径不存在");
@@ -6031,9 +6037,9 @@ fn load_and_render_receipts_agree_on_the_silent_region_count_of_a_sampleless_sfz
 
     // ② 母带回执：源标签是 `sfz-sampler`，缺样本 ⇒ 该轨真的不发声。
     let out = scratch.join("g4.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(rendered["status"], "success", "{rendered}");
@@ -6961,9 +6967,9 @@ fn render_or_ok(project: &YebanProjectV1, tag: &str) -> Value {
     let scratch = Scratch::new(&format!("known-{tag}"));
     let (mut dispatcher, auth) = dispatcher_with(project, &scratch.join("p.yeban"));
     let out = scratch.join("out.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(
@@ -7141,9 +7147,9 @@ fn render_samples(
 ) -> (Value, Vec<f32>, String) {
     let (mut dispatcher, auth) = dispatcher_with(project, &scratch.join(&format!("{tag}.yeban")));
     let out = scratch.join(&format!("{tag}.wav"));
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{tag}: {result}");
@@ -8055,9 +8061,9 @@ fn tick_conversion_is_shared_and_keeps_the_48_and_96_khz_summaries() {
         };
         let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("demo.yeban"));
         let out = scratch.join("master.wav");
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": rate, "path": out.display().to_string()}),
         );
         assert_eq!(result["status"], "success", "{result}");
@@ -8391,9 +8397,9 @@ fn render_bytes(project: &YebanProjectV1, tag: &str) -> (Value, Vec<u8>) {
     let scratch = Scratch::new(&format!("known-{tag}"));
     let (mut dispatcher, auth) = dispatcher_with(project, &scratch.join("p.yeban"));
     let out = scratch.join("out.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(
@@ -8733,9 +8739,9 @@ fn a_sidechain_only_project_has_no_audible_route() {
         let scratch = Scratch::new(&format!("337-only-{tag}"));
         let (mut dispatcher, auth) = dispatcher_with(project, &scratch.join("p.yeban"));
         let out = scratch.join("out.wav");
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
         );
         assert_domain_error(&result, "RENDER_FAILED", tag);
@@ -8912,9 +8918,9 @@ fn render_master_audio(project: &YebanProjectV1, tag: &str) -> (Value, Vec<f32>)
     let scratch = Scratch::new(&format!("bend-{tag}"));
     let (mut dispatcher, auth) = dispatcher_with(project, &scratch.join("p.yeban"));
     let out = scratch.join("master.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(
@@ -9132,9 +9138,9 @@ fn a_bend_written_through_the_tool_surface_bends_the_master() {
 
     // ② 渲染并量末段主频。
     let out = scratch.join("master.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": out.display().to_string()}),
     );
     assert_eq!(rendered["status"], "success", "{rendered}");
@@ -9317,9 +9323,9 @@ fn a_pitch_shape_written_in_place_by_the_tool_surface_bends_the_master() {
 
     // ② 基线：默认夹具没有弯音/滑音 ⇒ 逐字节等于钉死的常量、末段 440 Hz。
     let base_out = scratch.join("base.wav");
-    let base = call(
-        &mut dispatcher,
-        &auth,
+    let base = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": base_out.display().to_string()}),
     );
     assert_eq!(base["status"], "success", "{base}");
@@ -9397,9 +9403,9 @@ fn a_pitch_shape_written_in_place_by_the_tool_surface_bends_the_master() {
 
     // ④ 弯音音频：末段主频高一个八度。
     let bent_out = scratch.join("bent.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": bent_out.display().to_string()}),
     );
     assert_eq!(rendered["status"], "success", "{rendered}");
@@ -9468,9 +9474,9 @@ fn a_pitch_shape_written_in_place_by_the_tool_surface_bends_the_master() {
         "清空后弯音键不得落盘: {cleared_note}"
     );
     let restored_out = scratch.join("restored.wav");
-    let restored = call(
-        &mut dispatcher,
-        &auth,
+    let restored = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": restored_out.display().to_string()}),
     );
     assert_eq!(restored["status"], "success", "{restored}");
@@ -9525,9 +9531,9 @@ fn a_pitch_shape_written_in_place_by_the_tool_surface_bends_the_master() {
     );
     assert_eq!(slid_note["slide"]["duration_ticks"], 960);
     let slid_out = scratch.join("slid.wav");
-    let slid_rendered = call(
-        &mut dispatcher,
-        &auth,
+    let slid_rendered = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": slid_out.display().to_string()}),
     );
     assert_eq!(slid_rendered["status"], "success", "{slid_rendered}");
@@ -9571,9 +9577,9 @@ fn a_pitch_shape_written_in_place_by_the_tool_surface_bends_the_master() {
         "{slid_clear_merged}"
     );
     let final_out = scratch.join("final.wav");
-    let final_render = call(
-        &mut dispatcher,
-        &auth,
+    let final_render = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": final_out.display().to_string()}),
     );
     assert_eq!(final_render["status"], "success", "{final_render}");
@@ -9682,9 +9688,9 @@ fn contributions_match_an_independent_mute_render() {
 
     // ① 缺省路径：响应里**没有** `contributions`（与加这个开关之前同形）。
     let plain_path = scratch.join("plain.wav");
-    let plain = call(
-        &mut dispatcher,
-        &auth,
+    let plain = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -9711,9 +9717,9 @@ fn contributions_match_an_independent_mute_render() {
 
     // ② 同一个工程 + `contributions: true`。写盘字节必须一位不变。
     let with_path = scratch.join("with-contrib.wav");
-    let with = call(
-        &mut dispatcher,
-        &auth,
+    let with = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -9821,9 +9827,9 @@ fn absent_contributions_is_byte_identical_to_explicit_false() {
     let (mut dispatcher, auth) = dispatcher_with(&fixture, &scratch.join("contrib-default.yeban"));
 
     let absent_path = scratch.join("absent.wav");
-    let absent = call(
-        &mut dispatcher,
-        &auth,
+    let absent = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -9844,9 +9850,9 @@ fn absent_contributions_is_byte_identical_to_explicit_false() {
     verify_file_shape(&absent, &absent_path);
 
     let false_path = scratch.join("explicit-false.wav");
-    let explicit = call(
-        &mut dispatcher,
-        &auth,
+    let explicit = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -9913,9 +9919,9 @@ fn a_pre_muted_track_reports_null_contributions() {
     fixture.tracks.get_mut(&id(3)).expect("Pad").mute = true;
     let (mut dispatcher, auth) = dispatcher_with(&fixture, &scratch.join("pre-muted.yeban"));
     let path = scratch.join("pre-muted.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -10038,9 +10044,9 @@ fn every_source_in_a_twenty_four_track_project_sounds() {
         &scratch.join("many.yeban"),
     );
     let out = scratch.join("many.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -10117,9 +10123,9 @@ fn a_source_that_renders_silence_in_the_window_is_named_in_a_warning() {
 
     let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("late-pad.yeban"));
     let out = scratch.join("late-pad.wav");
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -10154,9 +10160,9 @@ fn a_source_that_renders_silence_in_the_window_is_named_in_a_warning() {
     project.tracks.get_mut(&pad).expect("Pad 轨").mute = true;
     let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("muted-pad.yeban"));
     let out = scratch.join("muted-pad.wav");
-    let muted = call(
-        &mut dispatcher,
-        &auth,
+    let muted = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -10359,9 +10365,9 @@ fn an_instrument_wave_choice_changes_the_master_and_stops_registering_device_cha
         };
         let path = scratch.join(&format!("g5-{tag}.wav"));
         let (mut dispatcher, auth) = dispatcher_with(&project(&spec), &scratch.join("demo.yeban"));
-        call(
-            &mut dispatcher,
-            &auth,
+        mcp!(
+            dispatcher,
+            auth,
             json!({"format": "wav", "sampleRate": 48000, "path": path.display().to_string()}),
         )
     };
@@ -10456,9 +10462,9 @@ fn empty_tracks_are_named_but_never_become_sources() {
 
     let (mut dispatcher, auth) = dispatcher_with(&padded, &scratch.join("demo.yeban"));
     let path = scratch.join("padded.wav");
-    let response = call(
-        &mut dispatcher,
-        &auth,
+    let response = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "wav", "sampleRate": 48000, "path": path.display().to_string()}),
     );
     assert_eq!(response["status"], "success", "{response}");
@@ -10576,9 +10582,9 @@ fn unrouted_tracks_are_named_by_a_warning_and_stay_silent() {
 
     let (mut dispatcher, auth) = dispatcher_with(&proj, &scratch.join("demo.yeban"));
     let out = scratch.join("master.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -10690,9 +10696,9 @@ fn master_fader_above_unity_is_named_by_a_warning() {
 
     let (mut dispatcher, auth) = dispatcher_with(&proj, &scratch.join("demo.yeban"));
     let out = scratch.join("master.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -10814,9 +10820,9 @@ fn master_fader_before_the_limiter_cannot_clip_the_export() {
         let (mut dispatcher, auth) = dispatcher_with(&proj, &scratch.join("demo.yeban"));
         let out_name = format!("fader-{fader_db}.wav");
         let out = scratch.join(&out_name);
-        let result = call(
-            &mut dispatcher,
-            &auth,
+        let result = mcp!(
+            dispatcher,
+            auth,
             json!({
                 "format": "wav",
                 "sampleRate": 48000,
@@ -10969,9 +10975,9 @@ fn async_render_returns_immediately_and_matches_the_sync_bytes() {
     }
 
     // 同工程、同一注入时钟下的同步渲染：路径不同，字节与哈希必须相同。
-    let sync = call(
-        &mut dispatcher,
-        &auth,
+    let sync = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
@@ -11161,9 +11167,9 @@ fn bw64_writes_and_reads_back_adm_metadata_blocks() {
         dispatcher_with(&project(&Spec::default()), &scratch.join("adm.yeban"));
 
     let with_adm = scratch.join("with-adm.bw64");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "bw64",
             "sampleRate": 48000,
@@ -11221,9 +11227,9 @@ fn bw64_writes_and_reads_back_adm_metadata_blocks() {
 
     // 无 ADM 数据：一个块都不写，响应响亮说明未写。
     let without = scratch.join("without-adm.bw64");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({"format": "bw64", "sampleRate": 48000, "path": without.display().to_string()}),
     );
     assert_eq!(result["status"], "success", "{result}");
@@ -11239,9 +11245,9 @@ fn bw64_writes_and_reads_back_adm_metadata_blocks() {
 
     // 非 BW64 + ADM ⇒ 参数校验期拒绝，且不落盘。
     let rejected = scratch.join("rejected.wav");
-    let result = call(
-        &mut dispatcher,
-        &auth,
+    let result = mcp!(
+        dispatcher,
+        auth,
         json!({
             "format": "wav",
             "sampleRate": 48000,
