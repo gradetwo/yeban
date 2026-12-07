@@ -207,7 +207,147 @@ fn horizontal_bar_drag_sets_the_host_scroll_offset() {
     eprintln!("[hscroll] content {content} viewport {lanes_width} span {span} scroll-x {scroll}");
 }
 
-/// 2: the vertical thumb is a real drag target; dragging to the bottom reaches the last row.
+/// 3: at maximum horizontal zoom, dragging the thumb to the far end must clamp at the
+/// content/viewport boundary and must not panic inside a physical-size cast.
+///
+/// WIN-097 reported `euclid ... Size2D::cast ... None` (exit 101) after dragging
+/// `arr-hscroll-thumb` at 5760 px/bar. The host used to pass `fraction * span` through
+/// `reproject_with_scroll` with only a lower bound of 0; this leg pins the upper bound,
+/// finiteness, and the thumb geometry at the same time.
+#[test]
+fn horizontal_thumb_drag_at_max_zoom_clamps_to_the_content_end() {
+    let mut rig = Rig::new(project_with_24_extra_tracks());
+
+    // Maximum zoom-in through the production zoom callback: it reprojects on every step
+    // (unlike `set_roll_ticks_per_pixel`, which only writes the view-state property).
+    host::wire_zoom_controls(rig.ui(), &rig.undo);
+    for _ in 0..20 {
+        if host::roll_ticks_per_pixel(rig.ui()) == 1 {
+            break;
+        }
+        rig.ui().invoke_zoom_h_step(true);
+    }
+    assert_eq!(
+        host::roll_ticks_per_pixel(rig.ui()),
+        1,
+        "fixture must reach maximum horizontal zoom"
+    );
+    rig.port
+        .refresh_tree(None)
+        .expect("tree must refresh after max zoom");
+    slint::platform::update_timers_and_animations();
+
+    let lanes_width = {
+        let reported = rig.ui().get_arrangement_timeline_px();
+        if reported.is_finite() && reported > 0.0 {
+            reported
+        } else {
+            rig.bounds("arr-lanes-flickable").width as f32
+        }
+    };
+    let content = rig.ui().get_arrangement_content_px();
+    eprintln!("[max-zoom] timeline-px {lanes_width} content {content}");
+    assert!(
+        content.is_finite() && content > lanes_width * 1.5,
+        "max-zoom fixture must overflow: content {content}, viewport {lanes_width}"
+    );
+    assert!(rig.has("arr-hscroll-bar"), "bar must be addressable");
+    let bar = rig.bounds("arr-hscroll-bar");
+    let thumb = rig.bounds("arr-hscroll-thumb");
+    assert!(bar.height > 0, "bar must have height, got {bar:?}");
+    assert!(
+        thumb.width > 0
+            && (thumb.width as f32) < bar.width as f32
+            && (bar.width as f32) - (thumb.width as f32) > 0.0,
+        "thumb must be narrower than the bar at max zoom: {thumb:?} vs {bar:?}"
+    );
+
+    // Press at the thumb's left edge and drag its full travel to the far right.
+    // `drag-frac` starts at 0, so the pointer delta equals the thumb travel ⇒ fraction 1.
+    let half_thumb = f64::from(thumb.width) / 2.0;
+    rig.drag_in(
+        "arr-hscroll-groove",
+        (half_thumb, f64::from(bar.height) / 2.0),
+        (
+            f64::from(bar.width) - half_thumb,
+            f64::from(bar.height) / 2.0,
+        ),
+    );
+
+    let span = content - lanes_width;
+    let scroll = rig.ui().get_roll_scroll_x();
+    assert!(
+        scroll.is_finite(),
+        "scroll-x must stay finite, got {scroll}"
+    );
+    assert!(
+        scroll >= 0.0 && scroll <= span + 1.0,
+        "scroll-x must clamp to [0, span]: got {scroll}, span {span}"
+    );
+    assert!(
+        (scroll - span).abs() <= thumb.width as f32 + 1.0,
+        "dragging to the far end must land within one thumb width of the content end: got {scroll}, span {span}"
+    );
+    assert_eq!(
+        rig.ui().get_arrangement_content_px(),
+        content,
+        "scroll must not mutate content width"
+    );
+    let thumb_after = rig.bounds("arr-hscroll-thumb");
+    assert!(
+        thumb_after.x > thumb.x,
+        "thumb must move right: {:?} -> {thumb_after:?}",
+        thumb.x
+    );
+    assert!(
+        thumb_after.x + i32::try_from(thumb_after.width).expect("thumb width fits i32")
+            <= bar.x + i32::try_from(bar.width).expect("bar width fits i32") + 1,
+        "thumb must stay inside the bar at the far end: {thumb_after:?} vs {bar:?}"
+    );
+
+    // Repeat the same drag: the second pass starts at fraction 1 and must stay clamped.
+    rig.drag_in(
+        "arr-hscroll-groove",
+        (
+            f64::from(bar.width) - half_thumb,
+            f64::from(bar.height) / 2.0,
+        ),
+        (half_thumb, f64::from(bar.height) / 2.0),
+    );
+    let scroll_back = rig.ui().get_roll_scroll_x();
+    assert!(
+        scroll_back.is_finite() && scroll_back >= 0.0 && scroll_back <= span + 1.0,
+        "repeat drag must stay in bounds: got {scroll_back}, span {span}"
+    );
+
+    // Oversized / non-finite callbacks must clamp, not vanish and not reach `apply_view`.
+    rig.ui().invoke_arrangement_scroll_to(span + 100_000.0);
+    let overflow = rig.ui().get_roll_scroll_x();
+    assert!(
+        (overflow - span).abs() <= 1.0,
+        "oversized target must clamp to the content end: got {overflow}, span {span}"
+    );
+    rig.ui().invoke_arrangement_scroll_to(f32::INFINITY);
+    let positive_infinity = rig.ui().get_roll_scroll_x();
+    assert!(
+        (positive_infinity - span).abs() <= 1.0,
+        "+infinity must clamp to the content end: got {positive_infinity}, span {span}"
+    );
+    rig.ui().invoke_arrangement_scroll_to(-100.0);
+    let negative = rig.ui().get_roll_scroll_x();
+    assert_eq!(negative, 0.0, "negative target must clamp to zero");
+    rig.ui().invoke_arrangement_scroll_to(f32::NAN);
+    let nan = rig.ui().get_roll_scroll_x();
+    assert_eq!(
+        nan, 0.0,
+        "NaN target must converge to zero, not reach layout"
+    );
+
+    eprintln!(
+        "[max-zoom hscroll] content {content} viewport {lanes_width} span {span} scroll {scroll} -> {scroll_back}; overflow {overflow}, +inf {positive_infinity}, negative {negative}, NaN {nan}"
+    );
+}
+
 #[test]
 fn vertical_thumb_drag_reveals_the_last_track_row() {
     let mut rig = Rig::new(project_with_24_extra_tracks());

@@ -2378,11 +2378,62 @@ fn cancel_track_height_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>) -> boo
 //    `scroll-requested`）＋ Shift+滚轮（`wire_arrangement_wheel`）＋ `.slint` 减
 //    `roll-scroll-x`（`apply_view` 注入的仍是绝对值，见那里的注释）。
 
+/// `Window.size()` 是外框；根组件宽比它小一圈（LivePort / 系统装饰，本机实测 16px）。
+/// 仅在 `.slint` 还没回填 `arrangement-timeline-px` 时用于退回计算。
+const WINDOW_ROOT_INSET_PX: f32 = 16.0;
+
+/// 把一个像素长度收敛成**有限且非负**的值。
+///
+/// `NaN`、`±∞`、负值都归 0：滚动/缩放是高频路径，坏读数不能进 `apply_view`
+/// 再被 Slint 的物理尺寸换算（`Size2D::cast`）放大成 panic。
+fn sanitize_px(value: f32) -> f32 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
+
+/// 内容宽与视口宽（都先收敛成有限非负）⇒ 允许的最大横向偏移。
+fn max_scroll_px(content_px: f32, viewport_px: f32) -> f32 {
+    (sanitize_px(content_px) - sanitize_px(viewport_px)).max(0.0)
+}
+
+/// 横向滚动目标的**唯一夹紧口径**：下界 0、上界 `content − viewport`。
+///
+/// 越界（含拖到滑块行程之外）钳到边界，`NaN` 归 0；`+∞` 钳到上界。
+/// ⛔ 不把越界输入当成"没有事件"丢掉：调用方仍会重投影到合法边界。
+fn clamp_hscroll_target(target: f32, content_px: f32, viewport_px: f32) -> f32 {
+    let max = max_scroll_px(content_px, viewport_px);
+    if target.is_nan() {
+        0.0
+    } else {
+        target.clamp(0.0, max)
+    }
+}
+
+/// 横向滚动用的时间轴视口宽。
+///
+/// 优先读 `app.slint` 的 `arrangement-timeline-px`（与滚动条/标尺同一个读数）。
+/// 布局尚未回填（无头窗口、第一帧）时按同一公式退回
+/// `window − track-headers-width − 5px − 外框一圈`，⛔ 不用整窗宽 —— 整窗宽会把
+/// 轨头与外框算进时间轴，上界偏大，滚动条会允许滚过内容末端。
+fn arrangement_scroll_viewport_px(ui: &MainWindow) -> f32 {
+    let reported = ui.get_arrangement_timeline_px();
+    if reported.is_finite() && reported > 0.0 {
+        return reported;
+    }
+    let window_width = slint::ComponentHandle::window(ui).size().width as f32;
+    let headers = sanitize_px(ui.get_track_headers_width());
+    sanitize_px(window_width - headers - 5.0 - WINDOW_ROOT_INSET_PX)
+}
+
 /// 用**给定的**横向偏移重投影（滚轮 / 滚动条的共用落点）。
 ///
 /// 与 [`install_roll_scroll`] 的 `on_scroll_requested` 同一条链（端口在场 ⇒ 用此刻
-/// 的工程投影；没有活跃工程 ⇒ 什么都不做，⛔ 不 panic）。`next` 只夹下界 0
-/// （与 [`advance_scroll`] 同款：上限暂不设，内容长度由投影决定）。
+/// 的工程投影；没有活跃工程 ⇒ 什么都不做，⛔ 不 panic）。滚轮路径沿用既有的
+/// 下界 0（`advance_scroll` 有自己的节奏与跟播语义）；滚动条路径在进入本函数前
+/// 已经过 [`reproject_with_scroll_clamped`] 的内容末端夹紧。
 fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     // ⭐ T-FIX-431：滚动/滚轮是高频路径，⛔ 不再走「克隆整份工程」的读入口
     // （Local 后端每事件一次深拷贝，每秒几十次）。`with_project` 只借
@@ -2395,6 +2446,18 @@ fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     };
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view(ui, &view, width, next.max(0.0));
+}
+
+/// 横向滚动条专用：把目标夹到 `[0, content-px − timeline-width]` 再重投影。
+///
+/// 滚动条拖到 thumb 行程之外、`+∞`、`NaN` 都在这里收敛成合法目标；坏读数
+/// ⛔ 不进 `apply_view`（WIN-097 的 `euclid::Size2D::cast` panic 即由越界滚动的
+/// 负数/溢出尺寸触发）。越界不是"没事件"：仍会投影到内容末端。
+fn reproject_with_scroll_clamped(ui: &MainWindow, port: &UndoPort, next: f32) {
+    let content_px = ui.get_arrangement_content_px();
+    let viewport = arrangement_scroll_viewport_px(ui);
+    let next = clamp_hscroll_target(next, content_px, viewport);
+    reproject_with_scroll(ui, port, next);
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
@@ -2823,7 +2886,9 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 把编曲视图底部的横向滚动条接到宿主（2026-11-07 ③：按钮路）。
 ///
 /// 回调 `arrangement-scroll-to(length)`：`.slint` 的滑块按 fraction 换算出的**绝对**
-/// 目标 px（`0..=content-px − viewport`，`.slint` 内已夹紧）；宿主夹下界 0 后重投影。
+/// 目标 px；`.slint` 只按自己的 span 夹一次，宿主在
+/// [`reproject_with_scroll_clamped`] 里按**同一个** `content-px − timeline-width`
+/// 再夹一次（拖出 thumb 行程、`+∞`、`NaN` 都收敛到合法末端）。
 /// 内容总长（`arrangement-content-px`）由 `apply_view` 每次注入 ⇒ 缩放一变滑块同步更新。
 pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
@@ -2835,7 +2900,7 @@ pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            reproject_with_scroll(&ui, &port, target_px);
+            reproject_with_scroll_clamped(&ui, &port, target_px);
         }
     });
 }
