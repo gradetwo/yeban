@@ -16,6 +16,8 @@
 `Op` 的施加/逆操作、撤销重做、`dryRun`、幂等、错误码全部一字未改。
 第三个 D46 工具 `yeban_query_engine_state` 是**只读**的，**没有** `origin` 站点（§2.3 复核）。
 
+> ⚠ **过期标注（2026-12-07）[N-01]**：现行实测（f719d3bc）直接编辑工具已扩至**四处**——`yeban_edit_automation`（`domain/automation.rs:1322`）、`yeban_import_audio`（`domain/import_audio.rs:1067`）、`yeban_import_midi`（`domain/import_midi.rs:636`）、`yeban_import_musicxml`（`domain/import_musicxml.rs:633`），均以 `OpOrigin::McpEdit` 提交；“两个”之数为本线当时的快照，原文保留。
+
 `OpOrigin` **参与 serde 且随 `StampedOp` 进 `CommitGraph` → `history.dag`**（持久化面），
 所以新增变体**是契约变更**；而 `schemas/**` 本线禁改 ⇒ 用**显式欠账清单**
 `PENDING_CONTRACT_ORIGINS` 机械钉住漂移，契约侧请求见 §7 的 needs-1。
@@ -25,6 +27,8 @@
 ## 2. 受影响调用点清单（全 40 处匹配点，逐一分类）
 
 改动前 `grep -rn 'OpOrigin::' crates/ | wc -l` = **40**（本线复核过）：
+
+> ⚠ **过期标注（2026-12-07）[N-02]**：开工实测 `grep -rn 'OpOrigin::' crates/ | wc -l` = **210**（43 个文件）；下表分文件计数亦已漂移（`ops.rs` 15→29，`undo_session.rs` 6→16，`domain/mod.rs` 3→6，`automation.rs` 2→5，`undo.rs` 2→4，`proposal.rs` 1→2，`import_audio.rs` 1→3；`samples.rs` 8、`commit.rs` 1、`undo_wiring.rs` 1 未变；另新增 33 个文件）。
 
 | 文件 | 命中数 | 是否受影响 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -49,6 +53,8 @@
 | 响应键集合 | `{kind, author, note}` | **逐键相同**（只改值，不增删键；`dryRun` 与真做共用同一段代码） |
 | 模块文档 | 「操作来源（`OpOrigin`）的**诚实缺口**」 | 「操作来源（`OpOrigin`）已**如实**（不再是借用）」 |
 
+> ⚠ **过期标注（2026-12-07）[N-03]**：行号已漂移——`CommitRequest.origin` 的 `McpEdit` 提交点现为 `automation.rs:1322`（原 :726）；响应 `data.origin.kind` 仍为 `"McpEdit"`（:347）、`note` 仍为“`MCP 直接编辑 (不创建提案) ⇒ OpOrigin::McpEdit`”（:349）。
+
 ### 2.2 借用点 2：`yeban_import_audio`（`crates/yeban-mcp/src/domain/import_audio.rs`）
 
 | | 改动前 | 改动后 |
@@ -56,6 +62,8 @@
 | `CommitRequest.origin` | `OpOrigin::Import`（第 496 行） | `OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() }`（第 506 行） |
 | 响应体 | 无 `origin` 块 | **无 `origin` 块**（不新增字段 ⇒ 返回语义不变） |
 | 模块文档 | 只说落点是 `Op::AddClip` | 新增「操作来源：`OpOrigin::McpEdit`（不再借 `Import`）」小节 |
+
+> ⚠ **过期标注（2026-12-07）[N-04]**：行号已漂移——`CommitRequest.origin` 的 `McpEdit` 提交点现为 `import_audio.rs:1067`（原 :506）；“操作来源：`OpOrigin::McpEdit`（不再借 `Import`）”小节仍在（:64）。
 
 > 刻意的**不对称**：只有 `automation.rs` 的响应里本来就有 `origin` 块。
 > 给 `import_audio` 补一个 `origin` 块会**改变返回语义**（任务书禁改），所以不做 ——
@@ -71,6 +79,8 @@ $ grep -rn 'CommitRequest\|OpOrigin::' crates/yeban-mcp/src/domain/engine_state.
 它的 `sideEffect` 是 `read-only`（`tools::TOOLS` 的注册表声明），`plan` 只拿 `&Domain`
 （`extension_audit::scan_dry_run_entry_points` 的签名清单里就有它）。
 ⇒ 三个 D46 工具里**只有两个**有作者标签可修，"三处借来源"这个说法要更正为**两处**。
+
+> ⚠ **过期标注（2026-12-07）[N-05]**：直接编辑面已扩至四工具（见 [N-01]），“只有两个有作者标签可修”已过期；但 `yeban_query_engine_state` 仍零 `origin` 站点（开工实测 `grep` 零命中），该句仍成立。
 
 ### 2.4 改完后的 grep 证据（不得残留借用）
 
@@ -98,6 +108,8 @@ crates/yeban-app/src/undo.rs:264               origin: yeban_model::OpOrigin::Us
 而是守卫常量（`BORROWED_ORIGIN_NEEDLES`）与两条**注入夹具**（守卫的"反向证明"）。
 机器上由守卫 ④ 区分：它只看每个文件**生产区**里 `origin:` 的右值 + 注释行以外的借用字面量。
 
+> ⚠ **过期标注（2026-12-07）[N-06]**：证据行号已漂移——测试夹具命中现为 `extension_tools.rs:1620` / `:1638`（字符串模板内夹具）；守卫注入夹具现为 `extension_audit.rs:727` / `:1101`（原 :525）；`undo_session.rs` 的 `UserUi` 站点现为 15 处（:1724–:2781）；`domain/mod.rs` 的 `McpProposal` 提交点现为 :11834（原 :2111）；`undo.rs` 已改为 `commit_ops_with_origin(..., OpOrigin::UserUi, ...)`（:853，无 `origin:` 字面量）。
+
 ---
 
 ## 3. serde / 持久化路径证据（为什么这是**契约**变更）
@@ -110,6 +122,8 @@ crates/yeban-app/src/undo.rs:264               origin: yeban_model::OpOrigin::Us
 | 图谱 | `CommitGraph { commits, branches, depths }` 派生序列化 | 同文件 |
 | 落盘 | `history.dag = serde_json::to_vec(graph)`，写进 `.yeban` 容器 | `crates/yeban-mcp/src/domain/store.rs`（`container_bytes`） |
 | 读回 | `read_project_container(...).history_dag` → `CommitGraph` | `crates/yeban-model/src/container/mod.rs` |
+
+> ⚠ **过期标注（2026-12-07）[N-07]**：`OpOrigin` 定义现为 `ops.rs:67`（原“第 48 行起”）；`StampedOp` :108、`CommitGraph` `commit.rs:432`、`container_bytes` `store.rs:984`、`read_project_container` `container/mod.rs:965`。
 
 ⇒ 新增变体会**出现在持久化字节里**（`history.dag`）：旧读者（不认识 `McpEdit`）
 反序列化会失败。这是**向后不兼容的读取边界**，必须由契约承认 + 由人类评估兼容策略。
@@ -135,6 +149,8 @@ crates/yeban-app/src/undo.rs:264               origin: yeban_model::OpOrigin::Us
 `additionalProperties: false` 与"只认 `McpProposal`"两条同时**拒绝**。
 **这是实打实的契约漂移**，不是"多一个更宽松的分支"。
 
+> ⚠ **过期标注（2026-12-07）[N-08]**：`origin.oneOf` 现为 **3** 分支——字符串 enum（6 单元变体）+ `McpProposal` 对象分支 + `McpEdit` 对象分支（`oneOf[2]`）；`McpEdit` 已被契约承认，不再被拒；`PENDING_CONTRACT_ORIGINS` 已清空（见 [N-09]）。
+
 ### 4.2 处置：不改 `schemas/**`，用**显式欠账清单**把漂移钉死
 
 `schemas/**` 由契约线独占（任务书禁改）⇒ 本线只改枚举，并在
@@ -153,6 +169,8 @@ const PENDING_CONTRACT_ORIGINS: [&str; 1] = ["McpEdit"];
 | 枚举再多个对象标签而没登记 | 差集 ≠ 清单 ⇒ 红 |
 | 契约多出一个枚举没有的对象分支 | 反向差集非空 ⇒ 红 |
 | 单元变体集合（6 个）与契约 enum | **原判据原样保留**（逐字比对） |
+
+> ⚠ **过期标注（2026-12-07）[N-09]**：`PENDING_CONTRACT_ORIGINS` 现为 `[&str; 0] = []`（`ops.rs:9310`）；`Op` 变体现为 **82** 个（枚举 == `op.oneOf` 分支 == 唯一名，三集合相等），“31”已过期；上表“契约补上 `McpEdit` 分支 ⇒ 差集变空”一幕已经发生（契约线 `line/origin-contract` 落地，见 `docs/ledger/origin-contract-notes.md`）。
 
 同一族的先例是 `Op` 的 `PENDING_CONTRACT_OPS`（`Op` 29 个变体那条棘轮）（⚠ **2026-10-08 注**：29 是**本线那一刻**的读数。混音切片新增 `SetTrackMute` / `SetTrackSolo` 之后，全集**实测**为 **31**：`crates/yeban-model/src/ops.rs` 的 `enum Op` = **31** 个顶层变体，`schemas/ops.schema.json` 的 `properties.op.oneOf` = **31** 个分支，两个集合**相等**（双向差集为空），`PENDING_CONTRACT_OPS` 现为 `[&str; 0]`。本文件是带日期的测量记录，按纪律**只加注、不改写**）。
 
@@ -179,6 +197,8 @@ $ diff <(shasum -a 256 /tmp/op-origin-before/*.json | sed 's#before#X#') \
 逐字节冻住（含 `McpProposal` 的双键载荷），并用**源码扫描**证明冻结表覆盖枚举全集
 （见 §5 判据 ②/④）。
 
+> ⚠ **过期标注（2026-12-07）[N-10]**：此四 hash 为 McpEdit 改动当时的快照（带日期的测量记录）；`Op` 全集此后由 31 增至 82，当前样本与此不同——本单未重跑（纯文档任务不跑 cargo），此处仅标注、不改写原值。
+
 ---
 
 ## 5. 判据与注入
@@ -196,10 +216,14 @@ $ diff <(shasum -a 256 /tmp/op-origin-before/*.json | sed 's#before#X#') \
 | ⑤ | 来源 → 显示/审计映射：新变体必须有**明确**显示 | `automation.rs` 的响应 `data.origin{kind:"McpEdit",author:"yeban-mcp",note}`；判据在 ① 的落盘用例里同时断言 `kind`/`author`/`assert_ne!(kind,"AutomationRecord")` | CI |
 | ⑥ | 门禁 | `bash scripts/gates/run-gates.sh light` + `crate yeban-model`（本机）；CI 判决 | ✅ / CI |
 
+> ⚠ **过期标注（2026-12-07）[N-11]**：上表 ②“既有 7 个变体”已过期——变体数现为 **8** 个（7 + `McpEdit`）；线上字节冻结表覆盖 8 个（7 个既有 + 新增的 `McpEdit`，见 `origin-contract-notes.md:292`）。
+
 **穷尽性保护（判据 ③ 的"编译器要不要我补分支"那一问）—— 如实回答：没有。**
 `OpOrigin` 目前**没有任何穷举 `match`**（全仓库 40 处匹配点里没有一处对 `origin` 做
 `match`；它只被 serde 派生消费，撤销路径只看 `op` 本体）。因此新增变体**不会**逼编译器
 报"缺分支"。补偿措施有两条，都写进了判据：
+
+> ⚠ **过期标注（2026-12-07）[N-12]**：现已有两处对 `origin` 的 `match`——`crates/yeban-app/src/import_audio.rs:182` 的 `origin_short_name` 为**无通配臂的穷尽匹配**（覆盖全部 8 个变体，`McpProposal { .. } | McpEdit { .. } => "mcp"`），新增变体将致其编译失败；另一处 `midi_notes.rs:455` 带 `_ => "other"` 通配臂。“不会逼编译器报缺分支”已过期。
 
 1. **模型侧**：`the_new_origin_variant_never_changes_an_op_or_its_inverse` 直接证明
    "换来源标签不改变施加/逆操作"（正面证据，而不是"编译过了所以没事"）；
@@ -259,13 +283,19 @@ running 9 tests ... test result: ok. 9 passed; 0 failed
    集成者补完后，把 `crates/yeban-model/src/ops.rs` 的 `PENDING_CONTRACT_ORIGINS`
    清成空数组（判据会**主动报红**提醒，不会静默腐烂）。
 
+> ⚠ **过期标注（2026-12-07）[N-13]**：**已解决**——契约线 `line/origin-contract` 已把 `McpEdit` 对象分支追加到 `origin.oneOf` 末尾（`oneOf[2]`），`PENDING_CONTRACT_ORIGINS` 已清空；详见 `docs/ledger/origin-contract-notes.md`。
+
 2. **兼容策略由人类裁决**（本线刻意没做）：`history.dag` 是可持久化面，旧版本读者遇到
    `{"McpEdit":...}` 会**反序列化失败**。可选项（都不在本线权限内）：
    ① 接受破坏性变更（当前状态，计划内的 schema 演进）；② 在**下一次**版本闸门
    （`schema_version` / `VersionGate`）里一并升版；③ 旧读者侧加 `#[serde(other)]` 降级
    ——**没有**人类裁决前本线不实现任何一条。
 
+> ⚠ **过期标注（2026-12-07）[N-14]**：**仍 open**——开工实测未见人类兼容裁决记录（`origin-contract-notes.md` 未载裁决）；旧读者遇 `{"McpEdit":...}` 仍反序列化失败，三个可选项均未落地。
+
 3. **规范正文同步**：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §6.1 的
    `OpOrigin` 代码块只列 7 个变体（本线**禁改** `docs/YEBAN_*.md`）。
    ⇒ 需要集成者把 `McpEdit { agent_name: String }` 补进那段 Normative 代码块，
    否则规范与实现漂移（本文件的表就是给那次同步用的对照）。
+
+> ⚠ **过期标注（2026-12-07）[N-15]**：**已解决**——架构文档 §6.1（`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:597`）的 `OpOrigin` 代码块已列 `McpEdit { agent_name: String }`。
