@@ -5,7 +5,7 @@
   约束口径自行裁决）
 - **关联**: `MCP-TOOL-005`（`yeban_propose_section`）、`ADR-0016`（缺省逐字节兼容契约）、
   `ADR-0017` D1（旋律声部的引入）、`ADR-0038`（**同一根轴的音域半片**，其非范围 `N2`
-  逐字写着"跳进上界 `melodyMaxLeap`……本票不开"⇒ 本票就是那条 `N2` 的兑现票）、
+  写着"跳进上界 `melodyMaxLeap`……不进本票"⇒ 本票就是那条 `N2` 的兑现票）、
   `ADR-0037`（力度阶梯：同一族"给了必须被消费"的耦合口径）、`ARCH-DET-001`
 - **实现落点**: `crates/yeban-mcp/src/domain/section_build.rs`（`PlanOptions`、`melody_leap`、
   `MelodyRulers`、`melody_contents`、`plan_with_options` 的消费校验）、
@@ -42,7 +42,7 @@
 
 theory 侧的公开面现读：`crates/yeban-theory/src/melody.rs:87`
 `pub struct MelodyConstraints { pub lower: u8, pub upper: u8, pub max_leap: u8 }`、
-`MELODY_MAX_LEAP = 12`（`:68`）、`melody.rs:33-37` 明文"相邻两音的半音距离恒 ≤ `max_leap`
+`MELODY_MAX_LEAP = 12`（`:68`）、`melody.rs:33-38` 明文"相邻两音的半音距离恒 ≤ `max_leap`
 （默认 12）……窗口里一个音阶音都没有时返回 `NoFeasibleVoicing`，**不**静默放宽上界"。
 MCP 侧此前唯一消费点写死 `max_leap: MELODY_MAX_LEAP`（`section_build.rs:1828`）。
 
@@ -59,11 +59,14 @@ MCP 侧此前唯一消费点写死 `max_leap: MELODY_MAX_LEAP`（`section_build.
   这是**语义**而⛔ 错误，与 theory 的 `max_leap`⛔ 参与 `MelodyConstraints::validate`
   同一条事实。`0` 合法（同音反复，读数 3）。
 - **D3 — 与音域两键共用同一条消费校验**：`melodyMaxLeap` 的唯一读取点也是旋律生成路径
-  （`melody_contents`），因此要求与 `materialSource:"theory"` **且** `includeMelody:true` 同给，
-  缺一即拒（`INVALID_PARAMETER_RANGE` + `hint` 点名要补的键）。⚠ 本票把这条校验的**条件表达式**
+  （`melody_contents`），因此要求 `includeMelody:true` 在场（`materialSource` 可为 `theory`
+  或 `project`；`project` 源上旋律另需显式 `scale`），缺 `includeMelody` 即拒
+  （`INVALID_PARAMETER_RANGE` + `hint` 点名 `includeMelody`）。⚠ 本票把这条校验的**条件表达式**
   从两处重复的 `lower.is_some() || upper.is_some()` 折成一个 `register_given`（三键）——
-  措辞随之点名三个键，但**码、载荷形状与 `hint` 里的关键词不变** ⇒ `ADR-0038` 的判据 4
-  照旧通过（实测：它只断言码、⛔ `reason` 键、以及 `hint` 含 `materialSource`/`includeMelody`）。
+  措辞随之点名三个键，但**码、载荷形状与 `hint` 里的关键词不变**。审计 `N1`（`fe9f47ff9`）
+  随后删去了 `materialSource != Theory` 的旧拒绝，三键在 `project` 源 + 旋律在场时同样放行；
+  `ADR-0038` 判据 4 的 `materialSource` 一半也随之作废，现行只断言码、⛔ `reason` 键、
+  以及 `hint` 含 `includeMelody`。
 - **D4 — 界只判一次**：`0..=127` 在 MCP 侧的 `melody_leap` 判（复用 `melody_register` 里
   那条 `u8::try_from` + `filter` 的同一个校验器，提到模块级 ⇒ 两个键⛔ 两个写者）；
   ⛔ 在本层预判"这个跳进上界在当前窗口里可不可行" —— `max_leap = 0` 且窗口里只有一个
@@ -78,7 +81,7 @@ MCP 侧此前唯一消费点写死 `max_leap: MELODY_MAX_LEAP`（`section_build.
 
 ## 非范围（登记，⛔ 补齐）
 
-- `N1` **逐声部跳进表**（和声各声部走 `voice_leading` 的自己的 `max_leap`，本票只碰旋律线）。
+- `N1` **逐声部跳进表**（和声各声部走 `voice_leading` 的自己的 `max_voice_jump`，本票只碰旋律线）。
 - `N2` **`melodyMaxLeap` 与音域的联合可行性预校验** —— 见 D4，那是 theory 的判定。
 - `N3` `genre_melody*` 门面的跳进参数（沿用 `ADR-0038` N4，本票⛔ 打开那四条门面）。
 - `N4` **旋律动机**（`ADR-0038` N1 原样挂着：theory `melody.rs:16` 明文"旋律型 (motif)、
@@ -92,9 +95,12 @@ MCP 侧此前唯一消费点写死 `max_leap: MELODY_MAX_LEAP`（`section_build.
    onset 数不变、相邻跳进 ≤ 2、力度仍取阶梯两档。
 3. 越界（`128`）⇒ `INVALID_PARAMETER_RANGE`，载荷点名 `field:"melodyMaxLeap"` + `value` +
    `range:[0,127]`，⛔ `reason` 键。
-4. 耦合：⛔ 脱离 `materialSource:"theory"`、⛔ 脱离 `includeMelody:true`（含 `hint` 点名要补的键）。
+4. 耦合：只要求 `includeMelody:true` 在场；`materialSource` 可为 `theory` 或 `project`
+   （`project` 源另需显式 `scale`），`project` 源 + 旋律在场必须放行。无旋律声部即拒
+   （含 `hint` 点名要补的 `includeMelody`）。
 5. `0` 合法 ⇒ 整条旋律压成单音、onset 数不变（读数 3）。
 6. 两个声明面（`tools.rs` 的 `param` 与 schema 的 property）同源：类型 `integer`、
-   `minimum 0`、`maximum 127`、`default 12`。⚠ **本条同时改掉 `ADR-0038` 判据 6 里
-   "两个声明面都⛔ 出现 `melodyMaxLeap`" 的反向钉** —— 那条钉的是"本票不开"这个事实，
+   `minimum 0`、`maximum 127`、`default 12`。⚠ 本条同时改掉 `section_melody_range.rs`
+   判据 6 测试里的**反向钉**（当时断言"两个声明面都⛔ 出现 `melodyMaxLeap`"；
+   `ADR-0038` 正文只写声明面同源，⛔ 点名本键）—— 那条钉的是"本票不开"这个事实，
    本票开了它就必须翻转，⛔ 留着当假绿。

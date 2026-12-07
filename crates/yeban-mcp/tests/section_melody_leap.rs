@@ -197,7 +197,7 @@ fn assert_shape_reject(fault: &BuildFault, expected: &str) {
 }
 
 /// ⭐ 判据 1（`ADR-0039` D2）：**键缺席 ≡ 给出厂上界 `12`**，整个规划逐字节相同
-/// （`SectionPlan: PartialEq`）；且缺省旋律的跳进恒 ≤ 出厂上界。
+/// （`SectionPlan: PartialEq`）；且缺省旋律的跳进实测**恰等于**出厂上界（"缺省就打满"）。
 #[test]
 fn absent_leap_is_byte_identical_to_the_published_bound() {
     let absent = plan(Given::theory());
@@ -209,9 +209,10 @@ fn absent_leap_is_byte_identical_to_the_published_bound() {
     let table = voices(&absent);
     let melody = &table["Melody"];
     let observed = max_leap(melody);
-    assert!(
-        observed <= u64::from(MELODY_MAX_LEAP),
-        "缺省旋律的相邻跳进 {observed} 必须 ≤ 出厂上界 {MELODY_MAX_LEAP}"
+    assert_eq!(
+        observed,
+        u64::from(MELODY_MAX_LEAP),
+        "缺省旋律的相邻跳进 {observed} 必须恰等于出厂上界 {MELODY_MAX_LEAP}（ADR-0039 判据 1）"
     );
     // 夹具必须真的产出一条有内容的旋律（否则后面每条判据都是空判据）。
     assert!(
@@ -333,8 +334,8 @@ fn out_of_range_is_rejected_naming_the_key() {
     }
 }
 
-/// ⭐ 判据 4（D3 的消费面）：本键⛔ 脱离 `materialSource:"theory"`，也⛔ 脱离
-/// `includeMelody: true` —— 与音域两键共用同一条校验（消费点是同一个）。
+/// ⭐ 判据 4（D3 的消费面）：本键只要求 `includeMelody: true` 在场 —— `materialSource`
+/// 可为 `theory` 或 `project`（`project` 源另需显式 `scale`），与音域两键共用同一条校验。
 #[test]
 fn leap_key_requires_a_melody_part_on_either_source() {
     // ⭐ 审计 `N1` 正例：`'project'` 源 + `includeMelody` + 显式 `scale` ⇒ 放行。
@@ -391,7 +392,8 @@ fn a_zero_leap_is_legal_and_repeats_one_pitch() {
 /// 与 theory 的出厂上界是**同一组数字**；类型必须是 integer（工具面的"非整数 / 负数"
 /// 由这道类型闸承担 —— 见文件头）。
 ///
-/// ⚠ 本票同时翻转了 `ADR-0038` 判据 6 里的反向钉（那条钉的是"`melodyMaxLeap` ⛔ 存在"）：
+/// ⚠ 本票同时翻转了 `section_melody_range.rs` 判据 6 测试里的反向钉（`ADR-0038` 正文
+/// 本身不点名本键；那条钉的是"`melodyMaxLeap` ⛔ 存在"）：
 /// 键现在合法存在，反向钉已改成"必须存在"，形状由本条逐字段核。
 #[test]
 fn leap_bound_is_declared_on_both_param_surfaces() {
