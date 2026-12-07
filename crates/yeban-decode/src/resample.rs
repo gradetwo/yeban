@@ -360,6 +360,7 @@ pub fn resample_asset_with_budget(
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::DeclaredUnknown,
+            tags: crate::asset::DecodeTags::default(),
         },
         samples,
     );

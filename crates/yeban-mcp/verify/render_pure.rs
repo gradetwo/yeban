@@ -56,6 +56,8 @@ const PPQ: u64 = 960;
 mod render_clip_math;
 #[path = "../src/domain/render_math.rs"]
 mod render_math;
+#[path = "../../yeban-decode/src/trim.rs"]
+mod trim_math;
 
 /// 独立参考实现：把 tick→帧写成**整数有理数**运算，不使用被测函数的浮点路径。
 ///
@@ -282,6 +284,7 @@ fn reference_layout(asset: u16, out: usize) -> Option<&'static str> {
 #[cfg(test)]
 mod clip_reconciliation {
     use super::render_clip_math as clip;
+    use super::trim_math;
 
     /// 对账 1: 片段帧区间 == 整数有理数参考实现（含"至少 1 帧"的下界）。
     #[test]
@@ -357,7 +360,7 @@ mod clip_reconciliation {
             ] {
                 for padding in [None, Some(0u32), Some(1), Some(64), Some(1_000_000)] {
                     assert_eq!(
-                        clip::encoder_trim_span(frames, delay, padding),
+                        trim_math::trim_span(frames, delay, padding),
                         reference(frames, delay, padding),
                         "frames={frames} delay={delay:?} padding={padding:?}"
                     );

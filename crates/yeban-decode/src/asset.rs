@@ -110,6 +110,38 @@ impl PcmFormat {
     }
 }
 
+/// 容器标签里**可直接透传**的三项资产元数据。
+///
+/// 这不是"解码器真的吐出的事实"（那是 [`DecodeFacts`] 的声道/采样率等），而是
+/// 规范要求随资产一起保留的**名字与循环窗口**：
+///
+/// - `title` / `artist`：WAV `LIST/INFO`、FLAC/Vorbis comment、ID3 等标准标签；
+/// - `loop_start_frames` / `loop_end_frames`：WAV `smpl` 第一个 loop 的**半开**窗口
+///   （`[start, end)`，`dwEnd` 的含端点已在解析层 +1）。
+///
+/// 缺标签 / 缺 `smpl` / 字段损坏 ⇒ 对应项 `None`（⛔ 不猜、⛔ 不把空串伪装成名字）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DecodeTags {
+    /// 容器标签里的标题（`TrackTitle`）。
+    pub title: Option<String>,
+    /// 容器标签里的艺术家（`Artist`）。
+    pub artist: Option<String>,
+    /// WAV `smpl` 第一个 loop 的起点（帧，半开区间）。
+    pub loop_start_frames: Option<u64>,
+    /// WAV `smpl` 第一个 loop 的终点（帧，半开区间；已把含端点的 `dwEnd` +1）。
+    pub loop_end_frames: Option<u64>,
+}
+
+impl DecodeTags {
+    /// 循环点（半开区间）；只有两端都存在且 `end > start` 时才算一个有效窗口。
+    #[must_use]
+    pub fn loop_points(&self) -> Option<(u64, u64)> {
+        let start = self.loop_start_frames?;
+        let end = self.loop_end_frames?;
+        (end > start).then_some((start, end))
+    }
+}
+
 /// 一次解码得到的事实（不含样本本身）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodeFacts {
@@ -123,12 +155,14 @@ pub struct DecodeFacts {
     pub declared_bit_depth: Option<u16>,
     /// 容器声明的总帧数（`None` 表示未上报）。
     pub declared_frames: Option<u64>,
-    /// 容器上报的编码器前置延迟帧数（本切片**不**裁剪，仅记录）。
+    /// 容器上报的编码器前置延迟帧数（记录在事实里；裁剪口径见 [`DecodedAsset::encoder_trim_span`]）。
     pub encoder_delay_frames: Option<u32>,
-    /// 容器上报的编码器尾部填充帧数（本切片**不**裁剪，仅记录）。
+    /// 容器上报的编码器尾部填充帧数（记录在事实里；裁剪口径见 [`DecodedAsset::encoder_trim_span`]）。
     pub encoder_padding_frames: Option<u32>,
     /// 声明帧数与解出帧数的对账结论 [ARCH-DET-001]。
     pub duration: Reconciliation,
+    /// 容器标签里可透传的标题、艺术家与循环点。
+    pub tags: DecodeTags,
 }
 
 /// 解码后的不可变资产。
@@ -175,6 +209,45 @@ impl DecodedAsset {
     #[must_use]
     pub fn facts(&self) -> &DecodeFacts {
         &self.facts
+    }
+
+    /// 容器标签里的标题、艺术家与循环点。
+    #[must_use]
+    pub fn tags(&self) -> &DecodeTags {
+        &self.facts.tags
+    }
+
+    /// 编码器延迟／填充的**唯一**裁剪区间 `[from, to)`（帧）。
+    ///
+    /// 这是 `yeban-decode` 对外暴露的口径；渲染侧只允许调用它，不得再写一份
+    /// "`from = delay`、`to = frames - padding`"的本地副本。无延迟/填充时返回
+    /// `Some((0, frame_count()))`；整段都被裁掉或资产为空时返回 `None`（调用方
+    /// 必须响亮报错，而不是渲染静音）。
+    #[must_use]
+    pub fn encoder_trim_span(&self) -> Option<(u64, u64)> {
+        crate::trim::trim_span(
+            self.frame_count(),
+            self.facts.encoder_delay_frames,
+            self.facts.encoder_padding_frames,
+        )
+    }
+
+    /// 容器标签里的标题。
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.facts.tags.title.as_deref()
+    }
+
+    /// 容器标签里的艺术家。
+    #[must_use]
+    pub fn artist(&self) -> Option<&str> {
+        self.facts.tags.artist.as_deref()
+    }
+
+    /// 容器标签里第一个 loop 的半开窗口 `[start, end)`（帧）。
+    #[must_use]
+    pub fn loop_points(&self) -> Option<(u64, u64)> {
+        self.facts.tags.loop_points()
     }
 
     /// 声道数。
@@ -579,6 +652,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::Exact,
+            tags: DecodeTags::default(),
         };
         let base = DecodedAsset::new(facts.clone(), vec![0.25, -0.5]);
         let nudged = DecodedAsset::new(
@@ -616,6 +690,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::Exact,
+            tags: DecodeTags::default(),
         };
         let asset = DecodedAsset::new(facts, vec![0.25, -0.5, 0.125, -0.0625]);
         assert_eq!(asset.frame_count(), 2);
@@ -638,6 +713,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::Exact,
+            tags: DecodeTags::default(),
         };
         let asset = DecodedAsset::new(facts, Vec::new());
         assert_eq!(asset.frame_count(), 0);
@@ -663,6 +739,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::DeclaredUnknown,
+            tags: DecodeTags::default(),
         };
         let check = |count: usize| {
             let samples: Vec<f32> = (0..count).map(|index| index as f32 * 0.031_25).collect();
@@ -705,6 +782,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::DeclaredUnknown,
+            tags: DecodeTags::default(),
         };
         let mono = DecodedAsset::new(facts.clone(), vec![0.1, -0.1, 0.2, -0.2]);
         facts.channels = 2;
@@ -825,6 +903,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::DeclaredUnknown,
+            tags: DecodeTags::default(),
         };
         let no_channels = DecodedAsset::new(facts.clone(), vec![0.25, -0.5, 0.125, -0.0625]);
         // 4 个样本、0 声道：不许做 `samples.len() / 0`。
@@ -1118,6 +1197,7 @@ mod tests {
             encoder_delay_frames: None,
             encoder_padding_frames: None,
             duration: Reconciliation::Exact,
+            tags: DecodeTags::default(),
         };
         let signed_zero = DecodedAsset::new(facts.clone(), vec![0.0, -0.0]);
         let flipped_zero = DecodedAsset::new(facts.clone(), vec![-0.0, 0.0]);

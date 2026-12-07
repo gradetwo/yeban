@@ -1,5 +1,7 @@
 //! 音频片段装配的**零第三方依赖纯逻辑**：帧落位、增益合成、声道布局矩阵、
-//! 重采样判定、编码器延迟裁剪区间与容器魔数嗅探。
+//! 重采样判定与容器魔数嗅探。编码器延迟/填充的裁剪区间**只**在
+//! `yeban_decode::trim` 定义（生产调用 `DecodedAsset::encoder_trim_span`），
+//! 这里不再保留第二份口径。
 //!
 //! ## 为什么单独一个模块
 //!
@@ -172,27 +174,6 @@ pub const fn needs_resample(asset_rate: u32, target_rate: u32) -> bool {
     asset_rate != target_rate
 }
 
-/// 编码器前置延迟 / 尾部填充的**裁剪区间** `[from, to)`（帧）。
-///
-/// 口径：`from = min(delay, frames)`、`to = frames - min(padding, frames)`；
-/// `from >= to` 时返回 `None`（整段都被裁掉 —— 调用方应报错，而不是渲染一段静音）。
-/// 无延迟/填充（`None` 或 0）时返回 `Some((0, frames))`。
-///
-/// 为什么这一层能做这个裁剪：`yeban-decode` 的边界是"**记录**容器上报的
-/// 编码器延迟，不裁剪样本"（见 `docs/ledger/decode-core-notes.md` §9 的 needs）。
-/// 渲染侧要的是"时间轴上对齐的音频"，因此这一步落在渲染侧，
-/// 并且**必须如实报告**裁了多少帧（否则时长会悄悄偏）。
-#[must_use]
-pub fn encoder_trim_span(
-    frames: u64,
-    delay: Option<u32>,
-    padding: Option<u32>,
-) -> Option<(u64, u64)> {
-    let from = u64::from(delay.unwrap_or(0)).min(frames);
-    let to = frames.saturating_sub(u64::from(padding.unwrap_or(0)));
-    if from >= to { None } else { Some((from, to)) }
-}
-
 /// 容器形态的**魔数**分类（报告用，不是裁决）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContainerSniff {
@@ -331,23 +312,6 @@ mod tests {
         assert!(needs_resample(48_000, 96_000));
         assert!(!needs_resample(0, 0));
         assert!(needs_resample(0, 48_000));
-    }
-
-    /// 判据 6: 编码器延迟/填充的裁剪区间（含"整段被裁掉"与"越界声明"）。
-    #[test]
-    fn encoder_trim_span_handles_delay_padding_and_overclaims() {
-        assert_eq!(encoder_trim_span(1_000, None, None), Some((0, 1_000)));
-        assert_eq!(encoder_trim_span(1_000, Some(0), Some(0)), Some((0, 1_000)));
-        assert_eq!(
-            encoder_trim_span(1_000, Some(64), Some(32)),
-            Some((64, 968))
-        );
-        // 声明比总帧数还大: 夹住, 不 panic, 也不产生反向区间。
-        assert_eq!(encoder_trim_span(100, Some(1_000), None), None);
-        assert_eq!(encoder_trim_span(100, Some(40), Some(1_000)), None);
-        assert_eq!(encoder_trim_span(0, None, None), None);
-        // 恰好剩 1 帧仍然保留。
-        assert_eq!(encoder_trim_span(100, Some(99), Some(0)), Some((99, 100)));
     }
 
     /// 判据 7: 魔数嗅探只认明确的签名，其余一律 `Unknown`（不做猜测）。

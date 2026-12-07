@@ -481,11 +481,30 @@ pub fn ogg_vorbis_ident() -> Vec<u8> {
 /// Vorbis 注释头（带一个 vendor 串、零条注释）。
 #[must_use]
 pub fn ogg_vorbis_comment() -> Vec<u8> {
+    ogg_vorbis_comment_with_tags(&[])
+}
+
+/// Vorbis 注释头，带任意 `KEY=value` 注释（供标签透传判据使用）。
+#[must_use]
+pub fn ogg_vorbis_comment_with_tags(tags: &[(&str, &str)]) -> Vec<u8> {
     let mut packet = vec![3];
     packet.extend_from_slice(b"vorbis");
     packet.extend_from_slice(&5u32.to_le_bytes());
     packet.extend_from_slice(b"yeban");
-    packet.extend_from_slice(&0u32.to_le_bytes()); // 注释条数
+    packet.extend_from_slice(
+        &u32::try_from(tags.len())
+            .expect("fixture tag count fits u32")
+            .to_le_bytes(),
+    );
+    for (key, value) in tags {
+        let entry = format!("{key}={value}");
+        packet.extend_from_slice(
+            &u32::try_from(entry.len())
+                .expect("fixture tag value fits u32")
+                .to_le_bytes(),
+        );
+        packet.extend_from_slice(entry.as_bytes());
+    }
     packet.push(1); // framing
     packet
 }
@@ -580,6 +599,29 @@ pub fn ogg_vorbis_silence(packets: u32) -> Vec<u8> {
     );
     let mut out = ogg_page(0x02, 0, 7, 0, &[ogg_vorbis_ident()]);
     out.extend_from_slice(&ogg_page(0, 0, 7, 1, &[ogg_vorbis_comment()]));
+    out.extend_from_slice(&ogg_page(0, 0, 7, 2, &[ogg_vorbis_setup()]));
+    for index in 0..packets {
+        let last = index + 1 == packets;
+        out.extend_from_slice(&ogg_page(
+            if last { 0x04 } else { 0x00 },
+            if last { OGG_FIXTURE_FRAMES } else { 0 },
+            7,
+            3 + index,
+            &[vec![0x12]],
+        ));
+    }
+    out
+}
+
+/// 与 [`ogg_vorbis_silence`] 同一个最小流，但注释头带指定标签。
+#[must_use]
+pub fn ogg_vorbis_silence_with_tags(tags: &[(&str, &str)], packets: u32) -> Vec<u8> {
+    assert!(
+        packets >= 2,
+        "gapless trimming silences the first data page"
+    );
+    let mut out = ogg_page(0x02, 0, 7, 0, &[ogg_vorbis_ident()]);
+    out.extend_from_slice(&ogg_page(0, 0, 7, 1, &[ogg_vorbis_comment_with_tags(tags)]));
     out.extend_from_slice(&ogg_page(0, 0, 7, 2, &[ogg_vorbis_setup()]));
     for index in 0..packets {
         let last = index + 1 == packets;

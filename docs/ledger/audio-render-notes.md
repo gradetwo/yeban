@@ -26,7 +26,7 @@
 
 | 文件（相对仓库根） | 内容 | 规范 ID |
 | :--- | :--- | :--- |
-| [`crates/yeban-mcp/src/domain/render_clip_math.rs`](../../crates/yeban-mcp/src/domain/render_clip_math.rs) **(新增)** | **零第三方依赖**纯逻辑：片段帧落位、两级 dB 增益合成、声道布局矩阵、重采样判定、编码器延迟裁剪区间、容器魔数嗅探 | `ARCH-DSP-002`、`ARCH-DET-001` |
+| [`crates/yeban-mcp/src/domain/render_clip_math.rs`](../../crates/yeban-mcp/src/domain/render_clip_math.rs) **(新增)** | **零第三方依赖**纯逻辑：片段帧落位、两级 dB 增益合成、声道布局矩阵、重采样判定、容器魔数嗅探；编码器延迟裁剪区间已移交 `yeban_decode::trim` | `ARCH-DSP-002`、`ARCH-DET-001` |
 | [`crates/yeban-mcp/src/domain/render.rs`](../../crates/yeban-mcp/src/domain/render.rs) | 资产解析（**哈希复核 → 解码 → 延迟裁剪 → 重采样**）、`AudioClipSource` / `TrackSource`、响应 `data.audio` 段、错误映射 | `MCP-TOOL-008`、`ARCH-DSP-002`、`ARCH-PDC-001`、`ARCH-TOP-002` |
 | [`crates/yeban-mcp/src/domain/mod.rs`](../../crates/yeban-mcp/src/domain/mod.rs) | `pub mod render_clip_math`；`impl render::AssetStore for Domain`（会话 CAS 池的只读投影，**唯一来源**）；`plan_render_master` 把资产池交给渲染层 | `ARCH-SEC-003` |
 | [`crates/yeban-mcp/Cargo.toml`](../../crates/yeban-mcp/Cargo.toml) | 新增依赖边 `yeban-decode.workspace = true`（**复用根清单已登记的条目**，未改根 `Cargo.toml`） | `ADR-0001` D21 |
@@ -68,7 +68,8 @@
                               │             (reason = "assetHashMismatch")   │
                               │ 3. yeban_decode::decode_bytes（symphonia）    │
                               │    └ 失败 → RENDER_FAILED / IO_ERROR          │
-                              │ 4. encoder_delay/padding → 裁剪区间           │
+                              │ 4. DecodedAsset::encoder_trim_span()          │
+                              │    ← yeban_decode::trim::trim_span            │
                               │ 5. 采样率 ≠ 渲染率?                           │
                               │    └ 是 → yeban_decode::resample_interleaved  │
                               │             (rubato Async::new_sinc)         │
@@ -112,10 +113,10 @@
   同一张 `BTreeMap`，响应里的 `latencySource` 仍是
   `"DeviceDefinition::latency_samples (track_latencies)"`；
 - 资产**解码器**上报的 `encoder_delay_frames` / `encoder_padding_frames` 是另一回事
-  （编码器前置延迟，不是设备延迟）。本线按"**裁剪并如实报告**"处置：裁剪掉的帧数进
-  `data.audio.assets[].trimmedFrames`、留下的进 `renderedFrames`。
-  `yeban-decode` 的边界是"只记录不裁剪"（见其台账 §9 的 needs），渲染侧要的是时间轴上对齐的
-  音频，因此这一步落在渲染侧并**必须报告**。
+  （编码器前置延迟，不是设备延迟）。T-FIX-2012514 后裁剪口径**唯一**落在
+  `yeban_decode::trim::trim_span`（生产调用 `DecodedAsset::encoder_trim_span`），
+  渲染侧只消费该区间并如实报告：裁剪掉的帧数进 `data.audio.assets[].trimmedFrames`、
+  留下的进 `renderedFrames`。`yeban-decode` 仍**不**直接改 PCM（流式与整段样本序列必须一致）。
 
 ---
 
@@ -139,7 +140,7 @@
 | 采样率 | `SampleRate::ALL` 的 5 个率（44.1/48/88.2/96/192 kHz）互转，以及素材的任意率 → 渲染率 | 素材率或目标率 = 0、超出 `limits::DEFAULT_MAX_SAMPLE_RATE`（768 kHz）—— 这两种在 `yeban-decode` 层就被拒 |
 | 素材字节 | 会话 CAS 池里的字节，**且** SHA-256 与工程声明的哈希一致 | 池里没有字节但索引里有 ⇒ 登记 `audioClips` + 静音（`Domain::open_in_memory` 注入会话的形态）；索引里也没有 ⇒ `assetMissing` |
 | 摆放语义 | `start_tick`（tick→帧）、`duration_ticks`、`muted`、片段 `gain_db`、音轨 `volume_db`/`pan`/`mute`/`solo`/`solo_safe`、`offset_samples`（±4800 采样，手动相位对齐）、`fade_in_ticks`/`fade_out_ticks`（T-FIX-374 等功率端点包络；同轨至少一条显式 fade 时，部分重叠自动等功率交叉淡化）、`loop_config` 的重复（按 `ClipPlacement::loop_repeat` 在渲染层展开，#241） | `fade_in_ticks + fade_out_ticks > duration_ticks`（模型校验拒绝）；包含式重叠不做 ducking（T-FIX-437 保留双方显式窗口，外层不因内层整段淡出） |
-| 延迟 | 音轨设备链的 `latency_samples` → PDC（与 MIDI 同表） | 资产自带的延迟字段（模型里不存在）；编码器延迟裁剪由本线做，`yeban-decode` 不做 |
+| 延迟 | 音轨设备链的 `latency_samples` → PDC（与 MIDI 同表） | 资产自带的延迟字段（模型里不存在）；编码器延迟裁剪区间由 `yeban_decode::trim` 定义，渲染只消费 |
 
 ### 3.5 摆放 fade 与自动交叉淡化（T-FIX-374）
 
@@ -427,7 +428,7 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 | :--- | :--- | :--- | :--- |
 | **J1** | `clip_frame_span` 的起点 **+1 tick** | `clip_span_matches_the_rational_reference`、`clip_span_maps_one_second_of_ticks_to_the_sample_rate`（28 passed; 2 failed） | ✅ 30/30 |
 | **J2** | `needs_resample` 恒 `false`（**丢弃重采样**） | `resample_decision_is_symmetric_and_size_independent`、`resample_decision_is_about_inequality_only`（28; 2 failed） | ✅ 30/30 |
-| **J3** | `encoder_trim_span` 的 `from` 恒 0（**不裁剪编码器延迟**） | `encoder_trim_matches_the_explicit_reference`、`encoder_trim_span_handles_delay_padding_and_overclaims`（28; 2 failed） | ✅ 30/30 |
+| **J3** | `trim_span` 的 `from` 恒 0（**不裁剪编码器延迟**） | `encoder_trim_matches_the_explicit_reference`、`trim_span_handles_delay_padding_and_overclaims`（28; 2 failed） | ✅ 30/30 |
 | **J4** | 单声道素材不再复制到所有母线声道 | `channel_layout_agrees_with_the_explicit_table`、`channel_layout_matrix_is_explicit`（28; 2 failed） | ✅ 30/30 |
 
 **端到端层（scratch 脚手架里跑**真实** `render.rs`**）：
@@ -513,7 +514,7 @@ Running unittests src/lib.rs (yeban_render) -> 与全量腿一起绿（真 rayon
 | **needs-1** | **多声道素材的降混规则**（>2 声道素材进立体声母线） | 需要产品裁决 | 现状是**拒绝**（`assetChannelLayout`）。若要支持，需要一条规范化的降混矩阵（ITU-R BS.775？还是按 `MediaKind`？）—— 凭空发明一个会破坏 [ARCH-DET-001] 的可解释性 |
 | **needs-2** | **片段内偏移 / 交叉淡化** | **已关闭（T-FIX-374 / T-FIX-437）** | `ClipPlacement` 现行已有 `offset_samples`（±4800 采样）与 `fade_in_ticks`/`fade_out_ticks`；`plan_fade_windows` 对部分重叠做等功率并集，对包含式保留双方显式窗口（不做 ducking）。若后续要外层 duck，另立独立包络票，不能复用交叉淡化窗口 |
 | **needs-3** | **`Ogg-Vorbis` / `ADPCM` 的字节级夹具** | 承接 `decode-core` 的 pending | 本线的判据只喂 WAV（f32/PCM）。FLAC/Ogg 的路径在 CI 上会经过真解码器，但**没有**音频片段的端到端夹具；建议随 `decode-core` 的 pending 一起补 |
-| **needs-4** | **编码器延迟裁剪的规范落点** | 需要裁决 | `yeban-decode` 的边界是"只记录不裁剪"，本线在渲染侧裁剪并报告。若要统一（gapless 语义属于导入还是渲染），需要一条 ADR |
+| **needs-4** | **编码器延迟裁剪的规范落点** | **已关闭（T-FIX-2012514）** | 裁剪口径唯一落在 `yeban_decode::trim::trim_span`；`DecodedAsset::encoder_trim_span` 是生产入口，渲染侧只消费该区间并报告 `trimmedFrames`。PCM 本身仍不剪（保持流式/整段样本序列一致） |
 | **needs-5** | **`run-gates.sh crate yeban-mcp` 在本机会真编译重依赖** | 门禁口径 | 承接 `mcp-render-notes` 的 needs-7（`HD-39`）。本线新增的 `yeban-decode` 边让本机编译更贵（symphonia+rubato），这条更值得修 |
 | **needs-6** | **音频片段的性能读数**（解码/重采样/逐块拷贝的吞吐） | 未打点 | 没有 `criterion`；`BASELINE-*` 仍与本线无关 |
 | **needs-7** | **`audioClips` 键在 D43 之后的归属** | 跨线 + 需要裁决 | 当 `mcp-no-compat` 删掉裸 JSON 读取分派、且 `Domain::open_in_memory` 也不再产生"有声明无载荷"的会话时，§3.4 那条分支与 `audioClips` 键应当**一起删除**（并把它改成 `assetMissing` 硬错误）。本线**不在**别人的文件里做这件事，也不在触发条件成立之前提前删。**2026-10-04 更新**：第 1 个条件已由 `line/mcp-no-compat` 完成（裸 JSON 读分派已删，见 `mcp-no-compat-notes.md`）；第 2 个条件（`open_in_memory`）**仍未成立** ⇒ 键与分支**保留**，触发条件收窄为"内存注入的会话" |

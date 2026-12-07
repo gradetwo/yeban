@@ -43,9 +43,9 @@ use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
-use symphonia::core::meta::MetadataOptions;
+use symphonia::core::meta::{MetadataOptions, StandardTag, Tag};
 
-use crate::asset::{DecodeFacts, DecodedAsset, PcmFormat};
+use crate::asset::{DecodeFacts, DecodeTags, DecodedAsset, PcmFormat};
 use crate::duration;
 use crate::error::{DecodeError, DecodeResult};
 use crate::limits::{self, LimitViolation, PcmBudget};
@@ -61,7 +61,9 @@ pub struct DecodeOptions {
     /// 默认 [`PcmBudget::default`]：96 kHz 立体声 3 小时（= 96 kHz 8 声道 45 分钟）
     /// 的 PCM 预算，推导依据见 [`limits`] 的模块文档。
     pub budget: PcmBudget,
-    /// 声明帧数与解出帧数允许的差。默认 [`limits::DURATION_TOLERANCE_FRAMES`]（0）。
+    /// 声明帧数与解出帧数允许的**基线**差。默认
+    /// [`limits::DURATION_TOLERANCE_FRAMES`]（0）；容器上报 `Track::delay`/`padding`
+    /// 时，生效容差会自动抬到 `delay + padding + 1`（`duration::effective_tolerance`）。
     pub duration_tolerance_frames: u64,
     /// 是否把声明/解出的不一致当成**错误**（而不是只记进元数据）。
     ///
@@ -254,6 +256,177 @@ where
     decode_source(Box::new(source), &Hint::new(), options)
 }
 
+/// 从已 probe 的 `FormatReader` 读取标题/艺术家标准标签。
+///
+/// 媒体级标签先读，单轨标签只补空缺；空串按"没有名字"处理（⛔ 不把空串当标题）。
+/// 读取失败或没有 revision ⇒ 全 `None`：标签是可选元数据，缺失不改变可播放性。
+fn read_decode_tags(reader: &mut dyn FormatReader, track_id: u32) -> DecodeTags {
+    let mut tags = DecodeTags::default();
+    let mut metadata = reader.metadata();
+    let Some(revision) = metadata.skip_to_latest() else {
+        return tags;
+    };
+    apply_standard_tags(&mut tags, &revision.media.tags);
+    for track in &revision.per_track {
+        if track.track_id == u64::from(track_id) {
+            apply_standard_tags(&mut tags, &track.metadata.tags);
+        }
+    }
+    tags
+}
+
+fn apply_standard_tags(tags: &mut DecodeTags, source: &[Tag]) {
+    for tag in source {
+        let Some(standard) = &tag.std else {
+            continue;
+        };
+        match standard {
+            StandardTag::TrackTitle(value) if tags.title.is_none() => {
+                let value = value.to_string();
+                if !value.is_empty() {
+                    tags.title = Some(value);
+                }
+            }
+            StandardTag::Artist(value) if tags.artist.is_none() => {
+                let value = value.to_string();
+                if !value.is_empty() {
+                    tags.artist = Some(value);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 读 RIFF/WAVE 的 `smpl` 第一个 loop 与 `LIST/INFO` 标题/艺术家。
+///
+/// 为什么不能全交给上游：`symphonia-format-riff` 把 `LIST/INFO` 解析进一个局部
+/// `MetadataLog`，但 `WavReader::try_new` 返回时用的是
+/// `opts.external_data.metadata.unwrap_or_default()`，那份局部 log **没有接上**
+/// （上游 0.6.1 `wave/mod.rs:97` 与 `:173`）⇒ WAV 的 `INAM`/`IART` 在
+/// `reader.metadata()` 里看不到。本函数按同一布局自己扫一遍；FLAC/OGG 仍走上游
+/// 的注释块（`read_decode_tags`），两边在调用点合并。
+///
+/// 口径：只认 `RIFF`、取第 0 条 loop、`dwEnd` 含端点所以 +1；`smpl` 缺失/损坏/
+/// 非 RIFF ⇒ `None`。只扫块头，遇到大块 seek 跳过；扫描后把游标还给起点，
+/// 否则后续 probe 会把文件当空流。块扫描预算沿用 [`RIFF_PRECHECK_MAX_CHUNKS`]。
+fn read_riff_metadata(source: &mut dyn MediaSource) -> DecodeTags {
+    #[allow(clippy::seek_from_current)]
+    let Ok(start) = source.seek(SeekFrom::Current(0)) else {
+        return DecodeTags::default();
+    };
+    let outcome = (|| {
+        source.seek(SeekFrom::Start(start)).ok()?;
+        let mut riff = [0u8; 12];
+        source.read_exact(&mut riff).ok()?;
+        if &riff[0..4] != b"RIFF" || &riff[8..12] != b"WAVE" {
+            return None;
+        }
+        let mut tags = DecodeTags::default();
+        for _ in 0..RIFF_PRECHECK_MAX_CHUNKS {
+            let mut header = [0u8; 8];
+            // EOF 是正常结束：前面的标签/循环点已经拿到，不能把整份结果丢掉。
+            let Ok(()) = source.read_exact(&mut header) else {
+                break;
+            };
+            let size = u64::from(u32::from_le_bytes([
+                header[4], header[5], header[6], header[7],
+            ]));
+            let tag = &header[0..4];
+            if tag == b"smpl" {
+                let take = usize::try_from(size.min(1024)).ok()?;
+                let mut payload = vec![0u8; take];
+                source.read_exact(&mut payload).ok()?;
+                if let Some((start, end)) = parse_smpl_loop(&payload) {
+                    tags.loop_start_frames = Some(start);
+                    tags.loop_end_frames = Some(end);
+                }
+                let remaining = size.saturating_sub(u64::try_from(take).ok()?);
+                let skip = remaining.saturating_add(size & 1);
+                source
+                    .seek(SeekFrom::Current(i64::try_from(skip).ok()?))
+                    .ok()?;
+            } else if tag == b"LIST" {
+                let take = usize::try_from(size.min(4096)).ok()?;
+                let mut payload = vec![0u8; take];
+                source.read_exact(&mut payload).ok()?;
+                parse_riff_info_tags(&payload, &mut tags);
+                let remaining = size.saturating_sub(u64::try_from(take).ok()?);
+                let skip = remaining.saturating_add(size & 1);
+                source
+                    .seek(SeekFrom::Current(i64::try_from(skip).ok()?))
+                    .ok()?;
+            } else {
+                let skip = size.saturating_add(size & 1);
+                source
+                    .seek(SeekFrom::Current(i64::try_from(skip).ok()?))
+                    .ok()?;
+            }
+        }
+        Some(tags)
+    })();
+    // 扫描失败也不能把游标留在文件中间：probe 从调用方给的位置开始读。
+    source.seek(SeekFrom::Start(start)).ok();
+    outcome.unwrap_or_default()
+}
+
+/// `LIST/INFO` 块 payload → 标题/艺术家（只补空缺，不覆盖已有标准标签）。
+///
+/// 子块布局与 RIFF 相同：4 字节 ID、u32 LE 长度、值、奇数长度补 1 字节。
+/// 值按 UTF-8 解码（非法字节用替换字符保底，⛔ 不 panic）；末尾的 NUL 去掉。
+fn parse_riff_info_tags(payload: &[u8], tags: &mut DecodeTags) {
+    if payload.len() < 4 || &payload[0..4] != b"INFO" {
+        return;
+    }
+    let mut offset = 4usize;
+    while offset + 8 <= payload.len() {
+        let size = usize::try_from(u32::from_le_bytes([
+            payload[offset + 4],
+            payload[offset + 5],
+            payload[offset + 6],
+            payload[offset + 7],
+        ]))
+        .unwrap_or(usize::MAX);
+        let body = offset + 8;
+        let Some(value) = payload.get(body..body.saturating_add(size)) else {
+            return;
+        };
+        let text = String::from_utf8_lossy(value);
+        let text = text.trim_end_matches('\0');
+        let tag = &payload[offset..offset + 4];
+        if (tag == b"INAM" || tag == b"TITL") && tags.title.is_none() && !text.is_empty() {
+            tags.title = Some(text.to_owned());
+        } else if tag == b"IART" && tags.artist.is_none() && !text.is_empty() {
+            tags.artist = Some(text.to_owned());
+        }
+        offset = body.saturating_add(size).saturating_add(size & 1);
+    }
+}
+
+/// `smpl` 块 payload → 第一个 loop 的半开窗口。
+///
+/// 布局：偏移 28 是 `dwNumSampleLoops`，第 0 条 loop 的 `dwStart` 在 44、
+/// `dwEnd`（含）在 48。`dwEnd == u32::MAX` 时饱和到 `u64`，不溢出。
+fn parse_smpl_loop(payload: &[u8]) -> Option<(u64, u64)> {
+    if payload.len() < 52 {
+        return None;
+    }
+    let word = |offset: usize| {
+        u32::from_le_bytes([
+            payload[offset],
+            payload[offset + 1],
+            payload[offset + 2],
+            payload[offset + 3],
+        ])
+    };
+    if word(28) == 0 {
+        return None;
+    }
+    let start = u64::from(word(44));
+    let end = u64::from(word(48)).saturating_add(1);
+    (end > start).then_some((start, end))
+}
+
 /// P3 流式：逐包解码器（磁盘线程的压缩格式腿）。
 ///
 /// ## 为什么要从 [`decode_source`] 里抽出它
@@ -309,6 +482,7 @@ pub struct StreamingDecoder<'s> {
     declared_bit_depth: Option<u16>,
     encoder_delay_frames: Option<u32>,
     encoder_padding_frames: Option<u32>,
+    tags: DecodeTags,
     options: DecodeOptions,
     max_duration_frames: u64,
     layout: Option<(u16, PcmFormat)>,
@@ -381,12 +555,15 @@ impl<'s> StreamingDecoder<'s> {
         if let Some(len) = source.byte_len() {
             limits::check_input_len(len, &options.budget)?;
         }
+        // 先读 RIFF 的可选元数据（`smpl` loop 与 `LIST/INFO` 标签）再走预检：两者都只扫
+        // 块头并把游标还给起点。缺失/损坏不改变可播放性；元数据因此只进事实，不参与解码裁决。
+        let riff_tags = read_riff_metadata(&mut *source);
         // 上游的 RIFF/WAVE 解析器有两处畸形声明会整型溢出并 panic（`u16` 乘法与 `u32` 移位）。
         // 本 crate 的契约是"不可信输入只返回 DecodeError"，而我们不能改上游，因此在探测之前
         // 先把 `fmt ` 块走一遍。
         precheck_riff_wave_fmt(&mut *source)?;
         let stream = MediaSourceStream::new(source, Default::default());
-        let reader = symphonia::default::get_probe()
+        let mut reader = symphonia::default::get_probe()
             .probe(
                 hint,
                 stream,
@@ -419,6 +596,15 @@ impl<'s> StreamingDecoder<'s> {
             .channels
             .as_ref()
             .and_then(|channels| u16::try_from(channels.count()).ok());
+        let mut tags = read_decode_tags(&mut *reader, track_id);
+        if tags.title.is_none() {
+            tags.title = riff_tags.title;
+        }
+        if tags.artist.is_none() {
+            tags.artist = riff_tags.artist;
+        }
+        tags.loop_start_frames = riff_tags.loop_start_frames;
+        tags.loop_end_frames = riff_tags.loop_end_frames;
         let decoder = symphonia::default::get_codecs()
             .make_audio_decoder(audio_params, &AudioDecoderOptions::default())
             .map_err(|err| DecodeError::from_symphonia(&err))?;
@@ -463,6 +649,7 @@ impl<'s> StreamingDecoder<'s> {
             declared_bit_depth,
             encoder_delay_frames,
             encoder_padding_frames,
+            tags,
             options: *options,
             max_duration_frames,
             layout: None,
@@ -541,6 +728,12 @@ impl<'s> StreamingDecoder<'s> {
     #[must_use]
     pub fn encoder_padding_frames(&self) -> Option<u32> {
         self.encoder_padding_frames
+    }
+
+    /// 容器标签里可透传的标题、艺术家与循环点。
+    #[must_use]
+    pub fn tags(&self) -> &DecodeTags {
+        &self.tags
     }
 
     /// 消费游标越过剩余样本的一半时压缩一次 `pending`（搬移成本按几何级数摊薄）。
@@ -791,11 +984,12 @@ pub fn decode_source<'s>(
     }
     limits::check_layout(channels, decoder.sample_hz(), frames, &options.budget)?;
 
-    let outcome = duration::reconcile(
-        decoder.declared_frames(),
-        frames,
+    let duration_tolerance = duration::effective_tolerance(
         options.duration_tolerance_frames,
+        decoder.encoder_delay_frames(),
+        decoder.encoder_padding_frames(),
     );
+    let outcome = duration::reconcile(decoder.declared_frames(), frames, duration_tolerance);
     if options.verify_declared_duration {
         outcome.into_result()?;
     }
@@ -810,6 +1004,7 @@ pub fn decode_source<'s>(
             encoder_delay_frames: decoder.encoder_delay_frames(),
             encoder_padding_frames: decoder.encoder_padding_frames(),
             duration: outcome,
+            tags: decoder.tags().clone(),
         },
         samples,
     ))
@@ -1361,8 +1556,8 @@ mod tests {
     use crate::testfix::{
         FlacSpec, WavExtensibleSpec, WavFormat, WavSpec, encode_f32_samples, encode_int_samples,
         flac_constant, flac_constant_with_broken_frame_crc, flac_constant_with_reserved_subframes,
-        fmt_body_offset, wav, wav_extensible, wav_extensible_with_junk, wav_with_chunks_before_fmt,
-        wav_with_declared_len,
+        fmt_body_offset, ogg_vorbis_silence_with_tags, wav, wav_extensible,
+        wav_extensible_with_junk, wav_with_chunks_before_fmt, wav_with_declared_len,
     };
 
     fn int_spec(channels: u16, bits: u16) -> WavSpec {
@@ -1385,6 +1580,62 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "{what}: got {actual}, expected {expected} (+-{tolerance})"
         );
+    }
+
+    #[test]
+    fn wav_info_tags_and_smpl_loop_are_carried_through_decode_facts() {
+        fn info_chunk(tag: &[u8; 4], value: &str) -> Vec<u8> {
+            let mut out = Vec::new();
+            out.extend_from_slice(tag);
+            out.extend_from_slice(
+                &u32::try_from(value.len())
+                    .expect("fixture value fits u32")
+                    .to_le_bytes(),
+            );
+            out.extend_from_slice(value.as_bytes());
+            if value.len() % 2 == 1 {
+                out.push(0);
+            }
+            out
+        }
+        let mut list = b"INFO".to_vec();
+        list.extend(info_chunk(b"INAM", "夜半"));
+        list.extend(info_chunk(b"IART", "Bigboy"));
+        let mut smpl = vec![0u8; 60];
+        // dwNumSampleLoops = 1；第 0 条 loop 的 dwStart / dwEnd（含）在 44 / 48。
+        smpl[28..32].copy_from_slice(&1u32.to_le_bytes());
+        smpl[44..48].copy_from_slice(&2u32.to_le_bytes());
+        smpl[48..52].copy_from_slice(&5u32.to_le_bytes());
+        let spec = int_spec(1, 16);
+        let data = encode_int_samples(16, &[0, 1, 2, 3, 4, 5, 6, 7]);
+        let bytes = wav_with_chunks_before_fmt(
+            &spec,
+            &[(*b"LIST", list.as_slice()), (*b"smpl", smpl.as_slice())],
+            &data,
+        );
+        let asset = decode_bytes(&bytes, &DecodeOptions::default()).unwrap();
+        assert_eq!(asset.title(), Some("夜半"));
+        assert_eq!(asset.artist(), Some("Bigboy"));
+        assert_eq!(asset.loop_points(), Some((2, 6)));
+        assert_eq!(asset.tags().loop_start_frames, Some(2));
+        assert_eq!(asset.tags().loop_end_frames, Some(6));
+        assert_eq!(asset.encoder_trim_span(), Some((0, 8)));
+
+        // 没有 LIST/smpl 的普通 WAV：三项全部 None，不猜、不补默认。
+        let plain = int_wav(1, 16, &[0, 1, 2, 3, 4, 5, 6, 7]);
+        let plain_asset = decode_bytes(&plain, &DecodeOptions::default()).unwrap();
+        assert_eq!(plain_asset.title(), None);
+        assert_eq!(plain_asset.artist(), None);
+        assert_eq!(plain_asset.loop_points(), None);
+    }
+
+    #[test]
+    fn ogg_vorbis_comments_carry_title_and_artist() {
+        let bytes = ogg_vorbis_silence_with_tags(&[("TITLE", "夜半"), ("ARTIST", "Bigboy")], 2);
+        let asset = decode_bytes(&bytes, &DecodeOptions::default()).unwrap();
+        assert_eq!(asset.title(), Some("夜半"));
+        assert_eq!(asset.artist(), Some("Bigboy"));
+        assert_eq!(asset.loop_points(), None);
     }
 
     #[test]

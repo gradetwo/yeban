@@ -441,10 +441,12 @@ pub const MIN_LEN_TOLERANCE_FRAMES: u64 = 8;
 /// 一个整数帧的舍入误差，而是滤波器长度量级的边界效应。
 pub const SHORT_CLIP_THRESHOLD_FRAMES: u64 = 4_096;
 
-/// 声明的帧数与解出的帧数的默认容差：**0 帧**。
+/// 声明的帧数与解出的帧数的**基线**容差：**0 帧**。
 ///
-/// 本 crate 只启用无损编解码（PCM / FLAC）与 Ogg Vorbis（按包解，无整段延迟字段）；
-/// 对 PCM/FLAC 而言容器声明的帧数必须与解出的帧数**逐帧相等**，不给容差。
+/// 本 crate 对 PCM/FLAC 仍要求逐帧相等；调用方给的是下限，解码器在
+/// `Track::delay` / `Track::padding` 真的上报时会把生效容差抬到
+/// `delay + padding + 1` 帧（`duration::effective_tolerance`，MP3 等 gapless
+/// 容器的合法端点舍入）。没有这两个字段 ⇒ 仍是 0，不放水。
 pub const DURATION_TOLERANCE_FRAMES: u64 = 0;
 
 /// 解码循环里允许的"连续不推进"包数上限。

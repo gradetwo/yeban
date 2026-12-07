@@ -133,6 +133,7 @@ pub mod duration;
 pub mod error;
 pub mod limits;
 pub mod resample;
+pub mod trim;
 
 #[cfg(test)]
 mod propcheck;
@@ -145,7 +146,8 @@ mod propcheck;
 pub mod testfix;
 
 pub use asset::{
-    DecodeFacts, DecodedAsset, ImportedAsset, PcmFormat, asset_index, import_bytes, import_path,
+    DecodeFacts, DecodeTags, DecodedAsset, ImportedAsset, PcmFormat, asset_index, import_bytes,
+    import_path,
 };
 // `AssetHash` / `AssetHasher` 住在 `yeban-model`（[MODEL-AST-007]），但它们是本 crate
 // **公共 API 形状**的一部分：`DecodedAsset::pcm_hash` / `ImportedAsset::asset_hash` 都
@@ -155,11 +157,12 @@ pub use decode::{
     DecodeOptions, MeasuredSource, MediaProbe, MonoSample, decode_bytes, decode_mono_channel0,
     decode_path, decode_reader, decode_source, probe_path,
 };
-pub use duration::{Mismatch, Reconciliation, reconcile};
+pub use duration::{Mismatch, Reconciliation, effective_tolerance, encoder_tolerance, reconcile};
 pub use error::{DecodeError, DecodeResult};
 pub use limits::PcmBudget;
 pub use resample::{
     resample_asset, resample_asset_with_budget, resample_interleaved,
     resample_interleaved_with_budget,
 };
+pub use trim::trim_span;
 pub use yeban_model::{AssetHash, AssetHasher};

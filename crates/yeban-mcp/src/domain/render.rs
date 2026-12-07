@@ -6707,19 +6707,18 @@ fn resolve_asset(
     let facts = decoded.facts();
     let delay = facts.encoder_delay_frames;
     let padding = facts.encoder_padding_frames;
-    let (from, to) =
-        clip_math::encoder_trim_span(source_frames, delay, padding).ok_or_else(|| {
-            render_failed(
-                "音频资产的编码器延迟/填充把整段都裁掉了 (没有可渲染的样本)",
-                serde_json::json!({
-                    "reason": "assetDecodeFailed",
-                    "asset": hash.as_str(),
-                    "sourceFrames": source_frames,
-                    "encoderDelayFrames": delay,
-                    "encoderPaddingFrames": padding,
-                }),
-            )
-        })?;
+    let (from, to) = decoded.encoder_trim_span().ok_or_else(|| {
+        render_failed(
+            "音频资产的编码器延迟/填充把整段都裁掉了 (没有可渲染的样本)",
+            serde_json::json!({
+                "reason": "assetDecodeFailed",
+                "asset": hash.as_str(),
+                "sourceFrames": source_frames,
+                "encoderDelayFrames": delay,
+                "encoderPaddingFrames": padding,
+            }),
+        )
+    })?;
     let retained_frames = to - from;
     let source_channels_usize = usize::from(source_channels);
     let trimmed = if from == 0 && to == source_frames {

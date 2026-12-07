@@ -467,8 +467,8 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
 | 类型 | 条目 | 说明 |
 | :--- | :--- | :--- |
 | `needs` | **流式哈希 + 流式解码** | 哈希一侧已流式：`import_path` 并不把整文件读进内存，`hash_reader` 以 64 KiB 定长缓冲顺序读一遍算 SHA-256，再把 `File` 交给 symphonia 流式解封装（两遍顺序读，峰值 ×1 份 PCM；`asset.rs:341-346`、`import_path` 文档）。真正剩余的缺口是解出后的 PCM 仍整份驻留内存（无分块/增量解码路径）。当前 `PcmBudget` 派生预算下内存是可接受的，但超过预算的文件只能被拒绝而不能被导入。 |
-| `needs` | **容器标签元数据** | `Metadata` / ID3 / Vorbis comment 的提取**没有实现**：`DecodeFacts` 只承载"解码器真的吐出的事实"。规范里的资产元数据（标题/艺术家/循环点）需要再接一层，且需要先核验 `symphonia::core::meta::Metadata` 的 API。 |
-| `needs` | **编码器延迟/填充的裁剪** | `Track::delay` / `padding` 只被**记录**，没有被用来裁剪样本（gapless）。本线启用的编解码里 WAV/FLAC 不上报它们，所以当前无实际影响；一旦启用 MP3/Vorbis 就必须落地，否则时长会偏。 |
+| ~~`needs`~~ | **容器标签元数据** | **已关闭（T-FIX-2012514）**：`DecodeFacts.tags` 承载 `title` / `artist` / WAV `smpl` 第一个 loop 的半开窗口；WAV `LIST/INFO` 由本 crate 自扫描（上游 `WavReader` 未接那份局部 `MetadataLog`），FLAC/Vorbis/ID3 走上游 `Metadata` 标准标签。读不到 ⇒ `None`，不猜。 |
+| ~~`needs`~~ | **编码器延迟/填充的裁剪** | **口径已统一（T-FIX-2012514）**：唯一实现在 `yeban_decode::trim::trim_span`，生产入口 `DecodedAsset::encoder_trim_span`；PCM 本身仍不剪（流式与整段样本序列必须一致），渲染侧消费并报告。声明与实测帧数对账的容差按 `delay+padding+1` 自动抬下限（`duration::effective_tolerance`），无 delay/padding 的无损容器仍逐帧相等。 |
 | `needs` | **`f64` 重采样域** | 重采样在 `f32` 域进行（与资产样本格式一致、内存减半）。若要进一步压底噪可切 `Async::<f64>`，代价是中间缓冲翻倍。属于质量取舍，不是缺陷。 |
 | `needs` | **`rubato` 的 CPU 特性失败路径** | `rubato` 在 sinc SIMD 初始化失败时会给出 `MissingCpuFeature`。本线**没有**主动探测/降级（`Async::new_sinc` 内部处理了标量回退），但也没有为"构造失败"写专门的用户可读提示。 |
 | `pending` | **跨架构确定性对账** | ARCH-DET-001 的 L2（`< 1e-6`）需要 x86_64 + AArch64 双 runner 跑同一份资产并比对最大样本差。ADR-0001 D7 已把这类门禁标 `PENDING`（等自托管固定频率 runner），本线照此**不假装通过**。 |

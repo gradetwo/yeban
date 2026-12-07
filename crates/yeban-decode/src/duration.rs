@@ -95,6 +95,33 @@ impl fmt::Display for Mismatch {
 
 impl Error for Mismatch {}
 
+/// 编码器延迟／填充带来的合法帧数偏差上界：`delay + padding + 1`。
+///
+/// 为什么 +1：无损容器要求逐帧相等；有损/gapless 容器（MP3 等）的声明帧数与
+/// 解出帧数之间允许一个**区间端点**的舍入差。`delay`/`padding` 本身是容器
+/// 显式声明的裁剪量，把它们加回来是规范允许的 gapless 形态，不是放水。
+/// `u32` 两项先转 `u64` 再饱和相加，声明畸形（`u32::MAX`）不会溢出。
+#[must_use]
+pub fn encoder_tolerance(delay: Option<u32>, padding: Option<u32>) -> u64 {
+    match (delay, padding) {
+        // 无损容器没有这两个字段 ⇒ 仍然逐帧相等；⛔ 不凭"反正加 1 帧"放宽。
+        (None, None) => 0,
+        (delay, padding) => u64::from(delay.unwrap_or(0))
+            .saturating_add(u64::from(padding.unwrap_or(0)))
+            .saturating_add(1),
+    }
+}
+
+/// 调用方基线与编码器声明容差取**较大者**。
+///
+/// 默认 `DURATION_TOLERANCE_FRAMES = 0`（无损容器逐帧相等）；只有容器真的
+/// 上报了 `Track::delay` / `Track::padding`，才把容差抬到
+/// [`encoder_tolerance`]。调用方显式给更大的容差时仍尊重调用方。
+#[must_use]
+pub fn effective_tolerance(base: u64, delay: Option<u32>, padding: Option<u32>) -> u64 {
+    base.max(encoder_tolerance(delay, padding))
+}
+
 /// 把容器声明的总帧数与解码得到的帧数对账。
 ///
 /// 语义（写死进判据）：
@@ -167,6 +194,23 @@ mod tests {
         );
         assert!(reconcile(Some(511), 512, 1).into_result().is_ok());
         assert!(!reconcile(Some(500), 512, 1).is_reconciled());
+    }
+
+    #[test]
+    fn encoder_trim_raises_the_tolerance_by_delay_plus_padding_plus_one() {
+        assert_eq!(encoder_tolerance(None, None), 0);
+        assert_eq!(encoder_tolerance(Some(0), Some(0)), 1);
+        assert_eq!(encoder_tolerance(Some(576), Some(192)), 769);
+        assert_eq!(effective_tolerance(0, Some(576), Some(192)), 769);
+        // 调用方显式给的更大容差仍然生效（自动容差只抬下限，不压低调用方）。
+        assert_eq!(effective_tolerance(2_000, Some(576), Some(192)), 2_000);
+        // 两项都是 u32::MAX 时是 2×(2^32−1)+1，仍然不溢出 u64。
+        assert_eq!(
+            encoder_tolerance(Some(u32::MAX), Some(u32::MAX)),
+            8_589_934_591
+        );
+        assert!(reconcile(Some(512 + 769), 512, 769).is_reconciled());
+        assert!(!reconcile(Some(512 + 770), 512, 769).is_reconciled());
     }
 
     #[test]
