@@ -3,11 +3,16 @@
 > **一句话**：`crates/yeban-midi/src/midi.rs`（SMF 0/1 导出与严格回读）此前**零消费者**
 > （`grep -rn "yeban_render::midi\|render::midi" crates/*/src crates/*/tests` 命中 0），
 > 本线给它接上**第一个出口** = app CLI `--export-midi <path>`，即
-> ADR-0001 **D47** 的裁决原文：**MIDI 导出的唯一出口 = app CLI `--export-midi`**
-> （**不**扩 `yeban_render_master` 的 `format` 参数）。它同时是 `.als` 导出
-> （`ROAD-M4-007`）的**唯一前置能力** —— 前置能力以前是"实现了但没有任何出口"。
+> ADR-0001 **D47** 的裁决原文（2026-10-05）是“MIDI 导出的唯一出口 = app CLI `--export-midi`”
+> （**不**扩 `yeban_render_master` 的 `format` 参数）；**D47 已于 2026-11-29 由
+> T-FIX-1131 修订**，出口现为 app CLI `--export-midi` **与 MCP `yeban_export_midi`
+> （可选落盘）**，另有 GUI 入口（调音台 Tab 1 的 `module-export-midi-button`，任务单
+> `#90`）。它同时是 `.als` 导出（`ROAD-M4-007`）的前置能力；`.als` 本体已落地为
+> MCP `yeban_export_als`（见 §7-1），不再是“实现了但没有任何出口”的状态。
 >
-> **本线没有**再写一份 SMF 编码器：字节全部出自 `yeban_render::midi`。
+> **本线没有**再写一份 SMF 编码器：字节全部出自 `yeban-midi` 的 SMF 编码器
+> （`crates/yeban-midi/src/midi.rs`；`yeban_render::midi` 是它的兼容再导出，
+> 见 `crates/yeban-render/src/lib.rs:107`）。
 
 ---
 
@@ -16,19 +21,19 @@
 | 规范 / 裁决 | 落点 | 判据（见 §4） |
 | :--- | :--- | :--- |
 | `[ARCH-FMT-001 §5.5]`（SMF 0/1 导出） | [`crates/yeban-midi/src/midi.rs`](../../crates/yeban-midi/src/midi.rs) 的**既有**编码器（本线**未改**该文件） | ② ③ ④ + 该文件自带的 12 条（本机真跑） |
-| `[MODEL-AST-001]`（960 PPQ 整数时钟） | `MThd` 的时间分度 = `yeban_model::PPQ`，并与 `yeban_render::midi::DEFAULT_PPQ` 对账 | ③（含漂移 ⇒ 拒绝导出） |
+| `[MODEL-AST-001]`（960 PPQ 整数时钟） | `MThd` 的时间分度 = `yeban_model::PPQ`，并与 `yeban_midi::midi::DEFAULT_PPQ` 对账（`yeban_render::midi` 为其兼容再导出） | ③（含漂移 ⇒ 拒绝导出） |
 | `[MODEL-AST-003]`（`BTreeMap` 确定性 / 红线 4） | 轨道 / 摆放 / 音符一律按身份升序展开 | ④（逐字节确定性） |
 | `[ARCH-SEC-004]`（原子落盘） | 复用 `save::write_file_atomically`（**没有**第二份原子写入） | ⑥ |
-| `ADR-0001 D47`（唯一出口） | `crates/yeban-app/src/cli.rs` 的 `--export-midi` | ⑦ + §1 |
+| `ADR-0001 D47`（出口；2026-11-29 由 T-FIX-1131 修订，不再是“唯一出口 = app CLI”） | app CLI `--export-midi` + MCP `yeban_export_midi`（可选落盘）+ GUI 调音台入口 | ⑦ + §1 |
 | `ADR-0001 D43`（无兼容包袱） | 非容器输入复用 `--open` 的**退出码 3**；不发明新码（D25） | ⑤ |
-| `ADR-0001 D28`（唯一实现） | 映射只有一份（[`export_midi.rs`](../../crates/yeban-app/src/export_midi.rs)），报告只有一份（`cli::emit`） | ①②③④ |
+| `ADR-0001 D28`（唯一实现） | 映射只有一份（现位于 [`crates/yeban-midi/src/export.rs`](../../crates/yeban-midi/src/export.rs)，app CLI/GUI 与 MCP 共用；[`export_midi.rs`](../../crates/yeban-app/src/export_midi.rs) 现为薄封装），报告只有一份（`cli::emit`） | ①②③④ |
 | `ADR-0001 D51`（**集成者裁决**：允许工作区内依赖边） | `yeban-app → yeban-render` 一条内部边（见 §6） | 实测 diff = 1 行 |
 
 修改的文件与净行数（`git diff --stat` 口径，新文件按全文计）：
 
 | 文件 | 性质 | 净变化 |
 | :--- | :--- | ---: |
-| [`crates/yeban-app/src/export_midi.rs`](../../crates/yeban-app/src/export_midi.rs) | **新增**（映射层 + 13 条判据） | +828 |
+| [`crates/yeban-app/src/export_midi.rs`](../../crates/yeban-app/src/export_midi.rs) | **新增**（当时为映射层 + 13 条判据；映射层现已下移至 `yeban-midi/src/export.rs`，本文件现为 553 行薄封装） | +828 |
 | [`crates/yeban-app/src/cli.rs`](../../crates/yeban-app/src/cli.rs) | 开关 / 用法 / 退出码 / 报告 + 5 条判据 | +449 / −14 |
 | [`crates/yeban-app/tests/cli_contract.rs`](../../crates/yeban-app/tests/cli_contract.rs) | 真二进制判据 B12 / B13 | +155 |
 | [`crates/yeban-app/src/lib.rs`](../../crates/yeban-app/src/lib.rs) | 模块挂载 + 文档 | +7 |
@@ -101,7 +106,7 @@ exported-midi: path=song.mid bytes=133 ppq=960 format=parallel tracks=1 notes=6 
 | `yeban_model::PPQ`（960） | `MThd` 时间分度 = `0x03C0`，**不换算、不取整** | ③ |
 | `project.bpm` | conductor 轨 `FF 51 03` Tempo（`mpqn = round(60_000_000 / bpm)`，由编码器算） | ⑤ |
 | `project.time_signature.numerator` / `.denominator` | conductor 轨 `FF 58 04 nn dd 18 08`（`dd = log2(denominator)`；`cc=24` / `bb=8` 是编码器写死的惯例值） | ⑨ |
-| 没有别的时间点 | tempo map **只有 tick 0 一条**（工程只有一个顶层 `bpm`） | ⑤ |
+| `project.tempo_map` / `project.time_signature_map` | conductor 轨 `Tempo` / `TimeSignature` 元事件：tick 0 基准（顶层 `bpm` / 拍号）**及 tick > 0 的变更点**（`crates/yeban-midi/src/export.rs:289-317`） | ⑤ |
 
 ### 2.2 轨道 → `MTrk` / 通道
 
@@ -110,7 +115,7 @@ exported-midi: path=song.mid bytes=133 ppq=960 format=parallel tracks=1 notes=6 
 | （conductor） | `MTrk#0`，名 `Yeban Conductor`（编码器写死） |
 | `project.tracks` 的 `BTreeMap` **身份升序**遍历，跳过 `master_bus_track_id` | 每条**可闻且导出后至少有一颗音符**的轨道 → 一条 `MTrk`；不可闻轨 / 无音符轨**不产生**（不写空 `MTrk`），但携带 MIDI 的不可闻轨仍保留槽位 |
 | 每条**携带 MIDI** 的工程轨（跳过主总线；纯音频轨 / 空轨不占槽位） | 槽位 `s` 从 0 计，按 `project.tracks` 身份升序递增；无显式 `channel` 的音符落 `s % 16`；**不可闻轨（mute / solo 排除）保留 `s` 但不产生 `MTrk`**；`s ≥ 16` 时**复用**通道（如实记录在 `tracks=` 里，不静默丢弃） |
-| `MidiNote::channel`（显式通道） | **原样保留**；导出轨的轨道级通道（CC 事件用）取**第一颗音符**的 channel —— 该音符没有显式 channel 时先钉成槽位 `s % 16`；显式 channel **可覆盖**槽位（T-FIX-924） |
+| `MidiNote::channel`（显式通道） | **原样保留**；导出轨的轨道级通道（CC 事件用）取**第一颗音符**的 channel —— 该音符没有显式 channel 时先钉成槽位 `s % 16`；显式 channel **可覆盖**槽位（T-FIX-924）。CC 事件现由 `ExportControlChange` 导出（`crates/yeban-midi/src/midi.rs:80`），见 §7-2 |
 | `TrackV3::name` | `FF 03` TrackName（空名不写 meta —— 编码器的既有语义） |
 | `track.clips` 的 `BTreeMap` 身份升序；`placement.muted == true` **跳过** | 摆放按身份升序展开 |
 | `ClipContent::Audio` | **不导出**（音频→MIDI 不在本切片） |
@@ -124,7 +129,7 @@ exported-midi: path=song.mid bytes=133 ppq=960 format=parallel tracks=1 notes=6 
 | `duration_ticks` | `NoteOff` 的绝对 tick = 起始 + 时值 |
 | `pitch` | `NoteOn` / `NoteOff` 的 `key` |
 | `velocity` | `NoteOn` 的 `vel`（`NoteOff` 的力度恒 0 —— 编码器语义） |
-| `micro_timing_ticks` | **并入起始 tick**（由 `yeban_render::midi::effective_start` 做：`start + micro`），与实时引擎的 `placement_start + note.start_tick + micro` 同口径 |
+| `micro_timing_ticks` | **并入起始 tick**（由 `yeban-midi` 的 `effective_start`（`crates/yeban-midi/src/midi.rs:731`）做：`start + micro`；`yeban_render::midi` 为其兼容再导出），与实时引擎的 `placement_start + note.start_tick + micro` 同口径 |
 | `id` | 不进 SMF（只用于错误上报） |
 | `probability` / `ratchet` / `slide` / `pitch_bend_curve` / `syllable` / `phonemes` | **不导出**（`midi.rs` 已登记的边界） |
 
@@ -306,12 +311,12 @@ exit=5          # 精确到"哪一步、哪个路径"; 不留半个文件, 不�
 
 ## 6. 越界项：**工作区内**依赖边（D51 已批准）+ `Cargo.lock` 的**实际 diff**
 
-`--export-midi` 必须调用 `yeban_render::midi`，而 `yeban-app` 此前**没有**这条依赖边。
+`--export-midi` 必须调用 `yeban-midi` 的 SMF 编码器（`crates/yeban-midi/src/midi.rs`；经 `yeban_render::midi` 再导出亦可），而 `yeban-app` 此前**没有**这条依赖边。
 三条实测（本线在动手前先测的）：
 
 1. 加边之后 `cargo metadata --offline --locked` **直接失败**：
    `error: cannot update the lock file … because --locked was passed`；
-2. CI 的 `lockfile` job（`.github/workflows/ci.yml:311`）**无条件**跑 `cargo metadata --locked`；
+2. CI 的 `lockfile` job（`.github/workflows/ci.yml:930`；本线当时记 `:311`，行号已漂移）**无条件**跑 `cargo metadata --locked`；
    所有 `rust (…)` job 也用 `--locked` ⇒ 不动锁就**必红**；
 3. `scripts/dev/changed-crates.py:35-43` 把 `Cargo.lock` 列为 `ROOT_TRIGGERS`
    ⇒ 碰它会拉**全量 workspace 门禁**（≈5 分钟 + windows job）—— 这一点如实登记，不是意外。
@@ -339,7 +344,7 @@ $ cargo metadata --offline --format-version 1 >/dev/null      # 只多上面那�
 $ python3 scripts/gates/license_inventory.py                  # 锁哈希列随之更新（1 行）
 ```
 
-外部依赖包数**不变**（618），没有任何新 package 段落 ⇒ 没有新的许可义务、`deny.toml` 无需改动。
+外部依赖包数 618 是本线当时的快照值（历史值；活尖端 `3ef6052b` 的 `Cargo.lock` 共 772 个包，其中工作区成员 30 个，外部依赖 742 个），本线未引入新 package 段落 ⇒ 没有新的许可义务、`deny.toml` 无需改动。
 **并发事实**：`theory-wiring` 线同时被授权加 `yeban-mcp → yeban-theory` —— 两条边都是纯增量，
 谁后合并谁用上面同一组命令重生成即可（**不要**回退对方的边，也不要用
 `git checkout --ours/--theirs` 解决锁冲突 —— 新教训 **L33**）。
@@ -348,12 +353,12 @@ $ python3 scripts/gates/license_inventory.py                  # 锁哈希列随�
 
 ## 7. 未实现项（如实登记，**不是**静默降级）
 
-1. **`.als` 导出（`ROAD-M4-007`）仍未实现**：本线只把它的**前置能力**接上了出口 ——
-   `midi.rs` 不再是零消费者；`.als` 本体（`flate2` Gzip XML + 映射损失表 + 烘音频兜底）
-   仍 PENDING，且需要特性门（红线 6）。
-2. **控制器 / SysEx / 通道压力 / 弯音 / Program Change 全部不导出**：`midi.rs` 的公开面里
-   只有 NoteOn / NoteOff / Tempo / TimeSignature 四类事件；映射层没有第二份编码器，
-   因此也不存在"偷偷加一个 CC"的地方。
+1. **`.als` 导出（`ROAD-M4-007`）已落地**：MCP 工具 `yeban_export_als`
+   （`crates/yeban-mcp/src/tools.rs`）已提供 `.als` 导出；本线接上的前置能力
+   （MIDI 导出）不再是“实现了但没有任何出口”的状态。
+2. **控制器（CC）现已导出**：`ExportControlChange`（`crates/yeban-midi/src/midi.rs:80`，
+   映射见 `crates/yeban-midi/src/export.rs:146`）把工程的 CC 写成 MIDI 控制器事件，
+   轨道级通道取首颗带通道音符；**仍不导出**：SysEx / 通道压力 / 弯音 / Program Change。
 3. **多轨编排到多 MIDI 轨的策略**：本版 = SMF 1 + 每条含音符的工程轨道一条 `MTrk` +
    通道 `i % 16`。**未实现**：让用户选"单轨合并 / 按通道合并 / 按组导出"；也**未实现**
    "把 >16 轨映射到端口 / bank"。>16 轨时复用通道是**如实**的（`tracks=` 里报总数）。
@@ -363,14 +368,17 @@ $ python3 scripts/gates/license_inventory.py                  # 锁哈希列随�
    与 `yeban-mcp` 的 `yeban_render_master` 同口径。**待裁决**（§8 needs-4）。
 6. **`loop_config` 不导出**：循环重复是播放期展开，SMF 里没有对应物（重复段只能靠复制事件表达）。
 7. **不导出**：段落 / 场景 / 自动化（含 tempo 自动化）/ 路由 / 混音参数（音量、声相、
-   mute/solo）/ `sections[].start_tick`（没有 marker 元事件）/ 调号 / 拍号变更链 /
-   `SceneV3::tempo`（工程只有一个顶层 `bpm`）。
+   mute/solo）/ `sections[].start_tick`（没有 marker 元事件）/ 调号 / `SceneV3::tempo`（工程只有一个顶层 `bpm`）。拍号变更链**现已导出**（`time_signature_map` 的 tick > 0 变更点，见 §2.1）。
 8. **`TimeSignature` 元事件的 `cc=24` / `bb=8` 是编码器写死的惯例值**（每四分音符 24 个
    MIDI clock、每四分音符 8 个 32 分音符），不来自工程。
 9. **SMPTE 时间码与 SMF 2（Sequential）不支持**：`midi.rs` 的读取面明确拒绝
    （`UnsupportedTimecode` / `UnsupportedFormat(2)`）；写侧恒为 Metrical + SMF 1。
-10. **GUI 里没有导出控件**，**十个 MCP 工具里没有 MIDI 导出位** —— 这是 D47 的**有意**结果
-    （唯一出口 = app CLI；**不**扩 `yeban_render_master` 的 `format`）。
+10. **GUI 已有导出入口**：调音台 Tab 1 的 `module-export-midi-button`（任务单 `#90`；
+    `crates/yeban-app/src/elements.rs:1163`，宿主接线 `host::wire_module_actions`，
+    落点为已有的 `export_project_to_file`，与 CLI 同一函数）。**MCP 已有 MIDI 导出位**：
+    `yeban_export_midi`（扩展工具；文档工具集仍为 `MCP-TOOL-001..010` 共 10 个，工具总数
+    现为 55 个）与 `yeban_import_midi`。D47 已于 2026-11-29 由 T-FIX-1131 修订，
+    不再是“唯一出口 = app CLI”；仍**不**扩 `yeban_render_master` 的 `format`。
 11. **没有"导出选中轨道 / 时间范围 / 场景"**：只有"当前工程全量"。
 12. **本机不编 `yeban-app` 的 bin 目标**（Slint）⇒ 新模块在 Cargo 目标下的编译证据只有 CI（§5）。
 
@@ -379,9 +387,12 @@ $ python3 scripts/gates/license_inventory.py                  # 锁哈希列随�
 ## 8. needs
 
 1. **三方对齐矩阵需要集成者更新**（`docs/ledger/feature-alignment.md` 本线**禁改**）：
-   第 151 行的 MIDI 行现在应为"系统已实现 + UI 无控件 + MCP 无出口，**出口 = app CLI
-   `--export-midi`**（D47）"；`phase-status.md` 的 `ROAD-M4-007` 行里"前置能力已在"
-   现在应补一句"**出口已接**（app CLI），`.als` 本体仍 PENDING"。
+   第 167 行的 MIDI 行（旧记第 151 行，行号已漂移）现在应为“系统已实现 + **两个出口**：
+   app CLI `--export-midi` 与 MCP `yeban_export_midi` / `yeban_import_midi`；GUI 已有
+   调音台入口（任务单 `#90`）”。注意：该行现写“GUI 仍无导出控件”，与活尖端实测的
+   `module-export-midi-button` 矛盾，集成者更新时应一并订正；
+   `phase-status.md` 的 `ROAD-M4-007` 行里“前置能力已在”现在应补一句“**出口已接**
+   （app CLI + MCP），`.als` 本体已落地（`yeban_export_als`）”。
 2. **D47 / D51 需要落进 ADR 正文**（`docs/adr/**` 本线**禁改**）：D47 是本次交付的依据，
    D51 是 §6 那条越界边的批准记录，两者目前只在本文件与提交信息里。
 3. **Quick Start / README 需要集成者加一行**（`README*.md` 本线禁改）：
@@ -423,7 +434,7 @@ $ python3 scripts/gates/license_inventory.py                  # 锁哈希列随�
 | `plan (受影响集合)` | ✅ success | 碰了 `Cargo.lock` ⇒ `workspace_wide = true` |
 | `windows (yeban-mcp / yeban-model 的平台分支)` | ✅ success | 与本次改动无关的平台腿 |
 | `rust (workspace 全量)` | ❌ **failure** | **`clippy --workspace (-D warnings)`** 红：`clippy::filter_next`（§5-7 的详细根因与修法） |
-| `rust (${{ matrix.crate }})` | — skipped | `workspace_wide = true` ⇒ 窄矩阵腿按设计跳过（`.github/workflows/ci.yml:170`） |
+| `rust (${{ matrix.crate }})` | — skipped | `workspace_wide = true` ⇒ 窄矩阵腿按设计跳过（当时 `.github/workflows/ci.yml:170`；行号已漂移，活尖端对应条件在 `:365`） |
 
 ### 10.2 第二次推送：run **37254761445**（tip `bb0d336`）⇒ **✓ 全绿**
 
@@ -434,7 +445,7 @@ $ python3 scripts/gates/license_inventory.py                  # 锁哈希列随�
 | `deny (cargo-deny 开源合规)` | ✅ success（42s） | 无新外部依赖 ⇒ 策略不变 |
 | `plan (受影响集合)` | ✅ success（6s） | 本次 delta = `crates/yeban-app/**` + `docs/**` ⇒ 窄运行 |
 | `rust (yeban-app)` | ✅ **success（4m8s）** | 步骤 `clippy (-D warnings)` = success、`test` = success ⇒ **含 Slint 的真二进制**在本 run 里被编译、链接、跑过 |
-| `rust (workspace 全量)` | — skipped（0s） | 窄运行按设计跳过（`ci.yml:170`） |
+| `rust (workspace 全量)` | — skipped（0s） | 窄运行按设计跳过（当时 `ci.yml:170`；行号已漂移，活尖端对应条件在 `:595`） |
 | `windows (…)` | — skipped（0s） | 未受影响 |
 
 `rust (yeban-app)` 的 `test` 步骤原始读数（`gh run view --job=… --log` 逐行）：
