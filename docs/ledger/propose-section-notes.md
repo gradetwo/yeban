@@ -144,6 +144,10 @@ edges:
    `missing / acceptedContent / clipPoolEntries / clipPoolEntryCount / requiredParts / why`。
    **不造 id、不假装成功、不退回 `unwired`。**
 
+`materialSource: 'theory'` 生成的 3/4 个声部片段同样登记入 `clip_pool`（`Op::AddClip`，
+ADR-0016 未决 1 已裁决为**落池**），因此后续 `materialSource: 'project'` 的段落可直接
+复用这些池条目；不是每次内联生成后丢弃。
+
 `scale` 真的进输出：`C minor` 与 `D minor` 的产物逐音符相差 2 个半音且保音级（判据
 `section_name_style_bars_and_scale_really_change_the_output` 与端到端
 `propose_section_outputs_track_the_inputs`）。
@@ -290,7 +294,7 @@ CI 侧对应的机械保护是 `tools_e2e.rs::propose_section_creates_a_real_sec
 | # | 项 | 性质 | 建议 |
 | :--- | :--- | :--- | :--- |
 | **needs-1** | **风格/声部表 + 调式语义是否应从 `yeban-theory` 取** | ✅ **已接线**（本线之后落地；本线当时**没有**接线） | 现状：`yeban-mcp` 已依赖 `yeban-theory`（`crates/yeban-mcp/Cargo.toml:80`，依赖方向 `yeban-mcp -> yeban-theory`）；`section_build.rs` 已用 theory 语义——风格预设取自 `GenreLibrary::ids()`（现 182 个流派）、调式语义用 `TheoryScale::pitch_classes` / `TheoryScale::contains`（`D dorian` ≠ `D minor` 的来源）、风格声部数取自流派和弦构成音数。**本线当时**（2026-10-05）确实未接线：风格/声部来源是本地 4 行表，调式语义只有 `NOTE_PITCH_CLASSES` 与 `MODES` 字符串白名单，且 `yeban-theory` 当时**零消费者**（接线会动 `Cargo.lock`，本线禁改）。**留给集成者排期**一句已由后续接线关闭。 |
-| **needs-2** | **`clip_pool` 的"材料创建"没有工具** | ✅ **已关闭**（能力缺口已由导入/创建路径填上） | 空池工程仍如实报 `CLIP_NOT_FOUND`（行为保留）。但**已能创建池条目**：`yeban_import_audio` / `yeban_import_midi` 以 `Op::AddClip` 建池条目（见 §4）；`yeban_edit_notes` 另有 `create: true` 创建路径。原建议的后一半仍是现行口径：**配器前必须由导入/人工路径准备材料**（空池不自动造材料）。 |
+| **needs-2** | **没有独立的片段池创建工具** | ✅ **已关闭**（创建能力已由导入/编辑路径提供） | 准确表述：`Op::AddClip` 早已存在，`yeban_import_audio` / `yeban_import_midi` 能以它建池条目，`yeban_edit_notes` 另有 `create: true` 创建路径；缺的是**一个独立**、只负责创建片段池条目的 MCP 工具，而不是"没有任何 MCP 工具能创建池条目"。空池工程仍如实报 `CLIP_NOT_FOUND`（行为保留）；配器前必须由导入/人工路径准备材料（空池不自动造材料）。 |
 | **needs-3** | `ADR-0001` **D27** 的"问题陈述"里仍写着"那条工具只能返回 `data.unwired = [...]`" | ✅ **已关闭（2026-10-07，`da377c62f`）** | D27 已有 "✅ **已解决（2026-10-05，`line/propose-section`）**" 注记（`ADR-0001` :270-276）：限制已解除，列出接线位置与判据，并按 D43 把"只能返回 unwired"更正为"当时的问题陈述"。本行建议的措辞（"已由 `line/propose-section` 接线"）与实际注记实质相同。 |
 | **needs-4** | `willCreate` 只汇总**六类结构实体** | 本地决策 | `summarize_ops` 覆盖 `SetSection/AddTrack/AddClip/AddClipPlacement/AddRoutingNode/ConnectRouting`；`AddNote`（音符）与自动化点仍只在 `ops` 全量载荷里。若下游要"按实体类预览音符增量"，需要扩展（`AddNote` 的载荷格式已可表达） |
 | **needs-5** | `MAX_BARS` / `MAX_PARTS` / 四个预设 / 色板 / `NOTE_PITCH_CLASSES` | 本地决策（承接 `tools-domain-notes` needs-6） | 机制承重、内容可替换；接线理论库时只改 `section_build.rs` 的常量与材料装配函数 |

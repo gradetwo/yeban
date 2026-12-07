@@ -40,8 +40,12 @@
 1. **`materialSource`**：字符串枚举，取值 `'project'`（**缺省**）或 `'theory'`。
    - `'project'` 保持"从 `clip_pool` 装配"的既有路径；
    - `'theory'` 是**显式 opt-in** 的理论生成路径，不选它就不会凭空生成任何材料。
-2. **`progression`**：可选字符串，罗马数字走向（如 `"i VI III VII"`），由
-   `Progression::parse` 解析。
+2. **`progression`**：可选字符串，走向或绝对和弦符号序列，由 `Progression::parse`
+   及绝对和弦解析路径消费。
+   - **解析顺序**：先按罗马数字走向（如 `"i VI III VII"`）解析；失败再按绝对和弦
+     符号序列（如 `"C Am F G"`）解析。
+   - 罗马数字与绝对符号**混写**（如 `"i C III"`）两边都不接受：两种解析都失败
+     ⇒ 按契约报 `INVALID_PARAMETER_RANGE`，不猜混合语义。
    - 提供时按**自定义走向**展开；
    - 缺省时采用**流派首选走向**：从 [`GenreRule`] 登记的 `typical_progressions`
      取首选条目（`progression_at(0)`），不引入任何随机源。
@@ -77,7 +81,7 @@
 2. **ID 派生**：音符、片段、音轨等一切 `EntityId` 一律经
    `domain::ids::deterministic_id` 从**稳定的语义种子**（如
    `"theory-note:<section>:<part>:<bar>:<voice>:<index>"`）派生，禁止随机 UUID。
-3. **无浮点、无随机**：音高来自 `Pitch::midi_number()` 的整数读数；声部连接由
+3. **无浮点、无随机**：音高来自 `Pitch::value()` 的整数读数；声部连接由
    `realize` 的束搜索给出**确定解**（同输入同输出）。生成路径上不得出现
    `rand`、墙钟、哈希迭代序（`HashMap`）等非确定源——这是红线 4（确定性状态）
    与 `ARCH-DET-*` 在工具层的延伸。
@@ -110,12 +114,17 @@
   旋律化、节奏加花仍由后续工具（`yeban_edit_automation`、音符级编辑）完成，
   本 ADR 不承诺音乐风格质量。
 
-## 未决
+## 未决与已决
 
-1. `'theory'` 路径是否复用 `clip_pool`（把生成片段**登记入池**供后续段落引用），
-   还是每次内联生成、不落池 —— 落池会改 `clip_pool` 字节，需单独一票。
+1. ✅ **已裁决（2026-12-07，T-FIX-2008705）：落池**。`'theory'` 路径把生成的
+   3/4 个声部片段**登记进 `clip_pool`**（`Op::AddClip`），不是每次内联生成后丢弃。
+   后续 `materialSource: 'project'` 的段落可直接**复用**这些池条目（按既有材料
+   轮转/移调规则取用）。落池会改 `clip_pool` 字节，这一票已投：该字节变化是追认后的
+   预期语义，不是回归；`'project'` 缺省路径的逐字节兼容仍由 D2 守护。
 2. `progression` 与 `scale` 不兼容（如走向含降六级而调式不含）时的错误措辞与
    `data` 字段口径。
-3. 生成片段的力度（velocity）政策：theory 层无力度概念，本实现取固定值；
-   是否需要 `dynamics` 参数另议。
+3. ✅ **已由 `ADR-0037` 回答（本条关闭）**：生成路径的力度按**两档**参数化——
+   `velocityMin` / `velocityMax`，缺省 `96` / `112`；和声恒取 `velocityMin`，
+   鼓 `accent` 与旋律 `chord_tone` 取 `velocityMax`，其余取 `velocityMin`。
+   越界或 `velocityMin > velocityMax` 响亮拒绝。此处不再作为未决项。
 4. 四声部以上（七和弦叠替和弦外音）的声部数上限是否放开。
