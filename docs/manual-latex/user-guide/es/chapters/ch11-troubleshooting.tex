@@ -107,9 +107,39 @@ de vinculación.
   \item \textbf{Leer el mensaje «no se abre»}: si falla, la aplicación deja intacto el proyecto actual y muestra una línea equivalente a «Abrir \texttt{<path>} falló (proyecto actual intacto): \texttt{<motivo>}». El motivo distingue: archivo ilegible; archivo por encima del límite \texttt{.yeban}; recursos ausentes (primer hash, cantidad, referencias); fallo de validación de una referencia de preset; contenedor ZIP rechazado (truncamiento, CRC, compresión no admitida, ZIP64, bomba, salto de ruta, entrada ausente, \texttt{project.json} inválido); no es un contenedor \texttt{.yeban}; proyecto escrito por una versión más nueva (muestra versión requerida y admitida, pide actualizar, no reescribe). Las indicaciones para un proyecto escrito por una versión más nueva siguen el idioma de la interfaz; los demás motivos están mayormente en el chino original, y los detalles del rechazo del contenedor están en el inglés original; copia la línea completa y adjunta el paquete de diagnóstico. Si no se puede leer, revisa ruta y permisos; si faltan recursos, restaura el pool; si falla un preset, restaura la biblioteca; si el contenedor se rechaza o no es un contenedor, no sobrescribas el original: prueba una copia y adjunta el diagnóstico; si es una versión más nueva, actualiza.
   \item \textbf{Usa la entrada adecuada}: Archivo $\to$ Abrir / Restaurar proyecto..., o \texttt{yeban-app --open <path>}; la categoría Proyectos recientes en la navegación izquierda del selector de arranque (una categoría, no una pestaña) también te devuelve a trabajos anteriores.
   \item \textbf{¿Están los recursos junto a él?}: el proyecto referencia los materiales del banco de recursos por hash de contenido. Si copiaste solo el archivo \texttt{.yeban} y perdiste los materiales referenciados, el proyecto no se abre: la interfaz indica el primer activo que falta (primer hash, cantidad, referencias) y la apertura falla (MissingAsset) — restaura primero el banco de recursos y vuelve a abrir el proyecto.
-  \item \textbf{Exporta un paquete de diagnóstico}: Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto produce un paquete de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda.
+  \item \textbf{Exporta un paquete de diagnóstico}: Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto produce un paquete de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda (véase la subsección «Qué contiene el paquete de diagnóstico»).
   \item \textbf{Registra los errores al pie de la letra}: si la aplicación informa de un código de error o de una lista que falta, anota el texto original; no sustituyas una medición por «parece el mismo problema que la última vez». Consulta el código de error en la tabla por código de la sección 7.2.1 del documento de arquitectura (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}; significado, condición y sugerencia por código; lista de referencia: \texttt{ErrorCode::ALL}).
 \end{enumerate}
+
+\subsection{Qué contiene el paquete de diagnóstico}
+
+El paquete se escribe en el directorio temporal del sistema operativo y se llama
+\texttt{yeban-diagnostics-<segundos Unix>-<primeros 7 caracteres del SHA-256>.zip}
+(por ejemplo \texttt{yeban-diagnostics-1796581705-a1b2c3d.zip}); primero se escribe en un
+archivo temporal oculto del mismo directorio y luego se renombra de forma atómica, así que
+nunca queda un paquete a medias. Si la exportación tiene éxito, la aplicación informa de la
+ruta y el tamaño del paquete y de si incluye el documento del proyecto; si falla, informa
+del motivo y no escribe ningún archivo. El texto del recibo está actualmente en chino,
+independientemente del idioma de la interfaz.
+
+Por defecto, el paquete contiene:
+\begin{itemize}
+  \item \texttt{env.txt} (sistema operativo, arquitectura, perfil de compilación),
+  \item \texttt{git.txt} (commit, rama, estado del árbol de trabajo),
+  \item \texttt{config.json} (los ajustes locales, desinfectados antes de escribirlos),
+  \item \texttt{logs/} (entradas recientes del registro) y \texttt{crashes/} (marcas de cierre anómalo o bloqueo),
+  \item \texttt{MANIFEST.txt} (versión del esquema, número de entradas y, por cada una, SHA-256, tamaño en bytes y nombre).
+\end{itemize}
+Una fuente que no se puede leer no se omite en silencio, sino que se marca
+explícitamente como \texttt{unavailable}: \texttt{config.json} contiene entonces
+\texttt{"source":"unavailable"}, \texttt{logs/unavailable.txt} y
+\texttt{crashes/unavailable.txt} contienen \texttt{status=unavailable} con el motivo, y en
+\texttt{git.txt} los campos afectados dicen literalmente \texttt{unavailable}. Los archivos
+del proyecto \textbf{no} se incluyen por defecto (criterio de privacidad): solo si lo
+autorizas expresamente al exportar, el paquete añade \texttt{project/project.json}. El audio
+de trabajo nunca se incluye: el paquete no contiene ningún archivo de audio, solo
+información de diagnóstico. Además, las rutas \texttt{\$HOME} se sustituyen antes de escribir
+por el literal \texttt{\$HOME}.
 
 \section{Rendimiento y umbrales de memoria}
 
