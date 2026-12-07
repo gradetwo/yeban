@@ -54,9 +54,9 @@ base[t − 64]` 逐位，1024 帧全量断言），文件头「待查」登记�
 记录。红绿实证：仅同步新判据到未修代码 ⇒ 整测失败于 E5；同步修复后
 `TEST_EXIT=0`（1 passed）。
 
-## 验证（yanshi-5，日志在盒上 /data/workspace/）
+## 验证（历史快照，基线 b6ff64563；日志存于 yanshi-5 /data/workspace/，不在仓内）
 
-- `cargo test -p yeban-engine --no-fail-fast` 全套：**889 passed / 0 failed**
+- `cargo test -p yeban-engine --no-fail-fast` 全套：**889 passed / 0 failed**（基线 b6ff64563 当时的计数）
   （69 个结果行，含 lib、全部集成套件与 doctests；含 pdc_bus_latency、
   pdc_mix_path、pdc_edge_compensation 三个二进制）。日志 `pdc-engine-suite.log`。
 - `cargo clippy -p yeban-engine --all-targets -- -D warnings`：退出 0。
