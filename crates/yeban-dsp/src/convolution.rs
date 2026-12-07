@@ -374,6 +374,12 @@ impl Convolution {
         CONV_LATENCY
     }
 
+    /// 延迟线尾巴与重叠区是否均已归零（静音块可直接跳过）。
+    #[inline]
+    pub(crate) fn is_idle_silent(&self) -> bool {
+        self.silent_blocks > self.partitions
+    }
+
     /// 清空频域延迟线与重叠相加尾（零分配）。下一个块与刚配置完时逐位相同。
     pub fn reset(&mut self) {
         self.hist_re.fill(0.0);

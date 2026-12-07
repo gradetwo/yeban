@@ -210,6 +210,15 @@ impl TrueStereoConvolution {
         }
     }
 
+    /// 四条卷积核是否全部处于静音静止态。
+    #[inline]
+    pub(crate) fn is_idle_silent(&self) -> bool {
+        self.kernels[0][0].is_idle_silent()
+            && self.kernels[0][1].is_idle_silent()
+            && self.kernels[1][0].is_idle_silent()
+            && self.kernels[1][1].is_idle_silent()
+    }
+
     /// 原地处理一个**交错立体声**块（`[L, R, L, R, …]`），返回处理的**帧**数。
     ///
     /// 语义（与 [`Convolution::process`] 逐条对齐）：
@@ -224,6 +233,9 @@ impl TrueStereoConvolution {
     pub fn process(&mut self, block: &mut [f32]) -> usize {
         let frames = (block.len() / 2).min(CONV_BLOCK_FRAMES);
         if !self.configured || frames == 0 {
+            return frames;
+        }
+        if self.is_idle_silent() && block[..2 * frames].iter().all(|&s| s.to_bits() == 0) {
             return frames;
         }
 
