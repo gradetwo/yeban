@@ -316,6 +316,9 @@ impl LevelDetector {
     /// 空切片等价于静音块：峰值 0、RMS 0，但峰值保持与平滑 RMS 仍在衰减
     /// （这正是"没有信号时表针要落下来"的语义）。
     pub fn analyze(&mut self, samples: &[f32]) -> LevelReading {
+        if samples.iter().all(|&s| s == 0.0) {
+            return self.commit(0.0, 0.0, 0.0, 0.0);
+        }
         let mut peak = 0.0f32;
         let mut sum_squares = 0.0f64;
         for &raw in samples {
@@ -337,6 +340,9 @@ impl LevelDetector {
     /// 长度不等时按较短者工作（实时尾块可能出现），**不 panic**。
     pub fn analyze_stereo(&mut self, left: &[f32], right: &[f32]) -> LevelReading {
         let frames = left.len().min(right.len());
+        if left[..frames].iter().all(|&s| s == 0.0) && right[..frames].iter().all(|&s| s == 0.0) {
+            return self.commit(0.0, 0.0, 0.0, 0.0);
+        }
         let mut peak = 0.0f32;
         let mut peak_l = 0.0f32;
         let mut peak_r = 0.0f32;
@@ -776,6 +782,13 @@ impl TruePeakDetector {
     /// ⇒ 返回值恒 `≥` 该段的样本峰值（判据
     /// [`tests::true_peak_preserves_the_sample_grid`]）。
     pub fn process(&mut self, samples: &[f32]) -> f32 {
+        if self.window[..TRUE_PEAK_TAPS].iter().all(|&s| s == 0.0)
+            && samples.iter().all(|&s| s == 0.0)
+        {
+            self.head = (self.head + TRUE_PEAK_TAPS - (samples.len() & (TRUE_PEAK_TAPS - 1)))
+                & (TRUE_PEAK_TAPS - 1);
+            return 0.0;
+        }
         let mut block_peak = 0.0f32;
         for &raw in samples {
             let sample = sanitize_sample(raw);
