@@ -16,60 +16,76 @@
 
 形态差异（有意）：终端无指针拖拽/像素级命中，框选用键盘矩形等价表达；粘贴落点用 TUI 小节光标（`:seek` 同步移动播放头与光标），⛔ 不新建第二套时间语义。
 
-## 仍未接（大改动，本单不改；逐条登记待立 issue）
+## 已落（审计时仍开着，后续单已补齐）
 
-### TUI-EDIT-GAP-001：加选 / 切换选（Shift+Click / Ctrl+Click 等价）
-- 现状：`v` 只能整体重算一个矩形；没有“保留旧选、把新命中并进去 / 从旧选里摘掉”的键义。
-- 为什么大：要新增 TUI 选择模式（并集/差集）与视觉反馈，且不能和 `Shift+←/→`（时值）、`Alt+↑/↓`（音量）冲突；需先定键位规范。
-- 建议落点：`clip_selection` / `note_selection` 的并差集原语进共享核心，TUI 只做键义。
+### TUI-EDIT-GAP-001：加选 / 切换选（Shift+Click / Ctrl+Click 等价）——已落（T-FIX-1538）
+- 现状：已接。裸 `v` 仍是 Replace（覆盖旧选）；`Shift+V` 是 Union（旧选 ∪ 新命中）；
+  `Ctrl+Shift+V` 是 Subtract（旧选 − 新命中）。裸 `Ctrl+V` 继续留给 GUI 粘贴，⛔ 不被框选抢走。
+- 落点：共享原语 `bridge::SelectionCombineMode` / `selection_combine`
+  （`crates/yeban-app/src/bridge.rs:12093-12122`）；TUI 键义在
+  `crates/yeban-tui/src/app.rs:7527-7552`，统一落到 `toggle_visual_selection_with_mode`
+  （`app.rs:3256`），片段框选与音符框选共用。
+- 判据：`crates/yeban-tui/tests/tui_add_toggle_selection.rs` 共 6 个 `#[test]`
+  （覆盖 Replace / Union / Subtract / `Ctrl+V` 不抢）。
 
-### TUI-EDIT-GAP-002：片段跨轨拖拽（`Op::MoveClipPlacementToTrack`）
-- 现状：TUI 只能 `H/L` 横向平移，不能把片段搬到另一条轨；GUI 拖拽可跨轨。
-- 为什么大：终端里需要“目标轨游标 + 确认”两段式手势，且要处理目标轨类型/主总线拒绝、组内跨轨相对行、与 `Alt+↑/↓` 音量键的冲突；属于新交互设计，不是一行键位。
-- 建议落点：先出键位/交互 ADR，再把跨轨 op 构造进共享核心。
-- **T-FIX-1539 已落（交互定案）**：片段网格焦点下裸 `w` 进入两段式模式；进入时冻结当前片段身份集与源行，`j/k` 只移动**选中轨高亮**（目标轨），`Enter` 一次性提交、`Esc` 取消并还原高亮。目标行取 `display_track_ids()`（主总线只在末尾显示，不在目标集内）；组内所有成员共用“目标行 − 源行”的同一行位移，任一成员越界或目标类型不符则**整组**拒绝、工程不动、高亮还原。类型口径：MIDI 片段只进 MIDI 轨，音频片段可进 Audio / AuxReturn。`Alt+↑/↓` 仍是音量键，`Alt+Shift+↑/↓` 仍是轨高；`w` 不带修饰，故与二者无冲突；裸 `m` 已被共享表的片段静音占用，`w` 在共享表与 Vi 导航层都未占，不与 `M`/`S` 冲突。
+### TUI-EDIT-GAP-002：片段跨轨拖拽（`Op::MoveClipPlacementToTrack`）——已落（T-FIX-1539）
+- 现状：已接。`H/L` 仍是横向平移；片段网格焦点下裸 `w` 进入“目标轨高亮 + Enter 确认”的
+  两段式手势。进入时冻结当前片段身份集与源行，`j/k` 只移动**选中轨高亮**，`Enter`
+  一次性提交、`Esc` 取消并还原高亮。目标行取 `display_track_ids()`（主总线只在末尾显示，
+  不在目标集内）；组内所有成员共用“目标行 − 源行”的同一行位移，任一成员越界或目标类型
+  不符则**整组**拒绝、工程不动、高亮还原。
+- 落点：`begin_clip_move_to_track` / `commit_clip_move_to_track`
+  （`crates/yeban-tui/src/app.rs:3835`、`3907-3970`）；提交 op 为
+  `Op::MoveClipPlacementToTrack`（`app.rs:3970`）。
+- 键位边界：`Alt+↑/↓` 仍是音量、`Alt+Shift+↑/↓` 仍是轨高；裸 `w` 不带修饰，且 `m`
+  已被片段静音占用，故与共享表不冲突。判据：`crates/yeban-tui/tests/tui_cross_track.rs`
+  共 4 个 `#[test]`。
 
-### TUI-EDIT-GAP-003：片段边缘拖拽裁剪 / loop / fade 手柄
-- 现状：TUI 只支持 `Shift+←/→` 按吸附网格改时值；GUI 的边缘拖拽、循环区、淡入淡出在终端没有对应命中区。
-- 为什么大：这些是鼠标几何手势，终端需改成命令/多步键义；fade/loop 的模型 op 与 GUI 投影也要一并对齐。
-- 建议落点：单独一票，先审 GUI 哪些手柄真的写模型（⚠ 不得把只改视图态的手柄算进来）。
+## 仍未接（剩下的是循环区表示与 Session 播放权回归）
 
-### TUI-EDIT-GAP-004：Session 视图量化触发 / Back-to-Arrangement
-- 现状：台账第 176 行已记，TUI 只有 F5/F6 视图切换与场景矩阵；量化触发与回编曲未接。
-- 为什么大：依赖引擎会话语义（`ROAD-M2-*` 剩余），不是 TUI 界面层能单独补的。
-- 建议落点：随 SessionRuntimeState 单独开票，⛔ 不在本单硬接。
+### TUI-EDIT-GAP-003：片段边缘拖拽裁剪 / loop / fade 手柄——trim/fade 已落，loop 表示未接
+- 现状：GUI 编曲区已有左右缘裁剪命中区（`clip-<ulid>-trim-left` / `-trim-right`，
+  `crates/yeban-app/ui/arrangement.slint:3413` / `:3452`）和淡入/淡出手柄
+  （`-fade-in-handle` / `-fade-out-handle`，同文件 `:3323` / `:3366`），回调为
+  `clip-trim-*` / `clip-fade-*`（`:668-676`）。模型落点分别是
+  `host::clip_trim_ops_for`（`crates/yeban-app/src/host.rs:48426`）和
+  `host::clip_fade_ops_for_many`（`host.rs:48031`）。TUI 对应命令
+  `:clipedit trim right|extend`、`:clipedit fade in|out` 已接。
+- 仍未接：GUI 循环区仍是只读视图带 `cycle-range-band`
+  （`arrangement.slint:1137`），没有拖拽回调；可编辑 loop 表示仍受
+  `docs/adr/ADR-0060-loop-repeat-ui-representation.md` 的 `Proposed` 约束。TUI 的
+  `:clipedit loop` 已能写模型（`host::clip_loop_ops_for_many`，`host.rs:47779`），但终端
+  没有对应的指针手柄。
+- 建议落点：只等循环区的可编辑表示（ADR-0060）定稿；trim/fade 不再登记为缺口。
+
+### TUI-EDIT-GAP-004：Session 视图量化触发 / Back-to-Arrangement——量化已落，回编曲未接
+- 现状：TUI 的场景启动已接量化：`launch_selected_scene`（`app.rs:5593`）现读
+  `project.transport.launch_quantization`，组装 `SceneLaunchRequest` 后调用
+  `host.queue_scene_launch`（`app.rs:5603-5610`）；`:scene launch` / Session 视图
+  `Enter` 都走这一条入口。量化触发不再是缺口。
+- 仍未接：Back-to-Arrangement 的**播放权回归**。GUI 的 `on_back_to_arrangement`
+  体内只有 `ui.set_arrangement_view(true)`（`crates/yeban-app/src/host.rs:16281-16288`），
+  是纯视图切换；TUI 没有回编曲入口，`SessionRuntimeState` 也没有播放权字段。该项随
+  `T-FIX-2012326` 的引擎语义单处理，⛔ 不在 TUI 界面层硬接。
 
 ### 明确不做（非缺口）
 - VST3 / 插件宿主不接 TUI（票面明令）；也不往 TUI 加插件宿主。
 - ui/tree、截图、事件注入等测试端口协议面不属于“编曲编辑对齐”，仍按台账 PENDING 行保留。
 
 
-## T-FIX-1540 落地与审计更正（2026-11-30，main `c2f84465e0c4f94a4e8d4e93caa6e7fd507ab359`）
+## T-FIX-1540 落地与审计更正（2026-11-30 首轮；2026-12-07 复核）
 
-**审计更正**：TUI-EDIT-GAP-003 的“GUI 的边缘拖拽、循环区、淡入淡出手柄”在活尖端
-**没有对应的写模型命中区**，逐条证据：
+首轮基线：main `c2f84465e0c4f94a4e8d4e93caa6e7fd507ab359`。首轮结论“GUI 只有整块拖动面，
+没有 trim / fade / loop 命中区”在 **2026-12-07 的 main `5ddf5e72f` 已过期**：左右缘裁剪与
+fade 手柄已落，只有循环区仍是无拖拽回调的视图带。当前口径如下：
 
-- `crates/yeban-app/ui/arrangement.slint:2585-2668`：片段体只有一个整块拖动面
-  `clip-<ulid>-body`，`clip-touch` 只接 `clip-drag-grab/move/release/cancel`；没有左右缘
-  命中区，也没有淡入淡出手柄。
-- `crates/yeban-app/ui/arrangement.slint:922`：`cycle-range-band` 只在
-  `is-looping && cycle-end-px > cycle-start-px` 时画一条视图带，没有拖拽回调。
-- `crates/yeban-app/ui/transport_bar.slint:1149` 的「按选区设循环」落到
-  `host.rs:11325` 的 `apply_loop_range_from_selection`，只写
-  `cycle_start_ticks/cycle_end_ticks/cycle_enabled`（`host.rs:11350-11352`）—— 是**走带视图态**，
-  不是 `ClipPlacement::loop_config`。
-- 全 UI 目录 `grep fade` 只命中推子（fader），没有片段淡入手柄/可视化。
-- GUI 真正写模型的片段几何只有 `D-UI-17` 的 `Shift+←/→` 时值；`host.rs` 的 `clip_duration_ops_for` 共享时长构造点注释明确写着“拖动裁剪右缘是另一票（要新加命中区，会动默认帧）”。
-
-**因此本单只落模型层真实存在的操作，不补假 GUI 开关**：
-
-| 操作 | 模型 op | TUI 入口 | 判据 |
+| 操作 | 模型 op / 构造点 | GUI 命中区 | TUI 入口 |
 | :--- | :--- | :--- | :--- |
-| 右缘裁剪 / 延长 | `SetClipPlacementDuration` | `:clipedit trim right <ticks>` / `:clipedit extend <ticks>` | `tui_clip_handles.rs`：改模型 + 一步撤销 + 1 tick 下限拒绝 |
-| 片段 loop | `SetClipPlacementLoop` | `:clipedit loop <start> <end>` / `on` / `off` | 同上：区间写入、关闭保留区间、越界/无区间拒绝、一步撤销 |
-| 片段 fade | `SetClipPlacementFade` | `:clipedit fade in\|out <ticks\|off>` | 同上：只写一侧、in+out 和越界拒绝、MIDI 拒绝、一步撤销 |
+| 左缘裁剪 | `clip_trim_ops_for(..., ClipTrimEdge::Start, ...)`（`host.rs:48426`；改起点/时值/素材内起点，MIDI 音符重排） | `clip-<ulid>-trim-left`（`arrangement.slint:3413`） | `:clipedit trim left` 仍**拒绝**：TUI 命令入口未接，⛔ 不是模型缺 op |
+| 右缘裁剪 / 延长 | `SetClipPlacementDuration`（`clip_duration_ops_for`，`host.rs:48342`） | `clip-<ulid>-trim-right`（`arrangement.slint:3452`） | `:clipedit trim right <ticks>` / `:clipedit extend <ticks>`（`tui_clip_handles.rs`） |
+| 片段 loop | `SetClipPlacementLoop`（`clip_loop_ops_for_many`，`host.rs:47779`） | 仅 `cycle-range-band` 视图带（`arrangement.slint:1137`）；可编辑表示受 ADR-0060 Proposed 约束 | `:clipedit loop <start> <end>` / `on` / `off`（`tui_clip_handles.rs`） |
+| 片段 fade | `SetClipPlacementFade`（`clip_fade_ops_for_many`，`host.rs:48031`） | `clip-<ulid>-fade-in-handle` / `-fade-out-handle`（`arrangement.slint:3323` / `:3366`） | `:clipedit fade in\|out <ticks\|off>`（`tui_clip_handles.rs`） |
 
-左缘裁剪**未落**：`MoveClipPlacement` 只写 `start_tick`，`source_start_samples` 只有
-`AddClipPlacement` 载荷能写，MIDI 音符也没有“整体左移并裁掉”的原子 set；因此
-`:clipedit trim left` 响亮拒绝，不造半截命令。GUI 侧的可编辑循环区仍受
-`docs/adr/ADR-0060-loop-repeat-ui-representation.md` 的 `Proposed` 约束（本单不改 GUI 表示）。
+左缘裁剪的 TUI 拒绝文案已同步为“命令入口未接”（`crates/yeban-tui/src/app.rs:2159-2162`），
+⛔ 不再写成“模型没有原子 op、GUI 也没有左缘命中区”。循环区仍是 GUI 侧唯一未落的可编辑
+手势，待 `docs/adr/ADR-0060-loop-repeat-ui-representation.md` 定稿。

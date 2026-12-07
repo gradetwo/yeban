@@ -2130,17 +2130,19 @@ impl App {
 
     /// `:clipedit`（别名 `:ce`）命令族：终端里对**真实写模型**的片段手柄做等价操作。
     ///
-    /// 审计结论（T-FIX-1540）：当前 main 的 GUI 编曲区只有片段整体拖动/框选
-    /// （`arrangement.slint` 的 `clip-*-body`），**没有** trim / fade / loop 命中区；
-    /// `cycle-range-band` 是视图带。GUI 侧唯一写模型的是右缘时值（`D-UI-17` 的
-    /// `Shift+←/→`），所以这里只承诺模型层真有的操作：
+    /// 审计结论（T-FIX-2014303 复核，订正 T-FIX-1540）：GUI 编曲区已有片段整体拖动/框选
+    /// （`arrangement.slint` 的 `clip-*-body`），以及左右缘 trim 与 fade in/out 命中区
+    /// （`clip-*-trim-*` / `clip-*-fade-*`），分别走 `host::clip_trim_ops_for` /
+    /// `clip_fade_ops_for_many`；只有 `cycle-range-band` 仍是视图带（可编辑 loop 表示受
+    /// ADR-0060 约束）。所以这里承诺与 GUI 同源、且模型层真有的操作：
     /// - 右缘时值 → `SetClipPlacementDuration`（共享 `clip_duration_ops_for_many`）；
     /// - loop → `SetClipPlacementLoop`（共享 `clip_loop_ops_for_many`）；
     /// - fade → `SetClipPlacementFade`（共享 `clip_fade_ops_for_many`，仅音频）。
     /// - overlaps → 读模型规划器的包含式重叠诊断，显示"无 XF + duck"（T-FIX-2002200）。
     ///
-    /// 左缘裁剪没有原子模型 op（`MoveClipPlacement` 只写 start，`source_start_samples`
-    /// 与 MIDI 音符都没有 set 变体），因此**响亮拒绝**，不造“看起来能裁”的假命令。
+    /// 左缘裁剪的模型与 GUI 命中区都已落（`clip_trim_ops_for` 的 `ClipTrimEdge::Start`、
+    /// `clip-<ulid>-trim-left`），但本命令族还没有把左侧换算接到这条模型批；因此仍
+    /// **响亮拒绝**，不造只有半截接线的假命令。
     fn command_clip(&mut self, rest: &str) {
         let args: Vec<&str> = rest.split_whitespace().collect();
         let Some(kind) = args.first().copied() else {
@@ -2155,7 +2157,7 @@ impl App {
                 let mut tail = &args[1..];
                 if tail.first() == Some(&"left") {
                     self.log_line(
-                        "片段左缘裁剪未落：模型没有“改起点 + 素材内起点/音符”的原子 op，GUI 也没有左缘命中区；不加假命令"
+                        "片段左缘裁剪的 TUI 命令入口未接：模型与 GUI 已落（`clip_trim_ops_for` 的 `ClipTrimEdge::Start`、`clip-<ulid>-trim-left` 命中区），但本命令族还没接左侧换算；不加半截命令"
                             .to_owned(),
                     );
                     return;
