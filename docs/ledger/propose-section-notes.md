@@ -10,7 +10,7 @@
   - `docs/adr/ADR-0001-workspace-topology-and-version-pinning.md` **D27**（= `HD-12`：`Op` 23 → 27，
     `AddClip`/`RemoveClip`/`AddRoutingNode`/`RemoveRoutingNode` 追认）、**D43**（没有兼容包袱 ⇒ 旧假设该删就删）、
     **D25**（错误码联集 20 值，不许发明新码）、**D12**（同族的两个删除变体）
-  - `schemas/ops.schema.json`（27 变体契约）、`schemas/mcp-tools.schema.json`（工具契约）
+  - `schemas/ops.schema.json`（82 变体契约；活尖端 96b50323b 实测，`ops.rs` 枚举与 schema `op` oneOf 均为 82；27 为 `ADR-0001` D27 当时扩集到的旧数）、`schemas/mcp-tools.schema.json`（工具契约）
   - 承接：`docs/ledger/tools-domain-notes.md` 的 **needs-1** / **boundary-1**、
     `docs/ledger/mcp-render-notes.md` 的 **needs-4**
 
@@ -29,7 +29,7 @@
 | `crates/yeban-mcp/src/domain/section_build.rs` | **新增** | 真实的骨架生成器：段落 / 片段池条目 / 摆放 / 音轨 / 路由节点 / 路由边。**零重依赖**（只用 `yeban-model` + `serde_json` + `std`），因此本机可用裸 `rustc --edition 2024 --test` 真跑 |
 | `crates/yeban-mcp/src/domain/section.rs` | **重写为适配层** | 只剩两件事：`BuildFault` → `Fault`（`error_code` 穷举映射）、`Op` → JSON。**删掉**模块头里"`Op` 全集没有 AddClip/AddRoutingNode"的两条断言与 `SectionPlan::preview()` 里写死的 `unwired` 字符串 |
 | `crates/yeban-mcp/src/domain/mod.rs` | 少量接线 | ① 注册 `pub mod section_build`；② `draft_unwired` 从**真实 `opKinds`** 推导（不再写死）；③ `Plan::Propose` 预览与提案响应新增 `willCreate`（从同一份 `ops` 派生，"将要做什么"与"真的做了什么"不可能漂移） |
-| `crates/yeban-mcp/tests/tools_e2e.rs` | **判据更新 + 新增** | 旧断言（`unwired == ["clipPoolEntries","routingEdges"]`）反转成 `unwired == []`；新增 5 条端到端判据（骨架增量 / 连接方向与类型 / 逐字节逆操作 / dryRun 预览 / 缺件错误 / 幂等 / 输入→输出） |
+| `crates/yeban-mcp/tests/tools_e2e.rs` | **判据更新 + 新增** | 旧断言（`unwired == ["clipPoolEntries","routingEdges"]`）反转成 `unwired == []`；新增 6 条端到端判据（骨架增量与连接方向与类型 / 逐字节逆操作 / dryRun 预览 / 缺件错误 / 幂等 / 输入→输出） |
 | `crates/yeban-mcp/verify/section_pure.rs` | **新增** | 本机验证脚手架：`#[path]` 引入**真实源文件**（`section_build.rs` + `ids.rs`）+ 3 条独立口径的对抗性判据 |
 
 **没有**新增任何第三方依赖、**没有**改 `Cargo.toml` / `Cargo.lock` / `schemas/**` / 其它 `crates/**`。
@@ -38,7 +38,7 @@
 
 ## 2. `Op` 的选择与理由（先读再写，不假设）
 
-先读 `crates/yeban-model/src/ops.rs`（**只读**）确认 27 个变体里到底有什么、每个变体的
+先读 `crates/yeban-model/src/ops.rs`（**只读**）确认 82 个变体里到底有什么、每个变体的
 `precondition` 要求哪些**真实存在**的 id：
 
 | §7.2 的能力 | 用的 `Op` | 它自己声明的前置条件（实测） | 本线的顺序处置 |
@@ -129,9 +129,8 @@ edges:
 
 ### 3.1 材料从哪来（**本地裁决**，规范没给）
 
-`yeban_propose_section` 的输入里**没有**任何"材料"参数（§7.2 只给
-`sectionName/stylePreset/bars/scale`），而每个声部必须有一条**真实**片段池条目
-（`AddClipPlacement` 的前置条件要求片段已在池里）。本线的口径：
+`yeban_propose_section` 的输入**现已接受**材料参数：`materialClipIds`（每个声部各给一条，见下）与 `materialSource`（`theory` / `project`，见 §7.2）。**未指定材料时**的回退口径（本线原口径，仍有效）：每个声部必须有一条**真实**片段池条目
+（`AddClipPlacement` 的前置条件要求片段已在池里）。回退规则：
 
 1. **材料** = `clip_pool` 里 `ClipContent::Midi` 且**至少一个音符**的条目，按 `BTreeMap` 键序（确定序）；
    空 MIDI 片段**不是**材料（它不携带音乐内容）；
@@ -167,8 +166,7 @@ edges:
 `unwired` **自己**把对应键报回来（§8 的注入 1/2 就是这么变红的）。
 
 **仍然真实存在的缺口**（不藏在 `unwired` 里，而是**明确错误**）：
-`clip_pool` 里没有可用材料 ⇒ `CLIP_NOT_FOUND`。理由很硬：没有任何 MCP 工具能创建片段池条目
-（`yeban_edit_notes` 需要**已存在**的 `clipId`）。⇒ 登记为 **needs-2**（见 §9）。
+`clip_pool` 里没有可用材料 ⇒ `CLIP_NOT_FOUND`。⚠ 原理由已过期：`yeban_import_audio` / `yeban_import_midi` 现已能以 `Op::AddClip` 创建片段池条目（另见 `yeban_edit_notes` 的 `create: true` 创建路径），空池须先由导入/创建路径准备材料。空池仍如实报 `CLIP_NOT_FOUND`（行为保留）。⇒ 见 §9 **needs-2**（已关闭）。
 
 ---
 
@@ -217,7 +215,7 @@ edges:
 | vii | `tools_e2e.rs::propose_section_without_usable_material_is_a_clear_clip_not_found` | ⑤ 端到端 `CLIP_NOT_FOUND` + `data.missing` + 不留提案 + 不改字节 |
 | viii | `tools_e2e.rs::propose_section_same_idempotency_key_does_not_duplicate_the_skeleton` | ⑥ 同键第二次 `replayed: true`、同一条提案、合并后只有 4 个声部 |
 | ix | `tools_e2e.rs::propose_section_outputs_track_the_inputs` | ⑦ 端到端：调式移调（保音级）/ 声部名 / 小节跨度 / 摆放时值 |
-| x | 既有 `reject_keeps_a_traceable_record_and_blocks_merging`、`idempotent_merge_does_not_apply_the_batch_twice`、`dry_run_previews_match_what_the_real_call_commits`、`proposal_ops_are_reversible_through_the_model_inverse`、`every_emitted_error_code_is_inside_the_contract_enum` | ⑨ 提案线（propose → merge/reject）语义**未被破坏** |
+| x | 既有 `reject_keeps_a_traceable_record_and_blocks_merging`、`idempotent_merge_does_not_apply_the_batch_twice`、`dry_run_preview_matches_what_the_real_call_commits`、`proposal_ops_are_reversible_through_the_model_inverse`、`every_emitted_error_code_is_inside_the_contract_enum` | ⑨ 提案线（propose → merge/reject）语义**未被破坏** |
 
 ---
 
@@ -282,7 +280,7 @@ CI 侧对应的机械保护是 `tools_e2e.rs::propose_section_creates_a_real_sec
 | # | 边界 | 说明 |
 | :--- | :--- | :--- |
 | boundary-A | ~~调式只用了主音音级，没有用调式音阶结构~~ ⛔ **本行已过期**（2026-10-31 现读改正） | 调式语义**早就进了生成路径**：`domain/section_build.rs:97` 的映射表 ＋ `section_build.rs:841 snap_into_scale`（`scale.contains(pitch)` 不成立时收拢到最近音阶音，平局优先下行）⇒ `D dorian` ≠ `D minor`。机器读数 = 常驻判据 `verify/section_pure.rs::dorian_and_minor_differ_exactly_by_the_sixth`（逐音断言 `pitches("D dorian") == [62, 65, 69, 71, 74]`）。本行原本写"`scale` 只决定移调锚点 ⇒ 两种调式产物逐字节相同"，那句话会把下一个读者支出去做一遍**已经做完**的事 —— 与 `section.rs` 头注释里那两条过期自我限制（`ADR-0001` D43）同一族缺陷 |
-| boundary-B | 声部音轨**没有设备/乐器** | 骨架只有音轨 + 片段 + 连接，没有 `InsertDevice`（那个变体**存在**，但"给哪个声部装什么乐器"是编排决策，规范没给）。⚠ 本行原写"因此骨架还**发不出声**" —— ⛔ **假话**，已由 2026-10-31 现读推翻：`domain/render.rs:3826-3838` 给 `(未绑采样器, 有音符, 无音频片段)` 的源种类是 `kind="engine-instrument"`（`ADR-0011`/`#268` 起 MIDI 音源 = `yeban-engine::SynthEngine`，与界面/CLI 同一音色），`"silent"` 只留给**既无音符也无可渲染音频**的源 ⇒ 骨架**能出声**，缺的只是"逐声部的音色选择"（登记为 `ADR-0055`／`G3`，人类裁决面）。机器读数见常驻判据 `section_pure.rs::proposed_part_tracks_carry_notes_but_zero_devices` |
+| boundary-B | 声部音轨**各带一台发声设备**（`Op::InsertDevice`） | 每条声部音轨建一台设备并推入 `Op::InsertDevice`（T-FIX-654：旋律声部 = 内置合成器，鼓声部 = 鼓机，与 `AddTrack` 同一批）。⚠ 本行原先声称声部音轨无设备/乐器、"因此骨架还**发不出声**" —— ⛔ **假话**：前者已被 T-FIX-654 超越，后者已由 2026-10-31 现读推翻（`domain/render.rs` 给 `(未绑采样器, 有音符, 无音频片段)` 的源种类是 `kind="engine-instrument"`，骨架**能出声**）。缺的只是"逐声部的音色选择"（设备按规则指派，不是逐声部自由音色选择；登记为 `ADR-0055`／`G3`，人类裁决面）。机器读数见常驻判据 `section_pure.rs::proposed_part_tracks_carry_notes_and_one_sound_source_each`（旧名 `proposed_part_tracks_carry_notes_but_zero_devices` 已退役） |
 | boundary-C | 骨架**不在 Session View 建场景** | §7.2 只说"章节配器骨架与声部连接"，没有要求 `SceneV3`。`SetScene`（`old_scene: None`）表达得了，本线没做 |
 | boundary-D | 材料是**拷贝**而不是引用 | 每个声部拿到独立片段（音符身份派生），因此改一个声部不影响别的声部 —— 这是编排骨架想要的行为，但意味着 `clip_pool` 会长 N 条 | 
 | boundary-E | 装配方案本身没有规范依据 | "轮转分配材料 + 等音类移调 + 八度折叠"是**本地裁决**（§7.2 只给四个入参）。机制（未知预设 `STYLE_NOT_FOUND`、缺材料 `CLIP_NOT_FOUND`、不可逆则不许提交）是承重的；**具体分配算法**可替换 |
@@ -291,9 +289,9 @@ CI 侧对应的机械保护是 `tools_e2e.rs::propose_section_creates_a_real_sec
 
 | # | 项 | 性质 | 建议 |
 | :--- | :--- | :--- | :--- |
-| **needs-1** | **风格/声部表 + 调式语义是否应从 `yeban-theory` 取** | 集成者要求登记（本线**没有**接线，也**不建议**本线接线） | 现状：风格/声部来源仍是 `section.rs`（原 `:45`，现 `section_build.rs`）的**本地 4 行表**；调式语义只有 `NOTE_PITCH_CLASSES` 与 `MODES` 字符串白名单。`yeban-theory` 里**有**对应的真语义：`yeban_theory::genre::{GenreLibrary::get(id)/ids()/search()}`、`GenreRule::primary_scale(tonic)`、`GenreRule::sketch(…)`、`GenreRule::chords(tonic)`、`yeban_theory::scale::{Scale::parse, ScaleKind, Scale::pitch_classes, Scale::contains, Scale::degree_of, Scale::diatonic_triads}`、`yeban_theory::progression::{Progression::parse, Progression::expand}`、`yeban_theory::voice_leading::*`。**具体缺的语义**：① 预设 id → 声部名的映射（`GenreLibrary::ids()` 的 id 与 `STYLE_PRESETS` 的四个名字未必同名）；② "调式 → 可用音级集合"（判据要用的正是 `Scale::pitch_classes/contains`）；③ 声部数/音域/密度的编排提示。**为什么本线不做**：接线要改 `crates/yeban-mcp/Cargo.toml` 的依赖边，而 `yeban-theory` 目前**零消费者** ⇒ 会动 `Cargo.lock`（本线禁改），且 `GenreRule` 的语义（流派规则/出处）与"声部名预设"是否对得上必须先读清楚。**留给集成者排期。** |
-| **needs-2** | **`clip_pool` 的"材料创建"没有工具** | 真实能力缺口 | 空池工程做不了配器（本线如实报 `CLIP_NOT_FOUND`）。`Op::AddClip` 在模型层已可表达，但**没有任何 MCP 工具**让 Agent 把一条片段放进池子（`yeban_edit_notes` 需要已存在的 `clipId`；`yeban_save_project` 只能保存既有内容）。建议：要么在 §7.2 层面给 `yeban_edit_notes`/新工具一个"创建片段"的形状，要么明确"配器前必须由人/导入路径准备材料" |
-| **needs-3** | `ADR-0001` **D27** 的"问题陈述"里仍写着"那条工具只能返回 `data.unwired = [...]`" | 文档时效 | 那是**历史问题陈述**（裁决本身已把 4 个变体追认进全集），但今天读起来像是现状。`docs/adr/**` 本线**不改**（禁改），建议集成者按 D43 就地改写为"已由 `line/propose-section` 接线" |
+| **needs-1** | **风格/声部表 + 调式语义是否应从 `yeban-theory` 取** | ✅ **已接线**（本线之后落地；本线当时**没有**接线） | 现状：`yeban-mcp` 已依赖 `yeban-theory`（`crates/yeban-mcp/Cargo.toml:80`，依赖方向 `yeban-mcp -> yeban-theory`）；`section_build.rs` 已用 theory 语义——风格预设取自 `GenreLibrary::ids()`（现 182 个流派）、调式语义用 `TheoryScale::pitch_classes` / `TheoryScale::contains`（`D dorian` ≠ `D minor` 的来源）、风格声部数取自流派和弦构成音数。**本线当时**（2026-10-05）确实未接线：风格/声部来源是本地 4 行表，调式语义只有 `NOTE_PITCH_CLASSES` 与 `MODES` 字符串白名单，且 `yeban-theory` 当时**零消费者**（接线会动 `Cargo.lock`，本线禁改）。**留给集成者排期**一句已由后续接线关闭。 |
+| **needs-2** | **`clip_pool` 的"材料创建"没有工具** | ✅ **已关闭**（能力缺口已由导入/创建路径填上） | 空池工程仍如实报 `CLIP_NOT_FOUND`（行为保留）。但**已能创建池条目**：`yeban_import_audio` / `yeban_import_midi` 以 `Op::AddClip` 建池条目（见 §4）；`yeban_edit_notes` 另有 `create: true` 创建路径。原建议的后一半仍是现行口径：**配器前必须由导入/人工路径准备材料**（空池不自动造材料）。 |
+| **needs-3** | `ADR-0001` **D27** 的"问题陈述"里仍写着"那条工具只能返回 `data.unwired = [...]`" | ✅ **已关闭（2026-10-07，`da377c62f`）** | D27 已有 "✅ **已解决（2026-10-05，`line/propose-section`）**" 注记（`ADR-0001` :270-276）：限制已解除，列出接线位置与判据，并按 D43 把"只能返回 unwired"更正为"当时的问题陈述"。本行建议的措辞（"已由 `line/propose-section` 接线"）与实际注记实质相同。 |
 | **needs-4** | `willCreate` 只汇总**六类结构实体** | 本地决策 | `summarize_ops` 覆盖 `SetSection/AddTrack/AddClip/AddClipPlacement/AddRoutingNode/ConnectRouting`；`AddNote`（音符）与自动化点仍只在 `ops` 全量载荷里。若下游要"按实体类预览音符增量"，需要扩展（`AddNote` 的载荷格式已可表达） |
 | **needs-5** | `MAX_BARS` / `MAX_PARTS` / 四个预设 / 色板 / `NOTE_PITCH_CLASSES` | 本地决策（承接 `tools-domain-notes` needs-6） | 机制承重、内容可替换；接线理论库时只改 `section_build.rs` 的常量与材料装配函数 |
 
@@ -355,7 +353,7 @@ CI 侧对应的机械保护是 `tools_e2e.rs::propose_section_creates_a_real_sec
 | 文件 | 状态 | `+` / `-` |
 | :--- | :--- | ---: |
 | `crates/yeban-mcp/src/domain/section_build.rs` | **新增** | +1420 / -0 |
-| `crates/yeban-mcp/tests/tools_e2e.rs` | 改（1 条反转 + 5 条新增 + 3 个夹具 + CI 修正） | +501 / -2 |
+| `crates/yeban-mcp/tests/tools_e2e.rs` | 改（1 条反转 + 6 条新增 + 3 个夹具 + CI 修正） | +501 / -2 |
 | `crates/yeban-mcp/verify/section_pure.rs` | **新增**（本机脚手架） | +157 / -0 |
 | `crates/yeban-mcp/src/domain/section.rs` | 重写为适配层 | +147 / -390 |
 | `crates/yeban-mcp/src/domain/mod.rs` | 模块注册 + `draft_unwired` 推导 + `willCreate` | +31 / -2 |
