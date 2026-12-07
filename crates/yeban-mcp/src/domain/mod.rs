@@ -1716,6 +1716,14 @@ pub enum Plan {
         /// 已经组装好的清单（`proposals` / `openCount` / `totalCount` / `mergeTool` / `note`）。
         data: Value,
     },
+    /// `yeban_audition_proposal`（**只读**）：对未合并提案做 dryRun 试听渲染。
+    ///
+    /// `data` 在 `plan` 里就组装好（base64 WAV + 实测读数）；`apply` 原样回传，
+    /// 不写盘、不改提案记录、不推进提交图谱。
+    AuditionProposal {
+        /// 已经组装好的试听回执（renderer / sha256 / frames / truePeakDbtp / wavBase64）。
+        data: Value,
+    },
     /// `yeban_list_instruments`（**只读**，审计 `N13`）：会话 SFZ registry 的枚举。
     /// `data` 在 `plan` 里组装好（`apply` 原样回传，一位都不改）。
     ListInstruments {
@@ -1986,6 +1994,7 @@ impl Plan {
             Self::EngineState { .. } => "engine_state",
             Self::LaunchScene { .. } => "launch_scene",
             Self::ListProposals { .. } => "list_proposals",
+            Self::AuditionProposal { .. } => "audition_proposal",
             Self::ListInstruments { .. } => "list_instruments",
             Self::SavePreset { .. } => "save_preset",
             Self::ImportAudio { .. } => "import_audio",
@@ -2062,6 +2071,8 @@ impl Plan {
             | Self::EngineState { .. }
             // 未合并提案清单也**只读**（不动工程、不动提案记录）。
             | Self::ListProposals { .. }
+            // 提案盲听只渲染克隆体（不写盘、不改提案、不动图谱）。
+            | Self::AuditionProposal { .. }
             // 会话乐器清单同样只读（枚举会话 registry）。
             | Self::ListInstruments { .. }
             // 用户预制另存只写用户库（不改工程、不动图谱）。
@@ -2168,6 +2179,8 @@ impl Plan {
             | Self::EngineState { .. }
             // 未合并提案清单也**只读**（不动工程、不动提案记录）。
             | Self::ListProposals { .. }
+            // 提案盲听只渲染克隆体（不写盘、不改提案、不动图谱）。
+            | Self::AuditionProposal { .. }
             // 会话乐器清单同样只读（枚举会话 registry）。
             | Self::ListInstruments { .. }
             // 用户预制另存只写用户库（不改工程文档）。
@@ -2379,6 +2392,7 @@ impl Plan {
             | Self::RenderMasterStatus { .. }
             | Self::EngineState { .. }
             | Self::ListProposals { .. }
+            | Self::AuditionProposal { .. }
             | Self::ListInstruments { .. }
             // 用户预制另存不改工程内容 ⇒ `dryRun` 的“工程差异”是 `None`。
             | Self::SavePreset { .. }
@@ -2886,7 +2900,9 @@ impl Plan {
             }
             // 未合并提案清单：预览 = 真做（只读工具没有任何差异可预览）。
             // 与 `EngineState` 同一做法：把 `data` 的键合并进预览。
-            Self::ListProposals { data } | Self::ListInstruments { data } => {
+            Self::ListProposals { data }
+            | Self::ListInstruments { data }
+            | Self::AuditionProposal { data } => {
                 if let Value::Object(fields) = data.clone() {
                     for (key, value) in fields {
                         preview.insert(key, value);
@@ -3605,6 +3621,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_query_engine_state" => plan_query_engine_state(domain, call),
         "yeban_launch_scene" => plan_launch_scene(domain, call),
         "yeban_list_proposals" => plan_list_proposals(domain, call),
+        "yeban_audition_proposal" => plan_audition_proposal(domain, call),
         "yeban_list_instruments" => plan_list_instruments(domain, call),
         "yeban_list_presets" => plan_list_presets(call),
         "yeban_apply_preset" => plan_apply_preset(domain, call),
@@ -7423,6 +7440,121 @@ fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `unmerged_proposal_survives_save_and_reopen_and_merges` 等判据钉住。
 /// 已合并 / 已拒绝的记录仍只住在会话内（它们的事实由 `history.dag`
 /// 的合并提交承担），不在恢复面里。
+/// `yeban_audition_proposal`：对未合并提案做 **dryRun 试听**。
+///
+/// 提案分支用 [`proposal_project_after`] 在克隆体上模拟（与真 merge 同一套
+/// `simulate_merge`，⛔ 不另写一份 op 施加），随后复用
+/// [`render::build`] 的**同一条**渲染路径把前 `seconds` 秒渲染成 24-bit WAV。
+/// 渲染产物只在 `RenderArtifact.bytes` 里，`apply` 不写盘 ⇒ 工程、提案记录、
+/// 提交图谱一位都不动。
+fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    require_active(domain)?;
+    let proposal_id = arg_str(call, "proposalId").ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            "yeban_audition_proposal 需要非空字符串 proposalId",
+            serde_json::json!({
+                "field": "proposalId",
+                "reason": "missingProposalId",
+                "hint": "先用 yeban_list_proposals 取 proposals[].proposalId",
+            }),
+        )
+    })?;
+    let id = parse_id(proposal_id, "proposalId")?;
+    let record = domain
+        .proposal(&id)
+        .ok_or_else(|| proposal_not_found(domain, &id))?;
+    if record.status != ProposalStatus::Open {
+        return Err(Fault::domain_with_data(
+            ErrorCode::Conflict,
+            format!(
+                "提案 {id} 状态是 {:?}，只有未合并（open）的提案可以试听",
+                record.status
+            ),
+            serde_json::json!({
+                "proposalId": id.to_canonical_string(),
+                "status": format!("{:?}", record.status),
+                "reason": "proposalNotOpen",
+            }),
+        ));
+    }
+    let summary = record.summary();
+    let seconds = match call.arguments.get("seconds") {
+        None => 10.0_f64,
+        Some(Value::Number(number)) => number.as_f64().ok_or_else(|| {
+            Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                "seconds 必须是有限数字",
+                serde_json::json!({ "field": "seconds", "reason": "invalidSeconds" }),
+            )
+        })?,
+        Some(other) => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                "seconds 必须是数字",
+                serde_json::json!({
+                    "field": "seconds",
+                    "received": other.clone(),
+                    "reason": "invalidSeconds",
+                }),
+            ));
+        }
+    };
+    if !seconds.is_finite() || seconds <= 0.0 || seconds > 30.0 {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("seconds = {seconds} 越界：必须满足 0 < seconds <= 30"),
+            serde_json::json!({
+                "field": "seconds",
+                "min": 0,
+                "max": 30,
+                "reason": "secondsOutOfRange",
+            }),
+        ));
+    }
+    let project_path = domain.active_path().ok_or_else(no_active_project)?;
+    let after = proposal_project_after(domain, proposal_id)?.ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::Conflict,
+            format!("提案 {id} 模拟合并后与当前工程逐字节相同，没有可试听的第二分支"),
+            serde_json::json!({
+                "proposalId": id.to_canonical_string(),
+                "reason": "auditionNoDifference",
+            }),
+        )
+    })?;
+    let mut arguments = serde_json::Map::new();
+    arguments.insert("format".to_owned(), Value::from("wav"));
+    arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
+    let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
+    let artifact = render::build(&after, project_path, &request, domain.now_ms(), domain)?;
+    let mut data = artifact.details();
+    data.insert("audition".to_owned(), Value::from(true));
+    data.insert("dryRunOnly".to_owned(), Value::from(true));
+    data.insert("projectChanged".to_owned(), Value::from(false));
+    data.insert("wroteFile".to_owned(), Value::from(false));
+    data.insert("proposal".to_owned(), summary);
+    data.insert(
+        "audible".to_owned(),
+        Value::from(
+            data.get("truePeakDbtp")
+                .and_then(Value::as_f64)
+                .is_some_and(|peak| peak > -120.0),
+        ),
+    );
+    data.insert(
+        "wavBase64".to_owned(),
+        Value::from(export_midi::base64_encode(&artifact.bytes)),
+    );
+    data.insert(
+        "note".to_owned(),
+        Value::from("试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。"),
+    );
+    Ok(Plan::AuditionProposal {
+        data: Value::Object(data),
+    })
+}
+
 fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // T-FIX-419：`yeban_load_plugin` 以 `autoMerge:false` 创建的提案 kind 是
     // `"plugin"`，必须能被它自己的过滤入口按 kind 列出。
@@ -9224,6 +9356,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::EngineState { .. }
         | Plan::LaunchScene { .. }
         | Plan::ListProposals { .. }
+        | Plan::AuditionProposal { .. }
         | Plan::ListInstruments { .. }
         | Plan::SavePreset { .. }
         | Plan::ExportMidi { .. }
@@ -9362,6 +9495,8 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         }
         // 只读：清单在 `plan` 里就组装好了（`apply` 一位都不改）。
         Plan::ListProposals { data } => Ok(ToolResponse::success(data)),
+        // 只读：渲染已在 plan（&Domain）完成，apply 只把字节回执交出去。
+        Plan::AuditionProposal { data } => Ok(ToolResponse::success(data)),
         Plan::ListInstruments { data } => Ok(ToolResponse::success(data)),
         Plan::SavePreset {
             preset,
@@ -12698,6 +12833,11 @@ mod tests {
             ),
             // 审计 `N13`：会话乐器清单（只读枚举；空 registry 也是合法成功）。
             ("yeban_list_instruments", serde_json::json!({})),
+            // 提案盲听：随机合法 ULID 在当前工程里不存在 ⇒ 响亮 PROPOSAL_NOT_FOUND。
+            (
+                "yeban_audition_proposal",
+                serde_json::json!({"proposalId": "01ARZ3NDEKTSV4RRFFQ69G5FAV"}),
+            ),
             // T-FIX-1145：Logic/ALS 导出 —— 两条都只证明"有规划臂、绝不 -32005"。
             // 落点故意指向**当前可执行文件本身**（一个普通文件 / 把它当父级）⇒
             // 规划阶段在生成任何字节之前就响亮拒绝；正向通路在
@@ -13064,6 +13204,10 @@ mod tests {
                         rendered.contains("providerUnavailable"),
                         "缺 provider 必须带 `providerUnavailable`: {rendered}"
                     );
+                }
+                "yeban_audition_proposal" => {
+                    let fault = outcome.expect_err("不存在的提案不能试听");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::ProposalNotFound));
                 }
                 "yeban_scan_plugins" | "yeban_load_plugin" => {
                     // Wang 2026-11-24：VST3 只接 GUI，两个 MCP 工具硬禁用。
@@ -14635,6 +14779,82 @@ mod tests {
         )
         .expect("带内");
         assert_eq!(value["error"]["code"], "NO_ACTIVE_PROJECT");
+    }
+
+    #[test]
+    fn audition_proposal_renders_audible_wav_without_touching_project_or_graph() {
+        let mut domain = domain_with_assets();
+        let track = fixture_track(&domain);
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.9,
+                }),
+            ),
+        )
+        .expect("创建提案");
+        let proposal_id = created["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+        let project_before =
+            serde_json::to_vec(domain.active_project().expect("工程")).expect("工程可序列化");
+        let head_before = domain.active_head();
+        let commits_before = domain.commit_count();
+        let proposals_before = domain.proposal_count();
+        let revision_before = domain.apply_revision;
+
+        let audition = execute(
+            &mut domain,
+            &call(
+                "yeban_audition_proposal",
+                serde_json::json!({"proposalId": proposal_id, "seconds": 1}),
+            ),
+        )
+        .expect("试听渲染");
+        assert_eq!(audition["status"], "success");
+        assert_eq!(audition["data"]["audition"], true);
+        assert_eq!(audition["data"]["dryRunOnly"], true);
+        assert_eq!(audition["data"]["projectChanged"], false);
+        assert_eq!(audition["data"]["wroteFile"], false);
+        let encoded = audition["data"]["wavBase64"].as_str().expect("base64 WAV");
+        assert!(
+            encoded.starts_with("UklGR"),
+            "必须是 RIFF/WAV 的 base64（UklGR = RIFF）: {}",
+            &encoded[..encoded.len().min(16)]
+        );
+        let frames = audition["data"]["frames"].as_u64().expect("frames");
+        assert_eq!(frames, 48_000, "1 秒 48 kHz 必须是 48000 帧");
+        assert_eq!(audition["data"]["sha256"].as_str().map(str::len), Some(64));
+        assert!(
+            audition["data"]["durationSeconds"]
+                .as_f64()
+                .is_some_and(|seconds| (seconds - 1.0).abs() < 1e-9)
+        );
+
+        let project_after =
+            serde_json::to_vec(domain.active_project().expect("工程")).expect("工程可序列化");
+        assert_eq!(project_before, project_after, "试听必须一位都不改工程字节");
+        assert_eq!(domain.active_head(), head_before, "提交头不得移动");
+        assert_eq!(domain.commit_count(), commits_before, "提交数不得增加");
+        assert_eq!(
+            domain.proposal_count(),
+            proposals_before,
+            "提案记录不得增删"
+        );
+        assert_eq!(domain.apply_revision, revision_before, "施加修订号不得推进");
+        assert_eq!(
+            domain
+                .proposal(&parse_id(&proposal_id, "proposalId").expect("id"))
+                .expect("提案")
+                .status,
+            ProposalStatus::Open,
+            "试听后提案仍必须是 open"
+        );
     }
 
     #[test]

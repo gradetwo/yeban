@@ -126,7 +126,7 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 54;
+pub const TOOL_COUNT: usize = 55;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
@@ -167,7 +167,7 @@ pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 /// + **异步母带渲染 2 条**（T-FIX-2004726：`yeban_render_master_start` 启动
 ///   后台渲染并立即返回 `renderId` + `yeban_render_master_status` 按 id 续查，
 ///   与同步 `yeban_render_master` 同一条渲染路径）。
-pub const EXTENSION_TOOL_COUNT: usize = 44;
+pub const EXTENSION_TOOL_COUNT: usize = 45;
 
 /// 扩展工具的规范 ID 前缀。
 ///
@@ -196,6 +196,7 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_record_wav",
     "yeban_midi_input_probe",
     "yeban_list_proposals",
+    "yeban_audition_proposal",
     "yeban_launch_scene",
     "yeban_export_stems",
     "yeban_list_instruments",
@@ -2424,6 +2425,36 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             proposal_kind_enum,
         )],
         errors: &[ErrorCode::InvalidParameterRange],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-AUDITION-PROPOSAL",
+        name: "yeban_audition_proposal",
+        category: ToolCategory::Query,
+        summary: "对指定**未合并**提案做 dryRun 试听：在提案分支的克隆体上（proposal_project_after）跑与 yeban_render_master 同一条渲染路径，回传 base64 WAV、sha256、时长、实测 truePeakDbtp 与 loudness。**不改提交图谱、不改提案记录、不落盘**；听到的就是将来 merge 会得到的同一分支。只渲染前 `seconds` 秒（缺省 10，1..=30），避免长工程把回包撑爆。",
+        scope: Scope::AppAdmin,
+        // 只读：plan 只拿 `&Domain`，渲染产物只在内存里回传。
+        side_effect: SideEffect::ReadOnly,
+        params: &[
+            param(
+                "proposalId",
+                "string",
+                true,
+                "未合并提案的 26 字符 ULID（与 yeban_list_proposals 的 proposals[].proposalId 同形）；不存在/已合并/已拒绝 ⇒ PROPOSAL_NOT_FOUND 或 CONFLICT",
+            ),
+            param(
+                "seconds",
+                "number",
+                false,
+                "试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算",
+            ),
+        ],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::ProposalNotFound,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
+            ErrorCode::RenderFailed,
+        ],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SCENE-LAUNCH",
@@ -4884,6 +4915,8 @@ mod tests {
                 "yeban_midi_input_probe",
                 // #176：未合并提案清单 —— 只读 `domain.proposals`，不动工程、不动提案记录。
                 "yeban_list_proposals",
+                // 提案盲听：dryRun 渲染只读提案分支，不改图谱、不落盘 ⇒ 只读。
+                "yeban_audition_proposal",
                 // 审计 `N13`：会话 SFZ registry 枚举 —— 只读 `domain.sfz_instruments`。
                 "yeban_list_instruments",
                 // 插件扫描：实例仅作探针、返回前释放，不进会话 registry、
@@ -5232,6 +5265,7 @@ mod tests {
             ("yeban_record_wav", ToolCategory::Edit),
             ("yeban_midi_input_probe", ToolCategory::Query),
             ("yeban_list_proposals", ToolCategory::Query),
+            ("yeban_audition_proposal", ToolCategory::Query),
             ("yeban_launch_scene", ToolCategory::LongTask),
             ("yeban_export_stems", ToolCategory::Edit),
             ("yeban_list_instruments", ToolCategory::Query),
@@ -5272,8 +5306,8 @@ mod tests {
                 .iter()
                 .filter(|spec| spec.category == ToolCategory::Query)
                 .count(),
-            14,
-            "查询类须为 14 个"
+            15,
+            "查询类须为 15 个"
         );
         assert_eq!(
             TOOLS

@@ -63,6 +63,7 @@
             "yeban_record_wav",
             "yeban_midi_input_probe",
             "yeban_list_proposals",
+            "yeban_audition_proposal",
             "yeban_launch_scene",
             "yeban_export_stems",
             "yeban_list_instruments",
@@ -582,6 +583,25 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_list_proposals"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_audition_proposal"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_audition_proposal"
               }
             }
           }
@@ -2105,6 +2125,32 @@
                 "freeze"
               ],
               "description": "只看某一类提案（合法值 = 本参数 enum，9 个规范值，与实现侧 `PROPOSAL_KINDS` 同源）；缺省 = 全部未合并的提案。其余取值 ⇒ INVALID_PARAMETER_RANGE（⛔ 不静默返回全部）。"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        },
+        "yeban_audition_proposal": {
+          "title": "yeban_audition_proposal",
+          "type": "object",
+          "description": "对指定未合并提案做 dryRun 试听：在提案分支克隆体上跑与 yeban_render_master 同一条渲染路径，回传 base64 WAV / sha256 / 时长 / truePeakDbtp / loudness。不改提交图谱、不改提案记录、不落盘；只渲染前 seconds 秒（缺省 10，1..=30）。",
+          "required": [
+            "proposalId"
+          ],
+          "properties": {
+            "proposalId": {
+              "type": "string",
+              "description": "未合并提案的 26 字符 ULID（与 yeban_list_proposals 的 proposals[].proposalId 同形）；不存在/已合并/已拒绝 ⇒ PROPOSAL_NOT_FOUND 或 CONFLICT"
+            },
+            "seconds": {
+              "type": "number",
+              "description": "试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算"
             },
             "dryRun": {
               "type": "boolean",
