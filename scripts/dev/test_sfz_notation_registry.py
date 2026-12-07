@@ -332,5 +332,46 @@ class SampleRootTests(unittest.TestCase):
             )
 
 
+class UnresolvedMacrosTests(unittest.TestCase):
+    def test_unresolved_macros_accumulate_across_files(self):
+        """Regression (audit 455 F-01): unresolved macros must accumulate.
+
+        Before the fix, build_registry overwrote unresolved_macros with
+        each file's expand_macros return value, so only the LAST file's
+        list survived. Here the first file (sorted earlier) carries an
+        unresolved macro and the last file carries none; the accumulated
+        result must still be non-empty.
+        """
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp) / "repo"
+            samples = repo / "assets" / "samples"
+            samples.mkdir(parents=True)
+            (samples / "a-first.sfz").write_text(
+                "<region> key=$HH_OPEN_KEY sample=missing.wav\n",
+                encoding="utf-8",
+            )
+            (samples / "z-last.sfz").write_text(
+                "<region> key=60 sample=missing.wav\n",
+                encoding="utf-8",
+            )
+            manifest = samples / "manifest.json"
+            manifest.write_text(json.dumps({"items": []}), encoding="utf-8")
+            self.assertEqual(
+                registry.expand_macros(
+                    (samples / "z-last.sfz").read_text(encoding="utf-8"), {}
+                )[1],
+                [],
+            )
+            _, summary = registry.build_registry(samples, manifest)
+            self.assertIn(
+                "$HH_OPEN_KEY", summary["issues"]["unresolved_macros"]
+            )
+            self.assertEqual(
+                summary["counts"]["unresolved_macros"],
+                len(summary["issues"]["unresolved_macros"]),
+            )
+            self.assertGreater(summary["counts"]["unresolved_macros"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

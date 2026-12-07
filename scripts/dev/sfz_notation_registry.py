@@ -467,6 +467,7 @@ def build_registry(
     unresolved_samples: list[dict] = []
     unparsed_keys: list[dict] = []
     unknown_headers: list[dict] = []
+    unresolved_macros: list[str] = []
     sha_mismatches: list[dict] = []
     missing_sample_bytes: list[dict] = []
     unverified_reason_counts: dict[str, int] = {}
@@ -487,7 +488,10 @@ def build_registry(
         macros = collect_file_macros(path)
         for name, value in global_macros.items():
             macros.setdefault(name, value)
-        expanded, unresolved_macros = expand_macros(raw, macros)
+        expanded, file_unresolved_macros = expand_macros(raw, macros)
+        for name in file_unresolved_macros:
+            if name not in unresolved_macros:
+                unresolved_macros.append(name)
         regions, unsupported, stats = parse_regions(expanded, rel)
         total_regions += stats["regions"]
         regions_without_key += stats["regions_without_key"]
