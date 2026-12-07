@@ -269,10 +269,7 @@ fn render_lrc(
     if let Some(seconds) = total_seconds
         && (!seconds.is_finite() || seconds < 0.0)
     {
-        return Err(ModelError::NonFiniteValue {
-            field: "lyrics.total_seconds",
-            value: seconds,
-        });
+        return Err(ModelError::non_finite("lyrics.total_seconds", seconds));
     }
     let tempo = project.tempo();
     let sample_rate = project.audio_config.sample_rate.hz();

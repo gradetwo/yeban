@@ -1880,9 +1880,7 @@ impl Op {
         let clip = doc
             .clip_pool
             .get(&placement.clip_id)
-            .ok_or(ModelError::ClipNotFound {
-                id: placement.clip_id,
-            })?;
+            .ok_or(ModelError::clip_not_found(placement.clip_id))?;
         let ClipContent::Midi { notes } = &clip.content else {
             return Err(ModelError::ClipContentKindMismatch {
                 id: placement.clip_id,
@@ -1891,9 +1889,7 @@ impl Op {
         let mut signatures = Vec::with_capacity(notes.len());
         for note in notes.values() {
             let absolute_start = placement.start_tick.checked_add(note.start_tick).ok_or(
-                ModelError::MergePlacementsInvalid {
-                    detail: "note start tick overflows the timeline",
-                },
+                ModelError::merge_placements_invalid("note start tick overflows the timeline"),
             )?;
             signatures.push(Self::clip_merge_note_signature(note, absolute_start));
         }
@@ -1907,26 +1903,24 @@ impl Op {
         old_placements: &[ClipPlacement],
     ) -> Result<(u64, u64), ModelError> {
         if old_placements.len() < 2 {
-            return Err(ModelError::MergePlacementsInvalid {
-                detail: "merge needs at least two placements",
-            });
+            return Err(ModelError::merge_placements_invalid(
+                "merge needs at least two placements",
+            ));
         }
         let track = doc.track(&track_id)?;
         let mut seen = std::collections::BTreeSet::new();
         for placement in old_placements {
             if !seen.insert(placement.id) {
-                return Err(ModelError::MergePlacementsInvalid {
-                    detail: "duplicate placement id in merge payload",
-                });
+                return Err(ModelError::merge_placements_invalid(
+                    "duplicate placement id in merge payload",
+                ));
             }
             let current = track
                 .clips
                 .get(&placement.id)
-                .ok_or(ModelError::ClipPlacementNotFound { id: placement.id })?;
+                .ok_or(ModelError::clip_placement_not_found(placement.id))?;
             if current != placement {
-                return Err(ModelError::OpStateMismatch {
-                    op: "MergeClipPlacements",
-                });
+                return Err(ModelError::op_state_mismatch("MergeClipPlacements"));
             }
             placement.validate()?;
             // 当前合并只对"普通 MIDI 摆放"给出确定语义：循环会展开成重复音符、
@@ -1939,14 +1933,12 @@ impl Op {
                 || placement.offset_samples.is_some()
                 || placement.source_start_samples.is_some()
             {
-                return Err(ModelError::MergePlacementsInvalid {
-                    detail: "merge only accepts plain MIDI placements (no loop/mute/fade/offset/source start)",
-                });
+                return Err(ModelError::merge_placements_invalid(
+                    "merge only accepts plain MIDI placements (no loop/mute/fade/offset/source start)",
+                ));
             }
             if !doc.clip_pool.contains_key(&placement.clip_id) {
-                return Err(ModelError::ClipNotFound {
-                    id: placement.clip_id,
-                });
+                return Err(ModelError::clip_not_found(placement.clip_id));
             }
             let ClipContent::Midi { .. } = &doc.clip_pool[&placement.clip_id].content else {
                 return Err(ModelError::ClipContentKindMismatch {
@@ -1969,21 +1961,19 @@ impl Op {
                 });
             }
             cursor = cursor.checked_add(placement.duration_ticks).ok_or(
-                ModelError::MergePlacementsInvalid {
-                    detail: "merged duration overflows tick space",
-                },
+                ModelError::merge_placements_invalid("merged duration overflows tick space"),
             )?;
         }
         let merged_duration =
             cursor
                 .checked_sub(merged_start)
-                .ok_or(ModelError::MergePlacementsInvalid {
-                    detail: "merged duration underflows tick space",
-                })?;
+                .ok_or(ModelError::merge_placements_invalid(
+                    "merged duration underflows tick space",
+                ))?;
         if merged_duration == 0 {
-            return Err(ModelError::MergePlacementsInvalid {
-                detail: "merged duration is zero",
-            });
+            return Err(ModelError::merge_placements_invalid(
+                "merged duration is zero",
+            ));
         }
         Ok((merged_start, merged_duration))
     }
@@ -2095,7 +2085,7 @@ impl Op {
                 doc.track(track_id)?;
                 note.validate()?;
                 if find_note(doc, clip_id, &note.id)?.is_some() {
-                    return Err(ModelError::DuplicateEntityId { id: note.id });
+                    return Err(ModelError::duplicate_entity_id(note.id));
                 }
                 Ok(())
             }
@@ -2108,7 +2098,7 @@ impl Op {
                 doc.track(track_id)?;
                 let current = doc.note(clip_id, note_id)?;
                 if current != previous_note {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -2122,7 +2112,7 @@ impl Op {
                 doc.track(track_id)?;
                 let current = doc.note(clip_id, note_id)?;
                 if shifted_tick(current.start_tick, *delta_tick).is_none() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if shifted_pitch(current.pitch, *delta_pitch).is_none() {
                     return Err(ModelError::PitchOutOfRange {
@@ -2141,7 +2131,7 @@ impl Op {
                 doc.track(track_id)?;
                 let current = doc.note(clip_id, note_id)?;
                 if current.velocity != *old_vel {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if *new_vel > crate::music::MIDI_VELOCITY_MAX {
                     return Err(ModelError::VelocityOutOfRange {
@@ -2165,7 +2155,7 @@ impl Op {
                 if current.start_tick != *old_start_tick
                     || current.duration_ticks != *old_duration_ticks
                 {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // 与 `MidiNote::validate` 同一条 `ZeroDuration` 口径（⛔ 不自造新错误变体）。
                 if *new_duration_ticks == 0 {
@@ -2192,7 +2182,7 @@ impl Op {
                     || *old_ratchet != current.ratchet
                     || *old_micro_timing_ticks != current.micro_timing_ticks
                 {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 值域**照抄** `MidiNote::validate` 的同三条（⛔ 不自造新错误变体）：
                 // 否则 `apply` 会写出一份 `validate()` 拒绝的文档。
@@ -2234,7 +2224,7 @@ impl Op {
                 // 两个旧值必须**同时**对上：它们是一次形状编辑的完整撤销载荷。
                 // `Vec` / `Option<SlideConfig>` 都是值比较（`SlideConfig` 是 `Eq`）。
                 if *old_bend != current.pitch_bend_curve || *old_slide != current.slide {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 值域**照抄** `MidiNote::validate`（⛔ 不自造新错误变体）：
                 // 顺序也照抄它 —— 先滑音（`SlideConfig::validate`：目标音高 → 时值），
@@ -2257,7 +2247,7 @@ impl Op {
                 doc.track(track_id)?;
                 let current = doc.note(clip_id, note_id)?;
                 if old_cents.is_none() && new_cents.is_none() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⭐ 现值必须逐位等于 `old_cents`（⛔ 不信调用方声明的旧状态）。
                 // `None` 的含义是"该 tick 没有点"，与 `pitch_bend_curve` 的**缺席**
@@ -2267,7 +2257,7 @@ impl Op {
                     .iter()
                     .find_map(|&(t, cents)| (t == *tick).then_some(cents));
                 if actual != *old_cents {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if let Some(cents) = new_cents
                     && !(-crate::music::PITCH_BEND_CENTS_MAX_ABS
@@ -2288,12 +2278,10 @@ impl Op {
                 let track = doc.track(track_id)?;
                 placement.validate()?;
                 if !doc.clip_pool.contains_key(&placement.clip_id) {
-                    return Err(ModelError::ClipNotFound {
-                        id: placement.clip_id,
-                    });
+                    return Err(ModelError::clip_not_found(placement.clip_id));
                 }
                 if track.clips.contains_key(&placement.id) {
-                    return Err(ModelError::DuplicateEntityId { id: placement.id });
+                    return Err(ModelError::duplicate_entity_id(placement.id));
                 }
                 Ok(())
             }
@@ -2306,9 +2294,9 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 if current != previous_placement {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // take 组的撤销载荷不在本变体里 ⇒ 带着组删除会让组悬空。
                 // 响亮拒绝：调用方先 SetClipTakes(None) 拆组，再删摆放。
@@ -2331,29 +2319,27 @@ impl Op {
                 new_clip.content.validate()?;
                 let track = doc.track(track_id)?;
                 if new_placement.clip_id != new_clip.id {
-                    return Err(ModelError::MergePlacementsInvalid {
-                        detail: "new placement clip_id must equal new_clip id",
-                    });
+                    return Err(ModelError::merge_placements_invalid(
+                        "new placement clip_id must equal new_clip id",
+                    ));
                 }
                 if new_placement.id == new_clip.id {
-                    return Err(ModelError::MergePlacementsInvalid {
-                        detail: "new placement id and new clip id must differ",
-                    });
+                    return Err(ModelError::merge_placements_invalid(
+                        "new placement id and new clip id must differ",
+                    ));
                 }
                 if track.clips.contains_key(&new_placement.id) {
-                    return Err(ModelError::DuplicateEntityId {
-                        id: new_placement.id,
-                    });
+                    return Err(ModelError::duplicate_entity_id(new_placement.id));
                 }
                 if doc.clip_pool.contains_key(&new_clip.id) {
-                    return Err(ModelError::DuplicateEntityId { id: new_clip.id });
+                    return Err(ModelError::duplicate_entity_id(new_clip.id));
                 }
                 if new_placement.start_tick != merged_start
                     || new_placement.duration_ticks != merged_duration
                 {
-                    return Err(ModelError::MergePlacementsInvalid {
-                        detail: "new placement span must equal the old duration sum",
-                    });
+                    return Err(ModelError::merge_placements_invalid(
+                        "new placement span must equal the old duration sum",
+                    ));
                 }
                 if new_placement.loop_config != LoopConfig::default()
                     || new_placement.muted
@@ -2362,9 +2348,9 @@ impl Op {
                     || new_placement.offset_samples.is_some()
                     || new_placement.source_start_samples.is_some()
                 {
-                    return Err(ModelError::MergePlacementsInvalid {
-                        detail: "new placement must be a plain MIDI placement",
-                    });
+                    return Err(ModelError::merge_placements_invalid(
+                        "new placement must be a plain MIDI placement",
+                    ));
                 }
                 let ClipContent::Midi { notes } = &new_clip.content else {
                     return Err(ModelError::ClipContentKindMismatch { id: new_clip.id });
@@ -2376,18 +2362,18 @@ impl Op {
                 let mut actual = Vec::with_capacity(notes.len());
                 for note in notes.values() {
                     let absolute_start = merged_start.checked_add(note.start_tick).ok_or(
-                        ModelError::MergePlacementsInvalid {
-                            detail: "merged note start tick overflows the timeline",
-                        },
+                        ModelError::merge_placements_invalid(
+                            "merged note start tick overflows the timeline",
+                        ),
                     )?;
                     actual.push(Self::clip_merge_note_signature(note, absolute_start));
                 }
                 expected.sort_unstable();
                 actual.sort_unstable();
                 if expected != actual {
-                    return Err(ModelError::MergePlacementsInvalid {
-                        detail: "new clip note multiset does not match the old placements",
-                    });
+                    return Err(ModelError::merge_placements_invalid(
+                        "new clip note multiset does not match the old placements",
+                    ));
                 }
                 Ok(())
             }
@@ -2401,10 +2387,10 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 // ⚠ `u64` 的比较是**值比较** ⇒ 陈旧载荷必被拒。
                 if current.duration_ticks != *old_duration_ticks {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ **新值必须 ≥ 1**：⭐ 与 [`ClipPlacement::validate`] 同一条 `ZeroDuration`
                 // 口径（⭐ ⛔ 不自造新错误变体）。
@@ -2440,12 +2426,12 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 // ⚠ `Option` 逐字段**值比较**（`None` 与 `Some(0)` 不等价）⇒ 陈旧载荷必被拒。
                 if current.fade_in_ticks != *old_fade_in_ticks
                     || current.fade_out_ticks != *old_fade_out_ticks
                 {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let fade_in = new_fade_in_ticks.unwrap_or(0);
                 let fade_out = new_fade_out_ticks.unwrap_or(0);
@@ -2480,23 +2466,20 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 if current.clip_id != *old_clip_id {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let current_group = doc.take_groups.get(placement_id);
                 if current_group != old_group.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if !doc.clip_pool.contains_key(new_clip_id) {
-                    return Err(ModelError::ClipNotFound { id: *new_clip_id });
+                    return Err(ModelError::clip_not_found(*new_clip_id));
                 }
                 if let Some(group) = new_group {
                     if group.id != *placement_id {
-                        return Err(ModelError::EntityKeyMismatch {
-                            key: *placement_id,
-                            embedded: group.id,
-                        });
+                        return Err(ModelError::entity_key_mismatch(*placement_id, group.id));
                     }
                     group.validate_shape(&doc.clip_pool, current)?;
                     if group.active_clip() != Some(*new_clip_id) {
@@ -2521,10 +2504,10 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 // ⚠ `bool` 的比较是**值比较**（与 [`Op::SetTrackMute`] 同口径）⇒ 陈旧载荷必被拒。
                 if current.muted != *old_muted {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -2538,10 +2521,10 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 // ⚠ `None` 视作 0 的解出值比较 ⇒ 陈旧载荷必被拒。
                 if current.offset_samples.unwrap_or(0) != *old_offset_samples {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 新值必须在窗口内：与 [`ClipPlacement::validate`] 同一条口径。
                 if !(-crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
@@ -2564,17 +2547,15 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 // `Option` 逐字段值比较（`None` 与 `Some(0)` 不等价）⇒ 陈旧载荷必被拒。
                 if current.source_start_samples != *old_source_start_samples {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
-                let entry =
-                    doc.clip_pool
-                        .get(&current.clip_id)
-                        .ok_or(ModelError::ClipNotFound {
-                            id: current.clip_id,
-                        })?;
+                let entry = doc
+                    .clip_pool
+                    .get(&current.clip_id)
+                    .ok_or(ModelError::clip_not_found(current.clip_id))?;
                 if !matches!(entry.content, crate::project::ClipContent::Audio { .. }) {
                     return Err(ModelError::ClipContentKindMismatch {
                         id: current.clip_id,
@@ -2592,11 +2573,11 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 // ⚠ `LoopConfig` 派生 `PartialEq + Eq` ⇒ 逐字段值比较（陈旧载荷必被拒）。
                 // ⛔ 旧值**只**从文档读，调用方声明的 `old_loop_config` 只是"我以为现值是它"。
                 if current.loop_config != *old_loop_config {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ **镜像 `add` 的唯一一条校验**：`AddClipPlacement` 调
                 // [`ClipPlacement::validate`] ⇒ 其中对循环配置的那一半就是
@@ -2615,9 +2596,9 @@ impl Op {
                 let current = track
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 if current.start_tick != *old_start_tick {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -2630,15 +2611,15 @@ impl Op {
             } => {
                 if from_track == to_track {
                     // 原地不动不是一次编辑（与 `MoveTrack` 同口径的第二道防线）。
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let from = doc.track(from_track)?;
                 let current = from
                     .clips
                     .get(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 if current.start_tick != *old_start_tick {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 doc.track(to_track)?;
                 Ok(())
@@ -2646,14 +2627,14 @@ impl Op {
             Self::AddTrack { track, index } => {
                 track.validate()?;
                 if doc.tracks.contains_key(&track.id) {
-                    return Err(ModelError::DuplicateEntityId { id: track.id });
+                    return Err(ModelError::duplicate_entity_id(track.id));
                 }
                 if let Some(target_index) = index {
                     if track.id == doc.master_bus_track_id && !track.id.is_nil() {
-                        return Err(ModelError::OpStateMismatch { op: self.name() });
+                        return Err(ModelError::op_state_mismatch(self.name()));
                     }
                     if *target_index > doc.display_track_ids().len() {
-                        return Err(ModelError::OpStateMismatch { op: self.name() });
+                        return Err(ModelError::op_state_mismatch(self.name()));
                     }
                 }
                 // 新增轨也是 folder 父子关系的一个构建面：自指，或把既有轨的
@@ -2671,17 +2652,17 @@ impl Op {
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
                     // 移除主总线会让 `master_bus_track_id` 悬空，破坏文档自洽性。
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let current = doc.track(track_id)?;
                 if current != previous_track {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if let Some(expected_index) = previous_index {
                     let current_index =
                         doc.display_track_ids().iter().position(|id| id == track_id);
                     if current_index != Some(*expected_index) {
-                        return Err(ModelError::OpStateMismatch { op: self.name() });
+                        return Err(ModelError::op_state_mismatch(self.name()));
                     }
                 }
                 // 同 RemoveClipPlacement：轨道上还有带 take 组的摆放 ⇒ 删轨会让组悬空。
@@ -2703,24 +2684,24 @@ impl Op {
             } => {
                 // 主总线不参与显示顺序：移它没有合法的目标位置。
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 doc.track(track_id)?;
                 let order = doc.display_track_ids();
                 let current = order
                     .iter()
                     .position(|id| id == track_id)
-                    .ok_or(ModelError::TrackNotFound { id: *track_id })?;
+                    .ok_or(ModelError::track_not_found(*track_id))?;
                 if current != *old_index {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if *new_index >= order.len() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if *new_index == *old_index {
                     // 原地不动不是一次编辑（首轨上移 / 末轨下移的边界在宿主层拦住；
                     // 这里是第二道防线：不让空操作进撤销栈）。
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -2733,7 +2714,7 @@ impl Op {
                 // 本变体是**唯一**漏掉的那个。
                 clip.content.validate()?;
                 if doc.clip_pool.contains_key(&clip.id) {
-                    return Err(ModelError::DuplicateEntityId { id: clip.id });
+                    return Err(ModelError::duplicate_entity_id(clip.id));
                 }
                 Ok(())
             }
@@ -2743,11 +2724,11 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 // ⚠ `String` 的相等是**逐字节**的（与 [`Op::SetTrackName`] / [`Op::SetAuthor`]
                 // 同一口径）⇒ 陈旧载荷必被拒。
                 if clip.name != *old_name {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -2759,7 +2740,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 // ⚠ 内容类型门必须**早于**陈旧载荷比较：MIDI 片段没有 `gain_db` 可读
                 // ⇒ 报 `ClipContentKindMismatch`（⛔ 不 panic、⛔ 不静默当作 0 dB）。
                 let ClipContent::Audio { gain_db, .. } = &clip.content else {
@@ -2767,14 +2748,14 @@ impl Op {
                 };
                 // `f32` 逐位比较（`-0.0` 与 `0.0` 位不同）⇒ 陈旧载荷必被拒。
                 if !same_f32(*gain_db, *old_gain_db) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 值域**照抄现状**：只查有限性，**没有** dB 上下限（见枚举文档）。
                 if !new_gain_db.is_finite() {
-                    return Err(ModelError::NonFiniteValue {
-                        field: "clip.audio.gain_db",
-                        value: f64::from(*new_gain_db),
-                    });
+                    return Err(ModelError::non_finite(
+                        "clip.audio.gain_db",
+                        f64::from(*new_gain_db),
+                    ));
                 }
                 Ok(())
             }
@@ -2788,7 +2769,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 let ClipContent::Audio {
                     stretch_ratio,
                     pitch_shift_cents,
@@ -2800,7 +2781,7 @@ impl Op {
                 if !same_f32(*stretch_ratio, *old_stretch_ratio)
                     || !same_f32(*pitch_shift_cents, *old_pitch_shift_cents)
                 {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 crate::AudioClipTransform {
                     stretch_ratio: *new_stretch_ratio,
@@ -2832,7 +2813,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 // ⚠ 内容类型门必须**早于**陈旧载荷比较：MIDI 片段没有 `asset` 可读
                 // ⇒ 报 `ClipContentKindMismatch`（⛔ 不 panic、⛔ 不静默）。
                 let ClipContent::Audio { asset, .. } = &clip.content else {
@@ -2840,18 +2821,18 @@ impl Op {
                 };
                 // `AssetHash` 逐字节比较 ⇒ 陈旧载荷必被拒。
                 if asset != old_asset {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 新资产必须已注册：交付总在同一提交里先 `SetAsset` 注册、
                 // 再换引用（`Batch` 按序施加）；未注册 ⇒ 悬空引用，拒。
                 if !doc.assets.contains_key(new_asset) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
             Self::RemoveClip { clip_id, .. } => {
                 if !doc.clip_pool.contains_key(clip_id) {
-                    return Err(ModelError::ClipNotFound { id: *clip_id });
+                    return Err(ModelError::clip_not_found(*clip_id));
                 }
                 let placement_count = doc
                     .tracks
@@ -2869,13 +2850,13 @@ impl Op {
             }
             Self::AddRoutingNode { node } => {
                 if doc.routing_graph.nodes.contains(node) {
-                    return Err(ModelError::DuplicateEntityId { id: *node });
+                    return Err(ModelError::duplicate_entity_id(*node));
                 }
                 Ok(())
             }
             Self::RemoveRoutingNode { node } => {
                 if !doc.routing_graph.nodes.contains(node) {
-                    return Err(ModelError::RoutingNodeNotFound { id: *node });
+                    return Err(ModelError::routing_node_not_found(*node));
                 }
                 let edge_count = doc
                     .routing_graph
@@ -2895,7 +2876,7 @@ impl Op {
                 edge.validate()?;
                 for endpoint in [edge.source_node, edge.destination_node] {
                     if !doc.routing_graph.nodes.contains(&endpoint) {
-                        return Err(ModelError::RoutingNodeNotFound { id: endpoint });
+                        return Err(ModelError::routing_node_not_found(endpoint));
                     }
                 }
                 // ⭐ T-FIX-2006279（审计 431 F-02）：侧链键源只能是音轨。
@@ -2935,7 +2916,7 @@ impl Op {
                     });
                 }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
-                    return Err(ModelError::DuplicateEntityId { id: edge.id });
+                    return Err(ModelError::duplicate_entity_id(edge.id));
                 }
                 // 成环操作必须**在落盘前**响亮拒绝：在克隆图上把本边加进去再
                 // 只跑判环（`Sidechain` 不参与）。合法图多这一条边仍然无环 ⇒
@@ -2955,7 +2936,7 @@ impl Op {
                     .get(edge_id)
                     .ok_or(ModelError::RoutingEdgeNotFound { id: *edge_id })?;
                 if current != previous_edge {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -2970,15 +2951,15 @@ impl Op {
                     .get(edge_id)
                     .ok_or(ModelError::RoutingEdgeNotFound { id: *edge_id })?;
                 if !same_optional_f32(current.gain_db, *old_gain_db) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if let Some(gain_db) = new_gain_db
                     && !gain_db.is_finite()
                 {
-                    return Err(ModelError::NonFiniteValue {
-                        field: "routing.edge.gain_db",
-                        value: f64::from(*gain_db),
-                    });
+                    return Err(ModelError::non_finite(
+                        "routing.edge.gain_db",
+                        f64::from(*gain_db),
+                    ));
                 }
                 Ok(())
             }
@@ -3000,7 +2981,7 @@ impl Op {
                     })?;
                 // ⚠ `bool` 的比较是**值比较**（与 [`Op::SetTrackMute`] 同口径）⇒ 陈旧载荷必被拒。
                 if track.devices[index].bypassed != *old_bypassed {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3026,7 +3007,7 @@ impl Op {
                 // ⚠ `String` 的相等是**逐字节**的（与 [`Op::SetTrackName`] /
                 // [`Op::SetClipName`] 同一口径）⇒ 陈旧载荷必被拒。
                 if track.devices[index].name != *old_name {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3050,7 +3031,7 @@ impl Op {
                 // ⚠ `Option<PluginBinding>` 的相等是**逐字段**（含状态字节）的
                 // ⇒ 陈旧载荷必被拒（同 SetDeviceName 的字符串逐字节口径）。
                 if device.plugin != *old_binding {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 新绑定必须满足设备 kind 约束：复用既有 validate()
                 // （Some 绑定只在 ExternalInstrument / ExternalEffect 上合法），
@@ -3081,7 +3062,7 @@ impl Op {
                     .iter()
                     .any(|existing| existing.id == device.id)
                 {
-                    return Err(ModelError::DuplicateEntityId { id: device.id });
+                    return Err(ModelError::duplicate_entity_id(device.id));
                 }
                 Ok(())
             }
@@ -3100,7 +3081,7 @@ impl Op {
                             len: track.devices.len(),
                         })?;
                 if current != previous_device {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3125,7 +3106,7 @@ impl Op {
             } => {
                 let current = read_param(doc, *target)?;
                 if !same_f32(current, *old_val) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 validate_param_value(*target, *new_val)
             }
@@ -3140,7 +3121,7 @@ impl Op {
                 // ⚠ `Option<String>` 的相等是**逐字节 + 同态**的（`None == None`、`Some(a) == Some(b)`
                 // 当且仅当 `a`/`b` 逐字节相等）⇒ 与 [`Op::SetTrackName`] 同一"陈旧载荷必被拒"口径。
                 if doc.track(track_id)?.color != *old_color {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3152,7 +3133,7 @@ impl Op {
                 ..
             } => {
                 if doc.track(track_id)?.sampler != *old_sampler {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3165,7 +3146,7 @@ impl Op {
             } => {
                 validate_lane_chains(new_lane_chains)?;
                 if doc.track(track_id)?.lane_chains != *old_lane_chains {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3175,7 +3156,7 @@ impl Op {
                 ..
             } => {
                 if doc.track(track_id)?.preset.as_deref() != old_preset.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3185,7 +3166,7 @@ impl Op {
                 // ⚠ `String` 的相等是**逐字节**的（与 [`Op::SetAuthor`] 同一口径）
                 // ⇒ 陈旧载荷必被拒。
                 if doc.track(track_id)?.name != *old_name {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3193,7 +3174,7 @@ impl Op {
                 track_id, old_mute, ..
             } => {
                 if doc.track(track_id)?.mute != *old_mute {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3201,7 +3182,7 @@ impl Op {
                 track_id, old_solo, ..
             } => {
                 if doc.track(track_id)?.solo != *old_solo {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3211,7 +3192,7 @@ impl Op {
                 new_folder,
             } => {
                 if doc.track(track_id)?.folder_id != *old_folder {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if let Some(parent) = new_folder {
                     if *parent == *track_id {
@@ -3240,7 +3221,7 @@ impl Op {
                 ..
             } => {
                 if doc.track(track_id)?.solo_safe != *old_solo_safe {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3253,10 +3234,10 @@ impl Op {
             } => {
                 let track = doc.track(track_id)?;
                 if track.is_armed() != *old_armed {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if track.kind != TrackKind::Audio {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3268,7 +3249,7 @@ impl Op {
                 ..
             } => {
                 if doc.track(track_id)?.is_frozen() != *old_frozen {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3279,7 +3260,7 @@ impl Op {
             } => {
                 // ⚠ `None` 视作 0 的解出值比较 ⇒ 陈旧载荷必被拒。
                 if doc.track(track_id)?.delay_samples.unwrap_or(0) != *old_delay_samples {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 新值必须在窗口内：与 [`TrackV3::validate`] 同一条口径。
                 if !(-crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
@@ -3304,7 +3285,7 @@ impl Op {
                     canonical_zero(doc.track(track_id)?.tune_offset_cents.unwrap_or(0.0)),
                     canonical_zero(*old_tune_cents),
                 ) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // ⚠ 新值必须有限且在窗口内：与 [`TrackV3::validate`] 同一条口径
                 // （非有限与越界走同一个错误码，与 `SetTempo` 的 `BpmOutOfRange` 同口径）。
@@ -3327,13 +3308,13 @@ impl Op {
             } => {
                 // ⚠ `None` 视作 false 的解出值比较 ⇒ 陈旧载荷必被拒。
                 if doc.track(track_id)?.invert_polarity.unwrap_or(false) != *old_invert {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
             Self::SetTransportConfig { old_config, .. } => {
                 if doc.transport != *old_config {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3345,7 +3326,7 @@ impl Op {
                 }
                 // ② 文档现值必须逐位等于 `old_bpm`（⛔ 不信调用方声明的旧状态）。
                 if !same_f64(doc.bpm, *old_bpm) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3358,18 +3339,15 @@ impl Op {
                     return Err(ModelError::TempoMapZeroTick { tick: 0 });
                 }
                 if old_bpm.is_none() && new_bpm.is_none() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let current = doc.tempo_map.get(tick).copied();
                 if !same_optional_f64(current, *old_bpm) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if let Some(new_bpm) = new_bpm {
                     if !new_bpm.is_finite() {
-                        return Err(ModelError::NonFiniteValue {
-                            field: "tempo_map.bpm",
-                            value: *new_bpm,
-                        });
+                        return Err(ModelError::non_finite("tempo_map.bpm", *new_bpm));
                     }
                     if !(MIN_BPM..=MAX_BPM).contains(new_bpm) {
                         return Err(ModelError::BpmOutOfRange { value: *new_bpm });
@@ -3386,10 +3364,10 @@ impl Op {
                 // 失败同一口径）：新加一个 `ModelError` 变体会牵动 `yeban-mcp` 的
                 // `code_for_model` 穷举 match 与契约码表 —— 那是**另一条线**的范围。
                 let Some(current) = doc.assets.get(asset_hash) else {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 };
                 if current != previous_asset {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3400,12 +3378,12 @@ impl Op {
             } => {
                 // 身份一致性：键（`assets` 的键）必须等于载荷里的身份，与 `SetScene` 同型。
                 if new_asset.hash != *asset_hash {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // 陈旧载荷必被拒：文档现值必须**逐字段**等于声明的 `old_asset`
                 // （`None` = 本工程尚未声明过它）。
                 if doc.assets.get(asset_hash) != old_asset.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3416,7 +3394,7 @@ impl Op {
                 // ⚠ `String` 的相等是**逐字节**的（`str` 的 `PartialEq` 就是字节序比较）
                 // ⇒ 与数值字段的逐位比较同一条口径：陈旧载荷必被拒。
                 if doc.author != *old_author {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3427,7 +3405,7 @@ impl Op {
                 // 与 `SetAuthor` 同一条口径：`String` 逐字节比较，陈旧标题必被拒。
                 // ⚠ `title` 在契约与 `validate` 里都**没有**长度/非空约束 ⇒ 这里也⛔ 不发明。
                 if doc.title != *old_title {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3437,7 +3415,7 @@ impl Op {
             } => {
                 // 自由文本的相等是逐字节比较 ⇒ 陈旧载荷必被拒（与 `SetTitle` 同口径）。
                 if doc.metadata.description != *old_description {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3447,7 +3425,7 @@ impl Op {
             } => {
                 // 整表逐项比较（`Vec<String>` 的派生 `PartialEq`）⇒ 陈旧标签必被拒。
                 if doc.metadata.tags != *old_tags {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3461,7 +3439,7 @@ impl Op {
                 // ② 文档现值必须与 `old_lines` 逐项相等（派生 `PartialEq`：
                 //    每行的 tick 与文本都比），陈旧载荷必被拒。
                 if doc.lyrics != *old_lines {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3478,7 +3456,7 @@ impl Op {
                 // ② 文档现值必须等于 `old_time_signature`（⛔ 不信调用方声明的旧状态）。
                 //    `TimeSignature` 的相等是派生 `PartialEq`（两个 `u8` 字段逐值）。
                 if doc.time_signature != *old_time_signature {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3491,11 +3469,11 @@ impl Op {
                     return Err(ModelError::TempoMapZeroTick { tick: 0 });
                 }
                 if old_time_signature.is_none() && new_time_signature.is_none() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let current = doc.time_signature_map.get(tick).copied();
                 if current != *old_time_signature {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 if let Some(new_ts) = new_time_signature {
                     new_ts.validate()?;
@@ -3510,7 +3488,7 @@ impl Op {
                     ks.validate()?;
                 }
                 if doc.key_signature != *old_key_signature {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3522,7 +3500,7 @@ impl Op {
             } => {
                 let current = read_macro(doc, track_id, *macro_index)?;
                 if !same_f32(current, *old_val) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 validate_macro_value(*new_val)
             }
@@ -3534,7 +3512,7 @@ impl Op {
             } => {
                 let current = read_macro_parameter(doc, track_id, *macro_index)?;
                 if current.mappings != *old_mappings {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 for mapping in new_mappings {
                     mapping.validate()?;
@@ -3553,7 +3531,7 @@ impl Op {
                 new_point,
             } => {
                 if new_point.id != *point_id {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // T-FIX-948：与 MCP 写入层同一口径 —— 目标必须先对账。否则本 op 会
                 // 在"音轨存在但设备槽/参数/宏/路由边/CC 控制器不存在"时写出
@@ -3563,7 +3541,7 @@ impl Op {
                 new_point.validate()?;
                 let current = read_automation_point(doc, target, point_id)?;
                 if current != old_point.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3575,7 +3553,7 @@ impl Op {
                 let current = read_automation_point(doc, target, point_id)?
                     .ok_or(ModelError::AutomationPointNotFound { id: *point_id })?;
                 if current != previous_point {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3585,7 +3563,7 @@ impl Op {
                 new_lane,
             } => {
                 if new_lane.target != *target {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 // 与"隐式泳道"逐位不可区分的泳道**不允许被显式写入**：
                 // 它的存亡由采样点决定（`SetAutomationPoint` 自动建、`RemoveAutomationPoint`
@@ -3593,12 +3571,12 @@ impl Op {
                 // （实测：该泳道被点填满又清空后会被自动回收，于是它的逆操作
                 //  `RemoveAutomationLane` 找不到泳道而失败）。
                 if new_lane.is_implicit() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 doc.track(&target.track_id())?;
                 new_lane.validate()?;
                 if doc.automation_lane(target) != old_lane.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3609,13 +3587,13 @@ impl Op {
                 doc.track(&target.track_id())?;
                 if previous_lane.is_implicit() {
                     // 同上的镜像：隐式形状的泳道不由本变体负责（它压根不该被持久化）。
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 let current = doc
                     .automation_lane(target)
-                    .ok_or(ModelError::OpStateMismatch { op: self.name() })?;
+                    .ok_or(ModelError::op_state_mismatch(self.name()))?;
                 if current != previous_lane {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3625,11 +3603,11 @@ impl Op {
                 new_section,
             } => {
                 if new_section.id != *section_id {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 new_section.validate()?;
                 if doc.sections.get(section_id) != old_section.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3642,7 +3620,7 @@ impl Op {
                     .get(section_id)
                     .ok_or(ModelError::SectionNotFound { id: *section_id })?;
                 if current != previous_section {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3652,11 +3630,11 @@ impl Op {
                 new_scene,
             } => {
                 if new_scene.id != *scene_id {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 new_scene.validate()?;
                 if doc.scenes.get(scene_id) != old_scene.as_ref() {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3669,7 +3647,7 @@ impl Op {
                     .get(scene_id)
                     .ok_or(ModelError::SceneNotFound { id: *scene_id })?;
                 if current != previous_scene {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3678,16 +3656,16 @@ impl Op {
             // 在这里重复模拟只会让每次 `apply` 多做一次全文档克隆。
             Self::AddPlaybackMarker { marker } => {
                 if doc.markers.iter().any(|m| m.id == marker.id) {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
             Self::DeletePlaybackMarker { marker } => {
                 let Some(current) = doc.markers.iter().find(|m| m.id == marker.id) else {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 };
                 if current.tick != marker.tick || current.label != marker.label {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3698,10 +3676,10 @@ impl Op {
                 // ⚠ `label` 可空（`PlaybackMarker::label` 注释"用户可见名称（可空）"）
                 // ⇒ 空 `new_label` 在 Op 层合法，空草稿由 UI/宿主挡，不在这里拒。
                 let Some(current) = doc.markers.iter().find(|m| m.id == *id) else {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 };
                 if current.label != *old_label {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 }
                 Ok(())
             }
@@ -3965,10 +3943,10 @@ impl Op {
                 note_id: *note_id,
                 delta_tick: delta_tick
                     .checked_neg()
-                    .ok_or(ModelError::OpStateMismatch { op: self.name() })?,
+                    .ok_or(ModelError::op_state_mismatch(self.name()))?,
                 delta_pitch: delta_pitch
                     .checked_neg()
-                    .ok_or(ModelError::OpStateMismatch { op: self.name() })?,
+                    .ok_or(ModelError::op_state_mismatch(self.name()))?,
             },
             Self::ModifyNoteVelocity {
                 track_id,
@@ -4809,7 +4787,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get_mut(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 clip.name = new_name.clone();
                 Ok(())
             }
@@ -4823,7 +4801,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get_mut(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 // 前置条件已经做过同一道内容类型门；apply 也**必*要**自己做一遍
                 // （⛔ 不 assume 调用方一定先跑 precondition —— `apply` 是公开面）。
                 let ClipContent::Audio { gain_db, .. } = &mut clip.content else {
@@ -4841,7 +4819,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get_mut(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 let ClipContent::Audio {
                     stretch_ratio,
                     pitch_shift_cents,
@@ -4863,7 +4841,7 @@ impl Op {
                 let clip = doc
                     .clip_pool
                     .get_mut(clip_id)
-                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
                 // 前置条件已经做过同一道内容类型门；apply 也**必*要**自己做一遍
                 // （⛔ 不 assume 调用方一定先跑 precondition —— `apply` 是公开面）。
                 let ClipContent::Audio { asset, .. } = &mut clip.content else {
@@ -5157,7 +5135,7 @@ impl Op {
                     .track_mut(from_track)?
                     .clips
                     .remove(placement_id)
-                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 placement.start_tick = *new_start_tick;
                 doc.track_mut(to_track)?
                     .clips
@@ -5179,7 +5157,7 @@ impl Op {
                 if graph.edges.insert(edge.id, *edge).is_none() {
                     Ok(())
                 } else {
-                    Err(ModelError::DuplicateEntityId { id: edge.id })
+                    Err(ModelError::duplicate_entity_id(edge.id))
                 }
             }
             Self::DisconnectRouting { edge_id, .. } => {
@@ -5627,7 +5605,7 @@ impl Op {
             Self::RenamePlaybackMarker { id, new_label, .. } => {
                 // 前置条件已保证目标存在且 `label == old_label`；这里只写 `label` 一个字段。
                 let Some(marker) = doc.markers.iter_mut().find(|m| m.id == *id) else {
-                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                    return Err(ModelError::op_state_mismatch(self.name()));
                 };
                 marker.label = new_label.clone();
                 Ok(())
@@ -5787,10 +5765,7 @@ fn write_param(
 /// 校验参数写入值是否落在该目标允许的范围内。
 fn validate_param_value(target: AutomationTarget, value: f32) -> Result<(), ModelError> {
     if !value.is_finite() {
-        return Err(ModelError::NonFiniteValue {
-            field: "param.value",
-            value: f64::from(value),
-        });
+        return Err(ModelError::non_finite("param.value", f64::from(value)));
     }
     match target {
         AutomationTarget::TrackPan { .. } => {

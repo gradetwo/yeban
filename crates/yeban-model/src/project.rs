@@ -571,10 +571,10 @@ impl ParameterValue {
     /// `value` 非有限 → [`ModelError::NonFiniteValue`]。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.value.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "device.param.value",
-                value: f64::from(self.value),
-            });
+            return Err(ModelError::non_finite(
+                "device.param.value",
+                f64::from(self.value),
+            ));
         }
         Ok(())
     }
@@ -787,10 +787,10 @@ impl MacroMapping {
     /// 深度非有限 → [`ModelError::NonFiniteValue`]。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.depth.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "macro.mapping.depth",
-                value: f64::from(self.depth),
-            });
+            return Err(ModelError::non_finite(
+                "macro.mapping.depth",
+                f64::from(self.depth),
+            ));
         }
         Ok(())
     }
@@ -852,10 +852,10 @@ impl AutomationPoint {
     /// `value` 非有限 → [`ModelError::NonFiniteValue`]。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.value.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "automation.point.value",
-                value: f64::from(self.value),
-            });
+            return Err(ModelError::non_finite(
+                "automation.point.value",
+                f64::from(self.value),
+            ));
         }
         Ok(())
     }
@@ -918,16 +918,16 @@ impl AutomationValueDomain {
     /// 任一端点非有限 → [`ModelError::NonFiniteValue`]（非有限值无法确定性序列化）。
     pub fn new(first: f32, second: f32) -> Result<Self, ModelError> {
         if !first.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "automation.lane.domain.min",
-                value: f64::from(first),
-            });
+            return Err(ModelError::non_finite(
+                "automation.lane.domain.min",
+                f64::from(first),
+            ));
         }
         if !second.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "automation.lane.domain.max",
-                value: f64::from(second),
-            });
+            return Err(ModelError::non_finite(
+                "automation.lane.domain.max",
+                f64::from(second),
+            ));
         }
         Ok(Self {
             min: first.min(second),
@@ -1097,10 +1097,7 @@ impl AutomationLane {
     pub fn validate(&self) -> Result<(), ModelError> {
         for (point_id, point) in &self.points {
             if *point_id != point.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *point_id,
-                    embedded: point.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*point_id, point.id));
             }
             point.validate()?;
         }
@@ -1277,10 +1274,10 @@ impl AudioClipTransform {
     /// [`ModelError::AudioClipPitchOutOfRange`]。
     pub fn validate(self) -> Result<(), ModelError> {
         if !self.stretch_ratio.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "clip.audio.stretch_ratio",
-                value: f64::from(self.stretch_ratio),
-            });
+            return Err(ModelError::non_finite(
+                "clip.audio.stretch_ratio",
+                f64::from(self.stretch_ratio),
+            ));
         }
         if !(crate::music::AUDIO_CLIP_STRETCH_MIN..=crate::music::AUDIO_CLIP_STRETCH_MAX)
             .contains(&self.stretch_ratio)
@@ -1290,10 +1287,10 @@ impl AudioClipTransform {
             });
         }
         if !self.pitch_shift_cents.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "clip.audio.pitch_shift_cents",
-                value: f64::from(self.pitch_shift_cents),
-            });
+            return Err(ModelError::non_finite(
+                "clip.audio.pitch_shift_cents",
+                f64::from(self.pitch_shift_cents),
+            ));
         }
         if self.pitch_shift_cents.abs() > crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS {
             return Err(ModelError::AudioClipPitchOutOfRange {
@@ -1344,10 +1341,7 @@ impl ClipContent {
             Self::Midi { notes } => {
                 for (key, note) in notes {
                     if *key != note.id {
-                        return Err(ModelError::EntityKeyMismatch {
-                            key: *key,
-                            embedded: note.id,
-                        });
+                        return Err(ModelError::entity_key_mismatch(*key, note.id));
                     }
                     note.validate()?;
                 }
@@ -1360,10 +1354,10 @@ impl ClipContent {
                 ..
             } => {
                 if !gain_db.is_finite() {
-                    return Err(ModelError::NonFiniteValue {
-                        field: "clip.audio.gain_db",
-                        value: f64::from(*gain_db),
-                    });
+                    return Err(ModelError::non_finite(
+                        "clip.audio.gain_db",
+                        f64::from(*gain_db),
+                    ));
                 }
                 AudioClipTransform {
                     stretch_ratio: *stretch_ratio,
@@ -1614,7 +1608,7 @@ impl TakeGroup {
                 });
             }
             let Some(entry) = clip_pool.get(clip_id) else {
-                return Err(ModelError::ClipNotFound { id: *clip_id });
+                return Err(ModelError::clip_not_found(*clip_id));
             };
             if !matches!(entry.content, ClipContent::Audio { .. }) {
                 return Err(ModelError::TakeGroupTakeNotAudio {
@@ -1959,10 +1953,10 @@ pub fn validate_lane_chains(chains: &[LaneChainDef]) -> Result<(), ModelError> {
         }
         if let Some(pan) = chain.pan {
             if !pan.is_finite() {
-                return Err(ModelError::NonFiniteValue {
-                    field: "track.lane_chains.pan",
-                    value: f64::from(pan),
-                });
+                return Err(ModelError::non_finite(
+                    "track.lane_chains.pan",
+                    f64::from(pan),
+                ));
             }
             if !(-1.0..=1.0).contains(&pan) {
                 return Err(ModelError::LaneChainPanOutOfRange {
@@ -1973,10 +1967,10 @@ pub fn validate_lane_chains(chains: &[LaneChainDef]) -> Result<(), ModelError> {
         }
         if let Some(gain_db) = chain.gain_db {
             if !gain_db.is_finite() {
-                return Err(ModelError::NonFiniteValue {
-                    field: "track.lane_chains.gain_db",
-                    value: f64::from(gain_db),
-                });
+                return Err(ModelError::non_finite(
+                    "track.lane_chains.gain_db",
+                    f64::from(gain_db),
+                ));
             }
             if !(LANE_CHAIN_GAIN_DB_MIN..=LANE_CHAIN_GAIN_DB_MAX).contains(&gain_db) {
                 return Err(ModelError::LaneChainGainOutOfRange {
@@ -2233,16 +2227,13 @@ impl TrackV3 {
     /// - 设备/宏/自动化/摆放非法 → 冒泡对应错误。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.volume_db.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "track.volume_db",
-                value: f64::from(self.volume_db),
-            });
+            return Err(ModelError::non_finite(
+                "track.volume_db",
+                f64::from(self.volume_db),
+            ));
         }
         if !self.pan.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "track.pan",
-                value: f64::from(self.pan),
-            });
+            return Err(ModelError::non_finite("track.pan", f64::from(self.pan)));
         }
         if !(-1.0..=1.0).contains(&self.pan) {
             return Err(ModelError::PanOutOfRange { value: self.pan });
@@ -2256,10 +2247,7 @@ impl TrackV3 {
         }
         if let Some(cents) = self.tune_offset_cents {
             if !cents.is_finite() {
-                return Err(ModelError::NonFiniteValue {
-                    field: "track.tune_offset_cents",
-                    value: cents,
-                });
+                return Err(ModelError::non_finite("track.tune_offset_cents", cents));
             }
             if !(-crate::music::TRACK_TUNE_MAX_ABS_CENTS..=crate::music::TRACK_TUNE_MAX_ABS_CENTS)
                 .contains(&cents)
@@ -2312,10 +2300,7 @@ impl TrackV3 {
         }
         for (placement_id, placement) in &self.clips {
             if *placement_id != placement.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *placement_id,
-                    embedded: placement.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*placement_id, placement.id));
             }
             placement.validate()?;
         }
@@ -2390,10 +2375,7 @@ impl SceneV3 {
     pub fn validate(&self) -> Result<(), ModelError> {
         if let Some(tempo) = self.tempo {
             if !tempo.is_finite() {
-                return Err(ModelError::NonFiniteValue {
-                    field: "scene.tempo",
-                    value: tempo,
-                });
+                return Err(ModelError::non_finite("scene.tempo", tempo));
             }
             if !(MIN_BPM..=MAX_BPM).contains(&tempo) {
                 return Err(ModelError::BpmOutOfRange { value: tempo });
@@ -2457,10 +2439,10 @@ impl RoutingEdge {
         if let Some(gain_db) = self.gain_db
             && !gain_db.is_finite()
         {
-            return Err(ModelError::NonFiniteValue {
-                field: "routing.edge.gain_db",
-                value: f64::from(gain_db),
-            });
+            return Err(ModelError::non_finite(
+                "routing.edge.gain_db",
+                f64::from(gain_db),
+            ));
         }
         if (self.source_lane.is_some() || self.dest_lane.is_some())
             && self.kind != RoutingKind::Sidechain
@@ -2569,19 +2551,16 @@ impl RoutingGraph {
         let mut seen: BTreeSet<EntityId> = BTreeSet::new();
         for node in &self.nodes {
             if !seen.insert(*node) {
-                return Err(ModelError::DuplicateEntityId { id: *node });
+                return Err(ModelError::duplicate_entity_id(*node));
             }
         }
         for (key, edge) in &self.edges {
             if *key != edge.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *key,
-                    embedded: edge.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*key, edge.id));
             }
             for endpoint in [edge.source_node, edge.destination_node] {
                 if !seen.contains(&endpoint) {
-                    return Err(ModelError::RoutingNodeNotFound { id: endpoint });
+                    return Err(ModelError::routing_node_not_found(endpoint));
                 }
             }
             edge.validate()?;
@@ -3118,10 +3097,7 @@ impl YebanProjectV1 {
     /// 违反上述任一条件即返回对应的 [`ModelError`]。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.bpm.is_finite() {
-            return Err(ModelError::NonFiniteValue {
-                field: "bpm",
-                value: self.bpm,
-            });
+            return Err(ModelError::non_finite("bpm", self.bpm));
         }
         if !(MIN_BPM..=MAX_BPM).contains(&self.bpm) {
             return Err(ModelError::BpmOutOfRange { value: self.bpm });
@@ -3131,10 +3107,7 @@ impl YebanProjectV1 {
                 return Err(ModelError::TempoMapZeroTick { tick: 0 });
             }
             if !bpm.is_finite() {
-                return Err(ModelError::NonFiniteValue {
-                    field: "tempo_map.bpm",
-                    value: *bpm,
-                });
+                return Err(ModelError::non_finite("tempo_map.bpm", *bpm));
             }
             if !(MIN_BPM..=MAX_BPM).contains(bpm) {
                 return Err(ModelError::BpmOutOfRange { value: *bpm });
@@ -3154,17 +3127,13 @@ impl YebanProjectV1 {
 
         if self.tracks.is_empty() {
             if !self.master_bus_track_id.is_nil() {
-                return Err(ModelError::TrackNotFound {
-                    id: self.master_bus_track_id,
-                });
+                return Err(ModelError::track_not_found(self.master_bus_track_id));
             }
         } else {
-            let master =
-                self.tracks
-                    .get(&self.master_bus_track_id)
-                    .ok_or(ModelError::TrackNotFound {
-                        id: self.master_bus_track_id,
-                    })?;
+            let master = self
+                .tracks
+                .get(&self.master_bus_track_id)
+                .ok_or(ModelError::track_not_found(self.master_bus_track_id))?;
             if master.kind != TrackKind::Master {
                 return Err(ModelError::MasterBusKindMismatch {
                     id: self.master_bus_track_id,
@@ -3174,22 +3143,17 @@ impl YebanProjectV1 {
 
         for (key, track) in &self.tracks {
             if *key != track.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *key,
-                    embedded: track.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*key, track.id));
             }
             track.validate()?;
             if let Some(folder_id) = track.folder_id
                 && !self.tracks.contains_key(&folder_id)
             {
-                return Err(ModelError::TrackNotFound { id: folder_id });
+                return Err(ModelError::track_not_found(folder_id));
             }
             for placement in track.clips.values() {
                 if !self.clip_pool.contains_key(&placement.clip_id) {
-                    return Err(ModelError::ClipNotFound {
-                        id: placement.clip_id,
-                    });
+                    return Err(ModelError::clip_not_found(placement.clip_id));
                 }
                 // T-FIX-443：MIDI 片段没有音频采样 ⇒ fade 字段只能是静默 no-op，
                 // 装载时就响亮拒绝（要么删字段，要么换成音频片段）。
@@ -3234,10 +3198,7 @@ impl YebanProjectV1 {
             }
             for (placement_id, group) in &self.take_groups {
                 if group.id != *placement_id {
-                    return Err(ModelError::EntityKeyMismatch {
-                        key: *placement_id,
-                        embedded: group.id,
-                    });
+                    return Err(ModelError::entity_key_mismatch(*placement_id, group.id));
                 }
                 match owners.get(placement_id).copied().unwrap_or(0) {
                     0 => {
@@ -3246,7 +3207,7 @@ impl YebanProjectV1 {
                         });
                     }
                     1 => {}
-                    _ => return Err(ModelError::DuplicateEntityId { id: *placement_id }),
+                    _ => return Err(ModelError::duplicate_entity_id(*placement_id)),
                 }
                 let placement = self
                     .tracks
@@ -3286,40 +3247,31 @@ impl YebanProjectV1 {
             let mut seen = std::collections::BTreeSet::new();
             for id in &self.track_order {
                 if !seen.insert(*id) {
-                    return Err(ModelError::DuplicateEntityId { id: *id });
+                    return Err(ModelError::duplicate_entity_id(*id));
                 }
                 if !self.tracks.contains_key(id) {
-                    return Err(ModelError::TrackNotFound { id: *id });
+                    return Err(ModelError::track_not_found(*id));
                 }
             }
         }
 
         for (key, entry) in &self.clip_pool {
             if *key != entry.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *key,
-                    embedded: entry.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*key, entry.id));
             }
             entry.content.validate()?;
         }
 
         for (key, section) in &self.sections {
             if *key != section.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *key,
-                    embedded: section.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*key, section.id));
             }
             section.validate()?;
         }
 
         for (key, scene) in &self.scenes {
             if *key != scene.id {
-                return Err(ModelError::EntityKeyMismatch {
-                    key: *key,
-                    embedded: scene.id,
-                });
+                return Err(ModelError::entity_key_mismatch(*key, scene.id));
             }
             scene.validate()?;
             // Session 插槽的跨引用：`track` 必须存在，`placement` 必须**住在**
@@ -3328,7 +3280,7 @@ impl YebanProjectV1 {
             // 变成两套答案；一个悬空摆放会让格子永远点不出声音。
             for (track_id, placement_id) in &scene.slots {
                 let Some(track) = self.tracks.get(track_id) else {
-                    return Err(ModelError::TrackNotFound { id: *track_id });
+                    return Err(ModelError::track_not_found(*track_id));
                 };
                 let Some(placement) = track.clips.get(placement_id) else {
                     // 摆放存在但不在本轨：给出**专门**的错误，而不是含混的
@@ -3345,12 +3297,10 @@ impl YebanProjectV1 {
                             placement: *placement_id,
                         });
                     }
-                    return Err(ModelError::ClipPlacementNotFound { id: *placement_id });
+                    return Err(ModelError::clip_placement_not_found(*placement_id));
                 };
                 if !self.clip_pool.contains_key(&placement.clip_id) {
-                    return Err(ModelError::ClipNotFound {
-                        id: placement.clip_id,
-                    });
+                    return Err(ModelError::clip_not_found(placement.clip_id));
                 }
             }
         }
@@ -3388,12 +3338,10 @@ impl YebanProjectV1 {
         // 那是**另一条线**的范围。
         if self.tracks.is_empty() {
             if let Some(node) = self.routing_graph.nodes.first() {
-                return Err(ModelError::RoutingNodeNotFound { id: *node });
+                return Err(ModelError::routing_node_not_found(*node));
             }
         } else if !self.routing_graph.nodes.contains(&self.master_bus_track_id) {
-            return Err(ModelError::RoutingNodeNotFound {
-                id: self.master_bus_track_id,
-            });
+            return Err(ModelError::routing_node_not_found(self.master_bus_track_id));
         }
         Ok(())
     }
@@ -3496,7 +3444,7 @@ impl YebanProjectV1 {
     ) -> Result<(), ModelError> {
         track.validate()?;
         if self.tracks.contains_key(&track.id) {
-            return Err(ModelError::DuplicateEntityId { id: track.id });
+            return Err(ModelError::duplicate_entity_id(track.id));
         }
         let track_id = track.id;
         if let Some(idx) = index {
@@ -3540,7 +3488,7 @@ impl YebanProjectV1 {
     /// 音轨不存在 → [`ModelError::TrackNotFound`]。
     pub fn remove_track(&mut self, id: &EntityId) -> Result<TrackV3, ModelError> {
         if !self.tracks.contains_key(id) {
-            return Err(ModelError::TrackNotFound { id: *id });
+            return Err(ModelError::track_not_found(*id));
         }
         self.track_order.retain(|candidate| candidate != id);
         let removed = self.tracks.remove(id).expect("刚才已确认音轨存在");
@@ -3636,9 +3584,7 @@ impl YebanProjectV1 {
     ///
     /// 音轨不存在 → [`ModelError::TrackNotFound`]。
     pub fn track(&self, id: &EntityId) -> Result<&TrackV3, ModelError> {
-        self.tracks
-            .get(id)
-            .ok_or(ModelError::TrackNotFound { id: *id })
+        self.tracks.get(id).ok_or(ModelError::track_not_found(*id))
     }
 
     /// 可变访问音轨。
@@ -3649,7 +3595,7 @@ impl YebanProjectV1 {
     pub fn track_mut(&mut self, id: &EntityId) -> Result<&mut TrackV3, ModelError> {
         self.tracks
             .get_mut(id)
-            .ok_or(ModelError::TrackNotFound { id: *id })
+            .ok_or(ModelError::track_not_found(*id))
     }
 
     /// 追加片段池条目；身份重复即拒绝。
@@ -3665,7 +3611,7 @@ impl YebanProjectV1 {
     pub fn insert_clip(&mut self, entry: ClipPoolEntry) -> Result<(), ModelError> {
         entry.content.validate()?;
         if self.clip_pool.contains_key(&entry.id) {
-            return Err(ModelError::DuplicateEntityId { id: entry.id });
+            return Err(ModelError::duplicate_entity_id(entry.id));
         }
         self.clip_pool.insert(entry.id, entry);
         Ok(())
@@ -3680,7 +3626,7 @@ impl YebanProjectV1 {
         let removed = self
             .clip_pool
             .remove(id)
-            .ok_or(ModelError::ClipNotFound { id: *id })?;
+            .ok_or(ModelError::clip_not_found(*id))?;
         // ⭐ T-FIX-2004761（返工 T-FIX-822）：从片段池删一条 = 所有槽位里对它的
         // 引用一起清掉（同 `remove_track` 的删除即清理口径），否则槽位会悬空。
         // 槽位值是**摆放**身份：按槽位的轨查摆放，再看它指向的片段池条目；
@@ -3704,7 +3650,7 @@ impl YebanProjectV1 {
     pub fn clip_mut(&mut self, id: &EntityId) -> Result<&mut ClipPoolEntry, ModelError> {
         self.clip_pool
             .get_mut(id)
-            .ok_or(ModelError::ClipNotFound { id: *id })
+            .ok_or(ModelError::clip_not_found(*id))
     }
 
     /// 在指定片段中插入音符；`clip_id` 必须存在且必须是 MIDI 片段。
@@ -3723,7 +3669,7 @@ impl YebanProjectV1 {
             .notes_mut()
             .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
         if notes.contains_key(&note.id) {
-            return Err(ModelError::DuplicateEntityId { id: note.id });
+            return Err(ModelError::duplicate_entity_id(note.id));
         }
         notes.insert(note.id, note);
         Ok(())
@@ -3748,7 +3694,7 @@ impl YebanProjectV1 {
             .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
         notes
             .remove(note_id)
-            .ok_or(ModelError::NoteNotFound { id: *note_id })
+            .ok_or(ModelError::note_not_found(*note_id))
     }
 
     /// 可变访问片段中的音符。
@@ -3768,7 +3714,7 @@ impl YebanProjectV1 {
             .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
         notes
             .get_mut(note_id)
-            .ok_or(ModelError::NoteNotFound { id: *note_id })
+            .ok_or(ModelError::note_not_found(*note_id))
     }
 
     /// 只读访问片段中的音符。
@@ -3780,14 +3726,14 @@ impl YebanProjectV1 {
         let entry = self
             .clip_pool
             .get(clip_id)
-            .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+            .ok_or(ModelError::clip_not_found(*clip_id))?;
         let notes = entry
             .content
             .notes()
             .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
         notes
             .get(note_id)
-            .ok_or(ModelError::NoteNotFound { id: *note_id })
+            .ok_or(ModelError::note_not_found(*note_id))
     }
 }
 

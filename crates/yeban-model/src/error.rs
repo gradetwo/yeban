@@ -833,3 +833,55 @@ pub enum ModelError {
         limit: usize,
     },
 }
+
+impl ModelError {
+    #[inline]
+    pub(crate) const fn op_state_mismatch(op: &'static str) -> Self {
+        Self::OpStateMismatch { op }
+    }
+
+    #[inline]
+    pub(crate) const fn non_finite(field: &'static str, value: f64) -> Self {
+        Self::NonFiniteValue { field, value }
+    }
+
+    #[inline]
+    pub(crate) const fn duplicate_entity_id(id: EntityId) -> Self {
+        Self::DuplicateEntityId { id }
+    }
+
+    #[inline]
+    pub(crate) const fn clip_not_found(id: EntityId) -> Self {
+        Self::ClipNotFound { id }
+    }
+
+    #[inline]
+    pub(crate) const fn track_not_found(id: EntityId) -> Self {
+        Self::TrackNotFound { id }
+    }
+
+    #[inline]
+    pub(crate) const fn routing_node_not_found(id: EntityId) -> Self {
+        Self::RoutingNodeNotFound { id }
+    }
+
+    #[inline]
+    pub(crate) const fn clip_placement_not_found(id: EntityId) -> Self {
+        Self::ClipPlacementNotFound { id }
+    }
+
+    #[inline]
+    pub(crate) const fn note_not_found(id: EntityId) -> Self {
+        Self::NoteNotFound { id }
+    }
+
+    #[inline]
+    pub(crate) const fn merge_placements_invalid(detail: &'static str) -> Self {
+        Self::MergePlacementsInvalid { detail }
+    }
+
+    #[inline]
+    pub(crate) const fn entity_key_mismatch(key: EntityId, embedded: EntityId) -> Self {
+        Self::EntityKeyMismatch { key, embedded }
+    }
+}
