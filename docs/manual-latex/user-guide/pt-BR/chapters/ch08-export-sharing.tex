@@ -30,23 +30,24 @@ diálogo oferece:
 
 \begin{itemize}
   \item \textbf{Caminho de saída}: navegue com Cmd/Ctrl+O.
-  \item \textbf{Taxa de amostragem}: \texttt{auto} (a do projeto) ou uma taxa fixa --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A taxa fixa deve coincidir com a do projeto; uma taxa diferente é recusada com um erro e nenhum arquivo é escrito, nunca reamostrada em silêncio.
+  \item \textbf{Taxa de amostragem}: \texttt{auto} (a do projeto) ou uma taxa fixa --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A taxa fixa deve coincidir com a do projeto; uma taxa diferente é recusada em voz alta com \texttt{SampleRateMismatch} e nenhum arquivo é escrito, nunca reamostrada em silêncio.
   \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f}, 24 por padrão.
   \item \textbf{Duração}: em segundos.
   \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping.
 \end{itemize}
 
-A extensão do arquivo de saída define o contêiner: além do WAV, são aceitos \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) e \texttt{.ogg} (Ogg Vorbis, qualidade 4.0). A caixa de diálogo não tem seletor de formato; digite a extensão manualmente no campo de caminho, pois o navegador só produz \texttt{.wav}. Profundidade de bits e dithering TPDF, além das opções de taxa 88.2/96/192 kHz, aplicam-se apenas ao WAV; MP3 aceita somente as nove taxas MPEG e nunca é redimensionado. MCP \texttt{yeban\_render\_master} aceita cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+A extensão do arquivo de saída escolhe o codec com perda: além do WAV, são aceitos \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) e \texttt{.ogg} (Ogg Vorbis, qualidade 4.0). A caixa de diálogo também tem um seletor explícito de contêiner sem perda (WAV / BW64); o formato e o diretório ADM devem coincidir: WAV exige um diretório vazio, BW64 um preenchido, e qualquer incoerência é recusada em voz alta antes de qualquer byte. Mudar só o sufixo não escolhe BW64; o navegador só produz \texttt{.wav}, então digite \texttt{.mp3} / \texttt{.ogg} manualmente no campo de caminho. Profundidade de bits e dithering TPDF, além das opções de taxa 88.2/96/192 kHz, aplicam-se apenas ao WAV; MP3 aceita somente as nove taxas MPEG e nunca é redimensionado. MCP \texttt{yeban\_render\_master} aceita cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração e chave do limitador}
 
 \subsection{Formato, profundidade de bits e dither}
 
 \begin{itemize}
-  \item \textbf{Formato/contêiner}: sem lista suspensa de formato. Um caminho
-        terminado em \texttt{.mp3} / \texttt{.ogg} escolhe pelo sufixo o codec com
-        perda correspondente; os demais caminhos são sem perda: diretório ADM vazio =
-        WAV, preenchido = BW64 (mudar só o sufixo não escolhe BW64).
+  \item \textbf{Formato/contêiner}: o contêiner sem perda é escolhido explicitamente
+        com o seletor WAV / BW64. WAV exige um diretório ADM vazio, BW64 um
+        preenchido; qualquer incoerência é recusada em voz alta antes de qualquer
+        byte. Um caminho terminado em \texttt{.mp3} / \texttt{.ogg} escolhe pelo
+        sufixo o codec com perda correspondente; mudar só o sufixo não escolhe BW64.
   \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f},
         padrão \texttt{24}. Um \texttt{32} sozinho é recusado: 32 bits aqui só tem
         contêiner de ponto flutuante, então \texttt{32f} é a grafia inequívoca.

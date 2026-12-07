@@ -25,7 +25,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 
 \begin{itemize}
   \item \textbf{出力パス}：Cmd/Ctrl+O で参照・選択できる。
-  \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶとエラーで拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
+  \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
   \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動位深モードではプロジェクト設定（\texttt{project.audio\_config.bit\_depth}）に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
@@ -34,7 +34,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。
 \end{itemize}
 
-出力ファイルの拡張子がコンテナを決めます。WAV に加えて \texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）と \texttt{.ogg}（Ogg Vorbis、quality 4.0）に対応します。ダイアログに形式選択はありません。参照ボタンでは \texttt{.wav} しか選べないため、パス欄に拡張子を手入力してください。ビット深度と TPDF ディザは WAV 専用です。88.2/96/192 kHz のサンプリングレートは WAV と OGG で有効です。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
+出力ファイルの拡張子は非可逆コーデックを選びます。WAV に加えて \texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）と \texttt{.ogg}（Ogg Vorbis、quality 4.0）に対応します。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、形式と ADM データディレクトリの整合性が必須です。WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンでは \texttt{.wav} しか選べないため、\texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。ビット深度と TPDF ディザは WAV 専用です。88.2/96/192 kHz のサンプリングレートは WAV と OGG で有効です。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
 
 \screenshot{ch08-export-wav-dialog}{「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示}
 

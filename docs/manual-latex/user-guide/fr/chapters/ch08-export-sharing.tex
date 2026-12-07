@@ -25,23 +25,24 @@ permet de régler :
 
 \begin{itemize}
   \item \textbf{Chemin de sortie} : peut être choisi avec Cmd/Ctrl+O.
-  \item \textbf{Fréquence d'échantillonnage} : \texttt{auto} (celle du projet) ou un taux fixe --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Le taux fixe doit correspondre à celui du projet ; un taux différent est refusé avec une erreur et aucun fichier n'est écrit, jamais rééchantillonné en silence.
+  \item \textbf{Fréquence d'échantillonnage} : \texttt{auto} (celle du projet) ou un taux fixe --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Le taux fixe doit correspondre à celui du projet ; un taux différent est refusé bruyamment avec \texttt{SampleRateMismatch} et aucun fichier n'est écrit, jamais rééchantillonné en silence.
   \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f}, 24 bits par défaut.
   \item \textbf{Durée d'exportation} : en secondes.
   \item \textbf{Limiteur master} : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l'écrêtage.
 \end{itemize}
 
-L'extension du fichier détermine le conteneur : en plus du WAV, \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) et \texttt{.ogg} (Ogg Vorbis, qualité 4.0) sont pris en charge. Aucun sélecteur de format dans la boîte de dialogue ; saisissez l'extension manuellement dans le champ du chemin, car la navigation ne produit que du \texttt{.wav}. La profondeur de bits et le dithering TPDF, ainsi que les options de fréquence 88.2/96/192 kHz, ne s'appliquent qu'au WAV ; MP3 n'accepte que les neuf fréquences MPEG et n'est jamais rééchantillonné. MCP \texttt{yeban\_render\_master} accepte cinq formats : \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+L'extension du fichier choisit le codec avec perte : en plus du WAV, \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) et \texttt{.ogg} (Ogg Vorbis, qualité 4.0) sont pris en charge. La boîte de dialogue propose aussi un sélecteur explicite de conteneur sans perte (WAV / BW64) ; le format et le répertoire ADM doivent concorder : WAV exige un répertoire vide, BW64 un répertoire rempli, et tout désaccord est refusé bruyamment avant le moindre octet. Changer le suffixe seul ne choisit pas BW64 ; la navigation ne produit que du \texttt{.wav}, donc saisissez \texttt{.mp3} / \texttt{.ogg} manuellement dans le champ du chemin. La profondeur de bits et le dithering TPDF, ainsi que les options de fréquence 88.2/96/192 kHz, ne s'appliquent qu'au WAV ; MP3 n'accepte que les neuf fréquences MPEG et n'est jamais rééchantillonné. MCP \texttt{yeban\_render\_master} accepte cinq formats : \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{Boîte de dialogue Exporter l'audio (WAV), avec le chemin, la fréquence d'échantillonnage, la profondeur de bits, la durée et le limiteur}
 
 \subsection{Format, profondeur de bits et dither}
 
 \begin{itemize}
-  \item \textbf{Format/conteneur} : pas de liste déroulante. Un chemin se terminant
-        par \texttt{.mp3} / \texttt{.ogg} choisit le codec avec perte correspondant ;
-        tout autre chemin est sans perte : répertoire ADM vide = WAV, rempli = BW64
-        (changer le suffixe seul ne choisit pas BW64).
+  \item \textbf{Format/conteneur} : le conteneur sans perte se choisit explicitement
+        avec le sélecteur WAV / BW64. WAV exige un répertoire ADM vide, BW64 un
+        répertoire rempli ; tout désaccord est refusé bruyamment avant le moindre
+        octet. Un chemin se terminant par \texttt{.mp3} / \texttt{.ogg} choisit le
+        codec avec perte correspondant ; changer le suffixe seul ne choisit pas BW64.
   \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f},
         par défaut \texttt{24}. Un \texttt{32} seul est refusé : le 32 bits n'a ici que
         le conteneur flottant, donc \texttt{32f} est l'écriture non ambiguë.
