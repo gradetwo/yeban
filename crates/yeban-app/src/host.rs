@@ -24494,39 +24494,118 @@ fn save_template_from_dialog(
     }
 }
 
-/// ⭐ **运行期「导入音频」的唯一接线**：`.slint` 的 `import-audio` 回调（素材池面板
-/// `asset-pool-import-button`）⇒ 文件对话框 ⇒ [`crate::import_audio::import_audio_file`]
-/// ⇒ 资产字节登记进**会话池** ⇒ 重投影 ⇒ **既有**的 `module-status` 回执通道。
+thread_local! {
+    // UI 线程当前那一次后台音频导入（`None` = 空闲）。
+    //
+    // 状态里持 `slint::Timer` 本体；定时器闭包只持 `Weak` ⇒ 不形成环。
+    // 工作线程拿不到这里任何东西（它只有 `AudioImportDispatch` 的 `Arc` 与结果槽）。
+    static ACTIVE_AUDIO_IMPORT: std::cell::RefCell<Option<Rc<std::cell::RefCell<ActiveAudioImport>>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct ActiveAudioImport {
+    dispatch: std::sync::Arc<crate::audio_import_async::AudioImportDispatch>,
+    outcome:
+        std::sync::Arc<std::sync::Mutex<Option<crate::audio_import_async::AudioImportOutcome>>>,
+    path: std::path::PathBuf,
+    name: String,
+    started: std::time::Instant,
+    /// 开工时的工程指纹；完成时不一致 ⇒ 丢弃结果，⛔ 不往新工程里塞旧片段。
+    started_fingerprint: Option<String>,
+    /// 拖入空态时成功后要顺手落一条片段；对话框导入为 `false`。
+    place_after: bool,
+    timer: slint::Timer,
+}
+
+/// 取消当前后台导入；`true` = 本来确实有一次在跑。
 ///
-/// ## 三条承重的顺序
-///
-/// 1. **取消不是失败**：`choose_open` 回 `None` ⇒ **什么都不做**（⛔ 不写回执、⛔ 不动工程），
-///    与 [`wire_open_project`] / [`wire_save`] 的口径**逐字相同**。
-/// 2. **导入 = 一次可撤销的提交**：`import_audio_file` 走 `UndoPort::commit_ops_with_origin`
-///    （来源 `OpOrigin::Import`）⇒ 深度 +1；幂等命中（池里已有同内容条目）**不发**提交，
-///    回执里 `created=false` / `commit=<none>` 如实报出。
-/// 3. **资产字节必须进会话池**：`import_audio_file` 的文档点名"调用方必须登记
-///    [`crate::import_audio::AudioImportReport::bytes`]"，否则工程文档指向的字节不在容器里、
-///    保存会**结构性**丢资产。落点是 `UndoPort::insert_asset`（内容寻址；重复哈希不重复登记）。
-///
-/// ## 为什么重投影在写回执**之前**
-///
-/// `refresh_undo_window` 会把运行期回执清空（`instrument_install_status`），且重投影会把
-/// 素材池行换成导入后的那一份。先刷新、后写回执 ⇒ 用户看到的回执描述的就是**这一帧**。
-/// T-FIX-2002002：按路径导入音频的唯一入口（拖放桥接与对话框共用）。
-pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::Path) {
-    let started = std::time::Instant::now();
-    // ② 导入 = 规划 + 一次带来源的提交（唯一实现，与 CLI `--import-audio` 同一个函数）。
-    // `import_audio_file` 自己经 `with_project` 现借工程；没有活跃工程时返回 `Refused`。
-    let (receipt, ok) = match crate::import_audio::import_audio_file(
-        &port,
-        path,
-        &crate::import_audio::AudioImportOptions::default(),
-        now_ms(),
-    ) {
-        Ok(report) => {
-            // ④ 资产字节登记进会话池（保存时经 `UndoPort::assets()` 写 `assets/{sha256}`）。
-            let asset_registered = port.insert_asset(report.asset.clone(), report.bytes.clone());
+/// 取消只置位原子标志：工作线程在下一个读块/阶段边界返回 `Cancelled`，UI **立即**
+/// 自由；取消落定前结果一律不提交，工程一位不动。
+pub fn cancel_active_audio_import(ui: &MainWindow) -> bool {
+    let Some(live) = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().clone()) else {
+        return false;
+    };
+    let live = live.borrow();
+    live.dispatch.request_cancel();
+    ui.set_module_status_text(format!("正在取消导入 {}…", live.name).into());
+    true
+}
+
+fn audio_import_busy_receipt(path: &std::path::Path, name: &str) -> String {
+    module_receipt(
+        "import-audio",
+        &[
+            "outcome=busy".to_owned(),
+            "stage=reading".to_owned(),
+            format!("name={name}"),
+            format!("path={}", path.display()),
+            "message=\"正在后台导入；再次点「导入」或拖入新文件可取消\"".to_owned(),
+        ],
+    )
+}
+
+fn audio_import_outcome_receipt(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    path: &std::path::Path,
+    outcome: crate::audio_import_async::AudioImportOutcome,
+    started_fingerprint: Option<&str>,
+    started: std::time::Instant,
+    place_after: bool,
+) {
+    match outcome {
+        crate::audio_import_async::AudioImportOutcome::Cancelled => {
+            let fields = vec![
+                "outcome=cancelled".to_owned(),
+                "stage=done".to_owned(),
+                format!("path={}", path.display()),
+                "message=\"已取消导入，工程未改\"".to_owned(),
+            ];
+            apply_module_receipt(ui, &module_receipt("import-audio", &fields), false);
+            module_trace(
+                "import-audio",
+                started,
+                &module_receipt("import-audio", &fields),
+            );
+        }
+        crate::audio_import_async::AudioImportOutcome::Failed(error) => {
+            let receipt = module_receipt(
+                "import-audio",
+                &module_error_fields("import-audio", &error.to_string()),
+            );
+            apply_module_receipt(ui, &receipt, false);
+            module_trace("import-audio", started, &receipt);
+        }
+        crate::audio_import_async::AudioImportOutcome::Planned(plan) => {
+            let current = port.fingerprint();
+            if current.as_deref() != started_fingerprint {
+                let receipt = module_receipt(
+                    "import-audio",
+                    &[
+                        "outcome=error".to_owned(),
+                        "code=project-changed".to_owned(),
+                        format!("path={}", path.display()),
+                        "message=\"工程在导入期间已切换，本次结果已丢弃（工程未改）\"".to_owned(),
+                    ],
+                );
+                apply_module_receipt(ui, &receipt, false);
+                module_trace("import-audio", started, &receipt);
+                return;
+            }
+            let report = match crate::import_audio::commit_audio_plan(port, path, plan, now_ms()) {
+                Ok(report) => report,
+                Err(error) => {
+                    let receipt = module_receipt(
+                        "import-audio",
+                        &module_error_fields("import-audio", &error.to_string()),
+                    );
+                    apply_module_receipt(ui, &receipt, false);
+                    module_trace("import-audio", started, &receipt);
+                    return;
+                }
+            };
+            let asset_bytes = report.bytes.len();
+            let asset_registered = port.insert_asset(report.asset.clone(), report.bytes);
             let fields = vec![
                 "outcome=ok".to_owned(),
                 format!("path={}", report.path.display()),
@@ -24537,7 +24616,7 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
                 format!("channels={}", report.facts.channels),
                 format!("bits={}", report.facts.bits_per_sample),
                 format!("float={}", report.facts.is_float),
-                format!("asset_bytes={}", report.bytes.len()),
+                format!("asset_bytes={asset_bytes}"),
                 format!("clip={}", report.clip_id.to_canonical_string()),
                 format!("created={}", report.created),
                 format!(
@@ -24546,38 +24625,192 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
                         .commit
                         .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
                 ),
-                // 回读：`false` 只说明池里已有同哈希（幂等命中），不是失败。
                 format!("asset_registered={asset_registered}"),
-                // ⭐ T-FIX-2005213：不再只留一句「尚未摆放」——回执本身必须给出
-                // 两条可执行动作（回执行上的按钮），并把素材池双击也写在同一句里。
-                // 「尚未摆放」仍在，但它现在描述的是**当前事实**，不是终点。
                 format!(
                     "message=\"已加入素材池，尚未摆放到轨道 · 双击素材池条目，或点下方「放当前轨」/「新轨+播放头」 · {}（{}）\"",
                     report.name,
                     report.path.display()
                 ),
             ];
-            refresh_undo_window(ui, &port, true);
-            (module_receipt("import-audio", &fields), true)
-        }
-        Err(error) => (
-            module_receipt(
-                "import-audio",
-                &module_error_fields("import-audio", &error.to_string()),
-            ),
-            false,
-        ),
-    };
-    apply_module_receipt(ui, &receipt, ok);
-    if ok {
-        // 按钮只服务**这一条**刚导入的片段：按身份寻址，⛔ 不按「池里最后一条」猜。
-        if let Some(clip) = receipt_field(&receipt, "clip") {
-            ui.set_module_audio_placement_clip(clip.into());
+            refresh_undo_window(ui, port, true);
+            let receipt = module_receipt("import-audio", &fields);
+            apply_module_receipt(ui, &receipt, true);
+            ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
             ui.set_module_audio_placement_available(true);
+            if place_after {
+                place_imported_audio_clip(ui, port, AudioPlacementMode::NewTrack);
+                report_notice(
+                    ui,
+                    &format!("已从拖入音频创建片段：{}", path.display()),
+                    false,
+                );
+            }
+            module_trace("import-audio", started, &receipt);
         }
     }
-    module_trace("import-audio", started, &receipt);
-    let _ = started;
+}
+
+/// 50 ms 一跳：读进度原子、取一次结果；完成时在 UI 线程提交。
+fn poll_audio_import(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    state: &Rc<std::cell::RefCell<ActiveAudioImport>>,
+) {
+    let (label, done, path, started, fingerprint, place_after) = {
+        let live = state.borrow();
+        let label = crate::audio_import_async::progress_label(&live.name, &live.dispatch.progress);
+        let done = live.outcome.lock().ok().and_then(|mut guard| guard.take());
+        (
+            label,
+            done,
+            live.path.clone(),
+            live.started,
+            live.started_fingerprint.clone(),
+            live.place_after,
+        )
+    };
+    let Some(outcome) = done else {
+        ui.set_module_status_text(label.into());
+        return;
+    };
+    state.borrow().timer.stop();
+    ACTIVE_AUDIO_IMPORT.with(|slot| {
+        let is_current = slot
+            .borrow()
+            .as_ref()
+            .is_some_and(|current| Rc::ptr_eq(current, state));
+        if is_current {
+            *slot.borrow_mut() = None;
+        }
+    });
+    audio_import_outcome_receipt(
+        ui,
+        port,
+        &path,
+        outcome,
+        fingerprint.as_deref(),
+        started,
+        place_after,
+    );
+}
+
+/// ⭐ **运行期「导入音频」的唯一接线**：`.slint` 的 `import-audio` 回调（素材池面板
+/// `asset-pool-import-button`）⇒ 文件对话框 ⇒ [`crate::audio_import_async::spawn_audio_import`]
+/// ⇒ 资产字节登记进**会话池** ⇒ 重投影 ⇒ **既有**的 `module-status` 回执通道。
+///
+/// ## 三条承重的顺序
+///
+/// 1. **取消不是失败**：`choose_open` 回 `None` ⇒ **什么都不做**（⛔ 不写回执、⛔ 不动工程），
+///    与 [`wire_open_project`] / [`wire_save`] 的口径**逐字相同**。
+/// 2. **导入 = 一次可撤销的提交**：`commit_audio_plan` 走 `UndoPort::commit_ops_with_origin`
+///    （来源 `OpOrigin::Import`）⇒ 深度 +1；幂等命中（池里已有同内容条目）**不发**提交，
+///    回执里 `created=false` / `commit=<none>` 如实报出。
+/// 3. **资产字节必须进会话池**：`commit_audio_plan` 的文档点名"调用方必须登记
+///    [`crate::import_audio::AudioImportReport::bytes`]"，否则工程文档指向的字节不在容器里、
+///    保存会**结构性**丢资产。落点是 `UndoPort::insert_asset`（内容寻址；重复哈希不重复登记）。
+///
+/// ## 为什么重投影在写回执**之前**
+///
+/// `refresh_undo_window` 会把运行期回执清空（`instrument_install_status`），且重投影会把
+/// 素材池行换成导入后的那一份。先刷新、后写回执 ⇒ 用户看到的回执描述的就是**这一帧**。
+///
+/// T-FIX-2012350：把音频导入改成**后台规划 + UI 线程提交**。
+///
+/// 顺序（每步都必须保持）：
+/// 1. 若已有导入在跑：先置取消（拖入新文件时旧任务被替换，旧结果丢弃）；
+/// 2. **立刻**写「导入中」回执（含文件名）——首次反馈不等读盘；
+/// 3. UI 线程只克隆工程快照并起工作线程；克隆/起线程失败都响亮报错，⛔ 不回退同步解码；
+/// 4. 50 ms Timer 只读进度原子；工作线程完成后才在 UI 线程 `commit_audio_plan`；
+/// 5. 取消/失败/工程切换 ⇒ 一律不提交，工程指纹不变。
+pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::Path) {
+    import_audio_path_with_placement(ui, port, path, false);
+}
+
+/// [`import_audio_path`] 的内部形态；`place_after` 只由空态拖入使用。
+fn import_audio_path_with_placement(
+    ui: &MainWindow,
+    port: Rc<UndoPort>,
+    path: &std::path::Path,
+    place_after: bool,
+) {
+    let started = std::time::Instant::now();
+    // 替换旧任务：旧 Timer 随状态 Drop 停掉，旧 worker 在下一个检查点退出。
+    if let Some(previous) = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow_mut().take()) {
+        previous.borrow().dispatch.request_cancel();
+    }
+
+    let name = path
+        .file_stem()
+        .and_then(std::ffi::OsStr::to_str)
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("音频")
+        .to_owned();
+    let busy = audio_import_busy_receipt(path, &name);
+    apply_module_receipt(ui, &busy, false);
+    ui.set_module_status_text(format!("正在导入 {name} · 准备读取…").into());
+
+    let Some(project) = port.try_project() else {
+        let receipt = module_receipt(
+            "import-audio",
+            &module_error_fields("import-audio", "撤销端口此刻没有活跃工程"),
+        );
+        apply_module_receipt(ui, &receipt, false);
+        module_trace("import-audio", started, &receipt);
+        return;
+    };
+    let started_fingerprint = port.fingerprint();
+    let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let outcome_for_worker = std::sync::Arc::clone(&outcome);
+    let dispatch = match crate::audio_import_async::spawn_audio_import(
+        path.to_path_buf(),
+        project,
+        crate::import_audio::AudioImportOptions::default(),
+        Box::new(move |outcome| {
+            if let Ok(mut slot) = outcome_for_worker.lock() {
+                *slot = Some(outcome);
+            }
+        }),
+    ) {
+        Ok(dispatch) => dispatch,
+        Err(error) => {
+            // 工作线程不可用：⛔ 绝不回退 UI 线程同步解码。
+            let receipt = module_receipt(
+                "import-audio",
+                &module_error_fields("import-audio", &error.to_string()),
+            );
+            apply_module_receipt(ui, &receipt, false);
+            module_trace("import-audio", started, &receipt);
+            return;
+        }
+    };
+
+    let state = Rc::new(std::cell::RefCell::new(ActiveAudioImport {
+        dispatch: std::sync::Arc::clone(&dispatch),
+        outcome,
+        path: path.to_path_buf(),
+        name,
+        started,
+        started_fingerprint,
+        place_after,
+        timer: slint::Timer::default(),
+    }));
+    let tick_weak = ui.as_weak();
+    let tick_state = Rc::downgrade(&state);
+    let tick_port = Rc::clone(&port);
+    state.borrow().timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let Some(ui) = tick_weak.upgrade() else {
+                return;
+            };
+            let Some(state) = tick_state.upgrade() else {
+                return;
+            };
+            poll_audio_import(&ui, &tick_port, &state);
+        },
+    );
+    ACTIVE_AUDIO_IMPORT.with(|slot| *slot.borrow_mut() = Some(state));
 }
 
 /// T-FIX-2005342：空态拖入文件的分派类别。后缀判定只有这一张表，
@@ -24616,11 +24849,11 @@ pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
 pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::Path) {
     match drop_import_kind(path) {
         DropImportKind::Audio => {
-            import_audio_path(ui, Rc::clone(port), path);
-            place_imported_audio_clip(ui, port, AudioPlacementMode::NewTrack);
+            // 后台导入成功后**才**落片段；这里只排队，⛔ 不在导入未完成时猜片段身份。
+            import_audio_path_with_placement(ui, Rc::clone(port), path, true);
             report_notice(
                 ui,
-                &format!("已从拖入音频创建片段：{}", path.display()),
+                &format!("已开始后台导入拖入音频：{}", path.display()),
                 false,
             );
         }
@@ -24733,12 +24966,16 @@ pub fn wire_import_audio(
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
-        // ① 问一次对话框（后缀过滤只列 WAV：`import_audio` 只认 PCM/float WAV）。
+        // ① 已有导入在跑 ⇒ 同一个按钮当取消键（⛔ 不叠第二个文件对话框）。
+        if cancel_active_audio_import(&ui) {
+            return;
+        }
+        // ② 问一次对话框（后缀过滤只列 WAV：`import_audio` 只认 PCM/float WAV）。
         let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(["wav"]);
         let Some(path) = picker.choose_open(&request) else {
             return;
         };
-        // ② 复用按路径导入的唯一实现（T-FIX-2002002）。
+        // ③ 复用按路径导入的唯一实现（T-FIX-2002002）。
         import_audio_path(&ui, Rc::clone(&port_import), &path);
     });
     wire_asset_pool_placement(ui, port);

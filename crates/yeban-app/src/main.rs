@@ -1433,7 +1433,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                                 host::import_audio_path(&ui, Rc::clone(&port), path);
                                 host::report_notice(
                                     &ui,
-                                    &format!("已处理拖入的音频 · {}", path.display()),
+                                    &format!("已开始后台导入拖入的音频 · {}", path.display()),
                                     false,
                                 );
                             }

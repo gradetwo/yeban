@@ -295,6 +295,123 @@ pub fn plan_audio_import(
     project: &YebanProjectV1,
     options: &AudioImportOptions,
 ) -> Result<AudioImportPlan, AudioImportError> {
+    let progress = AudioImportProgress::default();
+    let never_cancelled = std::sync::atomic::AtomicBool::new(false);
+    match plan_audio_import_controlled(path, project, options, &progress, &never_cancelled)? {
+        Some(plan) => Ok(plan),
+        None => unreachable!("never_cancelled 永不置位，受控规划不可能取消"),
+    }
+}
+
+/// 后台导入的阶段（`AtomicU8` 的稳定编码；UI 只读，⛔ 不参与提交）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioImportStage {
+    /// 正在按块读源文件。
+    Reading,
+    /// 正在用 `read_plain_wav` 解码（这一段内部不可中断，取消在段尾生效）。
+    Decoding,
+    /// 正在哈希、查幂等并构造 `Op`。
+    Planning,
+    /// 规划完成（成功或失败都已定）。
+    Done,
+}
+
+impl AudioImportStage {
+    const fn code(self) -> u8 {
+        match self {
+            Self::Reading => 0,
+            Self::Decoding => 1,
+            Self::Planning => 2,
+            Self::Done => 3,
+        }
+    }
+
+    fn from_code(code: u8) -> Self {
+        match code {
+            0 => Self::Reading,
+            1 => Self::Decoding,
+            2 => Self::Planning,
+            _ => Self::Done,
+        }
+    }
+}
+
+/// 后台导入的**无锁进度槽**：工作线程写，UI 线程读。
+///
+/// `bytes_read` 只在 [`AudioImportStage::Reading`] 单调增长；阶段切换后读数保留，
+/// UI 用它给"已读字节 / 总字节"作分母。⛔ 不在这里放任何字符串或日志。
+#[derive(Debug)]
+pub struct AudioImportProgress {
+    stage: std::sync::atomic::AtomicU8,
+    bytes_read: std::sync::atomic::AtomicU64,
+    bytes_total: std::sync::atomic::AtomicU64,
+}
+
+impl Default for AudioImportProgress {
+    fn default() -> Self {
+        Self {
+            stage: std::sync::atomic::AtomicU8::new(AudioImportStage::Reading.code()),
+            bytes_read: std::sync::atomic::AtomicU64::new(0),
+            bytes_total: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+}
+
+impl AudioImportProgress {
+    /// 当前阶段。
+    #[must_use]
+    pub fn stage(&self) -> AudioImportStage {
+        AudioImportStage::from_code(self.stage.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// 已读字节（`Reading` 阶段有效）。
+    #[must_use]
+    pub fn bytes_read(&self) -> u64 {
+        self.bytes_read.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// 总字节（`metadata.len()`；0 = 还没拿到文件长度）。
+    #[must_use]
+    pub fn bytes_total(&self) -> u64 {
+        self.bytes_total.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn begin(&self, stage: AudioImportStage) {
+        self.stage
+            .store(stage.code(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn set_total(&self, bytes: u64) {
+        self.bytes_total
+            .store(bytes, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn add_read(&self, bytes: u64) {
+        self.bytes_read
+            .fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// 读盘块大小：1 MiB 让 5 分钟立体声 WAV 约 57 次进度更新，又不把栈撑大。
+const IMPORT_READ_CHUNK: usize = 1024 * 1024;
+
+/// **可取消、可报进度**的规划入口（后台线程用）。
+///
+/// 返回 `Ok(None)` = 用户取消：⛔ 不是错误，调用方不得提交、不得改工程。
+/// 检查点在每个读块之后与每次阶段切换之后；`read_plain_wav` 内部整段不可中断，
+/// 因此"取消"在解码段尾生效（UI 早已自由，只是结果被丢弃）。
+///
+/// # Errors
+///
+/// 与 [`plan_audio_import`] 逐字相同。
+pub fn plan_audio_import_controlled(
+    path: &Path,
+    project: &YebanProjectV1,
+    options: &AudioImportOptions,
+    progress: &AudioImportProgress,
+    cancelled: &std::sync::atomic::AtomicBool,
+) -> Result<Option<AudioImportPlan>, AudioImportError> {
+    progress.begin(AudioImportStage::Reading);
     // ① 闸门：先看 `metadata.len()`，**再**决定读不读（`read_plain_wav` 会把整份 PCM
     //    读进内存）。⛔ 不截断。
     let metadata = std::fs::metadata(path).map_err(|source| AudioImportError::Read {
@@ -313,30 +430,40 @@ pub fn plan_audio_import(
             max: MAX_AUDIO_FILE_BYTES,
         });
     }
+    progress.set_total(metadata.len());
+    if is_cancelled(cancelled) {
+        progress.begin(AudioImportStage::Done);
+        return Ok(None);
+    }
 
-    let name = match options.name.as_ref() {
-        Some(explicit) => explicit.clone(),
-        None => path
-            .file_stem()
-            .and_then(std::ffi::OsStr::to_str)
-            .filter(|stem| !stem.is_empty())
-            .map(str::to_owned)
-            .ok_or_else(|| AudioImportError::NoFileName {
-                path: path.to_path_buf(),
-            })?,
+    let bytes = match read_file_with_progress(path, metadata.len(), progress, cancelled).map_err(
+        |source| AudioImportError::Read {
+            path: path.to_path_buf(),
+            source,
+        },
+    )? {
+        Some(bytes) => bytes,
+        None => {
+            progress.begin(AudioImportStage::Done);
+            return Ok(None);
+        }
     };
-
-    let bytes = std::fs::read(path).map_err(|source| AudioImportError::Read {
-        path: path.to_path_buf(),
-        source,
-    })?;
 
     // ② **真解码**：拿事实（并在"这不是本仓能读的音频"时明确拒绝 —— ⛔ 不登记一个
     //    渲染时才发现是坏的资产）。
+    progress.begin(AudioImportStage::Decoding);
+    if is_cancelled(cancelled) {
+        progress.begin(AudioImportStage::Done);
+        return Ok(None);
+    }
     let (format, buffer) = read_plain_wav(path).map_err(|error| AudioImportError::Decode {
         path: path.to_path_buf(),
         reason: error.to_string(),
     })?;
+    if is_cancelled(cancelled) {
+        progress.begin(AudioImportStage::Done);
+        return Ok(None);
+    }
     let channels = format.channels.max(1);
     #[allow(clippy::cast_possible_truncation)]
     let frames = (buffer.len() as u64) / u64::from(channels);
@@ -348,7 +475,10 @@ pub fn plan_audio_import(
         is_float: format.is_float,
     };
 
+    let name = import_name(path, options)?;
+
     // ③ 内容寻址：哈希由**字节**算出，⛔ 不接受调用方声明。
+    progress.begin(AudioImportStage::Planning);
     let asset = AssetHash::of_bytes(&bytes);
 
     // ④ 幂等：池里已有**同内容**（同一 sha256 ＋ 单位增益）的音频条目 ⇒ 复用它。
@@ -383,7 +513,8 @@ pub fn plan_audio_import(
         Vec::new()
     };
 
-    Ok(AudioImportPlan {
+    progress.begin(AudioImportStage::Done);
+    Ok(Some(AudioImportPlan {
         name,
         asset,
         bytes,
@@ -391,7 +522,54 @@ pub fn plan_audio_import(
         clip,
         clip_is_new,
         ops,
-    })
+    }))
+}
+
+/// 推片段名：显式名优先；否则文件 stem；空 stem ⇒ 响亮拒绝（⛔ 不猜一个名字）。
+fn import_name(path: &Path, options: &AudioImportOptions) -> Result<String, AudioImportError> {
+    match options.name.as_ref() {
+        Some(explicit) => Ok(explicit.clone()),
+        None => path
+            .file_stem()
+            .and_then(std::ffi::OsStr::to_str)
+            .filter(|stem| !stem.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| AudioImportError::NoFileName {
+                path: path.to_path_buf(),
+            }),
+    }
+}
+
+/// 按 1 MiB 块读，块间检查取消并累计已读字节。`Ok(None)` = 取消。
+fn read_file_with_progress(
+    path: &Path,
+    expected_bytes: u64,
+    progress: &AudioImportProgress,
+    cancelled: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(path)?;
+    let capacity = usize::try_from(expected_bytes).unwrap_or(usize::MAX);
+    let mut bytes = Vec::with_capacity(capacity);
+    let mut chunk = vec![0_u8; IMPORT_READ_CHUNK];
+    loop {
+        if is_cancelled(cancelled) {
+            return Ok(None);
+        }
+        let read = file.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        // `read` ≤ IMPORT_READ_CHUNK，转换不会失败；仍不用 unwrap 以避免 panic 面。
+        let read_u64 = u64::try_from(read).unwrap_or(u64::MAX);
+        bytes.extend_from_slice(&chunk[..read]);
+        progress.add_read(read_u64);
+    }
+    Ok(Some(bytes))
+}
+
+fn is_cancelled(cancelled: &std::sync::atomic::AtomicBool) -> bool {
+    cancelled.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// 从**文件**导入（CLI／GUI 路径）：规划 ⇒ **一次**带来源的提交。
@@ -428,6 +606,23 @@ pub fn import_audio_file(
             ));
         }
     };
+    commit_audio_plan(port, path, plan, now_ms)
+}
+
+/// 把**已在后台算好**的规划提交到 UI 线程的端口（后台导入的落点）。
+///
+/// 与 [`import_audio_file`] 共用同一次提交与同一份报告形状；区别是规划已经完成，
+/// 本函数只做 `commit_ops_with_origin`，⛔ 不读盘、⛔ 不解码。
+///
+/// # Errors
+///
+/// 与 [`import_audio_file`] 的提交段相同（端口拒绝或没有活跃工程）。
+pub fn commit_audio_plan(
+    port: &UndoPort,
+    path: &Path,
+    plan: AudioImportPlan,
+    now_ms: u64,
+) -> Result<AudioImportReport, AudioImportError> {
     let commit = if plan.ops.is_empty() {
         None
     } else {

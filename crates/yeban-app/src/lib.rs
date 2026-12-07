@@ -149,6 +149,7 @@ pub mod headless_idle;
 #[cfg(windows)]
 mod win_save_dialog;
 // 帮助系统（line/onboarding-help）：状态存储 / 手册 / 课程判定 / 宿主应用层。
+pub mod audio_import_async;
 pub mod help;
 pub mod help_state;
 pub mod host;
