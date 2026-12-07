@@ -6,7 +6,7 @@
 - **所有者目录**：`crates/yeban-dsp/**`、`crates/yeban-engine/**`（本台账是唯一新增的文档文件）
 - **落地范围**：
   - 新增 `crates/yeban-dsp/src/meter.rs`（电平口径上移 + 4× 真峰值）
-  - 新增 `crates/yeban-dsp/src/loudness.rs`（K 加权 + 无门限 LUFS 最小子集）
+  - 新增 `crates/yeban-dsp/src/loudness.rs`（K 加权 + 无门限 LUFS 最小子集——**落地时口径**；门限积分与五档采样率已由后续线落地，见 §4.2）
   - 改写 `crates/yeban-engine/src/level.rs` 为**纯 `pub use`**
   - `crates/yeban-engine/Cargo.toml` 增加 `yeban-dsp` 依赖（`engine → dsp`，无环）
   - `docs/ledger/dependency-licenses.md` 由 `license_inventory.py` 重新生成（只有 `Cargo.lock` 哈希行变化）
@@ -27,7 +27,8 @@
 
 `yeban-engine/src/level.rs`（653 行、上一轮的 `line/engine-meters` 落地）里的**纯计算**
 整体搬到 `yeban-dsp`，engine 侧退化为一行 `pub use`；同时给 DSP 侧补上两件与电平/计量
-直接相关、且本机零依赖可验证的能力：**4× 过采样真峰值**与**K 加权无门限 LUFS 最小子集**。
+直接相关、且本机零依赖可验证的能力：**4× 过采样真峰值**与**K 加权无门限 LUFS 最小子集**
+（**落地时口径**；门限积分与五档采样率已由后续线落地，见 §4.2）。
 
 这条线的意义是**归属**：电平口径从"引擎内部实现"变成"可复用 DSP 资产"——
 混音台、母带、导出都可以 `use yeban_dsp::meter::LevelDetector`，而不必拖入 cpal 声卡栈。
@@ -89,7 +90,7 @@ MN2/MN4/MN5 仍开放（见 §8）。
 | 取最新 | `supersedes(candidate, held) = candidate >= held` | `>=` 而非 `>`（同量子重复投递幂等） |
 | 母线口径 | **立体声联动**：峰值取 L/R 最大绝对值；均方 = `(Σl² + Σr²)/(2n)` | 长度不等按较短者 |
 | **真峰值**（新） | 4× 多相插值后的 `max abs`（含原始样本） | [`meter.rs`](../../crates/yeban-dsp/src/meter.rs) 的 `TruePeakDetector` |
-| **LUFS**（新） | `−0.691 + 10·log10(z)`，`z` = K 加权双声道能量均方 | **无门限**；只支持 48 kHz |
+| **LUFS**（新） | `−0.691 + 10·log10(z)`，`z` = K 加权双声道能量均方 | **门限积分**：Γa −70 LUFS + Γr −10 LU；400 ms 块 + 75% 重叠；瞬时 400 ms / 短时 3 s；支持 44.1/48/88.2/96/192 kHz 五档（`GatedLoudness`，见 §4.2；无门限的 `LoudnessMeter` 仍保留，语义逐位不变） |
 
 ### 2.1 弹道系数的折算（不变）
 
@@ -195,33 +196,54 @@ rms_coeff         = exp(−1 / (τ · qps))             // τ = 300 ms @375 ⇒ 
   `true_peak_is_bit_deterministic`。
 - **零分配 / 实时安全**：状态是 `[f32; 16] + f32`，`process` 只有乘加与移位 [ARCH-RT-001]。
 
-### 4.2 K 加权无门限积分响度 `yeban_dsp::loudness`
+### 4.2 K 加权门限积分响度 `yeban_dsp::loudness`
 
 - **规范锚点**：`ARCH-UI-002` 的响度/电平面；`engine-meters-notes.md` §7 第 3 条。
-- **口径**：BS.1770-4 的两级 K 加权（高架 + RLB 高通，**48 kHz 系数**）→
+- **口径（现行）**：BS.1770-4 的两级 K 加权（高架 + RLB 高通）→ 门限积分：
+  Γa = −70 LUFS 绝对门限 + Γr = −10 LU 相对门限；400 ms 块 + 75% 重叠（100 ms 步进）；
+  瞬时 400 ms / 短时 3 s 窗口；K 加权系数支持 44.1/48/88.2/96/192 kHz 五档
+  （同一解析原型推导，见 `loudness.rs` 模块文档与 `docs/ledger/dsp-loudness-notes.md` §3）。
   `z = (Σy_L² + Σy_R²)/frames` → `LUFS = −0.691 + 10·log10(z)`。
-  标定点：**997 Hz、−20 dBFS 的双声道正弦 = −20.0 LUFS**（判据容差 0.05 dB）。
-- **明说没做的**（写进模块文档，避免误读为完整 BS.1770）：**没有门限**
-  （无 −70 LUFS 绝对门限、无 −10 LU 相对门限、无 400 ms 重叠块流程）、
-  无 3 s 短时/400 ms 瞬时窗口、无真峰值模式、无环绕权重与 LFE、**只支持 48 kHz**
-  （其他采样率由 `KWeighting::for_sample_rate` 明确 `None`，不硬套 48 kHz 系数）。
+  标定点：**997 Hz、−20 dBFS 的双声道正弦 = −20.0 LUFS**（判据容差 0.05 dB；
+  其它采样率标定点残余偏差 ≤ ±0.025 dB）。
+- **历史**：本线落地时为**无门限最小子集**（`LoudnessMeter`，只支持 48 kHz；该语义逐位不变保留）。
+  门限积分由后续线按 HD-27 补齐（`GatedLoudness`，`loudness.rs:532` 起）；
+  `silence_padding_pulls_ungated_loudness_down` 已显式改写为
+  `silence_padding_pulls_ungated_loudness_down_but_not_the_gated_one`（`loudness.rs:1621`），
+  `only_the_verified_sample_rate_is_accepted` 已由
+  `sample_rate_support_covers_the_five_derived_tables` 取代。
+- **明说没做的**（现行，见 `loudness.rs` 模块文档"诚实的边界"）：LRA（响度范围）未实现；
+  真峰值模式未接 BS.1770-4 的 MP3 过载路径；无环绕权重与 LFE（只支持单声道与立体声）；
+  流式 integrated 未实现（积分是两遍离线测量）。
 - **判据**：`minus_twenty_dbfs_997hz_stereo_is_minus_twenty_lufs`、
   `one_channel_only_is_three_db_quieter`（−23.01 LUFS，钉住"两通道能量相加"）、
   `loudness_tracks_amplitude_by_six_db_per_halving`、
   `dc_is_rejected_by_the_k_weighting_high_pass`（稳态 −100 LUFS 以下）、
-  `silence_padding_pulls_ungated_loudness_down`（**把"无门限"这一语义显式钉住**，
-  将来做门限时必须显式改写这条判据）、
+  `silence_padding_pulls_ungated_loudness_down_but_not_the_gated_one`（无门限侧仍拉低、门限侧不拉低）、
   `silence_and_empty_input_are_negative_infinity_never_nan`、
   `hostile_samples_do_not_poison_the_reading`、`loudness_is_bit_deterministic`、
-  `reset_restores_the_initial_state`、`only_the_verified_sample_rate_is_accepted`、
+  `reset_restores_the_initial_state`、
+  `sample_rate_support_covers_the_five_derived_tables`、
+  `minus_twenty_dbfs_997hz_is_minus_twenty_lufs_at_every_supported_rate`、
+  `gate_thresholds_and_window_lengths_are_the_documented_values`、
+  `the_absolute_gate_sits_at_minus_seventy_lufs`、
+  `the_relative_gate_removes_the_quiet_section`、
+  `gated_loudness_mono_matches_one_silent_channel`、
+  `gated_loudness_is_bit_deterministic_and_blocking_invariant`、
+  `reset_reproduces_a_freshly_built_gated_meter_bit_for_bit`、
   `biquad_gains_match_the_itu_analytic_values`（997 Hz 级联增益 = +0.691 dB，即标定常数来源）。
 - **数值纪律**：滤波器状态与累加器用 `f64`（RLB 高通极点 `a2 = 0.99007` 很靠近单位圆，
   `f32` 状态会漂移）；非有限样本按 `0.0` 清洗，一个 `NaN` 不会杀死计量器。
 
 ### 4.3 没有做的（明确不做，拒绝凑数）
 
-`ARCH-DSP-002`（多相重采样）与 `ARCH-DSP-004`（弹性拉伸）需要 `rubato` / `signalsmith-stretch`
-**重依赖**，本机禁止编译、且属于依赖图裁决 ⇒ 不碰（§8 的 pending）。
+`ARCH-DSP-002`（多相重采样）与 `ARCH-DSP-004`（弹性拉伸）~~需要 `rubato` / `signalsmith-stretch`
+**重依赖**，本机禁止编译、且属于依赖图裁决 ⇒ 不碰（§8 的 pending）~~ **已落地**：
+`rubato`（`Cargo.toml`，5.0.1）由 `crates/yeban-decode/src/resample.rs` 封装 sinc 多相重采样
+（`ARCH-DSP-002`；`mcp-render-notes.md` 已记"已接线"）；
+`signalsmith-stretch`（`Cargo.toml`，0.1.3，vendored 于 `vendor/signalsmith-stretch`）
+由 `crates/yeban-dsp/src/audio_clip_transform.rs` 用 `Stretch` 做整段弹性拉伸
+（`ARCH-DSP-004`，2026-10-05 落地，见 `dsp-loudness-notes.md:15`）。§8 N9 同步标注已落地。
 `ARCH-DSP-001` 的去爆音（5 ms 参数平滑、升余弦淡出）**已经在上一轮落地**
 （`crate::smoothing` / `crate::loop_window`），本线不重复实现。
 
@@ -253,10 +275,12 @@ rms_coeff         = exp(−1 / (τ · qps))             // τ = 300 ms @375 ⇒ 
 
 | 位置 | `#[test]` 条数 |
 | :--- | ---: |
-| `crates/yeban-dsp/src/meter.rs` | 23（14 条搬迁 + 9 条新增） |
-| `crates/yeban-dsp/src/loudness.rs` | 11（全部新增） |
-| `crates/yeban-engine/src/level.rs` | 17（14 条搬迁 + 3 条归属/冻结） |
+| `crates/yeban-dsp/src/meter.rs` | 31（本线落地时 23：14 条搬迁 + 9 条新增） |
+| `crates/yeban-dsp/src/loudness.rs` | 22（本线落地时 11，全部新增） |
+| `crates/yeban-engine/src/level.rs` | 18（本线落地时 17：14 条搬迁 + 3 条归属/冻结） |
 | 既有 `meter.rs` / `rt.rs` / `snapshot.rs` / `ring.rs` 等 | 不变 |
+
+现行条数为活尖端 `3ef6052b` 实测 `#[test]` 计数；括号内为本线落地时（2026-10-05）的历史读数。
 
 ### 6.2 判据 → 变红方式
 
@@ -287,11 +311,11 @@ rms_coeff         = exp(−1 / (τ · qps))             // τ = 300 ms @375 ⇒ 
 | l2 | 单通道 ⇒ −23.01 LUFS（能量相加） | `one_channel_only_is_three_db_quieter` | 通道能量取平均而不是求和 |
 | l3 | 幅度减半 ⇒ −6.0206 dB | `loudness_tracks_amplitude_by_six_db_per_halving` | 用幅度而不是均方取对数 |
 | l4 | 高通级拒绝稳态直流 | `dc_is_rejected_by_the_k_weighting_high_pass` | 丢掉两级中的高通 |
-| l5 | **无门限语义**（静音段拉低读数） | `silence_padding_pulls_ungated_loudness_down` | 加门限而不改判据 |
+| l5 | **门限语义**（静音段拉低无门限读数、不拉低门限读数） | `silence_padding_pulls_ungated_loudness_down_but_not_the_gated_one`（原 `silence_padding_pulls_ungated_loudness_down` 已按 §8 N5 显式改写） | 改写门限判据而不改无门限语义 |
 | l6 | 静音/空输入 ⇒ −∞ 而非 NaN | `silence_and_empty_input_are_negative_infinity_never_nan` | `0/0` 不改 |
 | l7 | 敌对样本不毒化读数 | `hostile_samples_do_not_poison_the_reading` | 删 `clean` |
 | l8 | 确定性 + 分块一致 | `loudness_is_bit_deterministic` | 累计顺序依赖块大小 |
-| l9 | 只接受被核验的 48 kHz | `only_the_verified_sample_rate_is_accepted` | 拿 48 kHz 系数硬套其它采样率 |
+| l9 | 只接受被核验的五档采样率（44.1/48/88.2/96/192 kHz） | `sample_rate_support_covers_the_five_derived_tables`（原 `only_the_verified_sample_rate_is_accepted` 已取代） | 拿 48 kHz 系数硬套其它采样率 |
 | l10 | 双二阶解析增益（含 997 Hz +0.691 dB） | `biquad_gains_match_the_itu_analytic_values` | 改系数一位小数 |
 
 ---
@@ -348,7 +372,7 @@ rms_coeff         = exp(−1 / (τ · qps))             // τ = 300 ms @375 ⇒ 
 
 | 轮 | commit | run id | 结论 | 关键读数 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `79c9c37` | `37238420778` | ❌ **红**：`checks`/`lockfile`/`deny`/`plan` 全绿，`rust (workspace 全量)` 的 `clippy --workspace -D warnings` **绿**，但 `test --workspace` **红** | `crates/yeban-dsp/src/meter.rs:1621`：`db.fract_1_sqrt2 漂移: 实测 0xc040a8c3 (-3.0103004), 搬迁前 0xc040a8c2 (-3.0103002)`；`test result: FAILED. 141 passed; 1 failed`。**285 条里只有 1 条**、且只差 **1 ulp** —— 这正是 `log10` 跨架构不保证正确舍入 |
+| 1 | `79c9c37` | `37238420778` | ❌ **红**：`checks`/`lockfile`/`deny`/`plan` 全绿，`rust (workspace 全量)` 的 `clippy --workspace -D warnings` **绿**，但 `test --workspace` **红** | `crates/yeban-dsp/src/meter.rs:2077`（冻结表判据函数；`db.fract_1_sqrt2` 行现为 :2113）：`db.fract_1_sqrt2 漂移: 实测 0xc040a8c3 (-3.0103004), 搬迁前 0xc040a8c2 (-3.0103002)`；`test result: FAILED. 141 passed; 1 failed`。**285 条里只有 1 条**、且只差 **1 ulp** —— 这正是 `log10` 跨架构不保证正确舍入 |
 | 2 | `a5b9c7d` | `37238844191` | ✅ **全绿** | `checks` ✓ 36s、`lockfile` ✓ 18s、`deny` ✓ 48s、`plan` ✓ 6s、**`rust (yeban-dsp)` ✓ 33s**、**`rust (yeban-engine)` ✓ 44s**（默认 feature，含 cpal/device）；`rust (workspace 全量)` 被 `plan` 按受影响集合跳过。判据改为按运算类别分策（§3.1.1）；本地重跑 5 条注入确认仍然全红 |
 
 CI（x86_64 Linux）上与代码同源的关键读数（从 job 日志抓取）：
@@ -380,21 +404,23 @@ rust (yeban-engine)  test result: ok.  87 passed; 0 failed     ← 默认 featur
 | ID | 内容 | 归属 |
 | :--- | :--- | :--- |
 | N1 | **`engine-meters-notes.md` 的 MN1 关闭**：本线上移已落地，那份台账需要集成者补记（本线不改别的线所有者的文件） | 集成者 |
-| N2 | **`docs/ledger/gate-status.md` 的 `MUST-GATE-001` 证据行**：可补一句"电平口径已在 `yeban-dsp`，engine 侧零分配窗口不变"。状态**不变**（仍为"部分"） | 集成者 |
+| N2 | ~~**`docs/ledger/gate-status.md` 的 `MUST-GATE-001` 证据行**：可补一句"电平口径已在 `yeban-dsp`，engine 侧零分配窗口不变"。状态**不变**（仍为"部分"）~~ **已落地**：`MUST-GATE-001` 现为「**已接线**」（`gate-status.md:18`，CI run `37565955881` = success，判据汇总 `38 / 38 通过`） | 集成者 |
 | N3 | **真峰值倍数**：4× 在 `0.4·fs` 欠读 0.44 dB。若母带/导出要更紧的真峰值，需要 8×/16× 或 BS.1770 Annex 2 的专用核——属于新切片与口径裁决 | 人类/架构 |
 | N4 | ~~冻结位模式的跨架构稳定性~~ **已由设计收敛**：按运算类别分策（IEEE 精确类逐位 / 超越函数类 4096 ulp），已在 CI run `37238420778` 的实测反馈上落地。**仍存**的诚实边界：`aarch64` 上"285 条全逐位"是本地结论，CI 只验证"IEEE 精确类逐位" | 已处理（本线） |
-| N5 | **LUFS 门限切片**（−70 LUFS 绝对门限 + −10 LU 相对门限 + 400 ms/75% 重叠块 + 3 s 短时窗口）。落地时必须**显式改写** `silence_padding_pulls_ungated_loudness_down` | 后续电平/母带线 |
-| N6 | **其它采样率的 K 加权系数**（44.1/88.2/96 kHz）。本实现明确拒绝，需要核验过的系数表 | 后续线 |
+| N5 | ~~**LUFS 门限切片**（−70 LUFS 绝对门限 + −10 LU 相对门限 + 400 ms/75% 重叠块 + 3 s 短时窗口）。落地时必须**显式改写** `silence_padding_pulls_ungated_loudness_down`~~ **已落地**：`GatedLoudness`（`loudness.rs:532` 起；Γa −70 LUFS、Γr −10 LU、400 ms 块 + 75% 重叠、瞬时 400 ms / 短时 3 s）；`silence_padding_pulls_ungated_loudness_down` 已显式改写为 `silence_padding_pulls_ungated_loudness_down_but_not_the_gated_one`（`loudness.rs:1621`） | 后续电平/母带线 |
+| N6 | ~~**其它采样率的 K 加权系数**（44.1/88.2/96 kHz）。本实现明确拒绝，需要核验过的系数表~~ **已落地**：K 加权系数支持 44.1/48/88.2/96/192 kHz 五档（`loudness.rs:200` 起，同一解析原型推导；判据 `sample_rate_support_covers_the_five_derived_tables`） | 后续线 |
 | N7 | **多声道（>2）独立电平与环绕权重**（沿用上一轮的 pending） | 混音台切片 |
-| N8 | **UI 侧消费**（`MeterBoard` → Slint Property、60 Hz 定时器）——本线未碰 | `yeban-app` 线 |
-| N9 | **`ARCH-DSP-002` 重采样 / `ARCH-DSP-004` 弹性拉伸**：需要 `rubato` / `signalsmith-stretch`，属重依赖，留给 CI 能编译的线 | 后续 DSP 线 |
+| N8 | ~~**UI 侧消费**（`MeterBoard` → Slint Property、60 Hz 定时器）——本线未碰~~ **已落地**：消费侧 `MeterCollector` → `MeterBoard` → `.slint` 电平条（`crates/yeban-app/src/meters.rs:1` 起；`MeterRuntime::poll` 为 60 Hz 定时器腿，`MeterSnapshot` 为更新 Slint Properties 的载荷） | `yeban-app` 线 |
+| N9 | ~~**`ARCH-DSP-002` 重采样 / `ARCH-DSP-004` 弹性拉伸**：需要 `rubato` / `signalsmith-stretch`，属重依赖，留给 CI 能编译的线~~ **已落地**：`rubato`（5.0.1，`yeban-decode/src/resample.rs`，ARCH-DSP-002）与 `signalsmith-stretch`（0.1.3，`yeban-dsp/src/audio_clip_transform.rs`，ARCH-DSP-004）均已接线；见 §4.3 | 后续 DSP 线 |
 | N10 | **峰值保持的"钉住时间"（hold time）**：本线**没有**做（上一轮 notes §7 第 6 条仍有效）。做的话应当是独立的 `PeakHoldMeter`，**不得**改动 `LevelDetector`（那会破坏 §3 的逐位契约） | 后续 UI/计量线 |
 
 ## 9. CI 改动需求
 
 **没有。** 本线**没有**往 `.github/workflows/ci.yml` 加任何步骤。新增的
 `yeban-engine → yeban-dsp` 依赖由既有 per-crate / workspace 腿自动覆盖；
-`Cargo.lock` 与 `docs/ledger/dependency-licenses.md` 已同步（外部依赖包数不变，仍是 618）。
+`Cargo.lock` 与 `docs/ledger/dependency-licenses.md` 已同步（外部依赖包数**现为 742**——活尖端
+`Cargo.lock` 共 772 包，不含 30 个 workspace 成员；vendored 路径依赖按外部包计入——
+见 `dependency-licenses.md:7`；**618 为本线落地时（2026-10-05）的历史读数**）。
 唯一可能需要 CI 侧动作的是 §8 的 N4（跨架构位模式风险）——但那是**观测结果**驱动的裁决，不是预先加步骤。
 
 ## 10. 复用来源（Reuse provenance）
