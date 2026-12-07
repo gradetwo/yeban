@@ -55,21 +55,26 @@
 | 生成测试音 WAV | `module-record-wav-button` | button | `record_wav::record_test_tone` |
 | 回执行 | `module-last-status` | text（动态区） | 宿主写 `MainWindow.module-status` |
 
-**新增入口数 = 4**（按钮）；新增语义 ID = **6**。
+**新增入口数 = 4**（按钮）；开票时新增 6 个语义 ID；文件现含 **10** 条 `accessible-id`（后加 `module-midi-in-button` / `module-midi-in-status` / `module-clipping-warning` / `module-import-losses`），但 10 条注册表条目已随 T-FIX-402 删除。
 
 新增文件：`crates/yeban-app/ui/module_actions.slint`（组件 `ModuleActions`）。
-它在 `app.slint` 的 `AiRail` 里实例化于 **y = 212..384** —— 既有三条控件止于 y = 204，
-因此**没有移动任何既有控件**（golden 的差异因此只应落在这一块新像素上）。
+⚠ **该组件已不在活树中**（2026-11-15 AetherStudio 重构撤下；`app.slint` 里 `ModuleActions` /
+`AiRail` 均为 0 处）：五个动作的活入口是 `app.slint` 的菜单项（经 `MainWindow` 同名回调落到
+`host::wire_module_actions`），状态值住在 `MainWindow` 同名根属性上、由回执行
+`module-receipt-line` 显示；`docs/DEAD-SLINT-FILES.md` 已登记该文件不在活树中。
+开票时的挂载与 golden 差异口径随挂载一并失效。
 
 ## 2. 目标路径从哪来（本票的**边界**）
 
-宿主侧唯一解析点 = `host::ModulePaths::from_env()`，四个环境变量：
-`YEBAN_UI_EXPORT_WAV_PATH` / `YEBAN_UI_IMPORT_MIDI_PATH` / `YEBAN_UI_LOAD_SFZ_PATH` /
-`YEBAN_UI_RECORD_WAV_PATH`，秒数 = `YEBAN_UI_RECORD_SECONDS`（默认 8.0）。
-缺省值落在**当前工作目录**下（`ui-export.wav` 等）—— ⛔ 不落系统临时目录
-（那里的随机分量会让回执不可复现，而回执里的路径正是判据要断言的东西）。
+宿主侧唯一解析点 = `host::ModulePaths::from_env()`，八个路径环境变量：
+`YEBAN_UI_EXPORT_WAV_PATH` / `YEBAN_UI_EXPORT_MIDI_PATH` / `YEBAN_UI_EXPORT_ALS_PATH` /
+`YEBAN_UI_EXPORT_LOGIC_DIR` / `YEBAN_UI_IMPORT_MIDI_PATH` / `YEBAN_UI_IMPORT_MUSICXML_PATH` /
+`YEBAN_UI_LOAD_SFZ_PATH` / `YEBAN_UI_RECORD_WAV_PATH`，另 `YEBAN_UI_RECORD_SECONDS`（默认 8.0）、
+`YEBAN_UI_MIDI_IN_PORT`（默认 `"0"`）、`YEBAN_UI_MIDI_IN_SECONDS`。
+缺省三档（env > 工程目录 > 文档目录 `Yeban/` 下的绝对路径），文档目录不可知时才退回相对名——
+⛔ 不落系统临时目录（那里的随机分量会让回执不可复现，而回执里的路径正是判据要断言的东西）。
 
-⛔ **没有**原生文件对话框：用户不能在这里挑文件。那是**另一票**（需要 platform 侧的新能力）。
+原生文件对话框已落地三条入口：导出 WAV（`wire_export_wav_browse`，`Ctrl/Cmd+O` 路径浏览）、导出 MIDI（T-FIX-2002236，原生「保存」框）、导入 MIDI（T-FIX-719，`wire_module_actions` 的 `picker` 参数）；仅装载 SFZ 与录音两条仍只能走环境变量或手输。
 
 ## 3. 回执格式（成功与失败**同一条**路径）
 
@@ -190,9 +195,7 @@ python3 scripts/gates/measure_rss.py --label ui-module-actions-floor-no-render \
 
 ## 6. needs / pending（如实登记，⛔ 不假装整条通）
 
-1. **没有原生文件对话框**：四个入口的目标路径只能由宿主的环境变量给出
-   （`YEBAN_UI_*_PATH`）。用户**不能**在界面上挑文件 / 挑目录。这是**另一票**
-   （需要新的 platform 侧能力；本票的边界）。
+1. **文件对话框已落地三条入口**：导出 WAV（`wire_export_wav_browse`）、导出 MIDI（T-FIX-2002236）、导入 MIDI（T-FIX-719）已有原生文件对话框；仅装载 SFZ 与录音两条仍只能走环境变量或手输（见 §2）。
 2. **`record-wav` 是"控制侧测试音录成 WAV"**，⛔ **不是**声卡录音（这一点仍成立）。
    但本条旧结论的后半句已过期：**录音键已有点击处理与接线**——`elements.rs` 的判据现为
    `the_record_button_has_a_click_handler_and_a_wired_record_callback`（顶栏
@@ -215,8 +218,9 @@ python3 scripts/gates/measure_rss.py --label ui-module-actions-floor-no-render \
 5. **`ui-mcp` 的 `module-*` ID 未进 `VISIBLE_SINGLETONS`**：那是 `src/test_port_adapter.rs`
    的一份分母清单（判别"整块面板被裁掉"）。本票**没有**动它 —— 新入口的"可寻址"由
    `tests/ui_module_actions.rs` 自己断言（点名的 6 个 ID + 运行时树对注册表的双向覆盖）。
-   不把它塞进那份分母的理由：那份分母的缺失容忍度是 10%（39 × 10%），加 6 条会把
-   容忍度摊薄到 13%；而本票的 6 条**已经被**更强的判据（精确点名）覆盖。
+   该分母现为 **30** 条；覆盖率判据是最低覆盖百分比（`MIN_SINGLETON_COVERAGE_PERCENT` = 90，
+   低于才红），不是按条数算的缺失容忍度；而不把它塞进分母的理由仍是本票的 6 条**已经被**
+   更强的判据（精确点名）覆盖。
 
 ## 7. 后续更正（本次切片，2026-10-31，`line/ai-drawer-key`）—— AI 抽屉有了键盘入口
 
@@ -278,6 +282,6 @@ python3 scripts/gates/measure_rss.py --label ui-module-actions-floor-no-render \
 
 | 层 | 文件 | 钉的事 |
 | :--- | :--- | :--- |
-| A 纯解析 | `src/input.rs` 的 `alt_up_and_down_move_the_track_selection_and_do_not_disturb_its_neighbours` | 物理码 / 逻辑键两条入口同解（含方向）；裸键 / `Shift` / `Cmd+Alt` / `Alt+←→` 保持原义；文本域放行 |
+| A 纯解析 | `src/input.rs` 的 `alt_up_and_down_move_the_track_selection_and_do_not_disturb_their_neighbours` | 物理码 / 逻辑键两条入口同解（含方向）；裸键 / `Shift` / `Cmd+Alt` / `Alt+←→` 保持原义；文本域放行 |
 | B 活窗口 | `tests/track_select_keyboard.rs` | 走完选中态与两端停住；回调身份与夹紧（记录器读到 `2, 2, 1, 0`）；邻居组合不动选中态；空工程不消费 |
 | 表 / 宿主对账 | `tests/cli_contract.rs` 的 B11b | 两行新快捷键（`Alt+↑` / `Alt+↓`）三面一致（表 / 解析 / 宿主） |
