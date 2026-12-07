@@ -1533,8 +1533,8 @@ msgstr "Testton-WAV erzeugen (440-Hz-Sinus im Speicher, kein Mikrofon)"
 msgid "生成测试音 WAV"
 msgstr "Testton-WAV erzeugen"
 
-msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线轨道）"
-msgstr "Hardware-MIDI-Eingang (erfasst Ereignisse des physischen Ports und schreibt die gepaarten Noten auf die erste Nicht-Master-Spur)"
+msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条带 MIDI 片段的非主总线轨道；没有这样的轨道时拒绝）"
+msgstr "Hardware-MIDI-Eingang (erfasst Ereignisse des physischen Ports und schreibt die gepaarten Noten in die erste Nicht-Master-Spur mit einem MIDI-Clip; ohne solche Spur wird abgelehnt)"
 
 msgid "MIDI 输入（硬件）"
 msgstr "MIDI-Eingang (Hardware)"

@@ -262,7 +262,7 @@ export component ModuleActions inherits Rectangle {
         border-radius: Tokens.radius-md;
         accessible-role: button;
         accessible-id: "module-midi-in-button";
-        accessible-label: @tr("硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线轨道）");
+        accessible-label: @tr("硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条带 MIDI 片段的非主总线轨道；没有这样的轨道时拒绝）");
         accessible-action-default => { root.midi-in(); }
 
         UiText {
