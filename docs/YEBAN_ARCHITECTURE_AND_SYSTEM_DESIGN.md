@@ -161,7 +161,7 @@
 | 关键特性 / API | Slint 官方声明状态 | 独立验证结论与边界 | 生产 / CI 默认策略 | 自研工程兜底方案 |
 | :--- | :--- | :--- | :--- | :--- |
 | `slint::platform::Platform` + `SoftwareRenderer` | 官方正式稳定公开 API | **已验证完全可靠**。可在纯内存 Framebuffer 离屏光栅化渲染，零窗口句柄依赖 | 离线无头截图默认采用该方案 | **Tier 1 兜底**：直接将 Framebuffer 编码为 PNG，不受 X11/Wayland 限制 |
-| `i-slint-backend-testing` | 官方内部 crate，**不遵循 semver 版本约定** | **⚠️ 关键约束**：该 crate 为 Slint 项目内部 crate，不得由应用直接依赖；版本字符串必须使用 `=x.y.z` 精确匹配（如 `=1.17.1`），任意 patch 版本均可能引入破坏性变更；**Testing Backend 默认不渲染像素**，文本以固定字号测量 | **仅用于 Rust 原生单元/集成测试断言组件属性，不用于视觉回归截图** | **Tier 2 兜底**：CI/CD 自动化测试断言组件属性，零网络中间件开销；视觉截图走 Tier 1 软件光栅化 |
+| `i-slint-backend-testing` | 官方内部 crate，**不遵循 semver 版本约定** | **⚠️ 关键约束**：该 crate 为 Slint 项目内部 crate，不得由应用直接依赖；版本字符串必须使用 `=x.y.z` 精确匹配（如 `=1.18.1`），任意 patch 版本均可能引入破坏性变更；**Testing Backend 默认不渲染像素**，文本以固定字号测量 | **仅用于 Rust 原生单元/集成测试断言组件属性，不用于视觉回归截图** | **Tier 2 兜底**：CI/CD 自动化测试断言组件属性，零网络中间件开销；视觉截图走 Tier 1 软件光栅化 |
 | 环境变量 `SLINT_BACKEND=headless`（yeban 自研哨兵值，非 Slint 后端名） | Slint 1.18.1 的后端选择器只认 `qt` / `winit` / `linuxkms`（`testing` 与 `headless` 分支须条件编译，本仓构建均未启用） | **已验证**：本仓 `yeban-app` 未启用 slint `mcp` feature，`headless` 分支未编入；该字面值由 `main.rs` 折算为 `--headless`，不进入 Slint 后端选择 | 无头运行走自定义 Platform + SoftwareRenderer（截图）或 Testing Backend（属性断言）；不再把该值写成 Slint 后端配置 | 平台由 `slint::platform::set_platform` 装入，不依赖环境变量 |
 | 上游 `slint/mcp` / `SLINT_MCP_PORT` | 实验性 / 内部探索协议 | **尚未列入正式语义稳定保障范围**，不可作为架构前置依赖 | **严禁直接作为产品核心架构依赖** | **Tier 3 兜底**：自研 `yeban-ui-test-port` / `yeban-ui-mcp` 模块，基于 Slint 公开 API 暴露控件树与截图 |
 
@@ -351,6 +351,7 @@ pub struct YebanProjectV1 {
 //      ClipPoolEntry, LoopConfig, ClipContent, ClipPlacement, RoutingGraph,
 //      RoutingEdge, RoutingKind 保持不变)
 
+// ---- 以下来自 crates/yeban-model/src/music.rs ----
 /// [MODEL-AST-005] 表现力 MIDI 音符结构 (含合法范围校验)
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct MidiNote {
@@ -384,17 +385,17 @@ pub struct MidiNote {
 ### 2.4 时间基准：恒定 BPM、tempo_map 与 time_signature_map 的生效范围
 
 - **[ARCH-TIME-001] 三份时间事实**：工程同时持有 `bpm`（基准 BPM，tick 0）、`tempo_map`（tick → BPM 的变更点表）与 `time_signature_map`（tick → 拍号的变更点表，派生 `BarGrid`）。写入口不同：`bpm` 走新建面板与走带栏；`tempo_map` 只能由 MCP `setTempoPoint` 写入或随 MIDI 导入采纳（界面没有速度图编辑器）；`time_signature_map` 由 MCP `setTimeSignaturePoint` 或导入写入，顶层拍号另有走带栏与 `setTimeSignature` 两个入口。
-- **[ARCH-TIME-002] 实时走带恒用基准 BPM**：引擎与走带栏读数都用 `bpm`，`bpm_display` 直接格式化 `project.bpm`（`crates/yeban-app/src/bridge.rs:7555`）。含非空 `tempo_map` 的工程打开时提示条「实时不变速」即由此而来——实时播放不会随速度图变化，这是已知边界而非缺陷。
-- **[ARCH-TIME-003] 离线与导出按速度图换算**：离线渲染、MCP 母带渲染与 SMF 导出的 conductor 轨按 `tempo_map` / `time_signature_map` 写变更点，帧换算同样按表走（`crates/yeban-engine/src/snapshot.rs:1126-1128`；`#339` / `T-FIX-1439` / `T-FIX-1442`）。**听感与导出结果因此可能不同**：实时听的是恒定 BPM，导出得到的是变速结果。
+- **[ARCH-TIME-002] 实时走带恒用基准 BPM**：引擎与走带栏读数都用 `bpm`，`bpm_display` 直接格式化 `project.bpm`（`crates/yeban-app/src/bridge.rs:7643`）。含非空 `tempo_map` 的工程打开时提示条「实时不变速」即由此而来——实时播放不会随速度图变化，这是已知边界而非缺陷。
+- **[ARCH-TIME-003] 离线与导出按速度图换算**：离线渲染、MCP 母带渲染与 SMF 导出的 conductor 轨按 `tempo_map` / `time_signature_map` 写变更点，帧换算同样按表走（`crates/yeban-engine/src/snapshot.rs:1144`；`#339` / `T-FIX-1439` / `T-FIX-1442`）。**听感与导出结果因此可能不同**：实时听的是恒定 BPM，导出得到的是变速结果。
 - **[ARCH-TIME-004] 小节线与走带时间码共用逐小节网格，总览仍用顶层拍号**：小节线由 `BarGrid`（`time_signature_map`）逐段算出（`bridge.rs:7262`），走带时间码也把同一个 `BarGrid` 传给 `timecode_at_with_grid`（`bridge.rs:7697-7701`），所以拍号变更后两者在变更点起一起切换到新拍号。全曲总览的音符拍轴仍只按顶层 `project.time_signature`，非空映射时显示「拍号缺口」提示；这是两套不同用途的口径，不是可互相校验的同一把尺子。
 - **[ARCH-TIME-005] 张力与收敛方向**：`tempo_map` / `time_signature_map` 已进模型与 SMF 导出，但实时引擎尚未消费 `tempo_map`；若将来让实时走带也变速，`ARCH-TIME-002` 的提示条与本节表述需同步撤除。
 
 ### 2.5 吸附口径（Snap）
 
-- **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1052`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
-- **[ARCH-SNAP-002] `grid_ticks == 0` 即不吸附**：`snap_tick` 在网格为 0 时原样返回 `tick`（`bridge.rs:1053-1055`）。所有界面路径都靠"把网格算成 0"来表达关闭吸附，而不是另立一条无吸附分支。
+- **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1073`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
+- **[ARCH-SNAP-002] `grid_ticks == 0` 即不吸附**：`snap_tick` 在网格为 0 时原样返回 `tick`（`bridge.rs:1074-1076`）。所有界面路径都靠"把网格算成 0"来表达关闭吸附，而不是另立一条无吸附分支。
 - **[ARCH-SNAP-003] 编曲吸附跟 `arr-grid-note` 选择器，与卷帘共用同一张音符值表**：编曲层的网格由 `app.slint` 的 `arr-snap-enabled`（缺省 true）与 `arr-grid-note`（缺省 4 = 1/16，0..6 = 1/1..1/64）决定；`host::arr_snap_ticks_from_ui`（`crates/yeban-app/src/host.rs`）按 `arr_grid_note` 走与卷帘同一张表换算，⛔ 不自立精度表；拖动落点走 `host::clip_drag_target_tick_with_grid`（`host.rs`）→ `bridge::snap_tick`。
-- **[ARCH-SNAP-004] 固定 240 tick 的旧换算只留判据与非 UI 调用方**：`host::clip_drag_target_tick`（`host.rs`）保留 `ROLL_SNAP_GRID_TICKS`（240）只为判据与不走界面的调用方；界面拖动一律传 `arr_snap_ticks_from_ui`。因此"编曲永远按 1/16 吸附且无法关闭"已随 `85ede6f38` 过期。
+- **[ARCH-SNAP-004] 固定 240 tick 的旧换算只留判据与非 UI 调用方**：`host::clip_drag_target_tick`（`host.rs`）保留 `ROLL_SNAP_GRID_TICKS`（240）只为判据与不走界面的调用方；界面拖动一律传 `arr_snap_ticks_from_ui`。因此"编曲永远按 1/16 吸附且无法关闭"已过期。
 
 ---
 
@@ -468,7 +469,7 @@ pub struct MidiNote {
 
 ### 3.6 节拍器链路：开关、快照、拍栅格与重音、音量、混音位置
 
-- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1721`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:2090`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
+- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1768`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:2180`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
 - **快照**：`EngineSnapshot::from_project` 把 `transport.metronome_enabled` 投影成 `Option<MetronomePlan>`（`crates/yeban-engine/src/snapshot.rs:1258`）；`None` = 关（`metronome_enabled = false`，默认）⇒ 实时侧整段咔哒声代码跳过，输出逐位不变；`EngineHost::publish_metronome_override` 可强制一份节拍器计划（预备拍）。
 - **拍栅格与重音**：`MetronomePlan::accent_at` 按拍号栅格给重音（`crates/yeban-engine/src/metronome.rs:292`）：小节第一拍强拍、其余拍弱拍（`accent_gain`，`ticks_per_beat` / `beats_per_bar`，重音跟随拍号映射）；`render_quantum` 每量子按当前快照的计划渲染拍点，定位后由下一次 `render_quantum` 用当前计划重对齐，改速度不会让拍点跳一格。
 - **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `project.rs` 的 `METRONOME_VOLUME_MAX`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `host.rs` 的 `on_set_metronome_volume` 再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
@@ -495,7 +496,7 @@ pub struct MidiNote {
 ## 4. 离线/无头渲染管线与声学自愈 (Rayon & De-clicking)
 
 ### 4.1 多核并行离线母带渲染器 (`crates/yeban-render`)
-- **Rayon 工作窃取拓扑**：系统基于 `RoutingGraph` 的无环有向图拓扑排序，按音轨依赖层级生成并行工作单元，由 Rayon 线程池多核并行渲染各轨乐器合成器、插件效果链及侧链调制；并行粒度按层内节点数决定——只要某一层内节点数大于 1（且线程数大于 1）就走并行路径（`crates/yeban-render/src/render.rs:2000-2008` 的 `has_parallel_layer`），32 轨只是基准工程的规模，不是并行阈值；
+- **Rayon 工作窃取拓扑**：系统基于 `RoutingGraph` 的无环有向图拓扑排序，按音轨依赖层级生成并行工作单元，由 Rayon 线程池多核并行渲染各轨乐器合成器、插件效果链及侧链调制；并行粒度按层内节点数决定——只要某一层内节点数大于 1（且线程数大于 1）就走并行路径（`crates/yeban-render/src/render.rs:1999-2007` 的 `has_parallel_layer`），32 轨只是基准工程的规模，不是并行阈值；
 - **[ARCH-DET-002] 串行归约确定性铁律 (Serial Reduction)** ：在汇聚到父总线及 Master 母带总线时，所有并行音频缓冲区的加法求和严格按照音轨排序键（基于 `EntityId` 的确定性字典序）执行单线程固定顺序串行累加。此举彻底消除了并行多线程由于浮点加法非结合律 `(a + b) + c != a + (b + c)` 带来的最低有效位（LSB）随机漂移；
 - **[ARCH-DSP-001] 纯 Rust 声学自愈与去爆音 (De-clicking)** ：
   - **语音偷取 (Voice Stealing) 与切音平滑**：当合成器复音数超限触发语音偷取或音符急停时，分配器对被偷取声部强制施加 3ms 指数淡出（与 §3.2 ARCH-RT-004 一致；`steal_fade_frames_for(48_000) = 144` 帧），消除波形瞬断引起的直流阶跃与爆音；
@@ -504,7 +505,7 @@ pub struct MidiNote {
 
 ### 4.2 性能基准达标指标
 - **基准渲染速度目标**：32 轨基准合成参考工程 A 在基准硬件（Apple M2 Pro 12-core / AMD Ryzen 7 7840HS 8-core/16-thread）上的离线母带渲染导出速度目标为 **≥ 100× 真实时间**（30 秒音频 ≤ 0.3 秒完成）；首个读数（托管 runner，run 37228045430：单线程 106.3×、Rayon 自动 135.9×）只算数量级证据，不算达标（`docs/DEVELOPMENT_LEDGER.md:871`）；参考硬件复跑已在第 104 轮完成（MacBook Pro M2 Max：单线程 231.6×、Rayon 自动 102.0×，in target），`BASELINE-001` 在 `docs/ledger/gate-status.md:38` 记为已接线；达标口径须写明线程模式（第 110 轮 32 轨 auto 曾实测 89.7× 低于门限，第 122 轮 auto 默认改为 1 线程后复测 234.8×/267.7×，均高于门限）。
-- **CI 性能回归门禁（2026-12-06 订正）**：`bench` 门禁**目前没有任何 `criterion` 基准**，只验证 bench 目标可编译、给出数量级测量（`.github/workflows/gates-manual.yml:278`）；`iai-callgrind` 只有依赖与工具链层面的接入，**不存在 5% 衰减阈值，也没有阻断合并的逻辑**。`criterion 0.8.2` 在 `Cargo.toml:84` 声明，但仓库内无 `benches/`、无 `criterion_group`。
+- **CI 性能回归门禁（2026-12-06 订正）**：`bench` 门禁**目前没有任何 `criterion` 基准**，只验证 bench 目标可编译、给出数量级测量（`.github/workflows/gates-manual.yml:278`）；`iai-callgrind` 只有依赖与工具链层面的接入，**不存在 5% 衰减阈值，也没有阻断合并的逻辑**；`Cargo.toml` 已无 `criterion` 依赖，仓库内也无 `benches/`、无 `criterion_group`。
 > 旧表述「离线渲染性能衰减超过 5% 即阻断 CI 合并」已删除。
 
 ---
@@ -541,13 +542,13 @@ pub struct MidiNote {
 
 - **[ARCH-SEC-003] 标准 ZIP 容器存储与解包安全防护**：
   - 标准 ZIP 容器存储 `project.json`（BTreeMap 保证键排序字典序确定）、`history.dag`（版本提交树）、`assets/{sha256}`（CAS 资产池），以及可选的 `proposals.json`（提案）与 `presets/user/<ulid>.json`（用户预设）；
-  - **Zip-Slip 路径遍历防御 (MUST)** ：解包与导入 `.yeban` 归档时，必须对每个 Zip 内部条目的目标路径进行 `canonicalize()` 规范化检查，严禁包含 `..`、绝对根路径或跨卷符号链接，杜绝路径穿越任意文件覆盖漏洞；
+  - **Zip-Slip 路径遍历防御 (MUST)** ：解包与导入 `.yeban` 归档时，必须对每个 Zip 内部条目的目标路径进行 `normalize_entry_name()` 规范化检查，严禁包含 `..`、绝对根路径或跨卷符号链接，杜绝路径穿越任意文件覆盖漏洞；
   - **解压炸弹防御 (Decompression Bomb, MUST)** ：限制单个解压条目体积上限（≤ 2 GB），同时限制整体压缩膨胀比率上限（最大不超过 100:1），超限立即拒绝解包并报错，防范恶意归档造成的 DoS 内存耗尽攻击；
 - **[ARCH-SEC-004] 原子落盘与崩溃安全保存策略 (Atomic Temp-File Replace)** ：
   保存工程时，严禁直接原地覆盖原工程文件。强制遵循三阶段安全写入协议：
   1. 完整 ZIP 容器与资产首先写入同目录临时文件（`<目标文件名>.tmp-{ulid}`）；
   2. 针对临时文件执行操作系统级物理刷盘（`File::sync_all()` / `fsync`），确保数据真正写入非易失介质；
-  3. 执行操作系统级原子重命名替换（Unix 调用 `renameat2` / Windows 调用 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`），确保即便在写入瞬间断电，旧工程文件依然 100% 完整可用。
+  3. 执行操作系统级原子重命名替换（Unix 调用 `rename` / Windows 调用 `MoveFileEx`），确保即便在写入瞬间断电，旧工程文件依然 100% 完整可用。
 
 ### 5.4 实验性 Ableton Live Set (`.als`) 导出 (`experimental-als-export`)
 
@@ -575,10 +576,10 @@ pub struct MidiNote {
 
 - **[ARCH-FMT-004] 导出预设只存在于 CLI / MCP 口径**：
   - 导出预设由 `--export-wav` 的三个修饰开关组成：`--loudness-target <lufs>`（$-70$ 到 $0$，偏离超过 $0.5$ LU 响亮失败、不写盘）、`--true-peak-ceiling <dbtp>`（必须 $\le 0$，上限赢时减小增益、不抬响度）、`--mastering-clipper <spec>`（`driveDb` 0--24 / `ceilingDb` $-6$--0 / `kneeDb` 0--6 / `mix` 0--1 / `oversample` 1|2|4|8；必须与 `--loudness-target` 同给，`mix<1` 时可声称的响度受 `reachableIntegratedLufs` 约束）。
-  - MCP 口径由 `yeban_render_master`（MCP-TOOL-008，`crates/yeban-mcp/src/tools.rs:1649`）承载：同一渲染路径接受 `targetLufs` / `masteringClipper` 参数（缺省均为 `null`，唯一会改增益的是显式 `targetLufs`），响应带 `data.truePeakDbtp` 等实测读数。
+  - MCP 口径由 `yeban_render_master`（MCP-TOOL-008，`crates/yeban-mcp/src/tools.rs:1687`）承载：同一渲染路径接受 `targetLufs` / `masteringClipper` 参数（缺省均为 `null`，唯一会改增益的是显式 `targetLufs`），响应带 `data.truePeakDbtp` 等实测读数。
   - **GUI 无导出预设管理器**：界面里的「文件 $\to$ 预制库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
 - **[ARCH-FMT-005] 批量导出是一次性批处理，不是排队任务**：
-  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7606`）。
+  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7608`）。
   - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。
   - 每个输出只写自己的路径，未写的输出必须显式报告，不得静默跳过。
 
@@ -652,7 +653,7 @@ pub enum Op {
 }
 ```
 
-> ⚠ 上面代码块是**节选**（只示 23 个常用变体）；活尖端全量为 **79 个变体**（`crates/yeban-model/src/ops.rs:162`），契约 `schemas/ops.schema.json` 的 `properties.op.oneOf` 为 **80 个分支、79 个唯一名**（`SetTrackFolder` 重复一次，去重另有专单）。
+> ⚠ 上面代码块是**节选**（只示 23 个常用变体）；活尖端全量为 **82 个变体**（`crates/yeban-model/src/ops.rs:162`），契约 `schemas/ops.schema.json` 的 `properties.op.oneOf` 为 **82 个分支、82 个唯一名**（2026-12-07 实测，基线 `b5411f52`，无重复）。
 
 **力度编辑面（velocity editing surface）**：钢琴卷帘底部力度泳道以竖条表示每个音符的
 `MidiNote.velocity`（0..=127，缺省 `music.rs::DEFAULT_VELOCITY = 100`）。拖动一根力度柱时，
@@ -743,7 +744,7 @@ pub struct Commit {
 
 #### 7.2.1 错误码逐码含义表 (`ErrorCode::ALL`, 21 码)
 
-权威来源是 `crates/yeban-mcp/src/tools.rs` 的 `ErrorCode::ALL`（:325，共 21 码；`SCHEMA_CONTRACT` 联集 20 值，见 tools.rs:350）；下表「含义」一栏直接搬各变体的中文注释（tools.rs:275-323），「处理建议」一栏为本文档新增。`NOT_IMPLEMENTED` 是实现级错误码，不在任何契约 enum 里：`dispatch` 对“尚未接线”走 JSON-RPC `-32005`，绝不伪造契约 `ToolResponse.error.code`。
+权威来源是 `crates/yeban-mcp/src/tools.rs` 的 `ErrorCode::ALL`（:327，共 21 码；`SCHEMA_CONTRACT` 联集 20 值，见 tools.rs:356）；下表「含义」一栏直接搬各变体的中文注释（tools.rs:279-321），「处理建议」一栏为本文档新增。`NOT_IMPLEMENTED` 是实现级错误码，不在任何契约 enum 里：`dispatch` 对“尚未接线”走 JSON-RPC `-32005`，绝不伪造契约 `ToolResponse.error.code`。
 
 | 错误码 | 含义 | 触发条件 | 处理建议 |
 | :--- | :--- | :--- | :--- |
@@ -848,7 +849,7 @@ yeban/
     ├── yeban-diagnostics/           # [业务服务] 运行时诊断与健康报告
     ├── yeban-tui/                   # [业务服务] 终端界面与无头操作入口
     ├── yeban-otcp/                  # [业务服务] 开放时间码协议（OTCP）实现
-    ├── yeban-ui-mcp/                # [业务服务] UI 侧 MCP 方法层（18 个 ui/* 方法）
+    ├── yeban-ui-mcp/                # [业务服务] UI 侧 MCP 方法层（21 个 ui/* 方法）
     ├── yeban-ui-test-port/          # [业务服务] 无头 UI 测试适配层（端口 9315）
     ├── yeban-decode/               # [引擎核心] 基于 symphonia 的全格式解码与 rubato 重采样 (零 GUI 依赖)
     ├── yeban-render/               # [引擎核心] Rayon 多核并行离线母带渲染器与 RF64/MIDI 导出 (零 GUI 依赖)
@@ -890,7 +891,7 @@ yeban/
   - 目标是把第三方专有插件的段错误（SIGSEGV）、空指针异常或内存泄漏限制在独立 worker，避免拖垮 DAW 宿主主进程；
   - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)**，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
 - **插件格式支持策略（规划）**：
-  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:52` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1244` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
+  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:52` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1445` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
   - VST3：规划用 std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
 - **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。当前实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，但**未接入实时播放引擎/GUI**，上述时延不是已验收读数；
 - **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
@@ -955,7 +956,7 @@ yeban/
 提交进工程（T-FIX-2005379），但换工程时界面循环复位为关 / 0..0，持久化值
 不恢复到界面，因此生效的播放循环仍只在当前会话有效。架构约束如下：
 
-- **事实源**：`crates/yeban-app/src/engine_host.rs:1212` 的 `LoopPlan` 由上述三个界面属性构造；
+- **事实源**：`crates/yeban-app/src/engine_host.rs:1355` 的 `LoopPlan` 由上述三个界面属性构造；
   ⛔ 引擎不另读第二份状态——`TransportConfig` 里的持久化副本只写不读。
 - **心跳搬运**：宿主以 60 Hz 心跳把界面三属性搬进 `LoopPlan`，不另起一条状态通路。
 - **越界回卷**：起止 tick 越界（负数、超出工程长度或 `end <= start`）时回卷到合法域，而不是静默接受。
@@ -970,7 +971,7 @@ yeban/
 
 电平表是**只读的观测面**：它不参与音频处理、不写回任何状态，只把引擎每量子产出的峰值读数映射成柱高与颜色。手册 ch07「电平表与削波指示」一节描述的用户可见行为（柱高比例、三档配色、过载锁存）全部由本节锚定到实现；手册九语电平节的 0.85/0.70 阈值即本节的主控（控制室）阈值。
 
-**数据来源**：实时线程每量子为每个计量节点产出一帧 `MeterFrame`（`crates/yeban-engine/src/meter.rs:110`：`peak` / `peak_l` / `peak_r` / `rms` / `rms_smoothed`，线性幅度，1.0 = 0 dBFS；主总线帧另有真峰值与 LUFS 字段），经 `MeterCollector::publish`（`meter.rs:282`）写入无锁 Meter SPSC 队列；应用侧 `MeterBoard::ingest` 收帧、`MeterRuntime::snapshot`（`crates/yeban-app/src/meters.rs`）按 60 Hz 心跳拼出 `MeterSnapshot`，宿主再把主总线读数镜像到界面属性（`crates/yeban-app/src/host.rs:11272-11288`：`master_level_l` / `master_level_r` / `master_over` → `master-meter-l` / `master-meter-r` / `master-meter-over`）。柱高是**每帧峰值折成 0–1 的比例**，过载也只会顶格到 1.0，不会撑破柱子。UI 侧 60 Hz 排空队列的节律见 [ARCH-UI-002]。
+**数据来源**：实时线程每量子为每个计量节点产出一帧 `MeterFrame`（`crates/yeban-engine/src/meter.rs:110`：`peak` / `peak_l` / `peak_r` / `rms` / `rms_smoothed`，线性幅度，1.0 = 0 dBFS；主总线帧另有真峰值与 LUFS 字段），经 `MeterCollector::publish`（`meter.rs:282`）写入无锁 Meter SPSC 队列；应用侧 `MeterBoard::ingest` 收帧、`MeterRuntime::snapshot`（`crates/yeban-app/src/meters.rs`）按 60 Hz 心跳拼出 `MeterSnapshot`，宿主再把主总线读数镜像到界面属性（`crates/yeban-app/src/host.rs:11685-11696`：`master_level_l` / `master_level_r` / `master_over` → `master-meter-l` / `master-meter-r` / `master-meter-over`）。柱高是**每帧峰值折成 0–1 的比例**，过载也只会顶格到 1.0，不会撑破柱子。UI 侧 60 Hz 排空队列的节律见 [ARCH-UI-002]。
 
 **阈值（有意的不对称）**：主控与通道条**不是同一套阈值**——
 
@@ -979,7 +980,7 @@ yeban/
 - **通道条柱**：本帧或历史锁存的过载 → 告警红；否则柱高 > 0.8 → 警示金；其余 → 正常（`crates/yeban-app/ui/lower_dock.slint:2870`）。
 - **LED 段区位色**：18 段 LED 的段中心归一化位置 < 0.65 绿、< 0.85 琥珀、以上红（`crates/yeban-app/ui/controls/led_meter.slint:86-88`）。这是段的**静态区位色**，与柱高阈值是两套规则。
 
-**削波判定与锁存**：削波的判定是「峰值 > 0 dBFS」，每帧算一次（`crates/yeban-app/src/meters.rs:106-108`：`over` 字段定义）；命中后该节点的过载态**锁存**，电平回落到 0 以下柱子仍然红，直到清零（`meters.rs:710-723` 锁存、`meters.rs:747-752` `clear_over_latches`；宿主在 `host.rs:12814` 调用清零，工程切换与用户点击主控电平条都会清）。轨道与主总线**各自独立锁存**，主控红不代表某条轨红，反之亦然。
+**削波判定与锁存**：削波的判定是「峰值 > 0 dBFS」，每帧算一次（`crates/yeban-app/src/meters.rs:106-108`：`over` 字段定义）；命中后该节点的过载态**锁存**，电平回落到 0 以下柱子仍然红，直到清零（`meters.rs:710-723` 锁存、`meters.rs:747-752` `clear_over_latches`；宿主在 `host.rs:13241` 调用清零，工程切换与用户点击主控电平条都会清）。轨道与主总线**各自独立锁存**，主控红不代表某条轨红，反之亦然。
 
 ---
 
@@ -1010,7 +1011,7 @@ yeban/
 
 | 原措辞（已不准确） | 修订后的措辞 | 裁决 | 实测依据 |
 | :--- | :--- | :--- | :--- |
-| §6.1 的 `Op` 全集 | 实测全集为 **79 个变体**（在架构原文基础上依次扩展）：`RemoveSection`/`RemoveScene`（D12）、`AddClip`/`RemoveClip`/`AddRoutingNode`/`RemoveRoutingNode`（D27）、`SetAutomationLane`/`RemoveAutomationLane`（D42/HD-42）、`SetTrackMute`/`SetTrackSolo`（2026-10-08 混音切片）。⚠ 本行是**事实性读数**更正（29 → 31）：**规范要求本身与棘轮判据一字未改**。契约 `schemas/ops.schema.json` 的 `op.oneOf` 与枚举**逐变体对账**（2026-10-08 实测读数：`ops.rs:162` 的 `enum Op` = **79** 个变体；`schemas/ops.schema.json` 的 `properties.op.oneOf` = **80** 个分支、**79** 个唯一名（`SetTrackFolder` 重复一次，去重另有专单）），且有**棘轮判据**（`enum − contract == PENDING_CONTRACT_OPS`，两集合不相交）保证欠账不会静默漂移 | D12, D27, HD-42 | `crates/yeban-model` 的 `op_variants_match_ops_schema_exactly` |
+| §6.1 的 `Op` 全集 | 实测全集为 **82 个变体**（在架构原文基础上依次扩展）：`RemoveSection`/`RemoveScene`（D12）、`AddClip`/`RemoveClip`/`AddRoutingNode`/`RemoveRoutingNode`（D27）、`SetAutomationLane`/`RemoveAutomationLane`（D42/HD-42）、`SetTrackMute`/`SetTrackSolo`（2026-10-08 混音切片）。⚠ 本行是**事实性读数**更正（29 → 31）：**规范要求本身与棘轮判据一字未改**。契约 `schemas/ops.schema.json` 的 `op.oneOf` 与枚举**逐变体对账**（2026-12-07 实测读数：`ops.rs:162` 的 `enum Op` = **82** 个变体；`schemas/ops.schema.json` 的 `properties.op.oneOf` = **82** 个分支、**82** 个唯一名（基线 `b5411f52`，无重复）），且有**棘轮判据**（`enum − contract == PENDING_CONTRACT_OPS`，两集合不相交）保证欠账不会静默漂移 | D12, D27, HD-42 | `crates/yeban-model` 的 `op_variants_match_ops_schema_exactly` |
 | 错误码里同时出现 `CYCLE_DETECTED` 与 `ROUTING_CYCLE_DETECTED` | 二者**同义**（都指路由图成环）。对外契约取**联集 20 值**并保留二者以兼容既有样本；**新代码一律用 `ROUTING_CYCLE_DETECTED`**（更准确），`CYCLE_DETECTED` 仅作为既有样本的兼容别名 | D25 | `schemas/mcp-tools.schema.json` 的 `error.code` 联集 |
 | §3.3 的窗函数措辞（"Hann"） | 实现采用**周期 Hann**（`w[n] = 0.5 - 0.5·cos(2πn/N)`，分母是 `N` 而非 `N-1`）。规范若意在**对称 Hann**，需明确写出；当前以**周期 Hann**为准（STFT 重建常数叠加更自然） | D16 | `crates/yeban-dsp` 的窗函数判据 |
 | 重采样 API 点名 `SincFixedIn` / `FftFixedIn` | `rubato 5.0.1` **没有**这两个名字（实际为 `Async::new_sinc` 等）；`symphonia 0.6` 的 EOF/类型名也与旧文档不同。规范按**实际锁定版本**修订 | D26 | `Cargo.toml` 锁定版本 + `yeban-decode` 实测 |
