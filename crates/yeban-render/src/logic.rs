@@ -120,7 +120,9 @@
 //! ⚠ **本轮（donor 路线）更正了上一轮的处置**：那份 fixture **不再只是临时材料** —— 它是
 //! **MIT** 许可，允许随仓库分发（保留版权与许可声明），因此被**原样**收进
 //! `crates/yeban-render/assets/logic-donor/`（连同上游 `LICENSE` 全文与出处说明 `README.md`）。
-//! `PROJECTDATA_FORMAT.md` **仍然不进仓库**（它又大又是文档，本模块只引用它的短句结论）。
+//! `PROJECTDATA_FORMAT.md` **也已随仓库归档**，见
+//! `docs/research/logic-pro-projectdata-format.md`（`BEGIN` 标记后逐字原文 92,606 字节；
+//! 本模块仍只引用它的短句结论）。
 //! Apple 的演示工程**照旧不提交、不内嵌、不复制**。
 //!
 //! * **来源**：`https://github.com/jonkubis/logicproformatwriter`
