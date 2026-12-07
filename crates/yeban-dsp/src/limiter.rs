@@ -671,6 +671,16 @@ impl<const W: usize> Limiter<W> {
         if frames == 0 {
             return 0;
         }
+        if self.deque_len == 0
+            && left[..frames]
+                .iter()
+                .zip(right[..frames].iter())
+                .all(|(&l, &r)| nan_to_zero(l) == 0.0 && nan_to_zero(r) == 0.0)
+        {
+            left[..frames].fill(0.0);
+            right[..frames].fill(0.0);
+            return frames;
+        }
         let threshold = self.threshold;
         let ceiling = self.ceiling;
         // 软膝形状（模块文档 §4.1）：渐近线恒为天花板，起点在天花板之下

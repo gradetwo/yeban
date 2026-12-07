@@ -830,6 +830,18 @@ impl Compressor {
     ///   乘积溢出也归零 ⇒ **输出缓冲里不会出现非有限值**（模块注释 §6）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
         let frames = left.len().min(right.len());
+        if self.mean_square == 0.0
+            && self.gain_lin == 1.0
+            && left[..frames]
+                .iter()
+                .zip(right[..frames].iter())
+                .all(|(&l, &r)| finite_or_zero(l) == 0.0 && finite_or_zero(r) == 0.0)
+        {
+            left[..frames].fill(0.0);
+            right[..frames].fill(0.0);
+            self.processed = self.processed.saturating_add(frames as u64);
+            return frames;
+        }
         let (left, right) = (&mut left[..frames], &mut right[..frames]);
         for frame in 0..frames {
             let gain = self.process_gain(left[frame], right[frame]);
@@ -850,6 +862,14 @@ impl Compressor {
     /// 返回处理的样本数（即 `samples.len()`）。逐样本**无分配**。
     /// 写回口径与 [`Self::process_stereo`] 相同（`output_sample`）。
     pub fn process_mono(&mut self, samples: &mut [f32]) -> usize {
+        if self.mean_square == 0.0
+            && self.gain_lin == 1.0
+            && samples.iter().all(|&s| finite_or_zero(s) == 0.0)
+        {
+            samples.fill(0.0);
+            self.processed = self.processed.saturating_add(samples.len() as u64);
+            return samples.len();
+        }
         for sample in samples.iter_mut() {
             let gain = self.process_gain(*sample, *sample);
             *sample = output_sample(*sample, gain);
