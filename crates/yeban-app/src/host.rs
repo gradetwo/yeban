@@ -8166,6 +8166,14 @@ fn wire_mixer_master_switch(
     }
 }
 
+/// 界面 1 起 `TrackData.id` → 宿主 0 起轨道下标。
+///
+/// 轨道头的 M/S 在转发时各自做 `id - 1`；SS 走同一条界面约定，
+/// 因此这里集中钉住转换，避免两处 SS 块各自复制魔法值。
+fn solo_safe_index_from_ui_id(id: i32) -> Option<i32> {
+    id.checked_sub(1).filter(|index| *index >= 0)
+}
+
 /// 轨道头「SS」独奏安全开关（T-FIX-2005645 / 审计 201 F2）。
 ///
 /// 与 [`wire_mixer_switch`] 同一条提交路径：读工程现值 → 恰好一条
@@ -8174,9 +8182,16 @@ fn wire_mixer_master_switch(
 fn wire_track_solo_safe(ui: &MainWindow, port: &Rc<UndoPort>, weak: &slint::Weak<MainWindow>) {
     let weak = weak.clone();
     let port = Rc::clone(port);
-    ui.on_track_solo_safe_toggle(move |index: i32| {
+    ui.on_track_solo_safe_toggle(move |id: i32| {
         let Some(ui) = weak.upgrade() else {
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        // 界面轨道头传的是 `TrackData.id`（1 起），`track_id_at` 收 0 起下标。
+        // M/S 在各自转发处已经做 `id - 1`；SS 原先漏了这一步，导致点第 N 轨
+        // 切换第 N+1 轨。两处 SS 块（普通 / 右侧轨道头）共用这一条回调，故在此统一转换。
+        let Some(index) = solo_safe_index_from_ui_id(id) else {
+            report_rejected(&ui, "独奏安全");
             return;
         };
         let Some(track_id) = track_id_at(&ui, index) else {
@@ -50595,9 +50610,25 @@ mod tests {
     use super::demo_cover_image;
     use super::reset_demo_cover_decode_count_for_test;
     use super::resolve_demo_cover_states;
+    use super::solo_safe_index_from_ui_id;
     use super::track_audibility_warning;
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    /// T-FIX-2009100：界面轨道头的 `TrackData.id` 是 1 起，`track_id_at` 收 0 起。
+    /// 钉住转换本身，防止 SS 再漏 `-1` 而切换下一轨；最后一轨也必须落在 N-1 且不越界。
+    #[test]
+    fn solo_safe_ui_id_maps_one_based_to_zero_based_track_index() {
+        assert_eq!(solo_safe_index_from_ui_id(1), Some(0), "第 1 轨 → 下标 0");
+        assert_eq!(solo_safe_index_from_ui_id(2), Some(1), "第 2 轨 → 下标 1");
+        assert_eq!(
+            solo_safe_index_from_ui_id(8),
+            Some(7),
+            "最后一轨（第 8 轨）→ 下标 7，不得越界"
+        );
+        assert_eq!(solo_safe_index_from_ui_id(0), None, "0 不是合法界面 id");
+        assert_eq!(solo_safe_index_from_ui_id(-1), None, "负 id 不得静默夹取");
+    }
 
     /// T-FIX-2005997：三类失败回执在中文态逐字不变，在英文态必须给出英文；
     /// 九语闭集都要有非空分支。这里直接测 `module_error_fields` 的成包形状，
