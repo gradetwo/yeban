@@ -156,7 +156,6 @@ CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable \
 | MUST-GATE-001 / 012 实时回调零分配 | `yeban-engine` 未实现 |
 | MUST-GATE-002 L1 bit-exact | `yeban-render` 未实现 + 需锁定 ISA 的固定频率机器 |
 | MUST-GATE-003 L2 跨架构 < 1e-6 | 需 x86_64 与 AArch64 双 runner |
-| MUST-GATE-006 / 007 Zip-Slip 与解压炸弹 | `.yeban` 容器未实现 |
 | MUST-GATE-008 `.yeban.lock` 并发 | 锁未实现 |
 | MUST-GATE-009 MCP 默认安全 | `yeban-mcp` HTTP 形态未实现 |
 | MUST-GATE-010 10,000 步撤销守恒 | `Op` 全变体未实现 |
