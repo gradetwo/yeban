@@ -1,6 +1,6 @@
 # decode-core 工作线笔记（口径 / 来源 / 缺口）
 
-> 工作线: `line/decode-core` · 工作树 `.worktrees/decode-core` · 拥有目录 `crates/yeban-decode/**`
+> 工作线：`line/decode-core` 已归档（远端无该分支，亦无归档标签 `refs/tags/line-archive/decode-core`）· 拥有目录 `crates/yeban-decode/**`
 > 规范 ID: **ARCH-TOP-002**（解码属于后台任务池，不属于实时回调线程）、**ARCH-RT-001**（实时零分配，
 > 本线是它的"反面边界"）、**ARCH-DSP-002**（高精多相重采样）、**ARCH-DET-001**（分级确定性）、
 > **ARCH-SEC-003**（不可信输入的尺寸/资源防御）、**MODEL-AST-007**（CAS 内容寻址）、
@@ -64,7 +64,7 @@ rubato 的 `SincFixedIn`/`FftFixedIn`/`FastFixedIn` 在 1.0 起就**不存在了
 
 这两条不是假想的健壮性，是逐行读源码时撞到的具体行为：
 
-**(a) 截断的 RIFF/WAVE 会让解封装器"不报错、也不推进" ⇒ 解码线程会永久空转。**
+**(a) 截断的 RIFF/WAVE：上游“不报错、也不推进”的路径实测不复现，解码线程不会永久空转。**
 链路上有三个事实叠在一起：
 
 1. RIFF 解封装用**声明的** `data` 块长度算边界：
@@ -75,12 +75,15 @@ rubato 的 `SincFixedIn`/`FftFixedIn`/`FastFixedIn` 在 1.0 起就**不存在了
    `if pos < data_end_pos { (data_end_pos - pos) / block_size } else { 0 }`
    （`common.rs:404-408`）——**它不看真实文件长度**；
 3. `read_boxed_slice` 对 EOF 是**截短返回**而不是报错
-   （`symphonia-core-0.6.1/src/io/mod.rs:553-584` 的 `safe_read_into_boxed_slice`）。
+   （`symphonia-core-0.6.1/src/io/mod.rs:533-590` 的 `safe_read_into_boxed_slice`）。
 
-于是"`data` 头完整、数据体被截断"的 WAV 会：`num_blocks_left > 0` → 读到 0 字节 →
-返回**空包** → `reader.pos()` **不动** → 下一轮同样 → 永远转下去。
-本 crate 的对策是 [`limits::MAX_IDLE_PACKETS`] + [`limits::IdleGuard`]：解码循环里
-**每一条**"这一轮没产出样本"的路径都必须过 `bump_idle`，连续 1024 个空转包即
+按这三条推，"`data` 头完整、数据体被截断"的 WAV 似乎会：`num_blocks_left > 0` → 读到 0 字节 →
+返回**空包** → `reader.pos()` **不动** → 下一轮同样 → 永远转下去。**但实测不复现**：
+`decode.rs:4224-4226` 明确记录该路径实测不复现（上游报 `UnexpectedEof`）；把记账停掉后
+该路径返回 `Err(Io(UnexpectedEof))`（`decode.rs:3097-3100` 的判据文档），有界返回而非挂死。
+本 crate 的对策 [`limits::MAX_IDLE_PACKETS`] + [`limits::IdleGuard`] 因此是**纵深防御**，
+不是针对一条已复现的挂死路径：解码循环里**每一条**"这一轮没产出样本"的路径都必须过
+`bump_idle`，恰好 1024 个空转包对应 `EmptyStream`（闭区间内侧），第 1025 个才报
 `DecodeError::Malformed`。闸门的算术住在零依赖层，因此**本机可单独跑红**
 （判据 `limits::idle_guard_trips_exactly_at_the_cap_and_resets_on_progress`，
 注入 D 已取证），CI 上的 `decode::truncated_wav_is_an_error_not_a_panic` 证明它被接进了循环。
@@ -94,7 +97,7 @@ rubato 的 `SincFixedIn`/`FftFixedIn`/`FastFixedIn` 在 1.0 起就**不存在了
 
 顺带记录一个**没踩上但差点踩上**的坑：`AudioDecoder::decode` 返回的是
 `GenericAudioBufferRef`（0.6 改名），而 `symphonia` 的 `fmt` 解析里
-`WAVE_FORMAT_IEEE_FLOAT` 只接受 32/64 位（`chunks.rs:175-179`）；
+`WAVE_FORMAT_IEEE_FLOAT` 只接受 32/64 位（`wave/chunks.rs:179-183`）；
 "浮点 WAV 必须有 fact 块"是规范建议而非 symphonia 的要求（`fact` 只用来覆盖帧数，
 `wave/mod.rs:158-160`），所以夹具没有 fact 块也能解。
 
@@ -157,7 +160,7 @@ rubato 的 `SincFixedIn`/`FftFixedIn`/`FastFixedIn` 在 1.0 起就**不存在了
 | WAV | 32-bit **S32** | 1 | ✅ **构造的字节，实测** |
 | WAV | 32-bit **F32** | 2 | ✅ **构造的字节，实测**（逐样本**精确相等**） |
 | FLAC (native) | 16-bit **S16**（CONSTANT 子帧） | 1, 2 | ✅ **构造的字节，实测**（含 CRC-8/CRC-16 自洽） |
-| OGG / Vorbis | — | — | ⚠️ **只有代码路径存在**：feature 已启用、探测器能认领，但**没有构造字节、没有测试** |
+| OGG / Vorbis | — | — | ✅ **构造的字节，实测**（`decode::a_minimal_ogg_vorbis_stream_decodes_to_silence`） |
 | WAV ADPCM | — | — | ⚠️ **只有代码路径存在**（feature 已启用，未测） |
 | WAV 8/16/24/32-bit 无符号整数（U16/U24/U32） | 任意 | 任意 | ⚠️ 只在 `PcmFormat` 枚举里存在；WAV 的 `fmt` tag 1 只产出 S8/S16/S24/S32，所以**代码路径存在但不可达** |
 | F64 | 64-bit | 任意 | ⚠️ 同上（WAV tag 3 + 64-bit 可达，未测） |
@@ -181,15 +184,15 @@ rubato 的 `SincFixedIn`/`FftFixedIn`/`FastFixedIn` 在 1.0 起就**不存在了
 
 ---
 
-## 4. 尺寸上限口径（写死并判据钉住）
+## 4. 尺寸上限口径（派生式 `PcmBudget`，判据钉住）
 
 | 口径 | 值 | 常量 | 依据 |
 | :--- | :--- | :--- | :--- |
-| 单个输入字节数 | **2 GiB** | `MAX_INPUT_BYTES` | 直接沿用 ARCH-SEC-003 的"单个解压条目 ≤ 2 GB"，同一个数字只裁决一次 |
-| 解码后**交织 f32 PCM** 字节数 | **2 GiB** | `MAX_PCM_BYTES` | 换算：(48 kHz 立体声 ≈ 93 分钟) / (96 kHz 立体声 ≈ 46 分钟) / (96 kHz 8 声道 ≈ 11.6 分钟) |
-| 交织样本总数 | 2 GiB / 4 = 536 870 912 | `MAX_INTERLEAVED_SAMPLES` | 派生 |
-| 声道数 | **64** | `MAX_CHANNELS` | 畸形文件常靠"声明 65535 声道"制造乘法溢出或 OOM |
-| 采样率 | **768 000 Hz** | `MAX_SAMPLE_RATE` | DXD 之上再留一倍余量 |
+| 单个输入字节数 | **8 295 448 576 字节**（约 8.29 GB） | `PcmBudget::max_input_bytes` | `max_pcm_bytes + 1 MiB` 容器余量（`limits::CONTAINER_OVERHEAD_BYTES`）；旧 `MAX_INPUT_BYTES` 已不存在 |
+| 解码后**交织 f32 PCM** 字节数 | **8 294 400 000 字节**（约 8.29 GB） | `PcmBudget::max_pcm_bytes` | 由两条产品要求取大者推导（`PcmBudget::default`）：96 kHz 立体声 3 小时；96 kHz 8 声道 30 分钟。换算：96 kHz 立体声 ≈ 3 小时 / 96 kHz 8 声道 ≈ 45 分钟 |
+| 交织样本总数 | 8 294 400 000 / 4 = 2 073 600 000 | `PcmBudget::interleaved_samples_limit` | 派生；旧 `MAX_INTERLEAVED_SAMPLES` 已不存在 |
+| 声道数 | **64** | `DEFAULT_MAX_CHANNELS` | 畸形文件常靠"声明 65535 声道"制造乘法溢出或 OOM |
+| 采样率 | **768 000 Hz** | `DEFAULT_MAX_SAMPLE_RATE` | DXD 之上再留一倍余量 |
 
 **口径的原则**（三条一起才成立）：
 1. **在分配之前检查**。`decode` 在读出第一个解码缓冲之前，先按容器**声明**的帧数做一次廉价
@@ -207,7 +210,7 @@ rubato 的 `SincFixedIn`/`FftFixedIn`/`FastFixedIn` 在 1.0 起就**不存在了
 | 要求 | 本线落实 | 判据 |
 | :--- | :--- | :--- |
 | 固定算法与参数 | sinc + `BlackmanHarris2` + `sinc_len=256` + `chunk=1024` + `max_relative_ratio=1.0`，全部 `pub const` | `resample::tests::configuration_is_pinned` |
-| 不使用未固定种子的随机 | 全 crate 无 PRNG、不读时钟/环境变量/线程数 | `resample::tests::same_input_resamples_identically_in_two_threads` |
+| 不使用未固定种子的随机 | 全 crate 无 PRNG；**生产路径**不读时钟/环境变量/线程数。测试代码为例外：临时文件命名用 `SystemTime::now()`（`decode.rs:2814`）与 `env::temp_dir()`（`decode.rs:2810/:3200/:3272`、`asset.rs:870`），跨线程一致性判据用 `thread::spawn`（`asset.rs:789`、`resample.rs:513`） | `resample::tests::same_input_resamples_identically_in_two_threads` |
 | 浮点超越函数走 `libm` | **不需要 `libm`**：唯一的浮点运算是 1 次 `f64` 除法（时长换算）与 `rubato` 内部乘加。因此本 crate **不依赖 `libm`** | 代码审查 + `Cargo.toml` |
 | 同输入 → 同输出 | `DecodedAsset::pcm_hash()`（域前缀 `"yeban.pcm.f32le.v1"` + 声道 u16 + 采样率 u32 + 帧数 u64 + 每个样本 `f32::to_le_bytes()`） | `decode::tests::decoding_the_same_bytes_twice_is_bit_identical`、`asset::tests::pcm_hash_is_sensitive_to_the_last_bit_of_a_sample` |
 | 摘要对**位模式**敏感 | `0.0` 与 `-0.0` 值相等但摘要不同（判据显式钉住） | 同上 |
@@ -259,7 +262,7 @@ rustc --edition 2024 --test target/local-verify/pure_logic.rs \
 #[path = "../../crates/yeban-decode/src/testfix.rs"]  mod testfix;
 ```
 
-结果：**27 passed; 0 failed**。另外用第二个驱动 `target/local-verify/lang_patterns.rs`
+结果：**27 passed; 0 failed**（历史快照：该次本机驱动的自有读数；§8 表内本机条目现计 25 条测试，见 §8 对账注）。另外用第二个驱动 `target/local-verify/lang_patterns.rs`
 （最小同构 trait，不链接任何第三方 crate）验证了 4 个语言层面的高风险写法：
 `dyn Trait` 方法调用不需要 import trait、`Box<dyn Trait + 's>` 能从 `Cursor<&[u8]>` 构造、
 `AsMut<[Sout]>` 的 `Sout` 推断对 `&mut Vec<f32>` 与 `&mut [f32]` 都成立、
@@ -268,7 +271,7 @@ rustc --edition 2024 --test target/local-verify/pure_logic.rs \
 
 **明确不覆盖**：任何经过 symphonia / rubato 的路径。本机**没有**、也**不允许**编译这两个
 重依赖（`run-gates.sh crate yeban-decode` 会因此自动 SKIP）。所以
-`decode.rs` / `asset.rs` / `resample.rs` 里的 **28 条集成判据全部只由 CI 执行**，
+`decode.rs` / `asset.rs` / `resample.rs` 里的 **27 条集成判据全部只由 CI 执行**，
 本机对它们的把握来自 §2 的源码级 API 核验与静态审查，**不是**"本机验证过"。
 
 ### 7.2 注入 → 变红 → 还原（四次，全部在本机可执行的那一层）
@@ -283,7 +286,7 @@ rustc --edition 2024 --test target/local-verify/pure_logic.rs \
 注入 A / B 覆盖的正是任务书点名的两条："把上限判定改成放行 ⇒ 判据红"（A）与
 "把重采样预填充改错 ⇒ 长度关系判据红"（B）。C 是为了证明**夹具自身可证伪** —— 如果只让夹具
 自洽（写和验用同一个函数），一个错的多项式不会被发现，CI 上的解码失败就会被人误读成
-"解码器坏了"。D 针对 §2.3(a) 那个"解封装器不报错也不前进"的真实坑：它的表现是
+"解码器坏了"。D 针对 §2.3(a) 那个当时以为的"解封装器不报错也不前进"的坑（后证伪，见 §2.3(a)）：按当时推断它的表现是
 **CI 挂到 60 分钟超时**而不是一条干净的断言失败，所以必须有一条能在本机跑红的闸门判据。
 
 **诚实边界**：四次注入都发生在纯逻辑层，因为那是本机唯一可执行的层。
@@ -321,7 +324,7 @@ clippy 的 lint 在类型检查之后才跑，所以这一轮同时证明了：
 
 **教训（写给后面的线，也写给本线的下一轮）**：本机不能编译重依赖 ⇒ clippy 是**唯一**
 必须在 CI 上才能看到的门禁，而它一次只会把已触发的家族报完。所以抓日志要抓**全文**，
-不能只 `tail` 或只看第一条：本轮 4 条里 2 条在 `limits.rs`、2 条在 `resample.rs`，
+不能只 `tail` 或只看第一条：本轮 4 条里 1 条在 `limits.rs`、3 条在 `resample.rs`，
 只看第一条会以为改一处就够。
 
 ### 7.4 CI 第 2 轮（run 37225684396 @ `bf08abd`，rebase 到 `60424a3` 之后）
@@ -379,7 +382,7 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
      test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
 ```
 
-即 `cargo test -p yeban-decode --all-targets --locked`：**68 passed / 0 failed**，
+即 `cargo test -p yeban-decode --all-targets --locked`：**68 passed / 0 failed**（历史快照：以下 68 条均为该次 CI 运行的自有读数；§8 表内枚举现计 62 条测试，见 §8 对账注），
 且 `cargo clippy --workspace --all-targets --locked -- -D warnings` 对本 crate 零告警。
 这 68 条包含了 §8 里全部经过 symphonia / rubato 的判据（C16–C42）。
 `d6a6ff5`（只改了本笔记）在 run **37226662719** 上复现同一读数：`68 passed; 0 failed`，
@@ -402,9 +405,7 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
 
 | # | 判据 | 钉住什么 | 执行位置 |
 | :--- | :--- | :--- | :--- |
-| C1 | `limits::size_caps_are_pinned_to_the_documented_numbers` | 尺寸上限口径（改数字必须先改这里） | 本机 + CI |
 | C2 | `limits::input_byte_budget_is_enforced` | 输入字节上限（含边界相等） | 本机 + CI |
-| C3 | `limits::layout_budget_rejects_degenerate_declarations` | 0 声道 / 0 采样率 / 超上限声道 / 超上限采样率 | 本机 + CI |
 | C4 | `limits::layout_budget_rejects_an_asset_over_the_pcm_cap` | 超预算必须拒绝（**注入 A**） | 本机 + CI |
 | C5 | `limits::layout_product_overflow_is_detected_not_wrapped` | `frames × channels` 不回绕 | 本机 + CI |
 | C6 | `limits::length_contract_always_contains_the_ideal_output` | 44.1/48/96 全矩阵 9 组合 × 8 长度 | 本机 + CI |
@@ -412,7 +413,7 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
 | C8 | `limits::length_contract_rejects_an_untrimmed_delay` | 预填充/延迟语义（**注入 B**） | 本机 + CI |
 | C9 | `limits::short_clips_get_an_explicit_delay_allowance` | 短片段额外放宽的边界 | 本机 + CI |
 | C10 | `limits::zero_rate_has_no_length_contract` | 零采样率不产生契约 | 本机 + CI |
-| C11 | `duration::*`（5 条） | 声明/解出对账：未知不当零长、精确、容差、越界报错 | 本机 + CI |
+| C11 | `duration::*`（8 条） | 声明/解出对账：未知不当零长、精确、容差、越界报错 | 本机 + CI |
 | C12 | `testfix::crc_algorithms_match_the_published_check_values` | 夹具 CRC 与标准一致（**注入 C**） | 本机 + CI |
 | C13 | `testfix::wav_fixture_is_a_well_formed_44_byte_header_riff` | WAV 夹具每一个头字段 | 本机 + CI |
 | C14 | `testfix::flac_fixture_has_a_valid_streaminfo_and_frame_chain` | FLAC 夹具 STREAMINFO 位打包 + 逐帧 CRC | 本机 + CI |
@@ -443,15 +444,17 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
 | C39 | `asset::pcm_hash_covers_the_layout_header_not_just_the_samples` | 摘要含声道/采样率/帧数 | CI |
 | C40 | `asset::model_bit_depth_only_covers_the_normative_enum` | 只有 Int16/Int24/Float32，不发明近似值 | CI |
 | C41 | `asset::imported_asset_is_reachable_only_through_shared_reads` | `Send + Sync` + 跨线程只读 | CI |
-| C42 | `propcheck::*`（4 条属性测试，256 cases） | 溢出/预算包络/长度契约非空/对账对称 | CI |
+| C42 | `propcheck::*`（6 条属性测试，256 cases） | 溢出/预算包络/长度契约非空/对账对称 | CI |
 | C43 | `limits::idle_guard_trips_exactly_at_the_cap_and_resets_on_progress` | **防挂死闸门**（注入 D；对应 §2.3(a)） | 本机 + CI |
 | C44 | `testfix::wav_fixture_pads_odd_length_chunks_to_the_next_word_boundary` | RIFF 奇数长度块的对齐填充（对应 §2.3(b)） | 本机 + CI |
 | C45 | `testfix::integer_fixture_range_is_pinned_so_out_of_range_data_fails_loudly_here` | 夹具每个位深的合法区间（CI 第 2 轮踩过的坑） | 本机 + CI |
 | C46 | `testfix::sixteen_bit_fixture_rejects_a_value_that_does_not_fit_i16` | 越界值必须在夹具层炸（`#[should_panic]`） | 本机 + CI |
 | C47 | `testfix::eight_bit_fixture_rejects_a_value_outside_the_unsigned_offset_range` | 同上，8-bit | 本机 + CI |
 
-对账：共 **47 条**。其中**本机可执行 20 条**（C1–C15、C43–C47）；
-**C16–C42 共 27 条只能在 CI 上跑**（它们经过 symphonia / rubato）。
+对账：共 **45 条**（C1、C3 的判据名已不存在，见上表删除）。其中**本机可执行 18 条**（C2、C4–C15、C43–C47）；
+**C16–C42 共 27 条只能在 CI 上跑**（它们经过 symphonia / rubato）。按条目所注测试数计，本机 25 条、CI 37 条，
+共 62 条——这是判据清单的口径，不是全 crate 普查：顶端 `crates/yeban-decode` 共 193 条 `#[test]`
+（审计 404 实测，基线 73de43d5f），其余为清单未单列的模块内判据。
 
 ---
 
@@ -463,13 +466,13 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
 
 | 类型 | 条目 | 说明 |
 | :--- | :--- | :--- |
-| `needs` | **流式哈希 + 流式解码** | `import_path` 目前把 ≤2 GiB 的文件读进内存（为了算 `AssetHash`）。真正的流式方案需要在解码器之外维护一份 `sha2::Sha256` 状态机（要新增 `sha2.workspace = true` 直接依赖）。当前上限下内存是可接受的，但超过上限的文件只能被拒绝而不能被导入。 |
+| `needs` | **流式哈希 + 流式解码** | 哈希一侧已流式：`import_path` 并不把整文件读进内存，`hash_reader` 以 64 KiB 定长缓冲顺序读一遍算 SHA-256，再把 `File` 交给 symphonia 流式解封装（两遍顺序读，峰值 ×1 份 PCM；`asset.rs:341-346`、`import_path` 文档）。真正剩余的缺口是解出后的 PCM 仍整份驻留内存（无分块/增量解码路径）。当前 `PcmBudget` 派生预算下内存是可接受的，但超过预算的文件只能被拒绝而不能被导入。 |
 | `needs` | **容器标签元数据** | `Metadata` / ID3 / Vorbis comment 的提取**没有实现**：`DecodeFacts` 只承载"解码器真的吐出的事实"。规范里的资产元数据（标题/艺术家/循环点）需要再接一层，且需要先核验 `symphonia::core::meta::Metadata` 的 API。 |
 | `needs` | **编码器延迟/填充的裁剪** | `Track::delay` / `padding` 只被**记录**，没有被用来裁剪样本（gapless）。本线启用的编解码里 WAV/FLAC 不上报它们，所以当前无实际影响；一旦启用 MP3/Vorbis 就必须落地，否则时长会偏。 |
 | `needs` | **`f64` 重采样域** | 重采样在 `f32` 域进行（与资产样本格式一致、内存减半）。若要进一步压底噪可切 `Async::<f64>`，代价是中间缓冲翻倍。属于质量取舍，不是缺陷。 |
 | `needs` | **`rubato` 的 CPU 特性失败路径** | `rubato` 在 sinc SIMD 初始化失败时会给出 `MissingCpuFeature`。本线**没有**主动探测/降级（`Async::new_sinc` 内部处理了标量回退），但也没有为"构造失败"写专门的用户可读提示。 |
 | `pending` | **跨架构确定性对账** | ARCH-DET-001 的 L2（`< 1e-6`）需要 x86_64 + AArch64 双 runner 跑同一份资产并比对最大样本差。ADR-0001 D7 已把这类门禁标 `PENDING`（等自托管固定频率 runner），本线照此**不假装通过**。 |
-| `pending` | **OGG / Vorbis 与 ADPCM 的字节级夹具** | 这两个格式的 feature 已启用、代码路径存在，但**没有构造字节、没有测试**（见 §3.2）。造一个合法 OGG 页 + Vorbis 包远贵于造 WAV/FLAC，收益也不如先把无损路径钉死。 |
+| `pending` | **OGG / Vorbis 与 ADPCM 的字节级夹具** | OGG 已有最小测试（`decode::a_minimal_ogg_vorbis_stream_decodes_to_silence`，见 §3.2）；ADPCM 仍**没有构造字节、没有测试**。造一个合法 OGG 页 + Vorbis 包远贵于造 WAV/FLAC，收益也不如先把无损路径钉死。 |
 | `pending` | **基准（`BASELINE-*`）** | 本线没有加 `criterion` / `iai-callgrind` 基准。解码速度与重采样吞吐没有打点，因此 AGENTS.md §3 DoD 4（基准无衰退）对本线**无法判定**（不是"通过"）。 |
 
 ---
@@ -494,7 +497,8 @@ CAS 内容寻址与 `pcm_hash` 的位级敏感性。也就是说 §2 的 API 核
    PCM WAV/FLAC"，而任务书把同一个编号描述为"只支持 SFZ v2 + PCM WAV/FLAC，剔除 NKI/EXS24/RVC"。
    两者一致，本线按"WAV/FLAC 必须 + 其余开放标准可留"的口径执行，并把 ADPCM/Vorbis/OGG
    标注为"代码路径存在但未测"。**没有**修改任何 Normative 文档。
-6. **待人类确认（非阻塞）**：`MAX_PCM_BYTES = 2 GiB` 是否足够？按当前口径，
-   96 kHz 立体声约 46 分钟、96 kHz 8 声道约 11.6 分钟。若产品预期导入更长的素材
-   （例如录音棚整场 96 kHz 多声道），需要人类给出新的上限，并同步修改
-   `limits::MAX_PCM_BYTES` 与 §4 的口径表 —— 判据 C1 会强制这次同步。
+6. **待人类确认（非阻塞）**：`PcmBudget::default()` 的 `max_pcm_bytes = 8 294 400 000` 字节
+   （约 8.29 GB）是否足够？按当前口径，96 kHz 立体声约 3 小时、96 kHz 8 声道约 45 分钟。
+   若产品预期导入更长的素材（例如录音棚整场 96 kHz 多声道），需要人类给出新的预算，并同步修改
+   `limits::PcmBudget::default` 与 §4 的口径表 —— 判据
+   `limits::default_budget_is_recomputed_from_the_product_requirements` 与 C4 会强制这次同步。
