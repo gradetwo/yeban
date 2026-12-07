@@ -1272,8 +1272,9 @@ pub struct PlanOptions<'a> {
     /// `None` = 从该流派的拍号导出（[`grid_onsets_per_bar`]；4/4 ⇒ 16 ⇒ 逐字节维持既有输出）。
     /// 下界 `1` 在本层当场拒；上界⛔ **不在本层写常量**（D3：唯一的界是 theory 的
     /// `ProgressionTooDense { slots }`，命中时原样转发成 `maxOnsetsPerBar`）。
-    /// 只允许与 `material_source: Some("theory")` **且**（`include_drums` 或
-    /// `include_melody` 至少一条在场）同给（D4）。
+    /// 只要求 `include_drums` 或 `include_melody` 至少一条在场（D4）；
+    /// `material_source` 为 `theory` 或 `project` 时两条路径都生成并消费本键
+    /// （审计 `N1`，提交 `fe9f47ff9`），因此**不按材料源拒绝**。
     pub onsets_per_bar: Option<u64>,
     /// ⭐ `ADR-0037` D1：既有**两级**力度阶梯的下档 —— 和声声部的全部音符，
     /// 以及鼓（`hit.accent`）与旋律（`chord_tone`）里**非**重音的那档。

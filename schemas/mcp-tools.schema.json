@@ -1380,7 +1380,7 @@
             "onsetsPerBar": {
               "type": "integer",
               "minimum": 1,
-              "description": "鼓组与旋律的**每小节**音头数（`ADR-0036`）。单位 = 每小节（⛔ 与 `voiceSubdivision` / `voiceSubdivisions` 的「每个和弦跨度」不是同一个量，两者互不换算）。**缺省 = 该流派拍号一小节的 16 分格位数**（`4/4`⇒16、`3/4`⇒12、`2/4`⇒8、`6/8`⇒12、`7/8`⇒14）⇒ 4/4 预设不传时逐字节不变（`ADR-0016`），非 4/4 预设也不再需要调用方自己折算。下界 `1`（`0` ⇒ `INVALID_PARAMETER_RANGE`）。**上界刻意不写在这里**：它是拍号的函数，唯一来源是 `yeban-theory` 的 `ProgressionTooDense { slots }`；超过它 ⇒ `INVALID_PARAMETER_RANGE`（带 `onsetsPerBar` + `maxOnsetsPerBar` + `meter` + `hint`，⛔ 静默夹紧）。只作用于 `materialSource: \"theory\"` 的**鼓组与旋律**两条生成路径（和声声部不受影响），因此要求与它同给、且 `includeDrums` 或 `includeMelody` 至少一条为 `true`；否则 ⇒ `INVALID_PARAMETER_RANGE`（带 `hint`）。"
+              "description": "鼓组与旋律的**每小节**音头数（`ADR-0036`）。单位 = 每小节（⛔ 与 `voiceSubdivision` / `voiceSubdivisions` 的「每个和弦跨度」不是同一个量，两者互不换算）。**缺省 = 该流派拍号一小节的 16 分格位数**（`4/4`⇒16、`3/4`⇒12、`2/4`⇒8、`6/8`⇒12、`7/8`⇒14）⇒ 4/4 预设不传时逐字节不变（`ADR-0016`），非 4/4 预设也不再需要调用方自己折算。下界 `1`（`0` ⇒ `INVALID_PARAMETER_RANGE`）。**上界刻意不写在这里**：它是拍号的函数，唯一来源是 `yeban-theory` 的 `ProgressionTooDense { slots }`；超过它 ⇒ `INVALID_PARAMETER_RANGE`（带 `onsetsPerBar` + `maxOnsetsPerBar` + `meter` + `hint`，⛔ 静默夹紧）。只作用于**鼓组与旋律**两条生成路径（和声声部不受影响；审计 N1 `fe9f47ff9` 后 `theory` 与 `project` 两源都生成并消费本键），因此要求 `includeDrums` 或 `includeMelody` 至少一条为 `true`；否则 ⇒ `INVALID_PARAMETER_RANGE`（带 `hint`）。"
             },
             "velocityMin": {
               "type": "integer",

@@ -8,21 +8,21 @@
   `onsetsPerBar` 这个词留给**每小节**口径，本票就是那个每小节口径）、`ADR-0035`
   （`voiceSubdivisions`，逐声部）；`ARCH-DET-001`、`ADR-0016`（缺省逐字节兼容契约）
 - **实现落点**: `crates/yeban-mcp/src/domain/section_build.rs`
-  （`THEORY_ONSETS_PER_BAR`、`theory_drum_pattern`、`theory_melody`、`PlanOptions`、
+  （`grid_onsets_per_bar`、`theory_drum_pattern`、`melody_contents`、`PlanOptions`、
   `plan_with_options` 的参数消费校验）、`crates/yeban-mcp/src/tools.rs`、
   `schemas/mcp-tools.schema.json`、`crates/yeban-theory`（**只读其既有公开面，本票不改它**）
 - **日期**: 2026-10-28
 
-## 背景（先测后改，AGENTS.md §6）
+## 背景（先测后改，AGENTS.md §6；下列行号均为 2026-10-28 测量时快照，现实现已移动）
 
-审计 `G8` 的残余登记写的是「旋律/鼓的每小节音头数仍是常量
-`THEORY_ONSETS_PER_BAR = 16`」（`section_build.rs`）。测量之后，这条残余**比登记得更重**：
+审计 `G8` 的残余登记写的是「旋律/鼓的每小节音头数仍是常量 16」（测量时实现名
+`THEORY_ONSETS_PER_BAR`；现由 `grid_onsets_per_bar` 派生，`section_build.rs`）。测量之后，这条残余**比登记得更重**：
 它不只是一处"不可调"，而是**28 个风格预设的鼓与旋律现在根本生成不出来**。
 
 实测链条（每条都是现读，⛔ 推断）：
 
-1. **常量确实无条件传给 theory**：`section_build.rs` 里 `THEORY_ONSETS_PER_BAR` 的
-   三处消费点（`rule.drum_pattern(bars, THEORY_ONSETS_PER_BAR)`、
+1. **常量确实无条件传给 theory**：测量时 `section_build.rs` 里 `THEORY_ONSETS_PER_BAR`
+   的三处消费点（`rule.drum_pattern(bars, THEORY_ONSETS_PER_BAR)`、
    `swung_styled_drum_pattern(..., THEORY_ONSETS_PER_BAR, ...)`、
    `rule.rhythm_grid(theory_bars(bars)?, THEORY_ONSETS_PER_BAR)`）都**没有**按拍号折算。
 2. **theory 的界是"该拍号一小节有几个 16 分格位"**：`cells_per_bar(meter) =
@@ -39,9 +39,10 @@
    `4/4` **154**、`3/4` **13**、`2/4` **8**、`7/8` **4**、`6/8` **3**
    ⇒ 非 4/4 共 **28** 条，它们的格位数（8 / 12 / 14）**都小于 16**。
 4. **这 182 条全都暴露在 MCP 的风格预设面上**：既有判据
-   `section_build.rs:2065` 对 `GENRES` 逐条 `preset_parts(rule.id).expect(...)`
+   `style_to_voices_comes_from_the_theory_genre_rule`（测量时源码行号 `section_build.rs:2065`，
+   断言在测量前状态 `:2187`）对 `GENRES` 逐条 `preset_parts(rule.id).expect(...)`
    ⇒ ⛔ 存在"28 条不在预设面上"的豁免。
-5. **症状是响亮失败，不是静默降级**：`theory_invalid`（`section_build.rs:590`）把
+5. **症状是响亮失败，不是静默降级**：`theory_invalid`（`section_build.rs:590`（测量时快照））把
    `TheoryError` 包成 `BuildCode::InvalidParameterRange`，载荷带
    `{"stylePreset", "theoryStep", "theoryError"}`。⇒ 没有违反"不得静默"的红线，
    但创作面上 `stylePreset:"waltz" + includeDrums:true` 这一类调用**今天必失败**。
@@ -71,7 +72,7 @@
   理由是它已经是错误载荷里**每小节**口径的键。本票正是那个每小节口径的参数
   ⇒ **一个词只有一种单位**，`voiceSubdivision`（每跨度）与 `onsetsPerBar`（每小节）
   分属两条互不换算的轴，说明文字里各自写死单位。
-- **作用域**：只作用于 `materialSource: "theory"` 的**鼓组**与**旋律**两条生成路径。
+- **作用域**：`materialSource: "theory"` 与 `"project"` 两源的**鼓组**与**旋律**两条生成路径都消费本键（审计 `N1` 的提交 `fe9f47ff9` 后，`project` 源同样生成并消费鼓/旋律；本票早期“仅 theory 源”条款已失效）。
   ⛔ 不动和声声部（那是 `ADR-0033` / `ADR-0035` 的地盘：和声按 `ChordSpan` 走，
   与每小节网格不是同一个量）。
 - 下界 `1`；上界**不在本层写常量**（见 D3）。
@@ -89,13 +90,13 @@
 ⛔ 在 MCP 层维护第二张"拍号 → 格位数"表：`G18b` 那条教训（守卫的语义不能靠手抄名单）
 的同族错误 —— 流派表一改拍号，手抄表就悄悄错。界只有**一个来源**（theory），
 读回路径是"调用 → 收 `Err` → 取 `slots`"，因此新参数**不需要**预先做静态区间校验；
-非整数 / `< 1` 这类**形状**错误仍在 domain 层当场拒（`INVALID_PARAMETER_RANGE`，
-与 `voiceSubdivision` 同口径）。
+`0` 与超出 `u32` 宽度这类**形状**错误仍在 domain 层当场拒（`INVALID_PARAMETER_RANGE`，
+与 `voiceSubdivision` 同口径）；负数 / 非整数 / 字符串在更早的工具参数层就被拦下（见判据 4）。
 
 ### D4 「给了必须被消费」（`ADR-0028` / `ADR-0033` 同一条口径）
 
-- `onsetsPerBar` 与 `materialSource: "theory"` 不同给 ⇒ `INVALID_PARAMETER_RANGE` + `hint`；
-- `includeDrums: false` **且** `includeMelody: false` 时给 `onsetsPerBar` ⇒ 同码拒绝
+- `onsetsPerBar` 只在**鼓组或旋律至少一条在场**时允许；`materialSource` 的 `theory` 与 `"project"` 两源都生成并消费这两条路径（审计 `N1`，提交 `fe9f47ff9`），因此**不按材料源拒绝**；
+- `includeDrums: false` **且** `includeMelody: false` 时给 `onsetsPerBar` ⇒ `INVALID_PARAMETER_RANGE` + `hint`
   （两条消费路径都不在场，参数无处落地）；⚠ `drumDensity` 只要求鼓在场，
   本参数**两条路任一在场即可**，因为它同时管鼓与旋律。
 
@@ -128,7 +129,7 @@
    ⛔ 假装领域层会返回 `ParamSpec` 的拒绝。
 5. **作用域**：`onsetsPerBar` 只改鼓与旋律 —— 和声声部逐字节不变（与 `ADR-0033`
    判据 4 的对称形式：那边是"切分不动鼓/旋律"，这边是"网格不动和声"）。
-6. **耦合拒绝**：D4 两条各一例（`materialSource: "project"`；两条消费路径都不在场）。
+6. **两源同口径**：`materialSource: "project"` + `includeDrums` 或 `includeMelody` + `onsetsPerBar` ⇒ `Ok` 且实际消费（不再按材料源拒绝）；`"theory"` 源同样。耦合拒绝只保留一例：两条消费路径都不在场。
 7. **与 `voiceSubdivisions` 正交**：同给两个参数时两者都生效且互不折算
    （和声按跨度切分、鼓/旋律按小节网格），⛔ 一个参数把另一个顶掉。
 8. **两个声明面同源**：`tools.rs` 的 `ParamSpec` 与 `schemas/mcp-tools.schema.json`
@@ -146,7 +147,7 @@
 
 ## 后果
 
-- 正面：创作面上 28 条流派（含 `waltz`、`minuet`、`baroque_suite` 这类 3/4 与 2/4 舞曲）
+- 正面：创作面上 28 条流派（含 `waltz`、`classical_minuet`、`baroque_suite` 这类 3/4 与 2/4 舞曲）
   第一次能一次调用拿到"配器骨架 + 鼓 + 旋律"；`G8` 的粒度轴补齐到 4 个参数
   （`drumDensity` 筛点、`voiceSubdivision`/`voiceSubdivisions` 切和声、`onsetsPerBar` 定网格）。
 - 成本：动了**缺省值的来源**（常量 → 拍号函数）。风险被 D1 的不变量压住：
