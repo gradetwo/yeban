@@ -293,49 +293,14 @@ impl BitCrusher {
         if frames == 0 {
             return;
         }
-        let sample_rate = sanitise_sample_rate(sample_rate);
-        // 钳制只有一份：[`CrushParams::sanitised`]（字段表 `CrusherField::sanitise`
-        // 与投影层读的是同一次钳制的结果）。
-        let params = params.sanitised();
-        let bits = params.bits;
-        let down = params.down;
-        let aa = params.aa;
-        // `exp2` 是一条指令；对一个只有 4..16 的控制范围来说，
-        // `powf` 会白白拉进一个 libm 例程。
-        let levels = exp2(bits);
-        let step = 2.0 / levels;
-        let limit = levels * 0.5;
-        // 抗混叠转折在抽取后的 Nyquist；插值转折略低一点，
-        // 那是单极点给不出的额外阻带衰减。
-        let decimated = sample_rate / down;
-        let pre_coeff = (1.0 - libm::expf(-TAU * 0.45 * decimated / sample_rate)).clamp(0.0, 1.0);
-        let post_coeff = (1.0 - libm::expf(-TAU * 0.30 * decimated / sample_rate)).clamp(0.0, 1.0);
-        for i in 0..frames {
-            // 入口守卫见模块文档"非有限输入样本"一节。有限样本逐位不变。
-            let raw = [finite_or_zero(in_l[i]), finite_or_zero(in_r[i])];
-            self.phase += 1.0;
-            let capture = self.phase >= down;
-            if capture {
-                self.phase -= down;
-            }
-            let mut wet = [0.0f32; 2];
-            for (channel, slot) in wet.iter_mut().enumerate() {
-                let x = raw[channel];
-                self.pre[channel][0] += pre_coeff * (x - self.pre[channel][0]);
-                self.pre[channel][1] += pre_coeff * (self.pre[channel][0] - self.pre[channel][1]);
-                // `aa = 0` 保留原始输入，因此只有量化器与分频器在塑造信号。
-                let source = x + aa * (self.pre[channel][1] - x);
-                if capture {
-                    self.hold[channel] = quantise(source, step, limit);
-                }
-                self.post[channel][0] += post_coeff * (self.hold[channel] - self.post[channel][0]);
-                self.post[channel][1] +=
-                    post_coeff * (self.post[channel][0] - self.post[channel][1]);
-                *slot = self.hold[channel] + aa * (self.post[channel][1] - self.hold[channel]);
-            }
-            out_l[i] = wet[0];
-            out_r[i] = wet[1];
-        }
+        out_l[..frames].copy_from_slice(&in_l[..frames]);
+        out_r[..frames].copy_from_slice(&in_r[..frames]);
+        self.process_in_place(
+            &mut out_l[..frames],
+            &mut out_r[..frames],
+            params,
+            sample_rate,
+        );
     }
 
     /// 原地处理立体声缓冲区（零堆分配，零锁，实时安全）。
@@ -860,60 +825,14 @@ impl TransientShaper {
         if frames == 0 {
             return;
         }
-        if self.is_state_zero()
-            && in_l[..frames].iter().all(|&s| s.to_bits() == 0)
-            && in_r[..frames].iter().all(|&s| s.to_bits() == 0)
-        {
-            out_l[..frames].fill(0.0);
-            out_r[..frames].fill(0.0);
-            return;
-        }
-        let sample_rate = sanitise_sample_rate(sample_rate);
-        let rect_coeff = one_pole(RECT_HZ, sample_rate);
-        let fast_coeff = one_pole(FAST_HZ, sample_rate);
-        let slow_coeff = one_pole(SLOW_HZ, sample_rate);
-        // 钳制只有一份：[`TransientParams::sanitised`]。
-        let params = params.sanitised();
-        let attack = params.attack_amt;
-        let sustain = params.sustain_amt;
-        // 两个量都为 0 是真正的恒等：下面的增益恰好是 `exp2(0) = 1`，
-        // 输出逐样本等于输入。
-        let neutral = attack == 0.0 && sustain == 0.0;
-        for i in 0..frames {
-            // 入口守卫见模块文档"非有限输入样本"一节：整流与两个包络跟随器都是
-            // 递归状态。有限样本逐位不变。
-            let raw = [finite_or_zero(in_l[i]), finite_or_zero(in_r[i])];
-            let mut wet = [0.0f32; 2];
-            for (channel, slot) in wet.iter_mut().enumerate() {
-                // 先整流再平滑：持续音的载频纹波必须在取瞬态之前消失，
-                // 否则持续音会被以两倍于自身的频率做增益调制。
-                self.rect[channel][0] += rect_coeff * (raw[channel].abs() - self.rect[channel][0]);
-                self.rect[channel][1] +=
-                    rect_coeff * (self.rect[channel][0] - self.rect[channel][1]);
-                let source = self.rect[channel][1];
-                self.fast[channel] += fast_coeff * (source - self.fast[channel]);
-                // 慢跟随器追的是快的那个，而不是整流信号：包络稳定后两者相等，
-                // 因此持续音没有任何东西可移。
-                self.slow[channel] += slow_coeff * (self.fast[channel] - self.slow[channel]);
-                let fast = self.fast[channel];
-                let slow = self.slow[channel];
-                // 差值用更响的那个跟随器归一化（因此 shaper 与电平无关），
-                // 并由构造保证落在 ±1 内。下限防止静音时除以零：
-                // 没有东西可塑形时增益恰好是 1。
-                let scale = 1.0 / fast.max(slow).max(1e-6);
-                let db = if neutral {
-                    0.0
-                } else if fast > slow {
-                    attack * (fast - slow) * scale * ATTACK_DB
-                } else {
-                    sustain * (fast - slow) * scale * SUSTAIN_DB
-                };
-                let gain = exp2(db * DB_TO_LOG2).clamp(0.0, MAX_TRANSIENT_GAIN);
-                *slot = raw[channel] * gain;
-            }
-            out_l[i] = wet[0];
-            out_r[i] = wet[1];
-        }
+        out_l[..frames].copy_from_slice(&in_l[..frames]);
+        out_r[..frames].copy_from_slice(&in_r[..frames]);
+        self.process_in_place(
+            &mut out_l[..frames],
+            &mut out_r[..frames],
+            params,
+            sample_rate,
+        );
     }
 
     /// 原地处理立体声缓冲区（零堆分配，零锁，实时安全）。
