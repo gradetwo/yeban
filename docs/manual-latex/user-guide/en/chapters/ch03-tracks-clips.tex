@@ -45,7 +45,7 @@ mixer console (Chapter 7).
 
 Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: blank when off; one click turns it red and shows \texttt{R}, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare \texttt{R} is the transport record key (start/stop recording), not this button.
 
-Pan is not placed in the arrangement track header; the same track's pan readout and drag surface live in the mixer channel strip (Chapter 7). Below the track name, the strip always shows a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value). Press on that readout and drag horizontally to change pan; about 36 pixels cover the full range and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
+Pan sits in the arrangement track header: a ``P'' readout next to the track name shows the pan value; drag it left or right to change pan and double-click it to return to ``C'' (arrangement.slint:2462-2497). The mixer channel strip (Chapter 7) shows the same readout below the track name, as a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value, pan_display at bridge.rs:9907). Press on that readout and drag horizontally to change pan (pressing it also selects the track); about 36 pixels cover the full range (MIXER_PAN_TRAVEL_PX=36.0, host.rs:4246) and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
 
 The far left edge of the header also carries a 3.5 px color bar (5 px when the track is selected) in the track's project color: this is the track color tag described below.
 
@@ -88,7 +88,7 @@ The current version has no interface entry for setting a parent: no grouping men
 
 \section{Create, Move, Copy and Split Clips}
 
-Recolouring goes through MCP only: the colour is written by the \texttt{setTrackColor} form inside \texttt{ops[]} of \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.
+Recolouring goes through MCP only: the colour is written by the \texttt{setTrackColor} form inside \texttt{ops[]} of \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4236}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.
 
 The track header shows no type colour strip and no \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge: track type is told apart by the track's content and by the new-track menu entry. There is no separate icon glyph either.
 
@@ -218,7 +218,7 @@ The inspector's Region card offers three entries under ``Loop Region'': the \tex
 
 The three entries edit one clip at a time: with several clips selected, an entry reports ``select a single clip to edit the loop range'' and does nothing. Illegal ranges are reported just as loudly: the start must be smaller than the end, and the end must not exceed the placement duration; turning a loop on with an illegal range is refused too. A refusal always states its reason on screen; nothing fails silently.
 
-A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop (cycle) is only interface state (\texttt{cycle\_start/end\_ticks} plus a switch): it makes the playhead repeat over the transport range and is never written into a clip. The ``current loop range'' choice in the export range picker refers to the transport loop; when no transport loop is available the export button is disabled instead of silently falling back to the full song.
+A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop (cycle) is only interface state (\texttt{cycle\_start/end\_ticks} plus a switch): it makes the playhead repeat over the transport range and is never written into a clip. The ``current loop range'' choice in the export range picker refers to the transport loop; when no transport loop is available the ``current loop range'' choice is unavailable (greyed out) while the export button itself is never disabled for this reason (the run button at export_wav_dialog.slint:1259 carries no enabled binding; the greyed-out item is the cycle-range option, :899-921); the export never silently falls back to the full song.
 
 Repeats in playback and in export are rendered from the same loop-expansion plan: notes inside the range are cut at the range end on every pass, and the last pass is cut again at the placement end; audio is expanded pass by pass the same way. What you hear is therefore what the exported WAV contains---the loop expansion is part of the rendered result, not a playback-only effect.
 
@@ -525,8 +525,7 @@ Settings $\to$ Sound Library Manager... separates installed content from downloa
         commit archive has no upstream digest, so it gets structural validation plus
         a post-install file-count/total-byte reconciliation. Non-zip archives
         (for example \texttt{.tar.xz}) are marked Manual download.
-  \item \textbf{Delete}: built-in ids cannot be deleted. A user library uses a
-        two-step confirmation; confirming recursively removes the whole directory
+  \item \textbf{Delete}: built-in ids cannot be deleted. A user library uses a single confirmation: clicking Delete only stages the library for deletion, and clicking Confirm then calls delete-library (sound_library_dialog.slint:427, :491; host.rs:34560); confirming recursively removes the whole directory
         under the library root, including its sample bytes, and cannot be undone.
         If tracks in the project use it, the receipt names those tracks and warns
         they will be silent, filters the download list to that pack, and offers
@@ -545,7 +544,7 @@ field binds with SET and unbinds with CLR. The menu entry reads the module path
 arbitrary file, the mixer path field and its browse button are more direct.
 
 If samples referenced by an SFZ are missing, the load entry \textbf{refuses the load}:
-the receipt says ``SFZ samples incomplete: N files missing (the first 5 are named)''
+the receipt says ``SFZ samples incomplete: N files missing (the first 8 are named)''
 and offers the next step ``download the sample library / fix the sample= paths /
 switch instruments''; a half-broken instrument is never attached to the track, and
 the project still opens. The pre-load probe plays a 440 Hz in-memory sine; it only
@@ -570,8 +569,7 @@ Automation lane labels follow the playhead too: each lane's current value is rec
 Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists.
 \section{Track Freeze: What Is Locked and What Still Moves}
 
-A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen,
-and \texttt{true} means frozen. An older project without the key loads as
+A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs:2220). An older project without the key loads as
 \emph{not frozen} (\texttt{TrackV3::is\_frozen()}).
 
 Freezing renders the track offline into a baked audio signal. Playback then reads

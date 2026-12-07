@@ -36,7 +36,7 @@ l'enregistrement, insérer des effets) sont dans le menu contextuel de l'en-têt
 
 La préparation à l'enregistrement (Arm) ne concerne que les pistes audio. Dans l'en-tête, à droite de Mute/Solo et à gauche du volume, se trouve un petit bouton Arm : vide à l'arrêt ; un clic le passe au rouge et affiche \texttt{R}, ce qui indique que cette piste audio recevra l'enregistrement ; un second clic l'annule. Chaque clic est une édition annulable, enregistrée avec le projet. Au même endroit sur une piste MIDI ou aux, aucun état ne change. Arm n'a pas de raccourci propre : la touche \texttt{R} seule est la touche d'enregistrement de la barre de transport (démarrer/arrêter), pas ce bouton.
 
-La panoramique (pan) n'est pas placée dans l'en-tête de piste de l'arrangement ; la lecture et la surface de glissement de la même piste se trouvent dans la bande de canal du mixer (chapitre 7). Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique ; environ 36 pixels couvrent toute la plage et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
+La panoramique (pan) est placée dans l'en-tête de piste de l'arrangement : un repère « P » suivi de la valeur de panoramique ; faites-la glisser horizontalement pour changer la panoramique et double-cliquez pour revenir à « C » (arrangement.slint:2462-2497). La bande de canal du mixer (chapitre 7) affiche la même lecture. Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique (l'appui sélectionne aussi la piste) ; environ 36 pixels couvrent toute la plage (MIXER_PAN_TRAVEL_PX=36.0, host.rs:4246) et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
 
 Le bord gauche de l'en-tête porte aussi une barre de couleur de 3,5 px (5 px lorsque la piste est sélectionnée), dans la couleur de projet de la piste : c'est l'« étiquette de couleur de piste » décrite ci-dessous.
 
@@ -193,7 +193,7 @@ La carte « Région » de l'inspecteur propose trois entrées sous « Zone de bo
 
 Les trois entrées ne modifient qu'un seul clip à la fois : avec plusieurs clips sélectionnés, une entrée signale qu'il faut « sélectionner un seul clip pour modifier la zone de boucle » et ne fait rien. Les plages illégales sont signalées tout aussi bruyamment : le début doit être inférieur à la fin, et la fin ne doit pas dépasser la durée du placement ; activer une boucle avec une plage illégale est également refusé. Un refus affiche toujours son motif à l'écran ; rien n'échoue en silence.
 
-La boucle de clip et la boucle de transport sont deux choses différentes. La boucle de clip est un champ du modèle : elle voyage avec le fichier de projet et la pile d'annulation. La boucle de transport (cycle) n'est qu'un état d'interface (\texttt{cycle\_start/end\_ticks} plus un interrupteur) : elle fait répéter la tête de lecture sur la plage de transport et n'est jamais écrite dans un clip. Le choix « zone de boucle actuelle » du sélecteur de plage d'export désigne la boucle de transport ; quand aucune boucle de transport n'est disponible, le bouton d'export est désactivé au lieu de retomber silencieusement sur le morceau entier.
+La boucle de clip et la boucle de transport sont deux choses différentes. La boucle de clip est un champ du modèle : elle voyage avec le fichier de projet et la pile d'annulation. La boucle de transport (cycle) n'est qu'un état d'interface (\texttt{cycle\_start/end\_ticks} plus un interrupteur) : elle fait répéter la tête de lecture sur la plage de transport et n'est jamais écrite dans un clip. Le choix « zone de boucle actuelle » du sélecteur de plage d'export désigne la boucle de transport ; quand aucune boucle de transport n'est disponible, le choix « zone de boucle actuelle » est indisponible (grisé) et le bouton d'export n'est jamais désactivé pour cette raison (le bouton d'exécution, export_wav_dialog.slint:1259, ne porte aucune liaison enabled ; l'élément grisé est l'option de plage de cycle, :899-921) ; l'export ne retombe jamais silencieusement sur le morceau entier.
 
 Les répétitions en lecture et en export sont rendues à partir du même plan d'expansion de boucle : les notes à l'intérieur de la plage sont coupées à la fin de la plage à chaque passage, et le dernier passage est coupé une seconde fois à la fin du placement ; l'audio est étendu passage par passage de la même façon. Ce que vous entendez est donc ce que le WAV exporté contient — l'expansion de la boucle fait partie du résultat rendu, pas un effet limité à la lecture.
 
@@ -498,7 +498,7 @@ Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand i
         total d'octets après installation. Les archives non zip (par exemple
         \texttt{.tar.xz}) sont marquées « téléchargement manuel ».
   \item \textbf{Suppression} : les id intégrés ne sont pas supprimables. Une
-        bibliothèque utilisateur demande deux confirmations ; ensuite tout le dossier
+        bibliothèque utilisateur ne demande qu'une confirmation : cliquer sur Supprimer ne fait que préparer la suppression, et cliquer sur Confirmer appelle delete-library (sound_library_dialog.slint:427, :491 ; host.rs:34560) ; ensuite tout le dossier
         sous la racine de la bibliothèque est supprimé récursivement, y compris les
         octets d'échantillons, sans possibilité d'annulation. Si des pistes du projet
         l'utilisent, le reçu nomme ces pistes et avertit qu'elles deviendront muettes,
@@ -520,7 +520,7 @@ fichier quelconque, la zone de chemin et son bouton de navigation sont plus dire
 
 Quand des échantillons référencés par un SFZ sont manquants, l'entrée de chargement
 \textbf{refuse le chargement} : le reçu indique « échantillons SFZ incomplets : N fichiers
-manquants (les 5 premiers sont nommés) » et propose « télécharger la bibliothèque
+manquants (les 8 premiers sont nommés) » et propose « télécharger la bibliothèque
 d'échantillons / corriger les chemins sample= / changer d'instrument » ; un instrument
 à moitié cassé n'est jamais attaché à la piste, et le projet s'ouvre toujours. La sonde
 avant chargement joue une sinusoïde 440 Hz en mémoire : elle répond seulement « cette
@@ -545,8 +545,7 @@ Les étiquettes de voies d'automation suivent aussi la tête de lecture : la « 
 Où se trouve le commutateur : cette version choisit le mode par le réglage \texttt{scroll\_in\_play} (\texttt{false} = Catch classique, par défaut ; \texttt{true} = Scroll in Play) et l'écrit dans le fichier de réglages. L'interface actuelle n'offre ni commutateur cliquable ni raccourci : ce manuel n'invente pas d'emplacement et mettra ce paragraphe à jour dès qu'une entrée d'interface existera.
 \section{Geler une piste : ce qui est verrouillé et ce qui continue}
 
-Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste
-n'est pas gelée ; \texttt{true} signifie gelée. Un ancien projet sans cette clé
+Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs:2220). Un ancien projet sans cette clé
 est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
 
 Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
