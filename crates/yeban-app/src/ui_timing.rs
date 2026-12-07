@@ -983,6 +983,7 @@ struct FrameProbe {
     paint_started: Option<Instant>,
     last_present: Option<Instant>,
     frame_index: u64,
+    on_first_frame: Option<Box<dyn FnOnce()>>,
 }
 
 impl FrameProbe {
@@ -1006,6 +1007,11 @@ impl FrameProbe {
                 core.record_frame(paint_us, timestamp_us, interval_us, self.frame_index);
                 let overhead_us = duration_us(overhead_start);
                 core.note_sampling_overhead(overhead_us);
+                if self.frame_index == 1
+                    && let Some(callback) = self.on_first_frame.take()
+                {
+                    callback();
+                }
                 self.last_present = Some(now);
             }
             _ => {}
@@ -1015,9 +1021,16 @@ impl FrameProbe {
 
 /// 在窗口上装 Slint 渲染通知器，采集绘制回调耗时与呈现时刻。
 ///
+/// `on_first_frame` 在**第一帧**的 `AfterRendering` 采样之后调用一次（测量用）。
 /// 装不上（后端不支持或已有通知器）返回错误；调用方可以选择打印后继续运行。
-pub fn install_frame_probe(window: &slint::Window) -> Result<(), String> {
-    let probe = Rc::new(RefCell::new(FrameProbe::default()));
+pub fn install_frame_probe(
+    window: &slint::Window,
+    on_first_frame: Box<dyn FnOnce()>,
+) -> Result<(), String> {
+    let probe = Rc::new(RefCell::new(FrameProbe {
+        on_first_frame: Some(on_first_frame),
+        ..FrameProbe::default()
+    }));
     window
         .set_rendering_notifier(move |state, _graphics_api| {
             if let Ok(mut probe) = probe.try_borrow_mut() {

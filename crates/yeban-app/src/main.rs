@@ -93,6 +93,7 @@ use yeban_app::undo::{UndoPort, UndoSession};
 const HEARTBEAT_PERIOD_MS: u64 = 16;
 
 fn main() -> ExitCode {
+    let process_started = std::time::Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     // `--inspect-logic <dir>`（#143）是**独立**的只读探针：它不需要工程、不进 GUI、
@@ -292,7 +293,7 @@ fn main() -> ExitCode {
     if options.headless_idle {
         cli::finish(yeban_app::headless_idle::run(&options))
     } else if options.wants_gui() {
-        cli::finish(run_gui(&options))
+        cli::finish(run_gui(&options, process_started))
     } else {
         // CLI 没有 MainWindow，但导出错误仍要按同一份词表出人话；显式 `--lang`
         // 优先，否则跟系统 locale。GUI 分支不在此处，仍由 `apply_language` 写。
@@ -363,8 +364,69 @@ fn run_plugin_editor(path: &std::path::Path) -> Result<Vec<String>, cli::CliErro
 /// 而不是盯着一个还没画出来的窗口猜。
 ///
 /// 返回值恒为 `Ok(vec![])`：报告已经由 [`cli::emit`] 打过了，`cli::finish` 不该再打第二遍。
-fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
+/// T-FIX-2012353：冷启动分阶段计时。只在 `YEBAN_STARTUP_TIMING=1/on/true/yes` 时输出；
+/// 计时本身不改变启动顺序或界面结果。
+struct StartupTiming {
+    origin: std::time::Instant,
+    last: std::time::Instant,
+    scenario: String,
+    enabled: bool,
+    stages: Vec<(&'static str, f64)>,
+}
+
+impl StartupTiming {
+    fn new(origin: std::time::Instant, scenario: String) -> Self {
+        let enabled = std::env::var("YEBAN_STARTUP_TIMING")
+            .is_ok_and(|value| !matches!(value.as_str(), "0" | "off" | "false" | "no"));
+        Self {
+            origin,
+            last: origin,
+            scenario,
+            enabled,
+            stages: Vec::new(),
+        }
+    }
+
+    fn mark(&mut self, stage: &'static str) {
+        if !self.enabled {
+            return;
+        }
+        let now = std::time::Instant::now();
+        self.stages
+            .push((stage, now.duration_since(self.last).as_secs_f64() * 1000.0));
+        self.last = now;
+    }
+
+    fn emit(&self) {
+        if !self.enabled {
+            return;
+        }
+        let total_ms = self.origin.elapsed().as_secs_f64() * 1000.0;
+        let fields: Vec<String> = self
+            .stages
+            .iter()
+            .map(|(stage, ms)| format!("{stage}_ms={ms:.3}"))
+            .collect();
+        eprintln!(
+            "[startup-timing] scenario={} {} total_ms={total_ms:.3}",
+            self.scenario,
+            fields.join(" ")
+        );
+    }
+}
+
+fn run_gui(
+    options: &Options,
+    process_started: std::time::Instant,
+) -> Result<Vec<String>, cli::CliError> {
+    let scenario = options
+        .open
+        .as_ref()
+        .map_or_else(|| "sample".to_owned(), |path| path.display().to_string());
+    let timing = Rc::new(RefCell::new(StartupTiming::new(process_started, scenario)));
+    timing.borrow_mut().mark("process_start");
     let mut loaded = cli::load_project(options)?;
+    timing.borrow_mut().mark("project_load");
     // ⭐ line/startup-chooser：带 `--open` 启动 = 一次「打开」⇒ 记进
     //    最近清单（启动选择器的「最近」分类读的就是它）。样本形态没有
     //    磁盘路径，不记。写失败只在设置模块里响亮报，⛔ 不挡启动。
@@ -373,6 +435,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     }
     let view = cli::project_view(&loaded.archive.project)?;
     let scene = DemoScene::from_view(&view);
+    timing.borrow_mut().mark("project_view");
 
     let mut lines = cli::project_report(&loaded);
     lines.extend(cli::view_report(&view));
@@ -383,7 +446,10 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     }
 
     let ui = match host::build_main_window(&view, &scene) {
-        Ok(ui) => ui,
+        Ok(ui) => {
+            timing.borrow_mut().mark("window_build");
+            ui
+        }
         Err(error) => {
             return Err(cli::CliError::Ui {
                 detail: format!(
@@ -397,10 +463,17 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // ⭐ T-FIX-2006630：UI 计时核心。后台落盘线程活到事件循环结束；渲染通知器
     // **必须在 `run()` 之前**装，首帧才可观测。装不上只告警，不改变启动结果。
     let _timing_guard = yeban_app::ui_timing::install_global();
-    if let Err(error) =
-        yeban_app::ui_timing::install_frame_probe(slint::ComponentHandle::window(&ui))
-    {
+    let timing_for_frame = Rc::clone(&timing);
+    if let Err(error) = yeban_app::ui_timing::install_frame_probe(
+        slint::ComponentHandle::window(&ui),
+        Box::new(move || {
+            let mut timing = timing_for_frame.borrow_mut();
+            timing.mark("first_frame");
+            timing.emit();
+        }),
+    ) {
         eprintln!("[ui-timing] frame probe unavailable: {error}");
+        eprintln!("[startup-timing] first_frame=unavailable ({error})");
     }
 
     // 主题（`--theme`）：**唯一**的写入口是 `host::apply_theme`，与 `apply_view` 同款
@@ -626,6 +699,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         host::apply_engine_error(&ui, host::EnginePublishOutcome::Failed(text.as_str()));
         host::ProductionLoop::without_engine()
     });
+    timing.borrow_mut().mark("engine_snapshot");
     // ⭐ T-FIX-422：启动装配的真实工程路径（与上面 `project_dir` 同一个来源）。
     if let Some(path) = project_path.clone() {
         engine
@@ -768,6 +842,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             }
         }
     }
+    timing.borrow_mut().mark("device_open");
     // ⭐ `#290`：把**场景启动口**接到形态 A 的进程内控制面。
     //
     // 顺序是契约：必须等引擎真的建起来（`reload` 成功）之后再 attach —— 没有引擎时
