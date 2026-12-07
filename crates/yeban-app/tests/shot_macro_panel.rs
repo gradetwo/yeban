@@ -33,6 +33,7 @@ fn shot_with_panel(name: &str, width: u32, height: u32, open: bool) {
         0,
         &yeban_app::bridge::TrackHeightLayout::default(),
         selected.as_deref(),
+        &std::collections::HashSet::new(),
     )
     .expect("规范样本必须能投影");
     assert!(

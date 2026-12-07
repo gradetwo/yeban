@@ -1468,7 +1468,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_color_labels(),
         |model| ui.set_track_color_labels(model),
     );
-    // 自动化泳道：10 个平行数组全部来自 `automation.rs` 的投影。顶点已经是逻辑像素、
+    // 自动化泳道：11 个平行数组全部来自 `automation.rs` 的投影。顶点已经是逻辑像素、
     // 数值已经是格式化文本，因此这里只做"数组搬运"——`.slint` 侧零算术。
     write_strings_if_changed(
         ui.get_automation_lane_target_keys(),
@@ -1514,6 +1514,13 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.get_automation_lane_unapplied(),
         &view.automation_lane_unapplied(),
         |model| ui.set_automation_lane_unapplied(model),
+    );
+    // T-FIX-2014247：泳道折叠态（与其它自动化数组同序；宿主按 element_id 重算后回注，
+    // 换工程 / 增删泳道时过期下标自动丢弃）。
+    write_slice_if_changed(
+        ui.get_automation_lane_folded(),
+        &view.automation_lane_folded(),
+        |model| ui.set_automation_lane_folded(model),
     );
     apply_master(ui, view);
     // 电平：先重置成"与当前工程等长的静音"，再由 `apply_meters` 填真实读数（见模块文档）。
@@ -2120,6 +2127,7 @@ pub fn project_with_view_state(
         playhead_tick(ui),
         &track_height_layout(ui),
         selected.as_deref(),
+        &automation_folded_element_ids(ui),
     )
 }
 
@@ -3202,6 +3210,87 @@ pub fn wire_track_arm(ui: &MainWindow) {
     });
 }
 
+/// 折叠的自动化泳道元素 ID 集（T-FIX-2014247）—— 窗口折叠数组的**唯一**读点。
+///
+/// 事实源是窗口上的 `automation-lane-folded` 数组（宿主写、界面读）；下标与同一时刻注入的
+/// `automation-lane-track-indexes` / `-target-keys` 同序 ⇒ 换算成 [`lane_element_id`] 的
+/// 集合后传进投影。数组长度与泳道数不一致时按最短者截断（换工程当口的过渡态）。
+/// 折叠是纯视图态：不进工程、不进撤销栈、不进 `projectDigest`。
+#[must_use]
+fn automation_folded_element_ids(ui: &MainWindow) -> std::collections::HashSet<String> {
+    let folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
+    let indexes: Vec<i32> = ui.get_automation_lane_track_indexes().iter().collect();
+    let keys: Vec<String> = ui
+        .get_automation_lane_target_keys()
+        .iter()
+        .map(|key| key.to_string())
+        .collect();
+    folded
+        .iter()
+        .zip(indexes.iter())
+        .zip(keys.iter())
+        .filter_map(|((is_folded, index), key)| {
+            if !*is_folded {
+                return None;
+            }
+            Some(crate::automation::lane_element_id(
+                usize::try_from(*index).unwrap_or(usize::MAX),
+                key,
+            ))
+        })
+        .collect()
+}
+
+/// 连接自动化泳道单条折叠开关（T-FIX-2014247）。
+///
+/// 界面只报泳道序号：宿主翻窗口数组里那一位，再走生产投影（`project_with_view_state`
+/// 读回翻过的数组）+ `apply_view` 全量重注 —— 带几何与折叠态同一份投影，不可能漂移。
+/// 折叠是纯视图态，不提交 ops、不进撤销栈；下标越界（投影已换、界面未及刷新）时出声返回。
+pub fn wire_automation_lane_toggle_fold(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_automation_lane_toggle_fold({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |lane_index| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Ok(index) = usize::try_from(lane_index) else {
+                eprintln!("[yeban-app] 折叠泳道：泳道下标非法");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                eprintln!("[yeban-app] 折叠泳道：权威会话此刻没有活跃工程");
+                return;
+            };
+            let mut folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
+            let Some(slot) = folded.get_mut(index) else {
+                eprintln!(
+                    "[yeban-app] 折叠泳道：下标 {index} 超出当前泳道数 {}（投影已换、界面未及刷新）",
+                    folded.len()
+                );
+                return;
+            };
+            *slot = !*slot;
+            ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
+            match project_with_view_state(&project, &ui) {
+                Ok(view) => {
+                    let width = viewport_width_or_fallback(
+                        &ui,
+                        crate::scene::DEMO_VIEWPORT_WIDTH as f32,
+                    );
+                    let scroll_x = ui.get_roll_scroll_x();
+                    apply_view(&ui, &view, width, scroll_x);
+                }
+                Err(error) => {
+                    eprintln!("[yeban-app] 折叠泳道后重新投影失败: {error}");
+                }
+            }
+        }
+    });
+}
+
 /// 连接自动化车道点击与编辑 (G-A1)。
 pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
@@ -3219,7 +3308,11 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
-                let view = crate::bridge::ViewState::from_project(project).ok()?;
+                let view = crate::bridge::ViewState::from_project_with_folded(
+                    project,
+                    &automation_folded_element_ids(&ui),
+                )
+                .ok()?;
                 let (lane_idx, local_y, height_px) = automation_lane_at(&view, click_y)?;
                 Some(crate::bridge::automation_lane_click_ops(
                     project,
@@ -3313,7 +3406,11 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
-                let view = crate::bridge::ViewState::from_project(project).ok()?;
+                let view = crate::bridge::ViewState::from_project_with_folded(
+                    project,
+                    &automation_folded_element_ids(&ui),
+                )
+                .ok()?;
                 let (lane_idx, local_y, height_px) = automation_lane_at(&view, click_y)?;
                 Some(crate::bridge::automation_lane_add_point_ops(
                     project,
@@ -3379,7 +3476,10 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
+                    project,
+                    &automation_folded_element_ids(&ui),
+                ) else {
                     return false;
                 };
                 let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
@@ -3411,7 +3511,10 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(ops) = port
                 .with_project(|project| {
-                    let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                    let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ) else {
                         return None;
                     };
                     let (lane_idx, grab_local_y, height) = automation_lane_at(&view, grab_y)?;
@@ -3468,7 +3571,10 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
+                    project,
+                    &automation_folded_element_ids(&ui),
+                ) else {
                     return Err(None);
                 };
                 let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
@@ -3541,7 +3647,10 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 return;
             };
             let Some(planned) = port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
+                    project,
+                    &automation_folded_element_ids(&ui),
+                ) else {
                     return Err("自动化写入模式：工程投影失败");
                 };
                 let Some(lane) = view.automation_lanes.get(lane_index) else {
@@ -3625,7 +3734,10 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project(project) else {
+                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
+                    project,
+                    &automation_folded_element_ids(&ui),
+                ) else {
                     return Err(None);
                 };
                 let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
@@ -58225,6 +58337,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_automation_lane_cycle_curve(ui, port);
     wire_automation_lane_delete(ui, port);
     wire_automation_lane_cycle_write_mode(ui, port);
+    wire_automation_lane_toggle_fold(ui, port);
     wire_mixer_edit(ui, port);
     wire_device_rack(ui, port);
     wire_send_strip(ui, port);

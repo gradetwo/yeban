@@ -45,7 +45,7 @@
 //!    非法 / 缺失回退到 [`DEFAULT_TRACK_COLOR`]；规范化的 `#RRGGBB` 文本进 `.slint`
 //!    与语义注册表，于是"投影 ↔ 控件树"两侧可以对账。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 
 use yeban_dsp::filter::LadderFilter;
@@ -7196,7 +7196,7 @@ pub struct ViewState {
     /// 全部自动化泳道（非主总线轨道 → `AutomationTarget::Ord` 序），**含**折线顶点与
     /// `Path` 指令（见 [`crate::automation::AutomationLaneView`]）。
     ///
-    /// 这是自动化族唯一的权威投影产物；注入 `.slint` 的 10 个平行数组全部由它派生
+    /// 这是自动化族唯一的权威投影产物；注入 `.slint` 的 11 个平行数组全部由它派生
     /// （判据 `automation::vertices_follow_the_points_in_tick_order` 逐项对账）。
     /// 每一个顶点的值都来自模型的那一个求值入口 —— 本层没有插值实现
     /// （模块文档与判据 ⑧）。
@@ -7211,6 +7211,30 @@ impl ViewState {
     /// 见 [`BridgeError`]。空工程**不是**错误 —— 它投影成空视图。
     pub fn from_project(project: &YebanProjectV1) -> Result<Self, BridgeError> {
         Self::from_project_with_zoom(project, DEFAULT_TICKS_PER_PIXEL)
+    }
+
+    /// 投影一个工程并按 `folded`（元素 ID 集）折叠指定自动化泳道（T-FIX-2014247）。
+    ///
+    /// 其余参数取默认（默认缩放 / 默认光标 tick / 默认布局 / 无选中轨）；生产路径走
+    /// [`Self::from_project_with_zoom_cursor_layout_and_selection`] 并把折叠集传进去。
+    /// 自动化命中处理（`host::wire_automation_lane_*`）用它重投影，保证命中口径与折叠后
+    /// 的带几何同一份投影。
+    ///
+    /// # Errors
+    ///
+    /// 见 [`BridgeError`]。
+    pub fn from_project_with_folded(
+        project: &YebanProjectV1,
+        folded: &HashSet<String>,
+    ) -> Result<Self, BridgeError> {
+        Self::from_project_with_zoom_cursor_layout_and_selection(
+            project,
+            DEFAULT_TICKS_PER_PIXEL,
+            crate::automation::AUTOMATION_CURSOR_TICK,
+            &TrackHeightLayout::default(),
+            None,
+            folded,
+        )
     }
 
     /// 投影一个工程并指定缩放（`ticks_per_pixel`），布局取默认。
@@ -7317,6 +7341,7 @@ impl ViewState {
             crate::automation::AUTOMATION_CURSOR_TICK,
             layout,
             selected,
+            &HashSet::new(),
         )
     }
 
@@ -7344,6 +7369,7 @@ impl ViewState {
             cursor_tick,
             layout,
             None,
+            &HashSet::new(),
         )
     }
 
@@ -7361,6 +7387,7 @@ impl ViewState {
         cursor_tick: u64,
         layout: &TrackHeightLayout,
         selected: Option<&str>,
+        folded: &HashSet<String>,
     ) -> Result<Self, BridgeError> {
         if ticks_per_pixel == 0 {
             return Err(BridgeError::ZeroTicksPerPixel);
@@ -7758,11 +7785,12 @@ impl ViewState {
             note_velocities,
             bar_ticks: bar_tick_boundaries,
             bar_positions,
-            automation_lanes: crate::automation::project_lanes_with_rows(
+            automation_lanes: crate::automation::project_lanes_with_rows_folded(
                 project,
                 &rows,
                 ticks_per_pixel,
                 cursor_tick,
+                folded,
             )?,
         })
     }
@@ -9405,7 +9433,7 @@ impl ViewState {
     // 自动化泳道（`TrackV3::automation_lanes` 的消费形态）
     // ------------------------------------------------------------------
     //
-    // 10 个平行数组全部由 `self.automation_lanes` 派生 —— 只有一个事实源。
+    // 11 个平行数组全部由 `self.automation_lanes` 派生 —— 只有一个事实源。
     // 它们与 `.slint` 的属性**同名**（kebab-case），由 `host::apply_view` 单向注入；
     // 界面只做"取数组下标"，不做任何算术（位置与值都已经是逻辑像素 / 文本）。
 
@@ -9478,6 +9506,15 @@ impl ViewState {
         self.automation_lanes
             .iter()
             .map(|lane| lane.band_height)
+            .collect()
+    }
+
+    /// 泳道的折叠态（T-FIX-2014247）—— 界面据此隐藏曲线、画折叠开关。
+    #[must_use]
+    pub fn automation_lane_folded(&self) -> Vec<bool> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.folded)
             .collect()
     }
 

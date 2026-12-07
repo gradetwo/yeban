@@ -136,6 +136,7 @@ fn live_with_strip() -> (
         0,
         &TrackHeightLayout::default(),
         Some(&track_id.to_string()),
+        &std::collections::HashSet::new(),
     )
     .expect("工程必须能投影");
     let scene = DemoScene::from_view(&view);

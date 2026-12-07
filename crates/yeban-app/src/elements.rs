@@ -1786,6 +1786,16 @@ impl ElementRegistry {
                 ),
                 false,
             );
+            // T-FIX-2014247：每条泳道标签层的折叠开关。
+            // ID 与 `.slint` 的 `"track-" + i + "-automation-" + key + "-fold-toggle"`
+            // 逐字同形；标签只陈述控件用途，不含折叠态（态在界面侧实时读）。
+            registry.add(
+                &crate::automation::fold_toggle_element_id(lane.track_index, &lane.target_key),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("{} · {} 折叠泳道", lane.track_name, lane.target_label),
+                false,
+            );
         }
 
         // ---- Hub #711：Songmap Phase 2 A/B 快照（会话态，隐藏于折叠态）----

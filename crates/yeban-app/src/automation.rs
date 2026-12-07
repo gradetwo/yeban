@@ -82,6 +82,7 @@
 //!   因此 `master_bus_track_id` 那条轨道上的泳道被**跳过**（判据断言跳过是有意的）；
 //! - **写入方向（拖动编辑 / 录制落点）不做**：本模块只有"模型 → 视图"一个方向（D28）。
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use yeban_model::project::{
@@ -110,6 +111,19 @@ pub const TRACK_LANE_HEIGHT_PX: f32 = 56.0;
 /// 而 0 面积/亚像素的元素会被上游裁剪语义过滤掉，于是"语义 ID 登记了却查不到"
 /// （`docs/ledger/app-binding-notes.md` §4.1 踩过同一类问题）。
 pub const AUTOMATION_BAND_INSET_PX: f32 = 2.0;
+
+/// 折叠后泳道带的高度（逻辑像素，T-FIX-2014247）：只留标题行。
+///
+/// 与总览面板折叠态的 22px 同款；标签层的写模式按钮高 `max(20px, 带高 - 4px)`，
+/// 22px 带恰好放得下。`project_lanes_with_rows_folded` 在行可用高不足时会把它往下钳，
+/// 因此它只是"想要"的标题高，不是无条件保证。
+pub const AUTOMATION_LANE_FOLDED_HEIGHT_PX: f32 = 22.0;
+
+/// 未折叠带在折叠分配里的保底带高（逻辑像素，T-FIX-2014247）。
+///
+/// 折叠带封顶 `(可用高 - 未折叠数 × 本常量) / 折叠数`：再多折叠带也不能把一条未折叠
+/// 带压到本常量以下（0 面积元素会被上游裁剪语义过滤，见 `AUTOMATION_BAND_INSET_PX` 的注记）。
+pub const AUTOMATION_LANE_MIN_UNFOLDED_BAND_PX: f32 = 8.0;
 
 /// 相邻两个采样点之间插入多少段**缓动细采样**（段的端点是采样点本身）。
 ///
@@ -342,6 +356,8 @@ pub struct AutomationLaneView {
     pub band_y: f32,
     /// 车道带高度（逻辑像素）。
     pub band_height: f32,
+    /// 该泳道是否已折叠（T-FIX-2014247）：只留标题行，曲线区隐藏；折叠不改自动化数据。
+    pub folded: bool,
     /// **每个采样点一个**顶点，按 `(tick, point_id)` 序（`[MODEL-AST-003]` 的确定顺序）。
     ///
     /// 同一 tick 上可能有多个采样点（模型允许）⇒ `tick`/`x` 是**非递减**而不是严格递增。
@@ -514,6 +530,15 @@ pub fn lane_element_id(track_index: usize, target_key: &str) -> String {
 #[must_use]
 pub fn write_mode_element_id(track_index: usize, target_key: &str) -> String {
     format!("track-{track_index}-automation-{target_key}-write-mode")
+}
+
+/// 泳道折叠开关的语义元素 ID（与 [`lane_element_id`] 同一套字面段，后缀 `-fold-toggle`）。
+///
+/// `ui/arrangement.slint` 在每条泳道的标签层画一个开关，ID 逐字由本函数拼出；
+/// `elements.rs` 的注册表用同一个函数登记，因此控件树与无头注册表不会各说一套。
+#[must_use]
+pub fn fold_toggle_element_id(track_index: usize, target_key: &str) -> String {
+    format!("track-{track_index}-automation-{target_key}-fold-toggle")
 }
 
 /// 值 → 文本（**唯一**的数值格式化口径）。
@@ -1213,6 +1238,7 @@ fn project_lane(
     band_height: f32,
     ticks_per_pixel: u64,
     cursor_tick: u64,
+    folded: bool,
 ) -> Result<AutomationLaneView, BridgeError> {
     let ordered = lane.points_in_tick_order();
     let (domain_min, domain_max, domain_adaptive, domain_state) = lane_domain(lane, &ordered);
@@ -1276,6 +1302,7 @@ fn project_lane(
         target_reconciled: reconciled,
         band_y,
         band_height,
+        folded,
         points,
         samples,
         path_commands: commands,
@@ -1332,6 +1359,54 @@ pub fn project_lanes_with_rows(
     ticks_per_pixel: u64,
     cursor_tick: u64,
 ) -> Result<Vec<AutomationLaneView>, BridgeError> {
+    project_lanes_with_rows_folded(project, rows, ticks_per_pixel, cursor_tick, &HashSet::new())
+}
+
+/// 折叠口径的带高分配（T-FIX-2014247）：返回 `(折叠带高, 未折叠带高)`。
+///
+/// 不变量（正常行）：`folded_count × 折叠带高 + unfolded_count × 未折叠带高 == available`。
+/// 无折叠或退化行（`available <= 0`）时两带高均为等分，与旧口径逐位相同。
+#[allow(clippy::cast_precision_loss)]
+fn fold_band_heights(available: f32, lane_count: usize, folded_count: usize) -> (f32, f32) {
+    let unfolded_count = lane_count - folded_count;
+    if folded_count == 0 || unfolded_count == 0 || available <= 0.0 {
+        // 无折叠 / 全折叠 / 退化行：等分可用高 —— 全折叠时各带仍只留标题行（曲线隐藏），
+        // 但不溢出行槽；无折叠时与旧口径逐位相同。
+        let equal = available / lane_count as f32;
+        return (equal, equal);
+    }
+    let header = AUTOMATION_LANE_FOLDED_HEIGHT_PX
+        .min(
+            (available - unfolded_count as f32 * AUTOMATION_LANE_MIN_UNFOLDED_BAND_PX)
+                / folded_count as f32,
+        )
+        .min(available / folded_count as f32)
+        .max(0.0);
+    let rest = (available - folded_count as f32 * header) / unfolded_count as f32;
+    (header, rest.max(0.0))
+}
+
+/// 用投影**已经算好的行几何**投影全部泳道，并按 `folded`（元素 ID 集）折叠指定泳道。
+///
+/// 折叠口径（T-FIX-2014247）：同一轨道内，折叠带取标题高
+/// [`AUTOMATION_LANE_FOLDED_HEIGHT_PX`]，其余带均分剩余；折叠带封顶保证未折叠带
+/// 不低于 [`AUTOMATION_LANE_MIN_UNFOLDED_BAND_PX`] 且带高之和恒等于行可用高；
+/// 全折叠时各带均分可用高（不溢出行槽，曲线仍隐藏）。折叠只改带几何，不改自动化数据
+/// （目标 / 采样点 / 求值原样）；`AutomationLaneView::folded` 标出每条带的折叠态，供
+/// 界面隐藏曲线与画折叠开关。
+///
+/// `folded` 里的未知元素 ID 直接忽略；空集时与 [`project_lanes_with_rows`] 逐位相同。
+///
+/// # Errors
+///
+/// 见 [`project_lane`]。
+pub fn project_lanes_with_rows_folded(
+    project: &YebanProjectV1,
+    rows: &[crate::bridge::RowGeometry],
+    ticks_per_pixel: u64,
+    cursor_tick: u64,
+    folded: &HashSet<String>,
+) -> Result<Vec<AutomationLaneView>, BridgeError> {
     let mut lanes = Vec::new();
     for (track_index, track) in project
         .tracks
@@ -1358,10 +1433,17 @@ pub fn project_lanes_with_rows(
                 height_px: crate::bridge::DEFAULT_TRACK_HEIGHT_PX,
             });
         #[allow(clippy::cast_precision_loss)]
-        let band_height = (row.stride - 2.0 * AUTOMATION_BAND_INSET_PX) / lane_count as f32;
-        for (band_index, (target, lane)) in track.automation_lanes.iter().enumerate() {
-            #[allow(clippy::cast_precision_loss)]
-            let band_y = row.y + AUTOMATION_BAND_INSET_PX + band_height * band_index as f32;
+        let available = row.stride - 2.0 * AUTOMATION_BAND_INSET_PX;
+        let folded_count = track
+            .automation_lanes
+            .keys()
+            .filter(|target| folded.contains(&lane_element_id(track_index, &target_key(target))))
+            .count();
+        let (folded_h, unfolded_h) = fold_band_heights(available, lane_count, folded_count);
+        let mut band_y = row.y + AUTOMATION_BAND_INSET_PX;
+        for (target, lane) in track.automation_lanes.iter() {
+            let is_folded = folded.contains(&lane_element_id(track_index, &target_key(target)));
+            let band_height = if is_folded { folded_h } else { unfolded_h };
             lanes.push(project_lane(
                 project,
                 track,
@@ -1373,7 +1455,9 @@ pub fn project_lanes_with_rows(
                 band_height,
                 ticks_per_pixel,
                 cursor_tick,
+                is_folded,
             )?);
+            band_y += band_height;
         }
     }
     Ok(lanes)
@@ -1382,6 +1466,7 @@ pub fn project_lanes_with_rows(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::collections::HashSet;
     use std::str::FromStr as _;
 
     use yeban_model::ids::EntityId;
@@ -1701,6 +1786,181 @@ mod tests {
                     vertex.tick
                 );
             }
+        }
+    }
+
+    /// T-FIX-2014247：折叠一条泳道 ⇒ 该带取标题高，其余带均分剩余；数据原样。
+    #[test]
+    fn folded_lane_gets_header_height_and_siblings_share_the_rest() {
+        let (project, volume, _) = fixture_project();
+        let unfolded = project_lanes(&project, DEFAULT_TICKS_PER_PIXEL).expect("投影");
+        let unfolded_volume = unfolded
+            .iter()
+            .find(|lane| lane.target == volume)
+            .expect("音量泳道必须被投影");
+        let track_index = unfolded_volume.track_index;
+        let rows = crate::bridge::track_rows(&project);
+        let folded: HashSet<String> = [unfolded_volume.element_id.clone()].into_iter().collect();
+        let lanes = project_lanes_with_rows_folded(
+            &project,
+            &rows,
+            DEFAULT_TICKS_PER_PIXEL,
+            AUTOMATION_CURSOR_TICK,
+            &folded,
+        )
+        .expect("投影");
+        let track_lanes: Vec<_> = lanes
+            .iter()
+            .filter(|lane| lane.track_index == track_index)
+            .collect();
+        assert_eq!(track_lanes.len(), 2, "夹具轨道必须有两条泳道");
+        let folded_lane = track_lanes
+            .iter()
+            .find(|lane| lane.folded)
+            .expect("必须有一条折叠带");
+        let open_lane = track_lanes
+            .iter()
+            .find(|lane| !lane.folded)
+            .expect("必须有一条展开带");
+        // 默认行：可用高 52；折叠带 22，剩下 30 由一条未折叠带独占。
+        assert!(
+            (folded_lane.band_height - AUTOMATION_LANE_FOLDED_HEIGHT_PX).abs() < f32::EPSILON,
+            "折叠带高必须是标题高 {}，实测 {}",
+            AUTOMATION_LANE_FOLDED_HEIGHT_PX,
+            folded_lane.band_height
+        );
+        assert!(
+            (open_lane.band_height - 30.0).abs() < f32::EPSILON,
+            "未折叠带高必须是剩余均分 30，实测 {}",
+            open_lane.band_height
+        );
+        // 带顶沿连续、无缝、无重叠（按 band_y 排序后逐条对账）。
+        let mut by_y: Vec<_> = track_lanes.clone();
+        by_y.sort_by(|a, b| a.band_y.partial_cmp(&b.band_y).expect("band_y 有限"));
+        assert!(
+            (by_y[1].band_y - (by_y[0].band_y + by_y[0].band_height)).abs() < f32::EPSILON,
+            "第二带顶必须紧贴第一带底"
+        );
+        // 带高之和恒等于行可用高。
+        let total: f32 = track_lanes.iter().map(|lane| lane.band_height).sum();
+        assert!(
+            (total - 52.0).abs() < 1e-4,
+            "带高之和必须等于行可用高 52，实测 {total}"
+        );
+        // 折叠不改自动化数据：目标相同；采样点 / 折线顶点的 tick / x / 值逐位相同，
+        // 只有 y 随带高压缩（纵轴映射的分母就是带高，见判据 ③）—— y 必须落在折叠带内。
+        assert_eq!(folded_lane.target, unfolded_volume.target);
+        assert_eq!(folded_lane.points.len(), unfolded_volume.points.len());
+        for (folded_vertex, unfolded_vertex) in
+            folded_lane.points.iter().zip(unfolded_volume.points.iter())
+        {
+            assert_eq!(folded_vertex.tick, unfolded_vertex.tick);
+            assert_eq!(folded_vertex.x, unfolded_vertex.x);
+            assert_eq!(folded_vertex.value, unfolded_vertex.value);
+            assert!(
+                (0.0..=folded_lane.band_height).contains(&folded_vertex.y),
+                "折叠带内的顶点 y 必须在 [0, 带高] 内，实测 {}",
+                folded_vertex.y
+            );
+        }
+        assert_eq!(folded_lane.samples.len(), unfolded_volume.samples.len());
+        for (folded_vertex, unfolded_vertex) in folded_lane
+            .samples
+            .iter()
+            .zip(unfolded_volume.samples.iter())
+        {
+            assert_eq!(folded_vertex.tick, unfolded_vertex.tick);
+            assert_eq!(folded_vertex.x, unfolded_vertex.x);
+            assert_eq!(folded_vertex.value, unfolded_vertex.value);
+        }
+        assert!(!folded_lane.path_commands.is_empty(), "折叠带仍有折线指令");
+        assert!(!unfolded_volume.path_commands.is_empty());
+    }
+
+    /// T-FIX-2014247：空折叠集 ⇒ 与旧入口逐位相同（170 处 `from_project` 调用点零风险）。
+    #[test]
+    fn empty_fold_set_matches_the_unfolded_projection_bit_for_bit() {
+        let (project, _, _) = fixture_project();
+        let rows = crate::bridge::track_rows(&project);
+        let unfolded = project_lanes(&project, DEFAULT_TICKS_PER_PIXEL).expect("投影");
+        let refolded = project_lanes_with_rows_folded(
+            &project,
+            &rows,
+            DEFAULT_TICKS_PER_PIXEL,
+            AUTOMATION_CURSOR_TICK,
+            &HashSet::new(),
+        )
+        .expect("投影");
+        assert_eq!(refolded.len(), unfolded.len());
+        for (a, b) in refolded.iter().zip(unfolded.iter()) {
+            assert_eq!(a.band_y, b.band_y);
+            assert_eq!(a.band_height, b.band_height);
+            assert!(!a.folded);
+            assert_eq!(a.element_id, b.element_id);
+        }
+    }
+
+    /// T-FIX-2014247：全折叠 ⇒ 各带均分可用高（不溢出行槽），曲线仍隐藏（folded 全真）。
+    #[test]
+    fn all_folded_lanes_share_the_available_height() {
+        let (project, volume, _) = fixture_project();
+        let unfolded = project_lanes(&project, DEFAULT_TICKS_PER_PIXEL).expect("投影");
+        let track_index = unfolded
+            .iter()
+            .find(|lane| lane.target == volume)
+            .expect("音量泳道必须被投影")
+            .track_index;
+        let rows = crate::bridge::track_rows(&project);
+        let folded: HashSet<String> = unfolded
+            .iter()
+            .map(|lane| lane.element_id.clone())
+            .collect();
+        let lanes = project_lanes_with_rows_folded(
+            &project,
+            &rows,
+            DEFAULT_TICKS_PER_PIXEL,
+            AUTOMATION_CURSOR_TICK,
+            &folded,
+        )
+        .expect("投影");
+        let track_lanes: Vec<_> = lanes
+            .iter()
+            .filter(|lane| lane.track_index == track_index)
+            .collect();
+        assert!(
+            track_lanes.iter().all(|lane| lane.folded),
+            "全折叠时每条带都必须标 folded"
+        );
+        // 带高之和按轨道算（演示工程有两条带泳道的轨道，各轨可用高都是 52）。
+        let total: f32 = track_lanes.iter().map(|lane| lane.band_height).sum();
+        assert!(
+            (total - 52.0).abs() < 1e-4,
+            "全折叠带高之和也必须等于行可用高 52，实测 {total}"
+        );
+    }
+
+    /// T-FIX-2014247：折叠集里的未知元素 ID 直接忽略，不影响任何带。
+    #[test]
+    fn unknown_folded_ids_are_ignored() {
+        let (project, _, _) = fixture_project();
+        let rows = crate::bridge::track_rows(&project);
+        let unfolded = project_lanes(&project, DEFAULT_TICKS_PER_PIXEL).expect("投影");
+        let folded: HashSet<String> = ["track-99-automation-nope-lane".to_owned()]
+            .into_iter()
+            .collect();
+        let lanes = project_lanes_with_rows_folded(
+            &project,
+            &rows,
+            DEFAULT_TICKS_PER_PIXEL,
+            AUTOMATION_CURSOR_TICK,
+            &folded,
+        )
+        .expect("投影");
+        assert_eq!(lanes.len(), unfolded.len());
+        for (a, b) in lanes.iter().zip(unfolded.iter()) {
+            assert_eq!(a.band_y, b.band_y);
+            assert_eq!(a.band_height, b.band_height);
+            assert!(!a.folded);
         }
     }
 

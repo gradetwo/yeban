@@ -45,6 +45,7 @@ fn live_window(project: &YebanProjectV1, track_id: yeban_model::EntityId) -> Liv
         0,
         &TrackHeightLayout::default(),
         Some(&track_id.to_string()),
+        &std::collections::HashSet::new(),
     )
     .expect("工程必须能投影");
     let scene = DemoScene::from_view(&view);

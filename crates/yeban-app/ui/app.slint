@@ -745,6 +745,8 @@ export component MainWindow inherits Window {
     // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；`arrangement.slint`
     // 侧拼「未落地（仅导出）」标记文本）。
     in-out property <[bool]> automation-lane-unapplied: [];
+    // T-FIX-2014247：泳道折叠态（与其它自动化数组同序；宿主按 element_id 重算后回注）。
+    in-out property <[bool]> automation-lane-folded: [];
     in-out property <[string]> automation-lane-labels: [];
     in-out property <[bool]> automation-lane-read-enabled: [];
     in-out property <[string]> automation-lane-target-keys: [];
@@ -1604,6 +1606,8 @@ export component MainWindow inherits Window {
     callback automation-lane-click(length, length);
     // T-FIX-2003633：泳道写模式按钮（Off/Touch 两态）→ 宿主 cycle ops。
     callback automation-lane-cycle-write-mode(int);
+    // T-FIX-2014247：单条泳道折叠开关（宿主 `wire_automation_lane_toggle_fold`）。
+    callback automation-lane-toggle-fold(int);
     callback automation-lane-cycle-curve(length, length);
     callback automation-lane-delete(length, length);
     // T-FIX-1437：既有点拖动（命中查询 + 松手一次性提交）。
@@ -3112,6 +3116,7 @@ export component MainWindow inherits Window {
                     automation-lane-badges: root.automation-lane-badges;
                     automation-lane-write-labels: root.automation-lane-write-labels;
                     automation-lane-unapplied: root.automation-lane-unapplied;
+                    automation-lane-folded: root.automation-lane-folded;
                     automation-path-commands: root.automation-path-commands;
                     scroll-x: root.roll-scroll-x * 1px;
                     // ⭐ T-FIX-860：横向滚动条的内容总长与拖动回调（宿主已就绪）。
@@ -3169,6 +3174,7 @@ export component MainWindow inherits Window {
                     automation-lane-add-point(x, y) => { root.automation-lane-add-point(x, y); }
                     automation-lane-click(x, y) => { root.automation-lane-click(x, y); }
                     automation-lane-cycle-write-mode(lane_index) => { root.automation-lane-cycle-write-mode(lane_index); }
+                    automation-lane-toggle-fold(lane_index) => { root.automation-lane-toggle-fold(lane_index); }
                     automation-lane-cycle-curve(x, y) => { root.automation-lane-cycle-curve(x, y); }
                     automation-lane-delete(x, y) => { root.automation-lane-delete(x, y); }
                     automation-lane-drag-hit(x, y) => { return root.automation-lane-drag-hit(x, y); }

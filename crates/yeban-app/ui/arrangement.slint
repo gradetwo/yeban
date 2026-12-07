@@ -225,7 +225,7 @@ export component ArrangementViewport inherits Rectangle {
 
     // ---- 自动化泳道（`T-FIX-227`：从死文件 `workspace/arrangement_view.slint` 搬进活视图）----
     //
-    // 十个平行数组全部由 `src/automation.rs` 的投影派生、`host::apply_view` 单向注入；
+    // 十一个平行数组全部由 `src/automation.rs` 的投影派生、`host::apply_view` 单向注入；
     // 界面只按下标取数（位置与数值都已是逻辑像素 / 文本），⛔ 不做算术。
     // `automation-visible` 是 `Ctrl+Shift+A` / 菜单「视图 → 自动化泳道」的**唯一**开关，
     // 写者仍是宿主（`Action::ToggleAutomation` 与 `toggle-automation` 命令同一条落点）。
@@ -243,6 +243,8 @@ export component ArrangementViewport inherits Rectangle {
     // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；角标文本由下
     // 面的 `lane-badge-text` 按它拼「未落地（仅导出）」标记）。
     in property <[bool]> automation-lane-unapplied: [];
+    // T-FIX-2014247：泳道折叠态（与其它自动化数组同序；宿主按 element_id 重算后回注）。
+    in property <[bool]> automation-lane-folded: [];
     in property <[string]> automation-path-commands: [];
     // 点击泳道 = 增/改一个自动化点（宿主 `wire_automation_lane_click`）。
     // 坐标口径与死文件一致：x 是时间轴像素（tick 0 起，不含 scroll），
@@ -255,6 +257,8 @@ export component ArrangementViewport inherits Rectangle {
     // 每条泳道标签层的写模式按钮：按泳道序号切换 Off/Touch，宿主走
     // `cycle_automation_write_mode_ops`（与旧测试同一入口），⛔ 界面不自己改模型。
     callback automation-lane-cycle-write-mode(int);
+    // T-FIX-2014247：单条泳道折叠开关（宿主 `wire_automation_lane_toggle_fold` 翻折叠态后重投影）。
+    callback automation-lane-toggle-fold(int);
     // T-FIX-715：Ctrl/⌘ + 单击命中既有点时循环曲线形状；无修饰键仍走增/改点。
     callback automation-lane-cycle-curve(length, length);
     // T-FIX-1438：Shift+单击 = 明确新增（宿主 `wire_automation_lane_add_point`），
@@ -2685,6 +2689,8 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-value: self.lane-badge-text;
 
                                 Path {
+                                    // T-FIX-2014247：折叠后只留标题行，曲线区隐藏。
+                                    visible: !root.automation-lane-folded[lane_index];
                                     x: 0px;
                                     y: 0px;
                                     width: parent.width;
@@ -3521,12 +3527,55 @@ export component ArrangementViewport inherits Rectangle {
                                     visible: parent.lane-badge-text != "";
                                     x: 168px;
                                     y: 0px;
-                                    width: Math.max(0px, parent.width - 168px - 132px);
+                                    width: Math.max(0px, parent.width - 168px - 164px);
                                     height: parent.height;
                                     text: parent.lane-badge-text;
                                     color: root.automation-lane-read-enabled[lane_index] ? Tokens.gold-deep : Tokens.ink-2;
                                     font-size: Tokens.font-size-xs;
                                     overflow: elide;
+                                }
+
+                                // T-FIX-2014247：单条泳道折叠开关（每条泳道一个按钮）。
+                                // 三角 Path 手绘（left_panel.slint:49 同款：`▾` / `▸` 在本机 UI
+                                // 字体无字形，不得用文本箭头）；展开朝下、折叠朝右。点击与无障碍
+                                // 默认动作走同一个 `root.automation-lane-toggle-fold(lane_index)`，
+                                // 宿主翻折叠态后重投影 ⇒ 界面不自己改模型。
+                                Rectangle {
+                                    x: parent.width - 128px - 8px - 28px;
+                                    y: 2px;
+                                    width: 28px;
+                                    height: Math.max(20px, parent.height - 4px);
+                                    background: automation_fold_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                                    border-radius: Tokens.radius-sm;
+                                    border-width: 1px;
+                                    border-color: Tokens.line;
+                                    accessible-role: button;
+                                    accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-fold-toggle";
+                                    accessible-label: root.automation-lane-folded[lane_index] ? @tr("展开泳道") : @tr("折叠泳道");
+                                    accessible-action-default => { root.automation-lane-toggle-fold(lane_index); }
+
+                                    Rectangle {
+                                        x: (parent.width - 7px) / 2;
+                                        y: (parent.height - 7px) / 2;
+                                        width: 7px;
+                                        height: 7px;
+                                        Path {
+                                            width: 7px;
+                                            height: 7px;
+                                            commands: root.automation-lane-folded[lane_index] ? "M 1.5 0 L 5.5 3.5 L 1.5 7 Z" : "M 0 1.5 L 7 1.5 L 3.5 5.5 Z";
+                                            fill: Tokens.skin-text-dim;
+                                        }
+                                    }
+
+                                    automation_fold_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.automation-lane-toggle-fold(lane_index); }
+                                    }
+                                    TooltipBubble {
+                                        text: root.automation-lane-folded[lane_index] ? @tr("展开此泳道") : @tr("折叠此泳道");
+                                        is-visible: automation_fold_touch.has-hover;
+                                        tip-offset-y: 22px;
+                                    }
                                 }
 
                                 // T-FIX-2003633：泳道写模式入口（每条泳道一个按钮）。
