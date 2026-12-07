@@ -132,9 +132,11 @@ CI 默认档位不传 `--all-features`（见 `.github/workflows/ci.yml` 的 `rus
   被淘汰的 key 下次调用会重新执行（幂等语义由调用方再次携带同一 key 保证）。
   键长仍有界（`max_len: Some(256)`，现位于 `tools.rs:571`）；缓存仍挂在 `Dispatcher` 上，
   `yeban_open_project`／`yeban_close_project` **都不清**它。
-  ⚠ 脱节提示：上限口径已落地，但 [`ADR-0048`](../adr/ADR-0048-idempotency-cache-size-bound.md)
-  文件自身仍标 `Proposed`（`ADR-0048:3`），文档与实现脱节，待人类裁决 ADR-0048 的状态
-  （本单只改本台账，不动 ADR 文件）。
+  ⚠ 脱节提示（2026-12-07 活尖端复核，已同步）：[`ADR-0048`](../adr/ADR-0048-idempotency-cache-size-bound.md)
+  已由 T-FIX-2012543（提交 `cc3ce6496`）登记 D3 变体落地，状态为「已落地（D3 变体；
+  未经人类裁决）」（`ADR-0048:3`）；推荐的 D2 未被采纳。原 D3 要求的「响应内可区分」
+  仍未满足——仅 `idempotency_evicted` 计数器留痕，响应内看不出被淘汰的 key 曾被缓存过——
+  这是现行口径与原 D3 要求的偏差，待人类裁决是否接受（本单只改本台账，不动 ADR 文件）。
 - **失败也进缓存**（契约描述"第二次 `tools/call` 不执行工具, 直接返回首次结果的缓存"，
   ⛔ 排除失败）：判据 `failed_calls_are_cached_and_replay_without_reexecution`
   （无活跃工程 ⇒ 带内 `NO_ACTIVE_PROJECT`，第二次必须 `replayed:true` 且主体逐字节相同）。
