@@ -131,10 +131,10 @@ ADR-0001 D24 已含 2026-10-05 修正段，§8.9/§10.5 见已关闭登记。）
 | 运行时有 ⇒ 注册表有 | `coverage.unknown_at_runtime` **严格为空** | 注册表与 `.slint` 的模板级双向契约已由 `elements.rs::slint_accessible_ids_and_registry_cover_each_other` 钉住；运行时树里的每个 `accessible-id` 都来自这些 `.slint` |
 | 注册表有 ⇒ 运行时未必有 | `missing_at_runtime` **非空** 且 `< static_tree.len()` | §3 A3/A4：`visible: false` 的子树被过滤；默认视图下 Session/Mixer/DeviceRack/两个模态整块不在树里 |
 | 默认视图关键部件 | 15 个 ID 的**硬清单**（`DEFAULT_VIEW_MUST_HAVE`） | 全部是"单次声明 + 无裁剪风险"的部件 |
-| 全面覆盖 | `VISIBLE_SINGLETONS`（30 条单例）覆盖率 **≥ 90%** | 定额而不是"必须 100%"：某块面板被邻居裁掉 1px 属几何口径问题；系统性失效（空树/整列不见）会掉到 0% |
+| 全面覆盖 | `VISIBLE_SINGLETONS`（26 条单例）覆盖率 **≥ 90%** | 定额而不是"必须 100%"：某块面板被邻居裁掉 1px 属几何口径问题；系统性失效（空树/整列不见）会掉到 0% |
 | 重复族（`for` 循环） | 只断言"**每个可见族至少一个成员**可被语义 ID 寻址"（10 条样本），**全部实例的计数只打印** | 见下 |
 
-**清单条数量法（2026-12-07 实测）**：`crates/yeban-app/src/test_port_adapter.rs` 中各常量数组的声明长度——`DEFAULT_VIEW_MUST_HAVE: [&str; 15]`（:449）、`VISIBLE_SINGLETONS: [&str; 30]`（:487）、`DEFAULT_VIEW_MUST_NOT_HAVE: [&str; 12]`（:586）、`VISIBLE_FAMILY_MEMBERS: [&str; 10]`（:527）；15/30/12 三表在 `.slint` 中逐字全在（0 缺失），族样本为模板 ID。
+**清单条数量法（2026-12-07 实测；T-FIX-2013626 订正）**：`crates/yeban-app/src/test_port_adapter.rs` 中各常量数组的声明长度——`DEFAULT_VIEW_MUST_HAVE: [&str; 14]`（:454）、`VISIBLE_SINGLETONS: [&str; 26]`（:495）、`DEFAULT_VIEW_MUST_NOT_HAVE: [&str; 16]`（:590）、`VISIBLE_FAMILY_MEMBERS: [&str; 10]`（:531）；14/26/16 三表在 `.slint` 中逐字全在（0 缺失），族样本为模板 ID。订正原因：`ai-rail` 整块自 `5ff10bd2a` 起藏在 `if false` 里、四条移出可见清单改列不可见。
 
 **重复族为什么只按事实写（本线最重要的技术风险，来自上一条线的 pending #8）**：
 `ElementHandle::accessible_id()` 对 `element_index != 0` 返回 `None`
@@ -200,7 +200,7 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 | 成块静态回归（>40% 画面、暗 ⇒ 刷白）**未遮罩** | **0.621908** < 0.98 ✓ |
 | 同一回归**遮罩后** | **0.621939** < 0.98 ✓（遮罩没把界面变成盲区） |
 | 反向对照：0.48% 画面的小改动 | **0.994871** ≥ 0.98（**检不出** —— 这就是"候选必须 ≥5% 画面"的实测依据） |
-| 30 条单例 ID / 15 条硬清单 / 10 条族样本 / 12 条黑名单 | 全部是注册表里**真实存在**的条目（`idcheck.rs`，2 条判据；2026-12-07 实测，量法见 §4） |
+| 26 条单例 ID / 14 条硬清单 / 10 条族样本 / 16 条黑名单 | 全部是注册表里**真实存在**的条目（`idcheck.rs`，2 条判据；2026-12-07 实测，量法见 §4） |
 | `overlap_area` / `mean_luma` 边界 | 相离/相切/包含/部分重叠/越界裁剪/黑白各半=127.5 全过 |
 | `inset_rect` 边界 | 正常/退化(宽 8 收 4 ⇒ 0×0)/负坐标/0×0 全过 |
 | `ink_stats` 合成用例 | 纯背景 ⇒ 0 墨迹；8 px 白块 ⇒ 墨迹 8、包围盒 4×2、2 色；背景色给错 ⇒ 整块 128 px 都是墨迹 |
@@ -279,7 +279,7 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 
 ### 6.1 第 1 轮的实测数字（`gh run view --job 111502378733 --log` 取回）
 
-> **注（2026-12-07 订正）**：本节数字为 2026-10 第 1 轮 CI 的**当时实测**（注册表 184 条、单例 39 条、运行时 95 条）；现读数见 §4（`DEFAULT_VIEW_MUST_HAVE` 15、`VISIBLE_SINGLETONS` 30、`DEFAULT_VIEW_MUST_NOT_HAVE` 12）与 ADR-0001 D18 注（注册表 689 处，2026-12-07 实测）。
+> **注（2026-12-07 订正）**：本节数字为 2026-10 第 1 轮 CI 的**当时实测**（注册表 184 条、单例 39 条、运行时 95 条）；现读数见 §4（`DEFAULT_VIEW_MUST_HAVE` 14、`VISIBLE_SINGLETONS` 26、`DEFAULT_VIEW_MUST_NOT_HAVE` 16）与 ADR-0001 D18 注（注册表 689 处，2026-12-07 实测）。
 
 ```text
 控件树计数: 注册表 184 条 / 运行时 95 条 / 运行时有而注册表无 0 条 / 注册表有而运行时无 89 条

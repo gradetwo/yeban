@@ -446,8 +446,12 @@ fn pick_regression_target(
 /// 这一份是**硬断言**的核心清单：每一条都在默认视图里既非 `visible: false` 又无裁剪风险。
 /// ⭐ T-FIX-218：`"sidebar"` 已删（`ui/sidebar.slint` 删除，旧 `Sidebar` 组件
 /// 不再进树；左栏现为 `left_panel.slint` 浏览器页，无语义 ID）⇒ 清单 **15 → 14**。
-const DEFAULT_VIEW_MUST_HAVE: [&str; 15] = [
-    "ai-rail",
+/// ⭐ T-FIX-2013626：`"ai-rail"` 已删（整条 AI 轨道自 `5ff10bd2a` 起藏在
+/// `ui/app.slint:5601` 的 `if false` 里、有意停用，默认帧不渲染；停用状态另由
+/// `tests/acoustic_diagnosis_placeholder.rs` 的
+/// `ai_rail_diagnose_button_is_disabled_and_rail_hidden` 与本文件的
+/// `DEFAULT_VIEW_MUST_NOT_HAVE` 钉住）⇒ 清单 **15 → 14**。
+const DEFAULT_VIEW_MUST_HAVE: [&str; 14] = [
     "arrangement-playhead",
     "arrangement-ruler",
     "console-tab-rail",
@@ -484,11 +488,11 @@ const DEFAULT_VIEW_MUST_HAVE: [&str; 15] = [
 /// `sidebar-search-field` 三条单例随旧面板删除（左栏现为 `left_panel.slint` 浏览器页，
 /// 无语义 ID）⇒ 分母 **28 → 25**。
 // ⭐ T-FIX-177：REWIND 与下坞四个主视图标签补语义节点 ⇒ 25 → 30。
-const VISIBLE_SINGLETONS: [&str; 30] = [
-    "ai-rail",
-    "ai-rail-diagnose-button",
-    "ai-rail-intent-button",
-    "ai-rail-musical-pr-button",
+// ⭐ T-FIX-2013626：`ai-rail` / `ai-rail-diagnose-button` / `ai-rail-intent-button` /
+// `ai-rail-musical-pr-button` 四条随整条 AI 轨道停用移出（`ui/app.slint:5601` 的
+// `if false`，自 `5ff10bd2a` 起有意停用，默认帧不渲染）⇒ 分母 **30 → 26**；四条改列
+// `DEFAULT_VIEW_MUST_NOT_HAVE`，显式钉住停用状态。
+const VISIBLE_SINGLETONS: [&str; 26] = [
     "arrangement-playhead",
     "arrangement-ruler",
     "console-maximize-button",
@@ -583,7 +587,7 @@ const VISIBLE_FAMILY_MEMBERS: [&str; 10] = [
 /// `ui/module_actions.slint` 是死文件（从未被活树 import），两行在活树里
 /// 根本不存在 ⇒ 它们的注册表条目已随 T-FIX-402 删除，判据 6 要求清单条目
 /// 都是真注册表条目 ⇒ 随之移出本清单（14 → 12）。
-const DEFAULT_VIEW_MUST_NOT_HAVE: [&str; 12] = [
+const DEFAULT_VIEW_MUST_NOT_HAVE: [&str; 16] = [
     "workspace-session-canvas",
     "session-back-to-arrangement-button",
     "scene-launch-column-header",
@@ -598,6 +602,16 @@ const DEFAULT_VIEW_MUST_NOT_HAVE: [&str; 12] = [
     "module-export-midi-button",
     "module-open-project-button",
     "module-new-project-button",
+    // ⭐ T-FIX-2013626：`ai-rail` 整块在 `ui/app.slint:5601` 的 `if false` 里
+    // （自 `5ff10bd2a` 起有意停用），四条在默认帧里永不进运行时树 ⇒ 本清单
+    // **12 → 16**。这是停用状态的清单级钉子（源码级判据另见
+    // `tests/acoustic_diagnosis_placeholder.rs` 的
+    // `ai_rail_diagnose_button_is_disabled_and_rail_hidden`）；四条仍是注册表
+    // 里的真条目，判据 6（清单条目皆为真注册表条目）继续成立。
+    "ai-rail",
+    "ai-rail-diagnose-button",
+    "ai-rail-intent-button",
+    "ai-rail-musical-pr-button",
     // ⭐ T-FIX-402：`module-clipping-warning` 与 `module-import-losses`
     // 已随注册表删除（`ui/module_actions.slint` 是死文件，见
     // `docs/DEAD-SLINT-FILES.md` §1）⇒ 不再是注册表条目，判据 6

@@ -166,11 +166,11 @@ ADR-0001 D18 已记录 `SLINT_BACKEND=headless` 不存在、`slint::testing::*` 
 | :--- | :--- | :--- |
 | 运行时有 ⇒ 注册表有（`unknown_at_runtime`） | **严格为空** | 严格判据在 `crates/yeban-ui-mcp/src/tree.rs` 的 `Coverage`（`missing_at_runtime` / `unknown_at_runtime` / `is_complete()` / `between()`）与 `crates/yeban-ui-mcp/src/live.rs` 的 live-plane 测试（断言 `unknown_at_runtime.is_empty()`）；适配器的清单是判据源，`criteria_id_lists_are_all_real_registry_entries` 逐条核对注册表 |
 | 注册表有 ⇒ 运行时未必有（`missing_at_runtime`） | **非空且 < 注册表总数** | `visible: false` / 被裁剪 / 虚拟化视口外的元素本来就不该在树里（例如默认视图下会话视图画布）；`live.rs` 允许的缺失仅限白名单内的已知项 |
-| 单例与族成员 | 单例 **30 项**（`VISIBLE_SINGLETONS` 全量清单）+ 族成员 **10 项**（`VISIBLE_FAMILY_MEMBERS`） | 单例覆盖率下限 90%（30 项里缺 ≤3 个不红）；每族至少一个成员可寻址 |
-| 默认视图必需部件 | **15 个 ID** 的显式清单（`DEFAULT_VIEW_MUST_HAVE`：ai-rail / arrangement / console / piano-roll / splitter / status-bar / transport / workspace 诸族） | 这些部件在 `arrangement_view = true, compact = false` 下必然可见 |
+| 单例与族成员 | 单例 **26 项**（`VISIBLE_SINGLETONS` 全量清单）+ 族成员 **10 项**（`VISIBLE_FAMILY_MEMBERS`） | 单例覆盖率下限 90%（26 项里缺 ≤2 个不红）；每族至少一个成员可寻址 |
+| 默认视图必需部件 | **14 个 ID** 的显式清单（`DEFAULT_VIEW_MUST_HAVE`：arrangement / console / piano-roll / splitter / status-bar / transport / workspace 诸族） | 这些部件在 `arrangement_view = true, compact = false` 下必然可见 |
 | 静态回归仍被检出 | 未遮罩 SSIM < 0.98 只对**占画面 ≥5%** 的改动成立 | SSIM 是逐窗均值：1px 宽的走带光标改 ~100 个像素时均值仍是 1.000000 —— 这是口径，不是判据失效。实测：0.48% 画面改动的未遮罩 SSIM 为 0.994871，检不出；夹具判据按 ≥5% 挑改动对象（见适配器 `pick_regression_target`） |
 
-**注（活尖端 8122b3f5，T-FIX-2008453 订正）**：适配器 42 条测试中 11 条目前为**字符串契约存根**（只读 `ui/app.slint` 与 `src/host.rs` 的源码文本并断言三个字符串），其运行时树/几何一半尚未恢复真实断言；清单见适配器文件头的"字符串契约存根清单"。本节数字（30 / 10 / 15 / 5% / 0.994871）均为活尖端实测；原白名单计数、SSIM 门槛与夹具占比三处已无活尖端依据，改写。
+**注（活尖端 8122b3f5，T-FIX-2008453 订正；2026-12-07 T-FIX-2013626 订正单例 30 → 26、硬清单 15 → 14）**：适配器 42 条测试中 11 条目前为**字符串契约存根**（只读 `ui/app.slint` 与 `src/host.rs` 的源码文本并断言三个字符串），其运行时树/几何一半尚未恢复真实断言；清单见适配器文件头的"字符串契约存根清单"。本节数字（26 / 10 / 14 / 5% / 0.994871）均为活尖端实测；原白名单计数、SSIM 门槛与夹具占比三处已无活尖端依据，改写。
 
 ---
 

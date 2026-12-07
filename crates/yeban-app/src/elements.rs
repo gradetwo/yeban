@@ -1152,8 +1152,9 @@ impl ElementRegistry {
         // 它与上面五条**同一族**（ID 族 `module-{动作}-button`、同一行回执的
         // `action=export-midi`、同一个宿主写者 `host::wire_module_actions`），但**物理位置
         // 不同**：它住在 `ui/console/mixer_console.slint` 里（控制台 **Tab 1 = 调音台**），
-        // 因为 `ai-rail` 在**默认帧**里是可见的静态像素，在那里多一个按钮会让 5 张 Linux
-        // 基准确定性过期，而本机是 macOS、`tests/golden/<platform>` 只有 `linux`
+        // 因为默认帧里多一个按钮会让 5 张 Linux 基准确定性过期（`ai-rail` 本身自
+        // `5ff10bd2a` 起藏在 `if false` 里、不占默认帧像素，见 T-FIX-2013626），
+        // 而本机是 macOS、`tests/golden/<platform>` 只有 `linux`
         // （⛔ 本机无法按 `[UI-MCP-003]` 重录）。`MixerConsole` 只在 `active-tab == 1` 时
         // 可见 ⇒ 默认帧逐位不变（同一纪律的既有先例：`#86` 乙的「浏览…」按钮）。
         //
