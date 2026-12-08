@@ -1419,9 +1419,7 @@ impl<'a> Parser<'a> {
 
     /// 收尾一个 `<note>`。
     fn finish_note(&mut self) -> Result<(), MusicXmlError> {
-        let Some(note) = self.note.take() else {
-            return Ok(());
-        };
+        let note = some_or_return!(self.note.take(), Ok(()));
         // T-FIX-2012322：`grace` 发声 —— 落在自身 `start_tick`，时值恒为 1 tick
         // （不取写时值：写时值不可信，`u64::MAX` 也不得报 `TickOverflow`；
         // 也不推进 cursor：装饰音不占时值）。
