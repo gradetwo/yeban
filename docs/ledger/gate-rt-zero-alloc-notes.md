@@ -12,7 +12,7 @@
   `tests/synth_rt_zero_alloc.rs`（合成 + 混音链）、`tests/snapshot_retire_churn.rs`（按线程武装的分配器先例）
 
 > 本文件回答六个问题：**规范那四个词各自变成了哪条判据**、**探针凭什么不是空转（"有牙"的证据）**、
-> **六个场景的实测四元组**、**判据怎么变红（4 组注入 + 3 组盲区证据）**、
+> **历史阶段六场景 / 现行 25 场景的实测四元组**、**判据怎么变红（4 组注入 + 3 组盲区证据）**、
 > **覆盖范围到哪为止（哪些 I/O 与锁路径不在覆盖内）**、**本机真跑与 CI 判决的严格区分**。
 
 ---
@@ -26,26 +26,32 @@
 
 ## 1. 结论（一句话 + 交付清单）
 
-> 规范这句话现在**四个分量各自都有运行期判据**：六个场景（纯渲染 / 快照交换 / 走带 / 电平计量 /
-> 自动化求值 / 限制器混音链，合计 **27 764 个量子** + 1 063 次快照交换）里，
-> **`allocations == 0`、`deallocations == 0`、`lock_blocking == 0`、`lock_waits == 0`、
-> `io_requests == 0`、`io_ops == 0` 同时成立**，且**每一次读数都附带"探针确实被跑到过"的见证**
-> （`quanta_visits == 该窗口的量子数`、`lock_try_successes == quanta_visits`）。
-> 探针的"牙"用 3 组正对照（非 RT 路径上阻塞加锁 / 争用等待 / 真实 I/O）+ 4 组注入（各自打红后**逐字节还原**）证明。
-> 本机（M2）**整条判据 22/22 通过，实测 3.22 秒**（含构建）。
-> **CI 判决（已读回）**：`line/gate-rt-zero-alloc` 的 run **37270170716 = success**，
-> `rust (yeban-engine)` 腿（job id 111635332023）在 **Linux** 上同一判据 **22 / 22 通过**，
-> 六个场景的四元组与 macOS **逐项相同**（见 §3.1）。
+> 规范这句话现在**四个分量各自都有运行期判据**。**现行读数（2026-12-08，活尖端
+> `6ea039c47`）**：`crates/yeban-engine/tests/rt_zero_alloc.rs` 的模块文档场景表列有
+> **25 个场景行**（①–㊺ 编号中的 25 行；文件头那句“十七个场景”是历史版本），本机
+> `--no-default-features` 实跑汇总 **82 / 82 通过**，退出码 0。**历史阶段读数**
+> （22/22、32/32、34/34、38/38、76/77、3.22 秒等）保留在下文各节，仅作当时记录，
+> ⛔ 不再当作现行判据总数。
+>
+> 四元组口径不变：`allocations == 0`、`deallocations == 0`、`lock_blocking == 0`、
+> `lock_waits == 0`、`io_requests == 0`、`io_ops == 0` 同时成立，且每次读数附
+> “探针确实被跑到过”的见证（`quanta_visits == 该窗口的量子数`、
+> `lock_try_successes == quanta_visits`）。探针的“牙”由正对照与注入证明。
 
-| 文件 | 行数 | 规范 ID | 说明 |
+| 文件 | 行数（2026-12-08 实测） | 规范 ID | 说明 |
 | :--- | ---: | :--- | :--- |
-| `crates/yeban-engine/src/rt_probe.rs`（**新建**） | 596 | `MUST-GATE-001` `ARCH-RT-001` | 实时路径的**可插桩边界**：见证型锁探针 `RtLockProbe` + 唯一诊断/I-O 出口 `diag` + 线程窗口计数 + `foreign_*` 归属桶 |
-| `crates/yeban-engine/src/rt.rs`（+14） | 1128 | `MUST-GATE-001` `ARCH-RT-001` | `render_block` 开头调 `rt_probe::quantum_enter()`（每量子一次见证）；三处电容耗尽 + 无快照分支改走 `rt_probe::diag(...)` |
-| `crates/yeban-engine/src/snapshot.rs`（+6） | 1660 | `MUST-GATE-001` `ARCH-RT-002` | 退役队列满（`retire_or_stash`）走 `rt_probe::diag(SnapshotRetireStash)` |
-| `crates/yeban-engine/src/lib.rs`（+2） | 147 | `MUST-GATE-001` | `pub mod rt_probe;` + 模块地图一行 |
-| `crates/yeban-engine/tests/rt_zero_alloc.rs`（**重写**） | 1335 | `MUST-GATE-001` `ARCH-RT-001` | 六场景 × 四元组（`harness = false`）+ 22 条判据 + 探针正对照 + 线程归属对账 |
+| `crates/yeban-engine/src/rt_probe.rs`（**新建**） | 777 | `MUST-GATE-001` `ARCH-RT-001` | 实时路径的**可插桩边界**：见证型锁探针 `RtLockProbe` + 诊断/I-O 出口 `diag` + 纯计数出口 `note_suppressed` + 线程窗口计数 + `foreign_*` 归属桶 |
+| `crates/yeban-engine/src/rt.rs` | 14 928 | `MUST-GATE-001` `ARCH-RT-001` | `render_block` 开头调 `rt_probe::quantum_enter()`（每量子一次见证）；三处电容耗尽 + 无快照分支走 `rt_probe::note_suppressed(...)`（9 处；`rt_probe::diag` 0 处） |
+| `crates/yeban-engine/src/snapshot.rs` | 4 923 | `MUST-GATE-001` `ARCH-RT-002` | 退役队列满（`retire_or_stash`）走 `rt_probe::note_suppressed(SnapshotRetireStash)`（2 处）；`rt_probe::diag` 实际调用 0 处（仅 1 处文档注释声明不得触达） |
+| `crates/yeban-engine/src/lib.rs` | 210 | `MUST-GATE-001` | `pub mod rt_probe;` + 模块地图一行 |
+| `crates/yeban-engine/tests/rt_zero_alloc.rs` | 5 047 | `MUST-GATE-001` `ARCH-RT-001` | 25 个场景 × 四元组（`harness = false`）+ 现行 82 条判据 + 探针正对照 + 线程归属对账 |
 
-**零新增依赖**：根 `Cargo.toml`、`Cargo.lock`、`deny.toml`、`crates/**`（本 crate 之外）、`scripts/**`、`.github/**` 一个字未动。
+> 行数说明：上表按活尖端 `6ea039c47` 的 `wc -l` 实测；旧表 `596 / 1128 / 1660 / 147 / 1335`
+> 是基线 `330bf85` 的历史读数，保留为档案，⛔ 不再作现行值。
+
+**零新增依赖（限本线提交时）**：在本线提交时，根 `Cargo.toml`、`Cargo.lock`、`deny.toml`、
+`crates/**`（本 crate 之外）、`scripts/**`、`.github/**` 一个字未动。本句**不陈述当前依赖图**；
+当前依赖以活尖端的 `Cargo.toml` / `Cargo.lock` 为准。
 
 ---
 
@@ -81,19 +87,24 @@
 
 ### 2.3 I/O 探针：单一出口 + 计数型后端
 
-实时路径上原本没有任何日志/文件/网络调用，因此本线**建**了一个出口：`rt_probe::diag(RtDiagEvent)`。
-它接在三个"真的发生异常"的位置（都是实时路径上的边界事件）：
+实时路径上原本没有任何日志/文件/网络调用，因此本线**建**了一个诊断/I-O 出口
+`rt_probe::diag(RtDiagEvent)`。**`2352f9f`（§16 N6 选项 A）之后**，实时路径上的三处溢出
+位置不再调用 `diag`，改走**纯计数**入口 `rt_probe::note_suppressed(event)`：它**从不读
+`SINK`**，因此不会把实时线程带到文件/控制台写。现行活尖端计数为 `rt.rs` 9 处、
+`snapshot.rs` 2 处；两文件内 `rt_probe::diag` 的**实际调用**均为 0 处（`snapshot.rs` 另有
+1 处文档注释声明不得触达）。`diag` 保留给非实时路径与判据
+正对照。事件与触发条件不变：
 
-| 调用点 | 事件 | 触发条件 |
+| 调用点（现均走 `note_suppressed`） | 事件 | 触发条件 |
 | :--- | :--- | :--- |
 | `rt.rs` 三处电容耗尽分支 | `MeterCapacityDrop` | 计量节点数超过定长缓冲 / 电平槽被淘汰 |
 | `rt.rs` 无快照分支 | `NoSnapshot` | 写者尚未发布任何快照 |
 | `snapshot.rs::retire_or_stash` | `SnapshotRetireStash` | 退役队列满 ⇒ 旧快照寄存 |
 
-`diag` 分三层计数：进入边界（`io_requests`）、**真的转交给已安装 sink**（`io_ops`）、外线程对照（`foreign_io_*`）。
-判据要求**前两层都为 0**（连"想在实时路径上产生一条诊断"都不许）。
-默认（发布构建）没有 sink ⇒ 纯计数；判据安装一个**计数型见证后端**（真的写临时文件 + 真的 `stderr` 打印），
-用它证明这个边界**有牙**。
+`diag` 自身分三层计数：进入边界（`io_requests`）、**真的转交给已安装 sink**（`io_ops`）、
+外线程对照（`foreign_io_*`）。判据要求**前两层都为 0**（连"想在实时路径上产生一条诊断"
+都不许）。默认（发布构建）没有 sink ⇒ 纯计数；判据安装一个**计数型见证后端**（真的写临时
+文件 + 真的 `stderr` 打印），用它证明这个边界**有牙**。
 
 ### 2.4 两层计数器：线程窗口 + 进程总量 + 外线程桶
 
@@ -132,7 +143,7 @@
 
 ---
 
-## 3. 六个场景的实测四元组（本机 M2，冻结代码）
+## 3. 历史阶段：六个场景的实测四元组（本机 M2，冻结代码；现行 25 场景见 §1）
 
 命令（**本机真跑**；L30：`cargo-local.sh` 会打印它实际用的工作区）：
 
@@ -281,12 +292,12 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --tes
 | :--- | :--- | :--- |
 | 堆分配 / 释放 | 进程内**所有**走 `#[global_allocator]` 的分配/释放/重分配（除本判据自己的线程外，按线程武装） | `mmap` 直映射、OS 缺页、`malloc` 的 arena 扩张（无 Hook 可见的 `alloc` 调用）；系统库内部自己的分配 |
 | 锁 | 走 `rt_probe::RtLockProbe` 的加锁（尝试 / 等待分开计数）；实时路径上的见证试探 | **裸** `std::sync::Mutex` / `RwLock` / `Condvar` / `Once` / parking_lot 等直接调用（G2a 实测：完全看不见）；系统库内部的锁（cpal / CoreAudio / 分配器） |
-| 阻塞 I/O | 走 `rt_probe::diag` 的诊断/I-O（唯一出口） | **裸** `println!` / `eprintln!` / `std::fs::*` / socket（G1 实测：看不见）；cpal 与 OS 内部的日志；未来的采样器磁盘流式读（尚未实现） |
+| 阻塞 I/O | 实时溢出诊断走 `rt_probe::note_suppressed`（**纯计数，不读 `SINK`**）；非实时路径/正对照走 `rt_probe::diag` 的 I/O 边界 | **裸** `println!` / `eprintln!` / `std::fs::*` / socket（G1 实测：看不见）；cpal 与 OS 内部的日志；未来的采样器磁盘流式读（尚未实现） |
 
 ### 5.2 一句话边界
 
 > **这不是系统调用级拦截，也没有内核钩子。** 锁探针只看得见"经由本边界"的加锁，I/O 探针只看得见
-> "经由 `rt_probe::diag`"的诊断。真实防线是**两半**：
+> "经由 `rt_probe::note_suppressed`（纯计数）或 `rt_probe::diag`（非实时/正对照）"的诊断。真实防线是**两半**：
 > ① **约定**：实时路径上的诊断与锁必须走 `rt_probe`（`render_block`、`retire_or_stash` 的调用点就是这样接的）；
 > ② **判据**：一旦走了边界，就必须为 0（本台账的四元组）。
 > "新写一把裸锁 / 裸打印" 这种改动由**源码形状**那一半兜住（代码审查 + `scripts/guards/policy_check.py`），
@@ -363,7 +374,7 @@ other thread 2nd: alloc=0 bytes=0
 ### 8.1 建议的 `gate-status.md` 行（供集成者逐字替换）
 
 ```text
-| `MUST-GATE-001` | 实时回调零分配/零释放/零 I/O/零锁 | **已接线** | **四个分量都有运行期判据**（`crates/yeban-engine/tests/rt_zero_alloc.rs`，`harness=false`，22 条判据 / 六场景 / 27 764 量子 + 1 063 次快照交换）：计数型全局分配器（按线程武装）断言 `allocations == 0 && deallocations == 0`；**新建探针边界** `crates/yeban-engine/src/rt_probe.rs`（`RtLockProbe` 见证型锁 + 唯一诊断/I-O 出口 `diag`）断言 `lock_blocking == 0 && lock_waits == 0 && io_requests == 0 && io_ops == 0`，并逐窗口附"探针被跑到过"的见证（`quanta_visits == 量子数`、`lock_try_successes == quanta_visits`）。探针的牙：3 组正对照（非 RT 阻塞加锁 / 争用等待 / 真实文件+控制台 I/O）+ 4 组注入（锁 / I/O / 分配 / 摘掉探针，各自打红后逐字节还原）。**诚实边界（实测）**：不是 syscall 级拦截 —— 裸 `eprintln!`（实测 28 171 行）与"窗口外已暖过的裸 `std::sync::Mutex`"**判据不变红**；⑤ 自动化只覆盖到事件出队（实时侧尚未改 DSP）。本机 `--no-default-features` 实测 22/22、3.22 s；**CI run 37270170716 = success**（`rust (yeban-engine)` 腿 22/22，Linux 与 macOS 读数逐项对照见 notes §3.1）。判据与读数见 `docs/ledger/gate-rt-zero-alloc-notes.md` |
+| `MUST-GATE-001` | 实时回调零分配/零释放/零 I/O/零锁 | **已接线** | **四个分量都有运行期判据**（`crates/yeban-engine/tests/rt_zero_alloc.rs`，`harness=false`，现行 82 条判据 / 25 场景（历史阶段 22 条 / 六场景 / 27 764 量子 + 1 063 次快照交换））：计数型全局分配器（按线程武装）断言 `allocations == 0 && deallocations == 0`；**新建探针边界** `crates/yeban-engine/src/rt_probe.rs`（`RtLockProbe` 见证型锁 + 唯一诊断/I-O 出口 `diag`）断言 `lock_blocking == 0 && lock_waits == 0 && io_requests == 0 && io_ops == 0`，并逐窗口附"探针被跑到过"的见证（`quanta_visits == 量子数`、`lock_try_successes == quanta_visits`）。探针的牙：3 组正对照（非 RT 阻塞加锁 / 争用等待 / 真实文件+控制台 I/O）+ 4 组注入（锁 / I/O / 分配 / 摘掉探针，各自打红后逐字节还原）。**诚实边界（实测）**：不是 syscall 级拦截 —— 裸 `eprintln!`（实测 28 171 行）与"窗口外已暖过的裸 `std::sync::Mutex`"**判据不变红**；⑤ 自动化只覆盖到事件出队（实时侧尚未改 DSP）。本机历史阶段实测 22/22、3.22 s；2026-12-08 活尖端 `--no-default-features` 实测 82/82；**CI run 37270170716 = success**（`rust (yeban-engine)` 腿 22/22，Linux 与 macOS 读数逐项对照见 notes §3.1）。判据与读数见 `docs/ledger/gate-rt-zero-alloc-notes.md` |
 ```
 
 ---
@@ -415,6 +426,11 @@ bash scripts/dev/ci-verdict.sh line/gate-rt-zero-alloc
 > 或 `MUST-GATE-012` 的状态：`MUST-GATE-001` 本来就是 **已接线**（已接线是最高状态，
 > 只能被削弱、不能被"推进"），因此本轮是**给一个已经接线的门禁加证据，而不是移动它**。
 > 本切片碰过的文件只有两个：`crates/yeban-engine/tests/rt_zero_alloc.rs`（判据）与本文（记录）。
+>
+> **范围限定（2026-12-08 订正）**：上句“只碰过两个文件”与“给门禁加证据、不是移动它”
+> **只适用于“第 611 轮补”这一历史切片**。后续 §16 N6（`2352f9f`）确实改动了产品路径
+> `crates/yeban-engine/src/rt.rs` 与 `snapshot.rs` 的诊断出口（`diag` → `note_suppressed`），
+> 因此⛔ 不可外推成“后续切片仅加证据、未改产品路径”。
 
 ## 11. 四个新场景：各自覆盖什么、为什么那条路径**可能**分配、怎么检出分配
 
@@ -457,7 +473,8 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --tes
 | ⑯ | `每量子 128 条 × 500 量子 = 尝试 64000 条，通道接受 64000 条；实时侧应用=64001 批量出队=501；通道容量=1024` |
 
 **判据总数：24 → 32**（`判据汇总: 32 / 32 通过`，退出码 0；⚠ 后续的 PDC 接线切片
-（`3502353`）再把它推到 **34**，见 §17）。其中 ⑮ 顺带把
+（`3502353`）再把它推到 **34**，见 §17；**以上均为历史阶段读数；2026-12-08 活尖端现行
+汇总为 `82 / 82`、25 个场景，见 §1**）。其中 ⑮ 顺带把
 `MUST-GATE-012`（退役队列）关心的两条读数也钉进了播放场景：`release_thread_is_main=true`、
 `foreign_drains=0`、`退役满寄存=0`——但**门禁 012 的行没有被本切片改动**。
 
@@ -466,8 +483,8 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --tes
 | 场景 | 跑在哪 | 与规范那句的关系 |
 | :--- | :--- | :--- |
 | ⑬⑭⑮⑯（以及既有的①~⑥、⑪、⑫） | **判据自己声明的主线程**调用 `EngineRuntime::process_quantum` —— 即**与 cpal 回调同一份代码路径**，但**不是** cpal 的真实回调线程 | 覆盖"回调函数体"，**不覆盖**"设备把回调跑在哪个线程上" |
-| 真 cpal 回调 | `crates/yeban-engine/src/device.rs:390-391`（`build_output_stream` 的闭包只调 `process_quantum`；⚠ 行号已漂移，更正见本行第 3 格：闭包现于 `:427-429`） | 这条路径**从未被运行期分配判据覆盖过**：它需要 `device` feature（cpal）**且**一台有声卡的机器；本机按纪律不编译重载，托管 runner 无音频设备。**【后续更正（2026-10-08，设备腿 `5d528b7` 之后）】**：上文那句「从未被运行期分配判据覆盖过」作为**结论已假** ✗ —— 场景 **⑳**（`crates/yeban-engine/tests/rt_zero_alloc.rs` 的 `scenario_device_callback_body`，2 000 次调用）现在覆盖**设备回调体函数** `device::render_callback` —— cpal 建流的闭包、`NullBackend::render` 与判据调的是**同一个函数**（闭包体 `crates/yeban-engine/src/device.rs:428` 调它；它只有一行 `process_quantum`）⇒ "往回调体里加分配 / 锁 / 阻塞 I/O / 日志"会在 ⑳ 变红。⚠ ⑳ **仍然不覆盖** cpal 的**闭包本身**与**流**（`build_output_stream` → `play`），也**不覆盖**控制面（配置协商与错误回调计数）—— ⑳ 覆盖的是**回调体**，**不是**"设备路径已被覆盖" ✗。**行号更正**：闭包现于 `crates/yeban-engine/src/device.rs:427-429`，旧记 `:390-391`。**与本格上半句仍然一致的部分**：真 cpal 回调线程 / 设备开流关流确实需要 `device` feature（cpal）且一台有声卡的机器；本机按纪律不编译重载，托管 runner 无音频设备。 |
-| `NullBackend`（`device.rs:414`，同一份 `EngineRuntime`；⚠ 行号更正见本行第 3 格：结构体现于 `device.rs:452`） | `device.rs` 的 10 条单元判据（含 `null_backend_drives_the_same_render_path_without_a_device`） | 它是**替身**（在内存里驱动渲染），**不是**真实设备；而且 `device.rs` 里**没有**任何分配断言（`grep -n alloc crates/yeban-engine/src/device.rs` ⇒ 0 行）⇒ 它没有给本门禁提供证据。**【后续更正（2026-10-08，设备腿 `5d528b7` 之后）】**：① 行号更正 —— `NullBackend` 结构体现于 `crates/yeban-engine/src/device.rs:452`，旧记 `:414`；② 上面那条 `grep` 现在**不是 0 行而是 5 行**（`grep -n alloc crates/yeban-engine/src/device.rs` ⇒ `13`、`17`、`374`、`788`、`789`），但 5 行命中的**全部是文件名 `rt_zero_alloc.rs` 里的字串 `alloc`**，**不是**分配断言 ⇒ "`device.rs` 里没有任何分配断言"这个**结论仍然成立** ✓；③ 结论"它没有给本门禁提供证据"**仍然成立** —— ⑳ 直接调用 `device::render_callback`，**不**经 `NullBackend::render`。 |
+| 真 cpal 回调 | `crates/yeban-engine/src/device.rs` 的 `build_output_stream` 调用现于 `:2935`、`:2955`、`:3714`、`:4510`；其中 `:2935`/`:2955` 的闭包分别调 `render_callback_converted_observed`（`:2939`）/`render_callback_observed`（`:2959`），二者最终调 `device::render_callback`（定义 `:2270`）；`:3714` 的闭包调 `test_tone_callback`（`:3717`），`:4510` 的闭包为空操作（后台探针） | 该路径的**回调体函数**现由场景 ⑳ 覆盖（2 000 次调用，四元组全 0）；但 `build_output_stream` 的**闭包本身**与 `play()` 驱动的**真实 cpal 回调线程**仍未被运行期分配判据覆盖：它们需要 `device` feature（cpal）**且**一台有声卡的机器，本机按纪律不编译重载，托管 runner 无音频设备。⑳ 覆盖的是**回调体**，**不是**“设备路径已被覆盖”。 |
+| `NullBackend`（`device.rs:3752`，同一份 `EngineRuntime`） | `device.rs` 的 null-backend 单测（含 `null_backend_drives_the_same_render_path_without_a_device`） | 它是**替身**（在内存里驱动渲染），**不是**真实设备；`device.rs` 里**没有**任何分配断言（`grep -c alloc crates/yeban-engine/src/device.rs` ⇒ 6 行，命中全部是文件名 `rt_zero_alloc.rs` 里的字串 `alloc`，**不是**分配断言）⇒ 它没有给本门禁提供证据；⑳ 直接调用 `device::render_callback`，**不**经 `NullBackend::render`。 |
 
 ⇒ 一句话：**本轮的四个新场景都不在真回调线程上，它们扩的是"回调函数体"的覆盖集，不是"回调宿主"的覆盖集。**
 
@@ -494,7 +511,9 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --tes
 
 ## 13. 边界登记（**实测**，不是推断）：两条会到达 `diag` 边界的实时路径
 
-§2.3 说 `rt_probe::diag` 是实时路径上**唯一**的诊断/IO 出口，判据要求 `io_requests == 0`。
+§2.3 曾记 `rt_probe::diag` 是实时路径上**唯一**的诊断/IO 出口，判据要求 `io_requests == 0`。
+**本节记录的是 N6 之前的历史状态**；现行状态见 §13.3 的 `2352f9f` 补注：两条溢出路径已改走
+纯计数 `note_suppressed`，`diag` 不再是实时溢出路径的出口。
 但代码里有**两条**会**主动**调用它的路径。本节把"它们真的会被触发、并且真的会被判据抓到"
 从推断变成实测 —— **它们不在本判据的覆盖集内**（纳入就会变红）。
 
