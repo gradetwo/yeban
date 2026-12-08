@@ -10,7 +10,7 @@
 
 use std::io::{self, BufRead, Write};
 
-use yeban_plugin_host::isolated::SharedAudio;
+use yeban_plugin_host::isolated::{SharedAudio, encode_parameter_reply};
 use yeban_plugin_host::realtime::{SharedRealtime, run_realtime_worker};
 use yeban_plugin_host::{
     Host, HostError, MidiEvent, MidiEventKind, PluginInstance, PluginState, StubEffect,
@@ -140,6 +140,10 @@ fn run_rt_instance(
                 }
             }
             "LAT" => reply(&mut out, &format!("{}", instance.latency_samples())),
+            "PARAM" => match instance.parameters() {
+                Ok(params) => reply(&mut out, &encode_parameter_reply(&params)),
+                Err(error) => reply(&mut out, &format!("E\t{error}")),
+            },
             "RESTORE" => {
                 let decoded = from_hex(a).and_then(|bytes| {
                     PluginState::decode(&bytes).map_err(|e| HostError::Other(e.to_string()))
@@ -210,6 +214,10 @@ fn run_instance(kind: &str, path: &str, class: &str, shm_name: &str, frames: usi
                 reply(&mut out, "OK");
             }
             "LAT" => reply(&mut out, &format!("{}", instance.latency_samples())),
+            "PARAM" => match instance.parameters() {
+                Ok(params) => reply(&mut out, &encode_parameter_reply(&params)),
+                Err(error) => reply(&mut out, &format!("E\t{error}")),
+            },
             "PVAL" => {
                 let id: u32 = a.parse().unwrap_or(u32::MAX);
                 match instance.parameter_value(id) {

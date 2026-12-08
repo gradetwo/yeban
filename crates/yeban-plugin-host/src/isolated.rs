@@ -14,6 +14,8 @@
 //! `LOAD <kind> <path> <class>` / `ACT <rate> <max>` / `DEACT` / `LAT` /
 //! `PARAM` / `PVAL <id>` / `PSET <id> <v>` / `SAVE` / `RESTORE <hex>` /
 //! `PROC <frames>` / `PAUDIO <frames>` / `QUIT`；响应 `OK…` / `E\t<msg>`。
+//! `PARAM` 的 `OK` 载荷为 `<count>\t<id>,<step>,<flags>,<default>,<title>,<short>,<units>;…`
+//! （字符串字段经 `%XX` 转义；条数不符或字段截断 ⇒ 父进程响亮失败）。
 //! 音频 shm 布局固定为四片等长 f32：`in_l | in_r | out_l | out_r`。
 
 use std::io::{BufRead, BufReader, Write as _};
@@ -79,6 +81,8 @@ fn probe_path() -> Result<PathBuf, HostError> {
 fn esc(s: &str) -> String {
     s.replace('%', "%25")
         .replace('\t', "%09")
+        .replace(',', "%2C")
+        .replace(';', "%3B")
         .replace('\n', "%0A")
         .replace('\r', "%0D")
 }
@@ -643,6 +647,8 @@ pub struct IsolatedInstance {
     shm: SharedAudio,
     name: String,
     active: bool,
+    /// 子进程最近一次 `LAT` 读回的延迟（采样点；未激活时为 0）。
+    latency_samples: u32,
 }
 
 impl IsolatedInstance {
@@ -691,6 +697,7 @@ impl IsolatedInstance {
             shm,
             name: display_name,
             active: false,
+            latency_samples: 0,
         };
         // LOAD 的验证激活在子进程内完成（且带看门狗）；失败 ⇒ 响亮上抛。
         let reply = inst.request(&format!("LOAD\t{}", esc(class.unwrap_or(""))))?;
@@ -785,6 +792,12 @@ impl PluginInstance for IsolatedInstance {
 
     fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError> {
         self.expect_ok(&format!("ACT\t{sample_rate}\t{max_block}"))?;
+        // 延迟只在激活后才有意义（`getLatencySamples` 契约）；每次激活都重读，
+        // 采样率／块大小变化导致的新读数随后由调用方取走并重算 PDC。
+        let reply = self.request("LAT")?;
+        self.latency_samples = reply.trim().parse::<u32>().map_err(|_| {
+            HostError::IsolationChildFailed(format!("隔离子进程 LAT 回读不是 u32: `{reply}`"))
+        })?;
         self.active = true;
         Ok(())
     }
@@ -794,17 +807,17 @@ impl PluginInstance for IsolatedInstance {
             let _ = self.expect_ok("DEACT");
             self.active = false;
         }
+        // 未激活时延迟归零（与 `PluginInstance::latency_samples` 契约一致）。
+        self.latency_samples = 0;
     }
 
     fn latency_samples(&self) -> u32 {
-        0
+        self.latency_samples
     }
 
     fn parameters(&mut self) -> Result<Vec<ParamInfo>, HostError> {
-        // 本切片不代理参数枚举：响亮失败，⛔ 不返回空表冒充"没有参数"。
-        Err(HostError::IsolationUnavailable(
-            "进程外隔离实例尚未代理 parameters（T-FIX-1545 phase 2 后续切片）".to_owned(),
-        ))
+        let reply = self.request("PARAM")?;
+        decode_parameter_reply(&reply)
     }
 
     fn parameter_value(&mut self, id: u32) -> Option<f64> {
@@ -861,6 +874,88 @@ impl PluginInstance for IsolatedInstance {
         self.shm.read_outputs(out_l, out_r);
         Ok(())
     }
+}
+
+/// 参数表协议载荷：`<id>,<step_count>,<flags>,<default>,<title>,<short>,<units>`，
+/// 记录以 `;` 分隔；字符串经 `esc` 转义。父进程与探针共用一个编码/解码实现。
+pub fn encode_parameter_reply(params: &[ParamInfo]) -> String {
+    let records = params
+        .iter()
+        .map(|p| {
+            format!(
+                "{},{},{},{},{},{},{}",
+                p.id,
+                p.step_count,
+                p.flags,
+                p.default_normalized,
+                esc(&p.title),
+                esc(&p.short_title),
+                esc(&p.units)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    format!("OK\t{}\t{records}", params.len())
+}
+
+/// 解析 [`encode_parameter_reply`] 的回复；任何截断／非数／条数不符都响亮失败。
+fn decode_parameter_reply(reply: &str) -> Result<Vec<ParamInfo>, HostError> {
+    let body = reply.strip_prefix("OK\t").ok_or_else(|| {
+        HostError::IsolationChildFailed(unesc(reply.strip_prefix("E\t").unwrap_or(reply)))
+    })?;
+    let (count, records) = body.split_once('\t').ok_or_else(|| {
+        HostError::IsolationChildFailed(format!("PARAM 回复缺少条数/载荷: `{reply}`"))
+    })?;
+    let count = count.parse::<usize>().map_err(|_| {
+        HostError::IsolationChildFailed(format!("PARAM 回复条数不是 usize: `{reply}`"))
+    })?;
+    let mut params = Vec::new();
+    if !records.is_empty() {
+        for record in records.split(';') {
+            let mut fields = record.split(',');
+            let id = parse_field(fields.next(), "id")?;
+            let step_count = parse_field(fields.next(), "step_count")?;
+            let flags = parse_field(fields.next(), "flags")?;
+            let default_normalized = parse_field(fields.next(), "default")?;
+            let title = unesc(fields.next().ok_or_else(|| {
+                HostError::IsolationChildFailed(format!("PARAM 记录缺 title: `{record}`"))
+            })?);
+            let short_title = unesc(fields.next().ok_or_else(|| {
+                HostError::IsolationChildFailed(format!("PARAM 记录缺 short_title: `{record}`"))
+            })?);
+            let units = unesc(fields.next().ok_or_else(|| {
+                HostError::IsolationChildFailed(format!("PARAM 记录缺 units: `{record}`"))
+            })?);
+            if fields.next().is_some() {
+                return Err(HostError::IsolationChildFailed(format!(
+                    "PARAM 记录字段过多: `{record}`"
+                )));
+            }
+            params.push(ParamInfo {
+                id,
+                title,
+                short_title,
+                units,
+                step_count,
+                default_normalized,
+                flags,
+            });
+        }
+    }
+    if params.len() != count {
+        return Err(HostError::IsolationChildFailed(format!(
+            "PARAM 回复条数不符：声称 {count}，实得 {}",
+            params.len()
+        )));
+    }
+    Ok(params)
+}
+
+fn parse_field<T: std::str::FromStr>(field: Option<&str>, name: &str) -> Result<T, HostError> {
+    field
+        .ok_or_else(|| HostError::IsolationChildFailed(format!("PARAM 记录缺 {name}")))?
+        .parse::<T>()
+        .map_err(|_| HostError::IsolationChildFailed(format!("PARAM 记录 {name} 不是合法数值")))
 }
 
 impl Drop for IsolatedInstance {
@@ -941,6 +1036,43 @@ mod tests {
         assert_eq!(out_l, [0.0f32; FRAMES], "out 槽位不应被父写入");
         let (in_l, _, _, _) = child.buffers();
         assert_eq!(in_l, left, "子进程必须看到父进程写入的 in_l");
+    }
+
+    /// 参数表协议：逗号／分号／制表符出现在标题里也必须逐字段往返。
+    #[test]
+    fn parameter_table_roundtrips_escaped_text() {
+        let params = vec![ParamInfo {
+            id: 7,
+            title: "Gain, coarse; fine\t(top)".to_owned(),
+            short_title: "Gain%".to_owned(),
+            units: "dB, rms".to_owned(),
+            step_count: 3,
+            default_normalized: 0.5,
+            flags: 1,
+        }];
+        let reply = encode_parameter_reply(&params);
+        assert_eq!(decode_parameter_reply(&reply).expect("往返解析"), params);
+    }
+
+    /// 条数不符／字段截断必须响亮失败，⛔ 不能返回半张参数表冒充枚举成功。
+    #[test]
+    fn parameter_table_rejects_truncated_or_miscounted_replies() {
+        let empty = encode_parameter_reply(&[]);
+        assert_eq!(
+            decode_parameter_reply(&empty).expect("空表"),
+            Vec::<ParamInfo>::new()
+        );
+        for reply in [
+            "OK\t1\t",
+            "OK\t0\t7,0,1,0.5,Gain,Gain,",
+            "OK\t1\t7,0,1,0.5,Gain,Gain",
+            "OK\t1x\t7,0,1,0.5,Gain,Gain,",
+        ] {
+            assert!(
+                decode_parameter_reply(reply).is_err(),
+                "截断/条数不符的 PARAM 回复必须响亮失败: `{reply}`"
+            );
+        }
     }
 
     /// 预检：支持平台返回 Ok；不支持平台给出**同一句**响亮错误（含"不回退进程内"）。

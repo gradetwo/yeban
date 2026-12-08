@@ -702,8 +702,8 @@ impl Host {
         Ok(Box::new(instance))
     }
 
-    /// `stub:` 桩分发（`stub:sine` 乐器／`stub:gain` 效果器／`stub:slow`
-    /// 慢速乐器；kind 不对或未知桩 ⇒ 响亮失败）。
+    /// `stub:` 桩分发（`stub:sine` 乐器／`stub:gain` 效果器／`stub:latency`
+    /// 自报 64 样本延迟的效果器／`stub:slow` 慢速乐器；kind 不对或未知桩 ⇒ 响亮失败）。
     fn load_stub(name: &str, want_kind: PluginKind) -> Result<Box<dyn PluginInstance>, HostError> {
         match (name, want_kind) {
             ("sine", PluginKind::Instrument) => Ok(Box::new(StubInstrument::new())),
@@ -715,6 +715,7 @@ impl Host {
                 Ok(Box::new(StubSlowInstrument::new()))
             }
             ("gain", PluginKind::Effect) => Ok(Box::new(StubEffect::new())),
+            ("latency", PluginKind::Effect) => Ok(Box::new(StubEffect::with_latency(64))),
             ("sine", PluginKind::Effect) => Err(HostError::NotAnEffect(
                 "测试桩 `stub:sine` 是乐器，不是效果器".to_owned(),
             )),
@@ -725,7 +726,7 @@ impl Host {
                 "测试桩 `stub:slow` 是乐器，不是效果器".to_owned(),
             )),
             _ => Err(HostError::InvalidPluginPath(format!(
-                "未知测试桩 `stub:{name}`（目前仅 `stub:sine`／`stub:gain`／`stub:slow`／`stub:save-state-fails`）"
+                "未知测试桩 `stub:{name}`（目前仅 `stub:sine`／`stub:gain`／`stub:latency`／`stub:slow`／`stub:save-state-fails`）"
             ))),
         }
     }

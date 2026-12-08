@@ -47,11 +47,37 @@ fn phase2_isolated_rendering_smoke_and_watchdog() {
     direct.set_parameter(0, 0.5).expect("直接效果器设增益");
     let saved = direct.save_state().expect("直接存状态");
     let mut isolated = load_effect_isolated("stub:gain", None).expect("隔离效果器");
+    assert_eq!(
+        isolated.latency_samples(),
+        0,
+        "未激活的隔离实例延迟必须为 0"
+    );
     isolated.activate(48_000.0, 128).expect("隔离效果器激活");
     isolated.restore_state(&saved).expect("隔离恢复状态");
     let back = isolated.save_state().expect("隔离回读状态");
     assert_eq!(saved.encode(), back.encode(), "状态必须逐字节往返");
+    let mut direct_params = StubEffect::new();
+    let expected_params = direct_params.parameters().expect("直接效果器参数表");
+    assert_eq!(
+        isolated.parameters().expect("隔离参数表"),
+        expected_params,
+        "隔离参数枚举必须与进程内同源一致"
+    );
     drop(isolated);
+
+    // ②b 真实延迟读数：stub:latency 自报 64 样本，隔离实例必须在激活后读回，
+    // 而不是恒 0；停用后回到 0，与 trait 契约一致。
+    let mut delayed = load_effect_isolated("stub:latency", None).expect("隔离延迟效果器");
+    assert_eq!(delayed.latency_samples(), 0, "未激活时延迟必须为 0");
+    delayed.activate(48_000.0, 128).expect("延迟效果器激活");
+    assert_eq!(
+        delayed.latency_samples(),
+        64,
+        "隔离实例必须代理子进程 LAT 的真实读数（恒 0 会让 PDC 按 0 补偿、伤相位）"
+    );
+    delayed.deactivate();
+    assert_eq!(delayed.latency_samples(), 0, "停用后延迟必须归零");
+    drop(delayed);
 
     // ③ 子进程崩溃：探针指向 /bin/false ⇒ 立即退出 ⇒ 响亮错误，本进程存活。
     // SAFETY: 同上，顺序设置测试用 env。
