@@ -20,7 +20,7 @@ quantizing, plus the current limits of note dragging.
 
 \subsection{Open the roll}
 
-P only switches tabs while the bottom console is already open: if it is closed, P does not open it; F7 opens the bottom console and then switches to the piano roll.Select a clip on a MIDI synth track and the roll shows the notes in
+P toggles the bottom piano roll: if the console is closed or showing another tab, P opens it on the piano-roll tab; pressing P again while the piano roll is showing closes the console. F7 selects the piano-roll tab; it does not reopen a closed console. Select a clip on a MIDI synth track and the roll shows the notes in
 that clip.
 
 \subsection{Read the two dimensions}
@@ -48,8 +48,8 @@ scroll bar: horizontal at the bottom, vertical on the right. A plain wheel scrol
 \paragraph{In the piano roll} The right end of the roll ruler has five buttons: horizontal zoom out
 and in, vertical zoom out and in, and a \texttt{1:1} reset. Vertical zoom here changes the row height
 of the pitch lanes (\texttt{1.0} to \texttt{2.0}, steps of \texttt{0.25}); it does not change the
-height of arrangement tracks. Reset returns both axes to the default framing and, unlike the other
-buttons, has no keyboard shortcut. The roll shows a sixteen-semitone window anchored at C4 and
+height of arrangement tracks. Reset restores the zoom levels only (back to 1:1) and, unlike the other
+buttons, has no keyboard shortcut; it does not reset the scroll position or the reference pitch. The roll shows a sixteen-semitone window anchored at C4 and
 reaching Eb5; the window moves through the MIDI range and the number of visible rows follows the
 panel height, so it is not fixed at sixteen rows. The roll has no visible scroll bars:
 \texttt{Shift+wheel} or a trackpad's horizontal gesture scrolls time, a plain wheel moves the pitch
@@ -94,7 +94,7 @@ change time or pitch, or with the pencil tool (2) to change duration.
 
 \subsection{Select and drag}
 
-Clicking a note selects it. A drag only acts on the note under the pointer: with several notes selected, dragging one of them with the select tool (1) moves only that note and the rest stay put; dragging one with the pencil tool (2) changes only its duration. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.
+Clicking a note selects it. A drag acts on the whole selection when the note under the pointer belongs to it: with several notes selected, dragging one of them with the select tool (1) moves the whole group, and dragging one with the pencil tool (2) changes the duration of every selected note. Only a drag that starts outside the selection moves just the one note under the pointer. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.
 
 With the select tool (1), press and drag on empty space to draw a rectangular
 marquee: on release, every note whose box the rectangle touches is selected.
@@ -158,13 +158,13 @@ With several notes selected, drag one velocity bar to change all selected notes 
 
 \subsection{Quantize and humanize}
 
-Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The defaults are 1/16, Straight, Swing 0 and Strength 100; Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
+Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The factory defaults are 1/16, Straight, Swing 0 and Strength 100; after that, the Grid note value follows the roll's current grid (the dialog's grid-note value is two-way bound to the roll's grid), so the dialog opens on whatever grid the roll is using. Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
 
 Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.
 
 The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.
 
-\paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched.
+\paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched only while Swing is 0\%: with Swing above zero the lines themselves move, so notes on even lines stay while notes on odd lines move with their delayed line.
 
 \screenshot{ch04-humanize-dialog}{The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed}
 
@@ -183,14 +183,14 @@ default drum kit on it (project BPM preserved); they never reuse the current MID
 melodic track. Only MCP with an explicit \texttt{trackId} lands on an existing track,
 so a drum clip is never forced onto an audio track or the master bus.
 
-There are five inputs and one switch: style (choose one), complexity (0--100),
+There are five numeric inputs, one style selector and one switch: style (choose one), complexity (0--100),
 intensity (0--100), swing (500--700‰), bars (1--16), base seed (defaults to the
 project seed), and last-bar fill. Choosing a style seeds its fixed swing value into
 the swing field. The same seed and the same parameters produce a byte-identical
 clip on a second run.
 
 Generation is committed as an undoable edit. If the target track already has a
-sound source (sampler or device chain), your kit is not replaced; existing
+sound source (sampler or device chain), your kit is not replaced — unless that source is only the default synth placeholder auto-installed on a new MIDI track, which is removed and replaced with the kit; user-installed sources are left alone. Existing
 same-family effects or automation lanes are also left alone, because user settings
 win.
 
@@ -213,7 +213,7 @@ the sections named below.
   \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Alt+wheel} zooms horizontally; the horizontal zoom buttons, \texttt{Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
   \item Transpose: with notes selected, \texttt{↑}/\texttt{↓} move the whole selection one semitone, \texttt{Shift+↑}/\texttt{Shift+↓} one octave; at the pitch-range edge the group is clamped together and keeps its shape. See ``Select and drag''.
   \item Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0--127 value. See ``Velocity''.
-  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead.
+  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; with snapping off the grid step is 0, so the copy lands on the same tick as the original.
 \end{itemize}
 
 \section{Step Editing and Chord Assistance}
@@ -243,7 +243,7 @@ Section & Help topic \\
 Open roll / two dimensions & \texttt{roll-open-view} \\
 Zoom and scrolling & \texttt{roll-zoom-framing} \\
 Draw notes and selection & \texttt{roll-note-entry} \\
-Select and drag (drag one note / keyboard moves the group) & \texttt{roll-note-drag} \\
+Select and drag (drag the selection / keyboard moves the group) & \texttt{roll-note-drag} \\
 Velocity lane & \texttt{roll-velocity-lane} \\
 Quantize and humanize & \texttt{roll-quantize-humanize} \\
 Scale tools / step editing & \texttt{roll-scale-step} \\
@@ -252,10 +252,10 @@ Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize on the current grid (1/16 by default), and explain that a drag moves only the note under the pointer while the keyboard moves the whole selection (and changes its durations) as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
+\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize on the current grid (1/16 by default), and explain that dragging a note inside a multi-note selection moves the whole selection (and, with the pencil, changes all their durations) as a group, while the keyboard moves the whole selection too, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
 
 \begin{exercise}
-Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, open Note Quantize, keep the default 1/16 grid and apply, then press Space to audition; finally select two notes and drag one of them, confirming that only that note moves and one undo restores it; then press ← to shift the whole selection one grid left, confirming both notes move together and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
+Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, open Note Quantize, keep the default 1/16 grid and apply, then press Space to audition; finally select two notes and drag one of them, confirming that both notes move together and one undo restores it; then press ← to shift the whole selection one grid left, confirming both notes move together and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
 \end{exercise}
 
 \section*{Further Reading}
