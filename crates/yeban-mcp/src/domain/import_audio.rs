@@ -387,14 +387,12 @@ pub fn plan(
     let path_arg = arguments.get("path").and_then(Value::as_str);
     let source = extension_pure::select_import_source(asset_hash_arg, path_arg).map_err(
         |error| match error {
-            extension_pure::SourceSelectionError::Neither => Fault::invalid_param(
-                error.message(),
-                serde_json::json!({ "reason": "sourceMissing" }),
-            ),
-            extension_pure::SourceSelectionError::Both => Fault::invalid_param(
-                error.message(),
-                serde_json::json!({ "reason": "sourceAmbiguous" }),
-            ),
+            extension_pure::SourceSelectionError::Neither => {
+                fault_json!(invalid_param, error.message(), "reason": "sourceMissing")
+            }
+            extension_pure::SourceSelectionError::Both => {
+                fault_json!(invalid_param, error.message(), "reason": "sourceAmbiguous")
+            }
         },
     )?;
     let gain_db = parse_gain(arguments)?;
@@ -405,15 +403,10 @@ pub fn plan(
         .get("license")
         .and_then(Value::as_str)
         .ok_or_else(|| {
-            Fault::invalid_param(
-                "`license` 必须是字符串 (资产许可标识, MUST-GATE-014 要求逐条可查)",
-                serde_json::json!({
-                    "field": "license",
+            fault_json!(invalid_param, "`license` 必须是字符串 (资产许可标识, MUST-GATE-014 要求逐条可查)", "field": "license",
                     "reason": "licenseRequired",
                     "hint": "给这条资产的许可标识 (例如 `CC0-1.0`); \
-                             ⛔ 本工具不发明默认值",
-                }),
-            )
+                             ⛔ 本工具不发明默认值",)
         })?;
 
     // ⭐ **工程层许可判定**（`MUST-GATE-014` 的"仅限"在工程文档层的执行）。
@@ -429,26 +422,18 @@ pub fn plan(
         ImportSource::AssetPool => {
             let text = asset_hash_arg.unwrap_or_default();
             let hash = AssetHash::parse(text).map_err(|error| {
-                Fault::invalid_param(
-                    format!("`assetHash` 不是合法 SHA-256: {error}"),
-                    serde_json::json!({ "field": "assetHash" }),
-                )
+                fault_json!(invalid_param, format!("`assetHash` 不是合法 SHA-256: {error}"), "field": "assetHash")
             })?;
             let existing = some_or_return!(
                 assets.asset(&hash),
-                Err(Fault::entity_not_found(
-                    format!(
+                Err(fault_json!(entity_not_found, format!(
                         "会话资产池里没有资产 {} —— 先用 `path` 导入磁盘文件, \
                          或确认容器里真的有 assets/{}",
                         hash.as_str(),
                         hash.as_str()
-                    ),
-                    serde_json::json!({
-                        "reason": "assetNotInPool",
+                    ), "reason": "assetNotInPool",
                         "asset": hash.as_str(),
-                        "hint": "`assetHash` 只接受**已经在**会话 CAS 池里的资产",
-                    }),
-                ))
+                        "hint": "`assetHash` 只接受**已经在**会话 CAS 池里的资产",))
             );
             let facts = decode_and_measure(existing, &format!("资产 {}", hash.as_str()))?;
             // ⭐ 真实的 `AssetMetadata` 由 `yeban-decode` 的那条链产出（⛔ 本层不手抄字段）。
@@ -517,17 +502,12 @@ pub fn plan(
     // `yeban_render_master` 才 RENDER_FAILED，且失败载荷只带资产哈希。
     // 这里在**任何 op 之前**拒绝，工程一位不改。
     if facts.channels > 2 {
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "素材是 {} 声道，渲染层只支持 1–2 声道（导入即拒，工程未改动）",
                 facts.channels
-            ),
-            serde_json::json!({
-                "reason": "unsupportedChannelLayout",
+            ), "reason": "unsupportedChannelLayout",
                 "channels": facts.channels,
-                "supported": [1, 2],
-            }),
-        ));
+                "supported": [1, 2],));
     }
 
     let placement = plan_placement(project, arguments, clip_id, &facts)?;
@@ -539,15 +519,12 @@ pub fn plan(
             // 逐字段相同 ⇒ 不重复登记。
         }
         Some(existing) => {
-            return Err(Fault::conflict(
-                format!("片段池里已有身份 {clip_id}, 但内容不同"),
-                serde_json::json!({
-                    "clipId": clip_id.to_canonical_string(),
+            return Err(
+                fault_json!(conflict, format!("片段池里已有身份 {clip_id}, 但内容不同"), "clipId": clip_id.to_canonical_string(),
                     "existing": serde_json::to_value(existing).unwrap_or(Value::Null),
                     "requested": serde_json::to_value(&clip).unwrap_or(Value::Null),
-                    "hint": "换一个 `clipId`, 或换一个 `name`/`gainDb` (它们参与身份派生)",
-                }),
-            ));
+                    "hint": "换一个 `clipId`, 或换一个 `name`/`gainDb` (它们参与身份派生)",),
+            );
         }
         None => ops.push(Op::AddClip { clip: clip.clone() }),
     }
@@ -560,19 +537,14 @@ pub fn plan(
                 // 逐字段相同 ⇒ 不重复摆放。
             }
             Some(existing) => {
-                return Err(Fault::conflict(
-                    format!(
+                return Err(fault_json!(conflict, format!(
                         "音轨 {} 上已有身份 {}, 但摆放内容不同",
                         request.track, request.placement.id
-                    ),
-                    serde_json::json!({
-                        "trackId": request.track.to_canonical_string(),
+                    ), "trackId": request.track.to_canonical_string(),
                         "placementId": request.placement.id.to_canonical_string(),
                         "existing": serde_json::to_value(existing).unwrap_or(Value::Null),
                         "requested": serde_json::to_value(request.placement).unwrap_or(Value::Null),
-                        "hint": "换一个 `placementId`/`startTick`, 或用同一条摆放的逐字段相同载荷重放",
-                    }),
-                ));
+                        "hint": "换一个 `placementId`/`startTick`, 或用同一条摆放的逐字段相同载荷重放",));
             }
             None => ops.push(Op::AddClipPlacement {
                 track_id: request.track,
@@ -600,21 +572,16 @@ pub fn plan(
     } else if let Some(existing) = project.assets.get(&asset) {
         // ⚠ 已经声明过：**逐字段**比对，⛔ 不静默覆盖别人的许可留痕。
         if *existing != index {
-            return Err(Fault::conflict(
-                format!(
+            return Err(fault_json!(conflict, format!(
                     "工程已声明过资产 {}, 但索引项与本次导入不同 \
                      (许可/原路径/字节数是留痕, ⛔ 不静默覆盖)",
                     asset.as_str()
-                ),
-                serde_json::json!({
-                    "asset": asset.as_str(),
+                ), "asset": asset.as_str(),
                     "reason": "assetDeclaredDifferently",
                     "existing": serde_json::to_value(existing).unwrap_or(Value::Null),
                     "requested": serde_json::to_value(&index).unwrap_or(Value::Null),
                     "hint": "同一个哈希的索引用途是**许可留痕**; 要改许可请显式改, \
-                             ⛔ 不要让一次导入顺手改掉它",
-                }),
-            ));
+                             ⛔ 不要让一次导入顺手改掉它",));
         }
         // 逐字段相同 ⇒ 幂等命中，不重复声明。
     }
@@ -684,13 +651,10 @@ fn plan_placement(
             .into_iter()
             .find(|name| arguments.contains_key(*name))
         {
-            return Err(Fault::invalid_param(
-                format!(
+            return Err(fault_json!(invalid_param, format!(
                     "给了 `{name}` 却没有给 `trackId` —— 没有目标音轨就无处摆放; \
                      要么给出 `trackId`, 要么去掉这四个摆放实参"
-                ),
-                serde_json::json!({ "reason": "placementWithoutTrack", "field": name }),
-            ));
+                ), "reason": "placementWithoutTrack", "field": name));
         }
         return Ok(None);
     };
@@ -704,37 +668,33 @@ fn plan_placement(
         .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
 
     let start_tick = parse_optional_u64("startTick", start_raw)?.unwrap_or(0);
-    let (duration_ticks, duration_derived) =
-        match parse_optional_u64("durationTicks", duration_raw)? {
-            Some(0) => {
-                return Err(Fault::invalid_param(
-                    "`durationTicks` 必须 >= 1 (模型层拒绝零时值的摆放)",
-                    serde_json::json!({ "field": "durationTicks", "value": 0 }),
-                ));
-            }
-            Some(value) => (value, false),
-            None => {
-                let derived = yeban_model::time_math::frames_to_ticks_ceil(
+    let (duration_ticks, duration_derived) = match parse_optional_u64(
+        "durationTicks",
+        duration_raw,
+    )? {
+        Some(0) => {
+            return Err(
+                fault_json!(invalid_param, "`durationTicks` 必须 >= 1 (模型层拒绝零时值的摆放)", "field": "durationTicks", "value": 0),
+            );
+        }
+        Some(value) => (value, false),
+        None => {
+            let derived = yeban_model::time_math::frames_to_ticks_ceil(
                     facts.frames,
                     PPQ,
                     project.bpm,
                     facts.sample_rate,
                 )
                 .ok_or_else(|| {
-                    Fault::invalid_param(
-                        "工程 BPM 或素材采样率无法把帧数换算成 tick ⇒ 必须显式给出 `durationTicks`",
-                        serde_json::json!({
-                            "reason": "tempoUnusable",
+                    fault_json!(invalid_param, "工程 BPM 或素材采样率无法把帧数换算成 tick ⇒ 必须显式给出 `durationTicks`", "reason": "tempoUnusable",
                             "field": "durationTicks",
                             "bpm": project.bpm,
                             "sampleRate": facts.sample_rate,
-                            "frames": facts.frames,
-                        }),
-                    )
+                            "frames": facts.frames,)
                 })?;
-                (derived, true)
-            }
-        };
+            (derived, true)
+        }
+    };
     let placement_id = match placement_id_raw {
         Some(raw) => {
             let text = raw.as_str().ok_or_else(|| {
@@ -778,10 +738,7 @@ fn plan_placement(
 fn parse_optional_u64(field: &str, raw: Option<&Value>) -> Result<Option<u64>, Fault> {
     let value = some_or_return!(raw, Ok(None));
     value.as_u64().map(Some).ok_or_else(|| {
-        Fault::invalid_param(
-            format!("`{field}` 必须是 >= 0 的整数"),
-            serde_json::json!({ "field": field, "value": value.clone() }),
-        )
+        fault_json!(invalid_param, format!("`{field}` 必须是 >= 0 的整数"), "field": field, "value": value.clone())
     })
 }
 
@@ -789,10 +746,7 @@ fn parse_optional_u64(field: &str, raw: Option<&Value>) -> Result<Option<u64>, F
 fn parse_optional_bool(field: &str, raw: Option<&Value>) -> Result<Option<bool>, Fault> {
     let value = some_or_return!(raw, Ok(None));
     value.as_bool().map(Some).ok_or_else(|| {
-        Fault::invalid_param(
-            format!("`{field}` 必须是布尔值"),
-            serde_json::json!({ "field": field, "value": value.clone() }),
-        )
+        fault_json!(invalid_param, format!("`{field}` 必须是布尔值"), "field": field, "value": value.clone())
     })
 }
 
@@ -869,14 +823,9 @@ fn repo_root() -> std::path::PathBuf {
 
 /// 白名单不可用（读不到／结构不对）⇒ **结构化拒绝**（⛔ 绝不放行）。
 fn whitelist_unavailable(detail: &str) -> Fault {
-    Fault::invalid_param(
-        format!("许可白名单不可用 ⇒ 拒绝本次导入: {detail}"),
-        serde_json::json!({
-            "reason": "licenseWhitelistUnavailable",
+    fault_json!(invalid_param, format!("许可白名单不可用 ⇒ 拒绝本次导入: {detail}"), "reason": "licenseWhitelistUnavailable",
             "detail": detail,
-            "hint": "白名单在 `assets/samples/manifest.json` 的 `licence_whitelist`;                      读不到它时**拒绝**而不是放行 (⛔ 不许把读不到变成全部合规)",
-        }),
-    )
+            "hint": "白名单在 `assets/samples/manifest.json` 的 `licence_whitelist`;                      读不到它时**拒绝**而不是放行 (⛔ 不许把读不到变成全部合规)",)
 }
 
 /// 工程层许可判定：`licence` 必须在白名单里，否则**结构化拒绝**。
@@ -891,15 +840,12 @@ pub fn require_allowed_licence(licence: &str) -> Result<(), Fault> {
     if allowed.iter().any(|entry| entry == licence) {
         return Ok(());
     }
-    Err(Fault::invalid_param(
-        format!("许可 `{licence}` 不在白名单里, 拒绝本次导入"),
-        serde_json::json!({
-            "reason": "licenseNotAllowed",
+    Err(
+        fault_json!(invalid_param, format!("许可 `{licence}` 不在白名单里, 拒绝本次导入"), "reason": "licenseNotAllowed",
             "license": licence,
             "allowedLicenses": allowed,
-            "hint": "白名单是 `assets/samples/manifest.json` 的 `licence_whitelist` (MUST-GATE-014 的「仅限」在工程文档层的执行); ⚠ 非商用许可 (如 `CC-BY-NC-*`) 一律不在白名单里",
-        }),
-    ))
+            "hint": "白名单是 `assets/samples/manifest.json` 的 `licence_whitelist` (MUST-GATE-014 的「仅限」在工程文档层的执行); ⚠ 非商用许可 (如 `CC-BY-NC-*`) 一律不在白名单里",),
+    )
 }
 
 fn decode_and_measure(bytes: &[u8], context: &str) -> Result<DecodeFactsValue, Fault> {
@@ -918,24 +864,18 @@ fn decode_and_measure(bytes: &[u8], context: &str) -> Result<DecodeFactsValue, F
 fn decode_fault(context: &str, error: &DecodeError) -> Fault {
     match error {
         DecodeError::Io(io) => error::from_io(context, io),
-        DecodeError::Budget(violation) => Fault::invalid_param(
-            format!("{context} 超出解码预算 (PcmBudget): {violation}"),
-            serde_json::json!({
-                "budget": true,
+        DecodeError::Budget(violation) => {
+            fault_json!(invalid_param, format!("{context} 超出解码预算 (PcmBudget): {violation}"), "budget": true,
                 "reason": "pcmBudgetExceeded",
                 "budgetDetail": format!("{violation:?}"),
-                "budgetGate": budget_value(),
-            }),
-        ),
-        other => Fault::render_failed(
-            format!("{context} 解码失败: {other}"),
-            serde_json::json!({
-                "reason": "assetDecodeFailed",
+                "budgetGate": budget_value(),)
+        }
+        other => {
+            fault_json!(render_failed, format!("{context} 解码失败: {other}"), "reason": "assetDecodeFailed",
                 "decodeError": super::render::decode_error_class(other),
                 "detail": other.to_string(),
-                "specId": "MODEL-AST-007",
-            }),
-        ),
+                "specId": "MODEL-AST-007",)
+        }
     }
 }
 
@@ -992,13 +932,10 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
     if let Some(bytes) = &import.bytes {
         let hash = domain.put_asset(bytes.clone())?;
         if hash != import.asset {
-            return Err(Fault::conflict(
-                "登记进 CAS 池的字节与计划里的资产哈希不符",
-                serde_json::json!({
-                    "planned": import.asset.as_str(),
-                    "actual": hash.as_str(),
-                }),
-            ));
+            return Err(
+                fault_json!(conflict, "登记进 CAS 池的字节与计划里的资产哈希不符", "planned": import.asset.as_str(),
+                    "actual": hash.as_str(),),
+            );
         }
     }
     // 2) 提交片段（与摆放，如果有）—— 唯一会改工程文档的那一步。
@@ -1038,13 +975,10 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
             .ok_or_else(super::no_active_project)?;
         let actual = digest_of(project)?;
         if import.digest_after.as_deref() != Some(actual.as_str()) {
-            return Err(Fault::conflict(
-                "音频登记后的工程摘要与只读规划的预测不一致 (预览会撒谎)",
-                serde_json::json!({
-                    "predicted": import.digest_after.clone(),
-                    "actual": actual,
-                }),
-            ));
+            return Err(
+                fault_json!(conflict, "音频登记后的工程摘要与只读规划的预测不一致 (预览会撒谎)", "predicted": import.digest_after.clone(),
+                    "actual": actual,),
+            );
         }
     }
     let mut data = import.data()?;
