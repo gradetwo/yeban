@@ -152,7 +152,7 @@ Yeban's arrangement view is good for laying out structure; it will not decide th
 
 \screenshot{arrangement-aaba-structure}{AABA section structure in the arrangement view}{AABA section structure in the arrangement view}
 
-\textbf{Scope note:} Yeban currently has no automatic form analysis, section detection, section naming, or ``generate a whole song from a structure'' feature. The section band only reads existing \texttt{sections}; it does not infer them from audio or MIDI. Clip copy duplicates placement and clip references, not lyrics, arrangement, or chords. Structural judgment still comes from your ears and manual layout.
+\textbf{Scope note:} Yeban currently has no automatic form analysis, section detection, section naming, or ``generate a whole song from a structure'' feature. The section band only reads existing \texttt{sections}; it does not infer them from audio or MIDI. Copying a clip copies the clip-pool entry and its full content---every note with all of its fields (including each note's \texttt{syllable}) or the audio reference---and pasting creates a fresh clip with fresh note identities at the playhead. Copy and paste therefore carry lyrics along with the notes; they do not touch the project's \texttt{sections} or reshape the song form. Structural judgment still comes from your ears and manual layout.
 
 \section{Song form and energy steps in real songs}
 
