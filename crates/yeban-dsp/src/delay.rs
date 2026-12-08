@@ -193,10 +193,9 @@ impl Delay {
         self.lines[0].len().saturating_sub(2) as f32 / self.sample_rate
     }
 
-    /// 线性插值读取延迟线（越界用回绕处理，绝不 panic）。
+    /// 计算一次双声道共用的线性插值抽头位置与小数权（越界用回绕处理，绝不 panic）。
     #[inline]
-    fn read(line: &[f32], index: usize, delay: f32) -> f32 {
-        let len = line.len();
+    fn read_tap(len: usize, index: usize, delay: f32) -> (usize, usize, f32) {
         let mut position = index as f32 - delay;
         while position < 0.0 {
             position += len as f32;
@@ -207,7 +206,7 @@ impl Delay {
         }
         let second = if first + 1 == len { 0 } else { first + 1 };
         let fraction = position - (position as usize) as f32;
-        line[first] * (1.0 - fraction) + line[second] * fraction
+        (first, second, fraction)
     }
 
     /// 原地处理一个块：湿信号以 `mix` **叠加**到干信号上。
@@ -272,39 +271,149 @@ impl Delay {
         };
         let damp_coeff = 1.0 - damp * (1.0 - DAMP_MIN);
 
+        let [line_l, line_r] = &mut self.lines;
+        let mut index = self.index;
+        let mut damp_l = self.damp_state[0];
+        let mut damp_r = self.damp_state[1];
+        let ping_pong = params.ping_pong;
+
+        // 稳态整数延迟快路径：无滑行且抽头恰好落在整数帧上，免去逐样本浮点转整数与双倍插值。
+        if self.samples == self.target && self.samples == (self.samples as usize) as f32 {
+            let offset = (self.samples as usize) % len;
+            let mut read_idx = if index >= offset {
+                index - offset
+            } else {
+                index + len - offset
+            };
+            for (dry_l, dry_r) in left.iter_mut().zip(right.iter_mut()) {
+                let input_l = finite_or_zero(*dry_l);
+                let input_r = finite_or_zero(*dry_r);
+                let delayed_l = line_l[read_idx];
+                let delayed_r = line_r[read_idx];
+
+                let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
+                let dr = damp_r + (delayed_r - damp_r) * damp_coeff;
+                damp_l = if dl.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    dl
+                };
+                damp_r = if dr.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    dr
+                };
+
+                if ping_pong {
+                    let mono = (input_l + input_r) * 0.5;
+                    let wl = mono + damp_r * feedback;
+                    let wr = damp_l * feedback;
+                    line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        wl
+                    };
+                    line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        wr
+                    };
+                } else {
+                    let wl = input_l + damp_l * feedback;
+                    let wr = input_r + damp_r * feedback;
+                    line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        wl
+                    };
+                    line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        wr
+                    };
+                }
+
+                *dry_l = input_l + delayed_l * mix;
+                *dry_r = input_r + delayed_r * mix;
+
+                index += 1;
+                if index == len {
+                    index = 0;
+                }
+                read_idx += 1;
+                if read_idx == len {
+                    read_idx = 0;
+                }
+            }
+            self.index = index;
+            self.damp_state = [damp_l, damp_r];
+            return;
+        }
+
+        let mut samples = self.samples;
+        let target = self.target;
         for (dry_l, dry_r) in left.iter_mut().zip(right.iter_mut()) {
-            // 入口守卫：一个非有限样本写进延迟线就会被反馈量原样留在环里
-            // （`NaN · feedback = NaN`、`∞ · 0.95 = ∞`），输入恢复干净也回不来，
-            // `reset()` 之外没有出路 ⇒ 就地回落成 `0.0`。有限样本逐位不变。
             let input_l = finite_or_zero(*dry_l);
             let input_r = finite_or_zero(*dry_r);
-            let delayed_l = Self::read(&self.lines[0], self.index, self.samples);
-            let delayed_r = Self::read(&self.lines[1], self.index, self.samples);
+            let (first, second, fraction) = Self::read_tap(len, index, samples);
+            let one_minus_frac = 1.0 - fraction;
+            let delayed_l = line_l[first] * one_minus_frac + line_l[second] * fraction;
+            let delayed_r = line_r[first] * one_minus_frac + line_r[second] * fraction;
 
-            // 阻尼在环内，因此每一次重复都比喂给它的那一次更暗，
-            // 而不是整条尾巴只被滤一次。
-            self.damp_state[0] += (delayed_l - self.damp_state[0]) * damp_coeff;
-            self.damp_state[1] += (delayed_r - self.damp_state[1]) * damp_coeff;
-
-            if params.ping_pong {
-                // 输入只进左线，两条线互相喂，因此第一条回声从左声道出来，
-                // 之后左右交替。先求和成单声道才能让立体声输入也这样工作：
-                // 否则硬右声道的信号永远到不了左线。
-                let mono = (input_l + input_r) * 0.5;
-                self.lines[0][self.index] = mono + self.damp_state[1] * feedback;
-                self.lines[1][self.index] = self.damp_state[0] * feedback;
+            let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
+            let dr = damp_r + (delayed_r - damp_r) * damp_coeff;
+            damp_l = if dl.abs() < f32::MIN_POSITIVE {
+                0.0
             } else {
-                self.lines[0][self.index] = input_l + self.damp_state[0] * feedback;
-                self.lines[1][self.index] = input_r + self.damp_state[1] * feedback;
+                dl
+            };
+            damp_r = if dr.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                dr
+            };
+
+            if ping_pong {
+                let mono = (input_l + input_r) * 0.5;
+                let wl = mono + damp_r * feedback;
+                let wr = damp_l * feedback;
+                line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    wl
+                };
+                line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    wr
+                };
+            } else {
+                let wl = input_l + damp_l * feedback;
+                let wr = input_r + damp_r * feedback;
+                line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    wl
+                };
+                line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    wr
+                };
             }
 
             *dry_l = input_l + delayed_l * mix;
             *dry_r = input_r + delayed_r * mix;
 
-            let next_index = self.index + 1;
-            self.index = if next_index == len { 0 } else { next_index };
-            self.samples += (self.target - self.samples) * TIME_SLEW;
+            index += 1;
+            if index == len {
+                index = 0;
+            }
+            samples += (target - samples) * TIME_SLEW;
         }
+        self.index = index;
+        self.samples = samples;
+        self.damp_state = [damp_l, damp_r];
     }
 }
 
