@@ -906,6 +906,7 @@ fn build_project(
             ],
         },
         transport: TransportConfig::default(),
+        markers: Vec::new(),
         sections: BTreeMap::new(),
         tracks,
         track_order: Vec::new(),
@@ -917,6 +918,7 @@ fn build_project(
         assets: project_assets,
         embedded_samples: BTreeMap::new(),
         lyrics: Vec::new(),
+        unknown_fields: BTreeMap::new(),
     };
     Ok(BuiltProject {
         project,
