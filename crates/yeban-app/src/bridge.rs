@@ -704,7 +704,7 @@ impl VelocityLaneGeometry {
 
 /// 仅包含行高/自动化带几何的轻量投影（供行高拖拽与纵向缩放 120Hz 热路径使用，跳过音符/片段/设备/SVG/文件系统）。
 #[derive(Debug, Clone)]
-pub struct RowGeometry {
+pub struct RowGeometryProjection {
     /// 每条非主总线轨道的行顶沿 y（逻辑像素）。
     pub track_ys: Vec<f32>,
     /// 每条非主总线轨道的行高（逻辑像素）。
@@ -726,7 +726,7 @@ pub fn project_row_geometry(
     cursor_tick: u64,
     layout: &TrackHeightLayout,
     folded: &HashSet<String>,
-) -> Result<RowGeometry, BridgeError> {
+) -> Result<RowGeometryProjection, BridgeError> {
     if ticks_per_pixel == 0 {
         return Err(BridgeError::ZeroTicksPerPixel);
     }
@@ -735,9 +735,10 @@ pub fn project_row_geometry(
     let mut track_heights = Vec::with_capacity(rows.len());
     let mut max_bottom = 0.0_f32;
     for row in &rows {
+        let h = row.drawn_height();
         track_ys.push(row.y);
-        track_heights.push(row.height);
-        max_bottom = max_bottom.max(row.y + row.height);
+        track_heights.push(h);
+        max_bottom = max_bottom.max(row.y + h);
     }
     let lanes = crate::automation::project_lanes_with_rows_folded(
         project,
@@ -752,7 +753,7 @@ pub fn project_row_geometry(
         .iter()
         .map(|lane| lane.path_commands.clone())
         .collect();
-    Ok(RowGeometry {
+    Ok(RowGeometryProjection {
         track_ys,
         track_heights,
         track_sheet_height: max_bottom - crate::automation::TRACK_LANE_TOP_PX,

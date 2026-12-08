@@ -1757,7 +1757,7 @@ fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
 }
 
 /// 行高视图态变了之后的**轻量几何重投影**（跳过音符/片段/设备/SVG/文件系统，120Hz 拖拽与纵向缩放零卡顿）。
-fn apply_row_geometry_fast(ui: &MainWindow, geom: &crate::bridge::RowGeometry) {
+fn apply_row_geometry_fast(ui: &MainWindow, geom: &crate::bridge::RowGeometryProjection) {
     write_slice_if_changed(ui.get_track_ys(), &geom.track_ys, |model| {
         ui.set_track_ys(model)
     });

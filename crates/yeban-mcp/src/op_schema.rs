@@ -22,7 +22,14 @@ use crate::effect_params;
 
 /// 一个 op 分支：判别键 + 必填集 + 属性 + （可选）封闭性。
 fn op(kind: &str, description: &str, required: &[&str], properties: Value, closed: bool) -> Value {
-    json!({ "type": "object", "title": kind, "description": description, "required": required, "properties": properties, "additionalProperties": !closed })
+    json!({
+        "type": "object",
+        "title": kind,
+        "description": description,
+        "required": required,
+        "properties": properties,
+        "additionalProperties": !closed,
+    })
 }
 
 /// 一个 `kind` 判别属性。
@@ -30,14 +37,26 @@ fn sampler_binding_schema() -> Value {
     json!({
         "type": ["string", "null", "object"],
         "anyOf": [
-            { "type": "string", "minLength": 1, "description": "SFZ 定义文件路径（落在采样库根之下的绝对路径存入时改写成 assets/samples/ ＋ 库根下相对部分，其余原样；不查存在性）" },
+            {
+                "type": "string",
+                "minLength": 1,
+                "description": "SFZ 定义文件路径（落在采样库根之下的绝对路径存入时改写成 assets/samples/ ＋ 库根下相对部分，其余原样；不查存在性）",
+            },
             {
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["path"],
                 "properties": {
-                    "path": { "type": "string", "minLength": 1, "description": "SFZ 定义文件路径（存入归一化同字符串形）" },
-                    "noteOctaveOverride": { "type": ["integer", "null"], "enum": [-24, -12, 0, 12, 24, null], "description": "工程手动八度覆盖 (c)（台账 §14.4 阶段 2）：整轨键位移位半音数，只认八度步；null 或缺键 = 不设覆盖（走自动检测）。采样库八度记法与 IPN 不一致、又无嵌入根音证据时用它自救" },
+                    "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "SFZ 定义文件路径（存入归一化同字符串形）",
+                    },
+                    "noteOctaveOverride": {
+                        "type": ["integer", "null"],
+                        "enum": [-24, -12, 0, 12, 24, null],
+                        "description": "工程手动八度覆盖 (c)（台账 §14.4 阶段 2）：整轨键位移位半音数，只认八度步；null 或缺键 = 不设覆盖（走自动检测）。采样库八度记法与 IPN 不一致、又无嵌入根音证据时用它自救",
+                    },
                 },
                 "description": "对象形：路径 + 可选八度覆盖；未知键响亮拒绝",
             },
@@ -57,14 +76,20 @@ fn track_flag_op(
     let mut properties = json!({
         "kind": kind(kind_name),
         "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-        "value": { "type": "boolean", "description": "目标态（规范键；不做真假值强转）" },
+        "value": {
+            "type": "boolean",
+            "description": "目标态（规范键；不做真假值强转）",
+        },
     });
     properties
         .as_object_mut()
         .expect("properties 必须是对象")
         .insert(
             alias.to_owned(),
-            json!({ "type": "boolean", "description": alias_description }),
+            json!({
+                "type": "boolean",
+                "description": alias_description,
+            }),
         );
     json!({
         "type": "object",
@@ -113,7 +138,10 @@ fn pitch_bend_curve_schema(description: &str) -> Value {
             "type": "array",
             "minItems": 2,
             "maxItems": 2,
-            "items": { "type": "integer", "description": "第 0 项 = tick（≥ 0），第 1 项 = cents（±1200）" },
+            "items": {
+                "type": "integer",
+                "description": "第 0 项 = tick（≥ 0），第 1 项 = cents（±1200）",
+            },
         },
     })
 }
@@ -125,9 +153,22 @@ fn slide_schema(description: &str) -> Value {
         "description": description,
         "required": ["durationTicks", "targetPitch"],
         "properties": {
-            "durationTicks": { "type": "integer", "minimum": 1, "description": "滑音时值（tick，必须非零）" },
-            "targetPitch": { "type": "integer", "minimum": 0, "maximum": MIDI_PITCH_MAX, "description": "滑音结束时的目标音高（MIDI 0..=127）" },
-            "curve": { "type": "string", "enum": CURVE_NAMES, "description": "曲线形状（可选，缺省 Linear）；只接受这四个规范名，别名/小写拼写一律拒绝" },
+            "durationTicks": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "滑音时值（tick，必须非零）",
+            },
+            "targetPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MIDI_PITCH_MAX,
+                "description": "滑音结束时的目标音高（MIDI 0..=127）",
+            },
+            "curve": {
+                "type": "string",
+                "enum": CURVE_NAMES,
+                "description": "曲线形状（可选，缺省 Linear）；只接受这四个规范名，别名/小写拼写一律拒绝",
+            },
         },
         "additionalProperties": false,
     })
@@ -140,21 +181,61 @@ fn note_object() -> Value {
         "description": "音符载荷；`NOTE_FIELDS` 之外的键一律 `INVALID_PARAMETER_RANGE`",
         "required": ["startTick", "pitch", "durationTicks"],
         "properties": {
-            "id": { "type": "string", "description": "可选；缺省由 (startTick, pitch, durationTicks) 确定性派生" },
+            "id": {
+                "type": "string",
+                "description": "可选；缺省由 (startTick, pitch, durationTicks) 确定性派生",
+            },
             "startTick": uint("起点（tick，960 PPQ）"),
-            "pitch": { "type": "integer", "minimum": 0, "maximum": MIDI_PITCH_MAX, "description": "音高（MIDI 0..=127）" },
-            "durationTicks": { "type": "integer", "minimum": 1, "description": "时值（tick；0 由模型的 `ZeroDuration` 拒绝）" },
-            "velocity": { "type": "integer", "minimum": 0, "maximum": MIDI_VELOCITY_MAX, "description": "力度（可选；缺省 `DEFAULT_VELOCITY`）" },
-            "channel": { "type": "integer", "minimum": 0, "maximum": 15, "description": "MIDI 通道（可选，0..=15；缺省遵循所属轨道默认通道）" },
-            "probability": { "type": "number", "minimum": 0, "maximum": 1, "description": "确定性概率触发（可选）" },
-            "ratchet": { "type": "integer", "minimum": RATCHET_MIN, "maximum": RATCHET_MAX, "description": "连击细分（可选）" },
-            "microTimingTicks": { "type": "integer", "minimum": -MICRO_TIMING_MAX_ABS, "maximum": MICRO_TIMING_MAX_ABS, "description": "起点偏移（可选，tick）" },
+            "pitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MIDI_PITCH_MAX,
+                "description": "音高（MIDI 0..=127）",
+            },
+            "durationTicks": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "时值（tick；0 由模型的 `ZeroDuration` 拒绝）",
+            },
+            "velocity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MIDI_VELOCITY_MAX,
+                "description": "力度（可选；缺省 `DEFAULT_VELOCITY`）",
+            },
+            "channel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "MIDI 通道（可选，0..=15；缺省遵循所属轨道默认通道）",
+            },
+            "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "确定性概率触发（可选）",
+            },
+            "ratchet": {
+                "type": "integer",
+                "minimum": RATCHET_MIN,
+                "maximum": RATCHET_MAX,
+                "description": "连击细分（可选）",
+            },
+            "microTimingTicks": {
+                "type": "integer",
+                "minimum": -MICRO_TIMING_MAX_ABS,
+                "maximum": MICRO_TIMING_MAX_ABS,
+                "description": "起点偏移（可选，tick）",
+            },
             "pitchBendCurve": pitch_bend_curve_schema(&format!(
                 "弯音曲线（可选，缺省无弯音）：`[tick, cents]` 数组，tick 为音符局部坐标（0 = 起点）且严格升序，cents 相对 `pitch`（-{max}..={max}，模型 `MidiNote::validate` 把关，`ADR-0012` D1-D7）",
                 max = PITCH_BEND_CENTS_MAX_ABS
             )),
             "slide": slide_schema("滑音（可选，缺省 = 无滑音）。`durationTicks` 与 `targetPitch` **必填**（没有目标的滑音不是滑音）；未知键响亮拒绝"),
-            "syllable": { "type": "string", "description": "歌词音节（可选，字符串）" },
+            "syllable": {
+                "type": "string",
+                "description": "歌词音节（可选，字符串）",
+            },
             "phonemes": {
                 "type": "array",
                 "items": { "type": "string" },
@@ -170,7 +251,22 @@ fn modal_param_schema_branches() -> Vec<Value> {
     yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS
         .iter()
         .map(|(name, default, _unit)| {
-            let (min, max, doc) = match *name { "modal_model" => (0.0, 3.0, "模态模型：0 弦 / 1 梁 / 2 膜 / 3 板"), "modal_excitation" => (0.0, 1.0, "激励：0 噪声 burst / 1 木槌"), "modal_damping" => (0.000_1, 1.0, "阻尼（越界由引擎钳到端点）"), "modal_damping_slope" => (0.0, 10.0, "阻尼斜率"), "modal_stiffness" => (0.0, 1.0, "刚度"), "modal_mix" => (0.0, 1.0, "双共振器混合"), "modal_aspect" => (0.1, 10.0, "膜/板长宽比"), "modal_excitation_x" => (0.0, 1.0, "激励点 X"), "modal_excitation_y" => (0.0, 1.0, "激励点 Y"), "modal_pickup_x" => (0.0, 1.0, "拾取点 X"), "modal_pickup_y" => (0.0, 1.0, "拾取点 Y"), "modal_coupling" => (0.0, 0.2, "双共振器耦合"), "modal_coupling_ratio" => (0.25, 4.0, "耦合频率比"), _ => (0.0, 0.0, "未知模态旋钮") };
+            let (min, max, doc) = match *name {
+                "modal_model" => (0.0, 3.0, "模态模型：0 弦 / 1 梁 / 2 膜 / 3 板"),
+                "modal_excitation" => (0.0, 1.0, "激励：0 噪声 burst / 1 木槌"),
+                "modal_damping" => (0.000_1, 1.0, "阻尼（越界由引擎钳到端点）"),
+                "modal_damping_slope" => (0.0, 10.0, "阻尼斜率"),
+                "modal_stiffness" => (0.0, 1.0, "刚度"),
+                "modal_mix" => (0.0, 1.0, "双共振器混合"),
+                "modal_aspect" => (0.1, 10.0, "膜/板长宽比"),
+                "modal_excitation_x" => (0.0, 1.0, "激励点 X"),
+                "modal_excitation_y" => (0.0, 1.0, "激励点 Y"),
+                "modal_pickup_x" => (0.0, 1.0, "拾取点 X"),
+                "modal_pickup_y" => (0.0, 1.0, "拾取点 Y"),
+                "modal_coupling" => (0.0, 0.2, "双共振器耦合"),
+                "modal_coupling_ratio" => (0.25, 4.0, "耦合频率比"),
+                _ => (0.0, 0.0, "未知模态旋钮"),
+            };
             json!({
                 "type": "object",
                 "title": format!("模态乐器 · {name}"),
@@ -178,7 +274,13 @@ fn modal_param_schema_branches() -> Vec<Value> {
                 "required": ["name", "value"],
                 "properties": {
                     "name": {"enum": [name]},
-                    "value": { "type": "number", "minimum": min, "maximum": max, "default": default, "description": doc },
+                    "value": {
+                        "type": "number",
+                        "minimum": min,
+                        "maximum": max,
+                        "default": default,
+                        "description": doc,
+                    },
                     "unit": {"type": ["string", "null"], "description": "可选注记单位（引擎不读）"},
                 },
                 "additionalProperties": false,
@@ -210,13 +312,27 @@ fn device_object() -> Value {
         "properties": {
             "deviceId": id("设备身份（设备链上唯一）；省略时由服务端按目标轨 / 器件 / 批内序号确定性派生，并在响应的 insertedDeviceIds 回显实际值"),
             "name": non_empty("设备显示名"),
-            "kind": { "type": "string", "enum": DEVICE_KINDS, "description": "设备类型（模型 serde 的变体名）" },
-            "bypassed": { "type": "boolean", "description": "旁通开关；旁通设备不计入 PDC、也不武装效果器" },
-            "latencySamples": { "type": "integer", "minimum": 0, "maximum": 4_294_967_295_u64, "description": "设备延迟（样本，PDC 的唯一来源）；省略按 0 处理并回显 0，显式给出按 u32 域校验" },
+            "kind": {
+                "type": "string",
+                "enum": DEVICE_KINDS,
+                "description": "设备类型（模型 serde 的变体名）",
+            },
+            "bypassed": {
+                "type": "boolean",
+                "description": "旁通开关；旁通设备不计入 PDC、也不武装效果器",
+            },
+            "latencySamples": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4_294_967_295_u64,
+                "description": "设备延迟（样本，PDC 的唯一来源）；省略按 0 处理并回显 0，显式给出按 u32 域校验",
+            },
             "params": {
                 "type": "array",
                 "description": "效果器参数。每个元素 {name, value, unit?}；`name` 的已识别拼写、单位、值域与缺省值见 items（0 个元素 = 不武装）。拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
-                "items": { "oneOf": device_param_schema_branches() },
+                "items": {
+                    "oneOf": device_param_schema_branches(),
+                },
             },
         },
         "additionalProperties": false,
@@ -230,14 +346,25 @@ fn lane_object() -> Value {
         "description": "自包含的泳道寻址 + 属性覆盖（`remove:true` 与属性键互斥）",
         "required": ["lane"],
         "properties": {
-            "lane": { "type": "string", "enum": LANE_NAMES, "description": "自动化目标变体名（与 `yeban_edit_automation` 同一份词表）" },
+            "lane": {
+                "type": "string",
+                "enum": LANE_NAMES,
+                "description": "自动化目标变体名（与 `yeban_edit_automation` 同一份词表）",
+            },
             "edgeId": id("SendGain 的发送边身份（该目标必填）"),
             "slotIndex": uint("DeviceParam 的设备链插槽下标"),
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
             "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
-            "readEnabled": { "type": "boolean", "description": "读开关（可选；缺省 = 保留现值）" },
-            "writeMode": { "type": "string", "enum": LANE_WRITE_MODES, "description": "写模式（可选；缺省 = 保留现值）" },
+            "readEnabled": {
+                "type": "boolean",
+                "description": "读开关（可选；缺省 = 保留现值）",
+            },
+            "writeMode": {
+                "type": "string",
+                "enum": LANE_WRITE_MODES,
+                "description": "写模式（可选；缺省 = 保留现值）",
+            },
             "domain": {
                 "description": "取值域覆盖：{min,max} = 设显式覆盖，null = 清掉覆盖，缺省 = 保留现值",
                 "oneOf": [
@@ -253,7 +380,10 @@ fn lane_object() -> Value {
                     },
                 ],
             },
-            "remove": { "type": "boolean", "description": "true = 取走这条泳道（与属性键同给是 `removeTakesNoProperties`）" },
+            "remove": {
+                "type": "boolean",
+                "description": "true = 取走这条泳道（与属性键同给是 `removeTakesNoProperties`）",
+            },
         },
         "additionalProperties": false,
     })
@@ -291,11 +421,17 @@ fn section_object() -> Value {
         "required": ["sectionId"],
         "properties": {
             "sectionId": id("段落身份"),
-            "create": { "type": "boolean", "description": "true = 新建（`name` 必填），false/缺省 = 更新" },
+            "create": {
+                "type": "boolean",
+                "description": "true = 新建（`name` 必填），false/缺省 = 更新",
+            },
             "name": non_empty("段落名（`create:true` 时必填）"),
             "startTick": uint("区间起点（tick）"),
             "endTick": uint("区间终点（tick；模型要求 > startTick）"),
-            "color": { "type": ["string", "null"], "description": "非空字符串 = 覆盖；null = 清空" },
+            "color": {
+                "type": ["string", "null"],
+                "description": "非空字符串 = 覆盖；null = 清空",
+            },
         },
         "additionalProperties": false,
     })
@@ -309,13 +445,19 @@ fn scene_object() -> Value {
         "required": ["sceneId"],
         "properties": {
             "sceneId": id("场景身份"),
-            "create": { "type": "boolean", "description": "true = 新建（`name` 必填），false/缺省 = 更新" },
+            "create": {
+                "type": "boolean",
+                "description": "true = 新建（`name` 必填），false/缺省 = 更新",
+            },
             "name": non_empty("场景名（`create:true` 时必填）"),
             "tempo": {
                 "type": ["number", "null"],
                 "description": format!("速度覆盖（BPM {MIN_BPM}..={MAX_BPM}）；null = 清空 = 跟随工程速度"),
             },
-            "color": { "type": ["string", "null"], "description": "非空字符串 = 覆盖；null = 清空" },
+            "color": {
+                "type": ["string", "null"],
+                "description": "非空字符串 = 覆盖；null = 清空",
+            },
         },
         "additionalProperties": false,
     })
@@ -337,21 +479,35 @@ pub fn ops_items() -> Value {
                 ADD_CHORD_KIND,
                 "一次插入一个和弦：`notes` 里各音共享起点（起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组）；展开成 per-note 的 `add`，与 `add` 同一条撤销语义；操作对象上的未知键会被响亮拒绝",
                 &["kind", "notes"],
-                json!({ "kind": kind(ADD_CHORD_KIND), "notes": { "type": "array", "minItems": 1, "items": note_object(), "description": "和弦内各音（与 `add` 的 `note` 同一形状；起点必须相同）" } }),
+                json!({ "kind": kind(ADD_CHORD_KIND), "notes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": note_object(),
+                    "description": "和弦内各音（与 `add` 的 `note` 同一形状；起点必须相同）",
+                } }),
                 true,
             ),
             op(
                 ADD_NOTES_KIND,
                 "一次插入一批音符：`notes` 里各音起点独立（旋律批量录入）；展开成 per-note 的 `add`，与 `add` 同一条撤销语义；操作对象上的未知键会被响亮拒绝",
                 &["kind", "notes"],
-                json!({ "kind": kind(ADD_NOTES_KIND), "notes": { "type": "array", "minItems": 1, "items": note_object(), "description": "本批音符（与 `add` 的 `note` 同一形状；起点各自独立）" } }),
+                json!({ "kind": kind(ADD_NOTES_KIND), "notes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": note_object(),
+                    "description": "本批音符（与 `add` 的 `note` 同一形状；起点各自独立）",
+                } }),
                 true,
             ),
             op(
                 "delete",
                 "按键身份删除一个音符；多余键被静默忽略。可选 `clipId` 自带目标片段（第五份报告 B-4）：给了 ⇒ 本条不读工具顶层 `clipId`（顶层降为同批其它形态的缺省）；没给 ⇒ 沿旧口径读顶层",
                 &["kind", "noteId"],
-                json!({ "kind": kind("delete"), "noteId": id("要删除的音符身份"), "clipId": id("可选：目标片段（自带寻址，给了就不读顶层 `clipId`）") }),
+                json!({
+                    "kind": kind("delete"),
+                    "noteId": id("要删除的音符身份"),
+                    "clipId": id("可选：目标片段（自带寻址，给了就不读顶层 `clipId`）"),
+                }),
                 false,
             ),
             op(
@@ -362,7 +518,12 @@ pub fn ops_items() -> Value {
                     "kind": kind("move"),
                     "noteId": id("要平移的音符身份"),
                     "deltaTick": { "type": "integer", "description": "tick 增量（可为负）" },
-                    "deltaPitch": { "type": "integer", "minimum": -128, "maximum": 127, "description": "半音增量（i8）" },
+                    "deltaPitch": {
+                        "type": "integer",
+                        "minimum": -128,
+                        "maximum": 127,
+                        "description": "半音增量（i8）",
+                    },
                 }),
                 false,
             ),
@@ -373,7 +534,11 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("velocity"),
                     "noteId": id("目标音符身份"),
-                    "velocity": { "type": "integer", "minimum": 0, "maximum": MIDI_VELOCITY_MAX },
+                    "velocity": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": MIDI_VELOCITY_MAX,
+                    },
                 }),
                 false,
             ),
@@ -385,7 +550,11 @@ pub fn ops_items() -> Value {
                     "kind": kind("setNoteTiming"),
                     "noteId": id("目标音符身份"),
                     "startTick": uint("新起点（tick，960 PPQ）"),
-                    "durationTicks": { "type": "integer", "minimum": 1, "description": "新时值（tick；0 由模型的 `ZeroDuration` 拒绝）" },
+                    "durationTicks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "新时值（tick；0 由模型的 `ZeroDuration` 拒绝）",
+                    },
                 }),
                 true,
             ),
@@ -402,9 +571,24 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setNoteExpression"),
                     "noteId": id("目标音符身份"),
-                    "probability": { "type": ["number", "null"], "minimum": PROBABILITY_MIN, "maximum": PROBABILITY_MAX, "description": "触发概率 0.0..=1.0 且有限；null = 清空 = 必然触发" },
-                    "ratchet": { "type": ["integer", "null"], "minimum": RATCHET_MIN, "maximum": RATCHET_MAX, "description": "连击次数 1..=16；null = 清空 = 等价于 1" },
-                    "microTimingTicks": { "type": ["integer", "null"], "minimum": -MICRO_TIMING_MAX_ABS, "maximum": MICRO_TIMING_MAX_ABS, "description": "起点微偏移 -240..=240 tick；null = 清空 = 无偏移" },
+                    "probability": {
+                        "type": ["number", "null"],
+                        "minimum": PROBABILITY_MIN,
+                        "maximum": PROBABILITY_MAX,
+                        "description": "触发概率 0.0..=1.0 且有限；null = 清空 = 必然触发",
+                    },
+                    "ratchet": {
+                        "type": ["integer", "null"],
+                        "minimum": RATCHET_MIN,
+                        "maximum": RATCHET_MAX,
+                        "description": "连击次数 1..=16；null = 清空 = 等价于 1",
+                    },
+                    "microTimingTicks": {
+                        "type": ["integer", "null"],
+                        "minimum": -MICRO_TIMING_MAX_ABS,
+                        "maximum": MICRO_TIMING_MAX_ABS,
+                        "description": "起点微偏移 -240..=240 tick；null = 清空 = 无偏移",
+                    },
                 }),
                 true,
             ),
@@ -438,7 +622,12 @@ pub fn ops_items() -> Value {
                     "kind": kind("setPitchBendPoint"),
                     "noteId": id("目标音符身份"),
                     "tick": uint("弯音点所在的**绝对** tick（与 `pitchBendCurve` 的键同一坐标系）"),
-                    "cents": { "type": ["integer", "null"], "minimum": -PITCH_BEND_CENTS_MAX_ABS, "maximum": PITCH_BEND_CENTS_MAX_ABS, "description": "音分 ±1200；null = 删除该 tick 的点" },
+                    "cents": {
+                        "type": ["integer", "null"],
+                        "minimum": -PITCH_BEND_CENTS_MAX_ABS,
+                        "maximum": PITCH_BEND_CENTS_MAX_ABS,
+                        "description": "音分 ±1200；null = 删除该 tick 的点",
+                    },
                 }),
                 true,
             ),
@@ -448,7 +637,12 @@ pub fn ops_items() -> Value {
                 &["kind", "deltaPitch"],
                 json!({
                     "kind": kind("transposeClip"),
-                    "deltaPitch": { "type": "integer", "minimum": -128, "maximum": 127, "description": "半音增量（i8）；0 合法（一条不动的移调）；目标片段由工具顶层的 clipId 给出" },
+                    "deltaPitch": {
+                        "type": "integer",
+                        "minimum": -128,
+                        "maximum": 127,
+                        "description": "半音增量（i8）；0 合法（一条不动的移调）；目标片段由工具顶层的 clipId 给出",
+                    },
                 }),
                 true,
             ),
@@ -458,8 +652,17 @@ pub fn ops_items() -> Value {
                 &["kind", "gridTicks"],
                 json!({
                     "kind": kind("quantizeClip"),
-                    "gridTicks": { "type": "integer", "minimum": 1, "description": "量化栅格（tick）；960 PPQ 下 240=十六分音符、480=八分、960=四分" },
-                    "strengthPermille": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "量化强度（‰）；缺省 1000 = 完全吸附；0 合法（什么都不动）" },
+                    "gridTicks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "量化栅格（tick）；960 PPQ 下 240=十六分音符、480=八分、960=四分",
+                    },
+                    "strengthPermille": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "description": "量化强度（‰）；缺省 1000 = 完全吸附；0 合法（什么都不动）",
+                    },
                 }),
                 true,
             ),
@@ -469,7 +672,12 @@ pub fn ops_items() -> Value {
                 &["kind"],
                 json!({
                     "kind": kind("invertClip"),
-                    "axisPitch": { "type": "integer", "minimum": 0, "maximum": MIDI_PITCH_MAX, "description": "倒影轴音高（可选；缺省 = 片段音域中点）" },
+                    "axisPitch": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": MIDI_PITCH_MAX,
+                        "description": "倒影轴音高（可选；缺省 = 片段音域中点）",
+                    },
                 }),
                 true,
             ),
@@ -477,7 +685,9 @@ pub fn ops_items() -> Value {
                 "retrogradeClip",
                 "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）",
                 &["kind"],
-                json!({ "kind": kind("retrogradeClip") }),
+                json!({
+                    "kind": kind("retrogradeClip"),
+                }),
                 true,
             ),
             op(
@@ -488,11 +698,25 @@ pub fn ops_items() -> Value {
                     "kind": kind("humanizeClip"),
                     "seed": uint("抖动种子（确定性：同（seed，轨）重放同一手感）"),
                     "timeJitterTicks": uint("微时值抖动幅度 ±N tick（在 ±240 的模型边界内被截断；缺省 0 = 不动时值）"),
-                    "velocityJitter": { "type": "integer", "minimum": 0, "maximum": MIDI_VELOCITY_MAX, "description": "力度抖动幅度 ±N（结果压进 1..=127，缺省 0 = 不动力度）" },
-                    "model": { "type": "string", "enum": ["uniform", "structured"], "description": "抖动模型（缺省 \"uniform\" = 旧均匀；\"structured\" = v2 结构化：高斯 + AR(2) + 阻尼）" },
+                    "velocityJitter": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": MIDI_VELOCITY_MAX,
+                        "description": "力度抖动幅度 ±N（结果压进 1..=127，缺省 0 = 不动力度）",
+                    },
+                    "model": {
+                        "type": "string",
+                        "enum": ["uniform", "structured"],
+                        "description": "抖动模型（缺省 \"uniform\" = 旧均匀；\"structured\" = v2 结构化：高斯 + AR(2) + 阻尼）",
+                    },
                     "timingStdTicks": uint("结构化时值高斯 σ（tick；缺省 = timeJitterTicks / 3，最小 1；仅 model = \"structured\" 用）"),
                     "velocityStd": uint("结构化力度高斯 σ（缺省 = velocityJitter / 3，最小 1；仅 model = \"structured\" 用）"),
-                    "arAlphaPermille": { "type": "integer", "minimum": 0, "maximum": 950, "description": "自回归系数 α 千分比（0..=950；缺省 800；α 近 1 平滑、近 0 独立；仅 model = \"structured\" 用）" },
+                    "arAlphaPermille": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 950,
+                        "description": "自回归系数 α 千分比（0..=950；缺省 800；α 近 1 平滑、近 0 独立；仅 model = \"structured\" 用）",
+                    },
                 }),
                 true,
             ),
@@ -503,13 +727,48 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("velocityShapeClip"),
                     "seed": uint("塑形种子（确定性：同（seed，轨）重放同一塑形）"),
-                    "comfortMin": { "type": "integer", "minimum": 1, "maximum": MIDI_VELOCITY_MAX, "description": "舒适区下限（缺省 65）" },
-                    "comfortMax": { "type": "integer", "minimum": 1, "maximum": MIDI_VELOCITY_MAX, "description": "舒适区上限（缺省 95）" },
-                    "accentMin": { "type": "integer", "minimum": 2, "maximum": MIDI_VELOCITY_MAX, "description": "重音下限（缺省 101）" },
-                    "ghostMin": { "type": "integer", "minimum": 1, "maximum": MIDI_VELOCITY_MAX, "description": "幽灵音下限（缺省 35）" },
-                    "ghostMax": { "type": "integer", "minimum": 1, "maximum": MIDI_VELOCITY_MAX, "description": "幽灵音上限（缺省 50）" },
-                    "strengthPermille": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "施加强度（‰）；缺省 1000 = 全额；0 合法（什么都不动）" },
-                    "jitter": { "type": "integer", "minimum": 0, "maximum": 20, "description": "带内抖动幅度 ±N（缺省 3；沿 tick 序阻尼）" },
+                    "comfortMin": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MIDI_VELOCITY_MAX,
+                        "description": "舒适区下限（缺省 65）",
+                    },
+                    "comfortMax": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MIDI_VELOCITY_MAX,
+                        "description": "舒适区上限（缺省 95）",
+                    },
+                    "accentMin": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": MIDI_VELOCITY_MAX,
+                        "description": "重音下限（缺省 101）",
+                    },
+                    "ghostMin": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MIDI_VELOCITY_MAX,
+                        "description": "幽灵音下限（缺省 35）",
+                    },
+                    "ghostMax": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MIDI_VELOCITY_MAX,
+                        "description": "幽灵音上限（缺省 50）",
+                    },
+                    "strengthPermille": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "description": "施加强度（‰）；缺省 1000 = 全额；0 合法（什么都不动）",
+                    },
+                    "jitter": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 20,
+                        "description": "带内抖动幅度 ±N（缺省 3；沿 tick 序阻尼）",
+                    },
                 }),
                 true,
             ),
@@ -520,8 +779,17 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("chordStaggerClip"),
                     "seed": uint("错开种子（确定性：同（seed，轨）重放同一错开）"),
-                    "staggerTicks": { "type": "integer", "minimum": 1, "maximum": 240, "description": "每步标称错开量（tick，1..=240）" },
-                    "direction": { "type": "string", "enum": ["up", "down"], "description": "错开方向（缺省 \"up\" = 低音先、高音后）" },
+                    "staggerTicks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 240,
+                        "description": "每步标称错开量（tick，1..=240）",
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": ["up", "down"],
+                        "description": "错开方向（缺省 \"up\" = 低音先、高音后）",
+                    },
                     "jitterTicks": uint("每音附加抖动幅度 ±N tick（缺省 0 = 不抖）"),
                 }),
                 true,
@@ -544,21 +812,35 @@ pub fn ops_items() -> Value {
                 "insertDevice",
                 "在目标音轨的设备链里插入一台设备。目标音轨缺省是工具顶层的 `trackId`，`trackId` 可逐条点名另一条音轨（T-FIX-652：两处都缺时 `INVALID_PARAMETER_RANGE` 点名 `ops[i].trackId`）。要得到 EQ / 混响 / 卷积混响：`device.kind:\"InternalEffect\"` + `bypassed:false` + 在 `device.params` 里写 `eq_*` / `reverb_*` / `conv_*` 名字（名字、单位、值域、缺省值见 `device.params.items`）",
                 &["kind", "device"],
-                json!({ "kind": kind("insertDevice"), "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"), "slotIndex": uint("插槽下标（可选；缺省 = 追加到链尾；> 链长则 OUT_OF_RANGE）"), "device": device_object() }),
+                json!({
+                    "kind": kind("insertDevice"),
+                    "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
+                    "slotIndex": uint("插槽下标（可选；缺省 = 追加到链尾；> 链长则 OUT_OF_RANGE）"),
+                    "device": device_object(),
+                }),
                 true,
             ),
             op(
                 "removeDevice",
                 "按身份从目标音轨的设备链里取走一台设备。目标音轨缺省是工具顶层的 `trackId`，`trackId` 可逐条点名另一条音轨（T-FIX-652：两处都缺时 `INVALID_PARAMETER_RANGE` 点名 `ops[i].trackId`）",
                 &["kind", "deviceId"],
-                json!({ "kind": kind("removeDevice"), "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"), "deviceId": id("要取走的设备身份") }),
+                json!({
+                    "kind": kind("removeDevice"),
+                    "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
+                    "deviceId": id("要取走的设备身份"),
+                }),
                 true,
             ),
             op(
                 "moveDevice",
                 "在目标音轨的设备链内原子移动一台设备（fromSlot/toSlot 都是移动前的槽位下标）",
                 &["kind", "trackId", "fromSlot", "toSlot"],
-                json!({ "kind": kind("moveDevice"), "trackId": id("目标音轨身份"), "fromSlot": uint("移动前的槽位下标"), "toSlot": uint("移动后的槽位下标（必须 < 设备链长度）") }),
+                json!({
+                    "kind": kind("moveDevice"),
+                    "trackId": id("目标音轨身份"),
+                    "fromSlot": uint("移动前的槽位下标"),
+                    "toSlot": uint("移动后的槽位下标（必须 < 设备链长度）"),
+                }),
                 true,
             ),
             op(
@@ -568,11 +850,29 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setParam"),
                     "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-                    "lane": { "type": "string", "enum": ["TrackVolume", "TrackPan", "DeviceParam"], "description": "只认这三个规范名（SendGain/Macro 与未知名字都响亮拒绝）" },
-                    "slotIndex": { "type": "integer", "minimum": 0, "description": "仅 `lane:\"DeviceParam\"`：`track.devices` 的槽位下标（必填，越界 ⇒ `slotOutOfRange`）" },
-                    "paramIndex": { "type": "integer", "minimum": 0, "description": "仅 `lane:\"DeviceParam\"`：该设备 `params` 的参数下标（与 `paramName` 至少给一个，越界 ⇒ `paramIndexOutOfRange`）" },
-                    "paramName": { "type": "string", "description": "仅 `lane:\"DeviceParam\"`: 按名寻址的参数名 (大小写不敏感, 按目标设备自己的 `params` 定下标; 与 `paramIndex` 并存时必须指向同一个参数, 不一致 ⇒ `paramNameIndexMismatch`; 名字不存在 ⇒ `paramNameNotFound` 并列出可用名全集; 同名多个 ⇒ `paramNameAmbiguous`)。落盘的模型目标仍是纯下标; 成功响应在 `data.resolvedParams[]` 回显命中的 `resolvedParamName` 与下标" },
-                    "value": { "type": "number", "description": "TrackVolume 单位 dB（有限值）；TrackPan 单位 1.0 = 右、-1.0 = 左；DeviceParam 是目标参数的绝对值" },
+                    "lane": {
+                        "type": "string",
+                        "enum": ["TrackVolume", "TrackPan", "DeviceParam"],
+                        "description": "只认这三个规范名（SendGain/Macro 与未知名字都响亮拒绝）",
+                    },
+                    "slotIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "仅 `lane:\"DeviceParam\"`：`track.devices` 的槽位下标（必填，越界 ⇒ `slotOutOfRange`）",
+                    },
+                    "paramIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "仅 `lane:\"DeviceParam\"`：该设备 `params` 的参数下标（与 `paramName` 至少给一个，越界 ⇒ `paramIndexOutOfRange`）",
+                    },
+                    "paramName": {
+                        "type": "string",
+                        "description": "仅 `lane:\"DeviceParam\"`: 按名寻址的参数名 (大小写不敏感, 按目标设备自己的 `params` 定下标; 与 `paramIndex` 并存时必须指向同一个参数, 不一致 ⇒ `paramNameIndexMismatch`; 名字不存在 ⇒ `paramNameNotFound` 并列出可用名全集; 同名多个 ⇒ `paramNameAmbiguous`)。落盘的模型目标仍是纯下标; 成功响应在 `data.resolvedParams[]` 回显命中的 `resolvedParamName` 与下标",
+                    },
+                    "value": {
+                        "type": "number",
+                        "description": "TrackVolume 单位 dB（有限值）；TrackPan 单位 1.0 = 右、-1.0 = 左；DeviceParam 是目标参数的绝对值",
+                    },
                 }),
                 true,
             ),
@@ -601,8 +901,16 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setTrackDelay"),
                     "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-                    "delaySamples": { "type": "integer", "minimum": -4800, "maximum": 4800, "description": "目标延时（整数采样；48 kHz 下 ±100 ms；与 `delayMs` 二选一，恰好给一个）" },
-                    "delayMs": { "type": "number", "description": "目标延时（毫秒；换算口径：采样 = 四舍五入（毫秒 × 工程采样率 ÷ 1000），工程采样率是 `audio_config.sample_rate`；换算后必须在 ±4800 采样内；与 `delaySamples` 二选一，恰好给一个）" },
+                    "delaySamples": {
+                        "type": "integer",
+                        "minimum": -4800,
+                        "maximum": 4800,
+                        "description": "目标延时（整数采样；48 kHz 下 ±100 ms；与 `delayMs` 二选一，恰好给一个）",
+                    },
+                    "delayMs": {
+                        "type": "number",
+                        "description": "目标延时（毫秒；换算口径：采样 = 四舍五入（毫秒 × 工程采样率 ÷ 1000），工程采样率是 `audio_config.sample_rate`；换算后必须在 ±4800 采样内；与 `delaySamples` 二选一，恰好给一个）",
+                    },
                 }),
                 true,
             ),
@@ -613,7 +921,12 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setTrackTune"),
                     "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-                    "tuneCents": { "type": "number", "minimum": -100, "maximum": 100, "description": "目标调律偏移（音分；恒定，全轨音符共用；与 SFZ `tune` 域 −100..=100 对齐；−100 覆盖 ixox 长笛库偏差，约 −31.8 覆盖 432 Hz 基准；0 = 无偏移）" },
+                    "tuneCents": {
+                        "type": "number",
+                        "minimum": -100,
+                        "maximum": 100,
+                        "description": "目标调律偏移（音分；恒定，全轨音符共用；与 SFZ `tune` 域 −100..=100 对齐；−100 覆盖 ixox 长笛库偏差，约 −31.8 覆盖 432 Hz 基准；0 = 无偏移）",
+                    },
                 }),
                 true,
             ),
@@ -624,8 +937,17 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setTransportConfig"),
                     "metronomeEnabled": { "type": "boolean" },
-                    "countInBars": { "type": "integer", "minimum": 0, "maximum": 255, "description": "预备小节数" },
-                    "launchQuantization": { "type": "string", "enum": ["Off", "Bar", "TwoBars", "FourBars", "EightBars", "HalfBeat", "QuarterBeat", "EighthBeat", "SixteenthBeat"], "description": "启动量化（模型 serde 名）" },
+                    "countInBars": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255,
+                        "description": "预备小节数",
+                    },
+                    "launchQuantization": {
+                        "type": "string",
+                        "enum": ["Off", "Bar", "TwoBars", "FourBars", "EightBars", "HalfBeat", "QuarterBeat", "EighthBeat", "SixteenthBeat"],
+                        "description": "启动量化（模型 serde 名）",
+                    },
                 }),
                 true,
             ),
@@ -635,7 +957,12 @@ pub fn ops_items() -> Value {
                 &["kind", "bpm"],
                 json!({
                     "kind": kind("setTempo"),
-                    "bpm": { "type": "number", "minimum": MIN_BPM, "maximum": MAX_BPM, "description": "新速度（BPM；模型 `BpmOutOfRange` 判）" },
+                    "bpm": {
+                        "type": "number",
+                        "minimum": MIN_BPM,
+                        "maximum": MAX_BPM,
+                        "description": "新速度（BPM；模型 `BpmOutOfRange` 判）",
+                    },
                 }),
                 true,
             ),
@@ -647,7 +974,11 @@ pub fn ops_items() -> Value {
                     "kind": kind("setClipPlacementDuration"),
                     "trackId": id("摆放所在的音轨身份"),
                     "placementId": id("摆放身份"),
-                    "durationTicks": { "type": "integer", "minimum": 1, "description": "新长度（tick；0 由模型 `ZeroDuration` 拒绝）" },
+                    "durationTicks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "新长度（tick；0 由模型 `ZeroDuration` 拒绝）",
+                    },
                 }),
                 true,
             ),
@@ -659,7 +990,12 @@ pub fn ops_items() -> Value {
                     "kind": kind("setClipPlacementOffset"),
                     "trackId": id("摆放所在的音轨身份"),
                     "placementId": id("摆放身份"),
-                    "offsetSamples": { "type": "integer", "minimum": -4800, "maximum": 4800, "description": "新偏移（整数采样；48 kHz 下 ±100 ms；越界由模型 `ClipOffsetOutOfRange` 拒绝）" },
+                    "offsetSamples": {
+                        "type": "integer",
+                        "minimum": -4800,
+                        "maximum": 4800,
+                        "description": "新偏移（整数采样；48 kHz 下 ±100 ms；越界由模型 `ClipOffsetOutOfRange` 拒绝）",
+                    },
                 }),
                 true,
             ),
@@ -671,8 +1007,16 @@ pub fn ops_items() -> Value {
                     "kind": kind("setClipPlacementFade"),
                     "trackId": id("摆放所在的音轨身份"),
                     "placementId": id("摆放身份"),
-                    "fadeInTicks": { "type": ["integer", "null"], "minimum": 0, "description": "新淡入（tick；`null` = 不淡入；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）" },
-                    "fadeOutTicks": { "type": ["integer", "null"], "minimum": 0, "description": "新淡出（tick；`null` = 不淡出；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）" },
+                    "fadeInTicks": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "description": "新淡入（tick；`null` = 不淡入；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                    },
+                    "fadeOutTicks": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "description": "新淡出（tick；`null` = 不淡出；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                    },
                 }),
                 true,
             ),
@@ -683,7 +1027,10 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setTrackColor"),
                     "trackId": id("目标音轨身份"),
-                    "color": { "type": ["string", "null"], "description": "非空字符串 = 设值；null = 清除（缺键 ≠ 清除）" },
+                    "color": {
+                        "type": ["string", "null"],
+                        "description": "非空字符串 = 设值；null = 清除（缺键 ≠ 清除）",
+                    },
                 }),
                 true,
             ),
@@ -691,7 +1038,11 @@ pub fn ops_items() -> Value {
                 "setTrackSampler",
                 "给一条音轨绑定采样器定义文件（`null` = 解绑）。这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源）",
                 &["kind", "trackId", "sampler"],
-                json!({ "kind": kind("setTrackSampler"), "trackId": id("目标音轨身份"), "sampler": sampler_binding_schema() }),
+                json!({
+                    "kind": kind("setTrackSampler"),
+                    "trackId": id("目标音轨身份"),
+                    "sampler": sampler_binding_schema(),
+                }),
                 true,
             ),
             op(
@@ -721,7 +1072,10 @@ pub fn ops_items() -> Value {
                     "kind": kind("setClipPlacementLoop"),
                     "trackId": id("摆放所在的音轨身份"),
                     "placementId": id("摆放身份"),
-                    "loopEnabled": { "type": "boolean", "description": "是否启用循环（整体替换的一部分，必填）" },
+                    "loopEnabled": {
+                        "type": "boolean",
+                        "description": "是否启用循环（整体替换的一部分，必填）",
+                    },
                     "loopStartTick": uint("循环起点（摆放相对 tick，必填）"),
                     "loopEndTick": uint("循环终点（摆放相对 tick，不含；必填）"),
                 }),
@@ -769,7 +1123,10 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setClipGain"),
                     "clipId": id("目标音频片段身份（必须存在且内容是 Audio）"),
-                    "gainDb": { "type": "number", "description": "新增益 (dB)；任意有限值（模型没有 dB 范围），收窄到 f32 后非有限则拒" },
+                    "gainDb": {
+                        "type": "number",
+                        "description": "新增益 (dB)；任意有限值（模型没有 dB 范围），收窄到 f32 后非有限则拒",
+                    },
                 }),
                 true,
             ),
@@ -823,7 +1180,10 @@ pub fn ops_items() -> Value {
                             "additionalProperties": false,
                         },
                     },
-                    "lrcText": { "type": "string", "description": "LRC 文本形态：走模型既有 `parse_lrc`（按工程速度映射换算 tick），产物与 `lines` 形态一致。与 `lines` 恰好二选一" },
+                    "lrcText": {
+                        "type": "string",
+                        "description": "LRC 文本形态：走模型既有 `parse_lrc`（按工程速度映射换算 tick），产物与 `lines` 形态一致。与 `lines` 恰好二选一",
+                    },
                 }),
                 true,
             ),
@@ -833,7 +1193,10 @@ pub fn ops_items() -> Value {
                 &["kind", "timeSignature"],
                 json!({
                     "kind": kind("setTimeSignature"),
-                    "timeSignature": { "type": "string", "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`" },
+                    "timeSignature": {
+                        "type": "string",
+                        "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                    },
                 }),
                 true,
             ),
@@ -847,8 +1210,16 @@ pub fn ops_items() -> Value {
                         "type": ["object", "null"],
                         "description": "新调号对象或 null（清空调号）。`sharpsFlats` 为升降号数量（-7..=7，负数为降号，正数为升号，0 为 C 大调 / A 小调），`isMinor` 为是否小调（false = 大调, true = 小调）",
                         "properties": {
-                            "sharpsFlats": { "type": "integer", "minimum": -7, "maximum": 7, "description": "升降号数量（-7 到 +7：负数为降号，正数为升号，0 为 C 大调 / A 小调）" },
-                            "isMinor": { "type": "boolean", "description": "是否为小调（false = 大调 Major, true = 小调 Minor）" },
+                            "sharpsFlats": {
+                                "type": "integer",
+                                "minimum": -7,
+                                "maximum": 7,
+                                "description": "升降号数量（-7 到 +7：负数为降号，正数为升号，0 为 C 大调 / A 小调）",
+                            },
+                            "isMinor": {
+                                "type": "boolean",
+                                "description": "是否为小调（false = 大调 Major, true = 小调 Minor）",
+                            },
                         },
                         "required": ["sharpsFlats", "isMinor"],
                         "additionalProperties": false,
@@ -862,8 +1233,17 @@ pub fn ops_items() -> Value {
                 &["kind", "tick", "bpm"],
                 json!({
                     "kind": kind("setTempoPoint"),
-                    "tick": { "type": "integer", "minimum": 1, "description": "映射点 tick（≥ 1）。tick 0 属于工程速度本身，归 `setTempo` ⇒ `tempoMapZeroTick`" },
-                    "bpm": { "type": ["number", "null"], "minimum": 20.0, "maximum": 999.0, "description": "新 BPM（20.0..=999.0，越界 ⇒ `bpmOutOfRange`）或 `null` = 删除该映射点（点不存在 ⇒ `tempoPointNotFound`）" },
+                    "tick": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "映射点 tick（≥ 1）。tick 0 属于工程速度本身，归 `setTempo` ⇒ `tempoMapZeroTick`",
+                    },
+                    "bpm": {
+                        "type": ["number", "null"],
+                        "minimum": 20.0,
+                        "maximum": 999.0,
+                        "description": "新 BPM（20.0..=999.0，越界 ⇒ `bpmOutOfRange`）或 `null` = 删除该映射点（点不存在 ⇒ `tempoPointNotFound`）",
+                    },
                 }),
                 true,
             ),
@@ -873,8 +1253,15 @@ pub fn ops_items() -> Value {
                 &["kind", "tick", "timeSignature"],
                 json!({
                     "kind": kind("setTimeSignaturePoint"),
-                    "tick": { "type": "integer", "minimum": 1, "description": "映射点 tick（≥ 1）。tick 0 的拍号是顶层 `project.time_signature`，归 `setTimeSignature` ⇒ `tempoMapZeroTick`" },
-                    "timeSignature": { "type": ["string", "null"], "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`" },
+                    "tick": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "映射点 tick（≥ 1）。tick 0 的拍号是顶层 `project.time_signature`，归 `setTimeSignature` ⇒ `tempoMapZeroTick`",
+                    },
+                    "timeSignature": {
+                        "type": ["string", "null"],
+                        "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                    },
                 }),
                 true,
             ),
@@ -882,14 +1269,20 @@ pub fn ops_items() -> Value {
                 "setAutomationLane",
                 "写一条自动化泳道自己的属性，或 `remove:true` 取走它（目标音轨 = 顶层 `trackId`）",
                 &["kind", "lane"],
-                json!({ "kind": kind("setAutomationLane"), "lane": lane_object() }),
+                json!({
+                    "kind": kind("setAutomationLane"),
+                    "lane": lane_object(),
+                }),
                 false,
             ),
             op(
                 "removeAutomationPoint",
                 "取走泳道里的一个自动化点（`point` 里 `tick` 或 `pointId` 恰好一个）",
                 &["kind", "point"],
-                json!({ "kind": kind("removeAutomationPoint"), "point": point_object() }),
+                json!({
+                    "kind": kind("removeAutomationPoint"),
+                    "point": point_object(),
+                }),
                 true,
             ),
             op(
@@ -905,7 +1298,12 @@ pub fn ops_items() -> Value {
                 &["kind", "assetHash"],
                 json!({
                     "kind": kind("removeAsset"),
-                    "assetHash": { "type": "string", "description": "资产内容哈希（64 位 SHA-256 十六进制）", "minLength": 64, "maxLength": 64 },
+                    "assetHash": {
+                        "type": "string",
+                        "description": "资产内容哈希（64 位 SHA-256 十六进制）",
+                        "minLength": 64,
+                        "maxLength": 64,
+                    },
                 }),
                 true,
             ),
@@ -915,9 +1313,22 @@ pub fn ops_items() -> Value {
                 &["kind", "assetHash"],
                 json!({
                     "kind": kind("setAsset"),
-                    "assetHash": { "type": "string", "description": "资产内容哈希（64 位 SHA-256 十六进制）", "minLength": 64, "maxLength": 64 },
-                    "license": { "type": "string", "minLength": 1, "description": "许可标识（可选，但不能是空串）" },
-                    "originalPath": { "type": "string", "minLength": 1, "description": "原路径（可选，但不能是空串）" },
+                    "assetHash": {
+                        "type": "string",
+                        "description": "资产内容哈希（64 位 SHA-256 十六进制）",
+                        "minLength": 64,
+                        "maxLength": 64,
+                    },
+                    "license": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "许可标识（可选，但不能是空串）",
+                    },
+                    "originalPath": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "原路径（可选，但不能是空串）",
+                    },
                 }),
                 true,
             ),
@@ -925,7 +1336,10 @@ pub fn ops_items() -> Value {
                 "removeTrack",
                 "取走一条音轨本身（连带它的摆放与自动化泳道，并一起清掉它在路由图里的边与节点；主总线被拒）",
                 &["kind", "trackId"],
-                json!({ "kind": kind("removeTrack"), "trackId": id("要取走的音轨身份") }),
+                json!({
+                    "kind": kind("removeTrack"),
+                    "trackId": id("要取走的音轨身份"),
+                }),
                 true,
             ),
             op(
@@ -935,7 +1349,10 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setRoutingGain"),
                     "edgeId": id("路由边身份"),
-                    "value": { "type": ["number", "null"], "description": "目标增益（dB）；null = 单位增益（必填，缺键不是 null）" },
+                    "value": {
+                        "type": ["number", "null"],
+                        "description": "目标增益（dB）；null = 单位增益（必填，缺键不是 null）",
+                    },
                 }),
                 true,
             ),
@@ -948,8 +1365,15 @@ pub fn ops_items() -> Value {
                     "edgeId": id("新边身份"),
                     "sourceNode": id("源节点身份（必须已在 routing_graph.nodes 里）"),
                     "destinationNode": id("目标节点身份（必须已在 routing_graph.nodes 里）"),
-                    "edgeKind": { "type": "string", "enum": ["TrackToBus", "BusToMaster", "SendToAux", "Sidechain"], "description": "路由类型（模型 serde 名）；发送 = SendToAux" },
-                    "gainDb": { "type": ["number", "null"], "description": "可选；省略或 null = 单位增益，数字 = 该边增益（dB，必须有限）" },
+                    "edgeKind": {
+                        "type": "string",
+                        "enum": ["TrackToBus", "BusToMaster", "SendToAux", "Sidechain"],
+                        "description": "路由类型（模型 serde 名）；发送 = SendToAux",
+                    },
+                    "gainDb": {
+                        "type": ["number", "null"],
+                        "description": "可选；省略或 null = 单位增益，数字 = 该边增益（dB，必须有限）",
+                    },
                 }),
                 true,
             ),
@@ -957,7 +1381,10 @@ pub fn ops_items() -> Value {
                 "disconnectRouting",
                 "断开（取走）一条路由边；载荷为空",
                 &["kind", "edgeId"],
-                json!({ "kind": kind("disconnectRouting"), "edgeId": id("要断开的路由边身份") }),
+                json!({
+                    "kind": kind("disconnectRouting"),
+                    "edgeId": id("要断开的路由边身份"),
+                }),
                 true,
             ),
             op(
@@ -968,7 +1395,11 @@ pub fn ops_items() -> Value {
                     "kind": kind("addTrack"),
                     "trackId": id("新音轨身份（可选；省略 = 服务端确定性派生，显式重复 ⇒ CONFLICT/trackAlreadyExists）"),
                     "name": non_empty("音轨显示名"),
-                    "trackKind": { "type": "string", "enum": TRACK_KINDS.to_vec(), "description": "音轨类型（模型 serde 名）" },
+                    "trackKind": {
+                        "type": "string",
+                        "enum": TRACK_KINDS.to_vec(),
+                        "description": "音轨类型（模型 serde 名）",
+                    },
                 }),
                 true,
             ),
@@ -976,14 +1407,20 @@ pub fn ops_items() -> Value {
                 "addRoutingNode",
                 "把一个身份加进 `routing_graph.nodes`（不要求它是一条真实音轨）",
                 &["kind", "nodeId"],
-                json!({ "kind": kind("addRoutingNode"), "nodeId": id("节点身份") }),
+                json!({
+                    "kind": kind("addRoutingNode"),
+                    "nodeId": id("节点身份"),
+                }),
                 true,
             ),
             op(
                 "removeRoutingNode",
                 "从 `routing_graph.nodes` 取走一个节点（没有任何边引用它；主总线被拒）",
                 &["kind", "nodeId"],
-                json!({ "kind": kind("removeRoutingNode"), "nodeId": id("要取走的节点身份") }),
+                json!({
+                    "kind": kind("removeRoutingNode"),
+                    "nodeId": id("要取走的节点身份"),
+                }),
                 true,
             ),
             op(
@@ -992,28 +1429,41 @@ pub fn ops_items() -> Value {
                  多义响亮报错并给候选；两者都缺 / 并存都由解析器响亮拒绝，schema 的 \
                  `required` 表达不了二选一，只钉 `kind`）",
                 &["kind"],
-                json!({ "kind": kind("removeSection"), "sectionId": id("要取走的段落身份"), "sectionName": non_empty("要取走的段落名（与 `sectionId` 二选一）") }),
+                json!({
+                    "kind": kind("removeSection"),
+                    "sectionId": id("要取走的段落身份"),
+                    "sectionName": non_empty("要取走的段落名（与 `sectionId` 二选一）"),
+                }),
                 true,
             ),
             op(
                 "removeScene",
                 "取走一个场景",
                 &["kind", "sceneId"],
-                json!({ "kind": kind("removeScene"), "sceneId": id("要取走的场景身份") }),
+                json!({
+                    "kind": kind("removeScene"),
+                    "sceneId": id("要取走的场景身份"),
+                }),
                 true,
             ),
             op(
                 "setSection",
                 "写入一个曲式段落（`create:true` 新建，缺省更新；属性按合并语义施加）",
                 &["kind", "section"],
-                json!({ "kind": kind("setSection"), "section": section_object() }),
+                json!({
+                    "kind": kind("setSection"),
+                    "section": section_object(),
+                }),
                 true,
             ),
             op(
                 "setScene",
                 "写入一个场景（`create:true` 新建，缺省更新；属性按合并语义施加）",
                 &["kind", "scene"],
-                json!({ "kind": kind("setScene"), "scene": scene_object() }),
+                json!({
+                    "kind": kind("setScene"),
+                    "scene": scene_object(),
+                }),
                 true,
             ),
         ],
@@ -1069,7 +1519,10 @@ fn publish_envelope_clip(items: &mut Value) {
     items["x-envelope"] = json!({
         "clipIdRequiredKinds": ENVELOPE_CLIP_KINDS,
         "clipIdIgnoredKinds": ignored,
-        "alsoRequiredWhen": { "placement": "任何 `placement` 在场（摆放编辑要核对它引用的片段）", "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）" },
+        "alsoRequiredWhen": {
+            "placement": "任何 `placement` 在场（摆放编辑要核对它引用的片段）",
+            "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）",
+        },
         "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略",
     });
 }
