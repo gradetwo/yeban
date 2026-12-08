@@ -246,6 +246,56 @@ impl Clipper {
     }
 }
 
+/// 块级预计算的削波曲线常数（把 3 次 `db_to_gain` 与 2 次 `sanitised` 提出逐样本循环）。
+#[derive(Clone, Copy)]
+struct ClipperCurve {
+    drive_gain: f32,
+    ceiling: f32,
+    knee_start: f32,
+    knee_db: f32,
+    width: f32,
+    mix: f32,
+    dry: f32,
+}
+
+impl ClipperCurve {
+    #[inline]
+    fn from_sanitised(params: ClipperParams) -> Self {
+        let drive_gain = db_to_gain(params.drive_db);
+        let ceiling = db_to_gain(params.ceiling_db);
+        let knee_start = ceiling * db_to_gain(-params.knee_db);
+        let width = ceiling - knee_start;
+        Self {
+            drive_gain,
+            ceiling,
+            knee_start,
+            knee_db: params.knee_db,
+            width,
+            mix: params.mix,
+            dry: 1.0 - params.mix,
+        }
+    }
+
+    #[inline]
+    fn shape_mixed(self, x: f32) -> f32 {
+        let x = finite_or_zero(x);
+        let v = x * self.drive_gain;
+        let a = v.abs();
+        let wet = if a <= 0.0 {
+            0.0
+        } else if a <= self.knee_start {
+            v
+        } else if self.knee_db <= 0.0 {
+            self.ceiling.copysign(v)
+        } else {
+            let shaped = self.knee_start
+                + self.width * (1.0 - libm::expf(-(a - self.knee_start) / self.width));
+            shaped.copysign(v)
+        };
+        self.dry * x + self.mix * wet
+    }
+}
+
 /// 单声道一小块：过采样往返 + 高率域曲线/干湿。
 fn process_channel(
     params: &ClipperParams,
@@ -265,28 +315,31 @@ fn process_channel(
     {
         return;
     }
+    let curve = ClipperCurve::from_sanitised(params);
     if stage_count == 0 {
         for slot in data.iter_mut() {
-            *slot = clipper_shape_mixed(params, *slot);
+            *slot = curve.shape_mixed(*slot);
         }
         return;
     }
     let n = data.len();
-    buf_a[..n].copy_from_slice(data);
-    let mut cur = n;
-    for stage in stages.iter_mut().take(stage_count) {
-        stage.upsample(&buf_a[..cur], &mut buf_b[..cur * 2], scratch);
-        buf_a[..cur * 2].copy_from_slice(&buf_b[..cur * 2]);
+    let mut src: &mut [f32] = buf_a;
+    let mut dst: &mut [f32] = buf_b;
+    stages[0].upsample(data, &mut src[..n * 2], scratch);
+    let mut cur = n * 2;
+    for stage in stages.iter_mut().take(stage_count).skip(1) {
+        stage.upsample(&src[..cur], &mut dst[..cur * 2], scratch);
+        core::mem::swap(&mut src, &mut dst);
         cur *= 2;
     }
-    for slot in buf_a[..cur].iter_mut() {
-        *slot = clipper_shape_mixed(params, *slot);
+    for slot in src[..cur].iter_mut() {
+        *slot = curve.shape_mixed(*slot);
     }
-    for stage in stages.iter_mut().take(stage_count).rev() {
-        stage.downsample(&buf_a[..cur], &mut buf_b[..cur / 2], scratch);
-        buf_a[..cur / 2].copy_from_slice(&buf_b[..cur / 2]);
+    for stage in stages.iter_mut().take(stage_count).skip(1).rev() {
+        stage.downsample(&src[..cur], &mut dst[..cur / 2], scratch);
+        core::mem::swap(&mut src, &mut dst);
         cur /= 2;
     }
-    debug_assert_eq!(cur, n);
-    data.copy_from_slice(&buf_a[..n]);
+    debug_assert_eq!(cur, n * 2);
+    stages[0].downsample(&src[..cur], data, scratch);
 }

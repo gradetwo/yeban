@@ -822,57 +822,84 @@ impl TransientShaper {
         let attack = params.attack_amt;
         let sustain = params.sustain_amt;
         let neutral = attack == 0.0 && sustain == 0.0;
-        for i in 0..frames {
-            let raw = [finite_or_zero(left[i]), finite_or_zero(right[i])];
-            let mut wet = [0.0f32; 2];
-            for (channel, slot) in wet.iter_mut().enumerate() {
-                let r0 = self.rect[channel][0]
-                    + rect_coeff * (raw[channel].abs() - self.rect[channel][0]);
-                let r0 = if r0.abs() < f32::MIN_POSITIVE {
-                    0.0
+        let attack_log2 = attack * ATTACK_DB * DB_TO_LOG2;
+        let sustain_log2 = sustain * SUSTAIN_DB * DB_TO_LOG2;
+        let (mut l_r0, mut l_r1) = (self.rect[0][0], self.rect[0][1]);
+        let (mut r_r0, mut r_r1) = (self.rect[1][0], self.rect[1][1]);
+        let (mut l_fast, mut r_fast) = (self.fast[0], self.fast[1]);
+        let (mut l_slow, mut r_slow) = (self.slow[0], self.slow[1]);
+
+        #[inline(always)]
+        fn flush_denorm(x: f32) -> f32 {
+            if x.abs() < f32::MIN_POSITIVE { 0.0 } else { x }
+        }
+
+        if neutral {
+            for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+                let lx = finite_or_zero(*l_slot);
+                let rx = finite_or_zero(*r_slot);
+                l_r0 = flush_denorm(l_r0 + rect_coeff * (lx.abs() - l_r0));
+                l_r1 = flush_denorm(l_r1 + rect_coeff * (l_r0 - l_r1));
+                l_fast = flush_denorm(l_fast + fast_coeff * (l_r1 - l_fast));
+                l_slow = flush_denorm(l_slow + slow_coeff * (l_fast - l_slow));
+
+                r_r0 = flush_denorm(r_r0 + rect_coeff * (rx.abs() - r_r0));
+                r_r1 = flush_denorm(r_r1 + rect_coeff * (r_r0 - r_r1));
+                r_fast = flush_denorm(r_fast + fast_coeff * (r_r1 - r_fast));
+                r_slow = flush_denorm(r_slow + slow_coeff * (r_fast - r_slow));
+
+                *l_slot = lx;
+                *r_slot = rx;
+            }
+        } else {
+            for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+                let lx = finite_or_zero(*l_slot);
+                let rx = finite_or_zero(*r_slot);
+                l_r0 = flush_denorm(l_r0 + rect_coeff * (lx.abs() - l_r0));
+                l_r1 = flush_denorm(l_r1 + rect_coeff * (l_r0 - l_r1));
+                l_fast = flush_denorm(l_fast + fast_coeff * (l_r1 - l_fast));
+                l_slow = flush_denorm(l_slow + slow_coeff * (l_fast - l_slow));
+
+                r_r0 = flush_denorm(r_r0 + rect_coeff * (rx.abs() - r_r0));
+                r_r1 = flush_denorm(r_r1 + rect_coeff * (r_r0 - r_r1));
+                r_fast = flush_denorm(r_fast + fast_coeff * (r_r1 - r_fast));
+                r_slow = flush_denorm(r_slow + slow_coeff * (r_fast - r_slow));
+
+                let l_diff = l_fast - l_slow;
+                let l_exp = if l_diff > 0.0 {
+                    attack_log2 * l_diff / l_fast.max(1e-6)
+                } else if l_diff < 0.0 {
+                    sustain_log2 * l_diff / l_slow.max(1e-6)
                 } else {
-                    r0
-                };
-                let r1 = self.rect[channel][1] + rect_coeff * (r0 - self.rect[channel][1]);
-                let r1 = if r1.abs() < f32::MIN_POSITIVE {
                     0.0
-                } else {
-                    r1
                 };
-                let fast = self.fast[channel] + fast_coeff * (r1 - self.fast[channel]);
-                let fast = if fast.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    fast
-                };
-                let slow = self.slow[channel] + slow_coeff * (fast - self.slow[channel]);
-                let slow = if slow.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    slow
-                };
-                self.rect[channel][0] = r0;
-                self.rect[channel][1] = r1;
-                self.fast[channel] = fast;
-                self.slow[channel] = slow;
-                let scale = 1.0 / fast.max(slow).max(1e-6);
-                let db = if neutral {
-                    0.0
-                } else if fast > slow {
-                    attack * (fast - slow) * scale * ATTACK_DB
-                } else {
-                    sustain * (fast - slow) * scale * SUSTAIN_DB
-                };
-                let gain = if db == 0.0 {
+                let l_gain = if l_exp == 0.0 {
                     1.0
                 } else {
-                    exp2(db * DB_TO_LOG2).clamp(0.0, MAX_TRANSIENT_GAIN)
+                    exp2(l_exp).clamp(0.0, MAX_TRANSIENT_GAIN)
                 };
-                *slot = raw[channel] * gain;
+
+                let r_diff = r_fast - r_slow;
+                let r_exp = if r_diff > 0.0 {
+                    attack_log2 * r_diff / r_fast.max(1e-6)
+                } else if r_diff < 0.0 {
+                    sustain_log2 * r_diff / r_slow.max(1e-6)
+                } else {
+                    0.0
+                };
+                let r_gain = if r_exp == 0.0 {
+                    1.0
+                } else {
+                    exp2(r_exp).clamp(0.0, MAX_TRANSIENT_GAIN)
+                };
+
+                *l_slot = lx * l_gain;
+                *r_slot = rx * r_gain;
             }
-            left[i] = wet[0];
-            right[i] = wet[1];
         }
+        self.rect = [[l_r0, l_r1], [r_r0, r_r1]];
+        self.fast = [l_fast, r_fast];
+        self.slow = [l_slow, r_slow];
     }
 }
 
