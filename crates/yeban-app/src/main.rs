@@ -872,6 +872,12 @@ fn run_gui(
         .map(yeban_app::mcp_mount::InProcessMcp::engine_readings_handle);
     let engine_handle = engine.engine_handle();
     host::apply_transport(&ui, engine_handle.borrow().transport());
+    // T-FIX-2013524：控制面会话的 `session` 段必须是**现行走带**，不是打开工程时的
+    // `stopped / 0`。这里先注入一次冷/初始读数；之后由 60Hz 心跳每跳刷新。
+    #[cfg(feature = "in-process-mcp")]
+    if let Some(handle) = engine_readings_handle.as_ref() {
+        yeban_app::mcp_mount::publish_session_transport(handle, engine_handle.borrow().transport());
+    }
     // -----------------------------------------------------------------------
     // 60Hz 主线程心跳：**编辑 ⇒ 发声** 的发布点 ＋ 退役回收 ＋ **电平抽干**
     // -----------------------------------------------------------------------
@@ -1073,6 +1079,17 @@ fn run_gui(
                         tick =
                             production.tick(&ui_tick, &view_tick.borrow(), mark, project.as_ref());
                     }
+                }
+                // T-FIX-2013524：把**现行走带**写进控制面会话（`yeban_query_engine_state`
+                // 的 `session.isPlaying` / `playheadTicks`）。与 `apply_transport` 同一个
+                // `TransportReading`、同一跳：UI 与 MCP 不可能各说一套。
+                #[cfg(feature = "in-process-mcp")]
+                if let Some(handle) = readings_tick.as_ref() {
+                    let engine = production.engine_handle();
+                    yeban_app::mcp_mount::publish_session_transport(
+                        handle,
+                        engine.borrow().transport(),
+                    );
                 }
                 // 新 UI 的显示态(is-playing / timecode / 电平 / 播放头)与
                 // 契约面(旧接线写入)对齐; 数据数组同名, apply_view 已直接驱动组件树。
