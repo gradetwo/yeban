@@ -14,7 +14,7 @@
 ## 背景
 
 `ADR-0033` 落地的是一条**全局**均匀切分：`voiceSubdivision: N` 把**每个**和声声部的
-每个 `ChordSpan` 切成 N 条。实测（`section_build.rs:1322` `theory_contents`）该参数
+每个 `ChordSpan` 切成 N 条。实测（`section_build.rs::theory_contents`，当前约 :2284）该参数
 被原样传进 3/4 声部的循环 ⇒ 三个声部**必然同粒度**。
 
 审计 G8 的原始诉求与此不符。它举的形状是"**bass 切 8、pad 持续**"（`ADR-0033` D4
@@ -26,11 +26,11 @@
 
 | 事实 | 证据 |
 | --- | --- |
-| 声部名是**闭合小集合**：3 声部 `["Bass","Alto","Soprano"]`、4 声部 `["Bass","Tenor","Alto","Soprano"]` | `section_build.rs:161`、`:164` |
-| 声部在 `theory_contents` 里按**下标** `0..voice_count` 迭代，下标即 `preset_parts` 的顺序 | `section_build.rs:1349`、`plan_with_options:1641` |
-| 每个声部的 id 种子已含 `{voice}` 下标 ⇒ 改一个声部的粒度**不会**与另一个声部撞身份 | `section_build.rs:1361-1365` |
-| `voice_count` 只数**和声声部**（鼓/旋律在其后 `push`，不在这段循环里） | `section_build.rs:1690-1748` |
-| `PlanOptions` 是生成时临时结构，⛔ 不落 `yeban-model` | `section_build.rs:1084-1101` |
+| 声部名是**闭合小集合**：3 声部 `["Bass","Alto","Soprano"]`、4 声部 `["Bass","Tenor","Alto","Soprano"]` | `section_build.rs::PARTS_THREE` / `::PARTS_FOUR`（当前约 :178、:181） |
+| 声部在 `theory_contents` 里按**下标** `0..voice_count` 迭代，下标即 `preset_parts` 的顺序 | `theory_contents` 内的 `Ok((0..voice_count)`（当前约 :2351）与 `section_build.rs::plan_with_options`（当前约 :2814） |
+| 每个声部的 id 种子已含 `{voice}` 下标 ⇒ 改一个声部的粒度**不会**与另一个声部撞身份 | `theory_contents` 内的 `theory-note:` 两段/三段式种子格式（当前约 :2368、:2370） |
+| `voice_count` 只数**和声声部**（鼓/旋律在其后 `push`，不在这段循环里） | `plan_with_options` 以 `harmony_parts.len()` 作 `voice_count` 传给 `theory_contents`，鼓/旋律在其后 `contents.push(...)`（当前约 :3042-3183） |
+| `PlanOptions` 是生成时临时结构，⛔ 不落 `yeban-model` | `section_build.rs::PlanOptions`（当前约 :1244-1387） |
 
 ⇒ 缺口不在能力，在**给值的形状**：一个数 ⇒ 所有声部；需要"按声部给数"。
 
@@ -94,7 +94,7 @@
 ### D4 不在本票范围（登记，不发明）
 
 1. **旋律的每小节 onset 网格**：旋律走 `rhythm_grid(_, THEORY_ONSETS_PER_BAR=16)`
-   （`section_build.rs:1493`），把 16 变成可传值是**另一个参数**，且它与
+   （`melody_contents` 内的 `GenreRule::rhythm_grid`，当前约 :2698；常量 `THEORY_ONSETS_PER_BAR` 当前约 :242），把 16 变成可传值是**另一个参数**，且它与
    `melody_over_chords` 的选音相互耦合（判据 `melody_stays_on_the_genre_grid_and_in_range_in_a_dag`
    钉着网格对齐）—— 另立一票。
 2. **切分内的重音模式**（哪些切点有力差）= `ADR-0033` D4 第 3 条，会改力度面，
