@@ -145,14 +145,14 @@ AABA & 记忆负担小，收束干净，适合短篇 & 三遍 A 容易平；B �
   \item 先写结构表：例如 A 段第 1--8 小节、A' 段第 9--16 小节、B 段第 17--24 小节、A'' 段第 25--32 小节。把每段的功能（陈述/确认/离开/回来）写在后面。
   \item 选中一个片段，按 \texttt{Ctrl+C} 复制、\texttt{Ctrl+V} 粘贴；粘贴的落点是当前选中轨道的播放头位置，多个片段会保留彼此的相对间距。\texttt{Ctrl+X} 是剪切。
   \item 如果只想把选中的片段原样接在后面，按 \texttt{Ctrl+D}：没有音符选区时，它会复制编曲区选中的片段，副本从原片段结束处开始，并在片段名后加“ (Copy)”。注意：如果钢琴卷帘里还有音符选区，\texttt{Ctrl+D} 优先复制音符，不会复制整段。
-  \item 用轨道头或混音台确认每条轨道的角色（鼓、贝斯、和弦、旋律）。要改轨道名时，在轨道头右键菜单里选「重命名当前选中轨道」（也可按 \texttt{F2}），轨道头出现内联输入框；要改片段名时，在编曲区对片段点右键，选「重命名片段」。新片段自动命名为 \texttt{Clip 1}、\texttt{Clip 2} 等。MCP 的 \texttt{setTrackName} / \texttt{setClipName} 仍可使用。
-  \item 编曲区顶部的段落带会显示工程里已有的 \texttt{sections}（名称、颜色、起止位置）；点击段落卡片可把播放头定位到该段起点。当前 GUI 不能在段落带上新建、拖动或改名，段落数据要由工程文件或 MCP 的 \texttt{setSection} 提供。
+  \item 用轨道头或混音台确认每条轨道的角色（鼓、贝斯、和弦、旋律）。要改轨道名时，在轨道头右键菜单里选「重命名当前选中轨道」（也可按 \texttt{F2}），轨道头出现内联输入框；要改片段名时，在编曲区对片段点右键，选「重命名片段」。新片段自动命名为 \texttt{Clip 1}、\texttt{Clip 2} 等。MCP \texttt{yeban\_edit\_notes} 的 \texttt{setTrackName} / \texttt{setClipName} op 仍可使用。
+  \item 编曲区顶部的段落带会显示工程里已有的 \texttt{sections}（名称、颜色、起止位置）；点击段落卡片可把播放头定位到该段起点。当前 GUI 不能在段落带上新建、拖动或改名，段落数据要由工程文件或 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setSection} op 提供。
   \item 打开总览条，确认段落分界线与小节号对得上；如果段落带为空，说明这个工程还没有 \texttt{sections}，不要把它当成“界面坏了”。
 \end{enumerate}
 
 \screenshot{arrangement-aaba-structure}{编曲区 AABA 段落结构}
 
-\textbf{范围说明：}夜半当前没有自动曲式分析、段落识别、段落自动命名，也没有“按结构生成整曲”的功能；段落带只读取工程里已有的 \texttt{sections}，不会从音频或 MIDI 自动推断。片段复制只复制编排位置与片段引用，不会自动改写歌词、配器或和弦；结构判断仍要靠耳朵与手动排版。
+\textbf{范围说明：}夜半当前没有自动曲式分析、段落识别、段落自动命名，也没有“按结构生成整曲”的功能；段落带只读取工程里已有的 \texttt{sections}，不会从音频或 MIDI 自动推断。片段复制会新建片段条目并逐音符 clone，音符级 \texttt{syllable} 随内容复制；仅工程顶层 \texttt{lyrics} 时间轴不复制，配器或和弦也不会自动改写；结构判断仍要靠耳朵与手动排版。
 
 \section{名曲里的曲式与能量台阶}
 

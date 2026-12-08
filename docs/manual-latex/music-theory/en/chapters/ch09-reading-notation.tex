@@ -86,7 +86,7 @@ Dotted quarter & 1.5 & --- & Adds half; often paired with an eighth \\
 Table 9-1: common notes, rests, and their values in 4/4. Dots and ties change the sounding length; count them separately when reading.
 \end{center}
 
-A time signature sits at the start of the staff: the top number is beats per bar, the bottom number is the beat unit. 4/4 means four beats per bar with the quarter note as one beat; 6/8 means six beats per bar with the eighth note as one beat. The time signature is not tempo; tempo comes from BPM or a tempo mark. 120 BPM in 4/4 means 120 quarter notes per minute; 120 BPM in 6/8 means 120 eighth notes per minute.
+A time signature sits at the start of the staff: the top number is beats per bar, the bottom number is the beat unit. 4/4 means four beats per bar with the quarter note as one beat; 6/8 means six beats per bar with the eighth note as one beat. The time signature is not tempo; tempo comes from BPM or a tempo mark. 120 BPM in 4/4 means 120 quarter notes per minute; 120 BPM in 6/8 means 240 eighth notes per minute. Yeban always counts BPM in quarter notes.
 
 \section{Key signatures, dynamics, and expression}
 
@@ -119,7 +119,7 @@ Table 9-2: Common dynamics and expression marks. Recognize the symbol first, the
 
 Jianpu uses 1--7 for the seven natural scale degrees and 0 for a rest; a dot above or below the number raises or lowers the octave, and a line under the number halves the duration. It is good for singing instruction, folk music, and quick charts: the numbers map directly to solfège, and transposition is easy to see. Its weakness is that it lacks the staff's fixed pitch positions and voicing information; inversions, dense harmony, and multiple voices are harder to read than on a staff.
 
-TAB (guitar tablature) uses strings and frets: six lines for six strings, with a number on each line giving the fret. It is good for guitar and bass players because it says where to put a finger, but it does not directly give pitch names, register, or harmonic function, and instruments with different tunings cannot share one TAB. TAB is not a simpler staff; it is a different playing coordinate.
+TAB (guitar tablature) uses strings and frets: six lines for the six strings of a six-string guitar (bass uses four or five lines), with a number on each line giving the fret. It is good for guitar players because it says where to put a finger, but it does not directly give pitch names, register, or harmonic function, and instruments with different tunings cannot share one TAB. TAB is not a simpler staff; it is a different playing coordinate.
 
 None of the three replaces the others: the staff is best for fixed pitch and multiple voices, jianpu for solfège and teaching, TAB for specific instrumental fingering. When writing, you might sketch a melody in jianpu, check harmony on a staff, and give the guitarist a TAB; in Yeban, all of them eventually become pitch rows and durations.
 
@@ -135,7 +135,7 @@ Yeban currently has no built-in staff view, but MusicXML import is available: fr
   \item Convert dynamics to velocity; write crescendo/diminuendo as a gradual change over a passage; shorten staccato notes and leave gaps; make slurred notes overlap or at least connect. The roll does not read notation marks, so all of this is manual.
 \end{enumerate}
 
-\screenshot{piano-roll-staff-mapping}{Staff note names mapped to piano-roll rows}{Staff note names mapped to piano-roll rows}
+\screenshot{piano-roll-staff-mapping}{Piano-roll pitch rows and keyboard}{Piano-roll pitch rows and keyboard}
 
 \textbf{Scope note:} Yeban has no staff, jianpu, or TAB display and no automatic score recognition, but MusicXML import is available (command line or File menu); the piano roll shows pitch rows, durations, and velocity only, not clefs, key signatures, dynamics, or slurs. You must do the translation yourself; the app will not decide whether a note should be raised by the key signature, and it will not turn staccato into short notes automatically.
 

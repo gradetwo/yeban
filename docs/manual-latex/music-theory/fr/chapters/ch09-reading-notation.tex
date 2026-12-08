@@ -86,7 +86,7 @@ Noire pointée & 1,5 & --- & Ajoute la moitié ; souvent associée à une croche
 Tableau 9-1: notes communes, repos et leurs valeurs en 4/4. Les points et les liens changent la longueur du son; les compter séparément lors de la lecture.
 \end{center}
 
-Une signature de temps est au début de l'équipe : le numéro supérieur est beats par barre, le numéro inférieur est l'unité beat. 4/4 signifie quatre battements par barre avec la note de quart comme un battement; 6/8 signifie six battements par barre avec la huitième note comme un battement. La signature de temps n'est pas le tempo; le tempo vient de BPM ou d'une marque de tempo. 120 BPM en 4/4 signifie 120 quarts de notes par minute; 120 BPM en 6/8 signifie 120 huitièmes notes par minute.
+Une signature de temps est au début de l'équipe : le numéro supérieur est beats par barre, le numéro inférieur est l'unité beat. 4/4 signifie quatre battements par barre avec la note de quart comme un battement; 6/8 signifie six battements par barre avec la huitième note comme un battement. La signature de temps n'est pas le tempo; le tempo vient de BPM ou d'une marque de tempo. 120 BPM en 4/4 signifie 120 quarts de notes par minute; 120 BPM en 6/8 signifie 240 huitièmes notes par minute. Yeban compte toujours les BPM en noires (quarts de note).
 
 \section{Signatures, dynamique et expression clés}
 
@@ -118,7 +118,7 @@ Demi-cercle au-dessus de la note & fermata & Tenir la note ou le silence ; la du
 
 Jianpu utilise 1-7 pour les sept degrés d'échelle naturelle et 0 pour un repos; un point au-dessus ou au-dessous du nombre élève ou abaisse l'octave, et une ligne sous le nombre réduit de moitié la durée. Il est bon pour l'instruction du chant, la musique folklorique, et les graphiques rapides: les chiffres carte directement au solfège, et la transposition est facile à voir. Sa faiblesse est qu'il lui manque les positions fixes de hauteur de la portée et l'information sur les voix ; les renversements, l'harmonie dense et les voix multiples sont plus difficiles à lire que sur une portée.
 
-TAB (guitar tablature) utilise des cordes et des frettes : six lignes pour six cordes, avec un nombre sur chaque ligne donnant la frette. Il est bon pour les guitaristes et les bassistes car il dit où mettre un doigt, mais il ne donne pas directement des noms de pas, de registre, ou de fonction harmonique, et les instruments avec différents réglages ne peuvent pas partager un TAB. TAB n'est pas une portée plus simple, c'est une autre coordination de jeu.
+TAB (guitar tablature) utilise des cordes et des frettes : six lignes pour les six cordes d'une guitare à six cordes (la basse utilise quatre ou cinq lignes), avec un nombre sur chaque ligne donnant la frette. Il est bon pour les guitaristes car il dit où mettre un doigt, mais il ne donne pas directement des noms de pas, de registre, ou de fonction harmonique, et les instruments avec différents réglages ne peuvent pas partager un TAB. TAB n'est pas une portée plus simple, c'est une autre coordination de jeu.
 
 Aucun des trois ne remplace les autres : la portée est la meilleure pour les hauteurs fixes et les voix multiples, le jianpu pour le solfège et l'enseignement, le TAB pour le doigté propre à l'instrument. En écrivant, vous pourriez dessiner une mélodie en jianpu, vérifier l'harmonie sur une portée, et donner au guitariste un TAB ; dans Yeban, tout devient rangées du piano-roll et durées.
 
@@ -134,7 +134,7 @@ Yeban n'a actuellement aucune vue de portée intégrée, mais l'importation Musi
 \item Convertir la dynamique en vitesse; écrire crescendo/diminuendo comme un changement progressif sur un passage; raccourcir les notes staccato et laisser des lacunes ; faire se chevaucher les notes legato, ou au moins les relier. Le rouleau ne lit pas les marques de notation, donc tout cela est manuel.
 \end{enumerate}
 
-\screenshot{piano-roll-staff-mapping}{Noms des notes de la portée reportés sur les lignes du piano-roll}{Noms des notes de la portée reportés sur les lignes du piano-roll}
+\screenshot{piano-roll-staff-mapping}{Lignes de hauteur et clavier du piano-roll}{Lignes de hauteur et clavier du piano-roll}
 
 \textbf{Note de la portée :} Yeban n'a pas d'affichage de portée, de jianpu ou de TAB, ni de reconnaissance automatique des partitions, mais l'importation MusicXML existe (en ligne de commande ou par le menu Fichier) ; le piano-roll affiche seulement les lignes de pas, les durées et la vitesse, pas les clés, les signatures clés, la dynamique ou les liaisons. Vous devez faire la traduction vous-même ; l'application ne décidera pas si une note doit être élevée par la signature de clé, et elle ne transformera pas staccato automatiquement en petites notes.
 
