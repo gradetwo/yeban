@@ -1268,7 +1268,6 @@ fn the_conductor_track_documentation_matches_the_written_bytes() {
         "TrackName 之后紧跟 EndOfTrack"
     );
 }
-/// 判据 (R115 ＋ **R160**): 判据里**不许**把"针"绑定成变量再去搜索同一份被
 
 /// 数一份 SMF 里的歌词元事件（`FF 05`）：`(tick, 文本字节)`，按文件顺序。
 fn lyric_events(bytes: &[u8]) -> Vec<(u64, Vec<u8>)> {
