@@ -518,9 +518,10 @@ impl CommitGraph {
                     embedded: commit.id,
                 });
             }
-            let Some(&declared) = self.depths.get(key) else {
-                return Err(CommitGraphError::DepthMissing { commit: *key });
-            };
+            let &declared = some_or_return!(
+                self.depths.get(key),
+                Err(CommitGraphError::DepthMissing { commit: *key })
+            );
             // 只读父提交**声明的**深度（不用任何推导值），因此迭代顺序不影响结论。
             let mut deepest_parent: Option<u64> = None;
             for parent in &commit.parents {
@@ -1213,9 +1214,7 @@ impl CommitGraph {
             .collect();
         order.sort_by_key(|(_, depth)| *depth);
         for (id, _) in order {
-            let Some(commit) = self.commits.get_mut(&id) else {
-                continue;
-            };
+            let commit = some_or_continue!(self.commits.get_mut(&id));
             commit.parents.retain(|parent| !pruned.contains(parent));
             let depth = commit
                 .parents
