@@ -46,13 +46,6 @@ pub const REQUIRED_CAPABILITIES: &[&str] = &[
     "edit.v1",
 ];
 
-/// 自测记录里认可的最低构建提交（设计稿 §2.1：9ef45f9 或更新且过自测）。
-///
-/// ⚠ 上游 API 分支移动快，提交号只作**下限提示**，不作硬门：
-/// 真正的门是自测记录（§6.3）——构建提交号只在自测记录里点名，
-/// 不凭号段放行或拒绝。
-pub const MIN_BUILD_COMMIT: &str = "9ef45f9";
-
 /// 已启动并握手完成的服务端会话。
 pub struct ServerSession {
     /// 客户端（已完成 `session.hello`）。

@@ -20,9 +20,10 @@ VST3 路走不通（宿主调研 2026-11-06：插件能加载但无参数通道�
 
 ### D1：新 crate `yeban-otcp` 拥有驱动；`yeban-mcp` 只做薄适配层；`yeban-plugin-host` 不动
 
-- `yeban-otcp`：8 个模块（client / discovery / supervisor / pipeline /
-  recovery / measure / config / error），依赖只有 `std` + `serde_json`
-  （无 tokio——MCP 工具本就跑在工作线程上；SVS 客户端同款阻塞式）。
+- `yeban-otcp`：9 个模块（client / discovery / supervisor / pipeline /
+  recovery / measure / config / error / wav，`lib.rs:40` 的 `pub mod wav`），
+  依赖为 `std` + `serde` + `serde_json`（Windows 另 `windows-sys`，见
+  `Cargo.toml`；无 tokio——MCP 工具本就跑在工作线程上；SVS 客户端同款阻塞式）。
 - `yeban-mcp`：`src/domain/otcp.rs` 适配层（实参关、片段解析、源制备、
   后台线程提交、收据轮询、提案交付、`fault_for` 唯一错误映射）。
 - `yeban-model`：只加一个 `Op::SetClipAsset`（换音频片段的资产引用；
@@ -34,8 +35,8 @@ VST3 路走不通（宿主调研 2026-11-06：插件能加载但无参数通道�
 
 - 任务 temp 目录（`yeban-otcp/<job_id>/`）+ 控制目录（0700 校验）；
   启动 nonce 每任务新鲜（16–128 字符，永不记日志）；`session.hello`
-  2000 ms 内；`session.info` 门：7 项必需能力 + 构建提交 ≥ 9ef45f9
-  （下限提示，**自测记录才是真门**）。
+  2000 ms 内；`session.info` 门：**7 项必需能力**（构建提交只作为收据事实，
+  不做提交号大小比较；**自测记录才是真门**）。
 - 关闭全路径一致：取消未终态任务 → 等终态 → 消模态 → `app.quit` →
   等 10 秒 → SIGTERM → 等 5 秒 → SIGKILL → 回收 → 删 temp 目录。
   `Drop` 守卫兜底杀子进程。
@@ -125,11 +126,14 @@ P0-1 逐 chunk HiFi-GAN ONNX 后端、GUI/实时校正、暖池、多 clip、检
 - `crates/yeban-otcp/tests/mock_server.rs`：9 组（mock 服务端）。
 - `crates/yeban-otcp/tests/real_binary.rs`：13 组 `#[ignore]`（T1–T13，
   需真二进制；交接见 `crates/yeban-otcp/tests/REAL_BINARY_HANDOVER.md`）。
-- `crates/yeban-mcp/tests/otcp_tools.rs`：10 组（MCP 适配层）。
+- `crates/yeban-mcp/tests/otcp_tools.rs`：11 组（MCP 适配层）。
 - `cargo clippy -p yeban-otcp -p yeban-mcp --all-targets -- -D warnings` 零告警；
   `cargo fmt --check` 干净；`cargo deny check` 干净（零新增依赖）。
-- 工具总数 38 → 41（`tools.rs` / schema / `param_bounds_guard` /
-  `fault_vocabulary` / `op_reachability` 五处同步钉住）。
+- 工具总数 38 → **55**（`TOOL_COUNT = DOCUMENTED 10 + EXTENSION 45`，活尖端
+  `tools.rs` 常量为准）。计数由 `crates/yeban-mcp/tests/contract.rs`、
+  `tests/extension_tools.rs`、`tests/props_176.rs` 三份 guard 同步钉住；
+  ⛔ 不再声称存在 `schema.rs` 源码文件（schema 是 `schemas/mcp-tools.schema.json`
+  与生成面，不是 `.rs`）。
 
 ## 待决
 

@@ -12,7 +12,8 @@
 //! * OpenTune 是 AGPL-3.0，夜半是 GPL-3.0-only；本 crate 只驱动
 //!   用户提供的 Standalone 子进程，⛔ 不链接、不嵌入 OpenTune 代码，
 //!   许可边界干净；
-//! * 依赖只有 `std` + `serde_json`（`cargo deny check` 无新增依赖）。
+//! * 依赖只有 `std` + `serde` + `serde_json`（Windows 另 `windows-sys`，
+//!   见 `Cargo.toml`；`cargo deny check` 无新增第三方依赖树）。
 //!
 //! # 设计
 //!
@@ -21,7 +22,7 @@
 //! 模块：`client`（JSON-RPC）/ `discovery`（发现文件）/
 //! `supervisor`（进程监管）/ `pipeline`（校正流水线）/
 //! `recovery`（模态框恢复）/ `measure`（量测门）/
-//! `config`（配置与自测记录）/ `error`（错误分类）。
+//! `config`（配置与自测记录）/ `error`（错误分类）/ `wav`（PCM 读写）。
 //!
 //! # 失败语义
 //!

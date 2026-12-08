@@ -209,7 +209,8 @@ pub struct JobReceipt {
     /// 失败信息 `{reason, message, data}`（失败后才有）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<Value>,
-    /// 服务端块 `{build, instanceId, self_test}`。
+    /// 服务端块 `{build, instanceId, pid, self_test}`。pid 来自发现文件，
+    /// 用于 MCP 进程死亡后按收据手工回收孤儿子进程。
     #[serde(default)]
     pub server: Value,
     /// `session.info` 的 `processing` 块（原样）。
@@ -375,6 +376,9 @@ impl OtcpDriver {
         receipt.server = json!({
             "build": session.build_commit,
             "instanceId": session.instance_id(),
+            // 来源：发现文件 `<pid>.json` 的 pid（`ServerSession::discovery`）。
+            // 收据落盘后即便 MCP 进程死亡，也能凭这个 pid 手工回收孤儿。
+            "pid": session.discovery.pid,
         });
         receipt.processing = session.processing.clone();
         receipt.editing_scheme = session.editing_scheme.clone();

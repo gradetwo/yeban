@@ -150,10 +150,20 @@ fn happy_path_corrects_clip_end_to_end() {
     assert!(Path::new(&export_path).exists());
     assert_eq!(receipt.server["build"], "mock-build-001");
     assert_eq!(receipt.server["self_test"]["unvoiced_gap"], "pass");
+    // ⭐ 收据必须带子进程 pid（发现文件来源），📌 偏差 7 的孤儿手工回收靠它；
+    // ⛔ 不能是 null / 0 / 缺字段。
+    let receipt_pid = receipt.server["pid"]
+        .as_u64()
+        .expect("server.pid 必须是 u64（发现文件 pid）");
+    assert_ne!(receipt_pid, 0, "server.pid 不能是 0");
     assert_eq!(receipt.editing_scheme, "openDyne");
     // 收据落盘且可重读；服务端已退出（app.quit 在轨迹里）。
     let reread = driver.read_receipt("happy-1").expect("收据可重读");
     assert_eq!(reread.status, "succeeded");
+    assert_eq!(
+        reread.server["pid"], receipt.server["pid"],
+        "pid 必须逐值落盘"
+    );
     let methods = trace_methods(&config, "happy-1");
     assert!(methods.contains(&"app.quit".to_owned()));
     assert!(methods.contains(&"session.hello".to_owned()));
