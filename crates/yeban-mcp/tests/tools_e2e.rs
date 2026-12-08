@@ -185,6 +185,12 @@ macro_rules! edit_notes {
     };
 }
 
+macro_rules! mcp_json {
+    ($d:expr, $a:expr, $name:expr, $($tt:tt)*) => {
+        call(&mut $d, &$a, $name, json!({ $($tt)* }))
+    };
+}
+
 /// 断言带内 `ToolResponse` 是某个契约错误码。
 fn assert_domain_error(value: &Value, expected: &str, context: &str) {
     assert_eq!(value["status"], "error", "{context}: {value}");
@@ -684,17 +690,10 @@ fn set_macro_rebind_in_one_call_drops_old_cascade_and_writes_exactly_two_new_poi
         depth: 1.0,
     }];
     let mappings = serde_json::to_value(&new_mappings).expect("映射 JSON");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({
-            "trackId": track,
+    let created = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track,
             "macroIndex": 0,
             "value": 0.8,
-            "mappings": mappings,
-        }),
-    );
+            "mappings": mappings,);
     assert_eq!(created["status"], "success", "{created}");
     let proposal_id = created["data"]["proposal"]["proposalId"]
         .as_str()
@@ -753,17 +752,10 @@ fn set_macro_rebind_with_unchanged_value_moves_the_flat_cascade_to_the_new_targe
         depth: 1.0,
     }];
     let mappings = serde_json::to_value(&new_mappings).expect("映射 JSON");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({
-            "trackId": track,
+    let created = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track,
             "macroIndex": 0,
             "value": 0.33,
-            "mappings": mappings,
-        }),
-    );
+            "mappings": mappings,);
     assert_eq!(created["status"], "success", "{created}");
     let proposal_id = created["data"]["proposal"]["proposalId"]
         .as_str()
@@ -818,12 +810,7 @@ fn the_merge_commit_survives_the_container_round_trip_with_both_parents() {
     let (path, _opened) = open(&scratch, &mut dispatcher, &auth);
     let track = macro_track(&dispatcher);
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({ "trackId": track, "macroIndex": 0, "value": 0.7 }),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track, "macroIndex": 0, "value": 0.7);
     let proposal = &created["data"]["proposal"];
     let proposal_id = proposal["proposalId"]
         .as_str()
@@ -852,14 +839,9 @@ fn the_merge_commit_survives_the_container_round_trip_with_both_parents() {
     assert_eq!(merged["data"]["commit"]["isMerge"], true);
 
     // 存档 → 关 → 重开：走真实的容器字节（`project.json` + `history.dag` + assets）。
-    let saved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "force": true }),
-    );
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project", "force": true);
     assert_eq!(saved["status"], "success", "{saved}");
-    let closed = mcp!(dispatcher, auth, "yeban_close_project", json!({}));
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project",);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     let reopened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(reopened["status"], "success", "{reopened}");
@@ -915,12 +897,7 @@ fn invalid_field_selector_is_a_contract_error_not_a_panic() {
     }
 
     // 合法选择器必须真的产出稀疏视图（不是"空成功"）。
-    let ok = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "fields": ["title", "tracks.name"], "limit": 2 }),
-    );
+    let ok = mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["title", "tracks.name"], "limit": 2);
     let project = &ok["data"]["project"];
     assert!(project["title"].is_string());
     assert!(project.get("bpm").is_none(), "未请求的字段不得出现");
@@ -935,7 +912,7 @@ fn pagination_is_bounded_and_validated() {
     let (mut dispatcher, auth) = dispatcher();
     open(&scratch, &mut dispatcher, &auth);
 
-    let total = mcp!(dispatcher, auth, "yeban_query_project", json!({}))["data"]["page"]["total"]
+    let total = mcp_json!(dispatcher, auth, "yeban_query_project",)["data"]["page"]["total"]
         .as_u64()
         .expect("total");
     assert!(total > 2, "样本工程必须有多个实体: {total}");
@@ -949,22 +926,12 @@ fn pagination_is_bounded_and_validated() {
         assert_domain_error(&result, "INVALID_PARAMETER_RANGE", &format!("{bad}"));
     }
 
-    let clamped = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "limit": 100_000 }),
-    );
+    let clamped = mcp_json!(dispatcher, auth, "yeban_query_project", "limit": 100_000);
     assert_eq!(clamped["data"]["page"]["limit"], 1000);
     assert_eq!(clamped["data"]["page"]["limitClamped"], true);
 
     // 越界 offset 是空页, 不是错误。
-    let beyond = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "offset": total + 100 }),
-    );
+    let beyond = mcp_json!(dispatcher, auth, "yeban_query_project", "offset": total + 100);
     assert_eq!(beyond["status"], "success");
     assert_eq!(beyond["data"]["page"]["returned"], 0);
     assert_eq!(beyond["data"]["page"]["hasMore"], false);
@@ -1017,7 +984,7 @@ fn save_into_a_read_only_directory_fails_with_io_error_and_keeps_the_original() 
         );
         return;
     }
-    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project",);
     fs::set_permissions(&scratch.dir, fs::Permissions::from_mode(0o755)).expect("恢复权限");
 
     assert_domain_error(&saved, "IO_ERROR", "只读目录下的保存");
@@ -1034,7 +1001,7 @@ fn save_into_a_read_only_directory_fails_with_io_error_and_keeps_the_original() 
     assert!(leftovers.is_empty(), "临时文件必须被清理: {leftovers:?}");
 
     // 权限恢复之后, 同一次保存必须成功, 且磁盘上真的换成了**容器字节**。
-    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project",);
     assert_eq!(saved["data"]["saved"], true, "{saved}");
     assert_eq!(saved["data"]["atomic"], true);
     assert_eq!(
@@ -1076,12 +1043,7 @@ fn save_with_a_missing_parent_directory_is_an_io_error() {
         )
         .expect("注入");
 
-    let saved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "force": true }),
-    );
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project", "force": true);
     assert_domain_error(&saved, "IO_ERROR", "父目录不存在");
     assert!(!missing.exists(), "不得凭空造出目录树");
 }
@@ -1191,18 +1153,12 @@ fn exercised_error_codes() -> Vec<String> {
             record(&mcp!(dispatcher, auth, name, args));
         }
         // 文件不存在 / 目录 / 版本门。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": scratch.join("missing.yeban").display().to_string() }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": scratch.dir.display().to_string() }),
-        ));
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_open_project", "path": scratch.join("missing.yeban").display().to_string()),
+        );
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_open_project", "path": scratch.dir.display().to_string()),
+        );
         // 非容器文件（`ADR-0001 D43` 之后没有裸 JSON 读路径）⇒ `IO_ERROR`。
         let broken = scratch.join("broken.yeban");
         fs::write(&broken, "{ oops").expect("写坏文件");
@@ -1257,39 +1213,20 @@ fn exercised_error_codes() -> Vec<String> {
             .to_canonical_string();
 
         // 选择器 / 分页。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_query_project",
-            json!({ "fields": ["nope"] }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_query_project",
-            json!({ "limit": 0 }),
-        ));
+        record(&mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["nope"]));
+        record(&mcp_json!(dispatcher, auth, "yeban_query_project", "limit": 0));
         // 章节骨架。
         // ⚠ `polka` **是** `yeban-theory` 的流派 ID（D49 接线后风格清单 = `GenreLibrary::ids()`），
         // 因此"未知风格"必须用一个 theory 里真的不存在的名字。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_propose_section",
-            json!({ "sectionName": "X", "stylePreset": "yeban_unknown_style", "bars": 4 }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_propose_section",
-            json!({ "sectionName": "X", "stylePreset": "lo_fi_hip_hop", "bars": 0 }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_propose_section",
-            json!({ "sectionName": "X", "stylePreset": "lo_fi_hip_hop", "bars": 4, "scale": "H minor" }),
-        ));
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "X", "stylePreset": "yeban_unknown_style", "bars": 4),
+        );
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "X", "stylePreset": "lo_fi_hip_hop", "bars": 0),
+        );
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "X", "stylePreset": "lo_fi_hip_hop", "bars": 4, "scale": "H minor"),
+        );
         // 音符编辑。
         record(&edit_notes!(dispatcher, auth,
             "trackId": track, "clipId": clip,
@@ -1324,37 +1261,22 @@ fn exercised_error_codes() -> Vec<String> {
             &edit_notes!(dispatcher, auth,  "trackId": track, "clipId": clip, "ops": Value::Array(flood) ),
         );
         // 宏。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_set_macro",
-            json!({ "trackId": "01J8ZQ00000000000000000009", "macroIndex": 0, "value": 0.5 }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_set_macro",
-            json!({ "trackId": track, "macroIndex": 99, "value": 0.5 }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_set_macro",
-            json!({ "trackId": track, "macroIndex": 0, "value": 7.5 }),
-        ));
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": "01J8ZQ00000000000000000009", "macroIndex": 0, "value": 0.5),
+        );
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track, "macroIndex": 99, "value": 0.5),
+        );
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track, "macroIndex": 0, "value": 7.5),
+        );
         // 渲染参数。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_render_master",
-            json!({ "format": "flac", "sampleRate": 48000 }),
-        ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_render_master",
-            json!({ "format": "wav", "sampleRate": 12345 }),
-        ));
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_render_master", "format": "flac", "sampleRate": 48000),
+        );
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 12345),
+        );
         // 提案。
         record(&merge_proposal(
             &mut dispatcher,
@@ -1362,28 +1284,17 @@ fn exercised_error_codes() -> Vec<String> {
             "01J8ZQ00000000000000000009",
             "m",
         ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_reject_proposal",
-            json!({ "proposalId": "01J8ZQ00000000000000000009", "reason": "r" }),
-        ));
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_reject_proposal", "proposalId": "01J8ZQ00000000000000000009", "reason": "r"),
+        );
         // 合并一条被拒绝的提案 ⇒ CONFLICT。
         let proposal = propose_macro(&mut dispatcher, &auth, &track, 0.2);
-        mcp!(
-            dispatcher,
-            auth,
-            "yeban_reject_proposal",
-            json!({ "proposalId": proposal, "reason": "不要" }),
-        );
+        mcp_json!(dispatcher, auth, "yeban_reject_proposal", "proposalId": proposal, "reason": "不要");
         record(&merge_proposal(&mut dispatcher, &auth, &proposal, "m"));
         // 保存到只读目录 ⇒ IO_ERROR。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": scratch.join("sub").join("x.yeban").display().to_string() }),
-        ));
+        record(
+            &mcp_json!(dispatcher, auth, "yeban_open_project", "path": scratch.join("sub").join("x.yeban").display().to_string()),
+        );
     }
     drop(record);
     seen
@@ -1450,12 +1361,8 @@ fn not_implemented_never_appears_in_a_tool_response() {
     );
 
     // 坏参数仍然是**领域失败**, 走带内 ToolResponse。
-    let bad = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "flac", "sampleRate": 48000 }),
-    );
+    let bad =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "flac", "sampleRate": 48000);
     assert_domain_error(&bad, "INVALID_PARAMETER_RANGE", "坏格式");
 }
 
@@ -1849,7 +1756,7 @@ fn open_save_close_round_trip_preserves_bytes_on_disk() {
     assert!(lock.is_file(), "排他打开必须创建锁文件");
 
     // 打开后立刻保存 ⇒ 内容未变 ⇒ 默认跳过（force 才有意义）。
-    let skipped = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
+    let skipped = mcp_json!(dispatcher, auth, "yeban_save_project",);
     assert_eq!(skipped["data"]["skipped"], true);
     assert_eq!(skipped["data"]["saved"], false);
 
@@ -1857,7 +1764,7 @@ fn open_save_close_round_trip_preserves_bytes_on_disk() {
     let track = macro_track(&dispatcher);
     let proposal = propose_macro(&mut dispatcher, &auth, &track, 0.85);
     merge_proposal(&mut dispatcher, &auth, &proposal, "改");
-    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project",);
     assert_eq!(saved["data"]["saved"], true, "{saved}");
     let after = fs::read(&path).expect("读");
     assert_ne!(after, original, "保存必须写出新内容");
@@ -1869,17 +1776,12 @@ fn open_save_close_round_trip_preserves_bytes_on_disk() {
     assert_eq!(saved["data"]["format"], "yeban-container");
 
     // 关闭 ⇒ 释放锁 + 清空会话。
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
     assert_eq!(closed["data"]["closed"], true);
     assert_eq!(closed["data"]["releasedLock"], true);
     assert!(!lock.exists(), "关闭必须释放 .yeban.lock");
     assert!(dispatcher.domain().active_project().is_none());
-    let again = mcp!(dispatcher, auth, "yeban_close_project", json!({}));
+    let again = mcp_json!(dispatcher, auth, "yeban_close_project",);
     assert_domain_error(&again, "NO_ACTIVE_PROJECT", "重复关闭");
 }
 
@@ -1919,12 +1821,7 @@ fn opening_a_locked_project_is_project_locked_and_leaves_it_alone() {
     assert_eq!(fs::read(&path).expect("读"), original);
 
     // 只读打开也要观察到排他锁（读者与写者互斥）。
-    let read_only = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string(), "readOnly": true }),
-    );
+    let read_only = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(), "readOnly": true);
     assert_domain_error(&read_only, "PROJECT_LOCKED", "只读也要拒绝");
 
     // 释放建议锁之后可以打开 —— 注意此时锁文件**仍然存在**,
@@ -2071,12 +1968,7 @@ fn propose_section_unknown_style_is_rejected_with_the_theory_catalogue() {
     open(&scratch, &mut dispatcher, &auth);
     let before = project_bytes(&dispatcher);
 
-    let outcome = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Chorus", "stylePreset": "yeban_unknown_style", "bars": 4 }),
-    );
+    let outcome = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Chorus", "stylePreset": "yeban_unknown_style", "bars": 4);
     assert_domain_error(&outcome, "STYLE_NOT_FOUND", "未知风格预设");
     let presets: Vec<&str> = outcome["error"]["data"]["availablePresets"]
         .as_array()
@@ -2096,12 +1988,7 @@ fn propose_section_unknown_style_is_rejected_with_the_theory_catalogue() {
 
     // 反向：theory 里**存在**的 ID 必须被接受 —— `polka` 曾经被本地 4 行表挡住，
     // 现在它来自 `GenreLibrary::ids()`。
-    let accepted = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Polka", "stylePreset": "polka", "bars": 2, "dryRun": true }),
-    );
+    let accepted = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Polka", "stylePreset": "polka", "bars": 2, "dryRun": true);
     assert_eq!(accepted["status"], "success", "{accepted}");
 }
 
@@ -2114,12 +2001,7 @@ fn propose_section_style_not_found_suggests_umbrella_aliases() {
     open(&scratch, &mut dispatcher, &auth);
 
     for alias in ["edm", "electronic"] {
-        let outcome = mcp!(
-            dispatcher,
-            auth,
-            "yeban_propose_section",
-            json!({ "sectionName": "Drop", "stylePreset": alias, "bars": 4 }),
-        );
+        let outcome = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Drop", "stylePreset": alias, "bars": 4);
         assert_domain_error(&outcome, "STYLE_NOT_FOUND", alias);
         let data = &outcome["error"]["data"];
         let suggested: Vec<&str> = data["suggested"]
@@ -2155,12 +2037,7 @@ fn propose_section_style_not_found_suggests_umbrella_aliases() {
         );
     }
 
-    let nonsense = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Drop", "stylePreset": "not_a_real_genre_zzz", "bars": 4 }),
-    );
+    let nonsense = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Drop", "stylePreset": "not_a_real_genre_zzz", "bars": 4);
     assert_domain_error(&nonsense, "STYLE_NOT_FOUND", "无意义值");
     assert_eq!(
         nonsense["error"]["data"]["suggested"],
@@ -2168,12 +2045,7 @@ fn propose_section_style_not_found_suggests_umbrella_aliases() {
         "无意义值不得编造建议"
     );
 
-    let accepted = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Drop", "stylePreset": "house", "bars": 2, "dryRun": true }),
-    );
+    let accepted = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Drop", "stylePreset": "house", "bars": 2, "dryRun": true);
     assert_eq!(accepted["status"], "success", "{accepted}");
 }
 
@@ -2187,12 +2059,7 @@ fn propose_section_merge_writes_the_skeleton_and_the_voice_routing() {
     let before = dispatcher.domain().active_project().cloned().expect("工程");
     let bus = before.master_bus_track_id;
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Drop", "stylePreset": "orchestral_film_score", "bars": 6 }),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Drop", "stylePreset": "orchestral_film_score", "bars": 6);
     assert_eq!(created["status"], "success", "{created}");
     let proposal_id = created["data"]["proposal"]["proposalId"]
         .as_str()
@@ -2272,12 +2139,7 @@ fn propose_section_ops_are_reversible_byte_for_byte() {
     open(&scratch, &mut dispatcher, &auth);
     let before = dispatcher.domain().active_project().cloned().expect("工程");
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Verse", "stylePreset": "lo_fi_hip_hop", "bars": 4, "scale": "D dorian" }),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Verse", "stylePreset": "lo_fi_hip_hop", "bars": 4, "scale": "D dorian");
     let proposal_id = created["data"]["proposal"]["proposalId"]
         .as_str()
         .expect("id")
@@ -2328,18 +2190,11 @@ fn propose_section_dry_run_previews_without_touching_bytes() {
     let commits_before = dispatcher.domain().commit_count();
     let proposals_before = dispatcher.domain().proposal_count();
 
-    let planned = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({
-            "sectionName": "Intro", "stylePreset": "folk", "bars": 2,
+    let planned = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Intro", "stylePreset": "folk", "bars": 2,
             "scale": "G major", "dryRun": true,
             // "预览必须给出完整 op 载荷"这条能力由 `includeOps` 显式打开
             // （缺省形状是结构化字段, 见 `yeban_mcp::tools::INCLUDE_OPS_PARAM`）。
-            "includeOps": true
-        }),
-    );
+            "includeOps": true);
     assert_eq!(planned["status"], "success", "{planned}");
     assert_eq!(planned["data"]["dryRun"], true);
     assert_eq!(planned["data"]["stateUnchanged"], true);
@@ -2375,12 +2230,7 @@ fn propose_section_without_usable_material_is_a_clear_clip_not_found() {
     assert_eq!(opened["status"], "success", "{opened}");
     let before = project_bytes(&dispatcher);
 
-    let outcome = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4 }),
-    );
+    let outcome = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4);
     assert_domain_error(&outcome, "CLIP_NOT_FOUND", "没有可用材料");
     assert_eq!(
         outcome["error"]["data"]["missing"], "usableClipPoolEntries",
@@ -2435,12 +2285,7 @@ fn needs_8_create_true_supplies_the_midi_material_arranging_requires() {
         .to_canonical_string();
 
     // ② 死角：配器要材料，工程没有，任何既有工具也给不出来。
-    let blocked = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4 }),
-    );
+    let blocked = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4);
     assert_domain_error(&blocked, "CLIP_NOT_FOUND", "空材料工程配器必须响亮失败");
     assert_eq!(
         blocked["error"]["data"]["missing"], "usableClipPoolEntries",
@@ -2521,12 +2366,7 @@ fn needs_8_create_true_supplies_the_midi_material_arranging_requires() {
     );
 
     // ⑤ 死角**打开**：同一个请求现在成功，且骨架的每个声部都带真实材料。
-    let arranged = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4 }),
-    );
+    let arranged = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4);
     assert_eq!(
         arranged["status"], "success",
         "有了 MIDI 材料之后配器必须成功: {arranged}"
@@ -2855,12 +2695,7 @@ fn fix_563_ambiguous_name_errors_with_candidates_and_changes_nothing() {
     let bytes_before = project_bytes(&dispatcher);
 
     // ① 多义轨名 ⇒ 拒绝，带 2 条候选（id＋name＋位置）。
-    let ambiguous = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({"trackName": "Lead", "macroIndex": 0, "value": 0.5}),
-    );
+    let ambiguous = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackName": "Lead", "macroIndex": 0, "value": 0.5);
     assert_eq!(ambiguous["status"], "error", "{ambiguous}");
     assert_eq!(
         ambiguous["error"]["code"], "INVALID_PARAMETER_RANGE",
@@ -3124,15 +2959,8 @@ fn fix_563_next_step_matches_pending_merge_state() {
 
     // ④ edit_automation 直写（按名）：render 建议 + resolvedIds。
     // 注意：样板在 tick 0 已有 -6.0 的点，写 -12.0 才能证明写真的落了地。
-    let written = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_automation",
-        json!({
-            "trackName": "Lead", "lane": "TrackVolume",
-            "point": {"tick": 0, "value": -12.0},
-        }),
-    );
+    let written = mcp_json!(dispatcher, auth, "yeban_edit_automation", "trackName": "Lead", "lane": "TrackVolume",
+            "point": {"tick": 0, "value": -12.0},);
     assert_eq!(written["status"], "success", "{written}");
     assert_eq!(written["data"]["applied"], true, "{written}");
     assert_eq!(
@@ -3145,12 +2973,7 @@ fn fix_563_next_step_matches_pending_merge_state() {
     );
 
     // ⑤ edit_automation 只读（按名）：nextStep 为 null（键始终在），resolvedIds 照常。
-    let read = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_automation",
-        json!({"trackName": "Lead", "lane": "TrackVolume", "ticks": [0]}),
-    );
+    let read = mcp_json!(dispatcher, auth, "yeban_edit_automation", "trackName": "Lead", "lane": "TrackVolume", "ticks": [0]);
     assert_eq!(read["status"], "success", "{read}");
     assert_eq!(read["data"]["readOnly"], true, "{read}");
     assert_eq!(read["data"]["nextStep"], Value::Null, "{read}");
@@ -3182,12 +3005,7 @@ fn fix_563_track_index_and_section_name_resolve() {
         .to_canonical_string();
 
     // ① trackIndex：set_macro 按序号寻址。
-    let macroed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({"trackIndex": 0, "macroIndex": 0, "value": 0.5}),
-    );
+    let macroed = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackIndex": 0, "macroIndex": 0, "value": 0.5);
     assert_eq!(macroed["status"], "success", "{macroed}");
     assert_eq!(
         macroed["data"]["resolvedIds"]["trackId"], first_id,
@@ -3238,12 +3056,7 @@ fn fix_563_track_index_and_section_name_resolve() {
 
     // ③ 越界 trackIndex ⇒ 响亮拒绝。
     let count = project.display_track_ids().len();
-    let out_of_range = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({"trackIndex": count, "macroIndex": 0, "value": 0.5}),
-    );
+    let out_of_range = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackIndex": count, "macroIndex": 0, "value": 0.5);
     assert_eq!(out_of_range["status"], "error", "{out_of_range}");
     assert_eq!(
         out_of_range["error"]["code"], "INDEX_OUT_OF_BOUNDS",
@@ -3680,12 +3493,7 @@ fn reject_keeps_a_traceable_record_and_blocks_merging() {
     let bytes_before = project_bytes(&dispatcher);
     let proposal = propose_macro(&mut dispatcher, &auth, &track, 0.5);
 
-    let rejected = mcp!(
-        dispatcher,
-        auth,
-        "yeban_reject_proposal",
-        json!({ "proposalId": proposal, "reason": "织体过密" }),
-    );
+    let rejected = mcp_json!(dispatcher, auth, "yeban_reject_proposal", "proposalId": proposal, "reason": "织体过密");
     assert_eq!(rejected["data"]["rejected"], true);
     assert_eq!(rejected["data"]["archived"], true);
     assert_eq!(rejected["data"]["proposal"]["status"], "rejected");
@@ -3698,12 +3506,7 @@ fn reject_keeps_a_traceable_record_and_blocks_merging() {
     assert_eq!(project_bytes(&dispatcher), bytes_before);
     // 记录仍在（可追溯），再拒一次是幂等的。
     assert_eq!(dispatcher.domain().proposal_count(), 1);
-    let again = mcp!(
-        dispatcher,
-        auth,
-        "yeban_reject_proposal",
-        json!({ "proposalId": proposal, "reason": "织体过密" }),
-    );
+    let again = mcp_json!(dispatcher, auth, "yeban_reject_proposal", "proposalId": proposal, "reason": "织体过密");
     assert_eq!(again["data"]["alreadyRejected"], true);
 
     // 已拒绝的提案不能再合并。
@@ -3722,38 +3525,18 @@ fn set_macro_checks_track_index_and_value_range() {
     open(&scratch, &mut dispatcher, &auth);
     let track = macro_track(&dispatcher);
 
-    let missing = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({ "trackId": "01J8ZQ00000000000000000009", "macroIndex": 0, "value": 0.5 }),
-    );
+    let missing = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": "01J8ZQ00000000000000000009", "macroIndex": 0, "value": 0.5);
     assert_domain_error(&missing, "TRACK_NOT_FOUND", "未知音轨");
 
-    let index = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({ "trackId": track, "macroIndex": 42, "value": 0.5 }),
-    );
+    let index = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track, "macroIndex": 42, "value": 0.5);
     assert_domain_error(&index, "INDEX_OUT_OF_BOUNDS", "宏下标越界");
     assert_eq!(index["error"]["data"]["macroCount"], 1);
 
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({ "trackId": track, "macroIndex": 0, "value": 4.0 }),
-    );
+    let value = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track, "macroIndex": 0, "value": 4.0);
     assert_domain_error(&value, "OUT_OF_RANGE", "宏值越界");
 
     // 合法: 级联点真的进了提案（归一化）。
-    let ok = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({ "trackId": track, "macroIndex": 0, "value": 0.25, "includeOps": true }),
-    );
+    let ok = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": track, "macroIndex": 0, "value": 0.25, "includeOps": true);
     let ops = ok["data"]["proposal"]["ops"].as_array().expect("ops");
     assert_eq!(ops.len(), 3, "SetMacro + 每个映射 2 个级联点");
     assert_eq!(ops[0]["op"]["SetMacro"]["new_val"], 0.25);
@@ -3853,22 +3636,12 @@ fn move_track_moves_a_track_in_display_order_and_merges() {
     let last_index = order_before.len() - 1;
 
     // dryRun 预览的 op 必须与真调用提交的 op 逐字节相同。
-    let preview = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": first, "newIndex": last_index, "includeOps": true, "dryRun": true }),
-    );
+    let preview = mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": first, "newIndex": last_index, "includeOps": true, "dryRun": true);
     assert_eq!(preview["status"], "success", "{preview}");
     let planned = preview["data"]["preview"]["ops"].clone();
     assert!(planned.as_array().is_some_and(|ops| !ops.is_empty()));
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": first, "newIndex": last_index, "includeOps": true }),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": first, "newIndex": last_index, "includeOps": true);
     assert_eq!(created["status"], "success", "{created}");
     let committed = created["data"]["proposal"]["ops"].clone();
     let committed_ops: Vec<Value> = committed
@@ -3914,20 +3687,11 @@ fn move_track_rejects_ghost_out_of_range_master_and_noop() {
     let first = order[0].clone();
     let master = project.master_bus_track_id.to_canonical_string();
 
-    let ghost = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": "01J8ZQ00000000000000000009", "newIndex": 0 }),
-    );
+    let ghost = mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": "01J8ZQ00000000000000000009", "newIndex": 0);
     assert_domain_error(&ghost, "TRACK_NOT_FOUND", "未知音轨");
 
-    let out_of_range = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": first, "newIndex": order.len() }),
-    );
+    let out_of_range =
+        mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": first, "newIndex": order.len());
     assert_domain_error(&out_of_range, "INDEX_OUT_OF_BOUNDS", "目标位置越界");
     assert_eq!(
         out_of_range["error"]["data"]["trackCount"],
@@ -3935,32 +3699,19 @@ fn move_track_rejects_ghost_out_of_range_master_and_noop() {
         "越界回执须带显示轨数"
     );
 
-    let negative = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": first, "newIndex": -1 }),
-    );
+    let negative =
+        mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": first, "newIndex": -1);
     assert_domain_error(&negative, "INVALID_PARAMETER_RANGE", "负下标不是非负整数");
 
-    let master_call = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": master, "newIndex": 0 }),
-    );
+    let master_call =
+        mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": master, "newIndex": 0);
     assert_domain_error(&master_call, "CONFLICT", "主总线不参与显示顺序");
     assert_eq!(
         master_call["error"]["data"]["reason"], "masterBusTrackCannotBeMoved",
         "主总线拒收须带 reason"
     );
 
-    let noop = mcp!(
-        dispatcher,
-        auth,
-        "yeban_move_track",
-        json!({ "trackId": first, "newIndex": 0 }),
-    );
+    let noop = mcp_json!(dispatcher, auth, "yeban_move_track", "trackId": first, "newIndex": 0);
     assert_domain_error(&noop, "INVALID_PARAMETER_RANGE", "等于现位置是无操作");
     assert_eq!(
         noop["error"]["data"]["reason"], "alreadyAtTargetIndex",
@@ -3974,12 +3725,7 @@ fn spec_ids_in_responses_match_the_registry() {
     let scratch = Scratch::new("spec-ids");
     let (mut dispatcher, auth) = dispatcher();
     open(&scratch, &mut dispatcher, &auth);
-    let dry = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "dryRun": true }),
-    );
+    let dry = mcp_json!(dispatcher, auth, "yeban_query_project", "dryRun": true);
     assert_eq!(dry["data"]["specId"], "MCP-TOOL-004");
     assert_eq!(dry["data"]["tool"], "yeban_query_project");
     assert_eq!(dry["data"]["requiredScope"], "app:admin");
@@ -4014,12 +3760,7 @@ fn save_refuses_a_read_only_session() {
     let scratch = Scratch::new("read-only-session");
     let (mut dispatcher, auth) = dispatcher();
     let (path, original) = scratch.write_project("demo.yeban");
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string(), "readOnly": true }),
-    );
+    let opened = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(), "readOnly": true);
     assert_eq!(opened["data"]["readOnly"], true);
     assert_eq!(opened["data"]["lockMode"], "SharedRead");
     // 只读打开现在**真的持有一把共享建议锁**（锁在同一个 inode 上，所以能与
@@ -4028,12 +3769,7 @@ fn save_refuses_a_read_only_session() {
     let lock = PathBuf::from(format!("{}.lock", path.display()));
     assert!(lock.exists(), "只读打开必须留下共享锁的锚点（锁文件）");
 
-    let saved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "force": true }),
-    );
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project", "force": true);
     assert_domain_error(&saved, "IO_ERROR", "只读会话落盘");
     assert_eq!(fs::read(&path).expect("读"), original);
 
@@ -4041,12 +3777,7 @@ fn save_refuses_a_read_only_session() {
     let blocked = open_project(&mut dispatcher, &auth, &path);
     assert_domain_error(&blocked, "PROJECT_LOCKED", "读者在场时写者必须被拒");
 
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": true }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": true);
     assert_eq!(closed["data"]["closed"], true);
     assert_eq!(closed["data"]["saved"], false, "只读会话不该尝试保存");
     assert_eq!(closed["data"]["releasedLock"], false);
@@ -4116,17 +3847,10 @@ fn create_project_then_whole_chain_reaches_a_rendered_master_and_midi() {
 
     // ---- ① 从**不存在的路径**建工程 ----
     assert!(!path.exists(), "前提: 目标路径必须不存在");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "Fresh",
-            "bpm": 120.0,
-        }),
-    );
+            "bpm": 120.0,);
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(created["data"]["created"], true, "{created}");
     assert!(
@@ -4172,12 +3896,7 @@ fn create_project_then_whole_chain_reaches_a_rendered_master_and_midi() {
     );
 
     // ---- ② propose_section（配器骨架）----
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Intro", "stylePreset": "pop", "bars": 2 }),
-    );
+    let proposed = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Intro", "stylePreset": "pop", "bars": 2);
     assert_eq!(
         proposed["status"], "success",
         "主总线建好之后 propose_section 必须能跑: {proposed}"
@@ -4198,12 +3917,12 @@ fn create_project_then_whole_chain_reaches_a_rendered_master_and_midi() {
     assert_eq!(merged["data"]["merged"], true, "{merged}");
 
     // ---- ④ save ----
-    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project",);
     assert_eq!(saved["status"], "success", "{saved}");
     assert_eq!(saved["data"]["saved"], true, "{saved}");
 
     // ---- ⑤ export_midi（只读，字节以 base64 回传）----
-    let midi = mcp!(dispatcher, auth, "yeban_export_midi", json!({}));
+    let midi = mcp_json!(dispatcher, auth, "yeban_export_midi",);
     assert_eq!(midi["status"], "success", "{midi}");
     assert!(
         midi["data"]["notes"].as_u64().unwrap_or(0) >= default_notes as u64,
@@ -4211,12 +3930,8 @@ fn create_project_then_whole_chain_reaches_a_rendered_master_and_midi() {
     );
 
     // ---- ⑥ render_master（旧行为在这里必然 RENDER_FAILED）----
-    let rendered = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(
         rendered["status"], "success",
         "主总线在路由图里 ⇒ 必须真的渲染出母带: {rendered}"
@@ -4241,12 +3956,7 @@ fn create_project_then_whole_chain_reaches_a_rendered_master_and_midi() {
     );
 
     // ---- ⑦ close ----
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": true }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": true);
     assert_eq!(closed["status"], "success", "{closed}");
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     assert_eq!(closed["data"]["releasedLock"], true, "{closed}");
@@ -4263,12 +3973,7 @@ fn create_refuses_to_overwrite_an_existing_project() {
     let (mut dispatcher, auth) = dispatcher();
     let (path, original) = scratch.write_project("taken.yeban");
 
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string(), "create": true }),
-    );
+    let refused = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(), "create": true);
     assert_domain_error(&refused, "CONFLICT", "已存在的文件不得被新建覆盖");
     assert_eq!(
         refused["error"]["data"]["reason"], "projectAlreadyExists",
@@ -4288,12 +3993,7 @@ fn create_with_read_only_is_an_invalid_parameter_range() {
     let scratch = Scratch::new("create-readonly");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("never.yeban");
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string(), "create": true, "readOnly": true }),
-    );
+    let refused = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(), "create": true, "readOnly": true);
     assert_domain_error(&refused, "INVALID_PARAMETER_RANGE", "create + readOnly");
     assert!(!path.exists(), "被拒的请求不得留下任何文件");
 }
@@ -4304,12 +4004,7 @@ fn create_seed_arguments_change_the_document() {
     let scratch = Scratch::new("create-seed");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("seeded.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "Seeded",
             "bpm": 96.0,
@@ -4317,9 +4012,7 @@ fn create_seed_arguments_change_the_document() {
                 "trackCount": 2,
                 "clipName": "Motif X",
                 "notes": [{ "pitch": 72, "durationTicks": 480 }],
-            },
-        }),
-    );
+            },);
     assert_eq!(created["status"], "success", "{created}");
     let project = dispatcher.domain().active_project().expect("活跃工程");
     assert_eq!(project.title, "Seeded");
@@ -4379,17 +4072,10 @@ fn create_with_a_three_four_signature_reaches_the_seed_the_arrangement_and_the_s
     let path = scratch.join("waltz.yeban");
 
     // ---- ① 建一个 3/4 工程 ----
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "Waltz",
-            "timeSignature": "3/4",
-        }),
-    );
+            "timeSignature": "3/4",);
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
         created["data"]["seed"]["timeSignature"],
@@ -4419,12 +4105,7 @@ fn create_with_a_three_four_signature_reaches_the_seed_the_arrangement_and_the_s
     assert_eq!(durations, vec![2_880], "种子摆放必须正好一个 3/4 小节");
 
     // ---- ③ 稀疏视图把拍号读回来（与实参无关的第二条读路径）----
-    let viewed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "fields": ["time_signature"] }),
-    );
+    let viewed = mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["time_signature"]);
     assert_eq!(viewed["status"], "success", "{viewed}");
     assert_eq!(
         viewed["data"]["project"]["time_signature"],
@@ -4433,12 +4114,7 @@ fn create_with_a_three_four_signature_reaches_the_seed_the_arrangement_and_the_s
     );
 
     // ---- ④ 配器：段落长度按 3/4 算（2 小节 = 5760 tick）----
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Waltz", "stylePreset": "pop", "bars": 2 }),
-    );
+    let proposed = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Waltz", "stylePreset": "pop", "bars": 2);
     assert_eq!(proposed["status"], "success", "{proposed}");
     let section = &proposed["data"]["willCreate"]["sections"][0];
     assert_eq!(section["startTick"], json!(0), "{proposed}");
@@ -4478,7 +4154,7 @@ fn create_with_a_three_four_signature_reaches_the_seed_the_arrangement_and_the_s
         "分母 4 = 2^2（SMF 的 dd 字段）"
     );
     // 工具面自己也必须能导出（同一份映射，`extension_tools` 已钉住逐字节相等）。
-    let exported = mcp!(dispatcher, auth, "yeban_export_midi", json!({}));
+    let exported = mcp_json!(dispatcher, auth, "yeban_export_midi",);
     assert_eq!(exported["status"], "success", "{exported}");
 
     // ---- ⑥ 缺省路径仍是 4/4（逐字节等于接线之前）----
@@ -4528,17 +4204,10 @@ fn create_accepts_the_query_object_shape_and_query_reads_it_back() {
     let scratch = Scratch::new("create-object-ts");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("seven-eight.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "Seven Eight",
-            "timeSignature": {"numerator": 7, "denominator": 8},
-        }),
-    );
+            "timeSignature": {"numerator": 7, "denominator": 8},);
     assert_eq!(
         created["status"], "success",
         "对象形状必须被接受: {created}"
@@ -4554,12 +4223,7 @@ fn create_accepts_the_query_object_shape_and_query_reads_it_back() {
         "7/8 一小节 = 7 × 480 = 3360 tick: {created}"
     );
 
-    let queried = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "fields": ["time_signature"] }),
-    );
+    let queried = mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["time_signature"]);
     assert_eq!(queried["status"], "success", "{queried}");
     assert_eq!(
         queried["data"]["project"]["time_signature"],
@@ -4659,7 +4323,7 @@ fn create_without_a_key_rejects_the_second_attempt() {
     assert_eq!(first["status"], "success", "{first}");
     // ⚠ 第二次调用会撞上"已有另一个活跃工程"这条**同样**正确的前置检查
     // （与普通打开同口径）；把会话清干净才能测到**存在性**那条。
-    let closed = mcp!(dispatcher, auth, "yeban_close_project", json!({}));
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project",);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     let second = mcp!(dispatcher, auth, "yeban_open_project", arguments);
     assert_domain_error(&second, "CONFLICT", "第二次建同一个路径");
@@ -4738,7 +4402,7 @@ fn edit_notes_add_carries_probability_into_the_project_and_undo_restores_it() {
     assert_eq!(note.probability, Some(0.25), "合并后工程里必须带着概率");
 
     // 可回退：撤销一次 ⇒ 逐字节回到提案之前的工程。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -4834,7 +4498,7 @@ fn edit_notes_set_param_writes_the_static_mix_value_and_undo_restores_it() {
     assert_eq!(after.pan, 0.5, "合并后静态声相必须真的改了");
 
     // 可回退：撤销一次 ⇒ 逐字节回到提案之前的工程。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -4913,12 +4577,7 @@ fn edit_notes_set_routing_gain_writes_the_edge_and_undo_restores_it() {
     );
 
     // 缺口的前一半：**读侧**报得出这条边的静态值（工具面此前只能读）。
-    let reading = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_automation",
-        json!({"trackId": track_text, "lane": "SendGain", "edgeId": unit_text, "ticks": [0]}),
-    );
+    let reading = mcp_json!(dispatcher, auth, "yeban_edit_automation", "trackId": track_text, "lane": "SendGain", "edgeId": unit_text, "ticks": [0]);
     assert_eq!(reading["status"], "success", "{reading}");
     assert_eq!(
         reading["data"]["read"]["values"][0]["staticValue"], 0.0,
@@ -5010,12 +4669,7 @@ fn edit_notes_set_routing_gain_writes_the_edge_and_undo_restores_it() {
     );
 
     // 合并之后同一个读入口报得出新值（读侧与写侧落在**同一个**模型字段上）。
-    let reading = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_automation",
-        json!({"trackId": track_text, "lane": "SendGain", "edgeId": unit_text, "ticks": [0]}),
-    );
+    let reading = mcp_json!(dispatcher, auth, "yeban_edit_automation", "trackId": track_text, "lane": "SendGain", "edgeId": unit_text, "ticks": [0]);
     assert_eq!(reading["status"], "success", "{reading}");
     assert_eq!(
         reading["data"]["read"]["values"][0]["staticValue"], -4.5,
@@ -5023,7 +4677,7 @@ fn edit_notes_set_routing_gain_writes_the_edge_and_undo_restores_it() {
     );
 
     // 可回退：撤销一次 ⇒ 逐字节回到提案之前的工程。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -5172,14 +4826,14 @@ fn edit_notes_track_flags_write_mute_and_solo_and_undo_restores_them() {
     assert!(!after.mute && !after.solo, "第二次合并必须把两个开关关掉");
 
     // 可回退：两步各自可撤销 ⇒ 第一次撤销回到第一段的状态, 第二次逐字节回到最初。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
         bytes_after_first_merge,
         "一次撤销必须回到第一段合并之后的工程字节"
     );
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -5294,7 +4948,7 @@ fn edit_notes_per_op_track_id_batches_three_tracks_in_one_proposal() {
     );
 
     // 可回退：撤销一次 ⇒ 逐字节回到提案之前的工程。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -5411,12 +5065,7 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
         .to_owned();
     let merged = merge_proposal(&mut dispatcher, &auth, &proposal_id, "插入两个弯音点");
     assert_eq!(merged["status"], "success", "{merged}");
-    let view = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({"fields": ["clip_pool.full"]}),
-    );
+    let view = mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["clip_pool.full"]);
     assert_eq!(view["status"], "success", "{view}");
     let stored =
         &view["data"]["project"]["clip_pool"][&clip_text]["content"]["Midi"]["notes"][&note_text];
@@ -5461,12 +5110,7 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
         .to_owned();
     let merged = merge_proposal(&mut dispatcher, &auth, &proposal_id, "改一个删一个");
     assert_eq!(merged["status"], "success", "{merged}");
-    let view = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({"fields": ["clip_pool.full"]}),
-    );
+    let view = mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["clip_pool.full"]);
     let stored =
         &view["data"]["project"]["clip_pool"][&clip_text]["content"]["Midi"]["notes"][&note_text];
     assert_eq!(
@@ -5517,7 +5161,7 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
 
     // ④ 两次合并 ⇒ 撤销两次回到提案之前的工程（逐字节）。
     for _ in 0..2 {
-        let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+        let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
         assert_eq!(undone["status"], "success", "{undone}");
     }
     assert_eq!(
@@ -5688,24 +5332,16 @@ fn edit_notes_remove_track_deletes_one_track_and_undo_restores_it() {
         "G2: 边只少了命中该轨的那些"
     );
     // 真正的回归判据：删轨之后母带渲染必须整体成功（修复前这里是 RENDER_FAILED）。
-    let rendered = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(
         rendered["status"], "success",
         "G2 回归: 取走音轨后路由图不得留下孤儿节点: {rendered}"
     );
 
     // 读侧与写侧落在同一个模型字段上: `yeban_query_project` 的 `project.tracks` 里没有它了。
-    let reading = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({"fields": ["tracks"], "limit": 1000}),
-    );
+    let reading =
+        mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["tracks"], "limit": 1000);
     assert_eq!(reading["status"], "success", "{reading}");
     assert!(
         reading["data"]["project"]["tracks"]
@@ -5721,7 +5357,7 @@ fn edit_notes_remove_track_deletes_one_track_and_undo_restores_it() {
     );
 
     // 可回退：一次撤销 ⇒ 逐字节回到提案之前的工程（含音轨自己的摆放）。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     let restored = dispatcher.domain().active_project().expect("工程");
     assert!(
@@ -5941,12 +5577,7 @@ fn edit_notes_device_crud_reaches_the_engine_state_reading_and_undo_restores_it(
 
     // 读侧（`yeban_query_engine_state` 的 `track.devices[]`）必须逐槽报出它，
     // 而且链的总延迟必须真的涨了 64。
-    let reading = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_engine_state",
-        json!({ "trackId": track_text }),
-    );
+    let reading = mcp_json!(dispatcher, auth, "yeban_query_engine_state", "trackId": track_text);
     assert_eq!(reading["status"], "success", "{reading}");
     let devices = &reading["data"]["track"]["devices"];
     assert_eq!(
@@ -5988,12 +5619,7 @@ fn edit_notes_device_crud_reaches_the_engine_state_reading_and_undo_restores_it(
         .to_owned();
     let merged = merge_proposal(&mut dispatcher, &auth, &removed_id, "取走一台设备");
     assert_eq!(merged["status"], "success", "{merged}");
-    let reading = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_engine_state",
-        json!({ "trackId": track_text }),
-    );
+    let reading = mcp_json!(dispatcher, auth, "yeban_query_engine_state", "trackId": track_text);
     assert_eq!(
         reading["data"]["track"]["deviceCount"], chain_len,
         "取走之后链上必须少一台: {reading}"
@@ -6005,7 +5631,7 @@ fn edit_notes_device_crud_reaches_the_engine_state_reading_and_undo_restores_it(
 
     // ---- 可回退：两次撤销 ⇒ 逐字节回到两次合并之前的工程 ----
     for _ in 0..2 {
-        let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+        let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
         assert_eq!(undone["status"], "success", "{undone}");
     }
     assert_eq!(
@@ -6419,7 +6045,7 @@ fn edit_notes_automation_lane_writes_the_read_switch_and_undo_restores_it() {
     );
 
     // 可回退：撤销一次 ⇒ 逐字节回到提案之前的工程（三个属性一起回原）。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -6467,7 +6093,7 @@ fn edit_notes_automation_lane_writes_the_read_switch_and_undo_restores_it() {
             .contains_key(&target),
         "合并后泳道必须真的不在文档里"
     );
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -6532,16 +6158,9 @@ fn edit_notes_remove_automation_point_reaches_the_document_and_undo_restores_it(
     // 第一步：**另一个工具**写一个**显式身份**的点（直接编辑, 立刻提交）。
     let explicit = yeban_mcp::domain::ids::deterministic_id("point:e2e:remove-by-tick");
     let explicit_text = explicit.to_canonical_string();
-    let written = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_automation",
-        json!({
-            "trackId": track_text, "lane": "TrackVolume",
+    let written = mcp_json!(dispatcher, auth, "yeban_edit_automation", "trackId": track_text, "lane": "TrackVolume",
             "point": {"tick": 1920, "value": -18.0, "curve": "SCurve"},
-            "pointId": explicit_text,
-        }),
-    );
+            "pointId": explicit_text,);
     assert_eq!(written["status"], "success", "{written}");
     assert_eq!(written["data"]["written"]["existed"], false, "{written}");
     assert_eq!(
@@ -6662,7 +6281,7 @@ fn edit_notes_remove_automation_point_reaches_the_document_and_undo_restores_it(
     let bytes_after_first_merge = project_bytes(&dispatcher);
 
     // 撤销：逐字节回到取走之前。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -6710,17 +6329,10 @@ fn edit_notes_ratchet_and_micro_timing_reach_the_rendered_master() {
     let scratch = Scratch::new("expressive-e2e");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("expressive.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "Expressive",
-            "bpm": 120.0,
-        }),
-    );
+            "bpm": 120.0,);
     assert_eq!(created["status"], "success", "{created}");
 
     // 必须挑**真的被摆放**的 MIDI 片段: 只进池子不摆放的片段渲染器不会遍历。
@@ -6838,12 +6450,8 @@ fn edit_notes_ratchet_and_micro_timing_reach_the_rendered_master() {
     );
 
     // ---- ④ 母带渲染器**真的**消费它们 ----
-    let rendered = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(rendered["status"], "success", "{rendered}");
     assert!(
         rendered["data"]["ratchet"]["notesExpanded"]
@@ -6872,7 +6480,7 @@ fn edit_notes_ratchet_and_micro_timing_reach_the_rendered_master() {
     );
 
     // ---- ⑤ 可回退：撤销一次 ⇒ 逐字节回到提案之前的工程 ----
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -6924,17 +6532,10 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     let scratch = Scratch::new("needs-6-placement");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("placement.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "Placement",
-            "bpm": 120.0,
-        }),
-    );
+            "bpm": 120.0,);
     assert_eq!(created["status"], "success", "{created}");
 
     // 种子里**已经摆好**的 MIDI 片段所在的那条音轨（渲染器只看得到被摆放的东西）。
@@ -6959,12 +6560,8 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     };
 
     // ---- ① 阴性对照: 材料在池子里但没摆放 ⇒ 母带一位都不变 ----
-    let rendered_before = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered_before =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(rendered_before["status"], "success", "{rendered_before}");
     let sha_before = rendered_before["data"]["sha256"]
         .as_str()
@@ -7012,12 +6609,8 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
             "`create: true` **不摆放** —— 这正是 needs-6 描述的状态"
         );
     }
-    let rendered_pool_only = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered_pool_only =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(
         rendered_pool_only["data"]["sha256"].as_str(),
         Some(sha_before.as_str()),
@@ -7101,12 +6694,8 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     }
 
     // ---- ⑤ 母带**真的**听得见它: 字节变、帧数变长 ----
-    let rendered_placed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered_placed =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(rendered_placed["status"], "success", "{rendered_placed}");
     assert_ne!(
         rendered_placed["data"]["sha256"].as_str(),
@@ -7223,19 +6812,15 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     );
 
     // ---- ⑦ 可回退: 撤销一次 ⇒ 逐字节回到摆放之前的工程 ----
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
         bytes_before_placement,
         "撤销必须逐字节复原 (摆放随 AddClipPlacement 一起可逆)"
     );
-    let rendered_after_undo = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({ "format": "wav", "sampleRate": 48_000 }),
-    );
+    let rendered_after_undo =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "wav", "sampleRate": 48_000);
     assert_eq!(
         rendered_after_undo["data"]["sha256"].as_str(),
         Some(sha_before.as_str()),
@@ -7259,17 +6844,10 @@ fn edit_notes_create_and_place_in_one_proposal_is_atomic_and_undoable() {
     let scratch = Scratch::new("create-and-place");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("create-and-place.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "CreateAndPlace",
-            "bpm": 120.0,
-        }),
-    );
+            "bpm": 120.0,);
     assert_eq!(created["status"], "success", "{created}");
 
     let track = {
@@ -7375,7 +6953,7 @@ fn edit_notes_create_and_place_in_one_proposal_is_atomic_and_undoable() {
         assert_eq!(project.clip_pool.len(), pool_before + 1);
     }
 
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -7432,17 +7010,10 @@ fn edit_notes_bare_note_in_create_names_the_add_wrapper() {
     let scratch = Scratch::new("bare-note-create");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("bare-note-create.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "BareNote",
-            "bpm": 120.0,
-        }),
-    );
+            "bpm": 120.0,);
     assert_eq!(created["status"], "success", "{created}");
     let track = {
         let project = dispatcher.domain().active_project().expect("活跃工程");
@@ -7514,17 +7085,10 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
     let scratch = Scratch::new("placement-edit");
     let (mut dispatcher, auth) = dispatcher();
     let path = scratch.join("placement-edit.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(),
             "create": true,
             "title": "PlacementEdit",
-            "bpm": 120.0,
-        }),
-    );
+            "bpm": 120.0,);
     assert_eq!(created["status"], "success", "{created}");
 
     // 种子里**已经摆好** MIDI 片段的那条音轨（渲染器只看得到被摆放的东西）。
@@ -7734,14 +7298,14 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
     );
 
     // ---- ⑤ 两条编辑各自逐字节可回退 ----
-    let undo_remove = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undo_remove = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undo_remove["status"], "success", "{undo_remove}");
     assert_eq!(
         project_bytes(&dispatcher),
         bytes_after_move,
         "撤销 `remove` 必须逐字节回到平移之后"
     );
-    let undo_move = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undo_move = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undo_move["status"], "success", "{undo_move}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -7749,7 +7313,7 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
         "撤销 `move` 必须逐字节回到 `add` 之后"
     );
     // 再回到"什么都还没摆"的状态：撤销 `add`。
-    let undo_add = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undo_add = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undo_add["status"], "success", "{undo_add}");
     let back_to_onset = render(&mut dispatcher);
     assert_eq!(
@@ -7915,12 +7479,7 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
                         "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}]);
     assert_eq!(created["status"], "success", "{created}");
     merge(&mut dispatcher, &auth, &created, "建材料");
-    let queried = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "limit": 100 }),
-    );
+    let queried = mcp_json!(dispatcher, auth, "yeban_query_project", "limit": 100);
     let entity_ids: Vec<&str> = queried["data"]["entities"]
         .as_array()
         .expect("实体索引")
@@ -8028,12 +7587,7 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
         pool_before,
         "池子必须回到建材料之前的条数 (没有顺手取走别的)"
     );
-    let queried = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "limit": 100 }),
-    );
+    let queried = mcp_json!(dispatcher, auth, "yeban_query_project", "limit": 100);
     let entity_ids: Vec<&str> = queried["data"]["entities"]
         .as_array()
         .expect("实体索引")
@@ -8046,7 +7600,7 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
     );
 
     // 第四步：撤销 ⇒ 逐字节回到取走之前（池条目随 `Op::RemoveClip` 一起可逆）。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -8216,14 +7770,14 @@ fn pool_entry_removal_also_covers_a_non_midi_entry_once_unplaced() {
     assert_eq!(project.clip_pool.len(), pool_before - 1);
 
     // 两次撤销 ⇒ 逐字节回到最初（先回材料, 再回摆放）。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
         bytes_unplaced,
         "第一次撤销恢复材料"
     );
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -9045,7 +8599,7 @@ fn test_e2e_note_channel_syllable_and_key_signature() {
     );
 
     // 4. 撤销恢复到 D 大调
-    let undo_res = mcp!(dispatcher, auth, "yeban_undo", json!({ "steps": 1 }));
+    let undo_res = mcp_json!(dispatcher, auth, "yeban_undo", "steps": 1);
     assert_eq!(undo_res["status"], "success", "{undo_res}");
     assert_eq!(
         dispatcher
@@ -9350,7 +8904,7 @@ fn tempo_and_time_signature_points_propagate_from_tools_call_to_exported_smf() {
     assert_eq!(project.time_signature_map, expected_meter, "{project:?}");
 
     // ---- ④ 端到端导出：base64 → 真字节 → `parse_smf` 回读 ----
-    let exported = mcp!(dispatcher, auth, "yeban_export_midi", json!({}));
+    let exported = mcp_json!(dispatcher, auth, "yeban_export_midi",);
     assert_eq!(exported["status"], "success", "{exported}");
     assert_eq!(
         exported["data"]["tempos"], 3,
@@ -9546,7 +9100,7 @@ fn tempo_and_time_signature_points_deletion_is_reverted_by_undo() {
     }
 
     // 撤销删除 ⇒ 两个点逐位恢复。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({ "steps": 1 }));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo", "steps": 1);
     assert_eq!(undone["status"], "success", "{undone}");
     let project = dispatcher.domain().active_project().expect("活跃工程");
     assert_eq!(
@@ -9607,15 +9161,10 @@ fn opentune_scan_and_load_via_mcp() {
     // Wang 2026-11-24：VST3 只接 GUI，两个 MCP 工具已硬禁用；原真插件链路
     // 测试作废，改为钉住“即便给了真 bundle 也一律响亮拒绝”。
     let (mut dispatcher, auth) = dispatcher();
-    let scanned = mcp!(dispatcher, auth, "yeban_scan_plugins", json!({}));
+    let scanned = mcp_json!(dispatcher, auth, "yeban_scan_plugins",);
     assert_eq!(scanned["status"], "error");
     assert_eq!(scanned["error"]["data"]["reason"], "vst3GuiOnly");
-    let loaded = mcp!(
-        dispatcher,
-        auth,
-        "yeban_load_plugin",
-        json!({"pluginPath": opentune_path()}),
-    );
+    let loaded = mcp_json!(dispatcher, auth, "yeban_load_plugin", "pluginPath": opentune_path());
     assert_eq!(loaded["status"], "error");
     assert_eq!(loaded["error"]["data"]["reason"], "vst3GuiOnly");
 }
@@ -9630,12 +9179,7 @@ fn builtin_sample_opens_as_writable_copy_and_save_as_switches_the_active_path() 
     let (mut dispatcher, auth) = dispatcher();
 
     // ① 只给 `sample`，不给 path：物化到唯一临时路径，回执必须报明实际路径。
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "sample": "filled" }),
-    );
+    let opened = mcp_json!(dispatcher, auth, "yeban_open_project", "sample": "filled");
     assert_eq!(opened["status"], "success", "{opened}");
     assert_eq!(opened["data"]["opened"], true, "{opened}");
     assert_eq!(opened["data"]["created"], true, "{opened}");
@@ -9659,12 +9203,8 @@ fn builtin_sample_opens_as_writable_copy_and_save_as_switches_the_active_path() 
 
     // ③ 另存为新路径：活跃工程切过去，原样本文件必须逐字节不变。
     let copy = scratch.join("copy.yeban");
-    let saved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "path": copy.display().to_string() }),
-    );
+    let saved =
+        mcp_json!(dispatcher, auth, "yeban_save_project", "path": copy.display().to_string());
     assert_eq!(saved["status"], "success", "{saved}");
     assert_eq!(saved["data"]["saved"], true, "{saved}");
     assert_eq!(saved["data"]["saveAs"], true, "{saved}");
@@ -9692,12 +9232,7 @@ fn builtin_sample_opens_as_writable_copy_and_save_as_switches_the_active_path() 
     );
 
     // ④ 关闭后重开新路径：另存出的容器必须能独立打开（不是只换了个指针）。
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     let reopened = open_project(&mut dispatcher, &auth, &copy);
     assert_eq!(reopened["status"], "success", "{reopened}");
@@ -9712,12 +9247,7 @@ fn builtin_sample_opens_as_writable_copy_and_save_as_switches_the_active_path() 
         "另存出的提交图谱必须能恢复: {reopened}"
     );
 
-    let _ = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let _ = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
     let _ = fs::remove_file(&sample_path);
     let _ = fs::remove_file(format!("{}.lock", sample_path.display()));
 }
@@ -9731,12 +9261,7 @@ fn sample_only_open_close_reclaims_temp_copy_and_does_not_accumulate() {
     let mut opened_paths = Vec::new();
 
     for round in 0..3 {
-        let opened = mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "sample": "filled" }),
-        );
+        let opened = mcp_json!(dispatcher, auth, "yeban_open_project", "sample": "filled");
         assert_eq!(opened["status"], "success", "round {round}: {opened}");
         assert_eq!(
             opened["data"]["ephemeralSampleCopy"], true,
@@ -9759,12 +9284,7 @@ fn sample_only_open_close_reclaims_temp_copy_and_does_not_accumulate() {
             "sample-only 路径形状: {path:?}"
         );
 
-        let closed = mcp!(
-            dispatcher,
-            auth,
-            "yeban_close_project",
-            json!({ "saveFirst": false }),
-        );
+        let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
         assert_eq!(closed["status"], "success", "round {round}: {closed}");
         assert_eq!(
             closed["data"]["tempCopyRemoved"], true,
@@ -9795,12 +9315,7 @@ fn sample_with_explicit_path_survives_close() {
     let target = scratch.join("mine.yeban");
     let (mut dispatcher, auth) = dispatcher();
 
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "sample": "filled", "path": target.display().to_string() }),
-    );
+    let opened = mcp_json!(dispatcher, auth, "yeban_open_project", "sample": "filled", "path": target.display().to_string());
     assert_eq!(opened["status"], "success", "{opened}");
     assert_eq!(
         opened["data"]["ephemeralSampleCopy"],
@@ -9809,12 +9324,7 @@ fn sample_with_explicit_path_survives_close() {
     );
     assert!(target.exists(), "显式 path 必须物化: {target:?}");
 
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
     assert_eq!(closed["status"], "success", "{closed}");
     assert!(
         !closed["data"]
@@ -9834,17 +9344,12 @@ fn read_only_project_save_is_refused_with_a_save_as_hint_and_path_succeeds() {
     let scratch = Scratch::new("readonly-save-as");
     let (mut dispatcher, auth) = dispatcher();
     let (path, original_bytes) = scratch.write_project("readonly.yeban");
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string(), "readOnly": true }),
-    );
+    let opened = mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string(), "readOnly": true);
     assert_eq!(opened["status"], "success", "{opened}");
     assert_eq!(opened["data"]["readOnly"], true, "{opened}");
 
     // 无 `path`：拒绝并给可执行的另存指引（不是只说“只读”）。
-    let refused = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_save_project",);
     assert_domain_error(&refused, "IO_ERROR", "只读工程保存");
     let message = refused["error"]["message"].as_str().expect("错误文案");
     assert!(
@@ -9860,12 +9365,8 @@ fn read_only_project_save_is_refused_with_a_save_as_hint_and_path_succeeds() {
 
     // 给 `path`：写到新文件并切换为可写活跃工程。
     let copy = scratch.join("copy.yeban");
-    let saved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "path": copy.display().to_string() }),
-    );
+    let saved =
+        mcp_json!(dispatcher, auth, "yeban_save_project", "path": copy.display().to_string());
     assert_eq!(saved["status"], "success", "{saved}");
     assert_eq!(saved["data"]["saveAs"], true, "{saved}");
     assert_eq!(
@@ -9880,24 +9381,14 @@ fn read_only_project_save_is_refused_with_a_save_as_hint_and_path_succeeds() {
     );
 
     // 后续无 `path` 保存必须落新文件（活跃路径已切换）。
-    let next = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "force": true }),
-    );
+    let next = mcp_json!(dispatcher, auth, "yeban_save_project", "force": true);
     assert_eq!(next["data"]["path"], copy.display().to_string(), "{next}");
     assert!(
         next["data"].get("saveAs").is_none(),
         "旧调用（无 path）的回执形状必须保持不变: {next}"
     );
 
-    let _ = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let _ = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
 }
 
 #[test]
@@ -9905,12 +9396,7 @@ fn unknown_sample_and_contradictory_sample_parameters_are_refused_loudly() {
     let scratch = Scratch::new("sample-refusals");
     let (mut dispatcher, auth) = dispatcher();
 
-    let unknown = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "sample": "nope" }),
-    );
+    let unknown = mcp_json!(dispatcher, auth, "yeban_open_project", "sample": "nope");
     assert_domain_error(&unknown, "INVALID_PARAMETER_RANGE", "未知样本");
     assert_eq!(
         unknown["error"]["data"]["reason"], "unknownSample",
@@ -9921,12 +9407,8 @@ fn unknown_sample_and_contradictory_sample_parameters_are_refused_loudly() {
         .expect("可用样本列表");
     assert!(available.iter().any(|name| name == "filled"), "{unknown}");
 
-    let read_only_sample = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "sample": "filled", "readOnly": true }),
-    );
+    let read_only_sample =
+        mcp_json!(dispatcher, auth, "yeban_open_project", "sample": "filled", "readOnly": true);
     assert_domain_error(&read_only_sample, "INVALID_PARAMETER_RANGE", "只读打开样本");
     assert_eq!(
         read_only_sample["error"]["data"]["reason"], "sampleIsNotReadOnly",
@@ -9934,28 +9416,16 @@ fn unknown_sample_and_contradictory_sample_parameters_are_refused_loudly() {
     );
 
     let (existing, _) = scratch.write_project("existing.yeban");
-    let target_exists = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "sample": "filled", "path": existing.display().to_string() }),
-    );
+    let target_exists = mcp_json!(dispatcher, auth, "yeban_open_project", "sample": "filled", "path": existing.display().to_string());
     assert_domain_error(&target_exists, "CONFLICT", "样本目标已存在");
     assert_eq!(
         target_exists["error"]["data"]["reason"], "projectAlreadyExists",
         "{target_exists}"
     );
 
-    let create_and_sample = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "create": true,
+    let create_and_sample = mcp_json!(dispatcher, auth, "yeban_open_project", "create": true,
             "sample": "filled",
-            "path": scratch.join("new.yeban").display().to_string()
-        }),
-    );
+            "path": scratch.join("new.yeban").display().to_string());
     assert_domain_error(
         &create_and_sample,
         "INVALID_PARAMETER_RANGE",
@@ -9966,7 +9436,7 @@ fn unknown_sample_and_contradictory_sample_parameters_are_refused_loudly() {
         "{create_and_sample}"
     );
 
-    let neither = mcp!(dispatcher, auth, "yeban_open_project", json!({}));
+    let neither = mcp_json!(dispatcher, auth, "yeban_open_project",);
     assert_domain_error(&neither, "INVALID_PARAMETER_RANGE", "path/sample 都缺");
     assert_eq!(
         neither["error"]["data"]["reason"], "pathOrSampleRequired",
@@ -10371,12 +9841,7 @@ fn misspelled_drum_knobs_are_reported_and_factory_kits_stay_quiet() {
     // so this criterion does not assert zero unrecognisedEffectParam; that half belongs to 705.
 
     // 引擎读回同一台设备：���知的名字进 unrecognisedParams，已知的不进。
-    let state = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_engine_state",
-        json!({"trackId": LEAD}),
-    );
+    let state = mcp_json!(dispatcher, auth, "yeban_query_engine_state", "trackId": LEAD);
     assert_eq!(state["status"], "success", "{state}");
     let inserts = state["data"]["track"]["inserts"]
         .as_array()
@@ -10392,12 +9857,7 @@ fn misspelled_drum_knobs_are_reported_and_factory_kits_stay_quiet() {
     );
 
     // 工厂鼓组：全量参数零假警告（两种 code 都不许出现）。
-    let generated = mcp!(
-        dispatcher,
-        auth,
-        "yeban_generate_drum_pattern",
-        json!({"style": "lofi", "bars": 2, "autoMerge": true}),
-    );
+    let generated = mcp_json!(dispatcher, auth, "yeban_generate_drum_pattern", "style": "lofi", "bars": 2, "autoMerge": true);
     assert_eq!(generated["status"], "success", "{generated}");
     let factory_warnings = generated["data"]["warnings"].as_array().expect("warnings");
     assert!(
@@ -10494,12 +9954,7 @@ fn edit_notes_receipt_reports_the_clip_extent() {
 #[test]
 fn list_instruments_exposes_the_effect_param_table() {
     let (mut dispatcher, auth) = dispatcher();
-    let result = mcp!(
-        dispatcher,
-        auth,
-        "yeban_list_instruments",
-        json!({"includeEffectParams": true}),
-    );
+    let result = mcp_json!(dispatcher, auth, "yeban_list_instruments", "includeEffectParams": true);
     assert_eq!(result["status"], "success", "{result}");
     let data = &result["data"];
     let params = data["effectParams"]
@@ -10555,12 +10010,7 @@ fn list_instruments_exposes_the_effect_param_table() {
     let groups = data["effectGroups"].as_array().expect("effectGroups");
     assert!(!groups.is_empty());
 
-    let filtered = mcp!(
-        dispatcher,
-        auth,
-        "yeban_list_instruments",
-        json!({"effectGroup": "reverb"}),
-    );
+    let filtered = mcp_json!(dispatcher, auth, "yeban_list_instruments", "effectGroup": "reverb");
     assert_eq!(filtered["status"], "success", "{filtered}");
     let reverb = filtered["data"]["effectParams"]
         .as_array()
@@ -10571,21 +10021,11 @@ fn list_instruments_exposes_the_effect_param_table() {
         "过滤必须只留 reverb: {reverb:?}"
     );
 
-    let both = mcp!(
-        dispatcher,
-        auth,
-        "yeban_list_instruments",
-        json!({"directory": std::env::temp_dir().display().to_string(), "includeEffectParams": true}),
-    );
+    let both = mcp_json!(dispatcher, auth, "yeban_list_instruments", "directory": std::env::temp_dir().display().to_string(), "includeEffectParams": true);
     assert_domain_error(&both, "INVALID_PARAMETER_RANGE", "目录模式不接受发现面实参");
     assert_eq!(both["error"]["data"]["reason"], "effectParamsWithDirectory");
 
-    let unknown = mcp!(
-        dispatcher,
-        auth,
-        "yeban_list_instruments",
-        json!({"effectGroup": "reverbz"}),
-    );
+    let unknown = mcp_json!(dispatcher, auth, "yeban_list_instruments", "effectGroup": "reverbz");
     assert_domain_error(&unknown, "INVALID_PARAMETER_RANGE", "未知分组");
     assert_eq!(unknown["error"]["data"]["reason"], "unknownEffectGroup");
     assert!(
@@ -10992,16 +10432,9 @@ fn seed_track_count_zero_creates_a_master_only_project() {
 
     // ① 0 轨：create 响应与 query 都只认 Master。
     let empty_path = scratch.join("empty.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": empty_path.display().to_string(),
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "path": empty_path.display().to_string(),
             "create": true,
-            "seed": { "trackCount": 0 },
-        }),
-    );
+            "seed": { "trackCount": 0 },);
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(created["data"]["created"], true, "{created}");
     assert_eq!(created["data"]["project"]["trackCount"], 0, "{created}");
@@ -11015,12 +10448,8 @@ fn seed_track_count_zero_creates_a_master_only_project() {
     assert_eq!(created["data"]["seed"]["noteCount"], 0, "{created}");
     assert_eq!(created["data"]["seed"]["renderReady"], false, "{created}");
 
-    let queried = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "fields": ["tracks", "clip_pool"] }),
-    );
+    let queried =
+        mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["tracks", "clip_pool"]);
     assert_eq!(queried["status"], "success", "{queried}");
     let tracks = queried["data"]["project"]["tracks"]
         .as_object()
@@ -11041,29 +10470,18 @@ fn seed_track_count_zero_creates_a_master_only_project() {
         .sum();
     assert_eq!(placements, 0, "placements 必须为 0: {queried}");
 
-    let closed = mcp!(dispatcher, auth, "yeban_close_project", json!({}));
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project",);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
 
     // ② 缺省：仍有 Track 1 + Motif。
     let default_path = scratch.join("default.yeban");
-    let defaulted = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": default_path.display().to_string(),
-            "create": true,
-        }),
-    );
+    let defaulted = mcp_json!(dispatcher, auth, "yeban_open_project", "path": default_path.display().to_string(),
+            "create": true,);
     assert_eq!(defaulted["status"], "success", "{defaulted}");
     assert_eq!(defaulted["data"]["seed"]["trackCount"], 1, "{defaulted}");
     assert_eq!(defaulted["data"]["seed"]["noteCount"], 4, "{defaulted}");
-    let queried_default = mcp!(
-        dispatcher,
-        auth,
-        "yeban_query_project",
-        json!({ "fields": ["tracks", "clip_pool"] }),
-    );
+    let queried_default =
+        mcp_json!(dispatcher, auth, "yeban_query_project", "fields": ["tracks", "clip_pool"]);
     let default_tracks = queried_default["data"]["project"]["tracks"]
         .as_object()
         .expect("tracks 必须是对象");
@@ -11083,21 +10501,14 @@ fn seed_track_count_zero_creates_a_master_only_project() {
         "缺省仍有 4 音符 Motif: {queried_default}"
     );
 
-    let closed = mcp!(dispatcher, auth, "yeban_close_project", json!({}));
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project",);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
 
     // ③ 0 轨 + sampler：响亮拒绝，不落盘。
     let rejected_path = scratch.join("rejected.yeban");
-    let rejected = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "path": rejected_path.display().to_string(),
+    let rejected = mcp_json!(dispatcher, auth, "yeban_open_project", "path": rejected_path.display().to_string(),
             "create": true,
-            "seed": { "trackCount": 0, "sampler": "some/library.sfz" },
-        }),
-    );
+            "seed": { "trackCount": 0, "sampler": "some/library.sfz" },);
     assert_domain_error(
         &rejected,
         "INVALID_PARAMETER_RANGE",
