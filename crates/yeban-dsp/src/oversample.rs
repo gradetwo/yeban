@@ -123,25 +123,26 @@ impl Oversampler2x {
         }
         scratch[..OS_CENTRE].copy_from_slice(&self.up_tail);
         scratch[OS_CENTRE..OS_CENTRE + n].copy_from_slice(x);
-        for i in 0..n {
-            let base = OS_CENTRE + i;
+        // 预拆偶/奇相位对称半表（OS_H[k] == OS_H[62-k]），单次定长滑窗零越界检查 + 乘法减半。
+        const HALF_EVEN: usize = OS_CENTRE.div_ceil(2); // 16
+        const HALF_ODD: usize = OS_CENTRE / 2; // 15
+        for (i, pair) in out.as_chunks_mut::<2>().0.iter_mut().take(n).enumerate() {
+            let w: &[f32; OS_CENTRE + 1] = (&scratch[i..i + OS_CENTRE + 1])
+                .try_into()
+                .expect("window len == OS_CENTRE + 1");
+            // 偶相位（32 抽头，对称配对 j ↔ 31-j ⇒ 16 次乘法）
             let mut even = 0.0f32;
-            let mut odd = 0.0f32;
-            // 偶相位：h[2j] 配 x[i−j]，含中心抽头（j = 15）。
-            let mut j = 0;
-            while 2 * j < OS_TAPS {
-                even += OS_H[2 * j] * scratch[base - j];
-                j += 1;
+            for j in 0..HALF_EVEN {
+                even += OS_H[2 * j] * (w[OS_CENTRE - j] + w[j]);
             }
-            // 奇相位：h[2j+1]，即两者之间的半样本。
-            let mut j = 0;
-            while 2 * j + 1 < OS_TAPS {
-                odd += OS_H[2 * j + 1] * scratch[base - j];
-                j += 1;
+            // 奇相位（31 抽头，中心抽头 j=15 对应 OS_H[31]*w[16]，其余 15 对对称配对）
+            let mut odd = OS_H[OS_CENTRE] * w[OS_CENTRE - HALF_ODD];
+            for j in 0..HALF_ODD {
+                odd += OS_H[2 * j + 1] * (w[OS_CENTRE - j] + w[j + 1]);
             }
             // 补零让电平减半，因此插值增益是 2。
-            out[2 * i] = 2.0 * even;
-            out[2 * i + 1] = 2.0 * odd;
+            pair[0] = 2.0 * even;
+            pair[1] = 2.0 * odd;
         }
         // 尾巴是最后 OS_CENTRE 个输入样本。
         self.up_tail.copy_from_slice(&scratch[n..OS_CENTRE + n]);
@@ -157,13 +158,13 @@ impl Oversampler2x {
         scratch[..c].copy_from_slice(&self.down_tail);
         scratch[c..c + v.len()].copy_from_slice(v);
         for (i, slot) in out.iter_mut().enumerate().take(n) {
-            let base = c + 2 * i;
-            // 对称系数：把 k 与 OS_TAPS−1−k 配对，只用表的前一半。
-            let mut acc = OS_H[OS_CENTRE] * scratch[base - OS_CENTRE];
-            let mut k = 0;
-            while k < OS_CENTRE {
-                acc += OS_H[k] * (scratch[base - k] + scratch[base - (OS_TAPS - 1 - k)]);
-                k += 1;
+            let w: &[f32; OS_TAPS] = (&scratch[2 * i..2 * i + OS_TAPS])
+                .try_into()
+                .expect("window len == OS_TAPS");
+            // 对称系数：把 k 与 OS_TAPS−1−k 配对，定长数组视图消除全部越界检查。
+            let mut acc = OS_H[OS_CENTRE] * w[OS_CENTRE];
+            for k in 0..OS_CENTRE {
+                acc += OS_H[k] * (w[OS_TAPS - 1 - k] + w[k]);
             }
             *slot = acc;
         }
