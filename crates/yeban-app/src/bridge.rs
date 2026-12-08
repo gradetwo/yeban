@@ -5688,8 +5688,11 @@ pub struct BuiltinInstrument {
 /// [`installable_builtin_instruments`] —— 它把候选按"**样本字节是否存在**"过滤一遍，
 /// 判据只有 [`sfz_samples_present`]（`#164` 已有的读取路径）。
 ///
-/// ⚠ **今天过滤结果是空**：仓内 `assets/samples/**` 有 **1398 份 `.sfz` 文本、0 个
+/// ⚠ **今天过滤结果是空**：仓内 `assets/samples/**` 有 **1397 份 `.sfz` 文本、0 个
 /// 样本字节** ⇒ 两份候选都没法解码出任何 PCM ⇒ 一份都不可装（⛔ 不显示按钮）。
+/// （2026-12-07 复核：本数为 `assets/samples/**` 口径；全仓另有一份测试夹具
+/// `crates/yeban-app/tests/fixtures/sampler_c1.sfz` 不计入本口径。核对命令：
+/// `git ls-files 'assets/samples/*.sfz' | wc -l`。）
 /// 这正是 `#165` 要的：⛔ 不许让"装乐器"把一条本来有声（恒备复音）的轨变成静音。
 pub const BUILTIN_INSTRUMENTS: [BuiltinInstrument; 2] = [
     BuiltinInstrument {

@@ -330,14 +330,16 @@ clip_widths / clip_ys / clip_heights` 全部是 `self.clips.iter()` **无过滤�
 `TrackV3::default()` ⇒ `devices` 为空 ⇒ 引擎侧 `DeviceTone::is_source()` 判不出音源 ⇒
 `bypass()` ⇒ **画满音符仍然静音**（路由边、电平表、推子全部"看起来在工作"）。
 
-**落点**：`src/bridge.rs`（`BUILTIN_INSTRUMENT_NAME` / `BUILTIN_INSTRUMENT_PARAMS` /
-`builtin_instrument_device()` ＋ `track_create_ops` 对 `NewTrackKind::Midi` 追加一条
+**落点**：`crates/yeban-model/src/builtin_instrument.rs`（`BUILTIN_INSTRUMENT_NAME` /
+`BUILTIN_INSTRUMENT_PARAMS` / `builtin_instrument_device()`，T-FIX-654 下移）＋
+`src/bridge.rs`（再导出与薄转发 ＋ `track_create_ops` 对 `NewTrackKind::Midi` 追加一条
 `Op::InsertDevice{slot_index: 0}`）、`src/host.rs`（手势表同步）。⛔ 不新增控件：
 不想要就走**既有** `device-{i}-remove-button`；一次点击仍**恰好一次** `commit_ops`
 （同一批 Op 多一条 ⇒ Undo 一步复原）。
 
-**判据**：`tests/track_routing_crud.rs` ①（设备数/种类/非旁通/`latency_samples==0`/含音源键/
-九个键名逐条过引擎 `is_consumed_instrument_param`）＋ 新增 ①b（音频轨 `devices` 仍为空）。
+**判据**：`tests/track_routing_crud.rs` ①/①b（⚠ 2026-12-07 复核：两函数体已随 UI 重构改写，
+现只断言 UI 回调接线；设备段——设备数/种类/非旁通/延迟为零/含音源键/九键逐条过引擎——已移除，
+不再被钉死；九键表由 `yeban-model` 层判据钉死）。
 
 **被本票改写的既有假设（如实登记）**：`tests/device_clip_creation.rs` 判据 ⑦
 "建轨 → 装 EQ" 之后设备链原为 `[EQ]`，现为 `[内置合成器, EQ]`（`device_insert_ops`
@@ -447,7 +449,7 @@ main 在这期间**独立落了 `ADR-0057` 选项 A**（测试面才建撤销会
 | 服务端端口的**资产池**（`#132` 那条边界） | **未覆盖** | `git show origin/main:.../ui_mcp_serve.rs \| grep -c replace_assets` = **0**（GUI 那条装配在 `main.rs` 一直做，服务端漏） |
 | `D-UI-8`：控制面装配里**保存入口**未接线 | **未覆盖** | `git show origin/main:.../live_surface.rs \| grep -c "host::wire_save("` = **0** |
 | `D-UI-3`：修饰键 chord 注入 | **未覆盖**（main 无此方法） | `origin/main` 的 `methods.rs` 声明长度行逐字 `MethodSpec; 17`（本线现读 **18**） |
-| `D-UI-4`：建 MIDI 轨即挂内置乐器 | **未覆盖** | main 侧 `bridge.rs` 无 `builtin_instrument_device` |
+| `D-UI-4`：建 MIDI 轨即挂内置乐器 | **已覆盖**（2026-12-07 复核） | `bridge.rs` 有 `builtin_instrument_device` 薄转发（:3349），符号住 `yeban-model`；`track_create_ops` 对 MIDI 轨仍 push `InsertDevice` |
 
 ⇒ rebase 后本线剩下的是**真增量**，⛔ 不是重复劳动；`D-UI-1` 那一支从"我自己造一份配方"
 改写成"**把 main 那道闸开出来的端口喂进装配**"（`serve_wiring` 变纯装配 + `run` 侧
