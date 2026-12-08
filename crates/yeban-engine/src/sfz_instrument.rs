@@ -5145,6 +5145,11 @@ pub(crate) fn mix_span_into<'a>(
     let loop_bounds = loop_window.map(|window| (window.start as f32, window.len() as f32));
     let crossfade_frames = loop_window.map_or(0, |window| loop_crossfade_frames.min(window.len()));
     let crossfade_f = crossfade_frames as f32;
+    let inv_crossfade_f = if crossfade_frames > 0 {
+        1.0 / crossfade_f
+    } else {
+        0.0
+    };
     let reverse = rate < 0.0;
     let travel_bound = source_end as f32;
     let stride = src_channels.max(1);
@@ -5382,7 +5387,7 @@ pub(crate) fn mix_span_into<'a>(
             && (loop_count == 0 || *loop_wraps < loop_count)
             && env.as_ref().is_none_or(|run| run.may_wrap(abs_frame))
         {
-            let t = (*position - (loop_start + loop_len - crossfade_f)) / crossfade_f;
+            let t = (*position - (loop_start + loop_len - crossfade_f)) * inv_crossfade_f;
             let head_pos = *position - loop_len;
             let head_index = head_pos as usize;
             let head_frac = head_pos - head_index as f32;
@@ -5401,7 +5406,7 @@ pub(crate) fn mix_span_into<'a>(
             && (loop_count == 0 || *loop_wraps < loop_count)
             && env.as_ref().is_none_or(|run| run.may_wrap(abs_frame))
         {
-            let t = (loop_start + crossfade_f - *position) / crossfade_f;
+            let t = (loop_start + crossfade_f - *position) * inv_crossfade_f;
             let tail_pos = (*position + loop_len).min(frames.saturating_sub(1) as f32);
             let tail_index = tail_pos as usize;
             let tail_frac = tail_pos - tail_index as f32;

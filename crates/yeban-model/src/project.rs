@@ -1930,6 +1930,9 @@ impl RoutingGraph {
 
     /// 找一条音频路由环（闭合路径，首尾同一节点）。
     fn audio_cycle_path(&self) -> Option<Vec<EntityId>> {
+        if self.edges.is_empty() || self.nodes.is_empty() {
+            return None;
+        }
         let mut adjacency: BTreeMap<EntityId, Vec<EntityId>> =
             self.nodes.iter().map(|node| (*node, Vec::new())).collect();
         for edge in self.edges.values() {

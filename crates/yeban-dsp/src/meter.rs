@@ -44,6 +44,9 @@ pub fn dbfs(amplitude: f32) -> f32 {
 /// 线性幅度 → dBFS，并按下限钳位（UI 柱高用）。
 #[must_use]
 pub fn dbfs_clamped(amplitude: f32, floor_dbfs: f32) -> f32 {
+    if amplitude.is_nan() || amplitude <= 0.0 || (floor_dbfs >= -120.0 && amplitude <= 1e-6) {
+        return floor_dbfs;
+    }
     let value = dbfs(amplitude);
     if value < floor_dbfs {
         floor_dbfs

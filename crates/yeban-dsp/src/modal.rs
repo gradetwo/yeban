@@ -811,13 +811,16 @@ mod tests {
     /// 目标频率处的离散傅里叶幅度（测试专用；非实时路径）。
     fn magnitude_at(samples: &[f32], freq: f32) -> f32 {
         let w = 2.0 * core::f32::consts::PI * freq / SR;
-        let mut re = 0.0f32;
-        let mut im = 0.0f32;
-        for (n, s) in samples.iter().enumerate() {
-            re += s * libm::cosf(w * n as f32);
-            im -= s * libm::sinf(w * n as f32);
+        let coeff = 2.0 * libm::cosf(w);
+        let mut s_prev = 0.0f32;
+        let mut s_prev2 = 0.0f32;
+        for &x in samples {
+            let s = x + coeff * s_prev - s_prev2;
+            s_prev2 = s_prev;
+            s_prev = s;
         }
-        libm::sqrtf(re * re + im * im)
+        let power = (s_prev2 * s_prev2 + s_prev * s_prev - coeff * s_prev * s_prev2).max(0.0);
+        libm::sqrtf(power)
     }
 
     /// 在 `[lo, hi]` 内以 0.5 Hz 步长找最高峰（返回频率与幅度）。
