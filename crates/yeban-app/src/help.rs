@@ -727,9 +727,7 @@ pub fn close_lessons(ui: &MainWindow) {
 /// 继续同一节课沿用原基准（基准一换，之前的活就白做了 ⇒ ⛔ 不重记）。
 /// 已完成的课重开 = 从第一步重新来，进度清零、基准重记。
 pub fn start_lesson(ui: &MainWindow, port: &Rc<UndoPort>, lesson_id: &str) {
-    let Some(lesson) = lessons::lesson(lesson_id) else {
-        return;
-    };
+    let lesson = some_or_return!(lessons::lesson(lesson_id));
     let mut state = load_session_state();
     let resuming = state
         .active_lesson
@@ -775,16 +773,10 @@ pub fn start_lesson(ui: &MainWindow, port: &Rc<UndoPort>, lesson_id: &str) {
 /// 不通过只写反馈（还差什么，数字来自判定器的实测进度），步不推进。
 pub fn check_current_step(ui: &MainWindow, port: &Rc<UndoPort>) {
     let mut state = load_session_state();
-    let Some(active) = state.active_lesson.clone() else {
-        return;
-    };
-    let Some(lesson) = lessons::lesson(&active.lesson_id) else {
-        return;
-    };
+    let active = some_or_return!(state.active_lesson.clone());
+    let lesson = some_or_return!(lessons::lesson(&active.lesson_id));
     let step_index = usize::try_from(active.current_step).unwrap_or(0);
-    let Some(step) = lesson.steps.get(step_index) else {
-        return;
-    };
+    let step = some_or_return!(lesson.steps.get(step_index));
     let baseline = baseline_set(&active);
     let verdict = port.with_project(|project| lessons::evaluate(&step.check, &baseline, project));
     let Some(verdict) = verdict else {
@@ -843,12 +835,8 @@ pub fn refresh_active_lesson(ui: &MainWindow, port: &UndoPort) {
         return;
     }
     let state = load_session_state();
-    let Some(active) = state.active_lesson.as_ref() else {
-        return;
-    };
-    let Some(lesson) = lessons::lesson(&active.lesson_id) else {
-        return;
-    };
+    let active = some_or_return!(state.active_lesson.as_ref());
+    let lesson = some_or_return!(lessons::lesson(&active.lesson_id));
     apply_active_lesson(ui, port, &lesson, active);
 }
 
