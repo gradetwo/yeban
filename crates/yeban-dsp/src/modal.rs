@@ -556,8 +556,16 @@ impl ModalVoice {
         velocity: u8,
         params: &ModalParams,
     ) {
-        let semitones = i32::from(midi_note) - 69;
-        let f0 = 440.0 * libm::powf(2.0, semitones as f32 / 12.0);
+        static MIDI_HZ_LUT: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
+        let f0 = if midi_note < 128 {
+            let lut = MIDI_HZ_LUT.get_or_init(|| {
+                core::array::from_fn(|n| 440.0 * libm::powf(2.0, (n as i32 - 69) as f32 / 12.0))
+            });
+            lut[usize::from(midi_note)]
+        } else {
+            let semitones = i32::from(midi_note) - 69;
+            440.0 * libm::powf(2.0, semitones as f32 / 12.0)
+        };
         self.note_on_hz(sample_rate, model, f0, velocity, params);
     }
 

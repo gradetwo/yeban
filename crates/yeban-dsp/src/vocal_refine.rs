@@ -248,15 +248,18 @@ fn analyze_frames(source: &[f32], sample_rate: u32, start_s: f64, end_s: f64) ->
 
 /// 中位数（f64 切片，空返回 0）。
 fn median(mut values: Vec<f64>) -> f64 {
-    if values.is_empty() {
+    let n = values.len();
+    if n == 0 {
         return 0.0;
     }
-    values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let mid = values.len() / 2;
-    if values.len() % 2 == 1 {
-        values[mid]
+    let mid = n / 2;
+    let cmp = |a: &f64, b: &f64| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal);
+    let (lower, hi, _) = values.select_nth_unstable_by(mid, cmp);
+    if n % 2 == 1 {
+        *hi
     } else {
-        (values[mid - 1] + values[mid]) / 2.0
+        let lo = lower.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        (lo + *hi) * 0.5
     }
 }
 
@@ -357,13 +360,11 @@ pub fn refine_note(
         floor_start,
         next_bound_s.max(search_end_expanded),
     );
-    let floor_frames: Vec<f32> = frames
+    let mut floor_sorted: Vec<f32> = frames
         .iter()
         .filter(|frame| frame.time_s >= floor_start && frame.time_s < search_start)
         .map(|frame| frame.band_energy)
         .collect();
-    let mut floor_sorted = floor_frames.clone();
-    floor_sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let floor = if floor_sorted.is_empty() {
         frames
             .iter()
@@ -371,7 +372,11 @@ pub fn refine_note(
             .fold(f32::MAX, f32::min)
             .max(1e-12)
     } else {
-        floor_sorted[floor_sorted.len() / 2].max(1e-12)
+        let mid = floor_sorted.len() / 2;
+        let (_, med, _) = floor_sorted.select_nth_unstable_by(mid, |a, b| {
+            a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        med.max(1e-12)
     };
     let vop_idx = find_vop(
         &frames,

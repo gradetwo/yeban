@@ -428,7 +428,7 @@ impl Generator {
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
                 if params.drive > 0.0 {
                     self.drive_k = 1.0 + params.drive * BASS808_DRIVE_K_SPAN;
-                    self.drive_norm = libm::tanhf(self.drive_k);
+                    self.drive_norm = 1.0 / libm::tanhf(self.drive_k);
                 } else {
                     self.drive_k = 0.0;
                     self.drive_norm = 1.0;
@@ -529,7 +529,7 @@ impl Generator {
             super::VOICE_BASS808 => {
                 let raw = self.kick();
                 if self.drive_k > 0.0 {
-                    libm::tanhf(self.drive_k * raw) / self.drive_norm
+                    libm::tanhf(self.drive_k * raw) * self.drive_norm
                 } else {
                     raw
                 }

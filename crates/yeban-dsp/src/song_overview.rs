@@ -674,6 +674,14 @@ pub fn roughness_of_midis(midis: &[u8]) -> f32 {
 /// 五度圈质心偏移度（设计稿 §3.3）：12 维音高类别轮廓（按时值 × 力度加权）
 #[must_use]
 pub fn circle_of_fifths_distance(profile: &[f32; 12], tonic_pc: u8) -> f32 {
+    static FIFTHS_LUT: std::sync::OnceLock<[(f32, f32); 12]> = std::sync::OnceLock::new();
+    let lut = FIFTHS_LUT.get_or_init(|| {
+        core::array::from_fn(|pc| {
+            let fifths = (pc * 7) % 12;
+            let angle = std::f32::consts::TAU * fifths as f32 / 12.0;
+            (libm::cosf(angle), libm::sinf(angle))
+        })
+    });
     let mut weight_sum = 0.0f32;
     let mut x = 0.0f32;
     let mut y = 0.0f32;
@@ -681,20 +689,18 @@ pub fn circle_of_fifths_distance(profile: &[f32; 12], tonic_pc: u8) -> f32 {
         if weight <= 0.0 {
             continue;
         }
-        let fifths = (pc * 7) % 12;
-        let angle = std::f32::consts::TAU * fifths as f32 / 12.0;
-        x += weight * libm::cosf(angle);
-        y += weight * libm::sinf(angle);
+        let (cx, sy) = lut[pc];
+        x += weight * cx;
+        y += weight * sy;
         weight_sum += weight;
     }
     if weight_sum <= 0.0 {
         return 0.0;
     }
-    x /= weight_sum;
-    y /= weight_sum;
-    let tonic_fifths = (usize::from(tonic_pc % 12) * 7) % 12;
-    let tonic_angle = std::f32::consts::TAU * tonic_fifths as f32 / 12.0;
-    let (tx, ty) = (libm::cosf(tonic_angle), libm::sinf(tonic_angle));
+    let inv_w = 1.0 / weight_sum;
+    x *= inv_w;
+    y *= inv_w;
+    let (tx, ty) = lut[usize::from(tonic_pc % 12)];
     let dx = x - tx;
     let dy = y - ty;
     (libm::sqrtf(dx * dx + dy * dy) / 2.0).clamp(0.0, 1.0)
@@ -718,19 +724,25 @@ pub fn bilateral_smooth(values: &[f32], boundaries: &[usize]) -> Vec<f32> {
         points.insert(0, 0);
     }
     points.push(values.len());
-    let sigma_sq_2 = 2.0 * f64::from(BILATERAL_SIGMA_V) * f64::from(BILATERAL_SIGMA_V);
+    let neg_inv_sigma_sq_2 =
+        -1.0 / (2.0 * f64::from(BILATERAL_SIGMA_V) * f64::from(BILATERAL_SIGMA_V));
     for segment in points.windows(2) {
         let (start, end) = (segment[0], segment[1]);
         for i in start..end {
             let lo = i.saturating_sub(BILATERAL_RADIUS_BEATS).max(start);
             let hi = (i + BILATERAL_RADIUS_BEATS + 1).min(end);
-            let mut weight_sum = 0.0f64;
-            let mut acc = 0.0f64;
-            for j in lo..hi {
-                let delta = f64::from(values[i] - values[j]);
-                let weight = libm::exp(-delta * delta / sigma_sq_2);
+            let vi = f64::from(values[i]);
+            let mut weight_sum = 1.0_f64;
+            let mut acc = vi;
+            for (j, &raw_vj) in values.iter().enumerate().take(hi).skip(lo) {
+                if j == i {
+                    continue;
+                }
+                let vj = f64::from(raw_vj);
+                let delta = vi - vj;
+                let weight = libm::exp(delta * delta * neg_inv_sigma_sq_2);
                 weight_sum += weight;
-                acc += weight * f64::from(values[j]);
+                acc += weight * vj;
             }
             out[i] = (acc / weight_sum) as f32;
         }

@@ -674,7 +674,11 @@ impl AnatomyVoice {
 
         let bus_shaper_enabled = effective_grit > 0.05;
         let bus_shaper_k = (effective_grit * 0.4 * 25.0).max(0.01);
-        let bus_shaper_norm = libm::tanhf(bus_shaper_k);
+        let bus_shaper_norm = if bus_shaper_k > 0.0 {
+            1.0 / libm::tanhf(bus_shaper_k)
+        } else {
+            1.0
+        };
 
         self.sub_lp
             .lowpass(sample_rate, SUB_LOWPASS_HZ, SUB_LOWPASS_Q);
@@ -939,7 +943,7 @@ impl AnatomyVoice {
         }
         if self.coef.bus_shaper_enabled {
             let k = self.coef.bus_shaper_k;
-            mix = libm::tanhf(k * mix) / self.coef.bus_shaper_norm;
+            mix = libm::tanhf(k * mix) * self.coef.bus_shaper_norm;
         }
         self.expected_next_frame = frame.saturating_add(1);
         mix * fade

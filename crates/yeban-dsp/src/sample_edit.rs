@@ -240,41 +240,46 @@ pub fn synthesize_layer(samples: &[f32], sample_rate: f32) -> Result<Vec<f32>, S
     if sample_rate <= 2.0 * LAYER_CUTOFF_HZ {
         return Err(SampleEditError::SampleRateTooLow(sample_rate));
     }
-    let mut out: Vec<f32> = samples.to_vec();
-    for _ in 0..2 {
-        highpass_biquad(&mut out, sample_rate);
+    let w0 = 2.0 * core::f64::consts::PI * f64::from(LAYER_CUTOFF_HZ) / f64::from(sample_rate);
+    let alpha = sin(w0) / (2.0 * core::f64::consts::FRAC_1_SQRT_2);
+    let cos_w0 = cos(w0);
+    let inv_a0 = 1.0 / (1.0 + alpha);
+    let b0 = (1.0 + cos_w0) * 0.5 * inv_a0;
+    let b1 = -(1.0 + cos_w0) * inv_a0;
+    let b2 = b0;
+    let a1 = -2.0 * cos_w0 * inv_a0;
+    let a2 = (1.0 - alpha) * inv_a0;
+
+    let mut out = Vec::with_capacity(samples.len());
+    let (mut s1_x1, mut s1_x2, mut s1_y1, mut s1_y2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let (mut s2_x1, mut s2_x2, mut s2_y1, mut s2_y2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    for &sample in samples {
+        let x0 = f64::from(sample);
+        let y1 = b0 * x0 + b1 * s1_x1 + b2 * s1_x2 - a1 * s1_y1 - a2 * s1_y2;
+        s1_x2 = s1_x1;
+        s1_x1 = x0;
+        s1_y2 = s1_y1;
+        s1_y1 = y1;
+        let y2 = b0 * y1 + b1 * s2_x1 + b2 * s2_x2 - a1 * s2_y1 - a2 * s2_y2;
+        s2_x2 = s2_x1;
+        s2_x1 = y1;
+        s2_y2 = s2_y1;
+        s2_y1 = y2;
+        out.push(y2 as f32);
     }
     let fade = ((LAYER_FADE_IN_MS / 1000.0 * sample_rate) as usize).min(out.len() / 2);
-    for (index, sample) in out.iter_mut().take(fade).enumerate() {
-        let phase = core::f32::consts::PI * index as f32 / fade.max(1) as f32;
-        *sample *= 0.5 - 0.5 * libm::cosf(phase);
+    if fade > 0 {
+        let step = core::f64::consts::PI / fade as f64;
+        let (sc, ss) = (cos(step), sin(step));
+        let (mut re, mut im) = (1.0_f64, 0.0_f64);
+        for sample in out.iter_mut().take(fade) {
+            *sample *= (0.5 - 0.5 * re) as f32;
+            let next_re = re * sc - im * ss;
+            im = re * ss + im * sc;
+            re = next_re;
+        }
     }
     Ok(out)
-}
-
-/// 一节 RBJ 二阶 Butterworth 高通（Q = 1/√2），就地 Direct Form I。
-fn highpass_biquad(samples: &mut [f32], sample_rate: f32) {
-    let w0 = 2.0 * core::f64::consts::PI * f64::from(LAYER_CUTOFF_HZ) / f64::from(sample_rate);
-    let q = core::f64::consts::FRAC_1_SQRT_2;
-    let alpha = sin(w0) / (2.0 * q);
-    let cos_w0 = cos(w0);
-    let b0 = (1.0 + cos_w0) / 2.0;
-    let b1 = -(1.0 + cos_w0);
-    let b2 = (1.0 + cos_w0) / 2.0;
-    let a0 = 1.0 + alpha;
-    let a1 = -2.0 * cos_w0;
-    let a2 = 1.0 - alpha;
-    let (b0, b1, b2, a1, a2) = (b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
-    let (mut x1, mut x2, mut y1, mut y2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-    for sample in samples.iter_mut() {
-        let x0 = f64::from(*sample);
-        let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-        x2 = x1;
-        x1 = x0;
-        y2 = y1;
-        y1 = y0;
-        *sample = y0 as f32;
-    }
 }
 
 /// 均方根（`f64` 累加：`f32` 累加在长样本上会丢精度）。

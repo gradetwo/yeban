@@ -23,10 +23,8 @@ impl LoopWindow {
     /// 按规范公式构造窗表。
     #[must_use]
     pub fn new() -> Self {
-        let mut values = [0.0f32; LOOP_WINDOW_LEN];
-        for (index, slot) in values.iter_mut().enumerate() {
-            *slot = raised_cosine(index);
-        }
+        static WINDOW: std::sync::OnceLock<[f32; LOOP_WINDOW_LEN]> = std::sync::OnceLock::new();
+        let values = *WINDOW.get_or_init(|| core::array::from_fn(raised_cosine));
         Self { values }
     }
 

@@ -241,9 +241,15 @@ fn render_level(recipe: WaveRecipe, len: usize, top: u32) -> Vec<f32> {
         if *harmonic > top {
             continue;
         }
-        for (index, value) in out.iter_mut().enumerate() {
-            let phase = core::f32::consts::TAU * (*harmonic as f32) * index as f32 / len as f32;
-            *value += amplitude * libm::sinf(phase);
+        let step = core::f64::consts::TAU * f64::from(*harmonic) / len as f64;
+        let (step_cos, step_sin) = (libm::cos(step), libm::sin(step));
+        let (mut re, mut im) = (1.0_f64, 0.0_f64);
+        let amp = f64::from(*amplitude);
+        for value in out.iter_mut() {
+            *value += (amp * im) as f32;
+            let next_re = re * step_cos - im * step_sin;
+            im = re * step_sin + im * step_cos;
+            re = next_re;
         }
     }
     for value in out.iter() {

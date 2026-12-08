@@ -52,10 +52,17 @@ pub const CC_PAN: u8 = 10;
 /// ⭐ ADR-0015 D2：CC 7（GM 音量）⇒ 分贝。
 #[must_use]
 pub fn cc7_to_decibels(value: u8) -> f32 {
-    if value == 0 {
-        return -60.0;
-    }
-    (40.0 * libm::log10f(f32::from(value) / 127.0)).clamp(-60.0, 12.0)
+    static LUT: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
+    let lut = LUT.get_or_init(|| {
+        core::array::from_fn(|v| {
+            if v == 0 {
+                -60.0
+            } else {
+                (40.0 * libm::log10f(v as f32 / 127.0)).clamp(-60.0, 12.0)
+            }
+        })
+    });
+    lut[usize::from(value.min(127))]
 }
 
 /// ⭐ ADR-0015 D2：CC 10（声相）⇒ 双极 `-1.0..=1.0`。
