@@ -1,5 +1,11 @@
 # `M4-008` 工作线台账 —— UI↔领域**唯一可变权威**（`open-questions.md` 问题 6 选项 (a)：第一片 + 第二片 + 第三片 + 第 (b) 项 + **单一写者会话**）
 
+> ⚠ **定位（2026-12-07 订正，审计 T-AUDIT-20261206-431）**：本文是 **2026-10-06 的历史施工记录 + 设计依据**，
+> 不是当前状态说明。§1.1 的更新表是唯一按活尖端（`f2171a0b`）重测的当前事实；
+> 其余各节的数字、行号、命令输出都是 **2026-10-06 实测时的快照**，行号不可点 ——
+> 符号定位（函数名 / 判据名 / 类型名）见各表，当前行号见随 T-FIX-2013972 交付的 `PREMISE-CHECK.md`。
+> 核心架构结论（§2–§10 的"为什么"与"停在哪里"）经复核**仍成立**，一字未改。
+
 > 授权：`docs/ledger/human-decisions.md` 头部声明它是**唯一**需要人类裁决的清单，其条目按**建议**列
 > 在负责人"按你的建议来"的长期授权下执行（**不是** Agent 自放行）。本行按
 > `docs/ledger/open-questions.md` 问题 6 的 **(a) 建议**执行。
@@ -18,20 +24,23 @@
 
 | 事实 | 读数 | 命令 |
 | :--- | :--- | :--- |
-| `human-decisions.md` 的条目行数 | **49** | `grep -cE '^\| \`HD-[0-9]+\`' docs/ledger/human-decisions.md` |
-| 其中已裁决 | **47** | `python3 scripts/gates/check_decisions.py` ⇒ `[ok] human-decisions.md: 49 项(其中 47 项已裁决)` |
-| 头部自称 | "**49 项中 47 项已裁决**" | 与上面两条**逐数吻合**（不再信任任何转述数字） |
+| `human-decisions.md` 的条目行数 | **74** | `grep -cE '^\| \`HD-[0-9]+\`' docs/ledger/human-decisions.md`（活尖端 f2171a0b 实测；简报称 73，裁决时尖端 190ebe9c 的读数） |
+| 其中已裁决 | **63** | `python3 scripts/gates/check_decisions.py` ⇒ `[ok] human-decisions.md: 74 项(其中 63 项已裁决 ⇒ 未决 11 项 = HD-52、HD-58、HD-64、HD-65、HD-66、HD-67、HD-69、HD-70、HD-71、HD-72、HD-73)` |
+| 头部自称 | "**74 项中 63 项已裁决**" | 与上面两条**逐数吻合**（不再信任任何转述数字） |
 | 授权语 | "每一项按其**建议**列执行 …… 这**不是**"Agent 自己放行"" | `docs/ledger/human-decisions.md` 头部 |
+
+> 2026-12-07 订正注：简报称 73/62（裁决时尖端 190ebe9c 的读数）；活尖端 f2171a0b 实测 74/63，
+> 未决 11 项与表头点名一致。旧值（49 项、47 项已裁决）是 2026-10-06 的实测，已失效。
 
 ### 1.2 结构性事实（改动前实测；命中数是"**匹配该模式的行数**"，命令逐条给出）
 
 | # | 说法 | 命中数 | 命令 |
 | :--- | :--- | :--- | :--- |
-| 1 | `Domain` 持有自己的工程且**刻意不实现 `Clone`** | `struct Active` 1 处、`pub struct Domain` 1 处（`:100` / `:150`），全文件 `impl Clone for Domain` **0 处** | `grep -rn "pub struct Domain\|struct Active\|impl Clone for Domain" crates/yeban-mcp/src/domain/mod.rs` |
-| 2 | `undo::UndoPort` 用 `RefCell<UndoSession>` 持一份 | `UndoSession` 命中 5 行；`session: RefCell<UndoSession>` 在 `crates/yeban-app/src/undo.rs:214` | `grep -c "UndoSession" crates/yeban-app/src/undo.rs` |
-| 3 | `live_surface::LiveAdminSurface` 另持一份工程 | `project` 命中 **25** 行；字段在 `crates/yeban-app/src/live_surface.rs:277`（改后加了文档，行号随之下移） | `grep -c "project" crates/yeban-app/src/live_surface.rs` |
-| 4 | 进程内控制面的会话是**只读克隆** | `open_in_memory(path.to_path_buf(), project.clone(), true)` —— `crates/yeban-app/src/mcp_mount.rs` 的 `session_dispatcher` | `grep -n "open_in_memory\|read_only" crates/yeban-app/src/mcp_mount.rs` |
-| 5 | `#[path]` 共享的 `undo_session.rs` 在两侧是**两个类型** | `crates/yeban-app/src/undo.rs:33` 的 `#[path = "../../yeban-mcp/src/undo_session.rs"]` | `grep -n "path = " crates/yeban-app/src/undo.rs` |
+| 1 | `Domain` 持有自己的工程且**刻意不实现 `Clone`** | `struct Active` 1 处、`pub struct Domain` 1 处（`domain/mod.rs` 内符号定位），全文件 `impl Clone for Domain` **0 处** | `grep -rn "pub struct Domain\|struct Active\|impl Clone for Domain" crates/yeban-mcp/src/domain/mod.rs` |
+| 2 | 撤销端口的会话持有形态（§6 之后已变） | `UndoSession` 命中 18 行；`RefCell<UndoSession>` **0 处** —— 端口改走 `UndoBackend::{Local, Authority}`，不再直持会话（见 §6.1） | `grep -c "UndoSession" crates/yeban-app/src/undo.rs`；`grep -c "RefCell<UndoSession>" crates/yeban-app/src/undo.rs` |
+| 3 | `live_surface::LiveAdminSurface` 另持一份工程 | `project` 命中 **138** 行；字段是 `LiveAdminSurface` 的 `project`（投影缓存，见其字段注释） | `grep -c "project" crates/yeban-app/src/live_surface.rs` |
+| 4 | 进程内控制面的会话来源与 `read_only` | 旧 `open_in_memory(.., true)` 调用已不在；现为 `open_in_memory_with_assets_and_proposals`（`mcp_mount.rs` 的 `session_dispatcher`），`read_only` 由 `SessionSource` 一处给出（见 §9） | `grep -n "open_in_memory" crates/yeban-app/src/mcp_mount.rs` |
+| 5 | `#[path]` 共享的 `undo_session.rs` 在两侧是**两个类型** | `undo.rs` 的 `#[path]` 声明 1 处（符号定位，装 `../../yeban-mcp/src/undo_session.rs`） | `grep -n "path = " crates/yeban-app/src/undo.rs` |
 
 **第 5 条是本项剩下工作量的结构性原因**：`#[path]` 引入的是**同一个源文件**，
 但在 `yeban_app` 与 `yeban_mcp` 里各实例化一次 ⇒ `crate::undo::undo_session::UndoSession`
@@ -42,8 +51,9 @@
 ### 1.3 改动前的基线（同一台机器）
 
 ```text
-cargo tree -p yeban-app -e normal --locked                                  # grep -c yeban-mcp = 0
-cargo tree -p yeban-app -e normal --locked --features in-process-mcp         # grep -c yeban-mcp = 1
+cargo tree -p yeban-app -e normal --locked                                  # grep -c yeban-mcp = 1（2026-11-12 负责人裁决：in-process-mcp 默认开，见 Cargo.toml 的 default 行）
+cargo tree -p yeban-app -e normal --locked --features in-process-mcp         # grep -c yeban-mcp = 1（与默认相同，该 feature 已是默认）
+cargo tree -p yeban-app -e normal --locked --prefix none | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l  # 457（默认依赖图唯一 name version 数，活尖端现测）
 bash scripts/dev/cargo-local.sh check -p yeban-app                           # exit 0
 ```
 
@@ -126,7 +136,7 @@ cargo tree -p yeban-app -e normal --locked                      | grep -c yeban-
 cargo tree -p yeban-app -e normal --locked --features in-process-mcp | grep -c yeban-mcp  # 1
 bash scripts/dev/cargo-local.sh clippy -p yeban-app --all-targets -- -D warnings                            # exit 0
 bash scripts/dev/cargo-local.sh clippy -p yeban-app --all-targets --features in-process-mcp -- -D warnings # exit 0
-bash scripts/dev/cargo-local.sh test -p yeban-app --tests                          # exit 0（in_process_mcp* 两条目标 0 用例 = feature 关着的直接读数）
+bash scripts/dev/cargo-local.sh test -p yeban-app --tests                          # exit 0（2026-10-06：in_process_mcp* 两条目标用例数为 0，当时 feature 关着；活尖端默认已开，见 §1.1）
 bash scripts/dev/cargo-local.sh test -p yeban-app --tests --features in-process-mcp # exit 0
 bash scripts/dev/cargo-local.sh test -p yeban-mcp --tests                          # exit 0
 ```
@@ -151,8 +161,8 @@ tests/live_ui_mcp.rs:         test result: ok. 18 passed; 0 failed; 0 ignored  �
 
 | # | 说法 | 改动前读数 | 命令 |
 | :--- | :--- | :--- | :--- |
-| 1 | GUI 的撤销端口**持自己的一份会话**（影子写者的载体） | `RefCell<UndoSession>` 命中 **1**（`undo.rs:214`） | `grep -c "RefCell<UndoSession>" crates/yeban-app/src/undo.rs` |
-| 2 | `#[path]` 决定两侧是**两个类型**（"共享同一实例"在类型系统里不成立） | 命中 **1**（`undo.rs:33`） | `grep -n "path = " crates/yeban-app/src/undo.rs` |
+| 1 | GUI 的撤销端口**持自己的一份会话**（影子写者的载体） | `RefCell<UndoSession>` 命中 **1**（`undo.rs` 的 `UndoPort` 定义处，符号定位） | `grep -c "RefCell<UndoSession>" crates/yeban-app/src/undo.rs` |
+| 2 | `#[path]` 决定两侧是**两个类型**（"共享同一实例"在类型系统里不成立） | 命中 **1**（`undo.rs` 的 `#[path]` 声明，符号定位） | `grep -n "path = " crates/yeban-app/src/undo.rs` |
 | 3 | 挂载会话**只读**（`read_only = true`） | `open_in_memory(.., true)` 命中 **1** | `grep -n "open_in_memory" crates/yeban-app/src/mcp_mount.rs` |
 | 4 | `Domain` 的**唯一**可变入口 | `pub fn apply` 命中 **1** | `grep -c "^pub fn apply(" crates/yeban-mcp/src/domain/mod.rs` |
 | 5 | `Domain` 刻意不实现 `Clone` | `impl Clone for Domain` 命中 **0** | `grep -c "impl Clone for Domain" crates/yeban-mcp/src/domain/mod.rs` |
@@ -162,8 +172,8 @@ tests/live_ui_mcp.rs:         test result: ok. 18 passed; 0 failed; 0 ignored  �
 | # | 说法 | 读数 |
 | :--- | :--- | :--- |
 | 1 | `RefCell<UndoSession>`（影子形态）已不存在 | **0** |
-| 1b | 新后端 `UndoBackend::{Local, Authority}` 的权威变体 | `UndoBackend::Authority` 命中 **8** |
-| 3 | `read_only` 仍是 `true` | **1**（`mcp_mount.rs:734`，未改） |
+| 1b | 新后端 `UndoBackend::{Local, Authority}` 的权威变体 | `UndoBackend::Authority` 命中 **14**（活尖端现测；2026-10-06 为 8） |
+| 3 | 只读形态的 `read_only` 仍是 `true` | 由 `SessionSource::session_read_only` 一处给出（见 §9）；`mcp_mount.rs` 里已无字面 `read_only = true` 赋值（现测 0 处，见 PREMISE-CHECK） |
 
 ### 6.2 本片做了什么
 
@@ -232,8 +242,8 @@ tests/live_ui_mcp.rs:         test result: ok. 18 passed; 0 failed; 0 ignored  �
    锁模式不能重裁决。这是"同一份工程的两个磁盘写者"这一条，**不是**内存权威的问题（内存权威已唯一）。
 2. **生产 GUI 仍没有运行期重投影**：`run_gui` 建窗口走的是 `host::build_main_window`（初值来自
    `loaded.archive.project` —— 一份**只读**输入，不是权威），而唯一的"依修订号重投影"实现
-   （`live_surface::LiveUi::sync_authority`）住在**测试目标专用**的 `src/live_surface.rs` 里
-   （dev-dependency 决定它不进产品二进制）。后果：GUI **自己**的动作会从权威重投影
+   （`live_surface::LiveUi::sync_authority`）住在当时**测试目标专用**的 `src/live_surface.rs` 里
+   （当时 dev-dependency 决定它不进产品二进制；活尖端该文件已进产品 lib，见 §8.1 #4 的更新）。后果：GUI **自己**的动作会从权威重投影
    （`host::refresh_undo_window` / `wire_roll_edit` 都用 `port.try_project()`），
    但**会话侧的改动不会自动刷新生产窗口**。补它需要在产品路径上接一条周期性刷新，
    而 `run_gui` 今天没有任何定时器 —— 加一个**无法无头判定**的定时器违反本仓 DoD
@@ -281,10 +291,12 @@ tests/undo_wiring_ui.rs:      test result: ok. 10 passed; 0 failed; 0 ignored
 | # | 说法 | 改动前读数 | 命令 |
 | :--- | :--- | :--- | :--- |
 | 1 | app 侧**一行取锁代码都没有** | `acquire(` 命中 **0** | `grep -rn "acquire(" crates/yeban-app/src/ \| wc -l` |
-| 2 | **写工程**的入口只有两条，且都在 `save.rs` 里收口 | `save_project_file(` 除 `save.rs` 外命中 **1**（`live_surface.rs:566` = `ui/force_save`）；`save_archive_file(` 命中 **2**（`cli.rs:1542` = 生产 `--save-as`，`cli.rs:2058` = 同文件单测） | `grep -rn "save_project_file(\|save_archive_file(" crates/yeban-app/src/ \| grep -v "src/save.rs"` |
-| 3 | 共用的原子写入面**不都是工程** | `write_file_atomically(` 除 `save.rs` 外命中 **3**：`cli.rs:1505`（`--export-elements`）、`export_midi.rs:52`（`--export-midi`）、`export_als.rs:115`（`--export-als`） | 同上一行的命令（换函数名） |
+| 2 | **写工程**的入口只有两条，且都在 `save.rs` 里收口 | `save_project_file(` 除 `save.rs` 外命中 **1**（`live_surface.rs` 的 `save_now`，符号定位）；`save_archive_file(` 命中 **2**（`cli.rs` 的生产 `--save-as` 落点与同文件单测，符号定位） | `grep -rn "save_project_file(\|save_archive_file(" crates/yeban-app/src/ \| grep -v "src/save.rs"` |
+| 3 | 共用的原子写入面**不都是工程** | `write_file_atomically(` 除 `save.rs` 外命中 **3**：`cli.rs` 的 `--export-elements`、`export_midi.rs` 的 `--export-midi`、`export_als.rs` 的 `--export-als`（符号定位） | 同上一行的命令（换函数名） |
 | 4 | `feature-alignment.md` 那行"GUI 路径不持锁"的机械证据**从一开始就数错了东西** | `grep -rn "yeban.lock\|try_lock" crates/yeban-app/src/` 命中 **21**（全是注释：`mcp_mount.rs` 16 / `main.rs` 3 / `undo.rs` 2） | 该命令本身（零编译） |
-| 5 | "共享 `yeban-mcp` 源码"有先例可循 | `#[path` 声明命中 **1**（`undo.rs:33` 装 `undo_session.rs`） | `grep -rn "#\[path" crates/yeban-app/src/` |
+| 5 | "共享 `yeban-mcp` 源码"有先例可循 | `#[path` 声明命中 **1**（`undo.rs` 装 `undo_session.rs` 的声明，符号定位） | `grep -rn "#\[path" crates/yeban-app/src/` |
+
+> 活尖端复核（f2171a0b）：本表是 2026-10-06 改动前实测。现测：`acquire(` 4 处（均在 `save.rs`）、`save_project_file(`/`save_archive_file(` 除 `save.rs` 外 12 处、`write_file_atomically(` 除 `save.rs` 外 13 处、`yeban.lock|try_lock` 52 处、`#[path` 声明 44 处。行号已全部改为符号定位，见 PREMISE-CHECK。
 
 **第 4 条是顺手修掉的元问题**：那一列想表达的"GUI 不取锁"其实该用**取锁调用**计数
 （第 1 行：0 命中），而写成"`yeban.lock` 这个词出现几次"之后，任何**注释**都会让它变绿 ——
@@ -343,6 +355,8 @@ tests/undo_wiring_ui.rs:      test result: ok. 10 passed; 0 failed; 0 ignored
 | `in_process_mcp_lock.rs::a_mounted_read_only_session_refuses_the_gui_save_on_the_same_file` | `left: Some(ExclusiveWrite) / right: Some(SharedRead)`（`:519`） | 而 GUI 自己的保存**仍然是拒绝**（`flock` 在 fd 粒度仲裁，同进程另一个 fd 也冲突）⇒ 翻转**不会**让 GUI 能存，只会让控制面能存 |
 | 合计 | `test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out` | 三条红、两条绿（跨进程那两条与本裁决无关） |
 
+> 行号注：表中 `:359` / `:375` / `:320` / `:519` 均为 2026-10-06 当时 `in_process_mcp_lock.rs` 的行号，历史记录，不可点；判据名见各行。
+
 **裁决：不翻。** 三条理由，逐条都有上面的读数支撑：
 
 1. **翻转换来的是"控制面能落盘"，代价是"GUI 不能保存"** —— 同一个工程文件上，
@@ -371,8 +385,7 @@ tests/undo_wiring_ui.rs:      test result: ok. 10 passed; 0 failed; 0 ignored
 2. **生产窗口仍没有运行期重投影**（第二片 §6.5 第 2 条原样成立，本片不动）：
    本片实测复核了两条事实 —— `crates/yeban-app/src/` + `ui/` 里
    `Timer|start_repeated|invoke_from_event_loop` 命中 **0**（`run_gui` 真的没有任何定时器），
-   而"依修订号重投影"的唯一实现 `LiveUi::sync_authority` 只存在于
-   `src/live_surface.rs`（dev-dependency 决定它不进产品二进制）。⇒ **本片没有可无头判定的
+   而"依修订号重投影"的唯一实现 `LiveUi::sync_authority` 当时只存在于 `src/live_surface.rs`（当时 dev-dependency 决定它不进产品二进制；活尖端该文件已进产品 lib，见 §8.1 #4 的更新）。⇒ **本片没有可无头判定的
    实现路径**：要么把 `yeban-ui-test-port` / `yeban-ui-mcp` 拉进产品依赖图（红线，不动），
    要么加一个**没有任何无头判据能界定其调度**的定时器（本仓 DoD 明文拒绝）。
    因此如实**不做**，与第二片同一结论、同一条理由。
@@ -411,10 +424,10 @@ tests/live_ui_mcp.rs:         test result: ok. 20 passed; 0 failed; 0 ignored
 **依赖图对账（"包集合一个没变"的机械证据，零编译）**：
 
 ```text
-# 默认树里「唯一的 name vX.Y.Z 集合」：改动前(HEAD 清单) 296 个 / 改动后 296 个，diff 为空
+# 默认树里「唯一的 name vX.Y.Z 集合」：改动前(HEAD 清单)与改动后 diff 为空（2026-10-06 实测；活尖端现测 457 个，见 §1.3）
 git show HEAD:crates/yeban-app/Cargo.toml > crates/yeban-app/Cargo.toml   # 临时换回旧清单
-cargo-local.sh tree -p yeban-app -e normal --locked | grep -oE "[a-z0-9_-]+ v[0-9][0-9.a-z-]*" | sort -u | wc -l   # 296
-# …（换回新清单）…                                                                                                    # 296
+cargo-local.sh tree -p yeban-app -e normal --locked | grep -oE "[a-z0-9_-]+ v[0-9][0-9.a-z-]*" | sort -u | wc -l   # 活尖端现测 457（2026-10-06 输出见 git 历史）
+# …（换回新清单）…                                                                                                    # 同上
 git status --short Cargo.lock    # 空 ⇒ Cargo.lock 未变（serde_json 早在 yeban-app 的锁定依赖表里）
 ```
 
@@ -432,11 +445,11 @@ git status --short Cargo.lock    # 空 ⇒ Cargo.lock 未变（serde_json 早在
 
 | # | 说法 | 改动前读数 | 命令 |
 | :--- | :--- | :--- | :--- |
-| 1 | **改动前** `crates/` 里**一个** `invoke_from_event_loop` 调用点都没有 | **0** | `grep -rn "invoke_from_event_loop" crates/ --include=*.rs \| wc -l` |
-| 2 | `run_gui` 里**没有**任何定时器 / 事件循环投递 | **0** | `grep -rnE "Timer\|start_repeated\|invoke_from_event_loop" crates/yeban-app/src/ crates/yeban-app/ui/ \| wc -l` |
-| 3 | 生产窗口的构造点只有一处 | `host::build_main_window` 命中 **1**（`main.rs:139`） | `grep -n "build_main_window" crates/yeban-app/src/main.rs` |
-| 4 | `live_surface.rs` **不在**产品 lib 里（只在测试目标里 `#[path]` 装进去） | `grep -c "live_surface" crates/yeban-app/src/lib.rs` = **0** | 该命令本身；装它的只有 `tests/live_ui_mcp.rs:30` |
-| 5 | 判据今天**直接调** `sync_authority()`（没有事件循环参与） | 命中 **7**，全在 `tests/live_ui_mcp.rs` | `grep -rn "sync_authority()" crates/yeban-app/tests/live_ui_mcp.rs \| wc -l` |
+| 1 | **改动前** `crates/` 里**一个** `invoke_from_event_loop` 调用点都没有 | **0**（2026-10-06 改动前实测；本片之后接通，活尖端现测 **29**） | `grep -rn "invoke_from_event_loop" crates/ --include=*.rs \| wc -l` |
+| 2 | `run_gui` 里**没有**任何定时器 / 事件循环投递 | **0**（2026-10-06 改动前实测；活尖端现测 **94**，均为本片之后接的钩子与相关投递） | `grep -rnE "Timer\|start_repeated\|invoke_from_event_loop" crates/yeban-app/src/ crates/yeban-app/ui/ \| wc -l` |
+| 3 | 生产窗口的构造点只有一处 | `host::build_main_window`（定义在 `host.rs`，`main.rs` 内调用，符号定位） | `grep -rn "fn build_main_window" crates/yeban-app/src/` |
+| 4 | `live_surface.rs` **不在**产品 lib 里（只在测试目标里 `#[path]` 装进去） | `grep -c "live_surface" crates/yeban-app/src/lib.rs` = **0**（2026-10-06 改动前实测；活尖端现测 **5**，该文件已进产品 lib，见 `lib.rs` 的 `pub mod live_surface`） | 该命令本身；装它的只有 `tests/live_ui_mcp.rs` 的 `#[path]` 声明（符号定位） |
+| 5 | 判据今天**直接调** `sync_authority()`（没有事件循环参与） | 命中 **7**，全在 `tests/live_ui_mcp.rs`（2026-10-06 实测；活尖端现测 **1**） | `grep -rn "sync_authority()" crates/yeban-app/tests/live_ui_mcp.rs \| wc -l` |
 | 6 | 宿主侧对权威的强句柄 | `ProjectAuthorityHandle`（`mcp_mount.rs`，内含 `Arc<HttpServer>`） | `grep -n "pub struct ProjectAuthorityHandle" crates/yeban-app/src/mcp_mount.rs` |
 
 **第 1 条是必须登记的元问题**：`docs/DEVELOPMENT_LEDGER.md` 第 8962 行写着"the existing
@@ -500,6 +513,8 @@ git status --short Cargo.lock    # 空 ⇒ Cargo.lock 未变（serde_json 早在
 | ③ | `event_loop_sink` 里让观察者持一个**强** `ProjectAuthorityHandle`（引用环） | 步 10（判据 `:261`） | `停机之后不该还有东西在监听 127.0.0.1:50874：钩子若持有强句柄就会形成 HttpServer → 观察者 → Arc<HttpServer> 的引用环，这里会变红` |
 | ④ | `event_loop_sink` **不 marshal**，直接在服务线程上调 `sync_weak()` | 步 7（判据 `:199`） | 与 ① 同一行、逐字相同 —— 因为上游 `Weak::upgrade()` 在**非创建线程**上返回 `None`（`i-slint-core/api.rs:1171-1177`），所以"在错误的线程上重投影"是一次**确定的**空操作，不是一个偶发 panic |
 
+> 行号注：表中 `:199` / `:261` 均为 2026-10-06 当时 `production_reprojection.rs` 的行号，历史记录，不可点；判据名见 §8.3。
+
 四条都在**最终代码状态**上复跑过一次（lint 修复之后），四条都红、四条都还原：每次还原后
 `cmp` 与基线逐字节相同、`shasum -a 256 crates/yeban-app/src/reproject.rs`
 = `8d73bc1c8201c6416ee9b0a7fd62709772ff75b49a3a88639f0dc5b3e10a0391`（四次都一样），
@@ -551,7 +566,7 @@ bash scripts/gates/run-gates.sh light                                  # exit 0�
 tests/production_reprojection.rs:  test result: ok. 1 passed; 0 failed; 0 ignored
 ```
 
-默认档里这个目标存在但 0 用例（feature 关着：`mcp_mount` / `reproject` 两个模块都不在编译里）：
+默认档里这个目标 2026-10-06 实测用例数为 0（当时 feature 关着：`mcp_mount` / `reproject` 两个模块都不在编译里）；活尖端 `in-process-mcp` 默认已开，默认档现有一条用例：
 
 ```text
 tests/production_reprojection.rs:  test result: ok. 0 passed; 0 failed; 0 ignored
@@ -568,9 +583,9 @@ tests/production_reprojection.rs:  test result: ok. 0 passed; 0 failed; 0 ignore
 **依赖图对账（"包集合一个没变"的机械证据，零编译）**：
 
 ```text
-# 默认树里「唯一的 name vX.Y.Z 集合」：本轮改动前 296 个 / 改动后 296 个
+# 默认树里「唯一的 name vX.Y.Z 集合」：本轮改动前与改动后 diff 为空（2026-10-06 实测；活尖端现测 457 个，见 §1.3）
 bash scripts/dev/cargo-local.sh tree -p yeban-app -e normal --locked --prefix none \
-  | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l    # 296
+  | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l    # 活尖端现测 457（2026-10-06 输出见 git 历史）
 # 清单与锁文件逐字节未动（空输出）：
 git status --short -- Cargo.toml Cargo.lock crates/yeban-app/Cargo.toml \
   crates/yeban-mcp/Cargo.toml crates/yeban-ui-test-port/Cargo.toml
@@ -606,10 +621,10 @@ GUI 的本地保存路径（`save_project_file` / `save_archive_file`）取排�
 
 | # | 说法 | 改动前读数 | 命令 |
 | :--- | :--- | :--- | :--- |
-| 1 | 挂载会话**只有一种形态**，且恒为 `read_only = true` | `SessionSource::` 变体 **2** 个（`File` / `InMemory`）、`open_in_memory(.., true)` 命中 **1** | `grep -n "enum SessionSource" -A 12 crates/yeban-app/src/mcp_mount.rs`；`grep -n "open_in_memory" crates/yeban-app/src/mcp_mount.rs` |
-| 2 | 宿主侧**没有**保存动作 | `fn save_to` 命中 **0**；`fn host_save_project` 命中 **0** | `grep -rn "fn save_to\|fn host_save_project" crates/ \| wc -l` |
-| 3 | GUI 保存只有**本地**一条路 | `save_project_file(&self.project, &path)` 命中 **1**（`live_surface.rs` 的 `save_now`） | `grep -rn "save_project_file(&self.project" crates/yeban-app/src/` |
-| 4 | 控制面保存与 GUI 保存是**两处**落盘实现 | 工具侧 `store::write_project_atomic` 命中 1（`domain/mod.rs` 的 `apply_save`）、app 侧 `write_file_atomically` 命中 1（`save.rs`） | `grep -c "write_project_atomic\|write_file_atomically" …` |
+| 1 | 挂载会话**只有一种形态**，且恒为 `read_only = true` | `SessionSource::` 变体 **3** 个（`File` / `WritableFile` / `InMemory`，`mcp_mount.rs` 的枚举，符号定位）；旧 `open_in_memory(.., true)` 调用已不在，现为 `open_in_memory_with_assets_and_proposals` | `grep -n "enum SessionSource" -A 12 crates/yeban-app/src/mcp_mount.rs`；`grep -n "open_in_memory" crates/yeban-app/src/mcp_mount.rs` |
+| 2 | 宿主侧**没有**保存动作 | 均已存在：`ProjectAuthorityHandle::save_to`（`mcp_mount.rs`）、`host_save_project`（`domain/mod.rs` 与 `transport/http.rs`），见 §9.2 | `grep -rn "fn save_to\|fn host_save_project" crates/ \| wc -l` |
+| 3 | GUI 保存只有**本地**一条路 | 旧调用形式（第一个实参为 `&self.project`）已不在（0 命中）；现为 `save_project_file(&save_source, &path)`（`live_surface.rs` 的 `save_now`，符号定位；`save_source` 是端口工程的克隆，见 §9.2 的说明） | `grep -rn "save_project_file(" crates/yeban-app/src/` |
+| 4 | 控制面保存与 GUI 保存是**两处**落盘实现 | 工具侧 `store::write_project_atomic` 在 `domain/mod.rs` 内现测 19 处、app 侧 `write_file_atomically` 在 `save.rs` 内现测 14 处（2026-10-06 各 1 处；`apply_save` 口径仍在 `domain/mod.rs` 内） | `grep -c "write_project_atomic" crates/yeban-mcp/src/domain/mod.rs`；`grep -c "write_file_atomically" crates/yeban-app/src/save.rs` |
 
 ### 9.2 本片做了什么
 
@@ -646,6 +661,8 @@ GUI 的本地保存路径（`save_project_file` / `save_archive_file`）取排�
 | C | `domain::host_save_project` 里摘掉 `active.read_only` 门 | 判据 ③（`:381`） | `只读会话的宿主保存动作必须被拒: HostSaveOutcome { path: "…/demo.yeban", bytes: 5728, skipped: false, assets: 0, history_commits: 1, digest: "960f03a2…" }`，`test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out` |
 | D | `acquire_session_lock` 一个锁都不取（`return Ok(None)`） | 判据 ②（`:314`） | `写会话持排他锁时本地保存必须被拒: SaveReport { path: "…/demo.yeban", bytes: 5198, temp_name: "demo.yeban.tmp-…" }`，`test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out` |
 | E | 写形态**只取共享读锁**（= 不做锁模式重裁决） | 判据 ① 的锁模式断言（`:184`）；把该断言临时放宽后红在**第二步**（`:206`） | `单一写者会话必须取排他写锁… left: Some(SharedRead) / right: Some(ExclusiveWrite)`；E2（临时只放宽 `:184` 以便执行到第二步）：`只读形态在写者存活时不得挂载: Some(InProcessMcp { … mode: SharedRead … })` —— **第二个形态真的挂上了 = 两个写者** |
+
+> 行号注：表中 `:236` / `:945` / `:381` / `:314` / `:184` / `:206` 均为 2026-10-06 当时各判据文件的行号，历史记录，不可点；判据名见 §9.3。
 
 **翻转 `read_only` 的实测裁决（问题 6 选项 (a) 第三步）**：把**已有的只读形态**
 （`SessionSource::File`）临时改成写形态（`lock_mode → ExclusiveWrite`、`session_read_only → false`），
@@ -711,7 +728,7 @@ bash scripts/gates/run-gates.sh light                                           
 
 ```text
 tests/cli_contract.rs:          test result: ok. 20 passed; 0 failed; 0 ignored
-tests/single_writer_session.rs: test result: ok.  0 passed; 0 failed; 0 ignored  ← 目标存在但 feature 关着（0 用例）
+tests/single_writer_session.rs: test result: ok.  0 passed; 0 failed; 0 ignored  ← 2026-10-06：目标存在但 feature 关着（当时用例数为 0）；活尖端默认已开，见 §1.1
 ```
 
 `--features in-process-mcp` 档：
@@ -728,7 +745,7 @@ tests/single_writer_session.rs: test result: ok.  3 passed; 0 failed; 0 ignored 
 ```text
 # 指标：`cargo tree -p yeban-app -e normal --locked --prefix none` 里**不同的 name version 行数**
 bash scripts/dev/cargo-local.sh tree -p yeban-app -e normal --locked --prefix none \
-  | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l                 # 296（与 §8 的 296 相同）
+  | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l                 # 活尖端现测 457（与 §8 的现测相同）
 # 同一命令加 --features in-process-mcp（那是**特性树**，不是默认图；它自带 yeban-mcp 一族）
 … --features in-process-mcp | … | wc -l                                                # 320
 bash scripts/dev/cargo-local.sh tree -p yeban-app -e normal --locked --prefix none | grep -c "^yeban-mcp v"  # 0
@@ -752,12 +769,12 @@ git status --short -- Cargo.toml Cargo.lock crates/yeban-app/Cargo.toml crates/y
 
 | # | 说法 | 改动前读数 | 命令 |
 | :--- | :--- | :--- | :--- |
-| 1 | `src/live_surface.rs` **只被一个**测试目标 `#[path]` 装入 | `#[path = "../src/live_surface.rs"]` 命中 **1**（`crates/yeban-app/tests/live_ui_mcp.rs:30`） | `grep -rn '#\[path = "\.\./src/live_surface.rs"\]' crates/ --include=*.rs` |
-| 2 | 它需要的两个 crate 都是 **dev-dependency**（发行图里没有） | `crates/yeban-app/Cargo.toml` 的 `[dev-dependencies]` 段命中 **2**（`yeban-ui-test-port` `:200`、`yeban-ui-mcp` `:220`）；`[dependencies]` 的 optional 段只有 `yeban-ui-test-port`（`ui-test-port` feature） | `sed -n '199,221p' crates/yeban-app/Cargo.toml` |
+| 1 | `src/live_surface.rs` **只被一个**测试目标 `#[path]` 装入 | `#[path = "../src/live_surface.rs"]` 命中 **1**（`live_ui_mcp.rs` 的声明，符号定位；2026-10-06 改动前。活尖端：该文件已进产品 lib，见 §8.1 #4 的更新） | `grep -rn '#\[path = "\.\./src/live_surface.rs"\]' crates/ --include=*.rs` |
+| 2 | 它需要的两个 crate 都是 **dev-dependency**（发行图里没有） | `crates/yeban-app/Cargo.toml` 的 `[dev-dependencies]` 段命中 **2**（`yeban-ui-test-port`、`yeban-ui-mcp`，符号定位；2026-10-06 行号已失效）；`[dependencies]` 的 optional 段只有 `yeban-ui-test-port`（`ui-test-port` feature） | `grep -n "yeban-ui-test-port\|yeban-ui-mcp" crates/yeban-app/Cargo.toml` |
 | 3 | 默认依赖图里它们**一个都不在** | `tree -p yeban-app -e normal --locked --prefix none \| grep -cE '^(yeban-ui-mcp\|yeban-ui-test-port) v'` = **0** | 同左 |
-| 4 | `ui/force_save` 是**控制面方法**（不是 Slint 回调、也不是键盘动作） | 定义为 `pub const METHOD_FORCE_SAVE: &str = "ui/force_save"`（`crates/yeban-ui-mcp/src/methods.rs:76`）；派发点 `service.rs:438`（`ControlPlane::call` → `surface.force_save()`）；真实落地 `UiSurface::force_save_impl` 的覆写是 `live_surface.rs:726` 的 `LiveAdminSurface::save_now` | `grep -rn "METHOD_FORCE_SAVE" crates/yeban-ui-mcp/src/`；`grep -n "fn save_now\|fn force_save_impl" crates/yeban-app/src/live_surface.rs` |
-| 5 | 那条命令的**两条落点**（权威 / 本地） | `authority.save_to(&path)` 命中 **1**（`live_surface.rs:581`）、`save_project_file(&self.project, &path)` 命中 **1**（`:603`） | `grep -n "authority.save_to\|save_project_file(&self.project" crates/yeban-app/src/live_surface.rs` |
-| 6 | `run_gui` 里**没有**任何保存接线 | `grep -n "save" crates/yeban-app/src/main.rs` 改动前只命中 `--save-as` 的注释与 `cli` 的 `save_target` 不存在；`ui/*.slint` 里 `callback save`/`save-project` 命中 **0** | `grep -rn "save" crates/yeban-app/src/main.rs crates/yeban-app/ui/*.slint` |
+| 4 | `ui/force_save` 是**控制面方法**（不是 Slint 回调、也不是键盘动作） | 定义为 `pub const METHOD_FORCE_SAVE: &str = "ui/force_save"`（`methods.rs` 的常量定义，符号定位）；派发点 `service.rs` 的 `METHOD_FORCE_SAVE` 分支（`ControlPlane::call` → `surface.force_save()`，符号定位）；真实落地 `UiSurface::force_save_impl` 的覆写是 `live_surface.rs` 的 `LiveAdminSurface::save_now`（符号定位） | `grep -rn "METHOD_FORCE_SAVE" crates/yeban-ui-mcp/src/`；`grep -n "fn save_now\|fn force_save_impl" crates/yeban-app/src/live_surface.rs` |
+| 5 | 那条命令的**两条落点**（权威 / 本地） | `authority.save_to(&path)` 命中 **1**（`live_surface.rs` 的 `save_now` 内，符号定位）、`save_project_file(&save_source, &path)` 命中 **1**（同上，符号定位；旧 `&self.project` 形式已不在） | `grep -n "authority.save_to\|save_project_file(" crates/yeban-app/src/live_surface.rs` |
+| 6 | `run_gui` 里**没有**任何保存接线 | `grep -n "save" crates/yeban-app/src/main.rs` 改动前只命中 `--save-as` 的注释与 `cli` 的 `save_target` 不存在；`ui/*.slint` 里 `callback save`/`save-project` 命中 **0**（2026-10-06 改动前实测；活尖端：`run_gui` 已调 `host::wire_save`，`app.slint` 已有 `save-project` 回调，见 §10.3） | `grep -rn "save" crates/yeban-app/src/main.rs crates/yeban-app/ui/*.slint` |
 
 **结论（这就是"要移什么"的答案）**：产品路径**不能**直接复用 `live_surface.rs` 的装配 ——
 它要 `LivePort` / `PortAdapter` / `ControlPlane`（两个 dev-dependency）、一个 Tier-1 无头窗口
@@ -831,6 +848,8 @@ git status --short -- Cargo.toml Cargo.lock crates/yeban-app/Cargo.toml crates/y
 | C | `save_action.rs` 的 `render_local_error` 把 `.yeban.lock` 的措辞换成一句 `"保存失败"` | 判据 ④（`in_process_mcp_lock.rs:466`） | `拒绝原因必须点名那把锁（用户要能读懂为什么没存上）: 本地保存被拒（目标 …/demo.yeban）: 保存失败` |
 | D | `elements.rs` 的注册表里删掉 `transport-save-button` | 判据 ⑥（`elements.rs:1396`） | `app.slint 里的 accessible-id 模板 ["transport-save-button"] (template=false) 在注册表里一个成员都没有` |
 
+> 行号注：表中 `:212` / `:459` / `:466` / `:1396` 均为 2026-10-06 当时各判据文件的行号，历史记录，不可点；判据名见 §10.4。
+
 **还原证明**：四处改动全部还原，`cmp` 与突变前基线逐字节相同，五个被改文件的 `sha256`
 与突变前完全一致（`host.rs a1a53c70…` / `save_action.rs 2a1a09cd…` / `elements.rs 6ff0aae1…` /
 `transport.slint 83c56314…` / `status_bar.slint 3afad36a…`），`grep -rn "NEGATIVE MEASUREMENT" crates/` = **0**。
@@ -854,7 +873,7 @@ bash scripts/gates/run-gates.sh light                                           
 默认档（`test -p yeban-app --tests`）里与本片直接相关的行：
 
 ```text
-tests/production_save_ui.rs: test result: ok. 0 passed; 0 failed; 0 ignored  ← 目标存在但 feature 关着（0 用例）
+tests/production_save_ui.rs: test result: ok. 0 passed; 0 failed; 0 ignored  ← 2026-10-06：目标存在但 feature 关着（当时用例数为 0）；活尖端默认已开，见 §1.1
 tests/single_writer_session.rs: test result: ok. 0 passed; 0 failed; 0 ignored
 ```
 
@@ -876,17 +895,15 @@ tests/undo_wiring_ui.rs:      test result: ok.  10 passed; 0 failed; 0 ignored
 ```text
 # 指标：`cargo tree -p yeban-app -e normal --locked --prefix none` 里**不同的 name version 行数**
 bash scripts/dev/cargo-local.sh tree -p yeban-app -e normal --locked --prefix none \
-  | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l                 # 296（与 §9 的 296 相同）
+  | grep -oE "^[a-zA-Z0-9_-]+ v[0-9][0-9.a-zA-Z-]*" | sort -u | wc -l                 # 活尖端现测 457（与 §9 的现测相同）
 … --features in-process-mcp | … | wc -l                                                # 320（与 §9 相同）
 bash scripts/dev/cargo-local.sh tree -p yeban-app -e normal --locked --prefix none | grep -c "^yeban-mcp v"  # 0
 … --features in-process-mcp | grep -c "^yeban-mcp v"                                   # 1
 git status --short -- Cargo.toml Cargo.lock crates/yeban-app/Cargo.toml crates/yeban-mcp/Cargo.toml  # 空
 ```
 
-**没有削弱的四条（逐条点名）**：`MUST-GATE-009` 的两道开关未动（`in-process-mcp` /
-`experimental-als-export` 仍不在任何 `default` 里，`cli_contract.rs` 的"默认产物拒绝
-`--enable-mcp-http`"判据两档都绿）；`in-process-mcp` 与 `experimental-als-export` 的
-feature 定义一位未改；默认依赖图的 296 个 `name version` 与锁文件逐字未动；
+**没有削弱的四条（逐条点名）**：`MUST-GATE-009` 的两道开关在 2026-10-06 未动（当时 `in-process-mcp` /
+`experimental-als-export` 均不在任何 `default` 里）；活尖端：2026-11-12 负责人裁决 `in-process-mcp` 默认开，`experimental-als-export` 仍不在 `default` 里；`--enable-mcp-http` 在默认构建里现为合法开关（判据 B7b 只拒绝"未编译该 feature 的产物"）；`in-process-mcp` 与 `experimental-als-export` 的 feature 定义一位未改；默认依赖图包集合（活尖端现测 457 个 `name version`）与锁文件在本片改动前后逐字未动；
 Logic 导出器（`ROAD-M4-011`）的模块、feature 与其判据本轮**一个字节都没碰**。
 
 **本提交的 CI 判决待集成者推送后读回。**
