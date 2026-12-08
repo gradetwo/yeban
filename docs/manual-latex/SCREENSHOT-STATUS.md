@@ -11,12 +11,12 @@
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
 | user-guide | 26 | 25 | 1 |
-| instruments | 15 | 14 | 1 |
+| instruments | 15 | 15 | 0 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 23 | 0 |
 
-总计：84 个图名；82 张实图入库；2 项不可达并逐项登记。所有入库图按 SHA-256 去重，82 个哈希两两不同。
+总计：84 个图名；83 张实图入库；1 项不可达并逐项登记。所有入库图按 SHA-256 去重，83 个哈希两两不同。
 
 ## 纯 TikZ 章（无截图需求，不计入上表）
 
@@ -73,6 +73,7 @@
 | `plugin-panel-load` | 560×315 | `e161326f70fe2829…` |
 | `plugin-panel-scan` | 560×315 | `083653af68473752…` |
 | `sample-library-picker` | 560×315 | `5234b53acc02854c…` |
+| `sfz-load-report` | 560×315 | `5cd81b59de280794…` |
 | `synth-bass-recipe` | 560×315 | `fbcddf18e40c5295…` |
 | `synth-device-params` | 560×315 | `f2161d3b72c2ee7f…` |
 | `synth-lead-recipe` | 560×315 | `812abfb449f53651…` |
@@ -139,7 +140,10 @@
 ## 不可达项
 
 - `user-guide/main-window-overview` — blocked（待拍）：主窗口全景图由 T-FIX-2006452 拍摄单跟踪；原六语 `ch01-sample` 引用已随活尖端移除
-- `instruments/sfz-load-report` — blocked（待重拍）：`module-receipt-line` 已加「详情」展开面板（T-FIX-2005131），显示 regions 数量、样本来源、缺失样本/include 清单与 probe 帧数/能量；数据只解析已有 `module-status`，截图待管理侧另派重拍
+
+> 2026-12-08 T-FIX-2014323：`instruments/sfz-load-report` 已由 blocked 改为 done——在活尖端 `3a06e8b2b` 的 Windows 真机（GNU host 工具链）重建 `yeban-app` 后重拍：装载 `probe.sfz`（1 个 region，`sample=tone.wav`）＋本地探测夹具 `tone.wav`，回执「装载音源 完成」，点「详情」展开「SFZ 装载详情」面板，面板读数逐项为 regions 数量 `1 个`、样本来源 `in-memory-sine(440Hz)`、缺失样本 `0 个`、`#include` `0 个`、probe `音 60 · 力度 100 · 帧数 23999 · 能量 1153.1987`（与原交付读数一致）。从真实窗口原帧（2266×1085，DPI 144）裁 960×540 面板区域并缩为 560×315 入库，SHA-256 `5cd81b59de280794…`（29 827 字节），与 `docs/manual-latex` 下既有 PNG 哈希逐一不同。instruments 阻塞 1→0、总计阻塞 2→1（82→83 张实图）。
+>
+> 同单复核九语引用：`de/es/fr/ja/ko/pt-BR/ru/zh` 八个语种的 `04-sampling-sfz.tex` 各引用该图 1 次；`en/chapters/04-sampling-sfz.tex` 在活尖端无该引用——2026-12-07 提交 `921212397` 已把缺失图的 `\screenshot{sfz-load-report}` 换成同义文字描述。任务前提「九语各 1 次（共 9 处）」在活尖端不成立（8/9），本单未改任何 `.tex`，是否在英文章恢复引用留管理侧裁定。
 
 编译时 `\screenshot` 对缺失图输出 `!! yeban-manual: MISSING SCREENSHOT` 与 `PackageWarning`，并保留灰框占位；不复制其他图充数。
 
