@@ -1903,24 +1903,37 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
     /// 所有越界帧共用 `u64::MAX`，输出仍然有限、仍然确定。
     pub fn render(&mut self, position: u64, out: &mut [f32]) {
         out.fill(0.0);
-        if !self.slots.iter().any(|slot| slot.active) {
+        let frames = out.len();
+        if frames == 0 {
             return;
         }
+        let block_end = position.saturating_add(frames as u64);
         let master = self.params.master_level;
         let mut sounding: u64 = 0;
-        for (frame, output) in out.iter_mut().enumerate() {
-            #[allow(clippy::cast_possible_truncation)]
-            let now = position.saturating_add(frame as u64);
-            let mut accumulator = 0.0f32;
-            for slot in &mut self.slots {
+        let mut any_active = false;
+        // 按槽位外层循环：空闲/未到起音点的槽位整块跳过一次，浮点累加顺序按槽位升序逐位一致。
+        for slot in &mut self.slots {
+            if !slot.active || slot.start_sample >= block_end {
+                continue;
+            }
+            any_active = true;
+            let first_frame = slot.start_sample.saturating_sub(position) as usize;
+            for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                let now = position.saturating_add((first_frame + offset) as u64);
                 if let Some(value) = slot_frame_value(slot, now) {
                     if value != 0.0 {
                         sounding = sounding.saturating_add(1);
                     }
-                    accumulator += value * slot.gain;
+                    *output += value * slot.gain;
+                } else if !slot.active {
+                    break;
                 }
             }
-            *output = accumulator * master;
+        }
+        if any_active && master != 1.0 {
+            for sample in out.iter_mut() {
+                *sample *= master;
+            }
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
     }
@@ -1933,30 +1946,47 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
     pub fn render_stereo(&mut self, position: u64, left: &mut [f32], right: &mut [f32]) {
         left.fill(0.0);
         right.fill(0.0);
-        if !self.slots.iter().any(|slot| slot.active) {
+        let frames = left.len().min(right.len());
+        if frames == 0 {
             return;
         }
+        let block_end = position.saturating_add(frames as u64);
         let master = self.params.master_level;
         let pan_table = self.params.pan_table();
-        let frames = left.len().min(right.len());
         let mut sounding: u64 = 0;
-        for frame in 0..frames {
-            #[allow(clippy::cast_possible_truncation)]
-            let now = position.saturating_add(frame as u64);
-            let (mut acc_left, mut acc_right) = (0.0f32, 0.0f32);
-            for slot in &mut self.slots {
+        let mut any_active = false;
+        for slot in &mut self.slots {
+            if !slot.active || slot.start_sample >= block_end {
+                continue;
+            }
+            any_active = true;
+            let first_frame = slot.start_sample.saturating_sub(position) as usize;
+            for (offset, (l_slot, r_slot)) in left[first_frame..frames]
+                .iter_mut()
+                .zip(&mut right[first_frame..frames])
+                .enumerate()
+            {
+                let now = position.saturating_add((first_frame + offset) as u64);
                 let voice = usize::from(slot.generator.voice());
                 if let Some(value) = slot_frame_value(slot, now) {
                     if value != 0.0 {
                         sounding = sounding.saturating_add(1);
                     }
                     let (gain_left, gain_right) = pan_table[voice];
-                    acc_left += value * slot.gain * gain_left;
-                    acc_right += value * slot.gain * gain_right;
+                    *l_slot += value * slot.gain * gain_left;
+                    *r_slot += value * slot.gain * gain_right;
+                } else if !slot.active {
+                    break;
                 }
             }
-            left[frame] = acc_left * master;
-            right[frame] = acc_right * master;
+        }
+        if any_active && master != 1.0 {
+            for sample in &mut left[..frames] {
+                *sample *= master;
+            }
+            for sample in &mut right[..frames] {
+                *sample *= master;
+            }
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
     }
