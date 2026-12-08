@@ -1084,9 +1084,7 @@ impl Domain {
     /// 未保存标记必须亮。
     #[must_use]
     pub fn is_dirty(&self) -> bool {
-        let Some(active) = self.active.as_ref() else {
-            return false;
-        };
+        let active = some_or_return!(self.active.as_ref(), false);
         if self.proposals_segment_digest() != active.saved_proposals_digest {
             return true;
         }
@@ -2282,9 +2280,7 @@ impl Plan {
             }
             // SVS 落轨与音频导入同一段模拟；只取回 / 预览 / 幂等命中 = 工程不变。
             Self::SvsAudio { import, .. } => {
-                let Some(import) = import else {
-                    return Ok(None);
-                };
+                let import = some_or_return!(import, Ok(None));
                 if import.ops.is_empty() {
                     return Ok(None);
                 }
@@ -3308,9 +3304,7 @@ fn arg_u64_in(
     min: u64,
     expected: &str,
 ) -> Result<Option<u64>, Fault> {
-    let Some(value) = arguments.get(name) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(arguments.get(name), Ok(None));
     match value.as_u64() {
         Some(number) if number >= min => Ok(Some(number)),
         Some(number) => Err(Fault::invalid_param(
@@ -6261,9 +6255,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             // （key = key 键组所在 lane 的链前信号，目的 = 本组）。
             // 重复生成进已有轨时同端点边已存在则跳过（⛔ 不叠加重复边）。
             for chain in preset.lane_chains.iter() {
-                let Some(sidechain) = &chain.sidechain else {
-                    continue;
-                };
+                let sidechain = some_or_continue!(&chain.sidechain);
                 let (Some(&source_key), Some(&dest_key)) =
                     (sidechain.key_keys.first(), chain.keys.first())
                 else {
@@ -6308,12 +6300,13 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         let mut landed: Vec<String> = Vec::new();
         let mut skipped: Vec<String> = Vec::new();
         for (seg_index, segment) in preset.automation.iter().enumerate() {
-            let Some(landing) = segment.landing(&device_param_names) else {
-                return Err(Fault::invalid_param_msg(format!(
+            let landing = some_or_return!(
+                segment.landing(&device_param_names),
+                Err(Fault::invalid_param_msg(format!(
                     "风格 `{style}` 的自动化目标 `{}` 在生成后的鼓轨上找不到落点（目标参数不在轨上器件中）",
                     segment.target.describe()
-                )));
-            };
+                )))
+            );
             let auto_target = match landing {
                 yeban_theory::DrumAutomationLanding::TrackVolume => {
                     yeban_model::AutomationTarget::TrackVolume { track_id }
@@ -7755,9 +7748,10 @@ fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
         Ok(parsed) => parsed,
         Err(error) => return fail(format!("manifest 不是合法 JSON: {error}")),
     };
-    let Some(items) = parsed.get("items").and_then(Value::as_array) else {
-        return fail("manifest 缺 `items` 数组，不是样品清单形状".to_owned());
-    };
+    let items = some_or_return!(
+        parsed.get("items").and_then(Value::as_array),
+        fail("manifest 缺 `items` 数组，不是样品清单形状".to_owned())
+    );
     let instruments_meta: BTreeMap<String, &Value> = parsed
         .get("instruments")
         .and_then(Value::as_array)
@@ -8275,9 +8269,10 @@ fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolRe
 /// 解绑后该 sessionId 立即不可用（query / render / 再次 unbind 都报会话不存在）。
 fn apply_ara_unbind(domain: &mut Domain, session_id: &str) -> Result<ToolResponse, Fault> {
     // plan 已校验存在；这里再判一次是防御性的（apply 可能被单独调用）。
-    let Some(released) = domain.ara_sessions.remove(session_id) else {
-        return Err(ara_session_not_found(domain, session_id));
-    };
+    let released = some_or_return!(
+        domain.ara_sessions.remove(session_id),
+        Err(ara_session_not_found(domain, session_id))
+    );
     domain.ara_session_bytes.remove(session_id);
     let factory = released.factory_info().clone();
     Ok(ToolResponse::success(serde_json::json!({
@@ -9663,9 +9658,7 @@ fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
     let mut audio_clips = 0u64;
     for track in project.tracks.values() {
         for placement in track.clips.values().filter(|placement| !placement.muted) {
-            let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let clip = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             match &clip.content {
                 ClipContent::Midi { notes: midi } => notes += midi.len() as u64,
                 ClipContent::Audio { .. } => audio_clips += 1,
@@ -9730,9 +9723,7 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
 /// 其它失败原因（缺资产、响度未达标……）的 `nextStep` 仍指向本次失败的
 /// 纠正动作，不被合并入口盖掉。
 fn attach_render_pending(domain: &Domain, fault: Fault) -> Fault {
-    let Some(pending) = render_pending_attachment(domain) else {
-        return fault;
-    };
+    let pending = some_or_return!(render_pending_attachment(domain), fault);
     let Fault::Domain {
         code,
         message,
@@ -10930,9 +10921,7 @@ fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Valu
         else {
             return;
         };
-        let Some(binding) = new_sampler.as_ref() else {
-            return;
-        };
+        let binding = some_or_return!(new_sampler.as_ref());
         let track = track_id.to_canonical_string();
         let resolved = match project_path {
             Some(project_path) => Some(render::resolve_sampler_path(&binding.path, project_path)),
@@ -11113,18 +11102,14 @@ fn containment_overlap_no_crossfade_warnings(project: &YebanProjectV1, ops: &[Op
             .unwrap_or(i64::MAX)
     };
     for track_id in touched {
-        let Some(track) = project.tracks.get(&track_id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&track_id));
         let mut entries: Vec<(EntityId, u64, u64, yeban_model::clip_fade::ClipFadeInterval)> =
             Vec::new();
         for placement in track.clips.values() {
             if placement.muted {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             if !matches!(
                 entry.content,
                 yeban_model::project::ClipContent::Audio { .. }
@@ -11245,9 +11230,7 @@ fn sampler_binding_warnings_for_changed_tracks(
     let project_path = domain.active_path().unwrap_or_else(|| Path::new("."));
     let mut out = Vec::new();
     for (track_id, track) in &after.tracks {
-        let Some(sampler) = track.sampler.as_ref() else {
-            continue;
-        };
+        let sampler = some_or_continue!(track.sampler.as_ref());
         let unchanged = before
             .tracks
             .get(track_id)
@@ -11318,9 +11301,7 @@ fn sampler_warnings_for_ops(domain: &Domain, ops: &[Op]) -> Vec<embed_samples::M
     if !binds {
         return Vec::new();
     }
-    let Some(project) = domain.active_project() else {
-        return Vec::new();
-    };
+    let project = some_or_return!(domain.active_project(), Vec::new());
     let mut simulated = project.clone();
     let batch = Op::Batch {
         ops: ops.to_vec(),
@@ -11500,9 +11481,7 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
         else {
             return;
         };
-        let Some(track) = project.tracks.get(track_id) else {
-            return;
-        };
+        let track = some_or_return!(project.tracks.get(track_id));
         // 主总线永不报：本轨 0 片段是结构使然，且离线渲染里它的设备链跑在
         // "求和之后 → 插入"，旧规则对主总线必报是误报。
         if track.id == project.master_bus_track_id {
