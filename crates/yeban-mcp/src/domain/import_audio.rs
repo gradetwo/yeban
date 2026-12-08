@@ -293,9 +293,7 @@ impl AudioImport {
 
     /// `data.placement`：没要求摆放时是 `null`（**不是**一个"全零摆放"）。
     fn placement_value(&self) -> Value {
-        let Some(placement) = &self.placement else {
-            return Value::Null;
-        };
+        let placement = some_or_return!(&self.placement, Value::Null);
         serde_json::json!({
             "placementId": placement.id.to_canonical_string(),
             "trackId": self
@@ -436,8 +434,9 @@ pub fn plan(
                     serde_json::json!({ "field": "assetHash" }),
                 )
             })?;
-            let Some(existing) = assets.asset(&hash) else {
-                return Err(Fault::entity_not_found(
+            let existing = some_or_return!(
+                assets.asset(&hash),
+                Err(Fault::entity_not_found(
                     format!(
                         "会话资产池里没有资产 {} —— 先用 `path` 导入磁盘文件, \
                          或确认容器里真的有 assets/{}",
@@ -449,8 +448,8 @@ pub fn plan(
                         "asset": hash.as_str(),
                         "hint": "`assetHash` 只接受**已经在**会话 CAS 池里的资产",
                     }),
-                ));
-            };
+                ))
+            );
             let facts = decode_and_measure(existing, &format!("资产 {}", hash.as_str()))?;
             // ⭐ 真实的 `AssetMetadata` 由 `yeban-decode` 的那条链产出（⛔ 本层不手抄字段）。
             // `original_path` 取寻址用的来源标签（内容寻址 ⇒ 路径只留痕、不参与寻址）。
@@ -777,9 +776,7 @@ fn plan_placement(
 
 /// 读一个可选的非负整数实参。
 fn parse_optional_u64(field: &str, raw: Option<&Value>) -> Result<Option<u64>, Fault> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
+    let value = some_or_return!(raw, Ok(None));
     value.as_u64().map(Some).ok_or_else(|| {
         Fault::invalid_param(
             format!("`{field}` 必须是 >= 0 的整数"),
@@ -790,9 +787,7 @@ fn parse_optional_u64(field: &str, raw: Option<&Value>) -> Result<Option<u64>, F
 
 /// 读一个可选的布尔实参。
 fn parse_optional_bool(field: &str, raw: Option<&Value>) -> Result<Option<bool>, Fault> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
+    let value = some_or_return!(raw, Ok(None));
     value.as_bool().map(Some).ok_or_else(|| {
         Fault::invalid_param(
             format!("`{field}` 必须是布尔值"),
@@ -946,9 +941,7 @@ fn decode_fault(context: &str, error: &DecodeError) -> Fault {
 
 /// 读 `gainDb` 实参（缺省 0.0；必须有限）。
 fn parse_gain(arguments: &Map<String, Value>) -> Result<f32, Fault> {
-    let Some(raw) = arguments.get("gainDb") else {
-        return Ok(0.0);
-    };
+    let raw = some_or_return!(arguments.get("gainDb"), Ok(0.0));
     let value = raw
         .as_f64()
         .ok_or_else(|| Fault::invalid_param_msg("`gainDb` 必须是数字"))?;
