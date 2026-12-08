@@ -1189,11 +1189,12 @@ impl RenderPlan {
         // 检查 (它用的是同一对因子)。`frames` 先 `try_from` 再乘: 在 32 位宿主上
         // `frames as usize` 本身会截断, 截断后乘积仍然"不溢出" —— 那会静默把母带长度
         // 改掉。`try_from` 把这一格也变成显式的 `Err`。
-        let Some(block_width) = options.block_size.checked_mul(options.channels) else {
-            return Err(RenderError::SizeOverflow {
+        let block_width = some_or_return!(
+            options.block_size.checked_mul(options.channels),
+            Err(RenderError::SizeOverflow {
                 what: "block_size * channels",
-            });
-        };
+            })
+        );
         let total_width = usize::try_from(options.frames)
             .ok()
             .and_then(|frames| frames.checked_mul(options.channels));
@@ -1433,9 +1434,7 @@ impl RenderPlan {
             })
             .collect();
         for (slot, &node) in ordered.iter().enumerate() {
-            let Some(list) = incoming_nodes.get(&node) else {
-                continue;
-            };
+            let list = some_or_continue!(incoming_nodes.get(&node));
             // `fixed_order` 断言键唯一 —— 边身份唯一, 因此这个复合键一定唯一。
             let contributions = sum::fixed_order(list.iter().map(|edge| {
                 (
@@ -1526,18 +1525,14 @@ impl RenderPlan {
             if source_lane.is_some() || dest_lane.is_some() {
                 continue;
             }
-            let Some(&dest_slot) = self.slot_of.get(&dest_node) else {
-                continue;
-            };
+            let &dest_slot = some_or_continue!(self.slot_of.get(&dest_node));
             if !armed.contains(&dest_node) {
                 continue;
             }
             if self.key_routes.contains_key(&dest_slot) {
                 continue;
             }
-            let Some(&source_slot) = self.slot_of.get(&source_node) else {
-                continue;
-            };
+            let &source_slot = some_or_continue!(self.slot_of.get(&source_node));
             if level_of_slot[source_slot] > level_of_slot[dest_slot] {
                 continue;
             }
@@ -1628,9 +1623,7 @@ impl RenderPlan {
             if source_node != dest_node {
                 continue;
             }
-            let Some(layout) = layouts.get(&dest_node) else {
-                continue;
-            };
+            let layout = some_or_continue!(layouts.get(&dest_node));
             if !self.slot_of.contains_key(&dest_node) {
                 continue;
             }
@@ -1776,9 +1769,7 @@ impl RenderPlan {
     /// 返回 `false` = 该节点不在保留子图（被剪枝或未知）⇒ 调用方据此如实登记，
     /// 而不是谎称"推子已应用"。
     pub fn attach_output_stage(&mut self, node: EntityId, stage: OutputStage) -> bool {
-        let Some(slot) = self.slot_of.get(&node).copied() else {
-            return false;
-        };
+        let slot = some_or_return!(self.slot_of.get(&node).copied(), false);
         self.states[slot].output = stage;
         true
     }
@@ -1789,9 +1780,7 @@ impl RenderPlan {
     /// 挂（一个样本都不碰）；返回 `false` = 该节点不在保留子图（被剪枝或
     /// 未知）⇒ 调用方据此如实登记，而不是谎称"推子已应用"。
     pub fn attach_input_stage(&mut self, node: EntityId, stage: InputStage) -> bool {
-        let Some(slot) = self.slot_of.get(&node).copied() else {
-            return false;
-        };
+        let slot = some_or_return!(self.slot_of.get(&node).copied(), false);
         self.states[slot].input = stage;
         true
     }
@@ -1826,9 +1815,7 @@ impl RenderPlan {
     /// `false` —— 调用方据此如实登记，而不是谎称应用了。
     pub fn attach_device_param_automation(&mut self, automation: DeviceParamAutomation) -> bool {
         let track_id = automation.track_id();
-        let Some(slot) = self.slot_of.get(&track_id).copied() else {
-            return false;
-        };
+        let slot = some_or_return!(self.slot_of.get(&track_id).copied(), false);
         let state = &mut self.states[slot];
         if !automation.is_identity() && state.inserts.is_none() {
             return false;
@@ -1959,9 +1946,10 @@ impl RenderPlan {
         // 响亮失败，⛔ 不静默丢弃。没有 lane 路由的计划一个源都不碰。
         for (node, routes) in &self.lane_key_routes {
             let slot = self.slot_of[node];
-            let Some(source) = self.states[slot].source.as_mut() else {
-                return Err(RenderError::MissingSource(*node));
-            };
+            let source = some_or_return!(
+                self.states[slot].source.as_mut(),
+                Err(RenderError::MissingSource(*node))
+            );
             if !source.attach_lane_keys(routes) {
                 return Err(RenderError::Source {
                     node: *node,
