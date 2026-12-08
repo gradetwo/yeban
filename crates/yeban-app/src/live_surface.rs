@@ -866,16 +866,15 @@ impl LiveAdminSurface {
     /// 投影 / 注册表适配 / 引擎换代失败（[`LiveWiringError`]）。
     #[cfg(feature = "in-process-mcp")]
     fn sync_authority(&mut self) -> Result<AuthoritySync, LiveWiringError> {
-        let Some(authority) = self.authority.clone() else {
-            return Ok(AuthoritySync::Unchanged);
-        };
+        let authority = some_or_return!(self.authority.clone(), Ok(AuthoritySync::Unchanged));
         let revision = authority.apply_revision();
         if revision == self.authority_revision {
             return Ok(AuthoritySync::Unchanged);
         }
-        let Some(project) = authority.project() else {
-            return Ok(AuthoritySync::NoActiveProject { revision });
-        };
+        let project = some_or_return!(
+            authority.project(),
+            Ok(AuthoritySync::NoActiveProject { revision })
+        );
         self.apply_project(&project)?;
         // ⭐ 抽屉的提案读数**跟着同一次刷新**（与生产窗口的
         // `reproject::AuthorityMirror::sync_now` 同一条口径）：合并提案会推进修订号 ⇒
@@ -1499,11 +1498,12 @@ impl UiSurface for LiveAdminSurface {
         let effect = match method {
             yeban_ui_mcp::methods::METHOD_SWITCH_MAIN_VIEW => {
                 let view = arguments.text("view").unwrap_or_default();
-                let Some(arrangement) = arrangement_view_of(view) else {
-                    return Err(PortError::Rejected {
+                let arrangement = some_or_return!(
+                    arrangement_view_of(view),
+                    Err(PortError::Rejected {
                         message: format!("未知主视图 `{view}`（合法值: arrangement, session）"),
-                    });
-                };
+                    })
+                );
                 PreviewEffect::new(vec![
                     ("view", ReportValue::Text(view.to_owned())),
                     ("arrangementView", ReportValue::Bool(arrangement)),
@@ -1644,9 +1644,7 @@ impl UiSurface for LiveAdminSurface {
                 let raw = arguments.text("keyCode").unwrap_or_default();
                 // 键名解析与真调用**同一条**（拼错的键在参数/执行面阶段就会被拒，
                 // 走不到这里；这里如实报"这条注入在当前 IME/焦点状态下会被怎么处置"）。
-                let Ok(key) = KeyCode::parse(raw) else {
-                    return Ok(None);
-                };
+                let key = ok_or_return!(KeyCode::parse(raw), Ok(None));
                 let input = self.input.borrow();
                 PreviewEffect::new(vec![
                     ("keyCode", ReportValue::Text(key.as_str())),
@@ -1669,9 +1667,7 @@ impl UiSurface for LiveAdminSurface {
             // 预览不替它编一个"大概会注入哪个键"）。
             yeban_ui_mcp::methods::METHOD_DISPATCH_KEY_CHORD => {
                 let raw = arguments.text("keyName").unwrap_or_default();
-                let Ok(key) = ChordKey::parse(raw) else {
-                    return Ok(None);
-                };
+                let key = ok_or_return!(ChordKey::parse(raw), Ok(None));
                 let chord = KeyChord::new(
                     key,
                     KeyChordModifiers {
@@ -2293,9 +2289,7 @@ impl LiveUi {
     ) -> Result<OpenViaPicker, PortError> {
         let request =
             yeban_app::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]);
-        let Some(path) = picker.choose_open(&request) else {
-            return Ok(OpenViaPicker::Cancelled);
-        };
+        let path = some_or_return!(picker.choose_open(&request), Ok(OpenViaPicker::Cancelled));
         let text = path.to_string_lossy().into_owned();
         self.open_project(&text, save_first)?;
         Ok(OpenViaPicker::Opened { path })
