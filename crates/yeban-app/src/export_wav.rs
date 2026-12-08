@@ -184,9 +184,7 @@ pub const SUPPORTED_EXPORT_SUFFIXES: [&str; 6] = ["wav", "wave", "rf64", "bw64",
 /// 输出文件名带后缀且该后缀不在 [`SUPPORTED_EXPORT_SUFFIXES`] 里时返回
 /// [`WavExportError::Write`]（拒绝发生在渲染之前）。
 pub fn ensure_export_suffix_supported(path: &std::path::Path) -> Result<(), WavExportError> {
-    let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
-        return Ok(());
-    };
+    let extension = some_or_return!(path.extension().and_then(|value| value.to_str()), Ok(()));
     let lowered = extension.to_ascii_lowercase();
     if SUPPORTED_EXPORT_SUFFIXES
         .iter()
@@ -852,11 +850,12 @@ fn apply_loudness_preset(
         left.push(frame[0]);
         right.push(frame[1]);
     }
-    let Some(outcome) = preset.apply(sample_rate, &mut left, &mut right) else {
-        return Err(WavExportError::Loudness(format!(
+    let outcome = some_or_return!(
+        preset.apply(sample_rate, &mut left, &mut right),
+        Err(WavExportError::Loudness(format!(
             "采样率 {sample_rate} Hz 没有 K 计权系数，响度测不出来"
-        )));
-    };
+        )))
+    );
     if left
         .iter()
         .chain(right.iter())
@@ -1225,12 +1224,8 @@ impl NoteToneSource {
         let tempo = project.tempo();
         if let Some(track) = project.tracks.get(&track_id) {
             for placement in track.clips.values() {
-                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                    continue;
-                };
-                let Some(map) = entry.content.notes() else {
-                    continue;
-                };
+                let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+                let map = some_or_continue!(entry.content.notes());
                 for note in map.values() {
                     // ⭐ `#222` + T-FIX-1441：tick ⇒ 帧走 `TempoMap::frames_at_tick`
                     // （空表与 `ticks_to_frames` 逐位相同，非空表按变速点分段积分）。
@@ -1419,12 +1414,8 @@ pub(crate) fn track_notes_in_frames_checked(
             if placement.muted {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
-            let Some(map) = entry.content.notes() else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+            let map = some_or_continue!(entry.content.notes());
             for note in map.values() {
                 // 概率触发：判定入口只有模型的 `MidiNote::triggers`（确定性、不掷骰子）。
                 if !note.triggers(project.rng_seed) {
@@ -2382,9 +2373,7 @@ pub fn write_interleaved_wav(
 /// - 目录存在但一个块文件都没有 ⇒ **响亮失败**，不冒充"没有数据"；
 /// - 空文件 / 读失败 ⇒ 失败（⛔ 不写空块）。
 fn load_adm_metadata(dir: Option<&Path>) -> Result<Option<AdmMetadata>, WavExportError> {
-    let Some(dir) = dir else {
-        return Ok(None);
-    };
+    let dir = some_or_return!(dir, Ok(None));
     if !dir.is_dir() {
         return Err(WavExportError::Write(format!(
             "ADM 目录 `{}` 不存在或不是目录",
