@@ -63,6 +63,12 @@ fn bearer(dispatcher: &Dispatcher) -> String {
 }
 
 /// 一次 `tools/call` 的 `ToolResponse`（`result` 里的 JSON 对象；领域失败走带内错误）。
+macro_rules! call_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call_tool(&mut $d, $name, json!({ $($tt)* }))
+    };
+}
+
 fn call_tool(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value {
     let auth = bearer(dispatcher);
     let line = json!({
@@ -213,7 +219,7 @@ fn call_raw(dispatcher: &mut Dispatcher, arguments: Value) -> yeban_mcp::Respons
 #[test]
 fn stub_bar_overview_matches_independent_recomputation() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&response);
 
     // 顶层形状（设计稿 §8.2；schema 1.1 起加 `repetition`）。
@@ -303,7 +309,7 @@ fn stub_bar_overview_matches_independent_recomputation() {
 #[test]
 fn anomalies_point_at_real_anomalies() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&response);
     let anomalies = data["structural_summary"]["detected_anomalies"]
         .as_array()
@@ -349,11 +355,7 @@ fn anomalies_point_at_real_anomalies() {
 #[test]
 fn beat_resolution_expands_each_bar_to_four_beats() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"resolution": "beat"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "resolution": "beat");
     let data = ok_data(&response);
     assert_eq!(data["resolution"], "beat");
     let series = data["bar_series"].as_array().expect("bar_series");
@@ -378,11 +380,7 @@ fn beat_resolution_expands_each_bar_to_four_beats() {
 #[test]
 fn include_png_path_returns_null_with_phase2_note() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"include_png_path": true}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "include_png_path": true);
     let data = ok_data(&response);
     assert_eq!(data["pngPath"], Value::Null, "Phase 1 不产 PNG");
     let note = data["pngNote"].as_str().expect("pngNote");
@@ -393,11 +391,7 @@ fn include_png_path_returns_null_with_phase2_note() {
 #[test]
 fn invalid_resolution_is_invalid_parameter_range() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"resolution": "hour"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "resolution": "hour");
     let (code, data) = error_data(&response);
     assert_eq!(code, "INVALID_PARAMETER_RANGE");
     assert_eq!(data["reason"], "unknownResolution");
@@ -408,7 +402,7 @@ fn invalid_resolution_is_invalid_parameter_range() {
 fn no_provider_is_conflict_with_provider_unavailable() {
     // 故意不注入 stub：宿主没有提供分析能力 ⇒ 响亮拒绝，不返回空总览。
     let mut dispatcher = dispatcher_with_project(filled_project(), false);
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let (code, data) = error_data(&response);
     assert_eq!(code, "CONFLICT");
     assert_eq!(data["reason"], "providerUnavailable");
@@ -427,7 +421,7 @@ fn no_active_project_is_no_active_project() {
     dispatcher
         .domain_mut()
         .set_song_overview_provider(Arc::new(StubSongOverviewProvider));
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let (code, _) = error_data(&response);
     assert_eq!(code, "NO_ACTIVE_PROJECT");
 }
@@ -437,12 +431,8 @@ fn dry_run_does_not_change_state() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
     let revision_before = dispatcher.domain().apply_revision();
     let commits_before = dispatcher.domain().commit_count();
-    let first = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"dryRun": true}),
-    );
-    let second = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let first = call_json!(dispatcher, "get_song_overview", "dryRun": true);
+    let second = call_json!(dispatcher, "get_song_overview",);
     // dryRun 不返回同一信封：它返回预览信封（`data.preview.result` = 总览本体，
     // 另有 `stateUnchanged` / `wouldChangeState` / 前后摘要）。比较本体，不比较信封。
     let preview_result = &first["data"]["preview"]["result"];
@@ -490,7 +480,7 @@ fn dry_run_does_not_change_state() {
 #[test]
 fn struct_round_trip_and_rounding() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&response);
     // 输出 JSON 能反序列化回 §8.2 的结构（字段名与形状由 structs 钉住）。
     let overview: SongOverview =
@@ -606,7 +596,7 @@ fn dispatcher_with_echo(project: YebanProjectV1) -> (Dispatcher, Arc<ProjectEcho
 fn provider_receives_the_live_active_project() {
     let project = filled_project();
     let (mut dispatcher, echo) = dispatcher_with_echo(project.clone());
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&response);
     assert_eq!(data["provider"], "echo");
     let seen = echo.seen.lock().expect("echo 锁").clone();
@@ -621,7 +611,7 @@ fn provider_receives_the_live_active_project() {
 fn provider_sees_the_project_after_it_is_replaced() {
     let first = filled_project();
     let (mut dispatcher, echo) = dispatcher_with_echo(first);
-    let _ = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let _ = call_json!(dispatcher, "get_song_overview",);
     // 同一个 Domain 换一份工程再调：provider 必须看到新工程，不是挂载时的快照。
     // `open_in_memory` 经 `reset_history` 换活跃工程，但不碰已注入的 provider。
     let second = demo_project();
@@ -629,7 +619,7 @@ fn provider_sees_the_project_after_it_is_replaced() {
         .domain_mut()
         .open_in_memory(unique_path("second"), second.clone(), false)
         .expect("换工程");
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&response)["provider"], "echo");
     let seen = echo.seen.lock().expect("echo 锁").clone();
     assert_eq!(
@@ -646,11 +636,7 @@ fn provider_sees_the_project_after_it_is_replaced() {
 #[test]
 fn orchestral_profile_changes_tension_and_meta_profile() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"profile": "orchestral"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "profile": "orchestral");
     let data = ok_data(&response);
     assert_eq!(data["song_meta"]["profile"], "orchestral");
     // 张力按管弦权重独立重算（第二条路径）：逐位一致，且第 8 小节
@@ -674,11 +660,7 @@ fn orchestral_profile_changes_tension_and_meta_profile() {
 #[test]
 fn electronic_profile_changes_tension() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"profile": "electronic"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "profile": "electronic");
     let data = ok_data(&response);
     assert_eq!(data["song_meta"]["profile"], "electronic");
     let series = data["bar_series"].as_array().expect("bar_series");
@@ -699,11 +681,7 @@ fn electronic_profile_changes_tension() {
 #[test]
 fn unknown_profile_is_invalid_parameter_range() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"profile": "rock"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "profile": "rock");
     let (code, data) = error_data(&response);
     assert_eq!(code, "INVALID_PARAMETER_RANGE");
     assert_eq!(data["reason"], "unknownProfile");
@@ -716,11 +694,8 @@ fn unknown_profile_is_invalid_parameter_range() {
 #[test]
 fn expected_levels_fill_envelope_band_and_flag_deviation() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"expected_levels": {"Chorus": 5, "Intro": 1}}),
-    );
+    let response =
+        call_json!(dispatcher, "get_song_overview", "expected_levels": {"Chorus": 5, "Intro": 1});
     let data = ok_data(&response);
     let series = data["bar_series"].as_array().expect("bar_series");
     assert_eq!(series.len(), 8);
@@ -810,12 +785,8 @@ fn invalid_expected_levels_are_rejected() {
     }
     // 空对象合法 = 无标注（与缺省调用逐位相同，只差线 H 的 `cacheHit`
     // 实测状态：空对象那次是首次计算 false、缺省那次随后命中 true）。
-    let empty = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"expected_levels": {}}),
-    );
-    let plain = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let empty = call_json!(dispatcher, "get_song_overview", "expected_levels": {});
+    let plain = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&empty)["cacheHit"], false);
     assert_eq!(ok_data(&plain)["cacheHit"], true);
     let mut empty_data = ok_data(&empty).clone();
@@ -848,7 +819,7 @@ const GOLDEN_JSON: &str = r#"{"band_definitions_hz":[[20,90],[90,250],[250,500],
 fn default_json_is_byte_identical_to_pre_change_golden() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
     // 首次计算（`{}`）：与金标逐字节一致（金标含线 H 的 `cacheHit:false`）。
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&response);
     let canonical = serde_json::to_string(data).expect("data 可序列化");
     assert_eq!(
@@ -858,11 +829,7 @@ fn default_json_is_byte_identical_to_pre_change_golden() {
     assert!(data.get("format").is_none(), "响应里不回显 format 参数");
     // 第二次（显式 `format: "json"`，与首次同一组分析参数）：命中共享缓存
     // ⇒ 除 `cacheHit` 变 `true` 外逐字节相同（线 H 的新契约，不是漂移）。
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"format": "json"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "format": "json");
     let data = ok_data(&response);
     let canonical = serde_json::to_string(data).expect("data 可序列化");
     let expected_hit = GOLDEN_JSON.replace("\"cacheHit\":false", "\"cacheHit\":true");
@@ -874,14 +841,10 @@ fn default_json_is_byte_identical_to_pre_change_golden() {
 fn format_html_returns_the_same_report_the_renderer_produces() {
     let project = filled_project();
     let mut dispatcher = dispatcher_with_project(project.clone(), true);
-    let json_response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let json_response = call_json!(dispatcher, "get_song_overview",);
     let overview: SongOverview =
         serde_json::from_value(ok_data(&json_response).clone()).expect("json data 反序列化");
-    let html_response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"format": "html"}),
-    );
+    let html_response = call_json!(dispatcher, "get_song_overview", "format": "html");
     let html = ok_data(&html_response)
         .as_str()
         .expect("html data 是字符串");
@@ -908,11 +871,7 @@ fn format_html_escapes_the_project_title() {
     let mut project = filled_project();
     project.title = "试听 <>&\"' 版".to_owned();
     let mut dispatcher = dispatcher_with_project(project, true);
-    let html_response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"format": "html"}),
-    );
+    let html_response = call_json!(dispatcher, "get_song_overview", "format": "html");
     let html = ok_data(&html_response)
         .as_str()
         .expect("html data 是字符串");
@@ -931,11 +890,7 @@ fn format_html_escapes_the_project_title() {
 #[test]
 fn format_unknown_value_is_rejected() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"format": "yaml"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "format": "yaml");
     let (code, data) = error_data(&response);
     assert_eq!(code, "INVALID_PARAMETER_RANGE");
     assert_eq!(data["reason"], "unknownFormat");
@@ -959,11 +914,8 @@ fn format_non_string_is_protocol_error() {
 #[test]
 fn format_html_with_png_path_is_rejected() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"format": "html", "include_png_path": true}),
-    );
+    let response =
+        call_json!(dispatcher, "get_song_overview", "format": "html", "include_png_path": true);
     let (code, data) = error_data(&response);
     assert_eq!(code, "INVALID_PARAMETER_RANGE");
     assert_eq!(data["reason"], "includePngPathRequiresJson");
@@ -1017,7 +969,7 @@ fn counting_calls(provider: &CountingProvider) -> usize {
 fn cache_hit_is_false_first_then_true_and_provider_runs_once() {
     let (mut dispatcher, counting) = dispatcher_with_counting(filled_project());
     // 首次计算：cacheHit false，provider 调一次，缓存计数 (命中 0, 未命中 1)。
-    let first = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let first = call_json!(dispatcher, "get_song_overview",);
     let first_data = ok_data(&first).clone();
     assert_eq!(
         first_data["cacheHit"], false,
@@ -1027,7 +979,7 @@ fn cache_hit_is_false_first_then_true_and_provider_runs_once() {
     assert_eq!(dispatcher.domain().song_overview_cache_stats(), (0, 1));
     // 第二次同一调用：cacheHit true，provider 一次都不再调，数据除
     // cacheHit 外逐位相同。
-    let second = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let second = call_json!(dispatcher, "get_song_overview",);
     let second_data = ok_data(&second);
     assert_eq!(
         second_data["cacheHit"], true,
@@ -1041,22 +993,14 @@ fn cache_hit_is_false_first_then_true_and_provider_runs_once() {
         "命中结果与现算结果必须逐位相同（只差 cacheHit 本身）"
     );
     // 换分辨率 = 另一组分析参数 ⇒ 未命中、重算；再换回来 ⇒ 命中旧条目。
-    let beat = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"resolution": "beat"}),
-    );
+    let beat = call_json!(dispatcher, "get_song_overview", "resolution": "beat");
     assert_eq!(ok_data(&beat)["cacheHit"], false, "换分辨率不得命中");
     assert_eq!(counting_calls(&counting), 2);
-    let again = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let again = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&again)["cacheHit"], true);
     assert_eq!(counting_calls(&counting), 2);
     // 换曲风档同理（档进整曲指纹）。
-    let orchestral = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"profile": "orchestral"}),
-    );
+    let orchestral = call_json!(dispatcher, "get_song_overview", "profile": "orchestral");
     assert_eq!(ok_data(&orchestral)["cacheHit"], false, "换曲风档不得命中");
     assert_eq!(counting_calls(&counting), 3);
 }
@@ -1064,9 +1008,9 @@ fn cache_hit_is_false_first_then_true_and_provider_runs_once() {
 #[test]
 fn cache_hit_invalidates_when_the_project_changes() {
     let (mut dispatcher, counting) = dispatcher_with_counting(filled_project());
-    let first = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let first = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&first)["cacheHit"], false);
-    let second = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let second = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&second)["cacheHit"], true);
     assert_eq!(counting_calls(&counting), 1);
     // 工程变更（第一条轨的音量推子动一位）：整曲指纹变 ⇒ 回到 false、
@@ -1082,14 +1026,14 @@ fn cache_hit_invalidates_when_the_project_changes() {
         .domain_mut()
         .open_in_memory(unique_path("changed"), changed, false)
         .expect("换入变更后的工程");
-    let third = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let third = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(
         ok_data(&third)["cacheHit"],
         false,
         "工程变更后必须失效、回到 cacheHit:false"
     );
     assert_eq!(counting_calls(&counting), 2, "变更后必须真重算一次");
-    let fourth = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let fourth = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&fourth)["cacheHit"], true);
     assert_eq!(counting_calls(&counting), 2);
 }
@@ -1099,13 +1043,9 @@ fn html_format_shares_the_same_computation() {
     let (mut dispatcher, counting) = dispatcher_with_counting(filled_project());
     // JSON 先算（false）；HTML 再调：共用同一份计算，provider 不重算，
     // 且 HTML 的 data 是字符串、本就没有 cacheHit 字段槽位。
-    let json_first = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let json_first = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&json_first)["cacheHit"], false);
-    let html = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"format": "html"}),
-    );
+    let html = call_json!(dispatcher, "get_song_overview", "format": "html");
     assert!(
         ok_data(&html).as_str().is_some(),
         "html 形态的 data 是报告字符串"
@@ -1117,7 +1057,7 @@ fn html_format_shares_the_same_computation() {
     );
     assert_eq!(dispatcher.domain().song_overview_cache_stats(), (1, 1));
     // HTML 之后 JSON 再调仍命中同一条目。
-    let json_second = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let json_second = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&json_second)["cacheHit"], true);
     assert_eq!(counting_calls(&counting), 1);
     assert_eq!(dispatcher.domain().song_overview_cache_stats(), (2, 1));
@@ -1217,11 +1157,7 @@ fn html_report_keeps_unknown_anomaly_text() {
 #[test]
 fn score_only_needs_no_provider_and_says_so() {
     let mut dispatcher = dispatcher_with_project(filled_project(), false);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"scoreOnly": true}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "scoreOnly": true);
     let data = ok_data(&response);
     assert_eq!(data["scoreOnly"], true, "{data}");
     assert_eq!(data["provider"], "score-only", "{data}");
@@ -1243,11 +1179,8 @@ fn score_only_needs_no_provider_and_says_so() {
 #[test]
 fn score_only_honours_beat_resolution() {
     let mut dispatcher = dispatcher_with_project(filled_project(), false);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"scoreOnly": true, "resolution": "beat"}),
-    );
+    let response =
+        call_json!(dispatcher, "get_song_overview", "scoreOnly": true, "resolution": "beat");
     let data = ok_data(&response);
     assert_eq!(data["resolution"], "beat", "{data}");
     let total_bars = data["song_meta"]["total_bars"]
@@ -1269,13 +1202,9 @@ fn score_only_honours_beat_resolution() {
 #[test]
 fn score_only_does_not_touch_the_shared_cache() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let first = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"scoreOnly": true}),
-    );
+    let first = call_json!(dispatcher, "get_song_overview", "scoreOnly": true);
     assert_eq!(ok_data(&first)["provider"], "score-only");
-    let second = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let second = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&second);
     assert_eq!(data["provider"], "stub", "{data}");
     assert_eq!(data["cacheHit"], false, "谱面结果不得毒化全量缓存: {data}");
@@ -1283,7 +1212,7 @@ fn score_only_does_not_touch_the_shared_cache() {
         data.get("scoreOnly").is_none(),
         "全量响应不带 scoreOnly 键: {data}"
     );
-    let third = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let third = call_json!(dispatcher, "get_song_overview",);
     assert_eq!(ok_data(&third)["cacheHit"], true, "全量缓存本身仍工作");
 }
 
@@ -1292,11 +1221,7 @@ fn score_only_does_not_touch_the_shared_cache() {
 #[test]
 fn t1132_score_only_omits_audio_readings_and_flags_unavailable() {
     let mut dispatcher = dispatcher_with_project(filled_project(), false);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"scoreOnly": true}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "scoreOnly": true);
     let data = ok_data(&response);
     assert_eq!(data["scoreOnly"], true);
     assert_eq!(
@@ -1341,7 +1266,7 @@ fn t1132_score_only_omits_audio_readings_and_flags_unavailable() {
 #[test]
 fn t1132_full_mode_keeps_audio_fields_unchanged() {
     let mut dispatcher = dispatcher_with_project(filled_project(), true);
-    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let response = call_json!(dispatcher, "get_song_overview",);
     let data = ok_data(&response);
     assert!(data.get("scoreOnly").is_none());
     assert!(
@@ -1362,11 +1287,7 @@ fn t1132_full_mode_keeps_audio_fields_unchanged() {
 #[test]
 fn t1132_score_only_html_says_no_audio_analysis() {
     let mut dispatcher = dispatcher_with_project(filled_project(), false);
-    let response = call_tool(
-        &mut dispatcher,
-        "get_song_overview",
-        json!({"scoreOnly": true, "format": "html"}),
-    );
+    let response = call_json!(dispatcher, "get_song_overview", "scoreOnly": true, "format": "html");
     let data = ok_data(&response);
     let html = data.as_str().expect("HTML 是字符串");
     assert!(

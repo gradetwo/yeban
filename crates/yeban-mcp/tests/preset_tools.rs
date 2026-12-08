@@ -222,6 +222,12 @@ fn create_project(dispatcher: &mut Dispatcher, path: &Path, seed: Value) -> Valu
 }
 
 /// 成功路径：`status` 必须是 `success`，回 `data`。
+macro_rules! call_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call(&mut $d, $name, serde_json::json!({ $($tt)* }))
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value {
     let result = call_any(dispatcher, name, arguments);
     assert_eq!(result["status"], "success", "`{name}` 工具层失败: {result}");
@@ -278,11 +284,7 @@ fn preset_device_names(track: &yeban_model::TrackV3) -> Vec<String> {
 #[test]
 fn list_system_presets_returns_six_factory_presets() {
     let mut dispatcher = dispatcher_with_project();
-    let data = call(
-        &mut dispatcher,
-        "yeban_list_presets",
-        serde_json::json!({"kind": "system"}),
-    );
+    let data = call_json!(dispatcher, "yeban_list_presets", "kind": "system");
     let presets = data["presets"].as_array().expect("presets 数组");
     assert_eq!(presets.len(), 6, "{data}");
     assert_eq!(data["count"], 6, "{data}");
@@ -329,11 +331,7 @@ fn list_system_presets_returns_six_factory_presets() {
         "鼓组 SFZ 必须可解析，缺的是音频文件: {drums}"
     );
     // `kind=all` 里系统 6 件一分不少（用户件数不钉：它读本机用户库）。
-    let all = call(
-        &mut dispatcher,
-        "yeban_list_presets",
-        serde_json::json!({"kind": "all"}),
-    );
+    let all = call_json!(dispatcher, "yeban_list_presets", "kind": "all");
     let system = all["presets"]
         .as_array()
         .expect("presets 数组")
@@ -422,16 +420,10 @@ fn apply_preset_with_partially_missing_samples_warns_loudly() {
         .set_embedded_presets(&[(entry, bytes)])
         .expect("注入部分缺失预制");
     let bass = track_id(&dispatcher, "Bass");
-    let data = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({
-            "trackId": bass,
+    let data = call_json!(dispatcher, "yeban_apply_preset", "trackId": bass,
             "presetId": id,
             "categories": ["instrument"],
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     assert_eq!(data["autoMerged"], true, "部分缺失必须仍可套用: {data}");
     let warnings = data["samplerWarnings"]
         .as_array()
@@ -535,16 +527,10 @@ fn apply_preset_sets_state_and_preset_devices() {
         .set_embedded_presets(&[(entry, bytes)])
         .expect("注入可发声的大提琴夹具");
     let bass = track_id(&dispatcher, "Bass");
-    let data = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({
-            "trackId": bass,
+    let data = call_json!(dispatcher, "yeban_apply_preset", "trackId": bass,
             "presetId": cello_fixture.clone(),
             "categories": ["strip", "effects"],
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     assert_eq!(data["autoMerged"], true, "{data}");
     assert!(
         data["proposal"]["title"]
@@ -576,15 +562,9 @@ fn apply_preset_sets_state_and_preset_devices() {
     );
     assert!(after.sampler.is_none(), "没开 instrument 类不得碰采样器");
 
-    let full = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({
-            "trackId": bass,
+    let full = call_json!(dispatcher, "yeban_apply_preset", "trackId": bass,
             "presetId": cello_fixture.clone(),
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     // 全类应用：发送与宏都动了 —— 目标 Aux 不存在、宏位不够时，跳过的两项须写进提案标题。
     let title = full["proposal"]["title"].as_str().expect("提案标题字符串");
     assert!(
@@ -700,25 +680,15 @@ fn bypass_restores_snapshot_and_reapply_restores_preset() {
         .set_embedded_presets(&[(entry, bytes)])
         .expect("注入可发声的大提琴夹具");
     let bass = track_id(&dispatcher, "Bass");
-    let _ = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({
-            "trackId": bass,
+    let _ = call_json!(dispatcher, "yeban_apply_preset", "trackId": bass,
             "presetId": cello_fixture.clone(),
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     assert_eq!(
         preset_device_names(&track_snapshot(&dispatcher, "Bass")).len(),
         2,
         "先决：预制设备已落轨"
     );
-    let _ = call(
-        &mut dispatcher,
-        "yeban_preset_bypass",
-        serde_json::json!({"trackId": bass, "bypassed": true, "autoMerge": true}),
-    );
+    let _ = call_json!(dispatcher, "yeban_preset_bypass", "trackId": bass, "bypassed": true, "autoMerge": true);
     let bypassed = track_snapshot(&dispatcher, "Bass");
     assert_eq!(
         preset_device_names(&bypassed).len(),
@@ -734,11 +704,7 @@ fn bypass_restores_snapshot_and_reapply_restores_preset() {
         "旁通必须连乐器一起回：应用前 Bass 没有采样器 ⇒ 旁通后应为 None，实际: {:?}",
         bypassed.sampler
     );
-    let _ = call(
-        &mut dispatcher,
-        "yeban_preset_bypass",
-        serde_json::json!({"trackId": bass, "bypassed": false, "autoMerge": true}),
-    );
+    let _ = call_json!(dispatcher, "yeban_preset_bypass", "trackId": bass, "bypassed": false, "autoMerge": true);
     let restored = track_snapshot(&dispatcher, "Bass");
     assert_eq!(
         preset_device_names(&restored),
@@ -764,19 +730,13 @@ fn bypass_restores_snapshot_and_reapply_restores_preset() {
 fn auto_load_applies_default_preset_on_sampler_bind() {
     let mut dispatcher = dispatcher_with_project();
     let lead = track_id(&dispatcher, "Lead");
-    let data = call(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        serde_json::json!({
-            "trackId": lead,
+    let data = call_json!(dispatcher, "yeban_edit_notes", "trackId": lead,
             "ops": [{
                 "kind": "setTrackSampler",
                 "trackId": lead,
                 "sampler": format!("assets/samples/salamander-grand/{PIANO_SFZ_FRAGMENT}"),
             }],
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     assert_eq!(data["autoMerged"], true, "{data}");
     let after = track_snapshot(&dispatcher, "Lead");
     assert!(
@@ -867,11 +827,7 @@ fn create_with_seed_sampler_bypass_removes_preset_devices() {
     let first_id = track_snapshot(&dispatcher, "Track 1")
         .id
         .to_canonical_string();
-    let _ = call(
-        &mut dispatcher,
-        "yeban_preset_bypass",
-        serde_json::json!({"trackId": first_id, "bypassed": true, "autoMerge": true}),
-    );
+    let _ = call_json!(dispatcher, "yeban_preset_bypass", "trackId": first_id, "bypassed": true, "autoMerge": true);
     let after = track_snapshot(&dispatcher, "Track 1");
     assert_eq!(preset_device_names(&after).len(), 0, "旁通须拆掉预制设备");
     assert_eq!(
@@ -932,11 +888,7 @@ fn bypass_restores_the_sampler_binding_too() {
     );
     let before_devices = preset_device_names(&before).len();
 
-    let applied = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({"trackId": track, "presetId": piano_fixture.clone(), "autoMerge": true}),
-    );
+    let applied = call_json!(dispatcher, "yeban_apply_preset", "trackId": track, "presetId": piano_fixture.clone(), "autoMerge": true);
     assert_eq!(applied["autoMerged"], true, "{applied}");
     let after_apply = track_snapshot(&dispatcher, "鼓");
     assert!(
@@ -948,11 +900,7 @@ fn bypass_restores_the_sampler_binding_too() {
         after_apply.sampler
     );
 
-    let bypassed = call(
-        &mut dispatcher,
-        "yeban_preset_bypass",
-        serde_json::json!({"trackId": track, "bypassed": true, "autoMerge": true}),
-    );
+    let bypassed = call_json!(dispatcher, "yeban_preset_bypass", "trackId": track, "bypassed": true, "autoMerge": true);
     assert_eq!(bypassed["autoMerged"], true, "{bypassed}");
     let after_bypass = track_snapshot(&dispatcher, "鼓");
     assert_eq!(
@@ -966,11 +914,7 @@ fn bypass_restores_the_sampler_binding_too() {
         "旁通后预制设备数必须回到应用前"
     );
 
-    let un_bypassed = call(
-        &mut dispatcher,
-        "yeban_preset_bypass",
-        serde_json::json!({"trackId": track, "bypassed": false, "autoMerge": true}),
-    );
+    let un_bypassed = call_json!(dispatcher, "yeban_preset_bypass", "trackId": track, "bypassed": false, "autoMerge": true);
     assert_eq!(un_bypassed["autoMerged"], true, "{un_bypassed}");
     let after_resume = track_snapshot(&dispatcher, "鼓");
     assert!(
@@ -1009,11 +953,7 @@ fn save_track_preset_needs_no_sampler_and_instrument_scope_names_the_real_reason
     let audio = track_id(&dispatcher, "贝斯");
 
     // ① 内置合成器 MIDI 轨：整轨快照可存，乐器记 `internal`、sfz 为空。
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": midi, "name": "whole-midi", "scope": "track"}),
-    );
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": midi, "name": "whole-midi", "scope": "track");
     assert_eq!(saved["saved"], true, "{saved}");
     assert_eq!(saved["scope"], "track", "{saved}");
     let parsed: Value = serde_json::from_slice(
@@ -1024,11 +964,7 @@ fn save_track_preset_needs_no_sampler_and_instrument_scope_names_the_real_reason
     assert_eq!(parsed["instrument_sfz"], "", "{parsed}");
 
     // ② 音频轨：整轨快照同样可存（不再报"未绑定采样器"）。
-    let saved_audio = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": audio, "name": "whole-audio", "scope": "track"}),
-    );
+    let saved_audio = call_json!(dispatcher, "yeban_save_preset", "trackId": audio, "name": "whole-audio", "scope": "track");
     assert_eq!(saved_audio["saved"], true, "{saved_audio}");
 
     // ③ `scope:"instrument"`：两档错误各自点名真实原因。
@@ -1082,24 +1018,14 @@ fn save_preset_writes_user_library_and_rejects_duplicate_name() {
     let mut dispatcher = dispatcher_with_project();
     let lead = track_id(&dispatcher, "Lead");
     // 先绑采样器（自动加载钢琴预制），另存才有快照可写。
-    let _ = call(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        serde_json::json!({
-            "trackId": lead,
+    let _ = call_json!(dispatcher, "yeban_edit_notes", "trackId": lead,
             "ops": [{
                 "kind": "setTrackSampler",
                 "trackId": lead,
                 "sampler": format!("assets/samples/salamander-grand/{PIANO_SFZ_FRAGMENT}"),
             }],
-            "autoMerge": true,
-        }),
-    );
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": lead, "name": "warm-lead"}),
-    );
+            "autoMerge": true,);
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": lead, "name": "warm-lead");
     assert_eq!(saved["saved"], true, "{saved}");
     assert_eq!(saved["instrument"], "salamander-grand", "{saved}");
     assert_eq!(saved["overwritten"], false, "{saved}");
@@ -1127,11 +1053,7 @@ fn save_preset_writes_user_library_and_rejects_duplicate_name() {
     );
 
     // `dryRun` 只出预览，不写盘（预览在 `data["preview"]` 里，不在顶层）。
-    let preview = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": lead, "name": "dry-run-only", "dryRun": true}),
-    );
+    let preview = call_json!(dispatcher, "yeban_save_preset", "trackId": lead, "name": "dry-run-only", "dryRun": true);
     assert_eq!(preview["dryRun"], true, "{preview}");
     let dry_path = PathBuf::from(
         preview["preview"]["path"]
@@ -1162,36 +1084,20 @@ fn save_project_receipt_reports_embedded_presets() {
     let mut dispatcher = dispatcher_with_project();
     let lead = track_id(&dispatcher, "Lead");
     let bass = track_id(&dispatcher, "Bass");
-    let _ = call(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        serde_json::json!({
-            "trackId": lead,
+    let _ = call_json!(dispatcher, "yeban_edit_notes", "trackId": lead,
             "ops": [{
                 "kind": "setTrackSampler",
                 "trackId": lead,
                 "sampler": format!("assets/samples/salamander-grand/{PIANO_SFZ_FRAGMENT}"),
             }],
-            "autoMerge": true,
-        }),
-    );
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": lead, "name": "receipt-v1"}),
-    );
+            "autoMerge": true,);
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": lead, "name": "receipt-v1");
     let user_id = saved["id"].as_str().expect("id 字符串").to_owned();
     // 用户预制可被应用（会话内嵌 map 为空时回退到用户库文件）。
-    let _ = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({
-            "trackId": bass,
+    let _ = call_json!(dispatcher, "yeban_apply_preset", "trackId": bass,
             "presetId": user_id,
             "categories": ["strip"],
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     assert_eq!(
         track_snapshot(&dispatcher, "Bass")
             .preset
@@ -1200,7 +1106,7 @@ fn save_project_receipt_reports_embedded_presets() {
         Some(Some(user_id.clone())),
         "Bass 须记下用户预制"
     );
-    let receipt = call(&mut dispatcher, "yeban_save_project", serde_json::json!({}));
+    let receipt = call_json!(dispatcher, "yeban_save_project",);
     assert_eq!(receipt["saved"], true, "{receipt}");
     assert_eq!(receipt["embeddedPresets"]["count"], 1, "{receipt}");
     assert!(
@@ -1211,11 +1117,7 @@ fn save_project_receipt_reports_embedded_presets() {
         receipt["embeddedPresets"]["includedUserPresets"], true,
         "{receipt}"
     );
-    let skipped = call(
-        &mut dispatcher,
-        "yeban_save_project",
-        serde_json::json!({"includeUserPresets": false}),
-    );
+    let skipped = call_json!(dispatcher, "yeban_save_project", "includeUserPresets": false);
     assert_eq!(skipped["skipped"], true, "{skipped}");
     assert_eq!(skipped["embeddedPresets"]["count"], 0, "{skipped}");
     assert_eq!(
@@ -1244,19 +1146,11 @@ fn eq_device_flows_through_a_track_preset_to_another_track() {
 
     let lead = track_id(&dispatcher, "主音");
     let pad = track_id(&dispatcher, "铺底");
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": lead, "name": "eq-plus-six", "scope": "track"}),
-    );
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": lead, "name": "eq-plus-six", "scope": "track");
     assert_eq!(saved["saved"], true, "{saved}");
     let id = saved["id"].as_str().expect("id").to_owned();
 
-    let applied = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({"trackId": pad, "presetId": id, "autoMerge": true}),
-    );
+    let applied = call_json!(dispatcher, "yeban_apply_preset", "trackId": pad, "presetId": id, "autoMerge": true);
     assert_eq!(applied["autoMerged"], true, "{applied}");
     let after = track_snapshot(&dispatcher, "铺底");
     let eq = after
@@ -1273,11 +1167,7 @@ fn eq_device_flows_through_a_track_preset_to_another_track() {
     assert_eq!(low_gain, 6.0, "手工 EQ 的 low_gain 须逐值带过去");
 
     // 再应用一次同一份预制 ⇒ 链条先拆再建，不得叠成两台 EQ。
-    call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({"trackId": pad, "presetId": id, "autoMerge": true}),
-    );
+    call_json!(dispatcher, "yeban_apply_preset", "trackId": pad, "presetId": id, "autoMerge": true);
     let twice = track_snapshot(&dispatcher, "铺底");
     assert_eq!(
         twice
@@ -1315,19 +1205,11 @@ fn internal_track_preset_is_listed_and_applicable() {
 
     let midi = track_id(&dispatcher, "鼓");
     let pad = track_id(&dispatcher, "铺底");
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": midi, "name": "internal-whole", "scope": "track"}),
-    );
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": midi, "name": "internal-whole", "scope": "track");
     assert_eq!(saved["saved"], true, "{saved}");
     let id = saved["id"].as_str().expect("id").to_owned();
 
-    let listed = call(
-        &mut dispatcher,
-        "yeban_list_presets",
-        serde_json::json!({"kind": "user"}),
-    );
+    let listed = call_json!(dispatcher, "yeban_list_presets", "kind": "user");
     assert_eq!(
         listed["skipped"],
         serde_json::json!([]),
@@ -1340,11 +1222,7 @@ fn internal_track_preset_is_listed_and_applicable() {
         "internal 整轨预制必须列得出来: {listed}"
     );
 
-    let applied = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        serde_json::json!({"trackId": pad, "presetId": id, "autoMerge": true}),
-    );
+    let applied = call_json!(dispatcher, "yeban_apply_preset", "trackId": pad, "presetId": id, "autoMerge": true);
     assert_eq!(applied["autoMerged"], true, "应用腿必须成功: {applied}");
     assert_eq!(
         track_snapshot(&dispatcher, "铺底")
@@ -1377,11 +1255,7 @@ fn factory_track_preset_stays_byte_identical_without_captured_devices() {
         )
         .expect("注入只有工厂采样器、无手工设备的工程");
     let lead = track_id(&dispatcher, "主音");
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        serde_json::json!({"trackId": lead, "name": "factory-whole", "scope": "track"}),
-    );
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": lead, "name": "factory-whole", "scope": "track");
     assert_eq!(saved["saved"], true, "{saved}");
     let text = std::fs::read_to_string(saved["path"].as_str().expect("path")).expect("读库");
     let parsed: Value = serde_json::from_str(&text).expect("合法 JSON");
@@ -1427,11 +1301,7 @@ fn instrument_preset_on_aux_return_is_rejected_without_mutation() {
 #[test]
 fn list_presets_reports_platform_user_library_dir_and_exists() {
     let mut dispatcher = dispatcher_with_project();
-    let data = call(
-        &mut dispatcher,
-        "yeban_list_presets",
-        serde_json::json!({"kind": "user"}),
-    );
+    let data = call_json!(dispatcher, "yeban_list_presets", "kind": "user");
     let dir = data["userLibraryDir"]
         .as_str()
         .expect("userLibraryDir 必须是字符串");

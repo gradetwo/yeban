@@ -150,6 +150,12 @@ fn call_any(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value 
 }
 
 /// 成功路径：`status` 必须是 `success`，回 `data`。
+macro_rules! call_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call(&mut $d, $name, json!({ $($tt)* }))
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value {
     let result = call_any(dispatcher, name, arguments);
     assert_eq!(result["status"], "success", "`{name}` 工具层失败: {result}");
@@ -197,11 +203,7 @@ fn load_sfz_with_initial_cc_seeds_and_reports() {
     // 不带参：普查是缺省口径（文件 set_cc1=10 不进探针 ⇒ 门控仍关、1 条
     // 静音），回执无 initialCc 键。
     let mut plain_session = dispatcher_bare();
-    let data = call(
-        &mut plain_session,
-        "yeban_load_sfz",
-        json!({"path": sfz_arg}),
-    );
+    let data = call_json!(plain_session, "yeban_load_sfz", "path": sfz_arg);
     assert_eq!(data["ccGateCensus"]["silentAtDefaultCc"], 1, "{data}");
     assert!(
         data.get("initialCc").is_none(),
@@ -210,22 +212,14 @@ fn load_sfz_with_initial_cc_seeds_and_reports() {
 
     // 带 {1: 100}：生效种子打开门控 ⇒ 普查 0 条静音、回执回显。
     let mut session = dispatcher_bare();
-    let data = call(
-        &mut session,
-        "yeban_load_sfz",
-        json!({"path": sfz_arg, "initialCc": {"1": 100}}),
-    );
+    let data = call_json!(session, "yeban_load_sfz", "path": sfz_arg, "initialCc": {"1": 100});
     assert_eq!(data["initialCc"], json!({"1": 100}), "{data}");
     assert_eq!(data["ccGateCensus"]["silentAtDefaultCc"], 0, "{data}");
     assert_eq!(data["ccGateCensus"]["byGate"], 0, "{data}");
 
     // 同内容第二次装载（不同的 initialCc）：内容寻址复用首次登记，本次
     // 取值不生效、回执如实回报登记时的那份。
-    let data = call(
-        &mut session,
-        "yeban_load_sfz",
-        json!({"path": sfz_arg, "initialCc": {"1": 30}}),
-    );
+    let data = call_json!(session, "yeban_load_sfz", "path": sfz_arg, "initialCc": {"1": 30});
     assert_eq!(data["reused"], true, "{data}");
     assert_eq!(data["initialCc"], json!({"1": 100}), "{data}");
     assert_eq!(data["ccGateCensus"]["silentAtDefaultCc"], 0, "{data}");
@@ -268,11 +262,7 @@ fn load_sfz_rejects_illegal_initial_cc() {
     let outcome = dispatcher.handle_line(Channel::Http, Some(&auth), &line);
     assert_eq!(outcome.error_code(), Some(-32602), "{outcome:?}");
     // 拒绝后会话里不得留下半份登记：合法重装必须是全新登记（reused=false）。
-    let data = call(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        json!({"path": sfz_arg, "initialCc": {"1": 100}}),
-    );
+    let data = call_json!(dispatcher, "yeban_load_sfz", "path": sfz_arg, "initialCc": {"1": 100});
     assert_eq!(data["reused"], false, "{data}");
 }
 
@@ -316,20 +306,12 @@ fn apply_preset_with_cc_seeds_the_same_table_as_load_sfz() {
 
     // dryRun：只预览、不登记 —— 随后真装载必须是全新登记。
     let mut dispatcher = dispatcher_with_project();
-    let data = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        json!({"trackId": lead, "presetId": preset_id, "dryRun": true}),
-    );
+    let data = call_json!(dispatcher, "yeban_apply_preset", "trackId": lead, "presetId": preset_id, "dryRun": true);
     assert!(
         data.get("initialCcSeeded").is_none(),
         "dryRun 不得播种: {data}"
     );
-    let loaded = call(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        json!({"path": sfz.display().to_string()}),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(
         loaded["reused"], false,
         "dryRun 后 registry 必须仍为空: {loaded}"
@@ -337,21 +319,13 @@ fn apply_preset_with_cc_seeds_the_same_table_as_load_sfz() {
 
     // 真 apply（autoMerge）：回执带生效种子登记，且与 load 路线同值。
     let mut dispatcher = dispatcher_with_project();
-    let data = call(
-        &mut dispatcher,
-        "yeban_apply_preset",
-        json!({"trackId": lead, "presetId": preset_id, "autoMerge": true}),
-    );
+    let data = call_json!(dispatcher, "yeban_apply_preset", "trackId": lead, "presetId": preset_id, "autoMerge": true);
     let seeded = &data["initialCcSeeded"];
     assert_eq!(seeded["initialCc"], json!({"1": 100}), "{data}");
     assert_eq!(seeded["ccSeedDefaults"], json!({"1": 100}), "{data}");
     // 同一会话随后装载同一文件（不带参）：命中内容寻址复用 ⇒ registry 里
     // 的正是 apply 登记的那份（初始 CC 与普查都随登记走）。
-    let loaded = call(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        json!({"path": sfz.display().to_string()}),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(loaded["reused"], true, "{loaded}");
     assert_eq!(loaded["initialCc"], json!({"1": 100}), "{loaded}");
     assert_eq!(loaded["ccGateCensus"]["silentAtDefaultCc"], 0, "{loaded}");
@@ -373,21 +347,13 @@ fn un_bypass_replays_preset_initial_cc_in_a_fresh_session() {
     // bypassed=true，registry 随会话结束消失。
     let mut first = dispatcher_with_project();
     let lead = track_id(&first, "Lead");
-    let applied = call(
-        &mut first,
-        "yeban_apply_preset",
-        json!({"trackId": lead, "presetId": preset_id, "autoMerge": true}),
-    );
+    let applied = call_json!(first, "yeban_apply_preset", "trackId": lead, "presetId": preset_id, "autoMerge": true);
     assert_eq!(
         applied["initialCcSeeded"]["initialCc"],
         json!({"1": 100}),
         "{applied}"
     );
-    let bypassed = call(
-        &mut first,
-        "yeban_preset_bypass",
-        json!({"trackId": lead, "bypassed": true, "autoMerge": true}),
-    );
+    let bypassed = call_json!(first, "yeban_preset_bypass", "trackId": lead, "bypassed": true, "autoMerge": true);
     assert!(
         bypassed.get("initialCcSeeded").is_none(),
         "旁通方向不得播种: {bypassed}"
@@ -409,21 +375,13 @@ fn un_bypass_replays_preset_initial_cc_in_a_fresh_session() {
         .expect("注入旁通态工程");
     let lead = track_id(&second, "Lead");
     // dryRun 取消旁通：只预览、不登记。
-    let data = call(
-        &mut second,
-        "yeban_preset_bypass",
-        json!({"trackId": lead, "bypassed": false, "dryRun": true}),
-    );
+    let data = call_json!(second, "yeban_preset_bypass", "trackId": lead, "bypassed": false, "dryRun": true);
     assert!(
         data.get("initialCcSeeded").is_none(),
         "dryRun 不得播种: {data}"
     );
     // 真取消旁通（autoMerge）：回执带重播的种子登记。
-    let data = call(
-        &mut second,
-        "yeban_preset_bypass",
-        json!({"trackId": lead, "bypassed": false, "autoMerge": true}),
-    );
+    let data = call_json!(second, "yeban_preset_bypass", "trackId": lead, "bypassed": false, "autoMerge": true);
     assert_eq!(
         data["initialCcSeeded"]["initialCc"],
         json!({"1": 100}),
@@ -435,11 +393,7 @@ fn un_bypass_replays_preset_initial_cc_in_a_fresh_session() {
         "{data}"
     );
     // registry 里的确是重播的那份：随后装载命中内容寻址复用、普查按种子算。
-    let loaded = call(
-        &mut second,
-        "yeban_load_sfz",
-        json!({"path": sfz.display().to_string()}),
-    );
+    let loaded = call_json!(second, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(loaded["reused"], true, "{loaded}");
     assert_eq!(loaded["initialCc"], json!({"1": 100}), "{loaded}");
     assert_eq!(loaded["ccGateCensus"]["silentAtDefaultCc"], 0, "{loaded}");
@@ -455,28 +409,15 @@ fn save_preset_captures_initial_cc_and_apply_replays_it() {
     let mut dispatcher = dispatcher_with_project();
     let lead = track_id(&dispatcher, "Lead");
     // ① 带 initialCc 装载长笛（工厂乐器，另存要求 slug 可识别）。
-    let loaded = call(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        json!({"path": FLUTE_PATH, "initialCc": {"7": 90}}),
-    );
+    let loaded =
+        call_json!(dispatcher, "yeban_load_sfz", "path": FLUTE_PATH, "initialCc": {"7": 90});
     assert_eq!(loaded["initialCc"], json!({"7": 90}), "{loaded}");
     // ② 把 Lead 绑到同一份 SFZ。
-    call(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        json!({
-            "trackId": lead,
+    call_json!(dispatcher, "yeban_edit_notes", "trackId": lead,
             "ops": [{"kind": "setTrackSampler", "trackId": lead, "sampler": FLUTE_PATH}],
-            "autoMerge": true,
-        }),
-    );
+            "autoMerge": true,);
     // ③ 另存：预制文件必须带 cc 段（捕获自会话登记）。
-    let saved = call(
-        &mut dispatcher,
-        "yeban_save_preset",
-        json!({"trackId": lead, "name": "CC Capture"}),
-    );
+    let saved = call_json!(dispatcher, "yeban_save_preset", "trackId": lead, "name": "CC Capture");
     let preset_id = saved["id"].as_str().expect("另存回执带 id").to_owned();
     let library = user_library_dir(&scratch.dir);
     let files: Vec<PathBuf> = std::fs::read_dir(&library)
@@ -503,11 +444,7 @@ fn save_preset_captures_initial_cc_and_apply_replays_it() {
     // ④ 新会话 apply：重播同一份种子。
     let mut fresh = dispatcher_with_project();
     let lead = track_id(&fresh, "Lead");
-    let data = call(
-        &mut fresh,
-        "yeban_apply_preset",
-        json!({"trackId": lead, "presetId": preset_id, "autoMerge": true}),
-    );
+    let data = call_json!(fresh, "yeban_apply_preset", "trackId": lead, "presetId": preset_id, "autoMerge": true);
     assert_eq!(
         data["initialCcSeeded"]["initialCc"],
         json!({"7": 90}),
