@@ -3261,6 +3261,9 @@ msgstr "Stimmungs-Ebenen-Schalter"
 msgid "折叠 / 展开总览面板"
 msgstr "Übersichts-Panel ein-/ausklappen"
 
+msgid "折叠或展开文件夹 {}"
+msgstr "Ordner {} ein-/ausklappen"
+
 msgid "拖动缩放编排视口"
 msgstr "Arrangement-Viewport per Ziehen zoomen"
 

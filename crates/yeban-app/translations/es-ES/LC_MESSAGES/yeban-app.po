@@ -3261,6 +3261,9 @@ msgstr "Interruptor de capa de ánimo"
 msgid "折叠 / 展开总览面板"
 msgstr "Plegar / desplegar el panel de vista general"
 
+msgid "折叠或展开文件夹 {}"
+msgstr "Plegar / desplegar la carpeta {}"
+
 msgid "拖动缩放编排视口"
 msgstr "Arrastrar para ampliar el viewport del arreglo"
 

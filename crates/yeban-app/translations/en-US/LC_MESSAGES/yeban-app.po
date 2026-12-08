@@ -3261,6 +3261,9 @@ msgstr "Mood Layer Toggle"
 msgid "折叠 / 展开总览面板"
 msgstr "Collapse / Expand Overview Panel"
 
+msgid "折叠或展开文件夹 {}"
+msgstr "Collapse / Expand folder {}"
+
 msgid "拖动缩放编排视口"
 msgstr "Drag to Zoom Arrangement Viewport"
 

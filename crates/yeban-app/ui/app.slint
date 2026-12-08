@@ -897,6 +897,8 @@ export component MainWindow inherits Window {
     in-out property <int> roll-ticks-per-pixel: 30;
     in-out property <length> roll-velocity-lane-top: 0px;
     in-out property <length> piano-roll-grid-height: 0px;
+    callback roll-grid-height-changed(length);
+    changed piano-roll-grid-height => { root.roll-grid-height-changed(self.piano-roll-grid-height); }
     in-out property <length> piano-roll-grid-width: 0px;
     in-out property <string> routing-count-label: "";
     in-out property <bool> routing-create-available: false;

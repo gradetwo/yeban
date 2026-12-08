@@ -17681,6 +17681,7 @@ fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
     {
         let mut borrowed = data.borrow_mut();
         crate::startup_chooser::apply_scanned_demos(&mut borrowed, scan);
+        resolve_demo_cover_states(&mut borrowed);
         if let Some(first) = borrowed.blocked_demos.first() {
             let message = format!(
                 "{} 条演示未进清单；首条 `{}`: {}",
@@ -17778,9 +17779,17 @@ pub fn poll_startup_template_scan_for_test(ui: &MainWindow) -> bool {
     apply_pending_template_scan(ui)
 }
 
+#[cfg(test)]
+thread_local! {
+    static DEMO_COVER_STAMP_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 thread_local! {
     /// 封面解码缓存：路径 ⇒ (mtime 纳秒, 已解码图像)。
     static DEMO_COVER_CACHE: RefCell<std::collections::HashMap<std::path::PathBuf, (u64, slint::Image)>> =
+        RefCell::new(std::collections::HashMap::new());
+    /// 本次启动首次解析时冻结的封面 mtime 快照：搜索与分类切换不再碰文件系统。
+    static DEMO_COVER_STAMPS: RefCell<std::collections::HashMap<std::path::PathBuf, u64>> =
         RefCell::new(std::collections::HashMap::new());
 }
 
@@ -17803,6 +17812,8 @@ pub fn reset_demo_cover_decode_count_for_test() {
 }
 
 fn demo_cover_stamp(path: &std::path::Path) -> u64 {
+    #[cfg(test)]
+    DEMO_COVER_STAMP_READS.with(|reads| reads.set(reads.get() + 1));
     std::fs::metadata(path)
         .and_then(|metadata| metadata.modified())
         .ok()
@@ -17811,8 +17822,20 @@ fn demo_cover_stamp(path: &std::path::Path) -> u64 {
         .unwrap_or(0)
 }
 
+/// 首次见到某封面时记录 mtime，此后只读快照；同一次启动内文件改动不再触发逐键探测。
+fn demo_cover_stamp_snapshot(path: &std::path::Path) -> u64 {
+    DEMO_COVER_STAMPS.with(|stamps| {
+        if let Some(stamp) = stamps.borrow().get(path).copied() {
+            return stamp;
+        }
+        let stamp = demo_cover_stamp(path);
+        stamps.borrow_mut().insert(path.to_path_buf(), stamp);
+        stamp
+    })
+}
+
 fn demo_cover_image(path: &std::path::Path) -> Result<slint::Image, String> {
-    let stamp = demo_cover_stamp(path);
+    let stamp = demo_cover_stamp_snapshot(path);
     if let Some((cached_stamp, image)) =
         DEMO_COVER_CACHE.with(|cache| cache.borrow().get(path).cloned())
         && cached_stamp == stamp
@@ -18975,7 +18998,6 @@ fn wire_startup_chooser_with_scan(
         ui.on_startup_search_changed(move |query| {
             let ui = upgrade_ui!(weak);
             *search_search.borrow_mut() = query.to_string();
-            resolve_demo_cover_states(&mut data_search.borrow_mut());
             apply_startup_category(
                 &ui,
                 &data_search.borrow(),
@@ -38271,6 +38293,20 @@ fn install_roll_scroll(
         }
     });
 
+    ui.on_roll_grid_height_changed({
+        let weak = weak.clone();
+        let port = port.clone();
+        let fallback_view = Rc::clone(&fallback_view);
+        let projection_cache = Rc::clone(&projection_cache);
+        move |_height| {
+            let ui = upgrade_ui!(weak);
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
+            apply_scroll_view(&ui, &view, width, scroll);
+        }
+    });
+
     let pitch_scroll_accum = Rc::new(std::cell::Cell::new(0.0_f32));
     ui.on_piano_roll_wheel({
         let weak = weak.clone();
@@ -45636,4 +45672,48 @@ fn selected_ulids_vec(ui: &MainWindow) -> Vec<String> {
         .iter()
         .map(|id| id.to_string())
         .collect()
+}
+
+#[cfg(test)]
+mod demo_cover_stamp_tests {
+    use super::{DEMO_COVER_STAMP_READS, demo_cover_stamp_snapshot};
+
+    #[test]
+    fn mtime_snapshot_is_read_once_and_survives_file_rewrite() {
+        let path = std::env::temp_dir().join(format!(
+            "yeban-cover-snapshot-{}-{}.png",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, b"first").unwrap();
+        DEMO_COVER_STAMP_READS.with(|reads| reads.set(0));
+        let first = demo_cover_stamp_snapshot(&path);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&path, b"second").unwrap();
+        let second = demo_cover_stamp_snapshot(&path);
+        assert_eq!(first, second, "snapshot must freeze mtime for this launch");
+        let reads = DEMO_COVER_STAMP_READS.with(std::cell::Cell::get);
+        assert_eq!(reads, 1, "second resolve must not stat the file again");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn startup_search_never_reresolves_cover_models() {
+        let source = include_str!("host.rs");
+        let callback = source
+            .split_once("ui.on_startup_search_changed(move |query| {")
+            .expect("search callback must exist")
+            .1;
+        let body = callback
+            .split_once("\n        });")
+            .expect("search callback must close")
+            .0;
+        assert!(
+            !body.contains("resolve_demo_cover_states"),
+            "search filtering must rebuild rows only, never cover models"
+        );
+    }
 }
