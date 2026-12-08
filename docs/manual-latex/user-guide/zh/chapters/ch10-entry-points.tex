@@ -57,6 +57,63 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
 
+\subsection{批处理、导入与导出开关}
+脚本化导出、导入与批处理可使用下列用户开关。开关名保持原文；测试与诊断类开关不在此列。完整文案以 \texttt{yeban-app --help} 为准。
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.26\textwidth}>{\raggedright\arraybackslash}p{0.47\textwidth}>{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+开关 & 用途 & 缺省 \\
+\midrule
+\endhead
+\texttt{\scriptsize --save-\allowbreak as}  & 原子保存为 .yeban 容器。 & 必填路径 \\
+\texttt{\scriptsize --migrate-\allowbreak groove}  & 把旧 .groove JSON 迁移为 .yeban；须配 --save-as。 & 必填路径 \\
+\texttt{\scriptsize --import-\allowbreak logic}  & 把 Logic .logicx 导入为 .yeban；须配 --save-as；受特性门控制。 & 输入路径 \\
+\texttt{\scriptsize --import-\allowbreak midi}  & 把 SMF 音符导入目标 MIDI 片段或首条含 MIDI 的轨。 & 输入路径 \\
+\texttt{\scriptsize --import-\allowbreak musicxml}  & 把 MusicXML/.mxl 音符导入首条非主总线轨。 & 输入路径 \\
+\texttt{\scriptsize --import-\allowbreak audio}  & 把 PCM/浮点 WAV 登记进片段池，不创建摆放。 & 输入路径 \\
+\texttt{\scriptsize --dry-\allowbreak run}  & --apply-ops 的修饰：模拟并校验，不写盘。 & 关 \\
+\texttt{\scriptsize --export-\allowbreak wav}  & 把整轨渲染为 .wav、.mp3（192 kbps）或 .ogg；默认 24-bit 立体声。 & 输出路径 \\
+\texttt{\scriptsize --wav-\allowbreak bit-\allowbreak depth}  & WAV 位深 16/24/32f。 & 24 \\
+\texttt{\scriptsize --wav-\allowbreak sample-\allowbreak rate}  & 输出采样率；必须等于工程采样率。 & 工程采样率 \\
+\texttt{\scriptsize --wav-\allowbreak seconds}  & 渲染时长（秒）。 & 可闻末端 \\
+\texttt{\scriptsize --wav-\allowbreak frames}  & 精确帧数；与 --wav-seconds 互斥。 & 未设 \\
+\texttt{\scriptsize --limiter}  & 主总线推子之后的母线限制器。 & 关 \\
+\texttt{\scriptsize --render-\allowbreak threads}  & 正数渲染线程数。 & 全部核心 \\
+\texttt{\scriptsize --loudness-\allowbreak target}  & LUFS 目标 -70 到 0；偏离超过 0.5 LU 即失败且不写文件。 & 不归一化 \\
+\texttt{\scriptsize --true-\allowbreak peak-\allowbreak ceiling}  & dBTP 上限 $\le$ 0；上限生效时压低增益。 & 未设 \\
+\texttt{\scriptsize --mastering-\allowbreak clipper}  & 削波段 drive/ceiling/knee/mix/oversample；须配 --loudness-target。 & drive 6、ceiling -1、knee 3、mix 1、x4 \\
+\texttt{\scriptsize --export-\allowbreak midi}  & 导出 SMF 1，PPQ 与工程一致（960）。 & 输出路径 \\
+\texttt{\scriptsize --export-\allowbreak musicxml}  & 导出 MusicXML；每条可闻 MIDI 轨一个部件。 & 输出路径 \\
+\texttt{\scriptsize --export-\allowbreak song-\allowbreak overview-\allowbreak html}  & 写单文件自包含 HTML 总览报告。 & 输出路径 \\
+\texttt{\scriptsize --overview-\allowbreak score-\allowbreak only}  & 修饰：仅谱面分析，跳过整曲渲染。 & 关 \\
+\texttt{\scriptsize --export-\allowbreak lyrics}  & 把歌词时间轴导出为 LRC。 & 输出路径 \\
+\texttt{\scriptsize --export-\allowbreak als}  & 实验性 .als 导出；默认构建拒绝该开关。 & 特性门 \\
+\texttt{\scriptsize --export-\allowbreak logic}  & 实验性 .logicx bundle 导出；默认构建拒绝该开关。 & 特性门 \\
+\texttt{\scriptsize --stems-\allowbreak track-\allowbreak ids}  & 逗号分隔 ULID，选择 --export-stems 的轨。 & 全部非主总线源轨 \\
+\texttt{\scriptsize --edit-\allowbreak samples}  & 批量校音、合成层与归一；须配 --sample-edit-out。 & 输入路径 \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak out}  & --edit-samples 的输出目录；不存在即创建。 & 必填路径 \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak rms}  & 目标 RMS（dBFS），-60 到 0。 & -18 \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak layers}  & 合成层 none/mf/f/mf,f。 & mf,f \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak no-\allowbreak tune}  & 修饰：跳过音准校正。 & 关 \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak report-\allowbreak only}  & 修饰：只测算并报告，不写音频。 & 关 \\
+\texttt{\scriptsize --slice-\allowbreak audio}  & 把 WAV 切成采样器 region 与 SFZ；须配 --slice-out。 & 输入路径 \\
+\texttt{\scriptsize --slice-\allowbreak out}  & --slice-audio 的输出目录。 & 必填路径 \\
+\texttt{\scriptsize --slice-\allowbreak transform}  & none、tape:<比值>、shift:<音分> 或 stretch:<比值>。 & none \\
+\texttt{\scriptsize --slice-\allowbreak base-\allowbreak key}  & 第 0 片根音（MIDI），0 到 127。 & 60 \\
+\texttt{\scriptsize --slice-\allowbreak cuts}  & 显式切点（秒）；覆盖 onset 检测。 & onset 检测 \\
+\texttt{\scriptsize --slice-\allowbreak min-\allowbreak gap-\allowbreak ms}  & onset 最小间隔（毫秒）。 & 80 \\
+\texttt{\scriptsize --slice-\allowbreak threshold-\allowbreak db}  & onset 底线（dBFS）。 & -50 \\
+\texttt{\scriptsize --sfz}  & 装载 SFZ；同时选作 --export-wav 的音源。 & 输入路径 \\
+\texttt{\scriptsize --track-\allowbreak sampler}  & 把 SFZ 装到一条轨；可重复。 & 首条非主总线轨 \\
+\texttt{\scriptsize --sampler-\allowbreak track}  & --track-sampler 的目标轨身份；须一一配对。 & 配对身份 \\
+\texttt{\scriptsize --headless-\allowbreak idle}  & 构造窗口并光栅化一帧；无事件循环、无声卡。 & 关 \\
+\texttt{\scriptsize --idle-\allowbreak seconds}  & --headless-idle 的空闲秒数，整数 1 到 60。 & 未设 \\
+\texttt{\scriptsize --project-\allowbreak sample}  & 启动样本 default/demo/filled/empty。 & default \\
+\texttt{\scriptsize --lang}  & 界面语言。 & zh-CN \\
+\bottomrule
+\end{longtable}
+
+
 \subsection{feature 门控要知道}
 
 有些开关由编译 feature 门控。缺省构建里与 MCP 相关的 \texttt{in-process-mcp}

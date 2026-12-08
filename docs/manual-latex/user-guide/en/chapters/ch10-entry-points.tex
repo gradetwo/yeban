@@ -60,6 +60,63 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
 
+\subsection{Batch, import and export switches}
+For scripted export, import and batch work, the following switches are user-facing. Command names are kept verbatim; test and diagnostic switches are intentionally omitted. Run \texttt{yeban-app --help} for the exact current text.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.26\textwidth}>{\raggedright\arraybackslash}p{0.47\textwidth}>{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Switch & Purpose & Default \\
+\midrule
+\endhead
+\texttt{\scriptsize --save-\allowbreak as} & Atomically save the current project as a .yeban container. & required path \\
+\texttt{\scriptsize --migrate-\allowbreak groove} & Migrate a legacy .groove JSON file to .yeban; pair with --save-as. & required path \\
+\texttt{\scriptsize --import-\allowbreak logic} & Import a Logic .logicx bundle to .yeban; pair with --save-as; feature-gated. & input path \\
+\texttt{\scriptsize --import-\allowbreak midi} & Import SMF notes into the target MIDI clip or the first MIDI-bearing track. & input path \\
+\texttt{\scriptsize --import-\allowbreak musicxml} & Import MusicXML/.mxl notes into the first non-master track. & input path \\
+\texttt{\scriptsize --import-\allowbreak audio} & Register a PCM/float WAV in the clip pool; no placement is created. & input path \\
+\texttt{\scriptsize --dry-\allowbreak run} & Modifier for --apply-ops: simulate and validate without writing. & off \\
+\texttt{\scriptsize --export-\allowbreak wav} & Render the mix to .wav, .mp3 (192 kbps) or .ogg; default 24-bit stereo. & output path \\
+\texttt{\scriptsize --wav-\allowbreak bit-\allowbreak depth} & WAV bit depth: 16, 24 or 32f. & 24 \\
+\texttt{\scriptsize --wav-\allowbreak sample-\allowbreak rate} & Output rate; must equal the project rate. & project rate \\
+\texttt{\scriptsize --wav-\allowbreak seconds} & Render duration in seconds. & audible end \\
+\texttt{\scriptsize --wav-\allowbreak frames} & Exact frame count; mutually exclusive with --wav-seconds. & unset \\
+\texttt{\scriptsize --limiter} & Master limiter after the master fader. & off \\
+\texttt{\scriptsize --render-\allowbreak threads} & Positive render thread count. & all cores \\
+\texttt{\scriptsize --loudness-\allowbreak target} & LUFS target from -70 to 0; a miss over 0.5 LU fails and writes no file. & no normalization \\
+\texttt{\scriptsize --true-\allowbreak peak-\allowbreak ceiling} & dBTP ceiling <= 0; caps gain when it wins. & unset \\
+\texttt{\scriptsize --mastering-\allowbreak clipper} & Clipper drive/ceiling/knee/mix/oversample; requires --loudness-target. & drive 6, ceiling -1, knee 3, mix 1, x4 \\
+\texttt{\scriptsize --export-\allowbreak midi} & Export SMF 1 at the project PPQ (960). & output path \\
+\texttt{\scriptsize --export-\allowbreak musicxml} & Export MusicXML; one part per audible MIDI track. & output path \\
+\texttt{\scriptsize --export-\allowbreak song-\allowbreak overview-\allowbreak html} & Write a self-contained HTML overview report. & output path \\
+\texttt{\scriptsize --overview-\allowbreak score-\allowbreak only} & Modifier: score-only analysis; skip the full render. & off \\
+\texttt{\scriptsize --export-\allowbreak lyrics} & Export the lyrics timeline as LRC. & output path \\
+\texttt{\scriptsize --export-\allowbreak als} & Experimental .als export; the default build rejects the switch. & feature-gated \\
+\texttt{\scriptsize --export-\allowbreak logic} & Experimental .logicx bundle export; the default build rejects the switch. & feature-gated \\
+\texttt{\scriptsize --stems-\allowbreak track-\allowbreak ids} & Comma-separated ULIDs selecting tracks for --export-stems. & all non-master source tracks \\
+\texttt{\scriptsize --edit-\allowbreak samples} & Batch tune, layer and normalize samples; requires --sample-edit-out. & input path \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak out} & Output directory for --edit-samples; created if absent. & required path \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak rms} & Target RMS in dBFS, range -60 to 0. & -18 \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak layers} & Synthetic layers: none, mf, f or mf,f. & mf,f \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak no-\allowbreak tune} & Modifier: skip pitch correction. & off \\
+\texttt{\scriptsize --sample-\allowbreak edit-\allowbreak report-\allowbreak only} & Modifier: measure and report only; write no audio. & off \\
+\texttt{\scriptsize --slice-\allowbreak audio} & Slice a WAV into sampler regions plus an SFZ; requires --slice-out. & input path \\
+\texttt{\scriptsize --slice-\allowbreak out} & Output directory for --slice-audio. & required path \\
+\texttt{\scriptsize --slice-\allowbreak transform} & none, tape:<ratio>, shift:<cents> or stretch:<ratio>. & none \\
+\texttt{\scriptsize --slice-\allowbreak base-\allowbreak key} & MIDI root of slice 0, range 0 to 127. & 60 \\
+\texttt{\scriptsize --slice-\allowbreak cuts} & Explicit cut points in seconds; overrides onset detection. & onset detection \\
+\texttt{\scriptsize --slice-\allowbreak min-\allowbreak gap-\allowbreak ms} & Minimum onset gap in milliseconds. & 80 \\
+\texttt{\scriptsize --slice-\allowbreak threshold-\allowbreak db} & Onset threshold in dBFS. & -50 \\
+\texttt{\scriptsize --sfz} & Load an SFZ; also selects the sound source for --export-wav. & input path \\
+\texttt{\scriptsize --track-\allowbreak sampler} & Attach an SFZ to a track; repeatable. & first non-master track \\
+\texttt{\scriptsize --sampler-\allowbreak track} & Track ID for --track-sampler; must be paired one-to-one. & paired ID \\
+\texttt{\scriptsize --headless-\allowbreak idle} & Build the window and rasterize one frame; no event loop or audio. & off \\
+\texttt{\scriptsize --idle-\allowbreak seconds} & Idle seconds for --headless-idle, integer 1 to 60. & unset \\
+\texttt{\scriptsize --project-\allowbreak sample} & Startup sample: default, demo, filled or empty. & default \\
+\texttt{\scriptsize --lang} & UI language. & zh-CN \\
+\bottomrule
+\end{longtable}
+
+
 \subsection{Know the feature gates}
 
 Some switches are gated by build features. In a default build the MCP-related
