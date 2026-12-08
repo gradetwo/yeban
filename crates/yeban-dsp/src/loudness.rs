@@ -246,11 +246,23 @@ impl Biquad {
     }
 
     /// 处理一个样本（`f64` 进出，便于两级级联不丢精度）。
+    #[inline]
     pub fn process(&mut self, x: f64) -> f64 {
         let [b0, b1, b2, a1, a2] = self.coeffs;
         let y = b0 * x + self.z1;
-        self.z1 = b1 * x - a1 * y + self.z2;
-        self.z2 = b2 * x - a2 * y;
+        let z1 = b1 * x - a1 * y + self.z2;
+        let z2 = b2 * x - a2 * y;
+        // 清零 IEEE-754 f64 次正规数（< 2.225e-308，低于 -6153 dBFS），避免静音衰减尾触发 x86 次正规陷阱并让静音快路径重新生效。
+        self.z1 = if z1.abs() < f64::MIN_POSITIVE {
+            0.0
+        } else {
+            z1
+        };
+        self.z2 = if z2.abs() < f64::MIN_POSITIVE {
+            0.0
+        } else {
+            z2
+        };
         y
     }
 }
