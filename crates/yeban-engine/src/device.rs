@@ -2616,19 +2616,37 @@ fn select_test_tone_config(
 /// ⭐ **测试音回调体**（T-FIX-71）：与 [`render_callback`] 同款理由抽成
 pub fn test_tone_callback(state: &mut TestToneState, data: &mut [f32], channels: u16) {
     let channels = usize::from(channels.max(1));
+    let remaining = state.total_frames.saturating_sub(state.frames_done);
+    if remaining == 0 {
+        for frame in data.chunks_exact_mut(channels) {
+            state.frames_done += 1;
+            frame.fill(0.0);
+        }
+        return;
+    }
+    let step_cos = libm::cos(state.phase_step);
+    let step_sin = libm::sin(state.phase_step);
+    let mut cos_p = libm::cos(state.phase);
+    let mut sin_p = libm::sin(state.phase);
+    let mut active_frames = 0u64;
     for frame in data.chunks_exact_mut(channels) {
         let value = if state.frames_done < state.total_frames {
-            let value = state.amplitude * libm::sin(state.phase) as f32;
-            state.phase += state.phase_step;
-            if state.phase >= 2.0 * core::f64::consts::PI {
-                state.phase -= 2.0 * core::f64::consts::PI;
-            }
+            let value = state.amplitude * sin_p as f32;
+            let next_cos = cos_p * step_cos - sin_p * step_sin;
+            let next_sin = sin_p * step_cos + cos_p * step_sin;
+            cos_p = next_cos;
+            sin_p = next_sin;
+            active_frames += 1;
             value
         } else {
             0.0
         };
         state.frames_done += 1;
         frame.fill(value);
+    }
+    if active_frames > 0 {
+        state.phase =
+            (state.phase + state.phase_step * active_frames as f64) % (2.0 * core::f64::consts::PI);
     }
 }
 

@@ -4775,22 +4775,44 @@ pub fn note_accessible_label(
     duration_ticks: u64,
     grid: Option<TimecodeGrid>,
 ) -> String {
-    let pitch_name = midi_pitch_name(pitch);
-    let duration = duration_note_value(duration_ticks);
-    let grid = some_or_return!(
-        grid,
-        format!("音符 {pitch_name} tick {start_tick} 时值{duration}")
-    );
-    let bar = start_tick / grid.ticks_per_bar() + 1;
-    let in_bar = start_tick % grid.ticks_per_bar();
-    let beat = in_bar / grid.ticks_per_beat() + 1;
-    let in_beat = in_bar % grid.ticks_per_beat();
-    let offset = if in_beat == 0 {
-        String::new()
+    use std::fmt::Write as _;
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    let name = NAMES[usize::from(pitch % 12)];
+    let octave = i32::from(pitch / 12) - 1;
+    let mut out = String::with_capacity(48);
+    let _ = write!(out, "音符 {name}{octave} ");
+    match grid {
+        None => {
+            let _ = write!(out, "tick {start_tick} 时值");
+        }
+        Some(grid) => {
+            let bar = start_tick / grid.ticks_per_bar() + 1;
+            let in_bar = start_tick % grid.ticks_per_bar();
+            let beat = in_bar / grid.ticks_per_beat() + 1;
+            let in_beat = in_bar % grid.ticks_per_beat();
+            let _ = write!(out, "第{bar}小节第{beat}拍");
+            if in_beat != 0 {
+                let _ = write!(out, "+{in_beat}tick");
+            }
+            out.push_str(" 时值");
+        }
+    }
+    if duration_ticks == 0 {
+        out.push_str("0 tick");
     } else {
-        format!("+{in_beat}tick")
-    };
-    format!("音符 {pitch_name} 第{bar}小节第{beat}拍{offset} 时值{duration}")
+        let whole = 4 * PPQ;
+        let divisor = gcd(duration_ticks, whole);
+        let numerator = duration_ticks / divisor;
+        let denominator = whole / divisor;
+        if denominator <= 64 {
+            let _ = write!(out, "{numerator}/{denominator}");
+        } else {
+            let _ = write!(out, "{duration_ticks} tick");
+        }
+    }
+    out
 }
 
 /// ⭐ 任务单 `#211`：**唯一**的字节级探测实现 —— [`sfz_samples_present`] 与后台线程、
@@ -6842,15 +6864,21 @@ impl ViewState {
     ) -> VisibleNotes {
         let left = scroll_x.max(0.0);
         let mut indices = self.notes_visible_in(scroll_x, viewport_width);
-        if let Some(scope) = clip_scope {
-            indices.retain(|&index| self.notes[index].clip_id.as_str() == scope);
-        } else if let Some(allowed) = allowed_clips {
-            indices.retain(|&index| allowed.contains(self.notes[index].clip_id.as_str()));
-        }
-        if let Some((min_pitch, max_pitch)) = pitch_range {
+        if clip_scope.is_some() || allowed_clips.is_some() || pitch_range.is_some() {
             indices.retain(|&index| {
-                let pitch = self.notes[index].pitch;
-                pitch >= min_pitch && pitch <= max_pitch
+                let note = &self.notes[index];
+                if let Some((min_pitch, max_pitch)) = pitch_range
+                    && (note.pitch < min_pitch || note.pitch > max_pitch)
+                {
+                    return false;
+                }
+                if let Some(scope) = clip_scope {
+                    note.clip_id.as_str() == scope
+                } else if let Some(allowed) = allowed_clips {
+                    allowed.contains(note.clip_id.as_str())
+                } else {
+                    true
+                }
             });
         }
         let mut out = VisibleNotes {

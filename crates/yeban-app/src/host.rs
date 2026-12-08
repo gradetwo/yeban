@@ -17340,7 +17340,14 @@ fn apply_template_chooser_rows(
             manageable: row.manageable,
         })
         .collect();
-    ui.set_template_chooser_rows(ModelRc::new(VecModel::from(model)));
+    if !update_model_in_place(
+        &ui.get_template_chooser_rows(),
+        &model,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_template_chooser_rows(ModelRc::new(VecModel::from(model)));
+    }
     let scan_summary = if listing.diagnostics.is_empty() {
         String::new()
     } else {
@@ -22040,7 +22047,14 @@ fn sync_sfz_load_details(ui: &MainWindow, receipt: &str) {
             warn: row.warn,
         })
         .collect();
-    ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(rows)));
+    if !update_model_in_place(
+        &ui.get_sfz_load_details_rows(),
+        &rows,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(rows)));
+    }
     ui.set_sfz_load_details_available(true);
 }
 
