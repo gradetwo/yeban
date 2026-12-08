@@ -28,7 +28,7 @@ then discuss style.
 \section{Yeban's signal path}
 
 In Yeban, each track passes through its own device chain, then its fader and pan,
-then into an auxiliary bus or the master bus. The master bus sends the final signal
+then either directly into the master bus or, optionally, through an auxiliary bus first. The master bus sends the final signal
 to the control room. The device chain's order is the signal-flow order: instrument
 first, effects after it.
 
@@ -41,13 +41,14 @@ first, effects after it.
 ]
   \node[box] (tracks) {Track device chains\\instrument / effects};
   \node[box, right=of tracks] (strip) {Channel strip\\fader + pan};
-  \node[bus, right=of strip] (aux) {Aux bus\\shared effects};
-  \node[bus, right=of aux] (master) {Master bus};
+  \node[bus, above=of strip] (aux) {Aux bus\\shared effects};
+  \node[bus, right=of strip] (master) {Master bus};
   \node[box, right=of master] (room) {Control room\\level / loudness};
 
   \draw[arrow] (tracks) -- (strip);
-  \draw[arrow] (strip) -- (aux);
-  \draw[arrow] (aux) -- (master);
+  \draw[arrow] (strip) -- (master);
+  \draw[arrow, dashed] (strip) -- (aux);
+  \draw[arrow, dashed] (aux) -- (master);
   \draw[arrow] (master) -- (room);
 \end{tikzpicture}
 \end{center}
@@ -67,7 +68,7 @@ short-term loudness, and peak reading, and offers DIM ($-20$ dB), MONO, and SIDE
 not move any track fader. The master fader is still project state, and changes to
 it are saved.
 
-The speaker matrix also selects between two monitor buses: A, the near-field full-range stereo pair, keeps its stereo path bit-for-bit unchanged; B, the single-membrane mono reference, first applies the equal-amplitude downmix $m=(L+R)/2$, then the B-bus gain. B mixes before DIM/MONO/SIDE, so it is always left = right; switching to B changes monitoring only and never enters the exported file.
+The speaker matrix also selects between two monitor buses: A, the near-field full-range stereo pair, keeps its stereo path bit-for-bit unchanged only at unity gain and when not muted; its trim still scales both channels and its mute writes zero. B, the single-membrane mono reference, first applies the equal-amplitude downmix $m=(L+R)/2$, then the B-bus gain. B mixes before DIM/MONO/SIDE, so it is always left = right; switching to B changes monitoring only and never enters the exported file.
 
 \screenshot{mixer-console}{The mixer console is open with at least three track channel strips; the master fader and meter are visible.}
 
@@ -91,9 +92,12 @@ and wide this song should be. A practical routine:
         your own material.
   \item Bypass the effects on that reference track so the reference plays as
         close to its source state as possible.
-  \item Read the reference's integrated loudness and peak in the control room and
-        note the magnitude. Switch back to your project and compare like with like
-        (chorus against chorus), not the whole song against one section.
+  \item Solo the reference track (or mute/remove every other track) so the
+        reference itself becomes the master-bus signal; the control-room meters
+        read the master bus, not a per-track selection. Then read its integrated
+        loudness and peak and note the magnitude. Switch back to your project and
+        compare like with like (chorus against chorus), not the whole song against
+        one section.
 \end{enumerate}
 
 Use the reference only for A/B judgment; it must not enter the final export. Mute
