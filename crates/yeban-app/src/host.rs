@@ -27983,6 +27983,10 @@ fn humanize_module_receipt(receipt: &str) -> String {
         "open-project" => "打开工程",
         "load-sfz" => "装载音源",
         "audition" => "试听",
+        // ⭐ T-FIX-2014286（WIN-VAL-007 O-01）：撤销/重做此前不在表里 ⇒ 无历史
+        // 时可见回执只剩「上一步操作没做成」，结构化回执里的 reason= 丢了。
+        "undo" => "撤销",
+        "redo" => "重做",
         "record-wav" => "生成测试音 WAV（非麦克风）",
         "midi-in" => "硬件 MIDI 输入",
         _ => "",
@@ -28077,6 +28081,17 @@ fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    // ⭐ T-FIX-2014286（WIN-VAL-007 O-01）：撤销/重做被拒绝时，可见回执必须把
+    // 结构化回执里的 reason= 说出来（端口给的人话原因原样，不另造文案）。
+    // 只对 undo/redo 失败臂缀 —— 其它回执也带 reason=（如 autosave 的 skipped），
+    // ⛔ 不动它们的人话行。message= 非空时原因已在 message 里，不重复缀。
+    let reason_clause = if !ok && (action == "undo" || action == "redo") && message.is_empty() {
+        field("reason")
+            .map(|reason| format!(" · {reason}"))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     let verdict = if ok { "完成" } else { "没做成" };
     if action_zh.is_empty() {
         // ⭐ T-FIX-167：不认识的 action 也不能把失败原因吞掉 —— 成功维持现状，
@@ -28091,7 +28106,7 @@ fn humanize_module_receipt(receipt: &str) -> String {
     }
     if message.is_empty() {
         format!(
-            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause}{next_clause}"
+            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
         )
     } else {
         format!(
@@ -52277,6 +52292,34 @@ mod tests {
             super::humanize_module_receipt("module:action=export-stems:outcome=ok"),
             "导出分轨 完成",
             "无主总线字段时逐字不变"
+        );
+    }
+
+    /// T-FIX-2014286（WIN-VAL-007 O-01）：撤销/重做无历史时，可见回执必须说出
+    /// 结构化回执里的 reason=（端口给的人话原因原样）；其它带 reason= 的回执
+    /// 人话行逐字不变。
+    #[test]
+    fn humanize_module_receipt_names_undo_redo_refusal_reason() {
+        assert_eq!(
+            super::humanize_module_receipt(
+                "module:action=undo:outcome=refused:action=undo:reason=没有可撤销的历史（可撤销步数 = 0）"
+            ),
+            "撤销 没做成 · 没有可撤销的历史（可撤销步数 = 0）",
+            "空历史撤销的人话行必须说出原因"
+        );
+        assert_eq!(
+            super::humanize_module_receipt(
+                "module:action=redo:outcome=refused:action=redo:reason=没有可重做的步骤"
+            ),
+            "重做 没做成 · 没有可重做的步骤",
+            "空历史重做的人话行必须说出原因"
+        );
+        assert_eq!(
+            super::humanize_module_receipt(
+                "module:action=autosave:outcome=skipped:reason=recording-in-progress"
+            ),
+            "上一步操作没做成",
+            "其它带 reason= 的回执人话行逐字不变"
         );
     }
 
