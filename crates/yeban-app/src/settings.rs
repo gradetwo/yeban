@@ -1028,25 +1028,20 @@ pub fn resolve_audio_buffer_frames(stored: Option<u32>, project_frames: u32) -> 
 /// 键缺失 ⇒ 空表（旧设置文件无此键是正常态，不是损坏）。
 fn parse_plugin_status(root: &serde_json::Value) -> Vec<PluginStatusEntry> {
     let mut out: Vec<PluginStatusEntry> = Vec::new();
-    let Some(items) = root
-        .get("plugin_status")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return out;
-    };
+    let items = some_or_return!(
+        root.get("plugin_status")
+            .and_then(serde_json::Value::as_array),
+        out
+    );
     for item in items {
-        let Some(object) = item.as_object() else {
-            continue;
-        };
+        let object = some_or_continue!(item.as_object());
         let path = object
             .get("path")
             .and_then(serde_json::Value::as_str)
             .map(str::trim)
             .filter(|path| !path.is_empty())
             .map(str::to_owned);
-        let Some(path) = path else {
-            continue;
-        };
+        let path = some_or_continue!(path);
         let class_id = object
             .get("class_id")
             .and_then(serde_json::Value::as_str)
@@ -1198,14 +1193,13 @@ fn recent_project_path_from_json(item: &serde_json::Value) -> Option<std::path::
 /// （单条形状坏只丢那一条，不连坐整份清单）；重复路径只留第一条
 /// （清单语义上最近在前，第一条就是最近的那次）；超出上限截断。
 fn parse_recent_projects(root: &serde_json::Value) -> Vec<RecentProject> {
-    let Some(items) = root.get("recent_projects").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
+    let items = some_or_return!(
+        root.get("recent_projects").and_then(|v| v.as_array()),
+        Vec::new()
+    );
     let mut out: Vec<RecentProject> = Vec::new();
     for item in items {
-        let Some(path) = recent_project_path_from_json(item) else {
-            continue;
-        };
+        let path = some_or_continue!(recent_project_path_from_json(item));
         // 先去重键规范化再比较：Windows 上 `/music/a` 与 `C:\music\a`
         // 原始写法不同、身份是同一个；拿规范化后的值跟已存条目比，
         // 否则重复条目会漏过去（T-FIX-313 在 Windows 判据里暴露）。
@@ -1233,9 +1227,10 @@ fn parse_recent_projects(root: &serde_json::Value) -> Vec<RecentProject> {
 /// 新版写的状态不许被旧构建误读成半份）；其余逐字段容错 —— 坏字段
 /// 落回默认、坏课程条目只丢自己，不连坐整份状态与其它键。
 fn parse_help_state(root: &serde_json::Value) -> HelpState {
-    let Some(object) = root.get("help").and_then(|v| v.as_object()) else {
-        return HelpState::default();
-    };
+    let object = some_or_return!(
+        root.get("help").and_then(|v| v.as_object()),
+        HelpState::default()
+    );
     if let Some(version) = object.get("version").and_then(serde_json::Value::as_u64)
         && version > u64::from(crate::help_state::HELP_STATE_VERSION)
     {
@@ -1248,9 +1243,7 @@ fn parse_help_state(root: &serde_json::Value) -> HelpState {
         json_bool(object, "onboarding_finished").unwrap_or(state.onboarding_finished);
     if let Some(lessons) = object.get("lessons").and_then(|v| v.as_object()) {
         for (id, entry) in lessons {
-            let Some(entry) = entry.as_object() else {
-                continue;
-            };
+            let entry = some_or_continue!(entry.as_object());
             state.lessons.insert(
                 id.clone(),
                 crate::help_state::LessonProgress {
