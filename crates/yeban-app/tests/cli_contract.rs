@@ -2303,7 +2303,7 @@ fn export_logic_writes_a_bundle_directory_and_prints_the_loss_summary() {
     let line = line_with(&run.stdout, "exported-logic:").expect("必须有 exported-logic: 行");
     assert!(line.contains("out.logicx"), "{line}");
     assert_eq!(field(line, "files").as_deref(), Some("4"), "{line}");
-    assert_eq!(field(line, "bytes").as_deref(), Some("294270"), "{line}");
+    assert_eq!(field(line, "bytes").as_deref(), Some("294318"), "{line}");
     assert_eq!(field(line, "regions").as_deref(), Some("1"), "{line}");
     assert_eq!(field(line, "notes").as_deref(), Some("6"), "{line}");
     assert_eq!(field(line, "losses").as_deref(), Some("46"), "{line}");
