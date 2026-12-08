@@ -920,6 +920,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::ProjectLocked,
             ErrorCode::FileNotFound,
             ErrorCode::Conflict,
+            ErrorCode::RoutingCycleDetected,
         ],
     },
     ToolSpec {
@@ -3854,5 +3855,17 @@ impl ToolResponse {
             }
         }
         Value::Object(map)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ErrorCode, tools_declaring};
+
+    /// T-FIX-2014520：打开容器时路由成环运行期回 `ROUTING_CYCLE_DETECTED`
+    /// （domain/store.rs container_fault），声明表必须同步列出。
+    #[test]
+    fn open_project_declares_routing_cycle_detected() {
+        assert!(tools_declaring(ErrorCode::RoutingCycleDetected).contains(&"yeban_open_project"));
     }
 }
