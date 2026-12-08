@@ -30524,12 +30524,15 @@ fn apply_action(
         Action::DeleteSelection => {
             let port = some_or_return!(undo, false);
             let selected = selected_ulids_vec(ui);
-            let project = some_or_return!(port.try_project(), false);
-            let ops = delete_ops_for(&project, &selected);
+            let ops = some_or_return!(
+                port.with_project(|project| delete_ops_for(project, &selected)),
+                false
+            );
             if ops.is_empty() {
                 if ui.get_last_edit_surface().as_str() == "roll" {
                     return false;
                 }
+                let project = some_or_return!(port.try_project(), false);
                 match delete_selected_clip_placement(ui, port, &project) {
                     ClipDeleteOutcome::Deleted => return true,
                     ClipDeleteOutcome::Stale | ClipDeleteOutcome::Refused => return false,
@@ -30670,8 +30673,7 @@ fn apply_action(
         }
         Action::NudgeClipMs { direction, step_ms } => {
             let port = some_or_return!(undo, false);
-            let project = some_or_return!(port.try_project(), false);
-            nudge_selected_clip_ms(ui, port, &project, step_ms.as_f32(), direction)
+            nudge_selected_clip_ms(ui, port, step_ms.as_f32(), direction)
         }
         Action::NudgeMixerChannel { param, direction } => {
             let port = some_or_return!(undo, false);
@@ -30725,8 +30727,7 @@ fn apply_action(
         }
         Action::ToggleClipMute => {
             let port = some_or_return!(undo, false);
-            let project = some_or_return!(port.try_project(), false);
-            toggle_selected_clip_mute(ui, port, &project)
+            toggle_selected_clip_mute(ui, port)
         }
         Action::ZoomToSelection | Action::ZoomToFit => {
             let port = some_or_return!(undo, false);
@@ -30734,8 +30735,7 @@ fn apply_action(
         }
         Action::SplitAtPlayhead => {
             let port = some_or_return!(undo, false);
-            let project = some_or_return!(port.try_project(), false);
-            split_selected_clip_at_playhead(ui, port, &project)
+            split_selected_clip_at_playhead(ui, port)
         }
         Action::ToggleMixer => {
             if ui.get_show_lower_dock() && ui.get_console_tab() == 1 {
@@ -36240,16 +36240,16 @@ pub fn clip_split_ops_for_many(
 }
 
 /// `Cmd/Ctrl+T` 在播放头位置切分选中的剪辑（Logic Pro 对齐）。
-fn split_selected_clip_at_playhead(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-) -> bool {
+fn split_selected_clip_at_playhead(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
         return false;
     }
-    let (ops, new_right_ids) = clip_split_ops_for_many(project, &selected, playhead_tick(ui));
+    let tick = playhead_tick(ui);
+    let (ops, new_right_ids) = some_or_return!(
+        port.with_project(|project| clip_split_ops_for_many(project, &selected, tick)),
+        false
+    );
     if ops.is_empty() {
         return false;
     }
@@ -36297,11 +36297,7 @@ pub fn clip_mute_ops_for_many(
     ops
 }
 /// `Cmd/Ctrl+M` 落到**编曲视图选中的剪辑**上（`D-UI-16`）：一次原子提交、一步撤销。
-fn toggle_selected_clip_mute(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-) -> bool {
+fn toggle_selected_clip_mute(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     if !ui.get_arrangement_view() {
         return false;
     }
@@ -36309,7 +36305,10 @@ fn toggle_selected_clip_mute(
     if selected.is_empty() {
         return false;
     }
-    let ops = clip_mute_ops_for_many(project, &selected);
+    let ops = some_or_return!(
+        port.with_project(|project| clip_mute_ops_for_many(project, &selected)),
+        false
+    );
     if ops.is_empty() {
         report_notice(
             ui,
@@ -37152,7 +37151,6 @@ fn resize_selected_clip_duration(
 fn nudge_selected_clip_ms(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
     step_ms: f32,
     direction: i8,
 ) -> bool {
@@ -37163,7 +37161,12 @@ fn nudge_selected_clip_ms(
     if selected.is_empty() {
         return false;
     }
-    let ops = clip_ms_nudge_ops_for_many(project, &selected, step_ms, direction);
+    let ops = some_or_return!(
+        port.with_project(|project| clip_ms_nudge_ops_for_many(
+            project, &selected, step_ms, direction
+        )),
+        false
+    );
     if ops.is_empty() {
         return false;
     }
@@ -37561,28 +37564,32 @@ fn clip_edit_refusal_message(refusal: ClipEditRefusal, verb: &str) -> String {
 
 /// 片段右键菜单「切分于播放头」：先**响亮预检**（选中存在 / 播放头在片段内），
 fn clip_menu_split(ui: &MainWindow, port: &Rc<UndoPort>) {
-    let Some(project) = port.try_project() else {
+    if !port.has_project() {
         update_toast(ui, "[编曲] 切分失败：没有打开的工程");
         return;
-    };
+    }
     let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
         update_toast(ui, "[编曲] 切分失败：先选中一个片段");
         return;
     }
     let tick = playhead_tick(ui);
-    let inside = clip_placement_for(&project, &selected[0]).is_some_and(|(_, _, placement)| {
-        tick > placement.start_tick
-            && tick
-                < placement
-                    .start_tick
-                    .saturating_add(placement.duration_ticks)
-    });
+    let inside = port
+        .with_project(|project| {
+            clip_placement_for(project, &selected[0]).is_some_and(|(_, _, placement)| {
+                tick > placement.start_tick
+                    && tick
+                        < placement
+                            .start_tick
+                            .saturating_add(placement.duration_ticks)
+            })
+        })
+        .unwrap_or(false);
     if !inside {
         update_toast(ui, "[编曲] 切分失败：播放头不在选中片段内部");
         return;
     }
-    if !split_selected_clip_at_playhead(ui, port, &project) {
+    if !split_selected_clip_at_playhead(ui, port) {
         update_toast(ui, "[编曲] 切分失败：片段无法在播放头处切分");
     }
 }
