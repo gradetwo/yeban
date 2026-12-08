@@ -99,9 +99,9 @@ fn call_raw(
     }
 }
 
-macro_rules! mcp {
-    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
-        call(&mut $d, &$a, $name, $args)
+macro_rules! mcp_json {
+    ($d:expr, $a:expr, $name:expr, $($tt:tt)*) => {
+        call(&mut $d, &$a, $name, json!({ $($tt)* }))
     };
 }
 
@@ -191,7 +191,7 @@ fn one_undo_returns_to_the_previous_bytes() {
     let edited = project_bytes(&dispatcher);
     assert_ne!(pristine, edited, "合并必须真的改了工程");
 
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(undone["data"]["steps"], 1);
     assert_eq!(undone["data"]["undoneTotal"], 1);
@@ -227,11 +227,11 @@ fn consecutive_undos_step_back() {
     );
     assert_eq!(dispatcher.domain().undo_display().undoable, 3);
     for step in (0..3).rev() {
-        let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+        let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
         assert_eq!(undone["data"]["steps"], 1);
         assert_eq!(project_bytes(&dispatcher), states[step]);
     }
-    let refused = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(domain_error(&refused, "撤到底"), "INDEX_OUT_OF_BOUNDS");
 }
 
@@ -243,8 +243,8 @@ fn redo_returns_to_the_bytes_before_the_undo() {
     merge(&mut dispatcher, &auth, &proposal);
     let edited = project_bytes(&dispatcher);
 
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
-    let redone = mcp!(dispatcher, auth, "yeban_redo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
+    let redone = mcp_json!(dispatcher, auth, "yeban_redo",);
     assert_eq!(redone["status"], "success", "{redone}");
     assert_eq!(redone["data"]["steps"], 1);
     assert_eq!(redone["data"]["undoneTotal"], 0);
@@ -253,7 +253,7 @@ fn redo_returns_to_the_bytes_before_the_undo() {
         edited,
         "重做必须逐字节回到撤销前"
     );
-    let refused = mcp!(dispatcher, auth, "yeban_redo", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_redo",);
     assert_eq!(domain_error(&refused, "没有可重做"), "INDEX_OUT_OF_BOUNDS");
 }
 
@@ -264,12 +264,7 @@ fn a_proposal_batch_counts_as_one_step() {
     seed(&mut dispatcher, "batch");
     let pristine = project_bytes(&dispatcher);
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 8 }),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 8);
     assert_eq!(created["status"], "success", "{created}");
     let batch_ops = created["data"]["willCreate"]
         .as_object()
@@ -288,7 +283,7 @@ fn a_proposal_batch_counts_as_one_step() {
     );
     assert!(merged["data"]["appliedOps"].as_u64().expect("appliedOps") >= 1);
 
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["data"]["steps"], 1);
     assert_eq!(undone["data"]["opKinds"][0], "Batch");
     assert_eq!(project_bytes(&dispatcher), pristine, "整批一步回退");
@@ -300,7 +295,7 @@ fn undo_without_history_is_an_explicit_domain_error() {
     seed(&mut dispatcher, "no-history");
     let before = project_bytes(&dispatcher);
 
-    let refused = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(domain_error(&refused, "无历史"), "INDEX_OUT_OF_BOUNDS");
     assert_eq!(
         refused["error"]["data"]["reason"], "no-history",
@@ -311,11 +306,11 @@ fn undo_without_history_is_an_explicit_domain_error() {
 
     // 没有活跃工程 ⇒ NO_ACTIVE_PROJECT（另一条领域失败，不是实现级出口）。
     let (mut empty, auth_empty) = new_dispatcher();
-    let no_project = mcp!(empty, auth_empty, "yeban_undo", json!({}));
+    let no_project = mcp_json!(empty, auth_empty, "yeban_undo",);
     assert_eq!(domain_error(&no_project, "无工程"), "NO_ACTIVE_PROJECT");
 
     // `steps: 0` 是**显式**非法取值（不替调用方猜"等价于 1"）。
-    let zero = mcp!(dispatcher, auth, "yeban_undo", json!({ "steps": 0 }));
+    let zero = mcp_json!(dispatcher, auth, "yeban_undo", "steps": 0);
     assert_eq!(domain_error(&zero, "steps=0"), "INVALID_PARAMETER_RANGE");
     assert_eq!(project_bytes(&dispatcher), before);
 }
@@ -330,12 +325,8 @@ fn dry_run_does_not_touch_state_and_matches_the_real_undo() {
     let commits_before = dispatcher.domain().commit_count();
     let undone_before = dispatcher.domain().undo_state().undone();
 
-    let preview = mcp!(
-        dispatcher,
-        auth,
-        "yeban_undo",
-        json!({ "dryRun": true, "idempotencyKey": "k-dry" }),
-    );
+    let preview =
+        mcp_json!(dispatcher, auth, "yeban_undo", "dryRun": true, "idempotencyKey": "k-dry");
     assert_eq!(preview["status"], "success", "{preview}");
     assert_eq!(preview["data"]["dryRun"], true);
     assert_eq!(preview["data"]["stateUnchanged"], true);
@@ -356,7 +347,7 @@ fn dry_run_does_not_touch_state_and_matches_the_real_undo() {
     assert_eq!(preview["data"]["preview"]["undoableSteps"], 1);
     assert_eq!(preview["data"]["preview"]["opKinds"][0], "Batch");
 
-    let real = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let real = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(real["data"]["steps"], 1);
     assert_eq!(
         real["data"]["projectDigest"], preview_digest,
@@ -382,7 +373,7 @@ fn the_cursor_never_reaches_the_project_container() {
         .collect();
     let dag_before = serde_json::to_vec(dispatcher.domain().graph()).expect("图谱字节");
 
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(dispatcher.domain().undo_state().undone(), 1);
 
     // (1) 撤销**不动**提交图谱：`history.dag` 的字节完全相同。
@@ -431,7 +422,7 @@ fn the_ui_path_and_the_mcp_path_agree_byte_for_byte() {
     seed(&mut dispatcher, "two-paths");
     let proposal = edit_velocity(&mut dispatcher, &auth, 42);
     merge(&mut dispatcher, &auth, &proposal);
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     let mcp_project = dispatcher.domain().active_project().expect("工程").clone();
 
     // ---- UI 路径：`yeban-app` 用的**同一个** `UndoSession` ----
@@ -489,42 +480,29 @@ fn saved_after_an_undo_reopens_to_the_same_bytes() {
         container::write_project_container(&pristine, &[], &assets).expect("容器"),
     )
     .expect("写盘");
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened =
+        mcp_json!(dispatcher, auth, "yeban_open_project", "path": path.display().to_string());
     assert_eq!(opened["status"], "success", "{opened}");
     let pristine_bytes = project_bytes(&dispatcher);
 
     let proposal = edit_velocity(&mut dispatcher, &auth, 42);
     merge(&mut dispatcher, &auth, &proposal);
     let edited_bytes = project_bytes(&dispatcher);
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(
         project_bytes(&dispatcher),
         pristine_bytes,
         "撤销后逐字节回到原样"
     );
-    let saved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_save_project",
-        json!({ "force": true }),
-    );
+    let saved = mcp_json!(dispatcher, auth, "yeban_save_project", "force": true);
     assert_eq!(saved["status"], "success", "{saved}");
     // 释放 `.yeban.lock`（RAII）之后再重开：同一个路径只能有一个写者 [ARCH-SEC-001]。
     drop(dispatcher);
 
     // 再打开（**新分发器**，因此会话态必然是全新的）。
     let (mut reopened, auth2) = new_dispatcher();
-    let again = mcp!(
-        reopened,
-        auth2,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let again =
+        mcp_json!(reopened, auth2, "yeban_open_project", "path": path.display().to_string());
     assert_eq!(again["status"], "success", "{again}");
     assert_eq!(
         again["data"]["historyRestored"], true,
@@ -541,7 +519,7 @@ fn saved_after_an_undo_reopens_to_the_same_bytes() {
     assert_eq!(display.undone, 1, "游标是推导出来的，不是持久化的");
     assert_eq!(display.undoable, 0, "文档已经是被撤销后的状态");
     assert!(display.can_redo);
-    let redone = mcp!(reopened, auth2, "yeban_redo", json!({}));
+    let redone = mcp_json!(reopened, auth2, "yeban_redo",);
     assert_eq!(redone["status"], "success", "{redone}");
     assert_eq!(redone["data"]["steps"], 1);
     assert_eq!(
@@ -574,21 +552,11 @@ fn undo_does_not_cross_a_project_open_boundary() {
             container::write_project_container(&pristine, &[], &assets).expect("容器"),
         )
         .expect("写盘");
-        let opened = mcp!(
-            writer,
-            writer_auth,
-            "yeban_open_project",
-            json!({ "path": path_b.display().to_string() }),
-        );
+        let opened = mcp_json!(writer, writer_auth, "yeban_open_project", "path": path_b.display().to_string());
         assert_eq!(opened["status"], "success", "{opened}");
         let proposal = edit_velocity(&mut writer, &writer_auth, 42);
         merge(&mut writer, &writer_auth, &proposal);
-        let saved = mcp!(
-            writer,
-            writer_auth,
-            "yeban_save_project",
-            json!({ "force": true }),
-        );
+        let saved = mcp_json!(writer, writer_auth, "yeban_save_project", "force": true);
         assert_eq!(saved["status"], "success", "{saved}");
     } // Drop ⇒ 释放 `.yeban.lock`
 
@@ -604,17 +572,12 @@ fn undo_does_not_cross_a_project_open_boundary() {
     let proposal = edit_velocity(&mut dispatcher, &auth, 42);
     merge(&mut dispatcher, &auth, &proposal);
     assert_eq!(dispatcher.domain().undo_display().undoable, 1);
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(dispatcher.domain().undo_display().undone, 1);
 
     // 关掉 A（同一个 `Domain` 里只能有一个活跃工程）—— T-FIX-2003172 起关闭
     // 即释放提交图谱与撤销状态（不再等下一次 open）；关闭回执如实声明 historyReleased。
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     assert_eq!(
         closed["data"]["historyReleased"], true,
@@ -634,24 +597,20 @@ fn undo_does_not_cross_a_project_open_boundary() {
     assert_eq!(released.commit_count, 0, "关闭后提交图必须为空");
 
     // 打开 B（同一个 `Domain`，**带历史**）⇒ 会话态必须整体重置。
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path_b.display().to_string() }),
-    );
+    let opened =
+        mcp_json!(dispatcher, auth, "yeban_open_project", "path": path_b.display().to_string());
     assert_eq!(opened["status"], "success", "{opened}");
     let display = dispatcher.domain().undo_display();
     assert_eq!(display.undone, 0, "打开新工程之后不许带着上一个工程的游标");
     assert!(!display.can_redo, "不许重做上一个工程的动作");
     assert_eq!(display.undoable, 1, "B 自己那条提交才是可撤销的");
-    let refused = mcp!(dispatcher, auth, "yeban_redo", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_redo",);
     assert_eq!(
         domain_error(&refused, "跨打开边界的重做"),
         "INDEX_OUT_OF_BOUNDS"
     );
     // 而 B 自己那一步仍然撤得动（证明重置不是"把功能关掉"）。
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["data"]["steps"], 1, "{undone}");
 
     // 强形态 2：在 A 上"撤销后继续编辑"会派生**匿名分支**；打开 B 时活跃分支必须回到
@@ -661,7 +620,7 @@ fn undo_does_not_cross_a_project_open_boundary() {
     seed(&mut forked, "anon-project");
     let first = edit_velocity(&mut forked, &forked_auth, 42);
     merge(&mut forked, &forked_auth, &first);
-    mcp!(forked, forked_auth, "yeban_undo", json!({}));
+    mcp_json!(forked, forked_auth, "yeban_undo",);
     let second = edit_velocity(&mut forked, &forked_auth, 77);
     merge(&mut forked, &forked_auth, &second);
     assert!(
@@ -670,18 +629,9 @@ fn undo_does_not_cross_a_project_open_boundary() {
             .active_branch()
             .starts_with(yeban_model::ANONYMOUS_BRANCH_PREFIX)
     );
-    mcp!(
-        forked,
-        forked_auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
-    let reopened_b = mcp!(
-        forked,
-        forked_auth,
-        "yeban_open_project",
-        json!({ "path": path_c.display().to_string() }),
-    );
+    mcp_json!(forked, forked_auth, "yeban_close_project", "saveFirst": false);
+    let reopened_b =
+        mcp_json!(forked, forked_auth, "yeban_open_project", "path": path_c.display().to_string());
     assert_eq!(
         reopened_b["status"], "success",
         "打开新工程必须把活跃分支拉回 main: {reopened_b}"
@@ -701,22 +651,12 @@ fn the_same_idempotency_key_never_undoes_twice() {
     let proposal = edit_velocity(&mut dispatcher, &auth, 42);
     merge(&mut dispatcher, &auth, &proposal);
 
-    let first = mcp!(
-        dispatcher,
-        auth,
-        "yeban_undo",
-        json!({ "idempotencyKey": "k1" }),
-    );
+    let first = mcp_json!(dispatcher, auth, "yeban_undo", "idempotencyKey": "k1");
     assert_eq!(first["data"]["steps"], 1);
     let after_first = project_bytes(&dispatcher);
     assert_eq!(after_first, pristine);
 
-    let second = mcp!(
-        dispatcher,
-        auth,
-        "yeban_undo",
-        json!({ "idempotencyKey": "k1" }),
-    );
+    let second = mcp_json!(dispatcher, auth, "yeban_undo", "idempotencyKey": "k1");
     assert_eq!(second["replayed"], true, "同键必须命中幂等缓存: {second}");
     assert_eq!(
         dispatcher.domain().undo_state().undone(),
@@ -731,12 +671,7 @@ fn the_same_idempotency_key_never_undoes_twice() {
 fn the_project_still_validates_after_undo() {
     let (mut dispatcher, auth) = new_dispatcher();
     seed(&mut dispatcher, "invariants");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_propose_section",
-        json!({ "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4 }),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_propose_section", "sectionName": "Chorus", "stylePreset": "lo_fi_hip_hop", "bars": 4);
     let proposal_id = created["data"]["proposal"]["proposalId"]
         .as_str()
         .expect("proposalId")
@@ -748,14 +683,14 @@ fn the_project_still_validates_after_undo() {
         .expect("工程")
         .validate()
         .expect("合并后合法");
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     dispatcher
         .domain()
         .active_project()
         .expect("工程")
         .validate()
         .expect("撤销后必须仍然合法（路由/自动化/片段池）");
-    mcp!(dispatcher, auth, "yeban_redo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_redo",);
     dispatcher
         .domain()
         .active_project()
@@ -773,7 +708,7 @@ fn editing_after_an_undo_forks_an_anonymous_branch() {
     let pristine = project_bytes(&dispatcher);
     let proposal = edit_velocity(&mut dispatcher, &auth, 42);
     merge(&mut dispatcher, &auth, &proposal);
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(project_bytes(&dispatcher), pristine);
 
     // 撤销之后继续编辑：合并另一条提案。
@@ -806,9 +741,9 @@ fn editing_after_an_undo_forks_an_anonymous_branch() {
     );
 
     // 再撤一步 ⇒ 回到 pristine（被丢弃的那条 op 不可再撤）。
-    mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(project_bytes(&dispatcher), pristine);
-    let refused = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(domain_error(&refused, "被丢弃的 op"), "INDEX_OUT_OF_BOUNDS");
 }
 
@@ -899,7 +834,7 @@ fn a_refusal_leaves_the_session_usable() {
     let (mut dispatcher, auth) = new_dispatcher();
     seed(&mut dispatcher, "refusal-usable");
     for _ in 0..2 {
-        let refused = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+        let refused = mcp_json!(dispatcher, auth, "yeban_undo",);
         assert_eq!(domain_error(&refused, "无历史"), "INDEX_OUT_OF_BOUNDS");
     }
     // 拒绝之后仍然能正常做事：提案 → 合并 → 撤销。
@@ -907,7 +842,7 @@ fn a_refusal_leaves_the_session_usable() {
     let proposal = edit_velocity(&mut dispatcher, &auth, 42);
     merge(&mut dispatcher, &auth, &proposal);
     assert_ne!(project_bytes(&dispatcher), pristine);
-    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let undone = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(undone["data"]["steps"], 1);
     assert_eq!(project_bytes(&dispatcher), pristine);
 }
@@ -952,12 +887,7 @@ fn closing_releases_the_commit_graph_and_undo_state() {
     );
     assert_eq!(before.undoable, 2, "关闭前两条提交均可撤销");
 
-    let closed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_close_project",
-        json!({ "saveFirst": false }),
-    );
+    let closed = mcp_json!(dispatcher, auth, "yeban_close_project", "saveFirst": false);
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     assert_eq!(
         closed["data"]["historyReleased"], true,
@@ -980,6 +910,6 @@ fn closing_releases_the_commit_graph_and_undo_state() {
     );
 
     // 关闭后 undo 是带内拒绝（NO_ACTIVE_PROJECT），不 panic。
-    let refused = mcp!(dispatcher, auth, "yeban_undo", json!({}));
+    let refused = mcp_json!(dispatcher, auth, "yeban_undo",);
     assert_eq!(refused["status"], "error", "无活跃工程时撤销必须带内拒绝");
 }

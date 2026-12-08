@@ -117,9 +117,9 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
     outcome.unwrap_or_else(|error| panic!("{name} 不该有 JSON-RPC 层错误: {error:?}"))
 }
 
-macro_rules! mcp {
-    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
-        call(&mut $d, &$a, $name, $args)
+macro_rules! mcp_json {
+    ($d:expr, $a:expr, $name:expr, $($tt:tt)*) => {
+        call(&mut $d, &$a, $name, json!({ $($tt)* }))
     };
 }
 
@@ -588,12 +588,7 @@ fn enum_error_lists_accepted_values_and_corrected_kind() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_list_proposals",
-        json!({"kind": "song"}),
-    );
+    let value = mcp_json!(dispatcher, auth, "yeban_list_proposals", "kind": "song");
     let data = domain_data(&value);
     assert_envelope(data, "unknownProposalKind");
     let accepted = data["accepted"].as_array().expect("accepted");
@@ -614,12 +609,8 @@ fn invalid_render_format_exposes_supported_formats_and_corrected_step() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_render_master",
-        json!({"format": "flac", "sampleRate": 48000}),
-    );
+    let value =
+        mcp_json!(dispatcher, auth, "yeban_render_master", "format": "flac", "sampleRate": 48000);
     let data = domain_data(&value);
     assert_envelope(data, "unsupportedRenderFormat");
     assert_eq!(data["received"], "flac", "{data}");
@@ -668,16 +659,9 @@ fn unknown_ops_kind_exposes_supported_kinds_and_corrected_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
+    let value = mcp_json!(dispatcher, auth, "yeban_edit_notes", "trackId": track_id,
             "clipId": clip_id,
-            "ops": [{"kind": "setMute", "value": true}]
-        }),
-    );
+            "ops": [{"kind": "setMute", "value": true}]);
     let data = domain_data(&value);
     assert_envelope(data, "invalidParameterRange");
     assert_eq!(data["received"], "setMute", "{data}");
@@ -706,12 +690,7 @@ fn missing_track_gets_real_track_candidates_and_query_next_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (real_track, _) = ids(&dispatcher);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_set_macro",
-        json!({"trackId": bogus_id(), "macroIndex": 0, "value": 0.5}),
-    );
+    let value = mcp_json!(dispatcher, auth, "yeban_set_macro", "trackId": bogus_id(), "macroIndex": 0, "value": 0.5);
     let data = domain_data(&value);
     assert_envelope(data, "trackNotFound");
     assert_candidates_include(data, &real_track);
@@ -726,16 +705,9 @@ fn missing_clip_gets_real_clip_candidates_and_query_next_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, real_clip) = ids(&dispatcher);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
+    let value = mcp_json!(dispatcher, auth, "yeban_edit_notes", "trackId": track_id,
             "clipId": bogus_id(),
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
-        }),
-    );
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],);
     let data = domain_data(&value);
     assert_envelope(data, "clipNotFound");
     assert_candidates_include(data, &real_clip);
@@ -749,27 +721,15 @@ fn missing_proposal_gets_open_proposal_candidate_and_list_next_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
+    let created = mcp_json!(dispatcher, auth, "yeban_edit_notes", "trackId": track_id,
             "clipId": clip_id,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 64, "durationTicks": 240}}],
-        }),
-    );
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 64, "durationTicks": 240}}],);
     assert_eq!(created["status"], "success", "{created}");
     let proposal_id = created["data"]["proposal"]["proposalId"]
         .as_str()
         .expect("proposalId")
         .to_owned();
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_merge_proposal",
-        json!({"proposalId": bogus_id()}),
-    );
+    let value = mcp_json!(dispatcher, auth, "yeban_merge_proposal", "proposalId": bogus_id());
     let data = domain_data(&value);
     assert_envelope(data, "proposalNotFound");
     assert_candidates_include(data, &proposal_id);
@@ -784,20 +744,13 @@ fn ops_second_and_third_errors_are_reported_together() {
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
     let before = dispatcher.domain().open_proposals().len();
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
+    let value = mcp_json!(dispatcher, auth, "yeban_edit_notes", "trackId": track_id,
             "clipId": clip_id,
             "ops": [
                 {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
                 {"kind": "noSuchKind"},
                 {"kind": "add"},
-            ],
-        }),
-    );
+            ],);
     let data = domain_data(&value);
     assert_envelope(data, "opsValidationFailed");
     let errors = data["errors"].as_array().expect("errors[]");
@@ -868,19 +821,12 @@ fn create_and_sample_next_step_drops_the_conflicting_sample() {
         "yeban-mcp-nextstep-create-sample-{}.yeban",
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "create": true,
+    let value = mcp_json!(dispatcher, auth, "yeban_open_project", "create": true,
             "sample": "empty",
             "bpm": 96,
             "timeSignature": "4/4",
             "path": path.display().to_string(),
-            "dryRun": true,
-        }),
-    );
+            "dryRun": true,);
     let data = domain_data(&value);
     assert_envelope(data, "createAndSample");
     let args = &data["nextStep"]["arguments"];
@@ -900,18 +846,11 @@ fn invalid_bpm_next_step_replaces_the_out_of_range_value() {
         "yeban-mcp-nextstep-bpm-{}.yeban",
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({
-            "create": true,
+    let value = mcp_json!(dispatcher, auth, "yeban_open_project", "create": true,
             "bpm": 5,
             "timeSignature": "4/4",
             "path": path.display().to_string(),
-            "dryRun": true,
-        }),
-    );
+            "dryRun": true,);
     let data = domain_data(&value);
     assert_eq!(data["reason"], "invalidParameterRange");
     let bpm = &data["nextStep"]["arguments"]["bpm"];
@@ -985,12 +924,7 @@ fn create_requires_add_ops_next_step_drops_illegal_ops() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, _clip_id) = ids(&dispatcher);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "create": true,
+    let value = mcp_json!(dispatcher, auth, "yeban_edit_notes", "create": true,
             "trackId": track_id,
             "placement": {"trackId": track_id, "startTick": 0, "durationTicks": 3840},
             // T-FIX-1392 后 addNotes 在 create:true 下已合法；仍被拒的是依赖
@@ -998,9 +932,7 @@ fn create_requires_add_ops_next_step_drops_illegal_ops() {
             "ops": [
                 {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 1920}},
                 {"kind": "removeClip"}
-            ],
-        }),
-    );
+            ],);
     let data = domain_data(&value);
     assert_eq!(data["reason"], "createRequiresAddOps");
     let ops = data["nextStep"]["arguments"]["ops"]
@@ -1031,16 +963,9 @@ fn zero_duration_names_field_and_carries_a_minimum_one_constraint() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
-    let value = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
+    let value = mcp_json!(dispatcher, auth, "yeban_edit_notes", "trackId": track_id,
             "clipId": clip_id,
-            "ops": [{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":0}}],
-        }),
-    );
+            "ops": [{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":0}}],);
     let error = &value["error"];
     assert_eq!(value["status"], "error", "零时值必须拒绝: {value}");
 
@@ -1093,16 +1018,9 @@ fn negative_and_fractional_duration_ticks_report_readable_field_errors() {
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
     for bad in [json!(-1), json!(1.5)] {
-        let value = mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track_id,
+        let value = mcp_json!(dispatcher, auth, "yeban_edit_notes", "trackId": track_id,
                 "clipId": clip_id,
-                "ops": [{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":bad}}],
-            }),
-        );
+                "ops": [{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":bad}}],);
         assert_eq!(value["status"], "error", "非法时值必须拒绝: {value}");
         let message = value["error"]["message"].as_str().expect("message");
         assert!(
@@ -1152,7 +1070,7 @@ fn active_project_tools_document_the_stdio_session_scope() {
 #[test]
 fn no_active_project_detail_explains_the_session_scope() {
     let (mut dispatcher, auth) = dispatcher();
-    let result = mcp!(dispatcher, auth, "yeban_query_project", json!({}));
+    let result = mcp_json!(dispatcher, auth, "yeban_query_project",);
     assert_eq!(
         result["error"]["code"], "NO_ACTIVE_PROJECT",
         "错误码在 error.code 而非 error.data: {result}"
@@ -1279,12 +1197,7 @@ fn missing_track_id_with_no_macro_track_is_omitted_with_guidance() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let fresh = scratch.dir.join("fresh.yeban");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({"create": true, "path": fresh.display().to_string()}),
-    );
+    let created = mcp_json!(dispatcher, auth, "yeban_open_project", "create": true, "path": fresh.display().to_string());
     assert_eq!(created["status"], "success", "{created}");
     let has_macro_track = dispatcher
         .domain()
@@ -1339,7 +1252,7 @@ fn domain_and_parameter_errors_share_one_parseable_error_object() {
         "method": "tools/call",
         "params": {"name": "yeban_query_project", "arguments": {}}
     });
-    let domain = mcp!(dispatcher, auth, "yeban_query_project", json!({}));
+    let domain = mcp_json!(dispatcher, auth, "yeban_query_project",);
     println!(
         "PREMISE1_DOMAIN_REQUEST={}\nPREMISE1_DOMAIN_RESPONSE={}",
         domain_request,
