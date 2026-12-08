@@ -89,11 +89,14 @@ tick → 帧换算**只乘 `project.bpm`** ⇒ 变速工程在母带里**静默�
    实时槽的 `engine_host` 仍走 `from_project`；**离线侧已经接上**：
    `yeban-app` 的 `render_core` 调 `EngineSnapshot::from_project_with_tempo`
    （`render_core.rs:835-840`），`yeban-render::EngineTimbre` 也走同一入口。
+   另注意：本条所说的“UI 拍格”指走带拍格，与片段 span 换算不同；应用层
+   `crates/yeban-app/src/audio_clip.rs` 的片段 span、显式 fade 帧数与循环展开换算
+   亦读 `tempo_map`，经 `tick_frame` 走 `TempoMap::frames_at_tick`，与引擎
+   `TickTimebase::sample_at` 同源，属本 ADR 之后的 yeban-app 层工作。
 2. **`time_signature_map` 已驱动拍格与重音，但不参与 tick→帧**：节拍器重音与
    录音预备拍已按 `BarGrid` 逐段取拍号（`crates/yeban-engine/src/metronome.rs:196-207/292-303`；
    预备拍走同一引擎节拍器计划，`crates/yeban-engine/src/snapshot.rs:1258-1262`）；音频时值/片段长度仍按 tick→帧换算，变拍不移动音符或
-   摆放。因此不存在“拍号影响 tick 时间”的路径，这一点仍成立；原句“只影响显示、
-   将来另立切片”已过期。
+   摆放。因此不存在“拍号影响 tick 时间”的路径，这一点仍成立；此前本 ADR 将旧口径概括为拍号仅影响显示，该概括无可查的逐字出处，现撤回该概括，以本条所列实测锚点为准。
 3. **`yeban_import_audio` 的 `durationTicks` 推导**仍按 `project.bpm` 单速
    （`frames_to_ticks_ceil`）。在变速工程里导入音频且不显式给时长时，
    推导值与摆放起点的速度段无关 —— 登记为待办，本轮不改。
@@ -109,7 +112,6 @@ tick → 帧换算**只乘 `project.bpm`** ⇒ 变速工程在母带里**静默�
   （恒定 120 BPM 是 48 000）；T3 音频摆放同样移动；T4 端到端 36 000 帧前完全静音。
 - `crates/yeban-model/src/time_math.rs`：空表逐位等价、分段常速、正反互换、
   病态点拒绝。
-- `crates/yeban-mcp/verify/render_pure.rs`：既有 53 条纯逻辑判据（旧签名包装）
-  继续在裸 `rustc` 下通过。
+- `crates/yeban-mcp/verify/render_pure.rs`：既有纯逻辑判据（旧签名包装）继续在裸 `rustc` 下通过；四份源文件的 `#[test]` 合计 64 条（2026-12-07 活尖端 `6344a68a` 实测：`render_pure.rs` 13、`time_math.rs` 25、`render_math.rs` 20、`render_clip_math.rs` 6；2026-10-27 落地提交 `738a0fa0` 时合计 53 条）。
 - 既有引擎/渲染测试是**空表逐位不变**的回归闸：任何"空表也改了旧路径"的改动
   都会让母带摘要常量变红。
