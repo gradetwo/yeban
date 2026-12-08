@@ -85,6 +85,11 @@ impl ParamAddress {
 ///   "回到起始点"不是停止的语义 —— 它是 `Stop` 之后的一条 `SeekTicks(0)`
 ///   （UI 的停止按钮发的就是这两条，见 `yeban_app::engine_host::EngineHost::stop_and_rewind`）；
 /// - `SeekTicks(t)`：位置**恰好**变成 `t`（960 PPQ），播放状态不变。
+/// - `HandoffToTimeline { at_tick }`：在 `at_tick`（960 PPQ）把播放权交回编曲时间轴
+///   （设计文档 `docs/design/session-quantize-and-back-to-arrangement.md` §2.2）。
+///   到点之前不改任何状态；到点时原子切换播放权，**位置不回零**（从当前播放头继续
+///   沿时间轴推进）；未在播放时收到 ⇒ 立即写回 `Timeline`，不武装。
+///   与量化场景启动共用同一条边界算法（[`crate::transport::next_launch_quantization_tick`]）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportCommand {
     /// 开始播放（从当前位置）。
@@ -95,6 +100,11 @@ pub enum TransportCommand {
     Pause,
     /// 定位到指定 tick（960 PPQ，见 `yeban_model::PPQ`）。
     SeekTicks(u64),
+    /// 回编曲：在 `at_tick` 把播放权交回编曲时间轴（到点原子切换，位置不回零）。
+    HandoffToTimeline {
+        /// 生效 tick（960 PPQ；调用方按量化档从当前播放头算出）。
+        at_tick: u64,
+    },
 }
 
 /// 音频线程可消费的事件。

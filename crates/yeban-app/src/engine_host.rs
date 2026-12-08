@@ -1326,6 +1326,9 @@ impl TransportExpectation {
                     expectation.state = Some(TransportState::Stopped);
                 }
                 TransportCommand::SeekTicks(tick) => expectation.position_ticks = Some(*tick),
+                // `HandoffToTimeline` 不改状态/位置 ⇒ 无后置条件可钉（只要求写进环，
+                // 由 `written == requested` 兜住；生效与否读引擎的 `playback_owner`）。
+                TransportCommand::HandoffToTimeline { .. } => {}
             }
         }
         // 播放中位置每量子都在走 ⇒ 只钉状态。

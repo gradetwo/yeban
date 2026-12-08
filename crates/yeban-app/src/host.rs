@@ -1711,6 +1711,10 @@ pub fn wire_scene_launch(
     view: Rc<RefCell<ViewState>>,
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
+    // ⭐ T-FIX-2012326：`on_back_to_arrangement` 也要 engine + view（发回编曲命令），
+    // 在 `on_scene_launch` 的 `move` 闭包拿走它们之前先克隆。
+    let engine_for_handoff = Rc::clone(&engine);
+    let view_for_handoff = Rc::clone(&view);
     ui.on_scene_launch(move |scene_index| {
         let ui = upgrade_ui!(weak);
         // 下标来自 `.slint` 的导航循环 ⇒ 先按**当前**投影解析成身份与 tempo。
@@ -1778,6 +1782,52 @@ pub fn wire_scene_launch(
             set_scene_launch_status(&ui, &format!("已开始：{name}（到量化点起播）"));
         } else {
             set_scene_launch_status(&ui, &format!("已排队：{name}"));
+        }
+    });
+    // ⭐ T-FIX-2012326：Session 视图「→ 编曲」—— 发 `HandoffToTimeline` ＋ 翻视图。
+    //
+    // 不再是纯视图态：播放权从场景回归时间轴（设计文档 §2.2）。
+    // - `at_tick` 按量化档从当前播放头算出（与量化启动共用 `next_launch_quantization_tick`）；
+    //   未在播放时取当前位置 ⇒ 引擎立即应用，不武装；
+    // - 引擎是唯一权威：已是 `Timeline` 时命令是空操作（不计数、不改状态），回调幂等；
+    // - 视图仍写 `true`（不是翻转），已经在编曲时再按也不踢回 Session；
+    // - 不写任何可见回执 ⇒ 整帧像素与旧行为一致（`session_back_to_arrangement.rs` 判据④）。
+    ui.on_back_to_arrangement({
+        let weak = slint::ComponentHandle::as_weak(ui);
+        let engine = engine_for_handoff;
+        let view = view_for_handoff;
+        move || {
+            let ui = upgrade_ui!(weak);
+            let (is_running, position_ticks, quantization, time_signature) = {
+                let engine = engine.borrow();
+                let reading = engine.transport();
+                let view = view.borrow();
+                (
+                    reading.state.is_running(),
+                    reading.position_ticks,
+                    view.launch_quantization,
+                    yeban_model::TimeSignature {
+                        numerator: view.time_signature_numerator,
+                        denominator: view.time_signature_denominator,
+                    },
+                )
+            };
+            let at_tick = if is_running {
+                yeban_engine::transport::next_launch_quantization_tick(
+                    position_ticks,
+                    quantization,
+                    time_signature,
+                )
+            } else {
+                position_ticks
+            };
+            {
+                let mut engine = engine.borrow_mut();
+                engine.send_transport(&[yeban_engine::ring::TransportCommand::HandoffToTimeline {
+                    at_tick,
+                }]);
+            }
+            ui.set_arrangement_view(true);
         }
     });
 }
@@ -16202,13 +16252,9 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     // （它的装配点在产品与判据两侧都相同、且没有 `Option<ProjectAuthorityHandle>` 参数）。
     // 注册点搬到紧随其后的 [`wire_proposal_drawer`] —— 同一个回调**只有一个**注册者
     // （Slint 的 `on_*` 是覆盖语义, 留两份就会让"哪一份在跑"变成读者要猜的事）。
-    // ⭐ Session 视图「→ 编曲」：**写 `true`**，不是翻转 —— 按钮的语义是"回到编曲视图"，
-    // 已经在那里时再按也不该把用户踢回 Session。纯视图态（`MODEL-ISO-001` 的挥发性层）。
-    // 播放权从场景回归时间轴的引擎侧语义不在本切片（`session_view.slint` 头注已登记）。
-    on_ui!(ui, on_back_to_arrangement, weak, move || {
-        let ui = upgrade_ui!(weak);
-        ui.set_arrangement_view(true);
-    });
+    // ⭐ Session 视图「→ 编曲」**不在这里**：它现在既要发 `HandoffToTimeline` 回编曲命令、
+    // 又要翻视图，而本函数拿不到 engine/view 句柄（见 `wire_scene_launch` 的注册，
+    // 与 `on_scene_launch` 同一档的“要投影”回调；Slint 的 `on_*` 是覆盖语义，只能有一个注册者）。
     // ⭐ 左侧资源栏的分类 / 条目点击**不在这里**：两者都要按**当前投影**算出条目集合
     // （分类 0 = 库扫描、1 = 素材池、2 = 模型缺口），因此需要一份投影 ——
     // 落点是紧随其后的 [`wire_sidebar_contents`]（与 [`wire_clip_scope`] 同一档的"要投影"回调）。

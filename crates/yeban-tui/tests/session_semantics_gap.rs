@@ -6,6 +6,12 @@
 //!
 //! 若有人绕过引擎子单直接在 TUI 加 `:scene-launch` / `:back-to-arrangement` 的"实现"，
 //! ② 变红，迫使其先补会话语义（默认不静默）。
+//!
+//! ⭐ T-FIX-2012326：回编曲语义已落地（接线分支：`playback_owner` +
+//! `TransportCommand::HandoffToTimeline` + GUI 接线）。判据①随之改写为断言
+//! `playback_owner` **在场**（仍缺时变红）；量化触发的模型层镜像（`pending_launch` /
+//! `scene_launch_count`）仍未落地（引擎侧已有对应状态，模型层不重复建第二套），
+//! 继续断言缺席。
 
 #![allow(unused)]
 
@@ -24,13 +30,17 @@ fn session_struct() -> &'static str {
 }
 
 #[test]
-fn engine_session_layer_still_lacks_trigger_and_handoff_semantics() {
+fn engine_session_layer_has_handoff_semantics() {
     let body = session_struct();
-    for absent in ["pending_launch", "playback_owner", "scene_launch_count"] {
-        assert!(
-            !body.contains(absent),
-            "会话层尚不应有 `{absent}` 字段（有则前提漂移，须改走接线分支）"
-        );
+    // T-FIX-2012326：回编曲语义已落地（接线分支）——`playback_owner` 在场。
+    assert!(
+        body.contains("playback_owner"),
+        "会话层应有 `playback_owner` 字段（T-FIX-2012326 已落地回编曲语义）"
+    );
+    // 量化触发的模型层镜像仍未落地（引擎侧已有 `pending_launch` /
+    // `scene_launches_applied`，模型层不重复建第二套）。
+    for absent in ["pending_launch", "scene_launch_count"] {
+        assert!(!body.contains(absent), "会话层尚不应有 `{absent}` 字段");
     }
     // 既有字段仍在（证据未过期）。
     for present in ["playhead_ticks", "is_playing", "undo_cursor"] {

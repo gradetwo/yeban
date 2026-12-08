@@ -5,7 +5,9 @@
 //! Session 视图里那个红边的「→ 编曲」按钮**不再**是"能点、但什么也没发生"的死点击：
 //! 一次真实指针点击把 `arrangement-view` 写成 `true`，主工作区从 Session 触发矩阵
 //! 换回时间轴；同一个属性上再按一次**不会**把用户踢回 Session（写 `true`，⛔ 不是翻转）。
-//! 纯视图态 —— 不改工程、不进撤销栈（`MODEL-ISO-001` 的挥发性层）。
+//! ⭐ T-FIX-2012326：点击同时发 `HandoffToTimeline` 回编曲命令（播放权交回时间轴，
+//! 到量化点生效、位置不回零；未在播放时立即应用），不再是纯视图态 —— 但仍不改工程、
+//! 不进撤销栈（`MODEL-ISO-001` 的挥发性层）；命令发送不写任何可见回执 ⇒ 整帧像素不变。
 //!
 //! ## 判据
 //!
@@ -16,16 +18,20 @@
 //! | ③（真点击） | 注入一次真实指针点击 ⇒ 属性 `false → true`；编曲画布回到树里、Session 画布与返回键消失 |
 //! | ④（逐位还原） | 点击后的整帧像素与装配态默认帧**逐字节相同**；且 Session 帧必须与默认帧不同（否则 ④ 证明不了切换） |
 //! | ⑤（写 true 不翻转） | Session 态下 `invoke_back_to_arrangement()` ⇒ `true`；再调一次仍是 `true` |
-//! | ⑥（文本层接线） | `session_view.slint` 的 `clicked` 与 `accessible-action-default` 同一落点；`app.slint` 原样转发；宿主是唯一落点 |
+//! | ⑥（文本层接线） | `session_view.slint` 的 `clicked` 与 `accessible-action-default` 同一落点；`app.slint` 原样转发；宿主是唯一落点（注册点在 `wire_scene_launch` 内） |
 //!
 //! ## 平台约束
 //!
 //! `slint::platform::set_platform` 是线程局部的，且每个线程只能装配一次 ⇒
 //! 本文件只有一个 `#[test]`（与 `tests/sidebar_item.rs` / `tests/scene_launch_wiring.rs` 同款）。
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use yeban_app::bridge::ViewState;
 use yeban_app::cli::Language;
 use yeban_app::elements::{ElementKind, ElementRegistry};
+use yeban_app::engine_host::EngineHost;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_ui_test_port::render::LivePort;
@@ -36,16 +42,29 @@ const WINDOW: Size = Size::new(1440, 900);
 
 const BACK_BUTTON: &str = "session-back-to-arrangement-button";
 
-fn live_window() -> (LivePort<yeban_app::ui::MainWindow>, ViewState) {
+fn live_window() -> (
+    LivePort<yeban_app::ui::MainWindow>,
+    Rc<RefCell<ViewState>>,
+    Rc<RefCell<EngineHost>>,
+) {
     let project = yeban_model::samples::filled_project();
     let view = ViewState::from_project(&project).expect("夹具必须能投影");
     let scene = DemoScene::from_view(&view);
+    // ⭐ T-FIX-2012326：回编曲回调要发引擎命令 ⇒ 建一份控制面引擎（与
+    // `scene_launch_wiring.rs` 同款：`reload` 后运行时归宿主所有）。
+    let mut engine = EngineHost::new();
+    engine.reload(&project, 0).expect("引擎必须能建起来");
+    let engine = Rc::new(RefCell::new(engine));
+    let view = Rc::new(RefCell::new(view));
     let port = LivePort::new(WINDOW, Permission::Interactive, None, || {
-        host::build_main_window(&view, &scene)
+        host::build_main_window(&view.borrow(), &scene)
     })
     .expect("Tier-1 平台 + 生产窗口构造入口");
     // 生产接线（`main.rs` 与无头装配调的是**同一个**函数）。
     host::wire_view_callbacks(port.ui());
+    // ⭐ T-FIX-2012326：`on_back_to_arrangement` 的注册点已由 `wire_view_callbacks`
+    // 移入 `wire_scene_launch`（要 engine + view 才能发回编曲命令）。
+    host::wire_scene_launch(port.ui(), Rc::clone(&engine), Rc::clone(&view));
     // ⭐ T-FIX-233 返工（复验在 `LANG=en_US.UTF-8` 下 0/1 红）：本判据要逐字核对
     //   `session_view.slint` 的 `@tr("返回编曲 (Back to Arrangement)")` 与注册表名，
     //   而 `build_main_window` 不走启动路径的 `apply_language`，Slint 会按系统
@@ -53,12 +72,12 @@ fn live_window() -> (LivePort<yeban_app::ui::MainWindow>, ViewState) {
     //   `apply_language` 文档）⇒ 必须在测试入口把语言钉成源语言 zh-CN；产品代码
     //   不动，只把测试前提钉死（同 T-FIX-228 的 `pane_no_overlap` 判据）。
     host::apply_language(port.ui(), Language::ZhCn);
-    (port, view)
+    (port, view, engine)
 }
 
 #[test]
 fn clicking_back_to_arrangement_returns_to_the_arrangement_view() {
-    let (mut port, view) = live_window();
+    let (mut port, view, _engine) = live_window();
 
     // ① 装配态：主视图默认是编曲；Session 画布与返回键都不在运行时树里。
     assert!(
@@ -103,7 +122,7 @@ fn clicking_back_to_arrangement_returns_to_the_arrangement_view() {
         "返回键标签必须含「返回编曲」，实际 {:?}",
         button.label
     );
-    let registry = ElementRegistry::from_view(&view);
+    let registry = ElementRegistry::from_view(&view.borrow());
     let meta = registry
         .iter()
         .find(|meta| meta.id == BACK_BUTTON)
@@ -195,8 +214,21 @@ fn clicking_back_to_arrangement_returns_to_the_arrangement_view() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
     )
     .expect("读 host.rs");
+    // ⭐ T-FIX-2012326：注册点由 `wire_view_callbacks` 移入 `wire_scene_launch`
+    //（要 engine + view 才能发回编曲命令；Slint `on_*` 是覆盖语义，全仓只能有一处注册）。
+    assert_eq!(
+        host_source.matches("ui.on_back_to_arrangement({").count(),
+        1,
+        "宿主只能有一处 `on_back_to_arrangement` 注册"
+    );
+    let wire_scene_launch_at = host_source
+        .find("pub fn wire_scene_launch(")
+        .expect("宿主必须有 `wire_scene_launch`");
+    let registration_at = host_source
+        .find("ui.on_back_to_arrangement({")
+        .expect("宿主必须注册 `on_back_to_arrangement`");
     assert!(
-        host_source.contains("ui.on_back_to_arrangement({"),
-        "宿主的 `wire_view_callbacks` 必须注册 `on_back_to_arrangement`"
+        registration_at > wire_scene_launch_at,
+        "`on_back_to_arrangement` 必须注册在 `wire_scene_launch` 内"
     );
 }

@@ -20,6 +20,7 @@ use yeban_engine::ring::TransportCommand;
 use yeban_engine::snapshot::EngineSnapshot;
 use yeban_engine::transport::{TransportReading, TransportState};
 use yeban_model::project::SampleRate;
+use yeban_model::{LaunchQuantization, PlaybackOwner, TimeSignature};
 
 /// 48 kHz / 120 BPM 下的有理数（本文件里判据自己算一份，**不**读引擎内部字段）：
 /// `tick_num = 120_000_000 × 960`、`tick_den = 1_000_000 × 60 × 48_000`。
@@ -290,4 +291,201 @@ fn transport_mirror_matches_the_engine_stats() {
     assert_eq!(reading.commands_applied, stats.transport_commands);
     assert_eq!(reading.quanta_played, stats.transport_quanta);
     assert_eq!(reading.position_frames, 3 * DEFAULT_BLOCK_FRAMES as u64);
+}
+
+// ---------------------------------------------------------------------------
+// T-FIX-2012326：Session → Arrangement 播放权回归（`HandoffToTimeline`）
+// ---------------------------------------------------------------------------
+
+/// 建一份"场景正在播"的装配：真实场景启动已生效 ⇒ `playback_owner` 是
+/// `SessionScene`，且走带在播放。返回装配 + 场景 id。
+///
+/// 夹具用 `filled_project`（恰好一个场景，`scene_slots` 在场 ⇒ 启动生效时
+/// `active_scene_id` 真的被写上）；`Off` 档 ⇒ 下一个量子即生效。
+fn scene_playing_rig() -> (TransportRig, yeban_model::EntityId) {
+    let project = yeban_model::samples::filled_project();
+    let scene_id = *project
+        .scenes
+        .keys()
+        .next()
+        .expect("夹具必须至少有一个场景");
+    let mut rig = TransportRig::new(&project, 1);
+    rig.runtime.queue_scene_launch(
+        Some(scene_id),
+        128.0,
+        LaunchQuantization::Off,
+        TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        },
+    );
+    assert_eq!(rig.send(&[TransportCommand::Play]), 1);
+    for _ in 0..16 {
+        rig.quantum();
+        if matches!(rig.runtime.playback_owner(), PlaybackOwner::SessionScene(_)) {
+            break;
+        }
+    }
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::SessionScene(scene_id),
+        "场景启动必须生效（否则下面的回编曲判据测的是空气）"
+    );
+    assert_eq!(
+        rig.runtime.stats().transport_state,
+        TransportState::Playing,
+        "场景启动后走带必须在播放"
+    );
+    (rig, scene_id)
+}
+
+/// 判据 ⑪（T-FIX-2012326）：场景播放中发 `HandoffToTimeline` ⇒ 到量化点播放权
+/// 交回时间轴，位置不回零、不重叠（只切播放权，不 seek）。
+#[test]
+fn handoff_to_timeline_returns_playback_to_the_arrangement() {
+    let (mut rig, scene_id) = scene_playing_rig();
+    let at_tick = rig.runtime.position_ticks() + 100;
+    assert_eq!(
+        rig.send(&[TransportCommand::HandoffToTimeline { at_tick }]),
+        1
+    );
+    // 到点之前：播放权仍归场景，位置继续推进，尚未计数。
+    rig.quanta(5);
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::SessionScene(scene_id),
+        "未到量化点不得提前交接"
+    );
+    assert_eq!(rig.runtime.handoffs_applied(), 0);
+    let before = rig.runtime.position_ticks();
+    assert!(before < at_tick, "5 个量子不应已越过 at_tick");
+    // 推到 at_tick 之后：恰好一次交接。
+    while rig.runtime.position_ticks() < at_tick {
+        rig.quantum();
+    }
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::Timeline,
+        "到量化点播放权必须交回时间轴"
+    );
+    assert_eq!(rig.runtime.handoffs_applied(), 1, "交接必须恰好计数一次");
+    // 位置不回零：交接前后位置单调递增。
+    let after = rig.runtime.position_ticks();
+    assert!(after >= at_tick, "交接不得把位置拉回 at_tick 之前");
+    rig.quanta(5);
+    assert!(
+        rig.runtime.position_ticks() > after,
+        "交接后播放必须继续推进（不得停在原地）"
+    );
+    assert_eq!(
+        rig.runtime.handoffs_applied(),
+        1,
+        "交接后继续播放不得重复计数"
+    );
+}
+
+/// 判据 ⑫（T-FIX-2012326）：停住时发 `HandoffToTimeline` ⇒ 立即应用（不武装），
+/// 位置不动。
+#[test]
+fn handoff_to_timeline_applies_immediately_when_stopped() {
+    let (mut rig, _scene_id) = scene_playing_rig();
+    assert_eq!(rig.send(&[TransportCommand::Stop]), 1);
+    rig.quantum();
+    assert_eq!(
+        rig.runtime.stats().transport_state,
+        TransportState::Stopped,
+        "停住前提"
+    );
+    let at_tick = rig.runtime.position_ticks();
+    assert_eq!(
+        rig.send(&[TransportCommand::HandoffToTimeline { at_tick }]),
+        1
+    );
+    rig.quantum();
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::Timeline,
+        "停住时回编曲必须立即应用"
+    );
+    assert_eq!(rig.runtime.handoffs_applied(), 1);
+    assert_eq!(
+        rig.runtime.position_ticks(),
+        at_tick,
+        "停住时应用不得改变位置"
+    );
+}
+
+/// 判据 ⑬（T-FIX-2012326）：同一 `at_tick` 发两次 ⇒ 恰好生效一次；已是
+/// `Timeline` 时再发 ⇒ 空操作，不计数。
+#[test]
+fn handoff_to_timeline_is_idempotent() {
+    let (mut rig, _scene_id) = scene_playing_rig();
+    let at_tick = rig.runtime.position_ticks() + 100;
+    assert_eq!(
+        rig.send(&[TransportCommand::HandoffToTimeline { at_tick }]),
+        1
+    );
+    assert_eq!(
+        rig.send(&[TransportCommand::HandoffToTimeline { at_tick }]),
+        1
+    );
+    while rig.runtime.position_ticks() < at_tick {
+        rig.quantum();
+    }
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::Timeline,
+        "到点必须交接"
+    );
+    assert_eq!(rig.runtime.handoffs_applied(), 1, "两次武装只许生效一次");
+    // 已是 Timeline 时再发：空操作，不计数。
+    let now = rig.runtime.position_ticks();
+    assert_eq!(
+        rig.send(&[TransportCommand::HandoffToTimeline { at_tick: now }]),
+        1
+    );
+    rig.quantum();
+    assert_eq!(
+        rig.runtime.handoffs_applied(),
+        1,
+        "已是 Timeline 时再发不得计数"
+    );
+}
+
+/// 判据 ⑭（T-FIX-2012326）：`Stop` 取消待生效的回编曲（与 T-FIX-837 的场景启动
+/// 取消同款）；此后即使推过 `at_tick` 也不得偷偷生效。
+#[test]
+fn stop_cancels_a_pending_handoff() {
+    let (mut rig, scene_id) = scene_playing_rig();
+    let at_tick = rig.runtime.position_ticks() + 1000;
+    assert_eq!(
+        rig.send(&[TransportCommand::HandoffToTimeline { at_tick }]),
+        1
+    );
+    rig.quantum();
+    assert_eq!(rig.send(&[TransportCommand::Stop]), 1);
+    rig.quantum();
+    // 停住后推很多量子：回编曲不得偷偷生效（pending 已清），播放权仍归场景。
+    rig.quanta(200);
+    assert_eq!(rig.runtime.handoffs_applied(), 0, "Stop 取消后不得计数");
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::SessionScene(scene_id),
+        "Stop 取消后播放权仍归场景"
+    );
+    // 再播并推过 at_tick：仍不生效（pending 已清，不是"推迟"）。
+    assert_eq!(rig.send(&[TransportCommand::Play]), 1);
+    while rig.runtime.position_ticks() < at_tick {
+        rig.quantum();
+    }
+    assert_eq!(
+        rig.runtime.handoffs_applied(),
+        0,
+        "取消的回编曲推过 at_tick 也不得生效"
+    );
+    assert_eq!(
+        rig.runtime.playback_owner(),
+        PlaybackOwner::SessionScene(scene_id),
+        "取消后播放权仍归场景"
+    );
 }

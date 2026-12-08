@@ -17,6 +17,7 @@
 //! | [`SessionRuntimeState::plugin_processes`] | 插件进程 PID 是操作系统级运行时事实，跨机无意义 |
 //! | [`SessionRuntimeState::open_windows`] | 视窗布局是显示会话状态 |
 //! | [`SessionRuntimeState::undo_cursor`] | 撤销游标 [ADR-0001 `D45`] 明令属会话运行态 |
+//! | [`SessionRuntimeState::playback_owner`] | 播放权归属是"现在谁在出声"的会话事实，重启/换机无意义 |
 //!
 //! ⭐ 例外（T-FIX-2006185，2026-12-05）：工程现在**另外**带一个保存的播放头恢复点
 //! [`crate::project::TransportConfig::playhead_ticks`]（`Option<u64>`，`None` = 未保存过）。
@@ -183,6 +184,35 @@ pub enum SessionStateError {
     },
 }
 
+/// 播放权归属（挥发性会话运行态；不进 Commit）。
+///
+/// 当前谁掌握播放权：编曲时间轴，或场景矩阵的某一行。回编曲 = 原子写回 `Timeline`
+/// （设计文档 `docs/design/session-quantize-and-back-to-arrangement.md` §2.2）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackOwner {
+    /// 编曲时间轴掌握播放权。
+    Timeline,
+    /// 场景矩阵掌握播放权（该场景整行）。
+    SessionScene(EntityId),
+}
+
+impl Default for PlaybackOwner {
+    /// 默认：时间轴掌握播放权（刚打开工程、还没启动过场景）。
+    fn default() -> Self {
+        Self::Timeline
+    }
+}
+
+/// 回编曲的处置：调用方据此决定是否发 `HandoffToTimeline` 命令。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandoffDisposition {
+    /// 已立即写回 `Timeline`（未在播放 ⇒ 不武装，无需发命令）。
+    Applied,
+    /// 正在播放 ⇒ 字段暂不动，调用方须发 `HandoffToTimeline { at_tick }`
+    /// （`at_tick` 由调用方按量化档从当前播放头算出），引擎到点切换。
+    NeedsCommand,
+}
+
 /// **第 2 层：会话运行态**（`MODEL-ISO-001`）。
 ///
 /// 本类型**没有** `Serialize` / `Deserialize`，这是设计而非疏漏 ——
@@ -214,6 +244,10 @@ pub struct SessionRuntimeState {
     pub open_windows: BTreeSet<WindowId>,
     /// 撤销游标（[ADR-0001 `D45`]：属会话运行态，见 [`UndoCursor`]）。
     pub undo_cursor: UndoCursor,
+    /// 播放权归属（设计文档 §2.2；挥发性，⛔ 不进 Commit）。
+    ///
+    /// 场景启动后为 `SessionScene(scene_id)`；回编曲写回 `Timeline`。
+    pub playback_owner: PlaybackOwner,
 }
 
 impl Default for SessionRuntimeState {
@@ -226,6 +260,7 @@ impl Default for SessionRuntimeState {
             plugin_processes: BTreeMap::new(),
             open_windows: BTreeSet::new(),
             undo_cursor: UndoCursor::new(),
+            playback_owner: PlaybackOwner::Timeline,
         }
     }
 }
@@ -235,6 +270,25 @@ impl SessionRuntimeState {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 回编曲：把播放权交回时间轴（设计文档 §2.2）。
+    ///
+    /// - 未在播放 ⇒ 立即写 `Timeline`，不武装，返回 [`HandoffDisposition::Applied`]；
+    /// - 在播放 ⇒ 字段暂不动（引擎到量化点才切换，播放头不回零），返回
+    ///   [`HandoffDisposition::NeedsCommand`]，调用方据此发命令。
+    ///
+    /// 幂等：已是 `Timeline` 时再次调用仍返回 `Applied`（字段不动）。
+    pub fn handoff_to_timeline(&mut self) -> HandoffDisposition {
+        if self.playback_owner == PlaybackOwner::Timeline {
+            return HandoffDisposition::Applied;
+        }
+        if !self.is_playing {
+            self.playback_owner = PlaybackOwner::Timeline;
+            HandoffDisposition::Applied
+        } else {
+            HandoffDisposition::NeedsCommand
+        }
     }
 
     /// 每四分音符的 tick 数（960 PPQ 的**唯一**语义入口）。
@@ -402,6 +456,41 @@ impl SessionRuntimeState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ⭐ T-FIX-2012326：`handoff_to_timeline()` 的三条分支。
+    #[test]
+    fn handoff_to_timeline_applies_immediately_when_stopped() {
+        let mut state = SessionRuntimeState::new();
+        let scene_id = EntityId::new();
+        state.playback_owner = PlaybackOwner::SessionScene(scene_id);
+        state.is_playing = false;
+        assert_eq!(state.handoff_to_timeline(), HandoffDisposition::Applied);
+        assert_eq!(state.playback_owner, PlaybackOwner::Timeline);
+    }
+
+    #[test]
+    fn handoff_to_timeline_needs_command_when_playing() {
+        let mut state = SessionRuntimeState::new();
+        let scene_id = EntityId::new();
+        state.playback_owner = PlaybackOwner::SessionScene(scene_id);
+        state.is_playing = true;
+        assert_eq!(
+            state.handoff_to_timeline(),
+            HandoffDisposition::NeedsCommand
+        );
+        // 播放中字段暂不动（引擎到量化点才切换，播放头不回零）。
+        assert_eq!(state.playback_owner, PlaybackOwner::SessionScene(scene_id));
+    }
+
+    #[test]
+    fn handoff_to_timeline_is_idempotent_when_already_timeline() {
+        let mut state = SessionRuntimeState::new();
+        assert_eq!(state.playback_owner, PlaybackOwner::Timeline);
+        assert_eq!(state.handoff_to_timeline(), HandoffDisposition::Applied);
+        assert_eq!(state.playback_owner, PlaybackOwner::Timeline);
+        state.is_playing = true;
+        assert_eq!(state.handoff_to_timeline(), HandoffDisposition::Applied);
+    }
 
     #[test]
     fn task_progress_percent_avoids_u64_multiplication_overflow() {

@@ -10,6 +10,7 @@
 //! 3. `synth.seek` 的声部释放路径（`SeekTicks`；`seek` 只写定长数组，不许分配）；
 //! 4. 停住分支（`track_scratch.fill(0.0)` + 跳过硬件的合成）；
 //! 5. `Transport::publish`（seqlock 原子写）。
+//! 6. ⭐ T-FIX-2012326：`HandoffToTimeline` 的武装与到点生效（场景 4）。
 //!
 //! # 这条判据怎么变红（可由注入验证）
 //!
@@ -206,6 +207,62 @@ fn main() -> ExitCode {
     }
     if stats.transport_quanta == 0 {
         failures.push("没有任何推进量子 —— 走带推进路径未被覆盖".to_owned());
+    }
+
+    // ---- 场景 4（T-FIX-2012326）：回编曲的武装 + 到点生效窗口必须零分配 ----
+    // 场景先真的启动（控制侧，窗口外）⇒ 播放权归场景；再发 `HandoffToTimeline`，
+    // 推进到 `at_tick` 的整个窗口（含出队应用 + 到点生效 + 读数发布）零分配零释放。
+    let scene_id = *project
+        .scenes
+        .keys()
+        .next()
+        .expect("夹具必须至少有一个场景");
+    runtime.queue_scene_launch(
+        Some(scene_id),
+        128.0,
+        yeban_model::LaunchQuantization::Off,
+        yeban_model::TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        },
+    );
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::Play,
+    }]);
+    runtime.process_quantum(&mut output, 2);
+    if runtime.playback_owner() != yeban_model::PlaybackOwner::SessionScene(scene_id) {
+        failures.push(format!(
+            "回编曲零分配场景的前提未成立：场景启动后 playback_owner={:?}（应为 SessionScene）",
+            runtime.playback_owner()
+        ));
+    }
+    let at_tick = runtime.position_ticks() + 100;
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::HandoffToTimeline { at_tick },
+    }]);
+    let (allocations, deallocations) = measure("回编曲武装 + 到点生效窗口", || {
+        while runtime.position_ticks() < at_tick {
+            runtime.process_quantum(&mut output, 2);
+        }
+        // 多推一个量子，确认生效后不再重复动作。
+        runtime.process_quantum(&mut output, 2);
+    });
+    if allocations != 0 || deallocations != 0 {
+        failures.push(format!(
+            "回编曲窗口内 alloc={allocations} dealloc={deallocations} —— 一票否决"
+        ));
+    }
+    if runtime.handoffs_applied() != 1 {
+        failures.push(format!(
+            "回编曲应恰好生效一次，实际 handoffs_applied={}",
+            runtime.handoffs_applied()
+        ));
+    }
+    if runtime.playback_owner() != yeban_model::PlaybackOwner::Timeline {
+        failures.push(format!(
+            "回编曲后 playback_owner={:?}（应为 Timeline）",
+            runtime.playback_owner()
+        ));
     }
     println!(
         "[MUST-GATE-001·transport] 汇总: quanta={} commands={} transport_quanta={} position_ticks={}",

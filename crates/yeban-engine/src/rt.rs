@@ -1621,6 +1621,45 @@ fn arm_scene_launch(
     ));
 }
 
+/// 回编曲的**待生效项**（`HandoffToTimeline` 的武装形态）。
+///
+/// 只含生效 tick：到点时把播放权原子写回 `Timeline`，播放头不回零。
+/// 未在播放时不武装（调用方直接应用，见 [`arm_or_apply_handoff`]）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PendingHandoff {
+    /// 生效 tick（960 PPQ）。
+    pub at_tick: u64,
+}
+
+/// 回编曲武装/立即应用的**唯一本体**（控制面方法与实时侧事件出队共用）。
+///
+/// - 已是 `Timeline`（`active_scene_id` 为 `None`）⇒ 无事可做：不武装、不计数；
+/// - 未在播放，或 `at_tick` 已到/已过 ⇒ 立即应用：清 `active_scene_id`、计一次
+///   `handoffs_applied`、清待生效项；
+/// - 在播放且 `at_tick` 在未来 ⇒ 武装 `pending_handoff`，到点由 `render_block` 生效。
+///
+/// 幂等：重复武装只替换待生效项；已应用过的重复命令不重复计数。
+/// ⚠ 整数运算 ＋ 一次赋值：⛔ 无分配、无锁、无 I/O [MUST-GATE-001]。
+fn arm_or_apply_handoff(
+    transport: &Transport,
+    pending_handoff: &mut Option<PendingHandoff>,
+    active_scene_id: &mut Option<yeban_model::EntityId>,
+    handoffs_applied: &mut u64,
+    at_tick: u64,
+) {
+    if active_scene_id.is_none() {
+        *pending_handoff = None;
+        return;
+    }
+    if !transport.is_playing() || at_tick <= transport.position_ticks() {
+        *active_scene_id = None;
+        *handoffs_applied = handoffs_applied.saturating_add(1);
+        *pending_handoff = None;
+    } else {
+        *pending_handoff = Some(PendingHandoff { at_tick });
+    }
+}
+
 impl AuditionBranch {
     /// 控制路径：按采样率**预计算等功率淡化表**，并记下本次的**切换帧**。
     ///
@@ -4193,6 +4232,14 @@ pub struct EngineRuntime {
     /// ⭐ T-FIX-2004761：最近一次场景启动应用的**整行槽位数**（与
     /// [`EngineStats::scene_slots_applied`] 同源；未启动过 ⇒ 0）。
     scene_slots_applied: u64,
+    /// ⭐ 回编曲待生效项（T-FIX-2012326）：`HandoffToTimeline` 武装后、到点前
+    /// 挂在这里（`None` ＝ 没有待生效的回编曲）。
+    ///
+    /// ⚠ `None` 时实时路径只多一次 `Option` 判别、⛔ 一个样本都不变 ⇒ 未武装时与
+    /// 「没有这个字段」逐字节相同（与 [`Self::pending_launch`] 同一条纪律）。
+    pending_handoff: Option<PendingHandoff>,
+    /// ⭐ 累计**真的生效**过的回编曲次数（幂等见证 ⇒ `==` 计数没有牙齿）。
+    handoffs_applied: u64,
     events: EventReceiver,
     /// ⭐ **MIDI CC 的会话运行态**（任务单 `#107`）。
     ///
@@ -5419,6 +5466,8 @@ impl EngineRuntime {
             put!(scene_launches_applied, 0);
             put!(active_scene_id, None);
             put!(scene_slots_applied, 0);
+            put!(pending_handoff, None);
+            put!(handoffs_applied, 0);
             put!(events, events);
             put!(control_change, ControlChangeState::new());
             put!(meters, meters);
@@ -5914,6 +5963,27 @@ impl EngineRuntime {
         self.pending_launch = None;
     }
 
+    /// ⭐ 控制路径：**回编曲**（`HandoffToTimeline` 的直接本体）。
+    ///
+    /// 与 [`Self::queue_scene_launch`] 同一条“控制面直接调 / 设备腿走事件”纪律：
+    /// 运行时在本线程时调本方法；设备腿由 `EngineEvent::Transport` 经 `render_block`
+    /// 的事件臂走同一条 [`arm_or_apply_handoff`]。
+    /// 未在播放，或 `at_tick` 已到/已过 ⇒ 立即应用；否则武装待生效项。
+    pub fn handoff_to_timeline(&mut self, at_tick: u64) {
+        arm_or_apply_handoff(
+            &self.transport,
+            &mut self.pending_handoff,
+            &mut self.active_scene_id,
+            &mut self.handoffs_applied,
+            at_tick,
+        );
+    }
+
+    /// ⭐ 控制路径：**取消**尚未生效的回编曲（幂等；⛔ 已生效的不受影响）。
+    pub fn cancel_handoff(&mut self) {
+        self.pending_handoff = None;
+    }
+
     /// ⭐ 频段独奏（Songmap follow-ons (a)）：设定监听总线的独奏频段。
     ///
     /// `Some(band)`（0..8，Sub → Air）独奏该频段，`None` 关闭（直通）。
@@ -6198,6 +6268,22 @@ impl EngineRuntime {
                 .unwrap_or_default(),
             None => std::collections::BTreeMap::new(),
         }
+    }
+
+    /// ⭐ T-FIX-2012326：当前播放权归属（由 `active_scene_id` 派生；未启动过场景 ⇒
+    /// `Timeline`）。不另存一份状态 ⇒ 不可能与 `active_scene_id` 分叉。
+    #[must_use]
+    pub fn playback_owner(&self) -> yeban_model::PlaybackOwner {
+        match self.active_scene_id {
+            Some(scene_id) => yeban_model::PlaybackOwner::SessionScene(scene_id),
+            None => yeban_model::PlaybackOwner::Timeline,
+        }
+    }
+
+    /// ⭐ T-FIX-2012326：累计**真的生效**过的回编曲次数（幂等见证）。
+    #[must_use]
+    pub const fn handoffs_applied(&self) -> u64 {
+        self.handoffs_applied
     }
 
     /// 结束试听（幂等；不分配）。逐格激发的读数一并清掉（同一根第二分支）。
@@ -7521,6 +7607,8 @@ impl EngineRuntime {
             scene_launches_applied,
             active_scene_id,
             scene_slots_applied,
+            pending_handoff,
+            handoffs_applied,
             key_taps,
             key_taps_r,
             key_tap_filled,
@@ -7751,6 +7839,9 @@ impl EngineRuntime {
                     crate::ring::TransportCommand::Stop | crate::ring::TransportCommand::Pause
                 ) {
                     *pending_launch = None;
+                    // ⭐ T-FIX-2012326：停住/暂停同样取消未生效的回编曲（与场景启动
+                    // 同一条“停止是一条明确的‘不要动’命令”口径；已生效的回编曲不受影响）。
+                    *pending_handoff = None;
                 }
                 if matches!(command, crate::ring::TransportCommand::Stop) {
                     // ⭐ T-FIX-2009103：Stop 不仅取消**未生效**的场景启动，也必须结束
@@ -7763,6 +7854,17 @@ impl EngineRuntime {
                     *clip_launch_started = false;
                     *clip_launch_start_transport = false;
                     *clip_launch_end_frame = None;
+                }
+                // ⭐ T-FIX-2012326：回编曲命令 —— 武装或立即应用（`Transport::apply`
+                // 只记一条已应用命令，见 `transport.rs`；状态转移只在这里做）。
+                if let crate::ring::TransportCommand::HandoffToTimeline { at_tick } = command {
+                    arm_or_apply_handoff(
+                        transport,
+                        pending_handoff,
+                        active_scene_id,
+                        handoffs_applied,
+                        at_tick,
+                    );
                 }
                 if let TransportEffect::Seeked { frames, .. } = transport.apply(command) {
                     synth.seek(frames);
@@ -9353,6 +9455,22 @@ impl EngineRuntime {
                 }
                 *pending_launch = None;
                 *scene_launches_applied = scene_launches_applied.saturating_add(1);
+            }
+
+            // ⭐ T-FIX-2012326：回编曲到点生效、恰好一次（与量化场景启动同一条
+            // “推进之后判、到点才动作、触发后回 `None`”的纪律，位置用 tick 判）。
+            // 播放头不回零（只切播放权，不 seek）；与场景启动同量子到点时回编曲赢
+            // （后判 ⇒ 后写 `active_scene_id`）。
+            if let Some(handoff) = *pending_handoff
+                && transport.position_ticks() >= handoff.at_tick
+            {
+                arm_or_apply_handoff(
+                    transport,
+                    pending_handoff,
+                    active_scene_id,
+                    handoffs_applied,
+                    handoff.at_tick,
+                );
             }
 
             // --- 3b) 母线限制器（[ARCH-DSP-001]）：逐轨汇流之后、母线电平之前 ---

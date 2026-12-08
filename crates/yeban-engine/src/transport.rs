@@ -478,6 +478,10 @@ impl Transport {
                     frames: self.position_frames,
                 }
             }
+            // `HandoffToTimeline` 不改走带状态/位置（武装与生效在
+            // `EngineRuntime::render_block` 的事件臂里做，见 `crate::rt`）；
+            // 这里只记一条已应用命令。
+            TransportCommand::HandoffToTimeline { .. } => TransportEffect::None,
         }
     }
 
