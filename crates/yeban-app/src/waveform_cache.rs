@@ -164,9 +164,7 @@ pub fn peaks_for_span(asset: &str, bins: usize, start_frame: u64, frame_count: u
     if asset.is_empty() || bins == 0 {
         return Vec::new();
     }
-    let Some(envelope) = store().envelopes.get(asset).cloned() else {
-        return Vec::new();
-    };
+    let envelope = some_or_return!(store().envelopes.get(asset).cloned(), Vec::new());
     if envelope.frames == 0 || envelope.levels.is_empty() {
         return Vec::new();
     }
@@ -330,9 +328,7 @@ pub fn load_from_disk(asset: &str) -> bool {
     if !is_cache_key(asset) {
         return false;
     }
-    let Some(path) = disk_envelope_path(asset) else {
-        return false;
-    };
+    let path = some_or_return!(disk_envelope_path(asset), false);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
@@ -434,12 +430,8 @@ fn write_envelope_to_disk(asset: &str, envelope: &Envelope) {
     if !is_cache_key(asset) {
         return;
     }
-    let Some(path) = disk_envelope_path(asset) else {
-        return;
-    };
-    let Some(parent) = path.parent() else {
-        return;
-    };
+    let path = some_or_return!(disk_envelope_path(asset));
+    let parent = some_or_return!(path.parent());
     if let Err(error) = fs::create_dir_all(parent) {
         warn_write_once(parent, &error);
         return;
