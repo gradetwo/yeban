@@ -273,10 +273,7 @@ fn time_signature_object_part(
         ))
     })?;
     u8::try_from(raw).map_err(|_| {
-        Fault::out_of_range(
-            format!("`timeSignature` 的{label}超出 8 位无符号整数范围: {raw}"),
-            serde_json::json!({ "component": label, "value": raw }),
-        )
+        fault_json!(out_of_range, format!("`timeSignature` 的{label}超出 8 位无符号整数范围: {raw}"), "component": label, "value": raw)
     })
 }
 
@@ -292,10 +289,7 @@ fn time_signature_part(text: &str, label: &str) -> Result<u8, Fault> {
         ))
     })?;
     u8::try_from(raw).map_err(|_| {
-        Fault::out_of_range(
-            format!("`timeSignature` 的{label}超出 8 位无符号整数范围: {raw}"),
-            serde_json::json!({ "component": label, "value": raw }),
-        )
+        fault_json!(out_of_range, format!("`timeSignature` 的{label}超出 8 位无符号整数范围: {raw}"), "component": label, "value": raw)
     })
 }
 
