@@ -716,6 +716,20 @@ fn run_gui(
             .borrow_mut()
             .mark_applied(EditMark::from_display(&undo_port.display()));
         engine.engine_handle().borrow_mut().stop();
+        // ⭐ T-FIX-2012370：启动路径也要恢复工程里保存的播放头 —— 换工程路径
+        // （`host.rs` 的 `PortOpenProject::open_runtime`）早在 T-FIX-2006185 就
+        // 按 `transport.playhead_ticks` seek；但重开应用走的是本函数，此前没有
+        // 这一步，`reload` 建的新引擎从 0 起 ⇒ 界面与引擎都停在 0。
+        // `None` / 0 不动作；> 0 时 seek 后立刻注入界面，与换工程同口径。
+        if let Some(saved) = project_rc
+            .borrow()
+            .transport
+            .playhead_ticks
+            .filter(|tick| *tick > 0)
+        {
+            let engine_handle = engine.engine_handle();
+            host::restore_startup_playhead(&ui, &mut engine_handle.borrow_mut(), Some(saved));
+        }
         // ⭐ `T-FIX-268`：启动第一次 `reload` 的音频注入报告也要进界面；桌面双击启动
         // 的用户看不到终端，不能只靠 `eprintln!`。装配期窗口已经建好，直接投递。
         engine.announce_audio_clip_skips(&ui, &project_rc.borrow());

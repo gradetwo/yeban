@@ -13238,6 +13238,29 @@ pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     ui.set_playhead_ticks(i32::try_from(reading.position_ticks).unwrap_or(i32::MAX));
 }
 
+/// ⭐ T-FIX-2012370：启动路径恢复保存的播放头。
+///
+/// `ProductionLoop::start` 建的是全新一代引擎，走带从 0 起；GUI 装配点随后
+/// 显式 `stop()` 把界面初始态（`playing: false`）对齐引擎。换工程路径
+/// （[`PortOpenProject::open_runtime`]）会按 `transport.playhead_ticks` seek，
+/// 启动路径此前**没有**这一步，于是重开应用时播放头停在 0。
+///
+/// 本函数是启动路径的唯一恢复点：`None` / `0` 不动作（旧工程缺键按 0 读）；
+/// `> 0` 时 seek 引擎，并立刻 [`apply_transport`] 把同一读数注入界面，
+/// 避免下一跳心跳之前界面还显示 0。返回是否真的发生了 seek。
+pub fn restore_startup_playhead(
+    ui: &MainWindow,
+    engine: &mut EngineHost,
+    saved: Option<u64>,
+) -> bool {
+    let Some(saved) = saved.filter(|tick| *tick > 0) else {
+        return false;
+    };
+    let reading = engine.seek(saved);
+    apply_transport(ui, reading);
+    true
+}
+
 /// 随窗口托管不可变拍号图，保留完整 tick 精度并避免每个走带心跳重建。
 struct TransportMeterMap(std::sync::Arc<yeban_model::BarGrid>);
 
