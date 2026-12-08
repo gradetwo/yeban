@@ -127,12 +127,8 @@ impl BarGrid {
     #[must_use]
     pub fn nearest_bar_tick(&self, tick: u64) -> u64 {
         let position = self.position_at(tick);
-        let Some(current) = self.bar_start_tick(position.bar) else {
-            return tick;
-        };
-        let Some(next) = self.bar_start_tick(position.bar.saturating_add(1)) else {
-            return current;
-        };
+        let current = some_or_return!(self.bar_start_tick(position.bar), tick);
+        let next = some_or_return!(self.bar_start_tick(position.bar.saturating_add(1)), current);
         if tick - current < next - tick {
             current
         } else {
