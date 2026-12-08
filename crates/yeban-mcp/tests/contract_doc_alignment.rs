@@ -46,7 +46,8 @@ fn tool_counts_and_feature_defaults_match_implementation() {
             .contains("default = [\"in-process-mcp\", \"midi-input\"]"),
         "陈旧 2 元 default 不得回归（T-FIX-2012328 已加 midi-output）"
     );
-    assert!(        doc.contains("default = [\"in-process-mcp\", \"midi-input\", \"midi-output\"]"),
+    assert!(
+        doc.contains("default = [\"in-process-mcp\", \"midi-input\", \"midi-output\"]"),
         "文档 §2.1 的 default 行应同步"
     );
     assert!(
