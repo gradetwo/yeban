@@ -120,9 +120,7 @@ impl PluginTrackSource {
     /// 本块的事件发射（窗口 `[window_start, window_end)`；调用方保证块连续）。
     fn emit_events(&mut self, window_start: u64, window_end: u64) {
         self.events.clear();
-        let Some(schedule) = &self.schedule else {
-            return;
-        };
+        let schedule = some_or_return!(&self.schedule);
         let notes = schedule.notes();
         // 关音：`active` 里终点落在本窗口的（终点早于窗口起点的防御分支：
         // 块连续时不存在，万一出现也发在偏移 0，⛔ 不丢关音粘住插件）。
