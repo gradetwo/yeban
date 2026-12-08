@@ -106,8 +106,8 @@
 
 ### 2.1 缺省构建里有什么
 
-- `default = ["in-process-mcp", "midi-input"]`。**2026-11-12 负责人裁决（ADR-0072）**：
-  `in-process-mcp` 默认开；`midi-input` 自 2026-12-03（T-FIX-2005101）起也默认开；它转发 `yeban-mcp/mcp-http`，即形态 A 的监听代码
+- `default = ["in-process-mcp", "midi-input", "midi-output"]`。**2026-11-12 负责人裁决（ADR-0072）**：
+  `in-process-mcp` 默认开；`midi-input` 自 2026-12-03（T-FIX-2005101）起也默认开；`midi-output` 自 2026-12-07（T-FIX-2012328）起也默认开（设置面板 MIDI 输出入口）；它转发 `yeban-mcp/mcp-http`，即形态 A 的监听代码
   **编译进**缺省构建。`--no-default-features` 仍可整组关掉。
 - ⚠ 编译进来 ≠ 在监听。运行时还有**第二道开关**：不给 `--enable-mcp-http`
   也不设 `YEBAN_MCP_HTTP=1` 就不监听（`mcp_mount.rs` / `transport`）。
@@ -132,6 +132,7 @@
 | `ui-mcp-http` | `--enable-ui-mcp-http` | 关 | `UiMcpHttpNotCompiled`，同上 |
 | `mcp-http`（`yeban-mcp`） | `--enable-mcp-http` / `YEBAN_MCP_HTTP=1` | 关 | `yeban-app` 缺省构建经 `in-process-mcp` 转发编译进来，但不给第二道开关 ⇒ 不监听（stdio 不受影响） |
 | `midi-input` | `--midi-in` | 开 | 默认构建可用；`--no-default-features` 去掉默认特性后，物理 MIDI 输入入口不编译 |
+| `midi-output` | 设置面板 MIDI 输出（无 CLI 开关） | 开 | 默认构建可用；`--no-default-features` 去掉默认特性后，物理 MIDI 输出入口不编译（设置面板显示 feature-disabled） |
 | `ui-test-port` | `--features ui-test-port`（仅供 `[[test]] test_port_adapter` 测试目标） | 关 | 测试目标不编译；不是运行时开关，与 `--ui-test-mode` 无关 |
 
 > `--ui-test-mode` 不属于 `ui-test-port`：它是 `ui-mcp-http` 的运行时开关

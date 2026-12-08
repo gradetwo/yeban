@@ -38,12 +38,21 @@ fn tool_counts_and_feature_defaults_match_implementation() {
     assert!(!doc.contains("现 46 个"), "陈旧 46 不得回归");
     assert!(
         read("crates/yeban-app/Cargo.toml")
-            .contains("default = [\"in-process-mcp\", \"midi-input\"]"),
-        "Cargo.toml 缺省应含 midi-input（T-FIX-2005101）"
+            .contains("default = [\"in-process-mcp\", \"midi-input\", \"midi-output\"]"),
+        "Cargo.toml 缺省应含 midi-input + midi-output（T-FIX-2005101 / T-FIX-2012328）"
     );
     assert!(
-        doc.contains("default = [\"in-process-mcp\", \"midi-input\"]"),
+        !read("crates/yeban-app/Cargo.toml")
+            .contains("default = [\"in-process-mcp\", \"midi-input\"]"),
+        "陈旧 2 元 default 不得回归（T-FIX-2012328 已加 midi-output）"
+    );
+    assert!(
+        doc.contains("default = [\"in-process-mcp\", \"midi-input\", \"midi-output\"]"),
         "文档 §2.1 的 default 行应同步"
+    );
+    assert!(
+        !doc.contains("`default = [\"in-process-mcp\", \"midi-input\"]`"),
+        "文档陈旧 2 元 default 不得回归"
     );
     assert!(
         !doc.contains("| `midi-input` | `--midi-in` | 关 |"),
