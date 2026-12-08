@@ -6,19 +6,23 @@
 //! 2. 默认「不含工程」时包内没有 `project/` 条目；
 //! 3. 显式「含工程文档 JSON」时包内 `project/project.json` 真实存在，且字节就是当前工程；
 //! 4. 包内项目条目与用户选择一致（不信 flag，读 zip）。
+//!
+//! LAT-U16：导出改走工作线程 —— `perform` 只克隆快照、派生线程就返回，
+//! 终态回执由接收器经事件循环写回窗口；判据先 `wait_for_pending_diagnostics_export`
+//! join 工作线程、再泵一次事件循环排空回写闭包，然后读回执与提示条。
+//! 其余断言一位不动（路径 / 选择 / zip 内容 / 两处同一串字节）。
 
 // @ui-declaration-guard: 菜单文案的隐私默认值是声明面判据，行为面由同文件真实窗口判据覆盖。
 use std::io::Read;
 use std::rc::Rc;
 
+use slint::ComponentHandle;
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::YebanProjectV1;
-use yeban_ui_test_port::Size;
-use yeban_ui_test_port::port::Permission;
-use yeban_ui_test_port::render::LivePort;
+use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 
 const NOW_MS: u64 = 1_760_000_001_929;
 
@@ -46,6 +50,18 @@ fn read_entry(path: &std::path::Path, name: &str) -> Vec<u8> {
     bytes
 }
 
+/// LAT-U16：等工作线程导出完、再泵一次事件循环让终态回执写进窗口。
+/// （`wait_for_pending_diagnostics_export` 的 join 建立 happens-before：回写闭包
+/// 在 join 返回前已入队；`run_event_loop` 排空它。）
+fn wait_for_diagnostics_export(undo: &UndoPort) {
+    assert!(
+        undo.wait_for_pending_diagnostics_export(),
+        "导出诊断包必须 join 到一个工作线程"
+    );
+    slint::quit_event_loop().expect("带事件循环后端必须有 proxy");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+}
+
 #[test]
 fn menu_export_shows_full_path_and_project_choice_is_real() {
     let project: YebanProjectV1 = yeban_model::samples::filled_project();
@@ -56,15 +72,18 @@ fn menu_export_shows_full_path_and_project_choice_is_real() {
             .expect("撤销会话必须能打开"),
     ));
 
-    let live = LivePort::new(Size::new(1440, 900), Permission::Interactive, None, || {
-        host::build_main_window(&view, &scene)
-    })
-    .expect("Tier-1 平台 + 生产窗口构造入口");
-    let ui = live.ui();
-    host::wire_undo(ui, &undo);
+    // LAT-U16：导出是异步入口（`wait_for_pending_diagnostics_export` +
+    // `run_event_loop` 才能读终局回执）⇒ 必须装带事件循环的测试后端，而不是
+    // `LivePort` 的纯 Tier-1 后端（后者 `new_event_loop_proxy()` 为 `None`）。
+    // 同款见 `tests/export_midi_ui.rs` / `tests/module_drawer_receipt.rs`。
+    install_testing_backend_with_event_loop();
+    let ui = host::build_main_window_with_console_tab(&view, &scene, 0).expect("生产窗口");
+    ui.show().expect("窗口必须能 show");
+    host::wire_undo(&ui, &undo);
 
     // 1) 默认项：可见提示 + 完整路径 + 不含工程。
     ui.invoke_export_diagnostics();
+    wait_for_diagnostics_export(&undo);
     let default_receipt = undo
         .last_diagnostics_export()
         .expect("导出后必须有可见回执");
@@ -125,6 +144,7 @@ fn menu_export_shows_full_path_and_project_choice_is_real() {
 
     // 2) 显式「含工程」：同一浮条通道、包内真有工程字节，且与当前工程一致。
     ui.invoke_export_diagnostics_include_project();
+    wait_for_diagnostics_export(&undo);
     let project_receipt = undo
         .last_diagnostics_export()
         .expect("含工程导出后必须有可见回执");
