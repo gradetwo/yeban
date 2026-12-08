@@ -77,9 +77,17 @@
 | #12 半项设备 ID 文本截断 | `device_name` 用 `overflow: elide`，但 `accessible-label` 已含全名 | 视觉 elide 是有意设计；改 wrap 会挤压 44px 卡片三行文本 |
 | #13 卷帘播放头无效果 | 报告自注「边界宽仅 1px，不排除指针命中口径」 | 需真机确认命中口径，非确定缺陷 |
 
-## 决定（本轮实际落地）
+## 决定（D1 未落地，见订正；D2 为登记）
 
 ### D1 — 新增 `crates/yeban-model/tests/real_project_ops_variant_compat.rs`
+
+> [订正 2026-12-08 (T-FIX-2014540, 基线 c0b2c631b)] 本节原称 D1 测试文件已新增，
+> 经活尖端核查：`crates/yeban-model/tests/real_project_ops_variant_compat.rs` 不存在，
+> 全仓仅本文档与 `docs/adr/README.md` 提及该文件名；判据尚未建立。下文保留 D1 判据的
+> 设计描述 (供日后落地参考)，「已落地」「CI 腿真跑」之表述作废。落地前置条件：须拿到
+> 两件真工程 `history.dag` 中的 21 个 variant 名单 (或对工程文件重新实测)，名单未列
+> 于本文档、亦不在仓库内，不得臆造。另：文中 `kind_name` 在当前代码中实为 `Op::name()`
+> (`crates/yeban-model/src/ops.rs:1099`)。
 
 零编译 smoke 用 11-06 的旧 `yeban-mcp` 打开 v6 工程时命中**真实事故**：
 `history.dag` 的 `SetTrackPreset` 不被旧构建识别 ⇒ 整个工程打不开。当前
@@ -104,7 +112,7 @@
 
 ## 后果
 
-- 正向：真实交付件的 Ops variant 兼容性从此有回归门禁；报告 16 项有了
+- 正向：真实交付件的 Ops variant 兼容性待 D1 落地后方有回归门禁；报告 16 项有了
   「假象 / 已闭合 / 待裁决」的权威分层，后续 Agent 不会按错误结论改坏代码。
 - 负向 / 限制：C3 的引擎与行为层缺陷**本轮未修**；它们需要真机、真实工程
   资产注入 CI（>10 MB 红线，见 `AGENTS.md §2.9`）与人类语义裁决，不能靠
