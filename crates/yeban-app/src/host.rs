@@ -107,6 +107,24 @@ macro_rules! ok_or_return {
     };
 }
 
+macro_rules! some_or_continue {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => continue,
+        }
+    };
+}
+
+macro_rules! ok_or_continue {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => continue,
+        }
+    };
+}
+
 macro_rules! unwrap_ops_or_reject {
     ($res:expr, $ui:expr, $port:expr, $label:expr) => {
         match $res {
@@ -2663,9 +2681,7 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
             continue;
         }
         all_settled = false;
-        let Ok(parsed) = yeban_model::AssetHash::parse(hash.clone()) else {
-            continue;
-        };
+        let parsed = ok_or_continue!(yeban_model::AssetHash::parse(hash.clone()));
         if let Some(bytes) = port.asset_bytes(&parsed) {
             jobs.push((hash, bytes));
         }
@@ -3124,12 +3140,8 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Some(project) = port.try_project() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let project = some_or_return!(port.try_project());
             let Some(selected_text) = selected_track_id(&ui) else {
                 report_rejected(&ui, "新建文件夹轨");
                 return;
@@ -3205,12 +3217,8 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Some(project) = port.try_project() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let project = some_or_return!(port.try_project());
             let Some(track_id) =
                 selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
             else {
@@ -3269,12 +3277,8 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Some(project) = port.try_project() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let project = some_or_return!(port.try_project());
             let Some(track_id) =
                 selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
             else {
@@ -3285,9 +3289,7 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
                 report_rejected(&ui, "移出文件夹");
                 return;
             };
-            let Some(old_parent) = track.folder_id else {
-                return;
-            };
+            let old_parent = some_or_return!(track.folder_id);
             let op = yeban_model::ops::Op::SetTrackFolder {
                 track_id,
                 old_folder: Some(old_parent),
@@ -3308,21 +3310,11 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Some(track_id) = track_id_at(&ui, id.saturating_sub(1)) else {
-                return;
-            };
-            let Ok(track_id) = track_id.parse::<EntityId>() else {
-                return;
-            };
-            let Some(project) = port.try_project() else {
-                return;
-            };
-            let Some(track) = project.tracks.get(&track_id) else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let track_id = some_or_return!(track_id_at(&ui, id.saturating_sub(1)));
+            let track_id = ok_or_return!(track_id.parse::<EntityId>());
+            let project = some_or_return!(port.try_project());
+            let track = some_or_return!(project.tracks.get(&track_id));
             let old_collapsed = track.folder_collapsed.unwrap_or(false);
             let op = yeban_model::ops::Op::SetTrackCollapsed {
                 track_id,
@@ -3362,18 +3354,10 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
 
 /// 文件夹级 M/S：把目标值一次性写到文件夹自身与全部后代轨（同一撤销批）。
 fn toggle_folder_switch(ui: &MainWindow, port: &UndoPort, id: i32, mute: bool) {
-    let Some(track_id) = track_id_at(ui, id.saturating_sub(1)) else {
-        return;
-    };
-    let Ok(track_id) = track_id.parse::<EntityId>() else {
-        return;
-    };
-    let Some(project) = port.try_project() else {
-        return;
-    };
-    let Some(folder) = project.tracks.get(&track_id) else {
-        return;
-    };
+    let track_id = some_or_return!(track_id_at(ui, id.saturating_sub(1)));
+    let track_id = ok_or_return!(track_id.parse::<EntityId>());
+    let project = some_or_return!(port.try_project());
+    let folder = some_or_return!(project.tracks.get(&track_id));
     let target = if mute { !folder.mute } else { !folder.solo };
     let mut targets = vec![track_id];
     let mut cursor = 0;
@@ -3388,9 +3372,7 @@ fn toggle_folder_switch(ui: &MainWindow, port: &UndoPort, id: i32, mute: bool) {
     }
     let mut ops = Vec::new();
     for id in targets {
-        let Some(track) = project.tracks.get(&id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&id));
         if mute && track.mute != target {
             ops.push(yeban_model::ops::Op::SetTrackMute {
                 track_id: id,
@@ -3614,9 +3596,7 @@ pub fn wire_automation_lane_toggle_fold(ui: &MainWindow, port: &Rc<UndoPort>) {
         let weak = weak.clone();
         let port = Rc::clone(&port);
         move |lane_index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let Ok(index) = usize::try_from(lane_index) else {
                 eprintln!("[yeban-app] 折叠泳道：泳道下标非法");
                 return;
@@ -42303,16 +42283,12 @@ fn collect_selected_note_ops(
     let fallback_track = project.tracks.keys().next().copied();
     let mut ops = Vec::new();
     for (clip_id, entry) in &project.clip_pool {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let notes = some_or_continue!(entry.content.notes());
         for (note_id, note) in notes {
             if !targets.contains(note_id) {
                 continue;
             }
-            let Some(track_id) = owner.get(clip_id).copied().or(fallback_track) else {
-                continue;
-            };
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
             ops.push(build(track_id, *clip_id, *note_id, note));
         }
     }
@@ -42720,16 +42696,12 @@ pub fn nudge_ops_for(
     let mut min_pitch = u8::MAX;
     let mut max_pitch = 0_u8;
     for (clip_id, entry) in &project.clip_pool {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let notes = some_or_continue!(entry.content.notes());
         for (note_id, note) in notes {
             if !targets.contains(note_id) {
                 continue;
             }
-            let Some(track_id) = owner.get(clip_id).copied().or(fallback_track) else {
-                continue;
-            };
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
             min_tick = min_tick.min(note.start_tick);
             max_tick = max_tick.max(note.start_tick);
             min_pitch = min_pitch.min(note.pitch);
@@ -42874,16 +42846,12 @@ pub fn resize_duration_ops_for(
     let mut ops = Vec::new();
     // 片段池键序 → 音符键序：产出顺序确定（红线 4），与 `nudge_ops_for` 同源。
     for (clip_id, entry) in &project.clip_pool {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let notes = some_or_continue!(entry.content.notes());
         for (note_id, note) in notes {
             if !targets.contains(note_id) {
                 continue;
             }
-            let Some(track_id) = owner.get(clip_id).copied().or(fallback_track) else {
-                continue;
-            };
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
             // 逐音符夹紧：`max(1, old + Δ)`。`i128` 中间量 ⇒ 不依赖溢出行为。
             let wanted = i128::from(note.duration_ticks) + i128::from(delta_ticks);
             let new_duration_ticks = u64::try_from(wanted.max(1)).unwrap_or(u64::MAX);
@@ -43094,9 +43062,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let Some(ops) = port.with_project(|project| {
             let mut ops = Vec::new();
             for raw in &selected {
-                let Ok(note_id) = raw.parse::<yeban_model::EntityId>() else {
-                    continue;
-                };
+                let note_id = ok_or_continue!(raw.parse::<yeban_model::EntityId>());
                 let Some((clip_id, track_id, _)) = note_identity_for(project, note_id) else {
                     continue;
                 };
@@ -43110,9 +43076,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 };
                 let current = i32::from(note.channel.unwrap_or(0));
                 let next = (current + step).clamp(0, 15);
-                let Ok(next) = u8::try_from(next) else {
-                    continue;
-                };
+                let next = ok_or_continue!(u8::try_from(next));
                 if note.channel == Some(next) {
                     continue;
                 }
@@ -43934,12 +43898,8 @@ fn note_identity_for(
     }
     let fallback_track = project.tracks.keys().next().copied();
     for (clip_id, entry) in &project.clip_pool {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
-        let Some(note) = notes.get(&note_id) else {
-            continue;
-        };
+        let notes = some_or_continue!(entry.content.notes());
+        let note = some_or_continue!(notes.get(&note_id));
         let track_id = owner.get(clip_id).copied().or(fallback_track)?;
         return Some((*clip_id, track_id, note.velocity));
     }
@@ -44030,16 +43990,12 @@ pub fn clip_extension_ops_for_notes(
     let mut max_end: BTreeMap<(yeban_model::EntityId, yeban_model::EntityId), u64> =
         BTreeMap::new();
     for (clip_id, entry) in &project.clip_pool {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let notes = some_or_continue!(entry.content.notes());
         for (note_id, note) in notes {
             if !targets.contains(note_id) {
                 continue;
             }
-            let Some(track_id) = owner.get(clip_id).copied().or(fallback_track) else {
-                continue;
-            };
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
             let start = (i128::from(note.start_tick) + i128::from(delta_tick)).max(0);
             let duration = (i128::from(note.duration_ticks) + i128::from(delta_duration)).max(0);
             let end = u64::try_from(start.saturating_add(duration)).unwrap_or(u64::MAX);
@@ -44138,9 +44094,7 @@ pub fn note_drag_resize_ops_for(
             .unwrap_or(i64::MAX)
             .saturating_add(delta_tick)
             .max(minimum);
-        let Ok(new_duration_ticks) = u64::try_from(new_duration_i64) else {
-            continue;
-        };
+        let new_duration_ticks = ok_or_continue!(u64::try_from(new_duration_i64));
         if new_duration_ticks == existing.duration_ticks {
             continue;
         }
@@ -44868,9 +44822,7 @@ fn roll_sweep_hits(
         else {
             continue;
         };
-        let Some(end_tick) = note.start_tick.checked_add(note.duration_ticks) else {
-            continue;
-        };
+        let end_tick = some_or_continue!(note.start_tick.checked_add(note.duration_ticks));
         hits.push(RollSweepHit {
             ulid: note.id.clone(),
             left,
@@ -45021,9 +44973,8 @@ fn commit_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f3
         let (ops, label, success) = if is_knife {
             let mut ops = Vec::new();
             for hit in &hits {
-                let Some(split_tick) = knife_split_tick_for(view, scroll, start, end, hit) else {
-                    continue;
-                };
+                let split_tick =
+                    some_or_continue!(knife_split_tick_for(view, scroll, start, end, hit));
                 ops.extend(split_ops_for(project, &hit.ulid, split_tick));
             }
             let label = if ops.len() > 3 {
@@ -46688,9 +46639,7 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
         let Some((_, _, placement)) = clip_placement_for(project, ulid) else {
             continue;
         };
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         copied.push((entry.clone(), *placement));
     }
     if copied.is_empty() {
@@ -46940,9 +46889,7 @@ pub fn note_clipboard_notes_for(
     let mut seen: BTreeSet<yeban_model::EntityId> = BTreeSet::new();
     // 片段池键序 → 音符键序：与 `ViewState.notes` 同源，复制顺序确定。
     for entry in project.clip_pool.values() {
-        let Some(clip_notes) = entry.content.notes() else {
-            continue;
-        };
+        let clip_notes = some_or_continue!(entry.content.notes());
         for (note_id, note) in clip_notes {
             if targets.contains(note_id) && seen.insert(*note_id) {
                 notes.push(note.clone());
@@ -47749,9 +47696,7 @@ pub fn clip_fade_containment_notices(
             if placement.muted {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             if !matches!(
                 entry.content,
                 yeban_model::project::ClipContent::Audio { .. }
@@ -55210,9 +55155,7 @@ mod pencil_op_tests {
             (yeban_model::EntityId, yeban_model::MidiNote),
         > = BTreeMap::new();
         for (clip_id, entry) in &project.clip_pool {
-            let Some(notes) = entry.content.notes() else {
-                continue;
-            };
+            let notes = some_or_continue!(entry.content.notes());
             for (note_id, note) in notes {
                 originals.insert(*note_id, (*clip_id, note.clone()));
             }
@@ -55421,9 +55364,7 @@ mod pencil_op_tests {
         let all_notes = |mutate: &dyn Fn(&mut yeban_model::MidiNote)| {
             let mut copy = project.clone();
             for entry in copy.clip_pool.values_mut() {
-                let Some(notes) = entry.content.notes_mut() else {
-                    continue;
-                };
+                let notes = some_or_continue!(entry.content.notes_mut());
                 for note in notes.values_mut() {
                     mutate(note);
                 }
@@ -55543,9 +55484,7 @@ mod pencil_op_tests {
         ) -> (String, yeban_model::EntityId, yeban_model::EntityId) {
             for (track_id, track) in &project.tracks {
                 for placement in track.clips.values() {
-                    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                        continue;
-                    };
+                    let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
                     let is_audio = matches!(entry.content, ClipContent::Audio { .. });
                     if is_audio == audio {
                         return (placement.id.to_canonical_string(), *track_id, placement.id);
@@ -55740,9 +55679,7 @@ mod pencil_op_tests {
             let mut found = None;
             for (track_id, track) in &project.tracks {
                 for placement in track.clips.values() {
-                    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                        continue;
-                    };
+                    let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
                     if matches!(entry.content, ClipContent::Audio { .. }) {
                         found = Some((placement.id.to_canonical_string(), *track_id, placement.id));
                         break;
@@ -55929,9 +55866,7 @@ mod pencil_op_tests {
         let all_notes = |mutate: &dyn Fn(&mut yeban_model::MidiNote)| {
             let mut copy = project.clone();
             for entry in copy.clip_pool.values_mut() {
-                let Some(notes) = entry.content.notes_mut() else {
-                    continue;
-                };
+                let notes = some_or_continue!(entry.content.notes_mut());
                 for note in notes.values_mut() {
                     mutate(note);
                 }
@@ -55955,9 +55890,7 @@ mod pencil_op_tests {
         let mut mixed = project.clone();
         let mut floor_id = None;
         for entry in mixed.clip_pool.values_mut() {
-            let Some(notes) = entry.content.notes_mut() else {
-                continue;
-            };
+            let notes = some_or_continue!(entry.content.notes_mut());
             for (note_id, note) in notes.iter_mut() {
                 if floor_id.is_none() {
                     note.duration_ticks = 1;
@@ -55989,9 +55922,7 @@ mod pencil_op_tests {
         let mut topped = project.clone();
         let mut top_id = None;
         for entry in topped.clip_pool.values_mut() {
-            let Some(notes) = entry.content.notes_mut() else {
-                continue;
-            };
+            let notes = some_or_continue!(entry.content.notes_mut());
             for (note_id, note) in notes.iter_mut() {
                 if top_id.is_none() {
                     note.duration_ticks = u64::MAX;
@@ -57816,9 +57747,7 @@ fn first_note_tick_on_track(
     let track = project.tracks.get(&track_id)?;
     let mut first: Option<u64> = None;
     for placement in track.clips.values() {
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         let yeban_model::project::ClipContent::Midi { notes } = &entry.content else {
             continue;
         };
@@ -57846,9 +57775,7 @@ fn roll_focus_on_track(
     let mut lo: Option<u8> = None;
     let mut hi: Option<u8> = None;
     for placement in track.clips.values() {
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         let yeban_model::project::ClipContent::Midi { notes } = &entry.content else {
             continue;
         };
