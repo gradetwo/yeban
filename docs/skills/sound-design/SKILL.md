@@ -174,12 +174,12 @@ Koçer 反复强调的机器观：**旋钮不是独立参数，是物理联动�
 
 | 哲学概念 | 工程实现 |
 |:--|:--|
-| 自发重复 | round-robin 采样组 / `seq_length+seq_position` / lorand-hirand |
+| 自发重复 | round-robin 采样组 / `seq_length+seq_position` / `lorand` 与 `hirand`（两个独立 opcode） |
 | 确定性随机 | 以 `(occurrence, note, channel)` 为键的哈希派生种子 |
 | 参数状态即材料 | CC 初始状态播种（`set_cc` 语义），而非仅运行时事件 |
-| 分层解剖 | velocity layers + 分频段独立处理 |
+| 分层解剖 | velocity layers（已实现）+ 分频段独立处理（当前未实现） |
 | 物理耦合 | 一个参数改动触发多个下游参数的联动表 |
-| 听感验收 | 峰值/相关度/重心/crest 的自动回归测试 |
+| 听感验收 | 峰值/相关度/重心/crest 的零散判据（现状；无成套自动回归，谱重心判据见鼓渲染测试） |
 
 > 判断标准始终是：**换掉设备、换掉播放环境，声音是否还"活着"。**
 
