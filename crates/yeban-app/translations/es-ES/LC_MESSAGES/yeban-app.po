@@ -3327,6 +3327,9 @@ msgstr "Desactivado"
 msgid "演示读取警告"
 msgstr "Advertencia de carga de demo"
 
+msgid "模板扫描警告"
+msgstr "Advertencia de escaneo de plantilla"
+
 msgid "演示读取失败"
 msgstr "Error al leer las demostraciones"
 

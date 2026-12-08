@@ -3327,6 +3327,9 @@ msgstr "無効"
 msgid "演示读取警告"
 msgstr "デモ読み込み警告"
 
+msgid "模板扫描警告"
+msgstr "テンプレートスキャン警告"
+
 msgid "演示读取失败"
 msgstr "デモの読み込みに失敗しました"
 
