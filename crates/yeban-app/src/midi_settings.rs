@@ -198,13 +198,12 @@ mod enabled {
 
         /// Delete the binding shown at `index` in the dialog list.
         fn delete_binding(&mut self, ui: &MainWindow, index: i32) {
-            let Some(controller) = usize::try_from(index)
-                .ok()
-                .and_then(|index| self.table.bindings().get(index))
-                .map(|binding| binding.controller)
-            else {
-                return;
-            };
+            let controller = some_or_return!(
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| self.table.bindings().get(index))
+                    .map(|binding| binding.controller)
+            );
             if self.table.remove(controller) {
                 self.persist(ui);
                 ui.set_midi_input_settings_status(format!("已删除 CC {controller} 的绑定").into());
@@ -340,9 +339,7 @@ mod enabled {
             target: LearnTarget,
             new_val: f32,
         ) -> bool {
-            let Some(track) = selected_track_entity(ui) else {
-                return false;
-            };
+            let track = some_or_return!(selected_track_entity(ui), false);
             let automation_target = match target {
                 LearnTarget::SelectedTrackVolume => {
                     AutomationTarget::TrackVolume { track_id: track }
@@ -539,9 +536,7 @@ mod enabled {
             if now < self.next_presence_check {
                 return;
             }
-            let Some(active) = &self.active else {
-                return;
-            };
+            let active = some_or_return!(&self.active);
             self.next_presence_check = now + PORT_CHECK_INTERVAL;
             let name = &active.port;
             let warning = match (self.backend.list)() {
@@ -559,9 +554,7 @@ mod enabled {
         }
 
         fn release_notes(&mut self, engine: &mut EngineHost) -> bool {
-            let Some(track) = self.route else {
-                return true;
-            };
+            let track = some_or_return!(self.route, true);
             if !engine.has_engine() {
                 self.held.fill(false);
                 return true;
@@ -613,9 +606,7 @@ mod enabled {
                 self.route = selected;
                 self.release_pending = false;
             }
-            let Some(active) = &mut self.active else {
-                return;
-            };
+            let active = some_or_return!(&mut self.active);
             let Some(track) = selected else {
                 // No MIDI route: CCs still feed learn/drive (T-FIX-2012511) —
                 // binding a controller does not need a MIDI track, and driving
