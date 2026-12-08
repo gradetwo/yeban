@@ -272,9 +272,7 @@ fn overlap_area(left: Rect, right: Rect) -> u64 {
 /// 口径与 `ssim` 模块**完全一致**：直接用 [`Rgb8Image::to_luma`] 的结果（ITU-R BT.601），
 /// 不在这里另写一份灰度公式 —— 两份公式就是两个口径。
 fn mean_luma(luma: &LumaImage, rect: Rect) -> f64 {
-    let Some(clipped) = rect.intersect(luma.size()) else {
-        return 0.0;
-    };
+    let clipped = some_or_return!(rect.intersect(luma.size()), 0.0);
     let mut sum = 0.0_f64;
     let mut count = 0_u64;
     for y in clipped.y..clipped.bottom() {
@@ -344,17 +342,13 @@ fn inset_rect(rect: Rect, margin: u32) -> Rect {
 /// 用"与该元素自己的背景色比较"而不是"非黑"，因为 DAW 面板本身就不是黑的
 /// （默认主题的 `bg-void` 是 `#0e1216`）；用"非黑"会让整块面板都算成墨迹。
 fn ink_stats(image: &Rgb8Image, rect: Rect, background: [u8; 3]) -> (u64, Option<Rect>, usize) {
-    let Some(area) = rect.intersect(image.size()) else {
-        return (0, None, 0);
-    };
+    let area = some_or_return!(rect.intersect(image.size()), (0, None, 0));
     let (mut min_x, mut min_y, mut max_x, mut max_y) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
     let mut ink = 0_u64;
     let mut colors = std::collections::BTreeSet::new();
     for y in area.y..area.bottom() {
         for x in area.x..area.right() {
-            let Some(pixel) = image.pixel(x as u32, y as u32) else {
-                continue;
-            };
+            let pixel = some_or_continue!(image.pixel(x as u32, y as u32));
             colors.insert(pixel);
             let differs = (0..3).any(|channel| {
                 pixel[channel].abs_diff(background[channel]) > INK_CHANNEL_TOLERANCE
@@ -410,9 +404,7 @@ fn pick_regression_target(
         if node.dynamic_region {
             continue;
         }
-        let Some(bounds) = node.bounds.and_then(|rect| rect.intersect(size)) else {
-            continue;
-        };
+        let bounds = some_or_continue!(node.bounds.and_then(|rect| rect.intersect(size)));
         let area = bounds.area();
         if area < floor {
             continue;
@@ -734,9 +726,7 @@ fn every_registry_role_is_a_slint_accessible_role() {
 
 /// 递归收集 `ui/` 下全部 `.slint` 源码（与 `elements.rs` 的扫描根同口径）。
 fn collect_slint_sources(dir: &std::path::Path, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let entries = ok_or_return!(std::fs::read_dir(dir));
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -959,9 +949,7 @@ fn brand_gold_pixels(image: &Rgb8Image, rect: Rect) -> u32 {
     let mut count = 0;
     for y in rect.y.max(0) as u32..(rect.y.max(0) as u32).saturating_add(rect.height) {
         for x in rect.x.max(0) as u32..(rect.x.max(0) as u32).saturating_add(rect.width) {
-            let Some([r, g, b]) = image.pixel(x, y) else {
-                continue;
-            };
+            let [r, g, b] = some_or_continue!(image.pixel(x, y));
             if r > g.saturating_add(8) && g > b.saturating_add(8) && r > 80 {
                 count += 1;
             }
