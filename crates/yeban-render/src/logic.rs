@@ -5450,6 +5450,14 @@ fn width(value: u64) -> usize {
 
 #[cfg(all(test, feature = "experimental-logic-export"))]
 mod tests {
+    fn format_losses(losses: &[LogicLoss]) -> String {
+        losses
+            .iter()
+            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     use super::*;
     use std::str::FromStr as _;
 
@@ -6344,12 +6352,7 @@ mod tests {
         );
 
         // ---- 第三段：两处与供体的差异必须登记在损失表里 ----
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(
             text.contains(NOTE_EVENT_SHAPE_CAVEAT),
             "音符序列形状的差异必须作为损失条目出现"
@@ -7702,12 +7705,7 @@ mod tests {
             !data.losses.is_empty(),
             "R125: 空的 `data.losses` 会让下面的量词真空通过"
         );
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(text.contains(LOGIC_DONOR_SHA256), "必须点名供体的 sha256");
         assert!(
             text.contains(&LOGIC_DONOR_PROJECT_DATA_BYTES.to_string()),
@@ -7766,12 +7764,7 @@ mod tests {
             midi_spec_for_track(1).len() + midi_spec_for_track(2).len(),
             "两条轨道的音符条数之和（夹具第 1 条 3 个、第 2 条 2 个 ⇒ 刻意不同，便于分辨）"
         );
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(
             !text.contains(LOGIC_ACTIVATION_UNMAPPED),
             "容量之内不得出现槽激活未映射条目"
@@ -7811,12 +7804,7 @@ mod tests {
             "每条多出来的轨道补 5 条记录（region/音符/每槽 Track/编排轨行/通道对象）"
         );
 
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(
             !text.contains(LOGIC_ACTIVATION_UNMAPPED),
             "5 条全部映射后不得再登记槽激活未映射：{text}"
@@ -7905,12 +7893,7 @@ mod tests {
             "三条轨道的音符条数之和"
         );
 
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(
             !text.contains(LOGIC_ACTIVATION_UNMAPPED),
             "容量（3）之内不得出现槽激活未映射条目"
@@ -8203,12 +8186,7 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["Clip 1", "Clip 2", "Clip 3"], "三个槽的轨名");
 
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(
             text.contains(LOGIC_OWNER_DONOR_3T_SHA256),
             "损失表必须点名 3 轨供体"
@@ -9453,12 +9431,7 @@ mod tests {
         );
         // **不许把已实测的打开结论说宽**：2 轨产物必须带着它的**实测范围**登记（含负责人读回的逐字音符内容），
         // 且不得再出现"尚未被任何 Logic 打开"这类**已被第 419 轮实测取代**的旧措辞。
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert!(
             text.contains(LOGIC_OPEN_SCOPE_CAVEAT_OWNER_DONOR),
             "2 轨产物必须登记负责人供体版本的打开范围"
@@ -9848,12 +9821,7 @@ mod tests {
                 "2 轨 bundle 的 `{path}` 必须与改前 `main` 逐字节相同"
             );
         }
-        let text = data
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&data.losses);
         assert_eq!(
             sha256_hex(text.as_bytes()),
             "fc77a811df36c903bfd46357590ec8fb25c597f603cc1c80b27ac4f1533d5ae8",
@@ -10315,12 +10283,7 @@ mod tests {
     #[test]
     fn donor_capacity_boundary_keeps_three_track_bytes_and_maps_four_and_five() {
         let single = project_data_from_donor(&fixture_project());
-        let single_text = single
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let single_text = format_losses(&single.losses);
         assert!(
             !single_text.contains(LOGIC_ACTIVATION_UNMAPPED),
             "单 MIDI 轨工程不得出现槽激活条目"
@@ -10365,12 +10328,7 @@ mod tests {
 
         // 4 条 MIDI 轨：超出容量 1 条，但不再未映射 —— 克隆一条槽并响亮登记。
         let four = project_data_from_donor(&project_with_midi_tracks(4));
-        let text = four
-            .losses
-            .iter()
-            .map(|loss| format!("{}: {}", loss.entity, loss.reason))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format_losses(&four.losses);
         assert_eq!(four.mapped_regions, 4, "第 4 条必须有槽");
         assert!(
             !text.contains(LOGIC_ACTIVATION_UNMAPPED),
