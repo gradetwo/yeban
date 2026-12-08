@@ -263,21 +263,16 @@ pub fn is_stale_temp_for(path: &Path, project_path: &Path) -> bool {
 /// 同 [`is_stale_temp_for`]，但把「现在」显式传入 —— 判据用它避免 sleep。
 #[must_use]
 pub fn is_stale_temp_for_at(path: &Path, project_path: &Path, now: std::time::SystemTime) -> bool {
-    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-        return false;
-    };
-    let Some(prefix) = temp_prefix(project_path) else {
-        return false;
-    };
-    let Some(id) = name.strip_prefix(prefix.as_str()) else {
-        return false;
-    };
+    let name = some_or_return!(path.file_name().and_then(|name| name.to_str()), false);
+    let prefix = some_or_return!(temp_prefix(project_path), false);
+    let id = some_or_return!(name.strip_prefix(prefix.as_str()), false);
     if !temp_id_looks_plausible(id) {
         return false;
     }
-    let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified()) else {
-        return false;
-    };
+    let modified = ok_or_return!(
+        std::fs::metadata(path).and_then(|meta| meta.modified()),
+        false
+    );
     match now.duration_since(modified) {
         Ok(age) => age.as_secs() >= STALE_TEMP_MIN_AGE_SECS,
         // `mtime` 在「现在」之后（时钟回拨/未来时间戳）⇒ 年龄不可信 ⇒ 不删。
@@ -331,15 +326,12 @@ fn looks_like_container(bytes: &[u8]) -> bool {
 
 /// 草稿是否已被正式工程的一次更新覆盖：主文件存在且 mtime 不早于草稿。
 fn is_shadowed_by_main(draft: &Path, project: &Path) -> bool {
-    let Ok(main_meta) = std::fs::metadata(project) else {
-        return false;
-    };
-    let Ok(main_time) = main_meta.modified() else {
-        return false;
-    };
-    let Ok(draft_time) = std::fs::metadata(draft).and_then(|meta| meta.modified()) else {
-        return false;
-    };
+    let main_meta = ok_or_return!(std::fs::metadata(project), false);
+    let main_time = ok_or_return!(main_meta.modified(), false);
+    let draft_time = ok_or_return!(
+        std::fs::metadata(draft).and_then(|meta| meta.modified()),
+        false
+    );
     main_time >= draft_time
 }
 
@@ -377,9 +369,7 @@ pub fn discard_for_project(project_path: &Path) -> Result<(), String> {
 #[must_use]
 pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
     let mut report = SweepReport::default();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return report;
-    };
+    let entries = ok_or_return!(std::fs::read_dir(dir), report);
     let own_draft = draft_path(project_path);
     let prefix = temp_prefix(project_path);
     // ⭐ T-FIX-2005428：草稿与正式工程**字节一致** ⇒ 它只是保存后来不及删掉/
