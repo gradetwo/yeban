@@ -4,7 +4,7 @@ use yeban_model::ops::Op;
 use yeban_model::{EntityId, YebanProjectV1};
 
 fn two_tracks() -> (YebanProjectV1, EntityId, EntityId) {
-    let doc = yeban_model::samples::default_project();
+    let doc = yeban_model::samples::filled_project();
     let ids: Vec<EntityId> = doc
         .tracks
         .keys()
@@ -46,6 +46,71 @@ fn view_projects_folder_depth_and_collapse_state() {
     view.set_track_collapsed(index, true);
     assert!(view.track_collapsed()[index], "视图态写入必须只改这一轨");
     assert_eq!(view.track_folder_depths(), depths, "折叠态不得改深度投影");
+}
+
+#[test]
+fn collapsed_folder_hides_children_and_persists() {
+    let (mut doc, child, parent) = two_tracks();
+    Op::SetTrackFolder {
+        track_id: child,
+        old_folder: None,
+        new_folder: Some(parent),
+    }
+    .apply(&mut doc)
+    .unwrap();
+    Op::SetTrackCollapsed {
+        track_id: parent,
+        old_collapsed: false,
+        new_collapsed: true,
+    }
+    .apply(&mut doc)
+    .unwrap();
+
+    let view = ViewState::from_project(&doc).unwrap();
+    let parent_view = view
+        .tracks
+        .iter()
+        .find(|track| track.id == parent.to_canonical_string())
+        .unwrap();
+    assert!(parent_view.has_children, "父级必须投影出有子轨");
+    assert!(parent_view.folder_collapsed, "折叠态必须来自工程");
+    let child_view = view
+        .tracks
+        .iter()
+        .find(|track| track.id == child.to_canonical_string())
+        .unwrap();
+    assert!(!child_view.visible, "折叠文件夹的子轨必须不可见");
+
+    let json = serde_json::to_string(&doc).unwrap();
+    assert!(
+        json.contains("\"folder_collapsed\":true"),
+        "折叠态必须落盘：{json}"
+    );
+    let reopened: YebanProjectV1 = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        reopened.track(&parent).unwrap().folder_collapsed,
+        Some(true),
+        "重开工程后折叠态必须保持"
+    );
+}
+
+#[test]
+fn expanded_folder_keeps_children_visible() {
+    let (mut doc, child, parent) = two_tracks();
+    Op::SetTrackFolder {
+        track_id: child,
+        old_folder: None,
+        new_folder: Some(parent),
+    }
+    .apply(&mut doc)
+    .unwrap();
+    let view = ViewState::from_project(&doc).unwrap();
+    let child_view = view
+        .tracks
+        .iter()
+        .find(|track| track.id == child.to_canonical_string())
+        .unwrap();
+    assert!(child_view.visible, "未折叠时子轨必须可见");
 }
 
 #[test]

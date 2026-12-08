@@ -702,6 +702,16 @@
         },
         {
           "required": [
+            "SetTrackCollapsed"
+          ],
+          "properties": {
+            "SetTrackCollapsed": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTrackSoloSafe"
           ],
           "properties": {

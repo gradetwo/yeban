@@ -468,7 +468,7 @@ export component ArrangementViewport inherits Rectangle {
     changed focused-track-header-index => {
         root.track-header-focus-changed(root.focused-track-header-index);
     }
-    // 弹出位置是 **ArrangementViewport 局部坐标**（与卷帘右键菜单同款；菜单 250×278，
+    // 弹出位置是 **ArrangementViewport 局部坐标**（与卷帘右键菜单同款；菜单 250×368，
     // 贴边时向内收，不得被窗口边缘裁掉）。
     property <length> track-context-menu-x: 0px;
     property <length> track-context-menu-y: 0px;
@@ -481,7 +481,7 @@ export component ArrangementViewport inherits Rectangle {
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
         root.track-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        root.track-context-menu-y = Math.min(root.height - 278px, Math.max(0px, local-y));
+        root.track-context-menu-y = Math.min(root.height - 368px, Math.max(0px, local-y));
         track-context-popup.show();
     }
 
@@ -614,6 +614,12 @@ export component ArrangementViewport inherits Rectangle {
             root.begin-track-rename();
         } else if kind == "instrument" {
             root.track-instrument-change(root.track-context-track-id, action);
+        } else if kind == "folder-create" {
+            root.track-folder-create();
+        } else if kind == "folder-move-in" {
+            root.track-folder-move-in();
+        } else if kind == "folder-move-out" {
+            root.track-folder-move-out();
         } else {
             // delete / add-midi / add-audio / add-bus 都走**既有** execute-action 表；
             // 右键按下时已经选中目标轨 ⇒ 删轨 / 建轨的落点就是这条轨。
@@ -625,6 +631,13 @@ export component ArrangementViewport inherits Rectangle {
     callback track-volume-change(int, float);
     callback track-rename(int, string);
     callback track-instrument-change(int, string);
+    // T-FIX-2006437：文件夹轨交互（上下文菜单 / 折叠 / 组静音与独奏）。
+    callback track-folder-create();
+    callback track-folder-move-in();
+    callback track-folder-move-out();
+    callback track-folder-toggle(int);
+    callback track-folder-toggle-mute(int);
+    callback track-folder-toggle-solo(int);
     callback mixer-fader-grab(int, length);
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
@@ -2031,6 +2044,8 @@ export component ArrangementViewport inherits Rectangle {
                     y: root.track-ys[idx];
                     height: root.track-heights[idx];
                     width: parent.width;
+                    // T-FIX-2006437：被祖先文件夹折叠的子轨整行隐藏（投影已给出）。
+                    visible: trk.visible;
                     // 选中呈现（裁决甲，Wang 2026-11-17 19:58）：质感三元。
                     // 扁平支 = 十一版形态（八版 Logic 式：七版纯白边框
                     // 作废，选中只由提亮承载——车道底改回蓝调 #1d2333
@@ -2164,6 +2179,31 @@ export component ArrangementViewport inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: space-between;
                                     spacing: 4px;
+                                    // T-FIX-2006437：按文件夹深度缩进；折叠箭头只出现在有子轨的文件夹行。
+                                    padding-left: trk.folder_depth * 12px;
+                                    if trk.has_children : Rectangle {
+                                        width: 14px;
+                                        height: 14px;
+                                        background: transparent;
+                                        accessible-role: button;
+                                        accessible-id: "track-" + idx + "-folder-toggle";
+                                        accessible-label: @tr("折叠或展开文件夹 {}", trk.name);
+                                        accessible-checkable: true;
+                                        accessible-checked: trk.folder_collapsed;
+                                        accessible-action-default => { root.track-folder-toggle(trk.id); }
+                                        Text {
+                                            text: trk.folder_collapsed ? "▸" : "▾";
+                                            font-family: Tokens.font-mono;
+                                            font-size: 11px;
+                                            color: Tokens.skin-text-body;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { root.track-folder-toggle(trk.id); }
+                                        }
+                                    }
                                     if root.rename-track-index == idx : ImeAwareTextInput {
                                         horizontal-stretch: 1;
                                         text <=> root.rename-draft;
@@ -2295,7 +2335,7 @@ export component ArrangementViewport inherits Rectangle {
                                             accessible-label: @tr("轨道 {} 静音", trk.name);
                                             accessible-checkable: true;
                                             accessible-checked: trk.muted;
-                                            accessible-action-default => { root.toggle-mute(trk.id); }
+                                            accessible-action-default => { if trk.has_children { root.track-folder-toggle-mute(trk.id); } else { root.toggle-mute(trk.id); } }
                                             Text {
                                                 text: "M";
                                                 font-family: Tokens.font-mono;
@@ -2307,7 +2347,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             m-btn-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.pointer;
-                                                clicked => { root.toggle-mute(trk.id); }
+                                                clicked => { if trk.has_children { root.track-folder-toggle-mute(trk.id); } else { root.toggle-mute(trk.id); } }
                                                 scroll-event(event) => {
                                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
                                                 }
@@ -2334,7 +2374,7 @@ export component ArrangementViewport inherits Rectangle {
                                             accessible-label: @tr("轨道 {} 独奏", trk.name);
                                             accessible-checkable: true;
                                             accessible-checked: trk.soloed;
-                                            accessible-action-default => { root.toggle-solo(trk.id); }
+                                            accessible-action-default => { if trk.has_children { root.track-folder-toggle-solo(trk.id); } else { root.toggle-solo(trk.id); } }
                                             Text {
                                                 text: "S";
                                                 font-family: Tokens.font-mono;
@@ -2346,7 +2386,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             s-btn-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.pointer;
-                                                clicked => { root.toggle-solo(trk.id); }
+                                                clicked => { if trk.has_children { root.track-folder-toggle-solo(trk.id); } else { root.toggle-solo(trk.id); } }
                                                 scroll-event(event) => {
                                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
                                                 }
@@ -3771,6 +3811,31 @@ export component ArrangementViewport inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: space-between;
                                     spacing: 4px;
+                                    // T-FIX-2006437：按文件夹深度缩进；折叠箭头只出现在有子轨的文件夹行。
+                                    padding-left: trk.folder_depth * 12px;
+                                    if trk.has_children : Rectangle {
+                                        width: 14px;
+                                        height: 14px;
+                                        background: transparent;
+                                        accessible-role: button;
+                                        accessible-id: "track-" + idx + "-folder-toggle";
+                                        accessible-label: @tr("折叠或展开文件夹 {}", trk.name);
+                                        accessible-checkable: true;
+                                        accessible-checked: trk.folder_collapsed;
+                                        accessible-action-default => { root.track-folder-toggle(trk.id); }
+                                        Text {
+                                            text: trk.folder_collapsed ? "▸" : "▾";
+                                            font-family: Tokens.font-mono;
+                                            font-size: 11px;
+                                            color: Tokens.skin-text-body;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { root.track-folder-toggle(trk.id); }
+                                        }
+                                    }
                                     if root.rename-track-index == idx : ImeAwareTextInput {
                                         horizontal-stretch: 1;
                                         text <=> root.rename-draft;
@@ -3895,7 +3960,7 @@ export component ArrangementViewport inherits Rectangle {
                                             accessible-label: @tr("轨道 {} 静音", trk.name);
                                             accessible-checkable: true;
                                             accessible-checked: trk.muted;
-                                            accessible-action-default => { root.toggle-mute(trk.id); }
+                                            accessible-action-default => { if trk.has_children { root.track-folder-toggle-mute(trk.id); } else { root.toggle-mute(trk.id); } }
                                             Text {
                                                 text: "M";
                                                 font-family: Tokens.font-mono;
@@ -3907,7 +3972,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             m-btn-r-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.pointer;
-                                                clicked => { root.toggle-mute(trk.id); }
+                                                clicked => { if trk.has_children { root.track-folder-toggle-mute(trk.id); } else { root.toggle-mute(trk.id); } }
                                                 scroll-event(event) => {
                                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
                                                 }
@@ -3933,7 +3998,7 @@ export component ArrangementViewport inherits Rectangle {
                                             accessible-label: @tr("轨道 {} 独奏", trk.name);
                                             accessible-checkable: true;
                                             accessible-checked: trk.soloed;
-                                            accessible-action-default => { root.toggle-solo(trk.id); }
+                                            accessible-action-default => { if trk.has_children { root.track-folder-toggle-solo(trk.id); } else { root.toggle-solo(trk.id); } }
                                             Text {
                                                 text: "S";
                                                 font-family: Tokens.font-mono;
@@ -3945,7 +4010,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             s-btn-r-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.pointer;
-                                                clicked => { root.toggle-solo(trk.id); }
+                                                clicked => { if trk.has_children { root.track-folder-toggle-solo(trk.id); } else { root.toggle-solo(trk.id); } }
                                                 scroll-event(event) => {
                                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
                                                 }
@@ -4907,7 +4972,7 @@ export component ArrangementViewport inherits Rectangle {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;
         width: Math.max(250px, popup_menu_col.preferred-width + 12px);
-        height: 278px;
+        height: 368px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4931,6 +4996,21 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-track-context-rename";
                     label: @tr("重命名当前选中轨道");
                     activate => { root.activate-track-context-item("rename", ""); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-track-context-folder-create";
+                    label: @tr("+ 新建文件夹轨（收纳当前轨）");
+                    activate => { root.activate-track-context-item("folder-create", ""); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-track-context-folder-move-in";
+                    label: @tr("移入上方文件夹轨");
+                    activate => { root.activate-track-context-item("folder-move-in", ""); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-track-context-folder-move-out";
+                    label: @tr("移出当前文件夹");
+                    activate => { root.activate-track-context-item("folder-move-out", ""); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-track-context-delete";

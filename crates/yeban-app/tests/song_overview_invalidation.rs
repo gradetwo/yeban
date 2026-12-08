@@ -144,6 +144,7 @@ fn empty_project_shows_empty_state_and_adding_notes_invalidates_to_waiting_then_
         armed: None,
         frozen: None,
         folder_id: None,
+        folder_collapsed: None,
         color: None,
         sampler: None,
         preset: None,

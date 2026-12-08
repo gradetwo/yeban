@@ -1490,6 +1490,19 @@ pub enum Op {
         /// 修改后的父级（`None` = 根轨）。
         new_folder: Option<EntityId>,
     },
+    /// 设置音轨作为文件夹时的**折叠态**（`TrackV3::folder_collapsed`，T-FIX-2006437）。
+    ///
+    /// ⚠ 纯显示状态，零音频语义：只决定编排视图里该文件夹的子轨是否收起。
+    /// 与 [`Op::SetTrackFolder`] 同族，随工程保存 / 重开保持；`false` 归一到
+    /// `None`（缺省即展开，落盘回到默认形状）。
+    SetTrackCollapsed {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前的折叠态（`None` 视作 `false`）。
+        old_collapsed: bool,
+        /// 修改后的折叠态。
+        new_collapsed: bool,
+    },
     /// 设置音轨**录音就绪**（arm，[`TrackV3::armed`]；T-FIX-2005076）。
     ///
     /// 与 [`Op::SetTrackMute`] / [`Op::SetTrackSolo`] 同族：
@@ -2050,6 +2063,7 @@ impl Op {
             Self::SetTrackSolo { .. } => "SetTrackSolo",
             Self::SetTrackSoloSafe { .. } => "SetTrackSoloSafe",
             Self::SetTrackFolder { .. } => "SetTrackFolder",
+            Self::SetTrackCollapsed { .. } => "SetTrackCollapsed",
             Self::SetTrackArmed { .. } => "SetTrackArmed",
             Self::SetTrackFrozen { .. } => "SetTrackFrozen",
             Self::SetTrackDelay { .. } => "SetTrackDelay",
@@ -3127,6 +3141,16 @@ impl Op {
                         }
                         cursor = doc.tracks.get(&id).and_then(|track| track.folder_id);
                     }
+                }
+                Ok(())
+            }
+            Self::SetTrackCollapsed {
+                track_id,
+                old_collapsed,
+                ..
+            } => {
+                if doc.track(track_id)?.folder_collapsed.unwrap_or(false) != *old_collapsed {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
                 }
                 Ok(())
             }
@@ -4416,6 +4440,15 @@ impl Op {
                 old_folder: *new_folder,
                 new_folder: *old_folder,
             },
+            Self::SetTrackCollapsed {
+                track_id,
+                old_collapsed,
+                new_collapsed,
+            } => Self::SetTrackCollapsed {
+                track_id: *track_id,
+                old_collapsed: *new_collapsed,
+                new_collapsed: *old_collapsed,
+            },
             Self::SetTrackArmed {
                 track_id,
                 old_armed,
@@ -5180,6 +5213,16 @@ impl Op {
                 ..
             } => {
                 doc.track_mut(track_id)?.folder_id = *new_folder;
+                Ok(())
+            }
+            // 只写显示折叠态一个字段：`false` 归一到 `None`，缺省即展开。
+            Self::SetTrackCollapsed {
+                track_id,
+                new_collapsed,
+                ..
+            } => {
+                doc.track_mut(track_id)?.folder_collapsed =
+                    if *new_collapsed { Some(true) } else { None };
                 Ok(())
             }
             // 只写那**一个**待录字段：⛔ 不碰 `mute` / `solo` / 音量 / 路由，
@@ -6480,6 +6523,12 @@ mod tests {
                 track_id: f.bass,
                 old_folder: None,
                 new_folder: Some(f.lead),
+            },
+            // T-FIX-2006437：文件夹折叠态与 folder_id 同族，随工程落盘。
+            Op::SetTrackCollapsed {
+                track_id: f.lead,
+                old_collapsed: false,
+                new_collapsed: true,
             },
             Op::SetTrackDelay {
                 track_id: f.lead,
@@ -13734,7 +13783,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 82] = [
+        const FROZEN: [(&str, &[&str]); 83] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13813,6 +13862,7 @@ mod tests {
             ("SetTrackSolo", &["tracks"]),
             ("SetTrackSoloSafe", &["tracks"]),
             ("SetTrackFolder", &["tracks"]),
+            ("SetTrackCollapsed", &["tracks"]),
             ("SetTrackArmed", &["tracks"]),
             ("SetTrackFrozen", &["tracks"]),
             ("SetTrackTune", &["tracks"]),
@@ -14025,7 +14075,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 82] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 83] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -14110,6 +14160,7 @@ mod tests {
             ("SetTrackSolo", &["solo"]),
             ("SetTrackSoloSafe", &["solo_safe"]),
             ("SetTrackFolder", &["folder_id"]),
+            ("SetTrackCollapsed", &["folder_collapsed"]),
             ("SetTrackArmed", &["armed"]),
             ("SetTrackFrozen", &["frozen"]),
             ("SetTrackTune", &["tune_offset_cents"]),

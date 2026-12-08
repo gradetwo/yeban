@@ -1761,6 +1761,12 @@ pub struct TrackView {
     /// T-FIX-2005608：在父子森林中的深度（根轨 = 0）。
     /// 由 `from_project` 沿 `folder_id` 链算一次，界面只读。
     pub folder_depth: usize,
+    /// T-FIX-2006437：该轨是否有直接子轨（界面据此显示折叠箭头）。
+    pub has_children: bool,
+    /// T-FIX-2006437：该轨作为文件夹时是否折叠（`TrackV3::folder_collapsed`）。
+    pub folder_collapsed: bool,
+    /// T-FIX-2006437：该轨当前是否被祖先文件夹折叠隐藏（自身折叠不影响自身）。
+    pub visible: bool,
     /// 录音就绪（`TrackV3::is_armed()`，T-FIX-2005076）。
     ///
     /// **模型投影**，⛔ 不是界面开关的第二份状态：编排行与混音台的 R 按钮只读它，
@@ -3224,6 +3230,8 @@ pub enum NewTrackKind {
     Audio,
     /// 辅助返回轨（[`TrackKind::AuxReturn`]）—— 建完之后"新建发送"才可能可用。
     AuxReturn,
+    /// 文件夹轨（T-FIX-2006437）：MIDI 种类、无默认乐器，只作为子轨的显示父级。
+    Folder,
 }
 
 impl NewTrackKind {
@@ -3234,6 +3242,7 @@ impl NewTrackKind {
             Self::Midi => TrackKind::Midi,
             Self::Audio => TrackKind::Audio,
             Self::AuxReturn => TrackKind::AuxReturn,
+            Self::Folder => TrackKind::Midi,
         }
     }
 
@@ -3247,6 +3256,7 @@ impl NewTrackKind {
         match self {
             Self::Midi | Self::Audio => RoutingKind::TrackToBus,
             Self::AuxReturn => RoutingKind::BusToMaster,
+            Self::Folder => RoutingKind::TrackToBus,
         }
     }
 
@@ -3256,6 +3266,7 @@ impl NewTrackKind {
             Self::Midi => "MIDI",
             Self::Audio => "Audio",
             Self::AuxReturn => "Aux",
+            Self::Folder => "Folder",
         }
     }
 }
@@ -7711,7 +7722,7 @@ impl ViewState {
             ticks_per_pixel,
             bar_length_ticks: bar_ticks,
             content_end_tick: end_tick,
-            collapsed: vec![false; tracks.len()],
+            collapsed: tracks.iter().map(|track| track.folder_collapsed).collect(),
             tracks,
             master,
             clips,
@@ -9830,6 +9841,25 @@ fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: 
     }
 }
 
+/// T-FIX-2006437：这条轨是否被某个祖先文件夹的折叠态隐藏。
+///
+/// 自身折叠不隐藏自身（只隐藏子树）；父链成环时按模型长度封顶，绝不无限循环。
+#[must_use]
+pub fn track_hidden_by_folder(project: &YebanProjectV1, track: &TrackV3) -> bool {
+    let mut cursor = track.folder_id;
+    for _ in 0..project.tracks.len() {
+        let Some(parent_id) = cursor else { break };
+        let Some(parent) = project.tracks.get(&parent_id) else {
+            break;
+        };
+        if parent.folder_collapsed.unwrap_or(false) {
+            return true;
+        }
+        cursor = parent.folder_id;
+    }
+    false
+}
+
 /// 投影一条轨道。
 ///
 /// `row` 是这条轨道在编排视图里的行几何（`None` = 主总线，它没有编排行）。
@@ -9908,6 +9938,12 @@ fn track_view(
             }
             depth
         },
+        has_children: project
+            .tracks
+            .values()
+            .any(|item| item.folder_id == Some(track.id)),
+        folder_collapsed: track.folder_collapsed.unwrap_or(false),
+        visible: !track_hidden_by_folder(project, track),
         armed: track.is_armed(),
         sampler_path: track.sampler.as_ref().map(|binding| binding.path.clone()),
         sampler_octave_override: track

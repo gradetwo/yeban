@@ -3112,6 +3112,317 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// T-FIX-2006437：轨道文件夹的写入口（创建 / 移入 / 移出 / 折叠 / 文件夹级 M/S）。
+///
+/// 全部落点都是既有 `Op`：`AddTrack`（新文件夹轨）、`SetTrackFolder`（移入/移出）
+/// 与 `SetTrackMute` / `SetTrackSolo`（组开关，一次提交一批）。
+pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+
+    ui.on_track_folder_create({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Some(selected_text) = selected_track_id(&ui) else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            let Ok(selected_id) = selected_text.parse::<EntityId>() else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            let Some(selected) = project.tracks.get(&selected_id) else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            let Some(position) = project
+                .display_track_ids()
+                .iter()
+                .position(|id| *id == selected_id)
+            else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            let Ok(mut ops) =
+                crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Folder)
+            else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            let mut folder_id = None;
+            for op in &mut ops {
+                if let yeban_model::ops::Op::AddTrack { track, index } = op {
+                    *index = Some(position);
+                    folder_id = Some(track.id);
+                }
+            }
+            let Some(folder_id) = folder_id else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            let old_parent = selected.folder_id;
+            if old_parent.is_some() {
+                ops.push(yeban_model::ops::Op::SetTrackFolder {
+                    track_id: folder_id,
+                    old_folder: None,
+                    new_folder: old_parent,
+                });
+            }
+            ops.push(yeban_model::ops::Op::SetTrackFolder {
+                track_id: selected_id,
+                old_folder: old_parent,
+                new_folder: Some(folder_id),
+            });
+            if old_parent
+                .and_then(|id| project.tracks.get(&id))
+                .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
+            {
+                ops.push(yeban_model::ops::Op::SetTrackCollapsed {
+                    track_id: old_parent.expect("已确认父级存在"),
+                    old_collapsed: true,
+                    new_collapsed: false,
+                });
+            }
+            if port
+                .commit_ops(now_ms(), "create folder track", ops)
+                .is_err()
+            {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_move_in({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Some(track_id) =
+                selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
+            else {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            };
+            let Some(track) = project.tracks.get(&track_id) else {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            };
+            let order = project.display_track_ids();
+            let Some(position) = order.iter().position(|id| *id == track_id) else {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            };
+            let Some(parent_id) = order[..position].iter().rev().copied().find(|candidate| {
+                project
+                    .tracks
+                    .values()
+                    .any(|item| item.folder_id == Some(*candidate))
+            }) else {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            };
+            if track.folder_id == Some(parent_id) {
+                return;
+            }
+            let mut ops = vec![yeban_model::ops::Op::SetTrackFolder {
+                track_id,
+                old_folder: track.folder_id,
+                new_folder: Some(parent_id),
+            }];
+            if project
+                .tracks
+                .get(&parent_id)
+                .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
+            {
+                ops.push(yeban_model::ops::Op::SetTrackCollapsed {
+                    track_id: parent_id,
+                    old_collapsed: true,
+                    new_collapsed: false,
+                });
+            }
+            if port
+                .commit_ops(now_ms(), "move track into folder", ops)
+                .is_err()
+            {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_move_out({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Some(track_id) =
+                selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
+            else {
+                report_rejected(&ui, "移出文件夹");
+                return;
+            };
+            let Some(track) = project.tracks.get(&track_id) else {
+                report_rejected(&ui, "移出文件夹");
+                return;
+            };
+            let Some(old_parent) = track.folder_id else {
+                return;
+            };
+            let op = yeban_model::ops::Op::SetTrackFolder {
+                track_id,
+                old_folder: Some(old_parent),
+                new_folder: None,
+            };
+            if port
+                .commit_ops(now_ms(), "move track out of folder", vec![op])
+                .is_err()
+            {
+                report_rejected(&ui, "移出文件夹");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_toggle({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(track_id) = track_id_at(&ui, id.saturating_sub(1)) else {
+                return;
+            };
+            let Ok(track_id) = track_id.parse::<EntityId>() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Some(track) = project.tracks.get(&track_id) else {
+                return;
+            };
+            let old_collapsed = track.folder_collapsed.unwrap_or(false);
+            let op = yeban_model::ops::Op::SetTrackCollapsed {
+                track_id,
+                old_collapsed,
+                new_collapsed: !old_collapsed,
+            };
+            if port
+                .commit_ops(now_ms(), "toggle folder collapse", vec![op])
+                .is_err()
+            {
+                report_rejected(&ui, "折叠文件夹");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_toggle_mute({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32| {
+            if let Some(ui) = weak.upgrade() {
+                toggle_folder_switch(&ui, &port, id, true);
+            }
+        }
+    });
+    ui.on_track_folder_toggle_solo({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32| {
+            if let Some(ui) = weak.upgrade() {
+                toggle_folder_switch(&ui, &port, id, false);
+            }
+        }
+    });
+}
+
+/// 文件夹级 M/S：把目标值一次性写到文件夹自身与全部后代轨（同一撤销批）。
+fn toggle_folder_switch(ui: &MainWindow, port: &UndoPort, id: i32, mute: bool) {
+    let Some(track_id) = track_id_at(ui, id.saturating_sub(1)) else {
+        return;
+    };
+    let Ok(track_id) = track_id.parse::<EntityId>() else {
+        return;
+    };
+    let Some(project) = port.try_project() else {
+        return;
+    };
+    let Some(folder) = project.tracks.get(&track_id) else {
+        return;
+    };
+    let target = if mute { !folder.mute } else { !folder.solo };
+    let mut targets = vec![track_id];
+    let mut cursor = 0;
+    while cursor < targets.len() {
+        let parent = targets[cursor];
+        for (child_id, child) in &project.tracks {
+            if child.folder_id == Some(parent) && !targets.contains(child_id) {
+                targets.push(*child_id);
+            }
+        }
+        cursor += 1;
+    }
+    let mut ops = Vec::new();
+    for id in targets {
+        let Some(track) = project.tracks.get(&id) else {
+            continue;
+        };
+        if mute && track.mute != target {
+            ops.push(yeban_model::ops::Op::SetTrackMute {
+                track_id: id,
+                old_mute: track.mute,
+                new_mute: target,
+            });
+        } else if !mute && track.solo != target {
+            ops.push(yeban_model::ops::Op::SetTrackSolo {
+                track_id: id,
+                old_solo: track.solo,
+                new_solo: target,
+            });
+        }
+    }
+    if ops.is_empty() {
+        return;
+    }
+    let label = if mute { "folder mute" } else { "folder solo" };
+    if port.commit_ops(now_ms(), label, ops).is_err() {
+        report_rejected(
+            ui,
+            if mute {
+                "文件夹静音"
+            } else {
+                "文件夹独奏"
+            },
+        );
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
 /// 轨道重命名：从界面（编曲视图或混音台）提交 `Op::SetTrackName`。
 pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
@@ -58421,6 +58732,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_vst3_catalog(ui);
     wire_arrangement_hscroll(ui, port);
     wire_track_rename(ui, port);
+    wire_track_folders(ui, port);
     wire_clip_rename(ui, port);
     wire_clip_gain_apply(ui, port);
     wire_track_arm(ui);
@@ -58458,6 +58770,7 @@ pub fn rewire_aether_actions_after_project_switch(
     // 混音台写入面（MUTE/SOLO/推子）闭包着 `UndoPort`，也必须换成换工程后的新端口；
     // 否则 aether 层的 `on_track_toggle_mute` 会转发给旧端口上的 `on_mixer_mute_toggle`。
     wire_mixer_edit(ui, &port);
+    wire_track_folders(ui, &port);
     set_input_monitor_port(&port);
     wire_aether_actions(ui, port, engine, view, picker);
 }
@@ -60534,6 +60847,11 @@ fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
                 solo_safe: trk.solo_safe,
                 // T-FIX-2012329：极性反转来自模型投影（`TrackV3::invert_polarity`）。
                 polarity_inverted: trk.invert_polarity,
+                // T-FIX-2006437：文件夹树投影（深度 / 子轨 / 折叠态）。
+                folder_depth: i32::try_from(trk.folder_depth).unwrap_or(i32::MAX),
+                has_children: trk.has_children,
+                folder_collapsed: trk.folder_collapsed,
+                visible: trk.visible,
                 // ⭐ T-FIX-2005076：待录来自**模型投影**（`TrackV3::is_armed`），
                 // ⛔ 不再是写死的 `false` —— 那一行让 R 键永远不红，正是本单的现场。
                 armed: trk.armed,

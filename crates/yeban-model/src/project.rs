@@ -2098,6 +2098,14 @@ pub struct TrackV3 {
     /// [ADR-0001 D43 对 `Option<T>` 的豁免]。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_id: Option<EntityId>,
+    /// 该轨作为文件夹时是否折叠（**仅界面语义**，T-FIX-2006437）。
+    ///
+    /// `None` 是**一等状态**（"展开 / 不是文件夹"），保留 `#[serde(default)]`
+    /// [ADR-0001 D43 对 `Option<T>` 的豁免]，并与 `skip_serializing_if` 对偶
+    /// ⇒ **默认（展开）的工程逐字节不变**：本字段为 `None` 时**不落盘**。
+    /// 只有 [`crate::ops::Op::SetTrackCollapsed`] 写它，且只在折叠时写 `Some(true)`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_collapsed: Option<bool>,
     /// 界面色标。
     ///
     /// `None` 是**一等状态**（"不设色，投影时回退品牌分支 `#2C3A63`"），保留 `#[serde(default)]`
@@ -2176,6 +2184,7 @@ impl Default for TrackV3 {
             armed: None,
             frozen: None,
             folder_id: None,
+            folder_collapsed: None,
             color: None,
             sampler: None,
             preset: None,

@@ -1515,6 +1515,12 @@ export struct TrackData {
     solo_safe: bool,
     // T-FIX-2012329：极性反转（`TrackV3::invert_polarity`）——与 `muted` 分开显示。
     polarity_inverted: bool,
+    // T-FIX-2006437：文件夹树（显示父级深度 0 = 根；是否有子轨；本文件夹是否折叠）。
+    folder_depth: int,
+    has_children: bool,
+    folder_collapsed: bool,
+    /// 被祖先文件夹折叠隐藏（T-FIX-2006437）。
+    visible: bool,
     armed: bool,
     insert1: string,
     insert2: string,

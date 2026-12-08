@@ -437,6 +437,13 @@ export component MainWindow inherits Window {
     callback track-selected(int);
     callback track-toggle-mute(int);
     callback track-toggle-solo(int);
+    // T-FIX-2006437：轨道文件夹（创建 / 移入 / 移出 / 折叠 / 组 M/S）。
+    callback track-folder-create();
+    callback track-folder-move-in();
+    callback track-folder-move-out();
+    callback track-folder-toggle(int);
+    callback track-folder-toggle-mute(int);
+    callback track-folder-toggle-solo(int);
     // T-FIX-2005645：独奏安全切换（与独奏分开；走 Op::SetTrackSoloSafe）。
     callback track-solo-safe-toggle(int);
     // T-FIX-2012329：通道条 Ø 极性反转（走 Op::SetTrackPolarity）。
@@ -3186,6 +3193,12 @@ export component MainWindow inherits Window {
                     automation-lane-drag-release(gx, gy, dx, dy) => { root.automation-lane-drag-release(gx, gy, dx, dy); }
                     toggle-mute(t-id) => { root.track-toggle-mute(t-id); }
                     toggle-solo(t-id) => { root.track-toggle-solo(t-id); }
+                    track-folder-create() => { root.track-folder-create(); }
+                    track-folder-move-in() => { root.track-folder-move-in(); }
+                    track-folder-move-out() => { root.track-folder-move-out(); }
+                    track-folder-toggle(t-id) => { root.track-folder-toggle(t-id); }
+                    track-folder-toggle-mute(t-id) => { root.track-folder-toggle-mute(t-id); }
+                    track-folder-toggle-solo(t-id) => { root.track-folder-toggle-solo(t-id); }
                     toggle-solo-safe(t-id) => { root.track-solo-safe-toggle(t-id); }
                     toggle-arm(t-id) => { root.track-toggle-arm(t-id); }
                     add-track() => { root.track-add-requested(); }

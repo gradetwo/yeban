@@ -412,6 +412,13 @@
               "null"
             ]
           },
+          "folder_collapsed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether this track's folder subtree is collapsed in the arrangement view. Null or an absent key means expanded; the writer only emits true."
+          },
           "color": {
             "type": [
               "string",

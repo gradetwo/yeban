@@ -1055,6 +1055,7 @@ pub fn demo_project() -> YebanProjectV1 {
                 armed: None,
                 frozen: None,
                 folder_id: None,
+                folder_collapsed: None,
                 color: track_colors[slot].map(str::to_owned),
                 sampler: None,
                 preset: None,

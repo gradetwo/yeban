@@ -1599,6 +1599,16 @@ impl ElementRegistry {
                 &format!("轨道 {} 录音准备", track.name),
                 false,
             );
+            // T-FIX-2006437：有子轨的文件夹行才有折叠/展开按钮。
+            if track.has_children {
+                registry.add(
+                    &format!("track-{track_index}-folder-toggle"),
+                    ElementKind::Button,
+                    "arrangement.slint",
+                    &format!("轨道 {} 折叠或展开文件夹", track.name),
+                    false,
+                );
+            }
             // 轨道色标：标签携带**规范化**的 `#RRGGBB`（非法 / 缺失已在投影层回退）。
             // 它让"投影 ↔ 控件树"的色标一致性在纯 Rust 侧与 Tier-1 运行时树两侧都能断言
             // （`[UI-A11Y-004]` 的色标纪律；见 docs/ledger/app-completion-notes.md §2）。
@@ -6155,6 +6165,18 @@ impl ElementRegistry {
                 "编曲轨道头右键菜单：重命名当前选中轨道",
             ),
             (
+                "arrangement-track-context-folder-create",
+                "编曲轨道头右键菜单：新建文件夹轨并收纳当前轨",
+            ),
+            (
+                "arrangement-track-context-folder-move-in",
+                "编曲轨道头右键菜单：移入上方文件夹轨",
+            ),
+            (
+                "arrangement-track-context-folder-move-out",
+                "编曲轨道头右键菜单：移出当前文件夹",
+            ),
+            (
                 "arrangement-track-context-delete",
                 "编曲轨道头右键菜单：删除当前选中轨道",
             ),
@@ -7129,6 +7151,30 @@ mod tests {
 
         let registries = [
             registry(),
+            // T-FIX-2006437：文件夹行的 `track-{i}-folder-toggle` 只在有子轨时实例化；
+            // 默认 / filled 夹具都没有 folder_id ⇒ 补一份真实父子夹具进对账面。
+            ElementRegistry::from_view(&{
+                let mut with_folder = yeban_model::samples::filled_project();
+                let ids: Vec<_> = with_folder
+                    .tracks
+                    .keys()
+                    .copied()
+                    .filter(|id| *id != with_folder.master_bus_track_id)
+                    .collect();
+                let child = ids[0];
+                let parent = ids[1];
+                with_folder
+                    .tracks
+                    .get_mut(&child)
+                    .expect("夹具子轨存在")
+                    .folder_id = Some(parent);
+                with_folder
+                    .tracks
+                    .get_mut(&parent)
+                    .expect("夹具父轨存在")
+                    .folder_collapsed = Some(true);
+                ViewState::from_project(&with_folder).expect("文件夹夹具必须能投影")
+            }),
             // ⭐ 任务单 `#159`：`demo_project` 里**没有**发送（也没有 `AuxReturn` 轨），
             // 而 `filled_project` 有一条真实的 `SendToAux` 边 ⇒ 发送行的动态模板
             // （`send-{i}-row` / `-gain-slider` / `-gain-value`）只会在后者实例化。

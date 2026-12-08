@@ -108,6 +108,7 @@ fn big_project() -> YebanProjectV1 {
             armed: None,
             frozen: None,
             folder_id: None,
+            folder_collapsed: None,
             color: None,
             sampler: None,
             preset: None,

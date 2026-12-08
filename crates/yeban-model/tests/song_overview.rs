@@ -455,6 +455,7 @@ fn section_markers_follow_the_time_signature_map() {
 fn huge_loop_expansion_fails_loudly_while_normal_loop_still_maps() {
     let normal = fixture_project();
     let score = score_input_from_project(&normal).expect("正常循环应可投影");
+    assert!(score.notes.len() >= 2, "正常循环至少应有两遍音符");
     // 下界（R56）：先钉死谱面非空，否则下面的 `.any()` 在空集合上恒假、失败原因失真。
     assert!(
         !score.notes.is_empty(),
