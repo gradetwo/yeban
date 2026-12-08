@@ -1256,11 +1256,11 @@ pub fn pick_named_device_index(names: &[String], want: &str) -> Option<usize> {
 /// 只是枚举器来自自研腿）。留着它是因为输入腿与非 Windows 输出腿仍走 cpal。
 #[cfg(not(windows))]
 fn select_output_device(host: &Host, want_name: Option<&str>) -> Result<Device, DeviceError> {
-    let Some(want) = want_name else {
-        return host
-            .default_output_device()
-            .ok_or(DeviceError::NoDefaultOutputDevice);
-    };
+    let want = some_or_return!(
+        want_name,
+        host.default_output_device()
+            .ok_or(DeviceError::NoDefaultOutputDevice)
+    );
     let devices: Vec<Device> = host.output_devices()?.collect();
     let names: Vec<String> = devices.iter().map(ToString::to_string).collect();
     let picked =
@@ -1277,11 +1277,11 @@ fn select_output_device(host: &Host, want_name: Option<&str>) -> Result<Device, 
 /// 只是方向换成输入（缺失默认 ⇒ [`DeviceError::NoDefaultInputDevice`]；
 /// 指定名不在场 ⇒ [`DeviceError::NamedInputDeviceUnavailable`]）。
 fn select_input_device(host: &Host, want_name: Option<&str>) -> Result<Device, DeviceError> {
-    let Some(want) = want_name else {
-        return host
-            .default_input_device()
-            .ok_or(DeviceError::NoDefaultInputDevice);
-    };
+    let want = some_or_return!(
+        want_name,
+        host.default_input_device()
+            .ok_or(DeviceError::NoDefaultInputDevice)
+    );
     let devices: Vec<Device> = host.input_devices()?.collect();
     let names: Vec<String> = devices.iter().map(ToString::to_string).collect();
     let picked =
@@ -1972,9 +1972,7 @@ mod backend {
         // `CO_E_NOTINITIALIZED(0x800401F0)`。cpal 自己会 `CoInitializeEx`，所以这条
         // 错误在 251 的 cpal 腿上一直被掩盖着；自研 WASAPI 腿（[`wasapi_output`]）
         // 不自己初始化、直接吃这条线程的公寓，于是第一次就把它撞出来了。
-        let Ok(_apartment) = apartment::Apartment::bind() else {
-            return;
-        };
+        let _apartment = ok_or_return!(apartment::Apartment::bind());
         ON_BACKEND.with(|flag| flag.set(true));
         loop {
             serve_sessions(sessions);
@@ -2293,9 +2291,7 @@ pub fn callback_gap_frames(
     expected_frames: usize,
     sample_rate: u32,
 ) -> u64 {
-    let Some(previous) = previous_playback else {
-        return 0;
-    };
+    let previous = some_or_return!(previous_playback, 0);
     callback_gap_frames_for(
         playback.checked_duration_since(previous),
         expected_frames,
@@ -2320,12 +2316,8 @@ pub fn callback_gap_frames_for(
     expected_frames: usize,
     sample_rate: u32,
 ) -> u64 {
-    let Some(elapsed) = elapsed else {
-        return 0;
-    };
-    let Ok(expected_frames) = u64::try_from(expected_frames) else {
-        return 0;
-    };
+    let elapsed = some_or_return!(elapsed, 0);
+    let expected_frames = ok_or_return!(u64::try_from(expected_frames), 0);
     if expected_frames == 0 || sample_rate == 0 {
         return 0;
     }
@@ -3484,11 +3476,12 @@ fn select_test_tone_config(
         .copied()
         .filter(|range| range.sample_format() == SampleFormat::F32 && range.max_sample_rate() > 0)
         .collect();
-    let Some(first) = f32_ranges.first().copied() else {
-        return Err(DeviceError::UnsupportedSampleFormat {
+    let first = some_or_return!(
+        f32_ranges.first().copied(),
+        Err(DeviceError::UnsupportedSampleFormat {
             format: default_config.sample_format(),
-        });
-    };
+        })
+    );
 
     let preferred_rate = default_config.sample_rate().max(1);
     let preferred_channels = default_config.channels();
@@ -4497,9 +4490,8 @@ mod tests {
         let fresh = std::thread::spawn(|| {
             let _apartment = apartment::Apartment::bind().expect("MTA");
             let host = cpal::default_host();
-            let Some(device) = host.default_output_device() else {
-                return "no default device".to_owned();
-            };
+            let device =
+                some_or_return!(host.default_output_device(), "no default device".to_owned());
             let config = match device.default_output_config() {
                 Ok(config) => config,
                 Err(error) => return format!("default_output_config: {error}"),
