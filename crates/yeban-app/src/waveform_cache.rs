@@ -13,10 +13,11 @@
 //!    拿不到端口，因此**泵**（`host::pump_waveform_analysis`）在心跳里把
 //!    「哈希 + 字节」成批递进来，投影层只按哈希查缓存。
 //! 2. **不许阻塞界面**：解码在**后台线程**上做（一批一个线程，⛔ 不并发两批）；
-//!    UI 线程只做「取结果 / 查表 / 降采样」这些内存操作。
-//! 3. **算一次就够**：每份资产只解一次，结果按最高分辨率（[`ENVELOPE_BINS`] 个 bin 的
-//!    `|sample|` 最大值）存住；界面要多少根竖条都从这份包络**降采样**
-//!    （[`downsample`]）得出。内容寻址 ⇒ 同哈希必同字节 ⇒ 同哈希必同包络。
+//!    UI 线程只做「取结果 / 查表 / 投影」这些内存操作。
+//! 3. **算一次就够**：每份资产只解一次，结果按多分辨率 min/max **峰值金字塔**
+//!    （最细层 [`BASE_BUCKET_FRAMES`] 帧/桶，逐层两两合并）存住；界面要多少根竖条
+//!    都从这份金字塔按像素选层投影（[`project_span`]）得出。内容寻址 ⇒ 同哈希必
+//!    同字节 ⇒ 同哈希必同包络。磁盘缓存（[`DISK_VERSION`]）存同一份金字塔。
 //!
 //! ## 诚实降级（⛔ 不许画假波形）
 //!
@@ -35,12 +36,30 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use crate::bridge::compute_waveform_peaks;
-
-/// 包络的最高分辨率（bin 数）。
+/// 峰值金字塔**最细一层**的桶大小（帧）。
 ///
-/// 一份资产只解码一次，结果按这个分辨率存住；界面要多少根竖条都从这份包络降采样。
-/// 取 1024 是因为它比最宽的片段（`host` 的柱数上限 200）还细一档 —— 再高只是内存开销。
+/// ⭐ T-FIX-2012352：单层 1024 bin 在分钟级资产上是「几十秒一个桶」，放大到 1 秒窗
+/// 只能把粗包络拉伸充数。现在每份资产按**至多** `256` 帧（48 kHz 约 5.3 ms）建
+/// **最细一层**，再逐层两两合并成 min/max 金字塔 ⇒ 1 秒窗仍有约 190 个真实桶；
+/// 短素材（或内存闸下）桶更细（见 [`build_envelope`] 的桶宽公式），⛔ 不硬凑 256。
+pub const BASE_BUCKET_FRAMES: usize = 256;
+
+/// 最细一层的桶数上限（内存闸）。超过 ⇒ 按 `ceil(frames / MAX_BASE_BINS)` 放大桶，
+/// 保证每份资产的金字塔 ≤ 约 131 072 × 2 个 `f32`（1 MiB 上限）。
+const MAX_BASE_BINS: usize = 131_072;
+
+/// 最细一层的桶宽下限（帧）。短素材不放宽到 1 帧/桶：16 帧（48 kHz 0.33 ms）
+/// 已远细于任何屏幕像素，⛔ 用内存换看不见的精度。
+const MIN_BASE_BUCKET_FRAMES: usize = 16;
+
+/// 峰值模型的**节点上限**（每段片段最多投这么多根柱）。
+///
+/// 与 `host::waveform_bins_for_width` 的 `8..=200` 同一个上限：柱数只由**像素宽度**
+/// 决定，⛔ 不随资产长度增长；金字塔只决定"每根柱子里有多少真实桶"。
+pub const MAX_PEAK_NODES: usize = 200;
+
+/// 历史常量（T-FIX-1439 / 102 的单层包络口径）。保留名字只为既有引用可编译；
+/// ⭐ T-FIX-2012352 起**不再用它建包络**（金字塔的最细层见 [`BASE_BUCKET_FRAMES`]）。
 pub const ENVELOPE_BINS: usize = 1024;
 
 /// 包络缓存的上限（条目数）。超了整表清空：包络是**可重算的派生量**，
@@ -48,9 +67,12 @@ pub const ENVELOPE_BINS: usize = 1024;
 const MAX_CACHED_ASSETS: usize = 512;
 
 /// 磁盘缓存魔数 + 版本。版本/形状变化时必须递增版本，旧文件按“版本不符”响亮降级。
+/// v2（⭐ T-FIX-2014356）：与金字塔协调后存**全部层级**（最细层起）；v1 的 1024 bin
+/// 单层包络无法重建 min/max 层级 ⇒ 版本不符即响亮丢弃、后台重解码（见 [`load_from_disk`]）。
 const DISK_MAGIC: &[u8; 8] = b"YEBWF001";
-const DISK_VERSION: u16 = 1;
-/// 头部：magic 8 + version 2 + bins 2 + frames 8 + payload_len 8。
+const DISK_VERSION: u16 = 2;
+/// 头部：magic 8 + version 2 + levels 2 + frames 8 + payload_len 8。
+/// payload：每层依次 `bucket u32 + count u32 + mins[count] f32 + maxs[count] f32`。
 const DISK_HEADER_BYTES: usize = 28;
 const DISK_CHECKSUM_BYTES: usize = 8;
 const DISK_FILE_SUFFIX: &str = "wfc";
@@ -63,14 +85,24 @@ static DISK_DIR_WARNED: AtomicBool = AtomicBool::new(false);
 static CACHE_DIR_OVERRIDE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// 一份已分析的资产包络：最高分辨率峰值 + 解码得到的**总帧数**。
+/// 峰值金字塔的一层：每桶一个 **min** 与一个 **max**（`|sample|` 之前的带符号极值）。
 ///
-/// 帧数是审计 102 F5 切段的比例尺：`source_start_samples` / 消费帧数按
-/// `frame * ENVELOPE_BINS / frames` 映射到包络 bin。⛔ 没有它就只能画整段资产，
-/// 切分右半段的波形会与播放区间不一致。
+/// `bucket` 是这一层的桶宽（帧）；`mins[i]` / `maxs[i]` 覆盖
+/// `[i × bucket, (i+1) × bucket)`。层与层之间严格两两合并（层 k+1 的桶宽是层 k 的 2 倍）。
+#[derive(Clone, Debug, PartialEq)]
+struct Level {
+    bucket: usize,
+    mins: Vec<f32>,
+    maxs: Vec<f32>,
+}
+
+/// 一份已分析的资产：多分辨率 min/max 金字塔 + 解码得到的**总帧数**。
+///
+/// 帧数是审计 102 F5 切段的比例尺：`source_start_samples` / 消费帧数按帧映射到桶。
+/// `levels[0]` 最细（[`BASE_BUCKET_FRAMES`]），最后一层只有 1 个桶（全局 min/max）。
 #[derive(Clone, Debug, PartialEq)]
 struct Envelope {
-    peaks: Vec<f32>,
+    levels: Vec<Level>,
     frames: u64,
 }
 
@@ -99,10 +131,10 @@ fn store() -> MutexGuard<'static, Store> {
     }
 }
 
-/// 某个资产在 `bins` 个 bin 上的峰值（未分析 / 解不出来 ⇒ 空，界面保持「示意」）。
+/// 某个资产在 `bins` 个节点上的峰值（未分析 / 解不出来 ⇒ 空，界面保持「示意」）。
 ///
 /// `bins` 由调用方按块的**像素宽度**给（`host::waveform_bins_for_width`），
-/// 内部夹到 `[1, ENVELOPE_BINS]`：包络已是最高分辨率，再多要没有信息。
+/// 内部夹到 `1..=MAX_PEAK_NODES`：节点数只由像素宽度决定，⛔ 不随资产长度增长。
 #[must_use]
 pub fn peaks(asset: &str, bins: usize) -> Vec<f32> {
     if asset.is_empty() || bins == 0 {
@@ -110,16 +142,23 @@ pub fn peaks(asset: &str, bins: usize) -> Vec<f32> {
     }
     let envelope = store().envelopes.get(asset).cloned();
     match envelope {
-        Some(envelope) => downsample(&envelope.peaks, bins.min(ENVELOPE_BINS)),
+        Some(envelope) => {
+            let frames = envelope.frames;
+            project_span(&envelope, bins, 0, frames)
+        }
         None => Vec::new(),
     }
 }
 
-/// 资产在 `[start_frame, start_frame + frame_count)` 这一段的峰值。
+/// 资产在 `[start_frame, start_frame + frame_count)` 这一段的峰值（**可见窗模型**）。
 ///
-/// 审计 102 F5：切分 / 裁剪后的音频摆放从素材内起点播放，波形必须取**同一段**包络，
-/// ⛔ 不能把整段资产从第 0 帧压缩到片段宽度。区间按包络 bin 等比映射后再降采样。
-/// `frame_count == 0` / 未分析 / 资产帧数不明 ⇒ 按 [`peaks`] 的整段口径显示（诚实降级）。
+/// 审计 102 F5：切分 / 裁剪后的音频摆放从素材内起点播放，波形必须取**同一段**，
+/// ⛔ 不能把整段资产从第 0 帧压缩到片段宽度。
+/// ⭐ T-FIX-2012352：不再"先把 1024 bin 压到 N 根"，而是按 `frames_per_node`
+/// **选层**（取桶宽不超过每节点帧数的最细一层），每节点只扫 1–2 个桶（常数个），
+/// 因此放大到 1 秒窗时形状随最细层细化，⛔ 不是拉伸粗包络。
+///
+/// `frame_count == 0` / 帧数不明 ⇒ 按 [`peaks`] 的整段口径显示（诚实降级）。
 #[must_use]
 pub fn peaks_for_span(asset: &str, bins: usize, start_frame: u64, frame_count: u64) -> Vec<f32> {
     if asset.is_empty() || bins == 0 {
@@ -128,30 +167,79 @@ pub fn peaks_for_span(asset: &str, bins: usize, start_frame: u64, frame_count: u
     let Some(envelope) = store().envelopes.get(asset).cloned() else {
         return Vec::new();
     };
-    if envelope.frames == 0 || envelope.peaks.is_empty() {
-        return downsample(&envelope.peaks, bins);
+    if envelope.frames == 0 || envelope.levels.is_empty() {
+        return Vec::new();
     }
-    // `frame_count == 0` = 无素材帧概念（MIDI/未知内容/换算失败）⇒ 整段诚实降级，
-    // ⛔ 不能在这里得到一个空区间并把波形抹掉。
     if frame_count == 0 {
-        return downsample(&envelope.peaks, bins.min(ENVELOPE_BINS));
+        let frames = envelope.frames;
+        return project_span(&envelope, bins, 0, frames);
     }
     let total_frames = envelope.frames;
-    let total_bins = u64::try_from(envelope.peaks.len()).unwrap_or(u64::MAX);
     let start = start_frame.min(total_frames);
     let end = start_frame.saturating_add(frame_count).min(total_frames);
     if end <= start {
         return Vec::new();
     }
-    let first = usize::try_from(start * total_bins / total_frames).unwrap_or(usize::MAX);
-    let last = usize::try_from(
-        (end * total_bins / total_frames)
-            .max(start * total_bins / total_frames + 1)
-            .min(total_bins),
-    )
-    .unwrap_or(usize::MAX);
-    let hi = last.max(first + 1).min(envelope.peaks.len());
-    downsample(&envelope.peaks[first.min(hi)..hi], bins.min(ENVELOPE_BINS))
+    project_span(&envelope, bins, start, end)
+}
+
+/// 可见窗投影：把 `[start, end)` 帧投影成 `bins` 个节点（每节点一个幅度）。
+///
+/// 幅度 = `max(|min|, |max|)`：界面目前是上下对称的竖条；min/max **两层都留着**，
+/// 归一化与判据要的是幅度，将来画非对称波形只需换投影，不必重建金字塔。
+fn project_span(envelope: &Envelope, bins: usize, start: u64, end: u64) -> Vec<f32> {
+    let bins = bins.clamp(1, MAX_PEAK_NODES);
+    if end <= start || envelope.levels.is_empty() {
+        return Vec::new();
+    }
+    let span = end - start;
+    #[allow(clippy::cast_precision_loss)]
+    let frames_per_node = span as f64 / bins as f64;
+    let level = &envelope.levels[envelope.level_index_for(frames_per_node)];
+    let mut out = Vec::with_capacity(bins);
+    for index in 0..bins {
+        let from = start + span * index as u64 / bins as u64;
+        let to = (start + span * (index as u64 + 1) / bins as u64).max(from + 1);
+        let bucket = level.bucket as u64;
+        let first = usize::try_from(from / bucket).unwrap_or(usize::MAX);
+        // 覆盖到 `to - 1` 帧所在的桶 ⇒ 每节点扫 1–2 个桶（选层保证
+        // `bucket <= frames_per_node`，跨度不超过 2）。
+        let last = usize::try_from((to - 1) / bucket).unwrap_or(usize::MAX);
+        let lo = first.min(level.mins.len().saturating_sub(1));
+        let hi = (last + 1).min(level.mins.len());
+        let mut min = 0.0_f32;
+        let mut max = 0.0_f32;
+        if lo < hi {
+            min = level.mins[lo];
+            max = level.maxs[lo];
+            for i in lo + 1..hi {
+                min = min.min(level.mins[i]);
+                max = max.max(level.maxs[i]);
+            }
+        }
+        out.push(min.abs().max(max.abs()).clamp(0.0, 1.0));
+    }
+    out
+}
+
+impl Envelope {
+    /// 选层：取桶宽 `<= frames_per_node` 的**最细**一层（`levels[0]` 最细）。
+    ///
+    /// 每节点帧数比最细桶还小 ⇒ 用最细层（一个桶覆盖多个像素时如实显示同一个值，
+    /// ⛔ 不插值造峰）；比最粗层还大 ⇒ 用最粗层（1 个桶）。
+    fn level_index_for(&self, frames_per_node: f64) -> usize {
+        let base = self.levels[0].bucket as f64;
+        if !frames_per_node.is_finite() || frames_per_node <= base {
+            return 0;
+        }
+        let mut index = 0usize;
+        while index + 1 < self.levels.len()
+            && (self.levels[index + 1].bucket as f64) <= frames_per_node
+        {
+            index += 1;
+        }
+        index
+    }
 }
 
 /// 这个资产的包络是否已经在缓存里（泵据此跳过重复分析）。
@@ -386,17 +474,50 @@ fn warn_write_once(path: &Path, error: &std::io::Error) {
 }
 
 fn encode_disk_envelope(envelope: &Envelope) -> Vec<u8> {
-    let bins = u16::try_from(envelope.peaks.len()).unwrap_or(u16::MAX);
-    let payload_len = u64::try_from(envelope.peaks.len() * 4).unwrap_or(u64::MAX);
-    let mut out =
-        Vec::with_capacity(DISK_HEADER_BYTES + envelope.peaks.len() * 4 + DISK_CHECKSUM_BYTES);
+    // payload 上限与内存中的金字塔同量级（最细层 ≤ MAX_BASE_BINS 桶 × 2 f32，
+    // 各层合计约 2 倍）；容量按 payload 截断估算，⛔ 不为恶意长度预分配。
+    let mut payload_len: u64 = 0;
+    for level in &envelope.levels {
+        payload_len = payload_len.saturating_add(
+            8 + u64::try_from(level.mins.len())
+                .unwrap_or(0)
+                .saturating_mul(8),
+        );
+    }
+    let capacity = DISK_HEADER_BYTES
+        .saturating_add(
+            usize::try_from(payload_len)
+                .unwrap_or(0)
+                .min(4 * 1024 * 1024),
+        )
+        .saturating_add(DISK_CHECKSUM_BYTES);
+    let mut out = Vec::with_capacity(capacity);
     out.extend_from_slice(DISK_MAGIC);
     out.extend_from_slice(&DISK_VERSION.to_le_bytes());
-    out.extend_from_slice(&bins.to_le_bytes());
+    out.extend_from_slice(
+        &u16::try_from(envelope.levels.len())
+            .unwrap_or(u16::MAX)
+            .to_le_bytes(),
+    );
     out.extend_from_slice(&envelope.frames.to_le_bytes());
     out.extend_from_slice(&payload_len.to_le_bytes());
-    for peak in &envelope.peaks {
-        out.extend_from_slice(&peak.to_le_bytes());
+    for level in &envelope.levels {
+        out.extend_from_slice(
+            &u32::try_from(level.bucket)
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        out.extend_from_slice(
+            &u32::try_from(level.mins.len())
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        for value in &level.mins {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in &level.maxs {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
     }
     let checksum = fnv1a64(&out);
     out.extend_from_slice(&checksum.to_le_bytes());
@@ -414,9 +535,9 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
     if version != DISK_VERSION {
         return Err(format!("版本 {version} 不是 {DISK_VERSION}"));
     }
-    let bins = u16::from_le_bytes([bytes[10], bytes[11]]);
-    if usize::from(bins) != ENVELOPE_BINS {
-        return Err(format!("包络宽度 {bins} 不是 {ENVELOPE_BINS}"));
+    let level_count = usize::from(u16::from_le_bytes([bytes[10], bytes[11]]));
+    if level_count == 0 || level_count > 64 {
+        return Err(format!("层数 {level_count} 不合法"));
     }
     let frames = u64::from_le_bytes([
         bytes[12], bytes[13], bytes[14], bytes[15], bytes[16], bytes[17], bytes[18], bytes[19],
@@ -435,12 +556,6 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
     if expected != bytes.len() {
         return Err(format!("长度 {} 与头部声明 {expected} 不符", bytes.len()));
     }
-    if payload_len != ENVELOPE_BINS * 4 {
-        return Err(format!(
-            "payload 长度 {payload_len} 不是 {}",
-            ENVELOPE_BINS * 4
-        ));
-    }
     let stored = u64::from_le_bytes([
         bytes[bytes.len() - 8],
         bytes[bytes.len() - 7],
@@ -454,16 +569,84 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
     if fnv1a64(&bytes[..bytes.len() - 8]) != stored {
         return Err("校验和不符".to_owned());
     }
-    let mut peaks = Vec::with_capacity(ENVELOPE_BINS);
-    let (chunks, _) = bytes[DISK_HEADER_BYTES..bytes.len() - 8].as_chunks::<4>();
-    for chunk in chunks {
-        let peak = f32::from_le_bytes(*chunk);
-        if !peak.is_finite() || !(0.0..=1.0).contains(&peak) {
-            return Err(format!("峰值 {peak} 不在 0..=1"));
+    let payload = &bytes[DISK_HEADER_BYTES..bytes.len() - DISK_CHECKSUM_BYTES];
+    let mut offset = 0usize;
+    let mut levels = Vec::with_capacity(level_count);
+    let mut prev_bucket: Option<usize> = None;
+    let mut prev_count: Option<usize> = None;
+    for index in 0..level_count {
+        if offset + 8 > payload.len() {
+            return Err("payload 在层头处截断".to_owned());
         }
-        peaks.push(peak);
+        let bucket = usize::try_from(u32::from_le_bytes(
+            payload[offset..offset + 4].try_into().expect("刚判过长度"),
+        ))
+        .unwrap_or(usize::MAX);
+        let count = usize::try_from(u32::from_le_bytes(
+            payload[offset + 4..offset + 8]
+                .try_into()
+                .expect("刚判过长度"),
+        ))
+        .unwrap_or(usize::MAX);
+        offset += 8;
+        if bucket == 0 || count == 0 {
+            return Err(format!("第 {index} 层桶宽/桶数为 0"));
+        }
+        if let Some(prev) = prev_bucket
+            && bucket != prev.saturating_mul(2)
+        {
+            return Err(format!(
+                "第 {index} 层桶宽 {bucket} 不是上一层 {prev} 的两倍"
+            ));
+        }
+        if let Some(prev) = prev_count
+            && count != prev.div_ceil(2)
+        {
+            return Err(format!(
+                "第 {index} 层桶数 {count} 不是上一层 {prev} 的一半（上取整）"
+            ));
+        }
+        let need = count
+            .checked_mul(8)
+            .ok_or_else(|| "层 payload 长度溢出".to_owned())?;
+        if offset + need > payload.len() {
+            return Err("payload 在层数据处截断".to_owned());
+        }
+        let mut mins = Vec::with_capacity(count);
+        let mut maxs = Vec::with_capacity(count);
+        let (chunks, _) = payload[offset..offset + need].as_chunks::<4>();
+        for (i, chunk) in chunks.iter().enumerate() {
+            let value = f32::from_le_bytes(*chunk);
+            if !value.is_finite() || !(-1.0..=1.0).contains(&value) {
+                return Err(format!("第 {index} 层第 {i} 个值 {value} 不在 [-1, 1]"));
+            }
+            if i < count {
+                mins.push(value);
+            } else {
+                maxs.push(value);
+            }
+        }
+        if mins.len() != count || maxs.len() != count {
+            return Err(format!("第 {index} 层解析出的桶数不对"));
+        }
+        for i in 0..count {
+            if mins[i] > maxs[i] {
+                return Err(format!("第 {index} 层第 {i} 个桶 min 大于 max"));
+            }
+        }
+        offset += need;
+        levels.push(Level { bucket, mins, maxs });
+        prev_bucket = Some(bucket);
+        prev_count = Some(count);
     }
-    Ok(Envelope { peaks, frames })
+    if offset != payload.len() {
+        return Err("payload 尾部有多余字节".to_owned());
+    }
+    let last = levels.last().expect("层数已判非零");
+    if last.mins.len() != 1 {
+        return Err("最粗层必须只有 1 个桶".to_owned());
+    }
+    Ok(Envelope { levels, frames })
 }
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
@@ -484,23 +667,16 @@ pub fn clear() {
     store.finished = false;
 }
 
-/// 资产字节 ⇒ 最高分辨率包络（解码失败 / 空素材 ⇒ None）。
+/// 资产字节 ⇒ 多分辨率 min/max 金字塔（解码失败 / 空素材 ⇒ None）。
 ///
-/// 多声道交错 PCM 先按**帧**取各声道 `|s|` 的最大值（降成单声道包络），再交给
-/// [`compute_waveform_peaks`]：这样立体声素材的左右差异不会互相抵消，画出来的是
-/// 「这一刻有多响」而不是「这一声道有多响」。
+/// 多声道交错 PCM 先按**帧**取各声道 `|s|` 的最大值（降成单声道包络），再建金字塔：
+/// 这样立体声素材的左右差异不会互相抵消，画出来的是「这一刻有多响」。
 fn decode_envelope(bytes: &[u8]) -> Option<Envelope> {
     let decoded =
         yeban_decode::decode_bytes(bytes, &yeban_decode::DecodeOptions::default()).ok()?;
     let channels = usize::from(decoded.channels()).max(1);
     let mono = fold_channels(decoded.samples(), channels);
-    let frames = u64::try_from(mono.len()).unwrap_or(0);
-    let peaks = compute_waveform_peaks(&mono, ENVELOPE_BINS);
-    if peaks.is_empty() {
-        None
-    } else {
-        Some(Envelope { peaks, frames })
-    }
+    build_envelope(&mono)
 }
 
 /// 交错 PCM ⇒ 每帧一个 `|s|` 最大值（单声道包络）。
@@ -518,29 +694,62 @@ fn fold_channels(samples: &[f32], channels: usize) -> Vec<f32> {
         .collect()
 }
 
-/// 把最高分辨率包络**降采样**到 `bins` 根竖条（每根取源区间的最大值）。
+/// 单声道 PCM ⇒ min/max 金字塔（**构建一次**，查询按像素选层）。
 ///
-/// `bins >= envelope.len()` 时原样返回：⛔ 不插值 —— 插值会造出素材里不存在的峰，
-/// 而「缩小时间轴不该让峰值凭空长高」正是判据要钉的性质。
-fn downsample(envelope: &[f32], bins: usize) -> Vec<f32> {
-    if envelope.is_empty() || bins == 0 {
-        return Vec::new();
+/// 最细层桶宽 = [`BASE_BUCKET_FRAMES`]，桶数超过 [`MAX_BASE_BINS`] 时放大桶宽
+/// （内存闸）；之后每层把上一层两两合并（`bucket × 2`、桶数减半）直到只剩 1 个桶。
+/// 每桶存**带符号** min/max：幅度投影在查询侧做，归一化也只看幅度。
+fn build_envelope(mono: &[f32]) -> Option<Envelope> {
+    if mono.is_empty() {
+        return None;
     }
-    if bins >= envelope.len() {
-        return envelope.to_vec();
-    }
-    let mut out = Vec::with_capacity(bins);
+    let frames = mono.len();
+    // 最细桶宽：短素材取 16 帧下限（切分边界不丢样本），长素材按内存闸放大，但**至多** 256 帧。
+    let bucket = frames
+        .div_ceil(MAX_BASE_BINS)
+        .clamp(MIN_BASE_BUCKET_FRAMES, BASE_BUCKET_FRAMES);
+    let bins = frames.div_ceil(bucket);
+    let mut mins = Vec::with_capacity(bins);
+    let mut maxs = Vec::with_capacity(bins);
     for index in 0..bins {
-        let start = index * envelope.len() / bins;
-        let end = ((index + 1) * envelope.len() / bins)
-            .max(start + 1)
-            .min(envelope.len());
-        let peak = envelope[start..end]
-            .iter()
-            .fold(0.0_f32, |acc, value| acc.max(*value));
-        out.push(peak.clamp(0.0, 1.0));
+        let start = index * bucket;
+        let end = ((index + 1) * bucket).min(frames);
+        let slice = &mono[start..end];
+        let mut min = 0.0_f32;
+        let mut max = 0.0_f32;
+        if let Some(first) = slice.first() {
+            min = *first;
+            max = *first;
+        }
+        for &sample in slice {
+            min = min.min(sample);
+            max = max.max(sample);
+        }
+        mins.push(min);
+        maxs.push(max);
     }
-    out
+    let mut levels = vec![Level { bucket, mins, maxs }];
+    while levels.last().is_some_and(|level| level.mins.len() > 1) {
+        let previous = levels.last().expect("刚判过非空");
+        let pairs = previous.mins.len().div_ceil(2);
+        let mut mins = Vec::with_capacity(pairs);
+        let mut maxs = Vec::with_capacity(pairs);
+        for index in 0..pairs {
+            let left = index * 2;
+            let right = (left + 1).min(previous.mins.len() - 1);
+            mins.push(previous.mins[left].min(previous.mins[right]));
+            maxs.push(previous.maxs[left].max(previous.maxs[right]));
+        }
+        levels.push(Level {
+            bucket: previous.bucket.saturating_mul(2),
+            mins,
+            maxs,
+        });
+    }
+    Some(Envelope {
+        levels,
+        frames: u64::try_from(frames).unwrap_or(u64::MAX),
+    })
 }
 
 #[cfg(test)]
@@ -550,9 +759,10 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Envelope, clear, decode_disk_envelope, disk_envelope_path, downsample,
-        encode_disk_envelope, fold_channels, is_cached, is_failed, is_idle, load_from_disk, peaks,
-        peaks_for_span, set_cache_dir_override, spawn_batch, take_finished,
+        BASE_BUCKET_FRAMES, Envelope, MAX_PEAK_NODES, MIN_BASE_BUCKET_FRAMES, build_envelope,
+        clear, decode_disk_envelope, disk_envelope_path, encode_disk_envelope, fold_channels,
+        is_cached, is_failed, is_idle, load_from_disk, peaks, peaks_for_span, project_span,
+        set_cache_dir_override, spawn_batch, take_finished,
     };
 
     /// 判据之间共享同一份全局状态 ⇒ 串行执行（⛔ 不靠"应该不会撞"）。
@@ -645,12 +855,136 @@ mod tests {
     }
 
     #[test]
-    fn downsample_keeps_the_loudest_source_bin() {
-        let envelope = vec![0.0_f32, 0.25, 0.0, 0.0, 0.9, 0.0, 0.0, 0.1];
-        // 8 → 2：前半（0..4）峰值 0.25，后半（4..8）峰值 0.9。
-        assert_eq!(downsample(&envelope, 2), vec![0.25, 0.9]);
-        // 要的比源还多 ⇒ 原样返回（⛔ 插值造峰）。
-        assert_eq!(downsample(&envelope, 32), envelope);
+    fn pyramid_merges_pairs_and_keeps_min_and_max() {
+        // 4096 帧 ⇒ 最细桶按内存闸/下限算；第 0 桶满幅、其余 0.1。
+        let mut mono = vec![0.1_f32; 4096];
+        for sample in &mut mono[0..16] {
+            *sample = 0.9;
+        }
+        let envelope = build_envelope(&mono).expect("非空素材必须建出金字塔");
+        let bucket = envelope.levels[0].bucket;
+        assert!((MIN_BASE_BUCKET_FRAMES..=BASE_BUCKET_FRAMES).contains(&bucket));
+        assert_eq!(envelope.frames, 4096);
+        assert_eq!(envelope.levels[0].mins.len(), 4096 / bucket);
+        assert_eq!(envelope.levels[1].bucket, bucket * 2);
+        // 最细层第 0 桶有满幅；上一层第 0 桶覆盖源桶 0–1 ⇒ 也带满幅。
+        assert!((envelope.levels[0].maxs[0] - 0.9).abs() < 1e-6);
+        assert!((envelope.levels[1].maxs[0] - 0.9).abs() < 1e-6);
+        // 层间两两合并：上一层第 1 桶只覆盖源桶 2–3（全 0.1）。
+        assert!((envelope.levels[1].maxs[1] - 0.1).abs() < 1e-6);
+        // 最粗层只剩 1 个桶 ⇒ 全局 min/max。
+        let last = envelope.levels.last().expect("至少一层");
+        assert_eq!(last.mins.len(), 1);
+        assert!((last.maxs[0] - 0.9).abs() < 1e-6);
+    }
+
+    #[test]
+    fn one_second_window_refines_with_the_finest_level() {
+        // 10 s：每 512 帧在 1.0 / 0.1 之间交替。整段 200 节点落到粗层（桶 ≥ 2400 帧），
+        // 每桶都跨过亮暗两态 ⇒ 全 1.0；1 秒窗的 200 节点落到细层，必须还能看出交替。
+        let frames = 480_000;
+        let mono: Vec<f32> = (0..frames)
+            .map(|index| if (index / 512) % 2 == 0 { 1.0 } else { 0.1 })
+            .collect();
+        let envelope = build_envelope(&mono).expect("非空素材必须建出金字塔");
+        let coarse = project_span(&envelope, MAX_PEAK_NODES, 0, envelope.frames);
+        assert_eq!(coarse.len(), MAX_PEAK_NODES);
+        assert!(
+            coarse.iter().all(|&value| value > 0.99),
+            "粗层每节点都覆盖亮暗两态 ⇒ 应全为 1.0：{coarse:?}"
+        );
+        let fine = project_span(&envelope, MAX_PEAK_NODES, 0, 48_000);
+        assert_eq!(fine.len(), MAX_PEAK_NODES);
+        let loud = fine.iter().filter(|&&value| value > 0.99).count();
+        let quiet = fine.iter().filter(|&&value| value < 0.2).count();
+        assert!(
+            loud > 50 && quiet > 50,
+            "1 秒窗必须细化出亮暗交替（亮 {loud} / 暗 {quiet}），⛔ 不许拉伸粗包络"
+        );
+        assert_ne!(coarse, fine, "红对照：整段粗投影不得等于 1 秒窗细投影");
+    }
+
+    #[test]
+    fn projection_caps_nodes_at_max_peak_nodes() {
+        let mono = vec![0.5_f32; 4096];
+        let envelope = build_envelope(&mono).expect("非空素材必须建出金字塔");
+        let nodes = project_span(&envelope, 100_000, 0, envelope.frames);
+        assert_eq!(nodes.len(), MAX_PEAK_NODES, "节点上限必须写死");
+        assert!(nodes.iter().all(|&value| value > 0.49));
+    }
+
+    /// 改动前后对照（60 s / 48 kHz 合成素材）：节点数只由像素宽度决定，
+    /// 这里量**构建一次**的耗时与**每帧查询**的耗时；数字由 `--nocapture` 落进证据。
+    #[test]
+    fn peak_model_before_after_timing() {
+        let frames = 60 * 48_000;
+        let mono: Vec<f32> = (0..frames)
+            .map(|index| {
+                let phase = (index % 2048) as f32 / 2048.0;
+                (phase * std::f32::consts::TAU).sin().abs() * 0.9
+            })
+            .collect();
+        let started = Instant::now();
+        let envelope = build_envelope(&mono).expect("非空素材必须建出金字塔");
+        let build_us = started.elapsed().as_micros();
+
+        // 旧路径：1024 桶 `|sample|` 最大值包络 + 每帧降采样到 200 节点。
+        let started = Instant::now();
+        let legacy: Vec<f32> = {
+            let bins = 1024usize;
+            (0..bins)
+                .map(|bin| {
+                    let lo = bin * frames / bins;
+                    let hi = ((bin + 1) * frames / bins).max(lo + 1);
+                    mono[lo..hi.min(frames)]
+                        .iter()
+                        .fold(0.0_f32, |acc, sample| acc.max(sample.abs()))
+                })
+                .collect()
+        };
+        let legacy_build_us = started.elapsed().as_micros();
+        let legacy_downsample = |source: &[f32], bins: usize| -> Vec<f32> {
+            if bins >= source.len() {
+                return source.to_vec();
+            }
+            (0..bins)
+                .map(|bin| {
+                    let lo = bin * source.len() / bins;
+                    let hi = ((bin + 1) * source.len() / bins).max(lo + 1);
+                    source[lo..hi].iter().copied().fold(0.0_f32, f32::max)
+                })
+                .collect()
+        };
+
+        let legacy_started = Instant::now();
+        for _ in 0..1000 {
+            std::hint::black_box(legacy_downsample(&legacy, MAX_PEAK_NODES));
+        }
+        let legacy_query_us = legacy_started.elapsed().as_micros();
+        let new_started = Instant::now();
+        for _ in 0..1000 {
+            std::hint::black_box(project_span(&envelope, MAX_PEAK_NODES, 0, envelope.frames));
+        }
+        let new_query_us = new_started.elapsed().as_micros();
+        let zoom_started = Instant::now();
+        for _ in 0..1000 {
+            std::hint::black_box(project_span(&envelope, MAX_PEAK_NODES, 0, 48_000));
+        }
+        let zoom_query_us = zoom_started.elapsed().as_micros();
+        eprintln!(
+            "PEAK_MODEL frames={frames} nodes_before={MAX_PEAK_NODES} nodes_after={MAX_PEAK_NODES} \
+            build_us={build_us} legacy_build_us={legacy_build_us} \
+            legacy_query_us_per_1000={legacy_query_us} new_query_us_per_1000={new_query_us} \
+            zoom_1s_query_us_per_1000={zoom_query_us} levels={} finest_bucket={}",
+            envelope.levels.len(),
+            envelope.levels[0].bucket
+        );
+        assert_eq!(legacy.len(), 1024);
+        assert_eq!(envelope.frames, u64::try_from(frames).unwrap());
+        assert!(
+            new_query_us < 100_000 && zoom_query_us < 100_000,
+            "每次查询必须低于 100 µs：{new_query_us} / {zoom_query_us}（每 1000 次）"
+        );
     }
 
     #[test]
@@ -732,9 +1066,21 @@ mod tests {
     }
 
     fn envelope_with_peak(peak: f32) -> Envelope {
-        let mut peaks = vec![0.0; super::ENVELOPE_BINS];
-        peaks[0] = peak;
-        Envelope { peaks, frames: 123 }
+        // 两层小金字塔：第 0 桶带峰值、其余静默；粗层 1 桶覆盖全部。
+        let level0 = super::Level {
+            bucket: MIN_BASE_BUCKET_FRAMES,
+            mins: vec![-peak, 0.0],
+            maxs: vec![peak, 0.0],
+        };
+        let level1 = super::Level {
+            bucket: MIN_BASE_BUCKET_FRAMES * 2,
+            mins: vec![-peak],
+            maxs: vec![peak],
+        };
+        Envelope {
+            levels: vec![level0, level1],
+            frames: 123,
+        }
     }
 
     #[test]
@@ -744,8 +1090,9 @@ mod tests {
         let bytes = encode_disk_envelope(&envelope);
         assert_eq!(decode_disk_envelope(&bytes).expect("回读"), envelope);
 
+        // v1（单层包络）现在是被拒绝的旧版本：响亮降级的第一道证据。
         let mut wrong_version = bytes.clone();
-        wrong_version[8..10].copy_from_slice(&2u16.to_le_bytes());
+        wrong_version[8..10].copy_from_slice(&1u16.to_le_bytes());
         assert!(
             decode_disk_envelope(&wrong_version)
                 .expect_err("版本不符必须拒绝")
@@ -758,6 +1105,31 @@ mod tests {
             decode_disk_envelope(&wrong_length)
                 .expect_err("长度不符必须拒绝")
                 .contains("长度")
+        );
+    }
+
+    #[test]
+    fn disk_v1_single_layer_file_is_loudly_rejected() {
+        // v1 文件（1024 bin 单层包络）无法重建 min/max 金字塔 ⇒ 必须被版本检查
+        // 响亮拒绝（调用方删文件、后台重解码），⛔ 不得静默读成粗金字塔。
+        // 校验和是合法的，拒绝必须只来自版本。
+        let mut bytes = Vec::with_capacity(
+            super::DISK_HEADER_BYTES + super::ENVELOPE_BINS * 4 + super::DISK_CHECKSUM_BYTES,
+        );
+        bytes.extend_from_slice(super::DISK_MAGIC);
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&(super::ENVELOPE_BINS as u16).to_le_bytes());
+        bytes.extend_from_slice(&123u64.to_le_bytes());
+        bytes.extend_from_slice(&(super::ENVELOPE_BINS as u64 * 4).to_le_bytes());
+        for _ in 0..super::ENVELOPE_BINS {
+            bytes.extend_from_slice(&0.5f32.to_le_bytes());
+        }
+        let checksum = super::fnv1a64(&bytes);
+        bytes.extend_from_slice(&checksum.to_le_bytes());
+        assert!(
+            decode_disk_envelope(&bytes)
+                .expect_err("v1 单层文件必须被拒绝")
+                .contains("版本")
         );
     }
 
