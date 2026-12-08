@@ -46,9 +46,7 @@ pub fn normalize_sampler_path_for_storage(library_root: &Path, path: &str) -> St
     if library_root.as_os_str().is_empty() {
         return path.to_owned();
     }
-    let Ok(relative) = raw.strip_prefix(library_root) else {
-        return path.to_owned();
-    };
+    let relative = ok_or_return!(raw.strip_prefix(library_root), path.to_owned());
     if relative.as_os_str().is_empty() {
         return path.to_owned();
     }
