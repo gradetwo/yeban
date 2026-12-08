@@ -113,19 +113,16 @@ fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV
             if !midi_clip_ids.contains(&placement.clip_id) {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             let ClipContent::Midi { notes } = &entry.content else {
                 continue;
             };
-            let Some(note_end) = notes
-                .values()
-                .map(|note| note.start_tick.saturating_add(note.duration_ticks))
-                .max()
-            else {
-                continue;
-            };
+            let note_end = some_or_continue!(
+                notes
+                    .values()
+                    .map(|note| note.start_tick.saturating_add(note.duration_ticks))
+                    .max()
+            );
             let key = (placement.start_tick, *track_id, *placement_id);
             if chosen
                 .as_ref()
@@ -139,13 +136,13 @@ fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV
         return project;
     };
 
-    let Some(placement) = project
-        .tracks
-        .get_mut(&track_id)
-        .and_then(|track| track.clips.get_mut(&placement_id))
-    else {
-        return project;
-    };
+    let placement = some_or_return!(
+        project
+            .tracks
+            .get_mut(&track_id)
+            .and_then(|track| track.clips.get_mut(&placement_id)),
+        project
+    );
 
     let loop_start = if placement.loop_config.enabled {
         placement.loop_config.start_tick
@@ -1677,9 +1674,7 @@ pub fn track_rows_with_layout(
     // 回退到身份升序 ⇒ 未移动过的工程与改动前逐位相同）。主总线不占行。
     // 确定性：顺序载体是显式 `Vec`（⛔ 不是 `HashMap`），红线 4 不破。
     for id in project.display_track_ids() {
-        let Some(track) = project.tracks.get(&id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&id));
         let height_px = layout.effective_px(&track.id.to_canonical_string());
         #[allow(clippy::cast_precision_loss)] // ≤ MAX_TRACK_HEIGHT_PX = 320 ≪ 2^24 ⇒ 精确
         let stride = height_px as f32;
@@ -2642,9 +2637,7 @@ pub fn rebind_macro_mapping(
 /// 没有展示轨 ⇒ 空（界面画空态）。宏没有任何映射时**仍然**投影 —— 位置本身是可写的，
 /// 且级联去向那一格会如实画成「无映射」（⛔ 不因为映射缺失就藏掉整行）。
 fn macro_projection(track: Option<&TrackV3>) -> Vec<MacroRowView> {
-    let Some(track) = track else {
-        return Vec::new();
-    };
+    let track = some_or_return!(track, Vec::new());
     track
         .macros
         .iter()
@@ -2804,9 +2797,10 @@ fn send_strip_projection(
     project: &YebanProjectV1,
     track: Option<&TrackV3>,
 ) -> (Vec<SendRowView>, bool, String) {
-    let Some(track) = track else {
-        return (Vec::new(), false, SEND_CREATE_NO_TRACK_REASON.to_owned());
-    };
+    let track = some_or_return!(
+        track,
+        (Vec::new(), false, SEND_CREATE_NO_TRACK_REASON.to_owned())
+    );
     let sends = project
         .routing_graph
         .edges
@@ -3164,15 +3158,14 @@ pub fn send_create_availability_for(
     track: Option<&TrackV3>,
     dest_id: &str,
 ) -> (bool, String) {
-    let Some(track) = track else {
-        return (false, SEND_CREATE_NO_TRACK_REASON.to_owned());
-    };
+    let track = some_or_return!(track, (false, SEND_CREATE_NO_TRACK_REASON.to_owned()));
     if !send_source_kind_allowed(track.kind) {
         return (false, SEND_CREATE_SOURCE_KIND_REASON.to_owned());
     }
-    let Some(aux) = send_aux_target_by_id(project, dest_id) else {
-        return (false, send_aux_missing_reason(dest_id).to_owned());
-    };
+    let aux = some_or_return!(
+        send_aux_target_by_id(project, dest_id),
+        (false, send_aux_missing_reason(dest_id).to_owned())
+    );
     if send_exists(project, track.id, aux.id) {
         return (false, SEND_CREATE_DUPLICATE_REASON.to_owned());
     }
@@ -3762,9 +3755,7 @@ pub fn track_delete_ops_on(
     project: &YebanProjectV1,
     track: Option<&TrackV3>,
 ) -> Result<Vec<Op>, &'static str> {
-    let Some(track) = track else {
-        return Err(track_delete_reason_on(project, None));
-    };
+    let track = some_or_return!(track, Err(track_delete_reason_on(project, None)));
     // 防御：展示轨按定义不是主总线；万一将来规则变了，这里也不会把主总线删掉。
     if track.id == project.master_bus_track_id {
         return Err(TRACK_DELETE_MASTER_REASON);
@@ -5095,9 +5086,7 @@ pub fn drum_gen_ops_for_role(
             // ⭐ 逐件＋侧链期 4：预置的侧链声明落成同轨 lane 级侧链边
             // （与 MCP 生成路径同口径；同端点边已存在则跳过，不叠加）。
             for chain in preset.lane_chains.iter() {
-                let Some(sidechain) = &chain.sidechain else {
-                    continue;
-                };
+                let sidechain = some_or_continue!(&chain.sidechain);
                 let (Some(&source_key), Some(&dest_key)) =
                     (sidechain.key_keys.first(), chain.keys.first())
                 else {
@@ -5136,13 +5125,14 @@ pub fn drum_gen_ops_for_role(
     // 既有轨已有该目标的用户泳道 ⇒ 跳过该段（用户自动化优先，与
     // 逐件链不覆盖同一口径）；新轨恒无既有泳道。
     for segment in &preset.automation {
-        let Some(landing) = segment.landing(&device_param_names) else {
-            return Err(format!(
+        let landing = some_or_return!(
+            segment.landing(&device_param_names),
+            Err(format!(
                 "风格 `{}` 的自动化目标 `{}` 在生成后的鼓轨上找不到落点（目标参数不在轨上器件中）",
                 preset.id,
                 segment.target.describe()
-            ));
-        };
+            ))
+        );
         let auto_target = match landing {
             yeban_theory::DrumAutomationLanding::TrackVolume => {
                 AutomationTarget::TrackVolume { track_id }
@@ -5318,21 +5308,23 @@ pub fn drum_gen_draft_cleanup_ops(
     project: &YebanProjectV1,
     draft: &DrumPreviewDraft,
 ) -> Result<Vec<Op>, String> {
-    let Some(previous_clip) = project.clip_pool.get(&draft.clip_id).cloned() else {
-        return Err(
+    let previous_clip = some_or_return!(
+        project.clip_pool.get(&draft.clip_id).cloned(),
+        Err(
             "预听草稿的片段已不在工程里（可能被撤销或删除）；请关闭并重新打开鼓机对话框再试"
                 .to_owned(),
-        );
-    };
+        )
+    );
     let mut ops = Vec::new();
     let mut draft_tracks: Vec<TrackV3> = Vec::new();
     for track_id in &draft.track_ids {
-        let Some(track) = project.tracks.get(track_id) else {
-            return Err(
+        let track = some_or_return!(
+            project.tracks.get(track_id),
+            Err(
                 "预听草稿的轨已不在工程里（可能被撤销或删除）；请关闭并重新打开鼓机对话框再试"
                     .to_owned(),
-            );
-        };
+            )
+        );
         for (placement_id, placement) in &track.clips {
             if placement.clip_id != draft.clip_id {
                 return Err(format!(
@@ -5533,15 +5525,16 @@ fn audio_pool_clip_for_placement<'a>(
     project: &'a YebanProjectV1,
     clip_id: Option<&str>,
 ) -> Result<(EntityId, &'a ClipPoolEntry), &'static str> {
-    let Some(id_text) = clip_id else {
-        return project
+    let id_text = some_or_return!(
+        clip_id,
+        project
             .clip_pool
             .iter()
             .rev()
             .find(|(_, entry)| matches!(entry.content, ClipContent::Audio { .. }))
             .map(|(id, entry)| (*id, entry))
-            .ok_or("素材池中尚无音频片段，请先导入音频文件");
-    };
+            .ok_or("素材池中尚无音频片段，请先导入音频文件")
+    );
     let id = id_text
         .parse::<EntityId>()
         .map_err(|_| "素材池条目身份无效，请重新打开素材池")?;
@@ -5617,9 +5610,7 @@ pub fn audio_clip_placement_ops_for_clip_on(
     start_tick: u64,
     duration_ticks: Option<u64>,
 ) -> Result<(Vec<Op>, String, String), &'static str> {
-    let Some(track) = track else {
-        return Err("没有可用的目标音轨");
-    };
+    let track = some_or_return!(track, Err("没有可用的目标音轨"));
     if track.kind != TrackKind::Audio {
         return Err("仅 Audio 轨可摆放音频片段，请先选中一条音频轨");
     }
@@ -6037,9 +6028,7 @@ struct SamplerDisplay {
 /// ⚠ **装载失败不缓存**（文件修好后下一次投影就能读到），且失败时读数为空 ——
 /// "读不到"由发布/渲染路径响亮报错，本显示面⛔ 不伪造徽标。
 fn sampler_display(track: &TrackView) -> SamplerDisplay {
-    let Some(path) = &track.sampler_path else {
-        return SamplerDisplay::default();
-    };
+    let path = some_or_return!(&track.sampler_path, SamplerDisplay::default());
     static CACHE: std::sync::Mutex<BTreeMap<(String, Option<i32>), SamplerDisplay>> =
         std::sync::Mutex::new(BTreeMap::new());
     let key = (path.clone(), track.sampler_octave_override);
@@ -6048,15 +6037,14 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
     {
         return display.clone();
     }
-    let Ok(resolved) =
-        crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none())
-    else {
-        return SamplerDisplay {
+    let resolved = ok_or_return!(
+        crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none()),
+        SamplerDisplay {
             report_lines: vec![format!("装载失败：{path}")],
             report_issue: true,
             ..SamplerDisplay::default()
-        };
-    };
+        }
+    );
     let Ok((report, _instrument)) = crate::sfz_load::load_sfz_adapted(
         &resolved,
         None,
@@ -6175,9 +6163,10 @@ pub fn note_accessible_label(
 ) -> String {
     let pitch_name = midi_pitch_name(pitch);
     let duration = duration_note_value(duration_ticks);
-    let Some(grid) = grid else {
-        return format!("音符 {pitch_name} tick {start_tick} 时值{duration}");
-    };
+    let grid = some_or_return!(
+        grid,
+        format!("音符 {pitch_name} tick {start_tick} 时值{duration}")
+    );
     let bar = start_tick / grid.ticks_per_bar() + 1;
     let in_bar = start_tick % grid.ticks_per_bar();
     let beat = in_bar / grid.ticks_per_beat() + 1;
@@ -6202,11 +6191,10 @@ pub fn note_accessible_label(
 /// 生产路径由 `host::wire_device_rack` 的**工作线程**调用（任务单 `#211`）。
 #[must_use]
 pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
-    let Ok(resolved) =
-        crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none())
-    else {
-        return InstrumentSampleProbe::UnreadableSfz;
-    };
+    let resolved = ok_or_return!(
+        crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none()),
+        InstrumentSampleProbe::UnreadableSfz
+    );
     match crate::sfz_load::decode_sfz_plan_probing(&resolved, INSTRUMENT_PROBE_ENGINE_HZ) {
         Ok(report) => {
             // ⭐ 任务单 `#217`：判据是"**真的有样本** ＋ **没有缺文件**"。
@@ -6320,36 +6308,27 @@ pub struct LibraryInstrument {
 /// 完整的字节级校验，缺样本 ⇒ 响亮拒绝（⛔ 不静默装成静音）。
 fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument> {
     let manifest = crate::sfz_load::repo_root().join(crate::samples::MANIFEST_RELATIVE);
-    let Ok(text) = std::fs::read_to_string(&manifest) else {
-        return Vec::new();
-    };
-    let Ok(document) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return Vec::new();
-    };
-    let Some(entries) = document
-        .get("instruments")
-        .and_then(|value| value.as_array())
-    else {
-        return Vec::new();
-    };
+    let text = ok_or_return!(std::fs::read_to_string(&manifest), Vec::new());
+    let document = ok_or_return!(serde_json::from_str::<serde_json::Value>(&text), Vec::new());
+    let entries = some_or_return!(
+        document
+            .get("instruments")
+            .and_then(|value| value.as_array()),
+        Vec::new()
+    );
     let mut instruments = Vec::new();
     for entry in entries {
-        let Some(sfz) = entry.get("sfz").and_then(|value| value.as_str()) else {
-            continue;
-        };
-        let Some(root) = entry.get("relative_root").and_then(|value| value.as_str()) else {
-            continue;
-        };
+        let sfz = some_or_continue!(entry.get("sfz").and_then(|value| value.as_str()));
+        let root = some_or_continue!(entry.get("relative_root").and_then(|value| value.as_str()));
         if sfz.is_empty() || root.is_empty() {
             continue;
         }
         let path = format!("{}/{}", root.trim_end_matches('/'), sfz);
         // ⭐ 唯一解析：库根优先于仓库根 ⇒ 落在库根下 = 库里有这份 SFZ。
-        let Ok(resolved) =
-            crate::sfz_load::resolve_sampler_path(&path, crate::sfz_load::SfzRoots::none())
-        else {
-            continue;
-        };
+        let resolved = ok_or_continue!(crate::sfz_load::resolve_sampler_path(
+            &path,
+            crate::sfz_load::SfzRoots::none()
+        ));
         if !resolved.starts_with(library) {
             continue;
         }
@@ -6605,12 +6584,11 @@ fn filter_rows_to_shown(
     let mut kept = Vec::with_capacity(shown.items.len());
     let mut start = 0usize;
     for name in &shown.items {
-        let Some(offset) = content.items[start..]
-            .iter()
-            .position(|candidate| candidate == name)
-        else {
-            continue;
-        };
+        let offset = some_or_continue!(
+            content.items[start..]
+                .iter()
+                .position(|candidate| candidate == name)
+        );
         let index = start + offset;
         if let Some(row) = rows.get(index) {
             kept.push(row.clone());
@@ -7590,9 +7568,7 @@ impl ViewState {
         // 确定性：顺序载体是显式 `Vec`（⛔ 不是 `HashMap`），红线 4 不破 ——
         // `BTreeMap::values()` 的身份升序仍是"没有显式顺序时"的唯一回退。
         for id in project.display_track_ids() {
-            let Some(track) = project.tracks.get(&id) else {
-                continue;
-            };
+            let track = some_or_continue!(project.tracks.get(&id));
             let index = tracks.len();
             let row = rows.get(index).copied();
             for placement in track.clips.values() {
@@ -7796,9 +7772,7 @@ impl ViewState {
         let mut notes: Vec<NoteView> = Vec::new();
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for entry in project.clip_pool.values() {
-            let Some(entry_notes) = entry.content.notes() else {
-                continue;
-            };
+            let entry_notes = some_or_continue!(entry.content.notes());
             let placement_start_tick = clip_start_ticks.get(&entry.id).copied().unwrap_or(0);
             for note in entry_notes.values() {
                 let text = note.id.to_canonical_string();
@@ -9533,9 +9507,7 @@ impl ViewState {
                 if !playing {
                     return track.volume_db;
                 }
-                let Ok(track_id) = track.id.parse::<EntityId>() else {
-                    return track.volume_db;
-                };
+                let track_id = ok_or_return!(track.id.parse::<EntityId>(), track.volume_db);
                 project
                     .automation_value_at(&AutomationTarget::TrackVolume { track_id }, cursor_tick)
                     .ok()
@@ -10357,9 +10329,7 @@ pub fn clip_gain_label_text(muted: bool, gain_db: Option<f32>) -> String {
     if muted {
         return "Muted".to_owned();
     }
-    let Some(db) = gain_db else {
-        return String::new();
-    };
+    let db = some_or_return!(gain_db, String::new());
     let db = if db.is_finite() { db } else { 0.0 };
     let db = if db == 0.0 { 0.0 } else { db };
     format!("{db}dB")
@@ -10723,9 +10693,7 @@ fn synth_param_spec(
 fn device_rack_projection(
     track: Option<&TrackV3>,
 ) -> (String, Vec<DeviceRowView>, Option<DeviceEqView>) {
-    let Some(track) = track else {
-        return ("没有可显示的音轨".to_owned(), Vec::new(), None);
-    };
+    let track = some_or_return!(track, ("没有可显示的音轨".to_owned(), Vec::new(), None));
     let mut devices = Vec::with_capacity(track.devices.len());
     let mut eq_low_gain: Option<DeviceEqView> = None;
     for (slot_index, device) in track.devices.iter().enumerate() {
@@ -11171,9 +11139,7 @@ pub fn extract_eq_params_from_device(
 ) -> (yeban_dsp::shaping::EqParams, Option<f32>) {
     let mut params = yeban_dsp::shaping::EqParams::default();
     let mut cutoff: Option<f32> = None;
-    let Some(device) = device else {
-        return (params, cutoff);
-    };
+    let device = some_or_return!(device, (params, cutoff));
     for param in &device.params {
         match param.name.as_str() {
             "eq_low_gain" | "low_gain" => params.low_gain = param.value,
@@ -11483,9 +11449,7 @@ pub fn find_eq_device(track: &TrackV3) -> Option<&DeviceDefinition> {
 /// 计算展示轨的侧链键源读数与可用性 (G-S1)。
 #[must_use]
 pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
-    let Some(track) = track else {
-        return ("侧链键源: 无可显示的音轨".to_owned(), false);
-    };
+    let track = some_or_return!(track, ("侧链键源: 无可显示的音轨".to_owned(), false));
     if track.id == project.master_bus_track_id {
         return ("侧链键源: 主总线不可侧链".to_owned(), false);
     }
@@ -11582,16 +11546,14 @@ pub fn sidechain_cycle_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<
 #[must_use]
 pub fn project_compressor_curve(project: &YebanProjectV1, track: Option<&TrackV3>) -> String {
     let _ = project;
-    let Some(track) = track else {
-        return String::new();
-    };
-    let Some(comp_device) = track
-        .devices
-        .iter()
-        .find(|d| d.params.iter().any(|p| p.name == "ratio") || d.name.contains("压缩"))
-    else {
-        return String::new();
-    };
+    let track = some_or_return!(track, String::new());
+    let comp_device = some_or_return!(
+        track
+            .devices
+            .iter()
+            .find(|d| d.params.iter().any(|p| p.name == "ratio") || d.name.contains("压缩")),
+        String::new()
+    );
     let ratio =
         effect_param_value(comp_device, "ratio").unwrap_or_else(|| effect_param_default("ratio"));
     let threshold = effect_param_value(comp_device, "threshold_db")
@@ -11608,9 +11570,7 @@ pub fn project_compressor_info(
     _project: &YebanProjectV1,
     track: Option<&TrackV3>,
 ) -> (String, bool) {
-    let Some(track) = track else {
-        return ("压缩器: 无可显示的音轨".to_owned(), false);
-    };
+    let track = some_or_return!(track, ("压缩器: 无可显示的音轨".to_owned(), false));
     let comp_device = track
         .devices
         .iter()
@@ -11635,9 +11595,7 @@ pub fn project_compressor_info(
 /// 循环切换展示轨压缩器的比率 (2:1 -> 4:1 -> 8:1 -> 20:1) (G-D6)。
 #[must_use]
 pub fn compressor_cycle_ratio_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<Op> {
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let ratio_target = track
         .devices
         .iter()
@@ -11717,9 +11675,7 @@ pub fn cycle_automation_write_mode_ops(
     target: &AutomationTarget,
 ) -> Vec<Op> {
     let track_id = target.track_id();
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
 
     if let Some(lane) = track.automation_lanes.get(target) {
         let next_mode = match lane.write_mode {
@@ -11844,12 +11800,8 @@ pub fn automation_lane_drag_ops(
     ) else {
         return Vec::new();
     };
-    let Ok(view) = ViewState::from_project(project) else {
-        return Vec::new();
-    };
-    let Some(lane_view) = view.automation_lanes.get(lane_index) else {
-        return Vec::new();
-    };
+    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
+    let lane_view = some_or_return!(view.automation_lanes.get(lane_index), Vec::new());
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
     let tick = snap_tick(
         px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
@@ -11895,27 +11847,20 @@ pub fn delete_automation_point_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
 ) -> Vec<Op> {
-    let Ok(view) = ViewState::from_project(project) else {
-        return Vec::new();
-    };
-    let Some(lane_view) = view.automation_lanes.get(lane_index) else {
-        return Vec::new();
-    };
+    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
+    let lane_view = some_or_return!(view.automation_lanes.get(lane_index), Vec::new());
     let target = lane_view.target;
     let track_id = target.track_id();
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
-    let Some(lane) = track.automation_lanes.get(&target) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+    let lane = some_or_return!(track.automation_lanes.get(&target), Vec::new());
 
     let abs_x = (click_x_px + scroll_x_px).max(0.0);
     let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
-    let Some(existing) = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks) else {
-        return Vec::new();
-    };
+    let existing = some_or_return!(
+        nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks),
+        Vec::new()
+    );
 
     vec![Op::RemoveAutomationPoint {
         target,
@@ -11945,18 +11890,14 @@ pub fn automation_lane_click_ops(
     height_px: f32,
     grid_ticks: u64,
 ) -> Vec<Op> {
-    let Ok(view) = ViewState::from_project(project) else {
-        return Vec::new();
-    };
+    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
     if lane_index >= view.automation_lanes.len() {
         return Vec::new();
     }
     let lane_view = &view.automation_lanes[lane_index];
     let target = lane_view.target;
     let track_id = target.track_id();
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
 
     let abs_x = (click_x_px + scroll_x_px).max(0.0);
     let tick = snap_tick(
@@ -12032,9 +11973,7 @@ pub fn automation_lane_add_point_ops(
     height_px: f32,
     grid_ticks: u64,
 ) -> Vec<Op> {
-    let Ok(view) = ViewState::from_project(project) else {
-        return Vec::new();
-    };
+    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
     if lane_index >= view.automation_lanes.len() {
         return Vec::new();
     }
@@ -12085,17 +12024,13 @@ pub fn cycle_automation_curve_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
 ) -> Vec<Op> {
-    let Ok(view) = ViewState::from_project(project) else {
-        return Vec::new();
-    };
+    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
     if lane_index >= view.automation_lanes.len() {
         return Vec::new();
     }
     let target = view.automation_lanes[lane_index].target;
     let track_id = target.track_id();
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let abs_x = (click_x_px + scroll_x_px).max(0.0);
     let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
@@ -12110,9 +12045,7 @@ pub fn cycle_automation_curve_ops(
                     .then_with(|| a.id.cmp(&b.id))
             })
     });
-    let Some(existing) = nearest else {
-        return Vec::new();
-    };
+    let existing = some_or_return!(nearest, Vec::new());
     let next_curve = match existing.curve {
         yeban_model::CurveType::Linear => yeban_model::CurveType::Exponential,
         yeban_model::CurveType::Exponential => yeban_model::CurveType::Logarithmic,
@@ -12146,9 +12079,7 @@ pub fn record_automation_points_ops(
         return Vec::new();
     }
     let track_id = target.track_id();
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let lane = track.automation_lanes.get(target);
 
     let mut ops = Vec::with_capacity(points.len());
@@ -12245,12 +12176,8 @@ pub fn record_automation_touch_ops(
     value: f32,
 ) -> Vec<Op> {
     let track_id = target.track_id();
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
-    let Some(lane) = track.automation_lanes.get(target) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+    let lane = some_or_return!(track.automation_lanes.get(target), Vec::new());
     if lane.write_mode.is_off() {
         return Vec::new();
     }
@@ -12284,9 +12211,7 @@ pub fn clip_rect_hits(
     let hi = row_a.max(row_b).min(last);
     let mut hits = Vec::new();
     for index in lo..=hi {
-        let Some(track) = display_ids.get(index).and_then(|id| project.tracks.get(id)) else {
-            continue;
-        };
+        let track = some_or_continue!(display_ids.get(index).and_then(|id| project.tracks.get(id)));
         for placement in track.clips.values() {
             let start = placement.start_tick;
             let end = start.saturating_add(placement.duration_ticks);
