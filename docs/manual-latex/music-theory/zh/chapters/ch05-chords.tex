@@ -141,7 +141,14 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
   \item 扩展音 9、11、13 写在性质后，如 \texttt{Cm9}、\texttt{Fm11}；它们是在七和弦上继续叠音，具体听感取决于排列与语境。
 \end{itemize}
 
-功能分析用罗马数字：大调里 I、ii、iii、IV、V、vi、vii°；小调里 i、ii°、III、iv、v/V、VI、vii°。以 C 大调为例：I = C，ii = Dm，iii = Em，IV = F，V = G，vi = Am，vii° = Bdim。罗马数字让你一眼看出“这是主、属还是下属”，比死记和弦名更有用。
+功能分析用罗马数字：大调里 I、ii、iii、IV、V、vi、vii°；小调分两套：
+\begin{center}
+\begin{tabular}{ll}
+自然小调 & i、ii°、III、iv、v、VI、VII（VII 为\flatsym VII，C 小调为 B\flatsym）\\
+和声小调 & i、ii°、III+、iv、V、VI、vii°（V 为大三和弦，vii° 为减三和弦）\\
+\end{tabular}
+\end{center}
+以 C 大调为例：I = C，ii = Dm，iii = Em，IV = F，V = G，vi = Am，vii° = Bdim。罗马数字让你一眼看出“这是主、属还是下属”，比死记和弦名更有用。
 
 \section{常用进行与声部连接}
 
@@ -149,7 +156,7 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 
 \begin{itemize}
   \item \textbf{I–V–vi–IV}（C–G–Am–F）：流行歌最常用的循环之一，主—属—下中音—下属，情绪从稳定到明亮再回到柔和。
-  \item \textbf{ii–V–I}（Dm–G–C）：爵士与功能和的骨架；ii 先准备，V 制造紧张，I 解决。小调里常写成 ii°–V–i 或 ii–V–i。
+  \item \textbf{ii–V–I}（Dm–G–C）：爵士与功能和的骨架；ii 先准备，V 制造紧张，I 解决。小调里常写成 ii°–V–i（爵士记法可写 iiø–V–i），不要与大调的 ii–V–I 混淆。
   \item \textbf{i–VI–iv–V}（Cm–A\flatsym–Fm–G）：小调的史诗/流行走向，夜半和弦轨的示例正是这一组（Cm9、A\flatsym Maj7、Fm11、G7\sharpsym9、Cm11）。
 \end{itemize}
 
@@ -168,9 +175,9 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
   \item 写进行时按小节分块：第 1 小节 C，第 2 小节 G，第 3 小节 Am，第 4 小节 F；每块先用原位，再试把 F 改成 F/A 或 C/E，听低音线是否更顺。
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{C 大三和弦在卷帘中的叠置}
+\screenshot{piano-roll-c-major-triad}{三条同时长音（C 大三和弦的声位）}
 
-\textbf{范围说明：}夜半当前没有和弦识别、和弦轨编辑或“按和弦名自动铺音”的功能；和弦轨的五块是固定演示数据，试听走引擎 NoteOn/Off。试听解析会解析完整符号（含扩展音 9/11/13、变化音 \sharpsym9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。
+\textbf{范围说明：}“没有和弦识别、和弦轨编辑或按和弦名自动铺音”只适用于夜半 GUI：GUI 里没有和弦识别，也没有按和弦名拼和弦的动作；和弦轨的五块仍是固定演示数据，试听走引擎 NoteOn/Off。试听解析仍会解析完整符号（含扩展音 9/11/13、变化音 \sharpsym9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。MCP 侧则提供和弦能力：\texttt{yeban\_propose\_section} 在 \texttt{materialSource:"project"} 路径会用 \texttt{Chord::from\_voicing} 从材料片段的 3--5 个音类反查和弦（锚点 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}，工具注册 \texttt{crates/yeban-mcp/src/tools.rs:990}），并可按 progression 生成和弦走向；\texttt{yeban\_edit\_notes} 的 \texttt{addChord} 可一次写入同一起点的和弦音（锚点 \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}）。
 
 \section{名曲里的和弦明暗}
 

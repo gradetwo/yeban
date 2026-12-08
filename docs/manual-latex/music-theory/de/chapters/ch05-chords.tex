@@ -173,11 +173,14 @@ Qualitätssuffix. Gängige Formen:
   \item Erweiterungen 9, 11 und 13 folgen der Qualität, wie in \texttt{Cm9} oder \texttt{Fm11}; sie schichten weitere Noten über der Septime, und ihre Wirkung hängt von Voicing und Kontext ab.
 \end{itemize}
 
-Die Funktionsanalyse verwendet römische Ziffern: in Dur I, ii, iii, IV, V, vi,
-vii°; in Moll i, ii°, III, iv, v/V, VI, vii°. In C-Dur: I = C, ii = Dm, iii = Em,
-IV = F, V = G, vi = Am, vii° = Bdim. Römische Ziffern zeigen auf einen Blick, ob
-ein Akkord Tonika, Dominante oder Subdominante ist; das ist nützlicher, als nur
-Akkordnamen auswendig zu lernen.
+Die Funktionsanalyse verwendet römische Ziffern: in Dur I, ii, iii, IV, V, vi, vii°; Moll kennt zwei Systeme:
+\begin{center}
+\begin{tabular}{ll}
+Natürliches Moll & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, in c-Moll B\flatsym)\\
+Harmonisches Moll & i, ii°, III+, iv, V, VI, vii° (V ist Dur, vii° ist vermindert)\\
+\end{tabular}
+\end{center}
+In C-Dur: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Römische Ziffern zeigen auf einen Blick, ob ein Akkord Tonika, Dominante oder Subdominante ist, und sind damit nützlicher als das bloße Auswendiglernen von Akkordnamen.
 
 \section{Gebräuchliche Akkordfolgen und Stimmführung}
 
@@ -185,7 +188,7 @@ Drei Akkordfolgen, die sich zuerst zu üben lohnen:
 
 \begin{itemize}
   \item \textbf{I–V–vi–IV} (C–G–Am–F): eine der gebräuchlichsten Pop-Schleifen; Tonika, Dominante, Submediante, Subdominante, von stabil über hell und wieder zurück zu weich.
-  \item \textbf{ii–V–I} (Dm–G–C): das Rückgrat von Jazz und Funktionsharmonik; ii bereitet vor, V erzeugt Spannung, I löst auf. In Moll erscheint sie oft als ii°–V–i oder ii–V–i.
+  \item \textbf{ii–V–I} (Dm–G–C): das Rückgrat von Jazz und Funktionsharmonik; ii bereitet vor, V erzeugt Spannung, I löst auf. In Moll schreibt man sie meist ii°–V–i (Jazz-Notation: iiø–V–i), nicht zu verwechseln mit dem Dur-ii–V–I.
   \item \textbf{i–VI–iv–V} (Cm–A\flatsym{}–Fm–G): eine epische/populäre Moll-Folge; Yebans Akkordspur-Demo ist genau diese Familie (Cm9, A\flatsym{} Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
@@ -212,15 +215,9 @@ die Abhöre klar klingt und der Bassbereich nicht mit sich selbst kämpft.
   \item Beim Schreiben einer Akkordfolge arbeiten Sie Takt für Takt: Takt 1 C, Takt 2 G, Takt 3 Am, Takt 4 F. Beginnen Sie in Grundstellung, probieren Sie dann F/A oder C/E und hören Sie, ob die Basslinie geschmeidiger wird.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{In der Piano-Rolle geschichteter C-Dur-Dreiklang}{In der Piano-Rolle geschichteter C-Dur-Dreiklang}
+\screenshot{piano-roll-c-major-triad}{Drei gleichzeitig gehaltene Töne (die Stimmlage des C-Dur-Dreiklangs)}{Drei gleichzeitig gehaltene Töne (die Stimmlage des C-Dur-Dreiklangs)}
 
-\textbf{Hinweis zum Umfang:} Yeban hat derzeit keine Akkorderkennung, keine
-Bearbeitung der Akkordspur und keine Aktion „einen Akkord nach Namen
-ausschreiben“. Die fünf Blöcke der Akkordspur sind feste Demo-Daten; das Anhören
-sendet NoteOn/Off an die Engine. Der Anhör-Parser liest das vollständige Symbol, einschließlich Erweiterungen
-(9/11/13, \sharpsym9, 6/9) und sus-Akkorde, und das Anhören spielt alle
-Tonklassen der Bezeichnung; behandeln Sie die Bezeichnung nicht als
-vollständige Akkorddaten.
+\textbf{Hinweis zum Umfang:} Die Einschränkung „keine Akkorderkennung, keine Bearbeitung der Akkordspur und keine Aktion zum Ausschreiben eines Akkords nach Namen“ gilt nur für die Yeban-GUI: Die GUI hat keine Akkorderkennung und keine Aktion, die einen Akkord nach Namen ausschreibt; die fünf Blöcke der Akkordspur bleiben feste Demo-Daten, und das Anhören sendet NoteOn/Off an die Engine. Der Anhör-Parser liest weiterhin das vollständige Symbol (einschließlich Erweiterungen 9/11/13, \sharpsym9, 6/9 und sus), und das Anhören spielt alle Tonklassen der Bezeichnung; behandeln Sie die Bezeichnung nicht als vollständige Akkorddaten. Auf der MCP-Seite gibt es Akkordfunktionen: \texttt{yeban\_propose\_section} nutzt auf dem Pfad \texttt{materialSource:"project"} \texttt{Chord::from\_voicing}, um aus den 3--5 Tonklassen eines Materialfragments einen Akkord zu erschließen (Anker \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, Werkzeugregistrierung \texttt{crates/yeban-mcp/src/tools.rs:990}), und kann aus einer Progression eine Akkordfolge erzeugen; \texttt{yeban\_edit\_notes} kann mit \texttt{addChord} die Akkordtöne desselben Einsatzzeitpunkts in einem Aufruf schreiben (Anker \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}).
 
 \section{Akkordfarbe in echten Songs}
 

@@ -141,7 +141,14 @@ Lead-sheet and jazz notation uses a root letter plus a quality suffix. Common fo
   \item Extensions 9, 11, and 13 follow the quality, as in \texttt{Cm9} or \texttt{Fm11}; they stack further notes above the seventh, and their effect depends on voicing and context.
 \end{itemize}
 
-Functional analysis uses Roman numerals: in major, I, ii, iii, IV, V, vi, vii°; in minor, i, ii°, III, iv, v/V, VI, vii°. In C major: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Roman numerals show at a glance whether a chord is tonic, dominant, or subdominant, which is more useful than memorizing chord names alone.
+Functional analysis uses Roman numerals: in major, I, ii, iii, IV, V, vi, vii°; minor has two systems:
+\begin{center}
+\begin{tabular}{ll}
+Natural minor & i, ii°, III, iv, v, VI, VII (VII is \flatsym VII, B\flatsym in C minor)\\
+Harmonic minor & i, ii°, III+, iv, V, VI, vii° (V is major, vii° is diminished)\\
+\end{tabular}
+\end{center}
+In C major: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Roman numerals show at a glance whether a chord is tonic, dominant, or subdominant, which is more useful than memorizing chord names alone.
 
 \section{Common progressions and voice leading}
 
@@ -149,7 +156,7 @@ Three progressions worth practising first:
 
 \begin{itemize}
   \item \textbf{I–V–vi–IV} (C–G–Am–F): one of pop's most common loops; tonic, dominant, submediant, subdominant, moving from stable to bright and back to soft.
-  \item \textbf{ii–V–I} (Dm–G–C): the backbone of jazz and functional harmony; ii prepares, V creates tension, I resolves. In minor it often appears as ii°–V–i or ii–V–i.
+  \item \textbf{ii–V–I} (Dm–G–C): the backbone of jazz and functional harmony; ii prepares, V creates tension, I resolves. In minor it is usually written ii°–V–i (jazz notation: iiø–V–i), not to be confused with the major ii–V–I.
   \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): an epic/pop minor progression; Yeban's chord-lane demo is exactly this family (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
@@ -168,9 +175,9 @@ The low register needs care: root and fifth low can anchor the harmony, but do n
   \item When writing a progression, work bar by bar: bar 1 C, bar 2 G, bar 3 Am, bar 4 F. Start with root position, then try F/A or C/E and hear whether the bass line becomes smoother.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{C major triad stacked in the piano roll}{C major triad stacked in the piano roll}
+\screenshot{piano-roll-c-major-triad}{Three simultaneous sustained notes (the voicing of a C major triad)}{Three simultaneous sustained notes (the voicing of a C major triad)}
 
-\textbf{Scope note:} Yeban currently has no chord recognition, no chord-lane editing, and no ``spell a chord by name'' action. The five chord-lane blocks are fixed demo data, and auditioning sends NoteOn/Off to the engine. The audition parser parses the full symbol, including extensions (9/11/13, \sharpsym9, 6/9) and sus, and auditioning sounds every pitch class of the label; do not treat the label as complete chord data.
+\textbf{Scope note:} The limitation ``no chord recognition, no chord-lane editing, and no spell-a-chord-by-name action'' applies to the Yeban GUI only: the GUI has no chord recognition and no action that spells a chord by name; the five chord-lane blocks remain fixed demo data, and auditioning sends NoteOn/Off to the engine. The audition parser still parses the full symbol (including extensions 9/11/13, \sharpsym9, 6/9, and sus), and auditioning sounds every pitch class of the label; do not treat the label as complete chord data. On the MCP side, chord capabilities exist: \texttt{yeban\_propose\_section} on the \texttt{materialSource:"project"} path uses \texttt{Chord::from\_voicing} to infer a chord from the 3--5 pitch classes of a material fragment (anchors \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, tool registration \texttt{crates/yeban-mcp/src/tools.rs:990}), and it can generate a chord progression from a progression; \texttt{yeban\_edit\_notes} with \texttt{addChord} can write the chord tones for the same onset in one call (anchor \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}).
 
 \section{Chord colour in real songs}
 

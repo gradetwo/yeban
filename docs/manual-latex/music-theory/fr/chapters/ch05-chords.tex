@@ -141,7 +141,14 @@ La notation Lead-sheet et jazz utilise une lettre racine plus un suffixe de qual
 \item Les extensions 9, 11 et 13 suivent la qualité, comme dans \texttt{Cm9} ou \texttt{Fm11}; elles empilent des notes au-dessus du septième, et leur effet dépend de la voix et du contexte.
 \end{itemize}
 
-L'analyse fonctionnelle utilise des chiffres romains: en majeur, I, ii, iii, IV, V, vi, vii°; en mineur, i, ii°, III, iv, v (V), VI, vii°. En C majeur: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Les chiffres romains montrent en un coup d'œil si un accord est tonique, dominant, ou subdominant, ce qui est plus utile que de mémoriser les noms d'accords seuls.
+L'analyse fonctionnelle utilise des chiffres romains : en majeur, I, ii, iii, IV, V, vi, vii° ; le mineur a deux systèmes :
+\begin{center}
+\begin{tabular}{ll}
+Mineur naturel & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, soit B\flatsym en do mineur)\\
+Mineur harmonique & i, ii°, III+, iv, V, VI, vii° (V est majeur, vii° est diminué)\\
+\end{tabular}
+\end{center}
+En do majeur : I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Les chiffres romains montrent d'un coup d'œil si un accord est tonique, dominant ou subdominant, ce qui est plus utile que de mémoriser les noms d'accords seuls.
 
 \section{Progressures communes et tête vocale}
 
@@ -149,7 +156,7 @@ Trois progressions qui méritent d'être pratiquées en premier :
 
 \begin{itemize}
 \item \textbf{I–V–vi–IV} (C–G–Am–F): une des boucles les plus courantes de la pop; tonique, dominante, submédiante, subdominante, passant de stable à lumineuse et de retour à douce.
-\item \textbf{ii–V–I} (Dm–G–C): l'épine dorsale du jazz et de l'harmonie fonctionnelle; ii prépare, V crée la tension, je résolve. En mineur, il apparaît souvent comme ii°–V–i ou ii–V–i.
+  \item \textbf{ii–V–I} (Dm–G–C): l'épine dorsale du jazz et de l'harmonie fonctionnelle; ii prépare, V crée la tension, I résout. En mineur, on l'écrit généralement ii°–V–i (notation jazz : iiø–V–i), à ne pas confondre avec le ii–V–I majeur.
 \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): une progression épique/pop mineure; la démo de la chaîne d'accord d'Yeban est exactement cette famille (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
@@ -168,9 +175,9 @@ Le registre faible a besoin de soins: racine et cinquième bas peuvent ancrer l'
 \item Lorsqu'on écrit une progression, travailler barre par barre: barre 1 C, barre 2 G, barre 3 Am, barre 4 F. Commencez par la position de la racine, puis essayez F/A ou C/E et entendez si la ligne de basse devient plus lisse.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{C triade majeure empilée dans le rouleau de piano}{C triade majeure empilée dans le rouleau de piano}
+\screenshot{piano-roll-c-major-triad}{Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}{Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}
 
-\textbf{Note de portée:} Yeban n'a actuellement aucune reconnaissance d'accord, aucune modification de la chaîne d'accord et aucune action « épeller un accord par nom ». Les cinq blocs de la chaîne d'accords sont des données de démonstration fixes, et l'audition envoie NoteOn/Off au moteur. L'analyseur d'audition interprète le symbole complet, avec les extensions (9/11/13, \sharpsym9, 6/9) et les accords suspendus, et l'audition fait entendre toutes les classes de hauteur de l'étiquette ; ne traitez pas l'étiquette comme des données d'accords complètes. Les basses en slash (comme \texttt{C/E} ou \texttt{C/G}) relèvent de la notation uniquement : l'audition ne les prend pas en charge. Si aucune piste MIDI utilisable n'existe, la première audition crée d'abord une piste MIDI et y installe un instrument.
+\textbf{Note de portée :} La limitation « pas de reconnaissance d'accords, pas d'édition de la piste d'accords et pas d'action pour épeler un accord par son nom » ne concerne que l'interface graphique de Yeban : l'interface n'a pas de reconnaissance d'accords et aucune action n'épelle un accord par son nom ; les cinq blocs de la piste d'accords restent des données de démonstration fixes, et l'audition envoie NoteOn/Off au moteur. L'analyseur d'audition analyse toujours le symbole complet (extensions 9/11/13, \sharpsym9, 6/9 et sus), et l'audition fait sonner toutes les classes de hauteur du libellé ; ne traitez pas le libellé comme des données d'accord complètes. Côté MCP, des capacités d'accord existent : \texttt{yeban\_propose\_section}, sur le chemin \texttt{materialSource:"project"}, utilise \texttt{Chord::from\_voicing} pour déduire un accord à partir des 3--5 classes de hauteur d'un fragment de matériau (ancrages \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, enregistrement de l'outil \texttt{crates/yeban-mcp/src/tools.rs:990}), et peut générer une progression d'accords à partir de la progression ; \texttt{yeban\_edit\_notes} avec \texttt{addChord} peut écrire en un appel les notes d'accord de même attaque (ancre \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}). Les basses en slash (comme \texttt{C/E} ou \texttt{C/G}) relèvent de la notation uniquement : l'audition ne les prend pas en charge. Si aucune piste MIDI utilisable n'existe, la première audition crée d'abord une piste MIDI et y installe un instrument.
 
 \section{Châtain dans les chansons réelles}
 

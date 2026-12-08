@@ -142,7 +142,14 @@ La notación de lead sheet y de jazz usa una letra de fundamental más un sufijo
   \item Las extensiones 9, 11 y 13 siguen a la cualidad, como en \texttt{Cm9} o \texttt{Fm11}; apilan más notas por encima de la séptima, y su efecto depende de la disposición y del contexto. En un acorde con 13, la 11 se omite por convención: C13 suena C E G B\flatsym{} D A.
 \end{itemize}
 
-El análisis funcional usa números romanos: en mayor, I, ii, iii, IV, V, vi, vii°; en menor natural, i, ii°, III, iv, v, VI, VII; en menor armónica, V y vii° en lugar de v y VII. En do mayor: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Los números romanos muestran de un vistazo si un acorde es tónica, dominante o subdominante, lo que es más útil que memorizar solo los nombres de acordes.
+El análisis funcional usa números romanos: en mayor, I, ii, iii, IV, V, vi, vii°; el menor tiene dos sistemas:
+\begin{center}
+\begin{tabular}{ll}
+Menor natural & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, B\flatsym en do menor)\\
+Menor armónica & i, ii°, III+, iv, V, VI, vii° (V es mayor, vii° es disminuida)\\
+\end{tabular}
+\end{center}
+En do mayor: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Los números romanos muestran de un vistazo si un acorde es tónica, dominante o subdominante, lo que es más útil que memorizar solo los nombres de acordes.
 
 \section{Progresiones comunes y conducción de voces}
 
@@ -150,7 +157,7 @@ Tres progresiones que conviene practicar primero:
 
 \begin{itemize}
   \item \textbf{I–V–vi–IV} (C–G–Am–F): uno de los bucles más comunes del pop; tónica, dominante, submediante, subdominante, moviéndose de lo estable a lo brillante y de vuelta a lo suave.
-  \item \textbf{ii–V–I} (Dm–G–C): la columna vertebral del jazz y de la armonía funcional; ii prepara, V crea tensión, I resuelve. En menor aparece a menudo como ii°–V–i o ii–V–i.
+  \item \textbf{ii–V–I} (Dm–G–C): la columna vertebral del jazz y de la armonía funcional; ii prepara, V crea tensión, I resuelve. En menor se escribe normalmente ii°–V–i (notación jazz: iiø–V–i), sin confundirlo con el ii–V–I mayor.
   \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): una progresión menor épica/pop; la demo del carril de acordes de Yeban es exactamente esta familia (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
@@ -169,9 +176,9 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
   \item Al escribir una progresión, trabaja compás a compás: compás 1 C, compás 2 G, compás 3 Am, compás 4 F. Empieza en posición fundamental, luego prueba F/A o C/E y oye si la línea de bajo se vuelve más suave.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{Tríada de do mayor apilada en el Piano Roll}{Tríada de do mayor apilada en el Piano Roll}
+\screenshot{piano-roll-c-major-triad}{Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}{Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}
 
-\textbf{Nota de alcance:} Yeban no tiene actualmente reconocimiento de acordes, edición del carril de acordes ni acción de «deletrear un acorde por su nombre». Los cinco bloques del carril de acordes son datos de demo fijos, y la audición envía NoteOn/Off al motor. El analizador de audición interpreta el símbolo completo, con extensiones (9/11/13, \sharpsym9, 6/9) y suspendidos, y la audición suena todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde.
+\textbf{Nota de alcance:} La limitación «sin reconocimiento de acordes, sin edición del carril de acordes y sin acción para deletrear un acorde por su nombre» se aplica solo a la GUI de Yeban: la GUI no tiene reconocimiento de acordes ni ninguna acción que deletree un acorde por su nombre; los cinco bloques del carril de acordes siguen siendo datos de demostración fijos, y la audición envía NoteOn/Off al motor. El analizador de audición sigue interpretando el símbolo completo (extensiones 9/11/13, \sharpsym9, 6/9 y sus), y la audición hace sonar todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde. En el lado MCP sí existen capacidades de acordes: \texttt{yeban\_propose\_section}, en la ruta \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir un acorde a partir de las 3--5 clases de altura de un fragmento de material (anclas \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro de la herramienta \texttt{crates/yeban-mcp/src/tools.rs:990}), y puede generar una progresión de acordes a partir de la progresión; \texttt{yeban\_edit\_notes} con \texttt{addChord} puede escribir en una llamada las notas del acorde con el mismo ataque (ancla \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}).
 
 \section{Color de acorde en canciones reales}
 

@@ -142,7 +142,14 @@ A notação de lead sheet e de jazz usa uma letra de fundamental mais um sufixo 
   \item As extensões 9, 11 e 13 seguem a qualidade, como em \texttt{Cm9} ou \texttt{Fm11}; elas empilham mais notas acima da sétima, e seu efeito depende do voicing e do contexto.
 \end{itemize}
 
-A análise funcional usa algarismos romanos: em maior, I, ii, iii, IV, V, vi, vii°; em menor, i, ii°, III, iv, v/V, VI, vii°. Em dó maior: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Os algarismos romanos mostram num relance se um acorde é tônica, dominante ou subdominante, o que é mais útil do que decorar apenas os nomes dos acordes.
+A análise funcional usa algarismos romanos: em maior, I, ii, iii, IV, V, vi, vii°; o menor tem dois sistemas:
+\begin{center}
+\begin{tabular}{ll}
+Menor natural & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, B\flatsym em dó menor)\\
+Menor harmônica & i, ii°, III+, iv, V, VI, vii° (V é maior, vii° é diminuta)\\
+\end{tabular}
+\end{center}
+Em dó maior: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Os algarismos romanos mostram num relance se um acorde é tônica, dominante ou subdominante, o que é mais útil do que decorar apenas os nomes dos acordes.
 
 \section{Progressões comuns e condução de vozes}
 
@@ -150,7 +157,7 @@ Três progressões que vale a pena praticar primeiro:
 
 \begin{itemize}
   \item \textbf{I–V–vi–IV} (C–G–Am–F): um dos loops mais comuns do pop; tônica, dominante, submediante, subdominante, indo do estável ao brilhante e de volta ao suave.
-  \item \textbf{ii–V–I} (Dm–G–C): a espinha dorsal do jazz e da harmonia funcional; ii prepara, V cria tensão, I resolve. Em menor, aparece com frequência como ii°–V–i ou ii–V–i.
+  \item \textbf{ii–V–I} (Dm–G–C): a espinha dorsal do jazz e da harmonia funcional; ii prepara, V cria tensão, I resolve. Em menor, escreve-se normalmente ii°–V–i (notação de jazz: iiø–V–i), sem confundir com o ii–V–I maior.
   \item \textbf{i–VI–iv–V} (Cm–Ab–Fm–G): uma progressão menor épica/pop; a demonstração da faixa de acordes do Yeban é exatamente desta família (Cm9, AbMaj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
@@ -169,9 +176,9 @@ O registro grave precisa de cuidado: fundamental e quinta graves podem ancorar a
   \item Ao escrever uma progressão, trabalhe compasso por compasso: compasso 1 C, compasso 2 G, compasso 3 Am, compasso 4 F. Comece em posição fundamental e depois tente F/A ou C/E e ouça se a linha de baixo fica mais suave.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{Tríade de dó maior empilhada no Piano Roll}{Tríade de dó maior empilhada no Piano Roll}
+\screenshot{piano-roll-c-major-triad}{Três notas sustentadas simultâneas (a disposição da tríade de dó maior)}{Três notas sustentadas simultâneas (a disposição da tríade de dó maior)}
 
-\textbf{Nota de escopo:} o Yeban atualmente não tem reconhecimento de acordes, edição de faixa de acordes nem ação de ``soletrar um acorde pelo nome''. Os cinco blocos da faixa de acordes são dados fixos de demonstração, e a audição envia NoteOn/Off ao motor. O analisador de audição interpreta o símbolo completo, com extensões (9/11/13, \sharpsym9, 6/9) e suspensos, e a audição soa todas as classes de altura do rótulo; não trate o rótulo como dados completos do acorde.
+\textbf{Nota de escopo:} A limitação ``sem reconhecimento de acordes, sem edição da faixa de acordes e sem ação de soletrar um acorde pelo nome'' aplica-se apenas à GUI do Yeban: a GUI não tem reconhecimento de acordes nem ação que soletre um acorde pelo nome; os cinco blocos da faixa de acordes continuam sendo dados fixos de demonstração, e a audição envia NoteOn/Off ao motor. O analisador de audição continua interpretando o símbolo completo (extensões 9/11/13, \sharpsym9, 6/9 e sus), e a audição faz soar todas as classes de altura do rótulo; não trate o rótulo como dados completos do acorde. No lado MCP, existem recursos de acordes: \texttt{yeban\_propose\_section}, no caminho \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir um acorde a partir das 3--5 classes de altura de um fragmento de material (âncoras \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro da ferramenta \texttt{crates/yeban-mcp/src/tools.rs:990}), e pode gerar uma progressão de acordes a partir da progressão; \texttt{yeban\_edit\_notes} com \texttt{addChord} pode escrever numa chamada as notas do acorde no mesmo ataque (âncora \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}).
 
 \section{Cor de acorde em músicas reais}
 
