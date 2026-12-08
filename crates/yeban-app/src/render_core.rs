@@ -969,9 +969,7 @@ fn render_project_f32_with_plans_under_impl(
     // 总线取走自己那一份；源侧的表在 2a-pre 再把总线剔掉。
     let all_pan_automations = pan_automations(project, options.sample_rate);
     for &node in &bus_nodes {
-        let Some(track) = project.tracks.get(&node) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&node));
         let mut stage = OutputStage::new().with_gain(track_gain_of(project, node, any_solo));
         if track
             .automation_lanes
@@ -1053,9 +1051,7 @@ fn render_project_f32_with_plans_under_impl(
         if bus_nodes.contains(&node) || node == project.master_bus_track_id {
             continue;
         }
-        let Some(track) = project.tracks.get(&node) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&node));
         let pan_automation = all_pan_automations
             .get(&node)
             .filter(|automation| !automation.is_identity());
@@ -1193,16 +1189,13 @@ fn render_project_f32_with_plans_under_impl(
         if !renderable.contains(track_id) {
             continue;
         }
-        let Some(plan) = snapshot
-            .as_ref()
-            .and_then(|snapshot| snapshot.sfz_plan(track_id))
-        else {
-            continue;
-        };
+        let plan = some_or_continue!(
+            snapshot
+                .as_ref()
+                .and_then(|snapshot| snapshot.sfz_plan(track_id))
+        );
         let matched = count_matched_notes(project, *track_id, plan.prepared());
-        let Some(track) = project.tracks.get(track_id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(track_id));
         if let Some(error) = sfz_silent_track_refusal(&track.name, report, matched) {
             return Err(error);
         }
@@ -1527,9 +1520,7 @@ fn render_project_f32_with_plans_under_impl(
     // 及以后**绑定效果器不再进未执行表**（它们真的在链里）。旁通设备不进收据。
     // 任一加载／激活失败 ⇒ `WavExportError::Plugin` 响亮失败，⛔ 不回退干声。
     for track_id in renderable.clone() {
-        let Some(track) = project.tracks.get(&track_id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&track_id));
         for unhosted in plugin_hosting::unhosted_external_devices_for_chain(track) {
             plugins_not_executed.push(plugin_hosting::not_executed_label(
                 &track.name,
@@ -1553,9 +1544,7 @@ fn render_project_f32_with_plans_under_impl(
             }
             continue;
         }
-        let Some(mut base) = sources.remove(&track_id) else {
-            continue;
-        };
+        let mut base = some_or_continue!(sources.remove(&track_id));
         for index in effect_indices {
             let instance =
                 plugin_hosting::load_hosted_effect(track, index).map_err(WavExportError::Plugin)?;
@@ -1816,9 +1805,7 @@ fn count_unmatched_notes(
     track_id: EntityId,
     prepared: &yeban_engine::sfz_instrument::PreparedSfz,
 ) -> (usize, Vec<u8>) {
-    let Some(track) = project.tracks.get(&track_id) else {
-        return (0, Vec::new());
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), (0, Vec::new()));
     if track.mute {
         return (0, Vec::new());
     }
@@ -1829,12 +1816,8 @@ fn count_unmatched_notes(
         if placement.muted {
             continue;
         }
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+        let notes = some_or_continue!(entry.content.notes());
         for note in notes.values() {
             if !regions
                 .iter()
@@ -1861,9 +1844,7 @@ fn count_matched_notes(
     track_id: EntityId,
     prepared: &yeban_engine::sfz_instrument::PreparedSfz,
 ) -> usize {
-    let Some(track) = project.tracks.get(&track_id) else {
-        return 0;
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), 0);
     if track.mute {
         return 0;
     }
@@ -1873,12 +1854,8 @@ fn count_matched_notes(
         if placement.muted {
             continue;
         }
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+        let notes = some_or_continue!(entry.content.notes());
         for note in notes.values() {
             if regions
                 .iter()
