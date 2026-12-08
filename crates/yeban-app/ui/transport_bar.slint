@@ -880,6 +880,7 @@ export component TransportHeaderBar inherits Rectangle {
                 Image {
                     property <bool> on-light-bg: !Tokens.texture-physical && (Theme.header-bg.red + Theme.header-bg.green + Theme.header-bg.blue) > 384;
                     source: on-light-bg ? @image-url("../../../assets/brand/png/yeban-lockup-light.png") : @image-url("../../../assets/brand/png/yeban-lockup-dark.png");
+                    colorize: #e2c77e;
                     width: Tokens.texture-physical ? 37px : 48px;
                     height: Tokens.texture-physical ? 28px : 36px;
                     x: (parent.width - self.width) / 2;

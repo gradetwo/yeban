@@ -3261,6 +3261,9 @@ msgstr "Interruptor da camada de humor"
 msgid "折叠 / 展开总览面板"
 msgstr "Recolher / expandir o painel de visão geral"
 
+msgid "折叠或展开文件夹 {}"
+msgstr "Recolher / expandir a pasta {}"
+
 msgid "拖动缩放编排视口"
 msgstr "Arrastar para ampliar o viewport do arranjo"
 

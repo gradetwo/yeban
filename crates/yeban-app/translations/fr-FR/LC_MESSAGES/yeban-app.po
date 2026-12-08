@@ -3261,6 +3261,9 @@ msgstr "Interrupteur de calque d’humeur"
 msgid "折叠 / 展开总览面板"
 msgstr "Replier / déplier le panneau d’aperçu"
 
+msgid "折叠或展开文件夹 {}"
+msgstr "Replier / déplier le dossier {}"
+
 msgid "拖动缩放编排视口"
 msgstr "Glisser pour zoomer le viewport de l’arrangement"
 

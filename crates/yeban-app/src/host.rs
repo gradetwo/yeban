@@ -38271,6 +38271,20 @@ fn install_roll_scroll(
         }
     });
 
+    ui.on_roll_grid_height_changed({
+        let weak = weak.clone();
+        let port = port.clone();
+        let fallback_view = Rc::clone(&fallback_view);
+        let projection_cache = Rc::clone(&projection_cache);
+        move |_height| {
+            let ui = upgrade_ui!(weak);
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
+            apply_scroll_view(&ui, &view, width, scroll);
+        }
+    });
+
     let pitch_scroll_accum = Rc::new(std::cell::Cell::new(0.0_f32));
     ui.on_piano_roll_wheel({
         let weak = weak.clone();
