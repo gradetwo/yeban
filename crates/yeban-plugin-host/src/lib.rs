@@ -44,7 +44,7 @@
 //! **红线**: 仓库内绝不允许出现 Steinberg ASIO SDK 头文件或专有代码 [MUST-GATE-013]。
 //!
 //! 规范来源 (Normative): `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §9 (`ARCH-PLUG-001`)；
-//! 一期分期裁决见 `docs/adr/ADR-0069-plugin-host-v2-phase1.md`（Proposed）。
+//! 一期分期裁决见 `docs/adr/ADR-0069-plugin-host-v2-phase1.md`（Accepted）。
 
 #![deny(missing_docs)]
 
