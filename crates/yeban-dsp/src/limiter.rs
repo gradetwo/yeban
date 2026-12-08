@@ -690,133 +690,102 @@ impl<const W: usize> Limiter<W> {
         let release = self.release_per_sample;
         let lookahead = self.lookahead;
         let true_peak = self.true_peak;
-        for frame in 0..frames {
-            let input_l = nan_to_zero(left[frame]);
-            let input_r = nan_to_zero(right[frame]);
+        let deque_cap = deque_capacity::<W>();
+        let mut write = self.write;
+        let mut deque_head = self.deque_head;
+        let mut deque_len = self.deque_len;
+        let mut gain = self.gain;
+        let mut engaged = self.engaged;
+        let mut reductions = self.reductions;
+        let mut hist_l = self.history[0];
+        let mut hist_r = self.history[1];
+        let [ring_l, ring_r] = &mut self.ring;
+        let peak_deque = &mut self.peak_deque;
 
-            // 读位置 = 写位置回退 `lookahead` 格。环长恒为 `LIMITER_MAX_LOOKAHEAD`，
-            // 因此"写位置上的旧值"**不再**是延迟样本（母线那一版环长 == 前瞻，
-            // 两者恰好重合）—— 这里必须显式算读位置。
-            let read = if self.write >= lookahead {
-                self.write - lookahead
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let input_l = nan_to_zero(*l_slot);
+            let input_r = nan_to_zero(*r_slot);
+
+            let read = if write >= lookahead {
+                write - lookahead
             } else {
-                self.write + W - lookahead
+                write + W - lookahead
             };
-            let sample_l = self.ring[0][read];
-            let sample_r = self.ring[1][read];
-            self.ring[0][self.write] = input_l;
-            self.ring[1][self.write] = input_r;
+            let sample_l = ring_l[read];
+            let sample_r = ring_r[read];
+            ring_l[write] = input_l;
+            ring_r[write] = input_r;
 
-            // ---- 前瞻窗口峰值：单调双端队列 ----
-            // 窗口 = 最近 `lookahead` 个输入样本。写入 `write` 槽后，离开窗口的是
-            // 读位置上的那一个（`x[n-lookahead]`）⇒ 先驱逐它的旧候选（若仍在队中，
-            // 必是队首——插入顺序即覆写顺序，每槽在队中至多一项），
-            // 再把新样本的合并峰值按单调递减插入（`<=` 踢掉队尾：等值留新的）。
-            // 环上值经 `nan_to_zero` 入环、`.abs()` 恒 `≥ 0` 非 NaN ⇒
-            // 比较是全序，`f32::max` 的 NaN/符号零分支永不可达，逐位一致。
-            let evict = read;
-            if self.deque_len > 0 && self.peak_deque[self.deque_head].0 == evict {
-                self.deque_head += 1;
-                if self.deque_head == deque_capacity::<W>() {
-                    self.deque_head = 0;
+            if deque_len > 0 && peak_deque[deque_head].0 == read {
+                deque_head += 1;
+                if deque_head == deque_cap {
+                    deque_head = 0;
                 }
-                self.deque_len -= 1;
+                deque_len -= 1;
             }
             let mut fresh = input_l.abs().max(input_r.abs());
             if true_peak {
-                // 真峰值估计用的是**上一段**（`x[n-2] → x[n-1]`）：Catmull-Rom 需要
-                // 四个点，最右那个必须是已到的样本，否则估计要额外延迟。
-                // 这一段落在前瞻窗口里（`lookahead ≥ 2` 时），所以不影响"来得及压"。
                 fresh = fresh
-                    .max(intersample_peak(&self.history[0], input_l))
-                    .max(intersample_peak(&self.history[1], input_r));
+                    .max(intersample_peak(&hist_l, input_l))
+                    .max(intersample_peak(&hist_r, input_r));
             }
-            while self.deque_len > 0 {
-                let back = self.deque_head + self.deque_len - 1;
-                // `head + len - 1 < 2 * DEQUE_CAP` 恒成立 ⇒ 减一次即取模。
-                let back = if back >= deque_capacity::<W>() {
-                    back - deque_capacity::<W>()
+            while deque_len > 0 {
+                let back = deque_head + deque_len - 1;
+                let back = if back >= deque_cap {
+                    back - deque_cap
                 } else {
                     back
                 };
-                if self.peak_deque[back].1 <= fresh {
-                    self.deque_len -= 1;
+                if peak_deque[back].1 <= fresh {
+                    deque_len -= 1;
                 } else {
                     break;
                 }
             }
-            let slot = self.deque_head + self.deque_len;
-            let slot = if slot >= deque_capacity::<W>() {
-                slot - deque_capacity::<W>()
+            let slot = deque_head + deque_len;
+            let slot = if slot >= deque_cap {
+                slot - deque_cap
             } else {
                 slot
             };
-            self.peak_deque[slot] = (self.write, fresh);
-            self.deque_len += 1;
-            // 刚插入一项 ⇒ 队非空，队首即窗口峰值。
-            let peak = self.peak_deque[self.deque_head].1;
+            peak_deque[slot] = (write, fresh);
+            deque_len += 1;
+            let peak = peak_deque[deque_head].1;
 
-            // ---- 目标增益：窗口峰值不超阈值时为 1.0（完全透明） ----
-            // ⭐ 第五份报告 A-1 起的通行语义（模块文档 §4.1）：**阈值只决定
-            // 增益削减的启动点**（峰值 ≤ 阈值 ⇒ 目标 1.0、逐位透明），
-            // **天花板钉死输出上限** —— 启动之后的目标增益是
-            // `ceiling / W(n)`（钳到 ≤ 1.0：峰值在阈值与天花板之间时不
-            // 放大），稳态峰值因此落在**天花板**上（软膝再拉低 ≤ 0.07 dB，
-            // 见 §4.1）。旧语义把目标写成 `min(threshold, ceiling) / W(n)`：
-            // `threshold < ceiling`（用户最常见的拧法）时输出被钉在阈值上，
-            // 天花板形同虚设 —— 那正是 A-1 点名的毛病。
-            // 窗口比被延迟的样本晚一格（`W(n)` 覆盖 `x[n-lookahead+1] … x[n]`，
-            // 而输出的是 `x[n-lookahead]`），因此"输出 ≤ 天花板"的**逐样本**
-            // 保证由 [`soft_knee`] 的渐近线负责，增益只负责把绝大多数样本
-            // 提前压到位 —— 与母线实现同一口径（§3、§4）。
             let target = if peak > threshold {
-                self.engaged = true;
+                engaged = true;
                 (ceiling / peak).min(1.0)
             } else {
                 1.0
             };
 
-            // ---- 弹道：攻击一步到位，释放被速率上限约束 ----
-            // 只有这一条弹道参与平滑：窗口峰值 `W(n)` 在"降增益"方向是充分条件，
-            // 而"抬增益"方向被 `release`（每样本上限）约束 ⇒ 增益曲线不会因为
-            // 某个样本自身的幅度而抖动。
-            //
-            // ⚠ 试过的替代方案（**被实测否决**）：再加一条"按被延迟样本自身幅度
-            // `T/|x[n-L]|` 的硬上界"。它能让"输出 ≤ 阈值"**精确**成立（软膝都不用），
-            // 但那条上界与平滑弹道**互相打架**：增益要在 `1.0`（窗口目标）与
-            // `0.2`（某样本自身很响时的硬上界）之间来回跳，实测单样本回升
-            // `9.36e-4`（释放上限的 18.7 倍）⇒ 那才是真正的抽吸/爆音源。
-            // 现在的分工是：**增益负责平滑，天花板负责边界**（见 §4）。
-            let previous = self.gain;
-            self.gain = if target <= previous {
+            gain = if target <= gain {
                 target
             } else {
-                // ⚠ `(previous + release).min(target)` 是**三步**取整：
-                // `previous + release` 会向上舍入（实测单样本回升
-                // `5.0008297e-5` > `5e-5`），因此再 `min` 一次把回升钉在原值上。
-                // 这一句是"释放上限是**硬**上限"这条断言的实现本体。
-                (previous + release).min(target).min(previous + release)
+                (gain + release).min(target).min(gain + release)
             };
 
-            // ---- 输出延迟样本 × 增益 ----
-            // `gain == 1.0` 时 `x * 1.0f32` 对有限 `x` 是**恒等**（含 -0.0），
-            // 因此"未超阈值的样本逐位不变"是构造性的（模块文档 §2.5）。
-            if self.gain < 1.0 {
-                self.reductions = self.reductions.saturating_add(1);
+            if gain < 1.0 {
+                reductions = reductions.saturating_add(1);
             }
-            left[frame] = soft_knee(sample_l * self.gain, knee_start, knee_top);
-            right[frame] = soft_knee(sample_r * self.gain, knee_start, knee_top);
+            *l_slot = soft_knee(sample_l * gain, knee_start, knee_top);
+            *r_slot = soft_knee(sample_r * gain, knee_start, knee_top);
 
-            // 真峰值估计的历史窗口（只看最后三点；`[0]` 最老）。
-            self.history[0] = [self.history[0][1], self.history[0][2], input_l];
-            self.history[1] = [self.history[1][1], self.history[1][2], input_r];
+            hist_l = [hist_l[1], hist_l[2], input_l];
+            hist_r = [hist_r[1], hist_r[2], input_r];
 
-            self.write = if self.write + 1 == W {
-                0
-            } else {
-                self.write + 1
-            };
+            write += 1;
+            if write == W {
+                write = 0;
+            }
         }
+        self.write = write;
+        self.deque_head = deque_head;
+        self.deque_len = deque_len;
+        self.gain = gain;
+        self.engaged = engaged;
+        self.reductions = reductions;
+        self.history = [hist_l, hist_r];
         frames
     }
 }
@@ -903,18 +872,14 @@ fn intersample_peak(history: &[f32; 3], current: f32) -> f32 {
     let p1 = history[1];
     let p2 = history[2];
     let p3 = current;
-    let mut peak = p1.abs().max(p2.abs());
-    for t in [0.25f32, 0.5, 0.75] {
-        let c1 = -p0 + p2;
-        let c2 = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3;
-        let c3 = -p0 + 3.0 * p1 - 3.0 * p2 + p3;
-        let value = 0.5 * (2.0 * p1 + c1 * t + c2 * t * t + c3 * t * t * t);
-        let magnitude = value.abs();
-        if magnitude > peak {
-            peak = magnitude;
-        }
-    }
-    peak
+    let two_p1 = 2.0 * p1;
+    let c1 = -p0 + p2;
+    let c2 = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3;
+    let c3 = -p0 + 3.0 * p1 - 3.0 * p2 + p3;
+    let v1 = (0.5 * (two_p1 + c1 * 0.25 + c2 * (0.25 * 0.25) + c3 * (0.25 * 0.25 * 0.25))).abs();
+    let v2 = (0.5 * (two_p1 + c1 * 0.5 + c2 * (0.5 * 0.5) + c3 * (0.5 * 0.5 * 0.5))).abs();
+    let v3 = (0.5 * (two_p1 + c1 * 0.75 + c2 * (0.75 * 0.75) + c3 * (0.75 * 0.75 * 0.75))).abs();
+    p1.abs().max(p2.abs()).max(v1).max(v2).max(v3)
 }
 
 /// `NaN` ⇒ `0.0`（±∞ 原样保留）。
