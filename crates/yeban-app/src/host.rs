@@ -7126,7 +7126,7 @@ pub struct AudioDeviceChoices {
 pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> AudioDeviceChoices {
     let mut labels = Vec::with_capacity(enumerated.len() + 2);
     let mut names: Vec<Option<String>> = Vec::with_capacity(enumerated.len() + 2);
-    labels.push("系统默认".to_owned());
+    labels.push(crate::tr!("系统默认"));
     names.push(None);
     for name in enumerated {
         labels.push(name.clone());
@@ -7137,7 +7137,7 @@ pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> Au
         Some(want) => match names.iter().position(|name| name.as_deref() == Some(want)) {
             Some(index) => index,
             None => {
-                labels.push(format!("{want}（未连接）"));
+                labels.push(crate::trf!("{}（未连接）", want));
                 names.push(Some(want.to_owned()));
                 names.len() - 1
             }
@@ -7182,19 +7182,23 @@ pub fn audio_device_status_line(
     negotiated: Option<yeban_engine::device::NegotiatedConfig>,
 ) -> String {
     let (Some(name), Some(negotiated)) = (device_name, negotiated) else {
-        return "音频输出未接线（控制面驱动：编辑与导出照常，播放无声）".to_owned();
+        return crate::tr!("音频输出未接线（控制面驱动：编辑与导出照常，播放无声）");
     };
-    let mut line = format!(
-        "当前输出：{name} · {} Hz · {} 声道 · 缓冲 {}",
+    let mut line = crate::trf!(
+        "当前输出：{} · {} Hz · {} 声道 · 缓冲 {}",
+        name,
         negotiated.sample_rate,
         negotiated.channels,
         negotiated.buffer_label()
     );
     if let Some(ms) = negotiated.nominal_latency_ms() {
-        line.push_str(&format!("（约 {ms:.1} ms，名义值）"));
+        line.push_str(&crate::trf!("（约 {} ms，名义值）", format!("{ms:.1}")));
     }
     if negotiated.resampling() {
-        line.push_str(&format!(" · 工程 {} Hz 实时转换中", negotiated.source_rate));
+        line.push_str(&crate::trf!(
+            " · 工程 {} Hz 实时转换中",
+            negotiated.source_rate
+        ));
     }
     line
 }
@@ -7420,8 +7424,8 @@ pub fn audio_sample_rate_text(project_rate: Option<u32>, device_rate: Option<u32
         .unwrap_or_else(|| "—".to_owned());
     let device = device_rate
         .map(|rate| format!("{rate} Hz"))
-        .unwrap_or_else(|| "未接线".to_owned());
-    format!("工程 {project} · 设备 {device}")
+        .unwrap_or_else(|| crate::tr!("未接线"));
+    crate::trf!("工程 {} · 设备 {}", project, device)
 }
 
 /// ⭐ T-FIX-2005424：采样率不一致的响亮提示（纯函数）。两侧率都到齐且
@@ -7600,24 +7604,24 @@ fn refresh_audio_panel(
 pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
     if machine_line.contains("action=reopen ok=1") {
         return Some((
-            "音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）".to_owned(),
+            crate::tr!("音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）"),
             false,
         ));
     }
     if machine_line.contains("action=reopen ok=0") {
         return Some((
-            "音频设备重连失败，已按退避重试（编辑与导出不受影响）".to_owned(),
+            crate::tr!("音频设备重连失败，已按退避重试（编辑与导出不受影响）"),
             true,
         ));
     }
     if machine_line.contains("state=device-gone") {
-        return Some(("音频设备已断开，正在自动重连…".to_owned(), false));
+        return Some((crate::tr!("音频设备已断开，正在自动重连…"), false));
     }
     if machine_line.contains("state=default-changed") {
-        return Some(("系统默认音频设备已变化，正在切换输出…".to_owned(), false));
+        return Some((crate::tr!("系统默认音频设备已变化，正在切换输出…"), false));
     }
     if machine_line.contains("state=invalidated") || machine_line.contains("state=stalled") {
-        return Some(("音频输出连接失效，正在自动恢复…".to_owned(), false));
+        return Some((crate::tr!("音频输出连接失效，正在自动恢复…"), false));
     }
     // `state=ok` / `state=unknown` 抖动窗口：状态行会更新，但不弹提示打扰。
     None
@@ -8606,12 +8610,12 @@ pub fn wire_audio_settings(
                         Ok(_) => {
                             refresh_audio_panel(&ui, &production, &state, &port);
                             let picked = rate.map_or_else(
-                                || format!("跟随工程（{project_rate_hz} Hz）"),
+                                || crate::trf!("跟随工程（{} Hz）", project_rate_hz),
                                 |rate| format!("{rate} Hz"),
                             );
                             report_notice(
                                 &ui,
-                                &format!("采样率已切换为 {picked}（已生效并保存）。"),
+                                &crate::trf!("采样率已切换为 {}（已生效并保存）。", picked),
                                 false,
                             );
                         }
@@ -8624,7 +8628,7 @@ pub fn wire_audio_settings(
                                 previous,
                                 &state.borrow().sample_rates,
                             ) as i32);
-                            let text = format!("切换采样率失败：{error}；已回退到原采样率");
+                            let text = crate::trf!("切换采样率失败：{}；已回退到原采样率", error);
                             ui.set_audio_device_status(text.clone().into());
                             ui.set_toast_message(text.into());
                             ui.set_toast_is_error(true);
@@ -8634,10 +8638,10 @@ pub fn wire_audio_settings(
                 }
                 None => {
                     let picked =
-                        rate.map_or_else(|| "跟随工程".to_owned(), |rate| format!("{rate} Hz"));
+                        rate.map_or_else(|| crate::tr!("跟随工程"), |rate| format!("{rate} Hz"));
                     report_notice(
                         &ui,
-                        &format!("采样率已保存为 {picked}（下次打开工程时生效）。"),
+                        &crate::trf!("采样率已保存为 {}（下次打开工程时生效）。", picked),
                         false,
                     );
                 }

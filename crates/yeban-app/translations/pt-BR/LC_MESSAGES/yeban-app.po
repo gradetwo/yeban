@@ -4330,3 +4330,56 @@ msgstr "Envios ignorados: {}"
 
 msgid "；跳过宏：{} 个"
 msgstr "Macros ignoradas: {}"
+
+# --- host.rs: audio panel runtime text (T-FIX-2012711) ---
+
+msgid "系统默认"
+msgstr "Dispositivo padrão do sistema"
+
+msgid "音频输出未接线（控制面驱动：编辑与导出照常，播放无声）"
+msgstr "Saída de áudio não conectada (controle pela configuração: edição e exportação continuam funcionando, reprodução silenciosa)"
+
+msgid "当前输出：{} · {} Hz · {} 声道 · 缓冲 {}"
+msgstr "Saída atual: {} · {} Hz · {} canais · buffer {}"
+
+msgid "（约 {} ms，名义值）"
+msgstr " (aprox. {} ms, valor nominal)"
+
+msgid " · 工程 {} Hz 实时转换中"
+msgstr " · conversão em tempo real do projeto {} Hz"
+
+msgid "{}（未连接）"
+msgstr "{} (desconectado)"
+
+msgid "音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）"
+msgstr "Dispositivo de áudio reconectado; a retomada do som depende do estado do endpoint (edição e exportação não são afetadas)"
+
+msgid "音频设备重连失败，已按退避重试（编辑与导出不受影响）"
+msgstr "Falha ao reconectar o dispositivo de áudio; tentando novamente com espera progressiva (edição e exportação não são afetadas)"
+
+msgid "音频设备已断开，正在自动重连…"
+msgstr "Dispositivo de áudio desconectado; reconectando automaticamente…"
+
+msgid "系统默认音频设备已变化，正在切换输出…"
+msgstr "O dispositivo de áudio padrão do sistema mudou; alternando a saída…"
+
+msgid "音频输出连接失效，正在自动恢复…"
+msgstr "Conexão de saída de áudio perdida; recuperando automaticamente…"
+
+msgid "采样率已切换为 {}（已生效并保存）。"
+msgstr "Taxa de amostragem alterada para {} (aplicada e salva)."
+
+msgid "采样率已保存为 {}（下次打开工程时生效）。"
+msgstr "Taxa de amostragem salva como {} (entra em vigor na próxima abertura do projeto)."
+
+msgid "切换采样率失败：{}；已回退到原采样率"
+msgstr "Falha ao alterar a taxa de amostragem: {}; revertida para a original"
+
+msgid "跟随工程"
+msgstr "Seguir o projeto"
+
+msgid "工程 {} · 设备 {}"
+msgstr "Projeto {} · Dispositivo {}"
+
+msgid "未接线"
+msgstr "Não conectado"

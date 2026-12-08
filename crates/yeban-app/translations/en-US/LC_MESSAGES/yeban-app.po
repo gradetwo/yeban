@@ -4330,3 +4330,56 @@ msgstr "Skipped sends: {}"
 
 msgid "；跳过宏：{} 个"
 msgstr "Skipped macros: {}"
+
+# --- host.rs: audio panel runtime text (T-FIX-2012711) ---
+
+msgid "系统默认"
+msgstr "System default"
+
+msgid "音频输出未接线（控制面驱动：编辑与导出照常，播放无声）"
+msgstr "Audio output not connected (control-plane only: editing and export still work, playback is silent)"
+
+msgid "当前输出：{} · {} Hz · {} 声道 · 缓冲 {}"
+msgstr "Current output: {} · {} Hz · {} channels · buffer {}"
+
+msgid "（约 {} ms，名义值）"
+msgstr " (about {} ms, nominal)"
+
+msgid " · 工程 {} Hz 实时转换中"
+msgstr " · project {} Hz real-time conversion"
+
+msgid "{}（未连接）"
+msgstr "{} (disconnected)"
+
+msgid "音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）"
+msgstr "Audio device reconnected; whether sound resumes depends on the endpoint state (editing and export are unaffected)"
+
+msgid "音频设备重连失败，已按退避重试（编辑与导出不受影响）"
+msgstr "Audio device reconnection failed; retrying with backoff (editing and export are unaffected)"
+
+msgid "音频设备已断开，正在自动重连…"
+msgstr "Audio device disconnected; reconnecting automatically…"
+
+msgid "系统默认音频设备已变化，正在切换输出…"
+msgstr "The system default audio device changed; switching output…"
+
+msgid "音频输出连接失效，正在自动恢复…"
+msgstr "Audio output connection lost; recovering automatically…"
+
+msgid "采样率已切换为 {}（已生效并保存）。"
+msgstr "Sample rate switched to {} (applied and saved)."
+
+msgid "采样率已保存为 {}（下次打开工程时生效）。"
+msgstr "Sample rate saved as {} (takes effect next time the project opens)."
+
+msgid "切换采样率失败：{}；已回退到原采样率"
+msgstr "Failed to switch sample rate: {}; reverted to the original rate"
+
+msgid "跟随工程"
+msgstr "Follow project"
+
+msgid "工程 {} · 设备 {}"
+msgstr "Project {} · Device {}"
+
+msgid "未接线"
+msgstr "Not connected"
