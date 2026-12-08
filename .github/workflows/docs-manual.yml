@@ -18,6 +18,15 @@ on:
         type: boolean
         default: true
 
+concurrency:
+  # push 与 PR 同一个分支会各触发一次 run: push 的 ref 是 refs/heads/<分支>,
+  # PR 的 ref 是 refs/pull/<n>/merge —— 只按 github.ref 分组永远分不到一组
+  # (裁决 1834 实证的双跑)。分组键用 head_ref 归一: PR 用 head_ref(裸分支名),
+  # push / workflow_dispatch 用 ref_name, 同分支的 push 与 PR 落在同一组。
+  # 新推送取消在飞 run, 只编最新头 —— 与 ci.yml 同款 (Wang 2026-11-12 定)。
+  group: docs-manual-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   build-manuals:
     name: Build 40 PDFs & Run Manual Gates
