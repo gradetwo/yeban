@@ -147,16 +147,6 @@ fn one_pole_alpha(time_s: f32, sample_rate: f32) -> f32 {
     1.0 - libm::expf(-1.0 / (time_s * sample_rate))
 }
 
-/// [`one_pole_alpha`] 的**纯 Rust 参照实现**，只用于判据（不在实时路径上）。
-#[cfg(test)]
-#[must_use]
-fn one_pole_alpha_reference(time_s: f32, sample_rate: f32) -> f32 {
-    const LOG2_E: f32 = core::f32::consts::LOG2_E;
-    let sample_rate = sanitise_sample_rate(sample_rate);
-    let time_s = time_s.clamp(MIN_TIME_S, MAX_TIME_S);
-    1.0 - (-(LOG2_E / (time_s * sample_rate))).exp2()
-}
-
 /// 把手里的样本归到有限值：`NaN` 与 `±∞` ⇒ `0.0`。
 #[inline]
 #[must_use]

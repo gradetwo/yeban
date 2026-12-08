@@ -20418,11 +20418,6 @@ fn export_error_fields_with_next(
     fields
 }
 
-/// WAV 导出失败的磁盘面下一步（`Write` / `Io` 与其余变体的既有文案，逐字保留）。
-#[cfg(test)]
-const WAV_EXPORT_DISK_NEXT: &str =
-    "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。";
-
 /// ⭐ **SFZ 拒绝的下一步**：与 `WavExportError::Sfz` 正文同一方向。
 const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确认样本字节已按 \
      assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。";
@@ -20743,20 +20738,6 @@ fn automation_point_notice(tick: u64, old_value: f32, new_value: f32) -> String 
         tick,
         format!("{old_value:.2}"),
         format!("{new_value:.2}")
-    )
-}
-
-/// 指定语言的同一回执（判据用；运行路径走 [`automation_point_notice`]）。
-#[cfg(test)]
-fn automation_point_notice_in(lang: Language, tick: u64, old_value: f32, new_value: f32) -> String {
-    let template = crate::i18n::tr_in(lang, "已修改自动化点（tick={}，值 {} → {}）");
-    crate::i18n::render(
-        &template,
-        &[
-            tick.to_string(),
-            format!("{old_value:.2}"),
-            format!("{new_value:.2}"),
-        ],
     )
 }
 
@@ -38585,18 +38566,6 @@ fn status_selection_prefix_for(lang: crate::cli::Language) -> &'static str {
 fn status_selection_range(start: &str, end: &str, lang: crate::cli::Language) -> String {
     let prefix = status_selection_prefix_for(lang);
     format!("{prefix} {start} – {end}")
-}
-
-/// ⭐ T-FIX-974：**音符选区**时同一格的第一段是已选音符数（语言无关的数字），
-#[cfg(test)]
-fn status_selection_notes_range(
-    count: i32,
-    start: &str,
-    end: &str,
-    lang: crate::cli::Language,
-) -> String {
-    let prefix = status_selection_prefix_for(lang);
-    format!("{prefix} {count} · {start} – {end}")
 }
 
 /// ⭐ T-FIX-1084：音符选区状态栏的**完整**形态 —— 在 T-FIX-974 的颗数之上补

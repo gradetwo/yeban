@@ -142,28 +142,6 @@ impl TempoMap {
         table
     }
 
-    /// Test-only: whether a frame prefix table is currently cached for this key.
-    #[cfg(test)]
-    pub(crate) fn frames_prefix_ready(&self, ppq: u64, sample_rate: u32) -> bool {
-        self.prefix
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .frames
-            .as_ref()
-            .is_some_and(|(p, s, table)| *p == ppq && *s == sample_rate && table.is_some())
-    }
-
-    /// Test-only: whether a microsecond prefix table is cached for this `ppq`.
-    #[cfg(test)]
-    pub(crate) fn micros_prefix_ready(&self, ppq: u64) -> bool {
-        self.prefix
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .micros
-            .as_ref()
-            .is_some_and(|(p, table)| *p == ppq && table.is_some())
-    }
-
     /// 是否没有映射点（所有 tick 同一速度）。
     #[must_use]
     pub fn is_constant(&self) -> bool {

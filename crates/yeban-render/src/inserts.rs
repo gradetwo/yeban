@@ -995,12 +995,6 @@ fn sample_delay_of(device: &DeviceDefinition) -> Option<SampleDelayParams> {
     yeban_mix::sample_delay_of(device)
 }
 
-/// 单台设备 → 延迟参数（供本模块的历史确定性判据；生产路径已走共享 from_devices）。
-#[cfg(test)]
-fn delay_of(device: &DeviceDefinition, bpm: f64) -> Option<DelayParams> {
-    yeban_mix::delay_of(device, bpm)
-}
-
 /// 本轨 **采样延迟来源设备**的下标（`from_devices` 的"首个含已识别采样延迟名字的设备"）。
 #[must_use]
 pub fn sample_delay_source_slot(track: &TrackV3) -> Option<usize> {

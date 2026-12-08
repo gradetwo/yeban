@@ -13,8 +13,6 @@ use yeban_model::{AssetHash, AudioClipTransform, ClipContent, EntityId, YebanPro
 use yeban_render::automation::centered_pan_gains;
 use yeban_render::dither::{BitDepth, PcmBuffer};
 use yeban_render::render::db_to_linear;
-#[cfg(test)]
-use yeban_render::render::{AudioSource, BlockContext};
 use yeban_render::wav::read_plain_wav;
 
 /// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。

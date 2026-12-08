@@ -583,12 +583,6 @@ pub fn scan(extra_paths: &str) -> ScanReport {
     result
 }
 
-/// 扫描**给定路径集合**，不叠加 [`Host::default_search_paths`]。
-#[cfg(test)]
-fn scan_paths(paths: &[PathBuf]) -> ScanReport {
-    scan_paths_with_blacklist(paths, &[])
-}
-
 /// 某条类级记录是否命中一个具体类（T-FIX-2002209；纯函数）。
 fn class_is_disabled(blacklist: &[PluginStatusEntry], path: &str, class_id: &str) -> bool {
     blacklist.iter().any(|entry| {

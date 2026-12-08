@@ -3622,32 +3622,6 @@ fn sample_span_bounds(region: &Region<'_>, pcm_len: usize, rand: f32) -> (usize,
     (from as usize, to as usize)
 }
 
-/// **唯一的**"一个音符怎么响"实现：区域选择 → 播放速率 → 总增益 → 样本来源。
-#[cfg(test)]
-pub(super) fn note_wave(
-    instrument: &Instrument<'_>,
-    note: &SfzNote,
-    tone_hz: f32,
-    engine_hz: f32,
-    sfz_path: Option<&Path>,
-    cache: &mut SampleCache,
-    initial_cc: &BTreeMap<u8, u8>,
-) -> Option<NoteWave> {
-    note_wave_at(
-        instrument,
-        note,
-        tone_hz,
-        engine_hz,
-        sfz_path,
-        cache,
-        initial_cc,
-        0,
-        Some(0),
-        TriggerEvent::NoteOn,
-        0.0,
-    )
-}
-
 /// [`note_wave`] 的**带触发序号**版本：`occurrence` 是该音高的第几次 note-on（从 0 起），
 #[allow(clippy::too_many_arguments)]
 pub(super) fn note_wave_at(

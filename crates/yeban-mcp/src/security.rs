@@ -1423,40 +1423,6 @@ mod win_acl {
     }
 }
 
-/// 进程内单调计数器；仅测试构建使用（生产 Windows 已走 OS 熵源）。
-#[cfg(test)]
-static TOKEN_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// 确定性回退熵源：splitmix64 混合"时间 + PID + 栈地址 + 计数器"。
-#[cfg(test)]
-fn fill_deterministic(buf: &mut [u8]) {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |delta| delta.as_nanos() as u64);
-    let pid = u64::from(std::process::id());
-    let stack = &nanos as *const u64 as usize as u64;
-    let counter = TOKEN_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let mut state = nanos
-        ^ pid.rotate_left(17)
-        ^ stack.rotate_left(31)
-        ^ counter.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    for chunk in buf.chunks_mut(8) {
-        let word = splitmix64(&mut state).to_le_bytes();
-        let len = chunk.len();
-        chunk.copy_from_slice(&word[..len]);
-    }
-}
-
-/// splitmix64（`yeban-model` / `yeban-theory` 用的同一个混合器，见 ADR-0001 D5 的说明）。
-#[cfg(test)]
-fn splitmix64(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut z = *state;
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
 /// 小写十六进制编码。
 fn bytes_to_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);

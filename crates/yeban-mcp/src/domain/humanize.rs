@@ -207,13 +207,6 @@ pub(crate) fn gaussian_pair(stream: &mut SplitMixStream) -> (f64, f64) {
     (radius * libm::cos(angle), radius * libm::sin(angle))
 }
 
-/// 对数正态抽样：`exp(σ·z)`，中位数 1、右偏、恒正。
-#[cfg(test)]
-#[must_use]
-pub(crate) fn lognormal(stream: &mut SplitMixStream, sigma: f64) -> f64 {
-    (sigma * gaussian_pair(stream).0).exp()
-}
-
 /// AR(2) 系数：`φ1 = 3α/2`、`φ2 = −α²/2`（实根形：主根 α、次根 α/2）。
 #[must_use]
 pub(crate) fn ar_coefficients(alpha_permille: u16) -> (f64, f64) {
@@ -547,28 +540,4 @@ pub struct StructuredDeviations {
     pub timing: Vec<i64>,
     /// 每音力度偏差（与 tick 排序后的音符一一对应）。
     pub velocity: Vec<i64>,
-}
-
-/// 滞后 1 自相关（均值中心化；长度 < 2 或方差 0 时返回 0）。
-#[cfg(test)]
-#[must_use]
-pub(crate) fn lag1_autocorrelation(values: &[f64]) -> f64 {
-    if values.len() < 2 {
-        return 0.0;
-    }
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
-    let mut numerator = 0.0;
-    let mut denominator = 0.0;
-    for (index, value) in values.iter().enumerate() {
-        let centered = value - mean;
-        denominator += centered * centered;
-        if index > 0 {
-            numerator += centered * (values[index - 1] - mean);
-        }
-    }
-    if denominator == 0.0 {
-        0.0
-    } else {
-        numerator / denominator
-    }
 }

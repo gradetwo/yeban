@@ -6099,20 +6099,6 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
     })
 }
 
-/// 扫描行的 ARA 能力列（`descriptor.ara` 的 JSON 形状）。
-#[cfg(test)]
-fn ara_factory_json(descriptor: &yeban_plugin_host::PluginDescriptor) -> Value {
-    match &descriptor.ara {
-        None => Value::Null,
-        Some(info) => serde_json::json!({
-            "name": info.plug_in_name,
-            "version": info.version,
-            "factoryId": info.factory_id,
-            "analyzeableContentTypes": info.analyzeable_content_types,
-        }),
-    }
-}
-
 /// `HostError` → `Fault`（与 `ara_host_error` 同一条映射：打不开库 ⇒
 fn guard_plugin_path(path: &str) -> Result<(), Fault> {
     Host::validate_plugin_path(path)
@@ -6387,21 +6373,6 @@ fn apply_ara_render(
         "blobSha256": blob_sha256,
         "note": "blob 字节不进工程 JSON（CAS 口径）；哈希供对账，blob 存取往返见插件宿主集成测试。",
     })))
-}
-
-/// 把插件宿主错误折成 MCP 故障：库打不开仍是 `IO_ERROR`；参数形态错误仍是
-#[cfg(test)]
-fn plugin_load_fault(error: HostError, path: &str, class: Option<&str>) -> Fault {
-    let code = match &error {
-        HostError::LibraryLoad(_) => ErrorCode::IoError,
-        HostError::ClassNotFound(_) | HostError::InvalidPluginPath(_) => {
-            ErrorCode::InvalidParameterRange
-        }
-        _ => ErrorCode::RenderFailed,
-    };
-    fault_json!(domain_with_data, code, format!("插件验证加载失败: {error}"), "reason": "pluginLoadFailed",
-            "pluginPath": path,
-            "pluginId": class,)
 }
 
 /// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。

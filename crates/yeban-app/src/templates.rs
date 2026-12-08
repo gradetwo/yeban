@@ -47,14 +47,6 @@ pub(crate) fn assets_root() -> PathBuf {
     }
 }
 
-/// [`factory_template_root`] 的可注入版本（判据用临时目录模拟三种安装形态）。
-#[cfg(test)]
-fn factory_template_root_for_exe(exe: &Path) -> PathBuf {
-    bundled_assets_root_for_exe(exe)
-        .unwrap_or_else(source_tree_assets_root)
-        .join("templates")
-}
-
 /// 从可执行文件位置推断安装资源根（`.../assets`）；源码树返回 `None`。
 fn bundled_assets_root_for_exe(exe: &Path) -> Option<PathBuf> {
     let exe_dir = exe.parent()?;

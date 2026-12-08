@@ -366,7 +366,7 @@ pub fn plan_chunks(samples: &[f32], sample_rate: u32, config: ChunkPlanConfig) -
     }
 }
 
-/// 分块渲染错误（按 `vocal_pitch_route::RouteError` 同款风格）。
+/// 分块渲染错误。
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChunkError {
     /// 输入与规划不匹配（长度或采样率对不上规划）。

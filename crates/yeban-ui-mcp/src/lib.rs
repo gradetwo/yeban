@@ -15,9 +15,6 @@ pub mod surface;
 pub mod transport;
 pub mod tree;
 
-#[cfg(test)]
-mod testing;
-
 pub use dry_run::{DRY_RUN_FLAG, DRY_RUN_PARAM};
 pub use ime::{IME_FIELD, ImeFocus, ImeState};
 pub use live::{

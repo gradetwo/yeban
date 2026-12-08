@@ -42,11 +42,7 @@ pub mod song_overview;
 pub mod song_overview_report;
 pub mod tape;
 pub mod vocal_chunk;
-#[cfg(test)]
-mod vocal_key_detect;
 pub mod vocal_per_note_eq;
-#[cfg(test)]
-mod vocal_pitch_route;
 pub mod vocal_pitch_shift;
 pub mod vocal_refine;
 pub mod vocal_timemap;

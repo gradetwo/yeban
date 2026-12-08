@@ -1236,15 +1236,6 @@ fn analysis_status_text(report: &RefreshReport) -> String {
     analysis_status_text_with(report, report.meter_gap.map(meter_gap_text))
 }
 
-/// 测试 / 显式语言入口：按 `lang` 取拍号缺口文案（生产走
-#[cfg(test)]
-fn analysis_status_text_in(lang: crate::cli::Language, report: &RefreshReport) -> String {
-    analysis_status_text_with(
-        report,
-        report.meter_gap.map(|gap| meter_gap_text_in(lang, gap)),
-    )
-}
-
 fn analysis_status_text_with(report: &RefreshReport, gap_text: Option<String>) -> String {
     if report.empty_project {
         return EMPTY_PROJECT_STATUS.to_owned();

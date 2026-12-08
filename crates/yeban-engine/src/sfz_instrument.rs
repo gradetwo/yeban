@@ -4115,20 +4115,6 @@ impl PreparedSfz {
         self.key_index.choke_victim_key_mask(group)
     }
 
-    /// 某个 MIDI 键命中的区域下标（**原始顺序**；构造期预建、实时 O(1) 定位）。
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn regions_for_key(&self, key: u8) -> &[u16] {
-        self.key_index.note_on_for(key)
-    }
-
-    /// 释放族某个键命中的区域下标（**`release_key_mask`** 的索引桶）。
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn regions_for_release_key(&self, key: u8) -> &[u16] {
-        self.key_index.release_for(key)
-    }
-
     /// ⭐ **参与轮替的区域数**（`seq_length > 1` 的条数；**现算**，O(区域数)）。
     #[must_use]
     pub fn round_robin_region_count(&self) -> usize {

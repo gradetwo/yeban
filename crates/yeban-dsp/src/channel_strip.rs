@@ -1199,19 +1199,3 @@ fn sanitise_eq(params: EqParams) -> EqParams {
 fn finite_or_zero(value: f32) -> f32 {
     if value.is_finite() { value } else { 0.0 }
 }
-
-/// [ARCH-DET-001] 用的确定性指纹：**FNV-1a 64**。
-#[cfg(test)]
-#[must_use]
-fn fnv1a64(samples: &[f32]) -> u64 {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-    let mut hash = OFFSET;
-    for sample in samples {
-        for byte in sample.to_bits().to_le_bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(PRIME);
-        }
-    }
-    hash
-}

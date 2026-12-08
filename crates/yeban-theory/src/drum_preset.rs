@@ -902,11 +902,6 @@ impl DrumStylePreset {
         &self.loops[role as usize]
     }
 
-    #[cfg(test)]
-    pub(crate) fn drum_loop_mut(&mut self, role: DrumLoopRole) -> &mut DrumStyleLoop {
-        &mut self.loops[role as usize]
-    }
-
     /// 按 GM 键找鼓道（生成与校验用）。
     #[must_use]
     pub fn lane_by_key(&self, gm_key: u8) -> Option<&DrumLanePreset> {
@@ -4741,14 +4736,4 @@ impl JsonParser<'_> {
             .map(Json::Num)
             .map_err(|_| self.err("invalid number"))
     }
-}
-
-#[cfg(test)]
-pub(crate) fn test_style_loops(roles: &[DrumLoopRole], lanes_json: &str) -> String {
-    roles.iter().map(|role| {
-        format!(
-            r#"{{"role":"{role}","name":"Fixture","name_zh":"夹具","bars":1,"lanes":{lanes_json}}}"#,
-            role = role.as_str(),
-        )
-    }).collect::<Vec<_>>().join(",")
 }

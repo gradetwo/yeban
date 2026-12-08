@@ -773,13 +773,6 @@ fn has_vst3_extension(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("vst3"))
 }
 
-/// 模块路径解析（`.vst3` 包路径或散动态库路径 → 实际动态库路径；
-#[must_use]
-#[cfg(test)]
-pub(crate) fn resolve_module_path(path: &Path) -> Option<PathBuf> {
-    resolve_candidate(path)
-}
-
 /// 带 containment 的模块解析（ARA 会话等直接 `dlopen` 的入口用）：
 pub(crate) fn resolve_module_path_in_roots(
     path: &Path,

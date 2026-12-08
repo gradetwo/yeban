@@ -382,17 +382,3 @@ pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> FadePlan {
         containment_overlaps,
     }
 }
-
-/// T-FIX-2002199 的内部派生系数探针：只验证多项式系数在极端帧上保持有限。
-#[cfg(test)]
-pub(crate) fn normalization_numeric_policy_probe() -> Result<(), String> {
-    let poly = GainSquaredPoly {
-        c0: -1_000_000.0,
-        c1: 0.001,
-        c2: 0.0,
-    };
-    if !poly.at(0).is_finite() || !poly.at(u64::MAX).is_finite() {
-        return Err("GainSquaredPoly 的系数在极端帧上必须保持有限".to_owned());
-    }
-    Ok(())
-}
