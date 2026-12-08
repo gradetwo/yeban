@@ -202,9 +202,8 @@ impl<'a> Bits<'a> {
     /// 保证 `hold` 里至少有 `count` 个比特（`count <= 16`）。
     fn ensure(&mut self, count: u32) -> Result<(), InflateError> {
         while self.bits < count {
-            let Some(byte) = self.data.get(self.pos) else {
-                return Err(self.error("输入在块中途结束"));
-            };
+            let byte =
+                some_or_return!(self.data.get(self.pos), Err(self.error("输入在块中途结束")));
             self.hold |= u32::from(*byte) << self.bits;
             self.pos += 1;
             self.bits += 8;
@@ -293,12 +292,12 @@ impl Huffman {
             let count = i32::from(self.counts[length]);
             if code - first < count {
                 let slot = index + code - first;
-                let Some(&symbol) = usize::try_from(slot)
-                    .ok()
-                    .and_then(|slot| self.symbols.get(slot))
-                else {
-                    return Err(bits.error("Huffman 码指向不存在的符号"));
-                };
+                let &symbol = some_or_return!(
+                    usize::try_from(slot)
+                        .ok()
+                        .and_then(|slot| self.symbols.get(slot)),
+                    Err(bits.error("Huffman 码指向不存在的符号"))
+                );
                 return Ok(symbol);
             }
             index += count;
@@ -381,10 +380,10 @@ fn dynamic_tables(bits: &mut Bits<'_>) -> Result<(Huffman, Huffman), InflateErro
                 index += 1;
             }
             16 => {
-                let Some(&previous) = index.checked_sub(1).and_then(|slot| lengths.get(slot))
-                else {
-                    return Err(bits.error("码长重复码 16 出现在表首（没有可重复的前一项）"));
-                };
+                let &previous = some_or_return!(
+                    index.checked_sub(1).and_then(|slot| lengths.get(slot)),
+                    Err(bits.error("码长重复码 16 出现在表首（没有可重复的前一项）"))
+                );
                 let repeat = 3 + bits.take(2)? as usize;
                 if index + repeat > lengths.len() {
                     return Err(bits.error("码长重复越过表尾"));
