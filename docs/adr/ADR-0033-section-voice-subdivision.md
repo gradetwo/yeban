@@ -77,19 +77,21 @@
 
 ## 判据（落地时随代码一起提交）
 
-1. `voice_subdivision_default_is_byte_identical`：同一工程同一参数两次调用
+1. `voice_subdivision_default_is_byte_identical_to_absent`：同一工程同一参数两次调用
    （一次缺省、一次 `voiceSubdivision: 1`）生成的提案 payload **逐字节相同**，
    且与 `ADR-0028` 之后的既有缺省读数相同。
 2. `voice_subdivision_partitions_the_span_without_loss`：对每个声部，
    `N ∈ {2, 3, 4, 6, 7, 16}` 时击点数 == `N × 跨度数`，且
    `Σ duration == 原跨度时值`、相邻音符 `start_{i+1} == start_i + duration_i`
    （无缝无叠）、音高与 `N=1` 时逐声部相同。
-3. `voice_subdivision_bounds_are_loud`：`0` / `17` / 非整数 ⇒ `INVALID_PARAMETER_RANGE`；
+3. `voice_subdivision_bounds_and_coupling_are_loud`：`0` / `17` / 非整数 ⇒ `INVALID_PARAMETER_RANGE`；
    缺 `materialSource: "theory"` 时同码 + `hint`（给了不消费 ⇒ 拒绝）。
 4. `voice_subdivision_does_not_touch_drums_or_melody`：`includeDrums` /
    `includeMelody` 的音符表在 `voiceSubdivision` 取 1 与取 8 时**逐字节相同**。
-5. `ARCH-DET-001` 面：固定输入下两进程/两次调用的 id 与 payload 逐字节一致
-   （既有确定性判据自动覆盖，本票只加一条针对新种子的读数）。
+5. `voice_subdivision_n_gt_one_is_deterministic_and_uses_part_seed`：`N ∈ {2, 3, 4, 6, 7, 16}`
+   时同一输入两次调用产出逐字节相同的 `SectionPlan`；每个和声音符的身份只能来自
+   五段式种子 `theory-note:{section}:{voice}:{chord}:{part}`，不得沿用无 `:part` 的旧种子。
+   该判据直接覆盖新种子的 `ARCH-DET-001` 读数。
 
 ## 后果
 
