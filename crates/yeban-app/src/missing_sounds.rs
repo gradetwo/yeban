@@ -391,9 +391,7 @@ fn candidate_path(
     let key = squashed(&sound.id);
     let builtin_root = crate::sfz_load::repo_root().join("assets/samples");
     for root in [library_root.to_path_buf(), builtin_root] {
-        let Ok(entries) = std::fs::read_dir(&root) else {
-            continue;
-        };
+        let entries = ok_or_continue!(std::fs::read_dir(&root));
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if squashed(&name) != key {
@@ -514,12 +512,8 @@ pub fn collect(
     // 改的是别的轨（或在末行直接改不动）。`tests/missing_sounds_rescue_flow.rs` 用
     // "换完读回权威工程"抓的就是这一格。
     for (index, id) in project.display_track_ids().iter().enumerate() {
-        let Some(track) = project.tracks.get(id) else {
-            continue;
-        };
-        let Some(binding) = track.sampler.as_ref() else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(id));
+        let binding = some_or_continue!(track.sampler.as_ref());
         if binding.path.trim().is_empty() {
             continue;
         }
