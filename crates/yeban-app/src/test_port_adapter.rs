@@ -15,6 +15,7 @@ use yeban_app::engine_host::{EngineHost, TransportActionRecord};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
+use yeban_app::{ok_or_continue, ok_or_return, some_or_continue, some_or_return};
 use yeban_engine::ring::TransportCommand;
 use yeban_engine::transport::{TransportReading, TransportState};
 use yeban_ui_test_port::port::{Permission, PortError, UiTestPort};

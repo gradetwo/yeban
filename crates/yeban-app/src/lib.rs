@@ -18,6 +18,8 @@ macro_rules! some_or_return {
         }
     };
 }
+#[doc(hidden)]
+#[macro_export]
 #[allow(unused_macros)]
 macro_rules! ok_or_return {
     ($res:expr) => {
@@ -33,6 +35,8 @@ macro_rules! ok_or_return {
         }
     };
 }
+#[doc(hidden)]
+#[macro_export]
 #[allow(unused_macros)]
 macro_rules! some_or_continue {
     ($opt:expr) => {
@@ -42,6 +46,8 @@ macro_rules! some_or_continue {
         }
     };
 }
+#[doc(hidden)]
+#[macro_export]
 #[allow(unused_macros)]
 macro_rules! ok_or_continue {
     ($res:expr) => {
