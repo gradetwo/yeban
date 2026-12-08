@@ -53,13 +53,13 @@
 
 审计的结论是：本仓当时**只有 2 条提示通道真的活着**（toast / engine-error）。其余
 "模块回执"30 处写入属性却 0 处渲染、58 处用户手势失败只写 stderr ⇒ 用户看到的是
-"点了没反应"。现在固定成三个落点，谁写谁读都登记在这里：
+"点了没反应"。**以上计数均为 2026-11-19 审计当时的读数，不是当前计数。**现在固定成三个落点，谁写谁读都登记在这里：
 
 | 落点 | 宿主写入函数 | 界面容器 | 用在什么场合 |
 | :--- | :--- | :--- | :--- |
 | **回执行** | `report_notice` / `apply_module_receipt*` / `report_rejected` | `app.slint` 布局内 `module-receipt-line`（空读数时不占高度） | 一切"刚刚这一步做成了/没做成"的动作回执。**保底通道**：布局溢出时它仍在窗口里 |
 | **提示条** | `report_notice`（`toast-is-error` 分级） | `app.slint` 的 `toast-banner` | 短句确认与失败提醒；信息级 4 秒自动收走，错误级常驻 |
-| **横幅** | `apply_engine_error` | `app.slint` 的 `engine-error-banner` | 引擎级问题（缺音源、快照投影失败）。横幅里**必须**带一个"下一步按钮" |
+| **横幅** | `apply_engine_error` | `app.slint` 的 `engine-error-banner` | 引擎级问题（缺音源、快照投影失败）。**阻断性**错误横幅里**必须**带一个"下一步按钮"（`app.slint:4281` 动作按钮 `visible: root.engine-error-blocking`）；**非阻断降级**横幅（无可用输出设备，播放静音但编辑/渲染/导出正常，`host.rs::apply_engine_error` 置 `engine-error-blocking=false`）只给说明与关闭，不带动作按钮 |
 
 三条硬规则：
 
@@ -83,7 +83,9 @@
 
 * 每一个可点的提示元素都要有 `accessible-id`（`[UI-TEST-001] §12.2`）—— 否则判据点不到，
   用户用读屏也找不到。
-* 文案走 `@tr`；技术原文（路径、错误码）不走——它不是界面文案。
+* 静态文案走 Slint `@tr`；运行期动态文案（模块错误回执等，`@tr` 只处理编译期静态串）走 Rust 九语表
+  —— `crates/yeban-app/src/i18n.rs::tr` 按当前语言查 `translations/<locale>/LC_MESSAGES/yeban-app.po`
+  （中/英/法/西/葡/日/韩/俄/德九语，中文源串是 msgid）。技术原文（路径、错误码）不走翻译——它不是界面文案。
 
 ## 7. 失败不留半成品
 
@@ -174,15 +176,16 @@
 **元规则（写进每轮自检清单）**：凡是**用户一眼能看到、而判据看不见**的现象，必须二选一 ——
 要么补一条可读的断言，要么写进"每轮手验清单"（截图 + 尺寸 + 看什么），⛔ 不允许只凭"我记得改过"。
 
-#### 8.4.1 顺带查出的待办：救援面板的行内重复 id
+#### 8.4.1 顺带查出的待办：救援面板的行内重复 id（已修复）
 
 为上面第③条做树取证时，`tree_from_element_root` 在"两条轨（2 行 × 3 个候选）"的状态下**直接构造失败**：
 `DuplicateId { id: "missing-sounds-candidate" }`。原因写在 `elements.rs` 的注释里 ——
 "行内重复 id 是本仓既有的列表口径"。后果：无障碍树 / 控件树导出在这种状态下**起不来**，
 音频库列表的多行同理。修法是把 id 带上行/槽下标（本仓已有 `sidebar-item-` + index 的先例），
-但注册表是**精确 id** 口径（动态族另有一套 `MODEL_DRIVEN_FAMILIES`），要么给这族登记前缀、
-要么把候选按钮改成"行容器唯一、子按钮按 label 寻址"。这条**本轮没动**（改动面跨注册表与判据），
-登记为下一轮的 P1。
+**已修复**：`missing_sounds_dialog.slint:68-69` 已给 id 带上行/槽下标
+（`id-suffix: "-" + row-index + "-" + slot`，`accessible-id: "missing-sounds-candidate" + self.id-suffix`），
+判据 `tests/ui_layer_contract.rs::the_runtime_tree_survives_two_rescue_rows` 已落地 ——
+在"2 行 × 3 候选"状态下控件树必须能构造（行内 id 必须唯一）。原"登记为下一轮的 P1"作废。
 
 ### 8.1 本轮的落地清单（2026-11-19，审计报告 P0/P1）
 
