@@ -1782,10 +1782,7 @@ impl CcProbe {
             seeds.for_each(|cc, value| table[usize::from(cc)] = value);
         }
         for lane in &mut self.lanes {
-            let base = lane
-                .lane
-                .as_mut()
-                .and_then(|curve| curve.value_at_monotonic(tick));
+            let base = lane.lane.as_mut().and_then(|curve| curve.value_at(tick));
             let offset = lane.cascade.offset_at(tick);
             let value = match base {
                 Some(value) => value + offset,

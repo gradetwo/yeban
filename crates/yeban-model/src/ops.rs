@@ -1901,10 +1901,11 @@ impl Op {
                 }
                 if edge.kind != crate::project::RoutingKind::Sidechain {
                     let creates_cycle = edge.source_node == edge.destination_node
-                        || doc
-                            .routing_graph
-                            .reachable_forward(edge.destination_node)
-                            .contains(&edge.source_node);
+                        || crate::project::RoutingGraph::reachable_forward(
+                            &doc.routing_graph.audio_edges(),
+                            edge.destination_node,
+                        )
+                        .contains(&edge.source_node);
                     if creates_cycle {
                         let mut probe = doc.routing_graph.clone();
                         probe.edges.insert(edge.id, *edge);

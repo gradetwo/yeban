@@ -1524,7 +1524,7 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
     for tick in ticks {
         let value = compiled
             .iter_mut()
-            .filter_map(|lane| lane.value_at_monotonic(tick))
+            .filter_map(|lane| lane.value_at(tick))
             .fold(f32::NEG_INFINITY, f32::max);
         let id = EntityId::new();
         points.insert(
@@ -1568,7 +1568,7 @@ impl CompiledSustainPedal {
     }
 
     fn hold_end_tick(&self, note_end_tick: u64, track_end_tick: u64) -> u64 {
-        let Some(value) = self.compiled.value_at(note_end_tick) else {
+        let Some(value) = self.compiled.value_at_binary(note_end_tick) else {
             return note_end_tick;
         };
         if value <= 0.0 || value.is_nan() {
