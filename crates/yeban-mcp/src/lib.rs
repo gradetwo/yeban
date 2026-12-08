@@ -133,6 +133,51 @@
 // 封装 unsafe，外部只看到安全函数）。其余模块仍禁止 unsafe。
 #![deny(unsafe_code)]
 
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+macro_rules! ok_or_return {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return,
+        }
+    };
+    ($res:expr, $ret:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return $ret,
+        }
+    };
+}
+macro_rules! some_or_continue {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => continue,
+        }
+    };
+}
+macro_rules! ok_or_continue {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => continue,
+        }
+    };
+}
+
 pub mod dispatch;
 pub mod dispatch_timing;
 pub mod domain;
