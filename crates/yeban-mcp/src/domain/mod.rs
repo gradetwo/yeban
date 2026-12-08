@@ -99,6 +99,8 @@ struct Active {
     read_only: bool,
     /// 内存中的权威工程状态。
     project: YebanProjectV1,
+    /// 当前内存工程的 SHA-256 摘要缓存（`project` 变更时失效，避免重复整工程序列化）。
+    cached_digest: std::cell::RefCell<Option<String>>,
     /// 最近一次落盘（或打开）时的内容摘要，用于"未保存标记"。
     saved_digest: String,
     /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
@@ -741,8 +743,12 @@ impl Domain {
     #[must_use]
     pub fn project_digest(&self) -> Option<String> {
         let active = self.active.as_ref()?;
-        let json = store::serialize_project(&active.project).ok()?;
-        Some(store::digest_of(json.as_bytes()))
+        if let Some(cached) = active.cached_digest.borrow().as_ref() {
+            return Some(cached.clone());
+        }
+        let digest = store::digest_of_project(&active.project).ok()?;
+        *active.cached_digest.borrow_mut() = Some(digest.clone());
+        Some(digest)
     }
 
     /// 是否有未保存改动。
@@ -848,6 +854,7 @@ impl Domain {
             path: seed.path,
             read_only: seed.read_only,
             project: seed.project,
+            cached_digest: std::cell::RefCell::new(Some(seed.digest.clone())),
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
             assets: seed.assets,
@@ -6755,6 +6762,7 @@ pub fn host_save_project(
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
         active.project.embedded_samples = embedded.map;
+        *active.cached_digest.borrow_mut() = Some(digest.clone());
         for (hash, bytes) in embedded.added {
             active.assets.insert(hash, bytes);
         }
@@ -6829,6 +6837,7 @@ fn apply_host_commit(
             ..
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
+        *active.cached_digest.borrow_mut() = None;
         undo_session::commit(
             graph.make_mut(),
             &mut active.project,
@@ -7183,17 +7192,12 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
             ..
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
+        *active.cached_digest.borrow_mut() = None;
         undo_session::undo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
     let display_after = domain.undo_display();
-    let digest = domain.active_project().map_or(Value::Null, |project| {
-        store::serialize_project(project)
-            .ok()
-            .map_or(Value::Null, |json| {
-                Value::from(store::digest_of(json.as_bytes()))
-            })
-    });
+    let digest = domain.project_digest().map_or(Value::Null, Value::from);
     let mut data = serde_json::json!({
         "undone": true,
         "requestedSteps": steps,
@@ -7223,17 +7227,12 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
             ..
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
+        *active.cached_digest.borrow_mut() = None;
         undo_session::redo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
     let display_after = domain.undo_display();
-    let digest = domain.active_project().map_or(Value::Null, |project| {
-        store::serialize_project(project)
-            .ok()
-            .map_or(Value::Null, |json| {
-                Value::from(store::digest_of(json.as_bytes()))
-            })
-    });
+    let digest = domain.project_digest().map_or(Value::Null, Value::from);
     let mut data = serde_json::json!({
         "redone": true,
         "requestedSteps": steps,
@@ -7827,6 +7826,7 @@ fn apply_save(
             .saved_proposals_digest
             .clone_from(&embeds.proposals_digest);
         active.project.embedded_samples = embeds.samples.map;
+        *active.cached_digest.borrow_mut() = Some(digest.clone());
         for (hash, bytes) in embeds.samples.added {
             active.assets.insert(hash, bytes);
         }
@@ -8147,7 +8147,7 @@ pub(crate) fn apply_propose(
     };
     domain.proposals.insert(proposal_id, record);
 
-    let project_digest = store::digest_of(store::serialize_project(&project)?.as_bytes());
+    let project_digest = store::digest_of_project(&project)?;
     let unwired = draft_unwired(&wire_projection);
     let inserted_device_ids: Vec<String> = draft
         .ops
@@ -8983,6 +8983,7 @@ fn apply_merge(
             ..
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
+        *active.cached_digest.borrow_mut() = None;
         undo_session::commit_merge(
             graph.make_mut(),
             &mut active.project,

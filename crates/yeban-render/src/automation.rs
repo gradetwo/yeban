@@ -75,12 +75,66 @@ fn mapping_is_materialised(
 
 /// 一个目标上的全部宏级联贡献（`#297`）。
 #[derive(Clone, Debug, Default)]
-struct MacroCascade {
+pub struct MacroCascade {
     /// 每一路映射的振幅与宏曲线。
     sources: Vec<MacroLaneSource>,
 }
 
 impl MacroCascade {
+    /// 扫描工程里**全部 `Macro` 泳道**，按目标一次性建立级联索引（与逐目标调用 `for_target` 逐位一致）。
+    #[must_use]
+    pub fn index_for_project(project: &YebanProjectV1) -> BTreeMap<AutomationTarget, Self> {
+        let mut by_target: BTreeMap<AutomationTarget, Self> = BTreeMap::new();
+        for track in project.tracks.values() {
+            for (lane_target, lane) in &track.automation_lanes {
+                let AutomationTarget::Macro {
+                    track_id,
+                    macro_index,
+                } = lane_target
+                else {
+                    continue;
+                };
+                if !lane.read_enabled || lane.points.is_empty() {
+                    continue;
+                }
+                let macro_track = some_or_continue!(project.tracks.get(track_id));
+                let macro_parameter = some_or_continue!(macro_track.macros.get(*macro_index));
+                let mut compiled: Option<(CompiledAutomationLane, usize, bool)> = None;
+                for (mapping_index, mapping) in macro_parameter.mappings.iter().enumerate() {
+                    if matches!(mapping.target, AutomationTarget::Macro { .. })
+                        || mapping.depth == 0.0
+                    {
+                        continue;
+                    }
+                    let target_lane = project.automation_lane(&mapping.target);
+                    if mapping_is_materialised(target_lane, *track_id, *macro_index, mapping_index)
+                    {
+                        continue;
+                    }
+                    let (compiled_lane, point_count, all_zero) =
+                        compiled.get_or_insert_with(|| {
+                            (
+                                CompiledAutomationLane::from_lane(lane),
+                                lane.points.len(),
+                                lane.points.values().all(|point| point.value == 0.0),
+                            )
+                        });
+                    by_target
+                        .entry(mapping.target)
+                        .or_default()
+                        .sources
+                        .push(MacroLaneSource {
+                            depth: mapping.depth,
+                            lane: compiled_lane.clone(),
+                            point_count: *point_count,
+                            all_zero: *all_zero,
+                        });
+                }
+            }
+        }
+        by_target
+    }
+
     /// 扫描工程里**全部 `Macro` 泳道**，收集映射到 `target` 的贡献。
     fn for_target(project: &YebanProjectV1, target: &AutomationTarget) -> Self {
         let mut sources = Vec::new();
@@ -124,12 +178,13 @@ impl MacroCascade {
     }
 
     /// 这一目标上是否有宏级联（哪怕此刻所有点都是 0）。
-    fn has_sources(&self) -> bool {
+    #[must_use]
+    pub fn has_sources(&self) -> bool {
         !self.sources.is_empty()
     }
 
     /// 级联在 `tick` 处的偏移（**目标单位**）。
-    fn offset_at(&mut self, tick: u64) -> f32 {
+    pub fn offset_at(&mut self, tick: u64) -> f32 {
         let mut offset = 0.0_f32;
         for source in &mut self.sources {
             if let Some(value) = source.lane.value_at(tick)
@@ -142,7 +197,7 @@ impl MacroCascade {
     }
 
     /// 重置全部宏泳道游标。
-    fn reset(&mut self) {
+    pub fn reset(&mut self) {
         for source in &mut self.sources {
             source.lane.reset();
         }

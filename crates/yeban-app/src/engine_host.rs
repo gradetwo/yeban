@@ -545,27 +545,316 @@ fn strip_output_gain_lands(
     StripField::from_name(name) == Some(StripField::OutputGainDb)
 }
 
-/// 目标在 `tick` 处的**实时有效值**：本泳道（若有）＋ 宏级联偏移（T-FIX-2012325）。
-fn realtime_composed_value_at(
-    project: &YebanProjectV1,
-    target: &AutomationTarget,
-    tick: u64,
-) -> (Option<f32>, bool) {
-    let lane_value = match project.automation_value_at(target, tick) {
-        Ok(Some(value)) if value.is_finite() => Some(value),
-        _ => None,
-    };
-    let (offset, has_cascade) =
-        yeban_render::automation::macro_cascade_offset_at(project, target, tick);
-    let value = match lane_value {
-        Some(value) => Some(value + offset),
-        None if has_cascade => match target.static_value(project) {
-            Ok(static_value) if static_value.is_finite() => Some(static_value + offset),
-            _ => None,
-        },
-        None => None,
-    };
-    (value.filter(|v| v.is_finite()), has_cascade)
+/// 预编译的实时自动化目标类型（避免 60Hz 心跳重复查轨/判槽/算静态增益）。
+enum RealtimeAutomationKind {
+    Volume {
+        track_id: EntityId,
+        slot: u32,
+        static_gain: f32,
+    },
+    Pan {
+        track_id: EntityId,
+        left_slot: u32,
+        right_slot: u32,
+        pan_law: PanLaw,
+    },
+    SendGain {
+        edge_id: EntityId,
+    },
+    StripOutputGain {
+        track_id: EntityId,
+    },
+}
+
+/// 预编译的单条实时自动化目标：本泳道（若有）＋ 宏级联（若有）。
+struct CompiledRealtimeTarget {
+    kind: RealtimeAutomationKind,
+    lane: Option<yeban_model::CompiledAutomationLane>,
+    static_value: Option<f32>,
+    cascade: Option<yeban_render::automation::MacroCascade>,
+}
+
+impl CompiledRealtimeTarget {
+    fn new(
+        project: &YebanProjectV1,
+        target: &AutomationTarget,
+        kind: RealtimeAutomationKind,
+        cascades: &mut BTreeMap<AutomationTarget, yeban_render::automation::MacroCascade>,
+    ) -> Option<Self> {
+        let lane = if target.validate_against(project).is_ok() {
+            project
+                .automation_lane(target)
+                .filter(|lane| lane.read_enabled && !lane.points.is_empty())
+                .map(yeban_model::CompiledAutomationLane::from_lane)
+        } else {
+            None
+        };
+        let cascade = cascades.remove(target).filter(|c| c.has_sources());
+        if lane.is_none() && cascade.is_none() {
+            return None;
+        }
+        let static_value = if lane.is_none() {
+            target.static_value(project).ok().filter(|v| v.is_finite())
+        } else {
+            None
+        };
+        if lane.is_none() && static_value.is_none() {
+            return None;
+        }
+        Some(Self {
+            kind,
+            lane,
+            static_value,
+            cascade,
+        })
+    }
+
+    fn value_at(&mut self, tick: u64) -> (Option<f32>, bool) {
+        let lane_value = self
+            .lane
+            .as_mut()
+            .and_then(|lane| lane.value_at(tick))
+            .filter(|v| v.is_finite());
+        let (offset, has_cascade) = match self.cascade.as_mut() {
+            Some(cascade) => (cascade.offset_at(tick), true),
+            None => (0.0, false),
+        };
+        let value = match lane_value {
+            Some(value) => Some(value + offset),
+            None if has_cascade => self.static_value.map(|s| s + offset),
+            None => None,
+        };
+        (value.filter(|v| v.is_finite()), has_cascade)
+    }
+}
+
+/// 工程变更时一次性预编译的实时自动化计划（60Hz 心跳零分配、O(活跃目标数) 步进）。
+struct RealtimeAutomationPlan {
+    targets: Vec<CompiledRealtimeTarget>,
+    unapplied: UnappliedAutomationLanes,
+    batch: Vec<EngineEvent>,
+}
+
+impl RealtimeAutomationPlan {
+    fn compile(project: &YebanProjectV1, batch_capacity: usize) -> Self {
+        let unapplied = unapplied_automation_lanes(project);
+        let mut cascades = yeban_render::automation::MacroCascade::index_for_project(project);
+        let pan_law = PanLaw::from_model(project.audio_config.pan_law);
+        let mut targets = Vec::new();
+        for track in project.tracks.values() {
+            let is_master = track.id == project.master_bus_track_id;
+            let volume_target = AutomationTarget::TrackVolume { track_id: track.id };
+            if let Some(compiled) = CompiledRealtimeTarget::new(
+                project,
+                &volume_target,
+                RealtimeAutomationKind::Volume {
+                    track_id: track.id,
+                    slot: if is_master {
+                        MASTER_GAIN_SLOT
+                    } else {
+                        TRACK_GAIN_SLOT
+                    },
+                    static_gain: db_to_gain(track.volume_db),
+                },
+                &mut cascades,
+            ) {
+                targets.push(compiled);
+            }
+
+            let pan_target = AutomationTarget::TrackPan { track_id: track.id };
+            let (left_slot, right_slot) = if is_master {
+                (MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT)
+            } else {
+                (TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT)
+            };
+            if let Some(compiled) = CompiledRealtimeTarget::new(
+                project,
+                &pan_target,
+                RealtimeAutomationKind::Pan {
+                    track_id: track.id,
+                    left_slot,
+                    right_slot,
+                    pan_law,
+                },
+                &mut cascades,
+            ) {
+                targets.push(compiled);
+            }
+
+            for lane in track.automation_lanes.values() {
+                let AutomationTarget::SendGain { edge_id, .. } = lane.target else {
+                    continue;
+                };
+                if !lane.read_enabled || !send_gain_lands(project, edge_id) {
+                    continue;
+                }
+                if let Some(compiled) = CompiledRealtimeTarget::new(
+                    project,
+                    &lane.target,
+                    RealtimeAutomationKind::SendGain { edge_id },
+                    &mut cascades,
+                ) {
+                    targets.push(compiled);
+                }
+            }
+
+            for lane in track.automation_lanes.values() {
+                let AutomationTarget::DeviceParam {
+                    track_id: lane_track,
+                    slot_index,
+                    param_index,
+                } = lane.target
+                else {
+                    continue;
+                };
+                if !lane.read_enabled
+                    || !strip_output_gain_lands(project, lane_track, slot_index, param_index)
+                {
+                    continue;
+                }
+                if let Some(compiled) = CompiledRealtimeTarget::new(
+                    project,
+                    &lane.target,
+                    RealtimeAutomationKind::StripOutputGain {
+                        track_id: lane_track,
+                    },
+                    &mut cascades,
+                ) {
+                    targets.push(compiled);
+                }
+            }
+        }
+
+        // 仅被 Macro 级联映射、没有显式目标泳道的 SendGain / DeviceParam 目标
+        let extra_targets: Vec<AutomationTarget> = cascades.keys().copied().collect();
+        for target in extra_targets {
+            if project.automation_lane(&target).is_some() {
+                continue;
+            }
+            match target {
+                AutomationTarget::SendGain { edge_id, .. } => {
+                    if !send_gain_lands(project, edge_id) {
+                        continue;
+                    }
+                    if let Some(compiled) = CompiledRealtimeTarget::new(
+                        project,
+                        &target,
+                        RealtimeAutomationKind::SendGain { edge_id },
+                        &mut cascades,
+                    ) {
+                        targets.push(compiled);
+                    }
+                }
+                AutomationTarget::DeviceParam {
+                    track_id,
+                    slot_index,
+                    param_index,
+                } => {
+                    if !strip_output_gain_lands(project, track_id, slot_index, param_index) {
+                        continue;
+                    }
+                    if let Some(compiled) = CompiledRealtimeTarget::new(
+                        project,
+                        &target,
+                        RealtimeAutomationKind::StripOutputGain { track_id },
+                        &mut cascades,
+                    ) {
+                        targets.push(compiled);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        Self {
+            targets,
+            unapplied,
+            batch: vec![EngineEvent::Idle; batch_capacity],
+        }
+    }
+
+    fn sample(&mut self, tick: u64) -> (usize, u64) {
+        let batch_capacity = self.batch.len();
+        let mut len = 0usize;
+        let mut dropped = 0u64;
+        for target in &mut self.targets {
+            let (Some(raw), has_cascade) = target.value_at(tick) else {
+                continue;
+            };
+            match target.kind {
+                RealtimeAutomationKind::Volume {
+                    track_id,
+                    slot,
+                    static_gain,
+                } => {
+                    let gain = if static_gain.is_finite() && static_gain > 0.0 {
+                        db_to_gain(raw) / static_gain
+                    } else {
+                        db_to_gain(raw)
+                    };
+                    if !gain.is_finite() || gain < 0.0 || len == batch_capacity {
+                        dropped += 1;
+                    } else {
+                        self.batch[len] = EngineEvent::SetParam {
+                            target: ParamAddress::new(track_id, slot),
+                            value: gain,
+                        };
+                        len += 1;
+                    }
+                }
+                RealtimeAutomationKind::Pan {
+                    track_id,
+                    left_slot,
+                    right_slot,
+                    pan_law,
+                } => {
+                    let pan = if has_cascade {
+                        raw.clamp(-1.0, 1.0)
+                    } else {
+                        raw
+                    };
+                    let (left, right) = centered_pan_gains(pan, pan_law);
+                    for (slot, value) in [(left_slot, left.max(0.0)), (right_slot, right.max(0.0))]
+                    {
+                        if !value.is_finite() || len == batch_capacity {
+                            dropped += 1;
+                            continue;
+                        }
+                        self.batch[len] = EngineEvent::SetParam {
+                            target: ParamAddress::new(track_id, slot),
+                            value,
+                        };
+                        len += 1;
+                    }
+                }
+                RealtimeAutomationKind::SendGain { edge_id } => {
+                    let value = db_to_gain(raw);
+                    if !value.is_finite() || value < 0.0 || len == batch_capacity {
+                        dropped += 1;
+                        continue;
+                    }
+                    self.batch[len] = EngineEvent::SetParam {
+                        target: ParamAddress::new(edge_id, SEND_GAIN_SLOT),
+                        value,
+                    };
+                    len += 1;
+                }
+                RealtimeAutomationKind::StripOutputGain { track_id } => {
+                    let value = db_to_gain(sanitised_output_gain_db(raw));
+                    if !value.is_finite() || value < 0.0 || len == batch_capacity {
+                        dropped += 1;
+                        continue;
+                    }
+                    self.batch[len] = EngineEvent::SetParam {
+                        target: ParamAddress::new(track_id, STRIP_OUTPUT_GAIN_SLOT),
+                        value,
+                    };
+                    len += 1;
+                }
+            }
+        }
+        (len, dropped)
+    }
 }
 
 /// 一条 `Macro` 泳道的值是否在实时路径里落地（T-FIX-2012325）。
@@ -1024,6 +1313,8 @@ pub struct EngineHost {
     automation_unapplied: UnappliedAutomationLanes,
     /// **最近一份工程**（R68 修的缓存）：自动化采样在"标记没变"的那些跳也要进行。
     automation_project: Option<YebanProjectV1>,
+    /// **预编译的实时自动化计划**（工程变更时一次构建，60Hz 心跳零分配步进）。
+    automation_plan: Option<RealtimeAutomationPlan>,
     /// **设备腿**：已经交给真实声卡的那条流（[`EngineHost::open_device`]）。
     device: Option<OutputStreamHandle>,
     /// 设备腿的端点看护线程（`Some` 只在 `device` 也 `Some` 时成立）。
@@ -2194,176 +2485,24 @@ impl EngineHost {
     /// **把工程里的自动化泳道采样成 `SetParam` 事件并下发**（裁决 R55／R68／P4=(b)）。
     pub fn publish_automation(&mut self, project: Option<&YebanProjectV1>) -> usize {
         if let Some(project) = project {
+            let plan = RealtimeAutomationPlan::compile(project, Self::automation_batch_capacity());
+            self.automation_unapplied = plan.unapplied;
+            self.automation_plan = Some(plan);
             self.automation_project = Some(project.clone());
             self.automation_last_values.clear();
         }
-        let Some(project) = self.automation_project.as_ref() else {
+        if self.automation_plan.is_none() {
             self.automation_unapplied = UnappliedAutomationLanes::default();
             return 0;
-        };
-        self.automation_unapplied = unapplied_automation_lanes(project);
+        }
         let tick = self.transport().position_ticks;
-        let batch_capacity = Self::automation_batch_capacity();
-        let mut batch = vec![EngineEvent::Idle; batch_capacity];
-        let mut len = 0usize;
-        let mut dropped = 0u64;
-        for track in project.tracks.values() {
-            let volume_target = AutomationTarget::TrackVolume { track_id: track.id };
-            if let (Some(automated_db), _) =
-                realtime_composed_value_at(project, &volume_target, tick)
-            {
-                let static_gain = db_to_gain(track.volume_db);
-                let gain = if static_gain.is_finite() && static_gain > 0.0 {
-                    db_to_gain(automated_db) / static_gain
-                } else {
-                    db_to_gain(automated_db)
-                };
-                if !gain.is_finite() || gain < 0.0 || len == batch_capacity {
-                    dropped += 1;
-                } else {
-                    let slot = if track.id == project.master_bus_track_id {
-                        MASTER_GAIN_SLOT
-                    } else {
-                        TRACK_GAIN_SLOT
-                    };
-                    batch[len] = EngineEvent::SetParam {
-                        target: ParamAddress::new(track.id, slot),
-                        value: gain,
-                    };
-                    len += 1;
-                }
-            }
-
-            let (left_slot, right_slot) = if track.id == project.master_bus_track_id {
-                (MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT)
-            } else {
-                (TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT)
-            };
-            {
-                let pan_target = AutomationTarget::TrackPan { track_id: track.id };
-                if let (Some(pan), has_cascade) =
-                    realtime_composed_value_at(project, &pan_target, tick)
-                {
-                    let pan = if has_cascade {
-                        pan.clamp(-1.0, 1.0)
-                    } else {
-                        pan
-                    };
-                    let (left, right) =
-                        centered_pan_gains(pan, PanLaw::from_model(project.audio_config.pan_law));
-                    for (slot, value) in [(left_slot, left.max(0.0)), (right_slot, right.max(0.0))]
-                    {
-                        if !value.is_finite() || len == batch_capacity {
-                            dropped += 1;
-                            continue;
-                        }
-                        batch[len] = EngineEvent::SetParam {
-                            target: ParamAddress::new(track.id, slot),
-                            value,
-                        };
-                        len += 1;
-                    }
-                }
-            }
-
-            for lane in track.automation_lanes.values() {
-                let AutomationTarget::SendGain { edge_id, .. } = lane.target else {
-                    continue;
-                };
-                if !lane.read_enabled || !send_gain_lands(project, edge_id) {
-                    continue;
-                }
-                let automated_db =
-                    some_or_continue!(realtime_composed_value_at(project, &lane.target, tick).0);
-                let value = db_to_gain(automated_db);
-                if !value.is_finite() || value < 0.0 || len == batch_capacity {
-                    dropped += 1;
-                    continue;
-                }
-                batch[len] = EngineEvent::SetParam {
-                    target: ParamAddress::new(edge_id, SEND_GAIN_SLOT),
-                    value,
-                };
-                len += 1;
-            }
-
-            for lane in track.automation_lanes.values() {
-                let AutomationTarget::DeviceParam {
-                    track_id: lane_track,
-                    slot_index,
-                    param_index,
-                } = lane.target
-                else {
-                    continue;
-                };
-                if !lane.read_enabled
-                    || !strip_output_gain_lands(project, lane_track, slot_index, param_index)
-                {
-                    continue;
-                }
-                let automated_db =
-                    some_or_continue!(realtime_composed_value_at(project, &lane.target, tick).0);
-                let value = db_to_gain(sanitised_output_gain_db(automated_db));
-                if !value.is_finite() || value < 0.0 || len == batch_capacity {
-                    dropped += 1;
-                    continue;
-                }
-                batch[len] = EngineEvent::SetParam {
-                    target: ParamAddress::new(lane_track, STRIP_OUTPUT_GAIN_SLOT),
-                    value,
-                };
-                len += 1;
-            }
-        }
-        for target in yeban_render::automation::macro_mapped_targets(project) {
-            if project.automation_lane(&target).is_some() {
-                continue;
-            }
-            match target {
-                AutomationTarget::SendGain { edge_id, .. } => {
-                    if !send_gain_lands(project, edge_id) {
-                        continue;
-                    }
-                    let automated_db =
-                        some_or_continue!(realtime_composed_value_at(project, &target, tick).0);
-                    let value = db_to_gain(automated_db);
-                    if !value.is_finite() || value < 0.0 || len == batch_capacity {
-                        dropped += 1;
-                        continue;
-                    }
-                    batch[len] = EngineEvent::SetParam {
-                        target: ParamAddress::new(edge_id, SEND_GAIN_SLOT),
-                        value,
-                    };
-                    len += 1;
-                }
-                AutomationTarget::DeviceParam {
-                    track_id,
-                    slot_index,
-                    param_index,
-                } => {
-                    if !strip_output_gain_lands(project, track_id, slot_index, param_index) {
-                        continue;
-                    }
-                    let automated_db =
-                        some_or_continue!(realtime_composed_value_at(project, &target, tick).0);
-                    let value = db_to_gain(sanitised_output_gain_db(automated_db));
-                    if !value.is_finite() || value < 0.0 || len == batch_capacity {
-                        dropped += 1;
-                        continue;
-                    }
-                    batch[len] = EngineEvent::SetParam {
-                        target: ParamAddress::new(track_id, STRIP_OUTPUT_GAIN_SLOT),
-                        value,
-                    };
-                    len += 1;
-                }
-                _ => {}
-            }
-        }
+        let Some(plan) = self.automation_plan.as_mut() else {
+            return 0;
+        };
+        let (mut len, dropped) = plan.sample(tick);
         let mut kept = 0usize;
         for i in 0..len {
-            let keep = match batch[i] {
+            let keep = match plan.batch[i] {
                 EngineEvent::SetParam { target, value } => !self
                     .automation_last_values
                     .iter()
@@ -2371,7 +2510,7 @@ impl EngineHost {
                 _ => true,
             };
             if keep {
-                batch[kept] = batch[i];
+                plan.batch[kept] = plan.batch[i];
                 kept += 1;
             }
         }
@@ -2381,9 +2520,9 @@ impl EngineHost {
         } else {
             self.events
                 .as_mut()
-                .map_or(0, |sender| sender.publish(&batch[..len]))
+                .map_or(0, |sender| sender.publish(&plan.batch[..len]))
         };
-        for event in &batch[..written] {
+        for event in &plan.batch[..written] {
             if let EngineEvent::SetParam { target, value } = event {
                 match self
                     .automation_last_values

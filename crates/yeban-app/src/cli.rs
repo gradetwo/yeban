@@ -999,6 +999,28 @@ impl Language {
         Self::DeDe,
     ];
 
+    /// 语言在 [`Self::ALL`] 中的下标（`0..9`）。
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::ZhCn => 0,
+            Self::EnUs => 1,
+            Self::FrFr => 2,
+            Self::EsEs => 3,
+            Self::PtBr => 4,
+            Self::JaJp => 5,
+            Self::KoKr => 6,
+            Self::RuRu => 7,
+            Self::DeDe => 8,
+        }
+    }
+
+    /// 按 [`Self::ALL`] 顺序（`ZhCn, EnUs, FrFr, EsEs, PtBr, JaJp, KoKr, RuRu, DeDe`）从 9 语文案表中取对应项。
+    #[must_use]
+    pub const fn pick<'a>(self, table: [&'a str; 9]) -> &'a str {
+        table[self.index()]
+    }
+
     /// 命令行**规范名**（`--lang <name>`），同时也是 bundled 词表的目录名
     #[must_use]
     pub const fn name(self) -> &'static str {

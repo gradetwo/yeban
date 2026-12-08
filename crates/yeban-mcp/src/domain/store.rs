@@ -594,6 +594,25 @@ pub fn serialize_project(project: &YebanProjectV1) -> Result<String, Fault> {
     Ok(json)
 }
 
+/// 流式计算工程规范化 JSON 的 SHA-256 摘要（与 `digest_of(serialize_project(p)?.as_bytes())` 逐位相同，零整串分配）。
+pub fn digest_of_project(project: &YebanProjectV1) -> Result<String, Fault> {
+    struct HashWriter(yeban_model::AssetHasher);
+    impl std::io::Write for HashWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.update(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut writer = HashWriter(yeban_model::AssetHasher::new());
+    serde_json::to_writer_pretty(&mut writer, project)
+        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+    writer.0.update(b"\n");
+    Ok(writer.0.finalize().as_str().to_owned())
+}
+
 /// 产出 `.yeban` 容器的**字节**（`ARCH-SEC-003`）：工程 + 提交图谱 + CAS 资产池。
 pub fn container_bytes(
     path: &Path,
