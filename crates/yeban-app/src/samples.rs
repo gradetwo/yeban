@@ -641,16 +641,16 @@ pub fn run_download_with_progress(
     let exit_code = status.code().ok_or(DownloadError::NoExitCode)?;
     // ⭐ `#202`：脚本口径的 `0/1/2` **一定**先打印汇总行（`main()` 里汇总行在退出码判定之前）。
     // 没有汇总行 ⇒ 它崩在判定之前（第一句中文 `print` / import / 参数）⇒ 这不是判定。
-    let Some(summary) = stdout
-        .lines()
-        .find(|line| line.starts_with("fetch-samples:"))
-    else {
-        return Err(DownloadError::NoReceipt {
+    let summary = some_or_return!(
+        stdout
+            .lines()
+            .find(|line| line.starts_with("fetch-samples:")),
+        Err(DownloadError::NoReceipt {
             exit_code,
             command: options.command_line(&interpreter),
             stderr,
-        });
-    };
+        })
+    );
     let outcome = DownloadOutcome {
         exit_code,
         fetched: parse_count(summary, "取回 "),
@@ -708,9 +708,7 @@ impl StageProgress {
             .and_then(|rest| rest.split('（').next())
             .map(str::trim)
             .filter(|id| !id.is_empty());
-        let Some(id) = id else {
-            return;
-        };
+        let id = some_or_return!(id);
         self.seen_instruments += 1;
         if self.total_instruments > 0 {
             progress(format!(
@@ -749,9 +747,7 @@ fn parse_fraction(text: &str) -> (usize, usize) {
 /// 脚本的 `land_bytes` 先写同名 `.yeban-part` 再 `os.replace`；被 SIGKILL 时临时文件
 /// 会留下。这里只删**这个后缀**，⛔ 不碰任何已校验通过的正式文件。
 fn cleanup_partials(dest: &Path) {
-    let Ok(entries) = std::fs::read_dir(dest) else {
-        return;
-    };
+    let entries = ok_or_return!(std::fs::read_dir(dest));
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -768,9 +764,7 @@ fn cleanup_partials(dest: &Path) {
 
 /// 从 `"…取回 12 | …"` 里取紧跟在 `label` 之后的那串十进制数字。
 fn parse_count(line: &str, label: &str) -> usize {
-    let Some(start) = line.find(label) else {
-        return 0;
-    };
+    let start = some_or_return!(line.find(label), 0);
     let rest = &line[start + label.len()..];
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     digits.parse().unwrap_or(0)
@@ -801,9 +795,7 @@ fn write_or_clear_stamp(dest: &Path, outcome: &DownloadOutcome) {
         "fetched": outcome.fetched,
         "library_root": dest.display().to_string(),
     });
-    let Ok(text) = serde_json::to_vec_pretty(&document) else {
-        return;
-    };
+    let text = ok_or_return!(serde_json::to_vec_pretty(&document));
     if std::fs::create_dir_all(dest).is_err() {
         return;
     }
