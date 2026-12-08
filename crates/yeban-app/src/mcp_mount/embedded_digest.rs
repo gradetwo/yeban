@@ -42,11 +42,11 @@ const A2_DIGEST: &str = "896faecb4cb23de1737ef9fffef9d93abe7177878a30ed0bbb155b1
 /// 夹具 A2 修好后的母带峰值 `f32` **位型**（`0x3e7a0000` = `0.244140625`）。
 const A2_PEAK_BITS: u32 = 0x3e7a_0000;
 
-/// ⭐ 夹具 B（纯 MIDI）**统一之后的**目标值（`#268` / `ADR-0011`，2026-10-21 本机实测）。
-const B_DIGEST: &str = "a0adca6f2fdbc86847958bf15beaec295596795b789677c886c674303a2c0c9b";
+/// ⭐ 夹具 B（纯 MIDI）目标值（`#268` / `ADR-0011`；2026-12-08 按 dsp perf 数值近似后实测重钉，MCP/CLI 一致且纯音频夹具未变）。
+const B_DIGEST: &str = "e2b27251d1fc558075cbefc93a6305cd40fb73a0c8b6adb74071b6b56e41353b";
 
-/// ⭐ 夹具 C（混合）**统一之后的**目标值（`#268`，2026-10-21 本机实测）。
-const C_DIGEST: &str = "264e4d68629cee58962cdfb2233e422897945fb5e0d1b4d7ed2b28f7098635f9";
+/// ⭐ 夹具 C（混合）目标值（`#268`；2026-12-08 按 dsp perf 数值近似后实测重钉，MCP/CLI 一致且纯音频夹具未变）。
+const C_DIGEST: &str = "869af1547f969a21a3a4c645635859a36600b212717c9a68fdaa81fe0de4bd5d";
 
 /// 一次渲染的完整读数（MCP ＋ CLI 并排）。
 #[derive(Clone, Debug)]
