@@ -1650,10 +1650,7 @@ impl LoudnessTarget {
                 ),
             },
         };
-        Fault::render_failed(
-            message,
-            serde_json::json!({
-                "reason": "loudnessTargetMissed",
+        fault_json!(render_failed, message, "reason": "loudnessTargetMissed",
                 "reasonKind": kind,
                 // 施加**前**的实测（与成功响应的 `beforeGainLufs` 同一读数）。
                 "measuredIntegratedLufs": json_f32(self.before_gain_lufs),
@@ -1671,9 +1668,7 @@ impl LoudnessTarget {
                 "reachableIntegratedLufs": json_f32(self.reachable_lufs),
                 "reachability": self.reachability(),
                 "measurementNote": self.measurement_note,
-                "algorithm": "ITU-R BS.1770-4",
-            }),
-        )
+                "algorithm": "ITU-R BS.1770-4",)
     }
 }
 
@@ -2292,15 +2287,12 @@ fn parse_adm_metadata(value: Option<&Value>, format: &str) -> Result<AdmMetadata
         }
     };
     if format != "bw64" {
-        return Err(Fault::invalid_param(
-            "ADM 元数据块（axml/bxml/sxml/chna）只能写入 BW64 容器",
-            serde_json::json!({
-                "field": "adm",
+        return Err(
+            fault_json!(invalid_param, "ADM 元数据块（axml/bxml/sxml/chna）只能写入 BW64 容器", "field": "adm",
                 "reason": "admRequiresBw64",
                 "receivedFormat": format,
-                "expected": "bw64",
-            }),
-        ));
+                "expected": "bw64",),
+        );
     }
     let mut adm = AdmMetadata::empty();
     for (key, value) in fields {
@@ -2358,29 +2350,21 @@ pub fn validate_with_sample_rate(
         .position(|known| *known == format)
         .ok_or_else(|| {
             if format_value.is_none() {
-                return Fault::invalid_param(format!("缺少 `format`：合法输出格式只有 {}", FORMATS.join(" / ")),
-                    serde_json::json!({
-                        "field": "format",
+                return fault_json!(invalid_param, format!("缺少 `format`：合法输出格式只有 {}", FORMATS.join(" / ")), "field": "format",
                         "reason": "missingRenderFormat",
                         "supportedFormats": FORMATS,
                         "expected": "one of supportedFormats",
-                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）",
-                    }),
-                );
+                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）",);
             }
-            Fault::invalid_param(format!(
+            fault_json!(invalid_param, format!(
                     "不支持的输出格式 `{format}`：合法值只有 {}",
                     FORMATS.join(" / ")
-                ),
-                serde_json::json!({
-                    "field": "format",
+                ), "field": "format",
                     "reason": "unsupportedRenderFormat",
                     "received": format,
                     "supportedFormats": FORMATS,
                     "expected": "one of supportedFormats",
-                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg 之一；wav 是默认母带路径",
-                }),
-            )
+                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg 之一；wav 是默认母带路径",)
         })?;
     // ⭐ `T-FIX-2005108`：有损编码的采样率在**任何渲染之前**拒绝（MP3 只有 MPEG 九种；
     // 96 kHz 工程想导出 MP3 必须先自己重采样 —— ⛔ 不在这里偷偷重采样）。
@@ -2393,19 +2377,14 @@ pub fn validate_with_sample_rate(
         if let Some(rate) = requested
             && !yeban_render::lossy::supports_sample_rate(format, rate)
         {
-            return Err(Fault::invalid_param(
-                format!(
+            return Err(fault_json!(invalid_param, format!(
                     "`{format}` 不支持 {rate} Hz：MP3 只接受 MPEG 九种采样率 (8/11.025/12/16/22.05/24/32/44.1/48 kHz), ⛔ 不重采样"
-                ),
-                serde_json::json!({
-                    "field": "sampleRate",
+                ), "field": "sampleRate",
                     "reason": "lossyUnsupportedSampleRate",
                     "received": rate,
                     "supportedFormats": [format],
                     "supportedSampleRates": [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000],
-                    "hint": "换 44.1/48 kHz 的导出采样率, 或先把工程重采样到大采样率再导出",
-                }),
-            ));
+                    "hint": "换 44.1/48 kHz 的导出采样率, 或先把工程重采样到大采样率再导出",));
         }
     }
     let sample_rate = match arguments.get("sampleRate") {
@@ -2442,18 +2421,15 @@ pub fn validate_with_sample_rate(
             let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
             let [low, high] = TARGET_LUFS_RANGE;
             if !value.is_finite() || value < low || value > high {
-                return Err(Fault::invalid_param(
-                    format!("`targetLufs` 必须在 {low}..={high} LUFS 之间且有限, 实际收到 {value}"),
-                    serde_json::json!({
-                        "minLufs": low,
+                return Err(
+                    fault_json!(invalid_param, format!("`targetLufs` 必须在 {low}..={high} LUFS 之间且有限, 实际收到 {value}"), "minLufs": low,
                         "maxLufs": high,
                         // ⭐ reason 必须是稳定机器码：中文解释移入 detail，
                         // 可达边界同时给结构化 min/max 与人读的 expected。
                         "reason": "targetLufsOutOfRange",
                         "detail": "低于 BS.1770 的绝对门限 Γa 的读数不可达; 高于 0 LUFS 在 PCM 里不可达",
-                        "expected": format!("{low}..={high} LUFS (finite)"),
-                    }),
-                ));
+                        "expected": format!("{low}..={high} LUFS (finite)"),),
+                );
             }
             Some(value.to_bits())
         }
@@ -2569,13 +2545,10 @@ pub fn validate_with_sample_rate(
             // `as_f64` 覆盖整数与浮点两种 JSON 形状（与 `targetLufs` 同一收窄口径）。
             let seconds = number.as_f64().unwrap_or(f64::NAN);
             if !seconds.is_finite() || seconds <= 0.0 {
-                return Err(Fault::invalid_param(
-                    format!("`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {seconds}"),
-                    serde_json::json!({
-                        "field": "durationSeconds",
-                        "received": seconds,
-                    }),
-                ));
+                return Err(
+                    fault_json!(invalid_param, format!("`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {seconds}"), "field": "durationSeconds",
+                        "received": seconds,),
+                );
             }
             Some(seconds.to_bits())
         }
@@ -2596,20 +2569,15 @@ pub fn validate_with_sample_rate(
         (Some(frames), Some(derived)) => {
             if derived < 1.0 || derived as u64 != frames {
                 let seconds = duration_seconds_bits.map_or(0.0, f64::from_bits);
-                return Err(Fault::invalid_param(
-                    format!(
+                return Err(fault_json!(invalid_param, format!(
                         "`frames` = {frames} 与 `durationSeconds` = {seconds} 冲突: \
                          按 sampleRate = {} Hz 换算得到 {derived} 帧; 只给一个, \
                          或让两者指向同一个帧数",
                         sample_rate.hz()
-                    ),
-                    serde_json::json!({
-                        "frames": frames,
+                    ), "frames": frames,
                         "durationSeconds": seconds,
                         "durationFrames": derived,
-                        "sampleRate": sample_rate.hz(),
-                    }),
-                ));
+                        "sampleRate": sample_rate.hz(),));
             }
             Some(frames)
         }
@@ -2636,12 +2604,9 @@ pub fn validate_with_sample_rate(
     if let (Some(start), Some(end)) = (start_tick, end_tick)
         && start >= end
     {
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
-            ),
-            serde_json::json!({ "startTick": start, "endTick": end }),
-        ));
+            ), "startTick": start, "endTick": end));
     }
     // ⭐ `ADR-0020`：逐轨贡献开关。缺省 `false` ⇒ 渲染路径与响应逐字节不变。
     let contributions = match arguments.get("contributions") {
@@ -2659,29 +2624,21 @@ pub fn validate_with_sample_rate(
     // ⭐ `T-FIX-2005108`：逐轨贡献对基线的做法是"解回 24-bit PCM 负载逐样本做差"
     // （`decode_master_payload`），有损编码解不回那条负载 ⇒ 响亮拒绝，⛔ 不假装量过。
     if contributions && yeban_render::lossy::is_lossy(FORMATS[format_index]) {
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 是有损编码, 无法解回样本做逐轨差值",
                 FORMATS[format_index]
-            ),
-            serde_json::json!({
-                "field": "contributions",
+            ), "field": "contributions",
                 "reason": "contributionsRequiresPcmContainer",
                 "received": FORMATS[format_index],
                 "supportedFormats": ["wav", "rf64", "bw64"],
-                "hint": "要么把 format 改成 wav / rf64 / bw64, 要么去掉 contributions",
-            }),
-        ));
+                "hint": "要么把 format 改成 wav / rf64 / bw64, 要么去掉 contributions",));
     }
     if contributions && (start_tick.is_some() || end_tick.is_some()) {
-        return Err(Fault::invalid_param(
-            "`contributions` 与 `startTick` / `endTick` 不能同时给: 逐轨贡献按全程口径逐轨渲染, 部分渲染只交付一个区间",
-            serde_json::json!({
-                "contributions": true,
+        return Err(
+            fault_json!(invalid_param, "`contributions` 与 `startTick` / `endTick` 不能同时给: 逐轨贡献按全程口径逐轨渲染, 部分渲染只交付一个区间", "contributions": true,
                 "startTick": start_tick,
-                "endTick": end_tick,
-            }),
-        ));
+                "endTick": end_tick,),
+        );
     }
     // ⭐ 审评 2026-10-31（P1-1）：显式线程数。缺省 `None` ⇒ 多线程默认路径；
     // 给值必须是正整数（0 / 负数 / 非整数 ⇒ 显式拒绝，⛔ 不静默钳制、不静默忽略）。
@@ -5070,17 +5027,12 @@ pub fn build(
             settings,
         )
         .map_err(|error| {
-            Fault::invalid_param(
-                format!("`{}` 编码失败: {error}", request.format()),
-                serde_json::json!({
-                    "field": "format",
+            fault_json!(invalid_param, format!("`{}` 编码失败: {error}", request.format()), "field": "format",
                     "reason": "lossyEncodeFailed",
                     "received": request.format(),
                     "supportedFormats": FORMATS,
                     "sampleRate": sample_rate,
-                    "detail": error.to_string(),
-                }),
-            )
+                    "detail": error.to_string(),)
         })?;
         let container = match request.format() {
             "mp3" => ContainerName::Mp3,
