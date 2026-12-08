@@ -446,43 +446,6 @@ impl TapeSaturation {
         }
     }
 
-    /// 第 `frame` 帧的调制偏离（ms，可正可负）。
-    ///
-    /// 全部输入是 `(params.seed, frame)` 的纯函数（splitmix32 哈希，
-    /// 见 [`seed_unit`]）：无运行期 PRNG 状态 ⇒ 同 seed 同轨迹逐位成立，
-    /// `reset()` 把帧计数归零即回到轨迹起点，块边界改 seed 等价于重播种。
-    fn modulation_offset_ms(&self, frame: u64) -> f32 {
-        let params = &self.params;
-        let seed = params.seed as u32;
-        let t = frame as f32 / self.sample_rate;
-        let tau = core::f32::consts::TAU;
-        // wow：正弦（走带偏心）+ 慢速随机漂移（轴承/皮带的不规则），
-        // 权重 0.75 / 0.25 ⇒ 合成值域仍是 [−1, 1]，深度语义不被漂移偷走。
-        let wow = if params.wow_depth_ms > 0.0 {
-            let phase = tau * params.wow_rate_hz * t + tau * seed_unit(seed, 1);
-            // 漂移：以一个 wow 周期为段长，段端点取种子哈希值（∈ [−1, 1]），
-            // 段内 smoothstep 插值 ⇒ 处处连续、无台阶。
-            let period_frames = (self.sample_rate / params.wow_rate_hz).max(1.0);
-            let pos = frame as f32 / period_frames;
-            let segment = pos.floor();
-            let frac = pos - segment;
-            let smooth = frac * frac * (3.0 - 2.0 * frac);
-            let a = seed_signed(seed, segment as u32);
-            let b = seed_signed(seed, (segment as u32).wrapping_add(1));
-            let drift = a + (b - a) * smooth;
-            params.wow_depth_ms * (0.75 * libm::sinf(phase) + 0.25 * drift)
-        } else {
-            0.0
-        };
-        let flutter = if params.flutter_depth_ms > 0.0 {
-            let phase = tau * params.flutter_rate_hz * t + tau * seed_unit(seed, 2);
-            params.flutter_depth_ms * libm::sinf(phase)
-        } else {
-            0.0
-        };
-        wow + flutter
-    }
-
     /// 把一对已下采样的声道块送进调制延迟线（两声道同调制，见模块文档）。
     ///
     /// 逐帧先写后读：当前帧先入线、再按当帧延迟读回 ⇒ 延迟恒 ≥ 0 且
@@ -496,21 +459,92 @@ impl TapeSaturation {
         let max_delay = (MOD_BUFFER_LEN - 2) as f32;
         let mut pos = self.delay_pos;
         let mut frame = self.frame;
-        for i in 0..left.len() {
-            self.delay_line[0][pos] = left[i];
-            self.delay_line[1][pos] = right[i];
-            let offset = self.modulation_offset_ms(frame) * ms_to_samples;
+
+        let params = &self.params;
+        let seed = params.seed as u32;
+        let sr_f64 = f64::from(self.sample_rate);
+        let tau_f64 = core::f64::consts::TAU;
+        let t0 = frame as f64 / sr_f64;
+
+        let has_wow = params.wow_depth_ms > 0.0;
+        let wow_depth = params.wow_depth_ms;
+        let (mut wow_sin, mut wow_cos, wow_sin_inc, wow_cos_inc, period_frames) = if has_wow {
+            let phase0 = tau_f64 * f64::from(params.wow_rate_hz) * t0
+                + tau_f64 * f64::from(seed_unit(seed, 1));
+            let inc = tau_f64 * f64::from(params.wow_rate_hz) / sr_f64;
+            let (s0, c0) = libm::sincos(phase0);
+            let (si, ci) = libm::sincos(inc);
+            let pf = (self.sample_rate / params.wow_rate_hz).max(1.0);
+            (s0, c0, si, ci, pf)
+        } else {
+            (0.0, 1.0, 0.0, 1.0, 1.0)
+        };
+        let mut cached_seg = u32::MAX;
+        let mut seg_a = 0.0f32;
+        let mut seg_b = 0.0f32;
+
+        let has_flutter = params.flutter_depth_ms > 0.0;
+        let flutter_depth = params.flutter_depth_ms;
+        let (mut flut_sin, mut flut_cos, flut_sin_inc, flut_cos_inc) = if has_flutter {
+            let phase0 = tau_f64 * f64::from(params.flutter_rate_hz) * t0
+                + tau_f64 * f64::from(seed_unit(seed, 2));
+            let inc = tau_f64 * f64::from(params.flutter_rate_hz) / sr_f64;
+            let (s0, c0) = libm::sincos(phase0);
+            let (si, ci) = libm::sincos(inc);
+            (s0, c0, si, ci)
+        } else {
+            (0.0, 1.0, 0.0, 1.0)
+        };
+
+        let [line_l, line_r] = &mut self.delay_line;
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            line_l[pos] = *l_slot;
+            line_r[pos] = *r_slot;
+
+            let wow = if has_wow {
+                let p = frame as f32 / period_frames;
+                let seg_f = p.floor();
+                let seg_u = seg_f as u32;
+                if seg_u != cached_seg {
+                    cached_seg = seg_u;
+                    seg_a = seed_signed(seed, seg_u);
+                    seg_b = seed_signed(seed, seg_u.wrapping_add(1));
+                }
+                let frac = p - seg_f;
+                let smooth = frac * frac * (3.0 - 2.0 * frac);
+                let drift = seg_a + (seg_b - seg_a) * smooth;
+                let w = wow_depth * (0.75 * wow_sin as f32 + 0.25 * drift);
+                let ns = wow_sin * wow_cos_inc + wow_cos * wow_sin_inc;
+                let nc = wow_cos * wow_cos_inc - wow_sin * wow_sin_inc;
+                wow_sin = ns;
+                wow_cos = nc;
+                w
+            } else {
+                0.0
+            };
+            let flutter = if has_flutter {
+                let fl = flutter_depth * flut_sin as f32;
+                let ns = flut_sin * flut_cos_inc + flut_cos * flut_sin_inc;
+                let nc = flut_cos * flut_cos_inc - flut_sin * flut_sin_inc;
+                flut_sin = ns;
+                flut_cos = nc;
+                fl
+            } else {
+                0.0
+            };
+
+            let offset = (wow + flutter) * ms_to_samples;
             let delay = (center + offset).clamp(0.0, max_delay);
             let back = delay as usize;
             let frac = delay - back as f32;
             let here = (pos + MOD_BUFFER_LEN - back) & MASK;
             let older = (here + MASK) & MASK;
-            let a0 = self.delay_line[0][here];
-            let b0 = self.delay_line[0][older];
-            left[i] = a0 + (b0 - a0) * frac;
-            let a1 = self.delay_line[1][here];
-            let b1 = self.delay_line[1][older];
-            right[i] = a1 + (b1 - a1) * frac;
+            let a0 = line_l[here];
+            let b0 = line_l[older];
+            *l_slot = a0 + (b0 - a0) * frac;
+            let a1 = line_r[here];
+            let b1 = line_r[older];
+            *r_slot = a1 + (b1 - a1) * frac;
             pos = (pos + 1) & MASK;
             frame += 1;
         }
@@ -566,17 +600,27 @@ impl TapeSaturation {
         let mix = self.params.mix;
         let coeff = self.lp_coeff;
         let bypass = self.wet_bypass;
-        let state = &mut self.lp_state[channel];
-        for slot in samples.iter_mut() {
-            let x = finite_or_zero(*slot);
-            let wet = if bypass {
-                x
-            } else {
-                *state += (x - *state) * coeff;
-                *state
-            };
-            let y_sat = (pade_tanh(g * (wet + asym)) / g - bias) * normalise;
-            *slot = ((1.0 - mix) * x + mix * y_sat) * trim;
+        let dry = 1.0 - mix;
+        if bypass {
+            for slot in samples.iter_mut() {
+                let x = finite_or_zero(*slot);
+                let y_sat = (pade_tanh(g * (x + asym)) / g - bias) * normalise;
+                *slot = (dry * x + mix * y_sat) * trim;
+            }
+        } else {
+            let mut state = self.lp_state[channel];
+            for slot in samples.iter_mut() {
+                let x = finite_or_zero(*slot);
+                let next = state + (x - state) * coeff;
+                state = if next.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    next
+                };
+                let y_sat = (pade_tanh(g * (state + asym)) / g - bias) * normalise;
+                *slot = (dry * x + mix * y_sat) * trim;
+            }
+            self.lp_state[channel] = state;
         }
     }
 
@@ -619,10 +663,16 @@ impl TapeSaturation {
                 *sample = 0.0;
             }
         }
-        if self.idle_silent {
+        if self.idle_silent
+            || (self.lp_state[0] == 0.0
+                && self.lp_state[1] == 0.0
+                && self.oversampler_l.is_silent()
+                && self.oversampler_r.is_silent())
+        {
             let all_zero =
                 left[..n].iter().all(|&s| s == 0.0) && right[..n].iter().all(|&s| s == 0.0);
             if all_zero {
+                self.idle_silent = true;
                 if !self.modulation_active() {
                     return;
                 }
