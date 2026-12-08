@@ -41,12 +41,13 @@ YebanProjectV1 ──(控制线程, src/snapshot.rs::project_schedules)──►
                                                                         │
 YebanProjectV1 ─► EngineSnapshot（不可变, Arc 交换）────────────────────┘
                                                                         │
-   RT: render_block ─► SynthEngine::render_track(track, schedule, out)
-         │  游标只增不减地触发音符 → 定长声部池 [TrackSlot; 16] × [Voice; 16]
+   RT: render_block ─► SynthEngine::render_track(track, schedule, sfz, out)
+         │  游标只增不减地触发音符 → 声部池 [TrackSlot; 1024]（默认，上限 2048）× 每槽 [Voice; 16]
          │  逐样本：整数相位递推 → 波表 mip 查表 + 12 位线性插值 × ADSR × 增益
+         │  SFZ 采样经 render_track_stereo_with_cc 分支（PreparedSfz 计划 + SfzVoicePool）
          ▼
    track_scratch [f32; 128] ─► MeterBank::measure（逐轨电平）
-                            ─► sum_into_bus（等增益写 L/R）──► AudioBlock<128> ─► cpal / NullBackend
+                            ─► sum_into_bus（左右声相增益）──► BusLimiter（opt-in，默认旁通）──► AudioBlock<128> ─► cpal / NullBackend
 ```
 
 `EngineSnapshot` 新增**不可变**字段 `schedules: BTreeMap<EntityId, NoteSchedule>`：
@@ -122,8 +123,9 @@ start_sample      = round(start_tick × samples_per_tick)  // IEEE 精确类
 | J9 | 模型 → 快照 → 采样位置的覆盖度（手算栅格） | 同上 `snapshot_projects_model_notes_onto_the_sample_grid` |
 | J10 | 超过调度表容量时计数丢弃、不 panic | 同上 `note_capacity_is_bounded_and_counted` |
 
-另有 11 条**单元**判据在 `crates/yeban-engine/src/synth.rs` 的 `mod tests`
-（相位下界/饱和、tick 换算、衰减上界、可闻门、槽位耗尽、硬窃取、游标不重触发等）。
+另有 20 条**单元**判据在 `crates/yeban-engine/src/synth.rs` 的 `mod tests`
+（`:4925`，`grep -c '#[test]'` = 20；2026-10-05 时 11 条；
+相位下界/饱和、tick 换算、衰减上界、可闻门、槽位耗尽、硬窃取、游标不重触发等）。
 
 ### 2.1 本机实测读数（`cargo-local.sh test -p yeban-engine --no-default-features --all-targets`）
 
@@ -210,16 +212,22 @@ tests/synth_rt_zero_alloc: ok（见 §3）
 
 ### 5.1 本切片明确**没有**做（都在 `src/synth.rs` 模块文档 §4 有对应说明）
 
+> ⚠ 订正（2026-12-07，审计414，活尖端复核）：下表 8 行里 7 行已过期——
+> 滤波器/音色参数投影、3 ms 窃取淡出、母线限制器、声相定律、滑音/弯音、
+> 采样播放/SFZ、走带控制均已落地（行内已改为已落地口径并给锚点）；
+> 循环片段展开一行本就标 ✅。本节标题保留为历史记录：它描述的是
+> 2026-10-05 切片当时的状态，不是现状。
+
 | 项 | 为什么没做 | 落地位置（接入点） |
 | :--- | :--- | :--- |
-| **滤波器 / 音色参数** | `yeban-model` 里还没有"乐器参数"到音频线程的形状（`DeviceDefinition::params` 是字符串键值对，未投影进快照） | `SynthEngine::trigger` 里给声部加 `Filter` |
-| **3 ms 声部窃取淡出** [ARCH-RT-004] | 硬窃取只需复用槽位；软淡出需要额外的"淡出声部"槽位（否则新音符会被淡出曲线污染） | `trigger` 里的池满分支 + `Adsr::start_steal_fade` |
-| **母线限制器** [ARCH-DSP-001] | 本切片只做"出声"，压限属于母带切片；J1 的峰值 1.0058 就是它缺席的实测后果 | `sum_into_bus` 之后 |
-| **声相定律** | `TrackParams::pan` 与 `audio_config.pan_law` **不进入快照**，母线汇流是等增益复制（等价声相居中） | `sum_into_bus` |
+| **滤波器 / 音色参数** | ✅ **已实现（引擎侧临时形状）**：`DeviceDefinition::params` 已由 `ToneParams::from_devices` / `InsertParams::from_devices` 投影进快照的 `tones` / `inserts` 表（`snapshot.rs:809/:827`，抽取 `:1189/:1190`）；快照注释自承这是引擎侧临时形状，模型侧的规范投影仍缺失 | `SynthEngine::trigger` 里给声部加 `Filter` |
+| **3 ms 声部窃取淡出** [ARCH-RT-004] | ✅ **已实现（就地降级）**：`STEAL_RELEASE_SECONDS = 0.003`（`envelope.rs:31`），`Adsr::start_steal_fade` 存在；同一帧数同时下推给每槽复音合成器与 `SfzVoicePool`（`synth.rs:2444-2445`），**不需要**第二个淡出槽位（见 N3） | `trigger` 里的池满分支 + `Adsr::start_steal_fade` |
+| **母线限制器** [ARCH-DSP-001] | ✅ **已实现（显式 opt-in）**：`BusLimiter` 是渲染器字段（`rt.rs:4340`），快照携带 `limiter_enabled`（`snapshot.rs:960`），渲染路径按快照开关复位/启用（`rt.rs:8030-8033`），`EngineStats` 有 `limiter_gain_reductions` / `limiter_max_reduction`（`rt.rs:624/:626`）；默认路径仍不限幅（`from_project_with_limiter(.., true)` 才开启），因此 J1 峰值 1.0058 在默认路径下仍可复现 | `sum_into_bus` 之后 |
+| **声相定律** | ✅ **已实现（声相应用）**：`PanLaw` 四变体 + `pan_gains`（`mixer.rs:135/:185`），`tests/mix_render.rs::engine_pan_law_names_match_the_model`（`:629`）穷举钉住；`sum_into_bus` 接受左右声相增益（`rt.rs:9394`），另有 `sum_into_bus_smoothed` 做声相自动化逐帧平滑。半边仍缺：`pan_law` 本身仍未进 `EngineSnapshot`（`mixer.rs:131`），见 N4 | `sum_into_bus` |
 | **循环片段展开** | ✅ **已实现（`#249` / [ADR-0010]）**：坐标语义为摆放相对（ADR-0010 D1），`ClipPlacement::loop_repeat()` 按区间平铺；音频片段按 `source_offset` 逐遍展开（`project_audio_clips`）。旧工程 `source_offset == 0` ⇒ 与展开之前逐位相同 | `project_schedules` / `project_audio_clips`（N1 已关闭，见 §6） |
-| **滑音 / 弯音 / 歌词 / 音素** | `MidiNote::slide`/`pitch_bend_curve`/`phonemes` 不参与合成 | `project_schedules` |
-| **采样播放 / SFZ** | 需要采样数据加载 + 声部池 + 重采样；`assets/samples/` 目前**只有** `ATTRIBUTION.md`（没有样本），且没有采样解码器 | 见 §5.3 |
-| **走带控制（播放/暂停/定位）** | 播放头由引擎自己持有并**从 tick 0 起滚**；`MODEL-ISO-001` 禁止把它放进快照 | `EngineRuntime` 的 `position_samples()` / `SynthEngine::seek` |
+| **滑音 / 弯音 / 歌词 / 音素** | ⚠ **部分已实现**：`pitch_bend_curve` 与 `slide` 已参与合成（`snapshot.rs:2557-2569`，建 `SlideSpan` 并换算滑音时值）；`phonemes` 仍不参与（`snapshot.rs` 内 0 命中），歌词/音素一半仍未实现 | `project_schedules` |
+| **采样播放 / SFZ** | ✅ **已实现**：`assets/samples/` 已有 30 个条目（含 salamander-grand、ixox-flute、karoryfer-bigcat-cello 等）与 `manifest.json`（16 个顶级键）；根 `Cargo.toml:101-103` 已登记 `symphonia` / `rubato` / `hound`；解码/重采样在 `crates/yeban-decode/`（`decode.rs`、`resample.rs`）；SFZ 经 `SfzVoicePool` + `PreparedSfz` 计划 + `render_track_stereo_with_cc` 接线（`synth.rs:2084`、`rt.rs:2756`）。注：`yeban-sfz` 本 crate 仍不引入 symphonia（`lib.rs:304`），解码住在 `yeban-decode` | 见 §5.3 |
+| **走带控制（播放/暂停/定位）** | ✅ **已实现**：`TransportCommand::{Play, Stop, Pause, SeekTicks}`（`ring.rs:91-95`），经 `EngineEvent::Transport`（`ring.rs:121`）下发并在渲染路径消费（`ring.rs:572`）；`SynthEngine::seek`（`synth.rs:3432`）与 `position_samples`（`rt.rs:7194`）存在。播放头仍由引擎自己持有、不进快照（`MODEL-ISO-001` 一半仍成立） | `EngineRuntime` 的 `position_samples()` / `SynthEngine::seek` |
 
 ### 5.2 已知口径（需要用判据读的人知道）
 
@@ -239,37 +247,43 @@ tests/synth_rt_zero_alloc: ok（见 §3）
 
 `yeban-sfz` 已经能解析乐器（`parse_text` / `parse_sources` → `Instrument::region_for`）
 并持有预分配声部池（`VoicePool`，默认 512 / 上限 1024，含 `StealFade` 3 ms 淡出）。
-把它们接到音源上需要**三个当前不存在的前提**：
+把它们接到音源上曾需要三个前提（2026-10-05 时均不存在），现已全部解决：
 
 ```text
-engine 侧需要的接口（预留形状, 尚未实现）:
-  trait RegionSampleSource {              // 采样数据从哪里来
-      fn sample(&self, region: &Region) -> Option<SampleRef>;   // ← 缺失: 无解码器/无数据
-  }
-  1) 采样数据加载 + 解码 (WAV/FLAC) —— 需要依赖裁决（symphonia/hound）或自研解码器；
-  2) 重采样 (region.pitch_keycenter / tune / 采样率 ≠ 工程采样率) —— 需要 rubato 或自研；
-  3) 数据本身: assets/samples/ 目前只有 ATTRIBUTION.md，**没有一个样本**
-     （而且 AGENTS.md §2 红线 9 要求样本必须在 assets/manifest.json 登记许可证 + SHA-256）。
+1) 采样数据加载 + 解码 (WAV/FLAC) —— 已解决：根 Cargo.toml:101-103 已登记
+   symphonia / rubato / hound，解码实现在 crates/yeban-decode/；
+2) 重采样 (region.pitch_keycenter / tune / 采样率 ≠ 工程采样率) —— 已解决：
+   rubato 已登记，重采样在 crates/yeban-decode/resample.rs；
+3) 数据本身 —— 已解决：assets/samples/ 已有 30 个条目与 manifest.json（16 个顶级键），
+   许可证 + SHA-256 登记见该 manifest（AGENTS.md §2 红线 9 口径仍适用）。
 ```
 
-**接入点已经就位**：`SynthEngine::trigger` 是"选择一个声部并初始化它"的唯一位置；
-把 `NoteSchedule` 的 `(pitch, velocity)` 换成"region → 采样播放"只需在那里分派，
-`render_track` 的逐样本循环、电平、母线、零分配约束都不需要改。
+注：预留形状 `trait RegionSampleSource` 本身从未落地（全仓 0 命中），但它预留的
+功能已由 `PreparedSfz` 路径实现，形状名义已无意义。
+
+**接入点已接线（不是 trigger 内分派）**：SFZ 经独立的 `SfzVoicePool` +
+`PreparedSfz` 计划 + `render_track_stereo_with_cc` 路径接线（`synth.rs:2084`、
+`rt.rs:2756`），`render_track` 现签名为
+`(track, schedule, sfz: Option<&PreparedSfz>, out)`（`synth.rs:4119`）。
+`render_track` 的逐样本循环、电平、母线、零分配约束确实未改，这一半仍成立。
 
 ---
 
 ## 6. 需要裁决 / 需要别人做的事（needs）
 
+> ⚠ 订正（2026-12-07，审计414，活尖端复核）：N2/N3/N5/N6/N8 已关闭（见各行），
+> 仍开放：N4（`pan_law` 进快照）、N7（跨架构对账）。N1 早已由 ADR-0010 关闭。
+
 | # | 事项 | 为什么需要裁决 |
 | :-: | :--- | :--- |
 | **N1** ✅ **已关闭（[ADR-0010]，2026-10-20）** | 坐标语义已裁决：`start_tick`/`end_tick` 是**摆放相对**坐标（ADR-0010 D1）；循环区间按 D2 平铺；音频片段按 `source_offset` 逐遍展开（D4，`#249`）。回链：`docs/adr/ADR-0010-clip-loop-semantics.md`。 | 原文（2026-10-05）问的是坐标语义未定义；本切片当时选择不展开以免发明语义，`filled_project()` 的 `loop_config.enabled = true` 因此被忽略。裁决已写进 ADR-0010，引擎与 MCP 现按该语义展开（`project_schedules` / `project_audio_clips` 均走模型层 `loop_repeat`）。 |
-| **N2** | 引擎的**走带语义**：`process_quantum` 现在默认"从 tick 0 起滚"。播放/暂停/定位需要一条事件通道（`ring::EngineEvent` 的新变体？）与"未播放时输出静音"的契约 | 决定 UI 的播放按钮能不能真的控制引擎；也决定"工程一发布就出声"是否符合产品预期 |
-| **N3** | `ARCH-RT-004` 的 3 ms 声部窃取淡出需要**第二个声部槽位**（淡出声部）还是"就地降级"？ | 涉及实时侧内存（每槽 16 声部 × 每声部 ≈ 90 B）与 polyphony 口径 |
+| **N2** ✅ **已关闭** | 引擎的**走带语义**：事件通道已存在——`EngineEvent::Transport { command: TransportCommand }`（`ring.rs:121`），在渲染路径消费（`ring.rs:572`）；`TransportCommand::{Play, Stop, Pause, SeekTicks}` 见 `ring.rs:91-95`。走带控制实现见 §5.1 走带控制行 | 决定 UI 的播放按钮能不能真的控制引擎；也决定"工程一发布就出声"是否符合产品预期 |
+| **N3** ✅ **已有答案（就地降级）** | `ARCH-RT-004` 的 3 ms 声部窃取淡出已按"就地降级"实现：同一帧数同时下推给每槽复音合成器与 `SfzVoicePool`（`synth.rs:2444-2445`），没有第二个淡出槽位 | 涉及实时侧内存（每槽 16 声部 × 每声部 ≈ 90 B）与 polyphony 口径 |
 | **N4** | 声相定律（`audio_config.pan_law`）与发送/辅助汇流：是否把 `pan_law` 投影进快照？ | `TrackParams` 已有 `pan`，但快照没有 `pan_law` ⇒ 无法按工程口径实现声相 |
-| **N5** | 乐器/音色参数的形状：`DeviceDefinition::params`（字符串键值对）如何投影成音频线程可读的定长参数集？ | 没有它，合成器只能有一个内置波表音色（本切片即如此） |
-| **N6** | SFZ 采样解码依赖（symphonia/hound）与重采样（rubato）的依赖裁决 + 样本资产的许可证/SHA-256 登记 | AGENTS.md §2 红线 2 与红线 9；见 §5.3 |
+| **N5** ✅ **已有引擎侧实现** | 乐器/音色参数的形状：`ToneParams::from_devices` 与 `InsertParams::from_devices` 已把器件参数投影进快照的 `tones` / `inserts` 表（`snapshot.rs:1189/:1190`，字段 `:809/:827`）。注：快照注释自承这是引擎侧临时形状，模型侧的规范投影仍缺失（与 F-04 同一 nuance） | 没有它，合成器只能有一个内置波表音色（本切片即如此） |
+| **N6** ✅ **已落地** | SFZ 采样解码依赖（symphonia/hound）与重采样（rubato）的依赖裁决 + 样本资产的许可证/SHA-256 登记：三依赖均已登记在根 `Cargo.toml:101-103`；`assets/samples/manifest.json` 存在（16 个顶级键）；样本已入库（30 个条目）。见 §5.3 | AGENTS.md §2 红线 2 与红线 9；见 §5.3 |
 | **N7** | 跨架构 L1 对账：本线的逐样本路径全部是 IEEE 精确类，建议在 CI 上补"aarch64 vs x86_64 逐位对账"（现有 `frozen_level_table` 是电平线的同类判据） | 需要 CI 改动（**本线不动 `ci.yml`**，按纪律写进 needs） |
-| **N8** | **CI 的"受影响集合"计划器认不出 `workspace = true` 形式的下游依赖** ⇒ 公共 API 的破坏性改动可能不被拦下 | 见下方 §6.1：本线实测复现，属于 `scripts/dev/changed-crates.py` **与 `.github/**`**（红线：本线禁改），必须由集成者处置 |
+| **N8** ✅ **已修复** | **CI 的"受影响集合"计划器认不出 `workspace = true` 形式的下游依赖** ⇒ 公共 API 的破坏性改动可能不被拦下：已修复——`scripts/dev/changed-crates.py:79-93` 新增 `workspace_paths()`，从根 `[workspace.dependencies]` 读路径映射；`dependents_of`（`:96-123`）同时处理内联 `path` 与 `{ workspace = true }` 两种形态；其 docstring 逐字引用了本次 `line/engine-sound` 事故。§6.1 的复现记录作为 2026-10-05 的历史仍成立 | 见下方 §6.1：本线实测复现，属于 `scripts/dev/changed-crates.py` **与 `.github/**`**（红线：本线禁改），必须由集成者处置 |
 
 ### 6.1 N8 的实测复现（`line/engine-sound` 推送后立刻发现）
 
@@ -346,8 +360,9 @@ S1/S2/S4/S5/S6/S7 全部原样保持绿。
 3. **性能没有打点**：本线**没有**跑 benchmark（纪律禁止），因此
    "每量子 16 槽 × 16 声部的内层循环"的真实开销**未知**，只有"10,000 量子在本机能跑完"这一条
    （debug 构建，未计时）。BASELINE 打点属于 CI。
-4. **声部池容量上限**（16 轨 × 16 声部）是**拍出来的**，没有按目标工程规模推导过；
-   超过上限的轨道会被 `track_drops` 计数（判据只在单元测试里覆盖）。
+4. **声部池容量上限**（默认 1024 轨槽 × 每槽 16 声部，上限可调至 2048 槽）是**拍出来的**，
+   没有按目标工程规模推导过；超过上限的轨道会被 `track_drops` 计数
+   （`rt.rs:564` 字段，`:6455` 回填；判据只在单元测试里覆盖）。
 5. **`unsafe`**：本 crate 不属于 `forbid(unsafe_code)` 名单；本切片新增的 `synth.rs`
    **没有引入任何 `unsafe`**（可 grep 复核）。
 6. **依赖图未变**：本切片只用了已有的 `yeban-dsp`（`Wavetable`/`Adsr`/`math`）与
