@@ -307,9 +307,6 @@ fn run_gui(
     timing.borrow_mut().mark("process_start");
     let mut loaded = cli::load_project(options)?;
     timing.borrow_mut().mark("project_load");
-    if let Some(path) = &options.open {
-        yeban_app::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
-    }
     let view = cli::project_view(&loaded.archive.project)?;
     let scene = DemoScene::from_view(&view);
     timing.borrow_mut().mark("project_view");
@@ -435,6 +432,9 @@ fn run_gui(
     undo_port.replace_embedded_presets(loaded.archive.embedded_presets.clone());
     undo_port.replace_proposals(loaded.archive.proposals.clone());
     host::apply_undo(&ui, &undo_port);
+    if let Some(path) = &options.open {
+        yeban_app::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
+    }
     let audio_asset_port = Rc::clone(&undo_port);
     let project_dir = match &loaded.source {
         cli::ProjectSource::File { path, .. } => path.parent().map(std::path::Path::to_path_buf),

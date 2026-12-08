@@ -1053,6 +1053,7 @@ export component MainWindow inherits Window {
     in-out property <string> startup-tempo-text: "120";
     in-out property <int> startup-time-den-index: 2;
     in-out property <bool> startup-scan-in-flight: false;
+    in-out property <bool> startup-scan-warning: false;
     in-out property <string> startup-scan-status: "";
     in-out property <int> startup-time-num: 4;
     in-out property <string> status-device: "—";
@@ -4110,6 +4111,7 @@ export component MainWindow inherits Window {
             open-status: root.startup-open-status;
             hidden-rows: root.startup-hidden-rows;
             scan-in-flight: root.startup-scan-in-flight;
+            scan-warning: root.startup-scan-warning;
             scan-status: root.startup-scan-status;
             search-text <=> root.startup-search-text;
             key-label: root.startup-key-label;

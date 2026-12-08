@@ -16670,9 +16670,8 @@ fn apply_startup_open_result(
         let ui_swapped = open_project_error_left_ui_swapped(message);
         if ui_swapped {
             close_startup_chooser(ui);
-            if via.is_titled() {
-                crate::settings::record_recent_project(&path, yeban_model::project::now_unix_ms());
-            }
+            // 失败不写「最近」：这条路径虽然已经把画面换成了新工程，但引擎没换成新工程，
+            // 用户看到的是失败提示；把失败工程写进最近会让下次启动再次踩同一个坑。
             apply_engine_error(ui, EnginePublishOutcome::Failed(message));
             ui.set_toast_message(
                 format!(
@@ -17912,21 +17911,25 @@ fn apply_pending_template_scan(ui: &MainWindow) -> bool {
     }
     ui.set_startup_scan_in_flight(false);
     if let Some(first) = first_warning {
-        let message = format!("模板扫描完成（{entries} 条，{warnings} 处警告）；首条 {first}");
+        let message = format!(
+            "模板扫描完成：{entries} 条，{warnings} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+        );
         let receipt = module_receipt(
             "startup-chooser",
-            &module_error_fields("template-scan", &message),
+            &module_error_fields("template-scan", &format!("{message}；首条 {first}")),
         );
         module_trace("startup-chooser", std::time::Instant::now(), &receipt);
         ui.set_startup_scan_status(message.into());
+        ui.set_startup_scan_warning(true);
     } else {
-        let message = format!("模板扫描完成（{entries} 条）");
+        let message = format!("模板扫描完成：{entries} 条");
         let receipt = module_receipt(
             "startup-chooser",
             &["outcome=ok".to_owned(), format!("templates={entries}")],
         );
         module_trace("startup-chooser", std::time::Instant::now(), &receipt);
         ui.set_startup_scan_status(message.into());
+        ui.set_startup_scan_warning(false);
     }
     let category = ui.get_startup_category();
     if category == STARTUP_CATEGORY_FACTORY || category == STARTUP_CATEGORY_USER {
@@ -18087,6 +18090,19 @@ fn apply_startup_category(
     category: i32,
     query: &str,
 ) {
+    // 每个分类只展示自己的扫描警告：演示读取警告进演示页，模板诊断进模板页，
+    // 「最近」和「新建」不背别的分类的警告。
+    let warnings: Vec<slint::SharedString> = match category {
+        STARTUP_CATEGORY_DEMOS => data.warnings.iter().cloned().map(Into::into).collect(),
+        STARTUP_CATEGORY_FACTORY | STARTUP_CATEGORY_USER => data
+            .template_diagnostics
+            .iter()
+            .cloned()
+            .map(Into::into)
+            .collect(),
+        _ => Vec::new(),
+    };
+    ui.set_startup_warnings(ModelRc::new(VecModel::from(warnings)));
     let lang = current_language();
     let rows = match category {
         STARTUP_CATEGORY_RECENT => crate::startup_chooser::recent_rows_matching(
@@ -18102,18 +18118,14 @@ fn apply_startup_category(
             lang,
             query,
         ),
-        STARTUP_CATEGORY_FACTORY => {
-            crate::startup_chooser::template_rows_matching_with_diagnostics(
-                &data.templates,
-                &data.template_diagnostics,
-                crate::templates::TemplateSource::Factory,
-                lang,
-                query,
-            )
-        }
-        STARTUP_CATEGORY_USER => crate::startup_chooser::template_rows_matching_with_diagnostics(
+        STARTUP_CATEGORY_FACTORY => crate::startup_chooser::template_rows_matching(
             &data.templates,
-            &data.template_diagnostics,
+            crate::templates::TemplateSource::Factory,
+            lang,
+            query,
+        ),
+        STARTUP_CATEGORY_USER => crate::startup_chooser::template_rows_matching(
+            &data.templates,
             crate::templates::TemplateSource::User,
             lang,
             query,
@@ -18635,10 +18647,62 @@ fn apply_demo_sound_event(
             *wire.control.borrow_mut() = None;
             ui.set_startup_demo_sound_failed(true);
             ui.set_startup_demo_sound_error(
-                format!("音源下载失败，工程尚未打开：{message}").into(),
+                format!("音源下载失败：{message}；工程仍会打开，缺音源的轨道暂时静音，可在「音源管理」补装。")
+                    .into(),
             );
-            let fields = module_error_fields("demo-sound-download", &message);
-            demo_sound_receipt(ui, started, &fields, false);
+            // 音源补装失败不是「工程打不开」：归档已经在手里，先让工程进得去，
+            // 缺的音色按现有缺音源路径静音并亮面板。否则用户会在 55% 后回到内置工程。
+            let pending = wire.pending.borrow_mut().take();
+            let Some(pending) = pending else {
+                let fields = module_error_fields("demo-sound-download", &message);
+                demo_sound_receipt(ui, started, &fields, false);
+                return;
+            };
+            ui.set_startup_demo_sound_open(false);
+            let pack_count = pending.packs.len();
+            let label = pending.label.clone();
+            let warning = format!(
+                "音源下载失败，已继续打开工程：{message}；缺音源的轨道暂时静音，可在「音源管理」补装。"
+            );
+            match demo_sound_open_pending(ui, untitled, pending) {
+                Ok(()) => {
+                    ui.set_startup_chooser_open(false);
+                    ui.set_toast_message(warning.into());
+                    ui.set_toast_is_error(true);
+                    ui.set_show_floating_toast(true);
+                    let mut fields = vec![
+                        "outcome=degraded".to_owned(),
+                        "via=demo".to_owned(),
+                        "open=ok".to_owned(),
+                        "demo-sound-download=failed".to_owned(),
+                        format!("packs={pack_count}"),
+                        format!("source={label}"),
+                    ];
+                    fields.push(format!(
+                        "message=\"{}\"",
+                        message.replace('"', "'").replace('\n', " ")
+                    ));
+                    demo_sound_receipt(ui, started, &fields, false);
+                }
+                Err(open_error) => {
+                    let swapped = open_project_error_left_ui_swapped(&open_error);
+                    if swapped {
+                        close_startup_chooser(ui);
+                        ui.set_toast_message(
+                            format!("音源下载失败；工程已打开，但播放引擎没换成新工程：{open_error}；编辑与导出不受影响。")
+                                .into(),
+                        );
+                    } else {
+                        ui.set_toast_message(
+                            format!("音源下载失败，且工程仍未打开：{message}；{open_error}").into(),
+                        );
+                    }
+                    ui.set_toast_is_error(true);
+                    ui.set_show_floating_toast(true);
+                    let fields = module_error_fields("open-demo", &open_error);
+                    demo_sound_receipt(ui, started, &fields, false);
+                }
+            }
         }
         DemoSoundEvent::Cancelled => {
             *wire.control.borrow_mut() = None;
@@ -18739,6 +18803,7 @@ fn wire_startup_chooser_with_scan(
     let data: Rc<RefCell<crate::startup_chooser::ChooserData>> =
         Rc::new(RefCell::new(if async_template_scan {
             ui.set_startup_scan_in_flight(true);
+            ui.set_startup_scan_warning(false);
             ui.set_startup_scan_status("正在扫描模板…".into());
             crate::startup_chooser::gather_static_shell(&crate::settings::load())
         } else {

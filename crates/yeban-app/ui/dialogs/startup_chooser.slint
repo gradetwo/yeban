@@ -21,9 +21,11 @@ export component StartupChooserDialog inherits Rectangle {
     in property <[string]> warnings: [];
     property <length> demo-errors-height: root.category == 2 ? 36px * Math.min(root.errors.length, 2) : 0px;
     property <length> demo-warnings-height: root.category == 2 && root.warnings.length > 0 ? 18px * Math.min(root.warnings.length, 2) : 0px;
+    property <length> template-warnings-height: root.category >= 3 && root.warnings.length > 0 ? 36px * Math.min(root.warnings.length, 2) : 0px;
     property <length> demo-diagnostics-height: root.demo-errors-height + root.demo-warnings-height;
     in property <int> hidden-rows: 0;
     in property <bool> scan-in-flight: false;
+    in property <bool> scan-warning: false;
     in property <string> scan-status: "";
     in property <string> key-label: "—";
     in-out property <string> search-text: "";
@@ -1190,9 +1192,9 @@ export component StartupChooserDialog inherits Rectangle {
 
             if root.category != 2 : Flickable {
                 x: 0;
-                y: 36px;
+                y: 36px + (root.category >= 3 ? root.template-warnings-height : 0px);
                 width: parent.width;
-                height: parent.height - 36px;
+                height: parent.height - 36px - (root.category >= 3 ? root.template-warnings-height : 0px);
                 content-width: self.width;
                 content-height: max(self.height, root.rows.length * 36px);
                 interactive: true;
@@ -1468,23 +1470,28 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            if root.category == 2 && root.warnings.length > 0 : Rectangle {
+            if (root.category == 2 || root.category >= 3) && root.warnings.length > 0 : Rectangle {
                 x: 0;
-                y: 72px + root.demo-errors-height;
+                y: root.category == 2 ? 72px + root.demo-errors-height : 36px;
                 width: parent.width;
-                height: root.demo-warnings-height;
+                height: root.category == 2 ? root.demo-warnings-height : root.template-warnings-height;
                 background: Tokens.bg-lane2;
                 border-radius: Tokens.radius-sm;
+                border-width: root.category >= 3 ? 1px : 0px;
+                border-color: Tokens.warn-amber;
                 accessible-role: banner;
                 accessible-id: "startup-chooser-warnings";
-                accessible-label: @tr("演示读取警告");
+                accessible-label: root.category == 2 ? @tr("演示读取警告") : @tr("模板扫描警告");
                 VerticalLayout {
                     padding: 2px;
                     spacing: 2px;
                     for warning in root.warnings : UiText {
                         text: warning;
+                        height: root.category >= 3 ? 32px : 18px;
                         color: Tokens.warn-amber;
                         font-size: Tokens.font-size-xs;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
                         overflow: elide;
                     }
                 }
@@ -2609,7 +2616,7 @@ export component StartupChooserDialog inherits Rectangle {
             width: parent.width - 204px - 264px - 12px;
             height: 36px;
             text: (root.scan-in-flight ? @tr("扫描中…") + " " : "") + root.scan-status;
-            color: Tokens.ink-2;
+            color: root.scan-warning ? Tokens.warn-amber : Tokens.ink-2;
             font-size: Tokens.font-size-sm;
             overflow: elide;
             vertical-alignment: center;
