@@ -175,9 +175,8 @@ impl PresetReverb {
                     ));
                 }
             };
-            let Some(number) = value.as_f64() else {
-                return Err(format!("混响参数 `{name}` 不是数值"));
-            };
+            let number =
+                some_or_return!(value.as_f64(), Err(format!("混响参数 `{name}` 不是数值")));
             #[allow(clippy::cast_possible_truncation)]
             let number = number as f32;
             if !number.is_finite() {
@@ -265,9 +264,8 @@ impl PresetConvolution {
                     ));
                 }
             };
-            let Some(number) = value.as_f64() else {
-                return Err(format!("卷积参数 `{name}` 不是数值"));
-            };
+            let number =
+                some_or_return!(value.as_f64(), Err(format!("卷积参数 `{name}` 不是数值")));
             #[allow(clippy::cast_possible_truncation)]
             let number = number as f32;
             if !number.is_finite() {
@@ -950,9 +948,7 @@ impl TrackPresetState {
 #[must_use]
 pub fn strip_param_pairs(strip: &Value) -> Vec<(String, f32)> {
     let mut pairs: Vec<(String, f32)> = Vec::new();
-    let Some(object) = strip.as_object() else {
-        return pairs;
-    };
+    let object = some_or_return!(strip.as_object(), pairs);
     let num = |key: &str, out: &mut Vec<(String, f32)>| {
         if let Some(value) = object.get(key).and_then(Value::as_f64) {
             #[allow(clippy::cast_possible_truncation)]
@@ -1045,9 +1041,7 @@ fn flatten_group(
     pairs: &mut Vec<(String, f32)>,
     fields: &[(&str, &str)],
 ) {
-    let Some(sub) = object.get(group).and_then(Value::as_object) else {
-        return;
-    };
+    let sub = some_or_return!(object.get(group).and_then(Value::as_object));
     for (field, out_key) in fields {
         if let Some(value) = sub.get(*field).and_then(Value::as_f64) {
             #[allow(clippy::cast_possible_truncation)]
@@ -1063,9 +1057,7 @@ fn flatten_group(
 #[must_use]
 pub fn effect_param_pairs(kind: &str, params: &Value) -> Vec<(String, f32)> {
     let mut pairs: Vec<(String, f32)> = Vec::new();
-    let Some(object) = params.as_object() else {
-        return pairs;
-    };
+    let object = some_or_return!(params.as_object(), pairs);
     let prefix = match kind {
         "reverb" => "reverb",
         "convolution" => "conv",
