@@ -4,7 +4,7 @@
 - **决定者**: 集成者（Agent）
 - **关联**: `MCP-TOOL-008`（`yeban_render_master`）、`ARCH-DET-001`（L1 确定性）、
   `ARCH-RT-001`（实时回调零分配 / 槽位内存预算）、`ARCH-RT-002`（快照边界）；
-  `crates/yeban-engine/src/synth.rs`（`MAX_TRACK_SLOTS`、`arm_from_snapshot`）、
+  `crates/yeban-engine/src/synth.rs`（`DEFAULT_TRACK_SLOTS` / `MAX_TRACK_SLOTS`、`arm_from_snapshot`）、
   `crates/yeban-render/src/engine_source.rs`、
   `crates/yeban-mcp/src/domain/render.rs`（`silent_sources_warning`）、
   `crates/yeban-mcp/tests/render_master.rs`
@@ -18,13 +18,15 @@
 根因不是混音，是**离线源与实时槽位预算被错误地绑在一起**：
 
 - `SynthEngine::arm_from_snapshot` 把快照里**全部**轨道投影进
-  `MAX_TRACK_SLOTS = 16` 个槽位；
+  当时固定的 16 个槽位（这是 2026-10-27 落地时的历史前提，
+  活尖端已改为默认 1024、硬上限 2048，见 `synth.rs:207/218` 与扩容提交 `44f8872a7`）；
 - 离线渲染的 `EngineTrackSource` **每个源独享一台引擎**，本来只渲染自己那条轨，
   却也调用 `arm_from_snapshot` 塞入整份快照；
-- 工程超过 16 条轨时，按快照顺序排在第 17 条起的源**没有槽位**，
+- 当时工程超过 16 槽上限时，超出槽位的源**没有槽位**，
   `render_track` 整轨输出数字静音（`track_drops` 只是计数，没有读者）。
 
-⇒ 工程规模一过 16，母带就**静默丢轨**。这是"创作音乐功能缺口"里最坏的一类：
+⇒ 当时的工程规模一过 16，母带就**静默丢轨**（本缺陷已由 D2 修复；现在的槽位容量
+不再是 16）。这是"创作音乐功能缺口"里最坏的一类：
 用户（agent）得到的回执说成功，听感却少了整条轨。
 
 ## 决定
@@ -47,10 +49,14 @@
 
 `EngineTrackSource::new` 由 `arm_from_snapshot(&snapshot)` 改为
 `arm_track_from_snapshot(&snapshot, track)`。一个源只占一个槽 ⇒
-**工程有多少源都不受 16 限制**；这条路径上 `track_drops` 恒为 0。
+**工程有多少源都不受槽位上限限制**；这条路径上 `track_drops` 恒为 0。
 
-**实时侧不改**：`MAX_TRACK_SLOTS = 16` 的内存预算是红线 7（回调内禁分配）与
-`ARCH-RT-001` 的既成口径，本切片一个字节都不动。
+**实时侧容量已扩容，解耦性质不变**：16 槽口径是 2026-10-27 落地时的历史前提；
+活尖端 `DEFAULT_TRACK_SLOTS = 1024`、`MAX_TRACK_SLOTS = 2048`（`synth.rs:207/218`，
+扩容提交 `44f8872a7`），`EngineRuntime` 的 `new_boxed` 默认也按
+`DEFAULT_TRACK_SLOTS` 建（`rt.rs:5064`），`YEBAN_TRACK_SLOTS` 可覆盖。
+D2 的决定本身不变：离线源逐轨武装，源数不受槽位上限限制；实时侧的内存预算仍受
+红线 7 与 `ARCH-RT-001` 约束，扩容不是本 ADR 引入的。
 
 ### D3 母带回执新增 `warnings[].code = "silentSources"`
 
@@ -58,12 +64,16 @@
 
 1. `audible` —— `mute` / `solo` 门控下本来就应当静音的源**不**报；
 2. `peak == 0.0` —— 源节点输出一个非零样本都没有；
-3. `notes > 0 || audio_clips > 0` —— 它**确实排了**会发声的内容（空轨不点名）。
+3. `notes > 0 || audio_clips + audio_clips_unrendered > 0` —— 它**确实排了**
+   会发声的内容（空轨不点名；缺资产的音频摆放虽未进母带，也按已排内容计入）。
 
 每条点名 `node` / `track` / `kind` / `notes` / `audioClips` / `notesSilenced`，
 并给一段可执行的排查提示（solo 门控、推子/声相为 0、路由边断开、采样器缺样本）。
-`blocking: false`：**不改样本、不改 `bytes`、不改 `sha256`** —— 渲染结果本身不变，
-只是把"看起来成功、其实没声"这件事变成可读的读数。
+`blocking` 取 `sampler_blocking`，不再无条件为 `false`：静音源带采样器、且
+`sampler.notes > 0`、`sampler.decodedSamples == 0`（并按 T-FIX-1085 排除 CC 门控静音）时为 `true`；
+其余 `silentSources` 仍为 `false`。旗值见 `crates/yeban-mcp/src/domain/render.rs:2077`
+（2026-11-26 `ff8c2c28c`）。无论旗值如何，**不改样本、不改 `bytes`、不改 `sha256`** ——
+渲染结果本身不变，只是把"看起来成功、其实没声"这件事变成可读的读数。
 
 与既有 `exportClipping` 同走 `data.warnings[]`（与提案响应的 `#175`/`#178`
 同名同义）；两条都不出现时仍是空数组。
@@ -75,19 +85,22 @@
 
 ## 代价（不假装做过）
 
-1. **实时播放仍受 16 槽限制**：`EngineRuntime` 的槽位预算没有变，>16 轨的实时
-   试听仍只有前 16 条轨出声。本切片只修**离线渲染**（`yeban_render_master` 与
-   `yeban_render_sfz_wav` 共用的逐轨源路径）。实时扩容涉及预分配内存与红线 7，
-   登记为后续切片，不在本轮暗中改动。
+1. **实时播放容量已扩容，解耦仍只发生在离线路径**：16 槽口径是 2026-10-27 的
+   历史前提；活尖端 `EngineRuntime` 默认 1024 槽（`rt.rs` 的 `new_boxed` 使用
+   `DEFAULT_TRACK_SLOTS`），`YEBAN_TRACK_SLOTS` 可覆盖，硬上限 2048。本 ADR 修的
+   仍是**离线渲染**（`yeban_render_master` 与 `yeban_render_sfz_wav` 共用的逐轨源
+   路径）；实时扩容的内存预算属于 `ARCH-RT-001`，不是本 ADR 的决定。
 2. **`silentSources` 是窗口判据**：内容排在渲染窗口**之外**的轨同样 `peak == 0.0`
    且被点名（判据测试 `a_source_that_renders_silence_in_the_window_is_named_in_a_warning`
    正是这个形状）。这是**有意的**：回执描述的是"这段母带里有没有它"，提示语让
    agent 检查摆放是否越界；它不声称"这条轨坏了"。
 3. **不能区分"信号相消"**：若一条轨的输出恰好与别轨逐样本反相相消，其**源节点**
    `peak` 仍非零（源在混音前采样），因此不点名；母带总 `peak` 另有读数。
-4. **G4 仍需单独修**：SFZ 全部样本缺失时 `yeban_load_sfz` 仍报告"加载成功"。
-   本警告会在**渲染**时点名该源（`notes > 0` 且 `peak == 0`），但加载面的
-   成功/失败口径是另一个切片。
+4. **G4 的“谎”已闭合，加载面 success/failure 口径仍独立**：SFZ 全部样本缺失时
+   `yeban_load_sfz` 仍报告 success，但 `sfzSamplesUnreadable` 警告已由 ADR-0024
+   同日闭合（2026-10-27 台账 G4 消除条，见 `DEVELOPMENT_LEDGER.md:231` 与
+   `docs/mcp/tools/yeban_load_sfz.md`）；本警告仍会在**渲染**时点名该源
+   （`notes > 0` 且 `peak == 0`）。加载面的 success/failure 口径本身是另一个切片。
 
 ## 判据
 
