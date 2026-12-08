@@ -155,6 +155,12 @@ fn session(requests: &[String]) -> Vec<Value> {
         .collect()
 }
 
+macro_rules! req_json {
+    ($id:expr, $method:expr, $($tt:tt)*) => {
+        req($id, $method, serde_json::json!({ $($tt)* }))
+    };
+}
+
 fn req(id: u32, method: &str, params: Value) -> String {
     serde_json::json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
 }
@@ -182,34 +188,16 @@ fn write_container_project(name: &str) -> PathBuf {
 fn one_client_session_does_handshake_tools_list_and_a_real_call() {
     let path = write_container_project("e2e-one-session.yeban");
     let res = session(&[
-        req(
-            1,
-            "initialize",
-            serde_json::json!({
-                "protocolVersion": "2024-11-05",
+        req_json!(1, "initialize", "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "yeban-stdio-e2e", "version": env!("CARGO_PKG_VERSION")},
-            }),
-        ),
+                "clientInfo": {"name": "yeban-stdio-e2e", "version": env!("CARGO_PKG_VERSION")},),
         // 规范要求客户端在 initialize 之后发这条 notification —— 它**不得**占一行响应。
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_owned(),
-        req(2, "tools/list", serde_json::json!({})),
-        req(
-            3,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
-        req(
-            4,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_query_project",
-                "arguments": {"limit": 3},
-            }),
-        ),
+        req_json!(2, "tools/list",),
+        req_json!(3, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
+        req_json!(4, "tools/call", "name": "yeban_query_project",
+                "arguments": {"limit": 3},),
     ]);
 
     // ---- ① 5 行输入(含 1 条 notification) ⇒ 恰好 4 行响应, 且 id 顺序与请求顺序一致 ----
@@ -309,7 +297,7 @@ fn one_client_session_does_handshake_tools_list_and_a_real_call() {
 fn tools_list_over_stdio_is_real() {
     // T-FIX-1738：无参一次回全集；显式 pageSize=10 仍可分页，翻页拼回同一全集。
     let page_size = 10usize;
-    let mut requests = vec![req(2, "tools/list", serde_json::json!({}))];
+    let mut requests = vec![req_json!(2, "tools/list",)];
     let pages = yeban_mcp::tools::TOOL_COUNT.div_ceil(page_size);
     for (id, page) in (3u32..).zip(0..pages) {
         let mut params = serde_json::json!({"pageSize": page_size});
@@ -390,16 +378,8 @@ fn tools_list_over_stdio_is_real() {
 #[test]
 fn open_then_query_over_stdio_succeeds() {
     let path = write_container_project("e2e-open-then-query.yeban");
-    let open = req(
-        2,
-        "tools/call",
-        serde_json::json!({"name": "yeban_open_project", "arguments": {"path": path.display().to_string()}}),
-    );
-    let query = req(
-        3,
-        "tools/call",
-        serde_json::json!({"name": "yeban_query_project", "arguments": {}}),
-    );
+    let open = req_json!(2, "tools/call", "name": "yeban_open_project", "arguments": {"path": path.display().to_string()});
+    let query = req_json!(3, "tools/call", "name": "yeban_query_project", "arguments": {});
     let res = session(&[open, query]);
     let o = res.iter().find(|v| v["id"] == 2).expect("应有 id=2 的响应");
     assert!(o.get("error").is_none(), "打开不应有 JSON-RPC 层错误: {o}");
@@ -416,11 +396,7 @@ fn open_then_query_over_stdio_succeeds() {
 fn unknown_path_is_refused_has_teeth() {
     let missing = scratch().join("definitely-not-here.yeban");
     let _ = std::fs::remove_file(&missing);
-    let open = req(
-        4,
-        "tools/call",
-        serde_json::json!({"name": "yeban_open_project", "arguments": {"path": missing.display().to_string()}}),
-    );
+    let open = req_json!(4, "tools/call", "name": "yeban_open_project", "arguments": {"path": missing.display().to_string()});
     let res = session(&[open]);
     let r = res.first().expect("至少一行响应");
     assert_eq!(
@@ -433,7 +409,7 @@ fn unknown_path_is_refused_has_teeth() {
 fn initialize_handshake_over_stdio_succeeds() {
     // [ROAD-M4-002] 握手判据：曾经这里是**负向**断言（记录 initialize 返回 -32601 的缺口）；
     // 缺口补上后翻成正向断言 —— 谁把握手改坏，这条就会红。
-    let res = session(&[req(1, "initialize", serde_json::json!({}))]);
+    let res = session(&[req_json!(1, "initialize",)]);
     let r = res.first().expect("至少一行响应");
     assert!(r.get("error").is_none(), "握手不应报错: {r}");
     assert_eq!(
@@ -457,9 +433,9 @@ fn notification_produces_no_response_but_the_session_survives() {
     // 并把该臆断写进了提交信息。实测（3 行输入 ⇒ **2 行**响应、且 tools/list 仍被回答）证明它**已经**被正确处理
     // (`dispatch.rs` 的 `request.is_notification()`)。判据留在这里, 免得下次再凭印象说话。
     let res = session(&[
-        req(1, "initialize", serde_json::json!({})),
+        req_json!(1, "initialize",),
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_string(),
-        req(2, "tools/list", serde_json::json!({})),
+        req_json!(2, "tools/list",),
     ]);
     assert_eq!(
         res.len(),
@@ -500,35 +476,13 @@ fn a_new_project_can_be_created_over_stdio_and_reaches_a_rendered_master() {
     assert!(!path.exists(), "前提: 目标路径必须不存在");
 
     let res = session(&[
-        req(
-            1,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string(), "create": true, "title": "Stdio"},
-            }),
-        ),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_propose_section",
-                "arguments": {"sectionName": "Intro", "stylePreset": "pop", "bars": 2},
-            }),
-        ),
-        req(
-            3,
-            "tools/call",
-            serde_json::json!({"name": "yeban_export_midi", "arguments": {}}),
-        ),
-        req(
-            4,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_render_master",
-                "arguments": {"format": "wav", "sampleRate": 48000},
-            }),
-        ),
+        req_json!(1, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string(), "create": true, "title": "Stdio"},),
+        req_json!(2, "tools/call", "name": "yeban_propose_section",
+                "arguments": {"sectionName": "Intro", "stylePreset": "pop", "bars": 2},),
+        req_json!(3, "tools/call", "name": "yeban_export_midi", "arguments": {}),
+        req_json!(4, "tools/call", "name": "yeban_render_master",
+                "arguments": {"format": "wav", "sampleRate": 48000},),
     ]);
     assert_eq!(res.len(), 4, "4 行请求 ⇒ 4 行响应: {res:?}");
 
@@ -613,23 +567,11 @@ fn a_looping_container_project_renders_n_times_over_stdio() {
     let render = |path: &std::path::Path, out_name: &str| {
         let out = dir.join(out_name);
         let res = session(&[
-            req(
-                1,
-                "tools/call",
-                serde_json::json!({
-                    "name": "yeban_open_project",
-                    "arguments": {"path": path.display().to_string()},
-                }),
-            ),
-            req(
-                2,
-                "tools/call",
-                serde_json::json!({
-                    "name": "yeban_render_master",
+            req_json!(1, "tools/call", "name": "yeban_open_project",
+                    "arguments": {"path": path.display().to_string()},),
+            req_json!(2, "tools/call", "name": "yeban_render_master",
                     "arguments": {"format": "wav", "sampleRate": 48000,
-                                  "path": out.display().to_string()},
-                }),
-            ),
+                                  "path": out.display().to_string()},),
         ]);
         assert_eq!(res.len(), 2, "{res:?}");
         assert_eq!(
@@ -713,27 +655,15 @@ fn a_looping_container_project_renders_n_times_over_stdio() {
 fn every_catalog_kind_reaches_the_domain_implementation_over_stdio() {
     let path = write_container_project("e2e-kinds.yeban");
     let probe = session(&[
-        req(1, "initialize", serde_json::json!({})),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
-        req(
-            3,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_query_project",
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
+        req_json!(3, "tools/call", "name": "yeban_query_project",
                 "arguments": {
                     "fields": ["tracks", "sections", "scenes", "clip_pool.full",
                                "routing_graph", "master_bus_track_id"],
                     "limit": 1000,
-                },
-            }),
-        ),
+                },),
     ]);
     assert_eq!(
         probe[1]["result"]["status"], "success",
@@ -922,15 +852,9 @@ fn every_catalog_kind_reaches_the_domain_implementation_over_stdio() {
     assert_eq!(ops.len(), 23, "目录是 23 个 kind");
 
     let mut requests = vec![
-        req(1, "initialize", serde_json::json!({})),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
     ];
     for (index, (_kind, op)) in ops.iter().enumerate() {
         requests.push(req(
@@ -1014,28 +938,16 @@ fn every_catalog_kind_reaches_the_domain_implementation_over_stdio() {
 #[test]
 fn every_catalog_kind_also_has_a_loud_failure_path_over_stdio() {
     let path = write_container_project("e2e-kinds-refusals.yeban");
-    let query = req(
-        3,
-        "tools/call",
-        serde_json::json!({
-            "name": "yeban_query_project",
+    let query = req_json!(3, "tools/call", "name": "yeban_query_project",
             "arguments": {
                 "fields": ["tracks", "sections", "scenes", "clip_pool.full",
                            "routing_graph", "master_bus_track_id"],
                 "limit": 1000,
-            },
-        }),
-    );
+            },);
     let probe = session(&[
-        req(1, "initialize", serde_json::json!({})),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
         query.clone(),
     ]);
     assert_eq!(probe[1]["result"]["status"], "success");
@@ -1212,15 +1124,9 @@ fn every_catalog_kind_also_has_a_loud_failure_path_over_stdio() {
     assert_eq!(cases.len(), 23, "23 个 kind 各一条失败路径");
 
     let mut requests = vec![
-        req(1, "initialize", serde_json::json!({})),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
     ];
     for (index, (kind, payload, _code)) in cases.iter().enumerate() {
         let mut object = payload.as_object().expect("对象").clone();
@@ -1235,16 +1141,10 @@ fn every_catalog_kind_also_has_a_loud_failure_path_over_stdio() {
             }),
         ));
     }
-    requests.push(req(
-        99,
-        "tools/call",
-        serde_json::json!({
-            "name": "yeban_query_project",
+    requests.push(req_json!(99, "tools/call", "name": "yeban_query_project",
             "arguments": {"fields": ["tracks", "sections", "scenes", "clip_pool.full",
                                      "routing_graph", "master_bus_track_id"],
-                          "limit": 1000},
-        }),
-    ));
+                          "limit": 1000},));
     let res = session(&requests);
     assert_eq!(
         res.len(),
@@ -1311,24 +1211,12 @@ fn request_and_response_scale_edges_over_stdio() {
         .collect();
 
     let probe = session(&[
-        req(1, "initialize", serde_json::json!({})),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
-        req(
-            3,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_query_project",
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
+        req_json!(3, "tools/call", "name": "yeban_query_project",
                 "arguments": {"fields": ["tracks", "clip_pool", "master_bus_track_id"],
-                              "limit": 1000},
-            }),
-        ),
+                              "limit": 1000},),
     ]);
     assert_eq!(probe.len(), 3, "探测会话必须有三条响应: {probe:?}");
     let project = &probe[2]["result"]["data"]["project"];
@@ -1351,65 +1239,29 @@ fn request_and_response_scale_edges_over_stdio() {
         .clone();
 
     let res = session(&[
-        req(1, "initialize", serde_json::json!({})),
+        req_json!(1, "initialize",),
         // ① 最小请求：`tools/list` 连 `params` 都不给。
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#.to_owned(),
-        req(
-            3,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": path.display().to_string()},
-            }),
-        ),
+        req_json!(3, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
         // ② `ops` 空数组（不允许；只有"只摆放"才允许空）。
-        req(
-            4,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_edit_notes",
-                "arguments": {"trackId": lead, "clipId": clip, "ops": []},
-            }),
-        ),
+        req_json!(4, "tools/call", "name": "yeban_edit_notes",
+                "arguments": {"trackId": lead, "clipId": clip, "ops": []},),
         // ②' `ops` 空数组 + `placement` ⇒ 允许。
-        req(
-            5,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_edit_notes",
+        req_json!(5, "tools/call", "name": "yeban_edit_notes",
                 "arguments": {
                     "trackId": lead, "clipId": clip, "ops": [],
                     "placement": {"kind": "add", "startTick": 0, "durationTicks": 1920},
-                },
-            }),
-        ),
+                },),
         // ③ `ticks` 恰好 256 / 257。
-        req(
-            6,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_edit_automation",
-                "arguments": {"trackId": lead, "lane": "TrackVolume", "ticks": ticks_exact},
-            }),
-        ),
-        req(
-            7,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_edit_automation",
-                "arguments": {"trackId": lead, "lane": "TrackVolume", "ticks": ticks_over},
-            }),
-        ),
+        req_json!(6, "tools/call", "name": "yeban_edit_automation",
+                "arguments": {"trackId": lead, "lane": "TrackVolume", "ticks": ticks_exact},),
+        req_json!(7, "tools/call", "name": "yeban_edit_automation",
+                "arguments": {"trackId": lead, "lane": "TrackVolume", "ticks": ticks_over},),
         // ④ 1000 条 add，且要求把 op 载荷回显。
-        req(
-            8,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_edit_notes",
+        req_json!(8, "tools/call", "name": "yeban_edit_notes",
                 "arguments": {"trackId": lead, "clipId": clip, "ops": bulk,
-                              "includeOps": true},
-            }),
-        ),
+                              "includeOps": true},),
     ]);
     assert_eq!(res.len(), 8, "8 条请求都必须有响应: {res:?}");
 
@@ -1625,26 +1477,14 @@ fn two_processes_render_the_same_wav_bytes() {
         }
         let out = dir.join(name);
         let responses = session(&[
-            req(
-                1,
-                "tools/call",
-                serde_json::json!({
-                    "name": "yeban_open_project",
-                    "arguments": {"path": project.display().to_string()},
-                }),
-            ),
-            req(
-                2,
-                "tools/call",
-                serde_json::json!({
-                    "name": "yeban_render_master",
+            req_json!(1, "tools/call", "name": "yeban_open_project",
+                    "arguments": {"path": project.display().to_string()},),
+            req_json!(2, "tools/call", "name": "yeban_render_master",
                     "arguments": {
                         "format": "wav",
                         "sampleRate": 48000,
                         "path": out.display().to_string(),
-                    },
-                }),
-            ),
+                    },),
         ]);
         assert_eq!(
             responses.len(),
@@ -1779,57 +1619,26 @@ fn the_stdio_binary_really_renders_a_bound_sampler() {
     let out_plain = scratch().join("sampler-plain.wav");
 
     let res = session(&[
-        req(
-            1,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": bound.display().to_string()},
-            }),
-        ),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_render_master",
+        req_json!(1, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": bound.display().to_string()},),
+        req_json!(2, "tools/call", "name": "yeban_render_master",
                 "arguments": {
                     "format": "wav",
                     "sampleRate": 48000,
                     "path": out_bound.display().to_string(),
-                },
-            }),
-        ),
+                },),
         // ⚠ 必须先关掉前一个会话：同一个会话里**不能**并开两份工程
         // （`CONFLICT`，实测：不关的话 `open` 失败、第二次 `render` 会**继续渲染
         // 第一份**，于是两次 sha256 逐字节相同 —— 那会让本判据变成假绿）。
-        req(
-            3,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_close_project",
-                "arguments": {},
-            }),
-        ),
-        req(
-            4,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": plain.display().to_string()},
-            }),
-        ),
-        req(
-            5,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_render_master",
+        req_json!(3, "tools/call", "name": "yeban_close_project", "arguments": {},),
+        req_json!(4, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": plain.display().to_string()},),
+        req_json!(5, "tools/call", "name": "yeban_render_master",
                 "arguments": {
                     "format": "wav",
                     "sampleRate": 48000,
                     "path": out_plain.display().to_string(),
-                },
-            }),
-        ),
+                },),
     ]);
 
     assert_eq!(
@@ -1937,26 +1746,14 @@ fn the_stdio_binary_warns_when_the_export_clips() {
     let project_path = write_clipping_container_project("clip-warning.yeban");
     let out = scratch().join("clip-warning.wav");
     let res = session(&[
-        req(
-            1,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_open_project",
-                "arguments": {"path": project_path.display().to_string()},
-            }),
-        ),
-        req(
-            2,
-            "tools/call",
-            serde_json::json!({
-                "name": "yeban_render_master",
+        req_json!(1, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": project_path.display().to_string()},),
+        req_json!(2, "tools/call", "name": "yeban_render_master",
                 "arguments": {
                     "format": "wav",
                     "sampleRate": 48000,
                     "path": out.display().to_string(),
-                },
-            }),
-        ),
+                },),
     ]);
     assert_eq!(res.len(), 2, "两行请求 ⇒ 两行响应");
     let opened = &res[0]["result"];
