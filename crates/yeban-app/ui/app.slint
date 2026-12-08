@@ -55,9 +55,10 @@ import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
     title: root.window-title != "" ? root.window-title : @tr("夜半");
-    // 窗口底: flat 走现行 Theme.bg-canvas 一位不动; physical 换
-    // Bitwig 色板窗口底 #141a1f (2026-11-17 拟物对色, 见
-    // docs/skeuo-bitwig-palette-20261117.md)。
+    // 窗口底: flat 走现行 Theme.bg-canvas 一位不动; physical 读
+    // Tokens.bg-shell (yeban #171819 / brand #0d1326)。
+    // 2026-11-17 采样值 #141a1f 只是当日的窗口底采样, 三元从未按它
+    // 取值 (T-FIX-2012907 订正; 见 docs/skeuo-bitwig-palette-20261117.md)。
     background: Tokens.texture-physical ? Tokens.bg-shell : Theme.bg-canvas;
     forward-focus: key-handler;
     preferred-width: 1600px;
