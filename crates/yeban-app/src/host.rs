@@ -17306,36 +17306,61 @@ pub fn wire_project_templates(
     runtime: Rc<dyn OpenProjectRuntime>,
     roots: crate::templates::TemplateRoots,
 ) {
-    let entries: Rc<RefCell<crate::templates::TemplateListing>> =
-        Rc::new(RefCell::new(crate::templates::TemplateListing {
+    let entries: std::sync::Arc<std::sync::Mutex<crate::templates::TemplateListing>> =
+        std::sync::Arc::new(std::sync::Mutex::new(crate::templates::TemplateListing {
             entries: Vec::new(),
             diagnostics: Vec::new(),
         }));
-    let last_category: Rc<RefCell<(String, String)>> =
-        Rc::new(RefCell::new((String::new(), String::new())));
+    let last_category: std::sync::Arc<std::sync::Mutex<(String, String)>> =
+        std::sync::Arc::new(std::sync::Mutex::new((String::new(), String::new())));
+    let search_query: std::sync::Arc<std::sync::Mutex<String>> =
+        std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let scan_gen: std::sync::Arc<std::sync::atomic::AtomicU64> =
+        std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let save_in_flight: std::sync::Arc<std::sync::atomic::AtomicBool> =
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
-    let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
     let proceed_from_template: Rc<dyn Fn()> = Rc::new({
         let weak = ui.as_weak();
-        let entries_open = Rc::clone(&entries);
+        let entries_open = std::sync::Arc::clone(&entries);
         let roots_open = roots.clone();
-        let search_open = Rc::clone(&search_query);
+        let search_open = std::sync::Arc::clone(&search_query);
+        let scan_gen_open = std::sync::Arc::clone(&scan_gen);
         move || {
             let ui = upgrade_ui!(weak);
-            let listing = crate::templates::list_templates(&roots_open);
-            if !listing.diagnostics.is_empty() {
-                ui.set_toast_message(
-                    format!(
-                        "[模板] 扫描诊断 {} 条：{}",
-                        listing.diagnostics.len(),
-                        listing.diagnostics.join("；")
-                    )
-                    .into(),
-                );
+            {
+                let cached = entries_open.lock().unwrap_or_else(|e| e.into_inner());
+                let query = search_open.lock().unwrap_or_else(|e| e.into_inner());
+                apply_template_chooser_rows(&ui, &cached, &query);
             }
-            apply_template_chooser_rows(&ui, &listing, &search_open.borrow());
-            *entries_open.borrow_mut() = listing;
             ui.set_template_chooser_open(true);
+            let generation = scan_gen_open.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let entries_bg = std::sync::Arc::clone(&entries_open);
+            let search_bg = std::sync::Arc::clone(&search_open);
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_open);
+            let roots_bg = roots_open.clone();
+            std::thread::spawn(move || {
+                let listing = crate::templates::list_templates(&roots_bg);
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                    if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                        return;
+                    }
+                    if !listing.diagnostics.is_empty() {
+                        ui.set_toast_message(
+                            format!(
+                                "[模板] 扫描诊断 {} 条：{}",
+                                listing.diagnostics.len(),
+                                listing.diagnostics.join("；")
+                            )
+                            .into(),
+                        );
+                    }
+                    let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    apply_template_chooser_rows(&ui, &listing, &query);
+                    *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
+                });
+            });
         }
     });
 
@@ -17396,23 +17421,25 @@ pub fn wire_project_templates(
 
     {
         let weak = ui.as_weak();
-        let entries_search = Rc::clone(&entries);
-        let search_search = Rc::clone(&search_query);
+        let entries_search = std::sync::Arc::clone(&entries);
+        let search_search = std::sync::Arc::clone(&search_query);
         ui.on_template_search_changed(move |query| {
             let ui = upgrade_ui!(weak);
-            *search_search.borrow_mut() = query.to_string();
-            apply_template_chooser_rows(&ui, &entries_search.borrow(), &query);
+            *search_search.lock().unwrap_or_else(|e| e.into_inner()) = query.to_string();
+            let listing = entries_search.lock().unwrap_or_else(|e| e.into_inner());
+            apply_template_chooser_rows(&ui, &listing, &query);
         });
     }
 
     {
         let weak = ui.as_weak();
-        let entries_pick = Rc::clone(&entries);
+        let entries_pick = std::sync::Arc::clone(&entries);
         ui.on_template_selected(move |index| {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let entry = entries_pick
-                .borrow()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
                 .entries
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
                 .cloned();
@@ -17491,14 +17518,16 @@ pub fn wire_project_templates(
 
     {
         let weak = ui.as_weak();
-        let entries_manage = Rc::clone(&entries);
+        let entries_manage = std::sync::Arc::clone(&entries);
         let roots_manage = roots.clone();
-        let search_manage = Rc::clone(&search_query);
+        let search_manage = std::sync::Arc::clone(&search_query);
+        let scan_gen_del = std::sync::Arc::clone(&scan_gen);
         ui.on_template_manage_delete(move |index| {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let entry = entries_manage
-                .borrow()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
                 .entries
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
                 .cloned();
@@ -17513,34 +17542,49 @@ pub fn wire_project_templates(
                 finish_module_receipt(&ui, &receipt, false, "template-manage", started);
                 return;
             };
-            match crate::templates::delete_user_template(&roots_manage.user, &entry) {
-                Ok(()) => {
-                    let listing = crate::templates::list_templates(&roots_manage);
-                    let query = search_manage.borrow().clone();
-                    *entries_manage.borrow_mut() = listing;
-                    apply_template_chooser_rows(&ui, &entries_manage.borrow(), &query);
-                    ui.set_toast_message(format!("[模板] 已删除用户模板 `{}`", entry.name).into());
-                }
-                Err(message) => {
-                    let receipt = module_receipt(
-                        "template-manage",
-                        &module_error_fields("delete-template", &message),
-                    );
-                    finish_module_receipt(&ui, &receipt, false, "template-manage", started);
-                }
-            }
+            let generation = scan_gen_del.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let entries_bg = std::sync::Arc::clone(&entries_manage);
+            let search_bg = std::sync::Arc::clone(&search_manage);
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_del);
+            let roots_bg = roots_manage.clone();
+            std::thread::spawn(move || {
+                let outcome = crate::templates::delete_user_template(&roots_bg.user, &entry)
+                    .map(|()| crate::templates::list_templates(&roots_bg));
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| match outcome {
+                    Ok(listing) => {
+                        if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) == generation {
+                            let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            apply_template_chooser_rows(&ui, &listing, &query);
+                            *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
+                        }
+                        ui.set_toast_message(
+                            format!("[模板] 已删除用户模板 `{}`", entry.name).into(),
+                        );
+                    }
+                    Err(message) => {
+                        let receipt = module_receipt(
+                            "template-manage",
+                            &module_error_fields("delete-template", &message),
+                        );
+                        finish_module_receipt(&ui, &receipt, false, "template-manage", started);
+                    }
+                });
+            });
         });
     }
     {
         let weak = ui.as_weak();
-        let entries_manage = Rc::clone(&entries);
+        let entries_manage = std::sync::Arc::clone(&entries);
         let roots_manage = roots.clone();
-        let search_manage = Rc::clone(&search_query);
+        let search_manage = std::sync::Arc::clone(&search_query);
+        let scan_gen_ren = std::sync::Arc::clone(&scan_gen);
         ui.on_template_manage_rename(move |index, new_name| {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let entry = entries_manage
-                .borrow()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
                 .entries
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
                 .cloned();
@@ -17555,75 +17599,113 @@ pub fn wire_project_templates(
                 finish_module_receipt(&ui, &receipt, false, "template-manage", started);
                 return;
             };
-            match crate::templates::rename_user_template(&roots_manage.user, &entry, &new_name) {
-                Ok(path) => {
-                    let listing = crate::templates::list_templates(&roots_manage);
-                    let query = search_manage.borrow().clone();
-                    *entries_manage.borrow_mut() = listing;
-                    apply_template_chooser_rows(&ui, &entries_manage.borrow(), &query);
-                    ui.set_toast_message(
-                        format!(
-                            "[模板] 已把用户模板 `{}` 改名为 `{}`（{}）",
-                            entry.name,
-                            path.file_stem()
-                                .and_then(std::ffi::OsStr::to_str)
-                                .unwrap_or("?"),
-                            path.display()
-                        )
-                        .into(),
-                    );
-                }
-                Err(message) => {
-                    let receipt = module_receipt(
-                        "template-manage",
-                        &module_error_fields("rename-template", &message),
-                    );
-                    finish_module_receipt(&ui, &receipt, false, "template-manage", started);
-                }
-            }
+            let generation = scan_gen_ren.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let entries_bg = std::sync::Arc::clone(&entries_manage);
+            let search_bg = std::sync::Arc::clone(&search_manage);
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_ren);
+            let roots_bg = roots_manage.clone();
+            let new_name_owned = new_name.to_string();
+            std::thread::spawn(move || {
+                let outcome =
+                    crate::templates::rename_user_template(&roots_bg.user, &entry, &new_name_owned)
+                        .map(|path| (path, crate::templates::list_templates(&roots_bg)));
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| match outcome {
+                    Ok((path, listing)) => {
+                        if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) == generation {
+                            let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            apply_template_chooser_rows(&ui, &listing, &query);
+                            *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
+                        }
+                        ui.set_toast_message(
+                            format!(
+                                "[模板] 已把用户模板 `{}` 改名为 `{}`（{}）",
+                                entry.name,
+                                path.file_stem()
+                                    .and_then(std::ffi::OsStr::to_str)
+                                    .unwrap_or("?"),
+                                path.display()
+                            )
+                            .into(),
+                        );
+                    }
+                    Err(message) => {
+                        let receipt = module_receipt(
+                            "template-manage",
+                            &module_error_fields("rename-template", &message),
+                        );
+                        finish_module_receipt(&ui, &receipt, false, "template-manage", started);
+                    }
+                });
+            });
         });
     }
 
     {
         let weak = ui.as_weak();
         let roots_save = roots.clone();
-        let last_open = Rc::clone(&last_category);
+        let last_open = std::sync::Arc::clone(&last_category);
+        let scan_gen_save = std::sync::Arc::clone(&scan_gen);
         ui.on_save_as_template(move || {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
-            if let Err(message) = crate::templates::ensure_user_template_root(&roots_save.user) {
-                let receipt = module_receipt(
-                    "save-as-template",
-                    &module_error_fields("template-dir", &message),
-                );
-                finish_module_receipt(&ui, &receipt, false, "save-as-template", started);
-                return;
-            }
-            let listing = crate::templates::list_templates(&roots_save);
-            let pairs = crate::templates::user_category_hint(&listing.entries);
-            let scan_warning = if listing.diagnostics.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "模板扫描警告（{} 条诊断）：{}",
-                    listing.diagnostics.len(),
-                    listing.diagnostics.join("；")
-                )
-            };
-            let hint = if pairs.is_empty() {
-                "已有分类：无（填入的名字将新建分类）".to_owned()
-            } else {
-                format!("已有分类：{}", pairs.join("、"))
-            };
-            let (style, substyle) = last_open.borrow().clone();
-            ui.set_template_save_hint(hint.into());
+            let (style, substyle) = last_open.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            ui.set_template_save_hint("正在扫描已有分类…".into());
             ui.set_template_save_style(style.into());
             ui.set_template_save_substyle(substyle.into());
             ui.set_template_save_name(String::new().into());
-            ui.set_template_save_error(scan_warning.into());
+            ui.set_template_save_error(String::new().into());
             ui.set_template_save_exists(false);
             ui.set_template_save_open(true);
             ui.invoke_focus_template_save_dialog();
+            let generation = scan_gen_save.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let roots_bg = roots_save.clone();
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_save);
+            std::thread::spawn(move || {
+                let outcome = crate::templates::ensure_user_template_root(&roots_bg.user)
+                    .map(|()| crate::templates::list_templates(&roots_bg));
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                    if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                        return;
+                    }
+                    match outcome {
+                        Ok(listing) => {
+                            let pairs = crate::templates::user_category_hint(&listing.entries);
+                            let scan_warning = if listing.diagnostics.is_empty() {
+                                String::new()
+                            } else {
+                                format!(
+                                    "模板扫描警告（{} 条诊断）：{}",
+                                    listing.diagnostics.len(),
+                                    listing.diagnostics.join("；")
+                                )
+                            };
+                            let hint = if pairs.is_empty() {
+                                "已有分类：无（填入的名字将新建分类）".to_owned()
+                            } else {
+                                format!("已有分类：{}", pairs.join("、"))
+                            };
+                            ui.set_template_save_hint(hint.into());
+                            ui.set_template_save_error(scan_warning.into());
+                        }
+                        Err(message) => {
+                            ui.set_template_save_open(false);
+                            let receipt = module_receipt(
+                                "save-as-template",
+                                &module_error_fields("template-dir", &message),
+                            );
+                            finish_module_receipt(
+                                &ui,
+                                &receipt,
+                                false,
+                                "save-as-template",
+                                started,
+                            );
+                        }
+                    }
+                });
+            });
         });
     }
 
@@ -17631,7 +17713,8 @@ pub fn wire_project_templates(
         let weak = ui.as_weak();
         let port_confirm = live_port.clone();
         let roots_confirm = roots.clone();
-        let last_confirm = Rc::clone(&last_category);
+        let last_confirm = std::sync::Arc::clone(&last_category);
+        let in_flight_confirm = std::sync::Arc::clone(&save_in_flight);
         ui.on_confirm_save_as_template(move || {
             let ui = upgrade_ui!(weak);
             save_template_from_dialog(
@@ -17639,6 +17722,7 @@ pub fn wire_project_templates(
                 &port_confirm,
                 &roots_confirm.user,
                 &last_confirm,
+                &in_flight_confirm,
                 false,
             );
         });
@@ -17648,6 +17732,7 @@ pub fn wire_project_templates(
         let port_overwrite = live_port;
         let roots_overwrite = roots;
         let last_overwrite = last_category;
+        let in_flight_overwrite = save_in_flight;
         ui.on_confirm_template_overwrite(move || {
             let ui = upgrade_ui!(weak);
             save_template_from_dialog(
@@ -17655,6 +17740,7 @@ pub fn wire_project_templates(
                 &port_overwrite,
                 &roots_overwrite.user,
                 &last_overwrite,
+                &in_flight_overwrite,
                 true,
             );
         });
@@ -19344,7 +19430,8 @@ fn save_template_from_dialog(
     ui: &MainWindow,
     live_port: &Option<Rc<UndoPort>>,
     user_root: &std::path::Path,
-    last_category: &RefCell<(String, String)>,
+    last_category: &std::sync::Arc<std::sync::Mutex<(String, String)>>,
+    in_flight: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     overwrite: bool,
 ) {
     let started = std::time::Instant::now();
@@ -19373,11 +19460,24 @@ fn save_template_from_dialog(
             return;
         }
     };
+    if in_flight
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        ui.set_template_save_error("正在保存模板，请稍候…".into());
+        return;
+    }
     let live = live_port.as_ref().and_then(|port| {
         port.try_project()
             .map(|project| (project, port.assets_for_save(), port.embedded_presets()))
     });
     let Some((project, assets, embedded_presets)) = live else {
+        in_flight.store(false, std::sync::atomic::Ordering::SeqCst);
         ui.set_template_save_error("没有活会话可存为模板（本装配没有注入工程端口）".into());
         return;
     };
@@ -19389,38 +19489,60 @@ fn save_template_from_dialog(
         embedded_presets,
         load_notes: Vec::new(),
     };
-    match crate::templates::save_template_archive(
-        user_root, &style, &substyle, &name, &archive, overwrite,
-    ) {
-        Ok(report) => {
-            *last_category.borrow_mut() = (style.clone(), substyle.clone());
-            ui.set_template_save_exists(false);
-            ui.set_template_save_error(String::new().into());
-            ui.set_template_save_open(false);
-            let receipt = module_receipt(
-                "save-as-template",
-                &[
-                    "outcome=ok".to_owned(),
-                    format!("style={style}"),
-                    format!("substyle={substyle}"),
-                    format!("name={name}"),
-                    format!("path={}", report.path.display()),
-                    format!("bytes={}", report.bytes),
-                    format!("assets={}", report.assets),
-                    format!("presets={}", report.presets),
-                    format!("undo={}", report.undo_entries),
-                    format!("overwrite={overwrite}"),
-                ],
-            );
-            finish_module_receipt(ui, &receipt, true, "save-as-template", started);
+    ui.set_template_save_error("正在保存模板…".into());
+    let weak = ui.as_weak();
+    let user_root_bg = user_root.to_path_buf();
+    let last_bg = std::sync::Arc::clone(last_category);
+    let in_flight_bg = std::sync::Arc::clone(in_flight);
+    std::thread::spawn(move || {
+        let outcome = crate::templates::save_template_archive(
+            &user_root_bg,
+            &style,
+            &substyle,
+            &name,
+            &archive,
+            overwrite,
+        );
+        let in_flight_ui = std::sync::Arc::clone(&in_flight_bg);
+        let scheduled = weak.upgrade_in_event_loop(move |ui| {
+            in_flight_ui.store(false, std::sync::atomic::Ordering::SeqCst);
+            match outcome {
+                Ok(report) => {
+                    *last_bg.lock().unwrap_or_else(|e| e.into_inner()) =
+                        (style.clone(), substyle.clone());
+                    ui.set_template_save_exists(false);
+                    ui.set_template_save_error(String::new().into());
+                    ui.set_template_save_open(false);
+                    let receipt = module_receipt(
+                        "save-as-template",
+                        &[
+                            "outcome=ok".to_owned(),
+                            format!("style={style}"),
+                            format!("substyle={substyle}"),
+                            format!("name={name}"),
+                            format!("path={}", report.path.display()),
+                            format!("bytes={}", report.bytes),
+                            format!("assets={}", report.assets),
+                            format!("presets={}", report.presets),
+                            format!("undo={}", report.undo_entries),
+                            format!("overwrite={overwrite}"),
+                        ],
+                    );
+                    finish_module_receipt(&ui, &receipt, true, "save-as-template", started);
+                }
+                Err(crate::templates::SaveTemplateError::Exists(_)) => {
+                    ui.set_template_save_error(String::new().into());
+                    ui.set_template_save_exists(true);
+                }
+                Err(error) => {
+                    ui.set_template_save_error(error.to_string().into());
+                }
+            }
+        });
+        if scheduled.is_err() {
+            in_flight_bg.store(false, std::sync::atomic::Ordering::SeqCst);
         }
-        Err(crate::templates::SaveTemplateError::Exists(_)) => {
-            ui.set_template_save_exists(true);
-        }
-        Err(error) => {
-            ui.set_template_save_error(error.to_string().into());
-        }
-    }
+    });
 }
 
 thread_local! {
@@ -24927,17 +25049,18 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         }
     }
 
-    fn project_and_track(
+    fn with_project_and_track<T>(
         ui: &MainWindow,
         port: Option<&Rc<UndoPort>>,
-    ) -> Result<(YebanProjectV1, EntityId), String> {
-        let project = port
-            .and_then(|port| port.try_project())
-            .ok_or_else(|| "当前没有打开的工程".to_owned())?;
-        let track =
-            display_track(ui, &project).ok_or_else(|| "当前工程没有可操作的音轨".to_owned())?;
-        let track_id = track.id;
-        Ok((project, track_id))
+        f: impl FnOnce(&YebanProjectV1, EntityId) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let port = port.ok_or_else(|| "当前没有打开的工程".to_owned())?;
+        port.with_project(|project| {
+            let track =
+                display_track(ui, project).ok_or_else(|| "当前工程没有可操作的音轨".to_owned())?;
+            f(project, track.id)
+        })
+        .ok_or_else(|| "当前没有打开的工程".to_owned())?
     }
 
     fn embedded_table(
@@ -25190,10 +25313,6 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
             };
-            let (project, track_id) = match project_and_track(&ui, Some(port)) {
-                Ok(pair) => pair,
-                Err(message) => return fail(&ui, message),
-            };
             let embedded = match embedded_table(Some(port)) {
                 Ok(table) => table,
                 Err(message) => return fail(&ui, message),
@@ -25206,9 +25325,13 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 Ok(categories) => categories,
                 Err(error) => return fail(&ui, fault_text(&error)),
             };
-            let plan = match preset::build_apply_ops(&project, &track_id, &preset, &categories) {
-                Ok(plan) => plan,
-                Err(error) => return fail(&ui, fault_text(&error)),
+            let (track_id, plan) = match with_project_and_track(&ui, Some(port), |project, tid| {
+                preset::build_apply_ops(project, &tid, &preset, &categories)
+                    .map(|plan| (tid, plan))
+                    .map_err(|error| fault_text(&error))
+            }) {
+                Ok(pair) => pair,
+                Err(message) => return fail(&ui, message),
             };
             let sends_skipped = plan.sends_skipped;
             let macros_skipped = plan.macros_skipped;
@@ -25241,18 +25364,17 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
             };
-            let (project, track_id) = match project_and_track(&ui, Some(port)) {
-                Ok(pair) => pair,
-                Err(message) => return fail(&ui, message),
-            };
-            let scope = project
-                .track(&track_id)
-                .map(preset_scope_for_track)
-                .unwrap_or_default();
             let (preset, path, overwritten) =
-                match preset::build_save_preset(&project, &track_id, name.as_str(), scope, false) {
+                match with_project_and_track(&ui, Some(port), |project, track_id| {
+                    let scope = project
+                        .track(&track_id)
+                        .map(preset_scope_for_track)
+                        .unwrap_or_default();
+                    preset::build_save_preset(project, &track_id, name.as_str(), scope, false)
+                        .map_err(|error| fault_text(&error))
+                }) {
                     Ok(saved) => saved,
-                    Err(error) => return fail(&ui, fault_text(&error)),
+                    Err(message) => return fail(&ui, message),
                 };
             if let Err(error) = preset::write_user_preset_file(&path, &preset) {
                 return fail(&ui, fault_text(&error));
@@ -25424,18 +25546,18 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
             };
-            let (project, track_id) = match project_and_track(&ui, Some(port)) {
-                Ok(pair) => pair,
-                Err(message) => return fail(&ui, message),
-            };
             let embedded = match embedded_table(Some(port)) {
                 Ok(table) => table,
                 Err(message) => return fail(&ui, message),
             };
-            let (ops, sends_skipped, macros_skipped) =
-                match preset::build_bypass_ops(&project, &track_id, bypassed, &embedded) {
-                    Ok(result) => result,
-                    Err(error) => return fail(&ui, fault_text(&error)),
+            let (track_id, (ops, sends_skipped, macros_skipped)) =
+                match with_project_and_track(&ui, Some(port), |project, tid| {
+                    preset::build_bypass_ops(project, &tid, bypassed, &embedded)
+                        .map(|result| (tid, result))
+                        .map_err(|error| fault_text(&error))
+                }) {
+                    Ok(pair) => pair,
+                    Err(message) => return fail(&ui, message),
                 };
             let message = if bypassed {
                 format!("bypass preset on {track_id}")
@@ -29828,7 +29950,14 @@ fn land_captured_notes(
     captured: &crate::midi_in::CapturedMessages,
 ) -> Result<Option<crate::midi_notes::NoteWriteReport>, MidiInLandingError> {
     let port = some_or_return!(port, Err(MidiInLandingError::NoPort));
-    let Some(project) = port.try_project() else {
+    let Some(pairing) = port.with_project(|project| {
+        crate::midi_notes::pair_notes(
+            &captured.messages,
+            captured.origin_us,
+            crate::midi_notes::UNCLOSED_TAIL_TICKS,
+            &project.tempo(),
+        )
+    }) else {
         let has_note_on = captured
             .messages
             .iter()
@@ -29839,12 +29968,6 @@ fn land_captured_notes(
             Ok(None)
         };
     };
-    let pairing = crate::midi_notes::pair_notes(
-        &captured.messages,
-        captured.origin_us,
-        crate::midi_notes::UNCLOSED_TAIL_TICKS,
-        &project.tempo(),
-    );
     if pairing.notes.is_empty() {
         return Ok(None);
     }
@@ -35982,9 +36105,8 @@ pub fn clipboard_paste_notes(
     let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
     ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected)));
     ui.set_selected_note_count(count);
-    let width = slint::ComponentHandle::window(ui).size().width as f32;
-    reproject_roll(ui, port, width, ui.get_roll_scroll_x());
     refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
     ids.len()
 }
 
@@ -36012,9 +36134,8 @@ pub fn clipboard_cut_notes(
     let cleared: Vec<slint::SharedString> = Vec::new();
     ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(cleared)));
     ui.set_selected_note_count(0);
-    let width = slint::ComponentHandle::window(ui).size().width as f32;
-    reproject_roll(ui, port, width, ui.get_roll_scroll_x());
     refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
     count
 }
 
@@ -39314,37 +39435,32 @@ enum AudioPlacementMode {
     Auto,
 }
 
-fn audio_clip_duration_ticks(
-    port: &UndoPort,
-    project: &yeban_model::YebanProjectV1,
-    clip_id: Option<&str>,
-) -> Option<u64> {
-    let asset = match clip_id {
-        Some(text) => {
-            let id = text.parse::<yeban_model::EntityId>().ok()?;
-            match &project.clip_pool.get(&id)?.content {
-                yeban_model::ClipContent::Audio { asset, .. } => asset.clone(),
-                yeban_model::ClipContent::Midi { .. } => return None,
-            }
-        }
-        None => project
-            .clip_pool
-            .iter()
-            .rev()
-            .find_map(|(_, entry)| match &entry.content {
-                yeban_model::ClipContent::Audio { asset, .. } => Some(asset.clone()),
-                _ => None,
-            })?,
-    };
+fn audio_clip_duration_ticks_from_port(port: &UndoPort, clip_id: Option<&str>) -> Option<u64> {
+    let (asset, bpm) = port
+        .with_project(|project| {
+            let asset =
+                match clip_id {
+                    Some(text) => {
+                        let id = text.parse::<yeban_model::EntityId>().ok()?;
+                        match &project.clip_pool.get(&id)?.content {
+                            yeban_model::ClipContent::Audio { asset, .. } => asset.clone(),
+                            yeban_model::ClipContent::Midi { .. } => return None,
+                        }
+                    }
+                    None => project.clip_pool.iter().rev().find_map(|(_, entry)| {
+                        match &entry.content {
+                            yeban_model::ClipContent::Audio { asset, .. } => Some(asset.clone()),
+                            _ => None,
+                        }
+                    })?,
+                };
+            Some((asset, project.bpm))
+        })
+        .flatten()?;
     let bytes = port.asset_bytes(&asset)?;
-    let (samples, sample_rate, _) =
-        yeban_render::wav::read_plain_wav_mono_f32_from_bytes(&bytes, "pool-audio").ok()?;
-    yeban_model::time_math::frames_to_ticks_ceil(
-        samples.len() as u64,
-        yeban_model::ids::PPQ,
-        project.bpm,
-        sample_rate,
-    )
+    let (frames, sample_rate) =
+        yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok()?;
+    yeban_model::time_math::frames_to_ticks_ceil(frames, yeban_model::ids::PPQ, bpm, sample_rate)
 }
 
 fn current_audio_track<'a>(
@@ -39457,45 +39573,51 @@ fn place_pool_audio_clip(
     clip_id: Option<&str>,
     mode: AudioPlacementMode,
 ) {
-    let Some(project) = port.try_project() else {
+    if !port.has_project() {
         report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
         return;
-    };
+    }
     let selected = selected_track_id(ui);
     let start_tick = playhead_tick(ui);
-    let duration_ticks = audio_clip_duration_ticks(port, &project, clip_id);
-    let resolved_mode = match mode {
-        AudioPlacementMode::Auto
-            if current_audio_track(&project, selected.as_deref()).is_some() =>
-        {
-            AudioPlacementMode::Current
-        }
-        AudioPlacementMode::Auto => AudioPlacementMode::NewTrack,
-        other => other,
-    };
-    let plan = match resolved_mode {
-        AudioPlacementMode::Current => {
-            let target = current_audio_track(&project, selected.as_deref());
-            crate::bridge::audio_clip_placement_ops_for_clip_on(
-                &project,
-                clip_id,
-                target,
-                start_tick,
-                duration_ticks,
-            )
-            .map(|(ops, clip_name, track_name)| (ops, clip_name, track_name, None, false))
-        }
-        AudioPlacementMode::NewTrack | AudioPlacementMode::Auto => {
-            crate::bridge::audio_clip_placement_ops_on_new_audio_track(
-                &project,
-                clip_id,
-                start_tick,
-                duration_ticks,
-            )
-            .map(|(ops, track_id, clip_name, track_name)| {
-                (ops, clip_name, track_name, Some(track_id), true)
-            })
-        }
+    let duration_ticks = audio_clip_duration_ticks_from_port(port, clip_id);
+    let Some((resolved_mode, plan)) = port.with_project(|project| {
+        let resolved_mode = match mode {
+            AudioPlacementMode::Auto
+                if current_audio_track(project, selected.as_deref()).is_some() =>
+            {
+                AudioPlacementMode::Current
+            }
+            AudioPlacementMode::Auto => AudioPlacementMode::NewTrack,
+            other => other,
+        };
+        let plan = match resolved_mode {
+            AudioPlacementMode::Current => {
+                let target = current_audio_track(project, selected.as_deref());
+                crate::bridge::audio_clip_placement_ops_for_clip_on(
+                    project,
+                    clip_id,
+                    target,
+                    start_tick,
+                    duration_ticks,
+                )
+                .map(|(ops, clip_name, track_name)| (ops, clip_name, track_name, None, false))
+            }
+            AudioPlacementMode::NewTrack | AudioPlacementMode::Auto => {
+                crate::bridge::audio_clip_placement_ops_on_new_audio_track(
+                    project,
+                    clip_id,
+                    start_tick,
+                    duration_ticks,
+                )
+                .map(|(ops, track_id, clip_name, track_name)| {
+                    (ops, clip_name, track_name, Some(track_id), true)
+                })
+            }
+        };
+        (resolved_mode, plan)
+    }) else {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
     };
     match plan {
         Ok((ops, clip_name, track_name, new_track_id, new_track)) => {
@@ -45902,9 +46024,8 @@ fn clipboard_paste_notes_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usiz
     let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
     ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected)));
     ui.set_selected_note_count(count);
-    let width = slint::ComponentHandle::window(ui).size().width as f32;
-    reproject_roll(ui, port, width, ui.get_roll_scroll_x());
     refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
     ids.len()
 }
 
@@ -45936,9 +46057,8 @@ fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
             slint::SharedString,
         >::new())));
         ui.set_selected_note_count(0);
-        let width = slint::ComponentHandle::window(ui).size().width as f32;
-        reproject_roll(ui, port, width, ui.get_roll_scroll_x());
         refresh_undo_window(ui, port, true);
+        crate::help::refresh_active_lesson(ui, port);
         report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
         return count > 0;
     }
