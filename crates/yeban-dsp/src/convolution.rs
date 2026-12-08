@@ -236,6 +236,10 @@ pub struct Convolution {
     configured: bool,
     /// 连续零输入块计数；超过 `partitions` 时频域延迟线与 OLA 尾均为精确零，可跳过 FFT 与全部分区乘加。
     silent_blocks: usize,
+    /// 各 IR 分区频谱是否非零（配置期预计算，全零分区跳过复数乘加）。
+    ir_nonzero: Vec<bool>,
+    /// 频域延迟线各槽位是否非零（零输入块免写清零且跳过复数乘加）。
+    hist_nonzero: Vec<bool>,
 }
 
 impl Convolution {
@@ -257,6 +261,8 @@ impl Convolution {
             ir_frames: 0,
             configured: false,
             silent_blocks: usize::MAX,
+            ir_nonzero: Vec::new(),
+            hist_nonzero: Vec::new(),
         }
     }
 
@@ -342,6 +348,17 @@ impl Convolution {
             return self.reject_impulse_response();
         }
 
+        if self.ir_nonzero.len() < partitions {
+            self.ir_nonzero.resize(partitions, false);
+        }
+        if self.hist_nonzero.len() < partitions {
+            self.hist_nonzero.resize(partitions, false);
+        }
+        for p in 0..partitions {
+            let h = p * CONV_BINS;
+            self.ir_nonzero[p] = self.ir_re[h..h + CONV_BINS].iter().any(|&v| v != 0.0)
+                || self.ir_im[h..h + CONV_BINS].iter().any(|&v| v != 0.0);
+        }
         self.partitions = partitions;
         self.ir_frames = frames;
         self.configured = true;
@@ -384,6 +401,7 @@ impl Convolution {
     pub fn reset(&mut self) {
         self.hist_re.fill(0.0);
         self.hist_im.fill(0.0);
+        self.hist_nonzero.fill(false);
         self.ola.fill(0.0);
         self.head = 0;
         self.silent_blocks = usize::MAX;
@@ -401,6 +419,7 @@ impl Convolution {
         self.ir_frames = 0;
         self.ir_re.fill(0.0);
         self.ir_im.fill(0.0);
+        self.ir_nonzero.fill(false);
         self.reset();
         0
     }
@@ -441,9 +460,8 @@ impl Convolution {
                 return n;
             }
             self.silent_blocks = self.silent_blocks.saturating_add(1);
-            // 零输入块的正向 FFT 恒为精确零，直接写零进频域延迟线。
-            self.hist_re[base..base + CONV_BINS].fill(0.0);
-            self.hist_im[base..base + CONV_BINS].fill(0.0);
+            // 零输入块的正向 FFT 恒为精确零，仅标记该槽位为零即可（乘加循环直接跳过）。
+            self.hist_nonzero[slot] = false;
         } else {
             self.silent_blocks = 0;
             // 输入补零到 CONV_FFT_FRAMES，正向变换，写进频域延迟线。
@@ -461,6 +479,7 @@ impl Convolution {
             );
             self.hist_re[base..base + CONV_BINS].copy_from_slice(&self.work_re[..CONV_BINS]);
             self.hist_im[base..base + CONV_BINS].copy_from_slice(&self.work_im[..CONV_BINS]);
+            self.hist_nonzero[slot] = true;
         }
 
         // Y = Σ_p H_p · X_{m−p}（一侧谱）。`p = 0` 是刚写进去的那个块。
@@ -471,22 +490,36 @@ impl Convolution {
         work_im.fill(0.0);
         let partitions = self.partitions;
         let mut past = slot;
+        let mut any_mac = false;
         for p in 0..partitions {
-            let h = p * CONV_BINS;
-            let x = past * CONV_BINS;
-            let ir_re = &self.ir_re[h..h + CONV_BINS];
-            let ir_im = &self.ir_im[h..h + CONV_BINS];
-            let hist_re = &self.hist_re[x..x + CONV_BINS];
-            let hist_im = &self.hist_im[x..x + CONV_BINS];
-            for k in 0..CONV_BINS {
-                let hr = ir_re[k];
-                let hi = ir_im[k];
-                let xr = hist_re[k];
-                let xi = hist_im[k];
-                work_re[k] += hr * xr - hi * xi;
-                work_im[k] += hr * xi + hi * xr;
+            if self.hist_nonzero[past] && self.ir_nonzero[p] {
+                any_mac = true;
+                let h = p * CONV_BINS;
+                let x = past * CONV_BINS;
+                let ir_re = &self.ir_re[h..h + CONV_BINS];
+                let ir_im = &self.ir_im[h..h + CONV_BINS];
+                let hist_re = &self.hist_re[x..x + CONV_BINS];
+                let hist_im = &self.hist_im[x..x + CONV_BINS];
+                for k in 0..CONV_BINS {
+                    let hr = ir_re[k];
+                    let hi = ir_im[k];
+                    let xr = hist_re[k];
+                    let xi = hist_im[k];
+                    work_re[k] += hr * xr - hi * xi;
+                    work_im[k] += hr * xi + hi * xr;
+                }
             }
             past = if past == 0 { partitions - 1 } else { past - 1 };
+        }
+        if !any_mac {
+            block[..n].copy_from_slice(&self.ola[..n]);
+            self.ola.fill(0.0);
+            self.head = if slot + 1 == self.partitions {
+                0
+            } else {
+                slot + 1
+            };
+            return n;
         }
 
         // 一侧谱 → 全谱（共轭对称）。高 bin 写在低 bin 之外，故可原地展开。
