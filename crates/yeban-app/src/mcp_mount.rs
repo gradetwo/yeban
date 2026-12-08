@@ -1123,15 +1123,9 @@ impl InProcessMcp {
     /// 失败被刻意忽略：唤醒失败时 `shutdown` 会在 `STOP_TIMEOUT` 内响亮地失败，
     /// 而不是静默地留下一个"以为停了"的控制面。
     fn wake(&self) {
-        let Some(server) = self.server.as_ref() else {
-            return;
-        };
-        let Ok(address) = server.local_addr() else {
-            return;
-        };
-        let Ok(mut stream) = TcpStream::connect_timeout(&address, WAKE_TIMEOUT) else {
-            return;
-        };
+        let server = some_or_return!(self.server.as_ref());
+        let address = ok_or_return!(server.local_addr());
+        let mut stream = ok_or_return!(TcpStream::connect_timeout(&address, WAKE_TIMEOUT));
         let _ = stream.write_all(WAKE_REQUEST.as_bytes());
         let _ = stream.flush();
         let _ = stream.shutdown(Shutdown::Both);
@@ -1178,9 +1172,7 @@ fn serve_loop(server: &Arc<HttpServer>, stop: &AtomicBool) {
 /// [`MountError::Locked`]：锁被别的活着的持有者占用（`PROJECT_LOCKED`），
 /// 或平台无建议锁 / 文件系统失败（同一个 `Fault` 出口，不做第二次分类）。
 fn acquire_session_lock(source: &SessionSource) -> Result<Option<AcquiredLock>, MountError> {
-    let Some(mode) = source.lock_mode() else {
-        return Ok(None);
-    };
+    let mode = some_or_return!(source.lock_mode(), Ok(None));
     // `read_only = true` ⇒ 共享读；`false` ⇒ 排他写。这条映射与
     // [`SessionSource::session_read_only`]是同一件事，两处不许漂移。
     let read_only = source.session_read_only();
