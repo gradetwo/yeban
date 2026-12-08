@@ -14,7 +14,7 @@
 //! | F7 | 窃取/提升路径不 panic 且出声（提升期现场配置滤波） | 有限、非静音 |
 //! | F8 | 摊平表原样带出六个标量（＋`fil_gain`） | `PreparedRegion` 访问器 |
 //! | F9 | ⭐ 增益型 `pkf_2p`/`lsh`/`hsh`/`peq` 真的改变频响 | 中心频率正弦的 RMS 比 |
-//! | F10 | ⭐ 8 个未实现规范类型解析成功且直通（读数正确、能力标记 false） | 逐位 ＋ 访问器 |
+//! | F10 | ⭐ 8 个后补类型真的滤波（T-FIX-2006225 实现后修订：读数正确、能力标记 true、Nyquist 按类型压掉或放行） | RMS 比 ＋ 访问器 |
 //!
 //! 夹具 PCM 是 **Nyquist 交替**（`+0.5, −0.5, …`）：全部能量在最高频，
 //! 低通开/关的差别最大；`pitch_keytrack=0` 让所有键的速率恰为 1
@@ -339,38 +339,67 @@ fn f9_gain_filter_types_actually_filter() {
     );
 }
 
-/// ⭐ F10（T-FIX-278）：8 个已识别、未实现的规范类型**解析成功且直通**
-/// （⛔ 不再让整份乐器装载失败），读数仍逐值正确；控制面据
-/// FilterType::is_implemented 点名（见 yeban_load_sfz 的判据）。
+/// ⭐ F10（T-FIX-2006225 后的修订版；原 T-FIX-278 的直通判据已过期）：
+/// 8 个后补类型**真的滤波**：解析成功、读数逐值正确、能力标记 true，
+/// 且 Nyquist 夹具按类型压掉或放行 —— 压掉组（`bpf_1p` / `lpf_2p_sv` /
+/// `bpf_2p_sv` / `comb`）RMS 比 < 5%，放行组（`brf_1p` / `hpf_2p_sv` /
+/// `brf_2p_sv`）RMS 比 > 90%（只改相位、不改能量），`pink` 是 Kellet 三极点
+/// 并联整形（固定时间常数、截止不参与）⇒ 部分衰减、落在 10%–50% 之间。
+/// 八个类型先逐个求值、再汇总断言（⛔ 不在第一个失败处退出：要一次看到全部 8 个）。
 #[test]
-fn f10_unimplemented_spec_types_parse_and_pass_through() {
+fn f10_implemented_spec_types_actually_filter() {
     let plain = render_pool(REGION, &nyquist(), 60);
-    for name in [
-        "bpf_1p",
-        "brf_1p",
-        "lpf_2p_sv",
-        "hpf_2p_sv",
-        "bpf_2p_sv",
-        "brf_2p_sv",
-        "comb",
-        "pink",
+    let plain_bits = bits(&plain);
+    let plain_rms = rms(&plain[64..]);
+    let mut failures: Vec<String> = Vec::new();
+    for (name, kind) in [
+        ("bpf_1p", "attenuate"),
+        ("brf_1p", "pass"),
+        ("lpf_2p_sv", "attenuate"),
+        ("hpf_2p_sv", "pass"),
+        ("bpf_2p_sv", "attenuate"),
+        ("brf_2p_sv", "pass"),
+        ("comb", "attenuate"),
+        ("pink", "partial"),
     ] {
         let text = format!("<region> sample=a.wav pitch_keytrack=0 cutoff=200 fil_type={name}");
         let rendered = render_pool(&text, &nyquist(), 60);
-        assert_eq!(
-            bits(&plain),
-            bits(&rendered),
-            "⭐ {name} 已识别但未实现 ⇒ 必须直通（与裸 region 逐位相同）"
-        );
+        let ratio = rms(&rendered[64..]) / plain_rms;
         let sfz = SfzInstrument::load(text, &Default::default()).expect("规范值必须解析成功");
         let prepared = PreparedSfz::prepare(&sfz, &nyquist(), HZ).expect("摊平必须成功");
         let region = &prepared.regions()[0];
-        assert_eq!(region.fil_type().name(), name);
-        assert!(
-            !region.fil_type().is_implemented(),
-            "{name} 必须登记为未实现"
-        );
+        if region.fil_type().name() != name {
+            failures.push(format!(
+                "{name}：读数错误，fil_type={}",
+                region.fil_type().name()
+            ));
+        }
+        if !region.fil_type().is_implemented() {
+            failures.push(format!("{name}：必须登记为已实现（T-FIX-2006225）"));
+        }
+        if bits(&rendered) == plain_bits {
+            failures.push(format!(
+                "{name}：渲染与裸 region 逐位相同 ⇒ 滤波未生效（仍在直通）"
+            ));
+        }
+        match kind {
+            "attenuate" if ratio >= 0.05 => failures.push(format!(
+                "{name}：应把 Nyquist 压到 5% 以下，实测比 {ratio:.4}"
+            )),
+            "pass" if ratio <= 0.9 => failures.push(format!(
+                "{name}：应放行 Nyquist（RMS 比 > 90%），实测比 {ratio:.4}"
+            )),
+            "partial" if !(0.1..0.5).contains(&ratio) => failures.push(format!(
+                "{name}：pink 整形应部分衰减（RMS 比 10%–50%），实测比 {ratio:.4}"
+            )),
+            _ => {}
+        }
     }
+    assert!(
+        failures.is_empty(),
+        "⭐ 8 个后补类型必须真的滤波：\n{}",
+        failures.join("\n")
+    );
 }
 
 // ===========================================================================

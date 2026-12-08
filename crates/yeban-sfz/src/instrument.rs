@@ -127,21 +127,24 @@ impl PlayDirection {
 /// `bpf_2p_sv` / `brf_2p_sv` / `pkf_2p` / `lpf_4p` / `hpf_4p` / `lpf_6p` /
 /// `hpf_6p` / `comb` / `pink`；ARIA 追加 `lsh` / `hsh` / `peq`。
 ///
-/// ⭐ **全部 23 个规范值都能解析**（2026-11-24，T-FIX-278）：白名单
+/// ⭐ **全部 23 个规范值都能解析且全部有 DSP 实现**（2026-11-24，T-FIX-278
+/// 解析；2026-12-05，T-FIX-2006225 补齐最后 8 个）：白名单
 /// [`Self::OPTIONS`] 与规范逐个对齐 —— 合法 SFZ 乐器⛔ 不会因为用了某个规范
-/// 滤波器类型而**整份装载失败**。其中 **15 个有 DSP 实现**（v1 六个 ＋
-/// `lpf_4p` / `hpf_4p` / `lpf_6p` / `hpf_6p` ＋ `apf_1p` ＋ `pkf_2p` /
-/// `lsh` / `hsh` / `peq`）；另 8 个**已识别但未实现**（[`Self::is_implemented`]
-/// 为 `false`）：`bpf_1p` / `brf_1p` / `lpf_2p_sv` / `hpf_2p_sv` /
-/// `bpf_2p_sv` / `brf_2p_sv` / `comb` / `pink`。
+/// 滤波器类型而**整份装载失败**。23 个是 v1 六个 ＋ `lpf_4p` / `hpf_4p` /
+/// `lpf_6p` / `hpf_6p` ＋ `apf_1p` ＋ `pkf_2p` / `lsh` / `hsh` / `peq` ＋
+/// 后补的 `bpf_1p` / `brf_1p` / `lpf_2p_sv` / `hpf_2p_sv` / `bpf_2p_sv` /
+/// `brf_2p_sv` / `comb` / `pink`（[`Self::is_implemented`] 恒为 `true`）。
 ///
 /// ⚠ **未实现类型 ≠ 未知类型**：规范外的未知字符串仍然**响亮报错**
 /// （[`SfzError::InvalidOption`]）；规范内 23 个全部解析成功且有 DSP 实现，
-/// [`Region::fil_type`] 原样保留，DSP 侧**直通**，控制面装载回执
-/// （`yeban_load_sfz` 的 `unsupportedFilterTypes[]`）**显式点名**该类型与区域数。
-/// 理由：⛔ 不拿 RBJ 冒充近似拓扑 —— `*_sv` 是状态变量拓扑（相位/谐振与 RBJ
-/// 不同）、`comb` / `pink` 不是截止频率型滤波、`bpf_1p` / `brf_1p` 语料罕见，
-/// 各自另立项。
+/// [`Region::fil_type`] 原样保留、DSP 侧按类型滤波，控制面装载回执
+/// （`yeban_load_sfz` 的 `unsupportedFilterTypes[]`）恒为空（能力报告机制保留，
+/// 供未来新增类型复用）。
+/// 拓扑取舍（⛔ 不静默近似）：`*_sv` 是状态变量拓扑（相位/谐振与 RBJ 不同，
+/// 走 TPT/SVF 分子分母）、`comb` 是单节基模共振（高次梳齿不在本版结构内）、
+/// `pink` 是三极点并联求和（Paul Kellet 系数，截止不参与）、`bpf_1p` /
+/// `brf_1p` 是温和 Q 的 RBJ 带通/陷波节逼近 —— 各自的取舍见 `yeban-dsp` 的
+/// `voice_filter` 模块文档。
 ///
 /// 系数口径（规范只给类型名与白名单，系数设计属实现口径，本仓明记）：
 /// * `pkf_2p`：RBJ 峰值 EQ，**峰值增益 ＝ `resonance`**（本仓"截止处峰值增益"
@@ -275,8 +278,9 @@ impl FilterType {
 
     /// ⭐ 本仓是否有该类型的 DSP 实现。
     ///
-    /// `false` ⇒ 解析成功但滤波**直通**，控制面装载回执必须在
-    /// `unsupportedFilterTypes[]` 里点名（⛔ 不能靠解析失败替代能力报告）。
+    /// T-FIX-2006225 起 23 个规范类型**全部**为 `true`（`false` 只留给未来
+    /// 新增的未实现类型：届时解析成功但滤波**直通**，控制面装载回执必须在
+    /// `unsupportedFilterTypes[]` 里点名，⛔ 不能靠解析失败替代能力报告）。
     #[must_use]
     pub const fn is_implemented(self) -> bool {
         matches!(
@@ -1592,7 +1596,8 @@ pub struct Region<'a> {
     /// 出处 <https://sfzformat.com/opcodes/fil_type/>。⚠ 本字段**单独出现不
     /// 激活任何处理**：滤波是否启用只看 [`Region::cutoff`] 是否给出
     /// （`cutoff` 的规范缺省是 "filter disabled"，无数值缺省）。
-    /// 未实现的规范值在解析期响亮报错（见 [`FilterType`] 文档）。
+    /// 规范外的未知字符串在解析期响亮报错（见 [`FilterType`] 文档）；规范内
+    /// 23 个全部实现。
     pub fil_type: FilterType,
     /// `cutoff`：滤波截止频率（**Hz**）；`None` ＝ **滤波禁用**。
     ///

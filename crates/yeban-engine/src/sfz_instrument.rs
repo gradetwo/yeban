@@ -5586,9 +5586,9 @@ pub struct PreparedRegion {
     /// ⭐ **滤波器类型**（`fil_type`，缺省 `lpf_2p`）。
     ///
     /// 解析与取值域在 `yeban-sfz` 里**已落地**（[`Region::fil_type`]）：
-    /// **规范内的 23 个值全部能解析**（T-FIX-278），其中 8 个已识别但未实现
-    /// （[`FilterType::is_implemented`] 为 false）⇒ [`Self::voice_filter`]
-    /// 直通、控制面装载回执点名；规范外字符串仍是响亮 `InvalidOption`。
+    /// **规范内的 23 个值全部能解析且全部有 DSP 实现**（T-FIX-278 解析、
+    /// T-FIX-2006225 补齐最后 8 个，[`FilterType::is_implemented`] 恒为 true）
+    /// ⇒ [`Self::voice_filter`] 按类型滤波；规范外字符串仍是响亮 `InvalidOption`。
     /// 本字段只把那份枚举搬进摊平表，⛔ 不新增解析。
     fil_type: FilterType,
     /// ⭐ **滤波截止频率**（`cutoff`，**Hz**；`None` ＝ 滤波禁用）。
@@ -9652,10 +9652,10 @@ impl EnvRun {
 /// 与 `yeban-dsp` 的 [`VoiceFilterKind`] 的对应表
 /// （两个 crate 互不依赖，映射只能住在引擎层）。
 ///
-/// 有 DSP 实现的 15 个返回 `Some`；规范内**已识别但未实现**的 8 个
-/// （`bpf_1p` / `brf_1p` / `*_sv` / `comb` / `pink`）返回 `None` ⇒
-/// 调用方**直通**，控制面装载回执点名（见 `FilterType` 文档）。⛔ 不拿
-/// RBJ 冒充近似拓扑。
+/// 规范 23 个类型**全部**返回 `Some`（T-FIX-2006225 补齐了最后 8 个：
+/// `bpf_1p` / `brf_1p` / `*_sv` / `comb` / `pink`）；`None` 只剩防御分支，
+/// 调用方仍以 [`VoiceFilter::BYPASSED`] 直通。`comb` 的单节基模取舍与
+/// `pink` 的并联求和在 `yeban-dsp` 模块文档中显式写明，⛔ 不静默宣称完整拓扑。
 /// 三段 [`EqBand`] 的 DSP 读数搬运（`Region` 与 `PreparedRegion` 共用）。
 fn eq_dsp_bands_from(
     bands: &[EqBand; 3],
@@ -9721,7 +9721,8 @@ fn configured_voice_filter(
 ) -> VoiceFilter {
     match voice_filter_kind(fil_type) {
         Some(kind) => VoiceFilter::configured(kind, cutoff_hz, resonance_db, gain_db, sample_rate),
-        // 已识别、未实现：声明了截止也直通（能力报告在控制面，⛔ 不在这里造近似）。
+        // 防御分支：23 个规范类型全部映射为 Some（见上）；若未来新增类型未映射，
+        // 声明了截止也直通（⛔ 不在这里造近似）。
         None => VoiceFilter::BYPASSED,
     }
 }

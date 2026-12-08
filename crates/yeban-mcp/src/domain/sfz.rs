@@ -1072,8 +1072,8 @@ pub struct RegionSummary {
     /// 根音（`pitch_keycenter`）。
     pub pitch_keycenter: i32,
     /// ⭐ 滤波类型（`fil_type` 的规范名，见 [`FilterType::name`]；缺省
-    /// `lpf_2p`）。规范内 23 个值都能解析；`filterImplemented: false` 的
-    /// 类型**滤波直通**（能力报告，见 [`SfzLoad::unsupported_filter_types`]）。
+    /// `lpf_2p`）。规范内 23 个值都能解析且全部有 DSP 实现
+    /// （`filterImplemented` 恒为 `true`；能力报告见 [`SfzLoad::unsupported_filter_types`]）。
     pub filter_type: FilterType,
     /// ⭐ 滤波增益（`fil_gain`，dB，原样；缺省 0）。
     ///
@@ -1685,7 +1685,8 @@ impl SfzLoad {
     /// ⭐ **能力报告**（T-FIX-278）：规范内但本仓**未实现**的 `fil_type`。
     ///
     /// 逐类型聚合（类型名 → 区域下标，BTreeMap ⇒ 名字升序、下标升序；下标即
-    /// `regionDetails[].index`）。空 ⇒ 全部类型都有 DSP 实现。
+    /// `regionDetails[].index`）。空 ⇒ 全部类型都有 DSP 实现（T-FIX-2006225
+    /// 起 23 个全部实现，本函数恒为空；机制保留供未来新增类型复用）。
     ///
     /// ⚠ **这些区域照样装载**（解析成功、采样/包络照旧），只有滤波器**直通**
     /// —— 本函数的作用是让调用方知道"这个类型没生效"，⛔ 不是第二条失败通道。
@@ -1755,7 +1756,8 @@ impl SfzLoad {
             "reused": self.reused,
         });
         // ⭐ T-FIX-278：规范内未实现的 fil_type 在这里**显式点名**（只在命中时
-        // 出现，免得给普通回执添噪声）；区域照样装载、滤波直通。
+        // 出现，免得给普通回执添噪声）；T-FIX-2006225 起 23 个全部实现、恒为空，
+        // 机制保留供未来新增类型复用。
         let unsupported = self.unsupported_filter_types();
         if !unsupported.is_empty() {
             data["unsupportedFilterTypes"] = serde_json::Value::Array(unsupported);
