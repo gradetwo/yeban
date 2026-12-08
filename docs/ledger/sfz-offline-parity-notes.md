@@ -6,6 +6,11 @@
 > 触发: **一次真实的编曲事故** —— 用 CLI `--sfz <音色> --export-wav` 渲了一首 188 s 的歌，
 > 成品里弦乐"断气"、吉他硬切、鼓的 `kick` 尾巴消失，而**同一份工程的 GUI 试听是正常的**。
 
+> **读数口径（审计 T-AUDIT-20261206-456 订正）**：本文件里的 md5（`7a52931e…` / `7ce94f53…`）、
+> `exit=137`、`152 MB`、`逐样本最大差 0` 等是**历史工作线实测**；仓内没有对应的 WAV、
+> 摘要或导出日志产物，**不是可在当前仓库复核的读数**。当前判据以 `crates/yeban-engine/tests/`
+> 与 `crates/yeban-app/tests/` 里的测试为准；历史数字只用于说明当时的判断过程。
+
 ---
 
 ## 0. 一句话结论
@@ -19,7 +24,7 @@
 | ② | 离线**没有轮替**（`seq_*`）⇒ 变体同相叠加 | 电平 +6 dB、机关枪效应、轮替本身消失 | `for region in regions()` 无 occurrence 过滤 |
 | ③ | 离线**只有一份样本** ⇒ 所有匹配区域都用它 | 力度分层/多音区共用第一个匹配区域的采样 | `render_note_into(source: &InMemorySample)` |
 | ④ | 每条轨各自解码**全部**采样 | （不是听感，是 OOM：`exit=137`） | `new_from_sfz_path` 逐轨自建样本表 |
-| ⑤ | `loop_mode` 不写窗口 ⇒ **完全不循环** | 长音/弦乐在样本尾被硬切（"断气"的第二因） | `reduce_loop_window` 的 `loop_end <= loop_start ⇒ None`（缺省 `loop_end` 读成 `0`） |
+| ⑤ | `loop_mode` 不写窗口 ⇒ 旧版**完全不循环**；现行缺省先读 WAV `smpl` 循环点，无样本点才 `source_end` | 长音/弦乐在样本尾被硬切（"断气"的第二因） | 旧版 `reduce_loop_window` 的 `loop_end <= loop_start ⇒ None`（缺省 `loop_end` 读成 `0`）；现行见 `sfz_instrument.rs:3739-3748` |
 | ⑥ | 采样读不到 ⇒ **静默**回退 440 Hz 正弦 | "音色完全不对"，而 stdout 一切正常 | `build_region_samples` 的 `Err(_) => sine(440.0, ..)` |
 | ⑦ | 素材全挂在主总线轨 ⇒ **静默**导出空带子 | 拿到一条全静音的文件，日志全是 OK | `renderable` 排掉 `master_bus_track_id` 且**无任何提示** |
 
@@ -31,7 +36,7 @@
 
 ---
 
-## 1. 缺口 ①：`ampeg_release` 在离线渲染里是死的（**逐字节证据**）
+## 1. 缺口 ①：`ampeg_release` 在离线渲染里是死的（**历史读数，不可复核**）
 
 ### 1.1 怎么发现的
 
@@ -59,11 +64,16 @@ glock.sfz      ampeg_release=7        kit_funk3   ampeg_release=0.3 / 3 / 6 / 8
 
 ### 1.2 根因
 
-`SfzInstrument::render_note_into_with_cc` 里，`EnvRun` 的 note-off 帧被写死成 `u64::MAX`：
+`SfzInstrument::render_note_with` 里，`EnvRun` 的 note-off 帧由 `held_frames` 决定：
 
 ```rust
-.map(|run| EnvRun::new(run, ENV_STAGE_IDLE, 0, u64::MAX, 0, false));
+held.unwrap_or(u64::MAX),   // sfz_instrument.rs:3266
 ```
+
+`held_frames = None` 的旧入口仍传 `u64::MAX`，所以旧入口逐位不变；真正走离线导出的
+`SfzTrackSource::ensure_rendered` 传 `Some(音符时值)`，释放段才会开始。摊平路径
+`render_block_into_with_cc` 没有 note-off 语义，仍写死 `u64::MAX`（`sfz_instrument.rs:8410`），
+这是本账本 §7 第 1 项保留的历史缺口，不是离线导出路径。
 
 `EnvRun::advance` 只在 `abs_frame >= frame` 时打 `ENV_RELEASING` 位 ⇒ `u64::MAX` 永远到不了
 ⇒ 释放段永远不开始 ⇒ `ampeg_release` 读进 `AmpegRun` 了，但**没有任何代码路径会用到它**。
@@ -97,14 +107,16 @@ glock.sfz      ampeg_release=7        kit_funk3   ampeg_release=0.3 / 3 / 6 / 8
 两条 `seq_length=2` ＋ `seq_position=1|2` 的 region、样本常值 0.5 / 0.25，
 同一音符渲染一次：
 
-| `occurrence` | 修前 | 修后 |
-| :--- | ---: | ---: |
-| `None`（旧入口） | **0.465**（＝ 0.310 ＋ 0.155，两个变体叠加） | 0.465（后向兼容，保留） |
-| `Some(0)` | 不支持 | **0.310**（只出 a） |
-| `Some(1)` | 不支持 | **0.155**（只出 b） |
+| `occurrence` | 旧行为 | 修后判据口径 |
+| :--- | :--- | :--- |
+| `None`（旧入口） | 两个变体同相叠加 | `None` 的输出 == `Some(0)` 与 `Some(1)` 的浮点**和** |
+| `Some(0)` | 不支持 | 只出 a |
+| `Some(1)` | 不支持 | 只出 b |
 
-实时路径（`SfzVoicePool::trigger_note`）早在 round-robin 那一单就做了互斥，判据在
-`tests/sfz_round_robin.rs` 的 R1～R6；离线路径**从来没接**。
+> 判据 O6 只钉 **`Some(0) : Some(1) = 2:1`** 与 **`None = Some(0) + Some(1)`**；
+> 不再把绝对电平常量写成契约 —— 它们依赖夹具增益与浮点求和路径。
+> 实时路径（`SfzVoicePool::trigger_note`）早在 round-robin 那一单就做了互斥，判据在
+> `tests/sfz_round_robin.rs` 的 R1～R6；离线路径**从来没接**。
 
 ### 2.2 修法
 
@@ -129,8 +141,11 @@ glock.sfz      ampeg_release=7        kit_funk3   ampeg_release=0.3 / 3 / 6 / 8
 
 ### 3.2 修法
 
-新增 `build_region_samples(instrument, sfz_path) -> (Arc<BTreeMap<String, InMemorySample>>, String)`：
-把这份 SFZ 里**所有** `sample=` 各读一次，键用 `Region::sample_path()` 的**原样字符串**。
+新增 `build_region_samples(instrument, sfz_path) -> Result<RegionSampleTable, SfzLoadError>`
+（活尖端 `crates/yeban-app/src/sfz_load.rs:1639-1642`）。它把这份 SFZ 里**所有**
+`sample=` 各读一次，键用 `Region::sample_path()` 的**原样字符串**；重放区域表失败返回
+`SfzLoadError::Parse`，⛔ 不再用空表冒充"没有样本"。
+
 三种区域的处理：
 
 | 区域 | 表里放什么 |
@@ -146,17 +161,19 @@ glock.sfz      ampeg_release=7        kit_funk3   ampeg_release=0.3 / 3 / 6 / 8
 
 ## 4. 缺口 ④：逐轨重复解码（OOM）
 
-修 ③ 的第一版让 **每条轨**在 `new_from_sfz_path` 里自建样本表。79 轨的工程：
+修 ③ 的第一版让 **每条轨**在 `new_from_sfz_path` 里自建样本表。79 轨的工程（以下
+`exit=137` 与 152 MB 均为历史工作线读数，仓内无导出日志/产物，不可复核）：
 
 ```
 $ yeban-app --open proj7/kit.yeban --sfz kit_funk3.sfz --export-wav kit.wav --wav-seconds 12
-exit=137                      # SIGKILL
+exit=137                      # SIGKILL（历史读数）
 ```
 
 212 个鼓采样 × 79 轨 × 每个 `read_sample_file` 都是一份**新的** `Arc<Vec<f32>>`。
 
 修法：`render_core` 在**循环外**建一次表，`SfzTrackSource::with_shared_samples(Arc, describe)` 注入；
-`BTreeMap` 的克隆只加引用计数 ⇒ PCM 全进程一份。修后最大驻留 **152 MB**，`exit=0`。
+`BTreeMap` 的克隆只加引用计数 ⇒ PCM 全进程一份。历史记载修后最大驻留 **152 MB**、`exit=0`；
+当前仓库没有对应的内存/退出码产物，不能据此复核。
 
 > ⚠ 顺带说明：修前**也**不省 —— `region_sample_for` 是**逐音符**读盘的（780 个音符 = 780 次）。
 > 现在是"全工程一次"，比修前**更省**。
@@ -175,18 +192,18 @@ exit=137                      # SIGKILL
 ```
 
 **没有 `loop_start` / `loop_end`**。而 `sfzformat.com/opcodes/loop_end/` 逐字写着
-**"Default: `-1` (end of sample)"** —— 语义是**循环整个样本**。
-
-本仓把未写的 `loop_end` 读成 `0`（`read_u32(&scopes, "loop_end", .., 0)`），
-`reduce_loop_window` 又按 `loop_end <= loop_start ⇒ None` 判死 ⇒ **一个本该延音的长音
-在样本尾被硬切**。
+**"Default: `-1` (end of sample)"** —— 语义是**循环整个样本**。若 WAV 自带 `smpl`
+循环块，规范还要求未写 `loop_start` 时取样本的第一个循环点；本仓现行 `reduce_loop_window`
+（`sfz_instrument.rs:3739-3748`）先看 `sample_loop`，有则用它的 `[start, end)`，没有才用
+`source_end`。旧版把未写的 `loop_end` 读成 `0` 后按 `loop_end <= loop_start ⇒ None` 判死，
+才导致**一个本该延音的长音在样本尾被硬切**。
 
 实测（斜坡样本 0.2 s、输出 0.5 s、`key` 与 `pitch_keycenter` 同为 60 ⇒ `rate = 1`）：
 
-| 夹具 | 修前 `written` | 修后 `written` |
+| 夹具 | 旧版 `written` | 现行 `written` |
 | :--- | ---: | ---: |
 | `loop_mode=no_loop` | 9599 | 9599（不变） |
-| `loop_mode=loop_continuous`（**不写窗口**） | **9599** | **24000** |
+| `loop_mode=loop_continuous`（**不写窗口，且 WAV 无 `smpl`**） | **9599** | **24000** |
 | `loop_mode=loop_continuous loop_start=2400 loop_end=9600` | 24000 | 24000（不变） |
 | `loop_mode=one_shot` | 9599 | 9599（不变） |
 
@@ -195,14 +212,16 @@ exit=137                      # SIGKILL
 
 ### 4.5.2 修法（`reduce_loop_window`，**唯一归约**，三条路同时受益）
 
-| # | 修前 | 修后 | 依据 |
+| # | 旧版 | 现行 | 依据 |
 | :--- | :--- | :--- | :--- |
-| ① | `loop_end == 0` ⇒ 与 `loop_start == 0` 组合成退化窗口 ⇒ **不循环** | `loop_end == 0` **＝ 未指定** ⇒ 窗口尾取 `source_end` | 规范缺省 `-1` |
+| ①a | `loop_end == 0` 且 WAV 有 `smpl` ⇒ 未指定窗口，旧版不循环 | `loop_end == 0` 且 `sample_loop = Some(found)` ⇒ 用样本第一个循环点 `[found.start, found.end)` | 规范：未写 `loop_start` 取样本第一个循环点；落地 `sfz_instrument.rs:3739-3742` |
+| ①b | 无 `smpl` 且 `loop_end == 0` ⇒ 没窗口 | 无 `sample_loop` 时 `loop_end == 0` 仍按规范缺省 **`source_end`**（末端） | 规范缺省 `-1`；`sfz_instrument.rs:3743-3748` |
 | ② | `loop_end > source_end` ⇒ **整条判死** | **钳到** `source_end`（再钳到 `pcm_len`） | `end=-1` 时 `source_end = pcm_len`，与手写 `loop_end = 总帧数` 本就该同解 |
 | ③ | `loop_start` 越界 ⇒ 未检查 | `loop_start >= pcm_len` ⇒ `None`（不循环） | 防回绕第一帧就越界读 |
 
 ⚠ **退化窗口仍然返回 `None`**（判据 `S31` 钉的那一条：`loop_start=100 loop_end=100`
-依旧不循环）—— 本修订⛔ 不碰它。
+依旧不循环）—— 本修订⛔ 不碰它。G1/G2 的逐行落点是
+`sfz_instrument.rs:3739-3742`（样本循环点优先）与 `:3743-3748`（无样本点回退 `source_end`）。
 
 ---
 
@@ -287,7 +306,7 @@ sample_source=in-memory-sine(440Hz)
 | O3 | `held = None` ⇒ **与旧入口逐位相同** | 两条路输出**逐 `f32` 位相等**（带 `attack/decay/sustain` 的夹具） |
 | O4 | **无 `ampeg_*` 也响应 note-off** | `written == held`（⛔ 不是播到样本尾） |
 | O5 | `one_shot` **忽略 note-off** | `written ≈ pcm_len`（播满 4096 帧） |
-| O6 | 轮替**互斥** | `Some(0)=0.310`、`Some(1)=0.155`、`None=0.465`（＝两者之和，旧行为） |
+| O6 | 轮替**互斥** | `Some(0) : Some(1)` 的样本值比 == **2:1**；`None` == 两者浮点**和**（不钉绝对电平） |
 | O7 | **region 级样本** | 同音符两条 `key=` 各取自己的样本，值成 2:1 |
 | O8 | 表里缺该区域 ⇒ **不发声** | `written == 0`，且整段逐位 0 |
 
@@ -297,12 +316,12 @@ sample_source=in-memory-sine(440Hz)
 
 | # | 判据 | 判定量 |
 | :--- | :--- | :--- |
-| L1 | **只写 `loop_mode`** ⇒ 循环整个样本 | `written == 24000`（0.5 s），且 `out[t]` 与 `out[t − 9600]` **逐位相同**（斜坡夹具可逐帧反解下标） |
+| L1 | **只写 `loop_mode`** ⇒ 优先样本循环点；无 `smpl` 才循环整个样本 | `written == 24000`（0.5 s），且 `out[t]` 与 `out[t − 9600]` **逐位相同**（斜坡夹具可逐帧反解下标；夹具 WAV 无 `smpl`） |
 | L2 | `loop_end` 越界 ⇒ **钳位后仍循环** | 与 L1 **逐位相同**（最大差 < 1e-6） |
 | L3 | **反向腿**：`no_loop` 不循环 | `written == 9599`（＝ `pcm_len − 1`） |
 | L4 | **退化窗口不变** | `loop_start=100 loop_end=100` ⇒ `written == 9599`（与 `S31` 同口径） |
 
-### 5.2 采样缺失报告（`crates/yeban-app/tests/sfz_missing_sample_report.rs`，4 条，全绿）
+### 5.2 采样缺失报告（`crates/yeban-app/tests/sfz_missing_sample_report.rs`，5 条，全绿）
 
 | # | 判据 | 判定量 |
 | :--- | :--- | :--- |
@@ -310,6 +329,7 @@ sample_source=in-memory-sine(440Hz)
 | M2 | 全部读到 ⇒ **不报警** | `missing.is_empty()` 且 `describe` 非空 |
 | M3 | `sample=*silence` **不是**缺采样 | `missing` 为空、表里那条 PCM 为空 |
 | M4 | 坏采样**仍然回退**（行为不变） | 回退样本 48 000 帧 / 48 kHz / 非直流 |
+| M5 | 重放区域表失败 ⇒ **显式 `Err`**，⛔ 空表冒充 | `build_region_samples` 返回 `Err(SfzLoadError::Parse)`（判据见同文件 `m5_reparse_failure_is_an_explicit_error_not_an_empty_table`） |
 
 ### 5.3 端到端 release（`crates/yeban-app/tests/sfz_offline_release_export.rs`，1 条，绿）
 
@@ -329,28 +349,28 @@ sample_source=in-memory-sine(440Hz)
 
 ---
 
-## 6. 兼容性（实测，不是推断）
+## 6. 兼容性（历史实测；当前以仓内判据为准）
 
 | 场景 | 结果 |
 | :--- | :--- |
-| 新引擎、`ampeg_release=0` 的 SFZ | 与**旧引擎**产物**逐样本最大差 `0.000e+00`**（md5 `7a52931e…` 两边一致） |
+| 新引擎、`ampeg_release=0` 的 SFZ | 历史记载与旧引擎产物逐样本最大差 `0.000e+00`、md5 `7a52931e…` 两边一致；**仓内无对应 WAV，不可复核** |
 | 旧入口 `render_note_into` / `render_note_into_with_cc` | 代码路径一字未改（只多一层委派），判据 O2/O3 钉住 |
 | 没有 `seq_*` 的音色 | `occurrence` 拿到也不生效（判据条件 `seq_length > 1`） |
 | 有 `seq_*` 的音色 | **会变**（这正是修复目标），旧行为只能由 `occurrence = None` 复现 |
-| 只写 `loop_mode`、不写窗口的音色 | **会变**：从"播完样本就停"变成"循环整个样本"（这正是修复目标） |
+| 只写 `loop_mode`、不写窗口的音色 | **会变**：优先用 WAV `smpl` 的第一个循环点；无 `smpl` 才循环整个样本（这正是修复目标） |
 | 手写 `loop_end > 样本长` 的音色 | **会变**：从"完全不循环"变成"循环到样本尾"（钳位） |
 | 写了显式窗口（`loop_start`/`loop_end` 都在界内）的音色 | **逐位不变**（判据 `S28`/`S30`/`S46`/`S47` 全绿） |
 | `sample=` 读不到 | 渲染**逐位不变**（仍回退正弦），只多一行 `sample-missing:` |
 
 ---
 
-## 7. 创作过程中遇到、但**本次未修**的项（如实登记）
+## 7. 能力边界与**本次未修**项（持续更新）
 
 | # | 项 | 现状 | 为什么不修 / 修的前提 |
 | :--- | :--- | :--- | :--- |
 | 1 | `PreparedSfz::render_block_into`（摊平路径）仍无 note-off | 与离线同源的缺口 | 它的调用方是判据与 MCP 的"一次性试听"，**产品导出不走它**。改它要同时改"逐样本差 = 0"那批判据的夹具前提（模块头已登记：实时侧取 `end_sample = u64::MAX` 才逐位相等） |
-| 2 | `ampeg_dynamic`（语料 **60** 次）/ `ampeg_delay`（**8** 次）未解析 | 静默忽略 | 单独立项：`ampeg_vel2delay` 的靶子就是 `ampeg_delay`，要先补后者才能做前者（台账 §phase-status 已记） |
-| 3 | `off_time` / `fileg_*` / `pitcheg_*` / `pan` | 未做（`direction` 已做） | 模块头"仍未做"清单，需要单独立项 |
+| 2 | `ampeg_dynamic`（语料 **60** 次）/ `ampeg_delay`（**8** 次） | `ampeg_delay` ✅ **已解析并接入**（字段 `yeban-sfz/src/instrument.rs:1357-1363`，解析 `:4166-4170`，引擎 `AmpegParam::Delay` 消费）；`ampeg_dynamic` 解析进 `Region`（`:1370-1376`、`:4172-4180`）；**实时声部路径已消费**（T-FIX-2012515，`32a5c703f`：`=1` 时每块按当前 CC 探针重算，`=0` 时段位不变复用 `AmpegShapeCache` 缓存）；**离线路径仍未消费**（`PreparedRegion` 带上该字段但渲染时不读，离线仍按静态包络参数算），**离线口径下仍按未实现能力保留**。 | `ampeg_vel2delay` 的靶子 `ampeg_delay` 已具备；`ampeg_dynamic` 要接 CC 重算，单独立项（台账 §phase-status 已记） |
+| 3 | `off_time` / `fileg_*` / `pitcheg_*` / `pan` | ✅ **已落地**：`off_time` 字段 `yeban-sfz/src/instrument.rs:1162-1175`、解析 `:3959-3967`，引擎 `PreparedRegion::off_time`／`effective_off_time`（`sfz_instrument.rs:271-287`，判据 `sfz_off_time.rs`）；`fileg_*`/`pitcheg_*` 字段 `:1424-1432`、解析 `:4363`，引擎 `EgRun`／`ModEgRun`（判据 `sfz_eg.rs`）；`pan` 解析 `:4447-4449`，引擎 stage 1 分声道（`sfz_instrument.rs:1011-1027`，判据 `crates/yeban-engine/tests/sfz_instrument.rs::stereo_path_applies_region_pan_at_the_source`） | 原“模块头未做清单”已被后续片覆盖；剩余边界是 `fileg_*`/`pitcheg_*` 的 CC 支（已登记，不属本条） |
 | 4 | 扩展 CC（128–137）的取值语义 | 不声称支持 | `render_note_into_with_cc` 的文档已登记 |
 | 5 | 缺样本 ⇒ 静默回退 440 Hz 正弦 | ✅ **本轮已修报告侧**（`sample-missing:` 行）；回退本身保留 | 改成**硬错误**仍属产品决策（会推翻既有工程的产物字节与一批判据）。正确做法是加 `--strict-samples` 开关，本轮未做 |
 | 6 | `--sfz` 是**整工程一份音色** | 逐轨绑定已有 `--track-sampler <path>` ＋ `--sampler-track <id>`（任务 `#287`） | 不是缺陷，是**发现性**问题：编曲脚本原先不知道这两个开关，才拆成 5 个工程分别渲 |
@@ -358,7 +378,7 @@ sample_source=in-memory-sine(440Hz)
 | 7 | 工程里 clip 挂在**主总线轨**上时会发生什么 | ✅ **已复现并修**：`renderable` filter 掉 master ⇒ 素材全在主总线轨时导出全静音且无提示 | 修法是 `render-empty:` 报告（判据：`!clips.is_empty() \|\| sampler.is_some()`，⛔ 不出假警） |
 | 8 | CLI 无内建"分轨 → 混音 → 母带"链路 | 需外部工具（本次用 Python 自写） | 产品功能缺口，不属引擎 |
 
-> **2026-11-29 就地更正（T-FIX-1629 / ISS-MX1MB2YF-78AE1A）**：6b 行「一次只能装一条轨」已由 `#331` 取代，旧 `Option` ＋ `set_once_string` 仅作历史。当前 `crates/yeban-app/src/cli.rs:1740` 的 `track_sampler` 是 `Vec<PathBuf>`，重复次数与 `--sampler-track` 按出现位置一一配对；每份乐器在同一次提交里一条 `Op::SetTrackSampler`，整批一次撤销；判据 `crates/yeban-app/tests/track_sampler_multi.rs`。本账本其余行不动。
+> **2026-11-29 就地更正（T-FIX-1629 / ISS-MX1MB2YF-78AE1A）**：6b 行「一次只能装一条轨」已由 `#331` 取代，旧 `Option` ＋ `set_once_string` 仅作历史。当前 `crates/yeban-app/src/cli.rs:1809-1811` 的 `track_sampler` 是 `Vec<PathBuf>`，重复次数与 `--sampler-track` 按出现位置一一配对；每份乐器在同一次提交里一条 `Op::SetTrackSampler`，整批一次撤销；判据 `crates/yeban-app/tests/track_sampler_multi.rs`。本账本其余行不动。
 
 ---
 
@@ -366,11 +386,16 @@ sample_source=in-memory-sine(440Hz)
 
 | 文件 | 行数 | 内容 |
 | :--- | ---: | :--- |
-| `crates/yeban-engine/src/sfz_instrument.rs` | +194 | `NoteInputs`、`render_note_with`、`render_note_into_from_samples`、轮替互斥、region 级样本、note-off、`one_shot` 忽略 note-off、无包络的零长释放 |
-| `crates/yeban-app/src/sfz_load.rs` | +296 | `build_region_samples`（共享 `Arc` 表）、`occurrences_of`、`with_shared_samples`、`ensure_rendered` 的 note-off ＋ 按需扩容、`render_block` 的窗口上限放开 |
-| `crates/yeban-app/src/render_core.rs` | +52 | 共享样本表在循环外建一次；`sample-missing:` 与 `render-empty:` 两条报告 |
+| `crates/yeban-engine/src/sfz_instrument.rs` | +258 | `NoteInputs`、`render_note_with`、`render_note_into_from_samples`、轮替互斥、region 级样本、note-off、`one_shot` 忽略 note-off、无包络的零长释放 |
+| `crates/yeban-app/src/sfz_load.rs` | +280 | `build_region_samples`（`Result<RegionSampleTable, SfzLoadError>` ＋ 共享 `Arc` 表）、`occurrences_of`、`with_shared_samples`、`ensure_rendered` 的 note-off ＋ 按需扩容、`render_block` 的窗口上限放开 |
+| `crates/yeban-app/src/render_core.rs` | +60 | 共享样本表在循环外建一次；`sample-missing:` 与 `render-empty:` 两条报告 |
+| `crates/yeban-app/src/cli.rs` | 接线（无独立 delta） | `--track-sampler` 为 `Vec<PathBuf>`（`:1809-1811`），按出现位置与 `--sampler-track` 配对；`apply_track_samplers` 整批提交 |
 | `crates/yeban-engine/tests/sfz_offline_note_off.rs` | +275（新） | 判据 O1～O8 |
 | `crates/yeban-engine/tests/sfz_loop_defaults.rs` | +134（新） | 判据 L1～L4（循环缺省与钳位） |
 | `crates/yeban-app/tests/sfz_offline_release_export.rs` | +278（新） | 判据 E1～E4（端到端：导出的字节里能听见释放段） |
-| `crates/yeban-app/tests/sfz_missing_sample_report.rs` | +194（新） | 判据 M1～M4（`missing` 清单与回退行为） |
+| `crates/yeban-app/tests/sfz_missing_sample_report.rs` | +194（新） | 判据 M1～M5（`missing` 清单、回退行为、重放失败显式 Err） |
 | `docs/ledger/sfz-offline-parity-notes.md` | 本文件 | 事故复盘、根因、修法、判据、未修项 |
+
+> **行数口径（M1）**：前三行 `+258` / `+280` / `+60` 是**原始提交 numstat 的 insertions**，
+> 不是当前 HEAD 的 `git diff` 行数；原账本没有保留对应 deletions，故不把这三项写成
+> `insertions/deletions` 比值。测试行是新增文件行数，口径与实现文件不同。
