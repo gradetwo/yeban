@@ -9805,34 +9805,57 @@ pub fn apply_meters(ui: &MainWindow, snapshot: &MeterSnapshot) {
         snapshot.tracks.len(),
         "电平数组必须与轨道数组等长（否则 .slint 按下标取会串到别的轨道）"
     );
-    let peaks = snapshot.peak_labels();
-    if !update_string_model_in_place(&ui.get_track_meter_peaks(), &peaks) {
-        ui.set_track_meter_peaks(strings(&peaks));
+    let stale = snapshot.stale;
+    if !update_model_in_place(
+        &ui.get_track_meter_peaks(),
+        &snapshot.tracks,
+        |c, t| c.as_str() == if stale { "--" } else { t.peak_label.as_str() },
+        |t| SharedString::from(if stale { "--" } else { t.peak_label.as_str() }),
+    ) {
+        ui.set_track_meter_peaks(strings(&snapshot.peak_labels()));
     }
-    let rmss = snapshot.rms_labels();
-    if !update_string_model_in_place(&ui.get_track_meter_rmss(), &rmss) {
-        ui.set_track_meter_rmss(strings(&rmss));
+    if !update_model_in_place(
+        &ui.get_track_meter_rmss(),
+        &snapshot.tracks,
+        |c, t| c.as_str() == if stale { "--" } else { t.rms_label.as_str() },
+        |t| SharedString::from(if stale { "--" } else { t.rms_label.as_str() }),
+    ) {
+        ui.set_track_meter_rmss(strings(&snapshot.rms_labels()));
     }
-    let levels = snapshot.levels();
-    if !update_f32_model_in_place(&ui.get_track_meter_levels(), &levels) {
-        ui.set_track_meter_levels(lengths(&levels));
+    if !update_model_in_place(
+        &ui.get_track_meter_levels(),
+        &snapshot.tracks,
+        |c, t| c.to_bits() == t.level.to_bits(),
+        |t| t.level,
+    ) {
+        ui.set_track_meter_levels(lengths(&snapshot.levels()));
     }
-    ui.set_meter_stale(snapshot.stale);
-    let overs = snapshot.overs();
-    if !update_bool_model_in_place(&ui.get_track_meter_overs(), &overs) {
-        ui.set_track_meter_overs(booleans(&overs));
+    if ui.get_meter_stale() != stale {
+        ui.set_meter_stale(stale);
+    }
+    if !update_model_in_place(
+        &ui.get_track_meter_overs(),
+        &snapshot.tracks,
+        |c, t| *c == t.over,
+        |t| t.over,
+    ) {
+        ui.set_track_meter_overs(booleans(&snapshot.overs()));
     }
     {
         use std::sync::atomic::{AtomicBool, Ordering};
         static SEEN_NONZERO: AtomicBool = AtomicBool::new(false);
         if !SEEN_NONZERO.load(Ordering::Relaxed) {
-            let non_zero = levels.iter().filter(|v| **v > 0.001).count();
+            let non_zero = snapshot.tracks.iter().filter(|t| t.level > 0.001).count();
             if non_zero > 0 {
-                let peak = levels.iter().copied().fold(0.0_f32, f32::max);
+                let peak = snapshot
+                    .tracks
+                    .iter()
+                    .map(|t| t.level)
+                    .fold(0.0_f32, f32::max);
                 SEEN_NONZERO.store(true, Ordering::Relaxed);
                 eprintln!(
                     "[yeban-app] 电平：首次非零读数 {non_zero}/{} 条，最大 {peak:.3}",
-                    levels.len()
+                    snapshot.tracks.len()
                 );
             }
         }
@@ -10907,12 +10930,26 @@ pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState)
 /// 把**引擎的**走带读数注入界面（`playing` 显示态 + 时间码 + 走带光标位置）。
 pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     let running = reading.state.is_running();
-    ui.set_playing(running);
-    ui.set_is_playing(running);
-    let tc = transport_timecode(ui, reading.position_ticks);
-    ui.set_timecode(tc.clone().into());
-    ui.set_timecode_text(tc.into());
-    ui.set_playhead_ticks(i32::try_from(reading.position_ticks).unwrap_or(i32::MAX));
+    if ui.get_playing() != running {
+        ui.set_playing(running);
+    }
+    if ui.get_is_playing() != running {
+        ui.set_is_playing(running);
+    }
+    let next_ticks = i32::try_from(reading.position_ticks).unwrap_or(i32::MAX);
+    let ticks_changed = ui.get_playhead_ticks() != next_ticks;
+    if ticks_changed {
+        ui.set_playhead_ticks(next_ticks);
+    }
+    if ticks_changed || ui.get_timecode().is_empty() {
+        let tc = SharedString::from(transport_timecode(ui, reading.position_ticks));
+        if ui.get_timecode() != tc {
+            ui.set_timecode(tc.clone());
+        }
+        if ui.get_timecode_text() != tc {
+            ui.set_timecode_text(tc);
+        }
+    }
 }
 
 /// ⭐ T-FIX-2012370：启动路径恢复保存的播放头。
@@ -31528,10 +31565,18 @@ pub fn pencil_attempt_for_selected_with_base(
     if active_tool != i32::from(PENCIL_TOOL_DIGIT) {
         return Err(PencilRefusal::NotPencil);
     }
-    let view = ViewState::from_project(project).map_err(|_| PencilRefusal::NoProjection)?;
-    let plan = view
-        .pencil_plan_with_base(scroll_x, x, y, grid_ticks, base_pitch)
-        .ok_or(PencilRefusal::NoPlan)?;
+    crate::bridge::bar_length_ticks(project.time_signature)
+        .map_err(|_| PencilRefusal::NoProjection)?;
+    let plan = crate::bridge::pencil_plan_for_zoom(
+        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+        yeban_model::ids::PPQ,
+        scroll_x,
+        x,
+        y,
+        grid_ticks,
+        base_pitch,
+    )
+    .ok_or(PencilRefusal::NoPlan)?;
     let track =
         crate::bridge::display_track(project, selected).ok_or(PencilRefusal::NoDisplayedTrack)?;
     let triples: Vec<(u64, u64, yeban_model::EntityId)> = track
@@ -31912,10 +31957,18 @@ fn auto_pencil_ops_for_selected_with_base(
     grid_ticks: u64,
     base_pitch: u8,
 ) -> Result<(AutoRollNoteInsert, u8), PencilRefusal> {
-    let view = ViewState::from_project(project).map_err(|_| PencilRefusal::NoProjection)?;
-    let plan = view
-        .pencil_plan_with_base(scroll_x, pos.0, pos.1, grid_ticks, base_pitch)
-        .ok_or(PencilRefusal::NoPlan)?;
+    crate::bridge::bar_length_ticks(project.time_signature)
+        .map_err(|_| PencilRefusal::NoProjection)?;
+    let plan = crate::bridge::pencil_plan_for_zoom(
+        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+        yeban_model::ids::PPQ,
+        scroll_x,
+        pos.0,
+        pos.1,
+        grid_ticks,
+        base_pitch,
+    )
+    .ok_or(PencilRefusal::NoPlan)?;
     let pitch = plan.pitch;
     let note = yeban_model::MidiNote::new(
         yeban_model::EntityId::new(),
@@ -31925,19 +31978,18 @@ fn auto_pencil_ops_for_selected_with_base(
     );
     let inserted = build_roll_note_insert_ops(project, selected_track, selected_clip, note)
         .map_err(|_| PencilRefusal::NoDisplayedTrack)?;
-    let target_clip_id = inserted.ops.iter().find_map(|op| match op {
-        yeban_model::ops::Op::AddNote { clip_id, .. } => Some(clip_id),
+    let target_add = inserted.ops.iter().find_map(|op| match op {
+        yeban_model::ops::Op::AddNote { clip_id, note, .. } => Some((clip_id, note)),
         _ => None,
     });
-    if let Some(target_clip_id) = target_clip_id {
-        let target_clip_id = target_clip_id.to_canonical_string();
-        if view.notes.iter().any(|note| {
-            note.clip_id.as_str() == target_clip_id.as_str()
-                && note.pitch == plan.pitch
-                && note.start_tick == plan.start_tick
-        }) {
-            return Err(PencilRefusal::NoteAlreadyExists);
-        }
+    if let Some((target_clip_id, added_note)) = target_add
+        && let Some(entry) = project.clip_pool.get(target_clip_id)
+        && let Some(notes) = entry.content.notes()
+        && notes.values().any(|existing| {
+            existing.pitch == added_note.pitch && existing.start_tick == added_note.start_tick
+        })
+    {
+        return Err(PencilRefusal::NoteAlreadyExists);
     }
     Ok((inserted, pitch))
 }
@@ -34233,7 +34285,7 @@ fn begin_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f32
         return false;
     }
     if !port
-        .with_project(|project| ViewState::from_project(project).is_ok())
+        .with_project(|project| crate::bridge::bar_length_ticks(project.time_signature).is_ok())
         .unwrap_or(false)
     {
         return false;

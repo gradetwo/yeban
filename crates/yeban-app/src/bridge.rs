@@ -784,14 +784,15 @@ impl ViewState {
         grid_ticks: u64,
         base_pitch: u8,
     ) -> Option<NotePlan> {
-        let lane = lane_at_y(y)?;
-        let pitch = pitch_for_lane_with_base(lane, base_pitch)?;
-        let start_tick = self.snapped_tick_at(scroll_x, x, grid_ticks);
-        Some(NotePlan {
-            start_tick,
-            pitch,
-            duration_ticks: self.ppq,
-        })
+        pencil_plan_for_zoom(
+            self.ticks_per_pixel,
+            self.ppq,
+            scroll_x,
+            x,
+            y,
+            grid_ticks,
+            base_pitch,
+        )
     }
 
     /// `[UI-NOTE-003]` **铅笔的决策**（使用默认基准音高 [`PITCH_LANE_BASE`]）。
@@ -834,6 +835,33 @@ impl ViewState {
         let tick = px_to_tick(px as u32, self.ticks_per_pixel).unwrap_or(0);
         snap_tick(tick, grid_ticks)
     }
+}
+
+/// 不构造整工程 [`ViewState`] 的 $O(1)$ 铅笔落点计算。
+#[must_use]
+pub fn pencil_plan_for_zoom(
+    ticks_per_pixel: u64,
+    ppq: u64,
+    scroll_x: f32,
+    x: f32,
+    y: f32,
+    grid_ticks: u64,
+    base_pitch: u8,
+) -> Option<NotePlan> {
+    let lane = lane_at_y(y)?;
+    let pitch = pitch_for_lane_with_base(lane, base_pitch)?;
+    let px = scroll_x.max(0.0) + x.max(0.0);
+    let start_tick = if !px.is_finite() || px > u32::MAX as f32 {
+        0
+    } else {
+        let tick = px_to_tick(px as u32, ticks_per_pixel).unwrap_or(0);
+        snap_tick(tick, grid_ticks)
+    };
+    Some(NotePlan {
+        start_tick,
+        pitch,
+        duration_ticks: ppq,
+    })
 }
 
 /// `[UI-NOTE-002/003]` 把 tick **吸附**到网格：四舍五入到最近的 `grid_ticks` 倍数。
