@@ -56,6 +56,12 @@ fn fresh_dispatcher() -> (Dispatcher, String) {
 }
 
 /// 走真实 `tools/call` 管线，返回成功响应的 `data`。
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -> Value {
     let line = json!({
         "jsonrpc": "2.0",
@@ -132,9 +138,9 @@ fn commit_model_is_self_described_per_category() {
     let track = open_seeded(&mut dispatcher, &auth, &scratch);
 
     // ① 提案（缺省）⇒ `proposal`，且"必须再去 merge"这句话由 `pendingMerge` 同向印证。
-    let proposal = call(
-        &mut dispatcher,
-        &auth,
+    let proposal = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section("Verse", json!({})),
     );
@@ -142,9 +148,9 @@ fn commit_model_is_self_described_per_category() {
     assert_eq!(proposal["pendingMerge"], json!(true), "{proposal}");
 
     // ② 提案 + `autoMerge` ⇒ `proposalAutoMerged`（同一次调用里已经合并完了）。
-    let auto_merged = call(
-        &mut dispatcher,
-        &auth,
+    let auto_merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section("Chorus", json!({"autoMerge": true})),
     );
@@ -157,7 +163,7 @@ fn commit_model_is_self_described_per_category() {
 
     // ③ 只读查询 ⇒ `none`；但同一回执必须另给**工程级**提交历史，
     // 否则客户端会把 `none` 误读成"工程没有提交"（T-FIX-1976）。
-    let query = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    let query = mcp!(dispatcher, auth, "yeban_query_project", json!({}));
     assert_eq!(query[COMMIT_MODEL_KEY], json!("none"), "{query}");
     let query_history = query["historyCommits"]
         .as_u64()
@@ -169,9 +175,9 @@ fn commit_model_is_self_described_per_category() {
         .as_str()
         .expect("提案必须带身份")
         .to_owned();
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id}),
     );
@@ -179,9 +185,9 @@ fn commit_model_is_self_described_per_category() {
     assert_eq!(merged[COMMIT_MODEL_KEY], json!("direct"), "{merged}");
 
     // ⑤ 直接提交的自动化编辑 ⇒ `direct`。
-    let automation = call(
-        &mut dispatcher,
-        &auth,
+    let automation = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_automation",
         json!({
             "trackId": track,
@@ -197,7 +203,7 @@ fn commit_model_is_self_described_per_category() {
 
     // ⑤-b 编辑之后紧接 query：`commitModel` 仍是"本次调用"的 `none`，
     // 但 `historyCommits` 必须随工程提交历史前进 —— 两者不再互相冒充。
-    let after_edit = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    let after_edit = mcp!(dispatcher, auth, "yeban_query_project", json!({}));
     assert_eq!(after_edit[COMMIT_MODEL_KEY], json!("none"), "{after_edit}");
     let after_history = after_edit["historyCommits"]
         .as_u64()
@@ -209,9 +215,9 @@ fn commit_model_is_self_described_per_category() {
 
     // ⑤-c save 的 `commitModel: none` 与 `historyCommits` 并排出现时，
     // 前者只表示"本次调用不产生提交"，后者是工程级读数；二者口径必须一致。
-    let saved = call(
-        &mut dispatcher,
-        &auth,
+    let saved = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({"force": true}),
     );
@@ -223,7 +229,7 @@ fn commit_model_is_self_described_per_category() {
     );
 
     // ⑥ 撤销移动的是工程头，没有"下一步去合并" ⇒ `direct`。
-    let undo = call(&mut dispatcher, &auth, "yeban_undo", json!({"steps": 1}));
+    let undo = mcp!(dispatcher, auth, "yeban_undo", json!({"steps": 1}));
     assert_eq!(undo[COMMIT_MODEL_KEY], json!("direct"), "{undo}");
 
     println!(
@@ -254,22 +260,22 @@ fn non_proposal_receipts_do_not_promise_a_merge_step() {
     let for_each: [(&str, Value); 3] = [
         (
             "yeban_query_project",
-            call(&mut dispatcher, &auth, "yeban_query_project", json!({})),
+            mcp!(dispatcher, auth, "yeban_query_project", json!({})),
         ),
         (
             "yeban_query_engine_state",
-            call(
-                &mut dispatcher,
-                &auth,
+            mcp!(
+                dispatcher,
+                auth,
                 "yeban_query_engine_state",
                 json!({"trackId": track}),
             ),
         ),
         (
             "yeban_edit_automation",
-            call(
-                &mut dispatcher,
-                &auth,
+            mcp!(
+                dispatcher,
+                auth,
                 "yeban_edit_automation",
                 json!({
                     "trackId": track,
@@ -292,13 +298,13 @@ fn non_proposal_receipts_do_not_promise_a_merge_step() {
 
     // 上面那条例外本身：清单是 `none`（它自己一条提交都不产生），但**照旧**带说明性的
     // `mergeTool` ⇒ 这条既有契约不因本票改变（`ADR-0032` D1 的"⛔ 不改任何既有键的含义"）。
-    call(
-        &mut dispatcher,
-        &auth,
+    mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section("Bridge", json!({})),
     );
-    let list = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let list = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     assert_eq!(list[COMMIT_MODEL_KEY], json!("none"), "{list}");
     assert_eq!(
         list["openCount"],
@@ -361,9 +367,9 @@ fn dry_run_preview_does_not_claim_a_commit_model() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_seeded(&mut dispatcher, &auth, &scratch);
 
-    let preview = call(
-        &mut dispatcher,
-        &auth,
+    let preview = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section("Intro", json!({"dryRun": true})),
     );

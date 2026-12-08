@@ -53,6 +53,12 @@ fn dispatcher() -> (Dispatcher, String, YebanProjectV1) {
 }
 
 /// 走 `tools/call` 并返回带内 `ToolResponse`（成功或领域失败）。
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -> Value {
     let line = json!({
         "jsonrpc": "2.0",
@@ -193,9 +199,9 @@ fn transpose_clip_expands_into_one_move_per_note_in_a_single_batch() {
         "夹具片段必须至少两个音符, 否则测不到展开: {rows:?}"
     );
 
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),
@@ -253,9 +259,9 @@ fn every_note_moves_in_pitch_and_nothing_moves_in_time() {
     let before = read_back(&auth, &mut dispatcher, &clip);
     assert_eq!(before.len(), rows.len(), "读数口径必须与夹具一致");
 
-    call(
-        &mut dispatcher,
-        &auth,
+    mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),
@@ -299,9 +305,9 @@ fn one_undo_step_reverts_the_whole_transposition() {
     let (track, clip, _) = midi_target(&project);
     let before = read_back(&auth, &mut dispatcher, &clip);
 
-    call(
-        &mut dispatcher,
-        &auth,
+    mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),
@@ -313,7 +319,7 @@ fn one_undo_step_reverts_the_whole_transposition() {
     let moved = read_back(&auth, &mut dispatcher, &clip);
     assert_ne!(moved, before, "夹具必须先真的改动, 否则本判据测的是空气");
 
-    let undone = call(&mut dispatcher, &auth, "yeban_undo", json!({}));
+    let undone = mcp!(dispatcher, auth, "yeban_undo", json!({}));
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         read_back(&auth, &mut dispatcher, &clip),
@@ -334,9 +340,9 @@ fn an_out_of_range_note_rejects_the_whole_batch_without_partial_apply() {
     let highest = rows.iter().map(|row| row.pitch).max().expect("非空");
     let delta: i8 = if highest > 0 { 127 } else { -128 };
 
-    let rejected = call(
-        &mut dispatcher,
-        &auth,
+    let rejected = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),
@@ -522,7 +528,7 @@ fn absent_auto_merge_on_edit_notes_proposes_without_merging() {
         if let Some(value) = auto_merge {
             arguments["autoMerge"] = json!(value);
         }
-        let response = call(&mut dispatcher, &auth, "yeban_edit_notes", arguments);
+        let response = mcp!(dispatcher, auth, "yeban_edit_notes", arguments);
         assert_eq!(response["status"], "success", "{label}: {response}");
         signatures.push(merge_shape_signature(&response));
         assert_eq!(
@@ -534,7 +540,7 @@ fn absent_auto_merge_on_edit_notes_proposes_without_merging() {
         // 替调用方剥掉 `data` ⇒ 同一行代码在那边读得到、在这边读不到，
         // 2026-10-30 run `40983157377` 唯一一条红就是这么来的）。
         // `list_proposals` 的载荷在 `data` 下：`{proposals, openCount, totalCount, …}`。
-        let list = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+        let list = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
         assert_eq!(
             list["data"]["proposals"]
                 .as_array()
@@ -610,9 +616,9 @@ fn absent_create_on_edit_notes_edits_the_existing_clip_without_new_material() {
     );
     let pool_before = read_project(&auth, &mut dispatcher).clip_pool.len();
 
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),
@@ -659,9 +665,9 @@ fn absent_placement_on_edit_notes_leaves_the_timeline_untouched() {
     );
     let before_notes = read_back(&auth, &mut dispatcher, &clip);
 
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),
@@ -696,9 +702,9 @@ fn absent_merge_commit_message_on_edit_notes_falls_back_to_the_proposal_id() {
     let (mut dispatcher, auth, project) = dispatcher();
     let (track, clip, _) = midi_target(&project);
 
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track.to_canonical_string(),

@@ -45,6 +45,12 @@ fn fresh_dispatcher() -> (Dispatcher, String) {
     (dispatcher, auth)
 }
 
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -> Value {
     let line = json!({
         "jsonrpc": "2.0",
@@ -96,9 +102,9 @@ fn existing_yeban_target_is_refused_and_bytes_are_untouched() {
     fs::write(&victim, b"victim-project-bytes").expect("写受害工程");
     let before = fs::read(&victim).expect("读受害工程");
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_render_master",
         json!({
             "path": victim.display().to_string(),
@@ -122,9 +128,9 @@ fn wrong_render_extension_is_refused() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_new(&mut dispatcher, &auth, &active);
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_render_master",
         json!({
             "path": output.display().to_string(),
@@ -149,9 +155,9 @@ fn symlink_to_project_is_refused_and_project_bytes_are_untouched() {
     symlink(&active, &link).expect("建符号链接");
     let before = fs::read(&active).expect("读工程");
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_render_master",
         json!({
             "path": link.display().to_string(),
@@ -175,9 +181,9 @@ fn legal_wav_export_still_succeeds() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_new(&mut dispatcher, &auth, &active);
 
-    let rendered = call(
-        &mut dispatcher,
-        &auth,
+    let rendered = mcp!(
+        dispatcher,
+        auth,
         "yeban_render_master",
         json!({
             "path": output.display().to_string(),
@@ -206,9 +212,9 @@ fn save_as_to_existing_project_still_conflicts_and_bytes_are_untouched() {
     fs::write(&target, b"existing-sentinel").expect("写既有目标");
     let before = fs::read(&target).expect("读既有目标");
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({
             "path": target.display().to_string(),
@@ -235,9 +241,9 @@ fn create_and_save_as_require_the_yeban_extension() {
     open_new(&mut dispatcher, &auth, &active);
 
     let bad_create = scratch.join("new.mp3");
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": bad_create.display().to_string(), "create": true }),
     );
@@ -245,9 +251,9 @@ fn create_and_save_as_require_the_yeban_extension() {
     assert!(!bad_create.exists(), "新建被拒时不许造文件");
 
     let bad_save_as = scratch.join("copy.wav");
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "path": bad_save_as.display().to_string(), "force": true }),
     );
@@ -268,9 +274,9 @@ fn stems_manifest_symlink_to_project_is_refused_before_rendering() {
     fs::create_dir_all(&out_dir).expect("建分轨目录");
     symlink(&active, out_dir.join("stems-manifest.json")).expect("manifest 符号链接");
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_export_stems",
         json!({ "outDir": out_dir.display().to_string() }),
     );
@@ -297,9 +303,9 @@ fn ara_render_without_active_project_refuses_protected_target_before_session_loo
     let (mut dispatcher, auth) = fresh_dispatcher();
 
     // 没有活跃工程，会话 id 也不存在；门必须先于会话查找拒绝危险落点。
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_ara_render",
         json!({
             "sessionId": "ara-999",
@@ -322,9 +328,9 @@ fn save_as_to_a_new_yeban_path_still_succeeds() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     let active_bytes = open_new(&mut dispatcher, &auth, &active);
 
-    let saved = call(
-        &mut dispatcher,
-        &auth,
+    let saved = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "path": target.display().to_string() }),
     );
@@ -346,9 +352,9 @@ fn stems_out_dir_cannot_be_a_project_or_lock_file() {
     let active_bytes = open_new(&mut dispatcher, &auth, &active);
     fs::write(&lock, b"lock-sentinel").expect("写锁文件");
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_export_stems",
         json!({ "outDir": active.display().to_string() }),
     );
@@ -359,9 +365,9 @@ fn stems_out_dir_cannot_be_a_project_or_lock_file() {
         "outDir 撞工程拒绝后字节不变"
     );
 
-    let failed = call(
-        &mut dispatcher,
-        &auth,
+    let failed = mcp!(
+        dispatcher,
+        auth,
         "yeban_export_stems",
         json!({ "outDir": lock.display().to_string() }),
     );

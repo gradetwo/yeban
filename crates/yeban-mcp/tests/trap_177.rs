@@ -45,6 +45,12 @@ fn dispatcher() -> (Dispatcher, String, yeban_model::YebanProjectV1) {
 }
 
 /// 走 `tools/call` 并返回带内 `ToolResponse`（成功或领域失败）。
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -> Value {
     let line = json!({
         "jsonrpc": "2.0",
@@ -98,9 +104,9 @@ fn add_track_no_longer_needs_a_clip_id() {
     let (mut dispatcher, auth, project) = dispatcher();
     let (track_id, _clip_id) = track_and_clip(&project);
     let before = dispatcher.domain().proposal_count();
-    let response = call(
-        &mut dispatcher,
-        &auth,
+    let response = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         add_track_arguments(&track_id.to_canonical_string()),
     );
@@ -127,7 +133,7 @@ fn the_old_call_with_a_clip_id_still_works() {
     let before = dispatcher.domain().proposal_count();
     let mut arguments = add_track_arguments(&track_id.to_canonical_string());
     arguments["clipId"] = Value::from(clip_id.to_canonical_string());
-    let response = call(&mut dispatcher, &auth, "yeban_edit_notes", arguments);
+    let response = mcp!(dispatcher, auth, "yeban_edit_notes", arguments);
     assert_eq!(response["status"], "success", "{response}");
     assert_eq!(
         dispatcher.domain().proposal_count(),
@@ -146,9 +152,9 @@ fn the_old_call_with_a_clip_id_still_works() {
 fn add_track_non_string_track_id_names_the_ops_index() {
     let (mut dispatcher, auth, project) = dispatcher();
     let (track_id, _clip_id) = track_and_clip(&project);
-    let response = call(
-        &mut dispatcher,
-        &auth,
+    let response = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -203,9 +209,9 @@ fn kinds_that_read_the_envelope_clip_report_a_loud_missing_error() {
     ];
     for (kind, op) in cases {
         let proposals_before = dispatcher.domain().proposal_count();
-        let response = call(
-            &mut dispatcher,
-            &auth,
+        let response = mcp!(
+            dispatcher,
+            auth,
             "yeban_edit_notes",
             json!({"trackId": track_id.to_canonical_string(), "ops": [op]}),
         );
@@ -256,9 +262,9 @@ fn a_missing_clip_id_message_names_the_delete_own_clip_id_escape_hatch() {
         .to_canonical_string();
 
     // 负面腿：`delete` 没自带、顶层也没给 ⇒ 拒绝，且文案说出两条路。
-    let missing = call(
-        &mut dispatcher,
-        &auth,
+    let missing = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -291,9 +297,9 @@ fn a_missing_clip_id_message_names_the_delete_own_clip_id_escape_hatch() {
     );
 
     // 正面腿：`delete` 条目自带 `clipId`、顶层**不给** ⇒ 通过（报告 §四 B-4）。
-    let owned = call(
-        &mut dispatcher,
-        &auth,
+    let owned = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -311,7 +317,7 @@ fn a_clip_id_is_ignored_by_kinds_that_do_not_read_it() {
     let (track_id, _clip_id) = track_and_clip(&project);
     let mut arguments = add_track_arguments(&track_id.to_canonical_string());
     arguments["clipId"] = Value::from("not-a-ulid-and-nobody-reads-it");
-    let response = call(&mut dispatcher, &auth, "yeban_edit_notes", arguments);
+    let response = mcp!(dispatcher, auth, "yeban_edit_notes", arguments);
     assert_eq!(
         response["status"], "success",
         "不读 `clipId` 的形态必须**接受但忽略**（不解析 ULID）: {response}"
@@ -382,9 +388,9 @@ fn the_published_fields_enum_is_the_parser_whitelist() {
 #[test]
 fn an_unknown_field_selector_is_refused_loudly() {
     let (mut dispatcher, auth, _project) = dispatcher();
-    let response = call(
-        &mut dispatcher,
-        &auth,
+    let response = mcp!(
+        dispatcher,
+        auth,
         "yeban_query_project",
         json!({"fields": ["notAField"]}),
     );
@@ -417,9 +423,9 @@ fn the_undo_cursor_and_the_undo_readback_are_the_same_number() {
     let (track_id, clip_id) = track_and_clip(&project);
 
     // 先造一条**已合并**的提交（一次 `add` 音符）。
-    let proposal = call(
-        &mut dispatcher,
-        &auth,
+    let proposal = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -432,25 +438,20 @@ fn the_undo_cursor_and_the_undo_readback_are_the_same_number() {
         .as_str()
         .expect("提案 id")
         .to_owned();
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id, "commitMessage": "trap-177 merge"}),
     );
     assert_eq!(merged["status"], "success", "{merged}");
 
     // 读数 ①：合并之后（1 条可撤销）。
-    let state = call(
-        &mut dispatcher,
-        &auth,
-        "yeban_query_engine_state",
-        json!({}),
-    );
+    let state = mcp!(dispatcher, auth, "yeban_query_engine_state", json!({}),);
     let cursor_one = state["data"]["session"]["undoCursor"]
         .as_u64()
         .expect("undoCursor");
-    let undo_read = call(&mut dispatcher, &auth, "yeban_undo", json!({"steps": 1}));
+    let undo_read = mcp!(dispatcher, auth, "yeban_undo", json!({"steps": 1}));
     let undoable_one = undo_read["data"]["before"]["undoable"]
         .as_u64()
         .expect("before.undoable");
@@ -464,18 +465,13 @@ fn the_undo_cursor_and_the_undo_readback_are_the_same_number() {
     // 上面那次是**真的**撤销（不是 dryRun），断言它确实生效。
     assert_eq!(undo_read["status"], "success", "{undo_read}");
     // 撤完之后再读：两处都必须是 0。
-    let state = call(
-        &mut dispatcher,
-        &auth,
-        "yeban_query_engine_state",
-        json!({}),
-    );
+    let state = mcp!(dispatcher, auth, "yeban_query_engine_state", json!({}),);
     let cursor_zero = state["data"]["session"]["undoCursor"]
         .as_u64()
         .expect("undoCursor");
-    let undo_read = call(
-        &mut dispatcher,
-        &auth,
+    let undo_read = mcp!(
+        dispatcher,
+        auth,
         "yeban_undo",
         json!({"steps": 1, "dryRun": true}),
     );
@@ -500,9 +496,9 @@ fn the_undo_cursor_and_the_undo_readback_are_the_same_number() {
 fn proposal_not_found_lists_the_known_proposals() {
     let (mut dispatcher, auth, project) = dispatcher();
     let (track_id, clip_id) = track_and_clip(&project);
-    let proposal = call(
-        &mut dispatcher,
-        &auth,
+    let proposal = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -515,9 +511,9 @@ fn proposal_not_found_lists_the_known_proposals() {
         .expect("提案 id")
         .to_owned();
     let bogus = "01J8ZQ0000000000000000C177";
-    let response = call(
-        &mut dispatcher,
-        &auth,
+    let response = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": bogus, "commitMessage": "trap-177 bad merge"}),
     );
@@ -670,9 +666,9 @@ fn tracks_devices_and_sampler_are_selectable_without_full_tracks() {
         .values()
         .find(|track| !track.devices.is_empty())
         .expect("样本工程必须有一条带设备的轨");
-    let response = call(
-        &mut dispatcher,
-        &auth,
+    let response = mcp!(
+        dispatcher,
+        auth,
         "yeban_query_project",
         json!({"fields": ["tracks.devices", "tracks.sampler"], "limit": 1}),
     );

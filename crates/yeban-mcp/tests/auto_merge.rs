@@ -54,6 +54,12 @@ fn fresh_dispatcher() -> (Dispatcher, String) {
 }
 
 /// 走真实 `tools/call` 管线。
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -> Value {
     let line = json!({
         "jsonrpc": "2.0",
@@ -96,9 +102,9 @@ fn auto_merge_lands_in_one_call() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_fresh(&mut dispatcher, &auth, &scratch);
 
-    let data = call(
-        &mut dispatcher,
-        &auth,
+    let data = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         json!({
             "sectionName": "Verse",
@@ -136,7 +142,7 @@ fn auto_merge_lands_in_one_call() {
          `list_proposals` 只列 open，不会在这条历史里给出 status"
     );
 
-    let list = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let list = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     // `list_proposals` 的既有口径是**只列未合并（open）的提案**
     // （`note: "当前没有未合并的提案。"`），合并后的那条只在计数里留痕。
     // ⇒ 自动合并成功的机械读数 = openCount 归零 + totalCount 仍算这条历史。
@@ -171,9 +177,9 @@ fn default_shape_is_unchanged_without_auto_merge() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_fresh(&mut dispatcher, &auth, &scratch);
 
-    let data = call(
-        &mut dispatcher,
-        &auth,
+    let data = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         json!({"sectionName": "Chorus", "stylePreset": "pop", "materialSource": "theory", "bars": 2}),
     );
@@ -204,9 +210,9 @@ fn default_shape_is_unchanged_without_auto_merge() {
 
     // 手动 merge 仍然是唯一落盘路径，且语义与既有判据一致。
     let proposal_id = data["proposal"]["proposalId"].as_str().unwrap();
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id}),
     );
@@ -224,9 +230,9 @@ fn dry_run_writes_nothing_even_with_auto_merge() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_fresh(&mut dispatcher, &auth, &scratch);
 
-    let dry = call(
-        &mut dispatcher,
-        &auth,
+    let dry = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         json!({
             "sectionName": "Bridge",
@@ -244,7 +250,7 @@ fn dry_run_writes_nothing_even_with_auto_merge() {
         "预览必须如实说这一步会顺带合并: {dry}"
     );
 
-    let list = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let list = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     assert_eq!(
         list["proposals"]
             .as_array()
@@ -261,9 +267,9 @@ fn merge_commit_message_passes_through() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_fresh(&mut dispatcher, &auth, &scratch);
 
-    let data = call(
-        &mut dispatcher,
-        &auth,
+    let data = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         json!({
             "sectionName": "Outro",
@@ -295,9 +301,9 @@ fn absent_merge_commit_message_falls_back_to_the_proposal_id_default() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_fresh(&mut dispatcher, &auth, &scratch);
 
-    let data = call(
-        &mut dispatcher,
-        &auth,
+    let data = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         json!({
             "sectionName": "Outro",
@@ -334,9 +340,9 @@ fn the_broadcast_merge_slot_validates_the_real_auto_merge_receipt() {
     let (mut dispatcher, auth) = fresh_dispatcher();
     open_fresh(&mut dispatcher, &auth, &scratch);
 
-    let data = call(
-        &mut dispatcher,
-        &auth,
+    let data = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         json!({
             "sectionName": "Bridge",
@@ -406,9 +412,9 @@ fn the_broadcast_merge_slot_validates_the_real_auto_merge_receipt() {
         .as_str()
         .expect("提案回执必须回显 proposalId")
         .to_owned();
-    let again = call(
-        &mut dispatcher,
-        &auth,
+    let again = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id, "commitMessage": "重复合并"}),
     );
