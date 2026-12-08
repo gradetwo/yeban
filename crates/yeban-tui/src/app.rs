@@ -964,6 +964,15 @@ pub struct SceneReadout {
     pub name: String,
 }
 
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+}
+
 pub struct App {
     /// 当前工程文档（`UndoPort` 当前版的镜像：每次提交/撤销后从端口刷新）。
     pub project: YebanProjectV1,
@@ -1925,9 +1934,7 @@ impl App {
 
     /// 查看器翻页：`delta` 为页数，负数向上；夹在 `0..=max_start`。
     pub fn scroll_log_view(&mut self, pages: isize) {
-        let Some(view) = self.log_view.as_mut() else {
-            return;
-        };
+        let view = some_or_return!(self.log_view.as_mut());
         let max_start = self.log.len().saturating_sub(LOG_PAGE_SIZE);
         let step = LOG_PAGE_SIZE as isize * pages;
         let next = (view.offset as isize)
@@ -1938,9 +1945,7 @@ impl App {
 
     /// 查看器逐行滚动（`j`/`k`）。
     pub fn scroll_log_view_lines(&mut self, delta: isize) {
-        let Some(view) = self.log_view.as_mut() else {
-            return;
-        };
+        let view = some_or_return!(self.log_view.as_mut());
         let max_start = self.log.len().saturating_sub(LOG_PAGE_SIZE);
         let next = (view.offset as isize)
             .saturating_add(delta)
@@ -3103,12 +3108,8 @@ impl App {
 
     /// 切换选中轨静音（GUI 裸 `M`）。
     pub fn toggle_mute(&mut self) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&id) else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&id));
         let (old_mute, name) = (track.mute, track.name.clone());
         let state = if old_mute { "取消静音" } else { "静音" };
         self.commit_edit(
@@ -3124,12 +3125,8 @@ impl App {
 
     /// 切换选中轨独奏（GUI 裸 `S`）。
     pub fn toggle_solo(&mut self) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&id) else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&id));
         let (old_solo, name) = (track.solo, track.name.clone());
         let state = if old_solo { "取消独奏" } else { "独奏" };
         self.commit_edit(
@@ -3147,12 +3144,8 @@ impl App {
     /// 值域与 GUI 推子同一套夹紧（`FADER_MIN_DB..=FADER_MAX_DB` / `-1.0..=1.0`）。
     /// 提交走 `Op::SetParam`（与 GUI 混音台推子松手同一条路径）。
     pub fn nudge_mixer(&mut self, param: MixerParam, direction: i32) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&id) else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&id));
         let (target, old_val, new_val, what) = match param {
             MixerParam::Volume => {
                 let next = (track.volume_db + direction as f32 * 1.0).clamp(
@@ -3380,9 +3373,7 @@ impl App {
 
     /// 从框选锚点/游标重算选中集（唯一写者）。
     fn refresh_visual_selection(&mut self) {
-        let Some(visual) = self.visual else {
-            return;
-        };
+        let visual = some_or_return!(self.visual);
         if visual.notes {
             let grid = yeban_app::host::ROLL_SNAP_GRID_TICKS.max(1);
             let (tick_a, tick_b) = (
@@ -3437,12 +3428,8 @@ impl App {
     /// 与 GUI 同一条口径：当前值按位已是 `0.0` ⇒ 不提交（静默无操作，只记
     /// 一行「已是中性值」）；否则一次 `Op::SetParam` 到 0.0，可撤销。
     pub fn reset_mixer_param(&mut self, param: MixerParam) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&id) else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&id));
         let (target, current, what) = match param {
             MixerParam::Volume => (
                 AutomationTarget::TrackVolume { track_id: id },
@@ -3507,12 +3494,8 @@ impl App {
     ///
     /// 越界（无此宏）或值不在 `0.0..=1.0` ⇒ 响亮拒绝，工程不动。
     pub fn set_macro(&mut self, macro_index: usize, value: f32) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&id) else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&id));
         let Some(macro_parameter) = track.macros.get(macro_index) else {
             self.log_line(format!(
                 "宏号 `{macro_index}` 越界：当前工程选中轨只有 {} 个宏",
@@ -3575,12 +3558,8 @@ impl App {
     ///
     /// 越界（无此格）⇒ 响亮拒绝，工程不动。走 `Op::SetDeviceBypassed`，可撤销。
     pub fn toggle_device_bypass(&mut self, slot: usize) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&id) else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&id));
         let Some(device) = track.devices.get(slot) else {
             self.log_line(format!(
                 "设备槽 `{}` 越界：当前工程选中轨只有 {} 个设备",
@@ -3636,9 +3615,7 @@ impl App {
     /// 应用预制到选中轨（GUI 预制库「应用」与 MCP `yeban_apply_preset` 的同一条
     /// `preset::build_apply_ops`，缺省五类；`:preset apply <id>`）。
     pub fn preset_apply(&mut self, preset_id: &str) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
         let embedded = match self.embedded_preset_table() {
             Ok(table) => table,
             Err(message) => {
@@ -3694,9 +3671,7 @@ impl App {
     /// `yeban_save_preset` 的同一条 `build_save_preset` + `write_user_preset_file`，
     /// `:preset save <名>`；整轨快照，缺省不覆盖，同名响亮拒绝）。
     pub fn preset_save(&mut self, name: &str) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
         let (preset, path, _) = match yeban_mcp::domain::preset::build_save_preset(
             &self.project,
             &id,
@@ -3724,9 +3699,7 @@ impl App {
     /// 旁通 / 恢复选中轨当前预制的处理（GUI 预制库「旁通当前轨预制」与 MCP
     /// `yeban_preset_bypass` 的同一条 `build_bypass_ops`，`:preset bypass on|off`）。
     pub fn preset_bypass(&mut self, bypassed: bool) {
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
+        let id = some_or_return!(self.selected_track_id());
         let embedded = match self.embedded_preset_table() {
             Ok(table) => table,
             Err(message) => {
@@ -3905,9 +3878,7 @@ impl App {
     /// 拒绝口径：目标/任一成员越出显示轨范围（含主总线）、任一成员片段类型
     /// 与目标轨不符、源摆放已消失、提交被模型拒绝。拒绝时工程不动，高亮还原。
     fn commit_clip_move_to_track(&mut self) {
-        let Some(session) = self.clip_move_target.take() else {
-            return;
-        };
+        let session = some_or_return!(self.clip_move_target.take());
         let target_row = self.selected;
         let display_ids = self.project.display_track_ids();
         let Some(target_track) = display_ids.get(target_row).copied() else {
@@ -4157,9 +4128,7 @@ impl App {
             self.log_line("剪贴板为空：先 Ctrl+C 复制片段".to_owned());
             return;
         }
-        let Some(track_id) = self.selected_track_id() else {
-            return;
-        };
+        let track_id = some_or_return!(self.selected_track_id());
         if track_id == self.project.master_bus_track_id {
             self.log_line("主总线不接收粘贴".to_owned());
             return;
@@ -4274,9 +4243,7 @@ impl App {
             self.log_line("光标处无片段：先把光标移到片段上".to_owned());
             return;
         };
-        let Some(entry) = self.project.clip_pool.get(&placement.clip_id) else {
-            return;
-        };
+        let entry = some_or_return!(self.project.clip_pool.get(&placement.clip_id));
         if !matches!(entry.content, ClipContent::Midi { .. }) {
             self.log_line("光标处片段不是 MIDI 片段，无音符可编辑".to_owned());
             return;
@@ -4741,9 +4708,7 @@ impl App {
             }
             BrowserRow::Timbre(timbre) => self.browser_apply_timbre(timbre),
             BrowserRow::Device { id, name, .. } => {
-                let Some(track_id) = self.selected_track_id() else {
-                    return;
-                };
+                let track_id = some_or_return!(self.selected_track_id());
                 let params = self
                     .project
                     .tracks
@@ -4755,12 +4720,8 @@ impl App {
                 ));
             }
             BrowserRow::Effect(effect) => {
-                let Some(track_id) = self.selected_track_id() else {
-                    return;
-                };
-                let Some(track) = self.project.tracks.get(&track_id) else {
-                    return;
-                };
+                let track_id = some_or_return!(self.selected_track_id());
+                let track = some_or_return!(self.project.tracks.get(&track_id));
                 match bridge::device_insert_ops_on(Some(track), effect) {
                     Ok(ops) => {
                         let label = effect.display_name();
@@ -4780,12 +4741,8 @@ impl App {
 
     /// 浏览器「音色」行的应用（T-FIX-2002052）。
     fn browser_apply_timbre(&mut self, timbre: BrowserTimbre) {
-        let Some(track_id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&track_id) else {
-            return;
-        };
+        let track_id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&track_id));
         // 总线轨没有自己的乐器（与 MCP `build_apply_ops` 的 instrument 类
         // 拒绝同一口径）；效果仍可装（走「效果」区，与 GUI 主总线设备腿同理）。
         if matches!(track.kind, TrackKind::AuxReturn | TrackKind::Master) {
@@ -4844,9 +4801,7 @@ impl App {
     /// 合成器且无绑定时报"无需改动"。已有**非默认**乐器设备时响亮拒绝，
     /// ⛔ 不静默拆掉用户调过的乐器（先在「设备」区按 `Delete` 删掉它再换）。
     fn browser_assign_synth(&mut self, track_id: EntityId) {
-        let Some(track) = self.project.tracks.get(&track_id) else {
-            return;
-        };
+        let track = some_or_return!(self.project.tracks.get(&track_id));
         if track.sampler.is_none()
             && track
                 .devices
@@ -4913,12 +4868,8 @@ impl App {
             );
             return;
         };
-        let Some(track_id) = self.selected_track_id() else {
-            return;
-        };
-        let Some(track) = self.project.tracks.get(&track_id) else {
-            return;
-        };
+        let track_id = some_or_return!(self.selected_track_id());
+        let track = some_or_return!(self.project.tracks.get(&track_id));
         match bridge::device_remove_ops_on(Some(track), id) {
             Ok(ops) => {
                 self.commit_edit(
@@ -5070,9 +5021,7 @@ impl App {
         let Some(ListView::Automation { selected, .. }) = self.list_view else {
             return;
         };
-        let Some(point) = self.automation_points().get(selected).copied() else {
-            return;
-        };
+        let point = some_or_return!(self.automation_points().get(selected).copied());
         let bar_ticks = self.bar_ticks().max(1);
         self.cursor_bar = usize::try_from(point.tick / bar_ticks).unwrap_or(usize::MAX);
     }
@@ -5165,9 +5114,7 @@ impl App {
         else {
             return;
         };
-        let Some(track) = self.project.tracks.get(&track_id) else {
-            return;
-        };
+        let track = some_or_return!(self.project.tracks.get(&track_id));
         let Some(placement) = track.clips.get(&placement_id) else {
             self.log_line("视图的摆放已不存在：Esc 返回后重开".to_owned());
             return;
@@ -6480,9 +6427,7 @@ impl App {
             self.log_line("先开自动化视图（p 音量 / P 声相），再改值".to_owned());
             return;
         };
-        let Some(kind) = self.automation_kind() else {
-            return;
-        };
+        let kind = some_or_return!(self.automation_kind());
         let next = readout.effective_value + kind.step(self.automation_domain()) * (steps as f32);
         self.set_automation_value(next);
     }
@@ -8147,9 +8092,7 @@ impl App {
                 self.log_line("光标处无片段可改名".to_owned());
                 return;
             };
-            let Some(entry) = self.project.clip_pool.get(&placement.clip_id) else {
-                return;
-            };
+            let entry = some_or_return!(self.project.clip_pool.get(&placement.clip_id));
             self.rename = Some(entry.name.clone());
             self.rename_target = Some(RenameTarget::Clip(placement.clip_id));
             self.mode = Mode::Insert;
