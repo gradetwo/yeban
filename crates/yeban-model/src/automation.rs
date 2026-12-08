@@ -272,9 +272,7 @@ impl AutomationLane {
         // 能到首点或之后 ⇒ `low` 必然存在。
         let low = low.expect("tick >= first.tick 时 low 必存在");
         // 没有下一 tick（含 `T == u64::MAX`）：保持末 tick 胜者的值（不外推）。
-        let Some(high) = high else {
-            return Some(low.value);
-        };
+        let high = some_or_return!(high, Some(low.value));
         Some(interpolate(&low, &high, tick))
     }
 
@@ -567,9 +565,7 @@ impl YebanProjectV1 {
         tick: u64,
     ) -> Result<Option<f32>, ModelError> {
         target.validate_against(self)?;
-        let Some(lane) = self.automation_lane(target) else {
-            return Ok(None);
-        };
+        let lane = some_or_return!(self.automation_lane(target), Ok(None));
         if !lane.read_enabled {
             return Ok(None);
         }
