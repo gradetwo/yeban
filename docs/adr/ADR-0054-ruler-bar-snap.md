@@ -25,14 +25,16 @@ Normative 两份文档（架构 / 路线图）里**没有**"点击标尺是否�
 
 ## 决定
 
-**D1（已落地）**：标尺点击先换算成 tick，再吸附到**最近的小节线**；网格值 = 投影自己的
-`ViewState::bar_length_ticks`（`bridge::bar_length_ticks(project.time_signature)`），
-⛔ 不在宿主重算拍号。吸附实现复用 `bridge::snap_tick`，因此与铅笔 / 剪刀 / 移动**同一个**
-吸附口径：
+**D1（已落地）**：标尺点击先换算成 tick，再吸附到**最近的小节线**。网格值不再只有
+`ViewState::bar_length_ticks` 一条路径：活尖端 `wire_ruler_seek` 优先取
+`ViewState::bar_grid` 投影出的逐小节边界 `ViewState::bar_ticks`，该数组由模型层
+`BarGrid` 逐段解析后得到，⛔ 不在宿主重算拍号。吸附实现是
+`yeban_model::bar_grid::snap_to_bar`，因此变拍号工程也按真实小节线取整：
 
 1. 向**最近**的网格线取整；
-2. **平局向更晚的一侧**（`grid_ticks` 为偶数时存在正中间，`snap_tick` 的文档与判据都钉了这一点）；
-3. `bar_length_ticks == 0`（坏投影值）⇒ **不吸附**，原样返回（`snap_tick` 的零网格语义）；
+2. **平局向更晚的一侧**（`snap_to_bar` 的文档与判据都钉了这一点；恒速兼容路径的
+   `bridge::snap_tick` 同口径，但不再是所有入口的唯一裁决处）；
+3. `bar_ticks` 为空（无可用小节边界）⇒ **不吸附**，按像素列原样返回 tick；
 4. 吸附发生在**夹右缘之前**：`min(span_ticks)` 是最后一步，因此点在网格右缘之右仍落在
    `bar_positions.len() × bar_length_ticks`，⛔ 不把光标送去没画网格的地方。
 
@@ -40,10 +42,19 @@ Normative 两份文档（架构 / 路线图）里**没有**"点击标尺是否�
 
 | 入口 | 落点 | 判据 |
 | :--- | :--- | :--- |
-| 指针按下（`ruler-seek`） | 最近小节线 | ⑦ |
+| 指针按下（`ruler-seek`） | 最近小节线；`ruler_seek_tick_on_grid` 读 `bar_ticks` 走 `snap_to_bar` | ⑦ |
 | 按住拖动（`moved`，与按下同一条回调） | 每个移动事件按同一网格连续定位 | ⑧ |
-| 屏读「上一 / 下一小节」（increment / decrement） | `current ± 1 × bar_length_ticks`，夹 `[0, span]` | ⑨ |
-| 屏读「定位到第 N 小节」（SetValue） | `(N − 1) × bar_length_ticks`，N **1 起**，夹 `span` | ⑨ |
+| 屏读「上一 / 下一小节」（increment / decrement） | 变拍号走 `ruler_step_tick_grid`；恒速走 `ruler_step_tick` 的 `current ± 1 × bar_length_ticks`，均夹 `[0, span]` | ⑨ |
+| 屏读「定位到第 N 小节」（SetValue） | 变拍号走 `ruler_seek_tick_from_meter_map`；恒速走 `ruler_seek_tick_from_text` 的 `(N − 1) × bar_length_ticks`，N **1 起**，夹 `span` | ⑨ |
+
+**SetValue 时间码（T-FIX-1127）**：屏读器对 `ruler-seek-bar` 的 `SetValue` 不只接受 1 起
+小节号 `N`，也接受 `BBB.BB.TTT` 时间码（与卷帘走带光标 `accessible-value` 互逆）。变拍号
+工程走 `ruler_seek_tick_from_meter_map`，恒速路径走 `ruler_seek_tick_from_text`；非法文本
+⇒ 不发送定位命令并响亮提示，⛔ 不静默当 0。
+
+仅当 `bar_grid` 为空时才回退到 `bar_length_ticks` + `bridge::snap_tick` 的兼容单网格口径。
+活尖端实现里，`wire_ruler_seek` 的指针回调在 `bar_ticks` 为空时按像素列原样返回 tick
+（不吸附）；旧纯函数 `ruler_seek_tick` 仍保留该兼容换算，但不在该回调的调用链上。
 
 ## 代价（必须有）
 
@@ -53,8 +64,10 @@ Normative 两份文档（架构 / 路线图）里**没有**"点击标尺是否�
 2. **右缘与吸附的先后是决定**。先把 tick 吸到"最近线"再夹右缘，与"先夹后吸"在最后一格
    附近差一个小节。选前者是为了与判据 ④（点出网格右缘 ⇒ 夹在右缘）共存：真实窗口里
    "右缘之右"的点击列必须先被吸附拉回，再夹。
-3. **平局向上**是 `snap_tick` 的既有裁决，不是本片新选的；若人类要"平局向下"，改的是
-   `bridge::snap_tick` 一处，所有吸附入口一起变（⛔ 回归到某个调用方）。
+3. **平局向上不再由一处统一裁决**：变拍号工程的指针吸附走 `snap_to_bar`，其平局规则
+   写在模型层 `bar_grid`；步进 `ruler_step_tick_grid` 直接取小节起点，不存在平局；
+   恒速兼容路径的 `bridge::snap_tick` 仍按自己的平局口径。改 `bridge::snap_tick` 一处
+   只影响仍走它的入口，⛔ 不会再连带改变其它吸附入口。
 4. **拖动会连续发 `SeekTicks`**：每个 `moved` 事件一条命令（判据 ⑧ 只钉"按下一 + 移动 + 松手
    ⇒ 日志加两条"，不钉中间事件数）。引擎侧的 seek 是廉价的位置写，⛔ 不重建快照；
    但**每像素一个事件**的量级意味着长距离快速拖动会产生一串定位 —— 与"逐 tick 定位"同量级。
