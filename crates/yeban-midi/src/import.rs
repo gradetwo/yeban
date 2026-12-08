@@ -709,13 +709,13 @@ pub fn placement_extension(
         })
         .unwrap_or(0);
     let required = existing_end.max(dest_imported_end);
-    let Some(placement) = project
-        .tracks
-        .get(&dest_track_id)
-        .and_then(|track| track.clips.values().find(|p| p.clip_id == dest_clip_id))
-    else {
-        return (0, required, None);
-    };
+    let placement = some_or_return!(
+        project
+            .tracks
+            .get(&dest_track_id)
+            .and_then(|track| track.clips.values().find(|p| p.clip_id == dest_clip_id)),
+        (0, required, None)
+    );
     let target = placement.duration_ticks;
     let op = (required > target).then_some(Op::SetClipPlacementDuration {
         track_id: dest_track_id,
@@ -5107,12 +5107,8 @@ pub mod metadata_adoption_tests {
                 if placement.muted {
                     continue;
                 }
-                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                    continue;
-                };
-                let Some(pool) = entry.content.notes() else {
-                    continue;
-                };
+                let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+                let pool = some_or_continue!(entry.content.notes());
                 for n in pool.values() {
                     expected.push((
                         placement.start_tick.saturating_add(n.start_tick),
