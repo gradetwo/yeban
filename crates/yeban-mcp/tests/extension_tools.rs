@@ -82,6 +82,12 @@ fn bearer(dispatcher: &Dispatcher) -> String {
 }
 
 /// 一次 `tools/call` 的 `ToolResponse`（`result` 里的 JSON 对象）。
+macro_rules! call_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call_tool(&mut $d, $name, serde_json::json!({ $($tt)* }))
+    };
+}
+
 fn call_tool(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value {
     let auth = bearer(dispatcher);
     let line = serde_json::json!({
@@ -106,6 +112,12 @@ fn call_tool(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value
 /// 刻意**只**回这两个标量：判据要断言的是"坏参数走既有的 `-32602`、不是新码"，
 /// 而 `jsonrpc::ErrorObject` **没有** `to_value`（`Id::to_value` 才是那个名字）——
 /// 与其在这里再拼一份 JSON 形状（那是第 N 份会漂移的表示），不如不要它。
+macro_rules! call_raw_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call_tool_raw(&mut $d, $name, serde_json::json!({ $($tt)* }))
+    };
+}
+
 fn call_tool_raw(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> (u16, Option<i64>) {
     let auth = bearer(dispatcher);
     let line = serde_json::json!({
@@ -448,16 +460,10 @@ fn automation_write_lands_in_the_project_and_undo_restores_byte_for_byte() {
     let before = project_bytes(&dispatcher);
     let commits_before = dispatcher.domain().commit_count();
 
-    let written = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let written = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "TrackVolume",
             "ticks": [1920],
-            "point": {"tick": 1920, "value": -18.0, "curve": "SCurve"},
-        }),
-    );
+            "point": {"tick": 1920, "value": -18.0, "curve": "SCurve"},);
     assert_eq!(written["status"], "success", "{written}");
     assert_eq!(written["data"]["applied"], true);
     assert_eq!(written["data"]["written"]["existed"], false);
@@ -484,11 +490,7 @@ fn automation_write_lands_in_the_project_and_undo_restores_byte_for_byte() {
     assert_eq!(lane_points, 3, "原有两个点 + 新写的一个");
 
     // 逆操作：`yeban_undo` 之后**逐字节**回到写之前的工程。
-    let undone = call_tool(
-        &mut dispatcher,
-        "yeban_undo",
-        serde_json::json!({"steps": 1}),
-    );
+    let undone = call_json!(dispatcher, "yeban_undo", "steps": 1);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(project_bytes(&dispatcher), before, "撤销必须逐字节回退");
     // ⚠ 撤销**只移动游标, 不回退提交图谱**（`Plan::commit_delta` 对 Undo/Redo 恒为 0）:
@@ -509,11 +511,7 @@ fn automation_write_lands_in_the_project_and_undo_restores_byte_for_byte() {
     );
 
     // 重做再把同一个点写回来（同一实现、同一载荷）。
-    let redone = call_tool(
-        &mut dispatcher,
-        "yeban_redo",
-        serde_json::json!({"steps": 1}),
-    );
+    let redone = call_json!(dispatcher, "yeban_redo", "steps": 1);
     assert_eq!(redone["status"], "success", "{redone}");
     assert_eq!(project_bytes(&dispatcher), after, "重做必须逐字节复原");
 }
@@ -559,29 +557,18 @@ fn direct_edits_are_authored_by_the_mcp_edit_origin_in_the_persisted_log() {
     let audio_path = write_audio_fixture("origin-log", &audio);
 
     // 两次**直接编辑**（都不创建提案）：写一个自动化点 + 导入一份音频。
-    let edit = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let edit = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "TrackVolume",
-            "point": {"tick": 1920, "value": -18.0, "curve": "SCurve"},
-        }),
-    );
+            "point": {"tick": 1920, "value": -18.0, "curve": "SCurve"},);
     assert_eq!(edit["status"], "success", "{edit}");
     // 判据 ⑤（来源 → 审计显示）：响应里的来源块必须点名新变体，且不再出现借来的名字。
     assert_eq!(edit["data"]["origin"]["kind"], "McpEdit", "{edit}");
     assert_eq!(edit["data"]["origin"]["author"], "yeban-mcp", "{edit}");
     assert_ne!(edit["data"]["origin"]["kind"], "AutomationRecord");
 
-    let imported = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0",
+    let imported = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0",
             "name": "Kick",
-            "path": audio_path.display().to_string(),
-        }),
-    );
+            "path": audio_path.display().to_string(),);
     assert_eq!(imported["status"], "success", "{imported}");
     assert_eq!(
         dispatcher.domain().commit_count(),
@@ -590,11 +577,7 @@ fn direct_edits_are_authored_by_the_mcp_edit_origin_in_the_persisted_log() {
     );
 
     // 落盘 —— 作者标签的权威形态在 `history.dag` 里。
-    let saved = call_tool(
-        &mut dispatcher,
-        "yeban_save_project",
-        serde_json::json!({"force": true}),
-    );
+    let saved = call_json!(dispatcher, "yeban_save_project", "force": true);
     assert_eq!(saved["status"], "success", "{saved}");
 
     let rows = persisted_origins(&path);
@@ -686,15 +669,10 @@ fn import_audio_registers_a_clip_and_undo_restores_byte_for_byte() {
     let path = write_audio_fixture("import", &bytes);
     let expected_hash = AssetHash::of_bytes(&bytes);
 
-    let imported = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0",
+    let imported = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0",
             "name": "Kick",
             "path": path.display().to_string(),
-            "gainDb": -1.5,
-        }),
-    );
+            "gainDb": -1.5,);
     assert_eq!(imported["status"], "success", "{imported}");
     assert_eq!(imported["data"]["created"], true);
     assert_eq!(imported["data"]["clip"]["asset"], expected_hash.as_str());
@@ -736,11 +714,7 @@ fn import_audio_registers_a_clip_and_undo_restores_byte_for_byte() {
     );
 
     // 逆操作逐字节回退工程（CAS 池的字节不是 Op 的载荷，见响应里的 notes）。
-    let undone = call_tool(
-        &mut dispatcher,
-        "yeban_undo",
-        serde_json::json!({"steps": 1}),
-    );
+    let undone = call_json!(dispatcher, "yeban_undo", "steps": 1);
     assert_eq!(undone["status"], "success", "{undone}");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -788,16 +762,10 @@ fn fade_is_refused_on_midi_and_accepted_on_audio_through_the_tool_boundary() {
         .id;
 
     // (a) MIDI + fade ⇒ 结构化拒绝。
-    let refused = call_tool(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let refused = call_json!(dispatcher, "yeban_edit_notes", "trackId": track.to_canonical_string(),
             "clipId": midi.to_canonical_string(),
             "ops": [],
-            "placement": {"durationTicks": 960, "fadeInTicks": 10, "fadeOutTicks": 20},
-        }),
-    );
+            "placement": {"durationTicks": 960, "fadeInTicks": 10, "fadeOutTicks": 20},);
     assert_eq!(
         refused["error"]["code"], "INVALID_PARAMETER_RANGE",
         "{refused}"
@@ -818,16 +786,10 @@ fn fade_is_refused_on_midi_and_accepted_on_audio_through_the_tool_boundary() {
     );
 
     // (b) 阴性对照：同一个 MIDI 片段、不给 fade ⇒ 提案成功。
-    let plain = call_tool(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let plain = call_json!(dispatcher, "yeban_edit_notes", "trackId": track.to_canonical_string(),
             "clipId": midi.to_canonical_string(),
             "ops": [],
-            "placement": {"durationTicks": 960},
-        }),
-    );
+            "placement": {"durationTicks": 960},);
     assert_eq!(plain["status"], "success", "{plain}");
     assert_eq!(plain["data"]["pendingMerge"], true, "{plain}");
     // 撤掉这条提案，免得它影响下面音频那一段的读数。
@@ -835,34 +797,20 @@ fn fade_is_refused_on_midi_and_accepted_on_audio_through_the_tool_boundary() {
         .as_str()
         .expect("proposalId")
         .to_owned();
-    let rejected = call_tool(
-        &mut dispatcher,
-        "yeban_reject_proposal",
-        serde_json::json!({"proposalId": proposal, "reason": "阴性对照用"}),
-    );
+    let rejected = call_json!(dispatcher, "yeban_reject_proposal", "proposalId": proposal, "reason": "阴性对照用");
     assert_eq!(rejected["status"], "success", "{rejected}");
 
     // (c) 音频 + fade ⇒ 提案成功、合并后工程里真的带值。
-    let accepted = call_tool(
-        &mut dispatcher,
-        "yeban_edit_notes",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let accepted = call_json!(dispatcher, "yeban_edit_notes", "trackId": track.to_canonical_string(),
             "clipId": audio.to_canonical_string(),
             "ops": [],
-            "placement": {"durationTicks": 4800, "fadeInTicks": 200, "fadeOutTicks": 200},
-        }),
-    );
+            "placement": {"durationTicks": 4800, "fadeInTicks": 200, "fadeOutTicks": 200},);
     assert_eq!(accepted["status"], "success", "{accepted}");
     let proposal = accepted["data"]["proposal"]["proposalId"]
         .as_str()
         .expect("proposalId")
         .to_owned();
-    let merged = call_tool(
-        &mut dispatcher,
-        "yeban_merge_proposal",
-        serde_json::json!({"proposalId": proposal, "commitMessage": "#439 audio fade"}),
-    );
+    let merged = call_json!(dispatcher, "yeban_merge_proposal", "proposalId": proposal, "commitMessage": "#439 audio fade");
     assert_eq!(merged["status"], "success", "{merged}");
     let placement = dispatcher
         .domain()
@@ -891,11 +839,7 @@ fn import_audio_accepts_a_pool_asset_and_respects_the_pcm_budget() {
         .expect("登记资产");
     assert_eq!(hash, AssetHash::of_bytes(&bytes));
 
-    let imported = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick", "assetHash": hash.as_str()}),
-    );
+    let imported = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick", "assetHash": hash.as_str());
     assert_eq!(imported["status"], "success", "{imported}");
     assert_eq!(imported["data"]["source"]["kind"], "assetPool");
     assert_eq!(
@@ -918,14 +862,9 @@ fn import_audio_accepts_a_pool_asset_and_respects_the_pcm_budget() {
     // `symphonia-format-riff` 的 `DataChunk::parse`。
     let huge_declared = wav_with_declared_len(48_000, &[0, 0, 0, 0], Some(3_000_000_000));
     let huge_path = write_audio_fixture("huge", &huge_declared);
-    let refused = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0",
+    let refused = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0",
             "name": "Huge",
-            "path": huge_path.display().to_string(),
-        }),
-    );
+            "path": huge_path.display().to_string(),);
     assert_eq!(refused["status"], "error", "{refused}");
     assert_eq!(refused["error"]["code"], "INVALID_PARAMETER_RANGE");
     assert_eq!(refused["error"]["data"]["budget"], true);
@@ -954,11 +893,8 @@ fn engine_state_reads_three_single_sources() {
     dispatcher.domain_mut().session_mut().seek_ticks(3_840);
     dispatcher.domain_mut().session_mut().play();
 
-    let reported = call_tool(
-        &mut dispatcher,
-        "yeban_query_engine_state",
-        serde_json::json!({"trackId": track.to_canonical_string()}),
-    );
+    let reported =
+        call_json!(dispatcher, "yeban_query_engine_state", "trackId": track.to_canonical_string());
     assert_eq!(reported["status"], "success", "{reported}");
     // 采样率：工程的 `audio_config.sample_rate`（唯一来源）。
     assert_eq!(reported["data"]["engine"]["sampleRate"], 48_000);
@@ -1010,11 +946,7 @@ fn engine_state_reads_three_single_sources() {
             yeban_model::samples::filled_project_assets(),
         )
         .expect("换一份工程");
-    let after = call_tool(
-        &mut dispatcher,
-        "yeban_query_engine_state",
-        serde_json::json!({"trackId": changed_track.to_canonical_string()}),
-    );
+    let after = call_json!(dispatcher, "yeban_query_engine_state", "trackId": changed_track.to_canonical_string());
     assert_eq!(after["data"]["engine"]["sampleRate"], 44_100);
     assert_eq!(
         after["data"]["engine"]["sampleRateMatchesMirror"], false,
@@ -1040,11 +972,8 @@ fn engine_state_is_read_only_and_never_touches_the_session_or_the_mirror() {
     let session_before: SessionRuntimeState = dispatcher.domain().session().clone();
     let commits_before = dispatcher.domain().commit_count();
 
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_query_engine_state",
-        serde_json::json!({"trackId": track.to_canonical_string()}),
-    );
+    let _ =
+        call_json!(dispatcher, "yeban_query_engine_state", "trackId": track.to_canonical_string());
     assert_eq!(dispatcher.domain().project_digest(), digest_before);
     assert_eq!(dispatcher.domain().commit_count(), commits_before);
     assert_eq!(dispatcher.domain().session(), &session_before);
@@ -1281,111 +1210,63 @@ fn bad_and_unknown_parameters_only_use_codes_inside_d25() {
     let mut dispatcher = dispatcher_with_project(project);
 
     // 未知 lane（别名）⇒ INVALID_PARAMETER_RANGE。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({"trackId": track.to_canonical_string(), "lane": "trackVolume"}),
-    );
+    let response = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(), "lane": "trackVolume");
     let data = assert_in_band_code(&response, ErrorCode::InvalidParameterRange);
     assert_eq!(data["field"], "lane");
     assert!(data["allowed"].is_array(), "必须告诉调用方合法取值: {data}");
 
     // SendGain 缺 edgeId ⇒ INVALID_PARAMETER_RANGE。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({"trackId": track.to_canonical_string(), "lane": "SendGain"}),
-    );
+    let response = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(), "lane": "SendGain");
     let _ = assert_in_band_code(&response, ErrorCode::InvalidParameterRange);
 
     // 未知曲线名 ⇒ INVALID_PARAMETER_RANGE。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let response = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "TrackVolume",
-            "point": {"tick": 0, "value": 0.0, "curve": "sCurve"},
-        }),
-    );
+            "point": {"tick": 0, "value": 0.0, "curve": "sCurve"},);
     let _ = assert_in_band_code(&response, ErrorCode::InvalidParameterRange);
 
     // 值越出泳道取值域 ⇒ OUT_OF_RANGE。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let response = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "TrackVolume",
-            "point": {"tick": 0, "value": 99.0},
-        }),
-    );
+            "point": {"tick": 0, "value": 99.0},);
     let _ = assert_in_band_code(&response, ErrorCode::OutOfRange);
 
     // 不存在的音轨 ⇒ TRACK_NOT_FOUND。
     let ghost = EntityId::new().to_canonical_string();
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({"trackId": ghost, "lane": "TrackVolume"}),
-    );
+    let response =
+        call_json!(dispatcher, "yeban_edit_automation", "trackId": ghost, "lane": "TrackVolume");
     let _ = assert_in_band_code(&response, ErrorCode::TrackNotFound);
 
     // 设备插槽越界 ⇒ INDEX_OUT_OF_BOUNDS。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let response = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "DeviceParam",
-            "slotIndex": 9,
-        }),
-    );
+            "slotIndex": 9,);
     let _ = assert_in_band_code(&response, ErrorCode::IndexOutOfBounds);
 
     // 资产不在池里 ⇒ ENTITY_NOT_FOUND。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick", "assetHash": AssetHash::of_bytes(b"nope").as_str()}),
-    );
+    let response = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick", "assetHash": AssetHash::of_bytes(b"nope").as_str());
     let data = assert_in_band_code(&response, ErrorCode::EntityNotFound);
     assert_eq!(data["reason"], "assetNotInPool");
 
     // 两个来源都不给 / 都给 ⇒ INVALID_PARAMETER_RANGE（形状非法）。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick"}),
-    );
+    let response =
+        call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick");
     assert_eq!(
         assert_in_band_code(&response, ErrorCode::InvalidParameterRange)["reason"],
         "sourceMissing"
     );
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick", "assetHash": "00".repeat(32), "path": "/tmp/x.wav"}),
-    );
+    let response = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick", "assetHash": "00".repeat(32), "path": "/tmp/x.wav");
     assert_eq!(
         assert_in_band_code(&response, ErrorCode::InvalidParameterRange)["reason"],
         "sourceAmbiguous"
     );
 
     // 磁盘文件不存在 ⇒ FILE_NOT_FOUND；不是音频 ⇒ RENDER_FAILED（+ 分类）。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick", "path": "/definitely/not/here/kick.wav"}),
-    );
+    let response = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick", "path": "/definitely/not/here/kick.wav");
     let _ = assert_in_band_code(&response, ErrorCode::FileNotFound);
 
     let not_audio = write_audio_fixture("notaudio", b"definitely not audio");
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick", "path": not_audio.display().to_string()}),
-    );
+    let response = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick", "path": not_audio.display().to_string());
     let data = assert_in_band_code(&response, ErrorCode::RenderFailed);
     assert!(data["decodeError"].is_string(), "{data}");
     if let Some(parent) = not_audio.parent() {
@@ -1393,22 +1274,12 @@ fn bad_and_unknown_parameters_only_use_codes_inside_d25() {
     }
 
     // 参数形状错（类型不对 / 拼错的键）走既有 JSON-RPC 码（-32602），**不**是新码。
-    let (status, code) = call_tool_raw(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({"trackId": track.to_canonical_string(), "lane": 7}),
-    );
+    let (status, code) = call_raw_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(), "lane": 7);
     assert_eq!(status, 400);
     assert_eq!(code, Some(yeban_mcp::jsonrpc::INVALID_PARAMS));
-    let (status, code) = call_tool_raw(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let (status, code) = call_raw_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "TrackVolume",
-            "dryrun": true,
-        }),
-    );
+            "dryrun": true,);
     assert_eq!(status, 400);
     assert_eq!(code, Some(yeban_mcp::jsonrpc::INVALID_PARAMS));
 }
@@ -1706,40 +1577,14 @@ fn the_session_mirror_never_drifts_from_the_undo_authority() {
     );
 
     // 走一遍会动游标与不动游标的混合序列。
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_edit_automation",
-        serde_json::json!({
-            "trackId": track.to_canonical_string(),
+    let _ = call_json!(dispatcher, "yeban_edit_automation", "trackId": track.to_canonical_string(),
             "lane": "TrackVolume",
-            "point": {"tick": 1920, "value": -9.0},
-        }),
-    );
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_query_engine_state",
-        serde_json::json!({}),
-    );
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_undo",
-        serde_json::json!({"steps": 1}),
-    );
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_redo",
-        serde_json::json!({"steps": 1}),
-    );
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_undo",
-        serde_json::json!({"steps": 1}),
-    );
-    let _ = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0", "name": "Kick", "assetHash": AssetHash::of_bytes(b"x").as_str()}),
-    );
+            "point": {"tick": 1920, "value": -9.0},);
+    let _ = call_json!(dispatcher, "yeban_query_engine_state",);
+    let _ = call_json!(dispatcher, "yeban_undo", "steps": 1);
+    let _ = call_json!(dispatcher, "yeban_redo", "steps": 1);
+    let _ = call_json!(dispatcher, "yeban_undo", "steps": 1);
+    let _ = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0", "name": "Kick", "assetHash": AssetHash::of_bytes(b"x").as_str());
     assert_eq!(
         dispatcher.domain().session().undo_cursor.undone(),
         dispatcher.domain().undo_state().undone(),
@@ -1843,7 +1688,7 @@ fn export_midi_round_trips_in_memory_through_the_shared_mapping() {
     let digest_before = dispatcher.domain().project_digest();
     let commits_before = dispatcher.domain().commit_count();
 
-    let response = call_tool(&mut dispatcher, "yeban_export_midi", serde_json::json!({}));
+    let response = call_json!(dispatcher, "yeban_export_midi",);
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
     assert_eq!(data["format"], "smf1", "恒为 SMF 1");
@@ -1955,7 +1800,7 @@ fn export_midi_carries_lyrics_and_reports_phoneme_gaps() {
     );
 
     let mut dispatcher = dispatcher_with_project(project);
-    let response = call_tool(&mut dispatcher, "yeban_export_midi", serde_json::json!({}));
+    let response = call_json!(dispatcher, "yeban_export_midi",);
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
 
@@ -2013,7 +1858,7 @@ fn export_midi_carries_lyrics_and_reports_phoneme_gaps() {
     }
     assert!(touched, "filled 样本里必须有一颗带音节可挂");
     let mut dispatcher = dispatcher_with_project(with_phonemes);
-    let response = call_tool(&mut dispatcher, "yeban_export_midi", serde_json::json!({}));
+    let response = call_json!(dispatcher, "yeban_export_midi",);
     assert_eq!(response["status"], "success", "{response}");
     assert_eq!(
         response["data"]["lyrics"], 4,
@@ -2035,12 +1880,8 @@ fn export_midi_carries_lyrics_and_reports_phoneme_gaps() {
 fn export_midi_dry_run_preview_equals_the_real_call() {
     let mut preview_run = dispatcher_with_project(filled_project());
     let mut real_run = dispatcher_with_project(filled_project());
-    let dry = call_tool(
-        &mut preview_run,
-        "yeban_export_midi",
-        serde_json::json!({"dryRun": true}),
-    );
-    let real = call_tool(&mut real_run, "yeban_export_midi", serde_json::json!({}));
+    let dry = call_json!(preview_run, "yeban_export_midi", "dryRun": true);
+    let real = call_json!(real_run, "yeban_export_midi",);
     let preview = &dry["data"]["preview"];
     assert_eq!(preview["plan"], "export_midi", "预览必须自报计划名");
     for key in [
@@ -2140,11 +1981,8 @@ fn diagnostics_bundle_content_matches_the_project_included_flag() {
     let out_dir = diagnostics_out_dir("privacy");
     std::fs::create_dir_all(&out_dir).expect("建诊断包输出目录");
     let mut dispatcher = dispatcher_with_project(project);
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_diagnostics",
-        serde_json::json!({ "outDir": out_dir.display().to_string() }),
-    );
+    let response =
+        call_json!(dispatcher, "yeban_export_diagnostics", "outDir": out_dir.display().to_string());
     assert_eq!(response["status"], "success", "{response}");
     let flag = response["data"]["projectIncluded"]
         .as_bool()
@@ -2235,11 +2073,7 @@ fn an_empty_import_name_is_rejected_and_never_lands_in_the_document() {
     let audio = write_audio_fixture("empty-name", &wav_s16(48_000, &[0, 1, -1, 0, 2, -2]));
 
     // ① 空 `name` ⇒ 契约层拒（`-32602`），**不进领域**。
-    let (status, code) = call_tool_raw(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0",  "name": "", "path": audio.display().to_string() }),
-    );
+    let (status, code) = call_raw_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0",  "name": "", "path": audio.display().to_string());
     assert_eq!(status, 400, "空 `name` 必须是参数错误（HTTP 400）");
     assert_eq!(code, Some(-32602), "必须走既有的参数码");
     let pool = &dispatcher
@@ -2253,11 +2087,7 @@ fn an_empty_import_name_is_rejected_and_never_lands_in_the_document() {
     );
 
     // ② near-miss（R142）：**恰好 1 个码点**必须被接受，且**真的**落进文档。
-    let imported = call_tool(
-        &mut dispatcher,
-        "yeban_import_audio",
-        serde_json::json!({ "license": "CC0-1.0",  "name": "K", "path": audio.display().to_string() }),
-    );
+    let imported = call_json!(dispatcher, "yeban_import_audio", "license": "CC0-1.0",  "name": "K", "path": audio.display().to_string());
     assert_eq!(imported["status"], "success", "{imported}");
     let pool = &dispatcher
         .domain()
@@ -2334,7 +2164,7 @@ fn dispatcher_for_landing(project_path: &std::path::Path) -> Dispatcher {
 #[test]
 fn export_midi_without_path_keeps_the_inline_read_only_contract() {
     let mut dispatcher = dispatcher_with_project(filled_project());
-    let response = call_tool(&mut dispatcher, "yeban_export_midi", serde_json::json!({}));
+    let response = call_json!(dispatcher, "yeban_export_midi",);
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
     assert_eq!(data["encoding"], "base64");
@@ -2352,11 +2182,7 @@ fn export_midi_with_path_lands_a_parseable_smf_matching_the_receipt() {
     let project_path = scratch.project_path();
     let mut dispatcher = dispatcher_for_landing(&project_path);
     let out = scratch.join("song.mid");
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_midi",
-        serde_json::json!({"path": out.display().to_string()}),
-    );
+    let response = call_json!(dispatcher, "yeban_export_midi", "path": out.display().to_string());
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
     // 回执字段齐全：path / bytes / sha256 / inline / landed。
@@ -2398,11 +2224,8 @@ fn export_midi_refuses_the_project_and_lock_paths_without_landing() {
         let scratch = MidiScratch::new("project-guard");
         let project_path = scratch.project_path();
         let mut dispatcher = dispatcher_for_landing(&project_path);
-        let response = call_tool(
-            &mut dispatcher,
-            "yeban_export_midi",
-            serde_json::json!({"path": project_path.display().to_string()}),
-        );
+        let response =
+            call_json!(dispatcher, "yeban_export_midi", "path": project_path.display().to_string());
         assert_eq!(
             response["status"], "error",
             "覆盖工程文件必须失败: {response}"
@@ -2418,11 +2241,8 @@ fn export_midi_refuses_the_project_and_lock_paths_without_landing() {
         let project_path = scratch.project_path();
         let lock = std::path::PathBuf::from(format!("{}.lock", project_path.display()));
         let mut dispatcher = dispatcher_for_landing(&project_path);
-        let response = call_tool(
-            &mut dispatcher,
-            "yeban_export_midi",
-            serde_json::json!({"path": lock.display().to_string()}),
-        );
+        let response =
+            call_json!(dispatcher, "yeban_export_midi", "path": lock.display().to_string());
         assert_eq!(
             response["status"], "error",
             "覆盖锁文件必须失败: {response}"
@@ -2441,11 +2261,7 @@ fn export_midi_dry_run_with_path_previews_without_landing() {
     let project_path = scratch.project_path();
     let mut dispatcher = dispatcher_for_landing(&project_path);
     let out = scratch.join("preview-only.mid");
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_midi",
-        serde_json::json!({"path": out.display().to_string(), "dryRun": true}),
-    );
+    let response = call_json!(dispatcher, "yeban_export_midi", "path": out.display().to_string(), "dryRun": true);
     assert_eq!(response["status"], "success", "{response}");
     assert_eq!(
         response["data"]["wouldChangeState"], true,
@@ -2465,11 +2281,8 @@ fn export_midi_dry_run_with_path_previews_without_landing() {
 #[test]
 fn export_midi_still_rejects_unknown_arguments() {
     let mut dispatcher = dispatcher_with_project(filled_project());
-    let (status, code) = call_tool_raw(
-        &mut dispatcher,
-        "yeban_export_midi",
-        serde_json::json!({"outPath": "/tmp/yeban-probe.mid"}),
-    );
+    let (status, code) =
+        call_raw_json!(dispatcher, "yeban_export_midi", "outPath": "/tmp/yeban-probe.mid");
     assert_eq!(
         code,
         Some(-32602),
@@ -2488,14 +2301,8 @@ fn diagnostics_include_project_opt_in_really_includes_project() {
     let out_dir = diagnostics_out_dir("optin");
     std::fs::create_dir_all(&out_dir).expect("建诊断包输出目录");
     let mut dispatcher = dispatcher_with_project(project);
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_diagnostics",
-        serde_json::json!({
-            "outDir": out_dir.display().to_string(),
-            "includeProject": true,
-        }),
-    );
+    let response = call_json!(dispatcher, "yeban_export_diagnostics", "outDir": out_dir.display().to_string(),
+            "includeProject": true,);
     assert_eq!(response["status"], "success", "{response}");
     assert_eq!(
         response["data"]["projectIncluded"], true,
@@ -2519,11 +2326,8 @@ fn diagnostics_include_project_opt_in_really_includes_project() {
     );
 
     // 同一会话下不传开关 ⇒ 隐私默认仍然成立。
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_diagnostics",
-        serde_json::json!({ "outDir": out_dir.display().to_string() }),
-    );
+    let response =
+        call_json!(dispatcher, "yeban_export_diagnostics", "outDir": out_dir.display().to_string());
     assert_eq!(response["status"], "success", "{response}");
     assert_eq!(
         response["data"]["projectIncluded"], false,
@@ -2543,14 +2347,8 @@ fn diagnostics_include_project_without_an_active_project_is_a_loud_rejection() {
     // 指错了地方（或根本没被扫描），测试照样绿。先放一个哨兵文件，再断言
     // 目录里恰好只有哨兵：计数 1 既证明扫到了活目录，也证明工具没多写任何东西。
     std::fs::write(out_dir.join("sentinel.txt"), "sentinel").expect("写哨兵文件");
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_diagnostics",
-        serde_json::json!({
-            "outDir": out_dir.display().to_string(),
-            "includeProject": true,
-        }),
-    );
+    let response = call_json!(dispatcher, "yeban_export_diagnostics", "outDir": out_dir.display().to_string(),
+            "includeProject": true,);
     assert_eq!(response["status"], "error", "{response}");
     assert_eq!(
         response["error"]["code"], "INVALID_PARAMETER_RANGE",
@@ -2624,11 +2422,7 @@ fn export_musicxml_round_trips_in_memory_through_the_shared_mapping() {
     let digest_before = dispatcher.domain().project_digest();
     let commits_before = dispatcher.domain().commit_count();
 
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_musicxml",
-        serde_json::json!({}),
-    );
+    let response = call_json!(dispatcher, "yeban_export_musicxml",);
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
     assert_eq!(data["parts"], export.report.parts);
@@ -2675,11 +2469,8 @@ fn import_musicxml_lands_notes_and_undo_restores_byte_for_byte() {
     let before_notes = count_project_notes(dispatcher.domain().active_project().expect("活跃工程"));
     assert_eq!(before_notes, 4, "filled 样本先有 4 颗音符");
 
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_import_musicxml",
-        serde_json::json!({"path": xml_path.display().to_string()}),
-    );
+    let response =
+        call_json!(dispatcher, "yeban_import_musicxml", "path": xml_path.display().to_string());
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
     assert_eq!(data["noteCount"], 4, "夹具 4 颗音符必须全数落点: {data}");
@@ -2696,11 +2487,7 @@ fn import_musicxml_lands_notes_and_undo_restores_byte_for_byte() {
     );
 
     // 撤销：工程逐字节回退。
-    let undo = call_tool(
-        &mut dispatcher,
-        "yeban_undo",
-        serde_json::json!({"steps": 1}),
-    );
+    let undo = call_json!(dispatcher, "yeban_undo", "steps": 1);
     assert_eq!(undo["status"], "success", "{undo}");
     assert_eq!(project_bytes(&dispatcher), before_bytes);
     assert_eq!(
@@ -2717,11 +2504,8 @@ fn export_musicxml_with_path_lands_a_parseable_musicxml_matching_the_receipt() {
     let project_path = scratch.project_path();
     let mut dispatcher = dispatcher_for_landing(&project_path);
     let out = scratch.join("song.musicxml");
-    let response = call_tool(
-        &mut dispatcher,
-        "yeban_export_musicxml",
-        serde_json::json!({"path": out.display().to_string()}),
-    );
+    let response =
+        call_json!(dispatcher, "yeban_export_musicxml", "path": out.display().to_string());
     assert_eq!(response["status"], "success", "{response}");
     let data = &response["data"];
     // 回执字段齐全：path / bytes / sha256 / inline / landed。

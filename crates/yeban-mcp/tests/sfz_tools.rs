@@ -99,6 +99,12 @@ fn bearer(dispatcher: &Dispatcher) -> String {
 }
 
 /// 一次 `tools/call` 的 `result`（要求**没有** JSON-RPC 层错误）。
+macro_rules! call_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call_tool(&mut $d, $name, serde_json::json!({ $($tt)* }))
+    };
+}
+
 fn call_tool(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value {
     let auth = bearer(dispatcher);
     let line = serde_json::json!({
@@ -118,6 +124,12 @@ fn call_tool(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value
 }
 
 /// 一次 `tools/call` 的 `(http 状态, JSON-RPC 错误码)`。
+macro_rules! call_raw_json {
+    ($d:expr, $name:expr, $($tt:tt)*) => {
+        call_tool_raw(&mut $d, $name, serde_json::json!({ $($tt)* }))
+    };
+}
+
 fn call_tool_raw(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> (u16, Option<i64>) {
     let auth = bearer(dispatcher);
     let line = serde_json::json!({
@@ -212,11 +224,7 @@ fn render_sfz_wav_writes_a_non_silent_wav_through_a_real_mcp_call() {
     let mut dispatcher = dispatcher_with_project(filled_project());
 
     // ---- ① 装载 ----
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(loaded["status"], "success", "{loaded}");
     let data = &loaded["data"];
     assert_eq!(data["loaded"], true);
@@ -284,15 +292,9 @@ fn render_sfz_wav_writes_a_non_silent_wav_through_a_real_mcp_call() {
 
     // ---- ② 导出：真的落盘 ----
     let target = scratch.join("sfz-out.wav");
-    let rendered = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let rendered = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 24_000,
-            "path": target.display().to_string(),
-        }),
-    );
+            "path": target.display().to_string(),);
     assert_eq!(rendered["status"], "success", "{rendered}");
     let out = &rendered["data"];
     assert_eq!(out["rendered"], true);
@@ -350,16 +352,10 @@ fn render_sfz_wav_writes_a_non_silent_wav_through_a_real_mcp_call() {
     // ⭐ 反向对照：**不命中**的音高（工程里没有的音符）⇒ 静音。
     //    "有声音"与"任何输入都有声音"是两件事 —— 后者会让上一条断言失去信息量。
     let silent = scratch.join("silent.wav");
-    let silent_render = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let silent_render = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 4_800,
             "path": silent.display().to_string(),
-            "note": 1,
-        }),
-    );
+            "note": 1,);
     assert_eq!(silent_render["status"], "success", "{silent_render}");
     assert_eq!(
         silent_render["data"]["notesScheduled"], 0,
@@ -392,11 +388,7 @@ fn load_sfz_reports_the_region_count_and_the_honest_source() {
     let two = scratch.write_sfz("two.sfz", TWO_REGIONS);
     let mut dispatcher = dispatcher_with_project(filled_project());
 
-    let single = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": one.display().to_string() }),
-    );
+    let single = call_json!(dispatcher, "yeban_load_sfz", "path": one.display().to_string());
     assert_eq!(single["data"]["regions"], 1, "单区域文件 ⇒ 1: {single}");
     assert_eq!(
         single["data"]["bytes"].as_u64().expect("bytes"),
@@ -404,11 +396,7 @@ fn load_sfz_reports_the_region_count_and_the_honest_source() {
         "响应里的字节数必须是实测值"
     );
 
-    let double = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": two.display().to_string() }),
-    );
+    let double = call_json!(dispatcher, "yeban_load_sfz", "path": two.display().to_string());
     assert_eq!(double["data"]["regions"], 2, "两区域文件 ⇒ 2: {double}");
     assert_eq!(
         double["data"]["sampleHz"], 48_000.0,
@@ -451,11 +439,7 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
     let fresh = scratch.write_sfz("fresh.sfz", "<region> sample=fresh.wav key=61\n");
     let mut dispatcher = dispatcher_with_project(filled_project());
 
-    let at_441 = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string(), "sampleHz": 44_100 }),
-    );
+    let at_441 = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string(), "sampleHz": 44_100);
     assert_eq!(
         at_441["data"]["sampleHz"], 44_100.0,
         "非缺省的 sampleHz 必须被读并回显: {at_441}"
@@ -464,11 +448,8 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
 
     // 缺省值只有**登记**这条路能在 CI 上量到：同一份内容第二次装载会复用旧条目
     // （`apply_load_sfz` 不覆盖它）⇒ 回报的是首次登记的 44_100，⛔ 本次请求的缺省值。
-    let defaulted_fresh = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": fresh.display().to_string() }),
-    );
+    let defaulted_fresh =
+        call_json!(dispatcher, "yeban_load_sfz", "path": fresh.display().to_string());
     assert_eq!(
         defaulted_fresh["data"]["sampleHz"], 48_000.0,
         "缺省必须是 48000: {defaulted_fresh}"
@@ -484,11 +465,7 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
     );
 
     // 同一份内容、缺省 sampleHz ⇒ 同一身份，报告值 = 首次登记值（本次入参不生效）。
-    let reused = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let reused = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(
         reused["data"]["sampleHz"], 44_100.0,
         "复用回报的是登记值（本次缺省 48000 不生效）: {reused}"
@@ -505,15 +482,9 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
 
     // ---- dryRun 的预览必须与真做报同一个值（且**不登记**）----
     // 已登记内容：预览必须跟真做一样回报**登记值**，⛔ 报本次请求的 22_050。
-    let preview_reused = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({
-            "path": sfz.display().to_string(),
+    let preview_reused = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string(),
             "sampleHz": 22_050,
-            "dryRun": true,
-        }),
-    );
+            "dryRun": true,);
     assert_eq!(
         preview_reused["data"]["preview"]["sampleHz"], 44_100.0,
         "复用路径的 dryRun 预览必须回报登记值（与真做一致）: {preview_reused}"
@@ -525,17 +496,11 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
     );
 
     // 未登记内容：预览必须报本次请求值。
-    let preview_fresh = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({
-            "path": scratch.write_sfz("preview.sfz", "<region> sample=preview.wav key=62\n")
+    let preview_fresh = call_json!(dispatcher, "yeban_load_sfz", "path": scratch.write_sfz("preview.sfz", "<region> sample=preview.wav key=62\n")
                 .display()
                 .to_string(),
             "sampleHz": 22_050,
-            "dryRun": true,
-        }),
-    );
+            "dryRun": true,);
     assert_eq!(
         preview_fresh["data"]["preview"]["sampleHz"], 22_050.0,
         "未登记内容的 dryRun 预览必须报本次请求值: {preview_fresh}"
@@ -543,11 +508,7 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
 
     // ---- 非正数 ⇒ 领域层拒绝 ----
     for bad in [0, -1] {
-        let rejected = call_tool(
-            &mut dispatcher,
-            "yeban_load_sfz",
-            serde_json::json!({ "path": sfz.display().to_string(), "sampleHz": bad }),
-        );
+        let rejected = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string(), "sampleHz": bad);
         assert_eq!(rejected["status"], "error", "{rejected}");
         assert_eq!(
             rejected["error"]["code"], "INVALID_PARAMETER_RANGE",
@@ -565,11 +526,7 @@ fn the_sample_hz_argument_is_honoured_and_bad_values_are_rejected() {
     }
 
     // ---- 非数字 ⇒ 注册表层拒（-32602），⛔ 不进领域层 ----
-    let (status, code) = call_tool_raw(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string(), "sampleHz": "fast" }),
-    );
+    let (status, code) = call_raw_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string(), "sampleHz": "fast");
     assert_eq!(status, 400, "非法类型必须是 JSON-RPC 层拒绝");
     assert_eq!(code, Some(-32602), "非法类型 ⇒ -32602 (invalid params)");
 }
@@ -593,18 +550,10 @@ fn a_reused_instrument_previews_exactly_what_the_real_call_reports() {
     std::fs::copy(&orig, &copy).expect("复制出字节相同的第二份");
     let mut dispatcher = dispatcher_with_project(filled_project());
 
-    let first = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": orig.display().to_string(), "sampleHz": 44_100 }),
-    );
+    let first = call_json!(dispatcher, "yeban_load_sfz", "path": orig.display().to_string(), "sampleHz": 44_100);
     assert_eq!(first["data"]["reused"].as_bool(), Some(false), "{first}");
 
-    let real = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": copy.display().to_string() }),
-    );
+    let real = call_json!(dispatcher, "yeban_load_sfz", "path": copy.display().to_string());
     assert_eq!(
         real["data"]["instrumentId"], first["data"]["instrumentId"],
         "字节相同 ⇒ 同一身份: {real}"
@@ -615,15 +564,9 @@ fn a_reused_instrument_previews_exactly_what_the_real_call_reports() {
         "真做回报的是首次登记路径（登记项不被覆盖）: {real}"
     );
 
-    let preview = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({
-            "path": copy.display().to_string(),
+    let preview = call_json!(dispatcher, "yeban_load_sfz", "path": copy.display().to_string(),
             "sampleHz": 22_050,
-            "dryRun": true,
-        }),
-    );
+            "dryRun": true,);
     let data = &preview["data"]["preview"];
     for key in [
         "path",
@@ -692,11 +635,7 @@ fn the_render_velocity_override_selects_regions_and_scales_the_peak() {
          <region> sample=high.wav key=60 lovel=31 hivel=127\n",
     );
     let mut dispatcher = dispatcher_with_project(filled_project());
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(loaded["data"]["regions"], 2, "夹具必须是两条区域: {loaded}");
     let instrument_id = loaded["data"]["instrumentId"]
         .as_u64()
@@ -778,16 +717,10 @@ fn the_render_velocity_override_selects_regions_and_scales_the_peak() {
     );
 
     // 越界 ⇒ 领域层拒绝，文案点名 0..=127。
-    let rejected = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let rejected = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 480,
             "velocity": 128,
-            "path": scratch.text("too-loud.wav"),
-        }),
-    );
+            "path": scratch.text("too-loud.wav"),);
     assert_eq!(rejected["status"], "error", "{rejected}");
     assert_eq!(
         rejected["error"]["code"], "INVALID_PARAMETER_RANGE",
@@ -851,11 +784,7 @@ fn the_render_sample_rate_and_tone_are_honoured() {
     let scratch = Scratch::new("rate-tone");
     let sfz = scratch.write_sfz("probe.sfz", "<region> sample=only.wav key=60\n");
     let mut dispatcher = dispatcher_with_project(filled_project());
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(loaded["data"]["regions"], 1, "夹具必须是单区域: {loaded}");
     let instrument_id = loaded["data"]["instrumentId"]
         .as_u64()
@@ -915,7 +844,7 @@ fn bad_arguments_are_structured_errors_and_never_panic() {
     let mut dispatcher = dispatcher_with_project(filled_project());
 
     // ---- 未知工具名 ⇒ 被拒（判据 c 的一半；`yeban_nope` 负对照）----
-    let (status, code) = call_tool_raw(&mut dispatcher, "yeban_nope", serde_json::json!({}));
+    let (status, code) = call_raw_json!(dispatcher, "yeban_nope",);
     assert_eq!(status, 400, "未知工具名必须是 JSON-RPC 层拒绝");
     assert_eq!(
         code,
@@ -925,45 +854,30 @@ fn bad_arguments_are_structured_errors_and_never_panic() {
 
     // ---- 缺 path：**注册表**层就拦住（既有管线：必填缺失 ⇒ JSON-RPC -32602）----
     // 这条与领域层无关 —— 判定它走的是 `ToolSpec::validate_arguments`，与所有工具同一条口径。
-    let (status, code) = call_tool_raw(&mut dispatcher, "yeban_load_sfz", serde_json::json!({}));
+    let (status, code) = call_raw_json!(dispatcher, "yeban_load_sfz",);
     assert_eq!(status, 400, "缺必填参数必须是 JSON-RPC 层拒绝");
     assert_eq!(code, Some(-32602), "缺必填参数 ⇒ -32602 (invalid params)");
 
     // ---- 空 path ----
-    let empty = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": "" }),
-    );
+    let empty = call_json!(dispatcher, "yeban_load_sfz", "path": "");
     assert_eq!(empty["status"], "error");
     assert_eq!(empty["error"]["code"], "INVALID_PARAMETER_RANGE");
 
     // ---- 路径不存在 ⇒ IO_ERROR（联集里的既有码，⛔ 不发明 SFZ 专用码）----
-    let absent = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": scratch.text("nope.sfz") }),
-    );
+    let absent = call_json!(dispatcher, "yeban_load_sfz", "path": scratch.text("nope.sfz"));
     assert_eq!(absent["status"], "error", "{absent}");
     assert_eq!(absent["error"]["code"], "IO_ERROR");
 
     // ---- 路径是**目录** ⇒ IO_ERROR ----
-    let as_dir = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": scratch.dir.display().to_string() }),
-    );
+    let as_dir =
+        call_json!(dispatcher, "yeban_load_sfz", "path": scratch.dir.display().to_string());
     assert_eq!(as_dir["status"], "error", "{as_dir}");
     assert_eq!(as_dir["error"]["code"], "IO_ERROR");
 
     // ---- 非法 UTF-8 ⇒ INVALID_PARAMETER_RANGE（⛔ 不用替换字符"发明输入"）----
     let binary = scratch.join("binary.sfz");
     std::fs::write(&binary, [0x3c, 0x72, 0x3e, 0xff, 0xfe]).expect("写二进制夹具");
-    let not_utf8 = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": binary.display().to_string() }),
-    );
+    let not_utf8 = call_json!(dispatcher, "yeban_load_sfz", "path": binary.display().to_string());
     assert_eq!(not_utf8["status"], "error", "{not_utf8}");
     assert_eq!(not_utf8["error"]["code"], "INVALID_PARAMETER_RANGE");
     assert_eq!(not_utf8["error"]["data"]["reason"], "sfzNotUtf8");
@@ -971,21 +885,13 @@ fn bad_arguments_are_structured_errors_and_never_panic() {
     // ---- 超限 SFZ（单行超长会被解析器的 limits 拒绝）----
     let huge_line = format!("<region> sample={}.wav key=60\n", "x".repeat(200_000));
     let over = scratch.write_sfz("over.sfz", &huge_line);
-    let too_big = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": over.display().to_string() }),
-    );
+    let too_big = call_json!(dispatcher, "yeban_load_sfz", "path": over.display().to_string());
     assert_eq!(too_big["status"], "error", "{too_big}");
     assert_eq!(too_big["error"]["code"], "INVALID_PARAMETER_RANGE");
     assert_eq!(too_big["error"]["data"]["reason"], "sfzParseFailed");
 
     // ---- 装载成功之后，导出侧的坏参数 ----
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     let instrument_id = loaded["data"]["instrumentId"].as_u64().expect("id");
 
     for (label, arguments) in [
@@ -1047,11 +953,7 @@ fn bad_arguments_are_structured_errors_and_never_panic() {
     }
 
     // ---- 缺 frames：同样是**注册表**层（必填缺失 ⇒ -32602，与所有工具同一条口径）----
-    let (status, code) = call_tool_raw(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({ "instrumentId": instrument_id, "path": scratch.text("g.wav") }),
-    );
+    let (status, code) = call_raw_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id, "path": scratch.text("g.wav"));
     assert_eq!(status, 400);
     assert_eq!(code, Some(-32602), "缺必填参数 ⇒ -32602 (invalid params)");
 
@@ -1077,11 +979,8 @@ fn dry_run_writes_nothing_and_matches_the_real_call() {
     let mut dispatcher = dispatcher_with_project(filled_project());
 
     // 装载的 dryRun：不登记 ⇒ 随后的真装载拿到的还是 1 号。
-    let preview = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string(), "dryRun": true }),
-    );
+    let preview =
+        call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string(), "dryRun": true);
     assert_eq!(
         preview["data"]["preview"]["regions"], 2,
         "dryRun 的预览载荷在 `data.preview` 下: {preview}"
@@ -1096,11 +995,7 @@ fn dry_run_writes_nothing_and_matches_the_real_call() {
         "dryRun 不得登记"
     );
 
-    let real = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let real = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     assert_eq!(
         real["data"]["instrumentId"], 1,
         "dryRun 之后真装载仍是 1 号"
@@ -1110,31 +1005,19 @@ fn dry_run_writes_nothing_and_matches_the_real_call() {
 
     // 导出的 dryRun：同一批实测数字 + 不落盘。
     let target = scratch.join("dry-run.wav");
-    let dry = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let dry = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 4_800,
             "path": target.display().to_string(),
-            "dryRun": true,
-        }),
-    );
+            "dryRun": true,);
     assert!(!target.exists(), "dryRun 不得写文件");
     let would = &dry["data"]["preview"]["wouldWrite"];
     assert_eq!(would["frames"], 4_800);
     assert!(would["bytes"].as_u64().expect("bytes") > 44);
     let dry_sha = would["sha256"].as_str().expect("sha256").to_owned();
 
-    let real = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let real = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 4_800,
-            "path": target.display().to_string(),
-        }),
-    );
+            "path": target.display().to_string(),);
     assert_eq!(
         real["data"]["sha256"].as_str().expect("sha256"),
         dry_sha,
@@ -1163,23 +1046,13 @@ fn a_rejected_render_leaves_no_file_behind() {
         .domain_mut()
         .open_in_memory(project_path.clone(), filled_project(), false)
         .expect("注入工程");
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     let instrument_id = loaded["data"]["instrumentId"].as_u64().expect("id");
 
     // 输出路径 = 工程文件本身 ⇒ 必须被拒（"会毁掉工程"）。
-    let clobber = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let clobber = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 480,
-            "path": project_path.display().to_string(),
-        }),
-    );
+            "path": project_path.display().to_string(),);
     assert_eq!(clobber["status"], "error", "{clobber}");
     assert_eq!(clobber["error"]["code"], "INVALID_PARAMETER_RANGE");
     assert!(
@@ -1191,15 +1064,9 @@ fn a_rejected_render_leaves_no_file_behind() {
     // ⚠ 锁文件是 `<工程文件名>.lock`（`store::lock_path` 的 `LOCK_SUFFIX`），
     // 不是常量 `.yeban.lock` —— 我第一版猜错，判据当场把我抓出来。
     let lock_path = scratch.join("song.yeban.lock");
-    let lock = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": instrument_id,
+    let lock = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": instrument_id,
             "frames": 480,
-            "path": lock_path.display().to_string(),
-        }),
-    );
+            "path": lock_path.display().to_string(),);
     assert_eq!(lock["status"], "error", "{lock}");
     assert!(!lock_path.exists(), "锁文件路径不得被写成 WAV");
 }
@@ -1215,20 +1082,12 @@ fn the_registry_is_session_scoped_and_content_addressed() {
     let copy = scratch.write_sfz("copy.sfz", TWO_REGIONS);
     let mut dispatcher = dispatcher_with_project(filled_project());
 
-    let first = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": sfz.display().to_string() }),
-    );
+    let first = call_json!(dispatcher, "yeban_load_sfz", "path": sfz.display().to_string());
     let first_id = first["data"]["instrumentId"].as_u64().expect("id");
     assert_eq!(first["data"]["reused"], false);
 
     // 同一份**内容**（另一个路径）⇒ 复用同一个 id（内容寻址）。
-    let again = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": copy.display().to_string() }),
-    );
+    let again = call_json!(dispatcher, "yeban_load_sfz", "path": copy.display().to_string());
     assert_eq!(again["data"]["instrumentId"], first_id, "{again}");
     assert_eq!(again["data"]["reused"], true);
     assert_eq!(
@@ -1243,15 +1102,9 @@ fn the_registry_is_session_scoped_and_content_addressed() {
         .open_in_memory(scratch.join("other.yeban"), filled_project(), false)
         .expect("打开另一个工程");
     assert_eq!(dispatcher.domain().sfz_instrument_count(), 0);
-    let stale = call_tool(
-        &mut dispatcher,
-        "yeban_render_sfz_wav",
-        serde_json::json!({
-            "instrumentId": first_id,
+    let stale = call_json!(dispatcher, "yeban_render_sfz_wav", "instrumentId": first_id,
             "frames": 128,
-            "path": scratch.text("stale.wav"),
-        }),
-    );
+            "path": scratch.text("stale.wav"),);
     assert_eq!(stale["status"], "error", "{stale}");
     assert_eq!(stale["error"]["data"]["reason"], "sfzInstrumentNotFound");
 }
@@ -1336,11 +1189,7 @@ fn load_sfz_reports_the_cc_gate_census_and_its_warning() {
     let plain = scratch.write_sfz("plain.sfz", "<region> sample=*silence key=60\n");
     let mut dispatcher = dispatcher_with_project(filled_project());
 
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": gated.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": gated.display().to_string());
     assert_eq!(loaded["status"], "success", "{loaded}");
     let data = &loaded["data"];
     assert_eq!(data["regions"], 5, "{data}");
@@ -1378,11 +1227,8 @@ fn load_sfz_reports_the_cc_gate_census_and_its_warning() {
     assert_eq!(details[3]["amplitudeCcMods"][0]["cc"], 7, "{data}");
 
     // 无门控库：普查全 0、无警告。
-    let loaded_plain = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": plain.display().to_string() }),
-    );
+    let loaded_plain =
+        call_json!(dispatcher, "yeban_load_sfz", "path": plain.display().to_string());
     let plain_data = &loaded_plain["data"];
     assert_eq!(
         plain_data["ccGateCensus"]["silentAtDefaultCc"], 0,
@@ -1419,11 +1265,7 @@ fn load_sfz_census_follows_set_cc_initial_values() {
          <region> sample=*silence key=64 amplitude=0\n",
     );
     let mut dispatcher = dispatcher_with_project(filled_project());
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": seeded.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": seeded.display().to_string());
     assert_eq!(loaded["status"], "success", "{loaded}");
     let data = &loaded["data"];
     assert_eq!(data["regions"], 3, "{data}");
@@ -1490,11 +1332,7 @@ fn every_spec_filter_type_loads_and_all_are_implemented() {
     }
     let path = scratch.write_sfz("all-filter-types.sfz", &body);
     let mut dispatcher = dispatcher_with_project(filled_project());
-    let loaded = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": path.display().to_string() }),
-    );
+    let loaded = call_json!(dispatcher, "yeban_load_sfz", "path": path.display().to_string());
     assert_eq!(loaded["status"], "success", "{loaded}");
     let data = &loaded["data"];
     assert_eq!(data["loaded"], true, "{data}");
@@ -1527,11 +1365,7 @@ fn every_spec_filter_type_loads_and_all_are_implemented() {
         "bogus-filter-type.sfz",
         "<region> sample=*silence fil_type=bogus\n",
     );
-    let rejected = call_tool(
-        &mut dispatcher,
-        "yeban_load_sfz",
-        serde_json::json!({ "path": bogus.display().to_string() }),
-    );
+    let rejected = call_json!(dispatcher, "yeban_load_sfz", "path": bogus.display().to_string());
     assert_eq!(
         rejected["error"]["code"], "INVALID_PARAMETER_RANGE",
         "{rejected}"
