@@ -265,6 +265,39 @@ fn file_stem(path: &str) -> String {
     name.strip_suffix(".sfz").unwrap_or(name).to_owned()
 }
 
+struct ScanIndex {
+    squashed_dirs: std::collections::BTreeMap<String, Vec<String>>,
+    sfz_complete: std::collections::BTreeMap<std::path::PathBuf, bool>,
+}
+
+impl ScanIndex {
+    fn new(library_root: &Path) -> Self {
+        let mut squashed_dirs: std::collections::BTreeMap<String, Vec<String>> =
+            std::collections::BTreeMap::new();
+        let builtin_root = crate::sfz_load::repo_root().join("assets/samples");
+        for root in [library_root.to_path_buf(), builtin_root] {
+            let entries = ok_or_continue!(std::fs::read_dir(&root));
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                squashed_dirs.entry(squashed(&name)).or_default().push(name);
+            }
+        }
+        Self {
+            squashed_dirs,
+            sfz_complete: std::collections::BTreeMap::new(),
+        }
+    }
+
+    fn sfz_bytes_complete(&mut self, path: &Path) -> bool {
+        if let Some(&cached) = self.sfz_complete.get(path) {
+            return cached;
+        }
+        let ok = sfz_bytes_complete(path);
+        self.sfz_complete.insert(path.to_path_buf(), ok);
+        ok
+    }
+}
+
 /// 按"同类优先、已装优先、体积轻优先"挑至多 `limit` 件候选。
 #[must_use]
 pub fn suggest(
@@ -277,6 +310,17 @@ pub fn suggest(
         .library_root
         .map(std::path::Path::to_path_buf)
         .unwrap_or_else(crate::samples::library_root);
+    let mut index = ScanIndex::new(&library_root);
+    suggest_with_index(sounds, kind, roots, limit, &mut index)
+}
+
+fn suggest_with_index(
+    sounds: &[BuiltinSound],
+    kind: Kind,
+    roots: SfzRoots<'_>,
+    limit: usize,
+    index: &mut ScanIndex,
+) -> Vec<Suggestion> {
     let mut candidates: Vec<(Suggestion, u64)> = sounds
         .iter()
         .filter(|sound| match kind.category() {
@@ -284,7 +328,7 @@ pub fn suggest(
             None => true,
         })
         .filter_map(|sound| {
-            let (path, installed) = candidate_path(sound, &library_root, roots)?;
+            let (path, installed) = candidate_path_indexed(sound, roots, index)?;
             Some((
                 Suggestion {
                     id: sound.id.clone(),
@@ -330,39 +374,38 @@ fn sfz_bytes_complete(path: &Path) -> bool {
     }
 }
 
+fn candidate_path_indexed(
+    sound: &BuiltinSound,
+    roots: SfzRoots<'_>,
+    index: &mut ScanIndex,
+) -> Option<(String, bool)> {
+    if sound.sfz.trim().is_empty() {
+        return None;
+    }
+    let sfz_norm = sound.sfz.replace('\\', "/");
+    let expected = format!("assets/samples/{}/{}", sound.id, sfz_norm);
+    if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&expected, roots) {
+        return Some((expected, index.sfz_bytes_complete(&resolved)));
+    }
+    let key = squashed(&sound.id);
+    let names = index.squashed_dirs.get(&key).cloned().unwrap_or_default();
+    for name in names {
+        let path = format!("assets/samples/{name}/{sfz_norm}");
+        if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&path, roots) {
+            return Some((path, index.sfz_bytes_complete(&resolved)));
+        }
+    }
+    Some((expected, false))
+}
+
 /// 一件清单条目在**本机**能解析到的路径（`None` = 连解析都过不了，不能推荐）。
 fn candidate_path(
     sound: &BuiltinSound,
     library_root: &std::path::Path,
     roots: SfzRoots<'_>,
 ) -> Option<(String, bool)> {
-    if sound.sfz.trim().is_empty() {
-        return None;
-    }
-    let expected = format!(
-        "assets/samples/{}/{}",
-        sound.id,
-        sound.sfz.replace('\\', "/")
-    );
-    if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&expected, roots) {
-        return Some((expected, sfz_bytes_complete(&resolved)));
-    }
-    let key = squashed(&sound.id);
-    let builtin_root = crate::sfz_load::repo_root().join("assets/samples");
-    for root in [library_root.to_path_buf(), builtin_root] {
-        let entries = ok_or_continue!(std::fs::read_dir(&root));
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if squashed(&name) != key {
-                continue;
-            }
-            let path = format!("assets/samples/{name}/{}", sound.sfz.replace('\\', "/"));
-            if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&path, roots) {
-                return Some((path, sfz_bytes_complete(&resolved)));
-            }
-        }
-    }
-    Some((expected, false))
+    let mut index = ScanIndex::new(library_root);
+    candidate_path_indexed(sound, roots, &mut index)
 }
 
 /// 某个清单包**此刻**在本机能解析到的 `.sfz` 路径（`None` = 还没装 / 装得不完整）。
@@ -437,6 +480,15 @@ pub fn collect(
         None => SfzRoots::none(),
     };
     let catalog: Option<Vec<BuiltinSound>> = load_builtin_sounds().ok();
+    let library_root = roots
+        .library_root
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(crate::samples::library_root);
+    let mut scan_index: Option<ScanIndex> = None;
+    let mut sfz_samples_cache: std::collections::BTreeMap<std::path::PathBuf, Vec<MissingSample>> =
+        std::collections::BTreeMap::new();
+    let mut suggestions_cache: std::collections::BTreeMap<u8, Vec<Suggestion>> =
+        std::collections::BTreeMap::new();
     let mut missing = Vec::new();
     for (index, id) in project.display_track_ids().iter().enumerate() {
         let track = some_or_continue!(project.tracks.get(id));
@@ -446,7 +498,10 @@ pub fn collect(
         }
         let resolved = crate::sfz_load::resolve_sampler_path(&binding.path, roots);
         let missing_samples = match &resolved {
-            Ok(sfz_path) if sfz_path.is_file() => missing_samples_in(sfz_path),
+            Ok(sfz_path) if sfz_path.is_file() => sfz_samples_cache
+                .entry(sfz_path.clone())
+                .or_insert_with(|| missing_samples_in(sfz_path))
+                .clone(),
             Ok(_) | Err(_) => Vec::new(),
         };
         match &resolved {
@@ -461,7 +516,14 @@ pub fn collect(
             });
         let kind = infer_kind(&track.name, &binding.path);
         let suggestions = catalog.as_ref().map_or_else(Vec::new, |sounds| {
-            suggest(sounds, kind, roots, SUGGESTION_LIMIT)
+            let kind_key = kind as u8;
+            if let Some(cached) = suggestions_cache.get(&kind_key) {
+                return cached.clone();
+            }
+            let idx = scan_index.get_or_insert_with(|| ScanIndex::new(&library_root));
+            let computed = suggest_with_index(sounds, kind, roots, SUGGESTION_LIMIT, idx);
+            suggestions_cache.insert(kind_key, computed.clone());
+            computed
         });
         missing.push(MissingSound {
             track_index: i32::try_from(index).unwrap_or(0),

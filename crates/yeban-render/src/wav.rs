@@ -519,6 +519,26 @@ pub fn probe_plain_wav(path: impl AsRef<Path>) -> Result<WavHeaderProbe, WavErro
     probe_plain_wav_with_budget(path, &WavReadBudget::default())
 }
 
+/// 从内存 WAV 字节仅解析文件头获取总帧数与采样率，避免全量 PCM 解码。
+pub fn probe_plain_wav_frames_from_bytes(bytes: &[u8]) -> Result<(u64, u32), WavError> {
+    if let Ok(reader) = WavReader::new(std::io::Cursor::new(bytes)) {
+        let spec = reader.spec();
+        let format = PcmFormat {
+            channels: spec.channels,
+            sample_rate: spec.sample_rate,
+            bits_per_sample: spec.bits_per_sample,
+            is_float: spec.sample_format == SampleFormat::Float,
+            channel_mask: None,
+        };
+        let frames = u64::from(reader.duration());
+        check_container_fields(&format)?;
+        check_read_budget(&format, frames, &WavReadBudget::default())?;
+        return Ok((frames, spec.sample_rate));
+    }
+    let (samples, sample_rate, _) = read_plain_wav_mono_f32_from_bytes(bytes, "probe-frames")?;
+    Ok((samples.len() as u64, sample_rate))
+}
+
 /// 与 [`probe_plain_wav`] 同，但调用方显式给读取预算（见 [`WavReadBudget`]）。
 pub fn probe_plain_wav_with_budget(
     path: impl AsRef<Path>,
