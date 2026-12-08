@@ -198,7 +198,7 @@ pub fn import_midi_parsed(
                         clip_id: Some(clip_id),
                         split_tracks: options.split_tracks,
                     };
-                    let mut auto_plan = plan_midi_import(&patched, &parsed, &auto_options)?;
+                    let mut auto_plan = plan_midi_import(&patched, parsed, &auto_options)?;
                     auto_plan.ops.splice(0..0, auto_ops);
                     Ok(auto_plan)
                 }
