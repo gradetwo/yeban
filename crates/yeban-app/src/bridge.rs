@@ -5371,6 +5371,9 @@ fn bit_depth_display(bit_depth: yeban_model::project::BitDepth) -> String {
     }
 }
 
+/// 音符 `x` 排序下标的块跳扫块大小（64 颗/块，兼顾缓存行密度与跳扫粒度）。
+const NOTE_BLOCK_SIZE: usize = 64;
+
 /// 一次投影的完整结果：界面侧**唯一**的数据来源。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ViewState {
@@ -5540,6 +5543,10 @@ pub struct ViewState {
     pub notes: Vec<NoteView>,
     /// `[UI-NOTE-001]` 步骤 ②：按 `x` 升序排列的 `notes` 下标 —— 让视口查询走**二分**而不是全表扫描。
     pub note_x_order: Vec<u32>,
+    /// 每 64 颗按 `x` 排序音符为一组的右沿最大值（`max(x + width)`），用于 O(log N + K) 跳过视口左侧块。
+    note_block_max_right: Vec<f32>,
+    /// `note_block_max_right` 的单调非减前缀最大值，供二分直接定位首个可能相交的块。
+    note_block_prefix_max: Vec<f32>,
     /// 片段池里全部 MIDI 音符的身份（片段序 → 音符身份序，去重保序）。
     pub note_ulids: Vec<String>,
     /// 与 [`Self::note_ulids`] **逐个对齐**的音符力度（0.0–1.0 归一化）。
@@ -5739,28 +5746,39 @@ impl ViewState {
 
         let scene_count = scenes.len();
         let track_count = tracks.len();
+        let track_entities: Vec<EntityId> = tracks
+            .iter()
+            .map(|track| {
+                track
+                    .id
+                    .parse()
+                    .expect("TrackView 的身份来自 EntityId 的规范文本")
+            })
+            .collect();
+        let scene_entities: Vec<EntityId> = scenes
+            .iter()
+            .map(|scene| {
+                scene
+                    .id
+                    .parse()
+                    .expect("SceneView 的身份来自 EntityId 的规范文本")
+            })
+            .collect();
         let mut session_slots = Vec::with_capacity(track_count.saturating_mul(scene_count));
-        for (track_index, track) in tracks.iter().enumerate() {
-            for (scene_index, scene) in scenes.iter().enumerate() {
-                let track_entity: EntityId = track
-                    .id
-                    .parse()
-                    .expect("TrackView 的身份来自 EntityId 的规范文本");
-                let scene_entity: EntityId = scene
-                    .id
-                    .parse()
-                    .expect("SceneView 的身份来自 EntityId 的规范文本");
+        for (track_index, (track, &track_entity)) in
+            tracks.iter().zip(track_entities.iter()).enumerate()
+        {
+            let track_ref = project.tracks.get(&track_entity);
+            for (scene_index, (scene, &scene_entity)) in
+                scenes.iter().zip(scene_entities.iter()).enumerate()
+            {
                 let placement_id = project
                     .scenes
                     .get(&scene_entity)
                     .and_then(|scene| scene.slots.get(&track_entity))
                     .copied();
-                let placement = placement_id.and_then(|id| {
-                    project
-                        .tracks
-                        .get(&track_entity)
-                        .and_then(|track| track.clips.get(&id))
-                });
+                let placement =
+                    placement_id.and_then(|id| track_ref.and_then(|track| track.clips.get(&id)));
                 let label = placement
                     .and_then(|placement| project.clip_pool.get(&placement.clip_id))
                     .map_or_else(String::new, |entry| entry.name.clone());
@@ -5919,6 +5937,28 @@ impl ViewState {
             bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
         }
 
+        let mut note_x_order: Vec<u32> = (0..notes.len() as u32).collect();
+        note_x_order.sort_by(|a, b| notes[*a as usize].x.total_cmp(&notes[*b as usize].x));
+        let block_count = note_x_order.len().div_ceil(NOTE_BLOCK_SIZE);
+        let mut note_block_max_right = Vec::with_capacity(block_count);
+        let mut note_block_prefix_max = Vec::with_capacity(block_count);
+        let mut running_max = f32::NEG_INFINITY;
+        for chunk in note_x_order.chunks(NOTE_BLOCK_SIZE) {
+            let mut block_max = f32::NEG_INFINITY;
+            for &idx in chunk {
+                let n = &notes[idx as usize];
+                let r = n.x + n.width;
+                if r > block_max {
+                    block_max = r;
+                }
+            }
+            if block_max > running_max {
+                running_max = block_max;
+            }
+            note_block_max_right.push(block_max);
+            note_block_prefix_max.push(running_max);
+        }
+
         Ok(Self {
             project_id: project.id.to_canonical_string(),
             title: project.title.clone(),
@@ -6007,11 +6047,9 @@ impl ViewState {
             master_bus_label,
             track_delete_available,
             track_delete_reason,
-            note_x_order: {
-                let mut order: Vec<u32> = (0..notes.len() as u32).collect();
-                order.sort_by(|a, b| notes[*a as usize].x.total_cmp(&notes[*b as usize].x));
-                order
-            },
+            note_x_order,
+            note_block_max_right,
+            note_block_prefix_max,
             notes,
             note_ulids,
             note_velocities,
@@ -6576,7 +6614,7 @@ impl ViewState {
 
     view_col!("音符块左沿 x（逻辑像素，`tick_to_px(start_tick)`）。"; note_positions => f32; notes | note | note.x);
 
-    /// `[ROAD-M3-002 / BASELINE-003 第一刀]` 只返回**可见水平窗口**内的音符下标。
+    /// `[ROAD-M3-002 / BASELINE-003 第一刀]` 只返回**可见水平窗口**内的音符下标（O(log N + K) 块跳扫）。
     #[must_use]
     pub fn notes_visible_in(&self, scroll_x: f32, viewport_width: f32) -> Vec<usize> {
         let left = scroll_x.max(0.0);
@@ -6584,11 +6622,24 @@ impl ViewState {
         let end = self
             .note_x_order
             .partition_point(|index| self.notes[*index as usize].x <= right);
-        let mut hits: Vec<usize> = Vec::with_capacity(end.min(1024));
-        for &index in &self.note_x_order[..end] {
-            let note = &self.notes[index as usize];
-            if note.x + note.width >= left {
-                hits.push(index as usize);
+        if end == 0 {
+            return Vec::new();
+        }
+        let end_blocks = end.div_ceil(NOTE_BLOCK_SIZE);
+        let start_block = self.note_block_prefix_max[..end_blocks].partition_point(|&m| m < left);
+        let mut hits: Vec<usize> =
+            Vec::with_capacity((end - start_block * NOTE_BLOCK_SIZE).min(1024));
+        for block in start_block..end_blocks {
+            if self.note_block_max_right[block] < left {
+                continue;
+            }
+            let lo = block * NOTE_BLOCK_SIZE;
+            let hi = (lo + NOTE_BLOCK_SIZE).min(end);
+            for &index in &self.note_x_order[lo..hi] {
+                let note = &self.notes[index as usize];
+                if note.x + note.width >= left {
+                    hits.push(index as usize);
+                }
             }
         }
         hits.sort_unstable();
@@ -6715,6 +6766,25 @@ impl ViewState {
         clip_scope: Option<&str>,
         pitch_range: Option<(u8, u8)>,
     ) -> VisibleNotes {
+        self.visible_notes_scoped_with_base(
+            scroll_x,
+            viewport_width,
+            clip_scope,
+            pitch_range,
+            PITCH_LANE_BASE,
+        )
+    }
+
+    /// 与 [`Self::visible_notes_scoped`] 相同，但直接按给定 `base_pitch` 计算可见音符的 `y`（避免构建全工程 BTreeMap 重投影）。
+    #[must_use]
+    pub fn visible_notes_scoped_with_base(
+        &self,
+        scroll_x: f32,
+        viewport_width: f32,
+        clip_scope: Option<&str>,
+        pitch_range: Option<(u8, u8)>,
+        base_pitch: u8,
+    ) -> VisibleNotes {
         let left = scroll_x.max(0.0);
         let mut indices = self.notes_visible_in(scroll_x, viewport_width);
         if let Some(scope) = clip_scope {
@@ -6738,11 +6808,16 @@ impl ViewState {
             labels: Vec::with_capacity(indices.len()),
         };
         let grid = self.timecode_grid();
+        let custom_base = base_pitch != PITCH_LANE_BASE;
         for index in indices {
             let note = &self.notes[index];
             out.positions.push(note.x - left);
             out.widths.push(note.width);
-            out.ys.push(note.y);
+            out.ys.push(if custom_base {
+                pitch_lane_y_with_base(note.pitch, base_pitch)
+            } else {
+                note.y
+            });
             out.rows.push(note.row);
             out.clip_ids.push(note.clip_id.clone());
             out.ulids.push(note.id.clone());
@@ -6760,11 +6835,14 @@ impl ViewState {
 
     /// Re-project a list of already-filtered visible note Y coordinates using an arbitrary
     pub fn reproject_note_ys_with_base(&self, ulids: &[String], ys: &mut [f32], base_pitch: u8) {
-        let pitch_by_id: BTreeMap<&str, u8> = self
-            .notes
-            .iter()
-            .map(|note| (note.id.as_str(), note.pitch))
-            .collect();
+        if ulids.is_empty() || ys.is_empty() {
+            return;
+        }
+        let mut pitch_by_id: std::collections::HashMap<&str, u8> =
+            std::collections::HashMap::with_capacity(self.notes.len());
+        for note in &self.notes {
+            pitch_by_id.insert(note.id.as_str(), note.pitch);
+        }
         for (id, y) in ulids.iter().zip(ys.iter_mut()) {
             if let Some(&pitch) = pitch_by_id.get(id.as_str()) {
                 *y = pitch_lane_y_with_base(pitch, base_pitch);

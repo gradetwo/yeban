@@ -1114,6 +1114,7 @@ enum Control {
 
 /// **测试用**：停再启 `audiosrv`，返回这次重启本身花了多久。
 #[cfg(test)]
+#[allow(dead_code)]
 pub(super) fn restart_audio_service_for_tests() -> Result<Duration, String> {
     const SCRIPT: &str = "Stop-Service audiosrv -Force -ErrorAction Stop; \
          $deadline = (Get-Date).AddSeconds(20); \

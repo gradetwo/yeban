@@ -253,34 +253,6 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
     Some(now_ms().saturating_sub(elapsed_secs * 1000))
 }
 
-/// 解析 BSD `ps -o etime=` 的输出：`[[dd-]hh:]mm:ss`（右对齐，含空白）。
-#[cfg(target_os = "macos")]
-fn parse_etime_secs(text: &str) -> Option<u64> {
-    let text = text.trim();
-    let (days, rest) = match text.split_once('-') {
-        Some((days, rest)) => (days.parse::<u64>().ok()?, rest),
-        None => (0, text),
-    };
-    let fields: Vec<&str> = rest.split(':').collect();
-    let (hours, minutes, seconds) = match fields.as_slice() {
-        [minutes, seconds] => (
-            0,
-            minutes.parse::<u64>().ok()?,
-            seconds.parse::<u64>().ok()?,
-        ),
-        [hours, minutes, seconds] => (
-            hours.parse::<u64>().ok()?,
-            minutes.parse::<u64>().ok()?,
-            seconds.parse::<u64>().ok()?,
-        ),
-        _ => return None,
-    };
-    if minutes >= 60 || seconds >= 60 {
-        return None;
-    }
-    Some(days * 86_400 + hours * 3_600 + minutes * 60 + seconds)
-}
-
 #[must_use]
 #[cfg(windows)]
 pub fn process_start_time_ms(pid: u32) -> Option<u64> {

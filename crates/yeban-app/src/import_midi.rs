@@ -73,9 +73,26 @@ pub fn import_midi_bytes(
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
     let parsed = parse_smf(bytes).map_err(|error| MidiImportError::Parse(error.to_string()))?;
+    import_midi_parsed(port, &parsed, options, now_ms)
+}
+
+/// 后台线程安全的 SMF 读盘与解析（无 GUI / `UndoPort` 依赖）。
+pub fn parse_midi_file(path: &Path) -> Result<yeban_midi::midi::ParsedMidi, MidiImportError> {
+    let bytes = std::fs::read(path)
+        .map_err(|error| MidiImportError::Read(format!("`{}`: {error}", path.display())))?;
+    parse_smf(&bytes).map_err(|error| MidiImportError::Parse(error.to_string()))
+}
+
+/// 把已解析的 SMF 规划并提交到工程（UI 线程快速提交阶段）。
+pub fn import_midi_parsed(
+    port: &UndoPort,
+    parsed: &yeban_midi::midi::ParsedMidi,
+    options: &MidiImportOptions,
+    now_ms: u64,
+) -> Result<MidiImportReport, MidiImportError> {
     let plan = port
         .with_project(|project| -> Result<_, MidiImportError> {
-            match plan_midi_import(project, &parsed, options) {
+            match plan_midi_import(project, parsed, options) {
                 Ok(plan) => Ok(plan),
                 Err(MidiImportError::NoDestination(no_destination))
                     if options.clip_id.is_none() =>
@@ -235,9 +252,8 @@ pub fn import_midi_file(
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
-    let bytes = std::fs::read(path)
-        .map_err(|error| MidiImportError::Read(format!("`{}`: {error}", path.display())))?;
-    let mut report = import_midi_bytes(port, &bytes, options, now_ms)?;
+    let parsed = parse_midi_file(path)?;
+    let mut report = import_midi_parsed(port, &parsed, options, now_ms)?;
     report.path = Some(path.to_path_buf());
     Ok(report)
 }

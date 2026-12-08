@@ -316,13 +316,16 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         }
     };
     let pitch_range = roll_visible_pitch_window(ui);
-    let visible = view.visible_notes_scoped(
+    let scope = roll_scope(ui, view);
+    let roll_base = roll_base_pitch(ui);
+    let visible = view.visible_notes_scoped_with_base(
         scroll_x,
         roll_viewport_width,
-        roll_scope(ui, view),
+        scope,
         Some(pitch_range),
+        roll_base,
     );
-    let mut visible = if roll_scope(ui, view).is_some() {
+    let mut visible = if scope.is_some() {
         visible
     } else if let Some(index) = view
         .selected_track
@@ -348,10 +351,6 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .map(|id| id.to_string())
             .collect()
     };
-    let roll_base = roll_base_pitch(ui);
-    if roll_base != crate::bridge::PITCH_LANE_BASE {
-        view.reproject_note_ys_with_base(&visible.ulids, &mut visible.ys, roll_base);
-    }
     visible.retain_note_boxes_within(
         ui.get_piano_roll_grid_height(),
         crate::bridge::NOTE_BLOCK_HEIGHT_PX,
@@ -773,14 +772,15 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         grid.map_or(0, |grid| i32::try_from(grid.ticks_per_bar()).unwrap_or(0)),
         |v| ui.set_timecode_ticks_bar(v),
     );
-    let meter_map = if view.has_meter_changes {
-        view.bar_grid
+    if view.has_meter_changes {
+        let meter_map = view
+            .bar_grid
             .as_ref()
-            .map(|grid| slint::ModelRc::new(TransportMeterMap(std::sync::Arc::clone(grid))))
-    } else {
-        None
-    };
-    ui.set_timecode_meter_map(meter_map.unwrap_or_default());
+            .map(|grid| slint::ModelRc::new(TransportMeterMap(std::sync::Arc::clone(grid))));
+        ui.set_timecode_meter_map(meter_map.unwrap_or_default());
+    } else if ui.get_timecode_meter_map().row_count() != 0 {
+        ui.set_timecode_meter_map(slint::ModelRc::default());
+    }
     write_strings_if_changed(ui.get_track_names(), &view.track_names(), |model| {
         ui.set_track_names(model)
     });
@@ -1254,14 +1254,19 @@ const DRUM_GEN_START_BAR: u32 = 1;
 
 /// ⭐ 任务单 `#283`：**当前场景**的唯一写者（Session View 的高亮 + 无障碍选中态）。
 pub fn apply_current_scene(ui: &MainWindow, current: Option<&CurrentScene>) {
-    ui.set_current_scene_index(current.map_or(-1, CurrentScene::ui_index));
-    ui.set_current_scene_name(
-        current
-            .map_or_else(String::new, |scene| scene.name.clone())
-            .into(),
+    set_val_if_changed(
+        ui.get_current_scene_index(),
+        current.map_or(-1, CurrentScene::ui_index),
+        |v| ui.set_current_scene_index(v),
     );
+    let name = current.map_or("", |scene| scene.name.as_str());
+    set_str_if_changed(ui.get_current_scene_name(), name, |v| {
+        ui.set_current_scene_name(v)
+    });
     if current.is_none() {
-        ui.set_scene_launch_status("".into());
+        set_str_if_changed(ui.get_scene_launch_status(), "", |v| {
+            ui.set_scene_launch_status(v)
+        });
     }
 }
 
@@ -1309,22 +1314,51 @@ fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'
 
 /// ⭐ G-E1 / G-E2：EQ 频响曲线及读数文本的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
 pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
-    ui.set_eq_curve_svg(view.eq_curve_svg().into());
-    ui.set_eq_curve_fill_svg(view.eq_curve_fill_svg().into());
-    ui.set_eq_curve_info(view.eq_curve_info_in(current_language()).into());
+    set_str_if_changed(ui.get_eq_curve_svg(), view.eq_curve_svg(), |v| {
+        ui.set_eq_curve_svg(v)
+    });
+    set_str_if_changed(ui.get_eq_curve_fill_svg(), view.eq_curve_fill_svg(), |v| {
+        ui.set_eq_curve_fill_svg(v)
+    });
+    let info = view.eq_curve_info_in(current_language());
+    set_str_if_changed(ui.get_eq_curve_info(), &info, |v| ui.set_eq_curve_info(v));
 }
 
 /// ⭐ G-S1 / G-D4 / G-D5 / G-D6：动态与侧链控制扩展的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
 pub fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
-    ui.set_sidechain_key_label(view.sidechain_key_label().into());
-    ui.set_sidechain_available(view.sidechain_available());
-    ui.set_compressor_info(view.compressor_info().into());
-    ui.set_comp_curve_svg(view.compressor_curve_svg().into());
-    ui.set_compressor_available(view.compressor_available());
-    ui.set_limiter_info(view.limiter_info().into());
-    ui.set_limiter_available(view.limiter_available());
-    ui.set_shaper_info(view.shaper_info().into());
-    ui.set_shaper_available(view.shaper_available());
+    set_str_if_changed(
+        ui.get_sidechain_key_label(),
+        view.sidechain_key_label(),
+        |v| ui.set_sidechain_key_label(v),
+    );
+    set_val_if_changed(
+        ui.get_sidechain_available(),
+        view.sidechain_available(),
+        |v| ui.set_sidechain_available(v),
+    );
+    set_str_if_changed(ui.get_compressor_info(), view.compressor_info(), |v| {
+        ui.set_compressor_info(v)
+    });
+    set_str_if_changed(ui.get_comp_curve_svg(), view.compressor_curve_svg(), |v| {
+        ui.set_comp_curve_svg(v)
+    });
+    set_val_if_changed(
+        ui.get_compressor_available(),
+        view.compressor_available(),
+        |v| ui.set_compressor_available(v),
+    );
+    set_str_if_changed(ui.get_limiter_info(), view.limiter_info(), |v| {
+        ui.set_limiter_info(v)
+    });
+    set_val_if_changed(ui.get_limiter_available(), view.limiter_available(), |v| {
+        ui.set_limiter_available(v)
+    });
+    set_str_if_changed(ui.get_shaper_info(), view.shaper_info(), |v| {
+        ui.set_shaper_info(v)
+    });
+    set_val_if_changed(ui.get_shaper_available(), view.shaper_available(), |v| {
+        ui.set_shaper_available(v)
+    });
 }
 
 /// ⭐ 任务单 `#283`：把 **Session View 的场景按钮**接到引擎的量化启动上。
@@ -5681,6 +5715,13 @@ fn live_audio_device_status_line(engine: &Rc<RefCell<EngineHost>>) -> String {
     line
 }
 
+/// 后台线程枚举的音频设备与采样率快照（避免 OS `cpal` 枚举阻塞 UI 线程 100–800 ms）。
+struct AudioPanelEnumSnapshot {
+    output_result: Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
+    input_result: Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
+    supported_rates: Vec<u32>,
+}
+
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
 struct AudioPanelState {
     /// 输出清单的平行设备名（[`refresh_audio_panel`] 每次刷新重写）。
@@ -5697,8 +5738,12 @@ struct AudioPanelState {
     test_tone: Option<(yeban_engine::device::TestToneHandle, std::time::Instant)>,
     /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
     input_test: Option<Box<dyn crate::record_wav::InputSource + Send>>,
-    /// 面板打开期间的 50 ms 定时器（抽输入电平 + 测试音收尾）。
+    /// 面板打开期间的 50 ms 定时器（抽输入电平 + 回收后台设备枚举 + 测试音收尾）。
     timer: crate::ui_scheduler::UiTimer,
+    /// 异步设备枚举代际（丢弃过期的后台枚举结果）。
+    refresh_generation: u64,
+    /// 进行中的后台音频设备枚举通道（由 50 ms 定时器非阻塞 `try_recv` 回收）。
+    pending_enum: Option<(u64, std::sync::mpsc::Receiver<AudioPanelEnumSnapshot>)>,
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
@@ -5899,40 +5944,12 @@ pub fn audio_sample_rate_unsupported_text_in(
     }
 }
 
-fn refresh_audio_panel(
+fn apply_audio_panel_fast(
     ui: &MainWindow,
     production: &Rc<RefCell<ProductionLoop>>,
     state: &Rc<RefCell<AudioPanelState>>,
     port: &Rc<UndoPort>,
 ) {
-    let output_result = yeban_engine::device::enumerate_output_devices();
-    let input_result = yeban_engine::device::enumerate_input_devices();
-    let output_names: Vec<String> = match &output_result {
-        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
-        Err(_) => Vec::new(),
-    };
-    let input_names: Vec<String> = match &input_result {
-        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
-        Err(_) => Vec::new(),
-    };
-    let panel_notice = audio_panel_enumeration_notice(
-        output_result.as_ref().map(|devices| devices.as_slice()),
-        input_result.as_ref().map(|devices| devices.as_slice()),
-    );
-    let (output_selected, input_selected) = {
-        let production = production.borrow();
-        let state_ref = state.borrow();
-        (
-            production.audio_output_device().map(str::to_owned),
-            state_ref.input_name.clone(),
-        )
-    };
-    let output_choices = audio_device_choices(&output_names, output_selected.as_deref());
-    let input_choices = audio_device_choices(&input_names, input_selected.as_deref());
-    ui.set_audio_output_device_labels(strings(&output_choices.labels));
-    ui.set_audio_output_device_index(output_choices.selected as i32);
-    ui.set_audio_input_device_labels(strings(&input_choices.labels));
-    ui.set_audio_input_device_index(input_choices.selected as i32);
     let effective_buffer = {
         let project_frames = port.with_project(|project| project.audio_config.block_size.frames());
         crate::settings::resolve_audio_buffer_frames(
@@ -5948,6 +5965,62 @@ fn refresh_audio_panel(
             .unwrap_or(1) as i32,
     );
     ui.set_buffer_samples(effective_buffer as i32);
+    let (project_rate, device_rate) = {
+        let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
+        let engine = production.borrow().engine_handle();
+        let engine = engine.borrow();
+        (
+            project_rate,
+            engine
+                .device_negotiated()
+                .map(|negotiated| negotiated.sample_rate),
+        )
+    };
+    ui.set_audio_sample_rate_text(audio_sample_rate_text(project_rate, device_rate).into());
+    ui.set_audio_sample_rate_notice(audio_sample_rate_notice(project_rate, device_rate).into());
+    let notice = state.borrow().panel_notice.clone();
+    refresh_audio_status_line(ui, production, &notice);
+}
+
+fn apply_audio_panel_devices(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
+    snapshot: AudioPanelEnumSnapshot,
+) {
+    let output_names: Vec<String> = match &snapshot.output_result {
+        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let input_names: Vec<String> = match &snapshot.input_result {
+        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let panel_notice = audio_panel_enumeration_notice(
+        snapshot
+            .output_result
+            .as_ref()
+            .map(|devices| devices.as_slice()),
+        snapshot
+            .input_result
+            .as_ref()
+            .map(|devices| devices.as_slice()),
+    );
+    let (output_selected, input_selected) = {
+        let production = production.borrow();
+        let state_ref = state.borrow();
+        (
+            production.audio_output_device().map(str::to_owned),
+            state_ref.input_name.clone(),
+        )
+    };
+    let output_choices = audio_device_choices(&output_names, output_selected.as_deref());
+    let input_choices = audio_device_choices(&input_names, input_selected.as_deref());
+    ui.set_audio_output_device_labels(strings(&output_choices.labels));
+    ui.set_audio_output_device_index(output_choices.selected as i32);
+    ui.set_audio_input_device_labels(strings(&input_choices.labels));
+    ui.set_audio_input_device_index(input_choices.selected as i32);
     let (project_rate, device_rate, has_device) = {
         let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
         let engine = production.borrow().engine_handle();
@@ -5960,9 +6033,7 @@ fn refresh_audio_panel(
             engine.device_name().is_some(),
         )
     };
-    let supported = yeban_engine::device::output_device_supported_sample_rates(
-        production.borrow().audio_output_device(),
-    );
+    let supported = snapshot.supported_rates;
     let effective_project_rate =
         project_rate.unwrap_or(yeban_engine::device::EngineConfig::default().sample_rate);
     if supported.len() >= 2 {
@@ -5991,6 +6062,36 @@ fn refresh_audio_panel(
         state_mut.sample_rates = supported;
     }
     refresh_audio_status_line(ui, production, &panel_notice);
+}
+
+fn refresh_audio_panel(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
+) {
+    apply_audio_panel_fast(ui, production, state, port);
+    let output_device = production.borrow().audio_output_device().map(str::to_owned);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut state_mut = state.borrow_mut();
+    state_mut.refresh_generation = state_mut.refresh_generation.wrapping_add(1);
+    let generation = state_mut.refresh_generation;
+    state_mut.pending_enum = Some((generation, rx));
+    drop(state_mut);
+    let _ = std::thread::Builder::new()
+        .name("yeban-audio-enum".to_owned())
+        .spawn(move || {
+            let output_result = yeban_engine::device::enumerate_output_devices();
+            let input_result = yeban_engine::device::enumerate_input_devices();
+            let supported_rates = yeban_engine::device::output_device_supported_sample_rates(
+                output_device.as_deref(),
+            );
+            let _ = tx.send(AudioPanelEnumSnapshot {
+                output_result,
+                input_result,
+                supported_rates,
+            });
+        });
 }
 
 /// T-FIX-2002207：端点看护给用户看的**非阻断**提示。
@@ -6552,6 +6653,8 @@ pub fn wire_audio_settings(
         test_tone: None,
         input_test: None,
         timer: crate::ui_scheduler::UiTimer::default(),
+        refresh_generation: 0,
+        pending_enum: None,
     }));
 
     {
@@ -6568,6 +6671,7 @@ pub fn wire_audio_settings(
             let tick_weak = weak.clone();
             let tick_state = Rc::downgrade(&state);
             let tick_production = Rc::clone(&production);
+            let tick_port = Rc::clone(&port);
             let mut meter_buf = vec![0.0_f32; 4096];
             state.borrow().timer.start(
                 slint::TimerMode::Repeated,
@@ -6578,6 +6682,32 @@ pub fn wire_audio_settings(
                         return;
                     }
                     let state = try_upgrade_ui!(tick_state);
+                    let enum_snapshot = {
+                        let mut state_mut = state.borrow_mut();
+                        let ready = state_mut.pending_enum.as_ref().and_then(|(req_gen, rx)| {
+                            match rx.try_recv() {
+                                Ok(snap) => Some((*req_gen, Some(snap))),
+                                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    Some((*req_gen, None))
+                                }
+                                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                            }
+                        });
+                        match ready {
+                            Some((req_gen, Some(snap))) => {
+                                state_mut.pending_enum = None;
+                                (req_gen == state_mut.refresh_generation).then_some(snap)
+                            }
+                            Some((_, None)) => {
+                                state_mut.pending_enum = None;
+                                None
+                            }
+                            None => None,
+                        }
+                    };
+                    if let Some(snap) = enum_snapshot {
+                        apply_audio_panel_devices(&ui, &tick_production, &state, &tick_port, snap);
+                    }
                     let mut peak = 0.0_f32;
                     let mut has_source = false;
                     let mut tone_finished = false;
@@ -6683,12 +6813,12 @@ pub fn wire_audio_settings(
                             production
                                 .borrow_mut()
                                 .set_audio_output_device(previous_output.clone());
-                            refresh_audio_panel(&ui, &production, &state, &port);
                             let rollback_index = audio_output_index_for_device(
                                 &state.borrow().output_names,
                                 previous_output.as_deref(),
                                 previous_index,
                             );
+                            refresh_audio_panel(&ui, &production, &state, &port);
                             ui.set_audio_output_device_index(rollback_index);
                             let text = format!("切换输出设备失败：{error}；已回退到原输出设备");
                             ui.set_audio_device_status(text.clone().into());
@@ -28503,26 +28633,87 @@ pub fn wire_module_actions_with_shared(
     }
 
     {
+        let score_import_timer: Rc<RefCell<crate::ui_scheduler::UiTimer>> =
+            Rc::new(RefCell::new(crate::ui_scheduler::UiTimer::default()));
+
+        fn finish_score_import(
+            ui: &MainWindow,
+            port: &Rc<UndoPort>,
+            action: &'static str,
+            started: std::time::Instant,
+            result: Result<
+                (crate::import_midi::MidiImportReport, &'static str),
+                (String, &'static str),
+            >,
+        ) {
+            let (receipt, ok, loss_line) = match result {
+                Ok((report, origin_str)) => {
+                    let loss_line = report.losses.loss_summary(report.lyrics);
+                    let receipt = module_receipt(
+                        action,
+                        &[
+                            "outcome=ok".to_owned(),
+                            format!(
+                                "path={}",
+                                report.path.as_ref().map_or_else(
+                                    || "<bytes>".to_owned(),
+                                    |path| path.display().to_string()
+                                )
+                            ),
+                            format!("notes={}", report.notes),
+                            format!("audibleNotes={}", report.audible_notes),
+                            format!("clippedNotes={}", report.clipped_notes),
+                            format!("targetDurationTicks={}", report.target_duration_ticks),
+                            format!("requiredDurationTicks={}", report.required_duration_ticks),
+                            format!("track={}", report.track_id.to_canonical_string()),
+                            format!("clip={}", report.clip_id.to_canonical_string()),
+                            format!("commit={}", report.commit.to_canonical_string()),
+                            format!("origin={origin_str}"),
+                            format!("losses=\"{loss_line}\""),
+                            format!("loss_detail=\"{}\"", report.losses.loss_detail()),
+                            format!("lyrics_detail=\"{}\"", report.lyrics),
+                        ],
+                    );
+                    (receipt, true, loss_line)
+                }
+                Err((msg, next)) => (
+                    module_receipt(action, &module_error_fields_with_next(action, &msg, next)),
+                    false,
+                    String::new(),
+                ),
+            };
+            if ok {
+                refresh_undo_window(ui, port, true);
+            }
+            apply_module_receipt_with_alerts(ui, &receipt, ok, "", &loss_line);
+            module_trace(action, started, &receipt);
+        }
+
         #[allow(clippy::too_many_arguments)]
-        fn run_score_import(
+        fn run_score_import<T: Send + 'static>(
             ui: &MainWindow,
             port: Option<&Rc<UndoPort>>,
             picker: &dyn crate::file_picker::FilePicker,
+            timer: &Rc<RefCell<crate::ui_scheduler::UiTimer>>,
             default_path: std::path::PathBuf,
             action: &'static str,
             picker_title: &'static str,
             extensions: &'static [&'static str],
             no_port_msg: &str,
             no_project_msg: &str,
-            run_import: impl FnOnce(
+            parse_file: impl FnOnce(&std::path::Path) -> Result<T, (String, &'static str)>
+            + Send
+            + 'static,
+            commit_parsed: impl FnOnce(
                 &UndoPort,
                 &std::path::Path,
+                T,
                 &crate::import_midi::MidiImportOptions,
                 u64,
             ) -> Result<
                 (crate::import_midi::MidiImportReport, &'static str),
                 (String, &'static str),
-            >,
+            > + 'static,
         ) {
             let started = std::time::Instant::now();
             let Some(port) = port else {
@@ -28561,61 +28752,60 @@ pub fn wire_module_actions_with_shared(
                 clip_id: selected_clip,
                 ..Default::default()
             };
-            let source = if picker.can_prompt() {
+            let interactive = picker.can_prompt();
+            let source = if interactive {
                 let request = crate::file_picker::PickerRequest::open(picker_title)
                     .with_extensions(extensions.iter().copied());
                 some_or_return!(picker.choose_open(&request))
             } else {
                 default_path
             };
-            let (receipt, ok, loss_line) =
-                match run_import(port, &source, &import_options, now_ms()) {
-                    Ok((report, origin_str)) => {
-                        let loss_line = report.losses.loss_summary(report.lyrics);
-                        let receipt = module_receipt(
-                            action,
-                            &[
-                                "outcome=ok".to_owned(),
-                                format!(
-                                    "path={}",
-                                    report.path.as_ref().map_or_else(
-                                        || "<bytes>".to_owned(),
-                                        |path| path.display().to_string()
-                                    )
-                                ),
-                                format!("notes={}", report.notes),
-                                format!("audibleNotes={}", report.audible_notes),
-                                format!("clippedNotes={}", report.clipped_notes),
-                                format!("targetDurationTicks={}", report.target_duration_ticks),
-                                format!("requiredDurationTicks={}", report.required_duration_ticks),
-                                format!("track={}", report.track_id.to_canonical_string()),
-                                format!("clip={}", report.clip_id.to_canonical_string()),
-                                format!("commit={}", report.commit.to_canonical_string()),
-                                format!("origin={origin_str}"),
-                                format!("losses=\"{loss_line}\""),
-                                format!("loss_detail=\"{}\"", report.losses.loss_detail()),
-                                format!("lyrics_detail=\"{}\"", report.lyrics),
-                            ],
-                        );
-                        (receipt, true, loss_line)
-                    }
-                    Err((msg, next)) => (
-                        module_receipt(action, &module_error_fields_with_next(action, &msg, next)),
-                        false,
-                        String::new(),
-                    ),
-                };
-            if ok {
-                refresh_undo_window(ui, port, true);
+            if !interactive {
+                let result = parse_file(&source).and_then(|parsed| {
+                    commit_parsed(port, &source, parsed, &import_options, now_ms())
+                });
+                finish_score_import(ui, port, action, started, result);
+                return;
             }
-            apply_module_receipt_with_alerts(ui, &receipt, ok, "", &loss_line);
-            module_trace(action, started, &receipt);
+            // 交互桌面路径：把读盘 + SMF/MusicXML 解析放到后台线程，避免大总谱导入假死 UI。
+            let (tx, rx) = std::sync::mpsc::channel();
+            let bg_source = source.clone();
+            let _ = std::thread::Builder::new()
+                .name("yeban-score-import".to_owned())
+                .spawn(move || {
+                    let _ = tx.send(parse_file(&bg_source));
+                });
+            let weak_cb = ui.as_weak();
+            let port_cb = Rc::clone(port);
+            let timer_cb = Rc::clone(timer);
+            let mut commit_opt = Some(commit_parsed);
+            timer.borrow().start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(16),
+                move || match rx.try_recv() {
+                    Ok(parsed_res) => {
+                        timer_cb.borrow().stop();
+                        let ui = try_upgrade_ui!(weak_cb);
+                        let result = parsed_res.and_then(|parsed| {
+                            let commit =
+                                commit_opt.take().expect("score import callback runs once");
+                            commit(&port_cb, &source, parsed, &import_options, now_ms())
+                        });
+                        finish_score_import(&ui, &port_cb, action, started, result);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        timer_cb.borrow().stop();
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                },
+            );
         }
 
         let weak_midi = ui.as_weak();
         let port_midi = port.clone();
         let paths_midi = Rc::clone(&paths);
         let picker_midi = Rc::clone(&picker);
+        let timer_midi = Rc::clone(&score_import_timer);
         ui.on_import_midi(move || {
             let ui = upgrade_ui!(weak_midi);
             let default_path = paths_midi.borrow().import_midi.clone();
@@ -28623,15 +28813,21 @@ pub fn wire_module_actions_with_shared(
                 &ui,
                 port_midi.as_ref(),
                 picker_midi.as_ref(),
+                &timer_midi,
                 default_path,
                 "import-midi",
                 "导入 MIDI 文件",
                 &["mid", "midi"],
                 &crate::tr!("当前工程未处于可编辑状态，无法导入 MIDI。"),
                 &crate::tr!("当前工程已被关闭，无法导入 MIDI。"),
-                |port, source, opts, ts| {
-                    crate::import_midi::import_midi_file(port, source, opts, ts)
-                        .map(|report| {
+                |source| {
+                    crate::import_midi::parse_midi_file(source)
+                        .map_err(|e| (e.to_string(), e.next_action()))
+                },
+                |port, source, parsed, opts, ts| {
+                    crate::import_midi::import_midi_parsed(port, &parsed, opts, ts)
+                        .map(|mut report| {
+                            report.path = Some(source.to_path_buf());
                             let origin = match report.origin {
                                 yeban_model::OpOrigin::MidiInput => "midi-input",
                                 yeban_model::OpOrigin::UserUi => "user-ui",
@@ -28648,6 +28844,7 @@ pub fn wire_module_actions_with_shared(
         let port_xml = port.clone();
         let paths_xml = Rc::clone(&paths);
         let picker_xml = Rc::clone(&picker);
+        let timer_xml = Rc::clone(&score_import_timer);
         ui.on_import_musicxml(move || {
             let ui = upgrade_ui!(weak_xml);
             let default_path = paths_xml.borrow().import_musicxml.clone();
@@ -28655,17 +28852,24 @@ pub fn wire_module_actions_with_shared(
                 &ui,
                 port_xml.as_ref(),
                 picker_xml.as_ref(),
+                &timer_xml,
                 default_path,
                 "import-musicxml",
                 "导入 MusicXML 文件",
                 &["musicxml", "mxl"],
                 "当前工程未处于可编辑状态，无法导入 MusicXML。",
                 "当前工程已被关闭，无法导入 MusicXML。",
-                |port, source, opts, ts| {
-                    crate::import_musicxml::import_musicxml_file_with_options(
-                        port, source, opts, ts,
+                |source| {
+                    crate::import_musicxml::read_score(source)
+                        .map_err(crate::import_musicxml::MusicXmlImportError::Parse)
+                        .map_err(|e| (e.to_string(), e.next_action()))
+                },
+                |port, source, score, opts, ts| {
+                    crate::import_musicxml::import_musicxml_score_with_options(
+                        port, &score, opts, ts,
                     )
-                    .map(|report| {
+                    .map(|mut report| {
+                        report.path = Some(source.to_path_buf());
                         let origin = match report.origin {
                             yeban_model::OpOrigin::Import => "import",
                             _ => "other",
