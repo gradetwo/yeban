@@ -627,6 +627,15 @@ pub struct ShapingEq {
 }
 
 impl ShapingEq {
+    /// 四级双二阶滤波器的跨样本状态是否全为零。
+    #[inline]
+    pub(crate) fn is_state_zero(&self) -> bool {
+        self.low.is_state_zero()
+            && self.mid.is_state_zero()
+            && self.mid2.is_state_zero()
+            && self.high.is_state_zero()
+    }
+
     /// 构造（四级都是恒等变换）。
     #[must_use]
     pub const fn new() -> Self {
@@ -853,7 +862,7 @@ impl TransientShaper {
 
     /// 全部内部状态是否为零（零字节静音快速路径条件）。
     #[inline]
-    fn is_state_zero(&self) -> bool {
+    pub(crate) fn is_state_zero(&self) -> bool {
         self.rect[0][0] == 0.0
             && self.rect[0][1] == 0.0
             && self.rect[1][0] == 0.0

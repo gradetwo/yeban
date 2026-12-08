@@ -972,6 +972,9 @@ impl ChannelStrip {
             configure_ms_mid(&mut self.ms_mid, self.sample_rate, params);
         }
         self.params = params;
+        if !self.all_states_zero() {
+            self.idle_silent = false;
+        }
     }
 
     /// 只换**输出增益的线性值**：一次标量赋值，⛔ 不重算任何系数。
@@ -1058,6 +1061,22 @@ impl ChannelStrip {
         self.idle_silent = true;
     }
 
+    /// 所有启用的有状态级是否均已衰减归零（满足时后续全零块可重入 `idle_silent` 快速路径）。
+    #[inline]
+    fn all_states_zero(&self) -> bool {
+        (self.params.hpf.is_bypassed() || self.hpf_l.is_state_zero())
+            && (!self.params.eq_enabled || self.eq.is_state_zero())
+            && (self.params.dyn_eq.is_bypassed()
+                || (self.deq_env == 0.0
+                    && self.deq_det.is_state_zero()
+                    && self.deq_l.is_state_zero()))
+            && (!self.params.filter_enabled
+                || (self.filter_l.is_state_zero() && self.filter_r.is_state_zero()))
+            && (!self.params.compressor_enabled || self.compressor.is_idle_silent())
+            && (self.params.ms_mid_gain_db == 0.0 || self.ms_mid.is_state_zero())
+            && (self.params.mono_below_hz == 0.0 || self.side_hp.is_state_zero())
+    }
+
     /// 当前参数（已钳制后的副本）。
     #[must_use]
     pub const fn params(&self) -> ChannelStripParams {
@@ -1138,6 +1157,13 @@ impl ChannelStrip {
                 *r = out_r;
             }
             start = end;
+        }
+        if frames > 0
+            && left[frames - 1] == 0.0
+            && right[frames - 1] == 0.0
+            && self.all_states_zero()
+        {
+            self.idle_silent = true;
         }
         frames
     }
@@ -1258,6 +1284,9 @@ impl ChannelStrip {
                 *s = out;
             }
             start = end;
+        }
+        if frames > 0 && samples[frames - 1] == 0.0 && self.all_states_zero() {
+            self.idle_silent = true;
         }
         frames
     }

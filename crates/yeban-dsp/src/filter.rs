@@ -157,6 +157,12 @@ impl LadderFilter {
         }
     }
 
+    /// 四级积分器状态是否全为零（用于通道条重入静音快速路径）。
+    #[inline]
+    pub(crate) fn is_state_zero(&self) -> bool {
+        self.state.iter().all(|&x| x == 0.0)
+    }
+
     /// 清空状态（换音符/复位）。
     pub fn reset(&mut self) {
         self.state = [0.0; 4];
