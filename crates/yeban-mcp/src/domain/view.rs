@@ -211,27 +211,21 @@ fn read_u64(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>, F
 /// 校验并归一化字段选择器（去重、保序）。
 fn parse_fields(value: &Value) -> Result<Vec<String>, Fault> {
     let Value::Array(items) = value else {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidFieldSelector,
-            "`fields` 必须是字符串数组",
-            serde_json::json!({ "received": value.clone() }),
-        ));
+        return Err(
+            fault_json!(domain_with_data, ErrorCode::InvalidFieldSelector, "`fields` 必须是字符串数组", "received": value.clone()),
+        );
     };
     let mut fields: Vec<String> = Vec::new();
     for item in items {
         let Some(name) = item.as_str() else {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidFieldSelector,
-                format!("`fields` 的元素必须是字符串, 实际收到 {item}"),
-                serde_json::json!({ "availableSelectors": selectors_value() }),
-            ));
+            return Err(
+                fault_json!(domain_with_data, ErrorCode::InvalidFieldSelector, format!("`fields` 的元素必须是字符串, 实际收到 {item}"), "availableSelectors": selectors_value()),
+            );
         };
         if !SELECTORS.contains(&name) {
-            return Err(Fault::domain_with_data(
-                ErrorCode::InvalidFieldSelector,
-                format!("未知字段选择器 `{name}`"),
-                serde_json::json!({ "unknown": name, "availableSelectors": selectors_value() }),
-            ));
+            return Err(
+                fault_json!(domain_with_data, ErrorCode::InvalidFieldSelector, format!("未知字段选择器 `{name}`"), "unknown": name, "availableSelectors": selectors_value()),
+            );
         }
         if !fields.iter().any(|known| known == name) {
             fields.push(name.to_owned());
