@@ -605,9 +605,7 @@ fn record_sample_disposition(
 /// 只读前 12 字节；读不到 ⇒ 不是 WAV 家族。
 fn looks_like_wav_family(path: &Path) -> bool {
     use std::io::Read as _;
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
+    let mut file = ok_or_return!(std::fs::File::open(path), false);
     let mut head = [0u8; 12];
     if file.read_exact(&mut head).is_err() {
         return false;
@@ -1986,13 +1984,12 @@ fn resolve_include_sources(
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
     };
-    let Some(entry) = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|entry| !entry.is_empty())
-    else {
-        return Ok(None);
-    };
+    let entry = some_or_return!(
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .filter(|entry| !entry.is_empty()),
+        Ok(None)
+    );
     let limits = ParseLimits::default();
     let resolver = IncludeResolver::new(base_dir, limits).map_err(|error| sfz_fault(&error))?;
     let resolution = resolver
@@ -2156,19 +2153,18 @@ pub fn parse_load_arguments(
 pub fn parse_initial_cc(
     arguments: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<BTreeMap<u8, u8>, Fault> {
-    let Some(raw) = arguments.get("initialCc") else {
-        return Ok(BTreeMap::new());
-    };
+    let raw = some_or_return!(arguments.get("initialCc"), Ok(BTreeMap::new()));
     if raw.is_null() {
         return Ok(BTreeMap::new());
     }
-    let Some(object) = raw.as_object() else {
-        return Err(Fault::domain_with_data(
+    let object = some_or_return!(
+        raw.as_object(),
+        Err(Fault::domain_with_data(
             CODE_RANGE,
             format!("`initialCc` 必须是对象（控制器号 → 值），实际收到 {raw}"),
             serde_json::json!({ "field": "initialCc", "value": raw }),
-        ));
-    };
+        ))
+    );
     let mut out: BTreeMap<u8, u8> = BTreeMap::new();
     for (key, value) in object {
         let controller: u64 = key.parse().map_err(|_| {
@@ -2185,8 +2181,9 @@ pub fn parse_initial_cc(
                 serde_json::json!({ "field": "initialCc", "controller": controller }),
             ));
         }
-        let Some(number) = value.as_u64() else {
-            return Err(Fault::domain_with_data(
+        let number = some_or_return!(
+            value.as_u64(),
+            Err(Fault::domain_with_data(
                 CODE_RANGE,
                 format!("`initialCc` 中控制器 {controller} 的值必须是整数，实际收到 {value}"),
                 serde_json::json!({
@@ -2194,8 +2191,8 @@ pub fn parse_initial_cc(
                     "controller": controller,
                     "value": value,
                 }),
-            ));
-        };
+            ))
+        );
         if number > u64::from(u8::MAX) {
             return Err(Fault::domain_with_data(
                 CODE_RANGE,
@@ -2555,12 +2552,8 @@ impl DemandLoadFilter {
                 if !lane.read_enabled || lane.points.is_empty() {
                     continue;
                 }
-                let Some(macro_track) = project.tracks.get(macro_track_id) else {
-                    continue;
-                };
-                let Some(macro_param) = macro_track.macros.get(*macro_index) else {
-                    continue;
-                };
+                let macro_track = some_or_continue!(project.tracks.get(macro_track_id));
+                let macro_param = some_or_continue!(macro_track.macros.get(*macro_index));
                 let mut lo = f32::MAX;
                 let mut hi = f32::MIN;
                 let mut any_nonzero = false;
@@ -5093,9 +5086,7 @@ fn loop_expanded_pcm(
     span: usize,
     rate: f32,
 ) -> Vec<f32> {
-    let Some(window) = window else {
-        return slice.to_vec();
-    };
+    let window = some_or_return!(window, slice.to_vec());
     let loop_start = usize::try_from(u64::from(window.start).saturating_sub(from)).unwrap_or(0);
     let loop_end = usize::try_from(u64::from(window.end).saturating_sub(from)).unwrap_or(0);
     let body_start = loop_start.min(slice.len());
@@ -5464,9 +5455,7 @@ pub(super) fn voice_end_frames(
         // 否则 `group=1` ＋ `off_by=1` 的标准写法会被自己立刻打断（发不出声）。
         let existing = active.len();
         for &region_index in &selected[index] {
-            let Some(region) = instrument.regions().get(region_index) else {
-                continue;
-            };
+            let region = some_or_continue!(instrument.regions().get(region_index));
             if region.group != 0 {
                 let group = region.group;
                 for voice in active.iter_mut().take(existing) {
