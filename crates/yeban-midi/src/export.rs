@@ -422,12 +422,13 @@ fn track_notes(
         if placement.muted {
             continue;
         }
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            return Err(MidiExportError::DanglingClip {
+        let entry = some_or_return!(
+            project.clip_pool.get(&placement.clip_id),
+            Err(MidiExportError::DanglingClip {
                 track,
                 clip: placement.clip_id,
-            });
-        };
+            })
+        );
         let ClipContent::Midi { notes: pool } = &entry.content else {
             continue;
         };
@@ -478,9 +479,7 @@ fn track_notes(
 /// 照既有约定在音符结束处补居中复位。
 fn slide_merged_bend_curve(note: &MidiNote) -> Vec<(u64, i16)> {
     const SLIDE_SEGMENTS: u64 = 8;
-    let Some(slide) = note.slide else {
-        return note.pitch_bend_curve.clone();
-    };
+    let slide = some_or_return!(note.slide, note.pitch_bend_curve.clone());
     let window = slide.duration_ticks.min(note.duration_ticks);
     let mut ticks: Vec<u64> = note
         .pitch_bend_curve
@@ -506,9 +505,7 @@ fn slide_merged_bend_curve(note: &MidiNote) -> Vec<(u64, i16)> {
 /// 弯音曲线在 `local` 处的音分（引擎 D4/D5 口径：首点前 0、点间线性、
 /// 末点后保持）。
 fn bend_cents_at(curve: &[(u64, i16)], local: u64) -> f32 {
-    let Some(first) = curve.first() else {
-        return 0.0;
-    };
+    let first = some_or_return!(curve.first(), 0.0);
     if local < first.0 {
         return 0.0;
     }
