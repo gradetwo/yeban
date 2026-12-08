@@ -2838,6 +2838,7 @@ fn open_stream_on_this_thread(
     let negotiated = negotiated?;
     let channels = negotiated.channels;
     let backend_errors = Arc::new(BackendErrorLog::new());
+    let rt_priority = RtPriorityProbe::new(callback_realtime_spec(&negotiated, want.block_frames));
     let info = StreamInfo {
         device_name: target.device_name.clone(),
         negotiated,
@@ -2845,6 +2846,7 @@ fn open_stream_on_this_thread(
         backend_errors: Arc::clone(&backend_errors),
         device_id: target.device_id.clone(),
         opened_default,
+        rt_priority,
     };
 
     // 两条腿与 cpal 版同构：等率直通 / 异率转换。差别只在"跳跃帧数从哪来"——
@@ -2855,18 +2857,16 @@ fn open_stream_on_this_thread(
         info.negotiated.sample_rate,
         channels,
     );
-    let rt_priority =
-        RtPriorityProbe::new(callback_realtime_spec(&info.negotiated, want.block_frames));
     let fill: wasapi_output::Fill = if let Some(converter) = converter {
         let mut state = ConvertedOutput::from_converter(runtime, converter, channels);
-        let probe = rt_priority.clone();
+        let probe = info.rt_priority.clone();
         Box::new(move |data: &mut [f32], channels: u16, gap: u64| {
             probe.attempt_once();
             render_callback_converted_with_gap(&mut state, data, channels, gap);
         })
     } else {
         let mut runtime = *runtime;
-        let probe = rt_priority.clone();
+        let probe = info.rt_priority.clone();
         Box::new(move |data: &mut [f32], channels: u16, gap: u64| {
             probe.attempt_once();
             render_callback_with_gap(&mut runtime, data, channels, gap);
@@ -2875,10 +2875,7 @@ fn open_stream_on_this_thread(
     let stream = wasapi_output::open(target, fill, backend_errors)?;
     Ok(OpenedStream {
         stream: Hosted::Wasapi(stream),
-        info: StreamInfo {
-            rt_priority,
-            ..info
-        },
+        info,
     })
 }
 
