@@ -729,9 +729,7 @@ fn migrate_bytes(
         let mut placed_any = false;
         for track_id in &track_order {
             let key = (track_id.clone(), spec.slot.clone());
-            let Some(clip_id) = clip_ids.get(&key).copied() else {
-                continue;
-            };
+            let clip_id = some_or_continue!(clip_ids.get(&key).copied());
             placed_any = true;
             let natural = natural_ticks.get(&key).copied().unwrap_or(duration_ticks);
             let loop_config = if duration_ticks > natural && natural > 0 {
@@ -954,9 +952,7 @@ impl Reader<'_> {
         parent: &str,
         key: &str,
     ) -> Result<Option<Vec<String>>, MigrateError> {
-        let Some(value) = map.get(key) else {
-            return Ok(None);
-        };
+        let value = some_or_return!(map.get(key), Ok(None));
         if value.is_null() {
             return Ok(None);
         }
@@ -985,9 +981,7 @@ impl Reader<'_> {
         key: &str,
         expected_len: usize,
     ) -> Result<Option<Vec<Option<u8>>>, MigrateError> {
-        let Some(value) = map.get(key) else {
-            return Ok(None);
-        };
+        let value = some_or_return!(map.get(key), Ok(None));
         if value.is_null() {
             return Ok(None);
         }
