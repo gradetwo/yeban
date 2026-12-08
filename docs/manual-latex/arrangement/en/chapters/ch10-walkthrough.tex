@@ -175,10 +175,10 @@ Export & WAV has sample rate/bit depth/duration; stem receipt reports exported/s
 \label{sec:walkthrough-delivery}
 
 \begin{enumerate}
-\item \textbf{Save the project}: use File $\rightarrow$ Save project (Ctrl+S) to write back to the same file, or File $\rightarrow$ Save as (Ctrl+Shift+S) to a new name. Saving is an \term{atomic write}{atomic-write}; a power cut halfway does not leave half a file.
+\item \textbf{Save the project}: use File $\rightarrow$ Save project (Cmd/Ctrl+S) to write back to the same file, or File $\rightarrow$ Save as (Cmd/Ctrl+Shift+S) to a new name. Saving is an \term{atomic write}{atomic-write}; a power cut halfway does not leave half a file.
 \item \textbf{Version history}: use Edit $\rightarrow$ Arrangement version time machine to view the commit chain; click any version node to return to it. This is project editing history, not a mix version.
 \item \textbf{Export WAV}: use File $\rightarrow$ Export audio (WAV)... to set output path, sample rate, bit depth, duration and the bus limiter. The receipt reports frames, true peak and limiter work.
-\item \textbf{Export stems}: use File $\rightarrow$ Export stems... to export each track separately; the receipt reports how many were exported, skipped and the output directory.
+\item \textbf{Export stems}: use File $\rightarrow$ Export stems... to export each eligible source track separately; master and tracks without source nodes are skipped and reported, and the receipt gives the exported/skipped counts and the output directory.
 \item \textbf{Do not confuse the diagnostic bundle}: Diagnostics $\rightarrow$ Export project diagnostic report bundle is for troubleshooting, not audio; do not deliver it as a WAV.
 \item \textbf{Write the delivery receipt}: record project file, WAV, stem directory, sample rate/bit depth, export time and skipped items. Without a receipt, nobody can reproduce the delivery.
 \end{enumerate}
