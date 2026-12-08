@@ -3304,8 +3304,9 @@ impl LaneTargetSpec {
                 }),
             )
         })?;
-        let Some(kind) = LaneKind::parse(text) else {
-            return Err(Fault::invalid_param(
+        let kind = some_or_return!(
+            LaneKind::parse(text),
+            Err(Fault::invalid_param(
                 format!("未知自动化目标 `{text}`"),
                 serde_json::json!({
                     "field": SET_AUTOMATION_LANE_FIELD,
@@ -3314,8 +3315,8 @@ impl LaneTargetSpec {
                     "allowed": super::extension_pure::LANE_NAMES,
                     "note": "只接受 project.json 里的规范变体名 (不接受 trackVolume 这类别名)",
                 }),
-            ));
-        };
+            ))
+        );
         let edge_id = if kind.needs_edge_id() {
             let value = lane.get("edgeId").ok_or_else(|| {
                 Fault::invalid_param(
@@ -6876,9 +6877,10 @@ fn read_sampler_binding(value: &Value) -> Result<Option<SamplerBinding>, Fault> 
 /// 走自动检测 (b)）；整数且是八度步 ⇒ `Some(step)`；其余（非整数如
 /// `12.5`、字符串、非八度步如 `13`）⇒ 响亮拒绝，⛔ 不取整、不钳位。
 fn read_sampler_octave_override(binding: &Map<String, Value>) -> Result<Option<i32>, Fault> {
-    let Some(value) = binding.get(SET_TRACK_SAMPLER_OCTAVE_OVERRIDE_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(
+        binding.get(SET_TRACK_SAMPLER_OCTAVE_OVERRIDE_FIELD),
+        Ok(None)
+    );
     if value.is_null() {
         return Ok(None);
     }
@@ -7300,9 +7302,7 @@ fn read_optional_finite_f32(
     object: &Map<String, Value>,
     field: &str,
 ) -> Result<Option<f32>, Fault> {
-    let Some(raw) = object.get(field) else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(object.get(field), Ok(None));
     if raw.is_null() {
         return Ok(None);
     }
@@ -7460,9 +7460,7 @@ fn read_optional_add_track_id(
     object: &Map<String, Value>,
     batch_index: usize,
 ) -> Result<Option<EntityId>, Fault> {
-    let Some(value) = object.get(ADD_TRACK_TRACK_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(ADD_TRACK_TRACK_FIELD), Ok(None));
     let field = format!("ops[{batch_index}].{}", ADD_TRACK_TRACK_FIELD);
     let text = value.as_str().ok_or_else(|| {
         Fault::invalid_param(
@@ -7762,9 +7760,7 @@ fn parse_device(
 /// 命中判据 ⇒ `INVALID_PARAMETER_RANGE`（`data.reason = "incompleteDrumNoteMap"`；
 /// `data.missingNoteNames` 逐条点名缺的键，`data.presentNoteNames` 给已写的键）。
 fn reject_incomplete_drum_note_map(device: &DeviceDefinition) -> Result<(), Fault> {
-    let Some(missing) = yeban_model::drums::incomplete_drum_note_map(device) else {
-        return Ok(());
-    };
+    let missing = some_or_return!(yeban_model::drums::incomplete_drum_note_map(device), Ok(()));
     let present: Vec<&'static str> = yeban_model::drums::DRUM_NOTE_NAMES
         .iter()
         .copied()
@@ -8183,9 +8179,7 @@ fn read_routing_gain(object: &Map<String, Value>) -> Result<Option<f32>, Fault> 
 /// 里以 `paramNameNotFound` 连同可用名全集一起被拒 —— 在解析期另发明一条
 /// 「空名」规则只会让同一个失败有两副面孔。
 fn read_optional_param_name(object: &Map<String, Value>) -> Result<Option<String>, Fault> {
-    let Some(raw) = object.get(SET_PARAM_PARAM_NAME_FIELD) else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(object.get(SET_PARAM_PARAM_NAME_FIELD), Ok(None));
     raw.as_str()
         .map(|text| Some(text.to_owned()))
         .ok_or_else(|| {
@@ -8244,8 +8238,9 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
             }),
         )
     })?;
-    let Some(kind) = LaneKind::parse(text) else {
-        return Err(Fault::invalid_param(
+    let kind = some_or_return!(
+        LaneKind::parse(text),
+        Err(Fault::invalid_param(
             format!("未知静态目标 `{text}`"),
             serde_json::json!({
                 "field": SET_PARAM_LANE_FIELD,
@@ -8254,8 +8249,8 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
                 "allowed": StaticLane::NAMES,
                 "note": "只接受 project.json 的规范变体名 (不接受 trackVolume 这类别名)",
             }),
-        ));
-    };
+        ))
+    );
     // 另外两个目标是**已知但此形态不适用**：说清楚它们各自为什么不适用，
     // 而不是笼统地报"未知名字"。
     match kind {
@@ -9045,9 +9040,7 @@ fn read_optional_lane_bool(lane: &Map<String, Value>, field: &str) -> Result<Opt
 fn read_optional_write_mode(
     lane: &Map<String, Value>,
 ) -> Result<Option<AutomationWriteMode>, Fault> {
-    let Some(raw) = lane.get(LANE_WRITE_MODE_FIELD) else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(lane.get(LANE_WRITE_MODE_FIELD), Ok(None));
     let text = raw.as_str().ok_or_else(|| {
         Fault::invalid_param(
             format!("`{LANE_WRITE_MODE_FIELD}` 必须是字符串, 实际收到 {raw}"),
@@ -9235,12 +9228,12 @@ fn parse_note(object: &Map<String, Value>) -> Result<MidiNote, Fault> {
 /// 出现未知键 ⇒ `INVALID_PARAMETER_RANGE`，`data` 带 `field`（第一个未知键）、
 /// `supportedNoteFields`（[`NOTE_FIELDS`]）与 `hint`。
 fn reject_unknown_note_fields(object: &Map<String, Value>) -> Result<(), Fault> {
-    let Some(unknown) = object
-        .keys()
-        .find(|key| !NOTE_FIELDS.contains(&key.as_str()))
-    else {
-        return Ok(());
-    };
+    let unknown = some_or_return!(
+        object
+            .keys()
+            .find(|key| !NOTE_FIELDS.contains(&key.as_str())),
+        Ok(())
+    );
     Err(Fault::invalid_param(
         format!("`note` 不接受字段 `{unknown}`（不是可选项缺失, 而是拼写/不支持）"),
         serde_json::json!({
@@ -9261,9 +9254,7 @@ fn reject_unknown_note_fields(object: &Map<String, Value>) -> Result<(), Fault> 
 /// 这里额外拦一次同类区间，好让越界带上 `field` / `value` / `min` / `max` 的 `data` 载荷，
 /// 并把"不是整数"这类 JSON 形状错误与区间错误分成两个契约码。
 fn read_channel(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
-    let Some(value) = object.get(CHANNEL_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(CHANNEL_FIELD), Ok(None));
     let number = value.as_i64().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{CHANNEL_FIELD}` 必须是整数, 实际收到 {value}"))
     })?;
@@ -9283,9 +9274,7 @@ fn read_channel(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
 
 /// 读可选的 `note.syllable`（歌词音节，缺省 = `None`）。
 fn read_syllable(object: &Map<String, Value>) -> Result<Option<String>, Fault> {
-    let Some(value) = object.get(SYLLABLE_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(SYLLABLE_FIELD), Ok(None));
     let text = value.as_str().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{SYLLABLE_FIELD}` 必须是字符串, 实际收到 {value}"))
     })?;
@@ -9297,9 +9286,7 @@ fn read_syllable(object: &Map<String, Value>) -> Result<Option<String>, Fault> {
 /// 形状在这里判（必须是数组、每项必须是字符串 ⇒ 带上 `phonemes` 字段名的
 /// `INVALID_PARAMETER_RANGE`）；语义与求值在模型/渲染层，本层⛔ 不发明音素词表。
 fn read_phonemes(object: &Map<String, Value>) -> Result<Vec<String>, Fault> {
-    let Some(value) = object.get(PHONEMES_FIELD) else {
-        return Ok(Vec::new());
-    };
+    let value = some_or_return!(object.get(PHONEMES_FIELD), Ok(Vec::new()));
     let items = value.as_array().ok_or_else(|| {
         Fault::invalid_param_msg(format!(
             "`{PHONEMES_FIELD}` 必须是字符串数组, 实际收到 {value}"
@@ -9341,9 +9328,7 @@ fn read_required_nullable<T>(
 /// 载荷（与 `pitch` / `velocity` / `probability` 的既有口径一致），并把"不是整数"
 /// 这类 JSON 形状错误与区间错误分成两个契约码。
 fn read_ratchet(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
-    let Some(value) = object.get(RATCHET_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(RATCHET_FIELD), Ok(None));
     let number = value.as_i64().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{RATCHET_FIELD}` 必须是整数, 实际收到 {value}"))
     })?;
@@ -9367,9 +9352,7 @@ fn read_ratchet(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
 /// 的权威判定在模型层，这里补 `field` / `value` / `min` / `max` 的 `data` 并区分
 /// 形状错误与区间错误。
 fn read_micro_timing(object: &Map<String, Value>) -> Result<Option<i16>, Fault> {
-    let Some(value) = object.get(MICRO_TIMING_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(MICRO_TIMING_FIELD), Ok(None));
     let number = value.as_i64().ok_or_else(|| {
         Fault::invalid_param_msg(format!(
             "`{MICRO_TIMING_FIELD}` 必须是整数, 实际收到 {value}"
@@ -9417,9 +9400,7 @@ fn pitch_bend_shape_error(field: &str, index: usize, detail: String) -> Fault {
 /// [`read_required_pitch_bend_curve`] —— 两者共用同一个核心
 /// [`read_pitch_bend_curve_value`]（⛔ 不写第二份解析器）。
 fn read_pitch_bend_curve(object: &Map<String, Value>) -> Result<Vec<(u64, i16)>, Fault> {
-    let Some(value) = object.get(PITCH_BEND_CURVE_FIELD) else {
-        return Ok(Vec::new());
-    };
+    let value = some_or_return!(object.get(PITCH_BEND_CURVE_FIELD), Ok(Vec::new()));
     read_pitch_bend_curve_value(value, PITCH_BEND_CURVE_FIELD)
 }
 
@@ -9466,24 +9447,26 @@ fn read_required_pitch_bend_curve(
 ///   的数字（例如"最多 4096 点"）会拒绝一条模型认为合法、作者也可能真的要的密集曲线，
 ///   且与 `ops` 数组本身"没有条数上限"的既有口径不一致。
 fn read_pitch_bend_curve_value(value: &Value, field: &str) -> Result<Vec<(u64, i16)>, Fault> {
-    let Some(pairs) = value.as_array() else {
-        return Err(Fault::invalid_param(
+    let pairs = some_or_return!(
+        value.as_array(),
+        Err(Fault::invalid_param(
             format!("`{field}` 必须是 [tick, cents] 数组, 实际收到 {value}"),
             serde_json::json!({
                 "field": field,
             }),
-        ));
-    };
+        ))
+    );
     // 第一遍：结构。`tick` 用 `as_u64` ⇒ 负数/小数/字符串在这里就落成"不是非负整数"。
     let mut raw: Vec<(u64, i64)> = Vec::with_capacity(pairs.len());
     for (index, pair) in pairs.iter().enumerate() {
-        let Some(items) = pair.as_array() else {
-            return Err(pitch_bend_shape_error(
+        let items = some_or_return!(
+            pair.as_array(),
+            Err(pitch_bend_shape_error(
                 field,
                 index,
                 format!("`{field}[{index}]` 必须是 [tick, cents] 二元组, 实际收到 {pair}"),
-            ));
-        };
+            ))
+        );
         if items.len() != 2 {
             return Err(pitch_bend_shape_error(
                 field,
@@ -9494,26 +9477,28 @@ fn read_pitch_bend_curve_value(value: &Value, field: &str) -> Result<Vec<(u64, i
                 ),
             ));
         }
-        let Some(tick) = items[0].as_u64() else {
-            return Err(pitch_bend_shape_error(
+        let tick = some_or_return!(
+            items[0].as_u64(),
+            Err(pitch_bend_shape_error(
                 field,
                 index,
                 format!(
                     "`{field}[{index}][0]` 的 tick 必须是非负整数, 实际收到 {}",
                     items[0]
                 ),
-            ));
-        };
-        let Some(cents) = items[1].as_i64() else {
-            return Err(pitch_bend_shape_error(
+            ))
+        );
+        let cents = some_or_return!(
+            items[1].as_i64(),
+            Err(pitch_bend_shape_error(
                 field,
                 index,
                 format!(
                     "`{field}[{index}][1]` 的 cents 必须是整数, 实际收到 {}",
                     items[1]
                 ),
-            ));
-        };
+            ))
+        );
         raw.push((tick, cents));
     }
     // 第二遍：tick 严格升序（D3；顺序照抄模型 D7：升序先于 cents）。
@@ -9617,9 +9602,7 @@ fn read_required_pitch_bend_cents(
 /// （`newSlide`）是**必填**的，它走 [`read_required_nullable_slide`]；两者共用同一个
 /// 核心 [`read_slide_value`]（⛔ 不写第二份解析器）。
 fn read_slide(object: &Map<String, Value>) -> Result<Option<SlideConfig>, Fault> {
-    let Some(value) = object.get(SLIDE_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(SLIDE_FIELD), Ok(None));
     read_slide_value(value, SLIDE_FIELD).map(Some)
 }
 
@@ -9652,8 +9635,9 @@ fn read_required_nullable_slide(
 /// - `curve` 的拼写/别名判定**复用** `crate::domain::automation::parse_curve`
 ///   （名字表 `extension_pure::CURVE_NAMES`），⛔ 不复制第二套。
 fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
-    let Some(slide) = value.as_object() else {
-        return Err(Fault::invalid_param(
+    let slide = some_or_return!(
+        value.as_object(),
+        Err(Fault::invalid_param(
             format!(
                 "`{field}` 必须是对象 {{durationTicks, targetPitch, curve?}}, 实际收到 {value}"
             ),
@@ -9661,8 +9645,8 @@ fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
                 "field": field,
                 "supportedSlideFields": SLIDE_FIELDS,
             }),
-        ));
-    };
+        ))
+    );
     if let Some(unknown) = slide
         .keys()
         .find(|key| !SLIDE_FIELDS.contains(&key.as_str()))
@@ -9735,9 +9719,7 @@ fn read_slide_value(value: &Value, field: &str) -> Result<SlideConfig, Fault> {
 /// 载荷（与 `pitch` / `velocity` 的既有口径一致），并把"不是数字"这类 JSON 形状
 /// 错误与区间错误分成两个契约码。
 fn read_probability(object: &Map<String, Value>) -> Result<Option<f32>, Fault> {
-    let Some(value) = object.get(PROBABILITY_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(PROBABILITY_FIELD), Ok(None));
     let raw = value.as_f64().ok_or_else(|| {
         Fault::invalid_param_msg(format!(
             "`{PROBABILITY_FIELD}` 必须是数字, 实际收到 {value}"
@@ -12622,9 +12604,7 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
         NoteOp::RemoveTrack { track_id } => Some(*track_id),
         _ => None,
     });
-    let Some(track_id) = removed else {
-        return Ok(());
-    };
+    let track_id = some_or_return!(removed, Ok(()));
     if ops.len() > 1 {
         return Err(Fault::invalid_param(
             "`removeTrack` 只能**单独**出现: 同一次调用不能既取走一条音轨、又对它\
@@ -12990,9 +12970,7 @@ pub fn parse_placement_edit(
     clip_id: &EntityId,
     arguments: &Map<String, Value>,
 ) -> Result<Option<PlacementEdit>, Fault> {
-    let Some(raw) = arguments.get(PLACEMENT_FIELD) else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(arguments.get(PLACEMENT_FIELD), Ok(None));
     let object = raw.as_object().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{PLACEMENT_FIELD}` 必须是对象, 实际收到 {raw}"))
     })?;
@@ -13017,8 +12995,9 @@ pub fn parse_placement_edit(
         PLACEMENT_KIND_MOVE => {
             reject_placement_fields(object, PLACEMENT_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
-            let Some(new_start_tick) = read_optional_u64(object, "startTick")? else {
-                return Err(Fault::invalid_param(
+            let new_start_tick = some_or_return!(
+                read_optional_u64(object, "startTick")?,
+                Err(Fault::invalid_param(
                     format!(
                         "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_MOVE}` 形态必须给出 `startTick` \
                          (它是**目标**起点)"
@@ -13028,8 +13007,8 @@ pub fn parse_placement_edit(
                         "field": format!("{PLACEMENT_FIELD}.startTick"),
                         "placementKind": PLACEMENT_KIND_MOVE,
                     }),
-                ));
-            };
+                ))
+            );
             let found = existing_placement(
                 project,
                 track_id,
@@ -13074,8 +13053,9 @@ pub fn parse_placement_edit(
         PLACEMENT_KIND_RESIZE => {
             reject_placement_fields(object, PLACEMENT_RESIZE_FIELDS, PLACEMENT_KIND_RESIZE)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_RESIZE)?;
-            let Some(new_duration_ticks) = read_optional_u64(object, "durationTicks")? else {
-                return Err(Fault::invalid_param(
+            let new_duration_ticks = some_or_return!(
+                read_optional_u64(object, "durationTicks")?,
+                Err(Fault::invalid_param(
                     format!(
                         "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_RESIZE}` 形态必须给出 `durationTicks`"
                     ),
@@ -13084,8 +13064,8 @@ pub fn parse_placement_edit(
                         "field": "placement.durationTicks",
                         "placementKind": PLACEMENT_KIND_RESIZE,
                     }),
-                ));
-            };
+                ))
+            );
             if new_duration_ticks == 0 {
                 return Err(Fault::invalid_param(
                     "摆放时长 `durationTicks` 必须 ≥ 1".to_owned(),
@@ -13116,9 +13096,9 @@ pub fn parse_placement_edit(
                 PLACEMENT_KIND_SOURCE_START,
             )?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_SOURCE_START)?;
-            let Some(source_start_samples) = read_optional_u64(object, SOURCE_START_SAMPLES_FIELD)?
-            else {
-                return Err(Fault::invalid_param(
+            let source_start_samples = some_or_return!(
+                read_optional_u64(object, SOURCE_START_SAMPLES_FIELD)?,
+                Err(Fault::invalid_param(
                     format!(
                         "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_SOURCE_START}` 形态必须给出                          `{SOURCE_START_SAMPLES_FIELD}` (素材内起点, 帧)"
                     ),
@@ -13127,8 +13107,8 @@ pub fn parse_placement_edit(
                         "field": format!("{PLACEMENT_FIELD}.{SOURCE_START_SAMPLES_FIELD}"),
                         "placementKind": PLACEMENT_KIND_SOURCE_START,
                     }),
-                ));
-            };
+                ))
+            );
             let found = existing_placement(
                 project,
                 track_id,
@@ -13202,12 +13182,8 @@ pub fn placement_target_track(
     envelope: Option<&EntityId>,
     arguments: &Map<String, Value>,
 ) -> Result<Option<EntityId>, Fault> {
-    let Some(raw) = arguments.get(PLACEMENT_FIELD) else {
-        return Ok(None);
-    };
-    let Some(object) = raw.as_object() else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(arguments.get(PLACEMENT_FIELD), Ok(None));
+    let object = some_or_return!(raw.as_object(), Ok(None));
     let kind = object
         .get(PLACEMENT_KIND_FIELD)
         .and_then(Value::as_str)
@@ -13215,9 +13191,7 @@ pub fn placement_target_track(
     if kind != PLACEMENT_KIND_ADD {
         return Ok(None);
     }
-    let Some(value) = object.get(PLACEMENT_TARGET_TRACK_FIELD) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(PLACEMENT_TARGET_TRACK_FIELD), Ok(None));
     let text = value.as_str().ok_or_else(|| {
         Fault::invalid_param(
             format!(
@@ -13304,9 +13278,7 @@ pub fn parse_placement(
     clip_id: &EntityId,
     arguments: &Map<String, Value>,
 ) -> Result<Option<ClipPlacement>, Fault> {
-    let Some(raw) = arguments.get(PLACEMENT_FIELD) else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(arguments.get(PLACEMENT_FIELD), Ok(None));
     let object = raw.as_object().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{PLACEMENT_FIELD}` 必须是对象, 实际收到 {raw}"))
     })?;
@@ -13633,12 +13605,12 @@ fn reject_fade_on_non_audio_clip(
     if is_audio {
         return Ok(());
     }
-    let Some(field) = [FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD]
-        .into_iter()
-        .find(|field| object.contains_key(*field))
-    else {
-        return Ok(());
-    };
+    let field = some_or_return!(
+        [FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD]
+            .into_iter()
+            .find(|field| object.contains_key(*field)),
+        Ok(())
+    );
     Err(Fault::invalid_param(
         format!(
             "`{PLACEMENT_FIELD}.{field}` 只适用于**音频**片段: 这个片段是 MIDI/乐器内容, \
@@ -13690,9 +13662,10 @@ fn reject_placement_fields(
     allowed: &[&str],
     kind: &str,
 ) -> Result<(), Fault> {
-    let Some(unknown) = object.keys().find(|key| !allowed.contains(&key.as_str())) else {
-        return Ok(());
-    };
+    let unknown = some_or_return!(
+        object.keys().find(|key| !allowed.contains(&key.as_str())),
+        Ok(())
+    );
     let known_in_another_shape =
         !allowed.contains(&unknown.as_str()) && PLACEMENT_ADD_FIELDS.contains(&unknown.as_str());
     let reason = if known_in_another_shape {
@@ -13816,9 +13789,7 @@ fn existing_placement(
 /// `placement.` 前缀，因此错误的措辞不同）。它只做 **JSON 形状**读取，不携带领域语义 ——
 /// "时值必须非零""音轨必须存在"这类裁决分别在 [`parse_placement`] 与模型层。
 fn read_optional_u64(object: &Map<String, Value>, field: &str) -> Result<Option<u64>, Fault> {
-    let Some(value) = object.get(field) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(field), Ok(None));
     value.as_u64().map(Some).ok_or_else(|| {
         Fault::invalid_param_msg(format!(
             "`{PLACEMENT_FIELD}.{field}` 必须是非负整数, 实际收到 {value}"
@@ -13834,9 +13805,7 @@ fn read_optional_u16_bounded(
     min: u16,
     max: u16,
 ) -> Result<Option<u16>, Fault> {
-    let Some(value) = read_optional_u64(object, field)? else {
-        return Ok(None);
-    };
+    let value = some_or_return!(read_optional_u64(object, field)?, Ok(None));
     if value < u64::from(min) || value > u64::from(max) {
         return Err(Fault::out_of_range(
             format!("`{field}` 越界: {value} 不在 {min}..={max}"),
@@ -13853,9 +13822,7 @@ fn read_optional_u16_bounded(
 
 /// 读一个**可选**的布尔键（缺省 = `None`；非布尔拒绝）。
 fn read_optional_bool(object: &Map<String, Value>, field: &str) -> Result<Option<bool>, Fault> {
-    let Some(value) = object.get(field) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(field), Ok(None));
     value.as_bool().map(Some).ok_or_else(|| {
         Fault::invalid_param_msg(format!(
             "`{PLACEMENT_FIELD}.{field}` 必须是布尔值, 实际收到 {value}"
@@ -13865,9 +13832,7 @@ fn read_optional_bool(object: &Map<String, Value>, field: &str) -> Result<Option
 
 /// 读一个**可选**的字符串键（缺省 = `None`；非字符串拒绝）。
 fn read_optional_string(object: &Map<String, Value>, field: &str) -> Result<Option<String>, Fault> {
-    let Some(value) = object.get(field) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(object.get(field), Ok(None));
     value.as_str().map(str::to_owned).map(Some).ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{field}` 必须是字符串, 实际收到 {value}"))
     })
