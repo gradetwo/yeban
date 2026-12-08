@@ -118,7 +118,70 @@ fn record_rejections_stay_distinct_and_start_clears_the_old_completed_status() {
     assert!(no_target_copy.contains("Arm"), "必须给“选轨/待录”的下一步");
     assert!(no_target_copy.contains("不会丢"));
 
+    // ⭐ T-FIX-2013915：重叠拒绝必须把**具体**细节带到用户面前
+    //（目标轨名／tick 区间／冲突个数与身份），⛔ 不再是泛化一句。
+    let conflict_a = EntityId::new();
+    let conflict_b = EntityId::new();
+    let overlap = RecordLandingError::OverlappingPlacements {
+        track: EntityId::new(),
+        start_tick: 3840,
+        end_tick: 7680,
+        conflicts: vec![conflict_a, conflict_b],
+    };
     let overlap_reason = format!(
+        "{}{}。WAV：{}",
+        yeban_app::record_landing::OVERLAP_REPORT_PREFIX,
+        overlap
+            .overlap_user_detail(Some("Bass"))
+            .expect("重叠错误必须给用户可见细节"),
+        scratch.take().display()
+    );
+    host::UiRecordOutcome.report(&ui, Some(overlap_reason));
+    let overlap_copy = ui.get_module_status_text().to_string();
+    assert!(
+        overlap_copy.contains("与已有片段重叠"),
+        "必须点名重叠这个具体原因：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains("Bass"),
+        "必须点名目标音频轨（不是只写“目标音频轨”）：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains("[3840, 7680)"),
+        "必须给 tick 区间：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains("2 个"),
+        "必须给冲突数量：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains(&conflict_a.to_canonical_string()),
+        "必须给冲突身份：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains("空白时间"),
+        "必须给换时段的下一步：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains("不会丢"),
+        "必须说明文件仍在：{overlap_copy}"
+    );
+    assert!(
+        overlap_copy.contains("没能放进这个工程"),
+        "必须保留工程未改动的结论：{overlap_copy}"
+    );
+    assert!(
+        !overlap_copy.contains("录音没能开始"),
+        "录音已落盘，不能谎报没开始"
+    );
+    assert_ne!(
+        no_target_copy, overlap_copy,
+        "无目标轨与重叠必须显示为两条不同原因"
+    );
+
+    // 兼容旧格式（只有 RecordLandingError 的 Display，没有新前缀）：
+    // 仍要落进“重叠”这一支，⛔ 不许退回泛化句。
+    let legacy_overlap_reason = format!(
         "录音已落盘但没有进工程：{}。WAV：{}",
         RecordLandingError::OverlappingPlacements {
             track: EntityId::new(),
@@ -128,16 +191,14 @@ fn record_rejections_stay_distinct_and_start_clears_the_old_completed_status() {
         },
         scratch.take().display()
     );
-    host::UiRecordOutcome.report(&ui, Some(overlap_reason));
-    let overlap_copy = ui.get_module_status_text().to_string();
-    assert!(overlap_copy.contains("已有会发声的片段"));
-    assert!(overlap_copy.contains("空白时间"), "必须给换时段的下一步");
+    host::UiRecordOutcome.report(&ui, Some(legacy_overlap_reason));
+    let legacy_copy = ui.get_module_status_text().to_string();
     assert!(
-        !overlap_copy.contains("录音没能开始"),
-        "录音已落盘，不能谎报没开始"
+        legacy_copy.contains("已有会发声的片段"),
+        "旧格式仍必须落进重叠支：{legacy_copy}"
     );
     assert_ne!(
-        no_target_copy, overlap_copy,
-        "无目标轨与重叠必须显示为两条不同原因"
+        legacy_copy, overlap_copy,
+        "新旧两种重叠回执都可读，但都能点名原因"
     );
 }

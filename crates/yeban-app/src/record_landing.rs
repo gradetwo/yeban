@@ -428,6 +428,56 @@ impl std::fmt::Display for RecordLandingError {
 
 impl std::error::Error for RecordLandingError {}
 
+/// ⭐ T-FIX-2013915：重叠拒绝的**用户可见回执前缀**。
+///
+/// 落盘失败的统一格式是「录音已落盘但没有进工程：{原因}。WAV：{路径}」。
+/// 重叠这一类改用**独立前缀**，后面直接跟 [`RecordLandingError::overlap_user_detail`]
+/// 给出的具体细节（目标轨／tick 区间／冲突个数与身份）；`host::record_failure_human`
+/// 按这个前缀把细节原样带到提示条，⛔ 不再折叠成「没能放进这个工程」一句泛化话。
+pub const OVERLAP_REPORT_PREFIX: &str = "录音已落盘但没有进工程（与已有片段重叠）：";
+
+impl RecordLandingError {
+    /// 重叠拒绝的用户可见细节（⛔ 不含 WAV 路径、⛔ 不含「没有进工程」前缀）。
+    ///
+    /// 仅 [`Self::OverlappingPlacements`] 返回 `Some`；文案形如
+    /// `目标音频轨「Bass」在 [3840, 7680) tick 与已有片段重叠（2 个：01…、01…）`。
+    ///
+    /// `track_label` 由调用方从活工程借读轨名（⛔ 不 clone 工程）；取不到 ⇒ 退回轨 id。
+    /// 冲突身份最多列 3 个，其余以「等」收尾（提示条有长度上限，数量仍逐字给出）。
+    #[must_use]
+    pub fn overlap_user_detail(&self, track_label: Option<&str>) -> Option<String> {
+        let Self::OverlappingPlacements {
+            track,
+            start_tick,
+            end_tick,
+            conflicts,
+        } = self
+        else {
+            return None;
+        };
+        let label = track_label.map_or_else(
+            || track.to_canonical_string(),
+            std::borrow::ToOwned::to_owned,
+        );
+        let shown = conflicts
+            .iter()
+            .take(3)
+            .map(EntityId::to_canonical_string)
+            .collect::<Vec<_>>();
+        let ids = if shown.is_empty() {
+            "—".to_owned()
+        } else if conflicts.len() > shown.len() {
+            format!("{} 等", shown.join("、"))
+        } else {
+            shown.join("、")
+        };
+        Some(format!(
+            "目标音频轨「{label}」在 [{start_tick}, {end_tick}) tick 与已有片段重叠（{} 个：{ids}）",
+            conflicts.len()
+        ))
+    }
+}
+
 impl From<AudioImportError> for RecordLandingError {
     fn from(error: AudioImportError) -> Self {
         Self::Plan(error)

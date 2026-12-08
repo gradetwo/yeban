@@ -59,6 +59,7 @@ use yeban_model::{ClipPlacement, EntityId, YebanProjectV1};
 const NOW: u64 = 1_760_000_000_000;
 const WINDOW: yeban_ui_test_port::Size = yeban_ui_test_port::Size::new(1440, 900);
 /// 拒绝重叠落点的提示原文（`apply_record_outcome` 的人话分支；改文案须同步改这里）。
+/// ⭐ T-FIX-2013915 起，同一句里还要带目标轨／tick 区间／冲突个数（见判据后半段）。
 const REFUSAL_MARKER: &str = "没能放进这个工程";
 
 /// 一个临时目录，`Drop` 时清理（**绝不污染仓库**）。
@@ -487,6 +488,24 @@ fn second_take_starts_where_the_first_stopped() {
     assert!(
         toast.contains(REFUSAL_MARKER),
         "拒绝必须可见：提示条上要有「{REFUSAL_MARKER}」（实际：{toast:?}）"
+    );
+    // ⭐ T-FIX-2013915：可见的不能只是泛化结论 —— 具体原因必须点名
+    // 重叠、目标音频轨与 tick 区间（判据直连产品路径，⛔ 不另造映射）。
+    assert!(
+        toast.contains("与已有片段重叠"),
+        "提示必须点名重叠这个具体原因（实际：{toast:?}）"
+    );
+    assert!(
+        toast.contains("目标音频轨「Bass」"),
+        "提示必须点名目标音频轨（工程夹具里唯一的音频轨名是 Bass；实际：{toast:?}）"
+    );
+    assert!(
+        toast.contains(" tick 与已有片段重叠") && toast.contains('['),
+        "提示必须给 tick 区间（实际：{toast:?}）"
+    );
+    assert!(
+        toast.contains("个："),
+        "提示必须给冲突个数与身份（实际：{toast:?}）"
     );
     assert!(
         rig.ui.get_show_floating_toast(),

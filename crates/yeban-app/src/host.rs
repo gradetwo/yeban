@@ -16085,10 +16085,39 @@ impl RecordControl {
                                     }
                                 }
                                 Err(error) => {
-                                    landing_report = Some(format!(
-                                        "录音已落盘但没有进工程：{error}。WAV：{}",
-                                        report.path.display()
-                                    ));
+                                    // ⭐ T-FIX-2013915：重叠拒绝要把目标轨名／tick 区间／
+                                    // 冲突个数与身份带进用户可见回执 —— 只在 stderr 有细节
+                                    // 等于用户看不到原因。轨名从活工程**借读**（⛔ 不 clone
+                                    // 工程）；取不到退回轨 id。
+                                    let overlap_label =
+                                        if let crate::record_landing::RecordLandingError::OverlappingPlacements {
+                                            track,
+                                            ..
+                                        } = &error
+                                        {
+                                            port.with_project(|project| {
+                                                project
+                                                    .tracks
+                                                    .get(track)
+                                                    .map(|track| track.name.clone())
+                                            })
+                                            .flatten()
+                                        } else {
+                                            None
+                                        };
+                                    landing_report = Some(
+                                        match error.overlap_user_detail(overlap_label.as_deref()) {
+                                            Some(detail) => format!(
+                                                "{}{detail}。WAV：{}",
+                                                crate::record_landing::OVERLAP_REPORT_PREFIX,
+                                                report.path.display()
+                                            ),
+                                            None => format!(
+                                                "录音已落盘但没有进工程：{error}。WAV：{}",
+                                                report.path.display()
+                                            ),
+                                        },
+                                    );
                                 }
                             }
                         }
@@ -16688,6 +16717,20 @@ fn record_failure_human(reason: &str) -> String {
             请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，\
             再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
             .to_owned();
+    }
+    // ⭐ T-FIX-2013915：重叠拒绝的**具体**细节（目标轨／tick 区间／冲突个数与身份）
+    // 由落点方写进独立前缀；这里把细节原样透传，⛔ 不再折叠成“没能放进这个工程”一句。
+    if let Some(rest) = reason.strip_prefix(crate::record_landing::OVERLAP_REPORT_PREFIX) {
+        let detail = rest
+            .split("。WAV：")
+            .next()
+            .unwrap_or(rest)
+            .trim_end_matches('。');
+        return format!(
+            "录音已经存成 WAV，但{detail}；为避免两条素材同时响，这次没能放进这个工程。\
+             请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；\
+             文件仍在磁盘上，不会丢。"
+        );
     }
     // ⭐ T-FIX-2012265：目标轨该时段已有会发声的摆放
     //（RecordLandingError::OverlappingPlacements）。
