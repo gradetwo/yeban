@@ -318,32 +318,28 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     let pitch_range = roll_visible_pitch_window(ui);
     let scope = roll_scope(ui, view);
     let roll_base = roll_base_pitch(ui);
-    let visible = view.visible_notes_scoped_with_base(
+    let allowed_clips: Option<std::collections::BTreeSet<&str>> = if scope.is_some() {
+        None
+    } else {
+        view.selected_track
+            .as_deref()
+            .and_then(|id| view.tracks.iter().position(|track| track.id == id))
+            .map(|index| {
+                view.clips
+                    .iter()
+                    .filter(|clip| clip.track_index == index)
+                    .map(|clip| clip.clip_id.as_str())
+                    .collect()
+            })
+    };
+    let mut visible = view.visible_notes_scoped_with_base_and_clips(
         scroll_x,
         roll_viewport_width,
         scope,
+        allowed_clips.as_ref(),
         Some(pitch_range),
         roll_base,
     );
-    let mut visible = if scope.is_some() {
-        visible
-    } else if let Some(index) = view
-        .selected_track
-        .as_deref()
-        .and_then(|id| view.tracks.iter().position(|track| track.id == id))
-    {
-        let allowed: std::collections::BTreeSet<&str> = view
-            .clips
-            .iter()
-            .filter(|clip| clip.track_index == index)
-            .map(|clip| clip.clip_id.as_str())
-            .collect();
-        let mut scoped = visible;
-        scoped.retain_clip_ids(&allowed);
-        scoped
-    } else {
-        visible
-    };
     let selected_ulids: Vec<String> = {
         use slint::Model as _;
         ui.get_selected_ulids()
@@ -359,10 +355,20 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
         ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
     }
-    ui.set_roll_scroll_x(scroll_x);
+    set_val_if_changed(ui.get_roll_scroll_x().to_bits(), scroll_x.to_bits(), |_| {
+        ui.set_roll_scroll_x(scroll_x)
+    });
     let (min_tick, max_tick) = view.visible_tick_range(scroll_x, roll_viewport_width);
-    ui.set_roll_min_tick(tick_to_i32_saturating(min_tick));
-    ui.set_roll_max_tick(tick_to_i32_saturating(max_tick));
+    set_val_if_changed(
+        ui.get_roll_min_tick(),
+        tick_to_i32_saturating(min_tick),
+        |v| ui.set_roll_min_tick(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_max_tick(),
+        tick_to_i32_saturating(max_tick),
+        |v| ui.set_roll_max_tick(v),
+    );
     if !update_string_model_in_place(&ui.get_note_ulids(), &visible.ulids) {
         ui.set_note_ulids(strings(&visible.ulids));
     }
@@ -40415,12 +40421,23 @@ fn roll_scope_key_and_range(ui: &MainWindow, view: &ViewState) -> (String, Optio
     (key, lo.zip(hi))
 }
 
-/// ⭐ **作用域变了才重取景**（2026-11-23 Wang 实证）：此前音高窗口是粘性
+/// ⭐ **作用域变了才重取景**（2026-11-23 Wang 实证）：先 O(1) 比对作用域键，未变直接返回，避免每次 `apply_view` 扫全工程音符。
 fn reframe_roll_pitch_if_scope_changed(ui: &MainWindow, view: &ViewState) {
-    let (key, range) = roll_scope_key_and_range(ui, view);
-    if ui.get_roll_framed_scope().as_str() == key {
+    let scope_key: String = if let Some(scope) = roll_scope(ui, view) {
+        format!("clip:{scope}")
+    } else if let Some(track_id) = view.selected_track.as_deref() {
+        if view.tracks.iter().any(|track| track.id == track_id) {
+            format!("track:{track_id}")
+        } else {
+            "all".to_string()
+        }
+    } else {
+        "all".to_string()
+    };
+    if ui.get_roll_framed_scope().as_str() == scope_key {
         return;
     }
+    let (key, range) = roll_scope_key_and_range(ui, view);
     ui.set_roll_framed_scope(key.into());
     match range {
         Some((lo, hi)) => frame_roll_pitch_to_range(ui, lo, hi),

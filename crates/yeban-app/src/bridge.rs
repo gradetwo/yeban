@@ -6785,10 +6785,33 @@ impl ViewState {
         pitch_range: Option<(u8, u8)>,
         base_pitch: u8,
     ) -> VisibleNotes {
+        self.visible_notes_scoped_with_base_and_clips(
+            scroll_x,
+            viewport_width,
+            clip_scope,
+            None,
+            pitch_range,
+            base_pitch,
+        )
+    }
+
+    /// 与 [`Self::visible_notes_scoped_with_base`] 相同，并允许在分配字符串之前按轨剪辑集合过滤（免去为其它 31 条轨构造再丢弃字符串）。
+    #[must_use]
+    pub fn visible_notes_scoped_with_base_and_clips(
+        &self,
+        scroll_x: f32,
+        viewport_width: f32,
+        clip_scope: Option<&str>,
+        allowed_clips: Option<&BTreeSet<&str>>,
+        pitch_range: Option<(u8, u8)>,
+        base_pitch: u8,
+    ) -> VisibleNotes {
         let left = scroll_x.max(0.0);
         let mut indices = self.notes_visible_in(scroll_x, viewport_width);
         if let Some(scope) = clip_scope {
             indices.retain(|&index| self.notes[index].clip_id.as_str() == scope);
+        } else if let Some(allowed) = allowed_clips {
+            indices.retain(|&index| allowed.contains(self.notes[index].clip_id.as_str()));
         }
         if let Some((min_pitch, max_pitch)) = pitch_range {
             indices.retain(|&index| {
@@ -6855,18 +6878,26 @@ impl ViewState {
     /// 卷帘选区的完整摘要：颗数 / 音高范围 / 所在轨名 / tick 并集。
     #[must_use]
     pub fn selection_summary(&self, selected_ulids: &[String]) -> Option<SelectionSummary> {
+        if selected_ulids.is_empty() {
+            return None;
+        }
         let mut count: usize = 0;
         let mut min_pitch: u8 = u8::MAX;
         let mut max_pitch: u8 = 0;
         let mut span: Option<(u64, u64)> = None;
         let mut clip_ids: BTreeSet<&str> = BTreeSet::new();
 
-        for id in selected_ulids {
+        if selected_ulids.len() > 4 {
+            let mut wanted: std::collections::HashMap<&str, usize> =
+                std::collections::HashMap::with_capacity(selected_ulids.len());
+            for id in selected_ulids {
+                *wanted.entry(id.as_str()).or_insert(0) += 1;
+            }
             for note in &self.notes {
-                if &note.id != id {
+                let Some(&freq) = wanted.get(note.id.as_str()) else {
                     continue;
-                }
-                count += 1;
+                };
+                count += freq;
                 min_pitch = min_pitch.min(note.pitch);
                 max_pitch = max_pitch.max(note.pitch);
                 span = Some(match span {
@@ -6874,7 +6905,23 @@ impl ViewState {
                     Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
                 });
                 clip_ids.insert(note.clip_id.as_str());
-                break;
+            }
+        } else {
+            for id in selected_ulids {
+                for note in &self.notes {
+                    if &note.id != id {
+                        continue;
+                    }
+                    count += 1;
+                    min_pitch = min_pitch.min(note.pitch);
+                    max_pitch = max_pitch.max(note.pitch);
+                    span = Some(match span {
+                        None => (note.start_tick, note.end_tick),
+                        Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
+                    });
+                    clip_ids.insert(note.clip_id.as_str());
+                    break;
+                }
             }
         }
 
@@ -6901,17 +6948,33 @@ impl ViewState {
     /// 选区（`MainWindow` 的 `selected-ulids`）在**这份投影里**解析出的 tick 跨度。
     #[must_use]
     pub fn selection_tick_span(&self, selected_ulids: &[String]) -> Option<(u64, u64)> {
+        if selected_ulids.is_empty() {
+            return None;
+        }
         let mut span: Option<(u64, u64)> = None;
-        for id in selected_ulids {
+        if selected_ulids.len() > 4 {
+            let wanted: HashSet<&str> = selected_ulids.iter().map(String::as_str).collect();
             for note in &self.notes {
-                if &note.id != id {
+                if !wanted.contains(note.id.as_str()) {
                     continue;
                 }
                 span = Some(match span {
                     None => (note.start_tick, note.end_tick),
                     Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
                 });
-                break;
+            }
+        } else {
+            for id in selected_ulids {
+                for note in &self.notes {
+                    if &note.id != id {
+                        continue;
+                    }
+                    span = Some(match span {
+                        None => (note.start_tick, note.end_tick),
+                        Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
+                    });
+                    break;
+                }
             }
         }
         span
@@ -6923,17 +6986,33 @@ impl ViewState {
         &self,
         selected_placement_ids: &[String],
     ) -> Option<(u64, u64)> {
+        if selected_placement_ids.is_empty() {
+            return None;
+        }
         let mut span: Option<(u64, u64)> = None;
-        for id in selected_placement_ids {
+        if selected_placement_ids.len() > 4 {
+            let wanted: HashSet<&str> = selected_placement_ids.iter().map(String::as_str).collect();
             for clip in &self.clips {
-                if &clip.placement_id != id {
+                if !wanted.contains(clip.placement_id.as_str()) {
                     continue;
                 }
                 span = Some(match span {
                     None => (clip.start_tick, clip.end_tick),
                     Some((start, end)) => (start.min(clip.start_tick), end.max(clip.end_tick)),
                 });
-                break;
+            }
+        } else {
+            for id in selected_placement_ids {
+                for clip in &self.clips {
+                    if &clip.placement_id != id {
+                        continue;
+                    }
+                    span = Some(match span {
+                        None => (clip.start_tick, clip.end_tick),
+                        Some((start, end)) => (start.min(clip.start_tick), end.max(clip.end_tick)),
+                    });
+                    break;
+                }
             }
         }
         span
