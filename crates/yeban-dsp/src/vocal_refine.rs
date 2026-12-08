@@ -16,8 +16,12 @@
 //! 帧网格：窗 2048（42.7 ms）、跳 480（10 ms）、帧时间取窗中心。
 //! F0 自相关用 FFT 法（功率谱 → 逆变换），非逐滞后直算。
 
-use super::math::fft;
+use std::sync::{Arc, OnceLock};
+
 use super::vocal_timemap::GapKind;
+use rayon::prelude::*;
+use realfft::num_complex::Complex;
+use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 
 /// VOP 搜索半窗（专家 Q28 精修窗：±80 ms）。
 pub const REFINE_HALF_WINDOW_S: f64 = 0.080;
@@ -136,105 +140,132 @@ fn rms_curve(source: &[f32], sample_rate: u32) -> Vec<(f64, f32)> {
 }
 
 /// 汉宁窗系数。
-fn hann(n: usize) -> Vec<f64> {
-    (0..n)
-        .map(|i| 0.5 * (1.0 - libm::cos(2.0 * core::f64::consts::PI * i as f64 / (n - 1) as f64)))
-        .collect()
+const REFINE_WIN: usize = 2048;
+
+struct RefineFftCache {
+    window: [f64; REFINE_WIN],
+    r2c: Arc<dyn RealToComplex<f64>>,
+    c2r: Arc<dyn ComplexToReal<f64>>,
+}
+
+fn refine_fft_cache() -> &'static RefineFftCache {
+    static CACHE: OnceLock<RefineFftCache> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let mut window = [0.0_f64; REFINE_WIN];
+        let denom = (REFINE_WIN - 1) as f64;
+        for (i, slot) in window.iter_mut().enumerate() {
+            *slot = 0.5 - 0.5 * libm::cos(2.0 * std::f64::consts::PI * i as f64 / denom);
+        }
+        let mut planner = RealFftPlanner::<f64>::new();
+        let r2c = planner.plan_fft_forward(REFINE_WIN);
+        let c2r = planner.plan_fft_inverse(REFINE_WIN);
+        RefineFftCache { window, r2c, c2r }
+    })
 }
 
 /// 计算 `[start_s, end_s]` 内全部帧的声学量。帧时间取窗中心。
 fn analyze_frames(source: &[f32], sample_rate: u32, start_s: f64, end_s: f64) -> Vec<Frame> {
-    let win = 2048usize;
+    let win = REFINE_WIN;
     let hop = 480usize;
-    let window = hann(win);
+    let cache = refine_fft_cache();
+    let window = &cache.window;
     let sr = sample_rate as f64;
     let lo_bin = ((BAND_LO_HZ * win as f64 / sr).floor() as usize).max(1);
     let hi_bin = ((BAND_HI_HZ * win as f64 / sr).ceil() as usize).min(win / 2);
     let min_lag = (sr / F0_MAX_HZ).floor() as usize;
     let max_lag = (sr / F0_MIN_HZ).ceil() as usize;
-    let mut frames = Vec::new();
-    let mut start = (start_s.max(0.0) * sr) as usize;
-    let end = (end_s.max(0.0) * sr) as usize;
-    let mut re = vec![0.0_f64; win];
-    let mut im = vec![0.0_f64; win];
-    while start < end && start < source.len() {
-        // 带能量：加窗 FFT 后 300–3000 Hz 功率和。
-        for (i, slot) in re.iter_mut().enumerate() {
-            let idx = start + i;
-            let sample = if idx < source.len() {
-                f64::from(source[idx])
+    let lag_hi = max_lag.min(win - 1);
+    let lag_count = lag_hi.saturating_sub(min_lag) + 1;
+    let first_start = (start_s.max(0.0) * sr) as usize;
+    let end = ((end_s.max(0.0) * sr) as usize).min(source.len());
+    if first_start >= end {
+        return Vec::new();
+    }
+    let num_frames = (end - first_start - 1) / hop + 1;
+    let starts: Vec<usize> = (0..num_frames).map(|idx| first_start + idx * hop).collect();
+
+    let process_chunk = |chunk: &[usize]| -> Vec<Frame> {
+        let mut buf = vec![0.0_f64; win];
+        let mut spec = vec![Complex::new(0.0_f64, 0.0); win / 2 + 1];
+        let mut scratch = vec![
+            Complex::new(0.0_f64, 0.0);
+            cache.r2c.get_scratch_len().max(cache.c2r.get_scratch_len())
+        ];
+        let mut out = Vec::with_capacity(chunk.len());
+        for &start in chunk {
+            let avail = source.len().saturating_sub(start).min(win);
+            for i in 0..avail {
+                buf[i] = f64::from(source[start + i]) * window[i];
+            }
+            buf[avail..win].fill(0.0);
+            cache
+                .r2c
+                .process_with_scratch(&mut buf, &mut spec, &mut scratch)
+                .expect("realfft forward length matches plan");
+            let mut band = 0.0_f64;
+            for c in &spec[lo_bin..=hi_bin] {
+                band += c.norm_sqr();
+            }
+            for c in &mut spec {
+                *c = Complex::new(c.norm_sqr(), 0.0);
+            }
+            cache
+                .c2r
+                .process_with_scratch(&mut spec, &mut buf, &mut scratch)
+                .expect("realfft inverse length matches plan");
+            let scale = buf[0];
+            let mut best_lag = 0usize;
+            let mut best_peak = 0.0_f64;
+            if scale > 0.0 {
+                let inv_scale = 1.0 / scale;
+                for (offset, &val) in buf[min_lag..min_lag + lag_count].iter().enumerate() {
+                    let value = val * inv_scale;
+                    if value > best_peak {
+                        best_peak = value;
+                        best_lag = min_lag + offset;
+                    }
+                }
+            }
+            let mut peak_lag = best_lag as f64;
+            if best_lag > min_lag && best_lag + 1 < win && scale > 0.0 {
+                let inv_scale = 1.0 / scale;
+                let left = buf[best_lag - 1] * inv_scale;
+                let center = buf[best_lag] * inv_scale;
+                let right = buf[best_lag + 1] * inv_scale;
+                let denom = left - 2.0 * center + right;
+                if denom.abs() > 1e-12 {
+                    let shift = 0.5 * (left - right) / denom;
+                    if shift.abs() <= 1.0 {
+                        peak_lag = best_lag as f64 + shift;
+                    }
+                }
+            }
+            let f0 = if best_peak > 0.0 && peak_lag > 0.0 {
+                sr / peak_lag
             } else {
                 0.0
             };
-            *slot = sample * window[i];
+            let voiced = best_peak as f32 > VOICED_PEAK
+                && (F0_MIN_HZ..=F0_MAX_HZ).contains(&f0)
+                && best_lag > min_lag
+                && best_lag < lag_hi
+                && band >= VOICED_BAND_FLOOR;
+            out.push(Frame {
+                time_s: (start as f64 + win as f64 / 2.0) / sr,
+                band_energy: band as f32,
+                f0_hz: if voiced { f0 as f32 } else { 0.0 },
+                peak: best_peak as f32,
+                voiced,
+            });
         }
-        for slot in im.iter_mut() {
-            *slot = 0.0;
-        }
-        fft(&mut re, &mut im, false);
-        let mut band = 0.0_f64;
-        for k in lo_bin..=hi_bin {
-            band += re[k] * re[k] + im[k] * im[k];
-        }
-        // 自相关：功率谱逆变换，归一化后在 F0 滞后范围找峰。
-        for i in 0..win {
-            let power = re[i] * re[i] + im[i] * im[i];
-            re[i] = power;
-            im[i] = 0.0;
-        }
-        fft(&mut re, &mut im, true);
-        let scale = re[0];
-        let mut best_lag = 0usize;
-        let mut best_peak = 0.0_f64;
-        if scale > 0.0 {
-            let lag_count = max_lag.min(win - 1).saturating_sub(min_lag) + 1;
-            for (lag, value) in re.iter().enumerate().skip(min_lag).take(lag_count) {
-                let value = *value / scale;
-                if value > best_peak {
-                    best_peak = value;
-                    best_lag = lag;
-                }
-            }
-        }
-        // 抛物线插值精修峰位置。
-        let mut peak_lag = best_lag as f64;
-        if best_lag > min_lag && best_lag + 1 < win && scale > 0.0 {
-            let left = re[best_lag - 1] / scale;
-            let center = re[best_lag] / scale;
-            let right = re[best_lag + 1] / scale;
-            let denom = left - 2.0 * center + right;
-            if denom.abs() > 1e-12 {
-                let shift = 0.5 * (left - right) / denom;
-                if shift.abs() <= 1.0 {
-                    peak_lag = best_lag as f64 + shift;
-                }
-            }
-        }
-        let f0 = if best_peak > 0.0 && peak_lag > 0.0 {
-            sr / peak_lag
-        } else {
-            0.0
-        };
-        // 浊音判定：峰值 + F0 范围 + 峰滞后不在搜索边界（边界峰多为噪声
-        // 或超限 F0 的边缘伪影，如 take 起始零信号帧在最小滞后处的假峰）
-        // + 带能量下限（近零信号的归一化自相关峰同样高，无能量门则静音
-        // 帧成批判浊音，off 越过静音桥接、VOP 在静音里误触发）。
-        let lag_hi = max_lag.min(win - 1);
-        let voiced = best_peak as f32 > VOICED_PEAK
-            && (F0_MIN_HZ..=F0_MAX_HZ).contains(&f0)
-            && best_lag > min_lag
-            && best_lag < lag_hi
-            && band >= VOICED_BAND_FLOOR;
-        frames.push(Frame {
-            time_s: (start as f64 + win as f64 / 2.0) / sr,
-            band_energy: band as f32,
-            f0_hz: if voiced { f0 as f32 } else { 0.0 },
-            peak: best_peak as f32,
-            voiced,
-        });
-        start += hop;
+        out
+    };
+
+    if starts.len() < 64 {
+        process_chunk(&starts)
+    } else {
+        starts.par_chunks(64).flat_map(process_chunk).collect()
     }
-    frames
 }
 
 /// 中位数（f64 切片，空返回 0）。

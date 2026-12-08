@@ -3090,67 +3090,60 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(&port);
         move || {
             let ui = some_or_return!(weak.upgrade());
-            let project = some_or_return!(port.try_project());
-            let Some(selected_text) = selected_track_id(&ui) else {
-                report_rejected(&ui, "新建文件夹轨");
-                return;
-            };
-            let Ok(selected_id) = selected_text.parse::<EntityId>() else {
-                report_rejected(&ui, "新建文件夹轨");
-                return;
-            };
-            let Some(selected) = project.tracks.get(&selected_id) else {
-                report_rejected(&ui, "新建文件夹轨");
-                return;
-            };
-            let Some(position) = project
-                .display_track_ids()
-                .iter()
-                .position(|id| *id == selected_id)
+            let Some(selected_id) =
+                selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
             else {
-                report_rejected(&ui, "新建文件夹轨");
-                return;
-            };
-            let Ok(mut ops) =
-                crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Folder)
-            else {
-                report_rejected(&ui, "新建文件夹轨");
-                return;
-            };
-            let mut folder_id = None;
-            for op in &mut ops {
-                if let yeban_model::ops::Op::AddTrack { track, index } = op {
-                    *index = Some(position);
-                    folder_id = Some(track.id);
+                if port.has_project() {
+                    report_rejected(&ui, "新建文件夹轨");
                 }
-            }
-            let Some(folder_id) = folder_id else {
+                return;
+            };
+            let ops = some_or_return!(port.with_project(|project| {
+                let selected = project.tracks.get(&selected_id)?;
+                let position = project
+                    .display_track_ids()
+                    .iter()
+                    .position(|id| *id == selected_id)?;
+                let mut ops =
+                    crate::bridge::track_create_ops(project, crate::bridge::NewTrackKind::Folder)
+                        .ok()?;
+                let mut folder_id = None;
+                for op in &mut ops {
+                    if let yeban_model::ops::Op::AddTrack { track, index } = op {
+                        *index = Some(position);
+                        folder_id = Some(track.id);
+                    }
+                }
+                let folder_id = folder_id?;
+                let old_parent = selected.folder_id;
+                if old_parent.is_some() {
+                    ops.push(yeban_model::ops::Op::SetTrackFolder {
+                        track_id: folder_id,
+                        old_folder: None,
+                        new_folder: old_parent,
+                    });
+                }
+                ops.push(yeban_model::ops::Op::SetTrackFolder {
+                    track_id: selected_id,
+                    old_folder: old_parent,
+                    new_folder: Some(folder_id),
+                });
+                if old_parent
+                    .and_then(|id| project.tracks.get(&id))
+                    .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
+                {
+                    ops.push(yeban_model::ops::Op::SetTrackCollapsed {
+                        track_id: old_parent.expect("已确认父级存在"),
+                        old_collapsed: true,
+                        new_collapsed: false,
+                    });
+                }
+                Some(ops)
+            }));
+            let Some(ops) = ops else {
                 report_rejected(&ui, "新建文件夹轨");
                 return;
             };
-            let old_parent = selected.folder_id;
-            if old_parent.is_some() {
-                ops.push(yeban_model::ops::Op::SetTrackFolder {
-                    track_id: folder_id,
-                    old_folder: None,
-                    new_folder: old_parent,
-                });
-            }
-            ops.push(yeban_model::ops::Op::SetTrackFolder {
-                track_id: selected_id,
-                old_folder: old_parent,
-                new_folder: Some(folder_id),
-            });
-            if old_parent
-                .and_then(|id| project.tracks.get(&id))
-                .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
-            {
-                ops.push(yeban_model::ops::Op::SetTrackCollapsed {
-                    track_id: old_parent.expect("已确认父级存在"),
-                    old_collapsed: true,
-                    new_collapsed: false,
-                });
-            }
             if port
                 .commit_ops(now_ms(), "create folder track", ops)
                 .is_err()
@@ -3167,49 +3160,51 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(&port);
         move || {
             let ui = some_or_return!(weak.upgrade());
-            let project = some_or_return!(port.try_project());
             let Some(track_id) =
                 selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
             else {
-                report_rejected(&ui, "移入文件夹");
+                if port.has_project() {
+                    report_rejected(&ui, "移入文件夹");
+                }
                 return;
             };
-            let Some(track) = project.tracks.get(&track_id) else {
-                report_rejected(&ui, "移入文件夹");
-                return;
-            };
-            let order = project.display_track_ids();
-            let Some(position) = order.iter().position(|id| *id == track_id) else {
-                report_rejected(&ui, "移入文件夹");
-                return;
-            };
-            let Some(parent_id) = order[..position].iter().rev().copied().find(|candidate| {
-                project
+            let plan = some_or_return!(port.with_project(|project| {
+                let track = project.tracks.get(&track_id)?;
+                let order = project.display_track_ids();
+                let position = order.iter().position(|id| *id == track_id)?;
+                let parent_id = order[..position].iter().rev().copied().find(|candidate| {
+                    project
+                        .tracks
+                        .values()
+                        .any(|item| item.folder_id == Some(*candidate))
+                })?;
+                if track.folder_id == Some(parent_id) {
+                    return Some(Vec::new());
+                }
+                let mut ops = vec![yeban_model::ops::Op::SetTrackFolder {
+                    track_id,
+                    old_folder: track.folder_id,
+                    new_folder: Some(parent_id),
+                }];
+                if project
                     .tracks
-                    .values()
-                    .any(|item| item.folder_id == Some(*candidate))
-            }) else {
+                    .get(&parent_id)
+                    .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
+                {
+                    ops.push(yeban_model::ops::Op::SetTrackCollapsed {
+                        track_id: parent_id,
+                        old_collapsed: true,
+                        new_collapsed: false,
+                    });
+                }
+                Some(ops)
+            }));
+            let Some(ops) = plan else {
                 report_rejected(&ui, "移入文件夹");
                 return;
             };
-            if track.folder_id == Some(parent_id) {
+            if ops.is_empty() {
                 return;
-            }
-            let mut ops = vec![yeban_model::ops::Op::SetTrackFolder {
-                track_id,
-                old_folder: track.folder_id,
-                new_folder: Some(parent_id),
-            }];
-            if project
-                .tracks
-                .get(&parent_id)
-                .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
-            {
-                ops.push(yeban_model::ops::Op::SetTrackCollapsed {
-                    track_id: parent_id,
-                    old_collapsed: true,
-                    new_collapsed: false,
-                });
             }
             if port
                 .commit_ops(now_ms(), "move track into folder", ops)
@@ -3227,18 +3222,22 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(&port);
         move || {
             let ui = some_or_return!(weak.upgrade());
-            let project = some_or_return!(port.try_project());
             let Some(track_id) =
                 selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
             else {
+                if port.has_project() {
+                    report_rejected(&ui, "移出文件夹");
+                }
+                return;
+            };
+            let track_folder = some_or_return!(port.with_project(|project| {
+                project.tracks.get(&track_id).map(|track| track.folder_id)
+            }));
+            let Some(old_parent) = track_folder else {
                 report_rejected(&ui, "移出文件夹");
                 return;
             };
-            let Some(track) = project.tracks.get(&track_id) else {
-                report_rejected(&ui, "移出文件夹");
-                return;
-            };
-            let old_parent = some_or_return!(track.folder_id);
+            let old_parent = some_or_return!(old_parent);
             let op = yeban_model::ops::Op::SetTrackFolder {
                 track_id,
                 old_folder: Some(old_parent),
@@ -3262,9 +3261,15 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ui = some_or_return!(weak.upgrade());
             let track_id = some_or_return!(track_id_at(&ui, id.saturating_sub(1)));
             let track_id = ok_or_return!(track_id.parse::<EntityId>());
-            let project = some_or_return!(port.try_project());
-            let track = some_or_return!(project.tracks.get(&track_id));
-            let old_collapsed = track.folder_collapsed.unwrap_or(false);
+            let old_collapsed = some_or_return!(
+                port.with_project(|project| {
+                    project
+                        .tracks
+                        .get(&track_id)
+                        .map(|track| track.folder_collapsed.unwrap_or(false))
+                })
+                .flatten()
+            );
             let op = yeban_model::ops::Op::SetTrackCollapsed {
                 track_id,
                 old_collapsed,
@@ -3305,37 +3310,42 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
 fn toggle_folder_switch(ui: &MainWindow, port: &UndoPort, id: i32, mute: bool) {
     let track_id = some_or_return!(track_id_at(ui, id.saturating_sub(1)));
     let track_id = ok_or_return!(track_id.parse::<EntityId>());
-    let project = some_or_return!(port.try_project());
-    let folder = some_or_return!(project.tracks.get(&track_id));
-    let target = if mute { !folder.mute } else { !folder.solo };
-    let mut targets = vec![track_id];
-    let mut cursor = 0;
-    while cursor < targets.len() {
-        let parent = targets[cursor];
-        for (child_id, child) in &project.tracks {
-            if child.folder_id == Some(parent) && !targets.contains(child_id) {
-                targets.push(*child_id);
+    let ops = some_or_return!(
+        port.with_project(|project| {
+            let folder = project.tracks.get(&track_id)?;
+            let target = if mute { !folder.mute } else { !folder.solo };
+            let mut targets = vec![track_id];
+            let mut cursor = 0;
+            while cursor < targets.len() {
+                let parent = targets[cursor];
+                for (child_id, child) in &project.tracks {
+                    if child.folder_id == Some(parent) && !targets.contains(child_id) {
+                        targets.push(*child_id);
+                    }
+                }
+                cursor += 1;
             }
-        }
-        cursor += 1;
-    }
-    let mut ops = Vec::new();
-    for id in targets {
-        let track = some_or_continue!(project.tracks.get(&id));
-        if mute && track.mute != target {
-            ops.push(yeban_model::ops::Op::SetTrackMute {
-                track_id: id,
-                old_mute: track.mute,
-                new_mute: target,
-            });
-        } else if !mute && track.solo != target {
-            ops.push(yeban_model::ops::Op::SetTrackSolo {
-                track_id: id,
-                old_solo: track.solo,
-                new_solo: target,
-            });
-        }
-    }
+            let mut ops = Vec::new();
+            for id in targets {
+                let track = some_or_continue!(project.tracks.get(&id));
+                if mute && track.mute != target {
+                    ops.push(yeban_model::ops::Op::SetTrackMute {
+                        track_id: id,
+                        old_mute: track.mute,
+                        new_mute: target,
+                    });
+                } else if !mute && track.solo != target {
+                    ops.push(yeban_model::ops::Op::SetTrackSolo {
+                        track_id: id,
+                        old_solo: track.solo,
+                        new_solo: target,
+                    });
+                }
+            }
+            Some(ops)
+        })
+        .flatten()
+    );
     if ops.is_empty() {
         return;
     }
@@ -3548,32 +3558,33 @@ pub fn wire_automation_lane_toggle_fold(ui: &MainWindow, port: &Rc<UndoPort>) {
                 eprintln!("[yeban-app] 折叠泳道：泳道下标非法");
                 return;
             };
-            let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 折叠泳道：权威会话此刻没有活跃工程");
-                return;
-            };
-            let mut folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
-            let Some(slot) = folded.get_mut(index) else {
-                eprintln!(
-                    "[yeban-app] 折叠泳道：下标 {index} 超出当前泳道数 {}（投影已换、界面未及刷新）",
-                    folded.len()
-                );
-                return;
-            };
-            *slot = !*slot;
-            ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
-            match project_with_view_state(&project, &ui) {
-                Ok(view) => {
-                    let width = viewport_width_or_fallback(
-                        &ui,
-                        crate::scene::DEMO_VIEWPORT_WIDTH as f32,
+            let result = port.with_project(|project| {
+                let mut folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
+                let Some(slot) = folded.get_mut(index) else {
+                    eprintln!(
+                        "[yeban-app] 折叠泳道：下标 {index} 超出当前泳道数 {}（投影已换、界面未及刷新）",
+                        folded.len()
                     );
-                    let scroll_x = ui.get_roll_scroll_x();
-                    apply_view(&ui, &view, width, scroll_x);
+                    return;
+                };
+                *slot = !*slot;
+                ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
+                match project_with_view_state(project, &ui) {
+                    Ok(view) => {
+                        let width = viewport_width_or_fallback(
+                            &ui,
+                            crate::scene::DEMO_VIEWPORT_WIDTH as f32,
+                        );
+                        let scroll_x = ui.get_roll_scroll_x();
+                        apply_view(&ui, &view, width, scroll_x);
+                    }
+                    Err(error) => {
+                        eprintln!("[yeban-app] 折叠泳道后重新投影失败: {error}");
+                    }
                 }
-                Err(error) => {
-                    eprintln!("[yeban-app] 折叠泳道后重新投影失败: {error}");
-                }
+            });
+            if result.is_none() {
+                eprintln!("[yeban-app] 折叠泳道：权威会话此刻没有活跃工程");
             }
         }
     });

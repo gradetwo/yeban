@@ -234,34 +234,50 @@ fn lags_by_abs_asc(max_lag: i32) -> Vec<i32> {
 ///
 /// 全程走 `crate::math::fft`（纯 `libm`，`ARCH-DET-001` 确定性）。
 fn coarse_cross_correlation_fft(reference: &[f32], target: &[f32]) -> Vec<f64> {
+    use realfft::RealFftPlanner;
+    use realfft::num_complex::Complex;
+
     let n_ref = reference.len();
     let n_tgt = target.len();
     let n_fft = (n_ref + n_tgt).next_power_of_two().max(2);
-    let mut ref_re = vec![0.0_f64; n_fft];
-    let mut ref_im = vec![0.0_f64; n_fft];
-    for (slot, &sample) in ref_re.iter_mut().zip(reference.iter()) {
-        *slot = f64::from(sample);
-    }
-    crate::math::fft(&mut ref_re, &mut ref_im, false);
+    let mut planner = RealFftPlanner::<f64>::new();
+    let r2c = planner.plan_fft_forward(n_fft);
+    let c2r = planner.plan_fft_inverse(n_fft);
+    let mut scratch =
+        vec![Complex::new(0.0_f64, 0.0); r2c.get_scratch_len().max(c2r.get_scratch_len())];
 
-    let mut tgt_re = vec![0.0_f64; n_fft];
-    let mut tgt_im = vec![0.0_f64; n_fft];
-    for (slot, &sample) in tgt_re.iter_mut().zip(target.iter()) {
+    let mut buf = r2c.make_input_vec();
+    for (slot, &sample) in buf.iter_mut().zip(reference.iter()) {
         *slot = f64::from(sample);
     }
-    crate::math::fft(&mut tgt_re, &mut tgt_im, false);
+    let mut ref_spec = r2c.make_output_vec();
+    r2c.process_with_scratch(&mut buf, &mut ref_spec, &mut scratch)
+        .expect("realfft forward length matches plan");
+
+    buf.fill(0.0);
+    for (slot, &sample) in buf.iter_mut().zip(target.iter()) {
+        *slot = f64::from(sample);
+    }
+    let mut tgt_spec = r2c.make_output_vec();
+    r2c.process_with_scratch(&mut buf, &mut tgt_spec, &mut scratch)
+        .expect("realfft forward length matches plan");
 
     // Z[k] = conj(X[k]) * Y[k]
-    for k in 0..n_fft {
-        let xr = ref_re[k];
-        let xi = ref_im[k];
-        let yr = tgt_re[k];
-        let yi = tgt_im[k];
-        ref_re[k] = xr * yr + xi * yi;
-        ref_im[k] = xr * yi - xi * yr;
+    for (x, y) in ref_spec.iter_mut().zip(tgt_spec.iter()) {
+        *x = x.conj() * *y;
     }
-    crate::math::fft(&mut ref_re, &mut ref_im, true);
-    ref_re
+    ref_spec[0].im = 0.0;
+    if let Some(nyq) = ref_spec.last_mut() {
+        nyq.im = 0.0;
+    }
+
+    c2r.process_with_scratch(&mut ref_spec, &mut buf, &mut scratch)
+        .expect("realfft inverse length matches plan");
+    let inv_n = 1.0 / n_fft as f64;
+    for v in &mut buf {
+        *v *= inv_n;
+    }
+    buf
 }
 
 /// 信号平方前缀和（`prefix[i] = Σ_{0..i} signal[j]^2`，f64 累加），
@@ -312,11 +328,22 @@ fn normalized_correlation_with_prefix(
     }
     let ref_slice = &reference[ref_offset..ref_offset + overlap];
     let tgt_slice = &target[target_offset..target_offset + overlap];
-    let numerator: f64 = ref_slice
-        .iter()
-        .zip(tgt_slice.iter())
-        .map(|(&x, &y)| f64::from(x) * f64::from(y))
-        .sum();
+    let mut s0 = 0.0_f64;
+    let mut s1 = 0.0_f64;
+    let mut s2 = 0.0_f64;
+    let mut s3 = 0.0_f64;
+    let (ref_chunks, ref_rem) = ref_slice.as_chunks::<4>();
+    let (tgt_chunks, tgt_rem) = tgt_slice.as_chunks::<4>();
+    for (rc, tc) in ref_chunks.iter().zip(tgt_chunks.iter()) {
+        s0 += f64::from(rc[0]) * f64::from(tc[0]);
+        s1 += f64::from(rc[1]) * f64::from(tc[1]);
+        s2 += f64::from(rc[2]) * f64::from(tc[2]);
+        s3 += f64::from(rc[3]) * f64::from(tc[3]);
+    }
+    let mut numerator = (s0 + s1) + (s2 + s3);
+    for (&x, &y) in ref_rem.iter().zip(tgt_rem.iter()) {
+        numerator += f64::from(x) * f64::from(y);
+    }
     (numerator / (ref_energy * target_energy).sqrt()) as f32
 }
 
@@ -430,10 +457,25 @@ pub fn measure_delay(
     let mut best_lag = 0_i32;
     let mut best_rho = 0.0_f32;
     let mut best_abs = f32::NEG_INFINITY;
+    use rayon::prelude::*;
+    let refine_lags = lags_in_range_asc(refine_low, refine_high);
+    let refine_rhos: Vec<(i32, f32)> = refine_lags
+        .par_iter()
+        .map(|&lag| {
+            (
+                lag,
+                normalized_correlation_with_prefix(
+                    &reference,
+                    &target,
+                    &ref_prefix,
+                    &tgt_prefix,
+                    lag,
+                ),
+            )
+        })
+        .collect();
     let mut rho_by_lag = std::collections::BTreeMap::new();
-    for lag in lags_in_range_asc(refine_low, refine_high) {
-        let rho =
-            normalized_correlation_with_prefix(&reference, &target, &ref_prefix, &tgt_prefix, lag);
+    for (lag, rho) in refine_rhos {
         rho_by_lag.insert(lag, rho);
         // 与粗筛同一条并列裁决（容差按 f64 累加的舍入取 1e-6；抛物线插值
         // 会把 1 采样内的取舍误差抹平，终值仍落在真峰附近）。

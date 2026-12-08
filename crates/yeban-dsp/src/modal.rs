@@ -464,6 +464,7 @@ pub struct NoiseBurst {
     remaining: usize,
     total: usize,
     decay: f32,
+    envelope: f32,
 }
 
 impl NoiseBurst {
@@ -475,12 +476,14 @@ impl NoiseBurst {
             remaining: total,
             total,
             decay: decay.clamp(0.0, 1.0),
+            envelope: 1.0,
         }
     }
 
     /// note-on 语义：重置播放游标（PRNG 状态保留）。
     pub fn restart(&mut self) {
         self.remaining = self.total;
+        self.envelope = 1.0;
     }
 
     /// 下一个激励样本（burst 结束后恒 0）。
@@ -489,13 +492,14 @@ impl NoiseBurst {
         if self.remaining == 0 {
             return 0.0;
         }
-        let elapsed = (self.total - self.remaining) as f32;
         self.remaining -= 1;
         self.state ^= self.state << 13;
         self.state ^= self.state >> 17;
         self.state ^= self.state << 5;
         let white = (self.state as f32 / u32::MAX as f32) * 2.0 - 1.0;
-        let envelope = libm::powf(self.decay, elapsed);
+        let envelope = self.envelope;
+        let next = envelope * self.decay;
+        self.envelope = if next < f32::MIN_POSITIVE { 0.0 } else { next };
         white * envelope
     }
 }
