@@ -739,9 +739,7 @@ fn flusher_loop(ring: &SampleRing, path: &std::path::Path, stop: &AtomicBool) {
         samples.clear();
         ring.drain_into(&mut samples);
         for sample in samples.drain(..) {
-            let Some(kind) = SampleKind::from_code(sample.kind) else {
-                continue;
-            };
+            let kind = some_or_continue!(SampleKind::from_code(sample.kind));
             let name = operation_name(sample.operation);
             let defect = DefectCode::from_u8(sample.defect).and_then(DefectCode::to_kind);
             let record = LatencyLogRecord {
@@ -780,9 +778,7 @@ fn flusher_loop(ring: &SampleRing, path: &std::path::Path, stop: &AtomicBool) {
             samples.clear();
             ring.drain_into(&mut samples);
             for sample in samples.drain(..) {
-                let Some(kind) = SampleKind::from_code(sample.kind) else {
-                    continue;
-                };
+                let kind = some_or_continue!(SampleKind::from_code(sample.kind));
                 let name = operation_name(sample.operation);
                 let defect = DefectCode::from_u8(sample.defect).and_then(DefectCode::to_kind);
                 let record = LatencyLogRecord {
@@ -993,9 +989,7 @@ impl FrameProbe {
                 self.paint_started = Some(Instant::now());
             }
             slint::RenderingState::AfterRendering => {
-                let Some(started) = self.paint_started.take() else {
-                    return;
-                };
+                let started = some_or_return!(self.paint_started.take());
                 self.frame_index = self.frame_index.wrapping_add(1);
                 let paint_us = duration_us(started);
                 let now = Instant::now();
