@@ -684,9 +684,7 @@ where
     let mut sources: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
     let mut skipped_tracks = Vec::new();
     for node in plan.nodes() {
-        let Some(track) = project.tracks.get(&node) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&node));
         let has_incoming = has_audio_incoming(project, &kept, node);
         let effect_indices = plugin_hosting::hosted_effect_indices(track);
         let has_unhosted_effect = plugin_hosting::unhosted_external_devices_for_chain(track)
@@ -1143,9 +1141,7 @@ fn frames_for_project(
             if placement.muted {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             end_tick = end_tick.max(
                 placement
                     .start_tick
