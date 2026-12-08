@@ -978,62 +978,66 @@ fn default_snapshot_hash(ops: &[StampedOp]) -> ContentHash {
     if ops.is_empty() {
         return ContentHash::of_bytes(b"");
     }
-    const DOMAIN: &str = "yeban.snapshot.v2";
-    let mut buffer = String::from(DOMAIN);
-    buffer.push('\0');
+    const DOMAIN: &[u8] = b"yeban.snapshot.v2";
+    let mut buffer = Vec::with_capacity(DOMAIN.len() + 1 + ops.len() * 128);
+    buffer.extend_from_slice(DOMAIN);
+    buffer.push(0);
     for op in ops {
-        buffer.push_str(&canonical_snapshot_op(op));
-        buffer.push('\0');
+        write_canonical_snapshot_op(op, &mut buffer);
+        buffer.push(0);
     }
-    ContentHash::of_bytes(buffer.as_bytes())
+    ContentHash::of_bytes(&buffer)
 }
 
-/// 把一条 `StampedOp` 写成规范 JSON 文本。
-fn canonical_snapshot_op(op: &StampedOp) -> String {
+/// 把一条 `StampedOp` 写入规范 JSON 字节缓冲（单缓冲零逐节点 String 分配）。
+fn write_canonical_snapshot_op(op: &StampedOp, out: &mut Vec<u8>) {
     match serde_json::to_value(op) {
-        Ok(value) => canonical_json(&value),
-        Err(_) => format!("!unserializable:{}", op.op.name()),
+        Ok(value) => write_canonical_json(&value, out),
+        Err(_) => {
+            out.extend_from_slice(b"!unserializable:");
+            out.extend_from_slice(op.op.name().as_bytes());
+        }
     }
 }
 
-/// 规范 JSON：对象键按键升序、递归处理；数组保持元素顺序。
-fn canonical_json(value: &serde_json::Value) -> String {
+/// 规范 JSON：对象键按键升序、递归直接写入 `out`；数组保持元素顺序。
+fn write_canonical_json(value: &serde_json::Value, out: &mut Vec<u8>) {
     use serde_json::Value;
+    use std::io::Write as _;
 
     match value {
-        Value::Null => "null".to_owned(),
-        Value::Bool(flag) => flag.to_string(),
-        Value::Number(number) => number.to_string(),
+        Value::Null => out.extend_from_slice(b"null"),
+        Value::Bool(true) => out.extend_from_slice(b"true"),
+        Value::Bool(false) => out.extend_from_slice(b"false"),
+        Value::Number(number) => {
+            let _ = write!(out, "{number}");
+        }
         Value::String(text) => {
-            serde_json::to_string(text).expect("JSON string serialization cannot fail")
+            serde_json::to_writer(&mut *out, text).expect("JSON string serialization cannot fail");
         }
         Value::Array(items) => {
-            let mut out = String::from("[");
+            out.push(b'[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
-                    out.push(',');
+                    out.push(b',');
                 }
-                out.push_str(&canonical_json(item));
+                write_canonical_json(item, out);
             }
-            out.push(']');
-            out
+            out.push(b']');
         }
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort_unstable();
-            let mut out = String::from("{");
+            out.push(b'{');
             for (index, key) in keys.into_iter().enumerate() {
                 if index > 0 {
-                    out.push(',');
+                    out.push(b',');
                 }
-                out.push_str(
-                    &serde_json::to_string(key).expect("JSON key serialization cannot fail"),
-                );
-                out.push(':');
-                out.push_str(&canonical_json(&map[key]));
+                serde_json::to_writer(&mut *out, key).expect("JSON key serialization cannot fail");
+                out.push(b':');
+                write_canonical_json(&map[key], out);
             }
-            out.push('}');
-            out
+            out.push(b'}');
         }
     }
 }

@@ -1091,6 +1091,31 @@ fn fold_band_heights(available: f32, lane_count: usize, folded_count: usize) -> 
 }
 
 /// 用投影**已经算好的行几何**投影全部泳道，并按 `folded`（元素 ID 集）折叠指定泳道。
+/// 仅解析第 `lane_index` 条自动化泳道的 `(target, domain_min, domain_max)`，
+/// 避免每次自动化点击/拖拽都重建整份 `ViewState::from_project`（与 `project_lanes_with_rows_folded` 严格同序）。
+#[must_use]
+pub fn nth_lane_domain(
+    project: &YebanProjectV1,
+    lane_index: usize,
+) -> Option<(AutomationTarget, f32, f32)> {
+    let mut remaining = lane_index;
+    for track in project
+        .tracks
+        .values()
+        .filter(|track| track.id != project.master_bus_track_id)
+    {
+        let count = track.automation_lanes.len();
+        if remaining < count {
+            let (&target, lane) = track.automation_lanes.iter().nth(remaining)?;
+            let ordered = lane.points_in_tick_order();
+            let (domain_min, domain_max, _, _) = lane_domain(lane, &ordered);
+            return Some((target, domain_min, domain_max));
+        }
+        remaining -= count;
+    }
+    None
+}
+
 pub fn project_lanes_with_rows_folded(
     project: &YebanProjectV1,
     rows: &[crate::bridge::RowGeometry],

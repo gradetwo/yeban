@@ -9125,9 +9125,7 @@ pub fn automation_lane_drag_hit(
     height_px: f32,
     grid_ticks: u64,
 ) -> Option<(AutomationTarget, AutomationPoint)> {
-    let view = ViewState::from_project(project).ok()?;
-    let lane_view = view.automation_lanes.get(lane_index)?;
-    let target = lane_view.target;
+    let (target, domain_min, domain_max) = crate::automation::nth_lane_domain(project, lane_index)?;
     let track = project.tracks.get(&target.track_id())?;
     let lane = track.automation_lanes.get(&target)?;
     let abs_x = (x_px + scroll_x_px).max(0.0);
@@ -9137,11 +9135,7 @@ pub fn automation_lane_drag_hit(
     );
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
     let existing = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks)?;
-    let axis = crate::automation::AutomationAxis::new(
-        lane_view.domain_min,
-        lane_view.domain_max,
-        height_px.max(1.0),
-    );
+    let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     if (axis.y_offset(existing.value) - y_px).abs() > 8.0 {
         return None;
     }
@@ -9173,18 +9167,16 @@ pub fn automation_lane_drag_ops(
     ) else {
         return Vec::new();
     };
-    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
-    let lane_view = some_or_return!(view.automation_lanes.get(lane_index), Vec::new());
+    let (_, domain_min, domain_max) = some_or_return!(
+        crate::automation::nth_lane_domain(project, lane_index),
+        Vec::new()
+    );
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
     let tick = snap_tick(
         px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
         grid_ticks,
     );
-    let axis = crate::automation::AutomationAxis::new(
-        lane_view.domain_min,
-        lane_view.domain_max,
-        height_px.max(1.0),
-    );
+    let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     let value = axis.value_at_y(drop.1);
     if tick == old.tick && (value - old.value).abs() < f32::EPSILON {
         return Vec::new();
@@ -9211,9 +9203,10 @@ pub fn delete_automation_point_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
 ) -> Vec<Op> {
-    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
-    let lane_view = some_or_return!(view.automation_lanes.get(lane_index), Vec::new());
-    let target = lane_view.target;
+    let (target, _, _) = some_or_return!(
+        crate::automation::nth_lane_domain(project, lane_index),
+        Vec::new()
+    );
     let track_id = target.track_id();
     let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let lane = some_or_return!(track.automation_lanes.get(&target), Vec::new());
@@ -9246,12 +9239,10 @@ pub fn automation_lane_click_ops(
     height_px: f32,
     grid_ticks: u64,
 ) -> Vec<Op> {
-    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
-    if lane_index >= view.automation_lanes.len() {
-        return Vec::new();
-    }
-    let lane_view = &view.automation_lanes[lane_index];
-    let target = lane_view.target;
+    let (target, domain_min, domain_max) = some_or_return!(
+        crate::automation::nth_lane_domain(project, lane_index),
+        Vec::new()
+    );
     let track_id = target.track_id();
     let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
 
@@ -9261,11 +9252,7 @@ pub fn automation_lane_click_ops(
         grid_ticks,
     );
 
-    let axis = crate::automation::AutomationAxis::new(
-        lane_view.domain_min,
-        lane_view.domain_max,
-        height_px.max(1.0),
-    );
+    let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     let value = axis.value_at_y(click_y_px);
 
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
@@ -9315,12 +9302,10 @@ pub fn automation_lane_add_point_ops(
     height_px: f32,
     grid_ticks: u64,
 ) -> Vec<Op> {
-    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
-    if lane_index >= view.automation_lanes.len() {
-        return Vec::new();
-    }
-    let lane_view = &view.automation_lanes[lane_index];
-    let target = lane_view.target;
+    let (target, domain_min, domain_max) = some_or_return!(
+        crate::automation::nth_lane_domain(project, lane_index),
+        Vec::new()
+    );
 
     let abs_x = (click_x_px + scroll_x_px).max(0.0);
     let tick = snap_tick(
@@ -9328,11 +9313,7 @@ pub fn automation_lane_add_point_ops(
         grid_ticks,
     );
 
-    let axis = crate::automation::AutomationAxis::new(
-        lane_view.domain_min,
-        lane_view.domain_max,
-        height_px.max(1.0),
-    );
+    let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     let value = axis.value_at_y(click_y_px);
 
     let point_id = EntityId::new();
@@ -9359,11 +9340,10 @@ pub fn cycle_automation_curve_ops(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
 ) -> Vec<Op> {
-    let view = ok_or_return!(ViewState::from_project(project), Vec::new());
-    if lane_index >= view.automation_lanes.len() {
-        return Vec::new();
-    }
-    let target = view.automation_lanes[lane_index].target;
+    let (target, _, _) = some_or_return!(
+        crate::automation::nth_lane_domain(project, lane_index),
+        Vec::new()
+    );
     let track_id = target.track_id();
     let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let abs_x = (click_x_px + scroll_x_px).max(0.0);

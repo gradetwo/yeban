@@ -1288,7 +1288,7 @@ fn beat_feature_at(
     let mut midi_weights = [0.0f64; 128];
     let mut active_midis = [0usize; 128];
     let mut active_midi_count = 0usize;
-    for &n in pitched {
+    for &n in &pitched {
         if n.start_beat <= center && note_end(n) > center {
             let m = usize::from(n.midi.min(127));
             let amp = f64::from(n.velocity) / 127.0;
