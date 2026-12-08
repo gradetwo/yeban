@@ -169,6 +169,12 @@ macro_rules! some_or_continue {
         }
     };
 }
+#[allow(unused_macros)]
+macro_rules! fault_json {
+    ($ctor:ident, $msg:expr, $($tt:tt)*) => {
+        Fault::$ctor($msg, serde_json::json!({ $($tt)* }))
+    };
+}
 macro_rules! ok_or_continue {
     ($res:expr) => {
         match $res {
