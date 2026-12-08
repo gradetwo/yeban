@@ -28,7 +28,7 @@
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认 24 位。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
-  \item \textbf{ADM 数据目录}：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件（文件名即块名）。
+  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。
 \end{itemize}
 
 输出文件的后缀选择有损编码：除 WAV 外还支持 \texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍只生成 \texttt{.wav}，\texttt{.mp3} / \texttt{.ogg} 需在路径栏手工改后缀。位深与 TPDF 抖动只适用于 WAV；88.2/96/192 kHz 采样率选项适用于 WAV 与 OGG，44.1/48 kHz 适用于三种格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
