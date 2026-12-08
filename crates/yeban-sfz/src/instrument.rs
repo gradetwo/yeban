@@ -26,6 +26,39 @@
 //!
 //! ⚠ 这三处都只在**opcode 没出现**时生效：显式取值（含显式 `0`）一律原样读入。
 
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+
+macro_rules! some_or_continue {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => continue,
+        }
+    };
+}
+
+macro_rules! ok_or_continue {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => continue,
+        }
+    };
+}
+
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -3209,9 +3242,7 @@ impl<'a> Instrument<'a> {
         probe: Option<&dyn Fn(u8) -> u8>,
     ) -> (f32, usize) {
         let base = region.ampeg_base(param);
-        let Some(probe) = probe else {
-            return (base, 0);
-        };
+        let probe = some_or_return!(probe, (base, 0));
         let baked = bake_cc_mods(region.cc_modulations(), |index| {
             self.modulation_curve(index)
         });
@@ -3594,9 +3625,7 @@ fn region_matches(region: &Region<'_>, query: &RegionQuery<'_>) -> bool {
     }
 
     if !region.cc_gates.is_empty() {
-        let Some(probe) = query.cc else {
-            return false;
-        };
+        let probe = some_or_return!(query.cc, false);
         if !region.cc_gates_ok(probe) {
             return false;
         }
@@ -3606,9 +3635,7 @@ fn region_matches(region: &Region<'_>, query: &RegionQuery<'_>) -> bool {
     // （未提供探针 ⇒ 不匹配），判定在本片口径下于 note-on 查询求值
     // （范围裁决见 [`Region::cc_triggers`]）。
     if !region.cc_triggers.is_empty() {
-        let Some(probe) = query.cc else {
-            return false;
-        };
+        let probe = some_or_return!(query.cc, false);
         if !region.cc_triggers_ok(probe) {
             return false;
         }
@@ -3697,9 +3724,7 @@ fn read_scoped_volume(
     opcode: &'static str,
     line: usize,
 ) -> Result<f32, SfzError> {
-    let Some(value) = scopes.get_in_scope(map, opcode) else {
-        return Ok(0.0);
-    };
+    let value = some_or_return!(scopes.get_in_scope(map, opcode), Ok(0.0));
     let db = value.as_f32()?;
     if !(SCOPED_VOLUME_MIN_DB..=SCOPED_VOLUME_MAX_DB).contains(&db) {
         return Err(SfzError::FloatOutOfRange {
@@ -3904,9 +3929,7 @@ fn read_eq_static(
     min: f32,
     max: f32,
 ) -> Result<Option<f32>, SfzError> {
-    let Some(value) = scopes.get(key) else {
-        return Ok(None);
-    };
+    let value = some_or_return!(scopes.get(key), Ok(None));
     let parsed = value.as_f32()?;
     if !(min..=max).contains(&parsed) {
         return Err(SfzError::FloatOutOfRange {
@@ -3937,18 +3960,12 @@ fn read_eq_cc_delta(
     for map in [scopes.region, scopes.group, scopes.master, scopes.global] {
         for (name, raw) in map {
             let name = name.as_ref();
-            let Some(rest) = name.strip_prefix(&prefix) else {
-                continue;
-            };
-            let Some(cc_text) = rest
-                .strip_prefix("_oncc")
-                .or_else(|| rest.strip_prefix("cc"))
-            else {
-                continue;
-            };
-            let Ok(cc) = cc_text.parse::<u8>() else {
-                continue;
-            };
+            let rest = some_or_continue!(name.strip_prefix(&prefix));
+            let cc_text = some_or_continue!(
+                rest.strip_prefix("_oncc")
+                    .or_else(|| rest.strip_prefix("cc"))
+            );
+            let cc = ok_or_continue!(cc_text.parse::<u8>());
             if cc > 127 {
                 continue;
             }
@@ -4058,9 +4075,7 @@ pub(crate) fn build_region<'a>(
     };
     let mut warnings: Vec<Warning> = Vec::new();
 
-    let Some(sample_value) = scopes.get("sample") else {
-        return Ok((None, warnings));
-    };
+    let sample_value = some_or_return!(scopes.get("sample"), Ok((None, warnings)));
     if sample_value.as_str().is_empty() {
         return Ok((None, warnings));
     }
@@ -4936,9 +4951,7 @@ fn read_velocity_curve(
     let mut points: BTreeMap<u8, f32> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in map {
-            let Some(digits) = parse_velocity_curve_name(name.as_ref()) else {
-                continue;
-            };
+            let digits = some_or_continue!(parse_velocity_curve_name(name.as_ref()));
             scopes.note_consumed(name.as_ref());
             let index: u8 = digits
                 .parse()
@@ -5080,9 +5093,7 @@ fn read_labels<'a>(scopes: &Scopes<'_, 'a>, line: usize) -> Result<Labels<'a>, S
     let mut cc_labels: BTreeMap<u16, Cow<'a, str>> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in map {
-            let Some(index) = cc_label_index(name.as_ref(), line)? else {
-                continue;
-            };
+            let index = some_or_continue!(cc_label_index(name.as_ref(), line)?);
             scopes.note_consumed(name.as_ref());
             cc_labels.insert(index, value.clone());
         }
@@ -5361,9 +5372,7 @@ fn read_ampeg_time(
     name: &'static str,
     fallback: f32,
 ) -> Result<f32, SfzError> {
-    let Some(value) = scopes.get(name) else {
-        return Ok(fallback);
-    };
+    let value = some_or_return!(scopes.get(name), Ok(fallback));
     let raw = value.as_str().trim();
     let (number, scale) = if let Some(number) = strip_unit(raw, "ms") {
         (number, 1.0e-3_f32)
@@ -5428,9 +5437,7 @@ fn read_seconds(
     if let Some(alias) = alias {
         scopes.note_consumed(alias);
     }
-    let Some(value) = value else {
-        return Ok(fallback);
-    };
+    let value = some_or_return!(value, Ok(fallback));
     let raw = value.as_str().trim();
     let (number, scale) = if let Some(number) = strip_unit(raw, "ms") {
         (number, 1.0e-3_f32)
@@ -5475,9 +5482,7 @@ fn read_ampeg_sustain(
     name: &'static str,
     fallback: f32,
 ) -> Result<f32, SfzError> {
-    let Some(value) = scopes.get(name) else {
-        return Ok(fallback);
-    };
+    let value = some_or_return!(scopes.get(name), Ok(fallback));
     let raw = value.as_str().trim();
     let number = strip_unit(raw, "%").unwrap_or(raw);
     let parsed = number
@@ -5522,9 +5527,7 @@ fn read_rand_bound(
     name: &'static str,
     fallback: f32,
 ) -> Result<f32, SfzError> {
-    let Some(value) = scopes.get(name) else {
-        return Ok(fallback);
-    };
+    let value = some_or_return!(scopes.get(name), Ok(fallback));
     let parsed = value
         .as_str()
         .trim()
@@ -5698,9 +5701,7 @@ fn read_delay_ccs(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<DelayCc>, 
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in map {
             let name = name.as_ref();
-            let Some(cc) = parse_delay_cc_name(name) else {
-                continue;
-            };
+            let cc = some_or_continue!(parse_delay_cc_name(name));
             scopes.note_consumed(name);
             let seconds = OpcodeValue::new(name, value.clone(), line).as_f32()?;
             if !(-100.0..=100.0).contains(&seconds) {
@@ -5951,9 +5952,7 @@ fn read_ampeg_vel2_mods(
             }
             // ⭐ 力度形态只服务 `ampeg_*` 一族（`amplitude` 页没有 `vel2` 行）⇒
             // 目标不是 `ampeg` 时按未知 opcode 忽略（防御性：解析层不会产生这种组合）。
-            let Some(param) = target.ampeg() else {
-                continue;
-            };
+            let param = some_or_continue!(target.ampeg());
             scopes.note_consumed(name);
             table[param.index()] = Some(read_modulation_delta(value.as_ref(), name, target, line)?);
         }
@@ -6110,12 +6109,8 @@ fn read_eg_vel2(
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in map {
             let name = name.as_ref();
-            let Some(param_name) = name.strip_prefix(vel2_prefix) else {
-                continue;
-            };
-            let Some(param) = EgParam::from_name(param_name) else {
-                continue;
-            };
+            let param_name = some_or_continue!(name.strip_prefix(vel2_prefix));
+            let param = some_or_continue!(EgParam::from_name(param_name));
             scopes.note_consumed(name);
             table[param.index()] = Some(read_eg_vel2_delta(value.as_ref(), name, param, line)?);
         }
@@ -6355,12 +6350,10 @@ fn read_v1_lfo_cc(
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in map {
             let name = name.as_ref();
-            let Some(digits) = name
-                .strip_prefix(plain.as_str())
-                .or_else(|| name.strip_prefix(oncc.as_str()))
-            else {
-                continue;
-            };
+            let digits = some_or_continue!(
+                name.strip_prefix(plain.as_str())
+                    .or_else(|| name.strip_prefix(oncc.as_str()))
+            );
             if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
                 continue;
             }
