@@ -5787,6 +5787,23 @@ fn read_automation_point<'a>(
 
 #[cfg(test)]
 mod tests {
+    fn test_route_edge(
+        id: EntityId,
+        source_node: EntityId,
+        destination_node: EntityId,
+        kind: RoutingKind,
+    ) -> RoutingEdge {
+        RoutingEdge {
+            id,
+            source_node,
+            destination_node,
+            kind,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        }
+    }
+
     macro_rules! assert_doc_bytes {
         ($doc:expr, $expected:expr) => {
             assert_eq!(serde_json::to_vec($doc).expect("s"), $expected);
@@ -6119,15 +6136,7 @@ mod tests {
                 nodes: vec![f.master, f.lead, f.bass],
                 edges: BTreeMap::from([(
                     f.edge,
-                    RoutingEdge {
-                        id: f.edge,
-                        source_node: f.lead,
-                        destination_node: f.master,
-                        kind: RoutingKind::TrackToBus,
-                        gain_db: None,
-                        source_lane: None,
-                        dest_lane: None,
-                    },
+                    test_route_edge(f.edge, f.lead, f.master, RoutingKind::TrackToBus),
                 )]),
             },
             sections: BTreeMap::from([(
@@ -6502,15 +6511,7 @@ mod tests {
             Op::ConnectRouting { edge: new_edge },
             Op::DisconnectRouting {
                 edge_id: f.edge,
-                previous_edge: RoutingEdge {
-                    id: f.edge,
-                    source_node: f.lead,
-                    destination_node: f.master,
-                    kind: RoutingKind::TrackToBus,
-                    gain_db: None,
-                    source_lane: None,
-                    dest_lane: None,
-                },
+                previous_edge: test_route_edge(f.edge, f.lead, f.master, RoutingKind::TrackToBus),
             },
             Op::SetRoutingGain {
                 edge_id: f.edge,
@@ -10870,15 +10871,7 @@ mod tests {
             let before = serde_json::to_vec(&doc).expect("序列化");
             let edge_id = fixture_id(996);
             let error = Op::ConnectRouting {
-                edge: RoutingEdge {
-                    id: edge_id,
-                    source_node: source,
-                    destination_node: destination,
-                    kind: RoutingKind::TrackToBus,
-                    gain_db: None,
-                    source_lane: None,
-                    dest_lane: None,
-                },
+                edge: test_route_edge(edge_id, source, destination, RoutingKind::TrackToBus),
             }
             .apply(&mut doc)
             .expect_err("端点不在 nodes 里的路由边必须被拒");
@@ -15117,15 +15110,7 @@ mod tests {
         );
         doc.routing_graph.nodes = vec![bus, lead];
         let op = Op::ConnectRouting {
-            edge: RoutingEdge {
-                id: EntityId::new(),
-                source_node: bus,
-                destination_node: lead,
-                kind: RoutingKind::Sidechain,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            edge: test_route_edge(EntityId::new(), bus, lead, RoutingKind::Sidechain),
         };
         assert_eq!(
             op.apply(&mut doc),
@@ -15182,15 +15167,7 @@ mod tests {
         // 辅助返回作源轨 ⇒ 拒绝（目的地是另一条合法的辅助返回轨，
         // 断言只钉源轨原因，不依赖目的地检查）。
         let op = Op::ConnectRouting {
-            edge: RoutingEdge {
-                id: EntityId::new(),
-                source_node: bus,
-                destination_node: bus2,
-                kind: RoutingKind::SendToAux,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            edge: test_route_edge(EntityId::new(), bus, bus2, RoutingKind::SendToAux),
         };
         assert_eq!(
             op.apply(&mut doc),
@@ -15199,15 +15176,7 @@ mod tests {
         );
         // 主总线作源轨 ⇒ 同样拒绝。
         let op = Op::ConnectRouting {
-            edge: RoutingEdge {
-                id: EntityId::new(),
-                source_node: master,
-                destination_node: bus,
-                kind: RoutingKind::SendToAux,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            edge: test_route_edge(EntityId::new(), master, bus, RoutingKind::SendToAux),
         };
         assert_eq!(
             op.apply(&mut doc),
@@ -15251,15 +15220,7 @@ mod tests {
         for source in [lead, audio] {
             let edge_id = EntityId::new();
             let op = Op::ConnectRouting {
-                edge: RoutingEdge {
-                    id: edge_id,
-                    source_node: source,
-                    destination_node: bus,
-                    kind: RoutingKind::SendToAux,
-                    gain_db: None,
-                    source_lane: None,
-                    dest_lane: None,
-                },
+                edge: test_route_edge(edge_id, source, bus, RoutingKind::SendToAux),
             };
             op.apply(&mut doc).expect("MIDI/音频轨作发送源必须放行");
             assert!(
