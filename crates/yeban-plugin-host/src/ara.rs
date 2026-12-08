@@ -20,6 +20,36 @@
 //!   模型调用只发生在持有 `&mut self` 的调用方线程；插件分析线程只调
 //!   宿主回调（audio reader／通知），回调内只碰 `AraShared` 的锁与原子量。
 
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+
+macro_rules! ok_or_return {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return,
+        }
+    };
+    ($res:expr, $ret:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return $ret,
+        }
+    };
+}
+
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
@@ -662,21 +692,19 @@ unsafe extern "C" fn ara_create_audio_reader(
     audio_source_host_ref: AraRef,
     use_64_bit_samples: AraBool,
 ) -> AraRef {
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return ptr::null_mut();
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref), ptr::null_mut());
     let expected = shared.source_host_ref.lock().ok().map(|guard| *guard);
     if expected != Some(audio_source_host_ref) {
         return ptr::null_mut();
     }
-    let Some(pcm) = shared
-        .source_pcm
-        .lock()
-        .ok()
-        .and_then(|guard| guard.clone())
-    else {
-        return ptr::null_mut();
-    };
+    let pcm = some_or_return!(
+        shared
+            .source_pcm
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone()),
+        ptr::null_mut()
+    );
     let entry = Arc::new(AudioReaderEntry {
         pcm,
         use_64_bit: use_64_bit_samples != ARA_FALSE,
@@ -703,21 +731,17 @@ unsafe extern "C" fn ara_read_audio_samples(
     if audio_reader_host_ref.is_null() || buffers.is_null() || samples_per_channel < 0 {
         return ARA_FALSE;
     }
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return ARA_FALSE;
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref), ARA_FALSE);
     let key = audio_reader_host_ref as usize;
-    let Some(entry) = shared
-        .audio_readers
-        .lock()
-        .ok()
-        .and_then(|readers| readers.get(&key).cloned())
-    else {
-        return ARA_FALSE;
-    };
-    let Ok(_guard) = entry.lock.lock() else {
-        return ARA_FALSE;
-    };
+    let entry = some_or_return!(
+        shared
+            .audio_readers
+            .lock()
+            .ok()
+            .and_then(|readers| readers.get(&key).cloned()),
+        ARA_FALSE
+    );
+    let _guard = ok_or_return!(entry.lock.lock(), ARA_FALSE);
     for channel in 0..entry.pcm.channel_count() {
         // SAFETY: `buffers` 是插件提供的声道指针数组；下标在声道数内。
         let dst = unsafe { *buffers.add(channel) };
@@ -755,9 +779,7 @@ unsafe extern "C" fn ara_destroy_audio_reader(
     if audio_reader_host_ref.is_null() {
         return;
     }
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return;
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref));
     if let Ok(mut readers) = shared.audio_readers.lock() {
         readers.remove(&(audio_reader_host_ref as usize));
     }
@@ -790,9 +812,7 @@ unsafe extern "C" fn ara_read_bytes_from_archive(
     }
     // SAFETY: 同上；`buffer` 是插件提供的写槽。
     let slot = unsafe { &*archive_reader_host_ref.cast::<ArchiveReaderSlot>() };
-    let Some(end) = position.checked_add(length) else {
-        return ARA_FALSE;
-    };
+    let end = some_or_return!(position.checked_add(length), ARA_FALSE);
     if end > slot.data.len() {
         return ARA_FALSE;
     }
@@ -815,12 +835,8 @@ unsafe extern "C" fn ara_write_bytes_to_archive(
     }
     // SAFETY: writer host ref 是会话建的归档写入器槽指针；调用期间有效。
     let slot = unsafe { &*archive_writer_host_ref.cast::<ArchiveWriterSlot>() };
-    let Ok(mut data) = slot.data.lock() else {
-        return ARA_FALSE;
-    };
-    let Some(end) = position.checked_add(length) else {
-        return ARA_FALSE;
-    };
+    let mut data = ok_or_return!(slot.data.lock(), ARA_FALSE);
+    let end = some_or_return!(position.checked_add(length), ARA_FALSE);
     if end > MAX_ARCHIVE_BYTES {
         return ARA_FALSE;
     }
@@ -873,9 +889,7 @@ unsafe extern "C" fn ara_is_musical_context_content_available(
     musical_context_host_ref: AraRef,
     content_type: i32,
 ) -> AraBool {
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return ARA_FALSE;
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref), ARA_FALSE);
     let expected = shared.context_host_ref.lock().ok().map(|guard| *guard);
     if content_type == CONTENT_TYPE_TEMPO_ENTRIES && expected == Some(musical_context_host_ref) {
         ARA_TRUE
@@ -921,13 +935,9 @@ unsafe extern "C" fn ara_create_musical_context_content_reader(
     {
         return ptr::null_mut();
     }
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return ptr::null_mut();
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref), ptr::null_mut());
     let entries = shared.tempo_entries.lock().ok().map(|guard| guard.clone());
-    let Some(entries) = entries else {
-        return ptr::null_mut();
-    };
+    let entries = some_or_return!(entries, ptr::null_mut());
     let entry = Arc::new(TempoReaderEntry { entries });
     let ptr = Arc::as_ptr(&entry) as AraRef;
     let key = ptr as usize;
@@ -972,18 +982,16 @@ unsafe extern "C" fn ara_get_content_reader_event_count(
     if content_reader_host_ref.is_null() {
         return 0;
     }
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return 0;
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref), 0);
     let key = content_reader_host_ref as usize;
-    let Some(entry) = shared
-        .tempo_readers
-        .lock()
-        .ok()
-        .and_then(|readers| readers.get(&key).cloned())
-    else {
-        return 0;
-    };
+    let entry = some_or_return!(
+        shared
+            .tempo_readers
+            .lock()
+            .ok()
+            .and_then(|readers| readers.get(&key).cloned()),
+        0
+    );
     i32::try_from(entry.entries.len()).unwrap_or(i32::MAX)
 }
 
@@ -995,18 +1003,16 @@ unsafe extern "C" fn ara_get_content_reader_data_for_event(
     if content_reader_host_ref.is_null() || event_index < 0 {
         return ptr::null();
     }
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return ptr::null();
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref), ptr::null());
     let key = content_reader_host_ref as usize;
-    let Some(entry) = shared
-        .tempo_readers
-        .lock()
-        .ok()
-        .and_then(|readers| readers.get(&key).cloned())
-    else {
-        return ptr::null();
-    };
+    let entry = some_or_return!(
+        shared
+            .tempo_readers
+            .lock()
+            .ok()
+            .and_then(|readers| readers.get(&key).cloned()),
+        ptr::null()
+    );
     entry
         .entries
         .get(event_index as usize)
@@ -1022,9 +1028,7 @@ unsafe extern "C" fn ara_destroy_content_reader(
     if content_reader_host_ref.is_null() {
         return;
     }
-    let Some(shared) = shared_from(controller_host_ref) else {
-        return;
-    };
+    let shared = some_or_return!(shared_from(controller_host_ref));
     if let Ok(mut readers) = shared.tempo_readers.lock() {
         readers.remove(&(content_reader_host_ref as usize));
     }
@@ -1285,9 +1289,10 @@ static INITIALIZED_FACTORIES: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 fn ensure_ara_initialized(factory: *const AraFactoryRaw) -> Result<(), HostError> {
     // SAFETY: 调用方保证 factory 指针有效。
     let raw = unsafe { &*factory };
-    let Some(initialize) = raw.initialize_ara_with_configuration else {
-        return Err(HostError::InterfaceMissing("ARAFactory::initializeARA"));
-    };
+    let initialize = some_or_return!(
+        raw.initialize_ara_with_configuration,
+        Err(HostError::InterfaceMissing("ARAFactory::initializeARA"))
+    );
     let key = factory as usize;
     let mut initialized = INITIALIZED_FACTORIES
         .lock()
@@ -1698,11 +1703,12 @@ impl AraSession {
         };
         // SAFETY: factory 指针有效；host instance 与属性在调用帧内。
         let factory = unsafe { &*factory_ptr };
-        let Some(create_controller) = factory.create_document_controller_with_document else {
-            return Err(HostError::InterfaceMissing(
+        let create_controller = some_or_return!(
+            factory.create_document_controller_with_document,
+            Err(HostError::InterfaceMissing(
                 "ARAFactory::createDocumentController",
-            ));
-        };
+            ))
+        );
         // SAFETY: 同上；返回的 instance 指针归插件所有、会话负责销毁。
         let controller_instance = unsafe {
             create_controller(
@@ -2231,9 +2237,7 @@ impl AraSession {
 
     /// 首个 region 的 head／tail 时间（秒；无 region ⇒ 0／0）。
     pub fn head_tail(&self) -> Result<(f64, f64), HostError> {
-        let Some(region_ref) = self.region_refs.first().copied() else {
-            return Ok((0.0, 0.0));
-        };
+        let region_ref = some_or_return!(self.region_refs.first().copied(), Ok((0.0, 0.0)));
         let iface = self.iface()?;
         let mut head = 0.0;
         let mut tail = 0.0;
@@ -2361,9 +2365,10 @@ impl AraSession {
             )));
         }
         self.bind_processor()?;
-        let Some(bound) = self.processor.as_mut() else {
-            return Err(HostError::Other("ARA 处理器未绑定".to_owned()));
-        };
+        let bound = some_or_return!(
+            self.processor.as_mut(),
+            Err(HostError::Other("ARA 处理器未绑定".to_owned()))
+        );
         let mut out = AraRenderedAudio::default();
         let mut position: u64 = 0;
         while position < total_frames {
@@ -3080,9 +3085,7 @@ mod integration_tests {
 
     #[test]
     fn scan_finds_ara_factory() {
-        let Some(path) = plugin_path() else {
-            return;
-        };
+        let path = some_or_return!(plugin_path());
         let resolved = crate::host::resolve_module_path(std::path::Path::new(&path))
             .expect("测试插件路径解析失败");
         let module = Vst3Module::load(&resolved.to_string_lossy())
@@ -3095,9 +3098,7 @@ mod integration_tests {
 
     #[test]
     fn midi_clip_fails_at_construction() {
-        let Some(path) = plugin_path() else {
-            return;
-        };
+        let path = some_or_return!(plugin_path());
         let clip = AraClip {
             name: "midi-clip".to_owned(),
             persistent_id: "midi-clip-asset".to_owned(),
@@ -3111,9 +3112,7 @@ mod integration_tests {
 
     #[test]
     fn analysis_timeout_is_loud() {
-        let Some(_path) = plugin_path() else {
-            return;
-        };
+        let _path = some_or_return!(plugin_path());
         let mut session = open_session(AraPlacement::default());
         // 1ms 超时：ONNX 分析不可能在此时间内完成（若完成则测试本身失效，
         // 须报失败而非静默通过——此处断言 Err 即是 fail-closed）。
@@ -3128,9 +3127,7 @@ mod integration_tests {
     // 等待与查询均响亮失败（fail-closed），作为 ② 未通过的证据。
     #[test]
     fn acceptance_02_notes_not_published_headless() {
-        let Some(_path) = plugin_path() else {
-            return;
-        };
+        let _path = some_or_return!(plugin_path());
         let mut session = open_session(AraPlacement::default());
         let result = session.wait_for_analysis(Duration::from_secs(5));
         assert!(
@@ -3143,9 +3140,7 @@ mod integration_tests {
 
     #[test]
     fn full_acceptance_flow() {
-        let Some(_path) = plugin_path() else {
-            return;
-        };
+        let _path = some_or_return!(plugin_path());
         // ② 见 acceptance_02_notes_not_published_headless（未通过）；
         // 本流程自 ③ 起跑 ③④⑤⑥（渲染不依赖 Notes 内容，raw 路径）。
         let mut session = open_session(AraPlacement::default());
