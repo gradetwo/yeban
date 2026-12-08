@@ -102,6 +102,18 @@ An automation lane binds to a specific parameter on a specific track, and the ta
 Scope of device parameters: this means built-in devices only (channel strip, EQ, compressor, reverb, etc.); external VST3/CLAP plug-in parameters have no automation address in the model and can never be targets. Only EQ low-shelf gain has a recording gesture; once a lane exists for a device parameter, lane gestures in the UI can edit its points --- only the first point of a non-EQ device parameter must be written through MCP.
 Export is not unconditional either: it applies only when the target has an export landing; sidechain or missing send edges and unknown parameter names have no export landing and do not apply even in export.
 
+\subsection{The macro panel and cascade mappings}
+
+A macro is a knob on a track: each macro has a name and a position from 0 to 1, and dragging it drives several target parameters at once through its mappings. Open the macro panel from the "Macros (N)" button in the device rack; the panel shows one row per macro, with its name, current position and a summary of the targets it maps to; a macro with no mappings shows "No mapping".
+
+The panel does two things only: move a macro's value, and edit its mappings. Dragging the slider moves the macro, and the cascade expands through its mappings. Editing a mapping has three gestures --- add, rebind, remove --- and all of them commit the whole mapping list in one \texttt{Op::SetMacroMappings} (the commit carries the old list for a stale check and is rejected when the old list no longer matches the project). To add, click "New" and then pick a candidate target; to rebind, select a mapping and then pick another target; to remove, delete the selected mapping. Each gesture commits exactly once, and undo restores it step by step.
+
+Macros themselves are not created or deleted in the panel: there is no create/delete macro command in the operation set. Macros arrive with a track preset --- a preset can carry a set of macros, applied to the track when the preset is applied; a track with no macros shows only "This Track Has No Macros" in the panel, and there is nothing to map.
+
+A mapping is a target plus a depth, and the depth is in the target's own units. When the macro reaches 1.0, the target is offset from its static value by one depth --- a gain target with depth 6.0 is +6\,dB at full macro; at macro 0 the mapping adds no offset.
+
+The realtime boundary is the same as for automation lanes: automation lanes targeting Macro or MIDI CC are marked "not landed (export only)" during realtime playback when read is on --- they affect export only and never drive a parameter in realtime; the panel header carries the same note, "Export only: macros are not applied during live playback". Dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only; you will not hear it in realtime monitoring.
+
 \subsection{The real LFO boundary}
 
 Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator): one

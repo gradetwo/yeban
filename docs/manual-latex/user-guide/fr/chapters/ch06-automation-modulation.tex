@@ -101,6 +101,18 @@ Une voie d'automatisation se lie à un paramètre spécifique sur une piste donn
 Portée des paramètres d'appareil : il s'agit uniquement des appareils intégrés (channel strip, EQ, compresseur, reverb, etc.) ; les paramètres des plug-ins externes VST3/CLAP n'ont pas d'adresse d'automatisation dans le modèle et ne peuvent jamais être des cibles. Seul le gain de l'étage bas de l'EQ dispose d'un geste d'enregistrement ; une fois qu'une piste existe pour un paramètre d'appareil, les gestes de piste dans l'interface peuvent modifier ses points — seul le premier point d'un paramètre d'appareil autre que l'EQ doit être écrit via MCP.
 L'exportation non plus n'est pas inconditionnelle : elle ne s'applique que si la cible a un point de chute à l'export ; les envois sidechain ou inexistants et les noms de paramètres inconnus n'ont pas de point de chute et ne s'appliquent pas non plus à l'export.
 
+\subsection{Le panneau des macros et les mappings en cascade}
+
+Une macro est un bouton sur une piste : chaque macro a un nom et une position de 0 à 1, et la glisser pilote plusieurs paramètres cibles à la fois par ses mappings. Ouvrez le panneau des macros par le bouton « Macros (N) » du rack d'appareils ; le panneau affiche une ligne par macro, avec son nom, sa position actuelle et un résumé des cibles vers lesquelles elle est mappée ; une macro sans mapping affiche « Aucun mappage ».
+
+Le panneau ne fait que deux choses : déplacer la valeur d'une macro et modifier ses mappings. Glisser le curseur déplace la macro, et la cascade se déploie par ses mappings. Modifier un mapping a trois gestes --- ajouter, réassigner, supprimer --- et tous valident la liste entière des mappings en un seul \texttt{Op::SetMacroMappings} (la validation emporte l'ancienne liste pour un contrôle d'obsolescence et est rejetée quand l'ancienne liste ne correspond plus au projet). Pour ajouter, cliquez sur « Nouveau » puis choisissez une cible candidate ; pour réassigner, sélectionnez un mapping puis choisissez une autre cible ; pour supprimer, supprimez le mapping sélectionné. Chaque geste ne valide qu'une fois, et l'annulation le restaure pas à pas.
+
+Les macros elles-mêmes ne sont ni créées ni supprimées dans le panneau : il n'y a pas de commande de création/suppression de macro dans l'ensemble des opérations. Les macros arrivent avec une préconfiguration de piste --- une préconfiguration peut porter un ensemble de macros, appliquées à la piste quand la préconfiguration est appliquée ; une piste sans macro n'affiche que « Cette piste n'a pas de macros » dans le panneau, et il n'y a rien à mapper.
+
+Un mapping est une cible plus une profondeur, et la profondeur est dans les unités propres de la cible. Quand la macro atteint 1,0, la cible est décalée de sa valeur statique d'une profondeur --- une cible de gain avec une profondeur de 6,0 vaut +6\,dB à macro pleine ; à macro 0, le mapping n'ajoute aucun décalage.
+
+La limite en temps réel est la même que pour les voies d'automatisation : les voies d'automatisation ciblant Macro ou MIDI CC sont marquées « Non appliqué (export uniquement) » pendant la lecture en temps réel lorsque la lecture est activée --- elles n'affectent que l'exportation et ne pilotent jamais un paramètre en temps réel ; l'en-tête du panneau porte la même mention, « Export uniquement : la macro n'est pas encore appliquée pendant la lecture en direct ». Glisser une macro ou dessiner une voie Macro n'est évalué par la cascade de mappings que dans l'exportation (et le rendu MCP) ; vous ne l'entendrez pas pendant l'écoute en temps réel.
+
 \subsection{La vraie limite de LFO}
 
 Le noyau DSP de Yeban implémente un \textbf{LFO global} (oscillateur basse fréquence) : un LFO
