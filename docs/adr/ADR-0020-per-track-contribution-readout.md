@@ -36,6 +36,13 @@
   `contributionsBasis` 两个键；写盘字节与加这个键之前逐字节相同
   （`sha256` / `masterDigest` 一位不变）。
 - 非布尔 ⇒ `INVALID_PARAMETER_RANGE`（⛔ 不静默当 `false`）。
+- （后追加校验）和有损格式同给 ⇒ `INVALID_PARAMETER_RANGE`，
+  `reason=contributionsRequiresPcmContainer`：逐轨贡献要把基线解回 24-bit PCM 负载
+  逐样本做差，有损编码（`mp3` / `ogg`）解不回那条负载 ⇒ 响亮拒绝，⛔ 不假装量过；
+  无损 PCM 容器只有 `wav` / `rf64` / `bw64`。
+- （后追加校验）和 `startTick` / `endTick` 同给 ⇒ `INVALID_PARAMETER_RANGE`：
+  贡献按**全程**口径逐轨各渲一次，与"只交付一个区间"的口径没有合成语义 ⇒
+  响亮拒绝，⛔ 不悄悄选一个、不悄悄忽略另一个。
 
 ### D2 量什么（对象 ＋ 单位）
 
@@ -44,7 +51,8 @@
 1. **基线** = 本请求关掉归一化（`normalize = false`）、目标响度
    （`target_lufs_bits = None`）、显式路径（`path = None`），帧数**钉成**本次母带的
    `frames`（静音"最晚结束"的那条轨不许让时间轴变短，否则两次渲染长度不同、差值无意义）。
-   采样率 / 格式 / 位深与调用方完全一致。
+   采样率 / 格式与调用方完全一致；位深**恒为 24-bit**（调用方没有位深参数，
+   `validate` 恒填 `Pcm24`，见 `OUTPUT_BIT_DEPTH = 24`）。
 2. 对每条**非 master** 轨，克隆工程、只把该轨 `mute = true`，再渲染一次。
 3. 两次母带都取**最终 24-bit PCM 负载**（`bytes[header_bytes .. header_bytes +
    payload_bytes]`，小端、符号扩展、除以 `2^23`），逐样本比：
