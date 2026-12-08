@@ -23,7 +23,11 @@
 
 ## 0. 一句话结论（先读这段，别先读数字）
 
-**`BASELINE-005` 依然是 `PENDING`，本线没有、也不可能把它变成绿。**
+**`BASELINE-005` 的门禁行已不再是 `PENDING`**：`docs/ledger/gate-status.md:42`
+现为**已接线**，并记有 2026-10-17 人类在参考机跑 BlackHole 回环的一次
+`verdict=within-target` 读数（`measured_roundtrip_ms=3.3336`，见 §6 与 gate-status
+该行 R820 实测段）。**口径必须说清**：那是**虚拟回环**（BlackHole，无 AD/DA），
+是真硬件往返的**下限**，⛔ 不等于声学／电气往返 —— 声学往返仍一次都没有被测过。
 
 本线交付的是"**机器**"：能把三样东西变成可复现的读数 ——
 ① **设备报告的标称时延**；② **主机报告的驱动侧时延**（输出 `playback − callback`、
@@ -52,7 +56,7 @@
 | 8 | **主机报告的驱动侧输入时延** = `callback − capture` | ✅ | 每个**输入**回调的 `InputStreamTimestamp::capture` | `driver_in_latency_p50/p99/max_ms` |
 | 9 | **回调调度抖动**（CPU 侧）p50 / p99 / max / mean | ✅ | 真实跑流的回调时间戳间隔 vs 标称周期 | `jitter_*_p50/p99/max_ms` |
 | 10 | 后端错误回调次数（XRun/设备忙/失效） | ✅ | 错误回调里的原子自增 | `backend_errors_*=` |
-| 11 | **声学 / DAC-ADC 往返时延**（`BASELINE-005` 的本体） | ❌ | 需要**物理回环**（输出接输入）+ 采集比对 | `measured_roundtrip_ms=none` |
+| 11 | **声学 / DAC-ADC 往返时延**（`BASELINE-005` 的本体） | ❌ | 需要**物理回环**（输出接输入）+ 采集比对 | 默认腿 `measured_roundtrip_ms=none`；`--loopback` 腿检出 chirp 后是一个数（虚拟回环 BlackHole：3.3336 ms，见 §6） |
 | 12 | ARCH §3.5 里"内部 DSP 拓扑调度 1.00 ms"那一格 | ❌ | 属引擎渲染路径的**离线**测量，不在本工具范围 | — |
 | 13 | 驱动侧时延的**输入+输出合计** | ⛔ **故意不给** | 第 7+8 项可以相加，但**故意不输出**该字段 | 无（见 §1.2） |
 
@@ -103,7 +107,7 @@ ARCH §3.5 的预算表是这么拆的（@48 kHz / 64 帧）：
 标称 1.33 + 1.33 = 2.67 ms、驱动侧 3.0 + 1.5 = 4.5 ms —— **两个都"看起来"低于 5.5 ms**。
 正因如此，机器可读行里：
 
-- **没有** `roundtrip_ms` 字段；实测往返只出现在 `measured_roundtrip_ms=`（本工具恒为 `none`）；
+- **没有** `roundtrip_ms` 字段；实测往返只出现在 `measured_roundtrip_ms=`（**默认腿**恒为 `none`；`--loopback` 腿检出 chirp 后是一个数，R820 BlackHole：3.3336）；
 - `nominal_io_sum_ms` 旁边永远跟着 `nominal_io_sum_is_roundtrip=false`；
 - **驱动侧根本没有合计字段**（只有 `driver_io_sum_is_roundtrip=false` 作声明）；
 - 而且 `verdict` **不会**因为其中任何一个数字变成 `within-target`。
@@ -123,7 +127,7 @@ ARCH §3.5 的预算表是这么拆的（@48 kHz / 64 帧）：
 | 方向 | 分输入/输出 | 分输入/输出（**故意不合计**） | 单一往返数 |
 | 能否判定 `BASELINE-005`？ | **不能** | **不能**（除非人类按 ADR 裁决"原生 API 口径"即满足规范） | 能（必须有回环证据） |
 
-工具输出现场就是三者分开的（`NOMINAL` / `DRIVER-LATENCY` / `measured_roundtrip_ms=none`）。
+工具输出现场就是三者分开的（`NOMINAL` / `DRIVER-LATENCY` / `measured_roundtrip_ms=` —— 默认腿为 `none`，`--loopback` 腿检出后为实测数）。
 
 ---
 
@@ -133,7 +137,7 @@ ARCH §3.5 的预算表是这么拆的（@48 kHz / 64 帧）：
 
 | 文件 | 依赖 cpal？ | 本机 (M2) 能真跑？ | 作用 |
 | :--- | :---: | :---: | :--- |
-| `crates/yeban-engine/src/latency.rs` | **否**（零依赖） | ✅ `rustc --test` 真跑 | 标称换算、驱动侧分布统计、抖动统计（最近秩百分位）、机器可读行 + 严格解析、判定与退出码 |
+| `crates/yeban-engine/src/latency.rs` | **否**（零依赖） | ✅ `rustc --test` 真跑 | 标称换算、驱动侧分布统计、抖动统计（最近秩百分位）、机器可读行 + 严格解析、判定与退出码、**回环纯计算**（线性 chirp 生成 + 归一化互相关 `detect_delay_frames`，见 `latency.rs:919` 起） |
 | `crates/yeban-engine/examples/measure_latency.rs` | **是** | ⚠ 不能对**真 cpal** 编译；用 API 仿真桩做了完整类型检查 + 真二进制跑**两条**路径（§3.5） | 枚举设备、开真流、跑真实回调、打印可读行 |
 | `crates/yeban-engine/tests/latency_cli_contract.rs` | 否（只 `Command` 起子进程） | ✅（对 cpal 那半**响亮 SKIP**） | 跑**真的二进制**并对输出做契约断言 |
 
@@ -154,7 +158,7 @@ cargo run --release -p yeban-engine --example measure_latency -- \
 cargo run --release -p yeban-engine --example measure_latency -- --force-no-device
 ```
 
-退出码：`0` 实测达标（本工具不产生）｜`1` 实测超目标（本工具不产生）｜`2` 用法错误｜
+退出码：`0` 实测达标（**只有 `--loopback` 腿真的检出 chirp 且 `≤ 5.5 ms` 才产生**；默认腿不产生）｜`1` 实测超目标（**只有 `--loopback` 腿真的检出 chirp 且 `> 5.5 ms` 才产生**；默认腿不产生）｜`2` 用法错误｜
 `3` **无设备**（没测到，**不是**达标）｜`4` **有设备但无回环**（不可判定，**不是**达标）｜
 `5` 工具未能给出读数（编译时关掉了 `device` feature，或自检发现机器可读行坏了）。
 
@@ -162,7 +166,9 @@ cargo run --release -p yeban-engine --example measure_latency -- --force-no-devi
 **机器可读行的 `verdict=` 与 `measured_roundtrip_ms=` 一个字节都不会变**
 （判据 `allow_unmeasurable_changes_the_exit_code_but_not_the_verdict` 直接比较两行的字符串相等）。
 
-### 3.3 判据清单（**6 条主题 / 18 条纯计算判据 + 5 条运行期判据**）
+### 3.3 判据清单（**6 条主题 / 24 条纯计算判据 + 7 条运行期判据**）
+
+> ⚠ **计数已重算（2026-12-07，基线 `32a5c703f`）**：`grep -c '#\[test\]' crates/yeban-engine/src/latency.rs` → **24**（0 个 `#[ignore]`）；`grep -c '#\[test\]' crates/yeban-engine/tests/latency_cli_contract.rs` → **7**（6 条现役 + 1 条 `#[ignore]` 需真人手工验证）。表头旧值"18 + 5"为本线当时的计数，已过期。
 
 | 编号 | 判据（测试名） | 主题 | 本机真跑 | CI |
 | :---: | :--- | :--- | :---: | :---: |
@@ -171,6 +177,7 @@ cargo run --release -p yeban-engine --example measure_latency -- --force-no-devi
 | ② | `perfectly_regular_callbacks_have_zero_jitter` | 规律流 ⇒ 抖动恒为 0（工具不造噪声） | ✅ | ✅ |
 | ② | `empty_or_degenerate_samples_never_invent_a_number` | "没采到" ≠ "抖动 0" | ✅ | ✅ |
 | ② | `driver_latency_distribution_is_exact_on_handmade_values` | **新增**：驱动侧分布的最近秩口径（2.5/2.5/2.5/2.9 ⇒ p50=2.5、p99=2.9、mean=2.6）；空 ⇒ `None` | ✅ | ✅ |
+| ② | `percentile_one_hundred_is_the_maximum_and_zero_is_the_minimum` | **新增（2026-12-07 重数时已在）**：百分位语义，p100 = max、p0 = min | ✅ | ✅ |
 | ③ | `the_no_device_path_reports_no_device_and_never_zero_ms` | 无设备 ⇒ `verdict=no-device`、退出码 3、文案含 `NOT a pass and NOT 0 ms`、行里没有 `0.0000` | ✅ | ✅ |
 | ③ | `the_no_device_path_is_explicit_and_never_reports_zero_ms`（运行期） | 跑**真二进制** + `--force-no-device` | SKIP(loud) | ✅ |
 | ④ | `device_present_reports_non_negative_nominal_and_jitter` | 有设备 ⇒ 标称 / 抖动 / **驱动侧**都打印且非负、`p99 ≥ p50`、`max ≥ p99` | ✅ | ✅ |
@@ -184,13 +191,25 @@ cargo run --release -p yeban-engine --example measure_latency -- --force-no-devi
 | ⑤ | `usage_errors_exit_two_and_help_exits_zero`（运行期） | 用法错误 ⇒ 2；`--help` ⇒ 0；都不输出读数 | SKIP(loud) | ✅ |
 | ⑤ | `allow_unmeasurable_changes_the_exit_code_but_not_the_verdict`（运行期） | 便利开关只改退出码（3→0），`BENCH` 行**逐字节不变** | SKIP(loud) | ✅ |
 | ⑤ | `unreported_driver_latency_is_not_zero_and_never_a_pass` | **新增**：主机不报（全 0 样本）⇒ 字面 `unreported-or-zero`，**绝不写 `0.0000`**，人读行必须说"这不是 0 ms 时延" | ✅ | ✅ |
+| ⑤ | `the_default_leg_bench_line_literal_is_frozen` | **新增（2026-12-07 重数时已在）**：默认腿 `BENCH` 行字面量被钉住（改行即红） | ✅ | ✅ |
 | ⑥ | `nominal_values_can_never_satisfy_the_baseline` | **没有回环证据 ⇒ 永不达标**（连 0.001 ms 的"标称"也不行） | ✅ | ✅ |
 | ⑥ | `loopback_evidence_is_the_only_route_to_a_pass` | 只有回环证据能到达标/超目标，且 5.5 ms 边界精确（`≤`） | ✅ | ✅ |
 | ⑥ | `a_tiny_driver_latency_still_cannot_satisfy_the_baseline` | **新增**：驱动侧读数（3 ns）也**不许**把判定变成达标；且行里**不许出现驱动侧合计字段** | ✅ | ✅ |
-| ⑥ | `the_tool_never_claims_a_pass_and_always_prints_its_boundary`（运行期） | 真二进制：任何调用形态下 `verdict ≠ within-target`、`measured_roundtrip_ms=none`、`loopback=false`、驱动侧字段自洽，且必打印 `MEASURES` / `DOES-NOT-MEASURE` | SKIP(loud) | ✅ |
+| ⑥ | `the_tool_never_claims_a_pass_and_always_prints_its_boundary`（运行期） | 真二进制：**不带 `--loopback` 的调用形态**下 `verdict ≠ within-target`、`measured_roundtrip_ms=none`、`loopback=false`、驱动侧字段自洽，且必打印 `MEASURES` / `DOES-NOT-MEASURE`（`--loopback` 腿检出 chirp 后可以达标，见新增判据 `the_loopback_leg_never_claims_a_pass_without_a_detected_chirp`） | SKIP(loud) | ✅ |
 | ⑥ | `target_and_baseline_id_match_the_specification` | 5.5 / `BASELINE-005` / `005` 字面量被钉住 | ✅ | ✅ |
+| ⑥ | `detect_delay_frames_recovers_the_injected_delay_exactly` | **新增（2026-12-07 重数时已在）**：注入的延迟被 `detect_delay_frames` 精确找回 | ✅ | ✅ |
+| ⑥ | `detect_delay_frames_rejects_pure_noise_zeros_and_constants` | **新增（2026-12-07 重数时已在）**：纯噪声 / 全零 / 常数输入不产生误检 | ✅ | ✅ |
+| ⑥ | `loopback_evidence_without_a_measured_number_is_still_unmeasurable` | **新增（2026-12-07 重数时已在）**：只有回环证据、没有实测数时仍不可判定 | ✅ | ✅ |
+| ⑥ | `the_roundtrip_boundary_at_the_target_is_inclusive` | **新增（2026-12-07 重数时已在）**：5.5 ms 边界精确（含 `≤`） | ✅ | ✅ |
+| ⑥ | `the_loopback_leg_never_claims_a_pass_without_a_detected_chirp`（运行期） | **新增（2026-12-07 重数时已在）**：回环腿没检出 chirp 时绝不宣布达标 | SKIP(loud) | ✅ |
+| ⑥ | `the_loopback_leg_measures_a_real_roundtrip_on_hardware`（运行期） | **新增（2026-12-07 重数时已在）**：真声卡或 BlackHole 虚拟回环上实测往返（`#[ignore]`，需真人手工验证，见 `scripts/dev/hardware-check.sh`） | SKIP(loud) | `#[ignore]`（不进默认运行） |
 
 **本机实测（M2）**：
+
+> ⚠ **历史记录（数字保留原值）**：下面三条是本线当时的实测；现基线 `32a5c703f`
+> （2026-12-07 重数）下纯计算判据 **24 条**、运行期判据 **7 条**（其中 1 条 `#[ignore]`
+> 需真人手工验证），见上表。重算命令与输出见回执。
+
 - `rustc --edition 2024 --test -D warnings` → **18 passed; 0 failed**；
 - `cargo test -p yeban-engine --no-default-features`（仓库内轻量变体）→ 库 **119 passed**
   （含这 18 条）+ `latency_cli_contract` **5 passed**（4 条**响亮 SKIP**：本机 variant 不带 cpal）；
@@ -250,6 +269,11 @@ error[E0599]: no method named `buffer_size` found for reference `&cpal::Device`
    --> crates/yeban-engine/examples/measure_latency.rs:714:38
 ```
 
+> ⚠ **行号已漂移**：上面引用的 `:658`/`:714` 是当时版本（`087622d`）的行号，引文原文保留；
+> 现基线 `32a5c703f` 下两处调用在 **:727**（输出流，`build_output_stream` + `play()` 之后）
+> 与 **:786**（输入流，`build_input_stream` + `play()` 之后），另有回环腿的 `:1078`/`:1079`。
+> `buffer_size()` 仍在 `StreamTrait` 上。
+
 **根因**：我把 `buffer_size()` / `now()` 当成了 `DeviceTrait`（设备）的方法，
 实际它们在 **`StreamTrait`（流）** 上。**仿真桩为什么没抓到？** 因为我是照着
 **同一个错误理解**写的桩 —— 桩把 `buffer_size` 也放在了 `DeviceTrait` 上，
@@ -266,6 +290,7 @@ error[E0599]: no method named `buffer_size` found for reference `&cpal::Device`
 cargo build -p yeban-engine --example measure_latency
 cargo test  -p yeban-engine --test latency_cli_contract     # 5 passed / 0 failed / 0 SKIP
 ```
+（上面 `# 5 passed` 是本线当时的运行记录，保留原值；现基线 `32a5c703f` 下该文件为 7 条判据，见 §3.3。）
 
 仿真桩后来**升级成会真的产设备、真的按 ~1 ms 周期回调**（输出 `playback − callback = 3 ms`，
 输入 `callback − capture = 1.5 ms`），于是：
@@ -320,7 +345,9 @@ BENCH baseline=005 label=fake-device verdict=unmeasurable-without-loopback evide
 （`jitter_* = 0.3333` 是仿真桩按固定 1 ms 周期回调、而标称周期是 1.3333 ms 的构造结果，
 不是真实抖动。）
 
-**重要**：**没有任何一台真实设备的读数**。`measured_roundtrip_ms` 在整条线上从未是一个数字。
+**重要**：**没有任何一台真实（物理）设备的读数**。`measured_roundtrip_ms` 在默认腿上从未是一个数字；
+`--loopback` 腿在虚拟回环 BlackHole 上已给出实测数（R820：3.3336 ms，见 §6 与 gate-status.md:42），
+那是虚拟回环下限，⛔ 不等于声学往返。
 
 ---
 
@@ -353,8 +380,10 @@ BENCH baseline=005 label=fake-device verdict=unmeasurable-without-loopback evide
 
 ## 6. 要在什么机器上、跑哪条命令，才**可能**判定达标（给人看的一句话）
 
-> **今天没有任何一条命令能宣布 `BASELINE-005` 达标。** 工具能跑到的上限是
-> `verdict=unmeasurable-without-loopback`。
+> **默认腿上没有任何一条命令能宣布 `BASELINE-005` 达标。** 默认腿工具能跑到的上限是
+> `verdict=unmeasurable-without-loopback`；**`--loopback` 腿可以**：2026-10-17 人类在
+> 参考机跑 BlackHole 回环已拿到 `verdict=within-target`（`measured_roundtrip_ms=3.3336`，
+> 见 gate-status.md:42 R820 实测段）。那是**虚拟回环下限**，不是声学往返。
 
 要真正判定，必须先让**人类**在两条路里裁决一条（本线不擅自裁决）：
 
@@ -364,11 +393,14 @@ BENCH baseline=005 label=fake-device verdict=unmeasurable-without-loopback evide
   `cargo run --release -p yeban-engine --example measure_latency -- --label <machine> --frames 64`
   —— 但那仍然只是**驱动侧**数，ARCH §3.5 的"内部 DSP 1.00 ms"不在此列，需要单独对账。
 - **路 2（硬件回环）**：接一条**物理回环**（输出 → 输入）或 `BlackHole`/`Loopback` 这类
-  虚拟回环设备，并实现**尚未实现**的回环采集比对（发已知脉冲 → 采回来 → 算样本差）。
-  只有这条路能给出真正的 `measured_roundtrip_ms`。
+  虚拟回环设备；回环采集比对**已经实现**（`--loopback` 腿：线性 chirp + 归一化互相关，
+  见 `latency.rs:919` 起），虚拟回环上已给出 `measured_roundtrip_ms`（R820 BlackHole：
+  3.3336 ms）。**只有物理回环能给出真正的声学／电气往返数** —— 虚拟回环的读数是
+  真硬件往返的**下限**，⛔ 不等于声学往返。
 
 参考硬件（规范 §5.1）：Apple M2 Pro 12 核 16 GB / AMD Ryzen 7 7840HS 8 核 16 线程。
-**在任何一条路被裁决并执行之前，`BASELINE-005` 只能保持 `PENDING`。**
+路 2 的虚拟回环分支**已经执行**（R820，2026-10-17，BlackHole `within-target`），
+gate-status.md:42 现为**已接线**；声学／电气往返仍需物理回环线，尚无读数。
 
 ---
 
@@ -376,10 +408,14 @@ BENCH baseline=005 label=fake-device verdict=unmeasurable-without-loopback evide
 
 ### 7.1 明确**没有**做的
 
-1. **回环采集比对**未实现 —— `BASELINE-005` 的本体，也是本线**故意**划出的边界；
+1. **回环采集比对已实现**（`--loopback` 腿：线性 chirp + 归一化互相关，
+   `latency.rs:919` 起；R820 BlackHole 实测 `measured_roundtrip_ms=3.3336`、
+   `verdict=within-target`，见 gate-status.md:42）—— 本线当初**故意**划出的边界
+   是**声学／电气往返**（物理回环线），那一部分**仍然未实现**；
 2. **直接调厂商 API**（绕过 cpal 的 `playback`/`capture`）未实现 —— 而且**大概率不必要**（§1.1）；
 3. **`BASELINE-005` 的门禁状态行没有改** —— `docs/ledger/gate-status.md` 是集成者地盘。
-   该行**现在仍然是 `PENDING`**，且**这是正确的**（门禁本体没被测过）；
+   该行**现在是 `已接线`**（R820 BlackHole 回环 `within-target`，见 gate-status.md:42），
+   不再是 `PENDING`；**声学／电气往返本体仍没被测过**（那需要物理回环线）；
 4. **没有把 `BASELINE-005` 加进 `src/lib.rs` 的 `IMPLEMENTED_SPEC_IDS`** —— 加了就是越权宣称：
    本 crate 实现的是**工具**，不是那条时延指标；
 5. **没有接进 CI 流水线**（`.github/**` 是集成者地盘）；
