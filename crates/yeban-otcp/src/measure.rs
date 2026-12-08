@@ -47,6 +47,7 @@ pub fn measure_export(
     let window = 2048usize;
     let hop = 1024usize;
     let mut deviations: Vec<f32> = Vec::new();
+    let mut scratch = FftScratch::new((window * 2).next_power_of_two());
     let mut total_frames = 0usize;
     let mut voiced_frames = 0usize;
     for note in notes {
@@ -60,8 +61,11 @@ pub fn measure_export(
         let mut frame_start = start;
         while frame_start + window <= end {
             total_frames += 1;
-            if let Some(f0) = estimate_f0(&samples[frame_start..frame_start + window], sample_rate)
-            {
+            if let Some(f0) = estimate_f0_with_scratch(
+                &samples[frame_start..frame_start + window],
+                sample_rate,
+                &mut scratch,
+            ) {
                 voiced_frames += 1;
                 let cents = 1200.0 * (f0 / target_freq).log2();
                 deviations.push(cents);
@@ -125,13 +129,99 @@ pub fn midi_to_freq(midi: f32) -> f32 {
     440.0 * 2f32.powf((midi - 69.0) / 12.0)
 }
 
-/// 自相关法估 F0（单帧，单声道 f32）。
+/// 可复用的基 2 FFT 临时缓冲（避免逐帧堆分配，将自相关从 O(N·L) 降至 O(N log N)）。
+struct FftScratch {
+    re: Vec<f64>,
+    im: Vec<f64>,
+}
+
+impl FftScratch {
+    fn new(n: usize) -> Self {
+        Self {
+            re: vec![0.0; n],
+            im: vec![0.0; n],
+        }
+    }
+
+    fn ensure(&mut self, n: usize) {
+        if self.re.len() != n {
+            self.re.resize(n, 0.0);
+            self.im.resize(n, 0.0);
+        }
+    }
+}
+
+fn fft_radix2(re: &mut [f64], im: &mut [f64], inverse: bool) {
+    let n = re.len();
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let sign = if inverse { 1.0 } else { -1.0 };
+    let mut half = 1usize;
+    while half < n {
+        let span = half * 2;
+        let angle = sign * std::f64::consts::TAU / span as f64;
+        let (w_step_re, w_step_im) = (angle.cos(), angle.sin());
+        let mut base = 0usize;
+        while base < n {
+            let (mut wr, mut wi) = (1.0f64, 0.0f64);
+            for k in 0..half {
+                let idx_a = base + k;
+                let idx_b = idx_a + half;
+                let (ar, ai) = (re[idx_a], im[idx_a]);
+                let (br, bi) = (re[idx_b], im[idx_b]);
+                let (vr, vi) = (br * wr - bi * wi, br * wi + bi * wr);
+                re[idx_a] = ar + vr;
+                im[idx_a] = ai + vi;
+                re[idx_b] = ar - vr;
+                im[idx_b] = ai - vi;
+                let next_wr = wr * w_step_re - wi * w_step_im;
+                wi = wr * w_step_im + wi * w_step_re;
+                wr = next_wr;
+            }
+            base += span;
+        }
+        half = span;
+    }
+    if inverse {
+        let scale = 1.0 / n as f64;
+        for v in re.iter_mut() {
+            *v *= scale;
+        }
+        for v in im.iter_mut() {
+            *v *= scale;
+        }
+    }
+}
+
+/// 自相关法估 F0（单帧，单声道 f32；基于零填充 FFT 维纳-辛钦定理，O(N log N)）。
 #[must_use]
 pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
+    let n_fft = (frame.len().saturating_mul(2)).next_power_of_two();
+    let mut scratch = FftScratch::new(n_fft);
+    estimate_f0_with_scratch(frame, sample_rate, &mut scratch)
+}
+
+fn estimate_f0_with_scratch(
+    frame: &[f32],
+    sample_rate: u32,
+    scratch: &mut FftScratch,
+) -> Option<f32> {
     if frame.len() < 512 || sample_rate == 0 {
         return None;
     }
-    let rms = (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt();
+    let r0_f64: f64 = frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    let rms = (r0_f64 / frame.len() as f64).sqrt() as f32;
     if rms < 0.001 {
         return None;
     }
@@ -141,18 +231,30 @@ pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
     if max_lag <= min_lag {
         return None;
     }
-    let r0: f32 = frame.iter().map(|s| s * s).sum();
-    if r0 <= 0.0 {
+    if r0_f64 <= 0.0 {
         return None;
     }
+    let n_fft = (frame.len() * 2).next_power_of_two();
+    scratch.ensure(n_fft);
+    for (dst, &src) in scratch.re[..frame.len()].iter_mut().zip(frame.iter()) {
+        *dst = f64::from(src);
+    }
+    scratch.re[frame.len()..n_fft].fill(0.0);
+    scratch.im[..n_fft].fill(0.0);
+    fft_radix2(&mut scratch.re, &mut scratch.im, false);
+    for k in 0..n_fft {
+        let r = scratch.re[k];
+        let i = scratch.im[k];
+        scratch.re[k] = r * r + i * i;
+        scratch.im[k] = 0.0;
+    }
+    fft_radix2(&mut scratch.re, &mut scratch.im, true);
+
+    let inv_r0 = 1.0 / r0_f64;
     let mut best_lag = min_lag;
-    let mut best_value = f32::NEG_INFINITY;
+    let mut best_value = f64::NEG_INFINITY;
     for lag in min_lag..=max_lag {
-        let mut sum = 0.0f32;
-        for i in 0..frame.len() - lag {
-            sum += frame[i] * frame[i + lag];
-        }
-        let value = sum / r0;
+        let value = scratch.re[lag] * inv_r0;
         if value > best_value {
             best_value = value;
             best_lag = lag;
@@ -162,30 +264,27 @@ pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
         return None;
     }
     let lag_f = {
-        let r_prev = autocorr_at(frame, best_lag.saturating_sub(1), r0);
+        let r_prev = if best_lag > 0 {
+            scratch.re[best_lag - 1] * inv_r0
+        } else {
+            0.0
+        };
         let r_curr = best_value;
-        let r_next = autocorr_at(frame, best_lag + 1, r0);
+        let r_next = if best_lag + 1 < frame.len() {
+            scratch.re[best_lag + 1] * inv_r0
+        } else {
+            0.0
+        };
         let denom = r_prev - 2.0 * r_curr + r_next;
         if denom.abs() > 1e-9 {
-            best_lag as f32 + 0.5 * (r_prev - r_next) / denom
+            best_lag as f64 + 0.5 * (r_prev - r_next) / denom
         } else {
-            best_lag as f32
+            best_lag as f64
         }
     };
-    let f0 = f64::from(sample_rate) / f64::from(lag_f);
+    let f0 = f64::from(sample_rate) / lag_f;
     if !(55.0..=660.0).contains(&f0) {
         return None;
     }
     Some(f0 as f32)
-}
-
-fn autocorr_at(frame: &[f32], lag: usize, r0: f32) -> f32 {
-    if lag >= frame.len() || r0 <= 0.0 {
-        return 0.0;
-    }
-    let mut sum = 0.0f32;
-    for i in 0..frame.len() - lag {
-        sum += frame[i] * frame[i + lag];
-    }
-    sum / r0
 }

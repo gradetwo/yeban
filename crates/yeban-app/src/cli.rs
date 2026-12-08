@@ -1007,7 +1007,7 @@ impl Language {
 
     /// 按 [`Self::ALL`] 顺序（`ZhCn, EnUs, FrFr, EsEs, PtBr, JaJp, KoKr, RuRu, DeDe`）从 9 语文案表中取对应项。
     #[must_use]
-    pub const fn pick<'a>(self, table: [&'a str; 9]) -> &'a str {
+    pub const fn pick(self, table: [&str; 9]) -> &str {
         table[self.index()]
     }
 
