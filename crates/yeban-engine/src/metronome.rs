@@ -51,12 +51,21 @@ impl ClickWave {
         let mut samples = [0.0f32; MAX_CLICK_FRAMES];
         let span = (len - 1).max(1) as f32;
         let mut peak = 0.0f32;
+        let inv_span = 1.0 / span;
+        let omega = core::f32::consts::TAU * CLICK_HZ / sample_rate as f32;
+        let step_cos = libm::cosf(omega);
+        let step_sin = libm::sinf(omega);
+        let mut cos_p = 1.0f32;
+        let mut sin_p = 0.0f32;
         for (index, sample) in samples[..len].iter_mut().enumerate() {
-            let t = index as f32 / span;
-            let envelope = (1.0 - t) * (1.0 - t);
-            let phase = core::f32::consts::TAU * CLICK_HZ * index as f32 / sample_rate as f32;
-            *sample = libm::sinf(phase) * envelope;
+            let one_minus_t = 1.0 - index as f32 * inv_span;
+            let envelope = one_minus_t * one_minus_t;
+            *sample = sin_p * envelope;
             peak = peak.max(sample.abs());
+            let next_cos = cos_p * step_cos - sin_p * step_sin;
+            let next_sin = sin_p * step_cos + cos_p * step_sin;
+            cos_p = next_cos;
+            sin_p = next_sin;
         }
         if peak > 0.0 {
             for sample in &mut samples[..len] {

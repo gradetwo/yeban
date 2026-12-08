@@ -192,10 +192,33 @@ impl std::ops::Deref for TemplateListing {
 
 /// 对单个 `.yeban` 做预检：走容器的 EOCD / 中央目录 / 条目结构校验并解出
 fn inspect_template_container(path: &Path) -> Result<(), String> {
+    type CacheKey = (PathBuf, u64, Option<std::time::SystemTime>);
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<CacheKey, Result<(), String>>>,
+    > = std::sync::OnceLock::new();
+    let cache_key = std::fs::metadata(path)
+        .ok()
+        .map(|meta| (path.to_path_buf(), meta.len(), meta.modified().ok()));
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+    if let Some(ref key) = cache_key
+        && let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(key)
+    {
+        return hit.clone();
+    }
     let bytes = std::fs::read(path).map_err(|error| format!("读取工程容器失败：{error}"))?;
-    read_project_document_header(&bytes, &ContainerLimits::default())
+    let outcome = read_project_document_header(&bytes, &ContainerLimits::default())
         .map(|_header| ())
-        .map_err(|error| format!("不是可读的工程容器：{error}"))
+        .map_err(|error| format!("不是可读的工程容器：{error}"));
+    if let Some(key) = cache_key
+        && let Ok(mut guard) = cache.lock()
+    {
+        if guard.len() >= 256 {
+            guard.clear();
+        }
+        guard.insert(key, outcome.clone());
+    }
+    outcome
 }
 
 /// 把模板扫描丢到后台线程，完成后用 `deliver` 回传结果。

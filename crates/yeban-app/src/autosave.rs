@@ -290,9 +290,13 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
         }
         if path == own_draft {
             let bytes = std::fs::read(&path).unwrap_or_default();
+            let same_as_main = std::fs::metadata(project_path)
+                .ok()
+                .is_some_and(|meta| meta.len() == bytes.len() as u64)
+                && std::fs::read(project_path).ok().as_deref() == Some(bytes.as_slice());
             if !looks_like_container(&bytes) {
                 report.corrupt_drafts.push(path);
-            } else if std::fs::read(project_path).ok().as_deref() == Some(bytes.as_slice()) {
+            } else if same_as_main {
             } else if is_shadowed_by_main(&path, project_path) {
                 report.stale_drafts.push(path);
             } else {

@@ -523,15 +523,18 @@ impl Reverb {
         let kind = self.params.kind;
         let damp = (0.05 + self.params.damp * 0.72 + kind.damp_offset()).clamp(0.02, 0.95);
         let decay_s = self.params.decay_s;
+        let decay_factor = if decay_s > 0.0 {
+            Some(-T60_LN * T60_CALIBRATION / (self.sample_rate * decay_s))
+        } else {
+            None
+        };
+        let fallback_fb = 0.70 + self.params.size * 0.24;
         for combs in self.combs.iter_mut() {
             for comb in combs.iter_mut() {
                 comb.damp = damp;
-                comb.feedback = if decay_s > 0.0 {
-                    let round_trip_s = comb.len as f32 / self.sample_rate;
-                    libm::expf(-T60_LN * T60_CALIBRATION * round_trip_s / decay_s)
-                        .clamp(0.05, 0.995)
-                } else {
-                    0.70 + self.params.size * 0.24
+                comb.feedback = match decay_factor {
+                    Some(k) => libm::expf(k * comb.len as f32).clamp(0.05, 0.995),
+                    None => fallback_fb,
                 };
             }
         }

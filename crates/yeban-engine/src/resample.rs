@@ -60,6 +60,8 @@ impl RateConverter {
 
         let cutoff = (f64::from(out_rate) / f64::from(in_rate)).min(1.0);
         let half = (RESAMPLER_TAPS / 2) as f64;
+        let pi_cutoff = PI * cutoff;
+        let pi_over_half = PI / half;
         let mut coeffs = vec![0.0f32; RESAMPLER_PHASES * RESAMPLER_TAPS];
         for phase in 0..RESAMPLER_PHASES {
             let frac = phase as f64 / RESAMPLER_PHASES as f64;
@@ -70,19 +72,22 @@ impl RateConverter {
                 let sinc = if d == 0.0 {
                     cutoff
                 } else {
-                    libm::sin(PI * cutoff * d) / (PI * d)
+                    libm::sin(pi_cutoff * d) / (PI * d)
                 };
                 let w = if d.abs() < half {
-                    0.42 + 0.5 * libm::cos(PI * d / half) + 0.08 * libm::cos(2.0 * PI * d / half)
+                    let c = libm::cos(pi_over_half * d);
+                    let c2 = 2.0 * c * c - 1.0;
+                    0.42 + 0.5 * c + 0.08 * c2
                 } else {
                     0.0
                 };
                 *slot = sinc * w;
                 sum += *slot;
             }
+            let inv_sum = 1.0 / sum;
             let base = phase * RESAMPLER_TAPS;
             for (tap, value) in row.iter().enumerate() {
-                coeffs[base + tap] = (value / sum) as f32;
+                coeffs[base + tap] = (value * inv_sum) as f32;
             }
         }
 

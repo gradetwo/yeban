@@ -2967,7 +2967,9 @@ pub fn wire_automation_lane_toggle_fold(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 };
                 *slot = !*slot;
-                ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
+                if !update_bool_model_in_place(&ui.get_automation_lane_folded(), &folded) {
+                    ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
+                }
                 match project_with_view_state(project, &ui) {
                     Ok(view) => {
                         let width = viewport_width_or_fallback(
@@ -3006,19 +3008,15 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
-                let view = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                )
-                .ok()?;
-                let (lane_idx, local_y, height_px) = automation_lane_at(&view, click_y)?;
+                let (lane_idx, local_y, height_px, _) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)?;
                 Some(crate::bridge::automation_lane_click_ops(
                     project,
                     lane_idx,
                     click_x,
                     local_y,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                     height_px,
                     snap_ticks,
                 ))
@@ -3089,19 +3087,15 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
-                let view = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                )
-                .ok()?;
-                let (lane_idx, local_y, height_px) = automation_lane_at(&view, click_y)?;
+                let (lane_idx, local_y, height_px, _) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)?;
                 Some(crate::bridge::automation_lane_add_point_ops(
                     project,
                     lane_idx,
                     click_x,
                     local_y,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                     height_px,
                     snap_ticks,
                 ))
@@ -3127,11 +3121,35 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 /// 由内容帧 y 找到所在泳道，返回 `(泳道序号, 带内局部 y, 带高)`。
-fn automation_lane_at(view: &crate::bridge::ViewState, y: f32) -> Option<(usize, f32, f32)> {
-    for (idx, lane) in view.automation_lanes.iter().enumerate() {
+fn automation_lane_at_ui_or_project(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    y: f32,
+) -> Option<(usize, f32, f32, f32)> {
+    use slint::Model as _;
+    let tops = ui.get_automation_lane_band_ys();
+    let heights = ui.get_automation_lane_band_heights();
+    let count = tops.row_count().min(heights.row_count());
+    if count > 0 {
+        for idx in 0..count {
+            let band_y = tops.row_data(idx)?;
+            let height = heights.row_data(idx)?;
+            let top = band_y - 42.0;
+            if y >= top && y < top + height {
+                return Some((idx, y - top, height, top));
+            }
+        }
+        return None;
+    }
+    let lanes = crate::bridge::ViewState::project_automation_lanes_with_folded(
+        project,
+        &automation_folded_element_ids(ui),
+    )
+    .ok()?;
+    for (idx, lane) in lanes.iter().enumerate() {
         let top = lane.band_y - 42.0;
         if y >= top && y < top + lane.band_height {
-            return Some((idx, y - top, lane.band_height));
+            return Some((idx, y - top, lane.band_height, top));
         }
     }
     None
@@ -3154,14 +3172,9 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ),
-                    false
-                );
-                let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
+                let Some((lane_idx, local_y, height, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, y)
+                else {
                     return false;
                 };
                 crate::bridge::automation_lane_drag_hit(
@@ -3170,7 +3183,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     x,
                     local_y,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                     height,
                     snap_ticks,
                 )
@@ -3190,22 +3203,16 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(ops) = port
                 .with_project(|project| {
-                    let view = ok_or_return!(
-                        crate::bridge::ViewState::from_project_with_folded(
-                            project,
-                            &automation_folded_element_ids(&ui),
-                        ),
-                        None
-                    );
-                    let (lane_idx, grab_local_y, height) = automation_lane_at(&view, grab_y)?;
-                    let drop_local_y = drop_y - (view.automation_lanes[lane_idx].band_y - 42.0);
+                    let (lane_idx, grab_local_y, height, lane_top) =
+                        automation_lane_at_ui_or_project(&ui, project, grab_y)?;
+                    let drop_local_y = drop_y - lane_top;
                     Some(crate::bridge::automation_lane_drag_ops(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
                         (drop_x, drop_local_y),
                         scroll_x,
-                        view.ticks_per_pixel,
+                        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                         height,
                         snap_ticks,
                     ))
@@ -3248,14 +3255,9 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ),
-                    Err(None)
-                );
-                let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
+                let Some((lane_idx, _, _, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)
+                else {
                     return Err(Some("自动化曲线切换：点击不在泳道带内"));
                 };
                 Ok(crate::bridge::cycle_automation_curve_ops(
@@ -3263,7 +3265,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                 ))
             }) else {
                 return;
@@ -3316,15 +3318,15 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 return;
             };
             let Some(planned) = port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
+                let lanes = ok_or_return!(
+                    crate::bridge::ViewState::project_automation_lanes_with_folded(
                         project,
                         &automation_folded_element_ids(&ui),
                     ),
                     Err("自动化写入模式：工程投影失败")
                 );
                 let lane = some_or_return!(
-                    view.automation_lanes.get(lane_index),
+                    lanes.get(lane_index),
                     Err("自动化写入模式：泳道不在当前投影里")
                 );
                 let ops = crate::bridge::cycle_automation_write_mode_ops(project, &lane.target);
@@ -3401,14 +3403,9 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ),
-                    Err(None)
-                );
-                let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
+                let Some((lane_idx, _, _, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)
+                else {
                     return Err(Some("自动化点删除：点击不在泳道带内"));
                 };
                 Ok(crate::bridge::delete_automation_point_ops(
@@ -3416,7 +3413,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                 ))
             }) else {
                 return;
@@ -5693,7 +5690,14 @@ pub fn wire_mixer_sampler_browse(ui: &MainWindow, picker: Rc<dyn crate::file_pic
         };
         let slot = some_or_return!(usize::try_from(index).ok().and_then(|i| paths.get_mut(i)));
         *slot = text;
-        ui.set_track_sampler_paths(ModelRc::new(VecModel::from(paths)));
+        if !update_model_in_place(
+            &ui.get_track_sampler_paths(),
+            &paths,
+            |c, v| c == v,
+            Clone::clone,
+        ) {
+            ui.set_track_sampler_paths(ModelRc::new(VecModel::from(paths)));
+        }
     });
 }
 
@@ -9932,6 +9936,12 @@ fn update_string_model_in_place(model: &ModelRc<SharedString>, values: &[String]
     )
 }
 
+fn set_selected_ulids_in_place(ui: &MainWindow, next: Vec<SharedString>) {
+    if !update_model_in_place(&ui.get_selected_ulids(), &next, |c, v| c == v, Clone::clone) {
+        ui.set_selected_ulids(ModelRc::new(VecModel::from(next)));
+    }
+}
+
 fn update_bool_model_in_place(model: &ModelRc<bool>, values: &[bool]) -> bool {
     update_model_in_place(model, values, |c, v| c == v, |&v| v)
 }
@@ -13249,7 +13259,9 @@ fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query: &str) {
             .iter()
             .enumerate()
             .all(|(index, row)| current.row_data(index).as_ref() == Some(row));
-    if !unchanged {
+    if !unchanged
+        && !update_model_in_place(&ui.get_browser_items(), &rows, |c, v| c == v, Clone::clone)
+    {
         ui.set_browser_items(ModelRc::new(VecModel::from(rows)));
     }
     ui.set_browser_count_all(projection.rows.len() as i32);
@@ -25363,7 +25375,14 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
-                            ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
+                            if !update_model_in_place(
+                                &ui.get_preset_rows(),
+                                &rows,
+                                |c, v| c == v,
+                                Clone::clone,
+                            ) {
+                                ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
+                            }
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
@@ -25484,23 +25503,54 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     Ok(saved) => saved,
                     Err(message) => return fail(&ui, message),
                 };
-            if let Err(error) = preset::write_user_preset_file(&path, &preset) {
-                return fail(&ui, fault_text(&error));
-            }
             ui.set_preset_save_name("".into());
-            refresh(&ui, Some(port), &generation);
-            succeed(
-                &ui,
-                &format!(
-                    "已另存「{}」到用户库{}",
-                    preset.name,
-                    if overwritten {
-                        "（覆盖同名）"
-                    } else {
-                        ""
+            let preset_name = preset.name.clone();
+            let weak_bg = weak.clone();
+            let embedded_for_refresh = embedded_table(Some(port)).unwrap_or_default();
+            let generation_bg = std::sync::Arc::clone(&generation);
+            std::thread::spawn(move || {
+                let write_res = preset::write_user_preset_file(&path, &preset)
+                    .map_err(|error| fault_text(&error));
+                let rows_res = if write_res.is_ok() {
+                    Some(rows_for(embedded_for_refresh))
+                } else {
+                    None
+                };
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| match write_res {
+                    Ok(()) => {
+                        generation_bg.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        if let Some(Ok((rows, skipped, missing, message))) = rows_res {
+                            if let Some(message) = skipped {
+                                ui.set_preset_error(message.clone().into());
+                                ui.set_toast_message(format!("[预制] {message}").into());
+                            }
+                            ui.set_preset_sample_library_missing(missing);
+                            ui.set_preset_sample_library_message(message.into());
+                            if !update_model_in_place(
+                                &ui.get_preset_rows(),
+                                &rows,
+                                |c, v| c == v,
+                                Clone::clone,
+                            ) {
+                                ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
+                            }
+                        }
+                        succeed(
+                            &ui,
+                            &format!(
+                                "已另存「{}」到用户库{}",
+                                preset_name,
+                                if overwritten {
+                                    "（覆盖同名）"
+                                } else {
+                                    ""
+                                }
+                            ),
+                        );
                     }
-                ),
-            );
+                    Err(message) => fail(&ui, message),
+                });
+            });
         });
     }
 
@@ -30648,7 +30698,7 @@ fn apply_action(
             let count = i32::try_from(ids.len()).unwrap_or(i32::MAX);
             let flags = vec![true; visible.ulids.len()];
             ui.set_selected_note_count(count);
-            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(ids)));
+            set_selected_ulids_in_place(ui, ids);
             if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
             }
@@ -32114,7 +32164,7 @@ fn drawn_note_ulid(inserted: &AutoRollNoteInsert) -> Option<String> {
 fn select_drawn_note(ui: &MainWindow, inserted: &AutoRollNoteInsert) {
     let note_id = some_or_return!(drawn_note_ulid(inserted));
     let ids: Vec<slint::SharedString> = vec![note_id.as_str().into()];
-    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(ids)));
+    set_selected_ulids_in_place(ui, ids);
     ui.set_selected_note_count(1);
 }
 
@@ -33222,7 +33272,7 @@ fn install_roll_click(
                 (count, ids, flags)
             };
             ui.set_selected_note_count(selected_count);
-            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected_ids)));
+            set_selected_ulids_in_place(&ui, selected_ids);
             if !update_bool_model_in_place(&ui.get_note_selected(), &note_flags) {
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(note_flags)));
             }
@@ -33524,8 +33574,10 @@ fn install_roll_click(
                 (count, ids, flags)
             };
             ui.set_selected_note_count(count);
-            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(ids)));
-            ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            set_selected_ulids_in_place(&ui, ids);
+            if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
             publish_status_bar(&ui, &view);
         });
     }
@@ -36242,7 +36294,7 @@ pub fn clipboard_paste_notes(
         .map(|id| id.to_canonical_string().into())
         .collect();
     let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
-    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected)));
+    set_selected_ulids_in_place(ui, selected);
     ui.set_selected_note_count(count);
     refresh_undo_window(ui, port, true);
     crate::help::refresh_active_lesson(ui, port);
@@ -38922,6 +38974,12 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         region_loop: region_loop_view(project, &placement_ulid),
         region_transform: region_audio_transform_view(project, &placement_ulid),
         kept_selected: (!selected_ulids.is_empty()).then(|| {
+            let primary_notes = placement_ulid
+                .parse::<yeban_model::EntityId>()
+                .ok()
+                .and_then(|pid| project.tracks.values().find_map(|t| t.clips.get(&pid)))
+                .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                .and_then(|entry| entry.content.notes());
             selected_ulids
                 .iter()
                 .filter(|ulid| {
@@ -38929,12 +38987,13 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
                         .parse::<yeban_model::EntityId>()
                         .ok()
                         .is_some_and(|id| {
-                            project.clip_pool.values().any(|entry| {
-                                entry
-                                    .content
-                                    .notes()
-                                    .is_some_and(|notes| notes.contains_key(&id))
-                            })
+                            primary_notes.is_some_and(|notes| notes.contains_key(&id))
+                                || project.clip_pool.values().any(|entry| {
+                                    entry
+                                        .content
+                                        .notes()
+                                        .is_some_and(|notes| notes.contains_key(&id))
+                                })
                         })
                 })
                 .cloned()
@@ -38959,7 +39018,7 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         && kept.len() != selected_ulids.len()
     {
         ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
-        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(kept)));
+        set_selected_ulids_in_place(ui, kept);
     }
     match snapshot.view {
         Ok(view) => {
@@ -39944,19 +40003,30 @@ fn flip_track_switch(ui: &MainWindow, index: i32, mute: bool) {
         t.name,
         if now_on { "开启" } else { "关闭" }
     );
-    ui.set_tracks(ModelRc::new(VecModel::from(vec)));
-    let mut switches: Vec<bool> = if mute {
-        ui.get_track_mutes().iter().collect()
+    if let Some(vm) = tracks.as_any().downcast_ref::<VecModel<TrackData>>() {
+        vm.set_row_data(idx, vec[idx].clone());
     } else {
-        ui.get_track_solos().iter().collect()
-    };
-    if idx < switches.len() {
-        switches[idx] = now_on;
+        ui.set_tracks(ModelRc::new(VecModel::from(vec)));
     }
-    if mute {
-        ui.set_track_mutes(booleans(&switches));
+    let switch_model = if mute {
+        ui.get_track_mutes()
     } else {
-        ui.set_track_solos(booleans(&switches));
+        ui.get_track_solos()
+    };
+    if let Some(vm) = switch_model.as_any().downcast_ref::<VecModel<bool>>()
+        && idx < vm.row_count()
+    {
+        vm.set_row_data(idx, now_on);
+    } else {
+        let mut switches: Vec<bool> = switch_model.iter().collect();
+        if idx < switches.len() {
+            switches[idx] = now_on;
+        }
+        if mute {
+            ui.set_track_mutes(booleans(&switches));
+        } else {
+            ui.set_track_solos(booleans(&switches));
+        }
     }
     update_toast(ui, msg);
 }
@@ -39965,10 +40035,7 @@ fn flip_track_switch(ui: &MainWindow, index: i32, mute: bool) {
 fn flip_track_polarity(ui: &MainWindow, index: i32) {
     let idx = ok_or_return!(usize::try_from(index));
     let tracks = ui.get_tracks();
-    let mut vec: Vec<TrackData> = (0..tracks.row_count())
-        .filter_map(|i| tracks.row_data(i))
-        .collect();
-    let t = some_or_return!(vec.get_mut(idx));
+    let mut t = some_or_return!(tracks.row_data(idx));
     t.polarity_inverted = !t.polarity_inverted;
     let msg = format!(
         "轨道 [{}] 极性反转: {}",
@@ -39979,7 +40046,17 @@ fn flip_track_polarity(ui: &MainWindow, index: i32) {
             "关闭"
         }
     );
-    ui.set_tracks(ModelRc::new(VecModel::from(vec)));
+    if let Some(vm) = tracks.as_any().downcast_ref::<VecModel<TrackData>>() {
+        vm.set_row_data(idx, t);
+    } else {
+        let mut vec: Vec<TrackData> = (0..tracks.row_count())
+            .filter_map(|i| tracks.row_data(i))
+            .collect();
+        if let Some(slot) = vec.get_mut(idx) {
+            *slot = t;
+        }
+        ui.set_tracks(ModelRc::new(VecModel::from(vec)));
+    }
     update_toast(ui, msg);
 }
 
@@ -46161,7 +46238,7 @@ fn clipboard_paste_notes_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usiz
         .map(|id| id.to_canonical_string().into())
         .collect();
     let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
-    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected)));
+    set_selected_ulids_in_place(ui, selected);
     ui.set_selected_note_count(count);
     refresh_undo_window(ui, port, true);
     crate::help::refresh_active_lesson(ui, port);

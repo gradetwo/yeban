@@ -26,23 +26,27 @@ pub const COVERED_TOOLS: [&str; 14] = [
 /// 按工具名取成功响应的 `data` schema；未声明时为 `None`。
 #[must_use]
 pub fn for_tool(name: &str) -> Option<Value> {
-    match name {
-        "yeban_propose_section" => Some(propose_section()),
-        "yeban_edit_notes" => Some(edit_notes()),
-        "yeban_set_macro" => Some(set_macro()),
-        "yeban_render_master" => Some(render_master()),
-        "yeban_merge_proposal" => Some(merge_proposal()),
-        "yeban_reject_proposal" => Some(reject_proposal()),
-        "yeban_undo" => Some(undo()),
-        "yeban_redo" => Some(redo()),
-        "yeban_edit_automation" => Some(edit_automation()),
-        "yeban_query_engine_state" => Some(query_engine_state()),
-        "yeban_open_project" => Some(open_project()),
-        "yeban_save_project" => Some(save_project()),
-        "yeban_close_project" => Some(close_project()),
-        "yeban_query_project" => Some(query_project()),
-        _ => None,
-    }
+    static CACHE: std::sync::OnceLock<std::collections::BTreeMap<&'static str, Value>> =
+        std::sync::OnceLock::new();
+    let table = CACHE.get_or_init(|| {
+        std::collections::BTreeMap::from([
+            ("yeban_propose_section", propose_section()),
+            ("yeban_edit_notes", edit_notes()),
+            ("yeban_set_macro", set_macro()),
+            ("yeban_render_master", render_master()),
+            ("yeban_merge_proposal", merge_proposal()),
+            ("yeban_reject_proposal", reject_proposal()),
+            ("yeban_undo", undo()),
+            ("yeban_redo", redo()),
+            ("yeban_edit_automation", edit_automation()),
+            ("yeban_query_engine_state", query_engine_state()),
+            ("yeban_open_project", open_project()),
+            ("yeban_save_project", save_project()),
+            ("yeban_close_project", close_project()),
+            ("yeban_query_project", query_project()),
+        ])
+    });
+    table.get(name).cloned()
 }
 
 /// 校验失败的一处读数（**路径 + 原因**，不是布尔）。

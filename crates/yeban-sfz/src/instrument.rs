@@ -2290,6 +2290,21 @@ fn read_eq_static(
 }
 
 /// 读一个 `eqN_<param>_onccN`（或 `eqN_<param>ccN` 别名）的 CC 调制。
+fn eq_cc_prefix(band: usize, param: &str) -> Option<&'static str> {
+    match (band, param) {
+        (0, "freq") => Some("eq1_freq"),
+        (0, "gain") => Some("eq1_gain"),
+        (0, "bw") => Some("eq1_bw"),
+        (1, "freq") => Some("eq2_freq"),
+        (1, "gain") => Some("eq2_gain"),
+        (1, "bw") => Some("eq2_bw"),
+        (2, "freq") => Some("eq3_freq"),
+        (2, "gain") => Some("eq3_gain"),
+        (2, "bw") => Some("eq3_bw"),
+        _ => None,
+    }
+}
+
 fn read_eq_cc_delta(
     scopes: &Scopes<'_, '_>,
     band: usize,
@@ -2297,11 +2312,18 @@ fn read_eq_cc_delta(
     min: f32,
     max: f32,
 ) -> Result<Option<EqCcDelta>, SfzError> {
-    let prefix = format!("eq{}_{}", band + 1, param);
+    let prefix_owned;
+    let prefix: &str = match eq_cc_prefix(band, param) {
+        Some(static_prefix) => static_prefix,
+        None => {
+            prefix_owned = format!("eq{}_{}", band + 1, param);
+            &prefix_owned
+        }
+    };
     for map in [scopes.region, scopes.group, scopes.master, scopes.global] {
         for (name, raw) in map {
             let name = name.as_ref();
-            let rest = some_or_continue!(name.strip_prefix(&prefix));
+            let rest = some_or_continue!(name.strip_prefix(prefix));
             let cc_text = some_or_continue!(
                 rest.strip_prefix("_oncc")
                     .or_else(|| rest.strip_prefix("cc"))

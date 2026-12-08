@@ -1045,6 +1045,9 @@ impl RenderPlan {
 
     /// 挂接侧链键路由（v1 单键；单调：已挂接的目的不再改写，可重复调用）。
     pub fn attach_key_armed_nodes(&mut self, armed: &BTreeSet<EntityId>) {
+        if self.sidechain_edges.is_empty() || armed.is_empty() {
+            return;
+        }
         let mut level_of_slot = vec![0u32; self.states.len()];
         for (level, &(start, end)) in self.layers.iter().enumerate() {
             level_of_slot[start..end].fill(level as u32);
