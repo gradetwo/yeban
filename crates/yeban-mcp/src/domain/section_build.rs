@@ -907,9 +907,8 @@ fn snap_into_scale(pitch: u8, scale: &TheoryScale) -> u8 {
                 // 先下行（♭ 侧）后上行：平局因此总是选下行。
                 for offset in [-distance, distance] {
                     let wrapped = (i16::from(pc) + offset).rem_euclid(12);
-                    let Ok(candidate) = PitchClass::new(u8::try_from(wrapped).unwrap_or(pc)) else {
-                        continue;
-                    };
+                    let candidate =
+                        ok_or_continue!(PitchClass::new(u8::try_from(wrapped).unwrap_or(pc)));
                     if scale.contains(candidate) {
                         return shift_bytes(pitch, offset);
                     }
@@ -1156,13 +1155,13 @@ fn transposed_notes(
     scale: Option<&TheoryScale>,
 ) -> BTreeMap<EntityId, MidiNote> {
     let mut out = BTreeMap::new();
-    let Some(notes) = project
-        .clip_pool
-        .get(&source)
-        .and_then(|entry| entry.content.notes())
-    else {
-        return out;
-    };
+    let notes = some_or_return!(
+        project
+            .clip_pool
+            .get(&source)
+            .and_then(|entry| entry.content.notes()),
+        out
+    );
     for (key, note) in notes {
         let moved = shift_bytes(note.pitch, i16::from(delta));
         let pitch = scale.map_or(moved, |scale| snap_into_scale(moved, scale));
@@ -1469,8 +1468,9 @@ fn resolve_part_tracks(
         ));
     }
     for id in ids {
-        let Some(track) = project.tracks.get(id) else {
-            return Err(BuildFault::domain(
+        let track = some_or_return!(
+            project.tracks.get(id),
+            Err(BuildFault::domain(
                 BuildCode::TrackNotFound,
                 format!(
                     "`partTracks` 指名的音轨 {} 不存在",
@@ -1484,8 +1484,8 @@ fn resolve_part_tracks(
                         .map(EntityId::to_canonical_string)
                         .collect::<Vec<_>>(),
                 }),
-            ));
-        };
+            ))
+        );
         if track.kind != TrackKind::Midi {
             return Err(BuildFault::domain(
                 BuildCode::TrackNotFound,
@@ -1630,8 +1630,9 @@ fn project_contents(
             }
             let mut resolved = Vec::with_capacity(ids.len());
             for id in ids {
-                let Some(entry) = project.clip_pool.get(id) else {
-                    return Err(BuildFault::domain(
+                let entry = some_or_return!(
+                    project.clip_pool.get(id),
+                    Err(BuildFault::domain(
                         BuildCode::ClipNotFound,
                         format!(
                             "`materialClipIds` 指名的片段池条目 {} 不存在",
@@ -1645,10 +1646,11 @@ fn project_contents(
                                 .map(EntityId::to_canonical_string)
                                 .collect::<Vec<_>>(),
                         }),
-                    ));
-                };
-                let Some(notes) = entry.content.notes() else {
-                    return Err(BuildFault::domain(
+                    ))
+                );
+                let notes = some_or_return!(
+                    entry.content.notes(),
+                    Err(BuildFault::domain(
                         BuildCode::ClipNotFound,
                         format!(
                             "`materialClipIds` 指名的片段 {} ({}) 不是 MIDI 材料",
@@ -1660,10 +1662,11 @@ fn project_contents(
                             "clipName": entry.name,
                             "acceptedContent": "Midi clip with at least one note",
                         }),
-                    ));
-                };
-                let Some(root) = notes.values().map(|note| note.pitch).min() else {
-                    return Err(BuildFault::domain(
+                    ))
+                );
+                let root = some_or_return!(
+                    notes.values().map(|note| note.pitch).min(),
+                    Err(BuildFault::domain(
                         BuildCode::ClipNotFound,
                         format!(
                             "`materialClipIds` 指名的片段 {} ({}) 一个音符都没有",
@@ -1675,8 +1678,8 @@ fn project_contents(
                             "clipName": entry.name,
                             "acceptedContent": "Midi clip with at least one note",
                         }),
-                    ));
-                };
+                    ))
+                );
                 resolved.push(Material {
                     id: entry.id,
                     root_pc: root % 12,
@@ -2136,9 +2139,7 @@ fn with_harmony_jump(mut constraints: VoicingConstraints, jump: Option<i16>) -> 
 /// （`swung_styled_drum_pattern` 的 `ProgressionTooDense` 经 [`theory_grid_invalid`] 转发）。
 /// 拒绝载荷与力度/音域/跳进三族**同形状**（`field` + `value` + `range`），⛔ `reason` 键（D7）。
 fn swing_permille_bound(raw: Option<u64>) -> Result<Option<u16>, BuildFault> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
+    let value = some_or_return!(raw, Ok(None));
     u16::try_from(value)
         .ok()
         .filter(|permille| (SWING_PERMILLE_STRAIGHT..=SWING_PERMILLE_MAX).contains(permille))
@@ -2170,9 +2171,7 @@ fn swing_permille_bound(raw: Option<u64>) -> Result<Option<u16>, BuildFault> {
 /// `drum.rs` 语义 5），落到本文件的兜底分支就变成一句不点名本键的"拍号推不出可用的鼓组型"。
 /// 拒绝载荷与力度/音域/跳进/摇摆四族**同形状**（`field` + `value` + `range`），⛔ `reason` 键（D7）。
 fn backbeat_bound(raw: Option<u64>, meter: TheoryMeter) -> Result<Option<Backbeat>, BuildFault> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
+    let value = some_or_return!(raw, Ok(None));
     let beats = felt_beats_per_bar(meter);
     u8::try_from(value)
         .ok()
@@ -2200,9 +2199,7 @@ fn backbeat_bound(raw: Option<u64>, meter: TheoryMeter) -> Result<Option<Backbea
 /// `felt_beats_per_bar(meter)`）由 theory 的 [`BeatGrouping::new`] 判 —— 调用点那一次
 /// `ok_or_else` 与本层的拒绝**共用同一个构造器**，⛔ 在本层重算那条规则（D2）。
 fn beat_grouping_u8(raw: Option<&[u64]>) -> Result<Option<Vec<u8>>, BuildFault> {
-    let Some(raw) = raw else {
-        return Ok(None);
-    };
+    let raw = some_or_return!(raw, Ok(None));
     let mut groups = Vec::with_capacity(raw.len());
     for value in raw {
         let group = u8::try_from(*value).map_err(|_| {
@@ -2244,9 +2241,7 @@ fn beat_grouping_reject(value: &[u8], meter: TheoryMeter) -> BuildFault {
 /// 未知取值 ⇒ `INVALID_PARAMETER_RANGE`，载荷点名 `field` + `value` + **现场**生成的 `accepted`
 /// （⛔ 夹紧、⛔ 静默降级成 `Metric`，`ADR-0036` D3 的同一条口径）。
 fn drum_style_choice(raw: Option<&str>) -> Result<Option<DrumStyle>, BuildFault> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
+    let value = some_or_return!(raw, Ok(None));
     let accepted: Vec<&'static str> = DrumStyle::ALL.iter().map(|style| style.name()).collect();
     let value_list = accepted
         .iter()
@@ -2568,8 +2563,9 @@ fn material_spans(
         } else {
             Chord::from_voicing(&pitches)
         };
-        let Some(chord) = chord else {
-            return Err(BuildFault::domain_with_data(
+        let chord = some_or_return!(
+            chord,
+            Err(BuildFault::domain_with_data(
                 BuildCode::InvalidParameterRange,
                 format!(
                     "第 {bar} 小节的材料音高判不出和弦（相交音类须为 3..=5 个），旋律无可依的和声"
@@ -2578,8 +2574,8 @@ fn material_spans(
                     "bar": bar,
                     "hint": "材料片段每小节需含 3..=5 个音类的和弦 voicing；也可换 materialSource: \"theory\" 由理论生成和声再配旋律",
                 }),
-            ));
-        };
+            ))
+        );
         spans.push(ChordSpan {
             start_tick: bar_start,
             duration_ticks: ticks_per_bar,
