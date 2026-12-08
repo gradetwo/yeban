@@ -5671,6 +5671,15 @@ fn read_automation_point<'a>(
 
 #[cfg(test)]
 mod tests {
+    macro_rules! assert_doc_bytes {
+        ($doc:expr, $expected:expr) => {
+            assert_eq!(serde_json::to_vec($doc).expect("s"), $expected);
+        };
+        ($doc:expr, $expected:expr, $($arg:tt)+) => {
+            assert_eq!(serde_json::to_vec($doc).expect("s"), $expected, $($arg)+);
+        };
+    }
+
     fn plain_placement(
         id: EntityId,
         clip_id: EntityId,
@@ -8515,8 +8524,8 @@ mod tests {
             assert_eq!(first, second, "{name} 两次序列化必须逐字节相同");
 
             let after_round_trip: Op = serde_json::from_slice(&first).expect("反序列化必须成功");
-            assert_eq!(
-                serde_json::to_vec(&after_round_trip).expect("往返后再序列化"),
+            assert_doc_bytes!(
+                &after_round_trip,
                 first,
                 "{name} 反序列化后再序列化必须回到同一串字节"
             );
@@ -10700,11 +10709,7 @@ mod tests {
         .apply(&mut doc)
         .expect_err("指向池外片段的摆放必须被拒");
         assert_eq!(error, ModelError::ClipNotFound { id: ghost });
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("序列化"),
-            before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, before, "被拒之后文档必须逐字节不动");
         assert_eq!(doc.validate(), Ok(()));
     }
 
@@ -10738,11 +10743,7 @@ mod tests {
             .apply(&mut doc)
             .expect_err("端点不在 nodes 里的路由边必须被拒");
             assert_eq!(error, ModelError::RoutingNodeNotFound { id: ghost });
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("序列化"),
-                before,
-                "被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, before, "被拒之后文档必须逐字节不动");
             assert!(!doc.routing_graph.edges.contains_key(&edge_id));
             assert_eq!(doc.validate(), Ok(()));
         }
@@ -10779,11 +10780,7 @@ mod tests {
                 matches!(&error, ModelError::NonFiniteValue { field, .. } if *field == "routing.edge.gain_db"),
                 "实际 {error:?}"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("序列化"),
-                before,
-                "被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, before, "被拒之后文档必须逐字节不动");
             assert!(!doc.routing_graph.edges.contains_key(&edge_id));
             assert_eq!(doc.validate(), Ok(()));
         }
@@ -11224,11 +11221,7 @@ mod tests {
                 matches!(error, ModelError::GainOutOfRange { .. }),
                 "音量 {value} 必须报 GainOutOfRange, 实际 {error:?}"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("序列化"),
-                before,
-                "越界拒绝后文档必须逐字节不变"
-            );
+            assert_doc_bytes!(&doc, before, "越界拒绝后文档必须逐字节不变");
         }
         for value in [-60.0, 0.0, 12.0] {
             let mut doc = fixture_document();
@@ -11393,11 +11386,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 陈旧的 old_bpm 被拒，且文档逐字节不动。
         let stale = Op::SetTempo {
@@ -11410,11 +11399,7 @@ mod tests {
             matches!(error, ModelError::OpStateMismatch { .. }),
             "必须报 OpStateMismatch, 实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            stale_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, stale_before, "被拒之后文档必须逐字节不动");
 
         // ④ 非有限与越界的新值都必须被**前置条件**拒绝（⛔ 不靠 apply 之后的
         //    `YebanProjectV1::validate` 兜底）。
@@ -11678,11 +11663,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 陈旧的 old_author 被拒，且文档逐字节不动。
         let stale = Op::SetAuthor {
@@ -11695,11 +11676,7 @@ mod tests {
             matches!(error, ModelError::OpStateMismatch { .. }),
             "必须报 OpStateMismatch, 实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            stale_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, stale_before, "被拒之后文档必须逐字节不动");
 
         // ④ 长度相同但内容不同的旧值也必须被拒（逐字节，不是"长度相同就算相等"）。
         let same_len: String = "x".repeat(old_author.len().max(1));
@@ -11766,11 +11743,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 陈旧的 old_gain_db 被拒，且文档逐字节不动。
         let stale = Op::SetClipGain {
@@ -11784,11 +11757,7 @@ mod tests {
             matches!(error, ModelError::OpStateMismatch { .. }),
             "必须报 OpStateMismatch, 实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            stale_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, stale_before, "被拒之后文档必须逐字节不动");
 
         // ④ `-0.0` 与 `+0.0` 数值相等但**位不同** ⇒ 逐位比较必须拒。
         assert!(!same_f32(-0.0, 0.0));
@@ -11815,11 +11784,7 @@ mod tests {
             ModelError::ClipContentKindMismatch { id: f.clip },
             "必须报既有的 ClipContentKindMismatch（⛔ 新变体）"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            midi_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, midi_before, "被拒之后文档必须逐字节不动");
 
         // ⑥ 非有限新值 ⇒ NonFiniteValue("clip.audio.gain_db")。
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
@@ -11953,11 +11918,7 @@ mod tests {
             matches!(error, ModelError::OpStateMismatch { .. }),
             "必须报 OpStateMismatch，实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("序列化"),
-            before_stale,
-            "陈旧拒绝后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, before_stale, "陈旧拒绝后文档必须逐字节不动");
 
         // ④ 非外部设备带绑定 ⇒ PluginBindingKindMismatch，文档不动。
         let before_kind = serde_json::to_vec(&doc).expect("序列化");
@@ -11979,11 +11940,7 @@ mod tests {
             ),
             "必须报 PluginBindingKindMismatch(InternalInstrument)，实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("序列化"),
-            before_kind,
-            "kind 拒绝后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, before_kind, "kind 拒绝后文档必须逐字节不动");
     }
 
     /// `SetClipAsset` 只换音频片段的资产引用，且"陈旧载荷必被拒"。
@@ -12074,11 +12031,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 陈旧的 old_asset 被拒，且文档逐字节不动。
         let stale = Op::SetClipAsset {
@@ -12092,11 +12045,7 @@ mod tests {
             matches!(error, ModelError::OpStateMismatch { .. }),
             "必须报 OpStateMismatch, 实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            stale_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, stale_before, "被拒之后文档必须逐字节不动");
 
         // ④ 目标是 MIDI 片段 ⇒ 内容类型门（⛔ panic ⛔ 静默）。
         let midi_target = Op::SetClipAsset {
@@ -12111,11 +12060,7 @@ mod tests {
             ModelError::ClipContentKindMismatch { id: f.clip },
             "必须报既有的 ClipContentKindMismatch（⛔ 新变体）"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            midi_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, midi_before, "被拒之后文档必须逐字节不动");
 
         // ⑥ 与 SetAsset 同提交按序施加：先注册、后换引用，旧资产仍在。
         // ⚠ 用第三份资产（`kick-batch`）：`kick-corrected` 已在夹具里注册，
@@ -12244,11 +12189,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 三个旧值**任一**对不上 ⇒ OpStateMismatch，且文档不动。
         for (label, stale) in [
@@ -12271,11 +12212,7 @@ mod tests {
                 matches!(error, ModelError::OpStateMismatch { .. }),
                 "{label}: 必须报 OpStateMismatch, 实际 {error:?}"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("s"),
-                snapshot,
-                "{label}: 被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, snapshot, "{label}: 被拒之后文档必须逐字节不动");
         }
 
         // ④ `-0.0` 与 `+0.0` 数值相等但**位不同** ⇒ 逐位比较必须拒。
@@ -12357,11 +12294,7 @@ mod tests {
                 matches_error(&error),
                 "{label}: 必须报既有变体, 实际 {error:?}"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("s"),
-                snapshot,
-                "{label}: 被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, snapshot, "{label}: 被拒之后文档必须逐字节不动");
         }
         // 区间端点照收，读回逐位相同。
         for (probability, ratchet, micro) in [
@@ -12519,11 +12452,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("序列化"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 两个旧值任一不符 ⇒ OpStateMismatch，且文档不动。
         for (label, stale) in [
@@ -12550,11 +12479,7 @@ mod tests {
                 },
                 "{label}: 陈旧载荷必须报 OpStateMismatch"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("序列化"),
-                snapshot,
-                "{label}: 被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, snapshot, "{label}: 被拒之后文档必须逐字节不动");
         }
 
         // ④⑤ 弯音形状与值域：接受的正对照 + 拒绝的**精确**模型变体。
@@ -12684,11 +12609,7 @@ mod tests {
         let unchanged = mk(&bend, Some(slide), &bend, Some(slide));
         let changed_before = serde_json::to_vec(&clear_doc).expect("序列化");
         unchanged.apply(&mut clear_doc).expect("原值写回必须合法");
-        assert_eq!(
-            serde_json::to_vec(&clear_doc).expect("序列化"),
-            changed_before,
-            "\"不变\"必须真的什么都不改"
-        );
+        assert_doc_bytes!(&clear_doc, changed_before, "\"不变\"必须真的什么都不改");
         let clear = mk(&bend, Some(slide), &[], None);
         clear.apply(&mut clear_doc).expect("清空必须合法");
         let cleared = clear_doc.note(&f.clip, &f.note).expect("音符");
@@ -12820,11 +12741,7 @@ mod tests {
             note.validate()
                 .expect("写出来的音符必须过模型自己的 `validate()`");
             op.apply_inverse(&mut fresh).expect("逆必须能应用");
-            assert_eq!(
-                serde_json::to_vec(&fresh).expect("序列化"),
-                snapshot,
-                "tick {tick}: 插入的逆必须逐字节回到原状"
-            );
+            assert_doc_bytes!(&fresh, snapshot, "tick {tick}: 插入的逆必须逐字节回到原状");
         }
 
         // ② 改值：只动这一个 tick 的 cents。
@@ -12892,11 +12809,7 @@ mod tests {
                 },
                 "{label}"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("序列化"),
-                before,
-                "{label}: 被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, before, "{label}: 被拒之后文档必须逐字节不动");
         }
 
         // ⑥ 值域：边界 ±1200 收，±1201 拒；`tick` 必须是**这一个**点的 tick。
@@ -13038,11 +12951,7 @@ mod tests {
 
         // ② 逆操作逐字节回到原状。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 陈旧的 old_title 被拒，且文档逐字节不动。
         let stale = Op::SetTitle {
@@ -13055,11 +12964,7 @@ mod tests {
             matches!(error, ModelError::OpStateMismatch { .. }),
             "必须报 OpStateMismatch, 实际 {error:?}"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            stale_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, stale_before, "被拒之后文档必须逐字节不动");
 
         // ④ 等长但内容不同的旧值也必须被拒（逐字节，不是"长度相同就算相等"）。
         let same_len: String = "x".repeat(old_title.len());
@@ -13137,11 +13042,7 @@ mod tests {
         // ② 逆操作逐字节回到原状（还原的是**上一个**拍号，不是 `default()`）。
         op.apply_inverse(&mut doc).expect("逆必须能应用");
         assert_eq!(doc.time_signature, old_signature, "撤销必须还原旧拍号");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ③ 陈旧 old_time_signature 被拒，且文档逐字节不动。
         let stale = Op::SetTimeSignature {
@@ -13160,11 +13061,7 @@ mod tests {
             },
             "必须报 OpStateMismatch 且点名本变体"
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            stale_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_doc_bytes!(&doc, stale_before, "被拒之后文档必须逐字节不动");
 
         // ④ 分子相同、分母不同也是陈旧载荷（逐字段相等）。
         let same_numerator = Op::SetTimeSignature {
@@ -13289,11 +13186,7 @@ mod tests {
         // 逆操作还原
         let inv1 = op1.invert(&doc).expect("求逆");
         inv1.apply(&mut doc).expect("逆操作应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "逆操作之后必须逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "逆操作之后必须逐字节回到原状");
 
         // ② Some -> Some 修改调号
         op1.apply(&mut doc).expect("重新应用 op1");
@@ -13319,11 +13212,7 @@ mod tests {
         };
         op3.apply(&mut doc).expect("清空调号");
         assert_eq!(doc.key_signature, None);
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "清空并逐字节回到原状"
-        );
+        assert_doc_bytes!(&doc, before, "清空并逐字节回到原状");
 
         // ④ 陈旧载荷必被拒
         let stale = Op::SetKeySignature {
@@ -13343,11 +13232,7 @@ mod tests {
                 op: "SetKeySignature"
             })
         );
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            doc_before_stale,
-            "陈旧载荷被拒后文档不动"
-        );
+        assert_doc_bytes!(&doc, doc_before_stale, "陈旧载荷被拒后文档不动");
 
         // ⑤ 越界载荷必被校验器拒绝
         let invalid = Op::SetKeySignature {
@@ -14429,11 +14314,7 @@ mod tests {
         assert_eq!(doc.assets.len(), 3, "夹具原有 2 条 + 新建 1 条");
         create.apply_inverse(&mut doc).expect("逆必须能应用");
         assert!(!doc.assets.contains_key(&new_hash), "撤销后键必须消失");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before,
-            "创建后撤销必须**逐字节**回到原位"
-        );
+        assert_doc_bytes!(&doc, before, "创建后撤销必须**逐字节**回到原位");
 
         // ③ 更新：结构逆仍是 SetAsset；往返逐字节。
         let original = doc
@@ -14457,11 +14338,7 @@ mod tests {
         update.apply(&mut doc).expect("必须能更新");
         assert_eq!(doc.assets.get(&kick_asset()), Some(&updated));
         update.apply_inverse(&mut doc).expect("逆必须能应用");
-        assert_eq!(
-            serde_json::to_vec(&doc).expect("s"),
-            before_update,
-            "更新后撤销必须**逐字节**回到原位"
-        );
+        assert_doc_bytes!(&doc, before_update, "更新后撤销必须**逐字节**回到原位");
 
         // ④ 陈旧的 old_asset 被拒，且文档不动。
         for stale in [
@@ -14482,11 +14359,7 @@ mod tests {
                 matches!(error, ModelError::OpStateMismatch { .. }),
                 "必须报 OpStateMismatch, 实际 {error:?}"
             );
-            assert_eq!(
-                serde_json::to_vec(&doc).expect("s"),
-                snapshot,
-                "被拒之后文档必须逐字节不动"
-            );
+            assert_doc_bytes!(&doc, snapshot, "被拒之后文档必须逐字节不动");
         }
 
         // ⑤ RemoveAsset：键不存在、以及现值不符，都必须被拒。
