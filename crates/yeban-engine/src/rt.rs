@@ -1666,10 +1666,13 @@ fn render_branch(
     } else {
         None
     };
+    let mut track_ordinal = 0usize;
     for id in current.tracks().keys() {
         if *id == master {
             continue;
         }
+        let current_ordinal = track_ordinal;
+        track_ordinal += 1;
         let track = *id;
         let frozen_bake = current.frozen_audio(&track);
         let frozen = frozen_bake.is_some();
@@ -1851,9 +1854,15 @@ fn render_branch(
                 .phase_bank
                 .apply(&track, &mut share.track_scratch[..frames]);
         }
-        let pan_index = share.pan_gains[..*share.armed_pan_slots]
-            .iter()
-            .position(|(id, _, _)| *id == track);
+        let pan_index = if current_ordinal < *share.armed_pan_slots
+            && share.pan_gains[current_ordinal].0 == track
+        {
+            Some(current_ordinal)
+        } else {
+            share.pan_gains[..*share.armed_pan_slots]
+                .iter()
+                .position(|(id, _, _)| *id == track)
+        };
         let single_unit_to_master = routes.is_empty()
             || (routes.len() == 1
                 && routes[0].destination() == master

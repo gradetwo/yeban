@@ -506,29 +506,35 @@ impl<const N: usize> MeterBank<N> {
             self.capacity_drops = self.capacity_drops.saturating_add(1);
             return None;
         }
-        let index = match self.slots[..self.used_len]
-            .iter()
-            .position(|slot| slot.node == Some(node))
+        let index = if self.measured < self.used_len && self.slots[self.measured].node == Some(node)
         {
-            Some(found) => found,
-            None => {
-                if self.used_len < N {
-                    let free = self.used_len;
-                    self.used_len += 1;
-                    self.slots[free] = MeterSlot::fresh(node, quantum, self.quanta_per_second);
-                    free
-                } else {
-                    let mut victim = 0usize;
-                    let mut oldest = u64::MAX;
-                    for (candidate, slot) in self.slots.iter().enumerate() {
-                        if slot.touched < oldest {
-                            oldest = slot.touched;
-                            victim = candidate;
+            self.measured
+        } else {
+            match self.slots[..self.used_len]
+                .iter()
+                .position(|slot| slot.node == Some(node))
+            {
+                Some(found) => found,
+                None => {
+                    if self.used_len < N {
+                        let free = self.used_len;
+                        self.used_len += 1;
+                        self.slots[free] = MeterSlot::fresh(node, quantum, self.quanta_per_second);
+                        free
+                    } else {
+                        let mut victim = 0usize;
+                        let mut oldest = u64::MAX;
+                        for (candidate, slot) in self.slots.iter().enumerate() {
+                            if slot.touched < oldest {
+                                oldest = slot.touched;
+                                victim = candidate;
+                            }
                         }
+                        self.capacity_drops = self.capacity_drops.saturating_add(1);
+                        self.slots[victim] =
+                            MeterSlot::fresh(node, quantum, self.quanta_per_second);
+                        victim
                     }
-                    self.capacity_drops = self.capacity_drops.saturating_add(1);
-                    self.slots[victim] = MeterSlot::fresh(node, quantum, self.quanta_per_second);
-                    victim
                 }
             }
         };

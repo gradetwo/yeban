@@ -1219,6 +1219,7 @@ struct ModalVoicePool {
     next: usize,
     steals: u64,
     quiet_limit: u32,
+    dirty: bool,
 }
 
 impl ModalVoicePool {
@@ -1241,6 +1242,7 @@ impl ModalVoicePool {
             steals: 0,
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             quiet_limit: (sample_rate * 0.05).max(64.0) as u32,
+            dirty: false,
         }
     }
 
@@ -1273,6 +1275,9 @@ impl ModalVoicePool {
     }
 
     fn silence(&mut self) {
+        if !self.dirty {
+            return;
+        }
         for slot in &mut self.voices {
             slot.active = false;
             slot.gate_end = u64::MAX;
@@ -1280,6 +1285,7 @@ impl ModalVoicePool {
             slot.gain = 0.0;
             slot.quiet_frames = 0;
         }
+        self.dirty = false;
     }
 
     fn has_active(&self) -> bool {
@@ -1358,6 +1364,7 @@ impl ModalVoicePool {
             &tone.params,
         );
         slot.active = true;
+        self.dirty = true;
         slot.gate_end = gate_end;
         slot.gate_closed = false;
         slot.pitch = pitch;
@@ -1477,6 +1484,8 @@ pub struct SynthEngine {
     assigned_len: usize,
     /// 与 `slots` 平行、紧凑存放的轨身份表（每项 16 字节，查槽不跨 20KB `TrackSlot` 步幅）。
     slot_ids: Box<[EntityId]>,
+    /// 逐轨顺序渲染时的 O(1) 槽位游标提示（命中率接近 100%，未命中回退紧凑线性扫）。
+    last_slot_hint: usize,
     /// 是否曾经武装或触发过任意鼓机槽（`false` 时 5 项鼓机统计恒为 0，零缓存行触碰）。
     has_ever_armed_drum: bool,
     track_drops: u64,
@@ -1536,6 +1545,7 @@ impl SynthEngine {
                 .collect(),
             assigned_len: 0,
             slot_ids: vec![EntityId::default(); capacity].into_boxed_slice(),
+            last_slot_hint: 0,
             has_ever_armed_drum: false,
             track_drops: 0,
             notes_triggered: 0,
@@ -2963,9 +2973,27 @@ impl SynthEngine {
     ) {
         out.fill(0.0);
         let index = match bank {
-            SlotBank::Track => self.slot_ids[..self.assigned_len]
-                .iter()
-                .position(|&id| id == track),
+            SlotBank::Track => {
+                let len = self.assigned_len;
+                let next_hint = if len > 0 {
+                    let h = self.last_slot_hint + 1;
+                    if h < len { h } else { 0 }
+                } else {
+                    0
+                };
+                if next_hint < len && self.slot_ids[next_hint] == track {
+                    self.last_slot_hint = next_hint;
+                    Some(next_hint)
+                } else if self.last_slot_hint < len && self.slot_ids[self.last_slot_hint] == track {
+                    Some(self.last_slot_hint)
+                } else {
+                    let found = self.slot_ids[..len].iter().position(|&id| id == track);
+                    if let Some(i) = found {
+                        self.last_slot_hint = i;
+                    }
+                    found
+                }
+            }
             SlotBank::Group => self.group_keys[..self.group_assigned_len]
                 .iter()
                 .position(|binding| *binding == Some((track, first_key))),

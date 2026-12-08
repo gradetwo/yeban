@@ -5716,6 +5716,8 @@ pub struct SfzVoicePool {
     eg_states: [(EgVoiceState, EgVoiceState); SFZ_VOICES_PER_TRACK],
     /// ⭐ **LFO 推进状态**（SFZ LFO 片）：与 `eg_states` 同款池侧持有、
     lfo_states: [LfoVoiceState; SFZ_VOICES_PER_TRACK],
+    /// 是否曾经触发过声部或踏板挂起（`false` 时 `silence()` 直接 O(1) 返回，避免非 SFZ 轨每量子清空 ~18KB 状态）。
+    dirty: bool,
 }
 
 /// ⭐ **立体声双跑的槽状态快照**（立体声样本通路片）。
@@ -5953,6 +5955,7 @@ impl SfzVoicePool {
     /// ⭐ 标记"该键已松开、等踏板"（本片）。
     pub fn mark_sustained(&mut self, note: u8) {
         self.sustained[note as usize] = true;
+        self.dirty = true;
     }
 
     /// ⭐ 该键是否被踏板挂住（本片）。
@@ -6014,6 +6017,7 @@ impl SfzVoicePool {
             filters2_r: [VoiceFilter::BYPASSED; SFZ_VOICES_PER_TRACK],
             eg_states: [(EgVoiceState::INERT, EgVoiceState::INERT); SFZ_VOICES_PER_TRACK],
             lfo_states: [LfoVoiceState::INERT; SFZ_VOICES_PER_TRACK],
+            dirty: false,
         }
     }
 
@@ -6162,6 +6166,7 @@ impl SfzVoicePool {
         event: yeban_sfz::instrument::TriggerEvent,
     ) -> usize {
         let n = note as usize;
+        self.dirty = true;
         let is_note_on = event == yeban_sfz::instrument::TriggerEvent::NoteOn;
         let is_cc = matches!(
             event,
@@ -7271,6 +7276,9 @@ impl SfzVoicePool {
 
     /// 释放**全部**声部（`seek` / 换音源 ⇒ ⛔ 不留上一件音源的尾巴）。
     pub fn silence(&mut self) {
+        if !self.dirty {
+            return;
+        }
         for index in 0..SFZ_VOICES_PER_TRACK {
             self.silence_slot(index);
         }
@@ -7279,6 +7287,7 @@ impl SfzVoicePool {
         self.key_on_frame = [0; 128];
         self.key_velocity = [0; 128];
         self.sustained = [false; 128];
+        self.dirty = false;
     }
 
     /// ⭐ 某音高的**下一个**轮替序号（0-based；读后**自增**）。
