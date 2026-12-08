@@ -5756,6 +5756,7 @@ impl ViewState {
             .filter_map(|track| track.folder_id)
             .collect();
 
+        let bus_names = build_track_bus_name_index(project);
         if let Some(track) = project.tracks.get(&project.master_bus_track_id) {
             master = Some(track_view(
                 project,
@@ -5763,7 +5764,7 @@ impl ViewState {
                 0,
                 true,
                 None,
-                resolve_track_bus_name(project, track, true),
+                "Master".to_owned(),
                 cursor_tick,
                 parent_has_children.contains(&track.id),
             ));
@@ -5782,7 +5783,10 @@ impl ViewState {
                     row,
                 )?);
             }
-            let bus_name = resolve_track_bus_name(project, track, false);
+            let bus_name = bus_names
+                .get(&track.id)
+                .cloned()
+                .unwrap_or_else(|| "Unrouted".to_owned());
             track_entities.push(id);
             tracks.push(track_view(
                 project,
@@ -7473,16 +7477,11 @@ fn kind_name(kind: TrackKind) -> &'static str {
     }
 }
 
-/// 解析轨道主输出目标在 UI 中显示的总线名。
-fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: bool) -> String {
-    if is_master {
-        return "Master".to_owned();
-    }
-    let mut routes_to_master = false;
+/// 单趟预索引每条轨主输出目标总线名，消除 `ViewState` 投影时的 $O(T \times E)$ 边扫描。
+fn build_track_bus_name_index(project: &YebanProjectV1) -> BTreeMap<EntityId, String> {
+    let mut named: BTreeMap<EntityId, String> = BTreeMap::new();
+    let mut to_master: BTreeSet<EntityId> = BTreeSet::new();
     for edge in project.routing_graph.edges.values() {
-        if edge.source_node != track.id {
-            continue;
-        }
         if !matches!(
             edge.kind,
             yeban_model::project::RoutingKind::TrackToBus
@@ -7491,16 +7490,17 @@ fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: 
             continue;
         }
         if edge.destination_node == project.master_bus_track_id {
-            routes_to_master = true;
-        } else if let Some(dest) = project.tracks.get(&edge.destination_node) {
-            return dest.name.clone();
+            to_master.insert(edge.source_node);
+        } else if !named.contains_key(&edge.source_node)
+            && let Some(dest) = project.tracks.get(&edge.destination_node)
+        {
+            named.insert(edge.source_node, dest.name.clone());
         }
     }
-    if routes_to_master {
-        "Master".to_owned()
-    } else {
-        "Unrouted".to_owned()
+    for id in to_master {
+        named.entry(id).or_insert_with(|| "Master".to_owned());
     }
+    named
 }
 
 /// T-FIX-2006437：这条轨是否被某个祖先文件夹的折叠态隐藏。
@@ -7563,6 +7563,18 @@ fn track_view(
     let (y, height, row_height_px) = row.map_or((0.0, 0.0, 0), |row| {
         (row.y, row.drawn_height(), row.height_px)
     });
+    let volume_display = format!("{:.1}", track.volume_db);
+    let effective_volume_display = if effective_volume_db.to_bits() == track.volume_db.to_bits() {
+        volume_display.clone()
+    } else {
+        format!("{effective_volume_db:.1}")
+    };
+    let pan_disp = pan_display(pan_millis);
+    let effective_pan_display = if effective_pan_millis == pan_millis {
+        pan_disp.clone()
+    } else {
+        pan_display(effective_pan_millis)
+    };
     TrackView {
         index,
         id: track.id.to_canonical_string(),
@@ -7599,17 +7611,17 @@ fn track_view(
             .as_ref()
             .and_then(|binding| binding.effective_octave_override()),
         volume_db: track.volume_db,
-        volume_display: format!("{:.1}", track.volume_db),
+        volume_display,
         volume_fraction: volume_fraction(track.volume_db),
         pan_millis,
-        pan_display: pan_display(pan_millis),
+        pan_display: pan_disp,
         automation_read,
         automation_badge,
         effective_volume_db,
-        effective_volume_display: format!("{effective_volume_db:.1}"),
+        effective_volume_display,
         effective_volume_fraction: volume_fraction(effective_volume_db),
         effective_pan_millis,
-        effective_pan_display: pan_display(effective_pan_millis),
+        effective_pan_display,
         clip_count: track.clips.len(),
         devices: track
             .devices

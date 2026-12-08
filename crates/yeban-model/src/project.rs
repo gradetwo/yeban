@@ -1900,24 +1900,45 @@ impl RoutingGraph {
 
     /// 校验图自洽性。
     pub fn validate(&self) -> Result<(), ModelError> {
-        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
-        for node in &self.nodes {
-            if !seen.insert(*node) {
-                return Err(ModelError::duplicate_entity_id(*node));
+        let n = self.nodes.len();
+        let mut sorted: Vec<(EntityId, usize)> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| (id, i))
+            .collect();
+        sorted.sort_unstable_by_key(|&(id, _)| id);
+        for pair in sorted.windows(2) {
+            if pair[0].0 == pair[1].0 {
+                return Err(ModelError::duplicate_entity_id(pair[0].0));
             }
         }
+        let lookup = |id: EntityId| -> Option<usize> {
+            sorted
+                .binary_search_by_key(&id, |&(nid, _)| nid)
+                .ok()
+                .map(|pos| sorted[pos].1)
+        };
+        let mut adj_counts = vec![0usize; n];
+        let mut edge_pairs: Vec<(usize, usize)> = Vec::with_capacity(self.edges.len());
         for (key, edge) in &self.edges {
             if *key != edge.id {
                 return Err(ModelError::entity_key_mismatch(*key, edge.id));
             }
-            for endpoint in [edge.source_node, edge.destination_node] {
-                if !seen.contains(&endpoint) {
-                    return Err(ModelError::routing_node_not_found(endpoint));
-                }
-            }
+            let src = lookup(edge.source_node)
+                .ok_or_else(|| ModelError::routing_node_not_found(edge.source_node))?;
+            let dst = lookup(edge.destination_node)
+                .ok_or_else(|| ModelError::routing_node_not_found(edge.destination_node))?;
             edge.validate()?;
+            if edge.kind != RoutingKind::Sidechain {
+                adj_counts[src] += 1;
+                edge_pairs.push((src, dst));
+            }
         }
-        self.validate_acyclic()
+        if let Some(path) = self.audio_cycle_path_dense(n, &adj_counts, &edge_pairs) {
+            return Err(ModelError::RoutingCycle { path });
+        }
+        Ok(())
     }
 
     /// 只校验**音频路由子图无环**。
@@ -1933,55 +1954,101 @@ impl RoutingGraph {
         if self.edges.is_empty() || self.nodes.is_empty() {
             return None;
         }
-        let mut adjacency: BTreeMap<EntityId, Vec<EntityId>> =
-            self.nodes.iter().map(|node| (*node, Vec::new())).collect();
+        let n = self.nodes.len();
+        let mut sorted: Vec<(EntityId, usize)> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| (id, i))
+            .collect();
+        sorted.sort_unstable_by_key(|&(id, _)| id);
+        let lookup = |id: EntityId| -> Option<usize> {
+            sorted
+                .binary_search_by_key(&id, |&(nid, _)| nid)
+                .ok()
+                .map(|pos| sorted[pos].1)
+        };
+        let mut adj_counts = vec![0usize; n];
+        let mut edge_pairs: Vec<(usize, usize)> = Vec::with_capacity(self.edges.len());
         for edge in self.edges.values() {
             if edge.kind == RoutingKind::Sidechain {
                 continue;
             }
-            adjacency
-                .entry(edge.source_node)
-                .or_default()
-                .push(edge.destination_node);
+            if let (Some(src), Some(dst)) =
+                (lookup(edge.source_node), lookup(edge.destination_node))
+            {
+                adj_counts[src] += 1;
+                edge_pairs.push((src, dst));
+            }
+        }
+        self.audio_cycle_path_dense(n, &adj_counts, &edge_pairs)
+    }
+
+    /// CSR 密集整数索引 DFS 环检测（零 `BTreeMap`/`BTreeSet` 堆查找）。
+    fn audio_cycle_path_dense(
+        &self,
+        n: usize,
+        adj_counts: &[usize],
+        edge_pairs: &[(usize, usize)],
+    ) -> Option<Vec<EntityId>> {
+        if edge_pairs.is_empty() || n == 0 {
+            return None;
+        }
+        let mut offsets = vec![0usize; n + 1];
+        for i in 0..n {
+            offsets[i + 1] = offsets[i] + adj_counts[i];
+        }
+        let mut neighbors = vec![0usize; edge_pairs.len()];
+        let mut cursor = offsets[..n].to_vec();
+        for &(src, dst) in edge_pairs {
+            neighbors[cursor[src]] = dst;
+            cursor[src] += 1;
         }
 
-        let mut state: BTreeMap<EntityId, u8> = BTreeMap::new();
-        for start in &self.nodes {
-            if state.get(start).copied().unwrap_or(0) != 0 {
+        let mut state = vec![0u8; n];
+        let mut positions = vec![usize::MAX; n];
+        let mut stack: Vec<(usize, usize)> = Vec::with_capacity(n.min(64));
+        let mut path: Vec<usize> = Vec::with_capacity(n.min(64));
+
+        for start in 0..n {
+            if state[start] != 0 {
                 continue;
             }
-            let mut stack: Vec<(EntityId, usize)> = vec![(*start, 0)];
-            let mut positions: BTreeMap<EntityId, usize> = BTreeMap::new();
-            let mut path: Vec<EntityId> = Vec::new();
-            state.insert(*start, 1);
-            positions.insert(*start, 0);
-            path.push(*start);
+            state[start] = 1;
+            positions[start] = 0;
+            path.clear();
+            path.push(start);
+            stack.clear();
+            stack.push((start, offsets[start]));
 
-            while !stack.is_empty() {
-                let frame = stack.len() - 1;
-                let (node, next_index) = stack[frame];
-                let neighbors = adjacency.get(&node).map_or(&[][..], Vec::as_slice);
-                if next_index >= neighbors.len() {
-                    state.insert(node, 2);
-                    positions.remove(&node);
+            while let Some(&mut (node, ref mut next_pos)) = stack.last_mut() {
+                let end = offsets[node + 1];
+                if *next_pos >= end {
+                    state[node] = 2;
+                    positions[node] = usize::MAX;
                     path.pop();
                     stack.pop();
                     continue;
                 }
-                stack[frame].1 += 1;
-                let next = neighbors[next_index];
-                match state.get(&next).copied().unwrap_or(0) {
+                let next = neighbors[*next_pos];
+                *next_pos += 1;
+                match state[next] {
                     0 => {
-                        state.insert(next, 1);
-                        positions.insert(next, path.len());
+                        state[next] = 1;
+                        positions[next] = path.len();
                         path.push(next);
-                        stack.push((next, 0));
+                        stack.push((next, offsets[next]));
                     }
                     1 => {
-                        let &cycle_start = some_or_continue!(positions.get(&next));
-                        let mut cycle = path[cycle_start..].to_vec();
-                        cycle.push(next);
-                        return Some(cycle);
+                        let cycle_start = positions[next];
+                        if cycle_start != usize::MAX {
+                            let mut cycle: Vec<EntityId> = path[cycle_start..]
+                                .iter()
+                                .map(|&idx| self.nodes[idx])
+                                .collect();
+                            cycle.push(self.nodes[next]);
+                            return Some(cycle);
+                        }
                     }
                     _ => {}
                 }

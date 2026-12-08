@@ -198,6 +198,9 @@ pub struct NoiseGate {
     open_thresh_pow: f32,
     close_thresh_lin: f32,
     close_thresh_pow: f32,
+    range_floor_lin: f32,
+    range_floor_pow: f32,
+    range_gain_lin: f32,
     hold_samples: u32,
 }
 
@@ -244,6 +247,9 @@ impl NoiseGate {
             open_thresh_pow: 0.0,
             close_thresh_lin: 0.0,
             close_thresh_pow: 0.0,
+            range_floor_lin: 0.0,
+            range_floor_pow: 0.0,
+            range_gain_lin: db_to_gain(sanitised_params.range_db),
             hold_samples: 0,
         };
         gate.update_filter_coefficients();
@@ -332,6 +338,17 @@ impl NoiseGate {
         self.open_thresh_pow = self.open_thresh_lin * self.open_thresh_lin;
         self.close_thresh_lin = db_to_gain(self.params.threshold_db - self.params.hysteresis_db);
         self.close_thresh_pow = self.close_thresh_lin * self.close_thresh_lin;
+        self.range_gain_lin = db_to_gain(self.params.range_db);
+        if self.params.ratio > 1.0 {
+            let floor_db =
+                self.params.threshold_db + self.params.range_db / (self.params.ratio - 1.0);
+            let floor_lin = db_to_gain(floor_db) * 0.999;
+            self.range_floor_lin = floor_lin;
+            self.range_floor_pow = floor_lin * floor_lin;
+        } else {
+            self.range_floor_lin = f32::INFINITY;
+            self.range_floor_pow = f32::INFINITY;
+        }
         self.hold_samples = (self.params.hold_s * sr) as u32;
     }
 
@@ -441,14 +458,15 @@ impl NoiseGate {
                         self.is_open = false;
                         self.params.range_db
                     }
+                } else if self.params.ratio <= 1.0
+                    || (is_rms && det_val <= self.range_floor_pow)
+                    || (!is_rms && det_val <= self.range_floor_lin)
+                {
+                    self.params.range_db
                 } else {
-                    if self.params.ratio > 1.0 {
-                        let diff = level_db() - self.params.threshold_db; // 负数
-                        let slope_att = diff * (self.params.ratio - 1.0);
-                        slope_att.clamp(self.params.range_db, 0.0)
-                    } else {
-                        self.params.range_db
-                    }
+                    let diff = level_db() - self.params.threshold_db;
+                    let slope_att = diff * (self.params.ratio - 1.0);
+                    slope_att.clamp(self.params.range_db, 0.0)
                 }
             }
             GateMode::Expander => {
@@ -461,9 +479,15 @@ impl NoiseGate {
                     0.0
                 } else {
                     self.is_open = false;
-                    let diff = level_db() - self.params.threshold_db; // 负数
-                    let att = diff * (self.params.ratio - 1.0);
-                    att.clamp(self.params.range_db, 0.0)
+                    if (is_rms && det_val <= self.range_floor_pow)
+                        || (!is_rms && det_val <= self.range_floor_lin)
+                    {
+                        self.params.range_db
+                    } else {
+                        let diff = level_db() - self.params.threshold_db;
+                        let att = diff * (self.params.ratio - 1.0);
+                        att.clamp(self.params.range_db, 0.0)
+                    }
                 }
             }
             GateMode::Ducker => {
@@ -504,11 +528,17 @@ impl NoiseGate {
             }
         };
         let prev_gain_db = self.current_gain_db;
-        self.current_gain_db += alpha * (target_gain_db - self.current_gain_db);
-        self.current_gain_db = self.current_gain_db.clamp(self.params.range_db, 0.0);
+        let delta = target_gain_db - prev_gain_db;
+        self.current_gain_db = if delta.abs() < 1e-4 {
+            target_gain_db
+        } else {
+            (prev_gain_db + alpha * delta).clamp(self.params.range_db, 0.0)
+        };
         if self.current_gain_db.to_bits() != prev_gain_db.to_bits() {
             self.linear_gain = if self.current_gain_db == 0.0 {
                 1.0
+            } else if self.current_gain_db == self.params.range_db {
+                self.range_gain_lin
             } else {
                 db_to_gain(self.current_gain_db)
             };
