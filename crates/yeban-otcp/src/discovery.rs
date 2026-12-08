@@ -196,6 +196,34 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
+/// 解析 `ps -o etime=` 输出：`[[dd-]hh:]mm:ss` → 秒。
+#[cfg(target_os = "macos")]
+fn parse_etime_secs(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let (days, rest) = match text.split_once('-') {
+        Some((days, rest)) => (days.parse::<u64>().ok()?, rest),
+        None => (0, text),
+    };
+    let fields: Vec<&str> = rest.split(':').collect();
+    let (hours, minutes, seconds) = match fields.as_slice() {
+        [minutes, seconds] => (
+            0,
+            minutes.parse::<u64>().ok()?,
+            seconds.parse::<u64>().ok()?,
+        ),
+        [hours, minutes, seconds] => (
+            hours.parse::<u64>().ok()?,
+            minutes.parse::<u64>().ok()?,
+            seconds.parse::<u64>().ok()?,
+        ),
+        _ => return None,
+    };
+    if minutes >= 60 || seconds >= 60 {
+        return None;
+    }
+    Some(days * 86_400 + hours * 3_600 + minutes * 60 + seconds)
+}
+
 /// Linux 读 `/proc/<pid>/stat` 第 22 字段（starttime，时钟节拍数），
 #[must_use]
 #[cfg(target_os = "linux")]
