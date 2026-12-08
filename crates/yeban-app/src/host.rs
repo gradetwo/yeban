@@ -10951,7 +10951,8 @@ pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     if ticks_changed {
         ui.set_playhead_ticks(next_ticks);
     }
-    if ticks_changed || ui.get_timecode().is_empty() {
+    {
+        // Meter changes can alter the reading at an unchanged tick.
         let tc = SharedString::from(transport_timecode(ui, reading.position_ticks));
         if ui.get_timecode() != tc {
             ui.set_timecode(tc.clone());

@@ -1061,6 +1061,7 @@ impl TransportHarness {
             numerator,
             denominator,
         };
+        project.time_signature_map.clear();
         let view = ViewState::from_project(&project).expect("改拍号后的工程必须能投影");
         host::apply_view(
             self.port.ui(),

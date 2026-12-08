@@ -47,6 +47,9 @@ impl BarGrid {
         let mut segments = Vec::with_capacity(changes.len() + 1);
         let mut segment = segment_at(0, 0, base)?;
         for (&tick, &signature) in changes {
+            if signature == segment.time_signature {
+                continue;
+            }
             if tick <= segment.start_tick {
                 return None;
             }
