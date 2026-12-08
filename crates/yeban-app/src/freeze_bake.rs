@@ -535,9 +535,7 @@ fn apply_isolation(
 /// 器件链**保留**（烘焙是后插入：冻结轨自己的器件声在烘焙里）；片段与采样
 /// 器保留（那是声源）。
 fn neutralize_track(clone: &mut YebanProjectV1, track_id: EntityId) {
-    let Some(track) = clone.tracks.get_mut(&track_id) else {
-        return;
-    };
+    let track = some_or_return!(clone.tracks.get_mut(&track_id));
     track.volume_db = 0.0;
     track.pan = 0.0;
     track.mute = false;
@@ -559,9 +557,7 @@ fn neutralize_track(clone: &mut YebanProjectV1, track_id: EntityId) {
 /// 上推子 / 声相 / 延时 / 极性。
 fn neutralize_master(clone: &mut YebanProjectV1) {
     let master = clone.master_bus_track_id;
-    let Some(track) = clone.tracks.get_mut(&master) else {
-        return;
-    };
+    let track = some_or_return!(clone.tracks.get_mut(&master));
     track.devices.clear();
     track.volume_db = 0.0;
     track.pan = 0.0;
@@ -589,9 +585,7 @@ fn neutralize_downstream(clone: &mut YebanProjectV1, track_id: EntityId) {
         if node == track_id || node == clone.master_bus_track_id {
             continue;
         }
-        let Some(track) = clone.tracks.get_mut(&node) else {
-            continue;
-        };
+        let track = some_or_continue!(clone.tracks.get_mut(&node));
         track.volume_db = 0.0;
         track.pan = 0.0;
         track.mute = false;
