@@ -354,8 +354,8 @@ msgstr "Mostrar / ocultar la vista de zonas activas (H)"
 msgid "设置"
 msgstr "Ajustes"
 
-msgid "主工作区与底部控制台的分割线 (220–600px)"
-msgstr "Divisor entre el espacio de trabajo principal y la consola inferior (220–600 px)"
+msgid "主工作区与底部控制台的分割线 (200–480px)"
+msgstr "Divisor entre el espacio de trabajo principal y la consola inferior (200–480 px)"
 
 msgid "引擎错误横幅"
 msgstr "Banner de error del motor"

@@ -354,8 +354,8 @@ msgstr "Afficher / masquer l'aperçu des zones sensibles (H)"
 msgid "设置"
 msgstr "Paramètres"
 
-msgid "主工作区与底部控制台的分割线 (220–600px)"
-msgstr "Séparateur entre l'espace de travail principal et la console inférieure (220–600 px)"
+msgid "主工作区与底部控制台的分割线 (200–480px)"
+msgstr "Séparateur entre l'espace de travail principal et la console inférieure (200–480 px)"
 
 msgid "引擎错误横幅"
 msgstr "Bannière d'erreur du moteur"

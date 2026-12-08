@@ -354,8 +354,8 @@ msgstr "Toggle Architecture Hotspot Overlay (H)"
 msgid "设置"
 msgstr "Settings"
 
-msgid "主工作区与底部控制台的分割线 (220–600px)"
-msgstr "Divider Between Main Workspace and Lower Console (220–600 px)"
+msgid "主工作区与底部控制台的分割线 (200–480px)"
+msgstr "Divider Between Main Workspace and Lower Console (200–480 px)"
 
 msgid "引擎错误横幅"
 msgstr "Engine Error Banner"

@@ -84,10 +84,10 @@
 | 预置模板 |                                                                              | 声学诊断 |
 | 折叠展开 |                                                                              | 侧边折叠 |
 +----------+------------------------------------------------------------------------------+----------+
-| SPLITTER BAR (4px) - 可自由拖拽调节上下工作区分割线 (Min: 220px, Max: 600px)                         |
+| SPLITTER BAR (4px) - 可自由拖拽调节上下工作区分割线 (Min: 200px, Max: 480px)                         |
 +----------------------------------------------------------------------------------------------------+
 | BOTTOM CONSOLE (动态伸缩，占比 35% - 45%) - [Tab 切换]                                               |
-| [Tab 1: 钢琴卷帘]  [Tab 2: 混音控制台]  [Tab 3: 设备机架]  [Tab 4: 设备堆叠 (F3 / Alt+S)]              |
+| [Tab 1: 钢琴卷帘]  [Tab 2: 混音控制台]  [Tab 3: 设备机架]  [Tab 4: 设备堆叠 (F3 / Alt+S)]  [Tab 5: 路由] |
 +----------------------------------------------------------------------------------------------------+
 | STATUS & TOOLTIP BAR (24px) - 选区信息 / 实时和弦识别 / 快捷键提示 / 硬件声卡采样率与性能状态         |
 +----------------------------------------------------------------------------------------------------+
@@ -97,8 +97,8 @@
 
 `[UI-GRID-002]` **响应式断点与自适应折叠 (Responsive Breakpoints)**：
 1. **高分宽屏显示器 (≥ 1180 宽)**：全展开模式 ⚠ **2026-10-18 负责人裁决（B）：现行断点为 1180，已取代旧的 1366–1919 折叠口径** —— 故 1440 与 1280 笔记本屏均为**展开**态，Left Browser (固定 240px)、Main Timeline (弹性填充)、Right AI Co-pilot (固定 280px)、Bottom Console 完整就绪；
-2. **历史保留（已被上方 1180 断点取代）—— 原笔记本屏幕 (1366×768 ～ 1919×1079) 折叠描述**：旧设计稿曾约定 1366–1919 自动折叠（仅作历史保留，现行实现以 1180 断点为准）；现行 AI 抽屉展开/收起快捷键为 `Cmd/Ctrl + Alt + A`（`crates/yeban-app/src/cli.rs:6508`、`input.rs:1229`、`host.rs:38715`）；Left Browser 历史设计曾约定默认收起为 36px 图标导轨；
-3. **分栏拖拽与极值保护**：上下主工作区与底部控制台之间的 Splitter Bar 支持双击自动居中，拖拽范围硬限制在 Min 220px 至 Max 600px，防止极端拖拽导致任一视口退化不可见。
+2. **历史保留（已被上方 1180 断点取代）—— 原笔记本屏幕 (1366×768 ～ 1919×1079) 折叠描述**：旧设计稿曾约定 1366–1919 自动折叠（仅作历史保留，现行实现以 1180 断点为准）；现行 AI 抽屉展开/收起快捷键为 `Cmd/Ctrl + Alt + A`（`crates/yeban-app/src/cli.rs:6515`、`input.rs:1243`、`host.rs:16561`）；Left Browser 历史设计曾约定默认收起为 36px 图标导轨；
+3. **分栏拖拽与极值保护**：上下主工作区与底部控制台之间的 Splitter Bar 支持双击自动居中，拖拽范围硬限制在 Min 200px 至 Max 480px，防止极端拖拽导致任一视口退化不可见。
 
 ### 1.3 保留模式与局部脏矩形渲染机制
 
@@ -144,12 +144,12 @@ graph TD
 - **`Tab` 键焦点隔离 (MUST)**：当用户焦点位于主工作区画布时，按 `Tab` 键实现 Session 触发矩阵与 Arrangement 时间轴的毫秒级无缝切换；**若焦点位于文本输入框（如音轨重命名、搜索框、时间码数值编辑）内，`Tab` 严格保留标准文本表单焦点轮转语义，严禁触发视图切换**；
 - **免冲突备选快捷键**：系统全局提供 **`F5`**（强制切换至 Session 视图）与 **`F6`**（强制切换至 Arrangement 视图），或备选快捷键 **`Alt + 1`** / **`Alt + 2`**，彻底消除快捷键歧义；
 - **原生多视窗支持（未实现，设计目标）**：拟支持弹出独立的 OS 原生子视窗（如将全通道调音台或第三方插件独立放置在副屏），多窗口在同一进程内共享数据引用，零跨进程 IPC 损耗；当前版本不具备该能力。
-- **Back to Arrangement（返回编曲按钮，未实现，设计目标）**：拟在 Session 模式下触发 Clip 产生即兴 Jam 时，让线性时间轴对应轨道挂起，并通过 `Back to Arrangement` 按钮把播放权平滑回归时间轴；当前该按钮实际位于 **Session 视图内**，跨视图播放权回归尚未实现。
+- **Back to Arrangement（返回编曲按钮，已实现；跨视图播放权回归未实现，设计目标）**：拟在 Session 模式下触发 Clip 产生即兴 Jam 时，让线性时间轴对应轨道挂起，并通过 `Back to Arrangement` 按钮把播放权平滑回归时间轴；按钮本身**已实现**，位于 **Session 视图内**（`crates/yeban-app/ui/workspace/session_view.slint:289-302`），点击仅切换回编曲视图（`on_back_to_arrangement` 只写 `arrangement_view(true)`），跨视图播放权回归（状态引擎）尚未实现。
 
 ### 2.3 Session View (卡片矩阵与场景触发)
 - **垂直轨道列 (Vertical Track Columns)**：每条轨道纵向排列 Clip 插槽（Slots），点击空白槽双击即创建新 Clip；
 - **Scene Launch 列**：最右侧为场景行（如 `Intro`, `Verse`, `Chorus`, `Drop`），点击一键齐发当前行所有轨道的 Clip；
-- **量化触发 (Launch Quantization)**：当前实现提供 9 个选项（`None`/立即、`1 Bar`、`2 Bars`、`4 Bars`、`8 Bars`、`1/2 Beat`、`1/4 Beat`、`1/8 Beat`、`1/16 Beat`），对应 `crates/yeban-model/src/project.rs` 的 `LaunchQuantization` 九变体；**无 `Global` 选项**，在量化边界精准对齐发声为设计目标。
+- **量化触发 (Launch Quantization)**：当前实现提供 9 个选项（`不量化`、`1 Bar`、`2 Bars`、`4 Bars`、`8 Bars`、`1/2 Beat`、`1/4 Beat`、`1/8 Beat`、`1/16 Beat`），对应 `crates/yeban-model/src/project.rs` 的 `LaunchQuantization` 九变体；**无 `Global` 选项**，在量化边界精准对齐发声为设计目标。
 
 ---
 
@@ -206,7 +206,7 @@ graph TD
 
 `[UI-NOTE-004]` **高阶编曲辅助生态 (Advanced Composition Helpers)**：
 1. **Ghost Notes（幽灵透视音轨，快捷键 `Alt+V`；未实现，设计目标）**：在当前音轨背景以 25% 半透明灰度透视其他任意参考轨（如和弦轨）的音符轮廓；双击任意幽灵音符无缝切换编辑焦点；
-2. **Quick Strum（吉他扫弦拟真器，快捷键 `Alt+S`；未实现，设计目标）**：框选柱式和弦后按下，自动施加 5~25ms 的阶梯微时延与力度动态衰减曲线；
+2. **Quick Strum（吉他扫弦拟真器，快捷键 `Alt+S`；未实现，设计目标）**：框选柱式和弦后按下，自动施加 5~25ms 的阶梯微时延与力度动态衰减曲线；⚠ **快捷键冲突已登记**：`Alt+S` 现已被设备堆叠 Tab 占用（`crates/yeban-app/src/input.rs:1644-1645`，`Alt+S` → `SelectConsoleTab{index:3}`），Quick Strum 若落地须另选按键；
 3. **Stamp Chords（和弦印章库，快捷键 `Alt+C`；未实现，设计目标）**：内置九和弦、十一和弦、挂留和弦词典，单击一次精准印出专业级密集和声；
 4. **Slide Notes (原生滑音音符)**：直接绑定 `MidiNote.slide` 字段；发声时不重新触发击弦，而是将正在发声的音符平滑变频滑动至目标音高。
 
@@ -240,11 +240,11 @@ graph TD
 
 ## 5. 底部机架、调音台与设备链 (Device Rack & Mixer)
 
-通过底部控制台四页 Tab 导轨（`钢琴卷帘 | 混音控制台 | 设备机架 | 设备堆叠`，设备堆叠快捷键 `F3` 或 `Alt+S`）切换；快捷键 `Cmd/Ctrl + Alt + M` 或双击面板 Tab 标题可全屏最大化当前底部面板。
+通过底部控制台五页 Tab 导轨（`钢琴卷帘 | 混音控制台 | 设备机架 | 设备堆叠 | 路由`，设备堆叠快捷键 `F3` 或 `Alt+S`）切换；快捷键 `Cmd/Ctrl + Alt + M` 可全屏最大化当前底部面板（双击面板 Tab 标题不能最大化——Tab 仅响应单击切换）。
 
 ### 5.1 交互式 4 段参数均衡器 (Interactive 4-Band Parametric EQ)
 - **实时频谱分析仪 (RTA Spectrum)（未实现，设计目标）**：拟以 60 FPS 绘制 20Hz~20kHz FFT 频谱曲线并提供可选的 +4.5dB/oct 粉红噪声听觉平衡斜率补偿；当前 EQ 界面不提供 RTA 读数。
-- 支持在频响曲线上直接鼠标拖拽 4 个滤波器控制点，滚轮调节 Q 值。
+- **4 段可交互 EQ（未实现，设计目标）**：原设计支持在频响曲线上直接鼠标拖拽 4 个滤波器控制点、滚轮调节 Q 值；当前版本未实现（`crates/yeban-app/ui/console/device_rack.slint` 已登记，⛔ 不假装），仅提供一个 `eq_low_gain` 滑杆。
 
 ### 5.2 调音台通道条 (Pro Channel Strip & Metering)
 - **真峰值与 RMS 双层彩色 VU 电平表**：主母带总线提供 **LUFS (Momentary / Short-term / Integrated)** 三项读数；响度范围（LRA）只在导出报告中给出，主控条不显示。
@@ -253,10 +253,10 @@ graph TD
   - 主控条上的 S 按 Logic Pro 口径**不参与全工程独奏门**，只切换按钮状态；
   - **Solo Safe（安全独奏监听）存在**：被标记的轨在其它轨 Solo 时仍可监听（常用于 Aux Return 混响总线）。
 
-### 5.3 商业插件卡片与原生视窗呼出 [v2.0.0]
-- 在设备链插入 VST3 / CLAP 商业插件后，机架卡片顶部提供 **“打开官方原厂界面 ↗”** 按钮；
-- 宿主进程直接调用 OS 原生视窗（Win32 HWND / macOS NSWindow / Linux X11）呈现官方界面；
-- **沙盒防崩溃热重启**：第三方插件发生段错误时，界面弹出原地热重启提示，保障工程不闪退。
+### 5.3 商业插件卡片与原生视窗呼出 [v2.0.0，当前不可用]
+- 在设备链插入 VST3 / CLAP 商业插件后，机架卡片顶部提供 **“打开官方原厂界面 ↗”** 按钮；**（当前不可用，未实现）**插件面板现仅提供 VST3 扫描 / 装载与 ARA 绑定 / 查询 / 渲染五项入口（`crates/yeban-app/ui/dialogs/plugin_panel.slint`），无原厂界面呼出按钮；
+- 宿主进程直接调用 OS 原生视窗（Win32 HWND / macOS NSWindow / Linux X11）呈现官方界面；**（当前不可用，未实现）**
+- **沙盒防崩溃热重启**：第三方插件发生段错误时，界面弹出原地热重启提示，保障工程不闪退。**（当前不可用，未实现）**
 
 ---
 
@@ -301,7 +301,7 @@ stateDiagram-v2
 | 快捷键 (Mac / Win) | 功能分类 | 动作描述 | 冲突规避说明 |
 | :--- | :--- | :--- | :--- |
 | **Space** | 走带 Transport | 播放 / 暂停切换（暂停时播放头停在原地；`Enter` 或停止回到开头） | 文本输入时由输入法捕获 |
-| **Shift + Space** | 走带 Transport | 与 `Space` 相同（播放 / 暂停切换，无独立的从光标续播行为） | 与裸 `Space` 同语义 |
+| **Shift + Space** | 走带 Transport | 与 `Space` 相同（播放 / 暂停切换，无独立的从光标续播行为） | 与裸 `Space` 同语义（按键映射存在：`input.rs:1669` → `Action::ResumeFromCursor`，但宿主与 `PlayPause` 共用同一执行臂 `host.rs:39732`，行为与 `Space` 完全相同） |
 | **Enter** | 走带 Transport | 播放头回到开头（`GoToBeginning`，`input.rs:1724`） | 与 `Shift+Enter` 采纳 AI 建议解耦 |
 | **Tab** | 视图切换 | Session 触发矩阵 与 Arrangement 时间轴切换 | 仅在主工作区聚焦时响应 |
 | **F5 / F6** | 视图直达 | F5 直达 Session 视图，F6 直达 Arrangement 视图 | 全局无冲突备选快捷键 |
@@ -332,14 +332,14 @@ stateDiagram-v2
 `[UI-A11Y-003]` **全键盘无障碍与辅助技术集成 (Accessibility Tree & Focus)**：
 1. **焦点路径无陷阱**：全界面焦点流转遵循严密的 Tab 序列，弹窗与模态对话框内自动实现焦点闭环（Focus Trap），关闭时焦点精准复位至触发控件；
 2. **OS 辅助树暴露**：向操作系统无障碍服务暴露标准的 UI 控件树元数据，支持屏幕阅读器（Orca on Linux / VoiceOver on macOS / Narrator on Windows）精确朗读当前音轨名称、推子分贝值、BPM 速度与当前光标所在小节拍号；
-3. **对比度要求 (MUST)**：所有文本与背景的对比度必须满足 **WCAG 2.1 AA 级标准（正常文本 ≥ 4.5:1，大文本 ≥ 3:1）**；高对比度模式当前满足 AA 级；AAA 级（正常文本 ≥ 7:1）尚未实现，为设计目标；
+3. **对比度要求 (MUST)**：所有文本与背景的对比度必须满足 **WCAG 2.1 AA 级标准（正常文本 ≥ 4.5:1，大文本 ≥ 3:1）**；高对比度模式**未实现（当前不可用，为设计目标）**；AAA 级（正常文本 ≥ 7:1）尚未实现，为设计目标；
 4. **屏幕阅读器测试用例 (MUST)**：CI 流水线中必须包含至少 3 个屏幕阅读器集成测试用例：① 遍历主界面所有交互控件并断言无障碍名称非空；② 模拟 Tab 焦点轮转并断言焦点顺序符合逻辑阅读顺序；③ 验证模态对话框打开/关闭时焦点正确陷阱与复位。
 
 ### 7.4 色盲友好三向视觉 Diff 与高对比度规范
 
 `[UI-A11Y-004]` **色盲友好与高对比度支持 (Color-Blind Safe & High Contrast)**：
 1. 差异表现严禁仅靠红绿色相，全面引入**纹理与几何形态多维冗余编码**；
-2. 提供满足 WCAG 2.1 AA 级的高对比度模式，保障在强环境光或弱视条件下的清晰可读性；AAA 级认证尚未实现（设计目标）。
+2. 高对比度模式**未实现（当前不可用，为设计目标）**；待落地后提供满足 WCAG 2.1 AA 级的高对比度模式，保障在强环境光或弱视条件下的清晰可读性；AAA 级认证尚未实现（设计目标）。
 
 ---
 
@@ -348,14 +348,14 @@ stateDiagram-v2
 ```
 crates/yeban-app/ui/
 ├── app.slint                        # 主窗口容器 (全局网格与多标签导轨)
-├── transport_bar.slint              # 走带控制条与时间码液晶屏（活树；`transport.slint` 已不在活树中，改动无效）
-├── left_panel.slint                 # 左侧 SFZ 采样与合成器资源树（活树；`sidebar.slint` 已不在活树中，改动无效）
-├── arrangement.slint                # 线性编曲时间轴与轨道包头（活树；`workspace/arrangement_view.slint` 已不在活树中，改动无效）
+├── transport_bar.slint              # 走带控制条与时间码液晶屏（活树；`transport.slint` 仍在仓库但无任何 import，不参与编译，改动无效）
+├── left_panel.slint                 # 左侧 SFZ 采样与合成器资源树（活树；`sidebar.slint` 已不存在于仓库）
+├── arrangement.slint                # 线性编曲时间轴与轨道包头（活树；`workspace/arrangement_view.slint` 仍在仓库但无任何 import，不参与编译，改动无效）
 ├── lower_dock.slint                 # 底部控制台 dock 容器与面板切换
 ├── workspace/
 │   └── session_view.slint           # Session 触发矩阵与场景一键激发器
 ├── console/
-│   ├── console_tabs.slint           # 底部控制台 Tab 导轨
+│   ├── console_tabs.slint           # 底部控制台 Tab 导轨（已禁用：`app.slint:5524` 以 `if false` 实例化，不参与渲染；现行 Tab 导轨在 `lower_dock.slint:400-560`）
 │   ├── piano_roll.slint             # 虚拟化 MIDI 钢琴卷帘
 │   ├── mixer_console.slint          # 多轨调音台与 VU 电平表
 │   └── device_rack.slint            # 效果器链与 4 段 EQ 频响曲线
@@ -374,11 +374,11 @@ crates/yeban-app/ui/
 - **视觉特征**：AI 生成的旋律在卷帘与时间轴上呈现为 **45% 半透明、虚线霓虹紫描边** 的音符图形块，右上角标注置信度徽章（如 `Copilot 94%`）；
 - **快捷键交互**：按下 **`Shift+Enter`** 原子采纳建议瞬时转为正式音符；按 `Esc` 放弃。
 
-### 9.2 语义声学四维宏控滚轮 [v1.5.0]
-- 通道条提供 Air（空气感）、Punch（打击感）、Warmth（模拟温暖度）、Nostalgia（复古）四个专业阻尼宏旋钮；拉动宏旋钮时，所有受控底层的 EQ 频点与压缩比率手柄浮现半透明幽灵联动轮廓。
+### 9.2 语义声学四维宏控滚轮 [v1.5.0，当前不可用]
+- 通道条提供 Air（空气感）、Punch（打击感）、Warmth（模拟温暖度）、Nostalgia（复古）四个专业阻尼宏旋钮；拉动宏旋钮时，所有受控底层的 EQ 频点与压缩比率手柄浮现半透明幽灵联动轮廓。**（未实现，当前不可用）**宏面板现仅以抽屉形式存在（`crates/yeban-app/ui/dialogs/macro_panel.slint`），通道条上无宏旋钮。
 
-### 9.3 歌词与音素轨道 [v1.5.0 / v2.0.0]
-- 歌词轨道支持与音符自动对齐，底层音素集合直接绑定 SVS 引擎定义的声学集合（汉语拼音声母/韵母或 X-SAMPA 音素标准），支持音素时值边界拖拽微调。
+### 9.3 歌词与音素轨道 [v1.5.0 / v2.0.0，当前不可用]
+- 歌词轨道支持与音符自动对齐，底层音素集合直接绑定 SVS 引擎定义的声学集合（汉语拼音声母/韵母或 X-SAMPA 音素标准），支持音素时值边界拖拽微调。**（未实现，当前不可用）**歌词仅模型层存在（`crates/yeban-model/src/lyrics.rs`），界面中无歌词轨道。
 
 ---
 
@@ -450,7 +450,7 @@ cargo build -p yeban-app --features ui-mcp-http
    - 轨道推子：`track-{track_index}-fader`
    - 音符图元：`note-{ulid}-rect`
    - 剪辑包头：`clip-{ulid}-header`
-   - 控制台标签：`tab-{tab_name}-button`
+   - 控制台标签：`dock-tab-{name}`（如 `dock-tab-pianoroll`，见 `crates/yeban-app/ui/lower_dock.slint:437-557`）
 2. **严禁绝对坐标寻址**：UI MCP 与自动化测试用例**必须严格基于语义 Element ID 或组件层级选择器检索并操控控件，严禁使用脆弱的绝对像素坐标（Absolute Pixel Coordinates）硬编码**，杜绝因视口缩放或界面微调导致自动化脚本大面积失效。
 
 ### 12.3 UI 元素树远程内省协议与权限分层

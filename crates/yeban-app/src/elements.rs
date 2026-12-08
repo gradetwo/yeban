@@ -894,7 +894,7 @@ impl ElementRegistry {
             "splitter-workspace-console",
             ElementKind::Slider,
             "app.slint",
-            "主工作区与底部控制台的分割线 (220–600px)",
+            "主工作区与底部控制台的分割线 (200–480px)",
             false,
         );
 

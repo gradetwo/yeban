@@ -354,8 +354,8 @@ msgstr "Mostrar/ocultar a visão de hotspots da arquitetura (H)"
 msgid "设置"
 msgstr "Configurações"
 
-msgid "主工作区与底部控制台的分割线 (220–600px)"
-msgstr "Divisor entre o workspace principal e o console inferior (220–600 px)"
+msgid "主工作区与底部控制台的分割线 (200–480px)"
+msgstr "Divisor entre o workspace principal e o console inferior (200–480 px)"
 
 msgid "引擎错误横幅"
 msgstr "Faixa de erro do motor"

@@ -245,7 +245,7 @@ export component MainWindow inherits Window {
     in-out property <length> left-panel-width: 256px;   // [min: 200px, max: 380px]
     in-out property <length> clip-matrix-width: 240px;  // [min: 180px, max: 360px]
     in-out property <length> control-room-width: 200px; // [min: 160px, max: 300px]
-    in-out property <length> lower-dock-height: 320px;  // [min: 180px, max: 480px]
+    in-out property <length> lower-dock-height: 320px;  // [min: 200px, max: 480px]
     in-out property <length> track-headers-width: 240px;// [min: 180px, max: 320px]
     // 窗口**逻辑高**：由宿主 (`host::install_window_height_signal`) 单向写入，窗口
     // 尺寸变化时刷新。⛔ 需要"按窗口高封顶"的地方一律读这个属性，不许回读
@@ -3333,16 +3333,16 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // Workspace-to-Dock Resizing Splitter Bar (min: 180px, max: 480px)
+            // Workspace-to-Dock Resizing Splitter Bar (min: 200px, max: 480px)
             if (root.show-lower-dock && !root.console-maximized && !root.song-overview-fullscreen) : Rectangle {
                 height: 5px;
                 background: transparent;
                 accessible-role: slider;
                 accessible-id: "splitter-workspace-console";
-                accessible-label: @tr("主工作区与底部控制台的分割线 (220–600px)");
+                accessible-label: @tr("主工作区与底部控制台的分割线 (200–480px)");
                 accessible-orientation: horizontal;
-                accessible-value-minimum: 220;
-                accessible-value-maximum: 600;
+                accessible-value-minimum: 200;
+                accessible-value-maximum: 480;
                 accessible-value-step: 1;
                 Rectangle {
                     y: 2px;
