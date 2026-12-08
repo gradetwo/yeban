@@ -48,6 +48,12 @@ RMS −144.5 dBFS 的**绝对静音**。"加载成功"配"整轨静音"是最容
    逐文件 sha256 校验脚本、以及"重跑装载看警告消失"的完成判据。§needs N3
    （脚本提升到 `scripts/dev/` 需改 `scripts/**`，集成者独占）如实登记为未完成。
 
+   修订注（2026-12-07，活尖端 `de79d8ca`）：§needs N3 已于后续工作关闭——拉取与
+   校验脚本已提升到 `scripts/dev/`（`fetch-samples.py`、`verify-samples.sh`、
+   `verify-samples-bytes.py`），见 `docs/SFZ_SAMPLE_ACQUISITION.md` §4「拉取/校验脚本已
+   提升到 `scripts/dev/`（N3 已关闭）」。上文「如实登记为未完成」为历史登记，已被本
+   修订注 supersede。
+
 ## 代价与边界
 
 - 回执多一个键 ⇒ 依赖"精确键集合"的调用方会看到新增（本仓库测试为按键选取断言，
