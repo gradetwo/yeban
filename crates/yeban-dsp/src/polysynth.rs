@@ -1978,6 +1978,163 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             .params
             .filter_env_depth
             .min(MAX_FILTER_ENV_DEPTH_OCTAVES);
+        // 预筛本块可能发声的声部下标（每块一次，而非逐样本扫完整个声部池）。
+        // 仅在无 LFO 且滤波器旁通（或仅 1 活跃声部）时走声部外层循环；
+        // 多声部开滤波器时保持帧外层循环，让 CPU 乱序执行并行掩盖多条 LadderFilter 串行链。
+        let block_end = position.saturating_add(out.len() as u64);
+        let mut active_slots = [0usize; VOICES];
+        let mut active_count = 0usize;
+        for (idx, voice) in self.voices.iter().enumerate() {
+            if voice.active && voice.start_sample < block_end {
+                active_slots[active_count] = idx;
+                active_count += 1;
+            }
+        }
+        if active_count == 0 {
+            return;
+        }
+        if !lfo_active && (filter_bypass || active_count == 1) {
+            for &idx in &active_slots[..active_count] {
+                let voice = &mut self.voices[idx];
+                let first_frame = voice.start_sample.saturating_sub(position) as usize;
+                let has_pitch = pitch.is_some() && voice.pitch_shape != NO_PITCH_SHAPE;
+                if voice.fade_remaining == 0 && !filter_env_active && !has_pitch {
+                    let t1 = tables.samples(voice.osc1.table, voice.osc1.level);
+                    let g1 = voice.osc1.gain;
+                    let inc1 = voice.osc1.inc;
+                    let mut ph1 = voice.osc1.phase;
+                    let vgain = voice.gain;
+                    let end_sample = voice.end_sample;
+                    let mut retired = false;
+                    if osc2_on {
+                        let t2 = tables.samples(voice.osc2.table, voice.osc2.level);
+                        let g2 = voice.osc2.gain;
+                        let inc2 = voice.osc2.inc;
+                        let mut ph2 = voice.osc2.phase;
+                        for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                            let now = position.saturating_add((first_frame + offset) as u64);
+                            let envelope = voice.env.process(now < end_sample);
+                            if !voice.env.is_active() {
+                                *voice = PolyVoice::IDLE;
+                                retired = true;
+                                break;
+                            }
+                            let osc = interpolate(t1, ph1) * g1 + interpolate(t2, ph2) * g2;
+                            let mut sample = osc * envelope * vgain;
+                            if !filter_bypass {
+                                sample = voice.filter.process(sample);
+                            }
+                            *output += sample;
+                            ph1 = ph1.wrapping_add(inc1);
+                            ph2 = ph2.wrapping_add(inc2);
+                        }
+                        if !retired {
+                            voice.osc1.phase = ph1;
+                            voice.osc2.phase = ph2;
+                        }
+                    } else {
+                        for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                            let now = position.saturating_add((first_frame + offset) as u64);
+                            let envelope = voice.env.process(now < end_sample);
+                            if !voice.env.is_active() {
+                                *voice = PolyVoice::IDLE;
+                                retired = true;
+                                break;
+                            }
+                            let mut sample = interpolate(t1, ph1) * g1 * envelope * vgain;
+                            if !filter_bypass {
+                                sample = voice.filter.process(sample);
+                            }
+                            *output += sample;
+                            ph1 = ph1.wrapping_add(inc1);
+                        }
+                        if !retired {
+                            voice.osc1.phase = ph1;
+                        }
+                    }
+                    continue;
+                }
+                for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                    let now = position.saturating_add((first_frame + offset) as u64);
+                    if now < voice.start_sample {
+                        continue;
+                    }
+                    if voice.fade_remaining > 0 {
+                        voice.fade_remaining -= 1;
+                        let envelope = voice.env.process(false);
+                        if voice.fade_remaining == 0 && voice.pending.is_some() {
+                            if let Some(pending) = voice.pending.take() {
+                                voice.osc1 = OscState {
+                                    phase: 0,
+                                    ..pending.osc1
+                                };
+                                voice.osc2 = OscState {
+                                    phase: 0,
+                                    ..pending.osc2
+                                };
+                                voice.gain = pending.gain;
+                                voice.start_sample = pending.start_sample.max(now);
+                                voice.end_sample = pending.end_sample;
+                                voice.env = pending.env;
+                                voice.filter_env = pending.filter_env;
+                                voice.freq_hz = pending.freq_hz;
+                                if voice.pending_released {
+                                    voice.env.gate_off();
+                                    voice.filter_env.gate_off();
+                                }
+                                voice.pending_released = false;
+                            }
+                        } else {
+                            let mut sample =
+                                oscillator_sample(tables, voice, osc2_on) * envelope * voice.gain;
+                            if !filter_bypass {
+                                sample = voice.filter.process(sample);
+                            }
+                            *output += sample;
+                            voice.advance(osc2_on);
+                            if !voice.env.is_active() {
+                                *voice = PolyVoice::IDLE;
+                                break;
+                            }
+                            continue;
+                        }
+                    }
+                    let gate = now < voice.end_sample;
+                    if filter_env_active {
+                        let filter_env_value = voice.filter_env.process(gate);
+                        if now.is_multiple_of(LFO_UPDATE_SAMPLES) {
+                            let cutoff =
+                                lfo_cutoff_base * exp2(filter_env_depth * filter_env_value);
+                            voice
+                                .filter
+                                .configure(sample_rate, cutoff, lfo_resonance, lfo_drive);
+                        }
+                    }
+                    if let Some(probe) = pitch
+                        && voice.pitch_shape != NO_PITCH_SHAPE
+                    {
+                        let local = now - voice.start_sample;
+                        if local.is_multiple_of(PITCH_UPDATE_SAMPLES) {
+                            let cents = probe(voice.pitch_shape, local);
+                            voice.apply_pitch(cents, sample_rate);
+                        }
+                    }
+                    let envelope = voice.env.process(gate);
+                    if !voice.env.is_active() {
+                        *voice = PolyVoice::IDLE;
+                        break;
+                    }
+                    let mut sample =
+                        oscillator_sample(tables, voice, osc2_on) * envelope * voice.gain;
+                    if !filter_bypass {
+                        sample = voice.filter.process(sample);
+                    }
+                    *output += sample;
+                    voice.advance(osc2_on);
+                }
+            }
+            return;
+        }
         for (frame, output) in out.iter_mut().enumerate() {
             #[allow(clippy::cast_possible_truncation)]
             let now = position.saturating_add(frame as u64);
@@ -1993,10 +2150,10 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             let mut lfo_value = self.lfo.value;
             let mut lfo_amp = 1.0f32;
             if lfo_active {
-                let frame_sounds = self
-                    .voices
-                    .iter()
-                    .any(|voice| voice.active && now >= voice.start_sample);
+                let frame_sounds = active_slots[..active_count].iter().any(|&slot| {
+                    let voice = &self.voices[slot];
+                    voice.active && now >= voice.start_sample
+                });
                 if frame_sounds {
                     lfo_value = self.lfo.process(lfo_wave, lfo_rate, sample_rate);
                     if lfo_amp_active {
@@ -2004,7 +2161,8 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     }
                 }
             }
-            for voice in &mut self.voices {
+            for &slot in &active_slots[..active_count] {
+                let voice = &mut self.voices[slot];
                 if !voice.active || now < voice.start_sample {
                     continue;
                 }
