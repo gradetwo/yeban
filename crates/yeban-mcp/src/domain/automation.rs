@@ -389,14 +389,13 @@ pub fn curve_name(curve: CurveType) -> &'static str {
 ///
 /// 未知名字 → `INVALID_PARAMETER_RANGE`。
 pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveType, Fault> {
-    let Some(value) = raw else {
-        return Ok(CurveType::Linear);
-    };
-    let Some(text) = value.as_str() else {
-        return Err(Fault::invalid_param_msg(format!(
+    let value = some_or_return!(raw, Ok(CurveType::Linear));
+    let text = some_or_return!(
+        value.as_str(),
+        Err(Fault::invalid_param_msg(format!(
             "`{context}.curve` 必须是字符串"
-        )));
-    };
+        )))
+    );
     let canonical = extension_pure::canonical_curve(text).ok_or_else(|| {
         Fault::invalid_param(
             format!("未知曲线形状 `{text}`"),
@@ -799,9 +798,7 @@ fn apply_param_name(
     if kind != LaneKind::DeviceParam {
         return Ok((target, label));
     }
-    let Some(raw) = arguments.get(PARAM_NAME_FIELD) else {
-        return Ok((target, label));
-    };
+    let raw = some_or_return!(arguments.get(PARAM_NAME_FIELD), Ok((target, label)));
     let name = raw.as_str().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{PARAM_NAME_FIELD}` 必须是字符串, 实际收到 {raw}"))
     })?;
@@ -986,12 +983,11 @@ fn offline_render_support(
 
 /// 读 `ticks` 实参（缺省空；每个元素必须是非负整数；条数有护栏）。
 fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
-    let Some(value) = arguments.get("ticks") else {
-        return Ok(Vec::new());
-    };
-    let Some(items) = value.as_array() else {
-        return Err(Fault::invalid_param_msg("`ticks` 必须是整数数组"));
-    };
+    let value = some_or_return!(arguments.get("ticks"), Ok(Vec::new()));
+    let items = some_or_return!(
+        value.as_array(),
+        Err(Fault::invalid_param_msg("`ticks` 必须是整数数组"))
+    );
     if items.len() > MAX_READ_TICKS {
         let actual = items.len();
         return Err(Fault::invalid_param(
@@ -1060,16 +1056,17 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
         "min": 0,
         "max": max,
     });
-    let Some(raw) = raw else {
-        return Err(tick_fault(
+    let raw = some_or_return!(
+        raw,
+        Err(tick_fault(
             arguments,
             max,
             &expected,
             "`point.tick` 必须是非负整数, 实际未提供".to_owned(),
             Value::Null,
             "missingTick",
-        ));
-    };
+        ))
+    );
     let Value::Number(number) = raw else {
         let received = match raw {
             Value::String(text) => Value::String(text.clone()),
@@ -1101,16 +1098,17 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
             "negativeTick",
         ));
     }
-    let Some(value) = number.as_f64() else {
-        return Err(tick_fault(
+    let value = some_or_return!(
+        number.as_f64(),
+        Err(tick_fault(
             arguments,
             max,
             &expected,
             "`point.tick` 必须是整数, 实际收到超出 JSON 数值范围的值".to_owned(),
             Value::String(number.to_string()),
             "nonNumericTick",
-        ));
-    };
+        ))
+    );
     if !value.is_finite() {
         return Err(tick_fault(
             arguments,
