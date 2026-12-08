@@ -9256,22 +9256,26 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
 
     on_ui!(ui, on_track_delete, weak, port, move || {
         let ui = upgrade_ui!(weak);
-        let Some(project) = port.try_project() else {
+        if !port.has_project() {
             eprintln!("[yeban-app] 删除轨：权威会话此刻没有活跃工程");
             report_notice(&ui, "删除轨道没有生效：当前没有打开工程。", true);
             return;
-        };
-        delete_current_track(&ui, &port, &project);
+        }
+        delete_current_track(&ui, &port);
     });
 }
 
 /// 删除**当前展示轨**的唯一实现体（按钮 `track-delete` 与 `Del` 键共用）。
-fn delete_current_track(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-) -> bool {
-    let ops = match crate::bridge::track_delete_ops_on(project, display_track(ui, project)) {
+fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let (ops_res, deleted) = some_or_return!(
+        port.with_project(|project| {
+            let target = display_track(ui, project);
+            let name = target.map(|track| track.name.clone()).unwrap_or_default();
+            (crate::bridge::track_delete_ops_on(project, target), name)
+        }),
+        false
+    );
+    let ops = match ops_res {
         Ok(ops) => ops,
         Err(reason) => {
             report_notice(ui, &format!("删除当前轨被拒绝：{reason}"), true);
@@ -9288,9 +9292,6 @@ fn delete_current_track(
         refresh_undo_window(ui, port, true);
         return false;
     }
-    let deleted = display_track(ui, project)
-        .map(|track| track.name.clone())
-        .unwrap_or_default();
     if port.commit_ops(now_ms(), "delete track", ops).is_err() {
         report_rejected(ui, "删除轨道");
         return false;
@@ -30532,12 +30533,11 @@ fn apply_action(
                 if ui.get_last_edit_surface().as_str() == "roll" {
                     return false;
                 }
-                let project = some_or_return!(port.try_project(), false);
-                match delete_selected_clip_placement(ui, port, &project) {
+                match delete_selected_clip_placement(ui, port) {
                     ClipDeleteOutcome::Deleted => return true,
                     ClipDeleteOutcome::Stale | ClipDeleteOutcome::Refused => return false,
                     ClipDeleteOutcome::NotApplicable => {
-                        return delete_current_track(ui, port, &project);
+                        return delete_current_track(ui, port);
                     }
                 }
             }
@@ -30570,8 +30570,7 @@ fn apply_action(
                 refresh_undo_window(ui, port, true);
                 return true;
             }
-            let project = some_or_return!(port.try_project(), false);
-            duplicate_selected_clip_placement(ui, port, &project)
+            duplicate_selected_clip_placement(ui, port)
         }
         Action::CopyClipboard => {
             let port = some_or_return!(undo, false);
@@ -30658,8 +30657,7 @@ fn apply_action(
                 if !selected.is_empty() {
                     return false;
                 }
-                let project = some_or_return!(port.try_project(), false);
-                return resize_selected_clip_duration(ui, port, &project, delta_ticks);
+                return resize_selected_clip_duration(ui, port, delta_ticks);
             }
             if port
                 .commit_ops(now_ms(), "resize selection duration", ops)
@@ -35222,11 +35220,7 @@ enum ClipDeleteOutcome {
 }
 
 /// `Delete` / `Backspace` 落到**编曲视图选中的剪辑**上（`D-UI-15`）：一次原子提交、一步撤销。
-fn delete_selected_clip_placement(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-) -> ClipDeleteOutcome {
+fn delete_selected_clip_placement(ui: &MainWindow, port: &Rc<UndoPort>) -> ClipDeleteOutcome {
     if !ui.get_arrangement_view() {
         return ClipDeleteOutcome::NotApplicable;
     }
@@ -35234,7 +35228,10 @@ fn delete_selected_clip_placement(
     if selected.is_empty() {
         return ClipDeleteOutcome::NotApplicable;
     }
-    let ops = clip_delete_ops_for_many(project, &selected);
+    let ops = some_or_return!(
+        port.with_project(|project| clip_delete_ops_for_many(project, &selected)),
+        ClipDeleteOutcome::NotApplicable
+    );
     if ops.is_empty() {
         report_notice(
             ui,
@@ -35419,23 +35416,25 @@ pub fn merge_clip_ops_for(
 }
 
 /// `Cmd/Ctrl+D` 落到编曲视图选中的剪辑上：原位向后复制一份相同的摆放（Logic Pro 对齐）。
-fn duplicate_selected_clip_placement(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-) -> bool {
+fn duplicate_selected_clip_placement(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
         return false;
     }
-    let mut ops = Vec::new();
-    let mut new_ids = Vec::new();
-    for ulid in &selected {
-        if let Some((mut one, new_id)) = duplicate_clip_placement_ops_for(project, ulid) {
-            ops.append(&mut one);
-            new_ids.push(new_id);
-        }
-    }
+    let (ops, new_ids) = some_or_return!(
+        port.with_project(|project| {
+            let mut ops = Vec::new();
+            let mut new_ids = Vec::new();
+            for ulid in &selected {
+                if let Some((mut one, new_id)) = duplicate_clip_placement_ops_for(project, ulid) {
+                    ops.append(&mut one);
+                    new_ids.push(new_id);
+                }
+            }
+            (ops, new_ids)
+        }),
+        false
+    );
     if ops.is_empty() {
         report_notice(
             ui,
@@ -37119,12 +37118,7 @@ pub fn clip_ms_nudge_ops_for(
 }
 
 /// `Shift+←/→` 落到**编曲视图选中的剪辑摆放**上（`D-UI-17`）：一次原子提交、一步撤销。
-fn resize_selected_clip_duration(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-    delta_ticks: i64,
-) -> bool {
+fn resize_selected_clip_duration(ui: &MainWindow, port: &Rc<UndoPort>, delta_ticks: i64) -> bool {
     if !ui.get_arrangement_view() {
         return false;
     }
@@ -37132,7 +37126,10 @@ fn resize_selected_clip_duration(
     if selected.is_empty() {
         return false;
     }
-    let ops = clip_duration_ops_for_many(project, &selected, delta_ticks);
+    let ops = some_or_return!(
+        port.with_project(|project| clip_duration_ops_for_many(project, &selected, delta_ticks)),
+        false
+    );
     if ops.is_empty() {
         return false;
     }
@@ -42238,9 +42235,7 @@ pub fn wire_aether_actions(
                     }
                     "place-audio-clip" => place_latest_audio_clip(&ui, &port),
                     "clip-delete" => {
-                        if let Some(project) = port.try_project() {
-                            delete_selected_clip_placement(&ui, &port, &project);
-                        }
+                        delete_selected_clip_placement(&ui, &port);
                     }
                     "clip-copy" => {
                         if let Some(ok) =
