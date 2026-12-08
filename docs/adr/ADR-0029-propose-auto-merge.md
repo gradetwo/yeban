@@ -7,6 +7,7 @@
   `crates/yeban-mcp/src/domain/mod.rs`（`propose_draft` / `Plan::Propose` / `apply_propose` / `apply_merge`）、
   `schemas/mcp-tools.schema.json`
 - **日期**: 2026-10-27
+- **复核**: 2026-12-08（`T-FIX-2013726`，活尖端 `3a06e8b2b`；按 `schema` / `tools.rs` 实数刷新范围与判据口径）
 
 ## 背景
 
@@ -22,13 +23,16 @@
 
 ## 决定
 
-### D1 形态：三个提案类工具加可选布尔 `autoMerge`（缺省 `false`）
+### D1 形态：提案族工具加可选布尔 `autoMerge`（缺省 `false`；现行 12 个唯一工具 / 14 个定义）
 
-`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro` 接受
-`"autoMerge": true`。缺省行为**逐字节不变**（不写该键的既有调用方零感知；
-判据钉住"响应形状与今天相同"）。
+现行 `autoMerge` 覆盖 **12 个唯一工具 / 14 个 schema 定义**：`schemas/mcp-tools.schema.json` 中 `autoMerge` 57 处，`crates/yeban-mcp/src/tools.rs` 中 46 处、12 个 `ToolSpec` 注册该键；`yeban_propose_section` / `yeban_edit_notes` 各有 documented 与 registered 两份参数定义 ⇒ 12 个唯一工具对应 14 个定义。
 
-**不做**的事：不新增第 25 个工具、不改 `yeban_merge_proposal` 的语义、
+- 核心提案族：`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro`；
+- 扩展工具：`yeban_load_plugin` / `yeban_apply_preset` / `yeban_preset_bypass` / `yeban_correct_pitch` / `yeban_move_track` / `yeban_auto_align_tracks` / `yeban_generate_drum_pattern` / `yeban_freeze_track` / `yeban_unfreeze_track`。
+
+这些工具接受 `"autoMerge": true`。缺省行为在 `autoMerge` 的**两条键形状**不变（不写该键的既有调用方看不到 `autoMerged` / `merge`，也不发生额外合并）；⚠ 不是"响应与既有判据字节级完全一致"：`ADR-0032` 已给每条成功回执注入 `commitModel`，缺省回执比本 ADR 立案时多一个自述键（`ADR-0032` D4 把"零感知"收窄为 `autoMerge` 的两条键形状）。
+
+**不做**的事：不新增工具、不改 `yeban_merge_proposal` 的语义、
 不引入"批量合并"（GAPS 要的是砍掉往返，不是砍掉提案机制本身——
 提案隔离 + 多父合并提交是 `ARCH-OPS-002` 的既有契约）。
 
@@ -61,18 +65,26 @@
 
 ### D6 commitMessage 口径对齐
 
-三个工具的 `autoMerge` 路径接受可选 `mergeCommitMessage`（缺省同
-`plan_merge` 的 `"merge proposal {id}"`）；`yeban_merge_proposal` schema 的
-`commitMessage` 从 `required` 挪到可选（与代码缺省一致），留 `description`
-建议显式书写。
+`autoMerge` 路径接受可选 `mergeCommitMessage`（缺省同 `plan_merge` 的
+`"merge proposal {id}"`）；现行 12 个带 `autoMerge` 的工具中 11 个有该键，
+`yeban_correct_pitch` 是例外（只接受 `autoMerge`，没有 `mergeCommitMessage`）。
+`yeban_merge_proposal` schema 的 `commitMessage` 从 `required` 挪到可选
+（与代码缺省一致），留 `description` 建议显式书写。
 
 ## 后果
 
 - 长曲构建从"每段 2~3 次调用"压到 1 次；提案审计轨迹（隔离分支 + 多父合并提交）
   **一条不少**，因为走的就是既有链路。
 - 判据：`auto_merge_lands_in_one_call`（真 MCP 调用后 `query_project` 可见内容、
-  `list_proposals` 状态为 Merged）、`absent_auto_merge_is_byte_identical_to_today`
-  （缺省响应与既有判据形状一致）、`failed_auto_merge_keeps_proposal_open`
-  （D4 的失败面）、dryRun 交叉面（D5）。
-- schema/`tools.rs`/`SELECTORS` 无关；`mcp-tools.schema.json` 加三个可选键 +
-  merge 工具 `commitMessage` 转可选（D6），contract 对账按既有机制走。
+  `list_proposals` 状态为 Merged）、`default_shape_is_unchanged_without_auto_merge`
+  （缺省回执不出现 `autoMerged` / `merge`，且 `commitModel: "proposal"`）、
+  D4 **有代码分支、无自动判据**（`auto_merge_failure_proof` 的
+  `proposalCreated` / `proposalId` / `proposalRemainsOpen` 只在宿主于 plan/apply
+  之间移动基线时触发；`tools/call` 面构造不出该竞态，`tests/auto_merge.rs`
+  头注如实排除，⛔ 不保留不存在的判据名）、dryRun 交叉面（D5）。
+- `schema` / `tools.rs` 是本 ADR 的实际改动面：`mcp-tools.schema.json` 的
+  `autoMerge` 覆盖 14 个定义（去重 12 个唯一工具），`mergeCommitMessage` 进入
+  核心三个提案工具与 8 个扩展工具（`yeban_correct_pitch` 例外），
+  `yeban_merge_proposal.commitMessage` 转可选；`tools.rs` 注册 12 个唯一工具的
+  `autoMerge` / `mergeCommitMessage` 参数面。`SELECTORS` 未变
+  （`crates/yeban-mcp/src/domain/view.rs:43` 仍 37 项），那半保留。
