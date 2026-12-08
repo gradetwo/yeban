@@ -397,13 +397,8 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         )))
     );
     let canonical = extension_pure::canonical_curve(text).ok_or_else(|| {
-        Fault::invalid_param(
-            format!("未知曲线形状 `{text}`"),
-            serde_json::json!({
-                "field": format!("{context}.curve"),
-                "allowed": extension_pure::CURVE_NAMES,
-            }),
-        )
+        fault_json!(invalid_param, format!("未知曲线形状 `{text}`"), "field": format!("{context}.curve"),
+                "allowed": extension_pure::CURVE_NAMES,)
     })?;
     // 纯层已经确认它是四个规范名之一; 这里按同一份名字表构造模型值,
     // 因此"能过校验却构造不出模型值"在类型上不可能出现。
@@ -413,10 +408,9 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         "Logarithmic" => CurveType::Logarithmic,
         "SCurve" => CurveType::SCurve,
         other => {
-            return Err(Fault::invalid_param(
-                format!("纯逻辑层的曲线名表与模型不同步: `{other}`"),
-                serde_json::json!({ "allowed": extension_pure::CURVE_NAMES }),
-            ));
+            return Err(
+                fault_json!(invalid_param, format!("纯逻辑层的曲线名表与模型不同步: `{other}`"), "allowed": extension_pure::CURVE_NAMES),
+            );
         }
     })
 }
@@ -435,14 +429,9 @@ pub fn parse_target(
         .and_then(Value::as_str)
         .ok_or_else(|| Fault::invalid_param_msg("`lane` 必须是字符串"))?;
     let kind = LaneKind::parse(lane_text).ok_or_else(|| {
-        Fault::invalid_param(
-            format!("未知自动化目标 `{lane_text}`"),
-            serde_json::json!({
-                "field": "lane",
+        fault_json!(invalid_param, format!("未知自动化目标 `{lane_text}`"), "field": "lane",
                 "allowed": extension_pure::LANE_NAMES,
-                "note": "只接受 project.json 里的规范变体名 (不接受 trackVolume 这类别名)",
-            }),
-        )
+                "note": "只接受 project.json 里的规范变体名 (不接受 trackVolume 这类别名)",)
     })?;
     let edge = if kind.needs_edge_id() {
         let text = arguments
@@ -480,10 +469,9 @@ pub fn parse_target(
         // 模型字段是 `u8`：>255 是**形状**错误，在本层拒绝；128..=255 能装进
         // `u8`，交给模型 `validate_against` 的既有 0..=127 判定拒绝。
         if raw > u64::from(u8::MAX) {
-            return Err(Fault::invalid_param(
-                format!("`controller` 超出 u8 表示范围: {raw}"),
-                serde_json::json!({ "field": "controller", "value": raw }),
-            ));
+            return Err(
+                fault_json!(invalid_param, format!("`controller` 超出 u8 表示范围: {raw}"), "field": "controller", "value": raw),
+            );
         }
         u8::try_from(raw).unwrap_or(u8::MAX)
     } else {
@@ -600,15 +588,12 @@ fn param_index_out_of_range(
     index: usize,
     names: &[String],
 ) -> Fault {
-    Fault::out_of_range(
-        format!(
+    fault_json!(out_of_range, format!(
             "设备参数寻址越界: 音轨 {track_text} 第 {slot_index} 槽的设备\
              没有第 {index} 个参数（共 {} 个，合法下标 {}）",
             names.len(),
             valid_range_text(names.len())
-        ),
-        serde_json::json!({
-            "field": "paramIndex",
+        ), "field": "paramIndex",
             "reason": "paramIndexOutOfRange",
             "trackId": track_text,
             "slotIndex": slot_index,
@@ -616,9 +601,7 @@ fn param_index_out_of_range(
             "paramCount": names.len(),
             "validRange": valid_range_value(names.len()),
             "availableParamNames": names,
-            "hint": "`paramIndex` 取 0..=paramCount-1；也可改用 `paramName` 直接点名",
-        }),
-    )
+            "hint": "`paramIndex` 取 0..=paramCount-1；也可改用 `paramName` 直接点名",)
 }
 
 /// 把 `DeviceParam` 的 (下标?, 名字?) 寻址解析成 (下标, 设备里存的规范名)。
@@ -652,32 +635,23 @@ pub fn resolve_device_param_address(
 ) -> Result<(usize, String), Fault> {
     let track_text = track_id.to_canonical_string();
     let track = project.tracks.get(&track_id).ok_or_else(|| {
-        Fault::entity_not_found(
-            format!("设备参数寻址失败: 音轨 {track_text} 不存在"),
-            serde_json::json!({
-                "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
+        fault_json!(entity_not_found, format!("设备参数寻址失败: 音轨 {track_text} 不存在"), "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
                 "reason": "trackNotFound",
-                "trackId": track_text,
-            }),
-        )
+                "trackId": track_text,)
     })?;
     let slot_count = track.devices.len();
     let device = track.devices.get(slot_index).ok_or_else(|| {
-        Fault::out_of_range(format!(
+        fault_json!(out_of_range, format!(
                 "设备参数寻址越界: 音轨 {track_text} 的第 {slot_index} 槽不存在\
                  （该轨共 {slot_count} 台设备，合法槽位 {}）",
                 valid_range_text(slot_count)
-            ),
-            serde_json::json!({
-                "field": "slotIndex",
+            ), "field": "slotIndex",
                 "reason": "slotOutOfRange",
                 "trackId": track_text,
                 "slotIndex": slot_index,
                 "slotCount": slot_count,
                 "validRange": valid_range_value(slot_count),
-                "hint": "槽位下标 = `yeban_query_project` 该轨 `devices` 数组的顺序（0 起）；槽位数见 `slotCount`",
-            }),
-        )
+                "hint": "槽位下标 = `yeban_query_project` 该轨 `devices` 数组的顺序（0 起）；槽位数见 `slotCount`",)
     })?;
     let device_id = device.id.to_canonical_string();
     let names = device_param_names(device);
@@ -691,22 +665,17 @@ pub fn resolve_device_param_address(
             .collect()
     });
     let name_not_found = |name: &str| {
-        Fault::invalid_param(
-            format!(
+        fault_json!(invalid_param, format!(
                 "设备参数寻址失败: 音轨 {track_text} 第 {slot_index} 槽的设备 ({device_id}) \
                  没有名为 `{name}` 的参数"
-            ),
-            serde_json::json!({
-                "field": PARAM_NAME_FIELD,
+            ), "field": PARAM_NAME_FIELD,
                 "reason": "paramNameNotFound",
                 "trackId": track_text,
                 "slotIndex": slot_index,
                 "deviceId": device_id,
                 "paramName": name,
                 "availableParamNames": names,
-                "hint": "可用名字就是这台设备 `params` 的全集 (顺序即下标); 名字大小写不敏感",
-            }),
-        )
+                "hint": "可用名字就是这台设备 `params` 的全集 (顺序即下标); 名字大小写不敏感",)
     };
     match (param_index, param_name) {
         (None, None) => Err(Fault::invalid_param_msg(
@@ -721,14 +690,11 @@ pub fn resolve_device_param_address(
         (None, Some(name)) => match name_matches.as_slice() {
             [] => Err(name_not_found(name)),
             [only] => Ok((*only, names[*only].clone())),
-            multiple => Err(Fault::invalid_param(
-                format!(
+            multiple => Err(fault_json!(invalid_param, format!(
                     "设备参数寻址有歧义: 音轨 {track_text} 第 {slot_index} 槽的设备 ({device_id}) \
                      有 {} 个参数都叫 `{name}`, 按名无法定到唯一一个",
                     multiple.len()
-                ),
-                serde_json::json!({
-                    "field": PARAM_NAME_FIELD,
+                ), "field": PARAM_NAME_FIELD,
                     "reason": "paramNameAmbiguous",
                     "trackId": track_text,
                     "slotIndex": slot_index,
@@ -736,9 +702,7 @@ pub fn resolve_device_param_address(
                     "paramName": name,
                     "matchingIndices": multiple,
                     "availableParamNames": names,
-                    "hint": "同名参数请用 `paramIndex` 点名下标消歧",
-                }),
-            )),
+                    "hint": "同名参数请用 `paramIndex` 点名下标消歧",)),
         },
         (Some(index), Some(name)) => {
             let at_index = names
@@ -750,13 +714,10 @@ pub fn resolve_device_param_address(
             if name_matches.is_empty() {
                 return Err(name_not_found(name));
             }
-            Err(Fault::invalid_param(
-                format!(
+            Err(fault_json!(invalid_param, format!(
                     "设备参数寻址自相矛盾: `paramIndex` {index} 指向参数 `{at_index}`, \
                      而 `paramName` `{name}` 指向下标 {name_matches:?}"
-                ),
-                serde_json::json!({
-                    "field": PARAM_NAME_FIELD,
+                ), "field": PARAM_NAME_FIELD,
                     "reason": "paramNameIndexMismatch",
                     "trackId": track_text,
                     "slotIndex": slot_index,
@@ -767,9 +728,7 @@ pub fn resolve_device_param_address(
                     "paramNameIndices": name_matches,
                     "availableParamNames": names,
                     "hint": "`paramIndex` 与 `paramName` 并存时必须指向同一个参数; \
-                             只保留一个即可",
-                }),
-            ))
+                             只保留一个即可",))
         }
     }
 }
@@ -990,12 +949,9 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
     );
     if items.len() > MAX_READ_TICKS {
         let actual = items.len();
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "`ticks` 最多 {MAX_READ_TICKS} 个 (实际 {actual}) —— 一次读几万个值会撑爆 Agent 上下文"
-            ),
-            serde_json::json!({ "field": "ticks", "limit": MAX_READ_TICKS, "actual": actual }),
-        ));
+            ), "field": "ticks", "limit": MAX_READ_TICKS, "actual": actual));
     }
     let mut ticks = Vec::with_capacity(items.len());
     for item in items {
@@ -1026,22 +982,17 @@ fn tick_fault(
     if let Some(point) = template.get_mut("point").and_then(Value::as_object_mut) {
         point.insert("tick".to_owned(), Value::from(0));
     }
-    Fault::invalid_param(
-        message,
-        serde_json::json!({
-            "field": "point.tick",
-            "reason": reason,
-            "received": received,
-            "min": 0,
-            "max": max,
-            "expected": expected,
-            "nextStep": {
-                "tool": "yeban_edit_automation",
-                "arguments": Value::Object(template),
-                "action": "把 point.tick 改到 0..=18446744073709551615 范围内后重试"
-            }
-        }),
-    )
+    fault_json!(invalid_param, message, "field": "point.tick",
+    "reason": reason,
+    "received": received,
+    "min": 0,
+    "max": max,
+    "expected": expected,
+    "nextStep": {
+        "tool": "yeban_edit_automation",
+        "arguments": Value::Object(template),
+        "action": "把 point.tick 改到 0..=18446744073709551615 范围内后重试"
+    })
 }
 
 /// 解析 `point.tick`：区分非数字、负数、非整数与超出 u64 上限四类失败。
@@ -1168,12 +1119,9 @@ fn parse_point(
         )
     })?;
     let tick = parse_point_tick(arguments, object.get("tick"))?;
-    let value = object.get("value").and_then(Value::as_f64).ok_or_else(|| {
-        Fault::invalid_param(
-            "`point.value` 必须是数字",
-            serde_json::json!({ "field": "point.value" }),
-        )
-    })?;
+    let value = object.get("value").and_then(Value::as_f64).ok_or_else(
+        || fault_json!(invalid_param, "`point.value` 必须是数字", "field": "point.value"),
+    )?;
     // f64 → f32: 值域校验在下一条, 这里只做宽度转换。
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
@@ -1194,15 +1142,12 @@ fn parse_point(
     if let Some((min, max)) = domain
         && (value < min || value > max)
     {
-        return Err(Fault::out_of_range(
-            format!("`point.value` {value} 越出本泳道的有效取值域 [{min}, {max}]"),
-            serde_json::json!({
-                "field": "point.value",
+        return Err(
+            fault_json!(out_of_range, format!("`point.value` {value} 越出本泳道的有效取值域 [{min}, {max}]"), "field": "point.value",
                 "value": value,
                 "domainMin": min,
-                "domainMax": max,
-            }),
-        ));
+                "domainMax": max,),
+        );
     }
     let curve = parse_curve(object.get("curve"), "point")?;
     let point_id = match arguments.get("pointId") {
@@ -1287,14 +1232,11 @@ pub fn apply(
             .ok_or_else(super::no_active_project)?;
         let actual = digest_of(project)?;
         if edit.digest_after.as_deref() != Some(actual.as_str()) {
-            return Err(Fault::conflict(
-                "自动化写入后的工程摘要与只读规划的预测不一致 (预览会撒谎)",
-                serde_json::json!({
-                    "predicted": edit.digest_after.clone(),
+            return Err(
+                fault_json!(conflict, "自动化写入后的工程摘要与只读规划的预测不一致 (预览会撒谎)", "predicted": edit.digest_after.clone(),
                     "actual": actual,
-                    "commit": commit.to_canonical_string(),
-                }),
-            ));
+                    "commit": commit.to_canonical_string(),),
+            );
         }
         // 读数同样重算一遍（不是把预览照抄回来）：真做的 `valuesAfter` 必须是
         // **在真实工程上**用唯一求值入口重新读出来的，并且与预测逐项相同。
@@ -1307,14 +1249,11 @@ pub fn apply(
                 actual_readings.push(AutomationReading::read(project, &edit.target, *tick)?);
             }
             if &actual_readings != predicted {
-                return Err(Fault::conflict(
-                    "自动化写入后的读数与只读规划的预测不一致 (预览会撒谎)",
-                    serde_json::json!({
-                        "predicted": predicted.iter().map(|r| r.to_value()).collect::<Vec<_>>(),
+                return Err(
+                    fault_json!(conflict, "自动化写入后的读数与只读规划的预测不一致 (预览会撒谎)", "predicted": predicted.iter().map(|r| r.to_value()).collect::<Vec<_>>(),
                         "actual": actual_readings.iter().map(|r| r.to_value()).collect::<Vec<_>>(),
-                        "commit": commit.to_canonical_string(),
-                    }),
-                ));
+                        "commit": commit.to_canonical_string(),),
+                );
             }
         }
     }
