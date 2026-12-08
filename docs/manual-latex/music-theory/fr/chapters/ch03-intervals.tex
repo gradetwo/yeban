@@ -84,7 +84,7 @@ Les intervalles supérieurs à une octave sont composés : une neuvième est une
 La consonance et la dissonance sont des catégories d'écoute, et non des jugements moraux. Une convention commune:
 
 \begin{itemize}
-\item \textbf{Consonance parfaite}: unison parfait, octave, cinquième; le quatrième parfait est traditionnellement classé comme une parfaite consonance, mais dans l'écoute/l'orchestration moderne, il est parfois entendu comme un «quartier sensible», selon le contexte.
+\item \textbf{Consonance parfaite}: unison parfait, octave, quinte; la quarte parfaite n'est pas une consonance parfaite inconditionnelle : dans la tradition du contrepoint strict, elle est traitée comme dissonante lorsqu'elle sonne au-dessus de la basse, tandis que dans l'écoute et l'orchestration modernes, selon la disposition des voix et le contexte, elle peut être perçue comme consonant. Elle est classée ici avec les consonances parfaites par convention pratique, mais cette classification dépend du contexte.
 \item \textbf{Consonance par imperfection}: majeures/mineures tierces et sixtes. Ils portent plus de couleur que des consonances parfaites mais se mélangent toujours facilement.
 \item \textbf{Dissonance}: secondes, septièmes et tritone. Ils créent des tensions qui veulent généralement une résolution, ou sont délibérément soutenues.
 \end{itemize}
@@ -141,9 +141,9 @@ Lorsque vous chantez, passez de racine en cible avec un solfège mobile ou fixe,
 \section{Comment faire en Yeban}
 
 \begin{enumerate}
-  \item Ouvrir le rouleau de piano (\texttt{P}/\texttt{F7}) et écrire une note sur la ligne C4, puis une autre sur E4. Les rangées adjacentes sont des demi-tonnes, de sorte que la distance de la rangée est le nombre de demi-tonnes : C4 à E4 est quatre rangées.
+  \item Appuyez sur \texttt{P} pour ouvrir le rouleau de piano : le panneau inférieur s'ouvre et bascule sur l'onglet du rouleau. Si le panneau est déjà visible, \texttt{F7} sélectionne l'onglet du rouleau, mais \texttt{F7} seul ne l'ouvre pas lorsqu'il est masqué. Écrivez une note sur la ligne C4, puis une autre sur E4. Les rangées adjacentes sont des demi-tons, de sorte que la distance entre les rangées est le nombre de demi-tons : de C4 à E4, quatre rangées.
   \item Pour un intervalle mélodique, compresser les deux notes dans le temps; pour un intervalle harmonique, mettre sur le même rythme. Appuyez sur \texttt{Space} et d'abord jugez ``consonant/dissonant'', puis vérifiez la distance de ligne par rapport au nom de l'intervalle.
-  \item Sélectionnez E4 : utilisez \texttt{↓} pour baisser E4 d'un demi-ton vers E\flatsym4, ce qui donne C4--E\flatsym4 (tierce mineure) ; en repartant de E4, utilisez \texttt{↑} pour la monter d'un demi-ton vers F4, ce qui donne C4--F4 (quarte parfaite). Chaque demi-ton peut changer la qualité de majeur à mineur, ou de parfait à augmenté/diminué ; \texttt{Shift+↓}/\texttt{Shift+↑} déplacent d'une octave. Essayez les deux et écoutez.
+  \item Sélectionnez la note supérieure. \texttt{↓} l'abaisse d'un demi-ton et \texttt{↑} l'élève d'un demi-ton (\texttt{Shift+↓}/\texttt{Shift+↑} la déplacent d'une octave). Utilisez \texttt{↓} pour transformer C4--E4 en C4--E\flatsym4 (tierce mineure), puis \texttt{↑} pour transformer C4--E4 en C4--F4 (quarte parfaite), et écoutez. Chaque demi-ton peut changer la qualité de majeur à mineur, ou de parfait à augmenté/diminué.
   \item Inverser : sélectionnez le C4 inférieur et appuyez sur \texttt{Shift+↑} pour l'élever d'une octave à C5; le C4--E4 devient E4--C5 (sixième mineure), et la distance de ligne va de 4 à 8, confirmant «quantités ajoutées à 9.»
   \item Pour un entraînement plus fin de l'oreille, utiliser A4 = 440 Hz comme référence et comparer la cible à A4; ne pas juger de la mémoire sans étalonner le tempo et la surveillance.
 \end{enumerate}
@@ -171,8 +171,8 @@ Lorsque vous chantez, passez de racine en cible avec un solfège mobile ou fixe,
 \emph{answer:} Une demi-tonne; C4-A4 est une sixte majeure (9 demi-tonnes), C4--A\flatsym4 une sixte mineure (8 demi-tonnes).
 \item Qu'est-ce qu'une tierce majeure se retourne vers, et comment les demi-tones changent-ils ?\\
 \emph{answer:} Une sixte mineure; quatre demi-tonnes deviennent huit.
-\item Pourquoi une quarte et une quinte sont augmentées sont-ils identiques, mais ne peuvent-ils pas être librement échangés en notation ?\\
-\emph{answer:} Dans un tempérament égal, ils sont enharmoniques (deux six semi-tonnes), mais leur notation, leur fonction et leur direction de résolution diffèrent; l'échange change la signification harmonique.
+\item Pourquoi une quarte augmentée et une quinte diminuée sont-elles identiques, mais ne peuvent-elles pas être librement échangées en notation ?\\
+\emph{answer:} Dans le tempérament égal, elles sont enharmoniques (six demi-tons chacune), mais leur notation, leur fonction et leur direction de résolution diffèrent; l'échange change la signification harmonique.
 \item Dans Yeban, écrivez C4--E4 et écoutez l'intervalle harmonique; puis baissez E4 à E\flatsym4 et entendez la différence de couleur entre les tierces majeures et mineures.\\
 \emph{Hint:} Alignez les lignes C4 et E4 et confirmez une distance de quatre rangées; après abaissement, la distance devient trois.
 \end{enumerate}
@@ -185,7 +185,7 @@ Lorsque vous chantez, passez de racine en cible avec un solfège mobile ou fixe,
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
 \toprule
-Section & Ancre d'aide & Note \\
+Section & Ancre d'aide (externe, à raccorder) & Note \\
 \midrule
 \endhead
 Demi-tonne et distance des intervalles & \texttt{music-theory-semitone-distance} & Figure 3-1 \\
@@ -198,6 +198,8 @@ Exercices & \texttt{music-theory-ch3-practice} & réponses ci-dessus \\
 \bottomrule
 \end{longtable}
 \end{center}
+
+Les sept ancres ci-dessus sont enregistrées comme des aides externes, sans chapitre ni entrée associés ; elles restent à raccorder à l'aide intégrée.
 
 \section*{Lectures complémentaires}
 \begin{itemize}
