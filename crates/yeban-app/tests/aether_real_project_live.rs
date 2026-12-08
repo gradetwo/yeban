@@ -803,7 +803,11 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
     );
     ui.set_selected_clip_ulid("".into());
 
-    // [N2 & N4] 在新选中轨建片段后写越界低音 row=48 (pitch=36) / step=80 (start_tick=19200)
+    // [N2 & N4] 在新选中轨建片段后写越界低音 row=48 / step=80 (start_tick=19200)。
+    // N4 的 pitch 跟卷帘当前窗口走：T-FIX-2005610 起行号→音高用
+    // pitch_for_roll_row_with_base(row, roll_base_pitch)，不再是固定 84 基
+    // （84 - 48 = 36 是旧口径）。此处作用域是新建空轨（无音符），窗口回
+    // 中性 base=60，故 row 48 → 60 + 15 - 48 = 27，仍低于 69。
     ui.invoke_clip_create();
     let new_clip_id = undo.try_project().unwrap().tracks[&new_track_id]
         .clips
@@ -832,9 +836,19 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         .collect();
     assert_eq!(created_notes.len(), 1, "[N2] 必须写入当前选中轨新建片段");
     let created_note_id = created_notes[0].id;
+    // 与卷帘当前窗口的行号换算一致（T-FIX-2005610 后不再是固定 84 基）。
+    let expected_pitch = yeban_app::bridge::pitch_for_roll_row_with_base(
+        48,
+        u8::try_from(ui.get_roll_base_pitch()).expect("卷帘 base 应在合法音高内"),
+    )
+    .expect("row 48 应在合法音高内");
     assert_eq!(
-        created_notes[0].pitch, 36,
-        "[N4] 应支持低于 69 的低音区 pitch=36"
+        created_notes[0].pitch, expected_pitch,
+        "[N4] 写音符的音高必须与卷帘当前窗口的行号换算一致"
+    );
+    assert!(
+        expected_pitch < 69,
+        "[N4] 应支持低于 69 的低音区，实测 {expected_pitch}"
     );
     assert_eq!(
         created_notes[0].start_tick, 19200,
