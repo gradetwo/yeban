@@ -507,6 +507,10 @@ pub struct ShapingEq {
     mid: Biquad,
     mid2: Biquad,
     high: Biquad,
+    low_key: [u32; 3],
+    mid_key: [u32; 4],
+    mid2_key: [u32; 4],
+    high_key: [u32; 3],
 }
 
 impl ShapingEq {
@@ -527,6 +531,10 @@ impl ShapingEq {
             mid: Biquad::identity(),
             mid2: Biquad::identity(),
             high: Biquad::identity(),
+            low_key: [0; 3],
+            mid_key: [0; 4],
+            mid2_key: [0; 4],
+            high_key: [0; 3],
         }
     }
 
@@ -557,47 +565,63 @@ impl ShapingEq {
         {
             return;
         }
+        let low_gain = clamp_or(params.low_gain, -18.0, 18.0, 0.0);
+        let mid_gain = clamp_or(params.mid_gain, -18.0, 18.0, 0.0);
+        let mid2_gain = clamp_or(params.mid2_gain, -18.0, 18.0, 0.0);
+        let high_gain = clamp_or(params.high_gain, -18.0, 18.0, 0.0);
+        let low_active = low_gain != 0.0 || !self.low.is_state_zero();
+        let mid_active = mid_gain != 0.0 || !self.mid.is_state_zero();
+        let mid2_active = mid2_gain != 0.0 || !self.mid2.is_state_zero();
+        let high_active = high_gain != 0.0 || !self.high.is_state_zero();
+        if !low_active && !mid_active && !mid2_active && !high_active {
+            for (l, r) in left[..frames].iter_mut().zip(right[..frames].iter_mut()) {
+                *l = finite_or_zero(*l);
+                *r = finite_or_zero(*r);
+            }
+            return;
+        }
         let sample_rate = sanitise_sample_rate(sample_rate);
+        let sr_bits = sample_rate.to_bits();
         for (l, r) in left[..frames].iter_mut().zip(right[..frames].iter_mut()) {
             *l = finite_or_zero(*l);
             *r = finite_or_zero(*r);
         }
-        let low_gain = clamp_or(params.low_gain, -18.0, 18.0, 0.0);
-        if low_gain != 0.0 || !self.low.is_state_zero() {
-            self.low.low_shelf(
-                sample_rate,
-                clamp_or(params.low_freq, 20.0, 1000.0, 200.0),
-                low_gain,
-            );
+        if low_active {
+            let freq = clamp_or(params.low_freq, 20.0, 1000.0, 200.0);
+            let key = [sr_bits, freq.to_bits(), low_gain.to_bits()];
+            if self.low_key != key {
+                self.low.low_shelf(sample_rate, freq, low_gain);
+                self.low_key = key;
+            }
             self.low.process_in_place(left, right, frames);
         }
-        let mid_gain = clamp_or(params.mid_gain, -18.0, 18.0, 0.0);
-        if mid_gain != 0.0 || !self.mid.is_state_zero() {
-            self.mid.peaking(
-                sample_rate,
-                clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0),
-                clamp_or(params.mid_q, 0.3, 6.0, 0.9),
-                mid_gain,
-            );
+        if mid_active {
+            let freq = clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0);
+            let q = clamp_or(params.mid_q, 0.3, 6.0, 0.9);
+            let key = [sr_bits, freq.to_bits(), q.to_bits(), mid_gain.to_bits()];
+            if self.mid_key != key {
+                self.mid.peaking(sample_rate, freq, q, mid_gain);
+                self.mid_key = key;
+            }
             self.mid.process_in_place(left, right, frames);
         }
-        let mid2_gain = clamp_or(params.mid2_gain, -18.0, 18.0, 0.0);
-        if mid2_gain != 0.0 || !self.mid2.is_state_zero() {
-            self.mid2.peaking(
-                sample_rate,
-                clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
-                clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
-                mid2_gain,
-            );
+        if mid2_active {
+            let freq = clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0);
+            let q = clamp_or(params.mid2_q, 0.3, 6.0, 0.9);
+            let key = [sr_bits, freq.to_bits(), q.to_bits(), mid2_gain.to_bits()];
+            if self.mid2_key != key {
+                self.mid2.peaking(sample_rate, freq, q, mid2_gain);
+                self.mid2_key = key;
+            }
             self.mid2.process_in_place(left, right, frames);
         }
-        let high_gain = clamp_or(params.high_gain, -18.0, 18.0, 0.0);
-        if high_gain != 0.0 || !self.high.is_state_zero() {
-            self.high.high_shelf(
-                sample_rate,
-                clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
-                high_gain,
-            );
+        if high_active {
+            let freq = clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0);
+            let key = [sr_bits, freq.to_bits(), high_gain.to_bits()];
+            if self.high_key != key {
+                self.high.high_shelf(sample_rate, freq, high_gain);
+                self.high_key = key;
+            }
             self.high.process_in_place(left, right, frames);
         }
     }

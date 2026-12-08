@@ -769,35 +769,18 @@ impl ChannelStrip {
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
             let end = start + n;
-            for (l, r) in left[start..end]
-                .iter_mut()
-                .zip(right[start..end].iter_mut())
-            {
-                let (l_in, r_in) = self.observe_input(*l, *r);
-                *l = l_in * self.input_gain;
-                *r = r_in * self.input_gain;
-            }
+            let l_chunk = &mut left[start..end];
+            let r_chunk = &mut right[start..end];
+            self.observe_input_block(l_chunk, r_chunk);
             if !self.params.hpf.is_bypassed() {
-                self.hpf_l
-                    .process_in_place(&mut left[start..end], &mut right[start..end], n);
+                self.hpf_l.process_in_place(l_chunk, r_chunk, n);
             }
             if self.params.eq_enabled {
-                self.eq.process_in_place(
-                    &mut left[start..end],
-                    &mut right[start..end],
-                    self.params.eq,
-                    self.sample_rate,
-                );
+                self.eq
+                    .process_in_place(l_chunk, r_chunk, self.params.eq, self.sample_rate);
             }
-            self.apply_dyn_eq(&mut left[start..end], &mut right[start..end], n);
-            for (l, r) in left[start..end]
-                .iter_mut()
-                .zip(right[start..end].iter_mut())
-            {
-                let (out_l, out_r) = self.render_frame(*l, *r);
-                *l = out_l;
-                *r = out_r;
-            }
+            self.apply_dyn_eq(l_chunk, r_chunk, n);
+            self.process_stereo_post_dyn_eq(l_chunk, r_chunk, None);
             start = end;
         }
         if frames > 0
@@ -828,50 +811,127 @@ impl ChannelStrip {
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
             let end = start + n;
-            for (l, r) in left[start..end]
-                .iter_mut()
-                .zip(right[start..end].iter_mut())
-            {
-                let (l_in, r_in) = self.observe_input(*l, *r);
-                *l = l_in * self.input_gain;
-                *r = r_in * self.input_gain;
-            }
+            let l_chunk = &mut left[start..end];
+            let r_chunk = &mut right[start..end];
+            self.observe_input_block(l_chunk, r_chunk);
             if !self.params.hpf.is_bypassed() {
-                self.hpf_l
-                    .process_in_place(&mut left[start..end], &mut right[start..end], n);
+                self.hpf_l.process_in_place(l_chunk, r_chunk, n);
             }
             if self.params.eq_enabled {
-                self.eq.process_in_place(
-                    &mut left[start..end],
-                    &mut right[start..end],
-                    self.params.eq,
-                    self.sample_rate,
-                );
+                self.eq
+                    .process_in_place(l_chunk, r_chunk, self.params.eq, self.sample_rate);
             }
             self.apply_dyn_eq_keyed(
-                &mut left[start..end],
-                &mut right[start..end],
+                l_chunk,
+                r_chunk,
                 &key_left[start..end],
                 &key_right[start..end],
                 n,
             );
-            for (index, (l, r)) in left[start..end]
-                .iter_mut()
-                .zip(right[start..end].iter_mut())
-                .enumerate()
-            {
-                let (out_l, out_r) = self.render_frame_with_key(
-                    *l,
-                    *r,
-                    key_left[start + index],
-                    key_right[start + index],
-                );
-                *l = out_l;
-                *r = out_r;
-            }
+            self.process_stereo_post_dyn_eq(
+                l_chunk,
+                r_chunk,
+                Some((&key_left[start..end], &key_right[start..end])),
+            );
             start = end;
         }
         frames
+    }
+
+    /// ① 块级输入清洗 + 输入计量 + 输入增益（与逐帧 `observe_input` + `* input_gain` 逐位一致）。
+    #[inline]
+    fn observe_input_block(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let input_gain = self.input_gain;
+        let mut peak = self.input_peak;
+        let mut ms = self.input_mean_square;
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let l = sanitize_sample(*l_slot);
+            let r = sanitize_sample(*r_slot);
+            let p = l.abs().max(r.abs());
+            if p > peak {
+                peak = p;
+            }
+            ms += f64::from((l * l).max(r * r));
+            *l_slot = l * input_gain;
+            *r_slot = r * input_gain;
+        }
+        self.input_peak = peak;
+        self.input_mean_square = ms;
+        self.frames = self.frames.saturating_add(left.len() as u64);
+    }
+
+    /// 块级执行动态 EQ 之后的全部立体声级：滤波 → 压缩 → 宽度 → M/S 中频 → mono-maker → 输出增益与计量。
+    fn process_stereo_post_dyn_eq(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: Option<(&[f32], &[f32])>,
+    ) {
+        let n = left.len();
+        if self.params.filter_enabled {
+            LadderFilter::process_stereo_block(&mut self.filter_l, &mut self.filter_r, left, right);
+        }
+        if self.params.compressor_enabled {
+            match key {
+                Some((kl, kr)) => self
+                    .compressor
+                    .process_stereo_with_key_block(left, right, kl, kr),
+                None => self.compressor.process_stereo_block(left, right),
+            }
+        }
+        let width = self.params.width;
+        if width != 1.0 {
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let l = *l_slot;
+                let r = *r_slot;
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r) * width;
+                *l_slot = mid + side;
+                *r_slot = mid - side;
+            }
+        }
+        if self.params.ms_mid_gain_db != 0.0 {
+            let mut mid_buf = [0.0f32; EQ_CHUNK_FRAMES];
+            let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
+            for i in 0..n {
+                mid_buf[i] = 0.5 * (left[i] + right[i]);
+                side_buf[i] = 0.5 * (left[i] - right[i]);
+            }
+            self.ms_mid.process_mono_in_place(&mut mid_buf, n);
+            for i in 0..n {
+                left[i] = mid_buf[i] + side_buf[i];
+                right[i] = mid_buf[i] - side_buf[i];
+            }
+        }
+        if self.params.mono_below_hz > MONO_BELOW_BYPASS_HZ {
+            let mut mid_buf = [0.0f32; EQ_CHUNK_FRAMES];
+            let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
+            for i in 0..n {
+                mid_buf[i] = 0.5 * (left[i] + right[i]);
+                side_buf[i] = 0.5 * (left[i] - right[i]);
+            }
+            self.side_hp.process_mono_in_place(&mut side_buf, n);
+            for i in 0..n {
+                left[i] = mid_buf[i] + side_buf[i];
+                right[i] = mid_buf[i] - side_buf[i];
+            }
+        }
+        let output_gain = self.output_gain;
+        let mut out_peak = self.output_peak;
+        let mut out_ms = self.output_mean_square;
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let l = finite_or_zero(*l_slot * output_gain);
+            let r = finite_or_zero(*r_slot * output_gain);
+            let p = l.abs().max(r.abs());
+            if p > out_peak {
+                out_peak = p;
+            }
+            out_ms += f64::from((l * l).max(r * r));
+            *l_slot = l;
+            *r_slot = r;
+        }
+        self.output_peak = out_peak;
+        self.output_mean_square = out_ms;
     }
 
     /// 原地处理一个单声道块，返回处理的样本数。

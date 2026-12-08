@@ -180,46 +180,214 @@ impl LadderFilter {
         }
         let g = self.coeff;
         let one_minus_g = 1.0 - g;
-        let g2 = g * g;
-        let g3 = g2 * g;
-        let g4 = g3 * g;
         let feedback = self.feedback;
-        let inv_denom = 1.0 / (1.0 + feedback * g4);
         let drive = self.drive;
         let makeup = self.makeup;
         let drive_active = drive > 1.0001;
         let mut st = self.state;
-        for sample in buffer.iter_mut() {
-            let input = finite_or_zero(*sample);
-            let x = if drive_active {
-                pade_saturate(input * drive) * makeup
-            } else {
-                input
-            };
-            let b0 = one_minus_g * st[0];
-            let b1 = one_minus_g * st[1];
-            let b2 = one_minus_g * st[2];
-            let b3 = one_minus_g * st[3];
-            let state_sum = g3 * b0 + g2 * b1 + g * b2 + b3;
-            let u = (x - feedback * state_sum) * inv_denom;
-            let y0 = g * u + b0;
-            st[0] = 2.0 * y0 - st[0];
-            let y1 = g * y0 + b1;
-            st[1] = 2.0 * y1 - st[1];
-            let y2 = g * y1 + b2;
-            st[2] = 2.0 * y2 - st[2];
-            let y3 = g * y2 + b3;
-            st[3] = 2.0 * y3 - st[3];
-            if st[0].abs() < DENORMAL_FLOOR
-                && st[1].abs() < DENORMAL_FLOOR
-                && st[2].abs() < DENORMAL_FLOOR
-                && st[3].abs() < DENORMAL_FLOOR
-            {
-                st = [0.0; 4];
+        if feedback == 0.0 && !drive_active {
+            for sample in buffer.iter_mut() {
+                let x = finite_or_zero(*sample);
+                let b0 = one_minus_g * st[0];
+                let b1 = one_minus_g * st[1];
+                let b2 = one_minus_g * st[2];
+                let b3 = one_minus_g * st[3];
+                let y0 = g * x + b0;
+                st[0] = 2.0 * y0 - st[0];
+                let y1 = g * y0 + b1;
+                st[1] = 2.0 * y1 - st[1];
+                let y2 = g * y1 + b2;
+                st[2] = 2.0 * y2 - st[2];
+                let y3 = g * y2 + b3;
+                st[3] = 2.0 * y3 - st[3];
+                if st[0].abs() < DENORMAL_FLOOR
+                    && st[1].abs() < DENORMAL_FLOOR
+                    && st[2].abs() < DENORMAL_FLOOR
+                    && st[3].abs() < DENORMAL_FLOOR
+                {
+                    st = [0.0; 4];
+                }
+                *sample = bounded_saturate(y3) * PASSBAND_TRIM;
             }
-            *sample = bounded_saturate(y3) * PASSBAND_TRIM;
+        } else {
+            let g2 = g * g;
+            let g3 = g2 * g;
+            let g4 = g3 * g;
+            let inv_denom = 1.0 / (1.0 + feedback * g4);
+            for sample in buffer.iter_mut() {
+                let input = finite_or_zero(*sample);
+                let x = if drive_active {
+                    pade_saturate(input * drive) * makeup
+                } else {
+                    input
+                };
+                let b0 = one_minus_g * st[0];
+                let b1 = one_minus_g * st[1];
+                let b2 = one_minus_g * st[2];
+                let b3 = one_minus_g * st[3];
+                let state_sum = g3 * b0 + g2 * b1 + g * b2 + b3;
+                let u = (x - feedback * state_sum) * inv_denom;
+                let y0 = g * u + b0;
+                st[0] = 2.0 * y0 - st[0];
+                let y1 = g * y0 + b1;
+                st[1] = 2.0 * y1 - st[1];
+                let y2 = g * y1 + b2;
+                st[2] = 2.0 * y2 - st[2];
+                let y3 = g * y2 + b3;
+                st[3] = 2.0 * y3 - st[3];
+                if st[0].abs() < DENORMAL_FLOOR
+                    && st[1].abs() < DENORMAL_FLOOR
+                    && st[2].abs() < DENORMAL_FLOOR
+                    && st[3].abs() < DENORMAL_FLOOR
+                {
+                    st = [0.0; 4];
+                }
+                *sample = bounded_saturate(y3) * PASSBAND_TRIM;
+            }
         }
         self.state = st;
+    }
+
+    /// 立体声同参数块处理（供 `ChannelStrip` 使用，与逐帧调用 `process` 逐位等价）。
+    pub(crate) fn process_stereo_block(
+        left_f: &mut Self,
+        right_f: &mut Self,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let g = left_f.coeff;
+        let one_minus_g = 1.0 - g;
+        let feedback = left_f.feedback;
+        let drive = left_f.drive;
+        let makeup = left_f.makeup;
+        let drive_active = drive > 1.0001;
+        let mut sl = left_f.state;
+        let mut sr = right_f.state;
+
+        if feedback == 0.0 && !drive_active {
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let xl = finite_or_zero(*l_slot);
+                let xr = finite_or_zero(*r_slot);
+
+                let lb0 = one_minus_g * sl[0];
+                let lb1 = one_minus_g * sl[1];
+                let lb2 = one_minus_g * sl[2];
+                let lb3 = one_minus_g * sl[3];
+                let ly0 = g * xl + lb0;
+                sl[0] = 2.0 * ly0 - sl[0];
+                let ly1 = g * ly0 + lb1;
+                sl[1] = 2.0 * ly1 - sl[1];
+                let ly2 = g * ly1 + lb2;
+                sl[2] = 2.0 * ly2 - sl[2];
+                let ly3 = g * ly2 + lb3;
+                sl[3] = 2.0 * ly3 - sl[3];
+                if sl[0].abs() < DENORMAL_FLOOR
+                    && sl[1].abs() < DENORMAL_FLOOR
+                    && sl[2].abs() < DENORMAL_FLOOR
+                    && sl[3].abs() < DENORMAL_FLOOR
+                {
+                    sl = [0.0; 4];
+                }
+                *l_slot = bounded_saturate(ly3) * PASSBAND_TRIM;
+
+                let rb0 = one_minus_g * sr[0];
+                let rb1 = one_minus_g * sr[1];
+                let rb2 = one_minus_g * sr[2];
+                let rb3 = one_minus_g * sr[3];
+                let ry0 = g * xr + rb0;
+                sr[0] = 2.0 * ry0 - sr[0];
+                let ry1 = g * ry0 + rb1;
+                sr[1] = 2.0 * ry1 - sr[1];
+                let ry2 = g * ry1 + rb2;
+                sr[2] = 2.0 * ry2 - sr[2];
+                let ry3 = g * ry2 + rb3;
+                sr[3] = 2.0 * ry3 - sr[3];
+                if sr[0].abs() < DENORMAL_FLOOR
+                    && sr[1].abs() < DENORMAL_FLOOR
+                    && sr[2].abs() < DENORMAL_FLOOR
+                    && sr[3].abs() < DENORMAL_FLOOR
+                {
+                    sr = [0.0; 4];
+                }
+                *r_slot = bounded_saturate(ry3) * PASSBAND_TRIM;
+            }
+        } else {
+            let g2 = g * g;
+            let g3 = g2 * g;
+            let g4 = g3 * g;
+            let denom = 1.0 + feedback * g4;
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let in_l = finite_or_zero(*l_slot);
+                let in_r = finite_or_zero(*r_slot);
+                let xl = if drive_active {
+                    pade_saturate(in_l * drive) * makeup
+                } else {
+                    in_l
+                };
+                let xr = if drive_active {
+                    pade_saturate(in_r * drive) * makeup
+                } else {
+                    in_r
+                };
+
+                let lb0 = one_minus_g * sl[0];
+                let lb1 = one_minus_g * sl[1];
+                let lb2 = one_minus_g * sl[2];
+                let lb3 = one_minus_g * sl[3];
+                let lu = if feedback == 0.0 {
+                    xl
+                } else {
+                    let state_sum = g3 * lb0 + g2 * lb1 + g * lb2 + lb3;
+                    (xl - feedback * state_sum) / denom
+                };
+                let ly0 = g * lu + lb0;
+                sl[0] = 2.0 * ly0 - sl[0];
+                let ly1 = g * ly0 + lb1;
+                sl[1] = 2.0 * ly1 - sl[1];
+                let ly2 = g * ly1 + lb2;
+                sl[2] = 2.0 * ly2 - sl[2];
+                let ly3 = g * ly2 + lb3;
+                sl[3] = 2.0 * ly3 - sl[3];
+                if sl[0].abs() < DENORMAL_FLOOR
+                    && sl[1].abs() < DENORMAL_FLOOR
+                    && sl[2].abs() < DENORMAL_FLOOR
+                    && sl[3].abs() < DENORMAL_FLOOR
+                {
+                    sl = [0.0; 4];
+                }
+                *l_slot = bounded_saturate(ly3) * PASSBAND_TRIM;
+
+                let rb0 = one_minus_g * sr[0];
+                let rb1 = one_minus_g * sr[1];
+                let rb2 = one_minus_g * sr[2];
+                let rb3 = one_minus_g * sr[3];
+                let ru = if feedback == 0.0 {
+                    xr
+                } else {
+                    let state_sum = g3 * rb0 + g2 * rb1 + g * rb2 + rb3;
+                    (xr - feedback * state_sum) / denom
+                };
+                let ry0 = g * ru + rb0;
+                sr[0] = 2.0 * ry0 - sr[0];
+                let ry1 = g * ry0 + rb1;
+                sr[1] = 2.0 * ry1 - sr[1];
+                let ry2 = g * ry1 + rb2;
+                sr[2] = 2.0 * ry2 - sr[2];
+                let ry3 = g * ry2 + rb3;
+                sr[3] = 2.0 * ry3 - sr[3];
+                if sr[0].abs() < DENORMAL_FLOOR
+                    && sr[1].abs() < DENORMAL_FLOOR
+                    && sr[2].abs() < DENORMAL_FLOOR
+                    && sr[3].abs() < DENORMAL_FLOOR
+                {
+                    sr = [0.0; 4];
+                }
+                *r_slot = bounded_saturate(ry3) * PASSBAND_TRIM;
+            }
+        }
+
+        left_f.state = sl;
+        right_f.state = sr;
     }
 
     /// 四级状态全部进入次正规数区间之前主动归零 [ARCH-RT-003]。

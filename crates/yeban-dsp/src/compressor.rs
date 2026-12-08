@@ -407,6 +407,121 @@ impl Compressor {
         self.advance(ms_in)
     }
 
+    /// 通道条用立体声块原地压缩（寄存器驻留弹道状态，与逐帧 `process_gain` 逐位一致）。
+    #[inline]
+    pub(crate) fn process_stereo_block(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let params = self.params;
+        let alpha_detector = self.alpha_detector;
+        let alpha_attack = self.alpha_attack;
+        let alpha_release = self.alpha_release;
+        let knee_low_power = self.knee_low_power;
+        let makeup_gain = self.makeup_gain;
+        let mut mean_square = self.mean_square;
+        let mut gain_lin = self.gain_lin;
+        let mut min_gain_lin = self.min_gain_lin;
+        let mut max_reduction_db = self.max_reduction_db;
+        let mut reductions = self.reductions;
+        let mut processed = self.processed;
+
+        if params.ratio <= 1.0 && gain_lin == 1.0 {
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let l = finite_or_zero(*l_slot);
+                let r = finite_or_zero(*r_slot);
+                let ms_in = (l * l).max(r * r);
+                let ms = mean_square + alpha_detector * (ms_in - mean_square);
+                mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
+                    ms
+                } else {
+                    0.0
+                };
+                processed = processed.saturating_add(1);
+                if makeup_gain != 1.0 {
+                    *l_slot *= makeup_gain;
+                    *r_slot *= makeup_gain;
+                }
+            }
+        } else {
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let l = finite_or_zero(*l_slot);
+                let r = finite_or_zero(*r_slot);
+                let ms_in = (l * l).max(r * r);
+                let ms = mean_square + alpha_detector * (ms_in - mean_square);
+                mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
+                    ms
+                } else {
+                    0.0
+                };
+                let ms_clamped = mean_square.max(POWER_FLOOR);
+                let target_gain = if params.ratio <= 1.0 || ms_clamped <= knee_low_power {
+                    1.0
+                } else {
+                    let level_db = 10.0 * libm::log10f(ms_clamped);
+                    let target_gain_db = gain_db_for(level_db, params);
+                    if target_gain_db == 0.0 {
+                        1.0
+                    } else {
+                        db_to_gain(target_gain_db)
+                    }
+                };
+                let alpha_gain = if target_gain < gain_lin {
+                    alpha_attack
+                } else {
+                    alpha_release
+                };
+                let next_gain = gain_lin + alpha_gain * (target_gain - gain_lin);
+                gain_lin = if next_gain.is_finite() {
+                    let clamped = next_gain.clamp(0.0, 1.0);
+                    if target_gain == 1.0 && clamped == gain_lin {
+                        1.0
+                    } else {
+                        clamped
+                    }
+                } else {
+                    0.0
+                };
+                if gain_lin < min_gain_lin {
+                    min_gain_lin = gain_lin;
+                    max_reduction_db = -crate::math::gain_to_db(gain_lin);
+                }
+                if gain_lin < 1.0 {
+                    reductions = reductions.saturating_add(1);
+                }
+                processed = processed.saturating_add(1);
+                let gain = gain_lin * makeup_gain;
+                *l_slot *= gain;
+                *r_slot *= gain;
+            }
+        }
+
+        self.mean_square = mean_square;
+        self.gain_lin = gain_lin;
+        self.min_gain_lin = min_gain_lin;
+        self.max_reduction_db = max_reduction_db;
+        self.reductions = reductions;
+        self.processed = processed;
+    }
+
+    /// 通道条用键控立体声块原地压缩（与逐帧 `process_gain_with_key` 逐位一致）。
+    #[inline]
+    pub(crate) fn process_stereo_with_key_block(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        key_left: &[f32],
+        key_right: &[f32],
+    ) {
+        for (((l_slot, r_slot), &kl), &kr) in left
+            .iter_mut()
+            .zip(right.iter_mut())
+            .zip(key_left.iter())
+            .zip(key_right.iter())
+        {
+            let gain = self.process_gain_with_key(kl, kr);
+            *l_slot *= gain;
+            *r_slot *= gain;
+        }
+    }
+
     /// 原地处理一个立体声块（两个切片必须等长）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
         let frames = left.len().min(right.len());

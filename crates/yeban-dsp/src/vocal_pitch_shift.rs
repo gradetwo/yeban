@@ -289,50 +289,61 @@ pub fn estimate_period(samples: &[f32], sample_rate: f32) -> Option<f32> {
 /// 基于 `realfft`（纯 `f64` 确定性实数 FFT）批量计算 `lo..=hi` 滞后的归一化自相关。
 fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec<f32> {
     use realfft::RealFftPlanner;
+    use realfft::num_complex::Complex;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    type CachedFft = (
-        Arc<dyn realfft::RealToComplex<f64>>,
-        Arc<dyn realfft::ComplexToReal<f64>>,
-    );
+    struct CachedAutocorrFft {
+        r2c: Arc<dyn realfft::RealToComplex<f64>>,
+        c2r: Arc<dyn realfft::ComplexToReal<f64>>,
+        time: Vec<f64>,
+        freq: Vec<Complex<f64>>,
+        scratch: Vec<Complex<f64>>,
+    }
 
     thread_local! {
-        static PLANS: RefCell<BTreeMap<usize, CachedFft>> = const { RefCell::new(BTreeMap::new()) };
+        static PLANS: RefCell<BTreeMap<usize, CachedAutocorrFft>> = const { RefCell::new(BTreeMap::new()) };
     }
 
     let n = samples.len();
     let fft_len = (n.saturating_mul(2)).next_power_of_two().max(64);
-    let (r2c, c2r) = PLANS.with(|cell| {
-        let mut map = cell.borrow_mut();
-        if let Some(pair) = map.get(&fft_len) {
-            return (Arc::clone(&pair.0), Arc::clone(&pair.1));
-        }
-        let mut planner = RealFftPlanner::<f64>::new();
-        let fwd = planner.plan_fft_forward(fft_len);
-        let inv = planner.plan_fft_inverse(fft_len);
-        map.insert(fft_len, (Arc::clone(&fwd), Arc::clone(&inv)));
-        (fwd, inv)
-    });
-
-    let mut time = vec![0.0_f64; fft_len];
-    for (dst, &src) in time.iter_mut().zip(samples.iter()) {
-        *dst = f64::from(src);
-    }
-    let mut freq = r2c.make_output_vec();
-    r2c.process(&mut time, &mut freq)
-        .expect("realfft forward length matches plan");
-    for bin in &mut freq {
-        bin.re = bin.norm_sqr();
-        bin.im = 0.0;
-    }
-    c2r.process(&mut freq, &mut time)
-        .expect("realfft inverse length matches plan");
     let inv_scale = 1.0 / (fft_len as f64 * f64::from(energy));
-    (lo..=hi)
-        .map(|lag| (time[lag] * inv_scale) as f32)
-        .collect()
+    PLANS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        let entry = map.entry(fft_len).or_insert_with(|| {
+            let mut planner = RealFftPlanner::<f64>::new();
+            let r2c = planner.plan_fft_forward(fft_len);
+            let c2r = planner.plan_fft_inverse(fft_len);
+            let scratch_len = r2c.get_scratch_len().max(c2r.get_scratch_len());
+            CachedAutocorrFft {
+                time: vec![0.0_f64; fft_len],
+                freq: r2c.make_output_vec(),
+                scratch: vec![Complex::new(0.0, 0.0); scratch_len],
+                r2c,
+                c2r,
+            }
+        });
+        for (dst, &src) in entry.time.iter_mut().zip(samples.iter()) {
+            *dst = f64::from(src);
+        }
+        entry.time[samples.len()..].fill(0.0);
+        entry
+            .r2c
+            .process_with_scratch(&mut entry.time, &mut entry.freq, &mut entry.scratch)
+            .expect("realfft forward length matches plan");
+        for bin in &mut entry.freq {
+            bin.re = bin.norm_sqr();
+            bin.im = 0.0;
+        }
+        entry
+            .c2r
+            .process_with_scratch(&mut entry.freq, &mut entry.time, &mut entry.scratch)
+            .expect("realfft inverse length matches plan");
+        (lo..=hi)
+            .map(|lag| (entry.time[lag] * inv_scale) as f32)
+            .collect()
+    })
 }
 
 /// 带跟踪提示的 [`estimate_period`]：`prev` 为上一周期估计值。
