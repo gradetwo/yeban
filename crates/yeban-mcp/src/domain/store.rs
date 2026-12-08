@@ -203,16 +203,11 @@ pub(crate) fn missing_audio_assets_fault(missing: &BTreeSet<AssetHash>) -> Fault
         .map(AssetHash::as_str)
         .map(str::to_owned)
         .collect();
-    Fault::io_error(
-        format!(
+    fault_json!(io_error, format!(
             "工程含 {} 项悬空音频资产 (clip_pool 引用的哈希不在 project.assets / CAS 字节池) ⇒ 拒绝保存: {hashes:?}",
             missing.len()
-        ),
-        serde_json::json!({
-            "reason": "missingAudioAsset",
-            "missingAssets": hashes,
-        }),
-    )
+        ), "reason": "missingAudioAsset",
+            "missingAssets": hashes,)
 }
 
 /// `yeban_open_project` / `yeban_save_project` 响应里 `format` 的**唯一**取值。
@@ -406,20 +401,15 @@ pub fn container_fault(path: &Path, error: &ContainerError) -> Fault {
             }),
         );
     }
-    Fault::io_error(
-        format!(
+    fault_json!(io_error, format!(
             "`{}` 不是可接受的 .yeban 容器 [{} / {}]: {error}",
             path.display(),
             rejection.as_str(),
             rejection.spec_id()
-        ),
-        serde_json::json!({
-            "specId": rejection.spec_id(),
+        ), "specId": rejection.spec_id(),
             "category": rejection.as_str(),
             "containerError": format!("{error:?}"),
-            "path": path.display().to_string(),
-        }),
-    )
+            "path": path.display().to_string(),)
 }
 
 /// **不是 `.yeban` 容器**的精确拒绝（`ADR-0001 D43`）。
@@ -435,18 +425,13 @@ pub fn container_fault(path: &Path, error: &ContainerError) -> Fault {
 #[must_use]
 pub fn not_a_container_fault(path: &Path, error: &ContainerError) -> Fault {
     let rejection = container_rejection(error);
-    Fault::io_error(
-        format!(
+    fault_json!(io_error, format!(
             "`{}` 不是 `.yeban` 容器 (容器裁决: {error})",
             path.display()
-        ),
-        serde_json::json!({
-            "specId": rejection.spec_id(),
+        ), "specId": rejection.spec_id(),
             "category": rejection.as_str(),
             "containerError": format!("{error:?}"),
-            "path": path.display().to_string(),
-        }),
-    )
+            "path": path.display().to_string(),)
 }
 
 /// 一次成功的加锁（守卫 + 可观察的结果面）。
@@ -716,19 +701,14 @@ pub fn max_container_file_bytes(limits: &ContainerLimits) -> u64 {
 
 /// 文件**太大，连读都不读**（`MUST-GATE-007` 的 I/O 层闸门）。
 fn oversized_file_fault(path: &Path, len: u64, max: u64) -> Fault {
-    Fault::io_error(
-        format!(
+    fault_json!(io_error, format!(
             "`{}` 有 {len} 字节, 超过容器文件上限 {max} 字节 —— 在读进内存之前就拒绝 (MUST-GATE-007)",
             path.display()
-        ),
-        serde_json::json!({
-            "specId": "MUST-GATE-007",
+        ), "specId": "MUST-GATE-007",
             "category": ContainerRejection::ArchiveBomb.as_str(),
             "fileBytes": len,
             "maxFileBytes": max,
-            "path": path.display().to_string(),
-        }),
-    )
+            "path": path.display().to_string(),)
 }
 
 /// **读取并校验**一个工程文件（只接受 `.yeban` 容器），使用规范默认上限。
@@ -880,12 +860,7 @@ pub(super) fn decode_proposals(
 ) -> Result<BTreeMap<EntityId, super::proposal::Proposal>, Fault> {
     let raw = some_or_return!(raw, Ok(BTreeMap::new()));
     super::proposal::restore_proposals(raw).map_err(|detail| {
-        Fault::io_error(
-            format!("工程的提案段无法恢复 ({}): {detail}", path.display()),
-            serde_json::json!({
-                "containerEntry": yeban_model::container::PROPOSALS_JSON_NAME,
-            }),
-        )
+        fault_json!(io_error, format!("工程的提案段无法恢复 ({}): {detail}", path.display()), "containerEntry": yeban_model::container::PROPOSALS_JSON_NAME,)
     })
 }
 
@@ -901,33 +876,23 @@ fn decode_history_dag(path: &Path, raw: &[u8]) -> Result<Option<CommitGraph>, Fa
         return Ok(None);
     }
     let graph: CommitGraph = serde_json::from_slice(raw).map_err(|error| {
-        Fault::io_error(
-            format!(
+        fault_json!(io_error, format!(
                 "`history.dag` 不是合法的 CommitGraph JSON ({}): {error}",
                 path.display()
-            ),
-            serde_json::json!({
-                "specId": "ARCH-OPS-002",
-                "containerEntry": yeban_model::container::HISTORY_DAG_NAME,
-            }),
-        )
+            ), "specId": "ARCH-OPS-002",
+                "containerEntry": yeban_model::container::HISTORY_DAG_NAME,)
     })?;
     if graph.commits.is_empty() {
         return Ok(None);
     }
     if !graph.branches.contains_key(MAIN_BRANCH) {
-        return Err(Fault::io_error(
-            format!(
+        return Err(fault_json!(io_error, format!(
                 "`history.dag` 有 {} 条提交但没有 `{MAIN_BRANCH}` 分支 ({})",
                 graph.commits.len(),
                 path.display()
-            ),
-            serde_json::json!({
-                "specId": "ARCH-OPS-002",
+            ), "specId": "ARCH-OPS-002",
                 "containerEntry": yeban_model::container::HISTORY_DAG_NAME,
-                "branches": graph.branches.keys().collect::<Vec<_>>(),
-            }),
-        ));
+                "branches": graph.branches.keys().collect::<Vec<_>>(),));
     }
     Ok(Some(graph))
 }
@@ -1000,10 +965,7 @@ pub fn container_bytes_with_proposals(
     proposals: Option<&[u8]>,
 ) -> Result<Vec<u8>, Fault> {
     let history_dag = serde_json::to_vec(graph).map_err(|error| {
-        Fault::io_error(
-            format!("序列化提交图谱失败: {error}"),
-            serde_json::json!({ "specId": "ARCH-OPS-002" }),
-        )
+        fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
     })?;
     let borrowed_assets: Vec<(&AssetHash, &[u8])> = assets
         .iter()
@@ -1378,16 +1340,13 @@ pub(crate) fn guard_directory_output(
     if let Ok(metadata) = fs::metadata(output)
         && !metadata.is_dir()
     {
-        return Err(Fault::invalid_param(
-            format!("输出目录不是目录: {}", output.display()),
-            serde_json::json!({
-                "rule": "outputPathIsNotDirectory",
+        return Err(
+            fault_json!(invalid_param, format!("输出目录不是目录: {}", output.display()), "rule": "outputPathIsNotDirectory",
                 "field": "outDir",
                 "outputPath": output.display().to_string(),
                 "resolvedPath": resolved.display().to_string(),
-                "hint": "给一个目录路径（已存在或可创建）；不要把工程/锁文件当输出目录",
-            }),
-        ));
+                "hint": "给一个目录路径（已存在或可创建）；不要把工程/锁文件当输出目录",),
+        );
     }
     if is_lock_name(output) || is_lock_name(&resolved) {
         return Err(protected_fault(
@@ -1420,13 +1379,10 @@ fn extension_fault(output: &Path, expected: &[&str], resolved: &Path) -> Fault {
         .extension()
         .map(|extension| format!(".{}", extension.to_string_lossy()))
         .unwrap_or_else(|| "<无扩展名>".to_owned());
-    Fault::invalid_param(
-        format!(
+    fault_json!(invalid_param, format!(
             "输出路径扩展名与产物不符: {} (期望 {expected_display}, 实际 {received})",
             output.display()
-        ),
-        serde_json::json!({
-            "rule": "outputExtensionMismatch",
+        ), "rule": "outputExtensionMismatch",
             "field": "path",
             "outputPath": output.display().to_string(),
             "resolvedPath": resolved.display().to_string(),
@@ -1434,21 +1390,14 @@ fn extension_fault(output: &Path, expected: &[&str], resolved: &Path) -> Fault {
             "receivedExtension": received,
             "hint": format!(
                 "把输出文件名改成 {expected_display} 后缀（大小写不敏感）；本工具按产物容器类型校验，不能把 WAV/MIDI/工程字节写进别的扩展名"
-            ),
-        }),
-    )
+            ),)
 }
 
 fn directory_fault(output: &Path) -> Fault {
-    Fault::invalid_param(
-        format!("输出路径本身是目录, 不能当文件覆写: {}", output.display()),
-        serde_json::json!({
-            "rule": "outputPathIsDirectory",
+    fault_json!(invalid_param, format!("输出路径本身是目录, 不能当文件覆写: {}", output.display()), "rule": "outputPathIsDirectory",
             "field": "path",
             "outputPath": output.display().to_string(),
-            "hint": "换成目录里的具体文件名；目录路径只接受 outDir 类参数",
-        }),
-    )
+            "hint": "换成目录里的具体文件名；目录路径只接受 outDir 类参数",)
 }
 
 fn protected_fault(
@@ -1457,20 +1406,15 @@ fn protected_fault(
     protected: Option<&Path>,
     hint: &str,
 ) -> Fault {
-    Fault::invalid_param(
-        format!(
+    fault_json!(invalid_param, format!(
             "输出路径命中受保护目标 ({target_kind}): {}",
             output.display()
-        ),
-        serde_json::json!({
-            "rule": "protectedOutputTarget",
+        ), "rule": "protectedOutputTarget",
             "field": "path",
             "outputPath": output.display().to_string(),
             "targetKind": target_kind,
             "protectedPath": protected.map(|path| path.display().to_string()),
-            "hint": hint,
-        }),
-    )
+            "hint": hint,)
 }
 
 fn has_extension(path: &Path, expected: &str) -> bool {
@@ -1548,14 +1492,9 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 }
 
 fn io_fault(path: &Path, reason: &str) -> Fault {
-    Fault::io_error(
-        format!("解析输出路径失败 {}: {reason}", path.display()),
-        serde_json::json!({
-            "field": "path",
+    fault_json!(io_error, format!("解析输出路径失败 {}: {reason}", path.display()), "field": "path",
             "outputPath": path.display().to_string(),
-            "hint": reason,
-        }),
-    )
+            "hint": reason,)
 }
 
 #[cfg(unix)]
