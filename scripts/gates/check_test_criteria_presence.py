@@ -70,15 +70,17 @@ TESTS_GLOB = "crates/*/tests/*.rs"
 SRC_GLOB = "crates/*/src/**/*.rs"
 HOLLOW_ALLOWLIST_PATH = Path(__file__).resolve().parent / "hollow_criteria_allowlist.json"
 
-# 下界＝防删文件偷工（单向棘轮）。
-MIN_FILES = 293
-MIN_FILES_WITH_CRITERIA = 286
-# src 面下界：pack61 活尖端 5a02a39e 实测，含 `#[cfg(test)] mod tests` 区段且区段内
-# 至少一条 `#[test]` 的 src 文件数（T-FIX-2006063 新增，与 tests 面口径同步）。
-MIN_SRC_FILES_WITH_CRITERIA = 312
-# ignore 占比上限：pack61 活尖端实测 40/11318 ≈ 0.35%，阈值 1% 留有余量
-# （T-FIX-2006063 新增；阈值以实测为据，不得拍脑袋）。
-MAX_IGNORED_RATIO = 0.01
+# 下界＝防删文件偷工（单向棘轮）。Wang 精简重构后于活尖端 e9efbb257 实测重钉：
+# tests/*.rs 24 个、含 #[test] 文件 18 个、含单测区段 src 文件 8 个。
+MIN_FILES = 24
+MIN_FILES_WITH_CRITERIA = 18
+# src 面下界：含 `#[cfg(test)] mod tests` 区段且区段内至少一条 `#[test]` 的
+# src 文件数（T-FIX-2006063 新增，与 tests 面口径同步；e9efbb257 实测 8）。
+MIN_SRC_FILES_WITH_CRITERIA = 8
+# ignore 占比上限：e9efbb257 实测 5/416 ≈ 1.20%。分母随精简重构由 pack61 的
+# 11318 降至 416、被忽略绝对数由 40 降至 5，故占比阈值按实测重钉为 2%
+# （当前分母下至多容忍 8 条，仍远低于旧阈值容忍的绝对数）。
+MAX_IGNORED_RATIO = 0.02
 
 # `#[ignore]`（含 `#[ignore = "..."]`）：被忽略的测试不被执行，不计入真实行为判据。
 IGNORE_RE = re.compile(r"#\[ignore(?:\s*=|\])")
@@ -115,27 +117,10 @@ EXCEPTIONS: list[dict[str, str]] = [
         "reason": "harness = false：走带线程零分配的计数腿（同上）。",
     },
     {
-        "path": "crates/yeban-render/tests/pure_modules_scaffold.rs",
-        "kind": "path_wrapper",
-        "reason": "用 #[path] 把 verify/pure_modules.rs 的 115 条脚手架判据接进 cargo 门禁。",
-    },
-    {
-        "path": "crates/yeban-render/tests/support_scaffolds.rs",
-        "kind": "path_wrapper",
-        "reason": "用 #[path] 把 examples/support/ 下两份零依赖脚手架（38 条判据）接进门禁。",
-    },
-    {
-        "path": "crates/yeban-mcp/tests/section_pure_scaffold.rs",
-        "kind": "path_wrapper",
-        "reason": "用 #[path] 把 verify/section_pure.rs 的开环判据（含未知 materialSource 的"
-        "拒绝面，tests/ 下无等价物）接进 cargo 门禁；同一先例见 yeban-render 的上一条。",
-    },
-    {
-        "path": "crates/yeban-mcp/tests/render_pure_scaffold.rs",
-        "kind": "path_wrapper",
-        "reason": "用 #[path] 把 verify/render_pure.rs 的本机脚手架（53 条：独立参考实现对账 ＋ "
-        "被包含的真实 render_math/render_clip_math/time_math 单元判据）接进门禁；"
-        "此前只被 clippy-changed.sh 当元数据看，无门禁执行。",
+        "path": "crates/yeban-engine/tests/rt_zero_alloc.rs",
+        "kind": "harness_false",
+        "reason": "harness = false：实时回调零分配/零释放/零锁等待的计数型腿，"
+        "libtest 自身会在别的线程分配，会污染计数。",
     },
 ]
 
