@@ -14082,6 +14082,12 @@ fn read_id(object: &Map<String, Value>, field: &str) -> Result<EntityId, Fault> 
 
 #[cfg(test)]
 mod tests {
+    macro_rules! ops_json {
+        ($($tt:tt)*) => {
+            parse_ops(&serde_json::json!([$($tt)*]))
+        };
+    }
+
     use super::*;
 
     macro_rules! assert_fault_code {
@@ -14307,10 +14313,8 @@ mod tests {
     fn bare_note_without_kind_names_the_add_wrapper() {
         // T-FIX-863：裸音符对象（只有音符字段、没有 `kind`）必须得到指名包装形态
         // 的错误，而不是只说"缺少 kind"。
-        let fault = parse_ops(&serde_json::json!([{
-            "startTick": 0, "pitch": 60, "durationTicks": 480
-        }]))
-        .expect_err("裸音符必须被拒");
+        let fault = ops_json!({ "startTick": 0, "pitch": 60, "durationTicks": 480 })
+            .expect_err("裸音符必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -14326,14 +14330,11 @@ mod tests {
             "错误必须指名包装形态: {message}"
         );
         // 只有部分音符字段的裸音符同样指名形态（判定只看三个核心键中有其一）。
-        let fault = parse_ops(&serde_json::json!([{"pitch": 60}]))
-            .expect_err("只有 pitch 的裸音符也必须被拒");
+        let fault = ops_json!({"pitch": 60}).expect_err("只有 pitch 的裸音符也必须被拒");
         assert_eq!(lane_fault_data(&fault)["reason"], "bareNoteNeedsAddWrapper");
         // 没有音符字段的无 kind 对象仍走统一的缺字段错误（现在带字段级 data，不改口径）。
-        let fault = parse_ops(&serde_json::json!([{
-            "noteId": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-        }]))
-        .expect_err("无 kind 且无音符字段必须被拒");
+        let fault = ops_json!({ "noteId": "01ARZ3NDEKTSV4RRFFQ69G5FAV" })
+            .expect_err("无 kind 且无音符字段必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let Fault::Domain { data, .. } = &fault else {
             panic!("必须是领域失败");
@@ -14348,23 +14349,23 @@ mod tests {
 
     #[test]
     fn parse_rejects_out_of_range_pitch_and_velocity() {
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "add",
             "note": {"startTick": 0, "pitch": 128, "durationTicks": 480}
-        }]))
+        })
         .expect_err("音高越界");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
 
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "velocity", "noteId": "01J8ZQ00000000000000000001", "velocity": 200
-        }]))
+        })
         .expect_err("力度越界");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
 
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "add",
             "note": {"startTick": 0, "pitch": 60, "durationTicks": 0}
-        }]))
+        })
         .expect_err("零时值");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
     }
@@ -14394,10 +14395,8 @@ mod tests {
         let note_text = note_id.to_canonical_string();
         let clip_text = clip_id.to_canonical_string();
 
-        let with = parse_ops(&serde_json::json!([
-            {"kind": "delete", "noteId": note_text, "clipId": clip_text}
-        ]))
-        .expect("自带 clipId 的 delete 必须可解析");
+        let with = ops_json!({"kind": "delete", "noteId": note_text, "clipId": clip_text})
+            .expect("自带 clipId 的 delete 必须可解析");
         assert!(
             !with[0].reads_envelope_clip(),
             "自带 clipId 的 delete 不得再读顶层 clipId"
@@ -14406,10 +14405,7 @@ mod tests {
             !NoteOp::envelope_clip_required(&with),
             "整批只有自带寻址的 delete 时顶层 clipId 不必需"
         );
-        let without = parse_ops(&serde_json::json!([
-            {"kind": "delete", "noteId": note_text}
-        ]))
-        .expect("旧形状必须可解析");
+        let without = ops_json!({"kind": "delete", "noteId": note_text}).expect("旧形状必须可解析");
         assert!(
             without[0].reads_envelope_clip(),
             "没给 clipId 的 delete 沿旧口径读顶层"
@@ -14438,10 +14434,8 @@ mod tests {
         }
 
         // 混合批：`add` 读顶层 ⇒ 整批照旧要求顶层 clipId。
-        let mixed = parse_ops(&serde_json::json!([
-            {"kind": "delete", "noteId": note_text, "clipId": clip_text},
-            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}
-        ]))
+        let mixed = ops_json!({"kind": "delete", "noteId": note_text, "clipId": clip_text},
+            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}})
         .expect("混合批必须可解析");
         assert!(
             NoteOp::envelope_clip_required(&mixed),
@@ -14715,10 +14709,8 @@ mod tests {
         let volume_before = project.track(&track_id).expect("音轨").volume_db;
         let pan_before = project.track(&track_id).expect("音轨").pan;
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "TrackVolume", "value": -9.5},
-            {"kind": "setParam", "lane": "TrackPan", "value": 0.75}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "TrackVolume", "value": -9.5},
+            {"kind": "setParam", "lane": "TrackPan", "value": 0.75})
         .expect("规范形状必须被接受");
         assert_eq!(ops.len(), 2, "音量 + 声相各一条");
         assert!(ops.iter().all(|op| !op.is_note_level()), "两条都是音轨级");
@@ -14803,9 +14795,7 @@ mod tests {
             assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
             assert_eq!(lane_fault_data(&fault)["reason"], reason);
         }
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setClipPlacementOffset", "trackId": track_id.to_canonical_string(), "placementId": placement_id.to_canonical_string(), "offsetSamples": 48, "offset": 48}
-        ]))
+        let fault = ops_json!({"kind": "setClipPlacementOffset", "trackId": track_id.to_canonical_string(), "placementId": placement_id.to_canonical_string(), "offsetSamples": 48, "offset": 48})
         .expect_err("未知键必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -14813,11 +14803,9 @@ mod tests {
         );
 
         // --- 编译：采样直通、极性与偏移的撤销载荷来自文档 ---
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackDelay", "delaySamples": 240},
+        let ops = ops_json!({"kind": "setTrackDelay", "delaySamples": 240},
             {"kind": "setTrackPolarity", "value": true},
-            {"kind": "setClipPlacementOffset", "trackId": track_id.to_canonical_string(), "placementId": placement_id.to_canonical_string(), "offsetSamples": 48}
-        ]))
+            {"kind": "setClipPlacementOffset", "trackId": track_id.to_canonical_string(), "placementId": placement_id.to_canonical_string(), "offsetSamples": 48})
         .expect("规范形状必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         assert_eq!(compiled.len(), 3);
@@ -14887,10 +14875,7 @@ mod tests {
         );
 
         // --- 毫秒换算：48 kHz 下 5 ms = 240 采样；44.1 kHz 下 1 ms = 44 采样 ---
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackDelay", "delayMs": 5.0}
-        ]))
-        .expect("毫秒形状必须被接受");
+        let ops = ops_json!({"kind": "setTrackDelay", "delayMs": 5.0}).expect("毫秒形状必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
             Op::SetTrackDelay {
@@ -14910,10 +14895,7 @@ mod tests {
             ),
             other => panic!("应当是 SetTrackDelay: {other:?}"),
         }
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackDelay", "delayMs": 1.0}
-        ]))
-        .expect("毫秒形状必须被接受");
+        let ops = ops_json!({"kind": "setTrackDelay", "delayMs": 1.0}).expect("毫秒形状必须被接受");
         let compiled = compile(&project_441, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
             Op::SetTrackDelay {
@@ -14937,22 +14919,17 @@ mod tests {
 
         // --- B8 `setTrackTune`：解析、编译、逆操作与越界 ---
         // 未知键有自己的 reason；缺 `tuneCents` 响亮拒绝。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setTrackTune", "tuneCents": -100.0, "tune": -100.0}
-        ]))
-        .expect_err("未知键必须被拒");
+        let fault = ops_json!({"kind": "setTrackTune", "tuneCents": -100.0, "tune": -100.0})
+            .expect_err("未知键必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
             "unknownSetTrackTuneField"
         );
-        let fault = parse_ops(&serde_json::json!([{"kind": "setTrackTune"}]))
-            .expect_err("缺 tuneCents 必须被拒");
+        let fault = ops_json!({"kind": "setTrackTune"}).expect_err("缺 tuneCents 必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         // 编译：撤销载荷来自文档（夹具轨无偏移 ⇒ old 0.0）；施加后逆操作逐字节回原。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackTune", "tuneCents": -100.0}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops =
+            ops_json!({"kind": "setTrackTune", "tuneCents": -100.0}).expect("规范形状必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         assert_eq!(compiled.len(), 1);
         match &compiled[0] {
@@ -14995,10 +14972,8 @@ mod tests {
             let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("越界必须拒");
             assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
         }
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackTune", "tuneCents": 100.0}
-        ]))
-        .expect("边界形状必须被接受");
+        let ops =
+            ops_json!({"kind": "setTrackTune", "tuneCents": 100.0}).expect("边界形状必须被接受");
         compile(&project, &track_id, &clip_id, &ops).expect("边界值必须放行");
     }
 
@@ -15009,10 +14984,8 @@ mod tests {
         let project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
         // 本层必须**接受**这个形状（-1.0..=1.0 的判定不属于它）。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "TrackPan", "value": 2.0}
-        ]))
-        .expect("本层不做值域判定");
+        let ops = ops_json!({"kind": "setParam", "lane": "TrackPan", "value": 2.0})
+            .expect("本层不做值域判定");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         let mut simulated = project.clone();
         let failure = compiled[0]
@@ -15154,16 +15127,13 @@ mod tests {
             .id;
         let clip_id = audio_clip.id;
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "TrackVolume", "value": -12.0}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": "setParam", "lane": "TrackVolume", "value": -12.0}).expect("解析");
         compile(&project, &track_id, &clip_id, &ops).expect("纯静态写入不要求 MIDI 材料");
 
-        let note_ops = parse_ops(&serde_json::json!([
-            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}
-        ]))
-        .expect("解析");
+        let note_ops =
+            ops_json!({"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}})
+                .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &note_ops)
             .expect_err("音符操作仍然要求 MIDI 材料");
         assert_eq!(fault.domain_code(), Some(ErrorCode::ClipNotFound));
@@ -15195,10 +15165,8 @@ mod tests {
         let before = project.track(&track_id).expect("音轨").devices[0].params[1].value;
         assert_eq!(before, 0.35, "夹具的 resonance 初值");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramIndex": 1, "value": 0.8}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramIndex": 1, "value": 0.8})
         .expect("规范形状必须被接受");
         assert!(!ops[0].is_note_level(), "设备参数写入不读音符");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("白名单内的名字");
@@ -15247,10 +15215,8 @@ mod tests {
         );
 
         // ① 名字不在白名单（`unused_knob` 是设备上的自定义旋钮，没有 DSP 消费）。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramIndex": 0, "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramIndex": 0, "value": 0.5})
         .expect("形状合法");
         let fault =
             compile(&project, &track_id, &clip_id, &ops).expect_err("不在白名单必须响亮拒绝");
@@ -15261,20 +15227,16 @@ mod tests {
         assert_eq!(data["deviceId"], device_id.to_canonical_string(), "{data}");
 
         // ② `slotIndex` 越界（render 的 `UnresolvedReason` 原样抬上来）。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 99, "paramIndex": 0, "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 99, "paramIndex": 0, "value": 0.5})
         .expect("形状合法");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("槽位越界必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
         assert_eq!(lane_fault_data(&fault)["reason"], "slotOutOfRange");
 
         // ③ `paramIndex` 越界。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramIndex": 99, "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramIndex": 99, "value": 0.5})
         .expect("形状合法");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("参数下标越界必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
@@ -15301,15 +15263,11 @@ mod tests {
             "unused_knob".to_owned();
 
         // 按名编译 ⇒ 与按下标记编出的 op 逐字相同。
-        let by_name = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": "resonance", "value": 0.8}
-        ]))
+        let by_name = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramName": "resonance", "value": 0.8})
         .expect("按名形状必须被接受");
-        let by_index = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramIndex": 1, "value": 0.8}
-        ]))
+        let by_index = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramIndex": 1, "value": 0.8})
         .expect("下标形状必须被接受");
         let compiled_name = compile(&project, &track_id, &clip_id, &by_name).expect("按名编译");
         let compiled_index = compile(&project, &track_id, &clip_id, &by_index).expect("下标编译");
@@ -15318,10 +15276,8 @@ mod tests {
             "按名与按下标记编出的 op 必须逐字相同 (落盘只有下标)"
         );
         // 大小写不敏感: 大写名字落到同一个槽。
-        let upper = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": "RESONANCE", "value": 0.8}
-        ]))
+        let upper = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramName": "RESONANCE", "value": 0.8})
         .expect("大写名字");
         assert_eq!(
             compile(&project, &track_id, &clip_id, &upper).expect("大写编译"),
@@ -15341,10 +15297,8 @@ mod tests {
         );
 
         // 名字存在于设备但不在渲染白名单 ⇒ 仍走 paramNotSupported (与下标路径同口径)。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": "unused_knob", "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramName": "unused_knob", "value": 0.5})
         .expect("形状合法");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("白名单外必须拒绝");
         let data = lane_fault_data(&fault);
@@ -15352,10 +15306,8 @@ mod tests {
         assert_eq!(data["paramName"], "unused_knob", "{data}");
 
         // 名字不存在 ⇒ paramNameNotFound + 全集。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": "cutoff_hz", "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramName": "cutoff_hz", "value": 0.5})
         .expect("形状合法");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("不存在的名字必须拒绝");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
@@ -15368,10 +15320,8 @@ mod tests {
         );
 
         // 双给不一致 ⇒ paramNameIndexMismatch, 点名两边。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramIndex": 0, "paramName": "resonance", "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramIndex": 0, "paramName": "resonance", "value": 0.5})
         .expect("形状合法");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("双给不一致必须拒绝");
         let data = lane_fault_data(&fault);
@@ -15380,10 +15330,8 @@ mod tests {
         assert_eq!(data["paramNameIndices"], serde_json::json!([1]), "{data}");
 
         // 双给一致 ⇒ 通过。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramIndex": 1, "paramName": "resonance", "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramIndex": 1, "paramName": "resonance", "value": 0.5})
         .expect("形状合法");
         compile(&project, &track_id, &clip_id, &ops).expect("双给一致必须通过");
 
@@ -15394,10 +15342,8 @@ mod tests {
         let mut extra = device.params[1].clone();
         extra.value = 0.9;
         device.params.push(extra);
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": "resonance", "value": 0.5}
-        ]))
+        let ops = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramName": "resonance", "value": 0.5})
         .expect("形状合法");
         let fault =
             compile(&duplicated, &dup_track, &dup_clip, &ops).expect_err("同名参数必须报歧义");
@@ -15406,19 +15352,16 @@ mod tests {
         assert_eq!(data["matchingIndices"], serde_json::json!([1, 2]), "{data}");
 
         // paramName 不是字符串 ⇒ 解析期就拒。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam",
-             "slotIndex": 0, "paramName": 7, "value": 0.5}
-        ]))
+        let fault = ops_json!({"kind": "setParam", "lane": "DeviceParam",
+             "slotIndex": 0, "paramName": 7, "value": 0.5})
         .expect_err("非字符串名字必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(lane_fault_data(&fault)["reason"], "paramNameMustBeString");
 
         // 两个都不给 ⇒ 缺字段（现在带字段级 data）。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "DeviceParam", "slotIndex": 0, "value": 0.5}
-        ]))
-        .expect_err("两个都不给必须被拒");
+        let fault =
+            ops_json!({"kind": "setParam", "lane": "DeviceParam", "slotIndex": 0, "value": 0.5})
+                .expect_err("两个都不给必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let data = lane_fault_data(&fault);
         assert_eq!(data["reason"], "missingField", "缺字段的 reason: {data:?}");
@@ -15443,7 +15386,7 @@ mod tests {
             serde_json::json!({"kind": "setParam", "lane": "DeviceParam",
              "slotIndex": 0, "paramIndex": 1, "value": 0.8}),
         ] {
-            let ops = parse_ops(&serde_json::json!([shape])).expect("形状合法");
+            let ops = ops_json!(shape).expect("形状合法");
             let (_compiled, echoes) =
                 compile_with_param_echoes(&project, &track_id, &clip_id, &ops).expect("编译");
             assert_eq!(echoes.len(), 1, "一条设备 setParam 必须恰好一条回显");
@@ -15463,10 +15406,8 @@ mod tests {
             );
         }
         // 非设备泳道（TrackVolume）不产生回显。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "TrackVolume", "value": -3.0}
-        ]))
-        .expect("形状合法");
+        let ops = ops_json!({"kind": "setParam", "lane": "TrackVolume", "value": -3.0})
+            .expect("形状合法");
         let (_compiled, echoes) =
             compile_with_param_echoes(&project, &track_id, &clip_id, &ops).expect("编译");
         assert!(echoes.is_empty(), "TrackVolume 不是设备参数, 不得产生回显");
@@ -15540,8 +15481,8 @@ mod tests {
             ),
         ];
         for (kind, payload) in note_forms {
-            let ops = parse_ops(&serde_json::json!([payload]))
-                .unwrap_or_else(|fault| panic!("`{kind}` 必须能解析: {fault:?}"));
+            let ops =
+                ops_json!(payload).unwrap_or_else(|fault| panic!("`{kind}` 必须能解析: {fault:?}"));
             assert_eq!(ops.len(), 1);
             assert_eq!(ops[0].kind_name(), kind);
             assert!(ops[0].is_note_level(), "`{kind}` 必须**仍然**是音符级");
@@ -15582,8 +15523,8 @@ mod tests {
             ),
         ];
         for (kind, payload) in not_note {
-            let ops = parse_ops(&serde_json::json!([payload]))
-                .unwrap_or_else(|fault| panic!("`{kind}` 必须能解析: {fault:?}"));
+            let ops =
+                ops_json!(payload).unwrap_or_else(|fault| panic!("`{kind}` 必须能解析: {fault:?}"));
             assert_eq!(ops.len(), 1);
             assert_eq!(ops[0].kind_name(), kind);
             assert!(
@@ -15640,14 +15581,12 @@ mod tests {
     /// 省略必须与显式写 0 解析成同一条形态、编译成同一批 op（且 0 抖动无 op）。
     #[test]
     fn humanize_clip_optional_jitters_default_to_zero() {
-        let omitted = parse_ops(&serde_json::json!([{
-            "kind": "humanizeClip", "seed": 42,
-        }]))
-        .expect("schema 合规的省略调用必须解析成功");
-        let explicit = parse_ops(&serde_json::json!([{
+        let omitted = ops_json!({ "kind": "humanizeClip", "seed": 42, })
+            .expect("schema 合规的省略调用必须解析成功");
+        let explicit = ops_json!({
             "kind": "humanizeClip", "seed": 42,
             "timeJitterTicks": 0, "velocityJitter": 0,
-        }]))
+        })
         .expect("显式 0 必须解析成功");
         assert_eq!(
             format!("{omitted:?}"),
@@ -15667,14 +15606,14 @@ mod tests {
         assert_eq!(a.len(), b.len(), "省略与显式 0 的产物条数必须一致");
 
         // 上报场景正是 `model="structured"`：省略也必须与显式 0 同形同产物。
-        let omitted_structured = parse_ops(&serde_json::json!([{
+        let omitted_structured = ops_json!({
             "kind": "humanizeClip", "seed": 42, "model": "structured",
-        }]))
+        })
         .expect("structured + 省略幅度必须解析成功");
-        let explicit_structured = parse_ops(&serde_json::json!([{
+        let explicit_structured = ops_json!({
             "kind": "humanizeClip", "seed": 42, "model": "structured",
             "timeJitterTicks": 0, "velocityJitter": 0,
-        }]))
+        })
         .expect("structured + 显式 0 必须解析成功");
         assert_eq!(
             format!("{omitted_structured:?}"),
@@ -15698,9 +15637,9 @@ mod tests {
         //    已在格上的音符不产生 op。微时值按同一强度缩放：100% 时清为 `None`
         //    （T-FIX-675；产物只允许 `SetNoteTiming` / `SetNoteExpression` 两变体，
         //    缩放算式本身由 `quantize_clip_scales_micro_timing_by_strength` 钉住）。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "quantizeClip", "gridTicks": 240, "strengthPermille": 1000,
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert!(compiled.len() <= sample.len() * 2);
@@ -15730,7 +15669,7 @@ mod tests {
         let pitch_lo = sample.iter().map(|n| n.pitch).min().expect("非空");
         let pitch_hi = sample.iter().map(|n| n.pitch).max().expect("非空");
         let axis = u16::from(pitch_lo.saturating_add(pitch_hi) / 2);
-        let ops = parse_ops(&serde_json::json!([{"kind": "invertClip"}])).expect("解析");
+        let ops = ops_json!({"kind": "invertClip"}).expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert_eq!(compiled.len(), sample.len() * 2);
         let mut adds = 0usize;
@@ -15758,7 +15697,7 @@ mod tests {
             .map(|n| n.start_tick + n.duration_ticks)
             .max()
             .expect("非空");
-        let ops = parse_ops(&serde_json::json!([{"kind": "retrogradeClip"}])).expect("解析");
+        let ops = ops_json!({"kind": "retrogradeClip"}).expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert_eq!(compiled.len(), sample.len());
         for (note, op) in sample.iter().zip(compiled.iter()) {
@@ -15816,8 +15755,7 @@ mod tests {
             let ghost_id = deterministic_id("shape-note-1");
             notes.get_mut(&ghost_id).expect("幽灵音").velocity = 40;
         }
-        let ops = parse_ops(&serde_json::json!([{"kind": "velocityShapeClip", "seed": 42}]))
-            .expect("解析");
+        let ops = ops_json!({"kind": "velocityShapeClip", "seed": 42}).expect("解析");
         let shaped = compile(&chord_project, &chord_track, &chord_clip, &ops).expect("编译");
         let shaped_again = compile(&chord_project, &chord_track, &chord_clip, &ops).expect("编译");
         assert_eq!(
@@ -15878,27 +15816,24 @@ mod tests {
         assert!(by_pitch[0].1 < by_pitch[3].1, "低音必须弱于旋律重音");
         assert!(by_pitch[2].1 < by_pitch[3].1, "中音必须弱于旋律重音");
         // 拒绝：未知键 / 带序颠倒 / 缺 seed。
-        let fault = parse_ops(&serde_json::json!([{
-            "kind": "velocityShapeClip", "seed": 7, "loud": 1,
-        }]))
-        .expect_err("未知键必须被拒");
+        let fault = ops_json!({ "kind": "velocityShapeClip", "seed": 7, "loud": 1, })
+            .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("unknownVelocityShapeClipField")
         );
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "velocityShapeClip", "seed": 7, "comfortMin": 90, "comfortMax": 80,
-        }]))
+        })
         .expect_err("带序颠倒必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
-        parse_ops(&serde_json::json!([{"kind": "velocityShapeClip"}]))
-            .expect_err("缺 seed 必须被拒");
+        ops_json!({"kind": "velocityShapeClip"}).expect_err("缺 seed 必须被拒");
 
         // ⑥ chordStaggerClip：同一和弦夹具 ⇒ 首音锚定（无 op）、后两音微时值
         //    严格递增（总微时值单调，不只延迟单调）；单音不动；方向 down 反转次序。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "chordStaggerClip", "seed": 7, "staggerTicks": 12,
-        }]))
+        })
         .expect("解析");
         let staggered = compile(&chord_project, &chord_track, &chord_clip, &ops).expect("编译");
         let staggered_again =
@@ -15950,9 +15885,9 @@ mod tests {
                 && (27..=45).contains(&staggered_micros[2].1),
             "微时值须为步长的 1/2/3 倍，实际 {staggered_micros:?}"
         );
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "chordStaggerClip", "seed": 7, "staggerTicks": 12, "direction": "down",
-        }]))
+        })
         .expect("解析");
         let down = compile(&chord_project, &chord_track, &chord_clip, &ops).expect("编译");
         assert_eq!(down.len(), 3, "down 方向同样三条 op");
@@ -15978,32 +15913,32 @@ mod tests {
             "down 方向：高音（72）锚定，低音（48）/幽灵（55）/中音（60）错开"
         );
         // 拒绝：未知键 / 方向非法 / 步长越界。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "chordStaggerClip", "seed": 7, "staggerTicks": 12, "up": true,
-        }]))
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("unknownChordStaggerClipField")
         );
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "chordStaggerClip", "seed": 7, "staggerTicks": 12, "direction": "sideways",
-        }]))
+        })
         .expect_err("方向非法必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
-        parse_ops(&serde_json::json!([{
+        ops_json!({
             "kind": "chordStaggerClip", "seed": 7, "staggerTicks": 0,
-        }]))
+        })
         .expect_err("步长 0 必须被拒");
 
         // ⑦ duplicateClip：编译成一条 Batch(AddClip + AddClipPlacement)，
         //    内容 = 源片段内容克隆；trackId 不存在 ⇒ 响亮失败。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "duplicateClip",
             "name": "Take 2",
             "trackId": track.to_canonical_string(),
             "startTick": 3840,
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert_eq!(compiled.len(), 1);
@@ -16036,9 +15971,9 @@ mod tests {
         assert_eq!(placement.duration_ticks, hi, "缺省时值 = 内容最右端");
 
         // ⑧ 新身份撞库 ⇒ CONFLICT（⛔ 覆盖既有片段）。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "duplicateClip", "newClipId": clip.to_canonical_string(),
-        }]))
+        })
         .expect("解析");
         let fault = compile(&project, &track, &clip, &ops).expect_err("撞库必须红");
         assert_eq!(fault.domain_code(), Some(ErrorCode::Conflict));
@@ -16073,9 +16008,9 @@ mod tests {
         let id_700 = id_by_start[&700];
 
         // 100%：起点全吸到格上，微时值全清为 None。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "quantizeClip", "gridTicks": 240, "strengthPermille": 1000,
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         // 音符 0：SetNoteTiming（100→0）+ SetNoteExpression（Some(100)→None）；
@@ -16126,9 +16061,9 @@ mod tests {
         assert!(matches!(third[0], Op::SetNoteTiming { .. }));
 
         // 50%：起点走一半距离（100→50、700→710），微时值约减半（100→50、-30→-15）。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "quantizeClip", "gridTicks": 240, "strengthPermille": 500,
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         let mut micros: BTreeMap<EntityId, Option<i16>> = BTreeMap::new();
@@ -16160,9 +16095,9 @@ mod tests {
         assert_eq!(micros.get(&id_700), None, "无微时值的音符不产微时值 op");
 
         // 强度 0：起点与微时值都一位不动 ⇒ 空展开。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "quantizeClip", "gridTicks": 240, "strengthPermille": 0,
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert!(compiled.is_empty(), "强度 0 时必须空展开：{compiled:?}");
@@ -16292,10 +16227,10 @@ mod tests {
         // L3/L4 稀释了 α 的对比：fGn 混合与 HMM 换态给缺省 α 加了步进
         // （缺省平均 |Δ| 2.89），α=0 的步进受阻尼封顶 5（平均 |Δ| 3.86），
         // 比值从 v2 的 1.71 倍压缩到 1.335 倍；口径随之改 1.25 倍）。
-        let alpha0_ops = parse_ops(&serde_json::json!([{
+        let alpha0_ops = ops_json!({
             "kind": "humanizeClip", "seed": 42, "timeJitterTicks": 20, "velocityJitter": 10,
             "model": "structured", "arAlphaPermille": 0,
-        }]))
+        })
         .expect("解析");
         let alpha0 = compile(&project, &track, &clip, &alpha0_ops).expect("编译");
         let (micros0, _) = humanized_values(&alpha0);
@@ -16330,16 +16265,16 @@ mod tests {
         );
 
         // —— ③ 校验。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "humanizeClip", "seed": 42, "timeJitterTicks": 20, "velocityJitter": 10,
             "model": "bogus",
-        }]))
+        })
         .expect_err("未知 model 必须红");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "humanizeClip", "seed": 42, "timeJitterTicks": 20, "velocityJitter": 10,
             "arAlphaPermille": 951,
-        }]))
+        })
         .expect_err("α 越界必须红");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
         assert_eq!(
@@ -16367,10 +16302,10 @@ mod tests {
         }
         // 新字段确实控输出：Hurst 500（白噪声）与缺省 810 的结构化输出不同；
         // fGn 权重 0（关掉第四层）与缺省 500 的输出不同。
-        let hurst500_ops = parse_ops(&serde_json::json!([{
+        let hurst500_ops = ops_json!({
             "kind": "humanizeClip", "seed": 42, "timeJitterTicks": 20, "velocityJitter": 10,
             "model": "structured", "hurstPermille": 500,
-        }]))
+        })
         .expect("解析");
         let hurst500 = compile(&project, &track, &clip, &hurst500_ops).expect("编译");
         assert_ne!(
@@ -16378,10 +16313,10 @@ mod tests {
             format!("{hurst500:?}"),
             "hurstPermille 500 与缺省 810 的输出应不同"
         );
-        let fgn0_ops = parse_ops(&serde_json::json!([{
+        let fgn0_ops = ops_json!({
             "kind": "humanizeClip", "seed": 42, "timeJitterTicks": 20, "velocityJitter": 10,
             "model": "structured", "fgnWeightPermille": 0,
-        }]))
+        })
         .expect("解析");
         let fgn0 = compile(&project, &track, &clip, &fgn0_ops).expect("编译");
         assert_ne!(
@@ -16389,10 +16324,10 @@ mod tests {
             format!("{fgn0:?}"),
             "fgnWeightPermille 0 与缺省 500 的输出应不同"
         );
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "humanizeClip", "seed": 42, "timeJitterTicks": 20, "velocityJitter": 10,
             "bogusField": 1,
-        }]))
+        })
         .expect_err("未知字段必须红");
         assert_eq!(
             reason_of(&fault).as_deref(),
@@ -16422,12 +16357,12 @@ mod tests {
         let current = project.note(&clip, &note).expect("音符存在").clone();
 
         // ① 规范形状能解析，并回环到同一个 kind。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "setNoteTiming",
             "noteId": note,
             "startTick": current.start_tick + 960,
             "durationTicks": current.duration_ticks + 240,
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].kind_name(), SET_NOTE_TIMING_KIND);
@@ -16435,13 +16370,13 @@ mod tests {
         assert!(ops[0].reads_envelope_clip());
 
         // ② 旧值不是调用方声明的一部分：写进来就是响亮失败。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "setNoteTiming",
             "noteId": note,
             "startTick": 0,
             "durationTicks": 480,
             "oldStartTick": current.start_tick,
-        }]))
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(
@@ -16509,13 +16444,13 @@ mod tests {
         let bytes_before = serde_json::to_vec(&project).expect("序列化");
 
         // ① 规范形状：三个键全给。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_NOTE_EXPRESSION_KIND,
             "noteId": note_id,
             "probability": 0.75,
             "ratchet": 2,
             "microTimingTicks": 12,
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].kind_name(), SET_NOTE_EXPRESSION_KIND);
@@ -16523,14 +16458,14 @@ mod tests {
         assert!(ops[0].reads_envelope_clip(), "它用顶层 `clipId` 定位片段");
 
         // ② 旧值不是载荷的一部分：写进来就响亮失败。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_NOTE_EXPRESSION_KIND,
             "noteId": note_id,
             "probability": 0.75,
             "ratchet": 2,
             "microTimingTicks": 12,
             "oldProbability": 0.25,
-        }]))
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(
@@ -16539,12 +16474,12 @@ mod tests {
         );
 
         // ③ 缺键 ⛔ 不等于 null。
-        let missing = parse_ops(&serde_json::json!([{
+        let missing = ops_json!({
             "kind": SET_NOTE_EXPRESSION_KIND,
             "noteId": note_id,
             "probability": null,
             "ratchet": null,
-        }]))
+        })
         .expect_err("缺键必须被拒");
         assert_fault_code!(missing, InvalidParameterRange);
 
@@ -16589,13 +16524,13 @@ mod tests {
         );
 
         // ⑥ `null` = 清空（三个键都显式陈述）。
-        let clear = parse_ops(&serde_json::json!([{
+        let clear = ops_json!({
             "kind": SET_NOTE_EXPRESSION_KIND,
             "noteId": note_id,
             "probability": null,
             "ratchet": null,
             "microTimingTicks": null,
-        }]))
+        })
         .expect("null 必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &clear).expect("编译");
         compiled[0].apply(&mut project).expect("清空");
@@ -16640,8 +16575,7 @@ mod tests {
             let mut object = payload.as_object().expect("对象").clone();
             object.insert("kind".to_owned(), Value::from(SET_NOTE_EXPRESSION_KIND));
             object.insert("noteId".to_owned(), serde_json::json!(note_id));
-            let fault =
-                parse_ops(&serde_json::json!([Value::Object(object)])).expect_err("越界值必须被拒");
+            let fault = ops_json!(Value::Object(object)).expect_err("越界值必须被拒");
             assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange), "{field}");
             assert_eq!(lane_fault_data(&fault)["field"], field);
         }
@@ -16900,7 +16834,7 @@ mod tests {
             "newPitchBendCurve": [[0, 0], [480, 1_200]],
             "newSlide": null,
         });
-        let ops = parse_ops(&serde_json::json!([canonical])).expect("规范形状必须被接受");
+        let ops = ops_json!(canonical).expect("规范形状必须被接受");
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].kind_name(), SET_NOTE_PITCH_SHAPE_KIND);
         assert!(ops[0].is_note_level(), "它读/写一个音符");
@@ -16945,8 +16879,7 @@ mod tests {
         for key in ["oldPitchBendCurve", "oldSlide"] {
             let mut object = canonical.as_object().expect("对象").clone();
             object.insert(key.to_owned(), Value::Null);
-            let fault =
-                parse_ops(&serde_json::json!([Value::Object(object)])).expect_err("旧值必须被拒");
+            let fault = ops_json!(Value::Object(object)).expect_err("旧值必须被拒");
             assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
             {
                 let data = lane_fault_data(&fault);
@@ -16969,8 +16902,7 @@ mod tests {
         for key in ["pitchBendCurve", "slide", "oldBend", "newBend"] {
             let mut object = canonical.as_object().expect("对象").clone();
             object.insert(key.to_owned(), Value::Null);
-            let fault =
-                parse_ops(&serde_json::json!([Value::Object(object)])).expect_err("未知键必须被拒");
+            let fault = ops_json!(Value::Object(object)).expect_err("未知键必须被拒");
             assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
@@ -16982,12 +16914,12 @@ mod tests {
         // ③ truthful 不需要旧值：写一次，再从**写后的**文档编译第二个 op —— 它的
         // `old_*` 必须等于第一个 op 的**新值**（旧值跟着文档走）。
         compiled[0].apply(&mut project).expect("应用");
-        let second = parse_ops(&serde_json::json!([{
+        let second = ops_json!({
             "kind": SET_NOTE_PITCH_SHAPE_KIND,
             "noteId": note_id,
             "newPitchBendCurve": [],
             "newSlide": null,
-        }]))
+        })
         .expect("第二个 op 合法");
         let second = compile(&project, &track_id, &clip_id, &second).expect("编译");
         match &second[0] {
@@ -17010,16 +16942,14 @@ mod tests {
         for missing in ["newPitchBendCurve", "newSlide"] {
             let mut object = canonical.as_object().expect("对象").clone();
             object.remove(missing);
-            let fault =
-                parse_ops(&serde_json::json!([Value::Object(object)])).expect_err("缺键必须被拒");
+            let fault = ops_json!(Value::Object(object)).expect_err("缺键必须被拒");
             assert_fault_code!(fault, InvalidParameterRange, "{missing}: 缺键");
         }
 
         // ⑤ 弯音的 `null` 是形状错误（"无弯音"只有空数组一种拼法）。
         let mut object = canonical.as_object().expect("对象").clone();
         object.insert("newPitchBendCurve".to_owned(), Value::Null);
-        let fault = parse_ops(&serde_json::json!([Value::Object(object)]))
-            .expect_err("弯音的 null 必须被拒");
+        let fault = ops_json!(Value::Object(object)).expect_err("弯音的 null 必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(
             lane_fault_data(&fault)["field"],
@@ -17053,8 +16983,7 @@ mod tests {
             for (key, value) in payload.as_object().expect("对象") {
                 object.insert(key.clone(), value.clone());
             }
-            let fault = parse_ops(&serde_json::json!([Value::Object(object)]))
-                .expect_err("越界/形状错误必须被拒");
+            let fault = ops_json!(Value::Object(object)).expect_err("越界/形状错误必须被拒");
             assert_eq!(fault.domain_code(), Some(code), "{field}");
             assert_eq!(lane_fault_data(&fault)["field"], field);
         }
@@ -17063,12 +16992,12 @@ mod tests {
         let after_write = serde_json::to_vec(&project).expect("序列化");
         // `new == old`（原值写回）合法且**不改文档** —— 载荷没有旧值，怎么证明？
         // 再写一次同一形状，文档字节必须不变。
-        let unchanged = parse_ops(&serde_json::json!([{
+        let unchanged = ops_json!({
             "kind": SET_NOTE_PITCH_SHAPE_KIND,
             "noteId": note_id,
             "newPitchBendCurve": [[0, 0], [480, 1_200]],
             "newSlide": null,
-        }]))
+        })
         .expect("原值写回必须合法");
         let unchanged = compile(&project, &track_id, &clip_id, &unchanged).expect("编译");
         unchanged[0].apply(&mut project).expect("原值写回");
@@ -17079,12 +17008,12 @@ mod tests {
         );
 
         // 清空：弯音 `[]`、滑音 `null`。
-        let clear = parse_ops(&serde_json::json!([{
+        let clear = ops_json!({
             "kind": SET_NOTE_PITCH_SHAPE_KIND,
             "noteId": note_id,
             "newPitchBendCurve": [],
             "newSlide": null,
-        }]))
+        })
         .expect("清空形状合法");
         let clear = compile(&project, &track_id, &clip_id, &clear).expect("编译");
         assert!(matches!(
@@ -17145,10 +17074,8 @@ mod tests {
         let solo_before = track_before.solo;
         assert!(mute_before && solo_before, "夹具前提: 两个开关先是打开的");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "value": false},
-            {"kind": "setTrackSolo", "value": false}
-        ]))
+        let ops = ops_json!({"kind": "setTrackMute", "value": false},
+            {"kind": "setTrackSolo", "value": false})
         .expect("规范形状必须被接受");
         assert_eq!(ops.len(), 2, "静音 + 独奏各一条");
         assert!(ops.iter().all(|op| !op.is_note_level()), "两条都是音轨级");
@@ -17230,7 +17157,7 @@ mod tests {
         }
 
         // 缺 `value`：统一的缺字段错误（现在带字段级 data）。
-        let fault = parse_ops(&serde_json::json!([{"kind": "setTrackMute"}])).expect_err("缺字段");
+        let fault = ops_json!({"kind": "setTrackMute"}).expect_err("缺字段");
         let Fault::Domain { data, .. } = &fault else {
             panic!("必须是领域失败");
         };
@@ -17282,7 +17209,7 @@ mod tests {
         }
 
         // 猜一个更短的名字（`setMute`）不是别名，而是**未知 kind**：错误里给出全集。
-        let fault = parse_ops(&serde_json::json!([{"kind": "setMute", "value": true}]))
+        let fault = ops_json!({"kind": "setMute", "value": true})
             .expect_err("`setMute` 不是本工具的形态名");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let value = fault.into_result().expect("带内");
@@ -17302,14 +17229,12 @@ mod tests {
         let (track_id, clip_id) = lead_clip(&project);
         let before = project.track(&track_id).expect("音轨").clone();
         let polarity_before = before.invert_polarity.unwrap_or(false);
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "TrackVolume", "value": before.volume_db - 1.0},
+        let ops = ops_json!({"kind": "setParam", "lane": "TrackVolume", "value": before.volume_db - 1.0},
             {"kind": "setParam", "lane": "TrackPan", "value": 0.25},
             {"kind": "setParam", "lane": "TrackVolume", "value": before.volume_db - 2.0},
             {"kind": "setTrackMute", "trackId": track_id.to_canonical_string(), "mute": !before.mute},
             {"kind": "setTrackSolo", "solo": !before.solo},
-            {"kind": "setTrackPolarity", "invert_polarity": !polarity_before}
-        ]))
+            {"kind": "setTrackPolarity", "invert_polarity": !polarity_before})
         .expect("回读键 mute / solo / invert_polarity 必须被接受");
 
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
@@ -17338,10 +17263,8 @@ mod tests {
     /// 真错键时，错误报文点名 `ops[i]` 与多余键名；批内能直接定位。
     #[test]
     fn unknown_track_flag_key_names_the_op_index_in_a_batch() {
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setParam", "lane": "TrackVolume", "value": 0.0},
-            {"kind": "setTrackMute", "muteTypo": true}
-        ]))
+        let fault = ops_json!({"kind": "setParam", "lane": "TrackVolume", "value": 0.0},
+            {"kind": "setTrackMute", "muteTypo": true})
         .expect_err("多余键必须被拒");
         let Fault::Domain { message, data, .. } = &fault else {
             panic!("必须是领域失败");
@@ -17365,10 +17288,8 @@ mod tests {
     /// `value` 与读回键同时给是**响亮失败**，不静默挑一个。
     #[test]
     fn track_flag_conflicting_canonical_and_alias_keys_are_rejected() {
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "value": true, "mute": false}
-        ]))
-        .expect_err("同给两种写法必须被拒");
+        let fault = ops_json!({"kind": "setTrackMute", "value": true, "mute": false})
+            .expect_err("同给两种写法必须被拒");
         let Fault::Domain { message, data, .. } = &fault else {
             panic!("必须是领域失败");
         };
@@ -17407,11 +17328,9 @@ mod tests {
         let nil = EntityId::default();
 
         // ① 三条各点名一条音轨 ⇒ 批谓词为真，顶层身份可以是占位 nil。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "trackId": a.to_canonical_string(), "value": !mute_before},
+        let ops = ops_json!({"kind": "setTrackMute", "trackId": a.to_canonical_string(), "value": !mute_before},
             {"kind": "setTrackSolo", "trackId": b.to_canonical_string(), "value": !solo_before},
-            {"kind": "setParam", "trackId": c.to_canonical_string(), "lane": "TrackVolume", "value": -6.5},
-        ]))
+            {"kind": "setParam", "trackId": c.to_canonical_string(), "lane": "TrackVolume", "value": -6.5},)
         .expect("三个形态都接受可选的 trackId");
         assert!(
             NoteOp::all_ops_address_their_own_track(&ops),
@@ -17481,10 +17400,8 @@ mod tests {
         );
 
         // ② 省略 `ops[].trackId` ⇒ 目标逐字节回退顶层（旧调用不变）。
-        let fallback = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "value": true},
-            {"kind": "setParam", "lane": "TrackPan", "value": 0.5},
-        ]))
+        let fallback = ops_json!({"kind": "setTrackMute", "value": true},
+            {"kind": "setParam", "lane": "TrackPan", "value": 0.5},)
         .expect("省略 trackId 的旧形状必须照旧被接受");
         assert!(
             !NoteOp::all_ops_address_their_own_track(&fallback),
@@ -17505,11 +17422,10 @@ mod tests {
         }
 
         // ③ 混合批（一条点名 + 一条回退）⇒ 批谓词为假，顶层身份照旧被查、被用作回退。
-        let mixed = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "trackId": b.to_canonical_string(), "value": true},
-            {"kind": "setTrackSolo", "value": true},
-        ]))
-        .expect("混合形状合法");
+        let mixed =
+            ops_json!({"kind": "setTrackMute", "trackId": b.to_canonical_string(), "value": true},
+            {"kind": "setTrackSolo", "value": true},)
+            .expect("混合形状合法");
         assert!(!NoteOp::all_ops_address_their_own_track(&mixed));
         let mixed = compile(&project, &a, &nil, &mixed).expect("混合批编译");
         match (&mixed[0], &mixed[1]) {
@@ -17528,9 +17444,7 @@ mod tests {
         }
 
         // ④ 幽灵 `ops[].trackId`（合法 ULID、不在文档里）⇒ 响亮 `TRACK_NOT_FOUND`。
-        let ghost_ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "trackId": ghost.to_canonical_string(), "value": true},
-        ]))
+        let ghost_ops = ops_json!({"kind": "setTrackMute", "trackId": ghost.to_canonical_string(), "value": true},)
         .expect("解析不查文档");
         let fault = compile(&project, &nil, &nil, &ghost_ops).expect_err("幽灵点名必须响亮失败");
         assert_eq!(fault.domain_code(), Some(ErrorCode::TrackNotFound));
@@ -17539,9 +17453,7 @@ mod tests {
         // 只建新轨，身份就是操作对象自带的 `trackId`；此前漏在谓词外，纯新建一批
         // 反而要一个根本不存在的顶层音轨，在 `compile` 入口报 `TRACK_NOT_FOUND`）。
         let new_track = "01J8Z5Q0R7K3M9X2V4B6N8P0T7";
-        let add_only = parse_ops(&serde_json::json!([
-            {"kind": "addTrack", "trackId": new_track, "name": "新轨", "trackKind": "Midi"},
-        ]))
+        let add_only = ops_json!({"kind": "addTrack", "trackId": new_track, "name": "新轨", "trackKind": "Midi"},)
         .expect("addTrack 形状合法");
         assert!(
             NoteOp::all_ops_address_their_own_track(&add_only),
@@ -17555,10 +17467,8 @@ mod tests {
             add_only[0]
         );
         // ⑤′ `addTrack` + 一条回退形态 ⇒ 批谓词为假，顶层身份照旧必填。
-        let mixed_add = parse_ops(&serde_json::json!([
-            {"kind": "addTrack", "trackId": new_track, "name": "新轨", "trackKind": "Midi"},
-            {"kind": "setTrackMute", "value": true},
-        ]))
+        let mixed_add = ops_json!({"kind": "addTrack", "trackId": new_track, "name": "新轨", "trackKind": "Midi"},
+            {"kind": "setTrackMute", "value": true},)
         .expect("混合形状合法");
         assert!(
             !NoteOp::all_ops_address_their_own_track(&mixed_add),
@@ -17585,10 +17495,8 @@ mod tests {
         let nil = EntityId::default();
 
         // ① 两条 setTrackName 各带 trackId ⇒ 批谓词为真，占位顶层身份可编译。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-A"},
-            {"kind": "setTrackName", "trackId": b.to_canonical_string(), "name": "828-B"},
-        ]))
+        let ops = ops_json!({"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-A"},
+            {"kind": "setTrackName", "trackId": b.to_canonical_string(), "name": "828-B"},)
         .expect("setTrackName 接受逐条 trackId");
         assert!(
             NoteOp::all_ops_address_their_own_track(&ops),
@@ -17617,9 +17525,7 @@ mod tests {
         }
 
         // ② setTrackColor 同理。
-        let color_ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackColor", "trackId": a.to_canonical_string(), "color": "#FF0000"},
-        ]))
+        let color_ops = ops_json!({"kind": "setTrackColor", "trackId": a.to_canonical_string(), "color": "#FF0000"},)
         .expect("setTrackColor 接受逐条 trackId");
         assert!(
             NoteOp::all_ops_address_their_own_track(&color_ops),
@@ -17635,10 +17541,8 @@ mod tests {
 
         // ③ 混合批（setTrackName 点名 + setParam 回退）⇒ 批谓词为假；需要顶层
         // trackId 的 kind 与下标必须能点名（plan 层缺参报文的真相）。
-        let mixed = parse_ops(&serde_json::json!([
-            {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-A"},
-            {"kind": "setParam", "lane": "TrackVolume", "value": -3.0},
-        ]))
+        let mixed = ops_json!({"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-A"},
+            {"kind": "setParam", "lane": "TrackVolume", "value": -3.0},)
         .expect("混合形状合法");
         assert!(
             !NoteOp::all_ops_address_their_own_track(&mixed),
@@ -17675,10 +17579,8 @@ mod tests {
             .expect("样本里必须有音频轨")
             .id;
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setTrackMute", "value": true},
-            {"kind": "setTrackSolo", "value": false}
-        ]))
+        let ops = ops_json!({"kind": "setTrackMute", "value": true},
+            {"kind": "setTrackSolo", "value": false})
         .expect("解析");
         let compiled =
             compile(&project, &track_id, &audio_clip.id, &ops).expect("纯开关写入不要求 MIDI 材料");
@@ -17830,12 +17732,10 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // (1) 关闭读开关 + 改写模式 + 清掉取值域覆盖；**不**提 `domain` 的兄弟键。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane", "lane": {
-                "lane": "TrackVolume", "readEnabled": false,
-                "writeMode": "Latch", "domain": null
-            }}
-        ]))
+        let ops = ops_json!({"kind": "setAutomationLane", "lane": {
+            "lane": "TrackVolume", "readEnabled": false,
+            "writeMode": "Latch", "domain": null
+        }})
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_AUTOMATION_LANE_KIND);
         assert!(!ops[0].is_note_level(), "泳道形态是音轨级");
@@ -17858,9 +17758,7 @@ mod tests {
         }
 
         // (2) **合并**语义：只给 `readEnabled`，其余两个属性必须保持文档现值。
-        let merge = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": false}}
-        ]))
+        let merge = ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": false}})
         .expect("解析");
         let merged = compile(&project, &track_id, &_clip_id, &merge).expect("编译");
         match &merged[0] {
@@ -17899,9 +17797,7 @@ mod tests {
             &project,
             &track_id,
             &_clip_id,
-            &parse_ops(&serde_json::json!([
-                {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "writeMode": "Off"}}
-            ]))
+            &ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "writeMode": "Off"}})
             .expect("解析"),
         )
         .expect("编译");
@@ -17923,9 +17819,7 @@ mod tests {
             &project,
             &track_id,
             &_clip_id,
-            &parse_ops(&serde_json::json!([
-                {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "remove": true}}
-            ]))
+            &ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "remove": true}})
             .expect("解析"),
         )
         .expect("编译");
@@ -17977,9 +17871,7 @@ mod tests {
         let (track_id, clip_id) = lead_clip(&project);
 
         // (a) 未知键（下划线写法是最常见的错法）。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "read_enabled": false}}
-        ]))
+        let fault = ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "read_enabled": false}})
         .expect_err("未知键必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(
@@ -18014,10 +17906,8 @@ mod tests {
         }
 
         // (d) `remove` 与属性键同给。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane",
-             "lane": {"lane": "TrackVolume", "remove": true, "readEnabled": false}}
-        ]))
+        let fault = ops_json!({"kind": "setAutomationLane",
+             "lane": {"lane": "TrackVolume", "remove": true, "readEnabled": false}})
         .expect_err("必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -18026,18 +17916,15 @@ mod tests {
         );
 
         // (e) 取走一条**不存在**的泳道：`ENTITY_NOT_FOUND`，不静默成功。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackPan", "remove": true}}
-        ]))
-        .and_then(|ops| compile(&project, &track_id, &clip_id, &ops))
-        .expect_err("不存在的泳道不能取走");
+        let fault =
+            ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackPan", "remove": true}})
+                .and_then(|ops| compile(&project, &track_id, &clip_id, &ops))
+                .expect_err("不存在的泳道不能取走");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
 
         // (f) 同一目标写两次：在建提案之前就被点名。
-        let twice = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": false}},
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": true}}
-        ]))
+        let twice = ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": false}},
+            {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": true}})
         .expect("解析层不管重复");
         let fault = reject_duplicate_lane_targets(&track_id, &twice).expect_err("重复目标必须被拒");
         assert_eq!(
@@ -18046,10 +17933,8 @@ mod tests {
             "{fault:?}"
         );
         // 不同目标不受影响。
-        let distinct = parse_ops(&serde_json::json!([
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": false}},
-            {"kind": "setAutomationLane", "lane": {"lane": "TrackPan", "writeMode": "Off"}}
-        ]))
+        let distinct = ops_json!({"kind": "setAutomationLane", "lane": {"lane": "TrackVolume", "readEnabled": false}},
+            {"kind": "setAutomationLane", "lane": {"lane": "TrackPan", "writeMode": "Off"}})
         .expect("解析");
         reject_duplicate_lane_targets(&track_id, &distinct).expect("两个不同目标必须放行");
     }
@@ -18123,9 +18008,7 @@ mod tests {
         let victim = fixture_point(&project, track_id, 3840);
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint", "point": {"lane": "TrackVolume", "tick": 3840}}
-        ]))
+        let ops = ops_json!({"kind": "removeAutomationPoint", "point": {"lane": "TrackVolume", "tick": 3840}})
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_AUTOMATION_POINT_KIND);
         assert!(!ops[0].is_note_level(), "点形态是音轨级");
@@ -18177,10 +18060,8 @@ mod tests {
         let victim_id = victim.id.to_canonical_string();
 
         // (a) 显式身份：与按 tick 寻址指向**同一个**点。
-        let by_id = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint",
-             "point": {"lane": "TrackVolume", "pointId": victim_id.clone()}}
-        ]))
+        let by_id = ops_json!({"kind": "removeAutomationPoint",
+             "point": {"lane": "TrackVolume", "pointId": victim_id.clone()}})
         .expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &by_id).expect("编译");
         match &compiled[0] {
@@ -18214,9 +18095,7 @@ mod tests {
         }
 
         // (c) 顶层写 `tick`（最像"写对了"的错法：寻址在 `point` 对象里）。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint", "tick": 3840, "point": {"lane": "TrackVolume"}}
-        ]))
+        let fault = ops_json!({"kind": "removeAutomationPoint", "tick": 3840, "point": {"lane": "TrackVolume"}})
         .expect_err("顶层 tick 必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -18225,20 +18104,16 @@ mod tests {
         );
 
         // (d) `point` 对象里的泳道属性键（别处合法、此形态不适用）与真的未知键。
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint",
-             "point": {"lane": "TrackVolume", "tick": 3840, "readEnabled": false}}
-        ]))
+        let fault = ops_json!({"kind": "removeAutomationPoint",
+             "point": {"lane": "TrackVolume", "tick": 3840, "readEnabled": false}})
         .expect_err("必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
             "lanePropertiesNotApplicableToPointRemoval",
             "{fault:?}"
         );
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint",
-             "point": {"lane": "TrackVolume", "tick": 3840, "tickk": 1}}
-        ]))
+        let fault = ops_json!({"kind": "removeAutomationPoint",
+             "point": {"lane": "TrackVolume", "tick": 3840, "tickk": 1}})
         .expect_err("必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -18247,19 +18122,15 @@ mod tests {
         );
 
         // (e) 不存在的点 / 不存在的泳道 ⇒ `ENTITY_NOT_FOUND`（不静默成功）。
-        let missing_point = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint",
+        let missing_point = ops_json!({"kind": "removeAutomationPoint",
              "point": {"lane": "TrackVolume",
-                       "pointId": deterministic_id("no-such-point").to_canonical_string()}}
-        ]))
+                       "pointId": deterministic_id("no-such-point").to_canonical_string()}})
         .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &missing_point).expect_err("点不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
         assert_eq!(lane_fault_data(&fault)["reason"], "automationPointNotFound");
-        let missing_lane = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint",
-             "point": {"lane": "DeviceParam", "slotIndex": 99, "paramIndex": 99, "tick": 0}}
-        ]))
+        let missing_lane = ops_json!({"kind": "removeAutomationPoint",
+             "point": {"lane": "DeviceParam", "slotIndex": 99, "paramIndex": 99, "tick": 0}})
         .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &missing_lane).expect_err("泳道不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
@@ -18285,9 +18156,7 @@ mod tests {
         .apply(&mut ambiguous)
         .expect("同一 tick 的第二个点在模型层是合法的");
         ambiguous.validate().expect("文档仍然合法");
-        let by_tick = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint", "point": {"lane": "TrackVolume", "tick": 3840}}
-        ]))
+        let by_tick = ops_json!({"kind": "removeAutomationPoint", "point": {"lane": "TrackVolume", "tick": 3840}})
         .expect("解析");
         let fault = compile(&ambiguous, &track_id, &clip_id, &by_tick).expect_err("必须被拒");
         assert_fault_code!(fault, InvalidParameterRange, "{fault:?}");
@@ -18299,10 +18168,8 @@ mod tests {
             "两个候选都必须被点名: {data}"
         );
         // 同一条文档上，显式身份仍然能**精确**取走其中一个。
-        let by_id = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint",
-             "point": {"lane": "TrackVolume", "pointId": twin.to_canonical_string()}}
-        ]))
+        let by_id = ops_json!({"kind": "removeAutomationPoint",
+             "point": {"lane": "TrackVolume", "pointId": twin.to_canonical_string()}})
         .expect("解析");
         let compiled =
             compile(&ambiguous, &track_id, &clip_id, &by_id).expect("显式身份不受歧义影响");
@@ -18346,9 +18213,7 @@ mod tests {
             "夹具前提: 写侧的点真的进了文档"
         );
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "removeAutomationPoint", "point": {"lane": "TrackVolume", "tick": 2880}}
-        ]))
+        let ops = ops_json!({"kind": "removeAutomationPoint", "point": {"lane": "TrackVolume", "tick": 2880}})
         .expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
@@ -18409,8 +18274,7 @@ mod tests {
             .clone();
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops =
-            parse_ops(&serde_json::json!([{"kind": "removeClip"}])).expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": "removeClip"}).expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_CLIP_KIND);
         assert!(!ops[0].is_note_level(), "池级形态不读不写音符");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
@@ -18462,7 +18326,7 @@ mod tests {
             .find(|entry| entry.content.notes().is_none())
             .expect("样本里必须有非 MIDI 片段")
             .id;
-        let ops = parse_ops(&serde_json::json!([{"kind": "removeClip"}])).expect("解析");
+        let ops = ops_json!({"kind": "removeClip"}).expect("解析");
 
         // 阴性对照：音频片段还在 `bass` 的摆放里 ⇒ 编译本身成功，但**施加**被模型拒。
         let compiled = compile(&project, &track_id, &audio_clip_id, &ops)
@@ -18545,7 +18409,7 @@ mod tests {
 
         // 恰好一个键的规范形状必须被接受（阴性对照：上面三条红的不是"全都拒"）。
         assert_eq!(
-            parse_ops(&serde_json::json!([{"kind": "removeClip"}])).expect("规范形状"),
+            ops_json!({"kind": "removeClip"}).expect("规范形状"),
             vec![NoteOp::RemoveClip]
         );
     }
@@ -18587,12 +18451,10 @@ mod tests {
         assert!(gain_before.is_some(), "夹具前提: 另一条边有具体增益");
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_ROUTING_GAIN_KIND,
+        let ops = ops_json!({"kind": SET_ROUTING_GAIN_KIND,
              "edgeId": unit_edge.to_canonical_string(), "value": -4.5},
             {"kind": SET_ROUTING_GAIN_KIND,
-             "edgeId": gain_edge.to_canonical_string(), "value": null}
-        ]))
+             "edgeId": gain_edge.to_canonical_string(), "value": null})
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_ROUTING_GAIN_KIND);
         assert_eq!(ops.len(), 2, "两条路由增益各一条");
@@ -18681,9 +18543,7 @@ mod tests {
         let (edge_id, before) = an_edge(&project, true);
         assert_eq!(before, None);
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_ROUTING_GAIN_KIND, "edgeId": edge_id.to_canonical_string(), "value": -0.0}
-        ]))
+        let ops = ops_json!({"kind": SET_ROUTING_GAIN_KIND, "edgeId": edge_id.to_canonical_string(), "value": -0.0})
         .expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
@@ -18844,10 +18704,9 @@ mod tests {
             serde_json::json!(null),
             serde_json::json!(-0.0),
         ] {
-            let ops = parse_ops(&serde_json::json!([
-                {"kind": SET_ROUTING_GAIN_KIND, "edgeId": edge_text, "value": value}
-            ]))
-            .unwrap_or_else(|fault| panic!("规范形状必须被接受: {value} / {fault:?}"));
+            let ops =
+                ops_json!({"kind": SET_ROUTING_GAIN_KIND, "edgeId": edge_text, "value": value})
+                    .unwrap_or_else(|fault| panic!("规范形状必须被接受: {value} / {fault:?}"));
             assert_eq!(ops.len(), 1);
             assert!(ops[0].is_routing_level());
             // 顺带证明"路由级 -> 编译"这一跳也能走通（不是只解析得动）。
@@ -18878,9 +18737,7 @@ mod tests {
             .id;
         let (edge_id, _) = an_edge(&project, true);
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_ROUTING_GAIN_KIND, "edgeId": edge_id.to_canonical_string(), "value": -6.0}
-        ]))
+        let ops = ops_json!({"kind": SET_ROUTING_GAIN_KIND, "edgeId": edge_id.to_canonical_string(), "value": -6.0})
         .expect("解析");
         let compiled = compile(&project, &audio_track, &audio_clip, &ops)
             .expect("路由级写入不读片段内容, 非 MIDI 片段也必须被接受");
@@ -18889,9 +18746,7 @@ mod tests {
         // 指向一条**不存在**的边: 本层在编译期就报 `ENTITY_NOT_FOUND`。
         let missing = EntityId::from_str("01J8ZQ00000000000000000999").expect("ULID");
         assert!(project.routing_graph.edge(&missing).is_none(), "夹具前提");
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_ROUTING_GAIN_KIND, "edgeId": missing.to_canonical_string(), "value": -6.0}
-        ]))
+        let ops = ops_json!({"kind": SET_ROUTING_GAIN_KIND, "edgeId": missing.to_canonical_string(), "value": -6.0})
         .expect("解析");
         let fault = compile(&project, &audio_track, &audio_clip, &ops).expect_err("边不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
@@ -18981,10 +18836,9 @@ mod tests {
         let bytes_after_disconnect = serde_json::to_string(&project).expect("序列化");
 
         // 第二步: 取走那个节点。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops =
+            ops_json!({"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()})
+                .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_ROUTING_NODE_KIND);
         assert!(!ops[0].is_note_level(), "路由级不读不写音符");
         assert!(ops[0].is_routing_level());
@@ -19092,10 +18946,8 @@ mod tests {
         }
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node_text}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node_text})
+            .expect("规范形状必须被接受");
         assert!(ops[0].is_routing_level());
         compile(&project, &track_id, &clip_id, &ops).expect("编译");
     }
@@ -19112,10 +18964,9 @@ mod tests {
         let project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
         let compile_one = |node: EntityId| -> Result<Vec<Op>, Fault> {
-            let ops = parse_ops(&serde_json::json!([
-                {"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()}
-            ]))
-            .expect("解析");
+            let ops =
+                ops_json!({"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()})
+                    .expect("解析");
             compile(&project, &track_id, &clip_id, &ops)
         };
 
@@ -19194,11 +19045,10 @@ mod tests {
         let (node, edges) = a_non_master_node(&project);
         assert_eq!(edges.len(), 1, "夹具前提: 只有一条引用边");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": DISCONNECT_ROUTING_KIND, "edgeId": edges[0].to_canonical_string()},
-            {"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": DISCONNECT_ROUTING_KIND, "edgeId": edges[0].to_canonical_string()},
+            {"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()})
+            .expect("解析");
         let compiled = compile(&project, &audio_track, &audio_clip, &ops)
             .expect("路由级写入不读片段内容, 非 MIDI 片段也必须被接受");
         assert_eq!(compiled.len(), 2);
@@ -19236,10 +19086,9 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
         let (track_id, clip_id) = lead_clip(&project);
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SECTION_KIND, "sectionId": section_id.to_canonical_string()}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops =
+            ops_json!({"kind": REMOVE_SECTION_KIND, "sectionId": section_id.to_canonical_string()})
+                .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_SECTION_KIND);
         assert!(!ops[0].is_note_level(), "段落级不读不写音符");
         assert!(!ops[0].is_routing_level(), "段落不是路由图的一部分");
@@ -19382,10 +19231,8 @@ mod tests {
         }
 
         // ⭐ T-FIX-563：`sectionName` 单给时解析放行（名字挂在身上，待规划期解析成身份）。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SECTION_KIND, "sectionName": "Intro"}
-        ]))
-        .expect("按名形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_SECTION_KIND, "sectionName": "Intro"})
+            .expect("按名形状必须被接受");
         assert_eq!(
             ops[0],
             NoteOp::RemoveSection {
@@ -19399,10 +19246,8 @@ mod tests {
         assert_fault_code!(fault, InvalidParameterRange, "未解析的名字进编译必须拒绝");
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SECTION_KIND, "sectionId": section_text}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_SECTION_KIND, "sectionId": section_text})
+            .expect("规范形状必须被接受");
         assert!(ops[0].is_section_level());
         compile(&project, &track_id, &clip_id, &ops).expect("编译");
         // 路由节点的寻址字面量在本形态里**不是**合法的键, 但它自己仍然有效。
@@ -19422,10 +19267,9 @@ mod tests {
         let missing = EntityId::from_str("01J8ZQ00000000000000000999").expect("ULID");
         assert!(!project.sections.contains_key(&missing), "夹具前提");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SECTION_KIND, "sectionId": missing.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": REMOVE_SECTION_KIND, "sectionId": missing.to_canonical_string()})
+                .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("段落不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
         assert_eq!(lane_fault_data(&fault)["reason"], "sectionNotFound");
@@ -19461,10 +19305,9 @@ mod tests {
             .next()
             .expect("样本里必须有曲式段落");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SECTION_KIND, "sectionId": section_id.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": REMOVE_SECTION_KIND, "sectionId": section_id.to_canonical_string()})
+                .expect("解析");
         let compiled = compile(&project, &audio_track, &audio_clip, &ops)
             .expect("段落级写入不读片段内容, 非 MIDI 片段也必须被接受");
         assert_eq!(compiled.len(), 1);
@@ -19503,10 +19346,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
         let (track_id, clip_id) = lead_clip(&project);
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SCENE_KIND, "sceneId": scene_id.to_canonical_string()}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_SCENE_KIND, "sceneId": scene_id.to_canonical_string()})
+            .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_SCENE_KIND);
         assert!(!ops[0].is_note_level(), "场景级不读不写音符");
         assert!(!ops[0].is_routing_level(), "场景不是路由图的一部分");
@@ -19635,10 +19476,8 @@ mod tests {
         }
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SCENE_KIND, "sceneId": scene_text}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_SCENE_KIND, "sceneId": scene_text})
+            .expect("规范形状必须被接受");
         assert!(ops[0].is_scene_level());
         compile(&project, &track_id, &clip_id, &ops).expect("编译");
         // 别的实体的寻址字面量在本形态里**不是**合法的键, 但它们自己仍然有效。
@@ -19659,10 +19498,8 @@ mod tests {
         let missing = EntityId::from_str("01J8ZQ00000000000000000999").expect("ULID");
         assert!(!project.scenes.contains_key(&missing), "夹具前提");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SCENE_KIND, "sceneId": missing.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops = ops_json!({"kind": REMOVE_SCENE_KIND, "sceneId": missing.to_canonical_string()})
+            .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("场景不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
         assert_eq!(lane_fault_data(&fault)["reason"], "sceneNotFound");
@@ -19694,10 +19531,8 @@ mod tests {
             .id;
         let scene_id = *project.scenes.keys().next().expect("样本里必须有场景");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_SCENE_KIND, "sceneId": scene_id.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops = ops_json!({"kind": REMOVE_SCENE_KIND, "sceneId": scene_id.to_canonical_string()})
+            .expect("解析");
         let compiled = compile(&project, &audio_track, &audio_clip, &ops)
             .expect("场景级写入不读片段内容, 非 MIDI 片段也必须被接受");
         assert_eq!(compiled.len(), 1);
@@ -19736,7 +19571,7 @@ mod tests {
         let fresh = EntityId::from_str("01J8ZQ00000000000000000777").expect("ULID");
         assert!(!project.scenes.contains_key(&fresh), "夹具前提");
         let bytes_before_create = serde_json::to_string(&project).expect("序列化");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_SCENE_KIND,
             "scene": {
                 "create": true,
@@ -19745,7 +19580,7 @@ mod tests {
                 "tempo": 96.5,
                 "color": "#22AA88",
             }
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_SCENE_KIND);
         assert!(!ops[0].is_note_level(), "场景级不读不写音符");
@@ -19815,14 +19650,14 @@ mod tests {
         let existing = *project.scenes.keys().next().expect("样本里必须有场景");
         let expected_before = project.scenes[&existing].clone();
         let bytes_before_update = serde_json::to_string(&project).expect("序列化");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_SCENE_KIND,
             "scene": {
                 "sceneId": existing.to_canonical_string(),
                 "name": "Scene 1 (renamed)",
                 "tempo": null,
             }
-        }]))
+        })
         .expect("规范形状必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
@@ -20000,9 +19835,7 @@ mod tests {
         }
 
         // 阴性对照: 一个只改 `color` 的最小更新必须被接受 —— 上面红的不是"全都拒"。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_text, "color": "#123456"}}
-        ]))
+        let ops = ops_json!({"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_text, "color": "#123456"}})
         .expect("规范形状必须被接受");
         assert!(ops[0].is_scene_level());
         compile(&project, &track_id, &clip_id, &ops).expect("编译");
@@ -20022,11 +19855,10 @@ mod tests {
         assert!(!project.scenes.contains_key(&missing), "夹具前提");
 
         // 更新一个不存在的场景 ⇒ ENTITY_NOT_FOUND (与 removeScene 同一个 reason)。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"sceneId": missing.to_canonical_string(),
-                                               "name": "x"}}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": SET_SCENE_KIND, "scene": {"sceneId": missing.to_canonical_string(),
+                                               "name": "x"}})
+            .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("场景不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
         assert_eq!(lane_fault_data(&fault)["reason"], "sceneNotFound");
@@ -20036,11 +19868,9 @@ mod tests {
         );
 
         // 新建一个**已存在**的场景 ⇒ CONFLICT (与 `create: true` 的 clipAlreadyExists 同口径)。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"create": true,
+        let ops = ops_json!({"kind": SET_SCENE_KIND, "scene": {"create": true,
                                                "sceneId": existing.to_canonical_string(),
-                                               "name": "x"}}
-        ]))
+                                               "name": "x"}})
         .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("场景已存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::Conflict));
@@ -20073,11 +19903,10 @@ mod tests {
             .id;
         let scene_id = *project.scenes.keys().next().expect("样本里必须有场景");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
-                                               "name": "Scene 1 (again)"}}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
+                                               "name": "Scene 1 (again)"}})
+            .expect("解析");
         let compiled = compile(&project, &audio_track, &audio_clip, &ops)
             .expect("场景级写入不读片段内容, 非 MIDI 片段也必须被接受");
         assert_eq!(compiled.len(), 1);
@@ -20098,13 +19927,12 @@ mod tests {
         }
 
         // 同一个场景写两次: 第二条的 `old_scene` 与那一刻的文档现值必然不符 ⇒ 提前拒。
-        let duplicate = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
+        let duplicate =
+            ops_json!({"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
                                                "name": "a"}},
             {"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
-                                               "tempo": 100.0}}
-        ]))
-        .expect("解析");
+                                               "tempo": 100.0}})
+            .expect("解析");
         let fault = reject_duplicate_scene_targets(&duplicate).expect_err("同一场景写两次");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(lane_fault_data(&fault)["reason"], "duplicateSceneTarget");
@@ -20115,13 +19943,11 @@ mod tests {
         // 阴性对照: 单条 / 不同身份的两条都必须放行 (防"全都拒")。
         assert!(reject_duplicate_scene_targets(&ops).is_ok());
         let other = EntityId::from_str("01J8ZQ00000000000000000778").expect("ULID");
-        let two = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"create": true,
+        let two = ops_json!({"kind": SET_SCENE_KIND, "scene": {"create": true,
                                                "sceneId": other.to_canonical_string(),
                                                "name": "a"}},
             {"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
-                                               "name": "b"}}
-        ]))
+                                               "name": "b"}})
         .expect("解析");
         assert!(reject_duplicate_scene_targets(&two).is_ok());
     }
@@ -20137,11 +19963,10 @@ mod tests {
         let (track_id, clip_id) = lead_clip(&project);
         let scene_id = *project.scenes.keys().next().expect("样本里必须有场景");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
-                                               "tempo": 100_000.0}}
-        ]))
-        .expect("解析: 值域不在本层判");
+        let ops =
+            ops_json!({"kind": SET_SCENE_KIND, "scene": {"sceneId": scene_id.to_canonical_string(),
+                                               "tempo": 100_000.0}})
+            .expect("解析: 值域不在本层判");
         // 本层只编译, 值域那条由模型在 `apply` 里报（`Op::SetScene` 的 precondition
         // 调 `SceneV3::validate`）—— 契约码经 `code_for_model` 落到 OUT_OF_RANGE。
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
@@ -20162,16 +19987,14 @@ mod tests {
     /// ⇒ 第二条红；把"没有 `removeClip` 时什么都不做"去掉 ⇒ 末条红。
     #[test]
     fn remove_clip_conflicts_fail_loudly() {
-        let single = parse_ops(&serde_json::json!([{"kind": "removeClip"}])).expect("解析");
+        let single = ops_json!({"kind": "removeClip"}).expect("解析");
         assert!(
             reject_remove_clip_conflicts(&single, false).is_ok(),
             "阴性对照: 单独出现且没有摆放 ⇒ 放行"
         );
 
-        let mixed = parse_ops(&serde_json::json!([
-            {"kind": "removeClip"},
-            {"kind": "velocity", "noteId": "01J8Z0000000000000000000AB", "velocity": 40}
-        ]))
+        let mixed = ops_json!({"kind": "removeClip"},
+            {"kind": "velocity", "noteId": "01J8Z0000000000000000000AB", "velocity": 40})
         .expect("解析");
         let fault = reject_remove_clip_conflicts(&mixed, false).expect_err("必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
@@ -20192,10 +20015,9 @@ mod tests {
         );
 
         // 没有 `removeClip` 的调用逐字节等于旧行为（摆放形态也照旧）。
-        let note_ops = parse_ops(&serde_json::json!([
-            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}
-        ]))
-        .expect("解析");
+        let note_ops =
+            ops_json!({"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}})
+                .expect("解析");
         assert!(
             reject_remove_clip_conflicts(&note_ops, true).is_ok(),
             "别的形态不受这两条规则影响"
@@ -20232,10 +20054,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
         let (track_id, clip_id) = lead_clip(&project);
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND, "trackId": target.to_canonical_string()}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_TRACK_KIND, "trackId": target.to_canonical_string()})
+            .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_TRACK_KIND);
         assert!(!ops[0].is_note_level(), "音轨实体级不读不写音符");
         assert!(!ops[0].is_routing_level(), "音轨不是路由图的一部分");
@@ -20477,10 +20297,8 @@ mod tests {
         }
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND, "trackId": target_text}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": REMOVE_TRACK_KIND, "trackId": target_text})
+            .expect("规范形状必须被接受");
         assert!(ops[0].is_track_entity_level());
         compile(&project, &track_id, &clip_id, &ops).expect("编译");
     }
@@ -20498,10 +20316,8 @@ mod tests {
         let missing = EntityId::from_str("01J8ZQ00000000000000000999").expect("ULID");
         assert!(!project.tracks.contains_key(&missing), "夹具前提");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND, "trackId": missing.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops = ops_json!({"kind": REMOVE_TRACK_KIND, "trackId": missing.to_canonical_string()})
+            .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("音轨不存在");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
         assert_eq!(lane_fault_data(&fault)["reason"], "trackNotFound");
@@ -20512,10 +20328,8 @@ mod tests {
 
         // 主总线: 模型的不变量在这里被提前报成 `CONFLICT` (模型自己会用
         // `OpStateMismatch` 报同一个结论, 但那条路径不带本层的 `reason` / `hint`)。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND,
-             "trackId": project.master_bus_track_id.to_canonical_string()}
-        ]))
+        let ops = ops_json!({"kind": REMOVE_TRACK_KIND,
+             "trackId": project.master_bus_track_id.to_canonical_string()})
         .expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("主总线不能取走");
         assert_eq!(fault.domain_code(), Some(ErrorCode::Conflict));
@@ -20532,10 +20346,8 @@ mod tests {
 
         // 阴性对照: 非主总线音轨走得通, 且失败路径一个字节都没改文档
         // (`compile` 只读; 上面两次 `expect_err` 的 `project` 未被移动)。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND,
-             "trackId": project.master_bus_track_id.to_canonical_string()}
-        ]))
+        let ops = ops_json!({"kind": REMOVE_TRACK_KIND,
+             "trackId": project.master_bus_track_id.to_canonical_string()})
         .expect("解析");
         assert!(compile(&project, &track_id, &clip_id, &ops).is_err());
     }
@@ -20563,10 +20375,9 @@ mod tests {
             .id;
 
         // 顶层给一条**别的**音轨 + 一条**非 MIDI** 片段: 本形态一个都不读。
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND, "trackId": audio_track.to_canonical_string()}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": REMOVE_TRACK_KIND, "trackId": audio_track.to_canonical_string()})
+                .expect("解析");
         let compiled = compile(&project, &audio_track, &audio_clip, &ops)
             .expect("音轨实体级写入不读片段内容, 非 MIDI 片段也必须被接受");
         assert_eq!(compiled.len(), 1);
@@ -20580,10 +20391,9 @@ mod tests {
 
         // 阴性对照: 换一个**音符级**形态, 同样的 nil 顶层身份必须**响亮失败**
         // （否则本判据证明不了"顶层身份真的被跳过", 只证明了"有个兜底"）。
-        let note_ops = parse_ops(&serde_json::json!([
-            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}
-        ]))
-        .expect("解析");
+        let note_ops =
+            ops_json!({"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}})
+                .expect("解析");
         let fault = compile(&project, &nil, &nil, &note_ops).expect_err("音符级必须要音轨");
         assert_eq!(fault.domain_code(), Some(ErrorCode::TrackNotFound));
     }
@@ -20594,19 +20404,16 @@ mod tests {
     /// 分支 ⇒ 第二条红；把"没有 `removeTrack` 时什么都不做"去掉 ⇒ 末条红。
     #[test]
     fn remove_track_conflicts_fail_loudly() {
-        let single = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND, "trackId": "01J8Z0000000000000000000AB"}
-        ]))
-        .expect("解析");
+        let single =
+            ops_json!({"kind": REMOVE_TRACK_KIND, "trackId": "01J8Z0000000000000000000AB"})
+                .expect("解析");
         assert!(
             reject_remove_track_conflicts(&single, false).is_ok(),
             "阴性对照: 单独出现且没有摆放 ⇒ 放行"
         );
 
-        let mixed = parse_ops(&serde_json::json!([
-            {"kind": REMOVE_TRACK_KIND, "trackId": "01J8Z0000000000000000000AB"},
-            {"kind": "velocity", "noteId": "01J8Z0000000000000000000CD", "velocity": 40}
-        ]))
+        let mixed = ops_json!({"kind": REMOVE_TRACK_KIND, "trackId": "01J8Z0000000000000000000AB"},
+            {"kind": "velocity", "noteId": "01J8Z0000000000000000000CD", "velocity": 40})
         .expect("解析");
         let fault = reject_remove_track_conflicts(&mixed, false).expect_err("必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
@@ -20632,10 +20439,9 @@ mod tests {
         );
 
         // 没有 `removeTrack` 的调用逐字节等于旧行为（摆放形态也照旧）。
-        let note_ops = parse_ops(&serde_json::json!([
-            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}
-        ]))
-        .expect("解析");
+        let note_ops =
+            ops_json!({"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}})
+                .expect("解析");
         assert!(
             reject_remove_track_conflicts(&note_ops, true).is_ok(),
             "别的形态不受这两条规则影响"
@@ -20838,7 +20644,7 @@ mod tests {
         let (_, clip_id) = lead_clip(&project);
 
         // ① 不给 `slotIndex` ⇒ 追加到链尾 (= 当前链长)。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "device": {
@@ -20852,7 +20658,7 @@ mod tests {
                     {"name": "tone", "value": 2200.0, "unit": "Hz"}
                 ]
             }
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip_id, &ops).expect("插入必须被接受");
         assert_eq!(compiled.len(), 1);
@@ -20889,7 +20695,7 @@ mod tests {
         assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到插入之前的文档");
 
         // ② 给 `slotIndex: 0` ⇒ 落在第 0 格（而不是链尾）。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "slotIndex": 0,
@@ -20901,7 +20707,7 @@ mod tests {
                 "latencySamples": 0,
                 "params": []
             }
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip_id, &ops).expect("插入必须被接受");
         let Op::InsertDevice { slot_index, .. } = &compiled[0] else {
@@ -20940,12 +20746,12 @@ mod tests {
         });
 
         // 边界: `slotIndex == len` 就是追加, 必须放行。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "slotIndex": length,
             "device": device.clone()
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip_id, &ops).expect("链尾是合法边界");
         assert!(matches!(
@@ -20954,12 +20760,12 @@ mod tests {
         ));
 
         // 越界一格: 响亮拒绝, 且报文里带上链长。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "slotIndex": length + 1,
             "device": device
-        }]))
+        })
         .expect("解析");
         let fault = compile(&project, &track, &clip_id, &ops).expect_err("越界必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
@@ -20991,11 +20797,11 @@ mod tests {
             "params": []
         });
 
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "device": device.clone()
-        }]))
+        })
         .expect("解析");
         let fault = compile(&project, &track, &clip_id, &ops).expect_err("重复身份必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::Conflict));
@@ -21029,11 +20835,11 @@ mod tests {
 
         // 音轨不存在（自带寻址的那条 `trackId` 打错了）。
         let missing = EntityId::from_str("01J8ZQ00000000000000000999").expect("ULID");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": missing.to_canonical_string(),
             "device": device
-        }]))
+        })
         .expect("解析");
         let fault = compile(&project, &track, &clip_id, &ops).expect_err("音轨不存在必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
@@ -21053,11 +20859,11 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
         let (_, clip_id) = lead_clip(&project);
 
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": REMOVE_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "deviceId": expected.id.to_canonical_string()
-        }]))
+        })
         .expect("解析");
         let compiled = compile(&project, &track, &clip_id, &ops).expect("取走必须被接受");
         let Op::RemoveDevice {
@@ -21092,11 +20898,11 @@ mod tests {
 
         // 身份不存在 ⇒ ENTITY_NOT_FOUND（`deviceNotFound`）。
         let missing = EntityId::from_str("01J8ZQ00000000000000000ZZZ").expect("ULID");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": REMOVE_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "deviceId": missing.to_canonical_string()
-        }]))
+        })
         .expect("解析");
         let fault = compile(&project, &track, &clip_id, &ops).expect_err("不存在的设备必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
@@ -21150,12 +20956,12 @@ mod tests {
 
         // ① 操作对象里的未知键（把设备身份错写在顶层 —— 它属于 `device` 载荷）。
         // 解析期就拒（`reject_insert_device_fields`），因此这里读的是 `parse_ops` 的失败。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": INSERT_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "deviceId": fresh.to_canonical_string(),
             "device": base.clone()
-        }]))
+        })
         .expect_err("顶层多写 `deviceId` 必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(
@@ -21203,12 +21009,12 @@ mod tests {
             "nonFiniteValue",
         );
         // ⑧ `removeDevice` 上的 `device` 键（那是 `insertDevice` 的形状）。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": REMOVE_DEVICE_KIND,
             "trackId": track.to_canonical_string(),
             "deviceId": fresh.to_canonical_string(),
             "device": base
-        }]))
+        })
         .expect_err("`removeDevice` 多写 `device` 必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -21236,25 +21042,23 @@ mod tests {
             .expect("样本里必须有非 MIDI 片段")
             .id;
 
-        let ops = parse_ops(&serde_json::json!([
-            {
-                "kind": INSERT_DEVICE_KIND,
-                "trackId": track.to_canonical_string(),
-                "device": {
-                    "deviceId": fresh.to_canonical_string(),
-                    "name": "Probe",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": []
-                }
-            },
-            {
-                "kind": REMOVE_DEVICE_KIND,
-                "trackId": track.to_canonical_string(),
-                "deviceId": existing.to_canonical_string()
+        let ops = ops_json!({
+            "kind": INSERT_DEVICE_KIND,
+            "trackId": track.to_canonical_string(),
+            "device": {
+                "deviceId": fresh.to_canonical_string(),
+                "name": "Probe",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": []
             }
-        ]))
+        },
+        {
+            "kind": REMOVE_DEVICE_KIND,
+            "trackId": track.to_canonical_string(),
+            "deviceId": existing.to_canonical_string()
+        })
         .expect("解析");
         // 两条设备形态**允许**同批（换一台设备本来就是两条操作）。
         let compiled = compile(&project, &track, &audio_clip, &ops)
@@ -21275,10 +21079,9 @@ mod tests {
         );
 
         // 阴性对照: 音符级形态 + nil 顶层身份必须响亮失败。
-        let note_ops = parse_ops(&serde_json::json!([
-            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}
-        ]))
-        .expect("解析");
+        let note_ops =
+            ops_json!({"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}})
+                .expect("解析");
         let fault = compile(&project, &nil, &nil, &note_ops).expect_err("音符级必须要音轨");
         assert_eq!(fault.domain_code(), Some(ErrorCode::TrackNotFound));
     }
@@ -21299,23 +21102,21 @@ mod tests {
         let fresh = EntityId::from_str("01J8ZQ00000000000000000T6D").expect("ULID");
 
         // ① 两条设备形态**都不给** `ops[].trackId`：回退顶层 `track`。
-        let ops = parse_ops(&serde_json::json!([
-            {
-                "kind": INSERT_DEVICE_KIND,
-                "device": {
-                    "deviceId": fresh.to_canonical_string(),
-                    "name": "Probe",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": []
-                }
-            },
-            {
-                "kind": REMOVE_DEVICE_KIND,
-                "deviceId": existing.to_canonical_string()
+        let ops = ops_json!({
+            "kind": INSERT_DEVICE_KIND,
+            "device": {
+                "deviceId": fresh.to_canonical_string(),
+                "name": "Probe",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": []
             }
-        ]))
+        },
+        {
+            "kind": REMOVE_DEVICE_KIND,
+            "deviceId": existing.to_canonical_string()
+        })
         .expect("省略 ops[].trackId 必须被解析接受");
         assert!(
             !NoteOp::all_self_addressed(&ops),
@@ -21340,20 +21141,18 @@ mod tests {
         }
 
         // ② 逐条 `trackId` 与顶层不一致 ⇒ 以逐条值为准。
-        let ops = parse_ops(&serde_json::json!([
-            {
-                "kind": INSERT_DEVICE_KIND,
-                "trackId": other.to_canonical_string(),
-                "device": {
-                    "deviceId": fresh.to_canonical_string(),
-                    "name": "Probe",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": []
-                }
+        let ops = ops_json!({
+            "kind": INSERT_DEVICE_KIND,
+            "trackId": other.to_canonical_string(),
+            "device": {
+                "deviceId": fresh.to_canonical_string(),
+                "name": "Probe",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": []
             }
-        ]))
+        })
         .expect("解析");
         assert!(NoteOp::all_self_addressed(&ops));
         assert_eq!(NoteOp::first_device_without_track(&ops), None);
@@ -21366,20 +21165,18 @@ mod tests {
         }
         // 顶层是占位 nil 也照样编译（全批自带的旧路径逐字节不变）。
         let nil = EntityId::default();
-        let ops = parse_ops(&serde_json::json!([
-            {
-                "kind": INSERT_DEVICE_KIND,
-                "trackId": other.to_canonical_string(),
-                "device": {
-                    "deviceId": fresh.to_canonical_string(),
-                    "name": "Probe",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": []
-                }
+        let ops = ops_json!({
+            "kind": INSERT_DEVICE_KIND,
+            "trackId": other.to_canonical_string(),
+            "device": {
+                "deviceId": fresh.to_canonical_string(),
+                "name": "Probe",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": []
             }
-        ]))
+        })
         .expect("解析");
         compile(&project, &nil, &nil, &ops).expect("自带寻址批不读顶层身份");
     }
@@ -22756,8 +22553,7 @@ mod tests {
         );
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:needs-8:material");
-        let ops =
-            parse_ops(&serde_json::json!([add_json(0, 60), add_json(480, 64)])).expect("解析");
+        let ops = ops_json!(add_json(0, 60), add_json(480, 64)).expect("解析");
 
         let compiled = compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect("创建");
         assert_eq!(compiled.len(), 1, "整批 `add` 只折成一条 Op");
@@ -22798,8 +22594,7 @@ mod tests {
     #[test]
     fn mint_create_clip_id_is_deterministic_and_content_sensitive() {
         let (track_id, _) = lead_clip(&filled_project());
-        let ops =
-            parse_ops(&serde_json::json!([add_json(0, 60), add_json(480, 64)])).expect("解析");
+        let ops = ops_json!(add_json(0, 60), add_json(480, 64)).expect("解析");
         let first = mint_create_clip_id(&track_id, &ops);
         assert_eq!(
             first,
@@ -22807,16 +22602,14 @@ mod tests {
             "同一请求必须派生同一身份"
         );
         // `add` 顺序不改变产出的片段内容，也不改变派生身份。
-        let reordered =
-            parse_ops(&serde_json::json!([add_json(480, 64), add_json(0, 60)])).expect("解析");
+        let reordered = ops_json!(add_json(480, 64), add_json(0, 60)).expect("解析");
         assert_eq!(
             first,
             mint_create_clip_id(&track_id, &reordered),
             "add 顺序不改变派生身份"
         );
         // 音符内容不同 ⇒ 身份不同。
-        let different_notes =
-            parse_ops(&serde_json::json!([add_json(0, 60), add_json(480, 65)])).expect("解析");
+        let different_notes = ops_json!(add_json(0, 60), add_json(480, 65)).expect("解析");
         assert_ne!(
             first,
             mint_create_clip_id(&track_id, &different_notes),
@@ -22838,7 +22631,7 @@ mod tests {
     fn create_refuses_an_existing_clip_identity() {
         let project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
-        let ops = parse_ops(&serde_json::json!([add_json(0, 60)])).expect("解析");
+        let ops = ops_json!(add_json(0, 60)).expect("解析");
         let fault =
             compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("必须拒绝");
         assert_eq!(fault.domain_code(), Some(ErrorCode::Conflict));
@@ -22908,8 +22701,7 @@ mod tests {
         let old_color = project.track(&track_id).expect("样本轨").color.clone();
         let new_name = "T-FIX-650 renamed";
         let new_color = "#22AA88";
-        let ops = parse_ops(&serde_json::json!([
-            add_json(0, 60),
+        let ops = ops_json!(add_json(0, 60),
             {
                 "kind": SET_TRACK_NAME_KIND,
                 "trackId": track_id.to_canonical_string(),
@@ -22919,8 +22711,7 @@ mod tests {
                 "kind": SET_TRACK_COLOR_KIND,
                 "trackId": track_id.to_canonical_string(),
                 "color": new_color,
-            },
-        ]))
+            },)
         .expect("解析");
 
         let compiled =
@@ -22970,14 +22761,12 @@ mod tests {
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:needs-8:metadata-missing-track");
         let missing_track = deterministic_id("track:needs-8:missing");
-        let ops = parse_ops(&serde_json::json!([
-            add_json(0, 60),
+        let ops = ops_json!(add_json(0, 60),
             {
                 "kind": SET_TRACK_NAME_KIND,
                 "trackId": missing_track.to_canonical_string(),
                 "name": "ghost",
-            },
-        ]))
+            },)
         .expect("解析");
         let fault = compile_create(&project, &track_id, &clip_id, "Seed", &ops)
             .expect_err("目标轨不存在必须整批拒绝");
@@ -23001,7 +22790,7 @@ mod tests {
         let project = project_without_midi_clips();
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:needs-8:remove-alone");
-        let ops = parse_ops(&serde_json::json!([{"kind": REMOVE_CLIP_KIND}])).expect("解析");
+        let ops = ops_json!({"kind": REMOVE_CLIP_KIND}).expect("解析");
         let fault = compile_create(&project, &track_id, &clip_id, "Seed", &ops)
             .expect_err("removeClip 必须拒绝");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
@@ -23028,10 +22817,8 @@ mod tests {
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:needs-8:dupes");
         let shared = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": "add", "note": {"id": shared, "startTick": 0, "pitch": 60, "durationTicks": 480}},
-            {"kind": "add", "note": {"id": shared, "startTick": 0, "pitch": 64, "durationTicks": 480}},
-        ]))
+        let ops = ops_json!({"kind": "add", "note": {"id": shared, "startTick": 0, "pitch": 60, "durationTicks": 480}},
+            {"kind": "add", "note": {"id": shared, "startTick": 0, "pitch": 64, "durationTicks": 480}},)
         .expect("解析");
         let fault =
             compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("必须拒绝");
@@ -23428,13 +23215,13 @@ mod tests {
                 source_start_samples: None,
             },
         );
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_CLIP_PLACEMENT_FADE_KIND,
             "trackId": track_id.to_canonical_string(),
             "placementId": placement_id.to_canonical_string(),
             "fadeInTicks": 60,
             "fadeOutTicks": 60,
-        }]))
+        })
         .expect("形状合法");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译必须成功");
         assert_eq!(compiled.len(), 1);
@@ -23477,13 +23264,13 @@ mod tests {
 
         // 和超过长度 ⇒ 响亮拒绝且工程不变。
         let before = serde_json::to_value(&project).expect("可序列化");
-        let too_long = parse_ops(&serde_json::json!([{
+        let too_long = ops_json!({
             "kind": SET_CLIP_PLACEMENT_FADE_KIND,
             "trackId": track_id.to_canonical_string(),
             "placementId": placement_id.to_canonical_string(),
             "fadeInTicks": 700,
             "fadeOutTicks": 300,
-        }]))
+        })
         .expect("形状本身合法");
         let fault =
             compile(&project, &track_id, &clip_id, &too_long).expect_err("和超过 960 必须被拒");
@@ -23516,13 +23303,13 @@ mod tests {
                     ..ClipPlacement::default()
                 },
             );
-        let midi_ops = parse_ops(&serde_json::json!([{
+        let midi_ops = ops_json!({
             "kind": SET_CLIP_PLACEMENT_FADE_KIND,
             "trackId": midi_track.to_canonical_string(),
             "placementId": midi_placement.to_canonical_string(),
             "fadeInTicks": 60,
             "fadeOutTicks": 60,
-        }]))
+        })
         .expect("形状本身合法");
         let fault = compile(&midi_project, &midi_track, &midi_clip, &midi_ops)
             .expect_err("MIDI 片段上的 fade 必须被拒");
@@ -24754,7 +24541,7 @@ mod tests {
             assert!(OP_KINDS.contains(kind), "`{kind}` 必须在目录里");
             let mut object = extra.as_object().expect("对象").clone();
             object.insert("kind".to_owned(), Value::from(*kind));
-            let ops = parse_ops(&serde_json::json!([Value::Object(object)]))
+            let ops = ops_json!(Value::Object(object))
                 .unwrap_or_else(|fault| panic!("`{kind}` 的规范形状必须能解析, 实际 {fault:?}"));
             assert_eq!(ops.len(), 1);
             assert_eq!(
@@ -24774,8 +24561,7 @@ mod tests {
             );
         }
         // 阴性对照：目录外的名字必须响亮拒绝，且报文里列出**整张**目录。
-        let fault = parse_ops(&serde_json::json!([{"kind": "noSuchKind"}]))
-            .expect_err("目录外的 kind 必须被拒");
+        let fault = ops_json!({"kind": "noSuchKind"}).expect_err("目录外的 kind 必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["supportedKinds"],
             serde_json::json!(OP_KINDS),
@@ -24807,10 +24593,7 @@ mod tests {
             );
         }
         // 阴性对照：规范形状放行。
-        assert!(
-            parse_ops(&serde_json::json!([{"kind": DISCONNECT_ROUTING_KIND, "edgeId": ulid}]))
-                .is_ok()
-        );
+        assert!(ops_json!({"kind": DISCONNECT_ROUTING_KIND, "edgeId": ulid}).is_ok());
     }
 
     /// `setAutomationLane` 的 `writeMode` 两种形状错误**各有各的 reason**。
@@ -24821,10 +24604,10 @@ mod tests {
     #[test]
     fn lane_write_mode_shape_failures_use_distinct_reasons() {
         let ulid = "01J8ZQ00000000000000000999";
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_AUTOMATION_LANE_KIND,
             "lane": {"lane": "TrackVolume", "writeMode": 7},
-        }]))
+        })
         .expect_err("数字写模式必须被拒");
         assert_eq!(lane_fault_data(&fault)["reason"], "writeModeMustBeString");
         assert_eq!(
@@ -24832,10 +24615,10 @@ mod tests {
             serde_json::json!(LANE_WRITE_MODES)
         );
 
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_AUTOMATION_LANE_KIND,
             "lane": {"lane": "TrackVolume", "writeMode": "Bogus"},
-        }]))
+        })
         .expect_err("未知写模式必须被拒");
         assert_eq!(lane_fault_data(&fault)["reason"], "unknownWriteMode");
         assert_eq!(lane_fault_data(&fault)["received"], "Bogus");
@@ -24843,10 +24626,10 @@ mod tests {
         // 阴性对照：四个规范名逐个放行。
         for mode in LANE_WRITE_MODES {
             assert!(
-                parse_ops(&serde_json::json!([{
+                ops_json!({
                     "kind": SET_AUTOMATION_LANE_KIND,
                     "lane": {"lane": "TrackVolume", "writeMode": mode},
-                }]))
+                })
                 .is_ok(),
                 "{mode} 必须放行"
             );
@@ -24857,10 +24640,10 @@ mod tests {
     /// `setAutomationLane` 的 `domain` 形状错误**响亮失败**（`domainMustBeObjectOrNull`）。
     #[test]
     fn lane_domain_shape_failure_is_a_parameter_error() {
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_AUTOMATION_LANE_KIND,
             "lane": {"lane": "TrackVolume", "domain": 5},
-        }]))
+        })
         .expect_err("数字 domain 必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -24868,17 +24651,17 @@ mod tests {
         );
         // 阴性对照：`null`（= 清掉覆盖）与规范对象都放行。
         assert!(
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": SET_AUTOMATION_LANE_KIND,
                 "lane": {"lane": "TrackVolume", "domain": null},
-            }]))
+            })
             .is_ok()
         );
         assert!(
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": SET_AUTOMATION_LANE_KIND,
                 "lane": {"lane": "TrackVolume", "domain": {"min": -12.0, "max": 6.0}},
-            }]))
+            })
             .is_ok()
         );
     }
@@ -24915,20 +24698,20 @@ mod tests {
     #[test]
     fn set_scene_name_and_tempo_shape_failures_use_distinct_reasons() {
         let ulid = "01J8ZQ00000000000000000999";
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_SCENE_KIND,
             "scene": {"sceneId": ulid, "create": true},
-        }]))
+        })
         .expect_err("create 且没有 name 必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
             "sceneNameRequiredWhenCreating"
         );
 
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_SCENE_KIND,
             "scene": {"sceneId": ulid, "tempo": "fast"},
-        }]))
+        })
         .expect_err("字符串 tempo 必须被拒");
         assert_eq!(
             lane_fault_data(&fault)["reason"],
@@ -24938,17 +24721,17 @@ mod tests {
 
         // 阴性对照：`create: true` + `name` 放行；`tempo: null` 放行。
         assert!(
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": SET_SCENE_KIND,
                 "scene": {"sceneId": ulid, "create": true, "name": "Chorus"},
-            }]))
+            })
             .is_ok()
         );
         assert!(
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": SET_SCENE_KIND,
                 "scene": {"sceneId": ulid, "tempo": null},
-            }]))
+            })
             .is_ok()
         );
     }
@@ -25690,7 +25473,7 @@ mod tests {
             let mut object = payload.as_object().expect("对象").clone();
             let kind = label.split('#').next().expect("标签有 kind 前缀");
             object.insert("kind".to_owned(), Value::from(kind));
-            let ops = parse_ops(&serde_json::json!([Value::Object(object)]))
+            let ops = ops_json!(Value::Object(object))
                 .unwrap_or_else(|fault| panic!("`{label}` 的规范形状必须能解析: {fault:?}"));
             assert_eq!(
                 ops[0].is_note_level(),
@@ -25888,42 +25671,40 @@ mod tests {
     #[test]
     fn batch_note_primitives_parse_expand_and_reject() {
         // —— 解析：同起点 ⇒ AddChord，不同起点 ⇒ AddNotes。
-        let chord = parse_ops(&serde_json::json!([{
+        let chord = ops_json!({
             "kind": "addChord",
             "notes": [
                 {"startTick": 0, "pitch": 60, "durationTicks": 480},
                 {"startTick": 0, "pitch": 64, "durationTicks": 480},
                 {"startTick": 0, "pitch": 67, "durationTicks": 480},
             ],
-        }]))
+        })
         .expect("addChord 必须能解析");
         assert_eq!(chord.len(), 1);
         assert_eq!(chord[0].kind_name(), "addChord");
         assert!(chord[0].is_note_level());
         assert!(chord[0].reads_envelope_clip());
-        let batch = parse_ops(&serde_json::json!([{
+        let batch = ops_json!({
             "kind": "addNotes",
             "notes": [
                 {"startTick": 0, "pitch": 60, "durationTicks": 480},
                 {"startTick": 480, "pitch": 62, "durationTicks": 480},
             ],
-        }]))
+        })
         .expect("addNotes 必须能解析");
         assert_eq!(batch.len(), 1);
         assert_eq!(batch[0].kind_name(), "addNotes");
         assert!(batch[0].is_note_level());
 
         // —— 同和弦起点不齐：响亮报错并指明哪组（`opIndex` = 1，第 2 组）。
-        let misaligned = parse_ops(&serde_json::json!([
-            {"kind": "addChord", "notes": [
+        let misaligned = ops_json!({"kind": "addChord", "notes": [
                 {"startTick": 0, "pitch": 60, "durationTicks": 480},
                 {"startTick": 0, "pitch": 64, "durationTicks": 480},
             ]},
             {"kind": "addChord", "notes": [
                 {"startTick": 960, "pitch": 60, "durationTicks": 480},
                 {"startTick": 1440, "pitch": 64, "durationTicks": 480},
-            ]},
-        ]));
+            ]},);
         let value = misaligned
             .expect_err("同组起点不齐必须响亮拒绝")
             .into_result()
@@ -25935,16 +25716,16 @@ mod tests {
         assert_eq!(value["error"]["data"]["startTick"], 1440);
 
         // —— 空数组与同批重复音：同样响亮拒绝。
-        let empty = parse_ops(&serde_json::json!([{"kind": "addNotes", "notes": []}]));
+        let empty = ops_json!({"kind": "addNotes", "notes": []});
         let value = empty
             .expect_err("空数组必须拒绝")
             .into_result()
             .expect("带内");
         assert_eq!(value["error"]["data"]["reason"], "emptyNoteBatch");
-        let duplicated = parse_ops(&serde_json::json!([{"kind": "addChord", "notes": [
+        let duplicated = ops_json!({"kind": "addChord", "notes": [
             {"startTick": 0, "pitch": 60, "durationTicks": 480},
             {"startTick": 0, "pitch": 60, "durationTicks": 480},
-        ]}]));
+        ]});
         let value = duplicated
             .expect_err("同批重复音必须拒绝")
             .into_result()
@@ -25952,9 +25733,9 @@ mod tests {
         assert_eq!(value["error"]["data"]["reason"], "duplicateNoteInBatch");
 
         // —— 未知键：闭合形态不静默吞键。
-        let unknown = parse_ops(&serde_json::json!([{"kind": "addChord", "notes": [
+        let unknown = ops_json!({"kind": "addChord", "notes": [
             {"startTick": 0, "pitch": 60, "durationTicks": 480},
-        ], "extra": 1}]));
+        ], "extra": 1});
         let value = unknown
             .expect_err("未知键必须拒绝")
             .into_result()
@@ -26006,24 +25787,24 @@ mod tests {
     #[test]
     fn set_transport_config_parses_and_reads_the_old_config_from_the_document() {
         // ① 规范形状能解析，且回环到同一个 kind。
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": "setTransportConfig",
             "metronomeEnabled": true,
             "countInBars": 2,
             "launchQuantization": "TwoBars",
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].kind_name(), SET_TRANSPORT_CONFIG_KIND);
 
         // ② 未知键响亮失败（⛔ 不静默丢弃）。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "setTransportConfig",
             "metronomeEnabled": true,
             "countInBars": 2,
             "launchQuantization": "Bar",
             "tempo": 128,
-        }]))
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
@@ -26043,10 +25824,7 @@ mod tests {
                 "launchQuantization": "Bar",
             });
             object.as_object_mut().expect("对象").remove(missing);
-            assert!(
-                parse_ops(&serde_json::json!([object])).is_err(),
-                "缺 `{missing}` 必须响亮失败"
-            );
+            assert!(ops_json!(object).is_err(), "缺 `{missing}` 必须响亮失败");
         }
 
         // ④ `compile` 的 `old_config` 来自**当前工程**（`filled_project` 的走带配置）。
@@ -26076,23 +25854,23 @@ mod tests {
 
         // ⑤ 新增四档拍内量化逐个被接受（T-FIX-824；⛔ 不把 schema 扩了而解析器仍拒）。
         for name in ["HalfBeat", "QuarterBeat", "EighthBeat", "SixteenthBeat"] {
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": "setTransportConfig",
                 "metronomeEnabled": true,
                 "countInBars": 2,
                 "launchQuantization": name,
-            }]))
+            })
             .unwrap_or_else(|err| panic!("新增量化档 `{name}` 必须被接受，实际 {err:?}"));
         }
 
         // ⑥ 反向：非规范量化名响亮失败。
         assert!(
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": "setTransportConfig",
                 "metronomeEnabled": true,
                 "countInBars": 2,
                 "launchQuantization": "bar",
-            }]))
+            })
             .is_err(),
             "❌ 拼错的大小写不许被静默接受"
         );
@@ -26125,10 +25903,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 规范形状能解析，且分类正确（路由级、不读不写音符） ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": ADD_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string()})
+            .expect("规范形状必须被接受");
         assert_eq!(
             ops[0].kind_name(),
             ADD_ROUTING_NODE_KIND,
@@ -26167,10 +25943,9 @@ mod tests {
         // ---- ⑤ 重复身份：响亮拒绝（模型那条前置条件是"身份不在 nodes 里"） ----
         let occupied = filled_project();
         let existing = occupied.routing_graph.nodes[0];
-        let duplicate = parse_ops(&serde_json::json!([
-            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": existing.to_canonical_string()}
-        ]))
-        .expect("解析不查文档");
+        let duplicate =
+            ops_json!({"kind": ADD_ROUTING_NODE_KIND, "nodeId": existing.to_canonical_string()})
+                .expect("解析不查文档");
         let fault = compile(&occupied, &track_id, &clip_id, &duplicate)
             .expect_err("已经在 nodes 里的身份必须被拒");
         assert_eq!(
@@ -26180,9 +25955,7 @@ mod tests {
         );
 
         // ---- ⑥ 未知键：响亮失败，⛔ 不静默丢弃 ----
-        let bad = parse_ops(&serde_json::json!([
-            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string(), "edgeId": node.to_canonical_string()}
-        ]))
+        let bad = ops_json!({"kind": ADD_ROUTING_NODE_KIND, "nodeId": node.to_canonical_string(), "edgeId": node.to_canonical_string()})
         .expect_err("嵌套的 edgeId 必须被拒不");
         assert_eq!(
             reason_of(&bad).as_deref(),
@@ -26224,10 +25997,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 规范形状能解析，kind 回环一致，分类正确 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": new_id.to_canonical_string(),
-             "name": "New Track", "trackKind": "Audio"}
-        ]))
+        let ops = ops_json!({"kind": ADD_TRACK_KIND, "trackId": new_id.to_canonical_string(),
+             "name": "New Track", "trackKind": "Audio"})
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), ADD_TRACK_KIND, "kind 必须回环一致");
         assert!(!ops[0].is_note_level(), "音轨实体级不读不写音符");
@@ -26359,10 +26130,8 @@ mod tests {
     fn add_track_without_track_id_derives_a_stable_id_and_reports_it() {
         let project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "name": "Derived", "trackKind": "Audio"}
-        ]))
-        .expect("省略 trackId 必须被接受");
+        let ops = ops_json!({"kind": ADD_TRACK_KIND, "name": "Derived", "trackKind": "Audio"})
+            .expect("省略 trackId 必须被接受");
         match &ops[0] {
             NoteOp::AddTrack {
                 track,
@@ -26398,11 +26167,10 @@ mod tests {
 
         // 显式重复：仍是响亮 CONFLICT，且 hint 给出两条修正路径。
         let existing = *project.tracks.keys().next().expect("样本音轨");
-        let duplicate = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": existing.to_canonical_string(),
-             "name": "Dup", "trackKind": "Midi"}
-        ]))
-        .expect("解析不查文档");
+        let duplicate =
+            ops_json!({"kind": ADD_TRACK_KIND, "trackId": existing.to_canonical_string(),
+             "name": "Dup", "trackKind": "Midi"})
+            .expect("解析不查文档");
         let fault =
             compile(&project, &track_id, &clip_id, &duplicate).expect_err("显式重复身份必须被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("trackAlreadyExists"));
@@ -26418,9 +26186,7 @@ mod tests {
         );
 
         // 非法长度：错误点名 `ops[0].trackId`、期望 26 字符 ULID，并给修正 hint。
-        let bad = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ", "name": "Bad", "trackKind": "Midi"}
-        ]))
+        let bad = ops_json!({"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ", "name": "Bad", "trackKind": "Midi"})
         .expect_err("长度不对必须响亮拒绝");
         assert_eq!(reason_of(&bad).as_deref(), Some("invalidAddTrackId"));
         let Fault::Domain { data, .. } = &bad else {
@@ -26450,10 +26216,8 @@ mod tests {
         let master_id = project.master_bus_track_id;
 
         // ---- AuxReturn ⇒ BusToMaster ----
-        let aux_ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000AX",
-             "name": "Aux New", "trackKind": "AuxReturn"}
-        ]))
+        let aux_ops = ops_json!({"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000AX",
+             "name": "Aux New", "trackKind": "AuxReturn"})
         .expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &aux_ops).expect("编译");
         match &compiled[0] {
@@ -26475,11 +26239,10 @@ mod tests {
         }
 
         // ---- Master ⇒ 不接线（单条 AddTrack） ----
-        let master_ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000M5",
-             "name": "Second Master", "trackKind": "Master"}
-        ]))
-        .expect("解析");
+        let master_ops =
+            ops_json!({"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000M5",
+             "name": "Second Master", "trackKind": "Master"})
+            .expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &master_ops).expect("编译");
         assert!(
             matches!(&compiled[0], Op::AddTrack { .. }),
@@ -26495,11 +26258,9 @@ mod tests {
         let project = filled_project();
         let (track_id, clip_id) = lead_clip(&project);
         let new_id = EntityId::from_str("01J8ZQ000000000000000000WR").expect("ULID");
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": new_id.to_canonical_string(),
+        let ops = ops_json!({"kind": ADD_TRACK_KIND, "trackId": new_id.to_canonical_string(),
              "name": "Wired", "trackKind": "Audio"},
-            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": new_id.to_canonical_string()}
-        ]))
+            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": new_id.to_canonical_string()})
         .expect("两个规范形状都必须先被解析接受");
 
         let fault = compile(&project, &track_id, &clip_id, &ops)
@@ -26532,11 +26293,10 @@ mod tests {
         let existing = *project.tracks.keys().next().expect("样本音轨");
 
         // ---- 重复身份 ⇒ CONFLICT / `trackAlreadyExists` ----
-        let duplicate = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": existing.to_canonical_string(),
-             "name": "Dup", "trackKind": "Midi"}
-        ]))
-        .expect("解析不查文档");
+        let duplicate =
+            ops_json!({"kind": ADD_TRACK_KIND, "trackId": existing.to_canonical_string(),
+             "name": "Dup", "trackKind": "Midi"})
+            .expect("解析不查文档");
         let fault = compile(&project, &track_id, &clip_id, &duplicate)
             .expect_err("已在 tracks 里的身份必须被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("trackAlreadyExists"));
@@ -26560,8 +26320,7 @@ mod tests {
                 .as_object_mut()
                 .expect("对象")
                 .insert(extra.to_owned(), serde_json::json!([]));
-            let fault =
-                parse_ops(&serde_json::json!([object])).expect_err("集合/混音标量都不在支持集合里");
+            let fault = ops_json!(object).expect_err("集合/混音标量都不在支持集合里");
             assert_eq!(
                 reason_of(&fault).as_deref(),
                 Some("unknownAddTrackField"),
@@ -26570,21 +26329,18 @@ mod tests {
         }
 
         // ---- 空名 ⇒ 响亮拒绝（模型不查空名）----
-        let empty_name = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000TR",
-             "name": "", "trackKind": "Midi"}
-        ]))
-        .expect_err("空名必须被拒");
+        let empty_name =
+            ops_json!({"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000TR",
+             "name": "", "trackKind": "Midi"})
+            .expect_err("空名必须被拒");
         assert_eq!(
             reason_of(&empty_name).as_deref(),
             Some("valueMustBeNonEmptyString")
         );
 
         // ---- 非规范类型名 ⇒ 响亮拒绝 ----
-        let bad_kind = parse_ops(&serde_json::json!([
-            {"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000TR",
-             "name": "N", "trackKind": "midi"}
-        ]))
+        let bad_kind = ops_json!({"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ000000000000000000TR",
+             "name": "N", "trackKind": "midi"})
         .expect_err("大小写拼错必须被拒");
         assert_eq!(reason_of(&bad_kind).as_deref(), Some("unknownTrackKind"));
     }
@@ -26638,14 +26394,14 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 平铺形状能解析，分类正确 ----
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": CONNECT_ROUTING_KIND,
             "edgeId": edge_id.to_canonical_string(),
             "sourceNode": source.to_canonical_string(),
             "destinationNode": destination.to_canonical_string(),
             "edgeKind": "TrackToBus",
             "gainDb": -3.0,
-        }]))
+        })
         .expect("平铺形状必须被接受");
         assert_eq!(
             ops[0].kind_name(),
@@ -26722,17 +26478,16 @@ mod tests {
         );
 
         // ---- ① 正序：先建节点、再连边 ⇒ 一次编译通过 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": new_node.to_canonical_string()},
+        let ops =
+            ops_json!({"kind": ADD_ROUTING_NODE_KIND, "nodeId": new_node.to_canonical_string()},
             {
                 "kind": CONNECT_ROUTING_KIND,
                 "edgeId": edge_id.to_canonical_string(),
                 "sourceNode": new_node.to_canonical_string(),
                 "destinationNode": bus.to_canonical_string(),
                 "edgeKind": "TrackToBus",
-            },
-        ]))
-        .expect("两个平铺形状必须被接受");
+            },)
+            .expect("两个平铺形状必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &ops)
             .expect("同批更早 op 建的节点必须对后面的连边可见（批内投影, ADR-0025）");
         assert_eq!(compiled.len(), 2);
@@ -26752,16 +26507,14 @@ mod tests {
         // ---- ③ 反序：连边在**更早**位置 ⇒ 投影里还没有那个节点 ⇒ 响亮拒绝 ----
         // ⚠ 打在 ② 之前的 `pristine` 上：施加过正序批的文档里节点已真实存在，
         // 反序批会走"已在图中"的正常路径而**不再**以 `routingNodeNotFound` 拒绝。
-        let reversed = parse_ops(&serde_json::json!([
-            {
+        let reversed = ops_json!({
                 "kind": CONNECT_ROUTING_KIND,
                 "edgeId": "01J8ZQ00000000000000000RE7",
                 "sourceNode": new_node.to_canonical_string(),
                 "destinationNode": bus.to_canonical_string(),
                 "edgeKind": "TrackToBus",
             },
-            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": new_node.to_canonical_string()},
-        ]))
+            {"kind": ADD_ROUTING_NODE_KIND, "nodeId": new_node.to_canonical_string()},)
         .expect("反序平铺形状同样合法（顺序是语义, 不是形状）");
         let fault = compile(&pristine, &track_id, &clip_id, &reversed)
             .expect_err("投影必须按 op 顺序推进: 还没建的节点不可见");
@@ -26787,26 +26540,26 @@ mod tests {
             !project.routing_graph.nodes.contains(&ghost),
             "夹具前提: 这个身份不在图里"
         );
-        let dangling = parse_ops(&serde_json::json!([{
+        let dangling = ops_json!({
             "kind": CONNECT_ROUTING_KIND,
             "edgeId": "01J8ZQ00000000000000000EDG",
             "sourceNode": source.to_canonical_string(),
             "destinationNode": ghost.to_canonical_string(),
             "edgeKind": "TrackToBus",
-        }]))
+        })
         .expect("解析不查文档");
         let fault =
             compile(&project, &track_id, &clip_id, &dangling).expect_err("节点不在图里必须被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("routingNodeNotFound"));
 
         // ---- ② 边身份不重复 ----
-        let duplicate = parse_ops(&serde_json::json!([{
+        let duplicate = ops_json!({
             "kind": CONNECT_ROUTING_KIND,
             "edgeId": existing_edge.to_canonical_string(),
             "sourceNode": source.to_canonical_string(),
             "destinationNode": project.routing_graph.nodes[1].to_canonical_string(),
             "edgeKind": "TrackToBus",
-        }]))
+        })
         .expect("解析不查文档");
         let fault = compile(&project, &track_id, &clip_id, &duplicate)
             .expect_err("已在 edges 里的身份必须被拒");
@@ -26826,7 +26579,7 @@ mod tests {
                 "destinationNode": project.routing_graph.nodes[1].to_canonical_string(),
                 "edgeKind": "TrackToBus", "gainDb": null}),
         ] {
-            let ops = parse_ops(&serde_json::json!([payload])).expect("解析");
+            let ops = ops_json!(payload).expect("解析");
             match &ops[0] {
                 NoteOp::ConnectRouting { gain_db, .. } => {
                     assert_eq!(*gain_db, None, "省略与 null 都必须 = 单位增益 (None)");
@@ -26836,33 +26589,33 @@ mod tests {
         }
 
         // ---- ④ 未知键 / 非规范类型名 / 非有限增益都响亮拒绝 ----
-        let unknown = parse_ops(&serde_json::json!([{
+        let unknown = ops_json!({
             "kind": CONNECT_ROUTING_KIND, "edgeId": "01J8ZQ00000000000000000EDG",
             "sourceNode": source.to_canonical_string(),
             "destinationNode": source.to_canonical_string(),
             "edgeKind": "TrackToBus", "edge": {"id": "x"},
-        }]))
+        })
         .expect_err("嵌套的 edge 对象必须被拒");
         assert_eq!(
             reason_of(&unknown).as_deref(),
             Some("unknownConnectRoutingField")
         );
 
-        let bad_kind = parse_ops(&serde_json::json!([{
+        let bad_kind = ops_json!({
             "kind": CONNECT_ROUTING_KIND, "edgeId": "01J8ZQ00000000000000000EDG",
             "sourceNode": source.to_canonical_string(),
             "destinationNode": source.to_canonical_string(),
             "edgeKind": "trackToBus",
-        }]))
+        })
         .expect_err("大小写拼错必须被拒");
         assert_eq!(reason_of(&bad_kind).as_deref(), Some("unknownRoutingKind"));
 
-        let bad_gain = parse_ops(&serde_json::json!([{
+        let bad_gain = ops_json!({
             "kind": CONNECT_ROUTING_KIND, "edgeId": "01J8ZQ00000000000000000EDG",
             "sourceNode": source.to_canonical_string(),
             "destinationNode": source.to_canonical_string(),
             "edgeKind": "TrackToBus", "gainDb": 1.0e300,
-        }]))
+        })
         .expect_err("增益必须有限（收窄到 f32 后）");
         assert_eq!(reason_of(&bad_gain).as_deref(), Some("nonFiniteValue"));
     }
@@ -26882,14 +26635,14 @@ mod tests {
             .next()
             .expect("样本里必须有路由边");
         let new_edge_id = EntityId::new();
-        let duplicate = parse_ops(&serde_json::json!([{
+        let duplicate = ops_json!({
             "kind": CONNECT_ROUTING_KIND,
             "edgeId": new_edge_id.to_canonical_string(),
             "sourceNode": existing.source_node.to_canonical_string(),
             "destinationNode": existing.destination_node.to_canonical_string(),
             "edgeKind": serde_json::to_value(existing.kind).expect("kind"),
             "gainDb": existing.gain_db,
-        }]))
+        })
         .expect("解析不查文档");
         let fault = compile(&project, &track_id, &clip_id, &duplicate)
             .expect_err("同端点同 edgeKind 的新 edgeId 必须被拒");
@@ -26908,13 +26661,13 @@ mod tests {
         // 端点不存在仍走既有的 ENTITY_NOT_FOUND，不被重复边检查遮蔽。
         let ghost = EntityId::from_str("01J8ZQ000000000000000000GH").expect("ULID");
         assert!(!project.routing_graph.nodes.contains(&ghost));
-        let dangling = parse_ops(&serde_json::json!([{
+        let dangling = ops_json!({
             "kind": CONNECT_ROUTING_KIND,
             "edgeId": EntityId::new().to_canonical_string(),
             "sourceNode": existing.source_node.to_canonical_string(),
             "destinationNode": ghost.to_canonical_string(),
             "edgeKind": serde_json::to_value(existing.kind).expect("kind"),
-        }]))
+        })
         .expect("解析不查文档");
         let fault = compile(&project, &track_id, &clip_id, &dangling)
             .expect_err("端点不存在必须仍然先被拒");
@@ -26969,10 +26722,7 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 解析：`old_bpm` 是占位，真值在编译期读文档 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_KIND, "bpm": 140.0}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": SET_TEMPO_KIND, "bpm": 140.0}).expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_TEMPO_KIND, "kind 必须回环一致");
         assert!(!ops[0].is_note_level(), "顶层文档字段不读不写音符");
 
@@ -27007,8 +26757,7 @@ mod tests {
 
         // ---- 区间外（含端点外）：**前置条件**拒（⛔ 不靠 apply 后的 validate 兜底）----
         for bad in [19.999_f64, 999.001] {
-            let ops = parse_ops(&serde_json::json!([{"kind": SET_TEMPO_KIND, "bpm": bad}]))
-                .expect("解析不查区间");
+            let ops = ops_json!({"kind": SET_TEMPO_KIND, "bpm": bad}).expect("解析不查区间");
             let fault = compile(&project, &track_id, &clip_id, &ops).expect_err("区间外必须被拒");
             assert_eq!(
                 reason_of(&fault).as_deref(),
@@ -27021,8 +26770,8 @@ mod tests {
         //    ① `null` ⇒ 解析期 `valueMustBeNumber`；② 超出 `f64` 的巨数 ⇒
         //    `serde_json` 解析失败（在 `parse_ops` 之前）。这里钉住 ①，
         //    并把"非有限"这一半**如实**说清：它在本工具面**不可表达**。
-        let from_null = parse_ops(&serde_json::json!([{"kind": SET_TEMPO_KIND, "bpm": null}]))
-            .expect_err("null 不是数字");
+        let from_null =
+            ops_json!({"kind": SET_TEMPO_KIND, "bpm": null}).expect_err("null 不是数字");
         assert_eq!(
             reason_of(&from_null).as_deref(),
             Some("valueMustBeNumber"),
@@ -27030,8 +26779,7 @@ mod tests {
         );
         // ---- 端点**含**在内：20.0 与 999.0 必须被接受 ----
         for good in [20.0_f64, 999.0] {
-            let ops = parse_ops(&serde_json::json!([{"kind": SET_TEMPO_KIND, "bpm": good}]))
-                .expect("解析");
+            let ops = ops_json!({"kind": SET_TEMPO_KIND, "bpm": good}).expect("解析");
             compile(&project, &track_id, &clip_id, &ops)
                 .unwrap_or_else(|e| panic!("{good} 在区间内必须被接受: {e:?}"));
         }
@@ -27068,10 +26816,8 @@ mod tests {
         let author_before = project.author.clone();
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_AUTHOR_KIND, "author": "New Author"}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": SET_AUTHOR_KIND, "author": "New Author"})
+            .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_AUTHOR_KIND, "kind 必须回环一致");
         assert!(!ops[0].is_note_level(), "顶层文档字段不读不写音符");
 
@@ -27096,7 +26842,7 @@ mod tests {
         assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- 空串是**合法的明示值**（模型与 schema 都没有"非空"约束）----
-        let empty = parse_ops(&serde_json::json!([{"kind": SET_AUTHOR_KIND, "author": ""}]))
+        let empty = ops_json!({"kind": SET_AUTHOR_KIND, "author": ""})
             .expect("空串必须被接受（⛔ 本层不发明模型没有的约束）");
         let compiled_empty = compile(&project, &track_id, &clip_id, &empty).expect("编译");
         let mut doc = project.clone();
@@ -27112,17 +26858,15 @@ mod tests {
         assert!(stale.apply(&mut doc).is_err(), "陈旧署名必须被拒");
 
         // ---- 未知键 / 非字符串 响亮拒绝 ----
-        let unknown = parse_ops(&serde_json::json!([
-            {"kind": SET_AUTHOR_KIND, "author": "A", "bpm": 140.0}
-        ]))
-        .expect_err("未知键必须被拒");
+        let unknown = ops_json!({"kind": SET_AUTHOR_KIND, "author": "A", "bpm": 140.0})
+            .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&unknown).as_deref(),
             Some("unknownSetAuthorField")
         );
 
-        let not_string = parse_ops(&serde_json::json!([{"kind": SET_AUTHOR_KIND, "author": 3}]))
-            .expect_err("非字符串必须被拒");
+        let not_string =
+            ops_json!({"kind": SET_AUTHOR_KIND, "author": 3}).expect_err("非字符串必须被拒");
         assert_eq!(reason_of(&not_string).as_deref(), Some("valueMustBeString"));
     }
 
@@ -27144,10 +26888,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 解析：`old_title` 是占位，真值在编译期读文档 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TITLE_KIND, "title": "夜半 · Yeban"}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": SET_TITLE_KIND, "title": "夜半 · Yeban"})
+            .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_TITLE_KIND, "kind 必须回环一致");
         assert!(!ops[0].is_note_level(), "顶层文档字段不读不写音符");
 
@@ -27178,7 +26920,7 @@ mod tests {
         assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- 空串是**合法的明示值**（模型与 schema 都没有"非空"约束）----
-        let empty = parse_ops(&serde_json::json!([{"kind": SET_TITLE_KIND, "title": ""}]))
+        let empty = ops_json!({"kind": SET_TITLE_KIND, "title": ""})
             .expect("空串必须被接受（⛔ 本层不发明模型没有的约束）");
         let compiled_empty = compile(&project, &track_id, &clip_id, &empty).expect("编译");
         let mut doc = project.clone();
@@ -27196,14 +26938,12 @@ mod tests {
         assert_eq!(doc.title, title_before, "被拒之后文档必须不动");
 
         // ---- 未知键 / 非字符串 响亮拒绝 ----
-        let unknown = parse_ops(&serde_json::json!([
-            {"kind": SET_TITLE_KIND, "title": "T", "author": "A"}
-        ]))
-        .expect_err("未知键必须被拒");
+        let unknown = ops_json!({"kind": SET_TITLE_KIND, "title": "T", "author": "A"})
+            .expect_err("未知键必须被拒");
         assert_eq!(reason_of(&unknown).as_deref(), Some("unknownSetTitleField"));
 
-        let not_string = parse_ops(&serde_json::json!([{"kind": SET_TITLE_KIND, "title": 3}]))
-            .expect_err("非字符串必须被拒");
+        let not_string =
+            ops_json!({"kind": SET_TITLE_KIND, "title": 3}).expect_err("非字符串必须被拒");
         assert_eq!(reason_of(&not_string).as_deref(), Some("valueMustBeString"));
     }
 
@@ -27223,8 +26963,8 @@ mod tests {
             {"startTick": 0, "text": "第一行"},
             {"startTick": 1920, "text": "第二行"},
         ]);
-        let ops = parse_ops(&serde_json::json!([{"kind": SET_LYRICS_KIND, "lines": lines}]))
-            .expect("lines 形态必须被接受");
+        let ops =
+            ops_json!({"kind": SET_LYRICS_KIND, "lines": lines}).expect("lines 形态必须被接受");
         assert_eq!(ops[0].kind_name(), SET_LYRICS_KIND);
         assert!(!ops[0].is_note_level(), "顶层文档字段不读不写音符");
 
@@ -27267,10 +27007,8 @@ mod tests {
             project.audio_config.sample_rate.hz(),
         )
         .expect("LRC 必须可解析");
-        let via_lrc = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lrcText": lrc_text}
-        ]))
-        .expect("lrcText 形态必须被接受");
+        let via_lrc = ops_json!({"kind": SET_LYRICS_KIND, "lrcText": lrc_text})
+            .expect("lrcText 形态必须被接受");
         let compiled_lrc = compile(&project, &track_id, &clip_id, &via_lrc).expect("编译");
         match &compiled_lrc[0] {
             Op::SetLyrics { new_lines, .. } => {
@@ -27278,65 +27016,53 @@ mod tests {
             }
             other => panic!("应当是 SetLyrics: {other:?}"),
         }
-        let via_lines = parse_ops(&serde_json::json!([{
+        let via_lines = ops_json!({
             "kind": SET_LYRICS_KIND,
             "lines": expected
                 .iter()
                 .map(|line| serde_json::json!({"startTick": line.start_tick, "text": line.text}))
                 .collect::<Vec<_>>(),
-        }]))
+        })
         .expect("等价 lines 形态必须被接受");
         let compiled_lines = compile(&project, &track_id, &clip_id, &via_lines).expect("编译");
         assert_eq!(compiled_lrc, compiled_lines, "两形态必须编译出同一个 Op");
 
         // 两形态同给 / 都不给 ⇒ 响亮拒绝。
-        let both = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lines": [], "lrcText": "[00:00.00]x"}
-        ]))
-        .expect_err("同给必须被拒");
+        let both = ops_json!({"kind": SET_LYRICS_KIND, "lines": [], "lrcText": "[00:00.00]x"})
+            .expect_err("同给必须被拒");
         assert_eq!(reason_of(&both).as_deref(), Some("lyricsFormAmbiguous"));
-        let neither =
-            parse_ops(&serde_json::json!([{"kind": SET_LYRICS_KIND}])).expect_err("都不给必须被拒");
+        let neither = ops_json!({"kind": SET_LYRICS_KIND}).expect_err("都不给必须被拒");
         assert_eq!(reason_of(&neither).as_deref(), Some("lyricsFormRequired"));
         // 写进载荷的旧值类键 ⇒ unknownSetLyricsField。
-        let old_key = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lines": [], "oldLines": []}
-        ]))
-        .expect_err("旧值类键必须被拒");
+        let old_key = ops_json!({"kind": SET_LYRICS_KIND, "lines": [], "oldLines": []})
+            .expect_err("旧值类键必须被拒");
         assert_eq!(
             reason_of(&old_key).as_deref(),
             Some("unknownSetLyricsField")
         );
         // `lines` 不是数组 / 行不是对象 ⇒ 解析期响亮拒绝（形状 reason）。
-        let not_array = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lines": {"startTick": 0, "text": "x"}}
-        ]))
-        .expect_err("lines 非数组必须被拒");
+        let not_array =
+            ops_json!({"kind": SET_LYRICS_KIND, "lines": {"startTick": 0, "text": "x"}})
+                .expect_err("lines 非数组必须被拒");
         assert_eq!(
             reason_of(&not_array).as_deref(),
             Some("lyricsLinesMustBeArray")
         );
-        let not_object = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lines": ["第一行"]}
-        ]))
-        .expect_err("行非对象必须被拒");
+        let not_object = ops_json!({"kind": SET_LYRICS_KIND, "lines": ["第一行"]})
+            .expect_err("行非对象必须被拒");
         assert_eq!(
             reason_of(&not_object).as_deref(),
             Some("lyricLineMustBeObject")
         );
         // `lrcText` 解析失败 ⇒ 编译期响亮拒绝（未闭合的时间戳）。
-        let bad_lrc = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lrcText": "[00:00.00"}
-        ]))
-        .expect("未闭合时间戳只判形状，解析期放行");
+        let bad_lrc = ops_json!({"kind": SET_LYRICS_KIND, "lrcText": "[00:00.00"})
+            .expect("未闭合时间戳只判形状，解析期放行");
         let bad_lrc_compiled = compile(&project, &track_id, &clip_id, &bad_lrc);
         let fault = bad_lrc_compiled.expect_err("坏 LRC 必须在编译期被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("lyricsParseFailed"));
         // 非法歌词在编译期被模型校验拒绝（空文本）。
-        let bad = parse_ops(&serde_json::json!([
-            {"kind": SET_LYRICS_KIND, "lines": [{"startTick": 0, "text": ""}]}
-        ]))
-        .expect("空文本只判形状，解析期放行");
+        let bad = ops_json!({"kind": SET_LYRICS_KIND, "lines": [{"startTick": 0, "text": ""}]})
+            .expect("空文本只判形状，解析期放行");
         assert!(
             compile(&project, &track_id, &clip_id, &bad).is_err(),
             "空文本必须在编译期被 validate_lyrics 拒绝"
@@ -27375,10 +27101,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 解析：旧值是占位，真值在编译期读文档 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": "6/8"}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": "6/8"})
+            .expect("规范形状必须被接受");
         assert_eq!(
             ops[0].kind_name(),
             SET_TIME_SIGNATURE_KIND,
@@ -27451,7 +27175,7 @@ mod tests {
                 "numerator": 6,
             }),
         ] {
-            let fault = parse_ops(&serde_json::json!([payload])).expect_err("未知键必须被拒");
+            let fault = ops_json!(payload).expect_err("未知键必须被拒");
             assert_eq!(
                 reason_of(&fault).as_deref(),
                 Some("unknownSetTimeSignatureField"),
@@ -27459,8 +27183,7 @@ mod tests {
             );
         }
         // 缺键 ⛔ 不等于"用默认 4/4"（默认语义只属于 `create:true` 的可选实参）。
-        let missing_key = parse_ops(&serde_json::json!([{"kind": SET_TIME_SIGNATURE_KIND}]))
-            .expect_err("缺键必须被拒");
+        let missing_key = ops_json!({"kind": SET_TIME_SIGNATURE_KIND}).expect_err("缺键必须被拒");
         assert_fault_code!(missing_key, InvalidParameterRange);
         assert!(
             format!("{missing_key:?}").contains("timeSignature"),
@@ -27468,18 +27191,14 @@ mod tests {
         );
         // 形状错误（≠ 取值错误）：同一批字符串都必须是 INVALID_PARAMETER_RANGE。
         for shape in ["34", "3-4", "3/", "/4", " 3/4", "3/4 ", "3.0/4", "a/b"] {
-            let fault = parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": shape}
-            ]))
-            .expect_err("形状非法必须被拒");
+            let fault = ops_json!({"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": shape})
+                .expect_err("形状非法必须被拒");
             assert_fault_code!(fault, InvalidParameterRange, "{shape:?} 必须是形状错误");
         }
         // 取值越界 ⇒ OUT_OF_RANGE（唯一判定入口是模型 `TimeSignature::validate`）。
         for value in ["0/4", "33/4", "4/3", "4/64"] {
-            let fault = parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": value}
-            ]))
-            .expect_err("取值越界必须被拒");
+            let fault = ops_json!({"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": value})
+                .expect_err("取值越界必须被拒");
             assert_fault_code!(fault, OutOfRange, "{value:?} 必须是取值错误");
         }
     }
@@ -27531,9 +27250,7 @@ mod tests {
             };
             let expected = signature.validate().is_ok();
             let text = format!("{numerator}/{denominator}");
-            let parsed = parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": text}
-            ]));
+            let parsed = ops_json!({"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": text});
             match parsed {
                 Ok(ops) => {
                     accepted += 1;
@@ -27649,10 +27366,8 @@ mod tests {
         for (requested, expected_ticks_per_bar) in
             [("6/8", 2_880u64), ("3/2", 5_760), ("4/4", 3_840)]
         {
-            let ops = parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": requested}
-            ]))
-            .expect("规范形状必须被接受");
+            let ops = ops_json!({"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": requested})
+                .expect("规范形状必须被接受");
             let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
             compiled[0].apply(&mut project).expect("设置拍号");
             assert_eq!(
@@ -27698,12 +27413,10 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 解析与编译：设置调号为降 E 小调（-3 降号，小调）----
-        let ops = parse_ops(&serde_json::json!([
-            {
-                "kind": SET_KEY_SIGNATURE_KIND,
-                "keySignature": {"sharpsFlats": -3, "isMinor": true}
-            }
-        ]))
+        let ops = ops_json!({
+            "kind": SET_KEY_SIGNATURE_KIND,
+            "keySignature": {"sharpsFlats": -3, "isMinor": true}
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_KEY_SIGNATURE_KIND);
         assert!(!ops[0].is_note_level());
@@ -27736,10 +27449,8 @@ mod tests {
         assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ③ 设置为 null（清空调号）----
-        let clear_ops = parse_ops(&serde_json::json!([
-            {"kind": SET_KEY_SIGNATURE_KIND, "keySignature": null}
-        ]))
-        .expect("keySignature 为 null 必须被接受");
+        let clear_ops = ops_json!({"kind": SET_KEY_SIGNATURE_KIND, "keySignature": null})
+            .expect("keySignature 为 null 必须被接受");
         let compiled_clear = compile(&project, &track_id, &clip_id, &clear_ops).expect("编译清空");
         match &compiled_clear[0] {
             Op::SetKeySignature {
@@ -27771,50 +27482,42 @@ mod tests {
 
         // ---- ⑤ 越界 sharpsFlats 报 OUT_OF_RANGE ----
         for bad in [-8, 8, -128, 127] {
-            let fault = parse_ops(&serde_json::json!([
-                {
-                    "kind": SET_KEY_SIGNATURE_KIND,
-                    "keySignature": {"sharpsFlats": bad, "isMinor": false}
-                }
-            ]))
+            let fault = ops_json!({
+                "kind": SET_KEY_SIGNATURE_KIND,
+                "keySignature": {"sharpsFlats": bad, "isMinor": false}
+            })
             .expect_err("越界必须被拒");
             assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange), "{bad}");
         }
 
         // ---- ⑥ 未知键 / 缺键 / 形状错误 ----
-        let fault = parse_ops(&serde_json::json!([
-            {
-                "kind": SET_KEY_SIGNATURE_KIND,
-                "keySignature": {"sharpsFlats": 0, "isMinor": false},
-                "oldKeySignature": null
-            }
-        ]))
+        let fault = ops_json!({
+            "kind": SET_KEY_SIGNATURE_KIND,
+            "keySignature": {"sharpsFlats": 0, "isMinor": false},
+            "oldKeySignature": null
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("unknownSetKeySignatureField")
         );
 
-        let fault = parse_ops(&serde_json::json!([
-            {
-                "kind": SET_KEY_SIGNATURE_KIND,
-                "keySignature": {"sharpsFlats": 0, "isMinor": false, "scale": "major"}
-            }
-        ]))
+        let fault = ops_json!({
+            "kind": SET_KEY_SIGNATURE_KIND,
+            "keySignature": {"sharpsFlats": 0, "isMinor": false, "scale": "major"}
+        })
         .expect_err("调号对象内的未知键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("unknownKeySignatureField")
         );
 
-        let missing_key = parse_ops(&serde_json::json!([{"kind": SET_KEY_SIGNATURE_KIND}]))
-            .expect_err("缺键必须被拒");
+        let missing_key = ops_json!({"kind": SET_KEY_SIGNATURE_KIND}).expect_err("缺键必须被拒");
         assert_fault_code!(missing_key, InvalidParameterRange);
 
-        let missing_sub = parse_ops(&serde_json::json!([
-            {"kind": SET_KEY_SIGNATURE_KIND, "keySignature": {"sharpsFlats": 0}}
-        ]))
-        .expect_err("缺 isMinor 必须被拒");
+        let missing_sub =
+            ops_json!({"kind": SET_KEY_SIGNATURE_KIND, "keySignature": {"sharpsFlats": 0}})
+                .expect_err("缺 isMinor 必须被拒");
         assert_fault_code!(missing_sub, InvalidParameterRange);
     }
 
@@ -27837,10 +27540,8 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 解析与字段口径 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": 135.0}
-        ]))
-        .expect("规范形状必须被接受");
+        let ops = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": 135.0})
+            .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_TEMPO_POINT_KIND);
         assert!(!ops[0].is_note_level(), "速度映射点不读不写音符");
         assert!(
@@ -27879,10 +27580,8 @@ mod tests {
 
         // ---- ④ 修改**已有**的点：`old_bpm` 必须读到文档里的现值 ----
         project.tempo_map.insert(960, 120.0);
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": 135.0}
-        ]))
-        .expect("解析");
+        let ops =
+            ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": 135.0}).expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
             Op::SetTempoPoint {
@@ -27904,10 +27603,8 @@ mod tests {
         );
 
         // ---- ⑤ 删除：`bpm: null` 取走映射点；撤销把它放回 ----
-        let delete_ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": null}
-        ]))
-        .expect("`bpm` 为 null（删除）必须被接受");
+        let delete_ops = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": null})
+            .expect("`bpm` 为 null（删除）必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &delete_ops).expect("编译删除");
         match &compiled[0] {
             Op::SetTempoPoint {
@@ -27924,20 +27621,16 @@ mod tests {
         assert_eq!(project.tempo_map.get(&960).copied(), Some(120.0));
 
         // ---- ⑥ 删除**不存在**的点 ⇒ `tempoPointNotFound`（带 tick 的结构化理由）----
-        let delete_missing = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 480u64, "bpm": null}
-        ]))
-        .expect("解析");
+        let delete_missing =
+            ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 480u64, "bpm": null}).expect("解析");
         let fault = compile(&project, &track_id, &clip_id, &delete_missing)
             .expect_err("删除不存在的映射点必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
         assert_eq!(reason_of(&fault).as_deref(), Some("tempoPointNotFound"));
 
         // ---- ⑦ tick 0：解析期拒（模型对 `tempo_map[0]` 报 `TempoMapZeroTick`）----
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 0u64, "bpm": 120.0}
-        ]))
-        .expect_err("tick 0 属于 `setTempo`, 本形态必须拒");
+        let fault = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 0u64, "bpm": 120.0})
+            .expect_err("tick 0 属于 `setTempo`, 本形态必须拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(reason_of(&fault).as_deref(), Some("tempoMapZeroTick"));
         // 手工构造的 `NoteOp` 也过同一道门（`compile` 重查）。
@@ -27952,10 +27645,8 @@ mod tests {
 
         // ---- ⑧ 区间外 `bpm`：解析期就拒，理由点名且复用 `setTempo` 的键 ----
         for bad in [19.999_f64, 1000.0] {
-            let fault = parse_ops(&serde_json::json!([
-                {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": bad}
-            ]))
-            .expect_err("区间外必须被拒");
+            let fault = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": bad})
+                .expect_err("区间外必须被拒");
             assert_eq!(
                 reason_of(&fault).as_deref(),
                 Some("bpmOutOfRange"),
@@ -27963,34 +27654,26 @@ mod tests {
             );
         }
         for good in [20.0_f64, 999.0] {
-            let ops = parse_ops(&serde_json::json!([
-                {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": good}
-            ]))
-            .expect("解析");
+            let ops = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": good})
+                .expect("解析");
             compile(&project, &track_id, &clip_id, &ops)
                 .unwrap_or_else(|e| panic!("{good} 是端点、必须被接受: {e:?}"));
         }
 
         // ---- ⑨ 未知字段 / 缺键 ----
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": 135.0, "oldBpm": 120.0}
-        ]))
+        let fault = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64, "bpm": 135.0, "oldBpm": 120.0})
         .expect_err("载荷只带新值: `oldBpm` 是未知键");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("unknownSetTempoPointField")
         );
 
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "tick": 960u64}
-        ]))
-        .expect_err("缺 `bpm` ≠ 删除（删除的唯一拼法是显式 null）");
+        let fault = ops_json!({"kind": SET_TEMPO_POINT_KIND, "tick": 960u64})
+            .expect_err("缺 `bpm` ≠ 删除（删除的唯一拼法是显式 null）");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
 
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TEMPO_POINT_KIND, "bpm": 135.0}
-        ]))
-        .expect_err("缺 `tick` 必须被拒");
+        let fault = ops_json!({"kind": SET_TEMPO_POINT_KIND, "bpm": 135.0})
+            .expect_err("缺 `tick` 必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
 
         // ---- ⑩ 陈旧载荷：模型的 `old_bpm` 是**逐位**比较 ----
@@ -28024,9 +27707,7 @@ mod tests {
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
         // ---- ① 解析与字段口径 ----
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": "3/4"}
-        ]))
+        let ops = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": "3/4"})
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_TIME_SIGNATURE_POINT_KIND);
         assert!(!ops[0].is_note_level(), "拍号映射点不读不写音符");
@@ -28087,9 +27768,7 @@ mod tests {
                 denominator: 4,
             },
         );
-        let ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": "6/8"}
-        ]))
+        let ops = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": "6/8"})
         .expect("解析");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
@@ -28133,9 +27812,7 @@ mod tests {
         );
 
         // ---- ⑤ 删除：`timeSignature: null` 取走映射点；撤销把它放回 ----
-        let delete_ops = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": null}
-        ]))
+        let delete_ops = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": null})
         .expect("`timeSignature` 为 null（删除）必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &delete_ops).expect("编译删除");
         match &compiled[0] {
@@ -28165,9 +27842,7 @@ mod tests {
             &project,
             &track_id,
             &clip_id,
-            &parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 480u64, "timeSignature": null}
-            ]))
+            &ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 480u64, "timeSignature": null})
             .expect("解析"),
         )
         .expect_err("删除不存在的拍号映射点必须被拒");
@@ -28178,9 +27853,7 @@ mod tests {
         );
 
         // ---- ⑦ tick 0：解析期拒；`compile` 对手工构造的 `NoteOp` 重查同一条门 ----
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 0u64, "timeSignature": "3/4"}
-        ]))
+        let fault = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 0u64, "timeSignature": "3/4"})
         .expect_err("tick 0 的拍号是顶层 `project.time_signature`, 归 `setTimeSignature`");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         assert_eq!(reason_of(&fault).as_deref(), Some("tempoMapZeroTick"));
@@ -28199,45 +27872,35 @@ mod tests {
         // ---- ⑧ 坏拍号：形状 ⇒ `INVALID_PARAMETER_RANGE`，取值 ⇒ `OUT_OF_RANGE` ----
         //（分界与 `setTimeSignature` / `create:true` 完全同源：`parse_time_signature`）
         for bad_shape in ["34", "a/b", "3/x"] {
-            let fault = parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": bad_shape}
-            ]))
+            let fault = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": bad_shape})
             .expect_err("形状错误必须被拒");
             assert_fault_code!(fault, InvalidParameterRange, "{bad_shape}");
         }
         for bad_value in ["33/4", "3/5"] {
-            let fault = parse_ops(&serde_json::json!([
-                {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": bad_value}
-            ]))
+            let fault = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": bad_value})
             .expect_err("取值越界必须被拒");
             assert_fault_code!(fault, OutOfRange, "{bad_value}");
         }
 
         // ---- ⑨ 未知字段 / 缺键 ----
-        let fault = parse_ops(&serde_json::json!([
-            {
-                "kind": SET_TIME_SIGNATURE_POINT_KIND,
-                "tick": 960u64,
-                "timeSignature": "3/4",
-                "oldTimeSignature": null
-            }
-        ]))
+        let fault = ops_json!({
+            "kind": SET_TIME_SIGNATURE_POINT_KIND,
+            "tick": 960u64,
+            "timeSignature": "3/4",
+            "oldTimeSignature": null
+        })
         .expect_err("载荷只带新值: `oldTimeSignature` 是未知键");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("unknownSetTimeSignaturePointField")
         );
 
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64}
-        ]))
-        .expect_err("缺 `timeSignature` ≠ 删除（删除的唯一拼法是显式 null）");
+        let fault = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64})
+            .expect_err("缺 `timeSignature` ≠ 删除（删除的唯一拼法是显式 null）");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
 
-        let fault = parse_ops(&serde_json::json!([
-            {"kind": SET_TIME_SIGNATURE_POINT_KIND, "timeSignature": "3/4"}
-        ]))
-        .expect_err("缺 `tick` 必须被拒");
+        let fault = ops_json!({"kind": SET_TIME_SIGNATURE_POINT_KIND, "timeSignature": "3/4"})
+            .expect_err("缺 `tick` 必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
 
         // ---- ⑩ 陈旧载荷：模型对 `old_time_signature` 与文档现值逐字段比较 ----
@@ -28298,11 +27961,11 @@ mod tests {
         assert_eq!(SET_CLIP_GAIN_FIELDS, ["kind", "clipId", "gainDb"]);
         assert_eq!(SET_CLIP_GAIN_GAIN_FIELD, "gainDb");
         // ---- ① 解析 + ② 编译到**正是** `Op::SetClipGain`，`old_gain_db` 来自文档 ----
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_CLIP_GAIN_KIND,
             "clipId": audio_id.to_canonical_string(),
             "gainDb": -6.0,
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_CLIP_GAIN_KIND);
         assert!(!ops[0].is_note_level(), "改增益不读不写音符");
@@ -28343,11 +28006,11 @@ mod tests {
         assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ④ MIDI 片段 ⇒ 内容类型门（响亮、⛔ panic ⛔ 静默）----
-        let midi = parse_ops(&serde_json::json!([{
+        let midi = ops_json!({
             "kind": SET_CLIP_GAIN_KIND,
             "clipId": clip_id.to_canonical_string(),
             "gainDb": -6.0,
-        }]))
+        })
         .expect("解析期不查文档");
         let fault = compile(&project, &track_id, &clip_id, &midi).expect_err("MIDI 片段必须被拒");
         assert_fault_code!(
@@ -28364,32 +28027,32 @@ mod tests {
         assert_unchanged!(&project, bytes_before, "被拒之后文档必须逐字节不动");
 
         // ---- ⑤ 未知键 / 非数字 / 收窄成 inf 都响亮拒绝 ----
-        let unknown = parse_ops(&serde_json::json!([{
+        let unknown = ops_json!({
             "kind": SET_CLIP_GAIN_KIND,
             "clipId": audio_id.to_canonical_string(),
             "gainDb": -3.0,
             "trackId": audio_id.to_canonical_string(),
-        }]))
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&unknown).as_deref(),
             Some("unknownSetClipGainField")
         );
 
-        let not_number = parse_ops(&serde_json::json!([{
+        let not_number = ops_json!({
             "kind": SET_CLIP_GAIN_KIND,
             "clipId": audio_id.to_canonical_string(),
             "gainDb": "loud",
-        }]))
+        })
         .expect_err("非数字必须被拒");
         assert_eq!(reason_of(&not_number).as_deref(), Some("valueMustBeNumber"));
 
         // `1e300` 是有限 f64，但收窄到 f32 后是 `inf` ⇒ 必须在**收窄之后**拒。
-        let narrowed = parse_ops(&serde_json::json!([{
+        let narrowed = ops_json!({
             "kind": SET_CLIP_GAIN_KIND,
             "clipId": audio_id.to_canonical_string(),
             "gainDb": 1e300,
-        }]))
+        })
         .expect_err("收窄成 inf 必须被拒");
         assert_eq!(
             reason_of(&narrowed).as_deref(),
@@ -28441,7 +28104,7 @@ mod tests {
             "夹具前提: 身份是新的"
         );
         let bytes_before_create = serde_json::to_string(&project).expect("序列化");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_SECTION_KIND,
             "section": {
                 "create": true,
@@ -28451,7 +28114,7 @@ mod tests {
                 "endTick": 3840,
                 "color": "#22AA88",
             }
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_SECTION_KIND, "kind 必须回环一致");
         assert!(ops[0].is_section_level(), "必须落在段落级那个桶里");
@@ -28508,14 +28171,14 @@ mod tests {
         let existing = *project.sections.keys().next().expect("样本段落");
         let before = project.sections[&existing].clone();
         let bytes_before_update = serde_json::to_string(&project).expect("序列化");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_SECTION_KIND,
             "section": {
                 "sectionId": existing.to_canonical_string(),
                 "startTick": 60,
                 "endTick": 480,
             }
-        }]))
+        })
         .expect("更新形状必须被接受");
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         match &compiled[0] {
@@ -28564,7 +28227,7 @@ mod tests {
         let existing = *project.sections.keys().next().expect("样本段落");
 
         // ---- 新建但身份已在 ⇒ CONFLICT / `sectionAlreadyExists` ----
-        let dup = parse_ops(&serde_json::json!([{
+        let dup = ops_json!({
             "kind": SET_SECTION_KIND,
             "section": {
                 "create": true,
@@ -28573,7 +28236,7 @@ mod tests {
                 "startTick": 0,
                 "endTick": 960,
             }
-        }]))
+        })
         .expect("解析不查文档");
         let fault =
             compile(&project, &track_id, &clip_id, &dup).expect_err("已在文档里的身份必须被拒");
@@ -28582,17 +28245,17 @@ mod tests {
         // ---- 更新但身份不在 ⇒ ENTITY_NOT_FOUND / `sectionNotFound` ----
         let ghost = EntityId::from_str("01J8ZQ000000000000000000GH").expect("ULID");
         assert!(!project.sections.contains_key(&ghost), "夹具前提");
-        let dangling = parse_ops(&serde_json::json!([{
+        let dangling = ops_json!({
             "kind": SET_SECTION_KIND,
             "section": {"sectionId": ghost.to_canonical_string(), "name": "Nope"}
-        }]))
+        })
         .expect("解析不查文档");
         let fault = compile(&project, &track_id, &clip_id, &dangling)
             .expect_err("不在文档里的身份必须被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("sectionNotFound"));
 
         // ---- 新建却**没给** `name` ⇒ 响亮拒绝（模型不查空名）----
-        let unnamed = parse_ops(&serde_json::json!([{
+        let unnamed = ops_json!({
             "kind": SET_SECTION_KIND,
             "section": {
                 "create": true,
@@ -28600,7 +28263,7 @@ mod tests {
                 "startTick": 0,
                 "endTick": 960,
             }
-        }]))
+        })
         .expect_err("新建不给 name 必须被拒");
         assert_eq!(
             reason_of(&unnamed).as_deref(),
@@ -28658,16 +28321,16 @@ mod tests {
         // 载荷里的未知键
         let mut bad = base.clone();
         bad["tempo"] = serde_json::json!(120.0);
-        let fault = parse_ops(&serde_json::json!([{"kind": SET_SECTION_KIND, "section": bad}]))
+        let fault = ops_json!({"kind": SET_SECTION_KIND, "section": bad})
             .expect_err("载荷里的未知键必须被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("unknownSetSectionField"));
 
         // 操作对象顶层的未知键（把 `sectionId` 放到顶层是最像"写对了"的错法）
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_SECTION_KIND,
             "sectionId": "01J8ZQ00000000000000000SEC",
             "section": base.clone(),
-        }]))
+        })
         .expect_err("顶层多写键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
@@ -28677,7 +28340,7 @@ mod tests {
         // 非整数 tick
         let mut bad = base.clone();
         bad["startTick"] = serde_json::json!("0");
-        let fault = parse_ops(&serde_json::json!([{"kind": SET_SECTION_KIND, "section": bad}]))
+        let fault = ops_json!({"kind": SET_SECTION_KIND, "section": bad})
             .expect_err("非整数 tick 必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
@@ -28687,8 +28350,8 @@ mod tests {
         // 空名
         let mut bad = base.clone();
         bad["name"] = serde_json::json!("");
-        let fault = parse_ops(&serde_json::json!([{"kind": SET_SECTION_KIND, "section": bad}]))
-            .expect_err("空名必须被拒");
+        let fault =
+            ops_json!({"kind": SET_SECTION_KIND, "section": bad}).expect_err("空名必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("sectionNameMustBeNonEmptyString")
@@ -28697,7 +28360,7 @@ mod tests {
         // 非字符串色标
         let mut bad = base.clone();
         bad["color"] = serde_json::json!(3);
-        let fault = parse_ops(&serde_json::json!([{"kind": SET_SECTION_KIND, "section": bad}]))
+        let fault = ops_json!({"kind": SET_SECTION_KIND, "section": bad})
             .expect_err("非字符串色标必须被拒");
         // ⚠ `read_non_empty_string` 对"类型不对"与"空串"给**两个**理由
         // （与 `sceneColorMustBeNonEmptyString` / `…MustBeString` 同族）：
@@ -28709,8 +28372,7 @@ mod tests {
 
         // 缺 `section` 载荷 —— `missing()` 现在带字段级 `data`：
         // `reason = missingField`，`field` 点名实际缺失的键。
-        let fault = parse_ops(&serde_json::json!([{"kind": SET_SECTION_KIND}]))
-            .expect_err("缺载荷必须被拒");
+        let fault = ops_json!({"kind": SET_SECTION_KIND}).expect_err("缺载荷必须被拒");
         let response = fault.to_tool_response().expect("失败必须能变成工具响应");
         assert_eq!(
             response.pointer("/error/code").and_then(Value::as_str),
@@ -28798,10 +28460,10 @@ mod tests {
         let before = project.assets.len();
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": REMOVE_ASSET_KIND,
             "assetHash": orphan.as_str(),
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), REMOVE_ASSET_KIND, "kind 必须回环一致");
         assert!(ops[0].is_asset_level(), "必须落在资产级那个桶里");
@@ -28864,10 +28526,10 @@ mod tests {
             .expect("夹具必须有引用资产的音频片段");
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": REMOVE_ASSET_KIND,
             "assetHash": referenced.as_str(),
-        }]))
+        })
         .expect("解析不查文档");
         let fault =
             compile(&project, &track_id, &clip_id, &ops).expect_err("仍被引用的资产必须被拒");
@@ -28911,11 +28573,11 @@ mod tests {
         let exists = project.assets.contains_key(&orphan);
 
         // 未知键：把**工具顶层**的 `trackId` 搬进操作对象（最像"写对了"的错法）。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": REMOVE_ASSET_KIND,
             "assetHash": "00".repeat(32),
             "trackId": "01J8ZQ00000000000000000001",
-        }]))
+        })
         .expect_err("未知键必须被拒");
         assert_eq!(
             reason_of(&fault).as_deref(),
@@ -28925,10 +28587,10 @@ mod tests {
         // 非法哈希（长度不对）。
         // ⚠ 哈希不合法 ⇒ 我的解析臂自己给 `INVALID_PARAMETER_RANGE`
         // （`AssetHash::parse` 的失败**不**带 `reason`，因此那条判在解析臂里）。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": REMOVE_ASSET_KIND,
             "assetHash": "not-a-hash",
-        }]))
+        })
         .expect_err("非法哈希必须被拒");
         assert_fault_code!(
             fault,
@@ -28938,10 +28600,10 @@ mod tests {
 
         // 不存在的哈希 ⇒ `assetNotFound`（编译期，带 reason）。
         assert!(!exists, "夹具前提");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": REMOVE_ASSET_KIND,
             "assetHash": orphan.as_str(),
-        }]))
+        })
         .expect("解析不查文档");
         let fault =
             compile(&project, &track_id, &clip_id, &ops).expect_err("文档里没有的哈希必须被拒");
@@ -28982,12 +28644,12 @@ mod tests {
         let total_before = project.assets.len();
         let bytes_before = serde_json::to_string(&project).expect("序列化");
 
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_ASSET_KIND,
             "assetHash": target.as_str(),
             "license": "CC-BY-4.0",
             "originalPath": "samples/renamed.wav",
-        }]))
+        })
         .expect("规范形状必须被接受");
         assert_eq!(ops[0].kind_name(), SET_ASSET_KIND, "kind 必须回环一致");
         assert!(ops[0].is_asset_level(), "必须落在资产级那个桶里");
@@ -29069,11 +28731,11 @@ mod tests {
             .expect("夹具必须有资产")
             .clone();
         let make = |licence: &str| {
-            parse_ops(&serde_json::json!([{
+            ops_json!({
                 "kind": SET_ASSET_KIND,
                 "assetHash": target.as_str(),
                 "license": licence,
-            }]))
+            })
             .expect("解析不查白名单")
         };
 
@@ -29124,7 +28786,7 @@ mod tests {
                 .as_object_mut()
                 .expect("对象")
                 .insert(forbidden.to_owned(), serde_json::json!("x"));
-            let fault = parse_ops(&serde_json::json!([object])).expect_err("不可改字段必须被拒");
+            let fault = ops_json!(object).expect_err("不可改字段必须被拒");
             assert_eq!(
                 reason_of(&fault).as_deref(),
                 Some("unknownSetAssetField"),
@@ -29133,21 +28795,21 @@ mod tests {
         }
 
         // 一个可改字段都不给 ⇒ 无操作 ⇒ 响亮拒绝。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": SET_ASSET_KIND,
             "assetHash": target.as_str(),
-        }]))
+        })
         .expect_err("空 patch 必须被拒");
         assert_eq!(reason_of(&fault).as_deref(), Some("assetPatchIsEmpty"));
 
         // 文档里没有的哈希 ⇒ `assetNotFound`（编译期，带 reason）。
         let ghost = AssetHash::of_bytes(b"setAsset-ghost");
         assert!(!project.assets.contains_key(&ghost), "夹具前提");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": SET_ASSET_KIND,
             "assetHash": ghost.as_str(),
             "license": "CC0-1.0",
-        }]))
+        })
         .expect("解析不查文档");
         let fault =
             compile(&project, &track_id, &clip_id, &ops).expect_err("文档里没有的哈希必须被拒");
@@ -29182,11 +28844,11 @@ mod tests {
         let track_text = track_id.to_canonical_string();
 
         // ① 对象形 + 覆盖 ⇒ 解析保留、编译不丢。
-        let parsed = parse_ops(&serde_json::json!([{
+        let parsed = ops_json!({
             "kind": "setTrackSampler",
             "trackId": track_text,
             "sampler": {"path": "/tmp/kits/sso.sfz", "noteOctaveOverride": 12},
-        }]))
+        })
         .expect("对象形必须可解析");
         match &parsed[0] {
             NoteOp::SetTrackSampler { new_sampler, .. } => {
@@ -29214,11 +28876,11 @@ mod tests {
             serde_json::json!({"path": "/tmp/kits/sso.sfz"}),
             serde_json::json!({"path": "/tmp/kits/sso.sfz", "noteOctaveOverride": null}),
         ] {
-            let parsed = parse_ops(&serde_json::json!([{
+            let parsed = ops_json!({
                 "kind": "setTrackSampler",
                 "trackId": track_text,
                 "sampler": sampler,
-            }]))
+            })
             .expect("无覆盖的对象形必须可解析");
             match &parsed[0] {
                 NoteOp::SetTrackSampler { new_sampler, .. } => {
@@ -29232,11 +28894,11 @@ mod tests {
         }
 
         // ③ 字符串形与 null 形逐字保持旧语义（覆盖恒 `None` / 解绑）。
-        let parsed = parse_ops(&serde_json::json!([{
+        let parsed = ops_json!({
             "kind": "setTrackSampler",
             "trackId": track_text,
             "sampler": "/tmp/kits/sso.sfz",
-        }]))
+        })
         .expect("字符串形必须可解析");
         match &parsed[0] {
             NoteOp::SetTrackSampler { new_sampler, .. } => {
@@ -29247,11 +28909,11 @@ mod tests {
             }
             other => panic!("应当是 SetTrackSampler: {other:?}"),
         }
-        let parsed = parse_ops(&serde_json::json!([{
+        let parsed = ops_json!({
             "kind": "setTrackSampler",
             "trackId": track_text,
             "sampler": null,
-        }]))
+        })
         .expect("null 形必须可解析");
         match &parsed[0] {
             NoteOp::SetTrackSampler { new_sampler, .. } => {
@@ -29291,11 +28953,11 @@ mod tests {
             ),
         ];
         for (sampler, reason) in reasoned {
-            let fault = parse_ops(&serde_json::json!([{
+            let fault = ops_json!({
                 "kind": "setTrackSampler",
                 "trackId": track_text,
                 "sampler": sampler,
-            }]))
+            })
             .expect_err("坏的 sampler 对象必须被拒");
             assert_eq!(
                 reason_of(&fault).as_deref(),
@@ -29304,11 +28966,11 @@ mod tests {
             );
         }
         // 对象缺 `path` ⇒ 缺键拒绝（报文点名 `sampler.path`）。
-        let fault = parse_ops(&serde_json::json!([{
+        let fault = ops_json!({
             "kind": "setTrackSampler",
             "trackId": track_text,
             "sampler": {"noteOctaveOverride": 12},
-        }]))
+        })
         .expect_err("对象形缺 path 必须被拒");
         assert!(
             format!("{fault:?}").contains("sampler.path"),
@@ -29402,14 +29064,14 @@ mod tests {
         let project = project_without_midi_clips();
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:t1392:addNotes");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": ADD_NOTES_KIND,
             "notes": [
                 {"startTick": 0, "pitch": 60, "durationTicks": 480},
                 {"startTick": 480, "pitch": 64, "durationTicks": 480},
                 {"startTick": 960, "pitch": 67, "durationTicks": 480},
             ],
-        }]))
+        })
         .expect("解析 addNotes");
         let compiled =
             compile_create(&project, &track_id, &clip_id, "Batch", &ops).expect("create");
@@ -29425,14 +29087,14 @@ mod tests {
         let project = project_without_midi_clips();
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:t1392:addChord");
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": ADD_CHORD_KIND,
             "notes": [
                 {"startTick": 960, "pitch": 60, "durationTicks": 480},
                 {"startTick": 960, "pitch": 64, "durationTicks": 480},
                 {"startTick": 960, "pitch": 67, "durationTicks": 480},
             ],
-        }]))
+        })
         .expect("解析 addChord");
         let compiled =
             compile_create(&project, &track_id, &clip_id, "Chord", &ops).expect("create");
@@ -29447,10 +29109,8 @@ mod tests {
         let project = project_without_midi_clips();
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:t1392:setParam");
-        let ops = parse_ops(&serde_json::json!([
-            add_json(0, 60),
-            {"kind": SET_PARAM_KIND, "lane": "TrackVolume", "value": -4.0},
-        ]))
+        let ops = ops_json!(add_json(0, 60),
+            {"kind": SET_PARAM_KIND, "lane": "TrackVolume", "value": -4.0},)
         .expect("解析");
         let compiled = compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect("create");
         assert!(compiled.iter().any(|op| matches!(
@@ -29465,11 +29125,9 @@ mod tests {
         let project = project_without_midi_clips();
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:t1392:refuse");
-        let ops = parse_ops(&serde_json::json!([
-        add_json(0, 60),
+        let ops = ops_json!(add_json(0, 60),
         {"kind": REMOVE_CLIP_KIND},
-        {"kind": SET_PARAM_KIND, "lane": "DeviceParam", "slotIndex": 0, "paramName": "x", "value": 0.0},
-    ]))
+        {"kind": SET_PARAM_KIND, "lane": "DeviceParam", "slotIndex": 0, "paramName": "x", "value": 0.0},)
     .expect("解析");
         let fault =
             compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("必须拒绝");
@@ -29499,13 +29157,13 @@ mod tests {
         let (track_id, _) = lead_clip(&filled_project());
         let clip_id = deterministic_id("clip:t1392:atomic");
         let dup = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-        let ops = parse_ops(&serde_json::json!([{
+        let ops = ops_json!({
             "kind": ADD_NOTES_KIND,
             "notes": [
                 {"id": dup, "startTick": 0, "pitch": 60, "durationTicks": 480},
                 {"id": dup, "startTick": 480, "pitch": 64, "durationTicks": 480},
             ],
-        }]))
+        })
         .expect("解析");
         let fault =
             compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("整批拒绝");
@@ -29563,13 +29221,13 @@ mod tests {
         );
 
         // ⭐ 修正路径仍可执行：用 setParam 写首台设备 ⇒ 参数落到被采纳设备。
-        let fix = parse_ops(&serde_json::json!([{
+        let fix = ops_json!({
             "kind": "setParam",
             "lane": "DeviceParam",
             "slotIndex": 0,
             "paramIndex": 0,
             "value": 800.0
-        }]))
+        })
         .expect("修正形状必须可解析");
         let compiled = compile(&project, &track, &clip_id, &fix).expect("修正必须可编译");
         assert!(
@@ -29617,7 +29275,7 @@ mod tests {
             for bad in [0_i64, -1] {
                 let mut op = serde_json::json!({"kind": kind, "tick": bad});
                 op[value_key] = value.clone();
-                let fault = parse_ops(&serde_json::json!([op])).expect_err("0 与负数都必须被拒");
+                let fault = ops_json!(op).expect_err("0 与负数都必须被拒");
                 let Fault::Domain {
                     code,
                     message,
@@ -29646,7 +29304,7 @@ mod tests {
             // tick 1 必须照常通过（不是把整个形态收紧）。
             let mut good = serde_json::json!({"kind": kind, "tick": 1});
             good[value_key] = value;
-            parse_ops(&serde_json::json!([good])).expect("tick 1 必须合法");
+            ops_json!(good).expect("tick 1 必须合法");
         }
     }
 }
