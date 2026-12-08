@@ -2013,13 +2013,15 @@ use yeban_dsp::reverb::{Reverb, ReverbParams};
 // ⭐ 逐声部静态滤波器（SFZ 滤波静态族）：系数与递推在 `yeban-dsp`，
 // 本模块只做 (类型映射, 有效截止折算后的配置, 池侧持有)，见
 // [`PreparedRegion::voice_filter`] 与模块头「滤波静态族」一节。
-use yeban_dsp::voice_filter::{ThreeBandEq, ThreeBandEqBand, VoiceFilter, VoiceFilterKind};
+use yeban_dsp::voice_filter::{
+    ThreeBandEq, ThreeBandEqBand, ThreeBandEqKind, VoiceFilter, VoiceFilterKind,
+};
 use yeban_sfz::crossfade::{Crossfade, XfAxis, XfCurve, XfDirection, XfRange};
 use yeban_sfz::effect::EffectBus;
 use yeban_sfz::eg::{EgDef, EgParam};
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{
-    CcGate, DelayCc, EqBand, FilterType, Instrument, LoopMode, NotePolyphony, OffMode,
+    CcGate, DelayCc, EqBand, EqBandType, FilterType, Instrument, LoopMode, NotePolyphony, OffMode,
     PlayDirection, Polyphony, Region, RegionQuery, Trigger, is_builtin_silence_sample,
 };
 use yeban_sfz::lfo::{GenericLfo, V1Lfo};
@@ -9663,6 +9665,11 @@ fn eq_dsp_bands_from(
     std::array::from_fn(|index| {
         let reading = bands[index].reading(velocity, cc);
         ThreeBandEqBand {
+            kind: match reading.kind {
+                EqBandType::Peak => ThreeBandEqKind::Peak,
+                EqBandType::LowShelf => ThreeBandEqKind::LowShelf,
+                EqBandType::HighShelf => ThreeBandEqKind::HighShelf,
+            },
             freq_hz: reading.freq_hz,
             bw_octaves: reading.bw_octaves,
             gain_db: reading.gain_db,
@@ -12819,6 +12826,7 @@ impl SfzVoicePool {
                 self.eq.right[index]
             };
             let inactive = ThreeBandEqBand {
+                kind: ThreeBandEqKind::Peak,
                 freq_hz: 0.0,
                 bw_octaves: 1.0,
                 gain_db: 0.0,
@@ -13006,6 +13014,7 @@ impl SfzVoicePool {
             self.eq.right[index]
         };
         let inactive = ThreeBandEqBand {
+            kind: ThreeBandEqKind::Peak,
             freq_hz: 0.0,
             bw_octaves: 1.0,
             gain_db: 0.0,

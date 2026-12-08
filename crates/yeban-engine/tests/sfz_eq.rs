@@ -11,10 +11,10 @@ const HZ: f32 = 48_000.0;
 const PCM: usize = 4_800;
 const OUT: usize = 4_800;
 
-fn sine_440() -> InMemorySample {
+fn sine_at(freq: f32) -> InMemorySample {
     let pcm: Vec<f32> = (0..PCM)
         .map(|frame| {
-            let phase = core::f32::consts::TAU * 440.0 * frame as f32 / HZ;
+            let phase = core::f32::consts::TAU * freq * frame as f32 / HZ;
             0.25 * libm::sinf(phase)
         })
         .collect();
@@ -24,6 +24,10 @@ fn sine_440() -> InMemorySample {
         sample_hz: HZ,
         loop_points: None,
     }
+}
+
+fn sine_440() -> InMemorySample {
+    sine_at(440.0)
 }
 
 fn rms_after(first: usize, samples: &[f32]) -> f32 {
@@ -44,9 +48,13 @@ fn render_flat_with_cc(text: &str, cc: &dyn Fn(u8) -> u8) -> Vec<f32> {
 }
 
 fn render_offline(text: &str) -> Vec<f32> {
+    render_offline_sample(text, sine_440())
+}
+
+fn render_offline_sample(text: &str, sample: InMemorySample) -> Vec<f32> {
     let sfz = SfzInstrument::load(text.to_owned(), &Default::default()).expect("SFZ 必须解析成功");
     let mut table = BTreeMap::new();
-    table.insert("a.wav".to_owned(), sine_440());
+    table.insert("a.wav".to_owned(), sample);
     let mut out = vec![0.0_f32; OUT];
     sfz.render_note_into_from_samples(&table, 60, 100, Some(OUT as u64), None, &mut out, HZ)
         .expect("离线渲染必须成功");
@@ -121,5 +129,51 @@ fn a_region_without_eq_is_bit_identical() {
             .map(|s| s.to_bits())
             .collect::<Vec<_>>(),
         "eq1_gain=0 必须与无 EQ 逐位相同"
+    );
+}
+
+#[test]
+fn eq1_shelf_types_change_the_expected_spectrum() {
+    let low_flat = render_offline_sample("<region> sample=a.wav key=60\n", sine_at(110.0));
+    let low_shelf = render_offline_sample(
+        "<region> sample=a.wav key=60 eq1_freq=440 eq1_bw=1 eq1_gain=12 eq1_type=lshelf\n",
+        sine_at(110.0),
+    );
+    let low_flat_rms = rms_after(600, &low_flat);
+    let low_shelf_rms = rms_after(600, &low_shelf);
+    eprintln!("sfz_eq fixture lshelf 110Hz flat_rms={low_flat_rms} shelf_rms={low_shelf_rms}");
+    assert!(
+        low_shelf_rms > low_flat_rms * 1.5,
+        "eq1_type=lshelf +12 dB 必须抬高 110 Hz: flat={low_flat_rms}, shelf={low_shelf_rms}"
+    );
+
+    let high_flat = render_offline_sample("<region> sample=a.wav key=60\n", sine_at(1000.0));
+    let high_shelf = render_offline_sample(
+        "<region> sample=a.wav key=60 eq1_freq=440 eq1_bw=1 eq1_gain=12 eq1_type=hshelf\n",
+        sine_at(1000.0),
+    );
+    let high_flat_rms = rms_after(600, &high_flat);
+    let high_shelf_rms = rms_after(600, &high_shelf);
+    eprintln!("sfz_eq fixture hshelf 1000Hz flat_rms={high_flat_rms} shelf_rms={high_shelf_rms}");
+    assert!(
+        high_shelf_rms > high_flat_rms * 1.5,
+        "eq1_type=hshelf +12 dB 必须抬高 1000 Hz: flat={high_flat_rms}, shelf={high_shelf_rms}"
+    );
+}
+
+#[test]
+fn eq1_mode_cents_moves_the_frequency_modulation() {
+    // 440 Hz 输入 + 440 Hz 深陷波：CC0 时被压低；CC127 时 +1200 音分把中心
+    // 移到 880 Hz，440 Hz 回到接近直通 ⇒ 能量回升。
+    let text = "<region> sample=a.wav key=60 eq1_freq=440 eq1_bw=0.5 eq1_gain=-18 \
+                eq1_freq_oncc77=1200 eq1_mode=cents\n";
+    let cc0 = render_flat_with_cc(text, &|_| 0);
+    let cc127 = render_flat_with_cc(text, &|cc| if cc == 77 { 127 } else { 0 });
+    let cc0_rms = rms_after(600, &cc0);
+    let cc127_rms = rms_after(600, &cc127);
+    eprintln!("sfz_eq fixture cents 440Hz cc0_rms={cc0_rms} cc127_rms={cc127_rms}");
+    assert!(
+        cc127_rms > cc0_rms * 1.5,
+        "cents 模式 +1200 音分必须把陷波移离 440 Hz：cc0={cc0_rms}, cc127={cc127_rms}"
     );
 }

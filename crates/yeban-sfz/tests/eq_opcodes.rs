@@ -72,10 +72,12 @@ fn eq_cc_delta_is_not_applied_without_a_probe() {
 }
 
 #[test]
-fn var01_unimplemented_target_is_explicitly_unsupported_and_non_peak_eq_type_stays_unknown() {
+fn var01_unimplemented_target_is_unsupported_and_non_peak_eq_type_is_recognized() {
     // T-FIX-2012515 起 `varNN_cutoff/pitch/volume` 已实现；这里改判**未实现目标**
     // （`var01_eg1depth`）仍归 Warning::UnsupportedOpcode，响亮可见、不静默。
-    let instrument = parse_one("<region> sample=a.wav key=60 var01_eg1depth=1 eq1_type=lsh\n");
+    // T-FIX-2012333 起规范内的 `eqN_type`（peak/lshelf/hshelf）被认领，不再落
+    // generic UnknownOpcode；这里用规范值 `lshelf` 作正对照。
+    let instrument = parse_one("<region> sample=a.wav key=60 var01_eg1depth=1 eq1_type=lshelf\n");
     let unsupported_names: Vec<&str> = instrument
         .warnings()
         .iter()
@@ -101,8 +103,53 @@ fn var01_unimplemented_target_is_explicitly_unsupported_and_non_peak_eq_type_sta
         "已查规范的 var01_mod 不得再落 generic UnknownOpcode: {unknown_names:?}"
     );
     assert!(
-        unknown_names.contains(&"eq1_type"),
-        "非 peak 的 eqN_type 必须保留 UnknownOpcode 警告: {unknown_names:?}"
+        !unknown_names.contains(&"eq1_type"),
+        "规范内的非 peak eqN_type 不得再落 UnknownOpcode: {unknown_names:?}"
+    );
+    assert_eq!(
+        instrument.regions()[0].eq[0].kind,
+        yeban_sfz::instrument::EqBandType::LowShelf,
+        "eq1_type=lshelf 必须映射到低频架"
+    );
+}
+
+#[test]
+fn eq_type_and_mode_spec_values_map_to_the_band_model() {
+    let instrument = parse_one(
+        "<region> sample=a.wav key=60          eq1_type=hshelf eq1_mode=cents eq2_type=peak eq2_mode=hz\n",
+    );
+    let region = &instrument.regions()[0];
+    assert_eq!(
+        region.eq[0].kind,
+        yeban_sfz::instrument::EqBandType::HighShelf
+    );
+    assert_eq!(region.eq[0].mode, yeban_sfz::instrument::EqFreqMode::Cents);
+    assert_eq!(region.eq[1].kind, yeban_sfz::instrument::EqBandType::Peak);
+    assert_eq!(region.eq[1].mode, yeban_sfz::instrument::EqFreqMode::Hz);
+    // 规范外取值必须响亮报错（⛔ 不静默近似成 peak）。
+    let error = parse_text(
+        "<region> sample=a.wav key=60 eq1_type=lsh\n",
+        &ParseLimits::default(),
+    )
+    .expect_err("`lsh` 是滤波器类型名，不是 eqN_type 的规范值");
+    assert!(
+        matches!(error, yeban_sfz::SfzError::InvalidOption { .. }),
+        "规范外 eq1_type 必须是 InvalidOption，实得 {error:?}"
+    );
+}
+
+#[test]
+fn cents_mode_scales_frequency_modulation_from_the_static_center() {
+    let instrument = parse_one(
+        "<region> sample=a.wav key=60 eq1_freq=440 eq1_gain=6          eq1_freq_oncc77=600 eq1_mode=cents\n",
+    );
+    let region = &instrument.regions()[0];
+    assert_eq!(region.eq[0].reading(127, Some(&|_| 0)).freq_hz, 440.0);
+    let shifted = region.eq[0].reading(127, Some(&|_| 127)).freq_hz;
+    let expected = 440.0 * 2.0f32.powf(600.0 / 1200.0);
+    assert!(
+        (shifted - expected).abs() < 0.01,
+        "600 音分应把 440 Hz 抬到 {expected} Hz，实得 {shifted}"
     );
 }
 

@@ -311,7 +311,7 @@ between SFZ players"，因此本仓**不实现**具体效果器 DSP 是合规裁
 | `eqN_freq` / `eqN_bw` / `eqN_gain` | 三段峰值 EQ 的中心频率（Hz）、带宽（八度）、增益（dB） | ✅ 解析进 `Region.eq`，经 `PreparedRegion.eq` 进 DSP；混音顺序 `filter1 → filter2 → EQ → gain × fade × env × lfo` |
 | `eqN_freq_onccN` / `eqN_freqccN`、`eqN_bw_onccN` / `eqN_bwccN`、`eqN_gain_onccN` / `eqN_gainccN` | CC 对三段参数的线性增量（按 `cc/127` 折算） | ✅ 逐块读取 CC，静止值 0 时不改变频响；`gain_oncc` 存在即令该段 `active` |
 | `eqN_vel2freq` / `eqN_vel2gain` | 力度对频率／增益的线性增量 | ✅ 按 `velocity/127` 折算 |
-| `eqN_type` / `eqN_mode` | ARIA 的 EQ 类型／模式 | ⚠ **未支持**：`peak`（缺省）已实现；其它值仍落 `Warning::UnknownOpcode`，不静默 |
+| `eqN_type` / `eqN_mode` | ARIA 的 EQ 类型／频率调制单位 | ✅ 规范值全部认领：`peak` / `lshelf` / `hshelf` 映射到既有三段 EQ 的 RBJ 峰值／低架／高架拓扑；`hz` / `cents` 决定频率调制按赫兹相加或按音分相对静态中心换算。规范外取值 `SfzError::InvalidOption` 响亮报错 |
 | `var01_mod` / `var01_cutoff` / `var01_onccN` 等 `var01_*` | ARIA 的变体／调制参数 | ⛔ **本阶段未实现**：落 `Warning::UnsupportedOpcode`（已查规范、明确不实现，见 `crates/yeban-sfz/src/parser.rs` 的 `unsupported_opcode_reason` 登记表；原补丁所称 UnknownOpcode 已被 aa6614e24 的分类取代），装载回执可见；本表即为未支持清单 |
 
 未支持项均保留可见 warning，不静默忽略。判据见 `crates/yeban-engine/tests/sfz_eq.rs`
@@ -328,10 +328,10 @@ between SFZ players"，因此本仓**不实现**具体效果器 DSP 是合规裁
 | `crates/yeban-engine/tests/sfz_off_time.rs` | 5 | `off_time` 决定长度／独立于 release／缺省 6 ms／0 秒硬停／`normal` 负对照 |
 | `crates/yeban-engine/tests/sfz_sample_loop.rs` | 5 | 样本 loop 成窗口／真回绕（斜坡反解）／SFZ 优先／无 loop 不变／退化判 `None` |
 | `crates/yeban-app/tests/sfz_wav_smpl_loop.rs` | 5 | `smpl` 读出 `+1`／无块／零 loop／退化／截断不毁解码 |
-| `crates/yeban-engine/tests/sfz_eq.rs` | 4 | 静态 `eq1_gain` 改频响／`eq1_gain_oncc77` 随 CC 改增益（离线＋实时池）／无 EQ 逐位直通 |
-| `crates/yeban-sfz/tests/eq_opcodes.rs` | 5 | 14 个语料 EQ 名解析／CC 增量／`var01_*` 保留 UnsupportedOpcode、非 peak `eqN_type` 保留 UnknownOpcode |
+| `crates/yeban-engine/tests/sfz_eq.rs` | 6 | 静态 `eq1_gain` 改频响／`eq1_gain_oncc77` 随 CC 改增益（离线＋实时池）／无 EQ 逐位直通／`lshelf` 与 `hshelf` 频响／`cents` 模式移动调制中心 |
+| `crates/yeban-sfz/tests/eq_opcodes.rs` | 7 | 14 个语料 EQ 名解析／CC 增量／`var01_*` 保留 UnsupportedOpcode／规范 `eqN_type` 与 `eqN_mode` 认领且不落 UnknownOpcode／规范外 type 报 InvalidOption／cents 调制换算 |
 
-合计 **27 条**（新增 21）。
+合计 **31 条**（新增 25）。
 
 ### §6.1 被修订的 13 条既有判据（⛔ 不是"改个数字"，全部保留原文）
 

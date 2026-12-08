@@ -308,6 +308,55 @@ impl FilterType {
     }
 }
 
+/// ⭐ **ARIA EQ 的滤波器类型**（`eqN_type`，<https://sfzformat.com/opcodes/eqN_type/>）。
+///
+/// 规范只有三个值：`peak`（缺省，三段参数带通峰）、`lshelf`（低频架）、
+/// `hshelf`（高频架）。三者都映射到 `yeban-dsp` 既有的三段 EQ 拓扑
+/// （峰值 / RBJ 低频架 / RBJ 高频架），⛔ 不另立近似拓扑。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqBandType {
+    /// `peak`：RBJ 参数峰值（缺省）。
+    Peak,
+    /// `lshelf`：RBJ 低频架。
+    LowShelf,
+    /// `hshelf`：RBJ 高频架。
+    HighShelf,
+}
+
+impl EqBandType {
+    /// 规范白名单（大小写不敏感）。
+    pub const OPTIONS: &'static [(&'static str, EqBandType)] = &[
+        ("peak", EqBandType::Peak),
+        ("lshelf", EqBandType::LowShelf),
+        ("hshelf", EqBandType::HighShelf),
+    ];
+
+    /// 错误信息里的允许值列表。
+    pub const ALLOWED: &'static str = "peak, lshelf, hshelf";
+}
+
+/// ⭐ **ARIA EQ 的频率调制单位**（`eqN_mode`，
+/// <https://sfzformat.com/opcodes/eqN_mode/>）。
+///
+/// `hz`（缺省）：`eqN_freq_onccN` / `eqN_vel2freq` 的增量按赫兹相加；
+/// `cents`：同一批量按音分解释，相对静态中心频率做等比换算。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqFreqMode {
+    /// `hz`（缺省）：增量是赫兹。
+    Hz,
+    /// `cents`：增量是音分（1200 音分 = 一倍频）。
+    Cents,
+}
+
+impl EqFreqMode {
+    /// 规范白名单（大小写不敏感）。
+    pub const OPTIONS: &'static [(&'static str, EqFreqMode)] =
+        &[("hz", EqFreqMode::Hz), ("cents", EqFreqMode::Cents)];
+
+    /// 错误信息里的允许值列表。
+    pub const ALLOWED: &'static str = "hz, cents";
+}
+
 /// ⭐ **ARIA EQ 的一个参数**（`eqN_gain_onccN` 一族）：CC 号与 CC=127 时的增量。
 ///
 /// 语义与 SFZ 的 `_onccN` 同一条：CC 在 `0..=127` 上线性归一，增量按 `cc/127`
@@ -327,13 +376,17 @@ pub struct EqCcDelta {
 /// * `eqN_freq`：Hz，缺省 `eq1=50` / `eq2=500` / `eq3=5000`，Range `0..=30000`；
 /// * `eqN_bw`：带宽（八度），缺省 1，Range `0.001..=4`；
 /// * `eqN_gain`：dB，缺省 0，Range `-96..=24`；
-/// * `eqN_gainccN`（别名 `eqN_gain_onccN`）与 `eqN_vel2gain`。
+/// * `eqN_gainccN`（别名 `eqN_gain_onccN`）与 `eqN_vel2gain`；
+/// * `eqN_type`：`peak` / `lshelf` / `hshelf`（[`EqBandType`]）；
+/// * `eqN_mode`：`hz` / `cents`（[`EqFreqMode`]）。
 ///
-/// 本仓只实现 `eqN_type=peak`（缺省也是 peak）；`eqN_type` 的其它值**不**
-/// 由本结构假装支持（仍按未识别 opcode 报 warning）。`var01_*` 不在本族内，
-/// 见 `docs/ledger/sfz-opcode-gaps-notes.md` 的未支持清单。
+/// `var01_*` 不在本族内，见 `docs/ledger/sfz-opcode-gaps-notes.md` 的未支持清单。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EqBand {
+    /// 滤波器类型（`eqN_type`，缺省 `peak`）。
+    pub kind: EqBandType,
+    /// 频率调制单位（`eqN_mode`，缺省 `hz`）。
+    pub mode: EqFreqMode,
     /// 静态中心频率（Hz）。
     pub freq_hz: f32,
     /// 静态带宽（八度，RBJ 的 bandwidth 参数）。
@@ -356,6 +409,8 @@ pub struct EqBand {
 /// 带宽 1 八度，增益 0 dB（<https://sfzformat.com/opcodes/> 的 EQ 表）。
 pub const EQ_BAND_DEFAULTS: [EqBand; 3] = [
     EqBand {
+        kind: EqBandType::Peak,
+        mode: EqFreqMode::Hz,
         freq_hz: 50.0,
         bw_octaves: 1.0,
         gain_db: 0.0,
@@ -366,6 +421,8 @@ pub const EQ_BAND_DEFAULTS: [EqBand; 3] = [
         gain_vel2: 0.0,
     },
     EqBand {
+        kind: EqBandType::Peak,
+        mode: EqFreqMode::Hz,
         freq_hz: 500.0,
         bw_octaves: 1.0,
         gain_db: 0.0,
@@ -376,6 +433,8 @@ pub const EQ_BAND_DEFAULTS: [EqBand; 3] = [
         gain_vel2: 0.0,
     },
     EqBand {
+        kind: EqBandType::Peak,
+        mode: EqFreqMode::Hz,
         freq_hz: 5000.0,
         bw_octaves: 1.0,
         gain_db: 0.0,
@@ -390,6 +449,8 @@ pub const EQ_BAND_DEFAULTS: [EqBand; 3] = [
 /// ⭐ 一段 EQ 在给定 (velocity, CC) 下的生效读数（引擎配置三段 EQ 的最小面）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EqBandReading {
+    /// 滤波器类型（`peak` / `lshelf` / `hshelf`）。
+    pub kind: EqBandType,
     /// 生效中心频率（Hz，已按 `0..=30000` 钳制）。
     pub freq_hz: f32,
     /// 生效带宽（八度，已按 `0.001..=4` 钳制）。
@@ -413,12 +474,19 @@ impl EqBand {
             (Some(delta), Some(probe)) => delta.amount * f32::from(probe(delta.cc)) / 127.0,
             _ => 0.0,
         };
-        let freq_hz =
-            (self.freq_hz + self.freq_vel2 * vel + cc_scale(self.freq_oncc)).clamp(0.0, 30_000.0);
+        let freq_offset = self.freq_vel2 * vel + cc_scale(self.freq_oncc);
+        let freq_hz = match self.mode {
+            EqFreqMode::Hz => self.freq_hz + freq_offset,
+            // `cents`：offset 相对静态中心频率按 1200 音分/倍频换算。
+            // 未给调制时 offset=0 ⇒ 逐位等于静态值。
+            EqFreqMode::Cents => self.freq_hz * (freq_offset / 1200.0).exp2(),
+        }
+        .clamp(0.0, 30_000.0);
         let bw_octaves = (self.bw_octaves + cc_scale(self.bw_oncc)).clamp(0.001, 4.0);
         let gain_db =
             (self.gain_db + self.gain_vel2 * vel + cc_scale(self.gain_oncc)).clamp(-96.0, 24.0);
         EqBandReading {
+            kind: self.kind,
             freq_hz,
             bw_octaves,
             gain_db,
@@ -3797,6 +3865,10 @@ fn clamp_static_amplitude(value: f32, line: usize, warnings: &mut Vec<Warning>) 
 /// `effect1..4` 的 opcode 名（`scopes.get` 要 `&'static str`）。
 /// `eq1_freq` / `eq2_freq` / `eq3_freq` 的静态键（`Scopes::get` 要 `&'static str`）。
 const EQ_FREQ_KEYS: [&str; 3] = ["eq1_freq", "eq2_freq", "eq3_freq"];
+/// `eq1_type` / `eq2_type` / `eq3_type` 的静态键。
+const EQ_TYPE_KEYS: [&str; 3] = ["eq1_type", "eq2_type", "eq3_type"];
+/// `eq1_mode` / `eq2_mode` / `eq3_mode` 的静态键。
+const EQ_MODE_KEYS: [&str; 3] = ["eq1_mode", "eq2_mode", "eq3_mode"];
 /// `eq1_bw` / `eq2_bw` / `eq3_bw` 的静态键。
 const EQ_BW_KEYS: [&str; 3] = ["eq1_bw", "eq2_bw", "eq3_bw"];
 /// `eq1_gain` / `eq2_gain` / `eq3_gain` 的静态键。
@@ -3878,14 +3950,46 @@ fn read_eq_cc_delta(
     Ok(None)
 }
 
+/// 读一段 EQ 的字符串枚举参数（`eqN_type` / `eqN_mode`）。
+///
+/// 键名先查 `Scopes::get` ⇒ 命中即记 consumed，因此合法取值不再落
+/// `UnknownOpcode`；规范外的取值照旧 [`SfzError::InvalidOption`] 响亮报错。
+fn read_eq_option<T: Copy>(
+    scopes: &Scopes<'_, '_>,
+    key: &'static str,
+    options: &[(&str, T)],
+    allowed: &'static str,
+    default: T,
+) -> Result<T, SfzError> {
+    match scopes.get(key) {
+        Some(value) => value.as_option(options, allowed),
+        None => Ok(default),
+    }
+}
+
 /// ⭐ **ARIA EQ 三段归约**（`eq1_*` / `eq2_*` / `eq3_*`）。
 ///
 /// 静态键走 [`Scopes::get`]；`_onccN` / `ccN` 走 [`read_eq_cc_delta`]；
-/// 缺省见 [`EQ_BAND_DEFAULTS`]。`eqN_type` / `eqN_mode` **不**在此认领：
-/// 它们仍是未识别 opcode，由装载回执的 warning 暴露（⛔ 不假装支持）。
+/// 缺省见 [`EQ_BAND_DEFAULTS`]。`eqN_type` / `eqN_mode` 的规范取值在这里
+/// 认领并映射到既有三段 EQ 拓扑（`peak` / `lshelf` / `hshelf`）；规范外的
+/// 字符串按 [`SfzError::InvalidOption`] 报错，⛔ 不静默近似。
 fn read_eq_bands(scopes: &Scopes<'_, '_>) -> Result<[EqBand; 3], SfzError> {
     let mut bands = EQ_BAND_DEFAULTS;
     for band in 0..3 {
+        let kind = read_eq_option(
+            scopes,
+            EQ_TYPE_KEYS[band],
+            EqBandType::OPTIONS,
+            EqBandType::ALLOWED,
+            EqBandType::Peak,
+        )?;
+        let mode = read_eq_option(
+            scopes,
+            EQ_MODE_KEYS[band],
+            EqFreqMode::OPTIONS,
+            EqFreqMode::ALLOWED,
+            EqFreqMode::Hz,
+        )?;
         let freq = read_eq_static(scopes, EQ_FREQ_KEYS[band], 0.0, 30_000.0)?
             .unwrap_or(bands[band].freq_hz);
         let bw =
@@ -3896,6 +4000,8 @@ fn read_eq_bands(scopes: &Scopes<'_, '_>) -> Result<[EqBand; 3], SfzError> {
             read_eq_static(scopes, EQ_VEL2FREQ_KEYS[band], -30_000.0, 30_000.0)?.unwrap_or(0.0);
         let gain_vel2 = read_eq_static(scopes, EQ_VEL2GAIN_KEYS[band], -96.0, 24.0)?.unwrap_or(0.0);
         bands[band] = EqBand {
+            kind,
+            mode,
             freq_hz: freq,
             bw_octaves: bw,
             gain_db: gain,

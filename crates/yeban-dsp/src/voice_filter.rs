@@ -769,11 +769,11 @@ impl VoiceFilter {
 
 /// ⭐ **ARIA 三段参数 EQ**（`eq1_*` / `eq2_*` / `eq3_*` 的 DSP 落点）。
 ///
-/// 三段都是 RBJ 峰值 EQ（ARIA `eqN_type` 的规范缺省 `peak`），参数面是
-/// `(中心 Hz, 带宽八度, 增益 dB)`；带宽 → Q 用 RBJ 的
-/// `Q = sqrt(2^bw) / (2^bw − 1)`。**单声道**、`Copy`，与 [`VoiceFilter`]
-/// 同一条转置直接 II 递推；直通（`active == 0`）的 [`Self::process`]
-/// 原样返回输入（未写 EQ 的语料逐位不变）。
+/// 三段都是 RBJ 二阶拓扑（ARIA `eqN_type` 的 `peak` / `lshelf` / `hshelf`），
+/// 参数面是 `(中心 Hz, 带宽八度, 增益 dB)`；峰值带宽 → Q 用 RBJ 的
+/// `Q = sqrt(2^bw) / (2^bw − 1)`，架子斜率固定 `S = 1`。**单声道**、`Copy`，
+/// 与 [`VoiceFilter`] 同一条转置直接 II 递推；直通（`active == 0`）的
+/// [`Self::process`] 原样返回输入（未写 EQ 的语料逐位不变）。
 ///
 /// 尺寸是 **92 B**（3 节 × 28 B ＋ `active`/`configured` 各 1 B ＋ 对齐）：
 /// 左右声道各一只 × 16 槽 ≈ 2.9 KiB / 池，仍在实时对象余量内。
@@ -812,8 +812,18 @@ impl ThreeBandEq {
                 let freq = band
                     .freq_hz
                     .clamp(MIN_CUTOFF_HZ, sample_rate * MAX_CUTOFF_FRACTION);
-                let q = bandwidth_q(band.bw_octaves);
-                section.peaking(sample_rate, freq, q, band.gain_db);
+                match band.kind {
+                    ThreeBandEqKind::Peak => {
+                        let q = bandwidth_q(band.bw_octaves);
+                        section.peaking(sample_rate, freq, q, band.gain_db);
+                    }
+                    ThreeBandEqKind::LowShelf => {
+                        section.low_shelf(sample_rate, freq, band.gain_db);
+                    }
+                    ThreeBandEqKind::HighShelf => {
+                        section.high_shelf(sample_rate, freq, band.gain_db);
+                    }
+                }
                 active += 1;
             } else {
                 *section = Section::IDENTITY;
@@ -873,9 +883,22 @@ impl ThreeBandEq {
     }
 }
 
+/// 一段 EQ 的滤波器拓扑（与 SFZ 的 `eqN_type` 一一对应）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreeBandEqKind {
+    /// `peak`：RBJ 参数峰值。
+    Peak,
+    /// `lshelf`：RBJ 低频架（斜率 `S = 1`）。
+    LowShelf,
+    /// `hshelf`：RBJ 高频架（斜率 `S = 1`）。
+    HighShelf,
+}
+
 /// 一段 EQ 的 DSP 入参（`q` 已由带宽八度换算好）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThreeBandEqBand {
+    /// 滤波器拓扑。
+    pub kind: ThreeBandEqKind,
     /// 中心频率（Hz）。
     pub freq_hz: f32,
     /// 带宽（八度）。
@@ -1269,7 +1292,7 @@ mod tests {
 
 #[cfg(test)]
 mod eq_tests {
-    use super::{ThreeBandEq, ThreeBandEqBand};
+    use super::{ThreeBandEq, ThreeBandEqBand, ThreeBandEqKind};
 
     fn rms_after_settle(eq: &mut ThreeBandEq, freq: f32) -> f32 {
         let sample_rate = 48_000.0;
@@ -1290,6 +1313,7 @@ mod eq_tests {
     #[test]
     fn a_peaking_band_changes_the_frequency_response() {
         let bands = [ThreeBandEqBand {
+            kind: ThreeBandEqKind::Peak,
             freq_hz: 440.0,
             bw_octaves: 1.0,
             gain_db: 6.0,
@@ -1304,6 +1328,40 @@ mod eq_tests {
         assert!(
             boosted > flat * 1.7,
             "eq1_gain=+6 dB 必须让 440 Hz 的频响变高: boosted={boosted}, flat={flat}"
+        );
+    }
+
+    #[test]
+    fn low_and_high_shelf_kinds_change_the_expected_side_of_the_spectrum() {
+        let shelf = |kind| {
+            let mut eq = ThreeBandEq::BYPASSED;
+            eq.configure(
+                [ThreeBandEqBand {
+                    kind,
+                    freq_hz: 440.0,
+                    bw_octaves: 1.0,
+                    gain_db: 12.0,
+                    active: true,
+                }; 3],
+                48_000.0,
+            );
+            eq
+        };
+        let mut lsh = shelf(ThreeBandEqKind::LowShelf);
+        let mut flat_low = ThreeBandEq::BYPASSED;
+        let low = rms_after_settle(&mut lsh, 110.0);
+        let flat = rms_after_settle(&mut flat_low, 110.0);
+        assert!(
+            low > flat * 1.5,
+            "lshelf +12 dB 必须抬高 110 Hz: shelf={low}, flat={flat}"
+        );
+        let mut hsh = shelf(ThreeBandEqKind::HighShelf);
+        let mut flat_high = ThreeBandEq::BYPASSED;
+        let high = rms_after_settle(&mut hsh, 1000.0);
+        let flat = rms_after_settle(&mut flat_high, 1000.0);
+        assert!(
+            high > flat * 1.5,
+            "hshelf +12 dB 必须抬高 1000 Hz: shelf={high}, flat={flat}"
         );
     }
 
