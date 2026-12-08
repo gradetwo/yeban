@@ -124,27 +124,18 @@ impl ResolvedScene {
 /// - 场景 tempo 覆盖非有限 / 越出模型区间 ⇒ `OUT_OF_RANGE`（`reason: "sceneTempoOutOfRange"`）。
 pub fn resolve(project: &YebanProjectV1, scene_id_text: &str) -> Result<ResolvedScene, Fault> {
     let scene_id = EntityId::from_str(scene_id_text).map_err(|error| {
-        Fault::invalid_param(format!("`sceneId` 不是合法 ULID: {error}"),
-            serde_json::json!({
-                "reason": "invalidSceneId",
+        fault_json!(invalid_param, format!("`sceneId` 不是合法 ULID: {error}"), "reason": "invalidSceneId",
                 "sceneId": scene_id_text,
-                "hint": "`sceneId` 是 26 字符 ULID（与 yeban_query_project 的 entities[] 里 kind == \"scene\" 的 id 同形）",
-            }),
-        )
+                "hint": "`sceneId` 是 26 字符 ULID（与 yeban_query_project 的 entities[] 里 kind == \"scene\" 的 id 同形）",)
     })?;
     let Some(scene_index) = project.scenes.keys().position(|id| *id == scene_id) else {
-        return Err(Fault::entity_not_found(
-            format!(
+        return Err(fault_json!(entity_not_found, format!(
                 "场景 `{scene_id_text}` 不在当前工程里（共 {} 个场景）",
                 project.scenes.len()
-            ),
-            serde_json::json!({
-                "reason": "sceneNotFound",
+            ), "reason": "sceneNotFound",
                 "sceneId": scene_id_text,
                 "sceneCount": project.scenes.len(),
-                "hint": "用 yeban_query_project 的 entities[] 读 kind == \"scene\" 的 id；⛔ 本工具不会回落到第一个场景",
-            }),
-        ));
+                "hint": "用 yeban_query_project 的 entities[] 读 kind == \"scene\" 的 id；⛔ 本工具不会回落到第一个场景",));
     };
     let scene = project.scenes.get(&scene_id).expect("下标来自同一张表");
     let (tempo_bpm, tempo_source) = match scene.tempo {
@@ -152,14 +143,11 @@ pub fn resolve(project: &YebanProjectV1, scene_id_text: &str) -> Result<Resolved
         None => (project.bpm, "project"),
     };
     if !tempo_bpm.is_finite() || !(MIN_BPM..=MAX_BPM).contains(&tempo_bpm) {
-        return Err(Fault::out_of_range(
-            format!("场景启动的 tempo 必须在 {MIN_BPM:?}..={MAX_BPM:?} 且有限（实测 {tempo_bpm}）"),
-            serde_json::json!({
-                "reason": "sceneTempoOutOfRange",
+        return Err(
+            fault_json!(out_of_range, format!("场景启动的 tempo 必须在 {MIN_BPM:?}..={MAX_BPM:?} 且有限（实测 {tempo_bpm}）"), "reason": "sceneTempoOutOfRange",
                 "sceneId": scene_id_text,
-                "tempoBpm": tempo_bpm,
-            }),
-        ));
+                "tempoBpm": tempo_bpm,),
+        );
     }
     Ok(ResolvedScene {
         request: SceneLaunchRequest {
