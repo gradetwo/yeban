@@ -226,7 +226,7 @@ F6 回到 Arrangement（线性编曲）视图。
 \item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
 \end{itemize}
 
-开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:948-953}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:46750-46795}），模型拒绝即放弃、不重试。
+开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:948-953}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:36654-36668}），模型拒绝即放弃、不重试。
 
 \subsection{整行场景启动与槽位}
 

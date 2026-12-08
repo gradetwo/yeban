@@ -256,7 +256,7 @@ Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht d
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 
-Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:958-959}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:46750-46795}); lehnt das Modell ab, wird nicht wiederholt.
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:958-959}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:36654-36668}); lehnt das Modell ab, wird nicht wiederholt.
 
 \subsection{Clips stummschalten}
 

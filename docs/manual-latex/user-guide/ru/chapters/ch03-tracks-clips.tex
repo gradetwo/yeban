@@ -254,7 +254,7 @@ Muted, а MIDI-клип не показывает dB вовсе.
 \item Заглушение клипа — поле проекта (\texttt{ClipPlacement::muted}); оно сохраняется вместе с файлом проекта и стеком отмены и не меняет ни содержимое клипа, ни уровень, ни посылы.
 \end{itemize}
 
-Примечание для разработчиков: \texttt{clip-mutes} — \textbf{проекция только для чтения} (\texttt{host.rs:948-953}: единственный писатель — \texttt{host::apply\_view}, интерфейс не пишет; та же семья, что \texttt{track-mutes}); \texttt{old\_muted} у \texttt{SetClipPlacementMuted} читается \textbf{по значению} из текущего документа (\texttt{host.rs:48029-48074}); если модель отклоняет операцию, повтора нет.
+Примечание для разработчиков: \texttt{clip-mutes} — \textbf{проекция только для чтения} (\texttt{host.rs:948-953}: единственный писатель — \texttt{host::apply\_view}, интерфейс не пишет; та же семья, что \texttt{track-mutes}); \texttt{old\_muted} у \texttt{SetClipPlacementMuted} читается \textbf{по значению} из текущего документа (\texttt{host.rs:36654-36668}); если модель отклоняет операцию, повтора нет.
 
 \subsection{Запуск сцены целой строкой и слоты}
 

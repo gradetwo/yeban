@@ -225,7 +225,7 @@ dB 値を表示しません。
 \item クリップのミュートはプロジェクトのフィールド（\texttt{ClipPlacement::muted}）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。
 \end{itemize}
 
-開発者向け注記：\texttt{clip-mutes} は\textbf{読み取り専用の投影}です（\texttt{host.rs:948-953}：書き込みは \texttt{host::apply\_view} のみ、UI は書きません。\texttt{track-mutes} と同じ系列）。\texttt{SetClipPlacementMuted} の \texttt{old\_muted} は現在のドキュメントから\textbf{値ごとに}読みます（\texttt{host.rs:46750-46795}）。モデルが拒否した場合は再試行しません。
+開発者向け注記：\texttt{clip-mutes} は\textbf{読み取り専用の投影}です（\texttt{host.rs:948-953}：書き込みは \texttt{host::apply\_view} のみ、UI は書きません。\texttt{track-mutes} と同じ系列）。\texttt{SetClipPlacementMuted} の \texttt{old\_muted} は現在のドキュメントから\textbf{値ごとに}読みます（\texttt{host.rs:36654-36668}）。モデルが拒否した場合は再試行しません。
 
 \subsection{行単位のシーン起動とスロット}
 
