@@ -707,6 +707,10 @@ impl GatedLoudness {
     /// 单声道**不是**"同一个信号喂两个通道"：后者会平白多 3.01 dB。
     /// 判据 [`tests::gated_loudness_mono_matches_one_silent_channel`] 钉住这个约定。
     pub fn add_mono(&mut self, samples: &[f32]) {
+        if self.k.is_mono_state_zero() && samples.iter().all(|&s| s.to_bits() == 0) {
+            self.advance_silent_frames(samples.len());
+            return;
+        }
         for &sample in samples {
             let y = self.k.process_mono(clean(sample));
             self.push_frame(y, None);
@@ -716,11 +720,30 @@ impl GatedLoudness {
     /// 喂入一段**立体声**样本；长度不等时按较短者工作（**不 panic**）。
     pub fn add_stereo(&mut self, left: &[f32], right: &[f32]) {
         let frames = left.len().min(right.len());
+        if self.k.is_stereo_state_zero()
+            && left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            self.advance_silent_frames(frames);
+            return;
+        }
         for index in 0..frames {
             let (l, r) = self
                 .k
                 .process_stereo(clean(left[index]), clean(right[index]));
             self.push_frame(l, Some(r));
+        }
+    }
+
+    /// 批量推进若干全零帧（K 加权状态已归零时与逐帧调用逐位等价）。
+    fn advance_silent_frames(&mut self, mut remaining: usize) {
+        while remaining > 0 {
+            let step = remaining.min(self.hop_samples - self.hop_frames);
+            self.hop_frames += step;
+            remaining -= step;
+            if self.hop_frames == self.hop_samples {
+                self.finish_hop();
+            }
         }
     }
 
