@@ -11105,20 +11105,23 @@ fn wire_transport_with_wiring(
                 report_notice(&ui, "工程未就绪，无法定位播放头", true);
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let Some(located) = port.with_project(|project| note_paste_locate_tick(project, &ui))
+            else {
                 report_notice(&ui, "工程未就绪，无法定位播放头", true);
                 return;
             };
-            let Some(start) = note_paste_locate_tick(&project, &ui) else {
+            let Some(start) = located else {
                 report_note_paste_failure(&ui, NotePasteFailure::NoTargetClip);
                 return;
             };
             commit_seek(&ui, &locate_engine, start, "note-paste-locate");
-            let count = clipboard_paste_notes(&ui, port, &project);
+            let count = clipboard_paste_notes_from_port(&ui, port);
             if count > 0 {
                 report_note_clipboard(&ui, NoteClipboardVerb::Paste, count);
-            } else {
-                report_note_paste_failure(&ui, note_paste_failure_reason(&project, &ui));
+            } else if let Some(reason) =
+                port.with_project(|project| note_paste_failure_reason(project, &ui))
+            {
+                report_note_paste_failure(&ui, reason);
             }
         });
     }
@@ -30464,13 +30467,11 @@ fn apply_action(
         }
         Action::PasteClipboard => {
             let port = some_or_return!(undo, false);
-            let project = some_or_return!(port.try_project(), false);
-            clipboard_paste_from_context(ui, port, &project)
+            clipboard_paste_from_port(ui, port)
         }
         Action::CutClipboard => {
             let port = some_or_return!(undo, false);
-            let project = some_or_return!(port.try_project(), false);
-            clipboard_cut_from_context(ui, port, &project)
+            clipboard_cut_from_port(ui, port)
         }
         Action::SaveProject => {
             ui.invoke_save_project();
@@ -40774,10 +40775,25 @@ fn resolve_and_prepare_audition_target(
     pitches: &[u8],
     prepare: bool,
 ) -> Option<(yeban_model::EntityId, Option<&'static str>)> {
-    let mut project = port.try_project()?;
+    enum PrepStep {
+        Done,
+        CreateMidiTrack(Result<Vec<yeban_model::ops::Op>, ()>),
+        InstallInstrument(Vec<yeban_model::ops::Op>),
+    }
+
     let selected = selected_track_id(ui);
-    if crate::bridge::display_track(&project, selected.as_deref()).is_none() {
-        match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
+    let step1 = port.with_project(|project| {
+        if crate::bridge::display_track(project, selected.as_deref()).is_none() {
+            PrepStep::CreateMidiTrack(
+                crate::bridge::track_create_ops(project, crate::bridge::NewTrackKind::Midi)
+                    .map_err(|_| ()),
+            )
+        } else {
+            PrepStep::Done
+        }
+    })?;
+    if let PrepStep::CreateMidiTrack(res) = step1 {
+        match res {
             Ok(ops) => {
                 if !prepare {
                     return None;
@@ -40794,198 +40810,204 @@ fn resolve_and_prepare_audition_target(
                         ui.set_selected_track_id(tid.to_canonical_string().into());
                     }
                     refresh_undo_window(ui, port, true);
-                    project = port.try_project()?;
                 } else {
                     report_rejected(ui, "自动建轨");
                 }
             }
-            Err(_) => report_rejected(ui, "自动建轨"),
+            Err(()) => report_rejected(ui, "自动建轨"),
         }
     }
 
-    let displayed = crate::bridge::display_track(&project, selected_track_id(ui).as_deref());
-    if let Some(track) = displayed {
+    let selected2 = selected_track_id(ui);
+    let step2 = port.with_project(|project| {
+        let Some(track) = crate::bridge::display_track(project, selected2.as_deref()) else {
+            return PrepStep::Done;
+        };
         if track.kind == yeban_model::project::TrackKind::Midi {
             if !track.mute {
-                let ops = ensure_track_instrument_ops(&project, track.id);
+                let ops = ensure_track_instrument_ops(project, track.id);
                 if !ops.is_empty() {
-                    if !prepare {
-                        return None;
-                    }
-                    if port
-                        .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
-                        .is_ok()
-                    {
-                        refresh_undo_window(ui, port, true);
-                        project = port.try_project()?;
-                    } else {
-                        report_rejected(ui, "自动装乐器");
-                    }
+                    return PrepStep::InstallInstrument(ops);
                 }
             }
-        } else {
-            let any_solo = project.any_solo_excluding_master();
-            let existing_midi = project
-                .tracks
-                .values()
-                .filter(|t| {
-                    t.id != project.master_bus_track_id
-                        && t.kind == yeban_model::project::TrackKind::Midi
-                })
-                .collect::<Vec<_>>();
-            let fallback_candidate = existing_midi
-                .iter()
-                .copied()
-                .find(|t| {
-                    track_audible_for_pitches(&project, t, pitches, any_solo)
+            return PrepStep::Done;
+        }
+        let any_solo = project.any_solo_excluding_master();
+        let existing_midi = project
+            .tracks
+            .values()
+            .filter(|t| {
+                t.id != project.master_bus_track_id
+                    && t.kind == yeban_model::project::TrackKind::Midi
+            })
+            .collect::<Vec<_>>();
+        let fallback_candidate = existing_midi
+            .iter()
+            .copied()
+            .find(|t| {
+                track_audible_for_pitches(project, t, pitches, any_solo)
+                    && yeban_engine::drums::DrumsParams::from_devices(&t.devices).is_none()
+            })
+            .or_else(|| {
+                existing_midi
+                    .iter()
+                    .copied()
+                    .find(|t| track_audible_for_pitches(project, t, pitches, any_solo))
+            })
+            .or_else(|| {
+                existing_midi.iter().copied().find(|t| {
+                    track_can_play_pitches(t, pitches)
                         && yeban_engine::drums::DrumsParams::from_devices(&t.devices).is_none()
                 })
-                .or_else(|| {
-                    existing_midi
-                        .iter()
-                        .copied()
-                        .find(|t| track_audible_for_pitches(&project, t, pitches, any_solo))
-                })
-                .or_else(|| {
-                    existing_midi.iter().copied().find(|t| {
-                        track_can_play_pitches(t, pitches)
-                            && yeban_engine::drums::DrumsParams::from_devices(&t.devices).is_none()
-                    })
-                })
-                .or_else(|| {
-                    existing_midi
-                        .iter()
-                        .copied()
-                        .find(|t| track_can_play_pitches(t, pitches))
-                });
-            if let Some(candidate) = fallback_candidate {
-                let ops = ensure_track_instrument_ops(&project, candidate.id);
-                if !ops.is_empty() {
-                    if !prepare {
-                        return None;
-                    }
-                    if port
-                        .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
-                        .is_ok()
-                    {
-                        refresh_undo_window(ui, port, true);
-                        project = port.try_project()?;
-                    } else {
-                        report_rejected(ui, "自动装乐器");
-                    }
-                }
+            })
+            .or_else(|| {
+                existing_midi
+                    .iter()
+                    .copied()
+                    .find(|t| track_can_play_pitches(t, pitches))
+            });
+        if let Some(candidate) = fallback_candidate {
+            let ops = ensure_track_instrument_ops(project, candidate.id);
+            if !ops.is_empty() {
+                PrepStep::InstallInstrument(ops)
             } else {
-                match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
-                    Ok(ops) => {
-                        if !prepare {
-                            return None;
-                        }
-                        let created_id = ops.iter().find_map(|op| match op {
-                            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
-                            _ => None,
-                        });
-                        if port
-                            .commit_ops(now_ms(), "piano-roll: auto create midi track", ops)
-                            .is_ok()
-                        {
-                            if let Some(tid) = created_id {
-                                ui.set_selected_track_id(tid.to_canonical_string().into());
-                            }
-                            refresh_undo_window(ui, port, true);
-                            project = port.try_project()?;
-                        } else {
-                            report_rejected(ui, "自动建轨");
-                        }
-                    }
-                    Err(_) => report_rejected(ui, "自动建轨"),
-                }
+                PrepStep::Done
+            }
+        } else {
+            PrepStep::CreateMidiTrack(
+                crate::bridge::track_create_ops(project, crate::bridge::NewTrackKind::Midi)
+                    .map_err(|_| ()),
+            )
+        }
+    })?;
+    match step2 {
+        PrepStep::Done => {}
+        PrepStep::InstallInstrument(ops) => {
+            if !prepare {
+                return None;
+            }
+            if port
+                .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
+                .is_ok()
+            {
+                refresh_undo_window(ui, port, true);
+            } else {
+                report_rejected(ui, "自动装乐器");
             }
         }
+        PrepStep::CreateMidiTrack(res) => match res {
+            Ok(ops) => {
+                if !prepare {
+                    return None;
+                }
+                let created_id = ops.iter().find_map(|op| match op {
+                    yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
+                    _ => None,
+                });
+                if port
+                    .commit_ops(now_ms(), "piano-roll: auto create midi track", ops)
+                    .is_ok()
+                {
+                    if let Some(tid) = created_id {
+                        ui.set_selected_track_id(tid.to_canonical_string().into());
+                    }
+                    refresh_undo_window(ui, port, true);
+                } else {
+                    report_rejected(ui, "自动建轨");
+                }
+            }
+            Err(()) => report_rejected(ui, "自动建轨"),
+        },
     }
 
     publish_project_for_audition(port, engine);
 
-    let any_solo = project.any_solo_excluding_master();
-    let track = crate::bridge::display_track(&project, selected_track_id(ui).as_deref())
-        .or_else(|| {
-            project
-                .tracks
-                .values()
-                .find(|t| t.id != project.master_bus_track_id)
-        })
-        .or_else(|| project.tracks.values().next())?;
-
-    if track.kind == yeban_model::project::TrackKind::Midi {
-        if track.mute {
-            return Some((track.id, Some("当前轨道处于静音 (Mute)")));
-        }
-        if track.volume_db <= -60.0 {
-            return Some((track.id, Some("当前轨道推子已拉至最小 (-∞ dB)")));
-        }
-        if track_audible_for_pitches(&project, track, pitches, any_solo) {
-            return Some((track.id, None));
-        }
-        if let Some(fallback) = project.tracks.values().find(|candidate| {
-            candidate.id != project.master_bus_track_id
-                && candidate.kind == yeban_model::project::TrackKind::Midi
-                && track_audible_for_pitches(&project, candidate, pitches, any_solo)
-                && yeban_engine::drums::DrumsParams::from_devices(&candidate.devices).is_none()
-        }) {
-            return Some((fallback.id, None));
-        }
-        if let Some(fallback) = project.tracks.values().find(|candidate| {
-            candidate.id != project.master_bus_track_id
-                && candidate.kind == yeban_model::project::TrackKind::Midi
-                && track_audible_for_pitches(&project, candidate, pitches, any_solo)
-        }) {
-            return Some((fallback.id, None));
-        }
-        return Some((track.id, track_audibility_warning(&project, track.id)));
-    }
-
-    if let Some(midi_track) = project
-        .tracks
-        .values()
-        .find(|candidate| {
-            candidate.id != project.master_bus_track_id
-                && candidate.kind == yeban_model::project::TrackKind::Midi
-                && track_audible_for_pitches(&project, candidate, pitches, any_solo)
-                && yeban_engine::drums::DrumsParams::from_devices(&candidate.devices).is_none()
-        })
-        .or_else(|| {
-            project.tracks.values().find(|candidate| {
-                candidate.id != project.master_bus_track_id
-                    && candidate.kind == yeban_model::project::TrackKind::Midi
-                    && track_audible_for_pitches(&project, candidate, pitches, any_solo)
+    let selected3 = selected_track_id(ui);
+    port.with_project(|project| {
+        let any_solo = project.any_solo_excluding_master();
+        let track = crate::bridge::display_track(project, selected3.as_deref())
+            .or_else(|| {
+                project
+                    .tracks
+                    .values()
+                    .find(|t| t.id != project.master_bus_track_id)
             })
-        })
-        .or_else(|| {
-            project.tracks.values().find(|candidate| {
+            .or_else(|| project.tracks.values().next())?;
+
+        if track.kind == yeban_model::project::TrackKind::Midi {
+            if track.mute {
+                return Some((track.id, Some("当前轨道处于静音 (Mute)")));
+            }
+            if track.volume_db <= -60.0 {
+                return Some((track.id, Some("当前轨道推子已拉至最小 (-∞ dB)")));
+            }
+            if track_audible_for_pitches(project, track, pitches, any_solo) {
+                return Some((track.id, None));
+            }
+            if let Some(fallback) = project.tracks.values().find(|candidate| {
                 candidate.id != project.master_bus_track_id
                     && candidate.kind == yeban_model::project::TrackKind::Midi
-                    && track_can_play_pitches(candidate, pitches)
+                    && track_audible_for_pitches(project, candidate, pitches, any_solo)
+                    && yeban_engine::drums::DrumsParams::from_devices(&candidate.devices).is_none()
+            }) {
+                return Some((fallback.id, None));
+            }
+            if let Some(fallback) = project.tracks.values().find(|candidate| {
+                candidate.id != project.master_bus_track_id
+                    && candidate.kind == yeban_model::project::TrackKind::Midi
+                    && track_audible_for_pitches(project, candidate, pitches, any_solo)
+            }) {
+                return Some((fallback.id, None));
+            }
+            return Some((track.id, track_audibility_warning(project, track.id)));
+        }
+
+        if let Some(midi_track) = project
+            .tracks
+            .values()
+            .find(|candidate| {
+                candidate.id != project.master_bus_track_id
+                    && candidate.kind == yeban_model::project::TrackKind::Midi
+                    && track_audible_for_pitches(project, candidate, pitches, any_solo)
                     && yeban_engine::drums::DrumsParams::from_devices(&candidate.devices).is_none()
             })
-        })
-        .or_else(|| {
-            project.tracks.values().find(|candidate| {
-                candidate.id != project.master_bus_track_id
-                    && candidate.kind == yeban_model::project::TrackKind::Midi
-                    && track_can_play_pitches(candidate, pitches)
+            .or_else(|| {
+                project.tracks.values().find(|candidate| {
+                    candidate.id != project.master_bus_track_id
+                        && candidate.kind == yeban_model::project::TrackKind::Midi
+                        && track_audible_for_pitches(project, candidate, pitches, any_solo)
+                })
             })
-        })
-    {
-        return Some((midi_track.id, None));
-    }
+            .or_else(|| {
+                project.tracks.values().find(|candidate| {
+                    candidate.id != project.master_bus_track_id
+                        && candidate.kind == yeban_model::project::TrackKind::Midi
+                        && track_can_play_pitches(candidate, pitches)
+                        && yeban_engine::drums::DrumsParams::from_devices(&candidate.devices)
+                            .is_none()
+                })
+            })
+            .or_else(|| {
+                project.tracks.values().find(|candidate| {
+                    candidate.id != project.master_bus_track_id
+                        && candidate.kind == yeban_model::project::TrackKind::Midi
+                        && track_can_play_pitches(candidate, pitches)
+                })
+            })
+        {
+            return Some((midi_track.id, None));
+        }
 
-    if let Some(any_midi) = project
-        .tracks
-        .values()
-        .find(|candidate| candidate.kind == yeban_model::project::TrackKind::Midi)
-    {
-        return Some((any_midi.id, track_audibility_warning(&project, any_midi.id)));
-    }
-    Some((track.id, track_audibility_warning(&project, track.id)))
+        if let Some(any_midi) = project
+            .tracks
+            .values()
+            .find(|candidate| candidate.kind == yeban_model::project::TrackKind::Midi)
+        {
+            return Some((any_midi.id, track_audibility_warning(project, any_midi.id)));
+        }
+        Some((track.id, track_audibility_warning(project, track.id)))
+    })
+    .flatten()
 }
 
 fn dispatch_aether_audition(
@@ -42192,14 +42214,10 @@ pub fn wire_aether_actions(
                         });
                     }
                     "edit-paste" => {
-                        if let Some(project) = port.try_project() {
-                            clipboard_paste_from_context(&ui, &port, &project);
-                        }
+                        clipboard_paste_from_port(&ui, &port);
                     }
                     "edit-cut" => {
-                        if let Some(project) = port.try_project() {
-                            clipboard_cut_from_context(&ui, &port, &project);
-                        }
+                        clipboard_cut_from_port(&ui, &port);
                     }
                     "merge-clips" => {
                         if port.has_project() {
@@ -45795,4 +45813,151 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
     static PENDING_DROP_MIDI_PORTS: std::cell::RefCell<std::collections::BTreeMap<u64, Rc<UndoPort>>> =
         const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    if !port.has_project() {
+        return false;
+    }
+    let note_context = selected_note_ids_for_ops(ui).is_some() || note_clipboard_has_content();
+    if !note_context {
+        let ok = clipboard_paste_clip_from_port(ui, port);
+        report_clipboard(ui, ClipboardVerb::Paste, ok);
+        return ok;
+    }
+    if !note_clipboard_has_content() {
+        report_note_paste_failure(ui, NotePasteFailure::ClipboardEmpty);
+        return false;
+    }
+    let count = clipboard_paste_notes_from_port(ui, port);
+    if count > 0 {
+        report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+    } else if let Some(reason) = port.with_project(|project| note_paste_failure_reason(project, ui))
+    {
+        report_note_paste_failure(ui, reason);
+    }
+    count > 0
+}
+
+fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    if entries.is_empty() {
+        return false;
+    }
+    let track_id = some_or_return!(
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok()),
+        false
+    );
+    let valid_track = port
+        .with_project(|project| {
+            track_id != project.master_bus_track_id && project.tracks.contains_key(&track_id)
+        })
+        .unwrap_or(false);
+    if !valid_track {
+        return false;
+    }
+    entries.sort_by_key(|(_, placement)| placement.start_tick);
+    let first_start = entries
+        .first()
+        .map(|(_, placement)| placement.start_tick)
+        .unwrap_or(0);
+    let playhead = playhead_tick(ui);
+    let mut ops = Vec::new();
+    let mut new_ids = Vec::new();
+    for (entry, base) in &entries {
+        let start_tick = playhead.saturating_add(base.start_tick.saturating_sub(first_start));
+        let (mut entry_ops, placement_id) =
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+        new_ids.push(placement_id.to_string());
+        ops.append(&mut entry_ops);
+    }
+    if ops.is_empty() || port.commit_ops(now_ms(), "paste clip", ops).is_err() {
+        return false;
+    }
+    let primary = new_ids.first().cloned().unwrap_or_default();
+    apply_clip_selection(ui, &new_ids, &primary);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+fn clipboard_paste_notes_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usize {
+    let notes = some_or_return!(NOTE_CLIPBOARD.with(|cell| cell.borrow().clone()), 0);
+    let target = ui.get_selected_clip_ulid().to_string();
+    let tick = playhead_tick(ui);
+    let (ops, ids) = some_or_return!(
+        port.with_project(|project| note_paste_ops_for(project, &notes, target.trim(), tick)),
+        0
+    );
+    if ops.is_empty() {
+        return 0;
+    }
+    if port.commit_ops(now_ms(), "paste notes", ops).is_err() {
+        report_rejected(ui, "粘贴音符");
+        return 0;
+    }
+    let selected: Vec<slint::SharedString> = ids
+        .iter()
+        .map(|id| id.to_canonical_string().into())
+        .collect();
+    let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
+    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected)));
+    ui.set_selected_note_count(count);
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    reproject_roll(ui, port, width, ui.get_roll_scroll_x());
+    refresh_undo_window(ui, port, true);
+    ids.len()
+}
+
+fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    if !port.has_project() {
+        return false;
+    }
+    if let Some(selected) = selected_note_ids_for_ops(ui) {
+        let selected: Vec<String> = selected.iter().map(ToString::to_string).collect();
+        let (notes, ops) = some_or_return!(
+            port.with_project(|project| note_cut_payload_for(project, &selected)),
+            false
+        );
+        if notes.is_empty() || ops.is_empty() {
+            report_note_clipboard(ui, NoteClipboardVerb::Cut, 0);
+            return false;
+        }
+        if port.commit_ops(now_ms(), "cut notes", ops).is_err() {
+            report_rejected(ui, "剪切音符");
+            report_note_clipboard(ui, NoteClipboardVerb::Cut, 0);
+            return false;
+        }
+        let count = notes.len();
+        NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
+        CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+        ui.set_clipboard_has_notes(true);
+        ui.set_clipboard_has_clip(false);
+        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(Vec::<
+            slint::SharedString,
+        >::new())));
+        ui.set_selected_note_count(0);
+        let width = slint::ComponentHandle::window(ui).size().width as f32;
+        reproject_roll(ui, port, width, ui.get_roll_scroll_x());
+        refresh_undo_window(ui, port, true);
+        report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
+        return count > 0;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    let ops = some_or_return!(
+        port.with_project(|project| {
+            if !clipboard_copy_selected(ui, project) {
+                return Vec::new();
+            }
+            clip_delete_ops_for_many(project, &selected)
+        }),
+        false
+    );
+    let ok = !ops.is_empty() && port.commit_ops(now_ms(), "cut clip", ops).is_ok();
+    if ok {
+        apply_clip_selection(ui, &[], "");
+        clear_region_card(ui);
+        refresh_undo_window(ui, port, true);
+    }
+    report_clipboard(ui, ClipboardVerb::Cut, ok);
+    ok
 }
