@@ -5676,9 +5676,14 @@ impl ViewState {
 
         let rows = track_rows_with_layout(project, layout);
 
-        let mut tracks: Vec<TrackView> = Vec::new();
+        let mut tracks: Vec<TrackView> = Vec::with_capacity(project.tracks.len());
         let mut master: Option<TrackView> = None;
         let mut clips: Vec<ClipView> = Vec::new();
+        let parent_has_children: HashSet<EntityId> = project
+            .tracks
+            .values()
+            .filter_map(|track| track.folder_id)
+            .collect();
 
         if let Some(track) = project.tracks.get(&project.master_bus_track_id) {
             master = Some(track_view(
@@ -5689,6 +5694,7 @@ impl ViewState {
                 None,
                 resolve_track_bus_name(project, track, true),
                 cursor_tick,
+                parent_has_children.contains(&track.id),
             ));
         }
         for id in project.display_track_ids() {
@@ -5714,6 +5720,7 @@ impl ViewState {
                 row,
                 bus_name,
                 cursor_tick,
+                parent_has_children.contains(&track.id),
             ));
         }
         for (index, clip) in clips.iter_mut().enumerate() {
@@ -5860,18 +5867,25 @@ impl ViewState {
                     .or_insert(placement.start_tick);
             }
         }
-        let mut notes: Vec<NoteView> = Vec::new();
-        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        let total_notes: usize = project
+            .clip_pool
+            .values()
+            .filter_map(|entry| entry.content.notes())
+            .map(BTreeMap::len)
+            .sum();
+        let mut notes: Vec<NoteView> = Vec::with_capacity(total_notes);
+        let mut seen: HashSet<EntityId> = HashSet::with_capacity(total_notes);
         for entry in project.clip_pool.values() {
             let entry_notes = some_or_continue!(entry.content.notes());
             let placement_start_tick = clip_start_ticks.get(&entry.id).copied().unwrap_or(0);
+            let clip_id_str = entry.id.to_canonical_string();
             for note in entry_notes.values() {
                 if !seen.insert(note.id) {
                     continue;
                 }
                 let index = notes.len();
                 notes.push(note_view(
-                    entry,
+                    &clip_id_str,
                     note,
                     placement_start_tick,
                     index,
@@ -7225,6 +7239,7 @@ pub fn track_hidden_by_folder(project: &YebanProjectV1, track: &TrackV3) -> bool
 }
 
 /// 投影一条轨道。
+#[allow(clippy::too_many_arguments)]
 fn track_view(
     project: &YebanProjectV1,
     track: &TrackV3,
@@ -7233,6 +7248,7 @@ fn track_view(
     row: Option<RowGeometry>,
     bus_name: String,
     cursor_tick: u64,
+    has_children: bool,
 ) -> TrackView {
     #[allow(clippy::cast_possible_truncation)]
     let pan_millis = (f64::from(track.pan) * 1000.0).round() as i32;
@@ -7291,10 +7307,7 @@ fn track_view(
             }
             depth
         },
-        has_children: project
-            .tracks
-            .values()
-            .any(|item| item.folder_id == Some(track.id)),
+        has_children,
         folder_collapsed: track.folder_collapsed.unwrap_or(false),
         visible: !track_hidden_by_folder(project, track),
         armed: track.is_armed(),
@@ -7360,7 +7373,7 @@ pub fn pan_display(pan_millis: i32) -> String {
 
 /// 投影一个 MIDI 音符：身份 / 力度来自模型，**位置**由 tick / 音高整数派生。
 fn note_view(
-    entry: &ClipPoolEntry,
+    clip_id_str: &str,
     note: &MidiNote,
     placement_start_tick: u64,
     index: usize,
@@ -7380,7 +7393,7 @@ fn note_view(
     Ok(NoteView {
         index,
         id: note.id.to_canonical_string(),
-        clip_id: entry.id.to_canonical_string(),
+        clip_id: clip_id_str.to_owned(),
         start_tick,
         end_tick,
         duration_ticks: note.duration_ticks,

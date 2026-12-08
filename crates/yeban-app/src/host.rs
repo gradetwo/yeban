@@ -6568,6 +6568,7 @@ pub fn wire_audio_settings(
             let tick_weak = weak.clone();
             let tick_state = Rc::downgrade(&state);
             let tick_production = Rc::clone(&production);
+            let mut meter_buf = vec![0.0_f32; 4096];
             state.borrow().timer.start(
                 slint::TimerMode::Repeated,
                 std::time::Duration::from_millis(50),
@@ -6585,13 +6586,12 @@ pub fn wire_audio_settings(
                         if let Some(source) = state_mut.input_test.as_mut() {
                             has_source = true;
                             let channels = usize::from(source.channels().max(1));
-                            let mut buffer = vec![0.0_f32; 4096];
                             for _ in 0..8 {
-                                let frames = source.next_block(2048, &mut buffer);
+                                let frames = source.next_block(2048, &mut meter_buf);
                                 if frames == 0 {
                                     break;
                                 }
-                                for sample in &buffer[..frames * channels] {
+                                for sample in &meter_buf[..frames * channels] {
                                     peak = peak.max(sample.abs());
                                 }
                             }
@@ -10284,6 +10284,12 @@ impl ProductionLoop {
     #[must_use]
     pub fn should_publish(&self, mark: EditMark) -> bool {
         self.engine.borrow().should_publish(mark)
+    }
+
+    /// 60Hz 心跳快路径：同 `mark` 仍在等后台 SFZ/音频/冻结任务且无新结果时返回 `false`，免每帧克隆工程。
+    #[must_use]
+    pub fn should_publish_now(&mut self, mark: EditMark) -> bool {
+        self.engine.borrow_mut().should_publish_now(mark)
     }
 
     /// ⭐ `T-FIX-268`：把**最近一次**音频注入的跳过原因投到界面（同一份报告只投一次）。

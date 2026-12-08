@@ -436,6 +436,12 @@ impl ArmWorker {
         self.in_flight.contains(key)
     }
 
+    /// 是否有任何后台装载任务正在执行。
+    #[must_use]
+    pub fn has_in_flight(&self) -> bool {
+        !self.in_flight.is_empty()
+    }
+
     /// 派发一件工作。线程不可用 ⇒ 当场产生响亮失败结果（下一次 `drain`
     pub fn dispatch(&mut self, job: ArmJob) {
         let key = job.key();

@@ -572,6 +572,8 @@ fn run_gui(
         #[cfg(feature = "midi-input")]
         let settings_engine = production.borrow().engine_handle();
         let last_heavy_at = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+        let last_view_mark: Rc<std::cell::Cell<Option<EditMark>>> =
+            Rc::new(std::cell::Cell::new(None));
         #[cfg(feature = "in-process-mcp")]
         let scene_launch_tick = scene_launch_handle.clone();
         #[cfg(feature = "in-process-mcp")]
@@ -611,12 +613,15 @@ fn run_gui(
                 host::apply_branch_name(&ui_tick, &display);
                 let mut production = production_tick.borrow_mut();
                 production.watch_device(&ui_tick, std::time::Instant::now());
-                let project = if production.should_publish(mark) {
+                let project = if production.should_publish_now(mark) {
                     port.try_project()
                 } else {
                     None
                 };
-                if let Some(project) = project.as_ref() {
+                if let Some(project) = project.as_ref()
+                    && last_view_mark.get() != Some(mark)
+                {
+                    last_view_mark.set(Some(mark));
                     let _ = host::refresh_view_after_project_change(
                         &ui_tick,
                         project,

@@ -1290,6 +1290,8 @@ pub struct EngineHost {
     last_clip_launch_probe: Option<ClipLaunchProbe>,
     /// 最近一次发布所依据的工程标记（[`EngineHost::should_publish`] 的比较基准）。
     last_mark: Option<EditMark>,
+    /// 最近一次因后台装载未就绪而返回 `Deferred` 的标记（在结果回来前免去 60Hz 重复构建快照与克隆工程）。
+    deferred_mark: Option<EditMark>,
     /// UI → 引擎的**唯一**命令生产端（既有无锁 SPSC）。
     events: Option<EventSender>,
     /// RT → UI 的走带读数镜面（与 `EngineRuntime` 里那一份是**同一个** `Arc`）。
@@ -2067,10 +2069,11 @@ impl EngineHost {
             self.slot.as_ref().map(std::sync::Arc::clone),
             Err(EngineHostError::NoEngine)
         );
-        self.drain_arm_outcomes();
+        let _ = self.drain_arm_outcomes();
         let revision = self.snapshot_revision.saturating_add(1);
         let snapshot = EngineSnapshot::from_project(project, revision)?;
         if self.arm_precheck(&snapshot, project)? {
+            self.deferred_mark = Some(mark);
             return Ok(PublishOutcome::Deferred);
         }
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
@@ -2097,6 +2100,7 @@ impl EngineHost {
         self.clap_live = clap_live;
         self.vst3_live = vst3_live;
         self.last_mark = Some(mark);
+        self.deferred_mark = None;
         self.last_project = Some(project.clone());
         Ok(PublishOutcome::Published(revision))
     }
@@ -2121,9 +2125,11 @@ impl EngineHost {
         Ok(revision)
     }
 
-    /// ⭐ **回收后台装载结果**（P0-7）：摊平表 ⇒ 入 [`SfzPlanCache`]；SFZ 解码
-    fn drain_arm_outcomes(&mut self) {
-        for outcome in self.arm_worker.drain() {
+    /// ⭐ **回收后台装载结果**（P0-7）：摊平表 ⇒ 入 [`SfzPlanCache`]；返回本次回收条数。
+    fn drain_arm_outcomes(&mut self) -> usize {
+        let outcomes = self.arm_worker.drain();
+        let count = outcomes.len();
+        for outcome in outcomes {
             match outcome {
                 ArmOutcome::Sfz {
                     track,
@@ -2172,6 +2178,7 @@ impl EngineHost {
                 },
             }
         }
+        count
     }
 
     /// ⭐ **发布预检**（P0-7）：这一跳要用的解码是否全部就绪。
@@ -2369,9 +2376,24 @@ impl EngineHost {
         self.last_mark != Some(mark)
     }
 
+    /// 60Hz 心跳快路径：先非阻塞回收后台装载结果；若同一 `mark` 仍在等待后台任务且本跳无新结果，
+    /// 直接返回 `false`，避免每 16ms 克隆整份工程、重投影 UI 与重复构建 `EngineSnapshot`。
+    #[must_use]
+    pub fn should_publish_now(&mut self, mark: EditMark) -> bool {
+        if self.last_mark == Some(mark) {
+            return false;
+        }
+        let drained = self.drain_arm_outcomes();
+        if self.deferred_mark == Some(mark) && drained == 0 && self.arm_worker.has_in_flight() {
+            return false;
+        }
+        true
+    }
+
     /// 记下"当前快照已经反映这个标记"（`reload` 之后调用一次，避免开局多发一份）。
     pub fn mark_applied(&mut self, mark: EditMark) {
         self.last_mark = Some(mark);
+        self.deferred_mark = None;
     }
 
     /// **心跳**（控制线程 / 主线程，60Hz）：释放写者侧待回收清单，并排空退役队列。
