@@ -7763,6 +7763,24 @@ thread_local! {
     /// 当前撤销端口。换工程后由 [`set_input_monitor_port`] 换代；Timer 每拍现读，
     /// ⛔ 不把旧端口的工程当成 Arm 事实。
     static INPUT_MONITOR_PORT: RefCell<Option<Rc<UndoPort>>> = const { RefCell::new(None) };
+    /// ⭐ T-FIX-2013907：probe 打开尝试计数。判据用它断言走带栏入口确实走了
+    /// 同一条开流路径（真实状态断言，⛔ 不是只看界面属性）。
+    static INPUT_MONITOR_PROBE_OPENS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 常驻条的运行态是否已接线（`wire_input_monitor` 跑过）。
+fn input_monitor_runtime_wired() -> bool {
+    INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().is_some())
+}
+
+/// ⭐ T-FIX-2013907：判据用真实运行态读口（`None` = 常驻条未接线）。
+pub fn input_monitor_runtime_enabled() -> Option<bool> {
+    INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(|rt| rt.borrow().enabled))
+}
+
+/// ⭐ T-FIX-2013907：probe 打开尝试次数（走带栏入口是否真走了开流路径）。
+pub fn input_monitor_probe_open_count() -> u32 {
+    INPUT_MONITOR_PROBE_OPENS.with(|count| count.get())
 }
 
 /// 打开本机输入设备作为常驻电平表的源。与录音/面板测试流同一个
@@ -7930,15 +7948,88 @@ pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<En
     } else {
         "-∞ dBFS".to_owned()
     };
-    ui.set_input_monitor_enabled(enabled);
-    ui.set_input_monitor_armed(armed);
-    ui.set_input_monitor_level(level);
-    ui.set_input_monitor_level_text(level_text.into());
-    ui.set_input_monitor_status(status.into());
-    ui.set_input_monitor_reason(reason.into());
-    ui.set_input_monitor_bus_connected(bus_connected);
-    ui.set_input_monitor_retry_visible(retry_visible);
+    // ⭐ T-FIX-2013907：变化守卫。本函数现在是常驻条界面的**唯一写者**，而
+    // [\RecordControl::refresh_record_live_status\] 的 100 ms 轮询空闲时也会经
+    // [\sync_input_monitor_view\] 调进来 —— ⛔ 不能每跳都写属性（写属性会触发布局）。
+    if ui.get_input_monitor_enabled() != enabled {
+        ui.set_input_monitor_enabled(enabled);
+    }
+    if ui.get_input_monitor_armed() != armed {
+        ui.set_input_monitor_armed(armed);
+    }
+    if (ui.get_input_monitor_level() - level).abs() > f32::EPSILON {
+        ui.set_input_monitor_level(level);
+    }
+    if ui.get_input_monitor_level_text().as_str() != level_text {
+        ui.set_input_monitor_level_text(level_text.into());
+    }
+    if ui.get_input_monitor_status().as_str() != status {
+        ui.set_input_monitor_status(status.into());
+    }
+    if ui.get_input_monitor_reason().as_str() != reason {
+        ui.set_input_monitor_reason(reason.into());
+    }
+    if ui.get_input_monitor_bus_connected() != bus_connected {
+        ui.set_input_monitor_bus_connected(bus_connected);
+    }
+    if ui.get_input_monitor_retry_visible() != retry_visible {
+        ui.set_input_monitor_retry_visible(retry_visible);
+    }
     runtime.borrow_mut().level = level;
+}
+
+/// ⭐ T-FIX-2013907：输入监听开关的**唯一写者**（顶部常驻条与走带栏共用）。
+///
+/// 修前两条入口各写一份：常驻条翻转 [`INPUT_MONITOR_RUNTIME`] 的 `enabled` 并开
+/// probe；走带栏那条只翻引擎 + `sync_input_monitor_view` 镜面。后果正是
+/// WIN-20261206-002 观察到的两条：走带栏能亮灯、引擎也翻，但 probe 从未打开
+/// （干净态电平恒 "—"）；两条入口交替点时运行态与引擎各按自己的旧值回写同一
+/// 属性，开关来回抖。
+///
+/// 现在运行态是唯一 owner（probe 寿命挂在它身上），引擎开关由它单向镜像，界面由
+/// [`refresh_input_monitor_view`] 从运行态刷。返回值：`Ok(新开关值)`；
+/// `Err(原因)` = 开关已置开但输入设备打不开（运行态记 `probe_error`，界面给重试）。
+pub fn toggle_input_monitor(
+    ui: &MainWindow,
+    engine: Option<&Rc<RefCell<EngineHost>>>,
+) -> Result<bool, String> {
+    let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    let Some(runtime) = runtime else {
+        return Err("输入监听运行态未接线".to_owned());
+    };
+    let enabled = {
+        let mut state = runtime.borrow_mut();
+        state.enabled = !state.enabled;
+        state.enabled
+    };
+    if let Some(engine) = engine {
+        engine.borrow().set_input_monitor_enabled(enabled);
+    }
+    let outcome = if enabled {
+        INPUT_MONITOR_PROBE_OPENS.with(|count| count.set(count.get().saturating_add(1)));
+        let opened = open_input_monitor_probe();
+        let mut state = runtime.borrow_mut();
+        match opened {
+            Ok(source) => {
+                state.probe = Some(source);
+                state.probe_error = None;
+                Ok(true)
+            }
+            Err(error) => {
+                state.probe = None;
+                state.probe_error = Some(error.clone());
+                Err(error)
+            }
+        }
+    } else {
+        let mut state = runtime.borrow_mut();
+        state.probe = None;
+        state.probe_error = None;
+        state.level = 0.0;
+        Ok(false)
+    };
+    refresh_input_monitor_view(ui, engine);
+    outcome
 }
 
 /// 输入监听常驻条的宿主接线（T-FIX-2005371）。
@@ -7967,41 +8058,16 @@ pub fn wire_input_monitor(
 
     {
         let weak = ui.as_weak();
-        let runtime = Rc::clone(&runtime);
-        let engine = engine.clone();
+        let engine_for_toggle = engine.clone();
         ui.on_input_monitor_toggle(move || {
             let ui = try_upgrade_ui!(weak);
-            let enabled = {
-                let mut state = runtime.borrow_mut();
-                state.enabled = !state.enabled;
-                state.enabled
-            };
-            if let Some(engine) = engine.as_ref() {
-                engine.borrow().set_input_monitor_enabled(enabled);
+            // ⭐ T-FIX-2013907：与走带栏入口**同一个**写者（同一运行态、同一条
+            // probe 打开路径）；这里只剩回执文案。
+            match toggle_input_monitor(&ui, engine_for_toggle.as_ref()) {
+                Ok(true) => report_notice(&ui, "输入监听：已开启（电平表常驻）", false),
+                Ok(false) => report_notice(&ui, "输入监听：已关闭", false),
+                Err(error) => report_notice(&ui, &format!("输入监听未接通：{error}"), true),
             }
-            if enabled {
-                let opened = open_input_monitor_probe();
-                let mut state = runtime.borrow_mut();
-                match opened {
-                    Ok(source) => {
-                        state.probe = Some(source);
-                        state.probe_error = None;
-                        report_notice(&ui, "输入监听：已开启（电平表常驻）", false);
-                    }
-                    Err(error) => {
-                        state.probe = None;
-                        state.probe_error = Some(error.clone());
-                        report_notice(&ui, &format!("输入监听未接通：{error}"), true);
-                    }
-                }
-            } else {
-                let mut state = runtime.borrow_mut();
-                state.probe = None;
-                state.probe_error = None;
-                state.level = 0.0;
-                report_notice(&ui, "输入监听：已关闭", false);
-            }
-            refresh_input_monitor_view(&ui, engine.as_ref());
         });
     }
     {
@@ -14237,20 +14303,19 @@ fn wire_transport_with_wiring(
     let monitor_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_toggle_input_monitor(move || {
         let ui = upgrade_ui!(monitor_ui);
-        let next = {
-            let host = monitor_engine.borrow();
-            !host.input_monitor_controls().enabled()
-        };
-        monitor_engine.borrow().set_input_monitor_enabled(next);
-        sync_input_monitor_view(&ui, &monitor_engine);
-        update_toast(
-            &ui,
-            if next {
-                "输入监听已开启：武装一条音频轨后即可听到输入（监听中）"
-            } else {
-                "输入监听已关闭"
-            },
-        );
+        // ⭐ T-FIX-2013907：⛔ 不再在这里单独翻引擎 + 镜面——那是第二写者：只亮灯
+        // 不开 probe（电平恒 "—"），且与常驻条运行态互写导致开/关抖动。交给同一个
+        // 写者，界面由同一份运行态回填。
+        match toggle_input_monitor(&ui, Some(&monitor_engine)) {
+            Ok(true) => {
+                update_toast(
+                    &ui,
+                    "输入监听已开启：武装一条音频轨后即可听到输入（监听中）",
+                );
+            }
+            Ok(false) => update_toast(&ui, "输入监听已关闭"),
+            Err(error) => update_toast(&ui, format!("输入监听未接通：{error}")),
+        }
     });
 
     // ⭐ **节拍器音量**（T-FIX-2005099）：与开关走**同一份** `TransportConfig` 提交
@@ -15052,6 +15117,14 @@ pub fn input_monitor_status_text(
 /// [`RecordControl::refresh_record_live_status`]）。
 /// 变化守卫：100 ms 轮询每跳都调这里，⛔ 不每跳都写属性（写属性会触发布局）。
 fn sync_input_monitor_view(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>) {
+    // ⭐ T-FIX-2013907：常驻条接线后（运行态存在）界面的唯一写者是
+    // [`refresh_input_monitor_view`]（从运行态 + 引擎读 device_lost / bus / armed 算）。
+    // 这里直接转给它：否则本条会与 toggle 各按自己的旧值回写 `input-monitor-enabled`
+    // 与状态文本，开关来回抖（WIN-20261206-002 抖动 A）。没有运行态时仍按引擎镜面兜底。
+    if input_monitor_runtime_wired() {
+        refresh_input_monitor_view(ui, Some(engine));
+        return;
+    }
     let host = engine.borrow();
     let enabled = host.input_monitor_controls().enabled();
     let status = input_monitor_status_text(host.input_monitor_status());
