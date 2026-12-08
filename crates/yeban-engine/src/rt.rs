@@ -10149,7 +10149,7 @@ fn saturate_bus_to_finite(left: &mut [f32], right: &mut [f32]) {
 
 #[cfg(test)]
 mod tests {
-    fn pump_quanta(runtime: &mut AudioRuntime, count: usize) {
+    fn pump_quanta(runtime: &mut EngineRuntime, count: usize) {
         let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         for _ in 0..count {
             runtime.process_quantum(&mut out, 2);
