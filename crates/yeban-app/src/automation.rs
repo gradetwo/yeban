@@ -281,6 +281,12 @@ impl AutomationLaneView {
         self.label_with(self.value_at_cursor, lang)
     }
 
+    /// 用外部预编译求值器给出的值拼完整标签（60Hz 心跳零线性扫描快路径）。
+    #[must_use]
+    pub fn label_with_value(&self, value: Option<f32>, lang: Language) -> String {
+        self.label_with(value, lang)
+    }
+
     /// 用给定的求值值拼完整标签（`label_in` / `label_at_cursor_in` 共用的唯一实现）。
     fn label_with(&self, value: Option<f32>, lang: Language) -> String {
         lane_label_in(

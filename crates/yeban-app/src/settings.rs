@@ -139,7 +139,6 @@ impl SaveFailureSubject {
     /// 事项在 `lang` 下的称呼（九语闭集，与状态栏选区格同款形态）。
     #[must_use]
     pub fn label_in(self, lang: Language) -> &'static str {
-        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
             Self::Language => {
                 crate::l9!(lang => "语言选择"; "Language choice"; "Choix de la langue"; "Selección de idioma"; "Seleção de idioma"; "言語選択"; "언어 선택"; "Выбор языка"; "Sprachauswahl")

@@ -48,6 +48,8 @@ pub struct AuthorityMirror {
     pending_dispatch_notice: Mutex<Option<String>>,
     /// 调度失败计数（判据读；生产只在日志里看得到，不参与投影决策）。
     dispatch_failures: AtomicU64,
+    /// 事件循环合批标记：确保并发/突发 MCP 修改最多只排队 1 个待执行的 UI 重投影闭包。
+    dispatch_queued: AtomicBool,
 }
 
 impl AuthorityMirror {
@@ -61,6 +63,7 @@ impl AuthorityMirror {
             fail_next_projection: AtomicBool::new(false),
             pending_dispatch_notice: Mutex::new(None),
             dispatch_failures: AtomicU64::new(0),
+            dispatch_queued: AtomicBool::new(false),
         }
     }
 
@@ -101,14 +104,17 @@ impl AuthorityMirror {
         if self.projected.load(Ordering::SeqCst) >= revision {
             return ProjectionOutcome::Unchanged;
         }
-        let project = some_or_return!(
-            authority.project(),
-            ProjectionOutcome::NoActiveProject { revision }
-        );
-        let projection = if self.fail_next_projection.swap(false, Ordering::SeqCst) {
+        let fail_next = self.fail_next_projection.swap(false, Ordering::SeqCst);
+        let projection = if fail_next {
+            if !authority.has_project() {
+                return ProjectionOutcome::NoActiveProject { revision };
+            }
             Err(crate::bridge::BridgeError::ZeroTicksPerPixel)
         } else {
-            host::project_with_view_state(&project, ui)
+            some_or_return!(
+                authority.with_project(|project| host::project_with_view_state(project, ui)),
+                ProjectionOutcome::NoActiveProject { revision }
+            )
         };
         match projection {
             Ok(view) => {
@@ -148,7 +154,7 @@ impl AuthorityMirror {
         }
     }
 
-    /// **生产驱动**：造出装到控制面上的那个修订号观察者。
+    /// **生产驱动**：造出装到控制面上的那个修订号观察者（突发修改自动合批为单次 UI 帧重投影）。
     #[must_use]
     pub fn event_loop_sink(mirror: &Arc<Self>) -> ProjectRevisionSink {
         let mirror = Arc::clone(mirror);
@@ -156,8 +162,16 @@ impl AuthorityMirror {
             if mirror.projected.load(Ordering::SeqCst) >= revision {
                 return;
             }
+            if mirror
+                .dispatch_queued
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+            {
+                return;
+            }
             let queued = Arc::clone(&mirror);
             if let Err(error) = slint::invoke_from_event_loop(move || {
+                queued.dispatch_queued.store(false, Ordering::Release);
                 if let ProjectionOutcome::ProjectionFailed { revision } = queued.sync_weak() {
                     eprintln!(
                         "[yeban-app] 会话侧改工程后重投影失败（修订 {revision}），\
@@ -165,6 +179,7 @@ impl AuthorityMirror {
                     );
                 }
             }) {
+                mirror.dispatch_queued.store(false, Ordering::Release);
                 let notice = format!(
                     "[重投影] 会话侧已改工程（修订 {revision}），但无法把这次刷新送到 UI 线程：\
                      {error}。界面可能仍停在旧画面；可手动刷新或稍后重试。"

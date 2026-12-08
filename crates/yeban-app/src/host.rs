@@ -1756,12 +1756,43 @@ fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
+/// 行高视图态变了之后的**轻量几何重投影**（跳过音符/片段/设备/SVG/文件系统，120Hz 拖拽与纵向缩放零卡顿）。
+fn apply_row_geometry_fast(ui: &MainWindow, geom: &crate::bridge::RowGeometry) {
+    write_slice_if_changed(ui.get_track_ys(), &geom.track_ys, |model| {
+        ui.set_track_ys(model)
+    });
+    write_slice_if_changed(ui.get_track_heights(), &geom.track_heights, |model| {
+        ui.set_track_heights(model)
+    });
+    ui.set_arrangement_sheet_height(geom.track_sheet_height.max(0.0));
+    write_slice_if_changed(
+        ui.get_automation_lane_band_ys(),
+        &geom.automation_lane_band_ys,
+        |model| ui.set_automation_lane_band_ys(model),
+    );
+    write_slice_if_changed(
+        ui.get_automation_lane_band_heights(),
+        &geom.automation_lane_band_heights,
+        |model| ui.set_automation_lane_band_heights(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_path_commands(),
+        &geom.automation_path_commands,
+        |model| ui.set_automation_path_commands(model),
+    );
+}
+
 /// 行高视图态变了之后的**重投影**（**唯一**一处，拖拽的每一次 move 与 `Escape` 的收尾都用它）。
 fn reproject_track_heights(ui: &MainWindow, port: &UndoPort) {
-    let projected =
-        some_or_return!(port.with_project(|project| project_with_view_state(project, ui)));
+    let tpp = roll_ticks_per_pixel(ui);
+    let cursor = playhead_tick(ui);
+    let layout = track_height_layout(ui);
+    let folded = automation_folded_element_ids(ui);
+    let projected = some_or_return!(port.with_project(|project| {
+        crate::bridge::project_row_geometry(project, tpp, cursor, &layout, &folded)
+    }));
     match projected {
-        Ok(view) => apply_row_geometry(ui, &view),
+        Ok(geom) => apply_row_geometry_fast(ui, &geom),
         Err(error) => {
             eprintln!("[yeban-app] 轨道高度重投影失败: {error}");
         }
@@ -6079,13 +6110,11 @@ fn refresh_audio_status_line(
 
 /// 输入测试等待态读数（T-FIX-1014）：模板按当前语言渲染，dBFS 单位不译。
 fn audio_input_waiting_text_in(lang: Language) -> &'static str {
-    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "输入测试中 · -∞ dBFS"; "Input test running · -∞ dBFS"; "Test d'entrée en cours · -∞ dBFS"; "Prueba de entrada en curso · -∞ dBFS"; "Teste de entrada em execução · -∞ dBFS"; "入力テスト中 · -∞ dBFS"; "입력 테스트 중 · -∞ dBFS"; "Проверка входа · -∞ dBFS"; "Eingangstest läuft · -∞ dBFS")
 }
 
 /// 输入打不开时的错误前缀（按语言）。
 fn audio_input_error_prefix_in(lang: Language) -> &'static str {
-    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "输入不可用："; "Input unavailable: "; "Entrée indisponible : "; "Entrada no disponible: "; "Entrada indisponível: "; "入力不可用: "; "입력 사용 불가: "; "Вход недоступен: "; "Eingang nicht verfügbar: ")
 }
 
@@ -10359,14 +10388,11 @@ impl ProductionLoop {
         let position_changed = transport.position_ticks != self.automation_cursor;
         let cursor_labels = if !view.automation_lanes.is_empty() && position_changed {
             self.automation_cursor = transport.position_ticks;
-            engine.automation_project().map(|project| {
-                crate::automation::labels_at_cursor_in(
-                    project,
-                    &view.automation_lanes,
-                    transport.position_ticks,
-                    current_language(),
-                )
-            })
+            engine.automation_cursor_labels(
+                &view.automation_lanes,
+                transport.position_ticks,
+                current_language(),
+            )
         } else {
             None
         };
@@ -10375,9 +10401,7 @@ impl ProductionLoop {
             && (position_changed || running_now != self.fader_running)
         {
             self.fader_running = running_now;
-            engine.automation_project().map(|project| {
-                view.track_volume_mirror_at(project, transport.position_ticks, running_now)
-            })
+            engine.track_volume_mirror_at(view, transport.position_ticks, running_now)
         } else {
             None
         };
@@ -14361,7 +14385,6 @@ const BPM_REJECT_TEXTS: [[&str; 9]; 2] = [
 
 impl BpmRejectText {
     fn message(self, lang: crate::cli::Language, input: &str, old_bpm: f64) -> String {
-        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
         let shown_input = if self == Self::NotANumber {
             format!("{input:?}")
@@ -20270,7 +20293,6 @@ const MODULE_FAILURE_TEXTS: [[&str; 9]; 3] = [
 impl ModuleFailureText {
     /// 当前语言下的失败原因；中文逐字等于本单改前的回执原文。
     fn message(self, lang: crate::cli::Language) -> &'static str {
-        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
         MODULE_FAILURE_TEXTS[self as usize][lang_index]
     }
@@ -20458,14 +20480,12 @@ const COMMIT_REJECTION_LABELS: [[&str; 9]; 4] = [
 impl CommitRejectionAction {
     /// 动作名的当前语言文本。
     fn label(self, lang: crate::cli::Language) -> &'static str {
-        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
         COMMIT_REJECTION_LABELS[self as usize][lang_index]
     }
 
     /// 主文案：发生了什么、工程没变、下一步。技术原因只进 stderr。
     fn message(self, lang: crate::cli::Language) -> String {
-        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         let action = self.label(lang);
         crate::l9!(lang; format!( "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。" ); format!( "{action} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now." ); format!( "{action} n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé. Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment." ); format!( "{action} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora." ); format!( "{action} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento." ); format!( "{action}は反映されませんでした：モデルがこの操作を拒否したため、プロジェクトは変更されていません。もう一度お試しください。それでも失敗する場合は、この操作は現在利用できません。" ); format!( "{action}이 적용되지 않았습니다: 모델이 이 단계를 거부하여 프로젝트가 변경되지 않았습니다. 다시 시도하세요. 계속 실패하면 이 작업은 현재 사용할 수 없습니다." ); format!( "Не удалось выполнить: {action}. Проект не изменён. Повторите попытку; если снова не получится, это действие сейчас недоступно." ); format!( "{action} wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar." ))
     }
@@ -20756,7 +20776,6 @@ pub fn stems_conflict_message(
     count: usize,
     dir: &std::path::Path,
 ) -> String {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let dir = dir.display();
     crate::l9!(lang; format!( "分轨导出没有完成：输出目录里已有同名文件，没有覆盖、也没有写半成品。首个冲突：{first_conflict}（共 {count} 个）。请先移走这些文件，或换一个空目录后重试。输出目录：{dir}" ); format!( "Stem export didn't finish: the output folder already has files with the same names. Nothing was overwritten and no partial batch was written. First conflict: {first_conflict} ({count} total). Move those files away, or pick an empty folder and retry. Output folder: {dir}" ); format!( "L'export des stems n'a pas abouti : le dossier de sortie contient déjà des fichiers portant les mêmes noms. Rien n'a été écrasé et aucune demi-bonne n'a été écrite. Premier conflit : {first_conflict} ({count} au total). Déplacez ces fichiers ou choisissez un dossier vide, puis réessayez. Dossier de sortie : {dir}" ); format!( "La exportación de stems no terminó: la carpeta de salida ya contiene archivos con los mismos nombres. No se sobrescribió nada ni se escribió un lote parcial. Prima conflicto: {first_conflict} ({count} en total). Mueve esos archivos o elige una carpeta vacía y reinténtalo. Carpeta de salida: {dir}" ); format!( "A exportação de stems não foi concluída: a pasta de saída já tem arquivos com os mesmos nomes. Nada foi sobrescrito e nenhum lote parcial foi gravado. Primeiro conflito: {first_conflict} ({count} no total). Mova esses arquivos ou escolha uma pasta vazia e tente novamente. Pasta de saída: {dir}" ); format!( "ステム書き出しは完了しませんでした：出力先フォルダーに同名ファイルがあります。上書きも中途半端な書き込みもしていません。最初の衝突：{first_conflict}（全 {count} 件）。これらのファイルを移すか、空のフォルダーを選んで再試行してください。出力先：{dir}" ); format!( "스템 내보내기가 완료되지 않았습니다: 출력 폴더에 같은 이름의 파일이 이미 있습니다. 덮어쓰지 않았고 일부만 기록하지도 않았습니다. 첫 충돌: {first_conflict} (총 {count}개). 해당 파일을 옮기거나 빈 폴더를 골라 다시 시도하세요. 출력 폴더: {dir}" ); format!( "Экспорт стемов не завершён: в папке вывода уже есть файлы с теми же именами. Ничего не перезаписано и частичный набор не записан. Первый конфликт: {first_conflict} (всего {count}). Перенесите эти файлы или выберите пустую папку и повторите. Папка вывода: {dir}" ); format!( "Stem-Export nicht abgeschlossen: Im Ausgabeordner liegen bereits Dateien mit denselben Namen. Nichts wurde überschrieben, kein Teilbatch geschrieben. Erster Konflikt: {first_conflict} ({count} insgesamt). Verschiebe diese Dateien oder wähle einen leeren Ordner und versuche es erneut. Ausgabeordner: {dir}" ))
 }
@@ -20764,7 +20783,6 @@ pub fn stems_conflict_message(
 /// T-FIX-2005079：冲突横幅上「打开分轨输出目录」的按钮文案（九语闭集）。
 #[must_use]
 pub fn stems_open_dir_action_label(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "打开分轨目录"; "Open stems folder"; "Ouvrir le dossier"; "Abrir carpeta"; "Abrir pasta"; "出力先を開く"; "출력 폴더 열기"; "Открыть папку"; "Ordner öffnen")
 }
 
@@ -20793,7 +20811,6 @@ fn stems_conflict_receipt_fields(
 
 /// T-FIX-936：分轨导出在途进度的起始文案（九语闭集）。
 pub fn stems_progress_start_message(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "正在导出分轨…"; "Exporting stems…"; "Export des stems en cours…"; "Exportando stems…"; "Exportando stems…"; "ステムを書き出し中…"; "스템을 내보내는 중…"; "Экспорт стемов…"; "Stem-Export läuft…")
 }
 
@@ -20805,7 +20822,6 @@ pub fn stems_progress_text(
     total: usize,
     current: Option<&str>,
 ) -> String {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let base = crate::l9!(lang; format!("正在导出分轨 {done}/{total}"); format!("Exporting stems {done}/{total}"); format!("Export des stems {done}/{total}"); format!("Exportando stems {done}/{total}"); format!("Exportando stems {done}/{total}"); format!("ステム書き出し中 {done}/{total}"); format!("스템 내보내기 {done}/{total}"); format!("Экспорт стемов {done}/{total}"); format!("Stem-Export {done}/{total}"));
     match current {
         Some(name) => format!("{base} · {name}"),
@@ -20833,13 +20849,11 @@ pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static 
 
 /// T-FIX-2003176：用户按下停止后的中性在途文案（九语闭集）。
 pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "正在取消分轨导出…（已完成的文件会保留）"; "Cancelling stem export… (finished stems will be kept)"; "Annulation de l'export des stems… (les stems terminés seront conservés)"; "Cancelando la exportación de stems… (los stems terminados se conservarán)"; "Cancelando a exportação de stems… (os stems concluídos serão mantidos)"; "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）"; "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)"; "Отмена экспорта стемов… (завершённые стемы сохранятся)"; "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)")
 }
 
 /// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
 pub fn stems_not_in_progress_message(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "分轨导出已经结束，没有可取消的任务。"; "The stem export has already ended; there is nothing to cancel."; "L'export des stems est déjà terminé ; rien à annuler."; "La exportación de stems ya terminó; no hay nada que cancelar."; "A exportação de stems já terminou; não há nada para cancelar."; "ステム書き出しはすでに終了しています。キャンセルする処理はありません。"; "스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다."; "Экспорт стемов уже завершён; отменять нечего."; "Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.")
 }
 
@@ -20879,7 +20893,6 @@ pub fn stems_failure_message(lang: crate::cli::Language, reason: &str) -> String
         short.push('…');
     }
     let base = stems_render_failure_message(lang);
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let label = crate::l9!(lang => "原因"; "Reason"; "Cause"; "Causa"; "Causa"; "原因"; "원인"; "Причина"; "Grund");
     format!("{base} {label}：{short}")
 }
@@ -20918,13 +20931,11 @@ pub fn stems_cancelled_message(
 
 /// WAV 导出在途的起始文案（九语闭集）。
 pub fn wav_progress_start_message(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "正在导出 WAV…"; "Exporting WAV…"; "Export WAV en cours…"; "Exportando WAV…"; "Exportando WAV…"; "WAV を書き出し中…"; "WAV 내보내는 중…"; "Экспорт WAV…"; "WAV-Export läuft…")
 }
 
 /// WAV 渲染进行中的"已耗时"人话文案（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半，九语闭集）。
 pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "正在导出 WAV…（已进行 {} 秒）"; "Exporting WAV… ({} s elapsed)"; "Export WAV en cours… ({} s écoulées)"; "Exportando WAV… ({} s transcurridos)"; "Exportando WAV… ({} s decorridos)"; "WAV を書き出し中…（経過 {} 秒）"; "WAV 내보내는 중… ({}초 경과)"; "Экспорт WAV… (прошло {} с)"; "WAV-Export läuft… ({} s vergangen)")
 }
 
@@ -21087,7 +21098,6 @@ pub fn report_midi_export_progress(ui: &MainWindow, target: &std::path::Path) {
 /// 在途人话行（九语闭集）。
 #[must_use]
 pub fn midi_progress_start_message(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "正在导出 MIDI…"; "Exporting MIDI…"; "Export MIDI en cours…"; "Exportando MIDI…"; "Exportando MIDI…"; "MIDI を書き出し中…"; "MIDI 내보내는 중…"; "Экспорт MIDI…"; "MIDI-Export läuft…")
 }
 
@@ -23850,7 +23860,7 @@ impl SoundLibraryDeleteStatus {
     /// 在 `lang` 下的完整状态行文案。中文态与旧实现逐字相同（单测钉死）。
     #[must_use]
     fn text_in(self, lang: crate::cli::Language) -> String {
-        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        use crate::cli::Language::{JaJp, ZhCn};
         match self {
             Self::Deleted { name } => {
                 crate::l9!(lang; format!("已删除：{name}"); format!("Deleted: {name}"); format!("Supprimé : {name}"); format!("Eliminado: {name}"); format!("Excluído: {name}"); format!("削除しました：{name}"); format!("삭제했습니다: {name}"); format!("Удалено: {name}"); format!("Gelöscht: {name}"))
@@ -24121,7 +24131,6 @@ impl MissingSoundsOpenStatus {
     /// 在 `lang` 下的完整状态行文案。中文态与旧实现逐字相同（单测钉死）。
     #[must_use]
     fn text_in(self, lang: crate::cli::Language) -> String {
-        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
             Self::PackNotDownloaded {
                 pack_name,
@@ -37887,7 +37896,6 @@ pub const STATUS_SELECTION_EMPTY_EN: &str = "Selection: None";
 
 /// 空选区时「选区信息」格在 `lang` 下的文本（闭集：九个字面量）。
 fn status_selection_empty_for(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang; STATUS_SELECTION_EMPTY; STATUS_SELECTION_EMPTY_EN; "Sélection : aucune"; "Selección: ninguna"; "Seleção: nenhuma"; "選択なし"; "선택 없음"; "Выделение: нет"; "Auswahl: keine")
 }
 
@@ -37896,7 +37904,6 @@ pub const STATUS_DEVICE_SILENT: &str = "无音频输出设备 · 播放静音";
 
 /// 无声时「音频配置」格在 `lang` 下的文本（闭集：九个字面量）。
 fn status_device_silent_for(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang; STATUS_DEVICE_SILENT; "No audio output · Playback silent"; "Pas de sortie audio · Lecture muette"; "Sin salida de audio · Sin sonido"; "Sem saída de áudio · Sem som"; "音声出力デバイスなし · 再生は無音"; "오디오 출력 장치 없음 · 재생 무음"; "Нет вывода звука · Без звука"; "Kein Ausgabegerät · Wiedergabe stumm")
 }
 
@@ -37917,7 +37924,6 @@ fn status_device_cell_text(
 
 /// 「选区信息」格的前缀（九语）：有选区时整串是 `{前缀} {起点} – {终点}`，
 fn status_selection_prefix_for(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "选区"; "Selection"; "Sélection"; "Selección"; "Seleção"; "選択"; "선택"; "Выделение"; "Auswahl")
 }
 
@@ -37978,7 +37984,6 @@ fn relabel_status_selection(current: &str, lang: crate::cli::Language) -> Option
 
 /// 「音频配置」格整串里**唯一**随语言变的段：`[UI-GRID-004]` 目标标签的后缀
 fn status_device_target_suffix_for(lang: crate::cli::Language) -> &'static str {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => " · 目标 120 FPS"; " · Target 120 FPS"; " · Cible 120 FPS"; " · Objetivo 120 FPS"; " · Alvo 120 FPS"; " · 目標 120 FPS"; " · 목표 120 FPS"; " · Цель 120 FPS"; " · Ziel 120 FPS")
 }
 
@@ -38066,7 +38071,7 @@ struct UndoRefreshSnapshot {
     region_fade: RegionFadeView,
     region_loop: RegionLoopView,
     region_transform: RegionAudioTransformView,
-    alive: Option<std::collections::BTreeSet<String>>,
+    kept_selected: Option<Vec<slint::SharedString>>,
     view: Result<ViewState, crate::bridge::BridgeError>,
 }
 
@@ -38079,9 +38084,14 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         return;
     }
     let placement_ulid = ui.get_selected_clip_ulid().to_string();
-    let has_selected_notes = {
+    let selected_ulids: Vec<slint::SharedString> = {
         use slint::Model as _;
-        ui.get_selected_ulids().row_count() > 0
+        let model = ui.get_selected_ulids();
+        if model.row_count() > 0 {
+            model.iter().collect()
+        } else {
+            Vec::new()
+        }
     };
     let Some(snapshot) = port.with_project(|project| UndoRefreshSnapshot {
         transport: project.transport,
@@ -38090,13 +38100,23 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         region_fade: region_fade_view(project, &placement_ulid),
         region_loop: region_loop_view(project, &placement_ulid),
         region_transform: region_audio_transform_view(project, &placement_ulid),
-        alive: has_selected_notes.then(|| {
-            project
-                .clip_pool
-                .values()
-                .filter_map(|entry| entry.content.notes())
-                .flat_map(|notes| notes.keys())
-                .map(|id| id.to_canonical_string())
+        kept_selected: (!selected_ulids.is_empty()).then(|| {
+            selected_ulids
+                .iter()
+                .filter(|ulid| {
+                    ulid.as_str()
+                        .parse::<yeban_model::EntityId>()
+                        .ok()
+                        .is_some_and(|id| {
+                            project.clip_pool.values().any(|entry| {
+                                entry
+                                    .content
+                                    .notes()
+                                    .is_some_and(|notes| notes.contains_key(&id))
+                            })
+                        })
+                })
+                .cloned()
                 .collect()
         }),
         view: project_with_view_state(project, ui),
@@ -38114,13 +38134,9 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         snapshot.region_transform,
     );
     refresh_drum_pattern_from_ui(ui, port);
-    if let Some(alive) = snapshot.alive.as_ref() {
-        use slint::Model as _;
-        let kept: Vec<slint::SharedString> = ui
-            .get_selected_ulids()
-            .iter()
-            .filter(|id| alive.contains(id.as_str()))
-            .collect();
+    if let Some(kept) = snapshot.kept_selected
+        && kept.len() != selected_ulids.len()
+    {
         ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
         ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(kept)));
     }
@@ -38608,7 +38624,6 @@ pub fn midi_entry_feedback(
     lang: crate::cli::Language,
     plan: &crate::bridge::MidiEntryPlan,
 ) -> String {
-    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let created = plan.created_track;
     crate::l9!(lang; if created { "已新建 MIDI 轨与片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。" } else { "已新建 MIDI 片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。" } .to_owned(); if created { "Created a MIDI track and clip, opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard." } else { "Created a MIDI clip and opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard." } .to_owned(); "Clip MIDI prêt, piano roll ouvert : sans appareil MIDI, dessinez au crayon ou saisissez au clavier.".to_owned(); "Clip MIDI listo, piano roll abierto: sin dispositivo MIDI, dibuje con el lápiz o introduzca notas con el teclado.".to_owned(); "Clip MIDI pronto, piano roll aberto: sem dispositivo MIDI, desenhe com o lápis ou digite pelo teclado.".to_owned(); "MIDIクリップを作成しピアノロールを開きました：MIDI機器がない場合は鉛筆で描画するかパソコンのキーボードで入力できます。".to_owned(); "MIDI 클립을 만들고 피아노 롤을 열었습니다. MIDI 장치가 없으면 연필로 그리거나 컴퓨터 키보드로 입력할 수 있습니다.".to_owned(); "MIDI-клип создан, фортепианный ролл открыт: без MIDI-устройства рисуйте карандашом или вводите с клавиатуры.".to_owned(); "MIDI-Clip erstellt, Piano Roll geöffnet: ohne MIDI-Gerät mit dem Stift zeichnen oder über die Tastatur eingeben.".to_owned())
 }

@@ -702,6 +702,66 @@ impl VelocityLaneGeometry {
     }
 }
 
+/// 仅包含行高/自动化带几何的轻量投影（供行高拖拽与纵向缩放 120Hz 热路径使用，跳过音符/片段/设备/SVG/文件系统）。
+#[derive(Debug, Clone)]
+pub struct RowGeometry {
+    /// 每条非主总线轨道的行顶沿 y（逻辑像素）。
+    pub track_ys: Vec<f32>,
+    /// 每条非主总线轨道的行高（逻辑像素）。
+    pub track_heights: Vec<f32>,
+    /// 编排行区总内容高度（逻辑像素）。
+    pub track_sheet_height: f32,
+    /// 每条自动化泳道带顶沿 y。
+    pub automation_lane_band_ys: Vec<f32>,
+    /// 每条自动化泳道带高。
+    pub automation_lane_band_heights: Vec<f32>,
+    /// 每条自动化泳道的折线 SVG 路径命令。
+    pub automation_path_commands: Vec<String>,
+}
+
+/// 只计算轨道行高与自动化泳道带几何（与 [`ViewState::from_project_with_zoom_cursor_layout_and_selection`] 逐位一致）。
+pub fn project_row_geometry(
+    project: &YebanProjectV1,
+    ticks_per_pixel: u64,
+    cursor_tick: u64,
+    layout: &TrackHeightLayout,
+    folded: &HashSet<String>,
+) -> Result<RowGeometry, BridgeError> {
+    if ticks_per_pixel == 0 {
+        return Err(BridgeError::ZeroTicksPerPixel);
+    }
+    let rows = track_rows_with_layout(project, layout);
+    let mut track_ys = Vec::with_capacity(rows.len());
+    let mut track_heights = Vec::with_capacity(rows.len());
+    let mut max_bottom = 0.0_f32;
+    for row in &rows {
+        track_ys.push(row.y);
+        track_heights.push(row.height);
+        max_bottom = max_bottom.max(row.y + row.height);
+    }
+    let lanes = crate::automation::project_lanes_with_rows_folded(
+        project,
+        &rows,
+        ticks_per_pixel,
+        cursor_tick,
+        folded,
+    )?;
+    let automation_lane_band_ys = lanes.iter().map(|lane| lane.band_y).collect();
+    let automation_lane_band_heights = lanes.iter().map(|lane| lane.band_height).collect();
+    let automation_path_commands = lanes
+        .iter()
+        .map(|lane| lane.path_commands.clone())
+        .collect();
+    Ok(RowGeometry {
+        track_ys,
+        track_heights,
+        track_sheet_height: max_bottom - crate::automation::TRACK_LANE_TOP_PX,
+        automation_lane_band_ys,
+        automation_lane_band_heights,
+        automation_path_commands,
+    })
+}
+
 macro_rules! view_col {
     ($doc:literal; $name:ident => $ty:ty; $field:ident | $var:ident | $expr:expr) => {
         #[doc = $doc]
@@ -4834,18 +4894,31 @@ struct LibraryCacheEntry {
 
 fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
     type CacheKey = (std::path::PathBuf, Option<(u64, u128)>);
-    static CACHE: std::sync::Mutex<Option<(CacheKey, LibraryCacheEntry)>> =
-        std::sync::Mutex::new(None);
+    struct CachedLib {
+        key: CacheKey,
+        checked_at: std::time::Instant,
+        entry: LibraryCacheEntry,
+    }
+    const STAT_TTL: std::time::Duration = std::time::Duration::from_secs(2);
+    static CACHE: std::sync::Mutex<Option<CachedLib>> = std::sync::Mutex::new(None);
     let library = crate::samples::library_root();
-    let stamp = crate::samples::stamp_signature();
-    let key: CacheKey = (library.clone(), stamp);
+    let now = std::time::Instant::now();
     let mut guard = CACHE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((cached, entry)) = guard.as_ref()
-        && *cached == key
+    if let Some(cached) = guard.as_ref()
+        && cached.key.0 == library
+        && now.duration_since(cached.checked_at) < STAT_TTL
     {
-        return f(entry);
+        return f(&cached.entry);
+    }
+    let stamp = crate::samples::stamp_signature();
+    let key: CacheKey = (library.clone(), stamp);
+    if let Some(cached) = guard.as_mut()
+        && cached.key == key
+    {
+        cached.checked_at = now;
+        return f(&cached.entry);
     }
     let instruments = scan_library_instruments(&library);
     let names: Vec<String> = instruments.iter().map(|i| i.name.clone()).collect();
@@ -4858,7 +4931,11 @@ fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
         root_display,
     };
     let out = f(&entry);
-    *guard = Some((key, entry));
+    *guard = Some(CachedLib {
+        key,
+        checked_at: now,
+        entry,
+    });
     out
 }
 
@@ -5783,13 +5860,12 @@ impl ViewState {
             }
         }
         let mut notes: Vec<NoteView> = Vec::new();
-        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
         for entry in project.clip_pool.values() {
             let entry_notes = some_or_continue!(entry.content.notes());
             let placement_start_tick = clip_start_ticks.get(&entry.id).copied().unwrap_or(0);
             for note in entry_notes.values() {
-                let text = note.id.to_canonical_string();
-                if !seen.insert(text.clone()) {
+                if !seen.insert(note.id) {
                     continue;
                 }
                 let index = notes.len();

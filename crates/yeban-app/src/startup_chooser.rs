@@ -1759,7 +1759,6 @@ pub fn template_rows_matching_with_diagnostics(
 }
 
 fn template_scan_warning_label(lang: Language) -> &'static str {
-    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     crate::l9!(lang => "模板扫描警告"; "Template scan warning"; "Avertissement d'analyse des modèles"; "Advertencia de escaneo de plantillas"; "Aviso de varredura de modelos"; "テンプレート走査の警告"; "템플릿 스캔 경고"; "Предупреждение сканирования шаблонов"; "Vorlagen-Scanwarnung")
 }
 

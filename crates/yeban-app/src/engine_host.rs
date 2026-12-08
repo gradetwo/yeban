@@ -549,13 +549,13 @@ fn strip_output_gain_lands(
 enum RealtimeAutomationKind {
     Volume {
         track_id: EntityId,
-        slot: u32,
+        slot: u16,
         static_gain: f32,
     },
     Pan {
         track_id: EntityId,
-        left_slot: u32,
-        right_slot: u32,
+        left_slot: u16,
+        right_slot: u16,
         pan_law: PanLaw,
     },
     SendGain {
@@ -631,6 +631,8 @@ impl CompiledRealtimeTarget {
 /// 工程变更时一次性预编译的实时自动化计划（60Hz 心跳零分配、O(活跃目标数) 步进）。
 struct RealtimeAutomationPlan {
     targets: Vec<CompiledRealtimeTarget>,
+    /// 所有 `read_enabled` 非空泳道的预编译游标（供 60Hz 光标标签与混音台推子镜像 O(1) 均摊查询）。
+    compiled_lanes: BTreeMap<AutomationTarget, yeban_model::CompiledAutomationLane>,
     unapplied: UnappliedAutomationLanes,
     batch: Vec<EngineEvent>,
 }
@@ -640,6 +642,20 @@ impl RealtimeAutomationPlan {
         let unapplied = unapplied_automation_lanes(project);
         let mut cascades = yeban_render::automation::MacroCascade::index_for_project(project);
         let pan_law = PanLaw::from_model(project.audio_config.pan_law);
+        let mut compiled_lanes = BTreeMap::new();
+        for track in project.tracks.values() {
+            for (target, lane) in &track.automation_lanes {
+                if lane.read_enabled
+                    && !lane.points.is_empty()
+                    && target.validate_against(project).is_ok()
+                {
+                    compiled_lanes.insert(
+                        *target,
+                        yeban_model::CompiledAutomationLane::from_lane(lane),
+                    );
+                }
+            }
+        }
         let mut targets = Vec::new();
         for track in project.tracks.values() {
             let is_master = track.id == project.master_bus_track_id;
@@ -768,6 +784,7 @@ impl RealtimeAutomationPlan {
 
         Self {
             targets,
+            compiled_lanes,
             unapplied,
             batch: vec![EngineEvent::Idle; batch_capacity],
         }
@@ -2551,6 +2568,57 @@ impl EngineHost {
     #[must_use]
     pub fn automation_project(&self) -> Option<&YebanProjectV1> {
         self.automation_project.as_ref()
+    }
+
+    /// 使用预编译游标计算 60Hz 播放头处的自动化泳道标签（O(Lanes) 均摊，免逐点线性扫描）。
+    #[must_use]
+    pub fn automation_cursor_labels(
+        &mut self,
+        lanes: &[crate::automation::AutomationLaneView],
+        tick: u64,
+        lang: crate::cli::Language,
+    ) -> Option<Vec<String>> {
+        let plan = self.automation_plan.as_mut()?;
+        Some(
+            lanes
+                .iter()
+                .map(|lane| {
+                    let value = plan
+                        .compiled_lanes
+                        .get_mut(&lane.target)
+                        .and_then(|compiled| compiled.value_at(tick));
+                    lane.label_with_value(value, lang)
+                })
+                .collect(),
+        )
+    }
+
+    /// 使用预编译游标计算 60Hz 播放头处的混音台音量推子镜像（O(Tracks) 均摊，免逐点线性扫描）。
+    #[must_use]
+    pub fn track_volume_mirror_at(
+        &mut self,
+        view: &crate::bridge::ViewState,
+        tick: u64,
+        playing: bool,
+    ) -> Option<Vec<f32>> {
+        let plan = self.automation_plan.as_mut()?;
+        Some(
+            view.tracks
+                .iter()
+                .map(|track| {
+                    if !playing {
+                        return track.volume_db;
+                    }
+                    let Ok(track_id) = track.id.parse::<EntityId>() else {
+                        return track.volume_db;
+                    };
+                    plan.compiled_lanes
+                        .get_mut(&AutomationTarget::TrackVolume { track_id })
+                        .and_then(|compiled| compiled.value_at(tick))
+                        .unwrap_or(track.volume_db)
+                })
+                .collect(),
+        )
     }
 
     /// ⭐ **`#259` 的读数**：最近一跳**实时引擎不执行**的自动化泳道**总数**（gauge）。

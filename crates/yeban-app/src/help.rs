@@ -519,7 +519,6 @@ impl HelpSaveFailureSubject {
     /// 事项在 `lang` 下的称呼（九语闭集，与 `settings.rs` 同款形态）。
     #[must_use]
     fn label_in(self, lang: Language) -> &'static str {
-        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
             Self::OnboardingSettings => {
                 crate::l9!(lang => "新手引导设置"; "Onboarding settings"; "Paramètres d'accueil"; "Ajustes de incorporación"; "Configurações de integração"; "オンボーディング設定"; "온보딩 설정"; "Параметры ознакомления"; "Onboarding-Einstellungen")
@@ -546,7 +545,6 @@ fn save_failure_message_in(
     error: &help_state::HelpStateError,
     lang: Language,
 ) -> String {
-    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let what = subject.label_in(lang);
     crate::l9!(lang; format!("{what}未能保存：本次已生效，但下次启动可能回退（{error}）"); format!( "{what} failed to save: it applies to this session, but may roll back on next launch ({error})" ); format!( "Échec de l'enregistrement de {what} : appliqué pour cette session, mais il risque de revenir en arrière au prochain démarrage ({error})" ); format!( "No se pudo guardar {what}: se aplica en esta sesión, pero podría revertirse en el próximo inicio ({error})" ); format!( "Não foi possível salvar {what}: vale para esta sessão, mas poderá ser revertido na próxima inicialização ({error})" ); format!( "{what}を保存できませんでした：このセッションでは有効ですが、次回起動時に元に戻る可能性があります（{error}）" ); format!( "{what}을(를) 저장하지 못했습니다: 이번 세션에는 적용되지만, 다음 시작 시 되돌려질 수 있습니다({error})" ); format!( "Не удалось сохранить {what}: действует в этом сеансе, но при следующем запуске может быть отменено ({error})" ); format!( "{what} konnte nicht gespeichert werden: gilt für diese Sitzung, kann beim nächsten Start aber zurückgesetzt werden ({error})" ))
 }

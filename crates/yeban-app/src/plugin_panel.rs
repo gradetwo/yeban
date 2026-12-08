@@ -216,7 +216,6 @@ impl PluginRow {
     #[allow(clippy::match_same_arms)]
     #[must_use]
     pub fn state_in(&self, lang: Language) -> String {
-        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         if self.disabled {
             return crate::l9!(lang => "已禁用"; "Disabled"; "Désactivé"; "Desactivado"; "Desativado"; "無効"; "비활성화됨"; "Отключено"; "Deaktiviert")
             .to_owned();

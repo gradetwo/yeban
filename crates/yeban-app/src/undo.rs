@@ -274,6 +274,8 @@ pub struct UndoPort {
     diagnostics_export_sink: Mutex<Option<DiagnosticsExportSink>>,
     /// 最近一次诊断包导出工作线程的句柄（LAT-U16；判据用
     diagnostics_export_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
+    /// 最近一次工程指纹缓存（`(保存代际, 分支, 头节点, 撤销步数) -> SHA-256`，命中 O(1) 免整工程序列化）。
+    fingerprint_cache: RefCell<Option<((u64, Option<String>, Option<EntityId>, usize), String)>>,
     /// ⭐ 判据注入开关（T-FIX-303）：非零 ⇒ 下一次 `commit_ops*` 无条件返回
     #[cfg(feature = "test-support")]
     refuse_next_commit: Cell<bool>,
@@ -294,6 +296,7 @@ impl UndoPort {
             last_diagnostics_export: Arc::new(Mutex::new(None)),
             diagnostics_export_sink: Mutex::new(None),
             diagnostics_export_worker: Mutex::new(None),
+            fingerprint_cache: RefCell::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
         }
@@ -314,6 +317,7 @@ impl UndoPort {
             last_diagnostics_export: Arc::new(Mutex::new(None)),
             diagnostics_export_sink: Mutex::new(None),
             diagnostics_export_worker: Mutex::new(None),
+            fingerprint_cache: RefCell::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
         }
@@ -538,17 +542,32 @@ impl UndoPort {
         }
     }
 
-    /// 当前工程指纹（模型容器字节的 SHA-256）。
+    /// 当前工程指纹（模型容器字节的 SHA-256；按修订游标缓存，未命中时零克隆计算）。
     #[must_use]
     pub fn fingerprint(&self) -> Option<String> {
-        match &*self.session.borrow() {
+        let display = self.display();
+        let cache_key = (
+            crate::autosave::save_generation(),
+            display.branch,
+            display.head,
+            display.undone,
+        );
+        if let Some((cached_key, cached_fp)) = self.fingerprint_cache.borrow().as_ref()
+            && *cached_key == cache_key
+        {
+            return Some(cached_fp.clone());
+        }
+        let computed = match &*self.session.borrow() {
             UndoBackend::Local(session) => session.fingerprint().ok(),
             #[cfg(feature = "in-process-mcp")]
             UndoBackend::Authority(authority) => authority
-                .project()
-                .as_ref()
-                .and_then(|project| project_fingerprint(project).ok()),
+                .with_project(|project| project_fingerprint(project).ok())
+                .flatten(),
+        };
+        if let Some(ref fp) = computed {
+            *self.fingerprint_cache.borrow_mut() = Some((cache_key, fp.clone()));
         }
+        computed
     }
 
     /// 时光机弹窗是否打开（**界面运行态**，不是模型读数）。
