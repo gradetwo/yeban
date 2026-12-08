@@ -1607,9 +1607,10 @@ impl TakeGroup {
                     clip_id: *clip_id,
                 });
             }
-            let Some(entry) = clip_pool.get(clip_id) else {
-                return Err(ModelError::clip_not_found(*clip_id));
-            };
+            let entry = some_or_return!(
+                clip_pool.get(clip_id),
+                Err(ModelError::clip_not_found(*clip_id))
+            );
             if !matches!(entry.content, ClipContent::Audio { .. }) {
                 return Err(ModelError::TakeGroupTakeNotAudio {
                     placement: placement.id,
@@ -1718,13 +1719,14 @@ impl YebanProjectV1 {
     pub fn rendered_placement_segments(&self, placement: &ClipPlacement) -> Vec<TakeSegment> {
         let start = placement.start_tick;
         let end = start.saturating_add(placement.duration_ticks.max(1));
-        let Some(group) = self.take_groups.get(&placement.id) else {
-            return vec![TakeSegment {
+        let group = some_or_return!(
+            self.take_groups.get(&placement.id),
+            vec![TakeSegment {
                 clip_id: placement.clip_id,
                 start_tick: start,
                 end_tick: end,
-            }];
-        };
+            }]
+        );
         let duration = placement.duration_ticks.max(1);
         let active = group.active_clip().unwrap_or(placement.clip_id);
         let mut segments: Vec<TakeSegment> = Vec::new();
@@ -1917,11 +1919,12 @@ pub fn validate_lane_chains(chains: &[LaneChainDef]) -> Result<(), ModelError> {
     let mut previous_first: Option<u8> = None;
     let mut claimed: Vec<u8> = Vec::new();
     for chain in chains {
-        let Some(first) = chain.keys.first() else {
-            return Err(ModelError::LaneChainKeysEmpty {
+        let first = some_or_return!(
+            chain.keys.first(),
+            Err(ModelError::LaneChainKeysEmpty {
                 name: chain.name.clone(),
-            });
-        };
+            })
+        );
         for pair in chain.keys.windows(2) {
             if pair[0] >= pair[1] {
                 return Err(ModelError::LaneChainKeysNotAscending {
@@ -2645,9 +2648,7 @@ impl RoutingGraph {
                         stack.push((next, 0));
                     }
                     1 => {
-                        let Some(&cycle_start) = positions.get(&next) else {
-                            continue;
-                        };
+                        let &cycle_start = some_or_continue!(positions.get(&next));
                         let mut cycle = path[cycle_start..].to_vec();
                         cycle.push(next);
                         return Some(cycle);
@@ -3227,11 +3228,12 @@ impl YebanProjectV1 {
                         placement: *placement_id,
                     })?;
                 group.validate_shape(&self.clip_pool, &placement)?;
-                let Some(active_clip) = group.active_clip() else {
-                    return Err(ModelError::TakeGroupEmpty {
+                let active_clip = some_or_return!(
+                    group.active_clip(),
+                    Err(ModelError::TakeGroupEmpty {
                         placement: *placement_id,
-                    });
-                };
+                    })
+                );
                 if placement.clip_id != active_clip {
                     return Err(ModelError::TakeGroupActiveMismatch {
                         placement: *placement_id,
@@ -3288,9 +3290,10 @@ impl YebanProjectV1 {
             // 一个指向别人轨的摆放会让"格子里是哪条片段"在 UI 与播放器之间
             // 变成两套答案；一个悬空摆放会让格子永远点不出声音。
             for (track_id, placement_id) in &scene.slots {
-                let Some(track) = self.tracks.get(track_id) else {
-                    return Err(ModelError::track_not_found(*track_id));
-                };
+                let track = some_or_return!(
+                    self.tracks.get(track_id),
+                    Err(ModelError::track_not_found(*track_id))
+                );
                 let Some(placement) = track.clips.get(placement_id) else {
                     // 摆放存在但不在本轨：给出**专门**的错误，而不是含混的
                     // `ClipPlacementNotFound`（那种说法会让人去全工程找一条其实
@@ -5737,9 +5740,7 @@ mod tests {
     /// 字段的**数值性**与它的可见性无关，因此扫描器不得因为可见性写法不同而漏掉字段
     /// （实测：`pub(super) gain_db: f32` 对改动前的清单判据完全不可见）。
     fn strip_visibility(fragment: &str) -> &str {
-        let Some(rest) = fragment.strip_prefix("pub") else {
-            return fragment;
-        };
+        let rest = some_or_return!(fragment.strip_prefix("pub"), fragment);
         if let Some(rest) = rest.strip_prefix('(') {
             return rest
                 .find(')')
@@ -9509,9 +9510,7 @@ mod tests {
             let body = &rest[..=end];
             let mut out: Vec<String> = Vec::new();
             for line in body.lines() {
-                let Some(t) = line.strip_prefix("    ") else {
-                    continue;
-                };
+                let t = some_or_continue!(line.strip_prefix("    "));
                 if t.starts_with(' ') || t.is_empty() {
                     continue;
                 }
