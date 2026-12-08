@@ -3336,9 +3336,10 @@ impl Op {
                 // ⚠ 引用缺失**复用** `OpStateMismatch`（与 `SetScene` 的"键 == 载荷身份"
                 // 失败同一口径）：新加一个 `ModelError` 变体会牵动 `yeban-mcp` 的
                 // `code_for_model` 穷举 match 与契约码表 —— 那是**另一条线**的范围。
-                let Some(current) = doc.assets.get(asset_hash) else {
-                    return Err(ModelError::op_state_mismatch(self.name()));
-                };
+                let current = some_or_return!(
+                    doc.assets.get(asset_hash),
+                    Err(ModelError::op_state_mismatch(self.name()))
+                );
                 self.reject_if(current != previous_asset)?;
                 Ok(())
             }
@@ -3578,9 +3579,10 @@ impl Op {
                 Ok(())
             }
             Self::DeletePlaybackMarker { marker } => {
-                let Some(current) = doc.markers.iter().find(|m| m.id == marker.id) else {
-                    return Err(ModelError::op_state_mismatch(self.name()));
-                };
+                let current = some_or_return!(
+                    doc.markers.iter().find(|m| m.id == marker.id),
+                    Err(ModelError::op_state_mismatch(self.name()))
+                );
                 self.reject_if(current.tick != marker.tick || current.label != marker.label)?;
                 Ok(())
             }
@@ -3590,9 +3592,10 @@ impl Op {
                 // [`Op::SetClipName`] / [`Op::SetDeviceName`] 同一口径）⇒ 陈旧载荷必被拒。
                 // ⚠ `label` 可空（`PlaybackMarker::label` 注释"用户可见名称（可空）"）
                 // ⇒ 空 `new_label` 在 Op 层合法，空草稿由 UI/宿主挡，不在这里拒。
-                let Some(current) = doc.markers.iter().find(|m| m.id == *id) else {
-                    return Err(ModelError::op_state_mismatch(self.name()));
-                };
+                let current = some_or_return!(
+                    doc.markers.iter().find(|m| m.id == *id),
+                    Err(ModelError::op_state_mismatch(self.name()))
+                );
                 self.reject_if(current.label != *old_label)?;
                 Ok(())
             }
@@ -5557,9 +5560,10 @@ impl Op {
             }
             Self::RenamePlaybackMarker { id, new_label, .. } => {
                 // 前置条件已保证目标存在且 `label == old_label`；这里只写 `label` 一个字段。
-                let Some(marker) = doc.markers.iter_mut().find(|m| m.id == *id) else {
-                    return Err(ModelError::op_state_mismatch(self.name()));
-                };
+                let marker = some_or_return!(
+                    doc.markers.iter_mut().find(|m| m.id == *id),
+                    Err(ModelError::op_state_mismatch(self.name()))
+                );
                 marker.label = new_label.clone();
                 Ok(())
             }
@@ -14753,9 +14757,7 @@ mod tests {
         let body = &rest[..=end];
         let mut declared: Vec<String> = Vec::new();
         for line in body.lines() {
-            let Some(t) = line.strip_prefix("    ") else {
-                continue;
-            };
+            let t = some_or_continue!(line.strip_prefix("    "));
             if t.starts_with(' ') || t.is_empty() {
                 continue;
             }
@@ -14848,20 +14850,14 @@ mod tests {
         let mut duplicate_strings: Vec<String> = Vec::new();
         let mut duplicate_arms: Vec<String> = Vec::new();
         for line in body.lines() {
-            let Some(at) = line.find("Self::") else {
-                continue;
-            };
+            let at = some_or_continue!(line.find("Self::"));
             let after = &line[at + "Self::".len()..];
             let variant: String = after
                 .chars()
                 .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
                 .collect();
-            let Some(quote) = line.find('"') else {
-                continue;
-            };
-            let Some(close) = line[quote + 1..].find('"') else {
-                continue;
-            };
+            let quote = some_or_continue!(line.find('"'));
+            let close = some_or_continue!(line[quote + 1..].find('"'));
             let value = line[quote + 1..quote + 1 + close].to_owned();
             if variant.is_empty() || value.is_empty() {
                 continue;
