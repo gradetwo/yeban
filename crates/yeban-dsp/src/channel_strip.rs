@@ -560,6 +560,11 @@ pub struct ChannelStrip {
     deq_l: Biquad,
     /// ④ 动态 EQ 的包络（线性，带通电平的跟随值）。
     deq_env: f32,
+    /// ④ 动态 EQ 预计算起音/释音单样本衰减系数（避免每块调用两次 `libm::expf`）。
+    deq_attack: f32,
+    deq_release: f32,
+    /// ④ 上一次写入 `deq_l` 的衰减量（dB），未变化时跳过 `configure_deq_peak` 三角/幂计算。
+    deq_last_cut: f32,
     /// ④⁗ **M/S 中频**的峰值滤波器（`#346`）：只作用在 side/mid 分解后的 mid 上。
     ms_mid: Biquad,
     /// ④⁗ mono-maker 的 **side 高通**（`#344`）：二阶，状态是左右声道**共用的那一条**
@@ -655,9 +660,26 @@ impl ChannelStrip {
     ///
     /// 检波器读的是 `0.5 · (L + R)` 的带通：动态 EQ 压的是**节目内容**，
     /// 而节目内容在中间；⛔ 不是读某一侧（那会让声像偏的一侧少压）。
+    #[inline]
+    fn update_deq_peak(&mut self, params: DynEqParams, cut: f32) {
+        if cut.to_bits() != self.deq_last_cut.to_bits() {
+            configure_deq_peak(&mut self.deq_l, self.sample_rate, params, -cut);
+            self.deq_last_cut = cut;
+        }
+    }
+
     fn apply_dyn_eq(&mut self, left: &mut [f32], right: &mut [f32], frames: usize) {
         let params = self.params.dyn_eq;
         if params.is_bypassed() || frames == 0 {
+            return;
+        }
+        if self.deq_env == 0.0
+            && self.deq_det.is_state_zero()
+            && self.deq_l.is_state_zero()
+            && left[..frames].iter().all(|&x| x.to_bits() == 0)
+            && right[..frames].iter().all(|&x| x.to_bits() == 0)
+        {
+            self.update_deq_peak(params, 0.0);
             return;
         }
         let mut band = [0.0f32; EQ_CHUNK_FRAMES];
@@ -666,7 +688,10 @@ impl ChannelStrip {
         }
         self.deq_det.process_mono_in_place(&mut band, frames);
         let cut = self.deq_cut(&band, frames, params);
-        configure_deq_peak(&mut self.deq_l, self.sample_rate, params, -cut);
+        self.update_deq_peak(params, cut);
+        if cut == 0.0 && self.deq_l.is_state_zero() {
+            return;
+        }
         self.deq_l.process_in_place(left, right, frames);
     }
 
@@ -748,13 +773,25 @@ impl ChannelStrip {
         if params.is_bypassed() || frames == 0 {
             return;
         }
+        if self.deq_env == 0.0
+            && self.deq_det.is_state_zero()
+            && self.deq_l.is_state_zero()
+            && key_left[..frames].iter().all(|&x| x.to_bits() == 0)
+            && key_right[..frames].iter().all(|&x| x.to_bits() == 0)
+        {
+            self.update_deq_peak(params, 0.0);
+            return;
+        }
         let mut band = [0.0f32; EQ_CHUNK_FRAMES];
         for i in 0..frames {
             band[i] = 0.5 * (key_left[i] + key_right[i]);
         }
         self.deq_det.process_mono_in_place(&mut band, frames);
         let cut = self.deq_cut(&band, frames, params);
-        configure_deq_peak(&mut self.deq_l, self.sample_rate, params, -cut);
+        self.update_deq_peak(params, cut);
+        if cut == 0.0 && self.deq_l.is_state_zero() {
+            return;
+        }
         self.deq_l.process_in_place(left, right, frames);
     }
 
@@ -764,22 +801,27 @@ impl ChannelStrip {
     /// 包络与换算不该有第二份实现。包络口径与压缩器同一条纪律：`peak` 取块内
     /// **包络的最大值**而不是块内样本峰值（后者会让衰减量随块相位抖动）。
     fn deq_cut(&mut self, band: &[f32], frames: usize, params: DynEqParams) -> f32 {
-        let sample_rate = self.sample_rate;
-        let attack = libm::expf(-1.0 / (DynEqParams::ATTACK_S * sample_rate));
-        let release = libm::expf(-1.0 / (DynEqParams::RELEASE_S * sample_rate));
+        let attack = self.deq_attack;
+        let release = self.deq_release;
         let mut env = self.deq_env;
         let mut peak = 0.0f32;
-        for x in band.iter().take(frames) {
+        for &x in band.iter().take(frames) {
             let level = x.abs();
             let coeff = if level > env { attack } else { release };
             env = coeff * env + (1.0 - coeff) * level;
+            if env < f32::MIN_POSITIVE {
+                env = 0.0;
+            }
             if env > peak {
                 peak = env;
             }
         }
         self.deq_env = if env.is_finite() { env } else { 0.0 };
 
-        let level_db = 20.0 * libm::log10f(peak.max(1.0e-9));
+        if peak <= 1.0e-9 {
+            return 0.0;
+        }
+        let level_db = 20.0 * libm::log10f(peak);
         let over = (level_db - params.threshold_db).max(0.0);
         (over * (1.0 - 1.0 / params.ratio.max(1.0))).min(params.max_cut_db)
     }
@@ -790,11 +832,22 @@ impl ChannelStrip {
         if params.is_bypassed() || frames == 0 {
             return;
         }
+        if self.deq_env == 0.0
+            && self.deq_det.is_state_zero()
+            && self.deq_l.is_state_zero()
+            && samples[..frames].iter().all(|&x| x.to_bits() == 0)
+        {
+            self.update_deq_peak(params, 0.0);
+            return;
+        }
         let mut band = [0.0f32; EQ_CHUNK_FRAMES];
         band[..frames].copy_from_slice(&samples[..frames]);
         self.deq_det.process_mono_in_place(&mut band, frames);
         let cut = self.deq_cut(&band, frames, params);
-        configure_deq_peak(&mut self.deq_l, self.sample_rate, params, -cut);
+        self.update_deq_peak(params, cut);
+        if cut == 0.0 && self.deq_l.is_state_zero() {
+            return;
+        }
         self.deq_l.process_mono_in_place(samples, frames);
     }
 
@@ -804,11 +857,22 @@ impl ChannelStrip {
         if params.is_bypassed() || frames == 0 {
             return;
         }
+        if self.deq_env == 0.0
+            && self.deq_det.is_state_zero()
+            && self.deq_l.is_state_zero()
+            && key[..frames].iter().all(|&x| x.to_bits() == 0)
+        {
+            self.update_deq_peak(params, 0.0);
+            return;
+        }
         let mut band = [0.0f32; EQ_CHUNK_FRAMES];
         band[..frames].copy_from_slice(&key[..frames]);
         self.deq_det.process_mono_in_place(&mut band, frames);
         let cut = self.deq_cut(&band, frames, params);
-        configure_deq_peak(&mut self.deq_l, self.sample_rate, params, -cut);
+        self.update_deq_peak(params, cut);
+        if cut == 0.0 && self.deq_l.is_state_zero() {
+            return;
+        }
         self.deq_l.process_mono_in_place(samples, frames);
     }
 
@@ -848,6 +912,9 @@ impl ChannelStrip {
             deq_det,
             deq_l,
             deq_env: 0.0,
+            deq_attack: libm::expf(-1.0 / (DynEqParams::ATTACK_S * sample_rate)),
+            deq_release: libm::expf(-1.0 / (DynEqParams::RELEASE_S * sample_rate)),
+            deq_last_cut: 0.0,
             ms_mid,
             side_hp,
             filter_l,
@@ -888,6 +955,7 @@ impl ChannelStrip {
         }
         if params.dyn_eq.freq_hz != self.params.dyn_eq.freq_hz {
             configure_deq_detector(&mut self.deq_det, self.sample_rate, params.dyn_eq);
+            self.deq_last_cut = f32::NAN;
         }
         if params.dyn_eq.is_bypassed() {
             self.deq_env = 0.0;
@@ -960,6 +1028,9 @@ impl ChannelStrip {
         configure_hpf(&mut self.hpf_r, sample_rate, self.params.hpf);
         configure_deq_detector(&mut self.deq_det, sample_rate, self.params.dyn_eq);
         configure_deq_peak(&mut self.deq_l, sample_rate, self.params.dyn_eq, 0.0);
+        self.deq_attack = libm::expf(-1.0 / (DynEqParams::ATTACK_S * sample_rate));
+        self.deq_release = libm::expf(-1.0 / (DynEqParams::RELEASE_S * sample_rate));
+        self.deq_last_cut = 0.0;
         configure_mono_maker(&mut self.side_hp, sample_rate, self.params.mono_below_hz);
         configure_ms_mid(&mut self.ms_mid, sample_rate, self.params);
     }
