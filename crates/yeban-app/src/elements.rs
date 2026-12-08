@@ -6991,9 +6991,7 @@ mod tests {
     }
 
     fn collect_slint_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
+        let entries = ok_or_return!(std::fs::read_dir(dir));
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -8032,9 +8030,7 @@ mod tests {
                 .strip_prefix("in-out property ")
                 .or_else(|| trimmed.strip_prefix("in property "))
                 .or_else(|| trimmed.strip_prefix("out property "));
-            let Some(rest) = rest else {
-                continue;
-            };
+            let rest = some_or_continue!(rest);
             let Some((_, after)) = rest.split_once('>') else {
                 continue;
             };
@@ -9299,9 +9295,7 @@ mod tests {
         ext: &str,
         out: &mut Vec<std::path::PathBuf>,
     ) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
+        let entries = ok_or_return!(std::fs::read_dir(dir));
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -9369,9 +9363,7 @@ mod tests {
             let start = (0..index).rev().find(|&probe| {
                 lines[probe].trim_end().ends_with('{') && indent_of(lines[probe]) < indent
             });
-            let Some(start) = start else {
-                continue;
-            };
+            let start = some_or_continue!(start);
             let mut depth = 1_i32;
             let mut end = lines.len() - 1;
             for (probe, text) in lines.iter().enumerate().skip(start + 1) {
@@ -9406,9 +9398,7 @@ mod tests {
                 continue;
             }
             let rest = code[at + keyword.len()..].trim_start();
-            let Some(rest) = rest.strip_prefix("=>") else {
-                continue;
-            };
+            let rest = some_or_continue!(rest.strip_prefix("=>"));
             let rest = rest.trim_start();
             let Some(rest) = rest.strip_prefix('{') else {
                 continue;
@@ -9493,9 +9483,7 @@ mod tests {
                     .iter()
                     .filter(|block| block.start < click_line && click_line <= block.end)
                     .max_by_key(|block| block.start);
-                let Some(block) = block else {
-                    continue;
-                };
+                let block = some_or_continue!(block);
                 if !INTERACTIVE_ROLES.contains(&block.role.as_str()) {
                     continue;
                 }
