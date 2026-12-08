@@ -101,26 +101,18 @@ const STALE_TEMP_MAX_AGE: Duration = Duration::from_secs(3600);
 /// 让清扫失败影响保存本身（保存已经成功提交，清扫只是善后）。
 /// 返回实际删掉的个数（判据与排障用；生产调用方忽略它）。
 fn sweep_stale_temp_files(target: &Path) -> usize {
-    let Some(file_name) = target.file_name().and_then(|name| name.to_str()) else {
-        return 0;
-    };
+    let file_name = some_or_return!(target.file_name().and_then(|name| name.to_str()), 0);
     let parent = match target.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let Some(cutoff) = SystemTime::now().checked_sub(STALE_TEMP_MAX_AGE) else {
-        return 0;
-    };
+    let cutoff = some_or_return!(SystemTime::now().checked_sub(STALE_TEMP_MAX_AGE), 0);
     let plain_prefix = format!("{file_name}{TEMP_INFIX}");
     let hidden_prefix = format!(".{file_name}{TEMP_INFIX}");
-    let Ok(entries) = std::fs::read_dir(&parent) else {
-        return 0;
-    };
+    let entries = ok_or_return!(std::fs::read_dir(&parent), 0);
     let mut removed = 0;
     for entry in entries.flatten() {
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
+        let file_type = ok_or_continue!(entry.file_type());
         if !file_type.is_file() {
             continue;
         }
@@ -128,12 +120,8 @@ fn sweep_stale_temp_files(target: &Path) -> usize {
         if !(name.starts_with(&plain_prefix) || name.starts_with(&hidden_prefix)) {
             continue;
         }
-        let Ok(metadata) = entry.metadata() else {
-            continue;
-        };
-        let Ok(modified) = metadata.modified() else {
-            continue;
-        };
+        let metadata = ok_or_continue!(entry.metadata());
+        let modified = ok_or_continue!(metadata.modified());
         if modified >= cutoff {
             continue;
         }
