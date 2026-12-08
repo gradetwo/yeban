@@ -971,8 +971,10 @@ fn unknown_switches_exit_two_with_usage_on_stderr() {
 fn default_artifact_refuses_the_in_process_mcp_switch() {
     // ⚠ 本体只在 `--no-default-features`（不带 `in-process-mcp`）的构建里编译：
     // 默认构建里 `--enable-mcp-http` 是合法的 GUI 开关，不是拒绝项。
-    // （基线 9e5fb9f7 上该构建目前跑不起来：lib 在无默认特性下有 24 处 E0433，
-    // 且自引用 dev-dependency 会把默认特性重新拉回任何 `cargo test` —— 见回执。）
+    // （2026-12-08 实测活尖端 3a06e8b：`cargo check -p yeban-app --no-default-features`
+    // 仍失败 2 处 E0433 —— `host.rs:27490` 的 `export_stems` 与 `host.rs:51234` 的
+    // `song_overview` 在 `in-process-mcp` 关掉后未门控；因此 B7b/B7d-overview 在本机
+    // 无法真跑，只能保留源码级断言。基线 9e5fb9f7 的 24 处 E0433 是更早的历史读数。）
     let run = invoke(&["--enable-mcp-http"]);
     expect_usage(
         &run,
@@ -1012,7 +1014,7 @@ fn default_artifact_refuses_the_ui_mcp_http_switch() {
     );
 }
 
-/// 判据 B7d: **默认产物层面**拒绝 `--export-logic`（`[ARCH-FMT-002]` / `[ROAD-M4-007]`）。
+/// 判据 B7d-logic: **默认产物层面**拒绝 `--export-logic`（`[ARCH-FMT-002]` / `[ROAD-M4-007]`）。
 ///
 /// 与 B7c 同一条纪律、另一个产物形态（`.logicx` 是**目录**而不是单文件）：默认构建里
 /// `experimental-logic-export` 没被编译，于是这个开关**必须**以用法错误（退出码 2）被拒，
@@ -1045,7 +1047,7 @@ fn default_artifact_refuses_the_experimental_als_switch() {
     );
 }
 
-/// 判据 B7d: **未编译该 feature 的产物层面**拒绝 `--export-song-overview`。
+/// 判据 B7d-overview: **未编译该 feature 的产物层面**拒绝 `--export-song-overview`。
 ///
 /// 与 B7b/B7c 同一条纪律：这个出口的产物就是 `get_song_overview` 的 `data`
 /// （§8.2 的 structs 与取整函数 `rounded` 住在 `yeban-mcp`），未编译 `in-process-mcp`

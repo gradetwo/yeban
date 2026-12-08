@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # MUST-GATE-009：**发行物层面**的"危险能力默认关"断言。
 #
-# 规范要求（`docs/ledger/gate-status.md` 的 MUST-GATE-009 一行）：进程内已有 112 条判据（默认关 /
+# 规范要求（`docs/ledger/gate-status.md` 的 MUST-GATE-009 一行）：进程内已有 72 条判据（`security.rs` 38 + `transport/http.rs` 34；默认关 /
 # 只绑环回 / 0600 / `ui:inject` 先于 token 硬禁），**缺的是"发行物层面"的断言** —— 也就是：
 # **默认构建出来的那个二进制**，运行时到底听不听话？
 #
