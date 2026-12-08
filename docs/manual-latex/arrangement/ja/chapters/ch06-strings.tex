@@ -127,6 +127,29 @@
 
 弦の抑揚はフェーダーで引き出すものではない。「クレッシェンド—ディミヌエンド」は音価・密度・ベロシティレーンで形づくり、ミキシングには最終研磨だけを任せる。
 
+\section{判断比較：生演奏・サンプル・シンセの弦楽}
+
+弦楽編曲はまず「誰が演奏するか」を決める。生演奏、サンプルライブラリ、シンセはどれも音を出すが、融合・呼吸・細部は異なる。録音したオーケストラを装うためにシンセ弦を使わない。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{コスト／制限} & \textbf{業界の好みと根拠} & \textbf{Yeban の入口} \\
+\midrule
+生演奏の弦 & 本物の合奏の呼吸、ボウイング、音色の融合。映画とオーケストラで最も説得力がある。 & コスト、日程、リハーサル。改版のたびに再録音が必要で、ミックスは収録品質に依存する。 & 映画・ゲーム・高級アルバムで一般的。根拠はオーケストラ scoring における live ensemble の中核性。 & オーディオトラックに録音／取り込み。声部ごとに 1 トラック、ボウイングとダイナミクスを保持。 \\
+サンプルライブラリ & 低コスト、制御可能、反復修正できる。デモと中小制作に向く。 & 固定アーティキュレーションは機械的に反復しやすい。大 ensemble の融合は生演奏に劣る。 & 商業制作と予告編で一般的。根拠は sample-library strings の標準的利用。 & SFZ 弦楽ライブラリ。音域、ベロシティ層、短いフレーズを交替させて反復を避ける。 \\
+シンセ弦 & 音色を設計でき、フットプリントが小さい。パッドと電子テクスチャに向く。 & リアルではない。ensemble の層とボウイングの細部が欠ける。 & 電子・ポップの下地で一般的。根拠は synth strings を texture として使い、生演奏の代替にしないこと。 & シンセの pad／弦プリセット。下地と雰囲気だけを担い、録音オーケストラを装わない。 \\
+\bottomrule
+\end{tabular}
+\caption{生演奏・サンプル・シンセの弦楽}
+\label{tab:arr-strings-three-ja}
+\end{table}
+
+\noindent\textbf{結論：}本物の合奏には録音、修正可能性にはサンプル、テクスチャにはシンセ。最終演奏者に合わせてボウイングと呼吸を書き、ライブラリの都合で書かない。
+
 \section{Yeban 上で実現する手順}
 \label{sec:string-yeban}
 

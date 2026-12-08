@@ -127,6 +127,29 @@
 
 현악기의 다이내믹은 페이더로 뽑아내는 것이 아니다. 음 길이, 밀도, 벨로시티 레인으로 ``크레셴도--디미누엔도''를 만들고, 마지막 다듬기만 믹스에 맡긴다.
 
+\section{판단 비교: 실제 현악, 샘플 현악, 신스 현악}
+
+현악 편곡은 먼저 “누가 연주하는가”를 정한다. 실제 연주자, 샘플 라이브러리, 신스는 모두 소리를 내지만 융합, 호흡, 디테일이 다르다. 신스 현악으로 녹음된 오케스트라를 가장하지 말라.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{방법} & \textbf{장점} & \textbf{비용 / 한계} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
+\midrule
+실제 현악 연주 & 실제 앙상블의 호흡, 활법, 음색 융합. 영화와 오케스트라에서 가장 설득력 있다. & 비용, 일정, 리허설. 수정할 때마다 다시 녹음해야 하고, 믹스는 녹음 품질에 의존한다. & 영화, 게임, 하이엔드 앨범에서 흔하다. 근거는 오케스트라 스코어링에서 live ensemble의 핵심 역할. & 오디오 트랙에 녹음/가져오기. 성부마다 트랙 하나, 원래 활법과 다이내믹 유지. \\
+샘플 라이브러리 & 낮은 비용, 통제 가능, 반복 수정 가능. 데모와 중소 제작에 좋다. & 고정 아티큘레이션은 기계적으로 반복되기 쉽다. 대형 앙상블의 융합은 실제 연주보다 약하다. & 상업 제작과 예고편에서 흔하다. 근거는 sample-library strings의 표준적 사용. & SFZ 현악 라이브러리. 음역, 벨로시티 레이어, 짧은 프레이즈를 교대해 반복을 피한다. \\
+신스 현악 & 음색을 설계할 수 있고 크기가 작다. 패드와 전자 텍스처에 좋다. & 사실적이지 않다. 앙상블 층과 활법 디테일이 빠진다. & 전자·팝 하위 깔개에서 흔하다. 근거는 synth strings를 텍스처로 쓰고 실제 대체로 쓰지 않는 것. & 신스 패드/현악 프리셋. 깔개와 분위기만 맡고, 녹음 오케스트라를 가장하지 않는다. \\
+\bottomrule
+\end{tabular}
+\caption{실제, 샘플, 신스 현악}
+\label{tab:arr-strings-three-ko}
+\end{table}
+
+\noindent\textbf{결론:} 실제 앙상블은 녹음, 수정 가능성은 샘플, 텍스처는 신스. 최종 연주자를 기준으로 활법과 호흡을 쓰고, 라이브러리의 편의에 맞춰 쓰지 말라.
+
 \section{Yeban에서 구현하기}
 \label{sec:string-yeban}
 
