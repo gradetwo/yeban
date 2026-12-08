@@ -39967,6 +39967,11 @@ fn apply_action(
         // 写的就是鼠标点标签导轨 / 屏读器动作写的同一个 `console-tab` 属性，
         // 不碰 `Op`、不进撤销栈、不进 `.yeban`。
         Action::SelectConsoleTab { index } => {
+            // ⭐ T-FIX-2013973（审计 582 B-01）：页签**直达**不是"只换标签"。
+            // F7/F8/F9 与屏读器/鼠标点导轨同解：先把下琴台展开，再落页签。
+            // 修前只写 `console_tab` ⇒ 收起态按 F7 看不到任何变化（任务单原文）。
+            // 与 `ToggleMixer` 的"打开下琴台并落到页签"同一条落点，⛔ 不新造状态。
+            ui.set_show_lower_dock(true);
             ui.set_console_tab(i32::from(index));
             true
         }
