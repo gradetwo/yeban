@@ -71,6 +71,55 @@
 //! 的未实现项里；命令行的边界与未实现项记在 `docs/ledger/app-cli-notes.md`。
 #![deny(missing_docs)]
 
+#[allow(unused_macros)]
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+#[allow(unused_macros)]
+macro_rules! ok_or_return {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return,
+        }
+    };
+    ($res:expr, $ret:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return $ret,
+        }
+    };
+}
+#[allow(unused_macros)]
+macro_rules! some_or_continue {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => continue,
+        }
+    };
+}
+#[allow(unused_macros)]
+macro_rules! ok_or_continue {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => continue,
+        }
+    };
+}
+
 pub mod audio_clip;
 // ⭐ **发布装载的后台线程**（CODE_AUDIT_REPORT P0-7）：SFZ 摊平与音频解码
 // 移出 UI 线程，结果经通道回主线程入缓存；每台宿主一条，懒启动。
