@@ -1829,12 +1829,18 @@ impl RoutingGraph {
         edges: &[(EntityId, EntityId)],
         start: EntityId,
     ) -> BTreeSet<EntityId> {
+        let mut adj: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+        for &(source, destination) in edges {
+            adj.entry(source).or_default().push(destination);
+        }
         let mut seen = BTreeSet::from([start]);
         let mut frontier = vec![start];
         while let Some(node) = frontier.pop() {
-            for &(source, destination) in edges {
-                if source == node && seen.insert(destination) {
-                    frontier.push(destination);
+            if let Some(neighbors) = adj.get(&node) {
+                for &destination in neighbors {
+                    if seen.insert(destination) {
+                        frontier.push(destination);
+                    }
                 }
             }
         }
@@ -2548,17 +2554,15 @@ impl YebanProjectV1 {
                 .collect();
         }
         let mut ordered: Vec<EntityId> = Vec::with_capacity(self.tracks.len());
-        for id in &self.track_order {
-            if *id == self.master_bus_track_id {
-                continue;
-            }
-            if self.tracks.contains_key(id) && !ordered.contains(id) {
-                ordered.push(*id);
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        for &id in &self.track_order {
+            if id != self.master_bus_track_id && self.tracks.contains_key(&id) && seen.insert(id) {
+                ordered.push(id);
             }
         }
-        for track in self.tracks.values() {
-            if track.id != self.master_bus_track_id && !ordered.contains(&track.id) {
-                ordered.push(track.id);
+        for &id in self.tracks.keys() {
+            if id != self.master_bus_track_id && seen.insert(id) {
+                ordered.push(id);
             }
         }
         ordered

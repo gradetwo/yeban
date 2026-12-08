@@ -141,28 +141,27 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
     let window = options.window_frames.max(hop);
     let n_frames = samples.len().div_ceil(hop);
 
+    let mut prefix = Vec::with_capacity(samples.len() + 1);
+    prefix.push(0.0_f64);
+    let mut prev = 0.0_f32;
+    let mut acc = 0.0_f64;
+    for &sample in samples {
+        let current = sanitise(sample);
+        let diff = current - prev;
+        prev = current;
+        acc += f64::from(diff * diff);
+        prefix.push(acc);
+    }
     let mut energy = Vec::with_capacity(n_frames);
     for frame in 0..n_frames {
         let start = frame * hop;
-        let mut prev = if start == 0 {
-            0.0
+        let end = (start + window).min(samples.len());
+        let count = end - start;
+        energy.push(if count > 0 {
+            ((prefix[end] - prefix[start]) / count as f64) as f32
         } else {
-            sanitise(samples[start - 1])
-        };
-        let mut sum = 0.0f32;
-        let mut count = 0usize;
-        for index in 0..window {
-            let at = start + index;
-            if at >= samples.len() {
-                break;
-            }
-            let current = sanitise(samples[at]);
-            let diff = current - prev;
-            prev = current;
-            sum += diff * diff;
-            count += 1;
-        }
-        energy.push(if count > 0 { sum / count as f32 } else { 0.0 });
+            0.0
+        });
     }
 
     let mut flux = Vec::with_capacity(n_frames);
@@ -190,8 +189,9 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
         let mut window_flux = [0.0f32; 21];
         let len = slice.len();
         window_flux[..len].copy_from_slice(slice);
-        window_flux[..len].sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-        let median = window_flux[len / 2];
+        let (_, median_ref, _) = window_flux[..len]
+            .select_nth_unstable_by(len / 2, |a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        let median = *median_ref;
         let threshold = (median * options.threshold_factor).max(energy_floor);
         if flux[frame] <= threshold {
             continue;
@@ -213,18 +213,17 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
     }
 
     candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-    let mut accepted: Vec<usize> = Vec::new();
+    let mut accepted = std::collections::BTreeSet::new();
+    let radius = min_gap.saturating_sub(1);
     for (frame, _) in candidates {
         let onset = frame * hop;
-        if accepted
-            .iter()
-            .all(|&taken| onset.abs_diff(taken) >= min_gap)
-        {
-            accepted.push(onset);
+        let lo = onset.saturating_sub(radius);
+        let hi = onset.saturating_add(radius);
+        if accepted.range(lo..=hi).next().is_none() {
+            accepted.insert(onset);
         }
     }
-    accepted.sort_unstable();
-    accepted
+    accepted.into_iter().collect()
 }
 
 /// tape 变速变调（`rate` = 输出速率 / 输入速率：`> 1` 变快变高，`< 1` 变慢变低）。

@@ -203,12 +203,11 @@ impl MidiNote {
         {
             return Err(ModelError::NoteChannelOutOfRange { channel });
         }
-        if let Some(probability) = self.probability {
-            if !probability.is_finite()
-                || !(PROBABILITY_MIN..=PROBABILITY_MAX).contains(&probability)
-            {
-                return Err(ModelError::probability_out_of_range(probability));
-            }
+        if let Some(probability) = self.probability
+            && (!probability.is_finite()
+                || !(PROBABILITY_MIN..=PROBABILITY_MAX).contains(&probability))
+        {
+            return Err(ModelError::probability_out_of_range(probability));
         }
         if let Some(ratchet) = self.ratchet
             && !(RATCHET_MIN..=RATCHET_MAX).contains(&ratchet)

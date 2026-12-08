@@ -182,6 +182,46 @@ impl AutomationLane {
             return (vec![None; ticks.len()], 0);
         }
         let ordered = self.points_in_tick_order();
+        let is_sorted = ticks.windows(2).all(|w| w[0] <= w[1]);
+        if is_sorted {
+            let first_val = ordered[0].value;
+            let mut winners: Vec<AutomationPoint> = Vec::with_capacity(ordered.len());
+            for point in ordered {
+                if let Some(last) = winners.last_mut()
+                    && last.tick == point.tick
+                {
+                    *last = point;
+                } else {
+                    winners.push(point);
+                }
+            }
+            let first_tick = winners[0].tick;
+            let last_idx = winners.len() - 1;
+            let mut cursor = 0_usize;
+            let mut touched = 0_usize;
+            let mut values = Vec::with_capacity(ticks.len());
+            for &tick in ticks {
+                if tick < first_tick {
+                    values.push(Some(first_val));
+                    continue;
+                }
+                while cursor < last_idx && winners[cursor + 1].tick <= tick {
+                    cursor += 1;
+                    touched += 1;
+                }
+                touched += 1;
+                if cursor == last_idx {
+                    values.push(Some(winners[cursor].value));
+                } else {
+                    values.push(Some(interpolate(
+                        &winners[cursor],
+                        &winners[cursor + 1],
+                        tick,
+                    )));
+                }
+            }
+            return (values, touched);
+        }
         let mut touched = 0_usize;
         let values = ticks
             .iter()
