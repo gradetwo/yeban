@@ -277,18 +277,17 @@ pub fn refresh_silence_checklist(
     port: &Rc<UndoPort>,
     output_status: Option<&str>,
 ) {
-    let project = port.try_project();
-    let (project_rate_hz, track_mutes, track_solos, master_mute) = match &project {
-        Some(project) => {
+    let (project_rate_hz, track_mutes, track_solos, master_mute) = port
+        .with_project(|project| {
             let ids = project.display_track_ids();
-            let mutes = ids
-                .iter()
-                .filter_map(|id| project.tracks.get(id).map(|track| track.mute))
-                .collect::<Vec<_>>();
-            let solos = ids
-                .iter()
-                .filter_map(|id| project.tracks.get(id).map(|track| track.solo))
-                .collect::<Vec<_>>();
+            let mut mutes = Vec::with_capacity(ids.len());
+            let mut solos = Vec::with_capacity(ids.len());
+            for id in &ids {
+                if let Some(track) = project.tracks.get(id) {
+                    mutes.push(track.mute);
+                    solos.push(track.solo);
+                }
+            }
             let master_mute = project
                 .tracks
                 .get(&project.master_bus_track_id)
@@ -299,9 +298,8 @@ pub fn refresh_silence_checklist(
                 Some(solos),
                 master_mute,
             )
-        }
-        None => (None, None, None, None),
-    };
+        })
+        .unwrap_or((None, None, None, None));
 
     let snapshot = Snapshot {
         output_status: output_status

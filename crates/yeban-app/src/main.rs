@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
+use yeban_app::some_or_return;
 
 use yeban_app::bridge::ViewState;
 use yeban_app::cli::{self, Options};
@@ -780,11 +781,12 @@ fn run_gui(
                       path: &std::path::Path,
                       view: &yeban_app::bridge::ViewState|
                       -> Result<(), String> {
-                    let project = some_or_return!(
-                        port_after.try_project(),
+                    let shared = some_or_return!(
+                        port_after.with_project(|project| {
+                            host::shared_project_for_session(&port_after, project)
+                        }),
                         Err("打开后端口里没有工程（当前工程一位没动）".to_owned())
                     );
-                    let shared = host::shared_project_for_session(&port_after, &project);
                     *view_after.borrow_mut() = view.clone();
                     host::wire_save_with_engine(
                         ui,

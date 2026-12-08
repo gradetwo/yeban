@@ -4009,8 +4009,9 @@ pub fn drum_gen_draft_cleanup_ops(
         previous_track.clips.clear();
         draft_tracks.push(previous_track);
     }
+    let draft_id_set: BTreeSet<EntityId> = draft.track_ids.iter().copied().collect();
     for track in project.tracks.values() {
-        if draft.track_ids.contains(&track.id) {
+        if draft_id_set.contains(&track.id) {
             continue;
         }
         if track
@@ -4028,20 +4029,18 @@ pub fn drum_gen_draft_cleanup_ops(
         clip_id: draft.clip_id,
         previous_clip,
     });
-    let mut seen_edges: BTreeSet<EntityId> = BTreeSet::new();
     for edge in project.routing_graph.edges.values() {
-        let touches = draft_tracks
-            .iter()
-            .any(|track| edge.source_node == track.id || edge.destination_node == track.id);
-        if touches && seen_edges.insert(edge.id) {
+        if draft_id_set.contains(&edge.source_node) || draft_id_set.contains(&edge.destination_node)
+        {
             ops.push(Op::DisconnectRouting {
                 edge_id: edge.id,
                 previous_edge: *edge,
             });
         }
     }
+    let routing_nodes: BTreeSet<EntityId> = project.routing_graph.nodes.iter().copied().collect();
     for track in &draft_tracks {
-        if project.routing_graph.nodes.contains(&track.id) {
+        if routing_nodes.contains(&track.id) {
             ops.push(Op::RemoveRoutingNode { node: track.id });
         }
     }
