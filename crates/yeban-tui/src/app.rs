@@ -971,6 +971,12 @@ macro_rules! some_or_return {
             None => return,
         }
     };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
 }
 
 pub struct App {
@@ -1764,9 +1770,7 @@ impl App {
     /// T-FIX-1020：收尾当前活跃录音（若有），复用既有 `stop_record` 的落盘/进工程/失败回执。
     /// 返回此前是否真的在录音，供 `:q!` 等路径决定日志口径。
     fn finish_active_record(&mut self) -> bool {
-        let Some(session) = self.record.take() else {
-            return false;
-        };
+        let session = some_or_return!(self.record.take(), false);
         self.stop_record(session);
         true
     }
@@ -3311,9 +3315,7 @@ impl App {
 
     /// 框选游标移动（`apply_motion` 在框选态的唯一落点；计数前缀已折算进 `count`）。
     fn apply_visual_motion(&mut self, motion: ViMotion, count: i32) {
-        let Some(mut visual) = self.visual else {
-            return;
-        };
+        let mut visual = some_or_return!(self.visual);
         match motion {
             ViMotion::TrackDown | ViMotion::TrackUp => {
                 let direction: i32 = if motion == ViMotion::TrackDown { 1 } else { -1 };
@@ -4660,12 +4662,8 @@ impl App {
     /// 没有选中轨时返回空（打开时已拦过，这里是防御）。
     #[must_use]
     pub fn browser_rows(&self) -> Vec<BrowserRow> {
-        let Some(track_id) = self.selected_track_id() else {
-            return Vec::new();
-        };
-        let Some(track) = self.project.tracks.get(&track_id) else {
-            return Vec::new();
-        };
+        let track_id = some_or_return!(self.selected_track_id(), Vec::new());
+        let track = some_or_return!(self.project.tracks.get(&track_id), Vec::new());
         let mut rows = Vec::new();
         rows.push(BrowserRow::Section("音色"));
         rows.extend(self.browser_timbres.iter().cloned().map(BrowserRow::Timbre));
@@ -4891,9 +4889,7 @@ impl App {
         let Some(ListView::Notes { clip_id, .. }) = self.list_view else {
             return Vec::new();
         };
-        let Some(entry) = self.project.clip_pool.get(&clip_id) else {
-            return Vec::new();
-        };
+        let entry = some_or_return!(self.project.clip_pool.get(&clip_id), Vec::new());
         let ClipContent::Midi { notes } = &entry.content else {
             return Vec::new();
         };
@@ -6155,9 +6151,7 @@ impl App {
     /// `BTreeMap` 迭代序，与 GUI 投影同一序）。
     #[must_use]
     pub fn automation_lanes(&self) -> Vec<(AutomationTarget, usize)> {
-        let Some(track_id) = self.selected_track_id() else {
-            return Vec::new();
-        };
+        let track_id = some_or_return!(self.selected_track_id(), Vec::new());
         self.project.track(&track_id).map_or_else(
             |_| Vec::new(),
             |track| {
@@ -6325,9 +6319,7 @@ impl App {
     /// 当前泳道的采样点（按 `(tick, 点身份)` 升序；视图未开时为空）。
     #[must_use]
     pub fn automation_points(&self) -> Vec<AutomationPoint> {
-        let Some(target) = self.automation_target() else {
-            return Vec::new();
-        };
+        let target = some_or_return!(self.automation_target(), Vec::new());
         self.project
             .automation_lane(&target)
             .map(yeban_model::AutomationLane::points_in_tick_order)
@@ -6771,11 +6763,10 @@ impl App {
     /// # Errors
     /// 无路径或写盘失败时返回错误文本。
     pub fn force_save(&mut self) -> Result<String, String> {
-        let Some(path) = self.project_path.clone() else {
-            return Err(
-                "强制保存失败：尚无文件路径（先 :w <path> 指定，或 :open <path> 打开）".to_owned(),
-            );
-        };
+        let path = some_or_return!(
+            self.project_path.clone(),
+            Err("强制保存失败：尚无文件路径（先 :w <path> 指定，或 :open <path> 打开）".to_owned(),)
+        );
         let done = self.save_to(&path)?;
         Ok(format!("{done}（强制保存）"))
     }
@@ -6820,9 +6811,10 @@ impl App {
     /// # Errors
     /// 无路径或写盘失败时返回错误文本。
     pub fn save(&mut self) -> Result<String, String> {
-        let Some(path) = self.project_path.clone() else {
-            return Err("尚无文件路径：用 :w <path> 另存".to_owned());
-        };
+        let path = some_or_return!(
+            self.project_path.clone(),
+            Err("尚无文件路径：用 :w <path> 另存".to_owned())
+        );
         self.save_to(&path)
     }
 
