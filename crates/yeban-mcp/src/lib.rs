@@ -171,6 +171,9 @@ macro_rules! some_or_continue {
 }
 #[allow(unused_macros)]
 macro_rules! fault_json {
+    (domain_with_data, $code:expr, $msg:expr, $($tt:tt)*) => {
+        Fault::domain_with_data($code, $msg, serde_json::json!({ $($tt)* }))
+    };
     ($ctor:ident, $msg:expr, $($tt:tt)*) => {
         Fault::$ctor($msg, serde_json::json!({ $($tt)* }))
     };
