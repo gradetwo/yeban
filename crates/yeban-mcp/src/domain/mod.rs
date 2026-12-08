@@ -4558,19 +4558,15 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     // T-FIX-2004818（返工 T-FIX-1149）：前置校验与领域层 `genre_rule` 回同一份
     // 载荷，否则工具路径永远到不了领域层、建议字段在真实调用里根本不出海。
     if yeban_theory::genre::GenreLibrary::get(style_preset).is_err() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::StyleNotFound,
-            format!("未知风格预设 `{style_preset}`"),
-            serde_json::json!({
-                "stylePreset": style_preset,
+        return Err(
+            fault_json!(domain_with_data, ErrorCode::StyleNotFound, format!("未知风格预设 `{style_preset}`"), "stylePreset": style_preset,
                 "availableStyles": yeban_theory::genre::GenreLibrary::ids(),
                 "availablePresets": yeban_theory::genre::GenreLibrary::ids(),
                 "stylePresetSource": "yeban-theory::genre::GenreLibrary::ids",
                 "presetCount": yeban_theory::genre::GenreLibrary::len(),
                 "suggested": section_build::suggested_presets(style_preset),
-                "suggestedSource": "umbrella alias filtered by GenreLibrary::ids",
-            }),
-        ));
+                "suggestedSource": "umbrella alias filtered by GenreLibrary::ids",),
+        );
     }
     let bars = arg_u64_in(
         &call.arguments,
@@ -5695,14 +5691,8 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     let preset = yeban_theory::factory_drum_style(style)
         .map_err(|error| Fault::invalid_param_msg(format!("风格预置 `{style}` 解析失败: {error}")))?
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                ErrorCode::StyleNotFound,
-                format!("没有名为 `{style}` 的鼓机风格预置"),
-                serde_json::json!({
-                    "style": style,
-                    "availableStyles": yeban_theory::factory_drum_style_ids(),
-                }),
-            )
+            fault_json!(domain_with_data, ErrorCode::StyleNotFound, format!("没有名为 `{style}` 的鼓机风格预置"), "style": style,
+                    "availableStyles": yeban_theory::factory_drum_style_ids(),)
         })?;
     let role = match call.arguments.get("loop") {
         None => yeban_theory::DrumLoopRole::MainA,
@@ -6932,19 +6922,13 @@ fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
     });
     let known: Vec<Value> = open.iter().map(|record| record.summary()).collect();
     let known_count = known.len();
-    Fault::domain_with_data(
-        ErrorCode::ProposalNotFound,
-        format!(
+    fault_json!(domain_with_data, ErrorCode::ProposalNotFound, format!(
             "提案不存在: {id}（当前有 {known_count} 个未合并的提案，见 knownProposals / yeban_list_proposals）"
-        ),
-        serde_json::json!({
-            "reason": "proposalNotFound",
+        ), "reason": "proposalNotFound",
             "proposalId": id.to_canonical_string(),
             "knownProposals": known,
             "knownCount": known_count,
-            "listTool": "yeban_list_proposals",
-        }),
-    )
+            "listTool": "yeban_list_proposals",)
 }
 
 // ---------------------------------------------------------------------------
@@ -8118,15 +8102,9 @@ fn plugin_load_fault(error: HostError, path: &str, class: Option<&str>) -> Fault
         }
         _ => ErrorCode::RenderFailed,
     };
-    Fault::domain_with_data(
-        code,
-        format!("插件验证加载失败: {error}"),
-        serde_json::json!({
-            "reason": "pluginLoadFailed",
+    fault_json!(domain_with_data, code, format!("插件验证加载失败: {error}"), "reason": "pluginLoadFailed",
             "pluginPath": path,
-            "pluginId": class,
-        }),
-    )
+            "pluginId": class,)
 }
 
 /// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。
