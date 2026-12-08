@@ -2,7 +2,8 @@
 
 > 状态：**立项 / 待实现**。缺口普查表 §6 列的最后一条小项：语料 2 处
 > （`aliexpress-erhu` 与 `cithara-barbarica` 的 `Programs/modules/controls/common.sfz:7`
-> 都是 `bend_smooth=40`，即 40 ms），当前解析层静默忽略。
+> 都是 `bend_smooth=40`，即 40 ms），当前解析层已登记为明确不支持
+> （`UnsupportedOpcode`，逐名告警，仍不消费；见 §2）。
 
 ## §1 规范逐字（2026-11-16 现读 sfzformat.com/opcodes/bend_smooth/）
 
@@ -19,14 +20,16 @@
 
 | 件 | 现状 |
 | :--- | :--- |
-| `yeban-sfz` 解析 | ⛔ `bend_smooth` 不识别（未知 opcode 静默忽略） |
+| `yeban-sfz` 解析 | ⛔ `bend_smooth` 明确不支持（`UnsupportedOpcode` 登记，逐名告警，仍不消费；`parser.rs` 的 `unsupported_opcode_reason`，原因文案 "ARIA pitch-bend smoothing"） |
 | 引擎弯音 | 走**音符级** `pitchBendCurve`（模型 `MidiNote`），实时池把它存在每槽 `pitch_shape` ＋ `note_start`，逐块按局部时间求值 [ADR-0012] |
-| 实时弯音轮 | ⛔ 本仓没有"弯音轮控制器"运行态（`EngineEvent` 没有 PitchBend 变体）；只有已排程的音符曲线 |
+| 实时弯音轮 | ✅ 已存在：`EngineEvent::PitchBend`（`ring.rs`，7 位轮值，中位 64）＋ `PitchWheel` 会话运行态（`bend_state.rs`，`Option<u8>`）；`rt.rs` 出队后由 `synth.rs` 的 `set_live_pitch_bend` 写入，实时试听渲染按轮值求值 |
 
-⇒ 规范说的"pitch bend wheel"在本仓的**对应物是音符的 `pitchBendCurve`**，
-不能造出一条新的运行态通路（那是架构单）。
+⇒ 规范说的 "pitch bend wheel" 在本仓有**两条并行路径**，不是只有一条：
+（一）**已排程音符曲线** `pitchBendCurve`（谱面 `MidiNote`，离线/排程求值）；
+（二）**实时轮值** `EngineEvent::PitchBend` ＋ `PitchWheel`（会话运行态，任务单 #136）。
+`bend_smooth` 落地前须先裁决：平滑作用于（一）、（二），还是两条——目前未裁决。
 
-## §3 建议口径（待实现时逐条落地）
+## §3 建议口径（计划；截至当前尖端未实现，见 §4）
 
 1. `bend_smooth` 是**乐器级/区级**标量（`<control>` 或 region 皆可，按 opcode 继承链），
    单位 ms，缺省 0；解析进 `Region::bend_smooth_ms`（f32，有限非负，越界明确 `Err`）。
@@ -39,7 +42,11 @@
 4. 离线导出：用同一份标量在同一处求值（`render_note_with` 的 `pitch_cents`），
    ⛔ 不做第二套平滑。
 
-## §4 判据
+## §4 判据（验收判据；计划）
+
+> 截至当前尖端（`de79d8ca`）`bend_smooth` 仍未实现，S1–S5 均未满足：
+> 解析层无 `bend_smooth_ms` 字段（全仓无 `bend_smooth_ms` / `BendSmooth`
+> 命中），`Region` 不收该标量；§3 的四条口径均未落地。
 
 | # | 判据 | 判定量 |
 | :--- | :--- | :--- |
@@ -58,6 +65,8 @@ assets/samples/cithara-barbarica/Programs/modules/controls/common.sfz:7:bend_smo
 
 ## §6 不在本片范围
 
-- **真正的 MIDI 弯音轮运行态**（`EngineEvent::PitchBend`）：本仓没有该事件，
-  不属于"把 opcode 接上"的范围；需要时另立架构单。
+- **真正的 MIDI 弯音轮运行态**（`EngineEvent::PitchBend`）：**已存在**
+  （任务单 #136；`ring.rs` / `bend_state.rs` / `rt.rs` / `synth.rs` 的
+  `set_live_pitch_bend`），不属于本片范围；本片只差把 `bend_smooth` 的平滑
+  接到 §2 的两条弯音路径之一（或两者）上，裁决见 §2。
 - **`smoothccN`**：另一族 opcode，已有参数目标表平滑；本片只复用其公式，不改它。
