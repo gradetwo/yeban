@@ -103,6 +103,19 @@ macro_rules! unwrap_ops_or_reject {
 }
 
 macro_rules! on_ui {
+    ($ui:expr, $on:ident, as_weak $weak:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $ui.as_weak();
+            $cb
+        });
+    };
+    ($ui:expr, $on:ident, as_weak $weak:ident, $port:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $ui.as_weak();
+            let $port = Rc::clone(&$port);
+            $cb
+        });
+    };
     ($ui:expr, $on:ident, $weak:ident, $cb:expr) => {
         $ui.$on({
             let $weak = $weak.clone();
@@ -4294,121 +4307,114 @@ pub fn wire_autosave_and_recovery(
         report_notice(ui, notice, true);
     }
 
-    {
-        let weak = ui.as_weak();
-        let port = Rc::clone(port);
-        ui.on_recovery_accept(move |index| {
-            let Some(ui) = weak.upgrade() else { return };
-            let path = RECOVERY_PATHS.with(|slot| {
-                let slot = slot.borrow();
-                usize::try_from(index)
-                    .ok()
-                    .and_then(|i| slot.get(i).cloned())
-            });
-            let Some(path) = path else {
+    on_ui!(ui, on_recovery_accept, as_weak weak, port, move |index| {
+        let Some(ui) = weak.upgrade() else { return };
+        let path = RECOVERY_PATHS.with(|slot| {
+            let slot = slot.borrow();
+            usize::try_from(index)
+                .ok()
+                .and_then(|i| slot.get(i).cloned())
+        });
+        let Some(path) = path else {
+            let receipt = module_receipt(
+                "autosave-recovery",
+                &["outcome=error".to_owned(), "reason=bad-index".to_owned()],
+            );
+            apply_module_receipt(&ui, &receipt, false);
+            return;
+        };
+        let runtime = PortOpenProject {
+            port: Rc::clone(&port),
+            production: None,
+            quanta,
+            after: Rc::new(|_, _, _| Ok(())),
+        };
+        // ⭐ LAT-B09：修前这里先 `std::fs::read` + `read_project_container` 只为了
+        // 拼 `history=` / `assets=` 两行回执，随后 `open_runtime` 又把同一个文件
+        // 完整读一遍并解析（500MB 草稿 = 双份全量读 + 双份解析，单击掉帧的主因）。
+        // 现在**只读一遍**：事实随打开那一遍带回（`open_runtime_facts`），
+        // 归档搬进会话后再也读不到的那两个字段不再需要第二遍读盘。
+        let facts = match runtime.open_runtime_facts(&ui, &path) {
+            Ok(facts) => facts,
+            Err(message) => {
                 let receipt = module_receipt(
                     "autosave-recovery",
-                    &["outcome=error".to_owned(), "reason=bad-index".to_owned()],
+                    &[
+                        "outcome=error".to_owned(),
+                        format!("path={}", path.display()),
+                        format!("message={message}"),
+                    ],
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 return;
-            };
-            let runtime = PortOpenProject {
-                port: Rc::clone(&port),
-                production: None,
-                quanta,
-                after: Rc::new(|_, _, _| Ok(())),
-            };
-            // ⭐ LAT-B09：修前这里先 `std::fs::read` + `read_project_container` 只为了
-            // 拼 `history=` / `assets=` 两行回执，随后 `open_runtime` 又把同一个文件
-            // 完整读一遍并解析（500MB 草稿 = 双份全量读 + 双份解析，单击掉帧的主因）。
-            // 现在**只读一遍**：事实随打开那一遍带回（`open_runtime_facts`），
-            // 归档搬进会话后再也读不到的那两个字段不再需要第二遍读盘。
-            let facts = match runtime.open_runtime_facts(&ui, &path) {
-                Ok(facts) => facts,
-                Err(message) => {
+            }
+        };
+        // ⭐ T-FIX-2005335：这一份候选已处置（内容已装进当前会话），从待恢复
+        // 清单里移除，解除草稿定时器的让路门；失败则保留（上面已 return）。
+        RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
+        let remaining = recovery_paths_snapshot();
+        publish_recovery_paths(&ui, &remaining);
+        ui.set_recovery_prompt_open(!remaining.is_empty());
+        // 恢复出来的内容以当前 head 为保存点：不把恢复误判成未保存改动。
+        if port.has_project() {
+            crate::dirty_guard::mark_saved(port.display().head);
+        }
+        // 恢复成功后立即消费被接受的草稿，避免下次启动重复提示。
+        let cleanup = crate::autosave::discard(&path);
+        let draft_state = match &cleanup {
+            Ok(()) => "draft=consumed".to_owned(),
+            Err(error) => format!("draft=cleanup-error:message={error}"),
+        };
+        let receipt = module_receipt(
+            "autosave-recovery",
+            &[
+                "outcome=recovered".to_owned(),
+                format!("path={}", path.display()),
+                // T-FIX-1485：草稿带没带历史必须说出来；资产不随草稿保存。
+                // LAT-B09：读数来自打开那一遍（`OpenArchiveFacts`），⛔ 不再二次读盘。
+                facts.history_status().to_owned(),
+                facts.assets_status().to_owned(),
+                draft_state,
+            ],
+        );
+        apply_module_receipt(&ui, &receipt, cleanup.is_ok());
+    });
+
+    on_ui!(ui, on_recovery_discard, as_weak weak, move |_| {
+        let Some(ui) = weak.upgrade() else { return };
+        let paths = recovery_paths_snapshot();
+        let mut unresolved = Vec::new();
+        for path in &paths {
+            match crate::autosave::quarantine(path) {
+                Ok(target) => {
+                    let receipt = module_receipt(
+                        "autosave-recovery",
+                        &[
+                            "outcome=discarded".to_owned(),
+                            format!("to={}", target.display()),
+                        ],
+                    );
+                    apply_module_receipt(&ui, &receipt, true);
+                }
+                Err(error) => {
+                    // 隔离失败 ⇒ 候选仍在原位，必须继续挡自动保存，⛔ 不清清单。
+                    unresolved.push(path.clone());
                     let receipt = module_receipt(
                         "autosave-recovery",
                         &[
                             "outcome=error".to_owned(),
                             format!("path={}", path.display()),
-                            format!("message={message}"),
+                            format!("message={error}"),
                         ],
                     );
                     apply_module_receipt(&ui, &receipt, false);
-                    return;
-                }
-            };
-            // ⭐ T-FIX-2005335：这一份候选已处置（内容已装进当前会话），从待恢复
-            // 清单里移除，解除草稿定时器的让路门；失败则保留（上面已 return）。
-            RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
-            let remaining = recovery_paths_snapshot();
-            publish_recovery_paths(&ui, &remaining);
-            ui.set_recovery_prompt_open(!remaining.is_empty());
-            // 恢复出来的内容以当前 head 为保存点：不把恢复误判成未保存改动。
-            if port.has_project() {
-                crate::dirty_guard::mark_saved(port.display().head);
-            }
-            // 恢复成功后立即消费被接受的草稿，避免下次启动重复提示。
-            let cleanup = crate::autosave::discard(&path);
-            let draft_state = match &cleanup {
-                Ok(()) => "draft=consumed".to_owned(),
-                Err(error) => format!("draft=cleanup-error:message={error}"),
-            };
-            let receipt = module_receipt(
-                "autosave-recovery",
-                &[
-                    "outcome=recovered".to_owned(),
-                    format!("path={}", path.display()),
-                    // T-FIX-1485：草稿带没带历史必须说出来；资产不随草稿保存。
-                    // LAT-B09：读数来自打开那一遍（`OpenArchiveFacts`），⛔ 不再二次读盘。
-                    facts.history_status().to_owned(),
-                    facts.assets_status().to_owned(),
-                    draft_state,
-                ],
-            );
-            apply_module_receipt(&ui, &receipt, cleanup.is_ok());
-        });
-    }
-
-    {
-        let weak = ui.as_weak();
-        ui.on_recovery_discard(move |_| {
-            let Some(ui) = weak.upgrade() else { return };
-            let paths = recovery_paths_snapshot();
-            let mut unresolved = Vec::new();
-            for path in &paths {
-                match crate::autosave::quarantine(path) {
-                    Ok(target) => {
-                        let receipt = module_receipt(
-                            "autosave-recovery",
-                            &[
-                                "outcome=discarded".to_owned(),
-                                format!("to={}", target.display()),
-                            ],
-                        );
-                        apply_module_receipt(&ui, &receipt, true);
-                    }
-                    Err(error) => {
-                        // 隔离失败 ⇒ 候选仍在原位，必须继续挡自动保存，⛔ 不清清单。
-                        unresolved.push(path.clone());
-                        let receipt = module_receipt(
-                            "autosave-recovery",
-                            &[
-                                "outcome=error".to_owned(),
-                                format!("path={}", path.display()),
-                                format!("message={error}"),
-                            ],
-                        );
-                        apply_module_receipt(&ui, &receipt, false);
-                    }
                 }
             }
-            RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = unresolved.clone());
-            publish_recovery_paths(&ui, &unresolved);
-            ui.set_recovery_prompt_open(!unresolved.is_empty());
-        });
-    }
+        }
+        RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = unresolved.clone());
+        publish_recovery_paths(&ui, &unresolved);
+        ui.set_recovery_prompt_open(!unresolved.is_empty());
+    });
 
     // ---- 后台定时草稿写出（UI 线程定时器，不阻塞实时音频线程）----
     //
@@ -17254,29 +17260,25 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     // ⭐ T-FIX-889：「按选区设循环」也要一份投影与撤销端口 —— 必须在这里克隆：
     // `on_clip_select` 的闭包会把 `view` 整个 move 走，后面再 `view.clone()` 编不过。
     let view_for_loop = view.clone();
-    {
-        let weak = ui.as_weak();
-        ui.on_confirm_export_stems_overwrite(move || {
-            let Some(ui) = weak.upgrade() else { return };
-            ui.set_export_stems_overwrite_prompt(false);
-            if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
-                for path in slot.drain(..) {
-                    let _ = std::fs::remove_file(path);
-                }
+    on_ui!(ui, on_confirm_export_stems_overwrite, as_weak weak, move || {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.set_export_stems_overwrite_prompt(false);
+        if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
+            for path in slot.drain(..) {
+                let _ = std::fs::remove_file(path);
             }
-            STEMS_OVERWRITE_CONFIRMED.store(true, std::sync::atomic::Ordering::SeqCst);
-            ui.invoke_command_execute("export-stems".into());
-        });
-        let weak = ui.as_weak();
-        ui.on_cancel_export_stems_overwrite(move || {
-            let Some(ui) = weak.upgrade() else { return };
-            ui.set_export_stems_overwrite_prompt(false);
-            if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
-                slot.clear();
-            }
-            ui.set_export_stems_exporting(false);
-        });
-    }
+        }
+        STEMS_OVERWRITE_CONFIRMED.store(true, std::sync::atomic::Ordering::SeqCst);
+        ui.invoke_command_execute("export-stems".into());
+    });
+    on_ui!(ui, on_cancel_export_stems_overwrite, as_weak weak, move || {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.set_export_stems_overwrite_prompt(false);
+        if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
+            slot.clear();
+        }
+        ui.set_export_stems_exporting(false);
+    });
     let undo_for_loop = undo.clone();
     // T-FIX-2006392：循环带端点拖动。手势现场只活在这一次按下→松手之间；
     // 拖动期写界面（band/读数实时跟手），松手才落一次 transport 提交。
@@ -19183,46 +19185,43 @@ pub fn wire_save_with_engine(
     //    回执 / 引擎工程目录的更新**全部**在同一个闭包里，⛔ 不复制第二份。
     //
     // ⚠ **取消不是失败**：对话框回取消 ⇒ 当前目标一位不动、不写回执、不落盘。
-    {
-        let weak = ui.as_weak();
-        ui.on_save_project_as(move || {
-            let ui = upgrade_ui!(weak);
-            // T-FIX-738：另存为同属保存区，录音中同样先拒绝（⛔ 不先弹对话框）。
-            if refuse_save_while_recording(&ui) {
-                return;
-            }
-            // 默认名取**此刻工程**的标题（ISS-MX4RG7WX-B9A8B2）：修前写死
-            // `project.yeban`，菜单打开的「另存为」不跟随工程，用户很容易把新工程
-            // 覆盖到旧文件上。起始目录取当前目标所在目录，保持"另存到附近"的直觉。
-            let title = title_live_save_as
-                .as_ref()
-                .and_then(|live| live.with_project(|project| project.title.clone()))
-                .unwrap_or_else(|| title_project_save_as.borrow().title.clone());
-            // ⭐ T-FIX-2006516（WIN-145）：另存为默认目录与默认文件名以唯一当前工程落点
-            // `autosave::current_target()` 为准 —— 有落点时目录取其父目录、文件名取其
-            // 磁盘文件名；仅无落点（未命名工程）时回落到工程标题默认名并把目录交给平台。
-            // 不再让装配期快照或旧对话框记忆与当前落点不一致时决定默认值。
-            let current_target = crate::autosave::current_target();
-            let request = save_as_picker_request(current_target.as_deref(), &title);
-            let picked = picker_save_as.choose_save(&request);
-            let Some(path) = picked else {
-                return;
-            };
-            let path = crate::file_picker::with_default_extension(path, "yeban");
-            // 覆盖既有文件必须有**显式确认**（⛔ 不把平台保存对话框的"是否替换"
-            // 当契约：脚本实现 / 控制面装配都可能直接返回已有路径）。选中的正是
-            // 当前目标时等同于普通保存，不再多问一次。
-            if current_target.as_deref() != Some(path.as_path())
-                && path.exists()
-                && !picker_save_as.confirm_overwrite(&path)
-            {
-                return;
-            }
-            // 临时借用在本语句结束处释放 ⇒ 下面重入保存闭包时不会 `already borrowed`。
-            *chosen_save_as.borrow_mut() = Some(path);
-            ui.invoke_save_project();
-        });
-    }
+    on_ui!(ui, on_save_project_as, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        // T-FIX-738：另存为同属保存区，录音中同样先拒绝（⛔ 不先弹对话框）。
+        if refuse_save_while_recording(&ui) {
+            return;
+        }
+        // 默认名取**此刻工程**的标题（ISS-MX4RG7WX-B9A8B2）：修前写死
+        // `project.yeban`，菜单打开的「另存为」不跟随工程，用户很容易把新工程
+        // 覆盖到旧文件上。起始目录取当前目标所在目录，保持"另存到附近"的直觉。
+        let title = title_live_save_as
+            .as_ref()
+            .and_then(|live| live.with_project(|project| project.title.clone()))
+            .unwrap_or_else(|| title_project_save_as.borrow().title.clone());
+        // ⭐ T-FIX-2006516（WIN-145）：另存为默认目录与默认文件名以唯一当前工程落点
+        // `autosave::current_target()` 为准 —— 有落点时目录取其父目录、文件名取其
+        // 磁盘文件名；仅无落点（未命名工程）时回落到工程标题默认名并把目录交给平台。
+        // 不再让装配期快照或旧对话框记忆与当前落点不一致时决定默认值。
+        let current_target = crate::autosave::current_target();
+        let request = save_as_picker_request(current_target.as_deref(), &title);
+        let picked = picker_save_as.choose_save(&request);
+        let Some(path) = picked else {
+            return;
+        };
+        let path = crate::file_picker::with_default_extension(path, "yeban");
+        // 覆盖既有文件必须有**显式确认**（⛔ 不把平台保存对话框的"是否替换"
+        // 当契约：脚本实现 / 控制面装配都可能直接返回已有路径）。选中的正是
+        // 当前目标时等同于普通保存，不再多问一次。
+        if current_target.as_deref() != Some(path.as_path())
+            && path.exists()
+            && !picker_save_as.confirm_overwrite(&path)
+        {
+            return;
+        }
+        // 临时借用在本语句结束处释放 ⇒ 下面重入保存闭包时不会 `already borrowed`。
+        *chosen_save_as.borrow_mut() = Some(path);
+        ui.invoke_save_project();
+    });
 
     // ⭐ T-FIX-2003155：统一自动保存 —— 20 s `.recover` 写盘器已退役，这里不再装配它；
     // 唯一的自动保存写盘器是 `wire_autosave_and_recovery` 的 60 s 草稿定时器。
@@ -22229,14 +22228,11 @@ pub fn wire_project_templates(
     }
 
     // ③ 取消：只关框，工程一位不动（⛔ 不开选择器、⛔ 不换工程）。
-    {
-        let weak = ui.as_weak();
-        ui.on_new_from_template_cancel(move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_new_from_template_confirm_open(false);
-            }
-        });
-    }
+    on_ui!(ui, on_new_from_template_cancel, as_weak weak, move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_new_from_template_confirm_open(false);
+        }
+    });
 
     // ---- 搜索：每敲一个字 ⇒ 用那份字重过滤后重灌模型（与左栏搜索同款） ----
     {
@@ -23933,44 +23929,38 @@ fn wire_startup_chooser_with_scan(
     // - 选是 ⇒ 关面板，走**既有**下载回调（进度/取消/失败重试照旧），
     //   完成腿自动打开工程；
     // - 选否 ⇒ 只关面板，不起下载、不打开，停留在选择页（当前工程一位没动）。
-    {
-        let weak = ui.as_weak();
-        ui.on_startup_demo_confirm_download(move |index| {
-            let Some(ui) = weak.upgrade() else { return };
-            let idx = usize::try_from(index).unwrap_or(usize::MAX);
-            ui.set_startup_demo_confirm_open(false);
-            ui.set_startup_selected_entry(index);
-            ui.invoke_startup_demo_download(index);
-            let title = slint::Model::row_data(&ui.get_startup_rows(), idx)
-                .map_or_else(String::new, |row| row.label.to_string());
-            let receipt = module_receipt(
-                "startup-chooser",
-                &[
-                    "outcome=ok".to_owned(),
-                    "demo-confirm=download".to_owned(),
-                    format!("demo={title}"),
-                    "demo-download=started".to_owned(),
-                ],
-            );
-            apply_module_receipt(&ui, &receipt, true);
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_startup_demo_confirm_cancel(move || {
-            let Some(ui) = weak.upgrade() else { return };
-            ui.set_startup_demo_confirm_open(false);
-            let receipt = module_receipt(
-                "startup-chooser",
-                &[
-                    "outcome=ok".to_owned(),
-                    "demo-confirm=declined".to_owned(),
-                    "demo-download=not-started".to_owned(),
-                ],
-            );
-            apply_module_receipt(&ui, &receipt, true);
-        });
-    }
+    on_ui!(ui, on_startup_demo_confirm_download, as_weak weak, move |index| {
+        let Some(ui) = weak.upgrade() else { return };
+        let idx = usize::try_from(index).unwrap_or(usize::MAX);
+        ui.set_startup_demo_confirm_open(false);
+        ui.set_startup_selected_entry(index);
+        ui.invoke_startup_demo_download(index);
+        let title = slint::Model::row_data(&ui.get_startup_rows(), idx)
+            .map_or_else(String::new, |row| row.label.to_string());
+        let receipt = module_receipt(
+            "startup-chooser",
+            &[
+                "outcome=ok".to_owned(),
+                "demo-confirm=download".to_owned(),
+                format!("demo={title}"),
+                "demo-download=started".to_owned(),
+            ],
+        );
+        apply_module_receipt(&ui, &receipt, true);
+    });
+    on_ui!(ui, on_startup_demo_confirm_cancel, as_weak weak, move || {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.set_startup_demo_confirm_open(false);
+        let receipt = module_receipt(
+            "startup-chooser",
+            &[
+                "outcome=ok".to_owned(),
+                "demo-confirm=declined".to_owned(),
+                "demo-download=not-started".to_owned(),
+            ],
+        );
+        apply_module_receipt(&ui, &receipt, true);
+    });
 
     // 取消：置 CancelFlag，核心在下一个读块点清理 .part 并发出 Cancelled。
     {
@@ -24358,48 +24348,42 @@ fn wire_startup_chooser_with_scan(
     }
 
     // ---- 调号步进（标签是九语闭集，只能由宿主写） ----------------------
-    {
-        let weak = ui.as_weak();
-        ui.on_startup_cycle_key(move |delta| {
-            let ui = upgrade_ui!(weak);
-            let next = (ui.get_startup_key_index() + delta)
-                .rem_euclid(crate::startup_chooser::KEY_CHOICE_COUNT);
-            ui.set_startup_key_index(next);
-            ui.set_startup_key_label(
-                crate::startup_chooser::key_signature_label(
-                    crate::startup_chooser::key_choice(next),
-                    current_language(),
-                )
-                .into(),
-            );
-        });
-    }
+    on_ui!(ui, on_startup_cycle_key, as_weak weak, move |delta| {
+        let ui = upgrade_ui!(weak);
+        let next = (ui.get_startup_key_index() + delta)
+            .rem_euclid(crate::startup_chooser::KEY_CHOICE_COUNT);
+        ui.set_startup_key_index(next);
+        ui.set_startup_key_label(
+            crate::startup_chooser::key_signature_label(
+                crate::startup_chooser::key_choice(next),
+                current_language(),
+            )
+            .into(),
+        );
+    });
 
     // ---- 取消：关选择器，回占位工程（T-FIX-1480：⛔ 不再退进程） ----------
-    {
-        let weak = ui.as_weak();
-        ui.on_startup_cancel(move || {
-            let ui = upgrade_ui!(weak);
-            // 装载中按 Esc / ✕ / 页脚「取消」：先取消后台读盘/解码，
-            // 原工程一位不动；等排空写 `outcome=cancelled` 后再由用户决定是否关。
-            if load_for_cancel.is_in_flight() {
-                load_for_cancel.request_cancel();
-                ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
-                return;
-            }
-            // Esc / ✕ / 页脚「取消」同一跳。选择器只是启动遮罩，背后已有占位
-            // 工程（`main.rs` 装配底座）⇒ 关闭后主界面可用，⛔ 不能把
-            // "取消选择"误当成"退出应用"（ISS-MX0NEF73-D56EC7）。
-            // T-FIX-1920：取消是**中性用户决定**，不是上一条操作失败。启动器
-            // 遮挡期间主界面仍可能留着上一条失败回执（如详情校验），若不清掉，
-            // 用户关掉选择器后会看到「上一步操作没做成」这种误报。结构化回执
-            // 与人话行一起清空，状态标回 neutral（非失败）。
-            ui.set_module_status("".into());
-            ui.set_module_status_text("".into());
-            ui.set_module_status_succeeded(true);
-            close_startup_chooser(&ui);
-        });
-    }
+    on_ui!(ui, on_startup_cancel, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        // 装载中按 Esc / ✕ / 页脚「取消」：先取消后台读盘/解码，
+        // 原工程一位不动；等排空写 `outcome=cancelled` 后再由用户决定是否关。
+        if load_for_cancel.is_in_flight() {
+            load_for_cancel.request_cancel();
+            ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+            return;
+        }
+        // Esc / ✕ / 页脚「取消」同一跳。选择器只是启动遮罩，背后已有占位
+        // 工程（`main.rs` 装配底座）⇒ 关闭后主界面可用，⛔ 不能把
+        // "取消选择"误当成"退出应用"（ISS-MX0NEF73-D56EC7）。
+        // T-FIX-1920：取消是**中性用户决定**，不是上一条操作失败。启动器
+        // 遮挡期间主界面仍可能留着上一条失败回执（如详情校验），若不清掉，
+        // 用户关掉选择器后会看到「上一步操作没做成」这种误报。结构化回执
+        // 与人话行一起清空，状态标回 neutral（非失败）。
+        ui.set_module_status("".into());
+        ui.set_module_status_text("".into());
+        ui.set_module_status_succeeded(true);
+        close_startup_chooser(&ui);
+    });
 
     StartupOpenLoad {
         state: open_load,
@@ -29187,18 +29171,15 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         });
     }
     // ---- 关闭（只改视图态，⛔ 不碰工程）-------------------------------------
-    {
-        let weak = ui.as_weak();
-        ui.on_close_humanize(move || {
-            let ui = upgrade_ui!(weak);
-            // `D-UI-19` 同款：只在**真的开 → 关**那一次复位回快捷键层。
-            let was_open = ui.get_humanize_open();
-            ui.set_humanize_open(false);
-            if was_open {
-                ui.invoke_focus_shortcut_layer();
-            }
-        });
-    }
+    on_ui!(ui, on_close_humanize, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        // `D-UI-19` 同款：只在**真的开 → 关**那一次复位回快捷键层。
+        let was_open = ui.get_humanize_open();
+        ui.set_humanize_open(false);
+        if was_open {
+            ui.invoke_focus_shortcut_layer();
+        }
+    });
     // ---- 应用人性化 ---------------------------------------------------------
     {
         let weak = ui.as_weak();
@@ -33554,57 +33535,48 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         });
     }
     // ---- 选风格：播种摇摆 + 立即走既有生成通道出预听 loop -------------------
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_style_picked(move |index| {
-            let ui = upgrade_ui!(weak);
-            let Ok(styles) = yeban_theory::factory_drum_styles() else {
-                ui.set_drum_gen_error("出厂风格预置读取失败".into());
-                return;
-            };
-            let Some(preset) = usize::try_from(index).ok().and_then(|i| styles.get(i)) else {
-                ui.set_drum_gen_error(format!("风格下标 {index} 越界，未生成").into());
-                return;
-            };
-            ui.set_drum_gen_style_index(index);
-            seed_loop_rows(&ui, preset);
-            ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
-            ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
-            ui.set_drum_gen_target_label(drum_gen_target_label(preset).into());
-            // 选风格即出 loop：复用下方同一条 apply 生成通道；预听标记只让成功路径
-            // 不关窗，便于继续挑风格。生成失败仍由 apply 写 error，弹窗不关。
-            ui.set_drum_gen_preview_once(true);
-            ui.invoke_apply_drum_gen();
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_loop_picked(move |index| {
-            let ui = upgrade_ui!(weak);
-            if !usize::try_from(index)
-                .ok()
-                .is_some_and(|i| i < yeban_theory::DrumLoopRole::ALL.len())
-            {
-                ui.set_drum_gen_error(format!("乐句下标 {index} 越界，未生成").into());
-                return;
-            }
-            ui.set_drum_gen_loop_index(index);
-            ui.set_drum_gen_preview_once(true);
-            ui.invoke_apply_drum_gen();
-        });
-    }
+    on_ui!(ui, on_drum_gen_style_picked, as_weak weak, move |index| {
+        let ui = upgrade_ui!(weak);
+        let Ok(styles) = yeban_theory::factory_drum_styles() else {
+            ui.set_drum_gen_error("出厂风格预置读取失败".into());
+            return;
+        };
+        let Some(preset) = usize::try_from(index).ok().and_then(|i| styles.get(i)) else {
+            ui.set_drum_gen_error(format!("风格下标 {index} 越界，未生成").into());
+            return;
+        };
+        ui.set_drum_gen_style_index(index);
+        seed_loop_rows(&ui, preset);
+        ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
+        ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
+        ui.set_drum_gen_target_label(drum_gen_target_label(preset).into());
+        // 选风格即出 loop：复用下方同一条 apply 生成通道；预听标记只让成功路径
+        // 不关窗，便于继续挑风格。生成失败仍由 apply 写 error，弹窗不关。
+        ui.set_drum_gen_preview_once(true);
+        ui.invoke_apply_drum_gen();
+    });
+    on_ui!(ui, on_drum_gen_loop_picked, as_weak weak, move |index| {
+        let ui = upgrade_ui!(weak);
+        if !usize::try_from(index)
+            .ok()
+            .is_some_and(|i| i < yeban_theory::DrumLoopRole::ALL.len())
+        {
+            ui.set_drum_gen_error(format!("乐句下标 {index} 越界，未生成").into());
+            return;
+        }
+        ui.set_drum_gen_loop_index(index);
+        ui.set_drum_gen_preview_once(true);
+        ui.invoke_apply_drum_gen();
+    });
     // ---- 关闭（只改视图态，⛔ 不碰工程）-------------------------------------
-    {
-        let weak = ui.as_weak();
-        ui.on_close_drum_gen(move || {
-            let ui = upgrade_ui!(weak);
-            let was_open = ui.get_drum_gen_open();
-            ui.set_drum_gen_open(false);
-            if was_open {
-                ui.invoke_focus_shortcut_layer();
-            }
-        });
-    }
+    on_ui!(ui, on_close_drum_gen, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        let was_open = ui.get_drum_gen_open();
+        ui.set_drum_gen_open(false);
+        if was_open {
+            ui.invoke_focus_shortcut_layer();
+        }
+    });
     // ---- 步进网格（T-FIX-2005427）------------------------------------------
     {
         let weak = ui.as_weak();
@@ -33635,14 +33607,11 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_pattern_open(true);
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_close_drum_pattern(move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_drum_pattern_open(false);
-            ui.invoke_focus_drum_gen_dialog();
-        });
-    }
+    on_ui!(ui, on_close_drum_pattern, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_drum_pattern_open(false);
+        ui.invoke_focus_drum_gen_dialog();
+    });
     {
         let weak = ui.as_weak();
         let port_for_bar = port.clone();
@@ -33773,59 +33742,41 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         });
     }
     // ---- 旋钮 ↔ 文本格双向同步 ---------------------------------------------
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_complexity_text_edited(move |text| {
-            let ui = upgrade_ui!(weak);
-            if let Some(value) = drum_gen_knob_value(text.as_str()) {
-                ui.set_drum_gen_complexity_value(value);
-            }
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_intensity_text_edited(move |text| {
-            let ui = upgrade_ui!(weak);
-            if let Some(value) = drum_gen_knob_value(text.as_str()) {
-                ui.set_drum_gen_intensity_value(value);
-            }
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_complexity_knob_changed(move |value| {
-            let ui = upgrade_ui!(weak);
-            let value = value.clamp(0.0, 100.0).round();
+    on_ui!(ui, on_drum_gen_complexity_text_edited, as_weak weak, move |text| {
+        let ui = upgrade_ui!(weak);
+        if let Some(value) = drum_gen_knob_value(text.as_str()) {
             ui.set_drum_gen_complexity_value(value);
-            ui.set_drum_gen_complexity(format!("{value:.0}").into());
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_intensity_knob_changed(move |value| {
-            let ui = upgrade_ui!(weak);
-            let value = value.clamp(0.0, 100.0).round();
+        }
+    });
+    on_ui!(ui, on_drum_gen_intensity_text_edited, as_weak weak, move |text| {
+        let ui = upgrade_ui!(weak);
+        if let Some(value) = drum_gen_knob_value(text.as_str()) {
             ui.set_drum_gen_intensity_value(value);
-            ui.set_drum_gen_intensity(format!("{value:.0}").into());
-        });
-    }
+        }
+    });
+    on_ui!(ui, on_drum_gen_complexity_knob_changed, as_weak weak, move |value| {
+        let ui = upgrade_ui!(weak);
+        let value = value.clamp(0.0, 100.0).round();
+        ui.set_drum_gen_complexity_value(value);
+        ui.set_drum_gen_complexity(format!("{value:.0}").into());
+    });
+    on_ui!(ui, on_drum_gen_intensity_knob_changed, as_weak weak, move |value| {
+        let ui = upgrade_ui!(weak);
+        let value = value.clamp(0.0, 100.0).round();
+        ui.set_drum_gen_intensity_value(value);
+        ui.set_drum_gen_intensity(format!("{value:.0}").into());
+    });
     // 旋钮手势结束才走一次生成；`preview-once` 让成功后弹窗留着可继续听/调。
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_complexity_knob_committed(move |_value| {
-            let ui = upgrade_ui!(weak);
-            ui.set_drum_gen_preview_once(true);
-            ui.invoke_apply_drum_gen();
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_drum_gen_intensity_knob_committed(move |_value| {
-            let ui = upgrade_ui!(weak);
-            ui.set_drum_gen_preview_once(true);
-            ui.invoke_apply_drum_gen();
-        });
-    }
+    on_ui!(ui, on_drum_gen_complexity_knob_committed, as_weak weak, move |_value| {
+        let ui = upgrade_ui!(weak);
+        ui.set_drum_gen_preview_once(true);
+        ui.invoke_apply_drum_gen();
+    });
+    on_ui!(ui, on_drum_gen_intensity_knob_committed, as_weak weak, move |_value| {
+        let ui = upgrade_ui!(weak);
+        ui.set_drum_gen_preview_once(true);
+        ui.invoke_apply_drum_gen();
+    });
     // ---- 生成 ---------------------------------------------------------------
     {
         let weak = ui.as_weak();
@@ -34925,21 +34876,18 @@ fn wire_sound_library_dialog_inner(
             ui.set_smart_download_running(started);
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_smart_download_cancel(move || {
-            let ui = upgrade_ui!(weak);
-            ui.set_smart_download_open(false);
-            ui.set_smart_download_running(false);
-            // 「取消」= 回到现有手工救援页（要求第 3 条）。
-            if ui.get_missing_row_count() > 0 {
-                ui.set_missing_sounds_open(true);
-                ui.invoke_focus_missing_sounds_dialog();
-            } else {
-                ui.invoke_focus_shortcut_layer();
-            }
-        });
-    }
+    on_ui!(ui, on_smart_download_cancel, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_smart_download_open(false);
+        ui.set_smart_download_running(false);
+        // 「取消」= 回到现有手工救援页（要求第 3 条）。
+        if ui.get_missing_row_count() > 0 {
+            ui.set_missing_sounds_open(true);
+            ui.invoke_focus_missing_sounds_dialog();
+        } else {
+            ui.invoke_focus_shortcut_layer();
+        }
+    });
     {
         ui.on_smart_download_enabled_changed(move |on| {
             // 勾选状态立刻落盘（跨重启保留）；写失败只记一条待发警告，不把一次
@@ -34984,14 +34932,11 @@ fn wire_sound_library_dialog_inner(
             ui.set_sound_library_status_is_error(false);
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_sound_library_resume_download(move |pack_id| {
-            let ui = upgrade_ui!(weak);
-            // 继续 = 同一件重新起跑；断点在暂存区里，`Range` 会接着要。
-            ui.invoke_sound_library_download(pack_id);
-        });
-    }
+    on_ui!(ui, on_sound_library_resume_download, as_weak weak, move |pack_id| {
+        let ui = upgrade_ui!(weak);
+        // 继续 = 同一件重新起跑；断点在暂存区里，`Range` 会接着要。
+        ui.invoke_sound_library_download(pack_id);
+    });
     {
         let weak = ui.as_weak();
         let state = state.clone();
@@ -35669,87 +35614,81 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.invoke_focus_rename_project_dialog();
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_close_rename_project(move || {
-            let ui = upgrade_ui!(weak);
+    on_ui!(ui, on_close_rename_project, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_rename_project_open(false);
+        ui.set_rename_project_error("".into());
+        ui.invoke_focus_shortcut_layer();
+    });
+    on_ui!(ui, on_confirm_rename_project, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        let started = std::time::Instant::now();
+        let raw = ui.get_rename_project_draft().to_string();
+        let trimmed = raw.trim().to_owned();
+        if trimmed.is_empty() {
+            let message = "工程标题不能为空".to_owned();
+            ui.set_rename_project_error(message.as_str().into());
+            let receipt = module_receipt(
+                "rename-project",
+                &module_error_fields("rename-project", &message),
+            );
+            finish_module_receipt(&ui, &receipt, false, "rename-project", started);
+            return;
+        }
+        let Some(live) = port.as_ref() else {
+            let message = "当前会话未挂载权威工程，无法重命名".to_owned();
+            ui.set_rename_project_error(message.as_str().into());
+            let receipt = module_receipt(
+                "rename-project",
+                &module_error_fields("rename-project", &message),
+            );
+            finish_module_receipt(&ui, &receipt, false, "rename-project", started);
+            return;
+        };
+        let Some(old_title) = live.with_project(|project| project.title.clone()) else {
+            let message = "权威会话已关闭，无法读取当前工程标题".to_owned();
+            ui.set_rename_project_error(message.as_str().into());
+            let receipt = module_receipt(
+                "rename-project",
+                &module_error_fields("rename-project", &message),
+            );
+            finish_module_receipt(&ui, &receipt, false, "rename-project", started);
+            return;
+        };
+        if trimmed == old_title {
             ui.set_rename_project_open(false);
             ui.set_rename_project_error("".into());
             ui.invoke_focus_shortcut_layer();
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_confirm_rename_project(move || {
-            let ui = upgrade_ui!(weak);
-            let started = std::time::Instant::now();
-            let raw = ui.get_rename_project_draft().to_string();
-            let trimmed = raw.trim().to_owned();
-            if trimmed.is_empty() {
-                let message = "工程标题不能为空".to_owned();
-                ui.set_rename_project_error(message.as_str().into());
-                let receipt = module_receipt(
-                    "rename-project",
-                    &module_error_fields("rename-project", &message),
-                );
-                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
-                return;
-            }
-            let Some(live) = port.as_ref() else {
-                let message = "当前会话未挂载权威工程，无法重命名".to_owned();
-                ui.set_rename_project_error(message.as_str().into());
-                let receipt = module_receipt(
-                    "rename-project",
-                    &module_error_fields("rename-project", &message),
-                );
-                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
-                return;
-            };
-            let Some(old_title) = live.with_project(|project| project.title.clone()) else {
-                let message = "权威会话已关闭，无法读取当前工程标题".to_owned();
-                ui.set_rename_project_error(message.as_str().into());
-                let receipt = module_receipt(
-                    "rename-project",
-                    &module_error_fields("rename-project", &message),
-                );
-                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
-                return;
-            };
-            if trimmed == old_title {
+            return;
+        }
+        let op = yeban_model::Op::SetTitle {
+            old_title,
+            new_title: trimmed.clone(),
+        };
+        match live.commit_ops(now_ms(), "重命名工程", vec![op]) {
+            Ok(_) => {
+                ui.set_project_title_explicit(true);
+                refresh_undo_window(&ui, live, true);
                 ui.set_rename_project_open(false);
                 ui.set_rename_project_error("".into());
                 ui.invoke_focus_shortcut_layer();
-                return;
+                let receipt = module_receipt(
+                    "rename-project",
+                    &["outcome=ok".to_owned(), format!("title={trimmed}")],
+                );
+                finish_module_receipt(&ui, &receipt, true, "rename-project", started);
             }
-            let op = yeban_model::Op::SetTitle {
-                old_title,
-                new_title: trimmed.clone(),
-            };
-            match live.commit_ops(now_ms(), "重命名工程", vec![op]) {
-                Ok(_) => {
-                    ui.set_project_title_explicit(true);
-                    refresh_undo_window(&ui, live, true);
-                    ui.set_rename_project_open(false);
-                    ui.set_rename_project_error("".into());
-                    ui.invoke_focus_shortcut_layer();
-                    let receipt = module_receipt(
-                        "rename-project",
-                        &["outcome=ok".to_owned(), format!("title={trimmed}")],
-                    );
-                    finish_module_receipt(&ui, &receipt, true, "rename-project", started);
-                }
-                Err(error) => {
-                    let message = format!("重命名被权威拒绝：{error}");
-                    ui.set_rename_project_error(message.as_str().into());
-                    let receipt = module_receipt(
-                        "rename-project",
-                        &module_error_fields("rename-project", &message),
-                    );
-                    finish_module_receipt(&ui, &receipt, false, "rename-project", started);
-                }
+            Err(error) => {
+                let message = format!("重命名被权威拒绝：{error}");
+                ui.set_rename_project_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "rename-project",
+                    &module_error_fields("rename-project", &message),
+                );
+                finish_module_receipt(&ui, &receipt, false, "rename-project", started);
             }
-        });
-    }
+        }
+    });
 }
 
 /// 工程信息对话框接线（T-FIX-2005986）。
@@ -35791,107 +35730,101 @@ pub fn wire_project_info(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.invoke_focus_project_info_dialog();
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_close_project_info(move || {
-            let ui = upgrade_ui!(weak);
+    on_ui!(ui, on_close_project_info, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_project_info_open(false);
+        ui.set_project_info_error("".into());
+        ui.invoke_focus_shortcut_layer();
+    });
+    on_ui!(ui, on_confirm_project_info, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        let started = std::time::Instant::now();
+        let new_author = ui.get_project_info_author().to_string().trim().to_owned();
+        let new_description = ui
+            .get_project_info_description()
+            .to_string()
+            .trim()
+            .to_owned();
+        let new_tags = parse_project_tags(ui.get_project_info_tags().as_str());
+        let Some(live) = port.as_ref() else {
+            let message = "当前会话未挂载权威工程，无法保存工程信息".to_owned();
+            ui.set_project_info_error(message.as_str().into());
+            let receipt = module_receipt(
+                "project-info",
+                &module_error_fields("project-info", &message),
+            );
+            finish_module_receipt(&ui, &receipt, false, "project-info", started);
+            return;
+        };
+        let Some((old_author, old_description, old_tags)) = live.with_project(|project| {
+            (
+                project.author.clone(),
+                project.metadata.description.clone(),
+                project.metadata.tags.clone(),
+            )
+        }) else {
+            let message = "权威会话已关闭，无法读取当前工程信息".to_owned();
+            ui.set_project_info_error(message.as_str().into());
+            let receipt = module_receipt(
+                "project-info",
+                &module_error_fields("project-info", &message),
+            );
+            finish_module_receipt(&ui, &receipt, false, "project-info", started);
+            return;
+        };
+        let mut ops = Vec::new();
+        if new_author != old_author {
+            ops.push(yeban_model::Op::SetAuthor {
+                old_author,
+                new_author: new_author.clone(),
+            });
+        }
+        if new_description != old_description {
+            ops.push(yeban_model::Op::SetDescription {
+                old_description,
+                new_description: new_description.clone(),
+            });
+        }
+        if new_tags != old_tags {
+            ops.push(yeban_model::Op::SetTags {
+                old_tags,
+                new_tags: new_tags.clone(),
+            });
+        }
+        if ops.is_empty() {
             ui.set_project_info_open(false);
             ui.set_project_info_error("".into());
             ui.invoke_focus_shortcut_layer();
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_confirm_project_info(move || {
-            let ui = upgrade_ui!(weak);
-            let started = std::time::Instant::now();
-            let new_author = ui.get_project_info_author().to_string().trim().to_owned();
-            let new_description = ui
-                .get_project_info_description()
-                .to_string()
-                .trim()
-                .to_owned();
-            let new_tags = parse_project_tags(ui.get_project_info_tags().as_str());
-            let Some(live) = port.as_ref() else {
-                let message = "当前会话未挂载权威工程，无法保存工程信息".to_owned();
-                ui.set_project_info_error(message.as_str().into());
-                let receipt = module_receipt(
-                    "project-info",
-                    &module_error_fields("project-info", &message),
-                );
-                finish_module_receipt(&ui, &receipt, false, "project-info", started);
-                return;
-            };
-            let Some((old_author, old_description, old_tags)) = live.with_project(|project| {
-                (
-                    project.author.clone(),
-                    project.metadata.description.clone(),
-                    project.metadata.tags.clone(),
-                )
-            }) else {
-                let message = "权威会话已关闭，无法读取当前工程信息".to_owned();
-                ui.set_project_info_error(message.as_str().into());
-                let receipt = module_receipt(
-                    "project-info",
-                    &module_error_fields("project-info", &message),
-                );
-                finish_module_receipt(&ui, &receipt, false, "project-info", started);
-                return;
-            };
-            let mut ops = Vec::new();
-            if new_author != old_author {
-                ops.push(yeban_model::Op::SetAuthor {
-                    old_author,
-                    new_author: new_author.clone(),
-                });
-            }
-            if new_description != old_description {
-                ops.push(yeban_model::Op::SetDescription {
-                    old_description,
-                    new_description: new_description.clone(),
-                });
-            }
-            if new_tags != old_tags {
-                ops.push(yeban_model::Op::SetTags {
-                    old_tags,
-                    new_tags: new_tags.clone(),
-                });
-            }
-            if ops.is_empty() {
+            return;
+        }
+        match live.commit_ops(now_ms(), "工程信息", ops) {
+            Ok(_) => {
+                refresh_undo_window(&ui, live, true);
                 ui.set_project_info_open(false);
                 ui.set_project_info_error("".into());
                 ui.invoke_focus_shortcut_layer();
-                return;
+                let receipt = module_receipt(
+                    "project-info",
+                    &[
+                        "outcome=ok".to_owned(),
+                        format!("author={new_author:?}"),
+                        format!("description_bytes={}", new_description.len()),
+                        format!("tags={}", new_tags.len()),
+                    ],
+                );
+                finish_module_receipt(&ui, &receipt, true, "project-info", started);
             }
-            match live.commit_ops(now_ms(), "工程信息", ops) {
-                Ok(_) => {
-                    refresh_undo_window(&ui, live, true);
-                    ui.set_project_info_open(false);
-                    ui.set_project_info_error("".into());
-                    ui.invoke_focus_shortcut_layer();
-                    let receipt = module_receipt(
-                        "project-info",
-                        &[
-                            "outcome=ok".to_owned(),
-                            format!("author={new_author:?}"),
-                            format!("description_bytes={}", new_description.len()),
-                            format!("tags={}", new_tags.len()),
-                        ],
-                    );
-                    finish_module_receipt(&ui, &receipt, true, "project-info", started);
-                }
-                Err(error) => {
-                    let message = format!("工程信息保存被权威拒绝：{error}");
-                    ui.set_project_info_error(message.as_str().into());
-                    let receipt = module_receipt(
-                        "project-info",
-                        &module_error_fields("project-info", &message),
-                    );
-                    finish_module_receipt(&ui, &receipt, false, "project-info", started);
-                }
+            Err(error) => {
+                let message = format!("工程信息保存被权威拒绝：{error}");
+                ui.set_project_info_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "project-info",
+                    &module_error_fields("project-info", &message),
+                );
+                finish_module_receipt(&ui, &receipt, false, "project-info", started);
             }
-        });
-    }
+        }
+    });
 }
 
 /// 工程标签的 GUI 编码：每行一个，去掉行首尾空白与空行，保留行内逗号与顺序。
@@ -36028,36 +35961,30 @@ pub fn wire_module_actions_with_shared(
             ui.invoke_focus_export_wav_dialog();
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_close_export_wav(move || {
-            let ui = upgrade_ui!(weak);
-            let was_open = ui.get_export_wav_open();
-            ui.set_export_wav_open(false);
-            if was_open {
-                ui.invoke_focus_shortcut_layer();
-            }
-        });
-    }
+    on_ui!(ui, on_close_export_wav, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        let was_open = ui.get_export_wav_open();
+        ui.set_export_wav_open(false);
+        if was_open {
+            ui.invoke_focus_shortcut_layer();
+        }
+    });
 
-    {
-        let weak = ui.as_weak();
-        ui.on_cancel_export_wav(move || {
-            let ui = upgrade_ui!(weak);
-            if cancel_wav_export() {
-                // 终局回写会覆盖这条；只表达「已收到取消」，⛔ 不提前说文件已停止。
-                ui.set_module_status_text("正在取消 WAV 导出…".into());
-                ui.set_module_status_succeeded(true);
-            } else {
-                // 竞态：worker 刚结束、终局回写还没到。清 UI 态并如实告知，不报错误。
-                ui.set_export_wav_exporting(false);
-                ui.set_export_wav_progress(-1);
-                ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
-                ui.set_toast_is_error(false);
-                ui.set_show_floating_toast(true);
-            }
-        });
-    }
+    on_ui!(ui, on_cancel_export_wav, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        if cancel_wav_export() {
+            // 终局回写会覆盖这条；只表达「已收到取消」，⛔ 不提前说文件已停止。
+            ui.set_module_status_text("正在取消 WAV 导出…".into());
+            ui.set_module_status_succeeded(true);
+        } else {
+            // 竞态：worker 刚结束、终局回写还没到。清 UI 态并如实告知，不报错误。
+            ui.set_export_wav_exporting(false);
+            ui.set_export_wav_progress(-1);
+            ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
+            ui.set_toast_is_error(false);
+            ui.set_show_floating_toast(true);
+        }
+    });
 
     // ------------------------------------------------------------ WAV 导出覆盖确认
     //
@@ -36126,21 +36053,18 @@ pub fn wire_module_actions_with_shared(
     // ⭐ `T-FIX-2006155`：对话框声道钮只上抛 "1" / "2"；非法值（只能来自
     // 直接调回调）响亮拒绝、⛔ 不静默回落立体声。合法值直接落属性，导出时
     // `parse_wav_export_options` 再校验一次（同一条闭合集）。
-    {
-        let weak = ui.as_weak();
-        ui.on_select_export_channels(move |requested: SharedString| {
-            let ui = upgrade_ui!(weak);
-            match parse_wav_export_channels_text(requested.as_str()) {
-                Ok(Some(channels)) => {
-                    ui.set_export_wav_channels(channels.to_string().into());
-                }
-                Ok(None) => {
-                    ui.set_export_wav_channels("2".into());
-                }
-                Err(reason) => report_notice(&ui, &reason, true),
+    on_ui!(ui, on_select_export_channels, as_weak weak, move |requested: SharedString| {
+        let ui = upgrade_ui!(weak);
+        match parse_wav_export_channels_text(requested.as_str()) {
+            Ok(Some(channels)) => {
+                ui.set_export_wav_channels(channels.to_string().into());
             }
-        });
-    }
+            Ok(None) => {
+                ui.set_export_wav_channels("2".into());
+            }
+            Err(reason) => report_notice(&ui, &reason, true),
+        }
+    });
     {
         let weak = ui.as_weak();
         let last_output = std::sync::Arc::clone(&last_output);
@@ -36175,36 +36099,33 @@ pub fn wire_module_actions_with_shared(
     // T-FIX-2005079：冲突横幅上的「打开分轨输出目录」——目录读点是
     // `STEMS_CONFLICT_DIR`（冲突失败臂写入的那一批实际目录），⛔ 不现场重推
     // `stems_output_dir()`。打开失败也响亮回报，并给出可手动到达的路径。
-    {
-        let weak = ui.as_weak();
-        ui.on_open_stems_output_directory(move || {
-            let ui = upgrade_ui!(weak);
-            let directory = STEMS_CONFLICT_DIR.lock().ok().and_then(|slot| slot.clone());
-            let Some(directory) = directory else {
-                report_notice(
-                    &ui,
-                    "还没有分轨落点冲突记录：先执行一次分轨导出，冲突后再从这里打开目录",
-                    true,
-                );
-                return;
-            };
-            match open_output_directory(&directory) {
-                Ok(()) => report_notice(
-                    &ui,
-                    &format!("已在系统文件管理器打开：{}", directory.display()),
-                    false,
+    on_ui!(ui, on_open_stems_output_directory, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        let directory = STEMS_CONFLICT_DIR.lock().ok().and_then(|slot| slot.clone());
+        let Some(directory) = directory else {
+            report_notice(
+                &ui,
+                "还没有分轨落点冲突记录：先执行一次分轨导出，冲突后再从这里打开目录",
+                true,
+            );
+            return;
+        };
+        match open_output_directory(&directory) {
+            Ok(()) => report_notice(
+                &ui,
+                &format!("已在系统文件管理器打开：{}", directory.display()),
+                false,
+            ),
+            Err(error) => report_notice(
+                &ui,
+                &format!(
+                    "打开分轨输出目录失败：{error}；请在文件管理器手动打开 {}",
+                    directory.display()
                 ),
-                Err(error) => report_notice(
-                    &ui,
-                    &format!(
-                        "打开分轨输出目录失败：{error}；请在文件管理器手动打开 {}",
-                        directory.display()
-                    ),
-                    true,
-                ),
-            }
-        });
-    }
+                true,
+            ),
+        }
+    });
 
     // ------------------------------------------------------------ 导出 WAV
     {
@@ -37083,19 +37004,16 @@ pub fn wire_module_actions_with_shared(
     // - feature 构建 ⇒ 走 CLI 同一份 `crate::export_als::export_project_to_file`。
     // ⛔ 不把 feature 升成默认，⛔ 不静默消失/静默失败。
     #[cfg(not(feature = "experimental-als-export"))]
-    {
-        let weak = ui.as_weak();
-        ui.on_export_als(move || {
-            let ui = upgrade_ui!(weak);
-            report_module_failure(
-                &ui,
-                "export-als",
-                "feature-not-compiled",
-                "导出 Ableton Live Set 没有开始：此版本不支持该导出（实验导出功能未编译）。请联系发行方获取支持该导出的版本。",
-                Some("reason=feature-not-compiled; feature=experimental-als-export; developer rebuild: cargo run -p yeban-app --features experimental-als-export"),
-            );
-        });
-    }
+    on_ui!(ui, on_export_als, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        report_module_failure(
+            &ui,
+            "export-als",
+            "feature-not-compiled",
+            "导出 Ableton Live Set 没有开始：此版本不支持该导出（实验导出功能未编译）。请联系发行方获取支持该导出的版本。",
+            Some("reason=feature-not-compiled; feature=experimental-als-export; developer rebuild: cargo run -p yeban-app --features experimental-als-export"),
+        );
+    });
     #[cfg(feature = "experimental-als-export")]
     {
         let weak = ui.as_weak();
@@ -37210,19 +37128,16 @@ pub fn wire_module_actions_with_shared(
     // `logic_bundle_directory` 补后缀；回执打印 report.directory（实际路径），
     // ⛔ 不打印用户输入的原值。
     #[cfg(not(feature = "experimental-logic-export"))]
-    {
-        let weak = ui.as_weak();
-        ui.on_export_logic(move || {
-            let ui = upgrade_ui!(weak);
-            report_module_failure(
-                &ui,
-                "export-logic",
-                "feature-not-compiled",
-                "导出 Logic Pro 工程没有开始：此版本不支持该导出（实验导出功能未编译）。请联系发行方获取支持该导出的版本。",
-                Some("reason=feature-not-compiled; feature=experimental-logic-export; developer rebuild: cargo run -p yeban-app --features experimental-logic-export"),
-            );
-        });
-    }
+    on_ui!(ui, on_export_logic, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        report_module_failure(
+            &ui,
+            "export-logic",
+            "feature-not-compiled",
+            "导出 Logic Pro 工程没有开始：此版本不支持该导出（实验导出功能未编译）。请联系发行方获取支持该导出的版本。",
+            Some("reason=feature-not-compiled; feature=experimental-logic-export; developer rebuild: cargo run -p yeban-app --features experimental-logic-export"),
+        );
+    });
     #[cfg(feature = "experimental-logic-export")]
     {
         let weak = ui.as_weak();
@@ -42669,83 +42584,79 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 
     // ---- 选中音符的通道步进（右键菜单「通道 +1 / -1」）----------------------
-    {
-        let weak = ui.as_weak();
-        let port = Rc::clone(port);
-        ui.on_note_channel_step(move |step: i32| {
-            let ui = try_upgrade_ui!(weak);
-            if step == 0 {
-                return;
-            }
-            if !port.has_project() {
-                return;
-            }
-            let selected: Vec<String> = {
-                use slint::Model as _;
-                ui.get_selected_ulids()
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            };
-            if selected.is_empty() {
-                ui.set_roll_edit_status("先选中音符，再改通道".into());
-                return;
-            }
-            let Some(ops) = port.with_project(|project| {
-                let mut ops = Vec::new();
-                for raw in &selected {
-                    let Ok(note_id) = raw.parse::<yeban_model::EntityId>() else {
-                        continue;
-                    };
-                    let Some((clip_id, track_id, _)) = note_identity_for(project, note_id) else {
-                        continue;
-                    };
-                    let Some(Some(note)) = project
-                        .clip_pool
-                        .get(&clip_id)
-                        .and_then(|entry| entry.content.notes())
-                        .map(|notes| notes.get(&note_id))
-                    else {
-                        continue;
-                    };
-                    let current = i32::from(note.channel.unwrap_or(0));
-                    let next = (current + step).clamp(0, 15);
-                    let Ok(next) = u8::try_from(next) else {
-                        continue;
-                    };
-                    if note.channel == Some(next) {
-                        continue;
-                    }
-                    // 模型没有单独的 channel 变体：Delete+Add 同 id 一步批，只改 channel 一个字段。
-                    let mut changed = note.clone();
-                    changed.channel = Some(next);
-                    ops.push(yeban_model::Op::DeleteNote {
-                        track_id,
-                        clip_id,
-                        note_id,
-                        previous_note: note.clone(),
-                    });
-                    ops.push(yeban_model::Op::AddNote {
-                        track_id,
-                        clip_id,
-                        note: changed,
-                    });
+    on_ui!(ui, on_note_channel_step, as_weak weak, port, move |step: i32| {
+        let ui = try_upgrade_ui!(weak);
+        if step == 0 {
+            return;
+        }
+        if !port.has_project() {
+            return;
+        }
+        let selected: Vec<String> = {
+            use slint::Model as _;
+            ui.get_selected_ulids()
+                .iter()
+                .map(|id| id.to_string())
+                .collect()
+        };
+        if selected.is_empty() {
+            ui.set_roll_edit_status("先选中音符，再改通道".into());
+            return;
+        }
+        let Some(ops) = port.with_project(|project| {
+            let mut ops = Vec::new();
+            for raw in &selected {
+                let Ok(note_id) = raw.parse::<yeban_model::EntityId>() else {
+                    continue;
+                };
+                let Some((clip_id, track_id, _)) = note_identity_for(project, note_id) else {
+                    continue;
+                };
+                let Some(Some(note)) = project
+                    .clip_pool
+                    .get(&clip_id)
+                    .and_then(|entry| entry.content.notes())
+                    .map(|notes| notes.get(&note_id))
+                else {
+                    continue;
+                };
+                let current = i32::from(note.channel.unwrap_or(0));
+                let next = (current + step).clamp(0, 15);
+                let Ok(next) = u8::try_from(next) else {
+                    continue;
+                };
+                if note.channel == Some(next) {
+                    continue;
                 }
-                ops
-            }) else {
-                return;
-            };
-            if ops.is_empty() {
-                ui.set_roll_edit_status("通道已到 0..=15 边界（或音符已不存在）".into());
-                return;
+                // 模型没有单独的 channel 变体：Delete+Add 同 id 一步批，只改 channel 一个字段。
+                let mut changed = note.clone();
+                changed.channel = Some(next);
+                ops.push(yeban_model::Op::DeleteNote {
+                    track_id,
+                    clip_id,
+                    note_id,
+                    previous_note: note.clone(),
+                });
+                ops.push(yeban_model::Op::AddNote {
+                    track_id,
+                    clip_id,
+                    note: changed,
+                });
             }
-            if port.commit_ops(now_ms(), "set note channel", ops).is_err() {
-                report_rejected(&ui, "音符通道");
-                return;
-            }
-            refresh_undo_window(&ui, &port, true);
-        });
-    }
+            ops
+        }) else {
+            return;
+        };
+        if ops.is_empty() {
+            ui.set_roll_edit_status("通道已到 0..=15 边界（或音符已不存在）".into());
+            return;
+        }
+        if port.commit_ops(now_ms(), "set note channel", ops).is_err() {
+            report_rejected(&ui, "音符通道");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
 }
 
 /// 框选命中（ISS-MWTFLI5C-10E44F）：矩形与音符矩形**相交**即命中（rubberband 口径），
