@@ -2606,6 +2606,10 @@ export component MainWindow inherits Window {
                     if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
                     if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }
                     if (root.humanize-open) { root.humanize-open = false; return accept; }
+                    // T-FIX-2014289：鼓机步进网格是鼓机生成面板的子面板（从其内部打开、
+                    // 画在其上），Esc 先收它、第二次 Esc 再收鼓机生成面板；与 × 按钮
+                    // 共用 close-drum-pattern 回调（关面板并把焦点还给鼓机生成面板）。
+                    if (root.drum-pattern-open) { root.close-drum-pattern(); return accept; }
                     if (root.drum-gen-open) { root.drum-gen-open = false; return accept; }
                     if (root.sound-library-open) { root.sound-library-open = false; return accept; }
                     // T-FIX-2005047：缺音源「智能下载」对话框（T-FIX-2005008）压在救援面板
