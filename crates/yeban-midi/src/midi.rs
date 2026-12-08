@@ -1436,7 +1436,8 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
         return Err(MidiError::InvalidPpq(ppq));
     }
 
-    let mut notes = Vec::new();
+    let estimated_notes: usize = smf.tracks.iter().map(Vec::len).sum::<usize>() / 2;
+    let mut notes = Vec::with_capacity(estimated_notes);
     let mut tempos = Vec::new();
     let mut aux_events = MidiAuxEventCounts::default();
     let mut lyrics = Vec::new();
@@ -1452,10 +1453,10 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     let mut pitch_bends = Vec::new();
     let mut control_changes = Vec::new();
     let mut end_tick = 0u64;
+    let mut open = OpenNoteTable::new();
     for (track_index, track) in smf.tracks.iter().enumerate() {
         let mut tick = 0u64;
         let mut bend_ranges = [BendRangeState::default(); 16];
-        let mut open: Vec<(u8, u8, u64, u8)> = Vec::new();
         for event in track {
             tick += u64::from(event.delta.as_int());
             match event.kind {
@@ -1468,7 +1469,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                             if vel == 0 {
                                 close_note(&mut open, &mut notes, track_index, channel, key, tick)?;
                             } else {
-                                open.push((channel, key, tick, vel));
+                                open.push(channel, key, tick, vel);
                             }
                         }
                         MidiMessage::NoteOff { key, .. } => {
@@ -1645,13 +1646,13 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                 },
             }
         }
-        if let Some(&(_, key, start_tick, _)) = open.first() {
+        if let Some((start_tick, key)) = open.first_unclosed() {
             return Err(MidiError::UnclosedNote { start_tick, key });
         }
         end_tick = end_tick.max(tick);
     }
 
-    notes.sort_by_key(|note| note.key());
+    notes.sort_unstable_by_key(|note| note.key());
     lyrics.sort_by(|left, right| {
         left.tick
             .cmp(&right.tick)
@@ -1680,22 +1681,87 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     })
 }
 
-/// 关掉一个已开启的音符 (后开先关)。
+struct OpenNoteTable {
+    top: Box<[Option<(u64, u8)>; 2048]>,
+    overflow: Vec<(u16, u64, u8)>,
+    count: usize,
+}
+
+impl OpenNoteTable {
+    fn new() -> Self {
+        Self {
+            top: Box::new([None; 2048]),
+            overflow: Vec::new(),
+            count: 0,
+        }
+    }
+
+    #[inline]
+    fn slot(channel: u8, key: u8) -> usize {
+        (usize::from(channel & 0x0F) << 7) | usize::from(key & 0x7F)
+    }
+
+    #[inline]
+    fn push(&mut self, channel: u8, key: u8, tick: u64, vel: u8) {
+        let idx = Self::slot(channel, key);
+        if let Some((prev_tick, prev_vel)) = self.top[idx].replace((tick, vel)) {
+            self.overflow.push((idx as u16, prev_tick, prev_vel));
+        }
+        self.count += 1;
+    }
+
+    #[inline]
+    fn pop(&mut self, channel: u8, key: u8) -> Option<(u64, u8)> {
+        let idx = Self::slot(channel, key);
+        let popped = self.top[idx].take()?;
+        self.count -= 1;
+        if !self.overflow.is_empty()
+            && let Some(pos) = self
+                .overflow
+                .iter()
+                .rposition(|&(s, _, _)| usize::from(s) == idx)
+        {
+            let (_, prev_tick, prev_vel) = self.overflow.remove(pos);
+            self.top[idx] = Some((prev_tick, prev_vel));
+        }
+        Some(popped)
+    }
+
+    fn first_unclosed(&self) -> Option<(u64, u8)> {
+        if self.count == 0 {
+            return None;
+        }
+        let mut best: Option<(u64, u8)> = None;
+        for (idx, entry) in self.top.iter().enumerate() {
+            if let Some((tick, _)) = *entry {
+                let key = (idx & 0x7F) as u8;
+                if best.is_none_or(|(bt, _)| tick < bt) {
+                    best = Some((tick, key));
+                }
+            }
+        }
+        for &(slot, tick, _) in &self.overflow {
+            let key = (slot & 0x7F) as u8;
+            if best.is_none_or(|(bt, _)| tick < bt) {
+                best = Some((tick, key));
+            }
+        }
+        best
+    }
+}
+
+/// 关掉一个已开启的音符 (后开先关，$O(1)$ 通道×音高桶索引)。
 fn close_note(
-    open: &mut Vec<(u8, u8, u64, u8)>,
+    open: &mut OpenNoteTable,
     notes: &mut Vec<ParsedNote>,
     track: usize,
     channel: u8,
     key: u8,
     tick: u64,
 ) -> Result<(), MidiError> {
-    let Some(index) = open
-        .iter()
-        .rposition(|&(open_channel, open_key, _, _)| open_channel == channel && open_key == key)
-    else {
+    let Some((start_tick, velocity)) = open.pop(channel, key) else {
         return Err(MidiError::UnmatchedNoteOff { tick, key });
     };
-    let (_, _, start_tick, velocity) = open.remove(index);
     notes.push(ParsedNote {
         track,
         channel,
