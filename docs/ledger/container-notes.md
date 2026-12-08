@@ -31,9 +31,9 @@
 | [`../../crates/yeban-model/src/container/path.rs`](../../crates/yeban-model/src/container/path.rs) | `MUST-GATE-006` | `normalize_entry_name`：纯语法层规范化判定（**接受 == 原样，拒绝 == 报错**，绝不静默重写） |
 | [`../../crates/yeban-model/src/container/crc32.rs`](../../crates/yeban-model/src/container/crc32.rs) | `ARCH-SEC-003` | CRC-32/ISO-HDLC 查表实现（`const fn` 编译期建表，零初始化、零分配） |
 | [`../../crates/yeban-model/src/lib.rs`](../../crates/yeban-model/src/lib.rs) | — | 一行 `pub mod container;` + 6 个再导出（本线对该文件只有这一处改动） |
-| [`../../crates/yeban-model/tests/container_adversarial.rs`](../../crates/yeban-model/tests/container_adversarial.rs) | `MUST-GATE-006`、`MUST-GATE-007` | 对抗性判据 61 条（Zip-Slip 23 / 炸弹 13 / 结构畸形 25） |
-| [`../../crates/yeban-model/tests/container_roundtrip.rs`](../../crates/yeban-model/tests/container_roundtrip.rs) | `ARCH-SEC-003`、`ARCH-DET-001` | 正向判据 31 条（往返、确定性、§5.3 布局、CAS 完整性、`proptest` 属性测试、`unzip` 互操作） |
-| [`../../crates/yeban-model/tests/container_support/mod.rs`](../../crates/yeban-model/tests/container_support/mod.rs) | — | 共用夹具：写出合法容器 → **只改一个字段** → 得到恶意归档（保证变红可归因） |
+| ``../../crates/yeban-model/tests/container_adversarial.rs`` | `MUST-GATE-006`、`MUST-GATE-007` | 对抗性判据 61 条（Zip-Slip 23 / 炸弹 13 / 结构畸形 25） |
+| ``../../crates/yeban-model/tests/container_roundtrip.rs`` | `ARCH-SEC-003`、`ARCH-DET-001` | 正向判据 31 条（往返、确定性、§5.3 布局、CAS 完整性、`proptest` 属性测试、`unzip` 互操作） |
+| ``../../crates/yeban-model/tests/container_support/mod.rs`` | — | 共用夹具：写出合法容器 → **只改一个字段** → 得到恶意归档（保证变红可归因） |
 
 **没有新增任何依赖。** `serde` / `serde_json` / `sha2` / `thiserror` / `ulid` 都是 `yeban-model` 已有的；
 本线**明确拒绝**了引入 `zip` / `flate2`（见 §2 的裁决）。没有 `TODO(hoist)`。

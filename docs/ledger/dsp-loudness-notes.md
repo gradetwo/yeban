@@ -605,7 +605,7 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 | [`crates/yeban-dsp/src/meter.rs`](../../crates/yeban-dsp/src/meter.rs) | 改写 | 真峰值 4× → 8×（+16× 可选）：核表替换、API 形状、11 条判据 |
 | [`crates/yeban-dsp/src/loudness.rs`](../../crates/yeban-dsp/src/loudness.rs) | 改写 + 新增 | 五档 K 加权系数与推导记录、192 kHz 标定增益、`GatedLoudness`（门限积分 + 瞬时/短时）、12 条判据、2 条判据显式改写 |
 | [`crates/yeban-dsp/src/lib.rs`](../../crates/yeban-dsp/src/lib.rs) | 改写 | 模块地图表述：`meter` 4×→8×/16× 真峰值、`loudness` 五档 K 加权 + 门限积分 LUFS（+2/−2） |
-| [`crates/yeban-dsp/tests/loudness_true_peak.rs`](../../crates/yeban-dsp/tests/loudness_true_peak.rs) | **新增** | 公开面端到端口径（3 条） |
+| ``crates/yeban-dsp/tests/loudness_true_peak.rs`` | **新增** | 公开面端到端口径（3 条） |
 | `docs/ledger/dsp-loudness-notes.md` | **新增** | 本台账 |
 | `crates/yeban-dsp/Cargo.toml` | **未改（本线当时）** | 本线零新增依赖；现行已改（后线新增 4 依赖，见 §1 注记） |
 | `Cargo.toml` / `Cargo.lock` / `.github/**` / `scripts/**` / `deny.toml` / `docs/adr/**` / 其它 `crates/**` | **未改** | 纪律要求（本线不碰共享文件与别人的地盘） |

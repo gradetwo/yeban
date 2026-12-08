@@ -51,10 +51,10 @@ Windows 的 `LockFileEx` 是**强制**字节区间锁 ⇒ "持锁后再去读 `.
 | :--- | :--- | :--- |
 | [`../../crates/yeban-mcp/src/domain/store.rs`](../../crates/yeban-mcp/src/domain/store.rs) | `ARCH-SEC-003`、`ARCH-SEC-004`、`ARCH-OPS-002`、`MUST-GATE-006/007` | `load_project`（ZIP 魔数判定：容器优先 / 裸 JSON 兼容；**`ProjectFormat` 与裸 JSON 分支已于 2026-10-04 由 `mcp-no-compat` 按 D43 删除**）、`LoadedProject`、`container_bytes`（工程 + DAG + CAS 池 → 容器字节）、`ContainerRejection` 五分类 + `container_fault`（45 个容器错误 → `IO_ERROR` 的唯一映射）、`write_project_atomic` 入参 `&str → &[u8]`（协议不变） |
 | [`../../crates/yeban-mcp/src/domain/mod.rs`](../../crates/yeban-mcp/src/domain/mod.rs) | `MCP-TOOL-001/002`、`ARCH-OPS-002`、`ARCH-SEC-003` | `Active` 增会话 CAS 池 `assets: BTreeMap<AssetHash, Vec<u8>>`；`Plan::Open(Box<OpenRequest>)` 携带形态/历史/资产；`Plan::Save.bytes: Vec<u8>`（容器字节）；`reset_history(SessionSeed)` 恢复 `history.dag`；`Domain::{put_asset, asset, asset_hashes, asset_count}`；`Plan::planned_commit_count`（预览不再用 `+1` 近似历史恢复） |
-| [`../../crates/yeban-mcp/tests/container_store.rs`](../../crates/yeban-mcp/tests/container_store.rs) | `ARCH-SEC-003/004`、`ARCH-OPS-002`、`MUST-GATE-006/007`、`MODEL-AST-007` | **16 条端到端判据**（§5） |
-| [`../../crates/yeban-mcp/tests/tools_e2e.rs`](../../crates/yeban-mcp/tests/tools_e2e.rs) | `ARCH-SEC-004`、`MCP-TOOL-002` | **2 条既有判据按新语义改写**（见 §2.6，公开改写、不是静默变绿） |
+| ``../../crates/yeban-mcp/tests/container_store.rs`` | `ARCH-SEC-003/004`、`ARCH-OPS-002`、`MUST-GATE-006/007`、`MODEL-AST-007` | **16 条端到端判据**（§5） |
+| ``../../crates/yeban-mcp/tests/tools_e2e.rs`` | `ARCH-SEC-004`、`MCP-TOOL-002` | **2 条既有判据按新语义改写**（见 §2.6，公开改写、不是静默变绿） |
 | [`../../crates/yeban-mcp/src/domain/lock.rs`](../../crates/yeban-mcp/src/domain/lock.rs) | `ARCH-SEC-001`、`MUST-GATE-008` | **Windows 跨平台缺陷修复**：`LockGuard` 携带自己写入的元数据（`guard.holder()`）；`LockError::WouldBlock` 携带**加锁前**读到的 `LockFileSnapshot`；`read_metadata` 不再 panic（"读不到"是**平台事实**）；新增 `Domain::lock_holder()` |
-| [`../../crates/yeban-mcp/tests/lock_advisory.rs`](../../crates/yeban-mcp/tests/lock_advisory.rs) | `MUST-GATE-008` | **2 条既有判据**改为从守卫读元数据（磁盘读取收进 `#[cfg(unix)]`）+ **1 条新的平台感知判据**（§5.3） |
+| ``../../crates/yeban-mcp/tests/lock_advisory.rs`` | `MUST-GATE-008` | **2 条既有判据**改为从守卫读元数据（磁盘读取收进 `#[cfg(unix)]`）+ **1 条新的平台感知判据**（§5.3） |
 
 **改动到的共享文件**：**无**。根 `Cargo.toml`、`.github/**`、`scripts/**`、`deny.toml`、
 `docs/DEVELOPMENT_LEDGER.md`、`docs/adr/**`、`docs/YEBAN_*.md`、`schemas/**`、其它 `crates/**`、
@@ -266,7 +266,7 @@ ZIP64 / 多卷 / 缺件 / 容器内坏 JSON）、版本门与 `validate()` 的�
 
 ## 5. 判据清单（16 条）与注入实验（5 次）
 
-### 5.1 判据（全部在 [`tests/container_store.rs`](../../crates/yeban-mcp/tests/container_store.rs)）
+### 5.1 判据（全部在 ``tests/container_store.rs``）
 
 | # | 判据 | 钉住的事实 |
 | :--- | :--- | :--- |

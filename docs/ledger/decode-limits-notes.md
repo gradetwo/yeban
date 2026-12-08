@@ -315,7 +315,7 @@ CI 专属的集成判据（C56–C72）与注入 ①/③ **共享同一个** `ch
 | [`crates/yeban-decode/src/asset.rs`](../../crates/yeban-decode/src/asset.rs) | +11 / −5 | `import_path` 走 `budget` |
 | [`crates/yeban-decode/src/propcheck.rs`](../../crates/yeban-decode/src/propcheck.rs) | +28 / −5 | 预算包络属性 + 内存上界 + 尺寸换算不回绕 |
 | [`crates/yeban-decode/src/lib.rs`](../../crates/yeban-decode/src/lib.rs) | +22 / −9 | 上限口径表改写 + 新入口 re-export |
-| [`crates/yeban-decode/tests/pcm_budget.rs`](../../crates/yeban-decode/tests/pcm_budget.rs) | +238 / −0 | **新增**：8 条集成判据（含上游签名核对） |
+| ``crates/yeban-decode/tests/pcm_budget.rs`` | +238 / −0 | **新增**：8 条集成判据（含上游签名核对） |
 
 **第 2 个提交（本文件）**：[`docs/ledger/decode-limits-notes.md`](decode-limits-notes.md)，
 只改 `docs/ledger/**`（按 L23/L26 与代码提交分开推送）；本文不在此处自报精确行数，行数以 `wc -l` 为准。
