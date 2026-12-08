@@ -51,7 +51,7 @@ L'ordre d'insertion de rendu hors ligne / morceau entier est :
 \end{tikzpicture}
 \end{center}
 
-C'est la chaîne de rendu hors ligne, et non la chaîne en temps réel : le pool d'insertion de `rt.rs` du moteur en temps réel ne relie actuellement que la bande de canal, le délai d'échantillonnage, la réverbération et la convolution ; la saturation de bande, le délai ping-pong, ainsi que la famille transitoire, broyage, écrêtage et bruit ne s'exécutent que dans le rendu hors ligne / morceau entier. En d'autres termes, « ce que vous entendez en temps réel » et « ce que vous exportez » peut ne pas être la même coloration ; n'utilisez pas de surveillance en temps réel pour juger le timbre exporté.
+C'est la chaîne de rendu hors ligne, et non la chaîne en temps réel : le pool d'insertion de `rt.rs` du moteur en temps réel relie actuellement la bande de canal, le délai d'échantillonnage, la réverbération, la convolution, la saturation de bande, le délai ping-pong et le slot CLAP externe ; seuls le transitoire, le broyage, l'écrêtage et le bruit ne s'exécutent que dans le rendu hors ligne / morceau entier. En d'autres termes, « ce que vous entendez en temps réel » et « ce que vous exportez » peut ne pas être la même coloration sur le transitoire, le broyage, l'écrêtage et le bruit ; n'utilisez pas de surveillance en temps réel pour juger le timbre exporté de ces quatre-là.
 
 \section{Saturation de bande}
 
@@ -80,7 +80,7 @@ Paramètre & Signification & Plage & Défaut \\
 \label{tab:tape-params}
 \end{table}
 
-La courbe de saturation est `pade_tanh(g·x)/g`, avec un gain de petit signal d'environ 1 ; `tape_trim_db` compense la perte de niveau après la saturation, et non « pousser encore le drive ». `tape_hf_hz` ne comprime que les hautes fréquences du chemin humide ; poussé à 20 kHz, il équivaut à contourner cet étage de passe-bas ; il ne change pas la quantité de drive.
+La courbe de saturation est `y_sat = [pade_tanh(g·(x+tape_asym))/g − pade_tanh(g·tape_asym)/g] / pade_tanh'(g·tape_asym)` avec `g = 1+9·drive` ; quand `tape_asym = 0`, elle se réduit à `pade_tanh(g·x)/g`, avec un gain de petit signal d'environ 1 ; `tape_trim_db` compense la perte de niveau après la saturation, et non « pousser encore le drive ». `tape_hf_hz` ne comprime que les hautes fréquences du chemin humide ; poussé à 20 kHz, il équivaut à contourner cet étage de passe-bas ; il ne change pas la quantité de drive.
 
 `tape_asym > 0` produit des harmoniques paires, la source du « chaud », mais seulement lorsque l'étage est construit ; il ne modifie que la répartition des harmoniques, pas le gain de petit signal (déjà normalisé selon la pente au point de fonctionnement) ; dans une combinaison de drive extrême et d'asymétrie, la normalisation est plafonnée à +18 dB (pente minimale 1/8), le niveau chute, et c'est alors qu'il faut compenser avec `tape_trim_db`. `tape_wow` / `tape_flutter` sont le pleurage et le scintillement du transport : ils modulent l'ensemble du signal (le sec compris), pas un délai modulé de style chorus seulement humide. Leur phase et leur dérive sont des fonctions pures de `(graine, trame)`, de sorte que la même graine donne un rendu bit à bit identique. L'étage de bande a un délai aller-retour de suréchantillonnage de 31 échantillons, dérivé par le moteur hors ligne de la latence déclarée par l'étage de bande lui-même et pris en compte dans le PDC ; il n'est pas écrit dans la déclaration de latence de l'appareil du modèle (ADR-0078).
 
@@ -183,7 +183,7 @@ Vibrato & Non fourni comme effet séparé & La modulation de hauteur / de délai
 \label{tab:modulation-gaps}
 \end{table}
 
-Les effets VST3 tiers sont une autre voie : le panneau de plugins peut scanner et charger des effets, et lors du rendu hors ligne, le premier effet lié non contourné l'emporte. Ils ne font pas partie des « effets intégrés de Yeban » et ne s'exécutent pas en lecture en temps réel ; ce chapitre ne compte pas les plugins tiers dans la liste des effets intégrés.
+Les effets VST3 tiers sont une autre voie : le panneau de plugins peut scanner et charger des effets, et lors du rendu hors ligne, le premier effet lié non contourné l'emporte ; la lecture / pré-écoute en temps réel du morceau entier exécute ce même premier effet en direct. Ils ne font pas partie des « effets intégrés de Yeban » ; ce chapitre ne compte pas les plugins tiers dans la liste des effets intégrés.
 
 \section{Comment utiliser et écouter}
 
@@ -208,8 +208,8 @@ Les effets VST3 tiers sont une autre voie : le panneau de plugins peut scanner e
 \item \textbf{Prendre le \texttt{filter\_drive} de la bande de canal pour une saturation d'échantillonneur.} Il ne s'applique pas aux pistes d'échantillonneur ; utilisez la bande pour saturer un échantillonneur.
 \item \textbf{Prendre le wow / flutter de bande pour un chorus.} Il module l'ensemble du signal (le sec compris), pas un délai modulé seulement humide.
 \item \textbf{Prendre le broyeur par défaut pour transparent.} 16 bits / 1 / 0 modifie encore les bits de poids faible ; si l'appareil est projeté, la sortie change.
-\item \textbf{Juger la coloration à l'écoute en temps réel.} Le moteur en temps réel ne relie que la bande de canal, le délai d'échantillonnage, la réverbération et la convolution ; la coloration finale de la saturation de bande, du délai ping-pong, du transitoire, du broyage, de l'écrêtage et du bruit est fixée par l'exportation hors ligne.
-\item \textbf{Compter les effets VST3 tiers dans la liste des effets intégrés.} Ce sont des plugins, exécutés hors ligne, le premier l'emporte ; ce n'est pas la même entrée que les appareils intégrés.
+\item \textbf{Juger la coloration à l'écoute en temps réel.} Le moteur en temps réel relie la bande de canal, le délai d'échantillonnage, la réverbération, la convolution, la saturation de bande, le délai ping-pong et le slot CLAP externe ; la coloration finale du transitoire, du broyage, de l'écrêtage et du bruit est fixée par l'exportation hors ligne.
+\item \textbf{Compter les effets VST3 tiers dans la liste des effets intégrés.} Ce sont des plugins, exécutés hors ligne et en lecture / pré-écoute en temps réel du morceau entier, le premier l'emporte ; ce n'est pas la même entrée que les appareils intégrés.
 \end{itemize}
 
 \section{Exercice}

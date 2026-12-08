@@ -69,13 +69,13 @@ A ordem de inserts da renderização offline/da música inteira é:
 \end{center}
 
 Esta é a cadeia de renderização offline, não a cadeia em tempo real: o
-motor em tempo real, em \texttt{insert.rs}, hoje liga apenas parte dos
-estágios — channel strip, fita, delay de sample, reverb/convolução/delay —
+motor em tempo real, em \texttt{rt.rs}, hoje liga os estágios channel strip, fita, delay de sample,
+reverb/convolução, delay ping-pong e o slot CLAP externo —
 enquanto transiente, crusher, clipper e ruído existem apenas na
 renderização offline/da música inteira. Em outras palavras, ``o que você
 ouve em tempo real'' e ``o que você exporta'' podem não ter a mesma
-coloração; não use a monitoração em tempo real para julgar o timbre
-exportado.
+coloração em transiente, crusher, clipper e ruído; não use a monitoração
+em tempo real para julgar o timbre exportado desses quatro.
 
 \section{Saturação de fita}
 
@@ -107,7 +107,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \label{tab:tape-params}
 \end{table}
 
-A curva é \texttt{pade\_tanh(g·x)/g}; o ganho de pequenos sinais é cerca
+A curva é \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} com \texttt{g = 1+9·drive}; quando \texttt{tape\_asym = 0}, ela se reduz a \texttt{pade\_tanh(g·x)/g}. O ganho de pequenos sinais é cerca
 de 1. \texttt{tape\_trim\_db} compensa a perda de nível pós-saturação, e
 não é ``mais drive''. \texttt{tape\_hf\_hz} passa-baixas apenas o caminho
 molhado; 20 kHz desvia esse passa-baixas e não muda o drive.
@@ -236,9 +236,10 @@ Vibrato & Não oferecido como efeito separado & A modulação de altura/delay n�
 
 Efeitos VST3 de terceiros são outro caminho: o painel de plug-ins pode
 escanear e carregar efeitos, e a renderização offline executa o primeiro
-efeito vinculado que não esteja em bypass. Eles não são ``efeitos
-embutidos do Yeban'' e não executam na reprodução em tempo real; este
-capítulo não conta plug-ins de terceiros como embutidos.
+efeito vinculado que não esteja em bypass; a reprodução/prévia em tempo
+real da música inteira executa esse mesmo primeiro efeito ao vivo. Eles
+não são ``efeitos embutidos do Yeban''; este capítulo não conta plug-ins
+de terceiros como embutidos.
 
 \section{Como usar e ouvir}
 
@@ -293,8 +294,9 @@ capítulo não conta plug-ins de terceiros como embutidos.
         em tempo real liga apenas parte dos estágios; o timbre final de
         transiente/crusher/clipper/ruído é definido pela exportação offline.
   \item \textbf{Contar efeitos VST3 de terceiros como embutidos.} São um
-        caminho de plug-in, executam offline, o primeiro vence; não é a
-        mesma entrada dos dispositivos embutidos.
+        caminho de plug-in, executam offline e na reprodução/prévia em
+        tempo real da música inteira, o primeiro vence; não é a mesma
+        entrada dos dispositivos embutidos.
 \end{itemize}
 
 \section{Exercício}

@@ -51,7 +51,7 @@ The offline/full-song render insert order is:
 \end{tikzpicture}
 \end{center}
 
-This is the offline render chain, not the real-time chain: the real-time engine's `rt.rs` insert pools currently wire only the channel strip, sample delay, reverb, and convolution; tape saturation, ping-pong delay, and transient, crusher, clipper, and noise exist only in offline/full-song rendering. In other words, "what you hear in real time" and "what you export" are not the same coloration; do not use real-time monitoring to judge the exported timbre.
+This is the offline render chain, not the real-time chain: the real-time engine's `rt.rs` insert pools currently wire the channel strip, sample delay, reverb, convolution, tape saturation, ping-pong delay, and the external CLAP slot; transient, crusher, clipper, and noise exist only in offline/full-song rendering. In other words, "what you hear in real time" and "what you export" are not the same coloration on transient, crusher, clipper, and noise; do not use real-time monitoring to judge the exported timbre of those four.
 
 \section{Tape saturation}
 
@@ -80,7 +80,7 @@ Parameter & Meaning & Range & Default \\
 \label{tab:tape-params}
 \end{table}
 
-The curve is `pade_tanh(g·x)/g`; small-signal gain is about 1. `tape_trim_db` compensates the post-saturation level loss, not "more drive". `tape_hf_hz` low-passes only the wet path; 20 kHz bypasses that low-pass and does not change drive.
+The curve is `y_sat = [pade_tanh(g·(x+tape_asym))/g − pade_tanh(g·tape_asym)/g] / pade_tanh'(g·tape_asym)` with `g = 1+9·drive`; when `tape_asym = 0` it reduces to `pade_tanh(g·x)/g`. Small-signal gain is about 1. `tape_trim_db` compensates the post-saturation level loss, not "more drive". `tape_hf_hz` low-passes only the wet path; 20 kHz bypasses that low-pass and does not change drive.
 
 `tape_asym > 0` produces even harmonics, the source of "warmth", but only when the stage is built; it only changes the harmonic distribution, not the small-signal level (the operating-point slope is normalised out). At extreme drive plus asymmetry the normalisation caps at +18 dB (slope floor 1/8); the level does drop there, which is when trim is needed. `tape_wow` / `tape_flutter` are transport wow and flutter: they modulate the whole signal (dry included), not a chorus-style wet-only modulated delay. Their phase and drift are pure functions of `(seed, frame)`, so the same seed renders bit-identically. The tape stage has 31 samples of oversampling round-trip latency, derived by the offline renderer from the tape stage's own reported latency and included in PDC; it is not written into the model's device-latency declaration (ADR-0078).
 
@@ -186,7 +186,7 @@ Vibrato & Not provided as a separate effect & Pitch/delay modulation is not in t
 \label{tab:modulation-gaps}
 \end{table}
 
-Third-party VST3 effects are another path: the plugin panel can scan and load effects, and offline rendering executes the first non-bypassed bound effect. They are not "built-in Yeban effects" and do not execute in real-time playback; this chapter does not count third-party plugins as built-ins.
+Third-party VST3 effects are another path: the plugin panel can scan and load effects, and offline rendering executes the first non-bypassed bound effect; real-time full-song playback/preview executes that same first effect live. They are not "built-in Yeban effects"; this chapter does not count third-party plugins as built-ins.
 
 \section{How to use and listen}
 
@@ -211,8 +211,8 @@ Third-party VST3 effects are another path: the plugin panel can scan and load ef
   \item \textbf{Treating the channel strip's \texttt{filter\_drive} as sampler saturation.} It *does* apply to sampler tracks (via the insert chain); tape is merely the first choice for musical saturation, and the synth-voice `drive` is what sampler tracks never read.
   \item \textbf{Treating tape wow/flutter as chorus.} It modulates the whole signal (dry included), not a wet-only modulated delay.
   \item \textbf{Treating the crusher default as transparent.} 16 bit / 1 / 0 still changes low bits; if the device is projected, the output changes.
-  \item \textbf{Judging coloration by real-time monitoring.} The real-time engine wires only the channel strip, sample delay, reverb, and convolution; final timbre of tape saturation, ping-pong delay, transient, crusher, clipper, and noise is defined by offline export.
-  \item \textbf{Counting third-party VST3 effects as built-ins.} They are a plugin path, execute offline, first-one-wins; not the same entry as built-in devices.
+  \item \textbf{Judging coloration by real-time monitoring.} The real-time engine wires the channel strip, sample delay, reverb, convolution, tape saturation, ping-pong delay, and the external CLAP slot; final timbre of transient, crusher, clipper, and noise is defined by offline export.
+  \item \textbf{Counting third-party VST3 effects as built-ins.} They are a plugin path, execute offline and in real-time full-song playback/preview, first-one-wins; not the same entry as built-in devices.
 \end{itemize}
 
 \section{Exercise}

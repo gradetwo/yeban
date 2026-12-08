@@ -52,7 +52,7 @@ Die Insert-Reihenfolge des Offline-/Ganzsong-Renderings ist:
 \end{tikzpicture}
 \end{center}
 
-Dies ist die Offline-Render-Kette, nicht die Echtzeitkette: Die Echtzeit-Engine verdrahtet in `insert.rs` derzeit nur einen Teil der Stufen — Channel Strip, Tape, Sample Delay, Reverb/Convolution/Delay —, während Transient, Crusher, Clipper und Noise nur im Offline-/Ganzsong-Rendering existieren. Mit anderen Worten: „Was du in Echtzeit hörst“ und „was du exportierst“ können unterschiedliche Kolorierungen sein; beurteile das exportierte Timbre nicht am Echtzeit-Monitoring.
+Dies ist die Offline-Render-Kette, nicht die Echtzeitkette: Die Echtzeit-Engine verdrahtet in `rt.rs` derzeit die Stufen Channel Strip, Tape, Sample Delay, Reverb/Convolution, Ping-Pong-Delay und den externen CLAP-Slot, während Transient, Crusher, Clipper und Noise nur im Offline-/Ganzsong-Rendering existieren. Mit anderen Worten: „Was du in Echtzeit hörst“ und „was du exportierst“ können bei Transient, Crusher, Clipper und Noise unterschiedliche Kolorierungen sein; beurteile das exportierte Timbre dieser vier nicht am Echtzeit-Monitoring.
 
 \section{Tape-Sättigung}
 
@@ -82,7 +82,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \label{tab:tape-params}
 \end{table}
 
-Die Kurve ist `pade_tanh(g·x)/g`; die Kleinsignalverstärkung beträgt etwa 1. `tape_trim_db` gleicht den Pegelverlust nach der Sättigung aus, nicht „mehr Drive“. `tape_hf_hz` tiefpasst nur den Wet-Pfad; 20 kHz umgeht diesen Tiefpass und ändert den Drive nicht.
+Die Kurve ist `y_sat = [pade_tanh(g·(x+tape_asym))/g − pade_tanh(g·tape_asym)/g] / pade_tanh'(g·tape_asym)` mit `g = 1+9·drive`; bei `tape_asym = 0` reduziert sie sich auf `pade_tanh(g·x)/g`. Die Kleinsignalverstärkung beträgt etwa 1. `tape_trim_db` gleicht den Pegelverlust nach der Sättigung aus, nicht „mehr Drive“. `tape_hf_hz` tiefpasst nur den Wet-Pfad; 20 kHz umgeht diesen Tiefpass und ändert den Drive nicht.
 
 `tape_asym > 0` erzeugt gerade Obertöne, die Quelle von „Wärme“, aber nur wenn die Stufe gebaut ist; die Asymmetrie ändert nur die Obertonverteilung, nicht den Kleinsignalpegel (die Steigung am Arbeitspunkt wird herausgerechnet). Erst bei extremer Ansteuerung plus Asymmetrie ist die Normierung auf +18 dB gedeckelt (Steigungs-Untergrenze 1/8); dann fällt der Pegel, und dann hilft Trim. `tape_wow` / `tape_flutter` sind Transport-Wow und -Flutter: Sie modulieren das ganze Signal (inklusive Dry), nicht eine chorusartige, nur den Wet-Pfad betreffende modulierte Verzögerung. Ihre Phase und Drift sind reine Funktionen von `(seed, frame)`, sodass derselbe Seed bit-identisch rendert. Die Tape-Stufe hat 31 Samples Oversampling-Roundtrip-Latenz, vom Offline-Renderer aus der vom Tape-Schritt selbst gemeldeten Latenz abgeleitet und in die PDC einbezogen; sie wird nicht in die Gerätelatenz-Deklaration des Modells geschrieben (ADR-0078).
 
@@ -162,7 +162,7 @@ Vibrato & Nicht als separater Effekt vorhanden & Tonhöhen-/Verzögerungsmodulat
 \label{tab:modulation-gaps}
 \end{table}
 
-Third-Party-VST3-Effekte sind ein anderer Weg: Das Plugin-Panel kann Effekte scannen und laden, und das Offline-Rendering führt den ersten nicht umgangenen gebundenen Effekt aus. Sie sind keine „eingebauten Yeban-Effekte“ und laufen nicht in der Echtzeitwiedergabe; dieses Kapitel zählt Third-Party-Plugins nicht zu den eingebauten.
+Third-Party-VST3-Effekte sind ein anderer Weg: Das Plugin-Panel kann Effekte scannen und laden, und das Offline-Rendering führt den ersten nicht umgangenen gebundenen Effekt aus; die Echtzeit-Wiedergabe/Vorschau des ganzen Songs führt denselben ersten Effekt live aus. Sie sind keine „eingebauten Yeban-Effekte“; dieses Kapitel zählt Third-Party-Plugins nicht zu den eingebauten.
 
 \section{Verwendung und Hören}
 
@@ -188,7 +188,7 @@ Third-Party-VST3-Effekte sind ein anderer Weg: Das Plugin-Panel kann Effekte sca
   \item \textbf{Tape-Wow/Flutter als Chorus behandeln.} Es moduliert das ganze Signal (inklusive Dry), nicht eine nur den Wet-Pfad betreffende modulierte Verzögerung.
   \item \textbf{Den Crusher-Standard als transparent behandeln.} 16 bit / 1 / 0 ändert noch die unteren Bits; ist das Gerät projiziert, ändert sich der Ausgang.
   \item \textbf{Kolorierung am Echtzeit-Monitoring beurteilen.} Die Echtzeit-Engine verdrahtet nur einen Teil der Stufen; das endgültige Timbre von Transient/Crusher/Clipper/Noise definiert der Offline-Export.
-  \item \textbf{Third-Party-VST3-Effekte zu den eingebauten zählen.} Sie sind ein Plugin-Weg, laufen offline, der erste gewinnt; nicht derselbe Eintrag wie eingebaute Geräte.
+  \item \textbf{Third-Party-VST3-Effekte zu den eingebauten zählen.} Sie sind ein Plugin-Weg, laufen offline und in der Echtzeit-Wiedergabe/Vorschau des ganzen Songs, der erste gewinnt; nicht derselbe Eintrag wie eingebaute Geräte.
 \end{itemize}
 
 \section{Übung}
