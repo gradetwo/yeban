@@ -153,6 +153,55 @@
 // 本 crate 需要 FTZ/DAZ 的 MXCSR/FPCR 写入与快照指针的引用计数操作, 因此**不能**
 // 加 forbid —— 但 guard G03 的名单里也没有它, 见 scripts/guards/policy_check.py。
 
+#[allow(unused_macros)]
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+#[allow(unused_macros)]
+macro_rules! ok_or_return {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return,
+        }
+    };
+    ($res:expr, $ret:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return $ret,
+        }
+    };
+}
+#[allow(unused_macros)]
+macro_rules! some_or_continue {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => continue,
+        }
+    };
+}
+#[allow(unused_macros)]
+macro_rules! ok_or_continue {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => continue,
+        }
+    };
+}
+
 pub mod audio_clip;
 pub mod bend_state;
 pub mod block;
