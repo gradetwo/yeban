@@ -4308,7 +4308,7 @@ pub fn wire_autosave_and_recovery(
     }
 
     on_ui!(ui, on_recovery_accept, as_weak weak, port, move |index| {
-        let Some(ui) = weak.upgrade() else { return };
+        let ui = try_upgrade_ui!(weak);
         let path = RECOVERY_PATHS.with(|slot| {
             let slot = slot.borrow();
             usize::try_from(index)
@@ -4381,7 +4381,7 @@ pub fn wire_autosave_and_recovery(
     });
 
     on_ui!(ui, on_recovery_discard, as_weak weak, move |_| {
-        let Some(ui) = weak.upgrade() else { return };
+        let ui = try_upgrade_ui!(weak);
         let paths = recovery_paths_snapshot();
         let mut unresolved = Vec::new();
         for path in &paths {
@@ -4443,7 +4443,7 @@ pub fn wire_autosave_and_recovery(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(interval.secs),
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             // ⭐ L-02：先排空上一跳的后台写盘结果（回执 / 状态行 / `last_written`），
             // 再判这一跳要不要写 —— 否则基线永远抬不起来，会每跳重投。
             poll_autosave_events(&ui, &last_written);
@@ -4472,7 +4472,7 @@ pub fn wire_autosave_and_recovery(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(250),
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             poll_autosave_events(&ui, &heartbeat_written);
         },
     );
@@ -17067,7 +17067,7 @@ pub fn wire_marker_actions(
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let label = port
@@ -17097,7 +17097,7 @@ pub fn wire_marker_actions(
         let undo = undo_for_marker.clone();
         let engine = Rc::clone(&marker_seek_engine);
         move |id| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let Some(tick) = port
                 .with_project(|project| {
@@ -17122,7 +17122,7 @@ pub fn wire_marker_actions(
         let undo = undo_for_marker.clone();
         let engine = Rc::clone(&marker_seek_engine);
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let target = port
@@ -17138,7 +17138,7 @@ pub fn wire_marker_actions(
         let undo = undo_for_marker.clone();
         let engine = Rc::clone(&marker_seek_engine);
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let target = port
@@ -17153,7 +17153,7 @@ pub fn wire_marker_actions(
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
         move |new_name: slint::SharedString| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             // 目标选择与删除同一口径：播放头处 tick 相等者，否则取之前最近的标记。
@@ -17192,7 +17192,7 @@ pub fn wire_marker_actions(
         let weak = ui.as_weak();
         let undo = undo_for_marker;
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             // T-FIX-2006665：删除只作用于播放头精确所在的标记；不再回退去删
@@ -17261,7 +17261,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     // `on_clip_select` 的闭包会把 `view` 整个 move 走，后面再 `view.clone()` 编不过。
     let view_for_loop = view.clone();
     on_ui!(ui, on_confirm_export_stems_overwrite, as_weak weak, move || {
-        let Some(ui) = weak.upgrade() else { return };
+        let ui = try_upgrade_ui!(weak);
         ui.set_export_stems_overwrite_prompt(false);
         if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
             for path in slot.drain(..) {
@@ -17272,7 +17272,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         ui.invoke_command_execute("export-stems".into());
     });
     on_ui!(ui, on_cancel_export_stems_overwrite, as_weak weak, move || {
-        let Some(ui) = weak.upgrade() else { return };
+        let ui = try_upgrade_ui!(weak);
         ui.set_export_stems_overwrite_prompt(false);
         if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
             slot.clear();
@@ -22196,7 +22196,7 @@ pub fn wire_project_templates(
         let weak = ui.as_weak();
         let proceed = Rc::clone(&proceed_from_template);
         ui.on_new_from_template_save_and_continue(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             // 与新建 / 退出保护同款：先清读数 → 触发那一个保存回调 → 读结果。
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
@@ -23523,7 +23523,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let state_progress = open_load.clone();
         ui.on_startup_open_progress_requested(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             apply_startup_open_progress(&ui, &state_progress);
         });
     }
@@ -23535,7 +23535,7 @@ fn wire_startup_chooser_with_scan(
         let untitled_drain = Rc::clone(&untitled);
         let demo_sound_drain = Rc::clone(&demo_sound_state);
         ui.on_startup_open_drain_requested(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             apply_startup_open_result(
                 &ui,
                 &state_drain,
@@ -23550,7 +23550,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let state_cancel = open_load.clone();
         ui.on_cancel_startup_open(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             state_cancel.request_cancel();
             if state_cancel.is_in_flight() {
                 ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
@@ -23664,7 +23664,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let data_selection = Rc::clone(&data);
         ui.on_startup_demo_selection_changed(move |index| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let idx = usize::try_from(index).unwrap_or(usize::MAX);
             let entry = data_selection.borrow().demos.get(idx).cloned();
             apply_demo_download_panel(&ui, entry.as_ref());
@@ -23689,7 +23689,7 @@ fn wire_startup_chooser_with_scan(
         let state_drain = Rc::clone(&demo_sound_state);
         let untitled_drain = Rc::clone(&untitled_for_sound);
         ui.on_startup_demo_sound_drain_requested(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(wire) = state_drain.borrow().clone() else {
                 return;
             };
@@ -23709,7 +23709,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let state_cancel = Rc::clone(&demo_sound_state);
         ui.on_startup_demo_sound_cancel(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(wire) = state_cancel.borrow().clone() else {
                 return;
             };
@@ -23744,7 +23744,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let state_retry = Rc::clone(&demo_sound_state);
         ui.on_startup_demo_sound_retry(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(wire) = state_retry.borrow().clone() else {
                 return;
             };
@@ -23766,7 +23766,7 @@ fn wire_startup_chooser_with_scan(
         let state_manual = Rc::clone(&demo_sound_state);
         let untitled_manual = Rc::clone(&untitled_for_sound);
         ui.on_startup_demo_sound_manual(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(wire) = state_manual.borrow().clone() else {
                 return;
             };
@@ -23805,7 +23805,7 @@ fn wire_startup_chooser_with_scan(
         let events_drain = std::sync::Arc::clone(&download_events);
         let open_drain = Rc::clone(&open_after_download);
         ui.on_startup_demo_download_drain_requested(move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let batch: Vec<DemoDownloadUiEvent> = {
                 let mut queue = events_drain
                     .lock()
@@ -23834,7 +23834,7 @@ fn wire_startup_chooser_with_scan(
         let events_dl = std::sync::Arc::clone(&download_events);
         let open_dl = Rc::clone(&open_after_download);
         ui.on_startup_demo_download(move |index| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let fail = |ui: &MainWindow, message: &str| {
                 let receipt = module_receipt(
@@ -23930,7 +23930,7 @@ fn wire_startup_chooser_with_scan(
     //   完成腿自动打开工程；
     // - 选否 ⇒ 只关面板，不起下载、不打开，停留在选择页（当前工程一位没动）。
     on_ui!(ui, on_startup_demo_confirm_download, as_weak weak, move |index| {
-        let Some(ui) = weak.upgrade() else { return };
+        let ui = try_upgrade_ui!(weak);
         let idx = usize::try_from(index).unwrap_or(usize::MAX);
         ui.set_startup_demo_confirm_open(false);
         ui.set_startup_selected_entry(index);
@@ -23949,7 +23949,7 @@ fn wire_startup_chooser_with_scan(
         apply_module_receipt(&ui, &receipt, true);
     });
     on_ui!(ui, on_startup_demo_confirm_cancel, as_weak weak, move || {
-        let Some(ui) = weak.upgrade() else { return };
+        let ui = try_upgrade_ui!(weak);
         ui.set_startup_demo_confirm_open(false);
         let receipt = module_receipt(
             "startup-chooser",
@@ -23967,7 +23967,7 @@ fn wire_startup_chooser_with_scan(
         let weak = ui.as_weak();
         let flags_cancel = Rc::clone(&download_flags);
         ui.on_startup_demo_cancel_download(move |index| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let started = std::time::Instant::now();
             let idx = usize::try_from(index).unwrap_or(usize::MAX);
             let Some(flag) = flags_cancel.borrow().get(&idx).cloned() else {
@@ -34022,7 +34022,7 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
         let weak = weak.clone();
         let catalog = std::rc::Rc::clone(&catalog);
         move |query: &str| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             match &*catalog {
                 Ok(cat) => {
                     let rows = crate::vst3_catalog::rows(&cat.search(query));
@@ -34077,7 +34077,7 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
         let weak = weak.clone();
         let catalog = std::rc::Rc::clone(&catalog);
         move |id| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Ok(cat) = &*catalog else {
                 ui.set_vst3_catalog_status("目录不可用，无法下载".into());
                 ui.set_vst3_catalog_status_is_error(true);
@@ -50561,7 +50561,7 @@ pub fn build_main_window_with_console_tab(
     ui.on_select_language({
         let weak = ui.as_weak();
         move |code| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(lang) = crate::cli::Language::from_name(code.as_str()) else {
                 return;
             };
@@ -50573,7 +50573,7 @@ pub fn build_main_window_with_console_tab(
     ui.on_reset_window_layout({
         let weak = ui.as_weak();
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             reset_window_layout(&ui);
         }
     });
@@ -50584,7 +50584,7 @@ pub fn build_main_window_with_console_tab(
     ui.on_select_texture({
         let weak = ui.as_weak();
         move |code| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(texture) = crate::cli::Texture::from_name(code.as_str()) else {
                 return;
             };
@@ -50596,7 +50596,7 @@ pub fn build_main_window_with_console_tab(
     ui.on_select_theme({
         let weak = ui.as_weak();
         move |name| {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let Some(theme) = crate::cli::Theme::from_name(name.as_str()) else {
                 report_notice(&ui, &format!("未知主题：{name}"), true);
                 return;
@@ -50613,7 +50613,7 @@ pub fn build_main_window_with_console_tab(
     ui.on_toggle_debug_output({
         let weak = ui.as_weak();
         move || {
-            let Some(ui) = weak.upgrade() else { return };
+            let ui = try_upgrade_ui!(weak);
             let enabled = !crate::debug_out::enabled();
             crate::debug_out::set_enabled(enabled);
             apply_debug_output(&ui, enabled);
