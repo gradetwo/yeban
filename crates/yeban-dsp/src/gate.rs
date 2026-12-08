@@ -421,7 +421,13 @@ impl NoiseGate {
                 if peak_in >= self.detector_peak {
                     self.detector_peak = peak_in;
                 } else {
-                    self.detector_peak += self.alpha_det_peak * (peak_in - self.detector_peak);
+                    let next_peak =
+                        self.detector_peak + self.alpha_det_peak * (peak_in - self.detector_peak);
+                    self.detector_peak = if next_peak < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        next_peak
+                    };
                 }
                 let peak = self.detector_peak.max(1e-6);
                 (
@@ -433,7 +439,12 @@ impl NoiseGate {
             }
             GateDetector::Rms => {
                 let ms_in = (kl * kl).max(kr * kr);
-                self.detector_ms += self.alpha_det_ms * (ms_in - self.detector_ms);
+                let next_ms = self.detector_ms + self.alpha_det_ms * (ms_in - self.detector_ms);
+                self.detector_ms = if next_ms < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    next_ms
+                };
                 let ms = self.detector_ms.max(1e-12);
                 (
                     ms >= self.open_thresh_pow,

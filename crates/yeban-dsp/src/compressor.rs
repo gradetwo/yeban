@@ -732,8 +732,8 @@ impl Compressor {
         // ② 检波器平均：**对称**均方域一阶低通（模块注释 §3.2 / §3.4）。
         //    显式累加形式；均方是两个非负数的凸组合 ⇒ 恒 `≥ 0`，永不出现 −∞ / NaN。
         let mean_square = self.mean_square + self.alpha_detector * (ms_in - self.mean_square);
-        self.mean_square = if mean_square.is_finite() {
-            mean_square.max(0.0)
+        self.mean_square = if mean_square.is_finite() && mean_square >= f32::MIN_POSITIVE {
+            mean_square
         } else {
             0.0
         };
