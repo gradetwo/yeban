@@ -769,27 +769,58 @@ fn master_last(
         .chain(current.inserts().get_key_value(&master))
 }
 
+/// 在 `master_last` 顺序的槽表里以 O(log N) 零分配定位 `track` 的连续槽区间。
+/// 表尾可能有一段 `master` 槽（其 ID 未必大于前面），其余前缀按 `EntityId` 升序排列。
+#[inline]
+fn track_slot_range<T>(slice: &[(EntityId, T)], track: EntityId) -> core::ops::Range<usize> {
+    let len = slice.len();
+    if len == 0 {
+        return 0..0;
+    }
+    let tail_id = slice[len - 1].0;
+    let mut split = len - 1;
+    while split > 0 && slice[split - 1].0 == tail_id {
+        split -= 1;
+    }
+    if track == tail_id {
+        return split..len;
+    }
+    let prefix = &slice[..split];
+    let lo = prefix.partition_point(|(id, _)| *id < track);
+    let mut hi = lo;
+    while hi < split && prefix[hi].0 == track {
+        hi += 1;
+    }
+    lo..hi
+}
+
 /// `node` 在本快照里**有没有已武装的插入器件**（通道条／混响／卷积混响任一）。
 fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
-    share.armed_strips[..*share.armed_insert_slots]
+    let track = *node;
+    let strips = &share.armed_strips[..*share.armed_insert_slots];
+    let reverbs = &share.armed_reverbs[..*share.armed_reverb_slots];
+    let convs = &share.armed_convs[..*share.armed_conv_slots];
+    let tapes = &share.armed_tapes[..*share.armed_tape_slots];
+    let delays = &share.armed_delays[..*share.armed_delay_slots];
+    strips[track_slot_range(strips, track)]
         .iter()
-        .any(|(id, strip)| id == node && strip.is_some())
-        || share.armed_reverbs[..*share.armed_reverb_slots]
+        .any(|(_, strip)| strip.is_some())
+        || reverbs[track_slot_range(reverbs, track)]
             .iter()
-            .any(|(id, armed)| *armed && id == node)
-        || share.armed_convs[..*share.armed_conv_slots]
+            .any(|(_, armed)| *armed)
+        || convs[track_slot_range(convs, track)]
             .iter()
-            .any(|(id, armed)| *armed && id == node)
-        || share.armed_tapes[..*share.armed_tape_slots]
+            .any(|(_, armed)| *armed)
+        || tapes[track_slot_range(tapes, track)]
             .iter()
-            .any(|(id, armed)| *armed && id == node)
-        || share.armed_delays[..*share.armed_delay_slots]
+            .any(|(_, armed)| *armed)
+        || delays[track_slot_range(delays, track)]
             .iter()
-            .any(|(id, armed)| *armed && id == node)
+            .any(|(_, armed)| *armed)
         || share
             .external_effects
             .iter()
-            .any(|slot| slot.track() == *node && !slot.is_bypassed())
+            .any(|slot| slot.track() == track && !slot.is_bypassed())
 }
 
 /// **一条出边**有没有收到过被接受的发送量目标（任务单 `#261`）。
@@ -978,8 +1009,11 @@ fn process_insert_chain(
     let frames = frames.min(DEFAULT_BLOCK_FRAMES);
     let mut seen = false;
 
-    for index in 0..*share.armed_sample_delay_slots {
-        if !share.armed_sample_delays[index].1 || share.armed_sample_delays[index].0 != track {
+    for index in track_slot_range(
+        &share.armed_sample_delays[..*share.armed_sample_delay_slots],
+        track,
+    ) {
+        if !share.armed_sample_delays[index].1 {
             continue;
         }
         let device = &mut share.sample_delay_pool[index];
@@ -996,10 +1030,7 @@ fn process_insert_chain(
             share.insert_sample_delay_frames.wrapping_add(frames as u64);
     }
 
-    for index in 0..*share.armed_insert_slots {
-        if share.armed_strips[index].0 != track {
-            continue;
-        }
+    for index in track_slot_range(&share.armed_strips[..*share.armed_insert_slots], track) {
         let (_, Some(strip)) = &mut share.armed_strips[index] else {
             continue;
         };
@@ -1049,8 +1080,11 @@ fn process_insert_chain(
         seen = true;
     }
 
-    for index in 0..*share.armed_modulation_slots {
-        if !share.armed_modulations[index].1 || share.armed_modulations[index].0 != track {
+    for index in track_slot_range(
+        &share.armed_modulations[..*share.armed_modulation_slots],
+        track,
+    ) {
+        if !share.armed_modulations[index].1 {
             continue;
         }
         let device = &mut share.modulation_pool[index];
@@ -1068,8 +1102,8 @@ fn process_insert_chain(
         }
     }
 
-    for index in 0..*share.armed_tape_slots {
-        if !share.armed_tapes[index].1 || share.armed_tapes[index].0 != track {
+    for index in track_slot_range(&share.armed_tapes[..*share.armed_tape_slots], track) {
+        if !share.armed_tapes[index].1 {
             continue;
         }
         let tape = &mut share.tape_pool[index];
@@ -1103,8 +1137,8 @@ fn process_insert_chain(
         }
     }
 
-    for index in 0..*share.armed_reverb_slots {
-        if !share.armed_reverbs[index].1 || share.armed_reverbs[index].0 != track {
+    for index in track_slot_range(&share.armed_reverbs[..*share.armed_reverb_slots], track) {
+        if !share.armed_reverbs[index].1 {
             continue;
         }
         let reverb = &mut share.reverb_pool[index];
@@ -1128,8 +1162,8 @@ fn process_insert_chain(
         }
     }
 
-    for index in 0..*share.armed_conv_slots {
-        if !share.armed_convs[index].1 || share.armed_convs[index].0 != track {
+    for index in track_slot_range(&share.armed_convs[..*share.armed_conv_slots], track) {
+        if !share.armed_convs[index].1 {
             continue;
         }
         let conv = &mut share.conv_pool[index];
@@ -1161,8 +1195,8 @@ fn process_insert_chain(
         }
     }
 
-    for index in 0..*share.armed_delay_slots {
-        if !share.armed_delays[index].1 || share.armed_delays[index].0 != track {
+    for index in track_slot_range(&share.armed_delays[..*share.armed_delay_slots], track) {
+        if !share.armed_delays[index].1 {
             continue;
         }
         let params = share.armed_delay_params[index];

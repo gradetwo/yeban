@@ -249,11 +249,7 @@ fn finish(mut map: Map<String, Value>, required: &[&str], properties: Value) -> 
 
 /// `commitModel` 的声明（`ADR-0032` **D1/D3**）。
 fn commit_model_schema() -> Value {
-    json!({
-        "type": "string",
-        "enum": crate::domain::COMMIT_MODEL_VALUES.to_vec(),
-        "description": "提交模型：`proposal`=未落盘需 merge；`proposalAutoMerged`=已合并；`direct`=已生效；`none`=本次无提交。"
-    })
+    json!({ "type": "string", "enum": crate::domain::COMMIT_MODEL_VALUES.to_vec(), "description": "提交模型：`proposal`=未落盘需 merge；`proposalAutoMerged`=已合并；`direct`=已生效；`none`=本次无提交。" })
 }
 
 /// 给一份 schema 补上 `commitModel`（`required` 与 `properties` **一起**补）。
@@ -435,11 +431,7 @@ fn roster_typed(types: &[&str], entries: &[(&str, Value)]) -> Value {
     } else {
         Value::Array(types.iter().map(|name| Value::from(*name)).collect())
     };
-    json!({
-        "type": kind,
-        "required": required,
-        "properties": properties
-    })
+    json!({ "type": kind, "required": required, "properties": properties })
 }
 
 /// 恒发键的对象名册（`type = "object"`）。
@@ -503,10 +495,7 @@ fn automation_point_items() -> Value {
         ("value", json!({"type": ["number", "null"]})),
         (
             "curve",
-            json!({
-                "type": "string",
-                "enum": crate::domain::extension_pure::CURVE_NAMES.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::extension_pure::CURVE_NAMES.to_vec() }),
         ),
     ])
 }
@@ -518,11 +507,7 @@ fn send_edge_items() -> Value {
         ("edgeId", json!({"type": "string"})),
         (
             "kind",
-            json!({
-                "type": "string",
-                "const": serde_json::to_value(yeban_model::RoutingKind::SendToAux)
-                    .expect("单元枚举序列化不失败"),
-            }),
+            json!({ "type": "string", "const": serde_json::to_value(yeban_model::RoutingKind::SendToAux) .expect("单元枚举序列化不失败") }),
         ),
         ("sourceNode", json!({"type": "string"})),
         ("sourceName", json!({"type": ["string", "null"]})),
@@ -536,10 +521,7 @@ fn send_edge_items() -> Value {
 /// 设备种类的词表：⛔ 不手抄，唯一名册是 [`crate::domain::notes::DEVICE_KINDS`]
 #[must_use]
 fn device_kind_enum() -> Value {
-    json!({
-        "type": "string",
-        "enum": crate::domain::notes::DEVICE_KINDS.to_vec()
-    })
+    json!({ "type": "string", "enum": crate::domain::notes::DEVICE_KINDS.to_vec() })
 }
 
 /// s35：`data.track.devices[].params[]` 七键（此前整条 `track` 是一处裸 `["object","null"]`）。
@@ -614,10 +596,7 @@ fn query_track() -> Value {
         ("name", json!({"type": "string"})),
         (
             "kind",
-            json!({
-                "type": "string",
-                "enum": crate::domain::notes::TRACK_KINDS.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::notes::TRACK_KINDS.to_vec() }),
         ),
         ("deviceCount", json!({"type": "integer"})),
         ("totalLatencySamples", json!({"type": "integer"})),
@@ -950,24 +929,14 @@ fn loudness_roster() -> Value {
         ("deltaLu", json!({"type": ["number", "null"]})),
         (
             "verdict",
-            json!({
-                "type": "string",
-                "enum": crate::domain::render::VERDICT_VALUES.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::render::VERDICT_VALUES.to_vec() }),
         ),
         ("measured", json!({"type": "boolean"})),
         ("measurementNote", json!({"type": ["string", "null"]})),
         ("appliedGainDb", json!({"type": ["number", "null"]})),
         (
             "gainBound",
-            json!({
-                "type": ["string", "null"],
-                "enum": crate::domain::render::BOUND_VALUES
-                    .iter()
-                    .map(|name| Value::from(*name))
-                    .chain(std::iter::once(Value::Null))
-                    .collect::<Vec<_>>()
-            }),
+            json!({ "type": ["string", "null"], "enum": crate::domain::render::BOUND_VALUES .iter() .map(|name| Value::from(*name)) .chain(std::iter::once(Value::Null)) .collect::<Vec<_>>() }),
         ),
         ("beforeGainLufs", json!({"type": ["number", "null"]})),
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
@@ -997,10 +966,7 @@ fn reachability_roster() -> Value {
         ("shortfallDb", json!({"type": "number"})),
         (
             "cause",
-            json!({
-                "type": "string",
-                "enum": crate::domain::render::REACHABILITY_CAUSE_VALUES.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::render::REACHABILITY_CAUSE_VALUES.to_vec() }),
         ),
         ("clipperMix", json!({"type": ["number", "null"]})),
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
@@ -1074,24 +1040,15 @@ fn automation_roster() -> Value {
         ("evaluator", json!({"type": "string"})),
         (
             "targetsSupported",
-            json!({
-                "type": "array",
-                "const": serde_json::json!(crate::domain::render::TARGETS_SUPPORTED)
-            }),
+            json!({ "type": "array", "const": serde_json::json!(crate::domain::render::TARGETS_SUPPORTED) }),
         ),
         (
             "targetsUnsupported",
-            json!({
-                "type": "array",
-                "const": serde_json::json!(crate::domain::render::TARGETS_UNSUPPORTED)
-            }),
+            json!({ "type": "array", "const": serde_json::json!(crate::domain::render::TARGETS_UNSUPPORTED) }),
         ),
         (
             "appliedDeviceParamNames",
-            json!({
-                "type": "array",
-                "const": serde_json::json!(yeban_render::automation::APPLIED_DEVICE_PARAM_NAMES)
-            }),
+            json!({ "type": "array", "const": serde_json::json!(yeban_render::automation::APPLIED_DEVICE_PARAM_NAMES) }),
         ),
         ("granularity", automation_granularity_roster()),
         ("domainTransfer", automation_domain_transfer_roster()),
@@ -1114,10 +1071,7 @@ fn automation_granularity_roster() -> Value {
     roster(&[
         (
             "blockSize",
-            json!({
-                "type": "integer",
-                "const": serde_json::json!(yeban_render::render::L1_BLOCK_SIZE)
-            }),
+            json!({ "type": "integer", "const": serde_json::json!(yeban_render::render::L1_BLOCK_SIZE) }),
         ),
         ("curve", json!({"type": "string"})),
         ("smoothing", json!({"type": "string"})),
@@ -1153,19 +1107,13 @@ fn automation_lane_items() -> Value {
     roster(&[
         (
             "target",
-            json!({
-                "type": "string",
-                "enum": crate::domain::render::TARGET_VALUES.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::render::TARGET_VALUES.to_vec() }),
         ),
         ("points", json!({"type": "integer"})),
         ("readEnabled", json!({"type": "boolean"})),
         (
             "writeMode",
-            json!({
-                "type": "string",
-                "enum": crate::domain::notes::LANE_WRITE_MODES.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::notes::LANE_WRITE_MODES.to_vec() }),
         ),
         ("staticValue", json!({"type": ["number", "null"]})),
         ("supported", json!({"type": "boolean"})),
@@ -1237,10 +1185,7 @@ fn will_create_track_items() -> Value {
         ("name", json!({"type": "string"})),
         (
             "kind",
-            json!({
-                "type": "string",
-                "enum": crate::domain::notes::TRACK_KINDS.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::notes::TRACK_KINDS.to_vec() }),
         ),
     ])
 }
@@ -1286,10 +1231,7 @@ fn sound_source_items() -> Value {
         ("trackId", json!({"type": "string"})),
         (
             "kind",
-            json!({
-                "type": "string",
-                "enum": ["default-instrument", "drum-machine", "existing"]
-            }),
+            json!({ "type": "string", "enum": ["default-instrument", "drum-machine", "existing"] }),
         ),
         ("deviceId", json!({"type": ["string", "null"]})),
         ("detail", json!({"type": "string"})),
@@ -1376,10 +1318,7 @@ fn edit_notes() -> Value {
             "projectDigest": {"type": "string"},
             "unwired": {"type": "array", "items": {"type": "string"}},
             "willCreate": will_create_roster(),
-            "warnings": {
-                "type": "array",
-                "items": proposal_warning_items()
-            },
+            "warnings": { "type": "array", "items": proposal_warning_items() },
             "insertedDeviceIds": {"type": "array", "items": {"type": "string"}},
             "createdTrackIds": {"type": "array", "items": {"type": "string"}},
             "proposal": proposal_detail_schema(),
@@ -1467,10 +1406,7 @@ fn merge_shape_properties() -> Value {
         "alreadyMerged": {"type": "boolean"},
         "appliedOps": {"type": "integer"},
         "baseCommitMoved": {"type": "boolean"},
-        "persisted": {
-            "type": "boolean",
-            "description": "合并后的活跃工程是否已落盘。`false` 表示只改了内存态，必须按 `nextStep` 调 `yeban_save_project`；`true` 表示当前没有未保存改动"
-        },
+        "persisted": { "type": "boolean", "description": "合并后的活跃工程是否已落盘。`false` 表示只改了内存态，必须按 `nextStep` 调 `yeban_save_project`；`true` 表示当前没有未保存改动" },
         "nextStep": nullable_roster(&[
             ("action", json!({"type": "string"})),
             ("tool", json!({"type": "string", "const": "yeban_save_project"})),
@@ -1501,22 +1437,7 @@ fn merge_shape_properties() -> Value {
 /// s33：三个提案类工具里 `data.merge` 那一槽（此前是**三处**裸 `{"type":"object"}`）。
 #[must_use]
 fn merge_shape_roster() -> Value {
-    json!({
-        "type": "object",
-        "description": "`autoMerge:true` 时才出现的一键，逐字等于 `yeban_merge_proposal` 成功响应的 `data`（除 `commitModel`）；合并的是本次刚创建的提案，九个键恒发。",
-        "required": [
-            "merged",
-            "alreadyMerged",
-            "appliedOps",
-            "baseCommitMoved",
-            "persisted",
-            "projectDigest",
-            "commit",
-            "proposal",
-            "nextStep"
-        ],
-        "properties": merge_shape_properties()
-    })
+    json!({ "type": "object", "description": "`autoMerge:true` 时才出现的一键，逐字等于 `yeban_merge_proposal` 成功响应的 `data`（除 `commitModel`）；合并的是本次刚创建的提案，九个键恒发。", "required": ["merged", "alreadyMerged", "appliedOps", "baseCommitMoved", "persisted", "projectDigest", "commit", "proposal", "nextStep"], "properties": merge_shape_properties() })
 }
 
 /// `yeban_merge_proposal` 的成功响应 `data`（**两种形状**）。
@@ -1561,14 +1482,7 @@ fn reject_proposal() -> Value {
 fn automation_target_variants() -> Value {
     let id = || json!({"type": "string"});
     let index = || json!({"type": "integer"});
-    json!({
-        "TrackVolume": roster(&[("track_id", id())]),
-        "TrackPan": roster(&[("track_id", id())]),
-        "SendGain": roster(&[("track_id", id()), ("edge_id", id())]),
-        "DeviceParam": roster(&[("track_id", id()), ("slot_index", index()), ("param_index", index())]),
-        "Macro": roster(&[("track_id", id()), ("macro_index", index())]),
-        "MidiCc": roster(&[("track_id", id()), ("controller", index())])
-    })
+    json!({ "TrackVolume": roster(&[("track_id", id())]), "TrackPan": roster(&[("track_id", id())]), "SendGain": roster(&[("track_id", id()), ("edge_id", id())]), "DeviceParam": roster(&[("track_id", id()), ("slot_index", index()), ("param_index", index())]), "Macro": roster(&[("track_id", id()), ("macro_index", index())]), "MidiCc": roster(&[("track_id", id()), ("controller", index())]) })
 }
 
 /// s35：`AutomationReading::to_value` 的六键（拼装点唯一，六键**恒发**）。
@@ -1593,10 +1507,7 @@ fn automation_written() -> Value {
         ("value", json!({"type": "number"})),
         (
             "curve",
-            json!({
-                "type": "string",
-                "enum": crate::domain::extension_pure::CURVE_NAMES.to_vec()
-            }),
+            json!({ "type": "string", "enum": crate::domain::extension_pure::CURVE_NAMES.to_vec() }),
         ),
         ("existed", json!({"type": "boolean"})),
         ("oldValue", json!({"type": ["number", "null"]})),
@@ -1644,10 +1555,7 @@ fn edit_automation() -> Value {
         ],
         json!({
             "trackId": {"type": "string"},
-            "target": {
-                "type": ["object", "null"],
-                "properties": automation_target_variants()
-            },
+            "target": { "type": ["object", "null"], "properties": automation_target_variants() },
             "targetLabel": {"type": "string"},
             "laneKind": {"type": "string"},
             "resolvedParamName": {"type": ["string", "null"]},
@@ -1677,10 +1585,7 @@ fn edit_automation() -> Value {
                 }
             },
             "written": automation_written(),
-            "valuesAfter": {
-                "type": ["array", "null"],
-                "items": automation_reading_items()
-            },
+            "valuesAfter": { "type": ["array", "null"], "items": automation_reading_items() },
             "appliedInOfflineRender": {"type": "boolean"},
             "residualReason": {"type": ["string", "null"]},
             "offlineRenderError": {"type": ["string", "null"]},
@@ -1812,10 +1717,7 @@ fn save_project() -> Value {
                 "required": ["count", "items"],
                 "properties": {
                     "count": {"type": "integer"},
-                    "items": {
-                        "type": "array",
-                        "items": missing_sample_items()
-                    }
+                    "items": { "type": "array", "items": missing_sample_items() }
                 }
             },
             "durabilityWarning": {"type": ["string", "null"]},
@@ -1928,10 +1830,7 @@ fn query_engine_state() -> Value {
                     "taskCount": {"type": "integer"},
                     "pluginPids": {"type": "array", "items": {"type": "integer"}},
                     "openWindowCount": {"type": "integer"},
-                    "undoCursor": {
-                        "type": "integer",
-                        "description": "撤销游标位置 = 从根算起**已应用**的 op 数 = 现在还能撤销的步数（与 `yeban_undo` 的 `before.undoable` 同一个数；`#177` 之前是'已撤销步数'，两个读数会差一个数）"
-                    },
+                    "undoCursor": { "type": "integer", "description": "撤销游标位置 = 从根算起**已应用**的 op 数 = 现在还能撤销的步数（与 `yeban_undo` 的 `before.undoable` 同一个数；`#177` 之前是'已撤销步数'，两个读数会差一个数）" },
                     "timecode": {"type": "string"},
                     "branch": {"type": ["string", "null"]},
                     "branchPresent": {"type": "boolean"},
@@ -1959,10 +1858,7 @@ fn query_engine_state() -> Value {
                     "shortTermLufs": {"type": ["number", "null"]},
                     "loudnessRangeLu": {"type": ["number", "null"]},
                     "truePeakDbtp": {"type": ["number", "null"]},
-                    "sceneLaunchesApplied": {
-                        "type": ["integer", "null"],
-                        "description": "引擎累计**真的生效**过的量化场景启动次数（宿主心跳注入；`null` = 这一代引擎拿不到该读数）。`yeban_launch_scene` 的 `queued:true` 之后用它确认到点生效。"
-                    },
+                    "sceneLaunchesApplied": { "type": ["integer", "null"], "description": "引擎累计**真的生效**过的量化场景启动次数（宿主心跳注入；`null` = 这一代引擎拿不到该读数）。`yeban_launch_scene` 的 `queued:true` 之后用它确认到点生效。" },
                     "sceneLaunchesAppliedSource": {"type": "string"},
                     "mirrorSampleRate": {"type": ["integer", "null"]},
                     "sampleRateMatchesMirror": {"type": ["boolean", "null"]},
