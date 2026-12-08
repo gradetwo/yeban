@@ -29,7 +29,7 @@
 | 文件（相对 `crates/yeban-ui-mcp/`） | 规范 ID | 说明 |
 | :--- | :--- | :--- |
 | `src/tree.rs` | `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` | 语义控件树的 **JSON 投影**（不是第二套模型）：稳定键序、`visible` 的证据语义、动态区矩形（带 `id`）、双向覆盖 |
-| `src/methods.rs` | `UI-MCP-001` `UI-TEST-002` `ARCH-UI-004` | **14 条方法**的注册表：名字 / 参数 / 所需 scope / 进程内操作 / 规范出处签名 + 参数校验（未知参数拒绝，M9 口径） |
+| `src/methods.rs` | `UI-MCP-001` `UI-TEST-002` `ARCH-UI-004` | **21 条方法**的注册表（§12 直接推导 14 条 + 写面扩展 7 条，见追加节；`methods::METHODS` 为唯一权威）：名字 / 参数 / 所需 scope / 进程内操作 / 规范出处签名 + 参数校验（未知参数拒绝，M9 口径） |
 | `src/service.rs` | `UI-MCP-001` `ARCH-SEC-002` `MUST-GATE-009` | 管线：**方法解析 → 授权（生产硬禁 → token → scope）→ 参数校验 → 执行**；错误码映射（复用 8 个 + 新增 3 个） |
 | `src/surface.rs` | `MUST-GATE-015` | 执行面 `UiSurface`（= `UiTestPort` + Tier-1 像素）、`ShotEvidence`（尺寸非零/非全黑/颜色数/指纹）、`PortAdapter`（零 Slint 的真实接线点）、`fnv1a64` |
 | `src/transport/mod.rs` | `MUST-GATE-009` `ROAD-M4-001` | 两道开关（编译期 feature + 运行期 flag）、端点常量 |
@@ -40,11 +40,17 @@
 | `src/testing.rs`（`#[cfg(test)]`） | — | 判据共用的**零 Slint** 假执行面（真像素 + 真 PNG 编码器） |
 | `tests/contract.rs` | `MUST-GATE-009` `MUST-GATE-010` `MUST-GATE-015` | 跨 crate 的承重判据（manifest 开关、与 Tier-1 渲染器的指纹对账、跨语言样本对账、公开入口的契约形状） |
 | `src/lib.rs` | 全部 | 模块地图 + "这是 UI 控制面，不是 Intent API" + 与 `yeban-mcp` 的分工与共同安全模型 |
+| `src/live.rs` | `ARCH-UI-004` `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` | 真实界面装配：把控制面接到活的 `MainWindow` 上 + 端到端读数（`ui/tree` → `ui/node` → `ui/screenshot`） |
+| `src/dry_run.rs` | ADR-0001 **D48** | `dryRun`（先问后做）词表与领域侧语义对齐（同一常量、同一旗标、默认 `false`） |
+| `src/ime.rs` | `UI-A11Y-002` | IME 合成态（`is_composing`）的可观测位：字段线形与键解析词表 |
+| `src/transport/mount.rs` | `ARCH-SEC-002` `MUST-GATE-009` `ARCH-UI-004` `ROAD-M4-001` | 产品形态挂载：把控制面挂成只绑环回 + Bearer 令牌 + 可停可释放的环回服务（宿主线程泵） |
+
+**已删（活尖端不再是落地文件）**：`tests/assertion_bounds_audit.rs`（R115 有界断言守卫）在 `539bf84da`（2026-12-07，按 AGENTS.md §7 普查规则剪除重复机械审计文件）中被删除；本行不把它列为落地文件。
 
 **没有新增任何依赖。** `serde` / `serde_json` / `thiserror` 三件早已在根
 `[workspace.dependencies]` 登记；`yeban-mcp` / `yeban-ui-test-port` 是同工作区 crate。
 **唯一**的依赖表变化是 `[dev-dependencies] yeban-mcp = { workspace = true, features = ["mcp-http"] }`
-（理由见 §3.2）—— 外部依赖包数仍是 **618**，没有新包。
+（理由见 §3.2）—— `Cargo.lock` 现读 **772** 个 `[[package]]`，没有新包。
 
 **改动到的共享文件（集成者需要知道）**：
 
@@ -179,20 +185,24 @@ CI 的 crate 腿跑 `cargo clippy/test -p yeban-ui-mcp --all-targets`（不带 `
 
 ---
 
-## 4. 判据清单（本机 52 条 + CI 侧 5 条）
+## 4. 判据清单（本机 108 条 + CI 侧 5 条）
 
 | 主题 | 条数 | 代表判据 |
 | :--- | ---: | :--- |
 | Base64 | 3 | `every_byte_value_round_trips`（全 256 个字节值 + 全长度） |
-| 控件树投影 | 6 | `json_is_byte_stable_regardless_of_insertion_order`、`dynamic_region_rects_come_from_the_runtime_bounds`、`visible_is_null_when_there_is_no_geometry_evidence`、`filtering_keeps_id_order_and_source`、`coverage_reports_both_directions_deterministically` |
-| 方法注册表 / 参数 | 5 | `method_names_are_unique_and_well_formed`、`port_operation_tier_matches_scope`、`spec_event_injection_methods_match_section_12_4`、`param_validation_rejects_every_malformed_shape`、`catalogue_is_a_document_and_matches_the_registry` |
-| 执行面 / 像素证据 | 5 | `screenshot_evidence_requires_a_non_black_non_empty_frame`、`masking_happens_before_encoding`、`oversized_png_is_an_explicit_error`、`port_adapter_delegates_everything_and_injects_pixels` |
-| 管线 / 安全（`service.rs`） | 13 | `unauthenticated_calls_are_rejected_and_the_raw_entry_parses_nothing`、`raw_entry_point_never_leaks_the_method_set`、`insufficient_scope_names_the_required_scope`、`event_injection_is_hard_denied_in_production_before_token_check`、`tree_method_result_is_byte_stable_across_two_calls`、`unknown_semantic_id_is_an_explicit_error_not_an_empty_success`、`screenshot_returns_a_real_non_black_png_with_evidence`、`dynamic_regions_are_masked_from_the_runtime_bounds`、`in_process_permission_is_a_second_independent_gate`、`methods_discovery_reports_scopes_and_inject_availability`、`coverage_reports_both_directions`、`notifications_are_silent_and_administration_is_honestly_reported`、`malformed_params_are_invalid_params` |
-| stdio 传输 | 2 | `processes_lines_and_reports_errors_on_their_own_line`、`stdio_channel_cannot_inject_in_production` |
+| 控件树投影 | 7 | `json_is_byte_stable_regardless_of_insertion_order`、`dynamic_region_rects_come_from_the_runtime_bounds`、`visible_is_null_when_there_is_no_geometry_evidence`、`filtering_keeps_id_order_and_source`、`coverage_reports_both_directions_deterministically` |
+| 方法注册表 / 参数 | 7 | `method_names_are_unique_and_well_formed`、`port_operation_tier_matches_scope`、`spec_event_injection_methods_match_section_12_4`、`param_validation_rejects_every_malformed_shape`、`catalogue_is_a_document_and_matches_the_registry` |
+| 执行面 / 像素证据 | 6 | `screenshot_evidence_requires_a_non_black_non_empty_frame`、`masking_happens_before_encoding`、`oversized_png_is_an_explicit_error`、`port_adapter_delegates_everything_and_injects_pixels` |
+| 管线 / 安全（`service.rs`） | 27 | `unauthenticated_calls_are_rejected_and_the_raw_entry_parses_nothing`、`raw_entry_point_never_leaks_the_method_set`、`insufficient_scope_names_the_required_scope`、`event_injection_is_hard_denied_in_production_before_token_check`、`tree_method_result_is_byte_stable_across_two_calls`、`unknown_semantic_id_is_an_explicit_error_not_an_empty_success`、`screenshot_returns_a_real_non_black_png_with_evidence`、`dynamic_regions_are_masked_from_the_runtime_bounds`、`in_process_permission_is_a_second_independent_gate`、`methods_discovery_reports_scopes_and_inject_availability`、`coverage_reports_both_directions`、`notifications_are_silent_and_administration_is_honestly_reported`、`malformed_params_are_invalid_params` |
+| stdio 传输 | 7 | `processes_lines_and_reports_errors_on_their_own_line`、`stdio_channel_cannot_inject_in_production` |
 | 两道开关 | 2 | `http_is_off_unless_explicitly_enabled_at_runtime`、`enabling_http_without_the_feature_is_an_explicit_error` |
-| 环回 HTTP | 7 | `bind_is_loopback_only_and_uses_a_dynamic_port`、`missing_and_wrong_tokens_are_rejected_with_401`、`ui_inject_is_still_hard_denied_in_production_over_http`、`protocol_errors_have_explicit_statuses`、`end_to_end_over_a_real_loopback_socket` |
+| 环回 HTTP | 14 | `bind_is_loopback_only_and_uses_a_dynamic_port`、`missing_and_wrong_tokens_are_rejected_with_401`、`ui_inject_is_still_hard_denied_in_production_over_http`、`protocol_errors_have_explicit_statuses`、`end_to_end_over_a_real_loopback_socket` |
 | 样本导出 / 跨语言对账 | 7 | `exported_sample_set_is_exactly_the_three_documents`、`documents_do_not_look_like_contract_instances`、`export_is_byte_stable`、`documents_match_the_implementation`、`reconciliation_with_the_domain_contract_instances`、`ui_samples_alone_leave_the_prefix_without_a_real_instance`、`default_out_dir_is_the_workspace_target` |
 | crate 级 | 2 | `crate_level_contract_holds`、`every_scope_has_at_least_one_method` |
+| 真实界面装配（`live.rs`） | 15 | `probe_reads_a_project_backed_node_and_a_real_png_end_to_end`、`production_hard_denies_injection_before_the_surface_is_touched`、`scope_table_follows_the_port_permission_tiers` |
+| dryRun 词表（`dry_run.rs`） | 3 | `dry_run_defaults_to_false_exactly_like_the_domain`、`payload_carries_every_domain_field_name_verbatim` |
+| IME 合成态（`ime.rs`） | 4 | `ime_field_is_the_wire_form_of_the_spec_field`、`key_resolution_vocabulary_is_closed_and_unique` |
+| 产品挂载（`transport/mount.rs`） | 4 | `bind_is_loopback_only_and_the_endpoint_is_not_the_domain_one`、`pump_serves_a_real_request_and_reports_an_idle_queue`、`publish_token_writes_0600_and_returns_only_the_path` |
 | **CI 侧**（`tests/contract.rs`） | 5 | `manifest_default_features_do_not_enable_ui_mcp_http`、`fingerprint_matches_the_tier1_renderer`、`samples_reconcile_with_the_domain_contract`、`ui_samples_alone_are_meta_only_and_the_prefix_guard_says_so`、`public_entry_point_behaves_like_the_documented_contract` |
 
 ### 4.1 本机**真跑**的方法（零 Slint 探针）
@@ -229,6 +239,8 @@ CARGO_MANIFEST_DIR=$PWD/crates/yeban-ui-mcp /tmp/uimcp-probe/uimcp_tests
 
 **结果：`52 passed; 0 failed` + 集成 5 条全过，五个目标都 `-D warnings` 零告警**
 （含 `#![deny(missing_docs)]` / `rust_2018_idioms`；clippy 本身本机跑不了）。
+
+> **基线注释**：以上 52 条为首轮探针实测的历史记录（基线 main `80d3022`）；活尖端现读为 src 108 / tests 5，见 §4 表头，历史数字不随尖端改。
 
 **这一步的战果（"本机探针第二次救场"）**：`(4)` 立刻抓到 `tests/contract.rs` 里
 `repo_root` 从未使用（`-D dead-code` ⇒ CI 必红）。第 1 轮 CI 的 `rust` 腿只跑到 lib 就停了，
@@ -316,6 +328,8 @@ python3 scripts/gates/validate_schemas.py --samples-dir target/schema-samples
 方法：把源文件备份到 `/tmp/uimcp-backup/`，注入后用零 Slint 探针重新编译并跑全部 52 条判据，
 记录红掉的**判据名**，再从备份还原并跑一遍全绿（`diff` 逐字节确认复原）。
 
+> **基线注释**：以下 6 条注入记录为首轮实测的历史记录（基线 main `80d3022`，判据 52 条）；活尖端现读为 src 108 / tests 5，历史数字不随尖端改。
+
 | # | 注入 | 变红的判据 | 还原 |
 | :--- | :--- | :--- | :--- |
 | **A** | `service.rs`：scope 判定永远放行（硬禁与 token 仍判） | `service::insufficient_scope_names_the_required_scope`、`service::event_injection_is_hard_denied_in_production_before_token_check` | ✅ 52/52 |
@@ -339,7 +353,7 @@ python3 scripts/gates/validate_schemas.py --samples-dir target/schema-samples
 | 3 | Bearer Token 256-bit，落 `~/.yeban/session.token`，权限恰好 **`0600`** | 复用 `yeban_mcp::security::{BearerToken, TokenFile}`（本线**无**自己的 token I/O） | `yeban-mcp` 的 11 条 token 判据；本线只判"缺失/错误/形状非法 ⇒ 401"（`transport::http::missing_and_wrong_tokens_are_rejected_with_401`、`service::unauthenticated_calls_are_rejected_and_the_raw_entry_parses_nothing`） |
 | 4 | 请求必须带 `Authorization: Bearer <TOKEN>`，**不回退放开** | 复用 `authenticate`；`401` 带 `WWW-Authenticate: Bearer realm="yeban-mcp"` | 同第 3 条；另加 `end_to_end_over_a_real_loopback_socket`（真环回 socket） |
 | 5 | 六级 scope + `app:admin` **不**隐含 `ui:*` | 复用 `ScopeSet::grants`；每条方法声明 `scope` | `service::insufficient_scope_names_the_required_scope`（逐条断言 `requiredScope`/`grantedScopes`，并断言 `app:admin` 不隐含三个 `ui:*`、`ui:*` 拿不到 `app:save`）、`methods::port_operation_tier_matches_scope` |
-| 6 | `ui:inject` 生产**硬禁**，且判定**先于** token 校验 | 复用 `authorize`（它第一件事就是硬禁） | `service::event_injection_is_hard_denied_in_production_before_token_check`：生产模式下**无 / 错 / 合法**三种凭据都拿到 `403 forbidden-in-production`（不是 401）；测试模式 + 显式授予才落到执行面；另有 HTTP 与 stdio 两条端到端版本。**注入 B 证明它承重** |
+| 6 | `ui:inject` 生产**硬禁**，且判定**先于** token 校验 | 复用 `authorize`（它第一件事就是硬禁） | `service::event_injection_is_hard_denied_in_production_before_token_check`：**进程内 `handle` 入口**上，生产模式下无 / 错 / 合法三种凭据都拿到 `403 forbidden-in-production`（`authorize` 的硬禁先于 token 校验）；**HTTP 原始入口**（`handle_line`）上无 / 错 / 形状非法凭据先被 `authenticate` 以 **401** 拒掉（鉴权先于解析，见第 7 条）；**stdio** 无凭据时通道补 `LocalProcess`（`security.rs:517`），再经 `authorize` 在生产模式下仍得 **403**。测试模式 + 显式授予才落到执行面；另有 HTTP 与 stdio 两条端到端版本。**注入 B 证明它承重** |
 | 7 | 鉴权**先于**解析（原始入口不泄漏方法集） | `UiService::handle_line` 先 `authenticate` 再 `Request::parse` | `service::raw_entry_point_never_leaks_the_method_set`（未鉴权调**不存在**的方法拿 401 而不是 -32601）、`unauthenticated_calls_are_rejected_and_the_raw_entry_parses_nothing`（错 token + 非法 JSON ⇒ 401，不是 -32700） |
 | 8 | 纵深防御：进程内三级权限是**第二道**闸门 | `UiSurface: UiTestPort`（端口自己的 `authorize`） | `service::in_process_permission_is_a_second_independent_gate`（scope 全给 + 测试模式，`ReadOnly` 端口仍拒注入 → `403 port-permission-denied`，且实现侧一次都没被调用） |
 | 9 | 截图必须**尺寸非零且非全黑** | `surface::encode_with_evidence` + `ShotEvidence` | `surface::screenshot_evidence_requires_a_non_black_non_empty_frame`、`service::screenshot_returns_a_real_non_black_png_with_evidence` |
