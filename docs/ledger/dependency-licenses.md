@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `8c953d8e7ac49748`
+- `Cargo.lock` SHA-256（前 16 位）: `5855ed37d779764d`
 - 外部依赖包数: **742**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -282,7 +282,7 @@
 | `hex` | `0.4.3` | `MIT OR Apache-2.0` | 传递 | — |
 | `hkdf` | `0.13.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `hmac` | `0.13.0` | `MIT OR Apache-2.0` | 传递 | — |
-| `hound` | `3.5.1` | `Apache-2.0` | 直接 | `yeban-render` |
+| `hound` | `3.5.1` | `Apache-2.0` | 直接 | `yeban-app`, `yeban-render` |
 | `htmlparser` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `http` | `1.5.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `httparse` | `1.10.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -551,7 +551,7 @@
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-ui-mcp`, `yeban-ui-test-port` |
 | `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | 传递 | — |
 | `serde_derive` | `1.0.229` | `MIT OR Apache-2.0` | 传递 | — |
-| `serde_json` | `1.0.151` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-render`, `yeban-ui-mcp`, `yeban-ui-test-port` |
+| `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-render`, `yeban-ui-mcp`, `yeban-ui-test-port` |
 | `serde_repr` | `0.1.21` | `MIT OR Apache-2.0` | 传递 | — |
 | `serde_spanned` | `1.1.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `sha2` | `0.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-model`, `yeban-render` |

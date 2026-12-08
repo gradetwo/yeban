@@ -83,6 +83,34 @@
 // `cargo clippy -p yeban-mcp --all-targets -- -D warnings` 在 lib crate 上执行。
 #![allow(dead_code)]
 
+// `src/lib.rs` 的同名守卫宏的本地副本：本文件是独立 crate root（`rustc --test`
+// 直编与 `tests/section_pure_scaffold.rs` 的 `#[path]` 引入都走这里），lib crate
+// 的 `macro_rules!` 文本作用域到不了这里。须与 `src/lib.rs` 的定义逐字同步；
+// 只补 `section_build.rs` 实际用到的两支，`ok_or_return!` / `some_or_continue!`
+// 若将来被引入，照此法同处补齐。
+macro_rules! some_or_return {
+    ($opt:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return,
+        }
+    };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+macro_rules! ok_or_continue {
+    ($res:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => continue,
+        }
+    };
+}
+
 #[path = "../src/domain/ids.rs"]
 mod ids;
 #[path = "../src/domain/section_build.rs"]
