@@ -120,22 +120,16 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
         .filter(|section| section.name == name)
         .collect();
     match matches.len() {
-        0 => Err(Fault::entity_not_found(
-            format!("没有名为 `{name}` 的段落"),
-            serde_json::json!({
-                "reason": "sectionNotFoundByName",
+        0 => Err(
+            fault_json!(entity_not_found, format!("没有名为 `{name}` 的段落"), "reason": "sectionNotFoundByName",
                 "sectionName": name,
-                "hint": "用 yeban_query_project 列出段落名，或给 sectionId 精确指名",
-            }),
-        )),
+                "hint": "用 yeban_query_project 列出段落名，或给 sectionId 精确指名",),
+        ),
         1 => Ok(matches[0].id),
-        _ => Err(Fault::invalid_param(
-            format!(
+        _ => Err(fault_json!(invalid_param, format!(
                 "段落名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
                 matches.len()
-            ),
-            serde_json::json!({
-                "reason": "ambiguousSectionName",
+            ), "reason": "ambiguousSectionName",
                 "sectionName": name,
                 "candidates": matches
                     .iter()
@@ -146,9 +140,7 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
                         "endTick": section.end_tick,
                     }))
                     .collect::<Vec<_>>(),
-                "hint": "给 sectionId 精确指名要取走的那一段",
-            }),
-        )),
+                "hint": "给 sectionId 精确指名要取走的那一段",)),
     }
 }
 
@@ -212,17 +204,12 @@ fn combine(
                     .iter()
                     .map(|(id, _)| id.to_canonical_string())
                     .collect();
-                Err(Fault::invalid_param(
-                    format!(
+                Err(fault_json!(invalid_param, format!(
                         "并存的 {kind} 引用指向不同实体（不猜）：{}",
                         given.join(" / ")
-                    ),
-                    serde_json::json!({
-                        "reason": format!("{kind}RefConflict"),
+                    ), "reason": format!("{kind}RefConflict"),
                         "candidates": given,
-                        "hint": format!("{alternatives} 只给一个，或确认它们指向同一实体"),
-                    }),
-                ))
+                        "hint": format!("{alternatives} 只给一个，或确认它们指向同一实体"),))
             }
         }
     }
@@ -289,24 +276,18 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
         .filter(|track| track.name == name)
         .collect();
     match matches.len() {
-        0 => Err(Fault::track_not_found(
-            format!("没有名为 `{name}` 的音轨"),
-            serde_json::json!({
-                "reason": "trackNotFoundByName",
+        0 => Err(
+            fault_json!(track_not_found, format!("没有名为 `{name}` 的音轨"), "reason": "trackNotFoundByName",
                 "trackName": name,
-                "hint": "用 yeban_query_project 或 get_song_overview 列出音轨名，或给 trackId/trackIndex 精确指名",
-            }),
-        )),
+                "hint": "用 yeban_query_project 或 get_song_overview 列出音轨名，或给 trackId/trackIndex 精确指名",),
+        ),
         1 => Ok(matches[0].id),
         _ => {
             let display = project.display_track_ids();
-            Err(Fault::invalid_param(
-                format!(
+            Err(fault_json!(invalid_param, format!(
                     "音轨名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
                     matches.len()
-                ),
-                serde_json::json!({
-                    "reason": "ambiguousTrackName",
+                ), "reason": "ambiguousTrackName",
                     "trackName": name,
                     "candidates": matches
                         .iter()
@@ -316,9 +297,7 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
                             "index": display.iter().position(|id| id == &track.id),
                         }))
                         .collect::<Vec<_>>(),
-                    "hint": "给 trackId 或 trackIndex 精确指名要操作的那一条（index 是显示顺序里的位置，不含主总线）",
-                }),
-            ))
+                    "hint": "给 trackId 或 trackIndex 精确指名要操作的那一条（index 是显示顺序里的位置，不含主总线）",))
         }
     }
 }
@@ -327,14 +306,10 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
 fn resolve_track_by_index(project: &YebanProjectV1, index: usize) -> Result<EntityId, Fault> {
     let ids = project.display_track_ids();
     ids.get(index).copied().ok_or_else(|| {
-        Fault::index_out_of_bounds(format!("trackIndex {index} 越界：显示顺序只有 {} 条轨", ids.len()),
-            serde_json::json!({
-                "reason": "trackIndexOutOfBounds",
+        fault_json!(index_out_of_bounds, format!("trackIndex {index} 越界：显示顺序只有 {} 条轨", ids.len()), "reason": "trackIndexOutOfBounds",
                 "trackIndex": index,
                 "trackCount": ids.len(),
-                "hint": "trackIndex 是显示顺序里的位置（0 起，不含主总线）；用 yeban_query_project 看当前顺序",
-            }),
-        )
+                "hint": "trackIndex 是显示顺序里的位置（0 起，不含主总线）；用 yeban_query_project 看当前顺序",)
     })
 }
 
@@ -346,22 +321,16 @@ fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId
         .filter(|entry| entry.name == name)
         .collect();
     match matches.len() {
-        0 => Err(Fault::clip_not_found(
-            format!("没有名为 `{name}` 的片段"),
-            serde_json::json!({
-                "reason": "clipNotFoundByName",
+        0 => Err(
+            fault_json!(clip_not_found, format!("没有名为 `{name}` 的片段"), "reason": "clipNotFoundByName",
                 "clipName": name,
-                "hint": "用 yeban_query_project 列出片段池条目名，或给 clipId 精确指名",
-            }),
-        )),
+                "hint": "用 yeban_query_project 列出片段池条目名，或给 clipId 精确指名",),
+        ),
         1 => Ok(matches[0].id),
-        _ => Err(Fault::invalid_param(
-            format!(
+        _ => Err(fault_json!(invalid_param, format!(
                 "片段名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
                 matches.len()
-            ),
-            serde_json::json!({
-                "reason": "ambiguousClipName",
+            ), "reason": "ambiguousClipName",
                 "clipName": name,
                 "candidates": matches
                     .iter()
@@ -371,9 +340,7 @@ fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId
                         "placements": clip_placements(project, &entry.id),
                     }))
                     .collect::<Vec<_>>(),
-                "hint": "给 clipId 精确指名要编辑的那一条",
-            }),
-        )),
+                "hint": "给 clipId 精确指名要编辑的那一条",)),
     }
 }
 
