@@ -2739,12 +2739,8 @@ fn render_lane_track_source(
 
     // --- 第一遍：键源组 → 抽头池 ---
     for (index, group) in groups.iter().enumerate() {
-        let Some(&first_key) = group.keys().first() else {
-            continue;
-        };
-        let Some(tap) = routing.lane_key_tap_slot(&track, index) else {
-            continue;
-        };
+        let &first_key = some_or_continue!(group.keys().first());
+        let tap = some_or_continue!(routing.lane_key_tap_slot(&track, index));
         if tap >= share.lane_key_taps_l.len() {
             // 抽头池容量在武装期按同一张计划核过并计数（lane_group_capacity_drops），
             // 这里只守下标，⛔ 不 panic。
@@ -2765,9 +2761,7 @@ fn render_lane_track_source(
     share.track_scratch[..frames].fill(0.0);
     share.track_scratch_r[..frames].fill(0.0);
     for (index, group) in groups.iter().enumerate() {
-        let Some(&first_key) = group.keys().first() else {
-            continue;
-        };
+        let &first_key = some_or_continue!(group.keys().first());
         let part = parts.get(index);
         let from_tap = routing.lane_key_tap_slot(&track, index).filter(|tap| {
             *tap < share.lane_key_tap_filled.len() && share.lane_key_tap_filled[*tap]
@@ -6182,9 +6176,7 @@ impl EngineRuntime {
         if self.input_monitor_pending_retire.is_some() {
             return;
         }
-        let Some(new) = self.input_monitor_staged.take() else {
-            return;
-        };
+        let new = some_or_return!(self.input_monitor_staged.take());
         if let Some(mut old) = self.input_monitor_receiver.take() {
             let stale = discard_input_monitor(&mut old);
             self.input_monitor_handover_stats.stale_frames_discarded = self
