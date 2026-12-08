@@ -1189,17 +1189,6 @@ mod win_acl {
         Ok(text)
     }
 
-    /// 确定性 TOCTOU 回归钩子：打开后、读 ACL/内容前执行一次攻击动作。
-    #[cfg(test)]
-    pub(super) fn read_verified_with_hook(
-        path: &Path,
-        hook: impl FnOnce(),
-    ) -> Result<String, SecurityError> {
-        let file = open_no_reparse(path)?;
-        hook();
-        read_verified_file(file, path)
-    }
-
     /// 在同一个临时文件句柄上设 DACL：只给当前用户 SID `FILE_GENERIC_READ`。
     pub(super) fn restrict_owner_read_handle(
         handle: HANDLE,
@@ -1393,13 +1382,6 @@ mod win_acl {
             }
         }
         Ok(!has_other_allow && has_owner)
-    }
-
-    /// 路径版，只给测试使用；内部仍是先打开句柄再判定。
-    #[cfg(test)]
-    pub(super) fn is_owner_only(path: &Path) -> Result<bool, SecurityError> {
-        let file = open_no_reparse(path)?;
-        is_owner_only_handle(file_handle(&file), path)
     }
 
     /// `MoveFileExW` 原子替换；temp 与目标同目录，目标不会出现缺失窗口。
