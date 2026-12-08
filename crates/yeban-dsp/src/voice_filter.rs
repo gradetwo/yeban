@@ -474,8 +474,17 @@ impl Section {
         let v1 = self.b1 * x - self.a1 * y + self.v2;
         let v2 = self.b2 * x - self.a2 * y;
         if v1.is_finite() && v2.is_finite() {
-            self.v1 = v1;
-            self.v2 = v2;
+            // 清零 IEEE-754 次正规数（< 1.175e-38，低于 -758 dBFS），避免衰减尾触发 x86 次正规微码陷阱。
+            self.v1 = if v1.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                v1
+            };
+            self.v2 = if v2.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                v2
+            };
         } else {
             self.v1 = 0.0;
             self.v2 = 0.0;
