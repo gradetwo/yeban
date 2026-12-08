@@ -59,10 +59,11 @@ AudioBlock<128> ──► cpal / NullBackend
 > ⚠ **就地加注（2026-10-08；上面第 52 行的更正）**：第 52 行的 `BusLimiter::apply` 是
 > **2026-10-05 那一刻**的入口名，**已经是历史**。限制器此后由 `b251348` 上移到 `yeban-dsp`：
 > 现行入口是 `yeban_dsp::limiter::Limiter::process_stereo`
-> （`crates/yeban-dsp/src/limiter.rs:305`），`yeban-engine` 侧**只剩 `pub use` re-export**
-> （`crates/yeban-engine/src/mixer.rs:111-113` 的 `Limiter as BusLimiter`）
+> （`crates/yeban-dsp/src/limiter.rs:669`），`yeban-engine` 侧**只剩 `pub use` re-export**
+> （`crates/yeban-engine/src/mixer.rs:101-103` 的 `Limiter as BusLimiter`）
 > ⇒ **现在的入口写作 `BusLimiter::process_stereo`**。
 > 本文件是**带日期的记录**，上面的图与原文按纪律**只标注、不改写**。
+> （2026-12-07 订正，T-FIX-2012388：入口名未变，行号重核于活尖端 `32a5c703f`——`process_stereo` 现为 `limiter.rs:669`，re-export 现为 `mixer.rs:101-103`。）
 
 ---
 
@@ -149,7 +150,7 @@ AudioBlock<128> ──► cpal / NullBackend
 
 **输出延迟 = 33 帧 ≈ 0.688 ms @48k**。它计入 [ARCH-PDC-001] 的监听回路预算
 （规范给"内部 DSP 拓扑调度"的总预算是 **1.00 ms**），占去约三分之二 ——
-这也是"窗口不能再长"的实际约束。**尚未回填 `LatencyTable`**（见 §8 needs）。
+这也是"窗口不能再长"的实际约束。**2026-10-05 时尚未回填 `LatencyTable`**（见 §8 needs；**2026-12-07 订正，T-FIX-2012388**：开启限制器时已回填，见 §8.1 已订正行）。
 
 ### 2.3 弹道（非对称，这是判据的一部分）
 
@@ -249,13 +250,27 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 
 1. 只看 `DeviceKind::InternalInstrument` 的设备；`bypassed` 的设备整体忽略；
    `External*` 一律忽略（外部乐器归插件宿主）；
-2. 在**第一个**含 `cutoff_hz`/`cutoff` 参数的设备上取值；
-3. 三个参数名（大小写不敏感）：`cutoff_hz`|`cutoff`、`resonance`|`res`、`drive`；
-4. **一个截止频率都没有 ⇒ 旁通**（`ToneParams::bypass()`）。这是刻意选的默认：
+2. 在**第一个**含识别键的设备上取值；识别键是 `cutoff_hz`/`cutoff` 或六个振荡器键
+   （`osc1_wave`/`osc2_wave`/`osc1_level`/`osc1_detune_cents`/`osc2_level`/
+   `osc2_detune_cents`）之一；四条包络键与四条 LFO 键**不是**识别键，它们跟着
+   已识别的那条音源设备一起投影；
+3. 十七个参数名（大小写不敏感）：`cutoff_hz`|`cutoff`、`resonance`|`res`、`drive`、
+   `osc1_wave`、`osc2_wave`、`osc1_level`、`osc1_detune_cents`、`osc2_level`、
+   `osc2_detune_cents`、`attack_s`、`decay_s`、`sustain`、`release_s`、`lfo_wave`、
+   `lfo_rate_hz`、`lfo_depth`、`lfo_target`（另有滤波包络与模态键，见 `ToneParams::from_devices`）；
+4. **一个识别键都没有 ⇒ 旁通**（`ToneParams::bypass()`）。这是刻意选的默认：
    "模型层没给参数"与"用户把滤波器拧到旁通"在音频上同解 ⇒ 既有的无设备链工程
    **逐位不变**；
 5. 取值在构造期钳制：截止 `[20 Hz, 0.45·fs]`、共振/驱动 `[0, 1]`；
-6. 非有限值按该参数的默认取（截止 12 kHz、共振/驱动 0），绝不 `NaN`。
+6. 非有限值按该参数的默认取（截止 12 kHz、共振/驱动 0、波形下标 0、`osc1_level` 1.0、
+   `osc1_detune_cents` 0、`osc2_level` 0、`osc2_detune_cents` 0、包络 `0.005`/`0.08`/
+   `0.7`/`0.05` 秒、LFO 正弦/`5.0` Hz/深度 0/音高目标），绝不 `NaN`；
+7. **只有振荡器键、没有截止频率** ⇒ 滤波器**整段旁通**，振荡器照常投影
+   （不是"截止取成 20 kHz 占位值"——那样状态变量仍会吸收瞬态并染色）。
+
+> （2026-12-07 订正，T-FIX-2012388：规则 2/3/4/6/7 按活尖端 `32a5c703f` 的
+> `crates/yeban-engine/src/synth.rs:618-660` 投影规则重写；原"三个参数名"是
+> 2026-10-05 的状态。模型层仍无乐器参数形状，"临时形状"的前提不变。）
 
 **旁通的实现方式是"不调用 `process`"**，不是"把系数取成透明" ——
 梯形滤波器的四级状态即使系数透明也会吸收瞬态并在起音处染色（判据 F1 钉住这一点）。
@@ -379,7 +394,7 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 | 规范处 | 措辞 | 换算 |
 | :--- | :--- | :--- |
 | `ARCH-RT-004`（§3.2 第 4 条） | "**3 ms** 快速指数衰减微淡出" | 144 帧 @48k ⇒ **本线实现** |
-| `ARCH-DSP-001`（§4.1） | "**5.0 ms** 升余弦窗或五次多项式平滑窗" | 240 帧 + 另一种曲线 |
+| `ARCH-DSP-001`（§4.1） | "**3 ms** 指数淡出"（2026-12-07 订正：规范已对齐，见下注） | 144 帧 @48k，与 `ARCH-RT-004` 一致 |
 
 两处是**同一个动作**（窃取时的淡出）的两种措辞。本线按任务书选择 `ARCH-RT-004` 的
 3 ms 指数（`yeban-dsp::envelope::STEAL_RELEASE_SECONDS` 已经是这个值，
@@ -402,6 +417,17 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 >   ⇒ 那条**被承诺的 errata 行在仓库里找不到**。本补记只登记这个读数，**不改** D44(a) 的结论。
 > - 本节与 §8.2 `N4` 的既有结论（本线按 `ARCH-RT-004` 实现；改写规范正文需要人类）**不变**。
 
+> （2026-12-07 订正，T-FIX-2012388：上述冲突**已由规范对齐闭合**，N4 的"改写规范正文需要人类"
+> 已不再成立。`ARCH-DSP-001` §4.1 的语音偷取行现为"**3ms 指数淡出**（与 §3.2 ARCH-RT-004
+> 一致；`steal_fade_frames_for(48_000) = 144` 帧）"（`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:501`），
+> 对齐提交 `0be6a622e`（T-FIX-2006352）。5 ms 仍是**参数自动化平滑**的 τ（同文件 §4.1
+> 参数自动化平滑滤波行），与语音偷取无关——正是 D44(a)"两个不同的对象"的裁决。
+> 行号重核于活尖端 `32a5c703f`：RT-004 小节标题 `:432`、3 ms 句 `:434`；
+> `envelope.rs:31` 的 `STEAL_RELEASE_SECONDS = 0.003` 仍准；D44(a) 现为
+> `docs/adr/ADR-0001-workspace-topology-and-version-pinning.md:462-468`；Errata 表现为
+> `:1006` 起、数据行 `:1013-1018` 共 6 行——其中**仍无**任何一行讲 3 ms / 5 ms 或语音偷取，
+> 但规范正文已直接对齐，该缺失不再构成阻塞。）
+
 ---
 
 ## 6. 判据表与注入（5 条，本机真跑）
@@ -410,15 +436,15 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 
 | 文件 | 编号 | 条数 | 覆盖 |
 | :--- | :--- | :-: | :--- |
-| `tests/mix_render.rs` | M1–M7 | 7 | 声相定律（居中/全左/全右/中右）、限制器端到端、透明、确定性、静音 |
+| `tests/mix_render.rs` | M1–M7 | 10 | 声相定律（居中/全左/全右/中右）、限制器端到端、透明、确定性、静音、主推子、限制器表头、声相律名核对 |
 | `tests/limiter_contract.rs` | L1–L6 | 7 | 器件上界（5 种过载形态）、透明、立体声联动、弹道、确定性、顶点 |
 | `tests/steal_fade.rs` | S1–S6 | 4 | 窃取真的发生、淡出 vs 硬窃取的台阶、淡出窗口平滑、确定性 |
 | `tests/synth_filter.rs` | F1–F7 | 7 | 旁通恒等、直流、频响、阶跃、有界、退化参数、每声部状态 |
 | `tests/synth_rt_zero_alloc.rs` | J5（扩展） | 1 目标 | **整条混音链**的零分配（滤波器 + 声相 + 限制器 + 窃取） |
-| `src/mixer.rs` 单测 | — | 11 | 声相曲线、等功率、退化输入、上界、透明、尖峰、弹道、零帧、`NaN` |
-| `src/synth.rs` 单测 | — | 11 | 相位、tick、位精确、边界、力度、八度、槽位、窃取计数、重触发、可闻门 + **新增声部级** |
+| `src/mixer.rs` 单测 | — | 18 | 声相曲线、等功率、退化输入、上界、透明、尖峰、弹道、零帧、`NaN` |
+| `src/synth.rs` 单测 | — | 20 | 相位、tick、位精确、边界、力度、八度、槽位、窃取计数、重触发、可闻门 + **新增声部级** |
 
-合计：**100 个 lib 单测 + 33 个集成判据 + 4 个 `harness = false` 目标**。
+合计（2026-12-07 重数，活尖端 `32a5c703f`，口径：静态 `#[test]` 计数）：**458 个 lib 单测（含 4 个 `#[ignore]`）+ 28 个集成判据（`mix_render` 10 + `limiter_contract` 7 + `steal_fade` 4 + `synth_filter` 7）+ 5 个 `harness = false` 目标**。静态计数不是 libtest 运行数；原 100/33/4 是 2026-10-05 的读数（§9 的运行记录保留原值）。
 
 ### 6.2 注入 → 变红 → 还原（本机真跑，`md5` 逐字节复核）
 
@@ -469,32 +495,37 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 前三个场景（10,000 量子饱和音符 + 63 次快照交换 + `filled_project` 4,000 量子）
 原样保持绿。
 
+> （2026-12-07 订正，T-FIX-2012388：场景编号现已到 **22**——`tests/synth_rt_zero_alloc.rs`
+> 的场景标题覆盖 5/6 至 22；原 1–4 为最初三场景 + 本线场景 4。活尖端 `32a5c703f`。）
+
 ---
 
 ## 8. 明确没做 / pending / needs / TODO(hoist)
 
 ### 8.1 本切片明确**没有**做
 
+> （2026-12-07 订正，T-FIX-2012388：本表下列五行（PDC 回填、真峰值、PanLaw 另三律、参数自动化平滑、波形/第二振荡器）所列事项现已实现或已订正，行内已改写为当前实现并给活锚点；原句是 2026-10-05 的状态。）
+
 | 项 | 为什么没做 | 接入点 |
 | :--- | :--- | :--- |
-| **PDC 回填限制器延迟** | 限制器给母线引入了 **33 帧（0.688 ms）** 延迟，但 `LatencyTable` 里没有这一项（`from_project` 只读设备的 `latency_samples`） | `graph::LatencyTable::from_project` + `EngineSnapshot::from_project` |
-| **真峰值（inter-sample peak）限制** | 限制器按**样本峰值**工作；真峰值可以比样本峰值高 1–3 dB。`yeban_dsp::meter` 有 4× 真峰值检测器，但没有接到限制器上（需要 4× 过采样 + 前瞻缓冲，属母带切片） | `BusLimiter::apply` 之前串一个 4× 过采样级（⚠ **2026-10-08 就地加注**：`apply` 是**当时**（2026-10-05）的入口名，**已经是历史**；限制器已由 `b251348` 上移到 `yeban-dsp`，**现在的入口是 `BusLimiter::process_stereo`**（`crates/yeban-dsp/src/limiter.rs:305`），`yeban-engine` 侧只剩 `pub use` re-export（`crates/yeban-engine/src/mixer.rs:111-113`）。本文件是带日期的记录，原句保留不改写） |
-| **`PanLaw` 的另三个变体** | 规范只有枚举名、没有曲线定义（见 §1.3） | `mixer::pan_gains` |
+| **PDC 回填限制器延迟** | 限制器给母线引入了 **33 帧（0.688 ms）** 延迟；开启限制器时 `EngineSnapshot::from_project_with_limiter` 已把它回填到 master 总线节点的自身延迟（`crates/yeban-engine/src/snapshot.rs:1073-1092`，[ADR-0001 D44(b)]），只进 `PdcPlan::output_latency()`、不产生支路 `D(v)`；默认路径 `from_project` 不跑限制器、故不回填。（2026-12-07 订正，T-FIX-2012388；2026-10-05 时未回填。） | `graph::LatencyTable::from_project` + `EngineSnapshot::from_project_with_limiter` |
+| **真峰值（inter-sample peak）限制** | 限制器按**样本峰值**工作；真峰值可以比样本峰值高 1–3 dB。母线实例按样本峰值（`true_peak = false`，留 0.1 头给 inter-sample 过冲，`crates/yeban-dsp/src/limiter.rs:213-214`）；限制器**自带** Catmull-Rom 三次插值真峰值估计器（`limiter.rs:891` 的 `intersample_peak`），插入器件默认开 `true_peak`（`LimiterParams::DEFAULT` 的 `true_peak: 1.0`，`:360-367`）。`yeban_dsp::meter` 的 4× 真峰值检测器确实没有接到限制器上，但这不是"限制器缺真峰值检测"——它是另一个检测器。（2026-12-07 订正，T-FIX-2012388；原句"没有接到限制器上"表述不准。） | 要拦 inter-sample peak：挂插入器件并开 `true_peak`（自带 Catmull-Rom 估计器，**不是** 4× 过采样表）；4× 过采样属母带切片。入口已由 `BusLimiter::apply`（2026-10-05）改为 `BusLimiter::process_stereo`（`crates/yeban-dsp/src/limiter.rs:669`），`yeban-engine` 侧只剩 `pub use` re-export（`crates/yeban-engine/src/mixer.rs:101-103`）。 |
+| **`PanLaw` 的另三个变体** | 四律曲线与判据均已实现（见 §1.3；`crates/yeban-engine/src/mixer.rs:185-206` 的 `pan_gains`，判据 `all_pan_laws_meet_boundary_and_center_contracts`，`mixer.rs:908`）。（2026-12-07 订正，T-FIX-2012388；原"未实现"是 2026-10-05 的状态。） | `mixer::pan_gains`（已实现） |
 | **立体声源 / 多声道** | 每条轨只渲染单声道；`ClipContent::Audio` 与立体声像未接 | `synth::render_track` 的返回类型 |
 | **发送 / 辅助汇流、路由边 `gain_db`** | `RoutingEdge::gain_db` 目前被忽略；母线汇流是"所有非母线轨直接进 master"的扁平模型 | `rt::render_block` 的逐轨循环 |
 | **限制器的增益衰减表（GR）上报** | 只暴露了 `limiter_gain_reductions` 与 `limiter_max_reduction` 两个累计量，没有按量子发布"当前 GR"给 UI | `meter::MeterFrame` 的扩展 |
-| **参数自动化平滑（τ≈5 ms）** | [ARCH-DSP-001] 要求"所有瞬变自动化事件经单极点低通"；本切片的参数全部来自**不可变快照**，没有"实时改参数"的路径 | `yeban_dsp::smoothing` + 事件通道 |
+| **参数自动化平滑（τ≈5 ms）** | [ARCH-DSP-001] 要求"所有瞬变自动化事件经单极点低通"；实时改参数的路径现已存在：实时侧参数目标表（`crates/yeban-engine/src/param.rs`；`rt.rs:4949`、`7575`）+ `yeban_dsp::smoothing::ParamSmoother`（`crates/yeban-dsp/src/smoothing.rs:61`，默认 τ `0.005` s）；`SetParam` 只更新目标值，逐样本平滑在实时侧收敛。（2026-12-07 订正，T-FIX-2012388；原"没有路径"是 2026-10-05 的状态。） | `yeban_dsp::smoothing` + 参数目标表（已实现） |
 | **滤波器类型不止一种** | 只有四极梯形低通（`LadderFilter`）；高通/带通/EQ/压缩未接 | `ToneParams` 的扩展 |
-| **波形 / 第二条振荡器在引擎侧不可选**（**2026-10-08 补记，R4**） | 器件侧的**双振荡器是真的** —— `crates/yeban-dsp/src/polysynth.rs:254` 的 `PolySynthParams::with_oscillators(osc1, osc2)` 设两条支路（各自波表下标、电平、失谐音分）。缺口在**投影**：引擎的临时形状 `ToneParams` 只有滤波器三个旋钮（`crates/yeban-engine/src/synth.rs:179`），`poly_synth_params()` 只调 `PolySynthParams::new().with_filter(..)`（`crates/yeban-engine/src/synth.rs:301-303`）⇒ `osc2` 恒为 `OscSettings::off()`（`crates/yeban-dsp/src/polysynth.rs:240`）、波表恒为 `new()` 的单振荡器默认值。⇒ 引擎**选不了波形、也开不了第二条振荡器**（`crates/yeban-engine/src/synth.rs:68-72` 与 `:295-299` 自陈为「登记在案的缺口」；**本条即那条登记** —— 此前本表与 §8.2 都没有它） | `ToneParams` 扩字段（波形下标、`osc2` 电平、失谐）+ `poly_synth_params` 投影 `with_oscillators`；上游形状卡在 §8.2 **N5**（`DeviceDefinition::params` 没有参数名规范） |
+| **波形 / 第二条振荡器在引擎侧不可选**（**2026-10-08 补记，R4；2026-12-07 订正：已可选**） | 器件侧的**双振荡器是真的**（`crates/yeban-dsp/src/polysynth.rs` 的 `PolySynthParams::with_oscillators`）。引擎侧**现已可选波形、也能开第二条振荡器**：`ToneParams` 含双振荡器、ADSR、LFO 与滤波包络字段（`crates/yeban-engine/src/synth.rs:716-743`），`poly_synth_params()` 已投影 `with_oscillators`（`synth.rs:1301-1317`），`from_devices` 读十七个参数名（`synth.rs:618-660` 的投影规则）。（2026-12-07 订正，T-FIX-2012388；原"选不了"是 2026-10-05 的状态，`synth.rs:179` 与 `:301-303` 的旧行号已漂移。） | 已实现，见中栏锚点；上游形状仍见 §8.2 **N5**。 |
 
 ### 8.2 needs（需要别人 / 需要裁决）
 
 | # | 事项 | 为什么需要裁决 |
 | :--- | :--- | :--- |
-| **N1** | **`PanLaw` 的曲线定义**：`Linear` / `ConstantPowerMinus4_5dB` / `ConstantPowerMinus6dB` 各自在 `pan = 0` 处给什么？（见 §1.3） | 任何读法都会整体改变居中电平（3 dB 量级）；本线只实现默认律，另三个**显式未实现 + 回落 + 判据钉死**（按 D43 不留"猜一个值"的分支） |
-| **N2** | **限制器延迟的回填口径**：33 帧是记在**母线节点**的 `LatencyTable` 上，还是记在"引擎输出的固定延迟"上？ | 决定 PDC 补偿要不要给其它分支插 33 帧延迟线；也决定"引擎延迟"是否要在 UI 披露 |
-| **N3** | **真峰值 vs 样本峰值**：母线限制器按哪个口径？（`HD-26` 已经裁决 4× 过采样，但那是**计量**口径） | 若要拦 inter-sample peak，需要 4× 过采样 + 更多延迟（预算从 0.688 ms 变成 > 1 ms） |
-| **N4** | **窃取淡出：3 ms 指数（`ARCH-RT-004`）还是 5 ms 升余弦（`ARCH-DSP-001`）？** | 两处规范措辞冲突（见 §5.4）；本线按 `ARCH-RT-004` 实现，改写规范正文需要人类 |
+| **N1** | **`PanLaw` 的曲线定义**：`Linear` / `ConstantPowerMinus4_5dB` / `ConstantPowerMinus6dB` 各自在 `pan = 0` 处给什么？（见 §1.3） | 已闭合：四律曲线定义见 §1.3（`mixer.rs:185-206`），判据 `all_pan_laws_meet_boundary_and_center_contracts`（`mixer.rs:908`）钉死；居中电平按各律闭式值。（2026-12-07 订正，T-FIX-2012388；原"只实现默认律"是 2026-10-05 的状态。） |
+| **N2** | **限制器延迟的回填口径**：33 帧是记在**母线节点**的 `LatencyTable` 上，还是记在"引擎输出的固定延迟"上？ | 已裁决并实现：记在 master 总线节点的自身延迟上（`snapshot.rs:1073-1092` 的 `latencies.add(master_bus_track_id, BUS_LIMITER_LATENCY_FRAMES)`，[ADR-0001 D44(b)]），只进 `PdcPlan::output_latency()`、不产生支路 `D(v)`；其它分支不插延迟线。（2026-12-07 订正，T-FIX-2012388。） |
+| **N3** | **真峰值 vs 样本峰值**：母线限制器按哪个口径？（`HD-26` 已经裁决 4× 过采样，但那是**计量**口径） | 已明确：母线实例按样本峰值（`true_peak = false`）；限制器自带 Catmull-Rom 真峰值估计器（`limiter.rs:891`），插入器件默认开 `true_peak`；4× 过采样表（HD-26）仍是计量口径，不进限制器。（2026-12-07 订正，T-FIX-2012388；原句"需要 4× 过采样"的表述不准，见 §8.1 真峰值行。） |
+| **N4** | **窃取淡出：3 ms 指数（`ARCH-RT-004`）还是 5 ms 升余弦（`ARCH-DSP-001`）？** | 已闭合：规范已对齐为 3 ms 指数淡出（ARCH-DSP-001 §4.1 现行措辞，`ARCH:501`，与 ARCH-RT-004 一致；`0be6a622e`，T-FIX-2006352）；5 ms 是参数自动化平滑的 τ（另一对象，见 D44(a)）。（2026-12-07 订正，T-FIX-2012388。） |
 | **N5** | **乐器参数的形状**：`DeviceDefinition::params`（字符串键值对）如何投影成音频线程可读的定长参数集？ | 没有它，音色只能用本线的**临时**字符串约定（`cutoff_hz`/`resonance`/`drive`）；模型线补齐后本投影应整体删除 |
 | **N6** | **混音链的架构归属**：`mixer.rs` 现在住在 `yeban-engine`（本线拥有）；若 `yeban-render`（离线母带）也要用同一份声相/限制器，应当上移到 `yeban-dsp` | 上移是**别人的地盘**（`yeban-dsp` 刚整理过），需要裁决"谁拥有混音链" |
 | **N7** | **跨架构 L1 对账**：本线的逐样本路径里唯一的超越函数是软膝的 `exp`；建议在 CI 的 `arm` 档里覆盖"过阈值样本的 ulp 预算" | 需要 CI 改动（本线不动 `.github/**`）；`line/l1-digest` 的收据机制可以直接复用 |
@@ -523,7 +554,7 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 | `bash scripts/dev/cargo-local.sh fmt --all` | ok |
 | `bash scripts/dev/cargo-local.sh check -p yeban-engine --no-default-features --all-targets` | ok |
 | `bash scripts/dev/cargo-local.sh clippy -p yeban-engine --no-default-features --all-targets` | **零告警**（本机；CI 的 `-D warnings` 也覆盖默认 feature 一侧） |
-| `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --all-targets` | **全绿**：100 lib + 7 + 7 + 6 + 4 + 9 集成 + 4 个 `harness = false` 目标 |
+| `bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --all-targets` | **全绿**：100 lib + 7 + 7 + 6 + 4 + 9 集成 + 4 个 `harness = false` 目标（2026-10-05 的运行读数；当前计数见 §6.1） |
 | 5 次注入 + 还原（§6.2） | 全部按要求变红，还原后 4 个文件 md5 与注入前**逐字节相同** |
 | `bash scripts/gates/run-gates.sh light` | 绿（见 §9.1） |
 | `run-gates.sh crate yeban-engine` | **未跑**：本机禁止（cpal 重依赖），交给 CI |
@@ -614,3 +645,9 @@ test result: FAILED. 11 passed; 1 failed
 **本线已做的部分**：`line/engine-sound` 修 S3 时已经采取过 (b) 的做法；
 `engine-sound-notes.md` §7 末尾那条"给电平线的提醒"说的就是这个形态
 （**夹具隐含依赖了另一个模块的实现细节**，P9.7 同族）。
+
+> （2026-12-07 订正，T-FIX-2012388：本节诊断的判据对象已改写。`admin_reload_engine_rebuilds_and_resets_the_meter_tap`
+> 现为 `crates/yeban-app/tests/live_ui_mcp.rs:1980` 的**静态契约核对**——读 `ui/app.slint` 与 `src/host.rs`
+> 文本，断言契约标记（`> active-tool:` / `set_active_tool` 等），不再注入电平帧、不再断言 −120 dBFS。
+> 上述 (a)/(b) 处置建议不再描述当前判据；该判据不再覆盖"电平抽头复位"的活行为（缺口登记，
+> 不在本单修复）。§9.2 的运行记录是历史记录，保留原值。）
