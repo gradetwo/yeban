@@ -15,7 +15,7 @@
 模型层的 `Op::RemoveTrack` 只摘音轨本体（`YebanProjectV1::remove_track` 只从
 `tracks` 删除）。`RoutingGraph` 刻意不校验"节点身份必须对应一条存在的音轨"
 （拓扑自洽与全局可达性不是 `RoutingGraph::validate` 的职责，见
-`routing_graph_validate_is_silent_about_topology_and_global_reachability`），
+`routing_graph_validate_only_checks_structure_and_audio_acyclicity`，`project.rs:8743`），
 于是删轨之后的文档**仍然合法**，孤儿节点与悬空边留在图里。
 
 实测（G2 工单，origin/main `36843ca9`）：删 6 条轨后 `routing_graph` 节点/边
@@ -45,7 +45,13 @@
 `notes::routing_cleanup_ops(project, track_id)` 从**当前文档**读出该轨在
 `routing_graph` 里的边与节点，返回 `Vec<Op>`。
 
-### D2 顺序承重：断边 → 移除节点 → 取走音轨
+### D2 顺序承重：断边 → 移除节点 → 取走音轨 ⚠ **已于 2026-12-06 被 T-FIX-2005376 推翻**
+
+> ⚠ **本条结论不再成立。** 现行实现见「后续状态」：`YebanProjectV1::remove_track`
+> 在模型内原子收走路由节点与全部入/出边，编译器不再插入清理 op。
+> `routing_cleanup_ops` 只剩测试调用（`notes.rs:21444`、`:21506`，均在 `mod tests` 内）；
+> `tools_e2e.rs:6084` 断言提案恰好一条原子 `Op::RemoveTrack`，撤销载荷含
+> `previous_routing_node` / `previous_routing_edges`。下面保留的是**当时的分工与顺序**。
 
 `Op::RemoveRoutingNode` 的前置条件要求**没有任何边引用该节点**
 （`ModelError::RoutingNodeInUse`），所以引用该轨的边必须先断。`plan_edit_notes`
@@ -67,9 +73,10 @@
 `AddRoutingNode` 用 `partition_point` 二分插入，判据
 `routing_node_ops_keep_the_node_list_sorted` 钉住，而 `RoutingGraph::validate`
 **不**查有序）。演示工程与工具面新建的工程满足该前提 ⇒ `tools_e2e.rs` 的
-`yeban_undo` 断言是逐字节比较；`filled_project` 把主总线放在 `nodes` 末尾
-（历史夹具，不满足有序），因此那一处的域内判据比**内容**（节点集与边表逐条相同），
-不冒充逐字节。
+`yeban_undo` 断言是逐字节比较。`filled_project` 现以
+`nodes: vec![master_id, lead_id, bass_id, aux_id]` 创建（`samples.rs:532`，主总线在
+首位），已满足有序；原先“主总线在末尾”的历史夹具已不存在。`notes.rs` 的域内判据
+仍比**内容**（节点集与边表逐条相同），它不冒充逐字节，但也不再以“夹具无序”为前提。
 
 ### D4 不在图里的音轨 ⇒ 清理为空
 
@@ -84,7 +91,7 @@
    已知边界，不做静默改写。
 2. **不检测"图仍然可达"**：清理只保证不留下引用被删音轨的边/节点，不重连、
    不替代音轨。若删掉的是唯一的中继节点，主总线可达性由下游渲染的既有错误报出。
-3. **实时侧不受影响**：清理发生在工具面编译期，走带与引擎快照不经过这里。
+3. **实时侧不受影响**：清理发生在模型 `remove_track` 落盘时，走带与引擎快照不经过这里。
 
 ## 判据
 
@@ -94,9 +101,9 @@
   `routing_cleanup_is_empty_for_a_track_outside_the_graph`（旧形状不变）。
 - `crates/yeban-mcp/tests/tools_e2e.rs`：
   `edit_notes_remove_track_deletes_one_track_and_undo_restores_it` 增加 G2 断言 ——
-  提案 op 序列为"断边 → 移除节点 → 取走音轨"，合并后 `routing_graph` 与 `tracks`
-  同步减少，**`yeban_render_master` 成功**（修复前为 `RENDER_FAILED`），撤销后图与
-  工程逐字节复原。
+  提案**恰好一条原子 `RemoveTrack`**（撤销载荷含 `previous_routing_node` /
+ `previous_routing_edges`），合并后 `routing_graph` 与 `tracks` 同步减少，
+ **`yeban_render_master` 成功**（修复前为 `RENDER_FAILED`），撤销后图与工程逐字节复原。
 
 ## 后续状态（2026-12-06，审计 T-AUDIT-20261206-044 F-03）
 
@@ -105,6 +112,6 @@
 现行状态（逐条有据）：
 
 1. **`YebanProjectV1::remove_track` 已在模型内原子清理路由图**：`crates/yeban-model/src/project.rs:3489`（函数）、`:3495`（"⭐ T-FIX-2005376：删轨必须原子地收走它在路由图里的身份与**全部入/出边**"）—— 收走该轨的路由节点与全部入/出边，并清理各场景行里的槽位。改动来源：T-FIX-2005376。
-2. **工具层 helper 已退役**：`routing_cleanup_ops`（`crates/yeban-mcp/src/domain/notes.rs:13589`）只剩测试调用（`:21257`、`:21318`，均在 `mod tests` 内），无生产调用方；函数头已注明"保留本函数只为既有调用面/判据兼容；新代码不要再用它拼删轨批次"。
+2. **工具层 helper 已退役**：`routing_cleanup_ops`（`crates/yeban-mcp/src/domain/notes.rs:13588`）只剩测试调用（`:21444`、`:21506`，均在 `mod tests` 内），无生产调用方；函数头已注明"保留本函数只为既有调用面/判据兼容；新代码不要再用它拼删轨批次"。
 3. **D2 的顺序承重（断边 → 移除节点 → 取走音轨）已由模型内原子操作取代**：一次 `remove_track` 即完成三步；D3 的"一次提交、一次撤销"由 `Op::RemoveTrack` 的撤销载荷（`previous_routing_node`／`previous_routing_edges`，`crates/yeban-model/src/ops.rs:971-984`）继续保证。
 4. "诚实的边界"第 1 条（`folder_id` 指向被取走的音轨 ⇒ `validate` 报 `TrackNotFound`）不受本条影响，继续成立。

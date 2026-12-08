@@ -20399,9 +20399,10 @@ mod tests {
         assert!(doc.validate().is_ok(), "清理之后图仍然自洽");
         batch.apply_inverse(&mut doc).expect("整批逆操作");
         // 这里比**内容**而不是比字节：模型的 `AddRoutingNode` 按字典序二分插入
-        // （`routing_node_ops_keep_the_node_list_sorted`），而 `filled_project` 的
-        // `nodes` 把主总线放在**最后**（不按字典序）⇒ 复原后的顺序是"有序"那一版。
-        // 逐字节复原由 `tests/tools_e2e.rs` 在有序夹具（演示工程）上钉住。
+        // （`routing_node_ops_keep_the_node_list_sorted`）；`filled_project` 的
+        // `nodes` 现为 `[master, lead, bass, aux]`，主总线在首位，已满足有序。
+        // 内容比较是防回归，不再以“主总线在末尾”的旧夹具为前提；逐字节复原由
+        // `tests/tools_e2e.rs` 在有序夹具（演示工程）上钉住。
         let mut restored_nodes = doc.routing_graph.nodes.clone();
         restored_nodes.sort();
         let mut original_nodes = project.routing_graph.nodes.clone();
