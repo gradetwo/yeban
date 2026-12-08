@@ -133,9 +133,18 @@
 // ⚠ **上面这段的结论已被本文件顶部的 R9 关闭登记取代**（三条里 `selection` / `device`
 // 已有宿主写者、`chord` 已改成"无读数"）。保留它是为了留下测量过程。
 //
+// ⭐ **无声态登记（T-FIX-2014002，审计 476 F1）**：`device` 格在**有设备**时仍是工程
+// 音频配置（`host::publish_status_bar` ← `ViewState::audio_config_display`）；
+// **没有输出设备**时（启动开设备失败 / 端点看护确认无设备）同一格改写九语无声文本
+// （`host::STATUS_DEVICE_SILENT` / `status_device_silent_for`），设备成功打开后换回配置。
+// 开关是 `MainWindow.audio-output-silent`（宿主写者：启动腿 / 面板刷新 / 端点看护 /
+// 换工程重开腿）。默认 `false` ⇒ 默认帧像素不动，上面"改这三条 ⇒ 5 张基准过期"的
+// 结论不受影响（无声文本只在真实无设备运行时出现，基准 harness 从不置这个标志）。
+//
 // 这份登记与"三条默认值 = 基准里那三格"的绑定，现在由 `tests/status_bar_honesty.rs` 的
-// **六条**判据看守（无读数形态 / 登记点名数据源 / 写者唯一且 `chord` 无写者 /
-// `yeban-theory` 边只供鼓机生成 / 空选区文本只有一个口径 / 负载读数仍为 0）。
+// **七条**判据看守（无读数形态 / 登记点名数据源 / 写者唯一且 `chord` 无写者 /
+// `yeban-theory` 边只供鼓机生成 / 空选区文本只有一个口径 / 负载读数仍为 0 /
+// 无声态接线真的落地）。
 
 import { Tokens, UiText, UiMonoText } from "tokens.slint";
 

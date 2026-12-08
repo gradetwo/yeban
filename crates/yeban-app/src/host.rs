@@ -7616,6 +7616,8 @@ pub fn backend_errors_growth_notice(previous: u64, current: u64) -> Option<(Stri
 ///
 /// 复用既有的 `audio-device-status` / toast 通道与控件（⛔ 不新增 accessible-id ⇒
 /// 无需改注册表）。`notice` 为 `None` 时只刷新状态行、不弹提示。
+/// ⭐ T-FIX-2014002：同一份活读数同步主窗口无声态（`audio-output-silent`）——
+/// 设备不在 ⇒ 状态栏 device 格写无声文本；设备在（重建成功）⇒ 清除。
 fn apply_device_watch_notice(
     ui: &MainWindow,
     engine: &Rc<RefCell<EngineHost>>,
@@ -7623,6 +7625,8 @@ fn apply_device_watch_notice(
 ) {
     let engine_ref = engine.borrow();
     let negotiated = engine_ref.device_negotiated();
+    // 与下面状态行同一份活读数，⛔ 不另读第二份。
+    let silent = engine_ref.device_name().is_none() || negotiated.is_none();
     let mut line = audio_device_status_line(engine_ref.device_name(), negotiated);
     if let (Some(stats), Some(negotiated)) = (engine_ref.engine_stats(), negotiated) {
         line.push_str(" · ");
@@ -7641,6 +7645,7 @@ fn apply_device_watch_notice(
         line.push_str(text);
     }
     drop(engine_ref);
+    ui.set_audio_output_silent(silent);
     ui.set_audio_device_status(line.into());
     if let Some((text, is_error)) = notice {
         ui.set_toast_message(text.as_str().into());
@@ -7651,6 +7656,7 @@ fn apply_device_watch_notice(
 
 /// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果），
 /// 并追加最近一次枚举的降级/失败提示（[`AudioPanelState::panel_notice`]）。
+/// ⭐ T-FIX-2014002：同一份活读数同步主窗口无声态（`audio-output-silent`）。
 fn refresh_audio_status_line(
     ui: &MainWindow,
     production: &Rc<RefCell<ProductionLoop>>,
@@ -7676,6 +7682,8 @@ fn refresh_audio_status_line(
         line.push_str(" · ");
         line.push_str(panel_notice);
     }
+    // 与上面状态行同一份活读数：设备不在 ⇒ 主窗口状态栏写无声文本；设备在 ⇒ 清除。
+    ui.set_audio_output_silent(engine.device_name().is_none() || negotiated.is_none());
     ui.set_audio_device_status(line.into());
 }
 
@@ -12115,6 +12123,88 @@ fn humanize_engine_error(raw: &str) -> String {
     }
     let head: String = raw.chars().take(MAX).collect();
     format!("{head}…")
+}
+
+/// ⭐ **启动开设备失败的提示文案**（T-FIX-2014002，审计 476 F1/F5）。
+///
+/// 纯函数：`main.rs` 启动腿的 toast 只认它。**四路不串话** ——
+/// 采样率不符 / 点名设备不在场各走原有的一支（口径不动）；其余按
+/// [`yeban_engine::device::DeviceError::open_failure_kind`] 分忙 / 缺 / 通用：
+///
+/// * 忙（`DeviceOpenFailureKind::Busy`）：点名"可能正被其它程序占用"，并给下一步
+///   （关占用程序，或到「设置 → 音频」改选其它设备）；
+/// * 缺（`Missing`）：给下一步（插上音频设备，或到「设置 → 音频」检查输出设备）；
+/// * 通用（`Other`）：沿用旧通用文案（没说错话，只是不区分）。
+///
+/// 为什么这里**能**分、而 [`humanize_engine_error`] 不能：这里拿的是 typed 的
+/// [`yeban_engine::device::DeviceError`（引擎按 cpal 种类码分好类），心跳横幅
+/// 那条路只有错误字符串（`is_device_unavailable` 的注释写明了文本分不出来），
+/// 所以横幅保持合并口径，本单不动它。
+///
+/// 文案是中文硬编码 —— 与本区既有 toast 同款（`humanize_engine_error` /
+/// `audio_device_status_line` 均如此）；状态栏的常驻无声文本另走九语闭集
+/// （见 [`status_device_silent_for`]），toast 不在那条线上。
+///
+/// `available_output_devices` 只有点名分支用（可用清单）；其余分支不读它。
+/// 调用方只在点名时才枚举（见 `main.rs` 启动腿），别处不碰设备枚举。
+/// ⛔ 绝不把后端英文原文拼进提示（2026-11-19 实测教训：elide 后只剩英文后半段，
+/// 用户以为软件坏了；原文只进终端日志与诊断）。
+#[must_use]
+pub fn startup_device_open_failure_text(
+    error: &yeban_engine::device::DeviceError,
+    available_output_devices: &str,
+) -> String {
+    use yeban_engine::device::DeviceError;
+    match error {
+        DeviceError::SampleRateMismatch {
+            want_rate,
+            device_rate,
+        } => format!(
+            "音频设备采样率 {device_rate} Hz 与工程 {want_rate} Hz 不一致 · 已按设备率实时转换（不会静音）；\
+             如需原生速率请换用支持 {want_rate} Hz 的输出设备"
+        ),
+        // ⭐ ISS-MX332WJQ-6484E9：点名设备不在场时必须回显**设备名**与**可用清单**，
+        // ⛔ 不再套用"没有可用设备"的通用文案（那会把用户引去查声卡，而真正原因
+        // 只是这台被拔/改名/驱动未就绪）。
+        DeviceError::NamedOutputDeviceUnavailable { name } => {
+            let available = if available_output_devices.is_empty() {
+                "（枚举失败或当前无输出设备）".to_owned()
+            } else {
+                available_output_devices.to_owned()
+            };
+            format!(
+                "点名输出设备「{name}」不在场 · 播放将静音；可用输出设备：{available}；\
+                 请到「设置 → 音频」改选；编辑、渲染与导出不受影响"
+            )
+        }
+        _ => startup_device_open_kind_text(error.open_failure_kind()).to_owned(),
+    }
+}
+
+/// "忙 / 缺"二分的文案（[`yeban_engine::device::DeviceOpenFailureKind`] → 提示）。
+///
+/// 单独成函数是为了让 app 单测能直接钉住忙的那一句：app 侧造不出
+/// `DeviceError::Backend`（D19：app 里一个 `cpal::*` 都不出现，`cpal::Error`
+/// 的构造器不在 app 的依赖面里），忙臂的端到端则由引擎单测
+/// （`open_failure_kind_splits_busy_from_missing`）+ 本函数的 `Busy` 臂合成覆盖；
+/// `Missing` 臂经 `NoDefaultOutputDevice` 在 [`startup_device_open_failure_text`]
+/// 的单测里端到端覆盖。
+#[must_use]
+pub fn startup_device_open_kind_text(
+    kind: yeban_engine::device::DeviceOpenFailureKind,
+) -> &'static str {
+    use yeban_engine::device::DeviceOpenFailureKind::{Busy, Missing};
+    match kind {
+        Busy => {
+            "音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，\
+                 或到「设置 → 音频」改选其它设备；编辑、渲染与导出不受影响"
+        }
+        Missing => {
+            "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」\
+                    检查输出设备；编辑、渲染与导出不受影响"
+        }
+        _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响",
+    }
 }
 
 /// 「没有可用的音频输出设备」这一类**环境降级**（不是用户操作错误）。
@@ -20395,8 +20485,17 @@ impl PortOpenProject {
                                 // 只差一行注释就会变成上面那个 abort（⛔ 不给第三次留门）。
                                 let opened = production.borrow_mut().open_device(config);
                                 match opened {
-                                    Ok(opening) => crate::cli::emit(&[opening.status_line()]),
+                                    Ok(opening) => {
+                                        // ⭐ T-FIX-2014002：换工程后设备腿接回去了 ⇒
+                                        // 清除常驻无声态（与启动腿同一条纪律）。
+                                        ui.set_audio_output_silent(false);
+                                        crate::cli::emit(&[opening.status_line()]);
+                                    }
                                     Err(error) => {
+                                        // ⭐ T-FIX-2014002：换工程后设备腿没接回去 ⇒
+                                        // 立起常驻无声态（启动时没声卡的机器本来就是
+                                        // 这个态；这里是“有声变无声”，更要说清楚）。
+                                        ui.set_audio_output_silent(true);
                                         let text = format!(
                                             "已打开 `{label}`，但音频设备未接线（{error}）：\
                                          播放将无声；编辑与导出不受影响"
@@ -49931,6 +50030,57 @@ fn status_selection_empty_for(lang: crate::cli::Language) -> &'static str {
     }
 }
 
+/// 状态栏「音频配置」格在**没有输出设备**时的文本（T-FIX-2014002，审计 476 F1）。
+///
+/// 它必须与 `crates/yeban-app/ui/status_bar.slint` 的 `device` 默认值**不同**：
+/// `—` 是"还没有读数"，这一条是"已经知道没有设备" —— 启动开设备失败 /
+/// 端点看护确认设备不在场时，[`publish_status_bar`] 把它写进 `status-device`；
+/// 设备成功打开后同一写点换回工程音频配置。九语闭集，与
+/// [`status_selection_empty_for`] 同款（常驻 UI 显示 ⇒ 随界面语言走）；
+/// 各语字面量刻意压在 256px 格宽内（`device` 格的 `UiMonoText` 无省略号，
+/// 超长会被从字形中间硬裁）。
+pub const STATUS_DEVICE_SILENT: &str = "无音频输出设备 · 播放静音";
+
+/// 无声时「音频配置」格在 `lang` 下的文本（闭集：九个字面量）。
+///
+/// 与选区空文本不同：这里没有对应的 `.po` msgid 可对账（toast 与状态行
+/// 的设备文案是宿主闭集，不进 `@tr` 词表），九语字面量由本文件单测
+/// `status_device_silent_covers_all_languages` 钉住（九语齐全、各不相同、
+/// 均非空、中文与 [`STATUS_DEVICE_SILENT`] 同一串）。
+fn status_device_silent_for(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => STATUS_DEVICE_SILENT,
+        EnUs => "No audio output · Playback silent",
+        FrFr => "Pas de sortie audio · Lecture muette",
+        EsEs => "Sin salida de audio · Sin sonido",
+        PtBr => "Sem saída de áudio · Sem som",
+        JaJp => "音声出力デバイスなし · 再生は無音",
+        KoKr => "오디오 출력 장치 없음 · 재생 무음",
+        RuRu => "Нет вывода звука · Без звука",
+        DeDe => "Kein Ausgabegerät · Wiedergabe stumm",
+    }
+}
+
+/// 状态栏 device 格的文本（纯函数）：无声 ⇒ 九语无声文本；有设备 ⇒ 工程配置重标。
+///
+/// 抽出来是为了让"无声覆盖配置 / 有设备恢复配置"的决策可单测（`publish_status_bar`
+/// 本身要一个活 `MainWindow`，lib 单测里不造窗口）；写点只负责把
+/// `ui.get_audio_output_silent()` 传进来。
+#[must_use]
+fn status_device_cell_text(
+    audio_config_display: &str,
+    lang: crate::cli::Language,
+    silent: bool,
+) -> String {
+    if silent {
+        status_device_silent_for(lang).to_owned()
+    } else {
+        relabel_status_device(audio_config_display, lang)
+            .unwrap_or_else(|| audio_config_display.to_owned())
+    }
+}
+
 /// 「选区信息」格的前缀（九语）：有选区时整串是 `{前缀} {起点} – {终点}`，
 /// 时间码本身与语言无关（`timecode_for_ticks` 的产物只有数字与标点）。
 /// 各语前缀与上表空选区文本同源（空选区 = 前缀 + 本语"无"词）。
@@ -50097,7 +50247,10 @@ fn relabel_status_device(current: &str, lang: crate::cli::Language) -> Option<St
 ///   ⇒ 写 [`STATUS_SELECTION_EMPTY`]，**不**编一个区间。
 /// - `status-device` ← [`ViewState::audio_config_display`]，它在投影期由
 ///   `project.audio_config.sample_rate` / `.bit_depth` 经
-///   [`crate::bridge::audio_config_display`] 算出。
+///   [`crate::bridge::audio_config_display`] 算出；**无声时例外**：
+///   `MainWindow.audio-output-silent` 为真（启动开设备失败 / 端点看护确认
+///   无设备）⇒ 写 [`status_device_silent_for`] 的九语无声文本，设备成功
+///   打开后同一写点换回配置（T-FIX-2014002，审计 476 F1）。
 ///
 /// # 语言（双语 i18n 收尾，2026-11-17）
 ///
@@ -50194,11 +50347,15 @@ fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
         None => status_selection_empty_for(lang).to_owned(),
     };
     ui.set_status_selection(selection.into());
-    // 设备格：整串仍是投影期拼好的那一份（中文规范形），写点只按当前语言换
-    // 目标标签后缀；认不出后缀（格式漂移）⇒ 原样写规范形，不猜（单测守漂移）。
-    let device = relabel_status_device(&view.audio_config_display, lang)
-        .unwrap_or_else(|| view.audio_config_display.clone());
-    ui.set_status_device(device.into());
+    // 设备格：无声时（`audio-output-silent`，启动开设备失败 / 端点看护确认无设备）
+    // 写九语无声文本（[`status_device_silent_for`]），⛔ 不写工程音频配置 ——
+    // 配置还在、设备不在时显示配置就是假话；设备成功打开后同一写点换回配置。
+    // 决策住在 [`status_device_cell_text`]（纯函数，单测钉）；写点只传标志。
+    #[rustfmt::skip]
+    ui.set_status_device(
+        status_device_cell_text(&view.audio_config_display, lang, ui.get_audio_output_silent())
+            .into(),
+    );
 }
 
 /// 同 [`refresh_undo`]，但调用方**已经**持有活窗口（键盘路径就是这样）。
@@ -50524,7 +50681,12 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         if let Some(text) = relabel_status_selection(ui.get_status_selection().as_str(), lang) {
             ui.set_status_selection(text.into());
         }
-        if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
+        // ⭐ T-FIX-2014002：无声态下 `status-device` 里是九语无声文本，
+        // `relabel_status_device` 认不出它（后缀不是目标标签）⇒ 必须按新语言
+        // 重写，否则切语言后无声文本滞留旧语言；有设备时仍走重标。
+        if ui.get_audio_output_silent() {
+            ui.set_status_device(status_device_silent_for(lang).into());
+        } else if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
             ui.set_status_device(text.into());
         }
         // 总览拍号缺口段：状态串里可能还拼着动态渲染失败原因，只替换该段。
@@ -52421,6 +52583,109 @@ mod tests {
         assert!(line.contains("未接线"), "{line}");
     }
 
+    /// ⭐⭐ **判据（T-FIX-2014002，审计 476 F5）**：启动开设备失败的提示四路不串话。
+    ///
+    /// 采样率不符与点名不在场沿用旧口径（数值 / 设备名 / 可用清单逐字钉）；
+    /// 缺（`NoDefaultOutputDevice`）与通用（`NoSupportedConfigs` / `OwnerThread`）
+    /// 各归其文案；忙的那一句经 [`startup_device_open_kind_text`]（`Busy`）单测——
+    /// app 侧造不出 `DeviceError::Backend`（D19：app 里一个 `cpal::*` 都不出现，
+    /// `cpal::Error` 的构造器不在 app 的依赖面里），忙臂的端到端由引擎单测
+    /// （`open_failure_kind_splits_busy_from_missing`）+ 本函数的 `Busy` 臂合成覆盖。
+    /// 四路两两互不相同，且没有一路把后端英文原文塞给用户。
+    /// 红对照：修复前没有本函数（编译失败）；文案只在此一处，宿主与判据同源。
+    #[test]
+    fn startup_device_open_failure_text_splits_four_paths() {
+        use super::{startup_device_open_failure_text, startup_device_open_kind_text};
+        use yeban_engine::device::{DeviceError, DeviceOpenFailureKind};
+
+        // 采样率不符：点名两侧数值 + 实时转换（旧口径，一字不动）。
+        let sample_rate = startup_device_open_failure_text(
+            &DeviceError::SampleRateMismatch {
+                want_rate: 48_000,
+                device_rate: 44_100,
+            },
+            "",
+        );
+        assert_eq!(
+            sample_rate,
+            "音频设备采样率 44100 Hz 与工程 48000 Hz 不一致 · 已按设备率实时转换（不会静音）；\
+             如需原生速率请换用支持 48000 Hz 的输出设备"
+        );
+        // 点名不在场：回显设备名 + 可用清单 + 改选下一步（旧口径，一字不动）。
+        let named = startup_device_open_failure_text(
+            &DeviceError::NamedOutputDeviceUnavailable {
+                name: "Ghost Speakers".to_owned(),
+            },
+            "USB Audio、Built-in Output",
+        );
+        assert_eq!(
+            named,
+            "点名输出设备「Ghost Speakers」不在场 · 播放将静音；可用输出设备：USB Audio、Built-in Output；\
+             请到「设置 → 音频」改选；编辑、渲染与导出不受影响"
+        );
+        // 点名分支可用清单为空 ⇒ 枚举失败口径（旧口径）。
+        let named_empty = startup_device_open_failure_text(
+            &DeviceError::NamedOutputDeviceUnavailable {
+                name: "Ghost Speakers".to_owned(),
+            },
+            "",
+        );
+        assert!(
+            named_empty.contains("（枚举失败或当前无输出设备）"),
+            "{named_empty}"
+        );
+        // 缺：没有默认输出设备 ⇒ "缺失"下一步（插上 / 检查设置）。
+        let missing = startup_device_open_failure_text(&DeviceError::NoDefaultOutputDevice, "");
+        assert_eq!(
+            missing,
+            "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」\
+             检查输出设备；编辑、渲染与导出不受影响"
+        );
+        // 通用：配置不支持 / 宿主线程失败 ⇒ 沿用旧通用文案。
+        let generic = "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响";
+        assert_eq!(
+            startup_device_open_failure_text(&DeviceError::NoSupportedConfigs, ""),
+            generic
+        );
+        assert_eq!(
+            startup_device_open_failure_text(
+                &DeviceError::OwnerThread {
+                    reason: "unit-test owner thread gone".to_owned(),
+                },
+                ""
+            ),
+            generic
+        );
+        // 忙的那一句（`Busy` 种）：点名"可能正被其它程序占用" + 下一步。
+        let busy = startup_device_open_kind_text(DeviceOpenFailureKind::Busy);
+        assert_eq!(
+            busy,
+            "音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，\
+             或到「设置 → 音频」改选其它设备；编辑、渲染与导出不受影响"
+        );
+        assert_eq!(
+            startup_device_open_kind_text(DeviceOpenFailureKind::Missing),
+            missing,
+            "`Missing` 种的文案必须与 `NoDefaultOutputDevice` 那一路同一串"
+        );
+        assert_eq!(
+            startup_device_open_kind_text(DeviceOpenFailureKind::Other),
+            generic,
+            "`Other` 种的文案必须与通用文案同一串"
+        );
+        // 四路两两互不相同；没有一路出现后端英文原文。
+        let four = [sample_rate, named, missing, busy.to_owned()];
+        for (i, a) in four.iter().enumerate() {
+            for b in four.iter().skip(i + 1) {
+                assert_ne!(a, b, "四路文案不得串话: {a:?} vs {b:?}");
+            }
+            assert!(
+                !a.contains("audio backend error") && !a.contains("not available"),
+                "提示不得把后端英文原文塞给用户: {a}"
+            );
+        }
+    }
+
     /// T-FIX-2002207：端点状态变化必须翻成用户可见的**非阻断**提示。
     /// 红对照：修复前没有本函数（编译失败）；文案只在此一处，宿主与判据同源。
     #[test]
@@ -52864,6 +53129,76 @@ mod tests {
         }
         // 还没读数时的占位不猜。
         assert_eq!(relabel_status_device("—", Language::EnUs), None);
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2014002，审计 476 F1）**：无声时状态栏 device 格的九语文本。
+    ///
+    /// 九语齐全、各不相同、均非空；中文与 [`STATUS_DEVICE_SILENT`] 同一串；
+    /// 各语都不含工程配置的"目标 120 FPS"后缀（无声文本不是配置读数）。
+    /// 反向腿：漏一语（match 不全）⇒ 编译红；两语写成同一串 ⇒ 互异断言红；
+    /// 中文改了字 ⇒ 与常量比对红。
+    #[test]
+    fn status_device_silent_covers_all_languages() {
+        use super::{STATUS_DEVICE_SILENT, status_device_silent_for};
+        use crate::cli::Language;
+        let mut seen = std::collections::BTreeSet::new();
+        for lang in Language::ALL {
+            let text = status_device_silent_for(lang);
+            assert!(!text.is_empty(), "{} 态无声文本不得为空", lang.name());
+            assert!(
+                !text.contains("120 FPS"),
+                "{} 态无声文本不得带配置后缀: {text}",
+                lang.name()
+            );
+            assert!(
+                seen.insert(text),
+                "九语无声文本必须各不相同，{} 与别语撞了: {text}",
+                lang.name()
+            );
+        }
+        assert_eq!(
+            status_device_silent_for(Language::ZhCn),
+            STATUS_DEVICE_SILENT,
+            "中文无声文本必须与 STATUS_DEVICE_SILENT 同一串"
+        );
+        assert_eq!(seen.len(), Language::ALL.len(), "九语必须齐全");
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2014002，审计 476 F1）**：状态栏 device 格"无声覆盖配置 /
+    /// 有设备恢复配置"的决策（纯函数 [`status_device_cell_text`]）。
+    ///
+    /// 无声 ⇒ 九语无声文本（与工程配置无关）；有设备 ⇒ 配置串按语言重标
+    /// （与 `status_bar_i18n_device_relabel_*` 同口径）；占位 `—` 不猜。
+    /// 反向腿：把无声分支改成写配置 ⇒ 第一条断言红；把有设备分支改成写无声
+    /// 文本 ⇒ 第二条断言红。
+    #[test]
+    fn status_device_cell_text_silent_overrides_config_and_open_restores_it() {
+        use super::status_device_cell_text;
+        use crate::cli::Language::{EnUs, ZhCn};
+        use yeban_model::project::{BitDepth, SampleRate};
+        let canonical = crate::bridge::audio_config_display(SampleRate::Hz48000, BitDepth::Float32);
+        // 无声：中文写无声文本，英文写英文无声文本，配置串一位不留。
+        assert_eq!(
+            status_device_cell_text(&canonical, ZhCn, true),
+            super::STATUS_DEVICE_SILENT
+        );
+        let silent_en = status_device_cell_text(&canonical, EnUs, true);
+        assert!(
+            silent_en.contains("Playback silent"),
+            "英文无声文本: {silent_en}"
+        );
+        assert!(
+            !silent_en.contains("48 kHz"),
+            "无声文本不得带配置读数: {silent_en}"
+        );
+        // 有设备：中文写配置原串，英文重标后缀。
+        assert_eq!(status_device_cell_text(&canonical, ZhCn, false), canonical);
+        assert_eq!(
+            status_device_cell_text(&canonical, EnUs, false),
+            "48 kHz / 32-bit float · Target 120 FPS"
+        );
+        // 占位不猜：无读数形态原样过。
+        assert_eq!(status_device_cell_text("—", EnUs, false), "—");
     }
 
     /// 判据（T-FIX-733）：UIA / 键盘步进与 set-value 的纯算术。

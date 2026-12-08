@@ -694,6 +694,11 @@ export component MainWindow inherits Window {
     // ⭐ 音频设置面板（T-FIX-71）：宿主供数（设备枚举/实际协商/输入电平），
     // 选择经 `audio-*-picked` 回调上抛，宿主落盘并应用（见 dialogs/audio_settings_dialog.slint）。
     in-out property <string> audio-device-status: "";
+    // ⭐ T-FIX-2014002（审计 476 F1）：主窗口常驻无声态。启动开设备失败 /
+    // 端点看护确认无设备时宿主写 true ⇒ 状态栏 device 格写九语无声文本；
+    // 设备成功打开后宿主写 false ⇒ 同一格换回工程音频配置。默认值 false
+    // ⇒ 默认帧像素不动（`tests/golden/linux/**` 不受影响）。
+    in-out property <bool> audio-output-silent: false;
     in-out property <int> audio-input-device-index: 0;
     in-out property <[string]> audio-input-device-labels: [];
     in-out property <float> audio-input-level: 0.0;

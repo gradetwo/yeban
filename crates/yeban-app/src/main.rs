@@ -774,6 +774,9 @@ fn run_gui(
         }
         match engine.open_device(config) {
             Ok(opening) => {
+                // ⭐ T-FIX-2014002（审计 476 F1）：设备成功打开 ⇒ 清除常驻无声态
+                // （状态栏 device 格换回工程音频配置；见 `host::publish_status_bar`）。
+                ui.set_audio_output_silent(false);
                 cli::emit(&[opening.status_line()]);
                 if yeban_app::debug_out::enabled() {
                     let trace: Vec<String> = opening
@@ -789,6 +792,10 @@ fn run_gui(
                     "音频设备: **未接线**（{error}）⇒ 降级为控制面驱动：墙钟泵送按真实时间推量子（无声）；\
                      界面、走带与电平照常可用"
                 )]);
+                // ⭐ T-FIX-2014002（审计 476 F1）：启动开设备失败 ⇒ 主窗口留常驻
+                // 无声态（状态栏 device 格写九语无声文本，直到设备成功打开才清除）。
+                // toast 只剩"说什么"—— 它几秒后自动收走，常驻的那一份在状态栏。
+                ui.set_audio_output_silent(true);
                 // 同上一条口径：无声卡 / 打开失败这条**用户能听见差别**的事，
                 // ⛔ 不该只留在控制台。走既有 toast（不占错误横幅，因为引擎本身是好的）。
                 //
@@ -803,40 +810,28 @@ fn run_gui(
                 // T-FIX-72 起协商已改为"接受设备率＋实时采样率转换"，本错误
                 // 不再由协商产生；本分流保留（错误类型仍是公共 API），万一
                 // 它从别处冒出来，文案仍是点名两侧数值的正确口径。
+                //
+                // ⭐ T-FIX-2014002（审计 476 F5）：四路文案住在
+                // `host::startup_device_open_failure_text`（纯函数，单测钉四路不串话）。
+                // 采样率 / 点名两臂口径不动；其余按引擎的稳定分类分忙 / 缺 / 通用。
                 let text = match &error {
-                    yeban_app::engine_host::EngineHostError::Device(
-                        yeban_engine::device::DeviceError::SampleRateMismatch {
-                            want_rate,
-                            device_rate,
-                        },
-                    ) => format!(
-                        "音频设备采样率 {device_rate} Hz 与工程 {want_rate} Hz 不一致 · 已按设备率实时转换（不会静音）；\
-                         如需原生速率请换用支持 {want_rate} Hz 的输出设备"
-                    ),
-                    // ⭐ ISS-MX332WJQ-6484E9：点名设备不在场时必须回显**设备名**
-                    // 与**可用清单**，⛔ 不再套用"没有可用设备"的通用文案（那会把
-                    // 用户引去查声卡，而真正原因只是这台被拔/改名/驱动未就绪）。
-                    yeban_app::engine_host::EngineHostError::Device(
-                        yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable { name },
-                    ) => {
-                        let available = yeban_engine::device::enumerate_output_devices()
-                            .map(|devices| {
-                                devices
-                                    .iter()
-                                    .map(|device| device.name.clone())
-                                    .collect::<Vec<_>>()
-                                    .join("、")
-                            })
-                            .unwrap_or_default();
-                        let available = if available.is_empty() {
-                            "（枚举失败或当前无输出设备）".to_owned()
-                        } else {
-                            available
+                    yeban_app::engine_host::EngineHostError::Device(device_error) => {
+                        // 点名分支才需要枚举可用清单；其余分支不碰设备枚举。
+                        let available = match device_error {
+                            yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
+                                ..
+                            } => yeban_engine::device::enumerate_output_devices()
+                                .map(|devices| {
+                                    devices
+                                        .iter()
+                                        .map(|device| device.name.clone())
+                                        .collect::<Vec<_>>()
+                                        .join("、")
+                                })
+                                .unwrap_or_default(),
+                            _ => String::new(),
                         };
-                        format!(
-                            "点名输出设备「{name}」不在场 · 播放将静音；可用输出设备：{available}；\
-                             请到「设置 → 音频」改选；编辑、渲染与导出不受影响"
-                        )
+                        yeban_app::host::startup_device_open_failure_text(device_error, &available)
                     }
                     _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
                 };

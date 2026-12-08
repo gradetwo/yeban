@@ -887,6 +887,51 @@ pub enum DeviceError {
     },
 }
 
+/// 启动开设备失败的**稳定分类**（T-FIX-2014002，审计 476 F1/F5）。
+///
+/// 调用方（app 的启动提示）按它选文案：**忙**与**缺**是两条不同的下一步
+/// （关占用程序/改选设备 vs 插上设备/到「设置 → 音频」检查），必须分开说。
+/// 分类只认 cpal 的种类码（[`backend_error_kind_code`] 同款口径），
+/// ⛔ 不把 `cpal::Error` / `cpal::ErrorKind` 泄漏到 app 公共面（D19 的同一条纪律：
+/// app 里一个 `cpal::*` 都不出现；引擎是设备错误码的**唯一**权威，见 D25）。
+///
+/// 口径（实测自 cpal 0.18.2 vendored 源码）：
+/// * `Busy` —— `Backend` 且种类是 `DeviceBusy`：WASAPI `AUDCLNT_E_DEVICE_IN_USE`、
+///   ALSA `EBUSY`/`EAGAIN`、PulseAudio `Busy` 都落在这里；cpal 文档原话是
+///   "the device is temporarily in use by another application"。
+/// * `Missing` —— 没有默认输出设备，或打开时设备已经不在了
+///   （`Backend` 且种类是 `DeviceNotAvailable`：本文件既有口径是"设备消失"，
+///   见 `is_endpoint_loss_kind`）；用户侧的下一步与"缺失"相同（插上/检查设置）。
+/// * `Other` —— 其余一切：点名设备不在场与采样率不符**也**落在这里 —— 它们的文案
+///   本来就各走一支（调用方直接按变体匹配，⛔ 不经本分类）；配置不支持、后端其它
+///   错误、宿主线程失败同样走通用文案。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceOpenFailureKind {
+    /// 没有默认输出设备，或打开时设备已经不在了。
+    Missing,
+    /// 后端说设备正被其它程序占用。
+    Busy,
+    /// 其余失败（调用方按变体另行分流，或走通用文案）。
+    Other,
+}
+
+impl DeviceError {
+    /// 启动开设备失败按"忙 / 缺"二分的稳定分类（见 [`DeviceOpenFailureKind`]）。
+    #[must_use]
+    pub fn open_failure_kind(&self) -> DeviceOpenFailureKind {
+        match self {
+            DeviceError::NoDefaultOutputDevice => DeviceOpenFailureKind::Missing,
+            DeviceError::Backend(error) if error.kind() == cpal::ErrorKind::DeviceBusy => {
+                DeviceOpenFailureKind::Busy
+            }
+            DeviceError::Backend(error) if error.kind() == cpal::ErrorKind::DeviceNotAvailable => {
+                DeviceOpenFailureKind::Missing
+            }
+            _ => DeviceOpenFailureKind::Other,
+        }
+    }
+}
+
 /// 设备的可枚举信息（**非实时路径**：允许分配字符串）。
 /// 输出侧由 [`enumerate_output_devices`] 产出、输入侧由
 /// [`enumerate_input_devices`] 产出，字段口径一致（`channels` / `sample_rate` /
@@ -5310,6 +5355,58 @@ mod tests {
             Some(12),
             "旧口径的首条错误不受影响"
         );
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2014002，审计 476 F1/F5）**：启动开设备失败的"忙 / 缺"二分。
+    ///
+    /// 忙与缺必须分开报（两条不同的下一步），且分类只认 cpal 种类码 ——
+    /// `Backend(DeviceBusy)` 是唯一进 `Busy` 的路；`NoDefaultOutputDevice` 与
+    /// `Backend(DeviceNotAvailable)`（设备消失）都进 `Missing`；点名不在场 /
+    /// 采样率不符 / 其余后端错误都进 `Other`（调用方按变体另行分流）。
+    ///
+    /// 反向腿：把 `DeviceBusy` 的臂改成 `Missing` ⇒ 第一条断言红；
+    /// 把 `DeviceNotAvailable` 改成 `Other` ⇒ 第二条断言红；
+    /// 把点名/采样率两变体挪进 `Busy`/`Missing` ⇒ 对应断言红。
+    #[test]
+    fn open_failure_kind_splits_busy_from_missing() {
+        use super::{DeviceError, DeviceOpenFailureKind};
+        // 忙：后端种类 DeviceBusy（WASAPI AUDCLNT_E_DEVICE_IN_USE / ALSA EBUSY 同款）。
+        let busy = DeviceError::Backend(cpal::Error::new(cpal::ErrorKind::DeviceBusy));
+        assert_eq!(busy.open_failure_kind(), DeviceOpenFailureKind::Busy);
+        // 缺：没有默认输出设备。
+        assert_eq!(
+            DeviceError::NoDefaultOutputDevice.open_failure_kind(),
+            DeviceOpenFailureKind::Missing
+        );
+        // 缺：打开时设备已经不在了（本文件口径：DeviceNotAvailable = 设备消失）。
+        let gone = DeviceError::Backend(cpal::Error::with_message(
+            cpal::ErrorKind::DeviceNotAvailable,
+            "unit-test device gone",
+        ));
+        assert_eq!(gone.open_failure_kind(), DeviceOpenFailureKind::Missing);
+        // 其余：点名不在场、采样率不符、配置不支持、后端其它错误、宿主线程失败。
+        let others = [
+            DeviceError::NamedOutputDeviceUnavailable {
+                name: "Ghost Speakers".to_owned(),
+            },
+            DeviceError::SampleRateMismatch {
+                want_rate: 48_000,
+                device_rate: 44_100,
+            },
+            DeviceError::NoSupportedConfigs,
+            DeviceError::Backend(cpal::Error::new(cpal::ErrorKind::HostUnavailable)),
+            DeviceError::Backend(cpal::Error::new(cpal::ErrorKind::PermissionDenied)),
+            DeviceError::OwnerThread {
+                reason: "unit-test owner thread gone".to_owned(),
+            },
+        ];
+        for error in others {
+            assert_eq!(
+                error.open_failure_kind(),
+                DeviceOpenFailureKind::Other,
+                "变体 {error:?} 必须进 Other（调用方按变体另行分流）"
+            );
+        }
     }
 
     /// 机器可读行里没有空白（与 `BACKEND-ERRORS` 同款约束）；含空格的设备名被压平。

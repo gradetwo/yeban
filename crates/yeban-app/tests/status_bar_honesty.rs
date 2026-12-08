@@ -500,3 +500,62 @@ fn no_dsp_load_reading_exists_in_the_app_source() {
         "宿主必须注册新 UI 桥接层"
     );
 }
+
+/// **判据 ⑦（T-FIX-2014002，审计 476 F1）**：无声态的接线真的落了地。
+///
+/// 静态钉住四件事（本文件同款"源码文本判据"，不造活窗口）：
+/// 1. `ui/app.slint` 声明 `audio-output-silent`（默认 `false` ⇒ 默认帧像素不动，
+///    判据 ① 的三格默认值不受影响）；
+/// 2. `src/host.rs` 的 `publish_status_bar` 按该标志选无声文本 / 配置文本；
+/// 3. `src/main.rs` 启动腿 Ok→`false` / Err→`true`；
+/// 4. `src/host.rs` 的面板刷新与端点看护按活读数同步该标志。
+///
+/// `ui/status_bar.slint` 的无声登记必须点名 `STATUS_DEVICE_SILENT` 与开关名。
+#[test]
+fn silent_state_is_wired_from_startup_through_status_bar() {
+    let main = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs"),
+    )
+    .expect("读 main.rs");
+    assert!(
+        APP_SLINT.contains("in-out property <bool> audio-output-silent: false;"),
+        "`ui/app.slint` 必须声明 `audio-output-silent`（默认 false ⇒ 默认帧像素不动）"
+    );
+    assert!(
+        HOST_RS.contains(
+            "status_device_cell_text(&view.audio_config_display, lang, ui.get_audio_output_silent())"
+        ),
+        "`publish_status_bar` 必须按 `audio-output-silent` 选无声文本 / 配置文本"
+    );
+    assert!(
+        main.contains("ui.set_audio_output_silent(true);"),
+        "`src/main.rs` 启动腿 Err 分支必须立起无声态"
+    );
+    assert!(
+        main.contains("ui.set_audio_output_silent(false);"),
+        "`src/main.rs` 启动腿 Ok 分支必须清除无声态"
+    );
+    assert!(
+        HOST_RS.contains(
+            "ui.set_audio_output_silent(engine.device_name().is_none() || negotiated.is_none());"
+        ),
+        "面板刷新必须按活读数同步无声态"
+    );
+    assert!(
+        HOST_RS.contains("ui.set_audio_output_silent(silent);"),
+        "端点看护必须按活读数同步无声态"
+    );
+    assert!(
+        HOST_RS.contains("ui.set_audio_output_silent(true);")
+            && HOST_RS.contains("ui.set_audio_output_silent(false);"),
+        "`src/host.rs` 的换工程重开腿必须同步无声态（Ok 清除 / Err 立起）"
+    );
+    assert!(
+        STATUS_BAR_SLINT.contains("STATUS_DEVICE_SILENT"),
+        "`ui/status_bar.slint` 的无声登记必须点名 `STATUS_DEVICE_SILENT`"
+    );
+    assert!(
+        STATUS_BAR_SLINT.contains("audio-output-silent"),
+        "`ui/status_bar.slint` 的无声登记必须点名开关 `audio-output-silent`"
+    );
+}
