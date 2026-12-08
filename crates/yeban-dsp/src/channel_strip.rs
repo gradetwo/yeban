@@ -1028,9 +1028,6 @@ impl ChannelStrip {
             }
             self.idle_silent = false;
         }
-        // EQ 的中间缓冲：栈上定长，**不是** `Vec`。
-        let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
-        let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
         let mut start = 0usize;
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
@@ -1051,16 +1048,12 @@ impl ChannelStrip {
             }
             // ② EQ 级（块 API，落在栈数组上）。
             if self.params.eq_enabled {
-                self.eq.process(
-                    &left[start..end],
-                    &right[start..end],
-                    &mut eq_l[..n],
-                    &mut eq_r[..n],
+                self.eq.process_in_place(
+                    &mut left[start..end],
+                    &mut right[start..end],
                     self.params.eq,
                     self.sample_rate,
                 );
-                left[start..end].copy_from_slice(&eq_l[..n]);
-                right[start..end].copy_from_slice(&eq_r[..n]);
             }
             // ④′ 动态 EQ（`#342`）：只看自己那一段的压缩。
             self.apply_dyn_eq(&mut left[start..end], &mut right[start..end], n);
@@ -1098,8 +1091,6 @@ impl ChannelStrip {
             .min(right.len())
             .min(key_left.len())
             .min(key_right.len());
-        let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
-        let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
         let mut start = 0usize;
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
@@ -1118,16 +1109,12 @@ impl ChannelStrip {
                     .process_in_place(&mut left[start..end], &mut right[start..end], n);
             }
             if self.params.eq_enabled {
-                self.eq.process(
-                    &left[start..end],
-                    &right[start..end],
-                    &mut eq_l[..n],
-                    &mut eq_r[..n],
+                self.eq.process_in_place(
+                    &mut left[start..end],
+                    &mut right[start..end],
                     self.params.eq,
                     self.sample_rate,
                 );
-                left[start..end].copy_from_slice(&eq_l[..n]);
-                right[start..end].copy_from_slice(&eq_r[..n]);
             }
             // ④′ 动态 EQ（`#342`）：**键模式**下检波器读键（`#345`），处理仍读节目。
             self.apply_dyn_eq_keyed(
@@ -1172,8 +1159,6 @@ impl ChannelStrip {
             }
             self.idle_silent = false;
         }
-        let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
-        let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
         let mut start = 0usize;
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
@@ -1187,17 +1172,14 @@ impl ChannelStrip {
                     .process_mono_in_place(&mut samples[start..end], n);
             }
             if self.params.eq_enabled {
-                // 两个声道都喂同一个信号：EQ 的左右状态因此保持相同，
-                // 取左声道的输出就是这条单声道流的输出。
-                self.eq.process(
-                    &samples[start..end],
-                    &samples[start..end],
-                    &mut eq_l[..n],
+                let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
+                eq_r[..n].copy_from_slice(&samples[start..end]);
+                self.eq.process_in_place(
+                    &mut samples[start..end],
                     &mut eq_r[..n],
                     self.params.eq,
                     self.sample_rate,
                 );
-                samples[start..end].copy_from_slice(&eq_l[..n]);
             }
             self.apply_dyn_eq_mono(&mut samples[start..end], n);
             for s in samples[start..end].iter_mut() {
@@ -1217,8 +1199,6 @@ impl ChannelStrip {
     pub fn process_mono_with_key(&mut self, samples: &mut [f32], key: &[f32]) -> usize {
         self.idle_silent = false;
         let frames = samples.len().min(key.len());
-        let mut eq_l = [0.0f32; EQ_CHUNK_FRAMES];
-        let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
         let mut start = 0usize;
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
@@ -1232,15 +1212,14 @@ impl ChannelStrip {
                     .process_mono_in_place(&mut samples[start..end], n);
             }
             if self.params.eq_enabled {
-                self.eq.process(
-                    &samples[start..end],
-                    &samples[start..end],
-                    &mut eq_l[..n],
+                let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
+                eq_r[..n].copy_from_slice(&samples[start..end]);
+                self.eq.process_in_place(
+                    &mut samples[start..end],
                     &mut eq_r[..n],
                     self.params.eq,
                     self.sample_rate,
                 );
-                samples[start..end].copy_from_slice(&eq_l[..n]);
             }
             // ④′ 动态 EQ：**键模式**下检波器读键（`#345`）。
             self.apply_dyn_eq_keyed_mono(&mut samples[start..end], &key[start..end], n);
