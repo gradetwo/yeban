@@ -237,13 +237,29 @@ impl Modulation {
         let depth = self.depth_frames();
         let feedback = self.params.feedback;
         let mix = self.params.mix;
+        let dry = 1.0 - mix;
+        let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
+        let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
+        let max = (MAX_DELAY_SAMPLES - 2) as f32;
+        let mut write = self.write;
         for sample in buffer.iter_mut() {
-            let wet = self.read(&self.left, phase, delay, depth);
+            let wet = read_with_sin(&self.left, write, sin_p as f32, delay, depth, max);
             let input = *sample;
-            self.write_left(input + wet * feedback);
-            *sample = input * (1.0 - mix) + wet * mix;
+            let fb = input + wet * feedback;
+            self.left[write] = if fb.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                fb
+            };
+            write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
+            *sample = input * dry + wet * mix;
+            let next_sin = sin_p * cos_inc + cos_p * sin_inc;
+            let next_cos = cos_p * cos_inc - sin_p * sin_inc;
+            sin_p = next_sin;
+            cos_p = next_cos;
             phase = advance(phase, inc);
         }
+        self.write = write;
         self.phase = phase;
     }
 
@@ -274,21 +290,42 @@ impl Modulation {
         let depth = self.depth_frames();
         let feedback = self.params.feedback;
         let mix = self.params.mix;
+        let dry = 1.0 - mix;
         let right_offset = self.params.stereo_phase * core::f32::consts::TAU;
-        for frame in 0..frames {
-            let phase_r = advance(phase, right_offset);
-            let wet_l = self.read(&self.left, phase, delay, depth);
-            let wet_r = self.read(&self.right, phase_r, delay, depth);
-            let in_l = left[frame];
-            let in_r = right[frame];
-            let at = self.write;
-            self.left[at] = in_l + wet_l * feedback;
-            self.right[at] = in_r + wet_r * feedback;
-            self.write = (at + 1) & (MAX_DELAY_SAMPLES - 1);
-            left[frame] = in_l * (1.0 - mix) + wet_l * mix;
-            right[frame] = in_r * (1.0 - mix) + wet_r * mix;
+        let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
+        let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
+        let (sin_off, cos_off) = libm::sincos(f64::from(right_offset));
+        let max = (MAX_DELAY_SAMPLES - 2) as f32;
+        let mut write = self.write;
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let sin_l = sin_p as f32;
+            let sin_r = (sin_p * cos_off + cos_p * sin_off) as f32;
+            let wet_l = read_with_sin(&self.left, write, sin_l, delay, depth, max);
+            let wet_r = read_with_sin(&self.right, write, sin_r, delay, depth, max);
+            let in_l = *l_slot;
+            let in_r = *r_slot;
+            let fb_l = in_l + wet_l * feedback;
+            let fb_r = in_r + wet_r * feedback;
+            self.left[write] = if fb_l.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                fb_l
+            };
+            self.right[write] = if fb_r.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                fb_r
+            };
+            write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
+            *l_slot = in_l * dry + wet_l * mix;
+            *r_slot = in_r * dry + wet_r * mix;
+            let next_sin = sin_p * cos_inc + cos_p * sin_inc;
+            let next_cos = cos_p * cos_inc - sin_p * sin_inc;
+            sin_p = next_sin;
+            cos_p = next_cos;
             phase = advance(phase, inc);
         }
+        self.write = write;
         self.phase = phase;
     }
 
@@ -303,25 +340,23 @@ impl Modulation {
     fn depth_frames(&self) -> f32 {
         self.params.depth_ms * 0.001 * self.sample_rate
     }
+}
 
-    fn read(&self, line: &[f32], phase: f32, delay: f32, depth: f32) -> f32 {
-        let max = (line.len() - 2) as f32;
-        let frames = (delay + depth * libm::sinf(phase)).clamp(1.0, max);
-        let whole = frames.floor();
-        let frac = frames - whole;
-        let i0 = whole as usize;
-        let i1 = i0 + 1;
-        let index = |offset: usize| {
-            let at = self.write + MAX_DELAY_SAMPLES - offset;
-            line[at & (MAX_DELAY_SAMPLES - 1)]
-        };
-        index(i0) * (1.0 - frac) + index(i1) * frac
-    }
-
-    fn write_left(&mut self, value: f32) {
-        self.left[self.write] = value;
-        self.write = (self.write + 1) & (MAX_DELAY_SAMPLES - 1);
-    }
+#[inline]
+fn read_with_sin(
+    line: &[f32],
+    write: usize,
+    sin_val: f32,
+    delay: f32,
+    depth: f32,
+    max: f32,
+) -> f32 {
+    let frames = (delay + depth * sin_val).clamp(1.0, max);
+    let i0 = frames as usize;
+    let frac = frames - i0 as f32;
+    let idx0 = (write + MAX_DELAY_SAMPLES - i0) & (MAX_DELAY_SAMPLES - 1);
+    let idx1 = idx0.wrapping_sub(1) & (MAX_DELAY_SAMPLES - 1);
+    line[idx0] * (1.0 - frac) + line[idx1] * frac
 }
 
 fn advance(phase: f32, inc: f32) -> f32 {
