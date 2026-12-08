@@ -11820,6 +11820,14 @@ impl render::AssetStore for Domain {
 
 #[cfg(test)]
 mod tests {
+    fn temp_test_path(tag: &str, ext: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "{tag}-{}-{}{ext}",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        ))
+    }
+
     use super::*;
     use std::str::FromStr as _;
     use std::sync::OnceLock;
@@ -12029,11 +12037,7 @@ mod tests {
     fn plan_ara_bind_enforces_the_loop_iteration_cap() {
         use yeban_plugin_host::ara::MAX_LOOP_ITERATIONS;
 
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-ara-cap-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-unit-ara-cap", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let wav = dir.join("cap.wav");
         // 16-bit 单声道 48 kHz、4 帧 —— 上界内的那一例要真的走完解码，不能靠"文件不存在"蒙过去。
@@ -12112,11 +12116,7 @@ mod tests {
     /// `force: true` 会撞 `IO_ERROR`"）被本夹具悄悄改掉了，该判据在并行执行下随机变红。
     /// **夹具不得改动别的判据依赖的路径前提。**
     fn wav_fixture() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-wav-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-unit-wav", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("fixture.wav");
         let samples: [i16; 4] = [0, 1_000, -1_000, 0];
@@ -12147,11 +12147,7 @@ mod tests {
     /// 与 `wav_fixture()` 同一条教训：用**自己的独占临时目录**，⛔ 不碰别的判据
     /// 依赖的路径前提（尤其 `unique_path()` 的父目录必须保持不存在）。
     fn sfz_fixture() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-sfz-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-unit-sfz", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("two-regions.sfz");
         std::fs::write(
@@ -12166,11 +12162,7 @@ mod tests {
     /// `yeban_ara_bind` 的 live 测试用它绑定真插件并离线渲染（44100Hz 是
     /// PitchNet 渲染器的固定采样率，非 44100 片段渲染会响亮失败）。
     fn ara_sine_wav_fixture() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-ara-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-unit-ara", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("sine-440.wav");
         let samples: Vec<i16> = (0..44_100)
@@ -13102,11 +13094,7 @@ mod tests {
     /// temp 不在 `YEBAN_VST3_PATHS`／平台标准 VST3 根内，路径校验必须在
     /// dlopen 之前响亮拒绝它——未修树上两个工具都会把它放行到加载层。
     fn outside_roots_fake_plugin() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-p05-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-unit-p05", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("outside.so");
         std::fs::write(&path, b"not a plugin").expect("写假插件文件");
@@ -13163,11 +13151,7 @@ mod tests {
 
         // 解码前拒绝的最硬证据：WAV 指向不存在的文件，报错仍是插件路径，
         // 而不是解码的 IO_ERROR（若校验晚于解码，这里会先撞文件不存在）。
-        let missing = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-ara-missing-{}-{}.wav",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let missing = temp_test_path("yeban-mcp-unit-ara-missing", ".wav");
         let request = call(
             "yeban_ara_bind",
             serde_json::json!({
@@ -14013,11 +13997,7 @@ mod tests {
     #[test]
     fn save_to_existing_directory_still_succeeds() {
         let mut domain = domain_with_assets();
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-t958-ok-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-t958-ok", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("song.yeban");
         let response = execute(
@@ -14038,11 +14018,7 @@ mod tests {
     /// T-FIX-43 判据用的**独占**临时工程路径（自己的目录，⛔ 不碰
     /// `unique_path()` 的父目录 —— 见 `wav_fixture` 的 CI 教训）。
     fn proposal_disk_path(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-unit-proposals-{tag}-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path(&format!("yeban-mcp-unit-proposals-{tag}"), "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         dir.join("song.yeban")
     }
@@ -14491,11 +14467,7 @@ mod tests {
         assert_eq!(bad["error"]["code"], "INVALID_PARAMETER_RANGE");
 
         // 好参数: 真的渲染 + 真的落盘。
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-render-unit-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let dir = temp_test_path("yeban-mcp-render-unit", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let out = dir.join("master.wav");
         let good = execute(
@@ -14746,11 +14718,7 @@ mod tests {
 
         // 另存到独立临时目录（父目录先建好；不能复用 `unique_path()` 的缺失父目录，
         // 那条路径被“父目录缺失必须报错”的判据共用）。
-        let scratch = std::env::temp_dir().join(format!(
-            "yeban-mcp-merge-persisted-{}-{}",
-            std::process::id(),
-            EntityId::new().to_canonical_string()
-        ));
+        let scratch = temp_test_path("yeban-mcp-merge-persisted", "");
         std::fs::create_dir_all(&scratch).expect("建临时目录");
         let save_path = scratch.join("after-merge.yeban");
         let saved = execute(
