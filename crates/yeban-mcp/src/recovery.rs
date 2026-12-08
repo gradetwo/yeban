@@ -278,9 +278,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
     if value.get("status").and_then(Value::as_str) != Some("error") {
         return value;
     }
-    let Some(error) = value.get_mut("error").and_then(Value::as_object_mut) else {
-        return value;
-    };
+    let error = some_or_return!(value.get_mut("error").and_then(Value::as_object_mut), value);
     let code = error
         .get("code")
         .and_then(Value::as_str)
@@ -294,9 +292,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
     let data_value = error
         .entry("data")
         .or_insert_with(|| Value::Object(Map::new()));
-    let Some(data) = data_value.as_object_mut() else {
-        return value;
-    };
+    let data = some_or_return!(data_value.as_object_mut(), value);
     // T-FIX-1101：NO_ACTIVE_PROJECT 的 detail 补一句同义说明 —— 活跃工程是
     // 每进程独立持有的运行态，换会话须先在本进程 open_project。让客户端在
     // 错误里就能读到会话作用域，不必另查工具描述。⛔ 不改会话语义。
@@ -650,9 +646,7 @@ fn accepted_source_values(
             }
         }
     }
-    let Some(path) = path else {
-        return (Vec::new(), None);
-    };
+    let path = some_or_return!(path, (Vec::new(), None));
     let field = path.rsplit('.').next().unwrap_or(path);
     (
         call.tool
@@ -694,9 +688,7 @@ fn entity_candidates(code: &str, data: &Map<String, Value>, domain: &Domain) -> 
             })
             .collect();
     }
-    let Some(project) = domain.active_project() else {
-        return Vec::new();
-    };
+    let project = some_or_return!(domain.active_project(), Vec::new());
     match code {
         "TRACK_NOT_FOUND" => project
             .tracks
@@ -900,12 +892,8 @@ fn sanitize_next_step_arguments(
 /// `needsReplacement` / `placeholders`，并在 action 里写明「不可原样重放」。
 /// 执行面（`domain::plan`）随后响亮拒绝含占位符的参数。
 fn mark_placeholders(mut next: Value) -> Value {
-    let Some(obj) = next.as_object_mut() else {
-        return next;
-    };
-    let Some(args) = obj.get("arguments").cloned() else {
-        return next;
-    };
+    let obj = some_or_return!(next.as_object_mut(), next);
+    let args = some_or_return!(obj.get("arguments").cloned(), next);
     let mut fields = Vec::new();
     collect_placeholder_paths("", &args, &mut fields);
     if fields.is_empty() {
@@ -974,9 +962,7 @@ pub fn placeholder_token(value: &str) -> Option<String> {
         if bytes[start] != b'<' {
             continue;
         }
-        let Some(rel) = value[start + 1..].find('>') else {
-            continue;
-        };
+        let rel = some_or_continue!(value[start + 1..].find('>'));
         let end = start + 1 + rel;
         let inner = &value[start + 1..end];
         if !inner.is_empty()
@@ -1201,9 +1187,7 @@ fn next_step_for_template(
     template: Map<String, Value>,
     dropped: Option<&str>,
 ) -> Value {
-    let Some(spec) = spec else {
-        return next_step_with_arguments(tool_name, template);
-    };
+    let spec = some_or_return!(spec, next_step_with_arguments(tool_name, template));
     if let Some(name) = dropped {
         return next_step_with_action(tool_name, template, omitted_param_note(spec, name));
     }
