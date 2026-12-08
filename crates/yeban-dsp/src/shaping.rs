@@ -916,14 +916,35 @@ impl TransientShaper {
             let raw = [finite_or_zero(left[i]), finite_or_zero(right[i])];
             let mut wet = [0.0f32; 2];
             for (channel, slot) in wet.iter_mut().enumerate() {
-                self.rect[channel][0] += rect_coeff * (raw[channel].abs() - self.rect[channel][0]);
-                self.rect[channel][1] +=
-                    rect_coeff * (self.rect[channel][0] - self.rect[channel][1]);
-                let source = self.rect[channel][1];
-                self.fast[channel] += fast_coeff * (source - self.fast[channel]);
-                self.slow[channel] += slow_coeff * (self.fast[channel] - self.slow[channel]);
-                let fast = self.fast[channel];
-                let slow = self.slow[channel];
+                let r0 = self.rect[channel][0]
+                    + rect_coeff * (raw[channel].abs() - self.rect[channel][0]);
+                let r0 = if r0.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    r0
+                };
+                let r1 = self.rect[channel][1] + rect_coeff * (r0 - self.rect[channel][1]);
+                let r1 = if r1.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    r1
+                };
+                let fast = self.fast[channel] + fast_coeff * (r1 - self.fast[channel]);
+                let fast = if fast.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    fast
+                };
+                let slow = self.slow[channel] + slow_coeff * (fast - self.slow[channel]);
+                let slow = if slow.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    slow
+                };
+                self.rect[channel][0] = r0;
+                self.rect[channel][1] = r1;
+                self.fast[channel] = fast;
+                self.slow[channel] = slow;
                 let scale = 1.0 / fast.max(slow).max(1e-6);
                 let db = if neutral {
                     0.0
@@ -932,7 +953,11 @@ impl TransientShaper {
                 } else {
                     sustain * (fast - slow) * scale * SUSTAIN_DB
                 };
-                let gain = exp2(db * DB_TO_LOG2).clamp(0.0, MAX_TRANSIENT_GAIN);
+                let gain = if db == 0.0 {
+                    1.0
+                } else {
+                    exp2(db * DB_TO_LOG2).clamp(0.0, MAX_TRANSIENT_GAIN)
+                };
                 *slot = raw[channel] * gain;
             }
             left[i] = wet[0];
