@@ -212,18 +212,24 @@ fn demo_cover_initial(label: &str) -> String {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 /// ⭐ T-FIX-494：**只重写依赖横向偏移**的那一组属性（滚动快路径与整份重投影共用）。
 pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
-    ui.set_roll_meter_label(
-        format!(
-            "{}/{}",
-            view.time_signature_numerator, view.time_signature_denominator
-        )
-        .into(),
+    let meter_label = format!(
+        "{}/{}",
+        view.time_signature_numerator, view.time_signature_denominator
     );
+    set_str_if_changed(ui.get_roll_meter_label(), &meter_label, |v| {
+        ui.set_roll_meter_label(v)
+    });
     let (bar_start, bar_count, bar_width_px) =
         bar_ruler_readout(&view.bar_positions, viewport_width, scroll_x);
-    ui.set_bar_start_index(bar_start);
-    ui.set_bar_count(bar_count);
-    ui.set_bar_width_px(bar_width_px);
+    set_val_if_changed(ui.get_bar_start_index(), bar_start, |v| {
+        ui.set_bar_start_index(v)
+    });
+    set_val_if_changed(ui.get_bar_count(), bar_count, |v| ui.set_bar_count(v));
+    set_val_if_changed(
+        ui.get_bar_width_px().to_bits(),
+        bar_width_px.to_bits(),
+        |_| ui.set_bar_width_px(bar_width_px),
+    );
     let density = grid_density(bar_width_px, i32::from(view.time_signature_numerator));
     let ruler_ticks = arrangement_ruler_ticks(
         &view.bar_positions,
@@ -233,12 +239,35 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         density,
         i32::from(view.time_signature_numerator),
     );
-    ui.set_ruler_ticks(slint::ModelRc::new(slint::VecModel::from(ruler_ticks)));
-    ui.set_grid_label_stride(density.label_stride_bars);
-    ui.set_grid_line_unit(density.line_unit_bars);
-    ui.set_grid_show_beat_ticks(density.show_beat_ticks);
-    ui.set_grid_show_lane_beats(density.show_lane_beats);
-    ui.set_grid_subdiv_per_beat(density.subdiv_per_beat);
+    if !update_model_in_place(
+        &ui.get_ruler_ticks(),
+        &ruler_ticks,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_ruler_ticks(slint::ModelRc::new(slint::VecModel::from(ruler_ticks)));
+    }
+    set_val_if_changed(ui.get_grid_label_stride(), density.label_stride_bars, |v| {
+        ui.set_grid_label_stride(v)
+    });
+    set_val_if_changed(ui.get_grid_line_unit(), density.line_unit_bars, |v| {
+        ui.set_grid_line_unit(v)
+    });
+    set_val_if_changed(
+        ui.get_grid_show_beat_ticks(),
+        density.show_beat_ticks,
+        |v| ui.set_grid_show_beat_ticks(v),
+    );
+    set_val_if_changed(
+        ui.get_grid_show_lane_beats(),
+        density.show_lane_beats,
+        |v| ui.set_grid_show_lane_beats(v),
+    );
+    set_val_if_changed(
+        ui.get_grid_subdiv_per_beat(),
+        density.subdiv_per_beat,
+        |v| ui.set_grid_subdiv_per_beat(v),
+    );
     let beat_ticks = view
         .ppq
         .saturating_mul(4)
@@ -247,10 +276,26 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         .max(1);
     let step_ticks = roll_grid_step_ticks(view.ppq, beat_ticks, view.ticks_per_pixel);
     let first_tick = roll_grid_first_tick(scroll_x, view.ticks_per_pixel, step_ticks);
-    ui.set_roll_grid_step_ticks(tick_to_i32_saturating(step_ticks));
-    ui.set_roll_grid_first_tick(tick_to_i32_saturating(first_tick));
-    ui.set_roll_grid_bar_ticks(tick_to_i32_saturating(view.bar_length_ticks));
-    ui.set_roll_grid_beat_ticks(tick_to_i32_saturating(beat_ticks));
+    set_val_if_changed(
+        ui.get_roll_grid_step_ticks(),
+        tick_to_i32_saturating(step_ticks),
+        |v| ui.set_roll_grid_step_ticks(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_grid_first_tick(),
+        tick_to_i32_saturating(first_tick),
+        |v| ui.set_roll_grid_first_tick(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_grid_bar_ticks(),
+        tick_to_i32_saturating(view.bar_length_ticks),
+        |v| ui.set_roll_grid_bar_ticks(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_grid_beat_ticks(),
+        tick_to_i32_saturating(beat_ticks),
+        |v| ui.set_roll_grid_beat_ticks(v),
+    );
     let grid_px = (step_ticks as f32 / view.ticks_per_pixel.max(1) as f32).max(1.0);
     let grid_line_count = if viewport_width.is_finite() && viewport_width > 0.0 {
         ((viewport_width / grid_px).ceil() as i32)
@@ -259,7 +304,9 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     } else {
         0
     };
-    ui.set_roll_grid_line_count(grid_line_count);
+    set_val_if_changed(ui.get_roll_grid_line_count(), grid_line_count, |v| {
+        ui.set_roll_grid_line_count(v)
+    });
     let roll_viewport_width = {
         let grid_width = ui.get_piano_roll_grid_width();
         if grid_width.is_finite() && grid_width > 0.0 {
@@ -599,45 +646,6 @@ fn timeline_blocks_equal(current: &ModelRc<TimelineBlockData>, next: &[TimelineB
     })
 }
 
-/// 当前 `tracks` 模型与候选行逐行相等（`apply_view` 的重注守卫，T-FIX-232）。
-fn tracks_model_equal(ui: &MainWindow, next: &[crate::ui::TrackData]) -> bool {
-    let current = ui.get_tracks();
-    if current.row_count() != next.len() {
-        return false;
-    }
-    (0..next.len()).all(|i| current.row_data(i).as_ref() == next.get(i))
-}
-
-/// T-FIX-2005121：`EqTrackData` 的逐字段 diff。`TrackData` 的 `PartialEq` 对
-fn eq_rows_model_equal(ui: &MainWindow, next: &[EqTrackData]) -> bool {
-    let current = ui.get_track_eq_rows();
-    if current.row_count() != next.len() {
-        return false;
-    }
-    (0..next.len()).all(|i| {
-        current.row_data(i).is_some_and(|row| {
-            let want = next.get(i).expect("下标已由 row_count 保证");
-            row.present == want.present
-                && row.device_id == want.device_id
-                && row.enabled == want.enabled
-                && bool_model_equal(&row.connected, &want.connected)
-                && string_model_equal(&row.gains, &want.gains)
-                && string_model_equal(&row.freqs, &want.freqs)
-                && string_model_equal(&row.qs, &want.qs)
-        })
-    })
-}
-
-fn bool_model_equal(current: &ModelRc<bool>, next: &ModelRc<bool>) -> bool {
-    current.row_count() == next.row_count()
-        && (0..current.row_count()).all(|i| current.row_data(i) == next.row_data(i))
-}
-
-fn string_model_equal(current: &ModelRc<SharedString>, next: &ModelRc<SharedString>) -> bool {
-    current.row_count() == next.row_count()
-        && (0..current.row_count()).all(|i| current.row_data(i) == next.row_data(i))
-}
-
 /// T-FIX-1019：写前逐行 diff。`apply_view` 的稳定数组只有在内容真变时才换
 fn model_content_equal<T: PartialEq + Clone + 'static>(current: &ModelRc<T>, next: &[T]) -> bool {
     if current.row_count() != next.len() {
@@ -652,6 +660,9 @@ fn write_slice_if_changed<T: PartialEq + Clone + 'static>(
     next: &[T],
     write: impl FnOnce(ModelRc<T>),
 ) {
+    if update_model_in_place(&current, next, |c, v| c == v, Clone::clone) {
+        return;
+    }
     if !model_content_equal(&current, next) {
         write(ModelRc::new(VecModel::from(next.to_vec())));
     }
@@ -662,11 +673,10 @@ fn write_strings_if_changed(
     next: &[String],
     write: impl FnOnce(ModelRc<SharedString>),
 ) {
-    let changed = current.row_count() != next.len()
-        || (0..next.len()).any(|i| current.row_data(i).as_deref() != Some(next[i].as_str()));
-    if changed {
-        write(strings(next));
+    if update_string_model_in_place(&current, next) {
+        return;
     }
+    write(strings(next));
 }
 
 fn write_strs_if_changed(
@@ -674,11 +684,15 @@ fn write_strs_if_changed(
     next: &[&str],
     write: impl FnOnce(ModelRc<SharedString>),
 ) {
-    let changed = current.row_count() != next.len()
-        || (0..next.len()).any(|i| current.row_data(i).as_deref() != Some(next[i]));
-    if changed {
-        write(static_strings(next));
+    if update_model_in_place(
+        &current,
+        next,
+        |c, v| c.as_str() == *v,
+        |v| SharedString::from(*v),
+    ) {
+        return;
     }
+    write(static_strings(next));
 }
 
 fn write_colors_if_changed(
@@ -686,10 +700,21 @@ fn write_colors_if_changed(
     next: &[RgbColor],
     write: impl FnOnce(ModelRc<slint::Color>),
 ) {
-    let changed = current.row_count() != next.len()
-        || (0..next.len()).any(|i| current.row_data(i) != Some(to_color(next[i])));
-    if changed {
-        write(colors(next));
+    if update_model_in_place(&current, next, |c, v| *c == to_color(*v), |v| to_color(*v)) {
+        return;
+    }
+    write(colors(next));
+}
+
+fn set_str_if_changed(current: SharedString, next: &str, write: impl FnOnce(SharedString)) {
+    if current.as_str() != next {
+        write(SharedString::from(next));
+    }
+}
+
+fn set_val_if_changed<T: PartialEq>(current: T, next: T, write: impl FnOnce(T)) {
+    if current != next {
+        write(next);
     }
 }
 
@@ -700,28 +725,53 @@ fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
 
 /// 把投影状态**单向**注入一个已存在的 `MainWindow`。
 pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
-    ui.set_window_title(view.title.clone().into());
+    set_str_if_changed(ui.get_window_title(), &view.title, |v| {
+        ui.set_window_title(v)
+    });
     if !ui.get_bpm_field_editing() {
-        ui.set_bpm_display(view.bpm_display.clone().into());
+        set_str_if_changed(ui.get_bpm_display(), &view.bpm_display, |v| {
+            ui.set_bpm_display(v)
+        });
     }
-    ui.set_bpm_val(i32::try_from((view.bpm_millis + 500) / 1000).unwrap_or(0));
-    ui.set_scale_text(key_signature_label(view.key_signature, current_language()).into());
-    ui.set_scale_key_token(scale_key_token(view.key_signature).into());
-    ui.set_scale_next_key_token(
-        scale_key_token(crate::startup_chooser::next_key_choice(view.key_signature)).into(),
+    set_val_if_changed(
+        ui.get_bpm_val(),
+        i32::try_from((view.bpm_millis + 500) / 1000).unwrap_or(0),
+        |v| ui.set_bpm_val(v),
     );
-    ui.set_count_in_bars(i32::from(view.count_in_bars));
-    ui.set_launch_quantization(launch_quantization_index(view.launch_quantization));
+    let scale_label = key_signature_label(view.key_signature, current_language());
+    set_str_if_changed(ui.get_scale_text(), &scale_label, |v| ui.set_scale_text(v));
+    set_str_if_changed(
+        ui.get_scale_key_token(),
+        &scale_key_token(view.key_signature),
+        |v| ui.set_scale_key_token(v),
+    );
+    set_str_if_changed(
+        ui.get_scale_next_key_token(),
+        &scale_key_token(crate::startup_chooser::next_key_choice(view.key_signature)),
+        |v| ui.set_scale_next_key_token(v),
+    );
+    set_val_if_changed(ui.get_count_in_bars(), i32::from(view.count_in_bars), |v| {
+        ui.set_count_in_bars(v)
+    });
+    set_val_if_changed(
+        ui.get_launch_quantization(),
+        launch_quantization_index(view.launch_quantization),
+        |v| ui.set_launch_quantization(v),
+    );
     let grid = if view.has_meter_changes && view.bar_grid.is_none() {
         None
     } else {
         view.timecode_grid()
     };
-    ui.set_timecode_ticks_beat(
+    set_val_if_changed(
+        ui.get_timecode_ticks_beat(),
         grid.map_or(0, |grid| i32::try_from(grid.ticks_per_beat()).unwrap_or(0)),
+        |v| ui.set_timecode_ticks_beat(v),
     );
-    ui.set_timecode_ticks_bar(
+    set_val_if_changed(
+        ui.get_timecode_ticks_bar(),
         grid.map_or(0, |grid| i32::try_from(grid.ticks_per_bar()).unwrap_or(0)),
+        |v| ui.set_timecode_ticks_bar(v),
     );
     let meter_map = if view.has_meter_changes {
         view.bar_grid
@@ -772,7 +822,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.set_track_solos(model)
     });
     let next_eq_rows = view_to_eq_rows(view);
-    if !eq_rows_model_equal(ui, &next_eq_rows) {
+    if !update_model_in_place(
+        &ui.get_track_eq_rows(),
+        &next_eq_rows,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
         ui.set_track_eq_rows(ModelRc::new(VecModel::from(next_eq_rows)));
     }
     write_strings_if_changed(
@@ -1150,7 +1205,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     publish_status_bar(ui, view);
 
     let next_tracks = view_to_tracks(view);
-    if !tracks_model_equal(ui, &next_tracks) {
+    if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {
         ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
     }
     let next_blocks = view_to_timeline_blocks(view);
@@ -14850,38 +14905,41 @@ pub fn wire_save_with_engine(
         }
         if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
             crate::autosave::set_current_target(Some(path.clone()));
-            if let Err(message) = crate::autosave::note_saved(path) {
-                report_notice(
-                    &ui,
-                    &format!(
-                        "工程已保存，但{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
-                    ),
-                    true,
-                );
-            }
-            if let Err(message) = crate::recovery::discard(path) {
-                report_notice(
-                    &ui,
-                    &format!(
-                        "工程已保存，但{message}。下次启动会显示恢复副本过期提示；请手动删除它或检查目录权限。"
-                    ),
-                    true,
-                );
-            }
-            if let Err(message) = crate::autosave::discard_for_project(path) {
-                report_notice(
-                    &ui,
-                    &format!("工程已保存，但{message}；下次启动会按主文件时间忽略这份草稿。"),
-                    true,
-                );
-            }
-            crate::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
             let head = live_port.as_ref().and_then(|live| live.display().head);
             remember_saved_project(&request.project_snapshot());
             crate::dirty_guard::mark_saved(head);
             crate::dirty_guard::mark_saved_fingerprint(
                 live_port.as_ref().and_then(|live| live.fingerprint()),
             );
+            let cleanup_path = path.clone();
+            let cleanup_weak = weak.clone();
+            let saved_at = yeban_model::project::now_unix_ms();
+            std::thread::spawn(move || {
+                let mut warnings = Vec::new();
+                if let Err(message) = crate::autosave::note_saved(&cleanup_path) {
+                    warnings.push(format!(
+                        "工程已保存，但{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
+                    ));
+                }
+                if let Err(message) = crate::recovery::discard(&cleanup_path) {
+                    warnings.push(format!(
+                        "工程已保存，但{message}。下次启动会显示恢复副本过期提示；请手动删除它或检查目录权限。"
+                    ));
+                }
+                if let Err(message) = crate::autosave::discard_for_project(&cleanup_path) {
+                    warnings.push(format!(
+                        "工程已保存，但{message}；下次启动会按主文件时间忽略这份草稿。"
+                    ));
+                }
+                crate::settings::record_recent_project(&cleanup_path, saved_at);
+                if !warnings.is_empty() {
+                    let _ = cleanup_weak.upgrade_in_event_loop(move |ui| {
+                        for warning in warnings {
+                            report_notice(&ui, &warning, true);
+                        }
+                    });
+                }
+            });
         }
     });
 

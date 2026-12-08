@@ -1767,19 +1767,24 @@ fn windows_locale_name() -> Option<String> {
 /// macOS 用户首选 UI 语言（与 Slint 首帧 sys-locale 同源）：`defaults read -g
 #[cfg(target_os = "macos")]
 fn macos_locale_name() -> Option<String> {
-    let out = std::process::Command::new("defaults")
-        .args(["read", "-g", "AppleLanguages"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let first = text
-        .split([',', '\n', '"'])
-        .map(str::trim)
-        .find(|s| !s.is_empty())?;
-    Some(first.to_string())
+    static CACHED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let out = std::process::Command::new("defaults")
+                .args(["read", "-g", "AppleLanguages"])
+                .output()
+                .ok()?;
+            if !out.status.success() {
+                return None;
+            }
+            let text = String::from_utf8_lossy(&out.stdout);
+            let first = text
+                .split([',', '\n', '"'])
+                .map(str::trim)
+                .find(|s| !s.is_empty())?;
+            Some(first.to_string())
+        })
+        .clone()
 }
 
 #[cfg(not(target_os = "macos"))]
