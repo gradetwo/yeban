@@ -580,9 +580,7 @@ pub fn compensated_start_tick(
     raw_tick: u64,
     latency_samples: Option<u32>,
 ) -> Option<(u64, u64)> {
-    let Some(samples) = latency_samples else {
-        return Some((raw_tick, 0));
-    };
+    let samples = some_or_return!(latency_samples, Some((raw_tick, 0)));
     if samples == 0 {
         return Some((raw_tick, 0));
     }

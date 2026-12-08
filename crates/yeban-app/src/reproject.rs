@@ -195,16 +195,15 @@ impl AuthorityMirror {
         if let Some(notice) = self.take_pending_dispatch_notice() {
             host::report_notice(ui, &notice, true);
         }
-        let Some(authority) = self.authority.upgrade() else {
-            return ProjectionOutcome::AuthorityGone;
-        };
+        let authority = some_or_return!(self.authority.upgrade(), ProjectionOutcome::AuthorityGone);
         let revision = authority.apply_revision();
         if self.projected.load(Ordering::SeqCst) >= revision {
             return ProjectionOutcome::Unchanged;
         }
-        let Some(project) = authority.project() else {
-            return ProjectionOutcome::NoActiveProject { revision };
-        };
+        let project = some_or_return!(
+            authority.project(),
+            ProjectionOutcome::NoActiveProject { revision }
+        );
         // 行高布局（`ADR-0004` S1）与横向缩放（Q5）与卷帘偏移同款：从窗口读回来再投影，
         // 于是"会话侧改了工程"的重投影**不会**把手动调过的行高 / 缩放静默清零。
         let projection = if self.fail_next_projection.swap(false, Ordering::SeqCst) {

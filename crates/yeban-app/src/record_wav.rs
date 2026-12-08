@@ -1615,13 +1615,9 @@ wall-ms={} frames={}",
     /// （只有文档与判据用它），门控只在工作线程那条推入路（见
     /// [`Self::start_gated`]）。
     pub fn push_block(&mut self, block: &[f32]) -> usize {
-        let Some(session) = self.session.as_mut() else {
-            return 0;
-        };
+        let session = some_or_return!(self.session.as_mut(), 0);
         let channels = session.channels.max(1);
-        let Ok(mut sender) = session.sender.lock() else {
-            return 0;
-        };
+        let mut sender = ok_or_return!(session.sender.lock(), 0);
         let accepted = yeban_engine::record::push_input_block(&mut sender, block, channels);
         // ⭐ 与工作线程**同一对**计数器（见 [`Recorder`] 的字段文档）。
         self.pushed_frames

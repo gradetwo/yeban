@@ -54,9 +54,7 @@ pub fn first_clap_effect(
             if !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
                 continue;
             }
-            let Some(binding) = &device.plugin else {
-                continue;
-            };
+            let binding = some_or_continue!(&device.plugin);
             if !binding.path.to_ascii_lowercase().ends_with(".clap") {
                 continue;
             }

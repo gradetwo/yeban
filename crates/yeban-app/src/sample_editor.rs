@@ -691,12 +691,8 @@ fn emit_edited_sfz(plan: &SfzPlan, rows: &[SampleRow], out_path: &Path) -> Resul
         row_by_source.entry(row.source.as_str()).or_insert(row);
     }
     for region in &plan.regions {
-        let Some(row) = row_by_source.get(region.sample_path.to_str().unwrap_or("")) else {
-            continue;
-        };
-        let Some(tuned) = row.out_tuned.as_deref() else {
-            continue;
-        };
+        let row = some_or_continue!(row_by_source.get(region.sample_path.to_str().unwrap_or("")));
+        let tuned = some_or_continue!(row.out_tuned.as_deref());
         let mut emit = |sample: &str, lovel: u8, hivel: u8| {
             text.push_str("\n<region>\n");
             text.push_str(&format!("sample={sample}\n"));

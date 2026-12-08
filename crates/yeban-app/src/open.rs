@@ -712,11 +712,12 @@ fn validate_preset_references(
     const USER_PRESET_READ_MAX_BYTES: u64 = 16 * 1024 * 1024;
     let mut embedded: BTreeMap<String, Preset> = BTreeMap::new();
     for (entry_name, bytes) in &archive.embedded_presets {
-        let Some(id) = preset_id_from_embedded_entry(entry_name) else {
-            return Err(OpenError::PresetReference {
+        let id = some_or_return!(
+            preset_id_from_embedded_entry(entry_name),
+            Err(OpenError::PresetReference {
                 detail: format!("内嵌预制条目名非法：`{entry_name}`"),
-            });
-        };
+            })
+        );
         let preset = Preset::parse(bytes).map_err(|error| OpenError::PresetReference {
             detail: format!("内嵌预制 `{id}` 解析失败：{error}"),
         })?;
@@ -731,12 +732,8 @@ fn validate_preset_references(
         embedded.insert(id, preset);
     }
     for track in archive.project.tracks.values() {
-        let Some(state) = track.preset.as_ref() else {
-            continue;
-        };
-        let Some(id) = state.preset_id.as_deref() else {
-            continue;
-        };
+        let state = some_or_continue!(track.preset.as_ref());
+        let id = some_or_continue!(state.preset_id.as_deref());
         validate_preset_id(id).map_err(|error| OpenError::PresetReference {
             detail: error.to_string(),
         })?;
@@ -808,9 +805,7 @@ fn collect_asset_references(
     }
     for (track_id, track) in &archive.project.tracks {
         for (placement_id, placement) in &track.clips {
-            let Some(clip) = archive.project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let clip = some_or_continue!(archive.project.clip_pool.get(&placement.clip_id));
             if let ClipContent::Audio { asset, .. } = &clip.content {
                 add(
                     asset,

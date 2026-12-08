@@ -987,9 +987,7 @@ fn referenced_embedded_presets(
     let ids = referenced_user_preset_ids(&archive.project);
     let mut embedded: BTreeMap<String, Preset> = BTreeMap::new();
     for (entry_name, bytes) in &archive.embedded_presets {
-        let Some(id) = preset_id_from_embedded_entry(entry_name) else {
-            continue;
-        };
+        let id = some_or_continue!(preset_id_from_embedded_entry(entry_name));
         if !ids.contains(&id) {
             continue;
         }

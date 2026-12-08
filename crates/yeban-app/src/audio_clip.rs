@@ -262,9 +262,7 @@ pub(crate) fn resolve_track_clips(
         placements: 0,
         span_count: 0,
     };
-    let Some(track) = project.tracks.get(&track_id) else {
-        return empty;
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), empty);
     // tempo-aware 时间基（issue ISS-MX4FDIJ3-D9DE67）：空表逐位不变，
     // 非空与引擎 TickTimebase 同源；投影一次供 span/fade/循环/comp 四处复用。
     let tempo = project.tempo();
@@ -286,9 +284,7 @@ pub(crate) fn resolve_track_clips(
         if placement.muted {
             continue;
         }
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         if !matches!(entry.content, ClipContent::Audio { .. }) {
             continue;
         }

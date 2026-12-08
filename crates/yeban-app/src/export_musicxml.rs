@@ -185,9 +185,7 @@ mod tests {
                 if placement.muted {
                     continue;
                 }
-                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                    continue;
-                };
+                let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
                 if let ClipContent::Midi { notes } = &entry.content {
                     for note in notes.values() {
                         source.push((note.pitch, note.duration_ticks));
@@ -214,9 +212,7 @@ mod tests {
         // 给第一个 MIDI 音符挂上弯音曲线与滑音，导出报告必须点名。
         'outer: for track in project.tracks.values_mut() {
             for placement in track.clips.values() {
-                let Some(entry) = project.clip_pool.get_mut(&placement.clip_id) else {
-                    continue;
-                };
+                let entry = some_or_continue!(project.clip_pool.get_mut(&placement.clip_id));
                 if let ClipContent::Midi { notes } = &mut entry.content
                     && let Some(note) = notes.values_mut().next()
                 {

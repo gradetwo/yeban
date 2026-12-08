@@ -2279,9 +2279,7 @@ const MINOR_ROOTS: [&str; 15] = [
 /// 大/小调词随语言变。
 #[must_use]
 pub fn key_signature_label(key: Option<KeySignature>, lang: Language) -> String {
-    let Some(key) = key else {
-        return "—".to_owned();
-    };
+    let key = some_or_return!(key, "—".to_owned());
     let slot = usize::try_from(i32::from(key.sharps_flats.clamp(-7, 7)) + 7).unwrap_or(7);
     let (root, word) = if key.is_minor {
         (MINOR_ROOTS[slot], minor_word(lang))

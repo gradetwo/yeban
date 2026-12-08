@@ -503,9 +503,7 @@ pub fn scan_installed_cancellable(
     let mut builtin_dirs: Vec<(String, PathBuf)> = Vec::new();
     if let Ok(entries) = fs::read_dir(&roots.builtin_root) {
         for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
+            let kind = ok_or_continue!(entry.file_type());
             if !kind.is_dir() {
                 continue;
             }
@@ -520,9 +518,7 @@ pub fn scan_installed_cancellable(
     let mut user_dirs: Vec<(String, PathBuf)> = Vec::new();
     if let Ok(entries) = fs::read_dir(&roots.library_root) {
         for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
+            let kind = ok_or_continue!(entry.file_type());
             if !kind.is_dir() {
                 continue;
             }
@@ -838,12 +834,13 @@ fn extract_and_place(
             .by_index(index)
             .map_err(|err| SoundError::BadArchive(format!("读归档条目 {index} 失败：{err}")))?;
         // 路径安全：`enclosed_name` 为 `None` = 绝对路径 / `..` 逃逸，一律拒。
-        let Some(relative) = entry.enclosed_name() else {
-            return Err(SoundError::BadArchive(format!(
+        let relative = some_or_return!(
+            entry.enclosed_name(),
+            Err(SoundError::BadArchive(format!(
                 "归档含不安全路径：{}",
                 String::from_utf8_lossy(entry.name_raw())
-            )));
-        };
+            )))
+        );
         // 符号链接条目一律拒（解出来会把后续写入带出包目录）。
         if entry
             .unix_mode()
@@ -879,13 +876,13 @@ fn extract_and_place(
             if read == 0 {
                 break;
             }
-            let Some(next) = accumulate_within_limit(unpacked, read as u64, MAX_UNPACKED_BYTES)
-            else {
-                return Err(SoundError::BadArchive(format!(
+            let next = some_or_return!(
+                accumulate_within_limit(unpacked, read as u64, MAX_UNPACKED_BYTES),
+                Err(SoundError::BadArchive(format!(
                     "解包总量超过上限 {} 字节",
                     MAX_UNPACKED_BYTES
-                )));
-            };
+                )))
+            );
             unpacked = next;
             out.write_all(&chunk[..read])
                 .map_err(|err| SoundError::Io(format!("写 {} 失败：{err}", dest.display())))?;
@@ -1521,12 +1518,12 @@ fn download_to_file(
         if read == 0 {
             break;
         }
-        let Some(next) = accumulate_within_limit(downloaded, read as u64, MAX_DOWNLOAD_BYTES)
-        else {
-            return Err(SoundError::DownloadTooLarge {
+        let next = some_or_return!(
+            accumulate_within_limit(downloaded, read as u64, MAX_DOWNLOAD_BYTES),
+            Err(SoundError::DownloadTooLarge {
                 limit: MAX_DOWNLOAD_BYTES,
-            });
-        };
+            })
+        );
         downloaded = next;
         out.write_all(&buffer[..read])
             .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
@@ -1551,9 +1548,10 @@ pub fn delete_library(roots: &SoundRoots, id: &str) -> Result<(), SoundError> {
     if id.starts_with(BUILTIN_ID_PREFIX) {
         return Err(SoundError::BuiltInNotDeletable);
     }
-    let Some(dir_name) = id.strip_prefix(USER_ID_PREFIX) else {
-        return Err(SoundError::NotFound(id.to_owned()));
-    };
+    let dir_name = some_or_return!(
+        id.strip_prefix(USER_ID_PREFIX),
+        Err(SoundError::NotFound(id.to_owned()))
+    );
     if !is_plain_name(dir_name) {
         return Err(SoundError::NotFound(id.to_owned()));
     }

@@ -223,9 +223,10 @@ impl ProposalSource {
     pub fn resolve(&self, decision: &ProposalDecision) -> Result<(), String> {
         use yeban_mcp::domain::HostAction;
 
-        let Some(authority) = self.authority.as_ref() else {
-            return Err(NO_WRITE_SOURCE_REASON.to_owned());
-        };
+        let authority = some_or_return!(
+            self.authority.as_ref(),
+            Err(NO_WRITE_SOURCE_REASON.to_owned())
+        );
         let action = match decision {
             ProposalDecision::Merge { id } => HostAction::MergeProposal {
                 proposal_id: id.clone(),
@@ -272,24 +273,20 @@ impl ProposalSource {
     pub fn audition_branch(&self, selected_id: &str) -> AuditionBranchSource {
         #[cfg(feature = "in-process-mcp")]
         {
-            let Some(authority) = self.authority.as_ref() else {
-                return AuditionBranchSource::Empty;
-            };
+            let authority = some_or_return!(self.authority.as_ref(), AuditionBranchSource::Empty);
             if selected_id.is_empty() {
                 return AuditionBranchSource::Empty;
             }
             // 标题从**同一份**未合并清单取（与 `yeban_list_proposals` / 抽屉同一排序同一原文）；
             // 找不到 = 选中已陈旧（被别的客户端处理掉）⇒ 与空选同一空态。
-            let Some(row) = authority
-                .open_proposal_rows()
-                .into_iter()
-                .find(|row| row.id == selected_id)
-            else {
-                return AuditionBranchSource::Empty;
-            };
-            let Some(main) = authority.project() else {
-                return AuditionBranchSource::Empty;
-            };
+            let row = some_or_return!(
+                authority
+                    .open_proposal_rows()
+                    .into_iter()
+                    .find(|row| row.id == selected_id),
+                AuditionBranchSource::Empty
+            );
+            let main = some_or_return!(authority.project(), AuditionBranchSource::Empty);
             match authority.proposal_project_after(selected_id) {
                 Ok(Some(proposal)) => AuditionBranchSource::Ready {
                     main: Box::new(main),

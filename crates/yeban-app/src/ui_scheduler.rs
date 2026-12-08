@@ -73,9 +73,7 @@ pub fn pump() {
     });
 
     for weak in jobs {
-        let Some(job) = weak.upgrade() else {
-            continue;
-        };
+        let job = some_or_continue!(weak.upgrade());
 
         let callback = {
             let mut job = job.borrow_mut();

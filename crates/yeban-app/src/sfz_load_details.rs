@@ -142,9 +142,7 @@ fn missing_samples(
     let count = field(receipt, "samples_missing")
         .or_else(|| field(receipt, "missing_samples"))
         .and_then(|value| value.parse::<usize>().ok());
-    let Some(count) = count else {
-        return (unavailable("samples_missing"), failed);
-    };
+    let count = some_or_return!(count, (unavailable("samples_missing"), failed));
     if count == 0 {
         return ("0 个".to_owned(), false);
     }
@@ -201,10 +199,10 @@ fn include_issues(
     if pending {
         return ("装载中…".to_owned(), true);
     }
-    let Some(count) = field(receipt, "includeIssues").and_then(|value| value.parse::<usize>().ok())
-    else {
-        return (unavailable("includeIssues"), failed);
-    };
+    let count = some_or_return!(
+        field(receipt, "includeIssues").and_then(|value| value.parse::<usize>().ok()),
+        (unavailable("includeIssues"), failed)
+    );
     if count == 0 {
         return ("0 个".to_owned(), false);
     }
@@ -235,22 +233,23 @@ fn probe_reading(
     if pending {
         return ("装载中…".to_owned(), true);
     }
-    let Some(raw) = raw_field(
-        receipt,
-        "probe",
-        &[
-            "wired_to_export",
-            "samples_checked",
-            "samples_missing",
-            "samples_missing_first",
-            "samples_fallback",
-            "includeIssues",
-            "includeIssueList",
-            "warnings",
-        ],
-    ) else {
-        return (unavailable("probe"), failed);
-    };
+    let raw = some_or_return!(
+        raw_field(
+            receipt,
+            "probe",
+            &[
+                "wired_to_export",
+                "samples_checked",
+                "samples_missing",
+                "samples_missing_first",
+                "samples_fallback",
+                "includeIssues",
+                "includeIssueList",
+                "warnings",
+            ],
+        ),
+        (unavailable("probe"), failed)
+    );
     if raw == "-" {
         return ("未提供（本次装载没有探测读数）".to_owned(), true);
     }

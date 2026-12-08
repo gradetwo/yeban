@@ -75,9 +75,7 @@ pub const LOGIC_BUNDLE_EXTENSION: &str = ".logicx";
 #[must_use]
 pub fn logic_bundle_directory(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();
-    let Some(name) = path.file_name() else {
-        return path.to_path_buf();
-    };
+    let name = some_or_return!(path.file_name(), path.to_path_buf());
     if name
         .to_string_lossy()
         .to_ascii_lowercase()

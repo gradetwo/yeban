@@ -168,9 +168,7 @@ fn home_dir() -> Option<PathBuf> {
 /// 回默认状态（旧文件损坏时就当它从没写过状态，不因此挡住折入）。
 #[must_use]
 fn load_legacy_file(path: &std::path::Path) -> HelpState {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return HelpState::default();
-    };
+    let text = ok_or_return!(std::fs::read_to_string(path), HelpState::default());
     match serde_json::from_str::<HelpState>(&text) {
         Ok(state) if state.version <= HELP_STATE_VERSION => state,
         _ => HelpState::default(),
@@ -204,9 +202,7 @@ pub fn load() -> HelpState {
     if settings.help != HelpState::default() {
         return settings.help;
     }
-    let Ok(legacy_path) = state_path() else {
-        return settings.help;
-    };
+    let legacy_path = ok_or_return!(state_path(), settings.help);
     let folded = fold_legacy_state(&settings.help, &load_legacy_file(&legacy_path));
     if folded != settings.help {
         // 折入落盘失败不挡读取：本次先按折入结果走，下次启动再试；但失败

@@ -1340,9 +1340,10 @@ fn run_gui(
                       -> Result<(), String> {
                     // ⭐ T-FIX-428：`after` 不再拿工程当入参 —— 从端口取此刻那一份，
                     //    取不到如实报错（当前工程一位没动）。
-                    let Some(project) = port_after.try_project() else {
-                        return Err("打开后端口里没有工程（当前工程一位没动）".to_owned());
-                    };
+                    let project = some_or_return!(
+                        port_after.try_project(),
+                        Err("打开后端口里没有工程（当前工程一位没动）".to_owned())
+                    );
                     // ⭐ T-ISS-MWW4H8J6：与活会话共享同一份工程句柄（保存回退 / 走带 /
                     //    按键读此刻的工程，⛔ 不是装配时刻快照）。
                     let shared = host::shared_project_for_session(&port_after, &project);
@@ -1466,9 +1467,7 @@ fn run_gui(
                 let Some(port) = port else { return };
                 let weak = slint::ComponentHandle::as_weak(&ui);
                 let accept: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
-                    let Some(ui) = weak.upgrade() else {
-                        return false;
-                    };
+                    let ui = some_or_return!(weak.upgrade(), false);
                     if paths.is_empty() {
                         return false;
                     }
@@ -1500,9 +1499,7 @@ fn run_gui(
                 });
                 let weak = slint::ComponentHandle::as_weak(&ui);
                 let drop: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
-                    let Some(ui) = weak.upgrade() else {
-                        return false;
-                    };
+                    let ui = some_or_return!(weak.upgrade(), false);
                     let mut accepted = true;
                     for path in paths {
                         if !path.exists() {

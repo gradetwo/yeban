@@ -48,15 +48,11 @@ pub fn plan_from_missing(
 ) -> Vec<NeededPack> {
     let mut plan: Vec<NeededPack> = Vec::new();
     for item in items {
-        let Some(id) = item.pack_id.as_deref() else {
-            continue;
-        };
+        let id = some_or_continue!(item.pack_id.as_deref());
         if plan.iter().any(|pack| pack.id == id) {
             continue;
         }
-        let Some(sound) = catalog.iter().find(|sound| sound.id == id) else {
-            continue;
-        };
+        let sound = some_or_continue!(catalog.iter().find(|sound| sound.id == id));
         if !sound.installable() || installed(id) {
             continue;
         }

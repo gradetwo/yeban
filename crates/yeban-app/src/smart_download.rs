@@ -55,9 +55,7 @@ pub fn plan(
 ) -> SmartPlan {
     let mut packs: Vec<CatalogPack> = Vec::new();
     for item in missing {
-        let Some(pack_id) = item.pack_id.as_deref() else {
-            continue;
-        };
+        let pack_id = some_or_continue!(item.pack_id.as_deref());
         if is_installed(pack_id) {
             continue;
         }

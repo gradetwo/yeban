@@ -819,9 +819,8 @@ pub fn load_sfz_adapted(
         .adapt_notation(
             &|sample_path| {
                 // ⭐ T-FIX-126：逃逸样本**不进证据集**（⛔ 不判根外文件的 `smpl`）。
-                let Ok(resolved) = resolve_sample_path(path, Path::new(sample_path)) else {
-                    return None;
-                };
+                let resolved =
+                    ok_or_return!(resolve_sample_path(path, Path::new(sample_path)), None);
                 if !is_wav_suffix(&resolved) {
                     return None;
                 }
@@ -1339,9 +1338,7 @@ impl UnreadableSample {
 fn looks_like_wav_family(path: &Path) -> bool {
     use std::io::Read;
 
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
+    let mut file = ok_or_return!(std::fs::File::open(path), false);
     let mut header = [0_u8; 12];
     if file.read_exact(&mut header).is_err() {
         return false;

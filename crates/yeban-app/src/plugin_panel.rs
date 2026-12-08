@@ -582,9 +582,7 @@ impl PluginFailureLedger {
     /// 从 JSON 文件读台账；文件不存在 / 损坏 ⇒ 空台账（⛔ 不崩溃、不静默丢别的字段）。
     #[must_use]
     pub fn load(path: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Self::default();
-        };
+        let text = ok_or_return!(std::fs::read_to_string(path), Self::default());
         serde_json::from_str(&text).unwrap_or_default()
     }
 

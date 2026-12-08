@@ -616,9 +616,7 @@ impl LiveLane {
     /// ⚠ 收不下的部分**不静默丢**：它的条数由调用方记进
     /// [`crate::midi_live::LivePumpReport::refused`]（`pump_once_with` 的既有口径）。
     pub fn push(&self, batch: &[yeban_engine::ring::EngineEvent]) -> usize {
-        let Ok(mut pending) = self.pending.lock() else {
-            return 0;
-        };
+        let mut pending = ok_or_return!(self.pending.lock(), 0);
         let room = LIVE_LANE_CAPACITY.saturating_sub(pending.len());
         let accepted = room.min(batch.len());
         pending.extend_from_slice(&batch[..accepted]);
@@ -627,9 +625,7 @@ impl LiveLane {
 
     /// ⭐ 把一批**插回队首**（⭐ UI 线程被引擎环拒时用：顺序不许乱、事件不许丢）。
     pub fn push_front(&self, batch: &[yeban_engine::ring::EngineEvent]) {
-        let Ok(mut pending) = self.pending.lock() else {
-            return;
-        };
+        let mut pending = ok_or_return!(self.pending.lock());
         let room = LIVE_LANE_CAPACITY.saturating_sub(pending.len());
         let keep = room.min(batch.len());
         pending.splice(0..0, batch[..keep].iter().copied());

@@ -337,9 +337,7 @@ fn add_track_notes(
         return;
     }
     for placement in track.clips.values() {
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            continue;
-        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         let ClipContent::Midi { notes } = &entry.content else {
             continue;
         };

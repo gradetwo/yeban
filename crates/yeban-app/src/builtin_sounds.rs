@@ -448,12 +448,13 @@ fn prepare_builtin_pack(
     sound: &BuiltinSound,
     roots: &SoundRoots,
 ) -> Result<crate::sound_library::CatalogPack, SoundError> {
-    let Some(url) = sound.archive_url() else {
-        return Err(SoundError::BadArchive(format!(
+    let url = some_or_return!(
+        sound.archive_url(),
+        Err(SoundError::BadArchive(format!(
             "{} 没有可用的下载地址（repo/pin 形态不对，或上游只提供非 zip 归档）",
             sound.name
-        )));
-    };
+        )))
+    );
     if is_installed(roots, &sound.id) {
         return Err(SoundError::BadArchive(format!("{} 已经装过了", sound.name)));
     }
@@ -575,9 +576,7 @@ fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
                 )));
             }
         }
-        let Some(name) = child.file_name() else {
-            continue;
-        };
+        let name = some_or_continue!(child.file_name());
         let dest = root.join(name);
         std::fs::rename(&child, &dest)
             .map_err(|error| SoundError::Io(format!("移到 {} 失败：{error}", dest.display())))?;
@@ -666,9 +665,7 @@ fn scan_sfz(root: &Path) -> SfzScan {
     let mut seen: usize = 0;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
+        let entries = ok_or_continue!(std::fs::read_dir(&dir));
         for entry in entries.flatten() {
             seen += 1;
             if seen > SFZ_SCAN_LIMIT {
@@ -696,9 +693,7 @@ fn count_files_and_bytes(root: &Path) -> Result<(u64, u64), SoundError> {
     let mut bytes: u64 = 0;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
+        let entries = ok_or_continue!(std::fs::read_dir(&dir));
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {

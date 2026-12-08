@@ -631,9 +631,7 @@ impl UndoPort {
     /// 没有活跃工程时返回**空池**（与保存的 `None` 分支同口径：没有活会话就不写资产）。
     #[must_use]
     pub fn assets_for_save(&self) -> Vec<(AssetHash, Vec<u8>)> {
-        let Some(project) = self.try_project() else {
-            return Vec::new();
-        };
+        let project = some_or_return!(self.try_project(), Vec::new());
         let mut referenced: std::collections::BTreeSet<AssetHash> =
             project.assets.keys().cloned().collect();
         for entry in project.clip_pool.values() {
@@ -914,14 +912,13 @@ impl UndoPort {
     /// `host::wait_for_pending_export` 同一手法，⛔ 无 sleep / 无轮询 / 无超时）。
     /// 工作线程在写回执前必然先把回写闭包入队 ⇒ join 返回后闭包一定已在事件循环队列。
     pub fn wait_for_pending_diagnostics_export(&self) -> bool {
-        let Some(handle) = self
-            .diagnostics_export_worker
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take())
-        else {
-            return false;
-        };
+        let handle = some_or_return!(
+            self.diagnostics_export_worker
+                .lock()
+                .ok()
+                .and_then(|mut slot| slot.take()),
+            false
+        );
         handle.join().is_ok()
     }
 

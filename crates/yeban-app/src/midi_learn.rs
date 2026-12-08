@@ -189,29 +189,24 @@ pub fn cc_value_to_param(value: u8, target: LearnTarget) -> f32 {
 /// is capped at [`MAX_BINDINGS`].
 #[must_use]
 pub fn parse_bindings(root: &serde_json::Value) -> Vec<MidiLearnBinding> {
-    let Some(items) = root
-        .get("midi_learn_bindings")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Vec::new();
-    };
+    let items = some_or_return!(
+        root.get("midi_learn_bindings")
+            .and_then(serde_json::Value::as_array),
+        Vec::new()
+    );
     let mut bindings: Vec<MidiLearnBinding> = Vec::new();
     for item in items {
-        let Some(controller) = item
-            .get("controller")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|value| u8::try_from(value).ok())
-            .filter(|value| *value <= 127)
-        else {
-            continue;
-        };
-        let Some(target) = item
-            .get("target")
-            .and_then(serde_json::Value::as_str)
-            .and_then(parse_target)
-        else {
-            continue;
-        };
+        let controller = some_or_continue!(
+            item.get("controller")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|value| u8::try_from(value).ok())
+                .filter(|value| *value <= 127)
+        );
+        let target = some_or_continue!(
+            item.get("target")
+                .and_then(serde_json::Value::as_str)
+                .and_then(parse_target)
+        );
         if bindings
             .iter()
             .any(|binding| binding.controller == controller)

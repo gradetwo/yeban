@@ -163,9 +163,7 @@ pub fn discard(target: &Path) -> Result<(), String> {
 }
 
 fn has_zip_header(path: &Path) -> bool {
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
+    let mut file = ok_or_return!(std::fs::File::open(path), false);
     let mut header = [0u8; 4];
     file.read_exact(&mut header).is_ok() && header == [b'P', b'K', 3, 4]
 }
