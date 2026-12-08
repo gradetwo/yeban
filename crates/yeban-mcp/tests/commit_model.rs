@@ -247,7 +247,7 @@ fn commit_model_is_self_described_per_category() {
 /// "这次不用再去 merge"从记忆变成断言，正是本票的交付。
 ///
 /// ⚠ 一条**实测到的例外**（先读交付，再下结论）：`yeban_list_proposals` 的清单里
-/// 顶层就带一个 `"mergeTool": "yeban_merge_proposal"`（`domain/mod.rs:3188`，`#176` 的
+/// 顶层就带一个 `"mergeTool": "yeban_merge_proposal"`（`domain/mod.rs:7622`，`#176` 的
 /// 既有契约）—— 它说的是"**清单里那些提案**该用哪个工具去合"，⛔ 不是"本次调用属于
 /// 提案模型"。两者同名不同义，因此本判据**不**把它算作违规，另在文件末尾把它的
 /// `commitModel == "none"` 钉住：两把钥匙各说各的、不互相冒充。

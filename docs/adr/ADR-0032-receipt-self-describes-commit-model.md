@@ -5,7 +5,7 @@
 - **关联**: `MCP-TOOL-001..010`（契约工具面）、`MCP-TOOL-EXT`（扩展工具面）、`ARCH-OPS-001..002`
   （领域操作日志与提交图谱）、`ADR-0029`（`autoMerge`：本 ADR 的取值之一由它产生）、
   `crates/yeban-mcp/src/domain/mod.rs`（`enum Plan` / `apply_inner` / `propose_draft` / `apply_propose`）、
-  `crates/yeban-mcp/src/output_schema.rs`（`COVERED_TOOLS` 五张响应 schema）
+  `crates/yeban-mcp/src/output_schema.rs`（`COVERED_TOOLS` 的响应 schema；当前 14 张）
 - **日期**: 2026-10-27
 - **缺口**: GAPS `G17`（两种提交模型并存）
 
@@ -20,10 +20,10 @@
 
 | 事实 | 实测位置 |
 | :--- | :--- |
-| 提案家族只有三个工具 | `domain/mod.rs:2361` 的 `propose_draft` 文档行"三个提案类工具共用的收尾"；调用方 `plan_propose_section:2410` / `plan_edit_notes:2548` / `plan_set_macro:2838` |
-| 提案 vs 自动合并的判据是**一个 bool** | `Plan::Propose { auto_merge }`（`mod.rs:986`，`ADR-0029`），`apply_propose` 两条臂写 `pendingMerge:true` + `mergeTool:"yeban_merge_proposal"`（`:4124`）与 `pendingMerge:false` + `autoMerged:true`（`:4157`） |
-| 所有真实回执只有一个出口 | `apply_inner`（`mod.rs:3566`）＝ 对**每个** `Plan` 变体的唯一 `match`；`dry_run_result`（`dispatch.rs:431`）是另一条、已有 `sideEffect` / `wouldChangeState` 自述 |
-| 响应契约是**开集** | `schemas/mcp-tools.schema.json` 的 `definitions.ToolResponse.properties.data` 是 `{"type":"object"}`（`:341`），`additionalProperties:false` 只加在**入参** `arguments` 上 ⇒ 新增读数字段**不需要**改 schema 文件 |
+| 提案家族只有三个工具 | `domain/mod.rs:4493` 的 `propose_draft` 文档行"三个提案类工具共用的收尾"；调用方 `plan_propose_section:4749` / `plan_edit_notes:5040` / `plan_set_macro:5586` |
+| 提案 vs 自动合并的判据是**一个 bool** | `Plan::Propose { auto_merge }`（`mod.rs:1586`，`ADR-0029`），`apply_propose` 两条臂写 `pendingMerge:true` + `mergeTool:"yeban_merge_proposal"`（`:10831-10832`）与 `pendingMerge:false` + `autoMerged:true`（`:10937-10938`） |
+| 所有真实回执只有一个出口 | `apply_inner`（`mod.rs:9269`）是 `commitModel` 的注入 wrapper；唯一 `match` 在 `apply_plan_model`（`mod.rs:9382`）。`dry_run_result`（`dispatch.rs:988`）是另一条、已有 `sideEffect` / `wouldChangeState` 自述 |
+| 响应契约是**开集** | `schemas/mcp-tools.schema.json` 的 `definitions.ToolResponse.properties.data` 是 `{"type":"object"}`（`:1176`），`additionalProperties:false` 只加在**入参** `arguments` 上 ⇒ 新增读数字段**不需要**改 schema 文件 |
 
 ⇒ 缺的不是能力，是**自述**：能力面已经区分得很清楚，但"这次调用属于哪一类"这件事
 只存在于文档与调用方的记忆里。
@@ -68,15 +68,18 @@
 
 - ⛔ 不在二十来个 `apply_*` 里各写一遍（那会把"易错"从调用方搬进生产代码）；
 - ⛔ 不在 `dry_run_result` 里另算一套（预览已经用 `wouldChangeState` / `sideEffect`
-  说清了同一件事，且 `is_dry_run` 在 `dispatch.rs:365` 就短路了，压根不进 `apply_inner`）。
+  说清了同一件事，且 `is_dry_run` 在 `dispatch.rs:670` 就短路了，压根不进 `apply_inner`）。
 
-### D3 契约登记：五个已声明响应的工具同时把它写进 `required`
+### D3 契约登记：所有已声明响应的工具同时把它写进 `required`
 
-`output_schema.rs` 的 `COVERED_TOOLS`（`:58`，五个：`edit_notes` / `merge_proposal` /
-`query_engine_state` / `render_master` / `undo`）各自 `properties` 加
+`output_schema.rs` 的 `COVERED_TOOLS`（`:88`，当前 14 个：`propose_section` /
+`edit_notes` / `set_macro` / `render_master` / `merge_proposal` /
+`reject_proposal` / `undo` / `redo` / `edit_automation` /
+`query_engine_state` / `open_project` / `save_project` / `close_project` /
+`query_project`）各自 `properties` 加
 `"commitModel": {"type": "string", "enum": [四条]}` **并**加进 `required`。
 
-口径：`validate_complete`（`output_schema.rs:152`）只要求"**声明的每个字段都必须出现**"，
+口径：`validate_complete`（`output_schema.rs:232`）只要求"**声明的每个字段都必须出现**"，
 多余的键由 `validate` 放行 ⇒ 漏声明不会变红。因此本票把 D3 当作**契约义务**而不是
 CI 兜底：一个每条回执都存在的键**必须**出现在 `required` 里，否则 schema 就不是
 "从真实响应抽出来的"（该模块文档自己立的规矩）。
@@ -105,14 +108,15 @@ CI 兜底：一个每条回执都存在的键**必须**出现在 `required` 里�
 
 ## 判据（落地时随代码一起提交）
 
-1. `commit_model_is_self_described_per_category`：六次真实调用（提案缺省 / 提案 `autoMerge` /
+1. `commit_model_is_self_described_per_category`（`tests/commit_model.rs:129`）：六次真实调用（提案缺省 / 提案 `autoMerge` /
    `edit_automation` / `merge_proposal` / `query` / `undo`）各自的 `data.commitModel`
    等于 D1 表里的**逐字**取值；`proposal` 那条同时断言 `pendingMerge:true`（两把钥匙不说反话）。
-2. `commit_model_never_promises_a_merge_step_that_is_not_needed`：`direct` / `none` 两类回执里
+2. `non_proposal_receipts_do_not_promise_a_merge_step`（`tests/commit_model.rs:249`）：`direct` / `none` 两类回执里
    ⛔ 不得出现 `mergeTool`（把"要记的规矩"变成断言，正是本票的交付）。
-3. 映射穷尽性由 `match` 的编译期保证；再加一条 `commit_model_values_are_exactly_four`
-   钉住取值集合（改成第五条必须**故意**改判据，与 `tools.rs` 的 `TOOL_COUNT` 同一口径）。
-4. `output_schema` 既有双向判据（`:696` / `:721`）自动要求新字段带 `type`；
+3. 映射穷尽性由 `match` 的编译期保证；再加一条 `commit_model_values_are_exactly_four_and_schemas_agree`
+   （`tests/commit_model.rs:317`）钉住取值集合（改成第五条必须**故意**改判据，与 `tools.rs` 的 `TOOL_COUNT` 同一口径）。
+4. `output_schema` 既有双向判据（`every_covered_tool_is_registered_and_vice_versa` `:3048` /
+   `every_schema_is_an_object_shape_with_required_fields` `:3079`）自动要求新字段带 `type`；
    `props_176` 的 `validate_complete` 自动要求已声明即出现。
 
 ## 落地补记（写代码时实测到的三处偏离，⛔ 不是事后修饰）
@@ -122,13 +126,15 @@ CI 兜底：一个每条回执都存在的键**必须**出现在 `required` 里�
    改名为 `apply_plan_model`，`apply_inner` 只剩两行 —— 先 `commit_model_of(&plan)`
    （必须在 `plan` 被 move 之前），再 `.map(|response| response.with_commit_model(model))`。
 2. **判据 2 有一条实测例外**：`yeban_list_proposals` 的清单**顶层本来就带**
-   `"mergeTool": "yeban_merge_proposal"`（`domain/mod.rs:3188`，`#176` 的既有契约），
+   `"mergeTool": "yeban_merge_proposal"`（`domain/mod.rs:7622`，`#176` 的既有契约），
    它说的是"清单里那些提案用哪个工具去合"，⛔ 不是"本次调用属于提案模型"。
    按 D1"⛔ 不改任何既有键的含义"，判据**不**把它算作违规，改为另钉
    `list.commitModel == "none"` + `list.mergeTool` 保持原值 —— 两个同名字段各说各的。
-3. **D3 的声明方式改成 `finish` 外统一挂一层**（`output_schema::with_commit_model`）：
+3. **D3 的声明方式改成 `finish` 外统一挂一层**（`output_schema::with_commit_model`，
+   `output_schema.rs:386`）：
    `render_master` 的 `json!` 字面量早已贴着 `serde_json` 宏的递归上限（该函数里
-   `midiSource` 的来历就是这条），往五份字面量里各加一个键有一处编不过；同时
+   `midiSource` 的来历就是这条），往多份字面量里各加一个键有一处编不过（落地时是
+   五份，现由 `COVERED_TOOLS` 扩到 14 份）；同时
    取值集合直接引用 `domain::COMMIT_MODEL_VALUES`，⛔ 不留"schema 与实现两份清单"。
 4. **预期代价之一被量化**：`tests/payload_budget.rs` 钉的 `[BASELINE-006]` 缺省往返
    响应读数 2,816 B ⇒ 形状上恰好 **+25 B**（`"commitModel"` 13 + `:` 1 + `"proposal"` 10
