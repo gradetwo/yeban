@@ -1,6 +1,6 @@
 # 夜半 (Yeban) 安全政策与漏洞披露规范 (Security Policy)
 
-夜半 (Yeban) 数字音频工作站高度重视工程安全性，包括音频实时运行边界、跨进程共享内存（POSIX shm）沙盒隔离防护，以及防止恶意工程文件代码执行。
+夜半 (Yeban) 数字音频工作站高度重视工程安全性，包括音频实时运行边界、跨进程共享内存沙盒隔离防护，以及防止恶意工程文件代码执行。
 
 ---
 
@@ -35,13 +35,14 @@
 在评估安全缺陷时，夜半 (Yeban) 重点关注以下关键架构边界：
 
 1. **跨进程插件沙盒与共享内存逃逸 (SHM Sandbox Escape)**：
-   - 第三方 VST3 / CLAP 商业插件运行在隔离的子进程（`yeban-plugin-host`）中；
-   - 宿主与插件仅通过 POSIX `shm_open` 或 Windows MMF 交换音频与 MIDI 环形帧；
+   - 第三方 VST3 商业插件在离线渲染期运行在隔离的子进程（`yeban-plugin-host`）中；CLAP 插件当前为 GUI 进程内实例；
+   - 共享音频为四片等长 f32 平面（`in_l | in_r | out_l | out_r`）；Unix 侧用临时目录文件加 `mmap(MAP_SHARED)` 映射，Windows 侧用 `CreateFileMappingW`；
+   - 控制与 MIDI 事件走 stdin/stdout 文本协议（每行一条，`\t` 分隔）；共享内存只交换音频平面，不承载 MIDI 事件；
    - 任何由子进程越界内存写入破坏宿主内存空间、或触发宿主进程任意代码执行的缺陷均被视为 **Critical 级漏洞**。
 
 2. **音频文件与音色库解析安全 (Parser Hardening)**：
    - `crates/yeban-sfz`（SFZ 词法解析器）与 `crates/yeban-decode`（多格式音频解码器）必须具备防御恶意构造畸变文件的能力；
-   - 持续接入 `cargo-fuzz`（LLVM libFuzzer）进行模糊测试，杜绝整数溢出、OOM 内存耗尽与越界访问。
+   - 模糊测试现状：目前只有一个 SFZ 解析目标（`sfz_parse`，`crates/yeban-sfz/fuzz`），通过手动门禁（`gates-manual.yml` 的 `fuzz` 档）运行；`crates/yeban-decode` 当前没有 fuzz 目标。
 
 3. **实时音频线程完整性 (Real-time Thread Integrity)**：
    - 实时音频回调由操作系统内核调度，通过无锁 SPSC 与主线程通信；
