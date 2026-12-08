@@ -324,13 +324,7 @@ fn resolve_key_disk(key: &str, project_path: &Path) -> Option<PathBuf> {
 
 /// 内嵌保存失败：`samplerUnreadable` ＋ 绑定路径 ＋ 人话原因（与渲染侧同一条 `reason`）。
 fn sampler_unreadable(binding: &str, detail: String) -> Fault {
-    Fault::io_error(
-        format!("保存内嵌采样失败（绑定 `{binding}`）: {detail}"),
-        serde_json::json!({
-            "reason": "samplerUnreadable",
-            "path": binding,
-        }),
-    )
+    fault_json!(io_error, format!("保存内嵌采样失败（绑定 `{binding}`）: {detail}"), "reason": "samplerUnreadable", "path": binding,)
 }
 
 #[cfg(test)]
