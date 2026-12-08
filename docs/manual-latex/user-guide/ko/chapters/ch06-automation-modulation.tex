@@ -1,3 +1,8 @@
+% Yeban 사용자 가이드 — 6장: 오토메이션과 모듈레이션 (한국어)
+% T-DOC-001 장별 납품, CH06 작업 전에 작성.
+% 출처: yeban-model/src/project.rs AutomationWriteMode, bridge.rs 오토메이션 레인,
+% cli.rs SHORTCUTS, yeban-dsp/src/oscillator.rs 전역 LFO, docs/manual/05-mixer-effects.md.
+
 \chapter{오토메이션과 모듈레이션}
 \label{ch:automation-modulation}
 
@@ -141,3 +146,8 @@ LFO 경계 & \texttt{modulation-lfo-boundary} \\
 \paragraph{이 장을 마친 뒤 할 수 있는 것} 오토메이션 커브를 표시하고 편집할 수 있고, Off/Write/Touch/Latch를 설명할 수 있으며, LFO가 신시사이저에 연결되어 프로젝트 JSON 음색 키(\texttt{lfo\_depth} 등)나 프리셋으로 제어된다는 것을 알게 됩니다.
 
 \paragraph{실습해 보기} 트랙에서 오토메이션 레인을 펼치고 볼륨 파라미터를 고른 뒤, 재생하면서 Touch 모드로 볼륨을 살짝 움직인 뒤 손을 떼면 점 하나만 쓰이는지 확인하세요(구간이 아니라, 손을 뗀 순간의 점입니다). 레인이 이미 있어야 하고 쓰기 모드가 Off가 아니어야 합니다. 다시 Off로 바꾼 뒤 정점을 손으로 드래그하고 귀로 비교하세요. 마지막으로 프로젝트 JSON의 \texttt{lfo\_depth}를 0보다 크게 하고 대상을 Pitch로 해서 비브라토가 나오는지 확인하세요(GUI에는 전용 LFO 노브가 없으며 디바이스 파라미터 패널로는 이 키에 닿을 수 없습니다).
+
+\section*{더 읽을거리}
+\begin{itemize}
+  \item \url{https://www.izotope.com/en/learn}——iZotope 학습 라이브러리: 오토메이션, 다이내믹, 믹스 처리 사례를 읽고 「언제 움직이고 얼마나 움직일지」를 이해합니다.
+\end{itemize}

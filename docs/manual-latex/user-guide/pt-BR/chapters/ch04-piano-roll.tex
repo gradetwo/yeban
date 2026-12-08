@@ -184,6 +184,16 @@ A geração é enviada como uma edição desfazível. Se a faixa destino já tem
 
 \paragraph{Solução de problemas da bateria} Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «Sem sessão de desfazer, não é possível gerar». Se não houver som após gerar, siga a lista de verificação de saída silenciosa no capítulo 11: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.
 
+\section{Operações comuns}
+
+Esta seção reúne quatro operações do dia a dia descritas em detalhe nas subseções indicadas.
+\begin{itemize}
+  \item Zoom e rolagem: a roda simples move a janela de alturas, \texttt{Shift+roda} rola o tempo na horizontal e \texttt{Alt+roda} faz zoom horizontal. Os botões de zoom horizontal, \texttt{Alt+roda} e \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} compartilham a mesma entrada de zoom. Veja ``Zoom e rolagem''.
+  \item Transposição: com notas selecionadas, \texttt{↑}/\texttt{↓} movem a seleção inteira um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava; no limite do âmbito de alturas, o grupo é limitado em conjunto e mantém a forma. Veja ``Selecionar e arrastar''.
+  \item Velocidade: arraste uma barra de velocidade na pista de velocidade na parte inferior para mudar a velocidade; com várias notas selecionadas, arrastar uma barra muda a seleção inteira. Um duplo clique na barra restaura a velocidade padrão 100, e o campo numérico aceita um valor exato de 0--127. Veja ``Velocidade''.
+  \item Copiar um clip: de volta ao arranjo, selecione um clip e pressione \texttt{Cmd/Ctrl+D} para copiá-lo para o próximo slot logo à direita do original; a cópia é um clip novo e independente, então editar uma cópia nunca afeta as outras. Com uma seleção de notas no roll, \texttt{Cmd/Ctrl+D} copia as notas selecionadas uma grade à direita; com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original.
+\end{itemize}
+
 \section{Edição por passos e auxílio de acordes}
 
 ``Edição por passos'' aqui significa escrever notas um passo fixo de cada vez: coloque uma
@@ -226,3 +236,8 @@ Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
 \paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar na grade atual (1/16 por padrão) e explicar que o arrasto só move a nota sob o ponteiro, enquanto o teclado move a seleção inteira (e muda as durações) em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
 
 \paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, abra Quantizar notas, mantenha a grade 1/16 padrão e aplique e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que só essa nota se move e que um único desfazer a restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.
+
+\section*{Leitura adicional}
+\begin{itemize}
+  \item \url{https://www.apple.com/logic-pro/}——Página oficial do Logic Pro: compare como o piano roll, a quantização e a edição de bateria são organizados, completando o contexto de produto da edição MIDI.
+\end{itemize}
