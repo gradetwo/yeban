@@ -294,9 +294,7 @@ no non-master track at all (a truly empty project) gets a new MIDI track, clip
 and route. When every non-master track has placements but none is MIDI, the
 import refuses loudly instead of quietly adding a track. \textbf{By default the
 file is split by MTrk}: from the second track with notes onward, each one gets a
-new track, MIDI clip, placement and a route to master. MIDI channels are not
-split; different channels inside one MTrk still land in the same clip and the
-channel value is kept per note. The GUI and CLI both use this default and offer
+new track, MIDI clip, placement and a route to master. A file with only one MTrk whose notes span several channels is the exception: it splits by channel instead --- the first channel stays on the target track (renamed with a ``Channel 1'' suffix) and each further channel gets its own new track, named with its channel number (``Channel 2'', and so on). A file with several MTrk still splits by MTrk, not by channel, and the channel value is kept per note; a file with a single channel is not split at all. The GUI and CLI both use this default and offer
 no switch to turn it off; only MCP's \texttt{yeban\_import\_midi} can set
 \texttt{splitTracks=false} to merge every note into the target clip. Import is
 an undoable edit and the UI shows a loss summary.
