@@ -346,9 +346,7 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         }
         let main_dir = file.parent().unwrap_or(Path::new("/")).to_path_buf();
         for region in parse_regions(file) {
-            let Some(sample) = region.sample else {
-                continue;
-            };
+            let sample = some_or_continue!(region.sample);
             if sample == "*silence" {
                 continue;
             }
@@ -863,9 +861,7 @@ fn read_record(dir: &Path) -> RecordRead {
     if !path.exists() {
         return RecordRead::Missing;
     }
-    let Ok(text) = fs::read_to_string(&path) else {
-        return RecordRead::Corrupt;
-    };
+    let text = ok_or_return!(fs::read_to_string(&path), RecordRead::Corrupt);
     match serde_json::from_str(&text) {
         Ok(value) => RecordRead::Ok(value),
         Err(_) => RecordRead::Corrupt,
@@ -1026,9 +1022,7 @@ fn clamp_int(raw: &str, limit: i64) -> Option<String> {
 
 /// 已知钳值一趟：fil_veltrack ±9600 / tune ±100 / amp_keycenter 音名→数字。
 fn clamp_file_known(path: &Path, edits: &mut Vec<DoctorEdit>) {
-    let Ok(text) = fs::read_to_string(path) else {
-        return;
-    };
+    let text = ok_or_return!(fs::read_to_string(path));
     let mut out = rewrite_opcode_values(&text, "fil_veltrack", |raw| clamp_int(raw, 9600));
     out = rewrite_opcode_values(&out, "tune", |raw| clamp_int(raw, 100));
     out = rewrite_opcode_values(&out, "amp_keycenter", |raw| ipn(raw).map(|n| n.to_string()));
@@ -1046,9 +1040,7 @@ fn clamp_opcode_in_file(
     hi: i64,
     edits: &mut Vec<DoctorEdit>,
 ) -> bool {
-    let Ok(text) = fs::read_to_string(path) else {
-        return false;
-    };
+    let text = ok_or_return!(fs::read_to_string(path), false);
     let out = rewrite_opcode_values(&text, opcode, |raw| {
         let value: i64 = raw.parse().ok()?;
         if value < lo || value > hi {
@@ -1204,9 +1196,7 @@ fn expand(path: &Path, depth: usize, seen: &mut HashSet<PathBuf>, out: &mut Vec<
     if !seen.insert(canon) {
         return;
     }
-    let Ok(text) = fs::read_to_string(path) else {
-        return;
-    };
+    let text = ok_or_return!(fs::read_to_string(path));
     let dir = path.parent().unwrap_or(Path::new("/")).to_path_buf();
     for line in text.lines() {
         let trimmed = line.trim_start();
