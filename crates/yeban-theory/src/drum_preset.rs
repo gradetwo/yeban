@@ -20,6 +20,15 @@
 //! 语法（对象/数组/字符串/数字/布尔/null），非法输入响亮报错并给字节
 //! 偏移，⛔ 不做任何容错猜测。
 
+macro_rules! some_or_return {
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
+}
+
 use thiserror::Error;
 
 /// 预置格式名（JSON 顶层 `format` 字段的唯一合法值）。
@@ -1295,9 +1304,7 @@ fn parse_lane_layers(
     lane_idx: usize,
     role: &str,
 ) -> Result<Vec<DrumLaneLayer>, DrumPresetError> {
-    let Some(raw) = get_opt(lane_obj, "layers") else {
-        return Ok(Vec::new());
-    };
+    let raw = some_or_return!(get_opt(lane_obj, "layers"), Ok(Vec::new()));
     let arr = match raw {
         Json::Arr(items) => items,
         _ => {
@@ -1383,9 +1390,7 @@ fn parse_layer_vel_bound(
     role: &str,
     layer_idx: usize,
 ) -> Result<u8, DrumPresetError> {
-    let Some(raw) = get_opt(layer_obj, key) else {
-        return Ok(default);
-    };
+    let raw = some_or_return!(get_opt(layer_obj, key), Ok(default));
     let value = as_u8(raw, "layers")?;
     if !(1..=127).contains(&value) {
         return Err(field_err(
@@ -1660,9 +1665,7 @@ fn parse_noise(obj: &[(String, Json)], base: &str) -> Result<DrumNoisePreset, Dr
 /// `strip` / `reverb` 随 `fx` 本身在场；其余五族要有对应子段。
 /// 没有着陆器件的目标是内容错误（生成时无处落），解析期拒绝。
 fn automation_family_lands(fx: Option<&DrumFxPreset>, family: &str) -> bool {
-    let Some(fx) = fx else {
-        return false;
-    };
+    let fx = some_or_return!(fx, false);
     match family {
         "strip" | "reverb" => true,
         "tape" => fx.tape.is_some(),
@@ -1760,9 +1763,7 @@ fn parse_automation(
     fx: Option<&DrumFxPreset>,
     bars: u32,
 ) -> Result<Vec<DrumAutomationPreset>, DrumPresetError> {
-    let Some(raw) = get_opt(obj, "automation") else {
-        return Ok(Vec::new());
-    };
+    let raw = some_or_return!(get_opt(obj, "automation"), Ok(Vec::new()));
     let arr = raw
         .as_array()
         .ok_or_else(|| field_err("automation", "automation must be an array"))?;
@@ -2040,9 +2041,7 @@ fn parse_lane_chains(
     kit_family: KitFamily,
     sfz_path: Option<&str>,
 ) -> Result<Vec<DrumLaneChainPreset>, DrumPresetError> {
-    let Some(raw) = get_opt(obj, "lane_chains") else {
-        return Ok(Vec::new());
-    };
+    let raw = some_or_return!(get_opt(obj, "lane_chains"), Ok(Vec::new()));
     let arr = raw
         .as_array()
         .ok_or_else(|| field_err("lane_chains", "lane_chains must be an array"))?;
@@ -4537,9 +4536,7 @@ fn file_name_of(path: &str) -> &str {
 
 fn acoustic_covered_keys(sfz_path: Option<&str>) -> Vec<u8> {
     let mut keys = ACOUSTIC_KIT_KEYS.to_vec();
-    let Some(path) = sfz_path else {
-        return keys;
-    };
+    let path = some_or_return!(sfz_path, keys);
     let file = file_name_of(path);
     if file != "01-basic-kit.sfz" {
         // 完整键位图程序：开镲不在 46（并入 42 + CC4 踏板）。
