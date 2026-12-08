@@ -4031,8 +4031,12 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.solo_safe ? Tokens.skin-solo : (ss-btn-r-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.solo_safe ? Tokens.skin-solo : Tokens.skin-hairline;
+                                            // T-FIX-2014338：包头有左右两个布局分支（`Theme.track-headers-on-right`），
+                                            // 同一时刻只渲染一个。两个分支曾共用 `track-{i}-solo-safe-button`
+                                            // ⇒ UIA 按 id 取到非当前分支的节点（矩形错位、Toggle 落空）。
+                                            // 右分支改挂分支限定 id，注册表在 `elements.rs` 同步登记，⛔ 不留悬空引用。
                                             accessible-role: button;
-                                            accessible-id: "track-" + idx + "-solo-safe-button";
+                                            accessible-id: "track-" + idx + "-solo-safe-button-r";
                                             accessible-label: @tr("轨道 {} 独奏安全", trk.name);
                                             accessible-checkable: true;
                                             accessible-checked: trk.solo_safe;
