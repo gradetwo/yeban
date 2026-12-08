@@ -588,6 +588,20 @@ impl GatedLoudness {
         }
     }
 
+    /// 喂入一段**交错立体声**样本（`L, R, L, R, ...`，免去调用方拆声道拷贝与分配）。
+    pub fn add_interleaved_stereo(&mut self, samples: &[f32]) {
+        let frames = samples.len() / 2;
+        let pairs = &samples[..frames * 2];
+        if self.k.is_stereo_state_zero() && pairs.iter().all(|&s| s.to_bits() == 0) {
+            self.advance_silent_frames(frames);
+            return;
+        }
+        for pair in pairs.as_chunks::<2>().0 {
+            let (l, r) = self.k.process_stereo(clean(pair[0]), clean(pair[1]));
+            self.push_frame(l, Some(r));
+        }
+    }
+
     /// 批量推进若干全零帧（K 加权状态已归零时与逐帧调用逐位等价）。
     fn advance_silent_frames(&mut self, mut remaining: usize) {
         while remaining > 0 {

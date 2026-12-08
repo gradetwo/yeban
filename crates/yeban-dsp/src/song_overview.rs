@@ -937,20 +937,15 @@ fn build_loudness_track(audio: Option<&AudioInput<'_>>) -> LoudnessTrack {
         return track;
     }
     let frames_total = audio.frames();
+    let expected_hops = frames_total.div_ceil(hop);
+    track.times.reserve(expected_hops);
+    track.momentary.reserve(expected_hops);
+    track.short_term.reserve(expected_hops);
     let mut fed = 0usize;
-    let mut left: Vec<f32> = Vec::new();
-    let mut right: Vec<f32> = Vec::new();
     while fed < frames_total {
         let take = (frames_total - fed).min(hop);
-        left.clear();
-        right.clear();
-        left.reserve(take);
-        right.reserve(take);
-        for i in 0..take {
-            left.push(audio.samples[(fed + i) * 2]);
-            right.push(audio.samples[(fed + i) * 2 + 1]);
-        }
-        meter.add_stereo(&left, &right);
+        let slice = &audio.samples[fed * 2..(fed + take) * 2];
+        meter.add_interleaved_stereo(slice);
         fed += take;
         track.times.push(fed as f32 / audio.sample_rate);
         track.momentary.push(meter.momentary_lufs());
@@ -981,15 +976,48 @@ fn band_energies_per_beat(
     per_beat
 }
 
+static HANN_WINDOW_CACHE: std::sync::OnceLock<(Vec<f64>, f64)> = std::sync::OnceLock::new();
+static STFT_FFT_PLAN: std::sync::OnceLock<std::sync::Arc<dyn realfft::RealToComplex<f64>>> =
+    std::sync::OnceLock::new();
+static BAND_TILT_CACHE: std::sync::OnceLock<[f64; 8]> = std::sync::OnceLock::new();
+
+fn cached_hann_window() -> &'static (Vec<f64>, f64) {
+    HANN_WINDOW_CACHE.get_or_init(|| {
+        let mut window = vec![0.0f64; STFT_WINDOW];
+        for (n, slot) in window.iter_mut().enumerate() {
+            *slot = 0.5
+                * (1.0
+                    - libm::cos(
+                        2.0 * std::f64::consts::PI * n as f64 / (STFT_WINDOW as f64 - 1.0),
+                    ));
+        }
+        let window_power: f64 = window.iter().map(|w| w * w).sum();
+        (window, window_power)
+    })
+}
+
+fn cached_stft_plan() -> &'static std::sync::Arc<dyn realfft::RealToComplex<f64>> {
+    STFT_FFT_PLAN.get_or_init(|| {
+        let mut planner = RealFftPlanner::<f64>::new();
+        planner.plan_fft_forward(STFT_WINDOW)
+    })
+}
+
+fn cached_band_tilts() -> &'static [f64; 8] {
+    BAND_TILT_CACHE.get_or_init(|| {
+        let mut tilts = [0.0f64; 8];
+        for band in 0..8 {
+            let [lo, hi] = BAND_DEFINITIONS_HZ[band];
+            let fc = libm::sqrt(f64::from(lo) * f64::from(hi));
+            tilts[band] = f64::from(TILT_DB_PER_OCTAVE) * libm::log2(fc / 1000.0);
+        }
+        tilts
+    })
+}
+
 /// 指定拍集合的 8 频段倾斜补偿能量（与 [`band_energies_per_beat`] 同口径）。
 fn build_hann_window() -> (Vec<f64>, f64) {
-    let mut window = vec![0.0f64; STFT_WINDOW];
-    for (n, slot) in window.iter_mut().enumerate() {
-        *slot = 0.5
-            * (1.0 - libm::cos(2.0 * std::f64::consts::PI * n as f64 / (STFT_WINDOW as f64 - 1.0)));
-    }
-    let window_power: f64 = window.iter().map(|w| w * w).sum();
-    (window, window_power)
+    cached_hann_window().clone()
 }
 
 /// 预计算 STFT bin → 8 频段下标表。
@@ -1026,10 +1054,10 @@ fn band_energies_for_beats(
     if beats.is_empty() || audio.frames() < STFT_WINDOW {
         return vec![[BAND_DB_FLOOR; 8]; beats.len()];
     }
-    let (window, window_power) = build_hann_window();
+    let (window, window_power) = cached_hann_window();
     let bin_band = build_bin_band(f64::from(audio.sample_rate));
     let frame_beat = build_frame_beat(audio.frames(), audio.sample_rate, tempo);
-    band_energies_for_beats_prepared(audio, beats, &window, window_power, &bin_band, &frame_beat)
+    band_energies_for_beats_prepared(audio, beats, window, *window_power, &bin_band, &frame_beat)
 }
 
 fn band_energies_for_beats_prepared(
@@ -1052,13 +1080,14 @@ fn band_energies_for_beats_prepared(
     let samples = audio.samples;
     let window_ref = window;
     let bin_band_ref = bin_band;
+    let fft_shared = cached_stft_plan();
     let chunks: Vec<Vec<(usize, [f64; 8])>> = todo
         .par_chunks(64)
         .map(|chunk| {
-            let mut planner = RealFftPlanner::<f64>::new();
-            let fft = planner.plan_fft_forward(STFT_WINDOW);
+            let fft = std::sync::Arc::clone(fft_shared);
             let mut input = fft.make_input_vec();
             let mut spectrum = fft.make_output_vec();
+            let mut scratch = fft.make_scratch_vec();
             chunk
                 .iter()
                 .map(|&frame| {
@@ -1068,8 +1097,10 @@ fn band_energies_for_beats_prepared(
                         let r = f64::from(samples[(start + n) * 2 + 1]);
                         input[n] = (l + r) * 0.5 * window_ref[n];
                     }
-                    fft.process(&mut input, &mut spectrum)
-                        .expect("realfft 输入/输出长度由 plan 给出，process 不应失败");
+                    fft.process_with_scratch(&mut input, &mut spectrum, &mut scratch)
+                        .expect(
+                            "realfft 输入/输出/暂存长度由 plan 给出，process_with_scratch 不应失败",
+                        );
                     let mut energy = [0.0f64; 8];
                     for (k, bin) in spectrum
                         .iter()
@@ -1098,18 +1129,16 @@ fn band_energies_for_beats_prepared(
             counts[row] += 1;
         }
     }
+    let tilts = cached_band_tilts();
     for (index, row) in rows.iter_mut().enumerate() {
         if counts[index] == 0 {
             continue;
         }
+        let inv_denom = 2.0 / (STFT_WINDOW as f64 * window_power * f64::from(counts[index]));
         for band in 0..8 {
-            let mean_square = 2.0 * energy[index][band]
-                / (STFT_WINDOW as f64 * window_power * f64::from(counts[index]));
-            let [lo, hi] = BAND_DEFINITIONS_HZ[band];
-            let fc = libm::sqrt(f64::from(lo) * f64::from(hi));
-            let tilt = f64::from(TILT_DB_PER_OCTAVE) * libm::log2(fc / 1000.0);
+            let mean_square = energy[index][band] * inv_denom;
             let db = if mean_square > 0.0 {
-                10.0 * libm::log10(mean_square) + tilt
+                10.0 * libm::log10(mean_square) + tilts[band]
             } else {
                 f64::from(BAND_DB_FLOOR)
             };
@@ -2160,8 +2189,17 @@ fn analyze_impl(
         if score.is_minor { "minor" } else { "major" }
     );
 
-    let loudness = build_loudness_track(audio);
-    let bands_per_beat = band_energies_per_beat(audio, &tempo, total_beats);
+    let (loudness, bands_per_beat) = if audio.is_some() {
+        rayon::join(
+            || build_loudness_track(audio),
+            || band_energies_per_beat(audio, &tempo, total_beats),
+        )
+    } else {
+        (
+            build_loudness_track(None),
+            band_energies_per_beat(None, &tempo, total_beats),
+        )
+    };
 
     let half = bpb_f / 2.0;
     let mut carry_by_beat: Vec<Vec<u32>> = vec![Vec::new(); total_beats];
