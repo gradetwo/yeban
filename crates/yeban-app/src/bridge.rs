@@ -7746,37 +7746,37 @@ fn scene_view(scene: &SceneV3, index: usize) -> SceneView {
 
 /// 把 `clip_pool` 投影成素材池面板的行（`BTreeMap` 键序 = 身份升序）。
 fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
-    project
-        .clip_pool
-        .values()
-        .map(|entry| {
-            let (kind, detail) = match &entry.content {
-                ClipContent::Audio { asset, gain_db, .. } => {
-                    let prefix: String =
-                        asset.to_string().chars().take(ASSET_PREFIX_CHARS).collect();
-                    let bytes = project.assets.get(asset).map_or_else(
-                        || "字节数未知".to_owned(),
-                        |meta| format!("{} 字节", meta.byte_len),
-                    );
-                    (
-                        "音频".to_owned(),
-                        format!("{bytes} · {prefix}… · {gain_db:.1} dB"),
-                    )
+    use std::fmt::Write as _;
+    let mut rows = Vec::with_capacity(project.clip_pool.len());
+    for entry in project.clip_pool.values() {
+        let (kind, detail) = match &entry.content {
+            ClipContent::Audio { asset, gain_db, .. } => {
+                let mut detail = String::with_capacity(48);
+                match project.assets.get(asset) {
+                    Some(meta) => {
+                        let _ = write!(detail, "{} 字节 · ", meta.byte_len);
+                    }
+                    None => detail.push_str("字节数未知 · "),
                 }
-                ClipContent::Midi { notes } => {
-                    ("MIDI".to_owned(), format!("音符 {} 条", notes.len()))
+                let asset_str = asset.to_string();
+                for ch in asset_str.chars().take(ASSET_PREFIX_CHARS) {
+                    detail.push(ch);
                 }
-            };
-            let label = format!("{} · {} · {}", entry.name, kind, detail);
-            AssetPoolRowView {
-                clip_id: entry.id.to_canonical_string(),
-                name: entry.name.clone(),
-                kind,
-                detail,
-                label,
+                let _ = write!(detail, "… · {gain_db:.1} dB");
+                ("音频".to_owned(), detail)
             }
-        })
-        .collect()
+            ClipContent::Midi { notes } => ("MIDI".to_owned(), format!("音符 {} 条", notes.len())),
+        };
+        let label = format!("{} · {} · {}", entry.name, kind, detail);
+        rows.push(AssetPoolRowView {
+            clip_id: entry.id.to_canonical_string(),
+            name: entry.name.clone(),
+            kind,
+            detail,
+            label,
+        });
+    }
+    rows
 }
 
 /// 素材池面板第 `index` 行对应的片段身份（与 [`asset_pool_rows`] **同一键序**）。
@@ -8354,6 +8354,16 @@ pub fn extract_eq_params_from_device(
     (params, cutoff)
 }
 
+fn svg_log_freqs() -> &'static [f32; 43] {
+    static FREQS: std::sync::OnceLock<[f32; 43]> = std::sync::OnceLock::new();
+    FREQS.get_or_init(|| {
+        core::array::from_fn(|step| {
+            let x = step as f32 * 10.0;
+            20.0 * 10.0_f32.powf(3.0 * (x / 420.0))
+        })
+    })
+}
+
 /// 将四段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
 #[must_use]
 pub fn calculate_eq_curve_svg(
@@ -8361,11 +8371,29 @@ pub fn calculate_eq_curve_svg(
     cutoff: Option<f32>,
 ) -> String {
     use std::fmt::Write as _;
+    type EqCacheKey = (u32, u32, u32, u32, u32, u32, u32, Option<u32>);
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<EqCacheKey, String>>> =
+        std::sync::OnceLock::new();
+    let key: EqCacheKey = (
+        params.low_freq.to_bits(),
+        params.low_gain.to_bits(),
+        params.mid_freq.to_bits(),
+        params.mid_gain.to_bits(),
+        params.mid_q.to_bits(),
+        params.high_freq.to_bits(),
+        params.high_gain.to_bits(),
+        cutoff.map(f32::to_bits),
+    );
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return hit.clone();
+    }
+    let freqs = svg_log_freqs();
     let mut svg = String::with_capacity(43 * 16);
-    for step in 0..=42 {
+    for (step, &freq) in freqs.iter().enumerate() {
         let x = step as f32 * 10.0;
-        let exponent = 3.0 * (x / 420.0);
-        let freq = 20.0 * 10.0_f32.powf(exponent);
         let mut gain_db = params.response_db(freq, 48_000.0);
         if let Some(co) = cutoff
             && co < 20_000.0
@@ -8382,6 +8410,12 @@ pub fn calculate_eq_curve_svg(
     while svg.ends_with(' ') {
         svg.pop();
     }
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 64 {
+            guard.clear();
+        }
+        guard.insert(key, svg.clone());
+    }
     svg
 }
 
@@ -8396,6 +8430,16 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
     const IMPULSE_SAMPLES: usize = 2048;
     const IMPULSE_AMPLITUDE: f32 = 1e-3;
 
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<(u32, u32), String>>> =
+        std::sync::OnceLock::new();
+    let key = (cutoff_hz.to_bits(), resonance.to_bits());
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return hit.clone();
+    }
+
     let mut filter = LadderFilter::new();
     filter.configure(SAMPLE_RATE, cutoff_hz, resonance, 0.0);
     let mut impulse = [0.0_f32; IMPULSE_SAMPLES];
@@ -8403,11 +8447,10 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
         *sample = filter.process(if index == 0 { IMPULSE_AMPLITUDE } else { 0.0 });
     }
 
+    let freqs = svg_log_freqs();
     let mut svg = String::with_capacity(43 * 16);
-    for step in 0..=42 {
+    for (step, &freq) in freqs.iter().enumerate() {
         let x = step as f32 * 10.0;
-        let exponent = 3.0 * (x / 420.0);
-        let freq = 20.0 * 10.0_f32.powf(exponent);
         let omega = TAU * freq / SAMPLE_RATE;
         let step_cos = omega.cos();
         let step_sin = omega.sin();
@@ -8432,6 +8475,12 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
     while svg.ends_with(' ') {
         svg.pop();
     }
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 64 {
+            guard.clear();
+        }
+        guard.insert(key, svg.clone());
+    }
     svg
 }
 
@@ -8439,6 +8488,15 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
 #[must_use]
 pub fn calculate_comp_curve_svg(threshold_db: f32, ratio: f32) -> String {
     use std::fmt::Write as _;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<(u32, u32), String>>> =
+        std::sync::OnceLock::new();
+    let key = (threshold_db.to_bits(), ratio.to_bits());
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return hit.clone();
+    }
     let threshold_spec = effect_param_spec("threshold_db");
     let ratio_spec = effect_param_spec("ratio");
     let plot_min = contract_f32(threshold_spec.min, "阈值下界");
@@ -8464,6 +8522,12 @@ pub fn calculate_comp_curve_svg(threshold_db: f32, ratio: f32) -> String {
     while svg.ends_with(' ') {
         svg.pop();
     }
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 64 {
+            guard.clear();
+        }
+        guard.insert(key, svg.clone());
+    }
     svg
 }
 
@@ -8478,9 +8542,22 @@ pub fn compute_waveform_peaks(pcm: &[f32], bins: usize) -> Vec<f32> {
     for bin in 0..bins {
         let start = bin * len / bins;
         let end = ((bin + 1) * len / bins).max(start + 1).min(len);
-        let peak = pcm[start..end]
-            .iter()
-            .fold(0.0_f32, |acc, s| acc.max(s.abs()));
+        let slice = &pcm[start..end];
+        let (chunks, rem) = slice.as_chunks::<4>();
+        let mut p0 = 0.0_f32;
+        let mut p1 = 0.0_f32;
+        let mut p2 = 0.0_f32;
+        let mut p3 = 0.0_f32;
+        for c in chunks {
+            p0 = p0.max(c[0].abs());
+            p1 = p1.max(c[1].abs());
+            p2 = p2.max(c[2].abs());
+            p3 = p3.max(c[3].abs());
+        }
+        let mut peak = p0.max(p1).max(p2.max(p3));
+        for &s in rem {
+            peak = peak.max(s.abs());
+        }
         out.push(peak.clamp(0.0, 1.0));
     }
     out
