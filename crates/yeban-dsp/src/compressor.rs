@@ -633,6 +633,12 @@ impl Compressor {
         self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
     }
 
+    /// 检波功率已归底且增益回归单位（静音输入下输出与内部状态均不再变化）。
+    #[inline]
+    pub(crate) fn is_idle_silent(&self) -> bool {
+        self.mean_square <= POWER_FLOOR && self.gain_lin == 1.0
+    }
+
     /// 清空弹道状态与统计（`mean_square` 回到 0、`level_db` 回到 [`MIN_LEVEL_DB`]、
     /// `gain_lin` 回到 1（⇒ [`Self::gain_db`] 回到 0 dB）。
     pub fn reset(&mut self) {
@@ -758,7 +764,12 @@ impl Compressor {
         };
         let gain_lin = self.gain_lin + alpha_gain * (target_gain - self.gain_lin);
         self.gain_lin = if gain_lin.is_finite() {
-            gain_lin.clamp(0.0, 1.0)
+            let clamped = gain_lin.clamp(0.0, 1.0);
+            if target_gain == 1.0 && clamped == self.gain_lin {
+                1.0
+            } else {
+                clamped
+            }
         } else {
             0.0
         };

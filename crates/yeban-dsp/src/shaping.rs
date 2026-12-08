@@ -604,7 +604,12 @@ impl Biquad {
     pub(crate) fn process_sample(&mut self, x: f32) -> f32 {
         let v1 = self.v[0][0];
         let v2 = self.v[0][1];
-        let v = x - self.a1 * v1 - self.a2 * v2;
+        let v_raw = x - self.a1 * v1 - self.a2 * v2;
+        let v = if v_raw.abs() < f32::MIN_POSITIVE {
+            0.0
+        } else {
+            v_raw
+        };
         let y = self.b0 * v + self.b1 * v1 + self.b2 * v2;
         self.v[0][0] = v;
         self.v[0][1] = v1;
@@ -622,6 +627,15 @@ pub struct ShapingEq {
 }
 
 impl ShapingEq {
+    /// 四级双二阶滤波器的跨样本状态是否全为零。
+    #[inline]
+    pub(crate) fn is_state_zero(&self) -> bool {
+        self.low.is_state_zero()
+            && self.mid.is_state_zero()
+            && self.mid2.is_state_zero()
+            && self.high.is_state_zero()
+    }
+
     /// 构造（四级都是恒等变换）。
     #[must_use]
     pub const fn new() -> Self {
@@ -848,7 +862,7 @@ impl TransientShaper {
 
     /// 全部内部状态是否为零（零字节静音快速路径条件）。
     #[inline]
-    fn is_state_zero(&self) -> bool {
+    pub(crate) fn is_state_zero(&self) -> bool {
         self.rect[0][0] == 0.0
             && self.rect[0][1] == 0.0
             && self.rect[1][0] == 0.0

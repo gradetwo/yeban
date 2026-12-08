@@ -1178,6 +1178,8 @@ pub const UNREACHABLE_ON_THIS_PLATFORM: [(&str, &str); 1] = [(
      32 位平台上可达（因此不删这条防御，只登记）",
 )];
 
+const UNSUPPORTED_FIELDS_KEYS: &[&str] = &["reason", "supportedFields", "unsupportedFields"];
+
 fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -3926,14 +3928,8 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 407] = [
             "unsupportedFields",
         ],
     ),
-    (
-        "unknownAddChordField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownAddNotesField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
+    ("unknownAddChordField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownAddNotesField", UNSUPPORTED_FIELDS_KEYS),
     (
         "unknownAddTrackField",
         &[
@@ -4191,158 +4187,50 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 407] = [
     // ⭐ **调用点传播片**（2026-10-28）：43 条由调用点传播出来的 reason, 载荷键**实测**
     // （`reject_unknown_keys` 的那 27 条带 `supportedFields` / `unsupportedFields`；
     // `read_non_empty_string` 的空串分支只有 `field`, 非字符串分支多一条 `received`）。
-    (
-        "unknownChordStaggerClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownDuplicateClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownHumanizeClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownInvertClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownKeySignatureField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownQuantizeClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownRetrogradeClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetAuthorField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetClipGainField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetClipNameField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
+    ("unknownChordStaggerClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownDuplicateClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownHumanizeClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownInvertClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownKeySignatureField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownQuantizeClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownRetrogradeClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetAuthorField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetClipGainField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetClipNameField", UNSUPPORTED_FIELDS_KEYS),
     (
         "unknownSetClipPlacementDurationField",
-        &["reason", "supportedFields", "unsupportedFields"],
+        UNSUPPORTED_FIELDS_KEYS,
     ),
-    (
-        "unknownSetClipPlacementFadeField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetClipPlacementLoopField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetClipPlacementMutedField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
+    ("unknownSetClipPlacementFadeField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetClipPlacementLoopField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetClipPlacementMutedField", UNSUPPORTED_FIELDS_KEYS),
     (
         "unknownSetClipPlacementOffsetField",
-        &["reason", "supportedFields", "unsupportedFields"],
+        UNSUPPORTED_FIELDS_KEYS,
     ),
-    (
-        "unknownSetDeviceBypassedField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetDeviceNameField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetKeySignatureField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetLyricsField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetNoteExpressionField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetNotePitchShapeField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetNoteTimingField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetPitchBendPointField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetSectionField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetSectionOpField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTempoField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTempoPointField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTimeSignatureField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTimeSignaturePointField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTitleField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTrackColorField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTrackDelayField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTrackNameField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSamplerBindingField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTrackSamplerField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownSetTrackTuneField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownTransposeClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
-    (
-        "unknownVelocityShapeClipField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
+    ("unknownSetDeviceBypassedField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetDeviceNameField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetKeySignatureField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetLyricsField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetNoteExpressionField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetNotePitchShapeField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetNoteTimingField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetPitchBendPointField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetSectionField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetSectionOpField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTempoField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTempoPointField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTimeSignatureField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTimeSignaturePointField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTitleField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTrackColorField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTrackDelayField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTrackNameField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSamplerBindingField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTrackSamplerField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownSetTrackTuneField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownTransposeClipField", UNSUPPORTED_FIELDS_KEYS),
+    ("unknownVelocityShapeClipField", UNSUPPORTED_FIELDS_KEYS),
     ("assetLicenseMustBeNonEmptyString", &["field", "reason"]),
     (
         "assetOriginalPathMustBeNonEmptyString",
@@ -4746,10 +4634,7 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 407] = [
             "seconds",
         ],
     ),
-    (
-        "unknownSetParamField",
-        &["reason", "supportedFields", "unsupportedFields"],
-    ),
+    ("unknownSetParamField", UNSUPPORTED_FIELDS_KEYS),
     (
         "unsupportedRenderFormat",
         &[

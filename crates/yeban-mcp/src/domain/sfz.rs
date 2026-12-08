@@ -5568,6 +5568,18 @@ fn record_layer_cut(cut: &mut VoiceCut, region: usize, end: u64, fade: u64) {
 
 #[cfg(test)]
 mod tests {
+    fn make_temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |delta| delta.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        dir
+    }
+
     use super::*;
 
     /// `yeban_load_sfz.sampleHz` 的**形状校验**（[`parse_load_arguments`]）。
@@ -5695,14 +5707,7 @@ mod tests {
         assert!(cache.truncated());
 
         // 帧数上限：两份 480 帧真文件，预算 500 帧 ⇒ 第二份被拒。
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-trunc-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-trunc");
         let w1 = dir.join("w1.wav");
         let w2 = dir.join("w2.wav");
         for path in [&w1, &w2] {
@@ -5756,14 +5761,7 @@ mod tests {
         use yeban_render::rf64::PcmFormat;
         use yeban_render::wav::write_plain_wav;
 
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-budgetwarn-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-budgetwarn");
         for name in ["a.wav", "b.wav", "c.wav"] {
             write_plain_wav(
                 dir.join(name),
@@ -5839,14 +5837,7 @@ mod tests {
         use yeban_render::rf64::PcmFormat;
         use yeban_render::wav::write_plain_wav;
 
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-shared-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-shared");
         let path = dir.join("tone.wav");
         write_plain_wav(
             &path,
@@ -6012,14 +6003,7 @@ mod tests {
         use yeban_render::rf64::PcmFormat;
         use yeban_render::wav::write_plain_wav;
 
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-disposition-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-disposition");
         for name in ["hit.wav", "skipped.wav"] {
             write_plain_wav(
                 dir.join(name),
@@ -6591,14 +6575,7 @@ mod tests {
         // 自带夹具：临时目录里现写一份真实 WAV（48 kHz 单声道正弦，100_000 帧），
         // 不依赖任何本机绝对路径——原版写死作者本机路径，文件不在场时 note_wave
         // 按设计回退正弦、kind 断言必红，CI 上同样不可移植。
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-tunecc-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-tunecc");
         let wav_path = dir.join("tone.wav");
         let frames: Vec<f32> = (0..100_000)
             .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin() * 0.5)
@@ -6668,14 +6645,7 @@ mod tests {
         // 不依赖任何本机绝对路径——原版写死作者本机路径，CI 上不可移植。
         // 48 kHz 与引擎同采样率 ⇒ playback_rate = 1.0，1000 个源帧即 1000 个输出帧，
         // 仍落在原断言区间 [900, 1100] 内。
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-span-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-span");
         let wav_path = dir.join("tone.wav");
         let frames: Vec<f32> = (0..240_000)
             .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin() * 0.5)
@@ -6853,14 +6823,7 @@ mod tests {
         // 44.1 kHz 与下方 engine_hz 相同 ⇒ 步进恰为 1；且源长（150_000）须 < 音符长
         // （200_000）：written 由源长封顶（= 源长 − 1），下方镜像枢轴 written 恰为
         // 源末帧下标，镜像判据才成立（见下方注记）。
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-reverse-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-reverse");
         let wav_path = dir.join("tone.wav");
         let frames: Vec<f32> = (0..150_000)
             .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 44_100.0).sin() * 0.5)
@@ -7197,14 +7160,7 @@ mod tests {
         // 自带夹具：临时目录里现写一份真实 WAV（48 kHz 单声道正弦，100_000 帧），
         // 不依赖任何本机绝对路径——原版写死作者本机路径，文件不在场时 note_wave
         // 按设计回退正弦、written 断言必红，CI 上同样不可移植。
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-loop-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-loop");
         let wav_path = dir.join("tone.wav");
         let frames: Vec<f32> = (0..100_000)
             .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin() * 0.5)
@@ -8139,14 +8095,7 @@ mod tests {
     /// 生效种子算、回执回显 `initialCc`；不带参时三处与改前逐字一致。
     #[test]
     fn load_with_initial_cc_seeds_merges_and_reports() {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-sfz-initialcc-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |delta| delta.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let dir = make_temp_dir("yeban-mcp-sfz-initialcc");
         let path = dir.join("gated.sfz");
         std::fs::write(
             &path,

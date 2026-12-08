@@ -157,6 +157,12 @@ impl LadderFilter {
         }
     }
 
+    /// 四级积分器状态是否全为零（用于通道条重入静音快速路径）。
+    #[inline]
+    pub(crate) fn is_state_zero(&self) -> bool {
+        self.state.iter().all(|&x| x == 0.0)
+    }
+
     /// 清空状态（换音符/复位）。
     pub fn reset(&mut self) {
         self.state = [0.0; 4];
@@ -256,24 +262,28 @@ impl LadderFilter {
         // 零延迟反馈：解反馈环，而不是用上一个样本反馈。没有这一步，
         // 四极环在到达满谐振之前就会失稳；有了它，`feedback` 接近 4 时
         // 能干净地自激。每级是 `y = g*x + (1 - g)*z`。
-        let g2 = g * g;
-        let g3 = g2 * g;
-        let g4 = g3 * g;
-        let bases = [
-            (1.0 - g) * self.state[0],
-            (1.0 - g) * self.state[1],
-            (1.0 - g) * self.state[2],
-            (1.0 - g) * self.state[3],
-        ];
-        let state_sum = g3 * bases[0] + g2 * bases[1] + g * bases[2] + bases[3];
-        let u = (x - self.feedback * state_sum) / (1.0 + self.feedback * g4);
-        let mut v = u;
-        for (state, base) in self.state.iter_mut().zip(bases.iter()) {
-            let y = g * v + base;
-            // z_new = y + (y - z_old)
-            *state = 2.0 * y - *state;
-            v = y;
-        }
+        let one_minus_g = 1.0 - g;
+        let b0 = one_minus_g * self.state[0];
+        let b1 = one_minus_g * self.state[1];
+        let b2 = one_minus_g * self.state[2];
+        let b3 = one_minus_g * self.state[3];
+        let u = if self.feedback == 0.0 {
+            x
+        } else {
+            let g2 = g * g;
+            let g3 = g2 * g;
+            let g4 = g3 * g;
+            let state_sum = g3 * b0 + g2 * b1 + g * b2 + b3;
+            (x - self.feedback * state_sum) / (1.0 + self.feedback * g4)
+        };
+        let y0 = g * u + b0;
+        self.state[0] = 2.0 * y0 - self.state[0];
+        let y1 = g * y0 + b1;
+        self.state[1] = 2.0 * y1 - self.state[1];
+        let y2 = g * y1 + b2;
+        self.state[2] = 2.0 * y2 - self.state[2];
+        let v = g * y2 + b3;
+        self.state[3] = 2.0 * v - self.state[3];
         self.flush_denormals();
         // 反馈路径里的饱和是自激保持有界的原因：没有它，环路会一直增长，
         // 直到被主限制器削平。

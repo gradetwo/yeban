@@ -10149,6 +10149,13 @@ fn saturate_bus_to_finite(left: &mut [f32], right: &mut [f32]) {
 
 #[cfg(test)]
 mod tests {
+    fn pump_quanta(runtime: &mut AudioRuntime, count: usize) {
+        let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
+        for _ in 0..count {
+            runtime.process_quantum(&mut out, 2);
+        }
+    }
+
     use super::*;
     use crate::graph::LatencyTable;
     use crate::meter::meter_channel;
@@ -12917,10 +12924,7 @@ mod tests {
             "第一量子的右声道不得已经归零（那说明是阶跃，不是平滑）"
         );
 
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut settled = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut settled, 2);
         assert!(
@@ -13041,19 +13045,13 @@ mod tests {
             },
         ];
         assert_eq!(rig.sender.publish(&events), 2);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
 
         // 换一份**静态声相 = 硬右**的快照，**同一条轨 id**（⇒ 同一个槽位；
         // 换主人是另一回事，见 `a_pan_slot_changing_owner_...`）。
         let hard_right = note_snapshot_with_pan_for(2, 1.0, track);
         rig.slot.publish(hard_right);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut after_swap = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut after_swap, 2);
         assert!(
@@ -13073,10 +13071,7 @@ mod tests {
             },
         ];
         assert_eq!(rig.sender.publish(&new_events), 2);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut after_events = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut after_events, 2);
         assert!(
@@ -13145,10 +13140,7 @@ mod tests {
             "第一量子的右声道不得已经归零（那说明是阶跃，不是平滑）"
         );
 
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut settled = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut settled, 2);
         assert!(
@@ -13227,18 +13219,12 @@ mod tests {
             },
         ];
         assert_eq!(rig.sender.publish(&events), 2);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
 
         // 换一份新修订的快照，**同一条母线 id**（静态主总线声相仍是恒等 `(1, 1)`）。
         let swapped = note_snapshot_with_pan_for_master(2, 0.0, track, master);
         rig.slot.publish(swapped);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut after_swap = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut after_swap, 2);
         assert!(
@@ -13258,10 +13244,7 @@ mod tests {
             },
         ];
         assert_eq!(rig.sender.publish(&new_events), 2);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut after_events = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut after_events, 2);
         assert!(
@@ -13294,19 +13277,13 @@ mod tests {
             },
         ];
         assert_eq!(rig.sender.publish(&events), 2);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
 
         // 换一份**另一条轨**的快照（静态**居中** ⇒ 左右逐位相同）。
         let (snapshot_b, track_b) = note_snapshot_with_pan(2, 0.0);
         assert_ne!(track_a, track_b, "夹具前提：两条轨身份必须不同");
         rig.slot.publish(snapshot_b);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut out, 2);
         assert!(
@@ -13409,10 +13386,7 @@ mod tests {
             },
         ];
         assert_eq!(rig.sender.publish(&events), 2);
-        for _ in 0..96 {
-            let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-            rig.runtime.process_quantum(&mut out, 2);
-        }
+        pump_quanta(&mut rig.runtime, 96);
         let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
         rig.runtime.process_quantum(&mut out, 2);
         let peak_l = out.iter().step_by(2).fold(0.0f32, |a, l| a.max(l.abs()));
@@ -13446,10 +13420,7 @@ mod tests {
         rig.runtime.process_quantum(&mut warm, 2);
 
         let ratio_after = |rig: &mut Rig| -> f32 {
-            for _ in 0..96 {
-                let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-                rig.runtime.process_quantum(&mut out, 2);
-            }
+            pump_quanta(&mut rig.runtime, 96);
             let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
             rig.runtime.process_quantum(&mut out, 2);
             let peak_l = out.iter().step_by(2).fold(0.0f32, |a, l| a.max(l.abs()));

@@ -10288,6 +10288,25 @@ pub fn compile(
     compile_inner(project, track_id, clip_id, ops, None, None)
 }
 
+fn require_track<'a>(
+    project: &'a YebanProjectV1,
+    track_id: impl std::borrow::Borrow<EntityId>,
+    reason: &'static str,
+    detail: &str,
+) -> Result<&'a yeban_model::TrackV3, Fault> {
+    let track_id = *track_id.borrow();
+    project.track(&track_id).map_err(|_| {
+        Fault::entity_not_found(
+            format!("工程里没有身份 {track_id} 的音轨, {detail}"),
+            serde_json::json!({
+                "trackId": track_id.to_canonical_string(),
+                "reason": reason,
+                "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
+            }),
+        )
+    })
+}
+
 /// `compile` 的实现本体（错误表见此）。
 ///
 /// # Errors
@@ -10915,16 +10934,12 @@ fn compile_inner(
                 ..
             } => {
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，值比较）。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改长度"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "placementTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以改长度",
+                )?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
                     Fault::clip_not_found(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
@@ -10951,16 +10966,12 @@ fn compile_inner(
             } => {
                 // 撤销载荷来自**当前文档**（与 `SetClipPlacementDuration` 同一条，模型只查
                 // "陈旧载荷"这一条，值比较）。寻址失败的错误码与 `hint` 与长度形态**同一份**。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改偏移"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "placementTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以改偏移",
+                )?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
                     Fault::clip_not_found(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
@@ -10986,16 +10997,12 @@ fn compile_inner(
                 new_fade_out_ticks,
                 ..
             } => {
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改淡入淡出"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "placementTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以改淡入淡出",
+                )?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
                     Fault::clip_not_found(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
@@ -11062,16 +11069,7 @@ fn compile_inner(
             } => {
                 // 撤销载荷来自**当前文档**（模型的前置条件只查"陈旧载荷"这一条，
                 // `Option<SamplerBinding>` 逐字节比对）。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有采样器可以绑"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "trackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(&project, track_id, "trackNotFound", "没有采样器可以绑")?;
                 // ⭐ 存入归一化（Wang 2026-11-01 定）：新值若是落在采样库根之下的
                 // 绝对路径，改写成 `assets/samples/` ＋ 库根下相对部分再存入
                 // （换机器仍可经规则 2 解析回原文件）；其余形式原样。
@@ -11102,16 +11100,12 @@ fn compile_inner(
             } => {
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，值比较）。
                 // ⚠ 模型本实体有**专用**错误 `ClipPlacementNotFound`（与 `MoveClipPlacement` 同一条）。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以切换静音"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "placementTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以切换静音",
+                )?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
                     Fault::clip_not_found(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
@@ -11139,16 +11133,12 @@ fn compile_inner(
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，`LoopConfig`
                 // 是 `PartialEq + Eq` ⇒ 逐字段值比较）。⛔ 不信调用方 —— 线上没有
                 // 旧值键可给（`reject_set_clip_placement_loop_fields` 会拒）。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改循环"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "placementTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以改循环",
+                )?;
                 let placement = track.clips.get(placement_id).ok_or_else(|| {
                     Fault::clip_not_found(
                         format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
@@ -11175,16 +11165,12 @@ fn compile_inner(
             } => {
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，值比较）。
                 // ⚠ 与 [`Self::RemoveDevice`] / [`Self::SetDeviceName`] **同一形状**。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有设备链可以切换旁通"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "deviceTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "deviceTrackNotFound",
+                    "没有设备链可以切换旁通",
+                )?;
                 let device = track
                     .devices
                     .iter()
@@ -11216,16 +11202,12 @@ fn compile_inner(
             } => {
                 // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，逐字节比较）。
                 // ⚠ 与 [`Self::RemoveDevice`] **同一形状**：按 id 找、缺失报 `deviceNotFound`。
-                let track = project.track(track_id).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {track_id} 的音轨, 没有设备链可以改名"),
-                        serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "reason": "deviceTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "deviceTrackNotFound",
+                    "没有设备链可以改名",
+                )?;
                 let device = track
                     .devices
                     .iter()
@@ -12291,16 +12273,12 @@ fn compile_inner(
                 // 撤销载荷由模型从**这一条** op 自己反转（`Op::invert` 把 `InsertDevice`
                 // 换成 `RemoveDevice`，两个载荷本来就都在插入这一条上），因此本层
                 // 不需要从文档读任何"旧状态"；要读的是**前**置条件。
-                let track = project.track(&target).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {target} 的音轨, 没有设备链可以插入"),
-                        serde_json::json!({
-                            "trackId": target.to_canonical_string(),
-                            "reason": "deviceTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    target,
+                    "deviceTrackNotFound",
+                    "没有设备链可以插入",
+                )?;
                 // 槽位：缺省 = 追加到链尾。给出的值 `> len` 是**响亮**失败，不夹紧
                 // —— 夹紧会让"插到第 7 槽"变成"插到链尾"，而 PDC 的关键路径按链上
                 // 位置算，位置错了相位就错了。
@@ -12404,16 +12382,12 @@ fn compile_inner(
             } => {
                 // T-FIX-652：逐条 `ops[].trackId` 优先；省略回退顶层 `trackId`。
                 let target = op_track_id.unwrap_or(*track_id);
-                let track = project.track(&target).map_err(|_| {
-                    Fault::entity_not_found(
-                        format!("工程里没有身份 {target} 的音轨, 没有设备链可以取走"),
-                        serde_json::json!({
-                            "trackId": target.to_canonical_string(),
-                            "reason": "deviceTrackNotFound",
-                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                        }),
-                    )
-                })?;
+                let track = require_track(
+                    &project,
+                    target,
+                    "deviceTrackNotFound",
+                    "没有设备链可以取走",
+                )?;
                 // 撤销载荷来自**当前文档**的那一台设备：模型 `RemoveDevice` 的前置条件
                 // 要求 `previous_device` 逐字段等于文档现值，因此本层不采信调用方
                 // 声明的旧状态（`reject_remove_device_fields` 也不接受 `device` 键）。
@@ -12714,16 +12688,7 @@ fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Op
             track_id, new_name, ..
         } => {
             // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，逐字节比较）。
-            let track = project.track(track_id).map_err(|_| {
-                Fault::entity_not_found(
-                    format!("工程里没有身份 {track_id} 的音轨, 没有名字可以改"),
-                    serde_json::json!({
-                        "trackId": track_id.to_canonical_string(),
-                        "reason": "trackNotFound",
-                        "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                    }),
-                )
-            })?;
+            let track = require_track(project, track_id, "trackNotFound", "没有名字可以改")?;
             Ok(Some(Op::SetTrackName {
                 track_id: *track_id,
                 old_name: track.name.clone(),
@@ -12736,16 +12701,7 @@ fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Op
             ..
         } => {
             // 撤销载荷来自**当前文档**（模型只查"陈旧载荷"这一条，`Option` 比对）。
-            let track = project.track(track_id).map_err(|_| {
-                Fault::entity_not_found(
-                    format!("工程里没有身份 {track_id} 的音轨, 没有色标可以改"),
-                    serde_json::json!({
-                        "trackId": track_id.to_canonical_string(),
-                        "reason": "trackNotFound",
-                        "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
-                    }),
-                )
-            })?;
+            let track = require_track(project, track_id, "trackNotFound", "没有色标可以改")?;
             Ok(Some(Op::SetTrackColor {
                 track_id: *track_id,
                 old_color: track.color.clone(),

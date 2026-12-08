@@ -3286,6 +3286,21 @@ fn s27_a_gib_scale_library_is_visible_to_the_budget() {
 /// ⭐ 循环夹具的 PCM 长度（帧；`rate` 恒 1.0 ⇒ 源下标与输出帧一一对应）。
 const LOOP_PCM_FRAMES: usize = 400;
 
+fn prepare_looped_ramp() -> PreparedSfz {
+    prepare_with(
+        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
+         loop_start=100 loop_end=164\n",
+        &ramp_sample(LOOP_PCM_FRAMES),
+    )
+}
+
+fn prepare_plain_ramp() -> PreparedSfz {
+    prepare_with(
+        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
+        &ramp_sample(LOOP_PCM_FRAMES),
+    )
+}
+
 /// ⭐ 循环窗口（源采样点；半开 `[LOOP_START, LOOP_END)`）。
 const LOOP_START: usize = 100;
 const LOOP_END: usize = 164;
@@ -4313,15 +4328,8 @@ fn s37_a_fixture_without_any_ampeg_fields_renders_bit_identically() {
     /// ⭐ 改动前实测（同上）。
     const PLAIN_FIXTURE_FINGERPRINT: u64 = 0xd3c2_a820_76bd_8947;
 
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     assert!(
         looped.regions()[0].ampeg_is_transparent(),
         "夹具必须**一个 `ampeg_*` 都没有**（否则下面的指纹比对不是「缺省路径」的判据）"
@@ -5236,15 +5244,8 @@ fn s48_the_existing_loop_readings_and_fingerprints_are_unchanged() {
     }
 
     // ② `S37`：两个无 `ampeg_*` 夹具的 FNV 指纹 ＋ 非零帧数。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, nonzero, expected) in [
         (
             "S37 loop_continuous ＋ end_sample = 200",
@@ -5629,15 +5630,8 @@ fn s52_a_fixture_without_note_polyphony_renders_bit_identically() {
     const S37_PLAIN: u64 = 0xd3c2_a820_76bd_8947;
 
     // --- ① 三个承重指纹：原样复跑并断言。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, nonzero, expected) in [
         (
             "S37 loop_continuous ＋ end_sample = 200",
@@ -6192,15 +6186,8 @@ fn s55_two_cc_values_change_the_envelope_by_the_specification_formula() {
 #[test]
 fn s56_without_a_probe_the_readings_are_bit_identical_and_the_fingerprints_hold() {
     // ---- ① 三个承重指纹 ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     assert!(looped.regions()[0].ampeg_is_transparent());
     assert!(plain.regions()[0].ampeg_is_transparent());
     for (label, plan, end_sample, expected) in [
@@ -6849,15 +6836,8 @@ fn s62_the_reverse_legs_and_the_three_load_bearing_fingerprints() {
     );
 
     // ---- ②③ 三个承重指纹（无 `vel2` 的既有夹具必须**逐字不变**）----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         (
             "S37 loop_continuous ＋ end_sample = 200",
@@ -7156,15 +7136,8 @@ fn s64_the_three_paths_agree_bit_for_bit_at_the_same_cc() {
 /// `0xd3c2a82076bd8947`（S37 臂 2）／`0xa933ddab286bdf5e`（S33／S14 广播路径）。
 #[test]
 fn s65_the_new_entry_points_leave_the_three_load_bearing_fingerprints_untouched() {
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         (
             "S65 loop_continuous ＋ end_sample = 200",
@@ -7672,15 +7645,8 @@ fn s69_the_reverse_legs_and_the_three_load_bearing_fingerprints() {
     );
 
     // ---- 三个承重指纹（⛔ 与 S33／S37／S52／S56／S62／S65 逐字同一份） ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         (
             "S69 loop_continuous ＋ end_sample = 200",
@@ -8100,15 +8066,8 @@ fn s82_removing_the_gate_lines_makes_the_two_cc_values_bit_identical() {
     );
 
     // ⭐ 三个承重指纹：无门控的既有夹具 ⇒ ⛔ 必须不变（复跑 S37／S33 的两条臂）。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, fixture, end_sample, expected) in [
         ("S82 → S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         ("S82 → S37 臂 2", &plain, u64::MAX, 0xd3c2_a820_76bd_8947u64),
@@ -8792,15 +8751,8 @@ fn s87_without_set_cc_the_seeding_moves_no_byte() {
     );
 
     // ⭐ 三个承重指纹：无 `set_ccN` 的既有夹具 ⇒ ⛔ 必须不变（复跑 S37／S33 的两条臂）。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, fixture, end_sample, expected) in [
         ("S87 → S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         ("S87 → S37 臂 2", &plain, u64::MAX, 0xd3c2_a820_76bd_8947u64),
@@ -9078,15 +9030,8 @@ fn s90_the_reverse_legs_and_the_three_load_bearing_fingerprints() {
     );
 
     // ---- ③ 三个承重指纹逐字复跑并断言 ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain_fixture = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain_fixture = prepare_plain_ramp();
     for (label, fixture, end_sample, expected) in [
         ("S90 → S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         (
@@ -10370,15 +10315,8 @@ fn s99_the_direction_reverse_legs_the_alternate_leg_and_the_three_fingerprints()
     );
 
     // ---- ④ 三个承重指纹：逐字复跑（S37 两臂 ＋ S33 广播路径）----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     let arm1 = render_pool(&looped, 200, 512);
     let arm2 = render_pool(&plain, u64::MAX, 512);
     assert_eq!(nonzero_frames(&arm1), 200, "S37 臂 1 的非零帧数");
@@ -10872,15 +10810,8 @@ fn s104_the_curve_shapes_the_controller_input_and_an_unresolved_curve_contribute
 #[test]
 fn s105_the_reverse_leg_the_three_fingerprints_and_ampeg_are_untouched() {
     // ---- ① 三个承重指纹（夹具里没有任何 `amplitude*` ⇒ 必须逐字不变） ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     assert_eq!(
         looped.regions()[0].amplitude_gain_with_cc(None),
         1.0,
@@ -11503,15 +11434,8 @@ fn nonzero_frames_from_bits(words: &[u32]) -> usize {
 #[test]
 fn s110_the_reverse_leg_the_three_fingerprints_and_the_existing_families() {
     // ---- ① 三个承重指纹（夹具里没有任何 `tune*` ⇒ 必须逐字不变） ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan) in [("S37 臂 1", &looped), ("S37 臂 2", &plain)] {
         assert!(
             plan.regions()[0].cc_modulations().is_empty(),
@@ -12358,15 +12282,8 @@ fn s112_the_overflow_boundary_has_a_pathological_fixture_across_three_paths() {
     );
 
     // ---- ⑨ 三个承重指纹（`#117` 的改动必须让它们**逐字不动**） ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         ("S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         ("S37 臂 2", &plain, u64::MAX, 0xd3c2_a820_76bd_8947u64),
@@ -13118,15 +13035,8 @@ fn s113_the_pitch_family_is_the_tune_alias_across_three_paths() {
         "⭐ 有牙：那一行必须真的改变输出（⛔ 不是探针管道自造的差异）"
     );
     // ⭐ 三个承重指纹（夹具里没有任何 `pitch*`／`tune*` ⇒ 必须逐字不变）。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain_loop = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain_loop = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         ("S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         ("S37 臂 2", &plain_loop, u64::MAX, 0xd3c2_a820_76bd_8947u64),
@@ -14059,15 +13969,8 @@ fn s114_the_volume_family_is_the_third_unit_category_across_three_paths() {
     );
 
     // ⭐ 三个承重指纹（夹具里没有任何 `volume*`／`amplitude*`／`tune*`／`pitch*` ⇒ 必须逐字不变）。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain_loop = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain_loop = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         ("S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         ("S37 臂 2", &plain_loop, u64::MAX, 0xd3c2_a820_76bd_8947u64),
@@ -15368,15 +15271,8 @@ fn s116_the_ampeg_attack_three_tiers_name_their_caliber() {
     );
 
     // ---- ⑦ 三个承重指纹 ＋ `× 1.0000001` 反向腿 ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         (
             "S37 loop_continuous ＋ end_sample = 200",
@@ -16339,15 +16235,8 @@ fn s117_the_gain_spelling_is_the_volume_alias_across_three_paths() {
     }
     // ⭐ 三个承重指纹（夹具里没有任何 `gain*`／`volume*`／`amplitude*`／`tune*`／`pitch*`
     // ⇒ 必须逐字不变）。
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain_loop = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain_loop = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         ("S37 臂 1", &looped, 200u64, 0xa9de_c8a8_7f69_106cu64),
         ("S37 臂 2", &plain_loop, u64::MAX, 0xd3c2_a820_76bd_8947u64),
@@ -17019,15 +16908,8 @@ fn s118_the_not_done_registrations_are_swept_and_still_hold() {
     );
 
     // ---- ⑥ 三个承重指纹 ＋ `× 1.0000001` 反向腿（本单一条代码路径都没动 ⇒ 必须逐字不变） ----
-    let looped = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60 loop_mode=loop_continuous \
-         loop_start=100 loop_end=164\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
-    let plain = prepare_with(
-        "<region> sample=a.wav key=60 pitch_keycenter=60\n",
-        &ramp_sample(LOOP_PCM_FRAMES),
-    );
+    let looped = prepare_looped_ramp();
+    let plain = prepare_plain_ramp();
     for (label, plan, end_sample, expected) in [
         (
             "S37 loop_continuous ＋ end_sample = 200",

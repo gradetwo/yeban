@@ -147,52 +147,148 @@ pub const CONV_LATENCY: usize = 0;
 /// 与 [`crate::math::fft`] 的差别只有元素类型与因子表来源，语义相同：原地、位反转、
 /// 正向不缩放、逆向乘 `1/n`。长度不是 2 的幂或长度不匹配时直接返回（不 panic、不分配）。
 fn fft_radix2(re: &mut [f32], im: &mut [f32], tw_re: &[f32], tw_im: &[f32], inverse: bool) {
+    if inverse {
+        fft_radix2_impl::<true>(re, im, tw_re, tw_im);
+    } else {
+        fft_radix2_impl::<false>(re, im, tw_re, tw_im);
+    }
+}
+
+fn fft_radix2_impl<const INVERSE: bool>(
+    re: &mut [f32],
+    im: &mut [f32],
+    tw_re: &[f32],
+    tw_im: &[f32],
+) {
     let n = re.len();
-    if im.len() != n || tw_re.len() != n / 2 || tw_im.len() != n / 2 || n < 2 {
+    if im.len() != n
+        || tw_re.len() != n / 2
+        || tw_im.len() != n / 2
+        || n < 2
+        || !n.is_power_of_two()
+    {
         return;
     }
 
-    // 位反转置换。
-    let mut j = 0usize;
+    // 位反转置换（利用硬件 bit-reverse 消除内层 while 进位循环）。
+    let shift = usize::BITS - n.trailing_zeros();
     for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j |= bit;
+        let j = i.reverse_bits() >> shift;
         if i < j {
             re.swap(i, j);
             im.swap(i, j);
         }
     }
 
-    // 蝶形：每级跨度翻倍。第 k 个旋转因子是 `exp(−i·2πk/span)`，在长度 `n` 的表里
-    // 的下标是 `k · (n / span)`；逆向只需取共轭（虚部取反）。
-    let mut half = 1usize;
+    // 第 1 级（half = 1, span = 2）：旋转因子恒为 (1, 0)，纯加减零乘法。
+    for (r, i) in re
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(im.as_chunks_mut::<2>().0.iter_mut())
+    {
+        let (ar, br) = (r[0], r[1]);
+        let (ai, bi) = (i[0], i[1]);
+        r[0] = ar + br;
+        r[1] = ar - br;
+        i[0] = ai + bi;
+        i[1] = ai - bi;
+    }
+
+    // 第 2 级（half = 2, span = 4）：k=0 为 (1, 0)，k=1 为 (0, ±1)，零乘法。
+    if n >= 4 {
+        for (r, i) in re
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(im.as_chunks_mut::<4>().0.iter_mut())
+        {
+            let (ar0, br0) = (r[0], r[2]);
+            let (ai0, bi0) = (i[0], i[2]);
+            r[0] = ar0 + br0;
+            r[2] = ar0 - br0;
+            i[0] = ai0 + bi0;
+            i[2] = ai0 - bi0;
+
+            let (ar1, br1) = (r[1], r[3]);
+            let (ai1, bi1) = (i[1], i[3]);
+            let (vr, vi) = if INVERSE { (-bi1, br1) } else { (bi1, -br1) };
+            r[1] = ar1 + vr;
+            r[3] = ar1 - vr;
+            i[1] = ai1 + vi;
+            i[3] = ai1 - vi;
+        }
+    }
+
+    // 第 3..log2(n) 级（half >= 4）：按级把跨步旋转因子打包到栈上连续数组，
+    // 配合 split_at_mut(half) 消除边界检查与跨步查表，便于 LLVM 自动向量化。
+    let mut stage_wr = [0.0f32; 64];
+    let mut stage_wi = [0.0f32; 64];
+    let mut half = 4usize;
     while half < n {
         let span = half * 2;
         let stride = n / span;
-        let mut base = 0usize;
-        while base < n {
+        if stride == 1 {
+            let (lo_r, hi_r) = re.split_at_mut(half);
+            let (lo_i, hi_i) = im.split_at_mut(half);
+            let wrs = &tw_re[..half];
+            let wis = &tw_im[..half];
+            for k in 0..half {
+                let wr = wrs[k];
+                let wi = if INVERSE { -wis[k] } else { wis[k] };
+                let (ar, ai) = (lo_r[k], lo_i[k]);
+                let (br, bi) = (hi_r[k], hi_i[k]);
+                let (vr, vi) = (br * wr - bi * wi, br * wi + bi * wr);
+                lo_r[k] = ar + vr;
+                lo_i[k] = ai + vi;
+                hi_r[k] = ar - vr;
+                hi_i[k] = ai - vi;
+            }
+        } else if half <= stage_wr.len() {
             for k in 0..half {
                 let table = k * stride;
-                let wr = tw_re[table];
-                let wi = if inverse { -tw_im[table] } else { tw_im[table] };
-                let (ar, ai) = (re[base + k], im[base + k]);
-                let (br, bi) = (re[base + k + half], im[base + k + half]);
-                let (vr, vi) = (br * wr - bi * wi, br * wi + bi * wr);
-                re[base + k] = ar + vr;
-                im[base + k] = ai + vi;
-                re[base + k + half] = ar - vr;
-                im[base + k + half] = ai - vi;
+                stage_wr[k] = tw_re[table];
+                stage_wi[k] = if INVERSE { -tw_im[table] } else { tw_im[table] };
             }
-            base += span;
+            let wrs = &stage_wr[..half];
+            let wis = &stage_wi[..half];
+            for (r, i) in re.chunks_exact_mut(span).zip(im.chunks_exact_mut(span)) {
+                let (lo_r, hi_r) = r.split_at_mut(half);
+                let (lo_i, hi_i) = i.split_at_mut(half);
+                for k in 0..half {
+                    let wr = wrs[k];
+                    let wi = wis[k];
+                    let (ar, ai) = (lo_r[k], lo_i[k]);
+                    let (br, bi) = (hi_r[k], hi_i[k]);
+                    let (vr, vi) = (br * wr - bi * wi, br * wi + bi * wr);
+                    lo_r[k] = ar + vr;
+                    lo_i[k] = ai + vi;
+                    hi_r[k] = ar - vr;
+                    hi_i[k] = ai - vi;
+                }
+            }
+        } else {
+            for (r, i) in re.chunks_exact_mut(span).zip(im.chunks_exact_mut(span)) {
+                let (lo_r, hi_r) = r.split_at_mut(half);
+                let (lo_i, hi_i) = i.split_at_mut(half);
+                for k in 0..half {
+                    let table = k * stride;
+                    let wr = tw_re[table];
+                    let wi = if INVERSE { -tw_im[table] } else { tw_im[table] };
+                    let (ar, ai) = (lo_r[k], lo_i[k]);
+                    let (br, bi) = (hi_r[k], hi_i[k]);
+                    let (vr, vi) = (br * wr - bi * wi, br * wi + bi * wr);
+                    lo_r[k] = ar + vr;
+                    lo_i[k] = ai + vi;
+                    hi_r[k] = ar - vr;
+                    hi_i[k] = ai - vi;
+                }
+            }
         }
         half = span;
     }
 
-    if inverse {
+    if INVERSE {
         let scale = 1.0 / n as f32;
         for value in re.iter_mut() {
             *value *= scale;
@@ -236,6 +332,10 @@ pub struct Convolution {
     configured: bool,
     /// 连续零输入块计数；超过 `partitions` 时频域延迟线与 OLA 尾均为精确零，可跳过 FFT 与全部分区乘加。
     silent_blocks: usize,
+    /// 各 IR 分区频谱是否非零（配置期预计算，全零分区跳过复数乘加）。
+    ir_nonzero: Vec<bool>,
+    /// 频域延迟线各槽位是否非零（零输入块免写清零且跳过复数乘加）。
+    hist_nonzero: Vec<bool>,
 }
 
 impl Convolution {
@@ -257,6 +357,8 @@ impl Convolution {
             ir_frames: 0,
             configured: false,
             silent_blocks: usize::MAX,
+            ir_nonzero: Vec::new(),
+            hist_nonzero: Vec::new(),
         }
     }
 
@@ -342,6 +444,17 @@ impl Convolution {
             return self.reject_impulse_response();
         }
 
+        if self.ir_nonzero.len() < partitions {
+            self.ir_nonzero.resize(partitions, false);
+        }
+        if self.hist_nonzero.len() < partitions {
+            self.hist_nonzero.resize(partitions, false);
+        }
+        for p in 0..partitions {
+            let h = p * CONV_BINS;
+            self.ir_nonzero[p] = self.ir_re[h..h + CONV_BINS].iter().any(|&v| v != 0.0)
+                || self.ir_im[h..h + CONV_BINS].iter().any(|&v| v != 0.0);
+        }
         self.partitions = partitions;
         self.ir_frames = frames;
         self.configured = true;
@@ -384,6 +497,7 @@ impl Convolution {
     pub fn reset(&mut self) {
         self.hist_re.fill(0.0);
         self.hist_im.fill(0.0);
+        self.hist_nonzero.fill(false);
         self.ola.fill(0.0);
         self.head = 0;
         self.silent_blocks = usize::MAX;
@@ -401,6 +515,7 @@ impl Convolution {
         self.ir_frames = 0;
         self.ir_re.fill(0.0);
         self.ir_im.fill(0.0);
+        self.ir_nonzero.fill(false);
         self.reset();
         0
     }
@@ -441,9 +556,8 @@ impl Convolution {
                 return n;
             }
             self.silent_blocks = self.silent_blocks.saturating_add(1);
-            // 零输入块的正向 FFT 恒为精确零，直接写零进频域延迟线。
-            self.hist_re[base..base + CONV_BINS].fill(0.0);
-            self.hist_im[base..base + CONV_BINS].fill(0.0);
+            // 零输入块的正向 FFT 恒为精确零，仅标记该槽位为零即可（乘加循环直接跳过）。
+            self.hist_nonzero[slot] = false;
         } else {
             self.silent_blocks = 0;
             // 输入补零到 CONV_FFT_FRAMES，正向变换，写进频域延迟线。
@@ -461,6 +575,7 @@ impl Convolution {
             );
             self.hist_re[base..base + CONV_BINS].copy_from_slice(&self.work_re[..CONV_BINS]);
             self.hist_im[base..base + CONV_BINS].copy_from_slice(&self.work_im[..CONV_BINS]);
+            self.hist_nonzero[slot] = true;
         }
 
         // Y = Σ_p H_p · X_{m−p}（一侧谱）。`p = 0` 是刚写进去的那个块。
@@ -471,22 +586,36 @@ impl Convolution {
         work_im.fill(0.0);
         let partitions = self.partitions;
         let mut past = slot;
+        let mut any_mac = false;
         for p in 0..partitions {
-            let h = p * CONV_BINS;
-            let x = past * CONV_BINS;
-            let ir_re = &self.ir_re[h..h + CONV_BINS];
-            let ir_im = &self.ir_im[h..h + CONV_BINS];
-            let hist_re = &self.hist_re[x..x + CONV_BINS];
-            let hist_im = &self.hist_im[x..x + CONV_BINS];
-            for k in 0..CONV_BINS {
-                let hr = ir_re[k];
-                let hi = ir_im[k];
-                let xr = hist_re[k];
-                let xi = hist_im[k];
-                work_re[k] += hr * xr - hi * xi;
-                work_im[k] += hr * xi + hi * xr;
+            if self.hist_nonzero[past] && self.ir_nonzero[p] {
+                any_mac = true;
+                let h = p * CONV_BINS;
+                let x = past * CONV_BINS;
+                let ir_re = &self.ir_re[h..h + CONV_BINS];
+                let ir_im = &self.ir_im[h..h + CONV_BINS];
+                let hist_re = &self.hist_re[x..x + CONV_BINS];
+                let hist_im = &self.hist_im[x..x + CONV_BINS];
+                for k in 0..CONV_BINS {
+                    let hr = ir_re[k];
+                    let hi = ir_im[k];
+                    let xr = hist_re[k];
+                    let xi = hist_im[k];
+                    work_re[k] += hr * xr - hi * xi;
+                    work_im[k] += hr * xi + hi * xr;
+                }
             }
             past = if past == 0 { partitions - 1 } else { past - 1 };
+        }
+        if !any_mac {
+            block[..n].copy_from_slice(&self.ola[..n]);
+            self.ola.fill(0.0);
+            self.head = if slot + 1 == self.partitions {
+                0
+            } else {
+                slot + 1
+            };
+            return n;
         }
 
         // 一侧谱 → 全谱（共轭对称）。高 bin 写在低 bin 之外，故可原地展开。

@@ -9387,6 +9387,12 @@ pub fn finish(result: Result<Vec<String>, CliError>) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    macro_rules! parse_args {
+        ($($arg:expr),* $(,)?) => {
+            parse(&[$($arg.to_string()),*])
+        };
+    }
+
     /// T-FIX-1943：`--open-plugin-editor` 必须被解析成独立字段（不是未识别参数）。
     #[test]
     fn open_plugin_editor_flag_is_parsed() {
@@ -9806,13 +9812,7 @@ mod tests {
         let target = dir.join("out.yeban");
 
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--save-as".to_owned(),
-                target.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", source.display(), "--save-as", target.display()).expect("解析"),
         )
         .expect("保存必须成功");
         let text = joined(&lines);
@@ -9876,13 +9876,7 @@ mod tests {
 
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let result = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--save-as".to_owned(),
-                target.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", source.display(), "--save-as", target.display()).expect("解析"),
         );
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(false));
 
@@ -9938,12 +9932,12 @@ mod tests {
 
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let result = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-midi".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-midi",
+                target.display()
+            )
             .expect("解析"),
         );
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(false));
@@ -9988,12 +9982,12 @@ mod tests {
 
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let result = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-elements".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-elements",
+                target.display()
+            )
             .expect("解析"),
         );
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(false));
@@ -10042,14 +10036,14 @@ mod tests {
 
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let result = run_batch(
-            &parse(&[
-                "--slice-audio".to_owned(),
-                input.display().to_string(),
-                "--slice-out".to_owned(),
-                out_dir.display().to_string(),
-                "--slice-cuts".to_owned(),
-                "0.5".to_owned(),
-            ])
+            &parse_args!(
+                "--slice-audio",
+                input.display(),
+                "--slice-out",
+                out_dir.display(),
+                "--slice-cuts",
+                "0.5"
+            )
             .expect("解析"),
         );
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(false));
@@ -10086,13 +10080,8 @@ mod tests {
 
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let result = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-als".to_owned(),
-                target.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", source.display(), "--export-als", target.display())
+                .expect("解析"),
         );
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(false));
 
@@ -10128,12 +10117,12 @@ mod tests {
 
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let result = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-logic".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-logic",
+                target.display()
+            )
             .expect("解析"),
         );
         crate::save::DIR_SYNC_INJECTION.with(|cell| cell.set(false));
@@ -10193,13 +10182,8 @@ mod tests {
             eprintln!("[yeban-app/cli] 只读目录仍可写 (特权进程?), 本条判据无从判定 —— 响亮跳过");
         } else {
             let error = run_batch(
-                &parse(&[
-                    "--open".to_owned(),
-                    source.display().to_string(),
-                    "--save-as".to_owned(),
-                    target.display().to_string(),
-                ])
-                .expect("解析"),
+                &parse_args!("--open", source.display(), "--save-as", target.display())
+                    .expect("解析"),
             )
             .expect_err("只读目录必须失败");
             assert_eq!(error.exit_code(), EXIT_SAVE);
@@ -10235,13 +10219,8 @@ mod tests {
         let mut printed = Vec::new();
         for target in [&first, &second] {
             let lines = run_batch(
-                &parse(&[
-                    "--open".to_owned(),
-                    source.display().to_string(),
-                    "--save-as".to_owned(),
-                    target.display().to_string(),
-                ])
-                .expect("解析"),
+                &parse_args!("--open", source.display(), "--save-as", target.display())
+                    .expect("解析"),
             )
             .expect("保存必须成功");
             let saved = lines
@@ -10363,13 +10342,8 @@ mod tests {
         // `--project-sample filled` 换工程 ⇒ 换内容（同一条路径，没有第二个分支）。
         let filled = dir.join("filled.yeban");
         run_batch(
-            &parse(&[
-                "--project-sample".to_owned(),
-                "filled".to_owned(),
-                "--save-as".to_owned(),
-                filled.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--project-sample", "filled", "--save-as", filled.display())
+                .expect("解析"),
         )
         .expect("保存 filled 样本");
         let filled_project = crate::open::open_project_file(&filled).expect("读回");
@@ -10547,15 +10521,15 @@ mod tests {
         let saved = dir.join("out.yeban");
 
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--dump-elements".to_owned(),
-                "--export-elements".to_owned(),
-                target.display().to_string(),
-                "--save-as".to_owned(),
-                saved.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--dump-elements",
+                "--export-elements",
+                target.display(),
+                "--save-as",
+                saved.display()
+            )
             .expect("解析"),
         )
         .expect("导出 + 保存");
@@ -10587,14 +10561,14 @@ mod tests {
         // 目标父目录不存在 ⇒ 同目录临时文件建不出来 ⇒ 导出必须失败。
         let blocked = dir.join("blocked").join("elements.txt");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-elements".to_owned(),
-                blocked.display().to_string(),
-                "--save-as".to_owned(),
-                saved.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-elements",
+                blocked.display(),
+                "--save-as",
+                saved.display()
+            )
             .expect("解析"),
         )
         .expect_err("目录不存在 ⇒ 导出必须失败");
@@ -10625,15 +10599,8 @@ mod tests {
         std::fs::write(&bare, &json).expect("写裸 JSON");
 
         // 旧判据在这里断言"能打开 + format=project-json"。反转之后它必须**失败**。
-        let error = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                bare.display().to_string(),
-                "--headless".to_owned(),
-            ])
-            .expect("解析"),
-        )
-        .expect_err("裸 project.json 必须被明确拒绝");
+        let error = run_batch(&parse_args!("--open", bare.display(), "--headless").expect("解析"))
+            .expect_err("裸 project.json 必须被明确拒绝");
         assert_eq!(error.exit_code(), EXIT_OPEN);
         let text = error.to_string();
         assert!(text.contains("不是 `.yeban` 容器"), "实测: {text}");
@@ -10653,12 +10620,12 @@ mod tests {
         // 内容本身没问题：同一份 JSON 在真容器里就能打开（拒绝的是容器边界）。
         let wrapped = dir.join("wrapped.yeban");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                container.display().to_string(),
-                "--save-as".to_owned(),
-                wrapped.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                container.display(),
+                "--save-as",
+                wrapped.display()
+            )
             .expect("解析"),
         )
         .expect("容器必须能打开并另存");
@@ -12216,14 +12183,14 @@ mod tests {
         let dir = scratch_dir("record-wav");
         let target = dir.join("take.wav");
         let lines = run_batch(
-            &parse(&[
-                "--record-wav".to_owned(),
-                target.display().to_string(),
-                "--record-seconds".to_owned(),
-                "0.5".to_owned(),
-                "--record-source".to_owned(),
-                "tone".to_owned(),
-            ])
+            &parse_args!(
+                "--record-wav",
+                target.display(),
+                "--record-seconds",
+                "0.5",
+                "--record-source",
+                "tone"
+            )
             .expect("解析"),
         )
         .expect("录音必须成功");
@@ -12510,13 +12477,7 @@ mod tests {
         let (source, project) = write_container_file(&dir, "song.yeban");
         let mid = dir.join("take.mid");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-midi".to_owned(),
-                mid.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", source.display(), "--export-midi", mid.display()).expect("解析"),
         )
         .expect("先导出一份 SMF 当输入");
 
@@ -12530,14 +12491,14 @@ mod tests {
 
         let saved = dir.join("imported.yeban");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--import-midi".to_owned(),
-                mid.display().to_string(),
-                "--save-as".to_owned(),
-                saved.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--import-midi",
+                mid.display(),
+                "--save-as",
+                saved.display()
+            )
             .expect("解析"),
         )
         .expect("导入必须成功");
@@ -12563,13 +12524,8 @@ mod tests {
         // 数它里面的音符 —— 期望 = 原来的 ＋ 导入的（走**公开入口**回读，⛔ 不碰内部字段）。
         let probe = dir.join("probe.mid");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                saved.display().to_string(),
-                "--export-midi".to_owned(),
-                probe.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", saved.display(), "--export-midi", probe.display())
+                .expect("解析"),
         )
         .expect("保存的工程必须能重新打开并导出");
         let after = yeban_render::midi::parse_smf(&std::fs::read(&probe).expect("读"))
@@ -12591,12 +12547,12 @@ mod tests {
         let (source, project) = write_container_file(&dir, "song.yeban");
         let xml = dir.join("take.musicxml");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-musicxml".to_owned(),
-                xml.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-musicxml",
+                xml.display()
+            )
             .expect("解析"),
         )
         .expect("先导出一份 MusicXML 当输入");
@@ -12611,14 +12567,14 @@ mod tests {
 
         let saved = dir.join("imported.yeban");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--import-musicxml".to_owned(),
-                xml.display().to_string(),
-                "--save-as".to_owned(),
-                saved.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--import-musicxml",
+                xml.display(),
+                "--save-as",
+                saved.display()
+            )
             .expect("解析"),
         )
         .expect("导入必须成功");
@@ -12644,12 +12600,12 @@ mod tests {
         // 数它里面的音符 —— 期望 = 原来的 ＋ 导入的（走**公开入口**回读，⛔ 不碰内部字段）。
         let probe = dir.join("probe.musicxml");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                saved.display().to_string(),
-                "--export-musicxml".to_owned(),
-                probe.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                saved.display(),
+                "--export-musicxml",
+                probe.display()
+            )
             .expect("解析"),
         )
         .expect("保存的工程必须能重新打开并导出");
@@ -12674,14 +12630,14 @@ mod tests {
         let target = dir.join("never.yeban");
 
         let error = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--import-midi".to_owned(),
-                junk.display().to_string(),
-                "--save-as".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--import-midi",
+                junk.display(),
+                "--save-as",
+                target.display()
+            )
             .expect("解析"),
         )
         .expect_err("非 SMF 必须失败");
@@ -12708,14 +12664,14 @@ mod tests {
         let target = dir.join("never.yeban");
 
         let error = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--import-musicxml".to_owned(),
-                junk.display().to_string(),
-                "--save-as".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--import-musicxml",
+                junk.display(),
+                "--save-as",
+                target.display()
+            )
             .expect("解析"),
         )
         .expect_err("非 MusicXML 必须失败");
@@ -12786,14 +12742,14 @@ mod tests {
 
         let saved = dir.join("imported.yeban");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--import-audio".to_owned(),
-                wav.display().to_string(),
-                "--save-as".to_owned(),
-                saved.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--import-audio",
+                wav.display(),
+                "--save-as",
+                saved.display()
+            )
             .expect("解析"),
         )
         .expect("音频导入必须成功（未修码上这里就是红的第一现场）");
@@ -12902,14 +12858,14 @@ mod tests {
         // ---- 判据 1：第一次导入 ＋ 另存 ----
         let first = dir.join("first.yeban");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--import-audio".to_owned(),
-                wav.display().to_string(),
-                "--save-as".to_owned(),
-                first.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--import-audio",
+                wav.display(),
+                "--save-as",
+                first.display()
+            )
             .expect("解析"),
         )
         .expect("导入＋另存必须成功（只写池的那版在这里 MissingAsset）");
@@ -12969,14 +12925,14 @@ mod tests {
         // ---- 判据 2：同一份字节再导入一次 ----
         let second = dir.join("second.yeban");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                first.display().to_string(),
-                "--import-audio".to_owned(),
-                wav.display().to_string(),
-                "--save-as".to_owned(),
-                second.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                first.display(),
+                "--import-audio",
+                wav.display(),
+                "--save-as",
+                second.display()
+            )
             .expect("解析"),
         )
         .expect("第二次导入必须成功（两层都幂等）");
@@ -13144,12 +13100,12 @@ mod tests {
         // ① 不给时长 ⇒ secondsSource=projectEnd，帧数按末端 × 采样率（不再截成 8 秒）。
         let no_flag = dir.join("default.wav");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-wav".to_owned(),
-                no_flag.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-wav",
+                no_flag.display()
+            )
             .expect("解析"),
         )
         .expect("按工程末端导出必须成功");
@@ -13179,14 +13135,14 @@ mod tests {
         // ② 显式秒数仍得 8 秒；③ 显式帧数原样使用。
         let explicit_s = dir.join("explicit-s.wav");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-wav".to_owned(),
-                explicit_s.display().to_string(),
-                "--wav-seconds".to_owned(),
-                "8".to_owned(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-wav",
+                explicit_s.display(),
+                "--wav-seconds",
+                "8"
+            )
             .expect("解析"),
         )
         .expect("显式秒数导出必须成功");
@@ -13206,14 +13162,14 @@ mod tests {
 
         let explicit_f = dir.join("explicit-f.wav");
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-wav".to_owned(),
-                explicit_f.display().to_string(),
-                "--wav-frames".to_owned(),
-                "12345".to_owned(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-wav",
+                explicit_f.display(),
+                "--wav-frames",
+                "12345"
+            )
             .expect("解析"),
         )
         .expect("显式帧数导出必须成功");
@@ -13267,13 +13223,7 @@ mod tests {
         let target = dir.join("never.wav");
 
         let error = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                junk.display().to_string(),
-                "--export-wav".to_owned(),
-                target.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", junk.display(), "--export-wav", target.display()).expect("解析"),
         )
         .expect_err("非容器输入必须失败");
         assert_eq!(
@@ -13293,12 +13243,12 @@ mod tests {
         let target = dir.join("song.mid");
 
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-midi".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-midi",
+                target.display()
+            )
             .expect("解析"),
         )
         .expect("导出必须成功");
@@ -13396,12 +13346,12 @@ mod tests {
         // ④ 同一工程两次导出 ⇒ 逐字节相同（`ARCH-DET-*` 口径）。
         let second = dir.join("song-again.mid");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-midi".to_owned(),
-                second.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-midi",
+                second.display()
+            )
             .expect("解析"),
         )
         .expect("第二次导出必须成功");
@@ -13435,12 +13385,12 @@ mod tests {
         let target = dir.join("song.musicxml");
 
         let lines = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-musicxml".to_owned(),
-                target.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-musicxml",
+                target.display()
+            )
             .expect("解析"),
         )
         .expect("导出必须成功");
@@ -13497,12 +13447,12 @@ mod tests {
         // 同一工程两次导出 ⇒ 逐字节相同（`ARCH-DET-*` 口径）。
         let second = dir.join("song-again.musicxml");
         run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-musicxml".to_owned(),
-                second.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-musicxml",
+                second.display()
+            )
             .expect("解析"),
         )
         .expect("第二次导出必须成功");
@@ -13530,13 +13480,8 @@ mod tests {
         let target = dir.join("never.mid");
 
         let error = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                junk.display().to_string(),
-                "--export-midi".to_owned(),
-                target.display().to_string(),
-            ])
-            .expect("解析"),
+            &parse_args!("--open", junk.display(), "--export-midi", target.display())
+                .expect("解析"),
         )
         .expect_err("非容器输入必须失败");
         assert_eq!(error.exit_code(), EXIT_OPEN, "复用 --open 的退出码 3");
@@ -13580,12 +13525,12 @@ mod tests {
         let blocked = dir.join("missing").join("out.mid");
 
         let error = run_batch(
-            &parse(&[
-                "--open".to_owned(),
-                source.display().to_string(),
-                "--export-midi".to_owned(),
-                blocked.display().to_string(),
-            ])
+            &parse_args!(
+                "--open",
+                source.display(),
+                "--export-midi",
+                blocked.display()
+            )
             .expect("解析"),
         )
         .expect_err("父目录不存在 ⇒ 必须失败");

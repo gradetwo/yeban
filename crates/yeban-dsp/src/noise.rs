@@ -159,10 +159,25 @@ impl NoiseGen {
         match self.colour {
             NoiseColour::White => white,
             NoiseColour::Pink => {
-                // Paul Kellet 的改进法：三个转折频率铺开在频段上的单极点。
-                self.pink[0] = 0.997_65 * self.pink[0] + white * 0.099_046;
-                self.pink[1] = 0.963 * self.pink[1] + white * 0.296_516;
-                self.pink[2] = 0.57 * self.pink[2] + white * 1.052_691;
+                // Paul Kellet 的改进法：三个转折频率铺开在频段上的单极点；清零次正规数避免静音衰减尾退化。
+                let p0 = 0.997_65 * self.pink[0] + white * 0.099_046;
+                let p1 = 0.963 * self.pink[1] + white * 0.296_516;
+                let p2 = 0.57 * self.pink[2] + white * 1.052_691;
+                self.pink[0] = if p0.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    p0
+                };
+                self.pink[1] = if p1.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    p1
+                };
+                self.pink[2] = if p2.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    p2
+                };
                 (self.pink[0] + self.pink[1] + self.pink[2] + white * 0.184_8) * 0.28
             }
             NoiseColour::Brown => {
@@ -170,7 +185,8 @@ impl NoiseGen {
                 // 因此颜色不随设备采样率改变。
                 let sr = crate::math::sanitise_sample_rate(sample_rate);
                 let leak = 1.0 - (core::f32::consts::TAU * self.corner_hz / sr);
-                self.brown = (self.brown + white * 0.05) * leak.clamp(0.9, 0.999_9);
+                let b = (self.brown + white * 0.05) * leak.clamp(0.9, 0.999_9);
+                self.brown = if b.abs() < f32::MIN_POSITIVE { 0.0 } else { b };
                 self.brown * 3.5
             }
         }
