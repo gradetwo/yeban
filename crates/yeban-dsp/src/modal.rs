@@ -98,6 +98,9 @@ impl ModalBiquad {
     #[inline]
     fn process(&mut self, x: f32) -> f32 {
         let x = if x.is_finite() { x } else { 0.0 };
+        if x == 0.0 && self.v1 == 0.0 && self.v2 == 0.0 {
+            return 0.0;
+        }
         let y = self.b0 * x + self.v1;
         if !y.is_finite() {
             self.v1 = 0.0;
@@ -108,8 +111,17 @@ impl ModalBiquad {
         let v1 = -self.a1 * y + self.v2;
         let v2 = self.b2 * x - self.a2 * y;
         if v1.is_finite() && v2.is_finite() {
-            self.v1 = v1;
-            self.v2 = v2;
+            // 清零 IEEE-754 次正规数（< 1.175e-38，低于 -758 dBFS），避免衰减尾触发 x86 次正规微码陷阱。
+            self.v1 = if v1.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                v1
+            };
+            self.v2 = if v2.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                v2
+            };
         } else {
             self.v1 = 0.0;
             self.v2 = 0.0;
@@ -417,10 +429,16 @@ impl ModalResonator {
         // 一阶平滑（系数 1/64 ≈ 1.5 ms @ 44.1k）：参数突变不爆音。
         self.excitation_gain += (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
         let x = excitation * self.excitation_gain;
+        let n = self.active;
         let mut sum = 0.0_f32;
-        for i in 0..self.active {
-            let y = self.filters[i].process(x * self.in_coupling[i]);
-            sum += y * self.out_coupling[i] * self.gains[i];
+        for (((filter, &in_c), &out_c), &gain) in self.filters[..n]
+            .iter_mut()
+            .zip(&self.in_coupling[..n])
+            .zip(&self.out_coupling[..n])
+            .zip(&self.gains[..n])
+        {
+            let y = filter.process(x * in_c);
+            sum += y * out_c * gain;
         }
         if sum.is_finite() { sum } else { 0.0 }
     }
@@ -648,13 +666,17 @@ impl ModalVoice {
         self.coupling = params.coupling.clamp(0.0, COUPLING_MAX);
         let (f_plus, f_minus) = coupled_eigenfrequencies(f0, f0 * ratio, self.coupling);
         self.resonator = ModalResonator::configure(sample_rate, f_plus, model, params);
-        self.resonator_b = ModalResonator::configure(sample_rate, f_minus, model, params);
         let v = f32::from(velocity.clamp(1, 127)) / 127.0;
         self.resonator.set_excitation_gain(v);
-        // 并联耦合：第二只的激励按耦合强度加权（k=0 ⇒ 恒 0，退化可逐位复现）。
-        self.resonator_b.set_excitation_gain(v * self.coupling);
         self.resonator.reset();
-        self.resonator_b.reset();
+        // 并联耦合：k=0 时第二只激励恒为 0 ⇒ 跳过配置与逐样本推进，保持与旧路径逐位一致。
+        if self.coupling == 0.0 {
+            self.resonator_b = ModalResonator::idle();
+        } else {
+            self.resonator_b = ModalResonator::configure(sample_rate, f_minus, model, params);
+            self.resonator_b.set_excitation_gain(v * self.coupling);
+            self.resonator_b.reset();
+        }
         self.last_a = 0.0;
         self.last_b = 0.0;
         match self.excitation {
@@ -671,11 +693,15 @@ impl ModalVoice {
             ModalExcitation::Mallet => self.mallet.next_sample(),
         };
         let a = self.resonator.process(source);
-        let b = self.resonator_b.process(source);
         self.last_a = a;
-        self.last_b = b;
-        // k=0 时第二只激励增益为 0 ⇒ b ≡ 0；仍显式走退化路径，保证逐位一致。
-        let out = if self.coupling == 0.0 { a } else { a + b };
+        let out = if self.coupling == 0.0 {
+            self.last_b = 0.0;
+            a
+        } else {
+            let b = self.resonator_b.process(source);
+            self.last_b = b;
+            a + b
+        };
         if out.is_finite() { out } else { 0.0 }
     }
 
