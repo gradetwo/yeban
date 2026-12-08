@@ -5169,6 +5169,10 @@ pub(crate) fn mix_span_into<'a>(
     let mut rate_now = rate;
     let lfo_active = !lfos.is_empty();
     let lfo_has_pitch = lfo_active && lfos.has_pitch();
+    let mut last_fil_cents_bits: u32 = 0.0_f32.to_bits();
+    let mut last_fil_mult: f32 = 1.0;
+    let mut last_pitch_cents_bits: u32 = 0.0_f32.to_bits();
+    let mut last_pitch_mult: f32 = 1.0;
     if !reverse
         && loop_bounds.is_none()
         && plays_total <= 1
@@ -5341,7 +5345,12 @@ pub(crate) fn mix_span_into<'a>(
                 filter_base_hz
             };
             if base > 0.0 {
-                let mut target = base * libm::exp2f(cents / 1200.0);
+                let cents_bits = cents.to_bits();
+                if cents_bits != last_fil_cents_bits {
+                    last_fil_cents_bits = cents_bits;
+                    last_fil_mult = libm::exp2f(cents / 1200.0);
+                }
+                let mut target = base * last_fil_mult;
                 target += cutoff_delta_hz;
                 if target < 0.0 {
                     target = 0.0;
@@ -5374,7 +5383,13 @@ pub(crate) fn mix_span_into<'a>(
         }
         if let Some(pitch) = egs.pitch.as_mut() {
             let level = pitch.advance(pitch.abs_base() + written as u64);
-            pitch_mult *= libm::exp2f(level * pitch.depth() / 1200.0);
+            let pitch_cents = level * pitch.depth();
+            let pitch_cents_bits = pitch_cents.to_bits();
+            if pitch_cents_bits != last_pitch_cents_bits {
+                last_pitch_cents_bits = pitch_cents_bits;
+                last_pitch_mult = libm::exp2f(pitch_cents / 1200.0);
+            }
+            pitch_mult *= last_pitch_mult;
         }
         let frac = *position - index as f32;
         let sample = pcm[index * stride + src_channel] * (1.0 - frac)

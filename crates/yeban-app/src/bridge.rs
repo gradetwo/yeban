@@ -4775,22 +4775,44 @@ pub fn note_accessible_label(
     duration_ticks: u64,
     grid: Option<TimecodeGrid>,
 ) -> String {
-    let pitch_name = midi_pitch_name(pitch);
-    let duration = duration_note_value(duration_ticks);
-    let grid = some_or_return!(
-        grid,
-        format!("音符 {pitch_name} tick {start_tick} 时值{duration}")
-    );
-    let bar = start_tick / grid.ticks_per_bar() + 1;
-    let in_bar = start_tick % grid.ticks_per_bar();
-    let beat = in_bar / grid.ticks_per_beat() + 1;
-    let in_beat = in_bar % grid.ticks_per_beat();
-    let offset = if in_beat == 0 {
-        String::new()
+    use std::fmt::Write as _;
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    let name = NAMES[usize::from(pitch % 12)];
+    let octave = i32::from(pitch / 12) - 1;
+    let mut out = String::with_capacity(48);
+    let _ = write!(out, "音符 {name}{octave} ");
+    match grid {
+        None => {
+            let _ = write!(out, "tick {start_tick} 时值");
+        }
+        Some(grid) => {
+            let bar = start_tick / grid.ticks_per_bar() + 1;
+            let in_bar = start_tick % grid.ticks_per_bar();
+            let beat = in_bar / grid.ticks_per_beat() + 1;
+            let in_beat = in_bar % grid.ticks_per_beat();
+            let _ = write!(out, "第{bar}小节第{beat}拍");
+            if in_beat != 0 {
+                let _ = write!(out, "+{in_beat}tick");
+            }
+            out.push_str(" 时值");
+        }
+    }
+    if duration_ticks == 0 {
+        out.push_str("0 tick");
     } else {
-        format!("+{in_beat}tick")
-    };
-    format!("音符 {pitch_name} 第{bar}小节第{beat}拍{offset} 时值{duration}")
+        let whole = 4 * PPQ;
+        let divisor = gcd(duration_ticks, whole);
+        let numerator = duration_ticks / divisor;
+        let denominator = whole / divisor;
+        if denominator <= 64 {
+            let _ = write!(out, "{numerator}/{denominator}");
+        } else {
+            let _ = write!(out, "{duration_ticks} tick");
+        }
+    }
+    out
 }
 
 /// ⭐ 任务单 `#211`：**唯一**的字节级探测实现 —— [`sfz_samples_present`] 与后台线程、
@@ -5734,6 +5756,7 @@ impl ViewState {
             .filter_map(|track| track.folder_id)
             .collect();
 
+        let bus_names = build_track_bus_name_index(project);
         if let Some(track) = project.tracks.get(&project.master_bus_track_id) {
             master = Some(track_view(
                 project,
@@ -5741,7 +5764,7 @@ impl ViewState {
                 0,
                 true,
                 None,
-                resolve_track_bus_name(project, track, true),
+                "Master".to_owned(),
                 cursor_tick,
                 parent_has_children.contains(&track.id),
             ));
@@ -5760,7 +5783,10 @@ impl ViewState {
                     row,
                 )?);
             }
-            let bus_name = resolve_track_bus_name(project, track, false);
+            let bus_name = bus_names
+                .get(&track.id)
+                .cloned()
+                .unwrap_or_else(|| "Unrouted".to_owned());
             track_entities.push(id);
             tracks.push(track_view(
                 project,
@@ -6830,6 +6856,69 @@ impl ViewState {
     }
 
     /// 与 [`Self::visible_notes_scoped_with_base`] 相同，并允许在分配字符串之前按轨剪辑集合过滤（免去为其它 31 条轨构造再丢弃字符串）。
+    /// 按视口、片段、音高与网格高度返回可见音符下标（零字符串分配，供滚动快路径直读）。
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn visible_note_indices_scoped_with_base_and_clips_boxed(
+        &self,
+        scroll_x: f32,
+        viewport_width: f32,
+        clip_scope: Option<&str>,
+        allowed_clips: Option<&BTreeSet<&str>>,
+        pitch_range: Option<(u8, u8)>,
+        base_pitch: u8,
+        grid_height: f32,
+        note_height: f32,
+    ) -> Vec<usize> {
+        let mut indices = self.notes_visible_in(scroll_x, viewport_width);
+        let check_box = grid_height.is_finite() && grid_height > 0.0 && note_height > 0.0;
+        let custom_base = base_pitch != PITCH_LANE_BASE;
+        if clip_scope.is_some() || allowed_clips.is_some() || pitch_range.is_some() || check_box {
+            indices.retain(|&index| {
+                let note = &self.notes[index];
+                if let Some((min_pitch, max_pitch)) = pitch_range
+                    && (note.pitch < min_pitch || note.pitch > max_pitch)
+                {
+                    return false;
+                }
+                if let Some(scope) = clip_scope {
+                    if note.clip_id.as_str() != scope {
+                        return false;
+                    }
+                } else if let Some(allowed) = allowed_clips
+                    && !allowed.contains(note.clip_id.as_str())
+                {
+                    return false;
+                }
+                if check_box {
+                    let y = if custom_base {
+                        pitch_lane_y_with_base(note.pitch, base_pitch)
+                    } else {
+                        note.y
+                    };
+                    if !y.is_finite() || y < 0.0 || y + note_height > grid_height {
+                        return false;
+                    }
+                }
+                true
+            });
+        }
+        indices
+    }
+
+    /// 计算单个音符在指定基准音高下的纵坐标。
+    #[inline]
+    #[must_use]
+    pub fn note_y_with_base(&self, note_index: usize, base_pitch: u8) -> f32 {
+        let note = &self.notes[note_index];
+        if base_pitch != PITCH_LANE_BASE {
+            pitch_lane_y_with_base(note.pitch, base_pitch)
+        } else {
+            note.y
+        }
+    }
+
+    /// 按视口、片段范围与基准音高返回可见音符集合。
     #[must_use]
     pub fn visible_notes_scoped_with_base_and_clips(
         &self,
@@ -6842,15 +6931,21 @@ impl ViewState {
     ) -> VisibleNotes {
         let left = scroll_x.max(0.0);
         let mut indices = self.notes_visible_in(scroll_x, viewport_width);
-        if let Some(scope) = clip_scope {
-            indices.retain(|&index| self.notes[index].clip_id.as_str() == scope);
-        } else if let Some(allowed) = allowed_clips {
-            indices.retain(|&index| allowed.contains(self.notes[index].clip_id.as_str()));
-        }
-        if let Some((min_pitch, max_pitch)) = pitch_range {
+        if clip_scope.is_some() || allowed_clips.is_some() || pitch_range.is_some() {
             indices.retain(|&index| {
-                let pitch = self.notes[index].pitch;
-                pitch >= min_pitch && pitch <= max_pitch
+                let note = &self.notes[index];
+                if let Some((min_pitch, max_pitch)) = pitch_range
+                    && (note.pitch < min_pitch || note.pitch > max_pitch)
+                {
+                    return false;
+                }
+                if let Some(scope) = clip_scope {
+                    note.clip_id.as_str() == scope
+                } else if let Some(allowed) = allowed_clips {
+                    allowed.contains(note.clip_id.as_str())
+                } else {
+                    true
+                }
             });
         }
         let mut out = VisibleNotes {
@@ -7382,16 +7477,11 @@ fn kind_name(kind: TrackKind) -> &'static str {
     }
 }
 
-/// 解析轨道主输出目标在 UI 中显示的总线名。
-fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: bool) -> String {
-    if is_master {
-        return "Master".to_owned();
-    }
-    let mut routes_to_master = false;
+/// 单趟预索引每条轨主输出目标总线名，消除 `ViewState` 投影时的 $O(T \times E)$ 边扫描。
+fn build_track_bus_name_index(project: &YebanProjectV1) -> BTreeMap<EntityId, String> {
+    let mut named: BTreeMap<EntityId, String> = BTreeMap::new();
+    let mut to_master: BTreeSet<EntityId> = BTreeSet::new();
     for edge in project.routing_graph.edges.values() {
-        if edge.source_node != track.id {
-            continue;
-        }
         if !matches!(
             edge.kind,
             yeban_model::project::RoutingKind::TrackToBus
@@ -7400,16 +7490,17 @@ fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: 
             continue;
         }
         if edge.destination_node == project.master_bus_track_id {
-            routes_to_master = true;
-        } else if let Some(dest) = project.tracks.get(&edge.destination_node) {
-            return dest.name.clone();
+            to_master.insert(edge.source_node);
+        } else if !named.contains_key(&edge.source_node)
+            && let Some(dest) = project.tracks.get(&edge.destination_node)
+        {
+            named.insert(edge.source_node, dest.name.clone());
         }
     }
-    if routes_to_master {
-        "Master".to_owned()
-    } else {
-        "Unrouted".to_owned()
+    for id in to_master {
+        named.entry(id).or_insert_with(|| "Master".to_owned());
     }
+    named
 }
 
 /// T-FIX-2006437：这条轨是否被某个祖先文件夹的折叠态隐藏。
@@ -7472,6 +7563,18 @@ fn track_view(
     let (y, height, row_height_px) = row.map_or((0.0, 0.0, 0), |row| {
         (row.y, row.drawn_height(), row.height_px)
     });
+    let volume_display = format!("{:.1}", track.volume_db);
+    let effective_volume_display = if effective_volume_db.to_bits() == track.volume_db.to_bits() {
+        volume_display.clone()
+    } else {
+        format!("{effective_volume_db:.1}")
+    };
+    let pan_disp = pan_display(pan_millis);
+    let effective_pan_display = if effective_pan_millis == pan_millis {
+        pan_disp.clone()
+    } else {
+        pan_display(effective_pan_millis)
+    };
     TrackView {
         index,
         id: track.id.to_canonical_string(),
@@ -7508,17 +7611,17 @@ fn track_view(
             .as_ref()
             .and_then(|binding| binding.effective_octave_override()),
         volume_db: track.volume_db,
-        volume_display: format!("{:.1}", track.volume_db),
+        volume_display,
         volume_fraction: volume_fraction(track.volume_db),
         pan_millis,
-        pan_display: pan_display(pan_millis),
+        pan_display: pan_disp,
         automation_read,
         automation_badge,
         effective_volume_db,
-        effective_volume_display: format!("{effective_volume_db:.1}"),
+        effective_volume_display,
         effective_volume_fraction: volume_fraction(effective_volume_db),
         effective_pan_millis,
-        effective_pan_display: pan_display(effective_pan_millis),
+        effective_pan_display,
         clip_count: track.clips.len(),
         devices: track
             .devices

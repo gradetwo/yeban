@@ -686,13 +686,27 @@ pub fn decode_source<'s>(
     let mut decoder = StreamingDecoder::open_source(source, hint, options)?;
     let sample_budget = options.budget.interleaved_samples_limit();
     let mut samples: Vec<f32> = Vec::new();
-    let mut chunk = vec![0.0_f32; 32_768];
-    loop {
-        let frames = decoder.fill(&mut chunk)?;
-        if frames == 0 {
-            break;
-        }
+    let mut preallocated = false;
+    while !decoder.finished {
+        let frames = match decoder.decode_packet_into_buf()? {
+            PacketStep::Eof => {
+                decoder.finished = true;
+                break;
+            }
+            PacketStep::Ready { frames } => frames,
+        };
         let channels = decoder.channels().ok_or(DecodeError::EmptyStream)?;
+        if !preallocated {
+            preallocated = true;
+            if let Some(declared) = decoder.declared_frames() {
+                let est = declared
+                    .saturating_mul(u64::from(channels))
+                    .min(sample_budget);
+                if let Ok(cap) = usize::try_from(est) {
+                    let _ = samples.try_reserve_exact(cap);
+                }
+            }
+        }
         let total = frames * usize::from(channels);
         let projected =
             samples
@@ -715,7 +729,7 @@ pub fn decode_source<'s>(
                 samples: u64::try_from(total).unwrap_or(u64::MAX),
             })
         })?;
-        samples.extend_from_slice(&chunk[..total]);
+        samples.extend_from_slice(&decoder.packet_buf[..total]);
     }
 
     let (channels, pcm_format) = decoder.layout.ok_or(DecodeError::EmptyStream)?;

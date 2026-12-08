@@ -45,6 +45,16 @@ pub fn pan_gains(pan: f32, law: PanLaw) -> (f32, f32) {
     } else {
         0.0
     };
+    if clamped == 0.0 {
+        return match law {
+            PanLaw::ConstantPowerMinus3dB => (
+                core::f32::consts::FRAC_1_SQRT_2,
+                core::f32::consts::FRAC_1_SQRT_2,
+            ),
+            PanLaw::Linear | PanLaw::ConstantPowerMinus6dB => (0.5, 0.5),
+            PanLaw::ConstantPowerMinus4_5dB => (0.595_662_1, 0.595_662_1),
+        };
+    }
     let angle = (clamped + 1.0) * core::f32::consts::FRAC_PI_4;
     match law {
         PanLaw::ConstantPowerMinus3dB => (libm::cosf(angle), libm::sinf(angle)),

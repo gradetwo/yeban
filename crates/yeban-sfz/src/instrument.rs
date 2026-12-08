@@ -2114,6 +2114,23 @@ pub(crate) fn note_consumed_name(consumed: &RefCell<BTreeSet<String>>, name: &st
     }
 }
 
+/// 在 `BTreeMap` 中按前缀做 $O(\log K + M)$ 范围迭代，无匹配键时零全表扫描。
+fn prefix_range<'m, 'a>(
+    map: &'m OpcodeMap<'a>,
+    prefix: &'m str,
+) -> impl Iterator<Item = (&'m Cow<'a, str>, &'m Cow<'a, str>)> + 'm {
+    use std::ops::Bound;
+    let iter = if map.is_empty() {
+        None
+    } else {
+        Some(
+            map.range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
+                .take_while(move |(k, _)| k.as_ref().starts_with(prefix)),
+        )
+    };
+    iter.into_iter().flatten()
+}
+
 impl<'a> Scopes<'_, 'a> {
     /// 记下「这个名字本装载器认得」（消费登记；重复登记无副作用）。
     pub(crate) fn note_consumed(&self, name: &str) {
@@ -2121,14 +2138,33 @@ impl<'a> Scopes<'_, 'a> {
     }
 
     fn get(&self, name: &'static str) -> Option<OpcodeValue<'a>> {
-        self.note_consumed(name);
-        [self.region, self.group, self.master, self.global]
-            .into_iter()
-            .find_map(|map| map.get(name))
-            .map(|value| OpcodeValue::new(name, value.clone(), self.line))
+        for map in [self.region, self.group, self.master, self.global] {
+            if !map.is_empty()
+                && let Some(value) = map.get(name)
+            {
+                self.note_consumed(name);
+                return Some(OpcodeValue::new(name, value.clone(), self.line));
+            }
+        }
+        None
     }
 
     /// 只在**一个指定作用域**里读 opcode（⛔ 不沿 `region → group → master → global`
+    fn has_prefix(&self, prefix: &str) -> bool {
+        use std::ops::Bound;
+        for map in [self.region, self.group, self.master, self.global] {
+            if !map.is_empty()
+                && map
+                    .range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
+                    .next()
+                    .is_some_and(|(k, _)| k.as_ref().starts_with(prefix))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     fn get_in_scope(&self, map: &OpcodeMap<'a>, name: &'static str) -> Option<OpcodeValue<'a>> {
         map.get(name).map(|value| {
             self.note_consumed(name);
@@ -2321,7 +2357,7 @@ fn read_eq_cc_delta(
         }
     };
     for map in [scopes.region, scopes.group, scopes.master, scopes.global] {
-        for (name, raw) in map {
+        for (name, raw) in prefix_range(map, prefix) {
             let name = name.as_ref();
             let rest = some_or_continue!(name.strip_prefix(prefix));
             let cc_text = some_or_continue!(
@@ -2365,6 +2401,9 @@ fn read_eq_option<T: Copy>(
 
 /// ⭐ **ARIA EQ 三段归约**（`eq1_*` / `eq2_*` / `eq3_*`）。
 fn read_eq_bands(scopes: &Scopes<'_, '_>) -> Result<[EqBand; 3], SfzError> {
+    if !scopes.has_prefix("eq") {
+        return Ok(EQ_BAND_DEFAULTS);
+    }
     let mut bands = EQ_BAND_DEFAULTS;
     for band in 0..3 {
         let kind = read_eq_option(
@@ -3096,7 +3135,7 @@ fn read_velocity_curve(
 ) -> Result<Option<VelocityCurve>, SfzError> {
     let mut points: BTreeMap<u8, f32> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, "amp_velcurve_") {
             let digits = some_or_continue!(parse_velocity_curve_name(name.as_ref()));
             scopes.note_consumed(name.as_ref());
             let index: u8 = digits
@@ -3217,7 +3256,7 @@ fn read_xf_endpoint(name: &str, value: &str, line: usize) -> Result<u8, SfzError
 fn read_labels<'a>(scopes: &Scopes<'_, 'a>, line: usize) -> Result<Labels<'a>, SfzError> {
     let mut cc_labels: BTreeMap<u16, Cow<'a, str>> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, "label_cc") {
             let index = some_or_continue!(cc_label_index(name.as_ref(), line)?);
             scopes.note_consumed(name.as_ref());
             cc_labels.insert(index, value.clone());
@@ -3247,7 +3286,7 @@ fn read_crossfades(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<Crossfade
     let mut cc_curve = XfCurve::DEFAULT;
 
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, "xf") {
             let name = name.as_ref();
             match name {
                 "xf_keycurve" => {
@@ -3705,7 +3744,7 @@ fn parse_delay_cc_name(name: &str) -> Option<u8> {
 fn read_delay_ccs(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<DelayCc>, SfzError> {
     let mut table: BTreeMap<u8, f32> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, "delay_") {
             let name = name.as_ref();
             let cc = some_or_continue!(parse_delay_cc_name(name));
             scopes.note_consumed(name);
@@ -3746,7 +3785,7 @@ fn read_variable_mods(
     let mut table: BTreeMap<u8, Build> = BTreeMap::new();
     let mut first_without_target: Option<String> = None;
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, "var") {
             let name = name.as_ref();
             let Some((number, suffix)) = split_var_opcode(name) else {
                 continue;
@@ -3975,6 +4014,9 @@ fn read_eg(
     warnings: &mut Vec<Warning>,
     cc_mods: &[CcMod],
 ) -> Result<EgDef, SfzError> {
+    if !scopes.has_prefix(prefix) && cc_mods.is_empty() {
+        return Ok(EgDef::default());
+    }
     let time = |param: EgParam| {
         read_ampeg_time(
             scopes,
@@ -4028,7 +4070,7 @@ fn read_eg_vel2(
     let mut table: [Option<(f32, Option<Warning>)>; EgParam::COUNT] =
         core::array::from_fn(|_| None);
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, vel2_prefix) {
             let name = name.as_ref();
             let param_name = some_or_continue!(name.strip_prefix(vel2_prefix));
             let param = some_or_continue!(EgParam::from_name(param_name));
@@ -4227,16 +4269,27 @@ fn read_v1_lfo_cc(
     line: usize,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<LfoCcMod>, SfzError> {
-    let plain = format!("{prefix}_{kind}cc");
-    let oncc = format!("{prefix}_{kind}_oncc");
+    let (plain_owned, oncc_owned, base_owned);
+    let (plain, oncc, base): (&str, &str, &str) = match (prefix, kind) {
+        ("amplfo", "depth") => ("amplfo_depthcc", "amplfo_depth_oncc", "amplfo_depth"),
+        ("amplfo", "freq") => ("amplfo_freqcc", "amplfo_freq_oncc", "amplfo_freq"),
+        ("fillfo", "depth") => ("fillfo_depthcc", "fillfo_depth_oncc", "fillfo_depth"),
+        ("fillfo", "freq") => ("fillfo_freqcc", "fillfo_freq_oncc", "fillfo_freq"),
+        ("pitchlfo", "depth") => ("pitchlfo_depthcc", "pitchlfo_depth_oncc", "pitchlfo_depth"),
+        ("pitchlfo", "freq") => ("pitchlfo_freqcc", "pitchlfo_freq_oncc", "pitchlfo_freq"),
+        _ => {
+            plain_owned = format!("{prefix}_{kind}cc");
+            oncc_owned = format!("{prefix}_{kind}_oncc");
+            base_owned = format!("{prefix}_{kind}");
+            (&plain_owned, &oncc_owned, &base_owned)
+        }
+    };
     let mut table: BTreeMap<u8, (f32, Option<Warning>)> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, base) {
             let name = name.as_ref();
-            let digits = some_or_continue!(
-                name.strip_prefix(plain.as_str())
-                    .or_else(|| name.strip_prefix(oncc.as_str()))
-            );
+            let digits =
+                some_or_continue!(name.strip_prefix(plain).or_else(|| name.strip_prefix(oncc)));
             if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
                 continue;
             }
@@ -4268,6 +4321,9 @@ fn read_v1_lfo(
     line: usize,
     warnings: &mut Vec<Warning>,
 ) -> Result<V1Lfo, SfzError> {
+    if !scopes.has_prefix(prefix) {
+        return Ok(V1Lfo::default());
+    }
     let ranged = |suffix: &'static str, min: f32, max: f32| {
         read_lfo_float(scopes, v1_lfo_name(prefix, suffix), min, max, 0.0)
     };
@@ -4305,7 +4361,7 @@ fn read_generic_lfos(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<Generic
     let mut steps: BTreeMap<u32, BTreeMap<u32, f32>> = BTreeMap::new();
     let mut table: BTreeMap<u32, GenericLfo> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+        for (name, value) in prefix_range(map, "lfo") {
             let name = name.as_ref();
             let Some((index, rest)) = parse_generic_lfo_name(name) else {
                 continue;

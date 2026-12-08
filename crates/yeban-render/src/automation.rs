@@ -439,13 +439,22 @@ impl TrackGainAutomation {
             self.begin_block(block_first);
             let width = chunk * channels;
             let block = &mut out[offset * channels..offset * channels + width];
-            for frame in 0..chunk {
-                let gain = self.smoother.process();
-                if gain == 1.0 {
-                    continue;
+            if self.smoother.is_settled() {
+                let gain = self.smoother.value();
+                if gain != 1.0 {
+                    for sample in block.iter_mut() {
+                        *sample *= gain;
+                    }
                 }
-                for channel in 0..channels {
-                    block[frame * channels + channel] *= gain;
+            } else {
+                for frame in 0..chunk {
+                    let gain = self.smoother.process();
+                    if gain == 1.0 {
+                        continue;
+                    }
+                    for channel in 0..channels {
+                        block[frame * channels + channel] *= gain;
+                    }
                 }
             }
             offset += chunk;
@@ -481,13 +490,22 @@ impl TrackGainAutomation {
             self.begin_block(block_first);
             let width = chunk * channels;
             let block = &mut out[offset * channels..offset * channels + width];
-            for frame in 0..chunk {
-                let gain = base_gain * self.smoother.process();
-                if gain == 1.0 {
-                    continue;
+            if self.smoother.is_settled() {
+                let gain = base_gain * self.smoother.value();
+                if gain != 1.0 {
+                    for sample in block.iter_mut() {
+                        *sample *= gain;
+                    }
                 }
-                for channel in 0..channels {
-                    block[frame * channels + channel] *= gain;
+            } else {
+                for frame in 0..chunk {
+                    let gain = base_gain * self.smoother.process();
+                    if gain == 1.0 {
+                        continue;
+                    }
+                    for channel in 0..channels {
+                        block[frame * channels + channel] *= gain;
+                    }
                 }
             }
             offset += chunk;
@@ -624,11 +642,18 @@ impl SendGainAutomation {
             let chunk = (frames - offset).min(AUTOMATION_BLOCK_SIZE);
             let block_first = first_frame.saturating_add(offset as u64);
             self.inner.begin_block(block_first);
-            for frame in 0..chunk {
-                let gain = base_gain * self.inner.smoother.process();
-                for channel in 0..channels {
-                    let index = offset * channels + frame * channels + channel;
-                    dst[index] += src[index] * gain;
+            let start = offset * channels;
+            let end = start + chunk * channels;
+            if self.inner.smoother.is_settled() {
+                let gain = base_gain * self.inner.smoother.value();
+                crate::sum::accumulate_into(&src[start..end], &mut dst[start..end], gain);
+            } else {
+                for frame in 0..chunk {
+                    let gain = base_gain * self.inner.smoother.process();
+                    for channel in 0..channels {
+                        let index = start + frame * channels + channel;
+                        dst[index] += src[index] * gain;
+                    }
                 }
             }
             offset += chunk;
@@ -822,8 +847,8 @@ impl TrackPanAutomation {
             let block_first = first_frame.saturating_add(offset as u64);
             self.begin_block(block_first);
             let block = &mut out[offset * channels..(offset + chunk) * channels];
-            for frame in 0..chunk {
-                let pan = self.smoother.process();
+            if self.smoother.is_settled() {
+                let pan = self.smoother.value();
                 let pan_bits = pan.to_bits();
                 let (left, right) = if cached_pan_bits == Some(pan_bits) {
                     cached_gains
@@ -833,16 +858,47 @@ impl TrackPanAutomation {
                     cached_gains = gains;
                     gains
                 };
-                if left == 1.0 && right == 1.0 {
-                    continue;
+                if !(left == 1.0 && right == 1.0) {
+                    if channels == 2 {
+                        for pair in block.as_chunks_mut::<2>().0 {
+                            pair[0] *= left;
+                            pair[1] *= right;
+                        }
+                    } else {
+                        for frame in block.chunks_exact_mut(channels) {
+                            frame[0] *= left;
+                            if channels > 1 {
+                                frame[1] *= right;
+                            }
+                            for sample in &mut frame[2..] {
+                                *sample = 0.0;
+                            }
+                        }
+                    }
                 }
-                let base = frame * channels;
-                block[base] *= left;
-                if channels > 1 {
-                    block[base + 1] *= right;
-                }
-                for channel in 2..channels {
-                    block[base + channel] = 0.0;
+            } else {
+                for frame in 0..chunk {
+                    let pan = self.smoother.process();
+                    let pan_bits = pan.to_bits();
+                    let (left, right) = if cached_pan_bits == Some(pan_bits) {
+                        cached_gains
+                    } else {
+                        let gains = centered_pan_gains(pan, &curve);
+                        cached_pan_bits = Some(pan_bits);
+                        cached_gains = gains;
+                        gains
+                    };
+                    if left == 1.0 && right == 1.0 {
+                        continue;
+                    }
+                    let base = frame * channels;
+                    block[base] *= left;
+                    if channels > 1 {
+                        block[base + 1] *= right;
+                    }
+                    for channel in 2..channels {
+                        block[base + channel] = 0.0;
+                    }
                 }
             }
             offset += chunk;
