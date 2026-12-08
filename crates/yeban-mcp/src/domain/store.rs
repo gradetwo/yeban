@@ -390,16 +390,10 @@ pub const fn container_rejection(error: &ContainerError) -> ContainerRejection {
 pub fn container_fault(path: &Path, error: &ContainerError) -> Fault {
     let rejection = container_rejection(error);
     if let ContainerError::RoutingCycle { .. } = error {
-        return Fault::domain_with_data(
-            ErrorCode::RoutingCycleDetected,
-            format!("`{}` 的工程路由成环: {error}", path.display()),
-            serde_json::json!({
-                "specId": rejection.spec_id(),
+        return fault_json!(domain_with_data, ErrorCode::RoutingCycleDetected, format!("`{}` 的工程路由成环: {error}", path.display()), "specId": rejection.spec_id(),
                 "category": rejection.as_str(),
                 "containerError": format!("{error:?}"),
-                "path": path.display().to_string(),
-            }),
-        );
+                "path": path.display().to_string(),);
     }
     fault_json!(io_error, format!(
             "`{}` 不是可接受的 .yeban 容器 [{} / {}]: {error}",
@@ -645,14 +639,10 @@ pub fn locked_fault_with_snapshot(project_path: &Path, snapshot: &LockFileSnapsh
         .as_ref()
         .map(LockMetadata::heartbeat_age_secs)
         .unwrap_or(0);
-    Fault::domain_with_data(
-        ErrorCode::ProjectLocked,
-        format!(
+    fault_json!(domain_with_data, ErrorCode::ProjectLocked, format!(
             "工程已被 OS 建议锁占用 (建议锁由内核持有, 持有者进程死亡时会自动释放): {}",
             lock.display()
-        ),
-        serde_json::json!({
-            "lockFile": lock.display().to_string(),
+        ), "lockFile": lock.display().to_string(),
             "holder": snapshot.holder_text(),
             // 诊断信息的**可读性口径**（平台事实, 不是错误）:
             // "我看不到持有者" 与 "没有持有者" 是两件事, 不能糊成一个 null。
@@ -663,9 +653,7 @@ pub fn locked_fault_with_snapshot(project_path: &Path, snapshot: &LockFileSnapsh
             "staleHeartbeatSecs": STALE_HEARTBEAT_SECS,
             "advisoryLockHeld": true,
             // T-FIX-663：结构化的可重试信号，调用方无需猜退避时长。
-            "retryAfterMs": LOCK_RETRY_AFTER_MS,
-        }),
-    )
+            "retryAfterMs": LOCK_RETRY_AFTER_MS,)
 }
 
 /// 容器**文件**大小的上限（`MUST-GATE-007` 在 I/O 层的落点）。
@@ -1049,20 +1037,16 @@ pub fn ensure_save_parent(path: &Path) -> Result<(), Fault> {
     if parent.is_dir() {
         return Ok(());
     }
-    Err(Fault::domain_with_data(
-        ErrorCode::FileNotFound,
-        format!("保存目标父目录不存在: {}", parent.display()),
-        serde_json::json!({
-            "field": "path",
-            "path": path.display().to_string(),
-            "parent": parent.display().to_string(),
-            "reason": "parentDirectoryMissing",
-            "nextStep": {
-                "tool": "yeban_save_project",
-                "action": "本工具不会自动创建父目录；先创建该父目录，或把 path 改为已存在目录下的文件后重试"
-            }
+    Err(
+        fault_json!(domain_with_data, ErrorCode::FileNotFound, format!("保存目标父目录不存在: {}", parent.display()), "field": "path",
+        "path": path.display().to_string(),
+        "parent": parent.display().to_string(),
+        "reason": "parentDirectoryMissing",
+        "nextStep": {
+            "tool": "yeban_save_project",
+            "action": "本工具不会自动创建父目录；先创建该父目录，或把 path 改为已存在目录下的文件后重试"
         }),
-    ))
+    )
 }
 
 /// **原子**把 `bytes` 落盘到 `path`，并返回持久化读数（[`Durability`]）。
