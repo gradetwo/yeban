@@ -36982,9 +36982,11 @@ pub fn wire_module_actions_with_shared(
             } else {
                 crate::export_wav::ExportContainer::Wav
             };
-            // 只有**范围导出**（循环 / 选中片段）才把预检自动限制器打开；
-            // 全曲导出保持既有 GUI 语义（现有 `gui_export_clipping` 的干净/削波臂不动）。
-            let auto_limiter_if_hot = range.mode != ExportRangeMode::Full;
+            // T-FIX-2012398：全曲与范围同口径 —— 预检超峰时自动保护，除非用户
+            // **显式**关掉限制器（`limiter-explicit-off`）。默认的 `limiter=false`
+            // 未动过，不等于用户拒绝自动保护。
+            let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
+            let auto_limiter_if_hot = !limiter_explicit_off;
             // T-FIX-2005421：目标已存在 ⇒ 先弹覆盖确认层，⛔ 不直接渲染、
             // ⛔ 不静默拒绝、⛔ 不等渲染完再拒。确认层点「覆盖并导出」后重进
             // 这里：确认过的目标走 `Replace`（原子覆盖）；其余已存在目标仍
@@ -37193,6 +37195,18 @@ pub fn wire_module_actions_with_shared(
                                         .loudness_range_lu
                                         .map_or_else(|| "null".to_owned(), |v| format!("{v:.2}"))
                                 ),
+                                // T-FIX-2012398：全曲也报预检峰值与自动保护是否生效。
+                                format!(
+                                    "preflight_peak_dbfs={}",
+                                    preflight_true_peak_dbfs.map_or_else(
+                                        || "null".to_owned(),
+                                        |value| format!("{value:.6}")
+                                    )
+                                ),
+                                format!(
+                                    "auto_limiter_on={}",
+                                    if auto_limiter_engaged { "on" } else { "off" }
+                                ),
                             ];
                             // ⭐ `T-FIX-1138`：范围字段只在非全曲时追加 ⇒ 全曲回执
                             // 逐字保持旧形。`range_seconds` 报实际产物长度。
@@ -37206,17 +37220,6 @@ pub fn wire_module_actions_with_shared(
                                     format!(
                                         "range_seconds={:.3}",
                                         report.frames as f64 / f64::from(report.sample_rate)
-                                    ),
-                                    format!(
-                                        "preflight_peak_dbfs={}",
-                                        preflight_true_peak_dbfs.map_or_else(
-                                            || "null".to_owned(),
-                                            |value| format!("{value:.6}")
-                                        )
-                                    ),
-                                    format!(
-                                        "auto_limiter_on={}",
-                                        if auto_limiter_engaged { "on" } else { "off" }
                                     ),
                                 ]);
                             }

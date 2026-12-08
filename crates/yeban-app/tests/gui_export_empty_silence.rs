@@ -224,7 +224,19 @@ fn an_empty_export_is_visibly_labelled_silent_and_a_content_export_is_not() {
 
     // ---------- 有内容：回执逐字不变，且不得误报 ----------
     let content = project_with_clip();
-    let content_options = WavExportOptions::resolve(&content, None, None, None, None);
+    let content_path = dir.join("content-gui.wav");
+    let (content_receipt, content_ok, content_warning, content_toast) =
+        export_through_gui(&content, &content_path, "gui content");
+    assert!(content_ok, "有内容工程导出必须成功: {content_receipt}");
+    // GUI 对全曲导出用工程可闻末端播种时长；直接对照必须取同一帧数。
+    let content_frames: u64 = content_receipt
+        .split(":frames=")
+        .nth(1)
+        .and_then(|rest| rest.split(':').next())
+        .and_then(|value| value.parse().ok())
+        .expect("回执必须带 frames");
+    let content_options =
+        WavExportOptions::resolve(&content, None, None, None, Some(content_frames));
     let content_oracle = dir.join("content-oracle.wav");
     let content_direct =
         export_wav(&content, &content_oracle, content_options).expect("有内容工程导出必须成功");
@@ -236,11 +248,6 @@ fn an_empty_export_is_visibly_labelled_silent_and_a_content_export_is_not() {
         content_direct.silence_note().is_none(),
         "有内容时 silence_note 必须为 None"
     );
-
-    let content_path = dir.join("content-gui.wav");
-    let (content_receipt, content_ok, content_warning, content_toast) =
-        export_through_gui(&content, &content_path, "gui content");
-    assert!(content_ok, "有内容工程导出必须成功: {content_receipt}");
     assert!(
         !content_receipt.contains("silent_export"),
         "有内容回执不得出现静音字段: {content_receipt}"

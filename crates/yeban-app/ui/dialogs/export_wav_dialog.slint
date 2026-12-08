@@ -147,6 +147,8 @@ export component ExportWavDialog inherits Rectangle {
     // ⚠ 它是**每次调用**的导出修饰量（任务单 `#302` 的硬边界：⛔ 不进
     // `project.schema.json`）⇒ 本控件**不**产生 `Op`、**不**进撤销栈、⛔ 不改工程。
     in-out property <bool> limiter: false;
+    // T-FIX-2012398：用户显式关过限制器（true）⇒ 预检不得自动改写其选择。
+    in-out property <bool> limiter-explicit-off: false;
     // 导出后的实测行（真峰值 / 积分响度 / LRA），空串 = 尚未导出。
     // 宿主 `host::export_measurement_line` 写；界面⛔ 不自算。
     in-out property <string> measurement: "";
@@ -1080,7 +1082,8 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-checked: root.limiter;
                 // `[UI-A11Y-003]` §7.3：无障碍动作、下面 `TouchArea.clicked`、与
                 // `export-wav-limiter-focus` 的键盘动作三者**逐字同一落点**。
-                accessible-action-default => { root.limiter = !root.limiter; }
+                accessible-action-default => { root.limiter = !root.limiter;
+                            root.limiter-explicit-off = !root.limiter; }
 
                 // ⭐ `D-UI-20`：开关的取焦身份（⛔ 无视觉、⛔ 不新增 `accessible-id`）。
                 // 它落在 `Rectangle` 之内、`TouchArea` 之前 ⇒ 鼠标那条路一位不变。
@@ -1093,6 +1096,7 @@ export component ExportWavDialog inherits Rectangle {
                     key-pressed(event) => {
                         if (event.text == Key.Return || event.text == Key.Space) {
                             root.limiter = !root.limiter;
+                            root.limiter-explicit-off = !root.limiter;
                             accept
                         } else {
                             reject
@@ -1116,7 +1120,8 @@ export component ExportWavDialog inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.limiter = !root.limiter; }
+                    clicked => { root.limiter = !root.limiter;
+                            root.limiter-explicit-off = !root.limiter; }
                 }
             }
 

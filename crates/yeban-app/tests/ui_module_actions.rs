@@ -159,7 +159,7 @@ const MINIMAL_SFZ: &str = "<region> sample=tone.wav lokey=0 hikey=127 pitch_keyc
 /// 回执的字段名闭集（唯一的一份：名字在这里，切分就按这里）。
 ///
 /// 加一个字段就加一行 —— 漏加不会静默：那个字段取不到值，判据会失败并打印整条回执。
-const RECEIPT_KEYS: [&str; 42] = [
+const RECEIPT_KEYS: [&str; 44] = [
     "action",
     "outcome",
     "error",
@@ -211,6 +211,8 @@ const RECEIPT_KEYS: [&str; 42] = [
     "limiter",
     "limiter_reductions",
     "true_peak_dbtp",
+    "preflight_peak_dbfs",
+    "auto_limiter_on",
     "headroom_db",
     // ⭐ 任务单 `#319`：GUI 导入回执末尾的两个损失字段（只挂 import-midi 的成功臂）。
     // 它们在 `origin` **之后** ⇒ 不登记的话 `field_of(&receipt, "origin")` 会静默

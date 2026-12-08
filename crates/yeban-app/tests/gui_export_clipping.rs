@@ -101,6 +101,7 @@ fn export_through_gui(
     );
 
     assert_eq!(ui.get_module_status().as_str(), "", "导出前回执应为空");
+    ui.set_export_wav_limiter_explicit_off(true);
     ui.invoke_export_wav();
     // ⭐ 确定性等待：join 工作线程 ⇒ upgrade_in_event_loop 已返回 ⇒ 回写闭包
     // 一定已在事件循环队列 ⇒ drain 让它在 UI 线程执行（⛔ 无 sleep/轮询/超时）。
@@ -318,7 +319,6 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
     let dir = scratch_dir("clip");
     let clip_project = project_with_track(24.0); // +24dB ⇒ master 削波
     let clean_project = project_with_track(0.0);
-    let options = WavExportOptions::resolve(&clip_project, None, None, None, None);
 
     // ---------- ① 削波臂：真窗口导出过载工程 ----------
     let clip_path = dir.join("clip.wav");
@@ -348,6 +348,12 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
     assert_eq!(field_of(&clip_receipt, "limiter"), "off");
 
     // 与同一工程直接调用导出器对照：clipping_note 逐字相等 + 整条回执逐字相等 + sha256 自比。
+    // GUI 打开弹窗时会把时长播种成工程可闻末端；直接对照必须用**同一帧数**，
+    // 否则比较的是两段不同长度的母带（削波样本数会不同）。
+    let clip_frames: u64 = field_of(&clip_receipt, "frames")
+        .parse()
+        .expect("frames 必须是整数");
+    let options = WavExportOptions::resolve(&clip_project, None, None, None, Some(clip_frames));
     let clip_oracle = dir.join("clip-oracle.wav");
     let direct = export_wav(&clip_project, &clip_oracle, options).expect("直接导出对照");
     let peak = direct.true_peak_dbtp.expect("削波夹具的真峰值可测");
@@ -386,7 +392,11 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
         !clean_receipt.contains("削波"),
         "干净臂回执不得出现削波字样"
     );
-    let clean_options = WavExportOptions::resolve(&clean_project, None, None, None, None);
+    let clean_frames: u64 = field_of(&clean_receipt, "frames")
+        .parse()
+        .expect("frames 必须是整数");
+    let clean_options =
+        WavExportOptions::resolve(&clean_project, None, None, None, Some(clean_frames));
     let clean_oracle = dir.join("clean-oracle.wav");
     let clean_direct = export_wav(&clean_project, &clean_oracle, clean_options).expect("干净对照");
     assert_eq!(

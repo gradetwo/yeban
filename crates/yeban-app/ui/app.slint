@@ -970,6 +970,8 @@ export component MainWindow inherits Window {
     in-out property <int> export-wav-progress: -1;
     in-out property <int> export-wav-focused-control: export-wav-dialog.focused-control;
     in-out property <int> export-wav-focused-field: export-wav-dialog.focused-field;
+    // T-FIX-2012398：用户是否**显式**把限制器关掉（false = 没动过，允许预检自动保护）。
+    in-out property <bool> export-wav-limiter-explicit-off: false;
     in-out property <bool> export-wav-limiter: false;
     in-out property <bool> export-wav-open: false;
     // 导出后实测行（真峰值 / 积分响度 / LRA），由 host 写。
@@ -4425,6 +4427,7 @@ export component MainWindow inherits Window {
             format <=> root.export-wav-format;
             seconds <=> root.export-wav-seconds;
             limiter <=> root.export-wav-limiter;
+            limiter-explicit-off <=> root.export-wav-limiter-explicit-off;
             measurement <=> root.export-wav-measurement;
             exporting <=> root.export-wav-exporting;
             progress <=> root.export-wav-progress;
