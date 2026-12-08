@@ -320,8 +320,17 @@ impl BitCrusher {
         if frames == 0 {
             return;
         }
-        let sample_rate = sanitise_sample_rate(sample_rate);
         let params = params.sanitised();
+        if params.down == 1.0
+            && self.pre == [[0.0; 2]; 2]
+            && self.hold == [0.0; 2]
+            && self.post == [[0.0; 2]; 2]
+            && left[..frames].iter().all(|&s| s.to_bits() == 0)
+            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+        {
+            return;
+        }
+        let sample_rate = sanitise_sample_rate(sample_rate);
         let levels = exp2(params.bits);
         let step = 2.0 / levels;
         let limit = levels * 0.5;
