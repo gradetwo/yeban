@@ -57,12 +57,19 @@ Nightfall 采样版复盘暴露：本票落地前，采样器轨没有可用的�
 
 ### 3. PDC 口径（唯一事实源）
 
-- 磁带级的完整延迟 = `latency_samples`（= 31，过采样往返）**加** `modulation_latency_samples`
-  （调制中心延迟，未武装时为 0）：离线 `track_latencies` 读两者之和（`tape_latency_frames`，
-  逐台求和），⛔ 不从链结构自动推导（设计文档的裁决；本票不发明推导规则）。**实时不补这笔延迟**：
-  实时计划只认模型声明（声明为 0），离线推导的延迟绝不漏进实时计划（判据
-  `derived_offline_latencies_do_not_leak_into_the_realtime_plan`，见 `snapshot.rs`）。
-- MCP 描述（`effect_params.rs` 的 TAPE 组 summary）必须写明 31 采样这一条，
+> ⚠ **部分被 ADR-0078 取代（2026-12-07）**：内置磁带的延迟自 ADR-0078 起**不再写入**模型
+> `DeviceDefinition::latency_samples` 声明，改由离线 `track_latencies` 在累加处按参数推导
+> （`tape_latency_frames`）。实时路径**也执行**磁带，但实时计划**不补**这笔延迟；声明字段仍是
+> 插件／用户器件延迟的唯一事实源。参数、位置与链序不受影响。下文保留原裁决原文，仅作历史口径。
+
+- 磁带级的完整延迟读数 = `latency_samples`（= 31，过采样往返）**加** `modulation_latency_samples`
+  （调制中心延迟，未武装时为 0）：离线 `track_latencies` 经 `tape_latency_frames` 读两者之和
+  （逐台求和），**这个和只用于离线补偿，⛔ 不回写模型声明**（ADR-0078）。**实时不补这笔延迟**：
+  实时执行饱和但不补 31 帧／调制中心延迟；实时计划只认模型声明（磁带声明为 0），离线推导的
+  延迟绝不漏进实时计划（判据 `derived_offline_latencies_do_not_leak_into_the_realtime_plan`，
+  见 `snapshot.rs`）。
+- MCP 描述（`effect_params.rs` 的 TAPE 组 summary）必须写明 31 采样、wow/flutter 另加调制中心
+  延迟，以及「离线 `track_latencies` 推导、实时执行但不补、不写 `latency_samples` 声明」这一条，
   与器件实现同值（⛔ 描述与实现各写一套会漂移）。
 
 ### 4. 旧工程逐位不变

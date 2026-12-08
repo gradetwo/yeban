@@ -3760,8 +3760,10 @@ mod tests {
         assert_eq!(snapshot.channels(), 2);
     }
 
-    /// 判据 (i)：**延迟的唯一来源是模型的 `DeviceDefinition::latency_samples`**
-    /// [ARCH-PDC-001]，`yeban-engine` 不再自造第二个事实源。
+    /// 判据 (i)：**实时计划只认模型声明**——`DeviceDefinition::latency_samples`
+    /// 是实时 PDC 的唯一事实源 [ARCH-PDC-001]；内置磁带/削波的延迟由离线
+    /// `yeban-render::render::track_latencies` 在累加处推导（ADR-0078），实时
+    /// 引擎不自造第二个事实源，也不会把离线推导漏进实时计划。
     ///
     /// 构造两条并联支路：`heavy` 的设备链有 32 采样延迟，`light` 没有；
     /// PDC 必须把 `light` 补 32 采样，`heavy` 补 0。
