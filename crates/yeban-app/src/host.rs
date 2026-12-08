@@ -621,34 +621,27 @@ fn install_window_height_signal(ui: &MainWindow) {
 }
 
 /// `TimelineBlockData` 内嵌 `waveform_peaks: ModelRc<f32>`，`ModelRc` 的
-fn timeline_blocks_equal(current: &ModelRc<TimelineBlockData>, next: &[TimelineBlockData]) -> bool {
+fn timeline_block_equal(a: &TimelineBlockData, b: &TimelineBlockData) -> bool {
     use slint::Model as _;
-    if current.row_count() != next.len() {
-        return false;
-    }
-    (0..next.len()).all(|i| {
-        let a = some_or_return!(current.row_data(i), false);
-        let b = some_or_return!(next.get(i), false);
-        a.track_id == b.track_id
-            && a.clip_ulid == b.clip_ulid
-            && a.label == b.label
-            && a.start_px == b.start_px
-            && a.width_px == b.width_px
-            && a.is_audio == b.is_audio
-            && a.gain_label == b.gain_label
-            && a.color == b.color
-            && a.base_color == b.base_color
-            && a.text_color == b.text_color
-            && a.guide_color == b.guide_color
-            && a.marker_color == b.marker_color
-            && a.fade_color == b.fade_color
-            && a.note_count == b.note_count
-            && a.fade_in_ticks == b.fade_in_ticks
-            && a.fade_out_ticks == b.fade_out_ticks
-            && a.waveform_peaks.row_count() == b.waveform_peaks.row_count()
-            && (0..b.waveform_peaks.row_count())
-                .all(|j| a.waveform_peaks.row_data(j) == b.waveform_peaks.row_data(j))
-    })
+    a.track_id == b.track_id
+        && a.clip_ulid == b.clip_ulid
+        && a.label == b.label
+        && a.start_px == b.start_px
+        && a.width_px == b.width_px
+        && a.is_audio == b.is_audio
+        && a.gain_label == b.gain_label
+        && a.color == b.color
+        && a.base_color == b.base_color
+        && a.text_color == b.text_color
+        && a.guide_color == b.guide_color
+        && a.marker_color == b.marker_color
+        && a.fade_color == b.fade_color
+        && a.note_count == b.note_count
+        && a.fade_in_ticks == b.fade_in_ticks
+        && a.fade_out_ticks == b.fade_out_ticks
+        && a.waveform_peaks.row_count() == b.waveform_peaks.row_count()
+        && (0..b.waveform_peaks.row_count())
+            .all(|j| a.waveform_peaks.row_data(j) == b.waveform_peaks.row_data(j))
 }
 
 /// T-FIX-1019：写前逐行 diff。`apply_view` 的稳定数组只有在内容真变时才换
@@ -1354,7 +1347,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
     }
     let next_blocks = view_to_timeline_blocks(view);
-    if !timeline_blocks_equal(&ui.get_timeline_blocks(), &next_blocks) {
+    if !update_model_in_place(
+        &ui.get_timeline_blocks(),
+        &next_blocks,
+        timeline_block_equal,
+        Clone::clone,
+    ) {
         ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
     }
     refresh_timeline_block_selected(ui);
@@ -7894,10 +7892,13 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
 
     on_ui!(ui, on_sidechain_cycle, weak, port, move || {
         let ui = try_upgrade_ui!(weak);
-        let project = port.project();
-        let display = display_track(&ui, &project);
-        let track = some_or_return!(display);
-        let ops = crate::bridge::sidechain_cycle_ops(&project, track.id);
+        let ops = some_or_return!(
+            port.with_project(|project| {
+                let track = display_track(&ui, project)?;
+                Some(crate::bridge::sidechain_cycle_ops(project, track.id))
+            })
+            .flatten()
+        );
         if !ops.is_empty()
             && port
                 .commit_ops(now_ms(), "cycle sidechain key source", ops)
@@ -7909,10 +7910,13 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
 
     on_ui!(ui, on_compressor_cycle_ratio, weak, port, move || {
         let ui = try_upgrade_ui!(weak);
-        let project = port.project();
-        let display = display_track(&ui, &project);
-        let track = some_or_return!(display);
-        let ops = crate::bridge::compressor_cycle_ratio_ops(&project, track.id);
+        let ops = some_or_return!(
+            port.with_project(|project| {
+                let track = display_track(&ui, project)?;
+                Some(crate::bridge::compressor_cycle_ratio_ops(project, track.id))
+            })
+            .flatten()
+        );
         if !ops.is_empty()
             && port
                 .commit_ops(now_ms(), "cycle compressor ratio", ops)
@@ -15662,7 +15666,7 @@ impl PortOpenProject {
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);
         crate::dirty_guard::mark_saved(self.port.display().head);
-        remember_saved_project(&self.port.project());
+        self.port.with_project(remember_saved_project);
         crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
         apply_opened_project_save_status(ui, source_path);
         reset_plugin_panel_for_project_switch(ui);
@@ -25621,7 +25625,20 @@ fn refresh_drum_pattern(ui: &MainWindow, port: &UndoPort, clip_id: EntityId) -> 
             steps: slint::ModelRc::new(slint::VecModel::from(row.steps)),
         })
         .collect();
-    ui.set_drum_pattern_rows(slint::ModelRc::new(slint::VecModel::from(ui_rows)));
+    if !update_model_in_place(
+        &ui.get_drum_pattern_rows(),
+        &ui_rows,
+        |a, b| {
+            use slint::Model as _;
+            a.gm_key == b.gm_key
+                && a.label == b.label
+                && a.steps.row_count() == b.steps.row_count()
+                && (0..b.steps.row_count()).all(|j| a.steps.row_data(j) == b.steps.row_data(j))
+        },
+        Clone::clone,
+    ) {
+        ui.set_drum_pattern_rows(slint::ModelRc::new(slint::VecModel::from(ui_rows)));
+    }
     ui.set_drum_pattern_summary(
         format!("{} · {}", preset.name_zh, preset.drum_loop(role).name_zh).into(),
     );
@@ -30525,11 +30542,12 @@ fn apply_action(
             let ids: Vec<slint::SharedString> =
                 visible.ulids.iter().map(|id| id.as_str().into()).collect();
             let count = i32::try_from(ids.len()).unwrap_or(i32::MAX);
-            let selected: Vec<String> = visible.ulids.clone();
-            let flags = crate::input::flags_for_ids(&selected, &visible.ulids);
+            let flags = vec![true; visible.ulids.len()];
             ui.set_selected_note_count(count);
             ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(ids)));
-            ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
             publish_status_bar(ui, &view);
             true
         }
@@ -33086,7 +33104,9 @@ fn install_roll_click(
             };
             ui.set_selected_note_count(selected_count);
             ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(selected_ids)));
-            ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(note_flags)));
+            if !update_bool_model_in_place(&ui.get_note_selected(), &note_flags) {
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(note_flags)));
+            }
             publish_status_bar(&ui, view);
             let channel_status = if selected_count == 1 {
                 use slint::Model as _;
