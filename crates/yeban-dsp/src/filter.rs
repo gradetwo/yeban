@@ -285,9 +285,48 @@ impl LadderFilter {
         if self.state == [0.0; 4] && buffer.iter().all(|&s| s.to_bits() == 0) {
             return;
         }
+        let g = self.coeff;
+        let one_minus_g = 1.0 - g;
+        let g2 = g * g;
+        let g3 = g2 * g;
+        let g4 = g3 * g;
+        let feedback = self.feedback;
+        let inv_denom = 1.0 / (1.0 + feedback * g4);
+        let drive = self.drive;
+        let makeup = self.makeup;
+        let drive_active = drive > 1.0001;
+        let mut st = self.state;
         for sample in buffer.iter_mut() {
-            *sample = self.process(*sample);
+            let input = finite_or_zero(*sample);
+            let x = if drive_active {
+                pade_saturate(input * drive) * makeup
+            } else {
+                input
+            };
+            let b0 = one_minus_g * st[0];
+            let b1 = one_minus_g * st[1];
+            let b2 = one_minus_g * st[2];
+            let b3 = one_minus_g * st[3];
+            let state_sum = g3 * b0 + g2 * b1 + g * b2 + b3;
+            let u = (x - feedback * state_sum) * inv_denom;
+            let y0 = g * u + b0;
+            st[0] = 2.0 * y0 - st[0];
+            let y1 = g * y0 + b1;
+            st[1] = 2.0 * y1 - st[1];
+            let y2 = g * y1 + b2;
+            st[2] = 2.0 * y2 - st[2];
+            let y3 = g * y2 + b3;
+            st[3] = 2.0 * y3 - st[3];
+            if st[0].abs() < DENORMAL_FLOOR
+                && st[1].abs() < DENORMAL_FLOOR
+                && st[2].abs() < DENORMAL_FLOOR
+                && st[3].abs() < DENORMAL_FLOOR
+            {
+                st = [0.0; 4];
+            }
+            *sample = bounded_saturate(y3) * PASSBAND_TRIM;
         }
+        self.state = st;
     }
 
     /// 四级状态全部进入次正规数区间之前主动归零 [ARCH-RT-003]。
