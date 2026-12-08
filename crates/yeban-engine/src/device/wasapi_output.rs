@@ -1111,30 +1111,3 @@ enum Control {
     Continue,
     Stop,
 }
-
-/// **测试用**：停再启 `audiosrv`，返回这次重启本身花了多久。
-#[cfg(test)]
-#[allow(dead_code)]
-pub(super) fn restart_audio_service_for_tests() -> Result<Duration, String> {
-    const SCRIPT: &str = "Stop-Service audiosrv -Force -ErrorAction Stop; \
-         $deadline = (Get-Date).AddSeconds(20); \
-         while ((Get-Service audiosrv).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) { \
-           Start-Sleep -Milliseconds 100 }; \
-         Start-Sleep -Milliseconds 500; \
-         Start-Service audiosrv -ErrorAction Stop";
-    let began = std::time::Instant::now();
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-        .output()
-        .map_err(|error| format!("起不了 powershell：{error}"))?;
-    let elapsed = began.elapsed();
-    if !output.status.success() {
-        return Err(format!(
-            "重启 audiosrv 失败（退出码 {:?}，需要管理员权限）：{}{}",
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(elapsed)
-}
