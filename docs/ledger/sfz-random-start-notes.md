@@ -7,12 +7,13 @@
 
 ---
 
-## §1 语料普查（2026-11-16 实测）
+## §1 语料普查（2026-11-16 实测；2026-12-07 分母复算）
 
-**指标**：`git ls-files -z` 里 `.sfz` 结尾的文件。⚠ 分母有两档：**1 399** 是仓库内
-全部追踪的 `.sfz`，其中 **1 398** 份在 `assets/samples/**`（`find` 读数），另 **1** 份是
-测试夹具 `crates/yeban-app/tests/fixtures/sampler_c1.sfz`（本文件的下表都用 1 398 的语料面
-口径，夹具不含本表任何 opcode）。逐文件剥 `//` 行注释与 `/* */` 块后，用
+**指标**：`git ls-files -z` 里 `.sfz` 结尾的文件。⚠ 分母有两档：**1 398** 是仓库内
+全部追踪的 `.sfz`，其中 **1 397** 份在 `assets/samples/**`（`find` 读数），另 **1** 份是
+测试夹具 `crates/yeban-app/tests/fixtures/sampler_c1.sfz`（本文件的下表都用 1 397 的语料面
+口径，夹具不含本表任何 opcode；`tests/corpus_random_families.rs::c1_…` 已断言 1_397）。
+逐文件剥 `//` 行注释与 `/* */` 块后，用
 `(?:^|[\s])([A-Za-z_][A-Za-z_0-9]*)\s*=` 取 opcode 名；命令是**一次性探针**
 （`python3 -B`，未入库）。单位：**文件数**（至少出现一次）与**出现次数**。
 
@@ -20,15 +21,15 @@
 | :--- | ---: | ---: | :--- |
 | `offset_random` | **79** | **4 901** | ⭐ **本片落地**（解析 → 摊平 → 两条有触发身份的路） |
 | `amp_random` | **2** | **19** | ⭐ **本片落地**（同上） |
-| `rt_decay` | 5 | 22 | ⛔ 未实现（需要"按键按住时长"的会话状态） |
-| `eq1_freq` / `eq1_bw` | 33 / 33 | 33 / 33 | ⛔ 未实现（三段 EQ，需要 biquad 链） |
-| `eq1_gain` | 11 | 11 | ⛔ 未实现 |
-| `fil2_type` | 24 | 47 | ⛔ 未实现（第二滤波器） |
-| `eg06_*`（`eg06_time1_oncc109` 为首） | 23 | — | ⛔ 未实现（ARIA 多段 EG #6） |
+| `rt_decay` | 5 | 22 | ⭐ **已实现**（释放路径按按住时长乘 `rt_decay_gain`；`rt_decay_held_frames` 记 note-on 帧） |
+| `eq1_freq` / `eq1_bw` | 33 / 33 | 33 / 33 | ⭐ **已实现**（三段 `ThreeBandEq`，静态 ＋ `_onccN` / `_curveccN` / `vel2`） |
+| `eq1_gain` | 11 | 11 | ⭐ **已实现**（同上，增益调制进同一份 `EqBand::reading`） |
+| `fil2_type` | 24 | 47 | ⭐ **已实现**（`PreparedRegion::voice_filter2` ＋ 逐声部第二只 `VoiceFilter`） |
+| `eg06_*`（`eg06_time1_oncc109` 为首） | **46** | **1 726** | ◐ **部分实现**（`pitch_eg::PitchEg` 读 `level0`/`level1`/`time1`/`pitch_onccY`；`time0`/`level2`/`time2`/`sustain`/`curvecc` 仍忽略） |
 | `var01_*` | 6 | — | ⛔ 未实现（ARIA 变量） |
-| `width` | 11 | 19 | ⛔ 未实现（立体声宽度；⚠ 引擎 SFZ 支路是**单声道**累加，见 §6） |
-| `set_hdcc10` | 10 | 10 | ⛔ 未实现（14 位 CC；需要 >127 的 CC 域） |
-| `off_shape` | 8 | 8 | ⛔ 未实现（关断曲线） |
+| `width` | 11 | 26 | ⭐ **已实现**（仅分声道 `render_into_stereo_with_probes` 源侧；单声道路逐位不变，见 §6） |
+| `set_hdcc10` | 10 | 10 | ◐ **解析已实现**（`<control>` 的 ARIA 浮点→7 位初值；运行期 CC 域仍 `u8`，无 14 位 CC） |
+| `off_shape` | 8 | 8 | ⭐ **已实现**（`off_curve` `-1`/`-2`/`0`/`1`/`2` 五族进 `FadeRamp`，见 §6） |
 | `bend_smooth` | 2 | 2 | ⛔ 未实现 |
 
 > ⚠ 这张表**只列本片实测过的名字**。`lfo0N_*` / `fil_type` / `ampeg_*` /
@@ -112,7 +113,7 @@ Accordion HN tuned.sfz:51` 的 `<group>` 段写 `amp_random=-6`（1 处 / 1 文�
 | R6 | `has_rand` 三族各自为真、都没有为假 | `has_rand()` |
 | R7 | 位移进循环窗口后**回绕**（规范页把"loop 样本从随机起点起播"列为用途） | 首帧 == 回绕点的采样值，离线同身份逐位相同 |
 
-`yeban-sfz` 侧另有**常驻语料判据** `tests/corpus_random_families.rs`（C1：1 398 份语料里
+`yeban-sfz` 侧另有**常驻语料判据** `tests/corpus_random_families.rs`（C1：1 397 份语料里
 **没有任何**文件因为这两个 opcode 解析失败；C2：accordion 文件的组级 `amp_random=-6`
 与 `offset_random=10` 真的继承到末区域），以及四条单元判据（`playback.rs`）：单极区间与 `rand < 1` 的边界
 （`0.999999 × 1000 ⇒ 999`）、`NaN` 退化为 0、位移越界 ⇒ `None`、`amp_random` 的
@@ -120,24 +121,37 @@ Accordion HN tuned.sfz:51` 的 `<group>` 段写 `amp_random=-6`（1 处 / 1 文�
 
 ---
 
-## §6 仍未做（下一片的候选，按语料面排序）
+## §6 各族状态（2026-12-07 复核；剩余缺口按语料面排序）
 
-1. `rt_decay`（5 文件 / 22 处）：`trigger=release` 的音量随"按键按住时长"每秒钟衰减
-   `rt_decay` dB。需要**每键 note-on 帧**这份会话状态（池里现无；`note_start[16]` 是
-   逐声部的弯音原点，⛔ 不能顶替）。
-2. `eq1_*` / `eq2_*` / `eq3_*`（33 / 2 / 2 文件）：三段 EQ。`yeban-dsp` 有 biquad
-   原语（`voice_filter` / `shaping`），但 SFZ 声部的滤波器链**只有一只** `VoiceFilter`
-   ⇒ 需要每声部的 EQ 状态（会动 `SfzVoicePool` 的尺寸基线）。
-3. `fil2_*`（24 文件 / 47 处）：第二滤波器 —— 同上，需要第二只滤波器状态。
-4. `eg06_*`（23 文件）：ARIA 的 `egN` 多段包络；本仓现只有 `ampeg` / `fileg` /
-   `pitcheg` 三套，`egN` 的段数与电平表是**新子系统**。
-5. `width` / `width_onccN`（11 / 5 文件）：⚠ 引擎的 SFZ 支路把声部**累加成单声道**
-   （`render_track(..., out: &mut [f32])`）⇒ 宽度没有落点；接入前需要一次立体声
-   声部路径的裁决，⛔ 不要先做半个宽度。
-6. `set_hdccN`（10 文件）：14 位 CC；本仓 CC 探针的域是 `u8`（`Fn(u8) -> u8`）⇒
-   需要新的 CC 域，属于架构单。
-7. `off_shape`（8 文件）：`off_mode` 关断的曲线；现有实现是**指数**淡出（`STEAL_FADE_FLOOR`），
-   与规范可选的曲线词汇要逐条对表。
+1. `rt_decay`（5 文件 / 22 处）：⭐ **已实现**。`PreparedRegion::rt_decay` ＋
+   唯一算术 `rt_decay_gain`（`sfz_instrument.rs:5670`）；声部在 note-on 记
+   `rt_decay_held_frames`（`sfz_instrument.rs:2553`），释放触发时按
+   `10 ^ (−(dB × 按住秒数) / 20)` 乘进释放声部（`sfz_instrument.rs:3122-3137`）。
+   `rt_decayN` / “对应 attack region”仍未做（模块头 `sfz_instrument.rs:893-913` 登记）。
+2. `eq1_*` / `eq2_*` / `eq3_*`（33 / 2 / 2 文件）：⭐ **已实现**。解析层
+   `EQ_FREQ_KEYS` / `EQ_BW_KEYS` / `EQ_GAIN_KEYS`（`yeban-sfz/src/instrument.rs:3799-3803`）
+   与 `EqBand::reading`（静态 ＋ `_onccN` / `_curveccN` / `vel2`）；引擎侧
+   `eq_dsp_bands_from`（`sfz_instrument.rs:9597`）配 `ThreeBandEq`，逐样本
+   `filter2.process(filter.process(...))` 之后 `eq.process(...)`（`:10365`）。
+3. `fil2_*`（24 文件 / 47 处）：⭐ **已实现**。`PreparedRegion::voice_filter2`
+   （`sfz_instrument.rs:5947`）＋ 逐声部 `filters2`；离线/实时两条路都按
+   `filter2.process(filter.process(...))` 串联（`:10365` / `:12804-12839`）。
+4. `eg06_*`（46 文件 / 1 726 处）：◐ **部分实现**。`yeban-sfz/src/pitch_eg.rs` 的
+   `PitchEg` 已消费 `eg06_level0` / `level1` / `time1` / `pitch_onccY`（两位编号
+   `eg6_*` 与 `eg06_*` 同一编号），并接进 `pitcheg` 支路；⛔ `time0` / `level2` /
+   `time2` / `sustain` / `curvecc` 仍被**逐名忽略**（`pitch_eg.rs:47-58` 的已知偏差表）。
+5. `width` / `width_onccN`（11 / **10** 文件；`width_oncc` 18 处）：⭐ **已实现**，
+   但**只在分声道路径**。`PreparedRegion::width_with_cc`（`sfz_instrument.rs:6847`）
+   在 `render_into_stereo_with_probes` 里与 `apply_stereo_width_position` 一次算完
+   （`:12602`）；`SynthEngine::render_track` 的单声道旧入口 ⛔ **不施加**，保持逐位不变
+   （`:1022-1023`）。要全轨都用宽度，需走 `render_track_stereo`。
+6. `set_hdccN`（10 文件）：◐ **解析已实现，运行期仍缺 14 位域**。`<control>` 段的
+   `set_hdccN` / `set_realccN` 已按 ARIA 浮点 `0..=1` 四舍五入进 7 位初值
+   （`yeban-sfz/src/control.rs:142-150`、`parse_set_hdcc_name` `:292`、`set_hdcc_declaration` `:322`）；
+   但引擎 CC 探针仍是 `Fn(u8) -> u8`，⛔ 没有 `0..=16383` 的 14 位 CC 域。属架构单。
+7. `off_shape`（8 文件）：⭐ **已实现**（stage 29）。`off_curve` `-1`/`-2`/`0`（`x^n`，
+   `n` ＝ `off_shape`）/`1`（`n^x`）/`2`（对数）五族全部进 `FadeRamp`
+   （`sfz_instrument.rs:289-291`）；曲线在触发期折成 `FADE_KNOTS` 段折线，逐帧只剩一次乘加。
 8. `var01_*`（6 文件）/ `bend_smooth`（2 文件）：面小、语义跨播放器不一致，先登记。
    ⭐ **2026-12-01 追加（T-FIX-2003212）**：已改为**明确不支持**的响亮登记
    （`Warning::UnsupportedOpcode`），⛔ 不再落 generic `UnknownOpcode`；
