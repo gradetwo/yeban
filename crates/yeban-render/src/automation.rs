@@ -275,7 +275,7 @@ pub fn macro_cascade_offset_at(
     target: &AutomationTarget,
     tick: u64,
 ) -> (f32, bool) {
-    let cascade = MacroCascade::for_target(project, target);
+    let mut cascade = MacroCascade::for_target(project, target);
     (cascade.offset_at(tick), cascade.has_sources())
 }
 
