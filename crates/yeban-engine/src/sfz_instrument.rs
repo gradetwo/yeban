@@ -3493,9 +3493,7 @@ impl Filter2Modulation {
             // cutoff2 缺失 ⇒ 第二级 bypass；解析层已发 Warning，这里明确不生效。
             return Self::NONE;
         };
-        let Some(probe) = cc else {
-            return Self::NONE;
-        };
+        let probe = some_or_return!(cc, Self::NONE);
         let mods = region.cc_modulations();
         if !mods
             .iter()
@@ -3529,12 +3527,8 @@ impl Filter2Modulation {
         velocity: u8,
         cc: Option<&dyn Fn(u8) -> u8>,
     ) -> Self {
-        let Some(base_hz) = region.filter_cutoff2(note, velocity) else {
-            return Self::NONE;
-        };
-        let Some(probe) = cc else {
-            return Self::NONE;
-        };
+        let base_hz = some_or_return!(region.filter_cutoff2(note, velocity), Self::NONE);
+        let probe = some_or_return!(cc, Self::NONE);
         if !baked
             .iter()
             .any(|m| matches!(m.target, ModTarget::Cutoff2 | ModTarget::Resonance2))
@@ -4339,9 +4333,7 @@ pub fn eg_run_from_with_cc(
     baked: &[BakedCcMod],
     probe: Option<&dyn Fn(u8) -> u8>,
 ) -> Option<EgRun> {
-    let Some(probe) = probe else {
-        return eg_run_from(def, velocity, engine_hz);
-    };
+    let probe = some_or_return!(probe, eg_run_from(def, velocity, engine_hz));
     // 单族表的首项定族（`read_eg` 已按族过滤；表空时目标无关 —— 区域表里
     // 也就没有本族项，占位 `Fileg` 匹配不到任何项）。
     let pitcheg = matches!(
@@ -5759,9 +5751,7 @@ impl PreparedRegion {
         if self.cc_gate_count == 0 {
             return true;
         }
-        let Some(probe) = cc else {
-            return false;
-        };
+        let probe = some_or_return!(cc, false);
         let active = &self.cc_gates[..usize::from(self.cc_gate_count)];
         active
             .iter()
@@ -5945,9 +5935,7 @@ impl PreparedRegion {
     /// 触发期/提升期调用（每声部一次），⛔ 不进逐样本路径。
     #[must_use]
     pub fn voice_filter(&self, sample_rate: f32, note: u8, velocity: u8) -> VoiceFilter {
-        let Some(hz) = self.base_cutoff_hz(note, velocity) else {
-            return VoiceFilter::BYPASSED;
-        };
+        let hz = some_or_return!(self.base_cutoff_hz(note, velocity), VoiceFilter::BYPASSED);
         configured_voice_filter(
             self.fil_type,
             hz,
@@ -5961,16 +5949,17 @@ impl PreparedRegion {
     /// [`VoiceFilter::BYPASSED`]（逐位直通，⛔ 不因 `fil2_type` 出现就启用）。
     #[must_use]
     pub fn voice_filter2(&self, sample_rate: f32, note: u8, velocity: u8) -> VoiceFilter {
-        let Some(hz) = yeban_sfz::playback::filter_cutoff2_hz(
-            self.cutoff2,
-            self.fil2_keytrack,
-            self.fil2_keycenter,
-            self.fil2_veltrack,
-            note,
-            velocity,
-        ) else {
-            return VoiceFilter::BYPASSED;
-        };
+        let hz = some_or_return!(
+            yeban_sfz::playback::filter_cutoff2_hz(
+                self.cutoff2,
+                self.fil2_keytrack,
+                self.fil2_keycenter,
+                self.fil2_veltrack,
+                note,
+                velocity,
+            ),
+            VoiceFilter::BYPASSED
+        );
         configured_voice_filter(
             self.fil2_type,
             hz,
@@ -6035,9 +6024,7 @@ impl PreparedRegion {
         cc: Option<&dyn Fn(u8) -> u8>,
         vars: &[BakedVariableMod],
     ) -> f32 {
-        let Some(base) = self.base_cutoff_hz(note, velocity) else {
-            return 0.0;
-        };
+        let base = some_or_return!(self.base_cutoff_hz(note, velocity), 0.0);
         let probe = match cc {
             Some(probe) => probe,
             None => return 0.0,
@@ -6073,12 +6060,8 @@ impl PreparedRegion {
         velocity: u8,
         cc: Option<&dyn Fn(u8) -> u8>,
     ) -> f32 {
-        let Some(base) = self.base_cutoff2_hz(note, velocity) else {
-            return 0.0;
-        };
-        let Some(probe) = cc else {
-            return 0.0;
-        };
+        let base = some_or_return!(self.base_cutoff2_hz(note, velocity), 0.0);
+        let probe = some_or_return!(cc, 0.0);
         yeban_sfz::modulation::cutoff2_hz_with_baked(base, self.cc_modulations(), Some(probe))
             - base
     }
@@ -6094,9 +6077,7 @@ impl PreparedRegion {
         if self.base_cutoff2_hz(note, velocity).is_none() {
             return 0.0;
         }
-        let Some(probe) = cc else {
-            return 0.0;
-        };
+        let probe = some_or_return!(cc, 0.0);
         let base = self.resonance2;
         yeban_sfz::modulation::cc_value_with_baked(
             base,
@@ -6120,9 +6101,7 @@ impl PreparedRegion {
     ///   `yeban-dsp` 的 `VoiceFilter::retune` 再钳进规范域 `0..=40`。
     #[must_use]
     pub fn resonance_cc_delta_db(&self, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
-        let Some(probe) = cc else {
-            return 0.0;
-        };
+        let probe = some_or_return!(cc, 0.0);
         let base = self.resonance;
         yeban_sfz::modulation::cc_value_with_baked(
             base,
@@ -6919,9 +6898,7 @@ impl PreparedRegion {
         probe: Option<&dyn Fn(u8) -> u8>,
     ) -> (f32, usize) {
         let base = self.ampeg_base(param);
-        let Some(probe) = probe else {
-            return (base, 0);
-        };
+        let probe = some_or_return!(probe, (base, 0));
         cc_value_with_baked(base, ModTarget::Ampeg(param), self.cc_modulations(), probe)
     }
 
@@ -8026,9 +8003,7 @@ impl PreparedSfz {
         velocity: u8,
         cc: Option<&dyn Fn(u8) -> u8>,
     ) -> f32 {
-        let Some(region) = self.regions.get(index) else {
-            return 0.0;
-        };
+        let region = some_or_return!(self.regions.get(index), 0.0);
         region.cutoff_cc_delta_hz_with_vars(note, velocity, cc, self.region_var_mods(region))
     }
 
@@ -8431,9 +8406,7 @@ impl PreparedSfz {
             if !region.trigger.held_notes_ok(Some(0)) {
                 continue;
             }
-            let Some(sample) = self.sample(region.sample_index) else {
-                continue;
-            };
+            let sample = some_or_continue!(self.sample(region.sample_index));
             let pcm = sample.pcm();
             // ⭐⭐ `tune` 调制（任务单 `#116`）：本函数的 `cc` 就是这一支输入 ——
             // `rate_per_note[n]` 已含**静态** `tune`，再乘 [`PreparedRegion::tune_ratio_with_cc`]
@@ -11857,9 +11830,7 @@ impl SfzVoicePool {
             }
             // ⭐ 缺样本（`NO_SAMPLE`）⇒ 与 `span_bounds() == None` **同径**：⛔ 不建声部
             // （引擎⛔ 不发明替代内容 —— 那是控制侧的决定；归属裁决见台账 R711 的 `needs-7`）。
-            let Some(sample) = plan.sample(region.sample_index) else {
-                continue;
-            };
+            let sample = some_or_continue!(plan.sample(region.sample_index));
             let pcm_len = sample.frames();
             // ⭐⭐ B8 轨级调律：触发期把轨偏移乘进基准步进（同一份换算；
             // `0.0` ⇒ 恰 `1.0` ⇒ 速率与接线前逐位相同）。乘子恒正 ⇒ 不改行进方向。
@@ -12074,9 +12045,7 @@ impl SfzVoicePool {
                 continue;
             }
             let region_index = usize::from(self.voices[index].region_index);
-            let Some(victim_region) = plan.regions().get(region_index) else {
-                continue;
-            };
+            let victim_region = some_or_continue!(plan.regions().get(region_index));
             if victim_region.group() != off_by || victim_region.ignores_note_off() {
                 continue;
             }
@@ -14918,9 +14887,7 @@ impl BusBank {
     ///
     /// 迟滞：同一槽的变化小于 `1/127`（一个 CC 步长）就不写 —— 判据 A03。
     fn tune(&mut self, cc: Option<&dyn Fn(u8) -> u8>) {
-        let Some(cc) = cc else {
-            return;
-        };
+        let cc = some_or_return!(cc);
         for index in 0..BUS_COUNT {
             let (Some(verb), Some(offset), Some(applied)) = (
                 self.verbs[index].as_mut(),
@@ -15004,9 +14971,7 @@ impl BusBank {
         let mut ordered: [usize; BUS_COUNT] = std::array::from_fn(|index| index);
         ordered.sort_by_key(|index| self.orders[*index]);
         for index in ordered {
-            let Some(reverb) = self.verbs[index].as_mut() else {
-                continue;
-            };
+            let reverb = some_or_continue!(self.verbs[index].as_mut());
             let dry = &mut self.dry[index];
             let wet = &mut self.wet[index];
             wet[..len].copy_from_slice(&dry[..len]);
@@ -15030,9 +14995,7 @@ impl BusBank {
         let mut ordered: [usize; BUS_COUNT] = std::array::from_fn(|index| index);
         ordered.sort_by_key(|index| self.orders[*index]);
         for index in ordered {
-            let Some(reverb) = self.verbs[index].as_mut() else {
-                continue;
-            };
+            let reverb = some_or_continue!(self.verbs[index].as_mut());
             let dry = &mut self.dry[index];
             let wet = &mut self.wet[index];
             wet[..len].copy_from_slice(&dry[..len]);
