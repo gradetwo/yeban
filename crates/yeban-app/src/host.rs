@@ -41792,16 +41792,6 @@ pub fn wire_aether_actions(
                 }
                 _ => {}
             }
-            let project = some_or_return!(port.try_project());
-            let tid = if id > 0 {
-                track_id_at(&ui, id - 1)
-                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
-                    .or_else(|| display_track(&ui, &project).map(|t| t.id))
-            } else {
-                display_track(&ui, &project).map(|t| t.id)
-            };
-            let tid = some_or_return!(tid.or_else(|| project.tracks.keys().next().copied()));
-            let track = some_or_return!(project.tracks.get(&tid));
             if let Some(path) = inst_str.strip_prefix("sfz:") {
                 let trimmed = path.trim();
                 if trimmed.is_empty() {
@@ -41811,16 +41801,33 @@ pub fn wire_aether_actions(
                     update_toast(&ui, msg);
                     return;
                 }
+                let Some((tid, old_sampler)) = port
+                    .with_project(|project| {
+                        let tid = if id > 0 {
+                            track_id_at(&ui, id - 1)
+                                .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                                .or_else(|| display_track(&ui, project).map(|t| t.id))
+                        } else {
+                            display_track(&ui, project).map(|t| t.id)
+                        }
+                        .or_else(|| project.tracks.keys().next().copied())?;
+                        let track = project.tracks.get(&tid)?;
+                        Some((tid, track.sampler.clone()))
+                    })
+                    .flatten()
+                else {
+                    return;
+                };
                 match crate::bridge::probe_instrument_samples(trimmed) {
                     crate::bridge::InstrumentSampleProbe::Installable { decoded_samples } => {
                         let stored = crate::samples::normalize_sampler_path_for_storage(trimmed);
                         let new_sampler = crate::bridge::sampler_binding_for_new_path(
-                            track.sampler.as_ref(),
+                            old_sampler.as_ref(),
                             stored,
                         );
                         let op = yeban_model::Op::SetTrackSampler {
                             track_id: tid,
-                            old_sampler: track.sampler.clone(),
+                            old_sampler,
                             new_sampler: Some(new_sampler),
                         };
                         if aether_commit(&ui, &port, vec![op], "aether: 更换 SFZ 音色") {
@@ -41833,26 +41840,26 @@ pub fn wire_aether_actions(
                             update_toast(&ui, msg);
                         }
                     }
-        crate::bridge::InstrumentSampleProbe::MissingSamples {
-            missing_files,
-            missing_sample_paths,
-            silent_regions,
-            ..
-        } => {
-            let msg = if missing_files > 0 {
-                format!(
-                    "[音色] {}",
-                    crate::bridge::instrument_missing_samples_status(
-                        inst_str,
+                    crate::bridge::InstrumentSampleProbe::MissingSamples {
                         missing_files,
-                        &missing_sample_paths,
-                    )
-                )
-            } else {
-                format!(
-                    "[音色] 拒绝加载 SFZ: 有 {silent_regions} 个区域没有样本 ({trimmed})—— 换一份 SFZ 重试"
-                )
-            };
+                        missing_sample_paths,
+                        silent_regions,
+                        ..
+                    } => {
+                        let msg = if missing_files > 0 {
+                            format!(
+                                "[音色] {}",
+                                crate::bridge::instrument_missing_samples_status(
+                                    inst_str,
+                                    missing_files,
+                                    &missing_sample_paths,
+                                )
+                            )
+                        } else {
+                            format!(
+                                "[音色] 拒绝加载 SFZ: 有 {silent_regions} 个区域没有样本 ({trimmed})—— 换一份 SFZ 重试"
+                            )
+                        };
                         ui.set_module_status(msg.clone().into());
                         ui.set_module_status_succeeded(false);
                         update_toast(&ui, msg);
@@ -41866,16 +41873,35 @@ pub fn wire_aether_actions(
                 }
                 return;
             }
-            let (name, ops) =
-                match crate::bridge::instrument_preset_ops(&project, tid, inst_str) {
-                    Ok(pair) => pair,
-                    Err(reason) => {
-                        update_toast(&ui, format!("[音色] {reason}"));
-                        return;
+            let Some((track_name, ops_res)) = port
+                .with_project(|project| {
+                    let tid = if id > 0 {
+                        track_id_at(&ui, id - 1)
+                            .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                            .or_else(|| display_track(&ui, project).map(|t| t.id))
+                    } else {
+                        display_track(&ui, project).map(|t| t.id)
                     }
-                };
+                    .or_else(|| project.tracks.keys().next().copied())?;
+                    let track = project.tracks.get(&tid)?;
+                    Some((
+                        track.name.clone(),
+                        crate::bridge::instrument_preset_ops(project, tid, inst_str),
+                    ))
+                })
+                .flatten()
+            else {
+                return;
+            };
+            let (name, ops) = match ops_res {
+                Ok(pair) => pair,
+                Err(reason) => {
+                    update_toast(&ui, format!("[音色] {reason}"));
+                    return;
+                }
+            };
             if aether_commit(&ui, &port, ops, &format!("aether: 音色 {name}")) {
-                update_toast(&ui, format!("[音色] 轨道“{}”已切换为 {name}", track.name));
+                update_toast(&ui, format!("[音色] 轨道“{}”已切换为 {name}", track_name));
             } else {
                 report_commit_rejected(&ui, CommitRejectionAction::Instrument);
             }
@@ -42647,22 +42673,40 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         move |row, step| {
             let ui = try_upgrade_ui!(w);
-            let project = some_or_return!(port.try_project());
             let start_tick = u64::try_from(step.max(0)).unwrap_or(0) * 240;
             let pitch = some_or_return!(piano_step_pitch(row));
-            let existing = if let Ok((track_id, fallback_clip_id)) =
-                resolve_roll_target(&ui, &project)
-            {
-                let track = project.tracks.get(&track_id);
-                let selected_clip = ui.get_selected_clip_ulid();
-                let preferred = Some(selected_clip.trim())
-                    .filter(|s| !s.is_empty())
-                    .and_then(|sel| {
+            let selected_track = selected_track_id(&ui);
+            let selected_clip = ui.get_selected_clip_ulid().to_string();
+            enum StepToggleAction<T> {
+                Delete(Vec<yeban_model::Op>),
+                Insert(T),
+            }
+            let Some(action) = port.with_project(|project| {
+                let existing = if let Ok((track_id, fallback_clip_id)) =
+                    resolve_roll_target(&ui, project)
+                {
+                    let track = project.tracks.get(&track_id);
+                    let preferred = Some(selected_clip.trim())
+                        .filter(|s| !s.is_empty())
+                        .and_then(|sel| {
+                            track.and_then(|t| {
+                                t.clips.values().find(|p| {
+                                    (p.id.to_canonical_string() == sel
+                                        || p.clip_id.to_canonical_string() == sel)
+                                        && start_tick >= p.start_tick
+                                        && start_tick
+                                            < p.start_tick.saturating_add(p.duration_ticks)
+                                        && matches!(
+                                            project.clip_pool.get(&p.clip_id).map(|e| &e.content),
+                                            Some(yeban_model::project::ClipContent::Midi { .. })
+                                        )
+                                })
+                            })
+                        });
+                    let covering = preferred.or_else(|| {
                         track.and_then(|t| {
                             t.clips.values().find(|p| {
-                                (p.id.to_canonical_string() == sel
-                                    || p.clip_id.to_canonical_string() == sel)
-                                    && start_tick >= p.start_tick
+                                start_tick >= p.start_tick
                                     && start_tick < p.start_tick.saturating_add(p.duration_ticks)
                                     && matches!(
                                         project.clip_pool.get(&p.clip_id).map(|e| &e.content),
@@ -42671,73 +42715,69 @@ pub fn wire_aether_actions(
                             })
                         })
                     });
-                let covering = preferred.or_else(|| {
-                    track.and_then(|t| {
-                        t.clips.values().find(|p| {
-                            start_tick >= p.start_tick
-                                && start_tick < p.start_tick.saturating_add(p.duration_ticks)
-                                && matches!(
-                                    project.clip_pool.get(&p.clip_id).map(|e| &e.content),
-                                    Some(yeban_model::project::ClipContent::Midi { .. })
-                                )
+                    let (target_clip_id, placement_start) = covering
+                        .map(|p| (p.clip_id, p.start_tick))
+                        .unwrap_or_else(|| {
+                            let fallback_start = track
+                                .and_then(|t| {
+                                    t.clips
+                                        .values()
+                                        .filter(|p| p.clip_id == fallback_clip_id)
+                                        .map(|p| p.start_tick)
+                                        .min()
+                                })
+                                .unwrap_or(0);
+                            (fallback_clip_id, fallback_start)
+                        });
+                    project
+                        .clip_pool
+                        .get(&target_clip_id)
+                        .and_then(|entry| match &entry.content {
+                            yeban_model::project::ClipContent::Midi { notes } => notes
+                                .values()
+                                .find(|n| {
+                                    placement_start.saturating_add(n.start_tick) == start_tick
+                                        && n.pitch == pitch
+                                })
+                                .cloned()
+                                .map(|note| (track_id, target_clip_id, note)),
+                            _ => None,
                         })
-                    })
-                });
-                let (target_clip_id, placement_start) = covering
-                    .map(|p| (p.clip_id, p.start_tick))
-                    .unwrap_or_else(|| {
-                        let fallback_start = track
-                            .and_then(|t| {
-                                t.clips
-                                    .values()
-                                    .filter(|p| p.clip_id == fallback_clip_id)
-                                    .map(|p| p.start_tick)
-                                    .min()
-                            })
-                            .unwrap_or(0);
-                        (fallback_clip_id, fallback_start)
-                    });
-                project
-                    .clip_pool
-                    .get(&target_clip_id)
-                    .and_then(|entry| match &entry.content {
-                        yeban_model::project::ClipContent::Midi { notes } => notes
-                            .values()
-                            .find(|n| {
-                                placement_start.saturating_add(n.start_tick) == start_tick
-                                    && n.pitch == pitch
-                            })
-                            .cloned()
-                            .map(|note| (track_id, target_clip_id, note)),
-                        _ => None,
-                    })
-            } else {
-                None
-            };
-            if let Some((track_id, clip_id, note)) = existing {
-                let op = yeban_model::Op::DeleteNote {
-                    track_id,
-                    clip_id,
-                    note_id: note.id,
-                    previous_note: note,
+                } else {
+                    None
                 };
-                if aether_commit(&ui, &port, vec![op], "aether: 步进格") {
-                    ui.set_roll_edit_status("".into());
+                if let Some((track_id, clip_id, note)) = existing {
+                    return StepToggleAction::Delete(vec![yeban_model::Op::DeleteNote {
+                        track_id,
+                        clip_id,
+                        note_id: note.id,
+                        previous_note: note,
+                    }]);
                 }
+                let note = yeban_model::MidiNote::new(
+                    yeban_model::EntityId::new(),
+                    start_tick,
+                    pitch,
+                    240,
+                );
+                StepToggleAction::Insert(build_roll_note_insert_ops(
+                    project,
+                    selected_track.as_deref(),
+                    Some(selected_clip.as_str()),
+                    note,
+                ))
+            }) else {
                 return;
-            }
-            let note =
-                yeban_model::MidiNote::new(yeban_model::EntityId::new(), start_tick, pitch, 240);
-            let selected_track = selected_track_id(&ui);
-            let selected_clip = ui.get_selected_clip_ulid().to_string();
-            let inserted = match build_roll_note_insert_ops(
-                &project,
-                selected_track.as_deref(),
-                Some(selected_clip.as_str()),
-                note,
-            ) {
-                Ok(inserted) => inserted,
-                Err(reason) => {
+            };
+            let inserted = match action {
+                StepToggleAction::Delete(ops) => {
+                    if aether_commit(&ui, &port, ops, "aether: 步进格") {
+                        ui.set_roll_edit_status("".into());
+                    }
+                    return;
+                }
+                StepToggleAction::Insert(Ok(inserted)) => inserted,
+                StepToggleAction::Insert(Err(reason)) => {
                     ui.set_roll_edit_status(reason.into());
                     update_toast(&ui, reason);
                     return;
