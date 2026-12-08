@@ -318,6 +318,7 @@ pub mod export_stems;
 // `--no-default-features` 构建里这个模块**不存在**；默认构建自 2026-11-12
 // 负责人裁决起含它（ADR-0072），产品二进制的依赖图随之包含 `yeban-mcp`。
 pub mod ui_latency;
+pub mod ui_scheduler;
 pub mod ui_timing;
 
 #[cfg(feature = "in-process-mcp")]

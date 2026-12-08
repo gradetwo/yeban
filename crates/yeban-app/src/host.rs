@@ -730,7 +730,7 @@ fn install_window_height_signal(ui: &MainWindow) {
     use std::rc::Rc;
 
     thread_local! {
-        static WINDOW_H_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+        static WINDOW_H_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
     }
 
     let weak = ui.as_weak();
@@ -747,7 +747,7 @@ fn install_window_height_signal(ui: &MainWindow) {
     push();
 
     let tick = Rc::clone(&push);
-    let timer = slint::Timer::default();
+    let timer = crate::ui_scheduler::UiTimer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(300),
@@ -2965,6 +2965,9 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let scroll_cache = Rc::clone(&scroll_cache);
         move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
+            // L-09：滚轮滚动是四条核心输入路径之一；从事件进回调到视觉更新完成
+            // （guard 在函数末尾 drop）都计入 ui_latency，供无头门禁断言 p95/p99。
+            let _input_latency = crate::ui_latency::InputResponseGuard::start("arrangement-wheel");
             let ui = upgrade_ui!(weak);
             if shift && alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
@@ -4581,6 +4584,9 @@ pub fn autosave_draft_tick(
     last_written: &std::rc::Rc<std::cell::RefCell<Option<String>>>,
     last_generation: &std::rc::Rc<std::cell::Cell<u64>>,
 ) -> DraftTick {
+    // L-09：自动保存一跳的输入到响应——从定时器触发到草稿写盘/回执落地，
+    // 统一计入 ui_latency；后台写盘本身异步，guard 只覆盖 UI 线程这一段。
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("autosave-draft");
     // ⭐ T-FIX-2003154：录音中**不写草稿** —— 与 `.recover` 旁挂
     // （`recovery.rs` 的 20 s 定时器）和手动保存（`refuse_save_while_recording`）
     // 同一口径：take 还在录音器里，资产池随时会变，此时抓的快照会和
@@ -4725,8 +4731,8 @@ pub fn wire_autosave_and_recovery(
     use std::rc::Rc;
 
     thread_local! {
-        static AUTOSAVE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
-        static AUTOSAVE_EVENTS_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+        static AUTOSAVE_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
+        static AUTOSAVE_EVENTS_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
     }
 
     // ⭐ T-FIX-2005072（返工 T-FIX-2005336；issue ISS-MX6HD6EH-3A16AA）：落点为空**不再早退**。
@@ -4902,7 +4908,7 @@ pub fn wire_autosave_and_recovery(
     let last_generation = Rc::new(std::cell::Cell::new(crate::autosave::save_generation()));
     // 心跳回传用的基线句柄必须在**第一个定时器闭包把它 move 走之前**克隆好。
     let heartbeat_written = Rc::clone(&last_written);
-    let timer = slint::Timer::default();
+    let timer = crate::ui_scheduler::UiTimer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(interval.secs),
@@ -4931,7 +4937,7 @@ pub fn wire_autosave_and_recovery(
     // 在 UI 线程上落地（⛔ 让工作线程直接摸 Slint 属性）。250 ms 的唤醒成本
     // 远小于被搬走的写盘重活，而且回执不必等到下一个 60 s 周期才出现。
     let weak = ui.as_weak();
-    let events_timer = slint::Timer::default();
+    let events_timer = crate::ui_scheduler::UiTimer::default();
     events_timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(250),
@@ -7224,7 +7230,7 @@ struct AudioPanelState {
     /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
     input_test: Option<Box<dyn crate::record_wav::InputSource + Send>>,
     /// 面板打开期间的 50 ms 定时器（抽输入电平 + 测试音收尾）。
-    timer: slint::Timer,
+    timer: crate::ui_scheduler::UiTimer,
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
@@ -7746,7 +7752,7 @@ struct InputMonitorRuntime {
     /// 最近一次打开输入设备失败的人话原因；成功即清空。
     probe_error: Option<String>,
     level: f32,
-    timer: slint::Timer,
+    timer: crate::ui_scheduler::UiTimer,
 }
 
 thread_local! {
@@ -7953,7 +7959,7 @@ pub fn wire_input_monitor(
         probe: None,
         probe_error: None,
         level: 0.0,
-        timer: slint::Timer::default(),
+        timer: crate::ui_scheduler::UiTimer::default(),
     }));
     INPUT_MONITOR_RUNTIME.with(|slot| {
         *slot.borrow_mut() = Some(Rc::clone(&runtime));
@@ -8150,7 +8156,7 @@ pub fn wire_audio_settings(
         sample_rates: Vec::new(),
         test_tone: None,
         input_test: None,
-        timer: slint::Timer::default(),
+        timer: crate::ui_scheduler::UiTimer::default(),
     }));
 
     // ------------------------------------------------------------ 打开 / 关闭
@@ -15079,7 +15085,7 @@ struct RecordControl {
     /// ⭐ T-FIX-748：进行中的预备拍会话（`None` ⇒ 不在预备拍里）。
     count_in_session: RefCell<Option<CountInSession>>,
     /// ⭐ T-FIX-748：预备拍边界轮询（25 ms；只在会话进行中启动）。
-    count_in_watch: slint::Timer,
+    count_in_watch: crate::ui_scheduler::UiTimer,
     /// ⭐ T-ISS-MX6IZQJT：**零预备拍**起录时由本组件启动的走带（`true` ⇒ 停录要还原）。
     /// 起录前就在播放 / 没有引擎端口 ⇒ `false`（⛔ 不动别人的走带状态）。
     record_transport: std::cell::Cell<bool>,
@@ -15104,7 +15110,7 @@ struct RecordControl {
     /// `poll_landing` 消费到 `try_take() == Some` 后才出队，⛔ 不在替换时 drop。
     pending_landing: std::cell::RefCell<std::collections::VecDeque<PendingLanding>>,
     /// ⭐ T-FIX-430：轮询 `pending_landing` 的 50 ms 定时器（只在有待落盘任务时启动）。
-    poll_timer: slint::Timer,
+    poll_timer: crate::ui_scheduler::UiTimer,
     /// ⭐ T-FIX-430：自身弱引用 —— 定时器回调需要在 `&self` 之外拿到 `Rc<RecordControl>`
     /// 才能调 [`Self::poll_landing`]；Weak 不增强引用计数，⛔ 不造成 self 循环引用。
     self_weak: std::cell::RefCell<std::rc::Weak<RecordControl>>,
@@ -15112,11 +15118,11 @@ struct RecordControl {
     /// [`Recorder::input_failure`](crate::record_wav::Recorder::input_failure)；
     /// 一旦工作线程判定“输入源连续 0 帧”，立刻走同一条 `stop_if_recording`
     /// （⛔ 不让用户手动按停止才发现录音已经断了）。
-    input_watchdog: std::cell::RefCell<Option<slint::Timer>>,
+    input_watchdog: std::cell::RefCell<Option<crate::ui_scheduler::UiTimer>>,
     /// ⭐ **T-FIX-1909**：100 ms live 状态轮询。录音中读
     /// [`Recorder::live_status`](crate::record_wav::Recorder::live_status)，
     /// 把预备拍剩余与缺口预警写进界面；⛔ 只读，不改变录音/停录路径。
-    live_timer: slint::Timer,
+    live_timer: crate::ui_scheduler::UiTimer,
     /// live 状态当前是否已经写进界面（空闲时不重复刷 7 个属性）。
     live_ui_active: std::cell::Cell<bool>,
 }
@@ -16412,7 +16418,7 @@ fn install_record_control(
         engine,
         // ⭐ T-FIX-748：起录时才建会话；此前不在预备拍里。
         count_in_session: RefCell::new(None),
-        count_in_watch: slint::Timer::default(),
+        count_in_watch: crate::ui_scheduler::UiTimer::default(),
         // ⭐ T-ISS-MX6IZQJT：起录时才可能启动走带；此前没有。
         record_transport: std::cell::Cell::new(false),
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
@@ -16422,10 +16428,10 @@ fn install_record_control(
         track_arms: std::cell::RefCell::new(track_arms),
         // ⭐ T-FIX-430：待落盘槽 + 轮询定时器 + 自弱引用（下面立刻填 self_weak）。
         pending_landing: std::cell::RefCell::new(std::collections::VecDeque::new()),
-        poll_timer: slint::Timer::default(),
+        poll_timer: crate::ui_scheduler::UiTimer::default(),
         self_weak: std::cell::RefCell::new(std::rc::Weak::new()),
         input_watchdog: std::cell::RefCell::new(None),
-        live_timer: slint::Timer::default(),
+        live_timer: crate::ui_scheduler::UiTimer::default(),
         live_ui_active: std::cell::Cell::new(false),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
@@ -16438,7 +16444,7 @@ fn install_record_control(
     // ⭐ T-FIX-508：UI 线程上的 500 ms 输入看门狗。回调只持 `Weak`，不把
     // `RecordControl` 自己的引用计数抬成环；`Timer` 存在 `control` 字段里保活，
     // 控制端口随 `wire_transport` 的局部 Rc 活到本次装配结束。
-    let watchdog = slint::Timer::default();
+    let watchdog = crate::ui_scheduler::UiTimer::default();
     let weak_control = Rc::downgrade(&control);
     watchdog.start(
         slint::TimerMode::Repeated,
@@ -24137,7 +24143,7 @@ fn wire_startup_chooser_with_scan(
             });
             // 100 ms 心跳：把后台结果搬进界面，搬完即停表。
             let weak = ui.as_weak();
-            let timer = Rc::new(slint::Timer::default());
+            let timer = Rc::new(crate::ui_scheduler::UiTimer::default());
             let timer_for_tick = Rc::clone(&timer);
             timer.start(
                 slint::TimerMode::Repeated,
@@ -24174,7 +24180,7 @@ fn wire_startup_chooser_with_scan(
         });
         // 100 ms 心跳：把后台结果搬进界面，搬完即停表。
         let weak = ui.as_weak();
-        let timer = Rc::new(slint::Timer::default());
+        let timer = Rc::new(crate::ui_scheduler::UiTimer::default());
         let timer_for_tick = Rc::clone(&timer);
         timer.start(
             slint::TimerMode::Repeated,
@@ -25039,7 +25045,7 @@ struct ActiveAudioImport {
     started_fingerprint: Option<String>,
     /// 拖入空态时成功后要顺手落一条片段；对话框导入为 `false`。
     place_after: bool,
-    timer: slint::Timer,
+    timer: crate::ui_scheduler::UiTimer,
 }
 
 /// 取消当前后台导入；`true` = 本来确实有一次在跑。
@@ -25312,7 +25318,7 @@ fn import_audio_path_with_placement(
         started,
         started_fingerprint,
         place_after,
-        timer: slint::Timer::default(),
+        timer: crate::ui_scheduler::UiTimer::default(),
     }));
     let tick_weak = ui.as_weak();
     let tick_state = Rc::downgrade(&state);
@@ -27612,34 +27618,43 @@ pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str 
 /// 渲染 25–30 秒期间，每 2 秒经事件循环把 `module-status-text` 刷新成
 /// 「正在导出 WAV…（已进行 N 秒）· 目标」，让用户看得出导出仍在推进；只改
 /// 人话行，⛔ 不碰 `module-status` 结构化回执（保持 start 的 in-progress），
-/// 也不碰终局写点。渲染结束由调用方 `stop.store(true)` 后 `join` 收尾，
+/// 也不碰终局写点。渲染结束由调用方 `stop()` 后 `join` 收尾，
 /// 保证终局人话行不被 ticker 覆盖。窗口升级失败（无事件循环代理）时静默退出，
 /// ⛔ 不影响导出本身。
 fn spawn_wav_progress_ticker(
     weak: slint::Weak<MainWindow>,
     target: std::path::PathBuf,
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    stop: std::sync::Arc<ProgressStop>,
     progress: std::sync::Arc<crate::export_wav::WavRenderProgress>,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        // ⭐ T-FIX-2005386：取消/终局必须**即时**收手，⛔ 不能让一次 2s 的 sleep
-        // 把 worker 的 `stop + join` 再拖满 2s（用户点「取消导出并关闭」后仍看到
-        // 「导出中」，误以为后台渲染没停）。这里用 50ms 粒度等 stop，只有累计
-        // 满 2s 才刷一次「已进行 N 秒」人话行 ⇒ 进度文案节奏不变、取消延迟 ≤50ms。
-        let poll = std::time::Duration::from_millis(50);
+        // L-09：渲染线程完成时用 Condvar 唤醒本线程，而不是每 50 ms 轮询一次
+        // AtomicBool。取消/终局仍然即时收手（`ProgressStop::stop` 立即 notify），
+        // 后台等待不再产生固定 20 Hz 的唤醒。
         let tick = std::time::Duration::from_secs(2);
         let mut elapsed = 0u64;
-        let mut waited = std::time::Duration::ZERO;
-        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(poll);
-            if stop.load(std::sync::atomic::Ordering::SeqCst) {
+        let mut last_report = std::time::Instant::now();
+        loop {
+            let guard = stop
+                .stopped
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard {
                 break;
             }
-            waited += poll;
-            if waited < tick {
+            let remaining = tick.saturating_sub(last_report.elapsed());
+            let (guard, _) = stop
+                .wake
+                .wait_timeout(guard, remaining.max(std::time::Duration::from_millis(1)))
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard {
+                break;
+            }
+            drop(guard);
+            if last_report.elapsed() < tick {
                 continue;
             }
-            waited -= tick;
+            last_report = std::time::Instant::now();
             elapsed += 2;
             let target = target.clone();
             let lang = current_language();
@@ -27661,10 +27676,29 @@ fn spawn_wav_progress_ticker(
                 })
                 .is_err()
             {
+                // 窗口已关：不再需要进度回写，但渲染本身继续由调用方 join 收尾。
                 break;
             }
         }
     })
+}
+
+/// L-09：WAV 进度 ticker 的停止/唤醒状态（Mutex + Condvar，替代 50 ms 轮询）。
+#[derive(Default)]
+struct ProgressStop {
+    stopped: std::sync::Mutex<bool>,
+    wake: std::sync::Condvar,
+}
+
+impl ProgressStop {
+    fn stop(&self) {
+        let mut stopped = self
+            .stopped
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *stopped = true;
+        self.wake.notify_all();
+    }
 }
 
 /// 导出 WAV 正在进行中时的重复点击文案（九语闭集）。
@@ -36975,7 +37009,7 @@ pub fn wire_module_actions_with_shared(
                 // ⭐ T-FIX-2004932：渲染期省时进度 ticker（重做 T-FIX-2003132 的 WAV 一半）——
                 // 此前 25–30 秒渲染全程只有 spawn 前一条 start marker（T-FIX-2002377 缺口）。
                 // 每 2 秒刷新一次人话行带已耗时；只改人话行，不碰结构化回执与终局写点。
-                let progress_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let progress_stop = std::sync::Arc::new(ProgressStop::default());
                 let progress_ticker = spawn_wav_progress_ticker(
                     weak2.clone(),
                     target.clone(),
@@ -37001,7 +37035,7 @@ pub fn wire_module_actions_with_shared(
                         Some(wav_progress.as_ref()),
                     );
                 // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
-                progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                progress_stop.stop();
                 let _ = progress_ticker.join();
                 let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
                     .tracks
@@ -59477,6 +59511,9 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32, inst: SharedString, label: SharedString| {
+            // L-09：音色切换（应用预置）路径；覆盖从点击到状态/Toast 写完的整段响应。
+            let _input_latency =
+                crate::ui_latency::InputResponseGuard::start("track-instrument-apply");
             let ui = try_upgrade_ui!(w);
             let before = port.revision_key();
             ui.invoke_track_instrument_change(id, inst.clone());
