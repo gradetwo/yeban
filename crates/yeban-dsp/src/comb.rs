@@ -84,6 +84,7 @@ pub struct CombFilter {
     damp: f32,
     feedback: f32,
     dc: f32,
+    idle_silent: bool,
 }
 
 impl CombFilter {
@@ -98,6 +99,7 @@ impl CombFilter {
             damp: 0.3,
             feedback: 0.7,
             dc: 0.0,
+            idle_silent: true,
         }
     }
 
@@ -117,6 +119,7 @@ impl CombFilter {
         self.buf.fill(0.0);
         self.damp_state = 0.0;
         self.dc = 0.0;
+        self.idle_silent = true;
     }
 
     /// 清空延迟线与滤波器状态。
@@ -126,6 +129,7 @@ impl CombFilter {
         self.index = 0;
         self.damp_state = 0.0;
         self.dc = 0.0;
+        self.idle_silent = true;
     }
 
     /// 是否已经过 [`Self::prepare`]。
@@ -194,33 +198,56 @@ impl CombFilter {
         if !self.is_prepared() {
             return;
         }
+        let n = input.len().min(out.len());
+        if n == 0 {
+            return;
+        }
+        if self.idle_silent {
+            if input[..n].iter().all(|&s| s.to_bits() == 0) {
+                out[..n].fill(0.0);
+                let cap = self.buf.len();
+                self.index = (self.index + n) % cap;
+                return;
+            }
+            self.idle_silent = false;
+        }
         let len = self.len.max(2);
         let capacity = self.buf.len();
         debug_assert!(len <= capacity, "读抽头距离不得超过缓冲容量");
-        for (sample, slot) in input.iter().zip(out.iter_mut()) {
+        let damp = self.damp;
+        let one_minus_damp = 1.0 - damp;
+        let feedback = self.feedback;
+        let mut damp_state = self.damp_state;
+        let mut dc = self.dc;
+        let mut index = self.index;
+        let buf = self.buf.as_mut_slice();
+        for (&raw, slot) in input[..n].iter().zip(&mut out[..n]) {
             // 入口守卫：非有限样本一旦写进环就被 `feedback ≤ 0.96` 永久留下，
             // 隔直与阻尼状态也被污染 ⇒ 就地回落成 `0.0`。有限样本逐位不变。
-            let sample = finite_or_zero(*sample);
+            let sample = finite_or_zero(raw);
             // 抽头 = 写头往前走 `len` 帧的位置（往回退 `len`，越过零点就绕到容量尾部）。
-            let read = if self.index >= len {
-                self.index - len
+            let read = if index >= len {
+                index - len
             } else {
-                self.index + capacity - len
+                index + capacity - len
             };
-            let delayed = self.buf[read];
+            let delayed = buf[read];
             // 带阻尼的反馈：环内的一极点低通。
-            self.damp_state = delayed * (1.0 - self.damp) + self.damp_state * self.damp;
+            damp_state = delayed * one_minus_damp + damp_state * damp;
             // 输入端轻微隔直：梳状在直流处是单位增益，没有这一步的话，
             // 带直流偏移的音色会把环路越推越高。
-            self.dc += (sample - self.dc) * 0.0005;
-            let x = sample - self.dc;
-            self.buf[self.index] = x + self.damp_state * self.feedback;
-            self.index += 1;
-            if self.index >= capacity {
-                self.index = 0;
+            dc += (sample - dc) * 0.0005;
+            let x = sample - dc;
+            buf[index] = x + damp_state * feedback;
+            index += 1;
+            if index >= capacity {
+                index = 0;
             }
             *slot = delayed;
         }
+        self.damp_state = damp_state;
+        self.dc = dc;
+        self.index = index;
     }
 }
 
