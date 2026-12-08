@@ -108,12 +108,12 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
 Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
-\subsection{Häufige Tasten (37)}
+\subsection{Häufige Tasten (44)}
 
-Die Tabelle ergänzt die bereits in diesem Kapitel genannten Tasten; die vollständige Liste steht in der In-App-Referenz.
+Die Tabelle listet nach der vollständigen Konvention der englischen Ausgabe alle 44 implementierten Bindungen auf; bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{37 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common-37}\\
+\caption{44 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common}\\
 \toprule
 Taste & Aktion \\
 \midrule
@@ -159,6 +159,13 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+M} & Ausgewählten Clip stumm schalten \\
 \texttt{M} & Ausgewählte Spur stummschalten \\
 \texttt{S} & Ausgewählte Spur solo schalten \\
+\texttt{↑} & Auswahl um einen Halbton nach oben verschieben \\
+\texttt{↓} & Auswahl um einen Halbton nach unten verschieben \\
+\texttt{Shift+↑} & Auswahl um eine Oktave nach oben verschieben \\
+\texttt{Shift+↓} & Auswahl um eine Oktave nach unten verschieben \\
+\texttt{Cmd/Ctrl+Alt+M} & Konsole maximieren \\
+\texttt{Cmd/Ctrl+D} & In das nächste Raster duplizieren \\
+\texttt{T} & Schwebende Funktionshinweise ein-/ausblenden \\
 \bottomrule
 \end{longtable}
 
@@ -220,3 +227,8 @@ IME-Ausnahme & \texttt{shortcuts-ime-exception} \\
 Ist der Snap-Schalter des Klavierrolleneditors aus (\texttt{roll\_snap\_ticks\_from\_ui} liefert 0), ist der Schritt „ein Raster“ bei $\leftarrow$/$\rightarrow$ und Shift+$\leftarrow$/Shift+$\rightarrow$ gleich 0 Tick: Diese beiden Tastenpaare bewegen nichts und fallen \emph{nicht} auf 1 Tick zurück. Zum Feinnicken nutzen Sie dann Alt+$\leftarrow$/Alt+$\rightarrow$ (feste 1 Tick) oder schalten Snapping wieder ein.
 
 \paragraph{Praktische Übung} Öffnen Sie Hilfe $\to$ Kurzbefehle und wählen Sie drei Tasten aus diesem Kapitel, die Sie oft nutzen, aber weniger gut kennen; führen Sie \texttt{yeban-app --print-shortcuts} aus und bestätigen Sie, dass dieselben Bindungen angezeigt werden; führen Sie schließlich nur mit der Tastatur „Projekt öffnen $\to$ einen Clip teilen $\to$ speichern“ aus.
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards}——Apple HIG, Kapitel Tastatur: allgemeine Prinzipien der Tastaturinteraktion und der Shortcut-Gestaltung; erklärt, warum Belegungen nach Arbeitsablauf gruppiert sind.
+\end{itemize}

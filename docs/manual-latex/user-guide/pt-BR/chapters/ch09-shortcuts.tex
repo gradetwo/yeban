@@ -108,12 +108,12 @@ O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não 
 O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, 'Preparação' é exibida no lugar do timecode; os segundos restantes, com uma casa decimal (por exemplo, 2.0), aparecem em uma linha de status separada da contagem regressiva na barra de transporte; quando a contagem termina, a exibição de compasso.pulso.tick é retomada; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
-\subsection{Teclas comuns (37)}
+\subsection{Teclas comuns (44)}
 
-A tabela complementa as teclas já citadas neste capítulo; a lista completa está na referência in-app.
+A tabela enumera, com o critério completo da edição em inglês, as 44 vinculações já implementadas; as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{37 teclas comuns adicionadas a este capítulo}\label{tab:ch09-common-37}\\
+\caption{44 teclas comuns adicionadas a este capítulo}\label{tab:ch09-common}\\
 \toprule
 Tecla & Ação \\
 \midrule
@@ -159,6 +159,13 @@ Tecla & Ação \\
 \texttt{Cmd/Ctrl+M} & Silenciar o clipe selecionado \\
 \texttt{M} & Silenciar a faixa selecionada \\
 \texttt{S} & Colocar a faixa selecionada em solo \\
+\texttt{↑} & Mover a seleção um semitom para cima \\
+\texttt{↓} & Mover a seleção um semitom para baixo \\
+\texttt{Shift+↑} & Mover a seleção uma oitava para cima \\
+\texttt{Shift+↓} & Mover a seleção uma oitava para baixo \\
+\texttt{Cmd/Ctrl+Alt+M} & Maximizar o console \\
+\texttt{Cmd/Ctrl+D} & Duplicar para a próxima grade \\
+\texttt{T} & Alternar as dicas ao passar o mouse \\
 \bottomrule
 \end{longtable}
 
@@ -220,3 +227,8 @@ Exceção do IME & \texttt{shortcuts-ime-exception} \\
 Com o interruptor de ajuste do piano roll desligado (\texttt{roll\_snap\_ticks\_from\_ui} devolve 0), o passo «uma grade» de $\leftarrow$/$\rightarrow$ e de Shift+$\leftarrow$/Shift+$\rightarrow$ vale 0 tick: esses pares de teclas não movem nada e \emph{não} caem para 1 tick. Para micromover use Alt+$\leftarrow$/Alt+$\rightarrow$ (1 tick fixo), ou religue o ajuste.
 
 \paragraph{Exercício prático} Abra Ajuda $\to$ Atalhos e escolha três teclas deste capítulo que você usa com frequência, mas conhece menos; execute \texttt{yeban-app --print-shortcuts} e confirme que mostra as mesmas vinculações; por fim, usando apenas o teclado, faça ``abrir projeto $\to$ dividir um clip $\to$ salvar''.
+
+\section*{Leitura adicional}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards}——Capítulo de teclado do Apple HIG: princípios gerais de interação por teclado e design de atalhos, para entender por que as combinações são agrupadas por fluxo de trabalho.
+\end{itemize}

@@ -108,12 +108,12 @@ El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no es
 El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación, «Preparación» se muestra en lugar del código de tiempo, y los segundos restantes, con un decimal (p. ej. 2.0), aparecen en una línea de estado separada de la cuenta atrás en la barra de transporte; cuando termina la cuenta atrás, se reanuda la visualización de compás.pulso.tick; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock).
 
 \clearpage
-\subsection{Teclas comunes (37)}
+\subsection{Teclas comunes (44)}
 
-La tabla reúne 37 teclas comunes; 15 de ellas ya se citaron en la sección por flujo de trabajo y 22 aparecen aquí por primera vez. La lista completa está en la referencia in-app.
+La tabla enumera, con el criterio completo de la edición inglesa, las 44 vinculaciones ya implementadas; las teclas citadas antes en el capítulo se repiten aquí para facilitar la consulta. Los nombres de tecla conservan la forma canónica de la tabla de política y el plegado por plataforma es el mismo que arriba. La lista completa y el estado de implementación siguen en la referencia in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{37 teclas comunes de este capítulo}\label{tab:ch09-common-37}\\
+\caption{44 teclas comunes de este capítulo}\label{tab:ch09-common}\\
 \toprule
 Tecla & Acción \\
 \midrule
@@ -159,6 +159,13 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+M} & Silenciar el clip seleccionado \\
 \texttt{M} & Silenciar la pista seleccionada \\
 \texttt{S} & Poner en solo la pista seleccionada \\
+\texttt{↑} & Desplazar la selección un semitono hacia arriba \\
+\texttt{↓} & Desplazar la selección un semitono hacia abajo \\
+\texttt{Shift+↑} & Desplazar la selección una octava hacia arriba \\
+\texttt{Shift+↓} & Desplazar la selección una octava hacia abajo \\
+\texttt{Cmd/Ctrl+Alt+M} & Maximizar la consola \\
+\texttt{Cmd/Ctrl+D} & Duplicar en la siguiente cuadrícula \\
+\texttt{T} & Alternar los consejos flotantes \\
 \bottomrule
 \end{longtable}
 
@@ -219,3 +226,8 @@ Excepción del IME & \texttt{shortcuts-ime-exception} \\
 Con el interruptor de ajuste del piano roll desactivado (\texttt{roll\_snap\_ticks\_from\_ui} devuelve 0), el paso «una rejilla» de $\leftarrow$/$\rightarrow$ y de Shift+$\leftarrow$/Shift+$\rightarrow$ vale 0 tick: esos pares de teclas no mueven nada y \emph{no} caen a 1 tick. Para micromover use Alt+$\leftarrow$/Alt+$\rightarrow$ (1 tick fijo), o vuelva a activar el ajuste.
 
 \paragraph{Ejercicio práctico} Abre Ayuda $\to$ Atajos y elige tres teclas de este capítulo que uses a menudo pero conozcas menos bien; ejecuta \texttt{yeban-app --print-shortcuts} y confirma que muestra los mismos enlaces; por último, usando solo el teclado, haz «abrir proyecto $\to$ dividir un clip $\to$ guardar».
+
+\section*{Lecturas complementarias}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards}——Apple HIG, capítulo de teclado: principios generales de interacción por teclado y diseño de atajos, para entender por qué las combinaciones se agrupan por flujo de trabajo.
+\end{itemize}

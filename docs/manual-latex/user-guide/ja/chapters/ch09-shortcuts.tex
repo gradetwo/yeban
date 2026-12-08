@@ -106,12 +106,12 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 タイムコードは読み取り専用表示で、小節.拍.ティック形式（例：003.02.001）です。録音カウントダウン中は、タイムコードの位置に「準備」が表示され、残り秒数は小数点以下1桁（例：2.0）でトランスポートバーのカウントダウン状態ラベルに別途表示され、カウントダウンが終わると小節.拍.ティック表示に戻ります。本バージョンには外部タイムコード同期（MTC/SMPTE/Ableton Link/MIDI Clock）はありません。
 
 \clearpage
-\subsection{よく使うキー（37）}
+\subsection{よく使うキー（44）}
 
-本表はこの章の常用キー 37 件をまとめたものです。そのうち 22 件は本表で初めて紹介するキーで、残り 15 件はワークフロー別の小節で既に説明したものです。完全な一覧はアプリ内リファレンスを参照してください。
+本表は英語版と同じ完全な収録方針で、実装済みの 44 件のキー割り当てをすべて列挙します。本文ですでに説明したキーも参照しやすさのため再掲します。キー名はポリシー表の正規表記を保ち、プラットフォーム別の折り畳み規則は上記と同じです。完全な一覧と実装状況はアプリ内リファレンスが正本です。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{この章の常用 37 キー}\label{tab:ch09-common-37}\\
+\caption{この章の常用 44 キー}\label{tab:ch09-common}\\
 \toprule
 キー & 動作 \\
 \midrule
@@ -157,6 +157,13 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \texttt{Cmd/Ctrl+M} & 選択中のクリップをミュートする \\
 \texttt{M} & 選択中のトラックをミュートする。 \\
 \texttt{S} & 選択中のトラックをソロにする。 \\
+\texttt{↑} & 選択範囲を半音上げる \\
+\texttt{↓} & 選択範囲を半音下げる \\
+\texttt{Shift+↑} & 選択範囲を1オクターブ上げる \\
+\texttt{Shift+↓} & 選択範囲を1オクターブ下げる \\
+\texttt{Cmd/Ctrl+Alt+M} & コンソールを最大化 \\
+\texttt{Cmd/Ctrl+D} & 次のグリッドへ複製 \\
+\texttt{T} & ホバーヒントを切り替える \\
 \bottomrule
 \end{longtable}
 
@@ -217,3 +224,8 @@ IME の例外 & \texttt{shortcuts-ime-exception} \\
 ピアノロールの吸着スイッチがオフのとき（\texttt{roll\_snap\_ticks\_from\_ui} が 0）、$\leftarrow$/$\rightarrow$ と Shift+$\leftarrow$/Shift+$\rightarrow$ の「1 グリッド」は 0 tick です。この 2 組のキーは何も動かさず、1 tick に\emph{退避しません}。微調整には Alt+$\leftarrow$/Alt+$\rightarrow$（固定 1 tick）を使うか、吸着をオンに戻してください。
 
 \paragraph{ハンズオン演習} 「ヘルプ $\to$ ショートカット一覧」を開き、本章からよく使うがまだ慣れていないキーを3つ選ぶ。次に \texttt{yeban-app --print-shortcuts} を実行して同じバインドが表示されることを確認し、最後にキーボードだけで「プロジェクトを開く $\to$ クリップを分割 $\to$ 保存」を行ってみよう。
+
+\section*{さらに読む}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards}——Apple HIG キーボード章：キーボード操作とショートカット設計の一般原則。なぜキー割り当てをワークフロー別にまとめるのかを理解する。
+\end{itemize}

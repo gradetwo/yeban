@@ -94,12 +94,12 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
 타임코드는 읽기 전용 표시로, 마디.박자.틱 형식(예: 003.02.001)입니다. 녹음 카운트다운 중에는 타임코드 자리에 «预备»(예비)가 표시되고 남은 초수는 소수점 한 자리(예: 2.0)로 트랜스포트 바의 카운트다운 상태 라벨에 별도로 표시되며, 카운트다운이 끝나면 마디.박자.틱 표시로 돌아갑니다. 이 버전에는 외부 타임코드 동기화(MTC/SMPTE/Ableton Link/MIDI Clock)가 없습니다.
 
 \clearpage
-\subsection{상용 키(41)}
+\subsection{상용 키(44)}
 
-이 표는 이 장에서 이미 설명한 키를 보완합니다. 전체 목록은 앱 내 참조를 보십시오.
+이 표는 영어판과 같은 완전 수록 기준에 따라 이미 구현된 44개의 키 바인딩을 모두 나열하며, 본문에서 이미 설명한 키도 찾아보기 쉽도록 다시 싣습니다. 키 이름은 정책 표의 표준 표기를 유지하고 플랫폼별 표기 접힘 규칙은 위와 같습니다. 전체 목록과 구현 상태는 앱 내 참조가 기준입니다.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{이 장에 추가한 상용 41키}\label{tab:ch09-common-41}\\
+\caption{이 장에 추가한 상용 44키}\label{tab:ch09-common}\\
 \toprule
 키 & 동작 \\
 \midrule
@@ -149,6 +149,9 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
 \texttt{↓} & 선택 영역을 한 반음 내리기 \\
 \texttt{Shift+↑} & 선택 영역을 한 옥타브 올리기 \\
 \texttt{Shift+↓} & 선택 영역을 한 옥타브 내리기 \\
+\texttt{Cmd/Ctrl+Alt+→} & 선택한 트랙 팬을 오른쪽으로 0.1 \\
+\texttt{Cmd/Ctrl+Alt+←} & 선택한 트랙 팬을 왼쪽으로 0.1 \\
+\texttt{T} & 호버 팁 켜기/끄기 \\
 \bottomrule
 \end{longtable}
 
@@ -207,3 +210,8 @@ IME 입력 예외 & \texttt{shortcuts-ime-exception} \\
 피아노 롤 스냅 스위치가 꺼져 있으면(\texttt{roll\_snap\_ticks\_from\_ui}가 0), $\leftarrow$/$\rightarrow$와 Shift+$\leftarrow$/Shift+$\rightarrow$의 「한 그리드」는 0 tick입니다. 이 두 조합은 아무것도 움직이지 않으며 1 tick으로 \emph{되돌아가지 않습니다}. 이때 미세 이동은 Alt+$\leftarrow$/Alt+$\rightarrow$(고정 1 tick)를 쓰거나 스냅을 다시 켜십시오.
 
 \paragraph{실습 과제} 도움말 $\to$ 단축키를 열어 이 장에 나온 키 중 자주 쓰지만 덜 익숙했던 키 세 개를 골라 보자. \texttt{yeban-app --print-shortcuts}를 실행해 동일한 바인딩이 출력되는지 확인하고, 마지막으로 키보드만 사용해 ``프로젝트 열기 $\to$ 클립 분할 $\to$ 저장''을 수행해 보라.
+
+\section*{더 읽을거리}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards}——Apple HIG 키보드 장: 키보드 상호작용과 단축키 설계의 일반 원칙을 읽고, 키 배치를 작업 흐름별로 묶는 이유를 이해합니다.
+\end{itemize}
