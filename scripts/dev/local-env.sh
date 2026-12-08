@@ -2,7 +2,7 @@
 # 本机环境自适应 —— 被其它脚本 **source** 使用, 不要直接执行。
 #
 # 它要解决的问题 (docs/DEVELOPMENT_LEDGER.md §1 实测记录):
-#   1. rust-toolchain.toml 把工具链钉在 `1.99.0` (L1 声学确定性要求)。
+#   1. rust-toolchain.toml 把工具链钉在 `1.100.1` (L1 声学确定性要求)。
 #      在**受限沙箱**里 rustup 无法写 ~/.rustup 去安装这个别名, 于是 `cargo` 一启动就报
 #      "could not create temp file ... Operation not permitted"。
 #   2. 同理, cargo 无法写 ~/.cargo 的 registry 缓存, 连下载依赖都会失败。

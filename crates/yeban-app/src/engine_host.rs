@@ -2384,10 +2384,7 @@ impl EngineHost {
             return false;
         }
         let drained = self.drain_arm_outcomes();
-        if self.deferred_mark == Some(mark) && drained == 0 && self.arm_worker.has_in_flight() {
-            return false;
-        }
-        true
+        !(self.deferred_mark == Some(mark) && drained == 0 && self.arm_worker.has_in_flight())
     }
 
     /// 记下"当前快照已经反映这个标记"（`reload` 之后调用一次，避免开局多发一份）。

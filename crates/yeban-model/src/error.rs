@@ -75,9 +75,8 @@ pub enum ModelError {
 
     /// 微时值偏移越界 (允许 -240..=240 tick，即 ±1/16 音符 @960 PPQ)。
     #[error(
-        "micro timing {value} ticks out of range -{}..={}",
-        crate::music::MICRO_TIMING_MAX_ABS,
-        crate::music::MICRO_TIMING_MAX_ABS
+        "micro timing {value} ticks out of range -{max}..={max}",
+        max = crate::music::MICRO_TIMING_MAX_ABS
     )]
     MicroTimingOutOfRange {
         /// 实际收到的 tick 偏移。
@@ -86,9 +85,8 @@ pub enum ModelError {
 
     /// 轨延时越界（允许 -4800..=4800 采样，即 48 kHz 下 ±100 ms）。
     #[error(
-        "track delay {value} samples out of range -{}..={}",
-        crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES,
-        crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
+        "track delay {value} samples out of range -{max}..={max}",
+        max = crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
     )]
     TrackDelayOutOfRange {
         /// 实际收到的采样偏移。
@@ -97,9 +95,8 @@ pub enum ModelError {
 
     /// 轨调律偏移越界（允许 -100..=100 音分）。
     #[error(
-        "track tune {value} cents out of range -{}..={}",
-        crate::music::TRACK_TUNE_MAX_ABS_CENTS,
-        crate::music::TRACK_TUNE_MAX_ABS_CENTS
+        "track tune {value} cents out of range -{max}..={max}",
+        max = crate::music::TRACK_TUNE_MAX_ABS_CENTS
     )]
     TrackTuneOutOfRange {
         /// 实际收到的音分偏移。
@@ -108,9 +105,8 @@ pub enum ModelError {
 
     /// 片段偏移越界（允许 -4800..=4800 采样，即 48 kHz 下 ±100 ms）。
     #[error(
-        "clip offset {value} samples out of range -{}..={}",
-        crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES,
-        crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
+        "clip offset {value} samples out of range -{max}..={max}",
+        max = crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
     )]
     ClipOffsetOutOfRange {
         /// 实际收到的采样偏移。
@@ -152,9 +148,8 @@ pub enum ModelError {
 
     /// 音频片段音高移动越界（合法域 ±[`crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS`] 音分）。
     #[error(
-        "audio clip pitch shift {value} cents out of range -{}..={}",
-        crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS,
-        crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS
+        "audio clip pitch shift {value} cents out of range -{max}..={max}",
+        max = crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS
     )]
     AudioClipPitchOutOfRange {
         /// 实际收到的音分偏移。

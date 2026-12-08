@@ -696,8 +696,8 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
                 fmt2(series.time_sec[index]),
                 escape_html(&series.section[index]),
             ];
-            for band in 0..8 {
-                row.push(fmt1(series.bands_tilted_db[index][band]));
+            for value in &series.bands_tilted_db[index] {
+                row.push(fmt1(*value));
             }
             row
         })

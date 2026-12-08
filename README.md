@@ -84,7 +84,7 @@ Yeban's command-line output is UTF-8. The default Windows console code page can 
 
 ## Build from source
 
-You need Rust 1.99.0 (pinned by [`rust-toolchain.toml`](rust-toolchain.toml); `rustup` installs it automatically), a C++ compiler, and `libclang` (the vendored `signalsmith-stretch` dependency generates C++ bindings with `bindgen`).
+You need Rust 1.100.1 (pinned by [`rust-toolchain.toml`](rust-toolchain.toml); `rustup` installs it automatically), a C++ compiler, and `libclang` (the vendored `signalsmith-stretch` dependency generates C++ bindings with `bindgen`).
 
 **Linux (Debian/Ubuntu)**
 

@@ -36,7 +36,7 @@ def main() -> int:
     )
     assert '"NSScreen"' in app, "macOS 成员的 NSScreen 特性集必须保留（T-FIX-224）"
     pin = (ROOT / "rust-toolchain.toml").read_text(encoding="utf-8")
-    assert 'channel = "1.99.0"' in pin, "L1 声学确定性钉（ARCH-DET-001）不得改动"
+    assert 'channel = "1.100.1"' in pin, "L1 声学确定性钉（ARCH-DET-001）不得改动"
     print("[ok] manifest-compat: objc2-app-kit 继承形态与工具链钉完好")
     return 0
 

@@ -5,6 +5,11 @@
 
 ---
 
+## 工具链升级记录（2026-12-08）
+
+- 钉死工具链由 `1.99.0` 升至 `1.100.1`（ARCH-DET-001）：`rust-toolchain.toml`、CI/release 硬编码与守卫同步更新。
+- L1 参考摘要在 x86_64 Linux + rustc 1.100.1 (20ddd0171 2026-11-25) 下重生；digest 与 1.99.0 参考逐字相同（`94074a0362db6f60c24c3a3f8923fdb0b64ae2bffa8bd92c7b826b84110f2ff8`），compare 对旧参考 PASS。macOS 参考摘要未在 macOS 重生，digest 不变。
+
 ## 1. 环境事实（测量时刻：2026-10-05）
 
 | 项 | 值 | 测法 |

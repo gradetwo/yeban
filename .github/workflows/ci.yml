@@ -1385,4 +1385,4 @@ jobs:
           command: check
           arguments: --all-features
           manifest-path: ./Cargo.toml
-          rust-version: "1.99.0"
+          rust-version: "1.100.1"

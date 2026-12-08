@@ -1398,12 +1398,8 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             self.slots[0].start_sample,
             0usize,
         );
-        for index in 1..SLOTS {
-            let key = (
-                steal_priority(&self.slots[index]),
-                self.slots[index].start_sample,
-                index,
-            );
+        for (index, slot) in self.slots.iter().enumerate().skip(1) {
+            let key = (steal_priority(slot), slot.start_sample, index);
             if key < best_key {
                 best = index;
                 best_key = key;

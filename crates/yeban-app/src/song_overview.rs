@@ -450,8 +450,8 @@ pub fn overview_from_dsp(
                 series.density_perc_onsets_per_beat[bar],
                 bpm,
             ));
-            for band in 0..BAND_COUNT {
-                bands_db.push(series.bands_tilted_db[bar][band].clamp(BAND_DB_FLOOR, BAND_DB_CEIL));
+            for value in &series.bands_tilted_db[bar] {
+                bands_db.push(value.clamp(BAND_DB_FLOOR, BAND_DB_CEIL));
             }
             score_dyn.push(series.score_dyn[bar].clamp(0.0, 1.0));
             envelope_lo.push(series.envelope_lo[bar]);

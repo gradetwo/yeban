@@ -33,7 +33,7 @@ SKILL 讲"为什么"，这里讲"怎么敲"。
 > **沙箱/受限环境提示**：若 rustup 无法写 `~/.rustup`（例如在受限沙箱中运行 Agent），
 > `cargo-local.sh` 会设 `RUSTUP_TOOLCHAIN=stable` 复用已安装的同版本工具链，并把 `CARGO_HOME`
 > 指向 `/Users/crow/work/music/.cargo-home`。在普通终端里直接 `cargo` 即可，rustup 会按
-> `rust-toolchain.toml` 自动装好钉死的 `1.99.0`。
+> `rust-toolchain.toml` 自动装好钉死的 `1.100.1`。
 
 ### 本机跑开源合规门禁（cargo-deny，零编译）
 

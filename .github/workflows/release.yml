@@ -326,7 +326,7 @@ jobs:
           command: check
           arguments: --all-features
           manifest-path: ./Cargo.toml
-          rust-version: "1.99.0"
+          rust-version: "1.100.1"
 
   # ---------------------------------------------------------------------------
   # 构建 + 证明 + 打包

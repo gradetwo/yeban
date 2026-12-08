@@ -81,7 +81,7 @@ macOS、Linux 与 Windows 均有完整测试。UI 层面还在完善。
 
 ## 从源码构建
 
-需要 Rust 1.99.0（由 [`rust-toolchain.toml`](rust-toolchain.toml) 钉死，`rustup` 会自动安装）、C++ 编译器与 `libclang`（`yeban-dsp` 构建时用 `bindgen` 生成绑定）。
+需要 Rust 1.100.1（由 [`rust-toolchain.toml`](rust-toolchain.toml) 钉死，`rustup` 会自动安装）、C++ 编译器与 `libclang`（`yeban-dsp` 构建时用 `bindgen` 生成绑定）。
 
 **Linux (Debian/Ubuntu)**
 

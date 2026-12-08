@@ -629,8 +629,7 @@ impl AudioSource for EngineTrackSource {
                 }
             } else {
                 out.fill(0.0);
-                for index in 0..frames {
-                    let value = self.mono[index];
+                for (index, &value) in self.mono[..frames].iter().enumerate() {
                     let base = index * channels;
                     if gain_l == 1.0 && gain_r == 1.0 {
                         for channel in 0..channels {

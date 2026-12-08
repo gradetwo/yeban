@@ -2,6 +2,6 @@
 # 升级此文件必须同时更新 docs/DEVELOPMENT_LEDGER.md 中的工具链记录，
 # 并重新生成 L1 bit-exact 基准哈希 (MUST-GATE-002)。
 [toolchain]
-channel = "1.99.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
