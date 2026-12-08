@@ -332,13 +332,16 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
                     .collect()
             })
     };
-    let mut visible = view.visible_notes_scoped_with_base_and_clips(
+    let left = scroll_x.max(0.0);
+    let indices = view.visible_note_indices_scoped_with_base_and_clips_boxed(
         scroll_x,
         roll_viewport_width,
         scope,
         allowed_clips.as_ref(),
         Some(pitch_range),
         roll_base,
+        ui.get_piano_roll_grid_height(),
+        crate::bridge::NOTE_BLOCK_HEIGHT_PX,
     );
     let selected_ulids: Vec<String> = {
         use slint::Model as _;
@@ -347,15 +350,30 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .map(|id| id.to_string())
             .collect()
     };
-    visible.retain_note_boxes_within(
-        ui.get_piano_roll_grid_height(),
-        crate::bridge::NOTE_BLOCK_HEIGHT_PX,
-    );
-    let flags = crate::input::flags_for_ids(&selected_ulids, &visible.ulids);
-    if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
+    let selected_set: Option<std::collections::HashSet<&str>> =
+        (selected_ulids.len() > 16).then(|| selected_ulids.iter().map(String::as_str).collect());
+    let is_selected = |id: &str| -> bool {
+        if let Some(ref set) = selected_set {
+            set.contains(id)
+        } else {
+            selected_ulids.iter().any(|s| s.as_str() == id)
+        }
+    };
+    if !update_model_in_place(
+        &ui.get_note_selected(),
+        &indices,
+        |c, &idx| *c == is_selected(view.notes[idx].id.as_str()),
+        |&idx| is_selected(view.notes[idx].id.as_str()),
+    ) {
+        let flags: Vec<bool> = indices
+            .iter()
+            .map(|&idx| is_selected(view.notes[idx].id.as_str()))
+            .collect();
         ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
     }
-    set_val_if_changed(ui.get_roll_scroll_x().to_bits(), scroll_x.to_bits(), |_| {
+    let prev_scroll_x = ui.get_roll_scroll_x();
+    let scroll_dx = left - prev_scroll_x.max(0.0);
+    set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
         ui.set_roll_scroll_x(scroll_x)
     });
     // T-FIX-2014623: published bounds are the window's tick bounds, not the
@@ -371,30 +389,121 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         tick_to_i32_saturating(max_tick),
         |v| ui.set_roll_max_tick(v),
     );
-    if !update_string_model_in_place(&ui.get_note_ulids(), &visible.ulids) {
-        ui.set_note_ulids(strings(&visible.ulids));
+    let ulids_model = ui.get_note_ulids();
+    let labels_model = ui.get_note_labels();
+    let same_note_set = ulids_model.row_count() == indices.len()
+        && labels_model.row_count() == indices.len()
+        && indices.iter().enumerate().all(|(i, &idx)| {
+            ulids_model
+                .row_data(i)
+                .is_some_and(|cur| cur.as_str() == view.notes[idx].id.as_str())
+        });
+    let pos_model = ui.get_note_positions();
+    let width_model = ui.get_note_widths();
+    let y_model = ui.get_note_ys();
+    let pure_pan = same_note_set
+        && pos_model.row_count() == indices.len()
+        && width_model.row_count() == indices.len()
+        && y_model.row_count() == indices.len()
+        && indices.iter().enumerate().all(|(i, &idx)| {
+            let n = &view.notes[idx];
+            pos_model
+                .row_data(i)
+                .is_some_and(|p| (p - (n.x - left) - scroll_dx).abs() < 0.01)
+                && width_model
+                    .row_data(i)
+                    .is_some_and(|w| w.to_bits() == n.width.to_bits())
+                && y_model
+                    .row_data(i)
+                    .is_some_and(|y| y.to_bits() == view.note_y_with_base(idx, roll_base).to_bits())
+        });
+    if !same_note_set
+        && !update_model_in_place(
+            &ulids_model,
+            &indices,
+            |c, &idx| c.as_str() == view.notes[idx].id.as_str(),
+            |&idx| SharedString::from(view.notes[idx].id.as_str()),
+        )
+    {
+        let ulids: Vec<SharedString> = indices
+            .iter()
+            .map(|&idx| SharedString::from(view.notes[idx].id.as_str()))
+            .collect();
+        ui.set_note_ulids(ModelRc::new(VecModel::from(ulids)));
     }
-    if !update_f32_model_in_place(&ui.get_note_velocities(), &visible.velocities) {
-        ui.set_note_velocities(lengths(&visible.velocities));
+    if !update_model_in_place(
+        &ui.get_note_velocities(),
+        &indices,
+        |c, &idx| c.to_bits() == view.notes[idx].velocity_normalized.to_bits(),
+        |&idx| view.notes[idx].velocity_normalized,
+    ) {
+        let vals: Vec<f32> = indices
+            .iter()
+            .map(|&idx| view.notes[idx].velocity_normalized)
+            .collect();
+        ui.set_note_velocities(lengths(&vals));
     }
     let text = selected_velocity_number_text(view, &selected_ulids);
     if ui.get_velocity_number_text().as_str() != text {
         ui.set_velocity_number_text(text.into());
     }
-    if !update_f32_model_in_place(&ui.get_note_positions(), &visible.positions) {
-        ui.set_note_positions(lengths(&visible.positions));
+    if !update_model_in_place(
+        &ui.get_note_positions(),
+        &indices,
+        |c, &idx| c.to_bits() == (view.notes[idx].x - left).to_bits(),
+        |&idx| view.notes[idx].x - left,
+    ) {
+        let vals: Vec<f32> = indices
+            .iter()
+            .map(|&idx| view.notes[idx].x - left)
+            .collect();
+        ui.set_note_positions(lengths(&vals));
     }
-    if !update_f32_model_in_place(&ui.get_note_widths(), &visible.widths) {
-        ui.set_note_widths(lengths(&visible.widths));
+    if !update_model_in_place(
+        &ui.get_note_widths(),
+        &indices,
+        |c, &idx| c.to_bits() == view.notes[idx].width.to_bits(),
+        |&idx| view.notes[idx].width,
+    ) {
+        let vals: Vec<f32> = indices.iter().map(|&idx| view.notes[idx].width).collect();
+        ui.set_note_widths(lengths(&vals));
     }
-    if !update_f32_model_in_place(&ui.get_note_ys(), &visible.ys) {
-        ui.set_note_ys(lengths(&visible.ys));
+    if !update_model_in_place(
+        &ui.get_note_ys(),
+        &indices,
+        |c, &idx| c.to_bits() == view.note_y_with_base(idx, roll_base).to_bits(),
+        |&idx| view.note_y_with_base(idx, roll_base),
+    ) {
+        let vals: Vec<f32> = indices
+            .iter()
+            .map(|&idx| view.note_y_with_base(idx, roll_base))
+            .collect();
+        ui.set_note_ys(lengths(&vals));
     }
-    if !update_bool_model_in_place(&ui.get_note_has_micro_timing(), &visible.has_micro_timing) {
-        ui.set_note_has_micro_timing(booleans(&visible.has_micro_timing));
+    if !update_model_in_place(
+        &ui.get_note_has_micro_timing(),
+        &indices,
+        |c, &idx| *c == view.notes[idx].has_micro_timing,
+        |&idx| view.notes[idx].has_micro_timing,
+    ) {
+        let vals: Vec<bool> = indices
+            .iter()
+            .map(|&idx| view.notes[idx].has_micro_timing)
+            .collect();
+        ui.set_note_has_micro_timing(booleans(&vals));
     }
-    if !update_string_model_in_place(&ui.get_note_labels(), &visible.labels) {
-        ui.set_note_labels(strings(&visible.labels));
+    if !pure_pan {
+        let grid = view.timecode_grid();
+        let labels: Vec<String> = indices
+            .iter()
+            .map(|&idx| {
+                let n = &view.notes[idx];
+                crate::bridge::note_accessible_label(n.pitch, n.start_tick, n.duration_ticks, grid)
+            })
+            .collect();
+        if !update_string_model_in_place(&labels_model, &labels) {
+            ui.set_note_labels(strings(&labels));
+        }
     }
 }
 
@@ -9944,10 +10053,6 @@ fn set_selected_ulids_in_place(ui: &MainWindow, next: Vec<SharedString>) {
 
 fn update_bool_model_in_place(model: &ModelRc<bool>, values: &[bool]) -> bool {
     update_model_in_place(model, values, |c, v| c == v, |&v| v)
-}
-
-fn update_f32_model_in_place(model: &ModelRc<f32>, values: &[f32]) -> bool {
-    update_model_in_place(model, values, |c, v| c.to_bits() == v.to_bits(), |&v| v)
 }
 
 /// 一次**生产心跳**的完整读数（`src/main.rs` 的 16 ms 定时器与判据**共用**这一处）。

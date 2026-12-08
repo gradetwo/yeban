@@ -6852,6 +6852,69 @@ impl ViewState {
     }
 
     /// 与 [`Self::visible_notes_scoped_with_base`] 相同，并允许在分配字符串之前按轨剪辑集合过滤（免去为其它 31 条轨构造再丢弃字符串）。
+    /// 按视口、片段、音高与网格高度返回可见音符下标（零字符串分配，供滚动快路径直读）。
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn visible_note_indices_scoped_with_base_and_clips_boxed(
+        &self,
+        scroll_x: f32,
+        viewport_width: f32,
+        clip_scope: Option<&str>,
+        allowed_clips: Option<&BTreeSet<&str>>,
+        pitch_range: Option<(u8, u8)>,
+        base_pitch: u8,
+        grid_height: f32,
+        note_height: f32,
+    ) -> Vec<usize> {
+        let mut indices = self.notes_visible_in(scroll_x, viewport_width);
+        let check_box = grid_height.is_finite() && grid_height > 0.0 && note_height > 0.0;
+        let custom_base = base_pitch != PITCH_LANE_BASE;
+        if clip_scope.is_some() || allowed_clips.is_some() || pitch_range.is_some() || check_box {
+            indices.retain(|&index| {
+                let note = &self.notes[index];
+                if let Some((min_pitch, max_pitch)) = pitch_range
+                    && (note.pitch < min_pitch || note.pitch > max_pitch)
+                {
+                    return false;
+                }
+                if let Some(scope) = clip_scope {
+                    if note.clip_id.as_str() != scope {
+                        return false;
+                    }
+                } else if let Some(allowed) = allowed_clips
+                    && !allowed.contains(note.clip_id.as_str())
+                {
+                    return false;
+                }
+                if check_box {
+                    let y = if custom_base {
+                        pitch_lane_y_with_base(note.pitch, base_pitch)
+                    } else {
+                        note.y
+                    };
+                    if !y.is_finite() || y < 0.0 || y + note_height > grid_height {
+                        return false;
+                    }
+                }
+                true
+            });
+        }
+        indices
+    }
+
+    /// 计算单个音符在指定基准音高下的纵坐标。
+    #[inline]
+    #[must_use]
+    pub fn note_y_with_base(&self, note_index: usize, base_pitch: u8) -> f32 {
+        let note = &self.notes[note_index];
+        if base_pitch != PITCH_LANE_BASE {
+            pitch_lane_y_with_base(note.pitch, base_pitch)
+        } else {
+            note.y
+        }
+    }
+
+    /// 按视口、片段范围与基准音高返回可见音符集合。
     #[must_use]
     pub fn visible_notes_scoped_with_base_and_clips(
         &self,
