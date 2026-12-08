@@ -89,54 +89,6 @@ macro_rules! try_upgrade_ui {
     };
 }
 
-macro_rules! some_or_return {
-    ($opt:expr) => {
-        match $opt {
-            Some(v) => v,
-            None => return,
-        }
-    };
-    ($opt:expr, $ret:expr) => {
-        match $opt {
-            Some(v) => v,
-            None => return $ret,
-        }
-    };
-}
-
-macro_rules! ok_or_return {
-    ($res:expr) => {
-        match $res {
-            Ok(v) => v,
-            Err(_) => return,
-        }
-    };
-    ($res:expr, $ret:expr) => {
-        match $res {
-            Ok(v) => v,
-            Err(_) => return $ret,
-        }
-    };
-}
-
-macro_rules! some_or_continue {
-    ($opt:expr) => {
-        match $opt {
-            Some(v) => v,
-            None => continue,
-        }
-    };
-}
-
-macro_rules! ok_or_continue {
-    ($res:expr) => {
-        match $res {
-            Ok(v) => v,
-            Err(_) => continue,
-        }
-    };
-}
-
 macro_rules! unwrap_ops_or_reject {
     ($res:expr, $ui:expr, $port:expr, $label:expr) => {
         match $res {
@@ -4344,15 +4296,16 @@ fn publish_recovery_scan(
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
         crate::autosave::set_current_target(None);
-        let receipt = module_receipt(
+        emit_module_receipt(
+            ui,
             "autosave",
             &[
                 "outcome=paused".to_owned(),
                 "reason=recovered-session-has-no-target".to_owned(),
                 format!("source={}", path.display()),
             ],
+            true,
         );
-        apply_module_receipt(ui, &receipt, true);
         ui.set_module_status(slint::SharedString::from(format!(
             "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
         )));
@@ -4421,27 +4374,29 @@ pub fn poll_autosave_events(
                 // 必须丢弃，⛔ 不许留着当下次启动的恢复候选，也⛔ 不许抬基线。
                 if generation != crate::autosave::save_generation() {
                     let _ = crate::autosave::discard(&path);
-                    let receipt = module_receipt(
+                    emit_module_receipt(
+                        ui,
                         "autosave",
                         &[
                             "outcome=discarded".to_owned(),
                             "reason=manual-save-during-write".to_owned(),
                             format!("path={}", path.display()),
                         ],
+                        true,
                     );
-                    apply_module_receipt(ui, &receipt, true);
                     continue;
                 }
                 last_written.borrow_mut().replace(revision);
-                let receipt = module_receipt(
+                emit_module_receipt(
+                    ui,
                     "autosave",
                     &[
                         "outcome=saved".to_owned(),
                         format!("path={}", path.display()),
                         format!("bytes={bytes}"),
                     ],
+                    true,
                 );
-                apply_module_receipt(ui, &receipt, true);
             }
             crate::autosave_worker::DraftEvent::Deferred { path, .. } => {
                 let receipt = autosave_draft_recovery_skip_receipt(&path);
@@ -4460,11 +4415,12 @@ pub fn poll_autosave_events(
             } => {
                 // 失败 ⇒ 基线不能抬：下一跳必须还能再试同一份内容。
                 let _ = (&path, &revision, generation);
-                let receipt = module_receipt(
+                emit_module_receipt(
+                    ui,
                     "autosave",
                     &["outcome=error".to_owned(), format!("message={message}")],
+                    false,
                 );
-                apply_module_receipt(ui, &receipt, false);
                 ui.set_module_status(slint::SharedString::from(format!(
                     "自动保存草稿失败: {message}"
                 )));
@@ -4581,28 +4537,30 @@ pub fn autosave_draft_tick(
     // 已暂停」的常驻提示重新钉在状态行（用户另存为之后 `retarget_autosave_target`
     // 会把它清掉，草稿随即开始写）。
     let Some(draft_path) = crate::autosave::current_draft_path() else {
-        let receipt = module_receipt(
+        emit_module_receipt(
+            ui,
             "autosave",
             &[
                 "outcome=skipped".to_owned(),
                 "reason=no-active-project".to_owned(),
             ],
+            true,
         );
-        apply_module_receipt(ui, &receipt, true);
         announce_autosave_paused(ui);
         return DraftTick::SkippedNoTarget;
     };
     if !port.has_project() {
         // 没有活跃工程 = 没有可写的当前内容；同样是「无落点」语义的一种
         // （⛔ 不静默：同一条响亮跳过）。
-        let receipt = module_receipt(
+        emit_module_receipt(
+            ui,
             "autosave",
             &[
                 "outcome=skipped".to_owned(),
                 "reason=no-active-project".to_owned(),
             ],
+            true,
         );
-        apply_module_receipt(ui, &receipt, true);
         announce_autosave_paused(ui);
         return DraftTick::SkippedNoTarget;
     }
@@ -4645,15 +4603,16 @@ pub fn autosave_draft_tick(
     // 排队会让"越改越多、越写越慢"，最后一笔的落盘被无限推后；跳过则永远只写最新。
     if crate::autosave_worker::is_in_flight() {
         crate::autosave_worker::note_skipped_in_flight();
-        let receipt = module_receipt(
+        emit_module_receipt(
+            ui,
             "autosave",
             &[
                 "outcome=skipped".to_owned(),
                 "reason=in-flight".to_owned(),
                 format!("revision={revision}"),
             ],
+            true,
         );
-        apply_module_receipt(ui, &receipt, true);
         return DraftTick::SkippedInFlight;
     }
     // ⭐ L-02：UI 线程只做"指针克隆 + 投递"。重活（容器编码 / zstd / 原子写）
@@ -4669,7 +4628,8 @@ pub fn autosave_draft_tick(
         generation: crate::autosave::save_generation(),
     };
     let outcome = crate::autosave_worker::submit(job);
-    let receipt = module_receipt(
+    emit_module_receipt(
+        ui,
         "autosave",
         &[
             "outcome=queued".to_owned(),
@@ -4683,8 +4643,8 @@ pub fn autosave_draft_tick(
                 }
             },
         ],
+        true,
     );
-    apply_module_receipt(ui, &receipt, true);
     match outcome {
         crate::autosave_worker::SubmitOutcome::SkippedInFlight => DraftTick::SkippedInFlight,
         _ => DraftTick::Queued,
@@ -4733,14 +4693,15 @@ pub fn wire_autosave_and_recovery(
         // 留下的路径会让自动保存继续往一个已经不存在的会话上写。
         crate::autosave::set_current_target(None);
         // 无活跃工程 ⇒ 还没有自动保存落点；这是明确裁决并留痕，不静默。
-        let receipt = module_receipt(
+        emit_module_receipt(
+            ui,
             "autosave",
             &[
                 "outcome=skipped".to_owned(),
                 "reason=no-active-project".to_owned(),
             ],
+            true,
         );
-        apply_module_receipt(ui, &receipt, true);
         announce_autosave_paused(ui);
     }
     // T-FIX-2003140：非法/冲突的间隔配置不能只写 stderr。先解析成同一份
@@ -4760,11 +4721,7 @@ pub fn wire_autosave_and_recovery(
                 .and_then(|i| slot.get(i).cloned())
         });
         let Some(path) = path else {
-            let receipt = module_receipt(
-                "autosave-recovery",
-                &["outcome=error".to_owned(), "reason=bad-index".to_owned()],
-            );
-            apply_module_receipt(&ui, &receipt, false);
+            emit_module_receipt(&ui, "autosave-recovery", &["outcome=error".to_owned(), "reason=bad-index".to_owned()], false);
             return;
         };
         let runtime = PortOpenProject {
@@ -4781,15 +4738,11 @@ pub fn wire_autosave_and_recovery(
         let facts = match runtime.open_runtime_facts(&ui, &path) {
             Ok(facts) => facts,
             Err(message) => {
-                let receipt = module_receipt(
-                    "autosave-recovery",
-                    &[
+                emit_module_receipt(&ui, "autosave-recovery", &[
                         "outcome=error".to_owned(),
                         format!("path={}", path.display()),
                         format!("message={message}"),
-                    ],
-                );
-                apply_module_receipt(&ui, &receipt, false);
+                    ], false);
                 return;
             }
         };
@@ -4831,27 +4784,19 @@ pub fn wire_autosave_and_recovery(
         for path in &paths {
             match crate::autosave::quarantine(path) {
                 Ok(target) => {
-                    let receipt = module_receipt(
-                        "autosave-recovery",
-                        &[
+                    emit_module_receipt(&ui, "autosave-recovery", &[
                             "outcome=discarded".to_owned(),
                             format!("to={}", target.display()),
-                        ],
-                    );
-                    apply_module_receipt(&ui, &receipt, true);
+                        ], true);
                 }
                 Err(error) => {
                     // 隔离失败 ⇒ 候选仍在原位，必须继续挡自动保存，⛔ 不清清单。
                     unresolved.push(path.clone());
-                    let receipt = module_receipt(
-                        "autosave-recovery",
-                        &[
+                    emit_module_receipt(&ui, "autosave-recovery", &[
                             "outcome=error".to_owned(),
                             format!("path={}", path.display()),
                             format!("message={error}"),
-                        ],
-                    );
-                    apply_module_receipt(&ui, &receipt, false);
+                        ], false);
                 }
             }
         }
@@ -13469,15 +13414,16 @@ impl ProductionLoop {
                 waited_ms
             );
             ui.set_status_selection(message.clone().into());
-            let receipt = module_receipt(
+            emit_module_receipt(
+                ui,
                 "transport",
                 &[
                     "outcome=optimistic-rollback".to_owned(),
                     "reason=confirmation-timeout".to_owned(),
                     format!("waited_ms={waited_ms}"),
                 ],
+                true,
             );
-            apply_module_receipt(ui, &receipt, true);
             report_notice(ui, &message, true);
         }
         // ⭐ T-FIX-2004162：结尾态**持久可读**（停住才为真；Restart/Seek 后下一跳归零）。
@@ -13491,15 +13437,16 @@ impl ProductionLoop {
         // 借鉴 Logic："播放头抵达工程内容末尾即停、位置保留"——界面给一条非错误级
         // 提示 + 模块回执，用户明白"是自动停了"而不是"卡住/没反应"。
         if let Some(at_tick) = end_stop_at {
-            let receipt = module_receipt(
+            emit_module_receipt(
+                ui,
                 "transport",
                 &[
                     "outcome=auto-stopped".to_owned(),
                     "reason=project-end".to_owned(),
                     format!("at_tick={at_tick}"),
                 ],
+                true,
             );
-            apply_module_receipt(ui, &receipt, true);
             report_notice(ui, "已播放到工程结尾，自动停止（位置保留）", false);
         }
         // ⭐ `T-FIX-240`：pending 走带命令**超期**被判真丢 ⇒ 在这一跳（借外）如实告诉用户。
@@ -21858,7 +21805,8 @@ fn apply_startup_open_result(
                         );
                     }
                     close_startup_chooser(ui);
-                    let receipt = module_receipt(
+                    let receipt = emit_module_receipt(
+                        ui,
                         "startup-chooser",
                         &[
                             "outcome=ok".to_owned(),
@@ -21866,8 +21814,8 @@ fn apply_startup_open_result(
                             format!("path={display}"),
                             format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
                         ],
+                        true,
                     );
-                    apply_module_receipt(ui, &receipt, true);
                     module_trace("startup-chooser", request.started, &receipt);
                     if request.via.is_titled() {
                         report_pending_settings_warnings(ui);
@@ -21878,7 +21826,8 @@ fn apply_startup_open_result(
         }
         OpenProjectLoadOutcome::Failed(message) => fail(ui, &message, request.via),
         OpenProjectLoadOutcome::Cancelled => {
-            let receipt = module_receipt(
+            let receipt = emit_module_receipt(
+                ui,
                 "startup-chooser",
                 &[
                     "outcome=cancelled".to_owned(),
@@ -21887,8 +21836,8 @@ fn apply_startup_open_result(
                     "error=cancelled".to_owned(),
                     "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
                 ],
+                false,
             );
-            apply_module_receipt(ui, &receipt, false);
             module_trace("startup-chooser", request.started, &receipt);
         }
     }
@@ -24565,29 +24514,21 @@ fn wire_startup_chooser_with_scan(
         ui.invoke_startup_demo_download(index);
         let title = slint::Model::row_data(&ui.get_startup_rows(), idx)
             .map_or_else(String::new, |row| row.label.to_string());
-        let receipt = module_receipt(
-            "startup-chooser",
-            &[
+        emit_module_receipt(&ui, "startup-chooser", &[
                 "outcome=ok".to_owned(),
                 "demo-confirm=download".to_owned(),
                 format!("demo={title}"),
                 "demo-download=started".to_owned(),
-            ],
-        );
-        apply_module_receipt(&ui, &receipt, true);
+            ], true);
     });
     on_ui!(ui, on_startup_demo_confirm_cancel, as_weak weak, move || {
         let ui = try_upgrade_ui!(weak);
         ui.set_startup_demo_confirm_open(false);
-        let receipt = module_receipt(
-            "startup-chooser",
-            &[
+        emit_module_receipt(&ui, "startup-chooser", &[
                 "outcome=ok".to_owned(),
                 "demo-confirm=declined".to_owned(),
                 "demo-download=not-started".to_owned(),
-            ],
-        );
-        apply_module_receipt(&ui, &receipt, true);
+            ], true);
     });
 
     // 取消：置 CancelFlag，核心在下一个读块点清理 .part 并发出 Cancelled。
@@ -26894,6 +26835,12 @@ fn finish_module_receipt(
 ) {
     apply_module_receipt(ui, receipt, ok);
     module_trace(label, started, receipt);
+}
+
+fn emit_module_receipt(ui: &MainWindow, module: &str, fields: &[String], ok: bool) -> String {
+    let receipt = module_receipt(module, fields);
+    apply_module_receipt(ui, &receipt, ok);
+    receipt
 }
 
 fn apply_module_receipt(ui: &MainWindow, receipt: &str, ok: bool) {
@@ -35203,14 +35150,15 @@ fn wire_sound_library_dialog_inner(
             // ⛔ 不杀线程、不在写盘中途打断：与行内「取消检查」同一口径，只置标志，
             // 工作线程在下一个检查点停下并以 cancelled 结局交回（状态仍是 Needed）。
             if state.request_doctor_cancel() {
-                let receipt = module_receipt(
+                emit_module_receipt(
+                    &ui,
                     "sound-library",
                     &[
                         "outcome=cancelled".to_owned(),
                         "sfz-doctor=cancel-on-panel-close".to_owned(),
                     ],
+                    true,
                 );
-                apply_module_receipt(&ui, &receipt, true);
                 ui.set_sound_library_status(
                     DoctorRunStatus::Cancelling
                         .text_in("", current_language())
@@ -36666,11 +36614,12 @@ pub fn wire_module_actions_with_shared(
             ui.set_export_wav_overwrite_prompt(false);
             *wav_overwrite_confirmed.borrow_mut() = None;
             let target = ui.get_export_wav_overwrite_target().to_string();
-            let receipt = module_receipt(
+            let receipt = emit_module_receipt(
+                &ui,
                 "export-wav",
                 &["outcome=cancelled".to_owned(), format!("path={target}")],
+                true,
             );
-            apply_module_receipt(&ui, &receipt, true);
             report_export_success(&ui, &crate::tr!("WAV 导出已取消（未写入目标文件）"));
             ui.set_export_wav_result("".into());
             ui.set_export_wav_preflight("".into());
