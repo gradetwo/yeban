@@ -657,9 +657,7 @@ struct FreshRuntime {
 /// （不在音频线程上），但它决定了"为什么我的 300 轨工程只响了 16 条"能不能被查出来。
 fn track_slots_from_env() -> usize {
     let fallback = yeban_engine::synth::DEFAULT_TRACK_SLOTS;
-    let Ok(raw) = std::env::var("YEBAN_TRACK_SLOTS") else {
-        return fallback;
-    };
+    let raw = ok_or_return!(std::env::var("YEBAN_TRACK_SLOTS"), fallback);
     match raw.trim().parse::<usize>() {
         Ok(slots) => slots,
         Err(error) => {
@@ -899,20 +897,18 @@ fn strip_output_gain_lands(
     slot_index: usize,
     param_index: usize,
 ) -> bool {
-    let Some(track) = project.tracks.get(&track_id) else {
-        return false;
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), false);
     if strip_source_index(&track.devices) != Some(slot_index) {
         return false;
     }
-    let Some(name) = track
-        .devices
-        .get(slot_index)
-        .and_then(|device| device.params.get(param_index))
-        .map(|param| param.name.as_str())
-    else {
-        return false;
-    };
+    let name = some_or_return!(
+        track
+            .devices
+            .get(slot_index)
+            .and_then(|device| device.params.get(param_index))
+            .map(|param| param.name.as_str()),
+        false
+    );
     // `from_name` 自身**大小写不敏感** ⇒ ⛔ 不再复制一份 `to_ascii_lowercase`。
     StripField::from_name(name) == Some(StripField::OutputGainDb)
 }
@@ -966,12 +962,8 @@ fn macro_lane_lands_in_realtime(
     if lane.points.is_empty() {
         return false;
     }
-    let Some(macro_track) = project.tracks.get(&track_id) else {
-        return false;
-    };
-    let Some(macro_parameter) = macro_track.macros.get(macro_index) else {
-        return false;
-    };
+    let macro_track = some_or_return!(project.tracks.get(&track_id), false);
+    let macro_parameter = some_or_return!(macro_track.macros.get(macro_index), false);
     macro_parameter.mappings.iter().any(|mapping| {
         if mapping.depth == 0.0 {
             return false;
@@ -2264,9 +2256,7 @@ impl EngineHost {
     /// 节；没有接来源时为空表 —— 与分轨同一条口径：缺资产的摆放登记 + 静音）。
     #[cfg(feature = "in-process-mcp")]
     fn bake_asset_map(&self, project: &YebanProjectV1) -> BTreeMap<AssetHash, Vec<u8>> {
-        let Some(source) = self.audio_asset_source.as_ref() else {
-            return BTreeMap::new();
-        };
+        let source = some_or_return!(self.audio_asset_source.as_ref(), BTreeMap::new());
         project
             .clip_pool
             .values()
@@ -2656,9 +2646,10 @@ impl EngineHost {
         device_name: Option<&str>,
     ) -> Result<(DeviceOpening, MeterCollector), EngineHostError> {
         // 1) 新端点（旧的一代一位不动；为候选 runtime 建独立 SnapshotSlot，避免与 live slot 冲突）。
-        let Some(current_snapshot) = self.slot.as_ref().map(|slot| slot.current()) else {
-            return Err(EngineHostError::NoEngine);
-        };
+        let current_snapshot = some_or_return!(
+            self.slot.as_ref().map(|slot| slot.current()),
+            Err(EngineHostError::NoEngine)
+        );
         let channels = current_snapshot.channels().max(1);
         let clip_main_snapshot = std::sync::Arc::clone(&current_snapshot);
         let new_slot = SnapshotSlot::from_arc(current_snapshot);
@@ -2824,9 +2815,10 @@ impl EngineHost {
     ) -> Result<PublishOutcome, EngineHostError> {
         // ⚠ 先把槽的 `Arc` 拷出来（而不是借 `self.slot`）：本函数下面要 `&mut self`
         //    走 SFZ 缓存 ⇒ 不能同时持有对 `self` 的不可变借用。
-        let Some(slot) = self.slot.as_ref().map(std::sync::Arc::clone) else {
-            return Err(EngineHostError::NoEngine);
-        };
+        let slot = some_or_return!(
+            self.slot.as_ref().map(std::sync::Arc::clone),
+            Err(EngineHostError::NoEngine)
+        );
         // ⭐ P0-7 第 0 步：回收后台装载结果（摊平表入缓存、解码失败入记录、
         //    音频结果入暂存表）—— 必须在预检之前，预检看的才是最新状态。
         self.drain_arm_outcomes();
@@ -2901,12 +2893,11 @@ impl EngineHost {
         &mut self,
         plan: Option<MetronomePlan>,
     ) -> Result<u64, EngineHostError> {
-        let Some(slot) = self.slot.as_ref().map(std::sync::Arc::clone) else {
-            return Err(EngineHostError::NoEngine);
-        };
-        let Some(current) = self.current_snapshot() else {
-            return Err(EngineHostError::NoEngine);
-        };
+        let slot = some_or_return!(
+            self.slot.as_ref().map(std::sync::Arc::clone),
+            Err(EngineHostError::NoEngine)
+        );
+        let current = some_or_return!(self.current_snapshot(), Err(EngineHostError::NoEngine));
         // ⭐ 修订号必须一起换：实时侧的武装段以快照 `revision` 为门（`armed_revision
         // != Some(revision)` 才重武装）⇒ 只换计划不换修订号，读者切了快照也整段跳过
         // （T-FIX-748 实测）。修订号的唯一来源仍是宿主的 `snapshot_revision` 计数器。
@@ -3200,9 +3191,7 @@ impl EngineHost {
         main: &YebanProjectV1,
         proposal: &YebanProjectV1,
     ) -> AuditionOutcome {
-        let Some(runtime) = self.runtime.as_deref_mut() else {
-            return AuditionOutcome::Unavailable;
-        };
+        let runtime = some_or_return!(self.runtime.as_deref_mut(), AuditionOutcome::Unavailable);
         // 在跑 ⇒ 这次按键 = 结束回主线（引擎 `end_audition` 幂等；分支保留供复用）。
         if audition::is_running(runtime) {
             audition::stop(runtime);
@@ -3308,8 +3297,9 @@ impl EngineHost {
         // ⭐ `T-FIX-2005315`：回卷判定放在补写之后、本跳其余读数之前 ——
         // 光凭"越界了"就回卷，卷的命令走同一条 `flush_pending_transport` 通道。
         self.enforce_loop();
-        let Some(slot) = self.slot.as_ref() else {
-            return HeartbeatReadings {
+        let slot = some_or_return!(
+            self.slot.as_ref(),
+            HeartbeatReadings {
                 published: 0,
                 pending_len: 0,
                 pruned: 0,
@@ -3320,8 +3310,8 @@ impl EngineHost {
                 retire_drain_interval_quanta: None,
                 retire_quanta_since_drain: None,
                 retire_reconciliation: None,
-            };
-        };
+            }
+        );
         let released = slot.prune();
         let retired = self
             .retire
@@ -3402,9 +3392,7 @@ impl EngineHost {
             self.last_retire_drain_quanta = Some(quanta);
             return (interval, Some(0), None);
         }
-        let Some(previous) = self.last_retire_drain_quanta else {
-            return (None, None, None);
-        };
+        let previous = some_or_return!(self.last_retire_drain_quanta, (None, None, None));
         let since_drain = quanta.saturating_sub(previous);
         let reconciliation = if retire_pending == 0 && since_drain >= 1 {
             Some(RetireReconciliation {
@@ -3703,10 +3691,8 @@ impl EngineHost {
                     continue;
                 }
                 // ⭐ T-FIX-2012325：发送量取合成值（本泳道＋宏级联偏移）。
-                let Some(automated_db) = realtime_composed_value_at(project, &lane.target, tick).0
-                else {
-                    continue;
-                };
+                let automated_db =
+                    some_or_continue!(realtime_composed_value_at(project, &lane.target, tick).0);
                 // **绝对值**（裁决 2）：音频线程只乘、无除法。
                 let value = db_to_gain(automated_db);
                 if !value.is_finite() || value < 0.0 || len == batch_capacity {
@@ -3755,10 +3741,8 @@ impl EngineHost {
                     continue;
                 }
                 // ⭐ T-FIX-2012325：设备参数取合成值（本泳道＋宏级联偏移）。
-                let Some(automated_db) = realtime_composed_value_at(project, &lane.target, tick).0
-                else {
-                    continue;
-                };
+                let automated_db =
+                    some_or_continue!(realtime_composed_value_at(project, &lane.target, tick).0);
                 // **先钳制后换算**（与离线同一次 `sanitised()`）⇒ 非有限 / 越界的值
                 // 归到器件的合法域，永远不会把一个 `NaN` 送进音频线程。
                 let value = db_to_gain(sanitised_output_gain_db(automated_db));
@@ -3791,10 +3775,8 @@ impl EngineHost {
                     if !send_gain_lands(project, edge_id) {
                         continue;
                     }
-                    let Some(automated_db) = realtime_composed_value_at(project, &target, tick).0
-                    else {
-                        continue;
-                    };
+                    let automated_db =
+                        some_or_continue!(realtime_composed_value_at(project, &target, tick).0);
                     // **绝对值**（与第 3 节同一口径）：音频线程只乘、无除法。
                     let value = db_to_gain(automated_db);
                     if !value.is_finite() || value < 0.0 || len == batch_capacity {
@@ -3815,10 +3797,8 @@ impl EngineHost {
                     if !strip_output_gain_lands(project, track_id, slot_index, param_index) {
                         continue;
                     }
-                    let Some(automated_db) = realtime_composed_value_at(project, &target, tick).0
-                    else {
-                        continue;
-                    };
+                    let automated_db =
+                        some_or_continue!(realtime_composed_value_at(project, &target, tick).0);
                     // **先钳制后换算**（与第 4 节同一口径）。
                     let value = db_to_gain(sanitised_output_gain_db(automated_db));
                     if !value.is_finite() || value < 0.0 || len == batch_capacity {
@@ -4553,14 +4533,15 @@ impl EngineHost {
     /// 判据可注入 `now` 的版本（避免测试真的 `sleep` 1 s）。
     fn gui_transport_frame_at(&mut self, now: std::time::Instant) -> GuiTransportFrame {
         let actual = self.transport();
-        let Some(pending) = self.pending_expectation else {
-            return GuiTransportFrame {
+        let pending = some_or_return!(
+            self.pending_expectation,
+            GuiTransportFrame {
                 reading: actual,
                 pending: false,
                 timed_out: false,
                 waited: None,
-            };
-        };
+            }
+        );
         let waited = now.saturating_duration_since(pending.sent_at);
         if pending.expectation.satisfied_by(&actual) {
             self.pending_expectation = None;
@@ -4630,9 +4611,7 @@ impl EngineHost {
             runtime.queue_scene_launch(scene_id, tempo_bpm, quantization, time_signature);
             return SceneLaunchDisposition::Direct;
         }
-        let Some(sender) = self.events.as_mut() else {
-            return SceneLaunchDisposition::NoEngine;
-        };
+        let sender = some_or_return!(self.events.as_mut(), SceneLaunchDisposition::NoEngine);
         let written = sender.publish(&[EngineEvent::SceneLaunch {
             scene_id,
             tempo_bpm,
@@ -4666,20 +4645,21 @@ impl EngineHost {
         quantization: LaunchQuantization,
         time_signature: TimeSignature,
     ) -> ClipLaunchDisposition {
-        let Some(project) = self.last_project.clone() else {
-            return ClipLaunchDisposition::NoEngine;
-        };
+        let project = some_or_return!(self.last_project.clone(), ClipLaunchDisposition::NoEngine);
         let project = &project;
-        let Some(reading) = self.transport_mirror.as_ref().map(|mirror| mirror.read()) else {
-            return ClipLaunchDisposition::NoEngine;
-        };
+        let reading = some_or_return!(
+            self.transport_mirror.as_ref().map(|mirror| mirror.read()),
+            ClipLaunchDisposition::NoEngine
+        );
         let start_transport = !reading.state.is_running();
-        let Some(track) = project.tracks.get(&track_id) else {
-            return ClipLaunchDisposition::SlotNotFound;
-        };
-        let Some(placement) = track.clips.get(&placement_id).copied() else {
-            return ClipLaunchDisposition::SlotNotFound;
-        };
+        let track = some_or_return!(
+            project.tracks.get(&track_id),
+            ClipLaunchDisposition::SlotNotFound
+        );
+        let placement = some_or_return!(
+            track.clips.get(&placement_id).copied(),
+            ClipLaunchDisposition::SlotNotFound
+        );
         let duration_ticks = placement.duration_ticks;
         if duration_ticks == 0 {
             return ClipLaunchDisposition::EmptySpan;
@@ -4687,10 +4667,10 @@ impl EngineHost {
         let bar_grid = if project.time_signature_map.is_empty() {
             None
         } else {
-            let Some(grid) = yeban_model::BarGrid::new(time_signature, &project.time_signature_map)
-            else {
-                return ClipLaunchDisposition::ProjectionError;
-            };
+            let grid = some_or_return!(
+                yeban_model::BarGrid::new(time_signature, &project.time_signature_map),
+                ClipLaunchDisposition::ProjectionError
+            );
             Some(grid)
         };
         let switch_tick = yeban_engine::transport::next_launch_quantization_tick_with_grid(
@@ -4720,9 +4700,10 @@ impl EngineHost {
         for target in filtered.tracks.values_mut() {
             target.clips.clear();
         }
-        let Some(target_track) = filtered.tracks.get_mut(&track_id) else {
-            return ClipLaunchDisposition::SlotNotFound;
-        };
+        let target_track = some_or_return!(
+            filtered.tracks.get_mut(&track_id),
+            ClipLaunchDisposition::SlotNotFound
+        );
         let mut launched = placement;
         launched.start_tick = clip_start_tick;
         target_track.clips.insert(placement_id, launched);
@@ -4755,9 +4736,10 @@ impl EngineHost {
                 return ClipLaunchDisposition::Busy;
             }
             if self.audition_branch.is_none() {
-                let Some(main_snapshot) = self.slot.as_ref().map(|slot| slot.current()) else {
-                    return ClipLaunchDisposition::NoEngine;
-                };
+                let main_snapshot = some_or_return!(
+                    self.slot.as_ref().map(|slot| slot.current()),
+                    ClipLaunchDisposition::NoEngine
+                );
                 let (branch, retire) = audition::branch_from_snapshots(
                     main_snapshot,
                     std::sync::Arc::clone(&snapshot),
@@ -4790,14 +4772,13 @@ impl EngineHost {
         if self.is_clip_launching() == Some(true) {
             return ClipLaunchDisposition::Busy;
         }
-        let Some(branch) = self.audition_branch.as_mut() else {
-            return ClipLaunchDisposition::NoBranch;
-        };
+        let branch = some_or_return!(
+            self.audition_branch.as_mut(),
+            ClipLaunchDisposition::NoBranch
+        );
         branch.proposal_slot.publish((*snapshot).clone());
         branch.proposal_snapshot = snapshot;
-        let Some(sender) = self.events.as_mut() else {
-            return ClipLaunchDisposition::NoEngine;
-        };
+        let sender = some_or_return!(self.events.as_mut(), ClipLaunchDisposition::NoEngine);
         let written = sender.publish(&[EngineEvent::ClipLaunch {
             switch_tick,
             end_tick,
@@ -4894,9 +4875,7 @@ impl EngineHost {
     /// 每条命令（含幂等的 `Play`/`Stop`）都会让那个计数器 `+1`（`Transport::apply`）。
     /// 返回"是否在超时之前确认"。超时不是错误：调用方仍会读到引擎此刻的**真实**读数。
     fn await_device_commands(&self, expectation: &TransportExpectation) -> bool {
-        let Some(mirror) = self.transport_mirror.as_ref() else {
-            return false;
-        };
+        let mirror = some_or_return!(self.transport_mirror.as_ref(), false);
         let deadline = std::time::Instant::now() + DEVICE_COMMAND_TIMEOUT;
         loop {
             if expectation.satisfied_by(&mirror.read()) {
@@ -4935,9 +4914,7 @@ impl EngineHost {
     ///
     /// ⚠ 设备腿活跃时返回 0（运行时不在控制线程手里）。
     pub fn drive_audio(&mut self, quanta: u64) -> u64 {
-        let Some(runtime) = self.runtime.as_mut() else {
-            return 0;
-        };
+        let runtime = some_or_return!(self.runtime.as_mut(), 0);
         let channels = self
             .slot
             .as_ref()
@@ -5035,9 +5012,10 @@ impl EngineHost {
             self.reset_wall_clock_anchor();
             return 0;
         }
-        let Some(sample_rate) = self.slot.as_ref().map(|slot| slot.current().sample_rate()) else {
-            return 0;
-        };
+        let sample_rate = some_or_return!(
+            self.slot.as_ref().map(|slot| slot.current().sample_rate()),
+            0
+        );
         let frames =
             elapsed.as_secs_f64() * f64::from(sample_rate) + self.wall_clock_pump_debt_frames;
         let quanta = (frames / DEFAULT_BLOCK_FRAMES as f64) as u64;
@@ -5112,9 +5090,7 @@ impl EngineHost {
         let block = DEFAULT_BLOCK_FRAMES * usize::from(channels);
         let capacity = u64::try_from(out.len() / block).unwrap_or(0);
         let quanta = quanta.min(capacity);
-        let Some(runtime) = self.runtime.as_mut() else {
-            return 0;
-        };
+        let runtime = some_or_return!(self.runtime.as_mut(), 0);
         // ⭐ T-FIX-190：离线渲染旁通监听级 —— DIM/MONO/SIDE 是"听到的"那条路的
         // 开关，⛔ 不许进导出文件（`--midi-in-render` 也经这里落盘）。设备腿活跃时
         // 本函数恒返回 0（运行时不在手里）⇒ 置位/复位与渲染在同一线程，⛔ 无竞态。
