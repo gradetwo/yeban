@@ -11,8 +11,8 @@
 
 1. `crates/yeban-app/src/host.rs::wire_startup_chooser` 的 `STARTUP_CATEGORY_DEMOS` 分支过完
    `demo_open_gate` 后**直接**调 `untitled.open_archive_runtime(...)`；
-2. `open_archive_runtime`（host.rs:14483）在换会话、注入界面之后、引擎换代之前调
-   `publish_missing_sounds_for_project(ui, project, project_dir)`（host.rs:46110）；
+2. `open_archive_runtime`（基线锚点 host.rs:14483；组装尖端 `d8910f3de` 锚点 host.rs:20249）在换会话、注入界面之后、引擎换代之前调
+   `publish_missing_sounds_for_project(ui, project, project_dir)`（基线锚点 host.rs:46110；组装尖端锚点 host.rs:62416，调用点 host.rs:20373）；
 3. 该函数用 `missing_sounds::collect` 收集缺失轨，非空即 `ui.set_missing_sounds_open(true)`
    —— 这就是截图上那一页。
 
@@ -22,7 +22,7 @@
 
 ### 2.1 打开前预检（`host.rs::open_demo_with_sound_precheck`）
 
-内置 demo 与文件型 demo 两个分支都先走它，参数是「标签 + 归档 + 工程目录 + 来源路径」：
+demo 清单只有文件型条目（`YEBAN_DEMOS_DIR` 扫描 + 官方 8 首的下载落地文件，未下载的也是指向同一落地路径的占位卡片），打开只走它一条预检入口（`open_demo_with_sound_precheck`，组装尖端唯一调用点 host.rs:21706），参数是「标签 + 归档 + 工程目录 + 来源路径」：
 
 - **计划为空** ⇒ 原样 `open_archive_runtime`，行为与修前逐字一致（回执
   `demo-sound-download=not-needed`）。
@@ -53,8 +53,9 @@
 - 每件包：`builtin_sounds::download_builtin_controlled(&sound, &roots, &control, &mut notes, &mut |received,total| …)`
   —— 沿用既有安装腿，zip 炸弹护栏、路径逃逸检查、逐文件指纹对账、`.part` 续传、
   取消清理 `.part` 全部继续生效（本单**没有**新造下载实现）。
-- 工作线程只往 `Arc<Mutex<VecDeque<DemoSoundEvent>>>` 塞事件并
-  `invoke_startup_demo_sound_drain_requested()`，⛔ 不碰任何 Slint 对象；
+- 工作线程只往 `Arc<Mutex<VecDeque<DemoSoundEvent>>>` 塞事件，并经 `Weak<MainWindow>`
+  句柄调 `invoke_startup_demo_sound_drain_requested()` 请求 UI 线程排空——工作线程
+  **不写任何 Slint 属性**，只经 Weak 句柄发排空请求；
   UI 线程 `apply_demo_sound_event` 逐条落：`Progress` 刷进度行、`PackDone` 进下一件、
   `Failed` 亮失败态、`Cancelled` 收面板。
 - 进度事件按 128 KiB 或到终点限流，避免把队列刷爆。
@@ -69,16 +70,18 @@
 | 进度行 | `startup-demo-sound-progress` | 下什么 / 第几件 / 已下 / 总量 |
 | 失败原因 | `startup-demo-sound-error` | 仅在失败态出现，warn-amber |
 | 取消 | `startup-demo-sound-cancel-button` | 随时可取消；取消后不换工程 |
-| 重试 | `startup-demo-sound-retry-button` | 失败态出现，从第一件重来（已装的被 `is_installed` 跳过） |
+| 重试 | `startup-demo-sound-retry-button` | 失败态出现，从第一件重来；⚠ 待修复（T-FIX-2012410 已登记缺陷）：活尖端重试只把 `next` 归零重下全部包，已装包并**不**跳过，`is_installed` 跳过尚未实现 |
 | 手动选择音源 | `startup-demo-sound-manual-button` | 失败态出现，打开工程并进**既有**救援页 |
 
-成功 / 取消 / 失败三种终态都写 `startup-chooser` 回执（`demo-sound-download=finished|cancelled|…`、
-`packs=N`、`bytes_known=N`、`bytes_unknown=N`），失败回执走 `module_error_fields` 的既有错误字段。
+三种终态的回执字段各不相同（活尖端实测）：`started` 回执写 `packs=N`、`bytes_known=N`、`bytes_unknown=N`、`source=…`；成功（`demo-sound-download=finished`）回执写 `packs=N`、`source=…`、`tracks=N`，不含字节字段；取消（`demo-sound-download=cancelled`）回执只写 `packs=N`；失败回执走 `module_error_fields` 的既有错误字段。
 
 ### 2.5 语义登记与词表
 
-- `src/elements.rs` 登记上述 6 个 id（类型与 `.slint` 的 role 一致，来源文件
-  `dialogs/startup_chooser.slint`），读屏 / 自动化可寻址；
+- `src/elements.rs` 登记上述 6 个 id（来源文件
+  `dialogs/startup_chooser.slint`），读屏 / 自动化可寻址；⚠ 待修复（T-FIX-2012410
+  已登记缺陷）：进度行在词表里登记为 `ProgressIndicator`，但 `.slint` 里它是只有
+  `accessible-id`/`accessible-value`、无 `accessible-role` 的 `UiText`，类型与 .slint
+  的 role 并不一致；其余 5 个 id 的类型与 .slint 的 role（显式或元素默认）一致。
 - 三条新 `@tr` 文案进 8 份词表（en-US 由 `i18n_coverage` 精确对账，其余 7 份由同一判据
   的八语版覆盖）。
 
@@ -88,8 +91,10 @@
    清单外的第三方采样）没有可下载地址 ⇒ 不猜、不静默略过，仍由救援页处理。
    这类 demo 的打开结果就是「救援页」，与修前一致。
 2. **清单读不出来 ⇒ 降级**（见 2.1）：工程照开，回执写明 `outcome=degraded`。
-3. **端到端网络下载未在本环境验证**：本机没有 demo 缓存（`~/.local/share/yeban/demos`
-   为空），下载一首 40–235 MB 的 demo 再做全链路不在本单验证预算内。本单验证覆盖
+3. **端到端网络下载未在本环境验证**：原执行环境记录——执行机当时没有 demo 缓存
+   （`~/.local/share/yeban/demos` 为空；缓存根由执行环境的 `YEBAN_DEMOS_CACHE`（代码中常量 `CACHE_DIR_ENV`）/
+   `YEBAN_DEMOS_DIR` 决定，见 `demo_download::cache_root()`），这是环境注记，
+   不是产品缺陷；下载一首 40–235 MB 的 demo 再做全链路不在本单验证预算内。本单验证覆盖
    四层，网络腿沿用既有、已被既有测试覆盖的 `download_builtin_controlled`：
    ①纯逻辑（计划/进度/九语）②真目录判定（写入包标记后计划变空）③真清单
    （读仓内 8.7 MB manifest，真实包进计划）④接线红对照（四文件 + 注册表 + 词表）。
@@ -100,7 +105,7 @@
 
 见 `RECEIPT.md` 的 `checks` 与 `logs/` 逐文件：
 
-- `logs/lib-demo-sounds.log`：`demo_sounds` 单元判据 7/7；
+- `logs/lib-demo-sounds.log`：`demo_sounds` 单元判据 8/8（活尖端实测，`#[test]` 共 8 个）；
 - `logs/integration-demo-sound-autodownload.log`：新集成判据 6/6（含接线红对照、
   注册表、九语词表、真目录判定）；
 - `logs/real-manifest.log`：`--ignored` 真清单判据（读 8.7 MB manifest）；
@@ -109,15 +114,16 @@
 - `logs/registry-repointed.log`、`logs/fabricated-state.log`、`logs/console-dialog-long-translation.log`；
 - `logs/baseline-a11y-known-failure.log`：**基线已红**的
   `a11y_screen_reader::the_value_and_checked_channels_track_the_live_state`
-  （「夹具至少要有 4 个速度读数，实得 3」）。在 `636b9cec` 干净树上 `git stash` 后复现同一行，
+  （基线断言文本「夹具至少要有 4 个速度读数，实得 3」；活尖端同一测试的断言文本已改为
+  「夹具至少要有 1 个可见速度读数，实得 0」）。在 `636b9cec` 干净树上 `git stash` 后复现同一行，
   与本单无关，如实登记、不以本单改动为原因。
 
 ## 5. 改动清单
 
 | 文件 | 改动 |
 | --- | --- |
-| `crates/yeban-app/src/demo_sounds.rs` | 新增：计划层 + 进度/取消文案 + 7 条单元判据 |
-| `crates/yeban-app/src/host.rs` | 预检、挂起请求、事件回流、取消/重试/手动三条回调、demo 两个分支改走预检（壁纸原 `done` 闭包被合并进预检回执） |
+| `crates/yeban-app/src/demo_sounds.rs` | 新增：计划层 + 进度/取消文案 + 8 条单元判据 |
+| `crates/yeban-app/src/host.rs` | 预检、挂起请求、事件回流、取消/重试/手动三条回调、demo 打开改走预检（唯一调用点；壁纸原 `done` 闭包被合并进预检回执） |
 | `crates/yeban-app/src/lib.rs` | 登记 `pub mod demo_sounds` |
 | `crates/yeban-app/src/elements.rs` | 6 个语义 id 登记 |
 | `crates/yeban-app/ui/dialogs/startup_chooser.slint` | 面板 + 4 个回调 + 4 个属性 |
