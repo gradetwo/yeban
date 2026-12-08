@@ -170,6 +170,21 @@ macro_rules! mcp {
     };
 }
 
+fn open_project(dispatcher: &mut Dispatcher, auth: &str, path: &std::path::Path) -> Value {
+    call(
+        dispatcher,
+        auth,
+        "yeban_open_project",
+        json!({ "path": path.display().to_string() }),
+    )
+}
+
+macro_rules! edit_notes {
+    ($d:expr, $a:expr, $($tt:tt)+) => {
+        call(&mut $d, &$a, "yeban_edit_notes", json!({ $($tt)+ }))
+    };
+}
+
 /// 断言带内 `ToolResponse` 是某个契约错误码。
 fn assert_domain_error(value: &Value, expected: &str, context: &str) {
     assert_eq!(value["status"], "error", "{context}: {value}");
@@ -846,12 +861,7 @@ fn the_merge_commit_survives_the_container_round_trip_with_both_parents() {
     assert_eq!(saved["status"], "success", "{saved}");
     let closed = mcp!(dispatcher, auth, "yeban_close_project", json!({}));
     assert_eq!(closed["data"]["closed"], true, "{closed}");
-    let reopened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let reopened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(reopened["status"], "success", "{reopened}");
 
     let graph = dispatcher.domain().graph();
@@ -979,12 +989,7 @@ fn save_into_a_read_only_directory_fails_with_io_error_and_keeps_the_original() 
     let scratch = Scratch::new("readonly-dir");
     let (mut dispatcher, auth) = dispatcher();
     let (path, original) = scratch.write_project("demo.yeban");
-    mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    open_project(&mut dispatcher, &auth, &path);
 
     // 改一处工程内容（真合并一条提案），让"未保存标记"为真。
     let track = macro_track(&dispatcher);
@@ -1201,12 +1206,7 @@ fn exercised_error_codes() -> Vec<String> {
         // 非容器文件（`ADR-0001 D43` 之后没有裸 JSON 读路径）⇒ `IO_ERROR`。
         let broken = scratch.join("broken.yeban");
         fs::write(&broken, "{ oops").expect("写坏文件");
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": broken.display().to_string() }),
-        ));
+        record(&open_project(&mut dispatcher, &auth, &broken));
         // 结构非法（bpm 越界）的工程：**包进真容器**，这样被考的是工程的
         // 版本门 / `validate()`（`OUT_OF_RANGE`），而不是"容器边界"。
         let invalid = scratch.join("invalid.yeban");
@@ -1216,30 +1216,15 @@ fn exercised_error_codes() -> Vec<String> {
         let invalid_project: YebanProjectV1 =
             serde_json::from_value(value).expect("反序列化回工程");
         fs::write(&invalid, container_fixture(&invalid_project)).expect("写容器");
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": invalid.display().to_string() }),
-        ));
+        record(&open_project(&mut dispatcher, &auth, &invalid));
 
         // 打开一个合法工程。
         let (path, _bytes) = scratch.write_project("ok.yeban");
-        let opened = mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": path.display().to_string() }),
-        );
+        let opened = open_project(&mut dispatcher, &auth, &path);
         assert_eq!(opened["status"], "success", "{opened}");
 
         // 锁被占用（同一进程再开一次，锁文件已存在）。
-        let locked = mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": path.display().to_string() }),
-        );
+        let locked = open_project(&mut dispatcher, &auth, &path);
         // 同一个路径 ⇒ 幂等分支（不加锁）；换一个**真正被占用**的路径才拿 PROJECT_LOCKED。
         assert_eq!(locked["status"], "success");
         let (other_path, _bytes) = scratch.write_project("other.yeban");
@@ -1247,12 +1232,7 @@ fn exercised_error_codes() -> Vec<String> {
         // 注意不能只写一个 JSON 文件: 那在新语义下是"崩溃遗留 ⇒ 可接管"。
         let _holder =
             hold_exclusive_advisory_lock(&PathBuf::from(format!("{}.lock", other_path.display())));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_open_project",
-            json!({ "path": other_path.display().to_string() }),
-        ));
+        record(&open_project(&mut dispatcher, &auth, &other_path));
 
         let track = macro_track(&dispatcher);
         let clip = dispatcher
@@ -1311,50 +1291,25 @@ fn exercised_error_codes() -> Vec<String> {
             json!({ "sectionName": "X", "stylePreset": "lo_fi_hip_hop", "bars": 4, "scale": "H minor" }),
         ));
         // 音符编辑。
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track, "clipId": clip,
-                "ops": [{"kind": "delete", "noteId": "01J8ZQ00000000000000000009"}]
-            }),
+        record(&edit_notes!(dispatcher, auth,
+            "trackId": track, "clipId": clip,
+            "ops": [{"kind": "delete", "noteId": "01J8ZQ00000000000000000009"}]
         ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": "01J8ZQ00000000000000000009", "clipId": clip,
-                "ops": [{"kind": "velocity", "noteId": note, "velocity": 1}]
-            }),
+        record(&edit_notes!(dispatcher, auth,
+            "trackId": "01J8ZQ00000000000000000009", "clipId": clip,
+            "ops": [{"kind": "velocity", "noteId": note, "velocity": 1}]
         ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track, "clipId": "01J8ZQ00000000000000000009",
-                "ops": [{"kind": "velocity", "noteId": note, "velocity": 1}]
-            }),
+        record(&edit_notes!(dispatcher, auth,
+            "trackId": track, "clipId": "01J8ZQ00000000000000000009",
+            "ops": [{"kind": "velocity", "noteId": note, "velocity": 1}]
         ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track, "clipId": clip,
-                "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 200, "durationTicks": 480}}]
-            }),
+        record(&edit_notes!(dispatcher, auth,
+            "trackId": track, "clipId": clip,
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 200, "durationTicks": 480}}]
         ));
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track, "clipId": clip,
-                "ops": [{"kind": "nonsense"}]
-            }),
+        record(&edit_notes!(dispatcher, auth,
+            "trackId": track, "clipId": clip,
+            "ops": [{"kind": "nonsense"}]
         ));
         // 所有**现存**音符同时启动 ⇒ 发声数越界。
         let flood: Vec<Value> = (0..40)
@@ -1365,12 +1320,9 @@ fn exercised_error_codes() -> Vec<String> {
                 })
             })
             .collect();
-        record(&mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({ "trackId": track, "clipId": clip, "ops": Value::Array(flood) }),
-        ));
+        record(
+            &edit_notes!(dispatcher, auth,  "trackId": track, "clipId": clip, "ops": Value::Array(flood) ),
+        );
         // 宏。
         record(&mcp!(
             dispatcher,
@@ -1891,12 +1843,7 @@ fn open_save_close_round_trip_preserves_bytes_on_disk() {
     let scratch = Scratch::new("round-trip");
     let (mut dispatcher, auth) = dispatcher();
     let (path, original) = scratch.write_project("demo.yeban");
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(opened["data"]["locked"], true);
     let lock = PathBuf::from(format!("{}.lock", path.display()));
     assert!(lock.is_file(), "排他打开必须创建锁文件");
@@ -1947,12 +1894,7 @@ fn opening_a_locked_project_is_project_locked_and_leaves_it_alone() {
     let lock = PathBuf::from(format!("{}.lock", path.display()));
     let other_opener = hold_exclusive_advisory_lock(&lock);
 
-    let outcome = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let outcome = open_project(&mut dispatcher, &auth, &path);
     assert_domain_error(&outcome, "PROJECT_LOCKED", "锁被占用");
     assert_eq!(
         outcome["error"]["data"]["lockFile"],
@@ -1989,12 +1931,7 @@ fn opening_a_locked_project_is_project_locked_and_leaves_it_alone() {
     // 证明占用判定来自建议锁而不是文件存在性。
     drop(other_opener);
     assert!(lock.exists(), "释放建议锁不删文件（本判据的前提）");
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(opened["status"], "success", "{opened}");
     assert_eq!(
         opened["data"]["tookOverStaleLock"], true,
@@ -2008,12 +1945,7 @@ fn only_one_project_can_be_active_at_a_time() {
     let (mut dispatcher, auth) = dispatcher();
     open(&scratch, &mut dispatcher, &auth);
     let (second, _bytes) = scratch.write_project("second.yeban");
-    let outcome = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": second.display().to_string() }),
-    );
+    let outcome = open_project(&mut dispatcher, &auth, &second);
     assert_domain_error(&outcome, "CONFLICT", "同时打开两个工程");
     assert_eq!(
         outcome["error"]["data"]["activePath"],
@@ -2439,12 +2371,7 @@ fn propose_section_without_usable_material_is_a_clear_clip_not_found() {
     let scratch = Scratch::new("section-no-material");
     let (mut dispatcher, auth) = dispatcher();
     let path = write_project_of(&scratch, "naked.yeban", &project_without_midi_material());
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(opened["status"], "success", "{opened}");
     let before = project_bytes(&dispatcher);
 
@@ -2483,12 +2410,7 @@ fn needs_8_create_true_supplies_the_midi_material_arranging_requires() {
     let scratch = Scratch::new("needs-8");
     let (mut dispatcher, auth) = dispatcher();
     let path = write_project_of(&scratch, "naked.yeban", &project_without_midi_material());
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(opened["status"], "success", "{opened}");
 
     // ① 负样本本身必须真的"没有可用材料"（否则下面测的不是 needs-8）。
@@ -2529,21 +2451,16 @@ fn needs_8_create_true_supplies_the_midi_material_arranging_requires() {
     let clip_id = yeban_mcp::domain::ids::deterministic_id("clip:needs-8:e2e");
     let clip_id = clip_id.to_canonical_string();
     let bytes_before = project_bytes(&dispatcher);
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": source_track,
-            "clipId": clip_id,
-            "clipName": "Motif",
-            "create": true,
-            "includeOps": true,
-            "ops": [
-                {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
-                {"kind": "add", "note": {"startTick": 480, "pitch": 67, "durationTicks": 480}},
-            ],
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": source_track,
+        "clipId": clip_id,
+        "clipName": "Motif",
+        "create": true,
+        "includeOps": true,
+        "ops": [
+            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
+            {"kind": "add", "note": {"startTick": 480, "pitch": 67, "durationTicks": 480}},
+        ],
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(created["data"]["proposal"]["kind"], "notes", "{created}");
@@ -2642,21 +2559,16 @@ fn fix_650_create_true_allows_track_metadata_in_same_batch() {
     let clip_id =
         yeban_mcp::domain::ids::deterministic_id("clip:fix-650:e2e-metadata").to_canonical_string();
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": source_track,
-            "clipId": clip_id,
-            "clipName": "Motif",
-            "create": true,
-            "includeOps": true,
-            "ops": [
-                {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
-                {"kind": "setTrackName", "trackId": source_track, "name": new_name},
-            ],
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": source_track,
+        "clipId": clip_id,
+        "clipName": "Motif",
+        "create": true,
+        "includeOps": true,
+        "ops": [
+            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
+            {"kind": "setTrackName", "trackId": source_track, "name": new_name},
+        ],
     );
     assert_eq!(created["status"], "success", "{created}");
     let op_kinds = created["data"]["willCreate"]["opKinds"]
@@ -2697,12 +2609,7 @@ fn create_true_without_clip_id_is_server_minted() {
     let scratch = Scratch::new("create-minted");
     let (mut dispatcher, auth) = dispatcher();
     let path = write_project_of(&scratch, "naked.yeban", &project_without_midi_material());
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(opened["status"], "success", "{opened}");
     let project = dispatcher.domain().active_project().expect("工程").clone();
     let source_track = project
@@ -2778,19 +2685,14 @@ fn create_true_without_clip_id_is_server_minted() {
 
     // ④ 内容完全相同的再次创建（合并后）⇒ 命中同一身份而 CONFLICT。
     let bytes_before = project_bytes(&dispatcher);
-    let clash = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": source_track,
-            "clipName": "Minted",
-            "create": true,
-            "ops": [
-                {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
-                {"kind": "add", "note": {"startTick": 480, "pitch": 67, "durationTicks": 480}},
-            ],
-        }),
+    let clash = edit_notes!(dispatcher, auth,
+        "trackId": source_track,
+        "clipName": "Minted",
+        "create": true,
+        "ops": [
+            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
+            {"kind": "add", "note": {"startTick": 480, "pitch": 67, "durationTicks": 480}},
+        ],
     );
     assert_domain_error(&clash, "CONFLICT", "内容相同的再次创建必须撞库");
     assert_eq!(clash["error"]["data"]["reason"], "clipAlreadyExists");
@@ -2800,15 +2702,10 @@ fn create_true_without_clip_id_is_server_minted() {
     // ⑤ 显式 ID 旧路径不变：显式给新身份 ⇒ 成功且回执就是给的那个身份。
     let explicit = yeban_mcp::domain::ids::deterministic_id("clip:830:explicit");
     let explicit = explicit.to_canonical_string();
-    let created_explicit = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": source_track, "clipId": explicit, "clipName": "Explicit",
-            "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
-        }),
+    let created_explicit = edit_notes!(dispatcher, auth,
+        "trackId": source_track, "clipId": explicit, "clipName": "Explicit",
+        "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
     );
     assert_eq!(created_explicit["status"], "success", "{created_explicit}");
     assert_eq!(
@@ -2817,12 +2714,8 @@ fn create_true_without_clip_id_is_server_minted() {
     );
 
     // ⑥ 空 ops 的 create（T-FIX-41）省略 clipId 也能派生身份。
-    let created_empty = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({ "trackId": source_track, "create": true, "ops": [] }),
-    );
+    let created_empty =
+        edit_notes!(dispatcher, auth,  "trackId": source_track, "create": true, "ops": [] );
     assert_eq!(created_empty["status"], "success", "{created_empty}");
     let empty_minted = created_empty["data"]["willCreate"]["clipPoolEntries"][0]["id"]
         .as_str()
@@ -2860,14 +2753,9 @@ fn fix_563_name_addressing_renames_track_and_edits_clip_by_name() {
     let clip_id = clip.id.to_canonical_string();
 
     // ① 按名改轨。
-    let renamed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackName": "Lead",
-            "ops": [{"kind": "setTrackName", "trackId": lead_id, "name": "Lead Renamed"}],
-        }),
+    let renamed = edit_notes!(dispatcher, auth,
+        "trackName": "Lead",
+        "ops": [{"kind": "setTrackName", "trackId": lead_id, "name": "Lead Renamed"}],
     );
     assert_eq!(renamed["status"], "success", "{renamed}");
     assert_eq!(
@@ -2893,15 +2781,10 @@ fn fix_563_name_addressing_renames_track_and_edits_clip_by_name() {
     assert_eq!(track.name, "Lead Renamed");
 
     // ② 按名编辑片段（用改名后的轨名，证明解析读的是当前工程）。
-    let edited = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackName": "Lead Renamed",
-            "clipName": "Clip",
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
-        }),
+    let edited = edit_notes!(dispatcher, auth,
+        "trackName": "Lead Renamed",
+        "clipName": "Clip",
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
     );
     assert_eq!(edited["status"], "success", "{edited}");
     assert_eq!(
@@ -2962,14 +2845,9 @@ fn fix_563_ambiguous_name_errors_with_candidates_and_changes_nothing() {
         .to_canonical_string();
 
     // 两条轨同名：Bass → Lead。
-    let renamed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": bass_id,
-            "ops": [{"kind": "setTrackName", "trackId": bass_id, "name": "Lead"}],
-        }),
+    let renamed = edit_notes!(dispatcher, auth,
+        "trackId": bass_id,
+        "ops": [{"kind": "setTrackName", "trackId": bass_id, "name": "Lead"}],
     );
     assert_eq!(renamed["status"], "success", "{renamed}");
     merge(&mut dispatcher, &auth, &renamed, "T-FIX-563 make two Leads");
@@ -3015,17 +2893,12 @@ fn fix_563_ambiguous_name_errors_with_candidates_and_changes_nothing() {
     // ② 建第二个同名 Clip（create:true 时 clipName 是新建片段的名字）。
     let second_clip_id =
         yeban_mcp::domain::ids::deterministic_id("clip:fix-563:second-clip").to_canonical_string();
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": lead_id,
-            "clipId": second_clip_id,
-            "clipName": "Clip",
-            "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": lead_id,
+        "clipId": second_clip_id,
+        "clipName": "Clip",
+        "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
     );
     assert_eq!(created["status"], "success", "{created}");
     merge(&mut dispatcher, &auth, &created, "T-FIX-563 second Clip");
@@ -3033,15 +2906,10 @@ fn fix_563_ambiguous_name_errors_with_candidates_and_changes_nothing() {
 
     // ③ 多义片段名 ⇒ 拒绝，带 2 条候选（id＋name＋摆放位置）。
     // 注意：此时已有两条轨同名 "Lead"，轨必须用 `trackId` 定死，只让 `clipName` 多义。
-    let ambiguous = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": lead_id,
-            "clipName": "Clip",
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
-        }),
+    let ambiguous = edit_notes!(dispatcher, auth,
+        "trackId": lead_id,
+        "clipName": "Clip",
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
     );
     assert_eq!(ambiguous["status"], "error", "{ambiguous}");
     assert_eq!(
@@ -3212,12 +3080,7 @@ fn fix_563_next_step_matches_pending_merge_state() {
     let add = json!([{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}]);
 
     // ① 提案：pendingMerge ⇒ merge 工具 + proposalId。
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": lead_id, "clipId": clip_id, "ops": add}),
-    );
+    let proposed = edit_notes!(dispatcher, auth, "trackId": lead_id, "clipId": clip_id, "ops": add);
     assert_eq!(proposed["status"], "success", "{proposed}");
     assert_eq!(proposed["data"]["pendingMerge"], true, "{proposed}");
     assert_eq!(
@@ -3231,13 +3094,8 @@ fn fix_563_next_step_matches_pending_merge_state() {
 
     // ② autoMerge：落地 ⇒ render 建议，无 proposalId。
     // 注意：用另一个音高（74），否则与步骤①的提案撞同一确定性音符身份。
-    let landed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": lead_id, "clipId": clip_id, "autoMerge": true,
-               "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 74, "durationTicks": 480}}]}),
-    );
+    let landed = edit_notes!(dispatcher, auth, "trackId": lead_id, "clipId": clip_id, "autoMerge": true,
+               "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 74, "durationTicks": 480}}]);
     assert_eq!(landed["status"], "success", "{landed}");
     assert_eq!(landed["data"]["pendingMerge"], false, "{landed}");
     assert_eq!(landed["data"]["autoMerged"], true, "{landed}");
@@ -3343,12 +3201,7 @@ fn fix_563_track_index_and_section_name_resolve() {
 
     // ② sectionName：删 Intro 段落（段落级形态仍按既有口径带顶层轨引用；
     // 顶层轨缺省时既有缺参守卫会响亮拒绝 —— 那是基线行为，本单不改）。
-    let removed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackName": "Lead", "ops": [{"kind": "removeSection", "sectionName": "Intro"}]}),
-    );
+    let removed = edit_notes!(dispatcher, auth, "trackName": "Lead", "ops": [{"kind": "removeSection", "sectionName": "Intro"}]);
     assert_eq!(removed["status"], "success", "{removed}");
     assert_eq!(
         removed["data"]["resolvedIds"]["trackId"],
@@ -3431,13 +3284,8 @@ fn needs_8_create_true_refuses_what_it_cannot_honour() {
     let proposals_before = dispatcher.domain().proposal_count();
 
     // (a) 池里已有该身份 ⇒ CONFLICT（绝不覆盖既有片段）。
-    let clash = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": source_track, "clipId": existing_clip, "create": true, "ops": [add],
-        }),
+    let clash = edit_notes!(dispatcher, auth,
+        "trackId": source_track, "clipId": existing_clip, "create": true, "ops": [add],
     );
     assert_domain_error(&clash, "CONFLICT", "create 不得覆盖既有片段");
     assert_eq!(clash["error"]["data"]["reason"], "clipAlreadyExists");
@@ -3448,14 +3296,9 @@ fn needs_8_create_true_refuses_what_it_cannot_honour() {
         json!({"kind": "move", "noteId": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "deltaTick": 1, "deltaPitch": 0}),
         json!({"kind": "velocity", "noteId": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "velocity": 1}),
     ] {
-        let outcome = mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": source_track, "clipId": fresh_clip, "create": true,
-                "ops": [add.clone(), op.clone()],
-            }),
+        let outcome = edit_notes!(dispatcher, auth,
+            "trackId": source_track, "clipId": fresh_clip, "create": true,
+            "ops": [add.clone(), op.clone()],
         );
         assert_domain_error(
             &outcome,
@@ -3466,12 +3309,7 @@ fn needs_8_create_true_refuses_what_it_cannot_honour() {
     }
 
     // (c) 不给 `create` ⇒ 旧行为逐字不变：片段不存在仍是 CLIP_NOT_FOUND。
-    let legacy = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({ "trackId": source_track, "clipId": fresh_clip, "ops": [add] }),
-    );
+    let legacy = edit_notes!(dispatcher, auth,  "trackId": source_track, "clipId": fresh_clip, "ops": [add] );
     assert_domain_error(&legacy, "CLIP_NOT_FOUND", "缺省路径必须与旧行为一致");
 
     // (d) 发声数上限在**创建路径上**也生效。这是**接线**判据：模块级的
@@ -3490,14 +3328,9 @@ fn needs_8_create_true_refuses_what_it_cannot_honour() {
             })
         })
         .collect();
-    let over = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": source_track, "clipId": fresh_clip, "create": true,
-            "ops": flood,
-        }),
+    let over = edit_notes!(dispatcher, auth,
+        "trackId": source_track, "clipId": fresh_clip, "create": true,
+        "ops": flood,
     );
     assert_domain_error(&over, "OUT_OF_RANGE", "创建路径必须继承发声数上限");
     assert_eq!(over["error"]["data"]["peak"], 33, "{over}");
@@ -3745,12 +3578,7 @@ fn routing_cycle_project_is_refused_on_open() {
     fs::write(&path, container_fixture(&cyclic)).expect("写容器工程");
     // T-FIX-52 起模型层判环 ⇒ 这份工程在打开时就被拒绝，不会进入配器。
     let auth = format!("Bearer {}", dispatcher.expected_token().expose());
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_domain_error(&opened, "ROUTING_CYCLE_DETECTED", "成环的工程");
     let message = opened["error"]["message"]
         .as_str()
@@ -3780,14 +3608,9 @@ fn edit_notes_enforces_range_and_polyphony() {
         .to_canonical_string();
 
     // 音域。
-    let out_of_range = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 128, "durationTicks": 480}}]
-        }),
+    let out_of_range = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 128, "durationTicks": 480}}]
     );
     assert_domain_error(&out_of_range, "OUT_OF_RANGE", "音高 128");
 
@@ -3803,14 +3626,9 @@ fn edit_notes_enforces_range_and_polyphony() {
             .id
             .to_canonical_string()
     };
-    let moved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip,
-            "ops": [{"kind": "move", "noteId": note, "deltaTick": 0, "deltaPitch": 100}]
-        }),
+    let moved = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip,
+        "ops": [{"kind": "move", "noteId": note, "deltaTick": 0, "deltaPitch": 100}]
     );
     assert_domain_error(&moved, "OUT_OF_RANGE", "平移出音域");
 
@@ -3823,27 +3641,17 @@ fn edit_notes_enforces_range_and_polyphony() {
             })
         })
         .collect();
-    let polyphony = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({ "trackId": track, "clipId": clip, "ops": Value::Array(flood) }),
-    );
+    let polyphony = edit_notes!(dispatcher, auth,  "trackId": track, "clipId": clip, "ops": Value::Array(flood) );
     assert_domain_error(&polyphony, "OUT_OF_RANGE", "发声数超限");
     assert_eq!(polyphony["error"]["data"]["limit"], 32);
 
     // 合法编辑 ⇒ 提案 + 可合并。
-    let ok = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip,
-            "ops": [
-                {"kind": "add", "note": {"startTick": 7680, "pitch": 64, "durationTicks": 480, "velocity": 90}},
-                {"kind": "velocity", "noteId": note, "velocity": 33}
-            ]
-        }),
+    let ok = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip,
+        "ops": [
+            {"kind": "add", "note": {"startTick": 7680, "pitch": 64, "durationTicks": 480, "velocity": 90}},
+            {"kind": "velocity", "noteId": note, "velocity": 33}
+        ]
     );
     assert_eq!(ok["status"], "success", "{ok}");
     let proposal = ok["data"]["proposal"]["proposalId"].as_str().expect("id");
@@ -4230,12 +4038,7 @@ fn save_refuses_a_read_only_session() {
     assert_eq!(fs::read(&path).expect("读"), original);
 
     // 读者在场 ⇒ 排他写者必须被内核挡住（这正是"只读"应有的语义）。
-    let blocked = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let blocked = open_project(&mut dispatcher, &auth, &path);
     assert_domain_error(&blocked, "PROJECT_LOCKED", "读者在场时写者必须被拒");
 
     let closed = mcp!(
@@ -4249,12 +4052,7 @@ fn save_refuses_a_read_only_session() {
     assert_eq!(closed["data"]["releasedLock"], false);
 
     // 会话关闭后共享锁由 `Drop` 释放；残留的锁文件**没有持有者** ⇒ 可接管。
-    let reopened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let reopened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(reopened["status"], "success", "{reopened}");
     assert_eq!(
         reopened["data"]["tookOverStaleLock"], true,
@@ -4810,12 +4608,7 @@ fn create_only_arguments_are_refused_when_create_is_absent() {
 
     // 对照组：同样的工程、不带那四个键 ⇒ 正常打开（证明上面红的是"多给了键"）。
     let (mut dispatcher, auth) = dispatcher();
-    let opened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": path.display().to_string() }),
-    );
+    let opened = open_project(&mut dispatcher, &auth, &path);
     assert_eq!(opened["status"], "success", "{opened}");
     assert_eq!(opened["data"]["opened"], true, "{opened}");
 }
@@ -4900,16 +4693,11 @@ fn edit_notes_add_carries_probability_into_the_project_and_undo_restores_it() {
         .to_canonical_string();
 
     // 越界必须先响亮失败（不是静默夹紧到 1.0）。
-    let bad = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip,
-            "ops": [{"kind": "add", "note": {
-                "startTick": 0, "pitch": 60, "durationTicks": 480, "probability": 1.5
-            }}]
-        }),
+    let bad = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip,
+        "ops": [{"kind": "add", "note": {
+            "startTick": 0, "pitch": 60, "durationTicks": 480, "probability": 1.5
+        }}]
     );
     assert_domain_error(&bad, "OUT_OF_RANGE", "probability 1.5");
     assert_eq!(bad["error"]["data"]["field"], "probability", "{bad}");
@@ -4917,17 +4705,12 @@ fn edit_notes_add_carries_probability_into_the_project_and_undo_restores_it() {
     let bytes_before = project_bytes(&dispatcher);
     let note_id = yeban_mcp::domain::ids::deterministic_id("note:probability:e2e");
     let note_id = note_id.to_canonical_string();
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip, "includeOps": true,
-            "ops": [{"kind": "add", "note": {
-                "id": note_id, "startTick": 0, "pitch": 60,
-                "durationTicks": 480, "probability": 0.25
-            }}]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip, "includeOps": true,
+        "ops": [{"kind": "add", "note": {
+            "id": note_id, "startTick": 0, "pitch": 60,
+            "durationTicks": 480, "probability": 0.25
+        }}]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -4997,25 +4780,15 @@ fn edit_notes_set_param_writes_the_static_mix_value_and_undo_restores_it() {
         .to_canonical_string();
 
     // 响亮失败三条：不可写的目标名 / 别名。
-    let send_gain = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
-               "ops": [{"kind": "setParam", "lane": "SendGain", "value": 0.0}]}),
-    );
+    let send_gain = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
+               "ops": [{"kind": "setParam", "lane": "SendGain", "value": 0.0}]);
     assert_domain_error(&send_gain, "INVALID_PARAMETER_RANGE", "SendGain 静态写");
     assert_eq!(
         send_gain["error"]["data"]["reason"], "staticLaneNotApplicable",
         "{send_gain}"
     );
-    let alias = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
-               "ops": [{"kind": "setParam", "lane": "trackVolume", "value": 0.0}]}),
-    );
+    let alias = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
+               "ops": [{"kind": "setParam", "lane": "trackVolume", "value": 0.0}]);
     assert_domain_error(&alias, "INVALID_PARAMETER_RANGE", "别名");
     assert_eq!(
         alias["error"]["data"]["reason"], "unknownStaticLane",
@@ -5024,17 +4797,12 @@ fn edit_notes_set_param_writes_the_static_mix_value_and_undo_restores_it() {
 
     let bytes_before = project_bytes(&dispatcher);
     // 目标是**非 MIDI**（音频）片段：纯静态写入不读片段内容, 因此必须被接受。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip, "includeOps": true,
-            "ops": [
-                {"kind": "setParam", "lane": "TrackVolume", "value": -11.5},
-                {"kind": "setParam", "lane": "TrackPan", "value": 0.5}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip, "includeOps": true,
+        "ops": [
+            {"kind": "setParam", "lane": "TrackVolume", "value": -11.5},
+            {"kind": "setParam", "lane": "TrackPan", "value": 0.5}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     // 撤销载荷必须来自**当前文档**, 不是调用方声明。
@@ -5158,39 +4926,24 @@ fn edit_notes_set_routing_gain_writes_the_edge_and_undo_restores_it() {
     );
 
     // 响亮失败三条：未知键（含最危险的 `gainDb`）/ 不存在的边 / 收窄后非有限。
-    let unknown = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip_text,
+    let unknown = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip_text,
                "ops": [{"kind": "setRoutingGain", "edgeId": unit_text,
-                        "gainDb": -3.0}]}),
-    );
+                        "gainDb": -3.0}]);
     assert_domain_error(&unknown, "INVALID_PARAMETER_RANGE", "模型字段名 `gainDb`");
     assert_eq!(
         unknown["error"]["data"]["reason"], "unknownRoutingGainField",
         "{unknown}"
     );
-    let missing = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip_text,
+    let missing = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip_text,
                "ops": [{"kind": "setRoutingGain",
-                        "edgeId": "01J8ZQ00000000000000000999", "value": -3.0}]}),
-    );
+                        "edgeId": "01J8ZQ00000000000000000999", "value": -3.0}]);
     assert_domain_error(&missing, "ENTITY_NOT_FOUND", "不存在的路由边");
     assert_eq!(
         missing["error"]["data"]["reason"], "routingEdgeNotFound",
         "{missing}"
     );
-    let non_finite = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip_text,
-               "ops": [{"kind": "setRoutingGain", "edgeId": unit_text, "value": 1e300}]}),
-    );
+    let non_finite = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip_text,
+               "ops": [{"kind": "setRoutingGain", "edgeId": unit_text, "value": 1e300}]);
     assert_domain_error(
         &non_finite,
         "INVALID_PARAMETER_RANGE",
@@ -5203,17 +4956,12 @@ fn edit_notes_set_routing_gain_writes_the_edge_and_undo_restores_it() {
 
     let bytes_before = project_bytes(&dispatcher);
     // 目标是**非 MIDI**（音频）片段：纯路由级写入一个音符都不读, 因此必须被接受。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text, "includeOps": true,
-            "ops": [
-                {"kind": "setRoutingGain", "edgeId": unit_text, "value": -4.5},
-                {"kind": "setRoutingGain", "edgeId": gain_text, "value": null}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text, "includeOps": true,
+        "ops": [
+            {"kind": "setRoutingGain", "edgeId": unit_text, "value": -4.5},
+            {"kind": "setRoutingGain", "edgeId": gain_text, "value": null}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -5323,13 +5071,8 @@ fn edit_notes_track_flags_write_mute_and_solo_and_undo_restores_them() {
     // 响亮失败：猜一个更短的名字（`setMute`）不是别名；`value` 不是布尔；
     // 开关对象里的蛇形 `track_id` 是未知键（逐条点名的唯一拼法是驼峰 `trackId`,
     // ⭐ 它自 WALL ② 拆除后是**合法**的可选字段, 这里改用蛇形守住"未知键一律拒"）。
-    let alias = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
-               "ops": [{"kind": "setMute", "value": true}]}),
-    );
+    let alias = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
+               "ops": [{"kind": "setMute", "value": true}]);
     assert_domain_error(&alias, "INVALID_PARAMETER_RANGE", "`setMute` 别名");
     assert!(
         alias["error"]["data"]["supportedKinds"]
@@ -5337,25 +5080,15 @@ fn edit_notes_track_flags_write_mute_and_solo_and_undo_restores_them() {
             .is_some_and(|kinds| kinds.iter().any(|kind| kind == "setTrackMute")),
         "未知 kind 的响应必须报出全集: {alias}"
     );
-    let number = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
-               "ops": [{"kind": "setTrackMute", "value": 1}]}),
-    );
+    let number = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
+               "ops": [{"kind": "setTrackMute", "value": 1}]);
     assert_domain_error(&number, "INVALID_PARAMETER_RANGE", "开关值不是布尔");
     assert_eq!(
         number["error"]["data"]["reason"], "valueMustBeBoolean",
         "{number}"
     );
-    let nested = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
-               "ops": [{"kind": "setTrackMute", "value": true, "track_id": track_text}]}),
-    );
+    let nested = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
+               "ops": [{"kind": "setTrackMute", "value": true, "track_id": track_text}]);
     assert_domain_error(&nested, "INVALID_PARAMETER_RANGE", "蛇形 track_id");
     assert_eq!(
         nested["error"]["data"]["reason"], "unknownFlagField",
@@ -5364,17 +5097,12 @@ fn edit_notes_track_flags_write_mute_and_solo_and_undo_restores_them() {
 
     let bytes_before = project_bytes(&dispatcher);
     // 目标是**非 MIDI**（音频）片段：纯开关写入不读片段内容, 因此必须被接受。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip, "includeOps": true,
-            "ops": [
-                {"kind": "setTrackMute", "value": true},
-                {"kind": "setTrackSolo", "value": true}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip, "includeOps": true,
+        "ops": [
+            {"kind": "setTrackMute", "value": true},
+            {"kind": "setTrackSolo", "value": true}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     // 撤销载荷必须来自**当前文档**, 不是调用方声明。
@@ -5413,17 +5141,12 @@ fn edit_notes_track_flags_write_mute_and_solo_and_undo_restores_them() {
     // 这一段是"撤销载荷来自文档"的**牙齿**：文档值恰好等于注入常量时，
     // 把 `old_mute` / `old_solo` 写死成 `false` 的注入也能全绿（实测过一次）。
     let bytes_after_first_merge = project_bytes(&dispatcher);
-    let cleared = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip, "includeOps": true,
-            "ops": [
-                {"kind": "setTrackMute", "value": false},
-                {"kind": "setTrackSolo", "value": false}
-            ]
-        }),
+    let cleared = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip, "includeOps": true,
+        "ops": [
+            {"kind": "setTrackMute", "value": false},
+            {"kind": "setTrackSolo", "value": false}
+        ]
     );
     assert_eq!(cleared["status"], "success", "{cleared}");
     assert_eq!(
@@ -5504,20 +5227,15 @@ fn edit_notes_per_op_track_id_batches_three_tracks_in_one_proposal() {
         .id;
     let bytes_before = project_bytes(&dispatcher);
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": envelope_track.to_canonical_string(),
-            "clipId": envelope_clip.to_canonical_string(),
-            "includeOps": true,
-            "ops": [
-                {"kind": "setTrackMute", "trackId": a.to_canonical_string(), "value": !mute_before},
-                {"kind": "setTrackSolo", "trackId": b.to_canonical_string(), "value": !solo_before},
-                {"kind": "setParam", "trackId": c.to_canonical_string(), "lane": "TrackVolume", "value": -6.5}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": envelope_track.to_canonical_string(),
+        "clipId": envelope_clip.to_canonical_string(),
+        "includeOps": true,
+        "ops": [
+            {"kind": "setTrackMute", "trackId": a.to_canonical_string(), "value": !mute_before},
+            {"kind": "setTrackSolo", "trackId": b.to_canonical_string(), "value": !solo_before},
+            {"kind": "setParam", "trackId": c.to_canonical_string(), "lane": "TrackVolume", "value": -6.5}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     // 目标身份逐条点名：载荷里的 `track_id` 必须是各自那条, 不是顶层 decoy。
@@ -5652,17 +5370,12 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
     let bytes_before = project_bytes(&dispatcher);
 
     // ① 一次提案里插两个点：两个 `old_cents` 都必须如实是 null。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text, "includeOps": true,
-            "ops": [
-                {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": 300},
-                {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 240, "cents": -300}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text, "includeOps": true,
+        "ops": [
+            {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": 300},
+            {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 240, "cents": -300}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     let ops = created["data"]["proposal"]["ops"]
@@ -5714,17 +5427,12 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
     );
 
     // ② 改一个点 + 删一个点：撤销载荷必须来自当前文档。
-    let mutated = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text, "includeOps": true,
-            "ops": [
-                {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": -50},
-                {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 240, "cents": null}
-            ]
-        }),
+    let mutated = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text, "includeOps": true,
+        "ops": [
+            {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": -50},
+            {"kind": "setPitchBendPoint", "noteId": note_text, "tick": 240, "cents": null}
+        ]
     );
     assert_eq!(mutated["status"], "success", "{mutated}");
     let ops = mutated["data"]["proposal"]["ops"]
@@ -5768,14 +5476,9 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
     );
 
     // ③ 三条响亮失败。
-    let ghost = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text,
-            "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 999, "cents": null}]
-        }),
+    let ghost = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text,
+        "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 999, "cents": null}]
     );
     assert_domain_error(&ghost, "ENTITY_NOT_FOUND", "删除不存在的弯音点");
     assert_eq!(
@@ -5784,15 +5487,10 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
     );
     assert_eq!(ghost["error"]["data"]["tick"], 999, "{ghost}");
 
-    let unknown = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text,
-            "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120,
-                     "cents": 0, "curve": "linear"}]
-        }),
+    let unknown = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text,
+        "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120,
+                 "cents": 0, "curve": "linear"}]
     );
     assert_domain_error(&unknown, "INVALID_PARAMETER_RANGE", "未知键");
     assert_eq!(
@@ -5800,26 +5498,16 @@ fn edit_notes_set_pitch_bend_point_inserts_updates_and_deletes_one_point() {
         "{unknown}"
     );
 
-    let too_far = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text,
-            "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": 1201}]
-        }),
+    let too_far = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text,
+        "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": 1201}]
     );
     assert_domain_error(&too_far, "OUT_OF_RANGE", "cents 越界");
     assert_eq!(too_far["error"]["data"]["field"], "cents", "{too_far}");
 
-    let non_integer = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip_text,
-            "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": 12.5}]
-        }),
+    let non_integer = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip_text,
+        "ops": [{"kind": "setPitchBendPoint", "noteId": note_text, "tick": 120, "cents": 12.5}]
     );
     assert_domain_error(&non_integer, "INVALID_PARAMETER_RANGE", "非整数音分");
     assert_eq!(
@@ -5899,16 +5587,11 @@ fn edit_notes_remove_track_deletes_one_track_and_undo_restores_it() {
     let bytes_before = project_bytes(&dispatcher);
 
     let target_text = target_id.to_canonical_string();
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": envelope_track.to_canonical_string(),
-            "clipId": envelope_clip.to_canonical_string(),
-            "ops": [{"kind": "removeTrack", "trackId": target_text}],
-            "includeOps": true,
-        }),
+    let proposed = edit_notes!(dispatcher, auth,
+        "trackId": envelope_track.to_canonical_string(),
+        "clipId": envelope_clip.to_canonical_string(),
+        "ops": [{"kind": "removeTrack", "trackId": target_text}],
+        "includeOps": true,
     );
     assert_eq!(proposed["status"], "success", "{proposed}");
     // T-FIX-2005376：`RemoveTrack` 自己原子收走节点与全部入/出边，提案只剩一条 op。
@@ -6063,18 +5746,13 @@ fn edit_notes_remove_track_deletes_one_track_and_undo_restores_it() {
 
     // ---- 两条**批的形状自相矛盾**的口径在 `tools/call` 层也真的生效 ----
     // ① `removeTrack` 与别的 `kind` 同给 ⇒ 拒绝（摘掉它 / 改它是同一批里的两件事）。
-    let mixed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": envelope_track.to_canonical_string(),
-            "clipId": envelope_clip.to_canonical_string(),
-            "ops": [
-                {"kind": "removeTrack", "trackId": target_text},
-                {"kind": "setTrackMute", "value": true},
-            ],
-        }),
+    let mixed = edit_notes!(dispatcher, auth,
+        "trackId": envelope_track.to_canonical_string(),
+        "clipId": envelope_clip.to_canonical_string(),
+        "ops": [
+            {"kind": "removeTrack", "trackId": target_text},
+            {"kind": "setTrackMute", "value": true},
+        ],
     );
     assert_domain_error(&mixed, "INVALID_PARAMETER_RANGE", "取走与编辑不能同给");
     assert_eq!(
@@ -6087,16 +5765,11 @@ fn edit_notes_remove_track_deletes_one_track_and_undo_restores_it() {
         "报出的必须是**被取走**的那条音轨: {mixed}"
     );
     // ② `removeTrack` 与 `placement` 同给 ⇒ 拒绝（摘掉它 / 在它上面摆是相反的两件事）。
-    let with_placement = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": envelope_track.to_canonical_string(),
-            "clipId": envelope_clip.to_canonical_string(),
-            "ops": [{"kind": "removeTrack", "trackId": target_text}],
-            "placement": {"startTick": 0},
-        }),
+    let with_placement = edit_notes!(dispatcher, auth,
+        "trackId": envelope_track.to_canonical_string(),
+        "clipId": envelope_clip.to_canonical_string(),
+        "ops": [{"kind": "removeTrack", "trackId": target_text}],
+        "placement": {"startTick": 0},
     );
     assert_domain_error(
         &with_placement,
@@ -6148,15 +5821,10 @@ fn edit_notes_remove_track_refuses_the_master_bus() {
         .to_canonical_string();
     let bytes_before = project_bytes(&dispatcher);
 
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": master_text,
-            "clipId": envelope_clip,
-            "ops": [{"kind": "removeTrack", "trackId": master_text}],
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        "trackId": master_text,
+        "clipId": envelope_clip,
+        "ops": [{"kind": "removeTrack", "trackId": master_text}],
     );
     assert_domain_error(&refused, "CONFLICT", "主总线不能被取走");
     assert_eq!(
@@ -6170,15 +5838,10 @@ fn edit_notes_remove_track_refuses_the_master_bus() {
     );
 
     // 阴性对照: 同一次调用换成一条非主总线音轨 ⇒ 建得出提案（上面红的不是"全都拒"）。
-    let accepted = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": master_text,
-            "clipId": envelope_clip,
-            "ops": [{"kind": "removeTrack", "trackId": other}],
-        }),
+    let accepted = edit_notes!(dispatcher, auth,
+        "trackId": master_text,
+        "clipId": envelope_clip,
+        "ops": [{"kind": "removeTrack", "trackId": other}],
     );
     assert_eq!(accepted["status"], "success", "{accepted}");
 }
@@ -6239,27 +5902,22 @@ fn edit_notes_device_crud_reaches_the_engine_state_reading_and_undo_restores_it(
     let fresh = "01J8ZQ00000000000000000DEV";
 
     // ---- 插入：缺省 `slotIndex` ⇒ 追加到链尾 ----
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": envelope_track,
-            "clipId": envelope_clip,
-            "ops": [{
-                "kind": "insertDevice",
-                "trackId": track_text,
-                "device": {
-                    "deviceId": fresh,
-                    "name": "Probe Effect",
-                    "kind": "ExternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 64,
-                    "params": [{"name": "mix", "value": 0.5}],
-                },
-            }],
-            "includeOps": true,
-        }),
+    let proposed = edit_notes!(dispatcher, auth,
+        "trackId": envelope_track,
+        "clipId": envelope_clip,
+        "ops": [{
+            "kind": "insertDevice",
+            "trackId": track_text,
+            "device": {
+                "deviceId": fresh,
+                "name": "Probe Effect",
+                "kind": "ExternalEffect",
+                "bypassed": false,
+                "latencySamples": 64,
+                "params": [{"name": "mix", "value": 0.5}],
+            },
+        }],
+        "includeOps": true,
     );
     assert_eq!(proposed["status"], "success", "{proposed}");
     let ops = &proposed["data"]["proposal"]["ops"];
@@ -6308,16 +5966,11 @@ fn edit_notes_device_crud_reaches_the_engine_state_reading_and_undo_restores_it(
     );
 
     // ---- 取走：按**身份**寻址（不是下标）----
-    let removed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": envelope_track,
-            "clipId": envelope_clip,
-            "ops": [{"kind": "removeDevice", "trackId": track_text, "deviceId": fresh}],
-            "includeOps": true,
-        }),
+    let removed = edit_notes!(dispatcher, auth,
+        "trackId": envelope_track,
+        "clipId": envelope_clip,
+        "ops": [{"kind": "removeDevice", "trackId": track_text, "deviceId": fresh}],
+        "includeOps": true,
     );
     assert_eq!(removed["status"], "success", "{removed}");
     assert_eq!(
@@ -6395,20 +6048,15 @@ fn edit_notes_insert_device_refuses_an_out_of_range_slot() {
         "params": [],
     });
 
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
+    let refused = edit_notes!(dispatcher, auth,
+        "trackId": track_text,
+        "clipId": envelope_clip,
+        "ops": [{
+            "kind": "insertDevice",
             "trackId": track_text,
-            "clipId": envelope_clip,
-            "ops": [{
-                "kind": "insertDevice",
-                "trackId": track_text,
-                "slotIndex": chain_len + 1,
-                "device": device,
-            }],
-        }),
+            "slotIndex": chain_len + 1,
+            "device": device,
+        }],
     );
     assert_domain_error(&refused, "OUT_OF_RANGE", "槽位越界必须被拒");
     assert_eq!(
@@ -6426,20 +6074,15 @@ fn edit_notes_insert_device_refuses_an_out_of_range_slot() {
     );
 
     // 阴性对照: 同一份形状, `slotIndex == 链长` (合法边界) ⇒ 建得出提案。
-    let accepted = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
+    let accepted = edit_notes!(dispatcher, auth,
+        "trackId": track_text,
+        "clipId": envelope_clip,
+        "ops": [{
+            "kind": "insertDevice",
             "trackId": track_text,
-            "clipId": envelope_clip,
-            "ops": [{
-                "kind": "insertDevice",
-                "trackId": track_text,
-                "slotIndex": chain_len,
-                "device": device,
-            }],
-        }),
+            "slotIndex": chain_len,
+            "device": device,
+        }],
     );
     assert_eq!(accepted["status"], "success", "{accepted}");
 }
@@ -6463,17 +6106,12 @@ fn edit_notes_per_op_track_id_batch_without_the_envelope_still_targets_each_trac
     );
 
     // 顶层 `trackId` / `clipId` 都不给：批内每条都自带 `ops[].trackId`。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "includeOps": true,
-            "ops": [
-                {"kind": "setParam", "trackId": a.to_canonical_string(), "lane": "TrackVolume", "value": -9.5},
-                {"kind": "setParam", "trackId": b.to_canonical_string(), "lane": "TrackPan", "value": -0.5}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "includeOps": true,
+        "ops": [
+            {"kind": "setParam", "trackId": a.to_canonical_string(), "lane": "TrackVolume", "value": -9.5},
+            {"kind": "setParam", "trackId": b.to_canonical_string(), "lane": "TrackPan", "value": -0.5}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -6493,17 +6131,12 @@ fn edit_notes_per_op_track_id_batch_without_the_envelope_still_targets_each_trac
     );
 
     // 旧调用（只有顶层 `trackId`, op 内不给）逐字节兼容。
-    let legacy = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": a.to_canonical_string(),
-            "includeOps": true,
-            "ops": [
-                {"kind": "setParam", "lane": "TrackVolume", "value": -3.0}
-            ]
-        }),
+    let legacy = edit_notes!(dispatcher, auth,
+        "trackId": a.to_canonical_string(),
+        "includeOps": true,
+        "ops": [
+            {"kind": "setParam", "lane": "TrackVolume", "value": -3.0}
+        ]
     );
     assert_eq!(legacy["status"], "success", "旧调用必须仍成功: {legacy}");
     assert_eq!(
@@ -6536,27 +6169,22 @@ fn edit_notes_insert_device_falls_back_to_the_envelope_track_id() {
     let chain_len = project.tracks[&track].devices.len();
     let device_id = yeban_model::EntityId::from_str("01J8ZQ000000000000000000T6").expect("ULID");
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track.to_canonical_string(),
-            "includeOps": true,
-            "ops": [{
-                "kind": "insertDevice",
-                // 关键：op 内不给 `trackId` ⇒ 回退顶层。
-                "slotIndex": chain_len,
-                "device": {
-                    "deviceId": device_id.to_canonical_string(),
-                    "name": "T652 Probe",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": [],
-                },
-            }]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track.to_canonical_string(),
+        "includeOps": true,
+        "ops": [{
+            "kind": "insertDevice",
+            // 关键：op 内不给 `trackId` ⇒ 回退顶层。
+            "slotIndex": chain_len,
+            "device": {
+                "deviceId": device_id.to_canonical_string(),
+                "name": "T652 Probe",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": [],
+            },
+        }]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -6590,24 +6218,19 @@ fn edit_notes_device_without_any_track_id_names_the_missing_location() {
     open(&scratch, &mut dispatcher, &auth);
 
     let bytes_before = project_bytes(&dispatcher);
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            // 顶层 `trackId` 不给，op 内也不给。
-            "ops": [{
-                "kind": "insertDevice",
-                "device": {
-                    "deviceId": "01J8ZQ000000000000000000T6",
-                    "name": "No Track",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": [],
-                },
-            }]
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        // 顶层 `trackId` 不给，op 内也不给。
+        "ops": [{
+            "kind": "insertDevice",
+            "device": {
+                "deviceId": "01J8ZQ000000000000000000T6",
+                "name": "No Track",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": [],
+            },
+        }]
     );
     assert_domain_error(&refused, "INVALID_PARAMETER_RANGE", "两处都缺必须响亮拒绝");
     assert_eq!(
@@ -6710,39 +6333,24 @@ fn edit_notes_automation_lane_writes_the_read_switch_and_undo_restores_it() {
         .to_canonical_string();
 
     // 响亮失败三条：下划线写法的属性名 / 未知目标名 / `remove` 与属性同给。
-    let underscore = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
+    let underscore = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
                "ops": [{"kind": "setAutomationLane",
-                        "lane": {"lane": "TrackVolume", "read_enabled": false}}]}),
-    );
+                        "lane": {"lane": "TrackVolume", "read_enabled": false}}]);
     assert_domain_error(&underscore, "INVALID_PARAMETER_RANGE", "下划线属性名");
     assert_eq!(
         underscore["error"]["data"]["reason"], "unknownLaneField",
         "{underscore}"
     );
-    let alias = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
-               "ops": [{"kind": "setAutomationLane", "lane": {"lane": "trackVolume"}}]}),
-    );
+    let alias = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
+               "ops": [{"kind": "setAutomationLane", "lane": {"lane": "trackVolume"}}]);
     assert_domain_error(&alias, "INVALID_PARAMETER_RANGE", "目标名别名");
     assert_eq!(
         alias["error"]["data"]["reason"], "unknownLaneTarget",
         "{alias}"
     );
-    let both = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip,
+    let both = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip,
                "ops": [{"kind": "setAutomationLane",
-                        "lane": {"lane": "TrackVolume", "remove": true, "readEnabled": false}}]}),
-    );
+                        "lane": {"lane": "TrackVolume", "remove": true, "readEnabled": false}}]);
     assert_domain_error(&both, "INVALID_PARAMETER_RANGE", "取走与属性同给");
     assert_eq!(
         both["error"]["data"]["reason"], "removeTakesNoProperties",
@@ -6751,19 +6359,14 @@ fn edit_notes_automation_lane_writes_the_read_switch_and_undo_restores_it() {
     let bytes_before = project_bytes(&dispatcher);
 
     // 纯泳道写入：目标是 MIDI 片段, 但这条形态一个音符都不读（音轨级）。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_text, "clipId": clip, "includeOps": true,
-            "ops": [
-                {"kind": "setAutomationLane", "lane": {
-                    "lane": "TrackVolume", "readEnabled": false,
-                    "writeMode": "Latch", "domain": null
-                }}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track_text, "clipId": clip, "includeOps": true,
+        "ops": [
+            {"kind": "setAutomationLane", "lane": {
+                "lane": "TrackVolume", "readEnabled": false,
+                "writeMode": "Latch", "domain": null
+            }}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     // 撤销载荷必须来自**当前文档**, 不是调用方声明。
@@ -6835,14 +6438,9 @@ fn edit_notes_automation_lane_writes_the_read_switch_and_undo_restores_it() {
     );
 
     // 取走整条泳道也是可达的一步（`Op::RemoveAutomationLane`），撤销后逐字节回原。
-    let removed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip, "includeOps": true,
+    let removed = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip, "includeOps": true,
                "ops": [{"kind": "setAutomationLane",
-                        "lane": {"lane": "TrackVolume", "remove": true}}]}),
-    );
+                        "lane": {"lane": "TrackVolume", "remove": true}}]);
     assert_eq!(removed["status"], "success", "{removed}");
     // 撤销载荷是**整条**泳道（含采样点），不是只记一个身份。
     assert_eq!(
@@ -7015,14 +6613,9 @@ fn edit_notes_remove_automation_point_reaches_the_document_and_undo_restores_it(
     let bytes_before = project_bytes(&dispatcher);
 
     // 第二步：按**同一个 tick** 取走那个点（提案一位都不改工程）。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip, "includeOps": true,
+    let created = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip, "includeOps": true,
                "ops": [{"kind": "removeAutomationPoint",
-                        "point": {"lane": "TrackVolume", "tick": 1920}}]}),
-    );
+                        "point": {"lane": "TrackVolume", "tick": 1920}}]);
     assert_eq!(created["status"], "success", "{created}");
     let op = &created["data"]["proposal"]["ops"][0]["op"]["RemoveAutomationPoint"];
     assert_eq!(
@@ -7078,14 +6671,9 @@ fn edit_notes_remove_automation_point_reaches_the_document_and_undo_restores_it(
     );
 
     // 寻址的第二条路：显式 `pointId`（`yeban_edit_automation` 读侧报的就是它）。
-    let by_id = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": clip, "includeOps": true,
+    let by_id = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": clip, "includeOps": true,
                "ops": [{"kind": "removeAutomationPoint",
-                        "point": {"lane": "TrackVolume", "pointId": explicit_text}}]}),
-    );
+                        "point": {"lane": "TrackVolume", "pointId": explicit_text}}]);
     assert_eq!(by_id["status"], "success", "{by_id}");
     assert_eq!(
         by_id["data"]["proposal"]["ops"][0]["op"]["RemoveAutomationPoint"]["point_id"],
@@ -7156,29 +6744,19 @@ fn edit_notes_ratchet_and_micro_timing_reach_the_rendered_master() {
     };
 
     // ---- ① 形状错与未知键都必须**响亮**失败 ----
-    let half = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip,
-            "ops": [{"kind": "add", "note": {
-                "startTick": 0, "pitch": 60, "durationTicks": 240, "ratchet": 4.5
-            }}]
-        }),
+    let half = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip,
+        "ops": [{"kind": "add", "note": {
+            "startTick": 0, "pitch": 60, "durationTicks": 240, "ratchet": 4.5
+        }}]
     );
     assert_domain_error(&half, "INVALID_PARAMETER_RANGE", "ratchet 必须是整数");
 
-    let typo = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip,
-            "ops": [{"kind": "add", "note": {
-                "startTick": 0, "pitch": 60, "durationTicks": 240, "slyde": 1
-            }}]
-        }),
+    let typo = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip,
+        "ops": [{"kind": "add", "note": {
+            "startTick": 0, "pitch": 60, "durationTicks": 240, "slyde": 1
+        }}]
     );
     assert_domain_error(&typo, "INVALID_PARAMETER_RANGE", "未知键不得静默丢弃");
     assert_eq!(typo["error"]["data"]["field"], "slyde", "{typo}");
@@ -7206,16 +6784,11 @@ fn edit_notes_ratchet_and_micro_timing_reach_the_rendered_master() {
         ("ratchet", json!(17)),
         ("microTimingTicks", json!(241)),
     ] {
-        let out = mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track, "clipId": clip,
-                "ops": [{"kind": "add", "note": {
-                    "startTick": 0, "pitch": 60, "durationTicks": 240, field: bad
-                }}]
-            }),
+        let out = edit_notes!(dispatcher, auth,
+            "trackId": track, "clipId": clip,
+            "ops": [{"kind": "add", "note": {
+                "startTick": 0, "pitch": 60, "durationTicks": 240, field: bad
+            }}]
         );
         assert_domain_error(&out, "OUT_OF_RANGE", field);
         assert_eq!(out["error"]["data"]["field"], field, "{out}");
@@ -7225,17 +6798,12 @@ fn edit_notes_ratchet_and_micro_timing_reach_the_rendered_master() {
     let bytes_before = project_bytes(&dispatcher);
     let note_id = yeban_mcp::domain::ids::deterministic_id("note:ratchet:e2e");
     let note_id = note_id.to_canonical_string();
-    let edited = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip, "includeOps": true,
-            "ops": [{"kind": "add", "note": {
-                "id": note_id, "startTick": 0, "pitch": 96,
-                "durationTicks": 240, "ratchet": 4, "microTimingTicks": -12
-            }}]
-        }),
+    let edited = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip, "includeOps": true,
+        "ops": [{"kind": "add", "note": {
+            "id": note_id, "startTick": 0, "pitch": 96,
+            "durationTicks": 240, "ratchet": 4, "microTimingTicks": -12
+        }}]
     );
     assert_eq!(edited["status"], "success", "{edited}");
     let payload = &edited["data"]["proposal"]["ops"][0]["op"]["AddNote"]["note"];
@@ -7416,14 +6984,9 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
 
     let pool_clip =
         yeban_mcp::domain::ids::deterministic_id("clip:needs-6:pool-only").to_canonical_string();
-    let material = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "clipName": "PoolOnly", "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 100, "durationTicks": 480}}],
-        }),
+    let material = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "clipName": "PoolOnly", "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 100, "durationTicks": 480}}],
     );
     assert_eq!(material["status"], "success", "{material}");
     merge(&mut dispatcher, &auth, &material, "池子材料");
@@ -7468,12 +7031,8 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     let bytes_before_placement = project_bytes(&dispatcher);
 
     // ---- ② `ops: []` 单独给（没有 placement）仍然响亮失败: 空数组守卫没被放松 ----
-    let empty_ops = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({ "trackId": track, "clipId": pool_clip, "ops": [] }),
-    );
+    let empty_ops =
+        edit_notes!(dispatcher, auth,  "trackId": track, "clipId": pool_clip, "ops": [] );
     assert_domain_error(
         &empty_ops,
         "INVALID_PARAMETER_RANGE",
@@ -7486,15 +7045,10 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     );
 
     // ---- ③ 摆放: 空 `ops` + `placement` 合法, 且编译成**一条** AddClipPlacement ----
-    let placed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"startTick": 7680, "muted": false},
-            "includeOps": true,
-        }),
+    let placed = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"startTick": 7680, "muted": false},
+        "includeOps": true,
     );
     assert_eq!(placed["status"], "success", "{placed}");
     assert_eq!(
@@ -7593,14 +7147,9 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     // ---- ⑥ 三条响亮失败 (全部要求工程字节不变) ----
     let bytes_after_placement = project_bytes(&dispatcher);
     // (a) 同一摆放身份重复提交 ⇒ CONFLICT (幂等重放请走 idempotencyKey)。
-    let dup = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"startTick": 7680},
-        }),
+    let dup = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"startTick": 7680},
     );
     assert_domain_error(&dup, "CONFLICT", "同一条摆放不重复提交");
     assert_eq!(
@@ -7613,15 +7162,10 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     //     但新片段还没有可平移 / 取走的摆放 ⇒ `kind` 只能是 `add`。
     let fresh = yeban_mcp::domain::ids::deterministic_id("clip:needs-6:create-and-place")
         .to_canonical_string();
-    let both = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": fresh, "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
-            "placement": {"kind": "move", "startTick": 0},
-        }),
+    let both = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": fresh, "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
+        "placement": {"kind": "move", "startTick": 0},
     );
     assert_domain_error(&both, "INVALID_PARAMETER_RANGE", "新建时找不到可平移的摆放");
     assert_eq!(
@@ -7629,14 +7173,9 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
         "{both}"
     );
     // (c) `placement` 里的未知键 ⇒ INVALID_PARAMETER_RANGE + 支持集合 (不静默丢弃)。
-    let typo = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"startTick": 0, "repeatCount": 4},
-        }),
+    let typo = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"startTick": 0, "repeatCount": 4},
     );
     assert_domain_error(&typo, "INVALID_PARAMETER_RANGE", "未知摆放键不得静默丢弃");
     assert_eq!(
@@ -7662,14 +7201,9 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
         );
     }
     // (d) 零时值 ⇒ 响亮拒绝 (不是静默夹紧到 1)。
-    let zero = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"startTick": 0, "durationTicks": 0},
-        }),
+    let zero = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"startTick": 0, "durationTicks": 0},
     );
     assert_domain_error(&zero, "INVALID_PARAMETER_RANGE", "零时值的摆放必须被拒");
     assert_eq!(
@@ -7678,19 +7212,9 @@ fn needs_6_placement_puts_pool_material_on_the_timeline_and_the_master_hears_it(
     );
     // (e) 两个端点必须真的存在。
     let ghost = yeban_mcp::domain::ids::deterministic_id("ghost").to_canonical_string();
-    let ghost_clip = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({ "trackId": track, "clipId": ghost, "ops": [], "placement": {"startTick": 0} }),
-    );
+    let ghost_clip = edit_notes!(dispatcher, auth,  "trackId": track, "clipId": ghost, "ops": [], "placement": {"startTick": 0} );
     assert_domain_error(&ghost_clip, "CLIP_NOT_FOUND", "幽灵片段必须响亮失败");
-    let ghost_track = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({ "trackId": ghost, "clipId": pool_clip, "ops": [], "placement": {"startTick": 0} }),
-    );
+    let ghost_track = edit_notes!(dispatcher, auth,  "trackId": ghost, "clipId": pool_clip, "ops": [], "placement": {"startTick": 0} );
     assert_domain_error(&ghost_track, "TRACK_NOT_FOUND", "幽灵音轨必须响亮失败");
     assert_eq!(
         project_bytes(&dispatcher),
@@ -7770,19 +7294,14 @@ fn edit_notes_create_and_place_in_one_proposal_is_atomic_and_undoable() {
     let clip_id =
         yeban_mcp::domain::ids::deterministic_id("clip:adr-0018:atomic").to_canonical_string();
 
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip_id, "clipName": "Atomic", "create": true,
-            "ops": [
-                {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
-                {"kind": "add", "note": {"startTick": 480, "pitch": 67, "durationTicks": 960}},
-            ],
-            "placement": {"startTick": 1920},
-            "includeOps": true,
-        }),
+    let proposed = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip_id, "clipName": "Atomic", "create": true,
+        "ops": [
+            {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}},
+            {"kind": "add", "note": {"startTick": 480, "pitch": 67, "durationTicks": 960}},
+        ],
+        "placement": {"startTick": 1920},
+        "includeOps": true,
     );
     assert_eq!(proposed["status"], "success", "{proposed}");
     assert_eq!(
@@ -7888,14 +7407,9 @@ fn edit_notes_create_and_place_in_one_proposal_is_atomic_and_undoable() {
     // ---- 向后兼容（ADR-0018 D2）: 只 create、不给 placement ⇒ 仍只有一条 AddClip ----
     let pool_only_id =
         yeban_mcp::domain::ids::deterministic_id("clip:adr-0018:pool-only").to_canonical_string();
-    let material_only = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_only_id, "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
-        }),
+    let material_only = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_only_id, "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
     );
     assert_eq!(material_only["status"], "success", "{material_only}");
     assert_eq!(
@@ -7944,14 +7458,9 @@ fn edit_notes_bare_note_in_create_names_the_add_wrapper() {
         yeban_mcp::domain::ids::deterministic_id("clip:fix-863:bare-note").to_canonical_string();
 
     // 裸音符：只有音符字段、没有 kind。
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip_id, "create": true,
-            "ops": [{"startTick": 0, "pitch": 60, "durationTicks": 480}],
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip_id, "create": true,
+        "ops": [{"startTick": 0, "pitch": 60, "durationTicks": 480}],
     );
     assert_domain_error(&refused, "INVALID_PARAMETER_RANGE", "裸音符必须被拒");
     assert_eq!(
@@ -7972,14 +7481,9 @@ fn edit_notes_bare_note_in_create_names_the_add_wrapper() {
     );
 
     // 同形状的包装形态照常成功（对照：失败的是"裸"，不是"这个音符"）。
-    let proposed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": clip_id, "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
-        }),
+    let proposed = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": clip_id, "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
     );
     assert_eq!(proposed["status"], "success", "{proposed}");
 }
@@ -8066,27 +7570,17 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
     // ---- ① 建材料（进池子）再 `add` 摆到 7680 ----
     let pool_clip = yeban_mcp::domain::ids::deterministic_id("clip:placement-edit:pool-only")
         .to_canonical_string();
-    let material = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "clipName": "EditMe", "create": true,
-            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 100, "durationTicks": 480}}],
-        }),
+    let material = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "clipName": "EditMe", "create": true,
+        "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 100, "durationTicks": 480}}],
     );
     assert_eq!(material["status"], "success", "{material}");
     merge(&mut dispatcher, &auth, &material, "池子材料");
 
-    let placed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"startTick": 7680},
-            "includeOps": true,
-        }),
+    let placed = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"startTick": 7680},
+        "includeOps": true,
     );
     assert_eq!(placed["status"], "success", "{placed}");
     assert_eq!(
@@ -8117,15 +7611,10 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
     let bytes_after_add = project_bytes(&dispatcher);
 
     // ---- ② `move`: 7680 → 15360, 旧起点必须取自**文档** ----
-    let moved = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"kind": "move", "placementId": placement_id, "startTick": 15360},
-            "includeOps": true,
-        }),
+    let moved = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"kind": "move", "placementId": placement_id, "startTick": 15360},
+        "includeOps": true,
     );
     assert_eq!(moved["status"], "success", "{moved}");
     assert_eq!(
@@ -8190,15 +7679,10 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
     let bytes_after_move = project_bytes(&dispatcher);
 
     // ---- ④ `remove`: 取走之后母带必须逐字节回到 `add` 之前 ----
-    let removed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"kind": "remove", "placementId": placement_id},
-            "includeOps": true,
-        }),
+    let removed = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"kind": "remove", "placementId": placement_id},
+        "includeOps": true,
     );
     assert_eq!(removed["status"], "success", "{removed}");
     assert_eq!(
@@ -8276,15 +7760,10 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
 
     // ---- ⑥ 五条响亮失败 (全部要求工程字节不变) ----
     // 先重新摆一条，好让 (c)/(d)/(e) 有一个真实存在的摆放可以指名。
-    let re_placed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"startTick": 0},
-            "includeOps": true,
-        }),
+    let re_placed = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"startTick": 0},
+        "includeOps": true,
     );
     assert_eq!(re_placed["status"], "success", "{re_placed}");
     let re_placement_id = re_placed["data"]["willCreate"]["placements"][0]["id"]
@@ -8294,14 +7773,9 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
     merge(&mut dispatcher, &auth, &re_placed, "重新摆放");
     let bytes_before_failures = project_bytes(&dispatcher);
     // (a) 未知形态 ⇒ INVALID_PARAMETER_RANGE + 支持集合 (不静默按 add 处理)。
-    let bad_kind = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"kind": "shift", "placementId": re_placement_id, "startTick": 0},
-        }),
+    let bad_kind = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"kind": "shift", "placementId": re_placement_id, "startTick": 0},
     );
     assert_domain_error(
         &bad_kind,
@@ -8313,14 +7787,9 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
         "{bad_kind}"
     );
     // (b) 已经 `remove` 过的那条摆放 ⇒ ENTITY_NOT_FOUND (不是静默新建一条)。
-    let ghost = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"kind": "remove", "placementId": placement_id},
-        }),
+    let ghost = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"kind": "remove", "placementId": placement_id},
     );
     assert_domain_error(&ghost, "ENTITY_NOT_FOUND", "幽灵摆放必须响亮失败");
     assert_eq!(
@@ -8337,14 +7806,9 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
             .find(|id| *id != pool_clip)
             .expect("样本里必须还有第二条片段池条目")
     };
-    let mismatch = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": other_clip, "ops": [],
-            "placement": {"kind": "remove", "placementId": re_placement_id},
-        }),
+    let mismatch = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": other_clip, "ops": [],
+        "placement": {"kind": "remove", "placementId": re_placement_id},
     );
     assert_domain_error(
         &mismatch,
@@ -8356,14 +7820,9 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
         "{mismatch}"
     );
     // (d) 本形态不适用但别处合法的键 ⇒ `placementFieldNotApplicable` (不静默丢弃)。
-    let inapplicable = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"kind": "remove", "placementId": re_placement_id, "durationTicks": 480},
-        }),
+    let inapplicable = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"kind": "remove", "placementId": re_placement_id, "durationTicks": 480},
     );
     assert_domain_error(
         &inapplicable,
@@ -8375,14 +7834,9 @@ fn placement_edits_move_and_remove_a_placement_and_the_master_follows() {
         "{inapplicable}"
     );
     // (e) 零位移 ⇒ CONFLICT (没有可提交的改动, 不制造一条空提案)。
-    let zero_move = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track, "clipId": pool_clip, "ops": [],
-            "placement": {"kind": "move", "placementId": re_placement_id, "startTick": 0},
-        }),
+    let zero_move = edit_notes!(dispatcher, auth,
+        "trackId": track, "clipId": pool_clip, "ops": [],
+        "placement": {"kind": "move", "placementId": re_placement_id, "startTick": 0},
     );
     assert_domain_error(&zero_move, "CONFLICT", "零位移必须响亮失败");
     assert_eq!(
@@ -8455,15 +7909,10 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
     let new_clip_text = new_clip.to_canonical_string();
 
     // 第一步：用本工具的 `create: true` 建材料（`Op::AddClip`）⇒ 读侧必须看得到它。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": new_clip_text, "create": true,
+    let created = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": new_clip_text, "create": true,
                "clipName": "待取走",
                "ops": [{"kind": "add",
-                        "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}]}),
-    );
+                        "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}]);
     assert_eq!(created["status"], "success", "{created}");
     merge(&mut dispatcher, &auth, &created, "建材料");
     let queried = mcp!(
@@ -8496,28 +7945,18 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
 
     // 第二步：五条响亮失败（工程字节必须一位不变）。
     // (a) 与 `ops` 里的其它形态同给 ⇒ 不能既编辑一条片段又把它取走。
-    let mixed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": new_clip_text,
-               "ops": [{"kind": "removeClip"}, {"kind": "setTrackMute", "value": true}]}),
-    );
+    let mixed = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": new_clip_text,
+               "ops": [{"kind": "removeClip"}, {"kind": "setTrackMute", "value": true}]);
     assert_domain_error(&mixed, "INVALID_PARAMETER_RANGE", "池级形态必须单独出现");
     assert_eq!(
         mixed["error"]["data"]["reason"], "removeClipTakesNoOtherOps",
         "{mixed}"
     );
     // (b) 与 `placement` 同给 ⇒ 取走池里的材料与动时间轴上的摆放是两件事。
-    let with_placement = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": placed_track.to_canonical_string(), "clipId": placed_midi_text,
+    let with_placement = edit_notes!(dispatcher, auth, "trackId": placed_track.to_canonical_string(), "clipId": placed_midi_text,
                "ops": [{"kind": "removeClip"}],
                "placement": {"kind": "remove",
-                             "placementId": placed_placement.to_canonical_string()}}),
-    );
+                             "placementId": placed_placement.to_canonical_string()});
     assert_domain_error(
         &with_placement,
         "INVALID_PARAMETER_RANGE",
@@ -8528,13 +7967,8 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
         "{with_placement}"
     );
     // (c) 操作对象里的嵌套 `clipId`（"看起来对"的错法）⇒ 响亮拒绝, 不静默丢弃。
-    let nested = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": new_clip_text,
-               "ops": [{"kind": "removeClip", "clipId": placed_midi_text}]}),
-    );
+    let nested = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": new_clip_text,
+               "ops": [{"kind": "removeClip", "clipId": placed_midi_text}]);
     assert_domain_error(&nested, "INVALID_PARAMETER_RANGE", "嵌套 clipId 必须被拒");
     assert_eq!(
         nested["error"]["data"]["reason"], "unknownRemoveClipField",
@@ -8542,22 +7976,12 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
     );
     // (d) 池里没有这个身份 ⇒ `CLIP_NOT_FOUND`（不静默成功）。
     let ghost = yeban_mcp::domain::ids::deterministic_id("ghost-pool-entry");
-    let missing = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": ghost.to_canonical_string(),
-               "ops": [{"kind": "removeClip"}]}),
-    );
+    let missing = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": ghost.to_canonical_string(),
+               "ops": [{"kind": "removeClip"}]);
     assert_domain_error(&missing, "CLIP_NOT_FOUND", "幽灵池条目必须响亮失败");
     // (e) 还有**任何**摆放引用它 ⇒ 模型自己的 `ClipInUse` ⇒ `CONFLICT`。
-    let in_use = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": placed_midi_text,
-               "ops": [{"kind": "removeClip"}]}),
-    );
+    let in_use = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": placed_midi_text,
+               "ops": [{"kind": "removeClip"}]);
     assert_domain_error(&in_use, "CONFLICT", "被摆放引用的池条目不得被取走");
     assert!(
         in_use["error"]["data"]["model"]
@@ -8572,13 +7996,8 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
     );
 
     // 第三步：真的取走那条没被引用的材料（提案一位都不改工程）。
-    let removal = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": track_text, "clipId": new_clip_text, "includeOps": true,
-               "ops": [{"kind": "removeClip"}]}),
-    );
+    let removal = edit_notes!(dispatcher, auth, "trackId": track_text, "clipId": new_clip_text, "includeOps": true,
+               "ops": [{"kind": "removeClip"}]);
     assert_eq!(removal["status"], "success", "{removal}");
     assert_eq!(
         removal["data"]["proposal"]["title"],
@@ -8663,25 +8082,15 @@ fn pool_remove_clip_does_not_require_envelope_track_after_track_gone() {
     let new_clip = yeban_mcp::domain::ids::deterministic_id("clip:e2e:remove-clip-no-track");
     let new_clip_text = new_clip.to_canonical_string();
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": target_text, "clipId": new_clip_text, "create": true,
+    let created = edit_notes!(dispatcher, auth, "trackId": target_text, "clipId": new_clip_text, "create": true,
                "clipName": "无轨待取走",
                "ops": [{"kind": "add",
-                        "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}]}),
-    );
+                        "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}]);
     assert_eq!(created["status"], "success", "{created}");
     merge(&mut dispatcher, &auth, &created, "建材料");
 
-    let removed_track = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": target_text,
-               "ops": [{"kind": "removeTrack", "trackId": target_text}]}),
-    );
+    let removed_track = edit_notes!(dispatcher, auth, "trackId": target_text,
+               "ops": [{"kind": "removeTrack", "trackId": target_text}]);
     assert_eq!(removed_track["status"], "success", "{removed_track}");
     merge(&mut dispatcher, &auth, &removed_track, "删原轨");
     let project = dispatcher.domain().active_project().expect("工程");
@@ -8691,13 +8100,8 @@ fn pool_remove_clip_does_not_require_envelope_track_after_track_gone() {
         "删轨后池条目仍在（这正是调用方没有轨可借的场景）"
     );
 
-    let removal = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"clipId": new_clip_text, "includeOps": true,
-               "ops": [{"kind": "removeClip"}]}),
-    );
+    let removal = edit_notes!(dispatcher, auth, "clipId": new_clip_text, "includeOps": true,
+               "ops": [{"kind": "removeClip"}]);
     assert_eq!(
         removal["status"], "success",
         "池级取走不得要求顶层 trackId: {removal}"
@@ -8715,13 +8119,8 @@ fn pool_remove_clip_does_not_require_envelope_track_after_track_gone() {
 
     // 混合批次含读轨形态：缺顶层 trackId 仍必须结构化报错，并点名读轨 kind。
     // `removeClip` 只能单独出现，这里用两条都读顶层轨的形态构成批次。
-    let mixed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"ops": [{"kind": "setTrackMute", "value": true},
-                       {"kind": "setTrackSolo", "value": false}]}),
-    );
+    let mixed = edit_notes!(dispatcher, auth, "ops": [{"kind": "setTrackMute", "value": true},
+                       {"kind": "setTrackSolo", "value": false}]);
     assert_domain_error(&mixed, "INVALID_PARAMETER_RANGE", "混合批次缺轨");
     assert_eq!(
         mixed["error"]["data"]["reason"], "trackIdRequired",
@@ -8774,24 +8173,14 @@ fn pool_entry_removal_also_covers_a_non_midi_entry_once_unplaced() {
     let bytes_before = project_bytes(&dispatcher);
 
     // 摆放还在 ⇒ 池条目取不走（模型前置条件, 本层不复制一份）。
-    let in_use = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": owner_text, "clipId": audio_text,
-               "ops": [{"kind": "removeClip"}]}),
-    );
+    let in_use = edit_notes!(dispatcher, auth, "trackId": owner_text, "clipId": audio_text,
+               "ops": [{"kind": "removeClip"}]);
     assert_domain_error(&in_use, "CONFLICT", "被摆放引用的音频池条目不得被取走");
 
     // 先取走摆放（`Op::RemoveClipPlacement`）。
-    let unplaced = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": owner_text, "clipId": audio_text, "ops": [],
+    let unplaced = edit_notes!(dispatcher, auth, "trackId": owner_text, "clipId": audio_text, "ops": [],
                "placement": {"kind": "remove",
-                             "placementId": placement_id.to_canonical_string()}}),
-    );
+                             "placementId": placement_id.to_canonical_string()});
     assert_eq!(unplaced["status"], "success", "{unplaced}");
     merge(&mut dispatcher, &auth, &unplaced, "取走摆放");
     assert!(
@@ -8809,13 +8198,8 @@ fn pool_entry_removal_also_covers_a_non_midi_entry_once_unplaced() {
     assert_ne!(bytes_unplaced, bytes_before, "取走摆放必须真的改了工程");
 
     // 现在同一条池条目取得走（它一个音符都不读 ⇒ 不要求 MIDI）。
-    let removal = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({"trackId": owner_text, "clipId": audio_text, "includeOps": true,
-               "ops": [{"kind": "removeClip"}]}),
-    );
+    let removal = edit_notes!(dispatcher, auth, "trackId": owner_text, "clipId": audio_text, "includeOps": true,
+               "ops": [{"kind": "removeClip"}]);
     assert_eq!(removal["status"], "success", "{removal}");
     assert_eq!(
         removal["data"]["proposal"]["ops"][0]["op"]["RemoveClip"]["previous_clip"]["name"],
@@ -9540,27 +8924,22 @@ fn test_e2e_note_channel_syllable_and_key_signature() {
         .to_canonical_string();
 
     // 1. 在 clip 中添加带有 channel 和 syllable 的 note 并提案
-    let add_res = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
-            "clipId": clip_id,
-            "ops": [
-                {
-                    "kind": "add",
-                    "note": {
-                        "startTick": 9600,
-                        "pitch": 64,
-                        "durationTicks": 480,
-                        "velocity": 90,
-                        "channel": 3,
-                        "syllable": "夜半"
-                    }
+    let add_res = edit_notes!(dispatcher, auth,
+        "trackId": track_id,
+        "clipId": clip_id,
+        "ops": [
+            {
+                "kind": "add",
+                "note": {
+                    "startTick": 9600,
+                    "pitch": 64,
+                    "durationTicks": 480,
+                    "velocity": 90,
+                    "channel": 3,
+                    "syllable": "夜半"
                 }
-            ]
-        }),
+            }
+        ]
     );
     assert_eq!(add_res["status"], "success", "{add_res}");
     let proposal_id = add_res["data"]["proposal"]["proposalId"]
@@ -9594,22 +8973,17 @@ fn test_e2e_note_channel_syllable_and_key_signature() {
     }
 
     // 2. setKeySignature 提案并合并：设为 D 大调 (2 个升号, 大调)
-    let set_key_res = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
-            "ops": [
-                {
-                    "kind": "setKeySignature",
-                    "keySignature": {
-                        "sharpsFlats": 2,
-                        "isMinor": false
-                    }
+    let set_key_res = edit_notes!(dispatcher, auth,
+        "trackId": track_id,
+        "ops": [
+            {
+                "kind": "setKeySignature",
+                "keySignature": {
+                    "sharpsFlats": 2,
+                    "isMinor": false
                 }
-            ]
-        }),
+            }
+        ]
     );
     assert_eq!(set_key_res["status"], "success", "{set_key_res}");
     let key_prop_id = set_key_res["data"]["proposal"]["proposalId"]
@@ -9638,19 +9012,14 @@ fn test_e2e_note_channel_syllable_and_key_signature() {
     );
 
     // 3. setKeySignature 清空：keySignature = null
-    let clear_key_res = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
-            "ops": [
-                {
-                    "kind": "setKeySignature",
-                    "keySignature": null
-                }
-            ]
-        }),
+    let clear_key_res = edit_notes!(dispatcher, auth,
+        "trackId": track_id,
+        "ops": [
+            {
+                "kind": "setKeySignature",
+                "keySignature": null
+            }
+        ]
     );
     assert_eq!(clear_key_res["status"], "success", "{clear_key_res}");
     let clear_prop_id = clear_key_res["data"]["proposal"]["proposalId"]
@@ -9712,26 +9081,21 @@ fn test_e2e_note_phonemes_round_trip() {
         .to_canonical_string();
 
     let expected: Vec<String> = vec!["l".to_owned(), "a".to_owned(), "夜".to_owned()];
-    let add_res = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track_id,
-            "clipId": clip_id,
-            "ops": [
-                {
-                    "kind": "add",
-                    "note": {
-                        "startTick": 9600,
-                        "pitch": 64,
-                        "durationTicks": 480,
-                        "syllable": "夜半",
-                        "phonemes": expected.clone()
-                    }
+    let add_res = edit_notes!(dispatcher, auth,
+        "trackId": track_id,
+        "clipId": clip_id,
+        "ops": [
+            {
+                "kind": "add",
+                "note": {
+                    "startTick": 9600,
+                    "pitch": 64,
+                    "durationTicks": 480,
+                    "syllable": "夜半",
+                    "phonemes": expected.clone()
                 }
-            ]
-        }),
+            }
+        ]
     );
     assert_eq!(add_res["status"], "success", "{add_res}");
     let proposal_id = add_res["data"]["proposal"]["proposalId"]
@@ -9772,25 +9136,20 @@ fn test_e2e_note_phonemes_round_trip() {
         json!(["l", 1]),
         json!(["l", null]),
     ] {
-        let rejected = mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({
-                "trackId": track_id,
-                "clipId": clip_id,
-                "ops": [
-                    {
-                        "kind": "add",
-                        "note": {
-                            "startTick": 10080,
-                            "pitch": 65,
-                            "durationTicks": 240,
-                            "phonemes": bad
-                        }
+        let rejected = edit_notes!(dispatcher, auth,
+            "trackId": track_id,
+            "clipId": clip_id,
+            "ops": [
+                {
+                    "kind": "add",
+                    "note": {
+                        "startTick": 10080,
+                        "pitch": 65,
+                        "durationTicks": 240,
+                        "phonemes": bad
                     }
-                ]
-            }),
+                }
+            ]
         );
         assert_domain_error(
             &rejected,
@@ -10109,12 +9468,7 @@ fn tempo_and_time_signature_points_at_tick_zero_are_rejected_loudly() {
     ] {
         let mut op = payload;
         op["kind"] = Value::from(kind);
-        let refused = mcp!(
-            dispatcher,
-            auth,
-            "yeban_edit_notes",
-            json!({ "trackId": &track_id, "ops": [op] }),
-        );
+        let refused = edit_notes!(dispatcher, auth,  "trackId": &track_id, "ops": [op] );
         assert_domain_error(
             &refused,
             "INVALID_PARAMETER_RANGE",
@@ -10345,12 +9699,7 @@ fn builtin_sample_opens_as_writable_copy_and_save_as_switches_the_active_path() 
         json!({ "saveFirst": false }),
     );
     assert_eq!(closed["data"]["closed"], true, "{closed}");
-    let reopened = mcp!(
-        dispatcher,
-        auth,
-        "yeban_open_project",
-        json!({ "path": copy.display().to_string() }),
-    );
+    let reopened = open_project(&mut dispatcher, &auth, &copy);
     assert_eq!(reopened["status"], "success", "{reopened}");
     assert_eq!(reopened["data"]["opened"], true, "{reopened}");
     assert_eq!(
@@ -10656,24 +10005,19 @@ fn edit_notes_pure_routing_batch_needs_no_envelope_track() {
         "夹具前提: 节点身份必须是新的"
     );
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "includeOps": true,
-            // 关键: 顶层 `trackId` / `clipId` 都不给。
-            "ops": [
-                {"kind": "addRoutingNode", "nodeId": new_node.to_canonical_string()},
-                {
-                    "kind": "connectRouting",
-                    "edgeId": edge.to_canonical_string(),
-                    "sourceNode": new_node.to_canonical_string(),
-                    "destinationNode": master.to_canonical_string(),
-                    "edgeKind": "TrackToBus"
-                }
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "includeOps": true,
+        // 关键: 顶层 `trackId` / `clipId` 都不给。
+        "ops": [
+            {"kind": "addRoutingNode", "nodeId": new_node.to_canonical_string()},
+            {
+                "kind": "connectRouting",
+                "edgeId": edge.to_canonical_string(),
+                "sourceNode": new_node.to_canonical_string(),
+                "destinationNode": master.to_canonical_string(),
+                "edgeKind": "TrackToBus"
+            }
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -10716,17 +10060,12 @@ fn edit_notes_self_addressed_routing_batch_accepts_the_master_envelope() {
     let new_node = yeban_model::EntityId::from_str("01J8ZQ00000000000000000N9M").expect("ULID");
     assert!(!project.routing_graph.nodes.contains(&new_node));
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": master.to_canonical_string(),
-            "includeOps": true,
-            "ops": [
-                {"kind": "addRoutingNode", "nodeId": new_node.to_canonical_string()}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": master.to_canonical_string(),
+        "includeOps": true,
+        "ops": [
+            {"kind": "addRoutingNode", "nodeId": new_node.to_canonical_string()}
+        ]
     );
     assert_eq!(
         created["status"], "success",
@@ -10747,23 +10086,18 @@ fn edit_notes_routing_relaxation_does_not_weaken_device_track_requirement() {
     let (mut dispatcher, auth) = dispatcher();
     open(&scratch, &mut dispatcher, &auth);
 
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "ops": [{
-                "kind": "insertDevice",
-                "device": {
-                    "deviceId": "01J8ZQ000000000000000000T6",
-                    "name": "No Track T708",
-                    "kind": "InternalEffect",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": [],
-                },
-            }]
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        "ops": [{
+            "kind": "insertDevice",
+            "device": {
+                "deviceId": "01J8ZQ000000000000000000T6",
+                "name": "No Track T708",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": [],
+            },
+        }]
     );
     assert_domain_error(
         &refused,
@@ -10791,18 +10125,13 @@ fn edit_notes_multiple_add_track_ops_need_no_envelope_track() {
 
     let a = yeban_model::EntityId::from_str("01J8ZQ00000000000000000AT1").expect("ULID");
     let b = yeban_model::EntityId::from_str("01J8ZQ00000000000000000AT2").expect("ULID");
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "includeOps": true,
-            // 关键: 顶层 `trackId` / `clipId` 都不给, 批内两条各自自带身份。
-            "ops": [
-                {"kind": "addTrack", "trackId": a.to_canonical_string(), "name": "T724 A", "trackKind": "Midi"},
-                {"kind": "addTrack", "trackId": b.to_canonical_string(), "name": "T724 B", "trackKind": "Audio"}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "includeOps": true,
+        // 关键: 顶层 `trackId` / `clipId` 都不给, 批内两条各自自带身份。
+        "ops": [
+            {"kind": "addTrack", "trackId": a.to_canonical_string(), "name": "T724 A", "trackKind": "Midi"},
+            {"kind": "addTrack", "trackId": b.to_canonical_string(), "name": "T724 B", "trackKind": "Audio"}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     let proposal_id = created["data"]["proposal"]["proposalId"]
@@ -10839,17 +10168,12 @@ fn edit_notes_per_op_mute_batch_needs_no_envelope_track() {
         project.track(&b).expect("b").mute,
     );
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "includeOps": true,
-            "ops": [
-                {"kind": "setTrackMute", "trackId": a.to_canonical_string(), "value": !mute_a},
-                {"kind": "setTrackMute", "trackId": b.to_canonical_string(), "value": !mute_b}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "includeOps": true,
+        "ops": [
+            {"kind": "setTrackMute", "trackId": a.to_canonical_string(), "value": !mute_a},
+            {"kind": "setTrackMute", "trackId": b.to_canonical_string(), "value": !mute_b}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -10888,18 +10212,13 @@ fn edit_notes_note_op_still_refuses_a_missing_envelope_track() {
     let (mut dispatcher, auth) = dispatcher();
     open(&scratch, &mut dispatcher, &auth);
 
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            // 顶层 trackId 不给（clipId 给了，隔离出"缺信封音轨"这一条）。
-            "clipId": "01J8ZQ00000000000000000CL1",
-            "ops": [{
-                "kind": "add",
-                "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}
-            }]
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        // 顶层 trackId 不给（clipId 给了，隔离出"缺信封音轨"这一条）。
+        "clipId": "01J8ZQ00000000000000000CL1",
+        "ops": [{
+            "kind": "add",
+            "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}
+        }]
     );
     assert_domain_error(
         &refused,
@@ -10932,16 +10251,11 @@ fn placement_add_accepts_its_own_track_id() {
     };
 
     // ---- 只给 placement.trackId，顶层不给 ----
-    let placed = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "clipId": clip,
-            "ops": [],
-            "autoMerge": true,
-            "placement": {"kind": "add", "trackId": target, "startTick": 0, "durationTicks": 3840},
-        }),
+    let placed = edit_notes!(dispatcher, auth,
+        "clipId": clip,
+        "ops": [],
+        "autoMerge": true,
+        "placement": {"kind": "add", "trackId": target, "startTick": 0, "durationTicks": 3840},
     );
     assert_eq!(placed["status"], "success", "{placed}");
     let project = dispatcher.domain().active_project().expect("活跃工程");
@@ -10967,16 +10281,11 @@ fn placement_add_accepts_its_own_track_id() {
 
     // ---- 两处不一致 ⇒ 冲突，报两处身份，工程不变 ----
     let bytes_after_placement = project_bytes(&dispatcher);
-    let mismatch = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": "01J8ZQ00000000000000000002",
-            "clipId": clip,
-            "ops": [],
-            "placement": {"kind": "add", "trackId": target, "startTick": 0, "durationTicks": 1920},
-        }),
+    let mismatch = edit_notes!(dispatcher, auth,
+        "trackId": "01J8ZQ00000000000000000002",
+        "clipId": clip,
+        "ops": [],
+        "placement": {"kind": "add", "trackId": target, "startTick": 0, "durationTicks": 1920},
     );
     assert_domain_error(&mismatch, "INVALID_PARAMETER_RANGE", "两处 trackId 不一致");
     assert_eq!(
@@ -11000,15 +10309,10 @@ fn placement_add_accepts_its_own_track_id() {
     );
 
     // ---- 未知键仍是 unknownPlacementField（回归） ----
-    let unknown = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "clipId": clip,
-            "ops": [],
-            "placement": {"kind": "add", "trackId": target, "garbageFraction": 1},
-        }),
+    let unknown = edit_notes!(dispatcher, auth,
+        "clipId": clip,
+        "ops": [],
+        "placement": {"kind": "add", "trackId": target, "garbageFraction": 1},
     );
     assert_domain_error(&unknown, "INVALID_PARAMETER_RANGE", "未知键");
     assert_eq!(
@@ -11026,34 +10330,29 @@ fn misspelled_drum_knobs_are_reported_and_factory_kits_stay_quiet() {
     let scratch = Scratch::new("instrument-params");
     open(&scratch, &mut dispatcher, &auth);
 
-    let inserted = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true,
+    let inserted = edit_notes!(dispatcher, auth,
+        "autoMerge": true,
+        "trackId": LEAD,
+        "ops": [{
+            "kind": "insertDevice",
             "trackId": LEAD,
-            "ops": [{
-                "kind": "insertDevice",
-                "trackId": LEAD,
-                "device": {
-                    "deviceId": "01J8ZQ00000000000000000077",
-                    "kind": "InternalInstrument",
-                    "name": "Probe Kit",
-                    "bypassed": false,
-                    "latencySamples": 0,
-                    "params": [
-                        {"name": "kick_note", "value": 36.0},
-                        {"name": "snare_note", "value": 38.0},
-                        {"name": "closed_hat_note", "value": 42.0},
-                        {"name": "open_hat_note", "value": 46.0},
-                        {"name": "clap_note", "value": 39.0},
-                        {"name": "kick_tune_hz", "value": 45.0},
-                        {"name": "kick_tun_hz", "value": 50.0}
-                    ]
-                }
-            }]
-        }),
+            "device": {
+                "deviceId": "01J8ZQ00000000000000000077",
+                "kind": "InternalInstrument",
+                "name": "Probe Kit",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": [
+                    {"name": "kick_note", "value": 36.0},
+                    {"name": "snare_note", "value": 38.0},
+                    {"name": "closed_hat_note", "value": 42.0},
+                    {"name": "open_hat_note", "value": 46.0},
+                    {"name": "clap_note", "value": 39.0},
+                    {"name": "kick_tune_hz", "value": 45.0},
+                    {"name": "kick_tun_hz", "value": 50.0}
+                ]
+            }
+        }]
     );
     assert_eq!(inserted["status"], "success", "{inserted}");
     let warnings = inserted["data"]["warnings"].as_array().expect("warnings");
@@ -11119,23 +10418,18 @@ fn edit_notes_receipt_reports_the_clip_extent() {
     open(&scratch, &mut dispatcher, &auth);
     let clip_id = "01J8ZQ00000000000000000099";
 
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true,
-            "trackId": LEAD,
-            "create": true,
-            "clipId": clip_id,
-            "clipName": "Receipt",
-            "ops": [
-                {"kind": "add", "note": {"pitch": 60, "startTick": 0, "durationTicks": 960}},
-                {"kind": "add", "note": {"pitch": 64, "startTick": 960, "durationTicks": 960}},
-                {"kind": "add", "note": {"pitch": 67, "startTick": 1920, "durationTicks": 480}}
-            ],
-            "placement": {"kind": "add", "startTick": 0}
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "autoMerge": true,
+        "trackId": LEAD,
+        "create": true,
+        "clipId": clip_id,
+        "clipName": "Receipt",
+        "ops": [
+            {"kind": "add", "note": {"pitch": 60, "startTick": 0, "durationTicks": 960}},
+            {"kind": "add", "note": {"pitch": 64, "startTick": 960, "durationTicks": 960}},
+            {"kind": "add", "note": {"pitch": 67, "startTick": 1920, "durationTicks": 480}}
+        ],
+        "placement": {"kind": "add", "startTick": 0}
     );
     assert_eq!(created["status"], "success", "{created}");
     let clip = &created["data"]["clip"];
@@ -11172,31 +10466,21 @@ fn edit_notes_receipt_reports_the_clip_extent() {
     }
 
     // 改音符（追加一个更靠后的音符）⇒ 同一个回执键立即更新。
-    let edited = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true,
-            "trackId": LEAD,
-            "clipId": clip_id,
-            "ops": [{"kind": "add", "note": {"pitch": 72, "startTick": 3840, "durationTicks": 480}}]
-        }),
+    let edited = edit_notes!(dispatcher, auth,
+        "autoMerge": true,
+        "trackId": LEAD,
+        "clipId": clip_id,
+        "ops": [{"kind": "add", "note": {"pitch": 72, "startTick": 3840, "durationTicks": 480}}]
     );
     assert_eq!(edited["status"], "success", "{edited}");
     assert_eq!(edited["data"]["clip"]["noteCount"], 4, "{edited}");
     assert_eq!(edited["data"]["clip"]["endTick"], 4320, "{edited}");
 
     // 非片段级写入不发明 `clip` 键（不静默塞一份无关读数）。
-    let track_only = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true,
-            "trackId": LEAD,
-            "ops": [{"kind": "setTrackMute", "trackId": LEAD, "value": false}]
-        }),
+    let track_only = edit_notes!(dispatcher, auth,
+        "autoMerge": true,
+        "trackId": LEAD,
+        "ops": [{"kind": "setTrackMute", "trackId": LEAD, "value": false}]
     );
     assert_eq!(track_only["status"], "success", "{track_only}");
     assert!(
@@ -11327,17 +10611,12 @@ fn edit_notes_set_track_name_batch_needs_no_envelope_track() {
     let (a, b) = (ids[0], ids[1]);
 
     // ① 无顶层 trackId：两条各带 trackId ⇒ 成功，两条目标各是点名那条轨。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "includeOps": true,
-            "ops": [
-                {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-A"},
-                {"kind": "setTrackName", "trackId": b.to_canonical_string(), "name": "828-B"}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "includeOps": true,
+        "ops": [
+            {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-A"},
+            {"kind": "setTrackName", "trackId": b.to_canonical_string(), "name": "828-B"}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -11366,18 +10645,13 @@ fn edit_notes_set_track_name_batch_needs_no_envelope_track() {
     assert_eq!(project.track(&b).expect("b").name, "828-B");
 
     // ② 旧写法（顶层 trackId 照旧给）⇒ 同样成功；第二条的逐条值胜过顶层值。
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "includeOps": true,
-            "trackId": a.to_canonical_string(),
-            "ops": [
-                {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-C"},
-                {"kind": "setTrackName", "trackId": b.to_canonical_string(), "name": "828-D"}
-            ]
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "includeOps": true,
+        "trackId": a.to_canonical_string(),
+        "ops": [
+            {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-C"},
+            {"kind": "setTrackName", "trackId": b.to_canonical_string(), "name": "828-D"}
+        ]
     );
     assert_eq!(created["status"], "success", "{created}");
     assert_eq!(
@@ -11417,13 +10691,8 @@ fn edit_notes_missing_envelope_track_error_names_kind_and_op_index() {
     let bytes_before = project_bytes(&dispatcher);
 
     // ① 一条回退形态（setParam 省了 ops[].trackId）+ 无顶层 ⇒ 结构化拒绝。
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "ops": [{ "kind": "setParam", "lane": "TrackVolume", "value": -3.0 }]
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        "ops": [{ "kind": "setParam", "lane": "TrackVolume", "value": -3.0 }]
     );
     assert_domain_error(&refused, "INVALID_PARAMETER_RANGE", "缺顶层音轨必须拒绝");
     assert_eq!(
@@ -11455,16 +10724,11 @@ fn edit_notes_missing_envelope_track_error_names_kind_and_op_index() {
     );
 
     // ② 混合批（setTrackName 点名 + setParam 回退）⇒ op 下标是 1，不是 0。
-    let refused = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "ops": [
-                {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-X"},
-                {"kind": "setParam", "lane": "TrackVolume", "value": -3.0}
-            ]
-        }),
+    let refused = edit_notes!(dispatcher, auth,
+        "ops": [
+            {"kind": "setTrackName", "trackId": a.to_canonical_string(), "name": "828-X"},
+            {"kind": "setParam", "lane": "TrackVolume", "value": -3.0}
+        ]
     );
     assert_domain_error(
         &refused,
@@ -11533,15 +10797,10 @@ fn edit_notes_add_chord_eight_bars_of_four_note_chords_in_eight_ops() {
             ],
         }));
     }
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track,
-            "clipId": clip,
-            "ops": ops,
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track,
+        "clipId": clip,
+        "ops": ops,
     );
     assert_eq!(created["status"], "success", "{created}");
     // 回执回显 32 条折算 tick：每小节 4 条同起点，按小节升序。
@@ -11626,15 +10885,10 @@ fn edit_notes_add_notes_forty_five_note_melody_in_one_op() {
             })
         })
         .collect();
-    let created = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track,
-            "clipId": clip,
-            "ops": [{ "kind": "addNotes", "notes": notes }],
-        }),
+    let created = edit_notes!(dispatcher, auth,
+        "trackId": track,
+        "clipId": clip,
+        "ops": [{ "kind": "addNotes", "notes": notes }],
     );
     assert_eq!(created["status"], "success", "{created}");
     let added = created["data"]["addedNotes"]
@@ -11684,24 +10938,19 @@ fn edit_notes_add_chord_misaligned_starts_names_the_group() {
         .id
         .to_canonical_string();
     let bytes_before = project_bytes(&dispatcher);
-    let rejected = mcp!(
-        dispatcher,
-        auth,
-        "yeban_edit_notes",
-        json!({
-            "trackId": track,
-            "clipId": clip,
-            "ops": [
-                {"kind": "addChord", "notes": [
-                    {"startTick": 7680, "pitch": 60, "durationTicks": 480},
-                    {"startTick": 7680, "pitch": 64, "durationTicks": 480},
-                ]},
-                {"kind": "addChord", "notes": [
-                    {"startTick": 960, "pitch": 60, "durationTicks": 480},
-                    {"startTick": 1440, "pitch": 64, "durationTicks": 480},
-                ]},
-            ],
-        }),
+    let rejected = edit_notes!(dispatcher, auth,
+        "trackId": track,
+        "clipId": clip,
+        "ops": [
+            {"kind": "addChord", "notes": [
+                {"startTick": 7680, "pitch": 60, "durationTicks": 480},
+                {"startTick": 7680, "pitch": 64, "durationTicks": 480},
+            ]},
+            {"kind": "addChord", "notes": [
+                {"startTick": 960, "pitch": 60, "durationTicks": 480},
+                {"startTick": 1440, "pitch": 64, "durationTicks": 480},
+            ]},
+        ],
     );
     assert_domain_error(
         &rejected,
