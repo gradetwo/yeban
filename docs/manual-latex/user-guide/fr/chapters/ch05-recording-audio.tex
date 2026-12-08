@@ -18,15 +18,15 @@ Ce chapitre explique comment faire entrer le son extérieur dans un projet : enr
 
 \subsection{Commencer l'enregistrement}
 
-Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur le bouton « Armement (Arm) » dans l'en-tête de la piste cible (le bouton affiche R quand la piste est armée ; R est la touche d'enregistrement, pas un raccourci d'armement). Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. Il n'existe actuellement aucun interrupteur de monitoring d'entrée : l'armement ne change que l'état d'armement et n'active pas le monitoring ; le « Niveau d'entrée » n'est qu'un affichage de niveau, pas du monitoring. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce. Il n'y a pas de menu « Enregistrer en WAV en temps réel » : seul « Fichier → Générer un WAV de tonalité de test… » existe, et il produit un son de test à 440 Hz, pas l'entrée du microphone.
+Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur le bouton « Armement (Arm) » dans l'en-tête de la piste cible (le bouton affiche R quand la piste est armée ; R est la touche d'enregistrement, pas un raccourci d'armement). Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. La barre de monitoring d'entrée porte un interrupteur de monitoring : l'armement seul ne change que l'état d'armement et n'active pas le monitoring — il faut aussi activer cet interrupteur (désactivé par défaut) ; le « Niveau d'entrée » n'est qu'un affichage de niveau, pas du monitoring. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce. Il n'y a pas de menu « Enregistrer en WAV en temps réel » : seul « Fichier → Générer un WAV de tonalité de test… » existe, et il produit un son de test à 440 Hz, pas l'entrée du microphone.
 
 \screenshot{ch05-record-panel}{La boîte de dialogue « Réglages $\to$ Audio » avec sélection du périphérique d'entrée et vu-mètre d'entrée en direct (pas d'interrupteur Arm ; Arm est dans l'en-tête de piste)}
 
 \subsection{Lire l'indicateur de niveau d'entrée}
 
 L'indicateur d'écoute se rafraîchit toutes les 50 ms, et chaque lecture est la crête
-d'échantillon sur au plus les 8 derniers blocs de 2048 trames (environ 341 ms à
-48 kHz), pas une valeur instantanée. L'affichage numérique vaut
+d'échantillon sur au plus les 8 blocs suivants de 2048 trames à lire, dans l'ordre
+d'arrivée (environ 341 ms à 48 kHz), pas une valeur instantanée. L'affichage numérique vaut
 $20\log_{10}(\text{crête})$ avec une décimale en dBFS ; une crête nulle affiche
 $-∞$ dBFS. La barre est pilotée par l'amplitude linéaire (0 à 1), pas par des dB :
 près de la pleine échelle, elle semble donc à peine bouger.
@@ -35,10 +35,10 @@ L'indicateur d'entrée n'a ni maintien de crête ni voyant d'écrêtage : une su
 brève peut passer inaperçue ; jugez l'écrêtage d'après le nombre d'échantillons
 écrêtés et la réduction suggérée dans le rapport d'export. Il n'y a pas de réglage de
 gain d'entrée sur le panneau d'enregistrement ni dans Réglages $\to$ Audio... ; réglez
-le gain sur le gain d'entrée de la tranche de canal (premier étage de la chaîne d'inserts).
+le gain sur le trim d'entrée de la tranche de canal (le paramètre \texttt{input\_gain\_db} du premier appareil de la piste qui l'expose) : il ne se situe pas en tête de la chaîne d'inserts — le délai d'échantillonnage passe avant — et une piste dont aucun appareil n'expose ce paramètre n'a pas de réglage de gain d'entrée (l'interface affiche « — »).
 
 \paragraph{À propos du monitoring d'entrée : le moteur a un chemin, et la barre de monitoring a un commutateur}
-Le moteur possède bien un chemin de monitoring d'entrée : le prélèvement ne pousse des trames que si « monitoring activé + armé + appareil présent », les mélange à l'étage de monitoring (DIM / MONO / SIDE et le trim de bus s'y appliquent) et le rendu hors ligne saute tout le bloc via \texttt{monitor\_bypass} — le son monitoré \textbf{n'entre donc jamais dans l'export}. Le commutateur de la barre de monitoring d'entrée est câblé : \texttt{wire\_input\_monitor} (\texttt{host.rs:6844}) écrit \texttt{EngineHost::set\_input\_monitor\_enabled} dans le même temps (\texttt{host.rs:6875}), et l'armement est dérivé des pistes armées (\texttt{host.rs:6810}) ; le commutateur est désactivé par défaut. L'activer ouvre seulement la sonde résidente et son vu-mètre — ce n'est pas la même chose qu'entendre l'entrée ; le fait que le son soit réellement entendu depuis le bus d'entrée du moteur relève du côté moteur (T-FIX-2005372). Pour vérifier que l'entrée porte un signal, regardez le vu-mètre résident de la barre de monitoring (il continue de tourner même quand le panneau est fermé), ou utilisez le vu-mètre d'entrée de Réglages $\to$ Audio : il \textbf{ne fait que mesurer, il ne sonne pas}, et il n'existe que pendant que le panneau est ouvert (fermé, il n'y a pas de monitoring d'arrière-plan ; le flux d'entrée temporaire est démonté).
+Le moteur possède bien un chemin de monitoring d'entrée : le prélèvement ne pousse des trames que si « monitoring activé + armé + appareil présent », les mélange à l'étage de monitoring (DIM / MONO / SIDE et le trim de bus s'y appliquent) et le rendu hors ligne saute tout le bloc via \texttt{monitor\_bypass} — le son monitoré \textbf{n'entre donc jamais dans l'export}. Le commutateur de la barre de monitoring d'entrée est câblé : \texttt{wire\_input\_monitor} (\texttt{host.rs:7520}) écrit \texttt{EngineHost::set\_input\_monitor\_enabled} dans le même temps (\texttt{host.rs:7551}), et l'armement est dérivé des pistes armées (\texttt{host.rs:7382}) ; le commutateur est désactivé par défaut. L'activer ouvre la sonde résidente et son vu-mètre ; quand au moins une piste audio est armée et que le périphérique est présent, l'entrée est aussi audible par le bus de monitoring du moteur — sans piste armée, le commutateur ne fait qu'ouvrir la sonde et son vu-mètre, on voit le niveau sans entendre l'entrée. Pour vérifier que l'entrée porte un signal, regardez le vu-mètre résident de la barre de monitoring (il continue de tourner même quand le panneau est fermé), ou utilisez le vu-mètre d'entrée de Réglages $\to$ Audio : il \textbf{ne fait que mesurer, il ne sonne pas}, et il n'existe que pendant que le panneau est ouvert (fermé, il n'y a pas de monitoring d'arrière-plan ; le flux d'entrée temporaire est démonté).
 
 À l'ouverture de Réglages → Audio..., l'application ouvre un flux de test
 d'entrée temporaire pour l'entrée choisie, et l'affichage indique d'abord «
@@ -52,7 +52,7 @@ signal sur l'indicateur en direct du panneau.
 
 \subsection{Où vont les enregistrements}
 
-Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs du projet avec leurs faits de décodage réels (nombre d'images, fréquence d'échantillonnage, canaux, profondeur de bits) et, quand le câblage est complet, une opération « ajouter un clip » est soumise au projet — le résultat de l'enregistrement apparaît donc directement sur la timeline, et pas seulement comme un fichier WAV sur le disque. Si l'assemblage actuel ne relie pas la face d'écriture de l'enregistrement au projet, l'application se contente d'écrire sur le disque sans prétendre avoir soumis quoi que ce soit ; c'est le comportement existant des formes sans tête ou de diagnostic.
+Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs du projet, adressés par hachage de contenu ; le nombre d'images et la fréquence d'échantillonnage ne sont pas enregistrés à la dépose, et l'index des actifs ne conserve ni les canaux ni la profondeur de bits ; et, quand le câblage est complet, une opération « ajouter un clip » est soumise au projet — le résultat de l'enregistrement apparaît donc directement sur la timeline, et pas seulement comme un fichier WAV sur le disque. Si l'assemblage actuel ne relie pas la face d'écriture de l'enregistrement au projet, l'application se contente d'écrire sur le disque sans prétendre avoir soumis quoi que ce soit ; c'est le comportement existant des formes sans tête ou de diagnostic.
 
 \begin{figure}[htbp]
 \centering
@@ -127,8 +127,7 @@ partageant la position de défilement de la règle et de la grille.
 Quand le projet ne contient aucune section, la hauteur de la bande est de 0 et la mise
 en page de l'arrangement est exactement la même qu'en son absence. La bande n'est qu'un
 repère : elle ne change rien à la lecture, à l'enregistrement ni à l'aimantation, et une
-prise atterrit toujours selon l'intervalle de punch et la piste sélectionnée (voir la
-sous-section précédente).
+prise atterrit toujours selon l'intervalle de punch et la piste cible — les pistes audio armées d'abord, puis la piste audio sélectionnée (voir la sous-section précédente).
 
 \subsection{Entrée MIDI matérielle}
 
@@ -137,7 +136,7 @@ où l’on peut rafraîchir et choisir un port MIDI physique. Sélectionner un p
 immédiatement ; le nom du périphérique est mémorisé et restauré au prochain lancement.
 « Désactiver l’entrée MIDI » déconnecte. Pendant la connexion, les événements arrivent
 directement au moteur et sont audibles. Le bouton « Entrée MIDI (matériel) » de la barre
-des modules fait une capture séparée de 3 secondes et écrit les notes appariées sur la
+des modules fait une capture séparée de 3 secondes par défaut, durée configurable par la variable d'environnement \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (jusqu'à 600 secondes), et écrit les notes appariées sur la
 première piste hors bus principal contenant un clip MIDI ; en l’absence d’une telle piste,
 l’opération échoue bruyamment en indiquant la raison.
 
@@ -159,14 +158,14 @@ Prérequis de build : la build par défaut de \texttt{yeban-app} inclut la fonct
 
 \subsection{Importer et placer}
 
-« Fichier $\to$ Importer un fichier audio... » lit l'audio dans le projet ; « Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste sélectionnée : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.
+« Fichier $\to$ Importer un fichier audio... » lit l'audio dans le projet ; « Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste audio sélectionnée — si aucune piste audio valide n'est sélectionnée, le clip est déposé sur la première piste audio du projet : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.
 \subsection{Ce qu'est réellement un fondu}
 
 Un fondu n'est pas une courbe d'enveloppe de gain que l'on dessine librement : chaque clip
 audio n'a que deux fenêtres, fondu d'entrée et fondu de sortie, dont la longueur vient des
 durées de fondu en ticks ; la courbe est fixée à la loi d'égalité de puissance et
 l'interface n'offre aucun contrôle pour la redessiner. Quand les fenêtres de deux clips
-adjacents se chevauchent, le rendu réalise le fondu enchaîné sur cette même courbe. Un
+adjacents se chevauchent, le rendu réalise le fondu enchaîné sur cette même courbe, à condition qu'au moins un clip de la même piste ait déjà un fondu entrant ou sortant explicite ; sinon, le recouvrement est additionné sans fondu. Un
 fondu ne change que le gain à la lecture et ne touche jamais les octets d'origine du
 pool d'assets.
 
