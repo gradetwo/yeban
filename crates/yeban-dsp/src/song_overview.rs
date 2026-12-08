@@ -1072,10 +1072,18 @@ fn band_energies_for_beats_prepared(
     if beats.is_empty() || audio.frames() < STFT_WINDOW {
         return rows;
     }
-    let wanted: BTreeMap<usize, usize> = beats.iter().enumerate().map(|(i, &b)| (b, i)).collect();
+    let max_beat = beats.iter().copied().max().unwrap_or(0);
+    let mut beat_to_row = vec![usize::MAX; max_beat.saturating_add(1)];
+    for (i, &b) in beats.iter().enumerate() {
+        beat_to_row[b] = i;
+    }
     let num_frames = frame_beat.len();
-    let todo: Vec<usize> = (0..num_frames)
-        .filter(|&frame| wanted.contains_key(&frame_beat[frame]))
+    let todo: Vec<(usize, usize)> = (0..num_frames)
+        .filter_map(|frame| {
+            let b = frame_beat[frame];
+            let row = beat_to_row.get(b).copied().unwrap_or(usize::MAX);
+            (row != usize::MAX).then_some((frame, row))
+        })
         .collect();
     let samples = audio.samples;
     let window_ref = window;
@@ -1090,12 +1098,17 @@ fn band_energies_for_beats_prepared(
             let mut scratch = fft.make_scratch_vec();
             chunk
                 .iter()
-                .map(|&frame| {
+                .map(|&(frame, row)| {
                     let start = frame * STFT_HOP;
-                    for n in 0..STFT_WINDOW {
-                        let l = f64::from(samples[(start + n) * 2]);
-                        let r = f64::from(samples[(start + n) * 2 + 1]);
-                        input[n] = (l + r) * 0.5 * window_ref[n];
+                    let frame_pcm = &samples[start * 2..(start + STFT_WINDOW) * 2];
+                    for ((pair, &w), dst) in frame_pcm
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .zip(window_ref.iter())
+                        .zip(input.iter_mut())
+                    {
+                        *dst = (f64::from(pair[0]) + f64::from(pair[1])) * 0.5 * w;
                     }
                     fft.process_with_scratch(&mut input, &mut spectrum, &mut scratch)
                         .expect(
@@ -1113,7 +1126,7 @@ fn band_energies_for_beats_prepared(
                         };
                         energy[band] += bin.norm_sqr();
                     }
-                    (frame, energy)
+                    (row, energy)
                 })
                 .collect()
         })
@@ -1121,8 +1134,7 @@ fn band_energies_for_beats_prepared(
     let mut energy = vec![[0.0f64; 8]; beats.len()];
     let mut counts = vec![0u32; beats.len()];
     for chunk in chunks {
-        for (frame, frame_energy) in chunk {
-            let row = wanted[&frame_beat[frame]];
+        for (row, frame_energy) in chunk {
             for band in 0..8 {
                 energy[row][band] += frame_energy[band];
             }

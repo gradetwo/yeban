@@ -3,6 +3,12 @@
 /// `output[i] += input[i] * gain` —— 与 `yeban_dsp::block::accumulate` 同语义。
 #[inline]
 pub fn accumulate_into(input: &[f32], output: &mut [f32], gain: f32) {
+    if gain == 1.0 {
+        for (out, inp) in output.iter_mut().zip(input) {
+            *out += *inp;
+        }
+        return;
+    }
     for (out, inp) in output.iter_mut().zip(input) {
         *out += *inp * gain;
     }

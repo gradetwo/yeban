@@ -636,12 +636,20 @@ pub struct RenderOutput {
 }
 
 impl RenderOutput {
-    /// 逐位哈希: 对每个 `f32` 取 IEEE-754 位型的小端字节流做 SHA-256。
+    /// 逐位哈希: 对每个 `f32` 取 IEEE-754 位型的小端字节流做 SHA-256（每 1024 样本批量喂入，与逐样本逐位一致）。
     #[must_use]
     pub fn digest_of(samples: &[f32]) -> [u8; 32] {
+        const CHUNK_SAMPLES: usize = 1024;
         let mut hasher = Sha256::new();
-        for sample in samples {
-            hasher.update(sample.to_bits().to_le_bytes());
+        let mut buf = [0u8; CHUNK_SAMPLES * 4];
+        for chunk in samples.chunks(CHUNK_SAMPLES) {
+            let mut offset = 0usize;
+            for &sample in chunk {
+                let bytes = sample.to_bits().to_le_bytes();
+                buf[offset..offset + 4].copy_from_slice(&bytes);
+                offset += 4;
+            }
+            hasher.update(&buf[..offset]);
         }
         let output = hasher.finalize();
         let mut digest = [0u8; 32];
@@ -1374,9 +1382,20 @@ impl RenderPlan {
             }
         }
 
+        let max_parallel_layer_width = self
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(layer, _)| !self.layer_key_orders.contains_key(layer))
+            .map(|(_, &(start, end))| end - start)
+            .max()
+            .unwrap_or(1);
         let thread_count = match self.options.threads {
-            None | Some(0) => default_thread_count().max(1),
-            Some(n) => n,
+            None | Some(0) => default_thread_count()
+                .min(16)
+                .min(max_parallel_layer_width)
+                .max(1),
+            Some(n) => n.min(max_parallel_layer_width).max(1),
         };
         let blocks = total_frames.div_ceil(block_size as u64);
         let mut samples = vec![0.0f32; (total_frames as usize) * channels];
@@ -1384,13 +1403,7 @@ impl RenderPlan {
             progress(0, total_frames);
         }
 
-        let has_parallel_layer = self
-            .layers
-            .iter()
-            .enumerate()
-            .any(|(layer, &(start, end))| {
-                end - start > 1 && !self.layer_key_orders.contains_key(&layer)
-            });
+        let has_parallel_layer = max_parallel_layer_width > 1;
 
         if thread_count <= 1 || !has_parallel_layer {
             let states = &mut self.states;
@@ -1444,8 +1457,8 @@ impl RenderPlan {
         } else {
             let pool = cached_thread_pool(thread_count)?;
             let block_width = block_size * channels;
-            let chunk_blocks = (8192 / block_size.max(1))
-                .clamp(1, 64)
+            let chunk_blocks = (32_768 / block_size.max(1))
+                .clamp(1, 256)
                 .min(usize::try_from(blocks).unwrap_or(usize::MAX))
                 .max(1);
             let mut chunk_buffers: Vec<Vec<f32>> =

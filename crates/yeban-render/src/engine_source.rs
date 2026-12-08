@@ -310,6 +310,8 @@ pub struct EngineTrackSource {
     steals: Arc<AtomicU64>,
     /// ⭐ **跨起点音符的追补预滚起点**（区间渲染修复）：`seek_to` 检出有音符
     chase_from: Option<u64>,
+    /// 本轨是否在快照中挂载了 SFZ 摊平表（构造期缓存，避免非 SFZ 轨每 128 帧反复查 BTreeMap）。
+    has_sfz: bool,
 }
 
 impl EngineTrackSource {
@@ -321,17 +323,19 @@ impl EngineTrackSource {
             0,
         ));
         engine.arm_track_from_snapshot(&snapshot, track)?;
+        let has_sfz = snapshot.sfz().contains_key(&track);
         Ok(Self {
             engine,
             track,
             schedule: snapshot.schedules().get(&track).cloned(),
             snapshot,
-            mono: Vec::new(),
+            mono: vec![0.0; L1_BLOCK_SIZE],
             pan: (1.0, 1.0),
             cc: None,
             prev_cc: Some([0u8; 128]),
             steals: Arc::new(AtomicU64::new(0)),
             chase_from: None,
+            has_sfz,
         })
     }
 
@@ -487,11 +491,14 @@ impl AudioSource for EngineTrackSource {
         if self.mono.len() < frames {
             self.mono.resize(frames, 0.0);
         }
-        let sfz = self
-            .snapshot
-            .sfz()
-            .get(&self.track)
-            .map(yeban_engine::sfz_instrument::SfzPlan::prepared);
+        let sfz = if self.has_sfz {
+            self.snapshot
+                .sfz()
+                .get(&self.track)
+                .map(yeban_engine::sfz_instrument::SfzPlan::prepared)
+        } else {
+            None
+        };
         let cc_table = self
             .cc
             .as_mut()
@@ -587,22 +594,53 @@ impl AudioSource for EngineTrackSource {
             }
         }
         self.engine.advance(frames);
-        self.steals
-            .store(self.engine.sfz_voice_steals(), Ordering::Relaxed);
+        if self.has_sfz {
+            self.steals
+                .store(self.engine.sfz_voice_steals(), Ordering::Relaxed);
+        }
         if !source_panned {
-            out.fill(0.0);
             let (gain_l, gain_r) = self.pan;
-            for index in 0..frames {
-                let value = self.mono[index];
-                let base = index * channels;
+            let written = frames * channels;
+            if channels == 2 {
+                let dst = &mut out[..written];
                 if gain_l == 1.0 && gain_r == 1.0 {
-                    for channel in 0..channels {
-                        out[base + channel] = value;
+                    for (pair, &value) in dst
+                        .as_chunks_mut::<2>()
+                        .0
+                        .iter_mut()
+                        .zip(&self.mono[..frames])
+                    {
+                        pair[0] = value;
+                        pair[1] = value;
                     }
                 } else {
-                    out[base] = value * gain_l;
-                    if channels > 1 {
-                        out[base + 1] = value * gain_r;
+                    for (pair, &value) in dst
+                        .as_chunks_mut::<2>()
+                        .0
+                        .iter_mut()
+                        .zip(&self.mono[..frames])
+                    {
+                        pair[0] = value * gain_l;
+                        pair[1] = value * gain_r;
+                    }
+                }
+                if out.len() > written {
+                    out[written..].fill(0.0);
+                }
+            } else {
+                out.fill(0.0);
+                for index in 0..frames {
+                    let value = self.mono[index];
+                    let base = index * channels;
+                    if gain_l == 1.0 && gain_r == 1.0 {
+                        for channel in 0..channels {
+                            out[base + channel] = value;
+                        }
+                    } else {
+                        out[base] = value * gain_l;
+                        if channels > 1 {
+                            out[base + 1] = value * gain_r;
+                        }
                     }
                 }
             }

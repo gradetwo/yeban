@@ -237,6 +237,7 @@ impl KWeighting {
     }
 
     /// 处理一个立体声帧，返回 `(left, right)` 的 K 加权输出。
+    #[inline]
     pub fn process_stereo(&mut self, left: f32, right: f32) -> (f64, f64) {
         let l = self.left[0].process(f64::from(left));
         let l = self.left[1].process(l);
@@ -246,9 +247,172 @@ impl KWeighting {
     }
 
     /// 处理一个单声道样本（走左声道那套状态）。
+    #[inline]
     pub fn process_mono(&mut self, sample: f32) -> f64 {
         let y = self.left[0].process(f64::from(sample));
         self.left[1].process(y) * self.calibration_gain
+    }
+
+    /// 批量处理一段单声道样本并累加能量和 `Σ(y²)`（按 64 帧分块清除次正规数并消除逐帧分支）。
+    #[inline]
+    fn accumulate_mono_energy(&mut self, samples: &[f32], mut sum: f64) -> f64 {
+        let [sb0, sb1, sb2, sa1, sa2] = self.left[0].coeffs;
+        let [_, _, _, ha1, ha2] = self.left[1].coeffs;
+        let mut s1 = self.left[0].z1;
+        let mut s2 = self.left[0].z2;
+        let mut h1 = self.left[1].z1;
+        let mut h2 = self.left[1].z2;
+        let gain_sq = self.calibration_gain * self.calibration_gain;
+        let mut local_sum = 0.0f64;
+
+        for block in samples.chunks(64) {
+            let all_finite = block.iter().all(|s| s.is_finite());
+            if all_finite {
+                for &raw in block {
+                    let x = f64::from(raw);
+                    let y0 = sb0 * x + s1;
+                    s1 = sb1 * x - sa1 * y0 + s2;
+                    s2 = sb2 * x - sa2 * y0;
+                    let y1 = y0 + h1;
+                    h1 = -2.0 * y0 - ha1 * y1 + h2;
+                    h2 = y0 - ha2 * y1;
+                    local_sum += y1 * y1;
+                }
+            } else {
+                for &raw in block {
+                    let x = f64::from(clean(raw));
+                    let y0 = sb0 * x + s1;
+                    s1 = sb1 * x - sa1 * y0 + s2;
+                    s2 = sb2 * x - sa2 * y0;
+                    let y1 = y0 + h1;
+                    h1 = -2.0 * y0 - ha1 * y1 + h2;
+                    h2 = y0 - ha2 * y1;
+                    local_sum += y1 * y1;
+                }
+            }
+            if s1.abs() < f64::MIN_POSITIVE {
+                s1 = 0.0;
+            }
+            if s2.abs() < f64::MIN_POSITIVE {
+                s2 = 0.0;
+            }
+            if h1.abs() < f64::MIN_POSITIVE {
+                h1 = 0.0;
+            }
+            if h2.abs() < f64::MIN_POSITIVE {
+                h2 = 0.0;
+            }
+        }
+
+        self.left[0].z1 = s1;
+        self.left[0].z2 = s2;
+        self.left[1].z1 = h1;
+        self.left[1].z2 = h2;
+        sum += if self.calibration_gain == 1.0 {
+            local_sum
+        } else {
+            local_sum * gain_sq
+        };
+        sum
+    }
+
+    /// 批量处理一段分离立体声样本并累加能量和 `Σ(y_L² + y_R²)`。
+    #[inline]
+    fn accumulate_stereo_energy(&mut self, left: &[f32], right: &[f32], sum: f64) -> f64 {
+        let len = left.len().min(right.len());
+        let mut total = sum;
+        let mut offset = 0usize;
+        let mut buf = [[0.0f32; 2]; 64];
+        while offset < len {
+            let take = (len - offset).min(64);
+            for i in 0..take {
+                buf[i] = [left[offset + i], right[offset + i]];
+            }
+            total = self.accumulate_interleaved_stereo_energy(&buf[..take], total);
+            offset += take;
+        }
+        total
+    }
+
+    /// 批量处理一段交错立体声帧并累加能量和 `Σ(y_L² + y_R²)`（双声道 `[f64; 2]` 对齐便于 NEON/SSE2 向量化，按 64 帧分块清除次正规数）。
+    #[inline]
+    fn accumulate_interleaved_stereo_energy(&mut self, pairs: &[[f32; 2]], mut sum: f64) -> f64 {
+        let [sb0, sb1, sb2, sa1, sa2] = self.left[0].coeffs;
+        let [_, _, _, ha1, ha2] = self.left[1].coeffs;
+        let mut s1 = [self.left[0].z1, self.right[0].z1];
+        let mut s2 = [self.left[0].z2, self.right[0].z2];
+        let mut h1 = [self.left[1].z1, self.right[1].z1];
+        let mut h2 = [self.left[1].z2, self.right[1].z2];
+        let gain_sq = self.calibration_gain * self.calibration_gain;
+        let mut local_sum = 0.0f64;
+
+        for block in pairs.chunks(64) {
+            let all_finite = block.iter().all(|p| p[0].is_finite() && p[1].is_finite());
+            if all_finite {
+                for p in block {
+                    let x = [f64::from(p[0]), f64::from(p[1])];
+                    let y0 = [sb0 * x[0] + s1[0], sb0 * x[1] + s1[1]];
+                    s1 = [
+                        sb1 * x[0] - sa1 * y0[0] + s2[0],
+                        sb1 * x[1] - sa1 * y0[1] + s2[1],
+                    ];
+                    s2 = [sb2 * x[0] - sa2 * y0[0], sb2 * x[1] - sa2 * y0[1]];
+                    let y1 = [y0[0] + h1[0], y0[1] + h1[1]];
+                    h1 = [
+                        -2.0 * y0[0] - ha1 * y1[0] + h2[0],
+                        -2.0 * y0[1] - ha1 * y1[1] + h2[1],
+                    ];
+                    h2 = [y0[0] - ha2 * y1[0], y0[1] - ha2 * y1[1]];
+                    local_sum += y1[0] * y1[0] + y1[1] * y1[1];
+                }
+            } else {
+                for p in block {
+                    let x = [f64::from(clean(p[0])), f64::from(clean(p[1]))];
+                    let y0 = [sb0 * x[0] + s1[0], sb0 * x[1] + s1[1]];
+                    s1 = [
+                        sb1 * x[0] - sa1 * y0[0] + s2[0],
+                        sb1 * x[1] - sa1 * y0[1] + s2[1],
+                    ];
+                    s2 = [sb2 * x[0] - sa2 * y0[0], sb2 * x[1] - sa2 * y0[1]];
+                    let y1 = [y0[0] + h1[0], y0[1] + h1[1]];
+                    h1 = [
+                        -2.0 * y0[0] - ha1 * y1[0] + h2[0],
+                        -2.0 * y0[1] - ha1 * y1[1] + h2[1],
+                    ];
+                    h2 = [y0[0] - ha2 * y1[0], y0[1] - ha2 * y1[1]];
+                    local_sum += y1[0] * y1[0] + y1[1] * y1[1];
+                }
+            }
+            for ch in 0..2 {
+                if s1[ch].abs() < f64::MIN_POSITIVE {
+                    s1[ch] = 0.0;
+                }
+                if s2[ch].abs() < f64::MIN_POSITIVE {
+                    s2[ch] = 0.0;
+                }
+                if h1[ch].abs() < f64::MIN_POSITIVE {
+                    h1[ch] = 0.0;
+                }
+                if h2[ch].abs() < f64::MIN_POSITIVE {
+                    h2[ch] = 0.0;
+                }
+            }
+        }
+
+        self.left[0].z1 = s1[0];
+        self.left[0].z2 = s2[0];
+        self.left[1].z1 = h1[0];
+        self.left[1].z2 = h2[0];
+        self.right[0].z1 = s1[1];
+        self.right[0].z2 = s2[1];
+        self.right[1].z1 = h1[1];
+        self.right[1].z2 = h2[1];
+        sum += if self.calibration_gain == 1.0 {
+            local_sum
+        } else {
+            local_sum * gain_sq
+        };
+        sum
     }
 }
 
@@ -412,36 +576,28 @@ fn visit_gating_blocks(
     let mut ring = [0.0f64; GATING_HOPS_PER_BLOCK];
     let mut ring_pos = 0usize;
     let mut filled = 0usize;
-    let mut hop_sum = 0.0f64;
-    let mut hop_frames = 0usize;
-    for index in 0..frames {
-        let energy = match right {
-            Some(right) => {
-                let (l, r) = weighting.process_stereo(clean(left[index]), clean(right[index]));
-                l * l + r * r
-            }
-            None => {
-                let y = weighting.process_mono(clean(left[index]));
-                y * y
-            }
+    let mut pos = 0usize;
+    while pos + hop <= frames {
+        let hop_sum = match right {
+            Some(right) => weighting.accumulate_stereo_energy(
+                &left[pos..pos + hop],
+                &right[pos..pos + hop],
+                0.0,
+            ),
+            None => weighting.accumulate_mono_energy(&left[pos..pos + hop], 0.0),
         };
-        hop_sum += energy;
-        hop_frames += 1;
-        if hop_frames == hop {
-            ring[ring_pos] = hop_sum;
-            ring_pos += 1;
-            if ring_pos == GATING_HOPS_PER_BLOCK {
-                ring_pos = 0;
-            }
-            if filled < GATING_HOPS_PER_BLOCK {
-                filled += 1;
-            }
-            hop_sum = 0.0;
-            hop_frames = 0;
-            if filled == GATING_HOPS_PER_BLOCK {
-                let sum: f64 = ring.iter().sum();
-                visit(sum / block as f64);
-            }
+        pos += hop;
+        ring[ring_pos] = hop_sum;
+        ring_pos += 1;
+        if ring_pos == GATING_HOPS_PER_BLOCK {
+            ring_pos = 0;
+        }
+        if filled < GATING_HOPS_PER_BLOCK {
+            filled += 1;
+        }
+        if filled == GATING_HOPS_PER_BLOCK {
+            let sum: f64 = ring.iter().sum();
+            visit(sum / block as f64);
         }
     }
 }
@@ -564,9 +720,17 @@ impl GatedLoudness {
             self.advance_silent_frames(samples.len());
             return;
         }
-        for &sample in samples {
-            let y = self.k.process_mono(clean(sample));
-            self.push_frame(y, None);
+        let mut offset = 0usize;
+        while offset < samples.len() {
+            let step = (samples.len() - offset).min(self.hop_samples - self.hop_frames);
+            self.hop_sum = self
+                .k
+                .accumulate_mono_energy(&samples[offset..offset + step], self.hop_sum);
+            self.hop_frames += step;
+            offset += step;
+            if self.hop_frames == self.hop_samples {
+                self.finish_hop();
+            }
         }
     }
 
@@ -580,11 +744,19 @@ impl GatedLoudness {
             self.advance_silent_frames(frames);
             return;
         }
-        for index in 0..frames {
-            let (l, r) = self
-                .k
-                .process_stereo(clean(left[index]), clean(right[index]));
-            self.push_frame(l, Some(r));
+        let mut offset = 0usize;
+        while offset < frames {
+            let step = (frames - offset).min(self.hop_samples - self.hop_frames);
+            self.hop_sum = self.k.accumulate_stereo_energy(
+                &left[offset..offset + step],
+                &right[offset..offset + step],
+                self.hop_sum,
+            );
+            self.hop_frames += step;
+            offset += step;
+            if self.hop_frames == self.hop_samples {
+                self.finish_hop();
+            }
         }
     }
 
@@ -596,9 +768,18 @@ impl GatedLoudness {
             self.advance_silent_frames(frames);
             return;
         }
-        for pair in pairs.as_chunks::<2>().0 {
-            let (l, r) = self.k.process_stereo(clean(pair[0]), clean(pair[1]));
-            self.push_frame(l, Some(r));
+        let chunks = pairs.as_chunks::<2>().0;
+        let mut offset = 0usize;
+        while offset < chunks.len() {
+            let step = (chunks.len() - offset).min(self.hop_samples - self.hop_frames);
+            self.hop_sum = self
+                .k
+                .accumulate_interleaved_stereo_energy(&chunks[offset..offset + step], self.hop_sum);
+            self.hop_frames += step;
+            offset += step;
+            if self.hop_frames == self.hop_samples {
+                self.finish_hop();
+            }
         }
     }
 
@@ -611,18 +792,6 @@ impl GatedLoudness {
             if self.hop_frames == self.hop_samples {
                 self.finish_hop();
             }
-        }
-    }
-
-    /// 推进一帧（K 加权后的样本），必要时结算一个 100 ms 跳与窗口。
-    fn push_frame(&mut self, left: f64, right: Option<f64>) {
-        self.hop_sum += match right {
-            Some(right) => left * left + right * right,
-            None => left * left,
-        };
-        self.hop_frames += 1;
-        if self.hop_frames == self.hop_samples {
-            self.finish_hop();
         }
     }
 
@@ -693,12 +862,14 @@ impl GatedLoudness {
     #[must_use]
     fn integrated_at(sample_rate: f32, left: &[f32], right: Option<&[f32]>) -> Option<f32> {
         coefficients_for(sample_rate)?;
+        let mut block_energies = Vec::new();
         let mut gated_sum = 0.0f64;
         let mut gated_count = 0usize;
         visit_gating_blocks(sample_rate, left, right, |z| {
             if lufs_f64(z) > ABSOLUTE_GATE_LUFS {
                 gated_sum += z;
                 gated_count += 1;
+                block_energies.push(z);
             }
         });
         if gated_count == 0 {
@@ -707,13 +878,12 @@ impl GatedLoudness {
         let relative_gate = lufs_f64(gated_sum / gated_count as f64) + RELATIVE_GATE_LU;
         let mut sum = 0.0f64;
         let mut count = 0usize;
-        visit_gating_blocks(sample_rate, left, right, |z| {
-            let loudness = lufs_f64(z);
-            if loudness > ABSOLUTE_GATE_LUFS && loudness > relative_gate {
+        for z in block_energies {
+            if lufs_f64(z) > relative_gate {
                 sum += z;
                 count += 1;
             }
-        });
+        }
         if count == 0 {
             return Some(f32::NEG_INFINITY);
         }
@@ -722,6 +892,7 @@ impl GatedLoudness {
 }
 
 /// 输入侧的数值卫生：非有限样本按 0 处理（与 [`crate::meter::sanitize_sample`] 同口径）。
+#[inline]
 #[must_use]
 fn clean(sample: f32) -> f32 {
     if sample.is_finite() { sample } else { 0.0 }
