@@ -315,12 +315,8 @@ pub fn part_path(target: &Path) -> PathBuf {
 /// 只读中央目录，不解压资产；不再只看前 4 字节魔数，避免把
 /// `PK\x03\x04` 开头、后续截断或中央目录损坏的响应判成已下载。
 pub fn looks_like_container(path: &Path) -> bool {
-    let Ok(file) = std::fs::File::open(path) else {
-        return false;
-    };
-    let Ok(mut archive) = zip::ZipArchive::new(file) else {
-        return false;
-    };
+    let file = ok_or_return!(std::fs::File::open(path), false);
+    let mut archive = ok_or_return!(zip::ZipArchive::new(file), false);
     archive
         .by_name(yeban_model::container::PROJECT_JSON_NAME)
         .is_ok()
@@ -336,13 +332,9 @@ pub fn looks_like_container(path: &Path) -> bool {
 #[must_use]
 pub fn looks_like_cover(path: &Path) -> bool {
     const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
+    let mut file = ok_or_return!(std::fs::File::open(path), false);
     let mut header = [0u8; 8];
-    let Ok(read) = file.read(&mut header) else {
-        return false;
-    };
+    let read = ok_or_return!(file.read(&mut header), false);
     (read >= PNG.len() && header == PNG) || (read >= 3 && header[..3] == [0xFF, 0xD8, 0xFF])
 }
 
