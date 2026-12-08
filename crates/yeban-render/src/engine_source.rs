@@ -315,7 +315,11 @@ pub struct EngineTrackSource {
 impl EngineTrackSource {
     /// 从快照武装一个轨道源。
     pub fn new(snapshot: Arc<EngineSnapshot>, track: EntityId) -> Result<Self, EngineSourceError> {
-        let mut engine = Box::new(SynthEngine::with_track_slots(snapshot.sample_rate(), 1));
+        let mut engine = Box::new(SynthEngine::with_track_and_group_slots(
+            snapshot.sample_rate(),
+            1,
+            0,
+        ));
         engine.arm_track_from_snapshot(&snapshot, track)?;
         Ok(Self {
             engine,

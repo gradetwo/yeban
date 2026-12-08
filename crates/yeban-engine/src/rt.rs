@@ -993,7 +993,7 @@ struct BranchShare<'a> {
     /// ⭐ stage 20：处理型总线插入链累计处理过的帧数。
     bus_insert_frames: &'a mut u64,
     meter_capacity_drops: &'a mut u64,
-    pan_gains: &'a mut [(EntityId, f32, f32)],
+    pan_gains: &'a [(EntityId, f32, f32)],
 }
 
 /// 把 `share.track_scratch[..frames]` 里的**单声道**缓冲送过本轨已武装的插入链：
@@ -1633,9 +1633,17 @@ fn render_branch(
         share.armed_send_replay[..send_slots].copy_from_slice(&share.armed_send_gain[..send_slots]);
         share.send_advanced[..send_slots].fill(false);
     }
-    share.key_tap_filled.fill(false);
-    share.lane_key_tap_filled.fill(false);
     let routing = current.routing();
+    let key_tap_len = routing.len().min(share.key_tap_filled.len());
+    if key_tap_len > 0 {
+        share.key_tap_filled[..key_tap_len].fill(false);
+    }
+    let lane_tap_len = routing
+        .lane_key_tap_slots()
+        .min(share.lane_key_tap_filled.len());
+    if lane_tap_len > 0 {
+        share.lane_key_tap_filled[..lane_tap_len].fill(false);
+    }
     let buses_needed = routing.uses_buses();
     if buses_needed {
         for bus in share.routing_buses[..routing.len()].iter_mut() {
@@ -4641,9 +4649,6 @@ impl EngineRuntime {
             early_armed = true;
         }
 
-        let mut pan_gains = [(EntityId::default(), 1.0f32, 1.0f32); MAX_TRACK_SLOTS];
-        pan_gains[..*armed_pan_slots].copy_from_slice(&armed_pan_gains[..*armed_pan_slots]);
-
         *quanta = quanta.wrapping_add(1);
         let quantum = *quanta;
 
@@ -4987,7 +4992,6 @@ impl EngineRuntime {
                     }
                     *armed_pan_slots += 1;
                 }
-                pan_gains[..*armed_pan_slots].copy_from_slice(&armed_pan_gains[..*armed_pan_slots]);
 
                 *armed_send_slots = 0;
                 let send_sample_rate = current.sample_rate() as f32;
@@ -5583,6 +5587,7 @@ impl EngineRuntime {
             }
             let block_start_frame = transport.position_frames();
             {
+                let pan_slots = *armed_pan_slots;
                 let mut share = BranchShare {
                     pdc: &mut *pdc,
                     edge_pdc: &mut *edge_pdc,
@@ -5649,7 +5654,7 @@ impl EngineRuntime {
                     stereo_track_frames: &mut *stereo_track_frames,
                     bus_insert_frames: &mut *bus_insert_frames,
                     meter_capacity_drops: &mut *meter_capacity_drops,
-                    pan_gains: &mut pan_gains,
+                    pan_gains: &armed_pan_gains[..pan_slots],
                     key_taps: &mut *key_taps,
                     key_taps_r: &mut *key_taps_r,
                     key_tap_filled: &mut key_tap_filled[..],

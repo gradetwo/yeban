@@ -1468,10 +1468,20 @@ pub(crate) struct SynthStatsSummary {
     pub(crate) drum_active_slots: u64,
 }
 
+static ENGINE_WAVE_TABLES: std::sync::OnceLock<std::sync::Arc<PolySynthTables>> =
+    std::sync::OnceLock::new();
+
+fn shared_engine_wave_tables() -> std::sync::Arc<PolySynthTables> {
+    std::sync::Arc::clone(ENGINE_WAVE_TABLES.get_or_init(|| {
+        let wave_recipes = ENGINE_WAVE_RECIPES.map(|(_, recipe)| recipe);
+        std::sync::Arc::new(PolySynthTables::from_recipes(&wave_recipes))
+    }))
+}
+
 /// 合成器：静态预分配声部池 + 可推进的播放头（**实时侧状态的全部**）。
 pub struct SynthEngine {
-    /// 波形库（构造期建好；渲染路径只读）。
-    tables: PolySynthTables,
+    /// 波形库（进程级只读共享，零重复构建）。
+    tables: std::sync::Arc<PolySynthTables>,
     /// 当前采样率（快照边界更新）。
     sample_rate: f32,
     /// 窃取淡出帧数（默认 3 ms ⇒ @48k = 144 帧）。
@@ -1532,11 +1542,21 @@ impl SynthEngine {
     /// 构造：按**指定**轨道槽数建好波形库与各槽器件（**允许分配**：这一步在打开设备前）。
     #[must_use]
     pub fn with_track_slots(sample_rate: u32, track_slots: usize) -> Self {
+        Self::with_track_and_group_slots(sample_rate, track_slots, MAX_LANE_GROUP_SLOTS)
+    }
+
+    /// 构造：同时指定轨道槽数与 lane 组槽数（离线单轨源传 `group_slots = 0`，免去 256 组槽 ~6 MB 冗余分配）。
+    #[must_use]
+    pub fn with_track_and_group_slots(
+        sample_rate: u32,
+        track_slots: usize,
+        group_slots: usize,
+    ) -> Self {
         let sample_rate_f32 = sanitise_sample_rate(sample_rate);
-        let wave_recipes = ENGINE_WAVE_RECIPES.map(|(_, recipe)| recipe);
         let capacity = track_slots.clamp(MIN_TRACK_SLOTS, MAX_TRACK_SLOTS);
+        let group_capacity = group_slots.min(MAX_LANE_GROUP_SLOTS);
         Self {
-            tables: PolySynthTables::from_recipes(&wave_recipes),
+            tables: shared_engine_wave_tables(),
             sample_rate: sample_rate_f32,
             steal_fade_frames: steal_fade_frames_for(sample_rate_f32),
             position: 0,
@@ -1557,15 +1577,14 @@ impl SynthEngine {
                 .into_boxed_slice(),
             wanted_drums: vec![None; capacity].into_boxed_slice(),
             requested_track_slots: track_slots,
-            group_slots: (0..MAX_LANE_GROUP_SLOTS)
+            group_slots: (0..group_capacity)
                 .map(|_| TrackSlot::empty(sample_rate))
                 .collect(),
             group_assigned_len: 0,
-            group_drums: vec![DrumMachine::new(sample_rate); MAX_LANE_GROUP_SLOTS]
-                .into_boxed_slice(),
-            group_drum_slots: vec![None; MAX_LANE_GROUP_SLOTS].into_boxed_slice(),
-            group_armed_sources: vec![0; MAX_LANE_GROUP_SLOTS].into_boxed_slice(),
-            group_keys: vec![None; MAX_LANE_GROUP_SLOTS].into_boxed_slice(),
+            group_drums: vec![DrumMachine::new(sample_rate); group_capacity].into_boxed_slice(),
+            group_drum_slots: vec![None; group_capacity].into_boxed_slice(),
+            group_armed_sources: vec![0; group_capacity].into_boxed_slice(),
+            group_keys: vec![None; group_capacity].into_boxed_slice(),
             group_drops: 0,
             live_bend: None,
         }
@@ -2527,7 +2546,7 @@ impl SynthEngine {
             }
         }
 
-        let tables = &self.tables;
+        let tables: &PolySynthTables = &self.tables;
         let steal_fade_frames = self.steal_fade_frames;
         for slot in &mut self.slots[..self.assigned_len] {
             let tone = self.wanted_tones[..wanted_len]
@@ -2670,7 +2689,7 @@ impl SynthEngine {
             }
         }
 
-        let tables = &self.tables;
+        let tables: &PolySynthTables = &self.tables;
         let steal_fade_frames = self.steal_fade_frames;
         for slot in &mut self.group_slots[..self.group_assigned_len] {
             let tone = self.wanted_tones[..wanted_len]
@@ -3009,7 +3028,7 @@ impl SynthEngine {
 
         let position = self.position;
         let end = position.saturating_add(out.len() as u64);
-        let tables = &self.tables;
+        let tables: &PolySynthTables = &self.tables;
         let notes_triggered = &mut self.notes_triggered;
         let drum_hits = &mut self.drum_hits;
         let drum_map: Option<DrumNoteMap> = match bank {
