@@ -253,8 +253,15 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
 - `undo_tree_modal.slint`：新增 `can-undo` / `undo-depth` / `undone-depth` /
   `commit-count` / `branch-name` 五个**模型读数**属性；新增回调 `undo-step()`
   （"撤销一步"按钮，语义元素 ID `undo-tree-undo-button`）；顶部状态行与按钮文案
-  全部由这些读数拼出，弹窗**不自己推断**能不能撤销。6 节点 DAG 图形仍是硬编码骨架
-  （见 §9 未实现项）。
+  全部由这些读数拼出，弹窗**不自己推断**能不能撤销。图谱节点**已不是**硬编码骨架
+  （2026-12-08 按活尖端 `3a06e8b2b` 复核）：`host.rs` 的 `apply_undo` 经
+  `undo_tree_projection` 只调一次 `UndoPort::graph()`，把真实祖先链的 `Commit::message`
+  写进 `undo-node-labels` / `undo-node-count` / `undo-node-hidden`；只画最近
+  `UNDO_TREE_MAX_NODES = 6` 条（布局常量：面板 720px、间距 108px），链更长时如实报
+  “更早的 N 个版本未画出”，空链画用户可见空态。判据
+  `crates/yeban-app/tests/live_ui_mcp.rs` 的 `the_undo_tree_shows_the_real_commit_chain`
+  （1 条 → 8 条时画 6 报 2）与 `unwritten_undo_tree_shows_an_honest_empty_state_at_runtime`。
+  仍缺的是匿名分叉/合并的图形与点节点回滚（见 §9）。
 - `app.slint`：新增 `undo-can-undo` / `undo-can-redo` / `undo-depth` / `undo-undone` /
   `undo-commit-count` 五个注入面属性与 `callback undo-step()`，并把读数转发给弹窗。
 - `host.rs`：`apply_undo`（唯一写这些属性的地方，与 `apply_transport` 同纪律）与
@@ -462,7 +469,7 @@ D:\a\yeban\yeban\crates\yeban-mcp\..\..\crates\yeban-mcp\src\undo_session.rs:634
 | needs-2 | `history.dag` 的公开编解码面 | ✅ **已解决（2026-12-04 销账）**：`decode_history_dag` 已提到 `yeban-model`（`crates/yeban-model/src/commit.rs:1333`）；UI 经 `yeban_model::decode_history_dag` 从容器恢复提交图谱（`crates/yeban-app/src/open.rs:831`、`undo.rs:317`）。app 的 `serde_json` 依赖（`Cargo.toml:188`）只为 `#[path]` 共享的 `.yeban.lock`，未新增包 | 已解决 |
 | needs-3 | OS 键事件源 | ✅ **已接通（2026-12-07 按活尖端重核）**：`resolve` / `resolve_logical` 已有真实调用者（`host.rs:18497` 的 `resolve_logical`、`live_surface.rs:488` 的 `resolve` / `:512` 的 `resolve_logical`、`undo.rs:204` 的 `resolve_logical`），`perform_key` 链路已通。`[UI-A11Y-001]` 扫描码绑定层不在本单口径，不另作判断 | 已接通 |
 | 未实现 | 生产侧"编辑入口" | ✅ **已实现（2026-12-04 销账；2026-12-07 贴合 `73de43d5` 重核行号）**：`UndoPort::commit_ops` / `commit_ops_with_origin` 已由真实 UI/CLI 交互调用，例如 `host.rs:2524`（移轨）、`host.rs:2866`（改名轨）、`host.rs:2961`（改名片段）、`host.rs:6054`（混音通道 EQ 插入）、`host.rs:4942` / `host.rs:5012` / `host.rs:5074`（混音台复位 / 推子 / 声像），`cli.rs:7533`（`--track-sampler`），`engine_host.rs:4886`、`apply_ops.rs:341`（`commit_ops_with_origin`）。真实编辑后撤销深度不再恒为 0；"无历史可撤"只是全新工程的初始态 | 已实现 |
-| 未实现 | 时光机 **DAG 图形** | 6 个节点仍是硬编码示意；真实版本树要画匿名分支/合并（`ARCH-OPS-002`）。本线接线的是"状态行 + 撤销一步按钮" | 已登记 |
+| 未实现 | 时光机 **DAG 分支/合并图形** | ✅ **节点数据已真接（2026-12-08 按活尖端 `3a06e8b2b` 复核）**：6 个节点不再是硬编码示意，`host.rs` 的 `undo_tree_projection` 从 `UndoPort::graph()` 的真实祖先链投影（`undo-node-labels` / `-count` / `-hidden`，只画最近 `UNDO_TREE_MAX_NODES = 6` 条、超出如实报数、空链画空态；判据 `tests/live_ui_mcp.rs` 两条）。**仍缺**的是把匿名分叉/合并画成树（今天只画 first-parent 链）与点节点回滚（`ARCH-OPS-002`）；本线接线的是"状态行 + 撤销一步按钮" | 部分实现 |
 | 未实现 | 多步撤销的 UI 交互（点节点回滚） | 需要"节点 ↔ 撤销步数"的映射与选择语义（含分叉/合并），本线只做了 `UndoMany(steps)` 这一层动作与判据 | 已登记 |
 | 未实现 | redo 栈容量策略 | 本线**不需要** redo 栈：重做 = 把游标往回一格的 op 按正向 `Op::apply` 再打一次（游标本身就是栈指针）。容量/裁剪策略在"无限撤销历史"那一层，本线不引入 | 有意不做 |
 | 未实现 | 计时器/时钟注入 | 会话的 `now_ms` 由调用方注入（模型纪律）；UI 侧用 `SystemTime`，MCP 侧沿用既有 `set_now_ms` | 有意不做 |
