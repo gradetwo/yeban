@@ -304,15 +304,7 @@ fn project(spec: &Spec) -> YebanProjectV1 {
     project.routing_graph.nodes = vec![lead, master];
     project.routing_graph.edges.insert(
         edge,
-        RoutingEdge {
-            id: edge,
-            source_node: lead,
-            destination_node: master,
-            kind: RoutingKind::TrackToBus,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(edge, lead, master, RoutingKind::TrackToBus),
     );
     project
         .validate()
@@ -391,18 +383,10 @@ fn two_track_clip_project(lead_volume_db: f32, pad_volume_db: f32) -> YebanProje
     project.tracks.insert(pad, track);
     project.routing_graph.nodes.push(pad);
     let edge = id(41);
-    project.routing_graph.edges.insert(
-        edge,
-        RoutingEdge {
-            id: edge,
-            source_node: pad,
-            destination_node: id(1),
-            kind: RoutingKind::TrackToBus,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
-    );
+    project
+        .routing_graph
+        .edges
+        .insert(edge, route_edge(edge, pad, id(1), RoutingKind::TrackToBus));
     project
         .validate()
         .unwrap_or_else(|error| panic!("两轨夹具必须合法: {error}"));
@@ -461,15 +445,7 @@ fn many_track_clip_project(tracks: usize) -> YebanProjectV1 {
         project.routing_graph.nodes.push(track);
         project.routing_graph.edges.insert(
             edge,
-            RoutingEdge {
-                id: edge,
-                source_node: track,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            route_edge(edge, track, master, RoutingKind::TrackToBus),
         );
     }
     project
@@ -493,6 +469,23 @@ macro_rules! mcp {
     ($d:expr, $a:expr, $args:expr $(,)?) => {
         call(&mut $d, &$a, $args)
     };
+}
+
+fn route_edge(
+    id: EntityId,
+    source_node: EntityId,
+    destination_node: EntityId,
+    kind: RoutingKind,
+) -> RoutingEdge {
+    RoutingEdge {
+        id,
+        source_node,
+        destination_node,
+        kind,
+        gain_db: None,
+        source_lane: None,
+        dest_lane: None,
+    }
 }
 
 fn render_wav(dispatcher: &mut Dispatcher, auth: &str, path: &std::path::Path) -> Value {
@@ -1296,15 +1289,7 @@ fn loud_then_quiet_project() -> YebanProjectV1 {
     project.routing_graph.nodes.push(quiet_track);
     project.routing_graph.edges.insert(
         quiet_edge,
-        RoutingEdge {
-            id: quiet_edge,
-            source_node: quiet_track,
-            destination_node: master,
-            kind: RoutingKind::TrackToBus,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(quiet_edge, quiet_track, master, RoutingKind::TrackToBus),
     );
     project.validate().expect("夹具工程必须合法");
     project
@@ -5824,15 +5809,7 @@ fn two_track_project() -> YebanProjectV1 {
     project.routing_graph.nodes = vec![lead, rhythm, master];
     project.routing_graph.edges.insert(
         edge,
-        RoutingEdge {
-            id: edge,
-            source_node: rhythm,
-            destination_node: master,
-            kind: RoutingKind::TrackToBus,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(edge, rhythm, master, RoutingKind::TrackToBus),
     );
     project.validate().expect("两轨夹具必须合法");
     project
@@ -7179,28 +7156,12 @@ fn bus_project() -> YebanProjectV1 {
     let to_bus = id(50);
     project.routing_graph.edges.insert(
         to_bus,
-        RoutingEdge {
-            id: to_bus,
-            source_node: lead,
-            destination_node: bus,
-            kind: RoutingKind::SendToAux,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(to_bus, lead, bus, RoutingKind::SendToAux),
     );
     let from_bus = id(51);
     project.routing_graph.edges.insert(
         from_bus,
-        RoutingEdge {
-            id: from_bus,
-            source_node: bus,
-            destination_node: master,
-            kind: RoutingKind::BusToMaster,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(from_bus, bus, master, RoutingKind::BusToMaster),
     );
     project.routing_graph.edges.remove(&id(40));
     project.validate().expect("总线夹具合法");
@@ -7442,28 +7403,12 @@ fn a_reachable_bus_volume_lane_is_applied_at_the_output_stage() {
     let to_bus = id(50);
     project.routing_graph.edges.insert(
         to_bus,
-        RoutingEdge {
-            id: to_bus,
-            source_node: lead,
-            destination_node: bus,
-            kind: RoutingKind::SendToAux,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(to_bus, lead, bus, RoutingKind::SendToAux),
     );
     let from_bus = id(51);
     project.routing_graph.edges.insert(
         from_bus,
-        RoutingEdge {
-            id: from_bus,
-            source_node: bus,
-            destination_node: master,
-            kind: RoutingKind::BusToMaster,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(from_bus, bus, master, RoutingKind::BusToMaster),
     );
     // ⭐ 让信号**只**经总线到母带：删掉默认夹具的 `lead → master` 直连，否则
     // 直达声会盖住总线推子的读数（单调性测不出来）。`lead → bus → master` 保留。
@@ -7761,15 +7706,7 @@ fn with_sidechain_edge(
 ) -> YebanProjectV1 {
     project.routing_graph.edges.insert(
         id(seed),
-        RoutingEdge {
-            id: id(seed),
-            source_node: source,
-            destination_node: destination,
-            kind: RoutingKind::Sidechain,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(id(seed), source, destination, RoutingKind::Sidechain),
     );
     project.validate().expect("带侧链边的夹具必须合法");
     project
@@ -7869,27 +7806,11 @@ fn project_with_bus_route() -> YebanProjectV1 {
     project.routing_graph.edges.clear();
     project.routing_graph.edges.insert(
         id(41),
-        RoutingEdge {
-            id: id(41),
-            source_node: lead,
-            destination_node: bus,
-            kind: RoutingKind::TrackToBus,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(id(41), lead, bus, RoutingKind::TrackToBus),
     );
     project.routing_graph.edges.insert(
         id(42),
-        RoutingEdge {
-            id: id(42),
-            source_node: bus,
-            destination_node: master,
-            kind: RoutingKind::BusToMaster,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(id(42), bus, master, RoutingKind::BusToMaster),
     );
     project
         .validate()
@@ -7906,15 +7827,7 @@ fn with_track_to_bus_edge(
 ) -> YebanProjectV1 {
     project.routing_graph.edges.insert(
         id(seed),
-        RoutingEdge {
-            id: id(seed),
-            source_node: source,
-            destination_node: destination,
-            kind: RoutingKind::TrackToBus,
-            gain_db: None,
-            source_lane: None,
-            dest_lane: None,
-        },
+        route_edge(id(seed), source, destination, RoutingKind::TrackToBus),
     );
     project.validate().expect("加普通音频边后工程必须合法");
     project
@@ -9861,15 +9774,7 @@ fn with_empty_tracks(mut project: YebanProjectV1, count: u32) -> YebanProjectV1 
         );
         project.routing_graph.edges.insert(
             edge,
-            RoutingEdge {
-                id: edge,
-                source_node: track_id,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            route_edge(edge, track_id, master, RoutingKind::TrackToBus),
         );
         project.routing_graph.nodes.push(track_id);
     }
