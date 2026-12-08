@@ -604,7 +604,12 @@ impl Biquad {
     pub(crate) fn process_sample(&mut self, x: f32) -> f32 {
         let v1 = self.v[0][0];
         let v2 = self.v[0][1];
-        let v = x - self.a1 * v1 - self.a2 * v2;
+        let v_raw = x - self.a1 * v1 - self.a2 * v2;
+        let v = if v_raw.abs() < f32::MIN_POSITIVE {
+            0.0
+        } else {
+            v_raw
+        };
         let y = self.b0 * v + self.b1 * v1 + self.b2 * v2;
         self.v[0][0] = v;
         self.v[0][1] = v1;
