@@ -186,9 +186,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             ui.set_otcp_open(true);
             ui.set_otcp_status("".into());
             if let Some(port) = &port
@@ -213,9 +211,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let Some(port) = &port else {
                 ui.set_otcp_status("没有打开的工程（撤销端口未装配）".into());
                 return;
@@ -304,9 +300,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let job_id = ui.get_otcp_job_id().to_string();
             if job_id.trim().is_empty() {
                 ui.set_otcp_status("先提交任务，或填一个任务号".into());
@@ -342,9 +336,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let job_id = ui.get_otcp_job_id().to_string();
             let result = if job_id.trim().is_empty() {
                 let Some(project) = port.as_ref().and_then(|port| port.try_project()) else {
@@ -376,9 +368,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let Some(port) = &port else {
                 ui.set_otcp_status("没有打开的工程（撤销端口未装配）".into());
                 return;
