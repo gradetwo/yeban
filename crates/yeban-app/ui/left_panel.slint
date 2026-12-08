@@ -329,16 +329,33 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     // （对齐 Logic Pro 13 的"统一浏览器"：采样/乐器/预设/效果链/本机位置都在一个入口里，
     //  不再让"音色库 / 采样池 / 设备机架 / 预设菜单"分散成四个入口。）
     in-out property <string> active-tag: "all";
-    // ⛔ 条数是**布局契约**的一部分：左栏可用高度约 640px，search(30) + 分组行(24)
-    //    + 条目(46/条) + 位置区(约 90) 必须落在其内，否则 Flickable 的 preferred-height
-    //    会反压父布局，把编曲区挤扁（实测 8 条即触发）。示例数据取 5 条，四类各至少一条。
-    in-out property <[BrowserItemData]> browser-items: [
-        { name: "Wavetable MPE Synth", desc: @tr("双振荡器 3D 波表合成器"), tag: "instrument", format: "Native DSP" },
-        { name: "Pro-QLinear 8", desc: @tr("内联实时频谱零延迟动态 EQ"), tag: "effect", format: "CLAP / Native" },
-        { name: "Cyberpunk 124BPM Drum Kit", desc: @tr("含 64 个多麦克风分层鼓组"), tag: "sample", format: "Sample Pack" },
-        { name: "VCA Glue Bus Compressor", desc: @tr("模拟 SSL 4000G 总线粘合压缩"), tag: "effect", format: "CLAP / Native" },
-        { name: "Large Hall Verb", desc: @tr("2.8 秒大房间混响预设"), tag: "preset", format: "FX Preset" }
-    ];
+    // 条目数由投影决定（不再有「示例数据取 5 条」这种布局契约）；左栏可用高度约
+    // 640px，列表在 Flickable 内滚动，换库/换工程不会把编曲区挤扁。
+    // ⛔ 这里**不再有**默认演示条目：条目、条数与空态理由一律由宿主
+    // `bridge::browser_projection` 注入（库内乐器清单 + 工程素材池两个真实来源）。
+    in property <[BrowserItemData]> browser-items: [];
+    in property <int> browser-count-all: 0;
+    in property <int> browser-count-instrument: 0;
+    in property <int> browser-count-effect: 0;
+    in property <int> browser-count-sample: 0;
+    in property <int> browser-count-preset: 0;
+    in property <string> browser-empty-all: "";
+    in property <string> browser-empty-instrument: "";
+    in property <string> browser-empty-effect: "";
+    in property <string> browser-empty-sample: "";
+    in property <string> browser-empty-preset: "";
+    property <bool> browser-empty-visible:
+        (root.active-tag == "all" && root.browser-count-all == 0)
+        || (root.active-tag == "instrument" && root.browser-count-instrument == 0)
+        || (root.active-tag == "effect" && root.browser-count-effect == 0)
+        || (root.active-tag == "sample" && root.browser-count-sample == 0)
+        || (root.active-tag == "preset" && root.browser-count-preset == 0);
+    property <string> browser-empty-text:
+        root.active-tag == "instrument" ? root.browser-empty-instrument
+        : root.active-tag == "effect" ? root.browser-empty-effect
+        : root.active-tag == "sample" ? root.browser-empty-sample
+        : root.active-tag == "preset" ? root.browser-empty-preset
+        : root.browser-empty-all;
 
     in-out property <bool> show-instrument-menu: false;
     // T-FIX-2004996：选择 ≠ 应用。点「选择/插入」只暂存预置；底部确认条同时显示
@@ -2351,6 +2368,17 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         }
                         TooltipBubble { text: @tr("点击载入 {} 至当前轨道", item.name); is-visible: item_touch.has-hover; tip-offset-y: 52px; }
                     }
+                }
+
+                // 空态：本标签 0 条（含搜索无匹配）⇒ 逐字写出宿主给的理由。
+                // ⛔ 不画“加载中/示例条目”冒充数据；理由与条数都来自同一份投影。
+                if root.browser-empty-visible && root.browser-empty-text != "" : Text {
+                    text: root.browser-empty-text;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    color: Tokens.skin-text-dim;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
                 }
             }
             }

@@ -64,8 +64,8 @@ use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
 use crate::scene::DemoScene;
 use crate::startup_chooser::key_signature_label;
 use crate::ui::{
-    ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow, TextureMode,
-    ThemeState, Tokens, YebanTheme,
+    BrowserItemData, ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow,
+    TextureMode, ThemeState, Tokens, YebanTheme,
 };
 // `Tokens` 原本只在 linux / windows 的字体注入分支里用（见
 // build_main_window_with_console_tab），故旧版 import 带 cfg 门；拟物线
@@ -1185,11 +1185,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 8 个乐器名，含仓库里不存在的 "SFZ · 323 款"）。搜索串为空时过滤是**原样返回**
     // ⇒ 默认帧与过滤存在前逐字相同。分类 0 走缓存 ⇒ 每帧成本是一次 `stat` ＋ 名字数组拷贝，
     // 与既有 `asset_pool_names` 同一档（⛔ 不读样本字节，`#165` 的教训）。
-    inject_sidebar(
-        ui,
-        &sidebar_category_at(view, ui.get_sidebar_category()),
-        &ui.get_sidebar_search(),
-    );
+    inject_sidebar(ui, view, &ui.get_sidebar_search());
     // ⭐ 设备机架（任务单 `#157`）：`ViewState::devices` / `eq_low_gain` 是**唯一**事实源。
     // 四个平行数组同索引集；五个标量来自同一次投影。它们只在完整重投影（换工程 /
     // 撤销 / 打开 / 一次设备手势提交之后）时变化，但 `apply_view` 每次都会新建
@@ -16724,11 +16720,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
             ui.set_sidebar_category(clamped);
             // ⭐ 换分类**不**清空搜索串：那一句是用户敲的，⛔ 不是分类的一部分。
             // 于是新分类看到的是同一个串过滤后的那一份（口径 = [`inject_sidebar`]）。
-            inject_sidebar(
-                &ui,
-                &sidebar_category_at(&view.borrow(), clamped),
-                &ui.get_sidebar_search(),
-            );
+            inject_sidebar(&ui, &view.borrow(), &ui.get_sidebar_search());
         }
     });
     ui.on_select_sidebar_item({
@@ -16755,11 +16747,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
             let ui = upgrade_ui!(weak);
             // 用**回调带进来的那份字**过滤，⛔ 不读 `get_sidebar_search()`：那一刻那条
             // 两向绑定是否已经传播完没有上游保证，读到旧值 = 过滤器永远慢一个字。
-            inject_sidebar(
-                &ui,
-                &sidebar_category_at(&view.borrow(), ui.get_sidebar_category()),
-                &query,
-            );
+            inject_sidebar(&ui, &view.borrow(), &query);
         }
     });
 }
@@ -16797,8 +16785,9 @@ fn sidebar_last_index(content: &crate::bridge::SidebarCategoryContent) -> usize 
 /// 留在集合外的 `sidebar-item` 就是一次**幻影选中** —— 属性说选着第 5 行，画面第 5 行
 /// 不存在，`for` 里 `item_index == active-item` 永不成立 ⇒ 既没有高亮也读不到名字。
 /// 空集合 ⇒ 落回 0（没有行可选）。
-fn inject_sidebar(ui: &MainWindow, content: &crate::bridge::SidebarCategoryContent, query: &str) {
-    let shown = crate::bridge::filter_sidebar_content(content, query);
+fn inject_sidebar(ui: &MainWindow, view: &ViewState, query: &str) {
+    let content = sidebar_category_at(view, ui.get_sidebar_category());
+    let shown = crate::bridge::filter_sidebar_content(&content, query);
     write_strings_if_changed(ui.get_sidebar_items(), &shown.items, |model| {
         ui.set_sidebar_items(model)
     });
@@ -16809,6 +16798,43 @@ fn inject_sidebar(ui: &MainWindow, content: &crate::bridge::SidebarCategoryConte
         ui.get_sidebar_item()
             .clamp(0, sidebar_last_index(&shown) as i32)
     });
+    inject_browser_projection(ui, view, query);
+}
+
+/// 左栏**统一浏览器**的条目注入：唯一事实源 = [`crate::bridge::browser_projection`]，
+/// 它只展开 `sidebar_category_content` 的两个真实来源（库内乐器清单 / 工程素材池），
+/// ⛔ 不在 `.slint` 里留演示数据。条数与空态理由也来自同一份投影，界面不自己数。
+fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query: &str) {
+    let projection = crate::bridge::browser_projection(view, query);
+    let rows: Vec<BrowserItemData> = projection
+        .rows
+        .iter()
+        .map(|row| BrowserItemData {
+            name: row.name.as_str().into(),
+            desc: row.desc.as_str().into(),
+            tag: row.tag.as_str().into(),
+            format: row.format.as_str().into(),
+        })
+        .collect();
+    let current = ui.get_browser_items();
+    let unchanged = current.row_count() == rows.len()
+        && rows
+            .iter()
+            .enumerate()
+            .all(|(index, row)| current.row_data(index).as_ref() == Some(row));
+    if !unchanged {
+        ui.set_browser_items(ModelRc::new(VecModel::from(rows)));
+    }
+    ui.set_browser_count_all(projection.rows.len() as i32);
+    ui.set_browser_count_instrument(projection.counts[0] as i32);
+    ui.set_browser_count_effect(projection.counts[1] as i32);
+    ui.set_browser_count_sample(projection.counts[2] as i32);
+    ui.set_browser_count_preset(projection.counts[3] as i32);
+    ui.set_browser_empty_all(projection.empty_all.as_str().into());
+    ui.set_browser_empty_instrument(projection.empty_instrument.as_str().into());
+    ui.set_browser_empty_effect(projection.empty_effect.as_str().into());
+    ui.set_browser_empty_sample(projection.empty_sample.as_str().into());
+    ui.set_browser_empty_preset(projection.empty_preset.as_str().into());
 }
 
 // ⭐ **盲听键的三句逐字文案**（T-FIX-259；判据逐字引用，⛔ 不在调用点现拼）。
