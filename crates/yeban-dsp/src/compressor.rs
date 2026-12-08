@@ -740,7 +740,7 @@ impl Compressor {
 
         // ③④⑤ 阈值下拐点以下直接免掉 `log10f` 与 `exp2f`（静态曲线恒为 0 dB ⇒ 目标增益恒 1.0）。
         let ms_clamped = self.mean_square.max(POWER_FLOOR);
-        let target_gain = if ms_clamped <= self.knee_low_power {
+        let target_gain = if self.params.ratio <= 1.0 || ms_clamped <= self.knee_low_power {
             1.0
         } else {
             let level_db = 10.0 * libm::log10f(ms_clamped);
