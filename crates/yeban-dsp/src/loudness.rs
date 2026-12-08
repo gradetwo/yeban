@@ -316,22 +316,87 @@ impl KWeighting {
         sum
     }
 
-    /// 批量处理一段分离立体声样本并累加能量和 `Σ(y_L² + y_R²)`。
+    /// 批量处理一段分离立体声样本并累加能量和 `Σ(y_L² + y_R²)`（零拷贝直读，按 64 帧分块清除次正规数）。
     #[inline]
-    fn accumulate_stereo_energy(&mut self, left: &[f32], right: &[f32], sum: f64) -> f64 {
+    fn accumulate_stereo_energy(&mut self, left: &[f32], right: &[f32], mut sum: f64) -> f64 {
         let len = left.len().min(right.len());
-        let mut total = sum;
-        let mut offset = 0usize;
-        let mut buf = [[0.0f32; 2]; 64];
-        while offset < len {
-            let take = (len - offset).min(64);
-            for i in 0..take {
-                buf[i] = [left[offset + i], right[offset + i]];
+        let [sb0, sb1, sb2, sa1, sa2] = self.left[0].coeffs;
+        let [_, _, _, ha1, ha2] = self.left[1].coeffs;
+        let mut s1 = [self.left[0].z1, self.right[0].z1];
+        let mut s2 = [self.left[0].z2, self.right[0].z2];
+        let mut h1 = [self.left[1].z1, self.right[1].z1];
+        let mut h2 = [self.left[1].z2, self.right[1].z2];
+        let gain_sq = self.calibration_gain * self.calibration_gain;
+        let mut local_sum = 0.0f64;
+
+        for (l_blk, r_blk) in left[..len].chunks(64).zip(right[..len].chunks(64)) {
+            let all_finite =
+                l_blk.iter().all(|s| s.is_finite()) && r_blk.iter().all(|s| s.is_finite());
+            if all_finite {
+                for (&ls, &rs) in l_blk.iter().zip(r_blk.iter()) {
+                    let x = [f64::from(ls), f64::from(rs)];
+                    let y0 = [sb0 * x[0] + s1[0], sb0 * x[1] + s1[1]];
+                    s1 = [
+                        sb1 * x[0] - sa1 * y0[0] + s2[0],
+                        sb1 * x[1] - sa1 * y0[1] + s2[1],
+                    ];
+                    s2 = [sb2 * x[0] - sa2 * y0[0], sb2 * x[1] - sa2 * y0[1]];
+                    let y1 = [y0[0] + h1[0], y0[1] + h1[1]];
+                    h1 = [
+                        -2.0 * y0[0] - ha1 * y1[0] + h2[0],
+                        -2.0 * y0[1] - ha1 * y1[1] + h2[1],
+                    ];
+                    h2 = [y0[0] - ha2 * y1[0], y0[1] - ha2 * y1[1]];
+                    local_sum += y1[0] * y1[0] + y1[1] * y1[1];
+                }
+            } else {
+                for (&ls, &rs) in l_blk.iter().zip(r_blk.iter()) {
+                    let x = [f64::from(clean(ls)), f64::from(clean(rs))];
+                    let y0 = [sb0 * x[0] + s1[0], sb0 * x[1] + s1[1]];
+                    s1 = [
+                        sb1 * x[0] - sa1 * y0[0] + s2[0],
+                        sb1 * x[1] - sa1 * y0[1] + s2[1],
+                    ];
+                    s2 = [sb2 * x[0] - sa2 * y0[0], sb2 * x[1] - sa2 * y0[1]];
+                    let y1 = [y0[0] + h1[0], y0[1] + h1[1]];
+                    h1 = [
+                        -2.0 * y0[0] - ha1 * y1[0] + h2[0],
+                        -2.0 * y0[1] - ha1 * y1[1] + h2[1],
+                    ];
+                    h2 = [y0[0] - ha2 * y1[0], y0[1] - ha2 * y1[1]];
+                    local_sum += y1[0] * y1[0] + y1[1] * y1[1];
+                }
             }
-            total = self.accumulate_interleaved_stereo_energy(&buf[..take], total);
-            offset += take;
+            for ch in 0..2 {
+                if s1[ch].abs() < f64::MIN_POSITIVE {
+                    s1[ch] = 0.0;
+                }
+                if s2[ch].abs() < f64::MIN_POSITIVE {
+                    s2[ch] = 0.0;
+                }
+                if h1[ch].abs() < f64::MIN_POSITIVE {
+                    h1[ch] = 0.0;
+                }
+                if h2[ch].abs() < f64::MIN_POSITIVE {
+                    h2[ch] = 0.0;
+                }
+            }
         }
-        total
+
+        self.left[0].z1 = s1[0];
+        self.left[0].z2 = s2[0];
+        self.left[1].z1 = h1[0];
+        self.left[1].z2 = h2[0];
+        self.right[0].z1 = s1[1];
+        self.right[0].z2 = s2[1];
+        self.right[1].z1 = h1[1];
+        self.right[1].z2 = h2[1];
+        sum += if self.calibration_gain == 1.0 {
+            local_sum
+        } else {
+            local_sum * gain_sq
+        };
+        sum
     }
 
     /// 批量处理一段交错立体声帧并累加能量和 `Σ(y_L² + y_R²)`（双声道 `[f64; 2]` 对齐便于 NEON/SSE2 向量化，按 64 帧分块清除次正规数）。
@@ -486,11 +551,8 @@ impl LoudnessMeter {
             self.frames += samples.len() as u64;
             return;
         }
-        for &sample in samples {
-            let y = self.k.process_mono(clean(sample));
-            self.sum_squares += y * y;
-            self.frames += 1;
-        }
+        self.sum_squares = self.k.accumulate_mono_energy(samples, self.sum_squares);
+        self.frames += samples.len() as u64;
     }
 
     /// 喂入一段**立体声**样本；长度不等时按较短者工作（**不 panic**）。
@@ -503,13 +565,10 @@ impl LoudnessMeter {
             self.frames += frames as u64;
             return;
         }
-        for index in 0..frames {
-            let (l, r) = self
-                .k
-                .process_stereo(clean(left[index]), clean(right[index]));
-            self.sum_squares += l * l + r * r;
-            self.frames += 1;
-        }
+        self.sum_squares =
+            self.k
+                .accumulate_stereo_energy(&left[..frames], &right[..frames], self.sum_squares);
+        self.frames += frames as u64;
     }
 
     /// 一次性测一段单声道的无门限积分响度。
