@@ -4324,9 +4324,10 @@ pub fn parse_inspect_logic(args: &[String]) -> Option<Result<PathBuf, ParseError
     {
         return Some(Err(ParseError::InspectLogicConflict(extra)));
     }
-    let Some(dir) = target else {
-        return Some(Err(ParseError::MissingValue(LOGIC_INSPECT_SWITCH)));
-    };
+    let dir = some_or_return!(
+        target,
+        Some(Err(ParseError::MissingValue(LOGIC_INSPECT_SWITCH)))
+    );
     if !cfg!(feature = "experimental-logic-import") {
         return Some(Err(ParseError::InspectLogicNotCompiled));
     }
@@ -4420,12 +4421,11 @@ pub fn parse_import_logic(args: &[String]) -> Option<Result<(PathBuf, PathBuf), 
         }
     }
 
-    let Some(input) = input else {
-        return Some(Err(ParseError::MissingValue(IMPORT_LOGIC_SWITCH)));
-    };
-    let Some(output) = output else {
-        return Some(Err(ParseError::ImportLogicOutputMissing));
-    };
+    let input = some_or_return!(
+        input,
+        Some(Err(ParseError::MissingValue(IMPORT_LOGIC_SWITCH)))
+    );
+    let output = some_or_return!(output, Some(Err(ParseError::ImportLogicOutputMissing)));
     if !cfg!(feature = "experimental-logic-import") {
         return Some(Err(ParseError::ImportLogicNotCompiled));
     }
@@ -4520,12 +4520,11 @@ pub fn parse_migrate_groove(args: &[String]) -> Option<Result<(PathBuf, PathBuf)
         }
     }
 
-    let Some(input) = input else {
-        return Some(Err(ParseError::MissingValue(MIGRATE_GROOVE_SWITCH)));
-    };
-    let Some(output) = output else {
-        return Some(Err(ParseError::MigrateGrooveOutputMissing));
-    };
+    let input = some_or_return!(
+        input,
+        Some(Err(ParseError::MissingValue(MIGRATE_GROOVE_SWITCH)))
+    );
+    let output = some_or_return!(output, Some(Err(ParseError::MigrateGrooveOutputMissing)));
     if input == output {
         return Some(Err(ParseError::MigrateGrooveSamePath));
     }
@@ -4725,9 +4724,7 @@ fn take_value(
         *cursor += 1;
         return Ok(value);
     }
-    let Some(value) = args.get(*cursor + 1) else {
-        return Err(ParseError::MissingValue(name));
-    };
+    let value = some_or_return!(args.get(*cursor + 1), Err(ParseError::MissingValue(name)));
     if value.starts_with("--") {
         // 下一步会把它当成另一个开关处理 —— 如果这里接受它, `--open --headless`
         // 就会把 `--headless` 当成路径, 从而**静默**丢掉无头语义。
@@ -5570,9 +5567,7 @@ pub fn project_counts(loaded: &Loaded) -> ProjectCounts {
     let project = &loaded.archive.project;
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for entry in project.clip_pool.values() {
-        let Some(notes) = entry.content.notes() else {
-            continue;
-        };
+        let notes = some_or_continue!(entry.content.notes());
         for note in notes.values() {
             seen.insert(note.id.to_canonical_string());
         }
@@ -7266,12 +7261,13 @@ pub fn run_inspect_logic(dir: &std::path::Path) -> Result<Vec<String>, CliError>
             path: dir.to_path_buf(),
             source,
         })?;
-    let Some(inspections) = inspections else {
-        return Ok(vec![format!(
+    let inspections = some_or_return!(
+        inspections,
+        Ok(vec![format!(
             "logic-inspect: 无 demo（{} 不存在），跳过（0 台）",
             dir.display()
-        )]);
-    };
+        )])
+    );
     let mut lines: Vec<String> = inspections
         .iter()
         .map(yeban_render::logic_read::LogicInspection::report_line)
@@ -9690,9 +9686,7 @@ mod tests {
         let expected_notes = {
             let mut seen: BTreeSet<String> = BTreeSet::new();
             for entry in project.clip_pool.values() {
-                let Some(notes) = entry.content.notes() else {
-                    continue;
-                };
+                let notes = some_or_continue!(entry.content.notes());
                 for note in notes.values() {
                     seen.insert(note.id.to_canonical_string());
                 }
@@ -13425,9 +13419,7 @@ mod tests {
                 if placement.muted {
                     continue;
                 }
-                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                    continue;
-                };
+                let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
                 if let yeban_model::ClipContent::Midi { notes } = &entry.content {
                     for note in notes.values() {
                         expected.push((
