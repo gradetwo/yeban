@@ -17,10 +17,6 @@ masterizar ou simplesmente como um arquivo reproduzível. Este capítulo cobre o
 rota de exportação produz e como verificar o resultado — a palavra ``concluído'' por si só
 não significa que exportou certo.
 
-\subsection{Importação de MIDI}
-
-«Arquivo $\to$ Importar arquivo MIDI...» lê um arquivo SMF. O clipe de destino é o clipe MIDI selecionado ou, se não houver, o primeiro placement da primeira faixa que não seja master. \textbf{Por padrão, o arquivo é dividido por MTrk}: a partir da segunda faixa com notas, cada uma ganha uma faixa, um clipe MIDI, um placement e uma rota para o master. Os canais MIDI não são divididos: vários canais do mesmo MTrk permanecem no mesmo clipe e o valor do canal é preservado nota por nota. A interface e a linha de comando usam esse padrão sem opção de desativá-lo; apenas o MCP pode definir \texttt{splitTracks=false} para reunir todas as notas no clipe de destino. Se o arquivo trouxer tempo, o BPM e o \texttt{tempo\_map} são adotados mesmo em um projeto não vazio e os pontos antigos são removidos. A métrica só é adotada em um projeto vazio. A importação pode ser desfeita e mostra um resumo de perdas. A importação lê o mesmo caminho de módulo da exportação (padrão \texttt{ui-import.mid}, substituível com \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Para nomear diretamente o arquivo de origem, use \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
-
 \section{Exportação de áudio (WAV / MP3 / OGG)}
 
 \subsection{Exportar a mixagem completa}
@@ -250,15 +246,25 @@ O recibo persistente da GUI é \textbf{uma} linha estruturada \texttt{module:act
 A CLI também pode exportar stems: \texttt{yeban-app --open X.yeban --export-stems stems/};
 sem janela e sem sessão MCP. Seu recibo é a linha \texttt{exported-stems:} mais uma linha \texttt{stem:} e uma \texttt{stem-skipped:} por faixa (somente CLI/MCP; a GUI usa a linha estruturada \texttt{module:action=export-stems}...).
 
+\subsection{Durante a exportação: progresso e cancelamento}
+
+Ao iniciar uma exportação de stems, aparece primeiro uma linha: «Exportando stems…»; a cada stem concluído, a linha é atualizada para «Exportando stems concluídos/total · nome da faixa», de modo que sempre se vê quantos foram feitos e qual faixa acabou de terminar.
+
+Enquanto uma exportação de stems está em andamento, o botão de exportação na barra de transporte se transforma em STOP («Cancelar exportação de stems»). Clicar nele cancela: aparece «Cancelando a exportação de stems… (os stems concluídos serão mantidos)». O cancelamento só surte efeito no próximo ponto de verificação; os stems já gravados por completo são mantidos, o manifest registra \texttt{cancelled:true} e a lista de faixas ausentes \texttt{missingTracks}, e a linha final diz «Exportação de stems cancelada · N concluídos, M ausentes · diretório de saída». Se não houver exportação em andamento, pressionar parar informa: «A exportação de stems já terminou; não há nada para cancelar.»
+
+Disparar outra exportação enquanto uma está em andamento é recusado em voz alta: «Já existe uma exportação de stems em andamento. Aguarde ou cancele primeiro.»
+
+O cancelamento só está disponível na interface; a linha de comando e o MCP tomam o caminho sem cancelamento, com comportamento inalterado.
+
 \section{MIDI, Logic e ALS: troca com outros DAWs}
 
-\subsection{MIDI: exportação SMF padrão}
+\subsection{MIDI: importação e exportação SMF padrão}
 
 Arquivo $\to$ Exportar arquivo MIDI... grava o projeto atual como um arquivo MIDI padrão (SMF 1): uma faixa condutora carrega a base de andamento e métrica no tick 0 e também grava os pontos de mudança do \texttt{tempo\_map} e do \texttt{time\_signature\_map} do projeto em ticks $>$ 0. Cada faixa audível com conteúdo MIDI realmente exportável (notas ou CC) ganha um MTrk; as faixas inaudíveis são omitidas por completo, mas mantêm seu slot de canal. Os canais de nota explícitos são preservados nota por nota; apenas as notas sem canal recorrem ao slot da faixa, e as faixas de bateria são forçadas ao canal 9. O PPQ coincide com o do projeto (960). Construções além de notas não têm garantia de caber em SMF; para o projeto completo, continue usando o contêiner \texttt{.yeban}. Os slides são dobrados na curva de pitch bend (portadora padrão E0); quando o maior desvio de uma faixa ultrapassa ±2 semitons, o codificador escreve a sensibilidade de pitch bend RPN (CC 101/100/6/38) no tick 0 desse canal e converte todos os bends para o novo intervalo, limitado a 24 semitons. A exportação também grava a armadura (a tonalidade do projeto), o título (o título do projeto, como nome da faixa condutora) e o copyright (o autor do projeto, como FF 02); cadeias vazias não são gravadas.
 
 Esta entrada da interface não tem seletor de arquivo e segue a convenção de caminho de módulo: um projeto salvo grava em seu diretório de projeto; um projeto não salvo grava em \texttt{Yeban/} dentro do diretório de documentos, com o nome de arquivo \texttt{ui-export.mid}. Pode ser substituído com \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Para um caminho arbitrário, use a CLI \texttt{--export-midi <path>}; sem \texttt{--open}, a CLI exporta o projeto de demonstração.
 
-A importação está descrita no subitem «Importação de MIDI» acima.
+«Arquivo $\to$ Importar arquivo MIDI...» lê um arquivo SMF. O clipe de destino é o clipe MIDI selecionado ou, se não houver, o primeiro placement da primeira faixa que não seja master. \textbf{Por padrão, o arquivo é dividido por MTrk}: a partir da segunda faixa com notas, cada uma ganha uma faixa, um clipe MIDI, um placement e uma rota para o master. Os canais MIDI não são divididos: vários canais do mesmo MTrk permanecem no mesmo clipe e o valor do canal é preservado nota por nota. A interface e a linha de comando usam esse padrão sem opção de desativá-lo; apenas o MCP pode definir \texttt{splitTracks=false} para reunir todas as notas no clipe de destino. Se o arquivo trouxer tempo, o BPM e o \texttt{tempo\_map} são adotados mesmo em um projeto não vazio e os pontos antigos são removidos. A métrica só é adotada em um projeto vazio. A importação pode ser desfeita e mostra um resumo de perdas. A importação lê o mesmo caminho de módulo da exportação (padrão \texttt{ui-import.mid}, substituível com \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Para nomear diretamente o arquivo de origem, use \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \subsection{Exportação experimental de Logic e ALS}
 
@@ -278,16 +284,6 @@ Para usar esses recursos experimentais, recompile conforme as notas de compilaç
 \end{itemize}
 Para a troca do dia a dia, prefira MIDI e \texttt{.yeban}; não trate uma exportação experimental como um formato estável.
 
-
-\subsection{Durante a exportação: progresso e cancelamento}
-
-Ao iniciar uma exportação de stems, aparece primeiro uma linha: «Exportando stems…»; a cada stem concluído, a linha é atualizada para «Exportando stems concluídos/total · nome da faixa», de modo que sempre se vê quantos foram feitos e qual faixa acabou de terminar.
-
-Enquanto uma exportação de stems está em andamento, o botão de exportação na barra de transporte se transforma em STOP («Cancelar exportação de stems»). Clicar nele cancela: aparece «Cancelando a exportação de stems… (os stems concluídos serão mantidos)». O cancelamento só surte efeito no próximo ponto de verificação; os stems já gravados por completo são mantidos, o manifest registra \texttt{cancelled:true} e a lista de faixas ausentes \texttt{missingTracks}, e a linha final diz «Exportação de stems cancelada · N concluídos, M ausentes · diretório de saída». Se não houver exportação em andamento, pressionar parar informa: «A exportação de stems já terminou; não há nada para cancelar.»
-
-Disparar outra exportação enquanto uma está em andamento é recusado em voz alta: «Já existe uma exportação de stems em andamento. Aguarde ou cancele primeiro.»
-
-O cancelamento só está disponível na interface; a linha de comando e o MCP tomam o caminho sem cancelamento, com comportamento inalterado.
 
 \section{Empacotamento e arquivamento de projetos}
 

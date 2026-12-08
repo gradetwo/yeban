@@ -17,10 +17,6 @@ Mastering oder einfach als abspielbare Datei. Dieses Kapitel beschreibt, was jed
 Exportweg erzeugt und wie das Ergebnis geprüft wird — das Wort „fertig“ allein
 bedeutet nicht, dass der Export korrekt war.
 
-\subsection{MIDI-Import}
-
-„Datei $\to$ MIDI-Datei importieren..." liest eine SMF-Datei. Zielclip ist der ausgewählte MIDI-Clip, sonst der erste Placement der ersten Nicht-Master-Spur. Die Aufteilung hängt von der Quelldatei ab: Ein \textbf{einzelner MTrk mit mehreren Kanälen} wird nach Kanal in getrennte Spuren aufgeteilt, und die neuen Spurnamen tragen die Kanalnummer (Channel 1, Channel 2, ...). Eine Datei mit \textbf{mehreren MTrk} wird nicht nach Kanal aufgeteilt; jede erhält eine Spur, und jede Note behält ihren Kanalwert. Oberfläche und Kommandozeile nutzen diesen Standard ohne Schalter; nur MCP kann mit \texttt{splitTracks=false} alle Noten in den Zielclip zusammenführen. Enthält die Datei Tempoinformationen, werden BPM und \texttt{tempo\_map} auch in einem nicht leeren Projekt übernommen und alte Tempo-Punkte entfernt; die Taktart wird nur in einem leeren Projekt übernommen. Der Import ist rückgängig zu machen und zeigt eine Verlustzusammenfassung. Der Import liest denselben Modulpfad wie der Export (Standard \texttt{ui-import.mid}, überschreibbar mit \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Um die Quelldatei direkt zu benennen: \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
-
 \section{Audioexport (WAV / BW64 / MP3 / OGG)}
 
 \subsection{Den Gesamtmix exportieren}
@@ -258,15 +254,25 @@ Die dauerhafte GUI-Quittung ist \textbf{eine} strukturierte Zeile \texttt{module
 Die CLI kann ebenfalls Stems exportieren: \texttt{yeban-app --open X.yeban --export-stems stems/};
 kein Fenster, keine MCP-Sitzung. Ihre Quittung ist die Zeile \texttt{exported-stems:} plus je einer Zeile \texttt{stem:} und \texttt{stem-skipped:} pro Spur (nur CLI/MCP; die GUI nutzt die strukturierte Zeile \texttt{module:action=export-stems}...).
 
+\subsection{Während des Exports: Fortschritt und Abbrechen}
+
+Zu Beginn eines Stem-Exports erscheint zuerst eine Zeile: „Stem-Export läuft…“; mit jedem fertigen Stem aktualisiert sie sich zu „Stem-Export fertig/gesamt · Trackname“, sodass jederzeit zu sehen ist, wie viele fertig sind und welcher Track gerade fertig wurde.
+
+Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu Stopp („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
+
+Ein erneutes Auslösen während eines laufenden Exports wird laut abgelehnt: „Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.“
+
+Abbrechen gibt es nur in der Oberfläche; Kommandozeile und MCP nehmen den Weg ohne Abbruch, mit unverändertem Verhalten.
+
 \section{MIDI, Logic und ALS: Austausch mit anderen DAWs}
 
-\subsection{MIDI: Standard-SMF-Export}
+\subsection{MIDI: Standard-SMF-Import und -Export}
 
 Datei $\to$ MIDI-Datei exportieren... schreibt das aktuelle Projekt als Standard-MIDI-Datei (SMF 1): eine Conductor-Spur trägt die Tempo- und Taktart-Basis bei Tick 0 und schreibt auch die Änderungspunkte von \texttt{tempo\_map} und \texttt{time\_signature\_map} des Projekts bei Tick $>$ 0. Jede hörbare Spur mit tatsächlich exportierbarem MIDI-Inhalt (Noten oder CC) erhält einen MTrk; unhörbare Spuren werden ganz weggelassen, behalten aber ihren Kanalslot. Explizite Notenkanäle bleiben pro Note erhalten; nur Noten ohne Kanal fallen auf den Spur-Slot zurück, und Drum-Spuren werden auf Kanal 9 gezwungen. Die PPQ entspricht der des Projekts (960). Konstrukte jenseits von Noten passen nicht garantiert in SMF; für das ganze Projekt weiterhin den \texttt{.yeban}-Container verwenden. Slides werden in die Pitch-Bend-Kurve gefaltet (Standard-E0-Träger); überschreitet die größte Bend-Abweichung einer Spur ±2 Halbtöne, schreibt der Encoder am Tick 0 des Kanals die RPN-Pitch-Bend-Empfindlichkeit (CC 101/100/6/38) und rechnet alle Bends auf den neuen Bereich um, begrenzt auf 24 Halbtöne. Der Export schreibt außerdem die Tonart (die Tonart des Projekts), den Titel (den Projekttitel als Namen der Conductor-Spur) und das Copyright (den Autor des Projekts als FF 02); leere Zeichenketten werden nicht geschrieben.
 
 Diese GUI-Eingabe öffnet zuerst den nativen Speichern-Dialog. Der vorgeschlagene Name ist der Projekttitel mit \texttt{.mid}; im Dialog lässt sich der Name ändern und ein anderes Verzeichnis wählen. Abbrechen schreibt nichts. Wird die Endung im Namensfeld gelöscht, ergänzt die App \texttt{.mid}. Nur die Assembly ohne Dialog (\texttt{NoPicker}, headless) fällt auf die Modulpfad-Konvention zurück: ein gespeichertes Projekt schreibt in sein Projektverzeichnis, ein ungespeichertes nach \texttt{Yeban/} unter dem Dokumentenverzeichnis als \texttt{ui-export.mid}; \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} überschreibt diesen Rückfall. Für einen beliebigen Pfad weiterhin \texttt{--export-midi <path>} verwenden; ohne \texttt{--open} exportiert die CLI das Demoprojekt.
 
-Der Import ist im Unterabschnitt „MIDI-Import“ oben beschrieben.
+„Datei $\to$ MIDI-Datei importieren..." liest eine SMF-Datei. Zielclip ist der ausgewählte MIDI-Clip, sonst der erste Placement der ersten Nicht-Master-Spur. Die Aufteilung hängt von der Quelldatei ab: Ein \textbf{einzelner MTrk mit mehreren Kanälen} wird nach Kanal in getrennte Spuren aufgeteilt, und die neuen Spurnamen tragen die Kanalnummer (Channel 1, Channel 2, ...). Eine Datei mit \textbf{mehreren MTrk} wird nicht nach Kanal aufgeteilt; jede erhält eine Spur, und jede Note behält ihren Kanalwert. Oberfläche und Kommandozeile nutzen diesen Standard ohne Schalter; nur MCP kann mit \texttt{splitTracks=false} alle Noten in den Zielclip zusammenführen. Enthält die Datei Tempoinformationen, werden BPM und \texttt{tempo\_map} auch in einem nicht leeren Projekt übernommen und alte Tempo-Punkte entfernt; die Taktart wird nur in einem leeren Projekt übernommen. Der Import ist rückgängig zu machen und zeigt eine Verlustzusammenfassung. Der Import liest denselben Modulpfad wie der Export (Standard \texttt{ui-import.mid}, überschreibbar mit \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Um die Quelldatei direkt zu benennen: \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \subsection{Experimenteller Logic- und ALS-Export}
 
@@ -286,16 +292,6 @@ Um diese experimentellen Features zu nutzen, neu bauen wie in den Build-Hinweise
 \end{itemize}
 Für den alltäglichen Austausch MIDI und \texttt{.yeban} bevorzugen; einen experimentellen Export nicht als stabiles Format behandeln.
 
-
-\subsection{Während des Exports: Fortschritt und Abbrechen}
-
-Zu Beginn eines Stem-Exports erscheint zuerst eine Zeile: „Stem-Export läuft…“; mit jedem fertigen Stem aktualisiert sie sich zu „Stem-Export fertig/gesamt · Trackname“, sodass jederzeit zu sehen ist, wie viele fertig sind und welcher Track gerade fertig wurde.
-
-Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu Stopp („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
-
-Ein erneutes Auslösen während eines laufenden Exports wird laut abgelehnt: „Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.“
-
-Abbrechen gibt es nur in der Oberfläche; Kommandozeile und MCP nehmen den Weg ohne Abbruch, mit unverändertem Verhalten.
 
 \section{Projektverpackung und Archivierung}
 
