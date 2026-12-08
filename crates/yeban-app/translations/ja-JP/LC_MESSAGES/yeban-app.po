@@ -4320,3 +4320,13 @@ msgstr "ユーザーテンプレートの削除を確認"
 
 msgid "删除用户模板"
 msgstr "ユーザーテンプレートを削除"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "「{}」を {} に適用しました"
+
+msgid "；跳过发送：{}"
+msgstr "送信をスキップ：{}"
+
+msgid "；跳过宏：{} 个"
+msgstr "マクロをスキップ：{} 個"

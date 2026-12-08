@@ -4320,3 +4320,13 @@ msgstr "사용자 템플릿 삭제 확인"
 
 msgid "删除用户模板"
 msgstr "사용자 템플릿 삭제"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "“{}”을(를) {}에 적용했습니다"
+
+msgid "；跳过发送：{}"
+msgstr "전송 건너뜀: {}"
+
+msgid "；跳过宏：{} 个"
+msgstr "매크로 건너뜀: {}개"

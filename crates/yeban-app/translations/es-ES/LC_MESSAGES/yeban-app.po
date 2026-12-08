@@ -4320,3 +4320,13 @@ msgstr "Confirmar eliminación de la plantilla de usuario"
 
 msgid "删除用户模板"
 msgstr "Eliminar plantilla de usuario"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "Se aplicó «{}» a {}"
+
+msgid "；跳过发送：{}"
+msgstr "Envíos omitidos: {}"
+
+msgid "；跳过宏：{} 个"
+msgstr "Macros omitidas: {}"

@@ -4320,3 +4320,13 @@ msgstr "Confirm deleting user template"
 
 msgid "删除用户模板"
 msgstr "Delete user template"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "Applied “{}” to {}"
+
+msgid "；跳过发送：{}"
+msgstr "Skipped sends: {}"
+
+msgid "；跳过宏：{} 个"
+msgstr "Skipped macros: {}"

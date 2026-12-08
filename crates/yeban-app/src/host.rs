@@ -33554,12 +33554,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return fail(&ui, format!("提交被拒：{refusal}"));
             }
             refresh(&ui, Some(port), &generation);
-            let mut message = format!("已应用「{}」到 {track_id}", preset.name);
+            let mut message = crate::trf!("已应用「{}」到 {}", preset.name, track_id);
             if !sends_skipped.is_empty() {
-                message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
+                message.push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));
             }
             if macros_skipped > 0 {
-                message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
+                message.push_str(&crate::trf!("；跳过宏：{} 个", macros_skipped));
             }
             succeed(&ui, &message);
         });

@@ -4320,3 +4320,13 @@ msgstr "Löschen der eigenen Vorlage bestätigen"
 
 msgid "删除用户模板"
 msgstr "Eigene Vorlage löschen"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "„{}“ auf {} angewendet"
+
+msgid "；跳过发送：{}"
+msgstr "Sends übersprungen: {}"
+
+msgid "；跳过宏：{} 个"
+msgstr "Makros übersprungen: {}"

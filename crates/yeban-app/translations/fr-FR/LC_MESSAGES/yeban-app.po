@@ -4320,3 +4320,13 @@ msgstr "Confirmer la suppression du modèle utilisateur"
 
 msgid "删除用户模板"
 msgstr "Supprimer le modèle utilisateur"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "« {} » appliqué à {}"
+
+msgid "；跳过发送：{}"
+msgstr "Envois ignorés : {}"
+
+msgid "；跳过宏：{} 个"
+msgstr "Macros ignorées : {}"
