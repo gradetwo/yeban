@@ -301,6 +301,14 @@ impl TempoMap {
         self.base_bpm
     }
 
+    /// 速度图的全部映射点（`tick` 升序、只含 tick $>0$ 的点）。
+    ///
+    /// 实时侧的 `EngineSnapshot` 在**控制线程**遍历它，把 `f64` BPM 量化成
+    /// 整数微 BPM 后交给走带；本方法本身不分配、不加锁。
+    pub fn points(&self) -> impl Iterator<Item = (u64, f64)> + '_ {
+        self.points.iter().map(|(&tick, &bpm)| (tick, bpm))
+    }
+
     /// 某个 tick 起生效的速度（映射点本身含在该段内）。
     #[must_use]
     pub fn bpm_at_tick(&self, tick: u64) -> f64 {

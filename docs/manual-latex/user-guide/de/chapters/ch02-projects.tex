@@ -201,15 +201,16 @@ Timecode-Anzeigen haben feste Breite: 3 Stellen für den Takt (ab 1), 2 für den
 
 Woher der Fehler bei ungültiger Taktart kommen kann: Die Taktart im Tab „Neues Projekt“ ist ein Stepper --- der Zähler ist auf 1--32 begrenzt, der Nenner läuft nur durch 1, 2, 4, 8, 16 und 32 ---, daher kann „ungültige Taktart, Clip-Länge nicht berechenbar“ nicht vom Neuanlage-Fluss selbst ausgelöst werden. Er stammt aus von Hand geänderten Projektdateien, Schreibzugriffen über eine externe API oder dem Anlegen von Clips, also aus Eingaben außerhalb des Neuanlage-Formulars.
 
-\subsection{Tempo-map und Echtzeitgrenze}
+\subsection{Tempo-map und Echtzeit-Transport}
 
 Der Tempo-Wert im Tab „Neues Projekt“ ist nur der Basis-BPM (Tick 0). Ein Projekt
 speichert zusätzlich eine Tempo-map (\texttt{tempo\_map}): Tick 0 nutzt den Basis-BPM,
 ein Punkt bei Tick $>0$ ändert das Tempo ab diesem Tick. Die aktuelle GUI hat keinen
 Tempo-map-Editor; die Map kann nur über den MCP-Aufruf \texttt{setTempoPoint} geschrieben
-oder beim MIDI-Import übernommen werden. Offline-Export und MCP-Master-Rendering nutzen
-die Map für die Tick-zu-Frame-Umrechnung. Der Echtzeit-Transport läuft weiterhin mit
-konstantem Basis-BPM; beim Öffnen eines Projekts mit nicht leerer Tempo-map erscheint der Hinweis „Die Echtzeit-Wiedergabe nutzt weiterhin konstantes BPM (die Transport-Uhr verarbeitet tempo_map noch nicht); Tempoänderungen wirken derzeit nur beim Offline-Export.“
+oder beim MIDI-Import übernommen werden. Offline-Export, MCP-Master-Rendering und
+Echtzeit-Transport nutzen die Map für die Tick-zu-Frame-Umrechnung: Die Transport-Uhr
+verarbeitet tempo\_map und wechselt an den Punkten die Geschwindigkeit, sodass gehörte
+Zeit und angezeigte Transportzeit übereinstimmen.
 
 Die Projektsample-Rate ist nicht die Exportsample-Rate. Im GUI-WAV-Exportdialog folgt das Feld für die Sample-Rate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Sample-Rate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Sample-Rate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
 

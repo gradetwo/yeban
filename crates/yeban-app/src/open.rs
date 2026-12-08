@@ -913,8 +913,7 @@ pub fn audit_project_assets(archive: &ProjectArchive) -> AssetAudit {
 // 运行时提示串**不走 `.po`**：Rust 代码调不了 Slint 编译期宏 `@tr`，且
 // `i18n_coverage` 判据②要求 `.po` 的 msgid 集合与 `@tr` 调用点集合精确相等
 // —— 只进词表、无调用点的条目是孤儿条，会打红该判据；运行时也没有任何代码会
-// 查它们。故此处沿用仓内既有模式（`engine_host::tempo_map_realtime_notice`、
-// `automation` 的九语模板表）：九语模板按 [`Language::ALL`] 顺序排，`{1}`…
+// 查它们。故此处沿用仓内既有模式（`automation` 的九语模板表）：九语模板按 [`Language::ALL`] 顺序排，`{1}`…
 // 占位由 [`fill`] 填，调用方传 [`current_language()`]（`host.rs`）。
 // 中文（源语言）模板与 [`fmt::Display`] 的原文逐字一致，见
 // `tests::upgrade_prompt_zh_matches_display_verbatim`。

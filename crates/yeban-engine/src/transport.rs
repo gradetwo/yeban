@@ -137,6 +137,39 @@ impl TransportState {
     }
 }
 
+/// 一个**实时可消费**的速度点：tick 与量化后的微 BPM。
+///
+/// 快照在控制线程把 `TempoMap` 的 `f64` BPM 量化成整数（[`BPM_SCALE`]），
+/// 实时侧只做整数比较与有理数换段 ⇒ 零浮点、零分配、零锁 [MUST-GATE-001]。
+/// `frame` 是该 tick 的绝对帧（控制线程按模型层 `TempoMap::frames_at_tick`
+/// 算好），供 seek / 节拍器 / 预滚使用；走带推进本身仍只用 tick 与有理数。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TempoPoint {
+    /// 该速度起生效的 tick（含该 tick）。
+    pub tick: u64,
+    /// 量化后的微 BPM（`round(bpm × 1_000_000)`）。
+    pub bpm_micro: u64,
+    /// 该 tick 的绝对帧（控制线程预算，四舍五入与模型层同口径）。
+    pub frame: u64,
+}
+
+impl TempoPoint {
+    /// 控制线程构造：把 `f64` BPM 量化成整数，并附上该 tick 的绝对帧。
+    #[must_use]
+    pub fn from_bpm(tick: u64, bpm: f64, frame: u64) -> Self {
+        Self {
+            tick,
+            bpm_micro: quantise_bpm(bpm),
+            frame,
+        }
+    }
+
+    /// 该点的有理数速度。
+    fn tempo(self, sample_rate: u32) -> Tempo {
+        Tempo::from_micro(self.bpm_micro, sample_rate)
+    }
+}
+
 /// 速度的**有理数**表示：`tick_num / tick_den` = 每帧推进的 tick 数。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tempo {
@@ -145,9 +178,8 @@ struct Tempo {
 }
 
 impl Tempo {
-    /// 由 `bpm` + 采样率算出有理数（控制面语义：**这里**允许一次 `f64` 量化）。
-    fn from_bpm(bpm: f64, sample_rate: u32) -> Self {
-        let bpm_micro = quantise_bpm(bpm);
+    /// 由**已经量化**的微 BPM 构造（实时路径只走这一条：零浮点）。
+    fn from_micro(bpm_micro: u64, sample_rate: u32) -> Self {
         let sample_rate = if sample_rate == 0 {
             48_000
         } else {
@@ -159,6 +191,11 @@ impl Tempo {
                 .saturating_mul(BPM_SCALE)
                 .saturating_mul(u64::from(sample_rate)),
         }
+    }
+
+    /// 由 `bpm` + 采样率算出有理数（控制面语义：**这里**允许一次 `f64` 量化）。
+    fn from_bpm(bpm: f64, sample_rate: u32) -> Self {
+        Self::from_micro(quantise_bpm(bpm), sample_rate)
     }
 
     /// 回到 `f64` 的 BPM（只用于报告/判据；实时路径上不调用）。
@@ -409,18 +446,33 @@ impl Transport {
         }
     }
 
-    /// 快照边界武装：按新快照的采样率与速度重算有理数。
+    /// 快照边界武装：按新快照的采样率与速度重算有理数（恒定 BPM 入口）。
     ///
     /// **位置与状态都不动**（`position_ticks` 逐位保留）⇒ 换快照 / 改 BPM 不跳变；
     /// 相位余数按新旧分母精确换算（误差 < 1 个 tick 的 `1/tick_den`）。
     pub fn arm(&mut self, sample_rate: u32, bpm: f64) {
+        self.arm_with_tempo(sample_rate, bpm, None);
+    }
+
+    /// ⭐ **带速度图**的快照边界武装（实时路径：只读切片，零分配、零释放）。
+    ///
+    /// `points` 为 `None` ⇒ 与旧 [`Self::arm`] 逐位相同；为 `Some` 时第一个点
+    /// 必须是 tick 0 的基准速度（快照在控制线程保证），走带按段换速度。
+    /// 速度点**不存进 Transport**：每次推进 / 定位由调用方把同一份快照切片
+    /// 传进来（见 [`Self::advance_frames_with_tempo`]），因此不存在悬垂指针，
+    /// `Transport` 也保持 `Copy`。位置与状态仍不动；当前段的相位余数按新旧
+    /// 分母精确换算。
+    pub fn arm_with_tempo(&mut self, sample_rate: u32, bpm: f64, points: Option<&[TempoPoint]>) {
         let sample_rate = if sample_rate == 0 {
             48_000
         } else {
             sample_rate
         };
-        let next = Tempo::from_bpm(bpm, sample_rate);
-        if next == self.tempo && sample_rate == self.sample_rate {
+        let base_micro = points
+            .and_then(|points| points.first())
+            .map_or_else(|| quantise_bpm(bpm), |point| point.bpm_micro);
+        let next = Tempo::from_micro(base_micro, sample_rate);
+        if points.is_none() && next == self.tempo && sample_rate == self.sample_rate {
             return;
         }
         // 余数换分母：remainder_new = floor(remainder_old × den_new / den_old)。
@@ -434,14 +486,15 @@ impl Transport {
         }
         self.tempo = next;
         self.sample_rate = sample_rate;
+        // 换快照时位置不动，但当前段可能不是 tick 0 的基准段。
+        let points = points.unwrap_or(&[]);
+        self.tempo = self.tempo_at_tick(self.position_ticks, points);
     }
 
     /// ⭐ **只改速度、采样率沿用当前值**（实时路径：零分配、零锁、零 I-O）。
     ///
-    /// ⭐ 用途：量化场景启动到点时应用该场景的 **tempo 覆盖**。⚠ 与 [`Self::arm`] 分开，
-    /// 是因为实时侧**拿不到**"当前快照的采样率"（那要 `begin_block()` 借出、[`Self::arm`] 的
-    /// 第二个参数需要它）；而 `sample_rate` 已被上一次 [`Self::arm`] 武装成**同一份快照**的值
-    /// ⇒ 沿用它是**同源**的，⛔ 不是猜。
+    /// ⭐ 用途：量化场景启动到点时应用该场景的 **tempo 覆盖**。场景覆盖是
+    /// **单一速度**，因此这里显式丢弃速度图（`None`），与覆盖语义一致。
     /// ⚠ 位置与状态都不动（内部走 [`Self::arm`]）⇒ 改速度⛔ 不跳变。
     pub fn retune(&mut self, bpm: f64) {
         let sample_rate = self.sample_rate;
@@ -450,6 +503,15 @@ impl Transport {
 
     /// 在量子边界应用一条走带命令（**实时路径**：只有分支与整数运算）。
     pub fn apply(&mut self, command: TransportCommand) -> TransportEffect {
+        self.apply_with_tempo(command, &[])
+    }
+
+    /// 带速度图地应用一条走带命令：`SeekTicks` 的帧位置按同一份快照换算。
+    pub fn apply_with_tempo(
+        &mut self,
+        command: TransportCommand,
+        points: &[TempoPoint],
+    ) -> TransportEffect {
         self.commands_applied = self.commands_applied.saturating_add(1);
         match command {
             TransportCommand::Play => {
@@ -472,7 +534,7 @@ impl Transport {
                 }
             }
             TransportCommand::SeekTicks(tick) => {
-                self.seek(tick);
+                self.seek_with_tempo(tick, points);
                 TransportEffect::Seeked {
                     tick,
                     frames: self.position_frames,
@@ -489,8 +551,14 @@ impl Transport {
     ///
     /// 状态不变：播放中定位 ⇒ 从新位置继续播；停住时定位 ⇒ 下次 `Play` 从新位置起。
     pub fn seek(&mut self, tick: u64) {
+        self.seek_with_tempo(tick, &[]);
+    }
+
+    /// 带速度图地定位：帧位置按 `points` 的历史积分换算。
+    pub fn seek_with_tempo(&mut self, tick: u64, points: &[TempoPoint]) {
         self.position_ticks = tick;
-        self.position_frames = self.tempo.frames_for(tick);
+        self.tempo = self.tempo_at_tick(tick, points);
+        self.position_frames = self.frames_for_tick_with_tempo(tick, points);
         self.remainder = 0;
         self.last_quantum_ticks = 0;
     }
@@ -499,10 +567,31 @@ impl Transport {
     ///
     /// **非 Running 状态恒返回 0 且位置不动** —— 这是判据 ⑩（负向判据）的被测对象。
     pub fn advance_frames(&mut self, frames: u64) -> u64 {
+        self.advance_frames_with_tempo(frames, &[])
+    }
+
+    /// 带速度图地推进：`points` 为空等价于恒定 BPM（旧路径逐位不变）。
+    ///
+    /// 切片由调用方在同一次调用内持有（实时侧就是本量子的 `current` 快照），
+    /// [`Transport`] 不保存任何指向它的指针 ⇒ 没有悬垂指针、没有堆操作。
+    pub fn advance_frames_with_tempo(&mut self, frames: u64, points: &[TempoPoint]) -> u64 {
         if !self.state.is_running() || frames == 0 || self.tempo.tick_den == 0 {
             self.last_quantum_ticks = 0;
             return 0;
         }
+        let ticks = if points.is_empty() {
+            self.advance_frames_one_tempo(frames)
+        } else {
+            self.advance_frames_variable(frames, points)
+        };
+        self.quanta_played = self.quanta_played.saturating_add(1);
+        self.ticks_advanced = self.ticks_advanced.saturating_add(ticks);
+        self.last_quantum_ticks = ticks;
+        ticks
+    }
+
+    /// 恒定 BPM 的推进（`#339` 之前的逐字路径）。
+    fn advance_frames_one_tempo(&mut self, frames: u64) -> u64 {
         let total =
             u128::from(self.remainder) + u128::from(frames) * u128::from(self.tempo.tick_num);
         let denominator = u128::from(self.tempo.tick_den);
@@ -510,10 +599,51 @@ impl Transport {
         self.remainder = u64::try_from(total % denominator).unwrap_or(0);
         self.position_ticks = self.position_ticks.saturating_add(ticks);
         self.position_frames = self.position_frames.saturating_add(frames);
-        self.quanta_played = self.quanta_played.saturating_add(1);
-        self.ticks_advanced = self.ticks_advanced.saturating_add(ticks);
-        self.last_quantum_ticks = ticks;
         ticks
+    }
+
+    /// 变速推进：在每个速度点把量子**精确切开**，段内仍用同一份有理数。
+    ///
+    /// 段边界的帧数是 [`Self::frames_until_tick_with_tempo`] 的返回值（"第一次
+    /// 碰到该 tick 的最小帧数"）⇒ 换段时刻与走带显示的下拍/边界是同一个瞬间。
+    fn advance_frames_variable(&mut self, frames: u64, points: &[TempoPoint]) -> u64 {
+        let mut remaining = frames;
+        let mut total_ticks = 0u64;
+        while remaining > 0 {
+            let next_point = self.next_tempo_point_after(self.position_ticks, points);
+            let frames_to_point = next_point.map_or(u64::MAX, |point| {
+                self.frames_until_tick_variable(point.tick, points)
+            });
+            let step = remaining.min(frames_to_point);
+            let ticks = self.advance_frames_one_tempo(step);
+            total_ticks = total_ticks.saturating_add(ticks);
+            remaining -= step;
+            if step == frames_to_point {
+                self.tempo = self.tempo_at_tick(self.position_ticks, points);
+            }
+        }
+        total_ticks
+    }
+
+    /// `tick` 所在段的速度（`tick` 恰在速度点上也取该点的新速度）。
+    fn tempo_at_tick(&self, tick: u64, points: &[TempoPoint]) -> Tempo {
+        if points.is_empty() {
+            return self.tempo;
+        }
+        let index = points.partition_point(|point| point.tick <= tick);
+        if index == 0 {
+            return self.tempo;
+        }
+        points[index - 1].tempo(self.sample_rate)
+    }
+
+    /// 严格大于 `tick` 的下一速度点。
+    fn next_tempo_point_after(&self, tick: u64, points: &[TempoPoint]) -> Option<TempoPoint> {
+        if points.is_empty() {
+            return None;
+        }
+        let index = points.partition_point(|point| point.tick <= tick);
+        points.get(index).copied()
     }
 
     /// 当前状态。
@@ -583,15 +713,53 @@ impl Transport {
     }
 
     /// `frames` 帧对应多少 tick（**判据用的纯函数**，与 `advance_frames` 同一份有理数）。
+    ///
+    /// 变速工程按 tick 0 起积分；本函数只用于诊断/判据。
     #[must_use]
     pub fn ticks_for_frames(&self, frames: u64) -> u64 {
-        self.tempo.ticks_for(frames)
+        self.ticks_for_frames_with_tempo(frames, &[])
+    }
+
+    /// 带速度图地计算 `frames` 帧对应多少 tick（诊断/判据用纯函数）。
+    #[must_use]
+    pub fn ticks_for_frames_with_tempo(&self, frames: u64, points: &[TempoPoint]) -> u64 {
+        if points.is_empty() {
+            return self.tempo.ticks_for(frames);
+        }
+        let mut sim = *self;
+        sim.position_ticks = 0;
+        sim.position_frames = 0;
+        sim.remainder = 0;
+        sim.state = TransportState::Playing;
+        sim.tempo = sim.tempo_at_tick(0, points);
+        sim.advance_frames_with_tempo(frames, points);
+        sim.position_ticks
     }
 
     /// `tick` 对应哪一帧（四舍五入；seek 与投影层对齐用的同一份有理数）。
+    ///
+    /// `tick` 已越过最后一个速度点时，后面按最后一段的速度继续积分。
     #[must_use]
     pub fn frames_for_tick(&self, tick: u64) -> u64 {
-        self.tempo.frames_for(tick)
+        self.frames_for_tick_with_tempo(tick, &[])
+    }
+
+    /// 带速度图地计算 `tick` 对应的帧（四舍五入）。
+    #[must_use]
+    pub fn frames_for_tick_with_tempo(&self, tick: u64, points: &[TempoPoint]) -> u64 {
+        if points.is_empty() {
+            return self.tempo.frames_for(tick);
+        }
+        let index = points.partition_point(|point| point.tick <= tick);
+        if index == 0 {
+            return self.tempo.frames_for(tick);
+        }
+        let point = points[index - 1];
+        point.frame.saturating_add(
+            point
+                .tempo(self.sample_rate)
+                .frames_for(tick.saturating_sub(point.tick)),
+        )
     }
 
     /// [ARCH-RT-005]：盲听切换的**生效帧**（"在**下一拍**精确下拍瞬切"）。
@@ -643,6 +811,15 @@ impl Transport {
     ///   （"永远到不了"的显式表示，而不是猜一个帧数）。
     #[must_use]
     pub fn frames_until_tick(&self, tick: u64) -> u64 {
+        self.frames_until_tick_with_tempo(tick, &[])
+    }
+
+    /// 带速度图地计算从当前位置到 `tick` 还差多少帧（向上取整、整数精确）。
+    #[must_use]
+    pub fn frames_until_tick_with_tempo(&self, tick: u64, points: &[TempoPoint]) -> u64 {
+        if !points.is_empty() {
+            return self.frames_until_tick_variable(tick, points);
+        }
         let position = self.position_ticks;
         if tick <= position {
             return 0;
@@ -656,6 +833,41 @@ impl Transport {
         let target = delta * u128::from(self.tempo.tick_den);
         let numerator = target - u128::from(self.remainder);
         u64::try_from(numerator.div_ceil(u128::from(self.tempo.tick_num))).unwrap_or(u64::MAX)
+    }
+
+    /// 变速工程的 [`Self::frames_until_tick_with_tempo`]：逐段累加，段边界处
+    /// 余数清零（[`Self::advance_frames_variable`] 正好在边界上换段）。
+    fn frames_until_tick_variable(&self, tick: u64, points: &[TempoPoint]) -> u64 {
+        let mut position = self.position_ticks;
+        if tick <= position {
+            return 0;
+        }
+        let mut tempo = self.tempo;
+        let mut remainder = self.remainder;
+        let mut total = 0u64;
+        loop {
+            if tempo.tick_num == 0 || tempo.tick_den == 0 {
+                return u64::MAX;
+            }
+            let boundary = self
+                .next_tempo_point_after(position, points)
+                .map_or(tick, |point| point.tick.min(tick));
+            let delta = u128::from(boundary - position);
+            let target = delta * u128::from(tempo.tick_den);
+            if target < u128::from(remainder) {
+                return u64::MAX;
+            }
+            let numerator = target - u128::from(remainder);
+            let frames =
+                u64::try_from(numerator.div_ceil(u128::from(tempo.tick_num))).unwrap_or(u64::MAX);
+            total = total.saturating_add(frames);
+            if boundary >= tick {
+                return total;
+            }
+            position = boundary;
+            remainder = 0;
+            tempo = self.tempo_at_tick(position, points);
+        }
     }
 
     /// 把当前读数发布到原子镜面（**实时路径**：只有原子写）。

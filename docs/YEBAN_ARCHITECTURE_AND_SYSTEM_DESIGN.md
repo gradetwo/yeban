@@ -385,10 +385,10 @@ pub struct MidiNote {
 ### 2.4 时间基准：恒定 BPM、tempo_map 与 time_signature_map 的生效范围
 
 - **[ARCH-TIME-001] 三份时间事实**：工程同时持有 `bpm`（基准 BPM，tick 0）、`tempo_map`（tick → BPM 的变更点表）与 `time_signature_map`（tick → 拍号的变更点表，派生 `BarGrid`）。写入口不同：`bpm` 走新建面板与走带栏；`tempo_map` 只能由 MCP `setTempoPoint` 写入或随 MIDI 导入采纳（界面没有速度图编辑器）；`time_signature_map` 由 MCP `setTimeSignaturePoint` 或导入写入，顶层拍号另有走带栏与 `setTimeSignature` 两个入口。
-- **[ARCH-TIME-002] 实时走带恒用基准 BPM**：引擎与走带栏读数都用 `bpm`，`bpm_display` 直接格式化 `project.bpm`（`crates/yeban-app/src/bridge.rs:7643`）。含非空 `tempo_map` 的工程打开时提示条「实时不变速」即由此而来——实时播放不会随速度图变化，这是已知边界而非缺陷。
-- **[ARCH-TIME-003] 离线与导出按速度图换算**：离线渲染、MCP 母带渲染与 SMF 导出的 conductor 轨按 `tempo_map` / `time_signature_map` 写变更点，帧换算同样按表走（`crates/yeban-engine/src/snapshot.rs:1144`；`#339` / `T-FIX-1439` / `T-FIX-1442`）。**听感与导出结果因此可能不同**：实时听的是恒定 BPM，导出得到的是变速结果。
+- **[ARCH-TIME-002] 实时走带按速度图分段变速**：工程 `tempo_map` 在 `EngineSnapshot::with_tempo` 里被投影成 tick 升序的整数微 BPM 点（`crates/yeban-engine/src/snapshot.rs:1721`），实时侧在快照边界用 `Transport::arm_with_tempo` 武装（`crates/yeban-engine/src/rt.rs:8034`）；走带在每个速度点把量子精确切开、段内仍走整数有理数（`crates/yeban-engine/src/transport.rs:573`）。空速度图 ⇒ `tempo_points = None`，逐位保持旧的恒定 BPM 路径。
+- **[ARCH-TIME-003] 实时与离线按同一张速度图换算**：离线渲染、MCP 母带渲染、实时排程与 SMF conductor 轨都按 `tempo_map` / `time_signature_map` 换算；实时投影入口统一为 `from_project_with_latencies_and_tempo(..., &project.tempo())`（`crates/yeban-engine/src/snapshot.rs:1137`；`#339` / `T-FIX-1439` / `T-FIX-1442` / `T-FIX-2012318`）。实时听感与导出结果因此按同一份时间基准落点，不再分叉。
 - **[ARCH-TIME-004] 小节线与走带时间码共用逐小节网格，总览仍用顶层拍号**：小节线由 `BarGrid`（`time_signature_map`）逐段算出（`bridge.rs:7262`），走带时间码也把同一个 `BarGrid` 传给 `timecode_at_with_grid`（`bridge.rs:7697-7701`），所以拍号变更后两者在变更点起一起切换到新拍号。全曲总览的音符拍轴仍只按顶层 `project.time_signature`，非空映射时显示「拍号缺口」提示；这是两套不同用途的口径，不是可互相校验的同一把尺子。
-- **[ARCH-TIME-005] 张力与收敛方向**：`tempo_map` / `time_signature_map` 已进模型与 SMF 导出，但实时引擎尚未消费 `tempo_map`；若将来让实时走带也变速，`ARCH-TIME-002` 的提示条与本节表述需同步撤除。
+- **[ARCH-TIME-005] 张力与收敛方向**：`tempo_map` / `time_signature_map` 已进模型、SMF 导出、实时走带与离线渲染；实时侧的“恒定 BPM 限制”提示条已随 `T-FIX-2012318` 撤除。边界只剩 UI：当前界面仍没有速度图编辑器，写入仍走 MCP `setTempoPoint` 或 MIDI 导入。
 
 ### 2.5 吸附口径（Snap）
 

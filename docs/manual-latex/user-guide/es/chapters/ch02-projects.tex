@@ -210,16 +210,16 @@ Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1)
 
 De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
 
-\subsection{Mapa de tempo y límite en tiempo real}
+\subsection{Mapa de tempo y transporte en tiempo real}
 
 El valor Tempo de la pestaña Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (\texttt{tempo\_map}): el tick 0 usa el BPM base y un
 punto en tick $>0$ cambia el tempo desde ese tick. La interfaz actual no tiene editor
 de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
 \texttt{setTempoPoint} o adoptarse en una importación MIDI. La exportación fuera de
-línea y el renderizado master MCP usan el mapa para convertir tick a fotograma. El
-transporte en tiempo real sigue a BPM base constante; al abrir un proyecto con un mapa
-de tempo no vacío aparece el aviso «La reproducción en tiempo real sigue usando BPM constante (el reloj de transporte aún no consume tempo_map); los cambios de tempo solo se aplican a la exportación sin conexión.»
+línea, el renderizado master MCP y el transporte en tiempo real usan el mapa para
+convertir tick a fotograma: el reloj de transporte consume tempo\_map y cambia de
+velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden.
 
 La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale \texttt{auto} (\texttt{project.sample\_rate()}); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP \texttt{yeban\_render\_master} usa un \texttt{sampleRate} explícito por la misma vía.
 

@@ -101,6 +101,7 @@ use crate::synth::{
     BendPoint, MAX_NOTES_PER_TRACK, NO_PITCH_SHAPE, NoteSchedule, PitchShape, ScheduledNote,
     SlideSpan, ToneParams, velocity_gain,
 };
+use crate::transport::TempoPoint;
 
 /// `EngineSnapshot` **释放事件**的可观测探针（[MUST-GATE-012] 的运行期判据）。
 ///
@@ -793,6 +794,12 @@ pub struct EngineSnapshot {
     /// 速度是**模型字段**（不是运行态），所以放进不可变快照不违反 [MODEL-ISO-001]
     /// （那条禁的是播放头位置）。
     bpm: f64,
+    /// ⭐ `T-FIX-2012318`：工程 `tempo_map` 的**实时投影**（tick 0 基准段也含在内）。
+    ///
+    /// `None` = 空表 ⇒ 走带走旧的恒定 BPM 路径、逐位不变。非空时每个点都带
+    /// 整数微 BPM 与该 tick 的绝对帧；`Arc<[TempoPoint]>` 由控制线程构造，
+    /// 实时侧只克隆指针 ⇒ 回调内零分配 [MUST-GATE-001]。
+    tempo_points: Option<Arc<[TempoPoint]>>,
     block_frames: usize,
     channels: u16,
     master: EntityId,
@@ -1127,26 +1134,20 @@ impl EngineSnapshot {
         revision: u64,
         latencies: &LatencyTable,
     ) -> Result<Self, SnapshotError> {
-        Self::from_project_with_latencies_and_tempo(
-            project,
-            revision,
-            latencies,
-            &TempoMap::constant(project.bpm),
-        )
+        Self::from_project_with_latencies_and_tempo(project, revision, latencies, &project.tempo())
     }
 
-    /// **离线**入口：同 [`from_project`](Self::from_project)，但音符/音频摆放的
-    /// tick → 帧换算读工程的 `tempo_map`（分段常速，`#339`，[ADR-0021]）。
+    /// **显式速度图**入口：同 [`from_project`](Self::from_project)，但音符/音频摆放的
+    /// tick → 帧换算读传入的 `TempoMap`（分段常速，`#339`，[ADR-0021]）。
     ///
     /// - 空 `tempo_map` ⇒ 与 [`from_project`](Self::from_project) **逐位相同**
     ///   （内部走恒定 BPM 旧路径）。
     /// - 非空 ⇒ 每个音符起点/终点、采样器与 SFZ 的排程、音频片段区间都按
     ///   `TempoMap::frames_at_tick` 换算。
     ///
-    /// ⚠ **只给离线渲染用**：实时走带（`EngineRuntime` 的位置推进、节拍器、
-    /// 循环边界）仍是恒定 BPM，故 [`from_project`](Self::from_project) 保持恒定
-    /// 速度口径 —— 两者混用会让"听到的时间"与"走带显示的时间"不一致。
-    /// 实时侧对齐登记在 `docs/DEVELOPMENT_LEDGER.md`。
+    /// ⚠ 本函数用于**显式注入**速度图（离线渲染、对账与测试）；实时生产路径
+    /// [`from_project`](Self::from_project) 现在同样读 `project.tempo()`，
+    /// 两者不再分叉（`T-FIX-2012318`）。
     ///
     /// # Errors
     ///
@@ -1267,7 +1268,7 @@ impl EngineSnapshot {
                 .with_sfz_pending(sfz_pending)
                 .with_audio_clips(audio_clips)
                 .with_pan_law(PanLaw::from_model(project.audio_config.pan_law))
-                .with_bpm(project.bpm)
+                .with_tempo(tempo)
                 .with_metronome(project.transport.metronome_enabled.then(|| {
                     MetronomePlan::with_grid(
                         project.audio_config.sample_rate.hz(),
@@ -1325,6 +1326,7 @@ impl EngineSnapshot {
             revision,
             sample_rate,
             bpm: DEFAULT_BPM,
+            tempo_points: None,
             block_frames,
             channels,
             master,
@@ -1710,6 +1712,31 @@ impl EngineSnapshot {
         self
     }
 
+    /// 附上工程的**速度图投影**（`TempoMap` ⇒ 实时可消费的整数速度点）。
+    ///
+    /// 空表 ⇒ `tempo_points = None`，走带与 [`Self::with_bpm`] 的恒定路径逐位相同。
+    /// 非空 ⇒ tick 0 的基准段也作为一个点写进切片；`frame` 用模型层
+    /// [`TempoMap::frames_at_tick`] 在控制线程算好（实时侧⛔ 不建前缀表、不加锁）。
+    #[must_use]
+    pub fn with_tempo(mut self, tempo: &TempoMap) -> Self {
+        self.bpm = tempo.base_bpm();
+        if tempo.is_constant() {
+            self.tempo_points = None;
+            return self;
+        }
+        let sample_rate = self.sample_rate;
+        let mut points = Vec::with_capacity(tempo.points().count() + 1);
+        points.push(TempoPoint::from_bpm(0, tempo.base_bpm(), 0));
+        points.extend(tempo.points().map(|(tick, bpm)| {
+            let frame = tempo
+                .frames_at_tick(tick, yeban_model::PPQ, sample_rate)
+                .unwrap_or(0);
+            TempoPoint::from_bpm(tick, bpm, frame)
+        }));
+        self.tempo_points = Some(Arc::from(points.into_boxed_slice()));
+        self
+    }
+
     /// 附上**节拍器计划**（**投影自 `transport.metronome_enabled` 与 `time_signature`**）。
     ///
     /// `None` = 关（低层构造 [`Self::from_parts`] 的默认值）⇒ 实时侧整段跳过
@@ -1776,6 +1803,17 @@ impl EngineSnapshot {
     #[must_use]
     pub const fn bpm(&self) -> f64 {
         self.bpm
+    }
+
+    /// ⭐ 实时速度点切片（`None` = 空速度图，恒定 BPM）。
+    ///
+    /// 返回借用；实时侧把同一份切片交给
+    /// [`crate::transport::Transport::advance_frames_with_tempo`] /
+    /// [`crate::transport::Transport::seek_with_tempo`]。`Transport` **不保存**
+    /// 指向它的指针 ⇒ 回调内不增删引用计数、也没有悬垂指针。
+    #[must_use]
+    pub fn tempo_points(&self) -> Option<&[TempoPoint]> {
+        self.tempo_points.as_deref()
     }
 
     /// 渲染量子帧数（[ARCH-DET-001] 的 L1 固定块长，默认 128）。

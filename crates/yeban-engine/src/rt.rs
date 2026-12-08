@@ -7866,7 +7866,12 @@ impl EngineRuntime {
                         at_tick,
                     );
                 }
-                if let TransportEffect::Seeked { frames, .. } = transport.apply(command) {
+                let tempo_points = current_snapshot
+                    .and_then(|current| current.tempo_points())
+                    .unwrap_or(&[]);
+                if let TransportEffect::Seeked { frames, .. } =
+                    transport.apply_with_tempo(command, tempo_points)
+                {
                     synth.seek(frames);
                     post_seek_start = current_idx + 1;
                     // ⭐ `#231`：记下"本量子定位过"。游标的实际搬回在快照借出之后
@@ -8125,9 +8130,14 @@ impl EngineRuntime {
                     // ⭐ 期 5：lane 组槽位与组游标在同一条快照边界上武装。
                     synth.arm_lane_from_snapshot(current);
                 }
-                // --- 2b') 走带武装：采样率与 BPM 必须来自**同一份快照**（见快照的 `bpm` 字段）。
+                // --- 2b') 走带武装：采样率、基准 BPM 与速度图必须来自**同一份快照**。
                 // 位置与状态都不动 ⇒ 换快照 / 改速度不跳变 [ARCH-DET-001]。
-                transport.arm(current.sample_rate(), current.bpm());
+                // `tempo_points()` 只借快照切片指针，回调内零分配、零释放 [MUST-GATE-001]。
+                transport.arm_with_tempo(
+                    current.sample_rate(),
+                    current.bpm(),
+                    current.tempo_points(),
+                );
                 *armed_scheduled_notes = current.scheduled_notes() as u64;
                 *armed_note_schedule_drops = current.note_schedule_drops();
 
@@ -9412,7 +9422,10 @@ impl EngineRuntime {
             // （两者的绝对原点都是 tick 0 ⇒ 帧 / tick 两条读数描述同一瞬间）；
             // `Stopped` 时**两者都不动**（[`Transport::advance_frames`] 恒返回 0）。
             if running {
-                transport.advance_frames(frames as u64);
+                let tempo_points = current_snapshot
+                    .and_then(|current| current.tempo_points())
+                    .unwrap_or(&[]);
+                transport.advance_frames_with_tempo(frames as u64, tempo_points);
                 synth.advance(frames);
             }
 
