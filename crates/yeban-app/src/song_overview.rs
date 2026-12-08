@@ -1555,9 +1555,7 @@ pub fn relabel_song_overview_meter_gap_status(
     previous: crate::cli::Language,
     lang: crate::cli::Language,
 ) {
-    let Some(gap) = meter_gap_from_code(ui.get_song_overview_meter_gap_kind()) else {
-        return;
-    };
+    let gap = some_or_return!(meter_gap_from_code(ui.get_song_overview_meter_gap_kind()));
     let old = meter_gap_text_in(previous, gap);
     let new = meter_gap_text_in(lang, gap);
     if old == new {
@@ -1590,15 +1588,9 @@ fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick:
 /// （面板自己的视口几何活读 `roll-ticks-per-pixel`，不受影响；编排网格等下一次
 /// 重投影再跟上，与 `host::set_roll_ticks_per_pixel` 的「不重投影」口径一致）。
 fn reproject_after_zoom(ui: &MainWindow, port: &Option<Rc<UndoPort>>) {
-    let Some(port) = port.as_ref() else {
-        return;
-    };
-    let Some(project) = port.try_project() else {
-        return;
-    };
-    let Ok(view) = project_with_view_state(&project, ui) else {
-        return;
-    };
+    let port = some_or_return!(port.as_ref());
+    let project = some_or_return!(port.try_project());
+    let view = ok_or_return!(project_with_view_state(&project, ui));
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view(ui, &view, width, ui.get_roll_scroll_x());
 }
@@ -1615,12 +1607,11 @@ fn make_capture_job(
     state: &SongOverviewLive,
     slot: CaptureSlot,
 ) -> Result<SongOverviewCaptureJob, String> {
-    let Some(port) = &state.port else {
-        return Err("没有打开的工程（撤销端口未装配）".to_owned());
-    };
-    let Some(project) = port.try_project() else {
-        return Err("没有打开的工程".to_owned());
-    };
+    let port = some_or_return!(
+        &state.port,
+        Err("没有打开的工程（撤销端口未装配）".to_owned())
+    );
+    let project = some_or_return!(port.try_project(), Err("没有打开的工程".to_owned()));
     let request = {
         let core = state
             .core
@@ -1837,17 +1828,13 @@ pub fn wire_song_overview_with_hooks(
         let engine = Rc::clone(&engine);
         let view = Rc::clone(&view);
         move |fraction| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let borrowed = view.borrow();
-            let Some(tick) = seek_tick_for_fraction(
+            let tick = some_or_return!(seek_tick_for_fraction(
                 fraction,
                 (borrowed.bar_positions.len() as u64).saturating_mul(borrowed.bar_length_ticks),
                 borrowed.bar_length_ticks,
-            ) else {
-                return;
-            };
+            ));
             drop(borrowed);
             commit_overview_seek(&ui, &engine, tick);
         }
@@ -1859,9 +1846,7 @@ pub fn wire_song_overview_with_hooks(
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move |fraction| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let core = Arc::clone(&state.borrow().core);
             let core = core
                 .lock()
@@ -1888,9 +1873,7 @@ pub fn wire_song_overview_with_hooks(
     ui.on_song_overview_layer_toggle({
         let weak = weak.clone();
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             match index {
                 LAYER_TENSION => {
                     ui.set_song_overview_show_tension(!ui.get_song_overview_show_tension());
@@ -1914,9 +1897,7 @@ pub fn wire_song_overview_with_hooks(
     ui.on_song_overview_layer_solo({
         let weak = weak.clone();
         move |index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             if !(0..=3).contains(&index) {
                 return;
             }
@@ -1959,9 +1940,7 @@ pub fn wire_song_overview_with_hooks(
         let weak = weak.clone();
         let engine = Rc::clone(&engine);
         move |band| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             if !(0..BAND_COUNT as i32).contains(&band) {
                 return;
             }
@@ -1981,9 +1960,7 @@ pub fn wire_song_overview_with_hooks(
     ui.on_song_overview_viewport_scroll({
         let weak = weak.clone();
         move |target_px| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             if target_px.is_finite() {
                 ui.set_roll_scroll_x(target_px.max(0.0));
             }
@@ -1996,12 +1973,8 @@ pub fn wire_song_overview_with_hooks(
         let weak = weak.clone();
         let port = port.clone();
         move |target_tpp| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Ok(tpp) = u64::try_from(target_tpp) else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let tpp = ok_or_return!(u64::try_from(target_tpp));
             if set_roll_ticks_per_pixel(&ui, tpp) {
                 reproject_after_zoom(&ui, &port);
             }
@@ -2057,9 +2030,7 @@ pub fn wire_song_overview_with_hooks(
         let state = Rc::clone(&state);
         let view = Rc::clone(&view);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             {
                 let core = Arc::clone(&state.borrow().core);
                 let mut core = core
@@ -2083,12 +2054,8 @@ pub fn wire_song_overview_with_hooks(
         let state = Rc::clone(&state);
         let view = Rc::clone(&view);
         move |section_index| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Ok(index) = usize::try_from(section_index) else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let index = ok_or_return!(usize::try_from(section_index));
             let name = {
                 let core = Arc::clone(&state.borrow().core);
                 let core = core
@@ -2096,9 +2063,7 @@ pub fn wire_song_overview_with_hooks(
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 core.data.sections.get(index).map(|(name, _)| name.clone())
             };
-            let Some(name) = name else {
-                return;
-            };
+            let name = some_or_return!(name);
             {
                 let core = state.borrow().core.clone();
                 let mut core = core
@@ -2126,9 +2091,7 @@ pub fn wire_song_overview_with_hooks(
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             dispatch_capture(&state, CaptureSlot::A, &ui);
         }
     });
@@ -2138,9 +2101,7 @@ pub fn wire_song_overview_with_hooks(
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             dispatch_capture(&state, CaptureSlot::B, &ui);
         }
     });
@@ -2150,9 +2111,7 @@ pub fn wire_song_overview_with_hooks(
         let weak = weak.clone();
         let state = Rc::clone(&state);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let core = Arc::clone(&state.borrow().core);
             let core = core
                 .lock()
@@ -2184,9 +2143,7 @@ pub fn wire_song_overview_with_hooks(
         let state = Rc::clone(&state);
         let view = Rc::clone(&view);
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let _ = request_song_overview_refresh(&ui, &view.borrow(), &state);
         }
     });
