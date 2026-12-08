@@ -51,8 +51,8 @@
 三个位置**一处都没有**写 `font-weight`:
 
 - `UiMonoText` (`tokens.slint`, 全界面 36 处使用) —— `font-family: Tokens.font-mono`, 无 `font-weight`;
-- `transport.slint:217` 的 BPM `TextInput` —— `font-family: Tokens.font-mono`, 无 `font-weight`;
-- `UiSerifText` (`tokens.slint`, 全界面**只有** `arrangement_view.slint:108` 一处 —— 章节名) ——
+- `transport_bar.slint:2174` 的 BPM 输入框（`bpm-input := ImeAwareTextInput`）—— `font-family: Tokens.font-mono`, 无 `font-weight`;
+- `UiSerifText` (`tokens.slint`, 全界面**只有** `arrangement_view.slint:563` 一处 —— 章节名；该文件是死文件，不在活树中，活界面中无 `UiSerifText` 渲染) ——
   `font-family: Tokens.font-serif`, 无 `font-weight`。
 
 ⇒ 这两族在本 UI 上**只被请求 400**。带 `Bold` / `Medium` 的字面是**没有使用点**的字节:

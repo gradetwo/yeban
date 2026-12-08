@@ -11,9 +11,9 @@
 | `ui/transport.slint` | 从未被 import | `ui/transport_bar.slint` |
 | `ui/sidebar.slint` | **已删除**（T-FIX-218） | `ui/left_panel.slint` |
 | `ui/workspace/arrangement_view.slint` | 从未被 import | `ui/arrangement.slint` |
-| `ui/module_actions.slint` | 从未被 import；其 10 条注册表条目已随 T-FIX-402 删除（四条动作入口在菜单、状态值在 MainWindow 属性） | **无**（该文件已不在活树中，改动无效） |
+| `ui/module_actions.slint` | 从未被 import；其 10 条注册表条目已随 T-FIX-402 删除（五个动作回调中四条在菜单：导出音频 (WAV)、导入 MIDI、装载 SFZ、MIDI 输入；第五条录音在走带条 `transport-record-button`（`transport_bar.slint:1400`）；状态值在 MainWindow 属性） | **无**（该文件已不在活树中，改动无效） |
 
-> `ui/workspace/session_view.slint` **不在死文件清单内**：T-FIX-223（`66b4eaa11`）已由 `app.slint:14`
+> `ui/workspace/session_view.slint` **不在死文件清单内**：T-FIX-223（`66b4eaa11`）已由 `app.slint:15`
 > `import { SessionView } from "workspace/session_view.slint";` 正式接回活树，引用它的文档不算错。
 
 ## 二、替换表（只用于文档与注释；⛔ 不要在死文件本体上改代码）
@@ -25,7 +25,7 @@ ui/workspace/arrangement_view.slint → ui/arrangement.slint
 ui/module_actions.slint             → （无对应活文件）改动无效
 ```
 
-## 三、顺带查到的陈旧引用（超出 6 个死文件，另行登记）
+## 三、顺带查到的陈旧引用（超出 4 个死文件，另行登记）
 
 `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` 的目录树还列了两个**根本不存在**的文件：
 

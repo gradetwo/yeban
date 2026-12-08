@@ -24,7 +24,7 @@
       "family": "JetBrains Mono",
       "weight": 400,
       "unmodified": true,
-      "note": "上游 ZIP (sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf) 里的 fonts/ttf/JetBrainsMono-Regular.ttf, **一个字节未改**。族内名 (name ID 1/2) = `JetBrains Mono` / `Regular`。用途: crates/yeban-app/ui/tokens.slint 的 `font-mono` —— 时间码 / BPM / dB / 序号等数值读数 (UiMonoText 共 36 处) 与走带条 BPM 输入框 (transport.slint:217)。真等宽是这些数字列能对齐的**唯一**机制 (Slint 1.18.1 没有 font-variant-numeric / font-feature-settings)。"
+      "note": "上游 ZIP (sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf) 里的 fonts/ttf/JetBrainsMono-Regular.ttf, **一个字节未改**。族内名 (name ID 1/2) = `JetBrains Mono` / `Regular`。用途: crates/yeban-app/ui/tokens.slint 的 `font-mono` —— 时间码 / BPM / dB / 序号等数值读数 (UiMonoText 共 36 处) 与走带条 BPM 输入框 (transport_bar.slint:2174)。真等宽是这些数字列能对齐的**唯一**机制 (Slint 1.18.1 没有 font-variant-numeric / font-feature-settings)。"
     },
     {
       "id": "font-noto-serif-sc-regular-subset",
@@ -42,7 +42,7 @@
       "weight": 400,
       "unmodified": false,
       "modification": "pyftsubset 删除字形; name 表 / CFF 轮廓 / layout 特性 / hinting 一字未动。被删的只有 CJK Ext A (U+3400-U+4DBF) 与 Ext B+ (U+20000+), 因为上游整支 Regular 是 11625800 字节 (11.09 MiB) > G06 的 10 MiB 单文件上限。族内名仍是 `Noto Serif SC` / `Regular`。",
-      "note": "上游 SC 子集静态 Regular OTF (sha256 e8f396decc1f0963a016a989c3d8852e863d1350996f573860a80767c83a1cd3, 11625800 字节, 版本 2.003) 的子集, 复现命令写在 assets/fonts/LICENSES.md §3。**不**用 Google Fonts 的变量字体 `NotoSerifSC[wght].ttf` (25125512 字节) 的理由: 它要先实例化再子集, 且实例化后的 TTF 子集是 10462348 字节 —— 离 10 MiB 上限只剩 23 KB, 而 CFF/OTF 路径留 1.4 MiB 余量。用途: crates/yeban-app/ui/tokens.slint 的 `font-serif` (UiSerifText, 全界面只有 arrangement_view.slint:108 一处 —— 章节名)。"
+      "note": "上游 SC 子集静态 Regular OTF (sha256 e8f396decc1f0963a016a989c3d8852e863d1350996f573860a80767c83a1cd3, 11625800 字节, 版本 2.003) 的子集, 复现命令写在 assets/fonts/LICENSES.md §3。**不**用 Google Fonts 的变量字体 `NotoSerifSC[wght].ttf` (25125512 字节) 的理由: 它要先实例化再子集, 且实例化后的 TTF 子集是 10462348 字节 —— 离 10 MiB 上限只剩 23 KB, 而 CFF/OTF 路径留 1.4 MiB 余量。用途: crates/yeban-app/ui/tokens.slint 的 `font-serif` (UiSerifText, 全界面只有 arrangement_view.slint:563 一处 —— 章节名；该文件是死文件，活界面中无 UiSerifText 渲染)。"
     }
   ]
 }
