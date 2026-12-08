@@ -1316,16 +1316,16 @@ impl ElementRegistry {
             );
         }
 
-        for (note_index, ulid) in view.note_ulids.iter().enumerate() {
+        for (note_index, note) in view.notes.iter().enumerate() {
             registry.add(
-                &format!("note-{ulid}-rect"),
+                &format!("note-{}-rect", note.id),
                 ElementKind::ListItem,
                 "console/piano_roll.slint",
                 &format!("音符 {note_index}"),
                 false,
             );
         }
-        for velocity_index in 0..view.note_ulids.len() {
+        for velocity_index in 0..view.notes.len() {
             registry.add(
                 &format!("velocity-{velocity_index}-bar"),
                 ElementKind::Slider,

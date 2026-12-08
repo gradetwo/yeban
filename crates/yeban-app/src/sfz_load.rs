@@ -72,6 +72,11 @@ pub mod read_probe {
     pub(super) fn note_sample_decode() {
         SAMPLE_DECODES.with(|counter| counter.set(counter.get().saturating_add(1)));
     }
+
+    /// 批量记入并行工作线程完成的样本解码尝试次数（保持与单线程口径一致）。
+    pub(super) fn add_sample_decodes(count: u64) {
+        SAMPLE_DECODES.with(|counter| counter.set(counter.get().saturating_add(count)));
+    }
 }
 
 /// 探测用的样本源（440 Hz 内存正弦）的文案——报告行里逐字使用。
@@ -638,6 +643,12 @@ fn decode_sample_classified(
     path: &Path,
 ) -> Result<(InMemorySample, u64, String), UnreadableSample> {
     read_probe::note_sample_decode();
+    decode_sample_classified_raw(path)
+}
+
+fn decode_sample_classified_raw(
+    path: &Path,
+) -> Result<(InMemorySample, u64, String), UnreadableSample> {
     if is_wav_suffix(path) {
         decode_with_hound(path)
     } else {
@@ -1684,9 +1695,22 @@ fn decode_sfz_plan_core(
             map
         })
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
-    let mut provided: Vec<(String, InMemorySample)> = Vec::new();
-    let mut unreadable_sample_reasons: Vec<UnreadableSample> = Vec::new();
-    let mut referenced_failures: Vec<(String, SampleReadFailure)> = Vec::new();
+    enum SampleJob {
+        Builtin {
+            raw: String,
+            sample: InMemorySample,
+        },
+        ResolveFailed {
+            raw: String,
+            failure: UnreadableSample,
+        },
+        File {
+            raw: String,
+            resolved: PathBuf,
+        },
+    }
+    let mut jobs: Vec<SampleJob> = Vec::with_capacity(referenced.len());
+    let mut file_indices: Vec<usize> = Vec::new();
     for raw in &referenced {
         if cancel.is_some_and(|generation| generation.is_cancelled()) {
             return Err(SfzLoadError::Cancelled(
@@ -1708,25 +1732,115 @@ fn decode_sfz_plan_core(
                     loop_points: generated.loop_points,
                 }
             };
-            provided.push((raw.clone(), stored));
+            jobs.push(SampleJob::Builtin {
+                raw: raw.clone(),
+                sample: stored,
+            });
             continue;
         }
-        let resolved = match resolve_sample_path(sfz_path, Path::new(raw)) {
-            Ok(resolved) => resolved,
+        match resolve_sample_path(sfz_path, Path::new(raw)) {
+            Ok(resolved) => {
+                file_indices.push(jobs.len());
+                jobs.push(SampleJob::File {
+                    raw: raw.clone(),
+                    resolved,
+                });
+            }
             Err(error) => {
                 let failure = UnreadableSample {
                     path: raw.clone(),
                     reason: classify_resolve_error(sfz_path, raw, &error),
                     detail: error.to_string(),
                 };
-                referenced_failures.push((raw.clone(), failure.reason));
-                unreadable_sample_reasons.push(failure);
-                continue;
+                jobs.push(SampleJob::ResolveFailed {
+                    raw: raw.clone(),
+                    failure,
+                });
             }
-        };
-        match decode_sample_classified(&resolved) {
-            Ok((sample, _frames, _describe)) => {
-                let stored = if keep_pcm {
+        }
+    }
+
+    let mut file_results: Vec<Option<Result<InMemorySample, UnreadableSample>>> =
+        vec![None; file_indices.len()];
+    if file_indices.len() >= 4 {
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(8)
+            .min(file_indices.len());
+        let next_idx = std::sync::atomic::AtomicUsize::new(0);
+        let attempted = std::sync::atomic::AtomicU64::new(0);
+        let cancelled = std::sync::atomic::AtomicBool::new(false);
+        let jobs_ref = &jobs;
+        let file_indices_ref = &file_indices;
+        let results_mutex: Vec<std::sync::Mutex<Option<Result<InMemorySample, UnreadableSample>>>> =
+            (0..file_indices.len())
+                .map(|_| std::sync::Mutex::new(None))
+                .collect();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let next_idx = &next_idx;
+                let attempted = &attempted;
+                let cancelled = &cancelled;
+                let results_ref = &results_mutex;
+                scope.spawn(move || {
+                    loop {
+                        if cancel.is_some_and(|generation| generation.is_cancelled()) {
+                            cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+                            break;
+                        }
+                        let pos = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if pos >= file_indices_ref.len() {
+                            break;
+                        }
+                        let SampleJob::File { resolved, .. } = &jobs_ref[file_indices_ref[pos]]
+                        else {
+                            continue;
+                        };
+                        attempted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let outcome =
+                            decode_sample_classified_raw(resolved).map(|(sample, _, _)| {
+                                if keep_pcm {
+                                    sample
+                                } else {
+                                    InMemorySample {
+                                        pcm: std::sync::Arc::new(Vec::new()),
+                                        channels: sample.channels,
+                                        sample_hz: sample.sample_hz,
+                                        loop_points: sample.loop_points,
+                                    }
+                                }
+                            });
+                        if let Ok(mut slot) = results_ref[pos].lock() {
+                            *slot = Some(outcome);
+                        }
+                    }
+                });
+            }
+        });
+        read_probe::add_sample_decodes(attempted.load(std::sync::atomic::Ordering::Relaxed));
+        if cancelled.load(std::sync::atomic::Ordering::Relaxed)
+            || cancel.is_some_and(|generation| generation.is_cancelled())
+        {
+            return Err(SfzLoadError::Cancelled(
+                "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
+            ));
+        }
+        for (dst, slot) in file_results.iter_mut().zip(results_mutex) {
+            *dst = slot.into_inner().ok().flatten();
+        }
+    } else {
+        for (pos, &job_idx) in file_indices.iter().enumerate() {
+            if cancel.is_some_and(|generation| generation.is_cancelled()) {
+                return Err(SfzLoadError::Cancelled(
+                    "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
+                ));
+            }
+            let SampleJob::File { resolved, .. } = &jobs[job_idx] else {
+                continue;
+            };
+            let outcome = decode_sample_classified(resolved).map(|(sample, _, _)| {
+                if keep_pcm {
                     sample
                 } else {
                     InMemorySample {
@@ -1735,12 +1849,35 @@ fn decode_sfz_plan_core(
                         sample_hz: sample.sample_hz,
                         loop_points: sample.loop_points,
                     }
-                };
-                provided.push((raw.clone(), stored));
-            }
-            Err(failure) => {
-                referenced_failures.push((raw.clone(), failure.reason));
+                }
+            });
+            file_results[pos] = Some(outcome);
+        }
+    }
+
+    let mut provided: Vec<(String, InMemorySample)> = Vec::new();
+    let mut unreadable_sample_reasons: Vec<UnreadableSample> = Vec::new();
+    let mut referenced_failures: Vec<(String, SampleReadFailure)> = Vec::new();
+    let mut file_cursor = 0usize;
+    for job in jobs {
+        match job {
+            SampleJob::Builtin { raw, sample } => provided.push((raw, sample)),
+            SampleJob::ResolveFailed { raw, failure } => {
+                referenced_failures.push((raw, failure.reason));
                 unreadable_sample_reasons.push(failure);
+            }
+            SampleJob::File { raw, .. } => {
+                let outcome = file_results[file_cursor]
+                    .take()
+                    .expect("每个文件样本任务在并行/串行解码后都必须有结果");
+                file_cursor += 1;
+                match outcome {
+                    Ok(stored) => provided.push((raw, stored)),
+                    Err(failure) => {
+                        referenced_failures.push((raw, failure.reason));
+                        unreadable_sample_reasons.push(failure);
+                    }
+                }
             }
         }
     }

@@ -949,7 +949,9 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         |model| ui.set_asset_pool_details(model),
     );
     inject_sidebar(ui, view, &ui.get_sidebar_search());
-    ui.set_device_track_label(view.device_track_label.clone().into());
+    set_str_if_changed(ui.get_device_track_label(), &view.device_track_label, |v| {
+        ui.set_device_track_label(v)
+    });
     write_strings_if_changed(ui.get_device_names(), &view.device_names(), |model| {
         ui.set_device_names(model)
     });
@@ -987,7 +989,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_slice_if_changed(ui.get_device_params(), &view.device_params(), |model| {
         ui.set_device_params(model)
     });
-    ui.set_master_device_label(view.master_device_label.clone().into());
+    set_str_if_changed(
+        ui.get_master_device_label(),
+        &view.master_device_label,
+        |v| ui.set_master_device_label(v),
+    );
     write_strings_if_changed(
         ui.get_master_device_names(),
         &view.master_device_names(),
@@ -1008,43 +1014,131 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.master_device_unrecognised(),
         |model| ui.set_master_device_unrecognised(model),
     );
-    ui.set_master_device_insert_available(view.master_device_insert_available);
-    ui.set_master_device_insert_reason(view.master_device_insert_reason.clone().into());
+    set_val_if_changed(
+        ui.get_master_device_insert_available(),
+        view.master_device_insert_available,
+        |v| ui.set_master_device_insert_available(v),
+    );
+    set_str_if_changed(
+        ui.get_master_device_insert_reason(),
+        &view.master_device_insert_reason,
+        |v| ui.set_master_device_insert_reason(v),
+    );
     write_slice_if_changed(
         ui.get_master_device_bypassed(),
         &view.master_device_bypassed(),
         |model| ui.set_master_device_bypassed(model),
     );
-    ui.set_master_device_eq_available(view.master_device_eq_available());
-    ui.set_master_device_eq_gain_db(view.master_device_eq_gain_db());
-    ui.set_master_device_eq_min_db(view.master_device_eq_min_db());
-    ui.set_master_device_eq_max_db(view.master_device_eq_max_db());
-    ui.set_master_device_eq_reason(view.master_device_eq_reason.clone().into());
-    ui.set_master_device_eq_device_id(view.master_device_eq_device_id().into());
-    ui.set_device_eq_available(view.device_eq_available());
-    ui.set_device_eq_gain_db(view.device_eq_gain_db());
+    set_val_if_changed(
+        ui.get_master_device_eq_available(),
+        view.master_device_eq_available(),
+        |v| ui.set_master_device_eq_available(v),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_gain_db(),
+        view.master_device_eq_gain_db(),
+        |v| ui.set_master_device_eq_gain_db(v),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_min_db(),
+        view.master_device_eq_min_db(),
+        |v| ui.set_master_device_eq_min_db(v),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_max_db(),
+        view.master_device_eq_max_db(),
+        |v| ui.set_master_device_eq_max_db(v),
+    );
+    set_str_if_changed(
+        ui.get_master_device_eq_reason(),
+        &view.master_device_eq_reason,
+        |v| ui.set_master_device_eq_reason(v),
+    );
+    set_str_if_changed(
+        ui.get_master_device_eq_device_id(),
+        &view.master_device_eq_device_id(),
+        |v| ui.set_master_device_eq_device_id(v),
+    );
+    set_val_if_changed(
+        ui.get_device_eq_available(),
+        view.device_eq_available(),
+        |v| ui.set_device_eq_available(v),
+    );
+    set_val_if_changed(ui.get_device_eq_gain_db(), view.device_eq_gain_db(), |v| {
+        ui.set_device_eq_gain_db(v)
+    });
     if view.device_eq_available() {
-        ui.set_eq_low_gain_db(view.device_eq_gain_db());
+        set_val_if_changed(ui.get_eq_low_gain_db(), view.device_eq_gain_db(), |v| {
+            ui.set_eq_low_gain_db(v)
+        });
     }
-    ui.set_device_eq_min_db(view.device_eq_min_db());
-    ui.set_device_eq_max_db(view.device_eq_max_db());
-    ui.set_device_eq_device_id(view.device_eq_device_id().into());
+    set_val_if_changed(ui.get_device_eq_min_db(), view.device_eq_min_db(), |v| {
+        ui.set_device_eq_min_db(v)
+    });
+    set_val_if_changed(ui.get_device_eq_max_db(), view.device_eq_max_db(), |v| {
+        ui.set_device_eq_max_db(v)
+    });
+    set_str_if_changed(
+        ui.get_device_eq_device_id(),
+        &view.device_eq_device_id(),
+        |v| ui.set_device_eq_device_id(v),
+    );
     apply_eq_curve(ui, view);
     apply_dynamics_and_sidechain(ui, view);
-    ui.set_device_insert_available(view.device_insert_available);
-    ui.set_device_insert_reason(view.device_insert_reason.clone().into());
-    ui.set_clip_create_available(view.clip_create_available);
-    ui.set_clip_create_reason(view.clip_create_reason.clone().into());
+    set_val_if_changed(
+        ui.get_device_insert_available(),
+        view.device_insert_available,
+        |v| ui.set_device_insert_available(v),
+    );
+    set_str_if_changed(
+        ui.get_device_insert_reason(),
+        &view.device_insert_reason,
+        |v| ui.set_device_insert_reason(v),
+    );
+    set_val_if_changed(
+        ui.get_clip_create_available(),
+        view.clip_create_available,
+        |v| ui.set_clip_create_available(v),
+    );
+    set_str_if_changed(ui.get_clip_create_reason(), &view.clip_create_reason, |v| {
+        ui.set_clip_create_reason(v)
+    });
     write_strings_if_changed(ui.get_instrument_names(), &view.instrument_names, |model| {
         ui.set_instrument_names(model)
     });
-    ui.set_instrument_label(view.instrument_label.clone().into());
-    ui.set_instrument_install_available(view.instrument_install_available);
-    ui.set_instrument_install_reason(view.instrument_install_reason.clone().into());
-    ui.set_sample_library_installed(view.sample_library_installed);
-    ui.set_sample_library_notice(view.sample_library_notice.clone().into());
-    ui.set_sample_library_download_visible(view.sample_library_download_visible);
-    ui.set_sample_library_root(view.sample_library_root.clone().into());
+    set_str_if_changed(ui.get_instrument_label(), &view.instrument_label, |v| {
+        ui.set_instrument_label(v)
+    });
+    set_val_if_changed(
+        ui.get_instrument_install_available(),
+        view.instrument_install_available,
+        |v| ui.set_instrument_install_available(v),
+    );
+    set_str_if_changed(
+        ui.get_instrument_install_reason(),
+        &view.instrument_install_reason,
+        |v| ui.set_instrument_install_reason(v),
+    );
+    set_val_if_changed(
+        ui.get_sample_library_installed(),
+        view.sample_library_installed,
+        |v| ui.set_sample_library_installed(v),
+    );
+    set_str_if_changed(
+        ui.get_sample_library_notice(),
+        &view.sample_library_notice,
+        |v| ui.set_sample_library_notice(v),
+    );
+    set_val_if_changed(
+        ui.get_sample_library_download_visible(),
+        view.sample_library_download_visible,
+        |v| ui.set_sample_library_download_visible(v),
+    );
+    set_str_if_changed(
+        ui.get_sample_library_root(),
+        &view.sample_library_root,
+        |v| ui.set_sample_library_root(v),
+    );
     write_strings_if_changed(ui.get_send_edge_ids(), &view.send_edge_ids(), |model| {
         ui.set_send_edge_ids(model)
     });
@@ -1061,12 +1155,24 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_slice_if_changed(ui.get_send_gain_dbs(), &view.send_gain_dbs(), |model| {
         ui.set_send_gain_dbs(model)
     });
-    ui.set_send_gain_min_db(view.send_gain_min_db());
-    ui.set_send_gain_max_db(view.send_gain_max_db());
+    set_val_if_changed(ui.get_send_gain_min_db(), view.send_gain_min_db(), |v| {
+        ui.set_send_gain_min_db(v)
+    });
+    set_val_if_changed(ui.get_send_gain_max_db(), view.send_gain_max_db(), |v| {
+        ui.set_send_gain_max_db(v)
+    });
     let (available, reason) = apply_send_destination(ui, view);
-    ui.set_send_create_available(available);
-    ui.set_send_create_onestep(view.send_create_onestep);
-    ui.set_send_create_reason(reason.into());
+    set_val_if_changed(ui.get_send_create_available(), available, |v| {
+        ui.set_send_create_available(v)
+    });
+    set_val_if_changed(
+        ui.get_send_create_onestep(),
+        view.send_create_onestep,
+        |v| ui.set_send_create_onestep(v),
+    );
+    set_str_if_changed(ui.get_send_create_reason(), reason, |v| {
+        ui.set_send_create_reason(v)
+    });
     write_strings_if_changed(
         ui.get_routing_node_labels(),
         &view.routing_node_labels(),
@@ -1102,7 +1208,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.routing_destination_names,
         |model| ui.set_routing_destination_names(model),
     );
-    ui.set_routing_source_label(view.routing_source_label.clone().into());
+    set_str_if_changed(
+        ui.get_routing_source_label(),
+        &view.routing_source_label,
+        |v| ui.set_routing_source_label(v),
+    );
     write_strings_if_changed(ui.get_macro_names(), &view.macro_names(), |model| {
         ui.set_macro_names(model)
     });
@@ -1119,11 +1229,27 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.macro_mapping_summaries(),
         |model| ui.set_macro_mapping_summaries(model),
     );
-    ui.set_routing_count_label(view.track_count_label.clone().into());
-    ui.set_routing_create_available(view.track_create_available);
-    ui.set_routing_master_label(view.master_bus_label.clone().into());
-    ui.set_routing_delete_available(view.track_delete_available);
-    ui.set_routing_delete_reason(view.track_delete_reason.clone().into());
+    set_str_if_changed(ui.get_routing_count_label(), &view.track_count_label, |v| {
+        ui.set_routing_count_label(v)
+    });
+    set_val_if_changed(
+        ui.get_routing_create_available(),
+        view.track_create_available,
+        |v| ui.set_routing_create_available(v),
+    );
+    set_str_if_changed(ui.get_routing_master_label(), &view.master_bus_label, |v| {
+        ui.set_routing_master_label(v)
+    });
+    set_val_if_changed(
+        ui.get_routing_delete_available(),
+        view.track_delete_available,
+        |v| ui.set_routing_delete_available(v),
+    );
+    set_str_if_changed(
+        ui.get_routing_delete_reason(),
+        &view.track_delete_reason,
+        |v| ui.set_routing_delete_reason(v),
+    );
     write_slice_if_changed(
         ui.get_section_positions(),
         &view.section_positions(),
@@ -1135,17 +1261,30 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_slice_if_changed(ui.get_bar_positions(), &view.bar_positions, |model| {
         ui.set_bar_positions(model)
     });
-    ui.set_beats_per_bar(i32::from(view.time_signature_numerator));
-    ui.set_time_signature_display(view.time_signature_display.clone().into());
+    set_val_if_changed(
+        ui.get_beats_per_bar(),
+        i32::from(view.time_signature_numerator),
+        |v| ui.set_beats_per_bar(v),
+    );
+    set_str_if_changed(
+        ui.get_time_signature_display(),
+        &view.time_signature_display,
+        |v| ui.set_time_signature_display(v),
+    );
     reframe_roll_pitch_if_scope_changed(ui, view);
     let (min_pitch, max_pitch) = roll_visible_pitch_window(ui);
-    ui.set_roll_min_pitch(i32::from(min_pitch));
-    ui.set_roll_max_pitch(i32::from(max_pitch));
+    set_val_if_changed(ui.get_roll_min_pitch(), i32::from(min_pitch), |v| {
+        ui.set_roll_min_pitch(v)
+    });
+    set_val_if_changed(ui.get_roll_max_pitch(), i32::from(max_pitch), |v| {
+        ui.set_roll_max_pitch(v)
+    });
     apply_scroll_view(ui, view, viewport_width, scroll_x);
-    ui.set_arrangement_content_px(
-        crate::bridge::tick_to_px(view.content_end_tick(), roll_ticks_per_pixel(ui))
-            .map_or(0.0, |px| px as f32),
-    );
+    let content_px = crate::bridge::tick_to_px(view.content_end_tick(), roll_ticks_per_pixel(ui))
+        .map_or(0.0, |px| px as f32);
+    set_val_if_changed(ui.get_arrangement_content_px(), content_px, |v| {
+        ui.set_arrangement_content_px(v)
+    });
     write_colors_if_changed(ui.get_track_colors(), &view.track_colors(), |model| {
         ui.set_track_colors(model)
     });
@@ -31622,7 +31761,6 @@ fn select_drawn_note(ui: &MainWindow, inserted: &AutoRollNoteInsert) {
 fn commit_roll_auto_draw(
     ui: &MainWindow,
     port: &UndoPort,
-    project: &yeban_model::YebanProjectV1,
     x: f32,
     y: f32,
     width: f32,
@@ -31630,15 +31768,22 @@ fn commit_roll_auto_draw(
 ) {
     let selected_track = selected_track_id(ui);
     let selected_clip = ui.get_selected_clip_ulid().to_string();
-    match auto_pencil_ops_for_selected_with_base(
-        project,
-        selected_track.as_deref(),
-        Some(selected_clip.as_str()),
-        scroll,
-        (x, y),
-        roll_snap_ticks_from_ui(ui),
-        roll_base_pitch(ui),
-    ) {
+    let snap = roll_snap_ticks_from_ui(ui);
+    let base_pitch = roll_base_pitch(ui);
+    let Some(plan) = port.with_project(|project| {
+        auto_pencil_ops_for_selected_with_base(
+            project,
+            selected_track.as_deref(),
+            Some(selected_clip.as_str()),
+            scroll,
+            (x, y),
+            snap,
+            base_pitch,
+        )
+    }) else {
+        return;
+    };
+    match plan {
         Ok((inserted, pitch)) => {
             if port
                 .commit_ops(now_ms(), "pencil: add note", inserted.ops.clone())
@@ -31890,12 +32035,22 @@ fn collect_selected_note_ops(
     let mut ops = Vec::new();
     for (clip_id, entry) in &project.clip_pool {
         let notes = some_or_continue!(entry.content.notes());
-        for (note_id, note) in notes {
-            if !targets.contains(note_id) {
-                continue;
+        if targets.len().saturating_mul(8) < notes.len() {
+            for &note_id in &targets {
+                let Some(note) = notes.get(&note_id) else {
+                    continue;
+                };
+                let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+                ops.push(build(track_id, *clip_id, note_id, note));
             }
-            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
-            ops.push(build(track_id, *clip_id, *note_id, note));
+        } else {
+            for (note_id, note) in notes {
+                if !targets.contains(note_id) {
+                    continue;
+                }
+                let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+                ops.push(build(track_id, *clip_id, *note_id, note));
+            }
         }
     }
     ops
@@ -32258,8 +32413,19 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         return;
     };
     let view = Rc::new(view);
-    install_roll_click(ui, Rc::clone(&view), Some(Rc::clone(port)));
-    install_roll_note_drag(ui, Rc::clone(&view), Some(Rc::clone(port)));
+    let roll_cache: RollViewCache = Rc::new(RefCell::new(None));
+    install_roll_click(
+        ui,
+        Rc::clone(&view),
+        Some(Rc::clone(port)),
+        Rc::clone(&roll_cache),
+    );
+    install_roll_note_drag(
+        ui,
+        Rc::clone(&view),
+        Some(Rc::clone(port)),
+        Rc::clone(&roll_cache),
+    );
     install_roll_scroll(ui, Rc::clone(&view), Some(Rc::clone(port)));
 
     let weak = ui.as_weak();
@@ -32552,7 +32718,43 @@ fn drawn_note_ulids(ui: &MainWindow) -> Vec<String> {
         .collect()
 }
 
-fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Option<Rc<UndoPort>>) {
+/// 按 `(revision_key, roll_ticks_per_pixel)` 缓存卷帘点击/框选/拖拽所需的 `ViewState`，
+/// 避免每次鼠标按下/抬起都整份 clone 工程并重算全部音符几何。
+#[allow(clippy::type_complexity)]
+type RollViewCache = Rc<RefCell<Option<(Option<String>, u64, Rc<ViewState>)>>>;
+
+fn cached_roll_view(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    fallback: &Rc<ViewState>,
+    cache: &RollViewCache,
+) -> Rc<ViewState> {
+    let tpp = crate::bridge::clamp_ticks_per_pixel(
+        u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
+    );
+    let key = port.and_then(|port| port.revision_key());
+    if let Some((cached_key, cached_tpp, view)) = cache.borrow().as_ref()
+        && *cached_key == key
+        && *cached_tpp == tpp
+    {
+        return Rc::clone(view);
+    }
+    let view = port
+        .and_then(|port| {
+            port.with_project(|project| ViewState::from_project_with_zoom(project, tpp).ok())
+                .flatten()
+        })
+        .map_or_else(|| Rc::clone(fallback), Rc::new);
+    *cache.borrow_mut() = Some((key, tpp, Rc::clone(&view)));
+    view
+}
+
+fn install_roll_click(
+    ui: &MainWindow,
+    fallback_view: Rc<ViewState>,
+    port: Option<Rc<UndoPort>>,
+    roll_cache: RollViewCache,
+) {
     let selection = Rc::new(RefCell::new(crate::input::Selection::new()));
     {
         use slint::Model as _;
@@ -32565,8 +32767,10 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
     let weak_for_marquee = weak.clone();
     let selection_for_marquee = Rc::clone(&selection);
     let port_for_marquee = port.clone();
-    let dispatch: Rc<dyn Fn(f32, f32, bool, bool)> =
-        Rc::new(move |x: f32, y: f32, double_click: bool, additive: bool| {
+    let fallback_for_marquee = Rc::clone(&fallback_view);
+    let cache_for_marquee = Rc::clone(&roll_cache);
+    let dispatch: Rc<dyn Fn(f32, f32, bool, bool)> = Rc::new(
+        move |x: f32, y: f32, double_click: bool, additive: bool| {
             let ui = upgrade_ui!(weak);
             ui.set_last_edit_surface("roll".into());
             if ui.get_note_drag_active() && ui.get_note_drag_ulid().is_empty() {
@@ -32604,14 +32808,8 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 return;
             }
             let (x, y) = roll_painted_to_host(&ui, x, y);
-            let project = port.as_ref().and_then(|port| port.try_project());
-            let tpp = crate::bridge::clamp_ticks_per_pixel(
-                u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
-            );
-            let fresh = project
-                .as_ref()
-                .and_then(|project| ViewState::from_project_with_zoom(project, tpp).ok());
-            let view: &ViewState = fresh.as_ref().unwrap_or(&fallback_view);
+            let cached_view = cached_roll_view(&ui, port.as_ref(), &fallback_view, &roll_cache);
+            let view: &ViewState = &cached_view;
             let scope = roll_scope(&ui, view);
             let mut hit = view.hit_test_visible_scoped_with_base(
                 scroll,
@@ -32674,9 +32872,9 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                     .next()
                     .and_then(|raw| raw.to_string().parse::<yeban_model::EntityId>().ok())
                     .and_then(|id| {
-                        project
-                            .as_ref()
-                            .and_then(|project| note_channel_of(project, id))
+                        port.as_ref().and_then(|port| {
+                            port.with_project(|p| note_channel_of(p, id)).flatten()
+                        })
                     })
                     .map_or_else(String::new, |channel| match channel {
                         Some(channel) => format!("通道 {channel}（右键可改）"),
@@ -32702,9 +32900,9 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                         );
                     } else if double_click
                         && hit.is_none()
-                        && let (Some(project), Some(port)) = (project.as_ref(), port.as_ref())
+                        && let Some(port) = port.as_ref()
                     {
-                        commit_roll_auto_draw(&ui, port, project, x, y, width, scroll);
+                        commit_roll_auto_draw(&ui, port, x, y, width, scroll);
                     }
                 }
                 crate::input::ToolClick::DrawNote => {
@@ -32717,18 +32915,21 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                         );
                         return;
                     }
-                    let (Some(project), Some(port)) = (project.as_ref(), port.as_ref()) else {
+                    let Some(port) = port.as_ref() else {
                         return;
                     };
-                    commit_roll_auto_draw(&ui, port, project, x, y, width, scroll);
+                    commit_roll_auto_draw(&ui, port, x, y, width, scroll);
                 }
                 crate::input::ToolClick::DeleteNote => {
-                    let (Some(project), Some(port), Some(index)) =
-                        (project.as_ref(), port.as_ref(), hit)
+                    let (Some(port), Some(index)) = (port.as_ref(), hit) else {
+                        return;
+                    };
+                    let note_id = view.notes[index].id.clone();
+                    let Some(ops) =
+                        port.with_project(|project| delete_ops_for(project, &[note_id]))
                     else {
                         return;
                     };
-                    let ops = delete_ops_for(project, &[view.notes[index].id.clone()]);
                     if ops.is_empty() {
                         report_roll_edit_rejected(
                             &ui,
@@ -32755,70 +32956,74 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                     reproject_roll(&ui, port, width, scroll);
                 }
                 crate::input::ToolClick::SplitNote => {
-                    let (Some(project), Some(port), Some(index)) =
-                        (project.as_ref(), port.as_ref(), hit)
-                    else {
+                    let (Some(port), Some(index)) = (port.as_ref(), hit) else {
                         return;
                     };
                     let split_tick = view.snapped_tick_at(scroll, x, roll_snap_ticks_from_ui(&ui));
                     let note_clip_id = view.notes[index].clip_id.as_str();
-                    let placement_start =
-                        <yeban_model::EntityId as std::str::FromStr>::from_str(note_clip_id)
-                            .ok()
-                            .map(|cid| {
-                                let selected_clip = ui.get_selected_clip_ulid();
-                                let selected_track = ui.get_selected_track_id();
-                                let selected_placement_start =
-                                    <yeban_model::EntityId as std::str::FromStr>::from_str(
-                                        selected_clip.as_str(),
-                                    )
-                                    .ok()
-                                    .and_then(|pid| {
-                                        project.tracks.values().find_map(|track| {
-                                            track
-                                                .clips
-                                                .get(&pid)
-                                                .filter(|p| p.clip_id == cid)
-                                                .map(|p| p.start_tick)
-                                        })
-                                    });
-                                selected_placement_start
-                                    .or_else(|| {
-                                        crate::bridge::display_track(
-                                            project,
-                                            Some(selected_track.as_str()),
+                    let note_id = view.notes[index].id.as_str();
+                    let selected_clip = ui.get_selected_clip_ulid();
+                    let selected_track = ui.get_selected_track_id();
+                    let Some(split_result) = port.with_project(|project| {
+                        let placement_start =
+                            <yeban_model::EntityId as std::str::FromStr>::from_str(note_clip_id)
+                                .ok()
+                                .map(|cid| {
+                                    let selected_placement_start =
+                                        <yeban_model::EntityId as std::str::FromStr>::from_str(
+                                            selected_clip.as_str(),
                                         )
-                                        .and_then(
-                                            |track| {
+                                        .ok()
+                                        .and_then(|pid| {
+                                            project.tracks.values().find_map(|track| {
                                                 track
                                                     .clips
-                                                    .values()
+                                                    .get(&pid)
                                                     .filter(|p| p.clip_id == cid)
                                                     .map(|p| p.start_tick)
-                                                    .min()
-                                            },
-                                        )
-                                    })
-                                    .or_else(|| {
-                                        project
-                                            .tracks
-                                            .values()
-                                            .flat_map(|track| track.clips.values())
-                                            .filter(|p| p.clip_id == cid)
-                                            .map(|p| p.start_tick)
-                                            .min()
-                                    })
-                                    .unwrap_or(0)
-                            })
-                            .unwrap_or(0);
-                    let Some(local_split_tick) = split_tick.checked_sub(placement_start) else {
+                                            })
+                                        });
+                                    selected_placement_start
+                                        .or_else(|| {
+                                            crate::bridge::display_track(
+                                                project,
+                                                Some(selected_track.as_str()),
+                                            )
+                                            .and_then(
+                                                |track| {
+                                                    track
+                                                        .clips
+                                                        .values()
+                                                        .filter(|p| p.clip_id == cid)
+                                                        .map(|p| p.start_tick)
+                                                        .min()
+                                                },
+                                            )
+                                        })
+                                        .or_else(|| {
+                                            project
+                                                .tracks
+                                                .values()
+                                                .flat_map(|track| track.clips.values())
+                                                .filter(|p| p.clip_id == cid)
+                                                .map(|p| p.start_tick)
+                                                .min()
+                                        })
+                                        .unwrap_or(0)
+                                })
+                                .unwrap_or(0);
+                        let local_split_tick = split_tick.checked_sub(placement_start)?;
+                        Some(split_ops_for(project, note_id, local_split_tick))
+                    }) else {
+                        return;
+                    };
+                    let Some(ops) = split_result else {
                         report_roll_edit_rejected(
                             &ui,
                             "切分没有生效：切分点越界，没有可切分的对象",
                         );
                         return;
                     };
-                    let ops = split_ops_for(project, &view.notes[index].id, local_split_tick);
                     if ops.is_empty() {
                         report_roll_edit_rejected(
                             &ui,
@@ -32845,33 +33050,42 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                     if !double_click {
                         return;
                     }
-                    let (Some(project), Some(port), Some(index)) =
-                        (project.as_ref(), port.as_ref(), hit)
-                    else {
+                    let (Some(port), Some(index)) = (port.as_ref(), hit) else {
                         return;
                     };
                     let selected = selected_note_ulids(&ui);
-                    let ops =
-                        velocity_restore_default_ops_for(project, &view.notes[index].id, &selected);
-                    if ops.is_empty() {
-                        let resolves = view.notes[index]
-                            .id
-                            .parse::<yeban_model::EntityId>()
-                            .ok()
-                            .and_then(|id| note_identity_for(project, id));
-                        let reason = match resolves {
-                            Some((_, _, old_vel))
-                                if old_vel == yeban_model::music::DEFAULT_VELOCITY =>
-                            {
-                                "力度恢复没有生效：已是默认力度 100，没有可改动的对象"
-                            }
-                            _ => {
-                                "力度恢复没有生效：没有可改动的对象（音符身份已失效，可能已被删除）"
-                            }
-                        };
-                        report_roll_edit_rejected(&ui, reason);
+                    let note_id = view.notes[index].id.as_str();
+                    let Some(vel_plan) = port.with_project(|project| {
+                        let ops = velocity_restore_default_ops_for(project, note_id, &selected);
+                        if ops.is_empty() {
+                            let resolves = note_id
+                                .parse::<yeban_model::EntityId>()
+                                .ok()
+                                .and_then(|id| note_identity_for(project, id));
+                            let reason = match resolves {
+                                Some((_, _, old_vel))
+                                    if old_vel == yeban_model::music::DEFAULT_VELOCITY =>
+                                {
+                                    "力度恢复没有生效：已是默认力度 100，没有可改动的对象"
+                                }
+                                _ => {
+                                    "力度恢复没有生效：没有可改动的对象（音符身份已失效，可能已被删除）"
+                                }
+                            };
+                            Err(reason)
+                        } else {
+                            Ok(ops)
+                        }
+                    }) else {
                         return;
-                    }
+                    };
+                    let ops = match vel_plan {
+                        Ok(ops) => ops,
+                        Err(reason) => {
+                            report_roll_edit_rejected(&ui, reason);
+                            return;
+                        }
+                    };
                     if port
                         .commit_ops(now_ms(), "velocity: restore default", ops)
                         .is_err()
@@ -32885,7 +33099,8 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                     reproject_roll(&ui, port, width, scroll);
                 }
             }
-        });
+        },
+    );
     {
         let dispatch = Rc::clone(&dispatch);
         ui.on_clicked(move |x, y, additive| dispatch(x, y, false, additive));
@@ -32898,6 +33113,8 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
         let weak = weak_for_marquee;
         let selection = selection_for_marquee;
         let port = port_for_marquee;
+        let fallback = fallback_for_marquee;
+        let roll_cache = cache_for_marquee;
         ui.on_roll_marquee(move |x1, y1, x2, y2, additive| {
             let ui = try_upgrade_ui!(weak);
             ui.set_last_edit_surface("roll".into());
@@ -32911,14 +33128,10 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
             }
             let (x1, y1) = roll_painted_to_host(&ui, x1, y1);
             let (x2, y2) = roll_painted_to_host(&ui, x2, y2);
-            let tpp = crate::bridge::clamp_ticks_per_pixel(
-                u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
-            );
-            let Some(Ok(view)) = port.as_ref().and_then(|port| {
-                port.with_project(|project| ViewState::from_project_with_zoom(project, tpp))
-            }) else {
+            if port.as_ref().is_none_or(|p| !p.has_project()) {
                 return;
-            };
+            }
+            let view = cached_roll_view(&ui, port.as_ref(), &fallback, &roll_cache);
             let scroll = ui.get_roll_scroll_x();
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             let scope = roll_scope(&ui, &view);
@@ -33290,23 +33503,12 @@ fn clear_note_drag(ui: &MainWindow) {
 /// 指针按下：判断这一按**是不是**移动音符（工具门 + 命中），是则**接管**并记下起点。
 fn begin_note_drag(
     ui: &MainWindow,
-    fallback_view: &ViewState,
+    fallback_view: &Rc<ViewState>,
     port: Option<&Rc<UndoPort>>,
+    roll_cache: &RollViewCache,
     x: f32,
     y: f32,
 ) -> bool {
-    let width = slint::ComponentHandle::window(ui).size().width as f32;
-    let scroll = ui.get_roll_scroll_x();
-    let (x, y) = roll_painted_to_host(ui, x, y);
-    let tpp = crate::bridge::clamp_ticks_per_pixel(
-        u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
-    );
-    let fresh = port
-        .and_then(|port| {
-            port.with_project(|project| ViewState::from_project_with_zoom(project, tpp).ok())
-        })
-        .flatten();
-    let view: &ViewState = fresh.as_ref().unwrap_or(fallback_view);
     let tool = some_or_return!(
         u8::try_from(ui.get_active_tool())
             .ok()
@@ -33319,7 +33521,11 @@ fn begin_note_drag(
     ) {
         return false;
     }
-    let scope = roll_scope(ui, view);
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let scroll = ui.get_roll_scroll_x();
+    let (x, y) = roll_painted_to_host(ui, x, y);
+    let view = cached_roll_view(ui, port, fallback_view, roll_cache);
+    let scope = roll_scope(ui, &view);
     let index = some_or_return!(
         view.hit_test_visible_scoped_with_base(
             scroll,
@@ -33546,15 +33752,12 @@ fn clear_velocity_drag(ui: &MainWindow) {
 /// 指针按下：判断这一按**是不是**拖力度柱（工具门 + 柱命中），是则**接管**并写下草稿起点。
 fn begin_velocity_drag(
     ui: &MainWindow,
-    fallback_view: &ViewState,
+    fallback_view: &Rc<ViewState>,
     port: Option<&Rc<UndoPort>>,
+    roll_cache: &RollViewCache,
     x: f32,
     y: f32,
 ) -> bool {
-    let fresh = port
-        .and_then(|port| port.with_project(|project| ViewState::from_project(project).ok()))
-        .flatten();
-    let view: &ViewState = fresh.as_ref().unwrap_or(fallback_view);
     let tool = some_or_return!(
         u8::try_from(ui.get_active_tool())
             .ok()
@@ -33564,7 +33767,8 @@ fn begin_velocity_drag(
     if tool.drag() != crate::input::ToolDrag::AdjustVelocity {
         return false;
     }
-    let index = some_or_return!(velocity_bar_at(ui, view, x, y), false);
+    let view = cached_roll_view(ui, port, fallback_view, roll_cache);
+    let index = some_or_return!(velocity_bar_at(ui, &view, x, y), false);
     let note = &view.notes[index];
     ui.set_note_drag_ulid(note.id.as_str().into());
     ui.set_note_drag_preview_velocity(note.velocity_normalized);
@@ -33933,17 +34137,19 @@ fn install_roll_note_drag(
     ui: &MainWindow,
     fallback_view: Rc<ViewState>,
     port: Option<Rc<UndoPort>>,
+    roll_cache: RollViewCache,
 ) {
     let weak = ui.as_weak();
     ui.on_note_drag_grab({
         let weak = weak.clone();
         let view = Rc::clone(&fallback_view);
         let port = port.clone();
+        let roll_cache = Rc::clone(&roll_cache);
         move |x, y, lane_top| {
             let ui = upgrade_ui!(weak, false);
             ui.set_roll_velocity_lane_top(lane_top);
-            begin_note_drag(&ui, &view, port.as_ref(), x, y)
-                || begin_velocity_drag(&ui, &view, port.as_ref(), x, y)
+            begin_note_drag(&ui, &view, port.as_ref(), &roll_cache, x, y)
+                || begin_velocity_drag(&ui, &view, port.as_ref(), &roll_cache, x, y)
                 || begin_sweep_drag(&ui, port.as_ref(), x, y)
         }
     });
@@ -37949,18 +38155,50 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         let ui = upgrade_ui!(weak);
         cancel_clip_trim(&ui);
     });
-    on_ui!(ui, on_clip_ulid_at, weak, port, move |x: f32,
-                                                  y: f32|
-          -> SharedString {
-        let ui = try_upgrade_ui!(weak, SharedString::default());
-        let Some(Ok(view)) = port.with_project(|project| project_with_view_state(project, &ui))
-        else {
-            return SharedString::default();
-        };
-        let hits = clip_marquee_hits(&view, x - 0.5, y - 0.5, x + 0.5, y + 0.5);
-        hits.first()
-            .map(|id| SharedString::from(id.as_str()))
-            .unwrap_or_default()
+    #[allow(clippy::type_complexity)]
+    let clip_hit_cache: Rc<
+        RefCell<
+            Option<(
+                Option<String>,
+                u64,
+                TrackHeightLayout,
+                std::collections::HashSet<String>,
+                Rc<ViewState>,
+            )>,
+        >,
+    > = Rc::new(RefCell::new(None));
+    ui.on_clip_ulid_at({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        let clip_hit_cache = Rc::clone(&clip_hit_cache);
+        move |x: f32, y: f32| -> SharedString {
+            let ui = try_upgrade_ui!(weak, SharedString::default());
+            let key = port.revision_key();
+            let tpp = roll_ticks_per_pixel(&ui);
+            let layout = track_height_layout(&ui);
+            let folded = automation_folded_element_ids(&ui);
+            let view = if let Some((ck, ct, cl, cf, v)) = clip_hit_cache.borrow().as_ref()
+                && *ck == key
+                && *ct == tpp
+                && *cl == layout
+                && *cf == folded
+            {
+                Rc::clone(v)
+            } else {
+                let Some(Ok(fresh)) =
+                    port.with_project(|project| project_with_view_state(project, &ui))
+                else {
+                    return SharedString::default();
+                };
+                let fresh = Rc::new(fresh);
+                *clip_hit_cache.borrow_mut() = Some((key, tpp, layout, folded, Rc::clone(&fresh)));
+                fresh
+            };
+            let hits = clip_marquee_hits(&view, x - 0.5, y - 0.5, x + 0.5, y + 0.5);
+            hits.first()
+                .map(|id| SharedString::from(id.as_str()))
+                .unwrap_or_default()
+        }
     });
 }
 
@@ -38771,7 +39009,12 @@ pub fn build_main_window_with_console_tab(
     let initial_width = viewport_width_or_fallback(&ui, scene.viewport_width as f32);
     apply_view(&ui, view, initial_width, 0.0);
     let view_snapshot = std::rc::Rc::new(view.clone());
-    install_roll_click(&ui, std::rc::Rc::clone(&view_snapshot), None);
+    install_roll_click(
+        &ui,
+        std::rc::Rc::clone(&view_snapshot),
+        None,
+        Rc::new(RefCell::new(None)),
+    );
     install_roll_scroll(&ui, view_snapshot, None);
     install_window_height_signal(&ui);
     wire_ui_only_fallbacks(&ui);
@@ -43263,10 +43506,6 @@ fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
 }
 
 fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
-    let mut note_counts: std::collections::BTreeMap<&str, i32> = std::collections::BTreeMap::new();
-    for note in &view.notes {
-        *note_counts.entry(note.clip_id.as_str()).or_insert(0) += 1;
-    }
     view.clips
         .iter()
         .map(|clip| {
@@ -43284,7 +43523,7 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
             let note_count = if is_audio {
                 0
             } else {
-                *note_counts.get(clip.clip_id.as_str()).unwrap_or(&0)
+                i32::try_from(clip.note_count).unwrap_or(i32::MAX)
             };
             TimelineBlockData {
                 track_id,

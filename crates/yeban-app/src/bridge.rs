@@ -1453,6 +1453,8 @@ pub struct ClipView {
     pub loop_start_tick: u64,
     /// 循环终点 tick（未启用时仍如实带出配置值）。
     pub loop_end_tick: u64,
+    /// MIDI 片段池条目的音符总数（音频片段为 0；投影期 O(1) 写入，免去 `apply_view` 遍历全工程音符）。
+    pub note_count: usize,
 }
 
 /// 视图里的一个曲式段落（`SectionV3`）。
@@ -5547,10 +5549,6 @@ pub struct ViewState {
     note_block_max_right: Vec<f32>,
     /// `note_block_max_right` 的单调非减前缀最大值，供二分直接定位首个可能相交的块。
     note_block_prefix_max: Vec<f32>,
-    /// 片段池里全部 MIDI 音符的身份（片段序 → 音符身份序，去重保序）。
-    pub note_ulids: Vec<String>,
-    /// 与 [`Self::note_ulids`] **逐个对齐**的音符力度（0.0–1.0 归一化）。
-    pub note_velocities: Vec<f32>,
     /// ⭐ T-FIX-1442：逐小节边界 tick 序列（含 0），模型层
     pub bar_ticks: Vec<u64>,
     /// 标尺的小节线 x 位置（逻辑像素），至少 [`MIN_BAR_COUNT`] 条。
@@ -5885,20 +5883,26 @@ impl ViewState {
                     .or_insert(placement.start_tick);
             }
         }
-        let total_notes: usize = project
-            .clip_pool
-            .values()
-            .filter_map(|entry| entry.content.notes())
-            .map(BTreeMap::len)
-            .sum();
+        let mut total_notes = 0usize;
+        let mut midi_clip_count = 0usize;
+        for entry in project.clip_pool.values() {
+            if let Some(entry_notes) = entry.content.notes() {
+                midi_clip_count += 1;
+                total_notes += entry_notes.len();
+            }
+        }
         let mut notes: Vec<NoteView> = Vec::with_capacity(total_notes);
-        let mut seen: HashSet<EntityId> = HashSet::with_capacity(total_notes);
+        let mut seen: HashSet<EntityId> = if midi_clip_count > 1 {
+            HashSet::with_capacity(total_notes)
+        } else {
+            HashSet::new()
+        };
         for entry in project.clip_pool.values() {
             let entry_notes = some_or_continue!(entry.content.notes());
             let placement_start_tick = clip_start_ticks.get(&entry.id).copied().unwrap_or(0);
             let clip_id_str = entry.id.to_canonical_string();
             for note in entry_notes.values() {
-                if !seen.insert(note.id) {
+                if midi_clip_count > 1 && !seen.insert(note.id) {
                     continue;
                 }
                 let index = notes.len();
@@ -5911,8 +5915,6 @@ impl ViewState {
                 )?);
             }
         }
-        let note_ulids: Vec<String> = notes.iter().map(|note| note.id.clone()).collect();
-        let note_velocities: Vec<f32> = notes.iter().map(|note| note.velocity_normalized).collect();
 
         let mut end_tick = 0_u64;
         for clip in &clips {
@@ -6051,8 +6053,6 @@ impl ViewState {
             note_block_max_right,
             note_block_prefix_max,
             notes,
-            note_ulids,
-            note_velocities,
             bar_ticks: bar_tick_boundaries,
             bar_positions,
             automation_lanes: crate::automation::project_lanes_with_rows_folded(
@@ -6967,7 +6967,7 @@ impl ViewState {
 
     view_col!("音符的音高车道索引（0 = 最上面一条）。"; note_rows => i32; notes | note | note.row);
 
-    view_col!("与 [`Self::note_ulids`] 对齐的微时值标记（T-FIX-675：卷帘标记面）。"; note_has_micro_timing => bool; notes | note | note.has_micro_timing);
+    view_col!("与 [`Self::notes`] 对齐的微时值标记（T-FIX-675：卷帘标记面）。"; note_has_micro_timing => bool; notes | note | note.has_micro_timing);
 
     view_col!("非主总线轨道的色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。"; track_colors => RgbColor; tracks | track | track.color_rgb);
 
@@ -7518,12 +7518,12 @@ fn clip_view(
     let x_end = x_end + dx;
     let entry = project.clip_pool.get(&placement.clip_id);
     let clip_name = entry.map_or_else(String::new, |entry| entry.name.clone());
-    let (content, asset_hash, gain_db) = match entry.map(|entry| &entry.content) {
-        Some(ClipContent::Midi { .. }) => ("midi", None, None),
+    let (content, asset_hash, gain_db, note_count) = match entry.map(|entry| &entry.content) {
+        Some(ClipContent::Midi { notes }) => ("midi", None, None, notes.len()),
         Some(ClipContent::Audio { asset, gain_db, .. }) => {
-            ("audio", Some(asset.to_string()), Some(*gain_db))
+            ("audio", Some(asset.to_string()), Some(*gain_db), 0)
         }
-        None => ("unknown", None, None),
+        None => ("unknown", None, None, 0),
     };
     let label = if clip_name.is_empty() {
         "未命名片段".to_owned()
@@ -7579,6 +7579,7 @@ fn clip_view(
         loop_enabled,
         loop_start_tick,
         loop_end_tick,
+        note_count,
     })
 }
 
