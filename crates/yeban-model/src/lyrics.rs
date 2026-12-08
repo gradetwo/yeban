@@ -135,27 +135,19 @@ pub const LYRIC_LINE_GAP_TICKS: u64 = PPQ;
 pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>, ModelError> {
     let mut derived: Vec<LyricLine> = Vec::new();
     for track_id in project.display_track_ids() {
-        let Some(track) = project.tracks.get(&track_id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&track_id));
         let mut placements: Vec<&crate::project::ClipPlacement> = track.clips.values().collect();
         placements.sort_by_key(|placement| (placement.start_tick, placement.id));
         for placement in placements {
             if placement.muted {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
-            let Some(notes) = entry.content.notes() else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+            let notes = some_or_continue!(entry.content.notes());
             // 一次出现：(绝对 tick, 终点 tick, 音节文本, 音符 id)。
             let mut occurrences: Vec<(u64, u64, String, crate::ids::EntityId)> = Vec::new();
             for note in notes.values() {
-                let Some(raw) = &note.syllable else {
-                    continue;
-                };
+                let raw = some_or_continue!(&note.syllable);
                 let text = raw.trim();
                 if text.is_empty() {
                     continue;
@@ -407,12 +399,13 @@ pub fn parse_lrc(
         let mut stamps: Vec<f64> = Vec::new();
         let mut saw_tag = false;
         while let Some(stripped) = rest.strip_prefix('[') {
-            let Some(close) = stripped.find(']') else {
-                return Err(LyricParseError::BadTimestamp {
+            let close = some_or_return!(
+                stripped.find(']'),
+                Err(LyricParseError::BadTimestamp {
                     line: line_no,
                     text: raw.to_owned(),
-                });
-            };
+                })
+            );
             let tag = &stripped[..close];
             saw_tag = true;
             rest = stripped[close + 1..].trim_start();
