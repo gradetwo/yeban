@@ -4,7 +4,7 @@
 
 > 返工说明（T-FIX-2004616）：原 T-FIX-142 补丁（`a2c5b3ec1`，2026-11-23）从未进入 main。
 > 本单在当前尖端重新普查，只做派单简报所列 12 个文件：其中 4 处降级用例已改名登记，
-> 其余 11 个文件在尖端均无降级标记：其中 8 个已恢复为真实行为断言、活窗口测试或真实二进制测试，`automation_labels_follow_playhead.rs`、`clip_drag.rs`、`clip_duration.rs` 3 个本无降级标记（见下表）。
+> 其余 11 个文件在尖端均无降级标记：其中 7 个已恢复为真实行为断言、活窗口测试或真实二进制测试；`automation_labels_follow_playhead.rs`、`clip_drag.rs`、`clip_duration.rs` 3 个本无降级标记；`src/automation.rs` 的两处则一真一契约 —— `registry_carries_one_element_per_lane` 是真实模型断言，`lane_element_ids_match_the_slint_template` 是守活文件 `ui/arrangement.slint` 的契约断言（**非**行为断言，见下表）。
 > 测试文件范围（含 `src/test_port_adapter.rs`）仍有 417 处 `新 UI 重构` 标记在 80 个文件，超出本单范围，不在本清单内
 > 逐条登记—— 扩大范围时重跑普查并更新本文件，不要手改数字。
 
@@ -38,14 +38,16 @@
 | `cli_contract.rs` | 0 | 测试已恢复为真实二进制断言 | — |
 | `clip_drag.rs` | 0 | 无降级标记 | — |
 | `clip_duration.rs` | 0 | 无降级标记 | — |
-| `src/automation.rs`（`mod tests`） | 0 | 两处泳道测试已被 T-FIX-403 修成活文件断言 | — |
+| `src/automation.rs`（`mod tests`） | 0 | 拆分：`registry_carries_one_element_per_lane` 为真实模型断言；`lane_element_ids_match_the_slint_template` 为守活文件 `ui/arrangement.slint` 的契约断言（非行为断言） | — |
 
 ## 故意未改名的测试（本单范围内）
 
-- `automation.rs:2201` `registry_carries_one_element_per_lane`、`automation.rs:2432`
-  `lane_element_ids_match_the_slint_template`：T-FIX-403（`bd9ee720f`）已按活文件
-  `ui/arrangement.slint` 重做，原改名理由（“守的是死文件”）已不成立；改名等于把已修复的
-  活断言错标为降级。
+- `automation.rs` 的 `registry_carries_one_element_per_lane`：真实模型断言（读
+  `ElementRegistry` / `ViewState`，不读 `.slint` 源码），不改名。
+- `automation.rs` 的 `lane_element_ids_match_the_slint_template`：守**活文件**
+  `ui/arrangement.slint` 的契约断言（`read_to_string` + `contains`，非行为断言）。
+  T-FIX-403（`bd9ee720f`）已把旧死文件针改为活文件针，原改名理由（“守的是死文件”）
+  不成立；但它仍不是真实行为断言，不应并入“已恢复为真实行为断言”的 7 个文件。
 - `a11y_screen_reader.rs:350`
   `the_modal_adds_and_removes_its_addressable_surface_on_a_live_window`：T-FIX-909
   （`81424856b`）的活窗口测试，取代了原源码声明测试；原测试本身已不存在，无物可改名。
