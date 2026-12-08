@@ -167,7 +167,24 @@ fn main() -> ExitCode {
         return cli::finish(yeban_app::ui_mcp_serve::run(&options));
     }
     if options.headless_idle {
-        cli::finish(yeban_app::headless_idle::run(&options))
+        // Windows 主线程栈默认 1 MiB，构造 Slint 控件树会溢出（Linux 8 MiB 不溢）；
+        // 在大栈线程上跑，panic 响亮转成 Ui 错误，不静默。
+        let owned = options.clone();
+        let spawned = std::thread::Builder::new()
+            .name("headless-idle".to_owned())
+            .stack_size(64 * 1024 * 1024)
+            .spawn(move || yeban_app::headless_idle::run(&owned));
+        let result = match spawned {
+            Ok(handle) => handle.join().unwrap_or_else(|_| {
+                Err(cli::CliError::Ui {
+                    detail: "headless-idle 线程 panic".to_owned(),
+                })
+            }),
+            Err(error) => Err(cli::CliError::Ui {
+                detail: format!("headless-idle 线程启动失败: {error}"),
+            }),
+        };
+        cli::finish(result)
     } else if options.wants_gui() {
         cli::finish(run_gui(&options, process_started))
     } else {
