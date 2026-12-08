@@ -10,9 +10,9 @@
 | 文件 | 触发 | 用途 |
 | :--- | :--- | :--- |
 | `.github/workflows/ci.yml` | **自动**：`push` 到 `main` / `line/**`；`pull_request` 到 `main`；另加 `workflow_dispatch` | 主门禁：计划 → 格式/红线/schema → MCP stdio 端到端复跑（`e2e`，仅 `contains(crates,'yeban-mcp')`）→ 受影响 crate 的 clippy+test → 锁文件 → cargo-deny；`windows` / `macos` 另含分支前置与八个 crate（mcp/model/dsp/render/decode/app/sfz/engine） |
-| `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁）；另加 **自动**：每日 03:17 UTC（`cron: '17 3 * * *'`）定时跑 `inventory` 档 | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`fuzz`、`arm`、`windows`、`determinism`、`pending`、`goldens`、`fps`（共 10 档） |
+| `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁）；另加 **自动**：每日 03:17 UTC（`cron: '17 3 * * *'`）定时跑 `inventory` 档 | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`fuzz`、`arm`、`goldens`、`fps`（共 7 档） |
 | `.github/workflows/nightly.yml` | **自动**：`push` 到 `main` 且非纯文档变更（`paths-ignore: **/*.md`）；另加 `workflow_dispatch`；**无定时 schedule** | `main` 变更后打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
-| `.github/workflows/release.yml` | **自动**：`push` 标签 `v*` / `v[0-9]*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ 默认自动公开发布（tag push 时 `DRAFT=false`；`workflow_dispatch` 的 `draft` 缺省也是 `false`），只有显式勾选 `draft` 才先建 draft Release、由负责人复核后手动 publish |
+| `.github/workflows/release.yml` | **自动**：`push` 标签 `v*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ 默认自动公开发布（tag push 时 `DRAFT=false`；`workflow_dispatch` 的 `draft` 缺省也是 `false`），只有显式勾选 `draft` 才先建 draft Release、由负责人复核后手动 publish |
 | `.github/workflows/docs-manual.yml` | **自动**：`push` / `pull_request` 命中 `docs/manual-latex/**`、`scripts/gates/check_manual_*.py` 或本文件自身；另加 `workflow_dispatch`（可选 `check_links`，默认开） | 手册门禁：XeLaTeX 编 5 卷 × 8 语 = 40 个构建目标（8 语是当前默认发布子集；fr 源码存在但默认 LANGS 未含 fr；缺字须为 0）→ 手册质量门禁（外链可达、术语表；截图/帮助映射默认只报告，`--strict-screenshots` / `--strict-help-map` 才阻断） |
 | `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website`；另加 `workflow_dispatch`（可选 ref） | 官网 `yeban.wangda.today`（`website` 分支）：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers；`main` 上的同名文件只有 `check` 与 `deploy`，`visual` job 只在 `website` 分支那份里 |
 
@@ -31,10 +31,9 @@
 #   gate = inventory      只渲染门禁清单表（最快，用来确认哪些还没接线）
 #   gate = all-features   全 feature 组合 clippy（能拦住 feature 门后的编译错误）
 #   gate = bench          基准目标编译 + 运行（若有）
-#   gate = determinism    仍是占位 job，未真正执行 L1/L2；MUST-GATE-002/003 已在 gate-status.md 记为已接线
 ```
 
-定时档无需人手派发：`gates-manual.yml` 配了 `schedule`（`cron: '17 3 * * *'`），每天 03:17 UTC 自动触发一次；该触发**只跑 `inventory` 档**（`if: inputs.gate == 'inventory' || github.event_name == 'schedule'`），用来把「记得派发门禁清单」变成机器的事。`all-features` / `bench` / `determinism` 等重档仍需人手在 `workflow_dispatch` 里选择，`schedule` 不会跑到它们。
+定时档无需人手派发：`gates-manual.yml` 配了 `schedule`（`cron: '17 3 * * *'`），每天 03:17 UTC 自动触发一次；该触发**只跑 `inventory` 档**（`if: inputs.gate == 'inventory' || github.event_name == 'schedule'`），用来把「记得派发门禁清单」变成机器的事。`all-features` / `bench` 等重档仍需人手在 `workflow_dispatch` 里选择，`schedule` 不会跑到它们。
 
 ---
 
@@ -213,7 +212,7 @@ PENDING。`BASELINE-003` 按 `docs/ledger/gate-status.md` 行内 **2026-10-11 �
    不只看总结果；必要时用 `python3 scripts/dev/changed-crates.py --base <A> --head <B>` 复核 `plan` 的理由。
 2. **合并 commit 的判决要单独取**：merge commit 常只改受版本控制的文件而 `plan` 未命中 crate ⇒
    被合并的代码可能**从未被编译过**。落地一条线之后，务必确认"**该 tip 上真的跑过 code 腿**"；
-   必要时像 D46 那次一样派发手动档（`gh workflow run gates-manual.yml -f gate=windows`）取真判决。
+   Windows 平台分支已由 `ci.yml` 的 `windows` 腿自动覆盖（原手动档为其子集，已删除）。
 3. **"没判定" ≠ "判失败"**：门禁与脚本的退出码必须是三态（0 通过 / 1 失败 / **2 无法判定**），
    并把 2 显式判红而不是当成通过（`fetch-samples.py`、`audit-upstream-paths.py`、`check_release_defaults.sh` 都是这么写的）。
 4. **缓存别落进仓库**：`gh run view --log` 会在 `XDG_CACHE_HOME` 下落 `gh/run-log-*.zip`；
