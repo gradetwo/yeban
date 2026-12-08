@@ -3834,6 +3834,7 @@ impl EngineRuntime {
     #[must_use]
     pub fn stats(&self) -> EngineStats {
         let retire = self.snapshot.retire_accounting();
+        let synth_stats = self.synth.stats_summary();
         EngineStats {
             quanta: self.quanta,
             events_applied: self.events_applied,
@@ -3853,11 +3854,11 @@ impl EngineRuntime {
             rendered_samples: self.synth.position(),
             scheduled_notes: self.armed_scheduled_notes,
             note_schedule_drops: self.armed_note_schedule_drops,
-            voice_steals: self.synth.voice_steals(),
+            voice_steals: synth_stats.voice_steals,
             track_drops: self.synth.track_drops(),
             notes_triggered: self.synth.notes_triggered(),
-            poly_notes_triggered: self.synth.poly_notes_triggered(),
-            poly_active_voices: self.synth.poly_active_voices(),
+            poly_notes_triggered: synth_stats.poly_notes_triggered,
+            poly_active_voices: synth_stats.poly_active_voices,
             limiter_gain_reductions: self.limiter_gain_reductions,
             limiter_max_reduction: self.limiter_max_reduction,
             limiter_current_reduction: self.limiter_current_reduction,
@@ -3919,11 +3920,11 @@ impl EngineRuntime {
             callback_time_budget_ns: self.callback_time.budget_ns,
             metronome_clicks: self.metronome.clicks(),
             drum_hits: self.synth.drum_hits(),
-            drum_triggers: self.synth.drum_triggers(),
-            drum_voice_steals: self.synth.drum_voice_steals(),
-            drum_hat_chokes: self.synth.drum_hat_chokes(),
-            drum_sounding_slot_frames: self.synth.drum_sounding_slot_frames(),
-            drum_active_slots: self.synth.drum_active_slots(),
+            drum_triggers: synth_stats.drum_triggers,
+            drum_voice_steals: synth_stats.drum_voice_steals,
+            drum_hat_chokes: synth_stats.drum_hat_chokes,
+            drum_sounding_slot_frames: synth_stats.drum_sounding_slot_frames,
+            drum_active_slots: synth_stats.drum_active_slots,
             quanta_per_second: self.armed_quanta_per_second,
             transport_state: self.transport.state(),
             position_ticks: self.transport.position_ticks(),

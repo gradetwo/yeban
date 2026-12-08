@@ -47,32 +47,34 @@ pub fn measure_export(
     let window = 2048usize;
     let hop = 1024usize;
     let mut deviations: Vec<f32> = Vec::new();
-    let mut scratch = FftScratch::new((window * 2).next_power_of_two());
     let mut total_frames = 0usize;
     let mut voiced_frames = 0usize;
-    for note in notes {
-        let start = (note.start_content_sec * f64::from(sample_rate)) as usize;
-        let end = (note.end_content_sec * f64::from(sample_rate)) as usize;
-        if end <= start || start >= samples.len() {
-            continue;
-        }
-        let end = end.min(samples.len());
-        let target_freq = midi_to_freq(note.target_midi);
-        let mut frame_start = start;
-        while frame_start + window <= end {
-            total_frames += 1;
-            if let Some(f0) = estimate_f0_with_scratch(
-                &samples[frame_start..frame_start + window],
-                sample_rate,
-                &mut scratch,
-            ) {
-                voiced_frames += 1;
-                let cents = 1200.0 * (f0 / target_freq).log2();
-                deviations.push(cents);
+    F0_FFT_PLAN.with(|cell| {
+        let mut plan = cell.borrow_mut();
+        for note in notes {
+            let start = (note.start_content_sec * f64::from(sample_rate)) as usize;
+            let end = (note.end_content_sec * f64::from(sample_rate)) as usize;
+            if end <= start || start >= samples.len() {
+                continue;
             }
-            frame_start += hop;
+            let end = end.min(samples.len());
+            let target_freq = midi_to_freq(note.target_midi);
+            let mut frame_start = start;
+            while frame_start + window <= end {
+                total_frames += 1;
+                if let Some(f0) = estimate_f0_with_plan(
+                    &samples[frame_start..frame_start + window],
+                    sample_rate,
+                    &mut plan,
+                ) {
+                    voiced_frames += 1;
+                    let cents = 1200.0 * (f0 / target_freq).log2();
+                    deviations.push(cents);
+                }
+                frame_start += hop;
+            }
         }
-    }
+    });
     let detection_rate = if total_frames == 0 {
         0.0
     } else {
@@ -129,94 +131,251 @@ pub fn midi_to_freq(midi: f32) -> f32 {
     440.0 * 2f32.powf((midi - 69.0) / 12.0)
 }
 
-/// 可复用的基 2 FFT 临时缓冲（避免逐帧堆分配，将自相关从 O(N·L) 降至 O(N log N)）。
-struct FftScratch {
+/// 可复用的实输入 N/2 复 FFT 计划与缓冲（预计算位反转表与旋转因子表，零逐帧分配）。
+struct RealFftPlan {
+    n: usize,
+    m: usize,
+    bitrev: Vec<usize>,
+    /// 逐级前向旋转因子（按 stage 顺序平铺：长度 `m - 1`）。
+    tw_re: Vec<f64>,
+    tw_im: Vec<f64>,
+    /// 实输入解包 / 打包旋转因子 `cos(2πk/N), sin(2πk/N)`（`k = 0..m`）。
+    pack_cos: Vec<f64>,
+    pack_sin: Vec<f64>,
     re: Vec<f64>,
     im: Vec<f64>,
+    power: Vec<f64>,
 }
 
-impl FftScratch {
+impl RealFftPlan {
     fn new(n: usize) -> Self {
-        Self {
-            re: vec![0.0; n],
-            im: vec![0.0; n],
-        }
+        let mut plan = Self {
+            n: 0,
+            m: 0,
+            bitrev: Vec::new(),
+            tw_re: Vec::new(),
+            tw_im: Vec::new(),
+            pack_cos: Vec::new(),
+            pack_sin: Vec::new(),
+            re: Vec::new(),
+            im: Vec::new(),
+            power: Vec::new(),
+        };
+        plan.ensure(n);
+        plan
     }
 
     fn ensure(&mut self, n: usize) {
-        if self.re.len() != n {
-            self.re.resize(n, 0.0);
-            self.im.resize(n, 0.0);
+        let n = n.max(4).next_power_of_two();
+        if self.n == n {
+            return;
         }
-    }
-}
-
-fn fft_radix2(re: &mut [f64], im: &mut [f64], inverse: bool) {
-    let n = re.len();
-    let mut j = 0usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
+        let m = n / 2;
+        self.n = n;
+        self.m = m;
+        self.bitrev.clear();
+        self.bitrev.resize(m, 0);
+        let bits = m.trailing_zeros();
+        for (i, slot) in self.bitrev.iter_mut().enumerate() {
+            *slot = i.reverse_bits() >> (usize::BITS - bits);
         }
-        j |= bit;
-        if i < j {
-            re.swap(i, j);
-            im.swap(i, j);
-        }
-    }
-    let sign = if inverse { 1.0 } else { -1.0 };
-    let mut half = 1usize;
-    while half < n {
-        let span = half * 2;
-        let angle = sign * std::f64::consts::TAU / span as f64;
-        let (w_step_re, w_step_im) = (angle.cos(), angle.sin());
-        let mut base = 0usize;
-        while base < n {
-            let (mut wr, mut wi) = (1.0f64, 0.0f64);
+        self.tw_re.clear();
+        self.tw_im.clear();
+        self.tw_re.reserve(m);
+        self.tw_im.reserve(m);
+        let mut half = 1usize;
+        while half < m {
+            let span = half * 2;
+            let step = std::f64::consts::TAU / span as f64;
             for k in 0..half {
-                let idx_a = base + k;
-                let idx_b = idx_a + half;
-                let (ar, ai) = (re[idx_a], im[idx_a]);
-                let (br, bi) = (re[idx_b], im[idx_b]);
-                let (vr, vi) = (br * wr - bi * wi, br * wi + bi * wr);
-                re[idx_a] = ar + vr;
-                im[idx_a] = ai + vi;
-                re[idx_b] = ar - vr;
-                im[idx_b] = ai - vi;
-                let next_wr = wr * w_step_re - wi * w_step_im;
-                wi = wr * w_step_im + wi * w_step_re;
-                wr = next_wr;
+                let angle = -step * k as f64;
+                self.tw_re.push(angle.cos());
+                self.tw_im.push(angle.sin());
             }
-            base += span;
+            half = span;
         }
-        half = span;
+        self.pack_cos.clear();
+        self.pack_sin.clear();
+        self.pack_cos.reserve(m);
+        self.pack_sin.reserve(m);
+        let pack_step = std::f64::consts::TAU / n as f64;
+        for k in 0..m {
+            let angle = pack_step * k as f64;
+            self.pack_cos.push(angle.cos());
+            self.pack_sin.push(angle.sin());
+        }
+        self.re.resize(m, 0.0);
+        self.im.resize(m, 0.0);
+        self.power.resize(m + 1, 0.0);
     }
-    if inverse {
-        let scale = 1.0 / n as f64;
-        for v in re.iter_mut() {
-            *v *= scale;
+
+    /// 长度 `m` 的基 2 复 FFT（使用预计算位反转与旋转因子表，SIMD 友好）。
+    fn fft_complex(&mut self, inverse: bool) {
+        let m = self.m;
+        for (i, &j) in self.bitrev.iter().enumerate() {
+            if i < j {
+                self.re.swap(i, j);
+                self.im.swap(i, j);
+            }
         }
-        for v in im.iter_mut() {
-            *v *= scale;
+        let mut tw_offset = 0usize;
+        let mut half = 1usize;
+        while half < m {
+            let span = half * 2;
+            let tw_re = &self.tw_re[tw_offset..tw_offset + half];
+            let tw_im = &self.tw_im[tw_offset..tw_offset + half];
+            let mut base = 0usize;
+            if inverse {
+                while base < m {
+                    let (a_re, b_re) = self.re[base..base + span].split_at_mut(half);
+                    let (a_im, b_im) = self.im[base..base + span].split_at_mut(half);
+                    for k in 0..half {
+                        let wr = tw_re[k];
+                        let wi = -tw_im[k];
+                        let (ar, ai) = (a_re[k], a_im[k]);
+                        let (br, bi) = (b_re[k], b_im[k]);
+                        let vr = br * wr - bi * wi;
+                        let vi = br * wi + bi * wr;
+                        a_re[k] = ar + vr;
+                        a_im[k] = ai + vi;
+                        b_re[k] = ar - vr;
+                        b_im[k] = ai - vi;
+                    }
+                    base += span;
+                }
+            } else {
+                while base < m {
+                    let (a_re, b_re) = self.re[base..base + span].split_at_mut(half);
+                    let (a_im, b_im) = self.im[base..base + span].split_at_mut(half);
+                    for k in 0..half {
+                        let wr = tw_re[k];
+                        let wi = tw_im[k];
+                        let (ar, ai) = (a_re[k], a_im[k]);
+                        let (br, bi) = (b_re[k], b_im[k]);
+                        let vr = br * wr - bi * wi;
+                        let vi = br * wi + bi * wr;
+                        a_re[k] = ar + vr;
+                        a_im[k] = ai + vi;
+                        b_re[k] = ar - vr;
+                        b_im[k] = ai - vi;
+                    }
+                    base += span;
+                }
+            }
+            tw_offset += half;
+            half = span;
+        }
+        if inverse {
+            let scale = 1.0 / m as f64;
+            for v in &mut self.re[..m] {
+                *v *= scale;
+            }
+            for v in &mut self.im[..m] {
+                *v *= scale;
+            }
+        }
+    }
+
+    /// 计算实信号 `frame` 的零填充线性自相关（结果按偶/奇下标交错存在 `re[lag/2]` / `im[lag/2]`）。
+    fn autocorrelation(&mut self, frame: &[f32]) {
+        let m = self.m;
+        let pairs = frame.len() / 2;
+        for k in 0..pairs {
+            self.re[k] = f64::from(frame[2 * k]);
+            self.im[k] = f64::from(frame[2 * k + 1]);
+        }
+        if frame.len() % 2 == 1 {
+            self.re[pairs] = f64::from(frame[frame.len() - 1]);
+            self.im[pairs] = 0.0;
+            self.re[pairs + 1..m].fill(0.0);
+            self.im[pairs + 1..m].fill(0.0);
+        } else {
+            self.re[pairs..m].fill(0.0);
+            self.im[pairs..m].fill(0.0);
+        }
+
+        // 正向实 FFT（N/2 复 FFT）
+        self.fft_complex(false);
+
+        let x0 = self.re[0] + self.im[0];
+        let xm = self.re[0] - self.im[0];
+        self.power[0] = x0 * x0;
+        self.power[m] = xm * xm;
+        let half_m = m / 2;
+        for k in 1..half_m {
+            let mk = m - k;
+            let (zr1, zi1) = (self.re[k], self.im[k]);
+            let (zr2, zi2) = (self.re[mk], self.im[mk]);
+            let er = 0.5 * (zr1 + zr2);
+            let ei = 0.5 * (zi1 - zi2);
+            let or = 0.5 * (zi1 + zi2);
+            let oi = 0.5 * (zr2 - zr1);
+            let c = self.pack_cos[k];
+            let s = self.pack_sin[k];
+            // W_N^k * O = (c - i s) * (or + i oi) = (c*or + s*oi) + i*(c*oi - s*or)
+            let tr = c * or + s * oi;
+            let ti = c * oi - s * or;
+            let xr1 = er + tr;
+            let xi1 = ei + ti;
+            let xr2 = er - tr;
+            let xi2 = ei - ti;
+            self.power[k] = xr1 * xr1 + xi1 * xi1;
+            self.power[mk] = xr2 * xr2 + xi2 * xi2;
+        }
+        {
+            let (zr, zi) = (self.re[half_m], self.im[half_m]);
+            self.power[half_m] = zr * zr + zi * zi;
+        }
+
+        // 逆向实偶 FFT（功率谱纯实且偶对称，打包成 N/2 复逆 FFT）
+        self.re[0] = 0.5 * (self.power[0] + self.power[m]);
+        self.im[0] = 0.5 * (self.power[0] - self.power[m]);
+        for k in 1..half_m {
+            let mk = m - k;
+            let pk = self.power[k];
+            let pmk = self.power[mk];
+            let sum = 0.5 * (pk + pmk);
+            let diff = 0.5 * (pk - pmk);
+            let c = self.pack_cos[k];
+            let s = self.pack_sin[k];
+            // W[k] = sum + i * diff * (c + i s) = (sum - diff * s) + i * (diff * c)
+            self.re[k] = sum - diff * s;
+            self.im[k] = diff * c;
+            // W[M-k] = sum + diff * s + i * (diff * c)
+            self.re[mk] = sum + diff * s;
+            self.im[mk] = diff * c;
+        }
+        self.re[half_m] = self.power[half_m];
+        self.im[half_m] = 0.0;
+
+        self.fft_complex(true);
+    }
+
+    #[inline]
+    fn autocorr_at(&self, lag: usize) -> f64 {
+        if lag & 1 == 0 {
+            self.re[lag >> 1]
+        } else {
+            self.im[lag >> 1]
         }
     }
 }
 
-/// 自相关法估 F0（单帧，单声道 f32；基于零填充 FFT 维纳-辛钦定理，O(N log N)）。
+thread_local! {
+    static F0_FFT_PLAN: std::cell::RefCell<RealFftPlan> =
+        std::cell::RefCell::new(RealFftPlan::new(4096));
+}
+
+/// 自相关法估 F0（单帧，单声道 f32；基于实输入 N/2 复 FFT 维纳-辛钦定理，O(N log N)）。
 #[must_use]
 pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
-    let n_fft = (frame.len().saturating_mul(2)).next_power_of_two();
-    let mut scratch = FftScratch::new(n_fft);
-    estimate_f0_with_scratch(frame, sample_rate, &mut scratch)
+    F0_FFT_PLAN.with(|cell| {
+        let mut plan = cell.borrow_mut();
+        estimate_f0_with_plan(frame, sample_rate, &mut plan)
+    })
 }
 
-fn estimate_f0_with_scratch(
-    frame: &[f32],
-    sample_rate: u32,
-    scratch: &mut FftScratch,
-) -> Option<f32> {
+fn estimate_f0_with_plan(frame: &[f32], sample_rate: u32, plan: &mut RealFftPlan) -> Option<f32> {
     if frame.len() < 512 || sample_rate == 0 {
         return None;
     }
@@ -234,27 +393,15 @@ fn estimate_f0_with_scratch(
     if r0_f64 <= 0.0 {
         return None;
     }
-    let n_fft = (frame.len() * 2).next_power_of_two();
-    scratch.ensure(n_fft);
-    for (dst, &src) in scratch.re[..frame.len()].iter_mut().zip(frame.iter()) {
-        *dst = f64::from(src);
-    }
-    scratch.re[frame.len()..n_fft].fill(0.0);
-    scratch.im[..n_fft].fill(0.0);
-    fft_radix2(&mut scratch.re, &mut scratch.im, false);
-    for k in 0..n_fft {
-        let r = scratch.re[k];
-        let i = scratch.im[k];
-        scratch.re[k] = r * r + i * i;
-        scratch.im[k] = 0.0;
-    }
-    fft_radix2(&mut scratch.re, &mut scratch.im, true);
+    let n_fft = (frame.len() + max_lag).next_power_of_two();
+    plan.ensure(n_fft);
+    plan.autocorrelation(frame);
 
     let inv_r0 = 1.0 / r0_f64;
     let mut best_lag = min_lag;
     let mut best_value = f64::NEG_INFINITY;
     for lag in min_lag..=max_lag {
-        let value = scratch.re[lag] * inv_r0;
+        let value = plan.autocorr_at(lag) * inv_r0;
         if value > best_value {
             best_value = value;
             best_lag = lag;
@@ -265,13 +412,13 @@ fn estimate_f0_with_scratch(
     }
     let lag_f = {
         let r_prev = if best_lag > 0 {
-            scratch.re[best_lag - 1] * inv_r0
+            plan.autocorr_at(best_lag - 1) * inv_r0
         } else {
             0.0
         };
         let r_curr = best_value;
         let r_next = if best_lag + 1 < frame.len() {
-            scratch.re[best_lag + 1] * inv_r0
+            plan.autocorr_at(best_lag + 1) * inv_r0
         } else {
             0.0
         };

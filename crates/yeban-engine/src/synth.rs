@@ -1448,6 +1448,19 @@ impl TrackSlot {
     }
 }
 
+/// 合成器跨槽统计的一次性汇总（单趟只扫已分配槽 `0..assigned_len`，避免每量子 8 趟全表扫 1024 槽）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SynthStatsSummary {
+    pub(crate) voice_steals: u64,
+    pub(crate) poly_notes_triggered: u64,
+    pub(crate) poly_active_voices: u64,
+    pub(crate) drum_triggers: u64,
+    pub(crate) drum_voice_steals: u64,
+    pub(crate) drum_hat_chokes: u64,
+    pub(crate) drum_sounding_slot_frames: u64,
+    pub(crate) drum_active_slots: u64,
+}
+
 /// 合成器：静态预分配声部池 + 可推进的播放头（**实时侧状态的全部**）。
 pub struct SynthEngine {
     /// 波形库（构造期建好；渲染路径只读）。
@@ -1460,6 +1473,12 @@ pub struct SynthEngine {
     position: u64,
     /// **声部槽表**（容量 = 构造期传入的 `track_slots`，见 [`DEFAULT_TRACK_SLOTS`]）。
     slots: Box<[TrackSlot]>,
+    /// 已分配轨道槽的高水位（严格单调递增：`slots[i].assigned == (i < assigned_len)`）。
+    assigned_len: usize,
+    /// 与 `slots` 平行、紧凑存放的轨身份表（每项 16 字节，查槽不跨 20KB `TrackSlot` 步幅）。
+    slot_ids: Box<[EntityId]>,
+    /// 是否曾经武装或触发过任意鼓机槽（`false` 时 5 项鼓机统计恒为 0，零缓存行触碰）。
+    has_ever_armed_drum: bool,
     track_drops: u64,
     notes_triggered: u64,
     /// **每槽一台鼓机**（`line/engine-drums`）。下标与 [`Self::slots`] 同源。
@@ -1478,6 +1497,8 @@ pub struct SynthEngine {
     requested_track_slots: usize,
     /// ⭐ **lane 组槽表**（逐件处理，期 5）：与轨槽平行的一套声部/鼓机/SFZ 池，
     group_slots: Box<[TrackSlot]>,
+    /// 已绑定 lane 组槽的高水位（严格单调递增：`group_keys[i].is_some() == (i < group_assigned_len)`）。
+    group_assigned_len: usize,
     /// 每组槽一台鼓机（与 [`Self::drums`] 同一条尺寸纪律）。
     group_drums: Box<[DrumMachine<DRUM_SLOTS>]>,
     /// 每组槽的鼓机投影（`Some((轨, 参数))`；与 [`Self::drum_slots`] 同口径）。
@@ -1513,6 +1534,9 @@ impl SynthEngine {
             slots: (0..capacity)
                 .map(|_| TrackSlot::empty(sample_rate))
                 .collect(),
+            assigned_len: 0,
+            slot_ids: vec![EntityId::default(); capacity].into_boxed_slice(),
+            has_ever_armed_drum: false,
             track_drops: 0,
             notes_triggered: 0,
             drums: vec![DrumMachine::new(sample_rate); capacity].into_boxed_slice(),
@@ -1526,6 +1550,7 @@ impl SynthEngine {
             group_slots: (0..MAX_LANE_GROUP_SLOTS)
                 .map(|_| TrackSlot::empty(sample_rate))
                 .collect(),
+            group_assigned_len: 0,
             group_drums: vec![DrumMachine::new(sample_rate); MAX_LANE_GROUP_SLOTS]
                 .into_boxed_slice(),
             group_drum_slots: vec![None; MAX_LANE_GROUP_SLOTS].into_boxed_slice(),
@@ -1574,15 +1599,17 @@ impl SynthEngine {
     /// 池满时的**软窃取**次数：每次窃取都给被终止声部套上 3 ms 淡出
     #[must_use]
     pub fn voice_steals(&self) -> u64 {
-        self.slots.iter().fold(0u64, |total, slot| {
-            total.saturating_add(slot.synth.voice_steals())
-        })
+        self.slots[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, slot| {
+                total.saturating_add(slot.synth.voice_steals())
+            })
     }
 
     /// ⭐ 因 **SFZ 声部池满**（> [`SFZ_VOICES_PER_TRACK`](crate::sfz_instrument::SFZ_VOICES_PER_TRACK)
     #[must_use]
     pub fn sfz_voice_drops(&self) -> u64 {
-        self.slots
+        self.slots[..self.assigned_len]
             .iter()
             .fold(0u64, |total, slot| total.saturating_add(slot.sfz.dropped()))
     }
@@ -1590,7 +1617,7 @@ impl SynthEngine {
     /// ⭐ 因 **SFZ 声部池满**而**窃取**（换掉别人）的声部数（**累计**；各槽之和）。
     #[must_use]
     pub fn sfz_voice_steals(&self) -> u64 {
-        self.slots
+        self.slots[..self.assigned_len]
             .iter()
             .fold(0u64, |total, slot| total.saturating_add(slot.sfz.stolen()))
     }
@@ -1598,10 +1625,8 @@ impl SynthEngine {
     /// ⭐ 某轨 SFZ 声部的**瞬时**占用（**量规**：可升可降）；`None` = 引擎里没有这条轨的槽。
     #[must_use]
     pub fn sfz_active_voices(&self, track: EntityId) -> Option<usize> {
-        self.slots
-            .iter()
-            .find(|slot| slot.assigned && slot.id == track)
-            .map(|slot| slot.sfz.active_count())
+        self.reserved_slot_index(track)
+            .map(|index| self.slots[index].sfz.active_count())
     }
 
     /// ⭐ **本槽最近一次渲染里武装的音源数**（`0..=3`；`None` = 该槽还没渲染过）。
@@ -1631,12 +1656,20 @@ impl SynthEngine {
         if self.reserved_slot_index(track).is_some() {
             return;
         }
-        let free = self.slots.iter().position(|slot| !slot.assigned);
-        if let Some(index) = free {
+        if self.assigned_len < self.slots.len() {
+            let index = self.assigned_len;
             self.slots[index] = TrackSlot::empty(sample_rate);
+            self.slots[index]
+                .synth
+                .set_steal_fade_frames(self.steal_fade_frames);
+            self.slots[index]
+                .sfz
+                .set_steal_fade_frames(self.steal_fade_frames);
             self.slots[index].assigned = true;
             self.slots[index].id = track;
             self.slots[index].live_position = self.position;
+            self.slot_ids[index] = track;
+            self.assigned_len += 1;
         }
     }
 
@@ -1649,9 +1682,9 @@ impl SynthEngine {
 
     /// 按"已分配 ＋ 轨号"找槽（**不看 `present`**）：预占/预热用。
     fn reserved_slot_index(&self, track: EntityId) -> Option<usize> {
-        self.slots
+        self.slot_ids[..self.assigned_len]
             .iter()
-            .position(|slot| slot.assigned && slot.id == track)
+            .position(|&id| id == track)
     }
 
     /// ⭐ 控制线程预热某轨的 SFZ 效果总线（`ADR-0077` D5/D8）。
@@ -1664,7 +1697,7 @@ impl SynthEngine {
     /// 覆盖窃取淡出帧数（**判据/注入用**；`0` ＝ 硬窃取）。
     pub fn set_steal_fade_frames(&mut self, frames: u32) {
         self.steal_fade_frames = frames;
-        for slot in &mut self.slots {
+        for slot in &mut self.slots[..self.assigned_len] {
             slot.synth.set_steal_fade_frames(frames);
             slot.sfz.set_steal_fade_frames(frames);
         }
@@ -1746,43 +1779,38 @@ impl SynthEngine {
             .tracks()
             .iter()
             .any(|(id, params)| *id != snapshot.master() && params.is_soloed());
-        for slot in &mut self.slots {
-            slot.gain_scale = if slot.assigned {
-                snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
-                    track_gain_scale(
-                        params.is_muted(),
-                        params.is_soloed(),
-                        params.is_solo_safe(),
-                        any_solo,
-                        params.volume_db(),
-                    )
-                })
-            } else {
-                0.0
-            };
+        for slot in &mut self.slots[..self.assigned_len] {
+            slot.gain_scale = snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
+                track_gain_scale(
+                    params.is_muted(),
+                    params.is_soloed(),
+                    params.is_solo_safe(),
+                    any_solo,
+                    params.volume_db(),
+                )
+            });
         }
     }
 
     /// ⭐ 组槽的增益门（期 5）：与 [`Self::set_track_gain_scales`] 同一算子，
     pub fn set_group_gain_scales(&mut self, snapshot: &EngineSnapshot) {
+        if self.group_assigned_len == 0 {
+            return;
+        }
         let any_solo = snapshot
             .tracks()
             .iter()
             .any(|(id, params)| *id != snapshot.master() && params.is_soloed());
-        for slot in &mut self.group_slots {
-            slot.gain_scale = if slot.assigned {
-                snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
-                    track_gain_scale(
-                        params.is_muted(),
-                        params.is_soloed(),
-                        params.is_solo_safe(),
-                        any_solo,
-                        params.volume_db(),
-                    )
-                })
-            } else {
-                0.0
-            };
+        for slot in &mut self.group_slots[..self.group_assigned_len] {
+            slot.gain_scale = snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
+                track_gain_scale(
+                    params.is_muted(),
+                    params.is_soloed(),
+                    params.is_solo_safe(),
+                    any_solo,
+                    params.volume_db(),
+                )
+            });
         }
     }
 
@@ -2050,8 +2078,42 @@ impl SynthEngine {
     }
     /// ⭐ **是否已经有轨道占过槽位**（⭐ 即"⭐ 本运行时至少武装过一次快照"）。
     #[must_use]
-    pub fn has_armed_tracks(&self) -> bool {
-        self.slots.iter().any(|slot| slot.assigned)
+    pub const fn has_armed_tracks(&self) -> bool {
+        self.assigned_len > 0
+    }
+
+    /// 单趟汇总全部跨槽统计（`EngineRuntime::stats` 热路径专用，只扫 `0..assigned_len`）。
+    #[must_use]
+    pub(crate) fn stats_summary(&self) -> SynthStatsSummary {
+        let mut summary = SynthStatsSummary::default();
+        for slot in &self.slots[..self.assigned_len] {
+            summary.voice_steals = summary
+                .voice_steals
+                .saturating_add(slot.synth.voice_steals());
+            summary.poly_notes_triggered = summary
+                .poly_notes_triggered
+                .saturating_add(slot.synth.notes_triggered());
+            summary.poly_active_voices = summary
+                .poly_active_voices
+                .saturating_add(slot.synth.active_voices() as u64);
+        }
+        if self.has_ever_armed_drum {
+            for machine in &self.drums[..self.assigned_len] {
+                summary.drum_triggers = summary.drum_triggers.saturating_add(machine.triggers());
+                summary.drum_voice_steals = summary
+                    .drum_voice_steals
+                    .saturating_add(machine.voice_steals());
+                summary.drum_hat_chokes =
+                    summary.drum_hat_chokes.saturating_add(machine.hat_chokes());
+                summary.drum_sounding_slot_frames = summary
+                    .drum_sounding_slot_frames
+                    .saturating_add(machine.sounding_slot_frames());
+                summary.drum_active_slots = summary
+                    .drum_active_slots
+                    .saturating_add(machine.active_slots() as u64);
+            }
+        }
+        summary
     }
 
     /// 因 [`MAX_TRACK_SLOTS`] 耗尽而未获槽位的轨道次数。
@@ -2069,17 +2131,21 @@ impl SynthEngine {
     /// **复音合成器器件自己**累计接收的触发数（各槽之和；单位：次；0 = 从没触发）。
     #[must_use]
     pub fn poly_notes_triggered(&self) -> u64 {
-        self.slots.iter().fold(0u64, |total, slot| {
-            total.saturating_add(slot.synth.notes_triggered())
-        })
+        self.slots[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, slot| {
+                total.saturating_add(slot.synth.notes_triggered())
+            })
     }
 
     /// **复音合成器此刻占用着的声部数**（各槽之和；单位：声部；0 = 一个都没有）。
     #[must_use]
     pub fn poly_active_voices(&self) -> u64 {
-        self.slots.iter().fold(0u64, |total, slot| {
-            total.saturating_add(slot.synth.active_voices() as u64)
-        })
+        self.slots[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, slot| {
+                total.saturating_add(slot.synth.active_voices() as u64)
+            })
     }
 
     /// 累计的**鼓击触发数**（覆盖度读数：> 0 才说明鼓机真的在打鼓）。
@@ -2091,47 +2157,78 @@ impl SynthEngine {
     /// 鼓机器件**自己**累计接收的触发数（各槽之和；单位：次）。
     #[must_use]
     pub fn drum_triggers(&self) -> u64 {
-        self.drums.iter().fold(0u64, |total, machine| {
-            total.saturating_add(machine.triggers())
-        })
+        if !self.has_ever_armed_drum {
+            return 0;
+        }
+        self.drums[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, machine| {
+                total.saturating_add(machine.triggers())
+            })
     }
 
     /// 鼓机**声部池**累计的窃取次数（各槽之和；单位：次）。
     #[must_use]
     pub fn drum_voice_steals(&self) -> u64 {
-        self.drums.iter().fold(0u64, |total, machine| {
-            total.saturating_add(machine.voice_steals())
-        })
+        if !self.has_ever_armed_drum {
+            return 0;
+        }
+        self.drums[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, machine| {
+                total.saturating_add(machine.voice_steals())
+            })
     }
 
     /// 累计的**闭镲 choke 开镲**次数（各槽之和；单位：次）。
     #[must_use]
     pub fn drum_hat_chokes(&self) -> u64 {
-        self.drums.iter().fold(0u64, |total, machine| {
-            total.saturating_add(machine.hat_chokes())
-        })
+        if !self.has_ever_armed_drum {
+            return 0;
+        }
+        self.drums[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, machine| {
+                total.saturating_add(machine.hat_chokes())
+            })
     }
 
     /// 累计的**发声槽位帧**（各槽之和；单位：槽位×帧）。
     #[must_use]
     pub fn drum_sounding_slot_frames(&self) -> u64 {
-        self.drums.iter().fold(0u64, |total, machine| {
-            total.saturating_add(machine.sounding_slot_frames())
-        })
+        if !self.has_ever_armed_drum {
+            return 0;
+        }
+        self.drums[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, machine| {
+                total.saturating_add(machine.sounding_slot_frames())
+            })
     }
 
     /// **鼓机此刻占用着的槽位数**（各槽之和；单位：槽位；0 = 一件鼓都不在响）。
     #[must_use]
     pub fn drum_active_slots(&self) -> u64 {
-        self.drums.iter().fold(0u64, |total, machine| {
-            total.saturating_add(machine.active_slots() as u64)
-        })
+        if !self.has_ever_armed_drum {
+            return 0;
+        }
+        self.drums[..self.assigned_len]
+            .iter()
+            .fold(0u64, |total, machine| {
+                total.saturating_add(machine.active_slots() as u64)
+            })
     }
 
     /// 本快照武装为**鼓机音源**的槽位数。
     #[must_use]
     pub fn armed_drum_slots(&self) -> usize {
-        self.drum_slots.iter().filter(|slot| slot.is_some()).count()
+        if !self.has_ever_armed_drum {
+            return 0;
+        }
+        self.drum_slots[..self.assigned_len]
+            .iter()
+            .filter(|slot| slot.is_some())
+            .count()
     }
 
     /// 某轨的鼓机投影（`None` = 本轨的音源是复音合成器）。
@@ -2145,9 +2242,10 @@ impl SynthEngine {
     /// 轨道身份 → 槽位下标（`None` = 该轨没有占槽或不在本快照里）。
     #[must_use]
     fn slot_index(&self, track: EntityId) -> Option<usize> {
-        self.slots
+        self.slot_ids[..self.assigned_len]
             .iter()
-            .position(|slot| slot.assigned && slot.present && slot.id == track)
+            .position(|&id| id == track)
+            .filter(|&index| self.slots[index].present)
     }
 
     /// 某轨**武装进去的**音色参数（`None` = 该轨没有占槽或不在本快照里）。
@@ -2226,7 +2324,7 @@ impl SynthEngine {
     /// 跳到某个绝对样本位置（走带 seek 的接入点；当前只有测试与离线渲染用）。
     pub fn seek(&mut self, position: u64) {
         self.position = position;
-        for slot in &mut self.slots {
+        for slot in &mut self.slots[..self.assigned_len] {
             slot.synth.reset();
             slot.sfz.silence();
             slot.modal.silence();
@@ -2236,8 +2334,10 @@ impl SynthEngine {
             slot.live_sfz = false;
             slot.live_drum = false;
         }
-        for machine in &mut self.drums {
-            machine.reset();
+        if self.has_ever_armed_drum {
+            for machine in &mut self.drums[..self.assigned_len] {
+                machine.reset();
+            }
         }
     }
 
@@ -2371,33 +2471,39 @@ impl SynthEngine {
             wanted_drums_len += 1;
         }
 
-        for slot in &mut self.slots {
+        for slot in &mut self.slots[..self.assigned_len] {
             slot.present = false;
         }
         for track in tracks {
-            if let Some(slot) = self
-                .slots
-                .iter_mut()
-                .find(|slot| slot.assigned && slot.id == *track)
+            if let Some(index) = self.slot_ids[..self.assigned_len]
+                .iter()
+                .position(|&id| id == *track)
             {
-                slot.present = true;
+                self.slots[index].present = true;
                 continue;
             }
-            let free = self.slots.iter().position(|slot| !slot.assigned);
-            match free {
-                Some(index) => {
-                    self.slots[index] = TrackSlot::empty(sample_rate_u32);
-                    self.slots[index].assigned = true;
-                    self.slots[index].present = true;
-                    self.slots[index].id = *track;
-                    self.slots[index].live_position = self.position;
-                }
-                None => self.track_drops = self.track_drops.saturating_add(1),
+            if self.assigned_len < capacity {
+                let index = self.assigned_len;
+                self.slots[index] = TrackSlot::empty(sample_rate_u32);
+                self.slots[index]
+                    .synth
+                    .set_steal_fade_frames(self.steal_fade_frames);
+                self.slots[index]
+                    .sfz
+                    .set_steal_fade_frames(self.steal_fade_frames);
+                self.slots[index].assigned = true;
+                self.slots[index].present = true;
+                self.slots[index].id = *track;
+                self.slots[index].live_position = self.position;
+                self.slot_ids[index] = *track;
+                self.assigned_len += 1;
+            } else {
+                self.track_drops = self.track_drops.saturating_add(1);
             }
         }
 
-        for slot in &mut self.slots {
-            if slot.present || !slot.assigned {
+        for slot in &mut self.slots[..self.assigned_len] {
+            if slot.present {
                 continue;
             }
             slot.pedal_down = false;
@@ -2413,7 +2519,7 @@ impl SynthEngine {
 
         let tables = &self.tables;
         let steal_fade_frames = self.steal_fade_frames;
-        for slot in &mut self.slots {
+        for slot in &mut self.slots[..self.assigned_len] {
             let tone = self.wanted_tones[..wanted_len]
                 .iter()
                 .find(|(id, _)| *id == slot.id)
@@ -2435,14 +2541,16 @@ impl SynthEngine {
 
         let Self {
             slots,
+            assigned_len,
+            has_ever_armed_drum,
             drums,
             drum_slots,
             wanted_drums,
             ..
         } = self;
         let wanted_drums = &wanted_drums[..wanted_drums_len];
-        for index in 0..slots.len() {
-            let present_id = if slots[index].assigned && slots[index].present {
+        for index in 0..*assigned_len {
+            let present_id = if slots[index].present {
                 Some(slots[index].id)
             } else {
                 None
@@ -2457,6 +2565,7 @@ impl SynthEngine {
             let armed = drum_slots[index];
             match desired {
                 Some((track, params)) => {
+                    *has_ever_armed_drum = true;
                     let same_track = armed.map(|(id, _)| id) == Some(track);
                     if !same_track {
                         drums[index].reset();
@@ -2523,40 +2632,37 @@ impl SynthEngine {
             wanted_drums_len += 1;
         }
 
-        for slot in &mut self.group_slots {
+        for slot in &mut self.group_slots[..self.group_assigned_len] {
             slot.present = false;
         }
         for (track, first_key) in groups {
-            if let Some(index) = self
-                .group_keys
+            if let Some(index) = self.group_keys[..self.group_assigned_len]
                 .iter()
                 .position(|binding| *binding == Some((track, first_key)))
             {
                 self.group_slots[index].present = true;
                 continue;
             }
-            match self.group_keys.iter().position(|binding| binding.is_none()) {
-                Some(index) => {
-                    self.group_slots[index] = TrackSlot::empty(sample_rate_u32);
-                    self.group_slots[index].assigned = true;
-                    self.group_slots[index].present = true;
-                    self.group_slots[index].id = track;
-                    self.group_slots[index].live_position = self.position;
-                    self.group_keys[index] = Some((track, first_key));
-                    self.group_drums[index].reset();
-                    self.group_drums[index].set_sample_rate(sample_rate_u32);
-                    self.group_drum_slots[index] = None;
-                }
-                None => self.group_drops = self.group_drops.saturating_add(1),
+            if self.group_assigned_len < self.group_keys.len() {
+                let index = self.group_assigned_len;
+                self.group_slots[index] = TrackSlot::empty(sample_rate_u32);
+                self.group_slots[index].assigned = true;
+                self.group_slots[index].present = true;
+                self.group_slots[index].id = track;
+                self.group_slots[index].live_position = self.position;
+                self.group_keys[index] = Some((track, first_key));
+                self.group_drums[index].reset();
+                self.group_drums[index].set_sample_rate(sample_rate_u32);
+                self.group_drum_slots[index] = None;
+                self.group_assigned_len += 1;
+            } else {
+                self.group_drops = self.group_drops.saturating_add(1);
             }
         }
 
         let tables = &self.tables;
         let steal_fade_frames = self.steal_fade_frames;
-        for (index, slot) in self.group_slots.iter_mut().enumerate() {
-            if self.group_keys[index].is_none() {
-                continue;
-            }
+        for slot in &mut self.group_slots[..self.group_assigned_len] {
             let tone = self.wanted_tones[..wanted_len]
                 .iter()
                 .find(|(id, _)| *id == slot.id)
@@ -2576,6 +2682,7 @@ impl SynthEngine {
 
         let Self {
             group_slots,
+            group_assigned_len,
             group_drums,
             group_drum_slots,
             group_keys,
@@ -2583,7 +2690,7 @@ impl SynthEngine {
             ..
         } = self;
         let wanted_drums = &wanted_drums[..wanted_drums_len];
-        for index in 0..group_slots.len() {
+        for index in 0..*group_assigned_len {
             let Some((track, _)) = group_keys[index] else {
                 continue;
             };
@@ -2636,9 +2743,9 @@ impl SynthEngine {
     /// ⭐ 某条轨有几个组**在本快照里**武装好了（期 5；rt 整轨 lane 化的判据）。
     #[must_use]
     pub fn lane_groups_armed_for(&self, track: &EntityId) -> usize {
-        self.group_keys
+        self.group_keys[..self.group_assigned_len]
             .iter()
-            .zip(self.group_slots.iter())
+            .zip(self.group_slots[..self.group_assigned_len].iter())
             .filter(|(binding, slot)| slot.present && binding.is_some_and(|(id, _)| id == *track))
             .count()
     }
@@ -2646,9 +2753,9 @@ impl SynthEngine {
     /// ⭐ 某个组是否已绑定且在本快照里在场（期 5）。
     #[must_use]
     pub fn lane_group_armed(&self, track: &EntityId, first_key: u8) -> bool {
-        self.group_keys
+        self.group_keys[..self.group_assigned_len]
             .iter()
-            .zip(self.group_slots.iter())
+            .zip(self.group_slots[..self.group_assigned_len].iter())
             .any(|(binding, slot)| slot.present && *binding == Some((*track, first_key)))
     }
 
@@ -2663,10 +2770,13 @@ impl SynthEngine {
     where
         I: IntoIterator<Item = ((EntityId, u8), &'a NoteSchedule)>,
     {
+        if self.group_assigned_len == 0 {
+            return;
+        }
         let position = self.position;
         for ((track, first_key), schedule) in schedules {
             let index = some_or_continue!(
-                self.group_keys
+                self.group_keys[..self.group_assigned_len]
                     .iter()
                     .position(|binding| *binding == Some((track, first_key)))
             );
@@ -2684,10 +2794,13 @@ impl SynthEngine {
     where
         I: IntoIterator<Item = ((EntityId, u8), &'a NoteSchedule)>,
     {
+        if self.group_assigned_len == 0 {
+            return;
+        }
         let position = self.position;
         for ((track, first_key), schedule) in schedules {
             let index = some_or_continue!(
-                self.group_keys
+                self.group_keys[..self.group_assigned_len]
                     .iter()
                     .position(|binding| *binding == Some((track, first_key)))
             );
@@ -2706,11 +2819,8 @@ impl SynthEngine {
     {
         let position = self.position;
         for (id, schedule) in schedules {
-            let slot = some_or_continue!(
-                self.slots
-                    .iter_mut()
-                    .find(|slot| slot.assigned && slot.present && slot.id == *id)
-            );
+            let index = some_or_continue!(self.slot_index(*id));
+            let slot = &mut self.slots[index];
             slot.cursor = slot.cursor.max(schedule.first_sounding_index(position));
             slot.synth.retire_finished(position);
         }
@@ -2723,12 +2833,8 @@ impl SynthEngine {
     {
         let position = self.position;
         for (id, schedule) in schedules {
-            let slot = some_or_continue!(
-                self.slots
-                    .iter_mut()
-                    .find(|slot| slot.assigned && slot.present && slot.id == *id)
-            );
-            slot.cursor = schedule.first_sounding_index(position);
+            let index = some_or_continue!(self.slot_index(*id));
+            self.slots[index].cursor = schedule.first_sounding_index(position);
         }
     }
 
@@ -2857,12 +2963,10 @@ impl SynthEngine {
     ) {
         out.fill(0.0);
         let index = match bank {
-            SlotBank::Track => self
-                .slots
+            SlotBank::Track => self.slot_ids[..self.assigned_len]
                 .iter()
-                .position(|slot| slot.assigned && slot.id == track),
-            SlotBank::Group => self
-                .group_keys
+                .position(|&id| id == track),
+            SlotBank::Group => self.group_keys[..self.group_assigned_len]
                 .iter()
                 .position(|binding| *binding == Some((track, first_key))),
         };

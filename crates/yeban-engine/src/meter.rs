@@ -413,6 +413,8 @@ impl MeterSlot {
 #[derive(Clone, Debug)]
 pub struct MeterBank<const N: usize> {
     slots: [MeterSlot; N],
+    /// 已分配槽位的上界（单调递增直至 `N`，之后走 LRU 淘汰）。
+    used_len: usize,
     bus: LevelDetector,
     /// 主总线的 BS.1770 响度计量器（[`GatedLoudness`]，流式瞬时/短时窗口）。
     loudness: Option<GatedLoudness>,
@@ -437,6 +439,7 @@ impl<const N: usize> MeterBank<N> {
     pub fn new() -> Self {
         Self {
             slots: [MeterSlot::EMPTY; N],
+            used_len: 0,
             bus: LevelDetector::new(),
             loudness: None,
             tp_prev_l: [0.0; 3],
@@ -457,7 +460,7 @@ impl<const N: usize> MeterBank<N> {
         let quanta_per_second = sanitise_quanta_per_second(quanta_per_second);
         self.quanta_per_second = quanta_per_second;
         self.bus.set_quanta_per_second(quanta_per_second);
-        for slot in &mut self.slots {
+        for slot in &mut self.slots[..self.used_len] {
             if slot.node.is_some() {
                 slot.detector.set_quanta_per_second(quanta_per_second);
             }
@@ -474,6 +477,7 @@ impl<const N: usize> MeterBank<N> {
     /// 全部清零（换流/关流时用）。
     pub fn reset(&mut self) {
         self.slots = [MeterSlot::EMPTY; N];
+        self.used_len = 0;
         self.bus = detector_at(self.quanta_per_second);
         if let Some(loudness) = self.loudness.as_mut() {
             loudness.reset();
@@ -502,14 +506,18 @@ impl<const N: usize> MeterBank<N> {
             self.capacity_drops = self.capacity_drops.saturating_add(1);
             return None;
         }
-        let index = match self.slots.iter().position(|slot| slot.node == Some(node)) {
+        let index = match self.slots[..self.used_len]
+            .iter()
+            .position(|slot| slot.node == Some(node))
+        {
             Some(found) => found,
-            None => match self.slots.iter().position(|slot| slot.node.is_none()) {
-                Some(free) => {
+            None => {
+                if self.used_len < N {
+                    let free = self.used_len;
+                    self.used_len += 1;
                     self.slots[free] = MeterSlot::fresh(node, quantum, self.quanta_per_second);
                     free
-                }
-                None => {
+                } else {
                     let mut victim = 0usize;
                     let mut oldest = u64::MAX;
                     for (candidate, slot) in self.slots.iter().enumerate() {
@@ -522,7 +530,7 @@ impl<const N: usize> MeterBank<N> {
                     self.slots[victim] = MeterSlot::fresh(node, quantum, self.quanta_per_second);
                     victim
                 }
-            },
+            }
         };
         self.slots[index].touched = quantum;
         let reading = self.slots[index].detector.analyze(samples);

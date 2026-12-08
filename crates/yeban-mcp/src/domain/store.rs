@@ -606,11 +606,17 @@ pub fn digest_of_project(project: &YebanProjectV1) -> Result<String, Fault> {
             Ok(())
         }
     }
-    let mut writer = HashWriter(yeban_model::AssetHasher::new());
+    let mut writer =
+        std::io::BufWriter::with_capacity(64 * 1024, HashWriter(yeban_model::AssetHasher::new()));
     serde_json::to_writer_pretty(&mut writer, project)
         .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
-    writer.0.update(b"\n");
-    Ok(writer.0.finalize().as_str().to_owned())
+    writer
+        .write_all(b"\n")
+        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+    let inner = writer
+        .into_inner()
+        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+    Ok(inner.0.finalize().as_str().to_owned())
 }
 
 /// 产出 `.yeban` 容器的**字节**（`ARCH-SEC-003`）：工程 + 提交图谱 + CAS 资产池。

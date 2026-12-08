@@ -1232,7 +1232,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         if active_count == 0 {
             return;
         }
-        if !lfo_active && (filter_bypass || active_count == 1) {
+        if !lfo_active {
             for &idx in &active_slots[..active_count] {
                 let voice = &mut self.voices[idx];
                 let first_frame = voice.start_sample.saturating_sub(position) as usize;

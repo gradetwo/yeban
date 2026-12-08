@@ -1129,75 +1129,48 @@ fn anchored(value: f32, min: f32, max: f32) -> f32 {
     clamp01((value - min) / (max - min))
 }
 
-/// Onset 时刻（秒）聚类计数：以簇首为锚，30 ms 内跟随的 Onset 记为同一次触发。
-fn clustered_onset_count(onset_seconds: &[f32]) -> usize {
-    let mut sorted = onset_seconds.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-    let mut count = 0usize;
-    let mut anchor: Option<f32> = None;
-    for &t in &sorted {
-        match anchor {
-            Some(start) if t - start <= CLUSTER_WINDOW_SECONDS => {}
-            _ => {
-                count += 1;
-                anchor = Some(t);
-            }
-        }
-    }
-    count
+/// 预排序后的紧凑音符视图（一次预计算 `end_beat` / `start_sec` / `vel_norm`，供每拍零分配扫描）。
+#[derive(Clone, Copy)]
+struct PreparedNote {
+    start_beat: f32,
+    end_beat: f32,
+    start_sec: f32,
+    vel_norm: f32,
+    track: u32,
+    midi: u8,
+    is_percussion: bool,
 }
 
-/// 发声占空比：给定拍区间内至少一个音符发声的时间占比（0–1）。
-fn duty_cycle(intervals: &[(f32, f32)], win_start: f32, win_end: f32) -> f32 {
-    let mut clipped: Vec<(f32, f32)> = intervals
-        .iter()
-        .filter_map(|&(s, e)| {
-            let cs = s.max(win_start);
-            let ce = e.min(win_end);
-            if ce > cs { Some((cs, ce)) } else { None }
-        })
-        .collect();
-    clipped.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
-    let mut covered = 0.0f32;
-    let mut current: Option<(f32, f32)> = None;
-    for (s, e) in clipped {
-        match current {
-            Some((cs, ce)) if s <= ce => current = Some((cs, ce.max(e))),
-            Some((cs, ce)) => {
-                covered += ce - cs;
-                current = Some((s, e));
-            }
-            None => current = Some((s, e)),
-        }
-    }
-    if let Some((cs, ce)) = current {
-        covered += ce - cs;
-    }
-    let span = win_end - win_start;
-    if span > 0.0 {
-        (covered / span).clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+/// 零堆分配的活跃轨计数集合（0..256 走栈定位图，>= 256 极少情况回退溢出表）。
+struct ActiveTrackSet {
+    bits: [u64; 4],
+    overflow: Vec<u32>,
 }
 
-/// 无音频时的响度代理（设计稿 §3.2 回退规则）：活跃音符力度平方和的对数映射。
-fn fallback_lufs(active: &[&NoteEvent]) -> f32 {
-    if active.is_empty() {
-        return LOUDNESS_ANCHOR_MIN_LUFS;
+impl ActiveTrackSet {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            bits: [0; 4],
+            overflow: Vec::new(),
+        }
     }
-    let sum_sq: f32 = active
-        .iter()
-        .map(|n| {
-            let v = f32::from(n.velocity) / 127.0;
-            v * v
-        })
-        .sum();
-    let rms = libm::sqrtf(sum_sq).min(1.0);
-    if rms <= 0.0 {
-        return LOUDNESS_ANCHOR_MIN_LUFS;
+
+    #[inline]
+    fn insert(&mut self, track: u32) {
+        if track < 256 {
+            let word = (track >> 6) as usize;
+            self.bits[word] |= 1u64 << (track & 63);
+        } else if !self.overflow.contains(&track) {
+            self.overflow.push(track);
+        }
     }
-    LOUDNESS_ANCHOR_MAX_LUFS + 20.0 * libm::log10f(rms)
+
+    #[inline]
+    fn len(&self) -> usize {
+        let low: u32 = self.bits.iter().map(|w| w.count_ones()).sum();
+        low as usize + self.overflow.len()
+    }
 }
 
 /// 每拍特征（滤波前）。
@@ -1215,12 +1188,13 @@ struct BeatFeatures {
 }
 
 /// 一拍的特征（滤波前）：窗口以该拍为中心、宽 1 小节。
+/// `prepared` 按 `start_beat` 升序排列，`carry_indices` 只含跨越 `win_start` 的延音音符，
+/// 使得本函数全程零堆分配、零逐拍排序，结果与逐拍收集排序口径等价。
 #[allow(clippy::too_many_arguments)]
 fn beat_feature_at(
     beat: usize,
-    score: &ScoreInput,
-    active_indices: &[usize],
-    onset_indices: &[usize],
+    prepared: &[PreparedNote],
+    carry_indices: &[u32],
     tempo: &TempoMap,
     loudness: &LoudnessTrack,
     has_audio: bool,
@@ -1234,13 +1208,107 @@ fn beat_feature_at(
     let win_beats = (win_end - win_start).max(0.0);
     let win_seconds = (tempo.beat_to_sec(win_end) - tempo.beat_to_sec(win_start)).max(0.0);
 
-    let active: Vec<&NoteEvent> = active_indices.iter().map(|&i| &score.notes[i]).collect();
-    let pitched: Vec<&NoteEvent> = active
+    let onset_lo = prepared.partition_point(|n| n.start_beat < win_start);
+    let onset_hi = prepared.partition_point(|n| n.start_beat < win_end);
+    let onsets = &prepared[onset_lo..onset_hi];
+
+    // 单趟统计全部 / 旋律组 Onset 聚类计数与打击组 Onset 数（已按 start_sec 升序，无需排序）。
+    let mut clustered = 0usize;
+    let mut all_anchor: Option<f32> = None;
+    let mut clustered_pitched = 0usize;
+    let mut pitched_anchor: Option<f32> = None;
+    let mut perc_onsets = 0usize;
+    for n in onsets {
+        let t = n.start_sec;
+        match all_anchor {
+            Some(start) if t - start <= CLUSTER_WINDOW_SECONDS => {}
+            _ => {
+                clustered += 1;
+                all_anchor = Some(t);
+            }
+        }
+        if n.is_percussion {
+            perc_onsets += 1;
+        } else {
+            match pitched_anchor {
+                Some(start) if t - start <= CLUSTER_WINDOW_SECONDS => {}
+                _ => {
+                    clustered_pitched += 1;
+                    pitched_anchor = Some(t);
+                }
+            }
+        }
+    }
+
+    // 单趟遍历全部活跃音符（carry 延音 + 窗口内起音且 end_beat > win_start），全程按 start_beat 升序。
+    let mut active_count = 0usize;
+    let mut sum_sq = 0.0f32;
+    let mut pitched_count = 0usize;
+    let mut weighted_sum = 0.0f32;
+    let mut weight_sum = 0.0f32;
+    let mut min_midi = u8::MAX;
+    let mut max_midi = 0u8;
+    let mut midi_weights = [0.0f64; 128];
+    let mut active_midis = [0usize; 128];
+    let mut active_midi_count = 0usize;
+    let mut profile = [0.0f32; 12];
+    let mut tracks = ActiveTrackSet::new();
+    let mut duty_covered = 0.0f32;
+    let mut duty_current: Option<(f32, f32)> = None;
+
+    let active_iter = carry_indices
         .iter()
-        .copied()
-        .filter(|n| !n.is_percussion)
-        .collect();
-    let onsets: Vec<&NoteEvent> = onset_indices.iter().map(|&i| &score.notes[i]).collect();
+        .map(|&i| &prepared[i as usize])
+        .chain(onsets.iter().filter(|n| n.end_beat > win_start));
+
+    for n in active_iter {
+        active_count += 1;
+        tracks.insert(n.track);
+        if !has_audio {
+            sum_sq += n.vel_norm * n.vel_norm;
+        }
+        if !n.is_percussion {
+            pitched_count += 1;
+            weighted_sum += n.vel_norm * f32::from(n.midi);
+            weight_sum += n.vel_norm;
+            if n.midi < min_midi {
+                min_midi = n.midi;
+            }
+            if n.midi > max_midi {
+                max_midi = n.midi;
+            }
+            if n.start_beat <= center && n.end_beat > center {
+                let m = usize::from(n.midi.min(127));
+                let amp = f64::from(n.vel_norm);
+                if amp > 0.0 {
+                    if midi_weights[m] == 0.0 {
+                        active_midis[active_midi_count] = m;
+                        active_midi_count += 1;
+                    }
+                    midi_weights[m] += amp;
+                }
+            }
+            let cs = n.start_beat.max(win_start);
+            let ce = n.end_beat.min(win_end);
+            let overlap = ce - cs;
+            if overlap > 0.0 {
+                profile[usize::from(n.midi % 12)] += overlap * n.vel_norm;
+                match duty_current {
+                    Some((cur_s, cur_e)) if cs <= cur_e => {
+                        duty_current = Some((cur_s, cur_e.max(ce)));
+                    }
+                    Some((cur_s, cur_e)) => {
+                        duty_covered += cur_e - cur_s;
+                        duty_current = Some((cs, ce));
+                    }
+                    None => duty_current = Some((cs, ce)),
+                }
+            }
+        }
+    }
+    if let Some((cur_s, cur_e)) = duty_current {
+        duty_covered += cur_e - cur_s;
+    }
 
     let lufs = if has_audio {
         let (momentary, short_term) = loudness.at(tempo.beat_to_sec(center));
@@ -1249,16 +1317,18 @@ fn beat_feature_at(
         } else {
             momentary
         }
+    } else if active_count == 0 {
+        LOUDNESS_ANCHOR_MIN_LUFS
     } else {
-        fallback_lufs(&active)
+        let rms = libm::sqrtf(sum_sq).min(1.0);
+        if rms <= 0.0 {
+            LOUDNESS_ANCHOR_MIN_LUFS
+        } else {
+            LOUDNESS_ANCHOR_MAX_LUFS + 20.0 * libm::log10f(rms)
+        }
     };
     let loudness_norm = anchored(lufs, LOUDNESS_ANCHOR_MIN_LUFS, LOUDNESS_ANCHOR_MAX_LUFS);
 
-    let onset_seconds: Vec<f32> = onsets
-        .iter()
-        .map(|n| tempo.beat_to_sec(n.start_beat))
-        .collect();
-    let clustered = clustered_onset_count(&onset_seconds);
     let notes_per_sec = if win_seconds > 0.0 {
         clustered as f32 / win_seconds
     } else {
@@ -1267,60 +1337,23 @@ fn beat_feature_at(
     let density_norm =
         clamp01(libm::logf(1.0 + notes_per_sec) / libm::logf(1.0 + DENSITY_ANCHOR_NOTES_PER_SEC));
 
-    let pitch_norm = if pitched.is_empty() {
+    let pitch_norm = if pitched_count == 0 || weight_sum <= 0.0 {
         0.0
     } else {
-        let (weighted_sum, weight_sum) = pitched.iter().fold((0.0f32, 0.0f32), |(s, w), n| {
-            let weight = f32::from(n.velocity) / 127.0;
-            (s + weight * f32::from(n.midi), w + weight)
-        });
-        if weight_sum > 0.0 {
-            anchored(
-                weighted_sum / weight_sum,
-                PITCH_ANCHOR_MIN_MIDI,
-                PITCH_ANCHOR_MAX_MIDI,
-            )
-        } else {
-            0.0
-        }
+        anchored(
+            weighted_sum / weight_sum,
+            PITCH_ANCHOR_MIN_MIDI,
+            PITCH_ANCHOR_MAX_MIDI,
+        )
     };
 
-    let mut midi_weights = [0.0f64; 128];
-    let mut active_midis = [0usize; 128];
-    let mut active_midi_count = 0usize;
-    for &n in &pitched {
-        if n.start_beat <= center && note_end(n) > center {
-            let m = usize::from(n.midi.min(127));
-            let amp = f64::from(n.velocity) / 127.0;
-            if amp > 0.0 {
-                if midi_weights[m] == 0.0 {
-                    active_midis[active_midi_count] = m;
-                    active_midi_count += 1;
-                }
-                midi_weights[m] += amp;
-            }
-        }
-    }
     let roughness = roughness_from_midi_weights(&midi_weights, &active_midis[..active_midi_count]);
-    let mut profile = [0.0f32; 12];
-    for n in &pitched {
-        let overlap = note_end(n).min(win_end) - n.start_beat.max(win_start);
-        if overlap > 0.0 {
-            profile[usize::from(n.midi % 12)] += overlap * (f32::from(n.velocity) / 127.0);
-        }
-    }
     let cof = circle_of_fifths_distance(&profile, tonic);
     let harmony = 0.55 * roughness + 0.45 * cof;
 
-    let mut tracks: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
-    for n in &active {
-        tracks.insert(n.track);
-    }
-    let pitch_span_oct = if pitched.is_empty() {
+    let pitch_span_oct = if pitched_count == 0 {
         0.0
     } else {
-        let min_midi = pitched.iter().map(|n| n.midi).min().unwrap_or(0);
-        let max_midi = pitched.iter().map(|n| n.midi).max().unwrap_or(0);
         f32::from(max_midi - min_midi) / 12.0
     };
     let orchestration =
@@ -1335,22 +1368,16 @@ fn beat_feature_at(
         orchestration,
     ];
 
-    let pitched_onset_seconds: Vec<f32> = onsets
-        .iter()
-        .filter(|n| !n.is_percussion)
-        .map(|n| tempo.beat_to_sec(n.start_beat))
-        .collect();
-    let pitched_intervals: Vec<(f32, f32)> = pitched
-        .iter()
-        .map(|n| (n.start_beat, note_end(n)))
-        .collect();
-    let perc_onsets = onsets.iter().filter(|n| n.is_percussion).count();
     let density_pitched = if win_beats > 0.0 {
-        clustered_onset_count(&pitched_onset_seconds) as f32 / win_beats
+        clustered_pitched as f32 / win_beats
     } else {
         0.0
     };
-    let duty_pitched = duty_cycle(&pitched_intervals, win_start, win_end);
+    let duty_pitched = if win_beats > 0.0 {
+        (duty_covered / win_beats).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let density_perc = if win_beats > 0.0 {
         perc_onsets as f32 / win_beats
     } else {
@@ -2078,17 +2105,46 @@ fn analyze_impl(
     options: &AnalysisOptions,
     clash_cache: Option<(&mut StemBandCache, &[u64])>,
 ) -> (SongOverview, ClashCacheStats) {
-    let mut score = score.clone();
-    apply_expected_levels(&mut score, &options.expected_levels);
-    let score = &score;
+    let markers_owned: Option<Vec<SectionMarker>> = if options.expected_levels.is_empty() {
+        None
+    } else {
+        let mut cloned = score.markers.clone();
+        for marker in &mut cloned {
+            if let Some(&level) = options.expected_levels.get(&marker.label)
+                && (1..=5).contains(&level)
+            {
+                marker.expected_level = Some(level);
+            }
+        }
+        Some(cloned)
+    };
+    let markers: &[SectionMarker] = markers_owned.as_deref().unwrap_or(&score.markers);
     let audio = audio.filter(|a| a.sample_rate.is_finite() && a.sample_rate > 0.0 && !a.is_empty());
     let bpb = score.beats_per_bar();
     let bpb_f = bpb as f32;
     let tempo = TempoMap::from_score(score);
-    let score_end_beat = score
-        .notes
-        .iter()
-        .fold(0.0f32, |max, n| max.max(note_end(n)));
+    let mut prepared: Vec<PreparedNote> = Vec::with_capacity(score.notes.len());
+    let mut score_end_beat = 0.0f32;
+    for n in &score.notes {
+        let end = note_end(n);
+        if end > score_end_beat {
+            score_end_beat = end;
+        }
+        prepared.push(PreparedNote {
+            start_beat: n.start_beat,
+            end_beat: end,
+            start_sec: tempo.beat_to_sec(n.start_beat),
+            vel_norm: f32::from(n.velocity) / 127.0,
+            track: n.track,
+            midi: n.midi,
+            is_percussion: n.is_percussion,
+        });
+    }
+    prepared.sort_by(|a, b| {
+        a.start_beat
+            .partial_cmp(&b.start_beat)
+            .unwrap_or(Ordering::Equal)
+    });
     let audio_beats = audio.map_or(0.0, |a| tempo.sec_to_beat(a.duration_sec()));
     let total_beats = score_end_beat.max(audio_beats).ceil().max(0.0) as usize;
     let total_bars = total_beats.div_ceil(bpb as usize);
@@ -2108,21 +2164,23 @@ fn analyze_impl(
     let bands_per_beat = band_energies_per_beat(audio, &tempo, total_beats);
 
     let half = bpb_f / 2.0;
-    let mut active_by_beat: Vec<Vec<usize>> = vec![Vec::new(); total_beats];
-    let mut onsets_by_beat: Vec<Vec<usize>> = vec![Vec::new(); total_beats];
+    let mut carry_by_beat: Vec<Vec<u32>> = vec![Vec::new(); total_beats];
     if total_beats > 0 {
-        for (idx, note) in score.notes.iter().enumerate() {
-            let end = note_end(note);
-            let b_lo = (note.start_beat - half).floor().max(0.0) as usize;
-            let b_hi = ((end + half).ceil().max(0.0) as usize).min(total_beats);
-            for b in b_lo..b_hi {
+        for (idx, note) in prepared.iter().enumerate() {
+            let b_lo = if note.start_beat < 0.0 {
+                0usize
+            } else {
+                (note.start_beat + half).floor().max(0.0) as usize
+            };
+            let b_hi = ((note.end_beat + half).ceil().max(0.0) as usize).min(total_beats);
+            for (b, carry) in carry_by_beat.iter_mut().enumerate().take(b_hi).skip(b_lo) {
                 let win_start = (b as f32 - half).max(0.0);
                 let win_end = (b as f32 + half).min(total_beats as f32);
-                if note.start_beat < win_end && end > win_start {
-                    active_by_beat[b].push(idx);
-                }
-                if note.start_beat >= win_start && note.start_beat < win_end {
-                    onsets_by_beat[b].push(idx);
+                if note.start_beat < win_start
+                    && note.start_beat < win_end
+                    && note.end_beat > win_start
+                {
+                    carry.push(idx as u32);
                 }
             }
         }
@@ -2133,9 +2191,8 @@ fn analyze_impl(
         .map(|beat| {
             beat_feature_at(
                 beat,
-                score,
-                &active_by_beat[beat],
-                &onsets_by_beat[beat],
+                &prepared,
+                &carry_by_beat[beat],
                 &tempo,
                 &loudness,
                 has_audio,
@@ -2173,8 +2230,7 @@ fn analyze_impl(
             .clamp(0.0, 1.0);
     }
 
-    let mut boundaries: Vec<usize> = score
-        .markers
+    let mut boundaries: Vec<usize> = markers
         .iter()
         .filter(|m| m.bar >= 1 && usize::try_from(m.bar - 1).is_ok())
         .map(|m| (m.bar - 1) as usize * bpb as usize)
@@ -2202,15 +2258,15 @@ fn analyze_impl(
         density_perc_onsets_per_beat: Vec::with_capacity(total_bars),
         bands_tilted_db: Vec::with_capacity(total_bars),
     };
-    let mut sorted_markers: Vec<&SectionMarker> = score.markers.iter().collect();
+    let mut sorted_markers: Vec<&SectionMarker> = markers.iter().collect();
     sorted_markers.sort_by_key(|a| a.bar);
     let mut bar_vel_sum = vec![0.0f32; total_bars];
     let mut bar_vel_count = vec![0u32; total_bars];
-    for note in &score.notes {
+    for note in &prepared {
         if note.start_beat >= 0.0 {
             let bar = (note.start_beat / bpb_f).floor() as usize;
             if bar < total_bars {
-                bar_vel_sum[bar] += f32::from(note.velocity) / 127.0;
+                bar_vel_sum[bar] += note.vel_norm;
                 bar_vel_count[bar] += 1;
             }
         }
